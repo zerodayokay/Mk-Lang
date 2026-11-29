@@ -24,7 +24,7 @@ mk lsp --stdio
 
 The server is the compiler it was built with, so rebuild `mk` after you pull new commits.
 
-Mk files end in `.mk`, which many editors give to Makefiles. Each section below includes the line that claims `*.mk` for Mk.
+Mk files end in `.mk`, which many editors give to Makefiles. The sections below explain how each editor distinguishes them.
 
 ## VS Code
 
@@ -81,33 +81,32 @@ With the standard library built into `mk`, Go to Definition into std opens a rea
 
 ## Neovim
 
-Neovim 0.11 and later configure language servers without plugins. In `init.lua`:
+For syntax highlighting, add the checkout's [Neovim runtime](../editors/nvim/) to `init.lua`, replacing the path with your own:
 
 ```lua
-vim.filetype.add({ extension = { mk = 'mk' } })
+vim.opt.runtimepath:prepend('/absolute/path/to/Mk-Lang/editors/nvim')
+```
 
+Restart Neovim and open a source file such as `Dogfoods/notes/src/main/main.mk`. Run `:set ft?` to check for `filetype=mk`. Highlighting works with the standard syntax engine and your current theme, even without the `mk` executable. [See `tensor.mk` in LazyVim](images/neovim.png).
+
+For a `.mk` file, the runtime looks for the nearest `pkg.mk` in its directory or an ancestor. If the manifest declares `const Package`, the file opens as Mk. Elsewhere, Neovim uses its usual filetype detection for Makefile fragments. Remove any older global `*.mk` filetype override to use this behavior. For a standalone Mk file with no filetype, run `:setfiletype mk`. If Neovim has already selected Make, run `:set ft=mk`.
+
+For diagnostics, navigation and semantic highlighting, also enable the language server. On Neovim 0.11 and later, put this after the runtime path in `init.lua`:
+
+```lua
 vim.lsp.config('mk', {
   cmd = { 'mk', 'lsp', '--stdio' },
   filetypes = { 'mk' },
   root_markers = { 'pkg.mk', '.git' },
 })
 vim.lsp.enable('mk')
-
-vim.api.nvim_create_autocmd('FileType', {
-  pattern = 'mk',
-  callback = function()
-    vim.bo.commentstring = '// %s'
-  end,
-})
 ```
 
-`vim.filetype.add` takes precedence over Neovim's own rule that reads `*.mk` as `make`. Neovim has no Mk syntax file; the server's semantic tokens color the code once it is attached. Check the client with `:checkhealth vim.lsp`.
+Check the client with `:checkhealth vim.lsp`.
 
 With nvim-lspconfig on Neovim 0.10, which has no `vim.lsp.config`, register the server as a custom configuration:
 
 ```lua
-vim.filetype.add({ extension = { mk = 'mk' } })
-
 local configs = require('lspconfig.configs')
 if not configs.mk then
   configs.mk = {

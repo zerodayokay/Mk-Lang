@@ -2,6 +2,10 @@
 
 Every user-visible change to Mk, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). What a 0.x release may change, at each stability level, is in [stability](doc/std/README.md#9-stability).
 
+## Unreleased
+
+- Neovim highlights Mk package files before the language server attaches and preserves Makefile detection outside Mk packages. [Setup](doc/editors.md#neovim)
+
 ## 0.7.1 (2026-11-27)
 
 - The `notes` dogfood builds from a fresh checkout with its bundled SQLite 3.54.1 amalgamation. The Dogfoods overview now lists the correct count of 21 programs.

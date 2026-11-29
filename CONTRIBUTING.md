@@ -31,6 +31,7 @@ Mk is released under the MIT License (see [LICENSE](LICENSE)). By contributing, 
 | `tools/dogfood` | Runs the cases of the programs in `Dogfoods/` |
 | `Dogfoods/` | Larger programs written as an outside user would write them, each with its cases and the defects it found |
 | `editors/vscode` | The VS Code extension |
+| `editors/nvim` | Native Neovim syntax and filetype detection |
 | `doc/` | The documentation. Every `mk` block in it is a test |
 
 ## Building and testing
@@ -145,6 +146,10 @@ The `release` environment admits only `v*` tags, so a branch or a pull request n
 To try everything but signing before the tag, run the Release workflow by hand on `main` (Actions > Release > Run workflow). It runs the checks that need no tag, CI, the four bundles and the extension, and builds `SHA256SUMS` as a release would; it neither signs nor drafts a release.
 
 The release key is made once, offline: `go run ./tools/release keygen -out <file outside every repository>` writes the private key and prints the public key's line. Add that line to `trusted` in `internal/release/keys.go`, and the same key id and public key to `$MkTrustedKeys` in `tools/install/install.ps1` and `trusted_keys` in `tools/install/install.sh` (`go test ./tools/release -run TestInstallKeys` checks that the three agree). Store the private key file's text as the secret `MK_RELEASE_KEY` of the `release` environment (never as a repository secret, which every branch's workflows can read) and keep two copies offline, never on a drive the self-hosted runners' accounts can read. To change keys, release once with the next key listed beside the current one, then sign with the next and remove the old.
+
+### Neovim highlighting
+
+From the repository root, run `nvim --headless -u NONE -l editors/nvim/test/highlighting.lua`. It opens Mk package files and a Makefile fragment with the language server disabled and checks their syntax groups.
 
 ### The VS Code extension
 
