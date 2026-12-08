@@ -796,6 +796,38 @@ export Stmt.Float(&self, col: int): f64 {
     return v
 }
 
+// ColumnRawBytes materializes column col into SQLite's Mem buffer using one
+// canonical representation per SQLite storage class so simultaneous Str and
+// Blob borrows on the same column never trigger NUL-termination or transcoding
+// reallocations:
+// - ColNull returns (null, 0).
+// - ColBlob uses sqlite3_column_blob + sqlite3_column_bytes (expands zeroblob
+//   once and never reallocates on subsequent Blob or Str calls).
+// - ColText, ColInt, ColFloat use sqlite3_column_text + sqlite3_column_bytes
+//   (materializes NUL-terminated UTF-8 once; repeat calls hit SQLite's fast
+//   path without reallocating even on UTF-16 databases).
+Stmt.ColumnRawBytes(&self, col: int): (p: *u8, n: i32) {
+    if col < 0 || col > MaxBindIndex {
+        return (p: raw.Null[u8](), n: 0)
+    }
+    var p := raw.Null[u8]()
+    var n: i32 = 0
+    g := self.HoldDb()
+    unsafe "self.db is live by the loan" {
+        c := Trunc[i32](col)
+        kind := sqlite3.sqlite3_column_type(self.s, c)
+        if kind == ColBlob {
+            p = sqlite3_column_blob(self.s, c)
+            n = sqlite3.sqlite3_column_bytes(self.s, c)
+        } else if kind != ColNull {
+            p = sqlite3.sqlite3_column_text(self.s, c)
+            n = sqlite3.sqlite3_column_bytes(self.s, c)
+        }
+    }
+    g.Unlock()
+    return (p: p, n: n)
+}
+
 /// Column col (from 0) of the current row as text. The bytes are sqlite's
 /// and stay valid until the next Step, Reset or Close; the compiler
 /// enforces this, since the result borrows the Stmt; Step and Reset take
@@ -803,17 +835,7 @@ export Stmt.Float(&self, col: int): f64 {
 /// longer. A NULL, a column past the end, no row, or text that is not
 /// UTF-8 gives "". O(len).
 export Stmt.Str(&self, col: int): str from self {
-    if col < 0 || col > MaxBindIndex {
-        return ""
-    }
-    var p := raw.Null[u8]()
-    var n: i32 = 0
-    g := self.HoldDb()
-    unsafe "self.db is live by the loan" {
-        p = sqlite3.sqlite3_column_text(self.s, Trunc[i32](col))
-        n = sqlite3.sqlite3_column_bytes(self.s, Trunc[i32](col))
-    }
-    g.Unlock()
+    (p: p, n: n) := self.ColumnRawBytes(col)
     if raw.IsNull(p) || n <= 0 {
         return ""
     }
@@ -830,17 +852,7 @@ export Stmt.Str(&self, col: int): str from self {
 /// gives an empty slice (use IsNull or ColumnType to distinguish NULL from an
 /// empty blob). O(1) after SQLite materializes the column.
 export Stmt.Blob(&self, col: int): []u8 from self {
-    if col < 0 || col > MaxBindIndex {
-        return "".AsBytes()
-    }
-    var p := raw.Null[u8]()
-    var n: i32 = 0
-    g := self.HoldDb()
-    unsafe "self.db is live by the loan" {
-        p = sqlite3_column_blob(self.s, Trunc[i32](col))
-        n = sqlite3.sqlite3_column_bytes(self.s, Trunc[i32](col))
-    }
-    g.Unlock()
+    (p: p, n: n) := self.ColumnRawBytes(col)
     if raw.IsNull(p) || n <= 0 {
         return "".AsBytes()
     }
@@ -853,9 +865,11 @@ export Stmt.Blob(&self, col: int): []u8 from self {
 /// fail.
 export Stmt.Reset(mut self) {
     g := self.HoldDb()
+    call := PushCallIo(self.io.NoCancel())
     unsafe "self.db is live by the loan" {
         _ = sqlite3.sqlite3_reset(self.s)
     }
+    PopCallIo(call)
     g.Unlock()
 }
 

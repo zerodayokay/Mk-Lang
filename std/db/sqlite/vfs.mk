@@ -64,8 +64,11 @@ const OpenMainJournal: i32 = 0x0000_0800
 const OpenSuperJournal: i32 = 0x0000_4000
 const OpenWal: i32 = 0x0008_0000
 
-// Sync flags (sqlite3.h SQLITE_SYNC_*).
+// Sync flags (sqlite3.h SQLITE_SYNC_*) and SyncParent outcomes.
 const SyncDataOnly: i32 = 0x0010
+const SyncParentOk: int = 0
+const SyncParentSkip: int = 1
+const SyncParentFail: int = 2
 
 // Lock levels (sqlite3.h SQLITE_LOCK_*).
 const NoLock: i32 = 0
@@ -308,7 +311,7 @@ VDelete(vfs: *Vfs, name: *u8, sync_dir: i32): i32 {
         return IoErrDelete
     }
     if (sync_dir & 1) != 0 && (Target.os == core.Os.Linux || Target.os == core.Os.Macos || !core.IsNative(io)) {
-        if SyncParent(io, p) == 2 {
+        if SyncParent(io, p) == SyncParentFail {
             return IoErrDirFsync
         }
     }
@@ -316,7 +319,8 @@ VDelete(vfs: *Vfs, name: *u8, sync_dir: i32): i32 {
 }
 
 // SyncParent syncs the directory holding p through rt.DirSync(io, ...):
-// 0 synced, 1 directory could not be opened/not found, 2 fsync/Io failure.
+// SyncParentOk synced, SyncParentSkip directory skipped/not found,
+// SyncParentFail fsync or Io failure.
 SyncParent(io: Io, p: str): int {
     win := Target.os == core.Os.Windows && core.IsNative(io)
     var i := p.Len() - 1
@@ -331,12 +335,12 @@ SyncParent(io: Io, p: str): int {
     }
     r := rt.DirSync(io, dir.AsBytes())
     if r.err == core.SysErr.None {
-        return 0
+        return SyncParentOk
     }
     if r.err == core.SysErr.NotFound || r.err == core.SysErr.Denied || r.err == core.SysErr.Unsupported {
-        return 1
+        return SyncParentSkip
     }
-    return 2
+    return SyncParentFail
 }
 
 // VAccess is xAccess: checks file existence through core.IoStat(io, ...).
@@ -562,6 +566,9 @@ FClose(f: *File): i32 {
 // FRead is xRead: reads n bytes at off via core.IoRead; short reads are
 // zero-filled and reported as SQLITE_IOERR_SHORT_READ.
 FRead(f: *File, buf: *u8, n: i32, off: i64): i32 {
+    if n < 0 || off < 0 {
+        return IoErrRead
+    }
     io := FileIo(f)
     var got := 0
     want := int(n)
@@ -569,6 +576,7 @@ FRead(f: *File, buf: *u8, n: i32, off: i64): i32 {
         for got < want {
             r := core.IoRead(io, (*f).handle, raw.SliceMut(raw.Offset(buf, got), want - got), off + i64(got))
             if r.err != core.SysErr.None {
+                raw.Fill(raw.Offset(buf, got), 0, want - got)
                 return IoErrRead
             }
             if r.value == 0 {
@@ -583,6 +591,9 @@ FRead(f: *File, buf: *u8, n: i32, off: i64): i32 {
 
 // FWrite is xWrite: writes all n bytes at off via core.IoWrite.
 FWrite(f: *File, buf: *u8, n: i32, off: i64): i32 {
+    if n < 0 || off < 0 {
+        return IoErrWrite
+    }
     io := FileIo(f)
     total := int(n)
     unsafe "f is open and buf holds n bytes" {
@@ -639,11 +650,14 @@ FSync(f: *File, flags: i32): i32 {
             return IoErrFsync
         }
         if (*f).dirsync {
-            (*f).dirsync = false
             p := CStr((*f).name) else {
+                (*f).dirsync = false
                 return Ok
             }
-            _ = SyncParent(io, p)
+            if SyncParent(io, p) == SyncParentFail {
+                return IoErrDirFsync
+            }
+            (*f).dirsync = false
         }
     }
     return Ok

@@ -13,7 +13,9 @@
 // mutexes never suspend a task. EnsureInit registers the methods via
 // sqlite3_config(SQLITE_CONFIG_MUTEX, ...) before sqlite3_initialize when
 // sqlite3_threadsafe() is nonzero, falling back to SingleThreadMode otherwise.
-// PushCallIo binds the active Io in a lock-free table keyed by sys.ThreadId().
+// PushCallIo binds the active Io in a lock-free table keyed by the calling
+// task's SlotHeader (invariant across carrier migrations and C system-stack
+// transitions) or by OS thread ID on off-task threads, with LIFO nesting.
 
 import c.sqlite3
 import std.core
@@ -304,69 +306,144 @@ SimPrngSync(io: Io) {
     rt.Unlock(&Init.sim_lock)
 }
 
-// CallEntry binds an active SQLite C call on one OS thread to its Io handle.
+const TaskKeyBit: u64 = 1
+const ThreadKeyFallback: u64 = 2
+
+// CallOwnerKey returns a non-zero owner key that stays invariant across M:N
+// carrier migrations and C system-stack transitions:
+// - On a task stack (rt.CurrentSlot) or inside a C callback entered from a
+//   carrier task (rt.ActiveCarrierSlot), the 16-byte-aligned SlotHeader
+//   address tagged with bit 0 = 1.
+// - On a blocking pool or non-task OS thread, the OS thread ID shifted left by
+//   1 (bit 0 = 0, guaranteed non-zero).
+CallOwnerKey(): u64 {
+    slot := rt.CurrentSlot()
+    if !raw.IsNull(slot) {
+        return Trunc[u64](raw.Addr(slot)) | TaskKeyBit
+    }
+    carrier := rt.ActiveCarrierSlot()
+    if !raw.IsNull(carrier) {
+        return Trunc[u64](raw.Addr(carrier)) | TaskKeyBit
+    }
+    k := sys.ThreadId() << 1
+    if k == 0 {
+        return ThreadKeyFallback
+    }
+    return k
+}
+
+// CallEntry binds an active SQLite C call for one task or OS thread to its Io.
 struct CallEntry {
-    tid: u64
+    key: u64
     io: Io
+}
+
+// CallGuard records an active PushCallIo binding so PopCallIo restores any
+// outer Io (LIFO) or releases the slot when the outermost push completes.
+struct CallGuard {
+    slot: int
+    prev: Io
+    nested: bool
 }
 
 struct CallRegistry {
     active: raw.Atomic[i64]
+    max_probe: raw.Atomic[i32]
     entries: [CallSlotCount]CallEntry
 }
 
 var Calls: CallRegistry = CallRegistry(
     active: raw.Atomic[i64].New(0),
-    entries: [CallEntry(tid: 0, io: core.MakeIo(raw.Of(&core.InertIo), 0)); CallSlotCount],
+    max_probe: raw.Atomic[i32].New(0),
+    entries: [CallEntry(key: 0, io: core.MakeIo(raw.Of(&core.InertIo), 0)); CallSlotCount],
 )
 
-CallTid(i: int): &raw.Atomic[u64] {
-    unsafe "Calls is static and never freed; tid has raw.Atomic[u64] layout" {
-        return &*raw.PtrCast[u64, raw.Atomic[u64]](raw.Of(&Calls.entries[i].tid))
+CallKey(i: int): &raw.Atomic[u64] {
+    unsafe "Calls is static and never freed; key has raw.Atomic[u64] layout" {
+        return &*raw.PtrCast[u64, raw.Atomic[u64]](raw.Of(&Calls.entries[i].key))
     }
 }
 
-CallHash(tid: u64): int {
-    return Trunc[int]((tid *% CallHashMult) >> CallHashShift) & CallSlotMask
+CallHash(key: u64): int {
+    return Trunc[int]((key *% CallHashMult) >> CallHashShift) & CallSlotMask
 }
 
-// PushCallIo associates io with the current OS thread for the duration of one
-// SQLite C call and returns the slot index to pass to PopCallIo.
-PushCallIo(io: Io): int {
-    me := sys.ThreadId() + 1
+RaiseMaxProbe(probe: i32) {
+    for {
+        cur := Calls.max_probe.Load()
+        if cur >= probe {
+            return
+        }
+        if Calls.max_probe.Cas(cur, probe) {
+            return
+        }
+    }
+}
+
+// PushCallIo associates io with the current task or off-task OS thread for the
+// duration of one SQLite C call, nesting LIFO if this owner already holds a slot.
+PushCallIo(io: Io): CallGuard {
+    me := CallOwnerKey()
     base := CallHash(me)
+    if Calls.active.Load() > 0 {
+        var limit := int(Calls.max_probe.Load()) + 1
+        if limit > CallSlotCount {
+            limit = CallSlotCount
+        }
+        for probe in 0..limit {
+            idx := (base + probe) & CallSlotMask
+            if CallKey(idx).Load() == me {
+                unsafe "slot idx is exclusively owned by this task or thread" {
+                    prev := raw.Read(raw.Of(&Calls.entries[idx].io))
+                    raw.Write(raw.Of(&Calls.entries[idx].io), io)
+                    return CallGuard(slot: idx, prev: prev, nested: true)
+                }
+            }
+        }
+    }
     _ = Calls.active.Add(1)
     for {
         for probe in 0..CallSlotCount {
             idx := (base + probe) & CallSlotMask
-            if CallTid(idx).Load() == 0 && CallTid(idx).Cas(0, me) {
-                unsafe "slot idx is exclusively owned by this OS thread until PopCallIo" {
+            if CallKey(idx).Load() == 0 && CallKey(idx).Cas(0, me) {
+                unsafe "slot idx is exclusively owned by this task or thread until PopCallIo" {
                     raw.Write(raw.Of(&Calls.entries[idx].io), io)
                 }
-                return idx
+                RaiseMaxProbe(Trunc[i32](probe))
+                return CallGuard(slot: idx, prev: io, nested: false)
             }
         }
         sys.ThreadYield()
     }
 }
 
-// PopCallIo releases the slot acquired by PushCallIo.
-PopCallIo(slot: int) {
-    CallTid(slot).Store(0)
+// PopCallIo restores an outer Io binding or releases the slot from PushCallIo.
+PopCallIo(g: CallGuard) {
+    if g.nested {
+        unsafe "slot g.slot remains exclusively owned by this task or thread" {
+            raw.Write(raw.Of(&Calls.entries[g.slot].io), g.prev)
+        }
+        return
+    }
+    CallKey(g.slot).Store(0)
     _ = Calls.active.Add(-1)
 }
 
-// ActiveIo returns the Io bound to the current OS thread by PushCallIo, if any.
+// ActiveIo returns the Io bound to the current task or OS thread, if any.
 ActiveIo(): ?Io {
     if Calls.active.Load() == 0 {
         return none
     }
-    me := sys.ThreadId() + 1
+    me := CallOwnerKey()
     base := CallHash(me)
-    for probe in 0..CallSlotCount {
+    var limit := int(Calls.max_probe.Load()) + 1
+    if limit > CallSlotCount {
+        limit = CallSlotCount
+    }
+    for probe in 0..limit {
         idx := (base + probe) & CallSlotMask
-        if CallTid(idx).Load() == me {
-            unsafe "slot idx is owned by this OS thread for the duration of the active call" {
+        if CallKey(idx).Load() == me {
+            unsafe "slot idx is exclusively owned by this task or thread for the active call" {
                 return some(raw.Read(raw.Of(&Calls.entries[idx].io)))
             }
         }

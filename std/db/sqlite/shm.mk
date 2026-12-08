@@ -18,13 +18,15 @@
 import std.raw
 import std.rt
 
-// WAL shared-memory lock flags and slot count (sqlite3.h SQLITE_SHM_*).
+// WAL shared-memory lock flags, limits, and error codes (sqlite3.h SQLITE_SHM_*).
 const ShmUnlock: i32 = 1
 const ShmLock: i32 = 2
 const ShmShared: i32 = 4
 const ShmExclusive: i32 = 8
 const ShmNLock: int = 8
 const ShmAlign: int = 16
+const MaxShmPages: i32 = 0x7FFF_FFFF
+const ReadOnlyCantInit: i32 = 1288
 
 // FreeShmRegions releases all allocated WAL-index regions on inode n.
 // The caller holds InodeLockWord(n) or owns the last reference to n.
@@ -56,7 +58,7 @@ FreeShmRegions(n: *Inode) {
 FShmMap(f: *File, pg: i32, pgsz: i32, is_write: i32, out: **u8): i32 {
     unsafe "f is open and out is sqlite's" {
         raw.Write(out, raw.Null[u8]())
-        if pg < 0 || pgsz <= 0 {
+        if pg < 0 || pg >= MaxShmPages || pgsz <= 0 {
             return IoErrShmMap
         }
         n := (*f).inode
@@ -73,6 +75,10 @@ FShmMap(f: *File, pg: i32, pgsz: i32, is_write: i32, out: **u8): i32 {
             if is_write == 0 {
                 rt.Unlock(InodeLockWord(n))
                 return Ok
+            }
+            if (*f).readonly {
+                rt.Unlock(InodeLockWord(n))
+                return ReadOnlyCantInit
             }
             want := int(pg) + 1
             old_cnt := int((*n).shm_count)
@@ -129,7 +135,7 @@ FShmMap(f: *File, pg: i32, pgsz: i32, is_write: i32, out: **u8): i32 {
 // FShmLock is xShmLock: implements SQLite's 8-slot WAL shared/exclusive locks
 // per Inode, allowing N concurrent WAL readers alongside 1 WAL writer.
 FShmLock(f: *File, offset: i32, n: i32, flags: i32): i32 {
-    if offset < 0 || n < 1 || int(offset + n) > ShmNLock {
+    if offset < 0 || n < 1 || int(offset) + int(n) > ShmNLock {
         return IoErrShmLock
     }
     unsafe "f is open" {
@@ -140,7 +146,7 @@ FShmLock(f: *File, offset: i32, n: i32, flags: i32): i32 {
             return IoErrShmOpen
         }
         first := int(offset)
-        end := int(offset + n)
+        end := int(offset) + int(n)
         if (flags & ShmUnlock) != 0 {
             if (flags & ShmShared) != 0 {
                 for i in first..end {
