@@ -15,9 +15,9 @@ import std.core
 import std.raw
 import std.sys.lc
 
-// IsWriteDir: connect, send, write and sendto wait for writability.
+// IsWriteDir: connect, send, vectored send, write and sendto wait for writability.
 IsWriteDir(kind: u32): bool {
-    return kind == OpConnect || kind == OpSend || kind == OpWrite || kind == OpSendTo
+    return kind == OpConnect || kind == OpSend || kind == OpSendV || kind == OpWrite || kind == OpSendTo
 }
 
 IsBothOp(op: *Op): bool {
@@ -118,6 +118,12 @@ Try(op: *Op): bool {
                 // the process ignores SIGPIPE (fault.mk): a closed peer is
                 // EPIPE.
                 r = sendto(s, (*op).buf, Clip((*op).len), 0, raw.Null[u8](), 0)
+            } else if k == OpSendV {
+                var m: [6]u64 = [0; 6]
+                mp := raw.PtrCast[u64, u8](raw.DataMut(mut m[..]))
+                Put64(mp, 16, u64(raw.Addr((*op).buf)))
+                Put32(mp, 24, Trunc[u32]((*op).len))
+                r = sendmsg(s, mp, 0)
             } else if k == OpRead {
                 // pos >= 0 is pread (a pipe or socket answers ESPIPE).
                 r = ReadCall(fd, (*op).buf, Trunc[int](Clip((*op).len)), (*op).pos)

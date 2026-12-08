@@ -1033,6 +1033,29 @@ Conn.HandleData(&self, nc: Io, stream: u32, data: []u8, padded: int, end: bool, 
         core_.wr_wake.NotifyOne()
         return
     }
+    if !self.is_client && self.stream_bodies {
+        (rc: src, wake_writer: swake) := HandleServerStreamData(self.heap, st, idx, data, wire_len, padded, end, self.lim.body_bytes) else oe {
+            sg.Unlock()
+            fail oe
+        }
+        if src == 2 || src == 3 || src == 4 {
+            ecode := if src == 2 { StreamClosed } else if src == 3 { FlowControlError } else { ProtocolError }
+            MarkStreamError(a, st, idx, ecode, now) else me {
+                sg.Unlock()
+                fail me
+            }
+            sg.Unlock()
+            core_.wr_wake.NotifyOne()
+            self.WakeStream(idx)
+            return
+        }
+        sg.Unlock()
+        if wake_writer || swake {
+            core_.wr_wake.NotifyOne()
+        }
+        self.ServerReaderNotify(idx).NotifyOne()
+        return
+    }
     (rc, gen_: sgen) := CheckDataSlot(self.heap, st, idx, data, wire_len, end, self.is_client, self.lim.body_bytes) else oe {
         sg.Unlock()
         fail oe

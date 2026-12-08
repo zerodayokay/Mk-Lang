@@ -55,6 +55,24 @@ export SocketListenWith(h: uint, a: &SockAddr, backlog: int, reuse: bool): OsRes
     return Unsupported()
 }
 
+/// SocketListenEx has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_port: bool): OsResult {
+    return Unsupported()
+}
+
+/// SocketSendFileNow has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export SocketSendFileNow(sock: uint, file: uint, off: i64, len: i64): OsResult {
+    return Unsupported()
+}
+
+/// SocketSendFile has std/sys/linux's contract; this placeholder answers
+/// Unsupported. O(1); allocates nothing.
+export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): OsResult {
+    return Unsupported()
+}
+
 /// SocketName has std/sys/linux's contract; this placeholder fails with Other.
 /// O(1); allocates nothing.
 export SocketName(h: uint, a: mut SockAddr): OsResult {

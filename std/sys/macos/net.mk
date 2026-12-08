@@ -19,6 +19,7 @@ import std.sys.lc
 const SockStream: i32 = 1
 const SockDgram: i32 = 2
 const SoReuseAddr: i32 = 0x4
+const SoReusePort: i32 = 0x200
 const SoMaxConn: i32 = 128
 const IpProtoIpv6: i32 = 41
 const Ipv6V6Only: i32 = 27
@@ -170,6 +171,13 @@ export SocketListen(h: uint, a: &SockAddr, backlog: int): OsResult {
 /// is AddrInUse (rt.ListenWith).
 /// O(1) system calls; allocates nothing.
 export SocketListenWith(h: uint, a: &SockAddr, backlog: int, reuse: bool): OsResult {
+    return SocketListenEx(h, a, backlog, reuse, false)
+}
+
+/// SocketListenEx is SocketListenWith with reuse_port: sets SO_REUSEADDR when
+/// reuse is true and SO_REUSEPORT (0x0200) when reuse_port is true, both before
+/// bind. O(1) system calls; allocates nothing.
+export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_port: bool): OsResult {
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
@@ -183,6 +191,9 @@ export SocketListenWith(h: uint, a: &SockAddr, backlog: int, reuse: bool): OsRes
     var one: [1]u32 = [1]
     unsafe "sa is the encoded address; one is a 4-byte option value" {
         if reuse && setsockopt(s, SolSocket, SoReuseAddr, raw.PtrCast[u32, u8](raw.Data(one[..])), 4) == -1 {
+            return SockFail(Errno())
+        }
+        if reuse_port && setsockopt(s, SolSocket, SoReusePort, raw.PtrCast[u32, u8](raw.Data(one[..])), 4) == -1 {
             return SockFail(Errno())
         }
         if bind(s, raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[u32](n)) == -1 {
@@ -209,6 +220,27 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
         }
     }
     return Ok(0)
+}
+
+/// SocketSendFileNow is Linux's non-blocking sendfile(2); macOS callers fall
+/// back to stack-buffered IoRead/SendAll. O(1); allocates nothing.
+export SocketSendFileNow(sock: uint, file: uint, off: i64, len: i64): OsResult {
+    _ = sock
+    _ = file
+    _ = off
+    _ = len
+    return FailWith(core.SysErr.Unsupported)
+}
+
+/// SocketSendFile is Linux's blocking sendfile(2); macOS callers fall back to
+/// stack-buffered IoRead/SendAll. O(1); allocates nothing.
+export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): OsResult {
+    _ = sock
+    _ = file
+    _ = off
+    _ = len
+    _ = stop
+    return FailWith(core.SysErr.Unsupported)
 }
 
 /// SocketShutdown shuts down one or both directions of the socket h: how 0

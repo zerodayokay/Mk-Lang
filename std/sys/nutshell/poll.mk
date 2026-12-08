@@ -32,9 +32,21 @@ export PollAttach(h: uint): bool {
 export PollDetach(h: uint) {
 }
 
+/// PollHandles has std/sys/linux's contract; this placeholder returns `0`.
+/// O(1); allocates nothing.
+export PollHandles(): int {
+    return 0
+}
+
 /// PollSubmit has std/sys/linux's contract; this placeholder returns `false`.
 /// O(1); allocates nothing.
 export PollSubmit(op: *Op): bool {
+    return false
+}
+
+/// PollSubmitCarrier has std/sys/linux's contract; this placeholder returns `false`.
+/// O(1); allocates nothing.
+export PollSubmitCarrier(op: *Op, carrier: int): bool {
     return false
 }
 
@@ -46,6 +58,12 @@ export PollCancel(op: *Op) {
 /// PollWait has std/sys/linux's contract; this placeholder returns `0`.
 /// O(1); allocates nothing.
 export PollWait(timeout_ns: i64, out: mut []*Op): int {
+    return 0
+}
+
+/// PollWaitCarrier has std/sys/linux's contract; this placeholder returns `0`.
+/// O(1); allocates nothing.
+export PollWaitCarrier(carrier: int, timeout_ns: i64, out: mut []*Op): int {
     return 0
 }
 

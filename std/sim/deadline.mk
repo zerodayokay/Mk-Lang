@@ -243,9 +243,10 @@ SimCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             return SimWall(io)
         }
         if (*a).op == core.IoOpListen {
-            // rt.ListenWith: the simulated network has no accept queue to
-            // size and no TIME_WAIT, so the options change nothing.
-            return SimListen(io, raw.Str((*a).p, (*a).pn))
+            // rt.ListenWith / ListenWithPort: the simulated network has no
+            // accept queue to size and no TIME_WAIT, while reuse_port
+            // distributes dials across shared listeners on the same port.
+            return SimListenWith(io, raw.Str((*a).p, (*a).pn), (*a).w.c != 0)
         }
         if (*a).op == core.IoOpShutdown {
             return SimShutdown(io, (*a).h, (*a).w.a)

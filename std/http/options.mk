@@ -53,9 +53,16 @@ export struct ClientLimits {
     /// The redirects followed before TooManyRedirects; 0 follows none and
     /// returns the 3xx reply as it is.
     export redirects: int
-    /// The connections the client keeps for reuse, over every origin, at
-    /// most 16; 0 keeps none.
+    /// The connections the client keeps for reuse, over every origin; 0 keeps
+    /// none. Superseded by max_idle_total when positive.
     export idle_connections: int
+    /// When positive, overrides idle_connections as the total number of pooled
+    /// connections kept across all origins (supporting pools larger than 16,
+    /// such as 256 or more); 0 uses idle_connections.
+    export max_idle_total: int
+    /// When positive, caps the number of idle pooled connections kept for any
+    /// single origin; 0 allows up to the total pool limit.
+    export max_idle_per_origin: int
     /// The content codings the client advertises in Accept-Encoding and
     /// undoes, in order of preference (such as DefaultDecoders or
     /// compress.GzipContent, DeflateContent, ZstdContent, BrotliContent);
@@ -105,9 +112,9 @@ export struct ClientLimits {
 /// address allowed, no https and no proxy.
 export const DefaultClientLimits: ClientLimits = ClientLimits(connect: time.Seconds(30), response_header: time.Seconds(30),
     idle: time.Seconds(90), close: time.Seconds(5), header_bytes: 1048576, body_bytes: 67108864, redirects: 10,
-    idle_connections: 16, decoders: [], allow: none, secure: none, proxy: none, h2: false, h2c: false,
-    h2_streams: 100, h2_window: 1048576, h3: none, h3_direct: false, h3_connect: time.Seconds(3), alt_svc: true,
-    sealed: 0)
+    idle_connections: 16, max_idle_total: 0, max_idle_per_origin: 0, decoders: [], allow: none, secure: none,
+    proxy: none, h2: false, h2c: false, h2_streams: 100, h2_window: 1048576, h3: none, h3_direct: false,
+    h3_connect: time.Seconds(3), alt_svc: true, sealed: 0)
 
 /// All content codings std.http decodes out of the box (gzip, deflate,
 /// zstd, br) for ClientLimits.decoders, in preference order.
@@ -148,6 +155,11 @@ export struct ServerOptions {
     export h3: ?net.MuxServer
     /// With h3, add Alt-Svc header to h1 and h2 replies that set none.
     export alt_svc: bool
+    /// Stream request bodies on demand through Link.ReadBody / Link.BodyReader
+    /// instead of buffering them into Request.body before invoking the handler.
+    /// When true, Request.body is empty and body_bytes is enforced as the
+    /// handler reads. Default false.
+    export stream_bodies: bool
     h3_port: int
     sealed: u8
 }
@@ -157,4 +169,4 @@ export struct ServerOptions {
 /// plain TCP.
 export const DefaultServerOptions: ServerOptions = ServerOptions(connections: 10000, header_bytes: 32768, body_bytes: 8388608,
     request_header: time.Seconds(30), keep_alive: time.Seconds(75), secure: none, h2: false, h2c: false,
-    h2_streams: 100, h3: none, alt_svc: true, h3_port: 0, sealed: 0)
+    h2_streams: 100, h3: none, alt_svc: true, stream_bodies: false, h3_port: 0, sealed: 0)

@@ -259,7 +259,8 @@ func publicNames(t *testing.T) (total int, per map[string]int) {
 // change that adds public names raises it in the same commit, on purpose.
 // Raised +2 for std.crypto.{EntropyUnavailable,RandomNative} (MKH-987).
 // Raised +47 for std.atomic.SharedBytes and its mixed-width operations (O04, Octavian dogfood).
-const stdPublicNameBudget = 1718
+// Raised +5 for std.net.{ListenOptions.reuse_port,Stream.WriteVectored,Conn.WriteVectored,Stream.SendFile,Conn.SendFile}.
+const stdPublicNameBudget = 1723
 
 // TestStdPublicNameBudget: what user code can name stays within
 // stdPublicNameBudget public names; the test reports the count.

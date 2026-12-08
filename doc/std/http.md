@@ -753,8 +753,9 @@ export Client.New(h: &Heap, l: ClientLimits): Client from h, l
 
 - Flows: The result borrows from h and l.
 
-A client with the limits l and an empty pool. O(16): the pool has 16 slots;
-allocates nothing: the pool's table is inside the client.
+A client with the limits l and an empty pool. O(16): the first 16 slots
+live inline inside the client; larger pools (max_idle_total or
+idle_connections above 16) allocate their extra slab lazily on first use.
 
 ### `Client.Stop`
 
@@ -805,8 +806,13 @@ Fields:
   TooLarge.
 - `redirects: int`: The redirects followed before TooManyRedirects; 0 follows none and
   returns the 3xx reply as it is.
-- `idle_connections: int`: The connections the client keeps for reuse, over every origin, at
-  most 16; 0 keeps none.
+- `idle_connections: int`: The connections the client keeps for reuse, over every origin; 0 keeps
+  none. Superseded by max_idle_total when positive.
+- `max_idle_total: int`: When positive, overrides idle_connections as the total number of pooled
+  connections kept across all origins (supporting pools larger than 16,
+  such as 256 or more); 0 uses idle_connections.
+- `max_idle_per_origin: int`: When positive, caps the number of idle pooled connections kept for any
+  single origin; 0 allows up to the total pool limit.
 - `decoders: []compress.Content`: The content codings the client advertises in Accept-Encoding and
   undoes, in order of preference (such as DefaultDecoders or
   compress.GzipContent, DeflateContent, ZstdContent, BrotliContent);
@@ -1073,6 +1079,35 @@ Response.Flush writes through it, and Takeover takes the connection
 from it. The server makes one per request and passes it beside the
 response, never inside it, so nothing a handler stores into its
 response reaches the connection.
+
+### `Link.BodyReader`
+
+```
+export Link.BodyReader(&self, io: Io, buf: mut []u8): Reader from self, buf
+```
+
+- Flows: The result borrows from self and buf.
+
+A buffered Reader over this request's streaming body, using buf as its
+buffer (pass an empty slice for unbuffered reads). Requires
+ServerOptions.stream_bodies; otherwise reads 0 (EOF) immediately. Any error
+from ReadBody becomes ReadError. O(1); allocates nothing.
+
+### `Link.ReadBody`
+
+```
+export Link.ReadBody(&self, io: Io, buf: mut []u8): Error!int
+```
+
+- Errors: Error (Canceled, Closed, OutOfMemory, ReadError, WriteError, BadRequest(offset: int), BadUrl, BodyNotReplayable, NoSecureTransport, Protocol(code: u64), ProxyRefused(code: int), Status(code: int), TooLarge, TooManyRedirects, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut)
+
+Reads the next chunk of a streaming request body into buf, returning 0 at
+end of body. Requires ServerOptions.stream_bodies; when stream_bodies is
+false (the body was already buffered into Request.body), returns 0. Works
+uniformly across HTTP/1.1 (Content-Length and chunked), HTTP/2, and HTTP/3.
+Errors: TooLarge when body_bytes is exceeded, BadRequest on malformed
+framing, time.TimedOut when no byte arrives within request_header, Canceled,
+ReadError, or net.Error. O(bytes read); allocates nothing.
 
 ### `Link.Takeover`
 
@@ -1653,6 +1688,10 @@ Fields:
 - `h2_streams: int`: SETTINGS_MAX_CONCURRENT_STREAMS for h2 and active handlers per h3 connection.
 - `h3: ?net.MuxServer`: Made by quic.Acceptor; ServeWith and ServeOn also bind UDP when set.
 - `alt_svc: bool`: With h3, add Alt-Svc header to h1 and h2 replies that set none.
+- `stream_bodies: bool`: Stream request bodies on demand through Link.ReadBody / Link.BodyReader
+  instead of buffering them into Request.body before invoking the handler.
+  When true, Request.body is empty and body_bytes is enforced as the
+  handler reads. Default false.
 
 ### `Status`
 

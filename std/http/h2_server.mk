@@ -269,8 +269,11 @@ HandleH2Request[C: Share, T: Send](wctx: &H2WorkerCtx[C, T], rh: &Heap into ch, 
     res.head = is_head
     res.version = HttpVersion.Http2
     res.secure = wctx.secure
-    link := Link(version: HttpVersion.Http2, cell: none, h3: none, h3_port: wctx.o.h3_port, h2: some(H2FlushTarget(conn: wctx.conn, stream: s)), io: io, rest: "".AsBytes(), pace: wctx.o.request_header)
+    h2_body_state := Mutex[H2BodyState].New(H2BodyState(done: false, too_large: false, bad: false, failed: false))
+    h2_body: ?&Mutex[H2BodyState] = if wctx.o.stream_bodies { some(&h2_body_state) } else { none }
+    link := Link(version: HttpVersion.Http2, cell: none, h3: none, h1_body: none, h2_body: h2_body, h3_body: none, h3_port: wctx.o.h3_port, h2: some(H2FlushTarget(conn: wctx.conn, stream: s)), io: io, rest: "".AsBytes(), pace: wctx.o.request_header)
     var failed := false
+    var err_status := 0
     CallHandler(wctx.c, rh, ch, wctx.plain, wctx.relay, a, io, &req, mut res, &link) else err {
         match err {
             Status(code) {
@@ -282,9 +285,36 @@ HandleH2Request[C: Share, T: Send](wctx: &H2WorkerCtx[C, T], rh: &Heap into ch, 
                     res.text.Clear()
                 }
             }
+            TooLarge {
+                if !wctx.o.stream_bodies || res.fl.head {
+                    failed = true
+                } else {
+                    err_status = 413
+                }
+            }
+            BadRequest(offset: _) {
+                if !wctx.o.stream_bodies || res.fl.head {
+                    failed = true
+                } else {
+                    err_status = 400
+                }
+            }
             _ {
                 failed = true
             }
+        }
+    }
+    if wctx.o.stream_bodies && !res.fl.head {
+        bg := h2_body_state.Lock(io.NoCancel()).Must()
+        b413 := bg.Ref().too_large
+        b400 := bg.Ref().bad
+        bg.Unlock()
+        if err_status == 413 || (failed && b413) {
+            res.Clear(413)
+            failed = false
+        } else if err_status == 400 || (failed && b400) {
+            res.Clear(400)
+            failed = false
         }
     }
     res.AdvertiseH3(wctx.o.h3_port) else { failed = true }
@@ -369,16 +399,23 @@ ServeH2[C: Share, T: Send](conn: net.Conn, heap: &Heap into conn, io: Io, o: &Se
     streams := if o.h2_streams < 1 { 1 } else { o.h2_streams }
     lim := h2.Limits(
         streams: streams,
-        window: 65535,
+        window: if o.stream_bodies { 262144 } else { 65535 },
         header_bytes: o.header_bytes,
         body_bytes: o.body_bytes,
         write_limit: o.request_header,
         close_limit: core.DurationOf(5_000_000_000),
         idle_limit: o.keep_alive,
     )
-    h2c_box := h2.Conn.Server(heap, io, conn, lim, pre) else {
-        conn.Abandon()
-        return
+    h2c_box := if o.stream_bodies {
+        h2.Conn.ServerStreaming(heap, io, conn, lim, pre) else {
+            conn.Abandon()
+            return
+        }
+    } else {
+        h2.Conn.Server(heap, io, conn, lim, pre) else {
+            conn.Abandon()
+            return
+        }
     }
     a := heap.Alloc()
     var jobs := Chan[h2.Request].New(a, streams * 2) else {

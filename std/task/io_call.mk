@@ -70,6 +70,17 @@ NativeCall(io: Io, a: *core.IoCallArgs): core.IoResult {
             l.len = if (*a).w.a == 2 { 1 } else { 0 }
             return OnPoller(io, mut l)
         }
+        if route == core.IoRouteSendV {
+            // A vectored socket write on the poller (sys.OpSendV): p holds
+            // pn (base, len) u64 pairs live in the caller's frame until return.
+            var v := sys.NewOp(sys.OpSendV, (*a).os)
+            v.buf = (*a).p
+            v.len = (*a).pn
+            if Target.os == Os.Windows {
+                return PortTransfer(io, (*a).h, mut v)
+            }
+            return OnPoller(io, mut v)
+        }
         if route == core.IoRouteReady {
             if (*a).op == core.IoOpObjectWait {
                 if Target.os != Os.Windows {

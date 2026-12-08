@@ -42,7 +42,7 @@ CheckSlotStarved(st: &State, idx: int, now: time.Instant, lim: time.Duration): (
     slot := &st.streams.slots.Items()[idx]
     var starved := false
     var pleft: i64 = -1
-    if slot.state == StOpen && slot.progress.active {
+    if slot.state == StOpen && slot.progress.active && slot.cli_pages.total == 0 {
         if slot.progress.Starved(now, lim, ProgressFloor) {
             starved = true
         } else {
@@ -642,7 +642,7 @@ DoneSlotUpdate(
     }
     was_open := slot.state != StClosed
     if was_open {
-        slot.owed_reset = some(Cancel)
+        slot.owed_reset = some(if slot.state == StHalfLocal { NoError } else { Cancel })
         slot.progress.Idle()
         st.streams.CloseSlot(idx)
     }

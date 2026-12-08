@@ -86,7 +86,8 @@ AwaitIn(t: *Task, op: *sys.Op, cancellable: bool): core.SysErr {
         // Edge: raised before the submission, so a PollNow that could reap this
         // completion sees npending > 0; the count orders nothing else.
         _ = (*TS()).npending.Add(1)
-        var submitted := sys.PollSubmit(op)
+        carrier := if raw.IsNull((*t).carrier) { 0 } else { int((*(*t).carrier).index) }
+        var submitted := sys.PollSubmitCarrier(op, carrier)
         if submitted {
             // The completion may be reaped on another carrier before
             // this task has switched out; ParkUntil's handshake readies it

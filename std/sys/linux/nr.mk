@@ -46,6 +46,8 @@ struct Nr {
     accept4: uint
     sendto: uint
     recvfrom: uint
+    sendmsg: uint
+    sendfile: uint
     shutdown: uint
     bind: uint
     listen: uint
@@ -98,7 +100,7 @@ const NrX64 = Nr(read: 0, write: 1, close: 3, fstat: 5, mmap: 9, mprotect: 10, m
     exit_group: 231, fsync: 74, futex: 202, sched_getaffinity: 204, clock_gettime: 228, tgkill: 234, openat: 257,
     unlinkat: 263, readlinkat: 267, renameat2: 316, epoll_create1: 291, epoll_ctl: 233, epoll_pwait: 281,
     eventfd2: 290, getrandom: 318, io_uring_setup: 425, io_uring_enter: 426, socket: 41, connect: 42, accept4: 288,
-    sendto: 44, recvfrom: 45, shutdown: 48, bind: 49, listen: 50, getsockname: 51, getpeername: 52, setsockopt: 54,
+    sendto: 44, recvfrom: 45, sendmsg: 46, sendfile: 40, shutdown: 48, bind: 49, listen: 50, getsockname: 51, getpeername: 52, setsockopt: 54,
     getsockopt: 55, epoll_pwait2: 441, getdents64: 217, kill: 62, prlimit64: 302, statx: 332, mkdirat: 258,
     pipe2: 293, dup3: 292, execve: 59, waitid: 247, rt_sigprocmask: 14, pidfd_send_signal: 424, pidfd_open: 434,
     fcntl: 72, socketpair: 53, wait4: 61, ftruncate: 77, nanosleep: 35,
@@ -111,7 +113,7 @@ const NrA64 = Nr(read: 63, write: 64, close: 57, fstat: 80, mmap: 222, mprotect:
     exit_group: 94, fsync: 82, futex: 98, sched_getaffinity: 123, clock_gettime: 113, tgkill: 131, openat: 56,
     unlinkat: 35, readlinkat: 78, renameat2: 276, epoll_create1: 20, epoll_ctl: 21, epoll_pwait: 22, eventfd2: 19,
     getrandom: 278, io_uring_setup: 425, io_uring_enter: 426, socket: 198, connect: 203, accept4: 242, sendto: 206,
-    recvfrom: 207, shutdown: 210, bind: 200, listen: 201, getsockname: 204, getpeername: 205, setsockopt: 208,
+    recvfrom: 207, sendmsg: 211, sendfile: 71, shutdown: 210, bind: 200, listen: 201, getsockname: 204, getpeername: 205, setsockopt: 208,
     getsockopt: 209, epoll_pwait2: 441, getdents64: 61, kill: 129, prlimit64: 261, statx: 291, mkdirat: 34,
     pipe2: 59, dup3: 24, execve: 221, waitid: 95, rt_sigprocmask: 135, pidfd_send_signal: 424, pidfd_open: 434,
     fcntl: 25, socketpair: 199, wait4: 260, ftruncate: 46, nanosleep: 101,

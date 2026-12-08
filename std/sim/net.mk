@@ -66,6 +66,7 @@ struct Port {
     used: bool
     num: int
     udp: bool
+    reuse_port: bool
     backlog: Vec[int]
     busy_until: i64
     connected: bool
@@ -204,6 +205,12 @@ FindPort(w: &World, num: int, udp: bool): int {
 // Bind takes port num (0: the next free one from 49152); the port's
 // index, or -1 with the error in e.
 Bind(w: mut World, num: int, udp: bool, e: mut core.SysErr): int {
+    return BindWith(w, num, udp, false, e)
+}
+
+// BindWith is Bind with reuse_port: when !udp and reuse_port is true, an
+// explicit port already bound only by reuse_port listeners can be shared.
+BindWith(w: mut World, num: int, udp: bool, reuse_port: bool, e: mut core.SysErr): int {
     var n := num
     if n == 0 {
         for k in 0..16384 {
@@ -218,14 +225,22 @@ Bind(w: mut World, num: int, udp: bool, e: mut core.SysErr): int {
             *e = core.SysErr.AddrInUse
             return -1
         }
-    } else if FindPort(&*w, n, udp) >= 0 {
-        *e = core.SysErr.AddrInUse
-        return -1
+    } else {
+        for i in 0..w.ports.Len() {
+            p := w.ports.Get(i)
+            if p.used && p.num == n && p.udp == udp {
+                if udp || !reuse_port || !p.reuse_port {
+                    *e = core.SysErr.AddrInUse
+                    return -1
+                }
+            }
+        }
     }
     port := Port(
         used: true,
         num: n,
         udp: udp,
+        reuse_port: !udp && reuse_port,
         backlog: Vec[int].Empty(),
         busy_until: 0,
         connected: false,
@@ -350,13 +365,17 @@ LastArrival(w: &World): i64 {
 // The entries' bodies.
 
 NetListen(w: mut World, addr: str): core.IoResult {
+    return NetListenWith(w, addr, false)
+}
+
+NetListenWith(w: mut World, addr: str, reuse_port: bool): core.IoResult {
     num := ParsePort(addr)
     var a := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
     if num < 0 || !ResolveHost(HostOf(addr), mut a) {
         return Fail(core.SysErr.InvalidAddress)
     }
     var e := core.SysErr.None
-    pi := Bind(w, num, false, mut e)
+    pi := BindWith(w, num, false, reuse_port, mut e)
     if pi < 0 {
         return Fail(e)
     }
@@ -468,7 +487,34 @@ NetDial(w: mut World, addr: str, rtt: mut i64): core.IoResult {
     if !ResolveHost(HostOf(addr), mut a) {
         return Fail(core.SysErr.NotFound)
     }
-    pi := FindPort(&*w, num, false)
+    // Pick among matching TCP listeners on num; only draw from the RNG when
+    // multiple reuse_port listeners share the port so single-listener seeds
+    // keep identical draws.
+    var pi := -1
+    var cnt := 0
+    for i in 0..w.ports.Len() {
+        p := w.ports.Get(i)
+        if p.used && p.num == num && !p.udp {
+            if cnt == 0 {
+                pi = i
+            }
+            cnt += 1
+        }
+    }
+    if cnt > 1 {
+        pick := Cast[int](w.Below(Cast[u64](cnt)))
+        var seen := 0
+        for i in 0..w.ports.Len() {
+            p := w.ports.Get(i)
+            if p.used && p.num == num && !p.udp {
+                if seen == pick {
+                    pi = i
+                    break
+                }
+                seen += 1
+            }
+        }
+    }
     *rtt = NetLatency(w) * 2
     if pi < 0 {
         return Fail(core.SysErr.Refused)

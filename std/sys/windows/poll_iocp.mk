@@ -124,7 +124,7 @@ export PollInit(force_epoll: bool): u32 {
 /// O(1); allocates nothing.
 export PollSupports(kind: u32): bool {
     return kind == OpRead || kind == OpWrite || kind == OpAccept || kind == OpConnect || kind == OpRecv ||
-        kind == OpSend || kind == OpSendTo || kind == OpRecvFrom || kind == OpProcWait || kind == OpResolve || kind == OpReady ||
+        kind == OpSend || kind == OpSendV || kind == OpSendTo || kind == OpRecvFrom || kind == OpProcWait || kind == OpResolve || kind == OpReady ||
         kind == OpLock
 }
 
@@ -164,6 +164,9 @@ export PollSubmit(op: *Op): bool {
         }
         if k == OpRecv || k == OpSend {
             return SubmitStream(op, o)
+        }
+        if k == OpSendV {
+            return SubmitSendV(op, o)
         }
         if k == OpAccept {
             return SubmitAccept(op, o)
@@ -783,7 +786,7 @@ ShareArm(op: *Op, o: *u8): bool {
 
 // IsSocketKind: the kinds whose errors come through Winsock.
 IsSocketKind(k: u32): bool {
-    return k == OpAccept || k == OpConnect || k == OpRecv || k == OpSend || k == OpSendTo || k == OpRecvFrom
+    return k == OpAccept || k == OpConnect || k == OpRecv || k == OpSend || k == OpSendV || k == OpSendTo || k == OpRecvFrom
 }
 
 // Finish turns op's packet (status: the OVERLAPPED's NTSTATUS) into op.res.
@@ -847,7 +850,7 @@ Finish(op: *Op, o: *u8, status: u64, bytes: u32): bool {
         // with 995 and a count of 0 (measured), so std.task keeps
         // pipe writes to what cannot end in part (sys.PipeRoom). A
         // datagram, an accept and a connect move nothing in part.
-        if e == ErrorOperationAborted && n > 0 && (k == OpRead || k == OpWrite || k == OpRecv || k == OpSend) {
+        if e == ErrorOperationAborted && n > 0 && (k == OpRead || k == OpWrite || k == OpRecv || k == OpSend || k == OpSendV) {
             (*op).res = Ok(i64(n))
             return true
         }
@@ -1101,6 +1104,25 @@ export PollWake() {
     unsafe "a kernel32 call that passes no memory, only values and handles" {
         _ = PostQueuedCompletionStatus(Port(), 0, WakeKey, raw.Null[u8]())
     }
+}
+
+/// PollHandles is how many extra OS descriptors the poller opened on demand
+/// after PollInit (0 on Windows, where IOCP uses a single port).
+/// For leak tests (task.KeptHandles). O(1); allocates nothing.
+export PollHandles(): int {
+    return 0
+}
+
+/// PollSubmitCarrier is PollSubmit; IOCP dispatches on a shared completion
+/// port without per-carrier ring locks. O(1); allocates nothing.
+export PollSubmitCarrier(op: *Op, carrier: int): bool {
+    return PollSubmit(op)
+}
+
+/// PollWaitCarrier is PollWait; IOCP dispatches on a shared completion port.
+/// O(out.Len()) besides the wait; allocates nothing.
+export PollWaitCarrier(carrier: int, timeout_ns: i64, out: mut []*Op): int {
+    return PollWait(timeout_ns, out)
 }
 
 /// Waits as PollWait does. Directed main-thread wakes are macOS-only.

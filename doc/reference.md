@@ -12615,6 +12615,8 @@ Listener.Close(self)
 Stream.Read(&self, io: Io, buf: mut []u8): net.Error!int
 Stream.Write(&self, io: Io, data: []u8): net.Error!int
 Stream.WriteAll(&self, io: Io, data: []u8): net.Error!void
+Stream.WriteVectored(&self, io: Io, bufs: [][]u8): net.Error!int
+Stream.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): net.Error!i64
 Stream.Reader(&self, io: Io, buf: mut []u8): Reader from self, buf
 Stream.Writer(&self, io: Io, buf: mut []u8): Writer from self, buf
 Stream.Close(self)
@@ -12671,6 +12673,8 @@ WinPipe.RecvHandles(mut self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapLi
 WinPipe.Close(self)
 Conn.Read(&self, io: Io, buf: mut []u8): net.Error!int
 Conn.WriteAll(&self, io: Io, data: []u8): net.Error!void
+Conn.WriteVectored(&self, io: Io, bufs: [][]u8): net.Error!int
+Conn.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): net.Error!i64
 Conn.Shutdown(&self, io: Io, how: Shutdown): net.Error!void
 Conn.Reader(&self, io: Io, buf: mut []u8): Reader from self, buf
 Conn.Writer(&self, io: Io, buf: mut []u8): Writer from self, buf
@@ -12758,6 +12762,7 @@ linear struct SharedDatagram {
 struct ListenOptions {
     export backlog: int
     export reuse_addr: bool
+    export reuse_port: bool
     export no_delay: bool
 }
 
@@ -13754,6 +13759,8 @@ http.ServeOn[C: Share](h: &Heap, io: Io, l: &net.Listener, o: &ServerOptions, c:
 http.ServeChan[C: Share, T: Send](h: &Heap into ch, io: Io, l: &net.Listener, o: &ServerOptions, c: &C, ch: &Chan[T], handle: fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): http.Error!void): http.Error!void
 Response.Flush(mut self, io: Io, link: &Link): http.Error!void
 Link.Version(&self): HttpVersion
+Link.ReadBody(&self, io: Io, buf: mut []u8): http.Error!int
+Link.BodyReader(&self, io: Io, buf: mut []u8): Reader from self, buf
 Link.Takeover(&self): ?Taken
 Taken.Abandon(self)
 
@@ -13778,6 +13785,8 @@ struct ClientLimits {
     export body_bytes: i64
     export redirects: int
     export idle_connections: int
+    export max_idle_total: int
+    export max_idle_per_origin: int
     export decoders: []compress.Content
     export allow: ?fn(&net.Addr): bool
     export secure: ?net.Secure
@@ -13804,6 +13813,7 @@ struct ServerOptions {
     export h2_streams: int
     export h3: ?net.MuxServer
     export alt_svc: bool
+    export stream_bodies: bool
 }
 
 // HttpVersion may gain members

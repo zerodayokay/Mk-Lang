@@ -547,6 +547,22 @@ turns per fill. Any error becomes its ReadError. Bytes it buffered and
 the caller did not read are lost when it is dropped. O(1); allocates
 nothing.
 
+### `Conn.SendFile`
+
+```
+export Conn.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): Error!i64
+```
+
+- Errors: Error (Canceled, Closed, OutOfMemory, AddrInUse, InvalidAddress, MuxClosed(code: u64, app: bool, peer: bool), Os(code: i64), Refused, Reset, SecureFailed(why: SecureFailure), StreamReset(code: u64), Unreachable, Unsupported, time.TimedOut)
+
+Transfers up to len bytes from file starting at offset onto this Conn
+before any other write on this Conn sends one, without changing file's read
+position, stopping early at end of file and returning the number of bytes
+sent. Uses Linux sendfile(2) for socket-backed connections when available,
+and a zero-allocation 32 KiB stack-buffered read/write loop on Windows,
+macOS, boxed transports (such as TLS), and std.sim. Allocates no heap
+memory.
+
 ### `Conn.Shutdown`
 
 ```
@@ -575,6 +591,20 @@ Sends every byte of data before any other WriteAll of this Conn sends
 one. A call interrupted by a cancel has sent an unknown prefix of data:
 close the connection. Errors: the transport's. One indirect call, O(1)
 here plus the transport's write; allocates nothing.
+
+### `Conn.WriteVectored`
+
+```
+export Conn.WriteVectored(&self, io: Io, bufs: [][]u8): Error!int
+```
+
+- Errors: Error (Canceled, Closed, OutOfMemory, AddrInUse, InvalidAddress, MuxClosed(code: u64, app: bool, peer: bool), Os(code: i64), Refused, Reset, SecureFailed(why: SecureFailure), StreamReset(code: u64), Unreachable, Unsupported, time.TimedOut)
+
+Sends every byte of bufs in order before any other write on this Conn sends
+one, using OS vectored writes for socket-backed connections and sequential
+transport WriteAll calls for boxed transports (such as TLS), and returns
+the total byte count sent. On Canceled an unknown prefix was sent: close
+the connection. Allocates nothing.
 
 ### `Conn.Writer`
 
@@ -760,7 +790,7 @@ export const DefaultListenOptions: ListenOptions
 ```
 
 What Listen does: the OS's largest backlog, rebinding over TIME_WAIT
-allowed, Nagle's algorithm on.
+allowed, port sharing off, Nagle's algorithm on.
 
 ### `Dial`
 
@@ -903,6 +933,12 @@ Fields:
 - `reuse_addr: bool`: Rebind a port whose connections are still in TIME_WAIT
   (SO_REUSEADDR on Linux). Windows rebinds without it, and false there
   keeps every other socket off the port while the listener holds it.
+- `reuse_port: bool`: Allow multiple listeners to bind the same port and accept incoming
+  connections concurrently (SO_REUSEPORT on Linux and macOS). On
+  Windows, where no kernel SO_REUSEPORT exists, this flag is a no-op
+  and a second bind on the same port still answers AddrInUse. Under
+  std.sim, all listeners bound with reuse_port true on the same port
+  share incoming dials deterministically.
 - `no_delay: bool`: Every accepted stream sends small writes at once (TCP_NODELAY).
 
 ### `ListenUnix`
@@ -1831,6 +1867,21 @@ into); Canceled; Reset for a peer gone; Os for any other failure. O(1)
 system calls per try; allocates a runtime record per handle and what
 into's Push takes from a.
 
+### `Stream.SendFile`
+
+```
+export Stream.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): Error!i64
+```
+
+- Errors: Error (Canceled, Closed, OutOfMemory, AddrInUse, InvalidAddress, MuxClosed(code: u64, app: bool, peer: bool), Os(code: i64), Refused, Reset, SecureFailed(why: SecureFailure), StreamReset(code: u64), Unreachable, Unsupported, time.TimedOut)
+
+Transfers up to len bytes from file starting at offset onto the stream
+without changing file's read position, stopping early at end of file and
+returning the number of bytes sent. Uses Linux sendfile(2) when available
+and a zero-allocation stack-buffered read/write loop on Windows, macOS,
+and std.sim. Errors: Reset, Canceled, Closed, Os (code 22 for negative
+offset or len). Allocates no heap memory.
+
 ### `Stream.SendHandles`
 
 ```
@@ -1948,6 +1999,20 @@ was sent: close the stream. O(n); allocates nothing.
 
 A send that makes no progress on non-empty data, which the OS layer
 never answers, is reported as Os(code: 0) instead of looping forever.
+
+### `Stream.WriteVectored`
+
+```
+export Stream.WriteVectored(&self, io: Io, bufs: [][]u8): Error!int
+```
+
+- Errors: Error (Canceled, Closed, OutOfMemory, AddrInUse, InvalidAddress, MuxClosed(code: u64, app: bool, peer: bool), Os(code: i64), Refused, Reset, SecureFailed(why: SecureFailure), StreamReset(code: u64), Unreachable, Unsupported, time.TimedOut)
+
+Sends every byte of bufs in order using OS vectored writes (sendmsg on
+Linux/macOS, WSASend on Windows), looping over partial writes and empty
+slices, and returns the total byte count sent. Under std.sim or a Recorder
+it sends each slice through io's send entry. On Canceled an unknown prefix
+was sent: close the stream. Allocates nothing.
 
 ### `Stream.Writer`
 

@@ -207,6 +207,7 @@ linear view struct Stream {
     send_stopped: bool
     unprocessed: bool
     srv_dispatched: bool
+    srv_too_large: bool
     cli_head: ?fields.FieldBlock
     cli_head_ready: bool
     cli_head_too_large: bool
@@ -251,6 +252,7 @@ Stream.New(a: &Alloc, next_free: int): Stream {
         send_stopped: false,
         unprocessed: false,
         srv_dispatched: false,
+        srv_too_large: false,
         cli_head: none,
         cli_head_ready: false,
         cli_head_too_large: false,
@@ -493,6 +495,7 @@ StreamTable.AllocSlot(mut self, a: &Alloc into self, id: u32, send_init: int, re
     s.send_stopped = false
     s.unprocessed = false
     s.srv_dispatched = false
+    s.srv_too_large = false
     s.cli_head_ready = false
     s.cli_head_too_large = false
     s.cli_head_malformed = false

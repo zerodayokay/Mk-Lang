@@ -263,6 +263,40 @@ SwByteClient(io: Io, port: str, k: int): int {
     return code
 }
 
+// SwWithCountedHeap runs body with a thread-safe counting Heap over h and
+// passes its SwCount so tests can assert peak heap bytes with zero extra unsafe.
+SwWithCountedHeap[C](h: &Heap, c: &C, body: fn(&C, &Heap, &SwCount)) {
+    var cnt := SwCount(inner: raw.Of(h.Alloc()), live: raw.Atomic[i64].New(0), peak: raw.Atomic[i64].New(0))
+    unsafe "cnt outlives the heap made over it: body finishes before cnt leaves scope" {
+        ch := core.MakeHeap(raw.PtrCast[SwCount, u8](raw.OfMut(mut cnt)), raw.Of(&SwCountTable))
+        body(c, &ch, &cnt)
+    }
+}
+
+struct SwGrowCtx {
+    io: Io
+    l: &net.Listener
+    port: str
+    with: bool
+    k: int
+    code: &raw.Atomic[int]
+    peak: &raw.Atomic[i64]
+}
+
+SwGrowBody(ctx: &SwGrowCtx, ch: &Heap, cnt: &SwCount) {
+    var o := DefaultServerOptions
+    scope top := ctx.io.Scope() {
+        if ctx.with {
+            top.go SwServeOne(ctx.io, ctx.l, ch, &o)
+        } else {
+            top.go SwConnOne(ctx.io, ctx.l, ch)
+        }
+        ctx.code.Store(SwByteClient(ctx.io, ctx.port, ctx.k))
+        top.Cancel()
+    }
+    ctx.peak.Store(cnt.peak.Load())
+}
+
 // SwGrowCase serves one connection, with ServeWith (with) or Conn, over a
 // heap that counts the server's bytes, and sends k 1-byte chunks: the
 // peak of the server's live heap bytes, -1 when the reply is not 200.
@@ -270,23 +304,12 @@ SwGrowCase(io: Io, h: &Heap, port: str, with: bool, k: int): int {
     l := net.Listen(io, port) else {
         return -1
     }
-    var cnt := SwCount(inner: raw.Of(h.Alloc()), live: raw.Atomic[i64].New(0), peak: raw.Atomic[i64].New(0))
-    var code := -1
-    unsafe "cnt outlives the heap made over it: the scope joins the server first" {
-        ch := core.MakeHeap(raw.PtrCast[SwCount, u8](raw.OfMut(mut cnt)), raw.Of(&SwCountTable))
-        var o := DefaultServerOptions
-        scope top := io.Scope() {
-            if with {
-                top.go SwServeOne(io, &l, &ch, &o)
-            } else {
-                top.go SwConnOne(io, &l, &ch)
-            }
-            code = SwByteClient(io, port, k)
-            top.Cancel()
-        }
-    }
+    code := raw.Atomic[int].New(-1)
+    peak := raw.Atomic[i64].New(0)
+    ctx := SwGrowCtx(io: io, l: &l, port: port, with: with, k: k, code: &code, peak: &peak)
+    SwWithCountedHeap(h, &ctx, SwGrowBody)
     l.Close()
-    return if code == 200 { Trunc[int](cnt.peak.Load()) } else { -1 }
+    return if code.Load() == 200 { Trunc[int](peak.Load()) } else { -1 }
 }
 
 // SwGrow: 40,000 1-byte chunks (past two doublings of the body's buffer)

@@ -2,7 +2,8 @@
 // that net.Listen does not make, and a program should link that option path
 // only when it uses it.
 //
-// What: ListenWith (std-internal), its job ListenJob, and Answer.
+// What: ListenWith, ListenWithPort (std-internal), their job ListenJob,
+// and Answer.
 //
 // How: the request goes through the Io's call entry (core.IoOpListen). A
 // Sim answers the op as its listen; a Recorder's Tape and a Replayer answer
@@ -31,11 +32,22 @@ import std.sys
 /// (core.IoRouteChecked): Canceled under a cancelled scope, as net.Listen.
 /// O(1) system calls; allocates one HandleRec on the runtime heap.
 export ListenWith(io: Io, addr: str, backlog: int, reuse: bool): core.IoResult {
+    return ListenWithPort(io, addr, backlog, reuse, false)
+}
+
+/// ListenWithPort is ListenWith with an explicit port-sharing choice. When
+/// reuse_port is true, Linux and macOS set SO_REUSEPORT before bind so
+/// multiple listeners can bind the same port and accept concurrently; on
+/// Windows reuse_port is a no-op because Winsock has no kernel SO_REUSEPORT.
+/// Under std.sim, reuse_port true allows multiple listeners on the same port
+/// and distributes incoming dials deterministically across them.
+export ListenWithPort(io: Io, addr: str, backlog: int, reuse: bool, reuse_port: bool): core.IoResult {
     var a := CallOf(core.IoOpListen, core.IoRouteChecked, 0, ListenJob)
     a.p = raw.StrData(addr)
     a.pn = addr.Len()
     a.w.a = i64(backlog)
     a.w.b = if reuse { 1 } else { 0 }
+    a.w.c = if reuse_port { 1 } else { 0 }
     return Run(io, mut a)
 }
 
@@ -46,10 +58,12 @@ ListenJob(a: *core.IoCallArgs) {
     var addr := ""
     var backlog := 0
     var reuse := true
+    var reuse_port := false
     unsafe "a is the call's live record; p and pn are the caller's str" {
         addr = raw.Str((*a).p, (*a).pn)
         backlog = Trunc[int]((*a).w.a)
         reuse = (*a).w.b != 0
+        reuse_port = (*a).w.c != 0
     }
     var sa := sys.SockAddr(family: sys.Inet4, port: 0, addr: [0; 16], scope_id: 0)
     if !ParseAddr(addr, true, mut sa) {
@@ -62,7 +76,7 @@ ListenJob(a: *core.IoCallArgs) {
         return
     }
     sh := Trunc[uint](s.value)
-    l := sys.SocketListenWith(sh, &sa, backlog, reuse)
+    l := sys.SocketListenEx(sh, &sa, backlog, reuse, reuse_port)
     var bound := sa
     b := if l.err == core.SysErr.None { sys.SocketName(sh, mut bound) } else { l }
     if b.err != core.SysErr.None {

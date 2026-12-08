@@ -1,20 +1,26 @@
-// Why: io_uring lets one ring carry every socket, file and terminal wait of
-// the process with few system calls; it is the default Linux poller.
+// Why: io_uring lets per-carrier rings carry every socket, file and terminal
+// wait of the process with few system calls and without cross-carrier SQ or CQ
+// lock contention; it is the default Linux poller.
 //
-// What: the io_uring backend: UringInit, UringSubmit (with TrySend),
-// UringCancel, Resubmit, UringFinish (with SharedStep), UringReap and
-// UringWait.
+// What: the io_uring backend: UringInit, RingFor, UringSubmitOn (with TrySend),
+// UringCancel, ResubmitOn, UringFinish (with SharedStep), UringReapOn and
+// UringWaitOn.
 //
-// How: one ring for the process, its SQ ring, CQ ring and SQE array mapped
-// with mmap (one mapping for the two rings). A send is first tried once on
-// the calling carrier (TrySend, MSG_DONTWAIT); every other op, and a send that
-// would block, goes through the ring. Submission fills an SQE under the SQ
-// lock, publishes the tail with a sequentially consistent store and enters
-// the kernel; completions are reaped under the CQ lock by whoever polls. The
-// wake is an eventfd with a read always pending on the ring. Nothing that
-// runs under the CQ lock makes a system call that can block: the reap,
-// UringFinish and its steps only read results and decide the next SQE,
-// which the caller submits after the lock is released.
+// How: a table of per-carrier rings (up to MaxUringRings), each mapping its
+// own SQ ring, CQ ring and SQE array with mmap. Ring 0 is created at startup;
+// each additional carrier lazily initializes its own ring on first use and
+// falls back to ring 0 if io_uring_setup fails (ENOMEM, RLIMIT_MEMLOCK,
+// EMFILE). A send is first tried once on the calling carrier (TrySend,
+// MSG_DONTWAIT); every other op, and a send that would block, goes through the
+// carrier's ring. Submission fills an SQE under that ring's SQ lock, publishes
+// the tail with a sequentially consistent store and enters the kernel;
+// non-blocking reaps drain the carrier's own CQ under its own CQ lock first
+// before locklessly peeking other active rings. Blocking waits watch all ready
+// ring descriptors and a non-blocking wake eventfd through one epoll set, so
+// any ring completion or PollWake wakes the single blocking waiter. Nothing
+// that runs under a CQ lock makes a system call that can block: the reap,
+// UringFinish and its steps only read results and decide the next SQE, which
+// the caller submits after the lock is released.
 //
 // user_data is the op's address (below 2^48 on both architectures) with a
 // 16-bit submission generation above it, kept in op.os. ASYNC_CANCEL names
@@ -79,8 +85,6 @@ const OpcRecv: u8 = 27
 const OpcRenameAt: u8 = 35
 const OpcUnlinkAt: u8 = 36
 
-// WakeTag is the user_data of the eventfd read (no op has address 1).
-const WakeTag: u64 = 1
 const AddrMask: u64 = 0xFFFF_FFFF_FFFF
 const AcceptCloExec: u32 = 0x80000
 // POLLHUP and POLLRDHUP in a POLL_ADD's result mask (SharedStep).
@@ -112,19 +116,29 @@ MapFd(size: int, fd: uint, off: uint): *u8 {
     }
 }
 
-// UringInit sets up the ring, or returns false with nothing left open, so
-// selection falls back to epoll: ENOSYS, EPERM (io_uring_disabled,
-// seccomp), EACCES, or a kernel without single mmap, no-drop, stable
-// submission, the current-position read and the extended wait argument
-// (all of them are in 5.11 and later).
-UringInit(): bool {
+// UringTableBytes is the page-rounded byte size of the per-carrier ring table.
+UringTableBytes(): int {
+    return (MaxUringRings * SizeOf[UringRing]() + 4095) / 4096 * 4096
+}
+
+// RingAt returns the idx-th entry in the per-carrier ring table.
+RingAt(idx: int): *UringRing {
+    unsafe "UringInit committed MaxUringRings entries" {
+        return raw.Offset((*PP()).rings, idx)
+    }
+}
+
+// InitRing creates one io_uring instance, maps its rings, registers its fd in
+// uring_epfd under data idx, and populates r. On any error nothing is left open
+// or mapped and false is returned.
+InitRing(r: *UringRing, idx: int, sq_want: u32, cq_want: u32): bool {
     pp := PP()
     var params: [15]u64 = [0; 15]
     unsafe "system call; params is a struct io_uring_params" {
         pr := raw.PtrCast[u64, u8](raw.DataMut(mut params[..]))
-        Put32(pr, 4, 4096)
+        Put32(pr, 4, cq_want)
         Put32(pr, 8, SetupCqSize | SetupClamp)
-        fd := Syscall(Nrs().io_uring_setup, 256, raw.Addr(pr), 0, 0, 0, 0)
+        fd := Syscall(Nrs().io_uring_setup, uint(sq_want), raw.Addr(pr), 0, 0, 0, 0)
         if IsErr(fd) {
             return false
         }
@@ -152,32 +166,140 @@ UringInit(): bool {
             _ = Syscall(Nrs().close, f, 0, 0, 0, 0, 0)
             return false
         }
-        // A blocking eventfd: io_uring honours O_NONBLOCK and would fail
-        // the pending read with EAGAIN instead of waiting.
-        ev := Syscall(Nrs().eventfd2, 0, EpollCloExec, 0, 0, 0, 0)
-        if IsErr(ev) {
+        var ev: [2]u64 = [0; 2]
+        ep8 := raw.PtrCast[u64, u8](raw.DataMut(mut ev[..]))
+        Put32(ep8, 0, EpollIn)
+        Put64(ep8, EvData(), Trunc[u64](idx))
+        if IsErr(Syscall(Nrs().epoll_ctl, (*pp).uring_epfd, EpollCtlAdd, f, raw.Addr(ep8), 0, 0)) {
             Unmap(sqes, int(sq_entries) * 64)
             Unmap(ring, size)
             _ = Syscall(Nrs().close, f, 0, 0, 0, 0, 0)
             return false
         }
-        (*pp).ring_fd = f
-        (*pp).sq_entries = sq_entries
-        (*pp).sq_mask = Get32(raw.Offset(ring, int(Get32(pr, 48))), 0)
-        (*pp).cq_mask = Get32(raw.Offset(ring, int(Get32(pr, 88))), 0)
-        (*pp).sq_head_p = raw.Offset(ring, int(Get32(pr, 40)))
-        (*pp).sq_tail_p = raw.Offset(ring, int(Get32(pr, 44)))
-        (*pp).sq_array = raw.Offset(ring, int(Get32(pr, 64)))
-        (*pp).cq_head_p = raw.Offset(ring, int(Get32(pr, 80)))
-        (*pp).cq_tail_p = raw.Offset(ring, int(Get32(pr, 84)))
-        (*pp).cqes = raw.Offset(ring, int(Get32(pr, 100)))
-        (*pp).sqes = sqes
-        (*pp).sq_tail = Get32((*pp).sq_tail_p, 0)
+        (*r).index = Trunc[u32](idx)
+        (*r).ring_fd = f
+        (*r).sq_entries = sq_entries
+        (*r).sq_mask = Get32(raw.Offset(ring, int(Get32(pr, 48))), 0)
+        (*r).cq_mask = Get32(raw.Offset(ring, int(Get32(pr, 88))), 0)
+        (*r).sq_head_p = raw.Offset(ring, int(Get32(pr, 40)))
+        (*r).sq_tail_p = raw.Offset(ring, int(Get32(pr, 44)))
+        (*r).sq_array = raw.Offset(ring, int(Get32(pr, 64)))
+        (*r).cq_head_p = raw.Offset(ring, int(Get32(pr, 80)))
+        (*r).cq_tail_p = raw.Offset(ring, int(Get32(pr, 84)))
+        (*r).cqes = raw.Offset(ring, int(Get32(pr, 100)))
+        (*r).sqes = sqes
+        (*r).sq_tail = Get32((*r).sq_tail_p, 0)
+    }
+    return true
+}
+
+// UringInit sets up the multi-ring epoll watcher, the non-blocking wake
+// eventfd, the per-carrier ring table, and ring 0, or returns false with
+// nothing left open so selection falls back to epoll.
+UringInit(): bool {
+    pp := PP()
+    unsafe "system call; the state page" {
+        ep := Syscall(Nrs().epoll_create1, EpollCloExec, 0, 0, 0, 0, 0)
+        if IsErr(ep) {
+            return false
+        }
+        ev := Syscall(Nrs().eventfd2, 0, EpollCloExec | EfdNonBlock, 0, 0, 0, 0)
+        if IsErr(ev) {
+            _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
+            return false
+        }
+        var e: [2]u64 = [0; 2]
+        ep8 := raw.PtrCast[u64, u8](raw.DataMut(mut e[..]))
+        Put32(ep8, 0, EpollIn)
+        Put64(ep8, EvData(), Trunc[u64](MaxUringRings))
+        if IsErr(Syscall(Nrs().epoll_ctl, Trunc[uint](ep), EpollCtlAdd, Trunc[uint](ev), raw.Addr(ep8), 0, 0)) {
+            _ = Syscall(Nrs().close, Trunc[uint](ev), 0, 0, 0, 0, 0)
+            _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
+            return false
+        }
+        tbytes := UringTableBytes()
+        tmem := Reserve(tbytes, 4096)
+        if raw.IsNull(tmem) || !Commit(tmem, tbytes) {
+            if !raw.IsNull(tmem) {
+                Release(tmem, tbytes)
+            }
+            _ = Syscall(Nrs().close, Trunc[uint](ev), 0, 0, 0, 0, 0)
+            _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
+            return false
+        }
+        (*pp).uring_epfd = Trunc[uint](ep)
+        (*pp).rings = raw.PtrCast[u8, UringRing](tmem)
+        r0 := RingAt(0)
+        if !InitRing(r0, 0, 256, 2048) {
+            (*pp).rings = raw.Null[UringRing]()
+            (*pp).uring_epfd = 0
+            Release(tmem, tbytes)
+            _ = Syscall(Nrs().close, Trunc[uint](ev), 0, 0, 0, 0, 0)
+            _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
+            return false
+        }
+        (*pp).ring_max.Store(1)
+        (*r0).state.Store(UringStateReady)
         // Published before PollInit returns (see PollInit's edge).
         Poll.evfd.Store(Trunc[u64](ev))
     }
-    ArmWake()
     return true
+}
+
+// RingFor returns carrier's io_uring ring, lazily creating it on first use.
+// If io_uring_setup fails (for example ENOMEM, RLIMIT_MEMLOCK or EMFILE) or
+// another thread is currently initializing the same slot, it falls back to
+// ring 0.
+RingFor(carrier: int): *UringRing {
+    idx := if carrier <= 0 { 0 } else { carrier % MaxUringRings }
+    if idx == 0 {
+        return RingAt(0)
+    }
+    pp := PP()
+    r := RingAt(idx)
+    unsafe "UringInit committed the ring table; state publishes initialization" {
+        st := (*r).state.Load()
+        if st == UringStateReady {
+            return r
+        }
+        if st == UringStateFailed {
+            return RingAt(0)
+        }
+        if st == UringStateEmpty && (*r).state.Cas(UringStateEmpty, UringStateInit) {
+            if InitRing(r, idx, 256, 1024) {
+                _ = (*pp).ring_extra.Add(1)
+                want := Trunc[u32](idx + 1)
+                for {
+                    cur := (*pp).ring_max.Load()
+                    if cur >= want || (*pp).ring_max.Cas(cur, want) {
+                        break
+                    }
+                }
+                // Edge: ring fields, epoll registration and ring_max are all
+                // visible before Ready is published.
+                (*r).state.Store(UringStateReady)
+                return r
+            }
+            (*r).state.Store(UringStateFailed)
+        }
+    }
+    return RingAt(0)
+}
+
+// RingOf returns the ring op was submitted to (recorded at OsRing before
+// UserData was published), falling back to ring 0 if out of range.
+RingOf(op: *Op): *UringRing {
+    var idx := int(Get32(OsArea(op), OsRing))
+    if idx < 0 || idx >= MaxUringRings {
+        idx = 0
+    }
+    r := RingAt(idx)
+    unsafe "UringInit committed the ring table" {
+        if (*r).state.Load() != UringStateReady {
+            return RingAt(0)
+        }
+    }
+    return r
 }
 
 // RingLoad and RingStore read and write a kernel-shared ring word
@@ -195,103 +317,62 @@ RingStore(p: *u8, v: u32) {
     }
 }
 
-// Enter is io_uring_enter, with EINTR retried.
-Enter(to_submit: u32, min_complete: u32, flags: uint, arg: uint, argsz: uint): int {
-    unsafe "system call; arg points to argsz bytes the caller keeps alive for the call" {
+// EnterRing is io_uring_enter on ring r, with EINTR retried.
+EnterRing(r: *UringRing, to_submit: u32, min_complete: u32, flags: uint, arg: uint, argsz: uint): int {
+    unsafe "system call; r is a ready ring and arg lives for the call" {
         for {
-            r := Syscall(Nrs().io_uring_enter, (*PP()).ring_fd, uint(to_submit), uint(min_complete), flags, arg,
+            res := Syscall(Nrs().io_uring_enter, (*r).ring_fd, uint(to_submit), uint(min_complete), flags, arg,
                 argsz)
-            if r != -4 {
-                return r
+            if res != -4 {
+                return res
             }
         }
     }
 }
 
-// Unsubmitted is how many published SQEs the kernel has not consumed.
-Unsubmitted(): u32 {
-    unsafe "PollInit ran, so PP() and the ring words it mapped live until exit" {
-        return RingLoad((*PP()).sq_tail_p) -% RingLoad((*PP()).sq_head_p)
+// UnsubmittedRing is how many published SQEs on r the kernel has not consumed.
+UnsubmittedRing(r: *UringRing): u32 {
+    unsafe "r is a ready ring whose mapped words live until exit" {
+        return RingLoad((*r).sq_tail_p) -% RingLoad((*r).sq_head_p)
     }
 }
 
-// Push copies sqe into the ring and submits it. When the ring is full (the
+// PushRing copies sqe into ring r and submits it. When r's SQ is full (the
 // kernel refused earlier SQEs with EBUSY while its completion backlog was
-// full), it drains the CQ, submits what is queued and yields until a slot
-// frees. An SQE the kernel does not consume now (EBUSY, EAGAIN) stays
-// published and goes with the next io_uring_enter, which always submits
-// what is queued. Never called with the CQ lock held (UringReap submits
-// after releasing it), so the drain cannot deadlock.
-Push(sqe: *u8) {
-    pp := PP()
-    unsafe "the state page and the mapped rings; the SQ under its lock" {
-        SpinLock(raw.Of(&(*pp).sq_lock))
-        for (*pp).sq_tail -% RingLoad((*pp).sq_head_p) >= (*pp).sq_entries {
-            SpinUnlock(raw.Of(&(*pp).sq_lock))
-            // Drain the CQ into the done list, so a kernel holding a
-            // completion backlog can flush it and take the queued SQEs;
-            // the completions reach their waiters through the next
-            // PollWait (woken here).
-            //
-            // With an empty out every completion goes to the done list, so
-            // the reap returns 0 and the PollWake below is what hands them
-            // out; it also replaces the wake's CQE, which this blocking
-            // reap may take from the token holder. The nesting
-            // Push, UringReap, Resubmit, Push is bounded by the CQEs that
-            // need a next step while the SQ stays full: each level reaps at
-            // least one of them, or it resubmits nothing and goes no deeper
-            // (about 1.5 KiB of stack a level). The reap's ArmWake, when it
-            // takes the wake's CQE, adds one level at most: the CQE is
-            // consumed at the first.
+// full), it drains r's CQ into the done list, submits what is queued and
+// yields until a slot frees. Never called with any CQ lock held.
+PushRing(r: *UringRing, sqe: *u8) {
+    unsafe "r is a ready ring; its SQ is guarded by r.sq_lock" {
+        SpinLock(raw.Of(&(*r).sq_lock))
+        for (*r).sq_tail -% RingLoad((*r).sq_head_p) >= (*r).sq_entries {
+            SpinUnlock(raw.Of(&(*r).sq_lock))
             var nothing: [1]*Op = [raw.Null[Op]()]
-            _ = UringReap(mut nothing[..0], 0, true)
-            _ = Enter(Unsubmitted(), 0, 0, 0, 0)
+            _ = UringReapRing(r, mut nothing[..0], 0, true)
+            _ = EnterRing(r, UnsubmittedRing(r), 0, 0, 0, 0)
             PollWake()
             ThreadYield()
-            SpinLock(raw.Of(&(*pp).sq_lock))
+            SpinLock(raw.Of(&(*r).sq_lock))
         }
-        t := (*pp).sq_tail
-        idx := t & (*pp).sq_mask
-        raw.Copy(raw.Offset((*pp).sqes, int(idx) * 64), sqe, 64)
-        Put32((*pp).sq_array, int(idx) * 4, idx)
-        (*pp).sq_tail = t +% 1
+        t := (*r).sq_tail
+        idx := t & (*r).sq_mask
+        raw.Copy(raw.Offset((*r).sqes, int(idx) * 64), sqe, 64)
+        Put32((*r).sq_array, int(idx) * 4, idx)
+        (*r).sq_tail = t +% 1
         // The SQE's bytes and its array slot are written before the tail
         // that publishes them (sequentially consistent store; the kernel
         // reads the tail with acquire semantics).
-        RingStore((*pp).sq_tail_p, t +% 1)
-        SpinUnlock(raw.Of(&(*pp).sq_lock))
+        RingStore((*r).sq_tail_p, t +% 1)
+        SpinUnlock(raw.Of(&(*r).sq_lock))
     }
     // Test point 9: the SQE stays published and unconsumed, as after an
     // EBUSY or EAGAIN (PushAll).
     if TestOn(9) {
         return
     }
-    // Every published SQE the kernel has not consumed, not 1 (PushAll): an
-    // SQE left by an EBUSY or EAGAIN would otherwise wait behind
-    // each later push, which submits one from the head, until a token
-    // holder's UringWait, and while every carrier polls without blocking
-    // nobody holds the token. 0 means another pusher's enter took this
-    // SQE: no system call.
-    n := Unsubmitted()
+    // Submit every published SQE the kernel has not consumed on this ring.
+    n := UnsubmittedRing(r)
     if n > 0 {
-        _ = Enter(n, 0, 0, 0, 0)
-    }
-}
-
-// ArmWake queues the eventfd read that PollWake's write completes.
-ArmWake() {
-    var sqe: [8]u64 = [0; 8]
-    pp := PP()
-    unsafe "sqe is a local SQE; the read buffer is in the state page" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut sqe[..]))
-        raw.Write(q, OpcRead)
-        // Edge: the init's Store of evfd, made before this read is armed.
-        Put32(q, 4, Trunc[u32](Poll.evfd.Load()))
-        Put64(q, 8, 0xFFFF_FFFF_FFFF_FFFF)
-        Put64(q, 16, u64(raw.Addr(raw.Of(&(*pp).wake_buf))))
-        Put32(q, 24, 8)
-        Put64(q, 32, WakeTag)
-        Push(q)
+        _ = EnterRing(r, n, 0, 0, 0, 0)
     }
 }
 
@@ -319,6 +400,17 @@ Prep(op: *Op, q: *u8): bool {
             if k == OpSend {
                 Put32(q, 28, Trunc[u32](MsgNoSignal))
             }
+        } else if k == OpSendV {
+            // SENDMSG with msg_iov pointing at the caller's stack iovec array
+            // (live until completion) and msghdr in op.os[OsMsg..].
+            m := raw.Offset(o, OsMsg)
+            Put64(m, 16, u64(raw.Addr((*op).buf)))
+            Put64(m, 24, Trunc[u64]((*op).len))
+            raw.Write(q, OpcSendMsg)
+            Put32(q, 4, fd)
+            Put64(q, 16, u64(raw.Addr(m)))
+            Put32(q, 24, 1)
+            Put32(q, 28, Trunc[u32](MsgNoSignal))
         } else if k == OpAccept && (*op).pos == SharedPort && Get32(o, OsStage) == 0 {
             // A listener other processes accept on too (inherited, handed to
             // a child, or passed) first waits with a one-shot POLL_ADD for
@@ -450,8 +542,9 @@ PrepPath(op: *Op, q: *u8): bool {
     }
 }
 
-// SubmitPrepared stamps the generation and user_data and pushes the SQE.
-SubmitPrepared(op: *Op, q: *u8) {
+// SubmitPreparedOn stamps the ring index, generation and user_data and pushes
+// the SQE onto ring r.
+SubmitPreparedOn(r: *UringRing, op: *Op, q: *u8) {
     pp := PP()
     unsafe "PollInit ran, so PP() is the page it made, which lives until exit; op is the submitter's until this push, and q is the SQE slot it reserved" {
         // Edge: none; a counter: distinct values per submission are all it
@@ -460,9 +553,12 @@ SubmitPrepared(op: *Op, q: *u8) {
         g := ((*pp).generation.Add(1) +% 1) & 0xFFFF
         o := OsArea(op)
         Put32(o, OsGen, g)
+        // Record the ring index before publishing user_data so UringCancel
+        // reads the matching ring once it observes a non-zero user_data.
+        Put32(o, OsRing, (*r).index)
         ud := u64(raw.Addr(op)) | (u64(g) << 48)
         // Atomic because a PollCancel on another thread may read it now;
-        // the SQE's own copy is published by Push's tail store.
+        // the SQE's own copy is published by PushRing's tail store.
         (*UserData(op)).Store(ud)
         Put64(q, 32, ud)
         // Test point 4 records the first user_data stamped while it is on
@@ -473,7 +569,7 @@ SubmitPrepared(op: *Op, q: *u8) {
             _ = Hooks.saved.Cas(0, ud)
         }
     }
-    Push(q)
+    PushRing(r, q)
 }
 
 // TrySend is a send's first step on io_uring: one sendto with MSG_DONTWAIT
@@ -492,27 +588,36 @@ SubmitPrepared(op: *Op, q: *u8) {
 // order on either backend.
 TrySend(op: *Op): bool {
     unsafe "op is the caller's operation, not yet submitted" {
-        if (*op).kind != OpSend {
+        k := (*op).kind
+        if k != OpSend && k != OpSendV {
             return false
         }
         fd := (*op).h
         for {
-            r := Syscall(Nrs().sendto, fd, raw.Addr((*op).buf), Clip((*op).len), MsgNoSignal | MsgDontWait, 0, 0)
+            var r := 0
+            if k == OpSend {
+                r = Syscall(Nrs().sendto, fd, raw.Addr((*op).buf), Clip((*op).len), MsgNoSignal | MsgDontWait, 0, 0)
+            } else {
+                var m: [7]u64 = [0; 7]
+                m[2] = u64(raw.Addr((*op).buf))
+                m[3] = Trunc[u64]((*op).len)
+                r = Syscall(Nrs().sendmsg, fd, raw.Addr(raw.Data(m[..])), MsgNoSignal | MsgDontWait, 0, 0, 0)
+            }
             if r == Eintr4 {
                 continue
             }
             if r == Eagain {
                 return false
             }
-            (*op).res = if IsErr(r) { IoFail(fd, OpSend, i64(-r)) } else { Ok(i64(r)) }
+            (*op).res = if IsErr(r) { IoFail(fd, k, i64(-r)) } else { Ok(i64(r)) }
             return true
         }
     }
 }
 
-// UringSubmit starts op: true when it completes through the ring, false
+// UringSubmitRing starts op on ring r: true when it completes through r, false
 // (res set) when TrySend finished it or it cannot be expressed.
-UringSubmit(op: *Op): bool {
+UringSubmitRing(r: *UringRing, op: *Op): bool {
     if TrySend(op) {
         return false
     }
@@ -522,12 +627,21 @@ UringSubmit(op: *Op): bool {
         if !Prep(op, q) {
             return false
         }
-        SubmitPrepared(op, q)
+        SubmitPreparedOn(r, op, q)
     }
     return true
 }
 
-// UringCancel submits ASYNC_CANCEL for op's exact user_data.
+// UringSubmitOn starts op on carrier's ring.
+UringSubmitOn(op: *Op, carrier: int): bool {
+    if TrySend(op) {
+        return false
+    }
+    return UringSubmitRing(RingFor(carrier), op)
+}
+
+// UringCancel submits ASYNC_CANCEL for op's exact user_data on the ring op was
+// submitted to.
 UringCancel(op: *Op) {
     var sqe: [8]u64 = [0; 8]
     unsafe "sqe is a local SQE" {
@@ -541,8 +655,12 @@ UringCancel(op: *Op) {
         if TestOn(4) && Hooks.saved.Load() != 0 {
             ud = Hooks.saved.Load()
         }
+        if ud == 0 {
+            return
+        }
+        r := RingOf(op)
         Put64(q, 16, ud)
-        Push(q)
+        PushRing(r, q)
     }
 }
 
@@ -586,12 +704,10 @@ ResubClaim(op: *Op, res: i32): bool {
     }
 }
 
-// Resubmit submits op's next step after its CQE (the directory step of a
-// remove, an EINTR or ECONNABORTED with no cancel, an OpReady's EINVAL on
-// a terminal with no cancel) and returns the new k:
-// op goes back to the kernel, or is delivered into out (or the done list)
-// when it finished. Never called with the CQ lock held.
-Resubmit(op: *Op, out: mut []*Op, k: int): int {
+// ResubmitOn submits op's next step on ring r after its CQE (keeping op on its
+// original ring so concurrent UringCancel targets the same SQ) and returns the
+// new k. Never called with any CQ lock held.
+ResubmitOn(r: *UringRing, op: *Op, out: mut []*Op, k: int): int {
     w := ResubWord(op)
     unsafe "op is this thread's: its last CQE was reaped and not handed out" {
         for {
@@ -599,7 +715,7 @@ Resubmit(op: *Op, out: mut []*Op, k: int): int {
             // Edge: the Store(1) is ordered before the push, so a reaper that
             // meets the new CQE sees 1 and leaves op to this thread.
             (*w).Store(1)
-            if !UringSubmit(op) {
+            if !UringSubmitRing(r, op) {
                 (*w).Store(0)
                 return Deliver(op, out, k)
             }
@@ -611,7 +727,7 @@ Resubmit(op: *Op, out: mut []*Op, k: int): int {
             // user_data; cancel the new submission (sequentially
             // consistent: a cancel stored after this load is followed by
             // its PollCancel, whose Load of user_data is after the Store in
-            // SubmitPrepared, so it names this submission).
+            // SubmitPreparedOn, so it names this submission).
             if (*op).cancel.Load() == 1 {
                 UringCancel(op)
             }
@@ -813,58 +929,33 @@ UringFinish(op: *Op, res: i32): bool {
     }
 }
 
-// UringReap drains the CQ: completions go to out[k..] and, past out's
-// end, to the done list, so the CQ never stays full behind a small out (a
-// full CQ makes the kernel hold a backlog and refuse submissions). A
-// thread that finds the CQ lock taken leaves the reaping to its holder,
-// unless block is set (the token holder after its wait, or a submitter
-// whose SQ is full), which waits for the lock. Ops that go on to a next
-// step are submitted after the lock is released, at most 64 per call (the
-// rest of the CQ stays for the next reap).
-UringReap(out: mut []*Op, k: int, block: bool): int {
-    pp := PP()
-    var n := TakeDone(out, k)
+// UringReapRing drains ring r's CQ: completions go to out[k..] and, past out's
+// end, to the done list, so the CQ never stays full behind a small out. A
+// non-blocking reap peeks head == tail before touching r.cq_lock and returns
+// immediately if empty or if another reaper already holds r.cq_lock. Ops that
+// go on to a next step are resubmitted on r after r.cq_lock is released.
+UringReapRing(r: *UringRing, out: mut []*Op, k: int, block: bool): int {
+    var n := k
     var again: [64]*Op = [raw.Null[Op](); 64]
     var na := 0
-    var rearm := false
-    var stray := false
-    unsafe "the state page and the mapped rings; the CQ under its lock" {
-        lock := raw.Of(&(*pp).cq_lock)
+    unsafe "r is a ready ring; its CQ is guarded by r.cq_lock" {
+        if !block && RingLoad((*r).cq_head_p) == RingLoad((*r).cq_tail_p) {
+            return n
+        }
+        lock := raw.Of(&(*r).cq_lock)
         if block {
             SpinLock(lock)
         } else if !SpinTry(lock) {
             return n
         }
-        var head := RingLoad((*pp).cq_head_p)
-        tail := RingLoad((*pp).cq_tail_p)
+        var head := RingLoad((*r).cq_head_p)
+        tail := RingLoad((*r).cq_tail_p)
         for head != tail && na < 64 {
-            c := raw.Offset((*pp).cqes, int(head & (*pp).cq_mask) * 16)
+            c := raw.Offset((*r).cqes, int(head & (*r).cq_mask) * 16)
             ud := Get64(c, 0)
-            // The wake's CQE is the token holder's: a
-            // non-blocking reap stops before it while a thread holds the
-            // token, so a busy thread cannot swallow a PollWake meant for
-            // the thread in the kernel (kernels 5.11 to 5.18 wake a waiter
-            // only while tail - head reaches min_complete, so a reaped wake
-            // would leave it asleep). The CQEs behind it wait one moment
-            // for the holder, whose wait the left CQE ends at once. With
-            // the token free nobody waits in the kernel: the reap takes the
-            // CQE (the CQ must not stall behind it) and keeps the wake for
-            // the next holder in wake_pending (below).
-            if ud == WakeTag && !block {
-                // Edge: the holder's token Cas(0, 1); with no holder the wake
-                // waits in wake_pending (PollWake's Dekker pair, below).
-                if (*pp).token.Load() == 1 {
-                    break
-                }
-                stray = true
-            }
             var res := Trunc[i32](i64(Get32(c, 8)))
             head = head +% 1
             if ud == 0 {
-                continue
-            }
-            if ud == WakeTag {
-                rearm = true
                 continue
             }
             op := raw.FromAddr[Op](Trunc[uint](ud & AddrMask))
@@ -887,53 +978,104 @@ UringReap(out: mut []*Op, k: int, block: bool): int {
         // Every CQE before head is consumed (its fields copied out) before
         // this store returns the slots to the kernel, which reads the head
         // with acquire semantics.
-        RingStore((*pp).cq_head_p, head)
+        RingStore((*r).cq_head_p, head)
         SpinUnlock(lock)
     }
     for i in 0..na {
-        n = Resubmit(again[i], out, n)
+        n = ResubmitOn(r, again[i], out, n)
     }
-    if rearm {
-        ArmWake()
-    }
-    if stray {
-        // A wake taken with the token free makes the next kernel wait
-        // return at once, as epoll's undrained eventfd does. The Dekker
-        // pair with UringWait: this Store(1), then the token Load; the
-        // holder's token Cas, then its wake_pending Swap (all sequentially
-        // consistent). A holder whose Swap missed the 1 took the token
-        // before this Load, which then sees it and wakes it again.
-        unsafe "PollInit ran, so PP() is the page it made, which lives until exit; its words are atomics" {
-            // Edge: the Store(1) is before the token Load, and a holder's
-            // Swap(0) after its token Cas, so either this Load sees the holder
-            // or the holder's Swap sees the 1 (Dekker pair).
-            (*pp).wake_pending.Store(1)
-            if (*pp).token.Load() == 1 {
-                PollWake()
+    return n
+}
+
+// UringReapOn reaps completions starting with carrier's own ring (zero
+// cross-carrier CQ contention in the steady state) and then locklessly peeks
+// any other ready rings if room remains in out. Never reads the wake eventfd,
+// so non-blocking polls leave PollWake pending for the token holder.
+UringReapOn(carrier: int, out: mut []*Op, k: int, block: bool): int {
+    pp := PP()
+    var n := TakeDone(out, k)
+    me := RingFor(carrier)
+    n = UringReapRing(me, out, n, block)
+    unsafe "UringInit committed the ring table; ring_max bounds active entries" {
+        hi := int((*pp).ring_max.Load())
+        my_idx := int((*me).index)
+        for i in 0..hi {
+            if i == my_idx {
+                continue
+            }
+            r := RingAt(i)
+            if (*r).state.Load() != UringStateReady {
+                continue
+            }
+            if RingLoad((*r).cq_head_p) != RingLoad((*r).cq_tail_p) {
+                n = UringReapRing(r, out, n, block)
             }
         }
     }
     return n
 }
 
-// UringWait is the token holder's wait: submit what is queued and wait for
-// one completion up to timeout_ns (negative: forever), then reap.
-UringWait(timeout_ns: i64, out: mut []*Op): int {
-    var arg: [3]u64 = [0; 3]
-    var ts: [2]u64 = [0; 2]
-    unsafe "system call; arg is a struct io_uring_getevents_arg" {
-        // A wake a non-blocking reap took while nobody held the token
-        // (UringReap's stray wake): this wait returns at once.
-        // Edge: the Swap takes the pending wake that PollWake stored before its
-        // token Load.
-        t := if (*PP()).wake_pending.Swap(0) == 1 { 0 } else { timeout_ns }
-        if t >= 0 {
-            Timespec(raw.PtrCast[u64, u8](raw.DataMut(mut ts[..])), t)
-            arg[2] = u64(raw.Addr(raw.Data(ts[..])))
-            _ = Enter(Unsubmitted(), 1, EnterGetEvents | EnterExtArg, raw.Addr(raw.Data(arg[..])), 24)
-        } else {
-            _ = Enter(Unsubmitted(), 1, EnterGetEvents, 0, 0)
+// UringFlushAll submits any unconsumed SQEs across all ready rings before the
+// token holder blocks in the kernel.
+UringFlushAll() {
+    pp := PP()
+    unsafe "UringInit committed the ring table; ring_max bounds active entries" {
+        hi := int((*pp).ring_max.Load())
+        for i in 0..hi {
+            r := RingAt(i)
+            if (*r).state.Load() != UringStateReady {
+                continue
+            }
+            u := UnsubmittedRing(r)
+            if u > 0 {
+                _ = EnterRing(r, u, 0, 0, 0, 0)
+            }
         }
     }
-    return UringReap(out, 0, true)
+}
+
+// UringWaitOn is the token holder's blocking wait: flush unsubmitted SQEs
+// across active rings, wait on uring_epfd (watching the wake eventfd and every
+// ready ring's fd) up to timeout_ns (negative: forever), drain evfd if woken,
+// and reap ready rings.
+UringWaitOn(carrier: int, timeout_ns: i64, out: mut []*Op): int {
+    pp := PP()
+    deadline := Deadline(timeout_ns)
+    var events: [EventWords]u64 = [0; EventWords]
+    max := Trunc[uint](EvMax())
+    eb := EvBytes()
+    for {
+        UringFlushAll()
+        wait := if timeout_ns < 0 { -1 } else { Left(deadline) }
+        var got := 0
+        unsafe "system call; events holds EvMax() epoll_events" {
+            evp := raw.Addr(raw.DataMut(mut events[..]))
+            got = EpollWaitFd((*pp).uring_epfd, evp, max, wait)
+        }
+        var n := TakeDone(out, 0)
+        var woke := false
+        for i in 0..got {
+            unsafe "the i-th epoll_event the kernel wrote" {
+                e := raw.Offset(raw.PtrCast[u64, u8](raw.Data(events[..])), i * eb)
+                d := Get64(e, EvData())
+                if d >= Trunc[u64](MaxUringRings) {
+                    woke = true
+                    var drain: u64 = 0
+                    // Edge: PollInit stored evfd before any wait.
+                    _ = Syscall(Nrs().read, Trunc[uint](Poll.evfd.Load()), raw.Addr(raw.OfMut(mut drain)), 8, 0, 0, 0)
+                    continue
+                }
+                r := RingAt(Trunc[int](d))
+                if (*r).state.Load() == UringStateReady {
+                    n = UringReapRing(r, out, n, true)
+                }
+            }
+        }
+        if n > 0 || woke || got == 0 {
+            return n
+        }
+        if timeout_ns >= 0 && Left(deadline) == 0 {
+            return 0
+        }
+    }
 }

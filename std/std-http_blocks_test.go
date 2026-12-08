@@ -21,7 +21,7 @@ func TestHttp_LinuxBlocks(t *testing.T) {
 }
 
 func htBlocks(t *testing.T, h ioHost) {
-	names := ioBlockNames(t, []string{"http/tests_http.mk"})
+	names := ioBlockNames(t, []string{"http/tests_http.mk", "http/tests_stream_req.mk"})
 	root := t.TempDir()
 	stdDir := htStd(t, root, nil)
 	t.Setenv("MK_CACHE", filepath.Join(root, "cache"))

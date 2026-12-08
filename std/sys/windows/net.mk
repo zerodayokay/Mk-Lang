@@ -229,6 +229,14 @@ export SocketListen(h: uint, a: &SockAddr, backlog: int): OsResult {
 /// socket off the port while this one holds it (rt.ListenWith).
 /// O(1) system calls; allocates nothing.
 export SocketListenWith(h: uint, a: &SockAddr, backlog: int, reuse: bool): OsResult {
+    return SocketListenEx(h, a, backlog, reuse, false)
+}
+
+/// SocketListenEx is SocketListenWith with reuse_port. Windows has no
+/// SO_REUSEPORT, so reuse_port is a documented no-op here and binds as
+/// SocketListenWith does. O(1) system calls; allocates nothing.
+export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_port: bool): OsResult {
+    _ = reuse_port
     if !WinsockReady() {
         return FailWith(core.SysErr.Other)
     }
@@ -255,6 +263,27 @@ export SocketListenWith(h: uint, a: &SockAddr, backlog: int, reuse: bool): OsRes
         }
     }
     return if ListenRaw(h, b) != 0 { WsaFail() } else { Ok(0) }
+}
+
+/// SocketSendFileNow is Linux's non-blocking sendfile(2); Windows callers
+/// fall back to stack-buffered IoRead/SendAll. O(1); allocates nothing.
+export SocketSendFileNow(sock: uint, file: uint, off: i64, len: i64): OsResult {
+    _ = sock
+    _ = file
+    _ = off
+    _ = len
+    return FailWith(core.SysErr.Unsupported)
+}
+
+/// SocketSendFile is Linux's blocking sendfile(2); Windows callers fall back
+/// to stack-buffered IoRead/SendAll. O(1); allocates nothing.
+export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): OsResult {
+    _ = sock
+    _ = file
+    _ = off
+    _ = len
+    _ = stop
+    return FailWith(core.SysErr.Unsupported)
 }
 
 /// SocketName is getsockname: the address h is bound to.

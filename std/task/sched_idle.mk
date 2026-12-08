@@ -52,10 +52,14 @@ Idle(c: *Carrier) {
     Jitter(JitterIdle)
     IdleGateHold()
     var done: [64]*sys.Op = [raw.Null[sys.Op](); 64]
+    var carrier := 0
+    unsafe "c is the calling thread's carrier" {
+        carrier = int((*c).index)
+    }
     n := if main {
         WaitMainService(c, wait, mut done[..])
     } else {
-        sys.PollWait(wait, mut done[..])
+        sys.PollWaitCarrier(carrier, wait, mut done[..])
     }
     SignalPoll(c)
     if PoolListed() {

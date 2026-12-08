@@ -575,16 +575,23 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
                 return
             }
         }
-        // The body is read into a buffer that grows as its bytes arrive
-        // (GrowFor: BodyStep, then doubling up to what is still to come),
-        // so a declared length or chunk size commits no memory before its
-        // bytes do.
+        // The body is either streamed on demand through Link (stream_bodies) or
+        // read eagerly into the request arena.
         var body := arena.Slice[u8](0) else {
             ConnErrorReply(conn, io, mut wb, &arena, o.request_header, 500)
             return
         }
         var bn := 0
-        if h.chunked {
+        var h1_body: ?&Mutex[H1BodyState] = none
+        if o.stream_bodies {
+            hb_state := NewH1BodyIn(&arena, rb[s..e], h.chunked, length, o.body_bytes, used, o.header_bytes) else {
+                ConnErrorReply(conn, io, mut wb, &arena, o.request_header, 500)
+                return
+            }
+            h1_body = some(hb_state)
+            s = 0
+            e = 0
+        } else if h.chunked {
             var st := Chunk(state: CkSize, size: 0, digits: 0, off: 0, meta: 0)
             budget := o.body_bytes
             var fault := 0
@@ -682,7 +689,7 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
         res.close = h.close
         res.version = req_ver
         res.secure = secure
-        link := Link(version: req_ver, cell: some(conn), h2: none, h3: none, h3_port: o.h3_port, io: io, rest: rb[s..e], pace: o.request_header)
+        link := Link(version: req_ver, cell: some(conn), h2: none, h3: none, h1_body: h1_body, h2_body: none, h3_body: none, h3_port: o.h3_port, io: io, rest: rb[s..e], pace: o.request_header)
         if h.minor == 0 && !h.close {
             // An HTTP/1.0 client keeps the connection only when the reply
             // says so (RFC 9112 9.3, appendix C.2.2).
@@ -697,6 +704,7 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
         res.version = req_ver
         res.secure = secure
         var failed := false
+        var err_status := 0
         CallHandler(c, rh, ch, plain, relay, &arena, io, &req, mut res, &link) else err {
             match err {
                 Status(code) {
@@ -711,6 +719,20 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
                         res.text.Clear()
                     }
                 }
+                TooLarge {
+                    if !o.stream_bodies || res.fl.head {
+                        failed = true
+                    } else {
+                        err_status = 413
+                    }
+                }
+                BadRequest(offset: _) {
+                    if !o.stream_bodies || res.fl.head {
+                        failed = true
+                    } else {
+                        err_status = 400
+                    }
+                }
                 _ {
                     failed = true
                 }
@@ -720,6 +742,37 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
             // Takeover: the connection is the handler's, and so are the
             // bytes after the request.
             return
+        }
+        var need_linger := false
+        if hb_st := h1_body {
+            if !res.close && !failed && err_status == 0 {
+                H1DrainBody(conn, hb_st, io, o.request_header, DrainMax)
+            }
+            (rest: rem, done: bdone, too_large: b413, bad: b400, failed: bfail) := H1FinishBody(hb_st, io, mut rb)
+            s = 0
+            e = rem
+            if !res.fl.head {
+                if err_status == 413 || (failed && b413) {
+                    res.Clear(413)
+                    failed = false
+                    need_linger = true
+                } else if err_status == 400 || (failed && b400) {
+                    res.Clear(400)
+                    failed = false
+                } else if !bdone || bfail {
+                    res.close = true
+                    if res.code == 413 {
+                        need_linger = true
+                    }
+                }
+            } else if !bdone || bfail {
+                res.close = true
+            }
+        } else if !res.fl.head && err_status != 0 {
+            res.Clear(err_status)
+            if err_status == 413 {
+                need_linger = true
+            }
         }
         if res.fl.failed || res.fl.head && failed {
             // A Flush that failed left the stream in an unknown state, and
@@ -749,6 +802,9 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
         res.old = h.minor == 0
         if !CellSend(conn, io, mut wb, &res, o.request_header) {
             return
+        }
+        if need_linger {
+            CellLinger(conn, io)
         }
         if res.close {
             return

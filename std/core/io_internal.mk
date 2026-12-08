@@ -422,8 +422,14 @@ export const IoOpObjectWait: u32 = 44
 /// backup-semantics write handle). A Sim's namespace changes are durable at
 /// once, so it only checks that p names a directory.
 export const IoOpDirSync: u32 = 45
+/// IoOpWriteVectored: h a socket; p points to pn (base, len) u64 pairs
+/// (struct iovec layout) <- value bytes written (may be partial).
+export const IoOpWriteVectored: u32 = 46
+/// IoOpSendFile: h a socket; w.a file runtime handle, w.b file offset, w.c
+/// byte length <- value bytes transferred (may be partial, 0 at EOF).
+export const IoOpSendFile: u32 = 47
 /// The number of ops; an op at or past it is Unsupported everywhere.
-export const IoOpCount: u32 = 46
+export const IoOpCount: u32 = 48
 
 /// IoOpTermMode's b: set the saved mode p back.
 export const IoTermSaved: i64 = 0

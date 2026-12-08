@@ -686,7 +686,7 @@ KqDel(fd: uint) {
 /// blocking pool.
 /// O(1); allocates nothing.
 export PollSupports(kind: u32): bool {
-    if kind == OpSendTo || kind == OpRecvFrom || kind == OpProcWait || kind == OpReady {
+    if kind == OpSendTo || kind == OpRecvFrom || kind == OpProcWait || kind == OpReady || kind == OpSendV {
         return true
     }
     return kind >= OpRead && kind <= OpSend
@@ -778,6 +778,25 @@ export PollCancel(op: *Op) {
 /// O(out.Len()) besides the wait; allocates nothing.
 export PollWait(timeout_ns: i64, out: mut []*Op): int {
     return PollWaitOn(timeout_ns, out, false)
+}
+
+/// PollHandles is how many extra OS descriptors the poller opened on demand
+/// after PollInit (0 on macOS, where kqueue uses a single descriptor).
+/// For leak tests (task.KeptHandles). O(1); allocates nothing.
+export PollHandles(): int {
+    return 0
+}
+
+/// PollSubmitCarrier is PollSubmit; kqueue uses one descriptor for all
+/// carriers. O(1); allocates nothing.
+export PollSubmitCarrier(op: *Op, carrier: int): bool {
+    return PollSubmit(op)
+}
+
+/// PollWaitCarrier is PollWait; kqueue uses one descriptor for all carriers.
+/// O(out.Len()) besides the wait; allocates nothing.
+export PollWaitCarrier(carrier: int, timeout_ns: i64, out: mut []*Op): int {
+    return PollWait(timeout_ns, out)
 }
 
 /// Waits as PollWait does, with an additional directed wake for carrier zero.

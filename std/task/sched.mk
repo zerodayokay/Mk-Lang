@@ -469,7 +469,13 @@ const TimerTick: u32 = 61
 // task waits in runnext with no carrier woken (the task call of test "RT-Reap-Repost"
 // reaps only a wake: no operation is pending then).
 Reap(c: *Carrier, timeout: i64, done: mut []*sys.Op): int {
-    n := sys.PollWait(timeout, done)
+    var carrier := 0
+    unsafe "c is this thread's carrier or null" {
+        if !raw.IsNull(c) {
+            carrier = int((*c).index)
+        }
+    }
+    n := sys.PollWaitCarrier(carrier, timeout, done)
     // A signal's PollWake may be the wake this poll consumed.
     SignalPoll(c)
     st := TS()

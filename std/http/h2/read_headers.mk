@@ -244,16 +244,25 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
                 }
             }
             if ok {
-                tslot.state = StHalfRemote
-                tslot.progress.Idle()
-                if tslot.id > st.last_processed_id {
-                    st.last_processed_id = tslot.id
+                if self.stream_bodies {
+                    tslot.cli_eof = true
+                    tslot.progress.Idle()
+                    st.streams.EndRemote(existing_idx)
+                } else {
+                    tslot.state = StHalfRemote
+                    tslot.progress.Idle()
+                    if tslot.id > st.last_processed_id {
+                        st.last_processed_id = tslot.id
+                    }
+                    tslot.srv_dispatched = true
+                    tslot.refs = 1
                 }
-                tslot.srv_dispatched = true
-                tslot.refs = 1
             }
         }
         if !ok {
+            if self.stream_bodies {
+                st.streams.slots.ItemsMut()[existing_idx].cli_body_malformed = true
+            }
             MarkStreamError(a, st, existing_idx, ProtocolError, now) else e {
                 sg.Unlock()
                 fail e
@@ -267,6 +276,10 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
             return
         }
         sg.Unlock()
+        if self.stream_bodies {
+            self.ServerReaderNotify(existing_idx).NotifyOne()
+            return
+        }
         if existing_idx < accs.Len() {
             acc := mut accs.ItemsMut()[existing_idx]
             if acc.active && acc.gen_ == tr_gen {
@@ -364,10 +377,14 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
         self.Core().wr_wake.NotifyOne()
         return
     }
-    (need_owed, gen_: sgen) := SetupServerSlotFields(a, st, idx, stream, cl_val, is_head, expect_100, end_stream, self.lim.window, self.lim.body_bytes, now) else oe {
-        sg.Unlock()
-        head_blk.Free(a)
-        fail oe
+    (need_owed, gen_: sgen) := if self.stream_bodies {
+        SetupServerSlotStreaming(st, idx, cl_val, is_head, expect_100, end_stream, now)
+    } else {
+        SetupServerSlotFields(a, st, idx, stream, cl_val, is_head, expect_100, end_stream, self.lim.window, self.lim.body_bytes, now) else oe {
+            sg.Unlock()
+            head_blk.Free(a)
+            fail oe
+        }
     }
     if need_owed {
         EnqueueOwedStream(st, idx)
@@ -380,15 +397,16 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
         head_blk.Free(a)
         fail e
     }
+    dispatch_now := end_stream || self.stream_bodies
     acc := mut accs.ItemsMut()[idx]
-    acc.active = !end_stream
-    acc.ready = end_stream
+    acc.active = !dispatch_now
+    acc.ready = dispatch_now
     acc.gen_ = sgen
     match core.Replace(mut acc.head, some(head_blk)) {
         some(old) { old.Free(a) }
         none {}
     }
-    if end_stream {
+    if dispatch_now {
         if b := mut acc.body {
             b.Clear()
         } else {

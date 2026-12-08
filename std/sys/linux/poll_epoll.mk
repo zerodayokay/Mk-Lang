@@ -169,9 +169,9 @@ EpollDel(fd: uint) {
     SpinUnlock(DescLock(d))
 }
 
-// IsWriteDir: connect, send and write wait for writability.
+// IsWriteDir: connect, send, vectored send and write wait for writability.
 IsWriteDir(kind: u32): bool {
-    return kind == OpConnect || kind == OpSend || kind == OpWrite || kind == OpSendTo
+    return kind == OpConnect || kind == OpSend || kind == OpSendV || kind == OpWrite || kind == OpSendTo
 }
 
 IsBothOp(op: *Op): bool {
@@ -257,6 +257,11 @@ Try(op: *Op): bool {
                 r = Syscall(Nrs().recvfrom, fd, raw.Addr((*op).buf), Clip((*op).len), 0, 0, 0)
             } else if k == OpSend {
                 r = Syscall(Nrs().sendto, fd, raw.Addr((*op).buf), Clip((*op).len), MsgNoSignal, 0, 0)
+            } else if k == OpSendV {
+                var m: [7]u64 = [0; 7]
+                m[2] = u64(raw.Addr((*op).buf))
+                m[3] = Trunc[u64]((*op).len)
+                r = Syscall(Nrs().sendmsg, fd, raw.Addr(raw.Data(m[..])), MsgNoSignal, 0, 0, 0)
             } else if k == OpRead {
                 // pos >= 0 is pread, as io_uring's READ at an offset (a
                 // pipe or socket answers ESPIPE on both backends).
@@ -665,17 +670,12 @@ Ready(d: *u8, seqoff: int, headoff: int, out: mut []*Op, k: int): int {
     return n
 }
 
-// EpollReap waits up to timeout_ns (0: not at all; negative: forever) for
-// edges, handles them, and returns the completions in out[k..]. The wait
-// is epoll_pwait2 (nanoseconds) where the kernel has it, else epoll_pwait
-// with the timeout rounded up to whole milliseconds.
-EpollReap(timeout_ns: i64, out: mut []*Op, k: int): int {
+// EpollWaitFd waits on epfd using epoll_pwait2 where available, falling back
+// to epoll_pwait on ENOSYS (or test point 6). Shared by epoll and io_uring's
+// multi-ring wait. Returns the event count (>= 0), or 0 on error/EINTR.
+EpollWaitFd(epfd: uint, evp: uint, max: uint, timeout_ns: i64): int {
     pp := PP()
-    var events: [EventWords]u64 = [0; EventWords]
-    var got := 0
-    max := Trunc[uint](EvMax())
-    unsafe "system call; events holds EvMax() epoll_events of the target's layout" {
-        evp := raw.Addr(raw.DataMut(mut events[..]))
+    unsafe "system call; evp holds max epoll_events of the target's layout" {
         for {
             var r := 0
             // Test point 6: the epoll_pwait path of kernels before 5.11
@@ -687,10 +687,10 @@ EpollReap(timeout_ns: i64, out: mut []*Op, k: int): int {
                 var ts: [2]u64 = [0; 2]
                 var tsp: uint = 0
                 if timeout_ns >= 0 {
-                    Timespec(raw.PtrCast[u64, u8](raw.Data(ts[..])), timeout_ns)
+                    Timespec(raw.PtrCast[u64, u8](raw.DataMut(mut ts[..])), timeout_ns)
                     tsp = raw.Addr(raw.Data(ts[..]))
                 }
-                r = Syscall(Nrs().epoll_pwait2, (*pp).epfd, evp, max, tsp, 0, 8)
+                r = Syscall(Nrs().epoll_pwait2, epfd, evp, max, tsp, 0, 8)
                 // A cache of the kernel's answer: racing threads store the
                 // same value; no edge needed.
                 if r == -38 {
@@ -709,14 +709,25 @@ EpollReap(timeout_ns: i64, out: mut []*Op, k: int): int {
                 } else {
                     -1
                 }
-                r = Syscall(Nrs().epoll_pwait, (*pp).epfd, evp, max, Trunc[uint](ms), 0, 8)
+                r = Syscall(Nrs().epoll_pwait, epfd, evp, max, Trunc[uint](ms), 0, 8)
             }
-            // An error (EINTR included) reaps no event.
-            if !IsErr(r) {
-                got = r
-            }
-            break
+            return if IsErr(r) { 0 } else { r }
         }
+    }
+}
+
+// EpollReap waits up to timeout_ns (0: not at all; negative: forever) for
+// edges, handles them, and returns the completions in out[k..]. The wait
+// is epoll_pwait2 (nanoseconds) where the kernel has it, else epoll_pwait
+// with the timeout rounded up to whole milliseconds.
+EpollReap(timeout_ns: i64, out: mut []*Op, k: int): int {
+    pp := PP()
+    var events: [EventWords]u64 = [0; EventWords]
+    var got := 0
+    max := Trunc[uint](EvMax())
+    unsafe "system call; events holds EvMax() epoll_events of the target's layout" {
+        evp := raw.Addr(raw.DataMut(mut events[..]))
+        got = EpollWaitFd((*pp).epfd, evp, max, timeout_ns)
     }
     var n := TakeDone(out, k)
     eb := EvBytes()

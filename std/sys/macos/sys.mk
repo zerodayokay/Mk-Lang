@@ -167,6 +167,10 @@ export const OpReady: u32 = 16
 /// release; a cancel is CancelIoEx). Linux has no asynchronous lock wait
 /// (PollSupports false): rt.FileLock polls there.
 export const OpLock: u32 = 17
+/// OpSendV writes a vector of buffers on socket h: buf points to len
+/// (base, length) u64 pairs (struct iovec layout), live until completion;
+/// the result is the byte count sent (may be partial).
+export const OpSendV: u32 = 18
 
 /// Address families of SockAddr, the same numbers on every OS.
 export const Inet4: u16 = 4

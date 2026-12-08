@@ -52,6 +52,8 @@ export linear mut view struct Client {
     heap: &Heap
     limits: ClientLimits
     slots: Pair[Pair[Pair[Pair[Slot]]]]
+    extra_slots: raw.Atomic[*SlotSlab]
+    pool_lock: Mutex[u8]
     mux: Pair[Pair[Pair[Pair[MuxSlot]]]]
     mux_dial: Mutex[int]
     drive_wake: sync.Notify
@@ -61,10 +63,14 @@ export linear mut view struct Client {
     h3_state: raw.Atomic[*H3ClientState]
 }
 
-/// A client with the limits l and an empty pool. O(16): the pool has 16 slots;
-/// allocates nothing: the pool's table is inside the client.
+/// A client with the limits l and an empty pool. O(16): the first 16 slots
+/// live inline inside the client; larger pools (max_idle_total or
+/// idle_connections above 16) allocate their extra slab lazily on first use.
 export Client.New(h: &Heap, l: ClientLimits): Client from h, l {
-    return Client(heap: h, limits: l, slots: NewSlots(), mux: NewMuxSlots(), mux_dial: Mutex[int].New(0), drive_wake: sync.Notify.New(), drive_stop: raw.Atomic[u32].New(0), drive_active: raw.Atomic[u32].New(0), drive_ready: sync.Notify.New(), h3_state: raw.Atomic[*H3ClientState].New(raw.Null[H3ClientState]()))
+    return Client(heap: h, limits: l, slots: NewSlots(), extra_slots: raw.Atomic[*SlotSlab].New(raw.Null[SlotSlab]()),
+        pool_lock: Mutex[u8].New(0), mux: NewMuxSlots(), mux_dial: Mutex[int].New(0), drive_wake: sync.Notify.New(),
+        drive_stop: raw.Atomic[u32].New(0), drive_active: raw.Atomic[u32].New(0), drive_ready: sync.Notify.New(),
+        h3_state: raw.Atomic[*H3ClientState].New(raw.Null[H3ClientState]()))
 }
 
 /// Releases the client: every idle connection is closed without speaking
@@ -72,8 +78,12 @@ export Client.New(h: &Heap, l: ClientLimits): Client from h, l {
 /// Exchange borrows the client, so none can be open here. Never blocks or
 /// fails. O(idle connections); allocates nothing.
 export Client.Close(self) {
-    Client(heap, limits: _, slots, mux, mux_dial: _, drive_wake: _, drive_stop: _, drive_active: _, drive_ready: _, h3_state) := self
+    Client(heap, limits: _, slots, extra_slots, pool_lock: _, mux, mux_dial: _, drive_wake: _, drive_stop: _, drive_active: _, drive_ready: _, h3_state) := self
     FreeSlots(slots)
+    es := extra_slots.Load()
+    if !raw.IsNull(es) {
+        FreeExtraSlots(heap.Alloc(), es)
+    }
     FreeMuxSlots(heap.Alloc(), mux)
     h3 := h3_state.Load()
     if !raw.IsNull(h3) {
@@ -336,13 +346,13 @@ Client.SendH1(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
     proxied := self.limits.proxy.IsSome()
     head := RequestHead(a, method, u, headers, body, strip, drop_body, proxied, self.limits.decoders, st.r.IsSome(), st.len) else e {
         if pre >= 0 {
-            SlotAt(&self.slots, pre).busy.Store(0)
+            self.PoolSlotAt(pre).busy.Store(0)
         }
         fail e
     }
     lm := NewLineIn(a) else e {
         if pre >= 0 {
-            SlotAt(&self.slots, pre).busy.Store(0)
+            self.PoolSlotAt(pre).busy.Store(0)
         }
         fail e
     }
@@ -352,7 +362,7 @@ Client.SendH1(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
         cl := if first >= 0 { Claim(slot: first, reused: true) } else { self.Claim(io, key, attempt == 0) }
         first = -1
         if cl.slot >= 0 {
-            sl := SlotAt(&self.slots, cl.slot)
+            sl := self.PoolSlotAt(cl.slot)
             if !cl.reused {
                 c := Connect(rt.ProcessHeap(), &self.limits, a, io, host, port, https) else e {
                     sl.busy.Store(0)
@@ -396,7 +406,7 @@ Client.SendH1(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
 // AttachH1ToSlot installs an ALPN "http/1.1" fallback net.Conn into a claimed
 // HTTP/1.1 pool slot and links lm to it.
 Client.AttachH1ToSlot(&self, io: Io, lm: &Mutex[Line], slot_idx: int, key: Origin, c: net.Conn into self) {
-    sl := SlotAt(&self.slots, slot_idx)
+    sl := self.PoolSlotAt(slot_idx)
     var sg := sl.st.Lock(io.NoCancel()) else {
         Panic("http.Client: a NoCancel lock was cancelled")
     }

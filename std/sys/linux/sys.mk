@@ -167,6 +167,10 @@ export const OpReady: u32 = 16
 /// release; a cancel is CancelIoEx). Linux has no asynchronous lock wait
 /// (PollSupports false): rt.FileLock polls there.
 export const OpLock: u32 = 17
+/// OpSendV writes a vector of buffers on socket h: buf points to len
+/// (base, length) u64 pairs (struct iovec layout), live until completion;
+/// the result is the byte count sent (may be partial).
+export const OpSendV: u32 = 18
 
 /// Address families of SockAddr, the same numbers on every OS (the OS's own
 /// AF_ values differ: AF_INET6 is 23 on Windows and 10 on Linux).
@@ -423,7 +427,7 @@ SockFail(errno: i64): OsResult {
 // (Closed on a pipe, Reset on a socket; one fstat, on this error path
 // only); anything else through MapError.
 IoFail(h: uint, kind: u32, errno: i64): OsResult {
-    if kind == OpAccept || kind == OpRecv || kind == OpSend || kind == OpSendTo || kind == OpRecvFrom {
+    if kind == OpAccept || kind == OpRecv || kind == OpSend || kind == OpSendV || kind == OpSendTo || kind == OpRecvFrom {
         return SockFail(errno)
     }
     if errno == 32 && (kind == OpRead || kind == OpWrite) && HandleKind(h) == 4 {

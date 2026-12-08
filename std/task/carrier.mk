@@ -211,7 +211,7 @@ CarrierWant(env: int): int {
 /// closed by its Join). For leak tests.
 /// O(1); allocates nothing.
 export KeptHandles(): int {
-    var n := sys.TimerHandles()
+    var n := sys.TimerHandles() + sys.PollHandles()
     if PollBackend() == 1 {
         st := TS()
         unsafe "the TaskState page Start mapped, which lives until exit" {

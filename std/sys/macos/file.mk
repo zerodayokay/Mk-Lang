@@ -128,7 +128,7 @@ export ConsoleTestType(units: []u16): int {
 // through SockFail; a read or write's EPIPE by what h is (Closed on a pipe,
 // Reset on a socket); anything else through MapError.
 IoFail(h: uint, kind: u32, errno: i64): OsResult {
-    if kind == OpAccept || kind == OpRecv || kind == OpSend || kind == OpSendTo || kind == OpRecvFrom {
+    if kind == OpAccept || kind == OpRecv || kind == OpSend || kind == OpSendV || kind == OpSendTo || kind == OpRecvFrom {
         return SockFail(errno)
     }
     if errno == 32 && (kind == OpRead || kind == OpWrite) && HandleKind(h) == 4 {

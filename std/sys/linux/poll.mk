@@ -31,6 +31,41 @@ struct PollState {
 var Poll: PollState = PollState(backend: raw.Atomic[u32].New(0), evfd: raw.Atomic[u64].New(0),
     page: raw.Atomic[u64].New(0))
 
+// MaxUringRings bounds the per-carrier io_uring ring table; carrier indices
+// past it fold modulo MaxUringRings.
+const MaxUringRings: int = 64
+
+// Per-ring initialization states for lazy per-carrier io_uring creation.
+const UringStateEmpty: u32 = 0
+const UringStateInit: u32 = 1
+const UringStateReady: u32 = 2
+const UringStateFailed: u32 = 3
+
+// UringRing holds one carrier's io_uring descriptor, mapped SQ/CQ rings and
+// locks, padded so adjacent rings and their SQ/CQ locks do not share a cache
+// line.
+struct UringRing {
+    state: raw.Atomic[u32]
+    index: u32
+    ring_fd: uint
+    sq_entries: u32
+    sq_mask: u32
+    cq_mask: u32
+    sq_tail: u32
+    sq_head_p: *u8
+    sq_tail_p: *u8
+    sq_array: *u8
+    cq_head_p: *u8
+    cq_tail_p: *u8
+    cqes: *u8
+    sqes: *u8
+    pad0: [8]u32
+    sq_lock: raw.Atomic[u32]
+    pad_sq: [15]u32
+    cq_lock: raw.Atomic[u32]
+    pad_cq: [15]u32
+}
+
 // PollPage is the state both backends share, in one committed page.
 struct PollPage {
     epfd: uint
@@ -50,26 +85,14 @@ struct PollPage {
     descs: *u8
     // epoll_pwait2: 0 not tried, 1 present, 2 missing (ENOSYS).
     pwait2: raw.Atomic[u32]
-    // io_uring (poll_uring.mk).
-    ring_fd: uint
-    sq_lock: raw.Atomic[u32]
-    cq_lock: raw.Atomic[u32]
-    sq_tail: u32
-    sq_mask: u32
-    sq_entries: u32
-    cq_mask: u32
-    sq_head_p: *u8
-    sq_tail_p: *u8
-    sq_array: *u8
-    cq_head_p: *u8
-    cq_tail_p: *u8
-    cqes: *u8
-    sqes: *u8
+    // io_uring (poll_uring.mk): epoll set watching evfd and all ready ring
+    // descriptors, the per-carrier ring table, highest active ring index + 1,
+    // lazily created extra ring count (PollHandles), and submission generation.
+    uring_epfd: uint
+    rings: *UringRing
+    ring_max: raw.Atomic[u32]
+    ring_extra: raw.Atomic[u32]
     generation: raw.Atomic[u32]
-    wake_buf: u64
-    // 1: a non-blocking reap took the wake's CQE while no thread held the
-    // token; the next holder's wait returns at once (UringReap, UringWait).
-    wake_pending: raw.Atomic[u32]
     // EdgeInject's controlled schedule (PollTestHook, std/rt-io_probe_test.go):
     // when on, the first EAGAIN of each epoll try runs test_cb (which makes
     // data arrive) and then reaps the edge it caused, before the op is
@@ -201,6 +224,7 @@ const OsGen: int = 8
 const OsStage: int = 12
 const OsAddr: int = 16
 const OsAddrN: int = 48
+const OsRing: int = 52
 const OsUserData: int = 56
 const OsResub: int = 64
 const OsResubRes: int = 68
@@ -368,8 +392,8 @@ IsUring(): bool {
 /// blocking pool.
 /// O(1); allocates nothing.
 export PollSupports(kind: u32): bool {
-    // The datagram kinds and the child wait: both backends.
-    if kind == OpSendTo || kind == OpRecvFrom || kind == OpProcWait || kind == OpReady {
+    // The datagram kinds, vectored sends and the child wait: both backends.
+    if kind == OpSendTo || kind == OpRecvFrom || kind == OpProcWait || kind == OpReady || kind == OpSendV {
         return true
     }
     if kind < OpRead || kind > OpSync {
@@ -394,6 +418,19 @@ export PollDetach(h: uint) {
     }
 }
 
+/// PollHandles is how many extra OS descriptors the poller opened on demand
+/// after PollInit (lazily created per-carrier io_uring rings on Linux).
+/// For leak tests (task.KeptHandles). O(1); allocates nothing.
+export PollHandles(): int {
+    pp := PP()
+    if raw.IsNull(pp) {
+        return 0
+    }
+    unsafe "PollInit mapped PP() before any extra ring was created" {
+        return int((*pp).ring_extra.Load())
+    }
+}
+
 /// PollSubmit starts op: true when it is pending (its completion comes from
 /// PollWait), false when it finished now with op.res set (Other for a kind
 /// the backend does not support).
@@ -402,6 +439,14 @@ export PollDetach(h: uint) {
 /// while edges arrive meanwhile); allocates nothing (op is the caller's
 /// until its completion).
 export PollSubmit(op: *Op): bool {
+    return PollSubmitCarrier(op, 0)
+}
+
+/// PollSubmitCarrier is PollSubmit routed to carrier's io_uring ring when
+/// the io_uring backend is active, avoiding cross-carrier SQ lock contention;
+/// on epoll it behaves identically to PollSubmit.
+/// O(1) system calls; allocates nothing.
+export PollSubmitCarrier(op: *Op, carrier: int): bool {
     unsafe "op is the caller's operation; from here the one-owner rule holds" {
         raw.Fill(OsArea(op), 0, 160)
         if !PollSupports((*op).kind) {
@@ -409,7 +454,7 @@ export PollSubmit(op: *Op): bool {
             return false
         }
     }
-    return if IsUring() { UringSubmit(op) } else { EpollSubmit(op) }
+    return if IsUring() { UringSubmitOn(op, carrier) } else { EpollSubmit(op) }
 }
 
 /// PollCancel asks for op's cancellation; its completion still arrives
@@ -459,23 +504,31 @@ export PollCancel(op: *Op) {
 /// the token by rule 2.
 /// O(out.Len()) besides the wait; allocates nothing.
 export PollWait(timeout_ns: i64, out: mut []*Op): int {
+    return PollWaitCarrier(0, timeout_ns, out)
+}
+
+/// PollWaitCarrier is PollWait preferring carrier's own io_uring CQ ring
+/// during non-blocking reaps before peeking other active rings, avoiding
+/// cross-carrier CQ lock contention. On epoll it behaves identically to
+/// PollWait. O(out.Len()) besides the wait; allocates nothing.
+export PollWaitCarrier(carrier: int, timeout_ns: i64, out: mut []*Op): int {
     if out.Len() == 0 {
         return 0
     }
     pp := PP()
     var k := TakeDone(out, 0)
     if k > 0 || timeout_ns == 0 {
-        return Reap(out, k)
+        return ReapOn(carrier, out, k)
     }
     deadline := Deadline(timeout_ns)
     var posted := false
     unsafe "PollInit ran, so PP() is the page it made, which lives until exit; its words are atomics" {
         // token: the Cas admits one thread into the kernel wait and the
-        // Store(0) in HoldAndWait lets the next one in (mutual exclusion,
+        // Store(0) in HoldAndWaitOn lets the next one in (mutual exclusion,
         // the release/acquire edge of a lock). sleepers: the Dekker pair
         // with token argued above.
         if (*pp).token.Cas(0, 1) {
-            return HoldAndWait(timeout_ns, out)
+            return HoldAndWaitOn(carrier, timeout_ns, out)
         }
         TestPark()
         _ = (*pp).sleepers.Add(1)
@@ -484,7 +537,7 @@ export PollWait(timeout_ns: i64, out: mut []*Op): int {
                 // Edge: none; this parker holds the token now and stops
                 // counting itself (a stale count costs one spare post, rule 2).
                 _ = (*pp).sleepers.Add(-1)
-                return HoldAndWait(Left(deadline), out)
+                return HoldAndWaitOn(carrier, Left(deadline), out)
             }
             if !SemWait(&(*pp).sem, Left(deadline)) {
                 break
@@ -503,7 +556,7 @@ export PollWait(timeout_ns: i64, out: mut []*Op): int {
         // see it.
         _ = (*pp).sleepers.Add(-1)
     }
-    k = Reap(out, TakeDone(out, 0))
+    k = ReapOn(carrier, out, TakeDone(out, 0))
     if posted {
         PassOn()
     }
@@ -528,14 +581,14 @@ PassOn() {
     }
 }
 
-// HoldAndWait is the token holder's turn: block in the kernel, release the
+// HoldAndWaitOn is the token holder's turn: block in the kernel, release the
 // token, then post one parker if any counted itself: the posted parker
 // takes the token and blocks in the kernel in its turn (rule 2), so no
 // completion waits for a parked thread's timeout. One post per release:
 // the other parkers stay asleep, covered by the new holder's release.
-HoldAndWait(timeout_ns: i64, out: mut []*Op): int {
+HoldAndWaitOn(carrier: int, timeout_ns: i64, out: mut []*Op): int {
     pp := PP()
-    k := BlockingWait(timeout_ns, out)
+    k := BlockingWaitOn(carrier, timeout_ns, out)
     unsafe "PollInit ran, so PP() is the page it made, which lives until exit; its words are atomics" {
         // Edge: the Store(0) releases the token to the next Cas; the sleepers
         // Load after it is the releaser's half of the Dekker pair (rule 1).
@@ -562,14 +615,14 @@ TestPark() {
     }
 }
 
-// Reap collects completions without blocking into out[k..].
-Reap(out: mut []*Op, k: int): int {
-    return if IsUring() { UringReap(out, k, false) } else { EpollReap(0, out, k) }
+// ReapOn collects completions without blocking into out[k..].
+ReapOn(carrier: int, out: mut []*Op, k: int): int {
+    return if IsUring() { UringReapOn(carrier, out, k, false) } else { EpollReap(0, out, k) }
 }
 
-// BlockingWait is the token holder's wait in the kernel.
-BlockingWait(timeout_ns: i64, out: mut []*Op): int {
-    return if IsUring() { UringWait(timeout_ns, out) } else { EpollReap(timeout_ns, out, 0) }
+// BlockingWaitOn is the token holder's wait in the kernel.
+BlockingWaitOn(carrier: int, timeout_ns: i64, out: mut []*Op): int {
+    return if IsUring() { UringWaitOn(carrier, timeout_ns, out) } else { EpollReap(timeout_ns, out, 0) }
 }
 
 /// PollWake makes one blocked PollWait return: the eventfd write wakes the

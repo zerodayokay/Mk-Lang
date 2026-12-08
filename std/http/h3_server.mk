@@ -165,7 +165,7 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
             budget.Release(reserved)
         }
     }
-    if size > 0 {
+    if !o.stream_bodies && size > 0 {
         budget.Acquire(io, size) else {
             ex.Cancel()
             return
@@ -177,15 +177,17 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
     }
     var body := HeapList[u8].New(a)
     defer body.Free(a)
-    ReadH3RequestBody(&ex, a, io, o, budget, mut reserved, mut body) else e {
-        match e {
-            TooLarge {
-                ex.StopReading(h3.H3NoError)
-                EmptyH3Response(&ex, io, 413)
+    if !o.stream_bodies {
+        ReadH3RequestBody(&ex, a, io, o, budget, mut reserved, mut body) else e {
+            match e {
+                TooLarge {
+                    ex.StopReading(h3.H3NoError)
+                    EmptyH3Response(&ex, io, 413)
+                }
+                _ { ex.Cancel() }
             }
-            _ { ex.Cancel() }
+            return
         }
-        return
     }
     arena := Arena.New(h) else {
         EmptyH3Response(&ex, io, 500)
@@ -200,8 +202,11 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
     res.head = req.method == "HEAD"
     res.version = HttpVersion.Http3
     res.secure = true
-    link := Link(version: HttpVersion.Http3, cell: none, h2: none, h3: some(&ex), io: io, rest: "".AsBytes(), pace: o.request_header, h3_port: 0)
+    h3_body_state := Mutex[H3BodyState].New(H3BodyState(read: 0, limit: i64(o.body_bytes), done: false, too_large: false, failed: false))
+    h3_body: ?&Mutex[H3BodyState] = if o.stream_bodies { some(&h3_body_state) } else { none }
+    link := Link(version: HttpVersion.Http3, cell: none, h2: none, h3: some(&ex), h1_body: none, h2_body: none, h3_body: h3_body, io: io, rest: "".AsBytes(), pace: o.request_header, h3_port: 0)
     var failed := false
+    var err_status := 0
     CallHandler(c, rh, ch, plain, relay, &arena, io, &req, mut res, &link) else e {
         match e {
             Status(code) {
@@ -213,7 +218,38 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
                     failed = true
                 }
             }
+            TooLarge {
+                if o.stream_bodies && !res.fl.head {
+                    err_status = 413
+                } else {
+                    failed = true
+                }
+            }
+            BadRequest(offset: _) {
+                if o.stream_bodies && !res.fl.head {
+                    err_status = 400
+                } else {
+                    failed = true
+                }
+            }
             _ { failed = true }
+        }
+    }
+    if o.stream_bodies {
+        bg := h3_body_state.Lock(io.NoCancel()).Must()
+        bdone := bg.Ref().done
+        b413 := bg.Ref().too_large
+        bg.Unlock()
+        if !res.fl.head && (err_status == 413 || (failed && b413)) {
+            ex.StopReading(h3.H3NoError)
+            res.Clear(413)
+            failed = false
+        } else if !res.fl.head && err_status == 400 {
+            ex.StopReading(h3.H3NoError)
+            res.Clear(400)
+            failed = false
+        } else if !bdone {
+            ex.StopReading(h3.H3NoError)
         }
     }
     scope send := io.Scope() {

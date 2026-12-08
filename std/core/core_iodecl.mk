@@ -408,6 +408,10 @@ export const IoRouteChecked: u32 = 4
 /// Canceled by a cancel; value 1. rt.FileLock uses it only on a native Io,
 /// for a handle on the poller of a target whose poller waits for locks.
 export const IoRouteLock: u32 = 5
+/// IoCallArgs.route: no job; submit a vectored socket write (sys.OpSendV) on
+/// the poller, where p points to an array of pn (base, len) u64 pairs (struct
+/// iovec layout) living in the caller's frame until completion.
+export const IoRouteSendV: u32 = 6
 
 /// Std-internal access to a value's runtime handle. std.net implements it for
 /// Listener, so std.proc's Supervise can pass the listener to a child without

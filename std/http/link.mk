@@ -42,6 +42,9 @@ export view struct Link {
     cell: ?&Mutex[?net.Conn]
     h2: ?H2FlushTarget
     h3: ?&h3.Exchange
+    h1_body: ?&Mutex[H1BodyState]
+    h2_body: ?&Mutex[H2BodyState]
+    h3_body: ?&Mutex[H3BodyState]
     h3_port: int
     io: Io
     rest: []u8

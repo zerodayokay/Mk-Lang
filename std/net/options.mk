@@ -26,14 +26,21 @@ export struct ListenOptions {
     /// (SO_REUSEADDR on Linux). Windows rebinds without it, and false there
     /// keeps every other socket off the port while the listener holds it.
     export reuse_addr: bool
+    /// Allow multiple listeners to bind the same port and accept incoming
+    /// connections concurrently (SO_REUSEPORT on Linux and macOS). On
+    /// Windows, where no kernel SO_REUSEPORT exists, this flag is a no-op
+    /// and a second bind on the same port still answers AddrInUse. Under
+    /// std.sim, all listeners bound with reuse_port true on the same port
+    /// share incoming dials deterministically.
+    export reuse_port: bool
     /// Every accepted stream sends small writes at once (TCP_NODELAY).
     export no_delay: bool
     sealed: u8
 }
 
 /// What Listen does: the OS's largest backlog, rebinding over TIME_WAIT
-/// allowed, Nagle's algorithm on.
-export const DefaultListenOptions: ListenOptions = ListenOptions(backlog: 0, reuse_addr: true, no_delay: false, sealed: 0)
+/// allowed, port sharing off, Nagle's algorithm on.
+export const DefaultListenOptions: ListenOptions = ListenOptions(backlog: 0, reuse_addr: true, reuse_port: false, no_delay: false, sealed: 0)
 
 /// Binds addr and listens as Listen does, with o's choices. A positive
 /// backlog is the queue the OS is asked for (listen(2) may round it up).
@@ -61,7 +68,7 @@ export ListenWith(io: Io, addr: str, o: ListenOptions): Error!Listener {
     }
     // DefaultListenOptions stays on Listen's op, which every Io answers;
     // only a choice Listen does not make takes the call op.
-    r := if o.backlog <= 0 && o.reuse_addr { core.IoListen(io, addr) } else { rt.ListenWith(io, addr, o.backlog, o.reuse_addr) }
+    r := if o.backlog <= 0 && o.reuse_addr && !o.reuse_port { core.IoListen(io, addr) } else { rt.ListenWithPort(io, addr, o.backlog, o.reuse_addr, o.reuse_port) }
     h := try Check(r)
     return NewListener(Trunc[uint](h), Trunc[int](r.os), addr, o.no_delay)
 }

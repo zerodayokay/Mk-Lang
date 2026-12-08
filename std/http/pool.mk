@@ -21,9 +21,12 @@ import std.net
 import std.raw
 import std.time
 
-// MaxSlots is the number of connections a Client keeps: idle ones for
-// reuse and busy ones serving a request.
+// MaxSlots is the number of inline connection slots inside Client.
 const MaxSlots = 16
+
+// MaxPoolSlots caps the total number of pooled HTTP/1.1 connections a Client
+// may configure (via idle_connections or max_idle_total).
+const MaxPoolSlots = 4096
 
 // SlotState is a slot's connection, its origin, and when it went idle.
 struct SlotState {
@@ -116,23 +119,93 @@ struct Claim {
     reused: bool
 }
 
+// PoolTotal is the configured total pool capacity, clamped to 0..MaxPoolSlots.
+Client.PoolTotal(&self): int {
+    raw_total := if self.limits.max_idle_total > 0 { self.limits.max_idle_total } else { self.limits.idle_connections }
+    if raw_total <= 0 {
+        return 0
+    }
+    return if raw_total > MaxPoolSlots { MaxPoolSlots } else { raw_total }
+}
+
+// PoolPerOrigin is the configured per-origin idle cap, clamped to 0..total.
+Client.PoolPerOrigin(&self, total: int): int {
+    po := self.limits.max_idle_per_origin
+    if po <= 0 || po > total {
+        return total
+    }
+    return po
+}
+
+// LoadedSlotCount is the number of slots currently addressable without
+// allocating extra storage.
+Client.LoadedSlotCount(&self): int {
+    total := self.PoolTotal()
+    if total <= MaxSlots {
+        return total
+    }
+    es := self.extra_slots.Load()
+    if raw.IsNull(es) {
+        return MaxSlots
+    }
+    avail := MaxSlots + ExtraSlotLen(es)
+    return if total < avail { total } else { avail }
+}
+
+// ActiveSlotCount ensures the extra slab is allocated when the configured pool
+// exceeds MaxSlots, falling back to MaxSlots on OutOfMemory.
+Client.ActiveSlotCount(&self): int {
+    total := self.PoolTotal()
+    if total <= MaxSlots {
+        return total
+    }
+    var es := self.extra_slots.Load()
+    if raw.IsNull(es) {
+        want := total - MaxSlots
+        slab := AllocExtraSlots(self.heap.Alloc(), want) else {
+            return MaxSlots
+        }
+        if self.extra_slots.Cas(raw.Null[SlotSlab](), slab) {
+            es = slab
+        } else {
+            FreeExtraSlots(self.heap.Alloc(), slab)
+            es = self.extra_slots.Load()
+        }
+    }
+    if raw.IsNull(es) {
+        return MaxSlots
+    }
+    avail := MaxSlots + ExtraSlotLen(es)
+    return if total < avail { total } else { avail }
+}
+
+// PoolSlotAt returns slot i (0..ActiveSlotCount) of the client's pool.
+Client.PoolSlotAt(&self, i: int): &Slot from self {
+    if i < MaxSlots {
+        return SlotAt(&self.slots, i)
+    }
+    return ExtraSlotAt(self, self.extra_slots.Load(), i - MaxSlots)
+}
+
 // Claim takes a slot for key: an idle connection of key's origin when one
 // is there, not idle past the limit, and reuse is asked, else an empty
 // slot, else the first idle slot of another origin (or of key's own when
-// reuse is not asked), emptied; -1 when every slot is busy. Idle connections past the limit are closed on the way. At most
-// idle_connections slots are used. O(MaxSlots) claims and locks, each
-// uncontended; allocates nothing.
+// reuse is not asked), emptied; -1 when every slot is busy. Idle connections
+// past the limit are closed on the way.
 Client.Claim(&self, io: Io, key: Origin, reuse: bool): Claim {
-    n := if self.limits.idle_connections < MaxSlots { self.limits.idle_connections } else { MaxSlots }
+    n := self.ActiveSlotCount()
     if key.n < 0 || n <= 0 {
         return Claim(slot: -1, reused: false)
     }
     now := time.Now(io)
+    pg := self.pool_lock.Lock(io.NoCancel()) else {
+        Panic("http.Client: a NoCancel lock was cancelled")
+    }
     var empty := -1
     var other := -1
     for i in 0..n {
-        s := SlotAt(&self.slots, i)
-        if !s.busy.Cas(0, 1) {
+        s := self.PoolSlotAt(i)
+        if s.busy.Load() != 0 {
             continue
         }
         var g := s.st.Lock(io.NoCancel()) else {
@@ -152,59 +225,52 @@ Client.Claim(&self, io: Io, key: Origin, reuse: bool): Claim {
         mine := reuse && has && OriginEq(&st.key, &key)
         g.Unlock()
         if mine {
-            // Give back the candidates claimed on the way.
-            if empty >= 0 {
-                SlotAt(&self.slots, empty).busy.Store(0)
-            }
-            if other >= 0 {
-                SlotAt(&self.slots, other).busy.Store(0)
-            }
+            s.busy.Store(1)
+            pg.Unlock()
             return Claim(slot: i, reused: true)
         }
         if !has && empty < 0 {
             empty = i
-            continue
-        }
-        if has && other < 0 {
+        } else if has && other < 0 {
             other = i
-            continue
         }
-        s.busy.Store(0)
     }
-    // Keep the first empty slot, else the first idle slot of another origin
-    // (emptied), and give back the other one claimed.
     if empty >= 0 {
-        if other >= 0 {
-            SlotAt(&self.slots, other).busy.Store(0)
-        }
+        self.PoolSlotAt(empty).busy.Store(1)
+        pg.Unlock()
         return Claim(slot: empty, reused: false)
     }
     if other >= 0 {
-        s := SlotAt(&self.slots, other)
+        s := self.PoolSlotAt(other)
         var g := s.st.Lock(io.NoCancel()) else {
             Panic("http.Client: a NoCancel lock was cancelled")
         }
         DropConn(Replace(mut g.Mut().conn, none))
         g.Unlock()
+        s.busy.Store(1)
+        pg.Unlock()
         return Claim(slot: other, reused: false)
     }
+    pg.Unlock()
     return Claim(slot: -1, reused: false)
 }
 
 // ClaimIdle takes the slot of an idle connection of key's origin, not idle
 // past the limit, and returns its index, or -1 with no slot taken. With
 // HTTP/2 on, such a connection is one whose server chose http/1.1 by ALPN,
-// so it is used before a new connection is dialled. O(MaxSlots) claims,
-// each uncontended; allocates nothing.
+// so it is used before a new connection is dialled.
 Client.ClaimIdle(&self, io: Io, key: Origin): int {
-    n := if self.limits.idle_connections < MaxSlots { self.limits.idle_connections } else { MaxSlots }
-    if key.n < 0 {
+    n := self.LoadedSlotCount()
+    if key.n < 0 || n <= 0 {
         return -1
     }
     now := time.Now(io)
+    pg := self.pool_lock.Lock(io.NoCancel()) else {
+        Panic("http.Client: a NoCancel lock was cancelled")
+    }
     for i in 0..n {
-        s := SlotAt(&self.slots, i)
-        if !s.busy.Cas(0, 1) {
+        s := self.PoolSlotAt(i)
+        if s.busy.Load() != 0 {
             continue
         }
         g := s.st.Lock(io.NoCancel()) else {
@@ -218,16 +284,17 @@ Client.ClaimIdle(&self, io: Io, key: Origin): int {
         mine := fresh && st.conn.IsSome() && OriginEq(&st.key, &key)
         g.Unlock()
         if mine {
+            s.busy.Store(1)
+            pg.Unlock()
             return i
         }
-        s.busy.Store(0)
     }
+    pg.Unlock()
     return -1
 }
 
-// Release ends a request's hold on slot s. When keep, the connection stays
-// for reuse, idle from now; otherwise it is taken out for the caller to
-// close (none when the slot holds none).
+// Release ends a request's hold on slot s without checking per-origin caps
+// (used on discard/abandon paths or when keep is false).
 Release(s: &Slot, io: Io, keep: bool): ?net.Conn {
     var g := s.st.Lock(io.NoCancel()) else {
         Panic("http.Client: a NoCancel lock was cancelled")
@@ -240,5 +307,72 @@ Release(s: &Slot, io: Io, keep: bool): ?net.Conn {
     out: ?net.Conn = if kept { none } else { Replace(mut st.conn, none) }
     g.Unlock()
     s.busy.Store(0)
+    return out
+}
+
+// ReleaseTo ends a request's hold on slot s in client c, enforcing
+// max_idle_per_origin when keeping the connection for reuse.
+ReleaseTo(c: &Client, s: &Slot, io: Io, keep: bool): ?net.Conn {
+    if !keep {
+        return Release(s, io, false)
+    }
+    now := time.Now(io)
+    pg := c.pool_lock.Lock(io.NoCancel()) else {
+        Panic("http.Client: a NoCancel lock was cancelled")
+    }
+    g0 := s.st.Lock(io.NoCancel()) else {
+        Panic("http.Client: a NoCancel lock was cancelled")
+    }
+    has := g0.Ref().conn.IsSome()
+    key := g0.Ref().key
+    g0.Unlock()
+    var allow_keep := has
+    if allow_keep {
+        total := c.PoolTotal()
+        per_origin := c.PoolPerOrigin(total)
+        if per_origin <= 0 {
+            allow_keep = false
+        } else if per_origin < total {
+            n := c.LoadedSlotCount()
+            var same_idle := 0
+            for i in 0..n {
+                sj := c.PoolSlotAt(i)
+                if raw.Same(raw.Of(sj), raw.Of(s)) || sj.busy.Load() != 0 {
+                    continue
+                }
+                var gj := sj.st.Lock(io.NoCancel()) else {
+                    Panic("http.Client: a NoCancel lock was cancelled")
+                }
+                stj := gj.Mut()
+                if stj.conn.IsSome() {
+                    var stale := true
+                    if t := stj.since {
+                        stale = now.Since(t).Nanos() >= c.limits.idle.Nanos()
+                    }
+                    if stale {
+                        DropConn(Replace(mut stj.conn, none))
+                    } else if OriginEq(&stj.key, &key) {
+                        same_idle += 1
+                    }
+                }
+                gj.Unlock()
+            }
+            if same_idle >= per_origin {
+                allow_keep = false
+            }
+        }
+    }
+    var g1 := s.st.Lock(io.NoCancel()) else {
+        Panic("http.Client: a NoCancel lock was cancelled")
+    }
+    st1 := g1.Mut()
+    kept := allow_keep && st1.conn.IsSome()
+    if kept {
+        st1.since = some(now)
+    }
+    out: ?net.Conn = if kept { none } else { Replace(mut st1.conn, none) }
+    g1.Unlock()
+    s.busy.Store(0)
+    pg.Unlock()
     return out
 }

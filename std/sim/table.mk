@@ -459,6 +459,10 @@ SimRemove(io: Io, p: str): core.IoResult {
 }
 
 SimListen(io: Io, addr: str): core.IoResult {
+    return SimListenWith(io, addr, false)
+}
+
+SimListenWith(io: Io, addr: str, reuse_port: bool): core.IoResult {
     // A cancelled scope ends the operation before it starts, as the
     // native entry's Stop does.
     if Halted(io) {
@@ -469,7 +473,7 @@ SimListen(io: Io, addr: str): core.IoResult {
     if g.err != core.SysErr.None {
         return g
     }
-    r := NetListen(WorldOf(&e), addr)
+    r := NetListenWith(WorldOf(&e), addr, reuse_port)
     Leave(&e)
     return r
 }

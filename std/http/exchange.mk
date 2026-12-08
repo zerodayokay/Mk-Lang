@@ -172,7 +172,7 @@ export Exchange.Close(self, io: Io): Error!void {
     match self.carrier {
         Carrier.H1(m) {
             failed := LineFailed(m, self.io)
-            match TakeConn(m, self.io, true) {
+            match TakeConnKeep(self.client, m, self.io) {
                 some(conn) {
                     if e := CloseBounded(conn, io, self.client.limits.close) {
                         fail e
@@ -266,6 +266,23 @@ TakeConn(m: &Mutex[Line], io: Io, keep: bool): ?net.Conn {
     if !raw.IsNull(s) {
         DropConn(own)
         return Release(SlotOf(s), io, ok)
+    }
+    return own
+}
+
+// TakeConnKeep is TakeConn with keep true, enforcing client's per-origin cap.
+TakeConnKeep(client: &Client, m: &Mutex[Line], io: Io): ?net.Conn {
+    var g := m.Lock(io.NoCancel()) else {
+        Panic("http.Exchange: a NoCancel lock was cancelled")
+    }
+    l := g.Mut()
+    ok := l.done && !l.failed && l.reuse && l.s == l.e
+    own := Replace(mut l.conn, none)
+    s := l.slot.Swap(raw.Null[Slot]())
+    g.Unlock()
+    if !raw.IsNull(s) {
+        DropConn(own)
+        return ReleaseTo(client, SlotOf(s), io, ok)
     }
     return own
 }
