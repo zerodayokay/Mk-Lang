@@ -27,12 +27,13 @@ import std.tls
 | Task | Use |
 |---|---|
 | Connect as a client | `Client(h, io, conn, &cfg, host)` |
-| Accept as a server | `Server(h, io, conn, &cfg)` with `cfg.identities` set |
+| Accept as a server | `Server(h, io, conn, &cfg)` with `cfg.identities` or `cfg.cert_identities` set |
 | Settings | `Config`, from `DefaultConfig` |
-| A server's certificate and key | `Identity` |
+| A certificate chain and signing key | `Identity` (P-256 or Ed25519), or `CertIdentity` with `SigningKey` (P-256, Ed25519, P-384, or RSA-PSS) |
 | Read and write | `Conn.Read`, `Conn.WriteAll`, `Conn.Reader`, `Conn.Writer` |
-| The protocol the handshake chose | `Conn.Alpn` |
-| Resume a session | `cfg.resume`, `Conn.Session` and `cfg.session` on a client; `cfg.tickets` on a server; `Conn.Resumed` |
+| Negotiated handshake metadata | `Conn.Alpn`, `Conn.ServerName`, `Conn.PeerCertSubject` |
+| Resume a session | `cfg.resume`, `Conn.Session` and `cfg.session` on a client; `cfg.tickets`, `cfg.ticket_keys` and `cfg.ticket_lifetime` on a server; `Conn.Resumed` |
+| Mutual TLS (mTLS) | `cfg.client_cas` and `cfg.require_client_cert` on a server; `cfg.client_identity` on a client |
 | End a connection | `Conn.Close`, or `Conn.Abandon` on an error path |
 | `https` and `wss` clients | `Connector(&cfg)` in `http.ClientLimits.secure` or `websocket.Options.secure` |
 | An `https` server | `Acceptor(&cfg)` in `http.ServerOptions.secure` |
@@ -40,11 +41,11 @@ import std.tls
 
 ## What it speaks
 
-- TLS 1.3 (RFC 8446), client and server, with X25519 and P-256 key shares, the cipher suites TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384 and TLS_CHACHA20_POLY1305_SHA256, HelloRetryRequest, KeyUpdate, ALPN and SNI. A server's key is P-256 or Ed25519.
-- A client accepts a server certificate whose key is P-256, P-384, RSA of 2048 bits or more, or Ed25519.
+- TLS 1.3 (RFC 8446), client and server, with X25519 and P-256 key shares, the cipher suites TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384 and TLS_CHACHA20_POLY1305_SHA256, HelloRetryRequest, KeyUpdate, ALPN, SNI (`select_cert`) and mutual TLS (mTLS). A server signs `CertificateVerify` with P-256, Ed25519, P-384 (`ecdsa_secp384r1_sha384`) or RSA-PSS (`rsa_pss_rsae_sha256`/`sha384`/`sha512`).
+- A client accepts a server certificate whose key is P-256, P-384, RSA of 2048 bits or more, or Ed25519, and can present a `client_identity` when the server requests client authentication.
 - A TLS 1.2 client (RFC 5246) with ECDHE and AEAD suites and the extended master secret. It is off unless `min_version` is `Tls12`. A TLS 1.2 server without the extended master secret is refused with `Unsupported`.
-- TLS 1.3 session resumption with tickets (RFC 8446 2.2), opt-in on each side: `psk_dhe_ke` only, so every resumed handshake still makes a fresh X25519 or P-256 exchange. A server seals its tickets statelessly with a `TicketKey` and accepts them for up to 7 days from the full handshake that began the session; resuming does not extend that. QUIC handshakes neither ask for nor resume tickets.
-- There is no external PSK, 0-RTT, client certificate, renegotiation or compression. Without 0-RTT there is no early data to replay, so std.tls keeps no anti-replay state; a server skips early data a client sends anyway. A client asked for a certificate answers with none; a TLS 1.2 server's renegotiation request fails the connection with `Protocol`.
+- TLS 1.3 session resumption with tickets (RFC 8446 2.2), opt-in on each side: `psk_dhe_ke` only, so every resumed handshake still makes a fresh X25519 or P-256 exchange. A server seals its tickets statelessly with `tickets` or rotating `ticket_keys` (SNI bound in the AEAD additional data, mTLS peer subject preserved) and accepts them for up to `ticket_lifetime` (7 days by default) from the full handshake that began the session; resuming does not extend that. QUIC handshakes neither ask for nor resume tickets.
+- There is no external PSK, 0-RTT, renegotiation or compression. Without 0-RTT there is no early data to replay, so std.tls keeps no anti-replay state; a server skips early data a client sends anyway. A TLS 1.2 server's renegotiation request fails the connection with `Protocol`.
 
 Every key and secret lives in a `std.crypto` key object or in a buffer of the connection that is wiped when it is replaced or the connection ends. No branch, index or loop bound depends on a secret.
 
@@ -55,14 +56,21 @@ A `Config` is a plain record of settings: references and slices into your memory
 | Field | Default | Meaning |
 |---|---|---|
 | `roots` | `none` | The certificates a client trusts; `none` is the system's |
-| `identities` | empty | A server's certificate chains and keys; it presents the first whose key the client's signature schemes allow |
+| `identities` | empty | A server's P-256/Ed25519 chains and keys; it presents the first whose key the client's signature schemes allow (unless `select_cert` selects one) |
+| `cert_identities` | empty | Additional server chains and keys supporting P-256, Ed25519, P-384 and RSA-PSS, indexed after `identities` |
+| `select_cert` | `none` | Optional server SNI selector `fn(sni: str): ?int`; returning `none` or an out-of-range index rejects with `unrecognized_name` |
 | `alpn` | empty | The application protocols offered (a client) or accepted (a server), in preference order |
 | `min_version` | `Tls13` | The lowest version a client accepts; `Tls12` turns on the TLS 1.2 client |
 | `handshake` | 10 s | The longest a handshake may take |
 | `close` | 5 s | The longest `Close` may wait for the peer |
 | `resume` | `false` | A client: ask for session tickets, keep the last one for `Conn.Session`, and offer `session` |
 | `session` | `none` | A client with `resume`: the `Session` to resume, from an earlier connection's `Conn.Session`; offered only to its host, until it expires |
-| `tickets` | `none` | A server: the `TicketKey` its tickets are sealed with; `none` issues and resumes none |
+| `tickets` | `none` | A server: the primary `TicketKey` its tickets are sealed with; `none` falls back to `ticket_keys` |
+| `ticket_keys` | empty | A server: rotating `TicketKey` list; incoming tickets are tried against `tickets` and each key in order |
+| `ticket_lifetime` | `0` (7 days) | A server: ticket lifetime, clamped to 7 days (RFC 8446 4.6.1) |
+| `client_cas` | `none` | A server: trusted CA pool for mTLS client certificate verification via `x509.VerifyClient` |
+| `require_client_cert` | `false` | A server with `client_cas`: reject an empty client certificate with `certificate_required` |
+| `client_identity` | `none` | A client: certificate chain and `SigningKey` presented on `CertificateRequest` |
 
 With `roots` set to `none`, a client verifies against the system's roots: `x509.SystemPool`, or `x509.SystemRoots` under a `Sim`'s, `Recorder`'s or `Replayer`'s `Io`. See [the system's roots](x509.md#the-systems-roots).
 
@@ -368,6 +376,21 @@ The peer sent an alert; code is the alert's description, such as 40
 handshake_failure or 70 protocol_version. A close_notify is not an
 error: Read reports it as the end of the stream.
 
+### `CertIdentity`
+
+```
+export struct CertIdentity
+```
+
+A certificate chain paired with any SigningKey (P-256, Ed25519, P-384
+or RSA), for Config.cert_identities on a server or Config.client_identity
+on a client. Plain, Send and Share.
+
+Fields:
+
+- `chain: []x509.Certificate`: The chain, leaf first, as sent on the wire.
+- `key: SigningKey`: The leaf's signing key.
+
 ### `Client`
 
 ```
@@ -391,7 +414,8 @@ Unsupported. A TLS 1.2 connection's Read fails with Protocol on a
 HelloRequest, since there is no renegotiation. The handshake uses c's
 roots, protocols and limits, and x509.Verify checks the server's chain
 for host at the wall clock. A server's request for a client certificate
-is answered with none.
+is answered with c.client_identity when set and compatible with the
+server's advertised signature algorithms, or an empty Certificate otherwise.
 
 With c.resume, the client asks for session tickets, which Conn.Session
 returns, and offers c.session when it is a TLS 1.3 session of host that
@@ -438,7 +462,13 @@ Fields:
   Recorder's or Replayer's), which SystemPool refuses, each handshake
   loads SystemRoots' pool through that Io instead.
 - `identities: []Identity`: A server's chains and keys. The server presents the first whose key
-  the client's signature schemes allow.
+  the client's signature schemes allow (unless select_cert selects one).
+- `cert_identities: []CertIdentity`: Additional server chains and keys supporting P-256, Ed25519, P-384
+  and RSA-PSS signing. Indexed after identities when select_cert is set.
+- `select_cert: ?fn(sni: str): ?int`: Optional server SNI certificate selector: given the client's
+  server_name (empty when none was sent), returns the index into
+  identities (followed by cert_identities) to present, or none to reject
+  the handshake with an unrecognized_name alert (RFC 6066 3).
 - `alpn: []str`: The application protocols offered (a client) or accepted (a
   server), in preference order (RFC 7301); empty offers none. Each
   is 1 to 255 bytes, at most 65,535 bytes in all: a client refuses
@@ -459,8 +489,22 @@ Fields:
 - `tickets: ?&TicketKey`: A server: the key its session tickets are sealed with. With one,
   the server sends a ticket after each handshake whose client asked
   for tickets, and resumes a client that offers a ticket sealed under
-  it, for up to 7 days from the session's full handshake. none issues
-  no ticket and resumes nothing.
+  it, for up to ticket_lifetime (7 days by default) from the session's
+  full handshake. none issues no ticket unless ticket_keys is non-empty.
+- `ticket_keys: []TicketKey`: A server: rotating session ticket keys. When tickets is none, the
+  first key seals new tickets; incoming tickets are tried against
+  tickets (if set) and every key in ticket_keys in order.
+- `ticket_lifetime: time.Duration`: A server: session ticket lifetime, clamped to 7 days (RFC 8446 4.6.1).
+  Zero or negative uses the 7-day default.
+- `client_cas: ?&x509.Pool`: A server: trusted CA pool for mutual TLS (mTLS) client certificate
+  verification. When set, the server sends CertificateRequest and
+  verifies any presented client chain with x509.VerifyClient.
+- `require_client_cert: bool`: A server with client_cas: when true, a client that presents no
+  certificate is rejected with certificate_required (RFC 8446 6.2).
+  Setting require_client_cert without client_cas fails with Unsupported.
+- `client_identity: ?CertIdentity`: A client: certificate chain and signing key presented when a server
+  sends CertificateRequest for mutual TLS. none answers with an empty
+  Certificate message.
 
 ### `Conn`
 
@@ -516,6 +560,19 @@ comes after the limit passed; the connection's net.Error; an earlier
 failure of the Conn. On any of them the Conn stays the caller's, failed,
 to Abandon: write `onerr c.Abandon()` with `try c.Close(io)`.
 
+### `Conn.PeerCertSubject`
+
+```
+export Conn.PeerCertSubject(&self): str from self
+```
+
+- Flows: The result borrows from self.
+
+The RFC 4514 subject distinguished name of the verified peer leaf
+certificate (the client's certificate on an mTLS server, or the server's
+certificate on a client), or "" when no peer certificate was verified.
+O(1); allocates nothing.
+
 ### `Conn.Read`
 
 ```
@@ -557,6 +614,18 @@ export Conn.Resumed(&self): bool
 Whether the handshake resumed a session (RFC 8446 2.2): authenticated
 by a PSK from an earlier connection, with no certificate sent or
 checked. O(1); allocates nothing.
+
+### `Conn.ServerName`
+
+```
+export Conn.ServerName(&self): str from self
+```
+
+- Flows: The result borrows from self.
+
+The SNI server_name (RFC 6066) received by a server or sent by a client
+during the handshake, or "" when no server_name was sent. O(1); allocates
+nothing.
 
 ### `Conn.Session`
 
@@ -631,7 +700,7 @@ export const DefaultConfig: Config
 
 The default settings: trust the system's roots (roots is none), offer
 no application protocol, TLS 1.3 only, a 10-second handshake limit and
-a 5-second close limit, no server identities, and no resumption.
+a 5-second close limit, no server identities, no resumption and no mTLS.
 
 ### `Error`
 
@@ -796,19 +865,25 @@ signature and two scalar multiplications; allocates the connection's
 state on h (about 72 KiB, freed by Close or Abandon) and the
 handshake's buffers on an arena of h, freed before it returns.
 
-It presents the first of c's identities whose key the client's
-signature schemes allow (P-256 or Ed25519), and uses c's protocols and
-limits. It asks for no client certificate.
+It presents the identity selected by c.select_cert (by SNI) or the first
+of c.identities and c.cert_identities whose key the client's signature
+schemes allow (P-256, Ed25519, P-384 or RSA-PSS), and uses c's protocols
+and limits. When c.client_cas is set it sends CertificateRequest and
+verifies any presented client chain with x509.VerifyClient, rejecting an
+empty chain with certificate_required when c.require_client_cert is true.
 
-With c.tickets it sends the client a session ticket once the handshake
-is done, when the client asked for tickets, and it resumes a session
-whose ticket it sealed under that key (RFC 8446 2.2, Conn.Resumed): no
-certificate or signature, a fresh X25519 or P-256 exchange. A session
-lives 7 days from the full handshake that began it; the tickets of its
-resumed handshakes keep that time, so resuming does not extend it. A ticket it cannot open, too old, or of another hash is
-ignored, and the handshake is a full one; a binder that does not match
-its ticket fails the handshake with Protocol (decrypt_error). It
-accepts no early data (0-RTT).
+With c.tickets or c.ticket_keys it sends the client an AEAD-encrypted
+session ticket (SNI-bound in the AEAD additional data) once the handshake
+is done, when the client asked for tickets, and resumes a session whose
+ticket opens under c.tickets or any key in c.ticket_keys (RFC 8446 2.2,
+Conn.Resumed): no certificate or signature, a fresh X25519 or P-256
+exchange. A session lives c.ticket_lifetime (7 days by default, clamped
+to 7 days) from the full handshake that began it; resumed tickets keep
+that issue time, so resuming does not extend it. A ticket it cannot open,
+too old, for another SNI or hash, or without a client certificate when
+c.require_client_cert is true is ignored and the handshake is a full one;
+a binder that does not match its ticket fails with Protocol (decrypt_error).
+It accepts no early data (0-RTT).
 
 Errors: the peer's Alert; Protocol and Unsupported, after the matching
 alert was sent (Unsupported: no common version, suite, group, scheme or
@@ -847,6 +922,22 @@ export Session.Wipe(mut self)
 Clears the session's secret and drops its ticket, so it is never
 offered again. O(1); allocates nothing.
 
+### `SigningKey`
+
+```
+export enum SigningKey
+```
+
+A private key a TLS endpoint signs CertificateVerify with: a
+crypto.PrivateKey (P-256 or Ed25519), a NIST P-384 secret, or an RSA
+private key (signed with RSASSA-PSS). Plain, Send and Share.
+
+Variants:
+
+- `Standard(key: &crypto.PrivateKey)`: A P-256 or Ed25519 private key from crypto.ParsePrivateKey.
+- `EcP384(secret: &crypto.EcP384Secret)`: A NIST P-384 secret key (ecdsa_secp384r1_sha384).
+- `Rsa(key: &crypto.RsaPrivate)`: An RSA private key (rsa_pss_rsae_sha256, sha384 or sha512).
+
 ### `TicketKey`
 
 ```
@@ -858,6 +949,16 @@ server that should resume the others' sessions; make a new one to end
 every session sealed so far, and before about 2^32 tickets (each takes a
 random 96-bit nonce). It is a secret: Wipe it when done. Plain, Send and
 Share.
+
+### `TicketKey.FromBytes`
+
+```
+export TicketKey.FromBytes(key: [32]u8): TicketKey
+```
+
+Creates a TicketKey from a caller-supplied 32-byte key (for example a
+shared cluster key or a rotated key list in Config.ticket_keys). Wipe the
+caller's copy when no longer needed. O(1); allocates nothing.
 
 ### `TicketKey.New`
 

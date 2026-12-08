@@ -35,6 +35,8 @@ const AlertProtocolVersion: u8 = 70
 const AlertInternalError: u8 = 80
 const AlertMissingExtension: u8 = 109
 const AlertUnsupportedExtension: u8 = 110
+const AlertUnrecognizedName: u8 = 112
+const AlertCertificateRequired: u8 = 116
 const AlertNoApplicationProtocol: u8 = 120
 
 // AlertNoRenegotiation is RFC 5246 7.2.2's no_renegotiation, always at

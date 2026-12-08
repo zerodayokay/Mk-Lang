@@ -12047,7 +12047,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.http` | `Serve Fetch ReadRequest Dispatch Request Response Reply Header Route Error Client ClientRequest ClientLimits DefaultClientLimits Exchange ServeWith ServeOn ServeChan ServerOptions DefaultServerOptions HttpVersion Link Taken` |
 | `std.regex` | `Compile Regex Match Matcher Error` |
 | `std.crypto` | `Hmac256 HmacState ChaCha20Poly1305 X25519 Ed25519 Random Equal Error Hmac384 Hmac512 HkdfExtract HkdfExpand HkdfExpandLabel Prk HashKind Pbkdf2 AesGcm Aes AesCbcEncrypt AesCbcDecrypt AesCtr AesKeyWrap AesKeyUnwrap ChaCha20Block EcSecret EcP384Secret Curve EcdhShared EcdhP384 EcdsaSign EcdsaVerify EcdsaP384Sign EcdsaP384Verify SigFormat RsaPublic RsaPrivate RsaVerifyPkcs1 RsaVerifyPss RsaOaepEncrypt RsaOaepDecrypt RsaPssSign RsaPkcs1v15Sign PublicKey PrivateKey ParsePublicKey ParsePrivateKey Wipe Argon2id Argon2idVerify Argon2idAsync Argon2idVerifyAsync Argon2Cost` |
-| `std.compress` | `Inflate Gunzip Deflate Gzip Inflater Error Zlib Unzlib Adler32 Adler32State Encoder Framing ZstdDecoder Content GzipContent DeflateContent ZstdContent` |
+| `std.compress` | `Inflate Gunzip Deflate Gzip Inflater Error Zlib Unzlib Adler32 Adler32State Encoder Framing ZstdDecoder ZstdCompress ZstdCompressLevel ZstdEncoder Brotli BrotliDecoder BrotliCompress BrotliCompressLevel BrotliEncoder Content GzipContent DeflateContent ZstdContent BrotliContent` |
 | `std.cli` | `Args Error` |
 | `std.codegen` | `Snake Pascal IsKeyword SafeIdent Directive` |
 | `std.log` | `Logger Level LogFormat Field FieldValue Sink Stderr Stdout ToFile` |
@@ -12062,8 +12062,8 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.url` | `Parse Url Host Part ParseQuery FormatQuery DomainToAscii DomainToUnicode Error` |
 | `std.websocket` | `Accept AcceptWith Dial Conn Options DefaultOptions Kind Message Error` |
 | `std.term` | `Open IsTerminal UseColor Term Std Event Key Mods Style Color Sanitize MoveTo Clear AltScreen ShowCursor BracketedPaste MouseCapture KittyKeys Error` |
-| `std.x509` | `Parse ParsePem Certificate Pool SystemRoots SystemPool Verify Error`, Experimental |
-| `std.tls` | `Client Server Connector Acceptor Conn Config DefaultConfig Identity Session TicketKey Version Error`, Experimental |
+| `std.x509` | `Parse ParsePem Certificate Pool SystemRoots SystemPool Verify VerifyClient Error`, Experimental |
+| `std.tls` | `Client Server Connector Acceptor Conn Config DefaultConfig Identity SigningKey CertIdentity Session TicketKey Version Error`, Experimental |
 | `std.quic` | `Version1 Config DefaultConfig Connector Acceptor`, Experimental |
 | `std.csv` | `Records Record Options DefaultOptions WriteRecord Codec Error` |
 | `std.dl` | `Open Present Library Search Error`, Provisional |
@@ -14072,6 +14072,20 @@ ZstdDecoder.Read(mut self, r: mut Reader, buf: mut []u8): compress.Error|ReadErr
 ZstdDecoder.Reader(mut self, r: mut Reader, buf: mut []u8): Reader from self, r, buf
 ZstdDecoder.ReaderLazy(mut self, r: mut Reader, buf: mut []u8): Reader from self, r, buf
 ZstdDecoder.Cause(&self): ?compress.Error
+compress.ZstdCompress(a: &Arena, data: []u8): OutOfMemory![]u8 from a
+compress.ZstdCompressLevel(a: &Arena, data: []u8, level: int): OutOfMemory![]u8 from a
+ZstdEncoder.New(a: &Arena, level: int): OutOfMemory!ZstdEncoder from a
+ZstdEncoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void
+ZstdEncoder.Flush(mut self, w: mut Writer): WriteError!void
+ZstdEncoder.Finish(self, w: mut Writer): WriteError!void
+ZstdEncoder.Abandon(self)
+compress.BrotliCompress(a: &Arena, data: []u8): OutOfMemory![]u8 from a
+compress.BrotliCompressLevel(a: &Arena, data: []u8, level: int): OutOfMemory![]u8 from a
+BrotliEncoder.New(a: &Arena, level: int): OutOfMemory!BrotliEncoder from a
+BrotliEncoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void
+BrotliEncoder.Flush(mut self, w: mut Writer): WriteError!void
+BrotliEncoder.Finish(self, w: mut Writer): WriteError!void
+BrotliEncoder.Abandon(self)
 
 enum Framing {
     Raw
@@ -14581,6 +14595,7 @@ x509.ParsePem(a: &Arena, pem: str): x509.Error!List[Certificate] from a
 x509.SystemRoots(a: &Arena, io: Io): x509.Error!Pool from a
 x509.SystemPool(h: &Heap, io: Io): x509.Error!&Pool
 x509.Verify(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time, host: str): x509.Error!void
+x509.VerifyClient(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time): x509.Error!void
 Pool.New(certs: []Certificate): Pool from certs
 Certificate.Subject(&self, a: &Arena): OutOfMemory!str from a
 Certificate.Issuer(&self, a: &Arena): OutOfMemory!str from a
@@ -14612,6 +14627,8 @@ Conn.Writer(&self, io: Io, buf: mut []u8): Writer from self, buf
 Conn.Session(&self, io: Io): Canceled!?Session
 Conn.Resumed(&self): bool
 Conn.Alpn(&self): ?str from self
+Conn.ServerName(&self): str from self
+Conn.PeerCertSubject(&self): str from self
 Conn.Close(self, io: Io): tls.Error!void
 Conn.Abandon(self)
 tls.Server(h: &Heap, io: Io, conn: net.Conn, c: &Config): tls.Error!Conn from h, conn
@@ -14619,14 +14636,17 @@ tls.Acceptor(c: &Config): net.Secure from c
 Session.Empty(): Session
 Session.Wipe(mut self)
 TicketKey.New(io: Io): Canceled!TicketKey
+TicketKey.FromBytes(key: [32]u8): TicketKey
 TicketKey.Wipe(mut self)
 
-// TLS 1.3 session resumption, off by default: resume (false) makes a client ask for session tickets and keep the newest for Conn.Session;
-// session (none) is the Session a client with resume offers its host until it expires; tickets (none) is the TicketKey a server
-// seals its tickets with, and with none it issues no ticket and resumes no client
+// TLS 1.3 session resumption, SNI selection and mTLS, off by default: resume (false) makes a client ask for session tickets and keep the newest for Conn.Session;
+// session (none) is the Session a client with resume offers its host until it expires; tickets (none) and ticket_keys seal/open tickets for up to ticket_lifetime (7 days default);
+// select_cert selects a server identity across identities and cert_identities by SNI; client_cas, require_client_cert and client_identity configure mutual TLS
 struct Config {
     export roots: ?&x509.Pool
     export identities: []Identity
+    export cert_identities: []CertIdentity
+    export select_cert: ?fn(sni: str): ?int
     export alpn: []str
     export min_version: Version
     export handshake: time.Duration
@@ -14634,11 +14654,27 @@ struct Config {
     export resume: bool
     export session: ?&Session
     export tickets: ?&TicketKey
+    export ticket_keys: []TicketKey
+    export ticket_lifetime: time.Duration
+    export client_cas: ?&x509.Pool
+    export require_client_cert: bool
+    export client_identity: ?CertIdentity
 }
 
 struct Identity {
     export chain: []x509.Certificate
     export key: &crypto.PrivateKey
+}
+
+enum SigningKey {
+    Standard(key: &crypto.PrivateKey)
+    EcP384(secret: &crypto.EcP384Secret)
+    Rsa(key: &crypto.RsaPrivate)
+}
+
+struct CertIdentity {
+    export chain: []x509.Certificate
+    export key: SigningKey
 }
 
 enum Version {

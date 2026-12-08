@@ -5,8 +5,8 @@
 // What: the errors, Config, DefaultConfig, Version, Identity and
 // SystemPoolOf. The key schedule, records, messages, connection, roles and
 // session resumption are in files of their own. Not built: external PSKs,
-// 0-RTT, client certificates, renegotiation, compression. Experimental
-// until it has had an outside security review.
+// 0-RTT, renegotiation, compression. Experimental until it has had an
+// outside security review.
 //
 // How: every secret, key and IV lives in a key object of std.crypto (Prk,
 // AesGcm) or in a fixed array of this module that is wiped with
@@ -57,6 +57,28 @@ export struct Identity {
     export key: &crypto.PrivateKey
 }
 
+/// A private key a TLS endpoint signs CertificateVerify with: a
+/// crypto.PrivateKey (P-256 or Ed25519), a NIST P-384 secret, or an RSA
+/// private key (signed with RSASSA-PSS). Plain, Send and Share.
+export enum SigningKey {
+    /// A P-256 or Ed25519 private key from crypto.ParsePrivateKey.
+    Standard(key: &crypto.PrivateKey)
+    /// A NIST P-384 secret key (ecdsa_secp384r1_sha384).
+    EcP384(secret: &crypto.EcP384Secret)
+    /// An RSA private key (rsa_pss_rsae_sha256, sha384 or sha512).
+    Rsa(key: &crypto.RsaPrivate)
+}
+
+/// A certificate chain paired with any SigningKey (P-256, Ed25519, P-384
+/// or RSA), for Config.cert_identities on a server or Config.client_identity
+/// on a client. Plain, Send and Share.
+export struct CertIdentity {
+    /// The chain, leaf first, as sent on the wire.
+    export chain: []x509.Certificate
+    /// The leaf's signing key.
+    export key: SigningKey
+}
+
 /// The settings of a TLS connection: what it trusts, presents and allows.
 /// A plain record of references and slices into the caller's memory, Send
 /// and Share, so one Config serves every task. Start from DefaultConfig and
@@ -72,8 +94,16 @@ export struct Config {
     /// loads SystemRoots' pool through that Io instead.
     export roots: ?&x509.Pool
     /// A server's chains and keys. The server presents the first whose key
-    /// the client's signature schemes allow.
+    /// the client's signature schemes allow (unless select_cert selects one).
     export identities: []Identity
+    /// Additional server chains and keys supporting P-256, Ed25519, P-384
+    /// and RSA-PSS signing. Indexed after identities when select_cert is set.
+    export cert_identities: []CertIdentity
+    /// Optional server SNI certificate selector: given the client's
+    /// server_name (empty when none was sent), returns the index into
+    /// identities (followed by cert_identities) to present, or none to reject
+    /// the handshake with an unrecognized_name alert (RFC 6066 3).
+    export select_cert: ?fn(sni: str): ?int
     /// The application protocols offered (a client) or accepted (a
     /// server), in preference order (RFC 7301); empty offers none. Each
     /// is 1 to 255 bytes, at most 65,535 bytes in all: a client refuses
@@ -100,17 +130,38 @@ export struct Config {
     /// A server: the key its session tickets are sealed with. With one,
     /// the server sends a ticket after each handshake whose client asked
     /// for tickets, and resumes a client that offers a ticket sealed under
-    /// it, for up to 7 days from the session's full handshake. none issues
-    /// no ticket and resumes nothing.
+    /// it, for up to ticket_lifetime (7 days by default) from the session's
+    /// full handshake. none issues no ticket unless ticket_keys is non-empty.
     export tickets: ?&TicketKey
+    /// A server: rotating session ticket keys. When tickets is none, the
+    /// first key seals new tickets; incoming tickets are tried against
+    /// tickets (if set) and every key in ticket_keys in order.
+    export ticket_keys: []TicketKey
+    /// A server: session ticket lifetime, clamped to 7 days (RFC 8446 4.6.1).
+    /// Zero or negative uses the 7-day default.
+    export ticket_lifetime: time.Duration
+    /// A server: trusted CA pool for mutual TLS (mTLS) client certificate
+    /// verification. When set, the server sends CertificateRequest and
+    /// verifies any presented client chain with x509.VerifyClient.
+    export client_cas: ?&x509.Pool
+    /// A server with client_cas: when true, a client that presents no
+    /// certificate is rejected with certificate_required (RFC 8446 6.2).
+    /// Setting require_client_cert without client_cas fails with Unsupported.
+    export require_client_cert: bool
+    /// A client: certificate chain and signing key presented when a server
+    /// sends CertificateRequest for mutual TLS. none answers with an empty
+    /// Certificate message.
+    export client_identity: ?CertIdentity
     sealed: u8
 }
 
 /// The default settings: trust the system's roots (roots is none), offer
 /// no application protocol, TLS 1.3 only, a 10-second handshake limit and
-/// a 5-second close limit, no server identities, and no resumption.
-export const DefaultConfig: Config = Config(roots: none, identities: [], alpn: [], min_version: Version.Tls13,
-    handshake: time.Seconds(10), close: time.Seconds(5), resume: false, session: none, tickets: none, sealed: 0)
+/// a 5-second close limit, no server identities, no resumption and no mTLS.
+export const DefaultConfig: Config = Config(roots: none, identities: [], cert_identities: [], select_cert: none, alpn: [],
+    min_version: Version.Tls13, handshake: time.Seconds(10), close: time.Seconds(5), resume: false, session: none,
+    tickets: none, ticket_keys: [], ticket_lifetime: time.Seconds(0), client_cas: none, require_client_cert: false,
+    client_identity: none, sealed: 0)
 
 // SystemPoolOf is the pool a client with roots none verifies against:
 // x509.SystemPool's, kept for the process in one block of h, or, where it

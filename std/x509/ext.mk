@@ -50,8 +50,10 @@ const IdCe0: u8 = 0x55
 const IdCe1: u8 = 0x1d
 // id-pe-authorityInfoAccess 1.3.6.1.5.5.7.1.1.
 const OidAia: [8]u8 = [0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x01, 0x01]
-// id-kp-serverAuth 1.3.6.1.5.5.7.3.1 and anyExtendedKeyUsage 2.5.29.37.0.
+// id-kp-serverAuth 1.3.6.1.5.5.7.3.1, id-kp-clientAuth 1.3.6.1.5.5.7.3.2,
+// and anyExtendedKeyUsage 2.5.29.37.0.
 const OidServerAuth: [8]u8 = [0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01]
+const OidClientAuth: [8]u8 = [0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x02]
 const OidAnyEku: [4]u8 = [0x55, 0x1d, 0x25, 0x00]
 
 // The GeneralName tags (RFC 5280 4.2.1.6) std.x509 checks.
@@ -229,6 +231,9 @@ ReadExtension(der: []u8, o: []u8, v: &El, critical: bool, out: mut Ext): Malform
             }
             if Same(u, &OidServerAuth) {
                 out.flags |= FlagEkuServer
+            }
+            if Same(u, &OidClientAuth) {
+                out.flags |= FlagEkuClient
             }
             if Same(u, &OidAnyEku) {
                 out.flags |= FlagEkuAny

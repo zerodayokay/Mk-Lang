@@ -145,6 +145,7 @@ const FlagEkuAny: u32 = 32
 const FlagCritical: u32 = 64
 const FlagSan: u32 = 128
 const FlagConstraints: u32 = 256
+const FlagEkuClient: u32 = 512
 
 // KeyUsage bits by RFC 5280 4.2.1.3's numbering.
 const UsageDigitalSignature: u32 = 1

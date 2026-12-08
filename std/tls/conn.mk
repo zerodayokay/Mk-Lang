@@ -109,13 +109,18 @@ struct Shared {
 }
 
 // Halves is a connection's state on its heap: the halves, the protocol the
-// handshake chose, whether it resumed a session, and the close limit.
+// handshake chose, the negotiated SNI hostname, the verified peer leaf
+// certificate subject, whether it resumed a session, and the close limit.
 struct Halves {
     rd: Mutex[ReadHalf]
     wr: Mutex[WriteHalf]
     sh: Mutex[Shared]
     alpn: [255]u8
     alpn_len: int
+    sni: [255]u8
+    sni_len: int
+    peer_subject: [512]u8
+    peer_subject_len: int
     resumed: bool
     close_limit: time.Duration
 }
@@ -152,8 +157,8 @@ WriteHalf.New(): WriteHalf {
 Halves.New(close_limit: time.Duration): Halves {
     return Halves(rd: Mutex[ReadHalf].New(ReadHalf.New()), wr: Mutex[WriteHalf].New(WriteHalf.New()),
         sh: Mutex[Shared].New(Shared(fault: none, owe: false, notified: false, rshut: false, wshut: false, down: false,
-            writing: false)), alpn: [0; 255], alpn_len: 0, resumed: false,
-        close_limit: close_limit)
+            writing: false)), alpn: [0; 255], alpn_len: 0, sni: [0; 255], sni_len: 0, peer_subject: [0; 512],
+        peer_subject_len: 0, resumed: false, close_limit: close_limit)
 }
 
 // FreeHalves wipes every key and secret of the state in b and frees it.
@@ -867,6 +872,33 @@ export Conn.Alpn(&self): ?str from self {
         return none
     }
     return some(s)
+}
+
+/// The SNI server_name (RFC 6066) received by a server or sent by a client
+/// during the handshake, or "" when no server_name was sent. O(1); allocates
+/// nothing.
+export Conn.ServerName(&self): str from self {
+    hv := self.box.Ref()
+    if hv.sni_len == 0 {
+        return ""
+    }
+    return str.From(hv.sni[0..hv.sni_len]) else {
+        ""
+    }
+}
+
+/// The RFC 4514 subject distinguished name of the verified peer leaf
+/// certificate (the client's certificate on an mTLS server, or the server's
+/// certificate on a client), or "" when no peer certificate was verified.
+/// O(1); allocates nothing.
+export Conn.PeerCertSubject(&self): str from self {
+    hv := self.box.Ref()
+    if hv.peer_subject_len == 0 {
+        return ""
+    }
+    return str.From(hv.peer_subject[0..hv.peer_subject_len]) else {
+        ""
+    }
 }
 
 // Conn.Notify sends close_notify (RFC 8446 6.1), once, under wr, after an

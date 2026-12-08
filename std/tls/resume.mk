@@ -52,6 +52,16 @@ const TicketAad: str = "std.tls ticket 1"
 const TicketPlainMax: int = 64
 const TicketSealedMax: int = 92
 
+// Format 2 binds the negotiated SNI hostname in the AEAD additional data and
+// carries optional mTLS peer authentication metadata in the sealed plaintext.
+const TicketVersionV2: u8 = 2
+const TicketAadV2Prefix: [17]u8 = [
+    b's', b't', b'd', b'.', b't', b'l', b's', b' ',
+    b't', b'i', b'c', b'k', b'e', b't', b' ', b'2', 0,
+]
+const TicketV2PlainMax: int = 584
+const TicketV2SealedMax: int = 612
+
 /// A TLS 1.3 session a client can resume (RFC 8446 2.2): a server's ticket,
 /// the secret it stands for, and the host it was verified for. Conn.Session
 /// returns one; Config.session offers it to a later Client of the same host
@@ -124,6 +134,13 @@ export TicketKey.New(io: Io): Canceled!TicketKey {
     var k := TicketKey(key: [0; 32])
     try crypto.Random(io, mut k.key)
     return k
+}
+
+/// Creates a TicketKey from a caller-supplied 32-byte key (for example a
+/// shared cluster key or a rotated key list in Config.ticket_keys). Wipe the
+/// caller's copy when no longer needed. O(1); allocates nothing.
+export TicketKey.FromBytes(key: [32]u8): TicketKey {
+    return TicketKey(key: key)
 }
 
 /// Clears the key: tickets can no longer be sealed or opened under it.
@@ -437,6 +454,215 @@ SendTicket[W: Wire](io: Io, w: mut W, k: &TicketKey, suite: Suite, res: &Secret,
     n := SealTicket(k, &tn, &st, mut ticket)
     st.psk.Wipe()
     var msg: [160]u8 = [0; 160]
+    var o := Out.New(mut msg)
+    nt := NewTicket(lifetime: Trunc[u32](left), age_add: age_add, nonce: &nonce, ticket: ticket[0..n], exts: b"")
+    WriteNewTicket(mut o, &nt)
+    try w.Send(io, o.b[0..o.at])
+}
+
+// HasTicketKeys reports whether c has at least one server ticket key configured.
+HasTicketKeys(c: &Config): bool {
+    return c.tickets.IsSome() || c.ticket_keys.Len() > 0
+}
+
+// TicketLifetimeSecs returns c's effective ticket lifetime in seconds, clamped
+// to [1, MaxLifetime], with zero or negative meaning MaxLifetime (7 days).
+TicketLifetimeSecs(c: &Config): i64 {
+    ns := c.ticket_lifetime.Nanos()
+    if ns <= 0 {
+        return MaxLifetime
+    }
+    secs := ns / 1_000_000_000
+    if secs < 1 {
+        return 1
+    }
+    if secs > MaxLifetime {
+        return MaxLifetime
+    }
+    return secs
+}
+
+// TicketStateV2 is the opened state of a format-2 ticket (or upgraded v1 ticket).
+struct TicketStateV2 {
+    suite: Suite
+    issued: i64
+    age_add: u32
+    psk: Secret
+    has_peer_cert: bool
+    peer_subject: [MaxSubjectBytes]u8
+    peer_subject_len: int
+}
+
+// BuildTicketAadV2 writes "std.tls ticket 2\0" || sni into out and returns its length.
+BuildTicketAadV2(sni: []u8, out: mut [272]u8): int {
+    (mut out[0..17]).CopyFrom(&TicketAadV2Prefix)
+    n := if sni.Len() > 255 { 255 } else { sni.Len() }
+    if n > 0 {
+        (mut out[17..17 + n]).CopyFrom(sni[0..n])
+    }
+    return 17 + n
+}
+
+// SealTicketV2 seals a format-2 ticket with SNI bound in the AEAD additional data.
+SealTicketV2(k: &TicketKey, nonce: &[12]u8, st: &TicketStateV2, sni: []u8, out: mut []u8): int {
+    var plain: [TicketV2PlainMax]u8 = [0; TicketV2PlainMax]
+    var w := Out.New(mut plain)
+    w.U8(TicketVersionV2)
+    w.U16(SuiteCode(st.suite))
+    w.U32(Trunc[u32](st.issued >> 32))
+    w.U32(Trunc[u32](st.issued))
+    w.U32(st.age_add)
+    w.Vec8(st.psk.Bytes())
+    w.U8(if st.has_peer_cert { 1 } else { 0 })
+    w.Vec16(st.peer_subject[0..st.peer_subject_len])
+    n := w.at
+    var aad: [272]u8 = [0; 272]
+    aad_len := BuildTicketAadV2(sni, mut aad)
+    (mut out[0..12]).CopyFrom(nonce)
+    var g := crypto.AesGcm.New(&k.key).Must()
+    m := g.Seal(nonce, aad[0..aad_len], plain[0..n], mut out[12..12 + n + 16]).Must()
+    g.Wipe()
+    crypto.Wipe(mut plain)
+    return 12 + m
+}
+
+// TicketPlainV2 parses a format-2 ticket plaintext, returning none on malformed data.
+TicketPlainV2(b: []u8): ?TicketStateV2 {
+    var c := Cursor.New(b)
+    v := c.U8() else { return none }
+    code := c.U16() else { return none }
+    hi := c.U32() else { return none }
+    lo := c.U32() else { return none }
+    age_add := c.U32() else { return none }
+    psk := c.Vec8(32, 48) else { return none }
+    peer_flag := c.U8() else { return none }
+    subj := c.Vec16(0, MaxSubjectBytes) else { return none }
+    if v != TicketVersionV2 || peer_flag > 1 || c.Left() != 0 {
+        return none
+    }
+    suite := SuiteOf(code) else { return none }
+    kind := SuiteHash(suite)
+    if psk.Len() != HashLen(kind) {
+        return none
+    }
+    var st := TicketStateV2(suite: suite, issued: (i64(hi) << 32) | i64(lo), age_add: age_add,
+        psk: Secret(kind: kind, b: [0; 48]), has_peer_cert: peer_flag == 1, peer_subject: [0; MaxSubjectBytes],
+        peer_subject_len: subj.Len())
+    (mut st.psk.b[0..psk.Len()]).CopyFrom(psk)
+    if subj.Len() > 0 {
+        (mut st.peer_subject[0..subj.Len()]).CopyFrom(subj)
+    }
+    return some(st)
+}
+
+// OpenTicketV2 opens a format-2 ticket bound to sni under k, optionally
+// falling back to format-1 when allow_v1 is true.
+OpenTicketV2(k: &TicketKey, ticket: []u8, sni: []u8, allow_v1: bool): ?TicketStateV2 {
+    if ticket.Len() >= 12 + 16 + 1 && ticket.Len() <= TicketV2SealedMax {
+        var nonce: [12]u8 = [0; 12]
+        (mut nonce[..]).CopyFrom(ticket[0..12])
+        var aad: [272]u8 = [0; 272]
+        aad_len := BuildTicketAadV2(sni, mut aad)
+        var plain: [TicketV2PlainMax]u8 = [0; TicketV2PlainMax]
+        var g := crypto.AesGcm.New(&k.key).Must()
+        opened := g.Open(&nonce, aad[0..aad_len], ticket[12..], mut plain) else { -1 }
+        g.Wipe()
+        if opened >= 0 {
+            st := TicketPlainV2(plain[0..opened])
+            crypto.Wipe(mut plain)
+            return st
+        }
+        crypto.Wipe(mut plain)
+    }
+    if allow_v1 {
+        if v1 := OpenTicket(k, ticket) {
+            return some(TicketStateV2(suite: v1.suite, issued: v1.issued, age_add: v1.age_add, psk: v1.psk,
+                has_peer_cert: false, peer_subject: [0; MaxSubjectBytes], peer_subject_len: 0))
+        }
+    }
+    return none
+}
+
+// OpenTicketAny tries c.tickets and every key in c.ticket_keys in order.
+OpenTicketAny(c: &Config, ticket: []u8, sni: []u8, allow_v1: bool): ?TicketStateV2 {
+    if k := c.tickets {
+        if st := OpenTicketV2(k, ticket, sni, allow_v1) {
+            return some(st)
+        }
+    }
+    for i in 0..c.ticket_keys.Len() {
+        if st := OpenTicketV2(&c.ticket_keys[i], ticket, sni, allow_v1) {
+            return some(st)
+        }
+    }
+    return none
+}
+
+// AcceptPskConfig validates a ClientHello pre_shared_key extension against all
+// configured ticket keys, SNI AAD binding, lifetime, mTLS policy, and binder HMAC.
+AcceptPskConfig(alert: mut u8, c: &Config, data: []u8, t: &Transcript, kind: crypto.HashKind, msg: []u8, sni: []u8, now: i64): Protocol!?(psk: Secret, index: u16, issued: i64, has_peer_cert: bool, peer_subject: [MaxSubjectBytes]u8, peer_subject_len: int) {
+    offer := try ParsePskOffer(data)
+    if PskCount(offer.ids, true) != PskCount(offer.binders, false) {
+        try Bad(alert, AlertIllegalParameter)
+    }
+    max_life := TicketLifetimeSecs(c)
+    allow_v1 := !c.require_client_cert && c.select_cert.IsNone()
+    var ic := Cursor.New(offer.ids)
+    var bc := Cursor.New(offer.binders)
+    var i := 0
+    for ic.Left() > 0 && i < MaxPskTries {
+        ticket := try ic.Vec16(1, 65535)
+        _ = try ic.U32()
+        binder := try bc.Vec8(32, 255)
+        i += 1
+        var st := OpenTicketAny(c, ticket, sni, allow_v1) else {
+            continue
+        }
+        age := now - st.issued
+        if SuiteHash(st.suite) != kind || age < 0 || age > max_life * 1000 || (c.require_client_cert && !st.has_peer_cert) {
+            st.psk.Wipe()
+            continue
+        }
+        var sched := Schedule.WithPsk(kind, st.psk.Bytes())
+        CheckBinder(alert, t, &sched.early, msg, offer.binders, binder) else e {
+            sched.Wipe()
+            st.psk.Wipe()
+            fail e
+        }
+        sched.Wipe()
+        return some((psk: st.psk, index: Trunc[u16](i - 1), issued: st.issued, has_peer_cert: st.has_peer_cert,
+            peer_subject: st.peer_subject, peer_subject_len: st.peer_subject_len))
+    }
+    return none
+}
+
+// SendTicketConfig seals and sends a format-2 NewSessionTicket bound to sni
+// and peer authentication state using c's primary ticket key and lifetime.
+SendTicketConfig[W: Wire](io: Io, w: mut W, c: &Config, suite: Suite, res: &Secret, issued: i64, sni: []u8, peer: &PeerInfo): Error!void {
+    max_life := TicketLifetimeSecs(c)
+    left := max_life - (time.Wall(io).UnixNanos() / 1_000_000 - issued) / 1000
+    if left <= 0 {
+        return
+    }
+    key := if k := c.tickets {
+        k
+    } else if c.ticket_keys.Len() > 0 {
+        &c.ticket_keys[0]
+    } else {
+        return
+    }
+    nonce: [1]u8 = [0]
+    var add: [4]u8 = [0; 4]
+    try crypto.Random(io, mut add)
+    var tn: [12]u8 = [0; 12]
+    try crypto.Random(io, mut tn)
+    age_add := (u32(add[0]) << 24) | (u32(add[1]) << 16) | (u32(add[2]) << 8) | u32(add[3])
+    var st := TicketStateV2(suite: suite, issued: issued, age_add: age_add, psk: ResumptionPsk(res, &nonce),
+        has_peer_cert: peer.has_peer_cert, peer_subject: peer.peer_subject, peer_subject_len: peer.peer_subject_len)
+    var ticket: [TicketV2SealedMax]u8 = [0; TicketV2SealedMax]
+    n := SealTicketV2(key, &tn, &st, sni, mut ticket)
+    st.psk.Wipe()
+    var msg: [700]u8 = [0; 700]
     var o := Out.New(mut msg)
     nt := NewTicket(lifetime: Trunc[u32](left), age_add: age_add, nonce: &nonce, ticket: ticket[0..n], exts: b"")
     WriteNewTicket(mut o, &nt)

@@ -1,6 +1,6 @@
 # std.compress
 
-`std.compress` compresses and decompresses DEFLATE (RFC 1951), gzip (RFC 1952) and zlib (RFC 1950), and decompresses Zstandard (RFC 8878). Use the one-call functions when the whole input is in memory, and the streaming types when data arrives in pieces from a file or a socket. Every decoder holds bounded memory and stack, whatever its input. `Unzlib` and the Zstandard decoder never panic on their input, and every decoder stops at a limit you give it, so they are safe on untrusted data.
+`std.compress` compresses and decompresses DEFLATE (RFC 1951), gzip (RFC 1952), zlib (RFC 1950), Zstandard (RFC 8878) and Brotli (RFC 7932). Use the one-call functions when the whole input is in memory, and the streaming types when data arrives in pieces from a file or a socket. Every decoder holds bounded memory and stack, whatever its input. `Unzlib`, the Zstandard decoder and the Brotli decoder never panic on their input, and every decoder stops at a limit you give it, so they are safe on untrusted data.
 
 Read the [library guide](README.md) first.
 
@@ -24,16 +24,16 @@ import std.compress
 
 | Task | Use |
 |---|---|
-| Compress a buffer | `Deflate` (raw), `Gzip`, `Zlib` |
-| Decompress a buffer | `Inflate` (raw), `Gunzip`, `Unzlib` |
-| Compress a stream | `Encoder.New` with a `Framing`, then `Write`, `Flush`, `Finish` |
+| Compress a buffer | `Deflate` (raw), `Gzip`, `Zlib`, `ZstdCompress` / `ZstdCompressLevel`, `BrotliCompress` / `BrotliCompressLevel` |
+| Decompress a buffer | `Inflate` (raw), `Gunzip`, `Unzlib`, `Brotli` |
+| Compress a stream | `Encoder.New` with a `Framing`, `ZstdEncoder.New`, or `BrotliEncoder.New`, then `Write`, `Flush`, `Finish` |
 | Decompress a stream | `Inflater.New` (raw), `Inflater.NewGzip`, `Inflater.NewZlib`, then `Read` or `Reader` |
 | Decompress Zstandard | `ZstdDecoder.New` or `ZstdDecoder.NewLazy`, then `Read`, `Reader` or `ReaderLazy` |
 | Decompress Brotli | `Brotli` (buffer), or `BrotliDecoder.New` / `NewWithLimit`, then `Read` or `Reader` |
 | Checksum zlib data | `Adler32`, or `Adler32State` piece by piece |
 | Decode an HTTP body | `GzipContent`, `DeflateContent`, `ZstdContent`, `BrotliContent` |
 
-There is one compression level. `Encoder.New` takes a level, but level 0 means stored blocks only and every other level compresses as `Deflate` does. No block is larger than its stored form. So `Deflate` of `n` bytes writes at most `n + n / 2048 + 64` bytes; `Gzip` adds 18 bytes of header and trailer, `Zlib` 6. There is no Zstandard or Brotli encoder.
+For DEFLATE, `Encoder.New` takes a level, where level 0 means stored blocks only and every other level compresses as `Deflate` does. No block is larger than its stored form, so `Deflate` of `n` bytes writes at most `n + n / 2048 + 64` bytes; `Gzip` adds 18 bytes of header and trailer, `Zlib` 6. For Zstandard and Brotli, `ZstdCompressLevel` / `ZstdEncoder.New` (levels 0..3, default 3) and `BrotliCompressLevel` / `BrotliEncoder.New` (levels 0..4, default 4) fall back cleanly to raw or uncompressed blocks when input is incompressible.
 
 ## Limits and errors
 
@@ -350,6 +350,36 @@ Decompresses a complete RFC 7932 brotli stream from data, failing with
 TooLarge when the output exceeds limit, Corrupt on invalid compressed data,
 Truncated if data ends prematurely, or OutOfMemory if a cannot grow.
 
+### `BrotliCompress`
+
+```
+export BrotliCompress(a: &Arena, data: []u8): OutOfMemory![]u8 from a
+```
+
+- Flows: The result borrows from a.
+- Errors: OutOfMemory
+
+Compresses data into one RFC 7932 Brotli stream at default level 4. No
+meta-block expands past its raw form.
+
+Fails only with OutOfMemory. O(n); allocates as BrotliCompressLevel does.
+
+### `BrotliCompressLevel`
+
+```
+export BrotliCompressLevel(a: &Arena, data: []u8, level: int): OutOfMemory![]u8 from a
+```
+
+- Flows: The result borrows from a.
+- Errors: OutOfMemory
+
+Compresses data into one RFC 7932 Brotli stream at the specified level
+(<= 0 emits uncompressed meta-blocks only; 1 to 4 enables LZ77 hash-chain
+matching and Huffman coding). No meta-block expands past its raw form.
+
+Fails only with OutOfMemory. O(n); allocates the output bound in a and
+temporary match tables in a sub-arena freed before returning.
+
 ### `BrotliContent`
 
 ```
@@ -429,6 +459,74 @@ Wraps r as a Reader yielding uncompressed bytes using buf as its inline
 buffer. Any compress.Error is surfaced as ReadError and retained in Cause.
 While the arena has not given the input buffer, each read asks it again,
 as Read does.
+
+### `BrotliEncoder`
+
+```
+export linear view struct BrotliEncoder
+```
+
+A streaming RFC 7932 Brotli compressor that writes one stream to a Writer.
+Linear: every path must end with Finish or Abandon.
+
+### `BrotliEncoder.Abandon`
+
+```
+export BrotliEncoder.Abandon(self)
+```
+
+Ends the BrotliEncoder without finishing the stream and writes nothing.
+
+### `BrotliEncoder.Finish`
+
+```
+export BrotliEncoder.Finish(self, w: mut Writer): WriteError!void
+```
+
+- Errors: WriteError
+
+Emits the final meta-block, pads to the final byte boundary, and consumes
+the BrotliEncoder. Does not flush w. On WriteError the encoder stays the
+caller's to Abandon.
+
+### `BrotliEncoder.Flush`
+
+```
+export BrotliEncoder.Flush(mut self, w: mut Writer): WriteError!void
+```
+
+- Errors: WriteError
+
+Emits any buffered bytes as a non-final meta-block, appends a 0-byte
+byte-aligned metadata block so a reader can decode everything written so
+far, and flushes w.
+
+### `BrotliEncoder.New`
+
+```
+export BrotliEncoder.New(a: &Arena, level: int): OutOfMemory!BrotliEncoder from a
+```
+
+- Flows: The result borrows from a.
+- Errors: OutOfMemory
+
+Creates a streaming BrotliEncoder backed by a at level (<= 0 writes
+uncompressed meta-blocks only; 1 to 4 enables LZ77 and Huffman compression).
+Writes nothing until the first Write, Flush or Finish.
+
+Fails only with OutOfMemory.
+
+### `BrotliEncoder.Write`
+
+```
+export BrotliEncoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void
+```
+
+- Errors: WriteError
+
+Compresses data into the Brotli stream, emitting a meta-block whenever
+64 KiB of uncompressed input accumulates. Fails with WriteError when w fails
+and on every subsequent Write, Flush or Finish.
 
 ### `Content`
 
@@ -825,6 +923,37 @@ Fails only with OutOfMemory. O(n); allocates Deflate's bound plus 6
 bytes in a for the output, and 448 KiB of scratch in a sub-arena of a,
 freed before it returns.
 
+### `ZstdCompress`
+
+```
+export ZstdCompress(a: &Arena, data: []u8): OutOfMemory![]u8 from a
+```
+
+- Flows: The result borrows from a.
+- Errors: OutOfMemory
+
+Compresses data into one RFC 8878 Zstandard frame with an XXH64 content
+checksum at default level 3. No block expands past its raw form.
+
+Fails only with OutOfMemory. O(n); allocates as ZstdCompressLevel does.
+
+### `ZstdCompressLevel`
+
+```
+export ZstdCompressLevel(a: &Arena, data: []u8, level: int): OutOfMemory![]u8 from a
+```
+
+- Flows: The result borrows from a.
+- Errors: OutOfMemory
+
+Compresses data into one RFC 8878 Zstandard frame with an XXH64 content
+checksum at the specified level (<= 0 emits raw/RLE blocks only; 1 to 3
+trades speed for stronger LZ77 matching and Huffman literal coding). No
+block expands past its raw form.
+
+Fails only with OutOfMemory. O(n); allocates the output bound in a and
+temporary match tables in a sub-arena freed before returning.
+
 ### `ZstdContent`
 
 ```
@@ -964,5 +1093,73 @@ It fails with ReadError where Read fails, a window the arena cannot
 give included, and from then on on every read. Cause says which
 compress.Error ended it. O(1) per call plus the decoding; allocates
 what Read allocates.
+
+### `ZstdEncoder`
+
+```
+export linear view struct ZstdEncoder
+```
+
+A streaming RFC 8878 Zstandard compressor that writes one frame with an
+XXH64 content checksum to a Writer. Linear: every path must end with Finish
+or Abandon.
+
+### `ZstdEncoder.Abandon`
+
+```
+export ZstdEncoder.Abandon(self)
+```
+
+Ends the ZstdEncoder without finishing the frame and writes nothing.
+
+### `ZstdEncoder.Finish`
+
+```
+export ZstdEncoder.Finish(self, w: mut Writer): WriteError!void
+```
+
+- Errors: WriteError
+
+Emits the final block and 4-byte XXH64 content checksum and consumes the
+ZstdEncoder. Does not flush w. On WriteError the encoder stays the caller's
+to Abandon.
+
+### `ZstdEncoder.Flush`
+
+```
+export ZstdEncoder.Flush(mut self, w: mut Writer): WriteError!void
+```
+
+- Errors: WriteError
+
+Emits any buffered bytes as a complete non-final block and flushes w so a
+reader can decode everything written so far.
+
+### `ZstdEncoder.New`
+
+```
+export ZstdEncoder.New(a: &Arena, level: int): OutOfMemory!ZstdEncoder from a
+```
+
+- Flows: The result borrows from a.
+- Errors: OutOfMemory
+
+Creates a streaming ZstdEncoder backed by a at level (<= 0 writes raw/RLE
+blocks only; 1 to 3 enables LZ77 and Huffman compression). Writes nothing
+until the first Write, Flush or Finish.
+
+Fails only with OutOfMemory.
+
+### `ZstdEncoder.Write`
+
+```
+export ZstdEncoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void
+```
+
+- Errors: WriteError
+
+Compresses data into the Zstandard frame, emitting a block whenever 128 KiB
+of uncompressed input accumulates. Fails with WriteError when w fails and
+on every subsequent Write, Flush or Finish.
 
 <!-- api:end -->

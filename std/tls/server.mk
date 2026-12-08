@@ -50,6 +50,8 @@ struct Offer {
     alpn: [255]u8
     alpn_len: int
     sni: bool
+    sni_name: [255]u8
+    sni_len: int
     sid: [32]u8
     sid_len: int
     early: bool
@@ -94,7 +96,7 @@ ReadOfferWith(alert: mut u8, no_alert: mut bool, ch: &ClientHello, c: &Config, r
         fail Protocol
     }
     var o := Offer(suite: Suite.Aes128Gcm, group: 0, key: [0; 65], key_len: 0, retry: false, ident: -1, scheme: 0, alpn: [0; 255],
-        alpn_len: 0, sni: false, sid: [0; 32], sid_len: 0, early: false)
+        alpn_len: 0, sni: false, sni_name: [0; 255], sni_len: 0, sid: [0; 32], sid_len: 0, early: false)
     if ch.compression.Len() != 1 || ch.compression[0] != 0 {
         try Bad(alert, AlertIllegalParameter)
     }
@@ -109,7 +111,7 @@ ReadOfferWith(alert: mut u8, no_alert: mut bool, ch: &ClientHello, c: &Config, r
     var psk := false
     var psk_data: ?[]u8 = none
     var dhe := false
-    tickets := c.tickets.IsSome() && !quic
+    tickets := HasTicketKeys(c) && !quic
     var it := ExtIter.New(ch.exts)
     for x := try it.Next() {
         if psk {
@@ -140,7 +142,13 @@ ReadOfferWith(alert: mut u8, no_alert: mut bool, ch: &ClientHello, c: &Config, r
         } else if x.ty == ExtAlpn {
             alpn = some(try ParseAlpn(x.data))
         } else if x.ty == ExtServerName {
-            _ = try ParseServerName(x.data)
+            if host := try ParseServerName(x.data) {
+                if host.Len() > 255 {
+                    try Bad(alert, AlertDecodeError)
+                }
+                o.sni_len = host.Len()
+                (mut o.sni_name[0..host.Len()]).CopyFrom(host)
+            }
             o.sni = true
         } else if x.ty == ExtQuicParams {
             if !quic {
@@ -166,17 +174,17 @@ ReadOfferWith(alert: mut u8, no_alert: mut bool, ch: &ClientHello, c: &Config, r
         *alert = AlertHandshakeFailure
         fail Unsupported
     }
-    for i in 0..c.identities.Len() {
-        s := SchemeOf(c.identities[i].key)
-        if o.ident < 0 && HasU16(schemes, s) {
-            o.ident = i
-            o.scheme = s
+    sni_str := if o.sni_len > 0 {
+        str.From(o.sni_name[0..o.sni_len]) else {
+            try Bad(alert, AlertDecodeError)
+            ""
         }
+    } else {
+        ""
     }
-    if o.ident < 0 {
-        *alert = AlertHandshakeFailure
-        fail Unsupported
-    }
+    sel := try SelectIdentity(alert, c, sni_str, schemes)
+    o.ident = sel.ident
+    o.scheme = sel.scheme
     list := shares else {
         // A ClientHello with supported_groups has key_share (4.2.8).
         *alert = AlertMissingExtension
@@ -345,6 +353,16 @@ ServerShare(io: Io, alert: mut u8, o: &Offer, s: mut Shares, pub: mut []u8): Err
 // to a client that offered psk_dhe_ke (4.6.1). alert gets the alert a
 // failure reports, resumed whether the handshake resumed.
 ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, alert: mut u8, no_alert: mut bool, resumed: mut bool): Error!Chosen {
+    var peer := PeerInfo.New()
+    return try ServerFlightsWith(a, io, w, c, params, alert, no_alert, resumed, mut peer)
+}
+
+// ServerFlightsWith is ServerFlights, also populating peer with the client's
+// SNI hostname and verified mTLS client certificate subject.
+ServerFlightsWith[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, alert: mut u8, no_alert: mut bool, resumed: mut bool, peer: mut PeerInfo): Error!Chosen {
+    if c.require_client_cert && c.client_cas.IsNone() {
+        fail Unsupported
+    }
     var hs := try Hs.New(a, true)
     onerr {
         *alert = hs.alert
@@ -375,15 +393,16 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
     // ticket's, which the next ticket keeps.
     var issued := now
     var dhe := ro.dhe
-    if !o.retry {
-        if k := c.tickets {
-            if data := ro.psk {
-                if dhe {
-                    if got := try AcceptPsk(mut hs.alert, k, data, &hs.transcript, kind, hs.buf[0..n0], now) {
-                        psk = got.psk
-                        index = int(got.index)
-                        issued = got.issued
-                    }
+    if !o.retry && !quic && HasTicketKeys(c) {
+        if data := ro.psk {
+            if dhe {
+                if got := try AcceptPskConfig(mut hs.alert, c, data, &hs.transcript, kind, hs.buf[0..n0], o.sni_name[0..o.sni_len], now) {
+                    psk = got.psk
+                    index = int(got.index)
+                    issued = got.issued
+                    peer.has_peer_cert = got.has_peer_cert
+                    peer.peer_subject = got.peer_subject
+                    peer.peer_subject_len = got.peer_subject_len
                 }
             }
         }
@@ -424,13 +443,16 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
         }
         o = o2
         dhe = ro2.dhe
-        if k := c.tickets {
+        if !quic && HasTicketKeys(c) {
             if data := ro2.psk {
                 if dhe {
-                    if got := try AcceptPsk(mut hs.alert, k, data, &hs.transcript, kind, hs.buf[0..n1], now) {
+                    if got := try AcceptPskConfig(mut hs.alert, c, data, &hs.transcript, kind, hs.buf[0..n1], o.sni_name[0..o.sni_len], now) {
                         psk = got.psk
                         index = int(got.index)
                         issued = got.issued
+                        peer.has_peer_cert = got.has_peer_cert
+                        peer.peer_subject = got.peer_subject
+                        peer.peer_subject_len = got.peer_subject_len
                     }
                 }
             }
@@ -447,6 +469,8 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
             try Bad(mut hs.alert, AlertUnexpectedMessage)
         }
     }
+    peer.sni = o.sni_name
+    peer.sni_len = o.sni_len
     hl := HashLen(kind)
     var pub: [65]u8 = [0; 65]
     pub_len := try ServerShare(io, mut hs.alert, &o, mut shares, mut pub)
@@ -474,10 +498,11 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
     defer s_hs.Wipe()
     try w.Write(o.suite, &s_hs, false)
     try w.Read(o.suite, &c_hs, false)
-    // The server's flight (4.3.1, 4.4.2, 4.4.3, 4.4.4), each message added
+    // The server's flight (4.3.1, 4.3.2, 4.4.2, 4.4.3, 4.4.4), each message added
     // to the transcript as it is written.
-    ident := &c.identities[o.ident]
-    var size := 1024 + o.alpn_len + if quic { 4 + params.Len() } else { 0 }
+    ident := IdentAt(c, o.ident)
+    need_client_cert := index < 0 && !quic && c.client_cas.IsSome()
+    var size := 2048 + o.alpn_len + if quic { 4 + params.Len() } else { 0 }
     for x in ident.chain {
         size += 5 + x.Der().Len()
     }
@@ -502,6 +527,9 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
     }
     wo.Close(ee, 2)
     wo.Close(at, 3)
+    if need_client_cert {
+        WriteClientCertRequest(mut wo)
+    }
     if index < 0 {
         ca := WriteCertificateHead(mut wo, b"")
         for x in ident.chain {
@@ -518,8 +546,8 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
         hs.transcript.Sum(kind, mut th)
         var content: [160]u8 = [0; 160]
         cl := SignedContent("TLS 1.3, server CertificateVerify", th[0..hl], mut content)
-        var sig: [80]u8 = [0; 80]
-        sl := try Sign(mut hs.alert, ident.key, content[0..cl], mut sig)
+        var sig: [MaxSigBytes]u8 = [0; MaxSigBytes]
+        sl := try SignKey(io, mut hs.alert, &ident.key, o.scheme, content[0..cl], mut sig)
         cv := CertificateVerify(scheme: o.scheme, signature: sig[0..sl])
         WriteCertificateVerify(mut wo, &cv)
         hs.transcript.Add(wo.b[start..wo.at])
@@ -545,6 +573,12 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
     defer s_ap.Wipe()
     try w.Write(o.suite, &s_ap, true)
     s_ap.Wipe()
+    if need_client_cert {
+        if cas := c.client_cas {
+            try ReadClientCert(a, io, w, mut hs, cas, c.require_client_cert, kind, peer)
+        }
+        hs.transcript.Sum(kind, mut th)
+    }
     n2 := try hs.Expect(w, io, HsFinished)
     fin := try ParseFinished(hs.buf[4..n2], hl)
     var want: [48]u8 = [0; 48]
@@ -563,18 +597,16 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
     }
     try w.Read(o.suite, &c_ap, true)
     c_ap.Wipe()
-    if k := c.tickets {
-        if dhe && !quic {
-            // The resumption master secret over the transcript through the
-            // client's Finished (RFC 8446 7.1), and the ticket it makes.
-            hs.transcript.Sum(kind, mut th)
-            var res := DeriveSecret(&sched.master, "res master", th[0..hl])
-            SendTicket(io, w, k, o.suite, &res, issued) else e {
-                res.Wipe()
-                fail e
-            }
+    if HasTicketKeys(c) && dhe && !quic {
+        // The resumption master secret over the transcript through the
+        // client's Finished (RFC 8446 7.1), and the ticket it makes.
+        hs.transcript.Sum(kind, mut th)
+        var res := DeriveSecret(&sched.master, "res master", th[0..hl])
+        SendTicketConfig(io, w, c, o.suite, &res, issued, o.sni_name[0..o.sni_len], &*peer) else e {
             res.Wipe()
+            fail e
         }
+        res.Wipe()
     }
     *resumed = index >= 0
     var chosen := Chosen(alpn: [0; 255], n: o.alpn_len)
@@ -589,19 +621,25 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
 /// state on h (about 72 KiB, freed by Close or Abandon) and the
 /// handshake's buffers on an arena of h, freed before it returns.
 ///
-/// It presents the first of c's identities whose key the client's
-/// signature schemes allow (P-256 or Ed25519), and uses c's protocols and
-/// limits. It asks for no client certificate.
+/// It presents the identity selected by c.select_cert (by SNI) or the first
+/// of c.identities and c.cert_identities whose key the client's signature
+/// schemes allow (P-256, Ed25519, P-384 or RSA-PSS), and uses c's protocols
+/// and limits. When c.client_cas is set it sends CertificateRequest and
+/// verifies any presented client chain with x509.VerifyClient, rejecting an
+/// empty chain with certificate_required when c.require_client_cert is true.
 ///
-/// With c.tickets it sends the client a session ticket once the handshake
-/// is done, when the client asked for tickets, and it resumes a session
-/// whose ticket it sealed under that key (RFC 8446 2.2, Conn.Resumed): no
-/// certificate or signature, a fresh X25519 or P-256 exchange. A session
-/// lives 7 days from the full handshake that began it; the tickets of its
-/// resumed handshakes keep that time, so resuming does not extend it. A ticket it cannot open, too old, or of another hash is
-/// ignored, and the handshake is a full one; a binder that does not match
-/// its ticket fails the handshake with Protocol (decrypt_error). It
-/// accepts no early data (0-RTT).
+/// With c.tickets or c.ticket_keys it sends the client an AEAD-encrypted
+/// session ticket (SNI-bound in the AEAD additional data) once the handshake
+/// is done, when the client asked for tickets, and resumes a session whose
+/// ticket opens under c.tickets or any key in c.ticket_keys (RFC 8446 2.2,
+/// Conn.Resumed): no certificate or signature, a fresh X25519 or P-256
+/// exchange. A session lives c.ticket_lifetime (7 days by default, clamped
+/// to 7 days) from the full handshake that began it; resumed tickets keep
+/// that issue time, so resuming does not extend it. A ticket it cannot open,
+/// too old, for another SNI or hash, or without a client certificate when
+/// c.require_client_cert is true is ignored and the handshake is a full one;
+/// a binder that does not match its ticket fails with Protocol (decrypt_error).
+/// It accepts no early data (0-RTT).
 ///
 /// Errors: the peer's Alert; Protocol and Unsupported, after the matching
 /// alert was sent (Unsupported: no common version, suite, group, scheme or
@@ -611,6 +649,7 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
 export Server(h: &Heap, io: Io, conn: net.Conn, c: &Config): Error!Conn from h, conn {
     var b := try Box[Halves].New(h.Alloc(), Halves.New(c.close))
     var chosen := Chosen(alpn: [0; 255], n: 0)
+    var peer := PeerInfo.New()
     var resumed := false
     scope s := io.Scope() {
         s.CancelAfter(c.handshake)
@@ -626,19 +665,24 @@ export Server(h: &Heap, io: Io, conn: net.Conn, c: &Config): Error!Conn from h, 
             fail e
         }
         chosen = r.chosen
+        peer = r.peer
         resumed = r.resumed
     }
     b.Mut().alpn = chosen.alpn
     b.Mut().alpn_len = chosen.n
+    b.Mut().sni = peer.sni
+    b.Mut().sni_len = peer.sni_len
+    b.Mut().peer_subject = peer.peer_subject
+    b.Mut().peer_subject_len = peer.peer_subject_len
     b.Mut().resumed = resumed
     return Conn(conn: conn, heap: h, box: b)
 }
 
-// ServerHandshake runs ServerFlights on hv's halves, both locked for its
+// ServerHandshake runs ServerFlightsWith on hv's halves, both locked for its
 // whole length, on an arena of h freed when it returns; a failure sends
 // the alert it chose, best effort. resumed reports whether the handshake
 // resumed a session.
-ServerHandshake(h: &Heap, io: Io, conn: &net.Conn, c: &Config, hv: &Halves): Error!(chosen: Chosen, resumed: bool) {
+ServerHandshake(h: &Heap, io: Io, conn: &net.Conn, c: &Config, hv: &Halves): Error!(chosen: Chosen, peer: PeerInfo, resumed: bool) {
     var a := try Arena.New(h)
     defer a.Free()
     var gr := try hv.rd.Lock(io)
@@ -651,7 +695,8 @@ ServerHandshake(h: &Heap, io: Io, conn: &net.Conn, c: &Config, hv: &Halves): Err
     var alert: u8 = 0
     var no_alert := false
     var resumed := false
-    chosen := ServerFlights(&a, io, mut w, c, b"", mut alert, mut no_alert, mut resumed) else e {
+    var peer := PeerInfo.New()
+    chosen := ServerFlightsWith(&a, io, mut w, c, b"", mut alert, mut no_alert, mut resumed, mut peer) else e {
         code := AlertFor(&e, alert)
         if code != 0 {
             w.Alert(io, code)
@@ -662,7 +707,7 @@ ServerHandshake(h: &Heap, io: Io, conn: &net.Conn, c: &Config, hv: &Halves): Err
     }
     gw.Unlock()
     gr.Unlock()
-    return (chosen: chosen, resumed: resumed)
+    return (chosen: chosen, peer: peer, resumed: resumed)
 }
 
 // AcceptAlpn is the server connector's function: tls.Server over conn,

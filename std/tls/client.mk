@@ -644,6 +644,13 @@ struct Chosen {
 // and Finished only (RFC 8446 2.2). res gets whether the handshake resumed
 // and, when the client keeps tickets, what its connection keeps them with.
 ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: str, suites: []u16, params: []u8, alert: mut u8, no_alert: mut bool, res: mut Resumption): Error!Chosen {
+    var peer := PeerInfo.New()
+    return try ClientFlightsWith(h, a, io, w, c, host, suites, params, alert, no_alert, res, mut peer)
+}
+
+// ClientFlightsWith is ClientFlights, also populating peer with the client's
+// SNI hostname and the verified server leaf certificate subject.
+ClientFlightsWith[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: str, suites: []u16, params: []u8, alert: mut u8, no_alert: mut bool, res: mut Resumption, peer: mut PeerInfo): Error!Chosen {
     var hs := try Hs.New(a, false)
     onerr {
         *alert = hs.alert
@@ -666,6 +673,10 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
     name := HostOf(host)
     if !IsIpLiteral(name) {
         m.sni = name
+        if name.Len() <= 255 {
+            peer.sni_len = name.Len()
+            (mut peer.sni[0..name.Len()]).CopyFrom(name.AsBytes())
+        }
     }
     // Resumption (RFC 8446 2.2, resume.mk): a client that keeps tickets asks
     // for them with psk_key_exchange_modes, and offers c.session when it is
@@ -858,6 +869,7 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
     var requested := false
     var context: [255]u8 = [0; 255]
     var context_len := 0
+    var cr_schemes: []u8 = b""
     var until: i64 = 0
     if s := offer {
         until = s.until
@@ -866,9 +878,14 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
         var mc := try hs.Next(w, io)
         if mc.ty == HsCertificateRequest {
             cr := try ParseCertificateRequest(hs.buf[4..mc.n])
-            if (try FindExt(cr.exts, ExtSignatureAlgorithms)).IsNone() {
+            sig_ext := try FindExt(cr.exts, ExtSignatureAlgorithms) else {
                 try Bad(mut hs.alert, AlertMissingExtension)
+                b""
             }
+            parsed_cr := try ParseSchemes(sig_ext)
+            saved_cr := try a.Slice[u8](parsed_cr.Len())
+            (mut saved_cr[..]).CopyFrom(parsed_cr)
+            cr_schemes = saved_cr[..]
             context_len = cr.context.Len()
             (mut context[0..context_len]).CopyFrom(cr.context)
             requested = true
@@ -924,6 +941,9 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
         hs.transcript.Add(hs.buf[0..n2])
         hs.Drop(n2)
         until = certs[0].NotAfter().UnixNanos()
+        subj := try certs[0].Subject(a)
+        peer.peer_subject_len = CopySubject(mut peer.peer_subject, subj)
+        peer.has_peer_cert = true
     }
     // The server's Finished (4.4.4).
     hs.transcript.Sum(kind, mut th)
@@ -953,28 +973,16 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
     defer s_ap.Wipe()
     try w.Read(suite, &s_ap, true)
     s_ap.Wipe()
-    // The client's second flight under its handshake keys: an empty
-    // Certificate when one was requested, and Finished.
-    var flight: [400]u8 = [0; 400]
-    var fw := Out.New(mut flight)
-    if requested {
-        at := WriteCertificateHead(mut fw, context[0..context_len])
-        CloseCertificate(mut fw, at)
-        hs.transcript.Add(fw.b[0..fw.at])
-    }
-    hs.transcript.Sum(kind, mut th)
-    var mine: [48]u8 = [0; 48]
-    FinishedValue(&c_hs, th[0..hl], mut mine)
-    fin_at := fw.at
-    WriteFinished(mut fw, mine[0..hl])
-    try w.Send(io, fw.b[0..fw.at])
+    // The client's second flight under its handshake keys: optional client
+    // Certificate + CertificateVerify when requested, and Finished.
+    cflight := try WriteClientAuthFlight(a, io, mut hs.alert, c, requested, cr_schemes, context[0..context_len], kind, &c_hs, mut hs.transcript)
+    try w.Send(io, cflight)
     try w.Write(suite, &c_ap, true)
     c_ap.Wipe()
     res.resumed = resumed
     if keep {
         // The resumption master secret over the transcript through the
         // client's Finished (RFC 8446 7.1), for the tickets to come.
-        hs.transcript.Add(fw.b[fin_at..fw.at])
         hs.transcript.Sum(kind, mut th)
         res.secret = DeriveSecret(&sched.master, "res master", th[0..hl])
         res.keep = true
@@ -1000,7 +1008,8 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
 /// HelloRequest, since there is no renegotiation. The handshake uses c's
 /// roots, protocols and limits, and x509.Verify checks the server's chain
 /// for host at the wall clock. A server's request for a client certificate
-/// is answered with none.
+/// is answered with c.client_identity when set and compatible with the
+/// server's advertised signature algorithms, or an empty Certificate otherwise.
 ///
 /// With c.resume, the client asks for session tickets, which Conn.Session
 /// returns, and offers c.session when it is a TLS 1.3 session of host that
@@ -1042,6 +1051,7 @@ ClientWith(h: &Heap, io: Io, conn: net.Conn, c: &Config, host: str, suites: []u1
     }
     var b := try Box[Halves].New(h.Alloc(), Halves.New(c.close))
     var chosen := Chosen(alpn: [0; 255], n: 0)
+    var peer := PeerInfo.New()
     var resumed := false
     scope s := io.Scope() {
         s.CancelAfter(c.handshake)
@@ -1057,20 +1067,25 @@ ClientWith(h: &Heap, io: Io, conn: net.Conn, c: &Config, host: str, suites: []u1
             fail e
         }
         chosen = r.chosen
+        peer = r.peer
         resumed = r.resumed
     }
     b.Mut().alpn = chosen.alpn
     b.Mut().alpn_len = chosen.n
+    b.Mut().sni = peer.sni
+    b.Mut().sni_len = peer.sni_len
+    b.Mut().peer_subject = peer.peer_subject
+    b.Mut().peer_subject_len = peer.peer_subject_len
     b.Mut().resumed = resumed
     return Conn(conn: conn, heap: h, box: b)
 }
 
-// ClientHandshake runs ClientFlights on hv's halves, both locked for its
+// ClientHandshake runs ClientFlightsWith on hv's halves, both locked for its
 // whole length, on an arena of h freed when it returns; a failure sends
 // the alert it chose, best effort. A client that keeps tickets leaves its
 // read half what it keeps them with; resumed reports whether the
 // handshake resumed a session.
-ClientHandshake(h: &Heap, io: Io, conn: &net.Conn, c: &Config, host: str, suites: []u16, hv: &Halves): Error!(chosen: Chosen, resumed: bool) {
+ClientHandshake(h: &Heap, io: Io, conn: &net.Conn, c: &Config, host: str, suites: []u16, hv: &Halves): Error!(chosen: Chosen, peer: PeerInfo, resumed: bool) {
     var a := try Arena.New(h)
     defer a.Free()
     var gr := try hv.rd.Lock(io)
@@ -1082,7 +1097,8 @@ ClientHandshake(h: &Heap, io: Io, conn: &net.Conn, c: &Config, host: str, suites
     var alert: u8 = 0
     var no_alert := false
     var res := Resumption.New()
-    chosen := ClientFlights(h, &a, io, mut w, c, host, suites, b"", mut alert, mut no_alert, mut res) else e {
+    var peer := PeerInfo.New()
+    chosen := ClientFlightsWith(h, &a, io, mut w, c, host, suites, b"", mut alert, mut no_alert, mut res, mut peer) else e {
         res.secret.Wipe()
         code := AlertFor(&e, alert)
         if code != 0 {
@@ -1096,5 +1112,5 @@ ClientHandshake(h: &Heap, io: Io, conn: &net.Conn, c: &Config, host: str, suites
     res.secret.Wipe()
     gw.Unlock()
     gr.Unlock()
-    return (chosen: chosen, resumed: res.resumed)
+    return (chosen: chosen, peer: peer, resumed: res.resumed)
 }

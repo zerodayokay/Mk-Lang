@@ -81,14 +81,33 @@ export Verify(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.T
     try VerifyWith(a, io, chain, roots, now, host, false)
 }
 
+/// Checks that chain, the leaf first and then any intermediates in any
+/// order, is a valid certificate chain for a TLS client at the time now,
+/// ending at a certificate of roots. Validates RFC 5280 signatures, validity
+/// dates, basic constraints, path length, key usage (digitalSignature on the
+/// leaf, keyCertSign on issuers), name constraints, and extended key usage
+/// (clientAuth or anyExtendedKeyUsage where present).
+///
+/// Fails with BadUsage, Expired, BadSignature, Unsupported, UnknownAuthority,
+/// TooComplex, Canceled or OutOfMemory.
+export VerifyClient(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time): Error!void {
+    try VerifyChain(a, io, chain, roots, now, "", false, true)
+}
+
 // VerifyWith is Verify; cached (tests only) asks the platform's path for
 // retrieval from the local cache only.
 VerifyWith(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time, host: str, cached: bool): Error!void {
+    try VerifyChain(a, io, chain, roots, now, host, cached, false)
+}
+
+// VerifyChain validates a server (client_auth=false) or client
+// (client_auth=true) certificate chain against roots.
+VerifyChain(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time, host: str, cached: bool, client_auth: bool): Error!void {
     if chain.Len() == 0 {
         fail UnknownAuthority
     }
     leaf := &chain[0]
-    if host.Len() > 0 && !HostMatches(leaf, host) {
+    if !client_auth && host.Len() > 0 && !HostMatches(leaf, host) {
         fail NameMismatch
     }
     if leaf.Has(FlagCritical) {
@@ -97,7 +116,8 @@ VerifyWith(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time
     if leaf.Has(FlagKeyUsage) && (leaf.key_usage & UsageDigitalSignature) == 0 {
         fail BadUsage
     }
-    if leaf.Has(FlagEku) && !leaf.Has(FlagEkuServer) && !leaf.Has(FlagEkuAny) {
+    need_eku := if client_auth { FlagEkuClient } else { FlagEkuServer }
+    if leaf.Has(FlagEku) && !leaf.Has(need_eku) && !leaf.Has(FlagEkuAny) {
         fail BadUsage
     }
     // RFC 5280 4.2.1.10: only a CA carries name constraints.
@@ -105,6 +125,9 @@ VerifyWith(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time
         fail BadUsage
     }
     if roots.system {
+        if client_auth {
+            fail Unsupported
+        }
         // A weak signature is refused on every certificate
         // a path checks. The leaf's is refused here, since a leaf the
         // platform trusts as a root of its store is checked by no path
@@ -126,7 +149,7 @@ VerifyWith(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time
             return
         }
     }
-    try BuildPath(a, chain, roots.certs, now)
+    try BuildPath(a, chain, roots.certs, now, client_auth)
 }
 
 // TimeBefore is whether a is before b.
@@ -147,8 +170,9 @@ Node(chain: []Certificate, pool: []Certificate, id: int): &Certificate from chai
 // below it, HintNone when it may: an unhandled critical extension, a
 // validity that excludes now, an intermediate that is not a CA or lacks
 // keyCertSign, a path length exceeded, or an extended key usage without
-// serverAuth. A root is trusted as a CA by being in the pool.
-IssuerHint(y: &Certificate, root: bool, depth: int, now: time.Time): int {
+// the required purpose (serverAuth or clientAuth). A root is trusted as a
+// CA by being in the pool.
+IssuerHint(y: &Certificate, root: bool, depth: int, now: time.Time, client_auth: bool): int {
     if y.Has(FlagCritical) {
         return HintUnsupported
     }
@@ -164,7 +188,8 @@ IssuerHint(y: &Certificate, root: bool, depth: int, now: time.Time): int {
     if y.Has(FlagBasic) && y.path_len >= 0 && depth > y.path_len {
         return HintUsage
     }
-    if y.Has(FlagEku) && !y.Has(FlagEkuServer) && !y.Has(FlagEkuAny) {
+    need_eku := if client_auth { FlagEkuClient } else { FlagEkuServer }
+    if y.Has(FlagEku) && !y.Has(need_eku) && !y.Has(FlagEkuAny) {
         return HintUsage
     }
     return HintNone
@@ -177,7 +202,7 @@ Twin(a: &Certificate, b: &Certificate): bool {
 }
 
 // BuildPath searches for a path from chain[0] to a certificate of pool.
-BuildPath(a: &Arena, chain: []Certificate, pool: []Certificate, now: time.Time): Error!void {
+BuildPath(a: &Arena, chain: []Certificate, pool: []Certificate, now: time.Time, client_auth: bool): Error!void {
     var path: [101]int = [0; 101]
     var next: [101]int = [0; 101]
     var depth := 0
@@ -217,7 +242,7 @@ BuildPath(a: &Arena, chain: []Certificate, pool: []Certificate, now: time.Time):
         if again {
             continue
         }
-        h := IssuerHint(y, root, depth, now)
+        h := IssuerHint(y, root, depth, now, client_auth)
         if h != HintNone {
             hint = h
             continue
