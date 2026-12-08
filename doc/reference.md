@@ -8485,7 +8485,7 @@ Names in a `quote`:
 
 - A spliced `Type` needs no import where the code lands.
 - A name written in a `quote` resolves in the generator module's imports, then the prelude, then the universe names.
-- A bare name never finds the generator module's own items. Name them as an importer does, by the last segment of the module's path (`json.Value` in a quote of `std.json`), unless one of the generator module's imports takes that name.
+- A bare name never finds the generator module's own items. Name them as an importer does, by the last segment of the module's path (`json.Value` in a quote of `std.json`, or the package's manifest name for a package's root module), unless one of the generator module's imports takes that name.
 - Such a name reaches only exported items, and needs no import where the code lands.
 
 #### Errors in generated code

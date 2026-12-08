@@ -258,14 +258,15 @@ func closure(m *modNode) []*modNode {
 // is not done clean or has no part hashes (m then misses and is not
 // stored: it is computed against a failed or tainted module).
 func (fc *frontCache) prefix(m *modNode) (source.Hash, bool) {
+	cl := closure(m)
 	var imps []iface.ImportHash
-	for _, d := range closure(m) {
+	for _, d := range cl {
 		if !d.partsOK || (d.state.Load() != modDoneClean && !d.phase1) {
 			return source.Hash{}, false
 		}
 		imps = append(imps, iface.ImportHash{Path: d.path, API: d.api, Shape: d.shape})
 	}
-	c := source.NewHasher("mk.driver.modctx.v4")
+	c := source.NewHasher("mk.driver.modctx.v5")
 	c.Hash(fc.ctx)
 	c.Bool(m.std)
 	c.Bool(m.unsafe)
@@ -274,6 +275,13 @@ func (fc *frontCache) prefix(m *modNode) (source.Hash, bool) {
 		c.String("library") // E1109 judges this module's export externs
 	}
 	c.Bool(m.seesCore)
+	c.String(m.selfName)
+	for _, d := range cl {
+		if d.selfName != "" {
+			c.String(d.path)
+			c.String(d.selfName)
+		}
+	}
 	// What each import line means, not only how it is spelled: a local
 	// name is an alias in a manifest, so an edit to pkg.mk can
 	// point `import a` at another package with no change to m's text.
@@ -621,7 +629,7 @@ func (fc *frontCache) load(w *world, m *modNode, entry source.Hash) bool {
 			imps[p] = types.NoModule // poisoned, as resolveModule passes it
 		}
 	}
-	w.rs.LoadWith(m.id, lines, imps, m.implicit)
+	w.rs.LoadWith(m.id, lines, imps, m.implicit, m.selfName)
 	return true
 }
 

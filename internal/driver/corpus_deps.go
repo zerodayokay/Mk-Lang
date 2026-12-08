@@ -113,6 +113,11 @@ func (c *CorpusSession) unitDeps(u UnitInput, t *srcTree, man *Manifest, b *buil
 		}
 		for _, m := range db.mods {
 			m.path = unitModulePath(u.Name, path.Join(strings.TrimSuffix(dp.tree.prefix[len(u.Name)+1:], "/"), m.dir))
+			if m.dir == "" && !m.selected && dp.man != nil {
+				m.selfName = identifierOf(dp.man.Name)
+			} else {
+				m.selfName = m.name[strings.LastIndexByte(m.name, '.')+1:]
+			}
 		}
 		db.permitUnsafe(dp.man)
 		db.findCaseDups()

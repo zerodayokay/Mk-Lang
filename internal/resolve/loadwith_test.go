@@ -111,7 +111,7 @@ func TestLoadWithQuoteMatchesWholeLoad(t *testing.T) {
 
 	s2 := warmSession(w, func(s *Session, b *built) {
 		files, imps := importLines(w, b)
-		s.LoadWith(b.id, files, imps, nil)
+		s.LoadWith(b.id, files, imps, nil, "")
 	}, append(deps, gen, taken)...)
 	for _, b := range []*built{gen, taken} {
 		sameBindings(t, b.path+" lit", w, s2.record(b.id).lit, w.s.record(b.id).lit)
@@ -157,7 +157,7 @@ func TestLoadStdGeneratorQuote(t *testing.T) {
 	w.items.Module(gen.id).Imports = []types.ModuleID{w.core, raw.id, simd.id}
 	s2 := warmSession(w, func(s *Session, b *built) {
 		files, imps := importLines(w, b)
-		s.LoadWith(b.id, files, imps, nil)
+		s.LoadWith(b.id, files, imps, nil, "")
 	}, raw, simd, gen)
 	sameBindings(t, "std.regex quote", w, s2.record(gen.id).quote, w.s.record(gen.id).quote)
 
@@ -194,7 +194,7 @@ func TestImportEditChangesBindings(t *testing.T) {
 		b := w.add("g"+string(rune('a'+i))+".gen", opt{std: true}, v.imports+base)
 		files, imps := importLines(w, b)
 		s := NewSession(w.cfg)
-		s.LoadWith(b.id, files, imps, nil)
+		s.LoadWith(b.id, files, imps, nil, "")
 		var key string
 		for _, bd := range s.record(b.id).lit {
 			key += w.in.Str(bd.Name) + "=" + bd.Path + ";"
@@ -226,7 +226,7 @@ func TestLoadWithImplicitAndDuplicate(t *testing.T) {
 		t.Errorf("no E0206 for the duplicate raw")
 	}
 	warm := NewSession(w.cfg)
-	warm.LoadWith(id, files, imps, implicit)
+	warm.LoadWith(id, files, imps, implicit, "")
 	sameBindings(t, "lit", w, warm.record(id).lit, cold.record(id).lit)
 	sameBindings(t, "quote", w, warm.record(id).quote, cold.record(id).quote)
 	if lit := warm.record(id).lit; len(lit) != 2 || w.in.Str(lit[0].Name) != "pkg" || lit[1].Path != "x.raw" {

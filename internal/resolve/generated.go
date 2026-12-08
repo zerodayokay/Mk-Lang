@@ -8,9 +8,9 @@
 // retryName and retryArgs.
 //
 // How: a literal quote token resolves through its generator module's import
-// bindings, then that module itself by the last segment of its path.
-// Settle re-resolves the handwritten items a generated name now answers,
-// retries every pending name, and reports what still misses.
+// bindings, then that module itself by its self-name or the last segment of
+// its path. Settle re-resolves the handwritten items a generated name now
+// answers, retries every pending name, and reports what still misses.
 
 package resolve
 
@@ -86,11 +86,15 @@ func takenIn(files [][]Binding) func(source.Symbol) bool {
 }
 
 // selfBinding is the binding by which a quote of a generator in a module with
-// this path names the module itself: the last segment of the path, as an
-// importer names it, unless taken(name), when one of the module's imports
-// takes that name. A name with no Module (an unknown import) still takes it.
-func selfBinding(in *source.Interner, id types.ModuleID, path string, taken func(source.Symbol) bool) Binding {
-	last := path[strings.LastIndexByte(path, '.')+1:]
+// this path names the module itself: selfName when set, else the last segment
+// of path, as an importer names it, unless taken(name), when one of the
+// module's imports takes that name. A name with no Module (an unknown import)
+// still takes it.
+func selfBinding(in *source.Interner, id types.ModuleID, path, selfName string, taken func(source.Symbol) bool) Binding {
+	last := selfName
+	if last == "" {
+		last = path[strings.LastIndexByte(path, '.')+1:]
+	}
 	if last == "" {
 		return Binding{}
 	}
@@ -105,7 +109,7 @@ func selfBinding(in *source.Interner, id types.ModuleID, path string, taken func
 // module, implicit ones included, a name unionBindings left out as bound
 // to two modules included: that name is still taken by an import.
 func (m *Module) moduleSelf() Binding {
-	return selfBinding(m.s.in, m.mod.ID, m.mod.Path, takenIn(fileImports(m.files)))
+	return selfBinding(m.s.in, m.mod.ID, m.mod.Path, m.in.SelfName, takenIn(fileImports(m.files)))
 }
 
 // quoteBindings is lit followed by self when self has a name: after the

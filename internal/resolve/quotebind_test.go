@@ -42,7 +42,7 @@ func driverImports(w *world, b *built, rt types.ModuleID) {
 func withLines(w *world) func(s *Session, b *built) {
 	return func(s *Session, b *built) {
 		files, imps := importLines(w, b)
-		s.LoadWith(b.id, files, imps, nil)
+		s.LoadWith(b.id, files, imps, nil, "")
 	}
 }
 

@@ -772,6 +772,9 @@ func (s *Session) depBuilds(stdB, pkgB *build, pkgMan *Manifest) ([]*build, []*d
 		}
 		for _, m := range b.mods {
 			m.path = m.name
+			if m.dir == "" && !m.selected && dp.man != nil {
+				m.selfName = identifierOf(dp.man.Name)
+			}
 		}
 		b.permitUnsafe(dp.man)
 		b.findCaseDups()

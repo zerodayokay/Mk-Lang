@@ -198,7 +198,7 @@ func TestLoadedGeneratorNamesItself(t *testing.T) {
 	s2 := NewSession(w.cfg)
 	for _, m := range []*built{gen, taken} {
 		files, imps := importLines(w, m)
-		s2.LoadWith(m.id, files, imps, nil)
+		s2.LoadWith(m.id, files, imps, nil, "")
 	}
 	if q := s2.record(gen.id).quote; len(q) != 1 || q[0].Module != gen.id || w.in.Str(q[0].Name) != "json" {
 		t.Errorf("loaded std.json's quote bindings %+v", q)
@@ -227,4 +227,77 @@ func TestImportUsedOnlyInQuote(t *testing.T) {
 	c := w.add("std.gen2", opt{std: true}, "import lib\n\nexport struct Own {}\n",
 		"export Eq(g: int) {\n    _ = quote { F(x: lib.Thing) { } }\n}\n")
 	c.want(t)
+}
+
+func TestQuoteSelfNameCanonicalID(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	other := w.add("other", opt{}, "export struct Value {}\n")
+	gen := w.add("octavian_a1b2c3d4", opt{selfName: "octavian"},
+		"export Bind(g: int) { }\nexport struct Value {}\nexport interface Iface {}\nstruct Hidden {}\n")
+	shadow := w.add("mylib_11223344", opt{selfName: "mylib"},
+		"import mylib = other\n\nexport Make(g: int) { }\nexport struct Value {}\nUse(v: mylib.Value) { }\n")
+	shadow.want(t)
+	sub := w.add("octavian_a1b2c3d4.sub", opt{}, "export Make(g: int) { }\nexport struct SubVal {}\n")
+
+	warm := warmSession(w, func(s *Session, b *built) {
+		files, imps := importLines(w, b)
+		self := ""
+		switch b.id {
+		case gen.id:
+			self = "octavian"
+		case shadow.id:
+			self = "mylib"
+		}
+		s.LoadWith(b.id, files, imps, nil, self)
+	}, other, gen, shadow, sub)
+
+	for _, b := range []*built{gen, shadow, sub} {
+		sameBindings(t, b.path+" quote", w, warm.record(b.id).quote, w.s.record(b.id).quote)
+	}
+
+	// Cold and warm resolution of a canonical-id root module's quote naming its
+	// manifest self-name, including an impl head.
+	text := "impl octavian.Iface for User {}\nF(v: &octavian.Value) { }\n"
+	cold := quoteOutcome(t, w, w.s, "app.cold", gen.id, text, "octavian", "Iface", "Value")
+	got := quoteOutcome(t, w, warm, "app.warm", gen.id, text, "octavian", "Iface", "Value")
+	want := []string{"octavian:module=octavian_a1b2c3d4", "Iface:item=octavian_a1b2c3d4.Iface", "Value:item=octavian_a1b2c3d4.Value"}
+	if len(cold) != len(want) || cold[0] != want[0] || cold[1] != want[1] || cold[2] != want[2] {
+		t.Fatalf("cold %q, want %q", cold, want)
+	}
+	if len(got) != len(cold) || got[0] != cold[0] || got[1] != cold[1] || got[2] != cold[2] {
+		t.Fatalf("warm %q, cold %q", got, cold)
+	}
+	key := types.ImplKey("app.cold", w.item("octavian_a1b2c3d4.Iface").Key.String(), w.item("app.cold.User").Key.String())
+	if _, ok := w.items.ByKey(key); !ok {
+		t.Errorf("no impl %s", key)
+	}
+
+	// Private items remain unreachable through the self-name binding.
+	b := w.add("app.priv", opt{noSettle: true}, "struct User {}\n")
+	privText := "F(v: octavian.Hidden) { }\n"
+	ds, gs := emit(b, privText, literal(privText, gen.id, "octavian", "Hidden", "F", "v"))
+	if len(ds) != 0 || len(gs) != 1 || gs[0].Code != diag.E0204 {
+		t.Fatalf("private item diags %v, generated %v", ds, gs)
+	}
+
+	// An import taking the manifest self-name still shadows self cold and warm.
+	shText := "F(v: mylib.Value) { }\n"
+	shCold := quoteOutcome(t, w, w.s, "sh.cold", shadow.id, shText, "mylib", "Value")
+	shWarm := quoteOutcome(t, w, warm, "sh.warm", shadow.id, shText, "mylib", "Value")
+	shWant := []string{"mylib:module=other", "Value:item=other.Value"}
+	if len(shCold) != len(shWant) || shCold[0] != shWant[0] || shCold[1] != shWant[1] ||
+		len(shWarm) != len(shCold) || shWarm[0] != shCold[0] || shWarm[1] != shCold[1] {
+		t.Fatalf("shadow cold %q warm %q, want %q", shCold, shWarm, shWant)
+	}
+
+	// Submodule of a canonical-id package still binds its own last segment.
+	subText := "F(v: sub.SubVal) { }\n"
+	subCold := quoteOutcome(t, w, w.s, "sub.cold", sub.id, subText, "sub", "SubVal")
+	subWarm := quoteOutcome(t, w, warm, "sub.warm", sub.id, subText, "sub", "SubVal")
+	subWant := []string{"sub:module=octavian_a1b2c3d4.sub", "SubVal:item=octavian_a1b2c3d4.sub.SubVal"}
+	if len(subCold) != len(subWant) || subCold[0] != subWant[0] || subCold[1] != subWant[1] ||
+		len(subWarm) != len(subCold) || subWarm[0] != subCold[0] || subWarm[1] != subCold[1] {
+		t.Fatalf("sub cold %q warm %q, want %q", subCold, subWarm, subWant)
+	}
 }

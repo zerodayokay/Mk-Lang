@@ -100,6 +100,7 @@ type built struct {
 type opt struct {
 	std, bin, noPrelude, noSettle, parseErrors bool
 	testPrelude                                string
+	selfName                                   string
 	workers                                    int
 	hasGen                                     func(types.ModuleID) bool
 }
@@ -147,7 +148,7 @@ func (w *world) begin(path string, o opt, texts ...string) *built {
 		b.files = append(b.files, f)
 	}
 	b.id = w.items.AddModule(mod)
-	in := &ModuleInput{Module: b.id, Files: b.files, Imports: map[string]types.ModuleID{}, BinRoot: o.bin, HasGen: o.hasGen}
+	in := &ModuleInput{Module: b.id, Files: b.files, Imports: map[string]types.ModuleID{}, BinRoot: o.bin, SelfName: o.selfName, HasGen: o.hasGen}
 	if !o.noPrelude && w.core != types.NoModule {
 		in.Prelude = w.core
 	}

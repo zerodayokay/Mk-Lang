@@ -332,7 +332,7 @@ func (b *build) resolveModule(m *modNode) {
 	b.ensureParsed(m) // before m's slot: each file takes its own
 	b.w.sem <- struct{}{}
 	defer func() { <-b.w.sem }()
-	in := &resolve.ModuleInput{Module: m.id, Imports: map[string]types.ModuleID{}, BinRoot: m.binRoot, Implicit: m.implicit}
+	in := &resolve.ModuleInput{Module: m.id, Imports: map[string]types.ModuleID{}, BinRoot: m.binRoot, Implicit: m.implicit, SelfName: m.selfName}
 	for _, f := range m.files {
 		in.Files = append(in.Files, f.ast)
 		if f.prelude {

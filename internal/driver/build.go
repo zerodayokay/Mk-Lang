@@ -213,6 +213,9 @@ type modNode struct {
 	// implicit: ModuleInput.Implicit, a manifest module's `pkg` for std.pkg;
 	// nil elsewhere.
 	implicit []resolve.Implicit
+	// selfName: ModuleInput.SelfName, the manifest name for a dependency's
+	// root module whose path is a canonical id; empty uses the path's last segment.
+	selfName string
 	selected bool // formed by a target selection
 	// late: a std module that imports a C import, or a std module that
 	// does, directly or not (cstd.go). It leaves the std build at the import step and is

@@ -53,9 +53,9 @@ type modRecord struct {
 	// a generator in this module sees.
 	lit []Binding
 	// quote is what a NameLiteral token of a generator in this module sees:
-	// lit, then the module itself by the last segment of its path, as an
-	// importer names it, unless an import of one of its files takes that
-	// name. Through that binding, as through any, only exported
+	// lit, then the module itself by its self-name or the last segment of its
+	// path, as an importer names it, unless an import of one of its files
+	// takes that name. Through that binding, as through any, only exported
 	// items are reachable (E0204).
 	quote []Binding
 	// noLines is set by Load, which has no import lines: lit and quote are
@@ -210,24 +210,24 @@ func (s *Session) PrimMethods(t types.TypeID) []types.ItemID {
 // guessed from it would differ from a whole load's silently. A module whose
 // generator may run is loaded with LoadWith.
 func (s *Session) Load(m types.ModuleID) {
-	s.load(m, nil, true)
+	s.load(m, nil, "", true)
 }
 
 // LoadWith is Load with the module's import lines, so a generator's quote
-// sees the bindings a whole load gives it, aliases and implicit bindings
-// included: files holds ImportsOf of each of the module's files in
+// sees the bindings a whole load gives it, aliases, implicit bindings and
+// selfName included: files holds ImportsOf of each of the module's files in
 // Module.Files order (the driver has them from each file's parse summary),
-// and imports and implicit are what ModuleInput.Imports and Implicit would
-// be. The lines are covered by the module's cache prefix through each
-// file's iface.FileTokens.Outside, the token hash of the file outside its
-// items (FileAnchor.TokenHash, import lines included), so an edited import
-// misses before it reaches here.
-func (s *Session) LoadWith(m types.ModuleID, files [][]ImportLine, imports map[string]types.ModuleID, implicit []Implicit) {
+// and imports, implicit and selfName are what ModuleInput.Imports, Implicit
+// and SelfName would be. The lines are covered by the module's cache prefix
+// through each file's iface.FileTokens.Outside, the token hash of the file
+// outside its items (FileAnchor.TokenHash, import lines included), so an
+// edited import misses before it reaches here.
+func (s *Session) LoadWith(m types.ModuleID, files [][]ImportLine, imports map[string]types.ModuleID, implicit []Implicit, selfName string) {
 	per := make([][]Binding, len(files))
 	for i, lines := range files {
 		per[i] = s.lineBindings(lines, imports, implicit)
 	}
-	s.load(m, per, false)
+	s.load(m, per, selfName, false)
 }
 
 // lineBindings is one file's bindings as declareImports makes them, with
@@ -254,7 +254,7 @@ func (s *Session) lineBindings(lines []ImportLine, imports map[string]types.Modu
 
 // load is Load (noLines, no bindings) and LoadWith over the module's
 // per-file import bindings.
-func (s *Session) load(m types.ModuleID, files [][]Binding, noLines bool) {
+func (s *Session) load(m types.ModuleID, files [][]Binding, selfName string, noLines bool) {
 	mod := s.cfg.Items.Module(m)
 	r := newRecord(mod)
 	for _, id := range mod.Items {
@@ -276,11 +276,12 @@ func (s *Session) load(m types.ModuleID, files [][]Binding, noLines bool) {
 		}
 	}
 	// As Begin: the union of the files' bindings, then the module itself
-	// by the last segment of its path unless a binding takes that name.
+	// by its self-name or the last segment of its path unless a binding takes
+	// that name.
 	r.noLines = noLines
 	if !noLines {
 		r.lit = unionOf(files)
-		r.quote = quoteBindings(r.lit, selfBinding(s.in, m, mod.Path, takenIn(files)))
+		r.quote = quoteBindings(r.lit, selfBinding(s.in, m, mod.Path, selfName, takenIn(files)))
 	}
 	s.register(r)
 }

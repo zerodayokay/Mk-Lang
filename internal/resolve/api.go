@@ -64,6 +64,11 @@ type ModuleInput struct {
 	// Implicit are bindings every file has without an import line: pkg.mk's
 	// `pkg` for std.pkg, empty elsewhere.
 	Implicit []Implicit
+	// SelfName is the name by which a quote of a generator in this module
+	// names the module itself when it differs from the last segment of
+	// Module.Path (a dependency root module whose Path is a canonical id).
+	// Empty uses the last segment of Module.Path.
+	SelfName string
 	// Prelude is the prelude module (Config.PreludePath, std.core), or
 	// NoModule for the prelude itself and the std modules it imports (they
 	// cannot see it) and for tests without a prelude.
@@ -124,8 +129,9 @@ const (
 	// own locals and type parameters, it resolves in the import bindings of
 	// Module's files, then the prelude, then the universe; never in Module's
 	// own items nor in the output module's. Module itself is a binding after
-	// its imports, named by the last segment of its path unless an import
-	// takes that name, through which its exported items are reachable.
+	// its imports, named by its SelfName or the last segment of its path
+	// unless an import takes that name, through which its exported items are
+	// reachable.
 	NameLiteral NameKind = iota + 1
 	// NameSpliced: from a spliced str, Gen.Ident or Gen.Fresh; resolves in
 	// the output module like handwritten code.
