@@ -9,11 +9,12 @@
 // imports such a module, directly or not, is late. A late module leaves
 // the std build at the import step. It is resolved and checked only when a
 // module outside the late set imports it, and then in a build of its own
-// that runs after the package's C build, whose binding modules it imports
-// (the binding modules import std, so they cannot run before std). Without
-// the C import and a C source in the package, the importer's import line is
-// E0202 needs-cimport; a package that never imports the module never sees
-// it.
+// that runs after the C builds that satisfy it (each reached late module
+// binds exclusively to its importing package's own C build — root or
+// dependency — and competing C builds for the same late module report
+// E0202 cimport-conflict). Without the C import and a C source in the
+// importing package, the importer's import line is E0202 needs-cimport;
+// a package that never imports the module never sees it.
 
 package driver
 
@@ -47,6 +48,7 @@ func (b *build) splitLate() {
 		return
 	}
 	b.reached = map[*modNode]bool{}
+	b.lateCBuild = map[*modNode]*build{}
 	late := map[*modNode]bool{}
 	for _, m := range b.mods {
 		for _, f := range m.files {
@@ -138,21 +140,32 @@ func (b *build) missingC(m *modNode, cBuild *build) string {
 }
 
 // reach records that an importer outside the late set imports late module
-// m with its package's C build cBuild, so m, its late closure, and cBuild
-// are ordered before every importer.
-func (b *build) reach(m *modNode, cBuild *build) {
-	for _, x := range b.lateClosure(m) {
+// m with its package's C build cBuild, binding each module in m's late
+// closure exclusively to cBuild. Returns false when another distinct C build
+// already owns a module in the closure (E0202 cimport-conflict).
+func (b *build) reach(m *modNode, cBuild *build) bool {
+	closure := b.lateClosure(m)
+	for _, x := range closure {
+		if prev := b.lateCBuild[x]; prev != nil && prev != cBuild {
+			return false
+		}
+	}
+	for _, x := range closure {
 		b.reached[x] = true
+		if cBuild != nil {
+			b.lateCBuild[x] = cBuild
+		}
 	}
-	if cBuild != nil && !slices.Contains(b.lateCBuilds, cBuild) {
-		b.lateCBuilds = append(b.lateCBuilds, cBuild)
+	if cBuild != nil && !slices.Contains(b.lateCOrder, cBuild) {
+		b.lateCOrder = append(b.lateCOrder, cBuild)
 	}
+	return true
 }
 
 // addLate forms the late build of the std build whose late modules an
 // importer reached, links it, and places it in p.builds after std and the
-// C builds that satisfy it, which then come before every other build: a
-// dependency's module may import a late module too, and the scheduler
+// C builds recorded in lateCOrder, which then come before every other build:
+// a dependency's module may import a late module too, and the scheduler
 // takes a dependency outside a build's own modules as done (schedule).
 func (p *pipeline) addLate() []*diag.Diagnostic {
 	var std *build
@@ -165,7 +178,7 @@ func (p *pipeline) addLate() []*diag.Diagnostic {
 	if std == nil {
 		return nil
 	}
-	lb := &build{w: std.w, byName: std.byName, selDirs: std.selDirs, isStd: true, lateOf: std, cBuild: std.cBuild, lateCBuilds: std.lateCBuilds}
+	lb := &build{w: std.w, byName: std.byName, selDirs: std.selDirs, isStd: true, lateOf: std, lateCBuild: std.lateCBuild}
 	for _, m := range std.late {
 		if std.reached[m] {
 			lb.mods = append(lb.mods, m)
@@ -174,15 +187,11 @@ func (p *pipeline) addLate() []*diag.Diagnostic {
 	ds := lb.link()
 	placed := map[*build]bool{std: true}
 	order := []*build{std}
-	addC := func(cb *build) {
+	for _, cb := range std.lateCOrder {
 		if cb != nil && !placed[cb] && slices.Contains(p.builds, cb) {
 			placed[cb] = true
 			order = append(order, cb)
 		}
-	}
-	addC(std.cBuild)
-	for _, cb := range std.lateCBuilds {
-		addC(cb)
 	}
 	var rest []*build
 	for _, b := range p.builds {

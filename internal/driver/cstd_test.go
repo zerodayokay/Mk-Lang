@@ -396,3 +396,160 @@ func TestCStd_DepProvidesCForLateStd(t *testing.T) {
 		t.Fatalf("want one E0202 needs-cimport on direct std.db import:\n%s", r.Report.Text(r.Sources))
 	}
 }
+
+// writeDbKit writes a dbkit kit package (with c.k + k.c importing std.db) into
+// kitsDir/dbkit.
+func writeDbKit(t *testing.T, kitsDir string) {
+	t.Helper()
+	kitFiles := map[string]string{
+		"pkg.mk": manifest(map[string]string{
+			"name":      `"dbkit"`,
+			"c_imports": `[pkg.CImport(name: "k", headers: ["k.h"], defines: [], macros: [], vendor: false)]`,
+			"c_sources": `[pkg.CSource(path: "k.c", flags: [])]`,
+		}),
+		"k.h": "int k_call(int (*f)(int));\nint k_back(void);\nint k_libc(void);\n",
+		"k.c": "#include <stdlib.h>\n#include \"k.h\"\nint db_from_c(int);\n" +
+			"int k_call(int (*f)(int)) { return f(21); }\nint k_back(void) { return db_from_c(1) + k_hook(41); }\n",
+		"dbkit.mk": "import std.db\n\nexport F(): i32 {\n    return db.F()\n}\n\nexport G(): i32 {\n    return db.G()\n}\n",
+	}
+	kitDir := filepath.Join(kitsDir, "dbkit")
+	for rel, body := range kitFiles {
+		p := filepath.Join(kitDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestCStd_RootCDoesNotHijackDepLateStd: when a root package declares its own
+// unrelated C import with the same name (c.k, incompatible signature) while
+// depending on dbkit (which imports std.db), std.db binds exclusively to
+// dbkit's c.k and never to the root package's c.k.
+func TestCStd_RootCDoesNotHijackDepLateStd(t *testing.T) {
+	tools := needTools(t)
+	std := cStdTree(t)
+	kitsDir := t.TempDir()
+	writeDbKit(t, kitsDir)
+	appDir := writeTree(t, map[string]string{
+		"pkg.mk": manifest(map[string]string{
+			"name":           `"app"`,
+			"bins":           `[pkg.Bin(name: "app", root: ".", link_script: "", cpu: "", subsystem: "console")]`,
+			"deps":           `[pkg.Dep(name: "dbkit", kit: "dbkit")]`,
+			"c_imports":      `[pkg.CImport(name: "k", headers: ["root_k.h"], defines: [], macros: [], vendor: false)]`,
+			"c_sources":      `[pkg.CSource(path: "root_k.c", flags: [])]`,
+			"unsafe_modules": `["."]`,
+		}),
+		// Incompatible k_call signature: if std.db hijacks root's c.k, check fails with E0301.
+		"root_k.h": "int k_call(int x);\nint root_only(void);\n",
+		"root_k.c": "int root_only(void) { return 7; }\n",
+		"main.mk": "import c.k\nimport dbkit\n\nexport Main(sys: &System): WriteError!void {\n" +
+			"    var out := sys.Stdout()\n" +
+			"    var r: i32 = 0\n" +
+			"    unsafe \"root_only is plain C\" {\n        r = k.root_only()\n    }\n" +
+			"    try Print(mut out, \"{a} {b} {r}\\n\", (a: dbkit.F(), b: dbkit.G(), r: r))\n}\n",
+	})
+	s, err := NewSession(Config{Root: appDir, StdDir: std, KitsDir: kitsDir, Tools: tools, CacheDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, paths, err := s.Build(filepath.Join(t.TempDir(), "app"+exeSuffix(HostTarget())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Report.Diags) > 0 || len(paths) != 1 {
+		t.Fatalf("build:\n%s", r.Report.Text(r.Sources))
+	}
+	out, errOut, code := runExe(t, HostTarget(), paths[0], "")
+	if want := "42 143 7\n"; code != 0 || out != want {
+		t.Errorf("exit %d, stdout %q, stderr %q; want %q", code, out, errOut, want)
+	}
+}
+
+// TestCStd_CompetingLateStdCImportsConflict: when two distinct packages both
+// import the same late std module with competing C builds, loading rejects the
+// ambiguity with E0202 cimport-conflict instead of silently picking one.
+func TestCStd_CompetingLateStdCImportsConflict(t *testing.T) {
+	tools := needTools(t)
+	std := cStdTree(t)
+	kitsDir := t.TempDir()
+	writeDbKit(t, kitsDir)
+	appDir := writeTree(t, map[string]string{
+		"pkg.mk": manifest(map[string]string{
+			"name":      `"app"`,
+			"deps":      `[pkg.Dep(name: "dbkit", kit: "dbkit")]`,
+			"c_imports": `[pkg.CImport(name: "k", headers: ["k.h"], defines: [], macros: [], vendor: false)]`,
+			"c_sources": `[pkg.CSource(path: "k.c", flags: [])]`,
+		}),
+		"k.h":      "int k_call(int (*f)(int));\nint k_back(void);\n",
+		"k.c":      "int k_call(int (*f)(int)) { return f(1); }\nint k_back(void) { return 2; }\n",
+		"src/a.mk": "import dbkit\nimport std.db\n\nexport A(): i32 {\n    return dbkit.F() + db.F()\n}\n",
+	})
+	r := check(t, Config{Root: appDir, StdDir: std, KitsDir: kitsDir, Tools: tools, CacheDir: t.TempDir()})
+	var got []*diag.Diagnostic
+	for _, d := range r.Report.Diags {
+		got = append(got, d.Diag)
+	}
+	if len(got) != 1 || got[0].Code != diag.E0202 || fact(got[0], "reason") != "cimport-conflict" {
+		t.Fatalf("want one E0202 cimport-conflict:\n%s", r.Report.Text(r.Sources))
+	}
+}
+
+// TestCStd_DepWithLateStdInTestDeps: a dependency providing C for a late std
+// module placed in test_deps checks and builds cleanly outside mk test without
+// linking its C objects or std.libc, and links cleanly under mk test.
+func TestCStd_DepWithLateStdInTestDeps(t *testing.T) {
+	tools := needTools(t)
+	std := cStdTree(t)
+	kitsDir := t.TempDir()
+	writeDbKit(t, kitsDir)
+	appDir := writeTree(t, map[string]string{
+		"pkg.mk": "const Package = pkg.Package(\n" +
+			"    name: \"app\",\n" +
+			"    bins: [pkg.Bin(name: \"app\", root: \".\", subsystem: \"console\")],\n" +
+			"    test_deps: [pkg.Dep(name: \"dbkit\", kit: \"dbkit\")],\n" +
+			")\n",
+		"main.mk": "import dbkit\n\nexport Main(sys: &System): WriteError!void {\n" +
+			"    var out := sys.Stdout()\n    try Print(mut out, \"ok\\n\", ())\n}\n\n" +
+			"test \"uses dbkit\" (sys: &System) {\n    Assert(dbkit.F() == 42)\n    Assert(dbkit.G() == 143)\n}\n",
+	})
+	cache := t.TempDir()
+	// 1. Non-test build: checks & builds clean, zero linked C sources, zero std.libc / std.db roots.
+	s, err := NewSession(Config{Root: appDir, StdDir: std, KitsDir: kitsDir, Tools: tools, CacheDir: cache})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, paths, err := s.Build(filepath.Join(t.TempDir(), "app"+exeSuffix(HostTarget())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Report.Diags) > 0 || len(paths) != 1 {
+		t.Fatalf("non-test build with dbkit in test_deps:\n%s", r.Report.Text(r.Sources))
+	}
+	if s.hasLinkedCSources() {
+		t.Error("non-test build reported hasLinkedCSources() == true for test_deps-only dbkit")
+	}
+	for _, m := range s.linkedMods() {
+		if m.std && (m.path == libcModule || m.path == "std.db") {
+			t.Errorf("non-test build linked %s for test_deps-only dbkit", m.path)
+		}
+	}
+	out, errOut, code := runExe(t, HostTarget(), paths[0], "")
+	if code != 0 || out != "ok\n" {
+		t.Errorf("non-test exe: exit %d, stdout %q, stderr %q; want \"ok\\n\"", code, out, errOut)
+	}
+	// 2. Test build: links dbkit's C, std.libc, and std.db cleanly and passes the test.
+	ts, err := NewSession(Config{Root: appDir, StdDir: std, KitsDir: kitsDir, Tools: tools, CacheDir: cache})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, rep, err := ts.Test(TestOptions{})
+	if err != nil || rep == nil || rep.Passed != 1 || rep.Failed != 0 {
+		t.Fatalf("mk test with dbkit in test_deps: %v %+v\n%s", err, rep, tr.Report.Text(tr.Sources))
+	}
+	if !ts.hasLinkedCSources() {
+		t.Error("test build reported hasLinkedCSources() == false for dbkit in test_deps")
+	}
+}

@@ -70,13 +70,15 @@ type build struct {
 	// names, by name: the only other packages its modules may import.
 	depBuilds map[string]*build
 	// late holds a std build's late modules (cstd.go), in listing order,
-	// reached those an importer outside them reached, lateCBuilds the C
-	// builds of packages (root or dependency) that satisfied those late
-	// imports, and lateOf is the std build of the late build that holds them.
-	late        []*modNode
-	reached     map[*modNode]bool
-	lateCBuilds []*build
-	lateOf      *build
+	// reached those an importer outside them reached, lateCBuild the per-module
+	// C build (root or dependency) that satisfied each reached late module,
+	// lateCOrder those C builds in deterministic reach order, and lateOf is
+	// the std build of the late build that holds them.
+	late       []*modNode
+	reached    map[*modNode]bool
+	lateCBuild map[*modNode]*build
+	lateCOrder []*build
+	lateOf     *build
 	// keepSyntax: the build's modules keep their front-end output after
 	// their check (release.go): the manifest's, whose AST decode reads.
 	keepSyntax bool

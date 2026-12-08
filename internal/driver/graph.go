@@ -40,17 +40,20 @@ func (b *build) lookupImport(m *modNode, p string) (dep *modNode, reason string,
 		if dep, reason := b.sysViewFor(m, p); dep != nil || reason != "" {
 			return dep, reason, nil
 		}
+		if m.std && m.late {
+			if cb := b.lateCBuild[m]; cb != nil {
+				if dep := cb.byName[cb.prefix+p]; dep != nil && cb.cSources {
+					return dep, "", nil
+				}
+			}
+			return nil, "needs-cimport", nil
+		}
 		if b.cBuild != nil {
 			if dep := b.cBuild.byName[b.cBuild.prefix+p]; dep != nil && (!m.std || b.cBuild.cSources) {
 				return dep, "", nil
 			}
 		}
 		if m.std {
-			for _, cb := range b.lateCBuilds {
-				if dep := cb.byName[cb.prefix+p]; dep != nil && cb.cSources {
-					return dep, "", nil
-				}
-			}
 			return nil, "needs-cimport", nil
 		}
 		return nil, "no-cimport", b.cImportNames()
@@ -93,7 +96,9 @@ func (b *build) lookupImport(m *modNode, p string) (dep *modNode, reason string,
 					if std.missingC(dep, b.cBuild) != "" {
 						return nil, "needs-cimport", nil
 					}
-					std.reach(dep, b.cBuild)
+					if !std.reach(dep, b.cBuild) {
+						return nil, "cimport-conflict", nil
+					}
 				}
 				return dep, "", nil
 			}
@@ -240,6 +245,8 @@ func (b *build) unknownMessage(p, reason string) string {
 			name = std.missingC(std.byName[p], b.cBuild)
 		}
 		return fmt.Sprintf("module %s: this standard library module needs the package to declare the C import %s in pkg.mk (and its C source)", p, name)
+	case "cimport-conflict":
+		return fmt.Sprintf("module %s: multiple packages declare competing C imports for this standard library module", p)
 	case "manifest-only":
 		return "module std.pkg is reachable only from pkg.mk, through its implicit binding `pkg`"
 	case "std-internal":

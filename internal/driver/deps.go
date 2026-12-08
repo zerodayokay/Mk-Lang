@@ -260,14 +260,15 @@ func (s *Session) linkedMods() []*modNode {
 		out = append(out, b.mods...)
 	}
 	out = append(out, s.pkgB.mods...)
-	if s.libcMode() || s.pkgMan == nil || !s.hasLinkedCSources() && !s.hasStaticLink() || s.stdB == nil { // no std.libc in system-libc mode
+	if s.pkgMan == nil || !s.hasLinkedCSources() && !s.hasStaticLink() || s.stdB == nil {
 		return out
 	}
+	libcMode := s.libcMode()
 	seen := map[*modNode]bool{}
 	var std []*modNode
 	var visit func(m *modNode)
 	visit = func(m *modNode) {
-		if m == nil || seen[m] || unlinked[m] {
+		if m == nil || seen[m] || unlinked[m] || libcMode && m.path == libcModule {
 			return
 		}
 		seen[m] = true
@@ -278,7 +279,9 @@ func (s *Session) linkedMods() []*modNode {
 			visit(d)
 		}
 	}
-	visit(s.stdB.byName[libcModule])
+	if !libcMode { // no std.libc in system-libc mode
+		visit(s.stdB.byName[libcModule])
+	}
 	for _, m := range out {
 		for _, d := range m.deps {
 			visit(d)

@@ -490,6 +490,9 @@ func (s *Session) run(p *pipeline, stdT, pkgT *srcTree, stdMan, pkgMan *Manifest
 				ci.unlinked = !linked
 				w.depCImports = append(w.depCImports, ci)
 				if ci.b != nil {
+					if dp.wholeMan != nil && len(dp.wholeMan.CSources) > 0 {
+						ci.b.cSources = true
+					}
 					depBs[i].cBuild = ci.b
 					withC = append(withC, ci.b)
 					if !linked {

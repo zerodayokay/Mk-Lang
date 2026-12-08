@@ -179,12 +179,19 @@ test "kit Open supports all value types, metadata, transactions, and error match
 }
 
 test "kit WalPool runs 1 writer and 4 concurrent readers in WAL mode" (sys: &System) {
-    path := "kit_wal_test.db"
+    var rnd: [8]u8 = [0; 8]
+    sys.io.Random(mut rnd).Must()
+    var tag: u64 = 0
+    for b in rnd {
+        tag = (tag << 8) | u64(b)
+    }
+    path := sys.arena.Fmt("kit_wal_test_{t}.db", (t: tag)).Must()
+    wal_path := sys.arena.Fmt("kit_wal_test_{t}.db-wal", (t: tag)).Must()
     fs.Remove(sys.io, path) else {}
-    fs.Remove(sys.io, "kit_wal_test.db-wal") else {}
+    fs.Remove(sys.io, wal_path) else {}
     defer {
         fs.Remove(sys.io, path) else {}
-        fs.Remove(sys.io, "kit_wal_test.db-wal") else {}
+        fs.Remove(sys.io, wal_path) else {}
     }
 
     var opts := DefaultWalOptions
