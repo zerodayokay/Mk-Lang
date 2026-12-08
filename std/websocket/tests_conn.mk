@@ -889,3 +889,22 @@ test "A one-frame message past 64 KiB arrives whole however its bytes are split:
     many[28] = 200010
     Assert(try SplitRecv(sys, 200000, many[..]) == 200000)
 }
+
+test "Conn.PongCount increments for every Pong frame processed by Recv" (sys: &System) {
+    var sm := try sim.Sim.New(sys.arena, 34)
+    defer sm.Free()
+    io := sm.Io()
+    o := DefaultOptions
+    (ws: cl, raw: peer) := try RawPair(sys.heap, io, true, &o)
+    defer cl.Abandon()
+    defer peer.Abandon()
+    Assert(cl.PongCount() == 0)
+    // Two unmasked server Pong frames ("p1" and empty) followed by "ok" text.
+    frames: [10]u8 = [0x8A, 0x02, 0x70, 0x31, 0x8A, 0x00, 0x81, 0x02, 0x6F, 0x6B]
+    try peer.WriteAll(io, frames[..])
+    m := try cl.Recv(sys.arena, io)
+    Assert(m.kind == Kind.Text)
+    text := str.From(m.data) else { "" }
+    Assert(text == "ok")
+    Assert(cl.PongCount() == 2)
+}

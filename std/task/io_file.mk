@@ -63,18 +63,22 @@ var FilesOnPool: raw.Atomic[u32] = raw.Atomic[u32].New(0)
 var NinepTest: raw.Atomic[u32] = raw.Atomic[u32].New(0)
 
 // OnRing: the backend performs kind itself (io_uring for every file kind;
-// iocp and epoll for none of open, sync, rename, remove).
+// iocp and epoll for none of open, sync, rename, remove), only on a task
+// stack where Await can park (off-task callers such as blocking pool threads
+// run synchronously through OnPool).
 OnRing(kind: u32): bool {
     // Edge: none; a test switch set before the test's tasks run.
-    return FilesOnPool.Load() == 0 && sys.PollSupports(kind)
+    return FilesOnPool.Load() == 0 && !raw.IsNull(Current()) && sys.PollSupports(kind)
 }
 
 // AttachFiles: the backend's reads and writes of a file opened on the pool
 // can go through the poller once attached (iocp only: epoll's PollAttach
-// would register a blocking descriptor, and io_uring opens on the ring).
+// would register a blocking descriptor, and io_uring opens on the ring),
+// only on a task stack (off-task callers such as blocking pool threads keep
+// synchronous handles so their reads and writes run inline without Await).
 AttachFiles(): bool {
     // Edge: none; a test switch (above).
-    return FilesOnPool.Load() == 0 && PollBackend() == 1
+    return FilesOnPool.Load() == 0 && !raw.IsNull(Current()) && PollBackend() == 1
 }
 
 // The jobs: one std.sys call each, with its arguments in op and its result

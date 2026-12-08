@@ -347,3 +347,38 @@ test "Accept answers RFC 6455 1.3's request with its 101 and accept value, keeps
     Assert(h8 == "HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
     Assert(m8 == "")
 }
+
+test "AcceptWith applies caller Options and rejects an oversized fragmented frame header before reading payload" (sys: &System) {
+    hs := try Upgrade(sys.arena, "13")
+    req := http.Request(method: "GET", path: "/chat", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    var sm := try sim.Sim.New(sys.arena, 33)
+    defer sm.Free()
+    io := sm.Io()
+    (c, s) := try Loop(io)
+    onerr c.Abandon()
+    var opts := DefaultOptions
+    opts.frame_bytes = 64
+    opts.message_bytes = 64
+    t := http.Taken(conn: s, rest: "".AsBytes())
+    sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
+        t.Abandon()
+        fail e
+    }
+    onerr sv.Abandon()
+    var buf: [256]u8 = [0; 256]
+    var n := 0
+    for HeadEnd(buf[0..n], 0).IsNone() {
+        k := try c.Read(io, mut buf[n..])
+        if k == 0 {
+            break
+        }
+        n += k
+    }
+    // Fragmented (FIN=0) masked text frame header declaring 120 bytes (> 64),
+    // with zero payload bytes written: Recv must fail TooLarge immediately.
+    oversized_head: [6]u8 = [0x01, 0xF8, 0x11, 0x22, 0x33, 0x44]
+    try c.WriteAll(io, oversized_head[..])
+    Assert(RecvCode(&sv, sys.arena, io) == 1)
+    sv.Abandon()
+    c.Abandon()
+}

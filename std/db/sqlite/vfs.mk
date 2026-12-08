@@ -1,46 +1,29 @@
 // Why: sqlite is built SQLITE_OS_OTHER, with no OS layer of its own, so
-// that its files, locks and randomness go through std.sys rather than a C
-// runtime; this file is that OS layer.
+// that all file I/O, locking, WAL shared memory, clocks, sleeps and
+// randomness route through Mk's explicit Io rather than a C runtime; this
+// file is that VFS layer.
 //
 // What: the "mk" VFS: the sqlite3_vfs callbacks (VOpen, VDelete, VAccess,
-// VFullPathname, VRandomness...), the sqlite3_io_methods callbacks (FRead,
-// FWrite, FTruncate, FSync, FLock, FUnlock...), the in-process lock table
-// (FindInode, DropInode, CleanName) and sqlite3_os_init.
+// VFullPathname, VRandomness, VSleep, VCurrentTime, VCurrentTimeInt64,
+// VGetLastError), the version-2 sqlite3_io_methods file callbacks (FClose,
+// FRead, FWrite, FTruncate, FSync, FFileSize, FLock, FUnlock,
+// FCheckReservedLock, FFileControl, FSectorSize, FDeviceCharacteristics),
+// the world-scoped Inode table (FindInode, DropInode, CleanName) and
+// sqlite3_os_init / sqlite3_os_end. WAL shared-memory callbacks live in shm.mk.
 //
-// How: sqlite's test_demovfs.c gives the minimal shape, os_unix.c and
-// os_win.c the semantics. Every call blocks the carrier (a C call runs on
-// the carrier's system stack), through std.sys's synchronous calls.
+// How: every VFS operation resolves the active Io via ActiveIo (or f.io) and
+// routes every effect through std.core's IoTable and std.rt's call entries.
+// On native Ios, sqlite calls run on runtime.Blocking pool threads so file
+// syscalls execute synchronously off the M:N carriers without stalling tasks.
+// Under std.sim, every read, write, sync, truncate, stat, remove, random
+// draw, wall clock read and sleep executes deterministically on the simulated
+// world, giving genuine crash-recovery parity across simulated power cuts.
 //
-// The tables are Mk structs whose fn fields are C function pointers
-// (every non-generic function is a C callback), laid out as C's
-// sqlite3_vfs (168 bytes) and sqlite3_io_methods (152 bytes) and cast to
-// the binding's types; sqlite3_os_init refuses to register the VFS when
-// the sizes differ, so every test that opens a database checks them.
-//
-// Locks. sqlite's protocol (SHARED, RESERVED, PENDING, EXCLUSIVE) runs
-// over a lock table in this process, one record per file name, shared by
-// every connection that opens that name: os_unix.c's unixInodeInfo, the
-// in-process half of its locking, with the same transitions. So two
-// connections of one process on one database exclude each other and see
-// Busy, as two processes do under os_unix.c. Another process is not
-// excluded: std.sys has no file lock yet, so a database file must be used
-// by one process at a time.
-//
-// Names. os_unix.c keys its table by device and inode; std.sys reports
-// neither yet, so the key is the name xFullPathname makes:
-// CleanName drops "." components and repeated separators, and on Windows
-// spells every separator '\' and compares ASCII letters without case. So
-// "s.db", "./s.db" and ".//s.db" are one record. ".." is kept as given,
-// since resolving it by text would open another file when the component
-// before it is a link; so "d/../s.db" and "s.db" are two records, as are a
-// relative and an absolute spelling (no working directory is known here)
-// and two links to one file.
-//
-// What std.sys cannot do yet:
-// - No truncation but to zero (FTruncate): a database that shrinks keeps
-//   its old bytes past the new end, unread, because sqlite reads a file
-//   only up to the page count in its header.
-// - The wall clock and sleep are absent, and locks are only this process's.
+// Locks and WAL shared memory live on per-file Inode records keyed by
+// (WorldKey(io), CleanName(path)) and protected by fine-grained rt.Lock
+// spinlocks, so distinct connections execute concurrently under
+// SQLITE_THREADSAFE=2 and each Sim run (and Sim.Restart) starts with a clean
+// lock and WAL-index namespace.
 
 import c.sqlite3
 import std.core
@@ -48,38 +31,113 @@ import std.raw
 import std.rt
 import std.sys
 
-// File is the sqlite3_file subclass: C's pMethods first, null when the
-// file is not open (sqlite then skips xClose). name is the name sqlite
-// opened it by, which sqlite keeps unchanged until xClose (sqlite3.h,
-// xOpen). journal marks a rollback journal or super-journal; dirsync asks
-// the next xSync to sync the directory too (os_unix.c's UNIXFILE_DIRSYNC).
+// Result codes this VFS returns (sqlite3.h).
+const Ok: i32 = 0
+const ErrorCode: i32 = 1
+const BusyCode: i32 = 5
+const NoMem: i32 = 7
+const ReadOnlyCode: i32 = 8
+const NotFound: i32 = 12
+const Full: i32 = 13
+const CantOpen: i32 = 14
+const MisuseCode: i32 = 21
+const IoErrRead: i32 = 266
+const IoErrShortRead: i32 = 522
+const IoErrWrite: i32 = 778
+const IoErrFsync: i32 = 1034
+const IoErrDirFsync: i32 = 1290
+const IoErrTruncate: i32 = 1546
+const IoErrFstat: i32 = 1802
+const IoErrDelete: i32 = 2570
+const IoErrAccess: i32 = 3338
+const IoErrShmOpen: i32 = 4618
+const IoErrShmLock: i32 = 5130
+const IoErrShmMap: i32 = 5386
+
+// Open flags (sqlite3.h SQLITE_OPEN_*).
+const OpenReadOnly: i32 = 0x0000_0001
+const OpenReadWrite: i32 = 0x0000_0002
+const OpenCreate: i32 = 0x0000_0004
+const OpenDeleteOnClose: i32 = 0x0000_0008
+const OpenExclusive: i32 = 0x0000_0010
+const OpenMainJournal: i32 = 0x0000_0800
+const OpenSuperJournal: i32 = 0x0000_4000
+const OpenWal: i32 = 0x0008_0000
+
+// Sync flags (sqlite3.h SQLITE_SYNC_*).
+const SyncDataOnly: i32 = 0x0010
+
+// Lock levels (sqlite3.h SQLITE_LOCK_*).
+const NoLock: i32 = 0
+const SharedLock: i32 = 1
+const ReservedLock: i32 = 2
+const PendingLock: i32 = 3
+const ExclusiveLock: i32 = 4
+
+// File control opcodes handled by FFileControl (sqlite3.h SQLITE_FCNTL_*).
+const FcntlLockState: i32 = 1
+const FcntlHasMoved: i32 = 20
+
+// VFS sizing, permission, ASCII path and time conversion constants.
+const VfsVersion: i32 = 2
+const IoMethodsVersion: i32 = 2
+const MaxPath: i32 = 1024
+const SectorBytes: i32 = 4096
+const VfsNameBytes: int = 8
+const DefaultFilePerm: u32 = 0o644
+const PtrAlign: int = 8
+const Slash: u8 = 47
+const Backslash: u8 = 92
+const Dot: u8 = 46
+const Colon: u8 = 58
+const Question: u8 = 63
+const AsciiLowerBit: u8 = 0x20
+const AsciiLowerA: u8 = 97
+const AsciiLowerZ: u8 = 122
+const AsciiM: u8 = 109
+const AsciiK: u8 = 107
+const NanosPerMicro: i64 = 1_000
+const NanosPerMilli: i64 = 1_000_000
+const MillisPerDay: f64 = 86_400_000.0
+const JulianUnixEpochMs: i64 = 210_866_760_000_000
+
+// File is the sqlite3_file subclass: C's pMethods first, null when not open.
+// io is the connection's Io captured at xOpen as fallback if ActiveIo is absent.
 struct File {
     methods: *IoMethods
     handle: uint
     inode: *Inode
     name: *u8
+    io: Io
     lock: i32
+    shm_shared: u16
+    shm_excl: u16
     readonly: bool
     journal: bool
     dirsync: bool
+    delete_on_close: bool
+    shm_open: bool
 }
 
-// Inode is one record of the lock table: the connections that have the
-// name open (refs), how many hold SHARED or more (shared), and the
-// strongest lock any of them holds (level). The name's len bytes follow
-// the record in the same heap block. The table is a list whose head is
-// State.inodes, read and written only under sqlite.mk's process-wide lock,
-// which every VFS call runs under.
+// Inode is one record of the world-scoped lock and WAL shared-memory table.
+// The cleaned path's len bytes follow the record in the same heap block.
 struct Inode {
     next: *Inode
+    lock_word: u32
     refs: i32
     shared: i32
     level: i32
+    world_table: uint
+    world_flags: uint
+    shm_refs: i32
+    shm_count: i32
+    shm_size: int
+    shm_regions: **u8
+    shm_locks: [ShmNLock]i32
     len: int
 }
 
-// IoMethods is sqlite3_io_methods, version 1: no shared memory (so no
-// WAL across connections) and no memory map.
+// IoMethods is sqlite3_io_methods, version 2 (supports WAL shared memory).
 struct IoMethods {
     version: i32
     close: fn(*File): i32
@@ -94,10 +152,10 @@ struct IoMethods {
     file_control: fn(*File, i32, *void): i32
     sector_size: fn(*File): i32
     device_characteristics: fn(*File): i32
-    shm_map: ?fn(*File): i32
-    shm_lock: ?fn(*File): i32
+    shm_map: ?fn(*File, i32, i32, i32, **u8): i32
+    shm_lock: ?fn(*File, i32, i32, i32): i32
     shm_barrier: ?fn(*File)
-    shm_unmap: ?fn(*File): i32
+    shm_unmap: ?fn(*File, i32): i32
     fetch: ?fn(*File): i32
     unfetch: ?fn(*File): i32
 }
@@ -128,46 +186,32 @@ struct Vfs {
     next_system_call: ?fn(*Vfs): *u8
 }
 
-// Result codes this file returns (sqlite3.h).
-const Ok: i32 = 0
-const ErrorCode: i32 = 1
-const CantOpen: i32 = 14
-const NotFound: i32 = 12
-const IoErrRead: i32 = 266
-const IoErrShortRead: i32 = 522
-const IoErrWrite: i32 = 778
-const IoErrFsync: i32 = 1034
-const IoErrTruncate: i32 = 1546
-const IoErrFstat: i32 = 1802
-const IoErrDirFsync: i32 = 1290
-const IoErrDelete: i32 = 2570
-const IoErrAccess: i32 = 3338
-const BusyCode: i32 = 5
-const NoMem: i32 = 7
-const MisuseCode: i32 = 21
-const Full: i32 = 13
-const OpenReadOnly: i32 = 1
-const OpenReadWrite: i32 = 2
-const OpenCreate: i32 = 4
-const OpenMainJournal: i32 = 0x800
-const OpenSuperJournal: i32 = 0x4000
+// InodeLockWord returns the atomic lock word of inode n.
+InodeLockWord(n: *Inode): &raw.Atomic[u32] {
+    unsafe "n is a live Inode; lock_word has raw.Atomic[u32] layout" {
+        return &*raw.PtrCast[u32, raw.Atomic[u32]](raw.Of(&(*n).lock_word))
+    }
+}
 
-// The bytes CleanName and SyncParent look at.
-const Slash: u8 = 47
-const Backslash: u8 = 92
-const Dot: u8 = 46
-const Colon: u8 = 58
-const Question: u8 = 63
+// VfsIo resolves the Io for a sqlite3_vfs callback: the active call's Io, or
+// the native Io if SQLite invoked the callback outside a call scope.
+VfsIo(): Io {
+    if io := ActiveIo() {
+        return io
+    }
+    return rt.NativeIo()
+}
 
-// Lock levels (sqlite3.h SQLITE_LOCK_*).
-const NoLock: i32 = 0
-const SharedLock: i32 = 1
-const ReservedLock: i32 = 2
-const PendingLock: i32 = 3
-const ExclusiveLock: i32 = 4
-
-// MaxPath is mxPathname.
-const MaxPath: i32 = 1024
+// FileIo resolves the Io for a sqlite3_io_methods callback: the active call's
+// Io if present (preserving cancellation/Sim token), else the File's open Io.
+FileIo(f: *File): Io {
+    if io := ActiveIo() {
+        return io
+    }
+    unsafe "f is an open File" {
+        return (*f).io
+    }
+}
 
 // CStr views a NUL-terminated name as str; none when it is not UTF-8.
 CStr(p: *u8): ?str {
@@ -183,26 +227,27 @@ CStr(p: *u8): ?str {
     }
 }
 
-// Exists reports whether a path names something (sys.StatPath).
-Exists(p: str): bool {
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
-    return sys.StatPath(p, mut st).err == core.SysErr.None
+// OpenMode maps SQLite xOpen flags to core.IoOpenOptions flags.
+OpenMode(flags: i32, journal: bool): u32 {
+    if (flags & OpenReadWrite) != 0 {
+        var opt := core.IoOpenOptions | core.IoOpenRead | core.IoOpenWrite | (DefaultFilePerm << core.IoOpenPermShift)
+        if (flags & OpenCreate) != 0 {
+            opt = opt | core.IoOpenCreate
+            if (flags & OpenExclusive) != 0 {
+                opt = opt | core.IoOpenExclusive
+            } else if journal {
+                opt = opt | core.IoOpenTruncate
+            }
+        }
+        return opt
+    }
+    return core.IoOpenOptions | core.IoOpenRead
 }
 
-// VOpen is xOpen. A null name is a temporary file, which this VFS does not
-// make: the package builds sqlite with SQLITE_TEMP_STORE=3, so temporary
-// tables and journals live in memory. A journal sqlite asks to create is
-// created afresh, truncating any file of that name: sqlite asks only after
-// it has found that file not hot (pager_open_journal, under RESERVED), so
-// its bytes are dead, and sqlite writes a new header at offset 0 anyway.
-// Any other file sqlite asks for read-write opens read-write without
-// truncation (sys.OpenFile's mode 2: O_CREAT without O_TRUNC,
-// OPEN_ALWAYS), so a database an earlier open wrote is written again,
-// or read-only when the OS refuses a write open (Denied), as os_unix.c
-// retries;
-// a missing one is created only when CREATE is asked, else CantOpen, as
-// a missing file asked for read-only is.
+// VOpen is xOpen: opens the file strictly through the active Io and binds its
+// world-scoped Inode for file and WAL shared-memory locking.
 VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
+    io := VfsIo()
     unsafe "sqlite passes its own vfs, a zeroed file of sz_os_file bytes and out or null" {
         (*f).methods = raw.Null[IoMethods]()
         if raw.IsNull(name) {
@@ -212,25 +257,17 @@ VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
             return CantOpen
         }
         journal := (flags & (OpenMainJournal | OpenSuperJournal)) != 0
+        wal := (flags & OpenWal) != 0
         create := (flags & OpenCreate) != 0
-        var mode: u32 = 0
-        if journal && create {
-            mode = 1
-        } else if !create && !Exists(p) {
-            return CantOpen
-        } else if (flags & OpenReadWrite) != 0 {
-            mode = 2
-        }
-        node := FindInode(name, p.Len())
+        opt := OpenMode(flags, journal)
+        node := FindInode(io, name, p.Len())
         if raw.IsNull(node) {
             return NoMem
         }
         var got := flags
-        var r := sys.OpenFile(p, mode, false)
-        if mode == 2 && r.err == core.SysErr.Denied {
-            // A file the OS lets this process only read opens read-only,
-            // reported to sqlite as such (os_unix.c's unixOpen retry).
-            r = sys.OpenFile(p, 0, false)
+        var r := core.IoOpen(io, p, opt)
+        if (flags & OpenReadWrite) != 0 && (flags & OpenExclusive) == 0 && r.err == core.SysErr.Denied {
+            r = core.IoOpen(io, p, core.IoOpenOptions | core.IoOpenRead)
             got = (flags & ~(OpenReadWrite | OpenCreate)) | OpenReadOnly
         }
         if r.err != core.SysErr.None {
@@ -240,13 +277,17 @@ VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
         (*f).handle = Trunc[uint](r.value)
         (*f).inode = node
         (*f).name = name
+        (*f).io = io
         (*f).lock = NoLock
+        (*f).shm_shared = 0
+        (*f).shm_excl = 0
         (*f).readonly = (got & OpenReadOnly) != 0
         (*f).journal = journal
-        // os_unix.c syncs the directory after it creates a journal, so the
-        // new entry survives a power loss; Windows needs no such sync
-        // (os_win.c has none), and a directory handle there cannot flush.
-        (*f).dirsync = Target.os == core.Os.Linux && journal && create
+        // Sync the parent directory on first xSync after creating a journal or
+        // WAL file on Unix or under std.sim (Windows needs no directory sync).
+        (*f).dirsync = (Target.os == core.Os.Linux || Target.os == core.Os.Macos || !core.IsNative(io)) && (journal || wal) && create
+        (*f).delete_on_close = (flags & OpenDeleteOnClose) != 0
+        (*f).shm_open = false
         (*f).methods = (*vfs).app_data
         if !raw.IsNull(out) {
             raw.Write(out, got)
@@ -255,35 +296,31 @@ VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
     }
 }
 
-// VDelete is xDelete. A missing file is no error (os_unix.c returns
-// SQLITE_IOERR_DELETE_NOENT, which the pager ignores; plain OK is simpler).
-// With sync_dir set, the directory is synced after the remove on Linux, as
-// os_unix.c's unixDelete does, so a deleted journal stays deleted after a
-// power loss (else a committed transaction could come back as hot and be
-// rolled back).
+// VDelete is xDelete: removes the file via Io and syncs the parent directory
+// when sync_dir is requested on Unix or under std.sim.
 VDelete(vfs: *Vfs, name: *u8, sync_dir: i32): i32 {
+    io := VfsIo()
     p := CStr(name) else {
         return IoErrDelete
     }
-    r := sys.Remove(p)
+    r := core.IoRemove(io, p)
     if r.err != core.SysErr.None && r.err != core.SysErr.NotFound {
         return IoErrDelete
     }
-    if (sync_dir & 1) != 0 && Target.os == core.Os.Linux {
-        if SyncParent(p) == 2 {
+    if (sync_dir & 1) != 0 && (Target.os == core.Os.Linux || Target.os == core.Os.Macos || !core.IsNative(io)) {
+        if SyncParent(io, p) == 2 {
             return IoErrDirFsync
         }
     }
     return Ok
 }
 
-// SyncParent fsyncs the directory that holds the file named p, as
-// os_unix.c's osOpenDirectory and full_fsync: 0 synced, 1 the directory
-// would not open (os_unix.c ignores that), 2 the fsync failed. The
-// directory is the text before p's last '/', or "." without one.
-SyncParent(p: str): int {
+// SyncParent syncs the directory holding p through rt.DirSync(io, ...):
+// 0 synced, 1 directory could not be opened/not found, 2 fsync/Io failure.
+SyncParent(io: Io, p: str): int {
+    win := Target.os == core.Os.Windows && core.IsNative(io)
     var i := p.Len() - 1
-    for i >= 0 && p.Byte(i) != Slash {
+    for i >= 0 && !IsSep(p.Byte(i), win) {
         i -= 1
     }
     var dir := "."
@@ -292,41 +329,43 @@ SyncParent(p: str): int {
     } else if i > 0 {
         dir = p[0..i]
     }
-    r := sys.OpenFile(dir, 0, false)
-    if r.err != core.SysErr.None {
+    r := rt.DirSync(io, dir.AsBytes())
+    if r.err == core.SysErr.None {
+        return 0
+    }
+    if r.err == core.SysErr.NotFound || r.err == core.SysErr.Denied || r.err == core.SysErr.Unsupported {
         return 1
     }
-    h := Trunc[uint](r.value)
-    s := sys.SyncFile(h)
-    _ = sys.Close(h)
-    if s.err != core.SysErr.None {
-        return 2
-    }
-    return 0
+    return 2
 }
 
-// VAccess is xAccess: EXISTS, READWRITE and READ all answer whether the
-// path exists (std.sys reports no permission bits).
+// VAccess is xAccess: checks file existence through core.IoStat(io, ...).
 VAccess(vfs: *Vfs, name: *u8, flags: i32, out: *i32): i32 {
+    io := VfsIo()
     unsafe "out is sqlite's" {
         p := CStr(name) else {
             raw.Write(out, 0)
             return Ok
         }
-        var v: i32 = 0
-        if Exists(p) {
-            v = 1
+        var st := core.IoStat(kind: 0, size: 0, modified: 0)
+        r := core.IoStatPath(io, p, mut st)
+        if r.err == core.SysErr.None {
+            raw.Write(out, 1)
+            return Ok
         }
-        raw.Write(out, v)
-        return Ok
+        if r.err == core.SysErr.NotFound || r.err == core.SysErr.NotDirectory || r.err == core.SysErr.InvalidPath {
+            raw.Write(out, 0)
+            return Ok
+        }
+        raw.Write(out, 0)
+        return IoErrAccess
     }
 }
 
-// VFullPathname is xFullPathname: the name as CleanName spells it (sys
-// resolves a relative one against the working directory), with its NUL.
-// sqlite opens the database and names its journal by this result, so every
-// spelling CleanName merges finds one lock record and one journal.
+// VFullPathname is xFullPathname: cleans the path via CleanName.
 VFullPathname(vfs: *Vfs, name: *u8, n: i32, out: *u8): i32 {
+    io := VfsIo()
+    win := Target.os == core.Os.Windows && core.IsNative(io)
     unsafe "name is NUL-terminated and out holds n bytes" {
         var len := 0
         for raw.Read(raw.Offset(name, len)) != 0 {
@@ -335,31 +374,24 @@ VFullPathname(vfs: *Vfs, name: *u8, n: i32, out: *u8): i32 {
         if len + 1 > int(n) {
             return CantOpen
         }
-        o := CleanName(raw.Slice(name, len), raw.SliceMut(out, len), Target.os == core.Os.Windows)
+        o := CleanName(raw.Slice(name, len), raw.SliceMut(out, len), win)
         raw.Write(raw.Offset(out, o), 0)
     }
     return Ok
 }
 
-// IsSep reports whether x separates components: '/', and '\' on Windows.
+// IsSep reports whether x separates path components: '/', and '\' on Windows.
 IsSep(x: u8, win: bool): bool {
     return x == Slash || (win && x == Backslash)
 }
 
 // IsLetter reports whether x is an ASCII letter.
 IsLetter(x: u8): bool {
-    return (x | 0x20) >= 97 && (x | 0x20) <= 122
+    return (x | AsciiLowerBit) >= AsciiLowerA && (x | AsciiLowerBit) <= AsciiLowerZ
 }
 
-// CleanName writes s to d with "." components and repeated separators
-// dropped, and on Windows every separator spelt '\', and returns the
-// length written, never more than s.Len() (each byte written stands for a
-// byte of s, but for the "." that stands for a name of only "." and
-// separators, which has at least two). The root ("/", "\", a drive "C:"
-// with or without a separator, a UNC prefix of two separators) and a
-// trailing separator are kept; ".." is kept (see the file comment). On
-// Windows a name that starts "\\?\" or "\\.\" is copied as it is, since
-// Windows does not parse those either.
+// CleanName drops "." components and repeated separators, normalizing Windows
+// separators to '\' on native Windows while preserving roots and "..".
 CleanName(s: []u8, d: mut []u8, win: bool): int {
     n := s.Len()
     if n == 0 {
@@ -424,9 +456,7 @@ CleanName(s: []u8, d: mut []u8, win: bool): int {
     return o
 }
 
-// SameName compares two cleaned names: byte for byte, and on Windows ASCII
-// letters without case (NTFS's default; two names that differ only in the
-// case of a letter above ASCII are two records, see the file comment).
+// SameName compares two cleaned names (ASCII case-insensitive on native Windows).
 SameName(a: []u8, b: []u8, win: bool): bool {
     if a.Len() != b.Len() {
         return false
@@ -434,66 +464,110 @@ SameName(a: []u8, b: []u8, win: bool): bool {
     for i in 0..a.Len() {
         x := a[i]
         y := b[i]
-        if x != y && !(win && IsLetter(x) && (x | 0x20) == (y | 0x20)) {
+        if x != y && !(win && IsLetter(x) && (x | AsciiLowerBit) == (y | AsciiLowerBit)) {
             return false
         }
     }
     return true
 }
 
-// VRandomness is xRandomness: n bytes from the OS source.
+// VRandomness is xRandomness: fills n bytes through core.IoRandom(io, ...).
 VRandomness(vfs: *Vfs, n: i32, out: *u8): i32 {
+    if n <= 0 {
+        return 0
+    }
+    io := VfsIo()
     unsafe "out holds n bytes" {
         b := raw.SliceMut(out, int(n))
-        if !sys.Random(b) {
+        io.Random(b) else {
             raw.Fill(out, 0, int(n))
+            return 0
         }
     }
     return n
 }
 
-// VSleep is xSleep: std.sys has no thread sleep yet, so it yields once
-// and reports no time slept; a busy handler then gives up at once instead
-// of waiting.
+// VSleep is xSleep: sleeps micros microseconds on the pool thread (native Io)
+// or advances simulated time through core.IoSleep (non-native / std.sim Io).
 VSleep(vfs: *Vfs, micros: i32): i32 {
-    sys.ThreadYield()
-    return 0
+    if micros <= 0 {
+        return 0
+    }
+    io := VfsIo()
+    nanos := i64(micros) * NanosPerMicro
+    if core.IsNative(io) {
+        sys.SleepNanos(nanos)
+    } else {
+        _ = core.IoSleep(io, nanos)
+    }
+    return micros
 }
 
-// VCurrentTime and VCurrentTimeInt64: std.sys has no wall clock yet, so
-// they fail and date('now') is NULL.
-VCurrentTime(vfs: *Vfs, out: *f64): i32 {
-    return ErrorCode
-}
-
+// VCurrentTimeInt64 is xCurrentTimeInt64: Julian day milliseconds from rt.WallClock(io).
 VCurrentTimeInt64(vfs: *Vfs, out: *i64): i32 {
-    return ErrorCode
+    io := VfsIo()
+    r := rt.WallClock(io)
+    if r.err != core.SysErr.None {
+        return ErrorCode
+    }
+    ms := r.value / NanosPerMilli
+    unsafe "out is sqlite's" {
+        raw.Write(out, JulianUnixEpochMs + ms)
+    }
+    return Ok
+}
+
+// VCurrentTime is xCurrentTime: Julian day as f64 derived from VCurrentTimeInt64.
+VCurrentTime(vfs: *Vfs, out: *f64): i32 {
+    var ms: i64 = 0
+    rc := VCurrentTimeInt64(vfs, raw.OfMut(mut ms))
+    if rc != Ok {
+        return rc
+    }
+    unsafe "out is sqlite's" {
+        raw.Write(out, Cast[f64](ms) / MillisPerDay)
+    }
+    return Ok
 }
 
 VGetLastError(vfs: *Vfs, n: i32, out: *u8): i32 {
     return 0
 }
 
-// FClose is xClose: the lock goes (sqlite unlocks first; this covers a
-// path that does not), then the table reference, then the handle.
+// FClose is xClose: releases WAL shared memory and locks, closes the handle via
+// Io (falling back to rt.Abandon on dead Sim handles), removes DELETEONCLOSE
+// files, and drops the Inode reference.
 FClose(f: *File): i32 {
-    _ = FUnlock(f, NoLock)
+    io := FileIo(f)
     unsafe "f is open" {
+        if (*f).shm_open {
+            _ = FShmUnmap(f, 0)
+        }
+        _ = FUnlock(f, NoLock)
+        r := core.IoClose(io, (*f).handle)
+        if r.err != core.SysErr.None {
+            rt.Abandon((*f).handle)
+        }
+        if (*f).delete_on_close && !raw.IsNull((*f).name) {
+            if p := CStr((*f).name) {
+                _ = core.IoRemove(io, p)
+            }
+        }
         DropInode((*f).inode)
-        _ = sys.Close((*f).handle)
         (*f).methods = raw.Null[IoMethods]()
     }
     return Ok
 }
 
-// FRead is xRead: n bytes at off, a short read zero-filled and reported
-// as SQLITE_IOERR_SHORT_READ, which the pager requires.
+// FRead is xRead: reads n bytes at off via core.IoRead; short reads are
+// zero-filled and reported as SQLITE_IOERR_SHORT_READ.
 FRead(f: *File, buf: *u8, n: i32, off: i64): i32 {
+    io := FileIo(f)
     var got := 0
     want := int(n)
     unsafe "f is open and buf holds n bytes" {
         for got < want {
-            r := sys.ReadSync((*f).handle, raw.SliceMut(raw.Offset(buf, got), want - got), off + i64(got))
+            r := core.IoRead(io, (*f).handle, raw.SliceMut(raw.Offset(buf, got), want - got), off + i64(got))
             if r.err != core.SysErr.None {
                 return IoErrRead
             }
@@ -507,77 +581,61 @@ FRead(f: *File, buf: *u8, n: i32, off: i64): i32 {
     return Ok
 }
 
-// FWrite is xWrite: all n bytes at off (sys.WriteSync loops over short
-// writes and EINTR), SQLITE_FULL on a full disk as os_unix.c and os_win.c
-// report it, else SQLITE_IOERR_WRITE.
+// FWrite is xWrite: writes all n bytes at off via core.IoWrite.
 FWrite(f: *File, buf: *u8, n: i32, off: i64): i32 {
+    io := FileIo(f)
+    total := int(n)
     unsafe "f is open and buf holds n bytes" {
         if (*f).readonly {
             return IoErrWrite
         }
-        r := sys.WriteSync((*f).handle, raw.Slice(buf, int(n)), off)
-        if r.err == core.SysErr.NoSpace {
-            return Full
+        var done := 0
+        for done < total {
+            r := core.IoWrite(io, (*f).handle, raw.Slice(raw.Offset(buf, done), total - done), off + i64(done))
+            if r.err == core.SysErr.NoSpace {
+                return Full
+            }
+            if r.err != core.SysErr.None || r.value <= 0 {
+                return IoErrWrite
+            }
+            done += Trunc[int](r.value)
+        }
+    }
+    return Ok
+}
+
+// FTruncate is xTruncate: truncates the file via rt.FileTruncate(io, ...).
+FTruncate(f: *File, size: i64): i32 {
+    io := FileIo(f)
+    if size < 0 {
+        return IoErrTruncate
+    }
+    unsafe "f is open" {
+        if (*f).readonly {
+            return IoErrTruncate
+        }
+        r := rt.FileTruncate(io, (*f).handle, size)
+        if r.err != core.SysErr.None {
+            return IoErrTruncate
+        }
+    }
+    return Ok
+}
+
+// FSync is xSync: routes data-only syncs through rt.FileDataSync and full
+// syncs through core.IoSync, then syncs the parent directory once if dirsync.
+FSync(f: *File, flags: i32): i32 {
+    io := FileIo(f)
+    unsafe "f is open; its name lives until xClose" {
+        if (*f).readonly {
+            return Ok
+        }
+        r := if (flags & SyncDataOnly) != 0 {
+            rt.FileDataSync(io, (*f).handle)
+        } else {
+            core.IoSync(io, (*f).handle)
         }
         if r.err != core.SysErr.None {
-            return IoErrWrite
-        }
-    }
-    return Ok
-}
-
-// FTruncate is xTruncate. A size at or past the end is done already.
-// std.sys has no truncate yet, so:
-// - to zero, the file is opened once more create-truncate and closed,
-//   which empties it under the open handle (TRUNCATE journal mode's commit,
-//   and the rollback of a database's first transaction, whose journal
-//   holds no page 1 to restore);
-// - a shrink to a size above zero leaves the bytes past it in place and
-//   succeeds. For a database that is safe because sqlite reads it only up
-//   to the page count in its header (offset 28), which every sqlite since
-//   3.7.0 keeps valid, and the header is what a rollback restores (a file
-//   last written by an older sqlite, whose header count is not valid,
-//   would read the old bytes as pages: the module doc says so). For a
-//   journal it is safe because only the records its header counts, salted
-//   with that header's nonce, are played back.
-// Failing the shrink instead would make a ROLLBACK larger than the page
-// cache fail in playback and leave the journal hot and the database
-// unopenable.
-FTruncate(f: *File, size: i64): i32 {
-    unsafe "f is open; its name lives until xClose" {
-        r := sys.FileSize((*f).handle)
-        if r.err != core.SysErr.None || size < 0 {
-            return IoErrTruncate
-        }
-        if r.value <= size {
-            return Ok
-        }
-        if (*f).readonly {
-            return IoErrTruncate
-        }
-        if size == 0 {
-            p := CStr((*f).name) else {
-                return IoErrTruncate
-            }
-            t := sys.OpenFile(p, 1, false)
-            if t.err != core.SysErr.None {
-                return IoErrTruncate
-            }
-            _ = sys.Close(Trunc[uint](t.value))
-        }
-    }
-    return Ok
-}
-
-// FSync is xSync: FlushFileBuffers or fsync, whatever the flags; then,
-// once after a journal was created on Linux, its directory, as os_unix.c's
-// unixSync (which ignores a failure of that directory sync).
-FSync(f: *File, flags: i32): i32 {
-    unsafe "f is open; its name lives until xClose" {
-        if (*f).readonly {
-            return Ok
-        }
-        if sys.SyncFile((*f).handle).err != core.SysErr.None {
             return IoErrFsync
         }
         if (*f).dirsync {
@@ -585,16 +643,17 @@ FSync(f: *File, flags: i32): i32 {
             p := CStr((*f).name) else {
                 return Ok
             }
-            _ = SyncParent(p)
+            _ = SyncParent(io, p)
         }
     }
     return Ok
 }
 
-// FFileSize is xFileSize.
+// FFileSize is xFileSize via core.IoSize(io, ...).
 FFileSize(f: *File, out: *i64): i32 {
+    io := FileIo(f)
     unsafe "f is open and out is sqlite's" {
-        r := sys.FileSize((*f).handle)
+        r := core.IoSize(io, (*f).handle)
         if r.err != core.SysErr.None {
             return IoErrFstat
         }
@@ -603,48 +662,66 @@ FFileSize(f: *File, out: *i64): i32 {
     return Ok
 }
 
-// InodeName is the name stored after the record.
+// InodeName is the cleaned path bytes stored immediately after the Inode header.
 InodeName(n: *Inode): *u8 {
-    unsafe "the name follows the record in its block" {
+    unsafe "the name follows the record in its heap block" {
         return raw.Offset(raw.PtrCast[Inode, u8](n), SizeOf[Inode]())
     }
 }
 
-// FindInode returns the lock record of the name (len bytes at p, as
-// xFullPathname cleaned it) with one more reference, making it when no
-// connection has the name open; null when the heap is out of memory. A
-// linear search: a process has few database files open, and the search
-// runs once per open.
-FindInode(p: *u8, len: int): *Inode {
-    unsafe "the table is touched only under the process-wide lock; p holds len bytes" {
-        win := Target.os == core.Os.Windows
+// FindInode returns the Inode for (WorldKey(io), p[0..len]) with incremented
+// refcount, allocating a new record when absent; null on OOM.
+FindInode(io: Io, p: *u8, len: int): *Inode {
+    (table: wt, flags: wf) := WorldKey(io)
+    win := Target.os == core.Os.Windows && core.IsNative(io)
+    rt.Lock(&State.inodes_lock)
+    unsafe "State.inodes_lock is held; p holds len bytes" {
         var a := State.inodes.Load()
         for a != 0 {
             n := raw.FromAddr[Inode](a)
-            if SameName(raw.Slice(InodeName(n), (*n).len), raw.Slice(p, len), win) {
+            if (*n).world_table == wt && (*n).world_flags == wf && SameName(raw.Slice(InodeName(n), (*n).len), raw.Slice(p, len), win) {
                 (*n).refs = (*n).refs + 1
+                rt.Unlock(&State.inodes_lock)
                 return n
             }
             a = raw.Addr((*n).next)
         }
-        b := rt.HeapAlloc(SizeOf[Inode]() + len, 8)
+        b := rt.HeapAlloc(SizeOf[Inode]() + len, PtrAlign)
         if raw.IsNull(b) {
+            rt.Unlock(&State.inodes_lock)
             return raw.Null[Inode]()
         }
         n := raw.PtrCast[u8, Inode](b)
-        raw.Write(n, Inode(next: raw.FromAddr[Inode](State.inodes.Load()), refs: 1, shared: 0, level: NoLock, len: len))
+        raw.Write(n, Inode(
+            next: raw.FromAddr[Inode](State.inodes.Load()),
+            lock_word: 0,
+            refs: 1,
+            shared: 0,
+            level: NoLock,
+            world_table: wt,
+            world_flags: wf,
+            shm_refs: 0,
+            shm_count: 0,
+            shm_size: 0,
+            shm_regions: raw.Null[*u8](),
+            shm_locks: [0; ShmNLock],
+            len: len,
+        ))
         raw.Copy(InodeName(n), p, len)
         State.inodes.Store(raw.Addr(n))
+        rt.Unlock(&State.inodes_lock)
         return n
     }
 }
 
-// DropInode gives back one reference; the last one unlinks the record and
-// frees its block.
+// DropInode decrements n's reference count and frees n (and any remaining SHM
+// memory) when the last reference closes.
 DropInode(n: *Inode) {
-    unsafe "the table is touched only under the process-wide lock; n is in it" {
+    rt.Lock(&State.inodes_lock)
+    unsafe "State.inodes_lock is held; n is in the table" {
         (*n).refs = (*n).refs - 1
         if (*n).refs > 0 {
+            rt.Unlock(&State.inodes_lock)
             return
         }
         var a := State.inodes.Load()
@@ -657,30 +734,32 @@ DropInode(n: *Inode) {
                 } else {
                     (*prev).next = (*q).next
                 }
-                rt.HeapFree(raw.PtrCast[Inode, u8](q), SizeOf[Inode]() + (*q).len, 8)
+                FreeShmRegions(q)
+                rt.HeapFree(raw.PtrCast[Inode, u8](q), SizeOf[Inode]() + (*q).len, PtrAlign)
+                rt.Unlock(&State.inodes_lock)
                 return
             }
             prev = q
             a = raw.Addr((*q).next)
         }
     }
+    rt.Unlock(&State.inodes_lock)
 }
 
-// FLock is xLock, os_unix.c's unixLock over the lock table: a connection
-// whose lock differs from the record's strongest may take nothing past
-// SHARED, and nothing at all while another holds PENDING or more; a new
-// SHARED joins the readers; EXCLUSIVE, while other readers remain, takes
-// PENDING, so no new reader starts, and fails Busy until it is the only
-// reader. sqlite returns Busy to the caller, since no busy handler is set.
+// FLock is xLock, synchronized per Inode so concurrent connections on distinct
+// databases never contend and connections on the same database obey SQLite's
+// SHARED/RESERVED/PENDING/EXCLUSIVE protocol.
 FLock(f: *File, level: i32): i32 {
-    unsafe "f is open and the table is under the process-wide lock" {
+    unsafe "f is open" {
         cur := (*f).lock
         if cur >= level {
             return Ok
         }
         n := (*f).inode
+        rt.Lock(InodeLockWord(n))
         top := (*n).level
         if cur != top && (top >= PendingLock || level > SharedLock) {
+            rt.Unlock(InodeLockWord(n))
             return BusyCode
         }
         if level == SharedLock {
@@ -689,29 +768,31 @@ FLock(f: *File, level: i32): i32 {
             if top == NoLock {
                 (*n).level = SharedLock
             }
+            rt.Unlock(InodeLockWord(n))
             return Ok
         }
         if level == ExclusiveLock && (*n).shared > 1 {
             (*f).lock = PendingLock
             (*n).level = PendingLock
+            rt.Unlock(InodeLockWord(n))
             return BusyCode
         }
         (*f).lock = level
         (*n).level = level
+        rt.Unlock(InodeLockWord(n))
     }
     return Ok
 }
 
-// FUnlock is xUnlock, to SHARED or to none (os_unix.c's posixUnlock): from
-// above SHARED the record drops to SHARED; the last reader to leave clears
-// it.
+// FUnlock is xUnlock, synchronized per Inode.
 FUnlock(f: *File, level: i32): i32 {
-    unsafe "f is open and the table is under the process-wide lock" {
+    unsafe "f is open" {
         cur := (*f).lock
         if cur <= level {
             return Ok
         }
         n := (*f).inode
+        rt.Lock(InodeLockWord(n))
         if cur > SharedLock {
             (*n).level = SharedLock
         }
@@ -722,96 +803,145 @@ FUnlock(f: *File, level: i32): i32 {
             }
         }
         (*f).lock = level
+        rt.Unlock(InodeLockWord(n))
     }
     return Ok
 }
 
-// FCheckReservedLock is xCheckReservedLock: whether any connection holds
-// RESERVED or more, which tells sqlite a journal is live, not hot.
+// FCheckReservedLock is xCheckReservedLock, synchronized per Inode.
 FCheckReservedLock(f: *File, out: *i32): i32 {
-    unsafe "f is open and out is sqlite's; under the process-wide lock" {
+    unsafe "f is open and out is sqlite's" {
+        n := (*f).inode
+        rt.Lock(InodeLockWord(n))
         var v: i32 = 0
-        if (*(*f).inode).level > SharedLock {
+        if (*n).level > SharedLock {
             v = 1
         }
+        rt.Unlock(InodeLockWord(n))
         raw.Write(out, v)
     }
     return Ok
 }
 
-// FFileControl knows no opcode.
+// FFileControl handles lock state and move-check queries; unknown opcodes are
+// SQLITE_NOTFOUND as SQLite requires.
 FFileControl(f: *File, op: i32, arg: *void): i32 {
+    if op == FcntlLockState && !raw.IsNull(arg) {
+        unsafe "arg points to an i32 for SQLITE_FCNTL_LOCKSTATE" {
+            raw.Write(raw.PtrCast[void, i32](arg), (*f).lock)
+        }
+        return Ok
+    }
+    if op == FcntlHasMoved && !raw.IsNull(arg) {
+        unsafe "arg points to an i32 for SQLITE_FCNTL_HAS_MOVED" {
+            raw.Write(raw.PtrCast[void, i32](arg), 0)
+        }
+        return Ok
+    }
     return NotFound
 }
 
 FSectorSize(f: *File): i32 {
-    return 4096
+    return SectorBytes
 }
 
 FDeviceCharacteristics(f: *File): i32 {
     return 0
 }
 
-// The VFS block: the Vfs, then the IoMethods, then the name "mk". It is
-// made once by sqlite3_os_init and lives until sqlite3_os_end.
+// The VFS block: Vfs, IoMethods, and the name "mk".
 struct VfsState {
     block: raw.Atomic[uint]
+    inodes_lock: raw.Atomic[u32]
     inodes: raw.Atomic[uint]
 }
 
-var State: VfsState = VfsState(block: raw.Atomic[uint].New(0), inodes: raw.Atomic[uint].New(0))
+var State: VfsState = VfsState(
+    block: raw.Atomic[uint].New(0),
+    inodes_lock: raw.Atomic[u32].New(0),
+    inodes: raw.Atomic[uint].New(0),
+)
 
 // VfsBytes is the block's size: the two tables and an 8-byte name slot.
 VfsBytes(): int {
-    return SizeOf[Vfs]() + SizeOf[IoMethods]() + 8
+    return SizeOf[Vfs]() + SizeOf[IoMethods]() + VfsNameBytes
 }
 
 /// sqlite's OS start-up hook, called by C name from sqlite3_initialize in
-/// a build with SQLITE_OS_OTHER: it registers std's file layer, the "mk"
-/// VFS, as sqlite's default. It returns SQLITE_NOMEM when the VFS's memory
-/// cannot be allocated, and SQLITE_MISUSE when std's tables do not have
-/// the sizes sqlite's C headers give them, which is a bug in std. sqlite
-/// calls it once, under no mutex (the build has SQLITE_THREADSAFE=0), and
-/// std.db.sqlite's process-wide lock keeps it from running twice at
-/// once. O(1). Programs do not call it.
+/// a build with SQLITE_OS_OTHER: it registers std's Io-routed version-2
+/// "mk" VFS (with WAL shared memory support) as sqlite's default. Returns
+/// SQLITE_NOMEM on allocation failure and SQLITE_MISUSE if the Mk table
+/// layouts do not match SQLite's C headers. O(1). Programs do not call it.
 export extern sqlite3_os_init(): i32 {
     if State.block.Load() != 0 {
         return Ok
     }
-    // The Mk tables must have C's sizes (168 and 152 bytes on 64-bit
-    // targets); a mismatch is a layout bug, refused as SQLITE_MISUSE.
     if SizeOf[Vfs]() != SizeOf[sqlite3.Sqlite3Vfs]() || SizeOf[IoMethods]() != SizeOf[sqlite3.Sqlite3IoMethods]() {
         return MisuseCode
     }
-    p := rt.HeapAlloc(VfsBytes(), 8)
+    p := rt.HeapAlloc(VfsBytes(), PtrAlign)
     unsafe "p is a fresh block of VfsBytes() bytes, 8-aligned" {
         if raw.IsNull(p) {
             return NoMem
         }
         m := raw.PtrCast[u8, IoMethods](raw.Offset(p, SizeOf[Vfs]()))
         name := raw.Offset(p, SizeOf[Vfs]() + SizeOf[IoMethods]())
-        raw.Write(name, 109)
-        raw.Write(raw.Offset(name, 1), 107)
+        raw.Write(name, AsciiM)
+        raw.Write(raw.Offset(name, 1), AsciiK)
         raw.Write(raw.Offset(name, 2), 0)
-        raw.Write(m, IoMethods(version: 1, close: FClose, read: FRead, write: FWrite, truncate: FTruncate, sync: FSync,
-            file_size: FFileSize, lock: FLock, unlock: FUnlock, check_reserved_lock: FCheckReservedLock,
-            file_control: FFileControl, sector_size: FSectorSize, device_characteristics: FDeviceCharacteristics,
-            shm_map: none, shm_lock: none, shm_barrier: none, shm_unmap: none, fetch: none, unfetch: none))
+        raw.Write(m, IoMethods(
+            version: IoMethodsVersion,
+            close: FClose,
+            read: FRead,
+            write: FWrite,
+            truncate: FTruncate,
+            sync: FSync,
+            file_size: FFileSize,
+            lock: FLock,
+            unlock: FUnlock,
+            check_reserved_lock: FCheckReservedLock,
+            file_control: FFileControl,
+            sector_size: FSectorSize,
+            device_characteristics: FDeviceCharacteristics,
+            shm_map: some(FShmMap),
+            shm_lock: some(FShmLock),
+            shm_barrier: some(FShmBarrier),
+            shm_unmap: some(FShmUnmap),
+            fetch: none,
+            unfetch: none,
+        ))
         v := raw.PtrCast[u8, Vfs](p)
-        raw.Write(v, Vfs(version: 2, sz_os_file: Trunc[i32](SizeOf[File]()), mx_pathname: MaxPath, next: raw.Null[Vfs](),
-            name: name, app_data: m, open: VOpen, delete: VDelete, access: VAccess, full_pathname: VFullPathname,
-            dl_open: none, dl_error: none, dl_sym: none, dl_close: none, randomness: VRandomness, sleep: VSleep,
-            current_time: VCurrentTime, get_last_error: VGetLastError, current_time_int64: VCurrentTimeInt64,
-            set_system_call: none, get_system_call: none, next_system_call: none))
+        raw.Write(v, Vfs(
+            version: VfsVersion,
+            sz_os_file: Trunc[i32](SizeOf[File]()),
+            mx_pathname: MaxPath,
+            next: raw.Null[Vfs](),
+            name: name,
+            app_data: m,
+            open: VOpen,
+            delete: VDelete,
+            access: VAccess,
+            full_pathname: VFullPathname,
+            dl_open: none,
+            dl_error: none,
+            dl_sym: none,
+            dl_close: none,
+            randomness: VRandomness,
+            sleep: VSleep,
+            current_time: VCurrentTime,
+            get_last_error: VGetLastError,
+            current_time_int64: VCurrentTimeInt64,
+            set_system_call: none,
+            get_system_call: none,
+            next_system_call: none,
+        ))
         State.block.Store(raw.Addr(p))
         return sqlite3.sqlite3_vfs_register(raw.PtrCast[Vfs, sqlite3.Sqlite3Vfs](v), 1)
     }
 }
 
-/// sqlite's OS shut-down hook, the pair of sqlite3_os_init. It does
-/// nothing: the VFS stays registered and allocated, since std.db.sqlite
-/// never calls sqlite3_shutdown, and a later sqlite3_initialize would
-/// register it again. O(1). Programs do not call it.
+/// sqlite's OS shut-down hook, the pair of sqlite3_os_init. The VFS stays
+/// registered for the life of the process. O(1). Programs do not call it.
 export extern sqlite3_os_end(): i32 {
     return Ok
 }

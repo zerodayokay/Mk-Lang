@@ -1,6 +1,6 @@
 # std.db.sqlite
 
-`std.db.sqlite` is an embedded SQL database: SQLite's own C source, compiled into your program, behind a small safe API of linear handles and one error set. Reach for it when a program needs tables, queries and transactions in a single file, without a database server. For a plain key-value file, `std.fs` may be enough.
+`std.db.sqlite` is an embedded SQL database: SQLite's own C source, compiled into your program, behind a safe API of linear handles, concurrent WAL pooling, full SQLite value types, and one error set. Reach for it when a program needs tables, queries and ACID transactions in a single file, without a database server. For a plain key-value file, `std.fs` may be enough.
 
 Read the [library guide](README.md) first.
 
@@ -15,8 +15,8 @@ import std.db.sqlite
 - [The package manifest](#the-package-manifest)
 - [Connections and statements](#connections-and-statements)
 - [Errors](#errors)
-- [Files, locks and processes](#files-locks-and-processes)
-- [Tasks and cancellation](#tasks-and-cancellation)
+- [Files, locks and simulation](#files-locks-and-simulation)
+- [Concurrency, WAL and pooling](#concurrency-wal-and-pooling)
 - [Memory and cost](#memory-and-cost)
 - [Examples](#examples): [create a table and query it](#create-a-table-and-query-it), [handle a constraint failure](#handle-a-constraint-failure), [keep rows past the statement](#keep-rows-past-the-statement), [two connections to one file](#two-connections-to-one-file)
 - [API](#api)
@@ -26,13 +26,16 @@ import std.db.sqlite
 | Task | Use |
 |---|---|
 | Open or create a database | `Open(a, io, path)`; `":memory:"` or `""` for one in memory |
+| Open a concurrent WAL pool | `WalPool.Open(h, a, io, path, &opts)`, `WalPool.Writer(io)`, `WalPool.Reader(io)` |
 | Run SQL that returns no rows | `Db.Exec(io, sql)`, one or more statements |
+| Transactions and WAL setup | `Db.Begin`, `Db.BeginImmediate`, `Db.Commit`, `Db.Rollback`, `Db.SetBusyTimeout`, `Db.EnableWal` |
 | Prepare a statement | `Db.Prepare(a, io, sql)`, for the first statement of `sql`; it returns a `Stmt` |
-| Bind parameters `?1`, `?2`, ... | `Stmt.BindInt(i, v)`, `Stmt.BindText(i, s)` |
+| Bind parameters `?1`, `?2`, ... | `Stmt.BindNull`, `Stmt.BindInt`, `Stmt.BindFloat`, `Stmt.BindText`, `Stmt.BindBlob`, `Stmt.ClearBindings` |
 | Step through rows | `Stmt.Step(io)`: `true` with a row, `false` when done |
-| Read a column | `Stmt.Int(col)`, `Stmt.Str(col)` |
+| Read columns and metadata | `Stmt.Int`, `Stmt.Float`, `Stmt.Str`, `Stmt.Blob`, `Stmt.IsNull`, `Stmt.ColumnCount`, `Stmt.ColumnName`, `Stmt.ColumnType` |
+| Mutation results | `Db.Changes()`, `Db.LastInsertRowId()` |
 | Run a statement again | `Stmt.Reset()` |
-| End a statement or a connection | `Stmt.Close()`, `Db.Close()` |
+| End handles | `Stmt.Close()`, `Db.Close()`, `WalConn.Release()`, `WalPool.Close()` |
 
 ## The package manifest
 
@@ -45,7 +48,7 @@ const Package = pkg.Package(
     mk: "0.1",
     bins: [pkg.Bin(name: "shop", root: "src", subsystem: "console")],
     c_sources: [
-        pkg.CSource(path: "lib/sqlite3.c", flags: ["-DSQLITE_OS_OTHER=1", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOCALTIME", "-DSQLITE_DEFAULT_MEMSTATUS=0", "-DSQLITE_TEMP_STORE=3", "-DSQLITE_WITHOUT_MSIZE", "-DSQLITE_DISABLE_INTRINSIC", "-DSQLITE_OMIT_SEH"]),
+        pkg.CSource(path: "lib/sqlite3.c", flags: ["-DSQLITE_OS_OTHER=1", "-DSQLITE_THREADSAFE=2", "-DSQLITE_OMIT_LOCALTIME", "-DSQLITE_DEFAULT_MEMSTATUS=0", "-DSQLITE_TEMP_STORE=3", "-DSQLITE_WITHOUT_MSIZE", "-DSQLITE_DISABLE_INTRINSIC", "-DSQLITE_OMIT_SEH"]),
     ],
     c_imports: [
         pkg.CImport(name: "sqlite3", headers: ["lib/sqlite3.h"], defines: [], macros: [], vendor: false),
@@ -54,7 +57,8 @@ const Package = pkg.Package(
 ```
 
 - Put `sqlite3.c` and `sqlite3.h` from SQLite's amalgamation download in `lib/`. Mk does not ship them.
-- `SQLITE_OS_OTHER` leaves the file layer to the embedder: the module supplies its own, which works through std's system layer instead of a C runtime. `SQLITE_THREADSAFE=0` builds SQLite without mutexes; the module locks for it.
+- `SQLITE_OS_OTHER=1` leaves the OS layer to `std.db.sqlite`, which registers a version-2 `Io`-routed VFS (`"mk"`) with WAL shared-memory support.
+- `SQLITE_THREADSAFE=2` builds SQLite in multi-thread mode so distinct connections run concurrently across blocking threads with Mk's mutex callbacks guarding SQLite's global state. Packages still compiled with `-DSQLITE_THREADSAFE=0` continue to work safely by automatically falling back to a process-wide lock.
 - The last three flags matter on Windows and do no harm elsewhere. Add `-DSQLITE_MALLOCSIZE=malloc_usable_size` to save sqlite's 8-byte size prefix on every allocation.
 - [Packages](../packages.md#2-the-manifest) describes the manifest, and the reference the [C sources](../reference.md#c-sources-and-assembly-files) and [C imports](../reference.md#c-imports).
 
@@ -64,11 +68,10 @@ A `Db` is an open connection, and a `Stmt` one prepared statement of it. Both ar
 
 - A `Stmt` borrows its `Db` and the arena given to `Prepare`, so the compiler keeps the `Db` open while a statement lives. Close statements before their connection; deferred closes run in that order.
 - `Stmt.Step` runs the statement to its next row. For a statement with no result rows, such as an `insert`, the first `Step` runs it and returns `false`.
-- `Stmt.Reset` rewinds a statement to run again, with its bindings kept.
-- Parameters count from 1 and columns from 0. `BindText` copies the text, so the string need not outlive the statement.
-- `Stmt.Str` returns sqlite's own bytes, which stay valid until the next `Step`, `Reset` or `Close`. The compiler enforces this: the result borrows the `Stmt`; `Step` and `Reset` take it `mut` and `Close` ends it. Copy the text into an arena (`a.Dup(st.Str(i))`) to keep it.
-- A NULL, a column past the end, or a call with no current row reads as `0` from `Int` and `""` from `Str`. So does text that is not UTF-8 in `Str`; read such a column with SQL's `length()` or `cast(x as blob)`.
-- Only integers and text bind and read. A REAL column reads through `Int` as sqlite converts it (2.7 reads as 2). Select `x is null` as a column of its own to tell NULL from 0 or `""`, and read a float through `Str`, which gives its text.
+- `Stmt.Reset` rewinds a statement to run again, with its bindings kept. Call `Stmt.ClearBindings` to reset all bound parameters back to SQL `NULL`.
+- Parameters count from 1 and columns from 0. `BindText` and `BindBlob` copy their bytes into SQLite, so the inputs need not outlive the statement. Empty strings and empty byte slices bind as empty `TEXT` (`""`) and empty `BLOB` (`X''`), distinct from `NULL`.
+- `Stmt.Str`, `Stmt.Blob`, and `Stmt.ColumnName` return sqlite's own bytes, which stay valid until the next `Step`, `Reset` or `Close`. The compiler enforces this: the result borrows the `Stmt`; `Step` and `Reset` take it `mut` and `Close` ends it. Copy into an arena (`a.Dup(st.Str(i))`) to keep them longer.
+- Check `Stmt.ColumnType(col)` (`ValueKind`) or `Stmt.IsNull(col)` before converting when a column may hold `NULL` or mixed types. A `NULL`, a column past the end, or a call with no current row reads as `0` from `Int`, `0.0` from `Float`, `""` from `Str`, and an empty slice from `Blob`. Non-UTF-8 text reads as `""` from `Str` and its raw bytes from `Blob`.
 - `Db.Exec` runs every statement of its text in order and discards their rows. It stops at the first failure; the statements before it stay run.
 
 ## Errors
@@ -78,37 +81,38 @@ Every call that can fail fails with a member of `sqlite.Error`:
 | Member | Meaning |
 |---|---|
 | `Sqlite(code)` | Any sqlite failure without a member of its own, with sqlite's extended result code |
-| `Busy` | Another connection of this process holds a lock the call needs (`SQLITE_BUSY`); [retry in your own loop](#files-locks-and-processes) |
-| `Misuse` | The call broke sqlite's rules for its interface (`SQLITE_MISUSE`), or `Prepare` got no statement |
-| `OutOfMemory` | sqlite could not allocate (`SQLITE_NOMEM`) |
+| `Busy` | Another connection holds a lock the call needs (`SQLITE_BUSY`) past the connection's busy timeout |
+| `Misuse` | The call broke sqlite's rules for its interface (`SQLITE_MISUSE`), `Prepare` got no statement, or `WalPool.Open` was given `":memory:"` / `""` |
+| `OutOfMemory` | sqlite or Mk could not allocate (`SQLITE_NOMEM`) |
 | `Canceled` | The call's scope was cancelled (`SQLITE_INTERRUPT` maps here too) |
 
 `Sqlite(code)` holds the extended code. A second insert of a key in a `unique` column is `Sqlite(code: 2067)`, `SQLITE_CONSTRAINT_UNIQUE`, and a duplicate primary key is `Sqlite(code: 1555)`. The low byte, `code & 0xFF`, is the primary code: 19, `SQLITE_CONSTRAINT`, for both. A syntax error is `Sqlite(code: 1)`. `SQLITE_LOCKED` (6) is a `Sqlite` too, not `Busy`. It is a conflict inside one connection, such as a table dropped while one of its statements runs, and waiting does not clear it.
 
-`Open` fails with `Sqlite(code: 14)`, `SQLITE_CANTOPEN`, for a file it cannot open or a path that holds a NUL byte. Text over 2^31 - 2 bytes is `Sqlite(code: 18)`, `SQLITE_TOOBIG`, and a parameter index out of range `Sqlite(code: 25)`, `SQLITE_RANGE`. `sqlite.Error` is open, so a `match` on it outside std keeps a `_` arm.
+`Open` fails with `Sqlite(code: 14)`, `SQLITE_CANTOPEN`, for a file it cannot open or a path that holds a NUL byte. Text or blobs over 2^31 - 2 bytes are `Sqlite(code: 18)`, `SQLITE_TOOBIG`, and a parameter index out of range `Sqlite(code: 25)`, `SQLITE_RANGE`. `sqlite.Error` is open, so a `match` on it outside std keeps a `_` arm.
 
-## Files, locks and processes
+## Files, locks and simulation
+
+Every OS interaction in the `"mk"` VFS — file open, close, read, write, truncate, sync/data-sync, directory sync, size, delete, access, randomness, wall clock, sleep, file locks, and WAL shared memory — routes strictly through the active `Io`:
 
 - `Open` opens an existing file for reading and writing, and creates a missing one.
-- sqlite reads and writes the file through the OS, on the calling thread, never through the `Io` a call takes. That `Io` serves cancellation and the wait for the module's lock. Under a `Sim`'s `Io` the database file is still a real file: a C callback cannot suspend, so a simulated `Io` never reaches it.
-- Connections of one process on one file exclude each other with sqlite's usual locks, and see `Busy` while another holds a conflicting one. Paths that differ only in `.` elements or repeated separators name one file. So do, on Windows, paths that differ in separator style or ASCII letter case. A relative and an absolute spelling, a path through `..` and a link name different files.
-- Another process is not locked out. Use a database file from one process at a time.
-- A database that shrinks keeps its old size on disk.
-- There is no clock: `date('now')`, `current_timestamp` and the `'localtime'` modifier give NULL. Pass times in as parameters, from `std.time`.
-- There is no sleep: `PRAGMA busy_timeout` does not wait, and `Busy` comes back at once. Retry in your own loop, after the other connection ends its transaction.
+- Under `std.sim`, database files, rollback journals, WAL files, fsync barriers, randomness, clocks (`datetime('now')`, `unixepoch('now')`), and busy-timeout sleeps all run deterministically inside the simulated world without touching the host filesystem. Identical `Sim` seeds produce bit-identical database files, and `Sim.Restart()` cuts power to unsynced disk pages and resets WAL shared memory so SQLite exercises its real crash-recovery path on reopen.
+- Connections in the same world on one file exclude each other with SQLite's usual file locks and WAL shared-memory locks. Paths that differ only in `.` elements or repeated separators name one file; on native Windows, paths differing only in separator style or ASCII letter case also match.
+- Locking and WAL shared memory are in-process per world. Another OS process is not coordinated with this VFS, so open a database file from one process at a time.
+- `FTruncate` shrinks files on disk, `FSync` flushes file data (and parent directories on POSIX), `VCurrentTimeInt64` reads the `Io` wall clock in UTC, and `VSleep` honours `PRAGMA busy_timeout` / `Db.SetBusyTimeout`.
 
-## Tasks and cancellation
+## Concurrency, WAL and pooling
 
-The SQLite build has no mutexes, so the whole library, not one connection, is single-threaded. The module runs every C call, on every connection, under one process-wide lock. So a `&Db` may be shared between tasks (`Db` is `Send` and `Share`), and calls run one at a time.
+When SQLite is compiled with `-DSQLITE_THREADSAFE=2`:
 
-- A task that waits for the lock parks and holds no thread. The task that holds it keeps its thread for the length of one C call.
-- `Db.Exec` takes the lock once per statement, so another task may run between two of them.
-- `Open`, `Prepare`, `Exec` and `Step` take an `Io`. In a cancelled scope they fail with `Canceled` before they start, and a task parked on the lock leaves with `Canceled`. A statement that has started runs to its next row; a cancel does not interrupt it.
-- The binds, the column reads, `Reset` and both `Close`s are never cancelled. They wait for the lock through the `Io` their `Db` was opened with, or their `Stmt` prepared with.
+- Each `Db` owns its own per-connection lock, so distinct connections execute concurrently without a process-wide serialization bottleneck. A `&Db` remains `Send` and `Share`, with calls on the same `Db` serialized cleanly.
+- Blocking SQLite operations (`Open`, `Prepare`, `Exec`, `Step`, `Close`) run off Mk's M:N carrier threads via `runtime.Blocking`, keeping HTTP and network carriers responsive during disk I/O and checkpoints. Under `std.sim`, `runtime.Blocking` runs cooperatively inside the deterministic simulator.
+- `WalPool` manages one read-write WAL writer connection and `N` concurrent `query_only=ON` WAL reader connections over a single file database. Callers lease a linear `WalConn` with `WalPool.Writer(io)` or `WalPool.Reader(io)`, run statements on `conn.Db()`, and return the slot with `defer conn.Release()`.
+- `Open`, `Prepare`, `Exec`, `Step`, `WalPool.Open`, `WalPool.Writer`, and `WalPool.Reader` honour `Scope` cancellation before starting or while waiting on a lock or pool semaphore, failing with `Canceled`. A SQLite step that has already entered C runs to its next row before returning.
+- Parameter binds, column reads, metadata calls, `Reset`, `ClearBindings`, and `Close` are never cancelled and run synchronously.
 
 ## Memory and cost
 
-`Open` copies the path, with a NUL, into its arena `a`. `Prepare`'s arena is kept for the statement and borrowed while it lives. sqlite allocates connections, statements, bound text and its page cache through `std.libc`, outside your arenas, and frees them on `Close`. Every bind and column read is O(1) except `BindText` and `Str`, which are O(length). Temporary tables, large sorts and `VACUUM` work in memory (`SQLITE_TEMP_STORE=3`), never in a temporary file. The cost of `Step` and `Exec` is the cost of the SQL.
+`Open` copies the path, with a NUL, into its arena `a`. `Prepare`'s arena is kept for the statement and borrowed while it lives. SQLite allocates connections, statements, bound text/blobs and its page cache through `std.libc`, outside your arenas, and frees them on `Close`. Every bind and column read is O(1) except `BindText`, `BindBlob`, `Str`, and `Blob`, which are O(length). Temporary tables, large sorts and `VACUUM` work in memory (`SQLITE_TEMP_STORE=3`). `WalPool` allocates its pool state and reader connection list in the `Heap` passed to `WalPool.Open` and frees them on `WalPool.Close`.
 
 ## Examples
 
@@ -249,7 +253,7 @@ $ mk run
 ```
 
 - `from a` says the list borrows only the arena, so it outlives `st`.
-- A NULL title reads as `""`.
+- A NULL title reads as `""`; check `st.IsNull(1)` or `st.ColumnType(1)` to distinguish `NULL` from `""`.
 - `Exec` runs both statements of its text.
 
 ### Two connections to one file
@@ -310,7 +314,7 @@ r is busy while w holds its lock
 ```
 
 - `w` is closed with its transaction still open, so the insert is rolled back.
-- `Busy` is the answer between connections of one process. A second process opening `app.db` at the same time is not stopped, so do not share the file between processes.
+- In WAL mode (`Db.EnableWal` or `WalPool`), concurrent readers continue reading committed snapshots while a writer holds a transaction.
 
 ## API
 
@@ -322,9 +326,9 @@ Stability: Stable.
 export error Busy
 ```
 
-SQLITE_BUSY: another connection of this process holds a lock the call
-needs. The call may be retried once that connection ends its
-transaction.
+SQLITE_BUSY: another connection holds a lock the call needs past the
+connection's busy timeout. The call may be retried once that connection
+ends its transaction.
 
 ### `Db`
 
@@ -333,8 +337,41 @@ export linear struct Db
 ```
 
 An open connection to one database. It is linear: end it with Close.
-A &Db may be shared between tasks. Every call of this module, on any
-connection, takes one process-wide lock, so calls run one at a time.
+A `&Db` may be shared between tasks; calls on one connection serialize
+through its per-connection lock, while distinct connections execute
+concurrently on `runtime.Blocking` pool threads when SQLite is built
+with `SQLITE_THREADSAFE=2`.
+
+### `Db.Begin`
+
+```
+export Db.Begin(&self, io: Io): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Starts a deferred transaction (`BEGIN`).
+
+### `Db.BeginImmediate`
+
+```
+export Db.BeginImmediate(&self, io: Io): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Starts a write transaction (`BEGIN IMMEDIATE`), acquiring the write lock
+up front so WAL writers wait on the busy timeout instead of failing
+mid-transaction.
+
+### `Db.Changes`
+
+```
+export Db.Changes(&self): i64
+```
+
+Returns the number of rows modified by the most recent `INSERT`, `UPDATE`,
+or `DELETE` statement on this connection (`sqlite3_changes64`). O(1).
 
 ### `Db.Close`
 
@@ -342,9 +379,32 @@ connection, takes one process-wide lock, so calls run one at a time.
 export Db.Close(self)
 ```
 
-Closes the connection, and rolls back a transaction it left open. It
-cannot fail: no Stmt of the Db can still be open, since each borrows
-it. It waits for the process-wide lock and is not cancelled.
+Closes the connection on a blocking thread, rolling back any open
+transaction and checkpointing WAL if it is the last connection. It
+cannot fail: no `Stmt` of the `Db` can still be open, since each borrows
+it. Not cancelled.
+
+### `Db.Commit`
+
+```
+export Db.Commit(&self, io: Io): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Commits the active transaction (`COMMIT`).
+
+### `Db.EnableWal`
+
+```
+export Db.EnableWal(&self, io: Io, sync: SyncMode): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Configures the connection for Write-Ahead Logging: sets
+`PRAGMA journal_mode=WAL`, `PRAGMA synchronous=NORMAL|FULL`, and
+`PRAGMA foreign_keys=ON`.
 
 ### `Db.Exec`
 
@@ -354,10 +414,20 @@ export Db.Exec(&self, io: Io, sql: str): Error!void
 
 - Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
 
-Runs every statement of sql, discarding rows. Fails as Prepare and Step
-do, at the first statement that fails; the statements before it have
-run. The process-wide lock is taken once per statement, so another task
-may run between two. It allocates nothing in Mk.
+Runs every statement of `sql`, discarding rows. Fails as `Prepare` and
+`Step` do, at the first statement that fails; the statements before it
+have run. Runs off-carrier via `runtime.Blocking` and acquires the
+connection lock once per statement. It allocates nothing in Mk.
+
+### `Db.LastInsertRowId`
+
+```
+export Db.LastInsertRowId(&self): i64
+```
+
+Returns the rowid of the most recent successful `INSERT` into a rowid
+table on this connection, or `0` if none (`sqlite3_last_insert_rowid`).
+O(1).
 
 ### `Db.Prepare`
 
@@ -368,11 +438,43 @@ export Db.Prepare(&self, a: &Arena, io: Io, sql: str): Error!Stmt from self, a
 - Flows: The result borrows from self and a.
 - Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
 
-Compiles the first statement of sql. Fails with Misuse when sql holds
-no statement, Sqlite(18) (SQLITE_TOOBIG) past 2^31 - 2 bytes, Canceled
-in a cancelled scope, and with sqlite's code for a syntax or schema
-error. O(len(sql)) to parse. a is reserved for the statement's own
-copies; sqlite allocates the statement through std.libc.
+Compiles the first statement of `sql` off-carrier via `runtime.Blocking`.
+Fails with `Misuse` when `sql` holds no statement, `Sqlite(18)`
+(`SQLITE_TOOBIG`) past 2^31 - 2 bytes, `Canceled` in a cancelled scope,
+and with sqlite's code for a syntax or schema error. O(len(sql)) to parse.
+`a` is reserved for the statement's own copies; sqlite allocates the
+statement through `std.libc`.
+
+### `Db.Rollback`
+
+```
+export Db.Rollback(&self, io: Io): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Rolls back the active transaction (`ROLLBACK`).
+
+### `Db.SetBusyTimeout`
+
+```
+export Db.SetBusyTimeout(&self, io: Io, millis: i32): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Sets SQLite's built-in busy handler timeout in milliseconds
+(`sqlite3_busy_timeout`). Passing `0` or a negative value disables
+waiting so lock conflicts return `Busy` immediately.
+
+### `DefaultWalOptions`
+
+```
+export const DefaultWalOptions: WalOptions
+```
+
+Default `WalPool` configuration: `readers: 4`, `sync: SyncMode.Normal`,
+`busy_timeout_ms: 5000`, `foreign_keys: true`.
 
 ### `Error`
 
@@ -380,9 +482,9 @@ copies; sqlite allocates the statement through std.libc.
 export open type Error = Sqlite | Busy | Misuse | OutOfMemory | Canceled
 ```
 
-Every failure of this module. SQLITE_NOMEM is OutOfMemory and
-SQLITE_INTERRUPT is Canceled. The set is open, so a match on it outside
-std keeps a `_` arm.
+Every failure of this module. `SQLITE_NOMEM` is `OutOfMemory` and
+`SQLITE_INTERRUPT` is `Canceled`. The set is open, so a `match` on it
+outside std keeps a `_` arm.
 
 ### `Misuse`
 
@@ -390,8 +492,9 @@ std keeps a `_` arm.
 export error Misuse
 ```
 
-SQLITE_MISUSE: the call broke sqlite's rules for its interface, or
-Prepare was given no statement.
+SQLITE_MISUSE: the call broke sqlite's rules for its interface,
+`Prepare` was given no statement, or `WalPool.Open` was given an
+in-memory database path.
 
 ### `Open`
 
@@ -401,19 +504,13 @@ export Open(a: &Arena, io: Io, path: str): Error!Db
 
 - Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
 
-Opens the database file at path for reading and writing, and creates it
-when it is missing; "" or ":memory:" opens a database in memory. Fails
-with Sqlite(14) (SQLITE_CANTOPEN) for a path that holds a NUL byte or
-a file that cannot be opened, Canceled in a cancelled scope, and with
+Opens the database file at `path` for reading and writing, and creates it
+when it is missing; `""` or `":memory:"` opens a database in memory. Runs
+off-carrier via `runtime.Blocking`, and routes all file I/O, locking,
+WAL shared memory, randomness, clocks, and sleeps through `io`. Fails
+with `Sqlite(14)` (`SQLITE_CANTOPEN`) for a path that holds a NUL byte or
+a file that cannot be opened, `Canceled` in a cancelled scope, and with
 sqlite's code otherwise.
-
-sqlite reads and writes the file through the OS, on the calling
-thread, never through io: io serves cancellation and the wait for the
-process-wide lock, so under a simulated Io the database file is still
-a real file. Only connections of this process exclude each other;
-another process is not locked out, so use a database file from one
-process at a time. The path is copied with a NUL into a; sqlite
-allocates the connection through std.libc.
 
 ### `Sqlite`
 
@@ -421,13 +518,11 @@ allocates the connection through std.libc.
 export error Sqlite(code: i32)
 ```
 
-A sqlite failure, with sqlite's extended result code (sqlite3.h): a
-second insert of a key in a unique column is Sqlite(code: 2067),
-SQLITE_CONSTRAINT_UNIQUE. The low byte, code & 0xFF, is the primary
-code (19, SQLITE_CONSTRAINT). Every code without a member of its own is
-Sqlite, SQLITE_LOCKED (6) included: that is a conflict inside one
-connection, such as a table dropped while one of its statements runs,
-which waiting does not clear.
+A sqlite failure, with sqlite's extended result code (`sqlite3.h`): a
+second insert of a key in a `unique` column is `Sqlite(code: 2067)`,
+`SQLITE_CONSTRAINT_UNIQUE`. The low byte, `code & 0xFF`, is the primary
+code (`19`, `SQLITE_CONSTRAINT`). Every code without a member of its own
+is `Sqlite`, `SQLITE_LOCKED` (6) included.
 
 ### `Stmt`
 
@@ -435,9 +530,33 @@ which waiting does not clear.
 export linear view struct Stmt
 ```
 
-One prepared statement of a Db. It is linear: end it with Close. It
-borrows the Db and Prepare's arena, so the Db cannot be closed while
-the statement lives.
+One prepared statement of a `Db`. It is linear: end it with `Close`. It
+borrows the `Db` and `Prepare`'s arena, so the `Db` cannot be closed
+while the statement lives.
+
+### `Stmt.BindBlob`
+
+```
+export Stmt.BindBlob(mut self, i: int, data: []u8): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Binds parameter `i` (from 1) to a copy of `data`, so `data` need not
+outlive the statement. An empty slice binds an empty `BLOB` (`X''`), not
+`NULL`. Fails with `Sqlite(25)` (`SQLITE_RANGE`) for an `i` out of range
+and `Sqlite(18)` (`SQLITE_TOOBIG`) past 2^31 - 2 bytes. O(len(data)).
+
+### `Stmt.BindFloat`
+
+```
+export Stmt.BindFloat(mut self, i: int, v: f64): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Binds parameter `i` (from 1) to IEEE-754 double `v`. Fails with
+`Sqlite(25)` (`SQLITE_RANGE`) for an `i` out of range. O(1).
 
 ### `Stmt.BindInt`
 
@@ -447,9 +566,19 @@ export Stmt.BindInt(mut self, i: int, v: i64): Error!void
 
 - Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
 
-Binds parameter i (from 1, as ?1 in the SQL) to v. Fails with
-Sqlite(25) (SQLITE_RANGE) for an i out of range. O(1). It waits for
-the process-wide lock and is not cancelled.
+Binds parameter `i` (from 1, as `?1` in the SQL) to `v`. Fails with
+`Sqlite(25)` (`SQLITE_RANGE`) for an `i` out of range. O(1).
+
+### `Stmt.BindNull`
+
+```
+export Stmt.BindNull(mut self, i: int): Error!void
+```
+
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Binds parameter `i` (from 1) to SQL `NULL`. Fails with `Sqlite(25)`
+(`SQLITE_RANGE`) for an `i` out of range. O(1).
 
 ### `Stmt.BindText`
 
@@ -459,10 +588,31 @@ export Stmt.BindText(mut self, i: int, s: str): Error!void
 
 - Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
 
-Binds parameter i (from 1) to a copy of s, so s need not outlive the
-statement. Fails with Sqlite(25) for an i out of range and Sqlite(18)
-past 2^31 - 2 bytes. O(len(s)); sqlite copies s through std.libc. It
-waits for the process-wide lock and is not cancelled.
+Binds parameter `i` (from 1) to a copy of `s`, so `s` need not outlive
+the statement. An empty string binds `""`, not `NULL`. Fails with
+`Sqlite(25)` for an `i` out of range and `Sqlite(18)` past 2^31 - 2
+bytes. O(len(s)).
+
+### `Stmt.Blob`
+
+```
+export Stmt.Blob(&self, col: int): []u8 from self
+```
+
+- Flows: The result borrows from self.
+
+Column `col` (from 0) of the current row as raw bytes. The slice borrows
+SQLite's internal buffer and stays valid until the next `Step`, `Reset`,
+or `Close`. A `NULL`, out-of-range column, or call with no current row
+returns an empty slice. O(1).
+
+### `Stmt.ClearBindings`
+
+```
+export Stmt.ClearBindings(mut self)
+```
+
+Resets all bound parameters of the statement back to SQL `NULL`. O(n).
 
 ### `Stmt.Close`
 
@@ -470,7 +620,46 @@ waits for the process-wide lock and is not cancelled.
 export Stmt.Close(self)
 ```
 
-Finalizes the statement and ends its loan on the Db. It cannot fail.
+Finalizes the statement and ends its loan on the `Db`. It cannot fail.
+
+### `Stmt.ColumnCount`
+
+```
+export Stmt.ColumnCount(&self): int
+```
+
+Returns the number of columns in the statement's result set, or `0` for
+statements that return no rows. O(1).
+
+### `Stmt.ColumnName`
+
+```
+export Stmt.ColumnName(&self, col: int): str from self
+```
+
+- Flows: The result borrows from self.
+
+Returns the UTF-8 name of result column `col` (from 0), or `""` when
+`col` is out of range. The slice borrows the `Stmt` until `Close`. O(len).
+
+### `Stmt.ColumnType`
+
+```
+export Stmt.ColumnType(&self, col: int): ValueKind
+```
+
+Returns the dynamic SQLite storage class (`ValueKind`) of column `col`
+(from 0) on the current row, or `ValueKind.Null` when `col` is out of
+range or there is no current row. O(1).
+
+### `Stmt.Float`
+
+```
+export Stmt.Float(&self, col: int): f64
+```
+
+Column `col` (from 0) of the current row as an `f64`, as sqlite converts
+it; a `NULL`, out-of-range column, or no current row gives `0.0`. O(1).
 
 ### `Stmt.Int`
 
@@ -478,8 +667,17 @@ Finalizes the statement and ends its loan on the Db. It cannot fail.
 export Stmt.Int(&self, col: int): i64
 ```
 
-Column col (from 0) of the current row as an integer, as sqlite
-converts it; a NULL, a column past the end or no row gives 0. O(1).
+Column `col` (from 0) of the current row as an integer, as sqlite
+converts it; a `NULL`, a column past the end or no row gives `0`. O(1).
+
+### `Stmt.IsNull`
+
+```
+export Stmt.IsNull(&self, col: int): bool
+```
+
+Reports whether column `col` (from 0) of the current row is SQL `NULL`
+(or out of range / no current row). O(1).
 
 ### `Stmt.Reset`
 
@@ -498,11 +696,11 @@ export Stmt.Step(mut self, io: Io): Error!bool
 
 - Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
 
-Runs the statement to its next row: true with a row, false when done.
-Fails with Busy when another connection holds a lock it needs,
-Canceled in a cancelled scope or while it waits for the process-wide
-lock, and with sqlite's code otherwise. A statement that has started
-runs to its next row; a cancel does not interrupt it.
+Runs the statement to its next row off-carrier via `runtime.Blocking`:
+`true` with a row, `false` when done. Fails with `Busy` when another
+connection holds a lock past the busy timeout, `Canceled` in a cancelled
+scope or while waiting for the connection lock, and with sqlite's code
+otherwise.
 
 ### `Stmt.Str`
 
@@ -512,10 +710,144 @@ export Stmt.Str(&self, col: int): str from self
 
 - Flows: The result borrows from self.
 
-Column col (from 0) of the current row as text. The bytes are sqlite's
-and stay valid until the next Step, Reset or Close; the compiler
-enforces this, since the result borrows the Stmt; Step and Reset take
-it mut and Close ends it. Copy the text into an arena to keep it
-longer. A NULL, a column past the end, no row, or text that is not
-UTF-8 gives "": Str has no error to report bad UTF-8 with, so read
-such a column with SQL's length() or cast(x as blob). O(len).
+Column `col` (from 0) of the current row as text. The bytes are sqlite's
+and stay valid until the next `Step`, `Reset` or `Close`; the compiler
+enforces this, since the result borrows the `Stmt`. Copy the text into an
+arena to keep it longer. A `NULL`, a column past the end, no row, or text
+that is not UTF-8 gives `""` (use `Stmt.Blob` for arbitrary bytes). O(len).
+
+### `SyncMode`
+
+```
+export enum SyncMode {
+    Off
+    Normal
+    Full
+}
+```
+
+Durability level for `Db.EnableWal` and `WalOptions.sync`: `Off` sets
+`PRAGMA synchronous=OFF` (no fsyncs; fastest for ephemeral scratch DBs);
+`Normal` sets `PRAGMA synchronous=NORMAL` (fsync on WAL checkpoints);
+`Full` sets `PRAGMA synchronous=FULL` (fsync on every WAL transaction
+commit for strict power-loss durability).
+
+### `ValueKind`
+
+```
+export enum ValueKind {
+    Int
+    Float
+    Text
+    Blob
+    Null
+}
+```
+
+SQLite's five dynamic storage classes returned by `Stmt.ColumnType`.
+
+### `WalConn`
+
+```
+export linear view struct WalConn
+```
+
+A leased connection from a `WalPool` (either the writer or one of the
+concurrent readers). Linear: end the lease with `WalConn.Release()`.
+
+### `WalConn.Db`
+
+```
+export WalConn.Db(&self): &Db from self
+```
+
+- Flows: The result borrows from self.
+
+Returns a shared reference to the leased `Db` for preparing and
+executing statements.
+
+### `WalConn.Release`
+
+```
+export WalConn.Release(self)
+```
+
+Returns the leased connection to its `WalPool` and wakes a waiting task
+if any. Cannot fail.
+
+### `WalOptions`
+
+```
+export struct WalOptions {
+    export readers: int
+    export sync: SyncMode
+    export busy_timeout_ms: i32
+    export foreign_keys: bool
+}
+```
+
+Configuration for `WalPool.Open`:
+
+- `readers`: number of concurrent read-only connections (clamped to `[1, 64]`).
+- `sync`: `SyncMode.Normal` or `SyncMode.Full`.
+- `busy_timeout_ms`: SQLite busy timeout on every pooled connection.
+- `foreign_keys`: whether to execute `PRAGMA foreign_keys=ON` on every connection.
+
+### `WalPool`
+
+```
+export linear mut view struct WalPool
+```
+
+A concurrent WAL connection pool over one file-backed SQLite database,
+owning one read-write writer connection and `N` concurrent
+`query_only=ON` reader connections. Linear: close with `WalPool.Close()`.
+A `&WalPool` is `Send` and `Share`.
+
+### `WalPool.Close`
+
+```
+export WalPool.Close(self)
+```
+
+Closes every reader connection, closes the writer connection, and frees
+the pool's heap state. Cannot fail; all `WalConn` leases must be
+released first.
+
+### `WalPool.Open`
+
+```
+export WalPool.Open(h: &Heap, a: &Arena, io: Io, path: str, o: &WalOptions): Error!WalPool from h
+```
+
+- Flows: The result borrows from h.
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Opens one read-write WAL writer and `o.readers` concurrent read-only
+connections (`PRAGMA query_only=ON`) to `path`. Fails with `Misuse` for
+in-memory paths (`""` or `":memory:"`).
+
+### `WalPool.Reader`
+
+```
+export WalPool.Reader(&self, io: Io): Error!WalConn from self
+```
+
+- Flows: The result borrows from self.
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Leases one free read-only WAL connection, parking on `io` if all reader
+slots are busy and failing with `Canceled` if `io`'s scope is cancelled.
+
+### `WalPool.Writer`
+
+```
+export WalPool.Writer(&self, io: Io): Error!WalConn from self
+```
+
+- Flows: The result borrows from self.
+- Errors: Error (Canceled, OutOfMemory, Busy, Misuse, Sqlite(code: i32))
+
+Leases the single read-write WAL writer connection, parking on `io`
+while another task holds the writer and failing with `Canceled` if
+`io`'s scope is cancelled.

@@ -673,7 +673,7 @@ SimSleep(io: Io, nanos: i64): core.IoResult {
             }
             return Dead()
         }
-    } else if nanos > 0 && MainWaits(&*w) {
+    } else if nanos > 0 && MainWaits(&*w) && !raw.IsNull(task.Current()) {
         due := ClockAfter(&*w, nanos)
         if MainWait(io, mut e, due) != core.SysErr.None {
             r = Dead()

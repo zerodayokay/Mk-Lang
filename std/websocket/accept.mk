@@ -2,8 +2,8 @@
 // handler took the connection (http.Taken); the checks and the 101 reply of
 // RFC 6455's server-side handshake (section 4.2) live here.
 //
-// What: Accept, and its helpers Switch, SwitchHead, Refuse and the limits
-// SwitchFixed and ProtocolMax.
+// What: Accept, AcceptWith, and their helpers Switch, SwitchHead, Refuse and
+// the limits SwitchFixed and ProtocolMax.
 //
 // How: CheckRequest checks the request; a refusal is answered with 400, 403
 // or 426 (the last naming version 13, section 4.4) and leaves the Taken with
@@ -39,6 +39,16 @@ import std.net
 /// fields times protocols); allocates the connection's state (about 33
 /// KiB) and the chosen name on h.
 export Accept(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, const allow: fn(origin: str): bool): Error!Conn from h, t {
+    return try AcceptWith(h, io, req, t, protocols, DefaultOptions, allow)
+}
+
+/// Accepts the WebSocket handshake of req on the server side like Accept,
+/// applying opts' frame_bytes, message_bytes, pending_pongs and close limits
+/// to the resulting connection. The handshake enforces opts.frame_bytes and
+/// opts.message_bytes on incoming frame headers before allocating payload
+/// bytes. The Conn keeps h and t's connection, never opts or protocols.
+/// Errors, loans and cost are as for Accept.
+export AcceptWith(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, opts: Options, const allow: fn(origin: str): bool): Error!Conn from h, t {
     var status := 0
     key := CheckRequest(req, allow) else e {
         status = match e {
@@ -54,8 +64,7 @@ export Accept(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []
         fail Handshake(status: status)
     }
     chosen := Choose(req, protocols)
-    o := DefaultOptions
-    st := State.New(h, false, &o, t.rest)
+    st := State.New(h, false, &opts, t.rest)
     var b := Box[State].New(h.Alloc(), st) else e {
         st.Drop(h)
         fail e

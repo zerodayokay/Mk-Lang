@@ -18,15 +18,16 @@ import (
 	"testing"
 )
 
-// sqliteFlags are the CSource flags the amalgamation is built with: the four
-// that fit std.libc (no OS layer, no threads, no localtime, no memory
-// statistics), a memory temp store (the VFS makes no temporary files), the
-// three that keep the amalgamation off malloc.h and Windows.h under the msvc
-// triple, and SQLITE_MALLOCSIZE, which has sqlite ask std.libc's
-// malloc_usable_size for a block's size instead of keeping its own 8-byte
-// prefix. The C headers come from the driver, generated from std.libc.
+// sqliteFlags are the CSource flags the amalgamation is built with: no built-in
+// OS layer (std.db.sqlite supplies its Io-routed VFS), multi-thread mode
+// (SQLITE_THREADSAFE=2 with Mk's mutex callbacks), no localtime, no memory
+// statistics, a memory temp store, the three flags that keep the amalgamation
+// off malloc.h and Windows.h under the msvc triple, and SQLITE_MALLOCSIZE,
+// which has sqlite ask std.libc's malloc_usable_size for a block's size
+// instead of keeping its own 8-byte prefix. The C headers come from the driver,
+// generated from std.libc.
 var sqliteFlags = []string{
-	"-DSQLITE_OS_OTHER=1", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOCALTIME",
+	"-DSQLITE_OS_OTHER=1", "-DSQLITE_THREADSAFE=2", "-DSQLITE_OMIT_LOCALTIME",
 	"-DSQLITE_DEFAULT_MEMSTATUS=0", "-DSQLITE_TEMP_STORE=3", "-DSQLITE_WITHOUT_MSIZE",
 	"-DSQLITE_DISABLE_INTRINSIC", "-DSQLITE_OMIT_SEH", "-DSQLITE_MALLOCSIZE=malloc_usable_size",
 }

@@ -339,6 +339,22 @@ part of the reply may have been sent: abandon t. O(the request's
 fields times protocols); allocates the connection's state (about 33
 KiB) and the chosen name on h.
 
+### `AcceptWith`
+
+```
+export AcceptWith(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, opts: Options, const allow: fn(origin: str): bool): Error!Conn from h, t
+```
+
+- Flows: The result borrows from h and t.
+- Errors: Error (Canceled, Closed, OutOfMemory, http.NoSecureTransport, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut, Handshake(status: int), PeerClosed(code: u16), Protocol(code: u16), TooLarge)
+
+Accepts the WebSocket handshake of req on the server side like Accept,
+applying opts' frame_bytes, message_bytes, pending_pongs and close limits
+to the resulting connection. The handshake enforces opts.frame_bytes and
+opts.message_bytes on incoming frame headers before allocating payload
+bytes. The Conn keeps h and t's connection, never opts or protocols.
+Errors, loans and cost are as for Accept.
+
 ### `Conn`
 
 ```
@@ -395,9 +411,18 @@ export Conn.Ping(&self, io: Io, data: []u8): Error!void
 - Errors: Error (Canceled, Closed, OutOfMemory, http.NoSecureTransport, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut, Handshake(status: int), PeerClosed(code: u16), Protocol(code: u16), TooLarge)
 
 Sends a Ping with data, at most 125 bytes (TooLarge otherwise, which
-sends nothing). Recv reads the peer's Pong and drops it. Errors, and
-what an interrupted write does, as for Send. O(data); allocates
-nothing.
+sends nothing). Recv reads the peer's Pong and increments PongCount.
+Errors, and what an interrupted write does, as for Send. O(data);
+allocates nothing.
+
+### `Conn.PongCount`
+
+```
+export Conn.PongCount(&self): u64
+```
+
+Returns the number of Pong control frames received on this connection.
+O(1); allocates nothing.
 
 ### `Conn.Protocol`
 

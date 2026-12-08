@@ -12029,12 +12029,12 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.dyn` | `Ref SharedRef` |
 | `std.dyn.erased` | `Key` |
 | `std.sim` | `Sim Op Fault NetFaults Recorder Replayer` |
-| `std.db.sqlite` | `Open Db Stmt Error` |
+| `std.db.sqlite` | `Open Db Stmt ValueKind SyncMode WalOptions DefaultWalOptions WalPool WalConn Error` |
 | `std.big` | `Int FromI64 FromBytes FromWords Parse Error` |
 | `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
 | `std.encoding.cjk` | `Lookup Gb18030 Gbk Big5 EucJp Iso2022Jp ShiftJis EucKr`, the multi-byte encodings, linked only into a binary that names them |
 | `std.url` | `Parse Url Host Part ParseQuery FormatQuery DomainToAscii DomainToUnicode Error` |
-| `std.websocket` | `Accept Dial Conn Options DefaultOptions Kind Message Error` |
+| `std.websocket` | `Accept AcceptWith Dial Conn Options DefaultOptions Kind Message Error` |
 | `std.term` | `Open IsTerminal UseColor Term Std Event Key Mods Style Color Sanitize MoveTo Clear AltScreen ShowCursor BracketedPaste MouseCapture KittyKeys Error` |
 | `std.x509` | `Parse ParsePem Certificate Pool SystemRoots SystemPool Verify Error`, Experimental |
 | `std.tls` | `Client Server Connector Acceptor Conn Config DefaultConfig Identity Session TicketKey Version Error`, Experimental |
@@ -12078,7 +12078,7 @@ The listing leaves out these constants, since their values are std's:
 |---|---|
 | `std.fs` | `DefaultOptions`, `ReadOnly` (the same), `ReadWrite`, `CreateNew`, `Append`, all `fs.Options` |
 | `std.net`, `std.proc` | `net.DefaultListenOptions`, `proc.DefaultCommand` |
-| `std.http`, `std.websocket`, `std.tls`, `std.csv` | `http.DefaultClientLimits`, `http.DefaultServerOptions`, `websocket.DefaultOptions`, `tls.DefaultConfig`, `csv.DefaultOptions` |
+| `std.http`, `std.websocket`, `std.tls`, `std.csv`, `std.db.sqlite` | `http.DefaultClientLimits`, `http.DefaultServerOptions`, `websocket.DefaultOptions`, `tls.DefaultConfig`, `csv.DefaultOptions`, `sqlite.DefaultWalOptions` |
 | `std.math` | `Pi`, `E`, `Ln2`, `Sqrt2`, `Inf`, `Nan`, all `f64` |
 | `std.encoding` | `Base64`, `Base64Url`, `Base64Raw`, `Base64UrlRaw`, `Base64Forgiving` of `encoding.Alphabet` |
 | `std.encoding` | `Utf8`, `Utf16Le`, `Utf16Be`, `Replacement`, `XUserDefined` and one per WHATWG single-byte encoding, of `encoding.Encoding` |
@@ -14158,7 +14158,7 @@ struct NetFaults {
     export stream_buffer: int
 }
 
-// std.db.sqlite. Db, Stmt and Error below are sqlite.Db, sqlite.Stmt and sqlite.Error
+// std.db.sqlite. Db, Stmt, ValueKind, SyncMode, WalOptions, WalPool, WalConn and Error below are sqlite.*
 error Sqlite(code: i32)
 error Busy
 error Misuse
@@ -14166,14 +14166,59 @@ type Error = Sqlite | Busy | Misuse | OutOfMemory | Canceled
 sqlite.Open(a: &Arena, io: Io, path: str): sqlite.Error!Db
 Db.Prepare(&self, a: &Arena, io: Io, sql: str): sqlite.Error!Stmt from self, a
 Db.Exec(&self, io: Io, sql: str): sqlite.Error!void
+Db.Begin(&self, io: Io): sqlite.Error!void
+Db.BeginImmediate(&self, io: Io): sqlite.Error!void
+Db.Commit(&self, io: Io): sqlite.Error!void
+Db.Rollback(&self, io: Io): sqlite.Error!void
+Db.SetBusyTimeout(&self, io: Io, millis: i32): sqlite.Error!void
+Db.EnableWal(&self, io: Io, sync: SyncMode): sqlite.Error!void
+Db.Changes(&self): i64
+Db.LastInsertRowId(&self): i64
 Db.Close(self)
+Stmt.BindNull(mut self, i: int): sqlite.Error!void
 Stmt.BindInt(mut self, i: int, v: i64): sqlite.Error!void
+Stmt.BindFloat(mut self, i: int, v: f64): sqlite.Error!void
 Stmt.BindText(mut self, i: int, s: str): sqlite.Error!void
+Stmt.BindBlob(mut self, i: int, data: []u8): sqlite.Error!void
+Stmt.ClearBindings(mut self)
 Stmt.Step(mut self, io: Io): sqlite.Error!bool
+Stmt.ColumnCount(&self): int
+Stmt.ColumnName(&self, col: int): str from self
+Stmt.ColumnType(&self, col: int): ValueKind
+Stmt.IsNull(&self, col: int): bool
 Stmt.Int(&self, col: int): i64
+Stmt.Float(&self, col: int): f64
 Stmt.Str(&self, col: int): str from self
+Stmt.Blob(&self, col: int): []u8 from self
 Stmt.Reset(mut self)
 Stmt.Close(self)
+WalPool.Open(h: &Heap, a: &Arena, io: Io, path: str, o: &WalOptions): sqlite.Error!WalPool from h
+WalPool.Writer(&self, io: Io): sqlite.Error!WalConn from self
+WalPool.Reader(&self, io: Io): sqlite.Error!WalConn from self
+WalPool.Close(self)
+WalConn.Db(&self): &Db from self
+WalConn.Release(self)
+
+enum ValueKind {
+    Int
+    Float
+    Text
+    Blob
+    Null
+}
+
+enum SyncMode {
+    Off
+    Normal
+    Full
+}
+
+struct WalOptions {
+    export readers: int
+    export sync: SyncMode
+    export busy_timeout_ms: i32
+    export foreign_keys: bool
+}
 
 // std.big. Int and Error below are big.Int and big.Error
 error TooLarge
@@ -14330,10 +14375,12 @@ error PeerClosed(code: u16)
 error Handshake(status: int)
 type Error = Protocol | TooLarge | PeerClosed | Handshake | net.Error | http.NoSecureTransport | OutOfMemory
 websocket.Accept(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, const allow: fn(origin: str): bool): websocket.Error!Conn from h, t
+websocket.AcceptWith(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, opts: Options, const allow: fn(origin: str): bool): websocket.Error!Conn from h, t
 websocket.Dial(h: &Heap, a: &Arena, io: Io, u: &url.Url, o: &Options): websocket.Error!Conn from h
 Conn.Send(&self, io: Io, kind: Kind, data: []u8): websocket.Error!void
 Conn.Recv(&self, a: &Arena, io: Io): websocket.Error!Message from a
 Conn.Ping(&self, io: Io, data: []u8): websocket.Error!void
+Conn.PongCount(&self): u64
 Conn.Protocol(&self): ?str from self
 Conn.Close(self, io: Io, code: u16, reason: str): websocket.Error!void
 Conn.Abandon(self)

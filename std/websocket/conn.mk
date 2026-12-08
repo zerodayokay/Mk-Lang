@@ -3,8 +3,8 @@
 // deadlines and a misbehaving peer without losing or tearing a frame
 // (RFC 6455 sections 5 and 7).
 //
-// What: Conn with Recv, Send, Ping, Close, Abandon and Protocol, and the
-// shared State on the heap the connection was made with.
+// What: Conn with Recv, Send, Ping, PongCount, Close, Abandon and Protocol,
+// and the shared State on the heap the connection was made with.
 //
 // How: four locks and the rules below.
 // - Lock order: rd, then wl, then wr, then sh. wr is taken only by the
@@ -47,6 +47,7 @@
 //   leaves half a frame on the wire and a peer that stops reading cannot
 //   hold Recv past the limit.
 
+import std.atomic
 import std.net
 import std.simd
 import std.sync
@@ -118,6 +119,7 @@ struct State {
     wr: Mutex[WriteHalf]
     sh: Mutex[Shared]
     protocol: HeapList[u8]
+    pongs: atomic.Atomic[u64]
     client: bool
     message_bytes: int
     frame_bytes: int
@@ -136,7 +138,8 @@ State.New(h: &Heap, client: bool, o: &Options, rest: []u8): State from h {
     return State(rd: Mutex[ReadHalf].New(r), wl: sync.Semaphore.New(1),
         wr: Mutex[WriteHalf].New(WriteHalf(buf: [0; MaxHead + WriteChunk], keys: [0; KeyPool], used: KeyPool, torn: false)),
         sh: Mutex[Shared].New(Shared(fault: none, close_sent: false, owed: 0, pong: [0; MaxControl], pong_n: 0)),
-        protocol: HeapList[u8].New(h.Alloc()), client: client, message_bytes: o.message_bytes, frame_bytes: o.frame_bytes, pending_pongs: o.pending_pongs,
+        protocol: HeapList[u8].New(h.Alloc()), pongs: atomic.Atomic[u64].New(0), client: client,
+        message_bytes: o.message_bytes, frame_bytes: o.frame_bytes, pending_pongs: o.pending_pongs,
         close_limit: o.close)
 }
 
@@ -147,8 +150,9 @@ FreeState(b: Box[State], h: &Heap) {
 
 // State.Drop frees the message buffer of a state not in a box.
 State.Drop(self, h: &Heap) {
-    State(rd, wl, wr, sh, protocol, ..) := self
+    State(rd, wl, wr, sh, protocol, pongs, ..) := self
     _ = wl
+    _ = pongs
     _ = sh.Into()
     _ = wr.Into()
     protocol.Free(h.Alloc())
@@ -541,8 +545,9 @@ ReadHalf.NextHead(mut self, hv: &State, conn: &net.Conn, io: Io): Error!void {
 }
 
 // ReadHalf.Control reads the payload of the control frame in progress and acts
-// on it: a Ping is owed a Pong (rule Owed pongs), a Pong is dropped, and a
-// Close is answered (State.Echo) and reported as PeerClosed.
+// on it: a Ping is owed a Pong (rule Owed pongs), a Pong increments the
+// received-pong counter, and a Close is answered (State.Echo) and reported as
+// PeerClosed.
 ReadHalf.Control(mut self, hv: &State, conn: &net.Conn, io: Io): Error!void {
     n := self.head.len
     for self.ctl_n < n {
@@ -563,6 +568,8 @@ ReadHalf.Control(mut self, hv: &State, conn: &net.Conn, io: Io): Error!void {
     if op == OpPing {
         try hv.OwePong(io, self.ctl[0..n])
         try hv.Answer(conn, io)
+    } else if op == OpPong {
+        _ = hv.pongs.FetchAdd(1, atomic.Release)
     } else if op == OpClose {
         code := try CloseBody(self.ctl[0..n])
         hv.Echo(conn, io, code)
@@ -852,9 +859,9 @@ export Conn.Protocol(&self): ?str from self {
 }
 
 /// Sends a Ping with data, at most 125 bytes (TooLarge otherwise, which
-/// sends nothing). Recv reads the peer's Pong and drops it. Errors, and
-/// what an interrupted write does, as for Send. O(data); allocates
-/// nothing.
+/// sends nothing). Recv reads the peer's Pong and increments PongCount.
+/// Errors, and what an interrupted write does, as for Send. O(data);
+/// allocates nothing.
 export Conn.Ping(&self, io: Io, data: []u8): Error!void {
     hv := self.box.Ref()
     try hv.Check(io)
@@ -862,6 +869,12 @@ export Conn.Ping(&self, io: Io, data: []u8): Error!void {
         fail TooLarge
     }
     try hv.Write(&self.conn, io, OpPing, data)
+}
+
+/// Returns the number of Pong control frames received on this connection.
+/// O(1); allocates nothing.
+export Conn.PongCount(&self): u64 {
+    return self.box.Ref().pongs.Load(atomic.Acquire)
 }
 
 // SentCode reports whether a Close frame may be sent with code: those
