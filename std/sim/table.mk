@@ -210,6 +210,7 @@ SimOpen(io: Io, p: str, mode: u32): core.IoResult {
     }
     w := WorldOf(&e)
     r := DiskOpen(w, p, mode)
+    WatchSettle(io, mut e)
     Leave(&e)
     return r
 }
@@ -349,6 +350,7 @@ SimWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
             return Dead()
         }
         r = DiskWrite(WorldOf(&e), h, data, pos)
+        WatchSettle(io, mut e)
     }
     Leave(&e)
     return r
@@ -434,6 +436,7 @@ SimRename(io: Io, src: str, dst: str): core.IoResult {
     }
     w := WorldOf(&e)
     r := DiskRename(w, src, dst)
+    WatchSettle(io, mut e)
     Leave(&e)
     return r
 }
@@ -454,6 +457,7 @@ SimRemove(io: Io, p: str): core.IoResult {
     }
     w := WorldOf(&e)
     r := DiskRemove(w, p)
+    WatchSettle(io, mut e)
     Leave(&e)
     return r
 }
@@ -1034,6 +1038,7 @@ SimMkdir(io: Io, p: str): core.IoResult {
     }
     w := WorldOf(&e)
     r := DiskMkdir(w, p)
+    WatchSettle(io, mut e)
     Leave(&e)
     return r
 }

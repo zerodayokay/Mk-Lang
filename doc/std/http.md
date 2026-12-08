@@ -1093,6 +1093,17 @@ buffer (pass an empty slice for unbuffered reads). Requires
 ServerOptions.stream_bodies; otherwise reads 0 (EOF) immediately. Any error
 from ReadBody becomes ReadError. O(1); allocates nothing.
 
+### `Link.PeerAddr`
+
+```
+export Link.PeerAddr(&self): ?net.Addr
+```
+
+The network address of the peer that sent this request, when the underlying
+transport provides one (TCP, TLS or QUIC), or none when unavailable (such
+as on a Unix domain socket or custom in-memory transport). O(1); allocates
+nothing.
+
 ### `Link.ReadBody`
 
 ```
@@ -1108,6 +1119,19 @@ uniformly across HTTP/1.1 (Content-Length and chunked), HTTP/2, and HTTP/3.
 Errors: TooLarge when body_bytes is exceeded, BadRequest on malformed
 framing, time.TimedOut when no byte arrives within request_header, Canceled,
 ReadError, or net.Error. O(bytes read); allocates nothing.
+
+### `Link.SetBodyLimit`
+
+```
+export Link.SetBodyLimit(&self, max_bytes: i64)
+```
+
+Adjusts the maximum streaming request body size for the current request,
+clamped to [0, ServerOptions.body_bytes]. Requires
+ServerOptions.stream_bodies; otherwise a no-op. Subsequent ReadBody and
+BodyReader calls enforce the new cap immediately at the HTTP/1.1, HTTP/2,
+or HTTP/3 stream layer, failing with TooLarge without reading past
+max_bytes. O(1); allocates nothing.
 
 ### `Link.Takeover`
 

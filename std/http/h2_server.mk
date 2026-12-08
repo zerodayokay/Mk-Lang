@@ -41,6 +41,7 @@ struct H2WorkerState {
 
 struct H2WorkerCtx[C, T] {
     conn: &h2.Conn
+    peer: ?net.Addr
     heap: &Heap
     o: &ServerOptions
     c: &C
@@ -269,9 +270,10 @@ HandleH2Request[C: Share, T: Send](wctx: &H2WorkerCtx[C, T], rh: &Heap into ch, 
     res.head = is_head
     res.version = HttpVersion.Http2
     res.secure = wctx.secure
-    h2_body_state := Mutex[H2BodyState].New(H2BodyState(done: false, too_large: false, bad: false, failed: false))
+    declared: i64 = if cl := req.Header("content-length") { i64(ParseLength(cl.AsBytes())) } else { -1 }
+    h2_body_state := Mutex[H2BodyState].New(H2BodyState(read: 0, declared: declared, limit: i64(wctx.o.body_bytes), server_limit: i64(wctx.o.body_bytes), done: false, too_large: false, bad: false, failed: false))
     h2_body: ?&Mutex[H2BodyState] = if wctx.o.stream_bodies { some(&h2_body_state) } else { none }
-    link := Link(version: HttpVersion.Http2, cell: none, h3: none, h1_body: none, h2_body: h2_body, h3_body: none, arena: none, h3_port: wctx.o.h3_port, h2: some(H2FlushTarget(conn: wctx.conn, stream: s)), io: io, rest: "".AsBytes(), pace: wctx.o.request_header)
+    link := Link(version: HttpVersion.Http2, peer: wctx.peer, cell: none, h3: none, h1_body: none, h2_body: h2_body, h3_body: none, arena: none, h3_port: wctx.o.h3_port, h2: some(H2FlushTarget(conn: wctx.conn, stream: s)), io: io, rest: "".AsBytes(), pace: wctx.o.request_header)
     var failed := false
     var err_status := 0
     CallHandler(wctx.c, rh, ch, wctx.plain, wctx.relay, a, io, &req, mut res, &link) else err {
@@ -396,6 +398,7 @@ H2WriterTask(io: Io, conn: &h2.Conn) {
 }
 
 ServeH2[C: Share, T: Send](conn: net.Conn, heap: &Heap into conn, io: Io, o: &ServerOptions, c: &C, rh: &Heap into ch, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T], pre: []u8, secure: bool) {
+    peer := conn.PeerAddr()
     streams := if o.h2_streams < 1 { 1 } else { o.h2_streams }
     lim := h2.Limits(
         streams: streams,
@@ -428,7 +431,7 @@ ServeH2[C: Share, T: Send](conn: net.Conn, heap: &Heap into conn, io: Io, o: &Se
         return
     }
     pool := Mutex[H2WorkerState].New(H2WorkerState(total: 0, busy: 0, pending: 0, max: streams))
-    wctx := H2WorkerCtx[C, T](conn: h2c_box.Ref(), heap: heap, o: o, c: c, plain: plain, relay: relay, jobs: &jobs, pool: &pool, secure: secure)
+    wctx := H2WorkerCtx[C, T](conn: h2c_box.Ref(), peer: peer, heap: heap, o: o, c: c, plain: plain, relay: relay, jobs: &jobs, pool: &pool, secure: secure)
     sctx := H2ServeCtx(io: io, conn: h2c_box.Ref(), pool: &pool, jobs: &jobs, spawn_ch: &spawn_ch)
     scope hs := io.Scope() {
         hs.go H2WriterTask(io, h2c_box.Ref())

@@ -139,6 +139,7 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
     }
     var expect := false
     var size := 0
+    var has_cl := false
     for f in head.Iter() {
         name := str.From(f.name) else { continue }
         if name == ":method" && f.value.Len() == 7 && core.BytesEqual(f.value, 0, "CONNECT".AsBytes()) {
@@ -152,6 +153,7 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
         }
         if name == "content-length" {
             size = ParseLength(f.value)
+            has_cl = size >= 0
             if size > o.body_bytes {
                 ex.StopReading(h3.H3NoError)
                 EmptyH3Response(&ex, io, 413)
@@ -202,9 +204,10 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
     res.head = req.method == "HEAD"
     res.version = HttpVersion.Http3
     res.secure = true
-    h3_body_state := Mutex[H3BodyState].New(H3BodyState(read: 0, limit: i64(o.body_bytes), done: false, too_large: false, failed: false))
+    declared: i64 = if has_cl { i64(size) } else { -1 }
+    h3_body_state := Mutex[H3BodyState].New(H3BodyState(read: 0, declared: declared, limit: i64(o.body_bytes), server_limit: i64(o.body_bytes), done: false, too_large: false, failed: false))
     h3_body: ?&Mutex[H3BodyState] = if o.stream_bodies { some(&h3_body_state) } else { none }
-    link := Link(version: HttpVersion.Http3, cell: none, h2: none, h3: some(&ex), h1_body: none, h2_body: none, h3_body: h3_body, arena: none, io: io, rest: "".AsBytes(), pace: o.request_header, h3_port: 0)
+    link := Link(version: HttpVersion.Http3, peer: sess.PeerAddr(), cell: none, h2: none, h3: some(&ex), h1_body: none, h2_body: none, h3_body: h3_body, arena: none, io: io, rest: "".AsBytes(), pace: o.request_header, h3_port: 0)
     var failed := false
     var err_status := 0
     CallHandler(c, rh, ch, plain, relay, &arena, io, &req, mut res, &link) else e {

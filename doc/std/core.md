@@ -4707,6 +4707,20 @@ PATH are one variable; a non-ASCII letter must match exactly. Windows
 itself also folds non-ASCII letters, so such a name can be found by the
 OS and not here.
 
+### `System.EnvEntries`
+
+```
+export System.EnvEntries(&self, a: &Arena): OutOfMemory![](key: str, value: str) from a, self
+```
+
+- Flows: The result borrows from a and self.
+- Errors: OutOfMemory
+
+Returns every environment variable of the process snapshot as a slice of
+(key, value) pairs in a, in the order the runtime read them at start.
+Each key and value borrows self (as System.Env does), so only the slice
+backing array is allocated in a. O(n); allocates n entries in a.
+
 ### `System.Print`
 
 ```

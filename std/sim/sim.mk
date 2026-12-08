@@ -302,6 +302,8 @@ linear struct World {
     tmode: u8
     net_faults: NetFaults
     blackholes: Vec[int]
+    watches: Vec[SimWatch]
+    watch_woke: bool
     user: Arena
 }
 
@@ -506,7 +508,8 @@ export Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a {
             closing: 0, tasks: Vec[TRec].Empty(), holder: 0, run: 0, hooked: false, low: -1, events: 0,
             pend: Vec[uint].Empty(), ranks: 0, sseed: 0, cps: [0; 2], cpend: 0, steps: 0, handoff: false, bseq: 0, mwait: 0, mains: Vec[MainRec].Empty(), dlk: 0, mturn: false,
             joins: Vec[JoinRec].Empty(), dls: Vec[SimDl].Empty(), kids: Vec[Kid].Empty(), ptys: Vec[SimPty].Empty(), term: FreshEnd(0), tmode: 0,
-            net_faults: DefaultNetFaults, blackholes: Vec[int].Empty(), user: user))
+            net_faults: DefaultNetFaults, blackholes: Vec[int].Empty(), watches: Vec[SimWatch].Empty(),
+            watch_woke: false, user: user))
         SchedInit(mut *w, seed)
     }
     t := NewToken()

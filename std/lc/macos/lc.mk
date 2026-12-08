@@ -21,6 +21,7 @@ extern exit(code: i32)
 extern pipe(fds: *i32): i32
 extern raise(sig: i32): i32
 extern readlink(path: *u8, buf: *u8, size: uint): int
+extern realpath(path: *u8, out: *u8): *u8
 extern rename(from: *u8, to: *u8): i32
 extern symlink(target: *u8, link: *u8): i32
 
@@ -64,6 +65,16 @@ export RaiseSignal(sig: i32): i32 {
 export ReadLinkAt(path: *u8, buf: *u8, size: uint): int {
     unsafe "path is a NUL-terminated string and buf holds size bytes, both the caller's" {
         return readlink(path, buf, size)
+    }
+}
+
+/// RealPathAt is realpath(3): path NUL-terminated, out holding PATH_MAX bytes;
+/// returns out on success or null with errno set. Needs unsafe: both pointers
+/// are the caller's.
+/// O(path); allocates nothing.
+export RealPathAt(path: *u8, out: *u8): *u8 {
+    unsafe "path is NUL-terminated and out holds PATH_MAX bytes, both the caller's" {
+        return realpath(path, out)
     }
 }
 

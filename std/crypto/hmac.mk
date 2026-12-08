@@ -182,3 +182,115 @@ Hmac512Key.Finish(&self, s: &hash.Sha512State): [64]u8 {
     o.Bytes(ih[..])
     return o.Sum()
 }
+
+// HmacCore holds the precomputed key states and active inner hash state for
+// one HashKind.
+enum HmacCore {
+    S256(key: Hmac256Key, cur: hash.Sha256State)
+    S384(key: Hmac384Key, cur: hash.Sha384State)
+    S512(key: Hmac512Key, cur: hash.Sha512State)
+}
+
+/// HmacState is an incremental HMAC state over HashKind (SHA-256, SHA-384 or
+/// SHA-512), holding the precomputed inner and outer pad states so messages
+/// can be fed in chunks and the state reused via Reset without re-keying.
+/// Constant time in key and data. Compare output tags with Equal.
+export struct HmacState {
+    h: HashKind
+    core: HmacCore
+}
+
+/// Creates a new incremental HMAC state for hash h keyed with key (RFC 2104).
+/// Any key length is accepted. Cannot fail. O(key); allocates nothing.
+export HmacState.New(h: HashKind, key: []u8): HmacState {
+    c := match h {
+        .Sha256 {
+            k := Hmac256Key.New(key)
+            HmacCore.S256(key: k, cur: k.inner)
+        }
+        .Sha384 {
+            k := Hmac384Key.New(key)
+            HmacCore.S384(key: k, cur: k.inner)
+        }
+        .Sha512 {
+            k := Hmac512Key.New(key)
+            HmacCore.S512(key: k, cur: k.inner)
+        }
+    }
+    return HmacState(h: h, core: c)
+}
+
+/// Absorbs data into the incremental HMAC state. Any chunking produces the
+/// exact same tag as one-shot Hmac256 / Hmac384 / Hmac512. O(data.Len());
+/// allocates nothing.
+export HmacState.Write(mut self, data: []u8) {
+    match self.core {
+        .S256(key, cur) {
+            var s := cur
+            s.Bytes(data)
+            self.core = HmacCore.S256(key: key, cur: s)
+        }
+        .S384(key, cur) {
+            var s := cur
+            s.Bytes(data)
+            self.core = HmacCore.S384(key: key, cur: s)
+        }
+        .S512(key, cur) {
+            var s := cur
+            s.Bytes(data)
+            self.core = HmacCore.S512(key: key, cur: s)
+        }
+    }
+}
+
+/// Writes the HMAC tag of all bytes absorbed so far to the front of out and
+/// returns its length (32 for SHA-256, 48 for SHA-384, 64 for SHA-512). Does
+/// not modify the state, so additional Write or Sum calls remain valid. Fails
+/// with BadLength when out is shorter than the tag length. O(1); allocates
+/// nothing.
+export HmacState.Sum(&self, out: mut []u8): BadLength!int {
+    hl := HashLen(self.h)
+    if out.Len() < hl {
+        fail BadLength
+    }
+    match self.core {
+        .S256(key, cur) {
+            t := key.Finish(&cur)
+            (mut out[0..32]).CopyFrom(t[..])
+        }
+        .S384(key, cur) {
+            t := key.Finish(&cur)
+            (mut out[0..48]).CopyFrom(t[..])
+        }
+        .S512(key, cur) {
+            t := key.Finish(&cur)
+            (mut out[0..64]).CopyFrom(t[..])
+        }
+    }
+    return hl
+}
+
+/// Resets the absorbed message back to empty while keeping the precomputed key
+/// state intact for signing another message under the same key. O(1);
+/// allocates nothing.
+export HmacState.Reset(mut self) {
+    match self.core {
+        .S256(key, cur: _) {
+            self.core = HmacCore.S256(key: key, cur: key.inner)
+        }
+        .S384(key, cur: _) {
+            self.core = HmacCore.S384(key: key, cur: key.inner)
+        }
+        .S512(key, cur: _) {
+            self.core = HmacCore.S512(key: key, cur: key.inner)
+        }
+    }
+}
+
+/// Overwrites the key and running hash states with empty SHA-256 state so
+/// secret key material does not remain in self. O(1); allocates nothing.
+export HmacState.Wipe(mut self) {
+    empty := hash.Sha256State.New()
+    self.h = HashKind.Sha256
+    self.core = HmacCore.S256(key: Hmac256Key(inner: empty, outer: empty), cur: empty)
+}

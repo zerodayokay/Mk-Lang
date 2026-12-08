@@ -356,6 +356,12 @@ export Session.ServerWithQpack(h: &Heap, io: Io, m: &net.Mux, header_bytes: int,
     return try NewSession(h, io, m, header_bytes, true, qpack_cap, qpack_blocked)
 }
 
+/// Returns the peer network address reported by the underlying transport, or
+/// none when unavailable. O(1); allocates nothing.
+export Session.PeerAddr(&self): ?net.Addr {
+    return self.m.PeerAddr()
+}
+
 /// Returns the identifier of the last GOAWAY received, or none if none has
 /// arrived (RFC 9114 7.2.6). O(1); allocates nothing.
 export Session.Goaway(&self): ?i64 {

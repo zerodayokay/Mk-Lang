@@ -12001,7 +12001,7 @@ This table lists the importable modules and the names each one exports. The [lib
 
 | Import | Names |
 |---|---|
-| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink StatLink StatPath SetModified SetPermissions Cwd Absolute` |
+| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
 | `std.net` | `Listen Dial Listener Stream Bind Datagram SharedDatagram Addr ParseAddr Resolve Error ListenWith ListenOptions DefaultListenOptions ListenUnix DialUnix Shutdown Conn NewConn Transport ReserveConn ConnSlot Secure SecureFailure Pass Passed Mux MuxStream MuxReady MuxLimits MuxListener MuxDialer MuxServer MuxEngine MuxListening ListenWinPipe ListenWinPipeWith DialWinPipe WinPipeListener WinPipe WinCurrentPid DuplicateHandle` |
 | `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix Date FromDate Zone Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
 | `std.time.tzdata` | `Database`, the embedded zones, linked only into a binary that names it |
@@ -12016,11 +12016,11 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.simd` | `Vec Mask Lane CpuFeatures Choice Cpu Lanes Lookup16 Dispatch IndexByte IndexAny Count Equal Compare ValidUtf8 ValidWtf8 IsAscii Utf16Len Utf16LenBytes LastIndexByte Dot Sum` |
 | `std.free` | `PanicInfo`, `Heap`, on the freestanding target only |
 | `std.libc` | No Mk names: C-callable functions that a package's C sources link against, written in Mk and exported with `export extern`: the memory and string functions, `malloc`, `calloc`, `realloc` and `free` over the `Heap`, and what sqlite needs as `SQLITE_OS_OTHER`; on `x86_64-windows` also `__C_specific_handler`, the language handler a C source's `__try`, `__except` and `__finally` need, forwarded to ntdll's |
-| `std.hash` | `Xx Xx64 Crc32 Sip13 Sha256 Sha512 Blake3 Crc32State Xx64State Sip13State Sha256State Sha512State Blake3State Sha1 Sha1State Sha384 Sha384State` |
+| `std.hash` | `Xx Xx64 Crc32 Crc32c Sip13 Sha256 Sha512 Blake3 Crc32State Crc32cState Xx64State Sip13State Sha256State Sha512State Blake3State Sha1 Sha1State Sha384 Sha384State` |
 | `std.json` | `Parse Value Member Json Codec Error` |
 | `std.http` | `Serve Fetch ReadRequest Dispatch Request Response Reply Header Route Error Client ClientRequest ClientLimits DefaultClientLimits Exchange ServeWith ServeOn ServeChan ServerOptions DefaultServerOptions HttpVersion Link Taken` |
 | `std.regex` | `Compile Regex Match Matcher Error` |
-| `std.crypto` | `Hmac256 ChaCha20Poly1305 X25519 Ed25519 Random Equal Error Hmac384 Hmac512 HkdfExtract HkdfExpand HkdfExpandLabel Prk HashKind AesGcm Aes ChaCha20Block EcSecret Curve EcdhShared EcdsaSign EcdsaVerify SigFormat RsaPublic RsaVerifyPkcs1 RsaVerifyPss PublicKey PrivateKey ParsePublicKey ParsePrivateKey Wipe Argon2id Argon2idVerify Argon2Cost` |
+| `std.crypto` | `Hmac256 HmacState ChaCha20Poly1305 X25519 Ed25519 Random Equal Error Hmac384 Hmac512 HkdfExtract HkdfExpand HkdfExpandLabel Prk HashKind Pbkdf2 AesGcm Aes AesCbcEncrypt AesCbcDecrypt AesCtr AesKeyWrap AesKeyUnwrap ChaCha20Block EcSecret EcP384Secret Curve EcdhShared EcdhP384 EcdsaSign EcdsaVerify EcdsaP384Sign EcdsaP384Verify SigFormat RsaPublic RsaPrivate RsaVerifyPkcs1 RsaVerifyPss RsaOaepEncrypt RsaOaepDecrypt RsaPssSign RsaPkcs1v15Sign PublicKey PrivateKey ParsePublicKey ParsePrivateKey Wipe Argon2id Argon2idVerify Argon2idAsync Argon2idVerifyAsync Argon2Cost` |
 | `std.compress` | `Inflate Gunzip Deflate Gzip Inflater Error Zlib Unzlib Adler32 Adler32State Encoder Framing ZstdDecoder Content GzipContent DeflateContent ZstdContent` |
 | `std.cli` | `Args Error` |
 | `std.codegen` | `Snake Pascal IsKeyword SafeIdent Directive` |
@@ -12159,6 +12159,7 @@ System.Print[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteErro
 System.PrintErr[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void
 System.Stdin(&self): Reader
 System.Env(&self, name: str): ?str from self
+System.EnvEntries(&self, a: &Arena): OutOfMemory![](key: str, value: str) from a, self
 
 str.Len(self): int
 str.Byte(self, i: int): u8
@@ -12497,6 +12498,7 @@ fs.Remove(io: Io, p: str): fs.Error!void
 fs.ReadText(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 fs.ReadBytes(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory![]u8 from a
 fs.WriteAll(io: Io, p: str, data: []u8): fs.Error!void
+fs.WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): fs.Error|OutOfMemory!void
 fs.Open(io: Io, p: str): fs.Error!File
 fs.Create(io: Io, p: str): fs.Error!File
 File.Read(mut self, io: Io, buf: mut []u8): fs.Error!int
@@ -12505,6 +12507,7 @@ File.ReadAt(&self, io: Io, pos: i64, buf: mut []u8): fs.Error!int
 File.WriteAt(&self, io: Io, pos: i64, data: []u8): fs.Error!int
 File.WriteAll(mut self, io: Io, data: []u8): fs.Error!void
 File.Sync(mut self, io: Io): fs.Error!void
+File.SyncData(&self, io: Io): fs.Error!void
 File.Writer(mut self, io: Io, buf: mut []u8): Writer from self, buf
 File.Reader(mut self, io: Io, buf: mut []u8): Reader from self, buf
 File.Close(self, io: Io): fs.Error!void
@@ -12538,12 +12541,34 @@ fs.CreateTemp(a: &Arena, io: Io, dir: str, prefix: str): fs.Error|OutOfMemory!(f
 fs.TempDir(a: &Arena, io: Io): fs.Error|OutOfMemory!str from a
 fs.Symlink(io: Io, target: str, link: str): fs.Error!void
 fs.ReadLink(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
+fs.RealPath(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 fs.StatLink(io: Io, p: str): fs.Error!Info
 fs.StatPath(io: Io, p: &Path): fs.Error!Info
 fs.SetModified(io: Io, p: str, t: time.Time): fs.Error!void
 fs.SetPermissions(io: Io, p: str, perm: Permissions): fs.Error!void
 fs.Cwd(a: &Arena, io: Io): fs.Error|OutOfMemory!str from a
 fs.Absolute(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
+fs.Watch(a: &Arena, io: Io, path: str, opts: WatchOptions): fs.Error!Watcher
+Watcher.Next(mut self, a: &Arena, io: Io): fs.Error|OutOfMemory!WatchEvent from a
+Watcher.Close(self, io: Io)
+
+struct WatchOptions {
+    export recursive: bool
+}
+
+// WatchKind may gain members
+enum WatchKind {
+    Create
+    Modify
+    Remove
+    Rename
+    Overflow
+}
+
+struct WatchEvent {
+    export kind: WatchKind
+    export path: str
+}
 
 // An options type: DefaultOptions, or a preset, with fields assigned
 struct Options {
@@ -13654,6 +13679,7 @@ text.UnicodeVersion(): str
 hash.Xx(data: []u8): u64
 hash.Xx64(data: []u8, seed: u64): u64
 hash.Crc32(data: []u8): u32
+hash.Crc32c(data: []u8): u32
 hash.Sip13(data: []u8, key: HashKey): u64
 hash.Sha256(data: []u8): [32]u8
 hash.Sha512(data: []u8): [64]u8
@@ -13661,6 +13687,9 @@ hash.Blake3(data: []u8): [32]u8
 Crc32State.New(): Crc32State
 Crc32State.Bytes(mut self, data: []u8)
 Crc32State.Sum(self): u32
+Crc32cState.New(): Crc32cState
+Crc32cState.Bytes(mut self, data: []u8)
+Crc32cState.Sum(self): u32
 Xx64State.New(seed: u64): Xx64State
 Xx64State.Bytes(mut self, data: []u8)
 Xx64State.Sum(self): u64
@@ -13759,7 +13788,9 @@ http.ServeOn[C: Share](h: &Heap, io: Io, l: &net.Listener, o: &ServerOptions, c:
 http.ServeChan[C: Share, T: Send](h: &Heap into ch, io: Io, l: &net.Listener, o: &ServerOptions, c: &C, ch: &Chan[T], handle: fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): http.Error!void): http.Error!void
 Response.Flush(mut self, io: Io, link: &Link): http.Error!void
 Link.Version(&self): HttpVersion
+Link.PeerAddr(&self): ?net.Addr
 Link.ReadBody(&self, io: Io, buf: mut []u8): http.Error!int
+Link.SetBodyLimit(&self, max_bytes: i64)
 Link.BodyReader(&self, io: Io, buf: mut []u8): Reader from self, buf
 Link.Takeover(&self): ?Taken
 Taken.Abandon(self)
@@ -13893,6 +13924,12 @@ Ed25519.Sign(secret: &[64]u8, msg: []u8): [64]u8
 Ed25519.Verify(public: &[32]u8, msg: []u8, sig: &[64]u8): bool
 crypto.Hmac384(key: []u8, data: []u8): [48]u8
 crypto.Hmac512(key: []u8, data: []u8): [64]u8
+HmacState.New(h: HashKind, key: []u8): HmacState
+HmacState.Write(mut self, data: []u8)
+HmacState.Sum(&self, out: mut []u8): crypto.BadLength!int
+HmacState.Reset(mut self)
+HmacState.Wipe(mut self)
+crypto.Pbkdf2(h: HashKind, password: []u8, salt: []u8, iterations: int, out: mut []u8): crypto.BadLength|crypto.BadCost!void
 crypto.HkdfExtract(salt: []u8, ikm: []u8, h: HashKind): Prk
 crypto.HkdfExpand(prk: &Prk, info: []u8, out: mut []u8): crypto.Error!void
 crypto.HkdfExpandLabel(prk: &Prk, label: str, context: []u8, out: mut []u8): crypto.BadKey|crypto.BadLength!void
@@ -13904,7 +13941,13 @@ AesGcm.Open(&self, nonce: &[12]u8, aad: []u8, sealed: []u8, out: mut []u8): cryp
 AesGcm.Wipe(mut self)
 Aes.New(key: []u8): crypto.BadLength!Aes
 Aes.Encrypt(&self, block: &[16]u8): crypto.BadKey![16]u8
+Aes.Decrypt(&self, block: &[16]u8): crypto.BadKey![16]u8
 Aes.Wipe(mut self)
+crypto.AesCbcEncrypt(key: []u8, iv: &[16]u8, plain: []u8, out: mut []u8): crypto.BadLength!int
+crypto.AesCbcDecrypt(key: []u8, iv: &[16]u8, cipher: []u8, out: mut []u8): crypto.BadLength|crypto.BadTag!int
+crypto.AesCtr(key: []u8, counter: &[16]u8, counter_bits: int, src: []u8, out: mut []u8): crypto.BadLength!void
+crypto.AesKeyWrap(kek: []u8, plain: []u8, out: mut []u8): crypto.BadLength!int
+crypto.AesKeyUnwrap(kek: []u8, wrapped: []u8, out: mut []u8): crypto.BadLength|crypto.BadTag!int
 EcSecret.Generate(io: Io, curve: Curve): Canceled|crypto.Error!EcSecret
 EcSecret.FromBytes(curve: Curve, b: []u8): crypto.Error!EcSecret
 EcSecret.Public(&self, out: mut []u8): crypto.Error!int
@@ -13912,7 +13955,21 @@ EcSecret.Wipe(mut self)
 crypto.EcdhShared(curve: Curve, secret: &EcSecret, peer: []u8, out: mut []u8): crypto.Error!void
 crypto.EcdsaSign(secret: &EcSecret, digest: []u8, format: SigFormat, out: mut []u8): crypto.Error!int
 crypto.EcdsaVerify(public: []u8, curve: Curve, digest: []u8, format: SigFormat, sig: []u8): bool
+EcP384Secret.Generate(io: Io): Canceled|crypto.Error!EcP384Secret
+EcP384Secret.FromBytes(b: []u8): crypto.Error!EcP384Secret
+EcP384Secret.Public(&self, out: mut []u8): crypto.Error!int
+EcP384Secret.Wipe(mut self)
+crypto.EcdhP384(secret: &EcP384Secret, peer: []u8, out: mut []u8): crypto.Error!void
+crypto.EcdsaP384Sign(secret: &EcP384Secret, digest: []u8, format: SigFormat, out: mut []u8): crypto.Error!int
+crypto.EcdsaP384Verify(public: []u8, digest: []u8, format: SigFormat, sig: []u8): bool
 RsaPublic.New(modulus: []u8, exponent: u64): crypto.Error!RsaPublic from modulus
+RsaPrivate.New(modulus: []u8, exponent: u64, private_exponent: []u8): crypto.Error!RsaPrivate
+RsaPrivate.Public(&self): crypto.Error!RsaPublic from self
+RsaPrivate.Wipe(mut self)
+crypto.RsaOaepEncrypt(io: Io, public: &RsaPublic, h: HashKind, label: []u8, plain: []u8, out: mut []u8): Canceled|crypto.Error!int
+crypto.RsaOaepDecrypt(private: &RsaPrivate, h: HashKind, label: []u8, cipher: []u8, out: mut []u8): crypto.Error!int
+crypto.RsaPssSign(io: Io, private: &RsaPrivate, h: HashKind, digest: []u8, out: mut []u8): Canceled|crypto.Error!int
+crypto.RsaPkcs1v15Sign(private: &RsaPrivate, h: HashKind, digest: []u8, out: mut []u8): crypto.Error!int
 crypto.RsaVerifyPkcs1(public: &RsaPublic, h: HashKind, digest: []u8, sig: []u8): bool
 crypto.RsaVerifyPss(public: &RsaPublic, h: HashKind, digest: []u8, sig: []u8): bool
 crypto.ParsePublicKey(der: []u8): crypto.Error!PublicKey from der
@@ -13920,6 +13977,8 @@ crypto.ParsePrivateKey(der: []u8): crypto.Error!PrivateKey
 crypto.Wipe(buf: mut []u8)
 crypto.Argon2id(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): crypto.BadLength|crypto.BadCost|OutOfMemory!void
 crypto.Argon2idVerify(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): crypto.BadLength|crypto.BadCost|OutOfMemory!bool
+crypto.Argon2idAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): Canceled|crypto.BadLength|crypto.BadCost|OutOfMemory!void
+crypto.Argon2idVerifyAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): Canceled|crypto.BadLength|crypto.BadCost|OutOfMemory!bool
 
 struct Argon2Cost {
     export memory: int

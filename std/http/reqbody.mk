@@ -26,7 +26,9 @@ struct H1BodyState {
     e: int
     chunked: bool
     left: int
-    limit: int
+    read: i64
+    limit: i64
+    server_limit: i64
     used: int
     header_limit: int
     ck: Chunk
@@ -38,6 +40,10 @@ struct H1BodyState {
 
 // H2BodyState tracks incremental HTTP/2 server request body reading.
 struct H2BodyState {
+    read: i64
+    declared: i64
+    limit: i64
+    server_limit: i64
     done: bool
     too_large: bool
     bad: bool
@@ -47,10 +53,23 @@ struct H2BodyState {
 // H3BodyState tracks incremental HTTP/3 server request body reading.
 struct H3BodyState {
     read: i64
+    declared: i64
     limit: i64
+    server_limit: i64
     done: bool
     too_large: bool
     failed: bool
+}
+
+// ClampBodyLimit clamps a handler-supplied body cap into [0, server_limit].
+ClampBodyLimit(max_bytes: i64, server_limit: i64): i64 {
+    if max_bytes < 0 {
+        return 0
+    }
+    if max_bytes > server_limit {
+        return server_limit
+    }
+    return max_bytes
 }
 
 // NewH1BodyIn places one H1BodyState in the request arena, seeded with the
@@ -70,7 +89,9 @@ NewH1BodyIn(
         e: pre.Len(),
         chunked: chunked,
         left: length,
-        limit: body_limit,
+        read: 0,
+        limit: i64(body_limit),
+        server_limit: i64(body_limit),
         used: used,
         header_limit: header_limit,
         ck: Chunk(state: CkSize, size: 0, digits: 0, off: 0, meta: 0),
@@ -156,6 +177,10 @@ H1StreamRead(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time
         fail ReadError
     }
     if !st.chunked {
+        if st.read > st.limit || st.read + i64(st.left) > st.limit {
+            st.too_large = true
+            fail TooLarge
+        }
         if st.left <= 0 {
             st.done = true
             return 0
@@ -169,6 +194,7 @@ H1StreamRead(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time
             (mut dst[0..k]).CopyFrom(st.rb[st.s..st.s + k])
             st.s += k
             st.left -= k
+            st.read += i64(k)
             if st.left == 0 {
                 st.done = true
             }
@@ -180,10 +206,15 @@ H1StreamRead(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time
             fail e
         }
         st.left -= n
+        st.read += i64(n)
         if st.left == 0 {
             st.done = true
         }
         return n
+    }
+    if i64(st.ck.off) > st.limit || (st.ck.state == CkData && i64(st.ck.off) + i64(st.ck.size) > st.limit) {
+        st.too_large = true
+        fail TooLarge
     }
     for st.ck.state != CkDone {
         if st.s == st.e {
@@ -205,12 +236,13 @@ H1StreamRead(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time
             st.s += k
             st.ck.size -= k
             st.ck.off += k
+            st.read += i64(k)
             if st.ck.size == 0 {
                 st.ck.state = CkDataCR
             }
             return k
         }
-        consumed := ChunkStep(mut st.ck, st.rb[st.s..st.e], st.limit, st.used, st.header_limit) else e {
+        consumed := ChunkStep(mut st.ck, st.rb[st.s..st.e], int(st.limit), st.used, st.header_limit) else e {
             match e {
                 TooLarge {
                     st.too_large = true
@@ -244,11 +276,23 @@ H2StreamBodyRead(t: H2FlushTarget, b: &Mutex[H2BodyState], io: Io, pace: time.Du
     if st.failed {
         fail ReadError
     }
+    if st.read > st.limit || (st.declared >= 0 && st.declared > st.limit) {
+        st.too_large = true
+        fail TooLarge
+    }
+    rem := st.limit - st.read
+    var want := dst.Len()
+    if i64(want) - 1 > rem {
+        want = int(rem) + 1
+    }
+    if want < 1 {
+        want = 1
+    }
     var n := 0
     var err: ?Error = none
     scope rs := io.Scope() {
         rs.CancelAfter(pace)
-        n = t.conn.ReadRequest(io, t.stream, dst) else e {
+        n = t.conn.ReadRequest(io, t.stream, mut dst[0..want]) else e {
             canceled := match e {
                 Canceled { true }
                 _ { false }
@@ -271,7 +315,13 @@ H2StreamBodyRead(t: H2FlushTarget, b: &Mutex[H2BodyState], io: Io, pace: time.Du
     }
     if n == 0 {
         st.done = true
+        return 0
     }
+    if i64(n) > st.limit - st.read {
+        st.too_large = true
+        fail TooLarge
+    }
+    st.read += i64(n)
     return n
 }
 
@@ -287,6 +337,11 @@ H3StreamBodyRead(ex: &h3.Exchange, b: &Mutex[H3BodyState], io: Io, pace: time.Du
     }
     if st.failed {
         fail ReadError
+    }
+    if st.read > st.limit || (st.declared >= 0 && st.declared > st.limit) {
+        st.too_large = true
+        ex.StopReading(h3.H3NoError)
+        fail TooLarge
     }
     rem := st.limit - st.read
     var want := dst.Len()
@@ -376,6 +431,42 @@ LinkBodyFill(l: &Link, io: Io, dst: mut []u8): ReadError!int {
 }
 
 const LinkBodyReads = core.ReadPort[Link].New(LinkBodyFill)
+
+/// Adjusts the maximum streaming request body size for the current request,
+/// clamped to [0, ServerOptions.body_bytes]. Requires
+/// ServerOptions.stream_bodies; otherwise a no-op. Subsequent ReadBody and
+/// BodyReader calls enforce the new cap immediately at the HTTP/1.1, HTTP/2,
+/// or HTTP/3 stream layer, failing with TooLarge without reading past
+/// max_bytes. O(1); allocates nothing.
+export Link.SetBodyLimit(&self, max_bytes: i64) {
+    nc := self.io.NoCancel()
+    if b := self.h1_body {
+        var g := b.Lock(nc) else {
+            Panic("http: a streaming body's NoCancel lock was cancelled")
+        }
+        st := g.Mut()
+        st.limit = ClampBodyLimit(max_bytes, st.server_limit)
+        g.Unlock()
+        return
+    }
+    if b := self.h2_body {
+        var g := b.Lock(nc) else {
+            Panic("http: a streaming body's NoCancel lock was cancelled")
+        }
+        st := g.Mut()
+        st.limit = ClampBodyLimit(max_bytes, st.server_limit)
+        g.Unlock()
+        return
+    }
+    if b := self.h3_body {
+        var g := b.Lock(nc) else {
+            Panic("http: a streaming body's NoCancel lock was cancelled")
+        }
+        st := g.Mut()
+        st.limit = ClampBodyLimit(max_bytes, st.server_limit)
+        g.Unlock()
+    }
+}
 
 /// A buffered Reader over this request's streaming body, using buf as its
 /// buffer (pass an empty slice for unbuffered reads). Requires

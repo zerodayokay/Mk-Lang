@@ -844,3 +844,247 @@ test "HTTP/1.1 stream_bodies preserves pipelined post-header bytes across Link.T
         srv.Cancel()
     }
 }
+
+// ---------------------------------------------------------------------------
+// 7. Link.PeerAddr and Link.SetBodyLimit across HTTP/1.1, HTTP/2 and HTTP/3.
+
+const RouteLimitBytes: i64 = 1024
+
+struct PeerCapRec {
+    peer_ok: raw.Atomic[int]
+    peer_port: raw.Atomic[int]
+    read_bytes: raw.Atomic[i64]
+    too_large: raw.Atomic[int]
+    route_limit: i64
+}
+
+NewPeerCapRec(route_limit: i64): PeerCapRec {
+    return PeerCapRec(
+        peer_ok: raw.Atomic[int].New(0),
+        peer_port: raw.Atomic[int].New(0),
+        read_bytes: raw.Atomic[i64].New(0),
+        too_large: raw.Atomic[int].New(0),
+        route_limit: route_limit,
+    )
+}
+
+PeerCapHandler(rec: &PeerCapRec, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+    _ = a
+    if p := link.PeerAddr() {
+        if !p.v6 && p.ip[0] == 127 && p.ip[1] == 0 && p.ip[2] == 0 && p.ip[3] == 1 {
+            rec.peer_ok.Store(1)
+            rec.peer_port.Store(int(p.port))
+        }
+    }
+    if req.path == "/tight" {
+        link.SetBodyLimit(rec.route_limit)
+    } else if req.path == "/clamped" {
+        // Raising above ServerOptions.body_bytes clamps to body_bytes.
+        link.SetBodyLimit(rec.route_limit * 1024)
+    }
+    var buf: [4096]u8 = [0; 4096]
+    var got: i64 = 0
+    for {
+        n := link.ReadBody(io, mut buf[..]) else e {
+            match e {
+                TooLarge {
+                    rec.too_large.Store(1)
+                    rec.read_bytes.Store(got)
+                }
+                _ {}
+            }
+            fail e
+        }
+        if n == 0 {
+            break
+        }
+        got += i64(n)
+    }
+    rec.read_bytes.Store(got)
+    res.Status(200)
+    try res.Body("ok".AsBytes())
+}
+
+PeerCapH3Task(ss: &h3.Session, sex: h3.Exchange, h: &Heap, io: Io, opts: &ServerOptions, active: &sync.Semaphore, budget: &sync.Semaphore, rec: &PeerCapRec) {
+    ServeH3Request[PeerCapRec, int](ss, sex, h, h, io, opts, active, budget, rec, none, some(PeerCapHandler), none)
+}
+
+test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Content-Length and chunked" (sys: &System) {
+    io := sys.io
+    l := try net.Listen(io, "127.0.0.1:0")
+    defer l.Close()
+    addr := try sys.arena.Fmt("127.0.0.1:{p}", (p: l.Port()))
+    var opts := DefaultServerOptions
+    opts.stream_bodies = true
+    opts.body_bytes = 2048
+    rec := NewPeerCapRec(RouteLimitBytes)
+    var st_ok := 0
+    var st_cl_big := 0
+    var st_ck_ok := 0
+    var st_ck_big := 0
+    var st_clamped := 0
+    var dial_port := 0
+    scope srv := io.Scope() {
+        srv.go H2SrvServeTask[PeerCapRec](io, sys.heap, &l, &opts, &rec, PeerCapHandler)
+        // Content-Length <= 1024 succeeds and reports loopback peer address + port.
+        c1 := try net.Dial(io, addr)
+        dial_port = int(c1.LocalAddr().port)
+        var payload_ok: [1024]u8 = [b'a'; 1024]
+        Assert(SrWriteOk(io, &c1, "POST /tight HTTP/1.1\r\nHost: x\r\nContent-Length: 1024\r\nConnection: close\r\n\r\n".AsBytes()))
+        Assert(SrWriteOk(io, &c1, payload_ok[..]))
+        st_ok = SrReadStatus(io, &c1, 2)
+        c1.Close()
+        Assert(rec.peer_ok.Load() == 1)
+        Assert(rec.peer_port.Load() == dial_port)
+        Assert(rec.read_bytes.Load() == RouteLimitBytes)
+
+        // Content-Length 1500 (> route limit 1024, < server cap 2048) -> immediate 413 with 0 bytes returned.
+        rec.too_large.Store(0)
+        rec.read_bytes.Store(-1)
+        c2 := try net.Dial(io, addr)
+        var payload_big: [1500]u8 = [b'b'; 1500]
+        Assert(SrWriteOk(io, &c2, "POST /tight HTTP/1.1\r\nHost: x\r\nContent-Length: 1500\r\nConnection: close\r\n\r\n".AsBytes()))
+        _ = SrWriteOk(io, &c2, payload_big[..])
+        st_cl_big = SrReadStatus(io, &c2, -1)
+        c2.Close()
+        Assert(rec.too_large.Load() == 1)
+        Assert(rec.read_bytes.Load() == 0)
+
+        // Chunked 600 bytes <= 1024 succeeds.
+        c3 := try net.Dial(io, addr)
+        var ck600: [600]u8 = [b'c'; 600]
+        Assert(SrWriteOk(io, &c3, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n258\r\n".AsBytes()))
+        Assert(SrWriteOk(io, &c3, ck600[..]))
+        Assert(SrWriteOk(io, &c3, "\r\n0\r\n\r\n".AsBytes()))
+        st_ck_ok = SrReadStatus(io, &c3, 2)
+        c3.Close()
+        Assert(rec.read_bytes.Load() == 600)
+
+        // Chunked 600 + 600 = 1200 > 1024 -> 413 without ever reading past 1024.
+        rec.too_large.Store(0)
+        rec.read_bytes.Store(-1)
+        c4 := try net.Dial(io, addr)
+        Assert(SrWriteOk(io, &c4, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n258\r\n".AsBytes()))
+        Assert(SrWriteOk(io, &c4, ck600[..]))
+        _ = SrWriteOk(io, &c4, "\r\n258\r\n".AsBytes())
+        _ = SrWriteOk(io, &c4, ck600[..])
+        _ = SrWriteOk(io, &c4, "\r\n0\r\n\r\n".AsBytes())
+        st_ck_big = SrReadStatus(io, &c4, -1)
+        c4.Close()
+        Assert(rec.too_large.Load() == 1)
+        Assert(rec.read_bytes.Load() <= RouteLimitBytes)
+
+        // SetBodyLimit above server cap still clamps to ServerOptions.body_bytes (2048).
+        rec.too_large.Store(0)
+        c5 := try net.Dial(io, addr)
+        var ck1500: [1500]u8 = [b'd'; 1500]
+        Assert(SrWriteOk(io, &c5, "POST /clamped HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5dc\r\n".AsBytes()))
+        Assert(SrWriteOk(io, &c5, ck1500[..]))
+        _ = SrWriteOk(io, &c5, "\r\n5dc\r\n".AsBytes())
+        _ = SrWriteOk(io, &c5, ck1500[..])
+        _ = SrWriteOk(io, &c5, "\r\n0\r\n\r\n".AsBytes())
+        st_clamped = SrReadStatus(io, &c5, -1)
+        c5.Close()
+        Assert(rec.too_large.Load() == 1)
+        srv.Cancel()
+    }
+    Assert(st_ok == 200)
+    Assert(st_cl_big == 413)
+    Assert(st_ck_ok == 200)
+    Assert(st_ck_big == 413)
+    Assert(st_clamped == 413)
+}
+
+test "Link.PeerAddr and Link.SetBodyLimit work across HTTP/2 and HTTP/3 streaming requests" (sys: &System) {
+    io := sys.io
+    // HTTP/2 over loopback TCP: verify PeerAddr and per-route SetBodyLimit(1024) under 1 MiB server cap.
+    l := try net.Listen(io, "127.0.0.1:0")
+    defer l.Close()
+    addr := try sys.arena.Fmt("127.0.0.1:{p}", (p: l.Port()))
+    var opts := DefaultServerOptions
+    opts.stream_bodies = true
+    opts.h2c = true
+    opts.body_bytes = 1 << 20
+    rec2 := NewPeerCapRec(RouteLimitBytes)
+    var h2_ok := 0
+    var h2_big := 0
+    scope srv := io.Scope() {
+        srv.go H2SrvServeTask[PeerCapRec](io, sys.heap, &l, &opts, &rec2, PeerCapHandler)
+        box := H2DialClient(sys.heap, io, addr) else {
+            Assert(false)
+            srv.Cancel()
+            return
+        }
+        defer H2CloseBox(sys.heap, io, box)
+        c := box.Ref()
+        scope cli := io.Scope() {
+            cli.go H2CliDriveTask(io, c)
+            cli.go H2CliWriterTask(io, c)
+            empty: [0]H2SrvField = []
+            // 1024 bytes fits the route limit.
+            p1 := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/tight")
+            s1 := (try c.TryOpen(io, &p1, empty[..], false)) else {
+                Assert(false)
+                cli.Cancel()
+                srv.Cancel()
+                return
+            }
+            var b1024: [1024]u8 = [b'x'; 1024]
+            try c.Send(io, s1, b1024[..], true)
+            h2_ok = (try c.Head(sys.arena, io, s1)).status
+            c.Release(s1)
+
+            // 2048 bytes exceeds the 1024-byte route limit -> 413.
+            rec2.too_large.Store(0)
+            p2 := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/tight")
+            s2 := (try c.TryOpen(io, &p2, empty[..], false)) else {
+                Assert(false)
+                cli.Cancel()
+                srv.Cancel()
+                return
+            }
+            var b2048: [2048]u8 = [b'y'; 2048]
+            c.Send(io, s2, b2048[..], true) else {}
+            h2_big = (try c.Head(sys.arena, io, s2)).status
+            c.Release(s2)
+            cli.Cancel()
+        }
+        srv.Cancel()
+    }
+    Assert(h2_ok == 200)
+    Assert(h2_big == 413)
+    Assert(rec2.peer_ok.Load() == 1)
+    Assert(rec2.peer_port.Load() > 0)
+    Assert(rec2.too_large.Load() == 1)
+    Assert(rec2.read_bytes.Load() <= RouteLimitBytes)
+
+    // HTTP/3 over pipe.MuxPair: PeerAddr is none on in-memory pipe, SetBodyLimit(1024) enforces 413 under 1 MiB cap.
+    h := sys.heap
+    a := h.Alloc()
+    (client: cm, server: sm) := try pipe.MuxPair(h, 16384)
+    defer cm.Abandon()
+    defer sm.Abandon()
+    cs := try h3.Session.Client(h, io, &cm, 16384)
+    defer cs.Free(a)
+    ss := try h3.Session.Server(h, io, &sm, 16384)
+    defer ss.Free(a)
+    active := sync.Semaphore.New(2)
+    budget := sync.Semaphore.New(opts.body_bytes)
+    empty3: [0]H2ResField = []
+    rec3 := NewPeerCapRec(RouteLimitBytes)
+    p3 := fields.Pseudo(method: "POST", scheme: "https", authority: "example.com", path: "/tight")
+    cex := try h3.Exchange.Open(cs.Ref(), io, &p3, empty3[..], false)
+    defer cex.Release(cs.Ref())
+    try active.Acquire(io, 1)
+    sex := try h3.Exchange.Accept(ss.Ref(), io)
+    scope s3 := io.Scope() {
+        s3.go PeerCapH3Task(ss.Ref(), sex, h, io, &opts, &active, &budget, &rec3)
+        var b2048: [2048]u8 = [b'z'; 2048]
+        cex.Write(io, b2048[..], true) else {}
+        head3 := try cex.Head(sys.arena, io)
+        Assert(head3.status == 413)
+    }
+    Assert(rec3.peer_ok.Load() == 0)
+    Assert(rec3.too_large.Load() == 1)
+    Assert(rec3.read_bytes.Load() <= RouteLimitBytes)
+}

@@ -381,6 +381,7 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
     defer arena.Free()
     var rb: [8192]u8 = [0; 8192]
     var wb: [4096]u8 = [0; 4096]
+    peer := CellPeerAddr(conn, io)
     var s := 0
     var e := pre.Len()
     if e > 0 {
@@ -693,7 +694,7 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
         res.close = h.close
         res.version = req_ver
         res.secure = secure
-        link := Link(version: req_ver, cell: some(conn), h2: none, h3: none, h1_body: h1_body, h2_body: none, h3_body: none, arena: some(&arena), h3_port: o.h3_port, io: io, rest: rb[s..e], pace: o.request_header)
+        link := Link(version: req_ver, peer: peer, cell: some(conn), h2: none, h3: none, h1_body: h1_body, h2_body: none, h3_body: none, arena: some(&arena), h3_port: o.h3_port, io: io, rest: rb[s..e], pace: o.request_header)
         if h.minor == 0 && !h.close {
             // An HTTP/1.0 client keeps the connection only when the reply
             // says so (RFC 9112 9.3, appendix C.2.2).

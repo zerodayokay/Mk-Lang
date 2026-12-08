@@ -43,7 +43,8 @@ TermOp(op: u32): bool {
 // FsOp: op is one a Sim answers from its file system (fscall.mk).
 FsOp(op: u32): bool {
     return op == core.IoOpLock || op == core.IoOpUnlock || op == core.IoOpStat || op == core.IoOpDirOpenAt || op == core.IoOpRemoveAt ||
-        op == core.IoOpTruncate || op == core.IoOpDirSync
+        op == core.IoOpTruncate || op == core.IoOpDirSync || op == core.IoOpDataSync || op == core.IoOpRealPath ||
+        op == core.IoOpWatchOpen || op == core.IoOpWatchNext
 }
 
 // CallAll asks io's call entry for each op from 1 to IoOpCount; true when

@@ -73,6 +73,8 @@ const HProc: u32 = 6
 // A handle on the simulated terminal (term.mk): obj 0 its input, 1
 // its output.
 const HTerm: u32 = 7
+// A simulated file-system watcher (watch.mk): obj is the index in World.watches.
+const HWatch: u32 = 8
 
 // A handle of the current run: h is its runtime record, obj the node, end,
 // port or terminal side it names, pos a file's stream position or a directory stream's
@@ -187,7 +189,7 @@ FindHand(w: &World, h: uint, kind: u32): int {
 
 // HandKind is the kind of h's entry in this run, or 0.
 HandKind(w: &World, h: uint): u32 {
-    for k in 1..8 {
+    for k in 1..9 {
         if FindHand(&*w, h, Trunc[u32](k)) >= 0 {
             return Trunc[u32](k)
         }
@@ -237,7 +239,7 @@ SimForeignClose(h: uint) {
         unsafe "the slot's lock is held; the world lives until Free takes it" {
             wm := mut *w
             wm.closing = h
-            if !DiskClose(wm, h) && !NetClose(wm, h) && !KidClose(wm, h) {
+            if !DiskClose(wm, h) && !NetClose(wm, h) && !KidClose(wm, h) && !WatchCloseHand(wm, h) {
                 _ = TermClose(wm, h)
             }
             wm.closing = 0
@@ -650,6 +652,7 @@ DiskOpen(w: mut World, p: str, mode: u32): core.IoResult {
     if i >= 0 && create && excl {
         return Fail(core.SysErr.Exists)
     }
+    var created := false
     if i < 0 {
         if !create {
             return Fail(core.SysErr.NotFound)
@@ -662,6 +665,7 @@ DiskOpen(w: mut World, p: str, mode: u32): core.IoResult {
         if i < 0 {
             return Fail(core.SysErr.NoSpace)
         }
+        created = true
     }
     r := NewHand(w, HFile, i, write || app)
     if r.err != core.SysErr.None {
@@ -675,6 +679,11 @@ DiskOpen(w: mut World, p: str, mode: u32): core.IoResult {
         DropLive(n)
         n.size = 0
         n.modified = w.clock
+    }
+    if created {
+        WatchEmit(w, core.IoWatchCreate, cp)
+    } else if trunc && (write || app) {
+        WatchEmit(w, core.IoWatchModify, cp)
     }
     return r
 }
@@ -728,6 +737,15 @@ DiskWrite(w: mut World, h: uint, data: []u8, pos: i64): core.IoResult {
     if pos < 0 || hd.append {
         w.handles.Mut(i).pos = at + i64(c)
     }
+    if c > 0 && w.watches.Len() > 0 && w.nodes.Get(hd.obj).linked {
+        var wp: [4096]u8 = [0; 4096]
+        pv := w.nodes.Get(hd.obj).path.View()
+        pn := if pv.Len() > wp.Len() { wp.Len() } else { pv.Len() }
+        for k in 0..pn {
+            wp[k] = pv[k]
+        }
+        WatchEmit(w, core.IoWatchModify, wp[0..pn])
+    }
     return Ok(i64(c))
 }
 
@@ -750,6 +768,15 @@ DiskTruncate(w: mut World, h: uint, size: i64): core.IoResult {
         return Fail(core.SysErr.NoSpace)
     }
     n.modified = clock
+    if w.watches.Len() > 0 && w.nodes.Get(hd.obj).linked {
+        var wp: [4096]u8 = [0; 4096]
+        pv := w.nodes.Get(hd.obj).path.View()
+        pn := if pv.Len() > wp.Len() { wp.Len() } else { pv.Len() }
+        for k in 0..pn {
+            wp[k] = pv[k]
+        }
+        WatchEmit(w, core.IoWatchModify, wp[0..pn])
+    }
     return Ok(0)
 }
 
@@ -943,6 +970,7 @@ DiskRename(w: mut World, src: str, dst: str): core.IoResult {
     }
     fresh.Free()
     moved.Free()
+    WatchEmit(w, core.IoWatchRename, dp)
     return Ok(0)
 }
 
@@ -964,6 +992,7 @@ DiskRemove(w: mut World, p: str): core.IoResult {
         return FailOs(39)
     }
     Unlink(w, i)
+    WatchEmit(w, core.IoWatchRemove, cp)
     return Ok(0)
 }
 
@@ -984,6 +1013,7 @@ DiskMkdir(w: mut World, p: str): core.IoResult {
     if NewNode(w, cp, NDir) < 0 {
         return Fail(core.SysErr.NoSpace)
     }
+    WatchEmit(w, core.IoWatchCreate, cp)
     return Ok(0)
 }
 

@@ -268,6 +268,51 @@ export Crc32State.Sum(self): u32
 Returns the CRC-32 of everything absorbed; the state can keep absorbing.
 O(1); allocates nothing.
 
+### `Crc32c`
+
+```
+export Crc32c(data: []u8): u32
+```
+
+Returns the CRC-32C (Castagnoli) checksum of data (reflected polynomial
+0x82F63B78, check value 0xE3069283 for "123456789"). Cannot fail. O(n);
+allocates nothing.
+
+### `Crc32cState`
+
+```
+export struct Crc32cState
+```
+
+Crc32cState is an incremental CRC-32C (Castagnoli) checksum. Its zero value
+is the checksum of the empty message, so the type is zero-valid.
+
+### `Crc32cState.Bytes`
+
+```
+export Crc32cState.Bytes(mut self, data: []u8)
+```
+
+Absorbs data. Any split of bytes yields the same checksum as Crc32c of the
+concatenation. O(data.Len()); allocates nothing and copies nothing.
+
+### `Crc32cState.New`
+
+```
+export Crc32cState.New(): Crc32cState
+```
+
+Returns the state of the empty message. O(1); allocates nothing.
+
+### `Crc32cState.Sum`
+
+```
+export Crc32cState.Sum(self): u32
+```
+
+Returns the CRC-32C of everything absorbed; the state can keep absorbing.
+O(1); allocates nothing.
+
 ### `Sha1`
 
 ```

@@ -39,6 +39,7 @@ struct H2FlushTarget {
 /// response reaches the connection.
 export view struct Link {
     version: HttpVersion
+    peer: ?net.Addr
     cell: ?&Mutex[?net.Conn]
     h2: ?H2FlushTarget
     h3: ?&h3.Exchange
@@ -58,6 +59,25 @@ export view struct Link {
 /// allocates nothing.
 export Link.Version(&self): HttpVersion {
     return self.version
+}
+
+/// The network address of the peer that sent this request, when the underlying
+/// transport provides one (TCP, TLS or QUIC), or none when unavailable (such
+/// as on a Unix domain socket or custom in-memory transport). O(1); allocates
+/// nothing.
+export Link.PeerAddr(&self): ?net.Addr {
+    return self.peer
+}
+
+// CellPeerAddr reads the peer address from the cell's connection once.
+CellPeerAddr(cell: &Mutex[?net.Conn], io: Io): ?net.Addr {
+    g := CellLock(cell, io)
+    var peer: ?net.Addr = none
+    if conn := &*g.Ref() {
+        peer = conn.PeerAddr()
+    }
+    g.Unlock()
+    return peer
 }
 
 // CellLock locks the cell; it never waits (one task), and the mask is taken

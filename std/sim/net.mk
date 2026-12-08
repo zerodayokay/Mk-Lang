@@ -1032,6 +1032,7 @@ NetClose(w: mut World, h: uint): bool {
 // records stay with whoever owns them; their epoch no longer matches.
 DropRun(w: mut World) {
     FreeNet(w)
+    FreeWatches(w)
     w.handles.Truncate(0)
     w.kids.Truncate(0)
     w.ptys.Truncate(0)
@@ -1082,5 +1083,7 @@ FreeWorld(w: mut World) {
     w.joins.Free()
     w.dls.Free()
     w.blackholes.Free()
+    FreeWatches(w)
+    w.watches.Free()
     FreeDisk(w)
 }

@@ -76,11 +76,13 @@ QueryPerformanceFrequency
 ReOpenFile
 ReadConsoleInputW
 ReadConsoleW
+ReadDirectoryChangesW
 ReadFile
 RegisterWaitForSingleObject
 ReleaseSemaphore
 RemoveDirectoryW
 RemoveVectoredExceptionHandler
+ResetEvent
 RtlAddFunctionTable
 RtlDeleteFunctionTable
 RtlLookupFunctionEntry

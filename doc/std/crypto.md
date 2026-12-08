@@ -365,6 +365,17 @@ copy of the key, and Wipe clears only the copy it is called on.
 Temporary stack copies of key material made during New and Encrypt are
 not wiped. After Wipe, Encrypt fails with BadKey.
 
+### `Aes.Decrypt`
+
+```
+export Aes.Decrypt(&self, block: &[16]u8): BadKey![16]u8
+```
+
+- Errors: BadKey
+
+Returns AES^-1(K, block), block decrypted under the key. Fails with BadKey
+after Wipe. Constant time in the key and the block. O(1); allocates nothing.
+
 ### `Aes.Encrypt`
 
 ```
@@ -399,6 +410,52 @@ export Aes.Wipe(mut self)
 Clears the round keys with Wipe's kept stores and marks the key wiped:
 Encrypt then fails with BadKey. O(1); allocates nothing. It cannot run
 in compile-time evaluation (E0901), as Wipe cannot.
+
+### `AesCbcDecrypt`
+
+```
+export AesCbcDecrypt(key: []u8, iv: &[16]u8, cipher: []u8, out: mut []u8): BadLength|BadTag!int
+```
+
+- Errors: BadLength, BadTag
+
+Decrypts AES-CBC ciphertext (128-, 192- or 256-bit key) under iv with
+constant-time PKCS#7 unpadding, writing the plaintext to out and returning
+its length. Fails with BadLength when key is not 16, 24 or 32 bytes, cipher
+is empty or not a multiple of 16 bytes, or out is shorter than the
+plaintext, and with BadTag when the PKCS#7 padding is invalid (wiping any
+bytes written to out). Constant time in key, plaintext and padding validity.
+O(n); allocates nothing.
+
+### `AesCbcEncrypt`
+
+```
+export AesCbcEncrypt(key: []u8, iv: &[16]u8, plain: []u8, out: mut []u8): BadLength!int
+```
+
+- Errors: BadLength
+
+Encrypts plain with AES-CBC (128-, 192- or 256-bit key) and PKCS#7 padding
+under iv, writing plain.Len() + (16 - plain.Len() % 16) bytes into out and
+returning the ciphertext length. Fails with BadLength when key is not 16,
+24 or 32 bytes or out is too short (leaving out unchanged). Constant time
+in key and plaintext. O(n); allocates nothing.
+
+### `AesCtr`
+
+```
+export AesCtr(key: []u8, counter: &[16]u8, counter_bits: int, src: []u8, out: mut []u8): BadLength!void
+```
+
+- Errors: BadLength
+
+Applies AES-CTR (NIST SP 800-38A / WebCrypto big-endian counter, 128-, 192-
+or 256-bit key) to src into out. counter_bits (1..128) is the width in bits
+of the rightmost big-endian counter portion of counter (pass 128 for a full
+128-bit counter, 64 for a 64-bit nonce + 64-bit counter). Fails with
+BadLength when key is not 16, 24 or 32 bytes, counter_bits is outside
+1..128, out.Len() != src.Len(), or src requires more than 2^counter_bits
+blocks. Constant time in key and data. O(n); allocates nothing.
 
 ### `AesGcm`
 
@@ -469,6 +526,35 @@ stores, and marks the key wiped: Seal and Open then fail with BadKey
 rather than run under an all-zero key. O(1); allocates nothing. It
 cannot run in compile-time evaluation (E0901), as Wipe cannot.
 
+### `AesKeyUnwrap`
+
+```
+export AesKeyUnwrap(kek: []u8, wrapped: []u8, out: mut []u8): BadLength|BadTag!int
+```
+
+- Errors: BadLength, BadTag
+
+Unwraps wrapped using AES Key Unwrap (RFC 3394, 128-, 192- or 256-bit kek),
+writing wrapped.Len() - 8 bytes into out and returning that length. wrapped
+must be at least 24 bytes and a multiple of 8 bytes. Fails with BadLength
+on invalid lengths, and with BadTag (wiping out) when the integrity check
+value does not equal 0xA6A6A6A6A6A6A6A6. Constant time in kek, wrapped and
+integrity check. O(n); allocates nothing.
+
+### `AesKeyWrap`
+
+```
+export AesKeyWrap(kek: []u8, plain: []u8, out: mut []u8): BadLength!int
+```
+
+- Errors: BadLength
+
+Wraps plain using AES Key Wrap (RFC 3394, 128-, 192- or 256-bit kek),
+writing plain.Len() + 8 bytes into out and returning that length. plain
+must be at least 16 bytes and a multiple of 8 bytes. Fails with BadLength
+when kek, plain or out has an invalid length. Constant time in kek and
+plain. O(n); allocates nothing.
+
 ### `Argon2Cost`
 
 ```
@@ -515,6 +601,22 @@ running the calling task for the whole hash. O(m * t) block compressions
 for memory m and passes t; allocates c.memory KiB from h, rounded down
 to a multiple of 4 * c.lanes, and frees them before it returns.
 
+### `Argon2idAsync`
+
+```
+export Argon2idAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): Canceled|BadLength|BadCost|OutOfMemory!void
+```
+
+- Errors: Canceled, BadLength, BadCost, OutOfMemory
+
+Computes the Argon2id tag of password and salt under c, secret and ad into
+out, running the memory-hard work on the runtime's blocking pool via
+runtime.Blocking so scheduler carrier threads are never stalled. Fails with
+BadCost or BadLength immediately before entering the pool, Canceled if io's
+scope is cancelled before work starts on a pool thread, or OutOfMemory when
+h refuses the working memory. On non-native Ios (such as std.sim) or off a
+task stack, runs on the calling thread. O(m * t) block compressions.
+
 ### `Argon2idVerify`
 
 ```
@@ -530,6 +632,19 @@ on the length. Fails as Argon2id does, BadLength for a tag outside 4 to
 2^32 - 1 bytes included; a wrong password is false, never an error. O(m
 * t) block compressions; allocates as Argon2id does, plus tag.Len()
 bytes, all freed before it returns.
+
+### `Argon2idVerifyAsync`
+
+```
+export Argon2idVerifyAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): Canceled|BadLength|BadCost|OutOfMemory!bool
+```
+
+- Errors: Canceled, BadLength, BadCost, OutOfMemory
+
+Verifies tag against password and salt under c, secret and ad on the
+runtime's blocking pool via runtime.Blocking, so password verification
+never stalls scheduler carriers. Fails as Argon2idAsync does; a wrong
+password returns false, never an error. O(m * t) block compressions.
 
 ### `BadCost`
 
@@ -650,6 +765,62 @@ Variants:
 - `P256`
 - `P384`
 
+### `EcP384Secret`
+
+```
+export struct EcP384Secret
+```
+
+EcP384Secret is a NIST P-384 secret key: a scalar d in [1, n - 1] stored as
+48 big-endian bytes. It owns no memory: a copy is a copy of the secret, and
+Wipe clears only the copy it is called on.
+
+### `EcP384Secret.FromBytes`
+
+```
+export EcP384Secret.FromBytes(b: []u8): Error!EcP384Secret
+```
+
+- Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Returns the P-384 secret whose scalar is b (48 big-endian bytes, SEC 1
+2.3.6). Fails with BadLength when b is not 48 bytes, and with BadKey when
+the scalar is zero or not below the group order n. O(1); allocates nothing.
+
+### `EcP384Secret.Generate`
+
+```
+export EcP384Secret.Generate(io: Io): Canceled|Error!EcP384Secret
+```
+
+- Errors: Canceled|Error (Canceled, BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Generates a new NIST P-384 secret key from Random using FIPS 186-5 A.4.2
+rejection sampling until a 48-byte scalar falls in [1, n - 1]. Fails with
+Canceled when Io.Random does. One system call per draw; allocates nothing.
+
+### `EcP384Secret.Public`
+
+```
+export EcP384Secret.Public(&self, out: mut []u8): Error!int
+```
+
+- Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Writes the public key d G as an uncompressed SEC 1 point (97 bytes: 0x04 ||
+x || y) to the front of out and returns 97. Fails with BadLength when out
+is shorter, or BadKey after Wipe. Constant time in the secret; allocates
+nothing.
+
+### `EcP384Secret.Wipe`
+
+```
+export EcP384Secret.Wipe(mut self)
+```
+
+Clears the secret scalar with Wipe, rendering the secret unusable (BadKey).
+Cannot fail. O(1); allocates nothing.
+
 ### `EcSecret`
 
 ```
@@ -712,6 +883,21 @@ Sets the secret's scalar to zero with Wipe, so it does not stay in
 memory; the secret is then unusable (BadKey). Cannot fail. O(1);
 allocates nothing.
 
+### `EcdhP384`
+
+```
+export EcdhP384(secret: &EcP384Secret, peer: []u8, out: mut []u8): Error!void
+```
+
+- Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Writes the P-384 ECDH shared secret (the 48-byte big-endian x coordinate of
+d Q, SEC 1 3.3.1) of secret and the peer's 97-byte uncompressed SEC 1
+public key into out. Pass through HkdfExtract before using as a symmetric
+key. Fails with BadLength when out is not 48 bytes, and with BadKey when
+peer is not a valid uncompressed P-384 point or secret was wiped. Constant
+time in the secret; allocates nothing.
+
 ### `EcdhShared`
 
 ```
@@ -728,6 +914,32 @@ when peer is not an uncompressed point on the curve, or when the secret
 was wiped; with BadLength when out is not 32 bytes. Writes nothing on
 failure. Constant time in the secret: one scalar multiplication and one
 inversion; allocates nothing.
+
+### `EcdsaP384Sign`
+
+```
+export EcdsaP384Sign(secret: &EcP384Secret, digest: []u8, format: SigFormat, out: mut []u8): Error!int
+```
+
+- Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Writes the P-384 ECDSA signature (FIPS 186-5) of digest under secret in
+format (96 bytes Fixed, at most 104 bytes Der) to the front of out and
+returns its length. Nonces are derived deterministically via RFC 6979
+(SHA-384 for 48-byte digests, SHA-512 for 64-byte digests, SHA-256
+otherwise). Fails with BadLength for an empty digest or short out, and with
+BadKey for a wiped secret. Constant time in secret and nonce; allocates
+nothing.
+
+### `EcdsaP384Verify`
+
+```
+export EcdsaP384Verify(public: []u8, digest: []u8, format: SigFormat, sig: []u8): bool
+```
+
+Reports whether sig, in format, is a valid P-384 ECDSA signature of digest
+under public (97-byte uncompressed SEC 1 point). Delegates to EcdsaVerify
+with Curve.P384. Variable time (all inputs public); allocates nothing.
 
 ### `EcdsaSign`
 
@@ -968,6 +1180,69 @@ block): K is key zero-padded to 128 bytes, or SHA512(key) zero-padded
 when key is longer. Any lengths, the empty key included. Constant time
 in key and data. Cannot fail. O(key + data); allocates nothing.
 
+### `HmacState`
+
+```
+export struct HmacState
+```
+
+HmacState is an incremental HMAC state over HashKind (SHA-256, SHA-384 or
+SHA-512), holding the precomputed inner and outer pad states so messages
+can be fed in chunks and the state reused via Reset without re-keying.
+Constant time in key and data. Compare output tags with Equal.
+
+### `HmacState.New`
+
+```
+export HmacState.New(h: HashKind, key: []u8): HmacState
+```
+
+Creates a new incremental HMAC state for hash h keyed with key (RFC 2104).
+Any key length is accepted. Cannot fail. O(key); allocates nothing.
+
+### `HmacState.Reset`
+
+```
+export HmacState.Reset(mut self)
+```
+
+Resets the absorbed message back to empty while keeping the precomputed key
+state intact for signing another message under the same key. O(1);
+allocates nothing.
+
+### `HmacState.Sum`
+
+```
+export HmacState.Sum(&self, out: mut []u8): BadLength!int
+```
+
+- Errors: BadLength
+
+Writes the HMAC tag of all bytes absorbed so far to the front of out and
+returns its length (32 for SHA-256, 48 for SHA-384, 64 for SHA-512). Does
+not modify the state, so additional Write or Sum calls remain valid. Fails
+with BadLength when out is shorter than the tag length. O(1); allocates
+nothing.
+
+### `HmacState.Wipe`
+
+```
+export HmacState.Wipe(mut self)
+```
+
+Overwrites the key and running hash states with empty SHA-256 state so
+secret key material does not remain in self. O(1); allocates nothing.
+
+### `HmacState.Write`
+
+```
+export HmacState.Write(mut self, data: []u8)
+```
+
+Absorbs data into the incremental HMAC state. Any chunking produces the
+exact same tag as one-shot Hmac256 / Hmac384 / Hmac512. O(data.Len());
+allocates nothing.
+
 ### `ParsePrivateKey`
 
 ```
@@ -1005,6 +1280,21 @@ views of der. Fails with BadEncoding when der is not that DER, and with
 BadKey for another algorithm or curve, an EC point off its curve or not
 uncompressed, or an RSA key RsaPublic.New refuses. Never panics on
 input. O(der) plus one point check; allocates nothing.
+
+### `Pbkdf2`
+
+```
+export Pbkdf2(h: HashKind, password: []u8, salt: []u8, iterations: int, out: mut []u8): BadLength|BadCost!void
+```
+
+- Errors: BadLength, BadCost
+
+Derives out.Len() key bytes from password and salt using PBKDF2-HMAC
+(RFC 2898 / RFC 8018 section 5.2) with hash h and iterations rounds. Fails
+with BadCost when iterations < 1, and with BadLength when out is empty or
+exceeds (2^32 - 1) * HashLen(h) bytes. Constant time in password and
+derived key (depends only on public lengths and iterations). O(blocks *
+iterations); allocates nothing.
 
 ### `PrivateKey`
 
@@ -1104,6 +1394,109 @@ The call may block the calling thread and is not a cancellation point.
 An empty buf succeeds on a native Io without calling the OS.
 On EntropyUnavailable, discard all of buf, even if some bytes were filled.
 O(len(buf)) plus system calls; allocates nothing in Mk.
+
+### `RsaOaepDecrypt`
+
+```
+export RsaOaepDecrypt(private: &RsaPrivate, h: HashKind, label: []u8, cipher: []u8, out: mut []u8): Error!int
+```
+
+- Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Decrypts cipher under private using RSAES-OAEP (RFC 8017 section 7.1.2)
+with hash h and optional label, writing the recovered plaintext to out and
+returning its length. Validates the leading zero byte, label hash and
+padding separator strictly in constant time; fails with BadKey after Wipe,
+BadLength when cipher is not k bytes or out is shorter than the recovered
+plaintext, and BadTag on any decryption or padding failure (never
+distinguishing failure reasons). O(k^3) word ops; allocates nothing.
+
+### `RsaOaepEncrypt`
+
+```
+export RsaOaepEncrypt(io: Io, public: &RsaPublic, h: HashKind, label: []u8, plain: []u8, out: mut []u8): Canceled|Error!int
+```
+
+- Errors: Canceled|Error (Canceled, BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Encrypts plain under public using RSAES-OAEP (RFC 8017 section 7.1.1) with
+hash h (used for both label hashing and MGF1) and optional label, writing
+the k-byte ciphertext into out and returning k. Fails with Canceled if
+Io.Random cancels, or BadLength when plain exceeds k - 2 * HashLen(h) - 2
+bytes or out is shorter than k. O(k^2 log e); allocates nothing.
+
+### `RsaPkcs1v15Sign`
+
+```
+export RsaPkcs1v15Sign(private: &RsaPrivate, h: HashKind, digest: []u8, out: mut []u8): Error!int
+```
+
+- Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Signs digest under private using RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.1)
+with hash h (matching RsaVerifyPkcs1), writing the k-byte signature into
+out and returning k. Fails with BadKey after Wipe, or BadLength on invalid
+digest/output lengths. O(k^3) word ops; allocates nothing.
+
+### `RsaPrivate`
+
+```
+export struct RsaPrivate
+```
+
+RsaPrivate is an RSA private key (modulus n, public exponent e, private
+exponent d) for 2048- to 8192-bit keys. It owns no heap memory: Wipe clears
+the secret exponent and modulus bytes and marks the key unusable.
+
+### `RsaPrivate.New`
+
+```
+export RsaPrivate.New(modulus: []u8, exponent: u64, private_exponent: []u8): Error!RsaPrivate
+```
+
+- Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Builds an RSA private key from big-endian modulus, public exponent and
+big-endian private_exponent (leading zero bytes permitted on both). Fails
+with BadKey unless modulus is odd and 2048 to 8192 bits long, exponent is
+odd and from 3 to 2^32 - 1, and private_exponent is odd and in [1, n - 1].
+O(k); allocates nothing.
+
+### `RsaPrivate.Public`
+
+```
+export RsaPrivate.Public(&self): Error!RsaPublic from self
+```
+
+- Flows: The result borrows from self.
+- Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Returns the corresponding RsaPublic view borrowing self. Fails with BadKey
+after Wipe. O(1); allocates nothing.
+
+### `RsaPrivate.Wipe`
+
+```
+export RsaPrivate.Wipe(mut self)
+```
+
+Wipes the private exponent and modulus bytes and marks the key unusable.
+Cannot fail. O(k); allocates nothing.
+
+### `RsaPssSign`
+
+```
+export RsaPssSign(io: Io, private: &RsaPrivate, h: HashKind, digest: []u8, out: mut []u8): Canceled|Error!int
+```
+
+- Errors: Canceled|Error (Canceled, BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
+
+Signs digest under private using RSASSA-PSS (RFC 8017 section 8.1.1 /
+EMSA-PSS-ENCODE section 9.1.1) with hash h for both digest and MGF1 and a
+fresh random salt of HashLen(h) bytes (matching RsaVerifyPss). Writes the
+k-byte signature into out and returns k. Fails with Canceled if Io.Random
+cancels, BadKey after Wipe, or BadLength on invalid digest/output lengths.
+O(k^3) word ops; allocates nothing.
 
 ### `RsaPublic`
 

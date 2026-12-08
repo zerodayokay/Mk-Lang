@@ -137,6 +137,16 @@ export File.Sync(mut self, io: Io): Error!void {
     _ = try Check(core.IoSync(io, self.cur.h))
 }
 
+/// Asks the OS to write the file's data and read-required metadata (such as
+/// size, omitting timestamps) through to its device (fdatasync on Linux,
+/// FlushFileBuffers on Windows, F_FULLFSYNC/fsync on macOS). Under std.sim,
+/// makes written pages durable as File.Sync does and participates in sync
+/// fault injection. O(file size) in the worst case, in the OS; allocates
+/// nothing.
+export File.SyncData(&self, io: Io): Error!void {
+    _ = try Check(rt.FileDataSync(io, self.cur.h))
+}
+
 /// A buffered Writer for this file, with buf as its buffer. It writes at
 /// the file's position and moves it, as File.Write does. O(1); allocates
 /// nothing.

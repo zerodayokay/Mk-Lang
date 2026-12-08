@@ -84,7 +84,6 @@ extern pthread_threadid_np(t: u64, id: *u64): i32
 extern pwrite(fd: i32, buf: *u8, n: uint, off: i64): int
 extern read(fd: i32, buf: *u8, n: uint): int
 extern readdir(dir: *u8): *u8
-extern realpath(path: *u8, out: *u8): *u8
 extern recvfrom(fd: i32, buf: *u8, n: uint, flags: i32, addr: *u8, len: *u32): int
 extern rmdir(path: *u8): i32
 extern sched_yield(): i32

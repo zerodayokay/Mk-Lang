@@ -86,11 +86,13 @@ extern QueryPerformanceFrequency(freq: *i64): i32
 extern ReOpenFile(h: uint, access: u32, share: u32, flags: u32): uint
 extern ReadConsoleInputW(h: uint, buf: *u8, len: u32, read: *u32): i32
 extern ReadConsoleW(h: uint, buf: *u16, size: u32, done: *u32, control: *u8): i32
+extern ReadDirectoryChangesW(h: uint, buf: *u8, len: u32, subtree: i32, filter: u32, done: *u32, overlapped: *u8, routine: *u8): i32
 extern ReadFile(h: uint, buf: *u8, size: u32, done: *u32, overlapped: *u8): i32
 extern RegisterWaitForSingleObject(wait: *uint, h: uint, callback: fn(*u8, u8), context: *u8, ms: u32, flags: u32): i32
 extern ReleaseSemaphore(h: uint, n: i32, previous: *i32): i32
 extern RemoveDirectoryW(name: *u16): i32
 extern RemoveVectoredExceptionHandler(h: *u8): u32
+extern ResetEvent(h: uint): i32
 extern RtlAddFunctionTable(table: *u8, count: u32, base: uint): u8
 extern RtlDeleteFunctionTable(table: *u8): u8
 extern RtlLookupFunctionEntry(pc: uint, base: *uint, history: *u8): *u8

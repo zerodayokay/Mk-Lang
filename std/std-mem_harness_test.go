@@ -260,7 +260,8 @@ func publicNames(t *testing.T) (total int, per map[string]int) {
 // Raised +2 for std.crypto.{EntropyUnavailable,RandomNative} (MKH-987).
 // Raised +47 for std.atomic.SharedBytes and its mixed-width operations (O04, Octavian dogfood).
 // Raised +5 for std.net.{ListenOptions.reuse_port,Stream.WriteVectored,Conn.WriteVectored,Stream.SendFile,Conn.SendFile}.
-const stdPublicNameBudget = 1723
+// Raised +25 for System.EnvEntries, std.fs.{File.SyncData,WriteAtomic,RealPath,Watch,Watcher,WatchOptions,DefaultWatchOptions,WatchKind,WatchEvent}, and std.hash.{Crc32c,Crc32cState}.
+const stdPublicNameBudget = 1748
 
 // TestStdPublicNameBudget: what user code can name stays within
 // stdPublicNameBudget public names; the test reports the count.

@@ -40,11 +40,24 @@ FsCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
         // The pool routes check before they start, as natively (a
         // cancelled scope on the main task, too).
         if (op == core.IoOpStat || op == core.IoOpDirOpenAt || op == core.IoOpRemoveAt || op == core.IoOpTruncate ||
-            op == core.IoOpDirSync) && Halted(io) {
+            op == core.IoOpDirSync || op == core.IoOpDataSync || op == core.IoOpRealPath ||
+            op == core.IoOpWatchOpen) && Halted(io) {
             return some(core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0))
         }
         if op == core.IoOpTruncate {
             return some(CallTruncate(io, (*a).h, (*a).w.a))
+        }
+        if op == core.IoOpDataSync {
+            return some(CallDataSync(io, (*a).h))
+        }
+        if op == core.IoOpRealPath {
+            return some(CallRealPath(io, raw.Slice((*a).p, (*a).pn), raw.SliceMut((*a).out, (*a).outn)))
+        }
+        if op == core.IoOpWatchOpen {
+            return some(CallWatchOpen(io, raw.Slice((*a).p, (*a).pn), (*a).w.a != 0))
+        }
+        if op == core.IoOpWatchNext {
+            return some(CallWatchNext(io, (*a).h, raw.SliceMut((*a).out, (*a).outn), mut (*a).w))
         }
         if op == core.IoOpStat {
             return some(CallStat(io, raw.Slice((*a).p, (*a).pn), mut (*a).w))
@@ -111,8 +124,78 @@ CallTruncate(io: Io, h: uint, size: i64): core.IoResult {
         return Dead()
     }
     r := DiskTruncate(WorldOf(&e), h, size)
+    WatchSettle(io, mut e)
     Leave(&e)
     return r
+}
+
+// CallDataSync is rt.FileDataSync under a Sim: flushes written pages of h
+// through the FSync fault gate and DiskWait, identical to SimSync.
+CallDataSync(io: Io, h: uint): core.IoResult {
+    var e := NoEntry()
+    g := Begin(io, FSync, mut e)
+    if g.err != core.SysErr.None {
+        return g
+    }
+    if !DiskWait(io, mut e) {
+        return Dead()
+    }
+    r := DiskSync(WorldOf(&e), h)
+    Leave(&e)
+    return r
+}
+
+// CallRealPath resolves p in the simulated file system (no symlinks), checks
+// that the entry exists, and writes the canonical '/' -rooted path into out.
+CallRealPath(io: Io, p: []u8, out: mut []u8): core.IoResult {
+    if p.Len() == 0 {
+        return Fail(core.SysErr.NotFound)
+    }
+    s := str.From(p) else {
+        return Fail(core.SysErr.Unsupported)
+    }
+    var e := NoEntry()
+    g := Begin(io, FNone, mut e)
+    if g.err != core.SysErr.None {
+        return g
+    }
+    if !DiskWait(io, mut e) {
+        return Dead()
+    }
+    w := WorldOf(&e)
+    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    sr := DiskStat(w, s, mut st)
+    if sr.err != core.SysErr.None {
+        Leave(&e)
+        return sr
+    }
+    var clean: [4096]u8 = [0; 4096]
+    cl := CleanPath(s, mut clean[..])
+    Leave(&e)
+    if cl < 0 {
+        return Fail(core.SysErr.InvalidPath)
+    }
+    if cl == 1 && clean[0] == b'.' {
+        if out.Len() <= 1 {
+            return Ok(i64(out.Len()))
+        }
+        out[0] = b'/'
+        return Ok(1)
+    }
+    need_slash := clean[0] != b'/'
+    total := cl + (if need_slash { 1 } else { 0 })
+    if total >= out.Len() {
+        return Ok(i64(out.Len()))
+    }
+    var at := 0
+    if need_slash {
+        out[0] = b'/'
+        at = 1
+    }
+    for i in 0..cl {
+        out[at + i] = clean[i]
+    }
+    return Ok(i64(total))
 }
 
 // CallUnlock drops h's lock; none held succeeds. O(1); allocates nothing.

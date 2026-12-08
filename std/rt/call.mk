@@ -390,6 +390,22 @@ AbsoluteJob(a: *core.IoCallArgs) {
     Set(a, sys.Absolute(In(a), Out(a)))
 }
 
+/// RealPath writes the canonical absolute path of p (symbolic links and
+/// relative segments resolved) into out; value == out.Len() means it may be
+/// cut. Pool; O(path) system calls; allocates nothing.
+export RealPath(io: Io, p: []u8, out: mut []u8): core.IoResult {
+    var a := CallOf(core.IoOpRealPath, core.IoRoutePool, 0, RealPathJob)
+    a.p = raw.Data(p)
+    a.pn = p.Len()
+    a.out = raw.DataMut(out)
+    a.outn = out.Len()
+    return Run(io, mut a)
+}
+
+RealPathJob(a: *core.IoCallArgs) {
+    Set(a, sys.RealPath(In(a), Out(a)))
+}
+
 /// CopyFile copies src into dst (created or replaced): value the bytes
 /// copied. A copy of a file onto itself, by any path or link, is Denied
 /// and truncates nothing, on both targets. Pool, cancellable

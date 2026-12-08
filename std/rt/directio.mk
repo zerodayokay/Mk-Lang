@@ -232,6 +232,27 @@ export NewSocketHandle(os: uint, family: u16): uint {
 /// PtyUseBegin. The Pty owns the Console, so freeing the record leaves it.
 export const KindPty: u32 = 8
 
+/// KindWatch is HandleRec.kind of an OS file-system watcher (rt/watch.mk):
+/// os is the pinned WatchState pointer, pos is the OS wait handle/descriptor.
+export const KindWatch: u32 = 9
+
+/// NewWatchHandle wraps an OS watch state and its wait handle/descriptor;
+/// 0 when the heap is exhausted (the caller closes state).
+/// O(1); allocates one HandleRec from the Heap.
+export NewWatchHandle(state: uint, wait_h: uint): uint {
+    p := HeapAlloc(SizeOf[HandleRec](), AlignOf[HandleRec]())
+    if raw.IsNull(p) {
+        return 0
+    }
+    unsafe "p is a fresh block of HandleRec's size" {
+        r := raw.PtrCast[u8, HandleRec](p)
+        raw.Write(r, HandleRec(os: state, kind: KindWatch, console: false, async: false, carry: sys.NewCarry(),
+            family: 0, released: false, abort: false, pos: Trunc[i64](wait_h),
+            wake: raw.Atomic[u32].New(0), shut: 0, parked: raw.Null[Parked](), dir: raw.Null[u8](), peer: NoPeer))
+        return raw.Addr(p)
+    }
+}
+
 /// KindPipe is sys.HandleKind's answer for a pipe.
 export const KindPipe: u32 = 3
 
@@ -343,6 +364,8 @@ export CloseRuntimeHandle(h: uint): sys.OsResult {
         if (*r).kind == KindProcess && !ProcHandleIsFd() {
             // A macOS child's handle is its pid, no descriptor: nothing to
             // close (the poller holds no registration for it either).
+        } else if (*r).kind == KindWatch {
+            sys.WatchClose((*r).os)
         } else if (*r).kind == KindSocket {
             res = if (*r).abort { sys.SocketAbortClose((*r).os) } else { sys.SocketShutdownClose((*r).os) }
         } else {

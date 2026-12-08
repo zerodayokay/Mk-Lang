@@ -428,8 +428,26 @@ export const IoOpWriteVectored: u32 = 46
 /// IoOpSendFile: h a socket; w.a file runtime handle, w.b file offset, w.c
 /// byte length <- value bytes transferred (may be partial, 0 at EOF).
 export const IoOpSendFile: u32 = 47
+/// IoOpRealPath: p a path; out <- value the bytes written of the canonical
+/// absolute path with symbolic links and relative segments resolved;
+/// value == out.Len() means it may be cut: call again with more.
+export const IoOpRealPath: u32 = 48
+/// IoOpWatchOpen: p a path, w.a bit 0 for recursive <- value watch runtime
+/// handle (or on native OS, state pointer with os holding the wait handle).
+export const IoOpWatchOpen: u32 = 49
+/// IoOpWatchNext: h a watch handle; out <- value path byte length, w.a kind
+/// (IoWatch*), w.b 1 when out is too short (event stays queued, value is the
+/// length needed).
+export const IoOpWatchNext: u32 = 50
 /// The number of ops; an op at or past it is Unsupported everywhere.
-export const IoOpCount: u32 = 48
+export const IoOpCount: u32 = 51
+
+/// IoOpWatchNext event kinds (w.a).
+export const IoWatchCreate: u32 = 0
+export const IoWatchModify: u32 = 1
+export const IoWatchRemove: u32 = 2
+export const IoWatchRename: u32 = 3
+export const IoWatchOverflow: u32 = 4
 
 /// IoOpTermMode's b: set the saved mode p back.
 export const IoTermSaved: i64 = 0

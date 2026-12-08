@@ -130,6 +130,85 @@ export WriteAll(io: Io, p: str, data: []u8): Error!void {
     }
 }
 
+// AtomicParent returns the parent directory of path for WriteAtomic's
+// same-directory temporary file, using a only for Windows drive-relative paths.
+AtomicParent(a: &Arena, path: str, win: bool): Error|OutOfMemory!str from a, path {
+    b := path.AsBytes()
+    if b.Len() == 0 {
+        fail InvalidPath
+    }
+    if IsSep(b[b.Len() - 1], win) {
+        fail IsDirectory
+    }
+    var cut := -1
+    for i in 0..b.Len() {
+        if IsSep(b[i], win) {
+            cut = i
+        }
+    }
+    if cut < 0 {
+        if win && b.Len() >= 2 && b[1] == 0x3A {
+            buf := try a.Slice[u8](3)
+            buf[0] = b[0]
+            buf[1] = 0x3A
+            buf[2] = 0x2E
+            return rt.StrFrom(buf[..]) else {
+                fail InvalidPath
+            }
+        }
+        return "."
+    }
+    if cut == 0 {
+        return rt.StrFrom(b[0..1]) else {
+            fail InvalidPath
+        }
+    }
+    if win && cut == 2 && b[1] == 0x3A {
+        return rt.StrFrom(b[0..3]) else {
+            fail InvalidPath
+        }
+    }
+    return rt.StrFrom(b[0..cut]) else {
+        fail InvalidPath
+    }
+}
+
+/// Atomically writes data to path by creating a unique temporary file in the
+/// same directory, writing all of data, flushing its contents with SyncData,
+/// closing it, and renaming it over path. On any failure before rename, the
+/// temporary file is closed and removed best-effort so no partial file is left
+/// at path. On POSIX targets (and std.sim), also calls SyncDir on the parent
+/// directory best-effort after rename. O(n) plus OS flush and rename; allocates
+/// the temporary path in a.
+export WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): Error|OutOfMemory!void {
+    win := PathWin(io)
+    dir := try AtomicParent(a, path, win)
+    (file: f0, path: tmp_path) := try CreateTemp(a, io, dir, ".tmp-")
+    var f := f0
+    f.WriteAll(io, data) else e {
+        f.Abandon()
+        Remove(io.NoCancel(), tmp_path) else {}
+        fail e
+    }
+    f.SyncData(io) else e {
+        f.Abandon()
+        Remove(io.NoCancel(), tmp_path) else {}
+        fail e
+    }
+    f.Close(io) else e {
+        f.Abandon()
+        Remove(io.NoCancel(), tmp_path) else {}
+        fail e
+    }
+    Rename(io, tmp_path, path) else e {
+        Remove(io.NoCancel(), tmp_path) else {}
+        fail e
+    }
+    if !win {
+        SyncDir(io, dir) else {}
+    }
+}
+
 /// Opens the file at p for reading, at position 0. NotFound when nothing is
 /// at p; any other failure is the OS's, as its fs.Error member (Denied,
 /// ...). One runtime call; allocates nothing.

@@ -34,11 +34,23 @@ export ReadLink(a: &Arena, io: Io, p: str): Error|OutOfMemory!str from a {
     return try GrowText(a, io, GrowLink, p.AsBytes())
 }
 
+/// Resolves all symbolic links, junctions and relative segments in p to its
+/// canonical absolute OS path, allocated in a. On Windows standard drive and
+/// UNC paths are returned without the \\?\ prefix. Under std.sim resolves to
+/// the cleaned absolute path and fails with NotFound if missing. Fails with
+/// NotFound when p does not exist, Utf8Error when the resolved path is not
+/// UTF-8, OutOfMemory when a cannot hold it, or the OS's fs.Error member.
+/// O(path); allocates the resolved path in a.
+export RealPath(a: &Arena, io: Io, p: str): Error|OutOfMemory!str from a {
+    return try GrowText(a, io, GrowRealPath, p.AsBytes())
+}
+
 // The rt calls GrowText makes: each writes a path into its out and returns
 // the bytes written, out.Len() when the path may be cut.
 const GrowLink = 0
 const GrowCwd = 1
 const GrowAbs = 2
+const GrowRealPath = 3
 
 // GrowFirst is GrowText's first buffer, on its frame; GrowMax the largest
 // it tries, past any path either target can name (Windows 32,767 UTF-16
@@ -87,6 +99,9 @@ GrowCall(io: Io, op: int, p: []u8, out: mut []u8): core.IoResult {
     }
     if op == GrowCwd {
         return rt.Cwd(io, out)
+    }
+    if op == GrowRealPath {
+        return rt.RealPath(io, p, out)
     }
     return rt.Absolute(io, p, out)
 }

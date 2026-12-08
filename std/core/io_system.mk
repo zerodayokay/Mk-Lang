@@ -124,6 +124,13 @@ export System.Stdin(&self): Reader {
     return ReaderOver(self.io, &StreamReadTable, ProcCtx(self.proc, 3))
 }
 
+// ProcEnv returns the runtime's process environment snapshot slice.
+ProcEnv(p: *Process): []EnvVar {
+    unsafe "p is the runtime's live Process" {
+        return (*p).env
+    }
+}
+
 /// Returns the value of the environment variable name, or none when it is
 /// not set. The environment is the one read when the process started; when
 /// a name appears twice, the first wins. O(total bytes of the names); it
@@ -134,14 +141,25 @@ export System.Stdin(&self): Reader {
 /// itself also folds non-ASCII letters, so such a name can be found by the
 /// OS and not here.
 export System.Env(&self, name: str): ?str from self {
-    unsafe "proc is the runtime's live Process, alive while self is" {
-        for v in (*self.proc).env {
-            if EnvNameIs(v.name, name) {
-                return some(v.value)
-            }
+    for v in ProcEnv(self.proc) {
+        if EnvNameIs(v.name, name) {
+            return some(v.value)
         }
     }
     return none
+}
+
+/// Returns every environment variable of the process snapshot as a slice of
+/// (key, value) pairs in a, in the order the runtime read them at start.
+/// Each key and value borrows self (as System.Env does), so only the slice
+/// backing array is allocated in a. O(n); allocates n entries in a.
+export System.EnvEntries(&self, a: &Arena): OutOfMemory![](key: str, value: str) from a, self {
+    env := ProcEnv(self.proc)
+    var out := try List[(key: str, value: str)].WithCapacity(a, env.Len())
+    for v in env {
+        try out.Push((key: v.name, value: v.value))
+    }
+    return out.Done()[..]
 }
 
 // EnvNameIs is the environment's name comparison on the target OS.

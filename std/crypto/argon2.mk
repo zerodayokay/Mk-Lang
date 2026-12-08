@@ -31,6 +31,8 @@
 // RFC 9106 section 1 says of every Argon2id. Only the tag comparison of
 // Argon2idVerify is constant time (Equal).
 
+import std.runtime
+
 /// Argon2Cost is the cost of an Argon2id hash (RFC 9106): memory in
 /// kibibytes (from 8 * lanes to 2^32 - 1), passes over it (1 to 2^32 - 1)
 /// and lanes (1 to 2^24 - 1). Each one changes the tag, so store the cost
@@ -91,6 +93,81 @@ export Argon2idVerify(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secre
     Wipe(mut mem[..])
     Wipe(mut got[..])
     return ok
+}
+
+// A2Job carries an Argon2id or Argon2idVerify call onto the blocking pool.
+struct A2Job {
+    h: &Heap
+    c: Argon2Cost
+    password: []u8
+    salt: []u8
+    secret: []u8
+    ad: []u8
+    out: mut []u8
+    verify: bool
+    tag: []u8
+    matched: bool
+    oom: bool
+}
+
+A2JobRun(j: A2Job): A2Job {
+    A2Job(h, c, password, salt, secret, ad, out, verify, tag, matched: _, oom: _) := j
+    var matched := false
+    var ar := Arena.New(h) else {
+        return A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
+            out: out, verify: verify, tag: tag, matched: false, oom: true)
+    }
+    defer ar.Free()
+    mem := ar.Slice[u8](1024 * A2Blocks(c)) else {
+        return A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
+            out: out, verify: verify, tag: tag, matched: false, oom: true)
+    }
+    if verify {
+        got := ar.Slice[u8](tag.Len()) else {
+            return A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
+                out: out, verify: verify, tag: tag, matched: false, oom: true)
+        }
+        A2Hash(mut mem[..], c, password, salt, secret, ad, mut got[..])
+        matched = Equal(got[..], tag)
+        Wipe(mut got[..])
+    } else {
+        A2Hash(mut mem[..], c, password, salt, secret, ad, mut out[..])
+    }
+    Wipe(mut mem[..])
+    return A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
+        out: out, verify: verify, tag: tag, matched: matched, oom: false)
+}
+
+/// Computes the Argon2id tag of password and salt under c, secret and ad into
+/// out, running the memory-hard work on the runtime's blocking pool via
+/// runtime.Blocking so scheduler carrier threads are never stalled. Fails with
+/// BadCost or BadLength immediately before entering the pool, Canceled if io's
+/// scope is cancelled before work starts on a pool thread, or OutOfMemory when
+/// h refuses the working memory. On non-native Ios (such as std.sim) or off a
+/// task stack, runs on the calling thread. O(m * t) block compressions.
+export Argon2idAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): Canceled|BadLength|BadCost|OutOfMemory!void {
+    try A2Check(c, password, salt, secret, ad, out.Len())
+    var empty: [0]u8 = [0; 0]
+    res := try runtime.Blocking(io, A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
+        out: mut out[..], verify: false, tag: empty[..], matched: false, oom: false), A2JobRun)
+    if res.oom {
+        fail OutOfMemory
+    }
+}
+
+/// Verifies tag against password and salt under c, secret and ad on the
+/// runtime's blocking pool via runtime.Blocking, so password verification
+/// never stalls scheduler carriers. Fails as Argon2idAsync does; a wrong
+/// password returns false, never an error. O(m * t) block compressions.
+export Argon2idVerifyAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): Canceled|BadLength|BadCost|OutOfMemory!bool {
+    try A2Check(c, password, salt, secret, ad, tag.Len())
+    var empty: [0]u8 = [0; 0]
+    res := try runtime.Blocking(io, A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
+        out: mut empty[..], verify: true, tag: tag, matched: false, oom: false), A2JobRun)
+    if res.oom {
+        fail OutOfMemory
+    }
+    return res.matched
 }
 
 // A2Max is RFC 9106's bound on every length and on m and t, 2^32 - 1.

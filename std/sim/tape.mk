@@ -233,12 +233,13 @@ TapeOp(op: u32): bool {
         op == core.IoOpAbsolute || op == core.IoOpCopy || op == core.IoOpSockOpt || op == core.IoOpShutdown ||
         op == core.IoOpIsTerminal || op == core.IoOpTermSize || op == core.IoOpTimeZone ||
         op == core.IoOpDataSync || op == core.IoOpDirOpenAt || op == core.IoOpRemoveAt || op == core.IoOpListen ||
-        op == core.IoOpUdpConnect || op == core.IoOpTryRecvFrom || op == core.IoOpDirSync
+        op == core.IoOpUdpConnect || op == core.IoOpTryRecvFrom || op == core.IoOpDirSync || op == core.IoOpRealPath
 }
 
 // CountOp: op's value is the count of out bytes it wrote.
 CountOp(op: u32): bool {
-    return op == core.IoOpReadLink || op == core.IoOpCwd || op == core.IoOpAbsolute || op == core.IoOpTimeZone
+    return op == core.IoOpReadLink || op == core.IoOpCwd || op == core.IoOpAbsolute || op == core.IoOpTimeZone ||
+        op == core.IoOpRealPath
 }
 
 // PutWords and GetWords are a call record's 32 bytes of words.

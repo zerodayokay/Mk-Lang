@@ -418,6 +418,14 @@ export const DefaultOptions: Options
 The defaults: read an existing file, create nothing. permissions is
 0o666, the mode a created file gets once create is set.
 
+### `DefaultWatchOptions`
+
+```
+export const DefaultWatchOptions: WatchOptions
+```
+
+Default options for fs.Watch: non-recursive.
+
 ### `Denied`
 
 ```
@@ -667,6 +675,21 @@ Asks the OS to write the file's data through to its device (fsync).
 NoSpace when the device cannot take it, Canceled in a cancelled scope,
 Os for any other failure. O(file size) in the worst case, in the OS;
 allocates nothing.
+
+### `File.SyncData`
+
+```
+export File.SyncData(&self, io: Io): Error!void
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Asks the OS to write the file's data and read-required metadata (such as
+size, omitting timestamps) through to its device (fdatasync on Linux,
+FlushFileBuffers on Windows, F_FULLFSYNC/fsync on macOS). Under std.sim,
+makes written pages durable as File.Sync does and participates in sync
+fault injection. O(file size) in the worst case, in the OS; allocates
+nothing.
 
 ### `File.Truncate`
 
@@ -1123,6 +1146,23 @@ export const ReadWrite: Options
 
 Read and write an existing file, without truncating it.
 
+### `RealPath`
+
+```
+export RealPath(a: &Arena, io: Io, p: str): Error|OutOfMemory!str from a
+```
+
+- Flows: The result borrows from a.
+- Errors: Error|OutOfMemory (Canceled, OutOfMemory, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Resolves all symbolic links, junctions and relative segments in p to its
+canonical absolute OS path, allocated in a. On Windows standard drive and
+UNC paths are returned without the \\?\ prefix. Under std.sim resolves to
+the cleaned absolute path and fails with NotFound if missing. Fails with
+NotFound when p does not exist, Utf8Error when the resolved path is not
+UTF-8, OutOfMemory when a cannot hold it, or the OS's fs.Error member.
+O(path); allocates the resolved path in a.
+
 ### `Remove`
 
 ```
@@ -1417,6 +1457,99 @@ export Walker.SkipDir(mut self)
 Skips the directory last returned: the walk does not enter it. After an
 entry that is not a directory it does nothing. O(1); allocates nothing.
 
+### `Watch`
+
+```
+export Watch(a: &Arena, io: Io, path: str, opts: WatchOptions): Error!Watcher
+```
+
+- Errors: Error (Canceled, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Opens a file system watcher on path (a directory or single file) using
+opts. Events after Watch returns are captured via inotify on Linux,
+ReadDirectoryChangesW on Windows, kqueue EVFILT_VNODE on macOS, and
+deterministic virtual events under std.sim. Fails with NotFound when path
+does not exist, Canceled in a cancelled scope, or the OS's fs.Error member.
+O(subdirs) when recursive on Linux, else O(1); allocates internal watch
+state freed by Watcher.Close.
+
+### `WatchEvent`
+
+```
+export struct WatchEvent
+```
+
+One change notification returned by Watcher.Next.
+
+Fields:
+
+- `kind: WatchKind`: What kind of change occurred.
+- `path: str`: Relative path within the watched directory, or the watched file's name
+  (empty on Overflow).
+
+### `WatchKind`
+
+```
+export open enum WatchKind
+```
+
+The kind of change reported by Watcher.Next. Open so future versions may
+add variants.
+
+Variants:
+
+- `Create`: A file or directory was created.
+- `Modify`: A file's contents or metadata were modified.
+- `Remove`: A file or directory was removed.
+- `Rename`: A file or directory was renamed or moved.
+- `Overflow`: The OS event queue overflowed and intermediate events may have been lost.
+
+### `WatchOptions`
+
+```
+export struct WatchOptions
+```
+
+Options for fs.Watch. Start from DefaultWatchOptions.
+
+Fields:
+
+- `recursive: bool`: Watch subdirectories recursively as well as the root directory.
+
+### `Watcher`
+
+```
+export linear struct Watcher
+```
+
+A live file system watcher. Linear: end it with Close. It is Send but not
+Share.
+
+### `Watcher.Close`
+
+```
+export Watcher.Close(self, io: Io)
+```
+
+Closes the watcher and releases all OS handles and internal state. Never
+fails and is not a cancellation point. O(1); frees watch resources.
+
+### `Watcher.Next`
+
+```
+export Watcher.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!WatchEvent from a
+```
+
+- Flows: The result borrows from a.
+- Errors: Error|OutOfMemory (Canceled, OutOfMemory, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Waits non-blockingly for the next file system change event, allocating the
+event's path text in a. Respects Scope cancellation (failing with Canceled
+without closing the watcher or losing buffered events). Fails with
+OutOfMemory when a cannot hold the path, Utf8Error if the path bytes are
+not UTF-8, or the OS's fs.Error member. O(path) besides the wait; allocates
+the event path in a.
+
 ### `Whence`
 
 ```
@@ -1448,5 +1581,21 @@ nothing.
 Writes start at the beginning of the stream, so FIFOs and devices work
 too, and a partial write is continued until every byte is written. A
 write that makes no progress is Os(0) rather than an endless loop.
+
+### `WriteAtomic`
+
+```
+export WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): Error|OutOfMemory!void
+```
+
+- Errors: Error|OutOfMemory (Canceled, OutOfMemory, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Atomically writes data to path by creating a unique temporary file in the
+same directory, writing all of data, flushing its contents with SyncData,
+closing it, and renaming it over path. On any failure before rename, the
+temporary file is closed and removed best-effort so no partial file is left
+at path. On POSIX targets (and std.sim), also calls SyncDir on the parent
+directory best-effort after rename. O(n) plus OS flush and rename; allocates
+the temporary path in a.
 
 <!-- api:end -->
