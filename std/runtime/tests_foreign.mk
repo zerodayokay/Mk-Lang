@@ -292,3 +292,229 @@ FwPairMany(io: Io) {
         _ = FwRun(io, FwNativeWait, FwNativeWake)
     }
 }
+
+// DynCtx holds per-Foreign identity and call/wake counts for dynamic chunk tests.
+struct DynCtx {
+    tag: u8
+    calls: atomic.Atomic[u64]
+    wakes: atomic.Atomic[u64]
+}
+
+DynOf(io: Io): &DynCtx {
+    unsafe "ctx is the test's DynCtx, live until its Foreign is released" {
+        return &*raw.PtrCast[u8, DynCtx](ForeignContext(io))
+    }
+}
+
+DynRandom(io: Io, buf: mut []u8): core.IoResult {
+    c := DynOf(io)
+    _ = c.calls.FetchAdd(1, atomic.SeqCst)
+    for i in 0..buf.Len() {
+        buf[i] = c.tag
+    }
+    return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
+}
+
+DynWake(io: Io, addr: *u32, all: bool) {
+    _ = DynOf(io).wakes.FetchAdd(1, atomic.SeqCst)
+}
+
+test "Foreign up to 256 live Foreigns use only static chunk 0 without allocating chunks [env MK_CARRIERS=1]" (sys: &System) {
+    var t := core.InertIo
+    t.random = DynRandom
+    t.wake = DynWake
+    var ctxs := HeapList[DynCtx].New(sys.heap.Alloc())
+    for i in 0..256 {
+        ctxs.Push(sys.heap.Alloc(), DynCtx(tag: Trunc[u8](i & 0xFF), calls: atomic.Atomic[u64].New(0), wakes: atomic.Atomic[u64].New(0))) else {
+            Panic("oom")
+        }
+    }
+    var fs := HeapList[Foreign].New(sys.heap.Alloc())
+    unsafe "ctxs and t outlive every Foreign below" {
+        // An Io naming an unallocated chunk answers null and Canceled cleanly.
+        bogus := ForeignIoOf(10 * ForeignChunkSlots + 3, 1)
+        Assert(raw.IsNull(ForeignContext(bogus)))
+        var bb: [1]u8 = [0]
+        var bogus_cut := false
+        bogus.Random(mut bb[..]) else {
+            bogus_cut = true
+        }
+        Assert(bogus_cut)
+
+        for i in 0..256 {
+            fg := ForeignIo(raw.PtrCast[DynCtx, u8](raw.OfMut(mut ctxs[i])), &t)
+            Assert(fg.slot < ForeignChunkSlots)
+            fs.Push(sys.heap.Alloc(), fg) else {
+                fg.Release()
+                Panic("oom")
+            }
+        }
+        Assert(ForeignChunksAlloc.Load() == 1)
+        Assert(raw.IsNull(ChunkBase(1)))
+        for i in 0..256 {
+            io := fs[i].Io()
+            Assert(raw.Addr(ForeignContext(io)) == raw.Addr(raw.Of(&ctxs[i])))
+            var b: [1]u8 = [0]
+            io.Random(mut b[..]) else {
+                Assert(false)
+            }
+            Assert(b[0] == Trunc[u8](i & 0xFF))
+        }
+        for fs.Len() > 0 {
+            fg := fs.Pop() else { break }
+            fg.Release()
+        }
+    }
+    fs.FreeEmpty(sys.heap.Alloc())
+    Assert(ForeignChunksAlloc.Load() == 1)
+    Assert(ForeignLive.Load() == 0)
+    for i in 0..256 {
+        Assert(ctxs[i].calls.Load(atomic.SeqCst) == 1)
+    }
+    ctxs.Free(sys.heap.Alloc())
+}
+
+test "Foreign more than 256 live Foreigns resolve distinct ctx, execute ops, receive wakes and reuse slots" (sys: &System) {
+    var t := core.InertIo
+    t.random = DynRandom
+    t.wake = DynWake
+    var ctxs := HeapList[DynCtx].New(sys.heap.Alloc())
+    for i in 0..600 {
+        ctxs.Push(sys.heap.Alloc(), DynCtx(tag: Trunc[u8]((i * 7 + 3) & 0xFF), calls: atomic.Atomic[u64].New(0), wakes: atomic.Atomic[u64].New(0))) else {
+            Panic("oom")
+        }
+    }
+    word := atomic.Atomic[u32].New(0)
+    var high_chunks: u64 = 0
+    for wave in 0..3 {
+        var fs := HeapList[Foreign].New(sys.heap.Alloc())
+        var ios := HeapList[Io].New(sys.heap.Alloc())
+        var saw_chunk1 := false
+        var saw_chunk2 := false
+        unsafe "ctxs and t outlive every Foreign in this wave" {
+            for i in 0..600 {
+                fg := ForeignIo(raw.PtrCast[DynCtx, u8](raw.OfMut(mut ctxs[i])), &t)
+                if fg.slot >= ForeignChunkSlots && fg.slot < 2 * ForeignChunkSlots {
+                    saw_chunk1 = true
+                }
+                if fg.slot >= 2 * ForeignChunkSlots {
+                    saw_chunk2 = true
+                }
+                io := fg.Io()
+                fs.Push(sys.heap.Alloc(), fg) else {
+                    fg.Release()
+                    Panic("oom")
+                }
+                ios.Push(sys.heap.Alloc(), io) else {
+                    Panic("oom")
+                }
+            }
+            Assert(saw_chunk1 && saw_chunk2)
+            chunks_now := ForeignChunksAlloc.Load()
+            Assert(chunks_now >= 3)
+            if wave == 0 {
+                high_chunks = chunks_now
+            } else {
+                Assert(chunks_now == high_chunks)
+            }
+            for i in 0..600 {
+                io := ios[i]
+                Assert(raw.Addr(ForeignContext(io)) == raw.Addr(raw.Of(&ctxs[i])))
+                var b: [2]u8 = [0; 2]
+                io.Random(mut b[..]) else {
+                    Assert(false)
+                }
+                want := Trunc[u8]((i * 7 + 3) & 0xFF)
+                Assert(b[0] == want && b[1] == want)
+            }
+            word.Wake(true)
+            for i in 0..600 {
+                Assert(ctxs[i].calls.Load(atomic.SeqCst) == Cast[u64](wave + 1))
+                Assert(ctxs[i].wakes.Load(atomic.SeqCst) >= Cast[u64](wave + 1))
+            }
+            for fs.Len() > 0 {
+                fg := fs.Pop() else { break }
+                fg.Release()
+            }
+            // Released Ios from chunks 0, 1 and 2 all resolve to null and Canceled.
+            for idx in [0, 255, 256, 511, 512, 599] {
+                Assert(raw.IsNull(ForeignContext(ios[idx])))
+                var b: [1]u8 = [0]
+                var cut := false
+                ios[idx].Random(mut b[..]) else {
+                    cut = true
+                }
+                Assert(cut)
+            }
+        }
+        fs.FreeEmpty(sys.heap.Alloc())
+        ios.Free(sys.heap.Alloc())
+        Assert(ForeignLive.Load() == 0)
+    }
+    ctxs.Free(sys.heap.Alloc())
+}
+
+DynConcWorker(io: Io, h: &Heap, tid: int, word: &atomic.Atomic[u32], ready: &atomic.Atomic[u32], done: &atomic.Atomic[u32]) {
+    var t := core.InertIo
+    t.random = DynRandom
+    t.wake = DynWake
+    var ctxs := HeapList[DynCtx].New(h.Alloc())
+    for i in 0..64 {
+        ctxs.Push(h.Alloc(), DynCtx(tag: Trunc[u8](((tid * 64 + i) * 13 + 1) & 0xFF), calls: atomic.Atomic[u64].New(0), wakes: atomic.Atomic[u64].New(0))) else {
+            Panic("oom")
+        }
+    }
+    for round in 0..4 {
+        var fs := HeapList[Foreign].New(h.Alloc())
+        unsafe "ctxs and t outlive every Foreign in this round" {
+            for i in 0..64 {
+                fg := ForeignIo(raw.PtrCast[DynCtx, u8](raw.OfMut(mut ctxs[i])), &t)
+                fs.Push(h.Alloc(), fg) else {
+                    fg.Release()
+                    Panic("oom")
+                }
+            }
+            // Wait for all 8 workers so 512 Foreigns are live at once across chunks.
+            _ = ready.FetchAdd(1, atomic.SeqCst)
+            target := Trunc[u32]((round + 1) * 8)
+            for ready.Load(atomic.SeqCst) < target {
+                io.Yield() else {}
+            }
+            for i in 0..64 {
+                fio := fs[i].Io()
+                Assert(raw.Addr(ForeignContext(fio)) == raw.Addr(raw.Of(&ctxs[i])))
+                var b: [1]u8 = [0]
+                fio.Random(mut b[..]) else {
+                    Assert(false)
+                }
+                Assert(b[0] == ctxs[i].tag)
+            }
+            word.Wake(true)
+            for fs.Len() > 0 {
+                fg := fs.Pop() else { break }
+                fg.Release()
+            }
+        }
+        fs.FreeEmpty(h.Alloc())
+    }
+    for i in 0..64 {
+        Assert(ctxs[i].calls.Load(atomic.SeqCst) == 4)
+        Assert(ctxs[i].wakes.Load(atomic.SeqCst) >= 4)
+    }
+    ctxs.Free(h.Alloc())
+    _ = done.FetchAdd(1, atomic.SeqCst)
+}
+
+test "Foreign eight tasks concurrently cross the 256-slot boundary, wake and release" (sys: &System) {
+    word := atomic.Atomic[u32].New(0)
+    ready := atomic.Atomic[u32].New(0)
+    done := atomic.Atomic[u32].New(0)
+    scope s := sys.io.Scope() {
+        for tid in 0..8 {
+            s.go DynConcWorker(sys.io, sys.heap, tid, &word, &ready, &done)
+        }
+    }
+    Assert(done.Load(atomic.SeqCst) == 8)
+    Assert(ForeignChunksAlloc.Load() >= 2)
+    Assert(ForeignLive.Load() == 0)
+}

@@ -198,7 +198,7 @@ An `Io` is a table of operations. `ForeignIo(ctx, table)` makes a linear `Foreig
 - `IoResult`, `SysErr`, `IoStat`, `IoAddr`, `IoChild`, `IoCallArgs` and `IoWords` are the records the entries take and return. `InertTable` is a table whose every entry answers `Other` and does nothing: copy it with `var t := runtime.InertTable` and set the entries your host provides.
 - A wake with no `Io` (`Atomic.Wake`, `Waker.Wake`) calls each live `Foreign`'s wake entry from the waking thread, so a wake entry must not suspend.
 - `Foreign.Release` waits for the entries in flight, on a task by yielding it to the scheduler, so a parked entry delays it. Afterwards every copy of the `Io` answers `Canceled`. An entry must not release its own `Foreign`: it would wait for itself for ever.
-- At most 256 `Foreign`s are live at once; one more panics with code 8.
+- Up to 256 `Foreign`s live in static storage with no allocation; beyond 256, additional 256-slot chunks are committed on demand up to 65,536 live `Foreign`s (exceeding 65,536 or failing to commit backing pages panics with code 8).
 
 ## Examples
 
@@ -964,8 +964,11 @@ foreign one included, so a wake entry must not suspend. A wake entry
 that itself calls Atomic.Wake or Waker.Wake, to reach the native wake,
 is not called again from inside that call.
 
-Callable only in unsafe (E1101). Panics with code 8 when 256 Foreigns
-are live. O(256) at worst to find a slot; allocates nothing.
+Callable only in unsafe (E1101). Up to 256 live Foreigns use static
+storage and allocate nothing; beyond 256, additional 256-slot chunks
+are committed on demand up to 65,536 live Foreigns. Panics with code 8
+when 65,536 Foreigns are live or OS backing memory cannot be committed.
+O(high_water) at worst to find a slot.
 
 ### `InertTable`
 

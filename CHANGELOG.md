@@ -4,6 +4,8 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+- Made `runtime.ForeignIo`'s registry dynamically growable in 256-slot chunks up to the 65,536-slot 16-bit slot space of `Io.flags`, preserving zero allocation for up to 256 live `Foreign`s and `O(high_water)` wake scanning in `ForeignWordWake`.
+
 ## 0.9.2 (2026-12-07)
 
 - Added the dedicated [Mk documentation website](https://zerodayokay.github.io/Mk-Lang/) (`website/`), built with VitePress from `doc/`, `kits/*/README.md`, `CONTRIBUTING.md`, `CHANGELOG.md` and hand-written guides covering all 47 standard library modules and 4 first-party kits, with automated GitHub Pages deployment (`.github/workflows/docs.yml`).

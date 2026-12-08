@@ -8,9 +8,12 @@
 // How: Io keeps its compiler-known layout {table, flags}, so, as std.sim's
 // Sim does, the Io's table is ForeignTable and its flags hold a registry
 // slot and a token: flags = slot << 48 | token << 1, bits 32 to 47 being
-// std.core's mask depth and bit 0 the NoCancel bit. Each trampoline finds
-// the slot, checks the token and calls the program's entry. Release takes
-// the token away and waits for the entries in flight, so a released
+// std.core's mask depth and bit 0 the NoCancel bit. Chunk 0 (256 slots)
+// lives statically inside Foreigns so up to 256 live Foreigns allocate
+// nothing; additional 256-slot chunks are reserved and committed on demand
+// through std.sys up to the 65,536-slot 16-bit slot space. Each trampoline
+// finds the slot, checks the token and calls the program's entry. Release
+// takes the token away and waits for the entries in flight, so a released
 // Foreign's Io answers Canceled. Wakes with no Io reach every live
 // Foreign through a word-wake listener ForeignIo registers on first use.
 
@@ -49,9 +52,19 @@ export type IoWords = core.IoWords
 /// host provides.
 export const InertTable: IoTable = core.InertIo
 
-// The registry: ForeignSlots slots, each claimed by a Cas of its state from
-// 0, then written, then published by its token's store.
-const ForeignSlots: int = 256
+// The registry holds up to ForeignMaxChunks chunks of ForeignChunkSlots
+// slots (65,536 slots, matching the 16-bit slot index in Io.flags bits
+// 48..63). Chunk 0 is static inside Foreigns so up to 256 live Foreigns
+// allocate nothing; chunks 1..ForeignMaxChunks are reserved and committed
+// on demand via std.sys and stay mapped once published. Each slot is
+// claimed by a Cas of its state from 0, then written, then published by
+// its token's store.
+const ForeignChunkSlots: int = 256
+const ForeignMaxChunks: int = 256
+const ForeignMaxSlots: int = ForeignChunkSlots * ForeignMaxChunks
+const ForeignSlotWords: int = 5
+const ForeignChunkWords: int = ForeignChunkSlots * ForeignSlotWords
+const ForeignChunkBytes: int = ForeignChunkWords * 8
 const ForeignTokenMask: u64 = 0x7FFF_FFFF
 // ForeignClosing marks a token word whose Foreign's Release has begun: no
 // new entry starts (Begin wants the token exactly), but an entry already in
@@ -59,9 +72,10 @@ const ForeignTokenMask: u64 = 0x7FFF_FFFF
 // until Release has waited for it and clears the word.
 const ForeignClosing: u64 = 0x1_0000_0000
 
-// Each slot is five words, read and written only as raw.Atomic[u64] (W):
+// Each slot is five words, read and written only as raw.Atomic[u64] (WordIn):
 // state (0 free, 1 claimed), active (entries in flight), token, ctx and
-// table. Plain words in static memory, so the registry is a `var` global.
+// table. Plain words in static memory (chunk 0) or committed OS pages
+// (chunks 1..ForeignMaxChunks), so the registry is a `var` global.
 const SlotState: int = 0
 const SlotActive: int = 1
 const SlotToken: int = 2
@@ -71,16 +85,20 @@ const SlotTable: int = 4
 struct ForeignRegistry {
     next: u64
     s: [1280]u64
+    chunks: [256]uint
 }
 
-var Foreigns: ForeignRegistry = ForeignRegistry(next: 0, s: [0; 1280])
+var Foreigns: ForeignRegistry = ForeignRegistry(next: 0, s: [0; 1280], chunks: [0; 256])
 
 // ForeignLive counts the live Foreigns, so the word-wake listener costs one
 // load while there are none; ForeignListen is the listener's
 // registration: 0 none, 1 being registered, 2 registered (three
-// states: a caller that loses the Cas waits for 2).
+// states: a caller that loses the Cas waits for 2); ForeignChunksAlloc
+// tracks the high-water count of published chunks (starting at 1 for static
+// chunk 0) so ForeignWordWake scans only allocated chunks.
 var ForeignLive: raw.Atomic[u64] = raw.Atomic[u64].New(0)
 var ForeignListen: raw.Atomic[u32] = raw.Atomic[u32].New(0)
+var ForeignChunksAlloc: raw.Atomic[u64] = raw.Atomic[u64].New(1)
 
 // ListenForeign registers ForeignWordWake with std.core once per process,
 // before the first Foreign's Io exists, and returns once it is registered.
@@ -111,7 +129,7 @@ ListenForeign() {
 // Atomic.Wake or Waker.Wake reaches this listener again on the same
 // thread, which returns at once (MarkWakes), so a table may delegate its
 // wake to the native one. One load while no Foreign is live; else
-// O(ForeignSlots) loads and sys.ThreadId, plus each wake entry.
+// O(allocated slots) loads and sys.ThreadId, plus each wake entry.
 ForeignWordWake(addr: *u32, all: bool) {
     // Edge: seq_cst; IoWakeWord's fence orders the caller's store of the
     // word before this load, and ForeignIo's Add comes before the
@@ -124,28 +142,142 @@ ForeignWordWake(addr: *u32, all: bool) {
     if k < 0 {
         return
     }
-    for i in 0..ForeignSlots {
-        // Edge: seq_cst; a token read here is checked again by Begin after
-        // it raises the slot's active count. A closing slot is skipped.
-        t := W(i, SlotToken).Load()
-        if t != 0 && t & ForeignClosing == 0 {
-            io := ForeignIoOf(i, t)
-            g := Begin(io)
-            if g.ok {
-                f := g.t.wake
-                f(io, addr, all)
-                End(g)
+    // Edge: seq_cst; BumpChunksAlloc publishes each chunk before any slot
+    // in it is claimed, so every live Foreign lies in chunks 0..n.
+    n := Trunc[int](ForeignChunksAlloc.Load())
+    for c in 0..n {
+        base := ChunkBase(c)
+        if raw.IsNull(base) {
+            continue
+        }
+        for j in 0..ForeignChunkSlots {
+            // Edge: seq_cst; a token read here is checked again by Begin after
+            // it raises the slot's active count. A closing slot is skipped.
+            t := WordIn(base, j, SlotToken).Load()
+            if t != 0 && t & ForeignClosing == 0 {
+                io := ForeignIoOf(c * ForeignChunkSlots + j, t)
+                g := Begin(io)
+                if g.ok {
+                    f := g.t.wake
+                    f(io, addr, all)
+                    End(g)
+                }
             }
         }
     }
     MarkLeave(k)
 }
 
-// W is word k of slot i, as an atomic.
-W(i: int, k: int): &raw.Atomic[u64] {
-    unsafe "Foreigns is static; a u64 has raw.Atomic[u64]'s layout, and every access to these words is atomic" {
-        return &*raw.PtrCast[u64, raw.Atomic[u64]](raw.Of(&Foreigns.s[i * 5 + k]))
+// ChunkPtr is entry c of the dynamic chunk directory, as an atomic.
+ChunkPtr(c: int): &raw.Atomic[uint] {
+    unsafe "Foreigns is static; a uint has raw.Atomic[uint]'s layout, and every access to these words is atomic" {
+        return &*raw.PtrCast[uint, raw.Atomic[uint]](raw.Of(&Foreigns.chunks[c]))
     }
+}
+
+// ChunkFromAddr views a non-zero committed chunk address as its u64 words.
+ChunkFromAddr(addr: uint): *u64 {
+    unsafe "addr is a committed chunk of ForeignChunkWords u64 words" {
+        return raw.FromAddr[u64](addr)
+    }
+}
+
+// ChunkBase is the first u64 word of chunk c, or null if chunk c is not
+// allocated or c is out of range. Chunk 0 lives statically inside Foreigns.
+ChunkBase(c: int): *u64 {
+    if c < 0 || c >= ForeignMaxChunks {
+        return raw.Null[u64]()
+    }
+    if c == 0 {
+        return raw.Of(&Foreigns.s[0])
+    }
+    // Edge: seq_cst; pairs with EnsureChunk's Cas publishing the committed
+    // chunk before any slot in it is claimed.
+    addr := ChunkPtr(c).Load()
+    if addr == 0 {
+        return raw.Null[u64]()
+    }
+    return ChunkFromAddr(addr)
+}
+
+// BumpChunksAlloc raises ForeignChunksAlloc to at least want before any slot
+// in chunk want - 1 is claimed, so ForeignWordWake scans it.
+BumpChunksAlloc(want: int) {
+    w := Cast[u64](want)
+    // Edge: seq_cst; monotonic high-water update paired with ForeignWordWake's
+    // load of ForeignChunksAlloc.
+    var cur := ForeignChunksAlloc.Load()
+    for cur < w {
+        if ForeignChunksAlloc.Cas(cur, w) {
+            return
+        }
+        cur = ForeignChunksAlloc.Load()
+    }
+}
+
+// EnsureChunk returns the base word pointer for chunk c, reserving and
+// committing a zeroed OS-page chunk on demand for c >= 1, or null on OOM.
+EnsureChunk(c: int): *u64 {
+    if c == 0 {
+        return raw.Of(&Foreigns.s[0])
+    }
+    // Edge: seq_cst; pairs with the Cas below installing chunk c.
+    existing := ChunkPtr(c).Load()
+    if existing != 0 {
+        // Edge: seq_cst; guarantees ForeignChunksAlloc covers chunk c even if
+        // the installing thread has not yet executed BumpChunksAlloc.
+        if ForeignChunksAlloc.Load() < Cast[u64](c + 1) {
+            BumpChunksAlloc(c + 1)
+        }
+        return ChunkFromAddr(existing)
+    }
+    pg := sys.PageSize()
+    sz := (ForeignChunkBytes + pg - 1) / pg * pg
+    p := sys.Reserve(sz, pg)
+    if raw.IsNull(p) {
+        // Edge: seq_cst; another thread may have installed chunk c concurrently.
+        raced := ChunkPtr(c).Load()
+        if raced != 0 {
+            BumpChunksAlloc(c + 1)
+            return ChunkFromAddr(raced)
+        }
+        return raw.Null[u64]()
+    }
+    if !sys.Commit(p, sz) {
+        sys.Release(p, sz)
+        // Edge: seq_cst; another thread may have installed chunk c concurrently.
+        raced := ChunkPtr(c).Load()
+        if raced != 0 {
+            BumpChunksAlloc(c + 1)
+            return ChunkFromAddr(raced)
+        }
+        return raw.Null[u64]()
+    }
+    addr := raw.Addr(p)
+    // Edge: seq_cst; publishes the freshly committed zeroed chunk before
+    // BumpChunksAlloc or any slot claim in chunk c.
+    if ChunkPtr(c).Cas(0, addr) {
+        BumpChunksAlloc(c + 1)
+        return ChunkFromAddr(addr)
+    }
+    sys.Release(p, sz)
+    // Edge: seq_cst; the failed Cas guarantees ChunkPtr(c) holds a live chunk.
+    winner := ChunkPtr(c).Load()
+    BumpChunksAlloc(c + 1)
+    return ChunkFromAddr(winner)
+}
+
+// WordIn is word k of local slot j (0..ForeignChunkSlots) in chunk base, as
+// an atomic.
+WordIn(base: *u64, j: int, k: int): &raw.Atomic[u64] {
+    unsafe "base is a live static or committed chunk; a u64 has raw.Atomic[u64]'s layout, and every access to these words is atomic" {
+        return &*raw.PtrCast[u64, raw.Atomic[u64]](raw.Offset(base, j * ForeignSlotWords + k))
+    }
+}
+
+// W is word k of allocated slot i, as an atomic.
+W(i: int, k: int): &raw.Atomic[u64] {
+    return WordIn(ChunkBase(i / ForeignChunkSlots), i % ForeignChunkSlots, k)
 }
 
 // Next is the token counter, as an atomic.
@@ -174,8 +306,11 @@ export linear struct Foreign {
 /// that itself calls Atomic.Wake or Waker.Wake, to reach the native wake,
 /// is not called again from inside that call.
 ///
-/// Callable only in unsafe (E1101). Panics with code 8 when 256 Foreigns
-/// are live. O(256) at worst to find a slot; allocates nothing.
+/// Callable only in unsafe (E1101). Up to 256 live Foreigns use static
+/// storage and allocate nothing; beyond 256, additional 256-slot chunks
+/// are committed on demand up to 65,536 live Foreigns. Panics with code 8
+/// when 65,536 Foreigns are live or OS backing memory cannot be committed.
+/// O(high_water) at worst to find a slot.
 export ForeignIo(ctx: *u8, table: &core.IoTable): Foreign {
     ListenForeign()
     // Edge: seq_cst; counted before the Io exists (ForeignWordWake's load).
@@ -188,17 +323,27 @@ export ForeignIo(ctx: *u8, table: &core.IoTable): Foreign {
     for t == 0 {
         t = (Next().Add(1) +% 1) & ForeignTokenMask
     }
-    for i in 0..ForeignSlots {
-        // Edge: the Cas claims the slot; the token's store below publishes
-        // ctx and table to every Begin that reads it.
-        if W(i, SlotState).Load() == 0 && W(i, SlotState).Cas(0, 1) {
-            W(i, SlotCtx).Store(u64(raw.Addr(ctx)))
-            W(i, SlotTable).Store(u64(raw.Addr(raw.Of(table))))
-            W(i, SlotToken).Store(t)
-            return Foreign(slot: i, token: t)
+    for c in 0..ForeignMaxChunks {
+        base := EnsureChunk(c)
+        if raw.IsNull(base) {
+            // Edge: seq_cst; undo the live count on allocation failure.
+            _ = ForeignLive.Add(0xFFFF_FFFF_FFFF_FFFF)
+            raw.Fail(8, "runtime.ForeignIo: out of memory")
+        }
+        for j in 0..ForeignChunkSlots {
+            // Edge: the Cas claims the slot; the token's store below publishes
+            // ctx and table to every Begin that reads it.
+            if WordIn(base, j, SlotState).Load() == 0 && WordIn(base, j, SlotState).Cas(0, 1) {
+                WordIn(base, j, SlotCtx).Store(u64(raw.Addr(ctx)))
+                WordIn(base, j, SlotTable).Store(u64(raw.Addr(raw.Of(table))))
+                WordIn(base, j, SlotToken).Store(t)
+                return Foreign(slot: c * ForeignChunkSlots + j, token: t)
+            }
         }
     }
-    raw.Fail(8, "runtime.ForeignIo: 256 Foreigns are live")
+    // Edge: seq_cst; undo the live count when all slots are taken.
+    _ = ForeignLive.Add(0xFFFF_FFFF_FFFF_FFFF)
+    raw.Fail(8, "runtime.ForeignIo: 65536 Foreigns are live")
 }
 
 /// The Io of this Foreign. Copies may outlive it, and answer Canceled
@@ -219,15 +364,17 @@ export Foreign.Io(&self): Io {
 /// not detected. O(1) besides the wait; allocates nothing.
 export Foreign.Release(self) {
     Foreign(slot, token) := self
+    base := ChunkBase(slot / ForeignChunkSlots)
+    j := slot % ForeignChunkSlots
     // Edge: seq_cst store and load against Begin's seq_cst add and load:
     // either Begin sees the token closing (no longer equal), or this sees
     // its active count. The low bits stay, so an entry in flight keeps
     // finding its ctx through ForeignContext until the wait below ends
     // (when this cleared the token to 0, a wake entry the listener had
     // begun found ctx null on Linux).
-    W(slot, SlotToken).Store(token | ForeignClosing)
+    WordIn(base, j, SlotToken).Store(token | ForeignClosing)
     var n := 0
-    for W(slot, SlotActive).Load() != 0 {
+    for WordIn(base, j, SlotActive).Load() != 0 {
         if !task.YieldTask(n) {
             sys.ThreadYield()
         }
@@ -235,10 +382,10 @@ export Foreign.Release(self) {
     }
     // Edge: seq_cst; the token is cleared before ctx, so ForeignContext's
     // recheck after its ctx load sees a slot being freed.
-    W(slot, SlotToken).Store(0)
-    W(slot, SlotCtx).Store(0)
-    W(slot, SlotTable).Store(0)
-    W(slot, SlotState).Store(0)
+    WordIn(base, j, SlotToken).Store(0)
+    WordIn(base, j, SlotCtx).Store(0)
+    WordIn(base, j, SlotTable).Store(0)
+    WordIn(base, j, SlotState).Store(0)
     // Edge: seq_cst; uncounted after the slot is free.
     _ = ForeignLive.Add(0xFFFF_FFFF_FFFF_FFFF)
 }
@@ -258,17 +405,25 @@ export ForeignContext(io: Io): *u8 {
     f := core.IoFlags(io)
     i := Cast[int](f >> 48)
     t := u64((f >> 1) & uint(ForeignTokenMask))
+    if i >= ForeignMaxSlots || t == 0 {
+        return raw.Null[u8]()
+    }
+    base := ChunkBase(i / ForeignChunkSlots)
+    if raw.IsNull(base) {
+        return raw.Null[u8]()
+    }
+    j := i % ForeignChunkSlots
     // Edge: seq_cst; the low 31 bits match while the Foreign is live or
     // its Release is waiting for the entries in flight (ForeignClosing).
-    if i >= ForeignSlots || t == 0 || W(i, SlotToken).Load() & ForeignTokenMask != t {
+    if WordIn(base, j, SlotToken).Load() & ForeignTokenMask != t {
         return raw.Null[u8]()
     }
     // Edge: seq_cst; the token is read again after ctx: a Release and a
     // reuse of the slot between the two token loads changes it (ForeignIo
     // stores ctx before the new token), so a ctx read between two matching
     // loads is this Foreign's.
-    c := W(i, SlotCtx).Load()
-    if W(i, SlotToken).Load() & ForeignTokenMask != t {
+    c := WordIn(base, j, SlotCtx).Load()
+    if WordIn(base, j, SlotToken).Load() & ForeignTokenMask != t {
         return raw.Null[u8]()
     }
     unsafe "the slot's ctx word held the address ForeignIo was given, read while its token matched" {
@@ -289,15 +444,19 @@ Begin(io: Io): Guard {
     f := core.IoFlags(io)
     i := Cast[int](f >> 48)
     t := u64((f >> 1) & uint(ForeignTokenMask))
-    if i < ForeignSlots && t != 0 {
-        // Edge: seq_cst add then load, against Release's store then load.
-        _ = W(i, SlotActive).Add(1)
-        if W(i, SlotToken).Load() == t {
-            unsafe "the token matched after the active count was raised, so the slot's table lives until End" {
-                return Guard(ok: true, slot: i, t: &*raw.FromAddr[core.IoTable](Trunc[uint](W(i, SlotTable).Load())))
+    if i < ForeignMaxSlots && t != 0 {
+        base := ChunkBase(i / ForeignChunkSlots)
+        if !raw.IsNull(base) {
+            j := i % ForeignChunkSlots
+            // Edge: seq_cst add then load, against Release's store then load.
+            _ = WordIn(base, j, SlotActive).Add(1)
+            if WordIn(base, j, SlotToken).Load() == t {
+                unsafe "the token matched after the active count was raised, so the slot's table lives until End" {
+                    return Guard(ok: true, slot: i, t: &*raw.FromAddr[core.IoTable](Trunc[uint](WordIn(base, j, SlotTable).Load())))
+                }
             }
+            _ = WordIn(base, j, SlotActive).Add(0xFFFF_FFFF_FFFF_FFFF)
         }
-        _ = W(i, SlotActive).Add(0xFFFF_FFFF_FFFF_FFFF)
     }
     unsafe "a guard that is not ok never reads t; the inert table is static" {
         return Guard(ok: false, slot: 0, t: &*raw.Of(&core.InertIo))
