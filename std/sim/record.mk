@@ -598,10 +598,10 @@ LogFires(t: mut Tape, wait: bool) {
             t.next_op_id += 1
             t.next_start_seq += 1
             t.next_complete_seq += 1
-            AppendConcurrent(t, OFire, FireDigest, Cast[i64](x.num), core.SysErr.None, osv, t.next_op_id, 0, 0,
+            AppendConcurrent(t, OFire, FireDigest, Trunc[i64](x.num), core.SysErr.None, osv, t.next_op_id, 0, 0,
                 t.next_start_seq, t.next_complete_seq, &empty, &empty)
         } else {
-            Append(t, OFire, FireDigest, Cast[i64](x.num), core.SysErr.None, osv, &empty, &empty)
+            Append(t, OFire, FireDigest, Trunc[i64](x.num), core.SysErr.None, osv, &empty, &empty)
         }
     }
 }

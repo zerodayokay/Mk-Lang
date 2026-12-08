@@ -48,6 +48,10 @@ const RootTaskKey: u64 = 1
 const DerivedKeyMask: u64 = 0x4000_0000_0000_0000
 const TaggedKeyMask: u64 = 0x8000_0000_0000_0000
 const KeyPayloadMask: u64 = 0x3FFF_FFFF_FFFF_FFFF
+const TaggedGroupShift: u64 = 16
+const TaggedGroupHashMask: u64 = 0x0000_3FFF_FFFF_FFFF
+const TaggedGroupMask: u64 = 0xFFFF_FFFF_FFFF_0000
+const TaggedOccMask: u64 = 0x0000_0000_0000_FFFF
 const TaskKeySeed: u64 = 0x5441_534B_4B45_5901
 const TagKeySeed: u64 = 0x5441_474B_4559_0002
 const ArmKeySeed: u64 = 0x4152_4D4B_4559_0003
@@ -117,6 +121,8 @@ export struct OpEvent {
 struct TaskRec {
     rt_id: u64
     key: u64
+    tag_base: u64
+    tag_bound: bool
     child_seq: u64
     arm_seq: u64
     last_op_id: u64
@@ -190,114 +196,6 @@ IsConcurrentLog(log: []u8): bool {
         }
     }
     return true
-}
-
-// DeriveTaskKey computes the deterministic logical key of parent_key's
-// child_seq-th child (1-based). Root's direct children get 2, 3, ...; deeper
-// descendants get a deterministic FNV hash in the DerivedKeyMask domain.
-DeriveTaskKey(parent_key: u64, child_seq: u64): u64 {
-    if parent_key == RootTaskKey {
-        return RootTaskKey + child_seq
-    }
-    h := FnvU64(FnvU64(TaskKeySeed, parent_key), child_seq)
-    return DerivedKeyMask | (h & KeyPayloadMask)
-}
-
-// TaggedTaskKey hashes an explicit label into the TaggedKeyMask domain.
-TaggedTaskKey(label: str): u64 {
-    h := FnvBytes(TagKeySeed, label.AsBytes())
-    return TaggedKeyMask | (h & KeyPayloadMask)
-}
-
-// FindTaskRec returns the index of runtime task rt_id in t.task_map, or -1.
-FindTaskRec(t: &Tape, rt_id: u64): int {
-    for i in 0..t.task_map.Len() {
-        if t.task_map.Get(i).rt_id == rt_id {
-            return i
-        }
-    }
-    return -1
-}
-
-// EnsureTaskRec looks up or registers rt_id in t.task_map under the tape lock.
-// Main (rt_id <= 1) maps to RootTaskKey; any other unregistered task gets a
-// deterministic external fallback key.
-EnsureTaskRec(t: mut Tape, rt_id: u64): int {
-    i := FindTaskRec(&*t, rt_id)
-    if i >= 0 {
-        return i
-    }
-    var key: u64 = RootTaskKey
-    if rt_id > 1 {
-        t.ext_task_seq += 1
-        key = ExternalKeyBase + t.ext_task_seq
-    }
-    if !t.task_map.Push(TaskRec(rt_id: rt_id, key: key, child_seq: 0, arm_seq: 0, last_op_id: 0, exited: false,
-        waiting: false, wait_idx: -1)) {
-        t.diverged = true
-        return -1
-    }
-    return t.task_map.Len() - 1
-}
-
-// RegisterBornTask records a newly spawned task's deterministic logical key on
-// the spawner's stack (HookBorn), before the child can run.
-RegisterBornTask(t: mut Tape, child_rt_id: u64) {
-    sp_id := CurrentRuntimeTaskId()
-    si := EnsureTaskRec(t, sp_id)
-    var parent_key: u64 = RootTaskKey
-    var parent_op: u64 = 0
-    var child_seq: u64 = 1
-    if si >= 0 {
-        sp := t.task_map.Mut(si)
-        sp.child_seq += 1
-        parent_key = sp.key
-        parent_op = sp.last_op_id
-        child_seq = sp.child_seq
-    }
-    child_key := DeriveTaskKey(parent_key, child_seq)
-    ci := FindTaskRec(&*t, child_rt_id)
-    if ci >= 0 {
-        rec := t.task_map.Mut(ci)
-        rec.key = child_key
-        rec.child_seq = 0
-        rec.arm_seq = 0
-        rec.last_op_id = parent_op
-        rec.exited = false
-        rec.waiting = false
-        rec.wait_idx = -1
-        return
-    }
-    if !t.task_map.Push(TaskRec(rt_id: child_rt_id, key: child_key, child_seq: 0, arm_seq: 0, last_op_id: parent_op,
-        exited: false, waiting: false, wait_idx: -1)) {
-        t.diverged = true
-    }
-}
-
-// RecordTaskEnd runs on HookLast (LastBit) under the tape lock. A concurrent
-// Recorder appends an OTaskEnd marker; a concurrent Replayer marks the task
-// exited, advances any ready OTaskEnd events and wakes barrier waiters.
-RecordTaskEnd(t: mut Tape, slot: int, ended_rt_id: u64) {
-    ti := FindTaskRec(&*t, ended_rt_id)
-    if ti < 0 {
-        return
-    }
-    key := t.task_map.Get(ti).key
-    last_op := t.task_map.Get(ti).last_op_id
-    t.task_map.Mut(ti).exited = true
-    t.task_map.Mut(ti).waiting = false
-    t.task_map.Mut(ti).wait_idx = -1
-    if !t.replay {
-        if !t.freed {
-            var empty: [0]u8 = [0; 0]
-            t.next_complete_seq += 1
-            AppendConcurrent(t, OTaskEnd, TaskEndDigest, 0, core.SysErr.None, 0, 0, key, last_op, 0,
-                t.next_complete_seq, &empty, &empty)
-        }
-        return
-    }
-    AdvanceInstantEvents(t, slot)
-    WakeBarrier(slot)
 }
 
 // BeginConcurrentOp assigns op_id and start_seq at operation entry under the
@@ -422,12 +320,12 @@ ParseConcurrentLog(t: mut Tape): bool {
     return true
 }
 
-// TaskHasExited reports whether a unique non-tagged task_key has already ended.
+// TaskHasExited reports whether the task owning key has already ended.
 TaskHasExited(t: &Tape, key: u64): bool {
     var saw_exited := false
     for i in 0..t.task_map.Len() {
         rec := t.task_map.Get(i)
-        if rec.key == key {
+        if rec.tag_bound && rec.key == key {
             if !rec.exited {
                 return false
             }
@@ -443,7 +341,7 @@ TaskIsWaitingElsewhere(t: &Tape, key: u64): bool {
     var saw := false
     for i in 0..t.task_map.Len() {
         rec := t.task_map.Get(i)
-        if rec.key == key && !rec.exited {
+        if rec.tag_bound && rec.key == key && !rec.exited {
             if !rec.waiting || rec.wait_idx <= t.next_idx {
                 return false
             }
@@ -472,7 +370,7 @@ AdvanceInstantEvents(t: mut Tape, slot: int) {
             return
         }
         if ev.op == OFire {
-            num := Cast[u64](ev.value)
+            num := Trunc[u64](ev.value)
             di := FindNum(&*t, num)
             if ev.digest != FireDigest || ev.n != 0 || ev.os < 0 || ev.os > 1 || di < 0 || t.dls.Get(di).fired {
                 t.diverged = true
@@ -510,8 +408,9 @@ CannotEverComplete(t: &Tape, need: EventRec, my_key: u64): bool {
         return true
     }
     is_tagged := (need.task_key & TaggedKeyMask) != 0
-    // A non-tagged task key can never be assigned to a second task once exited.
-    if !is_tagged && need.op != OTaskEnd && TaskHasExited(&*t, need.task_key) {
+    // Every task key (including disambiguated TagTask keys) is unique for the
+    // tape's lifetime and can never be assigned to a second task once exited.
+    if need.op != OTaskEnd && TaskHasExited(&*t, need.task_key) {
         return true
     }
     if TaskIsWaitingElsewhere(&*t, need.task_key) {
@@ -576,9 +475,13 @@ CompleteConcurrentEvent(t: mut Tape, idx: int, h: uint, out: mut []u8, out2: mut
     err := DecodeSysErr(ev.errw)
     var r := core.IoResult(value: ev.value, err: err, os: ev.os)
     if err == core.SysErr.None && hfx == HNew {
+        if ev.value < 0 {
+            t.diverged = true
+            return Fail(core.SysErr.Canceled)
+        }
         live := rt.NewSocketHandle(0, 0)
         DropHandle(t, live)
-        if live == 0 || !t.hmap.Push(HPair(rec: Trunc[uint](Cast[u64](ev.value)), live: live)) {
+        if live == 0 || !t.hmap.Push(HPair(rec: Trunc[uint](ev.value), live: live)) {
             if live != 0 {
                 MarkForeign(live, raw.Null[u8](), 0, 0)
                 rt.Abandon(live)
@@ -601,11 +504,12 @@ CompleteConcurrentEvent(t: mut Tape, idx: int, h: uint, out: mut []u8, out2: mut
 }
 
 // WaitOnBarrier parks the running task on slot's static barrier word until
-// bumped, cancelled, or timeout_ns elapses on the native timer heap.
-WaitOnBarrier(slot: int, epoch: u32, io: Io, timeout_ns: i64): bool {
+// bumped by WakeBarrier or timeout_ns elapses on the native timer heap. Runs
+// under a NoCancel boundary scope so user scope cancels and replayed OFire
+// events never abort barrier parking before the task consumes its recorded event.
+WaitOnBarrier(slot: int, epoch: u32, timeout_ns: i64): bool {
     var timed_out := false
-    base := if task.Cancellable(io) { rt.NativeIo() } else { rt.NativeIo().NoCancel() }
-    scope guard := base.Scope() {
+    scope guard := rt.NativeIo().NoCancel().Scope() {
         if timeout_ns > 0 {
             guard.CancelAfter(core.DurationOf(timeout_ns))
         }
@@ -643,7 +547,18 @@ TakeConcurrent(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, h
             UnlockSlot(e.slot)
             return Fail(core.SysErr.Canceled)
         }
-        my_key := t.task_map.Get(ti).key
+        rec := RecOf(&*t, h)
+        full_d := FnvU64(d, u64(rec))
+        var my_key := t.task_map.Get(ti).key
+        if !t.task_map.Get(ti).tag_bound && t.task_map.Get(ti).tag_base != 0 {
+            my_key = BindTaggedTaskForOp(t, ti, op, full_d, out.Len() + out2.Len())
+            if my_key == 0 {
+                t.diverged = true
+                WakeBarrier(e.slot)
+                UnlockSlot(e.slot)
+                return Fail(core.SysErr.Canceled)
+            }
+        }
         idx := FindNextTaskEvent(&*t, my_key)
         if idx < 0 {
             t.diverged = true
@@ -652,8 +567,7 @@ TakeConcurrent(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, h
             return Fail(core.SysErr.Canceled)
         }
         ev := t.events.Get(idx)
-        rec := RecOf(&*t, h)
-        if ev.op != op || ev.digest != FnvU64(d, u64(rec)) || ev.n > out.Len() + out2.Len() {
+        if ev.op != op || ev.digest != full_d || ev.n > out.Len() + out2.Len() {
             t.diverged = true
             WakeBarrier(e.slot)
             UnlockSlot(e.slot)
@@ -691,7 +605,7 @@ TakeConcurrent(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, h
         timeout_ns := t.barrier_timeout_ns
         UnlockSlot(e.slot)
 
-        timed_out := WaitOnBarrier(e.slot, epoch, io, timeout_ns)
+        timed_out := WaitOnBarrier(e.slot, epoch, timeout_ns)
 
         e2 := EnterTape(io)
         if !e2.ok {
@@ -710,10 +624,6 @@ TakeConcurrent(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, h
             UnlockSlot(e2.slot)
             return Fail(core.SysErr.Canceled)
         }
-        if !t2.diverged && Halted(io) {
-            UnlockSlot(e2.slot)
-            return Fail(core.SysErr.Canceled)
-        }
         UnlockSlot(e2.slot)
     }
 }
@@ -726,7 +636,17 @@ ReplayDeadlineConcurrent(io: Io, a: uint, rec: *u8, nanos: i64): core.IoResult {
     }
     t := TapeOf(&e)
     i := FindDl(&*t, a)
-    num := if i >= 0 { t.dls.Get(i).num } else { NextTaskArmNum(t) }
+    var num: u64 = 0
+    if i >= 0 {
+        num = t.dls.Get(i).num
+    } else {
+        ti := EnsureTaskRec(t, CurrentRuntimeTaskId())
+        if ti >= 0 && !t.task_map.Get(ti).tag_bound && t.task_map.Get(ti).tag_base != 0 {
+            num = BindTaggedTaskForDeadline(t, ti, nanos)
+        } else {
+            num = NextTaskArmNum(t)
+        }
+    }
     UnlockSlot(e.slot)
     d := FnvU64(FnvI(FnvSeed, nanos), num)
     var nil1 := NoOut()
@@ -850,33 +770,4 @@ export Replayer.Events(&self, a: &Arena): OutOfMemory![]OpEvent from a {
     }
     UnlockSlot(self.slot)
     return out[0..k]
-}
-
-/// Binds the calling task to a deterministic logical task key derived from
-/// label on a Recorder or Replayer Io. Call before the task's I/O operations
-/// when tasks may enter in nondeterministic order. No-op on any other Io.
-/// O(tasks); allocates at most one entry on the tape's heap.
-export TagTask(io: Io, label: str) {
-    e := EnterTape(io)
-    if !e.ok {
-        return
-    }
-    t := TapeOf(&e)
-    if t.concurrent {
-        rt_id := CurrentRuntimeTaskId()
-        key := TaggedTaskKey(label)
-        ti := FindTaskRec(&*t, rt_id)
-        if ti >= 0 {
-            rec := t.task_map.Mut(ti)
-            rec.key = key
-            rec.child_seq = 0
-            rec.arm_seq = 0
-        } else {
-            if !t.task_map.Push(TaskRec(rt_id: rt_id, key: key, child_seq: 0, arm_seq: 0, last_op_id: 0, exited: false,
-                waiting: false, wait_idx: -1)) {
-                t.diverged = true
-            }
-        }
-    }
-    UnlockSlot(e.slot)
 }

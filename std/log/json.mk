@@ -513,7 +513,12 @@ FormatSinkJsonFields(buf: mut []u8, io: Io, timed: bool, start: i64, level: Leve
         // Truncated inside msg: close string and object cleanly.
         return jb.PutTail(JsonTruncTailInStr)
     }
-    _ = jb.PutStr("\"")
+    if !jb.PutStr("\"") {
+        if attrs.Len() == 0 {
+            return jb.PutTail("\"}\n")
+        }
+        return jb.PutTail(JsonTruncTailInStr)
+    }
     for i in 0..attrs.Len() {
         PutFieldBuf(mut jb, &attrs[i])
         if jb.cut {

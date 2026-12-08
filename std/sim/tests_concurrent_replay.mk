@@ -13,12 +13,14 @@
 // Replayer.WithOrderedReplay or Replayer.NewWith.
 
 import std.atomic
+import std.core
 import std.fs
 import std.net
 import std.time
 
 const TagA: u32 = 0x41
 const TagB: u32 = 0x42
+const TagC: u32 = 0x43
 const TagClient: u8 = 0x43
 const TagFile: u8 = 0x46
 const TagServer: u8 = 0x53
@@ -419,4 +421,225 @@ test "SIM-Tape-Concurrent-DivergedFailsFast diverged replay programs fail fast w
         got_err3 = true
     }
     Assert(got_err3)
+}
+
+// ChildDeadlineTask arms a scope deadline on a child task (task_key >= 2) and
+// waits past it so OFire is logged with the child's hashed arm number.
+ChildDeadlineTask(io: Io, ord: &OrderLog, tag: u32, expired: &atomic.Atomic[u32]) {
+    scope inner := io.Scope() {
+        inner.CancelAfter(time.Millis(15))
+        io.Sleep(time.Millis(50)) else {}
+        if inner.Expired() {
+            _ = expired.FetchAdd(1, atomic.AcqRel)
+        }
+    }
+    ord.Push(tag)
+}
+
+// PackOrder encodes OrderLog's first two tags into a single u64.
+PackOrder(ord: &OrderLog): u64 {
+    return (u64(ord.first.Load(atomic.Acquire)) << 8) | u64(ord.second.Load(atomic.Acquire))
+}
+
+RunChildDeadlines(io: Io): (ord: u64, expired: u32) {
+    ord := OrderLog.New()
+    expired := atomic.Atomic[u32].New(0)
+    scope s := io.Scope() {
+        s.go ChildDeadlineTask(io, &ord, TagA, &expired)
+        s.go FastTask(io, &ord, TagB)
+    }
+    return (ord: PackOrder(&ord), expired: expired.Load(atomic.Acquire))
+}
+
+// WriteU64Le writes v in little-endian at dst[off..off+8].
+WriteU64Le(dst: mut []u8, off: int, v: u64) {
+    for k in 0..8 {
+        dst[off + k] = Trunc[u8](v >> Trunc[u64](k * 8))
+    }
+}
+
+test "SIM-Tape-Concurrent-ChildDeadlinesAndCraftedTraces bit-63 deadline arm numbers and crafted v2 traces never panic" (sys: &System) {
+    // Part 1: child task (task_key = 2) deadline fire + concurrent replay.
+    var sim_world := try Sim.New(sys.arena, 31)
+    defer sim_world.Free()
+    var ro := DefaultRecordOptions
+    ro.ordered_concurrent = true
+    var rec := try Recorder.NewWith(sim_world.Io(), ro)
+    onerr rec.Free()
+    want := RunChildDeadlines(rec.Io())
+    Assert(want.ord == (u64(TagB) << 8) | u64(TagA))
+    Assert(want.expired == 1)
+    log := try rec.Log(sys.arena)
+    rec.Free()
+
+    for _ in 0..10 {
+        var rp := try Replayer.New(log)
+        defer rp.Free()
+        got := RunChildDeadlines(rp.Io())
+        Assert(got.ord == want.ord)
+        Assert(got.expired == 1)
+        Assert(!rp.Diverged())
+        Assert(rp.Done())
+        try rp.Check()
+    }
+
+    // Part 2: crafted v2 trace with bit-63 OFire value -> diverges cleanly, no panic.
+    var crafted_fire: [89]u8 = [0; 89]
+    for i in 0..ConcurrentMagicLen {
+        crafted_fire[i] = ConcurrentMagic[i]
+    }
+    crafted_fire[8] = OFire
+    WriteU64Le(mut crafted_fire, 9, FireDigest)
+    WriteU64Le(mut crafted_fire, 17, 0x8000_0000_0000_0001)
+    WriteU64Le(mut crafted_fire, 25, u64(u32(core.SysErr.None)))
+    WriteU64Le(mut crafted_fire, 33, 0)
+    WriteU64Le(mut crafted_fire, 41, 0)
+    WriteU64Le(mut crafted_fire, 49, 1)
+    WriteU64Le(mut crafted_fire, 57, 0)
+    WriteU64Le(mut crafted_fire, 65, 0)
+    WriteU64Le(mut crafted_fire, 73, 1)
+    WriteU64Le(mut crafted_fire, 81, 1)
+    var rp_fire := try Replayer.New(&crafted_fire)
+    defer rp_fire.Free()
+    rp_fire.Io().Sleep(time.Millis(1)) else {}
+    Assert(rp_fire.Diverged())
+
+    // Part 3: crafted v2 trace with negative HNew (OOpen) handle value -> diverges cleanly, no panic.
+    var crafted_open: [89]u8 = [0; 89]
+    for i in 0..ConcurrentMagicLen {
+        crafted_open[i] = ConcurrentMagic[i]
+    }
+    crafted_open[8] = OOpen
+    open_d := FnvU64(FnvI(Digest(FnvSeed, "bad.txt".AsBytes()), 0), 0)
+    WriteU64Le(mut crafted_open, 9, open_d)
+    WriteU64Le(mut crafted_open, 17, 0xFFFF_FFFF_FFFF_FFD6)
+    WriteU64Le(mut crafted_open, 25, u64(u32(core.SysErr.None)))
+    WriteU64Le(mut crafted_open, 33, 0)
+    WriteU64Le(mut crafted_open, 41, 0)
+    WriteU64Le(mut crafted_open, 49, 1)
+    WriteU64Le(mut crafted_open, 57, RootTaskKey)
+    WriteU64Le(mut crafted_open, 65, 0)
+    WriteU64Le(mut crafted_open, 73, 1)
+    WriteU64Le(mut crafted_open, 81, 1)
+    var rp_open := try Replayer.New(&crafted_open)
+    defer rp_open.Free()
+    var open_failed := false
+    match fs.Open(rp_open.Io(), "bad.txt") {
+        ok(f) { f.Abandon() }
+        err(_) { open_failed = true }
+    }
+    Assert(open_failed)
+    Assert(rp_open.Diverged())
+}
+
+// CancelWaiter sleeps in a scope cancelled by a sibling while parked at the barrier.
+CancelWaiter(io: Io, entered: &atomic.Atomic[u32], ord: &OrderLog) {
+    entered.Store(1, atomic.Release)
+    io.Sleep(time.Millis(50)) else {}
+    ord.Push(TagA)
+}
+
+// CancelDriver finishes a fast op, cancels the scope, then runs an immediate
+// NoCancel clock read (logged before CancelWaiter resumes on Sim) and a follow-up sleep.
+CancelDriver(io: Io, native_io: Io, entered: &atomic.Atomic[u32], wait_enter: bool, victim: &Scope, ord: &OrderLog) {
+    if wait_enter {
+        for entered.Load(atomic.Acquire) == 0 {
+            native_io.Sleep(time.Millis(1)) else {
+                break
+            }
+        }
+        native_io.Sleep(time.Millis(5)) else {}
+    }
+    io.Sleep(time.Millis(5)) else {
+        return
+    }
+    ord.Push(TagB)
+    victim.Cancel()
+    _ = time.Now(io.NoCancel())
+    if wait_enter {
+        // Give CancelWaiter a chance to observe victim.Cancel() while still parked at barrier.
+        native_io.Sleep(time.Millis(5)) else {}
+    }
+    io.NoCancel().Sleep(time.Millis(10)) else {
+        return
+    }
+    ord.Push(TagC)
+}
+
+RunExplicitCancelOverlap(io: Io, native_io: Io, wait_enter: bool): u64 {
+    ord := OrderLog.New()
+    entered := atomic.Atomic[u32].New(0)
+    scope victim := io.Scope() {
+        victim.go CancelWaiter(io, &entered, &ord)
+        victim.go CancelDriver(io, native_io, &entered, wait_enter, &victim, &ord)
+    }
+    return PackOrder(&ord)
+}
+
+test "SIM-Tape-Concurrent-CancelledBarrierTask cancelled or deadline-expired tasks still consume their recorded events" (sys: &System) {
+    // Case 1: explicit Scope.Cancel from sibling task while waiter is parked at barrier.
+    var sim1 := try Sim.New(sys.arena, 37)
+    defer sim1.Free()
+    var ro := DefaultRecordOptions
+    ro.ordered_concurrent = true
+    var rec1 := try Recorder.NewWith(sim1.Io(), ro)
+    onerr rec1.Free()
+    want1 := RunExplicitCancelOverlap(rec1.Io(), sys.io, false)
+    log1 := try rec1.Log(sys.arena)
+    rec1.Free()
+
+    for _ in 0..20 {
+        var rp := try Replayer.New(log1)
+        defer rp.Free()
+        got := RunExplicitCancelOverlap(rp.Io(), sys.io, true)
+        Assert(got == want1)
+        Assert(!rp.Diverged())
+        Assert(rp.Done())
+        try rp.Check()
+    }
+}
+
+DupTagWorker(io: Io, delay_ms: i64, ord: &OrderLog, tag: u32) {
+    TagTask(io, "worker")
+    io.Sleep(time.Millis(delay_ms)) else {
+        return
+    }
+    ord.Push(tag)
+}
+
+RunDupTagWorkers(io: Io, reverse_spawn: bool): u64 {
+    ord := OrderLog.New()
+    scope s := io.Scope() {
+        if reverse_spawn {
+            s.go DupTagWorker(io, 5, &ord, TagB)
+            s.go DupTagWorker(io, 50, &ord, TagA)
+        } else {
+            s.go DupTagWorker(io, 50, &ord, TagA)
+            s.go DupTagWorker(io, 5, &ord, TagB)
+        }
+    }
+    return PackOrder(&ord)
+}
+
+test "SIM-Tape-Concurrent-DuplicateTagTask two concurrent tasks with identical TagTask label record and replay cleanly" (sys: &System) {
+    var sim_world := try Sim.New(sys.arena, 41)
+    defer sim_world.Free()
+    var ro := DefaultRecordOptions
+    ro.ordered_concurrent = true
+    var rec := try Recorder.NewWith(sim_world.Io(), ro)
+    onerr rec.Free()
+    want := RunDupTagWorkers(rec.Io(), false)
+    Assert(want == (u64(TagB) << 8) | u64(TagA))
+    log := try rec.Log(sys.arena)
+    rec.Free()
+
+    for round in 0..40 {
+        var rp := try Replayer.New(log)
+        defer rp.Free()
+        got := RunDupTagWorkers(rp.Io(), round % 2 == 1)
+        Assert(got == want)
+        Assert(!rp.Diverged())
+        Assert(rp.Done())
+        try rp.Check()
+    }
 }

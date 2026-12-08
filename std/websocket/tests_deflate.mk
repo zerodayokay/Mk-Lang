@@ -425,3 +425,115 @@ test "WebSocket DEFLATE zip-bomb expanding beyond message_bytes is rejected with
     sv.Abandon()
     c.Abandon()
 }
+
+test "permessage-deflate echoes server_max_window_bits=15 when accepted and declines smaller window offers" (sys: &System) {
+    var opts := DefaultOptions
+    opts.permessage_deflate = true
+
+    // 1) Client offers server_max_window_bits=15: 101 must echo server_max_window_bits=15 (RFC 7692 7.1.2.1).
+    hs1 := try UpgradeWithExt(sys.arena, "permessage-deflate; server_max_window_bits=15")
+    req1 := http.Request(method: "GET", path: "/ws", query: "", headers: hs1, params: hs1[0..0], body: "".AsBytes())
+    var sm1 := try sim.Sim.New(sys.arena, 111)
+    defer sm1.Free()
+    io1 := sm1.Io()
+    (c: c1, s: s1) := try Loop(io1)
+    onerr c1.Abandon()
+    t1 := http.Taken(conn: s1, rest: "".AsBytes())
+    sv1 := AcceptWith(sys.heap, io1, &req1, t1, DefaultOptions.protocols, opts, AllowAll) else e {
+        t1.Abandon()
+        fail e
+    }
+    onerr sv1.Abandon()
+    head1_str := try DrainHead(sys.arena, &c1, io1)
+    Assert(head1_str.Has("permessage-deflate"))
+    Assert(head1_str.Has("server_max_window_bits=15"))
+    sv1.Abandon()
+    c1.Abandon()
+
+    // 2) Client offers server_max_window_bits=12: server declines extension cleanly.
+    hs2 := try UpgradeWithExt(sys.arena, "permessage-deflate; server_max_window_bits=12")
+    req2 := http.Request(method: "GET", path: "/ws", query: "", headers: hs2, params: hs2[0..0], body: "".AsBytes())
+    var sm2 := try sim.Sim.New(sys.arena, 112)
+    defer sm2.Free()
+    io2 := sm2.Io()
+    (c: c2, s: s2) := try Loop(io2)
+    onerr c2.Abandon()
+    t2 := http.Taken(conn: s2, rest: "".AsBytes())
+    sv2 := AcceptWith(sys.heap, io2, &req2, t2, DefaultOptions.protocols, opts, AllowAll) else e {
+        t2.Abandon()
+        fail e
+    }
+    onerr sv2.Abandon()
+    head2_str := try DrainHead(sys.arena, &c2, io2)
+    Assert(!head2_str.Has("Sec-WebSocket-Extensions"))
+    sv2.Abandon()
+    c2.Abandon()
+}
+
+test "permessage-deflate decodes RFC 7692 7.2.3.4 BFINAL=1 vector and rejects trailing garbage" (sys: &System) {
+    var opts := DefaultOptions
+    opts.permessage_deflate = true
+
+    // 1) Official RFC 7692 7.2.3.4 "Hello" vector (BFINAL=1 + stripped empty stored block byte 0x00).
+    hs := try UpgradeWithExt(sys.arena, "permessage-deflate")
+    req := http.Request(method: "GET", path: "/ws", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    var sm := try sim.Sim.New(sys.arena, 113)
+    defer sm.Free()
+    io := sm.Io()
+    (c, s) := try Loop(io)
+    onerr c.Abandon()
+    t := http.Taken(conn: s, rest: "".AsBytes())
+    sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
+        t.Abandon()
+        fail e
+    }
+    onerr sv.Abandon()
+    _ = try DrainHead(sys.arena, &c, io)
+
+    bfinal_hello: [8]u8 = [0xF3, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x00]
+    key: [4]u8 = [0x11, 0x22, 0x33, 0x44]
+    try WriteRawFrame(&c, io, BitFin | BitRsv1 | OpText, &bfinal_hello, true, key)
+    msg := try sv.Recv(sys.arena, io)
+    Assert(msg.kind == Kind.Text)
+    Assert(try str.From(msg.data) == "Hello")
+    sv.Abandon()
+    c.Abandon()
+
+    // 2) Trailing non-zero garbage after BFINAL=1 -> Protocol(1002).
+    bad_trail: [8]u8 = [0xF3, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x42]
+    try CheckBadSingleFrame(sys, 114, "permessage-deflate", true, BitFin | BitRsv1 | OpText, &bad_trail)
+
+    // 3) Extra trailing bytes beyond single 0x00 -> Protocol(1002).
+    extra_trail: [9]u8 = [0xF3, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x00, 0x00]
+    try CheckBadSingleFrame(sys, 115, "permessage-deflate", true, BitFin | BitRsv1 | OpText, &extra_trail)
+}
+
+test "Sec-WebSocket-Extensions escaped quotes and unclosed quotes cannot spoof permessage-deflate" (sys: &System) {
+    var opts := DefaultOptions
+    opts.permessage_deflate = true
+
+    spoofs: [3]str = [
+        "x-custom; param=\"foo\\\", permessage-deflate, bar=\"baz\"",
+        "x-custom; param=\"foo\\\", permessage-deflate, bar=\\\"baz\\\"\"",
+        "x-custom; param=\"unclosed, permessage-deflate",
+    ]
+    for i in 0..spoofs.Len() {
+        hs := try UpgradeWithExt(sys.arena, spoofs[i])
+        req := http.Request(method: "GET", path: "/ws", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+        var sm := try sim.Sim.New(sys.arena, 120 + Cast[u64](i))
+        defer sm.Free()
+        io := sm.Io()
+        (c, s) := try Loop(io)
+        onerr c.Abandon()
+        t := http.Taken(conn: s, rest: "".AsBytes())
+        sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
+            t.Abandon()
+            fail e
+        }
+        onerr sv.Abandon()
+        head_str := try DrainHead(sys.arena, &c, io)
+        Assert(!head_str.Has("Sec-WebSocket-Extensions"))
+        sv.Abandon()
+        c.Abandon()
+    }
+}

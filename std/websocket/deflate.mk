@@ -25,13 +25,29 @@ const BitRsv1: u8 = 0x40
 const MaskRsv23: u8 = 0x30
 const MaskRsvAll: u8 = 0x70
 
-// RFC 7692 extension negotiation header line.
+// RFC 7692 extension negotiation header lines.
 const DeflateOfferHeader: str = "Sec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover\r\n"
+const DeflateAcceptHeaderMaxWin: str = "Sec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover; server_max_window_bits=15\r\n"
 const DeflateExtName: str = "permessage-deflate"
 const ParamServerNoCtx: str = "server_no_context_takeover"
 const ParamClientNoCtx: str = "client_no_context_takeover"
 const ParamServerMaxWin: str = "server_max_window_bits"
 const ParamClientMaxWin: str = "client_max_window_bits"
+
+// Negotiated server-side permessage-deflate reply mode (RFC 7692 7.1.2.1).
+enum DeflateMode {
+    Off
+    Plain
+    ServerMaxWin15
+}
+
+DeflateReplyHeader(mode: DeflateMode): str {
+    return match mode {
+        .Off { "" }
+        .Plain { DeflateOfferHeader }
+        .ServerMaxWin15 { DeflateAcceptHeaderMaxWin }
+    }
+}
 
 // RFC 7692 section 7.2 sync-flush tail and RFC 1951 empty final stored block.
 const DeflateSyncTail: [4]u8 = [0x00, 0x00, 0xFF, 0xFF]
@@ -53,6 +69,7 @@ const ByteComma: u8 = 0x2C
 const ByteSemicolon: u8 = 0x3B
 const ByteEquals: u8 = 0x3D
 const ByteDquote: u8 = 0x22
+const ByteBackslash: u8 = 0x5C
 const ByteZero: u8 = 0x30
 const ByteNine: u8 = 0x39
 
@@ -97,12 +114,20 @@ ParseWindowBits(raw_val: []u8): int {
 }
 
 // FindUnquoted finds the next occurrence of delim in b[at..] outside double
-// quotes, or b.Len() when absent.
+// quotes (honoring RFC 7230 backslash quoted-pair escapes), b.Len() when absent,
+// or -1 on an unclosed double quote or dangling backslash inside quotes.
 FindUnquoted(b: []u8, at: int, delim: u8): int {
     var i := at
     var quoted := false
     for i < b.Len() {
         c := b[i]
+        if quoted && c == ByteBackslash {
+            if i + 1 >= b.Len() {
+                return -1
+            }
+            i += 2
+            continue
+        }
         if c == ByteDquote {
             quoted = !quoted
         } else if !quoted && c == delim {
@@ -110,20 +135,26 @@ FindUnquoted(b: []u8, at: int, delim: u8): int {
         }
         i += 1
     }
+    if quoted {
+        return -1
+    }
     return b.Len()
 }
 
-// OfferElementOk reports whether a single comma-separated extension offer
-// element is a compatible RFC 7692 permessage-deflate offer.
-OfferElementOk(elem: []u8): bool {
+// OfferElementMode validates a single comma-separated extension offer element
+// and returns the compatible RFC 7692 server response mode (Off when declined).
+OfferElementMode(elem: []u8): DeflateMode {
     e := TrimOws(elem)
     if e.Len() == 0 {
-        return false
+        return DeflateMode.Off
     }
     semi := FindUnquoted(e, 0, ByteSemicolon)
+    if semi < 0 {
+        return DeflateMode.Off
+    }
     name := TrimOws(e[0..semi])
     if !SameBytes(name, DeflateExtName.AsBytes()) {
-        return false
+        return DeflateMode.Off
     }
     var seen_snc := false
     var seen_cnc := false
@@ -132,52 +163,58 @@ OfferElementOk(elem: []u8): bool {
     var at := semi + 1
     for at <= e.Len() {
         next := FindUnquoted(e, at, ByteSemicolon)
+        if next < 0 {
+            return DeflateMode.Off
+        }
         part := TrimOws(e[at..next])
         at = next + 1
         if part.Len() == 0 {
-            return false
+            return DeflateMode.Off
         }
         eq := FindUnquoted(part, 0, ByteEquals)
+        if eq < 0 {
+            return DeflateMode.Off
+        }
         pname := TrimOws(part[0..eq])
         has_val := eq < part.Len()
         pval := if has_val { TrimOws(part[eq + 1..]) } else { part[0..0] }
         if SameBytes(pname, ParamServerNoCtx.AsBytes()) {
             if seen_snc || has_val {
-                return false
+                return DeflateMode.Off
             }
             seen_snc = true
         } else if SameBytes(pname, ParamClientNoCtx.AsBytes()) {
             if seen_cnc || has_val {
-                return false
+                return DeflateMode.Off
             }
             seen_cnc = true
         } else if SameBytes(pname, ParamServerMaxWin.AsBytes()) {
             if seen_smw || !has_val {
-                return false
+                return DeflateMode.Off
             }
-            // Encoder uses a 15-bit window; decline smaller window requests.
+            // Encoder uses a 15-bit window; accept 15 (echoed in 101 per RFC 7692 7.1.2.1).
             if ParseWindowBits(pval) != DeflateMaxWindowBits {
-                return false
+                return DeflateMode.Off
             }
             seen_smw = true
         } else if SameBytes(pname, ParamClientMaxWin.AsBytes()) {
             if seen_cmw {
-                return false
+                return DeflateMode.Off
             }
             if has_val && ParseWindowBits(pval) < 0 {
-                return false
+                return DeflateMode.Off
             }
             seen_cmw = true
         } else {
-            return false
+            return DeflateMode.Off
         }
     }
-    return true
+    return if seen_smw { DeflateMode.ServerMaxWin15 } else { DeflateMode.Plain }
 }
 
-// OfferDeflate reports whether req's Sec-WebSocket-Extensions fields contain a
-// compatible RFC 7692 permessage-deflate offer.
-OfferDeflate(req: &http.Request): bool {
+// OfferDeflate selects the first compatible RFC 7692 permessage-deflate offer
+// across req's Sec-WebSocket-Extensions fields, or DeflateMode.Off.
+OfferDeflate(req: &http.Request): DeflateMode {
     for f in req.headers {
         if !SameFold(f.name.AsBytes(), "sec-websocket-extensions".AsBytes()) {
             continue
@@ -186,13 +223,17 @@ OfferDeflate(req: &http.Request): bool {
         var at := 0
         for at <= v.Len() {
             end := FindUnquoted(v, at, ByteComma)
-            if OfferElementOk(v[at..end]) {
-                return true
+            if end < 0 {
+                break
+            }
+            mode := OfferElementMode(v[at..end])
+            if mode != DeflateMode.Off {
+                return mode
             }
             at = end + 1
         }
     }
-    return false
+    return DeflateMode.Off
 }
 
 // ParseDeflateReply validates a server's 101 Sec-WebSocket-Extensions field
@@ -205,11 +246,15 @@ ParseDeflateReply(value: []u8): Handshake!bool {
     if v.Len() == 0 {
         fail Handshake(status: 101)
     }
-    // Reject multiple comma-separated extensions; client offered only one.
-    if FindUnquoted(v, 0, ByteComma) < v.Len() {
+    // Reject unclosed quotes or multiple comma-separated extensions.
+    comma := FindUnquoted(v, 0, ByteComma)
+    if comma < 0 || comma < v.Len() {
         fail Handshake(status: 101)
     }
     semi := FindUnquoted(v, 0, ByteSemicolon)
+    if semi < 0 {
+        fail Handshake(status: 101)
+    }
     name := TrimOws(v[0..semi])
     if !SameBytes(name, DeflateExtName.AsBytes()) {
         fail Handshake(status: 101)
@@ -220,12 +265,18 @@ ParseDeflateReply(value: []u8): Handshake!bool {
     var at := semi + 1
     for at <= v.Len() {
         next := FindUnquoted(v, at, ByteSemicolon)
+        if next < 0 {
+            fail Handshake(status: 101)
+        }
         part := TrimOws(v[at..next])
         at = next + 1
         if part.Len() == 0 {
             fail Handshake(status: 101)
         }
         eq := FindUnquoted(part, 0, ByteEquals)
+        if eq < 0 {
+            fail Handshake(status: 101)
+        }
         pname := TrimOws(part[0..eq])
         has_val := eq < part.Len()
         pval := if has_val { TrimOws(part[eq + 1..]) } else { part[0..0] }
@@ -305,10 +356,26 @@ DeflateMessage(a: &Arena, io: Io, data: []u8): OutOfMemory![]u8 from a {
     return dst[0..n]
 }
 
+// ValidDeflateEnd reports whether offset is a legal RFC 7692 7.2.1 / 7.2.3.4
+// BFINAL=1 DEFLATE stream termination offset inside payload || sync_tail || final_empty:
+//   - plen + 4: BFINAL=1 on the stripped empty sync-flush stored block,
+//   - plen: BFINAL=1 block ending cleanly at payload's end,
+//   - plen - 1 with payload[plen - 1] == 0: BFINAL=1 block followed by a stripped
+//     empty non-final stored block (RFC 7692 7.2.3.4).
+ValidDeflateEnd(payload: []u8, offset: int): bool {
+    plen := payload.Len()
+    if offset == plen + DeflateSyncTailLen || offset == plen {
+        return true
+    }
+    return plen > 0 && offset == plen - 1 && payload[plen - 1] == 0
+}
+
 // InflateMessage decompresses an RFC 7692 permessage-deflate payload into a,
-// strictly enforcing limit (Options.message_bytes) on the decompressed output.
+// strictly enforcing limit (Options.message_bytes) on the decompressed output
+// and allocating only the exact 1x decoded byte count in caller arena a.
 // Returns none when a runs out of memory so Recv remains repeatable; fails
-// with TooLarge (close 1009) past limit and Protocol(1002) on corrupt DEFLATE.
+// with TooLarge (close 1009) past limit and Protocol(1002) on corrupt DEFLATE
+// or trailing garbage.
 InflateMessage(h: &Heap, a: &Arena, payload: []u8, limit: int): Error!?[]u8 from a {
     var tmp := try Arena.New(h)
     defer tmp.Free()
@@ -319,29 +386,48 @@ InflateMessage(h: &Heap, a: &Arena, payload: []u8, limit: int): Error!?[]u8 from
     }
     (mut in_buf[plen..plen + DeflateSyncTailLen]).CopyFrom(&DeflateSyncTail)
     (mut in_buf[plen + DeflateSyncTailLen..]).CopyFrom(&DeflateFinalEmpty)
-    out := compress.Inflate(a, in_buf[..], limit) else e {
-        match e {
-            compress.TooLarge { fail TooLarge }
-            OutOfMemory { return none }
-            compress.Corrupt(offset) {
-                // RFC 7692 7.2.1 permits BFINAL=1 on the empty sync block,
-                // ending the stream right after the 4-byte sync tail.
-                if offset == plen + DeflateSyncTailLen {
-                    out2 := compress.Inflate(a, in_buf[0..plen + DeflateSyncTailLen], limit) else e2 {
-                        match e2 {
-                            compress.TooLarge { fail TooLarge }
-                            OutOfMemory { return none }
-                            _ { fail Protocol(code: CloseProtocol) }
-                        }
-                    }
-                    return some(out2)
-                }
-                fail Protocol(code: CloseProtocol)
+    var sub := try tmp.Sub()
+    var retry_end := -1
+    match compress.Inflate(&sub, in_buf[..], limit) {
+        ok(out) {
+            dst := a.Slice[u8](out.Len()) else {
+                sub.Free()
+                return none
             }
+            dst.CopyFrom(out)
+            sub.Free()
+            return some(dst[..])
+        }
+        err(e) {
+            sub.Free()
+            match e {
+                compress.TooLarge { fail TooLarge }
+                OutOfMemory { fail OutOfMemory }
+                compress.Corrupt(offset) {
+                    if ValidDeflateEnd(payload, offset) {
+                        retry_end = offset
+                    } else {
+                        fail Protocol(code: CloseProtocol)
+                    }
+                }
+                _ { fail Protocol(code: CloseProtocol) }
+            }
+        }
+    }
+    var sub2 := try tmp.Sub()
+    defer sub2.Free()
+    out2 := compress.Inflate(&sub2, in_buf[0..retry_end], limit) else e2 {
+        match e2 {
+            compress.TooLarge { fail TooLarge }
+            OutOfMemory { fail OutOfMemory }
             _ { fail Protocol(code: CloseProtocol) }
         }
     }
-    return some(out)
+    dst2 := a.Slice[u8](out2.Len()) else {
+        return none
+    }
+    dst2.CopyFrom(out2)
+    return some(dst2[..])
 }
 
 // DeliverPayload returns the finalized message bytes in a (decompressing if

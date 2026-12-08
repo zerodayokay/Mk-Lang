@@ -264,3 +264,44 @@ test "Sink.Json and Format.Json emit atomic RFC 8259 JSON and safely truncate > 
     }
     Assert(idx == 4)
 }
+
+test "Sink.Json emits valid RFC 8259 JSON at every length across the 4 KiB boundary" (sys: &System) {
+    var s := try sim.Sim.New(sys.arena, 13)
+    defer s.Free()
+    io := s.Io()
+    f := try fs.Create(io, "boundary.jsonl")
+    m := Mutex[fs.File].New(f)
+    onerr m.Into().Abandon()
+    sink := ToFile(&m, Level.Info).WithFormat(LogFormat.Json)
+
+    var pad := Text.New(sys.arena)
+    for _ in 0..4120 {
+        try pad.Push("a")
+    }
+    full := pad.Str()
+    empty_fields: [0]Field = []
+    one_field: [1]Field = [Field.Str("k", "v")]
+
+    var count := 0
+    for n in 4000..4121 {
+        msg := full[0..n]
+        try sink.Json(io, Level.Info, msg, empty_fields[..])
+        try sink.Json(io, Level.Info, msg, one_field[..])
+        count += 2
+    }
+
+    var file := m.Into()
+    onerr file.Abandon()
+    try file.Close(io)
+
+    text := try fs.ReadText(sys.arena, io, "boundary.jsonl")
+    var parsed := 0
+    for line in text.Lines() {
+        Assert(line.Len() + 1 <= RecordMax)
+        v := try json.Parse(sys.arena, line)
+        Assert(v.Get("level").Must().Str().Must() == "INFO")
+        Assert(v.Get("msg").Must().Str().IsSome())
+        parsed += 1
+    }
+    Assert(parsed == count)
+}
