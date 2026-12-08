@@ -148,7 +148,7 @@ A `Recorder`'s `Io` forwards every call to `inner` and logs its inputs' digest a
 - A call that differs from the log, or comes past its end, answers `Canceled` and sets `Diverged`. The exception is a `NoCancel` `Io`'s cancellation check, which sets `Diverged` and goes on; the same check of a freed `Recorder` or `Replayer` also goes on. `Done` is true once every record was used and none differed.
 - Both are linear and keep their state on the process heap, since their `Io` reaches it from any task with no loan. Their `Io` returns `Canceled` once they are freed.
 - A `Recorder` that runs out of memory stops recording, and its `Log` then fails with `OutOfMemory`, so a cut log is never mistaken for a whole one.
-- The log holds the calls in the order they completed, with no task named. So a recording replays only when one task made its calls, or the tasks' calls never overlapped. A `Replayer` answers whichever task asks first, and a run whose tasks call in another order diverges.
+- With `Recorder.New`, the log holds calls in completion order with no task named, so it replays only when one task made its calls or tasks' calls never overlapped. For concurrent overlapping tasks, use `Recorder.NewWith(inner, opts)` with `opts.ordered_concurrent = true` (starting from `DefaultRecordOptions`): each event records `op_id`, a deterministic logical `task_key` derived from spawn hierarchy (or `TagTask(io, label)`), `parent_op_id`, `start_seq`, and `complete_seq`. `Replayer.WithOrderedReplay(log)` (or `Replayer.New` / `Replayer.NewWith` on a concurrent log) matches each task's operations by logical `task_key` and releases completions strictly in recorded `complete_seq` order across a completion barrier, failing fast with `ReplayDiverged` (`Replayer.Check`) when a diverged program violates the trace or stalls past `barrier_timeout`. `Replayer.Events(a)` inspects the recorded `OpEvent` sequence.
 - A handle is logged as its number in the recording, so one seed's recording is the same bytes in every process.
 - Tasks spawned under a `Recorder`'s `Io` stay scheduled by the inner `Io` until they end, also after `Free`, so a `Sim` behind it goes on running them.
 
@@ -474,6 +474,22 @@ export const DefaultNetFaults: NetFaults
 Today's model: no loss, no duplication, 20 to 500 us, unlimited,
 unbounded.
 
+### `DefaultRecordOptions`
+
+```
+export const DefaultRecordOptions: RecordOptions
+```
+
+Legacy single-stream recording, matching Recorder.New.
+
+### `DefaultReplayOptions`
+
+```
+export const DefaultReplayOptions: ReplayOptions
+```
+
+Ordered concurrent replay with a 500 ms stalled-barrier timeout.
+
 ### `Fault`
 
 ```
@@ -533,6 +549,38 @@ Variants:
 - `Open`: The open of a file or a directory.
 - `Accept`: A socket's accept.
 - `Connect`: A socket's connect.
+
+### `OpEvent`
+
+```
+export struct OpEvent
+```
+
+Metadata of one recorded I/O operation in a concurrent trace.
+
+Fields:
+
+- `op: u8`: Record op tag byte.
+- `op_id: u64`: Monotonic unique operation ID assigned at operation start.
+- `task_key: u64`: Deterministic logical task identity.
+- `parent_op_id: u64`: Causal parent operation ID, or 0 for a root operation.
+- `start_seq: u64`: Global monotonic sequence when the operation entered the recorder.
+- `complete_seq: u64`: Global monotonic sequence when the operation completed.
+- `payload_len: int`: Length in bytes of the operation's recorded output payload.
+
+### `RecordOptions`
+
+```
+export struct RecordOptions
+```
+
+Options for Recorder.NewWith. Start from DefaultRecordOptions.
+
+Fields:
+
+- `ordered_concurrent: bool`: Record logical task identity, operation start sequence and completion
+  sequence so overlapping concurrent operations replay in exact recorded
+  completion order.
 
 ### `Recorder`
 
@@ -609,6 +657,44 @@ recording, so one seed's recording is the same bytes in every process.
 A recorder that runs out of memory stops recording, and Log then
 fails.
 
+### `Recorder.NewWith`
+
+```
+export Recorder.NewWith(inner: Io, opts: RecordOptions): OutOfMemory!Recorder
+```
+
+- Errors: OutOfMemory
+
+A Recorder configured by opts. When opts.ordered_concurrent is true, the
+log uses the versioned concurrent trace format recording logical task
+identity, operation IDs, start sequence and completion sequence so
+overlapping tasks replay deterministically. Fails with OutOfMemory as
+Recorder.New does. O(1); allocates on the process heap until Free.
+
+### `ReplayDiverged`
+
+```
+export error ReplayDiverged
+```
+
+A concurrent or sequential replay diverged from its recorded trace, or
+stalled past the completion barrier timeout.
+
+### `ReplayOptions`
+
+```
+export struct ReplayOptions
+```
+
+Options for Replayer.NewWith. Start from DefaultReplayOptions.
+
+Fields:
+
+- `ordered_concurrent: bool`: Enforce completion-sequence ordering across concurrent tasks when
+  replaying a concurrent trace.
+- `barrier_timeout: time.Duration`: Maximum wall-clock wait at the completion barrier with zero forward
+  progress before marking the replay diverged.
+
 ### `Replayer`
 
 ```
@@ -617,6 +703,17 @@ export linear struct Replayer
 
 An Io that answers every call from a Recorder's log, with no OS behind
 it. It is linear: end it with Free.
+
+### `Replayer.Check`
+
+```
+export Replayer.Check(&self): ReplayDiverged!void
+```
+
+- Errors: ReplayDiverged
+
+Fails with ReplayDiverged if any replayed call differed from the log or
+stalled past the barrier timeout. O(1); allocates nothing.
 
 ### `Replayer.Diverged`
 
@@ -633,8 +730,22 @@ under the replayer's lock; allocates nothing.
 export Replayer.Done(&self): bool
 ```
 
-Whether every record of the log was used, and none differed. O(1),
-under the replayer's lock; allocates nothing.
+Whether every record of the log was used, and none differed. O(1) for
+legacy logs and ordered concurrent logs, under the replayer's lock;
+allocates nothing.
+
+### `Replayer.Events`
+
+```
+export Replayer.Events(&self, a: &Arena): OutOfMemory![]OpEvent from a
+```
+
+- Flows: The result borrows from a.
+- Errors: OutOfMemory
+
+Copies the recorded I/O operation events of a concurrent trace into a, in
+recorded completion order (internal task-exit markers omitted). Returns an
+empty slice for legacy non-concurrent logs. O(events); allocates in a.
 
 ### `Replayer.Free`
 
@@ -676,6 +787,31 @@ allocates the copy of log on the process heap until Free.
 A replay is exact for one task's calls. The log names no task, so when
 several tasks call at once the next record goes to whichever asks
 first, and a call that is not the record's diverges.
+
+### `Replayer.NewWith`
+
+```
+export Replayer.NewWith(log: []u8, opts: ReplayOptions): OutOfMemory!Replayer
+```
+
+- Errors: OutOfMemory
+
+A Replayer configured by opts. Legacy logs replay as in Replayer.New;
+concurrent logs match each task's operations by logical task identity and
+enforce recorded completion order when opts.ordered_concurrent is true,
+failing with ReplayDiverged when stalled past opts.barrier_timeout.
+Fails with OutOfMemory as Replayer.New does. O(n) in log.Len().
+
+### `Replayer.WithOrderedReplay`
+
+```
+export Replayer.WithOrderedReplay(log: []u8): OutOfMemory!Replayer
+```
+
+- Errors: OutOfMemory
+
+A Replayer with ordered concurrent replay enabled using DefaultReplayOptions.
+Equivalent to Replayer.NewWith(log, DefaultReplayOptions). O(n) in log.Len().
 
 ### `Sim`
 
@@ -850,5 +986,16 @@ subpart). Input still queued when Restart ends the run is lost. Fails
 with OutOfMemory when the heap is exhausted, with nothing queued. It
 draws nothing from the random stream. O(len(data)); allocates the
 queue's growth from the process heap.
+
+### `TagTask`
+
+```
+export TagTask(io: Io, label: str)
+```
+
+Binds the calling task to a deterministic logical task key derived from
+label on a Recorder or Replayer Io. Call before the task's I/O operations
+when tasks may enter in nondeterministic order. No-op on any other Io.
+O(tasks); allocates at most one entry on the tape's heap.
 
 <!-- api:end -->

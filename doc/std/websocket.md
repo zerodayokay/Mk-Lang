@@ -1,6 +1,6 @@
 # std.websocket
 
-`std.websocket` is WebSocket connections (RFC 6455, without extensions). Its client dials a `ws` or `wss` URL, and its server side takes over a request from an [`std.http`](http.md) handler. Either way you get a connection that sends and receives whole messages. Reach for it when a browser or a peer needs a long-lived, two-way channel of messages. For plain request and response use `std.http`, and for your own byte protocol use [`std.net`](net.md). It works on Linux and Windows, and under a simulated `Io` from `std.sim`.
+`std.websocket` is WebSocket connections (RFC 6455, with optional RFC 7692 `permessage-deflate` compression). Its client dials a `ws` or `wss` URL, and its server side takes over a request from an [`std.http`](http.md) handler. Either way you get a connection that sends and receives whole messages. Reach for it when a browser or a peer needs a long-lived, two-way channel of messages. For plain request and response use `std.http`, and for your own byte protocol use [`std.net`](net.md). It works on Linux and Windows, and under a simulated `Io` from `std.sim`.
 
 Read the [library guide](README.md) first.
 
@@ -79,6 +79,7 @@ When the peer closes first, `Recv` answers its Close frame and fails with `PeerC
 | `message_bytes` | 16 MiB | The longest message `Recv` takes, fragments joined |
 | `pending_pongs` | 16 | Pongs that may be owed while another task holds the write lock |
 | `close` | 5 s | How long a `Close`, or a reply `Recv` writes, waits for the peer |
+| `permessage_deflate` | `false` | Opt in to RFC 7692 `permessage-deflate` (`server_no_context_takeover; client_no_context_takeover`); `message_bytes` is enforced on decompressed output |
 
 The connection copies the limits, and keeps no reference into `Options`.
 
@@ -486,8 +487,8 @@ export const DefaultOptions: Options
 ```
 
 Frames and messages up to 16 MiB, 16 owed pongs, a 5-second close
-limit, no subprotocol, no extra field and no secure connector. Accept
-uses these limits.
+limit, no subprotocol, no extra field, no secure connector and
+permessage-deflate disabled. Accept uses these limits.
 
 ### `Dial`
 
@@ -591,6 +592,9 @@ Fields:
   one ping more fails the connection with Protocol(1008).
 - `close: time.Duration`: The longest a Close, or a reply Recv writes, may wait for the peer
   before it fails with time.TimedOut, also under a NoCancel Io.
+- `permessage_deflate: bool`: Negotiate RFC 7692 permessage-deflate message compression with
+  server_no_context_takeover and client_no_context_takeover. Default
+  false.
 
 ### `PeerClosed`
 

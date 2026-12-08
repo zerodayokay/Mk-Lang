@@ -200,15 +200,17 @@ func parseReferenceAPI(t *testing.T) []apiItem {
 	}
 	// Names the sections declare, per section. A block whose name is a
 	// prelude name (struct Limits, enum Os after "// std.net") is the
-	// prelude's: the reference lists the prelude's declarations after the last section
-	// comment. An error or type line is always its section's (fs.Os).
+	// prelude's unless the module map lists that name under this section's
+	// own module (std.log's Field): the reference lists the prelude's
+	// declarations after the last section comment. An error or type line
+	// is always its section's (fs.Os).
 	declared := map[string]bool{} // section + " " + name
 	for _, it := range items {
 		if it.inSect == "" {
 			continue
 		}
 		if it.block {
-			if n := blockName(it.text); !prelude[n] {
+			if n := blockName(it.text); !prelude[n] || slices.Contains(tab[it.inSect], n) {
 				declared[it.inSect+" "+n] = true
 			}
 		} else if strings.HasPrefix(it.text, "error ") || strings.HasPrefix(it.text, "type ") {
@@ -226,7 +228,7 @@ func parseReferenceAPI(t *testing.T) []apiItem {
 		var name string
 		if it.block {
 			name = blockName(it.text)
-			if prelude[name] {
+			if prelude[name] && !slices.Contains(tab[it.inSect], name) {
 				continue
 			}
 		} else if strings.HasPrefix(it.text, "error ") || strings.HasPrefix(it.text, "type ") {

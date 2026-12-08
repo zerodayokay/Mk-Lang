@@ -159,6 +159,17 @@ linear struct Tape {
     dls: Vec[DlRec]
     arms: u64
     freed: bool
+    concurrent: bool
+    ordered: bool
+    barrier_timeout_ns: i64
+    next_op_id: u64
+    next_start_seq: u64
+    next_complete_seq: u64
+    ext_task_seq: u64
+    task_map: Vec[TaskRec]
+    events: Vec[EventRec]
+    next_idx: int
+    waiters: int
 }
 
 // TapeGone: a freed Recorder's slot may go: no armed deadline is left to
@@ -345,23 +356,60 @@ TapeOf(e: &TEntry): mut Tape {
 }
 
 // Mode is what a call needs before it runs: whether the tape is live, if
-// it replays, and the inner Io (with the caller's NoCancel bit).
+// it replays, concurrent op entry identity, and the inner Io (with the
+// caller's NoCancel bit).
 struct Mode {
     ok: bool
     replay: bool
+    concurrent: bool
+    op_id: u64
+    task_key: u64
+    parent_op_id: u64
+    start_seq: u64
     inner: Io
+}
+
+NoMode(): Mode {
+    return Mode(ok: false, replay: false, concurrent: false, op_id: 0, task_key: 0, parent_op_id: 0, start_seq: 0,
+        inner: core.MakeIo(raw.Of(&core.InertIo), 0))
 }
 
 ModeOf(io: Io): Mode {
     e := EnterTape(io)
     if !e.ok {
-        return Mode(ok: false, replay: false, inner: core.MakeIo(raw.Of(&core.InertIo), 0))
+        return NoMode()
     }
     t := TapeOf(&e)
+    var op_id: u64 = 0
+    var task_key: u64 = 0
+    var parent_op_id: u64 = 0
+    var start_seq: u64 = 0
+    if !t.replay && t.concurrent {
+        b := BeginConcurrentOp(t)
+        op_id = b.op_id
+        task_key = b.task_key
+        parent_op_id = b.parent_op_id
+        start_seq = b.start_seq
+    }
     // The caller's mask as it is (core.IoMaskAs), not a new NoCancel at
     // this call's depth, so a boundary opened from the tape's Io is past
     // the inner Io's mask as it is past the caller's.
-    m := Mode(ok: true, replay: t.replay, inner: core.IoMaskAs(t.inner, io))
+    m := Mode(ok: true, replay: t.replay, concurrent: t.concurrent, op_id: op_id, task_key: task_key,
+        parent_op_id: parent_op_id, start_seq: start_seq, inner: core.IoMaskAs(t.inner, io))
+    UnlockSlot(e.slot)
+    return m
+}
+
+// PlainModeOf is ModeOf for non-logged entries (TStdio, TWait) that must not
+// consume an operation ID or start sequence in concurrent mode.
+PlainModeOf(io: Io): Mode {
+    e := EnterTape(io)
+    if !e.ok {
+        return NoMode()
+    }
+    t := TapeOf(&e)
+    m := Mode(ok: true, replay: t.replay, concurrent: t.concurrent, op_id: 0, task_key: 0, parent_op_id: 0,
+        start_seq: 0, inner: core.IoMaskAs(t.inner, io))
     UnlockSlot(e.slot)
     return m
 }
@@ -371,39 +419,61 @@ ModeOf(io: Io): Mode {
 HookMode(io: Io): Mode {
     e := EnterSlot(io)
     if !e.ok {
-        return Mode(ok: false, replay: false, inner: core.MakeIo(raw.Of(&core.InertIo), 0))
+        return NoMode()
     }
     t := TapeOf(&e)
-    m := Mode(ok: true, replay: t.replay, inner: t.inner)
+    m := Mode(ok: true, replay: t.replay, concurrent: t.concurrent, op_id: 0, task_key: 0, parent_op_id: 0,
+        start_seq: 0, inner: t.inner)
     UnlockSlot(e.slot)
     return m
 }
 
 // LeaveMode is HookMode for a leave hook, which also counts the Recorder's
-// tasks: x's born fact adds one, its last fact takes one away (std.task's
-// hook facts). A freed Recorder whose last task just ended gives up
-// its slot here, under the slot's lock, so no later hook finds a freed
-// tape, and the tape's block is freed after the lock: the returned inner
-// Io is a copy, which the caller forwards x to.
+// tasks and maintains concurrent logical task registration: x's born fact
+// adds one, its last fact takes one away (std.task's hook facts). A freed
+// Recorder whose last task just ended gives up its slot here, under the
+// slot's lock, so no later hook finds a freed tape, and the tape's block is
+// freed after the lock: the returned inner Io is a copy, which the caller
+// forwards x to.
 LeaveMode(io: Io, x: u64): Mode {
     e := EnterSlot(io)
     if !e.ok {
-        return Mode(ok: false, replay: false, inner: core.MakeIo(raw.Of(&core.InertIo), 0))
+        return NoMode()
     }
     t := TapeOf(&e)
+    fact := x & task.NoteBits
+    tid := x & ~task.NoteBits
     if t.replay {
+        if t.concurrent {
+            if fact == task.BornBit {
+                RegisterBornTask(t, tid)
+                t.tasks += 1
+            } else if fact == task.LastBit {
+                if t.tasks > 0 {
+                    t.tasks -= 1
+                }
+                RecordTaskEnd(t, e.slot, tid)
+            }
+        }
         // Read before the unlock: a Replayer.Free may free t after it.
-        m := Mode(ok: true, replay: true, inner: t.inner)
+        m := Mode(ok: true, replay: true, concurrent: t.concurrent, op_id: 0, task_key: 0, parent_op_id: 0,
+            start_seq: 0, inner: t.inner)
         UnlockSlot(e.slot)
         return m
     }
-    fact := x & task.NoteBits
     if fact == task.BornBit {
+        if t.concurrent {
+            RegisterBornTask(t, tid)
+        }
         t.tasks += 1
     } else if fact == task.LastBit {
+        if t.concurrent {
+            RecordTaskEnd(t, e.slot, tid)
+        }
         t.tasks -= 1
     }
-    m := Mode(ok: true, replay: false, inner: t.inner)
+    m := Mode(ok: true, replay: false, concurrent: t.concurrent, op_id: 0, task_key: 0, parent_op_id: 0,
+        start_seq: 0, inner: t.inner)
     gone := TapeGone(&*t)
     if gone {
         SetSlot(e.slot, 0, 0)
@@ -416,9 +486,9 @@ LeaveMode(io: Io, x: u64): Mode {
 }
 
 // Post appends a recorded call; a recorder freed meanwhile logs nothing.
-Post(io: Io, op: u8, h: uint, d: u64, r: core.IoResult, out: []u8) {
+Post(io: Io, m: Mode, op: u8, h: uint, d: u64, r: core.IoResult, out: []u8) {
     var empty: [0]u8 = [0; 0]
-    Post2(io, op, h, d, r, out, &empty)
+    Post2(io, m, op, h, d, r, out, &empty)
 }
 
 // Post2 appends a recorded call whose payload is a then b, so a caller
@@ -427,7 +497,7 @@ Post(io: Io, op: u8, h: uint, d: u64, r: core.IoResult, out: []u8) {
 // of memory leaves the log ending on a record boundary and marks the
 // recording incomplete (t.diverged), which Recorder.Log then reports as
 // OutOfMemory instead of handing out a cut log as if it were whole.
-Post2(io: Io, op: u8, h: uint, d: u64, r: core.IoResult, a: []u8, b: []u8) {
+Post2(io: Io, m: Mode, op: u8, h: uint, d: u64, r: core.IoResult, a: []u8, b: []u8) {
     e := EnterTape(io)
     if !e.ok {
         return
@@ -452,7 +522,14 @@ Post2(io: Io, op: u8, h: uint, d: u64, r: core.IoResult, a: []u8, b: []u8) {
         DropHandle(t, h)
     }
     LogFires(t, false)
-    Append(t, op, FnvU64(d, u64(hn)), value, r.err, r.os, a, b)
+    if t.concurrent {
+        t.next_complete_seq += 1
+        UpdateTaskLastOp(t, m.op_id)
+        AppendConcurrent(t, op, FnvU64(d, u64(hn)), value, r.err, r.os, m.op_id, m.task_key, m.parent_op_id,
+            m.start_seq, t.next_complete_seq, a, b)
+    } else {
+        Append(t, op, FnvU64(d, u64(hn)), value, r.err, r.os, a, b)
+    }
     UnlockSlot(e.slot)
 }
 
@@ -516,7 +593,16 @@ LogFires(t: mut Tape, wait: bool) {
         x := t.dls.Get(best)
         t.dls.Set(best, DlRec(rec: x.rec, num: x.num, at: x.at, fired: true, arming: false))
         var empty: [0]u8 = [0; 0]
-        Append(t, OFire, FireDigest, Cast[i64](x.num), core.SysErr.None, if wait { 1 } else { 0 }, &empty, &empty)
+        osv: i64 = if wait { 1 } else { 0 }
+        if t.concurrent {
+            t.next_op_id += 1
+            t.next_start_seq += 1
+            t.next_complete_seq += 1
+            AppendConcurrent(t, OFire, FireDigest, Cast[i64](x.num), core.SysErr.None, osv, t.next_op_id, 0, 0,
+                t.next_start_seq, t.next_complete_seq, &empty, &empty)
+        } else {
+            Append(t, OFire, FireDigest, Cast[i64](x.num), core.SysErr.None, osv, &empty, &empty)
+        }
     }
 }
 
@@ -687,6 +773,10 @@ TakeV2(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, hfx: int,
         return Fail(core.SysErr.Canceled)
     }
     t := TapeOf(&e)
+    if t.concurrent {
+        UnlockSlot(e.slot)
+        return TakeConcurrent(io, op, h, d, out, out2, hfx, b, n)
+    }
     ReplayFires(t, false)
     r := TakeLocked2(t, op, h, d, out, out2, hfx, b, n)
     UnlockSlot(e.slot)
@@ -805,6 +895,11 @@ Filled(buf: []u8, r: core.IoResult): []u8 {
 // The API.
 
 NewTape(inner: Io, replay: bool, log: []u8, slot: mut int): OutOfMemory!*Tape {
+    conc := replay && IsConcurrentLog(log)
+    return try NewTapeEx(inner, replay, log, conc, true, DefaultBarrierTimeoutNs, slot)
+}
+
+NewTapeEx(inner: Io, replay: bool, log: []u8, concurrent: bool, ordered: bool, timeout_ns: i64, slot: mut int): OutOfMemory!*Tape {
     p := rt.HeapAlloc(SizeOf[Tape](), AlignOf[Tape]())
     if raw.IsNull(p) {
         fail OutOfMemory
@@ -813,11 +908,21 @@ NewTape(inner: Io, replay: bool, log: []u8, slot: mut int): OutOfMemory!*Tape {
     unsafe "p is a fresh block of Tape's size" {
         t = raw.PtrCast[u8, Tape](p)
         raw.Write(t, Tape(inner: inner, replay: replay, log: Vec[u8].Empty(), pos: 0, diverged: false,
-            hmap: Vec[HPair].Empty(), made: 0, tasks: 0, dls: Vec[DlRec].Empty(), arms: 0, freed: false))
+            hmap: Vec[HPair].Empty(), made: 0, tasks: 0, dls: Vec[DlRec].Empty(), arms: 0, freed: false,
+            concurrent: concurrent, ordered: ordered, barrier_timeout_ns: timeout_ns, next_op_id: 0, next_start_seq: 0,
+            next_complete_seq: 0, ext_task_seq: 0, task_map: Vec[TaskRec].Empty(), events: Vec[EventRec].Empty(),
+            next_idx: 0, waiters: 0))
     }
     var ok := true
     unsafe "t was written above and is not registered" {
-        ok = AppendBytes(mut (*t).log, log)
+        if !replay && concurrent {
+            ok = AppendBytes(mut (*t).log, &ConcurrentMagic)
+        } else {
+            ok = AppendBytes(mut (*t).log, log)
+            if ok && replay && concurrent {
+                ok = ParseConcurrentLog(mut *t)
+            }
+        }
     }
     tok := NewToken()
     i := if ok { ClaimTape(t, tok) } else { -1 }
@@ -851,6 +956,8 @@ FreeTape(t: *Tape) {
         tp.hmap.Free()
         tp.log.Free()
         tp.dls.Free()
+        tp.task_map.Free()
+        tp.events.Free()
         rt.HeapFree(raw.PtrCast[Tape, u8](t), SizeOf[Tape](), AlignOf[Tape]())
     }
 }
@@ -947,6 +1054,8 @@ export Recorder.Free(self) {
             // TDeadline frees it).
             tp.hmap.Free()
             tp.log.Free()
+            tp.task_map.Free()
+            tp.events.Free()
         } else {
             SetSlot(slot, 0, 0)
         }
@@ -994,13 +1103,31 @@ export Replayer.Diverged(&self): bool {
     return d
 }
 
-/// Whether every record of the log was used, and none differed. O(1),
-/// under the replayer's lock; allocates nothing.
+/// Whether every record of the log was used, and none differed. O(1) for
+/// legacy logs and ordered concurrent logs, under the replayer's lock;
+/// allocates nothing.
 export Replayer.Done(&self): bool {
     LockSlot(self.slot)
     var d := false
     unsafe "the replayer owns its tape, alive until Free" {
-        d = !(*self.t).diverged && (*self.t).pos == (*self.t).log.Len()
+        tp := mut *self.t
+        if tp.concurrent {
+            if tp.ordered {
+                AdvanceInstantEvents(tp, self.slot)
+                d = !tp.diverged && tp.next_idx == tp.events.Len()
+            } else {
+                d = !tp.diverged
+                for i in 0..tp.events.Len() {
+                    ev := tp.events.Get(i)
+                    if ev.op != OTaskEnd && !ev.consumed {
+                        d = false
+                        break
+                    }
+                }
+            }
+        } else {
+            d = !tp.diverged && tp.pos == tp.log.Len()
+        }
     }
     UnlockSlot(self.slot)
     return d
@@ -1011,6 +1138,12 @@ export Replayer.Done(&self): bool {
 /// on (see Replayer.Io). O(log's blocks); allocates nothing.
 export Replayer.Free(self) {
     Replayer(slot, t) := self
-    ReleaseSlot(slot)
+    LockSlot(slot)
+    unsafe "the replayer owns its tape until ReleaseSlot below" {
+        (*t).diverged = true
+    }
+    SetSlot(slot, 0, 0)
+    WakeBarrier(slot)
+    UnlockSlot(slot)
     FreeTape(t)
 }

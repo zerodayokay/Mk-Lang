@@ -674,7 +674,7 @@ test "SIM a recording that ran out of memory is reported by Log, cut on a record
         huge = raw.Slice(raw.Data(whole), MaxVecBytes)
     }
     r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
-    Post2(rec.Io(), OWrite, 0, FnvSeed, r, whole[0..0], huge)
+    Post2(rec.Io(), NoMode(), OWrite, 0, FnvSeed, r, whole[0..0], huge)
     // Nothing of the record that failed was appended.
     Assert(RecLen(&rec) == whole.Len())
     _ = rec.Log(sys.arena) else {

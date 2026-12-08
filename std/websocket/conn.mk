@@ -84,6 +84,7 @@ struct ReadHalf {
     left: int
     phase: int
     msg_op: u8
+    msg_compressed: bool
     msg: HeapList[u8]
     ready: bool
     ctl: [MaxControl]u8
@@ -121,6 +122,7 @@ struct State {
     protocol: HeapList[u8]
     pongs: atomic.Atomic[u64]
     client: bool
+    deflate: bool
     message_bytes: int
     frame_bytes: int
     pending_pongs: int
@@ -132,13 +134,14 @@ struct State {
 // past the request, at most ReadAhead).
 State.New(h: &Heap, client: bool, o: &Options, rest: []u8): State from h {
     var r := ReadHalf(buf: [0; ReadAhead], start: 0, have: rest.Len(), in_frame: false,
-        head: Head(fin: false, op: 0, masked: false, key: [0; 4], len: 0, size: 0), left: 0, phase: 0, msg_op: 0,
-        msg: HeapList[u8].New(h.Alloc()), ready: false, ctl: [0; MaxControl], ctl_n: 0)
+        head: Head(fin: false, rsv1: false, op: 0, masked: false, key: [0; 4], len: 0, size: 0), left: 0, phase: 0,
+        msg_op: 0, msg_compressed: false, msg: HeapList[u8].New(h.Alloc()), ready: false, ctl: [0; MaxControl],
+        ctl_n: 0)
     (mut r.buf[0..rest.Len()]).CopyFrom(rest)
     return State(rd: Mutex[ReadHalf].New(r), wl: sync.Semaphore.New(1),
         wr: Mutex[WriteHalf].New(WriteHalf(buf: [0; MaxHead + WriteChunk], keys: [0; KeyPool], used: KeyPool, torn: false)),
         sh: Mutex[Shared].New(Shared(fault: none, close_sent: false, owed: 0, pong: [0; MaxControl], pong_n: 0)),
-        protocol: HeapList[u8].New(h.Alloc()), pongs: atomic.Atomic[u64].New(0), client: client,
+        protocol: HeapList[u8].New(h.Alloc()), pongs: atomic.Atomic[u64].New(0), client: client, deflate: false,
         message_bytes: o.message_bytes, frame_bytes: o.frame_bytes, pending_pongs: o.pending_pongs,
         close_limit: o.close)
 }
@@ -520,16 +523,19 @@ ReadHalf.Fill(mut self, conn: &net.Conn, io: Io): Error!void {
 // payload byte is read.
 ReadHalf.NextHead(mut self, hv: &State, conn: &net.Conn, io: Io): Error!void {
     for {
-        if x := try ParseHead(self.buf[self.start..self.have], !hv.client, hv.frame_bytes) {
+        if x := try ParseHeadExt(self.buf[self.start..self.have], !hv.client, hv.deflate, hv.frame_bytes) {
             if !IsControl(x.op) {
                 if (x.op == OpContinue) != (self.msg_op != 0) {
                     fail Protocol(code: CloseProtocol)
                 }
-                if x.len > hv.message_bytes - self.msg.Len() {
+                compressed := if x.op == OpContinue { self.msg_compressed } else { x.rsv1 }
+                lim := if compressed { DeflateWireLimit(hv.message_bytes) } else { hv.message_bytes }
+                if x.len > lim - self.msg.Len() {
                     fail TooLarge
                 }
                 if x.op != OpContinue {
                     self.msg_op = x.op
+                    self.msg_compressed = x.rsv1
                 }
             }
             self.Consume(x.size)
@@ -617,37 +623,34 @@ ReadHalf.Skip(mut self, conn: &net.Conn, io: Io): Error!void {
     self.in_frame = false
     if self.head.fin {
         self.msg_op = 0
+        self.msg_compressed = false
         self.msg.Clear()
     }
 }
 
-// KindOf is the kind of a message that began with op.
-KindOf(op: u8): Kind {
-    return if op == OpText { Kind.Text } else { Kind.Binary }
-}
-
 // ReadHalf.Deliver gives the ready message to the caller in a: none when a
 // cannot hold it (the message stays ready, rule Repeatable Recv),
-// Protocol(1007) for text that is not UTF-8 (5.6, 8.1). A buffer grown past
-// 64 KiB goes back to the heap.
-ReadHalf.Deliver(mut self, h: &Heap, a: &Arena): Error!?Message from a {
+// TooLarge when decompressed output exceeds limit, Protocol(1002) on corrupt
+// DEFLATE, Protocol(1007) for text that is not UTF-8 (5.6, 8.1).
+ReadHalf.Deliver(mut self, h: &Heap, a: &Arena, limit: int): Error!?Message from a {
     n := self.msg.Len()
-    out := a.Slice[u8](n) else {
+    dec := try DeliverPayload(h, a, self.msg.Items(), self.msg_compressed, limit)
+    out := dec else {
         return none
     }
-    out.CopyFrom(self.msg.Items())
     kind := KindOf(self.msg_op)
     self.msg_op = 0
+    self.msg_compressed = false
     self.ready = false
     if n > 65536 {
         Replace(mut self.msg, HeapList[u8].New(h.Alloc())).Free(h.Alloc())
     } else {
         self.msg.Clear()
     }
-    if kind == Kind.Text && !simd.ValidUtf8(out[..]) {
+    if kind == Kind.Text && !simd.ValidUtf8(out) {
         fail Protocol(code: CloseBadData)
     }
-    return some(Message(kind: kind, data: out[..]))
+    return some(Message(kind: kind, data: out))
 }
 
 // FirstRoom is the most of a long payload Whole reserves before its bytes
@@ -735,7 +738,7 @@ ReadHalf.Keep(mut self, h: &Heap, got: []u8): OutOfMemory!void {
 ReadHalf.Next(mut self, hv: &State, h: &Heap, conn: &net.Conn, a: &Arena, io: Io): Error!?Message from a {
     for {
         if self.ready {
-            return try self.Deliver(h, a)
+            return try self.Deliver(h, a, hv.message_bytes)
         }
         if !self.in_frame {
             // A failure stored by another task (a writer's) ends the read
@@ -747,7 +750,8 @@ ReadHalf.Next(mut self, hv: &State, h: &Heap, conn: &net.Conn, a: &Arena, io: Io
             try self.Control(hv, conn, io)
             continue
         }
-        if self.head.fin && self.head.op != OpContinue && self.left == self.head.len && self.msg.Len() == 0 {
+        if self.head.fin && self.head.op != OpContinue && !self.msg_compressed && self.left == self.head.len &&
+            self.msg.Len() == 0 {
             return try self.Whole(h, conn, a, io)
         }
         try self.Gather(h, conn, io)
@@ -761,6 +765,7 @@ ReadHalf.Drain(mut self, hv: &State, conn: &net.Conn, io: Io): Error!void {
         // A whole message no arena could hold is dropped with the rest.
         self.ready = false
         self.msg_op = 0
+        self.msg_compressed = false
         self.msg.Clear()
     }
     for {
@@ -839,6 +844,10 @@ export Conn.Send(&self, io: Io, kind: Kind, data: []u8): Error!void {
         fail Protocol(code: CloseBadData)
     }
     op := if kind == Kind.Text { OpText } else { OpBinary }
+    if hv.deflate {
+        try WriteDeflated(hv, self.heap, &self.conn, io, op, data)
+        return
+    }
     try hv.Write(&self.conn, io, op, data)
 }
 
@@ -875,12 +884,6 @@ export Conn.Ping(&self, io: Io, data: []u8): Error!void {
 /// O(1); allocates nothing.
 export Conn.PongCount(&self): u64 {
     return self.box.Ref().pongs.Load(atomic.Acquire)
-}
-
-// SentCode reports whether a Close frame may be sent with code: those
-// ReceivedCode allows, or 0 for a Close frame with no status.
-SentCode(code: u16): bool {
-    return code == 0 || ReceivedCode(code)
 }
 
 // CloseHandshake sends this side's Close frame, unless one was sent, then

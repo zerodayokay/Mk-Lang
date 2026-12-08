@@ -52,7 +52,7 @@ TLeave(io: Io, id: u64) {
 // writes to the process's stream without suspending (core.StdWriteHere,
 // as SimStdio). A freed tape writes nothing (Canceled).
 TStdio(io: Io, i: u32, data: []u8): core.IoResult {
-    m := ModeOf(io)
+    m := PlainModeOf(io)
     if !m.ok {
         return Dead()
     }
@@ -90,8 +90,18 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         return Dead()
     }
     t := TapeOf(&e)
+    if t.replay && t.concurrent {
+        UnlockSlot(e.slot)
+        return ReplayDeadlineConcurrent(io, a, rec, nanos)
+    }
     i := FindDl(&*t, a)
-    num := if i >= 0 { t.dls.Get(i).num } else { t.arms + 1 }
+    num := if i >= 0 {
+        t.dls.Get(i).num
+    } else if t.concurrent {
+        NextTaskArmNum(t)
+    } else {
+        t.arms + 1
+    }
     d := FnvU64(FnvI(FnvSeed, nanos), num)
     if t.replay {
         ReplayFires(t, false)
@@ -133,8 +143,21 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         UnlockSlot(e.slot)
         return core.IoResult(value: 0, err: r.err, os: 0)
     }
+    var dl_op_id: u64 = 0
+    var dl_tkey: u64 = 0
+    var dl_pop: u64 = 0
+    var dl_sseq: u64 = 0
+    if t.concurrent {
+        b := BeginConcurrentOp(t)
+        dl_op_id = b.op_id
+        dl_tkey = b.task_key
+        dl_pop = b.parent_op_id
+        dl_sseq = b.start_seq
+    }
     if i < 0 {
-        t.arms = num
+        if !t.concurrent {
+            t.arms = num
+        }
         if !t.dls.Push(DlRec(rec: a, num: num, at: -1, fired: false, arming: true)) {
             UnlockSlot(e.slot)
             rt.Fatal("std.sim: cannot grow a recorder's deadline list")
@@ -168,7 +191,15 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         }
         LogFires(t2, false)
         var empty: [0]u8 = [0; 0]
-        Append(t2, ODeadline, FnvU64(d, 0), value, r.err, if now { 1 } else { 0 }, &empty, &empty)
+        osv: i64 = if now { 1 } else { 0 }
+        if t2.concurrent {
+            t2.next_complete_seq += 1
+            UpdateTaskLastOp(t2, dl_op_id)
+            AppendConcurrent(t2, ODeadline, FnvU64(d, 0), value, r.err, osv, dl_op_id, dl_tkey, dl_pop, dl_sseq,
+                t2.next_complete_seq, &empty, &empty)
+        } else {
+            Append(t2, ODeadline, FnvU64(d, 0), value, r.err, osv, &empty, &empty)
+        }
         UnlockSlot(e2.slot)
     }
     if at.IsNone() {
@@ -335,7 +366,7 @@ TCall(io: Io, a: *core.IoCallArgs): core.IoResult {
         PutWords(mut wb, (*a).w)
         (*a).res = r
         out := if k > 0 { raw.Slice((*a).out, k) } else { empty[..] }
-        Post2(io, tag, h, d, r, &wb, out)
+        Post2(io, m, tag, h, d, r, &wb, out)
     }
     return r
 }
@@ -355,7 +386,7 @@ TWall(io: Io, a: *core.IoCallArgs): core.IoResult {
         return r
     }
     r := core.IoCall(m.inner, a)
-    Post(io, OWall, 0, FnvSeed, r, &nil)
+    Post(io, m, OWall, 0, FnvSeed, r, &nil)
     return r
 }
 
@@ -375,7 +406,7 @@ TOpen(io: Io, p: str, mode: u32): core.IoResult {
         return Take(io, OOpen, 0, d, mut nil, HNew)
     }
     r := core.IoOpen(m.inner, p, mode)
-    Post(io, OOpen, 0, d, r, &nil)
+    Post(io, m, OOpen, 0, d, r, &nil)
     return r
 }
 
@@ -389,7 +420,7 @@ TRead(io: Io, h: uint, buf: mut []u8, pos: i64): core.IoResult {
         return TakeV(io, ORead, h, d, buf, HNone, Bound(max: i64(buf.Len()), hdr: 0, unit: 1))
     }
     r := core.IoRead(m.inner, h, buf, pos)
-    Post(io, ORead, h, d, r, Filled(buf[..], r))
+    Post(io, m, ORead, h, d, r, Filled(buf[..], r))
     return r
 }
 
@@ -404,7 +435,7 @@ TWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
         return TakeV(io, OWrite, h, d, mut nil, HNone, Bound(max: i64(data.Len()), hdr: 0, unit: 0))
     }
     r := core.IoWrite(m.inner, h, data, pos)
-    Post(io, OWrite, h, d, r, &nil)
+    Post(io, m, OWrite, h, d, r, &nil)
     return r
 }
 
@@ -432,7 +463,7 @@ THandle(io: Io, op: u8, h: uint, hfx: int): core.IoResult {
     } else if op == OProcKill {
         r = core.IoProcKill(m.inner, h)
     }
-    Post(io, op, h, FnvSeed, r, &nil)
+    Post(io, m, op, h, FnvSeed, r, &nil)
     return r
 }
 
@@ -471,7 +502,7 @@ TRename(io: Io, src: str, dst: str): core.IoResult {
         return Take(io, ORename, 0, d, mut nil, HNone)
     }
     r := core.IoRename(m.inner, src, dst)
-    Post(io, ORename, 0, d, r, &nil)
+    Post(io, m, ORename, 0, d, r, &nil)
     return r
 }
 
@@ -498,7 +529,7 @@ TPath(io: Io, op: u8, p: str, hfx: int): core.IoResult {
     } else if op == OOpenDir {
         r = core.IoOpenDir(m.inner, p)
     }
-    Post(io, op, 0, d, r, &nil)
+    Post(io, m, op, 0, d, r, &nil)
     return r
 }
 
@@ -532,7 +563,7 @@ TRecv(io: Io, h: uint, buf: mut []u8): core.IoResult {
         return TakeV(io, ORecv, h, d, buf, HNone, Bound(max: i64(buf.Len()), hdr: 0, unit: 1))
     }
     r := core.IoRecv(m.inner, h, buf)
-    Post(io, ORecv, h, d, r, Filled(buf[..], r))
+    Post(io, m, ORecv, h, d, r, Filled(buf[..], r))
     return r
 }
 
@@ -547,7 +578,7 @@ TSend(io: Io, h: uint, data: []u8): core.IoResult {
         return TakeV(io, OSend, h, d, mut nil, HNone, Bound(max: i64(data.Len()), hdr: 0, unit: 0))
     }
     r := core.IoSend(m.inner, h, data)
-    Post(io, OSend, h, d, r, &nil)
+    Post(io, m, OSend, h, d, r, &nil)
     return r
 }
 
@@ -563,7 +594,7 @@ TNow(io: Io): core.IoResult {
         return TakeV(io, ONow, 0, FnvSeed, mut nil, HNone, Bound(max: TapeMaxInstant, hdr: 0, unit: 0))
     }
     r := core.IoNow(m.inner)
-    Post(io, ONow, 0, FnvSeed, r, &nil)
+    Post(io, m, ONow, 0, FnvSeed, r, &nil)
     return r
 }
 
@@ -602,7 +633,7 @@ TSleep(io: Io, nanos: i64): core.IoResult {
         return Take(io, OSleep, 0, d, mut nil, HNone)
     }
     r := core.IoSleep(m.inner, nanos)
-    Post(io, OSleep, 0, d, r, &nil)
+    Post(io, m, OSleep, 0, d, r, &nil)
     return r
 }
 
@@ -623,6 +654,26 @@ TakeCheck(io: Io, d: u64): core.IoResult {
         return Ok(0)
     }
     t := TapeOf(&e)
+    if t.concurrent {
+        UnlockSlot(e.slot)
+        var nil1 := NoOut()
+        var nil2 := NoOut()
+        var got := 0
+        r := TakeConcurrent(io, OSleep, 0, d, mut nil1, mut nil2, HNone, Bound(max: -1, hdr: 0, unit: 0), mut got)
+        e2 := EnterTape(io)
+        var div := false
+        if e2.ok {
+            div = TapeOf(&e2).diverged
+            UnlockSlot(e2.slot)
+        }
+        if div {
+            if Halted(io) {
+                return Dead()
+            }
+            return Ok(0)
+        }
+        return r
+    }
     var nil := NoOut()
     ReplayFires(t, false)
     r := TakeLocked(t, OSleep, 0, d, mut nil, HNone, Bound(max: -1, hdr: 0, unit: 0))
@@ -653,9 +704,9 @@ TRandom(io: Io, buf: mut []u8): core.IoResult {
     r := CanceledOr(failed)
     var nil := NoOut()
     if failed {
-        Post(io, ORandom, 0, d, r, &nil)
+        Post(io, m, ORandom, 0, d, r, &nil)
     } else {
-        Post(io, ORandom, 0, d, r, buf[..])
+        Post(io, m, ORandom, 0, d, r, buf[..])
     }
     return r
 }
@@ -674,7 +725,7 @@ TYield(io: Io): core.IoResult {
         failed = true
     }
     r := CanceledOr(failed)
-    Post(io, OYield, 0, FnvSeed, r, &nil)
+    Post(io, m, OYield, 0, FnvSeed, r, &nil)
     return r
 }
 
@@ -689,7 +740,7 @@ TSignal(io: Io, s: u32): core.IoResult {
         return Take(io, OSignal, 0, d, mut nil, HNone)
     }
     r := core.IoSignal(m.inner, s)
-    Post(io, OSignal, 0, d, r, &nil)
+    Post(io, m, OSignal, 0, d, r, &nil)
     return r
 }
 
@@ -704,7 +755,7 @@ TSignal(io: Io, s: u32): core.IoResult {
 // carrier, and under a Recorder over a Sim it never let the waker run
 // (main is outside the Sim's baton, so a spin is not a wait the Sim sees).
 TWait(io: Io, addr: *u32, expected: u32): core.IoResult {
-    m := ModeOf(io)
+    m := PlainModeOf(io)
     if !m.ok {
         return Dead()
     }
@@ -760,7 +811,17 @@ TakeFires(io: Io) {
     }
     t := TapeOf(&e)
     if t.replay {
-        ReplayFires(t, true)
+        if t.concurrent {
+            if t.next_idx < t.events.Len() {
+                ev := t.events.Get(t.next_idx)
+                if ev.op == OFire && ev.os == 1 {
+                    AdvanceInstantEvents(t, e.slot)
+                    WakeBarrier(e.slot)
+                }
+            }
+        } else {
+            ReplayFires(t, true)
+        }
     }
     UnlockSlot(e.slot)
 }
@@ -806,9 +867,9 @@ TStat(io: Io, p: str, st: mut core.IoStat): core.IoResult {
     r := core.IoStatPath(m.inner, p, st)
     if r.err == core.SysErr.None {
         PutStat(mut out, 0, *st)
-        Post(io, OStat, 0, d, r, &out)
+        Post(io, m, OStat, 0, d, r, &out)
     } else {
-        Post(io, OStat, 0, d, r, out[0..0])
+        Post(io, m, OStat, 0, d, r, out[0..0])
     }
     return r
 }
@@ -837,9 +898,9 @@ TReadDir(io: Io, h: uint, name: mut []u8, st: mut core.IoStat): core.IoResult {
     if r.err == core.SysErr.None && r.value > 0 && r.value <= 4096 && Cast[int](r.value) <= name.Len() {
         var sb: [20]u8 = [0; 20]
         PutStat(mut sb, 0, *st)
-        Post2(io, OReadDir, h, d, r, sb[0..StatSize], name[0..Cast[int](r.value)])
+        Post2(io, m, OReadDir, h, d, r, sb[0..StatSize], name[0..Cast[int](r.value)])
     } else {
-        Post(io, OReadDir, h, d, r, out[0..0])
+        Post(io, m, OReadDir, h, d, r, out[0..0])
     }
     return r
 }
@@ -855,7 +916,7 @@ TUdp(io: Io, addr: core.IoAddr): core.IoResult {
         return Take(io, OUdp, 0, d, mut nil, HNew)
     }
     r := core.IoUdp(m.inner, addr)
-    Post(io, OUdp, 0, d, r, &nil)
+    Post(io, m, OUdp, 0, d, r, &nil)
     return r
 }
 
@@ -870,7 +931,7 @@ TSendTo(io: Io, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
         return TakeV(io, OSendTo, h, d, mut nil, HNone, Bound(max: i64(data.Len()), hdr: 0, unit: 0))
     }
     r := core.IoSendTo(m.inner, h, data, to)
-    Post(io, OSendTo, h, d, r, &nil)
+    Post(io, m, OSendTo, h, d, r, &nil)
     return r
 }
 
@@ -899,7 +960,7 @@ TUdpConnect(io: Io, a: *core.IoCallArgs): core.IoResult {
         return r
     }
     r := core.IoCall(m.inner, a)
-    Post(io, OUdpConnect, h, d, r, &nil)
+    Post(io, m, OUdpConnect, h, d, r, &nil)
     return r
 }
 
@@ -956,10 +1017,10 @@ TTryRecvFrom(io: Io, a: *core.IoCallArgs): core.IoResult {
                 from = raw.Read(raw.PtrCast[u8, core.IoAddr]((*a).q))
             }
             PutAddr(mut ab, 0, from)
-            Post2(io, OTryRecvFrom, h, d, r, ab[0..AddrSize], raw.Slice((*a).out, Cast[int](r.value)))
+            Post2(io, m, OTryRecvFrom, h, d, r, ab[0..AddrSize], raw.Slice((*a).out, Cast[int](r.value)))
         }
     } else {
-        Post(io, OTryRecvFrom, h, d, r, ab[0..0])
+        Post(io, m, OTryRecvFrom, h, d, r, ab[0..0])
     }
     return r
 }
@@ -991,9 +1052,9 @@ TRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResult 
     var ab: [24]u8 = [0; 24]
     if r.err == core.SysErr.None && r.value >= 0 && r.value <= 65535 && Cast[int](r.value) <= buf.Len() {
         PutAddr(mut ab, 0, *from)
-        Post2(io, ORecvFrom, h, d, r, ab[0..AddrSize], buf[0..Cast[int](r.value)])
+        Post2(io, m, ORecvFrom, h, d, r, ab[0..AddrSize], buf[0..Cast[int](r.value)])
     } else {
-        Post(io, ORecvFrom, h, d, r, ab[0..0])
+        Post(io, m, ORecvFrom, h, d, r, ab[0..0])
     }
     return r
 }
@@ -1021,9 +1082,9 @@ TResolve(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
         for k in 0..n {
             PutAddr(mut tmp, k * AddrSize, out[k])
         }
-        Post(io, OResolve, 0, d, r, tmp[0..n * AddrSize])
+        Post(io, m, OResolve, 0, d, r, tmp[0..n * AddrSize])
     } else {
-        Post(io, OResolve, 0, d, r, tmp[0..0])
+        Post(io, m, OResolve, 0, d, r, tmp[0..0])
     }
     return r
 }
@@ -1044,7 +1105,7 @@ TSpawn(io: Io, args: []str, child: mut core.IoChild): core.IoResult {
         return Fail(core.SysErr.Denied)
     }
     r := core.IoSpawn(m.inner, args, child)
-    Post(io, OSpawn, 0, d, r, &nil)
+    Post(io, m, OSpawn, 0, d, r, &nil)
     return r
 }
 
@@ -1058,6 +1119,6 @@ TInherited(io: Io): core.IoResult {
         return Take(io, OInherited, 0, FnvSeed, mut nil, HNew)
     }
     r := core.IoInherited(m.inner)
-    Post(io, OInherited, 0, FnvSeed, r, &nil)
+    Post(io, m, OInherited, 0, FnvSeed, r, &nil)
     return r
 }

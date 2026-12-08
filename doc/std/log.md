@@ -24,10 +24,11 @@ import std.log
 
 | Task | Use |
 |---|---|
-| Log through a `Writer` you own | `Logger.New(w, level)` |
-| Log with the time since start | `Logger.NewTimed(io, w, level)` |
+| Log through a `Writer` you own | `Logger.New(w, level)`, `Logger.NewJson(w, level)` |
+| Log with the time since start | `Logger.NewTimed(io, w, level)`, `Logger.NewJsonTimed(io, w, level)` |
+| Switch format or add structured JSON fields | `WithFormat(LogFormat.Json)`, `Logger.Json`, `Sink.Json`, `Field.Str` / `Int` / `Bool` / `Float` |
 | Log from many tasks | `log.Stderr(level)`, `log.Stdout(level)`, `log.ToFile(&mutex, level)`, which return a `Sink` |
-| Write a line | `Debug`, `Info`, `Warn`, `Error`, or `Log` with a `Level` |
+| Write a line | `Debug`, `Info`, `Warn`, `Error`, `Log`, or `Json` |
 
 ## Levels and lines
 
@@ -35,7 +36,7 @@ import std.log
 
 Every call takes a format string and a record, as `Print` does, and the compiler checks one against the other at the call (`E0706`). A message with no holes needs no record: `lg.Info("ready")`.
 
-A line is the level's word (`DEBUG`, `INFO`, `WARN` or `ERROR`), a space, the message and a newline:
+A text line is the level's word (`DEBUG`, `INFO`, `WARN` or `ERROR`), a space, the message and a newline. With `LogFormat.Json` (`Logger.NewJson`, `Logger.NewJsonTimed`, `WithFormat(LogFormat.Json)`, `Logger.Json`, or `Sink.Json`), each record is one compact RFC 8259 JSON object (`{"level":"INFO","msg":"..."}`) with strict string escaping for quotes, backslashes, and control bytes, optional `Io`-routed `"ts"` timestamps, and structured `Field` members (`Field.Str`, `Field.Int`, `Field.Bool`, `Field.Float`). A `Logger` streams JSON records of any length without truncation; a `Sink` keeps each atomic record within 4,096 bytes and closes overlong JSON records cleanly with `,"truncated":true}` on a UTF-8 boundary.
 
 ```text
 INFO listening on port 8080
@@ -178,6 +179,76 @@ The record stays within 4,096 bytes, the mark included, and N counts every byte 
 <!-- api:begin -->
 Stability: Stable.
 
+### `Field`
+
+```
+export struct Field
+```
+
+One structured key-value pair for JSON log records. Make one with
+Field.Str, Field.Int, Field.Bool or Field.Float.
+
+Fields:
+
+- `key: str`: The JSON member key.
+- `value: FieldValue`: The JSON member value.
+
+### `Field.Bool`
+
+```
+export Field.Bool(key: str, value: bool): Field from key
+```
+
+- Flows: The result borrows from key.
+
+A boolean structured log field. O(1); allocates nothing.
+
+### `Field.Float`
+
+```
+export Field.Float(key: str, value: f64): Field from key
+```
+
+- Flows: The result borrows from key.
+
+A floating-point structured log field (NaN and infinities serialize as
+JSON null to preserve RFC 8259 validity). O(1); allocates nothing.
+
+### `Field.Int`
+
+```
+export Field.Int(key: str, value: i64): Field from key
+```
+
+- Flows: The result borrows from key.
+
+A signed 64-bit integer structured log field. O(1); allocates nothing.
+
+### `Field.Str`
+
+```
+export Field.Str(key: str, value: str): Field from key, value
+```
+
+- Flows: The result borrows from key and value.
+
+A string-valued structured log field. O(1); allocates nothing.
+
+### `FieldValue`
+
+```
+export enum FieldValue
+```
+
+Value carried by a structured JSON log Field.
+
+Variants:
+
+- `Str(s: str)`: A UTF-8 string value.
+- `Int(i: i64)`: A signed 64-bit integer value.
+- `Bool(b: bool)`: A boolean value.
+- `Float(f: f64)`: A floating-point value (NaN and infinities serialize as JSON null).
+
 ### `Level`
 
 ```
@@ -192,6 +263,19 @@ Variants:
 - `Info`
 - `Warn`
 - `Error`
+
+### `LogFormat`
+
+```
+export enum LogFormat
+```
+
+Output format of a Logger or Sink.
+
+Variants:
+
+- `Text`: Human-readable text lines (`LEVEL message`).
+- `Json`: One compact RFC 8259 JSON object per line.
 
 ### `Logger`
 
@@ -236,6 +320,20 @@ export Logger.Info[A: Fields[Format] + Plain](mut self, const f: str, args: A): 
 Log at Info: dropped when the logger's level is Warn or Error. Fails
 with the Writer's error. O(length of the line); allocates nothing.
 
+### `Logger.Json`
+
+```
+export Logger.Json(mut self, level: Level, msg: str, attrs: []Field): WriteError!void
+```
+
+- Errors: WriteError
+
+Writes one structured RFC 8259 JSON line at level with message msg and
+arbitrary key-value fields, unless level is below the logger's level.
+Streams through the logger's Writer without truncation for arbitrarily
+long messages. Fails with WriteError when w fails. O(output bytes);
+allocates nothing.
+
 ### `Logger.Log`
 
 ```
@@ -246,7 +344,8 @@ export Logger.Log[A: Fields[Format] + Plain](mut self, level: Level, const f: st
 
 Writes one line at level, unless level is below the logger's: the
 stamp of a NewTimed logger, the level's word (DEBUG, INFO, WARN or
-ERROR), a space, the message and a newline. f and args are Print's
+ERROR), a space, the message and a newline (or a compact RFC 8259 JSON
+object when configured with LogFormat.Json). f and args are Print's
 format and record, checked at the call (E0706); a message with no holes
 needs no record. Fails with the Writer's error, or when a field's
 Format fails. O(length of the line); allocates nothing.
@@ -262,6 +361,28 @@ export Logger.New(w: mut Writer, level: Level): Logger from w
 A logger that writes `LEVEL message` lines to w, such as
 `INFO listening on 8080`, and drops calls below level. O(1); allocates
 nothing.
+
+### `Logger.NewJson`
+
+```
+export Logger.NewJson(w: mut Writer, level: Level): Logger from w
+```
+
+- Flows: The result borrows from w.
+
+A logger that writes compact RFC 8259 JSON lines to w and drops calls below
+level. O(1); allocates nothing.
+
+### `Logger.NewJsonTimed`
+
+```
+export Logger.NewJsonTimed(io: Io, w: mut Writer, level: Level): Logger from w
+```
+
+- Flows: The result borrows from w.
+
+A JSON logger whose records start with `"ts":S.UUUUUU` read from io's
+monotonic clock relative to creation time. O(1); allocates nothing.
 
 ### `Logger.NewTimed`
 
@@ -287,6 +408,17 @@ export Logger.Warn[A: Fields[Format] + Plain](mut self, const f: str, args: A): 
 
 Log at Warn: dropped when the logger's level is Error. Fails with the
 Writer's error. O(length of the line); allocates nothing.
+
+### `Logger.WithFormat`
+
+```
+export Logger.WithFormat(self, format: LogFormat): Logger from self
+```
+
+- Flows: The result borrows from self.
+
+Returns this logger configured to emit lines in format (LogFormat.Text or
+LogFormat.Json). O(1); allocates nothing.
 
 ### `Sink`
 
@@ -340,6 +472,20 @@ export Sink.Info[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A
 Log at Info: dropped when the sink's level is Warn or Error. Fails as
 Log. O(record bytes); no allocation.
 
+### `Sink.Json`
+
+```
+export Sink.Json(&self, io: Io, level: Level, msg: str, attrs: []Field): WriteError!void
+```
+
+- Errors: WriteError
+
+Writes one structured RFC 8259 JSON record at level with message msg and
+fields atomically through the sink (at most 4,096 bytes; longer records
+truncate cleanly on a UTF-8 and JSON boundary with `"truncated":true`).
+Dropped when level is below the sink's level. Fails with WriteError as
+Sink.Log does. O(record bytes); allocates nothing.
+
 ### `Sink.Log`
 
 ```
@@ -348,15 +494,16 @@ export Sink.Log[A: Fields[Format] + Plain](&self, io: Io, level: Level, const f:
 
 - Errors: WriteError
 
-Writes one record, `LEVEL message` and a newline, unless level is below
+Writes one record, `LEVEL message` and a newline (or a compact RFC 8259
+JSON object when configured with LogFormat.Json), unless level is below
 the sink's. The record is formatted on the stack, at most 4,096 bytes
 with its newline: a longer one is cut on a UTF-8 boundary and ends with
-` [cut N bytes]`, N counting the bytes not written. Then it is written
-whole with one write: to the process stream under its lock, or to the
-file under its mutex, taken through io.NoCancel(), so it is not a
-cancellation point and a record made while its scope is cancelled is
-still written. f and args are Print's format and record, checked at the
-call (E0706).
+` [cut N bytes]` (or `,"truncated":true}` in JSON mode), N counting the
+bytes not written. Then it is written whole with one write: to the
+process stream under its lock, or to the file under its mutex, taken
+through io.NoCancel(), so it is not a cancellation point and a record
+made while its scope is cancelled is still written. f and args are
+Print's format and record, checked at the call (E0706).
 
 Fails with WriteError when the write fails, on an Io that reaches no
 process or file, and when a field's Format fails, in which case nothing
@@ -372,6 +519,28 @@ export Sink.Warn[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A
 
 Log at Warn: dropped when the sink's level is Error. Fails as Log.
 O(record bytes); no allocation.
+
+### `Sink.WithClock`
+
+```
+export Sink.WithClock(self, io: Io): Sink from self
+```
+
+- Flows: The result borrows from self.
+
+Returns this sink configured to include Io-routed monotonic timestamps
+relative to the instant io reads now. O(1); allocates nothing.
+
+### `Sink.WithFormat`
+
+```
+export Sink.WithFormat(self, format: LogFormat): Sink from self
+```
+
+- Flows: The result borrows from self.
+
+Returns this sink configured to emit records in format (LogFormat.Text or
+LogFormat.Json). O(1); allocates nothing.
 
 ### `Stderr`
 

@@ -34,36 +34,40 @@ export struct Sink {
     // emit is EmitStream or EmitFile, chosen by the constructor, so a
     // program links the file path only when it names ToFile.
     emit: fn(&Sink, Io, []u8): WriteError!void
+    format: LogFormat
+    timed: bool
+    start: i64
 }
 
 /// A sink that writes records at level or above to standard error, in
 /// order with System.PrintErr's bytes. O(1); allocates nothing.
 export Stderr(level: Level): Sink {
-    return Sink(file: none, stream: 1, least: level, emit: EmitStream)
+    return Sink(file: none, stream: 1, least: level, emit: EmitStream, format: LogFormat.Text, timed: false, start: 0)
 }
 
 /// A sink that writes records at level or above to standard output, after
 /// the bytes System.Stdout's writers have buffered. O(1); allocates nothing.
 export Stdout(level: Level): Sink {
-    return Sink(file: none, stream: 0, least: level, emit: EmitStream)
+    return Sink(file: none, stream: 0, least: level, emit: EmitStream, format: LogFormat.Text, timed: false, start: 0)
 }
 
 /// A sink that writes records at level or above to the file f guards. The
 /// program owns the file and closes it after the tasks that log to it have
 /// joined. O(1); allocates nothing.
 export ToFile(f: &Mutex[fs.File], level: Level): Sink from f {
-    return Sink(file: some(f), stream: 0, least: level, emit: EmitFile)
+    return Sink(file: some(f), stream: 0, least: level, emit: EmitFile, format: LogFormat.Text, timed: false, start: 0)
 }
 
-/// Writes one record, `LEVEL message` and a newline, unless level is below
+/// Writes one record, `LEVEL message` and a newline (or a compact RFC 8259
+/// JSON object when configured with LogFormat.Json), unless level is below
 /// the sink's. The record is formatted on the stack, at most 4,096 bytes
 /// with its newline: a longer one is cut on a UTF-8 boundary and ends with
-/// ` [cut N bytes]`, N counting the bytes not written. Then it is written
-/// whole with one write: to the process stream under its lock, or to the
-/// file under its mutex, taken through io.NoCancel(), so it is not a
-/// cancellation point and a record made while its scope is cancelled is
-/// still written. f and args are Print's format and record, checked at the
-/// call (E0706).
+/// ` [cut N bytes]` (or `,"truncated":true}` in JSON mode), N counting the
+/// bytes not written. Then it is written whole with one write: to the
+/// process stream under its lock, or to the file under its mutex, taken
+/// through io.NoCancel(), so it is not a cancellation point and a record
+/// made while its scope is cancelled is still written. f and args are
+/// Print's format and record, checked at the call (E0706).
 ///
 /// Fails with WriteError when the write fails, on an Io that reaches no
 /// process or file, and when a field's Format fails, in which case nothing
@@ -73,8 +77,17 @@ export Sink.Log[A: Fields[Format] + Plain](&self, io: Io, level: Level, const f:
         return
     }
     var buf: [RecordMax]u8 = [0; RecordMax]
+    if self.format == LogFormat.Json {
+        n := try FormatSinkJsonPrint(mut buf, io, self.timed, self.start, level, f, args)
+        e := self.emit
+        try e(self, io, buf[..n])
+        return
+    }
     var c := core.Capped.New(mut buf[..RecordMax - 1])
     var w := c.Writer()
+    if self.timed {
+        try Stamp(mut w, core.IoNow(io).value - self.start)
+    }
     try w.Str(Name(level))
     try Print(mut w, f, args)
     n := Finish(mut buf, c.Bytes().Len(), c.Dropped())

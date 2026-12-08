@@ -41,6 +41,7 @@ const MaxHead: int = 14
 // when masked, and size, the header's own length in bytes.
 struct Head {
     fin: bool
+    rsv1: bool
     op: u8
     masked: bool
     key: [4]u8
@@ -53,23 +54,39 @@ IsControl(op: u8): bool {
     return op >= 8
 }
 
-// ParseHead reads the header at the start of b, from the side that sends
-// masked frames (a client) when masked is true: none until b holds the
-// whole header. Protocol(1002) for a header RFC 6455 forbids, TooLarge for
-// a payload over limit. O(1); allocates nothing.
+// ParseHead reads the header at the start of b with no extension negotiated
+// (RSV1 forbidden).
 ParseHead(b: []u8, masked: bool, limit: int): Protocol|TooLarge!?Head {
+    return try ParseHeadExt(b, masked, false, limit)
+}
+
+// ParseHeadExt reads the header at the start of b, from the side that sends
+// masked frames (a client) when masked is true: none until b holds the whole
+// header. When allow_rsv1 is true (RFC 7692 permessage-deflate negotiated),
+// RSV1 is permitted on initial data frames (OpText/OpBinary) and still
+// rejected on control and continuation frames. RSV2 and RSV3 are always
+// rejected with Protocol(1002). TooLarge for a payload over limit. O(1);
+// allocates nothing.
+ParseHeadExt(b: []u8, masked: bool, allow_rsv1: bool, limit: int): Protocol|TooLarge!?Head {
     if b.Len() < 2 {
         return none
     }
     b0 := b[0]
     b1 := b[1]
-    // RSV1 to RSV3 (0x70): no extension was agreed, so each must be 0.
-    if (b0 & 0x70) != 0 {
+    // RSV2 and RSV3 (0x30) are always forbidden.
+    if (b0 & MaskRsv23) != 0 {
         fail Protocol(code: CloseProtocol)
     }
+    rsv1 := (b0 & BitRsv1) != 0
     op := b0 & 0x0F
-    fin := (b0 & 0x80) != 0
+    fin := (b0 & BitFin) != 0
     if (op > OpBinary && op < OpClose) || op > OpPong {
+        fail Protocol(code: CloseProtocol)
+    }
+    // RFC 7692 section 6: RSV1 is valid only when permessage-deflate was
+    // negotiated, and only on the first frame of a data message (not control
+    // or continuation frames).
+    if rsv1 && (!allow_rsv1 || IsControl(op) || op == OpContinue) {
         fail Protocol(code: CloseProtocol)
     }
     m := (b1 & 0x80) != 0
@@ -123,7 +140,7 @@ ParseHead(b: []u8, masked: bool, limit: int): Protocol|TooLarge!?Head {
             key[i] = b[at + i]
         }
     }
-    return some(Head(fin: fin, op: op, masked: m, key: key, len: len, size: size))
+    return some(Head(fin: fin, rsv1: rsv1, op: op, masked: m, key: key, len: len, size: size))
 }
 
 // PutHead writes a final frame's header for a payload of len bytes into
@@ -218,4 +235,15 @@ CloseBody(body: []u8): Protocol!u16 {
         fail Protocol(code: CloseBadData)
     }
     return code
+}
+
+// KindOf is the kind of a message that began with op.
+KindOf(op: u8): Kind {
+    return if op == OpText { Kind.Text } else { Kind.Binary }
+}
+
+// SentCode reports whether a Close frame may be sent with code: those
+// ReceivedCode allows, or 0 for a Close frame with no status.
+SentCode(code: u16): bool {
+    return code == 0 || ReceivedCode(code)
 }

@@ -273,7 +273,7 @@ func parseReferenceAPI(ref string) ([]Item, error) {
 			continue
 		}
 		if it.Block {
-			if n := blockName(it.Text); !prelude[n] {
+			if n := blockName(it.Text); !prelude[n] || slices.Contains(tab[it.InSect], n) {
 				declared[it.InSect+" "+n] = true
 			}
 		} else if strings.HasPrefix(it.Text, "error ") || strings.HasPrefix(it.Text, "type ") {
@@ -291,7 +291,7 @@ func parseReferenceAPI(ref string) ([]Item, error) {
 		var name string
 		if it.Block {
 			name = blockName(it.Text)
-			if prelude[name] {
+			if prelude[name] && !slices.Contains(tab[it.InSect], name) {
 				continue
 			}
 		} else if strings.HasPrefix(it.Text, "error ") || strings.HasPrefix(it.Text, "type ") {

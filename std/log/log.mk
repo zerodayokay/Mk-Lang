@@ -59,13 +59,14 @@ export view struct Logger {
     level: Level
     clock: ?Io
     start: i64
+    format: LogFormat
 }
 
 /// A logger that writes `LEVEL message` lines to w, such as
 /// `INFO listening on 8080`, and drops calls below level. O(1); allocates
 /// nothing.
 export Logger.New(w: mut Writer, level: Level): Logger from w {
-    return Logger(w: w, level: level, clock: none, start: 0)
+    return Logger(w: w, level: level, clock: none, start: 0, format: LogFormat.Text)
 }
 
 /// A logger whose lines start with the time since it was made, in seconds
@@ -74,17 +75,22 @@ export Logger.New(w: mut Writer, level: Level): Logger from w {
 /// clock, so it is relative, never the time of day. O(1); allocates
 /// nothing.
 export Logger.NewTimed(io: Io, w: mut Writer, level: Level): Logger from w {
-    return Logger(w: w, level: level, clock: some(io), start: core.IoNow(io).value)
+    return Logger(w: w, level: level, clock: some(io), start: core.IoNow(io).value, format: LogFormat.Text)
 }
 
 /// Writes one line at level, unless level is below the logger's: the
 /// stamp of a NewTimed logger, the level's word (DEBUG, INFO, WARN or
-/// ERROR), a space, the message and a newline. f and args are Print's
+/// ERROR), a space, the message and a newline (or a compact RFC 8259 JSON
+/// object when configured with LogFormat.Json). f and args are Print's
 /// format and record, checked at the call (E0706); a message with no holes
 /// needs no record. Fails with the Writer's error, or when a field's
 /// Format fails. O(length of the line); allocates nothing.
 export Logger.Log[A: Fields[Format] + Plain](mut self, level: Level, const f: str, args: A): WriteError!void {
     if Rank(level) < Rank(self.level) {
+        return
+    }
+    if self.format == LogFormat.Json {
+        try JsonPrintLine(mut *self.w, self.clock, self.start, level, f, args)
         return
     }
     try Line(mut *self.w, self.clock, self.start, level, f, args)

@@ -8,8 +8,8 @@
 // How: CheckRequest checks the request; a refusal is answered with 400, 403
 // or 426 (the last naming version 13, section 4.4) and leaves the Taken with
 // the caller. On success the 101 names the subprotocol Choose picked, if
-// any, and no extension: a permessage-deflate offer is declined by not
-// answering it (RFC 7692 section 5).
+// any, and permessage-deflate when both opts.permessage_deflate and the
+// client's offer enable it (RFC 7692 section 5).
 
 import std.http
 import std.net
@@ -63,12 +63,15 @@ export AcceptWith(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols
         Refuse(&t.conn, io, status)
         fail Handshake(status: status)
     }
-    chosen := Choose(req, protocols)
+    deflate := opts.permessage_deflate && OfferDeflate(req)
+    max_proto := if deflate { ProtocolMax - DeflateOfferHeader.Len() } else { ProtocolMax }
+    chosen := ChooseMax(req, protocols, max_proto)
     st := State.New(h, false, &opts, t.rest)
     var b := Box[State].New(h.Alloc(), st) else e {
         st.Drop(h)
         fail e
     }
+    b.Mut().deflate = deflate
     if chosen >= 0 {
         // The Conn keeps nothing of protocols: the chosen name is copied
         // to h, before the 101, so OutOfMemory never follows a 101.
@@ -85,14 +88,14 @@ export AcceptWith(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols
     return Conn(conn: conn, heap: h, box: b)
 }
 
-// Switch writes st's 101 for key, naming st's subprotocol when it has
-// one, in one WriteAll from st's write buffer: no Conn exists yet, so the
-// lock is free and taking it under NoCancel cannot wait.
+// Switch writes st's 101 for key, naming st's subprotocol and negotiated
+// extension when present, in one WriteAll from st's write buffer: no Conn
+// exists yet, so the lock is free and taking it under NoCancel cannot wait.
 Switch(st: &State, conn: &net.Conn, io: Io, key: []u8): net.Error!void {
     var g := st.wr.Lock(io.NoCancel()) else e {
         fail e
     }
-    n := SwitchHead(key, st.protocol.Items(), mut g.Mut().buf)
+    n := SwitchHeadExt(key, st.protocol.Items(), st.deflate, mut g.Mut().buf)
     conn.WriteAll(io, g.Mut().buf[0..n]) else e {
         g.Unlock()
         fail e
@@ -109,11 +112,16 @@ const SwitchFixed: int = 155
 // naming it fits a connection's write buffer: 16,243 bytes.
 const ProtocolMax: int = MaxHead + WriteChunk - SwitchFixed
 
-// SwitchHead writes the 101 reply for key into out (4.2.2, step 5) and
-// returns its length: the status line, Upgrade, Connection, the accept
-// value and, when proto is not empty, Sec-WebSocket-Protocol naming it.
-// out holds at least SwitchFixed plus proto.Len() bytes.
+// SwitchHead writes a 101 reply with no extensions.
 SwitchHead(key: []u8, proto: []u8, out: mut []u8): int {
+    return SwitchHeadExt(key, proto, false, out)
+}
+
+// SwitchHeadExt writes the 101 reply for key into out (4.2.2, step 5) and
+// returns its length: the status line, Upgrade, Connection, the accept
+// value, Sec-WebSocket-Protocol when proto is not empty, and
+// Sec-WebSocket-Extensions when deflate is true.
+SwitchHeadExt(key: []u8, proto: []u8, deflate: bool, out: mut []u8): int {
     lead := "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ".AsBytes()
     var n := Put(out, 0, lead)
     var acc: [28]u8 = [0; 28]
@@ -124,6 +132,9 @@ SwitchHead(key: []u8, proto: []u8, out: mut []u8): int {
         n = Put(out, n, "Sec-WebSocket-Protocol: ".AsBytes())
         n = Put(out, n, proto)
         n = Put(out, n, "\r\n".AsBytes())
+    }
+    if deflate {
+        n = Put(out, n, DeflateOfferHeader.AsBytes())
     }
     return Put(out, n, "\r\n".AsBytes())
 }

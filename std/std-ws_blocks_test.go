@@ -24,7 +24,7 @@ import (
 )
 
 // wsBlockFiles are the files whose blocks these tests run.
-var wsBlockFiles = []string{"websocket/tests_frame.mk", "websocket/tests_conn.mk", "websocket/tests_accept.mk", "websocket/tests_sweep.mk", "websocket/tests_fail.mk"}
+var wsBlockFiles = []string{"websocket/tests_frame.mk", "websocket/tests_conn.mk", "websocket/tests_accept.mk", "websocket/tests_deflate.mk", "websocket/tests_sweep.mk", "websocket/tests_fail.mk"}
 
 // wsJudge fails t unless every block of wsBlockFiles passed in out.
 func wsJudge(t *testing.T, where, out string, status int) {

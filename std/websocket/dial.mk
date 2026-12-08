@@ -73,22 +73,22 @@ export Dial(h: &Heap, a: &Arena, io: Io, u: &url.Url, o: &Options): Error!Conn f
             fail e
         }
     }
-    chosen := Opening(b.Ref(), &conn, io, head, &want, o.protocols) else e {
+    res := Opening(b.Ref(), &conn, io, head, &want, o.protocols, o.permessage_deflate) else e {
         FreeState(b, h)
         conn.Abandon()
         fail e
     }
-    if chosen >= 0 {
+    var st2 := b
+    st2.Mut().deflate = res.deflate
+    if res.chosen >= 0 {
         // The Conn keeps nothing of o: the chosen name is copied to h.
-        var st2 := b
-        st2.Mut().protocol.Extend(h.Alloc(), o.protocols[chosen].AsBytes()) else e {
+        st2.Mut().protocol.Extend(h.Alloc(), o.protocols[res.chosen].AsBytes()) else e {
             FreeState(st2, h)
             conn.Abandon()
             fail e
         }
-        return Conn(conn: conn, heap: h, box: st2)
     }
-    return Conn(conn: conn, heap: h, box: b)
+    return Conn(conn: conn, heap: h, box: st2)
 }
 
 // CheckOptions refuses, with Handshake(0), a field of o whose name is not
@@ -146,6 +146,9 @@ RequestHead(a: &Arena, u: &url.Url, host: str, key: []u8, o: &Options): OutOfMem
         }
         try t.Push("\r\n")
     }
+    if o.permessage_deflate {
+        try t.Push(DeflateOfferHeader)
+    }
     for f in o.headers {
         try t.Push(f.name)
         try t.Push(": ")
@@ -185,28 +188,27 @@ Connect(a: &Arena, io: Io, host: str, port: int): Error!net.Conn from io {
 // bytes past the head stay there as the first frames' (conn.mk's rule
 // Repeatable Recv): the index in offered of the subprotocol the server chose,
 // -1 for none.
-Opening(hv: &State, conn: &net.Conn, io: Io, head: []u8, want: []u8, offered: []str): Error!int {
+Opening(hv: &State, conn: &net.Conn, io: Io, head: []u8, want: []u8, offered: []str, offer_deflate: bool): Error!(chosen: int, deflate: bool) {
     try conn.WriteAll(io, head)
     var g := try hv.rd.Lock(io)
-    chosen := ReadReply(g.Mut(), conn, io, want, offered) else e {
+    res := ReadReply(g.Mut(), conn, io, want, offered, offer_deflate) else e {
         g.Unlock()
         fail e
     }
     g.Unlock()
-    return chosen
+    return res
 }
 
 // ReadReply reads until the read-ahead holds the reply's head (TooLarge
 // past HeadMax, Handshake(0) when the server closes first), checks it,
-// and drops it from the read-ahead: ReplyHead's chosen index. Each byte is
-// scanned once.
-ReadReply(r: mut ReadHalf, conn: &net.Conn, io: Io, want: []u8, offered: []str): Error!int {
+// and drops it from the read-ahead. Each byte is scanned once.
+ReadReply(r: mut ReadHalf, conn: &net.Conn, io: Io, want: []u8, offered: []str, offer_deflate: bool): Error!(chosen: int, deflate: bool) {
     var scanned := 0
     for {
         if end := HeadEnd(r.buf[0..r.have], scanned) {
-            chosen := try ReplyHead(r.buf[0..end], want, offered)
+            res := try ReplyHeadExt(r.buf[0..end], want, offered, offer_deflate)
             r.Consume(end)
-            return chosen
+            return res
         }
         scanned = r.have
         if r.have == ReadAhead {

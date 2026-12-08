@@ -170,18 +170,21 @@ struct Reply {
     accept: bool
     protocol: int
     chosen: int
+    extensions: int
+    deflate: bool
 }
 
-// ReplyHead reads the reply head h (HeadEnd's bytes) of a server asked
-// with the accept value want and the subprotocols offered. Handshake(0)
-// for a head that is not strict HTTP/1.1, Handshake(status) for any status
-// but 101, and Handshake(101) for a 101 that breaks RFC 6455 4.1: no
-// Upgrade of websocket, no Connection holding upgrade, an accept value
-// other than want, any Sec-WebSocket-Extensions (none was offered), or a
-// subprotocol that was not offered or a second one. Returns the index in
-// offered of the subprotocol the server chose, -1 when it named none.
-// O(h.Len() + offered); allocates nothing; no recursion.
+// ReplyHead reads the reply head h when no extension was offered.
 ReplyHead(h: []u8, want: []u8, offered: []str): Handshake!int {
+    res := try ReplyHeadExt(h, want, offered, false)
+    return res.chosen
+}
+
+// ReplyHeadExt reads the reply head h (HeadEnd's bytes) of a server asked
+// with the accept value want, the subprotocols offered, and whether
+// permessage-deflate was offered. Returns the chosen subprotocol index (-1
+// for none) and whether permessage-deflate was negotiated.
+ReplyHeadExt(h: []u8, want: []u8, offered: []str, offer_deflate: bool): Handshake!(chosen: int, deflate: bool) {
     // "HTTP/1.1 101" and at least the line's CR LF.
     if h.Len() < 14 || !SameBytes(h[0..9], "HTTP/1.1 ".AsBytes()) {
         fail Handshake(status: 0)
@@ -198,7 +201,8 @@ ReplyHead(h: []u8, want: []u8, offered: []str): Handshake!int {
         fail Handshake(status: 0)
     }
     var at := try LineEnd(h, 12)
-    var r := Reply(upgrade: false, connection: false, accept: false, protocol: 0, chosen: -1)
+    var r := Reply(upgrade: false, connection: false, accept: false, protocol: 0, chosen: -1, extensions: 0,
+        deflate: false)
     for {
         end := try LineEnd(h, at)
         if end == at + 2 {
@@ -217,7 +221,7 @@ ReplyHead(h: []u8, want: []u8, offered: []str): Handshake!int {
         if status != 101 {
             continue
         }
-        try r.Field(name, value, want, offered)
+        try r.Field(name, value, want, offered, offer_deflate)
     }
     if status != 101 {
         fail Handshake(status: status)
@@ -225,11 +229,11 @@ ReplyHead(h: []u8, want: []u8, offered: []str): Handshake!int {
     if !r.upgrade || !r.connection || !r.accept {
         fail Handshake(status: 101)
     }
-    return r.chosen
+    return (chosen: r.chosen, deflate: r.deflate)
 }
 
-// Reply.Field checks one field of a 101 reply against RFC 6455 4.1's list.
-Reply.Field(mut self, name: []u8, value: []u8, want: []u8, offered: []str): Handshake!void {
+// Reply.Field checks one field of a 101 reply against RFC 6455 4.1 and RFC 7692.
+Reply.Field(mut self, name: []u8, value: []u8, want: []u8, offered: []str, offer_deflate: bool): Handshake!void {
     if SameFold(name, "upgrade".AsBytes()) {
         if self.upgrade || !SameFold(value, "websocket".AsBytes()) {
             fail Handshake(status: 101)
@@ -245,7 +249,11 @@ Reply.Field(mut self, name: []u8, value: []u8, want: []u8, offered: []str): Hand
         }
         self.accept = true
     } else if SameFold(name, "sec-websocket-extensions".AsBytes()) {
-        fail Handshake(status: 101)
+        self.extensions += 1
+        if !offer_deflate || self.extensions > 1 {
+            fail Handshake(status: 101)
+        }
+        self.deflate = try ParseDeflateReply(value)
     } else if SameFold(name, "sec-websocket-protocol".AsBytes()) {
         self.protocol += 1
         at := OfferedAt(value, offered)
@@ -382,6 +390,10 @@ CheckRequest(req: &http.Request, const allow: fn(origin: str): bool): Refusal!st
 // the write buffer. O(the fields' bytes times protocols.Len()); allocates
 // nothing; no recursion.
 Choose(req: &http.Request, protocols: []str): int {
+    return ChooseMax(req, protocols, ProtocolMax)
+}
+
+ChooseMax(req: &http.Request, protocols: []str, max_len: int): int {
     if protocols.Len() == 0 {
         return -1
     }
@@ -397,7 +409,7 @@ Choose(req: &http.Request, protocols: []str): int {
                 end += 1
             }
             e := TrimOws(v[at..end])
-            if e.Len() <= ProtocolMax && IsToken(e) {
+            if e.Len() <= max_len && IsToken(e) {
                 i := OfferedAt(e, protocols)
                 if i >= 0 {
                     return i

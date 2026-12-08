@@ -6,12 +6,12 @@
 // What: the errors Protocol, TooLarge, PeerClosed and Handshake and the open
 // Error set; Kind and Message; Options and DefaultOptions.
 //
-// How: client and server, with no extension: permessage-deflate is never
-// offered, and an offer is declined by not answering it. No unsafe: the
-// connection's state is built from Mutex, a Semaphore and std.core's Box on
-// the &Heap given at creation, and the masking uses std.simd's public
-// vectors. The frame codec, the connection, the opening handshake, Dial and
-// Accept are files of their own.
+// How: client and server, with optional RFC 7692 permessage-deflate
+// compression (opt-in via Options.permessage_deflate, default false). No
+// unsafe: the connection's state is built from Mutex, a Semaphore and
+// std.core's Box on the &Heap given at creation, and the masking uses
+// std.simd's public vectors. The frame codec, the connection, the opening
+// handshake, Dial, Accept and permessage-deflate are files of their own.
 
 import std.http
 import std.net
@@ -90,11 +90,15 @@ export struct Options {
     /// The longest a Close, or a reply Recv writes, may wait for the peer
     /// before it fails with time.TimedOut, also under a NoCancel Io.
     export close: time.Duration
+    /// Negotiate RFC 7692 permessage-deflate message compression with
+    /// server_no_context_takeover and client_no_context_takeover. Default
+    /// false.
+    export permessage_deflate: bool
     sealed: u8
 }
 
 /// Frames and messages up to 16 MiB, 16 owed pongs, a 5-second close
-/// limit, no subprotocol, no extra field and no secure connector. Accept
-/// uses these limits.
+/// limit, no subprotocol, no extra field, no secure connector and
+/// permessage-deflate disabled. Accept uses these limits.
 export const DefaultOptions: Options = Options(headers: [], protocols: [], secure: none, frame_bytes: 1 << 24,
-    message_bytes: 1 << 24, pending_pongs: 16, close: time.Seconds(5), sealed: 0)
+    message_bytes: 1 << 24, pending_pongs: 16, close: time.Seconds(5), permessage_deflate: false, sealed: 0)

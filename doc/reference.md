@@ -12050,11 +12050,11 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.compress` | `Inflate Gunzip Deflate Gzip Inflater Error Zlib Unzlib Adler32 Adler32State Encoder Framing ZstdDecoder Content GzipContent DeflateContent ZstdContent` |
 | `std.cli` | `Args Error` |
 | `std.codegen` | `Snake Pascal IsKeyword SafeIdent Directive` |
-| `std.log` | `Logger Level Sink Stderr Stdout ToFile` |
+| `std.log` | `Logger Level LogFormat Field FieldValue Sink Stderr Stdout ToFile` |
 | `std.dyn`, `std.derive` | Generators: `dyn.Of`, `dyn.OfShared`, `derive.Eq`, `derive.Hash`, `derive.Format` |
 | `std.dyn` | `Ref SharedRef` |
 | `std.dyn.erased` | `Key` |
-| `std.sim` | `Sim Op Fault NetFaults Recorder Replayer` |
+| `std.sim` | `Sim Op Fault NetFaults Recorder Replayer RecordOptions ReplayOptions OpEvent` |
 | `std.db.sqlite` | `Open Db Stmt ValueKind SyncMode WalOptions DefaultWalOptions WalPool WalConn Error` |
 | `std.big` | `Int FromI64 FromBytes FromWords Parse Error` |
 | `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
@@ -14086,31 +14086,59 @@ error Invalid(arg: int)
 type Error = Unknown | Missing | Invalid | OutOfMemory
 cli.Args(g: mut Gen, t: Type)
 
-// std.log
+// std.log. Field below is log.Field
 Logger.New(w: mut Writer, level: Level): Logger from w
 Logger.NewTimed(io: Io, w: mut Writer, level: Level): Logger from w
+Logger.NewJson(w: mut Writer, level: Level): Logger from w
+Logger.NewJsonTimed(io: Io, w: mut Writer, level: Level): Logger from w
+Logger.WithFormat(self, format: LogFormat): Logger from self
 Logger.Log[A: Fields[Format] + Plain](mut self, level: Level, const f: str, args: A): WriteError!void
 Logger.Debug[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void
 Logger.Info[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void
 Logger.Warn[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void
 Logger.Error[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void
+Logger.Json(mut self, level: Level, msg: str, attrs: []Field): WriteError!void
+Field.Str(key: str, value: str): Field from key, value
+Field.Int(key: str, value: i64): Field from key
+Field.Bool(key: str, value: bool): Field from key
+Field.Float(key: str, value: f64): Field from key
 log.Stderr(level: Level): Sink
 log.Stdout(level: Level): Sink
 log.ToFile(f: &Mutex[fs.File], level: Level): Sink from f
 struct Sink {
     export file: ?&Mutex[fs.File]
 }
+Sink.WithFormat(self, format: LogFormat): Sink from self
+Sink.WithClock(self, io: Io): Sink from self
 Sink.Log[A: Fields[Format] + Plain](&self, io: Io, level: Level, const f: str, args: A): WriteError!void
 Sink.Debug[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void
 Sink.Info[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void
 Sink.Warn[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void
 Sink.Error[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void
+Sink.Json(&self, io: Io, level: Level, msg: str, attrs: []Field): WriteError!void
 
 enum Level {
     Debug
     Info
     Warn
     Error
+}
+
+enum LogFormat {
+    Text
+    Json
+}
+
+enum FieldValue {
+    Str(s: str)
+    Int(i: i64)
+    Bool(b: bool)
+    Float(f: f64)
+}
+
+struct Field {
+    export key: str
+    export value: FieldValue
 }
 
 // std.codegen
@@ -14135,7 +14163,10 @@ SharedRef.Is[T](&self): bool
 Key[T](): u64
 
 // std.sim
+error ReplayDiverged
 const DefaultNetFaults: NetFaults = NetFaults(drop: 0, duplicate: 0, latency_lo: core.DurationOf(LatLo), latency_hi: core.DurationOf(LatHi), rate: 0, stream_buffer: 0, sealed: 0)
+const DefaultRecordOptions: RecordOptions = RecordOptions(ordered_concurrent: false, sealed: 0)
+const DefaultReplayOptions: ReplayOptions = ReplayOptions(ordered_concurrent: true, barrier_timeout: core.DurationOf(DefaultBarrierTimeoutNs), sealed: 0)
 Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a
 Sim.Io(&self): Io
 Sim.Arena(&self): &Arena from self
@@ -14150,14 +14181,20 @@ Sim.Rebind(mut self, port: int)
 Sim.TermInput(mut self, data: []u8, after: time.Duration): OutOfMemory!void
 Sim.Free(self)
 Recorder.New(inner: Io): OutOfMemory!Recorder
+Recorder.NewWith(inner: Io, opts: RecordOptions): OutOfMemory!Recorder
 Recorder.Io(&self): Io
 Recorder.Log(&self, a: &Arena): OutOfMemory![]u8 from a
 Recorder.Free(self)
 Replayer.New(log: []u8): OutOfMemory!Replayer
+Replayer.NewWith(log: []u8, opts: ReplayOptions): OutOfMemory!Replayer
+Replayer.WithOrderedReplay(log: []u8): OutOfMemory!Replayer
 Replayer.Io(&self): Io
 Replayer.Diverged(&self): bool
+Replayer.Check(&self): ReplayDiverged!void
+Replayer.Events(&self, a: &Arena): OutOfMemory![]OpEvent from a
 Replayer.Done(&self): bool
 Replayer.Free(self)
+sim.TagTask(io: Io, label: str)
 
 enum Op {
     Read
@@ -14182,6 +14219,25 @@ struct NetFaults {
     export latency_hi: time.Duration
     export rate: i64
     export stream_buffer: int
+}
+
+struct RecordOptions {
+    export ordered_concurrent: bool
+}
+
+struct ReplayOptions {
+    export ordered_concurrent: bool
+    export barrier_timeout: time.Duration
+}
+
+struct OpEvent {
+    export op: u8
+    export op_id: u64
+    export task_key: u64
+    export parent_op_id: u64
+    export start_seq: u64
+    export complete_seq: u64
+    export payload_len: int
 }
 
 // std.db.sqlite. Db, Stmt, ValueKind, SyncMode, WalOptions, WalPool, WalConn and Error below are sqlite.*
@@ -14429,6 +14485,7 @@ struct Options {
     export message_bytes: int
     export pending_pongs: int
     export close: time.Duration
+    export permessage_deflate: bool
 }
 
 // std.term. Term, Event and Error below are term.Term, term.Event and term.Error
