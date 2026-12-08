@@ -27,9 +27,9 @@ struct ChaKey {
 ChaKeyOf(key: &[32]u8, nonce: &[12]u8): ChaKey {
     var k: [8]u32 = [0; 8]
     for i in 0..8 {
-        k[i] = Le32(key[..], 4 * i)
+        k[i] = Le32(key, 4 * i)
     }
-    return ChaKey(k: k, n: [Le32(nonce[..], 0), Le32(nonce[..], 4), Le32(nonce[..], 8)])
+    return ChaKey(k: k, n: [Le32(nonce, 0), Le32(nonce, 4), Le32(nonce, 8)])
 }
 
 RotL32(x: u32, n: int): u32 {
@@ -112,7 +112,7 @@ ChaXor(key: &ChaKey, ctr: u32, src: []u8, dst: mut []u8) {
         ks := ChaBlock(key, c)
         var b: [64]u8 = [0; 64]
         for w in 0..16 {
-            PutLe32(mut b[..], 4 * w, ks[w])
+            PutLe32(mut b, 4 * w, ks[w])
         }
         for j in i..n {
             dst[j] = src[j] ^ b[j - i]

@@ -34,9 +34,9 @@ test "IndexMap keeps insertion order through remove, re-insert and update" (sys:
     for k in [5, 3, 9, 1, 7, 2] {
         try m.Set(k, 10 * k)
     }
-    Assert(ImOrder(m.Iter(), [5, 3, 9, 1, 7, 2][..]))
+    Assert(ImOrder(m.Iter(), &[5, 3, 9, 1, 7, 2]))
     Assert(m.Remove(&3).Must() == 30 && m.Remove(&7).Must() == 70 && m.Remove(&7).IsNone())
-    Assert(ImOrder(m.Iter(), [5, 9, 1, 2][..]))
+    Assert(ImOrder(m.Iter(), &[5, 9, 1, 2]))
     // A removed key set again goes last; a present key keeps its place.
     try m.Set(3, 30)
     try m.Set(5, 50)
@@ -44,18 +44,18 @@ test "IndexMap keeps insertion order through remove, re-insert and update" (sys:
     Assert(*(try m.Ensure(2, 0)) == 20)
     Assert(*(try m.Ensure(11, 110)) == 110)
     Assert((try m.Replace(4, 40)).IsNone())
-    Assert(ImOrder(m.Iter(), [5, 9, 1, 2, 3, 11, 4][..]))
+    Assert(ImOrder(m.Iter(), &[5, 9, 1, 2, 3, 11, 4]))
     // Removing the first entries moves where iteration starts.
     Assert(m.Remove(&5).Must() == 50 && m.Remove(&9).Must() == 90)
-    Assert(ImOrder(m.Iter(), [1, 2, 3, 11, 4][..]))
+    Assert(ImOrder(m.Iter(), &[1, 2, 3, 11, 4]))
     try m.Set(5, 50)
-    Assert(ImOrder(m.Iter(), [1, 2, 3, 11, 4, 5][..]) && m.Len() == 6)
+    Assert(ImOrder(m.Iter(), &[1, 2, 3, 11, 4, 5]) && m.Len() == 6)
     for k in [1, 2, 3, 11, 4, 5] {
         Assert(m.Remove(&k).Must() == 10 * k)
     }
     Assert(m.Len() == 0 && m.Iter().Next().IsNone())
     try m.Set(8, 80)
-    Assert(ImOrder(m.Iter(), [8][..]))
+    Assert(ImOrder(m.Iter(), &[8]))
 }
 
 test "HeapIndexMap keeps insertion order through remove, re-insert and update" (sys: &System) {
@@ -71,7 +71,7 @@ test "HeapIndexMap keeps insertion order through remove, re-insert and update" (
     Assert((try m.Replace(a, 9, 90)).Must() == 90)
     Assert(*(try m.Ensure(a, 2, 0)) == 20)
     Assert(*(try m.Ensure(a, 11, 110)) == 110)
-    Assert(ImOrder(m.Iter(), [5, 9, 1, 2, 3, 11][..]) && m.Len() == 6)
+    Assert(ImOrder(m.Iter(), &[5, 9, 1, 2, 3, 11]) && m.Len() == 6)
     Assert(m.Has(&11) && !m.Has(&7) && *m.Get(&1).Must() == 10)
 }
 
@@ -159,7 +159,7 @@ test "churn packs in place: a sliding window allocates nothing after warm-up" (s
         for i in 0..w {
             want[i] = 100000 - w + i
         }
-        Assert(m.Len() == w && ImOrder(m.Iter(), want[..]))
+        Assert(m.Len() == w && ImOrder(m.Iter(), &want))
         m.Free(a)
         Assert(CoLive(&c) == 0)
     }
@@ -183,7 +183,7 @@ test "churn of one key in an arena map does not grow the arena" (sys: &System) {
             Assert(core.ArenaHeld(&ar) == held)
         }
     }
-    Assert(ImOrder(m.Iter(), [0, 1, 2, 4, 5, 6, 7, 8, 9, 3][..]))
+    Assert(ImOrder(m.Iter(), &[0, 1, 2, 4, 5, 6, 7, 8, 9, 3]))
 }
 
 // ImDigest folds the keys and values in iteration order.
@@ -526,7 +526,7 @@ test "IterMut writes each value once, in insertion order, both maps" (sys: &Syst
         *e.value = 10 * *e.key + step - step
         step += 1
     }
-    Assert(step == 5 && ImOrder(m.Iter(), [8, 15, 16, 23, 42][..]))
+    Assert(step == 5 && ImOrder(m.Iter(), &[8, 15, 16, 23, 42]))
     var j := r.IterMut()
     for {
         e := j.Next() else {
@@ -534,7 +534,7 @@ test "IterMut writes each value once, in insertion order, both maps" (sys: &Syst
         }
         *e.value *= 10
     }
-    Assert(ImOrder(r.Iter(), [4, 8, 16, 23, 42][..]))
+    Assert(ImOrder(r.Iter(), &[4, 8, 16, 23, 42]))
     *m.GetMut(&8).Must() = 0
     *r.GetMut(&8).Must() = 0
     Assert(*m.Get(&8).Must() == 0 && *r.Get(&8).Must() == 0 && m.GetMut(&4).IsNone() && r.GetMut(&15).IsNone())

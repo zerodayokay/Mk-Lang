@@ -25,13 +25,13 @@ const LoadSystem32: u32 = 0x800
 /// nothing of its own.
 export MiniDump(path: str): i64 {
     var p16: [1024]u16 = [0; 1024]
-    if path.Len() >= 1023 || Wide(path, mut p16[..]) < 0 {
+    if path.Len() >= 1023 || Wide(path, mut p16) < 0 {
         return 123 // ERROR_INVALID_NAME
     }
     // "dbghelp.dll" and its NUL, as UTF-16.
     name: [12]u16 = [100, 98, 103, 104, 101, 108, 112, 46, 100, 108, 108, 0]
     unsafe "kernel32 and dbghelp; p16 and name are NUL-terminated; the entry's type is its documented signature" {
-        m := LoadLibraryExW(raw.Data(name[..]), 0, LoadSystem32)
+        m := LoadLibraryExW(raw.Data(&name), 0, LoadSystem32)
         if m == 0 {
             return -1
         }
@@ -41,7 +41,7 @@ export MiniDump(path: str): i64 {
         }
         var ew := u64(raw.Addr(e))
         write := raw.Read(raw.PtrCast[u64, fn(uint, u32, uint, u32, *u8, *u8, *u8): i32](raw.OfMut(mut ew)))
-        h := CreateFileW(raw.Data(p16[..]), GenericWrite, 0, raw.Null[u8](), CreateAlways, AttributeNormal, 0)
+        h := CreateFileW(raw.Data(&p16), GenericWrite, 0, raw.Null[u8](), CreateAlways, AttributeNormal, 0)
         if h == InvalidHandle {
             return i64(GetLastError())
         }

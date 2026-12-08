@@ -149,7 +149,7 @@ export Argon2idAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8
     try A2Check(c, password, salt, secret, ad, out.Len())
     var empty: [0]u8 = [0; 0]
     res := try runtime.Blocking(io, A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
-        out: mut out[..], verify: false, tag: empty[..], matched: false, oom: false), A2JobRun)
+        out: mut out[..], verify: false, tag: &empty, matched: false, oom: false), A2JobRun)
     if res.oom {
         fail OutOfMemory
     }
@@ -163,7 +163,7 @@ export Argon2idVerifyAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt
     try A2Check(c, password, salt, secret, ad, tag.Len())
     var empty: [0]u8 = [0; 0]
     res := try runtime.Blocking(io, A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
-        out: mut empty[..], verify: true, tag: tag, matched: false, oom: false), A2JobRun)
+        out: mut empty, verify: true, tag: tag, matched: false, oom: false), A2JobRun)
     if res.oom {
         fail OutOfMemory
     }
@@ -195,7 +195,7 @@ A2Hash(mem: mut []u8, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, a
     var h0: [72]u8 = [0; 72]
     A2H0(mut h0, c, password, salt, secret, ad, out.Len())
     A2Start(mut mem[..], c, mut h0)
-    Wipe(mut h0[..])
+    Wipe(mut h0)
     for r in 0..c.passes {
         A2Pass(mut mem[..], c, r)
     }
@@ -229,9 +229,9 @@ A2Start(mem: mut []u8, c: Argon2Cost, h0: mut [72]u8) {
     q := A2Blocks(c) / c.lanes
     var sc := A2Chain(v: [0; 64], w: [0; 64])
     for l in 0..c.lanes {
-        PutLe32(mut h0[..], 68, Trunc[u32](l))
+        PutLe32(h0, 68, Trunc[u32](l))
         for j in 0..2 {
-            PutLe32(mut h0[..], 64, Trunc[u32](j))
+            PutLe32(h0, 64, Trunc[u32](j))
             o := 1024 * (l * q + j)
             HPrime(mut mem[o..o + 1024], h0[..], mut sc)
         }
@@ -261,15 +261,15 @@ A2Tag(mem: []u8, c: Argon2Cost, out: mut []u8) {
         }
     }
     var sc := A2Chain(v: [0; 64], w: [0; 64])
-    HPrime(mut out[..], last[..], mut sc)
-    Wipe(mut last[..])
+    HPrime(mut out[..], &last, mut sc)
+    Wipe(mut last)
 }
 
 // A2Word absorbs x as LE32(x), 0 <= x <= 2^32 - 1.
 A2Word(s: mut B2b, x: int) {
     var b: [4]u8 = [0; 4]
-    PutLe32(mut b[..], 0, Trunc[u32](x))
-    s.Bytes(b[..])
+    PutLe32(mut b, 0, Trunc[u32](x))
+    s.Bytes(&b)
 }
 
 // HPrime is RFC 9106 section 3.3's H' with T = out.Len() >= 4: H^T(LE32(T)
@@ -280,28 +280,28 @@ A2Word(s: mut B2b, x: int) {
 HPrime(out: mut []u8, input: []u8, sc: mut A2Chain) {
     t := out.Len()
     var lt: [4]u8 = [0; 4]
-    PutLe32(mut lt[..], 0, Trunc[u32](t))
+    PutLe32(mut lt, 0, Trunc[u32](t))
     if t <= 64 {
         var s := B2New(t)
-        s.Bytes(lt[..])
+        s.Bytes(&lt)
         s.Bytes(input)
         s.Sum(mut out[..])
         return
     }
     r := (t + 31) / 32 - 2
     var s := B2New(64)
-    s.Bytes(lt[..])
+    s.Bytes(&lt)
     s.Bytes(input)
-    s.Sum(mut sc.v[..])
+    s.Sum(mut sc.v)
     (mut out[0..32]).CopyFrom(sc.v[0..32])
     for i in 1..r {
-        B2Hash(mut sc.w[..], sc.v[..])
+        B2Hash(mut sc.w, &sc.v)
         sc.v = sc.w
-        Wipe(mut sc.w[..])
+        Wipe(mut sc.w)
         (mut out[32 * i..32 * i + 32]).CopyFrom(sc.v[0..32])
     }
-    B2Hash(mut out[32 * r..t], sc.v[..])
-    Wipe(mut sc.v[..])
+    B2Hash(mut out[32 * r..t], &sc.v)
+    Wipe(mut sc.v)
 }
 
 // A2Chain is H''s chain, V_i in v and V_(i + 1) in w, held by HPrime's

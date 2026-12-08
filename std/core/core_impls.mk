@@ -362,7 +362,7 @@ impl Hash for str {
     Hash(&self, h: mut Hasher) {
         h.Bytes(self.AsBytes())
         end: [1]u8 = [0xFF]
-        h.Bytes(end[..])
+        h.Bytes(&end)
     }
 }
 

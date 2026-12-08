@@ -60,15 +60,15 @@ const CallSignal: u8 = 11
 const CallMap: u8 = 12
 
 const HresultSOk: windows.Hresult = 0
-const HresultOutOfMemory: windows.Hresult = -2147024882 // 0x8007000E
-const HresultDxgiErrorNotFound: windows.Hresult = -2005270526 // 0x887A0002
-const HresultDxgiErrorDeviceRemoved: windows.Hresult = -2005270523 // 0x887A0005
-const HresultDxgiErrorDeviceHung: windows.Hresult = -2005270522 // 0x887A0006
-const HresultDxgiErrorDeviceReset: windows.Hresult = -2005270521 // 0x887A0007
+const HresultOutOfMemory: windows.Hresult = -2147024882              // 0x8007000E
+const HresultDxgiErrorNotFound: windows.Hresult = -2005270526        // 0x887A0002
+const HresultDxgiErrorDeviceRemoved: windows.Hresult = -2005270523   // 0x887A0005
+const HresultDxgiErrorDeviceHung: windows.Hresult = -2005270522      // 0x887A0006
+const HresultDxgiErrorDeviceReset: windows.Hresult = -2005270521     // 0x887A0007
 const HresultDxgiErrorWasStillDrawing: windows.Hresult = -2005270518 // 0x887A000A
-const HresultDxgiErrorDriverInternal: windows.Hresult = -2005270496 // 0x887A0020
-const HresultDxgiStatusOccluded: windows.Hresult = 142213121 // 0x087A0001
-const HresultD3d12AdapterNotFound: windows.Hresult = -2005008383 // 0x887E0001
+const HresultDxgiErrorDriverInternal: windows.Hresult = -2005270496  // 0x887A0020
+const HresultDxgiStatusOccluded: windows.Hresult = 142213121         // 0x087A0001
+const HresultD3d12AdapterNotFound: windows.Hresult = -2005008383     // 0x887E0001
 
 const DxgiCreateFactoryDebug: windows.Uint = 1
 const DxgiMwaNoAltEnter: windows.Uint = 2
@@ -77,9 +77,9 @@ const DxgiPresentAllowTearingFlag: windows.Uint = 512
 const DxgiFormatR16Uint: dxgi.DxgiFormat = 57
 const DxgiFormatR32Uint: dxgi.DxgiFormat = 42
 
-const DefaultZeroBufBytes: int = 4194304 // 4 MiB
+const DefaultZeroBufBytes: int = 4194304   // 4 MiB
 const BufferHeapBlockBytes: u64 = 67108864 // 64 MiB
-const UploadChunkBytes: u64 = 4194304 // 4 MiB
+const UploadChunkBytes: u64 = 4194304      // 4 MiB
 
 /// Discovered DXGI adapter summary.
 export struct AdapterInfo {

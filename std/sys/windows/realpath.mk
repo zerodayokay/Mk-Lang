@@ -72,7 +72,7 @@ export RealPath(p: []u8, out: mut []u8): OsResult {
         return FailWith(core.SysErr.NotFound)
     }
     var small: [WinSmallPathUnits]u16 = [0; WinSmallPathUnits]
-    wp := WidePath(PathOf(p), mut small[..])
+    wp := WidePath(PathOf(p), mut small)
     if wp.err != core.SysErr.None {
         return FailWith(wp.err)
     }
@@ -91,7 +91,7 @@ export RealPath(p: []u8, out: mut []u8): OsResult {
     FreePath(wp)
     var wbuf: [WinSmallPathUnits]u16 = [0; WinSmallPathUnits]
     unsafe "kernel32; h is open and closed on every path" {
-        n := GetFinalPathNameByHandleW(h, raw.DataMut(mut wbuf[..]), Trunc[u32](WinSmallPathUnits), FinalPathNormalizedDos)
+        n := GetFinalPathNameByHandleW(h, raw.DataMut(mut wbuf), Trunc[u32](WinSmallPathUnits), FinalPathNormalizedDos)
         if n == 0 {
             err := LastCall()
             _ = CloseHandle(h)
@@ -99,7 +99,7 @@ export RealPath(p: []u8, out: mut []u8): OsResult {
         }
         if int(n) < WinSmallPathUnits {
             _ = CloseHandle(h)
-            return Ok(i64(StripFinalPrefix(raw.Data(wbuf[..]), int(n), out)))
+            return Ok(i64(StripFinalPrefix(raw.Data(&wbuf), int(n), out)))
         }
         var cap := int(n) + 1
         for _ in 0..WinRealPathMaxTries {

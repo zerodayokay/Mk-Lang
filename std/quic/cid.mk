@@ -35,7 +35,7 @@ RandomLocalCid(io: Io): Canceled!Cid {
 // Derives a 16-byte stateless reset token from static_key and cid via
 // HMAC-SHA256 truncated to 16 bytes (RFC 9000 10.3.2). O(1).
 MakeStatelessResetToken(static_key: &[32]u8, cid: &Cid): [16]u8 {
-    mac := crypto.Hmac256(static_key[..], CidBytes(cid))
+    mac := crypto.Hmac256(static_key, CidBytes(cid))
     var out: [16]u8 = [0; 16]
     (mut out[..]).CopyFrom(mac[0..16])
     return out
@@ -126,7 +126,7 @@ CidState.Free(self, a: &Alloc) {
         hs_complete: _,
     ) := self
     var sk := static_key
-    crypto.Wipe(mut sk[..])
+    crypto.Wipe(mut sk)
     local.Free(a)
     peer.Free(a)
     pending_retires.Free(a)
@@ -324,7 +324,7 @@ CidState.OnNewCid(mut self, a: &Alloc, seq: u64, retire_prior: u64, cid: &Cid, t
     items := self.peer.Items()
     for i in 0..items.Len() {
         if items[i].seq == seq {
-            if CidEqual(&items[i].cid, cid) && crypto.Equal(items[i].token[..], token[..]) {
+            if CidEqual(&items[i].cid, cid) && crypto.Equal(&items[i].token, token) {
                 return
             }
             fail TransportError(code: ErrProtocolViolation, frame: FrameNewConnectionId)
@@ -451,7 +451,7 @@ CidState.IsResetToken(&self, tail: &[16]u8): bool {
     items := self.peer.Items()
     for i in 0..items.Len() {
         if items[i].used && !items[i].retired && items[i].has_token {
-            if crypto.Equal(items[i].token[..], tail[..]) {
+            if crypto.Equal(&items[i].token, tail) {
                 matched = true
             }
         }

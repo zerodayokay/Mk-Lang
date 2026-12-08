@@ -32,7 +32,7 @@ test "device dx close waits for the queued present" (sys: &System) {
                     load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
                     store: Store.Store,
                 )]
-                desc := PassDesc(colors: colors[..], depth: none, label: "present fence")
+                desc := PassDesc(colors: &colors, depth: none, label: "present fence")
                 var pass := enc.RenderPass(&desc)
                 pass.End()
                 try enc.Submit()

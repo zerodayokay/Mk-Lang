@@ -271,7 +271,7 @@ ReadPrefixCode(a: &Arena, bits: mut Vp8lBits, alphabet_size: int): image.Error!V
     for i in 0..num_cl_codes {
         cl_lens[Vp8lCodeLenOrder[i]] = try bits.ReadBits(3)
     }
-    cl_tree := try BuildVp8lTree(a, cl_lens[..])
+    cl_tree := try BuildVp8lTree(a, &cl_lens)
 
     var max_symbol := alphabet_size
     if (try bits.ReadBits(1)) == 1 {

@@ -58,7 +58,7 @@ ErrorNameLine(buf: mut []u8, name: str): int {
 WriteErrorName(code: u32) {
     name := ErrorName(code)
     var buf: [256]u8 = [0; 256]
-    n := ErrorNameLine(mut buf[..], name)
+    n := ErrorNameLine(mut buf, name)
     if n > 0 {
         WriteErr(buf[..n])
         return
@@ -82,11 +82,11 @@ export Finish(r: MainResult): never {
     // joins), so the counters' last Adds precede these loads in S.
     if Rt.counting.Load() == 1 && Rt.live_count.Load() > 0 {
         var buf: [128]u8 = [0; 128]
-        var n := Put(mut buf[..], 0, "leak: ")
-        n = Digits(mut buf[..], n, Trunc[u64](Rt.live_count.Load()))
-        n = Put(mut buf[..], n, " allocations, ")
-        n = Digits(mut buf[..], n, Trunc[u64](Rt.live_bytes.Load()))
-        n = Put(mut buf[..], n, " bytes still live\n")
+        var n := Put(mut buf, 0, "leak: ")
+        n = Digits(mut buf, n, Trunc[u64](Rt.live_count.Load()))
+        n = Put(mut buf, n, " allocations, ")
+        n = Digits(mut buf, n, Trunc[u64](Rt.live_bytes.Load()))
+        n = Put(mut buf, n, " bytes still live\n")
         WriteErr(buf[..n])
         sys.Exit(102)
     }

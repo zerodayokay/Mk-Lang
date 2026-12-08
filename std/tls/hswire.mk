@@ -94,7 +94,7 @@ impl Wire for RecordWire {
         var head: [5]u8 = [0; 5]
         (mut head[..]).CopyFrom(self.rd.buf[at..at + 5])
         var bad: u8 = 0
-        r := self.rd.aead.Open(head[..], self.rd.buf[at + 5..at + 5 + n], mut self.rd.plain[..], mut bad) else e {
+        r := self.rd.aead.Open(&head, self.rd.buf[at + 5..at + 5 + n], mut self.rd.plain, mut bad) else e {
             if bad != AlertBadRecordMac || 5 + n > hs.early {
                 hs.alert = bad
                 fail e
@@ -123,7 +123,7 @@ impl Wire for RecordWire {
     }
 
     Compat(mut self, io: Io): Error!void {
-        try self.wr.Send(self.conn, io, TypeChangeCipherSpec, Ccs[..])
+        try self.wr.Send(self.conn, io, TypeChangeCipherSpec, &Ccs)
     }
 
     Read(mut self, suite: Suite, secret: &Secret, app: bool): Error!void {

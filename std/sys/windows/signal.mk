@@ -183,7 +183,7 @@ export TermFatalInstall(restore: fn()) {
     unsafe "w holds one function value, read as its address; kernel32" {
         // Edge: the Store publishes restore before SetConsoleCtrlHandler (a
         // system call) makes the handler reachable.
-        Fatal.Store(raw.Read(raw.PtrCast[fn(), u64](raw.Data(w[..]))))
+        Fatal.Store(raw.Read(raw.PtrCast[fn(), u64](raw.Data(&w))))
         _ = SetConsoleCtrlHandler(some(TermCtrlHandler), 1)
     }
 }
@@ -201,7 +201,7 @@ TermCtrlHandler(ctrl: u32): i32 {
     var w: [1]u64 = [Fatal.Load()]
     if w[0] != 0 {
         unsafe "w holds the address TermFatalInstall stored, a function value" {
-            restore := raw.Read(raw.PtrCast[u64, fn()](raw.Data(w[..])))
+            restore := raw.Read(raw.PtrCast[u64, fn()](raw.Data(&w)))
             restore()
         }
     }

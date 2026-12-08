@@ -189,7 +189,7 @@ LmCancelOnce(c: &Client, h: &Heap, io: Io): bool {
         return false
     }
     var buf: [16]u8 = [0; 16]
-    got := CnReadAll(mut ex, mut buf[..])
+    got := CnReadAll(mut ex, mut buf)
     var code := 0
     scope s := io.Scope() {
         s.Cancel()

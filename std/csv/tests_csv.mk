@@ -209,7 +209,7 @@ test "Record.Field is none exactly for a field that is not UTF-8 alone" (sys: &S
     a := sys.arena
     // One bad field: the others still read.
     bad: [8]u8 = [0x6F, 0x6B, 0x2C, 0xFF, 0x2C, 0xC3, 0xA9, 0x0A]
-    Assert(DigestBytes(a, bad[..], 4096, &DefaultOptions, 0) == "ok|!|é;.")
+    Assert(DigestBytes(a, &bad, 4096, &DefaultOptions, 0) == "ok|!|é;.")
     // The unquoting of `"é""ü"` leaves ü's last byte behind the field, so
     // the record is not UTF-8 as a whole, and the field still reads.
     Assert(Reads(a, "\"é\"\"ü\",x\n") == "é\"ü|x;.")
@@ -220,10 +220,10 @@ test "Record.Field is none exactly for a field that is not UTF-8 alone" (sys: &S
     var o := DefaultOptions
     o.delimiter = 0xA9
     e: [3]u8 = [0xC3, 0xA9, 0x0A]
-    Assert(DigestBytes(a, e[..], 4096, &o, 0) == "!|;.")
+    Assert(DigestBytes(a, &e, 4096, &o, 0) == "!|;.")
     o.delimiter = 0xC3
     aeb: [5]u8 = [0x61, 0xC3, 0xA9, 0x62, 0x0A]
-    Assert(DigestBytes(a, aeb[..], 4096, &o, 0) == "a|!;.")
+    Assert(DigestBytes(a, &aeb, 4096, &o, 0) == "a|!;.")
 }
 
 // Written is what WriteRecord writes for values with options o.
@@ -238,14 +238,14 @@ Written(a: &Arena, values: []str, o: &Options): str from a {
 
 test "WriteRecord quotes only where RFC 4180 needs it" (sys: &System) {
     a := sys.arena
-    Assert(Written(a, ["a", "b c", " lead", "\\."][..], &DefaultOptions) == "a,b c, lead,\\.\r\n")
-    Assert(Written(a, ["a,b", "say \"hi\"", "x\ny", "cr\r"][..], &DefaultOptions) == "\"a,b\",\"say \"\"hi\"\"\",\"x\ny\",\"cr\r\"\r\n")
-    Assert(Written(a, [""][..], &DefaultOptions) == "\"\"\r\n")
-    Assert(Written(a, ["", ""][..], &DefaultOptions) == ",\r\n")
-    Assert(Written(a, ["\""][..], &DefaultOptions) == "\"\"\"\"\r\n")
+    Assert(Written(a, &["a", "b c", " lead", "\\."], &DefaultOptions) == "a,b c, lead,\\.\r\n")
+    Assert(Written(a, &["a,b", "say \"hi\"", "x\ny", "cr\r"], &DefaultOptions) == "\"a,b\",\"say \"\"hi\"\"\",\"x\ny\",\"cr\r\"\r\n")
+    Assert(Written(a, &[""], &DefaultOptions) == "\"\"\r\n")
+    Assert(Written(a, &["", ""], &DefaultOptions) == ",\r\n")
+    Assert(Written(a, &["\""], &DefaultOptions) == "\"\"\"\"\r\n")
     var o := DefaultOptions
     o.delimiter = 0x3B
-    Assert(Written(a, ["a,b", "c;d"][..], &o) == "a,b;\"c;d\"\r\n")
+    Assert(Written(a, &["a,b", "c;d"], &o) == "a,b;\"c;d\"\r\n")
 }
 
 test "csv-1: field_bytes of the largest int reads fields that end the bytes read" (sys: &System) {
@@ -265,14 +265,14 @@ test "csv-1: field_bytes of the largest int reads fields that end the bytes read
 
 test "csv-3: a CR LF inside a quoted field reads back as WriteRecord wrote it" (sys: &System) {
     a := sys.arena
-    Assert(Reads(a, Written(a, ["a\r\nb"][..], &DefaultOptions)) == "a\r\nb;.")
-    Assert(Reads(a, Written(a, ["x", "\r\n", "\"\r\n\"", "\r", "\n\r"][..], &DefaultOptions)) == "x|\r\n|\"\r\n\"|\r|\n\r;.")
+    Assert(Reads(a, Written(a, &["a\r\nb"], &DefaultOptions)) == "a\r\nb;.")
+    Assert(Reads(a, Written(a, &["x", "\r\n", "\"\r\n\"", "\r", "\n\r"], &DefaultOptions)) == "x|\r\n|\"\r\n\"|\r|\n\r;.")
     // Across refills too: a 96-byte buffer and the 16-byte file reader.
     var t := Text.New(a)
     for _ in 0..12 {
         t.Push("ab\r\n").Must()
     }
-    once := Written(a, [t.Str(), "z"][..], &DefaultOptions)
+    once := Written(a, &[t.Str(), "z"], &DefaultOptions)
     var want := Text.New(a)
     want.Push(t.Str()).Must()
     want.Push("|z;.").Must()
@@ -383,7 +383,7 @@ CsvReadAll(io: Io, src: mut CsvSrc): u64 {
     port := CsvCancelPort
     var r := port.Reader(io, src, mut none_buf[0..0])
     var buf: [96]u8 = [0; 96]
-    var rs := Records.New(mut r, mut buf[..], &DefaultOptions)
+    var rs := Records.New(mut r, mut buf, &DefaultOptions)
     var h: u64 = 1
     var errs := 0
     var n := 0

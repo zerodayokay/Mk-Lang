@@ -80,7 +80,7 @@ export UnixListen(path: []u8, backlog: int): OsResult {
     var sa: [14]u64 = [0; 14]
     var n := 0
     unsafe "sa holds UnixAddrBytes bytes" {
-        n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
@@ -94,7 +94,7 @@ export UnixListen(path: []u8, backlog: int): OsResult {
     }
     b := if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[i32](backlog) } else { SoMaxConn }
     unsafe "sa is the encoded address" {
-        if BindRaw(s, raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[i32](n)) != 0 {
+        if BindRaw(s, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[i32](n)) != 0 {
             return UnixClose(s, UnixWsaFail())
         }
     }
@@ -135,7 +135,7 @@ export UnixConnect(path: []u8): OsResult {
     var sa: [14]u64 = [0; 14]
     var n := 0
     unsafe "sa holds UnixAddrBytes bytes" {
-        n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
@@ -148,7 +148,7 @@ export UnixConnect(path: []u8): OsResult {
         return UnixWsaFail()
     }
     unsafe "sa is the encoded address" {
-        if ConnectRaw(s, raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[i32](n)) != 0 {
+        if ConnectRaw(s, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[i32](n)) != 0 {
             e := WsaError()
             if e == WsaeNoBufs {
                 return UnixClose(s, Ok(-1))

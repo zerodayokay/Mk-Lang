@@ -52,11 +52,11 @@ ZtFrame(s: mut []u8, at: int, n: int, x: u8) {
 ZtDecode(io: Io, z: mut ZstdDecoder, data: []u8, out: mut []u8, reader: bool): int {
     var b := ZtBytes(data: data, pos: 0)
     var sb: [0]u8 = []
-    var src := (&ZtBytesPort).Reader(io, mut b, mut sb[..])
+    var src := (&ZtBytesPort).Reader(io, mut b, mut sb)
     var total := 0
     if reader {
         var rb: [64]u8 = [0; 64]
-        var r := z.ReaderLazy(mut src, mut rb[..])
+        var r := z.ReaderLazy(mut src, mut rb)
         for {
             got := r.Read(out) else {
                 return -1
@@ -129,7 +129,7 @@ test "NewLazy holds under three of its largest windows over 300 growing frames" 
         grow[i] = 100000 + i
     }
     for reader in [false, true] {
-        held := ZtHeld(sys.heap, sys.io, grow[..], reader)
+        held := ZtHeld(sys.heap, sys.io, &grow, reader)
         Assert(held >= 0)
         Assert(held < 3 * (3 * 100299) + ZtSlack)
     }
@@ -141,10 +141,10 @@ test "NewLazy windows: shrink then grow, and one frame" (sys: &System) {
     sg: [5]int = [100000, 1000, 120000, 1000, 130000]
     one: [1]int = [130000]
     for reader in [false, true] {
-        k := ZtHeld(sys.heap, sys.io, sg[..], reader)
+        k := ZtHeld(sys.heap, sys.io, &sg, reader)
         Assert(k >= 0)
         Assert(k < 3 * (3 * 130000) + ZtSlack)
-        o := ZtHeld(sys.heap, sys.io, one[..], reader)
+        o := ZtHeld(sys.heap, sys.io, &one, reader)
         Assert(o >= 0)
         Assert(o < 3 * 130000 + ZtSlack)
     }

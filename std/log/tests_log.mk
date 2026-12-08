@@ -58,7 +58,7 @@ FinishOf(a: &Arena, text: str): str from a {
     b := text.AsBytes()
     kept := if b.Len() < RecordMax - 1 { b.Len() } else { RecordMax - 1 }
     (mut buf[..kept]).CopyFrom(b[..kept])
-    n := Finish(mut buf[..], kept, b.Len() - kept)
+    n := Finish(mut buf, kept, b.Len() - kept)
     s := str.From(buf[..n]) else {
         return "not UTF-8"
     }
@@ -106,7 +106,7 @@ test "Finish cuts on a UTF-8 boundary" (sys: &System) {
 
 test "Finish backs over at most three continuation bytes of text that is not UTF-8" (sys: &System) {
     var buf: [RecordMax]u8 = [0x80; RecordMax]
-    n := Finish(mut buf[..], RecordMax - 1, 10)
+    n := Finish(mut buf, RecordMax - 1, 10)
     // total 4105: keep 4078, back three to 4075, mark 4105 - 4075 = 30
     Assert(n == 4075 + " [cut 30 bytes]\n".Len())
     Assert(buf[4075] == 0x20)
@@ -115,7 +115,7 @@ test "Finish backs over at most three continuation bytes of text that is not UTF
 
 test "Finish saturates the count of a record far past RecordMax" (sys: &System) {
     var buf: [RecordMax]u8 = [0x61; RecordMax]
-    n := Finish(mut buf[..], RecordMax - 1, IntMax)
+    n := Finish(mut buf, RecordMax - 1, IntMax)
     Assert(n <= RecordMax)
     s := str.From(buf[..n]) else {
         Assert(false)
@@ -131,9 +131,9 @@ test "Digits and PutInt write every count the mark can hold" (sys: &System) {
     Assert(Digits(10) == 2)
     Assert(Digits(IntMax) == 19)
     var buf: [24]u8 = [0; 24]
-    Assert(PutInt(mut buf[..], 2, IntMax) == 21)
+    Assert(PutInt(mut buf, 2, IntMax) == 21)
     Assert(str.From(buf[2..21]).Must() == "9223372036854775807")
-    Assert(PutInt(mut buf[..], 0, 0) == 1)
+    Assert(PutInt(mut buf, 0, 0) == 1)
     Assert(buf[0] == 0x30)
 }
 
@@ -150,7 +150,7 @@ test "A sink on an Io that reaches no process or file fails with WriteError" (sy
     }
     // a name of its own, since dev and release may run side by side
     var r: [8]u8 = [0; 8]
-    sys.io.Random(mut r[..]) else {}
+    sys.io.Random(mut r) else {}
     var id: u64 = 0
     for b in r {
         id = id << 8 | u64(b)
@@ -226,7 +226,7 @@ impl Format for FailingField {
 test "A field whose Format fails fails the call and writes nothing of the record" (sys: &System) {
     // a name of its own, since dev and release may run side by side
     var r: [8]u8 = [0; 8]
-    sys.io.Random(mut r[..]) else {}
+    sys.io.Random(mut r) else {}
     var id: u64 = 0
     for b in r {
         id = id << 8 | u64(b)

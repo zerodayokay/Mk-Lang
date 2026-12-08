@@ -42,7 +42,7 @@ test "words keep contractions and decimals whole, and split punctuation and spac
     // Hello|,| |world|.| |It's| |3.14|!
     want: [11]int = [0, 5, 6, 7, 12, 13, 14, 18, 19, 23, 24]
     got := try TbAll(&ar, "Hello, world. It's 3.14!", false)
-    Assert(TbSame(&got, want[..]))
+    Assert(TbSame(&got, &want))
 }
 
 test "sentences end after a terminator and the spaces after it" (sys: &System) {
@@ -50,7 +50,7 @@ test "sentences end after a terminator and the spaces after it" (sys: &System) {
     defer ar.Free()
     want: [4]int = [0, 5, 10, 16]
     got := try TbAll(&ar, "One. Two? Three!", true)
-    Assert(TbSame(&got, want[..]))
+    Assert(TbSame(&got, &want))
 }
 
 test "a full stop before a lower-case word does not end a sentence" (sys: &System) {
@@ -58,7 +58,7 @@ test "a full stop before a lower-case word does not end a sentence" (sys: &Syste
     defer ar.Free()
     want: [2]int = [0, 14]
     got := try TbAll(&ar, "e.g. this one.", true)
-    Assert(TbSame(&got, want[..]))
+    Assert(TbSame(&got, &want))
 }
 
 test "the first offset is 0, the last the text's length, and Next stays none after it" (sys: &System) {
@@ -89,5 +89,5 @@ test "a paragraph separator ends a sentence without a terminator" (sys: &System)
     defer ar.Free()
     want: [3]int = [0, 7, 13]
     got := try TbAll(&ar, "first\r\nsecond", true)
-    Assert(TbSame(&got, want[..]))
+    Assert(TbSame(&got, &want))
 }

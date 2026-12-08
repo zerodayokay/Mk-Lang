@@ -64,7 +64,7 @@ const UnixEpoch: i64 = 116_444_736_000_000_000
 /// from 248 units on, in pages mapped for the call and given back.
 export MakeDir(p: str): OsResult {
     var small: [1024]u16 = [0; 1024]
-    w := WidePath(p, mut small[..])
+    w := WidePath(p, mut small)
     if w.err != core.SysErr.None {
         return FailWith(w.err)
     }
@@ -118,7 +118,7 @@ LinkTag(attr: u32, tag: u32): bool {
 /// from 248 units on, in pages mapped for the call and given back.
 export StatPath(p: str, st: mut core.IoStat): OsResult {
     var small: [1024]u16 = [0; 1024]
-    w := WidePath(p, mut small[..])
+    w := WidePath(p, mut small)
     if w.err != core.SysErr.None {
         return FailWith(w.err)
     }
@@ -154,8 +154,8 @@ StatHandle(h: uint, st: mut core.IoStat): OsResult {
     var basic: [5]u64 = [0; 5]
     var stdi: [3]u64 = [0; 3]
     unsafe "kernel32; basic holds 40 bytes, std 24" {
-        b := raw.PtrCast[u64, u8](raw.DataMut(mut basic[..]))
-        s := raw.PtrCast[u64, u8](raw.DataMut(mut stdi[..]))
+        b := raw.PtrCast[u64, u8](raw.DataMut(mut basic))
+        s := raw.PtrCast[u64, u8](raw.DataMut(mut stdi))
         if GetFileInformationByHandleEx(h, 0, b, 40) == 0 {
             return LastError()
         }
@@ -183,7 +183,7 @@ StatHandle(h: uint, st: mut core.IoStat): OsResult {
 /// allocates the stream's block.
 export DirOpen(p: str): OsResult {
     var small: [1024]u16 = [0; 1024]
-    w := WidePath(p, mut small[..])
+    w := WidePath(p, mut small)
     if w.err != core.SysErr.None {
         return FailWith(w.err)
     }

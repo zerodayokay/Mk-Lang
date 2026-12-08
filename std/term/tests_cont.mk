@@ -23,7 +23,7 @@ import std.rt
 TmModeNow(a: &Arena, io: Io, h: uint, out: uint): str from a {
     var old: [64]u8 = [0; 64]
     var none_: [0]u8 = []
-    r := rt.TermMode(io, h, out, core.IoTermGet, none_[..], mut old[..])
+    r := rt.TermMode(io, h, out, core.IoTermGet, &none_, mut old)
     if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 {
         return ""
     }
@@ -156,7 +156,7 @@ TmContFullChild(sys: &System, t: Term, path: str): never {
         proc.Exit(88)
     }
     var buf: [64]u8 = [0; 64]
-    var w := term.Writer(io, mut buf[..])
+    var w := term.Writer(io, mut buf)
     w.Str("ready\r\n") else { proc.Exit(72) }
     w.Flush() else { proc.Exit(72) }
     var log := Text.New(sys.arena)
@@ -218,14 +218,14 @@ test "on Linux, a raw program that never reads again is raw again after a stop a
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-cont-{tag}.txt", (dir, tag)).Must()
     go_path := sys.arena.Fmt("{path}.go", (path)).Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], "cont", path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)
@@ -283,13 +283,13 @@ test "on Linux, a raw program waiting in Read through five stops and continues r
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-contread-{tag}.txt", (dir, tag)).Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], "contread", path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)

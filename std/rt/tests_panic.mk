@@ -37,12 +37,12 @@ test "RT-Site a pc outside the executable image has no site" {
     hi: uint = 0x50_0000
     unsafe "rows only compared, never called" {
         rows: [1]FuncRow = [FuncRow(addr: raw.FromAddr[u8](lo), site: raw.Of(&site), kind: 0)]
-        Assert(raw.Same(SiteIn(rows[..], lo, hi, lo + 8, 0), raw.Of(&site)))
-        Assert(raw.IsNull(SiteIn(rows[..], lo, hi, hi, 0)))
-        Assert(raw.IsNull(SiteIn(rows[..], lo, hi, hi + 0x1000, 0)))
-        Assert(raw.IsNull(SiteIn(rows[..], lo, hi, lo - 1, 0)))
+        Assert(raw.Same(SiteIn(&rows, lo, hi, lo + 8, 0), raw.Of(&site)))
+        Assert(raw.IsNull(SiteIn(&rows, lo, hi, hi, 0)))
+        Assert(raw.IsNull(SiteIn(&rows, lo, hi, hi + 0x1000, 0)))
+        Assert(raw.IsNull(SiteIn(&rows, lo, hi, lo - 1, 0)))
         // No range yet (before Init): not bounded.
-        Assert(raw.Same(SiteIn(rows[..], 0, 0, hi + 0x1000, 0), raw.Of(&site)))
+        Assert(raw.Same(SiteIn(&rows, 0, 0, hi + 0x1000, 0), raw.Of(&site)))
     }
     // The process's own range, as Init recorded it, holds every row of the
     // function table, and a heap block lies outside it.

@@ -60,7 +60,7 @@ CbLive(sys: &System, args: []str, input: []u8): Error|WriteError!Status {
         s.go CbFeed(io, stdin.Must(), input)
         s.go CbForward(io, &child)
         for {
-            n := try r.Read(io, mut buf[..])
+            n := try r.Read(io, mut buf)
             if n == 0 {
                 break
             }
@@ -136,19 +136,19 @@ test "Cookbook: the live child, the pipeline and kill on timeout run as written"
     }
     io := sys.io
     var cat: [3]str = [sys.args[0], sys.args[1], "cat"]
-    st := CbLive(sys, cat[..], "live\n".AsBytes()).Must()
+    st := CbLive(sys, &cat, "live\n".AsBytes()).Must()
     Assert(SpCode(st) == 0)
     var g5: [6]str = [sys.args[0], sys.args[1], "gen", "5", "0", "0"]
     var g9: [6]str = [sys.args[0], sys.args[1], "gen", "0", "0", "9"]
-    Assert(SpCode(CbPipeline(sys.arena, io, g5[..], g9[..]).Must()) == 9)
+    Assert(SpCode(CbPipeline(sys.arena, io, &g5, &g9).Must()) == 9)
     var slp: [3]str = [sys.args[0], sys.args[1], "sleep"]
     var timed := false
-    _ = CbRunFor(sys.arena, io, slp[..], time.Millis(200)) else e {
+    _ = CbRunFor(sys.arena, io, &slp, time.Millis(200)) else e {
         timed = match e {
             time.TimedOut { true }
             _ { false }
         }
     }
     Assert(timed)
-    Assert(SpCode(CbRunFor(sys.arena, io, g9[..], time.Seconds(30)).Must()) == 9)
+    Assert(SpCode(CbRunFor(sys.arena, io, &g9, time.Seconds(30)).Must()) == 9)
 }

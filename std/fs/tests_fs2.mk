@@ -90,7 +90,7 @@ test "Seek, Size and Truncate move and report as Go's os.File does" (sys: &Syste
     Assert(f.Size(io).Must() == 100)
     Assert(f.Seek(io, -10, Whence.End).Must() == 90)
     var b: [16]u8 = [0; 16]
-    Assert(f.Read(io, mut b[..]).Must() == 10)
+    Assert(f.Read(io, mut b).Must() == 10)
     Assert(b[0] == 90)
     Assert(f.Seek(io, -5, Whence.Current).Must() == 95)
     // Before 0 and past i64 fail, and the position stays.
@@ -109,7 +109,7 @@ test "Seek, Size and Truncate move and report as Go's os.File does" (sys: &Syste
     // A Writer after Seek writes at the sought position.
     Assert(f.Seek(io, 3, Whence.Start).Must() == 3)
     var wb: [8]u8 = [0; 8]
-    var w := f.Writer(io, mut wb[..])
+    var w := f.Writer(io, mut wb)
     w.Str("XY").Must()
     w.Flush().Must()
     Assert(f.Seek(io, 0, Whence.Current).Must() == 5)

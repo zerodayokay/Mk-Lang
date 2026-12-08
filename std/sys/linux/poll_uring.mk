@@ -135,7 +135,7 @@ InitRing(r: *UringRing, idx: int, sq_want: u32, cq_want: u32): bool {
     pp := PP()
     var params: [15]u64 = [0; 15]
     unsafe "system call; params is a struct io_uring_params" {
-        pr := raw.PtrCast[u64, u8](raw.DataMut(mut params[..]))
+        pr := raw.PtrCast[u64, u8](raw.DataMut(mut params))
         Put32(pr, 4, cq_want)
         Put32(pr, 8, SetupCqSize | SetupClamp)
         fd := Syscall(Nrs().io_uring_setup, uint(sq_want), raw.Addr(pr), 0, 0, 0, 0)
@@ -167,7 +167,7 @@ InitRing(r: *UringRing, idx: int, sq_want: u32, cq_want: u32): bool {
             return false
         }
         var ev: [2]u64 = [0; 2]
-        ep8 := raw.PtrCast[u64, u8](raw.DataMut(mut ev[..]))
+        ep8 := raw.PtrCast[u64, u8](raw.DataMut(mut ev))
         Put32(ep8, 0, EpollIn)
         Put64(ep8, EvData(), Trunc[u64](idx))
         if IsErr(Syscall(Nrs().epoll_ctl, (*pp).uring_epfd, EpollCtlAdd, f, raw.Addr(ep8), 0, 0)) {
@@ -209,7 +209,7 @@ UringInit(): bool {
             return false
         }
         var e: [2]u64 = [0; 2]
-        ep8 := raw.PtrCast[u64, u8](raw.DataMut(mut e[..]))
+        ep8 := raw.PtrCast[u64, u8](raw.DataMut(mut e))
         Put32(ep8, 0, EpollIn)
         Put64(ep8, EvData(), Trunc[u64](MaxUringRings))
         if IsErr(Syscall(Nrs().epoll_ctl, Trunc[uint](ep), EpollCtlAdd, Trunc[uint](ev), raw.Addr(ep8), 0, 0)) {
@@ -601,7 +601,7 @@ TrySend(op: *Op): bool {
                 var m: [7]u64 = [0; 7]
                 m[2] = u64(raw.Addr((*op).buf))
                 m[3] = Trunc[u64]((*op).len)
-                r = Syscall(Nrs().sendmsg, fd, raw.Addr(raw.Data(m[..])), MsgNoSignal | MsgDontWait, 0, 0, 0)
+                r = Syscall(Nrs().sendmsg, fd, raw.Addr(raw.Data(&m)), MsgNoSignal | MsgDontWait, 0, 0, 0)
             }
             if r == Eintr4 {
                 continue
@@ -619,7 +619,7 @@ TrySend(op: *Op): bool {
 UringSubmitPrepared(r: *UringRing, op: *Op): bool {
     var sqe: [8]u64 = [0; 8]
     unsafe "sqe is a local SQE" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut sqe[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut sqe))
         if !Prep(op, q) {
             return false
         }
@@ -650,7 +650,7 @@ UringSubmitOn(op: *Op, carrier: int): bool {
 UringCancel(op: *Op) {
     var sqe: [8]u64 = [0; 8]
     unsafe "sqe is a local SQE" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut sqe[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut sqe))
         raw.Write(q, OpcAsyncCancel)
         Put32(q, 4, 0xFFFF_FFFF)
         var ud := (*UserData(op)).Load()
@@ -1054,14 +1054,14 @@ UringWaitOn(carrier: int, timeout_ns: i64, out: mut []*Op): int {
         wait := if timeout_ns < 0 { -1 } else { Left(deadline) }
         var got := 0
         unsafe "system call; events holds EvMax() epoll_events" {
-            evp := raw.Addr(raw.DataMut(mut events[..]))
+            evp := raw.Addr(raw.DataMut(mut events))
             got = EpollWaitFd((*pp).uring_epfd, evp, max, wait)
         }
         var n := TakeDone(out, 0)
         var woke := false
         for i in 0..got {
             unsafe "the i-th epoll_event the kernel wrote" {
-                e := raw.Offset(raw.PtrCast[u64, u8](raw.Data(events[..])), i * eb)
+                e := raw.Offset(raw.PtrCast[u64, u8](raw.Data(&events)), i * eb)
                 d := Get64(e, EvData())
                 if d >= Trunc[u64](MaxUringRings) {
                     woke = true

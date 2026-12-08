@@ -151,7 +151,7 @@ CheckShaderBlob(a: &Arena, z_b64: str, want_sha: str, want_magic: u32): compress
     magic := u32(blob[0]) | (u32(blob[1]) << 8) | (u32(blob[2]) << 16) | (u32(blob[3]) << 24)
     Assert(magic == want_magic)
     sum := hash.Sha256(blob)
-    hex := try encoding.HexEncode(a, sum[..])
+    hex := try encoding.HexEncode(a, &sum)
     Assert(hex.Eq(&want_sha))
 }
 

@@ -262,7 +262,7 @@ PageFind(): int {
         r := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/proc/self/auxv\u{0}")), ORdOnly | OCloExec, 0, 0, 0)
         if !IsErr(r) {
             fd := Trunc[uint](r)
-            p := raw.PtrCast[u64, u8](raw.DataMut(mut buf[..]))
+            p := raw.PtrCast[u64, u8](raw.DataMut(mut buf))
             for got < 128 * 8 {
                 n := Syscall(Nrs().read, fd, raw.Addr(raw.Offset(p, got)), Trunc[uint](128 * 8 - got), 0, 0, 0)
                 if n == -4 {
@@ -353,7 +353,7 @@ export CpuCount(): int {
     // writes r bytes; the rest stay zero.
     var mask: [128]u64 = [0; 128]
     unsafe "system call; mask holds 1,024 bytes" {
-        r := Syscall(Nrs().sched_getaffinity, 0, 1024, raw.Addr(raw.DataMut(mut mask[..])), 0, 0, 0)
+        r := Syscall(Nrs().sched_getaffinity, 0, 1024, raw.Addr(raw.DataMut(mut mask)), 0, 0, 0)
         if r <= 0 {
             return 1
         }

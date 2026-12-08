@@ -54,7 +54,7 @@ UnixOpen(addr: uint) {
         (*g).window_hint(GlfwClientApi, 0)
         (*g).window_hint(GlfwVisible, 0)
         (*g).window_hint(GlfwResizable, if (*r).init_resizable { 1 } else { 0 })
-        w := (*g).create_window(1280, 720, raw.Data(title[..]), 0, 0)
+        w := (*g).create_window(1280, 720, raw.Data(&title), 0, 0)
         if w == 0 {
             code := (*g).get_error(raw.Null[*u8]())
             (*r).open_err.Store(i64(if code != 0 { code } else { GlfwPlatformError }), atomic.Release)
@@ -163,7 +163,7 @@ UnixSetters(r: *WindowRec, w: uint) {
             for i in 0..int(snap.title_len) {
                 title[i] = snap.title_buf[i]
             }
-            (*g).set_window_title(w, raw.Data(title[..]))
+            (*g).set_window_title(w, raw.Data(&title))
         }
         if (snap.dirty & DirtyFullscreen) != 0 {
             (*r).unix_fullscreen = snap.fullscreen == Fullscreen.Borderless

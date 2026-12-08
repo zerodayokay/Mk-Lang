@@ -110,7 +110,7 @@ export Time.Sub(self, t: Time): Duration {
 impl Format for Time {
     Format(&self, w: mut Writer): WriteError!void {
         var buf: [32]u8 = [0; 32]
-        n := PutRfc3339(mut buf[..], self.nanos, 0)
+        n := PutRfc3339(mut buf, self.nanos, 0)
         try w.Bytes(buf[0..n])
     }
 }

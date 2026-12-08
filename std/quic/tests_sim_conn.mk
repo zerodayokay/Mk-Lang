@@ -208,7 +208,7 @@ RunSimSeedHandshakeEcho(h: &Heap, a: &Arena, seed: u64, drop_ppm: u32, large_cha
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
 
@@ -251,7 +251,7 @@ RunSimSeedCode(h: &Heap, a: &Arena, seed: u64, drop_ppm: u32, large_chain: bool)
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
     var scfg := DefaultConfig
@@ -321,7 +321,7 @@ test "SIM-Conn lost first datagram while another task leads (T5 PTO/2)" (sys: &S
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
     var scfg := DefaultConfig
@@ -365,13 +365,13 @@ test "RFC 9000 9.4, RFC 9002: IP change resets congestion window/RTT while port-
     // Establish an RTT sample of 40 ms and grow cwnd.
     f0: [0]SentFrame = []
     pn0 := rec.NextPn(Space.App)
-    try rec.OnSent(a, Space.App, pn0, 1200, true, true, f0[..], now)
+    try rec.OnSent(a, Space.App, pn0, 1200, true, true, &f0, now)
     try io.Sleep(time.Millis(40))
     now = time.Now(io)
     r0: [1]AckRange = [AckRange(lo: pn0, hi: pn0)]
     var acked: [4]SentFrame = [SentFrame(kind: SentKind.Control(index: 0)); 4]
     var lost: [4]SentFrame = [SentFrame(kind: SentKind.Control(index: 0)); 4]
-    _ = try rec.OnAck(Space.App, r0[..], time.Nanos(0), now, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r0, time.Nanos(0), now, mut acked, mut lost)
     Assert(rec.has_rtt_sample)
     Assert(rec.latest_rtt >= 39_000_000 && rec.latest_rtt <= 41_000_000)
 

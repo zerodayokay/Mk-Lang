@@ -165,12 +165,12 @@ FreeHalves(b: Box[Halves], h: &Heap) {
     r.secret.Wipe()
     r.resume.Wipe()
     r.session.Wipe()
-    crypto.Wipe(mut r.plain[..])
-    crypto.Wipe(mut r.nst[..])
+    crypto.Wipe(mut r.plain)
+    crypto.Wipe(mut r.nst)
     var w := wr.Into()
     w.aead.Wipe()
     w.secret.Wipe()
-    crypto.Wipe(mut w.inner[..])
+    crypto.Wipe(mut w.inner)
 }
 
 /// A TLS connection, made by Client or Server. It is linear, Send and
@@ -425,7 +425,7 @@ ReadHalf.Ticket(mut self, io: Io, alert: mut u8): Protocol!void {
     var psk := ResumptionPsk(&self.resume, t.nonce)
     self.session.Wipe()
     self.session.suite = self.aead.suite
-    (mut self.session.psk[..]).CopyFrom(psk.b[..])
+    (mut self.session.psk[..]).CopyFrom(&psk.b)
     psk.Wipe()
     self.session.ticket_len = t.ticket.Len()
     (mut self.session.ticket[0..t.ticket.Len()]).CopyFrom(t.ticket)
@@ -482,7 +482,7 @@ ReadHalf.Data(mut self, conn: &net.Conn, sh: &Mutex[Shared], io: Io, buf: mut []
         }
         var head: [5]u8 = [0; 5]
         (mut head[..]).CopyFrom(self.buf[at..at + 5])
-        r := try self.aead.Open(head[..], self.buf[at + 5..at + 5 + n], mut self.plain[..], alert)
+        r := try self.aead.Open(&head, self.buf[at + 5..at + 5 + n], mut self.plain, alert)
         self.Consume(5 + n)
         if r.ty == TypeAppData {
             // No record of another type comes inside a handshake message
@@ -527,10 +527,10 @@ WriteHalf.Send(mut self, conn: &net.Conn, io: Io, ty: u8, data: []u8): Error!voi
             try self.Renew(conn, io)
         }
         if self.aead.v12 {
-            n := self.aead.Seal12(ty, data[i..i + k], mut self.buf[..])
+            n := self.aead.Seal12(ty, data[i..i + k], mut self.buf)
             try conn.WriteAll(io, self.buf[0..n])
         } else if self.aead.on {
-            n := self.aead.Seal(ty, data[i..i + k], mut self.inner[..], mut self.buf[..])
+            n := self.aead.Seal(ty, data[i..i + k], mut self.inner, mut self.buf)
             try conn.WriteAll(io, self.buf[0..n])
         } else {
             RecordHeader(ty, k, mut self.buf[0..5])
@@ -567,9 +567,9 @@ WriteHalf.Renew(mut self, conn: &net.Conn, io: Io): Error!void {
         fail Protocol
     }
     var m: [5]u8 = [0; 5]
-    var w := Out.New(mut m[..])
+    var w := Out.New(mut m)
     WriteKeyUpdate(mut w, false)
-    n := self.aead.Seal(TypeHandshake, m[..], mut self.inner[..], mut self.buf[..])
+    n := self.aead.Seal(TypeHandshake, &m, mut self.inner, mut self.buf)
     try conn.WriteAll(io, self.buf[0..n])
     self.Rekey()
 }
@@ -584,9 +584,9 @@ WriteHalf.Owed(mut self, conn: &net.Conn, sh: &Mutex[Shared], io: Io): Error!voi
         return
     }
     var m: [5]u8 = [0; 5]
-    var w := Out.New(mut m[..])
+    var w := Out.New(mut m)
     WriteKeyUpdate(mut w, false)
-    try self.Send(conn, io, TypeHandshake, m[..])
+    try self.Send(conn, io, TypeHandshake, &m)
     self.Rekey()
     var g2 := try sh.Lock(io.NoCancel())
     g2.Mut().owe = false
@@ -599,7 +599,7 @@ WriteHalf.Owed(mut self, conn: &net.Conn, sh: &Mutex[Shared], io: Io): Error!voi
 SendAlert(w: mut WriteHalf, conn: &net.Conn, io: Io, code: u8): Error!void {
     level: u8 = if code == AlertCloseNotify || code == AlertNoRenegotiation { 1 } else { 2 }
     body: [2]u8 = [level, code]
-    try w.Send(conn, io, TypeAlert, body[..])
+    try w.Send(conn, io, TypeAlert, &body)
 }
 
 // AlertFor is the alert a failure is reported to the peer with, 0 for one

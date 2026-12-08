@@ -41,11 +41,11 @@ NetWorkload(io: Io): net.Error!i64 {
     s := try l.Accept(io)
     defer s.Close()
     var msg: [12]u8 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    try c.WriteAll(io, msg[..])
+    try c.WriteAll(io, &msg)
     try c.Shutdown(io, net.Shutdown.Write)
     var buf: [16]u8 = [0; 16]
     for {
-        n := try s.Read(io, mut buf[..])
+        n := try s.Read(io, mut buf)
         if n == 0 {
             break
         }
@@ -64,8 +64,8 @@ NetWorkload(io: Io): net.Error!i64 {
     defer sd.Close()
     var p: [4]u8 = [20, 21, 22, 23]
     var none_a: ?net.Addr = none
-    try sd.Send(io, p[..], none_a)
-    (n: dn, peer: _) := try srv.Recv(io, mut buf[..])
+    try sd.Send(io, &p, none_a)
+    (n: dn, peer: _) := try srv.Recv(io, mut buf)
     for i in 0..dn {
         acc += i64(buf[i])
     }
@@ -125,10 +125,10 @@ DropTrial(a: &Arena, seed: u64): net.Error!bool {
     sa := net.ParseAddr(IoFmtLo(mut ab, ssrv.Port())).Must()
     var pkt: [4]u8 = [1, 2, 3, 4]
     t0 := time.Now(io)
-    try cli.Send(io, pkt[..], sa)
+    try cli.Send(io, &pkt, sa)
     s.Run()
     var rbuf: [8]u8 = [0; 8]
-    if got := try ssrv.TryRecv(io, mut rbuf[..]) {
+    if got := try ssrv.TryRecv(io, mut rbuf) {
         (n: n, peer: _) := got
         Assert(n == 4)
         dt := time.Now(io).Since(t0).Nanos()
@@ -161,13 +161,13 @@ DupCheck(a: &Arena): net.Error!void {
     dsa := net.ParseAddr(IoFmtLo(mut dab, dss.Port())).Must()
     var dpkt: [2]u8 = [9, 8]
     for _ in 0..30 {
-        try dcli.Send(dio, dpkt[..], dsa)
+        try dcli.Send(dio, &dpkt, dsa)
     }
     sd.Run()
     var dup_count := 0
     var drbuf: [8]u8 = [0; 8]
     for {
-        if got := try dss.TryRecv(dio, mut drbuf[..]) {
+        if got := try dss.TryRecv(dio, mut drbuf) {
             _ = got
             dup_count += 1
         } else {
@@ -198,9 +198,9 @@ RateCheck(a: &Arena): net.Error!void {
     rsa := net.ParseAddr(IoFmtLo(mut rab, rsrv.Port())).Must()
     var big: [512]u8 = [7; 512]
     rt0 := time.Now(rio)
-    try rcli.Send(rio, big[..], rsa)
+    try rcli.Send(rio, &big, rsa)
     var rbig: [512]u8 = [0; 512]
-    (n: rn, peer: _) := try rsrv.Recv(rio, mut rbig[..])
+    (n: rn, peer: _) := try rsrv.Recv(rio, mut rbig)
     Assert(rn == 512)
     Assert(time.Now(rio).Since(rt0).Nanos() >= 500_000_000)
 }
@@ -233,17 +233,17 @@ test "SIM-NetFaults Blackhole drops while enabled and delivers once cleared" (sy
     s.Blackhole(ss.Port(), true)
     var pkt: [3]u8 = [1, 2, 3]
     for _ in 0..5 {
-        try cli.Send(io, pkt[..], sa)
+        try cli.Send(io, &pkt, sa)
     }
     s.Run()
     var rbuf: [8]u8 = [0; 8]
-    Assert((try ss.TryRecv(io, mut rbuf[..])).IsNone())
+    Assert((try ss.TryRecv(io, mut rbuf)).IsNone())
 
     s.Blackhole(ss.Port(), false)
     var good: [3]u8 = [4, 5, 6]
-    try cli.Send(io, good[..], sa)
+    try cli.Send(io, &good, sa)
     s.Run()
-    got := try ss.TryRecv(io, mut rbuf[..])
+    got := try ss.TryRecv(io, mut rbuf)
     Assert(got.IsSome())
     (n: n, peer: _) := got.Must()
     Assert(n == 3 && rbuf[0] == 4 && rbuf[2] == 6)
@@ -254,7 +254,7 @@ StreamBufferWriter(c: &net.Conn, io: Io, done: &raw.Atomic[u32]) {
     for i in 0..256 {
         payload[i] = Trunc[u8](i)
     }
-    c.WriteAll(io, payload[..]) else {
+    c.WriteAll(io, &payload) else {
         return
     }
     done.Store(1)
@@ -292,7 +292,7 @@ test "SIM-NetFaults stream_buffer backpressure blocks writer until reader drains
         var rbuf: [64]u8 = [0; 64]
         var total := 0
         for total < 256 {
-            n := try srv.Read(io, mut rbuf[..])
+            n := try srv.Read(io, mut rbuf)
             if n == 0 {
                 break
             }
@@ -321,13 +321,13 @@ test "SIM-NetFaults Rebind moves UDP port and delivers replies to new port" (sys
 
     s.Rebind(old_port)
     var msg: [4]u8 = [31, 32, 33, 34]
-    try a.Send(io, msg[..], ba)
+    try a.Send(io, &msg, ba)
     var buf: [16]u8 = [0; 16]
-    (n: n1, peer: new_peer) := try b.Recv(io, mut buf[..])
+    (n: n1, peer: new_peer) := try b.Recv(io, mut buf)
     Assert(n1 == 4 && buf[0] == 31 && int(new_peer.port) != old_port)
 
     var rep: [2]u8 = [77, 88]
-    try b.Send(io, rep[..], new_peer)
-    (n: n2, peer: rpeer) := try a.Recv(io, mut buf[..])
+    try b.Send(io, &rep, new_peer)
+    (n: n2, peer: rpeer) := try a.Recv(io, mut buf)
     Assert(n2 == 2 && buf[0] == 77 && buf[1] == 88 && rpeer.port == ba.port)
 }

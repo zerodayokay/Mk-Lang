@@ -203,7 +203,7 @@ test "ServeOn with TLS ALPN h2 serves HTTP/2, lowercases headers, joins cookies,
                 H2SrvField(name: "cookie", value: "a=1"),
                 H2SrvField(name: "cookie", value: "b=2"),
             ]
-            s := cli_box.Ref().TryOpen(sys.io, &p, hs[..], true).Must().Must()
+            s := cli_box.Ref().TryOpen(sys.io, &p, &hs, true).Must().Must()
             var a := Arena.New(sys.heap).Must()
             defer a.Free()
             res := cli_box.Ref().Head(&a, sys.io, s).Must()
@@ -337,7 +337,7 @@ test "ServeOn with h2c=true handles cleartext HTTP/2 and answers 18-byte HTTP/1.
             cs.go H2CliWriterTask(sys.io, cli_box.Ref())
             p := fields.Pseudo(method: "GET", scheme: "http", authority: "localhost", path: "/h2c")
             var empty: [0]H2SrvField = []
-            s := cli_box.Ref().TryOpen(sys.io, &p, empty[..], true).Must().Must()
+            s := cli_box.Ref().TryOpen(sys.io, &p, &empty, true).Must().Must()
             var a := Arena.New(sys.heap).Must()
             defer a.Free()
             res := cli_box.Ref().Head(&a, sys.io, s).Must()
@@ -426,7 +426,7 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
 
             // 1) Multi-chunk Flush + Writer remainder.
             p1 := fields.Pseudo(method: "GET", scheme: "http", authority: "localhost", path: "/flush")
-            s1 := cli_box.Ref().TryOpen(sys.io, &p1, empty[..], true).Must().Must()
+            s1 := cli_box.Ref().TryOpen(sys.io, &p1, &empty, true).Must().Must()
             r1 := cli_box.Ref().Head(&a, sys.io, s1).Must()
             Assert(r1.status == 200)
             var b1: [64]u8 = [0; 64]
@@ -441,21 +441,21 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
 
             // 2) Pre-flush handler failure maps to 500; /badstatus Status(150) maps to 150 -> 500.
             p2 := fields.Pseudo(method: "GET", scheme: "http", authority: "localhost", path: "/err")
-            s2 := cli_box.Ref().TryOpen(sys.io, &p2, empty[..], true).Must().Must()
+            s2 := cli_box.Ref().TryOpen(sys.io, &p2, &empty, true).Must().Must()
             a.Reset()
             r2 := cli_box.Ref().Head(&a, sys.io, s2).Must()
             Assert(r2.status == 500)
             cli_box.Ref().Release(s2)
 
             p2b := fields.Pseudo(method: "GET", scheme: "http", authority: "localhost", path: "/badcode")
-            s2b := cli_box.Ref().TryOpen(sys.io, &p2b, empty[..], true).Must().Must()
+            s2b := cli_box.Ref().TryOpen(sys.io, &p2b, &empty, true).Must().Must()
             a.Reset()
             r2b := cli_box.Ref().Head(&a, sys.io, s2b).Must()
             Assert(r2b.status == 500)
             cli_box.Ref().Release(s2b)
 
             p2c := fields.Pseudo(method: "GET", scheme: "http", authority: "localhost", path: "/badstatus")
-            s2c := cli_box.Ref().TryOpen(sys.io, &p2c, empty[..], true).Must().Must()
+            s2c := cli_box.Ref().TryOpen(sys.io, &p2c, &empty, true).Must().Must()
             a.Reset()
             _ = cli_box.Ref().Head(&a, sys.io, s2c) else {}
             cli_box.Ref().Release(s2c)
@@ -463,7 +463,7 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
             // 3) Post-flush handler failure resets stream (Cancel).
             mode.Store(1)
             p3 := fields.Pseudo(method: "GET", scheme: "http", authority: "localhost", path: "/err")
-            s3 := cli_box.Ref().TryOpen(sys.io, &p3, empty[..], true).Must().Must()
+            s3 := cli_box.Ref().TryOpen(sys.io, &p3, &empty, true).Must().Must()
             a.Reset()
             var saw_reset := false
             var got_h3 := false
@@ -479,7 +479,7 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
             if got_h3 {
                 var b3: [32]u8 = [0; 32]
                 for {
-                    n := cli_box.Ref().Read(sys.io, s3, mut b3[..]) else {
+                    n := cli_box.Ref().Read(sys.io, s3, mut b3) else {
                         saw_reset = true
                         break
                     }
@@ -492,7 +492,7 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
             // 4) Expect: 100-continue + POST body.
             p5 := fields.Pseudo(method: "POST", scheme: "http", authority: "localhost", path: "/100")
             var h5: [1]H2SrvField = [H2SrvField(name: "expect", value: "100-continue")]
-            s5 := cli_box.Ref().TryOpen(sys.io, &p5, h5[..], false).Must().Must()
+            s5 := cli_box.Ref().TryOpen(sys.io, &p5, &h5, false).Must().Must()
             cli_box.Ref().Send(sys.io, s5, "payload".AsBytes(), true).Must()
             a.Reset()
             r5 := cli_box.Ref().Head(&a, sys.io, s5).Must()
@@ -519,11 +519,11 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
         var enc := fields.Encoder.New(sys.heap.Alloc(), 4096, false).Must()
         defer enc.Free(sys.heap.Alloc())
         var hp_buf: [128]u8 = [0; 128]
-        var ho := enc.Start(mut hp_buf[..]).Must()
+        var ho := enc.Start(mut hp_buf).Must()
         ho += enc.Write(mut hp_buf[ho..], ":method".AsBytes(), "CONNECT".AsBytes(), fields.Mode.NoIndex).Must()
         ho += enc.Write(mut hp_buf[ho..], ":authority".AsBytes(), "example.com:443".AsBytes(), fields.Mode.NoIndex).Must()
         var wire: [256]u8 = [0; 256]
-        (mut wire[0..24]).CopyFrom(h2.Preface[..])
+        (mut wire[0..24]).CopyFrom(&h2.Preface)
         wire[27] = 4 // SETTINGS len=0
         wire[33] = Trunc[u8]((ho >> 16) & 0xff)
         wire[34] = Trunc[u8]((ho >> 8) & 0xff)
@@ -570,13 +570,13 @@ Idle1000Worker(io: Io, addr: str, ready: &Mutex[int], failed: &raw.Atomic[int], 
     defer c.Close()
     var intro: [42]u8 = [0; 42]
     // 24-byte preface + 9-byte empty SETTINGS + 9-byte SETTINGS ACK.
-    (mut intro[0..24]).CopyFrom(h2.Preface[..])
+    (mut intro[0..24]).CopyFrom(&h2.Preface)
     // intro[24..33]: len=0, type=4(SETTINGS), flags=0, sid=0 -> already zeroed except type.
     intro[27] = 4
     // intro[33..42]: len=0, type=4(SETTINGS), flags=1(ACK), sid=0.
     intro[36] = 4
     intro[37] = 1
-    c.WriteAll(io, intro[..]) else {
+    c.WriteAll(io, &intro) else {
         _ = failed.Add(1)
         return
     }

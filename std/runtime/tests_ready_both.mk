@@ -29,7 +29,7 @@ RbWait(io: Io, fd: uint, events: u32, got: &atomic.Atomic[i64], lost: &atomic.At
 RbWrite(io: Io, wh: uint) {
     io.Sleep(core.DurationOf(2_000_000)) else {}
     var b: [1]u8 = [0x41]
-    _ = core.IoWrite(io, wh, b[..], -1)
+    _ = core.IoWrite(io, wh, &b, -1)
 }
 
 // RbRounds runs rounds rounds of both waiters for ReadyRead | ReadyWrite
@@ -60,7 +60,7 @@ RbRounds(env: &System, rounds: int, both: int, reads: int) {
         Assert(lost.Load(atomic.SeqCst) == 0)
         Assert(got.Load(atomic.SeqCst) == i64(both + reads))
         var buf: [1]u8 = [0]
-        r := core.IoRead(env.io, rh, mut buf[..], -1)
+        r := core.IoRead(env.io, rh, mut buf, -1)
         Assert(r.err == core.SysErr.None && r.value == 1 && buf[0] == 0x41)
     }
     rt.Abandon(rh)

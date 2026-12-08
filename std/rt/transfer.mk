@@ -56,7 +56,7 @@ export SockWriteVectored(io: Io, h: uint, bufs: [][]u8, start_buf: int, start_of
     }
     var a := CallOf(core.IoOpWriteVectored, core.IoRouteSendV, h, UnsupportedCallJob)
     unsafe "iov lives on this stack frame until Run returns" {
-        a.p = raw.PtrCast[u64, u8](raw.Data(iov[..]))
+        a.p = raw.PtrCast[u64, u8](raw.Data(&iov))
     }
     a.pn = n
     return Run(io, mut a)

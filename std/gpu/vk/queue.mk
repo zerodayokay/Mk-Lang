@@ -410,7 +410,7 @@ export Device.SubmitStream(
             if wait_count < stack_waits.Len() {
                 stack_waits[wait_count] = wait
             } else {
-                if wait_count == stack_waits.Len() { try heap_waits.Extend(a, stack_waits[..]) }
+                if wait_count == stack_waits.Len() { try heap_waits.Extend(a, &stack_waits) }
                 try heap_waits.Push(a, wait)
             }
             wait_count += 1
@@ -453,7 +453,7 @@ export Device.FlushPreSubmit(mut self, serial: u64): Error!void {
     var empty_chunks: [0]StreamChunk = []
     var empty_bars: [0]BarrierCmd = []
     var empty_lbls: [0]u8 = []
-    try self.SubmitStream(serial, empty_chunks[..], empty_bars[..], empty_lbls[..])
+    try self.SubmitStream(serial, &empty_chunks, &empty_bars, &empty_lbls)
 }
 
 SubmitReadbackTexture(

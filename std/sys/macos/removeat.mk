@@ -57,13 +57,13 @@ export NameAt(name: []u8, dir: bool): bool {
 export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
     _ = held
     var c: [1024]u8 = [0; 1024]
-    if !NameAt(name, dir != 0) || !FsCBytes(name, mut c[..]) {
+    if !NameAt(name, dir != 0) || !FsCBytes(name, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     base := if dir == 0 { FsAtFdcwd } else { Trunc[i32](dir) }
     var fd: i32 = -1
     unsafe "c is NUL-terminated" {
-        fd = openat(base, raw.Data(c[..]), ORdOnly | ODirectory | ONoFollow | OCloExec)
+        fd = openat(base, raw.Data(&c), ORdOnly | ODirectory | ONoFollow | OCloExec)
     }
     if fd < 0 {
         e := Errno()
@@ -91,14 +91,14 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
 /// nothing.
 export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !NameAt(name, dir != 0) || !FsCBytes(name, mut c[..]) {
+    if !NameAt(name, dir != 0) || !FsCBytes(name, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     base := if dir == 0 { FsAtFdcwd } else { Trunc[i32](dir) }
     flags := if is_dir { FsAtRemoveDir } else { 0 }
     var r: i32 = 0
     unsafe "c is NUL-terminated" {
-        r = unlinkat(base, raw.Data(c[..]), flags)
+        r = unlinkat(base, raw.Data(&c), flags)
     }
     if r == 0 {
         if dir != 0 && held.Len() >= DirBlockBytes {
@@ -119,7 +119,7 @@ export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
         var sb: [18]u64 = [0; 18]
         var s: i32 = -1
         unsafe "c is NUL-terminated" {
-            s = FsStatAt(base, raw.Data(c[..]), FsAtSymlinkNoFollow, mut sb)
+            s = FsStatAt(base, raw.Data(&c), FsAtSymlinkNoFollow, mut sb)
         }
         if s == 0 && (StatMode(&sb) & 0o170000) == 0o040000 {
             return OsResult(value: 0, err: core.SysErr.IsDirectory, os: 21)

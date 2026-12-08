@@ -59,7 +59,7 @@ CPath(s: str, buf: mut []u8): bool {
 // StatFd fills st (struct stat) for h; the libSystem result, 0 or -1.
 StatFd(h: uint, st: mut [18]u64): i32 {
     unsafe "st holds 144 bytes, a struct stat" {
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut st[..]))
+        p := raw.PtrCast[u64, u8](raw.DataMut(st))
         return if Target.arch == Arch.Arm64 { fstat(Trunc[i32](h), p) } else { fstat64(Trunc[i32](h), p) }
     }
 }
@@ -68,7 +68,7 @@ StatFd(h: uint, st: mut [18]u64): i32 {
 PathStat(c: []u8, nofollow: bool, st: mut [18]u64): i32 {
     unsafe "c is NUL-terminated and st holds 144 bytes" {
         path := raw.Data(c)
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut st[..]))
+        p := raw.PtrCast[u64, u8](raw.DataMut(st))
         if Target.arch == Arch.Arm64 {
             return if nofollow { lstat(path, p) } else { stat(path, p) }
         }
@@ -300,10 +300,10 @@ OpenPath(c: []u8, flags: i32, perm: i32): OsResult {
 /// buffer).
 export OpenFile(path: str, mode: u32, async: bool): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(path, mut c[..]) {
+    if !CPath(path, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
-    return OpenPath(c[..], OpenFlags(mode), OpenPerm(mode))
+    return OpenPath(&c, OpenFlags(mode), OpenPerm(mode))
 }
 
 /// Close closes h. Darwin releases the descriptor even when close reports
@@ -377,7 +377,7 @@ const FWrlck: u64 = 3
 LockOp(h: uint, cmd: i32, kind: u64, off: i64, n: i64): i32 {
     var fl: [3]u64 = [Cast[u64](off), Cast[u64](n), kind << 32]
     unsafe "fl is a struct flock, passed as fcntl's pointer argument" {
-        return fcntl(Trunc[i32](h), cmd, raw.PtrCast[u64, u8](raw.DataMut(mut fl[..])))
+        return fcntl(Trunc[i32](h), cmd, raw.PtrCast[u64, u8](raw.DataMut(mut fl)))
     }
 }
 
@@ -425,11 +425,11 @@ export SyncFile(h: uint): OsResult {
 export Rename(src: str, dst: str): OsResult {
     var a: [1024]u8 = [0; 1024]
     var b: [1024]u8 = [0; 1024]
-    if !CPath(src, mut a[..]) || !CPath(dst, mut b[..]) {
+    if !CPath(src, mut a) || !CPath(dst, mut b) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "a and b are NUL-terminated copies of the paths in this frame" {
-        if lc.RenamePath(raw.Data(a[..]), raw.Data(b[..])) != 0 {
+        if lc.RenamePath(raw.Data(&a), raw.Data(&b)) != 0 {
             return Fail(Errno())
         }
     }
@@ -442,11 +442,11 @@ export Rename(src: str, dst: str): OsResult {
 /// buffer).
 export Remove(p: str): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c[..]) {
+    if !CPath(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "c is a NUL-terminated copy of the path in this frame" {
-        path := raw.Data(c[..])
+        path := raw.Data(&c)
         if unlink(path) == 0 {
             return Ok(0)
         }

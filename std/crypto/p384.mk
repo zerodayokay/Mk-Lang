@@ -36,13 +36,13 @@ EcP384Valid(b: []u8): bool {
 export EcP384Secret.Generate(io: Io): Canceled|Error!EcP384Secret {
     var b: [P384ScalarBytes]u8 = [0; P384ScalarBytes]
     for true {
-        try Random(io, mut b[..])
-        if EcP384Valid(b[..]) {
+        try Random(io, mut b)
+        if EcP384Valid(&b) {
             break
         }
     }
     s := EcP384Secret(d: b)
-    Wipe(mut b[..])
+    Wipe(mut b)
     return s
 }
 
@@ -69,11 +69,11 @@ export EcP384Secret.Public(&self, out: mut []u8): Error!int {
     if out.Len() < P384PublicBytes {
         fail BadLength
     }
-    if !EcP384Valid(self.d[..]) {
+    if !EcP384Valid(&self.d) {
         fail BadKey
     }
     g := P384Generator
-    p := P384PtMul(&g, self.d[..])
+    p := P384PtMul(&g, &self.d)
     if !P384PtBytes(&p, mut out[0..P384PublicBytes]) {
         fail BadKey
     }
@@ -83,7 +83,7 @@ export EcP384Secret.Public(&self, out: mut []u8): Error!int {
 /// Clears the secret scalar with Wipe, rendering the secret unusable (BadKey).
 /// Cannot fail. O(1); allocates nothing.
 export EcP384Secret.Wipe(mut self) {
-    Wipe(mut self.d[..])
+    Wipe(mut self.d)
 }
 
 /// Writes the P-384 ECDH shared secret (the 48-byte big-endian x coordinate of
@@ -99,16 +99,16 @@ export EcdhP384(secret: &EcP384Secret, peer: []u8, out: mut []u8): Error!void {
     q := P384PtFromBytes(peer) else {
         fail BadKey
     }
-    if !EcP384Valid(secret.d[..]) {
+    if !EcP384Valid(&secret.d) {
         fail BadKey
     }
-    p := P384PtMul(&q, secret.d[..])
+    p := P384PtMul(&q, &secret.d)
     var x: [48]u8 = [0; 48]
-    if !P384PtXBytes(&p, mut x[..]) {
+    if !P384PtXBytes(&p, mut x) {
         fail BadKey
     }
-    (mut out[..]).CopyFrom(x[..])
-    Wipe(mut x[..])
+    (mut out[..]).CopyFrom(&x)
+    Wipe(mut x)
 }
 
 // DrbgNext48 draws 48 bytes from RFC 6979 HMAC_DRBG (step h.2 looping when
@@ -119,17 +119,17 @@ DrbgNext48(g: mut Drbg, out: mut [48]u8) {
     var zero: [1]u8 = [0]
     var done := 0
     for done < 48 {
-        DrbgMac(g.h, g.k[0..n], g.v[0..n], zero[0..0], zero[0..0], zero[0..0], mut t[..])
+        DrbgMac(g.h, g.k[0..n], g.v[0..n], zero[0..0], zero[0..0], zero[0..0], mut t)
         (mut g.v[0..n]).CopyFrom(t[0..n])
         take := if 48 - done < n { 48 - done } else { n }
         (mut out[done..done + take]).CopyFrom(t[0..take])
         done += take
     }
-    DrbgMac(g.h, g.k[0..n], g.v[0..n], zero[..], zero[0..0], zero[0..0], mut t[..])
+    DrbgMac(g.h, g.k[0..n], g.v[0..n], &zero, zero[0..0], zero[0..0], mut t)
     (mut g.k[0..n]).CopyFrom(t[0..n])
-    DrbgMac(g.h, g.k[0..n], g.v[0..n], zero[0..0], zero[0..0], zero[0..0], mut t[..])
+    DrbgMac(g.h, g.k[0..n], g.v[0..n], zero[0..0], zero[0..0], zero[0..0], mut t)
     (mut g.v[0..n]).CopyFrom(t[0..n])
-    Wipe(mut t[..])
+    Wipe(mut t)
 }
 
 /// Writes the P-384 ECDSA signature (FIPS 186-5) of digest under secret in
@@ -143,7 +143,7 @@ export EcdsaP384Sign(secret: &EcP384Secret, digest: []u8, format: SigFormat, out
     if digest.Len() == 0 {
         fail BadLength
     }
-    d := P384nDecode(secret.d[..]) else {
+    d := P384nDecode(&secret.d) else {
         fail BadKey
     }
     if P384nIsZero(&d) == 1 {
@@ -151,24 +151,24 @@ export EcdsaP384Sign(secret: &EcP384Secret, digest: []u8, format: SigFormat, out
     }
     e := P384nDigest(digest)
     var m: [48]u8 = [0; 48]
-    P384nEncode(&e, mut m[..])
-    var g := Drbg.New(NonceHash(digest.Len()), secret.d[..], m[..])
+    P384nEncode(&e, mut m)
+    var g := Drbg.New(NonceHash(digest.Len()), &secret.d, &m)
     var kb: [48]u8 = [0; 48]
     var r: [6]u64 = [0; 6]
     var s: [6]u64 = [0; 6]
     base := P384Generator
     for true {
         DrbgNext48(mut g, mut kb)
-        k := P384nDecode(kb[..]) else {
+        k := P384nDecode(&kb) else {
             continue
         }
         if P384nIsZero(&k) == 1 {
             continue
         }
-        rp := P384PtMul(&base, kb[..])
+        rp := P384PtMul(&base, &kb)
         var x: [48]u8 = [0; 48]
-        _ = P384PtXBytes(&rp, mut x[..])
-        r = P384nReduce(x[..])
+        _ = P384PtXBytes(&rp, mut x)
+        r = P384nReduce(&x)
         ki := P384nInvert(&k)
         var t := P384nMul(&r, &d)
         t = P384nAdd(&t, &e)
@@ -177,14 +177,14 @@ export EcdsaP384Sign(secret: &EcP384Secret, digest: []u8, format: SigFormat, out
             break
         }
     }
-    Wipe(mut kb[..])
-    Wipe(mut g.k[..])
-    Wipe(mut g.v[..])
+    Wipe(mut kb)
+    Wipe(mut g.k)
+    Wipe(mut g.v)
     var rb: [48]u8 = [0; 48]
     var sb: [48]u8 = [0; 48]
-    P384nEncode(&r, mut rb[..])
-    P384nEncode(&s, mut sb[..])
-    return try SigEncode(format, rb[..], sb[..], mut out[..])
+    P384nEncode(&r, mut rb)
+    P384nEncode(&s, mut sb)
+    return try SigEncode(format, &rb, &sb, mut out[..])
 }
 
 /// Reports whether sig, in format, is a valid P-384 ECDSA signature of digest

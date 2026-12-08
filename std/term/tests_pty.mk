@@ -36,7 +36,7 @@ TmMs(n: i64): core.Duration {
 TmLineMode(io: Io, h: uint, out: uint, failed: &raw.Atomic[u32]) {
     var old: [64]u8 = [0; 64]
     var none_: [0]u8 = []
-    if rt.TermMode(io, h, out, core.IoTermNoEcho, none_[..], mut old[..]).err != core.SysErr.None {
+    if rt.TermMode(io, h, out, core.IoTermNoEcho, &none_, mut old).err != core.SysErr.None {
         failed.Store(1)
     }
 }
@@ -114,7 +114,7 @@ TmChild(sys: &System): never {
         // opens the terminal itself and reads the keys (mode "keys").
         var a: [4]str = [sys.args[0], sys.args[1], "sized", path]
         var c := proc.DefaultCommand
-        c.args = a[..]
+        c.args = &a
         c.stdin = proc.Stdio.Pipe
         c.stdout = proc.Stdio.Null
         c.stderr = proc.Stdio.Null
@@ -199,7 +199,7 @@ TmChild(sys: &System): never {
         TmModeCancelChild(sys, t, path)
     }
     var buf: [256]u8 = [0; 256]
-    var w := t.Writer(io, mut buf[..])
+    var w := t.Writer(io, mut buf)
     BracketedPaste(mut w, true) else { proc.Exit(72) }
     if mode == "mouse" || mode == "mpanic" || mode == "mexit" || mode == "monly" || mode == "mrestore" || mode == "hang" {
         MouseCapture(mut w, true) else { proc.Exit(72) }
@@ -410,7 +410,7 @@ TmChild(sys: &System): never {
             // With no mode saved, Restore still turns capture off and drops
             // the mouse-only record.
             var again: [64]u8 = [0; 64]
-            var w2 := t.Writer(io, mut again[..])
+            var w2 := t.Writer(io, mut again)
             MouseCapture(mut w2, true) else { proc.Exit(72) }
             w2.Flush() else { proc.Exit(72) }
             if !t.mouse || t.reg < 0 {
@@ -430,7 +430,7 @@ TmChild(sys: &System): never {
             // where the block looks for the off sequence.
             t.Restore(io) else { proc.Exit(84) }
             var again: [64]u8 = [0; 64]
-            var w2 := t.Writer(io, mut again[..])
+            var w2 := t.Writer(io, mut again)
             MouseCapture(mut w2, true) else { proc.Exit(72) }
             w2.Str("again\r\n") else { proc.Exit(72) }
             w2.Flush() else { proc.Exit(72) }
@@ -471,13 +471,13 @@ TmProbe(sys: &System, path: str): never {
     }
     var old: [64]u8 = [0; 64]
     var none_: [0]u8 = []
-    r := rt.TermMode(io, h[0], h[1], core.IoTermRaw, none_[..], mut old[..])
+    r := rt.TermMode(io, h[0], h[1], core.IoTermRaw, &none_, mut old)
     if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 {
         proc.Exit(61)
     }
     n := Trunc[int](r.value)
     var back: [64]u8 = [0; 64]
-    _ = rt.TermMode(io, h[0], h[1], core.IoTermSaved, old[0..n], mut back[..])
+    _ = rt.TermMode(io, h[0], h[1], core.IoTermSaved, old[0..n], mut back)
     var hex := Text.New(sys.arena)
     digits := "0123456789abcdef".AsBytes()
     for i in 0..n {
@@ -539,7 +539,7 @@ TmDrain(io: Io, p: &proc.Pty, ready: &raw.Atomic[u32]) {
     var tail: [16]u8 = [0; 16]
     var keep := 0
     for {
-        n := p.Read(io, mut b[..]) else {
+        n := p.Read(io, mut b) else {
             return
         }
         if n == 0 {
@@ -602,13 +602,13 @@ TmRun(sys: &System, mode: str, keys: []str, resize_at: int): (code: int, text: s
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)
@@ -695,7 +695,7 @@ TmModeAfter(sys: &System, mode: str): (before: str, after: str, code: int) from 
     // default mode and before == after shows nothing about the restore.
     var a: [4]str = [sys.args[0], sys.args[1], "hold", "unused"]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     if Target.os == core.Os.Windows {
         c.terminal = some(&p)
     }
@@ -731,12 +731,12 @@ TmOnPtyEnv(sys: &System, p: &proc.Pty, mode: str, env: proc.Env): (code: int, te
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.env = env
     c.terminal = some(p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
@@ -773,7 +773,7 @@ TmDrainOff(io: Io, p: &proc.Pty, mark: str, seen: &raw.Atomic[u32]) {
     var tail: [32]u8 = [0; 32]
     var keep := 0
     for {
-        n := p.Read(io, mut b[..]) else {
+        n := p.Read(io, mut b) else {
             return
         }
         if n == 0 {
@@ -823,12 +823,12 @@ TmMouseAfter(sys: &System, mode: str, mark: str, want: u32): (before: str, after
     before := TmOnPty(sys, &p, "probe")
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)
@@ -859,7 +859,7 @@ test "Term on a pseudo-terminal: keys, a cursor key, a paste, non-ASCII keys wit
         TmChild(sys)
     }
     var keys: [8]str = ["a", "\x03", "\x1b", "\x1b[A", "\x1b[200~xyz\x1b[201~", "\u{e9}", "\u{1F600}", "q"]
-    (code, text) := TmRun(sys, "keys", keys[..], 7)
+    (code, text) := TmRun(sys, "keys", &keys, 7)
     Assert(code == 0)
     Assert(TmSame(sys, text, "key Char a\nkey Char c+c\nkey Escape\nkey Up\npaste xyz\nkey Char \u{e9}\nkey Char \u{1F600}\nresize 100 30\nkey Char q\n"))
 }
@@ -878,7 +878,7 @@ test "Term.Read cut again and again by a 3 ms deadline loses no key, no sequence
         TmChild(sys)
     }
     var keys: [5]str = ["a", "\x1b[1;5C", "\x1b[200~p\u{e9}\x1b[201~", "\x1b", "q"]
-    (code, text) := TmRun(sys, "cancel", keys[..], -1)
+    (code, text) := TmRun(sys, "cancel", &keys, -1)
     Assert(code == 0)
     Assert(TmSame(sys, text, "key Char a\nkey Right+c\npaste p\u{e9}\nkey Escape\nkey Char q\ncancels true\n"))
 }
@@ -888,7 +888,7 @@ test "Term.ReadSecret reads a line with Backspace and a paste, echoes nothing, a
         TmChild(sys)
     }
     var keys: [3]str = ["pa\x7fs", "\x1b[200~s\u{e9}\x1b[201~", "\r"]
-    (code, text) := TmRun(sys, "secret", keys[..], -1)
+    (code, text) := TmRun(sys, "secret", &keys, -1)
     Assert(code == 0)
     Assert(TmSame(sys, text, "secret pss\u{e9} raw true\n"))
 }
@@ -900,7 +900,7 @@ test "Term.ReadSecret cut by deadlines keeps what was typed, and the next call g
     // "ab", then 900 ms with no key, in which 300 ms deadlines cut the
     // child's ReadSecret at least twice; then "c" and Enter.
     var keys: [4]str = ["a", "b", "", "c\r"]
-    (code, text) := TmRun(sys, "secretcut", keys[..], -1)
+    (code, text) := TmRun(sys, "secretcut", &keys, -1)
     Assert(code == 0)
     Assert(TmSame(sys, text, "secret abc cuts true\n"))
 }
@@ -993,12 +993,12 @@ test "On Linux, SIGTERM in raw mode on the alternate screen with mouse capture o
     before := TmOnPty(sys, &p, "probe")
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-hang-{tag}.txt", (dir, tag)).Must()
     var a: [4]str = [sys.args[0], sys.args[1], "hang", path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)

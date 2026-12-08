@@ -134,7 +134,7 @@ export Sha512State.Bytes(mut self, data: []u8) {
         if self.n < 128 {
             return
         }
-        Sha512Blocks(mut self.h, self.buf[..])
+        Sha512Blocks(mut self.h, &self.buf)
         self.n = 0
     }
     whole := (n - i) - (n - i) % 128
@@ -143,7 +143,7 @@ export Sha512State.Bytes(mut self, data: []u8) {
         i += whole
     }
     if i < n {
-        self.n = CopyBytes(mut self.buf[..], data[i..n])
+        self.n = CopyBytes(mut self.buf, data[i..n])
     }
 }
 
@@ -153,15 +153,15 @@ export Sha512State.Bytes(mut self, data: []u8) {
 export Sha512State.Sum(self): [64]u8 {
     var h := self.h
     var tail: [256]u8 = [0; 256]
-    _ = CopyBytes(mut tail[..], self.buf[0..self.n])
+    _ = CopyBytes(mut tail, self.buf[0..self.n])
     tail[self.n] = 0x80
     len := if self.n >= 112 { 256 } else { 128 }
-    PutBe64(mut tail[..], len - 16, self.total >> 61)
-    PutBe64(mut tail[..], len - 8, self.total << 3)
+    PutBe64(mut tail, len - 16, self.total >> 61)
+    PutBe64(mut tail, len - 8, self.total << 3)
     Sha512Blocks(mut h, tail[0..len])
     var out: [64]u8 = [0; 64]
     for k in 0..8 {
-        PutBe64(mut out[..], 8 * k, h[k])
+        PutBe64(mut out, 8 * k, h[k])
     }
     return out
 }

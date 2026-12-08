@@ -68,7 +68,7 @@ test "An IPv6 loopback stream reports [::1] at both ends" (sys: &System) {
     }
     defer l.Close()
     var b: [64]u8 = [0; 64]
-    var w := core.Capped.New(mut b[..])
+    var w := core.Capped.New(mut b)
     var ww := w.Writer()
     try Print(mut ww, "[::1]:{p}", (p: l.Port()))
     c := try Dial(sys.io, str.From(w.Bytes()).Must())
@@ -137,8 +137,8 @@ test "Conn.Shutdown(Write) of a stream's Conn ends the peer's reads" (sys: &Syst
     try conn.WriteAll(sys.io, "hi".AsBytes())
     try conn.Shutdown(sys.io, Shutdown.Write)
     var buf: [8]u8 = [0; 8]
-    Assert(try s.Read(sys.io, mut buf[..]) == 2)
-    Assert(try s.Read(sys.io, mut buf[..]) == 0)
+    Assert(try s.Read(sys.io, mut buf) == 2)
+    Assert(try s.Read(sys.io, mut buf) == 0)
     // A stream's Close only releases: a cancelled scope does not stop it.
     scope sc := sys.io.Scope() {
         sc.Cancel()
@@ -162,7 +162,7 @@ test "Shutdown in a cancelled scope is Canceled and changes nothing" (sys: &Syst
     Assert(got == "Canceled")
     try c.WriteAll(sys.io, "z".AsBytes())
     var buf: [4]u8 = [0; 4]
-    Assert(try s.Read(sys.io, mut buf[..]) == 1)
+    Assert(try s.Read(sys.io, mut buf) == 1)
 }
 
 test "ListenWith: DefaultListenOptions listens as Listen does, a no_delay listener serves its streams, and a backlog of 4 holds 4 connections before any Accept" (sys: &System) {
@@ -176,7 +176,7 @@ test "ListenWith: DefaultListenOptions listens as Listen does, a no_delay listen
     defer s.Close()
     try s.WriteAll(sys.io, "ok".AsBytes())
     var buf: [4]u8 = [0; 4]
-    Assert(try c.Read(sys.io, mut buf[..]) == 2)
+    Assert(try c.Read(sys.io, mut buf) == 2)
     d := try ListenWith(sys.io, "127.0.0.1:0", DefaultListenOptions)
     d.Close()
     // Only the lower bound: what a full queue does differs by OS.
@@ -199,7 +199,7 @@ test "ListenWith: DefaultListenOptions listens as Listen does, a no_delay listen
         defer a.Close()
         try a.WriteAll(sys.io, "k".AsBytes())
     }
-    Assert(try d1.Read(sys.io, mut buf[..]) == 1 && try d4.Read(sys.io, mut buf[..]) == 1)
+    Assert(try d1.Read(sys.io, mut buf) == 1 && try d4.Read(sys.io, mut buf) == 1)
 }
 
 test "ListenWith with reuse_addr false refuses a port still in TIME_WAIT on Linux, where the default rebinds it, Windows rebinds it, and a bad address fails as Listen's does" (sys: &System) {
@@ -221,7 +221,7 @@ test "ListenWith with reuse_addr false refuses a port still in TIME_WAIT on Linu
     // machine's socket rule.
     s.Close()
     var buf: [1]u8 = [0; 1]
-    n := c.Read(sys.io, mut buf[..]) else {
+    n := c.Read(sys.io, mut buf) else {
         c.Close()
         l.Close()
         Panic("the client's read after the server's close failed")
@@ -260,7 +260,7 @@ test "ListenWith with reuse_addr false refuses a port still in TIME_WAIT on Linu
 ConnReader(io: Io, c: &Conn, n: int, sum: mut int, got: mut int) {
     var buf: [700]u8 = [0; 700]
     for *got < n {
-        k := c.Read(io, mut buf[..]) else {
+        k := c.Read(io, mut buf) else {
             return
         }
         if k == 0 {
@@ -343,7 +343,7 @@ test "a Conn.Read cancelled while it waits returns Canceled, and the next Read g
     var got := ""
     scope sc := sys.io.Scope() {
         sc.go CancelLater(&sc, sys.io, 5_000_000)
-        _ = conn.Read(sys.io, mut buf[..]) else e {
+        _ = conn.Read(sys.io, mut buf) else e {
             got = ErrorName(e)
         }
     }
@@ -741,7 +741,7 @@ test "an accepted stream's peer is the address the accept op returned, so a clie
     // The reset has landed when a receive on the accepted socket ends.
     var buf: [8]u8 = [0; 8]
     for {
-        r := core.IoRecv(sys.io, h, mut buf[..])
+        r := core.IoRecv(sys.io, h, mut buf)
         if r.err != core.SysErr.None || r.value == 0 {
             break
         }

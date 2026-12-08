@@ -51,7 +51,7 @@ test "RT8-Oracle-Wtf8 names listed as WTF-8 reopen: stat, a directory opened ins
     var name: [256]u8 = [0; 256]
     var st := core.IoStat(kind: 0, size: 0, modified: 0)
     for {
-        r := NativeReadDir(io, d, mut name[..], mut st)
+        r := NativeReadDir(io, d, mut name, mut st)
         Assert(r.err == core.SysErr.None)
         if r.value == 0 {
             break
@@ -84,7 +84,7 @@ test "RT8-Oracle-Wtf8 names listed as WTF-8 reopen: stat, a directory opened ins
             var inner: [256]u8 = [0; 256]
             var ist := core.IoStat(kind: 0, size: 0, modified: 0)
             for {
-                q := NativeReadDir(io, ch, mut inner[..], mut ist)
+                q := NativeReadDir(io, ch, mut inner, mut ist)
                 Assert(q.err == core.SysErr.None)
                 if q.value == 0 {
                     break
@@ -128,19 +128,19 @@ test "RT8-Oracle-Calls StatEx, ReadLink, Cwd, Absolute and SetModified print wha
     }
     var b: [512]u8 = [0; 512]
     var out: [512]u8 = [0; 512]
-    r := rt.ReadLink(io, OrJoin(mut b, dir, "l"), mut out[..])
+    r := rt.ReadLink(io, OrJoin(mut b, dir, "l"), mut out)
     if r.err == core.SysErr.None {
         t := str.From(out[0..Trunc[int](r.value)]) else { "?" }
         sys.PrintErr("L {t}\n", (t: t)) else {}
     }
-    c := rt.Cwd(io, mut out[..])
+    c := rt.Cwd(io, mut out)
     Assert(c.err == core.SysErr.None && Trunc[int](c.value) < out.Len())
     cw := str.From(out[0..Trunc[int](c.value)]) else { "?" }
     sys.PrintErr("C {cw}\n", (cw: cw)) else {}
     var ins: [3]str = ["rel", ".", dir]
     for input in ins[..] {
         var o2: [512]u8 = [0; 512]
-        a := rt.Absolute(io, input.AsBytes(), mut o2[..])
+        a := rt.Absolute(io, input.AsBytes(), mut o2)
         Assert(a.err == core.SysErr.None && Trunc[int](a.value) < o2.Len())
         ab := str.From(o2[0..Trunc[int](a.value)]) else { "?" }
         sys.PrintErr("A {input} {ab}\n", (input: input, ab: ab)) else {}
@@ -170,14 +170,14 @@ test "RT8-Oracle-Zone TimeZone's biases and DST months print what Go's time.Loca
     var ys: [2]i64 = [0, y]
     for want in ys[..] {
         var tz: [432]u8 = [0; 432]
-        z := rt.TimeZone(io, want, mut tz[..])
+        z := rt.TimeZone(io, want, mut tz)
         Assert(z.err == core.SysErr.None)
         // TIME_ZONE_INFORMATION: Bias at 0, StandardDate at 68 (wMonth at
         // 70), StandardBias at 84, DaylightDate at 152 (wMonth at 154),
         // DaylightBias at 168; DYNAMIC_ adds DynamicDaylightTimeDisabled at 428.
         off := if want == 0 { tz[428] } else { 0 }
-        sys.PrintErr("Z {want} {b} {sb} {db} {sm} {dm} {off}\n", (want: want, b: OrI32(tz[..], 0),
-            sb: OrI32(tz[..], 84), db: OrI32(tz[..], 168), sm: u32(tz[70]) | (u32(tz[71]) << 8),
+        sys.PrintErr("Z {want} {b} {sb} {db} {sm} {dm} {off}\n", (want: want, b: OrI32(&tz, 0),
+            sb: OrI32(&tz, 84), db: OrI32(&tz, 168), sm: u32(tz[70]) | (u32(tz[71]) << 8),
             dm: u32(tz[154]) | (u32(tz[155]) << 8), off: off)) else {}
     }
 }
@@ -200,12 +200,12 @@ test "RT8-Oracle-Env an extended environment's child sees what Go's os/exec give
     }
     var s := CSpec(core.IoStdNull, core.IoStdPipe, core.IoStdJoin)
     s.env_mode = core.IoEnvExtend
-    r := CSh(io, "set", "env", add[..], "", mut s)
+    r := CSh(io, "set", "env", &add, "", mut s)
     Assert(r.err == core.SysErr.None)
     h := Trunc[uint](r.value)
     var chunk: [512]u8 = [0; 512]
     for {
-        q := NativeRead(io, s.pipes[1], mut chunk[..], -1)
+        q := NativeRead(io, s.pipes[1], mut chunk, -1)
         Assert(q.err == core.SysErr.None)
         if q.value == 0 {
             break
@@ -229,7 +229,7 @@ test "RT8-Oracle-ReadLink ReadLink answers a link's substitute name, never its p
     for name in names[..] {
         var b: [512]u8 = [0; 512]
         var out: [1024]u8 = [0; 1024]
-        r := rt.ReadLink(io, OrJoin(mut b, dir, name), mut out[..])
+        r := rt.ReadLink(io, OrJoin(mut b, dir, name), mut out)
         if r.err == core.SysErr.None {
             var hb: [1024]u8 = [0; 1024]
             h := OrHex(mut hb, out[0..Trunc[int](r.value)])

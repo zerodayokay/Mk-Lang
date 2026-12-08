@@ -253,7 +253,7 @@ DirKeep(fresh: mut []u8, h: uint, dir: uint, held: []u8, w: WPath) {
 TagOf(h: uint): u32 {
     var info: [1]u64 = [0; 1]
     unsafe "kernel32; info holds the 8-byte record" {
-        b := raw.PtrCast[u64, u8](raw.DataMut(mut info[..]))
+        b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
         if GetFileInformationByHandleEx(h, InfoAttributeTag, b, 8) == 0 {
             return 0
         }
@@ -282,7 +282,7 @@ TagOf(h: uint): u32 {
 /// in pages mapped for the call and given back.
 export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
-    w := AtPath(dir, held, name, mut small[..])
+    w := AtPath(dir, held, name, mut small)
     if w.err != core.SysErr.None {
         return FailWith(w.err)
     }
@@ -322,7 +322,7 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
 /// held as DirOpenAt's. O(1) system calls; the path as DirOpenAt's.
 export RemoveAt(dir: uint, held: []u8, name: []u8, is_dir: bool): OsResult {
     var small: [1024]u16 = [0; 1024]
-    w := AtPath(dir, held, name, mut small[..])
+    w := AtPath(dir, held, name, mut small)
     if w.err != core.SysErr.None {
         return FailWith(w.err)
     }
@@ -386,7 +386,7 @@ ClearReadOnly(p: *u16): bool {
         // FILE_BASIC_INFO: four times at 0, 8, 16, 24 (0: unchanged), the
         // attributes at 32.
         var basic: [5]u64 = [0; 5]
-        b := raw.PtrCast[u64, u8](raw.DataMut(mut basic[..]))
+        b := raw.PtrCast[u64, u8](raw.DataMut(mut basic))
         var ok := false
         if GetFileInformationByHandleEx(h, FileBasicInfoClass, b, 40) != 0 {
             attr := Get32(b, 32)

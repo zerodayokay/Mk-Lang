@@ -254,7 +254,7 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
         var fli := mem.Zeroed[vulkan.VkImageFormatListCreateInfo]()
         fli.s_type = vulkan.VkStructureTypeImageFormatListCreateInfo
         fli.view_format_count = fmt_cnt
-        fli.p_view_formats = raw.Data(fmt_list[..])
+        fli.p_view_formats = raw.Data(&fmt_list)
 
         var ici := mem.Zeroed[vulkan.VkImageCreateInfo]()
         ici.s_type = vulkan.VkStructureTypeImageCreateInfo

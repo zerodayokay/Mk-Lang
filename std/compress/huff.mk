@@ -213,7 +213,7 @@ FixedLitTable(): [2342]u32 {
     (mut lens[144..256]).Fill(9)
     (mut lens[256..280]).Fill(7)
     var t: [2342]u32 = [0; 2342]
-    _ = Build(mut t[..], lens[..], LitBits, WLit)
+    _ = Build(mut t, &lens, LitBits, WLit)
     return t
 }
 
@@ -221,7 +221,7 @@ FixedLitTable(): [2342]u32 {
 FixedDistTable(): [402]u32 {
     lens: [32]u8 = [5; 32]
     var t: [402]u32 = [0; 402]
-    _ = Build(mut t[..], lens[..], DistBits, WDist)
+    _ = Build(mut t, &lens, DistBits, WDist)
     return t
 }
 

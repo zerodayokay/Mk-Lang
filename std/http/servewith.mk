@@ -193,13 +193,13 @@ ServeRelayConn[C: Share, T: Send](conn: net.Conn, heap: &Heap into conn, io: Io,
     if sec := o.secure {
         if o.h2 {
             var offer: [2]str = ["h2", "http/1.1"]
-            (conn: sc, chosen) := sec.Negotiate(heap, io, conn, "", offer[..]) else {
+            (conn: sc, chosen) := sec.Negotiate(heap, io, conn, "", &offer) else {
                 conn.Abandon()
                 return
             }
             if chosen == 0 {
                 var empty_pre: [0]u8 = []
-                ServeH2(sc, heap, io, o, c, rh, ch, plain, relay, empty_pre[..], true)
+                ServeH2(sc, heap, io, o, c, rh, ch, plain, relay, &empty_pre, true)
                 return
             }
             ServeRelayOwned(sc, heap, io, o, c, rh, ch, plain, relay, true)
@@ -240,7 +240,7 @@ ServeOwned[C: Share](conn: net.Conn, heap: &Heap, io: Io, o: &ServerOptions, c: 
 ServeRelayOwned[C: Share, T: Send](conn: net.Conn, heap: &Heap, io: Io, o: &ServerOptions, c: &C, rh: &Heap into ch, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T], secure: bool) {
     cell := Mutex[?net.Conn].New(some(conn))
     var empty_pre: [0]u8 = []
-    ServeConnLoop(&cell, heap, io, o, c, rh, ch, plain, relay, empty_pre[..], secure)
+    ServeConnLoop(&cell, heap, io, o, c, rh, ch, plain, relay, &empty_pre, secure)
     CloseCell(cell.Into(), io)
 }
 
@@ -353,7 +353,7 @@ LingerConn(conn: &net.Conn, io: Io) {
         var n := 0
         scope s := io.Scope() {
             s.CancelAfter(core.DurationOf(wait))
-            n = conn.Read(io, mut buf[..]) else {
+            n = conn.Read(io, mut buf) else {
                 0
             }
         }
@@ -398,7 +398,7 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
         var p := HeadPos(s: s, scan: s, skipped: 0, hend: -1, bad: -1)
         var big := false
         for p.hend < 0 && p.bad < 0 {
-            p = HeadScan(rb[..], p, e)
+            p = HeadScan(&rb, p, e)
             if p.hend >= 0 || p.bad >= 0 {
                 break
             }

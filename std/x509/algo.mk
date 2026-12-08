@@ -73,33 +73,33 @@ SigAlgOf(der: []u8, ai: &El): Malformed!u8 {
     }
     try c.Finish()
     o := Content(der, &oe)
-    if Same(o, OidRsaSha256[..]) {
+    if Same(o, &OidRsaSha256) {
         return AlgRsaSha256
     }
-    if Same(o, OidRsaSha384[..]) {
+    if Same(o, &OidRsaSha384) {
         return AlgRsaSha384
     }
-    if Same(o, OidRsaSha512[..]) {
+    if Same(o, &OidRsaSha512) {
         return AlgRsaSha512
     }
-    if Same(o, OidEcdsaSha256[..]) {
+    if Same(o, &OidEcdsaSha256) {
         return AlgEcdsaSha256
     }
-    if Same(o, OidEcdsaSha384[..]) {
+    if Same(o, &OidEcdsaSha384) {
         return AlgEcdsaSha384
     }
-    if Same(o, OidEcdsaSha512[..]) {
+    if Same(o, &OidEcdsaSha512) {
         return AlgEcdsaSha512
     }
-    if Same(o, OidEd25519[..]) {
+    if Same(o, &OidEd25519) {
         // RFC 8410 3: the parameters MUST be absent; Go's
         // getSignatureAlgorithmFromAI makes any other form unknown.
         return if has { AlgUnknown } else { AlgEd25519 }
     }
-    if Same(o, OidRsaSha1[..]) || Same(o, OidRsaMd5[..]) || Same(o, OidRsaMd2[..]) || Same(o, OidEcdsaSha1[..]) {
+    if Same(o, &OidRsaSha1) || Same(o, &OidRsaMd5) || Same(o, &OidRsaMd2) || Same(o, &OidEcdsaSha1) {
         return AlgWeak
     }
-    if Same(o, OidRsaPss[..]) && has {
+    if Same(o, &OidRsaPss) && has {
         return try PssOf(der, &params)
     }
     return AlgUnknown
@@ -107,13 +107,13 @@ SigAlgOf(der: []u8, ai: &El): Malformed!u8 {
 
 // HashOid is 1, 2 or 3 for the OID of SHA-256, -384 or -512, else 0.
 HashOid(o: []u8): int {
-    if Same(o, OidSha256[..]) {
+    if Same(o, &OidSha256) {
         return 1
     }
-    if Same(o, OidSha384[..]) {
+    if Same(o, &OidSha384) {
         return 2
     }
-    if Same(o, OidSha512[..]) {
+    if Same(o, &OidSha512) {
         return 3
     }
     return 0
@@ -179,7 +179,7 @@ PssOf(der: []u8, p: &El): Malformed!u8 {
     gid := try gc.Want(6, false)
     gh := try gc.Next()
     try gc.Finish()
-    if !Same(Content(der, &gid), OidMgf1[..]) || HashAi(der, &gh) != h || !c.Peek(2, 2) {
+    if !Same(Content(der, &gid), &OidMgf1) || HashAi(der, &gh) != h || !c.Peek(2, 2) {
         return AlgUnknown
     }
     s0 := try c.Next()

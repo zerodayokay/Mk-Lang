@@ -228,7 +228,7 @@ FsRun(io: Io): bool {
     ok = ok && rt.StatEx(io, FsB("d"), true, mut w).err == core.SysErr.None && w.a == i64(core.IoKindDir)
     ok = ok && rt.StatEx(io, FsB("d/none"), false, mut w).err == core.SysErr.NotFound
     var bad: [2]u8 = [b'd', 0xFF]
-    ok = ok && rt.StatEx(io, bad[..], false, mut w).err == core.SysErr.Unsupported
+    ok = ok && rt.StatEx(io, &bad, false, mut w).err == core.SysErr.Unsupported
     // A directory opened inside a held one, and entries removed inside it.
     dr := rt.DirOpenAt(io, 0, FsB("d"))
     ok = ok && dr.err == core.SysErr.None
@@ -237,7 +237,7 @@ FsRun(io: Io): bool {
     var st := core.IoStat(kind: 0, size: 0, modified: 0)
     var seen := 0
     for {
-        r := core.IoReadDir(io, dh, mut name[..], mut st)
+        r := core.IoReadDir(io, dh, mut name, mut st)
         if r.err != core.SysErr.None || r.value == 0 {
             break
         }
@@ -311,7 +311,7 @@ FoRun(io: Io): bool {
     r := core.IoOpen(io, "o", base | core.IoOpenRead)
     rh := Trunc[uint](r.value)
     var b: [16]u8 = [0; 16]
-    ok = ok && core.IoRead(io, rh, mut b[..], 0).value == 7 && b[0] == b'h' && b[5] == b'!' && b[6] == b'?'
+    ok = ok && core.IoRead(io, rh, mut b, 0).value == 7 && b[0] == b'h' && b[5] == b'!' && b[6] == b'?'
     // A read-only handle does not write.
     ok = ok && core.IoWrite(io, rh, "x".AsBytes(), -1).err == core.SysErr.Denied
     ok = ok && core.IoClose(io, rh).err == core.SysErr.None
@@ -322,7 +322,7 @@ FoRun(io: Io): bool {
     ok = ok && core.IoClose(io, wh).err == core.SysErr.None
     t := core.IoOpen(io, "o", rw | core.IoOpenTruncate)
     th := Trunc[uint](t.value)
-    ok = ok && core.IoRead(io, th, mut b[..], 0).value == 0
+    ok = ok && core.IoRead(io, th, mut b, 0).value == 0
     ok = ok && core.IoClose(io, th).err == core.SysErr.None
     // The legacy mode 2 writes the file as it is.
     ok = ok && core.IoOpen(io, "none", 2).err == core.SysErr.NotFound
@@ -468,12 +468,12 @@ ShutdownSimTask(io: Io, out: &raw.Atomic[u32]) {
         step = 3
     } else if rt.SockShutdown(io, dh, 1).err != core.SysErr.None {
         step = 4
-    } else if ShutdownRead(io, ah, mut buf[..], 8) != 3 || buf[0] != 0x61 || buf[2] != 0x63 {
+    } else if ShutdownRead(io, ah, mut buf, 8) != 3 || buf[0] != 0x61 || buf[2] != 0x63 {
         step = 5
     } else if core.IoSend(io, ah, "xyz".AsBytes()).value != 3 {
         // The other direction still works.
         step = 6
-    } else if ShutdownRead(io, dh, mut buf[..], 3) != 3 || buf[0] != 0x78 {
+    } else if ShutdownRead(io, dh, mut buf, 3) != 3 || buf[0] != 0x78 {
         step = 7
     } else if core.IoSend(io, dh, "q".AsBytes()).err != core.SysErr.Reset {
         // A send on the shut side is Reset; a second shutdown succeeds.
@@ -483,7 +483,7 @@ ShutdownSimTask(io: Io, out: &raw.Atomic[u32]) {
     } else if rt.SockShutdown(io, ah, 0).err != core.SysErr.None {
         // Read shut: this end's receives answer 0.
         step = 10
-    } else if core.IoRecv(io, ah, mut buf[..]).value != 0 {
+    } else if core.IoRecv(io, ah, mut buf).value != 0 {
         step = 11
     } else if rt.SockShutdown(io, ah, 3).err != core.SysErr.Other {
         // An unknown how is Other; a listener is no stream.
@@ -515,7 +515,7 @@ test "under a Sim a stream's shutdown ends the peer's reads after the bytes sent
 // out when the receive ends with the end of the stream.
 ShutdownParked(io: Io, h: uint, out: &raw.Atomic[u32]) {
     var buf: [4]u8 = [0; 4]
-    r := core.IoRecv(io, h, mut buf[..])
+    r := core.IoRecv(io, h, mut buf)
     if r.err == core.SysErr.None && r.value == 0 {
         out.Store(1)
     }
@@ -590,7 +590,7 @@ test "under a Sim with main alone, a scope's cancel or deadline cuts stat, readd
         Assert(MainStatUntilCut(io, "d/f", 1) == 0)
         var name: [64]u8 = [0; 64]
         var st := core.IoStat(kind: 0, size: 0, modified: 0)
-        Assert(core.IoReadDir(io, Trunc[uint](dh.value), mut name[..], mut st).err == core.SysErr.Canceled)
+        Assert(core.IoReadDir(io, Trunc[uint](dh.value), mut name, mut st).err == core.SysErr.Canceled)
     }
     rt.Abandon(Trunc[uint](dh.value))
     // A 1 ms deadline: the stats run on the simulated disk's clock until
@@ -641,7 +641,7 @@ test "under a Sim, File.Truncate shortens and lengthens a file (zeros past the o
     Assert(o.err == core.SysErr.None)
     h := Trunc[uint](o.value)
     var big: [6000]u8 = [7; 6000]
-    Assert(core.IoWrite(io, h, big[..], 0).value == 6000)
+    Assert(core.IoWrite(io, h, &big, 0).value == 6000)
     Assert(core.IoSync(io, h).err == core.SysErr.None)
     // Shorter: 4,100 bytes, the tail of the second page gone.
     Assert(rt.FileTruncate(io, h, 4100).err == core.SysErr.None)
@@ -649,7 +649,7 @@ test "under a Sim, File.Truncate shortens and lengthens a file (zeros past the o
     // Longer again: zeros past 4,100, not the old sevens.
     Assert(rt.FileTruncate(io, h, 5000).err == core.SysErr.None)
     var buf: [8]u8 = [0; 8]
-    Assert(core.IoRead(io, h, mut buf[..], 4096).value == 8)
+    Assert(core.IoRead(io, h, mut buf, 4096).value == 8)
     Assert(buf[0] == 7 && buf[3] == 7 && buf[4] == 0 && buf[7] == 0)
     Assert(rt.FileTruncate(io, h, 5).err == core.SysErr.None && core.IoSize(io, h).value == 5)
     Assert(rt.FileTruncate(io, h, -1).err == core.SysErr.Other)
@@ -694,17 +694,17 @@ RunUdpCallOps(io: Io, a_port: u16, b_port: u16): int {
     var rbuf: [16]u8 = [0; 16]
     var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
     // Empty TryRecvFrom -> value -1, err None.
-    rt0 := task.NativeTryRecvFrom(io, ha, mut rbuf[..], mut from)
+    rt0 := task.NativeTryRecvFrom(io, ha, mut rbuf, mut from)
     if rt0.err != core.SysErr.None || rt0.value != -1 {
         rt.Abandon(ha)
         rt.Abandon(hb)
         return -4
     }
     var pkt: [3]u8 = [11, 22, 33]
-    _ = core.IoSendTo(io, hb, pkt[..], pa)
+    _ = core.IoSendTo(io, hb, &pkt, pa)
     var got := -1
     for _ in 0..200 {
-        rt1 := task.NativeTryRecvFrom(io, ha, mut rbuf[..], mut from)
+        rt1 := task.NativeTryRecvFrom(io, ha, mut rbuf, mut from)
         if rt1.err == core.SysErr.None && rt1.value == 3 {
             got = int(rbuf[0]) + int(rbuf[1]) + int(rbuf[2])
             break

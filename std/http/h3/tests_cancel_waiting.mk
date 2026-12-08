@@ -43,7 +43,7 @@ CwWaiter(io: Io, h: &Heap, ex: &Exchange, wait: int) {
         fb.Free(h.Alloc())
     } else {
         var buf: [16]u8 = [0; 16]
-        _ = ex.Read(io, mut buf[..]) else {
+        _ = ex.Read(io, mut buf) else {
             0
         }
     }
@@ -59,10 +59,10 @@ CwRescue(io: Io, peer: &net.Mux, s: &net.MuxStream, wait: int, rescued: &Mutex[b
     g.Unlock()
     if wait == WaitClientHead {
         var ok: [1](name: str, value: str) = [(name: ":status", value: "200")]
-        WriteRawHeaders(io.NoCancel(), peer, s, ok[..], false) else {}
+        WriteRawHeaders(io.NoCancel(), peer, s, &ok, false) else {}
     } else {
         var d: [3]u8 = [0x00, 0x01, 0x78]
-        peer.Write(io.NoCancel(), s, d[..], false) else {}
+        peer.Write(io.NoCancel(), s, &d, false) else {}
     }
 }
 
@@ -94,7 +94,7 @@ CwGiveUpWhileWaiting(h: &Heap, io: Io, ex: &Exchange, peer: &net.Mux, ps: &net.M
 // stopped, after giving the stop time to land.
 CwPeerWriteStopped(io: Io, peer: &net.Mux, ps: &net.MuxStream): bool {
     var d: [3]u8 = [0x00, 0x01, 0x79]
-    peer.Write(io, ps, d[..], false) else e {
+    peer.Write(io, ps, &d, false) else e {
         match e {
             net.StreamReset(code: _) { return true }
             _ { return false }
@@ -107,7 +107,7 @@ CwPeerWriteStopped(io: Io, peer: &net.Mux, ps: &net.MuxStream): bool {
 CwPeerReadReset(io: Io, peer: &net.Mux, ps: &net.MuxStream): bool {
     var buf: [64]u8 = [0; 64]
     for {
-        n := (peer.Read(io, ps, mut buf[..], true) else e {
+        n := (peer.Read(io, ps, mut buf, true) else e {
             match e {
                 net.StreamReset(code: _) { return true }
                 _ { return false }
@@ -132,7 +132,7 @@ CwClientCase(sys: &System, wait: int, give: int): Error!void {
     defer cs.Free(sys.heap.Alloc())
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     var no_kv: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, no_kv[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &no_kv, true)
     defer cex.Release(cs.Ref())
     srv := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv)
@@ -140,7 +140,7 @@ CwClientCase(sys: &System, wait: int, give: int): Error!void {
         var ok: [1](name: str, value: str) = [(name: ":status", value: "200")]
         var resp := HeapList[u8].New(a)
         defer resp.Free(a)
-        H3AppendHeaders(a, mut resp, ok[..])
+        H3AppendHeaders(a, mut resp, &ok)
         try sm.Write(sys.io, &srv, resp.Items(), false)
         h := try cex.Head(sys.arena, sys.io)
         Assert(h.status == 200)
@@ -169,9 +169,9 @@ CwServerCase(sys: &System, wait: int, give: int): Error!void {
         // One byte of a frame header: the exchange is accepted and its head
         // read then waits on the rest.
         var one: [1]u8 = [0x01]
-        try cm.Write(sys.io, &b, one[..], false)
+        try cm.Write(sys.io, &b, &one, false)
     } else {
-        try WriteRawHeaders(sys.io, &cm, &b, post[..], false)
+        try WriteRawHeaders(sys.io, &cm, &b, &post, false)
     }
     sex := try Exchange.Accept(ss.Ref(), sys.io)
     defer sex.Release(ss.Ref())
@@ -187,7 +187,7 @@ CwServerCase(sys: &System, wait: int, give: int): Error!void {
         // The send half is reset, so a later response is refused.
         var no_kv: [0]Kv = []
         var refused := false
-        sex.Respond(sys.io, 200, no_kv[..], true) else {
+        sex.Respond(sys.io, 200, &no_kv, true) else {
             refused = true
         }
         Assert(refused)

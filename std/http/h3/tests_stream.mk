@@ -88,7 +88,7 @@ test "RFC 9114 4.1: the client sends one request per stream and closes its send 
 
     p := hf.Pseudo(method: "POST", scheme: "https", authority: "example.com", path: "/up")
     var hdrs: [1]Kv = [Kv(n: "content-length", v: "5")]
-    ex := try Exchange.Open(cs.Ref(), sys.io, &p, hdrs[..], false)
+    ex := try Exchange.Open(cs.Ref(), sys.io, &p, &hdrs, false)
     defer ex.Release(cs.Ref())
     try ex.Write(sys.io, "hello".AsBytes(), true)
 
@@ -105,9 +105,9 @@ test "RFC 9114 4.1: the client sends one request per stream and closes its send 
     defer fb.Free(sys.heap.Alloc())
     try sex.RequestHead(sys.io, mut fb)
     var buf: [16]u8 = [0; 16]
-    n := try sex.Read(sys.io, mut buf[..])
+    n := try sex.Read(sys.io, mut buf)
     Assert(n == 5 && buf[0] == b'h' && buf[4] == b'o')
-    Assert((try sex.Read(sys.io, mut buf[..])) == 0)
+    Assert((try sex.Read(sys.io, mut buf)) == 0)
 }
 
 test "RFC 9114 4.1: the server closes its send side after the final response" (sys: &System) {
@@ -121,7 +121,7 @@ test "RFC 9114 4.1: the server closes its send side after the final response" (s
 
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer cex.Release(cs.Ref())
 
     sex := try Exchange.Accept(ss.Ref(), sys.io)
@@ -130,14 +130,14 @@ test "RFC 9114 4.1: the server closes its send side after the final response" (s
     defer fb.Free(sys.heap.Alloc())
     try sex.RequestHead(sys.io, mut fb)
     var rhdrs: [1]Kv = [Kv(n: "x-test", v: "ok")]
-    try sex.Respond(sys.io, 200, rhdrs[..], false)
+    try sex.Respond(sys.io, 200, &rhdrs, false)
     try sex.Write(sys.io, "pong".AsBytes(), true)
 
     h := try cex.Head(sys.arena, sys.io)
     Assert(h.status == 200 && h.headers.Len() == 1 && h.headers[0].name == "x-test" && h.headers[0].value == "ok")
     var rbuf: [16]u8 = [0; 16]
-    Assert((try cex.Read(sys.io, mut rbuf[..])) == 4)
-    Assert((try cex.Read(sys.io, mut rbuf[..])) == 0)
+    Assert((try cex.Read(sys.io, mut rbuf)) == 4)
+    Assert((try cex.Read(sys.io, mut rbuf)) == 0)
 }
 
 test "RFC 9114 4.1: a second response after the final response is a stream H3_MESSAGE_ERROR" (sys: &System) {
@@ -149,22 +149,22 @@ test "RFC 9114 4.1: a second response after the final response is a stream H3_ME
 
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer cex.Release(cs.Ref())
 
     srv_s := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv_s)
     var h1: [1](name: str, value: str) = [(name: ":status", value: "200")]
-    try WriteRawHeaders(sys.io, &sm, &srv_s, h1[..], false)
+    try WriteRawHeaders(sys.io, &sm, &srv_s, &h1, false)
     // Second HEADERS containing :status is treated as invalid trailers (H3_MESSAGE_ERROR).
     var h2: [1](name: str, value: str) = [(name: ":status", value: "200")]
-    try WriteRawHeaders(sys.io, &sm, &srv_s, h2[..], true)
+    try WriteRawHeaders(sys.io, &sm, &srv_s, &h2, true)
 
     h := try cex.Head(sys.arena, sys.io)
     Assert(h.status == 200)
     var buf: [8]u8 = [0; 8]
     var code: u64 = 0
-    _ = cex.Read(sys.io, mut buf[..]) else e {
+    _ = cex.Read(sys.io, mut buf) else e {
         match e {
             Violation(code: c, stream: strm) {
                 Assert(strm >= 0)
@@ -189,7 +189,7 @@ test "RFC 9114 4.1: DATA before any HEADERS is a connection H3_FRAME_UNEXPECTED"
     b := (try cm.Open(sys.io, false, true)).Must()
     defer cm.Release(b)
     var d: [4]u8 = [0; 4]
-    n := WriteFrameHeader(mut d[..], FrameData, 1)
+    n := WriteFrameHeader(mut d, FrameData, 1)
     d[n] = 0x41
     try cm.Write(sys.io, &b, d[0..n + 1], true)
 
@@ -210,23 +210,23 @@ test "RFC 9114 4.1: HEADERS or DATA after the trailing HEADERS is a connection H
 
         p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
         var empty: [0]Kv = []
-        cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+        cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
         defer cex.Release(cs.Ref())
 
         srv_s := (try sm.Accept(sys.io, false, true)).Must()
         defer sm.Release(srv_s)
         var h1: [1](name: str, value: str) = [(name: ":status", value: "200")]
-        try WriteRawHeaders(sys.io, &sm, &srv_s, h1[..], false)
+        try WriteRawHeaders(sys.io, &sm, &srv_s, &h1, false)
         var tr: [1](name: str, value: str) = [(name: "x-digest", value: "123")]
-        try WriteRawHeaders(sys.io, &sm, &srv_s, tr[..], false)
+        try WriteRawHeaders(sys.io, &sm, &srv_s, &tr, false)
         var f: [8]u8 = [0; 8]
-        fn_ := WriteFrameHeader(mut f[..], bad, 0)
+        fn_ := WriteFrameHeader(mut f, bad, 0)
         try sm.Write(sys.io, &srv_s, f[0..fn_], true)
 
         _ = try cex.Head(sys.arena, sys.io)
         var buf: [8]u8 = [0; 8]
         var code: u64 = 0
-        _ = cex.Read(sys.io, mut buf[..]) else e {
+        _ = cex.Read(sys.io, mut buf) else e {
             match e {
                 Violation(code: c, stream: strm) {
                     Assert(strm == -1)
@@ -252,7 +252,7 @@ test "RFC 9114 4.1: 1xx responses before the final are consumed; FIN after a 1xx
 
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer cex.Release(cs.Ref())
 
     sex := try Exchange.Accept(ss.Ref(), sys.io)
@@ -261,9 +261,9 @@ test "RFC 9114 4.1: 1xx responses before the final are consumed; FIN after a 1xx
     defer fb.Free(sys.heap.Alloc())
     try sex.RequestHead(sys.io, mut fb)
     var link_h: [1]Kv = [Kv(n: "link", v: "</a.css>; rel=preload")]
-    try sex.Respond(sys.io, 103, link_h[..], false)
-    try sex.Respond(sys.io, 100, empty[..], false)
-    try sex.Respond(sys.io, 200, empty[..], true)
+    try sex.Respond(sys.io, 103, &link_h, false)
+    try sex.Respond(sys.io, 100, &empty, false)
+    try sex.Respond(sys.io, 200, &empty, true)
 
     h := try cex.Head(sys.arena, sys.io)
     Assert(h.status == 200 && h.headers.Len() == 0)
@@ -274,12 +274,12 @@ test "RFC 9114 4.1: 1xx responses before the final are consumed; FIN after a 1xx
     defer sm2.Abandon()
     cs2 := try Session.Client(sys.heap, sys.io, &cm2, 4096)
     defer cs2.Free(sys.heap.Alloc())
-    cex2 := try Exchange.Open(cs2.Ref(), sys.io, &p, empty[..], true)
+    cex2 := try Exchange.Open(cs2.Ref(), sys.io, &p, &empty, true)
     defer cex2.Release(cs2.Ref())
     srv2 := (try sm2.Accept(sys.io, false, true)).Must()
     defer sm2.Release(srv2)
     var i103: [1](name: str, value: str) = [(name: ":status", value: "103")]
-    try WriteRawHeaders(sys.io, &sm2, &srv2, i103[..], true)
+    try WriteRawHeaders(sys.io, &sm2, &srv2, &i103, true)
     AssertHeadViolation(&cex2, sys.arena, sys.io, H3MessageError, false)
 
     // Negative: DATA after 1xx -> stream H3_MESSAGE_ERROR.
@@ -288,13 +288,13 @@ test "RFC 9114 4.1: 1xx responses before the final are consumed; FIN after a 1xx
     defer sm3.Abandon()
     cs3 := try Session.Client(sys.heap, sys.io, &cm3, 4096)
     defer cs3.Free(sys.heap.Alloc())
-    cex3 := try Exchange.Open(cs3.Ref(), sys.io, &p, empty[..], true)
+    cex3 := try Exchange.Open(cs3.Ref(), sys.io, &p, &empty, true)
     defer cex3.Release(cs3.Ref())
     srv3 := (try sm3.Accept(sys.io, false, true)).Must()
     defer sm3.Release(srv3)
-    try WriteRawHeaders(sys.io, &sm3, &srv3, i103[..], false)
+    try WriteRawHeaders(sys.io, &sm3, &srv3, &i103, false)
     var df: [8]u8 = [0; 8]
-    dn := WriteFrameHeader(mut df[..], FrameData, 1)
+    dn := WriteFrameHeader(mut df, FrameData, 1)
     df[dn] = b'x'
     try sm3.Write(sys.io, &srv3, df[0..dn + 1], true)
     AssertHeadViolation(&cex3, sys.arena, sys.io, H3MessageError, false)
@@ -312,7 +312,7 @@ test "RFC 9114 4.1: a request stream that ends before its HEADERS is a stream H3
     b := (try cm.Open(sys.io, false, true)).Must()
     defer cm.Release(b)
     var empty: [0]u8 = []
-    try cm.Write(sys.io, &b, empty[..], true)
+    try cm.Write(sys.io, &b, &empty, true)
 
     sex := try Exchange.Accept(ss.Ref(), sys.io)
     defer sex.Release(ss.Ref())
@@ -330,19 +330,19 @@ test "RFC 9114 4.1.1: a cancelled request sends RESET_STREAM and STOP_SENDING wi
 
     p := hf.Pseudo(method: "POST", scheme: "https", authority: "example.com", path: "/slow")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], false)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, false)
     defer cex.Release(cs.Ref())
 
     srv_s := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv_s)
     // Drain request HEADERS first.
     var rbuf: [64]u8 = [0; 64]
-    _ = (try sm.Read(sys.io, &srv_s, mut rbuf[..], true)).Must()
+    _ = (try sm.Read(sys.io, &srv_s, mut rbuf, true)).Must()
 
     cex.Cancel()
 
     var rd_code: u64 = 0
-    _ = sm.Read(sys.io, &srv_s, mut rbuf[..], true) else e {
+    _ = sm.Read(sys.io, &srv_s, mut rbuf, true) else e {
         match e {
             net.StreamReset(code) { rd_code = code }
             _ { Assert(false) }
@@ -373,7 +373,7 @@ test "RFC 9114 4.1.2: Content-Length unequal to the DATA total is a stream H3_ME
     // 1) Too few bytes (Content-Length: 5, DATA: 3 bytes + FIN).
     p := hf.Pseudo(method: "POST", scheme: "https", authority: "example.com", path: "/cl")
     var cl5: [1]Kv = [Kv(n: "content-length", v: "5")]
-    c1 := try Exchange.Open(cs.Ref(), sys.io, &p, cl5[..], false)
+    c1 := try Exchange.Open(cs.Ref(), sys.io, &p, &cl5, false)
     defer c1.Release(cs.Ref())
     try c1.Write(sys.io, "abc".AsBytes(), true)
 
@@ -384,9 +384,9 @@ test "RFC 9114 4.1.2: Content-Length unequal to the DATA total is a stream H3_ME
     defer fb.Free(sys.heap.Alloc())
     try s1.RequestHead(sys.io, mut fb)
     var buf: [16]u8 = [0; 16]
-    Assert((try s1.Read(sys.io, mut buf[..])) == 3)
+    Assert((try s1.Read(sys.io, mut buf)) == 3)
     var e1: u64 = 0
-    _ = s1.Read(sys.io, mut buf[..]) else e {
+    _ = s1.Read(sys.io, mut buf) else e {
         match e {
             Violation(code, stream) {
                 Assert(stream >= 0)
@@ -400,7 +400,7 @@ test "RFC 9114 4.1.2: Content-Length unequal to the DATA total is a stream H3_ME
 
     // 2) Too many bytes (Content-Length: 2, DATA: 4 bytes).
     var cl2: [1]Kv = [Kv(n: "content-length", v: "2")]
-    c2 := try Exchange.Open(cs.Ref(), sys.io, &p, cl2[..], false)
+    c2 := try Exchange.Open(cs.Ref(), sys.io, &p, &cl2, false)
     defer c2.Release(cs.Ref())
     try c2.Write(sys.io, "abcd".AsBytes(), true)
 
@@ -409,7 +409,7 @@ test "RFC 9114 4.1.2: Content-Length unequal to the DATA total is a stream H3_ME
     fb.Reset()
     try s2.RequestHead(sys.io, mut fb)
     var e2: u64 = 0
-    _ = s2.Read(sys.io, mut buf[..]) else e {
+    _ = s2.Read(sys.io, mut buf) else e {
         match e {
             Violation(code, stream) {
                 Assert(stream >= 0)
@@ -424,17 +424,17 @@ test "RFC 9114 4.1.2: Content-Length unequal to the DATA total is a stream H3_ME
     // 3) HEAD response with Content-Length: 100 and 0 DATA bytes is exempt.
     ph := hf.Pseudo(method: "HEAD", scheme: "https", authority: "example.com", path: "/head")
     var empty: [0]Kv = []
-    c3 := try Exchange.Open(cs.Ref(), sys.io, &ph, empty[..], true)
+    c3 := try Exchange.Open(cs.Ref(), sys.io, &ph, &empty, true)
     defer c3.Release(cs.Ref())
     s3 := try Exchange.Accept(ss.Ref(), sys.io)
     defer s3.Release(ss.Ref())
     fb.Reset()
     try s3.RequestHead(sys.io, mut fb)
     var cl100: [1]Kv = [Kv(n: "content-length", v: "100")]
-    try s3.Respond(sys.io, 200, cl100[..], true)
+    try s3.Respond(sys.io, 200, &cl100, true)
     h3 := try c3.Head(sys.arena, sys.io)
     Assert(h3.status == 200 && h3.content_length.Must() == 100)
-    Assert((try c3.Read(sys.io, mut buf[..])) == 0)
+    Assert((try c3.Read(sys.io, mut buf)) == 0)
 }
 
 test "RFC 9114 7.2: CANCEL_PUSH, SETTINGS, GOAWAY or MAX_PUSH_ID on a request stream is a connection H3_FRAME_UNEXPECTED" (sys: &System) {
@@ -450,7 +450,7 @@ test "RFC 9114 7.2: CANCEL_PUSH, SETTINGS, GOAWAY or MAX_PUSH_ID on a request st
         b := (try cm.Open(sys.io, false, true)).Must()
         defer cm.Release(b)
         var f: [8]u8 = [0; 8]
-        n := WriteFrameHeader(mut f[..], bad, 0)
+        n := WriteFrameHeader(mut f, bad, 0)
         try cm.Write(sys.io, &b, f[0..n], false)
 
         sex := try Exchange.Accept(ss.Ref(), sys.io)
@@ -474,7 +474,7 @@ test "RFC 9114 8: a stream error resets both halves with its code and a connecti
     b := (try cm.Open(sys.io, false, true)).Must()
     defer cm.Release(b)
     var bad_req: [1](name: str, value: str) = [(name: ":method", value: "GET")]
-    try WriteRawHeaders(sys.io, &cm, &b, bad_req[..], false)
+    try WriteRawHeaders(sys.io, &cm, &b, &bad_req, false)
 
     s0 := try Exchange.Accept(ss.Ref(), sys.io)
     var fb := hf.FieldBlock.New(sys.heap.Alloc())
@@ -484,7 +484,7 @@ test "RFC 9114 8: a stream error resets both halves with its code and a connecti
 
     var tmp: [8]u8 = [0; 8]
     var rcode: u64 = 0
-    _ = cm.Read(sys.io, &b, mut tmp[..], true) else e {
+    _ = cm.Read(sys.io, &b, mut tmp, true) else e {
         match e {
             net.StreamReset(code) { rcode = code }
             _ { Assert(false) }
@@ -496,13 +496,13 @@ test "RFC 9114 8: a stream error resets both halves with its code and a connecti
     // Connection stays up: next Exchange succeeds!
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/ok")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer cex.Release(cs.Ref())
     s1 := try Exchange.Accept(ss.Ref(), sys.io)
     onerr s1.Release(ss.Ref())
     fb.Reset()
     try s1.RequestHead(sys.io, mut fb)
-    try s1.Respond(sys.io, 204, empty[..], true)
+    try s1.Respond(sys.io, 204, &empty, true)
     s1.Release(ss.Ref())
     h := try cex.Head(sys.arena, sys.io)
     Assert(h.status == 204)
@@ -554,13 +554,13 @@ test "RFC 9114 7.2.5: PUSH_PROMISE on a request stream at a client that sent no 
 
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer cex.Release(cs.Ref())
 
     srv_s := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv_s)
     var f: [8]u8 = [0; 8]
-    n := WriteSingleIdFrame(mut f[..], FramePushPromise, 0)
+    n := WriteSingleIdFrame(mut f, FramePushPromise, 0)
     try sm.Write(sys.io, &srv_s, f[0..n], false)
 
     AssertHeadViolation(&cex, sys.arena, sys.io, H3IdError, true)
@@ -576,7 +576,7 @@ test "RFC 9114 7.2.5: PUSH_PROMISE on a request stream at a server is a connecti
     b := (try cm.Open(sys.io, false, true)).Must()
     defer cm.Release(b)
     var f: [8]u8 = [0; 8]
-    n := WriteSingleIdFrame(mut f[..], FramePushPromise, 0)
+    n := WriteSingleIdFrame(mut f, FramePushPromise, 0)
     try cm.Write(sys.io, &b, f[0..n], false)
 
     sex := try Exchange.Accept(ss.Ref(), sys.io)
@@ -599,7 +599,7 @@ test "RFC 9114 8: an unknown error code is handled as H3_NO_ERROR" (sys: &System
 
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer cex.Release(cs.Ref())
 
     srv_s := (try sm.Accept(sys.io, false, true)).Must()
@@ -631,7 +631,7 @@ test "RFC 9114 6.2: an unknown or reserved stream type gets STOP_SENDING H3_STRE
     gu := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(gu)
     var gbuf: [8]u8 = [0; 8]
-    gn := WriteVarint(mut gbuf[..], 0x21)
+    gn := WriteVarint(mut gbuf, 0x21)
     gbuf[gn] = 0xAA
     try sm.Write(sys.io, &gu, gbuf[0..gn + 1], false)
 
@@ -648,7 +648,7 @@ test "RFC 9114 6.2: an unknown or reserved stream type gets STOP_SENDING H3_STRE
     // Connection stays up: request succeeds.
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/ok")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer cex.Release(cs.Ref())
     sex := try Exchange.Accept(ss.Ref(), sys.io)
     defer sex.Release(ss.Ref())
@@ -672,12 +672,12 @@ test "RFC 9114 6.2: a unidirectional stream reset before its type is ignored" (s
     u2 := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(u2)
     var empty: [0]u8 = []
-    try sm.Write(sys.io, &u2, empty[..], true)
+    try sm.Write(sys.io, &u2, &empty, true)
     // 3) Partial 2-byte varint then reset.
     u3 := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(u3)
     var part: [1]u8 = [0x40]
-    try sm.Write(sys.io, &u3, part[..], false)
+    try sm.Write(sys.io, &u3, &part, false)
     try cs.Ref().Poll(sys.io)
     sm.Reset(&u3, H3NoError)
     try cs.Ref().Poll(sys.io)
@@ -741,11 +741,11 @@ test "reading an HTTP/3 request does not consume the next stream's incoming noti
     defer ss.Free(sys.heap.Alloc())
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     empty: [0]Kv = []
-    first := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    first := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer first.Release(cs.Ref())
     ex := try Exchange.Accept(ss.Ref(), sys.io)
     defer ex.Release(ss.Ref())
-    second := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    second := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer second.Release(cs.Ref())
     a := sys.heap.Alloc()
     var head := hf.FieldBlock.New(a)

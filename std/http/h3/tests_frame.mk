@@ -40,14 +40,14 @@ test "RFC 9114 8.1: error codes 0x0100 to 0x0110 have their registered values" {
 test "HTTP/3 varint codec and GREASE helpers" {
     var buf: [16]u8 = [0; 16]
     for v in [u64(0), u64(37), u64(63), u64(64), u64(15293), u64(16383), u64(16384), u64(494878333), u64(1073741823), u64(1073741824), MaxVarint] {
-        n := WriteVarint(mut buf[..], v)
+        n := WriteVarint(mut buf, v)
         Assert(n == VarintLen(v) && n > 0)
         dec := ReadVarint(buf[0..n], 0).Must()
         Assert(dec.v == v && dec.n == n)
         // Truncated slice must return none.
         Assert(ReadVarint(buf[0..n - 1], 0).IsNone())
     }
-    Assert(WriteVarint(mut buf[..], MaxVarint + 1) == 0)
+    Assert(WriteVarint(mut buf, MaxVarint + 1) == 0)
     Assert(IsGrease(0x21) && IsGrease(0x40) && IsGrease(GreaseId(5)) && !IsGrease(0x22) && !IsGrease(0x00))
 }
 
@@ -55,7 +55,7 @@ test "RFC 9114 7.1: a frame payload longer or shorter than its fields is a conne
     // Empty GOAWAY / CANCEL_PUSH / MAX_PUSH_ID -> H3FrameError.
     var empty: [0]u8 = []
     var got_err: u64 = 0
-    _ = ParseSingleIdPayload(empty[..]) else e {
+    _ = ParseSingleIdPayload(&empty) else e {
         got_err = e.code
         0
     }
@@ -64,7 +64,7 @@ test "RFC 9114 7.1: a frame payload longer or shorter than its fields is a conne
     // 2-byte varint missing second byte.
     var trunc: [1]u8 = [0x40]
     got_err = 0
-    _ = ParseSingleIdPayload(trunc[..]) else e {
+    _ = ParseSingleIdPayload(&trunc) else e {
         got_err = e.code
         0
     }
@@ -73,7 +73,7 @@ test "RFC 9114 7.1: a frame payload longer or shorter than its fields is a conne
     // Trailing extra byte after 1-byte varint.
     var extra: [2]u8 = [0x04, 0x00]
     got_err = 0
-    _ = ParseSingleIdPayload(extra[..]) else e {
+    _ = ParseSingleIdPayload(&extra) else e {
         got_err = e.code
         0
     }
@@ -81,7 +81,7 @@ test "RFC 9114 7.1: a frame payload longer or shorter than its fields is a conne
 
     // Exact 1-byte varint succeeds.
     var exact: [1]u8 = [0x04]
-    Assert((try ParseSingleIdPayload(exact[..])) == 4)
+    Assert((try ParseSingleIdPayload(&exact)) == 4)
 }
 
 test "RFC 9114 7.2.8: reserved and unknown frame types are skipped on every stream" (sys: &System) {
@@ -101,7 +101,7 @@ test "RFC 9114 7.2.8: reserved and unknown frame types are skipped on every stre
     // GREASE frame 0x21 (len 3: "abc"), then HEADERS (:method GET, :scheme https, :authority ex, :path /),
     // then GREASE frame 0x40 (len 2: "xy"), then DATA ("hi"), then GREASE frame 0x5f (len 1: "z") + FIN.
     var raw: [64]u8 = [0; 64]
-    var o := WriteFrameHeader(mut raw[..], 0x21, 3)
+    var o := WriteFrameHeader(mut raw, 0x21, 3)
     raw[o] = b'a'
     raw[o + 1] = b'b'
     raw[o + 2] = b'c'
@@ -111,7 +111,7 @@ test "RFC 9114 7.2.8: reserved and unknown frame types are skipped on every stre
     // :authority "ex" (0x50 0x02 'e' 'x')
     var hdr_sec: [7]u8 = [0x00, 0x00, 0xD1, 0xD7, 0xC1, 0x50, 0x02]
     o += WriteFrameHeader(mut raw[o..], FrameHeaders, 9)
-    (mut raw[o..o + 7]).CopyFrom(hdr_sec[..])
+    (mut raw[o..o + 7]).CopyFrom(&hdr_sec)
     raw[o + 7] = b'e'
     raw[o + 8] = b'x'
     o += 9
@@ -135,9 +135,9 @@ test "RFC 9114 7.2.8: reserved and unknown frame types are skipped on every stre
     defer fb.Free(sys.heap.Alloc())
     try ex.RequestHead(sys.io, mut fb)
     var body: [16]u8 = [0; 16]
-    n := try ex.Read(sys.io, mut body[..])
+    n := try ex.Read(sys.io, mut body)
     Assert(n == 2 && body[0] == b'h' && body[1] == b'i')
-    Assert((try ex.Read(sys.io, mut body[..])) == 0)
+    Assert((try ex.Read(sys.io, mut body)) == 0)
 }
 
 test "RFC 9114 7.2.8: HTTP/2 frame types 0x02 0x06 0x08 0x09 are a connection H3_FRAME_UNEXPECTED" (sys: &System) {
@@ -153,7 +153,7 @@ test "RFC 9114 7.2.8: HTTP/2 frame types 0x02 0x06 0x08 0x09 are a connection H3
         b := (try cm.Open(sys.io, false, true)).Must()
         defer cm.Release(b)
         var f: [8]u8 = [0; 8]
-        n := WriteFrameHeader(mut f[..], h2t, 0)
+        n := WriteFrameHeader(mut f, h2t, 0)
         try cm.Write(sys.io, &b, f[0..n], false)
 
         ex := try Exchange.Accept(ss.Ref(), sys.io)
@@ -188,7 +188,7 @@ test "RFC 9114 7.1: FIN inside a frame is a connection H3_FRAME_ERROR" (sys: &Sy
     defer cm.Release(b)
     // HEADERS frame declaring length 10, followed by only 3 bytes and clean FIN.
     var f: [8]u8 = [0; 8]
-    n := WriteFrameHeader(mut f[..], FrameHeaders, 10)
+    n := WriteFrameHeader(mut f, FrameHeaders, 10)
     f[n] = 0x00
     f[n + 1] = 0x00
     f[n + 2] = 0xD1

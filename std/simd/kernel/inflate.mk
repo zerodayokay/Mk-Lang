@@ -51,8 +51,8 @@ export HuffFastKernel(lit: &[2342]u32, dist: &[402]u32, bb_ref: mut u64, nb_ref:
     unsafe "entry checks ensure 0 <= ip <= n-16, 0 <= wbase <= op <= m-280, and every load/store stays in bounds" {
         srcp := raw.Data(src)
         outp := raw.DataMut(out)
-        litp := raw.Data(lit[..])
-        distp := raw.Data(dist[..])
+        litp := raw.Data(lit)
+        distp := raw.Data(dist)
         for ip <= nlim && op <= mlim {
             // Refill to at least 56 bits with a single unaligned GPR load.
             bb = bb | (raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(srcp, ip))) << (nb & 63))

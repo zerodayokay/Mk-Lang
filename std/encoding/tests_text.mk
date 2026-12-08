@@ -50,7 +50,7 @@ test "Lookup, DecodeStrict and Encode fail with precise sets, so a match names o
     Assert(TxEncodeWhy(sys.arena, Windows1252, "あ") == "BadInput 0")
     Assert(TxEncodeWhy(sys.arena, Replacement, "x") == "Unsupported")
     Assert(TxDecodeWhy(sys.arena, Utf8, "ab".AsBytes()) == "")
-    Assert(TxDecodeWhy(sys.arena, Utf8, TxBad[..]) == "BadInput 1")
+    Assert(TxDecodeWhy(sys.arena, Utf8, &TxBad) == "BadInput 1")
 }
 
 const TxBomBad: [7]u8 = [0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF, 0xFF]
@@ -62,10 +62,10 @@ test "DecodeKeepBom keeps a leading byte order mark, Decode removes one" (sys: &
     a := sys.arena
     Assert(Utf8.Decode(a, "\u{FEFF}x".AsBytes()).Must() == "x")
     Assert(Utf8.DecodeKeepBom(a, "\u{FEFF}x".AsBytes()).Must() == "\u{FEFF}x")
-    Assert(Utf8.Decode(a, TxBomBad[..]).Must() == "\u{FEFF}\u{FFFD}")
-    Assert(Utf8.DecodeKeepBom(a, TxBomBad[..]).Must() == "\u{FEFF}\u{FEFF}\u{FFFD}")
-    Assert(Utf16Le.Decode(a, TxBomLe[..]).Must() == "A")
-    Assert(Utf16Le.DecodeKeepBom(a, TxBomLe[..]).Must() == "\u{FEFF}A")
+    Assert(Utf8.Decode(a, &TxBomBad).Must() == "\u{FEFF}\u{FFFD}")
+    Assert(Utf8.DecodeKeepBom(a, &TxBomBad).Must() == "\u{FEFF}\u{FEFF}\u{FFFD}")
+    Assert(Utf16Le.Decode(a, &TxBomLe).Must() == "A")
+    Assert(Utf16Le.DecodeKeepBom(a, &TxBomLe).Must() == "\u{FEFF}A")
     Assert(Utf8.DecodeKeepBom(a, "".AsBytes()).Must() == "")
 }
 
@@ -75,7 +75,7 @@ test "PercentSet.Has is PercentEncode's choice of byte" (sys: &System) {
     for set in sets {
         for i in 0..256 {
             var one: [1]u8 = [Trunc[u8](i)]
-            out := PercentEncode(a, one[..], set).Must()
+            out := PercentEncode(a, &one, set).Must()
             // A byte not in the set is written as it is; FormUrlencoded
             // writes the space, which it holds, as `+`.
             Assert(set.Has(one[0]) == (out.Len() != 1 || i == 0x20 && out == "+"))

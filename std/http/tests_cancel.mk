@@ -115,7 +115,7 @@ test "a Fetch interrupted at each await point is closed, never pooled, and the c
 // when a read failed.
 CnReadAll(ex: mut Exchange, buf: mut []u8): int {
     var none_buf: [0]u8 = []
-    var r := ex.Body(mut none_buf[..])
+    var r := ex.Body(mut none_buf)
     var n := 0
     for n < buf.Len() {
         k := r.Read(mut buf[n..buf.Len()]) else {
@@ -132,7 +132,7 @@ CnReadAll(ex: mut Exchange, buf: mut []u8): int {
 // CnReadOnce is one read of ex's body into buf: the bytes, -1 on a failure.
 CnReadOnce(ex: mut Exchange, buf: mut []u8): int {
     var none_buf: [0]u8 = []
-    var r := ex.Body(mut none_buf[..])
+    var r := ex.Body(mut none_buf)
     k := r.Read(buf) else {
         return -1
     }
@@ -160,10 +160,10 @@ CnBodyOnce(c: &Client, h: &Heap, io: Io, u: str, d: i64): int {
     var got := 0
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(d))
-        got = CnReadAll(mut ex, mut buf[..])
+        got = CnReadAll(mut ex, mut buf)
     }
     out := if got < 0 {
-        if CnReadAll(mut ex, mut buf[..]) < 0 { 2 } else { 0 }
+        if CnReadAll(mut ex, mut buf) < 0 { 2 } else { 0 }
     } else {
         if got == 4 && buf[0] == 97 && buf[3] == 100 { 1 } else { 0 }
     }
@@ -259,9 +259,9 @@ CnCancelledOnce(c: &Client, h: &Heap, io: Io): bool {
     var cut := 0
     scope s := io.Scope() {
         s.Cancel()
-        cut = CnReadAll(mut ex, mut buf[..])
+        cut = CnReadAll(mut ex, mut buf)
     }
-    again := CnReadAll(mut ex, mut buf[..])
+    again := CnReadAll(mut ex, mut buf)
     // Close after the failed read fails too, yet
     // releases the connection; Abandon then ends the Exchange.
     var closed := true
@@ -343,7 +343,7 @@ CnPipelined(io: Io): int {
     var buf: [256]u8 = [0; 256]
     var total := 0
     for {
-        k := c.Read(io, mut buf[..]) else {
+        k := c.Read(io, mut buf) else {
             c.Close()
             return -1
         }

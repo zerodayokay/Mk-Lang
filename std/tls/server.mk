@@ -292,7 +292,7 @@ Sign(alert: mut u8, key: &crypto.PrivateKey, content: []u8, out: mut []u8): Prot
     match key {
         .Ec(secret) {
             var d: [64]u8 = [0; 64]
-            n := Digest(crypto.HashKind.Sha256, content, mut d[..])
+            n := Digest(crypto.HashKind.Sha256, content, mut d)
             return crypto.EcdsaSign(secret, d[0..n], crypto.SigFormat.Der, out) else {
                 try Bad(alert, AlertInternalError)
                 0
@@ -301,8 +301,8 @@ Sign(alert: mut u8, key: &crypto.PrivateKey, content: []u8, out: mut []u8): Prot
         .Ed25519(seed) {
             var sk := crypto.Ed25519.FromSeed(seed)
             sig := crypto.Ed25519.Sign(&sk, content)
-            crypto.Wipe(mut sk[..])
-            (mut out[0..64]).CopyFrom(sig[..])
+            crypto.Wipe(mut sk)
+            (mut out[0..64]).CopyFrom(&sig)
             return 64
         }
     }
@@ -312,9 +312,9 @@ Sign(alert: mut u8, key: &crypto.PrivateKey, content: []u8, out: mut []u8): Prot
 // returns the public value's length.
 ServerShare(io: Io, alert: mut u8, o: &Offer, s: mut Shares, pub: mut []u8): Error!int {
     if o.group == GroupX25519 {
-        try crypto.Random(io, mut s.x25519[..])
+        try crypto.Random(io, mut s.x25519)
         p := crypto.X25519(&s.x25519, &X25519Base)
-        (mut pub[0..32]).CopyFrom(p[..])
+        (mut pub[0..32]).CopyFrom(&p)
         return 32
     }
     sec := crypto.EcSecret.Generate(io, crypto.Curve.P256) else e {
@@ -404,8 +404,8 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
             try Bad(mut hs.alert, AlertUnexpectedMessage)
         }
         hs.transcript.Restart(kind)
-        var hw := Out.New(mut head[..])
-        WriteServerHelloOf(mut hw, &o, HrrRandom[..], b"", true, -1)
+        var hw := Out.New(mut head)
+        WriteServerHelloOf(mut hw, &o, &HrrRandom, b"", true, -1)
         hs.transcript.Add(hw.b[0..hw.at])
         try w.Send(io, hw.b[0..hw.at])
         if o.sid_len > 0 {
@@ -449,13 +449,13 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
     }
     hl := HashLen(kind)
     var pub: [65]u8 = [0; 65]
-    pub_len := try ServerShare(io, mut hs.alert, &o, mut shares, mut pub[..])
+    pub_len := try ServerShare(io, mut hs.alert, &o, mut shares, mut pub)
     var shared: [32]u8 = [0; 32]
-    try SharedSecret(mut hs.alert, &shares, o.group, o.key[0..o.key_len], mut shared[..])
+    try SharedSecret(mut hs.alert, &shares, o.group, o.key[0..o.key_len], mut shared)
     var random: [32]u8 = [0; 32]
-    try crypto.Random(io, mut random[..])
-    var sw := Out.New(mut head[..])
-    WriteServerHelloOf(mut sw, &o, random[..], pub[0..pub_len], false, index)
+    try crypto.Random(io, mut random)
+    var sw := Out.New(mut head)
+    WriteServerHelloOf(mut sw, &o, &random, pub[0..pub_len], false, index)
     hs.transcript.Add(sw.b[0..sw.at])
     try w.Send(io, sw.b[0..sw.at])
     if !ccs_sent && o.sid_len > 0 {
@@ -464,10 +464,10 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
     // A resumed handshake's early secret is the PSK's (RFC 8446 7.1).
     var sched := if index >= 0 { Schedule.WithPsk(kind, psk.Bytes()) } else { Schedule.New(kind) }
     defer sched.Wipe()
-    sched.DeriveHandshake(shared[..])
-    crypto.Wipe(mut shared[..])
+    sched.DeriveHandshake(&shared)
+    crypto.Wipe(mut shared)
     var th: [48]u8 = [0; 48]
-    hs.transcript.Sum(kind, mut th[..])
+    hs.transcript.Sum(kind, mut th)
     var c_hs := DeriveSecret(&sched.handshake, "c hs traffic", th[0..hl])
     defer c_hs.Wipe()
     var s_hs := DeriveSecret(&sched.handshake, "s hs traffic", th[0..hl])
@@ -515,19 +515,19 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
     hs.transcript.Add(wo.b[start..wo.at])
     start = wo.at
     if index < 0 {
-        hs.transcript.Sum(kind, mut th[..])
+        hs.transcript.Sum(kind, mut th)
         var content: [160]u8 = [0; 160]
-        cl := SignedContent("TLS 1.3, server CertificateVerify", th[0..hl], mut content[..])
+        cl := SignedContent("TLS 1.3, server CertificateVerify", th[0..hl], mut content)
         var sig: [80]u8 = [0; 80]
-        sl := try Sign(mut hs.alert, ident.key, content[0..cl], mut sig[..])
+        sl := try Sign(mut hs.alert, ident.key, content[0..cl], mut sig)
         cv := CertificateVerify(scheme: o.scheme, signature: sig[0..sl])
         WriteCertificateVerify(mut wo, &cv)
         hs.transcript.Add(wo.b[start..wo.at])
         start = wo.at
     }
-    hs.transcript.Sum(kind, mut th[..])
+    hs.transcript.Sum(kind, mut th)
     var mine: [48]u8 = [0; 48]
-    FinishedValue(&s_hs, th[0..hl], mut mine[..])
+    FinishedValue(&s_hs, th[0..hl], mut mine)
     WriteFinished(mut wo, mine[0..hl])
     hs.transcript.Add(wo.b[start..wo.at])
     if wo.full {
@@ -538,7 +538,7 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
     // Finished (7.1); the write side switches now, the read side after
     // the client's Finished.
     sched.DeriveMaster()
-    hs.transcript.Sum(kind, mut th[..])
+    hs.transcript.Sum(kind, mut th)
     var c_ap := DeriveSecret(&sched.master, "c ap traffic", th[0..hl])
     defer c_ap.Wipe()
     var s_ap := DeriveSecret(&sched.master, "s ap traffic", th[0..hl])
@@ -548,7 +548,7 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
     n2 := try hs.Expect(w, io, HsFinished)
     fin := try ParseFinished(hs.buf[4..n2], hl)
     var want: [48]u8 = [0; 48]
-    FinishedValue(&c_hs, th[0..hl], mut want[..])
+    FinishedValue(&c_hs, th[0..hl], mut want)
     if !crypto.Equal(fin, want[0..hl]) {
         try Bad(mut hs.alert, AlertDecryptError)
     }
@@ -567,7 +567,7 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
         if dhe && !quic {
             // The resumption master secret over the transcript through the
             // client's Finished (RFC 8446 7.1), and the ticket it makes.
-            hs.transcript.Sum(kind, mut th[..])
+            hs.transcript.Sum(kind, mut th)
             var res := DeriveSecret(&sched.master, "res master", th[0..hl])
             SendTicket(io, w, k, o.suite, &res, issued) else e {
                 res.Wipe()
@@ -685,7 +685,7 @@ AcceptAlpn(c: &Config, h: &Heap, io: Io, conn: net.Conn, host: str, offer: []str
 // Accept is AcceptAlpn with c's own protocols.
 Accept(c: &Config, h: &Heap, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn {
     own: [0]str = []
-    (conn: t, chosen: _) := try AcceptAlpn(c, h, io, conn, host, own[..])
+    (conn: t, chosen: _) := try AcceptAlpn(c, h, io, conn, host, &own)
     return t
 }
 

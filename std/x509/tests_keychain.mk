@@ -206,7 +206,7 @@ test "Keychain-Native KeychainRoots is Unsupported off macOS; on macOS it names 
     var small: [8]u8 = [0xAA; 8]
     // On a blocking-pool thread, as KcLoad asks: the frameworks need its
     // stack.
-    r := runtime.Blocking(sys.io, KcJob(out: mut small[..], value: 0, err: core.SysErr.None), KcRun).Must()
+    r := runtime.Blocking(sys.io, KcJob(out: mut small, value: 0, err: core.SysErr.None), KcRun).Must()
     if Target.os != core.Os.Macos {
         Assert(r.err == core.SysErr.Unsupported)
         var out := List[Certificate].New(sys.arena)

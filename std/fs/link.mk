@@ -72,7 +72,7 @@ GrowText(a: &Arena, io: Io, op: int, p: []u8): Error|OutOfMemory!str from a {
 // answer, at the front of the last buffer tried after a longer one.
 GrowBytes(a: &Arena, io: Io, op: int, p: []u8): Error|OutOfMemory!mut []u8 from a {
     var first: [1024]u8 = [0; 1024]
-    n := try CheckCount(GrowCall(io, op, p, mut first[..]), GrowFirst)
+    n := try CheckCount(GrowCall(io, op, p, mut first), GrowFirst)
     if n < GrowFirst {
         out := try a.Slice[u8](n)
         for i in 0..n {

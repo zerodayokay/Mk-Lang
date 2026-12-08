@@ -112,9 +112,9 @@ FloodBigHead(a: &Alloc, enc: mut fields.Encoder): HeapList[u8] from a {
         (name: ":scheme", val: "https"),
         (name: ":authority", val: "example.com"),
         (name: ":path", val: "/431"),
-        (name: "x-big", val: str.From(big[..]).Must()),
+        (name: "x-big", val: str.From(&big).Must()),
     ]
-    return TestEncodeHeaders(a, enc, pairs[..])
+    return TestEncodeHeaders(a, enc, &pairs)
 }
 
 // Sends n requests on streams 1, 3, 5, ... whose heads are over
@@ -154,7 +154,7 @@ FloodPaced413(a: &Alloc, io: Io, peer: &net.Conn): bool {
         (name: ":authority", val: "example.com"),
         (name: ":path", val: "/413"),
     ]
-    var blk := FloodBlock(a, pairs[..])
+    var blk := FloodBlock(a, &pairs)
     defer blk.Free(a)
     var over: [17]u8 = [0x41; 17]
     for i in 0..FloodResetCount() {
@@ -162,7 +162,7 @@ FloodPaced413(a: &Alloc, io: Io, peer: &net.Conn): bool {
         TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders, sid, blk.Items()) else {
             return false
         }
-        TestSendRawFrame(io, peer, TypeData, 0, sid, over[..]) else {
+        TestSendRawFrame(io, peer, TypeData, 0, sid, &over) else {
             return false
         }
         for {
@@ -199,9 +199,9 @@ FloodServerPeer(io: Io, h: &Heap, peer: &net.Conn, kind: int) {
             (name: ":method", val: "CONNECT"),
             (name: ":authority", val: "example.com:443"),
         ]
-        var blk := FloodBlock(a, pairs[..])
+        var blk := FloodBlock(a, &pairs)
         defer blk.Free(a)
-        FloodRequests(io, peer, resets, blk.Items(), kind == SrvFlood501End, empty[..])
+        FloodRequests(io, peer, resets, blk.Items(), kind == SrvFlood501End, &empty)
     } else if kind == SrvFlood413LengthEnd || kind == SrvFlood413LengthOpen {
         var pairs: [5](name: str, val: str) = [
             (name: ":method", val: "POST"),
@@ -210,37 +210,37 @@ FloodServerPeer(io: Io, h: &Heap, peer: &net.Conn, kind: int) {
             (name: ":path", val: "/413"),
             (name: "content-length", val: "100"),
         ]
-        var blk := FloodBlock(a, pairs[..])
+        var blk := FloodBlock(a, &pairs)
         defer blk.Free(a)
-        FloodRequests(io, peer, resets, blk.Items(), kind == SrvFlood413LengthEnd, empty[..])
+        FloodRequests(io, peer, resets, blk.Items(), kind == SrvFlood413LengthEnd, &empty)
     } else if kind == SrvFloodUnknown {
-        FloodRepeat(io, peer, controls, 0xFA, 0, 0, empty[..])
+        FloodRepeat(io, peer, controls, 0xFA, 0, 0, &empty)
     } else if kind == SrvFloodPingAck {
         var p8: [8]u8 = [0; 8]
-        FloodRepeat(io, peer, controls, TypePing, FlagAck, 0, p8[..])
+        FloodRepeat(io, peer, controls, TypePing, FlagAck, 0, &p8)
     } else if kind == SrvFloodSettingsAck {
-        FloodRepeat(io, peer, controls, TypeSettings, FlagAck, 0, empty[..])
+        FloodRepeat(io, peer, controls, TypeSettings, FlagAck, 0, &empty)
     } else if kind == SrvFloodGoaway {
         var gp: [8]u8 = [0; 8]
-        FloodRepeat(io, peer, controls, TypeGoaway, 0, 0, gp[..])
+        FloodRepeat(io, peer, controls, TypeGoaway, 0, 0, &gp)
     } else if kind == SrvFloodUpdateReset {
         if FloodOpenAndReset(a, io, peer) {
             var inc: [4]u8 = [0, 0, 0, 1]
-            FloodRepeat(io, peer, controls, TypeWindowUpdate, 0, 1, inc[..])
+            FloodRepeat(io, peer, controls, TypeWindowUpdate, 0, 1, &inc)
         }
     } else if kind == SrvFloodUpdateClosed {
         var inc: [4]u8 = [0, 0, 0, 1]
-        FloodRepeat(io, peer, controls, TypeWindowUpdate, 0, 1, inc[..])
+        FloodRepeat(io, peer, controls, TypeWindowUpdate, 0, 1, &inc)
     } else if kind == SrvFloodHeadersReset {
         if FloodOpenAndReset(a, io, peer) {
             var pairs: [1](name: str, val: str) = [(name: "x-trailer", val: "1")]
-            var blk := FloodBlock(a, pairs[..])
+            var blk := FloodBlock(a, &pairs)
             defer blk.Free(a)
             FloodRepeat(io, peer, controls, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, blk.Items())
         }
     } else if kind == SrvFloodEmptyDataReset {
         if FloodOpenAndReset(a, io, peer) {
-            FloodRepeat(io, peer, controls, TypeData, FlagEndStream, 1, empty[..])
+            FloodRepeat(io, peer, controls, TypeData, FlagEndStream, 1, &empty)
         }
     }
 }
@@ -270,7 +270,7 @@ RunServerFlood(sys: &System, lim: Limits, kind: int): bool {
     a := sys.heap.Alloc()
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 65536).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, &empty).Must()
     sink := Mutex[TestEchoSink].New(TestEchoSink(reqs: 0))
     var calm := false
     scope s := sys.io.Scope() {
@@ -389,7 +389,7 @@ FloodClientPeer(io: Io, h: &Heap, peer: &net.Conn, kind: int, calm: &Mutex[bool]
     if kind == CliFloodPushPromise {
         // No SETTINGS ACK: a PUSH_PROMISE stays valid until one arrives.
         var pref: [24]u8 = [0; 24]
-        ok := TestReadExact(io, peer, mut pref[..]) else {
+        ok := TestReadExact(io, peer, mut pref) else {
             return
         }
         if !ok {
@@ -411,26 +411,26 @@ FloodClientPeer(io: Io, h: &Heap, peer: &net.Conn, kind: int, calm: &Mutex[bool]
     }
     controls := FloodControlCount()
     if kind == CliFloodUnknown {
-        FloodRepeat(io, peer, controls, 0xFA, 0, 0, empty[..])
+        FloodRepeat(io, peer, controls, 0xFA, 0, 0, &empty)
     } else if kind == CliFloodPingAck {
         var p8: [8]u8 = [0; 8]
-        FloodRepeat(io, peer, controls, TypePing, FlagAck, 0, p8[..])
+        FloodRepeat(io, peer, controls, TypePing, FlagAck, 0, &p8)
     } else if kind == CliFloodSettingsAck {
-        FloodRepeat(io, peer, controls, TypeSettings, FlagAck, 0, empty[..])
+        FloodRepeat(io, peer, controls, TypeSettings, FlagAck, 0, &empty)
     } else if kind == CliFloodGoaway {
         var gp: [8]u8 = [0, 0, 0, 1, 0, 0, 0, 0]
-        FloodRepeat(io, peer, controls, TypeGoaway, 0, 0, gp[..])
+        FloodRepeat(io, peer, controls, TypeGoaway, 0, 0, &gp)
     } else if kind == CliFloodPushPromise {
         for i in 0..FloodResetCount() {
             var pp: [5]u8 = [0, 0, 0, 0, 0x82]
             PutBeU32(mut pp[0..4], Trunc[u32](2 + i * 2))
-            TestSendRawFrame(io, peer, TypePushPromise, FlagEndHeaders, 1, pp[..]) else {
+            TestSendRawFrame(io, peer, TypePushPromise, FlagEndHeaders, 1, &pp) else {
                 break
             }
         }
     } else if kind == CliFloodHeadersReset {
         var pairs: [1](name: str, val: str) = [(name: ":status", val: "200")]
-        var blk := FloodBlock(a, pairs[..])
+        var blk := FloodBlock(a, &pairs)
         defer blk.Free(a)
         FloodRepeat(io, peer, controls, TypeHeaders, FlagEndHeaders, 1, blk.Items())
     }
@@ -456,9 +456,9 @@ RunClientFlood(sys: &System, kind: int): bool {
         var ar := Arena.New(sys.heap).Must()
         defer ar.Free()
         var empty_fv: [0]fields.FieldView = []
-        s1 := cli.TryOpen(sys.io, &p, hs[..], true).Must().Must()
+        s1 := cli.TryOpen(sys.io, &p, &hs, true).Must().Must()
         if kind == CliFloodHeadersReset {
-            s3 := cli.TryOpen(sys.io, &p, hs[..], true).Must().Must()
+            s3 := cli.TryOpen(sys.io, &p, &hs, true).Must().Must()
             cli.Release(s1)
             _ = cli.Head(&ar, sys.io, s3) else {
                 (status: 0, list: empty_fv[..], content_length: none)
@@ -523,7 +523,7 @@ InterimPeer(io: Io, h: &Heap, peer: &net.Conn, first: int, second: int) {
             served += 1
             for _ in 0..n {
                 var p103: [1](name: str, val: str) = [(name: ":status", val: "103")]
-                b103 := TestEncodeHeaders(a, mut enc, p103[..])
+                b103 := TestEncodeHeaders(a, mut enc, &p103)
                 TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders, sid, b103.Items()) else {
                     b103.Free(a)
                     return
@@ -531,7 +531,7 @@ InterimPeer(io: Io, h: &Heap, peer: &net.Conn, first: int, second: int) {
                 b103.Free(a)
             }
             var p200: [1](name: str, val: str) = [(name: ":status", val: "200")]
-            b200 := TestEncodeHeaders(a, mut enc, p200[..])
+            b200 := TestEncodeHeaders(a, mut enc, &p200)
             TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, sid, b200.Items()) else {
                 b200.Free(a)
                 return
@@ -545,7 +545,7 @@ InterimPeer(io: Io, h: &Heap, peer: &net.Conn, first: int, second: int) {
 InterimHead(cli: &Conn, h: &Heap, io: Io): int {
     p := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/1xx")
     var hs: [0]TestField = []
-    sr := cli.TryOpen(io, &p, hs[..], true).Must().Must()
+    sr := cli.TryOpen(io, &p, &hs, true).Must().Must()
     var ar := Arena.New(h).Must()
     defer ar.Free()
     var code := 0

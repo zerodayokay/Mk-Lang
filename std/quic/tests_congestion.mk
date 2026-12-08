@@ -26,7 +26,7 @@ TCcFrame(i: int): SentFrame {
 
 TCcSend(rec: mut Recovery, h: &Alloc, sp: Space, pn: i64, bytes: int, ae: bool, inf: bool, now: time.Instant) {
     fs := [TCcFrame(int(pn))]
-    rec.OnSent(h, sp, pn, bytes, ae, inf, fs[..], now) else {
+    rec.OnSent(h, sp, pn, bytes, ae, inf, &fs, now) else {
         Assert(false)
     }
 }
@@ -61,7 +61,7 @@ test "RFC 9002 7.2, 7.3.1, 7.3.2, 7.3.3, 7.4: initial window, slow start, loss r
     TCcSend(mut rec, h, Space.App, 0, 1200, true, true, t0)
     t1 := TCcTick(mut s, time.Millis(20))
     r0 := [AckRange(lo: 0, hi: 0)]
-    _ = try rec.OnAck(Space.App, r0[..], time.Millis(0), t1, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r0, time.Millis(0), t1, mut acked, mut lost)
     Assert(rec.Cwnd() == 13200)
 
     // Send packets 1..5 at t1; ack packet 5 -> packet 1 lost (5 >= 1 + 3).
@@ -71,7 +71,7 @@ test "RFC 9002 7.2, 7.3.1, 7.3.2, 7.3.3, 7.4: initial window, slow start, loss r
     }
     t2 := TCcTick(mut s, time.Millis(20))
     r5 := [AckRange(lo: 5, hi: 5)]
-    res := try rec.OnAck(Space.App, r5[..], time.Millis(0), t2, mut acked[..], mut lost[..])
+    res := try rec.OnAck(Space.App, &r5, time.Millis(0), t2, mut acked, mut lost)
     // Packets 1 and 2 are both <= 5 - 3 -> 2 packets lost.
     Assert(res.lost == 2)
     // Entering recovery halves 13200 -> 6600.
@@ -79,14 +79,14 @@ test "RFC 9002 7.2, 7.3.1, 7.3.2, 7.3.3, 7.4: initial window, slow start, loss r
 
     // Packets 2..4 were sent at t1 <= recovery_start (t2): losing 2 later does NOT reduce cwnd again.
     t3 := TCcTick(mut s, time.Millis(40))
-    _ = rec.OnTimeout(t3, mut lost[..])
+    _ = rec.OnTimeout(t3, mut lost)
     Assert(rec.Cwnd() == 6600)
 
     // Send a packet 6 at t3 (> recovery_start t2) and ack it -> exits recovery and enters CA!
     TCcSend(mut rec, h, Space.App, 6, 1200, true, true, t3)
     t4 := TCcTick(mut s, time.Millis(20))
     r6 := [AckRange(lo: 6, hi: 6)]
-    _ = try rec.OnAck(Space.App, r6[..], time.Millis(0), t4, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r6, time.Millis(0), t4, mut acked, mut lost)
     // CA: adds 1200 * 1200 / 6600 = 218 bytes (at most 1200 per cwnd acked).
     Assert(rec.Cwnd() == 6600 + 218)
 }
@@ -111,10 +111,10 @@ test "RFC 9002 7.2: no loss takes the window below 2,400 bytes" (sys: &System) {
         pn += 4
         t_ack := TCcTick(mut s, time.Millis(20))
         r := [AckRange(lo: p_lost + 3, hi: p_lost + 3)]
-        _ = try rec.OnAck(Space.App, r[..], time.Millis(0), t_ack, mut acked[..], mut lost[..])
+        _ = try rec.OnAck(Space.App, &r, time.Millis(0), t_ack, mut acked, mut lost)
         // Clear remaining bytes in flight via time-threshold loss.
         t_loss := TCcTick(mut s, time.Millis(500))
-        _ = rec.OnTimeout(t_loss, mut lost[..])
+        _ = rec.OnTimeout(t_loss, mut lost)
     }
     Assert(rec.Cwnd() == 2400)
 }
@@ -134,7 +134,7 @@ test "RFC 9002 7, 7.5: cwnd blocks normal sends past limit, allows one recovery 
     Assert(rec.BytesInFlight() == 12000)
     Assert(!rec.CanSend(1200, t0))
     // Probe is never blocked by cwnd and counts in bytes_in_flight.
-    try rec.OnProbeSent(h, Space.App, 10, 1200, [TCcFrame(10)][..], t0)
+    try rec.OnProbeSent(h, Space.App, 10, 1200, &[TCcFrame(10)], t0)
     Assert(rec.BytesInFlight() == 13200)
 }
 
@@ -155,7 +155,7 @@ test "RFC 9002 7.6: persistent congestion drops window to 2,400 when two ack-eli
     var acked: [8]SentFrame = [TCcFrame(0); 8]
     var lost: [8]SentFrame = [TCcFrame(0); 8]
     r0 := [AckRange(lo: 0, hi: 0)]
-    _ = try rec.OnAck(Space.App, r0[..], time.Millis(0), t1, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r0, time.Millis(0), t1, mut acked, mut lost)
     Assert(rec.Cwnd() == 13200)
 
     // Send packet 1 at t1 + 10ms, packet 2 at t1 + 600ms (span = 590ms > 525ms), nothing acked between.
@@ -170,7 +170,7 @@ test "RFC 9002 7.6: persistent congestion drops window to 2,400 when two ack-eli
     TCcSend(mut rec, h, Space.App, 5, 1200, true, true, t4)
     t5 := TCcTick(mut s, time.Millis(50))
     r5 := [AckRange(lo: 5, hi: 5)]
-    _ = try rec.OnAck(Space.App, r5[..], time.Millis(0), t5, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r5, time.Millis(0), t5, mut acked, mut lost)
     Assert(rec.Cwnd() == 2400)
 }
 
@@ -186,7 +186,7 @@ test "RFC 9002 7.7: sends are paced at 1.25 windows per smoothed_rtt with bursts
     t1 := TCcTick(mut s, time.Millis(100))
     var acked: [16]SentFrame = [TCcFrame(0); 16]
     var lost: [16]SentFrame = [TCcFrame(0); 16]
-    _ = try rec.OnAck(Space.App, [AckRange(lo: 0, hi: 0)][..], time.Millis(0), t1, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &[AckRange(lo: 0, hi: 0)], time.Millis(0), t1, mut acked, mut lost)
     // Refill pacer full after 100ms, then send a burst of 10 * 1200 = 12,000 bytes (cwnd is 13,200).
     t2 := TCcTick(mut s, time.Millis(100))
     for i in 1..11 {
@@ -217,6 +217,6 @@ test "RFC 9002 7.8: acknowledgments while application-limited do not grow the wi
     t1 := TCcTick(mut s, time.Millis(20))
     var acked: [4]SentFrame = [TCcFrame(0); 4]
     var lost: [4]SentFrame = [TCcFrame(0); 4]
-    _ = try rec.OnAck(Space.App, [AckRange(lo: 0, hi: 0)][..], time.Millis(0), t1, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &[AckRange(lo: 0, hi: 0)], time.Millis(0), t1, mut acked, mut lost)
     Assert(rec.Cwnd() == 12000 && rec.BytesInFlight() == 0)
 }

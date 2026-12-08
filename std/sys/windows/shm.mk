@@ -60,7 +60,7 @@ export VmShmAdopt(handle: uint): VmShm {
             e := i64(GetLastError())
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if e != 0 { e } else { 6 })
         }
-        n := VirtualQuery(p, raw.PtrCast[u64, u8](raw.DataMut(mut mbi[..])), 48)
+        n := VirtualQuery(p, raw.PtrCast[u64, u8](raw.DataMut(mut mbi)), 48)
         if n == 0 {
             e := i64(GetLastError())
             _ = UnmapViewOfFile(p)

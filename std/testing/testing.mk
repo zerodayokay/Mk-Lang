@@ -219,9 +219,9 @@ export ExpectPanic(want: str) {
         return
     }
     var n: [24]u8 = [0; 24]
-    var w := Put(mut n[..], 0, " ")
-    w = PutInt(mut n[..], w, Trunc[i64](want.Len()))
-    w = Put(mut n[..], w, " ")
+    var w := Put(mut n, 0, " ")
+    w = PutInt(mut n, w, Trunc[i64](want.Len()))
+    w = Put(mut n, w, " ")
     rt.WriteErr("mkexpectpanic ".AsBytes())
     rt.WriteErr(token.AsBytes())
     rt.WriteErr(n[0..w])
@@ -282,11 +282,11 @@ SpecReps(spec: str): int {
 // repetition's n and its nanoseconds.
 Report(n: int, t: i64) {
     var line: [64]u8 = [0; 64]
-    var w := Put(mut line[..], 0, "mkbench ")
-    w = PutInt(mut line[..], w, Trunc[i64](n))
-    w = Put(mut line[..], w, " ")
-    w = PutInt(mut line[..], w, t)
-    w = Put(mut line[..], w, "\n")
+    var w := Put(mut line, 0, "mkbench ")
+    w = PutInt(mut line, w, Trunc[i64](n))
+    w = Put(mut line, w, " ")
+    w = PutInt(mut line, w, t)
+    w = Put(mut line, w, "\n")
     rt.WriteErr(line[0..w])
 }
 
@@ -381,13 +381,13 @@ RunSeeds(b: []u8, s: ?&System, f: ?fn([]u8), g: ?fn(sys: &System, data: []u8)) {
     var n := 0
     if token := rt.Env("MK_TESTING_EXPECT") {
         if token.Len() > 0 && token.Len() <= mark.Len() - "mkfuzzinput  ".Len() {
-            n = Put(mut mark[..], 0, "mkfuzzinput ")
-            n = Put(mut mark[..], n, token)
-            n = Put(mut mark[..], n, " ")
+            n = Put(mut mark, 0, "mkfuzzinput ")
+            n = Put(mut mark, n, token)
+            n = Put(mut mark, n, " ")
         }
     }
     if n == 0 {
-        n = Put(mut mark[..], 0, "fuzz input ")
+        n = Put(mut mark, 0, "fuzz input ")
     }
     var i := 0
     for i < b.Len() {
@@ -672,7 +672,7 @@ Mutate(r: u64, buf: mut []u8, n: int, b: []u8, seeds: int, dicts: int): int {
     var empty_u8: [0]u8 = []
     var empty_int: [0]int = []
     var empty_u64: [0]u64 = []
-    return MutateGuided(r, buf, n, b, seeds, dicts, empty_u8[..], empty_int[..], 0, empty_u64[..], empty_u64[..], empty_u8[..], 0)
+    return MutateGuided(r, buf, n, b, seeds, dicts, &empty_u8, &empty_int, 0, &empty_u64, &empty_u64, &empty_u8, 0)
 }
 
 // MutateGuided applies one mutation chosen by r to the input buf[0..n] (buf

@@ -170,7 +170,7 @@ SigContinue() {
     var w: [1]u64 = [Signals.cont.Load()]
     if w[0] != 0 {
         unsafe "w holds the address TermContinueInstall stored, a function value" {
-            again := raw.Read(raw.PtrCast[u64, fn()](raw.Data(w[..])))
+            again := raw.Read(raw.PtrCast[u64, fn()](raw.Data(&w)))
             again()
         }
     }
@@ -189,7 +189,7 @@ export TermContinueInstall(again: fn()) {
         // Edge: the Store publishes again before the handler that loads it
         // is installed (SignalWatch below), and before the registrant's
         // record turns Ready (rt's TermRegister).
-        Signals.cont.Store(raw.Read(raw.PtrCast[fn(), u64](raw.Data(w[..]))))
+        Signals.cont.Store(raw.Read(raw.PtrCast[fn(), u64](raw.Data(&w))))
     }
     _ = SignalWatch(4)
 }
@@ -230,7 +230,7 @@ export TermFatalInstall(restore: fn()) {
     unsafe "w holds one function value, read as its address" {
         // Edge: the Store publishes restore before the handlers that load
         // it exist (rt_sigaction below comes after it).
-        Signals.fatal.Store(raw.Read(raw.PtrCast[fn(), u64](raw.Data(w[..]))))
+        Signals.fatal.Store(raw.Read(raw.PtrCast[fn(), u64](raw.Data(&w))))
     }
     var cur: [4]u64 = [0; 4]
     for sig in 0..3 {
@@ -241,7 +241,7 @@ export TermFatalInstall(restore: fn()) {
             continue
         }
         unsafe "system call; cur receives the old sigaction" {
-            r := Syscall(Nrs().rt_sigaction, signo, 0, raw.Addr(raw.DataMut(mut cur[..])), 8, 0, 0)
+            r := Syscall(Nrs().rt_sigaction, signo, 0, raw.Addr(raw.DataMut(mut cur)), 8, 0, 0)
             if r != 0 || cur[0] == 1 {
                 continue
             }
@@ -266,7 +266,7 @@ SigFatal(sig: i32, info: *u8, uc: *u8) {
     var w: [1]u64 = [Signals.fatal.Load()]
     if w[0] != 0 {
         unsafe "w holds the address TermFatalInstall stored, a function value" {
-            restore := raw.Read(raw.PtrCast[u64, fn()](raw.Data(w[..])))
+            restore := raw.Read(raw.PtrCast[u64, fn()](raw.Data(&w)))
             restore()
         }
     }

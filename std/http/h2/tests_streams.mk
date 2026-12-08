@@ -106,9 +106,9 @@ test "StreamTable client DATA appends and drains across multiple 16 KiB pages" (
         got += n
     }
     Assert(tbl.slots.Items()[idx].cli_pages.Read() == 0)
-    Assert(core.BytesEqual(out[..], 0, chunk[..]))
+    Assert(core.BytesEqual(&out, 0, &chunk))
     Assert(tbl.free_pages.Len() == 2)
-    tbl.AppendClientData(sys.heap, idx, chunk[..]).Must()
+    tbl.AppendClientData(sys.heap, idx, &chunk).Must()
     Assert(tbl.free_pages.Len() == 0)
     tbl.ReleaseSlot(idx, a)
     Assert(tbl.free_pages.Len() == 2)

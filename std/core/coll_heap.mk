@@ -932,7 +932,7 @@ impl Hash for TextKey {
     Hash(&self, h: mut Hasher) {
         h.Bytes(TextKeyStr[TextKey](self).AsBytes())
         end: [1]u8 = [0xFF]
-        h.Bytes(end[..])
+        h.Bytes(&end)
     }
 }
 

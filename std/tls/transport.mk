@@ -152,7 +152,7 @@ ConnectAlpn(c: &Config, h: &Heap, io: Io, conn: net.Conn, host: str, offer: []st
 // Connect is ConnectAlpn with c's own protocols.
 Connect(c: &Config, h: &Heap, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn {
     own: [0]str = []
-    (conn: t, chosen: _) := try ConnectAlpn(c, h, io, conn, host, own[..])
+    (conn: t, chosen: _) := try ConnectAlpn(c, h, io, conn, host, &own)
     return t
 }
 

@@ -255,41 +255,41 @@ EnsureWlApi(): bool {
         (*wla).ti_mgr_iface = raw.Addr(raw.Of(&(*wla).ti_mgr_iface_data))
         (*wla).mgr_get_types[0] = (*wla).ti_iface
 
-        null_t := raw.Addr(raw.Data((*wla).null_types[..]))
-        (*wla).mgr_methods[0] = WlMessage(name: raw.Addr(raw.Data(WlStrDestroy[..])), signature: raw.Addr(raw.Data(WlSigEmpty[..])), types: 0)
-        (*wla).mgr_methods[1] = WlMessage(name: raw.Addr(raw.Data(WlStrGetTi[..])), signature: raw.Addr(raw.Data(WlSigNo[..])), types: raw.Addr(raw.Data((*wla).mgr_get_types[..])))
+        null_t := raw.Addr(raw.Data(&(*wla).null_types))
+        (*wla).mgr_methods[0] = WlMessage(name: raw.Addr(raw.Data(&WlStrDestroy)), signature: raw.Addr(raw.Data(&WlSigEmpty)), types: 0)
+        (*wla).mgr_methods[1] = WlMessage(name: raw.Addr(raw.Data(&WlStrGetTi)), signature: raw.Addr(raw.Data(&WlSigNo)), types: raw.Addr(raw.Data(&(*wla).mgr_get_types)))
         (*wla).ti_mgr_iface_data = WlInterface(
-            name: raw.Addr(raw.Data(WlStrTiMgrName[..])),
+            name: raw.Addr(raw.Data(&WlStrTiMgrName)),
             version: 1,
             method_count: 2,
-            methods: raw.Addr(raw.Data((*wla).mgr_methods[..])),
+            methods: raw.Addr(raw.Data(&(*wla).mgr_methods)),
             event_count: 0,
             events: 0,
         )
 
-        (*wla).ti_methods[0] = WlMessage(name: raw.Addr(raw.Data(WlStrDestroy[..])), signature: raw.Addr(raw.Data(WlSigEmpty[..])), types: 0)
-        (*wla).ti_methods[1] = WlMessage(name: raw.Addr(raw.Data(WlStrEnable[..])), signature: raw.Addr(raw.Data(WlSigEmpty[..])), types: 0)
-        (*wla).ti_methods[2] = WlMessage(name: raw.Addr(raw.Data(WlStrDisable[..])), signature: raw.Addr(raw.Data(WlSigEmpty[..])), types: 0)
-        (*wla).ti_methods[3] = WlMessage(name: raw.Addr(raw.Data(WlStrSetSurr[..])), signature: raw.Addr(raw.Data(WlSigSii[..])), types: null_t)
-        (*wla).ti_methods[4] = WlMessage(name: raw.Addr(raw.Data(WlStrSetCause[..])), signature: raw.Addr(raw.Data(WlSigU[..])), types: null_t)
-        (*wla).ti_methods[5] = WlMessage(name: raw.Addr(raw.Data(WlStrSetContent[..])), signature: raw.Addr(raw.Data(WlSigUu[..])), types: null_t)
-        (*wla).ti_methods[6] = WlMessage(name: raw.Addr(raw.Data(WlStrSetCursor[..])), signature: raw.Addr(raw.Data(WlSigIiii[..])), types: null_t)
-        (*wla).ti_methods[7] = WlMessage(name: raw.Addr(raw.Data(WlStrCommit[..])), signature: raw.Addr(raw.Data(WlSigEmpty[..])), types: 0)
+        (*wla).ti_methods[0] = WlMessage(name: raw.Addr(raw.Data(&WlStrDestroy)), signature: raw.Addr(raw.Data(&WlSigEmpty)), types: 0)
+        (*wla).ti_methods[1] = WlMessage(name: raw.Addr(raw.Data(&WlStrEnable)), signature: raw.Addr(raw.Data(&WlSigEmpty)), types: 0)
+        (*wla).ti_methods[2] = WlMessage(name: raw.Addr(raw.Data(&WlStrDisable)), signature: raw.Addr(raw.Data(&WlSigEmpty)), types: 0)
+        (*wla).ti_methods[3] = WlMessage(name: raw.Addr(raw.Data(&WlStrSetSurr)), signature: raw.Addr(raw.Data(&WlSigSii)), types: null_t)
+        (*wla).ti_methods[4] = WlMessage(name: raw.Addr(raw.Data(&WlStrSetCause)), signature: raw.Addr(raw.Data(&WlSigU)), types: null_t)
+        (*wla).ti_methods[5] = WlMessage(name: raw.Addr(raw.Data(&WlStrSetContent)), signature: raw.Addr(raw.Data(&WlSigUu)), types: null_t)
+        (*wla).ti_methods[6] = WlMessage(name: raw.Addr(raw.Data(&WlStrSetCursor)), signature: raw.Addr(raw.Data(&WlSigIiii)), types: null_t)
+        (*wla).ti_methods[7] = WlMessage(name: raw.Addr(raw.Data(&WlStrCommit)), signature: raw.Addr(raw.Data(&WlSigEmpty)), types: 0)
 
-        surf_t := raw.Addr(raw.Data((*wla).surf_types[..]))
-        (*wla).ti_events[0] = WlMessage(name: raw.Addr(raw.Data(WlStrEnter[..])), signature: raw.Addr(raw.Data(WlSigO[..])), types: surf_t)
-        (*wla).ti_events[1] = WlMessage(name: raw.Addr(raw.Data(WlStrLeave[..])), signature: raw.Addr(raw.Data(WlSigO[..])), types: surf_t)
-        (*wla).ti_events[2] = WlMessage(name: raw.Addr(raw.Data(WlStrPreedit[..])), signature: raw.Addr(raw.Data(WlSigQsi[..])), types: null_t)
-        (*wla).ti_events[3] = WlMessage(name: raw.Addr(raw.Data(WlStrCommitStr[..])), signature: raw.Addr(raw.Data(WlSigQs[..])), types: null_t)
-        (*wla).ti_events[4] = WlMessage(name: raw.Addr(raw.Data(WlStrDelSurr[..])), signature: raw.Addr(raw.Data(WlSigUu[..])), types: null_t)
-        (*wla).ti_events[5] = WlMessage(name: raw.Addr(raw.Data(WlStrDone[..])), signature: raw.Addr(raw.Data(WlSigU[..])), types: null_t)
+        surf_t := raw.Addr(raw.Data(&(*wla).surf_types))
+        (*wla).ti_events[0] = WlMessage(name: raw.Addr(raw.Data(&WlStrEnter)), signature: raw.Addr(raw.Data(&WlSigO)), types: surf_t)
+        (*wla).ti_events[1] = WlMessage(name: raw.Addr(raw.Data(&WlStrLeave)), signature: raw.Addr(raw.Data(&WlSigO)), types: surf_t)
+        (*wla).ti_events[2] = WlMessage(name: raw.Addr(raw.Data(&WlStrPreedit)), signature: raw.Addr(raw.Data(&WlSigQsi)), types: null_t)
+        (*wla).ti_events[3] = WlMessage(name: raw.Addr(raw.Data(&WlStrCommitStr)), signature: raw.Addr(raw.Data(&WlSigQs)), types: null_t)
+        (*wla).ti_events[4] = WlMessage(name: raw.Addr(raw.Data(&WlStrDelSurr)), signature: raw.Addr(raw.Data(&WlSigUu)), types: null_t)
+        (*wla).ti_events[5] = WlMessage(name: raw.Addr(raw.Data(&WlStrDone)), signature: raw.Addr(raw.Data(&WlSigU)), types: null_t)
         (*wla).ti_iface_data = WlInterface(
-            name: raw.Addr(raw.Data(WlStrTiName[..])),
+            name: raw.Addr(raw.Data(&WlStrTiName)),
             version: 1,
             method_count: 8,
-            methods: raw.Addr(raw.Data((*wla).ti_methods[..])),
+            methods: raw.Addr(raw.Data(&(*wla).ti_methods)),
             event_count: 6,
-            events: raw.Addr(raw.Data((*wla).ti_events[..])),
+            events: raw.Addr(raw.Data(&(*wla).ti_events)),
         )
         WlPtr.Store(raw.Addr(wla), atomic.Release)
         return true
@@ -303,10 +303,10 @@ WlTryBindTextInput(st: *WlState) {
         }
         wla := Wl()
         var args: [2]u64 = [0, Trunc[u64]((*st).seat)]
-        ti := WlMarshalCtorVer((*st).ti_mgr, 1, raw.Data(args[..]), (*wla).ti_iface, 1)
+        ti := WlMarshalCtorVer((*st).ti_mgr, 1, raw.Data(&args), (*wla).ti_iface, 1)
         if ti != 0 {
             (*st).ti = ti
-            _ = WlAddListener(ti, raw.Data((*wla).ti_listener[..]), raw.Addr(st))
+            _ = WlAddListener(ti, raw.Data(&(*wla).ti_listener), raw.Addr(st))
         }
     }
 }
@@ -318,20 +318,20 @@ WlOnRegGlobal(data: uint, reg: uint, name: u32, iface: *u8, ver: u32) {
     unsafe "data is a live WlState on the Unix window thread" {
         st := raw.FromAddr[WlState](data)
         wla := Wl()
-        if (*st).seat == 0 && CStrEq(iface, raw.Data(WlStrSeatName[..])) {
+        if (*st).seat == 0 && CStrEq(iface, raw.Data(&WlStrSeatName)) {
             bind_ver := if ver < 7 { ver } else { 7 }
             var args: [4]u64 = [u64(name), Trunc[u64]((*raw.FromAddr[WlInterface]((*wla).wl_seat_iface)).name), u64(bind_ver), 0]
-            seat := WlMarshalCtorVer(reg, 0, raw.Data(args[..]), (*wla).wl_seat_iface, bind_ver)
+            seat := WlMarshalCtorVer(reg, 0, raw.Data(&args), (*wla).wl_seat_iface, bind_ver)
             if seat != 0 {
                 (*st).seat = seat
-                _ = WlAddListener(seat, raw.Data((*wla).seat_listener[..]), data)
+                _ = WlAddListener(seat, raw.Data(&(*wla).seat_listener), data)
                 WlTryBindTextInput(st)
             }
             return
         }
-        if (*st).ti_mgr == 0 && CStrEq(iface, raw.Data(WlStrTiMgrName[..])) {
-            var args: [4]u64 = [u64(name), Trunc[u64](raw.Addr(raw.Data(WlStrTiMgrName[..]))), 1, 0]
-            mgr := WlMarshalCtorVer(reg, 0, raw.Data(args[..]), (*wla).ti_mgr_iface, 1)
+        if (*st).ti_mgr == 0 && CStrEq(iface, raw.Data(&WlStrTiMgrName)) {
+            var args: [4]u64 = [u64(name), Trunc[u64](raw.Addr(raw.Data(&WlStrTiMgrName))), 1, 0]
+            mgr := WlMarshalCtorVer(reg, 0, raw.Data(&args), (*wla).ti_mgr_iface, 1)
             if mgr != 0 {
                 (*st).ti_mgr = mgr
                 WlTryBindTextInput(st)
@@ -356,10 +356,10 @@ WlOnSeatCaps(data: uint, seat: uint, caps: u32) {
         has_touch := (caps & 4) != 0
         if has_touch && (*st).touch == 0 {
             var args: [1]u64 = [0]
-            t := WlMarshalCtorVer(seat, 3, raw.Data(args[..]), (*wla).wl_touch_iface, 1)
+            t := WlMarshalCtorVer(seat, 3, raw.Data(&args), (*wla).wl_touch_iface, 1)
             if t != 0 {
                 (*st).touch = t
-                _ = WlAddListener(t, raw.Data((*wla).touch_listener[..]), data)
+                _ = WlAddListener(t, raw.Data(&(*wla).touch_listener), data)
             }
         } else if !has_touch && (*st).touch != 0 {
             WlProxyDestroy((*st).touch)
@@ -516,9 +516,9 @@ WlSendCursorRect(st: *WlState, r: *WindowRec) {
         lw := Cast[i32](Cast[f64]((*r).ime_w) / sx + 0.5)
         lh := Cast[i32](Cast[f64]((*r).ime_h) / sy + 0.5)
         var rargs: [4]u64 = [u64(Trunc[u32](lx)), u64(Trunc[u32](ly)), u64(Trunc[u32](lw)), u64(Trunc[u32](lh))]
-        WlMarshalArray((*st).ti, 6, raw.Data(rargs[..]))
+        WlMarshalArray((*st).ti, 6, raw.Data(&rargs))
         var cargs: [1]u64 = [0]
-        WlMarshalArray((*st).ti, 7, raw.Data(cargs[..]))
+        WlMarshalArray((*st).ti, 7, raw.Data(&cargs))
     }
 }
 
@@ -533,7 +533,7 @@ WlOnTiEnter(data: uint, ti: uint, surface: uint) {
         }
         (*st).ti_active = true
         var eargs: [1]u64 = [0]
-        WlMarshalArray(ti, 1, raw.Data(eargs[..]))
+        WlMarshalArray(ti, 1, raw.Data(&eargs))
         WlSendCursorRect(st, raw.FromAddr[WindowRec]((*st).rec))
     }
 }
@@ -549,14 +549,14 @@ WlOnTiLeave(data: uint, ti: uint, surface: uint) {
         }
         (*st).ti_active = false
         var dargs: [1]u64 = [0]
-        WlMarshalArray(ti, 2, raw.Data(dargs[..]))
-        WlMarshalArray(ti, 7, raw.Data(dargs[..]))
+        WlMarshalArray(ti, 2, raw.Data(&dargs))
+        WlMarshalArray(ti, 7, raw.Data(&dargs))
         if (*st).rec != 0 {
             r := raw.FromAddr[WindowRec]((*st).rec)
             if (*r).unix_marked {
                 (*r).unix_marked = false
                 empty: [0]u8 = []
-                EmitImeBytes(r, sys.Now(), TagImePreedit, empty[..], 0, 0)
+                EmitImeBytes(r, sys.Now(), TagImePreedit, &empty, 0, 0)
             }
         }
     }
@@ -662,7 +662,7 @@ WlOnTiDone(data: uint, ti: uint, serial: u32) {
             } else if (*r).unix_marked && !(*st).has_commit {
                 (*r).unix_marked = false
                 empty: [0]u8 = []
-                EmitImeBytes(r, at, TagImePreedit, empty[..], 0, 0)
+                EmitImeBytes(r, at, TagImePreedit, &empty, 0, 0)
             }
         }
         WlFreePending(st)
@@ -714,14 +714,14 @@ WlTryInitWindow(r: *WindowRec, w: uint): bool {
         ))
         wla := Wl()
         var args: [1]u64 = [0]
-        reg := WlMarshalCtorVer(dpy, 1, raw.Data(args[..]), (*wla).wl_registry_iface, 1)
+        reg := WlMarshalCtorVer(dpy, 1, raw.Data(&args), (*wla).wl_registry_iface, 1)
         if reg == 0 {
             rt.ProcessHeap().Alloc().FreeBytes(mem, SizeOf[WlState](), AlignOf[WlState]())
             return true
         }
         (*st).registry = reg
         (*r).unix_ime_aux = raw.Addr(st)
-        _ = WlAddListener(reg, raw.Data((*wla).reg_listener[..]), raw.Addr(st))
+        _ = WlAddListener(reg, raw.Data(&(*wla).reg_listener), raw.Addr(st))
         _ = WlRoundtrip(dpy)
         return true
     }
@@ -748,12 +748,12 @@ WlCleanupWindow(r: *WindowRec) {
         WlFreePending(st)
         if (*st).ti != 0 {
             var dargs: [1]u64 = [0]
-            WlMarshalArray((*st).ti, 0, raw.Data(dargs[..]))
+            WlMarshalArray((*st).ti, 0, raw.Data(&dargs))
             WlProxyDestroy((*st).ti)
         }
         if (*st).ti_mgr != 0 {
             var margs: [1]u64 = [0]
-            WlMarshalArray((*st).ti_mgr, 0, raw.Data(margs[..]))
+            WlMarshalArray((*st).ti_mgr, 0, raw.Data(&margs))
             WlProxyDestroy((*st).ti_mgr)
         }
         if (*st).touch != 0 {

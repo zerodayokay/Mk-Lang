@@ -191,7 +191,7 @@ impl Driven for FakeConn {
             }
             // One socket read per Lead (rule T3: Canceled consumes nothing).
             var timed_out := false
-            n := self.conn.Read(io, mut buf[..]) else err {
+            n := self.conn.Read(io, mut buf) else err {
                 if rs.Expired() {
                     timed_out = true
                 } else {
@@ -371,7 +371,7 @@ test "T2 and L1 no lost token: cancelled leader and cancelled waiter pass token"
         // Now 0 and 1 exited with Canceled; 2 must have received the token and read.
         try io.Sleep(time.Millis(5))
         var msg: [2]u8 = [2, 77]
-        try srv.WriteAll(io, msg[..])
+        try srv.WriteAll(io, &msg)
     }
     var g0 := out0.Lock(io).Must()
     Assert(*g0.Ref() == -1)
@@ -406,7 +406,7 @@ test "T3 cancelled leader loses nothing: unconsumed read completes for successor
     g0.Unlock()
 
     var msg: [2]u8 = [3, 99]
-    try srv.WriteAll(io, msg[..])
+    try srv.WriteAll(io, &msg)
     try Wait(&fc, io, 3)
     var g3 := fc.st.Lock(io).Must()
     Assert(g3.Ref().val[3] == 99)
@@ -435,7 +435,7 @@ test "T4 spurious wakes are harmless: stale permit re-checks Begin" (sys: &Syste
         Assert(*g.Ref() == 0)
         g.Unlock()
         var msg: [2]u8 = [4, 55]
-        try srv.WriteAll(io, msg[..])
+        try srv.WriteAll(io, &msg)
     }
     var g4 := out4.Lock(io).Must()
     Assert(*g4.Ref() == 55)
@@ -476,8 +476,8 @@ test "T5 timers need no token: waiting party runs Timers on deadline without hol
         tg.Unlock()
         var m0: [2]u8 = [0, 11]
         var m1: [2]u8 = [1, 22]
-        try srv.WriteAll(io, m0[..])
-        try srv.WriteAll(io, m1[..])
+        try srv.WriteAll(io, &m0)
+        try srv.WriteAll(io, &m1)
     }
     var g0 := out0.Lock(io).Must()
     Assert(*g0.Ref() == 11)
@@ -503,7 +503,7 @@ test "T6 party with no stream: driver party drives reads until scope cancelled" 
         drv.go WaitTask(&fc, io, 7, &out7)
         try io.Sleep(time.Millis(2))
         var msg: [2]u8 = [5, 88]
-        try srv.WriteAll(io, msg[..])
+        try srv.WriteAll(io, &msg)
         try Wait(&fc, io, 5)
         drv.Cancel()
     }

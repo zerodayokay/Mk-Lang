@@ -235,7 +235,7 @@ Hasher.U64Rest(mut self, x: u64) {
     for k in 0..8 {
         b[k] = Trunc[u8](x >> (8 * k))
     }
-    self.Bytes(b[..])
+    self.Bytes(&b)
 }
 
 // Word absorbs one whole word of the stream: a SipHash compression, or for

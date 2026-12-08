@@ -41,7 +41,7 @@ ParkRead(io: Io, c: &Conn, what: mut str) {
     var buf: [64]u8 = [0; 64]
     scope r := io.Scope() {
         r.CancelAfter(time.Millis(3000))
-        n := c.Read(io, mut buf[..]) else e {
+        n := c.Read(io, mut buf) else e {
             *what = AsyncName(e)
             0
         }
@@ -173,7 +173,7 @@ test "after a local Shutdown(Read), a Read of the Conn, of the Stream and of its
     var rd := ""
     scope r := io.Scope() {
         r.CancelAfter(time.Millis(2000))
-        n := c.Read(io, mut one[..]) else e {
+        n := c.Read(io, mut one) else e {
             st = AsyncName(e)
             0
         }
@@ -181,8 +181,8 @@ test "after a local Shutdown(Read), a Read of the Conn, of the Stream and of its
             st = if n == 0 { "eof" } else { "data" }
         }
         var rb: [16]u8 = [0; 16]
-        var rr := c.Reader(io, mut rb[..])
-        k := rr.Read(mut one[..]) else {
+        var rr := c.Reader(io, mut rb)
+        k := rr.Read(mut one) else {
             rd = "ReadError"
             0
         }
@@ -194,7 +194,7 @@ test "after a local Shutdown(Read), a Read of the Conn, of the Stream and of its
     var cv := ""
     scope r2 := io.Scope() {
         r2.CancelAfter(time.Millis(2000))
-        n := conn.Read(io, mut one[..]) else e {
+        n := conn.Read(io, mut one) else e {
             cv = AsyncName(e)
             0
         }

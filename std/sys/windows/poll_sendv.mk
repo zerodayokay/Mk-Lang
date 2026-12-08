@@ -60,7 +60,7 @@ SubmitSendV(op: *Op, o: *u8): bool {
             (*op).res = Ok(0)
             return false
         }
-        bufs := raw.PtrCast[u64, u8](raw.Data(wb[..]))
+        bufs := raw.PtrCast[u64, u8](raw.Data(&wb))
         count := raw.PtrCast[u8, u32](raw.Offset(o, OsCount))
         f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, u32, *u32, u32, *u8, *u8): i32](WsFn(WsSend)))
         r := f((*op).h, bufs, Trunc[u32](used), count, 0, o, raw.Null[u8]())

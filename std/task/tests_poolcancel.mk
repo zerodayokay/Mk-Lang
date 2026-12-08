@@ -82,7 +82,7 @@ FBlockedRead(io: Io, h: uint, at: &raw.Atomic[u32], res: &raw.Atomic[u32]) {
     var op := sys.NewOp(sys.OpRead, 0)
     unsafe "h is a live runtime handle; b is in this frame until OnPool returns" {
         op.h = (*rt.Rec(h)).os
-        op.buf = raw.DataMut(mut b[..])
+        op.buf = raw.DataMut(mut b)
     }
     op.len = 16
     op.pos = -1

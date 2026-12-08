@@ -131,7 +131,7 @@ export WinCreateJob(
         if cpu_rate_pct > 0 {
             // JOBOBJECT_CPU_RATE_CONTROL_INFORMATION: ControlFlags (ENABLE|HARD_CAP = 5), CpuRate.
             var cpu: [2]u32 = [5, cpu_rate_pct]
-            if fn_set(job, 15, raw.PtrCast[u32, u8](raw.Data(cpu[..])), 8) == 0 {
+            if fn_set(job, 15, raw.PtrCast[u32, u8](raw.Data(&cpu)), 8) == 0 {
                 e := WinLastError(&k32)
                 _ = fn_close(job)
                 return (ok: false, err: e, handle: 0)
@@ -258,12 +258,12 @@ export WinCreateRestrictedToken(
         if add_restricted_sid {
             var restr_auth: [6]u8 = [0, 0, 0, 0, 0, 5]
             var restr_sid := raw.Null[u8]()
-            if fn_alloc_sid(raw.Data(restr_auth[..]), 1, 12, 0, 0, 0, 0, 0, 0, 0, raw.OfMut(mut restr_sid)) == 0 {
+            if fn_alloc_sid(raw.Data(&restr_auth), 1, 12, 0, 0, 0, 0, 0, 0, 0, raw.OfMut(mut restr_sid)) == 0 {
                 return (ok: false, err: WinLastError(&k32), token: 0, is_restricted: false, actual_rid: 0)
             }
             var saa: [16]u8 = [0; 16]
-            WriteAddr64(mut saa[..], 0, raw.Addr(restr_sid))
-            ok_restr := fn_restr(cur_tok, flags, 0, n, 0, n, 1, raw.Data(saa[..]), raw.OfMut(mut new_tok))
+            WriteAddr64(mut saa, 0, raw.Addr(restr_sid))
+            ok_restr := fn_restr(cur_tok, flags, 0, n, 0, n, 1, raw.Data(&saa), raw.OfMut(mut new_tok))
             _ = fn_free_sid(restr_sid)
             if ok_restr == 0 {
                 return (ok: false, err: WinLastError(&k32), token: 0, is_restricted: false, actual_rid: 0)
@@ -277,7 +277,7 @@ export WinCreateRestrictedToken(
         if integrity_rid != 0xFFFFFFFF {
             var auth: [6]u8 = [0, 0, 0, 0, 0, 16]
             var sid := raw.Null[u8]()
-            if fn_alloc_sid(raw.Data(auth[..]), 1, integrity_rid, 0, 0, 0, 0, 0, 0, 0, raw.OfMut(mut sid)) == 0 {
+            if fn_alloc_sid(raw.Data(&auth), 1, integrity_rid, 0, 0, 0, 0, 0, 0, 0, raw.OfMut(mut sid)) == 0 {
                 e := WinLastError(&k32)
                 _ = fn_close(new_tok)
                 return (ok: false, err: e, token: 0, is_restricted: false, actual_rid: 0)
@@ -285,15 +285,15 @@ export WinCreateRestrictedToken(
             // TOKEN_MANDATORY_LABEL on Win64: Sid ptr (8 bytes) + Attributes (u32=0x20, SE_GROUP_INTEGRITY) + 4 pad,
             // with trailing buffer space up to 16 + GetLengthSid(sid) (max 84 bytes) for SetTokenInformation's length check.
             var tml: [96]u8 = [0; 96]
-            WriteAddr64(mut tml[..], 0, raw.Addr(sid))
-            WriteU32LE(mut tml[..], 8, 0x20)
+            WriteAddr64(mut tml, 0, raw.Addr(sid))
+            WriteU32LE(mut tml, 8, 0x20)
             info_sz := 16 + fn_len_sid(sid)
             if info_sz <= 16 || info_sz > 96 {
                 _ = fn_free_sid(sid)
                 _ = fn_close(new_tok)
                 return (ok: false, err: 87, token: 0, is_restricted: false, actual_rid: 0)
             }
-            ok_set := fn_set_tok(new_tok, 25, raw.Data(tml[..]), info_sz)
+            ok_set := fn_set_tok(new_tok, 25, raw.Data(&tml), info_sz)
             _ = fn_free_sid(sid)
             if ok_set == 0 {
                 e := WinLastError(&k32)
@@ -306,8 +306,8 @@ export WinCreateRestrictedToken(
         var actual_rid: u32 = integrity_rid
         var qbuf: [128]u8 = [0; 128]
         var qlen: u32 = 0
-        if fn_get_tok(new_tok, 25, raw.DataMut(mut qbuf[..]), 128, raw.OfMut(mut qlen)) != 0 {
-            sid_addr := ReadAddr64(qbuf[..], 0)
+        if fn_get_tok(new_tok, 25, raw.DataMut(mut qbuf), 128, raw.OfMut(mut qlen)) != 0 {
+            sid_addr := ReadAddr64(&qbuf, 0)
             if sid_addr != 0 {
                 p_rid := fn_sub_auth(raw.FromAddr[u8](sid_addr), 0)
                 if !raw.IsNull(p_rid) {

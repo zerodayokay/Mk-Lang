@@ -142,7 +142,7 @@ Utf8Words(u: simd.Vec[u32, 4]): simd.Vec[u32, 4] {
 // front of 16 bytes; m's low four bits are the lanes of two bytes or more,
 // its high four the lanes of three. The rest of the bytes are 0.
 Pack(words: simd.Vec[u32, 4], m: int): simd.Vec[u8, 16] {
-    return simd.Lookup16[16](simd.Vec[u8, 16].FromSlice(PackShuf[..], m * 16), words.Reinterpret[u8, 16]())
+    return simd.Lookup16[16](simd.Vec[u8, 16].FromSlice(&PackShuf, m * 16), words.Reinterpret[u8, 16]())
 }
 
 // PackShuf is, for each m of Pack, the lane each byte is taken from (16 for

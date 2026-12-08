@@ -137,7 +137,7 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
         var p := HeadPos(s: s, scan: s, skipped: 0, hend: -1, bad: -1)
         var big := false
         for p.hend < 0 && p.bad < 0 {
-            p = HeadScan(rb[..], p, e)
+            p = HeadScan(&rb, p, e)
             if p.hend >= 0 || p.bad >= 0 {
                 break
             }
@@ -457,7 +457,7 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
         // Set last, so a handler's own Response.New cannot clear it: an
         // HTTP/1.0 client gets no chunked framing (RFC 9112 6.1).
         res.old = h.minor == 0
-        var w := conn.Writer(io, mut wb[..])
+        var w := conn.Writer(io, mut wb)
         res.Send(io, mut w) else {
             return
         }
@@ -527,7 +527,7 @@ ErrorReply(conn: &net.Stream, io: Io, wb: mut [4096]u8, a: &Arena, code: int) {
     var res := Response.New(a)
     res.code = code
     res.close = true
-    var w := conn.Writer(io, mut wb[..])
+    var w := conn.Writer(io, wb)
     res.Send(io, mut w) else {
         return
     }
@@ -548,7 +548,7 @@ ErrorReply(conn: &net.Stream, io: Io, wb: mut [4096]u8, a: &Arena, code: int) {
         var n := 0
         scope s := io.Scope() {
             s.CancelAfter(core.DurationOf(wait))
-            n = conn.Read(io, mut buf[..]) else {
+            n = conn.Read(io, mut buf) else {
                 0
             }
         }

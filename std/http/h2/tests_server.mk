@@ -46,7 +46,7 @@ TestHoldDeliver(st: &Mutex[SrvCapture], conn: &Conn, r: Request) {
         TestField(name: "X-Custom", value: "val"),
         TestField(name: "Connection", value: "keep-alive"),
     ]
-    conn.Respond(nc, s, 200, hs[..], body.Len() == 0) else {
+    conn.Respond(nc, s, 200, &hs, body.Len() == 0) else {
         conn.Done(s, head, body)
         return
     }
@@ -110,7 +110,7 @@ test "H2 server handles POST + trailers and strips hop-by-hop headers over 4 KiB
     a := sys.heap.Alloc()
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 4096).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), &empty).Must()
     cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
@@ -126,12 +126,12 @@ test "H2 server handles POST + trailers and strips hop-by-hop headers over 4 KiB
             (name: ":path", val: "/post"),
             (name: "content-length", val: "5"),
         ]
-        var hb := TestEncodeHeaders(a, mut enc, req_pairs[..])
+        var hb := TestEncodeHeaders(a, mut enc, &req_pairs)
         TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x04, 1, hb.Items()).Must()
         hb.Free(a)
         TestSendRawFrame(sys.io, &cli_c, TypeData, 0x00, 1, "hello".AsBytes()).Must()
         var tr_pairs: [1](name: str, val: str) = [(name: "x-trailer", val: "done")]
-        var tb := TestEncodeHeaders(a, mut enc, tr_pairs[..])
+        var tb := TestEncodeHeaders(a, mut enc, &tr_pairs)
         TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 1, tb.Items()).Must()
         tb.Free(a)
         var dec := fields.Decoder.New(a, fields.DefaultTableBytes, 16384).Must()
@@ -153,7 +153,7 @@ test "H2 server returns inline 501 CONNECT, 431 (preserving HPACK), 413, and 100
     lim.body_bytes = 512
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 16384).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, &empty).Must()
     cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
@@ -170,7 +170,7 @@ test "H2 server returns inline 501 CONNECT, 431 (preserving HPACK), 413, and 100
             (name: ":method", val: "CONNECT"),
             (name: ":authority", val: "example.com:443"),
         ]
-        var c_hb := TestEncodeHeaders(a, mut enc, conn_pairs[..])
+        var c_hb := TestEncodeHeaders(a, mut enc, &conn_pairs)
         TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 1, c_hb.Items()).Must()
         c_hb.Free(a)
         var got_501 := false
@@ -193,9 +193,9 @@ test "H2 server returns inline 501 CONNECT, 431 (preserving HPACK), 413, and 100
             (name: ":scheme", val: "https"),
             (name: ":authority", val: "example.com"),
             (name: ":path", val: "/big"),
-            (name: "x-keep", val: str.From(big_val[..]).Must()),
+            (name: "x-keep", val: str.From(&big_val).Must()),
         ]
-        var b_hb := TestEncodeHeaders(a, mut enc, big_pairs[..])
+        var b_hb := TestEncodeHeaders(a, mut enc, &big_pairs)
         TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 3, b_hb.Items()).Must()
         b_hb.Free(a)
         var got_431 := false
@@ -219,7 +219,7 @@ test "H2 server returns inline 501 CONNECT, 431 (preserving HPACK), 413, and 100
             (name: ":path", val: "/exp"),
             (name: "expect", val: "100-continue"),
         ]
-        var o_hb := TestEncodeHeaders(a, mut enc, ok_pairs[..])
+        var o_hb := TestEncodeHeaders(a, mut enc, &ok_pairs)
         TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x04, 5, o_hb.Items()).Must()
         o_hb.Free(a)
         var got_100 := false
@@ -236,7 +236,7 @@ test "H2 server returns inline 501 CONNECT, 431 (preserving HPACK), 413, and 100
         }
         // Stream > 512 bytes on stream 5 -> inline 413 + RST_STREAM(NO_ERROR)
         var over: [600]u8 = [0x42; 600]
-        TestSendRawFrame(sys.io, &cli_c, TypeData, 0x01, 5, over[..]).Must()
+        TestSendRawFrame(sys.io, &cli_c, TypeData, 0x01, 5, &over).Must()
         var got_413 := false
         for !got_413 {
             tf := TestReadFrame(a, sys.io, &cli_c).Must().Must()
@@ -263,7 +263,7 @@ test "H2 server admits 4 concurrent POSTs FIFO over bounded 4 KiB pipe without d
     lim.window = 4096
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 4096).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, &empty).Must()
     cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(10_000_000_000))
@@ -284,7 +284,7 @@ test "H2 server admits 4 concurrent POSTs FIFO over bounded 4 KiB pipe without d
                 (name: ":path", val: "/fifo"),
                 (name: "content-length", val: "1200"),
             ]
-            var hb := TestEncodeHeaders(a, mut enc, pairs[..])
+            var hb := TestEncodeHeaders(a, mut enc, &pairs)
             TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x04, sid, hb.Items()).Must()
             hb.Free(a)
         }
@@ -292,7 +292,7 @@ test "H2 server admits 4 concurrent POSTs FIFO over bounded 4 KiB pipe without d
         // Stream 1 finishes first, releasing admission for queued streams 3, 5, 7.
         for i in 0..4 {
             sid := Trunc[u32](1 + i * 2)
-            TestSendRawFrame(sys.io, &cli_c, TypeData, 0x01, sid, payload[..]).Must()
+            TestSendRawFrame(sys.io, &cli_c, TypeData, 0x01, sid, &payload).Must()
             (status: st_code, body_len: b_len) := TestDecodeStatusAndBody(a, sys.io, &cli_c, mut dec, sid)
             Assert(st_code == 200 && b_len == 1200)
         }
@@ -308,7 +308,7 @@ test "H2 server resets 1-byte dribble stream on ProgressFloor timeout" (sys: &Sy
     lim.write_limit = core.DurationOf(50_000_000)
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 16384).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, &empty).Must()
     cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
@@ -323,11 +323,11 @@ test "H2 server resets 1-byte dribble stream on ProgressFloor timeout" (sys: &Sy
             (name: ":authority", val: "example.com"),
             (name: ":path", val: "/dribble"),
         ]
-        var hb := TestEncodeHeaders(a, mut enc, pairs[..])
+        var hb := TestEncodeHeaders(a, mut enc, &pairs)
         TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x04, 1, hb.Items()).Must()
         hb.Free(a)
         var one: [1]u8 = [0x31]
-        TestSendRawFrame(sys.io, &cli_c, TypeData, 0x00, 1, one[..]).Must()
+        TestSendRawFrame(sys.io, &cli_c, TypeData, 0x00, 1, &one).Must()
         var got_rst := false
         for !got_rst {
             tf := TestReadFrame(a, sys.io, &cli_c).Must().Must()
@@ -346,9 +346,9 @@ test "H2 Respond rejects BadField without queuing frame" (sys: &System) {
     a := sys.heap.Alloc()
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 16384).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), &empty).Must()
     var bad: [1]TestField = [TestField(name: "x-bad\r\n", value: "v")]
-    match srv_box.Ref().Respond(sys.io, StreamRef(index: 0, gen_: 1), 200, bad[..], true) {
+    match srv_box.Ref().Respond(sys.io, StreamRef(index: 0, gen_: 1), 200, &bad, true) {
         err(BadField) {}
         _ { Assert(false) }
     }
@@ -371,7 +371,7 @@ TestAppendRawFrame(a: &Alloc, dst: mut HeapList[u8], kind: u8, flags: u8, stream
     hdr[6] = Trunc[u8](stream >> 16)
     hdr[7] = Trunc[u8](stream >> 8)
     hdr[8] = Trunc[u8](stream)
-    dst.Extend(a, hdr[..]).Must()
+    dst.Extend(a, &hdr).Must()
     if payload.Len() > 0 {
         dst.Extend(a, payload).Must()
     }
@@ -383,7 +383,7 @@ test "H2 streaming server recycles slots on HEADERS plus malformed trailers in o
     lim.streams = 4
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 16384).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.ServerStreaming(sys.heap, sys.io, srv_c, lim, empty[..]).Must()
+    srv_box := Conn.ServerStreaming(sys.heap, sys.io, srv_c, lim, &empty).Must()
     cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
@@ -408,8 +408,8 @@ test "H2 streaming server recycles slots on HEADERS plus malformed trailers in o
         // staying well below ResetBudget (200).
         for i in 0..45 {
             sid := Trunc[u32](1 + i * 2)
-            var hb := TestEncodeHeaders(a, mut enc, req_pairs[..])
-            var tb := TestEncodeHeaders(a, mut enc, bad_tr_pairs[..])
+            var hb := TestEncodeHeaders(a, mut enc, &req_pairs)
+            var tb := TestEncodeHeaders(a, mut enc, &bad_tr_pairs)
             var batch := HeapList[u8].New(a)
             TestAppendRawFrame(a, mut batch, TypeHeaders, 0x04, sid, hb.Items())
             TestAppendRawFrame(a, mut batch, TypeHeaders, 0x05, sid, tb.Items())
@@ -441,7 +441,7 @@ test "H2 streaming server recycles slots on HEADERS plus malformed trailers in o
             (name: ":authority", val: "example.com"),
             (name: ":path", val: "/ok"),
         ]
-        var ok_hb := TestEncodeHeaders(a, mut enc, ok_pairs[..])
+        var ok_hb := TestEncodeHeaders(a, mut enc, &ok_pairs)
         TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 91, ok_hb.Items()).Must()
         ok_hb.Free(a)
         (status: st_code, body_len: _) := TestDecodeStatusAndBody(a, sys.io, &cli_c, mut dec, 91)

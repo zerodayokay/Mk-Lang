@@ -139,7 +139,7 @@ export Encoder.CopyBuffer(mut self, src: &Buffer, src_at: int, dst: &Buffer, dst
         Cast[u64](src_at),
         Cast[u64](dst_at),
     ]
-    _ = st.stream.WriteSlice(a, mut st.chunk_pool, words[..]) else {
+    _ = st.stream.WriteSlice(a, mut st.chunk_pool, &words) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }
 }
@@ -184,7 +184,7 @@ export Encoder.CopyBufferToTexture(mut self, src: &Buffer, layout: DataLayout, d
         PackU32Pair(Cast[u32](size.width), Cast[u32](size.height)),
         PackU32Pair(Cast[u32](dst.layer), Cast[u32](size.layers)),
     ]
-    _ = st.stream.WriteSlice(a, mut st.chunk_pool, words[..]) else {
+    _ = st.stream.WriteSlice(a, mut st.chunk_pool, &words) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }
 }
@@ -229,7 +229,7 @@ export Encoder.CopyTextureToBuffer(mut self, src: TextureRegion, dst: &Buffer, l
         PackU32Pair(Cast[u32](size.width), Cast[u32](size.height)),
         PackU32Pair(Cast[u32](src.layer), Cast[u32](size.layers)),
     ]
-    _ = st.stream.WriteSlice(a, mut st.chunk_pool, words[..]) else {
+    _ = st.stream.WriteSlice(a, mut st.chunk_pool, &words) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }
 }
@@ -284,7 +284,7 @@ export Encoder.CopyTexture(mut self, src: TextureRegion, dst: TextureRegion, siz
         PackU32Pair(Cast[u32](dst.x), Cast[u32](dst.y)),
         PackU32Pair(Cast[u32](src.layer), Cast[u32](dst.layer)),
     ]
-    _ = st.stream.WriteSlice(a, mut st.chunk_pool, words[..]) else {
+    _ = st.stream.WriteSlice(a, mut st.chunk_pool, &words) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }
 }
@@ -330,13 +330,13 @@ export Encoder.WriteBuffer(mut self, dst: &Buffer, at: int, data: []u8): Error!v
                     fail ge
                 }
                 a := self.dev.heap.Alloc()
-                _ = try st.stream.WriteSlice(a, mut st.chunk_pool, [
+                _ = try st.stream.WriteSlice(a, mut st.chunk_pool, &[
                     PackHdr(OpCopyBuffer, 5, 1, Cast[u32](data.Len())),
                     res_ptr,
                     nh,
                     src_off,
                     Cast[u64](at),
-                ][..])
+                ])
             }
         }
         .Vk(v) {
@@ -350,7 +350,7 @@ export Encoder.WriteBuffer(mut self, dst: &Buffer, at: int, data: []u8): Error!v
                     stg.offset,
                     Cast[u64](at),
                 ]
-                _ = try st.stream.WriteSlice(a, mut st.chunk_pool, words[..])
+                _ = try st.stream.WriteSlice(a, mut st.chunk_pool, &words)
             }
         }
     }
@@ -622,7 +622,7 @@ export Encoder.Submit(self): Error!void {
             // A submit usually spans few chunks: describe up to InlineVkChunks
             // of them on the stack and spill to the heap only past that.
             var no_words: [0]u64 = []
-            var inline: [InlineVkChunks]vk.StreamChunk = [vk.StreamChunk(words: no_words[..]); InlineVkChunks]
+            var inline: [InlineVkChunks]vk.StreamChunk = [vk.StreamChunk(words: &no_words); InlineVkChunks]
             var spill := HeapList[vk.StreamChunk].New(a)
             defer spill.Free(a)
             for ci in 0..cc {

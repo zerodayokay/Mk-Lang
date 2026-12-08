@@ -42,11 +42,11 @@ test "RT-Os-Udp echo on IPv4 and IPv6 loopback, a cut datagram and an empty one"
         (h: b, port: pb) := UBind(sys.io, v6)
         Assert(pa != pb)
         var msg: [5]u8 = [104, 101, 108, 108, 111]
-        s := NativeSendTo(sys.io, a, msg[..], ULoop(v6, pb))
+        s := NativeSendTo(sys.io, a, &msg, ULoop(v6, pb))
         Assert(s.err == core.SysErr.None && s.value == 5)
         var buf: [64]u8 = [0; 64]
         var from := ULoop(false, 0)
-        r := NativeRecvFrom(sys.io, b, mut buf[..], mut from)
+        r := NativeRecvFrom(sys.io, b, mut buf, mut from)
         Assert(r.err == core.SysErr.None && r.value == 5 && r.os == 0)
         Assert(buf[0] == 104 && buf[4] == 111)
         Assert(from.port == pa && from.v6 == v6)
@@ -58,14 +58,14 @@ test "RT-Os-Udp echo on IPv4 and IPv6 loopback, a cut datagram and an empty one"
         // A datagram longer than the buffer is cut to it, os 1; the rest of
         // it is gone, so the next receive gets the next datagram.
         var big: [1000]u8 = [7; 1000]
-        s2 := NativeSendTo(sys.io, a, big[..], ULoop(v6, pb))
+        s2 := NativeSendTo(sys.io, a, &big, ULoop(v6, pb))
         Assert(s2.err == core.SysErr.None && s2.value == 1000)
         r2 := NativeRecvFrom(sys.io, b, mut buf[0..10], mut from)
         Assert(r2.err == core.SysErr.None && r2.value == 10 && r2.os == 1 && buf[9] == 7)
         // An empty datagram is a datagram of 0 bytes, not an end of stream.
         s3 := NativeSendTo(sys.io, a, big[0..0], ULoop(v6, pb))
         Assert(s3.err == core.SysErr.None && s3.value == 0)
-        r3 := NativeRecvFrom(sys.io, b, mut buf[..], mut from)
+        r3 := NativeRecvFrom(sys.io, b, mut buf, mut from)
         Assert(r3.err == core.SysErr.None && r3.value == 0 && r3.os == 0 && from.port == pa)
         UClose(sys.io, a)
         UClose(sys.io, b)
@@ -78,7 +78,7 @@ UServe(io: Io, h: uint, bad: &raw.Atomic[u32]) {
     var buf: [256]u8 = [0; 256]
     var from := ULoop(false, 0)
     for {
-        r := NativeRecvFrom(io, h, mut buf[..], mut from)
+        r := NativeRecvFrom(io, h, mut buf, mut from)
         if r.err != core.SysErr.None || r.value == 0 {
             _ = bad.Add(1)
             return
@@ -109,14 +109,14 @@ test "RT-Os-Udp-Wait 2,000 round trips with another task, whose receives wait in
             out[n - 1] = Trunc[u8](i % 13)
             w := NativeSendTo(sys.io, cli, out[0..n], ULoop(false, ps))
             Assert(w.err == core.SysErr.None && w.value == i64(n))
-            r := NativeRecvFrom(sys.io, cli, mut back[..], mut from)
+            r := NativeRecvFrom(sys.io, cli, mut back, mut from)
             Assert(r.err == core.SysErr.None && r.value == i64(n) && from.port == ps)
             Assert(back[0] == out[0] && back[n - 1] == out[n - 1])
         }
         var stop: [1]u8 = [255]
-        w := NativeSendTo(sys.io, cli, stop[..], ULoop(false, ps))
+        w := NativeSendTo(sys.io, cli, &stop, ULoop(false, ps))
         Assert(w.err == core.SysErr.None)
-        r := NativeRecvFrom(sys.io, cli, mut back[..], mut from)
+        r := NativeRecvFrom(sys.io, cli, mut back, mut from)
         Assert(r.err == core.SysErr.None && r.value == 1)
     }
     Assert(bad.Load() == 0 && pc != 0)
@@ -128,7 +128,7 @@ test "RT-Os-Udp-Wait 2,000 round trips with another task, whose receives wait in
 URecvCancel(io: Io, h: uint, got: &raw.Atomic[u32]) {
     var buf: [16]u8 = [0; 16]
     var from := ULoop(false, 0)
-    r := NativeRecvFrom(io, h, mut buf[..], mut from)
+    r := NativeRecvFrom(io, h, mut buf, mut from)
     if r.err == core.SysErr.Canceled {
         got.Store(1)
     } else {
@@ -151,11 +151,11 @@ test "RT-Os-Udp-Cancel a pending receive ends with Canceled, twenty times, and t
         Assert(g.Load() == 1)
     }
     var msg: [3]u8 = [1, 2, 3]
-    w := NativeSendTo(sys.io, b, msg[..], ULoop(false, pa))
+    w := NativeSendTo(sys.io, b, &msg, ULoop(false, pa))
     Assert(w.err == core.SysErr.None && w.value == 3)
     var buf: [8]u8 = [0; 8]
     var from := ULoop(false, 0)
-    r := NativeRecvFrom(sys.io, a, mut buf[..], mut from)
+    r := NativeRecvFrom(sys.io, a, mut buf, mut from)
     Assert(r.err == core.SysErr.None && r.value == 3 && buf[2] == 3 && from.port == pb)
     UClose(sys.io, a)
     UClose(sys.io, b)
@@ -170,14 +170,14 @@ test "RT-Os-Udp-Closed a send to a closed port fails no later receive" (sys: &Sy
     // The ICMP port-unreachable this draws must not reach a's next receive
     // (Windows reports it as WSAECONNRESET unless SIO_UDP_CONNRESET is off).
     for _ in 0..3 {
-        w := NativeSendTo(sys.io, a, msg[..], ULoop(false, pc))
+        w := NativeSendTo(sys.io, a, &msg, ULoop(false, pc))
         Assert(w.err == core.SysErr.None && w.value == 4)
     }
     w := NativeSendTo(sys.io, b, msg[0..2], ULoop(false, pa))
     Assert(w.err == core.SysErr.None)
     var buf: [8]u8 = [0; 8]
     var from := ULoop(false, 0)
-    r := NativeRecvFrom(sys.io, a, mut buf[..], mut from)
+    r := NativeRecvFrom(sys.io, a, mut buf, mut from)
     Assert(r.err == core.SysErr.None && r.value == 2 && from.port == pb)
     // A bound port is AddrInUse for a second socket.
     x := NativeUdp(sys.io, ULoop(false, pa))
@@ -188,11 +188,11 @@ test "RT-Os-Udp-Closed a send to a closed port fails no later receive" (sys: &Sy
 
 test "RT-Os-Resolve numeric addresses answer themselves, localhost is both loopbacks, an unknown name is NotFound" (sys: &System) {
     var out: [8]core.IoAddr = [ULoop(false, 0); 8]
-    r := NativeResolveAll(sys.io, "192.0.2.7", mut out[..])
+    r := NativeResolveAll(sys.io, "192.0.2.7", mut out)
     Assert(r.err == core.SysErr.None && r.value == 1 && !out[0].v6 && out[0].ip[0] == 192 && out[0].ip[3] == 7)
-    r2 := NativeResolveAll(sys.io, "::1", mut out[..])
+    r2 := NativeResolveAll(sys.io, "::1", mut out)
     Assert(r2.err == core.SysErr.None && r2.value == 1 && out[0].v6 && out[0].ip[15] == 1)
-    r3 := NativeResolveAll(sys.io, "LocalHost", mut out[..])
+    r3 := NativeResolveAll(sys.io, "LocalHost", mut out)
     Assert(r3.err == core.SysErr.None && r3.value == 2 && !out[0].v6 && out[1].v6)
     r4 := NativeResolveAll(sys.io, "127.0.0.1", mut out[0..0])
     Assert(r4.err == core.SysErr.None && r4.value == 0)
@@ -201,28 +201,28 @@ test "RT-Os-Resolve numeric addresses answer themselves, localhost is both loopb
     // judged on Linux only, whose hosts scan answers at once.
     if PollBackend() == 1 {
         // Through GetAddrInfoW (IsLocalhost does not take the trailing dot).
-        r7 := NativeResolveAll(sys.io, "localhost.", mut out[..])
+        r7 := NativeResolveAll(sys.io, "localhost.", mut out)
         Assert(r7.err == core.SysErr.None && r7.value >= 1)
         Assert((out[0].v6 && out[0].ip[15] == 1) || (!out[0].v6 && out[0].ip[0] == 127))
     } else {
-        r5 := NativeResolveAll(sys.io, "no-such-host.invalid", mut out[..])
+        r5 := NativeResolveAll(sys.io, "no-such-host.invalid", mut out)
         Assert(r5.err == core.SysErr.NotFound)
     }
-    r6 := NativeResolveAll(sys.io, "", mut out[..])
+    r6 := NativeResolveAll(sys.io, "", mut out)
     Assert(r6.err == core.SysErr.InvalidAddress)
 }
 
 test "RT-Os-Hosts the hosts-file scan: comments, tabs, several names, case, file order, a short out" (sys: &System) {
     t := "# comment\n10.0.0.1\talpha beta # trailing\n\n::2 Beta\n10.0.0.3 gamma\r\n10.0.0.4 alphabet\nbad.addr beta\n10.0.0.5 beta\n"
     var out: [8]core.IoAddr = [ULoop(false, 0); 8]
-    n := HostsScan(t.AsBytes(), "BETA".AsBytes(), mut out[..])
+    n := HostsScan(t.AsBytes(), "BETA".AsBytes(), mut out)
     Assert(n == 3)
     Assert(!out[0].v6 && out[0].ip[3] == 1)
     Assert(out[1].v6 && out[1].ip[15] == 2)
     Assert(!out[2].v6 && out[2].ip[3] == 5)
-    Assert(HostsScan(t.AsBytes(), "gamma".AsBytes(), mut out[..]) == 1 && out[0].ip[3] == 3)
-    Assert(HostsScan(t.AsBytes(), "alpha".AsBytes(), mut out[..]) == 1)
-    Assert(HostsScan(t.AsBytes(), "trailing".AsBytes(), mut out[..]) == 0)
+    Assert(HostsScan(t.AsBytes(), "gamma".AsBytes(), mut out) == 1 && out[0].ip[3] == 3)
+    Assert(HostsScan(t.AsBytes(), "alpha".AsBytes(), mut out) == 1)
+    Assert(HostsScan(t.AsBytes(), "trailing".AsBytes(), mut out) == 0)
     Assert(HostsScan(t.AsBytes(), "beta".AsBytes(), mut out[0..1]) == 1)
 }
 
@@ -231,7 +231,7 @@ UServeN(io: Io, h: uint, n: int, bad: &raw.Atomic[u32]) {
     var buf: [64]u8 = [0; 64]
     var from := ULoop(false, 0)
     for _ in 0..n {
-        r := NativeRecvFrom(io, h, mut buf[..], mut from)
+        r := NativeRecvFrom(io, h, mut buf, mut from)
         if r.err != core.SysErr.None {
             _ = bad.Add(1)
             return
@@ -263,7 +263,7 @@ UClient(io: Io, id: int, ps: u16, rounds: int, bad: &raw.Atomic[u32]) {
         out[1] = Trunc[u8](i)
         out[2] = Trunc[u8](i >> 8)
         w := NativeSendTo(io, h, out[0..3], ULoop(false, ps))
-        r := NativeRecvFrom(io, h, mut back[..], mut from)
+        r := NativeRecvFrom(io, h, mut back, mut from)
         if w.err != core.SysErr.None || r.err != core.SysErr.None || r.value != 3 || back[0] != out[0] ||
             back[1] != out[1] || back[2] != out[2] || from.port != ps {
             _ = bad.Add(1)
@@ -295,7 +295,7 @@ USkipOff(): bool {
 URecvOne(io: Io, h: uint, p: u16, bad: &raw.Atomic[u32]) {
     var buf: [64]u8 = [0; 64]
     var from := ULoop(false, 0)
-    r := NativeRecvFrom(io, h, mut buf[..], mut from)
+    r := NativeRecvFrom(io, h, mut buf, mut from)
     if r.err != core.SysErr.None || r.value != 5 || r.os != 0 || from.port != p || buf[0] != 1 || buf[4] != 5 {
         _ = bad.Add(1)
     }
@@ -315,14 +315,14 @@ UCutThenPending(io: Io, rounds: int) {
     var from := ULoop(false, 0)
     bad := raw.Atomic[u32].New(0)
     for _ in 0..rounds {
-        s := NativeSendTo(io, a, big[..], ULoop(false, pb))
+        s := NativeSendTo(io, a, &big, ULoop(false, pb))
         Assert(s.err == core.SysErr.None && s.value == 1000)
-        r := NativeRecvFrom(io, b, mut buf[..], mut from)
+        r := NativeRecvFrom(io, b, mut buf, mut from)
         Assert(r.err == core.SysErr.None && r.value == 10 && r.os == 1 && from.port == pa)
         scope sc := io.Scope() {
             sc.go URecvOne(io, b, pa, &bad)
             CAwaitBlocked(&sc, 1)
-            s2 := NativeSendTo(io, a, five[..], ULoop(false, pb))
+            s2 := NativeSendTo(io, a, &five, ULoop(false, pb))
             Assert(s2.err == core.SysErr.None && s2.value == 5)
         }
     }
@@ -344,15 +344,15 @@ test "RT-Os-Udp-NoSkip the datagram and stream paths with no skip-on-success (ev
         (h: a, port: pa) := UBind(sys.io, v6)
         (h: b, port: pb) := UBind(sys.io, v6)
         var msg: [5]u8 = [104, 101, 108, 108, 111]
-        s := NativeSendTo(sys.io, a, msg[..], ULoop(v6, pb))
+        s := NativeSendTo(sys.io, a, &msg, ULoop(v6, pb))
         Assert(s.err == core.SysErr.None && s.value == 5)
         var buf: [64]u8 = [0; 64]
         var from := ULoop(false, 0)
-        r := NativeRecvFrom(sys.io, b, mut buf[..], mut from)
+        r := NativeRecvFrom(sys.io, b, mut buf, mut from)
         Assert(r.err == core.SysErr.None && r.value == 5 && r.os == 0 && from.port == pa)
         // The cut datagram: value 10 and os 1 here too (it was an error).
         var big: [1000]u8 = [7; 1000]
-        Assert(NativeSendTo(sys.io, a, big[..], ULoop(v6, pb)).value == 1000)
+        Assert(NativeSendTo(sys.io, a, &big, ULoop(v6, pb)).value == 1000)
         r2 := NativeRecvFrom(sys.io, b, mut buf[0..10], mut from)
         Assert(r2.err == core.SysErr.None && r2.value == 10 && r2.os == 1 && buf[9] == 7)
         UClose(sys.io, a)
@@ -375,7 +375,7 @@ test "RT-Os-Udp-NoSkip the datagram and stream paths with no skip-on-success (ev
         var back: [16]u8 = [0; 16]
         for i in 0..200 {
             q[0] = Trunc[u8](i)
-            Assert(NSendAll(sys.io, c, q[..]))
+            Assert(NSendAll(sys.io, c, &q))
             var got := 0
             for got < 16 {
                 r := NativeRecv(sys.io, c, mut back[got..])
@@ -400,7 +400,7 @@ UTcpEcho(io: Io, l: uint, bad: &raw.Atomic[u32]) {
     c := Trunc[uint](a.value)
     var buf: [64]u8 = [0; 64]
     for {
-        r := NativeRecv(io, c, mut buf[..])
+        r := NativeRecv(io, c, mut buf)
         if r.err != core.SysErr.None {
             _ = bad.Add(1)
             break

@@ -311,22 +311,22 @@ EncodeParams(out: mut []u8, p: &Params): int {
             }
         }
         if tok := &p.stateless_reset_token {
-            if !WriteParamBytes(out, mut pos, ParamStatelessResetToken, tok[..]) {
+            if !WriteParamBytes(out, mut pos, ParamStatelessResetToken, tok) {
                 return 0
             }
         }
         if pa := &p.preferred_address {
             var buf: [61]u8 = [0; 61]
-            (mut buf[0..4]).CopyFrom(pa.ipv4[..])
-            PutBe16(mut buf[..], 4, pa.ipv4_port)
-            (mut buf[6..22]).CopyFrom(pa.ipv6[..])
-            PutBe16(mut buf[..], 22, pa.ipv6_port)
+            (mut buf[0..4]).CopyFrom(&pa.ipv4)
+            PutBe16(mut buf, 4, pa.ipv4_port)
+            (mut buf[6..22]).CopyFrom(&pa.ipv6)
+            PutBe16(mut buf, 22, pa.ipv6_port)
             if pa.cid.n < 1 || pa.cid.n > MaxCidLen {
                 return 0
             }
             buf[24] = Trunc[u8](pa.cid.n)
             (mut buf[25..25 + pa.cid.n]).CopyFrom(pa.cid.b[0..pa.cid.n])
-            (mut buf[25 + pa.cid.n..41 + pa.cid.n]).CopyFrom(pa.reset_token[..])
+            (mut buf[25 + pa.cid.n..41 + pa.cid.n]).CopyFrom(&pa.reset_token)
             if !WriteParamBytes(out, mut pos, ParamPreferredAddress, buf[0..41 + pa.cid.n]) {
                 return 0
             }

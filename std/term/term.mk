@@ -206,7 +206,7 @@ Term.SetMode(mut self, io: Io, mode: i64): Error!void {
     var empty: [0]u8 = []
     first := self.saved_len == 0 && !rt.IsForeign(self.input)
     if first {
-        g := try Check(rt.TermMode(io, self.input, self.out, core.IoTermGet, empty[..], mut old[..]))
+        g := try Check(rt.TermMode(io, self.input, self.out, core.IoTermGet, &empty, mut old))
         if g <= 0 || g > 64 {
             fail Device(code: 0)
         }
@@ -214,7 +214,7 @@ Term.SetMode(mut self, io: Io, mode: i64): Error!void {
         self.saved_len = Trunc[int](g)
         self.Track()
     }
-    r := rt.TermMode(io, self.input, self.out, mode, empty[..], mut old[..])
+    r := rt.TermMode(io, self.input, self.out, mode, &empty, mut old)
     if first && r.err != core.SysErr.None {
         self.saved_len = 0
         self.Track()
@@ -225,7 +225,7 @@ Term.SetMode(mut self, io: Io, mode: i64): Error!void {
         // registration and the set, restored the mode in force and is
         // ending the process. Put that mode back here too, after the set.
         var back: [64]u8 = [0; 64]
-        _ = rt.TermMode(io, self.input, self.out, core.IoTermSaved, self.saved[0..self.saved_len], mut back[..])
+        _ = rt.TermMode(io, self.input, self.out, core.IoTermSaved, self.saved[0..self.saved_len], mut back)
     }
     if n <= 0 || n > 64 {
         fail Device(code: 0)
@@ -338,7 +338,7 @@ Term.RestoreMode(mut self, io: Io): Error!void {
     if self.reg >= 0 {
         _ = rt.TermSetRaw(self.reg, false)
     }
-    r := rt.TermMode(io, self.input, self.out, core.IoTermSaved, self.saved[0..self.saved_len], mut old[..])
+    r := rt.TermMode(io, self.input, self.out, core.IoTermSaved, self.saved[0..self.saved_len], mut old)
     if self.is_raw && self.reg >= 0 && r.err != core.SysErr.None {
         // Refused: raw mode stays in force, and stays the continue's.
         _ = rt.TermSetRaw(self.reg, true)
@@ -625,5 +625,5 @@ Term.Leave(mut self, io: Io) {
         _ = rt.TermSetKitty(self.reg, self.kitty.main, self.kitty.alt)
     }
     self.WipeSecret()
-    kernel.Wipe(mut self.in_buf[..])
+    kernel.Wipe(mut self.in_buf)
 }

@@ -38,7 +38,7 @@ GrLzw(a: &Arena, src: []u8): OutOfMemory![]u8 from a {
     }
     try MbPut(mut bits, 5, 3)
     empty: [0]u8 = []
-    return try MbPack(a, empty[..], bits.Done()[..])
+    return try MbPack(a, &empty, bits.Done()[..])
 }
 
 GrLe16(b: mut List[u8], v: int): OutOfMemory!void {
@@ -54,18 +54,18 @@ const GrPalette: [12]u8 = [1, 2, 3, 255, 0, 0, 0, 255, 0, 0, 0, 255]
 GrGif(a: &Arena, cw: int, ch: int, frames: []GrFrame): OutOfMemory![]u8 from a {
     var b := List[u8].New(a)
     sig: [6]u8 = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]
-    try b.Extend(sig[..])
+    try b.Extend(&sig)
     try GrLe16(mut b, cw)
     try GrLe16(mut b, ch)
     try b.Push(0x81)
     try b.Push(0)
     try b.Push(0)
-    try b.Extend(GrPalette[..])
+    try b.Extend(&GrPalette)
     for fi in 0..frames.Len() {
         f := &frames[fi]
         if f.disposal > 0 {
             gce: [8]u8 = [0x21, 0xF9, 0x04, 0, 0, 0, 0, 0]
-            try b.Extend(gce[..])
+            try b.Extend(&gce)
             b[b.Len() - 5] = Trunc[u8](f.disposal << 2)
         }
         try b.Push(0x2C)
@@ -139,7 +139,7 @@ GrExpect(a: &Arena, cw: int, ch: int, frames: []GrFrame): OutOfMemory![]u8 from 
                 k := r * f.iw + x
                 idx := if k < f.src.Len() { Cast[int](f.src[k]) } else { 0 }
                 px: [4]u8 = [GrPalette[idx * 3], GrPalette[idx * 3 + 1], GrPalette[idx * 3 + 2], 255]
-                GrSet(canvas, cw, ch, f.left + x, f.top + dy, px[..])
+                GrSet(canvas, cw, ch, f.left + x, f.top + dy, &px)
             }
         }
         (mut out[i * size..(i + 1) * size]).CopyFrom(canvas[..])
@@ -147,7 +147,7 @@ GrExpect(a: &Arena, cw: int, ch: int, frames: []GrFrame): OutOfMemory![]u8 from 
             for y in f.top..f.top + f.ih {
                 for x in f.left..f.left + f.iw {
                     if f.disposal == 2 {
-                        GrSet(canvas, cw, ch, x, y, zero[..])
+                        GrSet(canvas, cw, ch, x, y, &zero)
                     } else if x < cw && y < ch {
                         o := (y * cw + x) * 4
                         GrSet(canvas, cw, ch, x, y, prev[o..o + 4])
@@ -196,7 +196,7 @@ test "GIF frame rows land at their interlaced destinations" (sys: &System) {
                 left: 0, top: 0, iw: 3, ih: ih, interlaced: interlaced, disposal: 0,
                 src: GrSrc(a, 3 * ih, ih).Must(),
             )]
-            GrCheck(a, 3, ih, f[..])
+            GrCheck(a, 3, ih, &f)
         }
         // Frames clipped right, below, and both; a frame wholly off the canvas.
         rects: [5][4]int = [[0, 0, 7, 4], [0, 0, 2, 13], [3, 2, 6, 11], [4, 1, 9, 9], [5, 9, 3, 3]]
@@ -205,7 +205,7 @@ test "GIF frame rows land at their interlaced destinations" (sys: &System) {
                 left: rc[0], top: rc[1], iw: rc[2], ih: rc[3], interlaced: interlaced, disposal: 0,
                 src: GrSrc(a, rc[2] * rc[3], i).Must(),
             )]
-            GrCheck(a, 5, 9, f[..])
+            GrCheck(a, 5, 9, &f)
         }
     }
 }
@@ -221,7 +221,7 @@ test "GIF frames with short or overlong LZW data fill and stop by rows" (sys: &S
                 left: 1, top: 0, iw: 4, ih: 10, interlaced: interlaced, disposal: 0,
                 src: GrSrc(a, n, n).Must(),
             )]
-            GrCheck(a, 4, 9, f[..])
+            GrCheck(a, 4, 9, &f)
         }
     }
 }
@@ -236,7 +236,7 @@ test "GIF frames composite in order with disposal 2 and 3" (sys: &System) {
             GrFrame(left: 4, top: 4, iw: 5, ih: 5, interlaced: interlaced, disposal: 3, src: GrSrc(a, 25, 0).Must()),
             GrFrame(left: 0, top: 2, iw: 6, ih: 2, interlaced: interlaced, disposal: 0, src: GrSrc(a, 12, 1).Must()),
         ]
-        GrCheck(a, 6, 6, f[..])
+        GrCheck(a, 6, 6, &f)
     }
 }
 
@@ -259,8 +259,8 @@ test "GIF frame rects far larger than the canvas need only row-sized scratch" (s
     ]
     budget := 64 * 1024 + MbSlack
     for rc in rects {
-        frames: [3]GrFrame = [GrBig(rc, one[..]), GrBig(rc, one[..]), GrBig(rc, one[..])]
-        data := GrGif(sys.arena, 1, 1, frames[..]).Must()
+        frames: [3]GrFrame = [GrBig(rc, &one), GrBig(rc, &one), GrBig(rc, &one)]
+        data := GrGif(sys.arena, 1, 1, &frames).Must()
         var cap := mem.Limit.New(sys.heap.Alloc(), budget)
         var cnt := mem.Counting.New(cap.Alloc())
         var ar := Arena.NewIn(cnt.Alloc()).Must()

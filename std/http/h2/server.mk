@@ -571,7 +571,7 @@ Conn.SendDataStream(&self, io: Io, s: StreamRef, data: []u8, end: bool): Error!v
         }
         if send_empty_end {
             empty: [0]u8 = []
-            AppendData(a, mut wr.cur, sid, empty[..], true) else oe {
+            AppendData(a, mut wr.cur, sid, &empty, true) else oe {
                 sg.Unlock()
                 wg.Unlock()
                 self.FailConn(nc, oe, none, true)
@@ -667,7 +667,7 @@ export Conn.Done(&self, s: StreamRef, var head: fields.FieldBlock, var body: Hea
         if reserve > 0 {
             if admitted {
                 var admitted_ids: [16]u32 = [0; 16]
-                n := st.admission.Return(reserve, mut admitted_ids[..])
+                n := st.admission.Return(reserve, mut admitted_ids)
                 AdmitStreams(st, admitted_ids[0..n])
                 if n > 0 {
                     wake_writer = true

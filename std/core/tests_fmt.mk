@@ -158,7 +158,7 @@ test "Text.Writer refuses invalid UTF-8" (sys: &System) {
     var w := t.Writer()
     bad: [2]u8 = [0xC3, 0x28]
     var refused := false
-    w.Bytes(bad[..]) else {
+    w.Bytes(&bad) else {
         refused = true
     }
     w.Flush() else {
@@ -529,7 +529,7 @@ test "sys.Print reaches stdout and sys.PrintErr stderr" (sys: &System) {
     var eb: [64]u8 = [0; 64]
     var ib: [8]u8 = [0; 8]
     none_env := [EnvVar(name: "", value: "")]
-    var p := Process(stdout: FmtStream(mut ob[..]), stderr: FmtStream(mut eb[..]), stdin: FmtStream(mut ib[..]), env: none_env[0..0])
+    var p := Process(stdout: FmtStream(mut ob), stderr: FmtStream(mut eb), stdin: FmtStream(mut ib), env: none_env[0..0])
     unsafe "p outlives s, which only this block uses" {
         s := NewSystem(sys.args, sys.io, sys.arena, sys.heap, raw.OfMut(mut p))
         try s.Print("out {n}\n", (n: 1))
@@ -549,11 +549,11 @@ test "FlushStdCode keeps the status when the last flush works" (sys: &System) {
     var ob: [16]u8 = [0; 16]
     var eb: [16]u8 = [0; 16]
     var ib: [8]u8 = [0; 8]
-    var p := Process(stdout: FmtStream(mut ob[..]), stderr: FmtStream(mut eb[..]), stdin: FmtStream(mut ib[..]), env: none_env[0..0])
+    var p := Process(stdout: FmtStream(mut ob), stderr: FmtStream(mut eb), stdin: FmtStream(mut ib), env: none_env[0..0])
     unsafe "p outlives every use of its address here" {
         Assert(FlushStdCode(raw.OfMut(mut p), sys.io, 0) == 0)
     }
-    var q := Process(stdout: FmtStream(mut ob[..]), stderr: FmtStream(mut eb[..]), stdin: FmtStream(mut ib[..]), env: none_env[0..0])
+    var q := Process(stdout: FmtStream(mut ob), stderr: FmtStream(mut eb), stdin: FmtStream(mut ib), env: none_env[0..0])
     unsafe "q outlives every use of its address here" {
         Assert(FlushStdCode(raw.OfMut(mut q), sys.io, 3) == 3)
     }
@@ -593,7 +593,7 @@ test "Print of field paths through a struct with no Format" (sys: &System) {
     var eb: [64]u8 = [0; 64]
     var ib: [8]u8 = [0; 8]
     none_env := [EnvVar(name: "", value: "")]
-    var p := Process(stdout: FmtStream(mut ob[..]), stderr: FmtStream(mut eb[..]), stdin: FmtStream(mut ib[..]), env: none_env[0..0])
+    var p := Process(stdout: FmtStream(mut ob), stderr: FmtStream(mut eb), stdin: FmtStream(mut ib), env: none_env[0..0])
     unsafe "p outlives y, which only this block uses" {
         y := NewSystem(sys.args, sys.io, sys.arena, sys.heap, raw.OfMut(mut p))
         try y.Print("{r.name:<6}{r.qty:>4}{r.price:>6.2}\n", (r))

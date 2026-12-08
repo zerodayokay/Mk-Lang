@@ -181,7 +181,7 @@ export Stream.RecvHandles(&self, a: &Alloc, io: Io, buf: mut []u8, into: mut Hea
         fail Os(code: 0)
     }
     var ps: [64]rt.Passed = [rt.Passed(h: 0, kind: 0, family: 0, port: 0); 64]
-    r := rt.RecvFds(io, self.h, buf, mut ps[..])
+    r := rt.RecvFds(io, self.h, buf, mut ps)
     if r.err == core.SysErr.Other && r.os == 0 {
         fail OutOfMemory
     }

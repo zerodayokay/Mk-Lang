@@ -85,7 +85,7 @@ test "Term on a pseudo-terminal with MouseCapture: a press, its release, the whe
         TmChild(sys)
     }
     var keys: [6]str = ["\x1b[<0;10;5M", "\x1b[<0;10;5m", "\x1b[<81;1;2M", "\x1b[I", "\x1b[O", "q"]
-    (code, text) := TmRun(sys, "mouse", keys[..], -1)
+    (code, text) := TmRun(sys, "mouse", &keys, -1)
     Assert(code == 0)
     Assert(TmSame(sys, text, "mouse 0 4 9\nmouse 3 4 9\nmouse 65 1 0+c\nfocus true\nfocus false\nkey Char q\n"))
 }

@@ -62,7 +62,7 @@ test "RT8-Cert-Verify the platform refuses an untrusted self-signed chain, bad b
     io := sys.io
     var b: [1024]u8 = [0; 1024]
     der := CeDer
-    n := CeOne(mut b[..], 0, der[..])
+    n := CeOne(mut b, 0, &der)
     r := rt.CertVerify(io, b[0..n], "mk.test", CeNow)
     if !PWin() {
         Assert(r.err == core.SysErr.Unsupported)
@@ -76,25 +76,25 @@ test "RT8-Cert-Verify the platform refuses an untrusted self-signed chain, bad b
     r3 := rt.CertVerify(io, b[0..n], "mk.test", 7_258_118_400_000_000_000)
     Assert(r3.err == core.SysErr.None && r3.value != 0)
     // The same certificate twice: the second goes to the store; refused.
-    m := CeOne(mut b[..], n, der[..])
+    m := CeOne(mut b, n, &der)
     Assert(rt.CertVerify(io, b[0..m], "mk.test", CeNow).value != 0)
     // Bytes crypt32 cannot parse.
     var bad: [3]u8 = [0x30, 0x01, 0xFF]
-    k := CeOne(mut b[..], 0, bad[..])
+    k := CeOne(mut b, 0, &bad)
     Assert(rt.CertVerify(io, b[0..k], "mk.test", CeNow).err == core.SysErr.Other)
     // Malformed records: none, a length past the end, an empty one, 17.
     Assert(rt.CertVerify(io, b[0..0], "mk.test", CeNow).err == core.SysErr.Other)
     Assert(rt.CertVerify(io, b[0..k - 1], "mk.test", CeNow).err == core.SysErr.Other)
     var empty: [4]u8 = [0; 4]
-    Assert(rt.CertVerify(io, empty[..], "mk.test", CeNow).err == core.SysErr.Other)
+    Assert(rt.CertVerify(io, &empty, "mk.test", CeNow).err == core.SysErr.Other)
     var many: [128]u8 = [0; 128]
     var at := 0
     for _ in 0..17 {
-        at = CeOne(mut many[..], at, bad[..])
+        at = CeOne(mut many, at, &bad)
     }
     Assert(rt.CertVerify(io, many[0..at], "mk.test", CeNow).err == core.SysErr.Other)
     // A cancelled scope's call is Canceled before it starts.
-    n2 := CeOne(mut b[..], 0, der[..])
+    n2 := CeOne(mut b, 0, &der)
     var rc := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
     scope s := io.Scope() {
         s.Cancel()

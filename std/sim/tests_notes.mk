@@ -87,7 +87,7 @@ NtRun(io: Io, nat: Io, mode: int): net.Error!int {
             }
         }
         hello: [5]u8 = [104, 101, 108, 108, 111]
-        c.WriteAll(io, hello[..]) else {}
+        c.WriteAll(io, &hello) else {}
         c.Close(io) else {
             c.Abandon()
         }
@@ -156,7 +156,7 @@ NtThird(io: Io, mio: Io, sio: Io, mode: int): net.Error!(v: int, kept: bool) {
             }
         }
         hello: [5]u8 = [104, 101, 108, 108, 111]
-        c.WriteAll(io, hello[..]) else {}
+        c.WriteAll(io, &hello) else {}
         c.Close(io) else {
             c.Abandon()
         }

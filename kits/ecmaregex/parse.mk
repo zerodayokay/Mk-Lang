@@ -731,7 +731,7 @@ Parser.ParseAtomEscape(mut self, ast: mut Ast, cur_i: bool): Error!int {
         l2 := try MakeLitNode(ast, u32(b'c'), cur_i, u_mode)
         var arr: [2]int = [l1, l2]
         off := ast.kids.Len()
-        try ast.kids.Extend(arr[..])
+        try ast.kids.Extend(&arr)
         var cat := MakeNode(NodeKind.Cat)
         cat.a = off
         cat.b = 2

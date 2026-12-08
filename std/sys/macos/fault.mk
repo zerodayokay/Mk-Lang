@@ -54,7 +54,7 @@ Action(sig: i32, handler: u64, flags: u32): bool {
     act[0] = handler
     act[1] = u64(flags) << 32
     unsafe "act is a struct sigaction of 16 bytes" {
-        return sigaction(sig, raw.PtrCast[u64, u8](raw.Data(act[..])), raw.Null[u8]()) == 0
+        return sigaction(sig, raw.PtrCast[u64, u8](raw.Data(&act)), raw.Null[u8]()) == 0
     }
 }
 

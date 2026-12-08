@@ -63,7 +63,7 @@ test "Rng Fill is U64 in little-endian order, tail included" {
     var a := Rng.New(9)
     var b := Rng.New(9)
     var buf: [13]u8 = [0; 13]
-    a.Fill(mut buf[..])
+    a.Fill(mut buf)
     x := b.U64()
     y := b.U64()
     for i in 0..8 {
@@ -75,7 +75,7 @@ test "Rng Fill is U64 in little-endian order, tail included" {
     // An empty buffer draws nothing.
     var c := Rng.New(9)
     var empty: [0]u8 = []
-    c.Fill(mut empty[..])
+    c.Fill(mut empty)
     Assert(c.U64() == Rng.New(9).U64())
 }
 
@@ -135,7 +135,7 @@ RngDrawsOf(seed: u64): RngDraws {
     for i in 0..8 {
         d.f[i] = r.Float()
     }
-    r.Fill(mut d.fill[..])
+    r.Fill(mut d.fill)
     return d
 }
 

@@ -211,7 +211,7 @@ ReadHead(a: &Arena, io: Io, r: mut Reader, limit: int, base: int): Error!Raw fro
             }
             if got == 1 {
                 var one: [1]u8 = [0; 1]
-                got2 := r.Read(mut one[..]) else {
+                got2 := r.Read(mut one) else {
                     try CancelCheck(io)
                     fail ReadError
                 }
@@ -276,14 +276,14 @@ ReadChunked(a: &Arena, io: Io, r: mut Reader, budget: int, base: int): Error![]u
             }
             continue
         }
-        got := r.Read(mut one[..]) else {
+        got := r.Read(mut one) else {
             try CancelCheck(io)
             fail ReadError
         }
         if got == 0 {
             fail BadRequest(offset: base + st.off)
         }
-        _ = try ChunkStep(mut st, one[..], budget, base, budget)
+        _ = try ChunkStep(mut st, &one, budget, base, budget)
     }
     return body[0..bn]
 }

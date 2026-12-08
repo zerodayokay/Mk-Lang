@@ -359,15 +359,15 @@ AesSchedule(key: []u8, rk: mut [240]u8, sk: mut [240]u8): int {
         }
     }
     for i in 0..nkf {
-        PutLe32(mut rk[..], 4 * i, w[i])
+        PutLe32(rk, 4 * i, w[i])
     }
     for r in 0..nr + 1 {
         b := AesInterleaveIn(w[4 * r], w[4 * r + 1], w[4 * r + 2], w[4 * r + 3])
         var q: [8]u64 = [b.lo, b.lo, b.lo, b.lo, b.hi, b.hi, b.hi, b.hi]
         AesOrtho(mut q)
-        PutLe64(mut sk[..], 16 * r, (q[0] & 0x1111111111111111) | (q[1] & 0x2222222222222222) |
+        PutLe64(sk, 16 * r, (q[0] & 0x1111111111111111) | (q[1] & 0x2222222222222222) |
             (q[2] & 0x4444444444444444) | (q[3] & 0x8888888888888888))
-        PutLe64(mut sk[..], 16 * r + 8, (q[4] & 0x1111111111111111) | (q[5] & 0x2222222222222222) |
+        PutLe64(sk, 16 * r + 8, (q[4] & 0x1111111111111111) | (q[5] & 0x2222222222222222) |
             (q[6] & 0x4444444444444444) | (q[7] & 0x8888888888888888))
     }
     return nr

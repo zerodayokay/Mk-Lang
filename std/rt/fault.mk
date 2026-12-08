@@ -124,9 +124,9 @@ export OnFault(f: &sys.FaultInfo): never {
         unsafe "h is the header of the faulting task's slot, or null" {
             h := SlotOf(raw.FromAddr[u8](f.sp))
             if !raw.IsNull(h) && (*h).id > 1 {
-                var n := Put(mut text[..], 0, " in task ")
-                n = Digits(mut text[..], n, (*h).id)
-                Reporting(site, "stack limit", raw.Str(raw.Data(text[..]), n), "")
+                var n := Put(mut text, 0, " in task ")
+                n = Digits(mut text, n, (*h).id)
+                Reporting(site, "stack limit", raw.Str(raw.Data(&text), n), "")
             }
         }
         Reporting(site, "stack limit", "", "")
@@ -138,10 +138,10 @@ export OnFault(f: &sys.FaultInfo): never {
     }
     // Kind 3, an illegal instruction, names its pc; an access fault, the
     // address it touched.
-    var n := Put(mut text[..], 0, "0x")
-    Hex16(mut text[..], n, if kind == 3 { f.pc } else { f.addr })
+    var n := Put(mut text, 0, "0x")
+    Hex16(mut text, n, if kind == 3 { f.pc } else { f.addr })
     n += 16
     unsafe "text holds n bytes of ASCII" {
-        Reporting(site, if kind == 3 { "illegal instruction at " } else { "invalid memory access at " }, raw.Str(raw.Data(text[..]), n), "")
+        Reporting(site, if kind == 3 { "illegal instruction at " } else { "invalid memory access at " }, raw.Str(raw.Data(&text), n), "")
     }
 }

@@ -220,14 +220,14 @@ CopyHeaders(a: &Arena, hs: []Header): OutOfMemory![]Header from a {
 ReadAllBody(a: &Arena, io: Io, ex: mut Exchange, limit: i64): Error![]u8 from a {
     lim := if limit < 0 { 0 } else { int(limit) }
     var none_buf: [0]u8 = []
-    var r := ex.Body(mut none_buf[..])
+    var r := ex.Body(mut none_buf)
     var b := try a.Slice[u8](0)
     var n := 0
     for {
         if n == b.Len() {
             if n == lim {
                 var one: [1]u8 = [0; 1]
-                k := r.Read(mut one[..]) else {
+                k := r.Read(mut one) else {
                     try CancelCheck(io)
                     fail ReadError
                 }
@@ -263,10 +263,10 @@ Drain(var ex: Exchange, io: Io) {
 DrainBody(ex: mut Exchange) {
     var buf: [4096]u8 = [0; 4096]
     var none_buf: [0]u8 = []
-    var r := ex.Body(mut none_buf[..])
+    var r := ex.Body(mut none_buf)
     var total := 0
     for total < 65536 {
-        n := r.Read(mut buf[..]) else {
+        n := r.Read(mut buf) else {
             return
         }
         if n == 0 {

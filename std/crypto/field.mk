@@ -246,10 +246,10 @@ FeBytes(a: Fe): [32]u8 {
     w1 := (v.l1 >> 13) | (v.l2 << 38)
     w2 := (v.l2 >> 26) | (v.l3 << 25)
     w3 := (v.l3 >> 39) | (v.l4 << 12)
-    PutLe64(mut out[..], 0, w0)
-    PutLe64(mut out[..], 8, w1)
-    PutLe64(mut out[..], 16, w2)
-    PutLe64(mut out[..], 24, w3)
+    PutLe64(mut out, 0, w0)
+    PutLe64(mut out, 8, w1)
+    PutLe64(mut out, 16, w2)
+    PutLe64(mut out, 24, w3)
     return out
 }
 
@@ -257,8 +257,8 @@ FeBytes(a: Fe): [32]u8 {
 // section 5). A value from p to 2^255 - 1 is accepted and reduced by the
 // arithmetic (as RFC 7748 and Go's SetBytes).
 FeFromBytes(b: &[32]u8): Fe {
-    return Fe(l0: Le64(b[..], 0) & Mask51, l1: (Le64(b[..], 6) >> 3) & Mask51, l2: (Le64(b[..], 12) >> 6) & Mask51,
-        l3: (Le64(b[..], 19) >> 1) & Mask51, l4: (Le64(b[..], 24) >> 12) & Mask51)
+    return Fe(l0: Le64(b, 0) & Mask51, l1: (Le64(b, 6) >> 3) & Mask51, l2: (Le64(b, 12) >> 6) & Mask51,
+        l3: (Le64(b, 19) >> 1) & Mask51, l4: (Le64(b, 24) >> 12) & Mask51)
 }
 
 // FeIsNegative is the low bit of the canonical value (RFC 8032 section

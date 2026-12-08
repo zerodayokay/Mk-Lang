@@ -36,15 +36,15 @@ AeadTag(key: &ChaKey, aad: []u8, ct: []u8): [16]u8 {
     blk := ChaBlock(key, 0)
     var otk: [32]u8 = [0; 32]
     for w in 0..8 {
-        PutLe32(mut otk[..], 4 * w, blk[w])
+        PutLe32(mut otk, 4 * w, blk[w])
     }
-    var p := PolyNew(otk[..])
+    var p := PolyNew(&otk)
     PolyPadded(mut p, aad)
     PolyPadded(mut p, ct)
     var lens: [16]u8 = [0; 16]
-    PutLe64(mut lens[..], 0, Trunc[u64](aad.Len()))
-    PutLe64(mut lens[..], 8, Trunc[u64](ct.Len()))
-    PolyBlocks(mut p, lens[..], 1)
+    PutLe64(mut lens, 0, Trunc[u64](aad.Len()))
+    PutLe64(mut lens, 8, Trunc[u64](ct.Len()))
+    PolyBlocks(mut p, &lens, 1)
     return PolySum(&p)
 }
 
@@ -63,7 +63,7 @@ export ChaCha20Poly1305.Seal(key: &[32]u8, nonce: &[12]u8, aad: []u8, plain: []u
     k := ChaKeyOf(key, nonce)
     ChaXor(&k, 1, plain, mut out[0..n])
     tag := AeadTag(&k, aad, out[0..n])
-    (mut out[n..n + 16]).CopyFrom(tag[..])
+    (mut out[n..n + 16]).CopyFrom(&tag)
 }
 
 /// Checks the tag at the end of sealed over aad and the ciphertext, then
@@ -82,7 +82,7 @@ export ChaCha20Poly1305.Open(key: &[32]u8, nonce: &[12]u8, aad: []u8, sealed: []
     }
     k := ChaKeyOf(key, nonce)
     tag := AeadTag(&k, aad, sealed[0..n])
-    if !Equal(tag[..], sealed[n..n + 16]) {
+    if !Equal(&tag, sealed[n..n + 16]) {
         fail BadTag
     }
     ChaXor(&k, 1, sealed[0..n], out)

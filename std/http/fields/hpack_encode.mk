@@ -274,5 +274,5 @@ const FnvBasis: u32 = 2166136261
 // A name's own slot is nh's low bits.
 PairSlot(nh: u32, value: []u8): int {
     sep: [1]u8 = [0x0A]
-    return int(Fnv(Fnv(nh, sep[..]), value) & (CacheSlots - 1))
+    return int(Fnv(Fnv(nh, &sep), value) & (CacheSlots - 1))
 }

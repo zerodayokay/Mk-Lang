@@ -43,7 +43,7 @@ test "RFC 9114 4.2: an uppercase field name is a stream H3_MESSAGE_ERROR" (sys: 
         (name: ":path", value: "/"),
         (name: "X-Upper", value: "1"),
     ]
-    try AssertBadRawRequest(sys, p[..])
+    try AssertBadRawRequest(sys, &p)
 }
 
 test "RFC 9114 4.2: a connection-specific field is a stream H3_MESSAGE_ERROR" (sys: &System) {
@@ -55,7 +55,7 @@ test "RFC 9114 4.2: a connection-specific field is a stream H3_MESSAGE_ERROR" (s
             (name: ":path", value: "/"),
             (name: cname, value: "x"),
         ]
-        try AssertBadRawRequest(sys, p[..])
+        try AssertBadRawRequest(sys, &p)
     }
 }
 
@@ -67,7 +67,7 @@ test "RFC 9114 4.2: te other than trailers is a stream H3_MESSAGE_ERROR" (sys: &
         (name: ":path", value: "/"),
         (name: "te", value: "gzip"),
     ]
-    try AssertBadRawRequest(sys, p_req[..])
+    try AssertBadRawRequest(sys, &p_req)
 
     // Valid te: trailers in request succeeds; te: trailers in response fails.
     (client: cm, server: sm) := try pipe.MuxPair(sys.heap, 4096)
@@ -77,13 +77,13 @@ test "RFC 9114 4.2: te other than trailers is a stream H3_MESSAGE_ERROR" (sys: &
     defer cs.Free(sys.heap.Alloc())
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer cex.Release(cs.Ref())
 
     srv_s := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv_s)
     var resp: [2](name: str, value: str) = [(name: ":status", value: "200"), (name: "te", value: "trailers")]
-    try WriteRawHeaders(sys.io, &sm, &srv_s, resp[..], true)
+    try WriteRawHeaders(sys.io, &sm, &srv_s, &resp, true)
     AssertHeadViolation(&cex, sys.arena, sys.io, H3MessageError, false)
 }
 
@@ -96,12 +96,12 @@ test "RFC 9114 4.3: pseudo-header ordering, validity, and response :status rules
     defer cs.Free(sys.heap.Alloc())
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer cex.Release(cs.Ref())
     srv_s := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv_s)
     var bad_resp: [2](name: str, value: str) = [(name: ":status", value: "200"), (name: ":method", value: "GET")]
-    try WriteRawHeaders(sys.io, &sm, &srv_s, bad_resp[..], true)
+    try WriteRawHeaders(sys.io, &sm, &srv_s, &bad_resp, true)
     AssertHeadViolation(&cex, sys.arena, sys.io, H3MessageError, false)
 
     // 2) Undefined pseudo-header :protocol.
@@ -112,7 +112,7 @@ test "RFC 9114 4.3: pseudo-header ordering, validity, and response :status rules
         (name: ":path", value: "/"),
         (name: ":protocol", value: "websocket"),
     ]
-    try AssertBadRawRequest(sys, proto[..])
+    try AssertBadRawRequest(sys, &proto)
 
     // 3) Pseudo-header after regular field.
     var after: [5](name: str, value: str) = [
@@ -122,7 +122,7 @@ test "RFC 9114 4.3: pseudo-header ordering, validity, and response :status rules
         (name: ":authority", value: "example.com"),
         (name: ":path", value: "/"),
     ]
-    try AssertBadRawRequest(sys, after[..])
+    try AssertBadRawRequest(sys, &after)
 
     // 4) :authority with userinfo.
     var userinfo: [4](name: str, value: str) = [
@@ -131,7 +131,7 @@ test "RFC 9114 4.3: pseudo-header ordering, validity, and response :status rules
         (name: ":authority", value: "user@example.com"),
         (name: ":path", value: "/"),
     ]
-    try AssertBadRawRequest(sys, userinfo[..])
+    try AssertBadRawRequest(sys, &userinfo)
 
     // 5) Empty :path.
     var empty_path: [4](name: str, value: str) = [
@@ -140,7 +140,7 @@ test "RFC 9114 4.3: pseudo-header ordering, validity, and response :status rules
         (name: ":authority", value: "example.com"),
         (name: ":path", value: ""),
     ]
-    try AssertBadRawRequest(sys, empty_path[..])
+    try AssertBadRawRequest(sys, &empty_path)
 
     // 6) Repeated :method.
     var rep_m: [5](name: str, value: str) = [
@@ -150,7 +150,7 @@ test "RFC 9114 4.3: pseudo-header ordering, validity, and response :status rules
         (name: ":authority", value: "example.com"),
         (name: ":path", value: "/"),
     ]
-    try AssertBadRawRequest(sys, rep_m[..])
+    try AssertBadRawRequest(sys, &rep_m)
 
     // 7) Missing :authority and Host, and mismatched :authority vs Host.
     var no_auth: [3](name: str, value: str) = [
@@ -158,7 +158,7 @@ test "RFC 9114 4.3: pseudo-header ordering, validity, and response :status rules
         (name: ":scheme", value: "https"),
         (name: ":path", value: "/"),
     ]
-    try AssertBadRawRequest(sys, no_auth[..])
+    try AssertBadRawRequest(sys, &no_auth)
     var mismatch: [5](name: str, value: str) = [
         (name: ":method", value: "GET"),
         (name: ":scheme", value: "https"),
@@ -166,7 +166,7 @@ test "RFC 9114 4.3: pseudo-header ordering, validity, and response :status rules
         (name: ":path", value: "/"),
         (name: "host", value: "b.example"),
     ]
-    try AssertBadRawRequest(sys, mismatch[..])
+    try AssertBadRawRequest(sys, &mismatch)
 
     // 8) Response without :status.
     (client: cm2, server: sm2) := try pipe.MuxPair(sys.heap, 4096)
@@ -174,12 +174,12 @@ test "RFC 9114 4.3: pseudo-header ordering, validity, and response :status rules
     defer sm2.Abandon()
     cs2 := try Session.Client(sys.heap, sys.io, &cm2, 4096)
     defer cs2.Free(sys.heap.Alloc())
-    cex2 := try Exchange.Open(cs2.Ref(), sys.io, &p, empty[..], true)
+    cex2 := try Exchange.Open(cs2.Ref(), sys.io, &p, &empty, true)
     defer cex2.Release(cs2.Ref())
     srv2 := (try sm2.Accept(sys.io, false, true)).Must()
     defer sm2.Release(srv2)
     var no_st: [1](name: str, value: str) = [(name: "server", value: "x")]
-    try WriteRawHeaders(sys.io, &sm2, &srv2, no_st[..], true)
+    try WriteRawHeaders(sys.io, &sm2, &srv2, &no_st, true)
     AssertHeadViolation(&cex2, sys.arena, sys.io, H3MessageError, false)
 }
 
@@ -191,7 +191,7 @@ test "RFC 9114 10.3: invalid bytes in field name or value are stream H3_MESSAGE_
         (name: ":path", value: "/"),
         (name: "bad name", value: "1"),
     ]
-    try AssertBadRawRequest(sys, bad_name[..])
+    try AssertBadRawRequest(sys, &bad_name)
 
     var bad_val: [5](name: str, value: str) = [
         (name: ":method", value: "GET"),
@@ -200,7 +200,7 @@ test "RFC 9114 10.3: invalid bytes in field name or value are stream H3_MESSAGE_
         (name: ":path", value: "/"),
         (name: "x-v", value: "a\nb"),
     ]
-    try AssertBadRawRequest(sys, bad_val[..])
+    try AssertBadRawRequest(sys, &bad_val)
 }
 
 test "RFC 9114 4.2.2: server RequestHead returns TooLarge keeping stream open for 431" (sys: &System) {
@@ -213,7 +213,7 @@ test "RFC 9114 4.2.2: server RequestHead returns TooLarge keeping stream open fo
     // Client sends before receiving server's SETTINGS (128 byte limit).
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/big")
     var hdrs: [1]Kv = [Kv(n: "x-big", v: "0123456789abcdef0123456789abcdef0123456789abcdef")]
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, hdrs[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &hdrs, true)
     defer cex.Release(cs.Ref())
 
     ss := try Session.Server(sys.heap, sys.io, &sm, 128)
@@ -232,7 +232,7 @@ test "RFC 9114 4.2.2: server RequestHead returns TooLarge keeping stream open fo
     }
     Assert(got_too_large)
     var empty: [0]Kv = []
-    try sex.Respond(sys.io, 431, empty[..], true)
+    try sex.Respond(sys.io, 431, &empty, true)
     h := try cex.Head(sys.arena, sys.io)
     Assert(h.status == 431)
 }
@@ -248,7 +248,7 @@ test "RFC 9204 4.2: a second QPACK encoder or decoder stream is a connection H3_
         u1 := (try sm.Open(sys.io, true, true)).Must()
         defer sm.Release(u1)
         var b1: [4]u8 = [0; 4]
-        n1 := WriteVarint(mut b1[..], stype)
+        n1 := WriteVarint(mut b1, stype)
         try sm.Write(sys.io, &u1, b1[0..n1], false)
         try cs.Ref().Poll(sys.io)
 
@@ -270,7 +270,7 @@ test "RFC 9204 4.2: closing a QPACK stream is a connection H3_CLOSED_CRITICAL_ST
         u := (try sm.Open(sys.io, true, true)).Must()
         defer sm.Release(u)
         var b: [4]u8 = [0; 4]
-        n := WriteVarint(mut b[..], stype)
+        n := WriteVarint(mut b, stype)
         try sm.Write(sys.io, &u, b[0..n], true)
         AssertPollFatal(cs.Ref(), sys.io, H3ClosedCriticalStream)
     }
@@ -290,14 +290,14 @@ test "RFC 9204 4.2: a client with capacity 0 accepts the server's QPACK streams"
 
     // Server opens 0x02 with SetCapacity(0) (0x20) and 0x03 with StreamCancel(0) (0x40).
     var eb: [2]u8 = [0x02, 0x20]
-    try sm.Write(sys.io, &qe, eb[..], false)
+    try sm.Write(sys.io, &qe, &eb, false)
     var db: [2]u8 = [0x03, 0x40]
-    try sm.Write(sys.io, &qd, db[..], false)
+    try sm.Write(sys.io, &qd, &db, false)
     try cs.Ref().Poll(sys.io)
 
     // Invalid Section Acknowledgment on 0x03 when our encoder never inserts -> QPACK_DECODER_STREAM_ERROR.
     var bad_dec: [1]u8 = [0x80]
-    try sm.Write(sys.io, &qd, bad_dec[..], false)
+    try sm.Write(sys.io, &qd, &bad_dec, false)
     AssertPollFatal(cs.Ref(), sys.io, QpackDecoderStreamError)
 }
 
@@ -323,23 +323,23 @@ test "QPACK capacity > 0: dynamic table insert unblocks HEADERS and emits Sectio
     defer sm.Release(u_qdec)
 
     var rbuf: [64]u8 = [0; 64]
-    qn := (try sm.Read(sys.io, &u_qdec, mut rbuf[..], true)).Must()
+    qn := (try sm.Read(sys.io, &u_qdec, mut rbuf, true)).Must()
     Assert(qn >= 1 && rbuf[0] == 0x03)
 
     // Client opens a request; server replies with a HEADERS frame referencing dynamic entry 0 (RIC=1, Base=0, index 0 = 0x80).
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/dyn")
     var empty: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     defer cex.Release(cs.Ref())
 
     srv_s := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv_s)
     // Drain request HEADERS.
-    _ = (try sm.Read(sys.io, &srv_s, mut rbuf[..], true)).Must()
+    _ = (try sm.Read(sys.io, &srv_s, mut rbuf, true)).Must()
 
     // Write blocked response HEADERS: RIC=1 (0x02), Base=0 (0x00), Indexed dynamic abs 0 (0x80).
     var resp: [16]u8 = [0; 16]
-    rn := WriteFrameHeader(mut resp[..], FrameHeaders, 3)
+    rn := WriteFrameHeader(mut resp, FrameHeaders, 3)
     resp[rn] = 0x02
     resp[rn + 1] = 0x00
     resp[rn + 2] = 0x80
@@ -349,7 +349,7 @@ test "QPACK capacity > 0: dynamic table insert unblocks HEADERS and emits Sectio
     u_qenc := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(u_qenc)
     var qenc_hdr: [1]u8 = [0x02]
-    try sm.Write(sys.io, &u_qenc, qenc_hdr[..], false)
+    try sm.Write(sys.io, &u_qenc, &qenc_hdr, false)
 
     scope sc := sys.io.Scope() {
         sc.go H3ServeTask(cs.Ref(), sys.io)
@@ -357,13 +357,13 @@ test "QPACK capacity > 0: dynamic table insert unblocks HEADERS and emits Sectio
         // Encoder instruction: SetCapacity(220) -> 0x3f 0xbd 0x01, then InsertWithNameRef(static 25=:status, "200") -> 0xd9 0x03 '2' '0' '0'.
         // Even simpler: SetCapacity(64) = 0x3f 0x21, InsertWithNameRef(static 25=:status, "200") = 0xd9 0x03 0x32 0x30 0x30.
         var ins: [7]u8 = [0x3f, 0x21, 0xd9, 0x03, 0x32, 0x30, 0x30]
-        try sm.Write(sys.io, &u_qenc, ins[..], false)
+        try sm.Write(sys.io, &u_qenc, &ins, false)
 
         h := try cex.Head(sys.arena, sys.io)
         Assert(h.status == 200)
 
         // Client must have sent Section Acknowledgment (0x80 | stream 0 = 0x80) on 0x03!
-        an := (try sm.Read(sys.io, &u_qdec, mut rbuf[..], true)).Must()
+        an := (try sm.Read(sys.io, &u_qdec, mut rbuf, true)).Must()
         Assert(an >= 1 && rbuf[0] == 0x80)
         sc.Cancel()
     }
@@ -390,7 +390,7 @@ test "Concurrent Session.Serve and bounded 64-byte PipeMux bulk streaming" (sys:
 
         p := hf.Pseudo(method: "POST", scheme: "https", authority: "example.com", path: "/echo")
         var cl: [1]Kv = [Kv(n: "content-length", v: "4096")]
-        cex := try Exchange.Open(cs.Ref(), sys.io, &p, cl[..], false)
+        cex := try Exchange.Open(cs.Ref(), sys.io, &p, &cl, false)
         defer cex.Release(cs.Ref())
 
         sex := try Exchange.Accept(ss.Ref(), sys.io)
@@ -401,7 +401,7 @@ test "Concurrent Session.Serve and bounded 64-byte PipeMux bulk streaming" (sys:
 
         // Stream 4096 bytes client -> server across 64-byte bounded MuxPair!
         scope w1 := sys.io.Scope() {
-            w1.go MuxBodyWrite(&cex, sys.io, payload[..])
+            w1.go MuxBodyWrite(&cex, sys.io, &payload)
 
             var got: [4096]u8 = [0; 4096]
             var off := 0
@@ -418,9 +418,9 @@ test "Concurrent Session.Serve and bounded 64-byte PipeMux bulk streaming" (sys:
             }
 
             // Server streams 4096 bytes back to client.
-            try sex.Respond(sys.io, 200, cl[..], false)
+            try sex.Respond(sys.io, 200, &cl, false)
             scope w2 := sys.io.Scope() {
-                w2.go MuxBodyWrite(&sex, sys.io, got[..])
+                w2.go MuxBodyWrite(&sex, sys.io, &got)
                 h := try cex.Head(sys.arena, sys.io)
                 Assert(h.status == 200 && h.content_length.Must() == 4096)
                 var back: [4096]u8 = [0; 4096]

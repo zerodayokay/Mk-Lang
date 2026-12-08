@@ -126,7 +126,7 @@ Blake3StartFlag(blocks: int): u32 {
 // joins the stack, merged with every completed left sibling (one per
 // trailing zero bit of the new chunk count), and a fresh chunk starts.
 Blake3State.EndChunk(mut self) {
-    m := Blake3Words(self.block[..])
+    m := Blake3Words(&self.block)
     self.PushCv(Blake3Cv(&self.cv, &m, self.chunk, 64, Blake3StartFlag(self.blocks) | Blake3ChunkEnd))
     self.cv = Blake3IV
     self.blen = 0
@@ -162,7 +162,7 @@ export Blake3State.Bytes(mut self, data: []u8) {
             if self.blocks == 15 {
                 self.EndChunk()
             } else {
-                m := Blake3Words(self.block[..])
+                m := Blake3Words(&self.block)
                 self.cv = Blake3Cv(&self.cv, &m, self.chunk, 64, Blake3StartFlag(self.blocks))
                 self.blocks += 1
                 self.blen = 0
@@ -211,8 +211,8 @@ export Blake3State.Bytes(mut self, data: []u8) {
 export Blake3State.Sum(self): [32]u8 {
     var cv := self.cv
     var tail: [64]u8 = [0; 64]
-    _ = CopyBytes(mut tail[..], self.block[0..self.blen])
-    var m := Blake3Words(tail[..])
+    _ = CopyBytes(mut tail, self.block[0..self.blen])
+    var m := Blake3Words(&tail)
     var counter := self.chunk
     var blen := Trunc[u32](self.blen)
     var flags := Blake3StartFlag(self.blocks) | Blake3ChunkEnd
@@ -229,7 +229,7 @@ export Blake3State.Sum(self): [32]u8 {
     s := Blake3Compress(&cv, &m, counter, blen, flags | Blake3Root)
     var out: [32]u8 = [0; 32]
     for i in 0..8 {
-        PutLe32(mut out[..], 4 * i, s[i])
+        PutLe32(mut out, 4 * i, s[i])
     }
     return out
 }
@@ -257,8 +257,8 @@ Blake3Chunk(data: []u8, counter: u64, root: u32): [8]u32 {
         return Blake3Cv(&cv, &m, counter, 64, last)
     }
     var tail: [64]u8 = [0; 64]
-    _ = CopyBytes(mut tail[..], data[i..n])
-    m := Blake3Words(tail[..])
+    _ = CopyBytes(mut tail, data[i..n])
+    m := Blake3Words(&tail)
     return Blake3Cv(&cv, &m, counter, Trunc[u32](n - i), last)
 }
 
@@ -311,7 +311,7 @@ export Blake3(data: []u8): [32]u8 {
     cv := Blake3Subtree(data, 0, Blake3Root)
     var out: [32]u8 = [0; 32]
     for i in 0..8 {
-        PutLe32(mut out[..], 4 * i, cv[i])
+        PutLe32(mut out, 4 * i, cv[i])
     }
     return out
 }

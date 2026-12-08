@@ -177,25 +177,25 @@ EnsureMacApi(): bool {
             method_get_imp: s_mi,
             method_set_imp: s_msi,
             class_add_method: s_cam,
-            sel_screen: sel_reg(raw.Data(MacSelScreen[..])),
-            sel_backing_scale: sel_reg(raw.Data(MacSelScale[..])),
-            sel_max_fps: sel_reg(raw.Data(MacSelFps[..])),
-            sel_responds: sel_reg(raw.Data(MacSelResponds[..])),
-            sel_content_view: sel_reg(raw.Data(MacSelContentView[..])),
-            sel_window: sel_reg(raw.Data(MacSelWindow[..])),
-            sel_string: sel_reg(raw.Data(MacSelString[..])),
-            sel_utf8: sel_reg(raw.Data(MacSelUtf8[..])),
-            sel_len_enc: sel_reg(raw.Data(MacStrLenEncZ[..])),
-            sel_bounds: sel_reg(raw.Data(MacSelBounds[..])),
-            sel_is_flipped: sel_reg(raw.Data(MacSelFlipped[..])),
-            sel_conv_to_screen: sel_reg(raw.Data(MacStrConvScreenZ[..])),
+            sel_screen: sel_reg(raw.Data(&MacSelScreen)),
+            sel_backing_scale: sel_reg(raw.Data(&MacSelScale)),
+            sel_max_fps: sel_reg(raw.Data(&MacSelFps)),
+            sel_responds: sel_reg(raw.Data(&MacSelResponds)),
+            sel_content_view: sel_reg(raw.Data(&MacSelContentView)),
+            sel_window: sel_reg(raw.Data(&MacSelWindow)),
+            sel_string: sel_reg(raw.Data(&MacSelString)),
+            sel_utf8: sel_reg(raw.Data(&MacSelUtf8)),
+            sel_len_enc: sel_reg(raw.Data(&MacStrLenEncZ)),
+            sel_bounds: sel_reg(raw.Data(&MacSelBounds)),
+            sel_is_flipped: sel_reg(raw.Data(&MacSelFlipped)),
+            sel_conv_to_screen: sel_reg(raw.Data(&MacStrConvScreenZ)),
             sel_all_touches: 0,
-            sel_touches_phase: sel_reg(raw.Data(MacStrTouchesPhaseZ[..])),
-            sel_all_objs: sel_reg(raw.Data(MacSelAllObjs[..])),
-            sel_count: sel_reg(raw.Data(MacSelCount[..])),
-            sel_obj_at: sel_reg(raw.Data(MacSelObjAt[..])),
-            sel_identity: sel_reg(raw.Data(MacSelIdentity[..])),
-            sel_loc_in_view: sel_reg(raw.Data(MacSelLocInView[..])),
+            sel_touches_phase: sel_reg(raw.Data(&MacStrTouchesPhaseZ)),
+            sel_all_objs: sel_reg(raw.Data(&MacSelAllObjs)),
+            sel_count: sel_reg(raw.Data(&MacSelCount)),
+            sel_obj_at: sel_reg(raw.Data(&MacSelObjAt)),
+            sel_identity: sel_reg(raw.Data(&MacSelIdentity)),
+            sel_loc_in_view: sel_reg(raw.Data(&MacSelLocInView)),
             orig_set_marked: 0,
             orig_unmark: 0,
             orig_insert_text: 0,
@@ -312,7 +312,7 @@ MacOnSetMarkedText(self_view: uint, sel: uint, str_obj: uint, sel_range: NsRange
             } else {
                 (*r).unix_marked = false
                 empty: [0]u8 = []
-                EmitImeBytes(r, sys.Now(), TagImePreedit, empty[..], 0, 0)
+                EmitImeBytes(r, sys.Now(), TagImePreedit, &empty, 0, 0)
             }
         }
         mc := Mac()
@@ -328,7 +328,7 @@ MacOnUnmarkText(self_view: uint, sel: uint) {
         if !raw.IsNull(r) && (*r).unix_marked {
             (*r).unix_marked = false
             empty: [0]u8 = []
-            EmitImeBytes(r, sys.Now(), TagImePreedit, empty[..], 0, 0)
+            EmitImeBytes(r, sys.Now(), TagImePreedit, &empty, 0, 0)
         }
         mc := Mac()
         if (*mc).orig_unmark != 0 {
@@ -352,7 +352,7 @@ MacOnInsertText(self_view: uint, sel: uint, str_obj: uint, rep_range: NsRange) {
             } else if (*r).unix_marked {
                 (*r).unix_marked = false
                 empty: [0]u8 = []
-                EmitImeBytes(r, sys.Now(), TagImePreedit, empty[..], 0, 0)
+                EmitImeBytes(r, sys.Now(), TagImePreedit, &empty, 0, 0)
             }
         }
         mc := Mac()
@@ -528,7 +528,7 @@ MacSwizzleMethod(mc: *MacApi, cls: uint, sel_name: *u8, new_imp: uint, orig_out:
         if m != 0 {
             raw.Write(orig_out, raw.FnFromAddr[fn(uint, uint): uint]((*mc).method_set_imp)(m, new_imp))
         } else {
-            _ = raw.FnFromAddr[fn(uint, uint, uint, *u8): u8]((*mc).class_add_method)(cls, sel, new_imp, raw.Data(MacStrTypeVoidEvent[..]))
+            _ = raw.FnFromAddr[fn(uint, uint, uint, *u8): u8]((*mc).class_add_method)(cls, sel, new_imp, raw.Data(&MacStrTypeVoidEvent))
         }
     }
 }
@@ -543,18 +543,18 @@ MacInstallSwizzles() {
             return
         }
         (*mc).swizzled = true
-        cls := raw.FnFromAddr[fn(*u8): uint]((*mc).get_class)(raw.Data(MacClsView[..]))
+        cls := raw.FnFromAddr[fn(*u8): uint]((*mc).get_class)(raw.Data(&MacClsView))
         if cls == 0 {
             return
         }
-        MacSwizzleMethod(mc, cls, raw.Data(MacStrSetMarkedZ[..]), FnToUint(MacOnSetMarkedText), raw.OfMut(mut (*mc).orig_set_marked))
-        MacSwizzleMethod(mc, cls, raw.Data(MacSelUnmark[..]), FnToUint(MacOnUnmarkText), raw.OfMut(mut (*mc).orig_unmark))
-        MacSwizzleMethod(mc, cls, raw.Data(MacSelInsert[..]), FnToUint(MacOnInsertText), raw.OfMut(mut (*mc).orig_insert_text))
-        MacSwizzleMethod(mc, cls, raw.Data(MacStrFirstRectZ[..]), FnToUint(MacOnFirstRect), raw.OfMut(mut (*mc).orig_first_rect))
-        MacSwizzleMethod(mc, cls, raw.Data(MacSelTouchBegan[..]), FnToUint(MacOnTouchesBegan), raw.OfMut(mut (*mc).orig_touches_began))
-        MacSwizzleMethod(mc, cls, raw.Data(MacSelTouchMoved[..]), FnToUint(MacOnTouchesMoved), raw.OfMut(mut (*mc).orig_touches_moved))
-        MacSwizzleMethod(mc, cls, raw.Data(MacSelTouchEnded[..]), FnToUint(MacOnTouchesEnded), raw.OfMut(mut (*mc).orig_touches_ended))
-        MacSwizzleMethod(mc, cls, raw.Data(MacSelTouchCancelled[..]), FnToUint(MacOnTouchesCancelled), raw.OfMut(mut (*mc).orig_touches_cancelled))
+        MacSwizzleMethod(mc, cls, raw.Data(&MacStrSetMarkedZ), FnToUint(MacOnSetMarkedText), raw.OfMut(mut (*mc).orig_set_marked))
+        MacSwizzleMethod(mc, cls, raw.Data(&MacSelUnmark), FnToUint(MacOnUnmarkText), raw.OfMut(mut (*mc).orig_unmark))
+        MacSwizzleMethod(mc, cls, raw.Data(&MacSelInsert), FnToUint(MacOnInsertText), raw.OfMut(mut (*mc).orig_insert_text))
+        MacSwizzleMethod(mc, cls, raw.Data(&MacStrFirstRectZ), FnToUint(MacOnFirstRect), raw.OfMut(mut (*mc).orig_first_rect))
+        MacSwizzleMethod(mc, cls, raw.Data(&MacSelTouchBegan), FnToUint(MacOnTouchesBegan), raw.OfMut(mut (*mc).orig_touches_began))
+        MacSwizzleMethod(mc, cls, raw.Data(&MacSelTouchMoved), FnToUint(MacOnTouchesMoved), raw.OfMut(mut (*mc).orig_touches_moved))
+        MacSwizzleMethod(mc, cls, raw.Data(&MacSelTouchEnded), FnToUint(MacOnTouchesEnded), raw.OfMut(mut (*mc).orig_touches_ended))
+        MacSwizzleMethod(mc, cls, raw.Data(&MacSelTouchCancelled), FnToUint(MacOnTouchesCancelled), raw.OfMut(mut (*mc).orig_touches_cancelled))
     }
 }
 

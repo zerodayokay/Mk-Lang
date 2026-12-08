@@ -127,7 +127,7 @@ Scan(e: mut Enc, out: mut []u8, data: []u8, start: int, tbase: mut int, st: mut 
     var repeat := 1
     var base := *tbase
     for {
-        res := kernel.DeflateScanBlock(data, s, emit, repeat, base, st, lt, syms, e.nsym, mut e.litf[..], mut e.distf[..])
+        res := kernel.DeflateScanBlock(data, s, emit, repeat, base, st, lt, syms, e.nsym, mut e.litf, mut e.distf)
         s = res.s
         emit = res.emit
         repeat = res.repeat
@@ -162,8 +162,8 @@ FlushBlock(e: mut Enc, out: mut []u8, data: []u8, syms: []u32, end: int, final: 
     e.litf[256] = 1
     var llen: [286]u8 = [0; 286]
     var dlen: [30]u8 = [0; 30]
-    Lengths(e.litf[..], mut llen[..], 15)
-    Lengths(e.distf[..], mut dlen[..], 15)
+    Lengths(&e.litf, mut llen, 15)
+    Lengths(&e.distf, mut dlen, 15)
     flens := &FixedLens
     lextra := &LenExtra
     dextra := &DistExtra
@@ -199,15 +199,15 @@ FlushBlock(e: mut Enc, out: mut []u8, data: []u8, syms: []u32, end: int, final: 
         fc := &FixedCodes
         fdc := &FixedDistCodes
         fdl := &FixedDistLens
-        WriteSyms(e, out, syms[0..e.nsym], fc[..], flens[..], fdc[..], fdl[..])
+        WriteSyms(e, out, syms[0..e.nsym], fc, flens, fdc, fdl)
     } else {
         Bits(e, out, fin | (2 << 1), 3)
         WriteHeader(e, out, &h)
         var lc: [286]u16 = [0; 286]
         var dc: [30]u16 = [0; 30]
-        Codes(llen[..], mut lc[..])
-        Codes(dlen[..], mut dc[..])
-        WriteSyms(e, out, syms[0..e.nsym], lc[..], llen[..], dc[..], dlen[..])
+        Codes(&llen, mut lc)
+        Codes(&dlen, mut dc)
+        WriteSyms(e, out, syms[0..e.nsym], &lc, &llen, &dc, &dlen)
     }
     (mut e.litf[..]).Fill(0)
     (mut e.distf[..]).Fill(0)
@@ -331,8 +331,8 @@ Plan(h: mut HeaderPlan) {
     for j in 0..nr {
         pf[int(h.rsym[j])] += 1
     }
-    Lengths(pf[..], mut h.plen[..], 7)
-    Codes(h.plen[..], mut h.pcode[..])
+    Lengths(&pf, mut h.plen, 7)
+    Codes(&h.plen, mut h.pcode)
     po := &PreOrder
     var ncl := 19
     for ncl > 4 && h.plen[po[ncl - 1]] == 0 {

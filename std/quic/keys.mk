@@ -36,7 +36,7 @@ KeySuiteOf(s: tls.QuicSuite): Suite {
 WipeHeaderKey(hp: mut HeaderKey) {
     match hp {
         .Aes(a) { a.Wipe() }
-        .ChaCha(k) { crypto.Wipe(mut k[..]) }
+        .ChaCha(k) { crypto.Wipe(k) }
     }
 }
 
@@ -118,8 +118,8 @@ AppKeyState.Wipe(self) {
     WipeOptKeys(mut arp)
     WipeOptKeys(mut awc)
     WipeOptKeys(mut awn)
-    crypto.Wipe(mut ars[..])
-    crypto.Wipe(mut aws[..])
+    crypto.Wipe(mut ars)
+    crypto.Wipe(mut aws)
 }
 
 // Per-connection packet and header protection key manager for all levels.

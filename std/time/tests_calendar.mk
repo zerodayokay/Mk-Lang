@@ -253,14 +253,14 @@ test "Digits gives the loop's value or none for every short, non-digit and digit
     }
     var b: [7]u8 = [0x41; 7]
     for v in 0..100 {
-        Put2(mut b[..], 1, v)
-        Assert(Digits(b[..], 1, 2).Must() == v)
+        Put2(mut b, 1, v)
+        Assert(Digits(&b, 1, 2).Must() == v)
         Assert(Digits(b[0..3], 1, 2).Must() == v)
         Assert(Digits(b[0..2], 1, 2).IsNone())
     }
     for v in 0..10000 {
-        Put4(mut b[..], 1, v)
-        Assert(Digits(b[..], 1, 4).Must() == v)
+        Put4(mut b, 1, v)
+        Assert(Digits(&b, 1, 4).Must() == v)
         Assert(Digits(b[0..5], 1, 4).Must() == v)
         Assert(Digits(b[0..4], 1, 4).IsNone())
     }
@@ -326,13 +326,13 @@ TdgRefusesEdits(http: bool, text: str, fixed: int, pad: int): bool {
             if c == 0x20 && p == pad {
                 continue
             }
-            TdgCopy(mut b[..], t)
+            TdgCopy(mut b, t)
             b[p] = c
             if TdgParsed(http, b[0..n]).IsSome() {
                 return false
             }
         }
-        m := TdgDelete(mut b[..], t, p)
+        m := TdgDelete(mut b, t, p)
         if TdgParsed(http, b[0..m]).IsSome() {
             return false
         }
@@ -357,12 +357,12 @@ const TdgRfcAt: [8]int = [0, 5, 8, 11, 14, 17, 20, 23]
 // day the other cases keep: 1677 to 2261 in Time's range.
 TdgRfcMatches(f: [8]int): bool {
     var b: [25]u8 = [0; 25]
-    TdgCopy(mut b[..], TdgRfcText.AsBytes())
-    Put4(mut b[..], 0, f[0])
+    TdgCopy(mut b, TdgRfcText.AsBytes())
+    Put4(mut b, 0, f[0])
     for j in 1..8 {
-        Put2(mut b[..], TdgRfcAt[j], f[j])
+        Put2(mut b, TdgRfcAt[j], f[j])
     }
-    got := TdgParsed(false, b[..])
+    got := TdgParsed(false, &b)
     ok := f[0] >= 1677 && f[0] <= 2261 && f[1] >= 1 && f[1] <= 12 && f[2] >= 1 && f[2] <= DaysIn(Cast[i64](f[0]), f[1]) && f[3] <= 23 && f[4] <= 59 && f[5] <= 59 && f[6] <= 23 && f[7] <= 59
     if !ok {
         return got.IsNone()
@@ -418,22 +418,22 @@ const TdgHttpAt: [4][5]int = [[5, 12, 17, 20, 23], [8, 15, 18, 21, 24], [8, 20, 
 TdgHttpMatches(form: int, f: [5]int): bool {
     t := TdgHttpText[form].AsBytes()
     var b: [40]u8 = [0; 40]
-    TdgCopy(mut b[..], t)
+    TdgCopy(mut b, t)
     at := TdgHttpAt[form]
     if form == 3 {
         b[at[0]] = Trunc[u8](48 + f[0])
     } else {
-        Put2(mut b[..], at[0], f[0])
+        Put2(mut b, at[0], f[0])
     }
     var y := f[1]
     if form == 1 {
-        Put2(mut b[..], at[1], f[1])
+        Put2(mut b, at[1], f[1])
         y = if f[1] >= 69 { 1900 + f[1] } else { 2000 + f[1] }
     } else {
-        Put4(mut b[..], at[1], f[1])
+        Put4(mut b, at[1], f[1])
     }
     for j in 2..5 {
-        Put2(mut b[..], at[j], f[j])
+        Put2(mut b, at[j], f[j])
     }
     got := TdgParsed(true, b[0..t.Len()])
     ok := y >= 1677 && y <= 2261 && f[0] >= 1 && f[0] <= 30 && f[2] <= 23 && f[3] <= 59 && f[4] <= 59

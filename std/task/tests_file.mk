@@ -304,14 +304,14 @@ FlModel(io: Io, tag: str, k: int, seed: u64, kind: int, steps: int) {
     // The whole file, positioned, against the model.
     var off := 0
     for off < size {
-        rd := NativeRead(io, h, mut buf[..], i64(off))
+        rd := NativeRead(io, h, mut buf, i64(off))
         Assert(rd.err == core.SysErr.None && rd.value > 0)
         for i in 0..Trunc[int](rd.value) {
             Assert(buf[i] == model[off + i])
         }
         off += Trunc[int](rd.value)
     }
-    Assert(NativeRead(io, h, mut buf[..], i64(size)).value == 0)
+    Assert(NativeRead(io, h, mut buf, i64(size)).value == 0)
     Assert(NativeSync(io, h).err == core.SysErr.None)
     Assert(NativeClose(io, h).err == core.SysErr.None)
     Assert(NativeRemove(io, name).err == core.SysErr.None)
@@ -379,8 +379,8 @@ FlErrors(io: Io) {
     d := NativeOpen(io, ".", 0)
     Assert(d.err == core.SysErr.None)
     var buf: [16]u8 = [0; 16]
-    Assert(NativeRead(io, Trunc[uint](d.value), mut buf[..], 0).err == core.SysErr.IsDirectory)
-    Assert(NativeRead(io, Trunc[uint](d.value), mut buf[..], -1).err == core.SysErr.IsDirectory)
+    Assert(NativeRead(io, Trunc[uint](d.value), mut buf, 0).err == core.SysErr.IsDirectory)
+    Assert(NativeRead(io, Trunc[uint](d.value), mut buf, -1).err == core.SysErr.IsDirectory)
     Assert(NativeClose(io, Trunc[uint](d.value)).err == core.SysErr.None)
     Assert(NativeOpen(io, ".", 1).err == core.SysErr.IsDirectory)
     // A read-only handle refuses a write; the file is unchanged.
@@ -388,10 +388,10 @@ FlErrors(io: Io) {
     r := NativeOpen(io, name, 0)
     Assert(r.err == core.SysErr.None)
     var one: [1]u8 = [7]
-    Assert(NativeWrite(io, Trunc[uint](r.value), one[..], 0).err != core.SysErr.None)
-    Assert(NativeWrite(io, Trunc[uint](r.value), one[..], -1).err != core.SysErr.None)
+    Assert(NativeWrite(io, Trunc[uint](r.value), &one, 0).err != core.SysErr.None)
+    Assert(NativeWrite(io, Trunc[uint](r.value), &one, -1).err != core.SysErr.None)
     Assert(NativeSize(io, Trunc[uint](r.value)).value == 10)
-    Assert(NativeRead(io, Trunc[uint](r.value), mut buf[..], -1).value == 10)
+    Assert(NativeRead(io, Trunc[uint](r.value), mut buf, -1).value == 10)
     Assert(buf[9] == FlByte(9))
     Assert(NativeClose(io, Trunc[uint](r.value)).err == core.SysErr.None)
     // Rename replaces; the old name is gone.
@@ -446,7 +446,7 @@ test "RT-File-Leaks 200 rounds of failing, cancelled and normal file entries lea
         Assert(NativeOpen(sys.io, gone, 0).err == core.SysErr.NotFound)
         d := NativeOpen(sys.io, ".", 0)
         Assert(d.err == core.SysErr.None)
-        Assert(NativeRead(sys.io, Trunc[uint](d.value), mut buf[..], 0).err == core.SysErr.IsDirectory)
+        Assert(NativeRead(sys.io, Trunc[uint](d.value), mut buf, 0).err == core.SysErr.IsDirectory)
         rt.Abandon(Trunc[uint](d.value))
         Assert(NativeOpen(sys.io, ".", 1).err == core.SysErr.IsDirectory)
         FlCreate(sys.io, name, 100)
@@ -531,7 +531,7 @@ test "RT-File-CancelRead a read cancelled at any moment returns data or Canceled
         // stopped: a Canceled read moved nothing and lost nothing.
         var off := Trunc[int](got.Load())
         for {
-            r := NativeRead(sys.io.NoCancel(), h, mut buf[..], -1)
+            r := NativeRead(sys.io.NoCancel(), h, mut buf, -1)
             Assert(r.err == core.SysErr.None)
             if r.value == 0 {
                 break
@@ -650,11 +650,11 @@ FlBenchReads(io: Io, name: str, n: int): i64 {
     h := Trunc[uint](o.value)
     var buf: [4096]u8 = [0; 4096]
     for i in 0..256 {
-        Assert(NativeRead(io, h, mut buf[..], i64(i) * 4096).value == 4096)
+        Assert(NativeRead(io, h, mut buf, i64(i) * 4096).value == 4096)
     }
     t0 := BenchNow()
     for i in 0..n {
-        r := NativeRead(io, h, mut buf[..], i64(i % 256) * 4096)
+        r := NativeRead(io, h, mut buf, i64(i % 256) * 4096)
         Assert(r.value == 4096)
     }
     ns := BenchNow() - t0
@@ -699,7 +699,7 @@ test "RT-File-Device the null device opened by name: the port refuses it on iocp
                 // synchronous; epoll and the switch use the pool.
                 Assert(FlAsync(h) == (pool == 0 && FlBackend() == 2))
                 var buf: [16]u8 = [7; 16]
-                r := NativeRead(sys.io, h, mut buf[..], -1)
+                r := NativeRead(sys.io, h, mut buf, -1)
                 Assert(r.err == core.SysErr.None && r.value == 0)
                 Assert(buf[0] == 7)
                 if mode == 1 {
@@ -735,7 +735,7 @@ test "RT-File-SameCarrier a task's file reads on the port wake no other carrier:
     w0 := BenchWakes()
     for i in 0..2_000 {
         c0 := FlCarrier()
-        r := NativeRead(sys.io, h, mut buf[..], i64(i % 16) * 4096)
+        r := NativeRead(sys.io, h, mut buf, i64(i % 16) * 4096)
         Assert(r.err == core.SysErr.None && r.value == 4096)
         Assert(buf[17] == FlByte((i % 16) * 4096 + 17))
         if FlCarrier() != c0 {

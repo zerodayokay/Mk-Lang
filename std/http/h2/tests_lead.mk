@@ -24,7 +24,7 @@ TestBeU32(b: []u8): u32 {
 
 TestSendAck(io: Io, peer: &net.Conn) {
     var empty: [0]u8 = []
-    TestSendRawFrame(io, peer, TypeSettings, FlagAck, 0, empty[..]).Must()
+    TestSendRawFrame(io, peer, TypeSettings, FlagAck, 0, &empty).Must()
 }
 
 TestSendPeerSettings(io: Io, peer: &net.Conn, win: int, max_streams: int) {
@@ -33,7 +33,7 @@ TestSendPeerSettings(io: Io, peer: &net.Conn, win: int, max_streams: int) {
     s.max_streams = some(max_streams)
     s.enable_push = false
     var buf: [64]u8 = [0; 64]
-    n := WriteSettings(mut buf[..], &s).Must()
+    n := WriteSettings(mut buf, &s).Must()
     peer.WriteAll(io, buf[0..n]).Must()
 }
 
@@ -46,7 +46,7 @@ TestLeadEchoDeliver(done: &Mutex[int], conn: &Conn, r: Request) {
     Request(stream: _, head, body) := r
     nc := core.IoMasked(rt.NativeIo())
     var hs: [1]TestField = [TestField(name: "x-ok", value: "1")]
-    conn.Respond(nc, s, 200, hs[..], body.Len() == 0) else {
+    conn.Respond(nc, s, 200, &hs, body.Len() == 0) else {
         conn.Done(s, head, body)
         return
     }
@@ -67,7 +67,7 @@ TestLeadReqTask(io: Io, h: &Heap, cli: &Conn, ok_cnt: &Mutex[int]) {
     nc := io.NoCancel()
     p := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/lead")
     var hs: [0]TestField = []
-    ms := cli.TryOpen(io, &p, hs[..], true) else {
+    ms := cli.TryOpen(io, &p, &hs, true) else {
         return
     }
     s := ms else {
@@ -84,7 +84,7 @@ TestLeadReqTask(io: Io, h: &Heap, cli: &Conn, ok_cnt: &Mutex[int]) {
     }
     Assert(res.status == 200)
     var buf: [64]u8 = [0; 64]
-    n := cli.Read(io, s, mut buf[..]) else {
+    n := cli.Read(io, s, mut buf) else {
         cli.Release(s)
         return
     }
@@ -110,9 +110,9 @@ TestDriveTask(io: Io, cli: &Conn, idle: time.Duration, exited: &Mutex[int]) {
 
 TestHandshakePeer(a: &Alloc, io: Io, peer: &net.Conn, win: int, max_streams: int) {
     var pref: [24]u8 = [0; 24]
-    ok := TestReadExact(io, peer, mut pref[..]).Must()
+    ok := TestReadExact(io, peer, mut pref).Must()
     Assert(ok)
-    Assert(CoreBytesEq(pref[..], Preface[..]))
+    Assert(CoreBytesEq(&pref, &Preface))
     // Expect client SETTINGS.
     f0 := TestReadFrame(a, io, peer).Must().Must()
     Assert(f0.kind == TypeSettings)
@@ -134,7 +134,7 @@ test "H2 client Drive exits after idle_limit when idle and stays running while i
     lim.idle_limit = time.Seconds(5)
     var empty: [0]u8 = []
     cli_box := Conn.Client(h, io, cli_conn, lim).Must()
-    srv_box := Conn.Server(h, io, srv_conn, lim, empty[..]).Must()
+    srv_box := Conn.Server(h, io, srv_conn, lim, &empty).Must()
 
     scope s := io.Scope() {
         s.CancelAfter(time.Seconds(5))
@@ -161,7 +161,7 @@ test "H2 client Drive exits after idle_limit when idle and stays running while i
     Assert(!cli_box.Ref().Usable())
     p := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/new")
     var hs: [0]TestField = []
-    Assert(cli_box.Ref().TryOpen(io, &p, hs[..], true).Must().IsNone())
+    Assert(cli_box.Ref().TryOpen(io, &p, &hs, true).Must().IsNone())
     srv_box.Take(h.Alloc()).Abandon()
     cli_box.Take(h.Alloc()).Abandon()
 
@@ -169,7 +169,7 @@ test "H2 client Drive exits after idle_limit when idle and stays running while i
     (a: srv_conn2, b: cli_conn2) := pipe.ConnPair(h, 4096).Must()
     var exited2 := Mutex[int].New(0)
     cli_box2 := Conn.Client(h, io, cli_conn2, lim).Must()
-    srv_box2 := Conn.Server(h, io, srv_conn2, lim, empty[..]).Must()
+    srv_box2 := Conn.Server(h, io, srv_conn2, lim, &empty).Must()
     scope s2 := io.Scope() {
         s2.CancelAfter(time.Seconds(5))
         s2.go TestLeadServerLoop(io, srv_box2.Ref(), &done)
@@ -198,7 +198,7 @@ test "H2 client retains the stream notification before a follower starts waiting
     cli := cli_box.Ref()
     p := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/")
     var hs: [0]TestField = []
-    s := cli.TryOpen(io, &p, hs[..], true).Must().Must()
+    s := cli.TryOpen(io, &p, &hs, true).Must().Must()
     defer cli.Release(s)
     party := ReaderParty(s.index)
     match cli.Begin(nc, PartyDrive) {
@@ -231,7 +231,7 @@ test "H2 client leader handoff on cancel lets 10 waiting streams complete" (sys:
     lim.streams = 16
     var empty: [0]u8 = []
     cli_box := Conn.Client(h, io, cli_conn, lim).Must()
-    srv_box := Conn.Server(h, io, srv_conn, lim, empty[..]).Must()
+    srv_box := Conn.Server(h, io, srv_conn, lim, &empty).Must()
     var srv_done := Mutex[int].New(0)
     var ok_cnt := Mutex[int].New(0)
 
@@ -278,7 +278,7 @@ TestPeerHandshakeThenDrain(io: Io, h: &Heap, peer: &net.Conn, win: int, max_stre
             f.Free(a)
             if is_h {
                 var p200: [1](name: str, val: str) = [(name: ":status", val: "200")]
-                b200 := TestEncodeHeaders(a, mut enc, p200[..])
+                b200 := TestEncodeHeaders(a, mut enc, &p200)
                 TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, b200.Items())
                 b200.Free(a)
                 sent_sync = true
@@ -286,7 +286,7 @@ TestPeerHandshakeThenDrain(io: Io, h: &Heap, peer: &net.Conn, win: int, max_stre
         } else {
             scope rs := io.Scope() {
                 rs.CancelAfter(time.Millis(10))
-                _ = peer.Read(io, mut buf[..]) else { 0 }
+                _ = peer.Read(io, mut buf) else { 0 }
             }
         }
     }
@@ -307,8 +307,8 @@ TestPeerReadUploadPastInitialWindow(io: Io, h: &Heap, peer: &net.Conn) {
     Assert(received == InitialWindow)
 
     credit: [4]u8 = [0, 0, 0, 1]
-    TestSendFrameMust(io, peer, TypeWindowUpdate, 0, 0, credit[..])
-    TestSendFrameMust(io, peer, TypeWindowUpdate, 0, 1, credit[..])
+    TestSendFrameMust(io, peer, TypeWindowUpdate, 0, 0, &credit)
+    TestSendFrameMust(io, peer, TypeWindowUpdate, 0, 1, &credit)
     for {
         frame := TestReadFrame(a, io, peer).Must().Must()
         is_data := frame.kind == TypeData
@@ -338,10 +338,10 @@ test "H2 client resumes a 64 KiB upload when one byte of window credit arrives" 
         s.go TestPeerReadUploadPastInitialWindow(io, h, &peer)
         p := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/upload")
         hs: [1]TestField = [TestField(name: "content-length", value: "65536")]
-        stream := cli_box.Ref().TryOpen(io, &p, hs[..], false).Must().Must()
+        stream := cli_box.Ref().TryOpen(io, &p, &hs, false).Must().Must()
         defer cli_box.Ref().Release(stream)
         payload: [65536]u8 = [b'x'; 65536]
-        cli_box.Ref().Send(io, stream, payload[..], true).Must()
+        cli_box.Ref().Send(io, stream, &payload, true).Must()
     }
 }
 
@@ -362,7 +362,7 @@ test "H2 client ProgressFloor timer aborts starved Send without peer WINDOW_UPDA
         // Complete a 0-body GET on stream 1 so peer SETTINGS(initial_window=16) is definitely applied.
         p1 := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/sync")
         var hs: [0]TestField = []
-        s1 := cli_box.Ref().TryOpen(io, &p1, hs[..], true).Must().Must()
+        s1 := cli_box.Ref().TryOpen(io, &p1, &hs, true).Must().Must()
         var ar := Arena.New(h).Must()
         defer ar.Free()
         res1 := cli_box.Ref().Head(&ar, io, s1).Must()
@@ -370,9 +370,9 @@ test "H2 client ProgressFloor timer aborts starved Send without peer WINDOW_UPDA
         cli_box.Ref().Release(s1)
 
         p := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/up")
-        sr := cli_box.Ref().TryOpen(io, &p, hs[..], false).Must().Must()
+        sr := cli_box.Ref().TryOpen(io, &p, &hs, false).Must().Must()
         var big: [4096]u8 = [0x41; 4096]
-        cli_box.Ref().Send(io, sr, big[..], true) else {
+        cli_box.Ref().Send(io, sr, &big, true) else {
             send_failed = true
         }
         var g := stop.Lock(io).Must()
@@ -433,7 +433,7 @@ test "H2 client Drive sends a reset while waiting for a socket read" (sys: &Syst
 
     p := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/")
     hs: [0]TestField = []
-    stream := conn.TryOpen(io, &p, hs[..], true).Must().Must()
+    stream := conn.TryOpen(io, &p, &hs, true).Must().Must()
     var exited := Mutex[int].New(0)
     scope s := io.Scope() {
         s.CancelAfter(time.Seconds(3))
@@ -443,7 +443,7 @@ test "H2 client Drive sends a reset while waiting for a socket read" (sys: &Syst
         conn.Release(stream)
 
         var preface: [24]u8 = [0; 24]
-        Assert(TestReadExact(io, &peer, mut preface[..]).Must())
+        Assert(TestReadExact(io, &peer, mut preface).Must())
         for {
             frame := TestReadFrame(a, io, &peer).Must().Must()
             is_reset := frame.kind == TypeRstStream
@@ -476,14 +476,14 @@ test "H2 client Drive replies to PING and exits cleanly on GOAWAY" (sys: &System
 
         // Send PING from peer while client Drive is idle.
         var ping_pay: [8]u8 = [1, 2, 3, 4, 5, 6, 7, 8]
-        TestSendFrameMust(io, &srv_conn, TypePing, 0, 0, ping_pay[..])
+        TestSendFrameMust(io, &srv_conn, TypePing, 0, 0, &ping_pay)
 
         var found := false
         for _ in 0..8 {
             tf := TestReadFrame(a, io, &srv_conn).Must().Must()
             kind := tf.kind
             flags := tf.flags
-            is_match := kind == TypePing && (flags & FlagAck) != 0 && CoreBytesEq(tf.payload.Items(), ping_pay[..])
+            is_match := kind == TypePing && (flags & FlagAck) != 0 && CoreBytesEq(tf.payload.Items(), &ping_pay)
             tf.Free(a)
             if kind == TypePing && (flags & FlagAck) != 0 {
                 Assert(is_match)
@@ -495,7 +495,7 @@ test "H2 client Drive replies to PING and exits cleanly on GOAWAY" (sys: &System
 
         // Now send GOAWAY(last_stream: 1, code: NoError); Drive must exit with 1.
         var gw: [17]u8 = [0; 17]
-        gn := WriteGoaway(mut gw[..], 1, NoError).Must()
+        gn := WriteGoaway(mut gw, 1, NoError).Must()
         srv_conn.WriteAll(io, gw[0..gn]).Must()
 
         var tries := 0

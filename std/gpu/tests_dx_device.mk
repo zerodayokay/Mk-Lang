@@ -235,18 +235,18 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     tri_ps := try LoadShaderPair(sys.arena, mut dev, TriPsSpirvZ, TriPsDxilZ, Stage.Fragment, "PsMain", "tri_ps")
     defer tri_ps.Close(mut dev)
     var empty_bgls: [0]&BindGroupLayout = []
-    tri_pl := try dev.NewPipelineLayout(empty_bgls[..], 0, "tri_pl")
+    tri_pl := try dev.NewPipelineLayout(&empty_bgls, 0, "tri_pl")
     defer tri_pl.Close(mut dev)
     targets := [ColorOf(TextureFormat.Rgba8Unorm)]
     var tri_pd := DefaultRenderPipeline
-    tri_pd.targets = targets[..]
+    tri_pd.targets = &targets
     tri_pipe := try dev.NewRenderPipeline(sys.io, &tri_pl, &tri_vs, some(&tri_ps), tri_pd)
     defer tri_pipe.Close(mut dev)
 
     var enc := try dev.Encoder("tri_enc")
     onerr enc.Abandon()
     c_clear := [ColorAttachment(target: &rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
-    var rp := enc.RenderPass(&PassDesc(colors: c_clear[..], depth: none, label: "tri"))
+    var rp := enc.RenderPass(&PassDesc(colors: &c_clear, depth: none, label: "tri"))
     rp.SetPipeline(&tri_pipe)
     rp.Draw(3, 1, 0, 0)
     rp.End()
@@ -263,18 +263,18 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     defer q_vs.Close(mut dev)
     q_ps := try LoadShaderPair(sys.arena, mut dev, QuadPsSpirvZ, QuadPsDxilZ, Stage.Fragment, "PsMain", "q_ps")
     defer q_ps.Close(mut dev)
-    q_bgl := try dev.NewBindGroupLayout([
+    q_bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: true, min_size: 16)),
-    ][..], "q_bgl")
+    ], "q_bgl")
     defer q_bgl.Close(mut dev)
     q_bgls := [&q_bgl]
-    q_pl := try dev.NewPipelineLayout(q_bgls[..], 0, "q_pl")
+    q_pl := try dev.NewPipelineLayout(&q_bgls, 0, "q_pl")
     defer q_pl.Close(mut dev)
     q_attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    q_vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: q_attrs[..])]
+    q_vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &q_attrs)]
     var q_pd := DefaultRenderPipeline
-    q_pd.vertex_layouts = q_vls[..]
-    q_pd.targets = targets[..]
+    q_pd.vertex_layouts = &q_vls
+    q_pd.targets = &targets
     q_pipe := try dev.NewRenderPipeline(sys.io, &q_pl, &q_vs, some(&q_ps), q_pd)
     defer q_pipe.Close(mut dev)
 
@@ -307,19 +307,19 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     WriteLeF32(mut q_udata[..], 67, 1.0)
     try dev.WriteBuffer(&q_ub, 0, q_udata[..])
 
-    q_bg := try dev.NewBindGroup(&q_bgl, [
+    q_bg := try dev.NewBindGroup(&q_bgl, &[
         BindEntry(binding: 0, bound: Bound.Buffer(b: &q_ub, offset: 0, size: 16)),
-    ][..], "q_bg")
+    ], "q_bg")
     defer q_bg.Close(mut dev)
 
     var enc2 := try dev.Encoder("q_enc")
     onerr enc2.Abandon()
-    var rp2 := enc2.RenderPass(&PassDesc(colors: c_clear[..], depth: none, label: "q_red"))
+    var rp2 := enc2.RenderPass(&PassDesc(colors: &c_clear, depth: none, label: "q_red"))
     rp2.SetPipeline(&q_pipe)
-    rp2.SetBindGroup(0, &q_bg, [u32(0)][..])
+    rp2.SetBindGroup(0, &q_bg, &[u32(0)])
     rp2.SetVertexBuffer(0, &q_vb, 0)
     rp2.Draw(6, 1, 0, 0)
-    rp2.SetBindGroup(0, &q_bg, [u32(256)][..])
+    rp2.SetBindGroup(0, &q_bg, &[u32(256)])
     rp2.SetScissor(8, 0, 8, 16)
     rp2.Draw(6, 1, 0, 0)
     rp2.End()
@@ -337,24 +337,24 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     defer tq_vs.Close(mut dev)
     tq_ps := try LoadShaderPair(sys.arena, mut dev, TexturedQuadPsSpirvZ, TexturedQuadPsDxilZ, Stage.Fragment, "PsMain", "tq_ps")
     defer tq_ps.Close(mut dev)
-    tq_bgl := try dev.NewBindGroupLayout([
+    tq_bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 16)),
         LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Texture(sample: SampleType.Float, dimension: ViewDimension.D2, multisampled: false)),
         LayoutEntry(binding: 2, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Sampler(comparison: false)),
-    ][..], "tq_bgl")
+    ], "tq_bgl")
     defer tq_bgl.Close(mut dev)
     tq_bgls := [&tq_bgl]
-    tq_pl := try dev.NewPipelineLayout(tq_bgls[..], 0, "tq_pl")
+    tq_pl := try dev.NewPipelineLayout(&tq_bgls, 0, "tq_pl")
     defer tq_pl.Close(mut dev)
     tq_a0 := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
     tq_a1 := [VertexAttribute(location: 1, format: VertexFormat.Float32x2, offset: 0)]
     tq_vls := [
-        VertexLayout(stride: 8, step: StepMode.Vertex, attributes: tq_a0[..]),
-        VertexLayout(stride: 8, step: StepMode.Vertex, attributes: tq_a1[..]),
+        VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &tq_a0),
+        VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &tq_a1),
     ]
     var tq_pd := DefaultRenderPipeline
-    tq_pd.vertex_layouts = tq_vls[..]
-    tq_pd.targets = targets[..]
+    tq_pd.vertex_layouts = &tq_vls
+    tq_pd.targets = &targets
     tq_pipe := try dev.NewRenderPipeline(sys.io, &tq_pl, &tq_vs, some(&tq_ps), tq_pd)
     defer tq_pipe.Close(mut dev)
 
@@ -399,19 +399,19 @@ test "dx portable render: tri, dynamic-uniform quad, and textured_quad" (sys: &S
     WriteLeF32(mut tq_tint[..], 3, 1.0)
     try dev.WriteBuffer(&tq_ub, 0, tq_tint[..])
 
-    tq_bg := try dev.NewBindGroup(&tq_bgl, [
+    tq_bg := try dev.NewBindGroup(&tq_bgl, &[
         BindEntry(binding: 0, bound: Bound.Buffer(b: &tq_ub, offset: 0, size: 16)),
         BindEntry(binding: 1, bound: Bound.View(v: &src_v)),
         BindEntry(binding: 2, bound: Bound.Sampler(s: &smp)),
-    ][..], "tq_bg")
+    ], "tq_bg")
     defer tq_bg.Close(mut dev)
 
     var no_dyn: [0]u32 = []
     var enc3 := try dev.Encoder("tq_enc")
     onerr enc3.Abandon()
-    var rp3 := enc3.RenderPass(&PassDesc(colors: c_clear[..], depth: none, label: "tq"))
+    var rp3 := enc3.RenderPass(&PassDesc(colors: &c_clear, depth: none, label: "tq"))
     rp3.SetPipeline(&tq_pipe)
-    rp3.SetBindGroup(0, &tq_bg, no_dyn[..])
+    rp3.SetBindGroup(0, &tq_bg, &no_dyn)
     rp3.SetVertexBuffer(0, &q_vb, 0)
     rp3.SetVertexBuffer(1, &tq_uv_buf, 0)
     rp3.Draw(6, 1, 0, 0)
@@ -456,24 +456,24 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     defer dc_vs.Close(mut dev)
     dc_ps := try LoadShaderPair(sys.arena, mut dev, DepthCubePsSpirvZ, DepthCubePsDxilZ, Stage.Fragment, "PsMain", "dc_ps")
     defer dc_ps.Close(mut dev)
-    dc_bgl := try dev.NewBindGroupLayout([
+    dc_bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: true, fragment: false, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 64)),
-    ][..], "dc_bgl")
+    ], "dc_bgl")
     defer dc_bgl.Close(mut dev)
     dc_bgls := [&dc_bgl]
-    dc_pl := try dev.NewPipelineLayout(dc_bgls[..], 16, "dc_pl")
+    dc_pl := try dev.NewPipelineLayout(&dc_bgls, 16, "dc_pl")
     defer dc_pl.Close(mut dev)
 
     targets := [ColorOf(TextureFormat.Rgba8Unorm)]
     dc_a0 := [VertexAttribute(location: 0, format: VertexFormat.Float32x3, offset: 0)]
     dc_a1 := [VertexAttribute(location: 1, format: VertexFormat.Float32x3, offset: 0)]
     dc_vls := [
-        VertexLayout(stride: 12, step: StepMode.Vertex, attributes: dc_a0[..]),
-        VertexLayout(stride: 12, step: StepMode.Vertex, attributes: dc_a1[..]),
+        VertexLayout(stride: 12, step: StepMode.Vertex, attributes: &dc_a0),
+        VertexLayout(stride: 12, step: StepMode.Vertex, attributes: &dc_a1),
     ]
     var dc_pd := DefaultRenderPipeline
-    dc_pd.vertex_layouts = dc_vls[..]
-    dc_pd.targets = targets[..]
+    dc_pd.vertex_layouts = &dc_vls
+    dc_pd.targets = &targets
     dc_pd.depth = some(DepthOf(TextureFormat.Depth32Float, Compare.Less))
     dc_pipe := try dev.NewRenderPipeline(sys.io, &dc_pl, &dc_vs, some(&dc_ps), dc_pd)
     defer dc_pipe.Close(mut dev)
@@ -513,7 +513,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     WriteLeF32(mut mvp[..], 10, 1.0)
     WriteLeF32(mut mvp[..], 15, 1.0)
     try dev.WriteBuffer(&dc_ub, 0, mvp[..])
-    dc_bg := try dev.NewBindGroup(&dc_bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &dc_ub, offset: 0, size: 64))][..], "dc_bg")
+    dc_bg := try dev.NewBindGroup(&dc_bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &dc_ub, offset: 0, size: 64))], "dc_bg")
     defer dc_bg.Close(mut dev)
 
     var imm := try sys.arena.Slice[u8](16)
@@ -528,9 +528,9 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     enc.PushDebugGroup("depth_cube")
     dc_ca := [ColorAttachment(target: &col_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
     dc_da := DepthAttachment(target: &dep_v, depth_load: LoadDepth.Clear(depth: 1.0), depth_store: Store.Store, stencil_load: LoadStencil.DontCare, stencil_store: Store.Discard, read_only: false)
-    var rp := enc.RenderPass(&PassDesc(colors: dc_ca[..], depth: some(dc_da), label: "dc"))
+    var rp := enc.RenderPass(&PassDesc(colors: &dc_ca, depth: some(dc_da), label: "dc"))
     rp.SetPipeline(&dc_pipe)
-    rp.SetBindGroup(0, &dc_bg, no_dyn[..])
+    rp.SetBindGroup(0, &dc_bg, &no_dyn)
     rp.SetImmediates(0, imm[..])
     rp.SetVertexBuffer(0, &dc_pos_b, 0)
     rp.SetVertexBuffer(1, &dc_col_b, 0)
@@ -549,16 +549,16 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     defer ds_vs.Close(mut dev)
     ds_ps := try LoadShaderPair(sys.arena, mut dev, DepthSamplePsSpirvZ, DepthSamplePsDxilZ, Stage.Fragment, "PsMain", "ds_ps")
     defer ds_ps.Close(mut dev)
-    ds_bgl := try dev.NewBindGroupLayout([
+    ds_bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Texture(sample: SampleType.Depth, dimension: ViewDimension.D2, multisampled: false)),
         LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Sampler(comparison: false)),
-    ][..], "ds_bgl")
+    ], "ds_bgl")
     defer ds_bgl.Close(mut dev)
     ds_bgls := [&ds_bgl]
-    ds_pl := try dev.NewPipelineLayout(ds_bgls[..], 0, "ds_pl")
+    ds_pl := try dev.NewPipelineLayout(&ds_bgls, 0, "ds_pl")
     defer ds_pl.Close(mut dev)
     var ds_pd := DefaultRenderPipeline
-    ds_pd.targets = targets[..]
+    ds_pd.targets = &targets
     ds_pipe := try dev.NewRenderPipeline(sys.io, &ds_pl, &ds_vs, some(&ds_ps), ds_pd)
     defer ds_pipe.Close(mut dev)
     var smp_d := DefaultSamplerDesc
@@ -567,17 +567,17 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     smp_d.mip = Filter.Nearest
     ds_smp := try dev.NewSampler(smp_d)
     defer ds_smp.Close(mut dev)
-    ds_bg := try dev.NewBindGroup(&ds_bgl, [
+    ds_bg := try dev.NewBindGroup(&ds_bgl, &[
         BindEntry(binding: 0, bound: Bound.View(v: &dep_v)),
         BindEntry(binding: 1, bound: Bound.Sampler(s: &ds_smp)),
-    ][..], "ds_bg")
+    ], "ds_bg")
     defer ds_bg.Close(mut dev)
 
     var enc_ds := try dev.Encoder("ds_enc")
     onerr enc_ds.Abandon()
-    var rp_ds := enc_ds.RenderPass(&PassDesc(colors: dc_ca[..], depth: none, label: "ds"))
+    var rp_ds := enc_ds.RenderPass(&PassDesc(colors: &dc_ca, depth: none, label: "ds"))
     rp_ds.SetPipeline(&ds_pipe)
-    rp_ds.SetBindGroup(0, &ds_bg, no_dyn[..])
+    rp_ds.SetBindGroup(0, &ds_bg, &no_dyn)
     rp_ds.Draw(3, 1, 0, 0)
     rp_ds.End()
     try enc_ds.Submit()
@@ -610,14 +610,14 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     bm_ps := try LoadShaderPair(sys.arena, mut dev, BlendMsaaPsSpirvZ, BlendMsaaPsDxilZ, Stage.Fragment, "PsMain", "bm_ps")
     defer bm_ps.Close(mut dev)
     var empty_bgls: [0]&BindGroupLayout = []
-    bm_pl := try dev.NewPipelineLayout(empty_bgls[..], 16, "bm_pl")
+    bm_pl := try dev.NewPipelineLayout(&empty_bgls, 16, "bm_pl")
     defer bm_pl.Close(mut dev)
     bm_tgts := [ColorTarget(format: TextureFormat.Rgba8Unorm, blend: some(BlendOver), write: WriteAll, sealed: 0)]
     bm_attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    bm_vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: bm_attrs[..])]
+    bm_vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &bm_attrs)]
     var bm_pd := DefaultRenderPipeline
-    bm_pd.vertex_layouts = bm_vls[..]
-    bm_pd.targets = bm_tgts[..]
+    bm_pd.vertex_layouts = &bm_vls
+    bm_pd.targets = &bm_tgts
     bm_pd.samples = 4
     var ro_ds := DepthOf(TextureFormat.Depth32Float, Compare.Always)
     ro_ds.write = false
@@ -644,7 +644,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     onerr enc_bm.Abandon()
     bm_ca := [ColorAttachment(target: &ms_col_v, resolve: some(&col_v), load: Load.Clear(r: 0.0, g: 0.0, b: 1.0, a: 1.0), store: Store.Discard)]
     bm_da := DepthAttachment(target: &ms_dep_v, depth_load: LoadDepth.Keep, depth_store: Store.Store, stencil_load: LoadStencil.DontCare, stencil_store: Store.Discard, read_only: true)
-    var rp_bm := enc_bm.RenderPass(&PassDesc(colors: bm_ca[..], depth: some(bm_da), label: "bm"))
+    var rp_bm := enc_bm.RenderPass(&PassDesc(colors: &bm_ca, depth: some(bm_da), label: "bm"))
     rp_bm.SetPipeline(&bm_pipe)
     rp_bm.SetImmediates(0, bm_imm[..])
     rp_bm.SetVertexBuffer(0, &q_vb2, 0)
@@ -661,15 +661,15 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     defer in_vs.Close(mut dev)
     in_ps := try LoadShaderPair(sys.arena, mut dev, InstancedPsSpirvZ, InstancedPsDxilZ, Stage.Fragment, "PsMain", "in_ps")
     defer in_ps.Close(mut dev)
-    in_bgl := try dev.NewBindGroupLayout([
+    in_bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: true, fragment: false, compute: false), kind: BindingKind.Storage(read_only: true, min_size: 16, stride: 16)),
-    ][..], "in_bgl")
+    ], "in_bgl")
     defer in_bgl.Close(mut dev)
     in_bgls := [&in_bgl]
-    in_pl := try dev.NewPipelineLayout(in_bgls[..], 0, "in_pl")
+    in_pl := try dev.NewPipelineLayout(&in_bgls, 0, "in_pl")
     defer in_pl.Close(mut dev)
     var in_pd := DefaultRenderPipeline
-    in_pd.targets = targets[..]
+    in_pd.targets = &targets
     in_pd.topology = Topology.TriangleStrip
     in_pipe := try dev.NewRenderPipeline(sys.io, &in_pl, &in_vs, some(&in_ps), in_pd)
     defer in_pipe.Close(mut dev)
@@ -679,7 +679,7 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     su.copy_dst = true
     in_sb := try dev.NewBuffer(64, su, "in_sb")
     defer in_sb.Close(mut dev)
-    in_bg := try dev.NewBindGroup(&in_bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &in_sb, offset: 0, size: 32))][..], "in_bg")
+    in_bg := try dev.NewBindGroup(&in_bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &in_sb, offset: 0, size: 32))], "in_bg")
     defer in_bg.Close(mut dev)
     var col2_t := try dev.NewTexture(col_td)
     defer col2_t.Close(mut dev)
@@ -703,10 +703,10 @@ test "dx portable render: depth_cube + depth_sample, blend_msaa resolve, instanc
     WriteLeF32(mut in_data[..], 7, 0.0)
     try enc_c.WriteBuffer(&in_sb, 0, in_data[..])
 
-    var rp_in := enc_c.RenderPass(&PassDesc(colors: dc_ca[..], depth: none, label: "inst"))
+    var rp_in := enc_c.RenderPass(&PassDesc(colors: &dc_ca, depth: none, label: "inst"))
     rp_in.PushDebugGroup("inst_draw")
     rp_in.SetPipeline(&in_pipe)
-    rp_in.SetBindGroup(0, &in_bg, no_dyn[..])
+    rp_in.SetBindGroup(0, &in_bg, &no_dyn)
     rp_in.SetViewport(0.0, 0.0, 8.0, 8.0, 0.0, 1.0)
     rp_in.SetScissor(0, 0, 8, 8)
     rp_in.SetBlendConstant(1.0, 1.0, 1.0, 1.0)
@@ -743,25 +743,25 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
     pi_cs := try LoadShaderPair(sys.arena, mut dev, PostInvertCsSpirvZ, PostInvertCsDxilZ, Stage.Compute, "CsMain", "pi_cs")
     defer pi_cs.Close(mut dev)
 
-    rw_bgl := try dev.NewBindGroupLayout([
+    rw_bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: false, min_size: 256, stride: 4)),
-    ][..], "rw_bgl")
+    ], "rw_bgl")
     defer rw_bgl.Close(mut dev)
     rw_bgls := [&rw_bgl]
-    rw_pl := try dev.NewPipelineLayout(rw_bgls[..], 0, "rw_pl")
+    rw_pl := try dev.NewPipelineLayout(&rw_bgls, 0, "rw_pl")
     defer rw_pl.Close(mut dev)
     dbl_pipe := try dev.NewComputePipeline(sys.io, &rw_pl, &dbl_cs, "dbl_pipe")
     defer dbl_pipe.Close(mut dev)
     ps_pipe := try dev.NewComputePipeline(sys.io, &rw_pl, &ps_cs, "ps_pipe")
     defer ps_pipe.Close(mut dev)
 
-    pi_bgl := try dev.NewBindGroupLayout([
+    pi_bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: true, min_size: 256, stride: 4)),
         LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: false, min_size: 256, stride: 4)),
-    ][..], "pi_bgl")
+    ], "pi_bgl")
     defer pi_bgl.Close(mut dev)
     pi_bgls := [&pi_bgl]
-    pi_pl := try dev.NewPipelineLayout(pi_bgls[..], 0, "pi_pl")
+    pi_pl := try dev.NewPipelineLayout(&pi_bgls, 0, "pi_pl")
     defer pi_pl.Close(mut dev)
     pi_pipe := try dev.NewComputePipeline(sys.io, &pi_pl, &pi_cs, "pi_pipe")
     defer pi_pipe.Close(mut dev)
@@ -803,14 +803,14 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
     WriteLeU32(mut a_init[..], 3, 4)
     try dev.WriteBuffer(&b_a, 0, a_init[..])
 
-    dbl_bg := try dev.NewBindGroup(&rw_bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &b_flt, offset: 0, size: 256))][..], "dbl_bg")
+    dbl_bg := try dev.NewBindGroup(&rw_bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &b_flt, offset: 0, size: 256))], "dbl_bg")
     defer dbl_bg.Close(mut dev)
-    ps_bg := try dev.NewBindGroup(&rw_bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &b_a, offset: 0, size: 256))][..], "ps_bg")
+    ps_bg := try dev.NewBindGroup(&rw_bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &b_a, offset: 0, size: 256))], "ps_bg")
     defer ps_bg.Close(mut dev)
-    pi_bg := try dev.NewBindGroup(&pi_bgl, [
+    pi_bg := try dev.NewBindGroup(&pi_bgl, &[
         BindEntry(binding: 0, bound: Bound.Buffer(b: &b_a, offset: 0, size: 256)),
         BindEntry(binding: 1, bound: Bound.Buffer(b: &b_b, offset: 0, size: 256)),
-    ][..], "pi_bg")
+    ], "pi_bg")
     defer pi_bg.Close(mut dev)
 
     var no_dyn: [0]u32 = []
@@ -819,14 +819,14 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
     enc.CopyBuffer(&b_up, 0, &b_flt, 0, 256)
     var cp := enc.ComputePass("comp")
     cp.SetPipeline(&dbl_pipe)
-    cp.SetBindGroup(0, &dbl_bg, no_dyn[..])
+    cp.SetBindGroup(0, &dbl_bg, &no_dyn)
     cp.Dispatch(1, 1, 1)
     // prefix_sum -> post_invert in same compute pass tests UAV->SRV transition.
     cp.SetPipeline(&ps_pipe)
-    cp.SetBindGroup(0, &ps_bg, no_dyn[..])
+    cp.SetBindGroup(0, &ps_bg, &no_dyn)
     cp.Dispatch(1, 1, 1)
     cp.SetPipeline(&pi_pipe)
-    cp.SetBindGroup(0, &pi_bg, no_dyn[..])
+    cp.SetBindGroup(0, &pi_bg, &no_dyn)
     cp.Dispatch(1, 1, 1)
     cp.End()
     enc.CopyBuffer(&b_flt, 0, &b_rb, 0, 16)
@@ -915,7 +915,7 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             var enc := try dev.Encoder("pb_enc")
             onerr enc.Abandon()
             cols := [ColorAttachment(target: &v, resolve: none, load: Load.Clear(r: 0.2, g: 0.4, b: 0.6, a: 1.0), store: Store.Store)]
-            var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "pb"))
+            var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "pb"))
             rp.End()
             enc.CopyTextureToBuffer(TextureRegion(texture: &t, mip: 0, layer: 0, x: 0, y: 0, aspect: Aspect.All), &rb, DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: 4), Extent(width: 4, height: 4, layers: 1))
             enc.Submit() else {
@@ -931,21 +931,21 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             defer q_vs.Close(mut dev)
             q_ps := try LoadShaderPair(sys.arena, mut dev, QuadPsSpirvZ, QuadPsDxilZ, Stage.Fragment, "PsMain", "q_ps")
             defer q_ps.Close(mut dev)
-            bgl_u := try dev.NewBindGroupLayout([
+            bgl_u := try dev.NewBindGroupLayout(&[
                 LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 16)),
-            ][..], "bgl_u")
+            ], "bgl_u")
             defer bgl_u.Close(mut dev)
             bgls := [&bgl_u]
-            pl_a := try dev.NewPipelineLayout(bgls[..], 0, "pl_a")
+            pl_a := try dev.NewPipelineLayout(&bgls, 0, "pl_a")
             defer pl_a.Close(mut dev)
-            pl_b := try dev.NewPipelineLayout(bgls[..], 0, "pl_b")
+            pl_b := try dev.NewPipelineLayout(&bgls, 0, "pl_b")
             defer pl_b.Close(mut dev)
             targets := [ColorOf(TextureFormat.Rgba8Unorm)]
             attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-            vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: attrs[..])]
+            vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &attrs)]
             var pd := DefaultRenderPipeline
-            pd.vertex_layouts = vls[..]
-            pd.targets = targets[..]
+            pd.vertex_layouts = &vls
+            pd.targets = &targets
             pipe_a := try dev.NewRenderPipeline(sys.io, &pl_a, &q_vs, some(&q_ps), pd)
             defer pipe_a.Close(mut dev)
             pipe_b := try dev.NewRenderPipeline(sys.io, &pl_b, &q_vs, some(&q_ps), pd)
@@ -967,7 +967,7 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             uu.uniform = true
             ub := try dev.NewBuffer(256, uu, "ub")
             defer ub.Close(mut dev)
-            bg := try dev.NewBindGroup(&bgl_u, [BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16))][..], "bg")
+            bg := try dev.NewBindGroup(&bgl_u, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16))], "bg")
             defer bg.Close(mut dev)
 
             var td := DefaultTextureDesc
@@ -983,9 +983,9 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             var enc := try dev.Encoder("dg_enc")
             onerr enc.Abandon()
             cols := [ColorAttachment(target: &rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
-            var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "dg"))
+            var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "dg"))
             rp.SetPipeline(&pipe_a)
-            rp.SetBindGroup(0, &bg, no_dyn[..])
+            rp.SetBindGroup(0, &bg, &no_dyn)
             rp.SetVertexBuffer(0, &vb, 0)
             rp.Draw(6, 1, 0, 0)
             rp.SetPipeline(&pipe_b)
@@ -1006,12 +1006,12 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
         .SkipComputeUavBarrier {
             dbl_cs := try LoadShaderPair(sys.arena, mut dev, DoubleCsSpirvZ, DoubleCsDxilZ, Stage.Compute, "CsMain", "dbl_cs")
             defer dbl_cs.Close(mut dev)
-            rw_bgl := try dev.NewBindGroupLayout([
+            rw_bgl := try dev.NewBindGroupLayout(&[
                 LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: false, min_size: 256, stride: 4)),
-            ][..], "rw_bgl")
+            ], "rw_bgl")
             defer rw_bgl.Close(mut dev)
             rw_bgls := [&rw_bgl]
-            rw_pl := try dev.NewPipelineLayout(rw_bgls[..], 0, "rw_pl")
+            rw_pl := try dev.NewPipelineLayout(&rw_bgls, 0, "rw_pl")
             defer rw_pl.Close(mut dev)
             dbl_pipe := try dev.NewComputePipeline(sys.io, &rw_pl, &dbl_cs, "dbl_pipe")
             defer dbl_pipe.Close(mut dev)
@@ -1020,7 +1020,7 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             su.storage = true
             b := try dev.NewBuffer(256, su, "uav_b")
             defer b.Close(mut dev)
-            bg := try dev.NewBindGroup(&rw_bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &b, offset: 0, size: 256))][..], "bg")
+            bg := try dev.NewBindGroup(&rw_bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &b, offset: 0, size: 256))], "bg")
             defer bg.Close(mut dev)
             var no_dyn: [0]u32 = []
 
@@ -1028,7 +1028,7 @@ RunPlantedBugCheck(sys: &System, bug: PlantedBug): Error!(errs: int, warns: int,
             onerr enc.Abandon()
             var cp := enc.ComputePass("cp")
             cp.SetPipeline(&dbl_pipe)
-            cp.SetBindGroup(0, &bg, no_dyn[..])
+            cp.SetBindGroup(0, &bg, &no_dyn)
             cp.Dispatch(1, 1, 1)
             cp.Dispatch(1, 1, 1)
             cp.End()

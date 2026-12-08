@@ -19,13 +19,13 @@ const ConstArrPre: [5]u16 = [u16(1), u16(2), u16(3), u16(4), u16(5)]
 const ConstArrHay: [6]u16 = [u16(1), u16(2), u16(1), u16(2), u16(3), u16(4)]
 const ConstArrSub: [3]u16 = [u16(2), u16(3), u16(4)]
 
-const ConstIndexHit: ?int = IndexUnit16(ConstArrHit[..], u16(0xDE00))
-const ConstIndexMiss: ?int = IndexUnit16(ConstArrShort[..], u16(9))
-const ConstEqualYes: bool = Equal16(ConstArrNine[..], ConstArrNine[..])
-const ConstEqualNo: bool = Equal16(ConstArrPairA[..], ConstArrPairB[..])
-const ConstCount: int = Count16(ConstArrCnt[..], u16(1))
-const ConstPrefilter: ?int = PrefilterPair16(ConstArrPre[..], 3, 0, u16(2), 2, u16(4))
-const ConstSub: ?int = IndexSub16(ConstArrHay[..], ConstArrSub[..])
+const ConstIndexHit: ?int = IndexUnit16(&ConstArrHit, u16(0xDE00))
+const ConstIndexMiss: ?int = IndexUnit16(&ConstArrShort, u16(9))
+const ConstEqualYes: bool = Equal16(&ConstArrNine, &ConstArrNine)
+const ConstEqualNo: bool = Equal16(&ConstArrPairA, &ConstArrPairB)
+const ConstCount: int = Count16(&ConstArrCnt, u16(1))
+const ConstPrefilter: ?int = PrefilterPair16(&ConstArrPre, 3, 0, u16(2), 2, u16(4))
+const ConstSub: ?int = IndexSub16(&ConstArrHay, &ConstArrSub)
 
 AssertSomeEq(got: ?int, want: int) {
     match got {
@@ -129,9 +129,9 @@ test "PrefilterPair16, IndexSub16, and TwoWay16" {
     pair := [u16(1), u16(2)]
     empty := pair[0..0]
     AssertNone(PrefilterPair16(empty, 2, 0, u16(1), 1, u16(2)))
-    AssertNone(PrefilterPair16(pair[..], 0, 0, u16(1), 0, u16(1)))
-    AssertNone(PrefilterPair16(pair[..], 2, -1, u16(1), 1, u16(2)))
-    AssertNone(PrefilterPair16(pair[..], 2, 0, u16(1), 2, u16(2)))
+    AssertNone(PrefilterPair16(&pair, 0, 0, u16(1), 0, u16(1)))
+    AssertNone(PrefilterPair16(&pair, 2, -1, u16(1), 1, u16(2)))
+    AssertNone(PrefilterPair16(&pair, 2, 0, u16(1), 2, u16(2)))
 
     var hay: [220]u16 = [u16(0x00AA); 220]
     hay[14] = u16(0x00EE)
@@ -145,10 +145,10 @@ test "PrefilterPair16, IndexSub16, and TwoWay16" {
 
     hs := hay[0..220]
     AssertSomeEq(PrefilterPair16(hs, 5, 0, u16(0x00AA), 4, u16(0x00EE)), 10)
-    AssertSomeEq(IndexSub16(hs, needle[..]), 195)
-    AssertSomeEq(TwoWay16(hs, needle[..]), 195)
+    AssertSomeEq(IndexSub16(hs, &needle), 195)
+    AssertSomeEq(TwoWay16(hs, &needle), 195)
     AssertSomeEq(IndexSub16(hs, empty), 0)
-    AssertNone(IndexSub16(hs, miss[..]))
+    AssertNone(IndexSub16(hs, &miss))
 
     var rep_hay: [263]u16 = [u16(0x0041); 263]
     rep_hay[262] = u16(0x0042)

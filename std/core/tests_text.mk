@@ -35,7 +35,7 @@ test "Text.Done gives the text's bytes as a str in its arena" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     words := ["alpha", "\u{E9}t\u{E9}", "", "omega"]
-    s := try TtJoin(&ar, words[..], ", ")
+    s := try TtJoin(&ar, &words, ", ")
     Assert(s == "alpha, \u{E9}t\u{E9}, , omega")
     Assert(s.Len() == 21)
     Assert(try TtJoin(&ar, words[0..0], ", ") == "")
@@ -66,7 +66,7 @@ test "Text.Done keeps its bytes past a later text in the arena" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     pair := ["one", "two"]
-    first := try TtJoin(&ar, pair[..], "+")
+    first := try TtJoin(&ar, &pair, "+")
     var u := Text.New(&ar)
     for _ in 0..1000 {
         try u.Push("xyz")

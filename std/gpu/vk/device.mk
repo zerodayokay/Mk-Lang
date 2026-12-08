@@ -29,7 +29,7 @@ SelectAdapter(inst_d: &InstanceDispatch, inst: vulkan.VkInstance, opts: &OpenOpt
         n := if int(cnt) > 32 { 32 } else { int(cnt) }
         var pds: [32]vulkan.VkPhysicalDevice = [raw.Null[vulkan.VkPhysicalDeviceT](); 32]
         var got: u32 = Trunc[u32](n)
-        _ = enum_pd(inst, raw.OfMut(mut got), raw.DataMut(mut pds[..]))
+        _ = enum_pd(inst, raw.OfMut(mut got), raw.DataMut(mut pds))
 
         var best: ?PdProbe = none
         var best_score := -1
@@ -169,7 +169,7 @@ CreateVkDeviceRaw(ic: &VkInstCreated, pr: &PdProbe, opts: &OpenOptions): Error!V
         dci.queue_create_info_count = 1
         dci.p_queue_create_infos = raw.Of(&qci)
         dci.enabled_extension_count = ext_cnt
-        dci.pp_enabled_extension_names = if ext_cnt > 0 { raw.Data(ext_ptrs[..]) } else { raw.Null[*u8]() }
+        dci.pp_enabled_extension_names = if ext_cnt > 0 { raw.Data(&ext_ptrs) } else { raw.Null[*u8]() }
 
         var vkdev: vulkan.VkDevice = raw.Null[vulkan.VkDeviceT]()
         r := ic.inst_d.vk_create_device.Must()(pd, raw.Of(&dci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut vkdev))
@@ -494,7 +494,7 @@ SetVkObjectName(st: &VkDeviceState, obj_type: vulkan.VkObjectType, handle: u64, 
                 ni.s_type = vulkan.VkStructureTypeDebugUtilsObjectNameInfoExt
                 ni.object_type = obj_type
                 ni.object_handle = handle
-                ni.p_object_name = raw.Data(buf[..])
+                ni.p_object_name = raw.Data(&buf)
                 _ = set_fn(HandleFrom[vulkan.VkDeviceT](st.device), raw.Of(&ni))
             }
         }

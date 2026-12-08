@@ -33,7 +33,7 @@ PipeWide(name: str, w: mut [260]u16): bool {
     if name.Len() <= 9 || !name.StartsWith("\\\\.\\pipe\\") {
         return false
     }
-    return Wide(name, mut w[..]) >= 0
+    return Wide(name, w) >= 0
 }
 
 /// WinCurrentPid returns the calling process's Windows PID.
@@ -94,8 +94,8 @@ PipeCreateRaw(name: str, first: bool, sd: uint): OsResult {
     // the second, bInheritHandle 0 in the third.
     var sa: [3]u64 = [24, u64(sd), 0]
     unsafe "w is a valid NUL-terminated UTF-16 pipe name on the stack; sa lives in this frame" {
-        sap := if sd == 0 { raw.Null[u8]() } else { raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])) }
-        h := CreateNamedPipeW(raw.Data(w[..]), flags, IpcPipeModeRejectRemote, IpcPipeMaxInstances,
+        sap := if sd == 0 { raw.Null[u8]() } else { raw.PtrCast[u64, u8](raw.DataMut(mut sa)) }
+        h := CreateNamedPipeW(raw.Data(&w), flags, IpcPipeModeRejectRemote, IpcPipeMaxInstances,
             IpcPipeBufBytes, IpcPipeBufBytes, 0, sap)
         if h == InvalidHandle {
             e := GetLastError()
@@ -138,7 +138,7 @@ export WinPipeConnectBegin(pipe_h: uint, ov: mut [4]u64): OsResult {
         ov[1] = 0
         ov[2] = 0
         ov[3] = u64(ev)
-        ovp := raw.PtrCast[u64, u8](raw.DataMut(mut ov[..]))
+        ovp := raw.PtrCast[u64, u8](raw.DataMut(ov))
         if ConnectNamedPipe(pipe_h, ovp) != 0 {
             _ = CloseHandle(ev)
             ov[3] = 0
@@ -169,7 +169,7 @@ export WinPipeConnectBegin(pipe_h: uint, ov: mut [4]u64): OsResult {
 export WinPipeConnectEnd(pipe_h: uint, ov: mut [4]u64, cancel: bool): OsResult {
     var done: u32 = 0
     unsafe "ov stays live on caller stack until GetOverlappedResult returns" {
-        ovp := raw.PtrCast[u64, u8](raw.DataMut(mut ov[..]))
+        ovp := raw.PtrCast[u64, u8](raw.DataMut(ov))
         if cancel {
             _ = CancelIoEx(pipe_h, ovp)
             _ = GetOverlappedResult(pipe_h, ovp, raw.OfMut(mut done), 1)
@@ -192,7 +192,7 @@ export WinPipeDialOnce(name: str): OsResult {
         return FailWith(core.SysErr.InvalidAddress)
     }
     unsafe "w is a valid NUL-terminated UTF-16 pipe name on the stack" {
-        h := CreateFileW(raw.Data(w[..]), IpcGenericRW, 0, raw.Null[u8](), IpcOpenExisting, FlagOverlapped, 0)
+        h := CreateFileW(raw.Data(&w), IpcGenericRW, 0, raw.Null[u8](), IpcOpenExisting, FlagOverlapped, 0)
         if h == InvalidHandle {
             e := GetLastError()
             if e == IpcErrFileNotFound {

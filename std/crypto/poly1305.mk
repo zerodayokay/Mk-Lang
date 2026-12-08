@@ -110,7 +110,7 @@ PolyPadded(p: mut Poly, data: []u8) {
     if r != 0 {
         var b: [16]u8 = [0; 16]
         (mut b[0..r]).CopyFrom(data[n - r..n])
-        PolyBlocks(p, b[..], 1)
+        PolyBlocks(p, &b, 1)
     }
 }
 
@@ -126,8 +126,8 @@ PolySum(p: &Poly): [16]u8 {
     x := Add64(h0, p.s0, 0)
     y := Add64(h1, p.s1, x.c)
     var out: [16]u8 = [0; 16]
-    PutLe64(mut out[..], 0, x.s)
-    PutLe64(mut out[..], 8, y.s)
+    PutLe64(mut out, 0, x.s)
+    PutLe64(mut out, 8, y.s)
     return out
 }
 
@@ -142,7 +142,7 @@ PolyMac(key: []u8, msg: []u8): [16]u8 {
         var b: [16]u8 = [0; 16]
         (mut b[0..r]).CopyFrom(msg[n - r..n])
         b[r] = 1
-        PolyBlocks(mut p, b[..], 0)
+        PolyBlocks(mut p, &b, 0)
     }
     return PolySum(&p)
 }

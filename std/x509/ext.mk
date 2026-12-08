@@ -155,7 +155,7 @@ ReadExtensionsBy(der: []u8, list: &El, short_form: bool): Malformed!Ext {
 // ReadExtension reads one extension's value v into out, and is whether
 // std.x509 handles it.
 ReadExtension(der: []u8, o: []u8, v: &El, critical: bool, out: mut Ext): Malformed!bool {
-    if o.Len() == OidAia.Len() && Same(o, OidAia[..]) {
+    if o.Len() == OidAia.Len() && Same(o, &OidAia) {
         // RFC 5280 4.2.2.1: SEQUENCE OF AccessDescription { OID,
         // GeneralName }; a conforming CA marks it non-critical, and Go
         // refuses it critical.
@@ -227,10 +227,10 @@ ReadExtension(der: []u8, o: []u8, v: &El, critical: bool, out: mut Ext): Malform
             if !OidValid(u) {
                 fail Malformed(offset: ue.at)
             }
-            if Same(u, OidServerAuth[..]) {
+            if Same(u, &OidServerAuth) {
                 out.flags |= FlagEkuServer
             }
-            if Same(u, OidAnyEku[..]) {
+            if Same(u, &OidAnyEku) {
                 out.flags |= FlagEkuAny
             }
         }

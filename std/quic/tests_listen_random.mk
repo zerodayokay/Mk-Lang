@@ -74,7 +74,7 @@ test "Endpoint.Listen fails with Canceled when a random draw fails" (sys: &Syste
     key := try crypto.ParsePrivateKey(blocks[0].der)
     ids: [1]tls.Identity = [tls.Identity(chain: certs[..], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var scfg := DefaultConfig
     scfg.tls = some(&tls_srv)
 

@@ -148,7 +148,7 @@ Line[A: Fields[Format] + Plain](w: mut Writer, clock: ?Io, start: i64, level: Le
     var lb: [LineMax]u8 = [0; LineMax]
     wio := core.WriterIo(&*w)
     var out := LineOut(w: w, held: [0; 3], n: 0)
-    var lw := (&LinePort).Writer(wio, mut out, mut lb[..])
+    var lw := (&LinePort).Writer(wio, mut out, mut lb)
     if io := clock {
         try Stamp(mut lw, core.IoNow(io).value - start)
     }
@@ -287,5 +287,5 @@ Stamp(w: mut Writer, nanos: i64): WriteError!void {
     }
     d[7] = 0x20
     try secs.Format(w)
-    try w.Bytes(d[..])
+    try w.Bytes(&d)
 }

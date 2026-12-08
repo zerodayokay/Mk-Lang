@@ -25,7 +25,7 @@ LcEncodePost(a: &Alloc): HeapList[u8] from a {
     ]
     var enc := fields.Encoder.New(a, fields.DefaultTableBytes, true).Must()
     defer enc.Free(a)
-    return TestEncodeHeaders(a, mut enc, pairs[..])
+    return TestEncodeHeaders(a, mut enc, &pairs)
 }
 
 LcEchoTask(io: Io, conn: &Conn, st: &Mutex[TestEchoSink]) {
@@ -43,9 +43,9 @@ LcPutU32(p: mut []u8, v: u32) {
 // got / per each; false when the connection refused a write.
 LcCreditStream(io: Io, peer: &net.Conn, sid: u32, got: int, per: int, extra: int): bool {
     var inc: [4]u8 = [0; 4]
-    LcPutU32(mut inc[..], Trunc[u32](got / per))
+    LcPutU32(mut inc, Trunc[u32](got / per))
     for _ in 0..per + extra {
-        TestSendRawFrame(io, peer, TypeWindowUpdate, 0, sid, inc[..]) else {
+        TestSendRawFrame(io, peer, TypeWindowUpdate, 0, sid, &inc) else {
             return false
         }
     }
@@ -88,7 +88,7 @@ LcRun(sys: &System, n: int, per: int, extra: int, batch: int): (calm: bool, fini
     a := sys.heap.Alloc()
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 65536).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), &empty).Must()
     sink := Mutex[TestEchoSink].New(TestEchoSink(reqs: 0))
     var calm := false
     var finished := 0
@@ -109,7 +109,7 @@ LcRun(sys: &System, n: int, per: int, extra: int, batch: int): (calm: bool, fini
                 refused = true
                 break
             }
-            TestSendRawFrame(sys.io, &cli_c, TypeData, FlagEndStream, sid, body[..]) else {
+            TestSendRawFrame(sys.io, &cli_c, TypeData, FlagEndStream, sid, &body) else {
                 refused = true
                 break
             }
@@ -121,8 +121,8 @@ LcRun(sys: &System, n: int, per: int, extra: int, batch: int): (calm: bool, fini
             Assert(got == 16384)
             finished += 1
             var inc: [4]u8 = [0; 4]
-            LcPutU32(mut inc[..], Trunc[u32](got))
-            TestSendRawFrame(sys.io, &cli_c, TypeWindowUpdate, 0, 0, inc[..]) else {
+            LcPutU32(mut inc, Trunc[u32](got))
+            TestSendRawFrame(sys.io, &cli_c, TypeWindowUpdate, 0, 0, &inc) else {
                 refused = true
                 break
             }
@@ -147,7 +147,7 @@ LcRun(sys: &System, n: int, per: int, extra: int, batch: int): (calm: bool, fini
         } else if !calm && finished == n {
             // A PING round trip: every update above was read before the pong.
             var p8: [8]u8 = [7; 8]
-            TestSendRawFrame(sys.io, &cli_c, TypePing, 0, 0, p8[..]).Must()
+            TestSendRawFrame(sys.io, &cli_c, TypePing, 0, 0, &p8).Must()
             for {
                 rf := TestReadFrame(a, sys.io, &cli_c) else {
                     break

@@ -78,7 +78,7 @@ BrFzDrain(dec: mut BrotliDecoder, r: mut Reader, out: mut []u8): BrFzRes {
     var n := 0
     var one: [1]u8 = [0]
     for {
-        got := dec.Read(r, mut one[..]) else {
+        got := dec.Read(r, mut one) else {
             if err := dec.Cause() {
                 return BrFzRes(kind: BrErrKind(err), n: 0, crc: 0)
             }
@@ -118,7 +118,7 @@ BrFzStreamed(lim: &mem.Limit, al: &Alloc, io: Io, data: []u8, out: mut []u8): Br
     }
     var src := BrPieceSrc(data: data, off: 0, step: 1)
     var rbuf: [1]u8 = [0]
-    var r := (&BrPiecePort).Reader(io, mut src, mut rbuf[..])
+    var r := (&BrPiecePort).Reader(io, mut src, mut rbuf)
     var dec := BrotliDecoder.New(&d)
     res := BrFzDrain(mut dec, mut r, out)
     BrFzCheckHeld(dec.f.Ref(), lim.Bytes())
@@ -375,7 +375,7 @@ test "Brotli: a BrotliDecoder whose arena could not give its input buffer takes 
             Assert(dec.Cause().IsSome())
             var src := BrPieceSrc(data: BtSimpleUnsorted3, off: 0, step: 1)
             var rbuf: [1]u8 = [0]
-            var r := (&BrPiecePort).Reader(sys.io, mut src, mut rbuf[..])
+            var r := (&BrPiecePort).Reader(sys.io, mut src, mut rbuf)
             res := BrFzDrain(mut dec, mut r, mut out[..])
             Assert(res.kind == 0 && BrEq(out[0..res.n], BtSimpleUnsorted3Exp))
             Assert(dec.Cause().IsNone())
@@ -395,11 +395,11 @@ test "Brotli: a BrotliDecoder whose arena could not give its input buffer takes 
         if dec.Cause().IsSome() {
             var src := BrPieceSrc(data: BtSimpleUnsorted3, off: 0, step: 1)
             var rbuf: [1]u8 = [0]
-            var r := (&BrPiecePort).Reader(sys.io, mut src, mut rbuf[..])
+            var r := (&BrPiecePort).Reader(sys.io, mut src, mut rbuf)
             var one: [1]u8 = [0]
             for _ in 0..3 {
                 before := f.Requests()
-                _ = dec.Read(mut r, mut one[..]) else {
+                _ = dec.Read(mut r, mut one) else {
                     Assert(BrErrKind(dec.Cause().Must()) == 4)
                     Assert(f.Requests() > before)
                     continue
@@ -457,9 +457,9 @@ test "Brotli: a BrotliDecoder whose arena could not give its input buffer takes 
                     Assert(BrErrKind(dec.Cause().Must()) == 4)
                     var src := BrPieceSrc(data: BtSimpleUnsorted3, off: 0, step: 1)
                     var rbuf: [1]u8 = [0]
-                    var r := (&BrPiecePort).Reader(sys.io, mut src, mut rbuf[..])
+                    var r := (&BrPiecePort).Reader(sys.io, mut src, mut rbuf)
                     var dbuf: [2]u8 = [0; 2]
-                    var rd := dec.Reader(mut r, mut dbuf[..])
+                    var rd := dec.Reader(mut r, mut dbuf)
                     n := BrFzReaderDrain(mut rd, mut out[..], step).Must()
                     Assert(BrEq(out[0..n], BtSimpleUnsorted3Exp))
                     Assert(dec.Cause().IsNone())
@@ -482,13 +482,13 @@ test "Brotli: a BrotliDecoder whose arena could not give its input buffer takes 
         if dec.Cause().IsSome() {
             var src := BrPieceSrc(data: BtSimpleUnsorted3, off: 0, step: 1)
             var rbuf: [1]u8 = [0]
-            var r := (&BrPiecePort).Reader(sys.io, mut src, mut rbuf[..])
+            var r := (&BrPiecePort).Reader(sys.io, mut src, mut rbuf)
             var dbuf: [2]u8 = [0; 2]
-            var rd := dec.Reader(mut r, mut dbuf[..])
+            var rd := dec.Reader(mut r, mut dbuf)
             var one: [1]u8 = [0]
             for _ in 0..3 {
                 before := f.Requests()
-                _ = rd.Read(mut one[..]) else {
+                _ = rd.Read(mut one) else {
                     Assert(f.Requests() > before)
                     continue
                 }
@@ -519,11 +519,11 @@ BrFzContent(al: &Alloc, io: Io, out: mut []u8, tries: int, wraps_failed: mut int
 BrFzContentIn(d: &Arena, io: Io, out: mut []u8, tries: int, wraps_failed: mut int): BrFzRes {
     var src := BrPieceSrc(data: BtSimpleUnsorted3, off: 0, step: 1)
     var rbuf: [1]u8 = [0]
-    var r := (&BrPiecePort).Reader(io, mut src, mut rbuf[..])
+    var r := (&BrPiecePort).Reader(io, mut src, mut rbuf)
     var wbuf: [2]u8 = [0; 2]
     wrap := BrotliContent.wrap
     for _ in 0..tries {
-        var cr := wrap(d, mut r, mut wbuf[..]) else {
+        var cr := wrap(d, mut r, mut wbuf) else {
             *wraps_failed += 1
             continue
         }
@@ -600,10 +600,10 @@ BrFzOneTypeBig(lim: &mem.Limit, al: &Alloc, io: Io, iac_types: int): BrFzRes {
     }
     var src := BrOneTypeNew(iac_types)
     var rbuf: [4096]u8 = [0; 4096]
-    var r := (&BrOneTypePort).Reader(io, mut src, mut rbuf[..])
+    var r := (&BrOneTypePort).Reader(io, mut src, mut rbuf)
     var dec := BrotliDecoder.New(&d)
     var out: [64]u8 = [0; 64]
-    res := BrFzDrain(mut dec, mut r, mut out[..])
+    res := BrFzDrain(mut dec, mut r, mut out)
     BrFzCheckHeld(dec.f.Ref(), lim.Bytes())
     d.Free()
     return res

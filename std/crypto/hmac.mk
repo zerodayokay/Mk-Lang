@@ -30,7 +30,7 @@ export Hmac256(key: []u8, data: []u8): [32]u8 {
     var k: [64]u8 = [0; 64]
     if key.Len() > 64 {
         d := hash.Sha256(key)
-        (mut k[0..32]).CopyFrom(d[..])
+        (mut k[0..32]).CopyFrom(&d)
     } else {
         (mut k[0..key.Len()]).CopyFrom(key)
     }
@@ -39,15 +39,15 @@ export Hmac256(key: []u8, data: []u8): [32]u8 {
         pad[i] = k[i] ^ 0x36
     }
     var inner := hash.Sha256State.New()
-    inner.Bytes(pad[..])
+    inner.Bytes(&pad)
     inner.Bytes(data)
     ih := inner.Sum()
     for i in 0..64 {
         pad[i] = k[i] ^ 0x5c
     }
     var outer := hash.Sha256State.New()
-    outer.Bytes(pad[..])
-    outer.Bytes(ih[..])
+    outer.Bytes(&pad)
+    outer.Bytes(&ih)
     return outer.Sum()
 }
 
@@ -98,7 +98,7 @@ Hmac256Key.New(key: []u8): Hmac256Key {
     var k := key
     if key.Len() > 64 {
         short = hash.Sha256(key)
-        k = short[..]
+        k = &short
     }
     var inner := hash.Sha256State.New()
     ip := HmacPad(k, 64, 0x36)
@@ -114,7 +114,7 @@ Hmac256Key.New(key: []u8): Hmac256Key {
 Hmac256Key.Finish(&self, s: &hash.Sha256State): [32]u8 {
     ih := s.Sum()
     var o := self.outer
-    o.Bytes(ih[..])
+    o.Bytes(&ih)
     return o.Sum()
 }
 
@@ -131,14 +131,14 @@ Hmac384Key.New(key: []u8): Hmac384Key {
     var k := key
     if key.Len() > 128 {
         short = hash.Sha384(key)
-        k = short[..]
+        k = &short
     }
     var inner := hash.Sha384State.New()
     ip := HmacPad(k, 128, 0x36)
-    inner.Bytes(ip[..])
+    inner.Bytes(&ip)
     var outer := hash.Sha384State.New()
     op := HmacPad(k, 128, 0x5c)
-    outer.Bytes(op[..])
+    outer.Bytes(&op)
     return Hmac384Key(inner: inner, outer: outer)
 }
 
@@ -147,7 +147,7 @@ Hmac384Key.New(key: []u8): Hmac384Key {
 Hmac384Key.Finish(&self, s: &hash.Sha384State): [48]u8 {
     ih := s.Sum()
     var o := self.outer
-    o.Bytes(ih[..])
+    o.Bytes(&ih)
     return o.Sum()
 }
 
@@ -164,14 +164,14 @@ Hmac512Key.New(key: []u8): Hmac512Key {
     var k := key
     if key.Len() > 128 {
         short = hash.Sha512(key)
-        k = short[..]
+        k = &short
     }
     var inner := hash.Sha512State.New()
     ip := HmacPad(k, 128, 0x36)
-    inner.Bytes(ip[..])
+    inner.Bytes(&ip)
     var outer := hash.Sha512State.New()
     op := HmacPad(k, 128, 0x5c)
-    outer.Bytes(op[..])
+    outer.Bytes(&op)
     return Hmac512Key(inner: inner, outer: outer)
 }
 
@@ -180,7 +180,7 @@ Hmac512Key.New(key: []u8): Hmac512Key {
 Hmac512Key.Finish(&self, s: &hash.Sha512State): [64]u8 {
     ih := s.Sum()
     var o := self.outer
-    o.Bytes(ih[..])
+    o.Bytes(&ih)
     return o.Sum()
 }
 
@@ -257,15 +257,15 @@ export HmacState.Sum(&self, out: mut []u8): BadLength!int {
     match self.core {
         .S256(key, cur) {
             t := key.Finish(&cur)
-            (mut out[0..32]).CopyFrom(t[..])
+            (mut out[0..32]).CopyFrom(&t)
         }
         .S384(key, cur) {
             t := key.Finish(&cur)
-            (mut out[0..48]).CopyFrom(t[..])
+            (mut out[0..48]).CopyFrom(&t)
         }
         .S512(key, cur) {
             t := key.Finish(&cur)
-            (mut out[0..64]).CopyFrom(t[..])
+            (mut out[0..64]).CopyFrom(&t)
         }
     }
     return hl

@@ -412,7 +412,7 @@ FaultOwner(p: *u8, top: uint): uint {
     n := Trunc[int](Faults.nrows.Load())
     unsafe "p is the EXCEPTION_POINTERS the system passed; c is buf's 16-aligned copy of its CONTEXT; the rows live for the process" {
         rows := raw.FromAddr[u8](Trunc[uint](Faults.rows.Load()))
-        c := raw.FromAddr[u8]((raw.Addr(raw.DataMut(mut buf[..])) +% 15) & ~Trunc[uint](15))
+        c := raw.FromAddr[u8]((raw.Addr(raw.DataMut(mut buf)) +% 15) & ~Trunc[uint](15))
         raw.Copy(c, raw.Read(raw.PtrCast[u8, *u8](raw.Offset(p, 8))), ContextBytes)
         rip := raw.PtrCast[u8, uint](raw.Offset(c, ContextRip))
         rsp := raw.PtrCast[u8, uint](raw.Offset(c, ContextRsp))

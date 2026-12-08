@@ -289,7 +289,7 @@ Parser.ReadVUnionItem(mut self, ast: mut Ast, cur_i: bool): Error!ClassAtom {
             fail InvalidPattern(reason: "range out of order in character class", at: dash_pos)
         }
         var rs: [1]Range = [Range(lo: left.cp, hi: right.cp)]
-        var p := try ast.AddSortedRanges(mut rs[..])
+        var p := try ast.AddSortedRanges(mut rs)
         if cur_i {
             p = try ast.AddPred(MakePred(PredKind.Fold, p, 0, true))
         }
@@ -304,7 +304,7 @@ Parser.ReadVUnionItem(mut self, ast: mut Ast, cur_i: bool): Error!ClassAtom {
 
 Parser.WrapVScalar(mut self, ast: mut Ast, cp: u32, cur_i: bool): Error!ClassAtom {
     var rs: [1]Range = [Range(lo: cp, hi: cp)]
-    var p := try ast.AddSortedRanges(mut rs[..])
+    var p := try ast.AddSortedRanges(mut rs)
     if cur_i {
         p = try ast.AddPred(MakePred(PredKind.Fold, p, 0, true))
     }

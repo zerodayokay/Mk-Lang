@@ -119,7 +119,7 @@ PxConnect(io: Io, c: &net.Stream, st: &PxState, h: []u8): bool {
         }
         var xs: [1000]u8 = [120; 1000]
         for _ in 0..2 {
-            c.WriteAll(io, xs[..]) else {
+            c.WriteAll(io, &xs) else {
                 return false
             }
         }
@@ -256,7 +256,7 @@ PxGet(c: &Client, h: &Heap, io: Io, u: str): int {
         return -101
     }
     hs := [Header(name: "X-A", value: "1"), Header(name: "Proxy-Authorization", value: "Basic eDp5")]
-    req := ClientRequest(method: "GET", url: &pu, headers: hs[..], body: "".AsBytes())
+    req := ClientRequest(method: "GET", url: &pu, headers: &hs, body: "".AsBytes())
     r := c.Fetch(&ar, io, &req) else e {
         return PxCode(e)
     }

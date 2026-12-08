@@ -54,7 +54,7 @@ TmModeFlips(io: Io, h: uint, out: uint, path: str, failed: &raw.Atomic[u32]) {
             failed.Store(1)
             return
         }
-        if rt.TermMode(io, h, out, core.IoTermRaw, none_[..], mut old[..]).err != core.SysErr.None {
+        if rt.TermMode(io, h, out, core.IoTermRaw, &none_, mut old).err != core.SysErr.None {
             failed.Store(1)
         }
         io.Sleep(TmMs(15)) else {
@@ -162,7 +162,7 @@ test "on Linux, a Read whose wait sees the terminal's mode set during it is stil
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-modecancel-{tag}.txt", (dir, tag)).Must()
     io_path := sys.arena.Fmt("{path}.io", (path)).Must()
@@ -170,7 +170,7 @@ test "on Linux, a Read whose wait sees the terminal's mode set during it is stil
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], "modecancel", path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)
@@ -208,7 +208,7 @@ test "on Linux, a Read whose wait sees the terminal's mode set 40 times by anoth
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-modewait-{tag}.txt", (dir, tag)).Must()
     io_path := sys.arena.Fmt("{path}.io", (path)).Must()
@@ -216,7 +216,7 @@ test "on Linux, a Read whose wait sees the terminal's mode set 40 times by anoth
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], "modewait", path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)

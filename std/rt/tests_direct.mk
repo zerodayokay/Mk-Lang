@@ -21,15 +21,15 @@ test "RT-Direct-Table every direct entry answers without suspending: write write
     Assert((core.IoFlags(io) & 1) == 1)
     var b: [4]u8 = [0; 4]
     Assert(DOther(DirectOpen(io, "x", 0)))
-    Assert(DOther(DirectRead(io, 0, mut b[..], -1)))
+    Assert(DOther(DirectRead(io, 0, mut b, -1)))
     Assert(DOther(DirectHandle(io, 0)))
     Assert(DOther(DirectRename(io, "a", "b")))
     Assert(DOther(DirectPath(io, "a")))
-    Assert(DOther(DirectRecv(io, 0, mut b[..])))
-    Assert(DOther(DirectSend(io, 0, b[..])))
+    Assert(DOther(DirectRecv(io, 0, mut b)))
+    Assert(DOther(DirectSend(io, 0, &b)))
     Assert(DOther(DirectNone(io)))
     Assert(DOther(DirectSleep(io, 1)))
-    Assert(DOther(DirectRandom(io, mut b[..])))
+    Assert(DOther(DirectRandom(io, mut b)))
     Assert(DOther(DirectSignal(io, 0)))
     w := raw.Atomic[u32].New(5)
     unsafe "w lives in this frame" {
@@ -71,11 +71,11 @@ test "Finish's error line is the error's name after error: and ends the line" {
     // Finish itself checks for leaks and exits, so the block checks the
     // line it writes when the entry did not write Main's (MainErrorWritten).
     var buf: [64]u8 = [0; 64]
-    n := ErrorNameLine(mut buf[..], "src.Bad")
+    n := ErrorNameLine(mut buf, "src.Bad")
     line := str.From(buf[..n]) else {
         Panic("the line is not UTF-8")
     }
     Assert(line == "error: src.Bad\n")
     var small: [8]u8 = [0; 8]
-    Assert(ErrorNameLine(mut small[..], "src.Bad") == 0)
+    Assert(ErrorNameLine(mut small, "src.Bad") == 0)
 }

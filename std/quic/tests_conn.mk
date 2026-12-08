@@ -44,7 +44,7 @@ test "RFC 9000 7.3: transport parameter CID authentication for client and server
     var sp := DefaultParams(false)
     sp.initial_scid = some(srv_scid)
     sp.original_dcid = some(odcid)
-    n := EncodeParams(mut buf[..], &sp)
+    n := EncodeParams(mut buf, &sp)
     _ = try ValidatePeerParams(false, buf[0..n], &odcid, none, some(srv_scid))
 
     // Missing or mismatched initial_scid / original_dcid / unexpected retry_scid fail.
@@ -54,14 +54,14 @@ test "RFC 9000 7.3: transport parameter CID authentication for client and server
 
     // Server params with Retry must include matching retry_scid.
     sp.retry_scid = some(rscid)
-    n2 := EncodeParams(mut buf[..], &sp)
+    n2 := EncodeParams(mut buf, &sp)
     _ = try ValidatePeerParams(false, buf[0..n2], &odcid, some(rscid), some(srv_scid))
     Assert(CheckTpErr(false, buf[0..n2], &odcid, none, some(srv_scid)))
 
     // Server validating client params: requires matching initial_scid, rejects server-only params.
     var cp := DefaultParams(true)
     cp.initial_scid = some(cli_scid)
-    n3 := EncodeParams(mut buf[..], &cp)
+    n3 := EncodeParams(mut buf, &cp)
     _ = try ValidatePeerParams(true, buf[0..n3], &odcid, none, some(cli_scid))
     Assert(CheckTpErr(true, buf[0..n3], &odcid, none, some(bad)))
 }
@@ -88,7 +88,7 @@ test "RFC 9000 10.1, 13.1, 14.1: client 1200B padding, 1-RTT gate, idle cap, PN 
     // Queue Initial CRYPTO data -> BuildNextDatagram emits padded 1200-byte datagram.
     try e.crypto.Queue(h.Alloc(), Space.Initial, b"client-hello")
     var dgram: [MaxSendDatagram]u8 = [0; MaxSendDatagram]
-    built := BuildNextDatagram(mut e, mut dgram[..], now).Must()
+    built := BuildNextDatagram(mut e, mut dgram, now).Must()
     Assert(built.len == MinInitialDatagramLen)
 
     // 1-RTT packet received before handshake completes is ignored (doesn't fail or ACK).
@@ -96,7 +96,7 @@ test "RFC 9000 10.1, 13.1, 14.1: client 1200B padding, 1-RTT gate, idle cap, PN 
     for i in 0..8 {
         fake_1rtt[1 + i] = scid.b[i]
     }
-    ProcessDatagram(mut e, io, mut fake_1rtt[..], peer, now)
+    ProcessDatagram(mut e, io, mut fake_1rtt, peer, now)
     Assert(!e.IsDead())
 
     // AllocSendPn skips next_skip_app_pn once reached.
@@ -146,7 +146,7 @@ test "RFC 9001 4.1.3: unread CRYPTO at prior level raises PROTOCOL_VIOLATION and
     g.Unlock()
 
     var got_proto := false
-    qc.HsSecret(Space.Handshake, false, Suite.Aes128Gcm, sec[..]) else e {
+    qc.HsSecret(Space.Handshake, false, Suite.Aes128Gcm, &sec) else e {
         match e {
             net.SecureFailed(why) { got_proto = why == net.SecureFailure.Protocol }
             _ {}
@@ -160,7 +160,7 @@ test "RFC 9001 4.1.3: unread CRYPTO at prior level raises PROTOCOL_VIOLATION and
     var cli_keys := KeyRing.New(&dcid, true)
     defer cli_keys.Wipe()
     var small_init: [300]u8 = [0; 300]
-    ni := SealLongTest(mut cli_keys, Space.Initial, &dcid, &scid, 0, b"\x06\x00\x02ab", mut small_init[..], now, time.Millis(50)).Must()
+    ni := SealLongTest(mut cli_keys, Space.Initial, &dcid, &scid, 0, b"\x06\x00\x02ab", mut small_init, now, time.Millis(50)).Must()
     ProcessDatagram(mut srv_e, io, mut small_init[0..ni], peer, now)
     Assert(!srv_e.any_pkt_processed)
 }
@@ -187,7 +187,7 @@ ServeOnceEchoTask(l: &net.MuxListener, io: Io, failed: &raw.Atomic[u32]) {
         }
         some(st) {
             var rbuf: [64]u8 = [0; 64]
-            rn := sm.Read(io, &st, mut rbuf[..], true) else {
+            rn := sm.Read(io, &st, mut rbuf, true) else {
                 sm.Release(st)
                 sm.Abandon()
                 failed.Store(1)
@@ -225,7 +225,7 @@ test "net.Mux over QUIC: loopback handshake, bidirectional Open/Accept/Read/Writ
     var roots := x509.Pool.New(roots_certs[..])
     ids: [1]tls.Identity = [tls.Identity(chain: certs[..], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
 
@@ -317,9 +317,9 @@ test "a grouped acknowledgment delivers every frame from a normal send burst" (s
         pn := e.rec.NextPn(Space.App)
         idx := e.AllocCtrl(ConnCtrlKind.HandshakeDone)
         frames := [SentFrame(kind: SentKind.Control(index: idx))]
-        try e.rec.OnSent(a, Space.App, pn, 80, true, true, frames[..], now)
+        try e.rec.OnSent(a, Space.App, pn, 80, true, true, &frames, now)
     }
     range := [AckRange(lo: 0, hi: 99)]
-    try ApplyAck(mut e, Space.App, range[..], time.Nanos(0), 99, now)
+    try ApplyAck(mut e, Space.App, &range, time.Nanos(0), 99, now)
     Assert(e.ctrl_free.Len() == 100)
 }

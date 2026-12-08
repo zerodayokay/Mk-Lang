@@ -127,7 +127,7 @@ H1DrainBody(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time.
     var discard: [4096]u8 = [0; 4096]
     var drained := 0
     for drained < max_bytes {
-        n := H1StreamRead(cell, b, io, pace, mut discard[..]) else {
+        n := H1StreamRead(cell, b, io, pace, mut discard) else {
             return
         }
         if n == 0 {

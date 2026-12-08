@@ -57,7 +57,7 @@ DecodeGoldenImage(a: &Arena, idx: int): encoding.Error|image.Error!image.Image f
     (b64, sha) := GoldenScenePngData(idx)
     png := try encoding.Base64Decode(a, b64, encoding.Base64)
     sum := hash.Sha256(png)
-    hex := try encoding.HexEncode(a, sum[..])
+    hex := try encoding.HexEncode(a, &sum)
     Assert(hex.Eq(&sha))
     return try image.DecodePng(a, png, image.DefaultDecodeLimits)
 }

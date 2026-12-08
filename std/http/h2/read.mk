@@ -249,7 +249,7 @@ Conn.ChargeDiscarded(&self, nc: Io, now: time.Instant): Violation!void {
 MarkStreamError(a: &Alloc, st: mut State, idx: int, code: u32, now: time.Instant): Violation|OutOfMemory!void {
     try ChargeReset(st, now)
     var admitted_ids: [16]u32 = [0; 16]
-    admitted_n := MarkSlotReset(st, idx, code, mut admitted_ids[..])
+    admitted_n := MarkSlotReset(st, idx, code, mut admitted_ids)
     if admitted_n > 0 {
         AdmitStreams(st, admitted_ids[0..admitted_n])
     }
@@ -854,7 +854,7 @@ ApplyRstStream(st: mut State, idx: int, code: u32, is_client: bool): (recycle: b
     var admitted_n := 0
     if slot2.admit_reserve > 0 {
         if slot2.admitted {
-            admitted_n = st.admission.Return(slot2.admit_reserve, mut admitted_ids[..])
+            admitted_n = st.admission.Return(slot2.admit_reserve, mut admitted_ids)
         } else {
             st.admission.Cancel(sid)
         }
@@ -943,7 +943,7 @@ ReleaseAdmissionOn413(st: mut State, idx: int, stream: u32, end: bool): (admitte
     var admitted_n := 0
     if slot.admit_reserve > 0 {
         if slot.admitted {
-            admitted_n = st.admission.Return(slot.admit_reserve, mut admitted_ids[..])
+            admitted_n = st.admission.Return(slot.admit_reserve, mut admitted_ids)
         } else {
             st.admission.Cancel(stream)
         }

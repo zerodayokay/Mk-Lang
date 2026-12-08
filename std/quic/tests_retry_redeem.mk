@@ -61,7 +61,7 @@ test "a redeemed Retry token is refused when presented again" (sys: &System) {
     for k in 0..2 {
         cli := clients[k]
         var tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-        n := MakeRetryToken(io, &key, &cli, &odcid, base, mut tok[..])
+        n := MakeRetryToken(io, &key, &cli, &odcid, base, mut tok)
         Assert(n > 0)
         // VerifyRetryToken does not spend a token: it is checked before the
         // connection is made, and again when it is.
@@ -89,7 +89,7 @@ test "a Retry token that fails its check is not spent" (sys: &System) {
     cli := RrV4(9, 5000)
     base: i64 = 70_000_000_000
     var tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    n := MakeRetryToken(io, &key, &cli, &odcid, base, mut tok[..])
+    n := MakeRetryToken(io, &key, &cli, &odcid, base, mut tok)
     Assert(n > 0)
     var bad: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
     (mut bad[0..n]).CopyFrom(tok[0..n])
@@ -107,7 +107,7 @@ test "a Retry token that fails its check is not spent" (sys: &System) {
     Assert(RrInvalid(key.Redeem(tok[0..n], &cli, base - 1, RetryTokenMaxAgeNs)))
     Assert(RrInvalid(key.Redeem(bad[0..n], &cli, base, RetryTokenMaxAgeNs)))
     var unk: [16]u8 = [0x01; 16]
-    match key.Redeem(unk[..], &cli, base, RetryTokenMaxAgeNs) {
+    match key.Redeem(&unk, &cli, base, RetryTokenMaxAgeNs) {
         .NotRetry {}
         _ { Assert(false) }
     }
@@ -135,7 +135,7 @@ test "the redeemed-token table stays bounded and still refuses every replay" (sy
     var last_n := 0
     for i in 0..total {
         var tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-        n := MakeRetryToken(io, &key, &cli, &odcid, base + i64(i), mut tok[..])
+        n := MakeRetryToken(io, &key, &cli, &odcid, base + i64(i), mut tok)
         Assert(n > 0)
         Assert(RrValid(key.Redeem(tok[0..n], &cli, now, RetryTokenMaxAgeNs)))
         Assert(RrInvalid(key.Redeem(tok[0..n], &cli, now, RetryTokenMaxAgeNs)))
@@ -170,15 +170,15 @@ test "a Retry token issued no later than one that left the table is refused" (sy
 
     // Issued first but presented last.
     var slow: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    slow_n := MakeRetryToken(io, &key, &cli, &odcid, base, mut slow[..])
+    slow_n := MakeRetryToken(io, &key, &cli, &odcid, base, mut slow)
     // Issued at the same instant as the first token to leave the table.
     var tie: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    tie_n := MakeRetryToken(io, &key, &cli, &odcid, base + 10, mut tie[..])
+    tie_n := MakeRetryToken(io, &key, &cli, &odcid, base + 10, mut tie)
     Assert(slow_n > 0 && tie_n > 0)
 
     for i in 0..RetryRedeemCap {
         var tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-        n := MakeRetryToken(io, &key, &cli, &odcid, base + 10 + i64(i), mut tok[..])
+        n := MakeRetryToken(io, &key, &cli, &odcid, base + 10 + i64(i), mut tok)
         Assert(RrValid(key.Redeem(tok[0..n], &cli, now, RetryTokenMaxAgeNs)))
     }
     Assert(!key.has_floor)
@@ -186,7 +186,7 @@ test "a Retry token issued no later than one that left the table is refused" (sy
     // A full table and a token older than everything in it: it is valid this
     // once and is not stored; the floor rises to it instead.
     var older: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    older_n := MakeRetryToken(io, &key, &cli, &odcid, base + 5, mut older[..])
+    older_n := MakeRetryToken(io, &key, &cli, &odcid, base + 5, mut older)
     Assert(RrValid(key.Redeem(older[0..older_n], &cli, now, RetryTokenMaxAgeNs)))
     Assert(key.has_floor && key.floor_ns == base + 5)
     Assert(RrInvalid(key.Redeem(older[0..older_n], &cli, now, RetryTokenMaxAgeNs)))
@@ -194,7 +194,7 @@ test "a Retry token issued no later than one that left the table is refused" (sy
 
     // A newer token evicts the one issued at base + 10.
     var newer: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    newer_n := MakeRetryToken(io, &key, &cli, &odcid, base + 4_000_000_000, mut newer[..])
+    newer_n := MakeRetryToken(io, &key, &cli, &odcid, base + 4_000_000_000, mut newer)
     Assert(RrValid(key.Redeem(newer[0..newer_n], &cli, now, RetryTokenMaxAgeNs)))
     Assert(key.floor_ns == base + 10)
     Assert(key.seen_n == RetryRedeemCap)
@@ -216,7 +216,7 @@ RrInitial(dcid: &Cid, scid: &Cid, token: []u8, out: mut []u8, now: time.Instant)
     msg := b"\x06\x00\x04test"
     var pbuf: [256]u8 = [0; 256]
     (mut pbuf[0..msg.Len()]).CopyFrom(msg)
-    plen := PadPlain(mut pbuf[..], msg.Len(), pn_len, 0)
+    plen := PadPlain(mut pbuf, msg.Len(), pn_len, 0)
     hdr := WriteLongHeader(out, PktInitial, dcid, scid, token, plen + 16, 0, pn_len).Must()
     _ = k.SealPacket(Space.Initial, 0, hdr.header_len, hdr.pn_offset, pn_len, pbuf[0..plen], out, now, time.Millis(10)).Must()
     k.Wipe()
@@ -271,12 +271,12 @@ RrInvalidTokenClose(pkt: mut []u8, dcid: &Cid, cid: &Cid): bool {
     var k := KeyRing.New(dcid, true)
     defer k.Wipe()
     var plain: [256]u8 = [0; 256]
-    op := k.OpenLong(Space.Initial, pkt, pn_off, -1, mut plain[..]) else { return false }
+    op := k.OpenLong(Space.Initial, pkt, pn_off, -1, mut plain) else { return false }
     opened := op else { return false }
     var ranges: [4]AckRange = [AckRange(lo: 0, hi: 0); 4]
     var it := FrameIter.New(plain[0..opened.plain_len], true)
     for {
-        f := it.Next(mut ranges[..]) else { return false }
+        f := it.Next(mut ranges) else { return false }
         fr := f else { return false }
         match fr {
             .ConnectionClose(code, frame_type: _, reason: _, app) { return code == ErrInvalidToken && !app }
@@ -297,7 +297,7 @@ test "an endpoint opens one connection per Retry token and answers a replay unde
     key := try crypto.ParsePrivateKey(blocks[0].der)
     ids: [1]tls.Identity = [tls.Identity(chain: certs[..], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var scfg := DefaultConfig
     scfg.tls = some(&tls_srv)
     var ep := try Endpoint.Listen(h, io, &scfg, "127.0.0.1:0", "h3")
@@ -310,18 +310,18 @@ test "an endpoint opens one connection per Retry token and answers a replay unde
     rscid := CidFromSlice(b"\x21\x22\x23\x24\x25\x26\x27\x28")
     cscid := CidFromSlice(b"\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8")
     var tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    n := RrMint(&ep, io, &from, &odcid, mut tok[..])
+    n := RrMint(&ep, io, &from, &odcid, mut tok)
     Assert(n > 0)
     var d: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
 
     // The client's Initial to the Retry's SCID opens the connection.
-    RrInitial(&rscid, &cscid, tok[0..n], mut d[..], time.Now(io))
-    DispatchWithEp(&ep.core, io, d[..], from)
+    RrInitial(&rscid, &cscid, tok[0..n], mut d, time.Now(io))
+    DispatchWithEp(&ep.core, io, &d, from)
     c1 := RrCounts(&ep, io, &rscid)
     Assert(c1.half_open == 1 && c1.queued == 1 && c1.alive == 1 && c1.routed)
 
     // A retransmission of it reaches that connection and opens no other.
-    DispatchWithEp(&ep.core, io, d[..], from)
+    DispatchWithEp(&ep.core, io, &d, from)
     c2 := RrCounts(&ep, io, &rscid)
     Assert(c2.half_open == 1 && c2.queued == 1 && c2.alive == 1 && c2.routed)
 
@@ -330,15 +330,15 @@ test "an endpoint opens one connection per Retry token and answers a replay unde
     for r in 0..3 {
         var fb: [8]u8 = [0x31; 8]
         fb[7] = Trunc[u8](r)
-        fresh := CidFromSlice(fb[..])
-        RrInitial(&fresh, &cscid, tok[0..n], mut d[..], time.Now(io))
-        DispatchWithEp(&ep.core, io, d[..], from)
+        fresh := CidFromSlice(&fb)
+        RrInitial(&fresh, &cscid, tok[0..n], mut d, time.Now(io))
+        DispatchWithEp(&ep.core, io, &d, from)
         c3 := RrCounts(&ep, io, &fresh)
         Assert(c3.half_open == 1 && c3.queued == 1 && c3.alive == 1 && !c3.routed)
         var rx: [MaxSendDatagram]u8 = [0; MaxSendDatagram]
         scope sc := io.Scope() {
             sc.CancelAfter(time.Seconds(1))
-            got := try sock.Recv(io, mut rx[..])
+            got := try sock.Recv(io, mut rx)
             Assert(RrInvalidTokenClose(mut rx[0..got.n], &fresh, &cscid))
         }
     }
@@ -348,10 +348,10 @@ test "an endpoint opens one connection per Retry token and answers a replay unde
     odcid2 := CidFromSlice(b"\x41\x42\x43\x44\x45\x46\x47\x48")
     rscid2 := CidFromSlice(b"\x51\x52\x53\x54\x55\x56\x57\x58")
     var tok2: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    n2 := RrMint(&ep, io, &from, &odcid2, mut tok2[..])
+    n2 := RrMint(&ep, io, &from, &odcid2, mut tok2)
     Assert(n2 > 0)
-    RrInitial(&rscid2, &cscid, tok2[0..n2], mut d[..], time.Now(io))
-    DispatchWithEp(&ep.core, io, d[..], from)
+    RrInitial(&rscid2, &cscid, tok2[0..n2], mut d, time.Now(io))
+    DispatchWithEp(&ep.core, io, &d, from)
     c4 := RrCounts(&ep, io, &rscid2)
     Assert(c4.half_open == 2 && c4.queued == 2 && c4.alive == 2 && c4.routed)
 }
@@ -367,7 +367,7 @@ test "a Retry token whose Initial the endpoint dropped at its half-open limit st
     key := try crypto.ParsePrivateKey(blocks[0].der)
     ids: [1]tls.Identity = [tls.Identity(chain: certs[..], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var scfg := DefaultConfig
     scfg.tls = some(&tls_srv)
     scfg.half_open = 1
@@ -379,8 +379,8 @@ test "a Retry token whose Initial the endpoint dropped at its half-open limit st
     // A first client takes the only half-open place.
     first := CidFromSlice(b"\x61\x62\x63\x64\x65\x66\x67\x68")
     fscid := CidFromSlice(b"\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8")
-    RrInitial(&first, &fscid, b"", mut d[..], time.Now(io))
-    DispatchWithEp(&ep.core, io, d[..], TestV4(127, 0, 0, 1, 44100))
+    RrInitial(&first, &fscid, b"", mut d, time.Now(io))
+    DispatchWithEp(&ep.core, io, &d, TestV4(127, 0, 0, 1, 44100))
     c0 := RrCounts(&ep, io, &first)
     Assert(c0.half_open == 1 && c0.queued == 1 && c0.routed)
 
@@ -389,10 +389,10 @@ test "a Retry token whose Initial the endpoint dropped at its half-open limit st
     rscid := CidFromSlice(b"\x81\x82\x83\x84\x85\x86\x87\x88")
     cscid := CidFromSlice(b"\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8")
     var tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    n := RrMint(&ep, io, &from, &odcid, mut tok[..])
+    n := RrMint(&ep, io, &from, &odcid, mut tok)
     Assert(n > 0)
-    RrInitial(&rscid, &cscid, tok[0..n], mut d[..], time.Now(io))
-    DispatchWithEp(&ep.core, io, d[..], from)
+    RrInitial(&rscid, &cscid, tok[0..n], mut d, time.Now(io))
+    DispatchWithEp(&ep.core, io, &d, from)
     c1 := RrCounts(&ep, io, &rscid)
     Assert(c1.half_open == 1 && c1.queued == 1 && !c1.routed)
     var g := ep.core.Ref().st.Lock(io.NoCancel()).Must()
@@ -405,7 +405,7 @@ test "a Retry token whose Initial the endpoint dropped at its half-open limit st
     packed.Unpack(h).MuxAbandon()
     c2 := RrCounts(&ep, io, &rscid)
     Assert(c2.half_open == 0 && c2.queued == 0 && !c2.routed)
-    DispatchWithEp(&ep.core, io, d[..], from)
+    DispatchWithEp(&ep.core, io, &d, from)
     c3 := RrCounts(&ep, io, &rscid)
     Assert(c3.half_open == 1 && c3.queued == 1 && c3.routed)
     var g2 := ep.core.Ref().st.Lock(io.NoCancel()).Must()

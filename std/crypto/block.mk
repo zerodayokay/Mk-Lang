@@ -53,15 +53,15 @@ export Aes.Encrypt(&self, block: &[16]u8): BadKey![16]u8 {
     if self.nr == 0 {
         fail BadKey
     }
-    return AesBlock(self.rk[..], self.sk[..], self.nr, block)
+    return AesBlock(&self.rk, &self.sk, self.nr, block)
 }
 
 /// Clears the round keys with Wipe's kept stores and marks the key wiped:
 /// Encrypt then fails with BadKey. O(1); allocates nothing. It cannot run
 /// in compile-time evaluation (E0901), as Wipe cannot.
 export Aes.Wipe(mut self) {
-    Wipe(mut self.rk[..])
-    Wipe(mut self.sk[..])
+    Wipe(mut self.rk)
+    Wipe(mut self.sk)
     self.nr = 0
 }
 
@@ -73,13 +73,13 @@ export Aes.Wipe(mut self) {
 // refuses (E0901), so AesGcm and Aes run there too.
 AesBlock(rk: []u8, sk: []u8, nr: int, b: &[16]u8): [16]u8 {
     var e: [64]u8 = [0; 64]
-    if !kernel.AesEncryptBlocks(rk[0..16 * (nr + 1)], b[..], mut e[0..16]) {
+    if !kernel.AesEncryptBlocks(rk[0..16 * (nr + 1)], b, mut e[0..16]) {
         var s: [64]u8 = [0; 64]
-        (mut s[0..16]).CopyFrom(b[..])
-        (mut s[16..32]).CopyFrom(b[..])
-        (mut s[32..48]).CopyFrom(b[..])
-        (mut s[48..64]).CopyFrom(b[..])
-        AesEncrypt4(sk, nr, s[..], mut e[..])
+        (mut s[0..16]).CopyFrom(b)
+        (mut s[16..32]).CopyFrom(b)
+        (mut s[32..48]).CopyFrom(b)
+        (mut s[48..64]).CopyFrom(b)
+        AesEncrypt4(sk, nr, &s, mut e)
     }
     var r: [16]u8 = [0; 16]
     (mut r[..]).CopyFrom(e[0..16])
@@ -99,7 +99,7 @@ export ChaCha20Block(key: &[32]u8, counter: u32, nonce: &[12]u8): [64]u8 {
     ks := ChaBlock(&k, counter)
     var b: [64]u8 = [0; 64]
     for w in 0..16 {
-        PutLe32(mut b[..], 4 * w, ks[w])
+        PutLe32(mut b, 4 * w, ks[w])
     }
     return b
 }

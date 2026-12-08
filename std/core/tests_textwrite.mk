@@ -45,7 +45,7 @@ TwAscii(buf: mut []u8, n: int) {
 test "Text's Writer appends an ASCII run of every length from 0 to 40" (sys: &System) {
     var buf: [48]u8 = [0; 48]
     for n in 0..41 {
-        TwAscii(mut buf[..], n)
+        TwAscii(mut buf, n)
         Assert(TwCase(sys, buf[..n]))
         // and with 0x7F and 0x00, the ends of ASCII, at the last position
         if n > 0 {
@@ -57,7 +57,7 @@ test "Text's Writer appends an ASCII run of every length from 0 to 40" (sys: &Sy
     }
     var t := Text.New(sys.arena)
     var w := t.Writer()
-    TwAscii(mut buf[..], 40)
+    TwAscii(mut buf, 40)
     w.Bytes(buf[..40]).Must()
     w.Bytes(buf[..0]).Must()
     w.Bytes(buf[..1]).Must()
@@ -73,7 +73,7 @@ test "Text's Writer judges a byte that is not ASCII at every position of a run o
     for n in 1..41 {
         for p in 0..n {
             for x in odd {
-                TwAscii(mut buf[..], n)
+                TwAscii(mut buf, n)
                 buf[p] = x
                 Assert(TwCase(sys, buf[..n]))
                 Assert(!ValidUtf8(buf[..n]))
@@ -90,7 +90,7 @@ test "Text's Writer takes a whole sequence at every position and refuses one cut
         q := s.AsBytes()
         for n in 0..37 {
             for p in 0..n + 1 {
-                TwAscii(mut buf[..], n)
+                TwAscii(mut buf, n)
                 // the sequence at p, the ASCII after it shifted on
                 var k := n + q.Len()
                 for i in 0..n - p {
@@ -120,7 +120,7 @@ test "Text's Writer refuses surrogates, overlong forms and values past U+10FFFF 
     var buf: [16]u8 = [0; 16]
     for b in bad {
         for pre in [0, 3, 9] {
-            TwAscii(mut buf[..], pre)
+            TwAscii(mut buf, pre)
             for i in 0..4 {
                 buf[pre + i] = b[i]
             }

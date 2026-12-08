@@ -132,7 +132,7 @@ const BrOneTypePort = core.ReadPortMut[BrOneTypeSrc].New(BrOneTypeFill)
 // BrOneTypeWant returns transform 50 of the first 4-byte dictionary word.
 BrOneTypeWant(a: &Arena): []u8 from a {
     var buf: [40]u8 = [0; 40]
-    n := BrApplyTransform(BrDictWord(4, 0), 50, mut buf[..])
+    n := BrApplyTransform(BrDictWord(4, 0), 50, mut buf)
     out := a.Slice[u8](n).Must()
     (mut out[..]).CopyFrom(buf[0..n])
     return out[..]

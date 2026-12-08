@@ -105,7 +105,7 @@ SimSrv(io: Io, out: &raw.Atomic[u64]) {
     var buf: [64]u8 = [0; 64]
     var sum: u64 = 0
     for {
-        k := c.Read(io, mut buf[..]) else {
+        k := c.Read(io, mut buf) else {
             break
         }
         if k == 0 {
@@ -130,7 +130,7 @@ SimCli(io: Io, tries: &raw.Atomic[u64]) {
             continue
         }
         var msg: [300]u8 = [3; 300]
-        c.WriteAll(io, msg[..]) else {
+        c.WriteAll(io, &msg) else {
         }
         c.Close()
         return
@@ -461,7 +461,7 @@ NapServer(io: Io, port: str) {
         return
     }
     var msg: [1]u8 = [7]
-    c.WriteAll(io, msg[..]) else {
+    c.WriteAll(io, &msg) else {
     }
     c.Close()
     l.Close()
@@ -476,7 +476,7 @@ NapClient(io: Io, port: str, order: &raw.Atomic[u64], got: &raw.Atomic[u64]) {
             continue
         }
         var buf: [1]u8 = [0]
-        n := c.Read(io, mut buf[..]) else {
+        n := c.Read(io, mut buf) else {
             c.Close()
             return
         }
@@ -533,7 +533,7 @@ RaceIncr(io: Io) {
     var f := fs.Open(io, "c") else {
         return
     }
-    n := f.ReadAt(io, 0, mut b[..]) else {
+    n := f.ReadAt(io, 0, mut b) else {
         f.Abandon()
         return
     }
@@ -544,7 +544,7 @@ RaceIncr(io: Io) {
         return
     }
     b[0] = b[0] + 1
-    fs.WriteAll(io, "c", b[..]) else {
+    fs.WriteAll(io, "c", &b) else {
     }
 }
 
@@ -554,7 +554,7 @@ RaceRun(a: &Arena, seed: u64): int {
     }
     io := s.Io()
     var z: [1]u8 = [0]
-    fs.WriteAll(io, "c", z[..]) else {
+    fs.WriteAll(io, "c", &z) else {
     }
     scope sc := io.Scope() {
         sc.go RaceIncr(io)
@@ -565,7 +565,7 @@ RaceRun(a: &Arena, seed: u64): int {
         s.Free()
         return -1
     }
-    n := f.ReadAt(io, 0, mut b[..]) else {
+    n := f.ReadAt(io, 0, mut b) else {
         f.Abandon()
         s.Free()
         return -1
@@ -617,7 +617,7 @@ test "SIM main writing files and then sending to its worker is not a deadlock" (
         scope sc := io.Scope() {
             sc.go FedWorker(io, &ch, &res)
             for _ in 0..10 {
-                fs.WriteAll(io, "c", z[..]) else {
+                fs.WriteAll(io, "c", &z) else {
                 }
             }
             ch.Send(io, 5) else {

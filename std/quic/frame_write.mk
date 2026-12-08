@@ -282,7 +282,7 @@ WriteNewConnectionId(out: mut []u8, seq: u64, retire_prior: u64, cid: &Cid, toke
     pos += 1
     (mut out[pos..pos + cid.n]).CopyFrom(cid.b[0..cid.n])
     pos += cid.n
-    (mut out[pos..pos + 16]).CopyFrom(token[..])
+    (mut out[pos..pos + 16]).CopyFrom(token)
     return some(need)
 }
 
@@ -299,7 +299,7 @@ WritePathChallenge(out: mut []u8, data: &[8]u8): ?int {
         return none
     }
     out[0] = Trunc[u8](FramePathChallenge)
-    (mut out[1..9]).CopyFrom(data[..])
+    (mut out[1..9]).CopyFrom(data)
     return some(9)
 }
 
@@ -310,7 +310,7 @@ WritePathResponse(out: mut []u8, data: &[8]u8): ?int {
         return none
     }
     out[0] = Trunc[u8](FramePathResponse)
-    (mut out[1..9]).CopyFrom(data[..])
+    (mut out[1..9]).CopyFrom(data)
     return some(9)
 }
 

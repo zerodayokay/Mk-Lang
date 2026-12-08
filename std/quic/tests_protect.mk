@@ -27,10 +27,10 @@ test "RFC 9001 A.1: client and server Initial key, iv and hp match the RFC vecto
     // Client write keys == server read keys.
     want_c_iv: [12]u8 = [0xfa, 0x04, 0x4b, 0x2f, 0x42, 0xa3, 0xfd, 0x3b, 0x46, 0xfb, 0x25, 0x5c]
     want_s_iv: [12]u8 = [0x0a, 0xc1, 0x49, 0x3c, 0xa1, 0x90, 0x58, 0x53, 0xb0, 0xbb, 0xa0, 0x3e]
-    AssertBytesEq(ck.write.iv[..], want_c_iv[..])
-    AssertBytesEq(sk.read.iv[..], want_c_iv[..])
-    AssertBytesEq(ck.read.iv[..], want_s_iv[..])
-    AssertBytesEq(sk.write.iv[..], want_s_iv[..])
+    AssertBytesEq(&ck.write.iv, &want_c_iv)
+    AssertBytesEq(&sk.read.iv, &want_c_iv)
+    AssertBytesEq(&ck.read.iv, &want_s_iv)
+    AssertBytesEq(&sk.write.iv, &want_s_iv)
 
     // Verify derived client key and hp directly against RFC 9001 A.1 values.
     c_key: [16]u8 = [0x1f, 0x36, 0x96, 0x13, 0xdd, 0x76, 0xd5, 0x46, 0x77, 0x30, 0xef, 0xcb, 0xe3, 0xb1, 0xa2, 0x2d]
@@ -42,33 +42,33 @@ test "RFC 9001 A.1: client and server Initial key, iv and hp match the RFC vecto
     a2_sample: [16]u8 = [0xd1, 0xb1, 0xc9, 0x8d, 0xd7, 0x68, 0x9f, 0xb8, 0xec, 0x11, 0xd2, 0x42, 0xb1, 0x23, 0xdc, 0x9b]
     want_a2_mask: [5]u8 = [0x43, 0x7b, 0x9a, 0xec, 0x36]
     got_a2_mask := HpMask(&ck.write.hp, &a2_sample)
-    AssertBytesEq(got_a2_mask[..], want_a2_mask[..])
+    AssertBytesEq(&got_a2_mask, &want_a2_mask)
 
-    aes_c := crypto.Aes.New(c_hp[..]).Must()
+    aes_c := crypto.Aes.New(&c_hp).Must()
     blk_c := aes_c.Encrypt(&a2_sample).Must()
-    AssertBytesEq(blk_c[0..5], want_a2_mask[..])
+    AssertBytesEq(blk_c[0..5], &want_a2_mask)
 
     // Encrypt A.3 sample with expected server hp key and compare HpMask.
     a3_sample: [16]u8 = [0x2c, 0xd0, 0x99, 0x1c, 0xd2, 0x5b, 0x0a, 0xac, 0x40, 0x6a, 0x58, 0x16, 0xb6, 0x39, 0x41, 0x00]
     want_a3_mask: [5]u8 = [0x2e, 0xc0, 0xd8, 0x35, 0x6a]
     got_a3_mask := HpMask(&sk.write.hp, &a3_sample)
-    AssertBytesEq(got_a3_mask[..], want_a3_mask[..])
+    AssertBytesEq(&got_a3_mask, &want_a3_mask)
 
-    aes_s := crypto.Aes.New(s_hp[..]).Must()
+    aes_s := crypto.Aes.New(&s_hp).Must()
     blk_s := aes_s.Encrypt(&a3_sample).Must()
-    AssertBytesEq(blk_s[0..5], want_a3_mask[..])
+    AssertBytesEq(blk_s[0..5], &want_a3_mask)
 
     // Verify AEAD keys match by sealing with raw AesGcm(c_key) and AesGcm(s_key).
-    g_c := crypto.AesGcm.New(c_key[..]).Must()
-    g_s := crypto.AesGcm.New(s_key[..]).Must()
+    g_c := crypto.AesGcm.New(&c_key).Must()
+    g_s := crypto.AesGcm.New(&s_key).Must()
     var tag1: [16]u8 = [0; 16]
     var tag2: [16]u8 = [0; 16]
-    _ = g_c.Seal(&want_c_iv, b"aad", b"", mut tag1[..]).Must()
-    Assert(Seal(&ck.write, 0, b"aad", b"", mut tag2[..]) == 16)
-    AssertBytesEq(tag1[..], tag2[..])
-    _ = g_s.Seal(&want_s_iv, b"aad", b"", mut tag1[..]).Must()
-    Assert(Seal(&sk.write, 0, b"aad", b"", mut tag2[..]) == 16)
-    AssertBytesEq(tag1[..], tag2[..])
+    _ = g_c.Seal(&want_c_iv, b"aad", b"", mut tag1).Must()
+    Assert(Seal(&ck.write, 0, b"aad", b"", mut tag2) == 16)
+    AssertBytesEq(&tag1, &tag2)
+    _ = g_s.Seal(&want_s_iv, b"aad", b"", mut tag1).Must()
+    Assert(Seal(&sk.write, 0, b"aad", b"", mut tag2) == 16)
+    AssertBytesEq(&tag1, &tag2)
 }
 
 test "RFC 9001 A.2: the client Initial packet protects to the RFC bytes" (sys: &System) {
@@ -96,47 +96,47 @@ test "RFC 9001 A.2: the client Initial packet protects to the RFC bytes" (sys: &
         0x04, 0x80, 0x00, 0xff, 0xff,
     ]
     var plain: [1162]u8 = [0; 1162]
-    (mut plain[0..245]).CopyFrom(crypto_part[..])
+    (mut plain[0..245]).CopyFrom(&crypto_part)
 
     // Unprotected header: c300000001088394c8f03e5157080000449e00000002 (22 bytes).
     // Note RFC A.2 uses 2-byte varint 0x449e for length 1182 and 4-byte PN 2.
     var pkt: [1200]u8 = [0; 1200]
     unprot_hdr: [22]u8 = [0xc3, 0x00, 0x00, 0x00, 0x01, 0x08, 0x83, 0x94, 0xc8, 0xf0, 0x3e, 0x51, 0x57, 0x08, 0x00,
         0x00, 0x44, 0x9e, 0x00, 0x00, 0x00, 0x02]
-    (mut pkt[0..22]).CopyFrom(unprot_hdr[..])
+    (mut pkt[0..22]).CopyFrom(&unprot_hdr)
     (left: h_s, right: b_s) := (mut pkt[..]).SplitAt(22)
-    sn := Seal(&ck.write, 2, h_s[..], plain[..], b_s)
+    sn := Seal(&ck.write, 2, h_s[..], &plain, b_s)
     Assert(sn == 1178)
-    Protect(&ck.write, mut pkt[..], 18, 4)
+    Protect(&ck.write, mut pkt, 18, 4)
 
     want_hdr: [22]u8 = [0xc0, 0x00, 0x00, 0x00, 0x01, 0x08, 0x83, 0x94, 0xc8, 0xf0, 0x3e, 0x51, 0x57, 0x08, 0x00,
         0x00, 0x44, 0x9e, 0x7b, 0x9a, 0xec, 0x34]
-    AssertBytesEq(pkt[0..22], want_hdr[..])
+    AssertBytesEq(pkt[0..22], &want_hdr)
     want_head_ct: [32]u8 = [0xd1, 0xb1, 0xc9, 0x8d, 0xd7, 0x68, 0x9f, 0xb8, 0xec, 0x11, 0xd2, 0x42, 0xb1, 0x23, 0xdc,
         0x9b, 0xd8, 0xba, 0xb9, 0x36, 0xb4, 0x7d, 0x92, 0xec, 0x35, 0x6c, 0x0b, 0xab, 0x7d, 0xf5, 0x97, 0x6d]
-    AssertBytesEq(pkt[22..54], want_head_ct[..])
+    AssertBytesEq(pkt[22..54], &want_head_ct)
     want_tail_ct: [16]u8 = [0xe2, 0x21, 0xaf, 0x44, 0x86, 0x00, 0x18, 0xab, 0x08, 0x56, 0x97, 0x2e, 0x19, 0x4c, 0xd9,
         0x34]
-    AssertBytesEq(pkt[1184..1200], want_tail_ct[..])
+    AssertBytesEq(pkt[1184..1200], &want_tail_ct)
 
     // Server side parses, removes HP, decodes PN, opens AEAD and checks frames.
     var pn_off := 0
-    match ParsePacket(pkt[..], 8).Must() {
+    match ParsePacket(&pkt, 8).Must() {
         .Long(hdr, packet: _) {
             Assert(hdr.kind == PktInitial && hdr.pn_offset == 18 && hdr.length == 1182)
             pn_off = hdr.pn_offset
         }
         _ { Panic("expected Long") }
     }
-    pn_len := Unprotect(&sk.read, mut pkt[..], pn_off).Must()
+    pn_len := Unprotect(&sk.read, mut pkt, pn_off).Must()
     Assert(pn_len == 4)
-    pn := DecodePn(-1, ReadPn(pkt[..], pn_off, pn_len), pn_len * 8)
+    pn := DecodePn(-1, ReadPn(&pkt, pn_off, pn_len), pn_len * 8)
     Assert(pn == 2)
     CheckReservedBits(pkt[0], true).Must()
     var dec: [1162]u8 = [0; 1162]
-    dn := Open(&sk.read, pn, pkt[0..pn_off + pn_len], pkt[pn_off + pn_len..1200], mut dec[..]).Must()
+    dn := Open(&sk.read, pn, pkt[0..pn_off + pn_len], pkt[pn_off + pn_len..1200], mut dec).Must()
     Assert(dn == 1162)
-    AssertBytesEq(dec[..], plain[..])
+    AssertBytesEq(&dec, &plain)
 }
 
 test "RFC 9001 A.3: the server Initial packet protects and unprotects to the RFC bytes" (sys: &System) {
@@ -168,31 +168,31 @@ test "RFC 9001 A.3: the server Initial packet protects and unprotects to the RFC
     ]
 
     var pkt: [135]u8 = [0; 135]
-    (mut pkt[0..20]).CopyFrom(unprot_hdr[..])
+    (mut pkt[0..20]).CopyFrom(&unprot_hdr)
     (left: h_s, right: b_s) := (mut pkt[..]).SplitAt(20)
-    sn := Seal(&sk.write, 1, h_s[..], plain[..], b_s)
+    sn := Seal(&sk.write, 1, h_s[..], &plain, b_s)
     Assert(sn == 115)
-    Protect(&sk.write, mut pkt[..], 18, 2)
-    AssertBytesEq(pkt[..], want_pkt[..])
+    Protect(&sk.write, mut pkt, 18, 2)
+    AssertBytesEq(&pkt, &want_pkt)
 
     // Unprotect & open on the client side.
     var pn_off := 0
-    match ParsePacket(pkt[..], 8).Must() {
+    match ParsePacket(&pkt, 8).Must() {
         .Long(hdr, packet: _) {
             Assert(hdr.kind == PktInitial && hdr.pn_offset == 18 && hdr.length == 117)
             pn_off = hdr.pn_offset
         }
         _ { Panic("expected Long") }
     }
-    pn_len := Unprotect(&ck.read, mut pkt[..], pn_off).Must()
+    pn_len := Unprotect(&ck.read, mut pkt, pn_off).Must()
     Assert(pn_len == 2)
-    pn := DecodePn(-1, ReadPn(pkt[..], pn_off, pn_len), pn_len * 8)
+    pn := DecodePn(-1, ReadPn(&pkt, pn_off, pn_len), pn_len * 8)
     Assert(pn == 1)
     CheckReservedBits(pkt[0], true).Must()
     var dec: [99]u8 = [0; 99]
-    dn := Open(&ck.read, pn, pkt[0..20], pkt[20..135], mut dec[..]).Must()
+    dn := Open(&ck.read, pn, pkt[0..20], pkt[20..135], mut dec).Must()
     Assert(dn == 99)
-    AssertBytesEq(dec[..], plain[..])
+    AssertBytesEq(&dec, &plain)
 }
 
 test "RFC 9001 A.4: the Retry integrity tag matches the RFC vector" (sys: &System) {
@@ -209,7 +209,7 @@ test "RFC 9001 A.4: the Retry integrity tag matches the RFC vector" (sys: &Syste
         .Retry(version, dcid, scid, token, tag, packet: pkt) {
             Assert(version == Version1 && dcid.n == 0 && scid.n == 8 && token.Len() == 5)
             got := RetryTag(&odcid, pkt)
-            AssertBytesEq(got[..], tag[..])
+            AssertBytesEq(&got, &tag)
             Assert(VerifyRetryTag(&odcid, pkt, &tag))
         }
         _ { Panic("expected Retry") }
@@ -239,59 +239,59 @@ test "RFC 9001 A.5: the ChaCha20 short-header packet protects to the RFC bytes" 
         0x9a, 0xc3, 0x12, 0xa7, 0xf8, 0x77, 0x46, 0x8e, 0xbe, 0x69, 0x42, 0x27, 0x48, 0xad, 0x00, 0xa1,
         0x54, 0x43, 0xf1, 0x82, 0x03, 0xa0, 0x7d, 0x60, 0x60, 0xf6, 0x88, 0xf3, 0x0f, 0x21, 0x63, 0x2b,
     ]
-    k := KeysFrom(Suite.Chacha20Poly1305, secret[..]).Must()
+    k := KeysFrom(Suite.Chacha20Poly1305, &secret).Must()
     want_iv: [12]u8 = [0xe0, 0x45, 0x9b, 0x34, 0x74, 0xbd, 0xd0, 0xe4, 0x4a, 0x41, 0xc1, 0x44]
-    AssertBytesEq(k.iv[..], want_iv[..])
+    AssertBytesEq(&k.iv, &want_iv)
 
     dcid := CidFromSlice(b"")
     var pkt: [21]u8 = [0; 21]
-    h := WriteShortHeader(mut pkt[..], &dcid, false, 654360564, 3).Must()
+    h := WriteShortHeader(mut pkt, &dcid, false, 654360564, 3).Must()
     Assert(h.header_len == 4 && h.pn_offset == 1)
     want_unprot: [4]u8 = [0x42, 0x00, 0xbf, 0xf4]
-    AssertBytesEq(pkt[0..4], want_unprot[..])
+    AssertBytesEq(pkt[0..4], &want_unprot)
 
     plain: [1]u8 = [0x01]
     (left: h_s, right: b_s) := (mut pkt[..]).SplitAt(4)
-    sn := Seal(&k, 654360564, h_s[..], plain[..], b_s)
+    sn := Seal(&k, 654360564, h_s[..], &plain, b_s)
     Assert(sn == 17)
-    Protect(&k, mut pkt[..], h.pn_offset, 3)
+    Protect(&k, mut pkt, h.pn_offset, 3)
 
     want_pkt: [21]u8 = [
         0x4c, 0xfe, 0x41, 0x89, 0x65, 0x5e, 0x5c, 0xd5, 0x5c, 0x41, 0xf6, 0x90, 0x80, 0x57, 0x5d, 0x79,
         0x99, 0xc2, 0x5a, 0x5b, 0xfb,
     ]
-    AssertBytesEq(pkt[..], want_pkt[..])
+    AssertBytesEq(&pkt, &want_pkt)
 
     // Unprotect & open back.
-    pn_len := Unprotect(&k, mut pkt[..], 1).Must()
+    pn_len := Unprotect(&k, mut pkt, 1).Must()
     Assert(pn_len == 3)
-    pn := DecodePn(654360000, ReadPn(pkt[..], 1, pn_len), pn_len * 8)
+    pn := DecodePn(654360000, ReadPn(&pkt, 1, pn_len), pn_len * 8)
     Assert(pn == 654360564)
     CheckReservedBits(pkt[0], false).Must()
     var out: [1]u8 = [0; 1]
-    dn := Open(&k, pn, pkt[0..4], pkt[4..21], mut out[..]).Must()
+    dn := Open(&k, pn, pkt[0..4], pkt[4..21], mut out).Must()
     Assert(dn == 1 && out[0] == 0x01)
 
     // Verify NextKeys ("quic ku") matches A.5's ku vector.
-    _ = NextKeys(Suite.Chacha20Poly1305, mut secret[..]).Must()
+    _ = NextKeys(Suite.Chacha20Poly1305, mut secret).Must()
     want_ku: [32]u8 = [
         0x12, 0x23, 0x50, 0x47, 0x55, 0x03, 0x6d, 0x55, 0x63, 0x42, 0xee, 0x93, 0x61, 0xd2, 0x53, 0x42,
         0x1a, 0x82, 0x6c, 0x9e, 0xcd, 0xf3, 0xc7, 0x14, 0x86, 0x84, 0xb3, 0x6b, 0x71, 0x48, 0x81, 0xf9,
     ]
-    AssertBytesEq(secret[..], want_ku[..])
+    AssertBytesEq(&secret, &want_ku)
 }
 
 test "RFC 9001 5.4.2: the header protection sample starts 4 bytes after the packet number offset" (sys: &System) {
     var secret: [32]u8 = [0x22; 32]
-    k := KeysFrom(Suite.Aes128Gcm, secret[..]).Must()
+    k := KeysFrom(Suite.Aes128Gcm, &secret).Must()
     dcid := CidFromSlice(b"\x10\x20\x30\x40\x50\x60\x70\x80")
     // 1-byte PN at pn_offset=9; sample must come from pkt[13..29].
     var pkt: [40]u8 = [0; 40]
-    h := WriteShortHeader(mut pkt[..], &dcid, false, 5, 1).Must()
+    h := WriteShortHeader(mut pkt, &dcid, false, 5, 1).Must()
     Assert(h.pn_offset == 9 && h.header_len == 10)
     plain: [4]u8 = [0x01, 0x00, 0x00, 0x00]
     (left: h_s, right: b_s) := (mut pkt[..30]).SplitAt(10)
-    sn := Seal(&k, 5, h_s[..], plain[..], b_s)
+    sn := Seal(&k, 5, h_s[..], &plain, b_s)
     Assert(sn == 20)
     var sample: [16]u8 = [0; 16]
     (mut sample[..]).CopyFrom(pkt[13..29])
@@ -305,31 +305,31 @@ test "RFC 9001 5.4.2: the header protection sample starts 4 bytes after the pack
 
 test "RFC 9001 5.4.2: a packet too short for a full header protection sample is dropped" (sys: &System) {
     var secret: [32]u8 = [0x33; 32]
-    var k := KeysFrom(Suite.Aes128Gcm, secret[..]).Must()
+    var k := KeysFrom(Suite.Aes128Gcm, &secret).Must()
     var buf: [28]u8 = [0; 28]
     buf[0] = 0x40
     // pn_offset = 9 needs at least 29 bytes (9 + 4 + 16).
-    AssertNone(Unprotect(&k, mut buf[..], 9))
-    AssertNone(ParsePacket(buf[..], 8))
+    AssertNone(Unprotect(&k, mut buf, 9))
+    AssertNone(ParsePacket(&buf, 8))
 
     // And AES-256-GCM round trip + Wipe behaviour.
     var s48: [48]u8 = [0x44; 48]
-    var k256 := KeysFrom(Suite.Aes256Gcm, s48[..]).Must()
+    var k256 := KeysFrom(Suite.Aes256Gcm, &s48).Must()
     dcid := CidFromSlice(b"\x01\x02\x03\x04\x05\x06\x07\x08")
     var pkt: [40]u8 = [0; 40]
-    h := WriteShortHeader(mut pkt[..], &dcid, true, 7, 1).Must()
+    h := WriteShortHeader(mut pkt, &dcid, true, 7, 1).Must()
     plain: [4]u8 = [0x01, 0x00, 0x00, 0x00]
     (left: h_s, right: b_s) := (mut pkt[..30]).SplitAt(h.header_len)
-    _ = Seal(&k256, 7, h_s[..], plain[..], b_s)
+    _ = Seal(&k256, 7, h_s[..], &plain, b_s)
     Protect(&k256, mut pkt[..30], h.pn_offset, 1)
     pn_len := Unprotect(&k256, mut pkt[..30], h.pn_offset).Must()
     Assert(pn_len == 1 && (pkt[0] & 0x04) != 0)
     var out: [4]u8 = [0; 4]
-    Assert(Open(&k256, 7, pkt[0..h.header_len], pkt[h.header_len..30], mut out[..]).Must() == 4)
+    Assert(Open(&k256, 7, pkt[0..h.header_len], pkt[h.header_len..30], mut out).Must() == 4)
     k256.Wipe()
     k.Wipe()
     var got_wiped_err := false
-    _ = Open(&k256, 7, pkt[0..h.header_len], pkt[h.header_len..30], mut out[..]) else {
+    _ = Open(&k256, 7, pkt[0..h.header_len], pkt[h.header_len..30], mut out) else {
         got_wiped_err = true
         0
     }

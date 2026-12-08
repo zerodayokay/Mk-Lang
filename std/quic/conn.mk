@@ -220,8 +220,8 @@ Engine.New(
     onerr tok.Free(a)
 
     var rng_b: [8]u8 = [0; 8]
-    try crypto.Random(io.NoCancel(), mut rng_b[..])
-    var rng := (Cast[u64](ReadBe32(rng_b[..], 0)) << 32) | Cast[u64](ReadBe32(rng_b[..], 4))
+    try crypto.Random(io.NoCancel(), mut rng_b)
+    var rng := (Cast[u64](ReadBe32(&rng_b, 0)) << 32) | Cast[u64](ReadBe32(&rng_b, 4))
     if rng == 0 {
         rng = 0x9e3779b97f4a7c15
     }
@@ -881,7 +881,7 @@ QConn.BeginHandshake(&self, nc: Io, params_buf: mut []u8): net.Error!(party: int
 QConn.Handshake(&self, h: &Heap, io: Io, c: &tls.Config, host: str, alpn: []str): net.Error!tls.QuicDone {
     nc := io.NoCancel()
     var params_buf: [512]u8 = [0; 512]
-    prep := try self.BeginHandshake(nc, mut params_buf[..])
+    prep := try self.BeginHandshake(nc, mut params_buf)
     party := prep.party
     is_srv := prep.is_srv
     plen := prep.plen
@@ -1021,7 +1021,7 @@ QConn.PrepareServerHs(&self, nc: Io): net.Error!?(alpn_buf: [255]u8, alpn_len: i
 QConn.RunServerHandshake(&self, h: &Heap, io: Io, alpn: []str): net.Error!tls.QuicDone {
     nc := io.NoCancel()
     var params_buf: [512]u8 = [0; 512]
-    prep := try self.BeginHandshake(nc, mut params_buf[..])
+    prep := try self.BeginHandshake(nc, mut params_buf)
     party := prep.party
     plen := prep.plen
     var wire := HandshakeWire(conn: self, party: party, is_server: true)
@@ -1049,7 +1049,7 @@ QConn.EnsureHandshake(&self, io: Io): net.Error!void {
     prep := try self.PrepareServerHs(nc) else { return }
     alpn_str := str.From(prep.alpn_buf[0..prep.alpn_len]).Must()
     alpns: [1]str = [alpn_str]
-    _ = try self.RunServerHandshake(self.h, io, alpns[..])
+    _ = try self.RunServerHandshake(self.h, io, &alpns)
 }
 
 QConn.TryReadCrypto(&self, nc: Io, party: int, level: Space, buf: mut []u8): net.Error!int {

@@ -80,7 +80,7 @@ export Session.Empty(): Session {
 /// Clears the session's secret and drops its ticket, so it is never
 /// offered again. O(1); allocates nothing.
 export Session.Wipe(mut self) {
-    crypto.Wipe(mut self.psk[..])
+    crypto.Wipe(mut self.psk)
     self.ticket_len = 0
 }
 
@@ -122,14 +122,14 @@ export struct TicketKey {
 /// A new random ticket key. Errors: Canceled. O(1); allocates nothing.
 export TicketKey.New(io: Io): Canceled!TicketKey {
     var k := TicketKey(key: [0; 32])
-    try crypto.Random(io, mut k.key[..])
+    try crypto.Random(io, mut k.key)
     return k
 }
 
 /// Clears the key: tickets can no longer be sealed or opened under it.
 /// O(1); allocates nothing.
 export TicketKey.Wipe(mut self) {
-    crypto.Wipe(mut self.key[..])
+    crypto.Wipe(mut self.key)
 }
 
 // TicketState is what a ticket seals: the suite of the session, when it was
@@ -146,7 +146,7 @@ struct TicketState {
 // AES-256-GCM sealing of the plaintext with its tag.
 SealTicket(k: &TicketKey, nonce: &[12]u8, st: &TicketState, out: mut []u8): int {
     var plain: [TicketPlainMax]u8 = [0; TicketPlainMax]
-    var w := Out.New(mut plain[..])
+    var w := Out.New(mut plain)
     w.U8(TicketVersion)
     w.U16(SuiteCode(st.suite))
     w.U32(Trunc[u32](st.issued >> 32))
@@ -154,13 +154,13 @@ SealTicket(k: &TicketKey, nonce: &[12]u8, st: &TicketState, out: mut []u8): int 
     w.U32(st.age_add)
     w.Vec8(st.psk.Bytes())
     n := w.at
-    (mut out[0..12]).CopyFrom(nonce[..])
+    (mut out[0..12]).CopyFrom(nonce)
     // A 32-byte key, a plaintext of at most 64 bytes and room for it and
     // its tag: neither BadKey nor BadLength.
-    var g := crypto.AesGcm.New(k.key[..]).Must()
+    var g := crypto.AesGcm.New(&k.key).Must()
     m := g.Seal(nonce, TicketAad.AsBytes(), plain[0..n], mut out[12..12 + n + 16]).Must()
     g.Wipe()
-    crypto.Wipe(mut plain[..])
+    crypto.Wipe(mut plain)
     return 12 + m
 }
 
@@ -174,14 +174,14 @@ OpenTicket(k: &TicketKey, ticket: []u8): ?TicketState {
     (mut nonce[..]).CopyFrom(ticket[0..12])
     var plain: [TicketPlainMax]u8 = [0; TicketPlainMax]
     // A 32-byte key: AesGcm.New cannot fail.
-    var g := crypto.AesGcm.New(k.key[..]).Must()
-    n := g.Open(&nonce, TicketAad.AsBytes(), ticket[12..], mut plain[..]) else {
+    var g := crypto.AesGcm.New(&k.key).Must()
+    n := g.Open(&nonce, TicketAad.AsBytes(), ticket[12..], mut plain) else {
         g.Wipe()
         return none
     }
     g.Wipe()
     st := TicketPlain(plain[0..n])
-    crypto.Wipe(mut plain[..])
+    crypto.Wipe(mut plain)
     return st
 }
 
@@ -250,9 +250,9 @@ FillBinder(t: &Transcript, early: &Secret, msg: mut []u8) {
     var tc := *t
     tc.Add(msg[0..cut])
     var th: [48]u8 = [0; 48]
-    tc.Sum(early.kind, mut th[..])
+    tc.Sum(early.kind, mut th)
     var b: [48]u8 = [0; 48]
-    BinderValue(early, th[0..hl], mut b[..])
+    BinderValue(early, th[0..hl], mut b)
     (mut msg[msg.Len() - hl..msg.Len()]).CopyFrom(b[0..hl])
 }
 
@@ -318,11 +318,11 @@ CheckBinder(alert: mut u8, t: &Transcript, early: &Secret, msg: []u8, binders: [
     var tc := *t
     tc.Add(msg[0..cut])
     var th: [48]u8 = [0; 48]
-    tc.Sum(early.kind, mut th[..])
+    tc.Sum(early.kind, mut th)
     var want: [48]u8 = [0; 48]
-    BinderValue(early, th[0..hl], mut want[..])
+    BinderValue(early, th[0..hl], mut want)
     ok := binder.Len() == hl && crypto.Equal(binder, want[0..hl])
-    crypto.Wipe(mut want[..])
+    crypto.Wipe(mut want)
     if !ok {
         try Bad(alert, AlertDecryptError)
     }
@@ -428,17 +428,17 @@ SendTicket[W: Wire](io: Io, w: mut W, k: &TicketKey, suite: Suite, res: &Secret,
     }
     nonce: [1]u8 = [0]
     var add: [4]u8 = [0; 4]
-    try crypto.Random(io, mut add[..])
+    try crypto.Random(io, mut add)
     var tn: [12]u8 = [0; 12]
-    try crypto.Random(io, mut tn[..])
+    try crypto.Random(io, mut tn)
     age_add := (u32(add[0]) << 24) | (u32(add[1]) << 16) | (u32(add[2]) << 8) | u32(add[3])
-    var st := TicketState(suite: suite, issued: issued, age_add: age_add, psk: ResumptionPsk(res, nonce[..]))
+    var st := TicketState(suite: suite, issued: issued, age_add: age_add, psk: ResumptionPsk(res, &nonce))
     var ticket: [TicketSealedMax]u8 = [0; TicketSealedMax]
-    n := SealTicket(k, &tn, &st, mut ticket[..])
+    n := SealTicket(k, &tn, &st, mut ticket)
     st.psk.Wipe()
     var msg: [160]u8 = [0; 160]
-    var o := Out.New(mut msg[..])
-    nt := NewTicket(lifetime: Trunc[u32](left), age_add: age_add, nonce: nonce[..], ticket: ticket[0..n], exts: b"")
+    var o := Out.New(mut msg)
+    nt := NewTicket(lifetime: Trunc[u32](left), age_add: age_add, nonce: &nonce, ticket: ticket[0..n], exts: b"")
     WriteNewTicket(mut o, &nt)
     try w.Send(io, o.b[0..o.at])
 }

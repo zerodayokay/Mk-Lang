@@ -148,7 +148,7 @@ test "a middleware that returns false ends the request" (sys: &System) {
     defer ar.Free()
     app := TwApp(greeting: "item")
     stop := [http.Header(name: "X-Stop", value: "1")]
-    req := http.Request(method: "GET", path: "/", query: "", headers: stop[..], params: TwNoHeaders, body: b"")
+    req := http.Request(method: "GET", path: "/", query: "", headers: &stop, params: TwNoHeaders, body: b"")
     var res := http.Response.New(&ar)
     try Run(&ar, sys.io, TwMiddleware, TwRoutes, &app, &req, mut res)
     // TwSecond and the route did not run: no second field, no body.

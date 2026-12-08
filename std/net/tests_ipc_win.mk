@@ -53,12 +53,12 @@ WinPipeServeOne(srv: mut WinPipeListener, io: Io, handle_to_send: uint, expected
         return
     }
     var hs: [1]uint = [handle_to_send]
-    conn.SendHandles(io, "hello-winpipe".AsBytes(), hs[..]) else {
+    conn.SendHandles(io, "hello-winpipe".AsBytes(), &hs) else {
         *err_out = 3
         return
     }
     var reply: [8]u8 = [0; 8]
-    n := conn.Read(io, mut reply[..]) else {
+    n := conn.Read(io, mut reply) else {
         *err_out = 4
         return
     }
@@ -106,8 +106,8 @@ test "WinPipe server and client exchange DuplicateHandle payloads and bytes" (sy
         var got := HeapList[uint].New(a)
         defer got.Free(a)
         var p1: [5]u8 = [0; 5]
-        n1 := cli.RecvHandles(a, io, mut p1[..], mut got).Must()
-        Assert(n1 == 5 && str.From(p1[..]).Must() == "hello")
+        n1 := cli.RecvHandles(a, io, mut p1, mut got).Must()
+        Assert(n1 == 5 && str.From(&p1).Must() == "hello")
         Assert(got.Len() == 1)
 
         adopted := sys.VmShmAdopt(got[0])
@@ -116,7 +116,7 @@ test "WinPipe server and client exchange DuplicateHandle payloads and bytes" (sy
         sys.VmShmClose(adopted.base, adopted.size, adopted.handle)
 
         var p2: [16]u8 = [0; 16]
-        n2 := cli.RecvHandles(a, io, mut p2[..], mut got).Must()
+        n2 := cli.RecvHandles(a, io, mut p2, mut got).Must()
         Assert(n2 == 8 && str.From(p2[0..8]).Must() == "-winpipe")
         Assert(got.Len() == 1)
 

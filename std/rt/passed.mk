@@ -194,7 +194,7 @@ export RecvFds(io: Io, h: uint, buf: mut []u8, out: mut []Passed): core.IoResult
     }
     var fds: [64]uint = [0; 64]
     for {
-        r := sys.UnixRecvFds(os, buf, mut fds[..])
+        r := sys.UnixRecvFds(os, buf, mut fds)
         if r.err != core.SysErr.None {
             return IoOf(r)
         }
@@ -331,7 +331,7 @@ export InheritedFds(io: Io, out: mut []Passed): core.IoResult {
         sp = (*R()).init_sp
     }
     var fds: [64]uint = [0; 64]
-    n := sys.HandlesValue(sp, mut fds[..])
+    n := sys.HandlesValue(sp, mut fds)
     if n == -1 {
         return empty
     }

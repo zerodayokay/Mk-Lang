@@ -88,7 +88,7 @@ QConn.DrainIncomingNonBlocking(&self, nc: Io) {
     var processed := 0
     if sock := &self.sock {
         for processed < 64 {
-            got := sock.TryRecv(nc, mut rx_buf[..]) else err_rx {
+            got := sock.TryRecv(nc, mut rx_buf) else err_rx {
                 self.HandleRecvError(nc, &err_rx)
                 break
             }
@@ -105,7 +105,7 @@ QConn.DrainIncomingNonBlocking(&self, nc: Io) {
     } else if ep := &self.ep {
         for processed < 64 {
             slot := ep.Ref().PopInbox(self.ep_conn_idx, self.ep_conn_gen) else { break }
-            info := ep.Ref().ReadAndFreeSlot(slot, mut rx_buf[..])
+            info := ep.Ref().ReadAndFreeSlot(slot, mut rx_buf)
             processed += 1
             now := time.Now(nc)
             var g := self.eng.Lock(nc).Must()
@@ -169,7 +169,7 @@ QConn.HandClosingToEndpoint(&self, nc: Io) {
         none { return }
     }
     var pkt: [128]u8 = [0; 128]
-    st := self.BuildEndpointCloseState(nc, mut pkt[..]) else { return }
+    st := self.BuildEndpointCloseState(nc, mut pkt) else { return }
     ep.Ref().SetClosingState(self.ep_conn_idx, self.ep_conn_gen, pkt[0..st.len], st.until, st.val_addr, st.has_val)
 }
 
@@ -214,7 +214,7 @@ impl lead.Driven for QConn {
         var got_from := QuicZeroAddr
 
         if sock := &self.sock {
-            if first := sock.TryRecv(nc, mut rx_buf[..]) else err_try {
+            if first := sock.TryRecv(nc, mut rx_buf) else err_try {
                 self.HandleRecvError(nc, &err_try)
                 none
             } {
@@ -229,7 +229,7 @@ impl lead.Driven for QConn {
                             var cancelled := false
                             scope s := io.Scope() {
                                 s.CancelAfter(rem)
-                                r := sock.Recv(io, mut rx_buf[..]) else err_rx {
+                                r := sock.Recv(io, mut rx_buf) else err_rx {
                                     if !s.Expired() {
                                         match err_rx {
                                             Canceled { cancelled = true }
@@ -250,7 +250,7 @@ impl lead.Driven for QConn {
                         }
                     }
                     none {
-                        r := sock.Recv(io, mut rx_buf[..]) else err_rx {
+                        r := sock.Recv(io, mut rx_buf) else err_rx {
                             match err_rx {
                                 Canceled { fail Canceled }
                                 _ { self.HandleRecvError(nc, &err_rx) }
@@ -267,7 +267,7 @@ impl lead.Driven for QConn {
             }
         } else if ep := &self.ep {
             if slot := ep.Ref().PopInbox(self.ep_conn_idx, self.ep_conn_gen) {
-                info := ep.Ref().ReadAndFreeSlot(slot, mut rx_buf[..])
+                info := ep.Ref().ReadAndFreeSlot(slot, mut rx_buf)
                 got_one = true
                 got_len = info.len
                 got_from = info.from
@@ -298,7 +298,7 @@ impl lead.Driven for QConn {
                     }
                 }
                 if slot := ep.Ref().PopInbox(self.ep_conn_idx, self.ep_conn_gen) {
-                    info := ep.Ref().ReadAndFreeSlot(slot, mut rx_buf[..])
+                    info := ep.Ref().ReadAndFreeSlot(slot, mut rx_buf)
                     got_one = true
                     got_len = info.len
                     got_from = info.from

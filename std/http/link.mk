@@ -130,7 +130,7 @@ CellSend(cell: &Mutex[?net.Conn], io: Io, wb: mut [4096]u8, res: &Response, pace
     var ok := false
     if conn := &*g.Ref() {
         p := Paced(conn: conn, limit: pace)
-        var w := (&PacedWrites).Writer(io, &p, mut wb[..])
+        var w := (&PacedWrites).Writer(io, &p, wb)
         res.Send(io, mut w) else {
             g.Unlock()
             return false

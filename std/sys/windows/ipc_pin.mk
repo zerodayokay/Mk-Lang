@@ -36,9 +36,9 @@ extern ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl: *u16, revision
 // run time; null when it is missing.
 PinKernel32(name: str): *u8 {
     var k32: [16]u16 = [0; 16]
-    _ = Wide("kernel32.dll", mut k32[..])
+    _ = Wide("kernel32.dll", mut k32)
     unsafe "kernel32; name is a NUL-terminated constant" {
-        m := GetModuleHandleW(raw.Data(k32[..]))
+        m := GetModuleHandleW(raw.Data(&k32))
         if m == 0 {
             return raw.Null[u8]()
         }
@@ -204,7 +204,7 @@ export WinPipeSecurity(sddl: str): OsResult {
         return FailWith(core.SysErr.InvalidAddress)
     }
     var w: [4096]u16 = [0; 4096]
-    if Wide(sddl, mut w[..]) < 0 {
+    if Wide(sddl, mut w) < 0 {
         return FailWith(core.SysErr.InvalidAddress)
     }
     if !LazyPresent(ConvertStringSecurityDescriptorToSecurityDescriptorW) {
@@ -212,7 +212,7 @@ export WinPipeSecurity(sddl: str): OsResult {
     }
     var sd: uint = 0
     unsafe "advapi32; w is NUL-terminated in this frame, sd a word in it" {
-        if ConvertStringSecurityDescriptorToSecurityDescriptorW(raw.Data(w[..]), SddlRevision, raw.OfMut(mut sd), raw.Null[u32]()) == 0 {
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(raw.Data(&w), SddlRevision, raw.OfMut(mut sd), raw.Null[u32]()) == 0 {
             return LastError()
         }
     }

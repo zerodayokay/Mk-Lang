@@ -33,15 +33,15 @@ export HkdfExtract(salt: []u8, ikm: []u8, h: HashKind): Prk {
     match h {
         .Sha256 {
             t := Hmac256(salt, ikm)
-            (mut key[0..32]).CopyFrom(t[..])
+            (mut key[0..32]).CopyFrom(&t)
         }
         .Sha384 {
             t := Hmac384(salt, ikm)
-            (mut key[0..48]).CopyFrom(t[..])
+            (mut key[0..48]).CopyFrom(&t)
         }
         .Sha512 {
             t := Hmac512(salt, ikm)
-            (mut key[..]).CopyFrom(t[..])
+            (mut key[..]).CopyFrom(&t)
         }
     }
     return Prk(kind: h, key: key, live: true)
@@ -64,7 +64,7 @@ export Prk.FromBytes(h: HashKind, key: []u8): Error!Prk {
 /// HkdfExpand then fails with BadKey rather than expand under an all-zero
 /// key. Cannot fail. O(1); allocates nothing.
 export Prk.Wipe(mut self) {
-    Wipe(mut self.key[..])
+    Wipe(mut self.key)
     self.live = false
 }
 
@@ -85,7 +85,7 @@ export HkdfExpand(prk: &Prk, info: []u8, out: mut []u8): Error!void {
     match prk.kind {
         .Sha256 { Expand256(&Hmac256Key.New(prk.key[0..32]), info, out) }
         .Sha384 { Expand384(&Hmac384Key.New(prk.key[0..48]), info, out) }
-        .Sha512 { Expand512(&Hmac512Key.New(prk.key[..]), info, out) }
+        .Sha512 { Expand512(&Hmac512Key.New(&prk.key), info, out) }
     }
 }
 
@@ -145,7 +145,7 @@ Expand256(k: &Hmac256Key, info: []u8, out: mut []u8) {
         var s := k.inner
         s.Bytes(t[0..tl])
         s.Bytes(info)
-        s.Bytes(c[..])
+        s.Bytes(&c)
         t = k.Finish(&s)
         tl = 32
         m := if out.Len() - i < 32 { out.Len() - i } else { 32 }
@@ -165,7 +165,7 @@ Expand384(k: &Hmac384Key, info: []u8, out: mut []u8) {
         var s := k.inner
         s.Bytes(t[0..tl])
         s.Bytes(info)
-        s.Bytes(c[..])
+        s.Bytes(&c)
         t = k.Finish(&s)
         tl = 48
         m := if out.Len() - i < 48 { out.Len() - i } else { 48 }
@@ -185,7 +185,7 @@ Expand512(k: &Hmac512Key, info: []u8, out: mut []u8) {
         var s := k.inner
         s.Bytes(t[0..tl])
         s.Bytes(info)
-        s.Bytes(c[..])
+        s.Bytes(&c)
         t = k.Finish(&s)
         tl = 64
         m := if out.Len() - i < 64 { out.Len() - i } else { 64 }

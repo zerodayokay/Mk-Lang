@@ -305,7 +305,7 @@ CSeq(io: Io, i: int, w: &raw.Atomic[u32], m: &Mutex[bool], f: uint, sk: uint, sr
             }
         } else if j == 5 {
             var b: [4]u8 = [0; 4]
-            r := NativeRecv(io, sk, mut b[..])
+            r := NativeRecv(io, sk, mut b)
             c = r.err == core.SysErr.Canceled
             if !c && (r.err != core.SysErr.None || r.value != 1) {
                 CBad(at, canceled, j, r)
@@ -313,7 +313,7 @@ CSeq(io: Io, i: int, w: &raw.Atomic[u32], m: &Mutex[bool], f: uint, sk: uint, sr
             }
         } else if j == 6 {
             var b: [4]u8 = [0; 4]
-            r := NativeRead(io, f, mut b[..], 0)
+            r := NativeRead(io, f, mut b, 0)
             c = r.err == core.SysErr.Canceled
             if !c && (r.err != core.SysErr.None || r.value != 4) {
                 CBad(at, canceled, j, r)
@@ -324,7 +324,7 @@ CSeq(io: Io, i: int, w: &raw.Atomic[u32], m: &Mutex[bool], f: uint, sk: uint, sr
                 // i < 7: the scope is cancelled, and NativeRead's check
                 // comes before it reads the handle (src may be 0 then).
                 var b: [4]u8 = [0; 4]
-                r := NativeRead(io, src, mut b[..], -1)
+                r := NativeRead(io, src, mut b, -1)
                 c = r.err == core.SysErr.Canceled
                 if !c {
                     CBad(at, canceled, j, r)
@@ -402,7 +402,7 @@ CAtPoint(io: Io, i: int, m: &Mutex[bool], src: uint): u32 {
     p := NMakePair(io, l)
     if i != 5 {
         var one: [1]u8 = [5]
-        Assert(NSendAll(io, p.a, one[..]))
+        Assert(NSendAll(io, p.a, &one))
     }
     scope s := io.Scope() {
         s.go CSeq(io, i, &w, m, f, p.c, src, &at, &canceled)

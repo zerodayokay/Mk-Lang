@@ -112,7 +112,7 @@ test "string kernels: every length 0 to 300 at every offset: vector forms equal 
     var buf: [400]u8 = [0; 400]
     for kind in 0..4 {
         for n in 0..301 {
-            TsFill(mut buf[..], kind, Cast[u64](n * 4 + kind + 1))
+            TsFill(mut buf, kind, Cast[u64](n * 4 + kind + 1))
             for off in 0..64 {
                 if off + n <= 400 {
                     TsCheck(buf[off..off + n], buf[(n * 7) % 400])
@@ -129,7 +129,7 @@ test "string kernels: random lengths up to 5,000: vector forms equal the scalar 
         r = TsRand(r)
         n := Trunc[int](r % 5001)
         kind := k % 4
-        TsFill(mut buf[..], kind, r)
+        TsFill(mut buf, kind, r)
         off := Trunc[int]((r >> 32) % 64)
         TsCheck(buf[off..off + n], Trunc[u8](r >> 40))
     }
@@ -201,7 +201,7 @@ test "string kernels: long valid text past every counter fold: Utf16Len at 16, 3
     // so each width folds its byte counters more than once.
     var buf: [40000]u8 = [0; 40000]
     for kind in 0..3 {
-        TsValid(mut buf[..], kind)
+        TsValid(mut buf, kind)
         for n in [0, 1, 63, 64, 4064, 16255, 16256, 16257, 32512, 40000] {
             s := buf[0..n]
             u := Utf16LenScalar(s)
@@ -209,8 +209,8 @@ test "string kernels: long valid text past every counter fold: Utf16Len at 16, 3
             Assert(Utf16LenBytes(s) == u)
         }
         // The whole buffer is valid (a shorter prefix may cut a scalar).
-        Assert(ValidWtf8Scalar(buf[..]) && ValidWtf8N[16](buf[..]) && ValidWtf8N[32](buf[..]) &&
-            ValidWtf8N[64](buf[..]))
+        Assert(ValidWtf8Scalar(&buf) && ValidWtf8N[16](&buf) && ValidWtf8N[32](&buf) &&
+            ValidWtf8N[64](&buf))
     }
 }
 
@@ -234,7 +234,7 @@ test "string kernels: the WTF-8 rules: lone surrogates pass, a separated pair fa
         for k in 0..g.Len() {
             buf[256 - g.Len() + k] = g[k]
         }
-        Assert(ValidWtf8(buf[..]) && ValidWtf8N[16](buf[..]) && ValidWtf8N[64](buf[..]))
+        Assert(ValidWtf8(&buf) && ValidWtf8N[16](&buf) && ValidWtf8N[64](&buf))
         for k in 0..g.Len() {
             buf[256 - g.Len() + k] = 0x20
         }
@@ -245,15 +245,15 @@ test "string kernels: the WTF-8 rules: lone surrogates pass, a separated pair fa
         for k in 0..x.Len() {
             buf[100 + k] = x[k]
         }
-        Assert(!ValidWtf8(buf[..]) && !ValidWtf8N[16](buf[..]) && !ValidWtf8N[32](buf[..]))
+        Assert(!ValidWtf8(&buf) && !ValidWtf8N[16](&buf) && !ValidWtf8N[32](&buf))
         for k in 0..x.Len() {
             buf[100 + k] = 0x20
         }
     }
     Assert(Utf16Len("") == 0 && Utf16Len("a\u{E9}\u{20AC}\u{1F600}") == 5)
-    Assert(IsAscii(buf[0..0]) && IsAscii(buf[..]) && !IsAscii(goods[1][0..3]))
+    Assert(IsAscii(buf[0..0]) && IsAscii(&buf) && !IsAscii(goods[1][0..3]))
     abc: [6]u8 = [0x61, 0x62, 0x63, 0x61, 0x62, 0x63]
-    Assert(TsAt(LastIndexByte(abc[..], 0x62)) == 4 && TsAt(LastIndexByte(abc[..], 0x7A)) == -1)
+    Assert(TsAt(LastIndexByte(&abc, 0x62)) == 4 && TsAt(LastIndexByte(&abc, 0x7A)) == -1)
 }
 
 test "string kernels: a WTF-8 pair at every offset and near the end of every length to 200, across each width's vectors, blocks and tail window" {
@@ -271,11 +271,11 @@ test "string kernels: a WTF-8 pair at every offset and near the end of every len
         for k in 0..6 {
             buf[at + k] = pair[k]
         }
-        Assert(TsWtf8All(buf[..], false))
+        Assert(TsWtf8All(&buf, false))
         for k in 0..6 {
             buf[at + k] = swap[k]
         }
-        Assert(TsWtf8All(buf[..], true))
+        Assert(TsWtf8All(&buf, true))
         for k in 0..6 {
             buf[at + k] = 0x61
         }
@@ -284,7 +284,7 @@ test "string kernels: a WTF-8 pair at every offset and near the end of every len
         for k in 0..7 {
             buf[at + k] = apart[k]
         }
-        Assert(TsWtf8All(buf[..], true))
+        Assert(TsWtf8All(&buf, true))
         for k in 0..7 {
             buf[at + k] = 0x61
         }
@@ -354,7 +354,7 @@ test "string kernels: Utf16LenBytes counts WTF-8: a lone surrogate, a pair's fou
     // from 0xF0 on two.
     junk: [6]u8 = [0x80, 0xBF, 0xF8, 0xC0, 0xFF, 0xF0]
     junk_units: [6]int = [0, 0, 2, 1, 2, 2]
-    Assert(Utf16LenBytes(junk[..]) == 7 && Utf16LenScalar(junk[..]) == 7)
+    Assert(Utf16LenBytes(&junk) == 7 && Utf16LenScalar(&junk) == 7)
     // Junk repeated through each width's vectors, steps and tail window,
     // and past both dispatch bounds.
     for n in [16, 17, 63, 64, 65, 255, 256, 257, 600] {

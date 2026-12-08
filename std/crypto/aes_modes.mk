@@ -127,11 +127,11 @@ AesDecrypt4(sk: []u8, nr: int, src: []u8, dst: mut []u8) {
 AesBlockDecrypt(sk: []u8, nr: int, b: &[16]u8): [16]u8 {
     var s: [64]u8 = [0; 64]
     var e: [64]u8 = [0; 64]
-    (mut s[0..16]).CopyFrom(b[..])
-    (mut s[16..32]).CopyFrom(b[..])
-    (mut s[32..48]).CopyFrom(b[..])
-    (mut s[48..64]).CopyFrom(b[..])
-    AesDecrypt4(sk, nr, s[..], mut e[..])
+    (mut s[0..16]).CopyFrom(b)
+    (mut s[16..32]).CopyFrom(b)
+    (mut s[32..48]).CopyFrom(b)
+    (mut s[48..64]).CopyFrom(b)
+    AesDecrypt4(sk, nr, &s, mut e)
     var r: [16]u8 = [0; 16]
     (mut r[..]).CopyFrom(e[0..16])
     return r
@@ -143,7 +143,7 @@ export Aes.Decrypt(&self, block: &[16]u8): BadKey![16]u8 {
     if self.nr == 0 {
         fail BadKey
     }
-    return AesBlockDecrypt(self.sk[..], self.nr, block)
+    return AesBlockDecrypt(&self.sk, self.nr, block)
 }
 
 // AesValidKeyLen reports whether n is 16, 24 or 32 (AES-128/192/256).
@@ -159,11 +159,11 @@ AesModeBlockEnc(rk: []u8, sk: []u8, nr: int, b: &[AesBlockBytes]u8): [AesBlockBy
     }
     var s: [64]u8 = [0; 64]
     var e: [64]u8 = [0; 64]
-    (mut s[0..16]).CopyFrom(b[..])
-    (mut s[16..32]).CopyFrom(b[..])
-    (mut s[32..48]).CopyFrom(b[..])
-    (mut s[48..64]).CopyFrom(b[..])
-    AesEncrypt4(sk, nr, s[..], mut e[..])
+    (mut s[0..16]).CopyFrom(b)
+    (mut s[16..32]).CopyFrom(b)
+    (mut s[32..48]).CopyFrom(b)
+    (mut s[48..64]).CopyFrom(b)
+    AesEncrypt4(sk, nr, &s, mut e)
     var r: [16]u8 = [0; 16]
     (mut r[..]).CopyFrom(e[0..16])
     return r
@@ -194,8 +194,8 @@ export AesCbcEncrypt(key: []u8, iv: &[16]u8, plain: []u8, out: mut []u8): BadLen
         for i in 0..16 {
             blk[i] = plain[off + i] ^ chain[i]
         }
-        chain = AesModeBlockEnc(rk[..], sk[..], nr, &blk)
-        (mut out[off..off + 16]).CopyFrom(chain[..])
+        chain = AesModeBlockEnc(&rk, &sk, nr, &blk)
+        (mut out[off..off + 16]).CopyFrom(&chain)
         off += 16
     }
     rem := plain.Len() - full
@@ -206,11 +206,11 @@ export AesCbcEncrypt(key: []u8, iv: &[16]u8, plain: []u8, out: mut []u8): BadLen
     for i in rem..16 {
         blk[i] = pb ^ chain[i]
     }
-    chain = AesModeBlockEnc(rk[..], sk[..], nr, &blk)
-    (mut out[full..full + 16]).CopyFrom(chain[..])
-    Wipe(mut rk[..])
-    Wipe(mut sk[..])
-    Wipe(mut blk[..])
+    chain = AesModeBlockEnc(&rk, &sk, nr, &blk)
+    (mut out[full..full + 16]).CopyFrom(&chain)
+    Wipe(mut rk)
+    Wipe(mut sk)
+    Wipe(mut blk)
     return need
 }
 
@@ -259,7 +259,7 @@ export AesCbcDecrypt(key: []u8, iv: &[16]u8, cipher: []u8, out: mut []u8): BadLe
     var d4: [AesQuadBlockBytes]u8 = [0; AesQuadBlockBytes]
     for off + AesQuadBlockBytes <= last_off {
         (mut c4[..]).CopyFrom(cipher[off..off + AesQuadBlockBytes])
-        AesDecrypt4(sk[..], nr, c4[..], mut d4[..])
+        AesDecrypt4(&sk, nr, &c4, mut d4)
         for b in 0..4 {
             bo := off + AesBlockBytes * b
             if bo == 0 {
@@ -278,7 +278,7 @@ export AesCbcDecrypt(key: []u8, iv: &[16]u8, cipher: []u8, out: mut []u8): BadLe
     for off < last_off {
         var cb: [AesBlockBytes]u8 = [0; AesBlockBytes]
         (mut cb[..]).CopyFrom(cipher[off..off + AesBlockBytes])
-        dec = AesBlockDecrypt(sk[..], nr, &cb)
+        dec = AesBlockDecrypt(&sk, nr, &cb)
         if off == 0 {
             for i in 0..AesBlockBytes {
                 out[i] = dec[i] ^ iv[i]
@@ -296,7 +296,7 @@ export AesCbcDecrypt(key: []u8, iv: &[16]u8, cipher: []u8, out: mut []u8): BadLe
     }
     var c_last: [AesBlockBytes]u8 = [0; AesBlockBytes]
     (mut c_last[..]).CopyFrom(cipher[last_off..cipher.Len()])
-    var p_last := AesBlockDecrypt(sk[..], nr, &c_last)
+    var p_last := AesBlockDecrypt(&sk, nr, &c_last)
     for i in 0..AesBlockBytes {
         p_last[i] = p_last[i] ^ prev_last[i]
     }
@@ -306,32 +306,32 @@ export AesCbcDecrypt(key: []u8, iv: &[16]u8, cipher: []u8, out: mut []u8): BadLe
     // pad bytes via BadLength) and wipes every byte written into out.
     if chk.ok == 0 {
         Wipe(mut out[0..last_off])
-        Wipe(mut rk[..])
-        Wipe(mut sk[..])
-        Wipe(mut p_last[..])
-        Wipe(mut d4[..])
-        Wipe(mut dec[..])
+        Wipe(mut rk)
+        Wipe(mut sk)
+        Wipe(mut p_last)
+        Wipe(mut d4)
+        Wipe(mut dec)
         fail BadTag
     }
     plain_len := cipher.Len() - chk.pad
     if out.Len() < plain_len {
         Wipe(mut out[0..last_off])
-        Wipe(mut rk[..])
-        Wipe(mut sk[..])
-        Wipe(mut p_last[..])
-        Wipe(mut d4[..])
-        Wipe(mut dec[..])
+        Wipe(mut rk)
+        Wipe(mut sk)
+        Wipe(mut p_last)
+        Wipe(mut d4)
+        Wipe(mut dec)
         fail BadLength
     }
     last_plain := AesBlockBytes - chk.pad
     if last_plain > 0 {
         (mut out[last_off..last_off + last_plain]).CopyFrom(p_last[0..last_plain])
     }
-    Wipe(mut rk[..])
-    Wipe(mut sk[..])
-    Wipe(mut p_last[..])
-    Wipe(mut d4[..])
-    Wipe(mut dec[..])
+    Wipe(mut rk)
+    Wipe(mut sk)
+    Wipe(mut p_last)
+    Wipe(mut d4)
+    Wipe(mut dec)
     return plain_len
 }
 
@@ -385,11 +385,11 @@ export AesCtr(key: []u8, counter: &[16]u8, counter_bits: int, src: []u8, out: mu
     var off := 0
     for off + AesQuadBlockBytes <= src.Len() {
         for b in 0..4 {
-            (mut in4[AesBlockBytes * b..AesBlockBytes * b + AesBlockBytes]).CopyFrom(ctr[..])
+            (mut in4[AesBlockBytes * b..AesBlockBytes * b + AesBlockBytes]).CopyFrom(&ctr)
             AesCtrInc(mut ctr, counter_bits)
         }
-        if nr == Aes192Rounds || !kernel.AesEncryptBlocks(rk[0..AesBlockBytes * (nr + 1)], in4[..], mut ks4[..]) {
-            AesEncrypt4(sk[..], nr, in4[..], mut ks4[..])
+        if nr == Aes192Rounds || !kernel.AesEncryptBlocks(rk[0..AesBlockBytes * (nr + 1)], &in4, mut ks4) {
+            AesEncrypt4(&sk, nr, &in4, mut ks4)
         }
         for i in 0..AesQuadBlockBytes {
             out[off + i] = src[off + i] ^ ks4[i]
@@ -397,7 +397,7 @@ export AesCtr(key: []u8, counter: &[16]u8, counter_bits: int, src: []u8, out: mu
         off += AesQuadBlockBytes
     }
     for off < src.Len() {
-        ks := AesModeBlockEnc(rk[..], sk[..], nr, &ctr)
+        ks := AesModeBlockEnc(&rk, &sk, nr, &ctr)
         AesCtrInc(mut ctr, counter_bits)
         take := if src.Len() - off < AesBlockBytes { src.Len() - off } else { AesBlockBytes }
         for i in 0..take {
@@ -405,9 +405,9 @@ export AesCtr(key: []u8, counter: &[16]u8, counter_bits: int, src: []u8, out: mu
         }
         off += take
     }
-    Wipe(mut rk[..])
-    Wipe(mut sk[..])
-    Wipe(mut ks4[..])
+    Wipe(mut rk)
+    Wipe(mut sk)
+    Wipe(mut ks4)
 }
 
 // AesKwIv is RFC 3394 section 2.2.3.1's default initial value (0xA6 repeated).
@@ -432,20 +432,20 @@ export AesKeyWrap(kek: []u8, plain: []u8, out: mut []u8): BadLength!int {
     var blk: [AesBlockBytes]u8 = [0; AesBlockBytes]
     for j in 0..AesKwRounds {
         for i in 1..n + 1 {
-            (mut blk[0..AesKwHalfBlockBytes]).CopyFrom(a[..])
+            (mut blk[0..AesKwHalfBlockBytes]).CopyFrom(&a)
             (mut blk[AesKwHalfBlockBytes..AesBlockBytes]).CopyFrom(out[AesKwHalfBlockBytes * i..AesKwHalfBlockBytes * i + AesKwHalfBlockBytes])
-            b := AesModeBlockEnc(rk[..], sk[..], nr, &blk)
+            b := AesModeBlockEnc(&rk, &sk, nr, &blk)
             t := Trunc[u64](n * j + i)
-            msb := Be64(b[..], 0) ^ t
-            PutBe64(mut a[..], 0, msb)
+            msb := Be64(&b, 0) ^ t
+            PutBe64(mut a, 0, msb)
             (mut out[AesKwHalfBlockBytes * i..AesKwHalfBlockBytes * i + AesKwHalfBlockBytes]).CopyFrom(b[AesKwHalfBlockBytes..AesBlockBytes])
         }
     }
-    (mut out[0..AesKwHalfBlockBytes]).CopyFrom(a[..])
-    Wipe(mut rk[..])
-    Wipe(mut sk[..])
-    Wipe(mut blk[..])
-    Wipe(mut a[..])
+    (mut out[0..AesKwHalfBlockBytes]).CopyFrom(&a)
+    Wipe(mut rk)
+    Wipe(mut sk)
+    Wipe(mut blk)
+    Wipe(mut a)
     return plain.Len() + AesKwHalfBlockBytes
 }
 
@@ -474,21 +474,21 @@ export AesKeyUnwrap(kek: []u8, wrapped: []u8, out: mut []u8): BadLength|BadTag!i
         var i := n
         for i >= 1 {
             t := Trunc[u64](n * j + i)
-            msb := Be64(a[..], 0) ^ t
-            PutBe64(mut blk[..], 0, msb)
+            msb := Be64(&a, 0) ^ t
+            PutBe64(mut blk, 0, msb)
             (mut blk[AesKwHalfBlockBytes..AesBlockBytes]).CopyFrom(out[AesKwHalfBlockBytes * (i - 1)..AesKwHalfBlockBytes * i])
-            b := AesBlockDecrypt(sk[..], nr, &blk)
+            b := AesBlockDecrypt(&sk, nr, &blk)
             (mut a[..]).CopyFrom(b[0..AesKwHalfBlockBytes])
             (mut out[AesKwHalfBlockBytes * (i - 1)..AesKwHalfBlockBytes * i]).CopyFrom(b[AesKwHalfBlockBytes..AesBlockBytes])
             i -= 1
         }
         j -= 1
     }
-    ok := Equal(a[..], AesKwIv[..])
-    Wipe(mut rk[..])
-    Wipe(mut sk[..])
-    Wipe(mut blk[..])
-    Wipe(mut a[..])
+    ok := Equal(&a, &AesKwIv)
+    Wipe(mut rk)
+    Wipe(mut sk)
+    Wipe(mut blk)
+    Wipe(mut a)
     if !ok {
         Wipe(mut out[0..plain_len])
         fail BadTag

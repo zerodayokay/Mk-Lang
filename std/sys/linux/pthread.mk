@@ -131,7 +131,7 @@ PthreadStart(entry: fn(*u8), arg: *u8, stack: int, joinable: bool): OsResult {
         reap := if keep && !joinable { raw.Addr(base) } else { 0 }
         var rec := PthreadRec(entry: entry, arg: arg, floor: raw.Addr(stack_base), stack: size, tid: raw.Atomic[u32].New(0), reap: reap)
         var attr: [8]u64 = [0; 8]
-        a := raw.PtrCast[u64, u8](raw.DataMut(mut attr[..]))
+        a := raw.PtrCast[u64, u8](raw.DataMut(mut attr))
         var w := LibcFn(LcAttrInit)
         init := raw.Read(raw.PtrCast[u64, fn(*u8): i32](raw.OfMut(mut w)))
         if init(a) != 0 {

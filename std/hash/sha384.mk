@@ -33,7 +33,7 @@ export Sha384State.Bytes(mut self, data: []u8) {
 export Sha384State.Sum(self): [48]u8 {
     d := self.s.Sum()
     var out: [48]u8 = [0; 48]
-    _ = CopyBytes(mut out[..], d[0..48])
+    _ = CopyBytes(mut out, d[0..48])
     return out
 }
 

@@ -164,7 +164,7 @@ struct Shares {
 
 // Shares.Wipe clears both secrets.
 Shares.Wipe(mut self) {
-    crypto.Wipe(mut self.x25519[..])
+    crypto.Wipe(mut self.x25519)
     if s := mut self.p256 {
         s.Wipe()
     }
@@ -187,12 +187,12 @@ SharedSecret(alert: mut u8, s: &Shares, group: u16, key: []u8, out: mut []u8): P
         (mut peer[..]).CopyFrom(key)
         var r := crypto.X25519(&s.x25519, &peer)
         zero: [32]u8 = [0; 32]
-        if crypto.Equal(r[..], zero[..]) {
-            crypto.Wipe(mut r[..])
+        if crypto.Equal(&r, &zero) {
+            crypto.Wipe(mut r)
             try Bad(alert, AlertIllegalParameter)
         }
-        (mut out[0..32]).CopyFrom(r[..])
-        crypto.Wipe(mut r[..])
+        (mut out[0..32]).CopyFrom(&r)
+        crypto.Wipe(mut r)
         return
     }
     secret := s.p256 else {
@@ -278,11 +278,11 @@ WriteHelloWith(w: mut Out, m: &Hello, s: &Shares, quic: bool, params: []u8) {
 WriteHelloPsk(w: mut Out, m: &Hello, s: &Shares, quic: bool, params: []u8, modes: bool, ticket: []u8, age: u32, hl: int) {
     at := OpenMessage(w, HsClientHello)
     w.U16(WireTls12)
-    w.Bytes(m.random[..])
+    w.Bytes(&m.random)
     if quic {
         w.Vec8(b"")
     } else {
-        w.Vec8(m.sid[..])
+        w.Vec8(&m.sid)
     }
     suites := w.Open(2)
     for x in m.suites {
@@ -326,9 +326,9 @@ WriteHelloPsk(w: mut Out, m: &Hello, s: &Shares, quic: bool, params: []u8, modes
     e4 := w.Open(2)
     l4 := w.Open(2)
     if m.group == GroupX25519 {
-        WriteKeyShare(w, GroupX25519, s.x25519_pub[..])
+        WriteKeyShare(w, GroupX25519, &s.x25519_pub)
     } else {
-        WriteKeyShare(w, GroupP256, s.p256_pub[..])
+        WriteKeyShare(w, GroupP256, &s.p256_pub)
     }
     w.Close(l4, 2)
     w.Close(e4, 2)
@@ -435,7 +435,7 @@ CheckServerHelloPsk(alert: mut u8, sh: &ServerHello, m: &Hello, retry: bool, qui
         if sh.legacy_id.Len() != 0 {
             try Bad(alert, AlertIllegalParameter)
         }
-    } else if !crypto.Equal(sh.legacy_id, m.sid[..]) {
+    } else if !crypto.Equal(sh.legacy_id, &m.sid) {
         try Bad(alert, AlertIllegalParameter)
     }
     var offered := false
@@ -556,17 +556,17 @@ Digest(h: crypto.HashKind, msg: []u8, out: mut []u8): int {
     return match h {
         .Sha256 {
             d := hash.Sha256(msg)
-            (mut out[0..32]).CopyFrom(d[..])
+            (mut out[0..32]).CopyFrom(&d)
             32
         }
         .Sha384 {
             d := hash.Sha384(msg)
-            (mut out[0..48]).CopyFrom(d[..])
+            (mut out[0..48]).CopyFrom(&d)
             48
         }
         .Sha512 {
             d := hash.Sha512(msg)
-            (mut out[0..64]).CopyFrom(d[..])
+            (mut out[0..64]).CopyFrom(&d)
             64
         }
     }
@@ -583,10 +583,10 @@ VerifySignature(alert: mut u8, key: &crypto.PublicKey, scheme: u16, sig: []u8, c
     ok := match key {
         .Ec(curve, point) {
             if scheme == SchemeEcdsaP256 && *curve == crypto.Curve.P256 {
-                n := Digest(crypto.HashKind.Sha256, content, mut d[..])
+                n := Digest(crypto.HashKind.Sha256, content, mut d)
                 crypto.EcdsaVerify(*point, *curve, d[0..n], crypto.SigFormat.Der, sig)
             } else if scheme == SchemeEcdsaP384 && *curve == crypto.Curve.P384 {
-                n := Digest(crypto.HashKind.Sha384, content, mut d[..])
+                n := Digest(crypto.HashKind.Sha384, content, mut d)
                 crypto.EcdsaVerify(*point, *curve, d[0..n], crypto.SigFormat.Der, sig)
             } else {
                 try Bad(alert, AlertIllegalParameter)
@@ -604,7 +604,7 @@ VerifySignature(alert: mut u8, key: &crypto.PublicKey, scheme: u16, sig: []u8, c
             } else {
                 crypto.HashKind.Sha512
             }
-            n := Digest(h, content, mut d[..])
+            n := Digest(h, content, mut d)
             crypto.RsaVerifyPss(rsa, h, d[0..n], sig)
         }
         .Ed25519(key: pk) {
@@ -652,16 +652,16 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
     quic := w.Quic()
     var shares := Shares(x25519: [0; 32], x25519_pub: [0; 32], p256: none, p256_pub: [0; 65])
     defer shares.Wipe()
-    try crypto.Random(io, mut shares.x25519[..])
+    try crypto.Random(io, mut shares.x25519)
     shares.x25519_pub = crypto.X25519(&shares.x25519, &X25519Base)
     var m := Hello(suites: suites, random: [0; 32], sid: [0; 32], sni: "", alpn: c.alpn, group: GroupX25519, cookie: b"")
     if !quic && c.min_version == Version.Tls12 {
         // The TLS 1.2 client is on (client12.mk).
         m.suites = try WithSuites12(a, suites)
     }
-    try crypto.Random(io, mut m.random[..])
+    try crypto.Random(io, mut m.random)
     if !quic {
-        try crypto.Random(io, mut m.sid[..])
+        try crypto.Random(io, mut m.sid)
     }
     name := HostOf(host)
     if !IsIpLiteral(name) {
@@ -784,7 +784,7 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
             }
             // A P-256 secret's public point fits 65 bytes: Public cannot
             // fail.
-            _ = sec.Public(mut shares.p256_pub[..]).Must()
+            _ = sec.Public(mut shares.p256_pub).Must()
             shares.p256 = some(sec)
         }
         // Compatibility mode (RFC 8446 D.4): the dummy ChangeCipherSpec
@@ -819,14 +819,14 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
     kind := SuiteHash(suite)
     hl := HashLen(kind)
     var shared: [32]u8 = [0; 32]
-    try SharedSecret(mut hs.alert, &shares, group, key[0..key_len], mut shared[..])
+    try SharedSecret(mut hs.alert, &shares, group, key[0..key_len], mut shared)
     // A resumed handshake's early secret is the PSK's (RFC 8446 7.1).
     var sched := if resumed { psched } else { Schedule.New(kind) }
     defer sched.Wipe()
-    sched.DeriveHandshake(shared[..])
-    crypto.Wipe(mut shared[..])
+    sched.DeriveHandshake(&shared)
+    crypto.Wipe(mut shared)
     var th: [48]u8 = [0; 48]
-    hs.transcript.Sum(kind, mut th[..])
+    hs.transcript.Sum(kind, mut th)
     var c_hs := DeriveSecret(&sched.handshake, "c hs traffic", th[0..hl])
     defer c_hs.Wipe()
     var s_hs := DeriveSecret(&sched.handshake, "s hs traffic", th[0..hl])
@@ -911,7 +911,7 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
         }
         try x509.Verify(a, io, certs[..], &pool, time.Wall(io), name)
         // CertificateVerify (4.4.3) over the transcript through Certificate.
-        hs.transcript.Sum(kind, mut th[..])
+        hs.transcript.Sum(kind, mut th)
         n2 := try hs.Expect(w, io, HsCertificateVerify)
         cv := try ParseCertificateVerify(hs.buf[4..n2])
         leaf_key := certs[0].PublicKey() else {
@@ -919,18 +919,18 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
             fail Protocol
         }
         var content: [160]u8 = [0; 160]
-        cl := SignedContent("TLS 1.3, server CertificateVerify", th[0..hl], mut content[..])
+        cl := SignedContent("TLS 1.3, server CertificateVerify", th[0..hl], mut content)
         try VerifySignature(mut hs.alert, &leaf_key, cv.scheme, cv.signature, content[0..cl])
         hs.transcript.Add(hs.buf[0..n2])
         hs.Drop(n2)
         until = certs[0].NotAfter().UnixNanos()
     }
     // The server's Finished (4.4.4).
-    hs.transcript.Sum(kind, mut th[..])
+    hs.transcript.Sum(kind, mut th)
     n3 := try hs.Expect(w, io, HsFinished)
     fin := try ParseFinished(hs.buf[4..n3], hl)
     var want: [48]u8 = [0; 48]
-    FinishedValue(&s_hs, th[0..hl], mut want[..])
+    FinishedValue(&s_hs, th[0..hl], mut want)
     if !crypto.Equal(fin, want[0..hl]) {
         try Bad(mut hs.alert, AlertDecryptError)
     }
@@ -946,7 +946,7 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
     // The application secrets over the transcript through the server's
     // Finished (7.1); the read side switches now.
     sched.DeriveMaster()
-    hs.transcript.Sum(kind, mut th[..])
+    hs.transcript.Sum(kind, mut th)
     var c_ap := DeriveSecret(&sched.master, "c ap traffic", th[0..hl])
     defer c_ap.Wipe()
     var s_ap := DeriveSecret(&sched.master, "s ap traffic", th[0..hl])
@@ -956,15 +956,15 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
     // The client's second flight under its handshake keys: an empty
     // Certificate when one was requested, and Finished.
     var flight: [400]u8 = [0; 400]
-    var fw := Out.New(mut flight[..])
+    var fw := Out.New(mut flight)
     if requested {
         at := WriteCertificateHead(mut fw, context[0..context_len])
         CloseCertificate(mut fw, at)
         hs.transcript.Add(fw.b[0..fw.at])
     }
-    hs.transcript.Sum(kind, mut th[..])
+    hs.transcript.Sum(kind, mut th)
     var mine: [48]u8 = [0; 48]
-    FinishedValue(&c_hs, th[0..hl], mut mine[..])
+    FinishedValue(&c_hs, th[0..hl], mut mine)
     fin_at := fw.at
     WriteFinished(mut fw, mine[0..hl])
     try w.Send(io, fw.b[0..fw.at])
@@ -975,7 +975,7 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
         // The resumption master secret over the transcript through the
         // client's Finished (RFC 8446 7.1), for the tickets to come.
         hs.transcript.Add(fw.b[fin_at..fw.at])
-        hs.transcript.Sum(kind, mut th[..])
+        hs.transcript.Sum(kind, mut th)
         res.secret = DeriveSecret(&sched.master, "res master", th[0..hl])
         res.keep = true
         res.suite = suite
@@ -1025,7 +1025,7 @@ ClientFlights[W: Wire](h: &Heap, a: &Arena, io: Io, w: mut W, c: &Config, host: 
 /// OutOfMemory. A cancel leaves conn with the caller mid-handshake, with
 /// an unknown part of the handshake sent: close it.
 export Client(h: &Heap, io: Io, conn: net.Conn, c: &Config, host: str): Error!Conn from h, conn {
-    return try ClientWith(h, io, conn, c, host, ClientSuites[..])
+    return try ClientWith(h, io, conn, c, host, &ClientSuites)
 }
 
 // ClientWith is Client offering the cipher suites suites, in order.

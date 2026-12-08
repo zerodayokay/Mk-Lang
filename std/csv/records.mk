@@ -478,7 +478,7 @@ Records.AtEnd(mut self): Error!?Record from self {
 Records.Fill(mut self): Error!void {
     if self.end == self.lim && self.rec == 0 {
         var probe: [1]u8 = [0]
-        got := try self.r.Read(mut probe[..])
+        got := try self.r.Read(mut probe)
         if got == 0 {
             self.eof = true
             return

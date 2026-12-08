@@ -53,12 +53,12 @@ test "RFC 9000 17.3.1: a short header with the fixed bit 0 is discarded" (sys: &
     var pkt: [32]u8 = [0; 32]
     // Header Form 0, Fixed Bit 0 (0x00 instead of 0x40).
     pkt[0] = 0x00
-    AssertNone(ParsePacket(pkt[..], 8))
+    AssertNone(ParsePacket(&pkt, 8))
     pkt[0] = 0x3f
-    AssertNone(ParsePacket(pkt[..], 8))
+    AssertNone(ParsePacket(&pkt, 8))
     // With Fixed Bit 1 (0x40), it parses.
     pkt[0] = 0x40
-    _ = ParsePacket(pkt[..], 8).Must()
+    _ = ParsePacket(&pkt, 8).Must()
 }
 
 test "RFC 9000 17.3.1: non-zero reserved bits after decryption are PROTOCOL_VIOLATION" (sys: &System) {
@@ -102,14 +102,14 @@ test "RFC 9000 17.3.1: non-zero reserved bits after decryption are PROTOCOL_VIOL
 
 test "RFC 9000 17.3.1: the short header packet number length is read after header protection" (sys: &System) {
     var secret: [32]u8 = [0x11; 32]
-    k := KeysFrom(Suite.Aes128Gcm, secret[..]).Must()
+    k := KeysFrom(Suite.Aes128Gcm, &secret).Must()
     dcid := CidFromSlice(b"\x01\x02\x03\x04\x05\x06\x07\x08")
     var pkt: [64]u8 = [0; 64]
-    h := WriteShortHeader(mut pkt[..], &dcid, false, 0x1234, 2).Must()
+    h := WriteShortHeader(mut pkt, &dcid, false, 0x1234, 2).Must()
     Assert(h.pn_offset == 9 && h.header_len == 11)
     plain: [4]u8 = [0x01, 0x00, 0x00, 0x00]
     (left: hdr_s, right: body_s) := (mut pkt[..]).SplitAt(h.header_len)
-    n := Seal(&k, 0x1234, hdr_s[..], plain[..], body_s)
+    n := Seal(&k, 0x1234, hdr_s[..], &plain, body_s)
     total := h.header_len + n
     Protect(&k, mut pkt[0..total], h.pn_offset, 2)
 
@@ -126,19 +126,19 @@ test "RFC 9000 17.3.1: the short header packet number length is read after heade
     trunc := ReadPn(pkt[0..total], h.pn_offset, pn_len)
     Assert(DecodePn(0x1233, trunc, pn_len * 8) == 0x1234)
     var out: [16]u8 = [0; 16]
-    dn := Open(&k, 0x1234, pkt[0..h.header_len], pkt[h.header_len..total], mut out[..]).Must()
+    dn := Open(&k, 0x1234, pkt[0..h.header_len], pkt[h.header_len..total], mut out).Must()
     Assert(dn == 4 && out[0] == 0x01)
 }
 
 test "RFC 9000 17.4: the spin bit is sent as 0 and ignored on receipt" (sys: &System) {
     dcid := CidFromSlice(b"\xaa\xbb\xcc\xdd\xee\xff\x00\x11")
     var pkt: [32]u8 = [0; 32]
-    _ = WriteShortHeader(mut pkt[..], &dcid, false, 1, 1).Must()
+    _ = WriteShortHeader(mut pkt, &dcid, false, 1, 1).Must()
     Assert((pkt[0] & 0x20) == 0)
 
     // Both spin=0 and spin=1 parse cleanly without error.
     pkt[0] = pkt[0] | 0x20
-    p := ParsePacket(pkt[..], 8).Must()
+    p := ParsePacket(&pkt, 8).Must()
     match p {
         .Short(hdr, packet: _) { Assert(hdr.spin && CidEqual(&hdr.dcid, &dcid)) }
         _ { Panic("expected Short") }
@@ -150,7 +150,7 @@ test "RFC 9000 17.2.1: Version Negotiation has version 0 and the received connec
     rx_scid := b"\x11\x12\x13\x14"
     vers: [1]u32 = [Version1]
     var buf: [64]u8 = [0; 64]
-    n := WriteVersionNeg(mut buf[..], 0x45, rx_scid, rx_dcid, vers[..])
+    n := WriteVersionNeg(mut buf, 0x45, rx_scid, rx_dcid, &vers)
     Assert(n > 0)
     p := ParsePacket(buf[0..n], 8).Must()
     match p {
@@ -167,7 +167,7 @@ test "RFC 9000 17.2.1: an unknown version with 255-byte connection ids still get
     var pkt: [600]u8 = [0; 600]
     // Header Form 1, Fixed Bit 0 allowed for unknown version, version 0x1a2a3a4a.
     pkt[0] = 0x80
-    PutBe32(mut pkt[..], 1, 0x1a2a3a4a)
+    PutBe32(mut pkt, 1, 0x1a2a3a4a)
     pkt[5] = 255
     for i in 0..255 {
         pkt[6 + i] = Trunc[u8](i)
@@ -176,14 +176,14 @@ test "RFC 9000 17.2.1: an unknown version with 255-byte connection ids still get
     for i in 0..255 {
         pkt[262 + i] = Trunc[u8](255 - i)
     }
-    p := ParsePacket(pkt[..], 8).Must()
+    p := ParsePacket(&pkt, 8).Must()
     match p {
         .UnknownVersion(hdr) {
             Assert(hdr.version == 0x1a2a3a4a)
             Assert(hdr.dcid.Len() == 255 && hdr.scid.Len() == 255)
             var vn: [600]u8 = [0; 600]
             vers: [1]u32 = [Version1]
-            n := WriteVersionNeg(mut vn[..], 0x40, hdr.scid, hdr.dcid, vers[..])
+            n := WriteVersionNeg(mut vn, 0x40, hdr.scid, hdr.dcid, &vers)
             Assert(n > 0)
             vp := ParsePacket(vn[0..n], 8).Must()
             match vp {
@@ -200,7 +200,7 @@ test "RFC 9000 17.2.1: an unknown version with 255-byte connection ids still get
 test "RFC 9000 17.2.1: Version Negotiation Unused bits are ignored" (sys: &System) {
     vers: [1]u32 = [Version1]
     var buf: [64]u8 = [0; 64]
-    n := WriteVersionNeg(mut buf[..], 0x00, b"\x01\x02", b"\x03\x04", vers[..])
+    n := WriteVersionNeg(mut buf, 0x00, b"\x01\x02", b"\x03\x04", &vers)
     for unused in [u8(0x00), u8(0x3f), u8(0x40), u8(0x7f)] {
         buf[0] = 0x80 | unused
         _ = ParsePacket(buf[0..n], 8).Must()
@@ -215,14 +215,14 @@ test "RFC 9000 17.2.2: server Initials have no token and a client drops one that
     scid := CidFromSlice(b"\x05\x06\x07\x08")
     var buf: [64]u8 = [0; 64]
     // Server Initial must encode token length 0.
-    h0 := WriteLongHeader(mut buf[..], PktInitial, &dcid, &scid, b"", 20, 1, 1).Must()
+    h0 := WriteLongHeader(mut buf, PktInitial, &dcid, &scid, b"", 20, 1, 1).Must()
     p0 := ParsePacket(buf[0..h0.header_len + 20], 8).Must()
     match p0 {
         .Long(hdr, packet: _) { Assert(hdr.kind == PktInitial && hdr.token.Len() == 0) }
         _ { Panic("expected Long") }
     }
     // Initial with non-zero token parses its token slice so a client drops it.
-    h1 := WriteLongHeader(mut buf[..], PktInitial, &dcid, &scid, b"tok", 20, 1, 1).Must()
+    h1 := WriteLongHeader(mut buf, PktInitial, &dcid, &scid, b"tok", 20, 1, 1).Must()
     p1 := ParsePacket(buf[0..h1.header_len + 20], 8).Must()
     match p1 {
         .Long(hdr, packet: _) { Assert(hdr.kind == PktInitial && hdr.token.Len() == 3) }
@@ -234,7 +234,7 @@ test "RFC 9000 17.2: a long header with the fixed bit clear is dropped" (sys: &S
     dcid := CidFromSlice(b"\x01\x02\x03\x04")
     scid := CidFromSlice(b"\x05\x06\x07\x08")
     var buf: [64]u8 = [0; 64]
-    h := WriteLongHeader(mut buf[..], PktInitial, &dcid, &scid, b"", 20, 0, 1).Must()
+    h := WriteLongHeader(mut buf, PktInitial, &dcid, &scid, b"", 20, 0, 1).Must()
     buf[0] = buf[0] & 0xbf
     AssertNone(ParsePacket(buf[0..h.header_len + 20], 8))
 }
@@ -242,20 +242,20 @@ test "RFC 9000 17.2: a long header with the fixed bit clear is dropped" (sys: &S
 test "RFC 9000 17.2: a version 1 long header with a connection id over 20 bytes is dropped" (sys: &System) {
     var pkt: [80]u8 = [0; 80]
     pkt[0] = 0xc0
-    PutBe32(mut pkt[..], 1, Version1)
+    PutBe32(mut pkt, 1, Version1)
     // DCID len 21 > MaxCidLen.
     pkt[5] = 21
     pkt[27] = 4
-    AssertNone(ParsePacket(pkt[..], 8))
+    AssertNone(ParsePacket(&pkt, 8))
     // DCID len 8, SCID len 21 > MaxCidLen.
     pkt[5] = 8
     pkt[14] = 21
-    AssertNone(ParsePacket(pkt[..], 8))
+    AssertNone(ParsePacket(&pkt, 8))
 }
 
 test "RFC 9000 17.2.5: Retry Unused bits are ignored" (sys: &System) {
     var pkt: [40]u8 = [0; 40]
-    PutBe32(mut pkt[..], 1, Version1)
+    PutBe32(mut pkt, 1, Version1)
     pkt[5] = 4
     pkt[10] = 4
     // 15 bytes header + 5 bytes token + 16 bytes tag = 36 bytes.

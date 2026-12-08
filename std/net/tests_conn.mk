@@ -83,14 +83,14 @@ TallyHammer(io: Io, c: &Conn, bad: &raw.Atomic[u32]) {
             return
         }
         var got: [8]u8 = [0; 8]
-        n := c.Read(io, mut got[..]) else {
+        n := c.Read(io, mut got) else {
             _ = bad.Add(1)
             return
         }
         if n != 8 {
             _ = bad.Add(1)
         }
-        var w := c.Writer(io, mut wb[..])
+        var w := c.Writer(io, mut wb)
         w.Str("xyz") else {
             _ = bad.Add(1)
             return
@@ -99,8 +99,8 @@ TallyHammer(io: Io, c: &Conn, bad: &raw.Atomic[u32]) {
             _ = bad.Add(1)
             return
         }
-        var r := c.Reader(io, mut rb[..])
-        k := r.Read(mut got[..]) else {
+        var r := c.Reader(io, mut rb)
+        k := r.Read(mut got) else {
             _ = bad.Add(1)
             return
         }
@@ -113,7 +113,7 @@ TallyHammer(io: Io, c: &Conn, bad: &raw.Atomic[u32]) {
 // TallyTotal reads c's total.
 TallyTotal(c: &Conn, io: Io): Error!int {
     var buf: [8]u8 = [0; 8]
-    n := try c.Read(io, mut buf[..])
+    n := try c.Read(io, mut buf)
     Assert(n == 8)
     var total := 0
     for i in 0..8 {
@@ -335,7 +335,7 @@ test "A function that takes a Conn wraps it through ReserveConn and Fill, or fai
         })
         try conn.WriteAll(sys.io, "x".AsBytes())
         var one: [1]u8 = [0; 1]
-        Assert(try s.Read(sys.io, mut one[..]) == 1 && one[0] == 0x78)
+        Assert(try s.Read(sys.io, mut one) == 1 && one[0] == 0x78)
         // Then the wrap succeeds, and the layer reads through conn.
         up := Layer(sys.heap, sys.io, conn, false) else e2 {
             conn.Abandon()
@@ -354,7 +354,7 @@ test "A function that takes a Conn wraps it through ReserveConn and Fill, or fai
         }
         Assert(buf[0] == 0x48 && buf[4] == 0x4f)
         try up.WriteAll(sys.io, "ok".AsBytes())
-        Assert(try s.Read(sys.io, mut buf[..]) == 2 && buf[0] == 0x6f)
+        Assert(try s.Read(sys.io, mut buf) == 2 && buf[0] == 0x6f)
         try up.Close(sys.io)
         return
     }

@@ -48,12 +48,12 @@ ClaimBigSend(srv: mut WinPipeListener, io: Io, v: uint, push: bool, err_out: mut
     var big: [98304]u8 = [7; 98304]
     var hs: [1]uint = [v]
     if push {
-        conn.PushHandles(io, big[..], hs[..]) else {
+        conn.PushHandles(io, &big, &hs) else {
             *err_out = 2
             return
         }
     } else {
-        conn.SendHandles(io, big[..], hs[..]) else {
+        conn.SendHandles(io, &big, &hs) else {
             *err_out = 2
             return
         }
@@ -87,7 +87,7 @@ ClaimTakeThenHangUp(sy: &System, tag: str, push: bool): int {
             cli.TrustPushedHandles()
         }
         var buf: [16]u8 = [0; 16]
-        n = cli.RecvHandles(a, io, mut buf[..], mut got) else { -1 }
+        n = cli.RecvHandles(a, io, mut buf, mut got) else { -1 }
         f := sys.WinStageHandle(shm.handle)
         fresh = Trunc[uint](f.value)
         cli.Close()
@@ -144,12 +144,12 @@ ClaimSendThenWait(srv: mut WinPipeListener, io: Io, v: uint, handles: mut [3]uin
     }
     defer conn.Close()
     var hs: [1]uint = [v]
-    conn.SendHandles(io, "x".AsBytes(), hs[..]).Must()
+    conn.SendHandles(io, "x".AsBytes(), &hs).Must()
     sent := conn.sent.Load()
     Assert(sent.n == 1 && sent.k[0] == 1)
     *handles = [sent.p[0], sent.t[0], sent.h[0]]
     var tail: [4]u8 = [0; 4]
-    _ = conn.Read(io, mut tail[..]) else { 0 }
+    _ = conn.Read(io, mut tail) else { 0 }
 }
 
 // Probe without first opening a process handle, which could reuse h.
@@ -200,7 +200,7 @@ ClaimRounds(sy: &System, tag: str, take: bool, rounds: int) {
             defer cli.Close()
             var b: [1]u8 = [0; 1]
             if take {
-                Assert(cli.RecvHandles(a, io, mut b[..], mut got).Must() == 1)
+                Assert(cli.RecvHandles(a, io, mut b, mut got).Must() == 1)
                 Assert(got.Len() == 1)
             } else {
                 var raw: [33]u8 = [0; 33]
@@ -270,11 +270,11 @@ test "WinPipe sends that write no byte close every copy they made" (sy: &System)
         cli.Close()
         var hs: [1]uint = [shm.handle]
         if r % 2 == 1 {
-            conn.PushHandles(io, "x".AsBytes(), hs[..]) else {
+            conn.PushHandles(io, "x".AsBytes(), &hs) else {
                 sent -= 1
             }
         } else {
-            conn.SendHandles(io, "x".AsBytes(), hs[..]) else {
+            conn.SendHandles(io, "x".AsBytes(), &hs) else {
                 sent -= 1
             }
         }
@@ -296,13 +296,13 @@ ClaimServeMany(srv: mut WinPipeListener, io: Io, v: uint, frames: int, err_out: 
     defer conn.Close()
     var hs: [1]uint = [v]
     for _ in 0..frames {
-        conn.SendHandles(io, "m".AsBytes(), hs[..]) else {
+        conn.SendHandles(io, "m".AsBytes(), &hs) else {
             *err_out = 2
             return
         }
     }
     var tail: [4]u8 = [0; 4]
-    _ = conn.Read(io, mut tail[..]) else { 0 }
+    _ = conn.Read(io, mut tail) else { 0 }
 }
 
 test "WinPipe.SendHandles delivers more frames on one pipe than it tracks" (sy: &System) {
@@ -328,7 +328,7 @@ test "WinPipe.SendHandles delivers more frames on one pipe than it tracks" (sy: 
         var cli := DialWinPipe(io, pname).Must()
         for _ in 0..40 {
             var b: [1]u8 = [0; 1]
-            n := cli.RecvHandles(a, io, mut b[..], mut got) else { -1 }
+            n := cli.RecvHandles(a, io, mut b, mut got) else { -1 }
             if n == 1 && b[0] == 109 {
                 ok += 1
             }
@@ -373,7 +373,7 @@ test "WinPipe refuses a frame whose canceled send won its token back, and leaves
             sc.CancelAfter(time.Millis(200))
             var big: [98304]u8 = [7; 98304]
             var hs: [1]uint = [shm.handle]
-            conn.SendHandles(io, big[..], hs[..]) else e {
+            conn.SendHandles(io, &big, &hs) else e {
                 canceled = match e {
                     Canceled { true }
                     _ { false }
@@ -383,7 +383,7 @@ test "WinPipe refuses a frame whose canceled send won its token back, and leaves
         Assert(canceled)
         var buf: [16]u8 = [0; 16]
         var refused := false
-        _ = cli.RecvHandles(a, io, mut buf[..], mut got) else e {
+        _ = cli.RecvHandles(a, io, mut buf, mut got) else e {
             refused = IsReset(e)
             -1
         }
@@ -419,9 +419,9 @@ test "WinPipeListener.Accept holds and serves a client that connected before it 
         Assert(conn.PeerPid() == pid && cli.PeerPid() == pid)
         Assert(conn.peer != 0 && conn.peer_dup)
         var hs: [1]uint = [shm.handle]
-        conn.SendHandles(io, "early".AsBytes(), hs[..]).Must()
+        conn.SendHandles(io, "early".AsBytes(), &hs).Must()
         var buf: [5]u8 = [0; 5]
-        n := cli.RecvHandles(a, io, mut buf[..], mut got).Must()
+        n := cli.RecvHandles(a, io, mut buf, mut got).Must()
         Assert(n == 5 && got.Len() == 1)
         adopted := sys.VmShmAdopt(got[0])
         Assert(adopted.err == 0)
@@ -452,7 +452,7 @@ test "WinPipe staged copies a peer never takes are closed even with its bytes le
         var cli := DialWinPipe(io, pname).Must()
         var conn := srv.Accept(io).Must()
         var hs: [1]uint = [shm.handle]
-        conn.SendHandles(io, "x".AsBytes(), hs[..]).Must()
+        conn.SendHandles(io, "x".AsBytes(), &hs).Must()
         // The peer writes bytes the sender never reads, then hangs up
         // without taking the frame.
         cli.WriteAll(io, "unread".AsBytes()).Must()
@@ -486,12 +486,12 @@ test "WinPipe frames a sender closed on are still taken by the peer afterwards" 
         var cli := DialWinPipe(io, pname).Must()
         var conn := srv.Accept(io).Must()
         var hs: [1]uint = [shm.handle]
-        conn.SendHandles(io, "bye".AsBytes(), hs[..]).Must()
-        conn.SendHandles(io, "two".AsBytes(), hs[..]).Must()
+        conn.SendHandles(io, "bye".AsBytes(), &hs).Must()
+        conn.SendHandles(io, "two".AsBytes(), &hs).Must()
         conn.Close()
         for _ in 0..2 {
             var buf: [3]u8 = [0; 3]
-            n := cli.RecvHandles(a, io, mut buf[..], mut got).Must()
+            n := cli.RecvHandles(a, io, mut buf, mut got).Must()
             Assert(n == 3)
         }
         Assert(got.Len() == 2)

@@ -13,6 +13,6 @@
 /// nothing.
 export Rng.FromIo(io: Io): Canceled!Rng {
     var b: [32]u8 = [0; 32]
-    try io.Random(mut b[..])
+    try io.Random(mut b)
     return RngFromBytes(&b)
 }

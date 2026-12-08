@@ -298,7 +298,7 @@ NativeResolveAll(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
             rop.path = host
             rop.len = a.n
             unsafe "a is in this frame until OnPoller returns (the one-owner rule)" {
-                rop.buf = raw.PtrCast[sys.SockAddr, u8](raw.DataMut(mut a.addrs[..]))
+                rop.buf = raw.PtrCast[sys.SockAddr, u8](raw.DataMut(mut a.addrs))
             }
             r = OnPoller(io, mut rop)
         } else {

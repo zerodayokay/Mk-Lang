@@ -158,7 +158,7 @@ MuxAcceptLoop(io: Io, h: &Heap, l: &net.Listener, o: &ServerOptions, accepted: &
         for {
             c := l.Accept(io) else { break }
             _ = accepted.Add(1)
-            cs.go ServeH2[raw.Atomic[int], int](c.Conn(), h, io, o, cnt, h, none, some(MuxGateHandler), none, empty[..], false)
+            cs.go ServeH2[raw.Atomic[int], int](c.Conn(), h, io, o, cnt, h, none, some(MuxGateHandler), none, &empty, false)
         }
     }
 }
@@ -253,7 +253,7 @@ MuxGoawayAcceptOne(io: Io, h: &Heap, l: &net.Listener, o: &ServerOptions, accept
     scope s1 := io.Scope() {
         c1 := l.Accept(io) else { return }
         _ = accepted.Add(1)
-        s1.go ServeH2[raw.Atomic[int], int](c1.Conn(), h, io, o, cnt, h, none, some(MuxGateHandler), none, empty[..], false)
+        s1.go ServeH2[raw.Atomic[int], int](c1.Conn(), h, io, o, cnt, h, none, some(MuxGateHandler), none, &empty, false)
         for cnt.Load() < 1 {
             io.Sleep(time.Millis(2)) else { break }
         }
@@ -262,7 +262,7 @@ MuxGoawayAcceptOne(io: Io, h: &Heap, l: &net.Listener, o: &ServerOptions, accept
     scope s2 := io.Scope() {
         c2 := l.Accept(io) else { return }
         _ = accepted.Add(1)
-        s2.go ServeH2[raw.Atomic[int], int](c2.Conn(), h, io, o, cnt, h, none, some(MuxGateHandler), none, empty[..], false)
+        s2.go ServeH2[raw.Atomic[int], int](c2.Conn(), h, io, o, cnt, h, none, some(MuxGateHandler), none, &empty, false)
     }
 }
 

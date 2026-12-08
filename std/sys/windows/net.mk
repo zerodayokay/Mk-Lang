@@ -135,13 +135,13 @@ export SocketConnectUdp(h: uint, a: &SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
-        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
     }
     unsafe "sa is the encoded address" {
-        if ConnectRaw(h, raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[i32](n)) != 0 {
+        if ConnectRaw(h, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[i32](n)) != 0 {
             return WsaFail()
         }
     }
@@ -168,13 +168,13 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
     var flags: u32 = 0
     unsafe "buf holds n bytes; sa holds 32 bytes; non-overlapped WSARecvFrom on FIONBIO socket" {
         var wb: [2]u64 = [Trunc[u64](n), u64(raw.Addr(buf))]
-        bufs := raw.PtrCast[u64, u8](raw.Data(wb[..]))
+        bufs := raw.PtrCast[u64, u8](raw.Data(&wb))
         f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, u32, *u32, *u32, *u8, *i32, *u8, *u8): i32](WsFn(WsRecvFrom)))
         r := f(h, bufs, 1, raw.OfMut(mut count), raw.OfMut(mut flags),
-            raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])), raw.OfMut(mut sa_len),
+            raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.OfMut(mut sa_len),
             raw.Null[u8](), raw.Null[u8]())
         if r == 0 {
-            if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(sa[..])), from) {
+            if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), from) {
                 *from = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
             }
             return Ok(i64(count))
@@ -184,7 +184,7 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
             return Ok(-1)
         }
         if e == WsaeMsgSizeNow {
-            if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(sa[..])), from) {
+            if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), from) {
                 *from = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
             }
             return OsResult(value: i64(count), err: core.SysErr.None, os: 1)
@@ -203,13 +203,13 @@ export SocketBind(h: uint, a: &SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
-        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
     }
     unsafe "sa is the encoded address" {
-        if BindRaw(h, raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[i32](n)) != 0 {
+        if BindRaw(h, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[i32](n)) != 0 {
             return WsaFail()
         }
     }
@@ -243,7 +243,7 @@ export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_po
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
-        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
@@ -252,13 +252,13 @@ export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_po
     if !reuse {
         var one: [1]u32 = [1]
         unsafe "Winsock; one holds 4 bytes" {
-            if SetSockOpt(h, SolSocket, SoExclusiveAddrUse, raw.PtrCast[u32, u8](raw.DataMut(mut one[..])), 4) != 0 {
+            if SetSockOpt(h, SolSocket, SoExclusiveAddrUse, raw.PtrCast[u32, u8](raw.DataMut(mut one)), 4) != 0 {
                 return WsaFail()
             }
         }
     }
     unsafe "sa is the encoded address" {
-        if BindRaw(h, raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[i32](n)) != 0 {
+        if BindRaw(h, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[i32](n)) != 0 {
             return WsaFail()
         }
     }
@@ -295,10 +295,10 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n: i32 = 32
     unsafe "sa holds 32 bytes" {
-        if GetSockNameRaw(h, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])), raw.OfMut(mut n)) != 0 {
+        if GetSockNameRaw(h, raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.OfMut(mut n)) != 0 {
             return WsaFail()
         }
-        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(sa[..])), a) {
+        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {
             return FailWith(core.SysErr.InvalidAddress)
         }
     }
@@ -357,18 +357,18 @@ export ResolveAll(name: str, out: mut []SockAddr): OsResult {
         return FailWith(core.SysErr.Other)
     }
     var wname: [256]u16 = [0; 256]
-    if name.Len() == 0 || Wide(name, mut wname[..]) < 0 {
+    if name.Len() == 0 || Wide(name, mut wname) < 0 {
         return FailWith(core.SysErr.InvalidAddress)
     }
     var hints: [6]u64 = [0; 6]
     var res: u64 = 0
     var n := 0
     unsafe "the ready table's GetAddrInfoW and FreeAddrInfoW; the list is the resolver's until it is freed" {
-        hp := raw.PtrCast[u64, u8](raw.DataMut(mut hints[..]))
+        hp := raw.PtrCast[u64, u8](raw.DataMut(mut hints))
         Put32(hp, 8, Trunc[u32](i64(SockStream)))
         Put32(hp, 12, Trunc[u32](i64(IpProtoTcp)))
         get := raw.Read(raw.PtrCast[u64, fn(*u16, *u16, *u8, *u64): i32](WsFn(WsGetAddrInfo)))
-        e := get(raw.Data(wname[..]), raw.Null[u16](), hp, raw.OfMut(mut res))
+        e := get(raw.Data(&wname), raw.Null[u16](), hp, raw.OfMut(mut res))
         if e != 0 {
             code := Trunc[u32](i64(e))
             if code == 11001 || code == 11004 {
@@ -403,7 +403,7 @@ export ResolveHost(name: str, port: u16, out: mut SockAddr): OsResult {
         return FailWith(core.SysErr.Other)
     }
     var wname: [256]u16 = [0; 256]
-    if name.Len() == 0 || Wide(name, mut wname[..]) < 0 {
+    if name.Len() == 0 || Wide(name, mut wname) < 0 {
         return FailWith(core.SysErr.InvalidAddress)
     }
     // ADDRINFOW (48 bytes on x64): ai_flags 0, ai_family 4, ai_socktype 8,
@@ -411,11 +411,11 @@ export ResolveHost(name: str, port: u16, out: mut SockAddr): OsResult {
     var hints: [6]u64 = [0; 6]
     var res: u64 = 0
     unsafe "the ready table's GetAddrInfoW and FreeAddrInfoW; the list is the resolver's until it is freed" {
-        hp := raw.PtrCast[u64, u8](raw.DataMut(mut hints[..]))
+        hp := raw.PtrCast[u64, u8](raw.DataMut(mut hints))
         Put32(hp, 8, Trunc[u32](i64(SockStream)))
         Put32(hp, 12, Trunc[u32](i64(IpProtoTcp)))
         get := raw.Read(raw.PtrCast[u64, fn(*u16, *u16, *u8, *u64): i32](WsFn(WsGetAddrInfo)))
-        e := get(raw.Data(wname[..]), raw.Null[u16](), hp, raw.OfMut(mut res))
+        e := get(raw.Data(&wname), raw.Null[u16](), hp, raw.OfMut(mut res))
         if e != 0 {
             return Fail(Trunc[u32](i64(e)))
         }

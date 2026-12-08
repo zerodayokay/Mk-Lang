@@ -60,11 +60,11 @@ export PassKind(fd: uint): OsResult {
     var acc: [1]u32 = [0]
     var sz: i32 = 4
     unsafe "Winsock; ty, acc and sz are this frame's, 4 bytes each" {
-        if GetSockOpt(fd, SolSocket, SoTypeWin, raw.PtrCast[u32, u8](raw.DataMut(mut ty[..])), raw.OfMut(mut sz)) != 0 {
+        if GetSockOpt(fd, SolSocket, SoTypeWin, raw.PtrCast[u32, u8](raw.DataMut(mut ty)), raw.OfMut(mut sz)) != 0 {
             return WsaFail()
         }
         sz = 4
-        if GetSockOpt(fd, SolSocket, SoAcceptConnWin, raw.PtrCast[u32, u8](raw.DataMut(mut acc[..])),
+        if GetSockOpt(fd, SolSocket, SoAcceptConnWin, raw.PtrCast[u32, u8](raw.DataMut(mut acc)),
             raw.OfMut(mut sz)) != 0 {
             return WsaFail()
         }

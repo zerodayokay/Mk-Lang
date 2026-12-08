@@ -579,7 +579,7 @@ WinSize(fd: uint, cols: int, rows: int): OsResult {
     }
     var ws: [4]u16 = [Trunc[u16](rows), Trunc[u16](cols), 0, 0]
     unsafe "ioctl reads a struct winsize: rows, columns, then two unused u16" {
-        if ioctl(Trunc[i32](fd), ChTiocswinsz, raw.PtrCast[u16, u8](raw.Data(ws[..]))) == -1 {
+        if ioctl(Trunc[i32](fd), ChTiocswinsz, raw.PtrCast[u16, u8](raw.Data(&ws))) == -1 {
             return Fail(Errno())
         }
     }
@@ -702,7 +702,7 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
     }
     var t: [9]u64 = [0; 9]
     unsafe "the ioctls read and write t, a 72-byte struct termios" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut t[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut t))
         if ioctl(Trunc[i32](h), ChTiocgeta, q) == -1 {
             return Fail(Errno())
         }
@@ -775,7 +775,7 @@ TermAvail(h: uint): i64 {
     var name: [16]u64 = [0; 16]
     var avail: i32 = 0
     unsafe "TIOCPTYGNAME writes at most 128 bytes into name; FIONREAD and TIOCOUTQ write one int" {
-        req := if ioctl(Trunc[i32](h), ChTiocptygname, raw.PtrCast[u64, u8](raw.DataMut(mut name[..]))) == 0 {
+        req := if ioctl(Trunc[i32](h), ChTiocptygname, raw.PtrCast[u64, u8](raw.DataMut(mut name))) == 0 {
             ChTiocoutq
         } else {
             ChFionread
@@ -806,10 +806,10 @@ TermReadyNow(h: uint): i64 {
         if kq < 0 {
             return -Errno()
         }
-        e := raw.PtrCast[u64, u8](raw.DataMut(mut ev[..]))
+        e := raw.PtrCast[u64, u8](raw.DataMut(mut ev))
         out := raw.Offset(e, ChEventBytes)
         ChKevent(e, u64(h), ChEvfiltRead, ChEvAdd, 0, 0)
-        n := kevent(kq, e, 1, out, 1, raw.DataMut(mut ts[..]))
+        n := kevent(kq, e, 1, out, 1, raw.DataMut(mut ts))
         x := Errno()
         _ = lc.CloseFd(kq)
         if n < 0 {
@@ -931,7 +931,7 @@ export ReapSetOpen(): OsResult {
 export ReapSetAdd(set: uint, h: uint, tag: u64, again: bool): OsResult {
     var e: [4]u64 = [0; 4]
     unsafe "e holds one struct kevent in this frame" {
-        ep := raw.PtrCast[u64, u8](raw.DataMut(mut e[..]))
+        ep := raw.PtrCast[u64, u8](raw.DataMut(mut e))
         if !again {
             ChKevent(ep, u64(h), ChEvfiltProc, ChEvAdd | ChEvOneShot, ChNoteExit, tag)
             x := ChChange(set, ep)
@@ -964,7 +964,7 @@ export ReapSetWait(set: uint, tags: mut []u64): OsResult {
         return Fail(22)
     }
     unsafe "kevent writes at most max events into events" {
-        evp := raw.PtrCast[u64, u8](raw.DataMut(mut events[..]))
+        evp := raw.PtrCast[u64, u8](raw.DataMut(mut events))
         for {
             r := kevent(Trunc[i32](set), raw.Null[u8](), 0, evp, Trunc[i32](max), raw.Null[i64]())
             if r == -1 {

@@ -94,7 +94,7 @@ test "Limit: when the inner allocator refuses, nothing is charged" {
     a := l.Alloc()
     Assert(raw.IsNull(core.AllocBytes(a, 10, 1)) && l.Bytes() == 0 && l.Left() == 1_000)
     var buf: [72]u8 = [0; 72]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     f := Fixed.New(mut buf[lead..lead + 64])
     k := Limit.New(f.Alloc(), 1_000)
     p := core.AllocBytes(k.Alloc(), 64, 8)
@@ -247,7 +247,7 @@ test "Failing: one run per request number fails every allocation of a function o
 test "Fallback: a container that fits the buffer never reaches the other allocator" (sys: &System) {
     probe := Failing.New(sys.heap.Alloc(), -1)
     var buf: [1032]u8 = [0; 1032]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     b := Fallback.New(probe.Alloc(), mut buf[lead..lead + 1024])
     for _ in 0..100 {
         // 4, 8, ... 128 ints, each step grown in place: 1,024 bytes.
@@ -260,7 +260,7 @@ test "Fallback: a container that outgrows the buffer moves to the other allocato
     c := Counting.New(sys.heap.Alloc())
     probe := Failing.New(c.Alloc(), -1)
     var buf: [1032]u8 = [0; 1032]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     b := Fallback.New(probe.Alloc(), mut buf[lead..lead + 1024])
     Assert(TwFillList(b.Alloc(), 10_000) == 10_000)
     asked := probe.Requests()
@@ -273,8 +273,8 @@ test "Fallback: a container that outgrows the buffer moves to the other allocato
 test "Fallback: each block goes back to where it came from, in any order" (sys: &System) {
     c := Counting.New(sys.heap.Alloc())
     var buf: [264]u8 = [0; 264]
-    lead := ThLead(buf[..])
-    lo := raw.Addr(raw.Data(buf[..]))
+    lead := ThLead(&buf)
+    lo := raw.Addr(raw.Data(&buf))
     b := Fallback.New(c.Alloc(), mut buf[lead..lead + 256])
     a := b.Alloc()
     for order in 0..2 {
@@ -305,7 +305,7 @@ test "Fallback: each block goes back to where it came from, in any order" (sys: 
 test "Fallback: a zero-byte request goes to the other allocator" (sys: &System) {
     probe := Failing.New(sys.heap.Alloc(), -1)
     var buf: [72]u8 = [0; 72]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     b := Fallback.New(probe.Alloc(), mut buf[lead..lead + 64])
     a := b.Alloc()
     // Fill the buffer to its last byte: a zero-byte block of the Fixed
@@ -327,7 +327,7 @@ test "Fallback: a zero-byte block is one byte of the other allocator, so it is n
     // the very address where the Fixed's memory ends. A zero-byte block of
     // a full Fixed sits at that address.
     var arr: [136]u8 = [0; 136]
-    lead := ThLead(arr[..])
+    lead := ThLead(&arr)
     (left, right) := (mut arr[lead..lead + 128]).SplitAt(64)
     f := Fixed.New(left)
     c := Counting.New(f.Alloc())
@@ -360,7 +360,7 @@ test "Fallback: a zero-byte block is one byte of the other allocator, so it is n
 test "Fallback: a resize stays on the side its block is on" (sys: &System) {
     c := Counting.New(sys.heap.Alloc())
     var buf: [136]u8 = [0; 136]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     b := Fallback.New(c.Alloc(), mut buf[lead..lead + 128])
     a := b.Alloc()
     p := core.AllocBytes(a, 32, 8)
@@ -388,7 +388,7 @@ test "Fallback over an empty buffer is the other allocator, and over Null a Fixe
     core.FreeBytes(b.Alloc(), p, 8, 8)
     Assert(c.Live() == 0)
     var buf: [264]u8 = [0; 264]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     k := Fallback.New(Null(), mut buf[lead..lead + 256])
     // 4, 8, 16 and 32 ints in place fill the 256 bytes; the next growth has
     // nowhere to go.
@@ -398,7 +398,7 @@ test "Fallback over an empty buffer is the other allocator, and over Null a Fixe
 test "Fallback: Reset makes the buffer free again" (sys: &System) {
     probe := Failing.New(sys.heap.Alloc(), -1)
     var buf: [264]u8 = [0; 264]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     var b := Fallback.New(probe.Alloc(), mut buf[lead..lead + 256])
     for _ in 0..3 {
         // Two blocks freed first in, first out strand the first one in the
@@ -420,7 +420,7 @@ test "Fallback: Reset makes the buffer free again" (sys: &System) {
 test "Fallback: random requests across the buffer and the heap keep every block's contents" (sys: &System) {
     c := Counting.New(sys.heap.Alloc())
     var buf: [2056]u8 = [0; 2056]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     b := Fallback.New(c.Alloc(), mut buf[lead..lead + 2048])
     a := b.Alloc()
     var s: u64 = 99

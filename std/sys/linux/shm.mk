@@ -78,7 +78,7 @@ export VmShmAdopt(handle: uint): VmShm {
                 return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(add))
             }
         }
-        fr := Syscall(Nrs().fstat, handle, raw.Addr(raw.DataMut(mut st[..])), 0, 0, 0, 0)
+        fr := Syscall(Nrs().fstat, handle, raw.Addr(raw.DataMut(mut st)), 0, 0, 0, 0)
         if IsErr(fr) {
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(fr))
         }

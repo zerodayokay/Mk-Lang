@@ -249,7 +249,7 @@ Readers(c: &Current, n: int, bad: &atomic.AtomicInt, io: Io) {
 
 test "FrozenArena: readers clone the current version under a Spin while a writer swaps" (sys: &System) {
     names: [2]str = ["t0", "t1"]
-    first := try Fresh(sys.heap, 0, names[..], "s")
+    first := try Fresh(sys.heap, 0, &names, "s")
     c := Current(cur: atomic.Spin[FrozenArena[Names]].New(first))
     bad := atomic.AtomicInt.New(0)
     scope s := sys.io.Scope() {
@@ -277,7 +277,7 @@ test "FrozenArena: readers clone the current version under a Spin while a writer
 
 test "FrozenArena: 100000 Next-and-replace rounds each free the old version with its reader's handle" (sys: &System) {
     names: [8]str = ["t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7"]
-    var cur := try Fresh(sys.heap, 0, names[..], "stats")
+    var cur := try Fresh(sys.heap, 0, &names, "stats")
     for i in 0..100000 {
         // A reader pins the current value across the replace.
         held := cur.Clone()

@@ -821,13 +821,13 @@ test "VM CodeRegion.RegisterUnwind allows Win64 stack unwind through JIT frame o
     var b := w.Bytes()
     // sub rsp, 40; call rcx; add rsp, 40; ret (11 bytes)
     code: [11]u8 = [0x48, 0x83, 0xEC, 0x28, 0xFF, 0xD1, 0x48, 0x83, 0xC4, 0x28, 0xC3]
-    (mut b[0..11]).CopyFrom(code[..])
+    (mut b[0..11]).CopyFrom(&code)
     // UNWIND_INFO at offset 64: version=1, prolog=4, codes=1, frame=0, UWOP_ALLOC_SMALL 40 at 4
     xdata: [8]u8 = [0x01, 0x04, 0x01, 0x00, 0x04, 0x42, 0x00, 0x00]
-    (mut b[64..72]).CopyFrom(xdata[..])
+    (mut b[64..72]).CopyFrom(&xdata)
     // RUNTIME_FUNCTION at offset 80: begin=0, end=11, unwind=64
     pdata: [12]u8 = [0, 0, 0, 0, 11, 0, 0, 0, 64, 0, 0, 0]
-    (mut b[80..92]).CopyFrom(pdata[..])
+    (mut b[80..92]).CopyFrom(&pdata)
     w.Flush(0, 96)
     w.Done()
     c.RegisterUnwind(80, 12) else {
@@ -914,8 +914,8 @@ test "VM SharedRegion rejects non-page-multiple size and transfers tear-safely a
                 Assert(str.From(got[0..msg.Len()]).Must() == msg)
                 s2.View().CopyOut(100, "peer-reply".AsBytes())
                 var reply: [10]u8 = [0; 10]
-                v.CopyIn(100, mut reply[..])
-                Assert(str.From(reply[..]).Must() == "peer-reply")
+                v.CopyIn(100, mut reply)
+                Assert(str.From(&reply).Must() == "peer-reply")
             } else {
                 var f := s.AsFile() else {
                     Assert(false)
@@ -933,8 +933,8 @@ test "VM SharedRegion rejects non-page-multiple size and transfers tear-safely a
                 Assert(str.From(got[0..msg.Len()]).Must() == msg)
                 s2.View().CopyOut(100, "peer-reply".AsBytes())
                 var reply: [10]u8 = [0; 10]
-                v.CopyIn(100, mut reply[..])
-                Assert(str.From(reply[..]).Must() == "peer-reply")
+                v.CopyIn(100, mut reply)
+                Assert(str.From(&reply).Must() == "peer-reply")
             }
             return
         }
@@ -957,8 +957,8 @@ test "VM VolatileSlice empty copy at end offset succeeds" {
     v := s.View()
     empty: [0]u8 = []
     var empty_mut: [0]u8 = []
-    v.CopyOut(s.Size(), empty[..])
-    v.CopyIn(s.Size(), mut empty_mut[..])
+    v.CopyOut(s.Size(), &empty)
+    v.CopyIn(s.Size(), mut empty_mut)
     tail := v.Slice(s.Size(), 0)
     Assert(tail.Len() == 0)
 }

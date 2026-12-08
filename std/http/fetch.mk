@@ -89,7 +89,7 @@ export Fetch(a: &Arena, io: Io, method: str, url: str, headers: []Header, body: 
     conn := try net.Dial(io, dial)
     defer conn.Close()
     var wb: [4096]u8 = [0; 4096]
-    var w := conn.Writer(io, mut wb[..])
+    var w := conn.Writer(io, mut wb)
     WriteRequest(a, mut w, method, target, auth, headers, body) else e {
         match e {
             WriteError {
@@ -105,7 +105,7 @@ export Fetch(a: &Arena, io: Io, method: str, url: str, headers: []Header, body: 
 
     lim := if limit < 0 { 0 } else { limit }
     var rb: [8192]u8 = [0; 8192]
-    var r := conn.Reader(io, mut rb[..])
+    var r := conn.Reader(io, mut rb)
     // consumed counts the bytes of the interim replies read so far: they
     // share limit with the final reply, and offsets count from the
     // first byte of the first.
@@ -147,7 +147,7 @@ export Fetch(a: &Arena, io: Io, method: str, url: str, headers: []Header, body: 
                 // The budget is full: one byte more decides, the end or
                 // TooLarge (a read into an empty slice would return 0).
                 var one: [1]u8 = [0; 1]
-                got := r.Read(mut one[..]) else {
+                got := r.Read(mut one) else {
                     try CancelCheck(io)
                     fail ReadError
                 }

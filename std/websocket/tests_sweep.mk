@@ -209,7 +209,7 @@ Masked(a: &Arena, data: []u8, size: int, parts: int): OutOfMemory![]u8 from a {
         end := if p == parts - 1 { size } else { at + step }
         op: u8 = if p == 0 { OpBinary } else { OpContinue }
         var hd: [14]u8 = [0; 14]
-        hn := PutHead(mut hd[..], op, end - at, true, key)
+        hn := PutHead(mut hd, op, end - at, true, key)
         if p != parts - 1 {
             hd[0] = hd[0] & 0x7F
         }

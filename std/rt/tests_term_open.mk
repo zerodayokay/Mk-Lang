@@ -9,9 +9,9 @@ import std.core
 test "TermRegisterOpen refuses a zero handle and a mode longer than 64 bytes" {
     var long: [65]u8 = [0; 65]
     var short: [8]u8 = [0; 8]
-    Assert(TermRegisterOpen(0, 1, short[..], false) == -1)
-    Assert(TermRegisterOpen(1, 0, short[..], false) == -1)
-    Assert(TermRegisterOpen(1, 1, long[..], false) == -1)
+    Assert(TermRegisterOpen(0, 1, &short, false) == -1)
+    Assert(TermRegisterOpen(1, 0, &short, false) == -1)
+    Assert(TermRegisterOpen(1, 1, &long, false) == -1)
 }
 
 test "TermSizeOf on a pipe is the OS's error, and asks no standard stream" (sys: &System) {

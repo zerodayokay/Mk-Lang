@@ -78,9 +78,9 @@ Aead.Seal12(mut self, ty: u8, data: []u8, out: mut []u8): int {
     // The lengths are within both AEADs' limits and out is long enough,
     // and a live key was made by New: neither BadLength nor BadKey.
     if g := &self.gcm {
-        _ = g.Seal(&nonce, ad[..], data, mut out[5 + x..total]).Must()
+        _ = g.Seal(&nonce, &ad, data, mut out[5 + x..total]).Must()
     } else {
-        crypto.ChaCha20Poly1305.Seal(&self.key, &nonce, ad[..], data, mut out[5 + x..total]).Must()
+        crypto.ChaCha20Poly1305.Seal(&self.key, &nonce, &ad, data, mut out[5 + x..total]).Must()
     }
     self.seq += 1
     return total
@@ -121,12 +121,12 @@ Aead.Open12(mut self, head: []u8, body: []u8, out: mut []u8, alert: mut u8): Pro
     var ad: [13]u8 = [0; 13]
     Ad12(self.seq, head[0], m, mut ad)
     if g := &self.gcm {
-        _ = g.Open(&nonce, ad[..], body[x..], mut out[0..m]) else {
+        _ = g.Open(&nonce, &ad, body[x..], mut out[0..m]) else {
             *alert = AlertBadRecordMac
             fail Protocol
         }
     } else {
-        crypto.ChaCha20Poly1305.Open(&self.key, &nonce, ad[..], body[x..], mut out[0..m]) else {
+        crypto.ChaCha20Poly1305.Open(&self.key, &nonce, &ad, body[x..], mut out[0..m]) else {
             *alert = AlertBadRecordMac
             fail Protocol
         }
@@ -146,7 +146,7 @@ ReadHalf.Take12(mut self, n: int, alert: mut u8): Error!void {
     at := self.start
     var head: [5]u8 = [0; 5]
     (mut head[..]).CopyFrom(self.buf[at..at + 5])
-    k := try self.aead.Open12(head[..], self.buf[at + 5..at + 5 + n], mut self.plain[..], alert)
+    k := try self.aead.Open12(&head, self.buf[at + 5..at + 5 + n], mut self.plain, alert)
     self.Consume(5 + n)
     ty := head[0]
     if ty == TypeAppData {

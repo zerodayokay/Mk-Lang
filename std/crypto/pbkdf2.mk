@@ -17,61 +17,61 @@ const Pbkdf2MaxBlocks: int = 0xFFFFFFFF
 // Pbkdf2Block256 computes one 32-byte PBKDF2-HMAC-SHA256 block T_i into t.
 Pbkdf2Block256(k: &Hmac256Key, salt: []u8, block_idx: u32, iterations: int, t: mut [Pbkdf2Sha256Len]u8) {
     var ctr: [Pbkdf2CounterBytes]u8 = [0; Pbkdf2CounterBytes]
-    PutBe32(mut ctr[..], 0, block_idx)
+    PutBe32(mut ctr, 0, block_idx)
     var s := k.inner
     s.Bytes(salt)
-    s.Bytes(ctr[..])
+    s.Bytes(&ctr)
     var u := k.Finish(&s)
     *t = u
     for _ in 1..iterations {
         var s2 := k.inner
-        s2.Bytes(u[..])
+        s2.Bytes(&u)
         u = k.Finish(&s2)
         for j in 0..Pbkdf2Sha256Len {
             t[j] = t[j] ^ u[j]
         }
     }
-    Wipe(mut u[..])
+    Wipe(mut u)
 }
 
 // Pbkdf2Block384 computes one 48-byte PBKDF2-HMAC-SHA384 block T_i into t.
 Pbkdf2Block384(k: &Hmac384Key, salt: []u8, block_idx: u32, iterations: int, t: mut [Pbkdf2Sha384Len]u8) {
     var ctr: [Pbkdf2CounterBytes]u8 = [0; Pbkdf2CounterBytes]
-    PutBe32(mut ctr[..], 0, block_idx)
+    PutBe32(mut ctr, 0, block_idx)
     var s := k.inner
     s.Bytes(salt)
-    s.Bytes(ctr[..])
+    s.Bytes(&ctr)
     var u := k.Finish(&s)
     *t = u
     for _ in 1..iterations {
         var s2 := k.inner
-        s2.Bytes(u[..])
+        s2.Bytes(&u)
         u = k.Finish(&s2)
         for j in 0..Pbkdf2Sha384Len {
             t[j] = t[j] ^ u[j]
         }
     }
-    Wipe(mut u[..])
+    Wipe(mut u)
 }
 
 // Pbkdf2Block512 computes one 64-byte PBKDF2-HMAC-SHA512 block T_i into t.
 Pbkdf2Block512(k: &Hmac512Key, salt: []u8, block_idx: u32, iterations: int, t: mut [Pbkdf2Sha512Len]u8) {
     var ctr: [Pbkdf2CounterBytes]u8 = [0; Pbkdf2CounterBytes]
-    PutBe32(mut ctr[..], 0, block_idx)
+    PutBe32(mut ctr, 0, block_idx)
     var s := k.inner
     s.Bytes(salt)
-    s.Bytes(ctr[..])
+    s.Bytes(&ctr)
     var u := k.Finish(&s)
     *t = u
     for _ in 1..iterations {
         var s2 := k.inner
-        s2.Bytes(u[..])
+        s2.Bytes(&u)
         u = k.Finish(&s2)
         for j in 0..Pbkdf2Sha512Len {
             t[j] = t[j] ^ u[j]
         }
     }
-    Wipe(mut u[..])
+    Wipe(mut u)
 }
 
 /// Derives out.Len() key bytes from password and salt using PBKDF2-HMAC
@@ -104,7 +104,7 @@ export Pbkdf2(h: HashKind, password: []u8, salt: []u8, iterations: int, out: mut
                 (mut out[off..off + take]).CopyFrom(t[0..take])
                 off += take
             }
-            Wipe(mut t[..])
+            Wipe(mut t)
         }
         .Sha384 {
             k := Hmac384Key.New(password)
@@ -116,7 +116,7 @@ export Pbkdf2(h: HashKind, password: []u8, salt: []u8, iterations: int, out: mut
                 (mut out[off..off + take]).CopyFrom(t[0..take])
                 off += take
             }
-            Wipe(mut t[..])
+            Wipe(mut t)
         }
         .Sha512 {
             k := Hmac512Key.New(password)
@@ -128,7 +128,7 @@ export Pbkdf2(h: HashKind, password: []u8, salt: []u8, iterations: int, out: mut
                 (mut out[off..off + take]).CopyFrom(t[0..take])
                 off += take
             }
-            Wipe(mut t[..])
+            Wipe(mut t)
         }
     }
 }

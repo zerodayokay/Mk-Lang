@@ -96,7 +96,7 @@ export Response.Flush(mut self, io: Io, link: &Link): Error!void {
     if conn := &*g.Ref() {
         var wb: [4096]u8 = [0; 4096]
         p := Paced(conn: conn, limit: link.pace)
-        var w := (&PacedWrites).Writer(io, &p, mut wb[..])
+        var w := (&PacedWrites).Writer(io, &p, mut wb)
         self.FlushTo(io, mut w) else e {
             self.fl.failed = true
             g.Unlock()

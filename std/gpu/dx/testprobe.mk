@@ -53,17 +53,17 @@ export WarpDllVersion(a: &Arena, io: Io): str from a {
         fn_get := raw.FnFromAddr[fn(*u16, u32, u32, *u8): i32](raw.Addr(s_get))
         fn_val := raw.FnFromAddr[fn(*u8, *u16, **u8, *u32): i32](raw.Addr(s_val))
         var handle: u32 = 0
-        sz := fn_sz(raw.Data(path_w[..]), raw.OfMut(mut handle))
+        sz := fn_sz(raw.Data(&path_w), raw.OfMut(mut handle))
         if sz == 0 {
             return ""
         }
         var buf := a.Slice[u8](int(sz)) else { return "" }
-        if fn_get(raw.Data(path_w[..]), 0, sz, raw.DataMut(buf)) == 0 {
+        if fn_get(raw.Data(&path_w), 0, sz, raw.DataMut(buf)) == 0 {
             return ""
         }
         var info_p: *u8 = raw.Null[u8]()
         var info_len: u32 = 0
-        if fn_val(raw.Data(buf[..]), raw.Data(sub_w[..]), raw.OfMut(mut info_p), raw.OfMut(mut info_len)) == 0 || raw.IsNull(info_p) || info_len < 16 {
+        if fn_val(raw.Data(buf[..]), raw.Data(&sub_w), raw.OfMut(mut info_p), raw.OfMut(mut info_len)) == 0 || raw.IsNull(info_p) || info_len < 16 {
             return ""
         }
         sig := raw.Read(raw.PtrCast[u8, u32](info_p))

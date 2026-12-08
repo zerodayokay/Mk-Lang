@@ -24,7 +24,7 @@ test "Under std.sim, Open opens the Sim's terminal: 80 by 24, Raw and Restore re
     // The runtime's restore registry takes no simulated terminal.
     Assert(t.reg == -1)
     var buf: [64]u8 = [0; 64]
-    var w := t.Writer(io, mut buf[..])
+    var w := t.Writer(io, mut buf)
     AltScreen(mut w, true).Must()
     w.Flush().Must()
     Assert(t.alt)
@@ -370,7 +370,7 @@ test "Under std.sim: a Term.Writer flush in a cancelled scope (Prefix) fails Wri
     var t := Open(io).Must()
     t.Raw(io).Must()
     var buf: [64]u8 = [0; 64]
-    var w := t.Writer(io, mut buf[..])
+    var w := t.Writer(io, mut buf)
     var failed := false
     scope sc := io.Scope() {
         sc.Cancel()
@@ -384,7 +384,7 @@ test "Under std.sim: a Term.Writer flush in a cancelled scope (Prefix) fails Wri
     Assert(failed)
     Assert(t.alt && t.mouse)
     // A flush that goes through after it is recorded exactly.
-    var w2 := t.Writer(io, mut buf[..])
+    var w2 := t.Writer(io, mut buf)
     AltScreen(mut w2, false).Must()
     w2.Flush().Must()
     Assert(!t.alt && t.mouse)

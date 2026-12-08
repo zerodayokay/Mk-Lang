@@ -79,7 +79,7 @@ export DlOpen(name: str, search: int): OsResult {
     buf[n] = 0
     unsafe "dlopen through the table the entry filled; buf is NUL-terminated and lives across the call" {
         open := raw.Read(raw.PtrCast[u64, fn(*u8, i32): *u8](raw.OfMut(mut w)))
-        h := open(raw.Data(buf[..]), i32(RtldNow))
+        h := open(raw.Data(&buf), i32(RtldNow))
         if !raw.IsNull(h) {
             return OsResult(value: Trunc[i64](raw.Addr(h)), err: core.SysErr.None, os: 0)
         }
@@ -87,7 +87,7 @@ export DlOpen(name: str, search: int): OsResult {
         dlerror := raw.Read(raw.PtrCast[u64, fn(): *u8](raw.OfMut(mut e)))
         _ = dlerror() // dlopen reports no cause; this clears the thread's message
     }
-    if search == 0 || DlAbsent(raw.Data(buf[..])) {
+    if search == 0 || DlAbsent(raw.Data(&buf)) {
         return OsResult(value: 0, err: core.SysErr.NotFound, os: 0)
     }
     return OsResult(value: 0, err: core.SysErr.Other, os: DlInvalid)
@@ -122,7 +122,7 @@ DlNameForm(b: []u8, path: bool): bool {
 DlAbsent(p: *u8): bool {
     var st: [32]u64 = [0; 32]
     unsafe "system call; p is NUL-terminated and st is a statx buffer" {
-        r := Syscall(Nrs().statx, AtFdcwd, raw.Addr(p), 0, 0, raw.Addr(raw.DataMut(mut st[..])), 0)
+        r := Syscall(Nrs().statx, AtFdcwd, raw.Addr(p), 0, 0, raw.Addr(raw.DataMut(mut st)), 0)
         return r == -Enoent || r == -Enotdir
     }
 }
@@ -146,7 +146,7 @@ export DlSymbol(h: uint, name: str): ?*u8 {
     }
     unsafe "dlsym through the table; h is a handle dlopen gave and buf is NUL-terminated" {
         sym := raw.Read(raw.PtrCast[u64, fn(*u8, *u8): *u8](raw.OfMut(mut w)))
-        p := sym(raw.FromAddr[u8](h), raw.Data(buf[..]))
+        p := sym(raw.FromAddr[u8](h), raw.Data(&buf))
         if raw.IsNull(p) {
             return none
         }

@@ -67,7 +67,7 @@ SpHandlesChild(sys: &System, mode: str): never {
     l := SpListenerOf(got.Remove(0))
     got.FreeEmpty(a)
     var b: [32]u8 = [0; 32]
-    k := f.ReadAt(io, 0, mut b[..]) else { Exit(93) }
+    k := f.ReadAt(io, 0, mut b) else { Exit(93) }
     w.WriteAll(io, b[0..k]) else { Exit(94) }
     w.Abandon()
     f.Abandon()
@@ -82,10 +82,10 @@ SpHandlesChild(sys: &System, mode: str): never {
     // A grandchild given no handles sees no MK_HANDLES.
     var g: [4]str = [sys.args[0], sys.args[1], "envget", "MK_HANDLES"]
     var gc := DefaultCommand
-    gc.args = g[..]
+    gc.args = &g
     gc.stdout = Stdio.Pipe
     var gb: [64]u8 = [0; 64]
-    gn := SpOut(sys, &gc, mut gb[..])
+    gn := SpOut(sys, &gc, mut gb)
     var d: [24]u8 = [0; 24]
     out.Str(PtDigits(mut d, n)) else { Exit(97) }
     out.Str(" ") else { Exit(97) }
@@ -131,9 +131,9 @@ test "Command.handles: the child gets the file, the pipe end and the listener na
     var hs: [3]Pass = [Pass.File(f: &f), Pass.Writer(w: &w), Pass.Listener(l: &tl)]
     var args: [3]str = [sys.args[0], sys.args[1], "handles"]
     var c := DefaultCommand
-    c.args = args[..]
+    c.args = &args
     c.stdout = Stdio.Pipe
-    c.handles = hs[..]
+    c.handles = &hs
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
     SpCloseEnds(stdin, none, stderr)
     // The parent's write end: the pipe ends once the child's copy closes.
@@ -151,13 +151,13 @@ test "Command.handles: the child gets the file, the pipe end and the listener na
     conn.Close()
     var pb: [32]u8 = [0; 32]
     var pn := 0
-    SpDrain(io, &r, mut pb[..], mut pn)
+    SpDrain(io, &r, mut pb, mut pn)
     Assert(SpText(pb[0..pn], "named file"))
     r.Close()
     o := stdout.Must()
     var ob: [64]u8 = [0; 64]
     var on := 0
-    SpDrain(io, &o, mut ob[..], mut on)
+    SpDrain(io, &o, mut ob, mut on)
     o.Close()
     Assert(SpCode(child.Wait(io).Must()) == 0)
     Assert(SpText(ob[0..on], "3 0 <none>\n"))
@@ -173,26 +173,26 @@ test "Command.handles: Spawn refuses an MK_HANDLES entry, 65 handles and a pipe 
     io := sys.io
     var args: [3]str = [sys.args[0], sys.args[1], "cat"]
     var c := DefaultCommand
-    c.args = args[..]
+    c.args = &args
     var vars: [1]str = ["MK_HANDLES=3"]
-    c.env = Env.Extend(vars: vars[..])
+    c.env = Env.Extend(vars: &vars)
     Assert(SpIsOs(SpErr(sys, &c), 0))
     c.env = Env.Inherit
     (r, w) := Pipe(io).Must()
     var many: [65]Pass = [Pass.Reader(r: &r); 65]
-    c.handles = many[..]
+    c.handles = &many
     Assert(SpIsOs(SpErr(sys, &c), 0))
     // A pipe end Spawn returned rides this process's poller: not lent.
     var d := DefaultCommand
-    d.args = args[..]
+    d.args = &args
     d.stdout = Stdio.Pipe
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &d).Must()
     SpCloseEnds(stdin, none, stderr)
     o := stdout.Must()
     var own: [1]Pass = [Pass.Reader(r: &o)]
     var e := DefaultCommand
-    e.args = args[..]
-    e.handles = own[..]
+    e.args = &args
+    e.handles = &own
     Assert(SpIsOs(SpErr(sys, &e), 0))
     o.Close()
     Assert(SpCode(child.Wait(io).Must()) == 0)
@@ -202,7 +202,7 @@ test "Command.handles: Spawn refuses an MK_HANDLES entry, 65 handles and a pipe 
     var ab: [32]u8 = [0; 32]
     s1 := net.Dial(io, SpAddr(mut ab, tl.Port())).Must()
     var st: [1]Pass = [Pass.Stream(s: &s1)]
-    c.handles = st[..]
+    c.handles = &st
     if SpWin() {
         Assert(match SpErr(sys, &c) {
             Unsupported { true }
@@ -222,8 +222,8 @@ test "Command.handles: Spawn refuses an MK_HANDLES entry, 65 handles and a pipe 
         ul := net.ListenUnix(io, up).Must()
         var ux: [1]Pass = [Pass.Listener(l: &ul)]
         var u := DefaultCommand
-        u.args = args[..]
-        u.handles = ux[..]
+        u.args = &args
+        u.handles = &ux
         Assert(match SpErr(sys, &u) {
             Unsupported { true }
             _ { false }
@@ -250,8 +250,8 @@ test "Command.handles: a Linux child given a connected stream writes through it 
     var st: [1]Pass = [Pass.Stream(s: &mine)]
     var args: [3]str = [sys.args[0], sys.args[1], "handstream"]
     var c := DefaultCommand
-    c.args = args[..]
-    c.handles = st[..]
+    c.args = &args
+    c.handles = &st
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
     SpCloseEnds(stdin, stdout, stderr)
     mine.Close()
@@ -282,15 +282,15 @@ test "Command.handles: a Linux child holds its three streams and exactly the han
     io := sys.io
     var a: [3]str = [sys.args[0], sys.args[1], "fds"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.stdout = Stdio.Pipe
     var b0: [64]u8 = [0; 64]
-    n0 := SpOut(sys, &c, mut b0[..])
+    n0 := SpOut(sys, &c, mut b0)
     (r, w) := Pipe(io).Must()
     var hs: [2]Pass = [Pass.Reader(r: &r), Pass.Writer(w: &w)]
-    c.handles = hs[..]
+    c.handles = &hs
     var b: [64]u8 = [0; 64]
-    n := SpOut(sys, &c, mut b[..])
+    n := SpOut(sys, &c, mut b)
     Assert(n0 > 1 && SpNum(b0[0..n0]) > 0 && SpNum(b[0..n]) == SpNum(b0[0..n0]) + 2)
     r.Close()
     w.Close()
@@ -333,7 +333,7 @@ SpForeignChild(sys: &System): never {
     (file: t, path: tp) := fs.CreateTemp(sys.arena, io, "", "mk-proc-fc-") else { Exit(98) }
     _ = t.WriteAt(io, 0, "alive".AsBytes()) else { Exit(98) }
     var b: [8]u8 = [0; 8]
-    n := t.ReadAt(io, 0, mut b[..]) else { Exit(98) }
+    n := t.ReadAt(io, 0, mut b) else { Exit(98) }
     t.Close(io) else { Exit(98) }
     fs.Remove(io, tp) else { Exit(98) }
     if !SpText(b[0..n], "alive") {
@@ -410,38 +410,38 @@ test "proc.Inherited: an MK_HANDLES a program that is no Mk Spawn passed on, nam
         // cmd.exe passes on its environment and its inheritable handles
         // (the named file's copy among them) to the program it starts.
         var same: [8]str = ["cmd.exe", "/d", "/c", "set", "MK_HANDLES=%MK_HANDLES%&&", sys.args[0], sys.args[1], "foreign"]
-        var n := SpForeign(sys, same[..], one[..], mut b[..])
+        var n := SpForeign(sys, &same, &one, mut b)
         Assert(SpText(b[0..n], "1 alive\n"))
         var twice: [8]str = ["cmd.exe", "/d", "/c", "set", "MK_HANDLES=%MK_HANDLES%,%MK_HANDLES%&&", sys.args[0], sys.args[1],
             "foreign"]
-        n = SpForeign(sys, twice[..], one[..], mut b[..])
+        n = SpForeign(sys, &twice, &one, mut b)
         Assert(SpText(b[0..n], "os22 alive\n"))
         // h and h + 1 name one handle (the kernel ignores the low two
         // bits), so a tagged duplicate is a value twice too.
         var tagged: [12]str = ["cmd.exe", "/d", "/v:on", "/c", "set", "/a", "T=MK_HANDLES+1>nul&&", "set",
             "MK_HANDLES=!MK_HANDLES!,!T!&&", sys.args[0], sys.args[1], "foreign"]
-        n = SpForeign(sys, tagged[..], one[..], mut b[..])
+        n = SpForeign(sys, &tagged, &one, mut b)
         Assert(SpText(b[0..n], "os22 alive\n"))
         var gone: [8]str = ["cmd.exe", "/d", "/c", "set", "MK_HANDLES=16777212&&", sys.args[0], sys.args[1], "foreign"]
-        n = SpForeign(sys, gone[..], one[0..0], mut b[..])
+        n = SpForeign(sys, &gone, one[0..0], mut b)
         Assert(SpText(b[0..n], "os22 alive\n"))
     } else {
         // sh's exec keeps the descriptors that are not close-on-exec: the
         // named file is descriptor 3 there.
         var same: [5]str = ["/bin/sh", "-c", "exec \"$0\" \"$1\" foreign", sys.args[0], sys.args[1]]
-        var n := SpForeign(sys, same[..], one[..], mut b[..])
+        var n := SpForeign(sys, &same, &one, mut b)
         // The child closed what it took; the runtime may reuse 3 after.
         Assert(SpHas(b[0..n], "1 ") && SpHas(b[0..n], " alive\n"))
         var twice: [5]str = ["/bin/sh", "-c", "export MK_HANDLES=3,3; exec \"$0\" \"$1\" foreign", sys.args[0], sys.args[1]]
-        n = SpForeign(sys, twice[..], one[..], mut b[..])
+        n = SpForeign(sys, &twice, &one, mut b)
         Assert(SpText(b[0..n], "os22 fd3 alive\n"))
         // Descriptor 3 closed: whatever the runtime opens there later is
         // its own, and stays so.
         var closed: [5]str = ["/bin/sh", "-c", "exec \"$0\" \"$1\" foreign 3<&-", sys.args[0], sys.args[1]]
-        n = SpForeign(sys, closed[..], one[..], mut b[..])
+        n = SpForeign(sys, &closed, &one, mut b)
         Assert(SpHas(b[0..n], "os22 ") && SpHas(b[0..n], " alive\n"))
         var low: [5]str = ["/bin/sh", "-c", "export MK_HANDLES=1; exec \"$0\" \"$1\" foreign", sys.args[0], sys.args[1]]
-        n = SpForeign(sys, low[..], one[0..0], mut b[..])
+        n = SpForeign(sys, &low, one[0..0], mut b)
         Assert(SpHas(b[0..n], "os22 ") && SpHas(b[0..n], " alive\n"))
     }
     f.Close(io).Must()
@@ -459,14 +459,14 @@ test "Command.handles: a file opened read-only reaches the child read-only, and 
     var hs: [2]Pass = [Pass.File(f: &ro), Pass.File(f: &f)]
     var args: [3]str = [sys.args[0], sys.args[1], "handwrite"]
     var c := DefaultCommand
-    c.args = args[..]
+    c.args = &args
     c.stdout = Stdio.Pipe
-    c.handles = hs[..]
+    c.handles = &hs
     var b: [64]u8 = [0; 64]
-    n := SpOut(sys, &c, mut b[..])
+    n := SpOut(sys, &c, mut b)
     Assert(SpText(b[0..n], "ro refused, rw wrote\n"))
     var got: [16]u8 = [0; 16]
-    k := f.ReadAt(io, 0, mut got[..]).Must()
+    k := f.ReadAt(io, 0, mut got).Must()
     Assert(SpText(got[0..k], "01234BB789"))
     ro.Close(io).Must()
     f.Close(io).Must()

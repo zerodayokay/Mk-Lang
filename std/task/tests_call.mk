@@ -46,11 +46,11 @@ test "RT8-Call-Seek Seek from the start, the position and the end, on the poller
         Assert(rt.FileSeek(io, h, 0, 2).value == 100)
         Assert(rt.FileSeek(io, h, 10, 0).value == 10)
         var b: [4]u8 = [0; 4]
-        Assert(NativeRead(io, h, mut b[..], -1).value == 4)
+        Assert(NativeRead(io, h, mut b, -1).value == 4)
         Assert(b[0] == 10 && b[3] == 13)
         Assert(rt.FileSeek(io, h, -4, 1).value == 10)
         Assert(rt.FileSeek(io, h, -1, 2).value == 99)
-        Assert(NativeRead(io, h, mut b[..], -1).value == 1 && b[0] == 99 % 251)
+        Assert(NativeRead(io, h, mut b, -1).value == 1 && b[0] == 99 % 251)
         // Before the start, and an unknown whence, are Other; the position
         // stays.
         Assert(rt.FileSeek(io, h, -200, 1).err == core.SysErr.Other)
@@ -404,7 +404,7 @@ test "RT8-Call-CopyFifo Linux: a CopyFile from a FIFO with no writer waits in it
     var noenv: [1]str = [""]
     var mk: [4]str = ["mkfifo", "-m", "600", fifo]
     var cs := CSpec(core.IoStdNull, core.IoStdNull, core.IoStdNull)
-    m := rt.Spawn(io, mk[..], noenv[0..0], "", mut cs)
+    m := rt.Spawn(io, &mk, noenv[0..0], "", mut cs)
     Assert(m.err == core.SysErr.None)
     Assert(rt.ChildWait(io, Trunc[uint](m.value), cs.job).value == 0)
     PClose(io, Trunc[uint](m.value))
@@ -485,7 +485,7 @@ test "RT8-Call-Paths CopyFile, Cwd, Absolute, Symlink and ReadLink" (sys: &Syste
     Assert(rt.StatEx(io, CaBytes(copy), false, mut w).err == core.SysErr.None && w.b == 3000)
     h := Trunc[uint](NativeOpen(io, copy, 0).value)
     var b: [3000]u8 = [0; 3000]
-    Assert(NativeRead(io, h, mut b[..], 0).value == 3000)
+    Assert(NativeRead(io, h, mut b, 0).value == 3000)
     for i in 0..3000 {
         Assert(b[i] == Trunc[u8](i % 251))
     }
@@ -493,16 +493,16 @@ test "RT8-Call-Paths CopyFile, Cwd, Absolute, Symlink and ReadLink" (sys: &Syste
     Assert(rt.CopyFile(io, CaBytes(link), CaBytes(copy)).err == core.SysErr.NotFound)
     // The working directory: a full answer, and a cut one in a short buffer.
     var out: [4096]u8 = [0; 4096]
-    c := rt.Cwd(io, mut out[..])
+    c := rt.Cwd(io, mut out)
     Assert(c.err == core.SysErr.None && c.value > 0 && c.value < 4096)
     var tiny: [2]u8 = [0; 2]
-    Assert(rt.Cwd(io, mut tiny[..]).value == 2)
+    Assert(rt.Cwd(io, mut tiny).value == 2)
     // Absolute of a relative name ends with it; of an absolute one, is it.
     var ab: [4096]u8 = [0; 4096]
-    r := rt.Absolute(io, "rel".AsBytes(), mut ab[..])
+    r := rt.Absolute(io, "rel".AsBytes(), mut ab)
     n := Trunc[int](r.value)
     Assert(r.err == core.SysErr.None && n > 4 && ab[n - 1] == 108 && ab[n - 3] == 114)
-    a2 := rt.Absolute(io, CaBytes(name), mut ab[..])
+    a2 := rt.Absolute(io, CaBytes(name), mut ab)
     Assert(a2.value == i64(name.Len()))
     // A link: on Windows without the privilege, Unsupported.
     s := rt.Symlink(io, CaBytes(name), CaBytes(link))
@@ -510,7 +510,7 @@ test "RT8-Call-Paths CopyFile, Cwd, Absolute, Symlink and ReadLink" (sys: &Syste
         Assert(rt.StatEx(io, CaBytes(link), true, mut w).err == core.SysErr.None && w.a == i64(core.IoKindLink))
         Assert(rt.StatEx(io, CaBytes(link), false, mut w).err == core.SysErr.None && w.a == i64(core.IoKindFile))
         var tb: [256]u8 = [0; 256]
-        t := rt.ReadLink(io, CaBytes(link), mut tb[..])
+        t := rt.ReadLink(io, CaBytes(link), mut tb)
         Assert(t.err == core.SysErr.None && t.value == i64(name.Len()))
         nm := name.AsBytes()
         for i in 0..nm.Len() {
@@ -523,7 +523,7 @@ test "RT8-Call-Paths CopyFile, Cwd, Absolute, Symlink and ReadLink" (sys: &Syste
     }
     // Not a link.
     var tb2: [64]u8 = [0; 64]
-    Assert(rt.ReadLink(io, CaBytes(name), mut tb2[..]).err == core.SysErr.Other)
+    Assert(rt.ReadLink(io, CaBytes(name), mut tb2).err == core.SysErr.Other)
     Assert(NativeRemove(io, copy).err == core.SysErr.None)
     Assert(NativeRemove(io, name).err == core.SysErr.None)
 }
@@ -548,19 +548,19 @@ test "RT8-Call-Sock socket options, addresses and a write shutdown on loopback" 
     Assert(rt.SockOption(io, c, core.IoSockNoDelay, -1, 0).err == core.SysErr.Other)
     var out: [16]u8 = [0; 16]
     var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
-    Assert(rt.SockAddress(io, lh, false, mut out[..], mut w).err == core.SysErr.None)
+    Assert(rt.SockAddress(io, lh, false, mut out, mut w).err == core.SysErr.None)
     Assert(w.a == l.os && w.b == 0)
-    Assert(rt.SockAddress(io, c, true, mut out[..], mut w).err == core.SysErr.None)
+    Assert(rt.SockAddress(io, c, true, mut out, mut w).err == core.SysErr.None)
     Assert(w.a == l.os && out[0] == 127 && out[3] == 1)
-    Assert(rt.SockAddress(io, p, true, mut out[..], mut w).err == core.SysErr.None)
+    Assert(rt.SockAddress(io, p, true, mut out, mut w).err == core.SysErr.None)
     cport := w.a
-    Assert(rt.SockAddress(io, c, false, mut out[..], mut w).err == core.SysErr.None && w.a == cport)
+    Assert(rt.SockAddress(io, c, false, mut out, mut w).err == core.SysErr.None && w.a == cport)
     var small: [4]u8 = [0; 4]
-    Assert(rt.SockAddress(io, c, false, mut small[..], mut w).err == core.SysErr.Other)
+    Assert(rt.SockAddress(io, c, false, mut small, mut w).err == core.SysErr.Other)
     // The client's write side closed: the peer reads the end of the stream.
     Assert(rt.SockShutdown(io, c, 1).err == core.SysErr.None)
     var b: [8]u8 = [0; 8]
-    Assert(NativeRecv(io, p, mut b[..]).value == 0)
+    Assert(NativeRecv(io, p, mut b).value == 0)
     Assert(rt.SockShutdown(io, c, 3).err == core.SysErr.Other)
     // Linger 0: the close resets the connection (no TIME_WAIT).
     Assert(rt.SockOption(io, p, core.IoSockLinger, 1, 0).err == core.SysErr.None)
@@ -580,12 +580,12 @@ test "RT8-Call-Term IsTerminal, TermSize and TimeZone answer, and refuse a bad s
         Assert(r.value == 0 || s == 0 || (z.err == core.SysErr.None && w.a > 0 && w.b > 0))
     }
     var tz: [432]u8 = [0; 432]
-    z := rt.TimeZone(io, 0, mut tz[..])
+    z := rt.TimeZone(io, 0, mut tz)
     if Target.os == Os.Windows {
         Assert(z.err == core.SysErr.None && z.value == 432)
-        y := rt.TimeZone(io, 2026, mut tz[..])
+        y := rt.TimeZone(io, 2026, mut tz)
         Assert(y.err == core.SysErr.None && y.value == 172)
-        Assert(rt.TimeZone(io, 1000, mut tz[..]).err == core.SysErr.Other)
+        Assert(rt.TimeZone(io, 1000, mut tz).err == core.SysErr.Other)
         Assert(rt.TimeZone(io, 0, mut tz[0..100]).err == core.SysErr.Other)
     } else {
         Assert(z.err == core.SysErr.Unsupported)
@@ -617,7 +617,7 @@ test "RT8-Call-Open the options form: exclusive create, append, truncate and a c
         Assert(NativeWrite(io, a, " world".AsBytes(), -1).value == 6)
         Assert(NativeClose(io, a).err == core.SysErr.None)
         r := Trunc[uint](NativeOpen(io, name, CaMode(core.IoOpenRead, 0)).value)
-        Assert(NativeRead(io, r, mut b[..], 0).value == 11 && b[0] == 104 && b[5] == 32 && b[10] == 100)
+        Assert(NativeRead(io, r, mut b, 0).value == 11 && b[0] == 104 && b[5] == 32 && b[10] == 100)
         // Read-only: a write fails.
         Assert(NativeWrite(io, r, "x".AsBytes(), 0).err != core.SysErr.None)
         Assert(NativeClose(io, r).err == core.SysErr.None)
@@ -654,7 +654,7 @@ test "RT8-File-Ninep a file counted as on a 9p mount is not attached: its reads 
     Assert(FlAsync(h) == (Target.os == Os.Windows && FlBackend() != 3))
     Assert(NativeWrite(io, h, "nine p".AsBytes(), -1).value == 6)
     var b: [8]u8 = [0; 8]
-    Assert(NativeRead(io, h, mut b[..], 0).value == 6 && b[0] == 110 && b[5] == 112)
+    Assert(NativeRead(io, h, mut b, 0).value == 6 && b[0] == 110 && b[5] == 112)
     Assert(NativeSync(io, h).err == core.SysErr.None)
     Assert(NativeClose(io, h).err == core.SysErr.None)
     NinepTest.Store(0)
@@ -698,7 +698,7 @@ test "RT8-Call-OpenBytes rt.OpenBytes: a NUL is InvalidPath, UTF-8 opens on any 
     o := rt.OpenBytes(io, CaBytes(name), 0)
     Assert(o.err == core.SysErr.None)
     var b: [100]u8 = [0; 100]
-    Assert(NativeRead(io, Trunc[uint](o.value), mut b[..], 0).value == 100 && b[99] == 99)
+    Assert(NativeRead(io, Trunc[uint](o.value), mut b, 0).value == 100 && b[99] == 99)
     Assert(NativeClose(io, Trunc[uint](o.value)).err == core.SysErr.None)
     // A NUL anywhere: InvalidPath before any call.
     var pb: [300]u8 = [0; 300]
@@ -771,7 +771,7 @@ test "RT8-Call-CopySelf CopyFile of a file onto itself, by its path or a link to
     Assert(rt.StatEx(io, CaBytes(big), false, mut w).err == core.SysErr.None && w.b == 3000)
     h := Trunc[uint](NativeOpen(io, big, 0).value)
     var b: [3000]u8 = [0; 3000]
-    Assert(NativeRead(io, h, mut b[..], 0).value == 3000)
+    Assert(NativeRead(io, h, mut b, 0).value == 3000)
     for i in 0..3000 {
         Assert(b[i] == Trunc[u8](i % 251))
     }

@@ -55,7 +55,7 @@ test "case blocks: 32 ASCII bytes, U+00C9, 60 more map into stale arena bytes, e
     }
     buf[32] = 0xC3
     buf[33] = 0x89
-    s := str.From(buf[..]) else { Panic("encode") }
+    s := str.From(&buf) else { Panic("encode") }
     // Mode 1 is ToUpper; ToLower and FoldCase both give the lowercase text.
     for mode in 0..3 {
         up := mode == 1

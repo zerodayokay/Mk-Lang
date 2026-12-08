@@ -315,19 +315,19 @@ export GetEnvRaw(sp: *u8, name: str, out: mut []u8): int {
         return -1
     }
     var wname: [256]u16 = [0; 256]
-    if Wide(name, mut wname[..]) < 0 {
+    if Wide(name, mut wname) < 0 {
         return -1
     }
     var value: [1024]u16 = [0; 1024]
     unsafe "kernel32; wname is NUL-terminated and value holds 1,024 units, both in this frame" {
-        got := GetEnvironmentVariableW(raw.Data(wname[..]), raw.DataMut(mut value[..]), 1024)
+        got := GetEnvironmentVariableW(raw.Data(&wname), raw.DataMut(mut value), 1024)
         if got == 0 {
             return if GetLastError() == 203 { -1 } else { 0 }
         }
         if got < 1024 {
-            return Narrow(raw.Data(value[..]), int(got), out, 0)
+            return Narrow(raw.Data(&value), int(got), out, 0)
         }
-        return EnvLong(raw.Data(wname[..]), got, out)
+        return EnvLong(raw.Data(&wname), got, out)
     }
 }
 
@@ -393,12 +393,12 @@ EnvLong(wname: *u16, var size: u32, out: mut []u8): int {
 export ExePath(out: mut []u8): int {
     var path: [1024]u16 = [0; 1024]
     unsafe "kernel32; path holds 1,024 units in this frame, and p 32,768 units it committed" {
-        got := GetModuleFileNameW(0, raw.DataMut(mut path[..]), 1024)
+        got := GetModuleFileNameW(0, raw.DataMut(mut path), 1024)
         if got == 0 {
             return 0
         }
         if got < 1024 {
-            return ExeNarrow(raw.Data(path[..]), got, out)
+            return ExeNarrow(raw.Data(&path), got, out)
         }
         p := Reserve(65536, 4096)
         if raw.IsNull(p) || !Commit(p, 65536) {

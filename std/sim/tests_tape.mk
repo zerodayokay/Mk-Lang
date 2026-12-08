@@ -220,14 +220,14 @@ test "SIM-Tape-SimExpired a TimedOut-style run recorded over a Sim replays with 
 TapeFire(num: u64): [41]u8 {
     var b: [41]u8 = [0; 41]
     b[0] = OFire
-    PutAt(mut b[..], 1, FireDigest)
-    PutAt(mut b[..], 9, num)
+    PutAt(mut b, 1, FireDigest)
+    PutAt(mut b, 9, num)
     return b
 }
 
 test "SIM-Tape-FireUnknown a logged fire of a scope the replay has not armed diverges the replay, and the call that meets it answers Canceled" (sys: &System) {
     b := TapeFire(7)
-    var rp := Replayer.New(b[..]) else {
+    var rp := Replayer.New(&b) else {
         Assert(false)
         return
     }
@@ -401,7 +401,7 @@ TapeRt(a: &Arena, io: Io, p: str): str from a {
     ts := rt.TermSize(io, 1, mut w)
     s = a.Fmt("{s} isterm={e},{v} termsize={f},{c},{r}", (s, e: u32(it.err), v: it.value, f: u32(ts.err), c: w.a, r: w.b)).Must()
     var tz: [432]u8 = [0; 432]
-    z := rt.TimeZone(io, 0, mut tz[..])
+    z := rt.TimeZone(io, 0, mut tz)
     var sum: u64 = 0
     for i in 0..tz.Len() {
         sum = sum *% 31 +% u64(tz[i])

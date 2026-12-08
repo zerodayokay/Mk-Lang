@@ -727,7 +727,7 @@ P384nDigest(digest: []u8): [6]u64 {
     } else {
         (mut e[48 - digest.Len()..48]).CopyFrom(digest)
     }
-    return P384nReduce(e[..])
+    return P384nReduce(&e)
 }
 
 // P384EcdsaVerify reports whether r and s (48 big-endian bytes each)
@@ -758,10 +758,10 @@ P384EcdsaVerify(q: []u8, digest: []u8, r: []u8, s: []u8): bool {
     u2 := P384nMul(&rs, &w)
     var b1: [48]u8 = [0; 48]
     var b2: [48]u8 = [0; 48]
-    P384nEncode(&u1, mut b1[..])
-    P384nEncode(&u2, mut b2[..])
+    P384nEncode(&u1, mut b1)
+    P384nEncode(&u2, mut b2)
     qa := P384VtAffine(x: qp.x, y: qp.y)
-    rp := P384VtMulAdd(b1[..], &qa, b2[..])
+    rp := P384VtMulAdd(&b1, &qa, &b2)
     return P384VtXIs(&rp, r)
 }
 

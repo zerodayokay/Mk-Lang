@@ -260,7 +260,7 @@ SpinUnlock(w: *raw.Atomic[u32]) {
 // starts at byte 136, so these words are naturally aligned.
 OsArea(op: *Op): *u8 {
     unsafe "op is a live operation" {
-        return raw.Data((*op).os[..])
+        return raw.Data(&(*op).os)
     }
 }
 
@@ -419,18 +419,18 @@ export PollInit(force_epoll: bool): u32 {
 RaiseFdLimit() {
     var lim: [2]u64 = [0; 2]
     var name: [32]u8 = [0; 32]
-    if !CPath("kern.maxfilesperproc", mut name[..]) {
+    if !CPath("kern.maxfilesperproc", mut name) {
         return
     }
     unsafe "lim is a struct rlimit { cur, max }; max is a u32 sysctl value and n its size" {
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut lim[..]))
+        p := raw.PtrCast[u64, u8](raw.DataMut(mut lim))
         if getrlimit(RlimitNofile, p) != 0 {
             return
         }
         var target := lim[1]
         var max: [1]u32 = [0]
         var n: [1]uint = [4]
-        if sysctlbyname(raw.Data(name[..]), raw.PtrCast[u32, u8](raw.DataMut(mut max[..])), raw.DataMut(mut n[..]),
+        if sysctlbyname(raw.Data(&name), raw.PtrCast[u32, u8](raw.DataMut(mut max)), raw.DataMut(mut n),
             raw.Null[u8](), 0) == 0 && n[0] == 4 && max[0] != 0 && target > u64(max[0]) {
             target = u64(max[0])
         }
@@ -487,7 +487,7 @@ UnwatchedArm(d: *u8, fd: uint, arm: bool) {
     }
     var ev: [4]u64 = [0; 4]
     unsafe "ev holds one struct kevent" {
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut ev[..]))
+        p := raw.PtrCast[u64, u8](raw.DataMut(mut ev))
         SetEv(p, 0, u64(fd), FiltTimer, if arm { EvAdd } else { EvDelete }, 0)
         Put64(p, 16, TickMs)
         _ = kevent(Kq(), p, 1, raw.Null[u8](), 0, raw.Null[i64]())
@@ -518,7 +518,7 @@ KqApply(kq: i32, ch: *u8, n: int, rc: *u8): int {
 KqChange(kq: i32, ident: u64, filter: u16, flags: u16, fflags: u32): i64 {
     var ev: [4]u64 = [0; 4]
     unsafe "ev holds one struct kevent" {
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut ev[..]))
+        p := raw.PtrCast[u64, u8](raw.DataMut(mut ev))
         SetEv(p, 0, ident, filter, flags, fflags)
         for {
             r := kevent(kq, p, 1, raw.Null[u8](), 0, raw.Null[i64]())
@@ -618,8 +618,8 @@ KqAdd(fd: uint): bool {
     var rc: [8]u64 = [0; 8]
     var bits: u32 = 0
     unsafe "ch and rc hold two struct kevent records each" {
-        cp := raw.PtrCast[u64, u8](raw.DataMut(mut ch[..]))
-        rp := raw.PtrCast[u64, u8](raw.DataMut(mut rc[..]))
+        cp := raw.PtrCast[u64, u8](raw.DataMut(mut ch))
+        rp := raw.PtrCast[u64, u8](raw.DataMut(mut rc))
         SetEv(cp, 0, u64(fd), FiltRead, EvAdd | EvClear | EvReceipt, 0)
         SetEv(cp, 1, u64(fd), FiltWrite, EvAdd | EvClear | EvReceipt, 0)
         n := KqApply(Kq(), cp, 2, rp)
@@ -670,10 +670,10 @@ KqDel(fd: uint) {
         var ch: [8]u64 = [0; 8]
         var rc: [8]u64 = [0; 8]
         unsafe "ch and rc hold two struct kevent records each" {
-            cp := raw.PtrCast[u64, u8](raw.DataMut(mut ch[..]))
+            cp := raw.PtrCast[u64, u8](raw.DataMut(mut ch))
             SetEv(cp, 0, u64(fd), FiltRead, EvDelete | EvReceipt, 0)
             SetEv(cp, 1, u64(fd), FiltWrite, EvDelete | EvReceipt, 0)
-            _ = KqApply(Kq(), cp, 2, raw.PtrCast[u64, u8](raw.DataMut(mut rc[..])))
+            _ = KqApply(Kq(), cp, 2, raw.PtrCast[u64, u8](raw.DataMut(mut rc)))
         }
     }
     ClearDesc(d, 0)
@@ -1057,7 +1057,7 @@ KqReap(timeout_ns: i64, out: mut []*Op, k: int): int {
     var events: [EventWords]u64 = [0; EventWords]
     var got := 0
     unsafe "events holds EvMax struct kevent records; ts is a struct timespec" {
-        evp := raw.PtrCast[u64, u8](raw.DataMut(mut events[..]))
+        evp := raw.PtrCast[u64, u8](raw.DataMut(mut events))
         var ts: [2]i64 = [0, 0]
         var tsp := raw.Null[i64]()
         if timeout_ns >= 0 {
@@ -1068,7 +1068,7 @@ KqReap(timeout_ns: i64, out: mut []*Op, k: int): int {
                 ts[0] = sec
                 ts[1] = timeout_ns % 1_000_000_000
             }
-            tsp = raw.DataMut(mut ts[..])
+            tsp = raw.DataMut(mut ts)
         }
         r := kevent(Kq(), raw.Null[u8](), 0, evp, EvMax, tsp)
         if r > 0 {
@@ -1078,7 +1078,7 @@ KqReap(timeout_ns: i64, out: mut []*Op, k: int): int {
     var n := TakeDone(out, k)
     for i in 0..got {
         unsafe "the i-th struct kevent the kernel wrote" {
-            e := raw.Offset(raw.PtrCast[u64, u8](raw.Data(events[..])), i * KevBytes)
+            e := raw.Offset(raw.PtrCast[u64, u8](raw.Data(&events)), i * KevBytes)
             ident := Get64(e, 0)
             filter := Get16(e, 8)
             flags := Get16(e, 10)

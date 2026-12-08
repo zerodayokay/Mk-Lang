@@ -307,7 +307,7 @@ test "Seek of a regular file needs the OS once, then moves the position alone" (
     var f := Open(io, p).Must()
     Assert(f.Seek(io, 4, Whence.Start).Must() == 4)
     var b: [2]u8 = [0; 2]
-    Assert(f.Read(io, mut b[..]).Must() == 2 && b[0] == 0x34)
+    Assert(f.Read(io, mut b).Must() == 2 && b[0] == 0x34)
     Assert(f.Seek(io, -1, Whence.Current).Must() == 5)
     Assert(f.Seek(io, -2, Whence.End).Must() == 8)
     f.Close(io).Must()
@@ -322,14 +322,14 @@ test "Open of a directory succeeds on both targets, File.Read of it is IsDirecto
     var f := Open(io, p).Must()
     var b: [16]u8 = [0; 16]
     var got := "ok"
-    _ = f.Read(io, mut b[..]) else e {
+    _ = f.Read(io, mut b) else e {
         got = TfsName(sys.arena, e)
     }
     Assert(got == "IsDirectory")
     var rb: [16]u8 = [0; 16]
-    var r := f.Reader(io, mut rb[..])
+    var r := f.Reader(io, mut rb)
     var failed := false
-    _ = r.Read(mut b[..]) else {
+    _ = r.Read(mut b) else {
         failed = true
     }
     Assert(failed)

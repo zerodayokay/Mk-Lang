@@ -156,7 +156,7 @@ export WriteBacktrace() {
     if btw != 0 {
         unsafe "btw was stored by SetJitUnwindHooks" {
             var jit_walk := raw.Read(raw.PtrCast[u64, fn(mut []uint): int](raw.Of(&btw)))
-            n = jit_walk(mut pcs[..])
+            n = jit_walk(mut pcs)
         }
     }
     if n < 0 && chain && !FramePointers() {
@@ -167,7 +167,7 @@ export WriteBacktrace() {
     // which only exits) leaves it and the report's line written.
     w("backtrace:\n".AsBytes())
     if n < 0 {
-        n = if chain { ChainFrames(mut pcs[..], FramePointer()) } else { sys.UnwindFrames(mut pcs[..]) }
+        n = if chain { ChainFrames(mut pcs, FramePointer()) } else { sys.UnwindFrames(mut pcs) }
     }
     // The frames below the last Significant one are the start of Main or
     // of a task, the same in every program: left out. A walk that filled
@@ -221,7 +221,7 @@ export WriteBacktrace() {
             hex[k] = 120
             hex[k - 1] = 48
             unsafe "hex[k - 1..18] is ASCII" {
-                parts[1] = raw.Str(raw.Offset(raw.Data(hex[..]), k - 1), 19 - k)
+                parts[1] = raw.Str(raw.Offset(raw.Data(&hex), k - 1), 19 - k)
             }
             parts[2] = ""
             parts[4] = "\n"

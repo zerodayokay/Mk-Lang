@@ -23,16 +23,16 @@ FormatTrackerPanic(kind: str, op_idx: int, want: i32, got: i32): never {
     // Format integer fields without heap allocation on a fixed stack buffer.
     var buf: [192]u8 = [0; 192]
     var pos := 0
-    pos = CopyAscii(mut buf[..], pos, "vk layout tracker mismatch (")
-    pos = CopyAscii(mut buf[..], pos, kind)
-    pos = CopyAscii(mut buf[..], pos, ") at opcode ")
-    pos = AppendInt(mut buf[..], pos, op_idx)
-    pos = CopyAscii(mut buf[..], pos, ": want=")
-    pos = AppendInt(mut buf[..], pos, int(want))
-    pos = CopyAscii(mut buf[..], pos, " got=")
-    pos = AppendInt(mut buf[..], pos, int(got))
+    pos = CopyAscii(mut buf, pos, "vk layout tracker mismatch (")
+    pos = CopyAscii(mut buf, pos, kind)
+    pos = CopyAscii(mut buf, pos, ") at opcode ")
+    pos = AppendInt(mut buf, pos, op_idx)
+    pos = CopyAscii(mut buf, pos, ": want=")
+    pos = AppendInt(mut buf, pos, int(want))
+    pos = CopyAscii(mut buf, pos, " got=")
+    pos = AppendInt(mut buf, pos, int(got))
     unsafe "buf lives across Panic" {
-        Panic(raw.Str(raw.Data(buf[..]), pos))
+        Panic(raw.Str(raw.Data(&buf), pos))
     }
 }
 
@@ -384,7 +384,7 @@ EmitVkBarrierBatch(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer, items: []
             )
             icnt += 1
             if icnt == 32 {
-                FlushBarrierBatch(&*st, cmd, imgs[..], icnt, bufs[..], bcnt)
+                FlushBarrierBatch(&*st, cmd, &imgs, icnt, &bufs, bcnt)
                 icnt = 0
                 bcnt = 0
             }
@@ -411,11 +411,11 @@ EmitVkBarrierBatch(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer, items: []
             )
             bcnt += 1
             if bcnt == 32 {
-                FlushBarrierBatch(&*st, cmd, imgs[..], icnt, bufs[..], bcnt)
+                FlushBarrierBatch(&*st, cmd, &imgs, icnt, &bufs, bcnt)
                 icnt = 0
                 bcnt = 0
             }
         }
     }
-    FlushBarrierBatch(&*st, cmd, imgs[..], icnt, bufs[..], bcnt)
+    FlushBarrierBatch(&*st, cmd, &imgs, icnt, &bufs, bcnt)
 }

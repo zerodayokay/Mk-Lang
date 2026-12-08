@@ -57,7 +57,7 @@ Action(sig: uint, handler: u64, flags: u64): bool {
     act[1] = flags | SaRestorer
     unsafe "system call; act is a kernel sigaction" {
         act[2] = u64(raw.Addr(Restorer()))
-        return !IsErr(Syscall(Nrs().rt_sigaction, sig, raw.Addr(raw.Data(act[..])), 0, 8, 0, 0))
+        return !IsErr(Syscall(Nrs().rt_sigaction, sig, raw.Addr(raw.Data(&act)), 0, 8, 0, 0))
     }
 }
 

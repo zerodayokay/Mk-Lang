@@ -110,7 +110,7 @@ const RlimitAs: uint = 9
 export AddressLimited(): bool {
     var lim: [2]u64 = [0; 2]
     unsafe "system call; lim is a struct rlimit64 { cur, max }" {
-        if Syscall(Nrs().prlimit64, 0, RlimitAs, 0, raw.Addr(raw.DataMut(mut lim[..])), 0, 0) != 0 {
+        if Syscall(Nrs().prlimit64, 0, RlimitAs, 0, raw.Addr(raw.DataMut(mut lim)), 0, 0) != 0 {
             return false
         }
     }

@@ -213,7 +213,7 @@ export ProcessThreadCount(): Error!int {
         fail UnsupportedTarget
     }
     var buf: [1024]u8 = [0; 1024]
-    n := plat.LinuxReadProcSelfStat(mut buf[..])
+    n := plat.LinuxReadProcSelfStat(mut buf)
     if n < 0 {
         fail OsFailed(code: -n, op: "read /proc/self/stat")
     }

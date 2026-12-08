@@ -247,7 +247,7 @@ test "every Slice function on []T, [N]T, List and HeapList" (sys: &System) {
     arr.Sort(TlLess)
     l.Sort(TlLess)
     h.Sort(TlLess)
-    Assert(TlSorted(arr[..]) && TlSorted(l.Items()) && TlSorted(h.Items()))
+    Assert(TlSorted(&arr) && TlSorted(l.Items()) && TlSorted(h.Items()))
     arr.Reverse()
     l.Reverse()
     h.Reverse()
@@ -611,12 +611,12 @@ test "HeapList.Extend of bytes, of an empty slice and of a plain struct, mixed w
     for i in 0..70000 {
         big[i] = Cast[u8](i % 251)
     }
-    try b.Extend(a, big[..])
+    try b.Extend(a, &big)
     Assert(b.Len() == 70012 && b[12] == 0 && b[70011] == Cast[u8](69999 % 251))
     var s := HeapList[TlExtendPair].New(a)
     defer s.Free(a)
     ps: [3]TlExtendPair = [TlExtendPair(k: "a", v: 1), TlExtendPair(k: "bc", v: 2), TlExtendPair(k: "", v: 65535)]
-    try s.Extend(a, ps[..])
+    try s.Extend(a, &ps)
     try s.Extend(a, ps[1..3])
     Assert(s.Len() == 5 && s[0].k == "a" && s[3].k == "bc" && s[4].v == 65535)
 }
@@ -631,7 +631,7 @@ test "HeapList.Extend of zero-size elements counts them and copies nothing" (sys
     zs: [1000]TlZ = [TlZ(); 1000]
     try z.Extend(a, zs[0..0])
     Assert(z.Len() == 0)
-    try z.Extend(a, zs[..])
+    try z.Extend(a, &zs)
     try z.Push(a, TlZ())
     try z.Extend(a, zs[0..7])
     Assert(z.Len() == 1008)
@@ -661,7 +661,7 @@ test "HeapList.Extend out of memory on a second growth leaves the list unchanged
     try l.Extend(a, xs[3..4])
     Assert(l.Len() == 4 && raw.Same(raw.Of(&l.Items()[0]), p))
     var failed := false
-    l.Extend(a, xs[..]) else {
+    l.Extend(a, &xs) else {
         failed = true
     }
     Assert(failed)
@@ -734,7 +734,7 @@ test "List.Extend of an empty slice, in place, into a new buffer, and equal to a
     Assert((str.From(b.Items()) else { "" }) == "Hello, world")
     var s := List[TlExtendPair].New(&ar)
     ps: [3]TlExtendPair = [TlExtendPair(k: "a", v: 1), TlExtendPair(k: "bc", v: 2), TlExtendPair(k: "", v: 65535)]
-    try s.Extend(ps[..])
+    try s.Extend(&ps)
     try s.Extend(ps[1..3])
     Assert(s.Len() == 5 && s[0].k == "a" && s[3].k == "bc" && s[4].v == 65535)
 }
@@ -755,7 +755,7 @@ test "List.Extend out of memory leaves the list unchanged" (sys: &System) {
     try l.Extend(xs[0..3])
     p := raw.Of(&l.Items()[0])
     var failed := false
-    l.Extend(xs[..]) else {
+    l.Extend(&xs) else {
         failed = true
     }
     Assert(failed)
@@ -773,7 +773,7 @@ test "List.Extend of zero-size elements counts them" (sys: &System) {
     zs: [1000]TlZ = [TlZ(); 1000]
     try z.Extend(zs[0..0])
     Assert(z.Len() == 0)
-    try z.Extend(zs[..])
+    try z.Extend(&zs)
     try z.Push(TlZ())
     try z.Extend(zs[0..7])
     var n := 0

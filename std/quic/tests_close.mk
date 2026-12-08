@@ -79,12 +79,12 @@ test "RFC 9000 10.3: ResetLimiter 64/sec cap and WriteStatelessReset framing" (s
     // WriteStatelessReset produces strictly shorter packet with token in last 16 bytes.
     tok: [16]u8 = [0xfe; 16]
     var out: [64]u8 = [0; 64]
-    n := WriteStatelessReset(io, mut out[..], &tok, 45)
+    n := WriteStatelessReset(io, mut out, &tok, 45)
     Assert(n >= MinShortPacketLen && n < 45)
     Assert((out[0] & 0xc0) == 0x40)
     for i in 0..16 {
         Assert(out[n - 16 + i] == 0xfe)
     }
     // Too-short trigger packet (< 22) produces no reset.
-    Assert(WriteStatelessReset(io, mut out[..], &tok, 21) == 0)
+    Assert(WriteStatelessReset(io, mut out, &tok, 21) == 0)
 }

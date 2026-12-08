@@ -338,9 +338,9 @@ ZDefSeq(kind: int): [512]u64 {
         }
     }
     var t: [512]u32 = [0; 512]
-    _ = ZBuild(&norm, n, lg, mut t[..])
+    _ = ZBuild(&norm, n, lg, mut t)
     var out: [512]u64 = [0; 512]
-    ZSeqTable(kind, t[..], lg, mut out)
+    ZSeqTable(kind, &t, lg, mut out)
     return out
 }
 
@@ -428,7 +428,7 @@ ZHuff(z: mut ZTabs, src: []u8, off: int, end: int): int {
             return -1
         }
         var t: [64]u32 = [0; 64]
-        if !ZBuild(&norm, 256, lg, mut t[..]) {
+        if !ZBuild(&norm, 256, lg, mut t) {
             return -1
         }
         var b := ZBits(c: 0, used: 0, p: 0, s: 0)
@@ -800,10 +800,10 @@ ZSetTable(kind: int, m: int, src: []u8, i: int, e: int, t: mut [512]u64, lg: mut
             return -1
         }
         var ft: [512]u32 = [0; 512]
-        if !ZBuild(&norm, max_sym + 1, l, mut ft[..]) {
+        if !ZBuild(&norm, max_sym + 1, l, mut ft) {
             return -1
         }
-        ZSeqTable(kind, ft[..], l, t)
+        ZSeqTable(kind, &ft, l, t)
         *lg = l
         return i + k
     }

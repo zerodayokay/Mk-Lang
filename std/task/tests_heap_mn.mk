@@ -119,7 +119,7 @@ test "RT-HeapRemoteFree blocks freed by tasks on other carriers are reused, and 
             }
         }
         unsafe "the array outlives the scope" {
-            base := raw.Addr(raw.Data(addrs[..]))
+            base := raw.Addr(raw.Data(&addrs))
             scope s := sys.io.Scope() {
                 for k in 0..8 {
                     s.go HmFreeAll(sys.io, base, k * 512, k * 512 + 512, &bad)
@@ -224,10 +224,10 @@ test "RT-Heap-XThreadStress concurrent cross-carrier allocators and remote freer
     var segs_wave: [3]int = [0; 3]
     for wave in 0..3 {
         unsafe "stack buffers outlive the scope" {
-            a_base := raw.Addr(raw.Data(addrs[..]))
-            s_base := raw.Addr(raw.Data(sizes[..]))
-            t_base := raw.Addr(raw.Data(tags[..]))
-            st_base := raw.Addr(raw.Data(states[..]))
+            a_base := raw.Addr(raw.Data(&addrs))
+            s_base := raw.Addr(raw.Data(&sizes))
+            t_base := raw.Addr(raw.Data(&tags))
+            st_base := raw.Addr(raw.Data(&states))
             scope s := sys.io.Scope() {
                 for p in 0..XThreadPairs {
                     s.go HmXProducer(sys.io, p, a_base, s_base, t_base, st_base, &bad)

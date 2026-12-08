@@ -273,7 +273,7 @@ SpawnIn(pg: *u8, top: *u8, child: mut core.IoChild, inherit: uint): OsResult {
 PidfdReady(): bool {
     var si: [16]u64 = [0; 16]
     unsafe "system call; si holds a siginfo_t" {
-        r := Syscall(Nrs().waitid, PPidfd, 0x7FFF_FFFF, raw.Addr(raw.DataMut(mut si[..])), WExited | WNoHang, 0, 0)
+        r := Syscall(Nrs().waitid, PPidfd, 0x7FFF_FFFF, raw.Addr(raw.DataMut(mut si)), WExited | WNoHang, 0, 0)
         return r != -22
     }
 }
@@ -346,9 +346,9 @@ ChildMain(rq: *u8) {
         // default, so a write to a closed pipe ends it (Rust's Command).
         for s in 1..65 {
             if s != 9 && s != 19 {
-                r := Syscall(n.rt_sigaction, Trunc[uint](s), 0, raw.Addr(raw.DataMut(mut cur[..])), 8, 0, 0)
+                r := Syscall(n.rt_sigaction, Trunc[uint](s), 0, raw.Addr(raw.DataMut(mut cur)), 8, 0, 0)
                 if r == 0 && (cur[0] > 1 || s == 13) {
-                    _ = Syscall(n.rt_sigaction, Trunc[uint](s), raw.Addr(raw.Data(dfl[..])), 0, 8, 0, 0)
+                    _ = Syscall(n.rt_sigaction, Trunc[uint](s), raw.Addr(raw.Data(&dfl)), 0, 8, 0, 0)
                 }
             }
         }
@@ -370,7 +370,7 @@ ChildMain(rq: *u8) {
         // the replaced pair.
         if FdLimit.max.Load() != 0 {
             var lim: [2]u64 = [FdLimit.cur.Load(), FdLimit.max.Load()]
-            _ = Syscall(n.prlimit64, 0, 7, raw.Addr(raw.Data(lim[..])), 0, 0, 0)
+            _ = Syscall(n.prlimit64, 0, 7, raw.Addr(raw.Data(&lim)), 0, 0, 0)
         }
         var nomask: u64 = 0
         _ = Syscall(n.rt_sigprocmask, SigSetMask, raw.Addr(raw.Of(&nomask)), 0, 8, 0, 0)
@@ -407,7 +407,7 @@ ChildStream(i: int, mode: u32, theirs: mut int, mine: mut int): OsResult {
             return Ok(0)
         }
         var fds: [2]i32 = [0, 0]
-        p := Syscall(Nrs().pipe2, raw.Addr(raw.DataMut(mut fds[..])), OCloExec, 0, 0, 0, 0)
+        p := Syscall(Nrs().pipe2, raw.Addr(raw.DataMut(mut fds)), OCloExec, 0, 0, 0, 0)
         if IsErr(p) {
             return Result(p)
         }
@@ -529,7 +529,7 @@ FindProgram(name: str, cand: *u8, path: []u8): OsResult {
 IsExecutable(c: *u8): bool {
     var b: [32]u64 = [0; 32]
     unsafe "system call; b holds 256 bytes" {
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut b[..]))
+        p := raw.PtrCast[u64, u8](raw.DataMut(mut b))
         r := Syscall(Nrs().statx, AtFdcwd, raw.Addr(c), 0, 0x3, raw.Addr(p), 0)
         if IsErr(r) {
             return false
@@ -549,7 +549,7 @@ ReapChild(h: uint): int {
     var si: [16]u64 = [0; 16]
     unsafe "system call; si holds a siginfo_t (128 bytes)" {
         for {
-            r := Syscall(Nrs().waitid, PPidfd, h, raw.Addr(raw.DataMut(mut si[..])), WExited, 0, 0)
+            r := Syscall(Nrs().waitid, PPidfd, h, raw.Addr(raw.DataMut(mut si)), WExited, 0, 0)
             if r != -4 {
                 return r
             }
@@ -566,14 +566,14 @@ ReapChild(h: uint): int {
 ProcTry(op: *Op): bool {
     var si: [16]u64 = [0; 16]
     unsafe "system call; si holds a siginfo_t: si_code at 8, si_pid at 16, si_status at 24" {
-        p := raw.PtrCast[u64, u8](raw.Data(si[..]))
+        p := raw.PtrCast[u64, u8](raw.Data(&si))
         // op.pos 1: a group leader (child.mk's SpawnEx). It is only peeked
         // at (WNOWAIT), so while its group is killed the unreaped leader
         // still holds the group's id, which no new process can then get;
         // then it is reaped.
         hold := (*op).pos == 1
         for {
-            r := Syscall(Nrs().waitid, PPidfd, (*op).h, raw.Addr(raw.DataMut(mut si[..])),
+            r := Syscall(Nrs().waitid, PPidfd, (*op).h, raw.Addr(raw.DataMut(mut si)),
                 if hold { WExited | WNoHang | WNoWait } else { WExited | WNoHang }, 0, 0)
             if r == -4 {
                 continue
@@ -684,7 +684,7 @@ export Inherited(sp: *u8): OsResult {
 // -2 when it is not a decimal of at most 9 digits.
 InheritValue(sp: *u8): i64 {
     var buf: [24]u8 = [0; 24]
-    n := GetEnvRaw(sp, "MK_INHERIT", mut buf[..])
+    n := GetEnvRaw(sp, "MK_INHERIT", mut buf)
     if n <= 0 {
         return -1
     }
@@ -718,7 +718,7 @@ InheritValue(sp: *u8): i64 {
 export InheritSeal(sp: *u8) {
     v := InheritValue(sp)
     var hs: [64]uint = [0; 64]
-    n := HandlesCheck(sp, v, mut hs[..])
+    n := HandlesCheck(sp, v, mut hs)
     // Edge: written once by start-up's only thread, before any task or
     // carrier exists; HandlesValue's Load comes after.
     Seal.handles.Store(if n == -1 { SealNone } else if n < 0 { SealRefused } else { SealGood })
@@ -781,7 +781,7 @@ export HandlesValue(sp: *u8, out: mut []uint): int {
 // decimals of 3 and above.
 HandlesList(sp: *u8, out: mut []uint): int {
     var buf: [1536]u8 = [0; 1536]
-    n := GetEnvRaw(sp, "MK_HANDLES", mut buf[..])
+    n := GetEnvRaw(sp, "MK_HANDLES", mut buf)
     if n < 0 {
         return -1
     }

@@ -70,7 +70,7 @@ SdTimeWait(io: Io, reuse: bool): i64 {
     Assert(a.err == core.SysErr.None)
     Assert(rt.CloseRuntimeHandle(Trunc[uint](a.value)).err == core.SysErr.None)
     var buf: [8]u8 = [0; 8]
-    e := NativeRecv(io, c, mut buf[..])
+    e := NativeRecv(io, c, mut buf)
     Assert(e.err == core.SysErr.None && e.value == 0)
     Assert(rt.CloseRuntimeHandle(c).err == core.SysErr.None)
     Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)
@@ -143,7 +143,7 @@ test "SD8-Listen-Errors an address the parser refuses is InvalidAddress, and a c
 SdFlood(io: Io, h: uint, out: &raw.Atomic[u32]) {
     var buf: [8192]u8 = [0; 8192]
     for {
-        w := NativeWrite(io, h, buf[..], -1)
+        w := NativeWrite(io, h, &buf, -1)
         if w.err != core.SysErr.None {
             if w.err == core.SysErr.Canceled {
                 out.Store(1)
@@ -202,7 +202,7 @@ test "SD8-Spawn-LendFile a file std.task opened is lent as a child's stdout and 
     Assert(rt.ChildWait(io, h, s.job).value == 0)
     PClose(io, h)
     var b: [64]u8 = [0; 64]
-    n := NativeRead(io, fh, mut b[..], 0)
+    n := NativeRead(io, fh, mut b, 0)
     Assert(n.err == core.SysErr.None && CHas(b[0..Trunc[int](n.value)], "lent-file"))
     PClose(io, fh)
     // The same file opened for reading, lent as stdin: the child reads it
@@ -217,7 +217,7 @@ test "SD8-Spawn-LendFile a file std.task opened is lent as a child's stdout and 
     Assert(c.err == core.SysErr.None)
     PClose(io, ih)
     var out: [64]u8 = [0; 64]
-    m := PRead(io, t.pipes[1], mut out[..])
+    m := PRead(io, t.pipes[1], mut out)
     Assert(CHas(out[0..m], "lent-file"))
     ch := Trunc[uint](c.value)
     Assert(rt.ChildWait(io, ch, t.job).value == 0)
@@ -341,10 +341,10 @@ test "SD8-Spawn-PipeReopen a child's piped streams are pipes it can open again b
     SdWriteAll(io, s.pipes[0], "reopen-in\n".AsBytes())
     PClose(io, s.pipes[0])
     var out: [64]u8 = [0; 64]
-    n := PRead(io, s.pipes[1], mut out[..])
+    n := PRead(io, s.pipes[1], mut out)
     Assert(CHas(out[0..n], "reopen-in"))
     var err: [64]u8 = [0; 64]
-    m := PRead(io, s.pipes[2], mut err[..])
+    m := PRead(io, s.pipes[2], mut err)
     Assert(PWin() || CHas(err[0..m], "reopened-err"))
     h := Trunc[uint](r.value)
     Assert(rt.ChildWait(io, h, s.job).value == 0)
@@ -361,11 +361,11 @@ test "SD8-Spawn-PipeReopen a child's piped streams are pipes it can open again b
     var line: [1024]u8 = [120; 1024]
     line[1023] = 10
     for _ in 0..300 {
-        SdWriteAll(io, t.pipes[0], line[..])
+        SdWriteAll(io, t.pipes[0], &line)
     }
     PClose(io, t.pipes[0])
     var count: [64]u8 = [0; 64]
-    k := PRead(io, t.pipes[1], mut count[..])
+    k := PRead(io, t.pipes[1], mut count)
     Assert(if PWin() { k == 0 } else { CHas(count[0..k], "307200") })
     ch := Trunc[uint](c.value)
     want: i64 = if PWin() { 1 } else { 0 }
@@ -421,12 +421,12 @@ test "SD8-Pty-EndAfterWait a pseudo-terminal read after its only child was waite
     var p := core.IoPty(read: 0, write: 0, term: 0)
     Assert(rt.PtyOpen(io, 80, 24, mut p).err == core.SysErr.None)
     var b: [8192]u8 = [0; 8192]
-    (n, end) := SdPtyRun(io, &p, "echo pty-end", "echo pty-end", mut b[..])
+    (n, end) := SdPtyRun(io, &p, "echo pty-end", "echo pty-end", mut b)
     Assert(end && CHas(b[0..n], "pty-end"))
     Assert(rt.PtyResize(io, &p, 100, 30).err == core.SysErr.None)
     Assert(rt.PtyResize(io, &p, 0, 30).err == core.SysErr.Other)
     // Windows opens a new pseudo-console behind the Pty for this child.
-    second := SdPtyRun(io, &p, "echo pty-again", "stty size; echo pty-again", mut b[..])
+    second := SdPtyRun(io, &p, "echo pty-again", "stty size; echo pty-again", mut b)
     Assert(second.end && CHas(b[0..second.n], "pty-again"))
     if !PWin() {
         Assert(CHas(b[0..second.n], "30 100"))
@@ -441,7 +441,7 @@ test "SD8-Pty-EndAfterWait a pseudo-terminal read after its only child was waite
 SdCutFlood(io: Io, h: uint, sent: mut i64) {
     var piece: [5000]u8 = [120; 5000]
     for {
-        w := NativeWrite(io, h, piece[..], -1)
+        w := NativeWrite(io, h, &piece, -1)
         *sent += w.value
         if w.err != core.SysErr.None {
             return
@@ -466,7 +466,7 @@ test "SD8-Spawn-PipeCut a write to a child's stdin pipe cut by a deadline leaves
     }
     PClose(io, s.pipes[0])
     var out: [64]u8 = [0; 64]
-    n := PRead(io, s.pipes[1], mut out[..])
+    n := PRead(io, s.pipes[1], mut out)
     var counted: i64 = 0
     for b in out[0..n] {
         if b >= 48 && b <= 57 {
@@ -581,7 +581,7 @@ SdListCount(io: Io, d: uint): int {
     var name: [512]u8 = [0; 512]
     var st := core.IoStat(kind: 0, size: 0, modified: 0)
     for {
-        r := NativeReadDir(io, d, mut name[..], mut st)
+        r := NativeReadDir(io, d, mut name, mut st)
         if r.err != core.SysErr.None {
             return -1
         }

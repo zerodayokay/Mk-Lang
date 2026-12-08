@@ -132,7 +132,7 @@ SettleLine(m: &Mutex[Line], io: Io): ReadError!void {
     var buf: [512]u8 = [0; 512]
     var total := 0
     for total < SettleMax {
-        k := try LineFill(m, io, mut buf[..])
+        k := try LineFill(m, io, mut buf)
         if k == 0 {
             return
         }
@@ -469,7 +469,7 @@ LineTake(l: mut Line, io: Io, dst: mut []u8): Error!int {
 LineFillBuf(l: mut Line, io: Io): Error!void {
     l.s = 0
     l.e = 0
-    n := try LineConnReadFrom(&l.slot, &l.conn, mut l.fresh, io, mut l.rb[..])
+    n := try LineConnReadFrom(&l.slot, &l.conn, mut l.fresh, io, mut l.rb)
     if n == 0 {
         fail BadRequest(offset: l.ck.off)
     }

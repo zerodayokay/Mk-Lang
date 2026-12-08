@@ -240,9 +240,9 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
         var vis := mem.Zeroed[vulkan.VkPipelineVertexInputStateCreateInfo]()
         vis.s_type = vulkan.VkStructureTypePipelineVertexInputStateCreateInfo
         vis.vertex_binding_description_count = Cast[u32](j.vb_cnt)
-        vis.p_vertex_binding_descriptions = if j.vb_cnt > 0 { raw.Data(vbs[..]) } else { raw.Null[vulkan.VkVertexInputBindingDescription]() }
+        vis.p_vertex_binding_descriptions = if j.vb_cnt > 0 { raw.Data(&vbs) } else { raw.Null[vulkan.VkVertexInputBindingDescription]() }
         vis.vertex_attribute_description_count = Cast[u32](j.va_cnt)
-        vis.p_vertex_attribute_descriptions = if j.va_cnt > 0 { raw.Data(vas[..]) } else { raw.Null[vulkan.VkVertexInputAttributeDescription]() }
+        vis.p_vertex_attribute_descriptions = if j.va_cnt > 0 { raw.Data(&vas) } else { raw.Null[vulkan.VkVertexInputAttributeDescription]() }
 
         var ias := mem.Zeroed[vulkan.VkPipelineInputAssemblyStateCreateInfo]()
         ias.s_type = vulkan.VkStructureTypePipelineInputAssemblyStateCreateInfo
@@ -315,7 +315,7 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
         var cbs := mem.Zeroed[vulkan.VkPipelineColorBlendStateCreateInfo]()
         cbs.s_type = vulkan.VkStructureTypePipelineColorBlendStateCreateInfo
         cbs.attachment_count = Cast[u32](j.tgt_cnt)
-        cbs.p_attachments = if j.tgt_cnt > 0 { raw.Data(cbas[..]) } else { raw.Null[vulkan.VkPipelineColorBlendAttachmentState]() }
+        cbs.p_attachments = if j.tgt_cnt > 0 { raw.Data(&cbas) } else { raw.Null[vulkan.VkPipelineColorBlendAttachmentState]() }
 
         var dyn_states: [4]vulkan.VkDynamicState = [
             vulkan.VkDynamicStateViewport,
@@ -326,12 +326,12 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
         var dyns := mem.Zeroed[vulkan.VkPipelineDynamicStateCreateInfo]()
         dyns.s_type = vulkan.VkStructureTypePipelineDynamicStateCreateInfo
         dyns.dynamic_state_count = 4
-        dyns.p_dynamic_states = raw.Data(dyn_states[..])
+        dyns.p_dynamic_states = raw.Data(&dyn_states)
 
         var ren := mem.Zeroed[vulkan.VkPipelineRenderingCreateInfo]()
         ren.s_type = vulkan.VkStructureTypePipelineRenderingCreateInfo
         ren.color_attachment_count = Cast[u32](j.tgt_cnt)
-        ren.p_color_attachment_formats = if j.tgt_cnt > 0 { raw.Data(j.tgt_fmts[..]) } else { raw.Null[i32]() }
+        ren.p_color_attachment_formats = if j.tgt_cnt > 0 { raw.Data(&j.tgt_fmts) } else { raw.Null[i32]() }
         if j.has_depth {
             ren.depth_attachment_format = j.depth_vk_fmt
             if j.has_stencil {
@@ -343,7 +343,7 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
         gpci.s_type = vulkan.VkStructureTypeGraphicsPipelineCreateInfo
         gpci.p_next = raw.PtrCast[vulkan.VkPipelineRenderingCreateInfo, void](raw.Of(&ren))
         gpci.stage_count = scnt
-        gpci.p_stages = raw.Data(stages[..])
+        gpci.p_stages = raw.Data(&stages)
         gpci.p_vertex_input_state = raw.Of(&vis)
         gpci.p_input_assembly_state = raw.Of(&ias)
         gpci.p_viewport_state = raw.Of(&vps)

@@ -54,8 +54,8 @@ ReOpenAny(h: uint): OsResult {
     var granted: u32 = 0
     unsafe "ntdll; the name is a NUL-terminated constant; info and ret are this frame's" {
         var name: [16]u16 = [0; 16]
-        _ = Wide("ntdll.dll", mut name[..])
-        m := GetModuleHandleW(raw.Data(name[..]))
+        _ = Wide("ntdll.dll", mut name)
+        m := GetModuleHandleW(raw.Data(&name))
         p := if m != 0 { GetProcAddress(m, raw.StrData("NtQueryObject\u{0}")) } else { raw.Null[u8]() }
         if raw.IsNull(p) {
             return FailWith(core.SysErr.Other)
@@ -66,7 +66,7 @@ ReOpenAny(h: uint): OsResult {
         // counts and reserved words, 56 bytes.
         var info: [14]u32 = [0; 14]
         var ret: u32 = 0
-        if f(h, ObjectBasicInformation, raw.PtrCast[u32, u8](raw.DataMut(mut info[..])), 56, raw.OfMut(mut ret)) != 0 {
+        if f(h, ObjectBasicInformation, raw.PtrCast[u32, u8](raw.DataMut(mut info)), 56, raw.OfMut(mut ret)) != 0 {
             return FailWith(core.SysErr.Other)
         }
         granted = info[1]
@@ -648,9 +648,9 @@ export TryReap(h: uint): bool {
 // a Windows before 10 1809.
 ConPty(name: str): *u8 {
     var k32: [16]u16 = [0; 16]
-    _ = Wide("kernel32.dll", mut k32[..])
+    _ = Wide("kernel32.dll", mut k32)
     unsafe "kernel32; name is a NUL-terminated constant" {
-        m := GetModuleHandleW(raw.Data(k32[..]))
+        m := GetModuleHandleW(raw.Data(&k32))
         if m == 0 {
             return raw.Null[u8]()
         }
@@ -762,15 +762,15 @@ export PtyClose(hpc: uint) {
 export TermOpen(): OsResult {
     var cin: [8]u16 = [0; 8]
     var cout: [8]u16 = [0; 8]
-    _ = Wide("CONIN$", mut cin[..])
-    _ = Wide("CONOUT$", mut cout[..])
+    _ = Wide("CONIN$", mut cin)
+    _ = Wide("CONOUT$", mut cout)
     unsafe "kernel32; the names are NUL-terminated" {
-        i := CreateFileW(raw.Data(cin[..]), GenericRead | GenericWrite, ShareReadWrite, raw.Null[u8](), OpenExisting, 0,
+        i := CreateFileW(raw.Data(&cin), GenericRead | GenericWrite, ShareReadWrite, raw.Null[u8](), OpenExisting, 0,
             0)
         if i == InvalidHandle {
             return NoConsole()
         }
-        o := CreateFileW(raw.Data(cout[..]), GenericRead | GenericWrite, ShareReadWrite, raw.Null[u8](), OpenExisting,
+        o := CreateFileW(raw.Data(&cout), GenericRead | GenericWrite, ShareReadWrite, raw.Null[u8](), OpenExisting,
             0, 0)
         if o == InvalidHandle {
             r := NoConsole()

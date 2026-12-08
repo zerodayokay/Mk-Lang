@@ -86,7 +86,7 @@ Start(entry: fn(*u8), arg: *u8, stack: int, joinable: bool): OsResult {
     var rec := ThreadRec(entry: entry, arg: arg, tid: raw.Atomic[u32].New(0))
     var attr: [8]u64 = [0; 8]
     unsafe "attr is a pthread_attr_t of 64 bytes; rec stays in this frame until the thread publishes its id" {
-        a := raw.PtrCast[u64, u8](raw.DataMut(mut attr[..]))
+        a := raw.PtrCast[u64, u8](raw.DataMut(mut attr))
         if pthread_attr_init(a) != 0 {
             return Fail(12)
         }
@@ -187,7 +187,7 @@ AltStackInit(): uint {
     ss[0] = u64(raw.Addr(p))
     ss[1] = u64(AltStackBytes)
     unsafe "ss is a stack_t: ss_sp, ss_size, ss_flags" {
-        if Commit(p, AltStackBytes) && sigaltstack(raw.PtrCast[u64, u8](raw.Data(ss[..])), raw.Null[u8]()) == 0 {
+        if Commit(p, AltStackBytes) && sigaltstack(raw.PtrCast[u64, u8](raw.Data(&ss)), raw.Null[u8]()) == 0 {
             return raw.Addr(p)
         }
     }
@@ -210,7 +210,7 @@ AltStackFree(alt: uint) {
     var ss: [3]u64 = [0; 3]
     ss[2] = SsDisable
     unsafe "ss is a stack_t: ss_sp, ss_size, ss_flags" {
-        if sigaltstack(raw.PtrCast[u64, u8](raw.Data(ss[..])), raw.Null[u8]()) != 0 {
+        if sigaltstack(raw.PtrCast[u64, u8](raw.Data(&ss)), raw.Null[u8]()) != 0 {
             return
         }
         Release(raw.FromAddr[u8](alt), AltStackBytes)

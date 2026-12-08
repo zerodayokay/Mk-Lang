@@ -161,7 +161,7 @@ test "RFC 6455 5.7's frames from a raw peer: a masked Hello to a server, a fragm
     onerr sv.Abandon()
     onerr peer.Abandon()
     masked: [11]u8 = [0x81, 0x85, 0x37, 0xFA, 0x21, 0x3D, 0x7F, 0x9F, 0x4D, 0x51, 0x58]
-    try peer.WriteAll(io, masked[..])
+    try peer.WriteAll(io, &masked)
     m := try sv.Recv(sys.arena, io)
     Assert(m.kind == Kind.Text && SameBytes(m.data, "Hello".AsBytes()))
     sv.Abandon()
@@ -175,7 +175,7 @@ test "RFC 6455 5.7's frames from a raw peer: a masked Hello to a server, a fragm
     m2 := try cl.Recv(sys.arena, io)
     Assert(m2.kind == Kind.Text && SameBytes(m2.data, "Hello".AsBytes()))
     var pong: [11]u8 = [0; 11]
-    try ReadN(&p2, io, mut pong[..], 11)
+    try ReadN(&p2, io, mut pong, 11)
     Assert(pong[0] == 0x8A && pong[1] == 0x85)
     key: [4]u8 = [pong[2], pong[3], pong[4], pong[5]]
     _ = Mask(mut pong[6..], key, 0)
@@ -200,12 +200,12 @@ Violation(sys: &System, seed: u64, client: bool, bad: []u8, o: &Options): Error!
         // The Close frame names the code: masked from a client.
         var f: [8]u8 = [0; 8]
         n := if client { 8 } else { 4 }
-        try ReadN(&peer, io, mut f[..], n)
+        try ReadN(&peer, io, mut f, n)
         Assert(f[0] == 0x88)
         var body: [2]u8 = [f[n - 2], f[n - 1]]
         if client {
             key: [4]u8 = [f[2], f[3], f[4], f[5]]
-            _ = Mask(mut body[..], key, 0)
+            _ = Mask(mut body, key, 0)
         }
         Assert(int((u16(body[0]) << 8) | u16(body[1])) == code)
     }
@@ -235,16 +235,16 @@ test "Each violation fails the connection with its Close status, and every later
     // a close body of one byte, and one with status 1005
     short_close: [7]u8 = [0x88, 0x81, 0, 0, 0, 0, 3]
     bad_status: [8]u8 = [0x88, 0x82, 0, 0, 0, 0, 0x03, 0xED]
-    Assert(try Violation(sys, 3, false, rsv[..], &o) == 1002)
-    Assert(try Violation(sys, 4, false, unmasked[..], &o) == 1002)
-    Assert(try Violation(sys, 5, true, masked_to_client[..], &o) == 1002)
-    Assert(try Violation(sys, 6, false, big_ping[..], &o) == 1002)
-    Assert(try Violation(sys, 7, false, frag_close[..], &o) == 1002)
-    Assert(try Violation(sys, 8, false, lone_continue[..], &o) == 1002)
-    Assert(try Violation(sys, 9, false, restart[..], &o) == 1002)
-    Assert(try Violation(sys, 10, false, bad_text[..], &o) == 1007)
-    Assert(try Violation(sys, 11, false, short_close[..], &o) == 1002)
-    Assert(try Violation(sys, 12, false, bad_status[..], &o) == 1002)
+    Assert(try Violation(sys, 3, false, &rsv, &o) == 1002)
+    Assert(try Violation(sys, 4, false, &unmasked, &o) == 1002)
+    Assert(try Violation(sys, 5, true, &masked_to_client, &o) == 1002)
+    Assert(try Violation(sys, 6, false, &big_ping, &o) == 1002)
+    Assert(try Violation(sys, 7, false, &frag_close, &o) == 1002)
+    Assert(try Violation(sys, 8, false, &lone_continue, &o) == 1002)
+    Assert(try Violation(sys, 9, false, &restart, &o) == 1002)
+    Assert(try Violation(sys, 10, false, &bad_text, &o) == 1007)
+    Assert(try Violation(sys, 11, false, &short_close, &o) == 1002)
+    Assert(try Violation(sys, 12, false, &bad_status, &o) == 1002)
 }
 
 test "Send refuses text that is not UTF-8 and Ping and Close refuse what a control frame cannot hold, each sending nothing" (sys: &System) {
@@ -256,7 +256,7 @@ test "Send refuses text that is not UTF-8 and Ping and Close refuse what a contr
     onerr cl.Abandon()
     onerr sv.Abandon()
     bad: [2]u8 = [0xC0, 0x80]
-    cl.Send(io, Kind.Text, bad[..]) else e {
+    cl.Send(io, Kind.Text, &bad) else e {
         Assert(CodeOf(e) == 1007)
     }
     big := try Filled(sys.arena, 126)
@@ -264,9 +264,9 @@ test "Send refuses text that is not UTF-8 and Ping and Close refuse what a contr
         Assert(CodeOf(e) == 1)
     }
     // The connection still works.
-    try cl.Send(io, Kind.Binary, bad[..])
+    try cl.Send(io, Kind.Binary, &bad)
     m := try sv.Recv(sys.arena, io)
-    Assert(SameBytes(m.data, bad[..]))
+    Assert(SameBytes(m.data, &bad))
     sv.Abandon()
     cl.Abandon()
     reason := try LongReason(sys.arena)
@@ -307,10 +307,10 @@ test "A peer's Close is answered with the same status and reported as PeerClosed
     onerr sv.Abandon()
     onerr peer.Abandon()
     close: [10]u8 = [0x88, 0x84, 0, 0, 0, 0, 0x03, 0xE9, 0x68, 0x69]
-    try peer.WriteAll(io, close[..])
+    try peer.WriteAll(io, &close)
     Assert(RecvCode(&sv, sys.arena, io) == 1001)
     var echo: [4]u8 = [0; 4]
-    try ReadN(&peer, io, mut echo[..], 4)
+    try ReadN(&peer, io, mut echo, 4)
     Assert(echo[0] == 0x88 && echo[1] == 0x02 && echo[2] == 0x03 && echo[3] == 0xE9)
     Assert(RecvCode(&sv, sys.arena, io) == 1001)
     try sv.Close(io, 1000, "")
@@ -424,7 +424,7 @@ test "Recv is repeatable: cancelled at every point of a masked message, one fram
                 end := if p == parts - 1 { size } else { at + step }
                 op: u8 = if p == 0 { OpBinary } else { OpContinue }
                 var hd: [14]u8 = [0; 14]
-                hn := PutHead(mut hd[..], op, end - at, true, key)
+                hn := PutHead(mut hd, op, end - at, true, key)
                 if p != parts - 1 {
                     hd[0] = hd[0] & 0x7F
                 }
@@ -506,19 +506,19 @@ test "pings beyond pending_pongs while another task holds the write lock fail th
     text: [7]u8 = [0x81, 0x81, 0, 0, 0, 0, 0x41]
     hv := sv.box.Ref()
     try hv.wl.Acquire(io, 1)
-    try peer.WriteAll(io, ping[..])
-    try peer.WriteAll(io, text[..])
+    try peer.WriteAll(io, &ping)
+    try peer.WriteAll(io, &text)
     m := try sv.Recv(sys.arena, io)
     Assert(SameBytes(m.data, "A".AsBytes()))
     hv.wl.Release(1)
     // The next writer sends the owed pong first.
     try sv.Send(io, Kind.Text, "B".AsBytes())
     var got: [5]u8 = [0; 5]
-    try ReadN(&peer, io, mut got[..], 5)
+    try ReadN(&peer, io, mut got, 5)
     Assert(got[0] == 0x8A && got[1] == 0 && got[2] == 0x81 && got[3] == 1 && got[4] == 0x42)
     try hv.wl.Acquire(io, 1)
     for _ in 0..3 {
-        try peer.WriteAll(io, ping[..])
+        try peer.WriteAll(io, &ping)
     }
     Assert(RecvCode(&sv, sys.arena, io) == 1008)
     hv.wl.Release(1)
@@ -617,14 +617,14 @@ RawServer(l: &net.Listener, io: Io, reply: str) {
         }
     }
     var acc: [28]u8 = [0; 28]
-    AcceptOf(key[..], mut acc)
+    AcceptOf(&key, mut acc)
     c.WriteAll(io, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ".AsBytes()) else {}
-    c.WriteAll(io, acc[..]) else {}
+    c.WriteAll(io, &acc) else {}
     frame: [8]u8 = [0x0D, 0x0A, 0x0D, 0x0A, 0x81, 0x02, 0x68, 0x69]
-    c.WriteAll(io, frame[..]) else {}
+    c.WriteAll(io, &frame) else {}
     // Wait for the client's close.
     var tail: [64]u8 = [0; 64]
-    _ = c.Read(io, mut tail[..]) else { 0 }
+    _ = c.Read(io, mut tail) else { 0 }
     c.Abandon()
 }
 
@@ -750,7 +750,7 @@ SilentServer(l: &net.Listener, io: Io) {
     c := st.Conn()
     var buf: [2048]u8 = [0; 2048]
     for {
-        k := c.Read(io, mut buf[..]) else {
+        k := c.Read(io, mut buf) else {
             break
         }
         if k == 0 {
@@ -838,7 +838,7 @@ SplitRecv(sys: &System, n: int, ends: []int): Error!int {
     io := sm.Io()
     o := DefaultOptions
     var hd: [14]u8 = [0; 14]
-    hn := PutHead(mut hd[..], OpBinary, n, false, [0, 0, 0, 0])
+    hn := PutHead(mut hd, OpBinary, n, false, [0, 0, 0, 0])
     frame := try sys.arena.Slice[u8](hn + n)
     (mut frame[0..hn]).CopyFrom(hd[0..hn])
     for i in 0..n {
@@ -873,13 +873,13 @@ test "A one-frame message past 64 KiB arrives whole however its bytes are split:
     // takes whole while the 64 KiB reservation has room for less.
     for cut in [63712, 65160, 65545, 65000, 57355] {
         ends: [3]int = [1010, cut, 70010]
-        Assert(try SplitRecv(sys, 70000, ends[..]) == 70000)
+        Assert(try SplitRecv(sys, 70000, &ends) == 70000)
     }
     // 200,000 bytes: after the reservation grows the room is past the
     // direct-read size, while the read-ahead still holds bytes.
     for cut in [63712, 65160, 65545] {
         ends: [4]int = [1010, cut, 70010, 200010]
-        Assert(try SplitRecv(sys, 200000, ends[..]) == 200000)
+        Assert(try SplitRecv(sys, 200000, &ends) == 200000)
     }
     // Pieces of 7,000 bytes: Fill and direct reads alternate.
     var many: [29]int = [0; 29]
@@ -887,7 +887,7 @@ test "A one-frame message past 64 KiB arrives whole however its bytes are split:
         many[i] = 10 + 7000 * (i + 1)
     }
     many[28] = 200010
-    Assert(try SplitRecv(sys, 200000, many[..]) == 200000)
+    Assert(try SplitRecv(sys, 200000, &many) == 200000)
 }
 
 test "Conn.PongCount increments for every Pong frame processed by Recv" (sys: &System) {
@@ -901,7 +901,7 @@ test "Conn.PongCount increments for every Pong frame processed by Recv" (sys: &S
     Assert(cl.PongCount() == 0)
     // Two unmasked server Pong frames ("p1" and empty) followed by "ok" text.
     frames: [10]u8 = [0x8A, 0x02, 0x70, 0x31, 0x8A, 0x00, 0x81, 0x02, 0x6F, 0x6B]
-    try peer.WriteAll(io, frames[..])
+    try peer.WriteAll(io, &frames)
     m := try cl.Recv(sys.arena, io)
     Assert(m.kind == Kind.Text)
     text := str.From(m.data) else { "" }

@@ -375,7 +375,7 @@ NodeFuzz(sys: &System, data: []u8) {
     js.Push(tail) else { Panic("out of memory") }
     js.Push("}]") else { Panic("out of memory") }
     args := ["node", "-e", NodeOracleJs]
-    r := proc.Run(a, sys.io, args[..], js.Done().AsBytes(), 1 << 16) else {
+    r := proc.Run(a, sys.io, &args, js.Done().AsBytes(), 1 << 16) else {
         return
     }
     if r.code != 0 {

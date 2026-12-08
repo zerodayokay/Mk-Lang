@@ -384,7 +384,7 @@ ChildStream(i: int, mode: u32, sa: *u8, name: *u16, theirs: mut uint, mine: mut 
         }
         if mode == core.IoStdNull {
             var nul: [4]u16 = [78, 85, 76, 0]
-            h := CreateFileW(raw.Data(nul[..]), GenericRead | GenericWrite, ShareAll, sa, OpenExisting, 0, 0)
+            h := CreateFileW(raw.Data(&nul), GenericRead | GenericWrite, ShareAll, sa, OpenExisting, 0, 0)
             if h == InvalidHandle {
                 return LastError()
             }
@@ -451,8 +451,8 @@ export PipeRoom(h: uint): int {
         var a := Pipes.query.Load()
         if a == 0 {
             var name: [16]u16 = [0; 16]
-            _ = Wide("ntdll.dll", mut name[..])
-            m := GetModuleHandleW(raw.Data(name[..]))
+            _ = Wide("ntdll.dll", mut name)
+            m := GetModuleHandleW(raw.Data(&name))
             p := if m != 0 { GetProcAddress(m, raw.StrData("NtQueryInformationFile\u{0}")) } else { raw.Null[u8]() }
             a = 1
             if !raw.IsNull(p) {
@@ -467,7 +467,7 @@ export PipeRoom(h: uint): int {
         f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, *u8, u32, u32): i32](raw.Of(&a)))
         var iosb: [2]u64 = [0; 2]
         var info: [10]u32 = [0; 10]
-        st := f(h, raw.PtrCast[u64, u8](raw.Data(iosb[..])), raw.PtrCast[u32, u8](raw.Data(info[..])), 40,
+        st := f(h, raw.PtrCast[u64, u8](raw.Data(&iosb)), raw.PtrCast[u32, u8](raw.Data(&info)), 40,
             FilePipeLocalInformation)
         return if st != 0 { -1 } else { int(info[7]) }
     }
@@ -725,14 +725,14 @@ FindProgram(name: str, app: *u16, path: *u16): OsResult {
             return Ok(0)
         }
         var pname: [8]u16 = [80, 65, 84, 72, 0, 0, 0, 0]
-        got := GetEnvironmentVariableW(raw.Data(pname[..]), path, Trunc[u32](MaxCmdUnits))
+        got := GetEnvironmentVariableW(raw.Data(&pname), path, Trunc[u32](MaxCmdUnits))
         if got == 0 || int(got) >= MaxCmdUnits {
             return Fail(2)
         }
         // The name, copied out of app before SearchPathW writes app.
         var small: [260]u16 = [0; 260]
         var big := raw.Null[u8]()
-        var src := raw.DataMut(mut small[..])
+        var src := raw.DataMut(mut small)
         if n > 260 {
             big = Reserve(PageRound(n * 2), 4096)
             if raw.IsNull(big) || !Commit(big, PageRound(n * 2)) {
@@ -743,7 +743,7 @@ FindProgram(name: str, app: *u16, path: *u16): OsResult {
         }
         raw.Copy(src, app, n)
         var ext: [5]u16 = [46, 101, 120, 101, 0]
-        found := SearchPathW(path, src, raw.Data(ext[..]), Trunc[u32](MaxCmdUnits), app, raw.Null[u8]())
+        found := SearchPathW(path, src, raw.Data(&ext), Trunc[u32](MaxCmdUnits), app, raw.Null[u8]())
         e := GetLastError()
         if !raw.IsNull(big) {
             FreeMap(big, PageRound(n * 2))
@@ -892,9 +892,9 @@ export Inherited(sp: *u8): OsResult {
     }
     v := Trunc[u64](iv)
     var name: [16]u16 = [0; 16]
-    _ = Wide("MK_INHERIT", mut name[..])
+    _ = Wide("MK_INHERIT", mut name)
     unsafe "kernel32; name is NUL-terminated in this frame" {
-        _ = SetEnvironmentVariableW(raw.Data(name[..]), raw.Null[u16]())
+        _ = SetEnvironmentVariableW(raw.Data(&name), raw.Null[u16]())
         h := Trunc[uint](v)
         if h == 0 || HandleKind(h) != 4 {
             return FailWith(core.SysErr.Other)
@@ -908,7 +908,7 @@ export Inherited(sp: *u8): OsResult {
 // set, -2 when it is not a decimal of at most 18 digits.
 InheritValue(sp: *u8): i64 {
     var buf: [24]u8 = [0; 24]
-    n := GetEnvRaw(sp, "MK_INHERIT", mut buf[..])
+    n := GetEnvRaw(sp, "MK_INHERIT", mut buf)
     if n <= 0 {
         return -1
     }
@@ -939,7 +939,7 @@ InheritValue(sp: *u8): i64 {
 export InheritSeal(sp: *u8) {
     v := InheritValue(sp)
     var hs: [64]uint = [0; 64]
-    n := HandlesCheck(v, mut hs[..])
+    n := HandlesCheck(v, mut hs)
     // Edge: written once by start-up's only thread, before any task or
     // carrier exists; HandlesValue's Load comes after.
     Seal.handles.Store(if n == -1 { SealNone } else if n < 0 { SealRefused } else { SealGood })
@@ -1045,7 +1045,7 @@ HandlesCheck(inherit: i64, out: mut []uint): int {
 HandlesList(out: mut []uint): int {
     var buf: [1536]u8 = [0; 1536]
     // GetEnvRaw reads the process's block; its sp is unused here.
-    n := GetEnvRaw(raw.Null[u8](), "MK_HANDLES", mut buf[..])
+    n := GetEnvRaw(raw.Null[u8](), "MK_HANDLES", mut buf)
     if n < 0 {
         return -1
     }

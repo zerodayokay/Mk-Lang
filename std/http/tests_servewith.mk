@@ -248,7 +248,7 @@ SwByteClient(io: Io, port: str, k: int): int {
     }
     for _ in 0..k / SwBytes {
         if ok {
-            c.WriteAll(io, buf[..]) else {
+            c.WriteAll(io, &buf) else {
                 ok = false
             }
         }
@@ -340,7 +340,7 @@ SwStallClient(io: Io, port: str): int {
     }
     var b: [64]u8 = [0; 64]
     for {
-        k := c.Read(io, mut b[..]) else {
+        k := c.Read(io, mut b) else {
             c.Close()
             return -2
         }
@@ -406,7 +406,7 @@ SwCheckEphemeralGet(h: &Heap, io: Io, port: int): bool {
     u_s := ar.Fmt("http://127.0.0.1:{port}/ok", (port)) else { return false }
     pu := url.Parse(&ar, u_s, none) else { return false }
     var no_hs: [0]Header = []
-    req := ClientRequest(method: "GET", url: &pu, headers: no_hs[..], body: "".AsBytes())
+    req := ClientRequest(method: "GET", url: &pu, headers: &no_hs, body: "".AsBytes())
     var c := Client.New(h, DefaultClientLimits)
     defer c.Close()
     rep := c.Fetch(&ar, io, &req) else { return false }

@@ -77,7 +77,7 @@ export Sink.Log[A: Fields[Format] + Plain](&self, io: Io, level: Level, const f:
     var w := c.Writer()
     try w.Str(Name(level))
     try Print(mut w, f, args)
-    n := Finish(mut buf[..], c.Bytes().Len(), c.Dropped())
+    n := Finish(mut buf, c.Bytes().Len(), c.Dropped())
     e := self.emit
     try e(self, io, buf[..n])
 }

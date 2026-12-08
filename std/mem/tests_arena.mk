@@ -97,7 +97,7 @@ test "Arena.NewIn refuses an allocator that refuses the first chunk" {
 
 test "Arena.NewIn refuses a Fixed smaller than the first chunk" {
     var small: [4000]u8 = [0; 4000]
-    f := Fixed.New(mut small[..])
+    f := Fixed.New(mut small)
     var a := Arena.NewIn(f.Alloc()) else {
         return
     }

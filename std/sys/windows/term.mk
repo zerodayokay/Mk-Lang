@@ -99,7 +99,7 @@ export TermVt(h: uint): bool {
         if mode & OutputVt != 0 {
             return true
         }
-        if GetConsoleScreenBufferInfo(h, raw.PtrCast[u64, u8](raw.DataMut(mut info[..]))) == 0 {
+        if GetConsoleScreenBufferInfo(h, raw.PtrCast[u64, u8](raw.DataMut(mut info))) == 0 {
             return false
         }
         return SetConsoleMode(h, mode | OutputVt) != 0
@@ -131,7 +131,7 @@ export TermVtOn(kind: u32, out: uint): u64 {
         if mode & OutputVt != 0 {
             return 0
         }
-        if GetConsoleScreenBufferInfo(out, raw.PtrCast[u64, u8](raw.DataMut(mut info[..]))) == 0 {
+        if GetConsoleScreenBufferInfo(out, raw.PtrCast[u64, u8](raw.DataMut(mut info))) == 0 {
             return 0
         }
         if SetConsoleMode(out, mode | OutputVt) == 0 {

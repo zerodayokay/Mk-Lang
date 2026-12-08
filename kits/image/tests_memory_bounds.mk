@@ -25,13 +25,13 @@ const MbSlack: int = 4 * MbMiB
 MbGif(a: &Arena, cw: int, ch: int, frames: int, bad_tail: bool): OutOfMemory![]u8 from a {
     var b := List[u8].New(a)
     head: [13]u8 = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0x80, 0, 0]
-    try b.Extend(head[..])
+    try b.Extend(&head)
     b[6] = Trunc[u8](cw & 0xFF)
     b[7] = Trunc[u8](cw >> 8)
     b[8] = Trunc[u8](ch & 0xFF)
     b[9] = Trunc[u8](ch >> 8)
     gct: [6]u8 = [0, 0, 0, 255, 0, 0]
-    try b.Extend(gct[..])
+    try b.Extend(&gct)
     // Codes clear(4), 1, eoi(5) at 3 bits, LSB first: 0x14C.
     frame: [16]u8 = [0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0x00, 0x02, 0x02, 0x4C, 0x01, 0x00, 0x00]
     for i in 0..frames {
@@ -123,10 +123,10 @@ MbVp8l(a: &Arena, w: int, h: int, header: bool, groups: int, green: int): OutOfM
     sig: [1]u8 = [0x2F]
     empty: [1]u8 = [0x01]
     if header {
-        return try MbPack(a, sig[..], bits.Done()[..])
+        return try MbPack(a, &sig, bits.Done()[..])
     }
     // An ALPH payload: flags byte 0x01 (VP8L compression, no filter).
-    return try MbPack(a, empty[..], bits.Done()[..])
+    return try MbPack(a, &empty, bits.Done()[..])
 }
 
 MbLe32(b: mut List[u8], v: int): OutOfMemory!void {
@@ -143,11 +143,11 @@ MbWebpAlph(a: &Arena, alph: []u8): OutOfMemory![]u8 from a {
     riff: [4]u8 = [0x52, 0x49, 0x46, 0x46]
     webp: [4]u8 = [0x57, 0x45, 0x42, 0x50]
     alph_tag: [4]u8 = [0x41, 0x4C, 0x50, 0x48]
-    try b.Extend(riff[..])
+    try b.Extend(&riff)
     try MbLe32(mut b, 0)
-    try b.Extend(webp[..])
+    try b.Extend(&webp)
     try b.Extend(VecWebpAlph[12..30])
-    try b.Extend(alph_tag[..])
+    try b.Extend(&alph_tag)
     try MbLe32(mut b, alph.Len())
     try b.Extend(alph)
     if (alph.Len() & 1) != 0 {
@@ -308,7 +308,7 @@ test "VP8L prefix codes must satisfy the Kraft equality" (sys: &System) {
     incomplete_a: [2]int = [1, 2]
     incomplete_b: [3]int = [2, 2, 2]
     incomplete_c: [3]int = [1, 15, 0]
-    bad: [5][]int = [over_a[..], over_b[..], incomplete_a[..], incomplete_b[..], incomplete_c[..]]
+    bad: [5][]int = [&over_a, &over_b, &incomplete_a, &incomplete_b, &incomplete_c]
     for lens in bad {
         var invalid := false
         _ = BuildVp8lTree(a, lens) else err {
@@ -318,7 +318,7 @@ test "VP8L prefix codes must satisfy the Kraft equality" (sys: &System) {
     }
     var over_dup := false
     over_d: [5]int = [1, 1, 0, 2, 0]
-    _ = BuildVp8lTree(a, over_d[..]) else err {
+    _ = BuildVp8lTree(a, &over_d) else err {
         over_dup = IsErrInvalid(err)
     }
     Assert(over_dup)
@@ -332,7 +332,7 @@ test "VP8L prefix codes must satisfy the Kraft equality" (sys: &System) {
         deep[i] = i + 1
     }
     deep[15] = 15
-    good: [4][]int = [two[..], three[..], four[..], deep[..]]
+    good: [4][]int = [&two, &three, &four, &deep]
     leaves: [4]int = [2, 3, 4, 16]
     for i, lens in good {
         t := BuildVp8lTree(a, lens).Must()
@@ -341,19 +341,19 @@ test "VP8L prefix codes must satisfy the Kraft equality" (sys: &System) {
     // Zero or one used symbol is a single-symbol code.
     unused: [3]int = [0, 0, 0]
     one: [3]int = [0, 7, 0]
-    Assert(BuildVp8lTree(a, unused[..]).Must().is_single)
-    single := BuildVp8lTree(a, one[..]).Must()
+    Assert(BuildVp8lTree(a, &unused).Must().is_single)
+    single := BuildVp8lTree(a, &one).Must()
     Assert(single.is_single && single.single_sym == 1)
 
     // The deep code decodes symbol 15 from fifteen 1 bits and 14 from
     // fourteen 1 bits then a 0.
-    deep_t := BuildVp8lTree(a, deep[..]).Must()
+    deep_t := BuildVp8lTree(a, &deep).Must()
     var bits := List[u8].New(a)
     MbPut(mut bits, 0x7FFF, 15).Must()
     MbPut(mut bits, 0x3FFF, 15).Must()
     MbPut(mut bits, 0, 1).Must()
     empty: [0]u8 = []
-    stream := MbPack(a, empty[..], bits.Done()[..]).Must()
+    stream := MbPack(a, &empty, bits.Done()[..]).Must()
     var r := NewVp8lBits(stream)
     Assert(deep_t.ReadSym(mut r).Must() == 15)
     Assert(deep_t.ReadSym(mut r).Must() == 14)
@@ -379,13 +379,13 @@ MbNormalCode(a: &Arena, lens: []int): OutOfMemory![]u8 from a {
         try MbPut(mut bits, l - 1, 1)
     }
     empty: [0]u8 = []
-    return try MbPack(a, empty[..], bits.Done()[..])
+    return try MbPack(a, &empty, bits.Done()[..])
 }
 
 test "VP8L normal prefix codes from the stream are Kraft-checked" (sys: &System) {
     a := sys.arena
     over: [3]int = [1, 1, 1]
-    data := MbNormalCode(a, over[..]).Must()
+    data := MbNormalCode(a, &over).Must()
     var r := NewVp8lBits(data)
     var invalid := false
     _ = ReadPrefixCode(a, mut r, 256) else err {
@@ -394,7 +394,7 @@ test "VP8L normal prefix codes from the stream are Kraft-checked" (sys: &System)
     Assert(invalid)
 
     short: [3]int = [1, 2, 1]
-    sdata := MbNormalCode(a, short[..]).Must()
+    sdata := MbNormalCode(a, &short).Must()
     var sr := NewVp8lBits(sdata)
     var s_invalid := false
     _ = ReadPrefixCode(a, mut sr, 256) else err {
@@ -403,7 +403,7 @@ test "VP8L normal prefix codes from the stream are Kraft-checked" (sys: &System)
     Assert(s_invalid)
 
     ok: [3]int = [1, 2, 2]
-    odata := MbNormalCode(a, ok[..]).Must()
+    odata := MbNormalCode(a, &ok).Must()
     var or := NewVp8lBits(odata)
     t := ReadPrefixCode(a, mut or, 256).Must()
     Assert(!t.is_single && t.left.Len() == 2)

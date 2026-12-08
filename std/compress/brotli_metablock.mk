@@ -513,7 +513,7 @@ BPrepareCopy(s: mut BState, push_dist: bool): ReadError!void {
     if tid > 120 {
         fail BSetErr(s, BBCorrupt)
     }
-    xlen := BrApplyTransform(BrDictWord(s.clen, idx), tid, mut s.xform_buf[..])
+    xlen := BrApplyTransform(BrDictWord(s.clen, idx), tid, mut s.xform_buf)
     if xlen > s.mlen - s.mb_written {
         fail BSetErr(s, BBCorrupt)
     }

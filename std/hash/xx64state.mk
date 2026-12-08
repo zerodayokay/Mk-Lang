@@ -47,7 +47,7 @@ export Xx64State.Bytes(mut self, data: []u8) {
             return
         }
         t := self.tail
-        self.Stripe(t[..], 0)
+        self.Stripe(&t, 0)
         self.tn = 0
     }
     for n - i >= 32 {

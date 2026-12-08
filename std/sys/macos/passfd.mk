@@ -83,15 +83,15 @@ export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
     var v: [2]u64 = [0; 2]
     var ctl: [34]u64 = [0; 34]
     unsafe "m, v and ctl are this frame's; data is the caller's for the call" {
-        c := raw.PtrCast[u64, u8](raw.DataMut(mut ctl[..]))
+        c := raw.PtrCast[u64, u8](raw.DataMut(mut ctl))
         UxPut32(c, 0, Trunc[u32](PassCmsgBytes + 4 * n))
         UxPut32(c, 4, PassSolSocket)
         UxPut32(c, 8, PassScmRights)
         for i, x in fds {
             UxPut32(c, PassCmsgBytes + 4 * i, Trunc[u32](x))
         }
-        mp := raw.PtrCast[u64, u8](raw.DataMut(mut m[..]))
-        PassMsg(mp, raw.PtrCast[u64, u8](raw.DataMut(mut v[..])), raw.Data(data), data.Len(), c,
+        mp := raw.PtrCast[u64, u8](raw.DataMut(mut m))
+        PassMsg(mp, raw.PtrCast[u64, u8](raw.DataMut(mut v)), raw.Data(data), data.Len(), c,
             PassCmsgBytes + 4 * n)
         for {
             r := sendmsg(Trunc[i32](fd), mp, PassMsgDontWait)
@@ -129,7 +129,7 @@ export UnixSendFds(fd: uint, data: []u8, fds: []uint): OsResult {
 RecvClosingFds(fd: i32, p: *u8, n: uint, m: *u8, v: *u8): int {
     var ctl: [34]u64 = [0; 34]
     unsafe "ctl is this frame's; m, v and p are the caller's for the call" {
-        c := raw.PtrCast[u64, u8](raw.DataMut(mut ctl[..]))
+        c := raw.PtrCast[u64, u8](raw.DataMut(mut ctl))
         PassMsg(m, v, p, Trunc[int](n), c, PassCtlBytes)
         r := recvmsg(fd, m, 0)
         if r < 0 {
@@ -171,9 +171,9 @@ export UnixRecvFds(fd: uint, buf: mut []u8, fds: mut []uint): OsResult {
     var v: [2]u64 = [0; 2]
     var ctl: [34]u64 = [0; 34]
     unsafe "m, v and ctl are this frame's; buf is the caller's for the call" {
-        c := raw.PtrCast[u64, u8](raw.DataMut(mut ctl[..]))
-        mp := raw.PtrCast[u64, u8](raw.DataMut(mut m[..]))
-        PassMsg(mp, raw.PtrCast[u64, u8](raw.DataMut(mut v[..])), raw.DataMut(buf), buf.Len(), c,
+        c := raw.PtrCast[u64, u8](raw.DataMut(mut ctl))
+        mp := raw.PtrCast[u64, u8](raw.DataMut(mut m))
+        PassMsg(mp, raw.PtrCast[u64, u8](raw.DataMut(mut v)), raw.DataMut(buf), buf.Len(), c,
             PassCtlBytes)
         var r := 0
         for {
@@ -246,15 +246,15 @@ export PassKind(fd: uint): OsResult {
     var sa: [16]u64 = [0; 16]
     var n: [1]u32 = [4]
     unsafe "getsockopt and getsockname write into ty, acc, sa and n, this frame's, of the sizes n gives" {
-        if getsockopt(h, UxSolSocket, PassSoType, raw.PtrCast[i32, u8](raw.DataMut(mut ty[..])), raw.DataMut(mut n[..])) != 0 {
+        if getsockopt(h, UxSolSocket, PassSoType, raw.PtrCast[i32, u8](raw.DataMut(mut ty)), raw.DataMut(mut n)) != 0 {
             return SockFail(Errno())
         }
         if ty[0] != UxSockStream {
             return Ok(3)
         }
         n[0] = 128
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut sa[..]))
-        if getsockname(h, p, raw.DataMut(mut n[..])) != 0 {
+        p := raw.PtrCast[u64, u8](raw.DataMut(mut sa))
+        if getsockname(h, p, raw.DataMut(mut n)) != 0 {
             return SockFail(Errno())
         }
         // sa_len at 0, sa_family at 1, and for IPv4 and IPv6 the port at 2
@@ -262,7 +262,7 @@ export PassKind(fd: uint): OsResult {
         family: u8 = raw.Read(raw.Offset(p, 1))
         n[0] = 4
         var listening := false
-        if getsockopt(h, UxSolSocket, PassSoAcceptConn, raw.PtrCast[i32, u8](raw.DataMut(mut acc[..])), raw.DataMut(mut n[..])) == 0 {
+        if getsockopt(h, UxSolSocket, PassSoAcceptConn, raw.PtrCast[i32, u8](raw.DataMut(mut acc)), raw.DataMut(mut n)) == 0 {
             listening = acc[0] != 0
         } else {
             e := Errno()
@@ -304,7 +304,7 @@ export PassKind(fd: uint): OsResult {
 PassListening(h: i32, family: u8): i64 {
     var info: [256]u64 = [0; 256]
     unsafe "proc_pidfdinfo writes at most the 2,048 bytes of info, this frame's" {
-        b := raw.PtrCast[u64, u8](raw.DataMut(mut info[..]))
+        b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
         r := proc_pidfdinfo(getpid(), h, PassFdSocketInfo, b, 2048)
         if r <= 0 {
             e := Errno()
@@ -357,7 +357,7 @@ const PassSealRefused: u32 = 3
 // allocates nothing.
 PassHandlesSeal(sp: *u8, inherit: i64) {
     var hs: [64]uint = [0; 64]
-    n := PassHandlesCheck(sp, inherit, mut hs[..])
+    n := PassHandlesCheck(sp, inherit, mut hs)
     // Edge: written once by start-up's only thread, before any task or
     // carrier exists; HandlesValue's Load comes after.
     PassSeal.handles.Store(if n == -1 { PassSealNone } else if n < 0 { PassSealRefused } else { PassSealGood })
@@ -401,7 +401,7 @@ export HandlesValue(sp: *u8, out: mut []uint): int {
 // set, -2 when it is not a decimal of at most 9 digits.
 PassInheritValue(sp: *u8): i64 {
     var buf: [24]u8 = [0; 24]
-    n := GetEnvRaw(sp, "MK_INHERIT", mut buf[..])
+    n := GetEnvRaw(sp, "MK_INHERIT", mut buf)
     if n <= 0 {
         return -1
     }
@@ -424,7 +424,7 @@ PassInheritValue(sp: *u8): i64 {
 // out.Len() decimals of 3 and above.
 PassHandlesList(sp: *u8, out: mut []uint): int {
     var buf: [1536]u8 = [0; 1536]
-    n := GetEnvRaw(sp, "MK_HANDLES", mut buf[..])
+    n := GetEnvRaw(sp, "MK_HANDLES", mut buf)
     if n < 0 {
         return -1
     }

@@ -61,13 +61,13 @@ export EcSecret.Generate(io: Io, curve: Curve): Canceled|Error!EcSecret {
     }
     var b: [32]u8 = [0; 32]
     for true {
-        try Random(io, mut b[..])
-        if EcP256Valid(b[..]) {
+        try Random(io, mut b)
+        if EcP256Valid(&b) {
             break
         }
     }
     s := EcSecret(curve: Curve.P256, d: b)
-    Wipe(mut b[..])
+    Wipe(mut b)
     return s
 }
 
@@ -101,7 +101,7 @@ export EcSecret.Public(&self, out: mut []u8): Error!int {
     if out.Len() < 65 {
         fail BadLength
     }
-    p := P256PtBaseMul(self.d[..])
+    p := P256PtBaseMul(&self.d)
     if !P256PtBytes(&p, mut out[0..65]) {
         // d is in [1, n - 1] by construction, so d G is never the identity.
         fail BadKey
@@ -113,7 +113,7 @@ export EcSecret.Public(&self, out: mut []u8): Error!int {
 /// memory; the secret is then unusable (BadKey). Cannot fail. O(1);
 /// allocates nothing.
 export EcSecret.Wipe(mut self) {
-    Wipe(mut self.d[..])
+    Wipe(mut self.d)
 }
 
 /// Writes the ECDH shared secret of secret and the peer's public key (an
@@ -143,16 +143,16 @@ export EcdhShared(curve: Curve, secret: &EcSecret, peer: []u8, out: mut []u8): E
     q := P256PtFromBytes(peer) else {
         fail BadKey
     }
-    if !EcP256Valid(secret.d[..]) {
+    if !EcP256Valid(&secret.d) {
         fail BadKey
     }
-    p := P256PtMul(&q, secret.d[..])
+    p := P256PtMul(&q, &secret.d)
     var x: [32]u8 = [0; 32]
-    if !P256PtXBytes(&p, mut x[..]) {
+    if !P256PtXBytes(&p, mut x) {
         // A point of prime order times a scalar in [1, n - 1] is never the
         // identity.
         fail BadKey
     }
-    (mut out[..]).CopyFrom(x[..])
-    Wipe(mut x[..])
+    (mut out[..]).CopyFrom(&x)
+    Wipe(mut x)
 }

@@ -195,8 +195,8 @@ HkWork(io: Io, turn: &raw.Atomic[u32], me: u32, rounds: int, udp: bool) {
         Assert(NativeStat(io, ".", mut st).err == core.SysErr.None)
         if udp {
             buf[0] = Trunc[u8](k)
-            Assert(NativeSendTo(io, h, buf[..], to).err == core.SysErr.None)
-            r := NativeRecvFrom(io, h, mut buf[..], mut from)
+            Assert(NativeSendTo(io, h, &buf, to).err == core.SysErr.None)
+            r := NativeRecvFrom(io, h, mut buf, mut from)
             Assert(r.err == core.SysErr.None && r.value == 8 && buf[0] == Trunc[u8](k))
         }
     }
@@ -228,7 +228,7 @@ test "RT-Os-Hooks-Pair: enter and leave alternate on each task of a hooked scope
     var mem: [256]u64 = [0; 256]
     Hk.suspend.Store(0)
     for _ in 0..4 {
-        HkReset(mut mem[..])
+        HkReset(mut mem)
         turns: [4]raw.Atomic[u32] = [raw.Atomic[u32].New(0), raw.Atomic[u32].New(0), raw.Atomic[u32].New(0),
             raw.Atomic[u32].New(0)]
         scope s := io.Scope() {
@@ -248,7 +248,7 @@ test "RT-Os-Hooks-Pair: enter and leave alternate on each task of a hooked scope
         Assert(Hk.notes.Load() == 1)
     }
     // A native scope calls no hook: its tasks never reach HkFind.
-    HkReset(mut mem[..])
+    HkReset(mut mem)
     turn := raw.Atomic[u32].New(0)
     scope s := sys.io.Scope() {
         s.go HkWork(sys.io, &turn, 0, 20, true)
@@ -262,7 +262,7 @@ test "RT-Os-Hooks-Pair: enter and leave alternate on each task of a hooked scope
 test "RT-Os-Hooks-Nested: an enter that suspends calls no hook, and still alternates" (sys: &System) {
     io := HkIo()
     var mem: [256]u64 = [0; 256]
-    HkReset(mut mem[..])
+    HkReset(mut mem)
     Hk.suspend.Store(1)
     turns: [3]raw.Atomic[u32] = [raw.Atomic[u32].New(0), raw.Atomic[u32].New(0), raw.Atomic[u32].New(0)]
     scope s := io.Scope() {
@@ -291,7 +291,7 @@ test "RT-Os-Hooks-Cancel: a scope cancelled while its tasks wait in their hooks 
     io := HkIo()
     var mem: [256]u64 = [0; 256]
     for round in 0..8 {
-        HkReset(mut mem[..])
+        HkReset(mut mem)
         // Odd rounds: the cancel finds most tasks inside enter's own
         // sleep (suspend 1), whose Canceled answer enter ignores.
         Hk.suspend.Store(Trunc[u32](round % 2))
@@ -324,7 +324,7 @@ HkExact(io: Io, rounds: int) {
 test "RT-Os-Hooks-Count: each leaf call is one leave and one enter, plus the first enter and the last leave" (sys: &System) {
     io := HkIo()
     var mem: [256]u64 = [0; 256]
-    HkReset(mut mem[..])
+    HkReset(mut mem)
     scope s := io.Scope() {
         for k in 0..5 {
             s.go HkExact(io, 10 * (k + 1))

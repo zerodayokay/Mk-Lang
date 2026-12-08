@@ -69,7 +69,7 @@ SimTrReuseBody(io: Io, h: &Heap) {
         for _ in 0..24 {
             cli := net.Dial(io, "127.0.0.1:8123").Must()
             var got: [2]u8 = [0; 2]
-            SimTrReadExact(io, &cli, mut got[..]).Must()
+            SimTrReadExact(io, &cli, mut got).Must()
             Assert(got[0] == b'o' && got[1] == b'k')
             cli.Close()
         }
@@ -113,12 +113,12 @@ SimTrWriteVSuite(io: Io, a: &Arena, use_conn: bool) {
     parts: [5][]u8 = ["".AsBytes(), "hello".AsBytes(), " ".AsBytes(), "sim-vec".AsBytes(), "".AsBytes()]
     wrote := raw.Atomic[int].New(-1)
     scope s := io.Scope() {
-        s.go SimTrAcceptWriteV(io, &l, parts[..], use_conn, &wrote)
+        s.go SimTrAcceptWriteV(io, &l, &parts, use_conn, &wrote)
         cli := net.Dial(io, addr).Must()
         defer cli.Close()
         var got: [13]u8 = [0; 13]
-        SimTrReadExact(io, &cli, mut got[..]).Must()
-        Assert(SimTrBytesEq(got[..], "hello sim-vec".AsBytes()))
+        SimTrReadExact(io, &cli, mut got).Must()
+        Assert(SimTrBytesEq(&got, "hello sim-vec".AsBytes()))
     }
     Assert(wrote.Load() == 13)
 
@@ -132,12 +132,12 @@ SimTrWriteVSuite(io: Io, a: &Arena, use_conn: bool) {
     }
     wrote2 := raw.Atomic[int].New(-1)
     scope s2 := io.Scope() {
-        s2.go SimTrAcceptWriteV(io, &l, many[..], use_conn, &wrote2)
+        s2.go SimTrAcceptWriteV(io, &l, &many, use_conn, &wrote2)
         cli := net.Dial(io, addr).Must()
         defer cli.Close()
         var got: [1536]u8 = [0; 1536]
-        SimTrReadExact(io, &cli, mut got[..]).Must()
-        Assert(SimTrBytesEq(got[..], src[..]))
+        SimTrReadExact(io, &cli, mut got).Must()
+        Assert(SimTrBytesEq(&got, &src))
     }
     Assert(wrote2.Load() == 1536)
 }

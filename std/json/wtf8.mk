@@ -94,7 +94,7 @@ export WriteWtf8(w: mut Writer, s: wtf8.Wtf8): WriteError!void {
         }
         if b[i] == 0xED {
             var u := SurrogateEscape(b, i)
-            try w.Bytes(u[..])
+            try w.Bytes(&u)
             start = i +% 3
         } else {
             try WriteEscape(w, b[i])
@@ -553,7 +553,7 @@ PutWtf8(o: mut Out, w: mut Writer, s: wtf8.Wtf8): WriteError!void {
         }
         if b[i] == 0xED {
             var u := SurrogateEscape(b, i)
-            try PutRaw(o, w, u[..])
+            try PutRaw(o, w, &u)
             start = i +% 3
         } else {
             try PutEscape(o, w, b[i])

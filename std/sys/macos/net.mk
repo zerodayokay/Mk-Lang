@@ -53,13 +53,13 @@ export SocketConnectUdp(h: uint, a: &SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
-        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
     }
     unsafe "sa is the encoded address" {
-        if connect(Trunc[i32](h), raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[u32](n)) == -1 {
+        if connect(Trunc[i32](h), raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             return ConnectFail(Errno())
         }
     }
@@ -77,9 +77,9 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
         for {
             sa_len[0] = 32
             r := recvfrom(Trunc[i32](h), buf, Trunc[uint](n), 0x80,
-                raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])), raw.DataMut(mut sa_len[..]))
+                raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.DataMut(mut sa_len))
             if r >= 0 {
-                if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(sa[..])), from) {
+                if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), from) {
                     *from = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
                 }
                 return Ok(i64(r))
@@ -103,13 +103,13 @@ export SocketBind(h: uint, a: &SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
-        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
     }
     unsafe "sa is the encoded address" {
-        if bind(Trunc[i32](h), raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[u32](n)) == -1 {
+        if bind(Trunc[i32](h), raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             return SockFail(Errno())
         }
     }
@@ -144,7 +144,7 @@ SocketMake(family: u16, kind: i32, async: bool): OsResult {
         // the default.
         if family == Inet6 {
             var zero: [1]u32 = [0]
-            if setsockopt(s, IpProtoIpv6, Ipv6V6Only, raw.PtrCast[u32, u8](raw.Data(zero[..])), 4) == -1 {
+            if setsockopt(s, IpProtoIpv6, Ipv6V6Only, raw.PtrCast[u32, u8](raw.Data(&zero)), 4) == -1 {
                 e6 := Errno()
                 _ = lc.CloseFd(s)
                 return SockFail(e6)
@@ -181,7 +181,7 @@ export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_po
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
-        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
@@ -190,13 +190,13 @@ export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_po
     s := Trunc[i32](h)
     var one: [1]u32 = [1]
     unsafe "sa is the encoded address; one is a 4-byte option value" {
-        if reuse && setsockopt(s, SolSocket, SoReuseAddr, raw.PtrCast[u32, u8](raw.Data(one[..])), 4) == -1 {
+        if reuse && setsockopt(s, SolSocket, SoReuseAddr, raw.PtrCast[u32, u8](raw.Data(&one)), 4) == -1 {
             return SockFail(Errno())
         }
-        if reuse_port && setsockopt(s, SolSocket, SoReusePort, raw.PtrCast[u32, u8](raw.Data(one[..])), 4) == -1 {
+        if reuse_port && setsockopt(s, SolSocket, SoReusePort, raw.PtrCast[u32, u8](raw.Data(&one)), 4) == -1 {
             return SockFail(Errno())
         }
-        if bind(s, raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[u32](n)) == -1 {
+        if bind(s, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             return SockFail(Errno())
         }
         if listen(s, b) == -1 {
@@ -212,10 +212,10 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n: [1]u32 = [32]
     unsafe "sa holds 32 bytes" {
-        if getsockname(Trunc[i32](h), raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])), raw.DataMut(mut n[..])) == -1 {
+        if getsockname(Trunc[i32](h), raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.DataMut(mut n)) == -1 {
             return SockFail(Errno())
         }
-        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(sa[..])), a) {
+        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {
             return FailWith(core.SysErr.InvalidAddress)
         }
     }
@@ -274,7 +274,7 @@ export SocketShutdown(h: uint, how: u32): OsResult {
         }
         var sa: [16]u64 = [0; 16]
         var n: [1]u32 = [128]
-        if getpeername(s, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])), raw.DataMut(mut n[..])) == -1 {
+        if getpeername(s, raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.DataMut(mut n)) == -1 {
             return SockFail(e)
         }
     }

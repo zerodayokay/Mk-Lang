@@ -206,7 +206,7 @@ ReplayBeginRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkC
         ri.render_area = vulkan.VkRect2D(offset: vulkan.VkOffset2D(x: 0, y: 0), extent: vulkan.VkExtent2D(width: w, height: h))
         ri.layer_count = 1
         ri.color_attachment_count = Cast[u32](color_cnt)
-        ri.p_color_attachments = if color_cnt > 0 { raw.Data(color_atts[..]) } else { raw.Null[vulkan.VkRenderingAttachmentInfo]() }
+        ri.p_color_attachments = if color_cnt > 0 { raw.Data(&color_atts) } else { raw.Null[vulkan.VkRenderingAttachmentInfo]() }
         if has_depth {
             ri.p_depth_attachment = raw.Of(&depth_att)
             if has_stencil {
@@ -313,7 +313,7 @@ ReplayStreamChunks(
                         bp := if rs.cur_pipe_is_compute { vulkan.VkPipelineBindPointCompute } else { vulkan.VkPipelineBindPointGraphics }
                         vkl := HandleFrom[vulkan.VkPipelineLayoutT](st.pipe_layouts[Cast[int](rs.cur_layout_id)].vk_layout)
                         var dset := HandleFrom[vulkan.VkDescriptorSetT](bg.vk_set)
-                        st.dev_d.vk_cmd_bind_descriptor_sets.Must()(cmd, bp, vkl, gi, 1, raw.Of(&dset), Cast[u32](dc), if dc > 0 { raw.Data(dyns[..]) } else { raw.Null[u32]() })
+                        st.dev_d.vk_cmd_bind_descriptor_sets.Must()(cmd, bp, vkl, gi, 1, raw.Of(&dset), Cast[u32](dc), if dc > 0 { raw.Data(&dyns) } else { raw.Null[u32]() })
                     }
                     OpSetVertexBuffers {
                         slot := Cast[u32](UnpackOpFlags(w0))
@@ -354,7 +354,7 @@ ReplayStreamChunks(
                             f32.FromBits(UnpackLo32(words[wi + 2])),
                             f32.FromBits(UnpackHi32(words[wi + 2])),
                         ]
-                        st.dev_d.vk_cmd_set_blend_constants.Must()(cmd, raw.Data(bc[..]))
+                        st.dev_d.vk_cmd_set_blend_constants.Must()(cmd, raw.Data(&bc))
                     }
                     OpSetStencilRef {
                         sref := UnpackOpArg(w0)
@@ -517,7 +517,7 @@ ReplayStreamChunks(
                                     }
                                     var li := mem.Zeroed[vulkan.VkDebugUtilsLabelExt]()
                                     li.s_type = vulkan.VkStructureTypeDebugUtilsLabelExt
-                                    li.p_label_name = raw.Data(lbuf[..])
+                                    li.p_label_name = raw.Data(&lbuf)
                                     bfn(cmd, raw.Of(&li))
                                 }
                                 none {}

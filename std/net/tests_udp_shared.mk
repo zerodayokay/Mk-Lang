@@ -9,7 +9,7 @@ TuShareRecvTask(d: &SharedDatagram, io: Io, count: int, out_sum: &raw.Atomic[i64
     var buf: [64]u8 = [0; 64]
     var sum: i64 = 0
     for _ in 0..count {
-        (n, peer: _) := d.Recv(io, mut buf[..]) else {
+        (n, peer: _) := d.Recv(io, mut buf) else {
             return
         }
         if n > 0 {
@@ -22,7 +22,7 @@ TuShareRecvTask(d: &SharedDatagram, io: Io, count: int, out_sum: &raw.Atomic[i64
 TuShareSendTask(d: &SharedDatagram, io: Io, to: Addr, count: int) {
     for i in 0..count {
         var b: [4]u8 = [Trunc[u8](i + 1), 0xAB, 0, 1]
-        d.Send(io, b[..], some(to)) else {
+        d.Send(io, &b, some(to)) else {
             return
         }
     }
@@ -59,7 +59,7 @@ test "Datagram.LocalAddr, Connect, SetBuffers and connected SharedDatagram.Send(
     var p0: [2]u8 = [7, 8]
     var uc := 0
     var none_addr: ?Addr = none
-    su.Send(io, p0[..], none_addr) else e {
+    su.Send(io, &p0, none_addr) else e {
         uc = TuCode(e)
     }
     Assert(uc == 2)
@@ -67,18 +67,18 @@ test "Datagram.LocalAddr, Connect, SetBuffers and connected SharedDatagram.Send(
     try a.Connect(io, b.LocalAddr())
     var decoy: [2]u8 = [99, 99]
     var reply: [2]u8 = [42, 43]
-    try c.Send(io, decoy[..], a.LocalAddr())
-    try b.Send(io, reply[..], a.LocalAddr())
+    try c.Send(io, &decoy, a.LocalAddr())
+    try b.Send(io, &reply, a.LocalAddr())
     var rbuf: [16]u8 = [0; 16]
-    (n: an, peer: apeer) := try a.Recv(io, mut rbuf[..])
+    (n: an, peer: apeer) := try a.Recv(io, mut rbuf)
     ba := b.LocalAddr()
     Assert(an == 2 && rbuf[0] == 42 && TuSame(&apeer, &ba))
 
     // Connect + Share: Send(none) reaches b.
     sa := a.Share()
     defer sa.Close()
-    try sa.Send(io, p0[..], none_addr)
-    (n: bn, peer: bpeer) := try b.Recv(io, mut rbuf[..])
+    try sa.Send(io, &p0, none_addr)
+    (n: bn, peer: bpeer) := try b.Recv(io, mut rbuf)
     Assert(bn == 2 && rbuf[0] == 7 && rbuf[1] == 8 && TuSame(&bpeer, &la))
 }
 
@@ -97,14 +97,14 @@ test "Datagram.Share: SharedDatagram TryRecv, SendBatch and concurrent Send + Re
 
     // TryRecv on empty queue returns none without blocking.
     var buf: [8]u8 = [0; 8]
-    Assert((try sd.TryRecv(io, mut buf[..])).IsNone())
+    Assert((try sd.TryRecv(io, mut buf)).IsNone())
 
     // Queue empty (0-byte) datagram and oversized (truncated) datagram.
     var empty: [0]u8 = []
-    try srv.Send(io, empty[..], la)
+    try srv.Send(io, &empty, la)
     var got0 := false
     for _ in 0..500 {
-        if r := try sd.TryRecv(io, mut buf[..]) {
+        if r := try sd.TryRecv(io, mut buf) {
             (n: n0, peer: p0) := r
             sa := srv.LocalAddr()
             Assert(n0 == 0 && TuSame(&p0, &sa))
@@ -116,10 +116,10 @@ test "Datagram.Share: SharedDatagram TryRecv, SendBatch and concurrent Send + Re
     Assert(got0)
 
     var big: [16]u8 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-    try srv.Send(io, big[..], la)
+    try srv.Send(io, &big, la)
     var got_big := false
     for _ in 0..500 {
-        if r := try sd.TryRecv(io, mut buf[..]) {
+        if r := try sd.TryRecv(io, mut buf) {
             (n: n1, peer: _) := r
             Assert(n1 == 8 && buf[0] == 1 && buf[7] == 8)
             got_big = true
@@ -131,13 +131,13 @@ test "Datagram.Share: SharedDatagram TryRecv, SendBatch and concurrent Send + Re
 
     // SendBatch splits into 3 datagrams of lengths 4, 4, 2.
     var batch: [10]u8 = [10, 11, 12, 13, 20, 21, 22, 23, 30, 31]
-    try sd.SendBatch(io, batch[..], 4, some(srv.LocalAddr()))
+    try sd.SendBatch(io, &batch, 4, some(srv.LocalAddr()))
     var sbuf: [16]u8 = [0; 16]
-    (n: b0, peer: _) := try srv.Recv(io, mut sbuf[..])
+    (n: b0, peer: _) := try srv.Recv(io, mut sbuf)
     Assert(b0 == 4 && sbuf[0] == 10)
-    (n: b1, peer: _) := try srv.Recv(io, mut sbuf[..])
+    (n: b1, peer: _) := try srv.Recv(io, mut sbuf)
     Assert(b1 == 4 && sbuf[0] == 20)
-    (n: b2, peer: _) := try srv.Recv(io, mut sbuf[..])
+    (n: b2, peer: _) := try srv.Recv(io, mut sbuf)
     Assert(b2 == 2 && sbuf[0] == 30 && sbuf[1] == 31)
 
     // Concurrent Send and Recv on the same SharedDatagram in two tasks.
@@ -148,7 +148,7 @@ test "Datagram.Share: SharedDatagram TryRecv, SendBatch and concurrent Send + Re
         sc.go TuShareSendTask(&sd, io, srv.LocalAddr(), count)
         var ebuf: [16]u8 = [0; 16]
         for _ in 0..count {
-            (n: en, peer: peer) := try srv.Recv(io, mut ebuf[..])
+            (n: en, peer: peer) := try srv.Recv(io, mut ebuf)
             try srv.Send(io, ebuf[0..en], peer)
         }
     }

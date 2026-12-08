@@ -44,7 +44,7 @@ RlInvalid(r: RetryTokenResult): bool {
 // it is valid once and refused when presented again.
 RlRedeemOnce(io: Io, key: mut RetryTokenKey, cli: &net.Addr, odcid: &Cid, at_ns: i64, use_ns: i64) {
     var tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    n := MakeRetryToken(io, &*key, cli, odcid, at_ns, mut tok[..])
+    n := MakeRetryToken(io, &*key, cli, odcid, at_ns, mut tok)
     Assert(n > 0)
     Assert(RlValid(key.Redeem(tok[0..n], cli, use_ns, RetryTokenMaxAgeNs)))
     Assert(RlInvalid(key.Redeem(tok[0..n], cli, use_ns, RetryTokenMaxAgeNs)))
@@ -69,7 +69,7 @@ test "a slow client's Retry token survives fast redemptions during its round tri
             base: i64 = 100_000_000_000
             slow_cli := if v == 0 { RlV4(1, 1111) } else { RlV6(1, 1111) }
             var slow: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-            slow_n := MakeRetryToken(io, &key, &slow_cli, &odcid, base, mut slow[..])
+            slow_n := MakeRetryToken(io, &key, &slow_cli, &odcid, base, mut slow)
             Assert(slow_n > 0)
             for i in 1..rtts[r] {
                 fast_cli := if v == 0 { RlV4(Trunc[u16](2 + i), 2222) } else { RlV6(Trunc[u16](2 + i), 2222) }
@@ -97,7 +97,7 @@ test "an unredeemed Retry token survives a full table of redemptions of its own 
     var toks: [3][MaxRetryTokenLen]u8 = [[0; MaxRetryTokenLen]; 3]
     var toks_n: [3]int = [0; 3]
     for k in 0..3 {
-        toks_n[k] = MakeRetryToken(io, &key, &b, &odcid, t, mut toks[k][..])
+        toks_n[k] = MakeRetryToken(io, &key, &b, &odcid, t, mut toks[k])
         Assert(toks_n[k] > 0)
     }
     // As many handshakes as the default Config keeps in flight, all of tick t.
@@ -156,7 +156,7 @@ test "slow clients' Retry tokens stay valid under 1,000 redemptions a second pas
         if i % 100 == 0 {
             s := (i / 100) % 4
             slow_cli[s] = if (i / 100) % 2 == 0 { RlV4(Trunc[u16](i / 100), 5555) } else { RlV6(Trunc[u16](i / 100), 5555) }
-            slow_n[s] = MakeRetryToken(io, &key, &slow_cli[s], &odcid, now, mut slow[s][..])
+            slow_n[s] = MakeRetryToken(io, &key, &slow_cli[s], &odcid, now, mut slow[s])
             Assert(slow_n[s] > 0)
         }
         fast_cli := if i % 2 == 0 { RlV4(Trunc[u16](i), 6666) } else { RlV6(Trunc[u16](i), 6666) }
@@ -189,7 +189,7 @@ test "every Retry token replay is refused after the redeemed-token table turns o
         // Issue times interleave: odd tokens were issued 5 ms before even ones.
         at := base + i64(i) * ms - (if i % 2 == 1 { 5 * ms } else { 0 })
         var tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-        n := MakeRetryToken(io, &key, &cli, &odcid, at, mut tok[..])
+        n := MakeRetryToken(io, &key, &cli, &odcid, at, mut tok)
         Assert(n > 0)
         use := base + i64(i) * ms + 30 * ms
         Assert(RlValid(key.Redeem(tok[0..n], &cli, use, RetryTokenMaxAgeNs)))

@@ -50,7 +50,7 @@ IsNamed(arg: *u8) {
 IsReader(arg: *u8) {
     var b: [8]u8 = [0; 8]
     Is.yin.Store(1)
-    r := ReadOnce(Trunc[uint](Is.rh.Load()), mut b[..], -1)
+    r := ReadOnce(Trunc[uint](Is.rh.Load()), mut b, -1)
     Is.res.Store(if r.err == core.SysErr.Canceled { 1 } else if r.err == core.SysErr.None && r.value == 1 { 2 } else { 3 })
 }
 
@@ -120,7 +120,7 @@ test "InterruptSlot an interrupt of a thread that ends in its window cancels no 
     SleepNanos(50_000_000)
     Assert(Is.res.Load() == 0)
     one: [1]u8 = [65]
-    Assert(WriteSync(Trunc[uint](p.os), one[..], -1).err == core.SysErr.None)
+    Assert(WriteSync(Trunc[uint](p.os), &one, -1).err == core.SysErr.None)
     deadline := Now() + 5_000_000_000
     for Is.res.Load() == 0 && Now() < deadline {
         SleepNanos(1_000_000)

@@ -14,7 +14,7 @@ SpReadCount(io: Io, r: &PipeReader, want: int, pattern: bool, n: &raw.Atomic[u32
     var b: [4096]u8 = [0; 4096]
     var off := 0
     for want == 0 || off < want {
-        k := r.Read(io, mut b[..]) else {
+        k := r.Read(io, mut b) else {
             _ = bad.Add(1)
             return
         }
@@ -51,7 +51,7 @@ test "Pipe: lend: a Read already waiting on the read end when the write end is l
         io.Sleep(time.Millis(100)) else {}
         var a: [6]str = [sys.args[0], sys.args[1], "gen", "200000", "0", "0"]
         var c := DefaultCommand
-        c.args = a[..]
+        c.args = &a
         c.stdout = Stdio.Writer(w: &w)
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(stdin, stdout, stderr)
@@ -61,10 +61,10 @@ test "Pipe: lend: a Read already waiting on the read end when the write end is l
     Assert(n.Load() == 200000 && bad.Load() == 0)
     w.WriteAll(io, "after".AsBytes()).Must()
     var b: [8]u8 = [0; 8]
-    k := r.Read(io, mut b[..]).Must()
+    k := r.Read(io, mut b).Must()
     Assert(k == 5 && SpText(b[0..k], "after"))
     w.Close()
-    Assert(r.Read(io, mut b[..]).Must() == 0)
+    Assert(r.Read(io, mut b).Must() == 0)
     r.Close()
 }
 
@@ -84,7 +84,7 @@ test "Pipe: lend with descriptor 0 free (Linux): the end opened again for the ch
     SpCloseFd0()
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "1000", "0", "0"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.stdin = Stdio.Null
     c.stdout = Stdio.Writer(w: &w)
     c.stderr = Stdio.Null
@@ -98,7 +98,7 @@ test "Pipe: lend with descriptor 0 free (Linux): the end opened again for the ch
     scope d := io.Scope() {
         d.CancelAfter(time.Seconds(10))
         for !end {
-            k := r.Read(io, mut b[..]) else {
+            k := r.Read(io, mut b) else {
                 break
             }
             if k == 0 {
@@ -127,7 +127,7 @@ test "Pipe: lend: a read end lent to a cat child while a task of the parent wait
         io.Sleep(time.Millis(100)) else {}
         var a: [3]str = [sys.args[0], sys.args[1], "cat"]
         var c := DefaultCommand
-        c.args = a[..]
+        c.args = &a
         c.stdin = Stdio.Reader(r: &r)
         c.stdout = Stdio.Pipe
         c.stderr = Stdio.Null

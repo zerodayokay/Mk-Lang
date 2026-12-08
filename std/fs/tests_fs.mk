@@ -77,7 +77,7 @@ test "ReadText validates UTF-8" (sys: &System) {
     // An overlong '/', a lone surrogate, a truncated sequence.
     bad: [3][3]u8 = [[0xC0, 0xAF, 0x41], [0xED, 0xA0, 0x80], [0x41, 0xE2, 0x82]]
     for k in 0..3 {
-        WriteAll(sys.io, p, bad[k][..]).Must()
+        WriteAll(sys.io, p, &bad[k]).Must()
         var got := ""
         _ = ReadText(sys.arena, sys.io, p) else e {
             got = TfsName(sys.arena, e)
@@ -172,13 +172,13 @@ test "ReadAt and WriteAt keep the position, Read and Write move it" (sys: &Syste
     Assert(f.WriteAt(io, 1, "XY".AsBytes()).Must() == 2)
     // The position is still 8: this write appends.
     Assert(f.Write(io, "ij".AsBytes()).Must() == 2)
-    Assert(f.ReadAt(io, 0, mut buf[..]).Must() == 4)
+    Assert(f.ReadAt(io, 0, mut buf).Must() == 4)
     Assert(buf[0] == 0x61 && buf[1] == 0x58 && buf[2] == 0x59 && buf[3] == 0x64)
     // At the end of the file: Read reads nothing and keeps the position.
-    Assert(f.Read(io, mut buf[..]).Must() == 0)
-    Assert(f.ReadAt(io, 8, mut buf[..]).Must() == 2)
+    Assert(f.Read(io, mut buf).Must() == 0)
+    Assert(f.ReadAt(io, 8, mut buf).Must() == 2)
     Assert(buf[0] == 0x69 && buf[1] == 0x6A)
-    Assert(f.ReadAt(io, 100, mut buf[..]).Must() == 0)
+    Assert(f.ReadAt(io, 100, mut buf).Must() == 0)
     f.Close(io) else {
         f.Abandon()
         Assert(false)
@@ -194,7 +194,7 @@ test "File.Writer writes at the position and Flush hands the bytes over" (sys: &
     var f := Create(io, p).Must()
     Assert(f.Write(io, "0123".AsBytes()).Must() == 4)
     var wb: [8]u8 = [0; 8]
-    var w := f.Writer(io, mut wb[..])
+    var w := f.Writer(io, mut wb)
     var ok := true
     w.Str("ab") else {
         ok = false
@@ -282,23 +282,23 @@ TfsCanc(e: Error): int {
 TfsEmpty(f: mut File, io: Io, k: int): int {
     var empty: [0]u8 = []
     if k == 0 {
-        _ = f.Read(io, mut empty[..]) else e {
+        _ = f.Read(io, mut empty) else e {
             return TfsCanc(e)
         }
     } else if k == 1 {
-        _ = f.Write(io, empty[..]) else e {
+        _ = f.Write(io, &empty) else e {
             return TfsCanc(e)
         }
     } else if k == 2 {
-        f.WriteAll(io, empty[..]) else e {
+        f.WriteAll(io, &empty) else e {
             return TfsCanc(e)
         }
     } else if k == 3 {
-        _ = f.ReadAt(io, 0, mut empty[..]) else e {
+        _ = f.ReadAt(io, 0, mut empty) else e {
             return TfsCanc(e)
         }
     } else if k == 4 {
-        _ = f.WriteAt(io, 0, empty[..]) else e {
+        _ = f.WriteAt(io, 0, &empty) else e {
             return TfsCanc(e)
         }
     } else {
@@ -404,7 +404,7 @@ test "File.Writer with no buffer writes each piece at the position at once" (sys
     // The position moved by every byte written: ReadAt is unchanged by it,
     // and Write continues after it.
     var rb: [4]u8 = [0; 4]
-    Assert(f.ReadAt(io, 2, mut rb[..]).Must() == 4)
+    Assert(f.ReadAt(io, 2, mut rb).Must() == 4)
     Assert(rb[0] == 0x61 && rb[3] == 0x64)
     Assert(f.Write(io, "Z".AsBytes()).Must() == 1)
     f.Close(io) else {
@@ -439,12 +439,12 @@ test "File.Reader streams a file through Line, Until and Read" (sys: &System) {
             data[i] = 0x0A
         }
     }
-    WriteAll(sys.io, p, data[..]).Must()
+    WriteAll(sys.io, p, &data).Must()
     // 81 lines of 36 bytes and a last one of 3 with no newline, through a
     // 64-byte buffer (a buffered Line must fit the buffer).
     var f := Open(sys.io, p).Must()
     var buf: [64]u8 = [0; 64]
-    var r := f.Reader(sys.io, mut buf[..])
+    var r := f.Reader(sys.io, mut buf)
     var lines := 0
     var at := 0
     for {
@@ -464,7 +464,7 @@ test "File.Reader streams a file through Line, Until and Read" (sys: &System) {
         var got: [50]u8 = [0; 50]
         var pos := 0
         for {
-            n := r2.Until(0x62, mut got[..]).Must()
+            n := r2.Until(0x62, mut got).Must()
             if n == 0 {
                 break
             }
@@ -494,16 +494,16 @@ test "File.Reader moves the file's position by what it took" (sys: &System) {
     for i in 0..100 {
         data[i] = Trunc[u8](i)
     }
-    WriteAll(sys.io, p, data[..]).Must()
+    WriteAll(sys.io, p, &data).Must()
     var f := Open(sys.io, p).Must()
     var four: [4]u8 = [0; 4]
     // An unbuffered Reader takes exactly what it returns.
     Assert(TfsViaReader(mut f, sys.io, mut four[0..0], 10).Must() == 9)
     var next: [1]u8 = [0]
-    Assert(f.Read(sys.io, mut next[..]).Must() == 1 && next[0] == 10)
+    Assert(f.Read(sys.io, mut next).Must() == 1 && next[0] == 10)
     // A buffered one reads ahead by its buffer: 4 bytes from 11.
-    Assert(TfsViaReader(mut f, sys.io, mut four[..], 1).Must() == 11)
-    Assert(f.Read(sys.io, mut next[..]).Must() == 1 && next[0] == 15)
+    Assert(TfsViaReader(mut f, sys.io, mut four, 1).Must() == 11)
+    Assert(f.Read(sys.io, mut next).Must() == 1 && next[0] == 15)
     f.Close(sys.io).Must()
     TfsGone(sys.io, p)
 }

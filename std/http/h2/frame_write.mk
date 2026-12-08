@@ -178,7 +178,7 @@ export WritePing(out: mut []u8, data: &[8]u8, ack: bool): fields.TooSmall!int {
     }
     flags := if ack { FlagAck } else { u8(0) }
     PutFrameHead(out, 8, TypePing, flags, 0)
-    (mut out[9..17]).CopyFrom(data[..])
+    (mut out[9..17]).CopyFrom(data)
     return 17
 }
 

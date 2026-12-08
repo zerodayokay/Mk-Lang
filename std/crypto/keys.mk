@@ -104,22 +104,22 @@ KeyAlgorithm(v: &encoding.DerValue): Error!(kind: int, curve: int) {
     if n3.IsSome() {
         fail BadEncoding
     }
-    if KeySame(oid.content, OidEcPublicKey[..]) {
+    if KeySame(oid.content, &OidEcPublicKey) {
         p := n2 else {
             fail BadKey
         }
         if !KeyIs(&p, 6) {
             fail BadKey
         }
-        if KeySame(p.content, OidP256[..]) {
+        if KeySame(p.content, &OidP256) {
             return (kind: 0, curve: 0)
         }
-        if KeySame(p.content, OidP384[..]) {
+        if KeySame(p.content, &OidP384) {
             return (kind: 0, curve: 1)
         }
         fail BadKey
     }
-    if KeySame(oid.content, OidRsa[..]) {
+    if KeySame(oid.content, &OidRsa) {
         p := n2 else {
             fail BadKey
         }
@@ -128,7 +128,7 @@ KeyAlgorithm(v: &encoding.DerValue): Error!(kind: int, curve: int) {
         }
         return (kind: 1, curve: 0)
     }
-    if KeySame(oid.content, OidEd25519[..]) {
+    if KeySame(oid.content, &OidEd25519) {
         if n2.IsSome() {
             fail BadKey
         }
@@ -330,7 +330,7 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
             if pr.IsSome() || !KeyIs(&p, 6) {
                 fail BadEncoding
             }
-            named := if KeySame(p.content, OidP256[..]) { 0 } else if KeySame(p.content, OidP384[..]) { 1 } else { 2 }
+            named := if KeySame(p.content, &OidP256) { 0 } else if KeySame(p.content, &OidP384) { 1 } else { 2 }
             if named == 2 || (c >= 0 && c != named) {
                 fail BadKey
             }
@@ -372,11 +372,11 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
     }
     var b: [32]u8 = [0; 32]
     (mut b[32 - d.Len()..32]).CopyFrom(d)
-    s := EcSecret.FromBytes(Curve.P256, b[..]) else {
-        Wipe(mut b[..])
+    s := EcSecret.FromBytes(Curve.P256, &b) else {
+        Wipe(mut b)
         fail BadKey
     }
-    Wipe(mut b[..])
+    Wipe(mut b)
     return s
 }
 

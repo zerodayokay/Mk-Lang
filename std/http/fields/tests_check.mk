@@ -50,17 +50,17 @@ test "RFC 9113 8.1: a pseudo-header in trailers is malformed" (sys: &System) {
 
 test "RFC 9113 8.2: outgoing field names are lower-cased" {
     var out: [32]u8 = [0; 32]
-    Assert(LowerName("Content-Type".AsBytes(), "text/plain".AsBytes(), mut out[..]))
+    Assert(LowerName("Content-Type".AsBytes(), "text/plain".AsBytes(), mut out))
     Assert(Same(out[0..12], "content-type"))
     // Rejects empty name, short out, control/non-ASCII/colon in name, and bad value bytes.
-    Assert(!LowerName("".AsBytes(), "v".AsBytes(), mut out[..]))
+    Assert(!LowerName("".AsBytes(), "v".AsBytes(), mut out))
     Assert(!LowerName("abc".AsBytes(), "v".AsBytes(), mut out[0..2]))
-    Assert(!LowerName("bad name".AsBytes(), "v".AsBytes(), mut out[..]))
-    Assert(!LowerName("bad:name".AsBytes(), "v".AsBytes(), mut out[..]))
+    Assert(!LowerName("bad name".AsBytes(), "v".AsBytes(), mut out))
+    Assert(!LowerName("bad:name".AsBytes(), "v".AsBytes(), mut out))
     bad_hi: [2]u8 = [b'a', 0x7F]
-    Assert(!LowerName(bad_hi[..], "v".AsBytes(), mut out[..]))
-    Assert(!LowerName("x-ok".AsBytes(), " bad".AsBytes(), mut out[..]))
-    Assert(!LowerName("x-ok".AsBytes(), "bad\r\n".AsBytes(), mut out[..]))
+    Assert(!LowerName(&bad_hi, "v".AsBytes(), mut out))
+    Assert(!LowerName("x-ok".AsBytes(), " bad".AsBytes(), mut out))
+    Assert(!LowerName("x-ok".AsBytes(), "bad\r\n".AsBytes(), mut out))
 }
 
 test "RFC 9113 8.2.1: a name byte in 0x00-0x20, 0x41-0x5a or 0x7f-0xff is malformed" (sys: &System) {
@@ -71,14 +71,14 @@ test "RFC 9113 8.2.1: a name byte in 0x00-0x20, 0x41-0x5a or 0x7f-0xff is malfor
         var b := try TestReqBlock(h)
         defer b.Free(h)
         nb: [3]u8 = [b'x', c, b'y']
-        try b.Add(h, nb[..], "1".AsBytes(), false, 0)
+        try b.Add(h, &nb, "1".AsBytes(), false, 0)
         TestExpectReqErr(&b, Malformed.NameByte)
     }
     // High byte 0x80..0xff and empty name.
     var b_hi := try TestReqBlock(h)
     defer b_hi.Free(h)
     hi: [2]u8 = [b'x', 0x80]
-    try b_hi.Add(h, hi[..], "1".AsBytes(), false, 0)
+    try b_hi.Add(h, &hi, "1".AsBytes(), false, 0)
     TestExpectReqErr(&b_hi, Malformed.NameByte)
     var b_empty := try TestReqBlock(h)
     defer b_empty.Free(h)
@@ -105,7 +105,7 @@ test "RFC 9113 8.2.1: NUL, CR or LF in a value is malformed" (sys: &System) {
         var b := try TestReqBlock(h)
         defer b.Free(h)
         vb: [3]u8 = [b'a', c, b'b']
-        try b.Add(h, "x-val".AsBytes(), vb[..], false, 0)
+        try b.Add(h, "x-val".AsBytes(), &vb, false, 0)
         TestExpectReqErr(&b, Malformed.ValueByte)
     }
 }
@@ -123,7 +123,7 @@ test "RFC 9113 8.2.1: a value with leading or trailing SP or HTAB is malformed" 
     var b_utf8 := try TestReqBlock(h)
     defer b_utf8.Free(h)
     bad_u: [2]u8 = [0xFF, 0xFE]
-    try b_utf8.Add(h, "x-bin".AsBytes(), bad_u[..], false, 0)
+    try b_utf8.Add(h, "x-bin".AsBytes(), &bad_u, false, 0)
     TestExpectReqErr(&b_utf8, Malformed.NotText)
 }
 
@@ -178,10 +178,10 @@ test "RFC 9113 8.2.3: cookie crumbs are joined with a semicolon and a space" (sy
     defer b1.Free(h)
     try TestAdd(h, mut b1, "cookie", "a=1")
     var out: [64]u8 = [0; 64]
-    Assert(JoinCookies(&b1, mut out[..]).IsNone())
+    Assert(JoinCookies(&b1, mut out).IsNone())
     try TestAdd(h, mut b1, "cookie", "b=2")
     try TestAdd(h, mut b1, "cookie", "c=3")
-    n := JoinCookies(&b1, mut out[..]).Must()
+    n := JoinCookies(&b1, mut out).Must()
     Assert(Same(out[0..n], "a=1; b=2; c=3"))
     // Short output returns none.
     Assert(JoinCookies(&b1, mut out[0..n - 1]).IsNone())

@@ -121,7 +121,7 @@ LockCall(h: uint, flags: u32, lock: bool): u32 {
         }
         var ov := Overlapped(0)
         ov[3] = u64(t.ev) | 1
-        ovp := raw.PtrCast[u64, u8](raw.DataMut(mut ov[..]))
+        ovp := raw.PtrCast[u64, u8](raw.DataMut(mut ov))
         ok := if lock { LockFileEx(h, flags, 0, l.low, l.high, ovp) } else { UnlockFileEx(h, 0, l.low, l.high, ovp) }
         var e: u32 = 0
         if ok == 0 {
@@ -242,7 +242,7 @@ ModeOf(attr: u32): i64 {
 /// stack buffer, or in pages for a long path).
 export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
     var small: [1024]u16 = [0; 1024]
-    wp := WidePath(PathOf(p), mut small[..])
+    wp := WidePath(PathOf(p), mut small)
     if wp.err != core.SysErr.None {
         return FailWith(wp.err)
     }
@@ -321,7 +321,7 @@ DriveLetter(c: u8): bool {
 StatExAttributes(p: *u16, w: mut core.IoWords): ?OsResult {
     var fa: [5]u64 = [0; 5]
     unsafe "kernel32; p is NUL-terminated; fa holds 40 bytes, the 36 of WIN32_FILE_ATTRIBUTE_DATA" {
-        d := raw.PtrCast[u64, u8](raw.DataMut(mut fa[..]))
+        d := raw.PtrCast[u64, u8](raw.DataMut(mut fa))
         if GetFileAttributesExW(p, 0, d) == 0 {
             e := GetLastError()
             if e == 2 || e == 3 {
@@ -380,9 +380,9 @@ StatExHandle(h: uint, w: mut core.IoWords): OsResult {
     var stdi: [3]u64 = [0; 3]
     var tag: [1]u64 = [0]
     unsafe "kernel32; basic holds 40 bytes, stdi 24, tag 8" {
-        b := raw.PtrCast[u64, u8](raw.DataMut(mut basic[..]))
-        s := raw.PtrCast[u64, u8](raw.DataMut(mut stdi[..]))
-        t := raw.PtrCast[u64, u8](raw.DataMut(mut tag[..]))
+        b := raw.PtrCast[u64, u8](raw.DataMut(mut basic))
+        s := raw.PtrCast[u64, u8](raw.DataMut(mut stdi))
+        t := raw.PtrCast[u64, u8](raw.DataMut(mut tag))
         if GetFileInformationByHandleEx(h, FileBasicInfoClass, b, 40) == 0 {
             return LastCall()
         }
@@ -422,7 +422,7 @@ export SetModified(p: []u8, nanos: i64): OsResult {
         return FailWith(core.SysErr.Other)
     }
     var small: [1024]u16 = [0; 1024]
-    wp := WidePath(PathOf(p), mut small[..])
+    wp := WidePath(PathOf(p), mut small)
     if wp.err != core.SysErr.None {
         return FailWith(wp.err)
     }
@@ -433,7 +433,7 @@ export SetModified(p: []u8, nanos: i64): OsResult {
         if h == InvalidHandle {
             r = LastCall()
         } else {
-            b := raw.PtrCast[u64, u8](raw.DataMut(mut basic[..]))
+            b := raw.PtrCast[u64, u8](raw.DataMut(mut basic))
             if SetFileInformationByHandle(h, FileBasicInfoClass, b, 40) == 0 {
                 r = LastCall()
             }
@@ -451,7 +451,7 @@ export SetModified(p: []u8, nanos: i64): OsResult {
 /// buffer, or in pages for a long path).
 export SetMode(p: []u8, mode: u32): OsResult {
     var small: [1024]u16 = [0; 1024]
-    wp := WidePath(PathOf(p), mut small[..])
+    wp := WidePath(PathOf(p), mut small)
     if wp.err != core.SysErr.None {
         return FailWith(wp.err)
     }
@@ -501,11 +501,11 @@ export SetMode(p: []u8, mode: u32): OsResult {
 export Symlink(target: []u8, link: []u8): OsResult {
     var ts: [1024]u16 = [0; 1024]
     var ls: [1024]u16 = [0; 1024]
-    t := if FullForm(target) || DriveRelative(target) { WidePath(PathOf(target), mut ts[..]) } else { WideGrown(PathOf(target), mut ts[..]) }
+    t := if FullForm(target) || DriveRelative(target) { WidePath(PathOf(target), mut ts) } else { WideGrown(PathOf(target), mut ts) }
     if t.err != core.SysErr.None {
         return FailWith(t.err)
     }
-    l := WidePath(PathOf(link), mut ls[..])
+    l := WidePath(PathOf(link), mut ls)
     if l.err != core.SysErr.None {
         FreePath(t)
         return FailWith(l.err)
@@ -588,14 +588,14 @@ LinkIsDir(target: []u8, link: []u8): bool {
     }
     var ws: [1024]u16 = [0; 1024]
     if cut < 0 {
-        return WideIsDir(PathOf(target), mut ws[..])
+        return WideIsDir(PathOf(target), mut ws)
     }
     // The join, link[0..cut + 1] then target, in js or in pages.
     n := cut + 1 + tl
     var js: [1024]u8 = [0; 1024]
     var jmap := raw.Null[u8]()
     var jbytes := 0
-    var j := raw.DataMut(mut js[..])
+    var j := raw.DataMut(mut js)
     unsafe "the pages mapped here hold the join's n bytes" {
         if n > js.Len() {
             jbytes = PageRound(n)
@@ -614,7 +614,7 @@ LinkIsDir(target: []u8, link: []u8): bool {
         }
         // The join is WTF-8 when its two parts are: they meet at an ASCII
         // separator, and Wide checks every byte again.
-        dir := WideIsDir(raw.Str(j, n), mut ws[..])
+        dir := WideIsDir(raw.Str(j, n), mut ws)
         FreeMap(jmap, jbytes)
         return dir
     }
@@ -694,7 +694,7 @@ WideGrown(path: str, small: mut []u16): WPath {
 /// reparse data).
 export ReadLink(p: []u8, out: mut []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
-    wp := WidePath(PathOf(p), mut small[..])
+    wp := WidePath(PathOf(p), mut small)
     if wp.err != core.SysErr.None {
         return FailWith(wp.err)
     }
@@ -707,7 +707,7 @@ export ReadLink(p: []u8, out: mut []u8): OsResult {
             r = LastCall()
         } else {
             var got: u32 = 0
-            d := raw.PtrCast[u64, u8](raw.DataMut(mut data[..]))
+            d := raw.PtrCast[u64, u8](raw.DataMut(mut data))
             if DeviceIoControl(h, FsctlGetReparsePoint, raw.Null[u8](), 0, d, Trunc[u32](ReparseBytes),
                 raw.OfMut(mut got), raw.Null[u8]()) == 0 {
                 r = LastCall()
@@ -809,14 +809,14 @@ UnitsAre(q: *u16, units: int, t: str): bool {
 export Cwd(out: mut []u8): OsResult {
     var buf: [32768]u16 = [0; 32768]
     unsafe "kernel32; buf holds MaxPathUnits units" {
-        n := GetCurrentDirectoryW(Trunc[u32](MaxPathUnits), raw.DataMut(mut buf[..]))
+        n := GetCurrentDirectoryW(Trunc[u32](MaxPathUnits), raw.DataMut(mut buf))
         if n == 0 {
             return LastCall()
         }
         if int(n) >= MaxPathUnits {
             return FailWith(core.SysErr.Other)
         }
-        return Ok(i64(Narrowed(raw.Data(buf[..]), int(n), out)))
+        return Ok(i64(Narrowed(raw.Data(&buf), int(n), out)))
     }
 }
 
@@ -829,15 +829,15 @@ export Cwd(out: mut []u8): OsResult {
 /// buffers), else converts p in pages mapped for the call and given back.
 export Absolute(p: []u8, out: mut []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
-    w := WideGrown(PathOf(p), mut small[..])
+    w := WideGrown(PathOf(p), mut small)
     if w.err != core.SysErr.None {
         return FailWith(w.err)
     }
     var r := Ok(0)
     var buf: [32768]u16 = [0; 32768]
     unsafe "kernel32; w.p is NUL-terminated, buf holds MaxPathUnits units" {
-        n := GetFullPathNameW(w.p, Trunc[u32](MaxPathUnits), raw.DataMut(mut buf[..]), raw.Null[u8]())
-        r = if n == 0 { LastCall() } else if int(n) >= MaxPathUnits { FailWith(core.SysErr.Other) } else { Ok(i64(Narrowed(raw.Data(buf[..]), int(n), out))) }
+        n := GetFullPathNameW(w.p, Trunc[u32](MaxPathUnits), raw.DataMut(mut buf), raw.Null[u8]())
+        r = if n == 0 { LastCall() } else if int(n) >= MaxPathUnits { FailWith(core.SysErr.Other) } else { Ok(i64(Narrowed(raw.Data(&buf), int(n), out))) }
     }
     FreePath(w)
     return r
@@ -860,11 +860,11 @@ export Absolute(p: []u8, out: mut []u8): OsResult {
 export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     var sa: [1024]u16 = [0; 1024]
     var sb: [1024]u16 = [0; 1024]
-    a := WidePath(PathOf(src), mut sa[..])
+    a := WidePath(PathOf(src), mut sa)
     if a.err != core.SysErr.None {
         return FailWith(a.err)
     }
-    b := WidePath(PathOf(dst), mut sb[..])
+    b := WidePath(PathOf(dst), mut sb)
     if b.err != core.SysErr.None {
         FreePath(a)
         return FailWith(b.err)
@@ -879,7 +879,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
             // the word is set; a stray abort is the OS's error.
             r = if (e == 1235 || e == 995) && CopyStopped(stop) { FailWith(core.SysErr.Canceled) } else { FailCall(e) }
         } else {
-            d := raw.PtrCast[u64, u8](raw.DataMut(mut fa[..]))
+            d := raw.PtrCast[u64, u8](raw.DataMut(mut fa))
             if GetFileAttributesExW(b.p, 0, d) == 0 {
                 r = LastCall()
             } else {
@@ -949,12 +949,12 @@ export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
         return FailWith(core.SysErr.Other)
     }
     unsafe "Winsock; v holds 4 bytes" {
-        if SetSockOpt(h, level, name, raw.PtrCast[u32, u8](raw.DataMut(mut v[..])), 4) != 0 {
+        if SetSockOpt(h, level, name, raw.PtrCast[u32, u8](raw.DataMut(mut v)), 4) != 0 {
             return WsaFail()
         }
         if opt == core.IoSockKeepAlive && b == 1 && c > 0 {
             var idle: [1]u32 = [Trunc[u32](c)]
-            if SetSockOpt(h, IpProtoTcp, TcpKeepIdleWin, raw.PtrCast[u32, u8](raw.DataMut(mut idle[..])), 4) != 0 {
+            if SetSockOpt(h, IpProtoTcp, TcpKeepIdleWin, raw.PtrCast[u32, u8](raw.DataMut(mut idle)), 4) != 0 {
                 return WsaFail()
             }
         }
@@ -997,7 +997,7 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
     var v: [1]u32 = [0]
     var n: i32 = 4
     unsafe "Winsock; v holds 4 bytes" {
-        if GetSockOpt(h, level, name, raw.PtrCast[u32, u8](raw.DataMut(mut v[..])), raw.OfMut(mut n)) != 0 {
+        if GetSockOpt(h, level, name, raw.PtrCast[u32, u8](raw.DataMut(mut v)), raw.OfMut(mut n)) != 0 {
             return WsaFail()
         }
         if opt == core.IoSockLinger {
@@ -1010,7 +1010,7 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
         if opt == core.IoSockKeepAlive {
             var w: [1]u32 = [0]
             var m: i32 = 4
-            if GetSockOpt(h, IpProtoTcp, TcpKeepIdleWin, raw.PtrCast[u32, u8](raw.DataMut(mut w[..])), raw.OfMut(mut m)) == 0 {
+            if GetSockOpt(h, IpProtoTcp, TcpKeepIdleWin, raw.PtrCast[u32, u8](raw.DataMut(mut w)), raw.OfMut(mut m)) == 0 {
                 idle = i64(w[0])
             }
         }
@@ -1028,10 +1028,10 @@ export SocketPeer(h: uint, a: mut SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n: i32 = 32
     unsafe "sa holds 32 bytes" {
-        if GetPeerNameRaw(h, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])), raw.OfMut(mut n)) != 0 {
+        if GetPeerNameRaw(h, raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.OfMut(mut n)) != 0 {
             return WsaFail()
         }
-        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(sa[..])), a) {
+        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {
             return FailWith(core.SysErr.InvalidAddress)
         }
     }
@@ -1055,7 +1055,7 @@ export IsTerminal(h: uint): bool {
 export TermSize(h: uint, w: mut core.IoWords): OsResult {
     var info: [3]u64 = [0; 3]
     unsafe "kernel32; info holds a CONSOLE_SCREEN_BUFFER_INFO (22 bytes)" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut info[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut info))
         if GetConsoleScreenBufferInfo(h, q) == 0 {
             return LastCall()
         }

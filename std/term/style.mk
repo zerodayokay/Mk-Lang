@@ -53,19 +53,19 @@ export Style.Format(&self, w: mut Writer): WriteError!void {
     b[2] = b'0'
     var n := 3
     if self.bold {
-        n = PutCode(mut b[..], n, 1)
+        n = PutCode(mut b, n, 1)
     }
     if self.underline {
-        n = PutCode(mut b[..], n, 4)
+        n = PutCode(mut b, n, 4)
     }
     if self.reverse {
-        n = PutCode(mut b[..], n, 7)
+        n = PutCode(mut b, n, 7)
     }
     if c := self.fg {
-        n = PutColor(mut b[..], n, c, 30, 90, 38)
+        n = PutColor(mut b, n, c, 30, 90, 38)
     }
     if c := self.bg {
-        n = PutColor(mut b[..], n, c, 40, 100, 48)
+        n = PutColor(mut b, n, c, 40, 100, 48)
     }
     b[n] = b'm'
     try w.Bytes(b[0..n + 1])

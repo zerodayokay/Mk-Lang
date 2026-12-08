@@ -155,18 +155,18 @@ RenderSceneTriangle(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &Tex
     ps := try LoadShaderPair(a, dev, TriPsSpirvZ, TriPsDxilZ, Stage.Fragment, "PsMain", "g_tri_ps")
     defer ps.Close(dev)
     var empty_bgls: [0]&BindGroupLayout = []
-    pl := try dev.NewPipelineLayout(empty_bgls[..], 0, "g_tri_pl")
+    pl := try dev.NewPipelineLayout(&empty_bgls, 0, "g_tri_pl")
     defer pl.Close(dev)
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.targets = tgts[..]
+    pd.targets = &tgts
     pipe := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(dev)
 
     var enc := try dev.Encoder("g_tri_enc")
     onerr enc.Abandon()
     cols := [ColorAttachment(target: rt_v, resolve: none, load: Load.Clear(r: 0.05, g: 0.05, b: 0.1, a: 1.0), store: Store.Store)]
-    var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "g_tri"))
+    var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "g_tri"))
     rp.SetPipeline(&pipe)
     rp.Draw(3, 1, 0, 0)
     rp.End()
@@ -179,20 +179,20 @@ RenderSceneIndexedTexturedQuad(a: &Arena, io: Io, dev: mut Device, rt: &Texture,
     defer vs.Close(dev)
     ps := try LoadShaderPair(a, dev, TexturedQuadPsSpirvZ, TexturedQuadPsDxilZ, Stage.Fragment, "PsMain", "g_itq_ps")
     defer ps.Close(dev)
-    bgl := try dev.NewBindGroupLayout([
+    bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 16)),
         LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Texture(sample: SampleType.Float, dimension: ViewDimension.D2, multisampled: false)),
         LayoutEntry(binding: 2, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Sampler(comparison: false)),
-    ][..], "g_itq_bgl")
+    ], "g_itq_bgl")
     defer bgl.Close(dev)
-    pl := try dev.NewPipelineLayout([&bgl][..], 0, "g_itq_pl")
+    pl := try dev.NewPipelineLayout(&[&bgl], 0, "g_itq_pl")
     defer pl.Close(dev)
     attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0), VertexAttribute(location: 1, format: VertexFormat.Float32x2, offset: 8)]
-    vls := [VertexLayout(stride: 16, step: StepMode.Vertex, attributes: attrs[..])]
+    vls := [VertexLayout(stride: 16, step: StepMode.Vertex, attributes: &attrs)]
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.vertex_layouts = vls[..]
-    pd.targets = tgts[..]
+    pd.vertex_layouts = &vls
+    pd.targets = &tgts
     pipe := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(dev)
 
@@ -256,20 +256,20 @@ RenderSceneIndexedTexturedQuad(a: &Arena, io: Io, dev: mut Device, rt: &Texture,
     WriteLeF32(mut ubytes[..], 3, 1.0)
     try dev.WriteBuffer(&ub, 0, ubytes[..])
 
-    bg := try dev.NewBindGroup(&bgl, [
+    bg := try dev.NewBindGroup(&bgl, &[
         BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16)),
         BindEntry(binding: 1, bound: Bound.View(v: &src_v)),
         BindEntry(binding: 2, bound: Bound.Sampler(s: &smp)),
-    ][..], "g_itq_bg")
+    ], "g_itq_bg")
     defer bg.Close(dev)
 
     var no_dyn: [0]u32 = []
     var enc := try dev.Encoder("g_itq_enc")
     onerr enc.Abandon()
     cols := [ColorAttachment(target: rt_v, resolve: none, load: Load.Clear(r: 0.1, g: 0.1, b: 0.2, a: 1.0), store: Store.Store)]
-    var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "g_itq"))
+    var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "g_itq"))
     rp.SetPipeline(&pipe)
-    rp.SetBindGroup(0, &bg, no_dyn[..])
+    rp.SetBindGroup(0, &bg, &no_dyn)
     rp.SetVertexBuffer(0, &vb, 0)
     rp.SetIndexBuffer(&ib, IndexFormat.Uint16, 0)
     rp.DrawIndexed(6, 1, 0, 0, 0)
@@ -295,18 +295,18 @@ RenderSceneDepthCubes(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &T
     defer vs.Close(dev)
     ps := try LoadShaderPair(a, dev, DepthCubePsSpirvZ, DepthCubePsDxilZ, Stage.Fragment, "PsMain", "g_dc_ps")
     defer ps.Close(dev)
-    bgl := try dev.NewBindGroupLayout([
+    bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: true, fragment: false, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 64)),
-    ][..], "g_dc_bgl")
+    ], "g_dc_bgl")
     defer bgl.Close(dev)
-    pl := try dev.NewPipelineLayout([&bgl][..], 16, "g_dc_pl")
+    pl := try dev.NewPipelineLayout(&[&bgl], 16, "g_dc_pl")
     defer pl.Close(dev)
     attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x3, offset: 0), VertexAttribute(location: 1, format: VertexFormat.Float32x3, offset: 12)]
-    vls := [VertexLayout(stride: 24, step: StepMode.Vertex, attributes: attrs[..])]
+    vls := [VertexLayout(stride: 24, step: StepMode.Vertex, attributes: &attrs)]
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.vertex_layouts = vls[..]
-    pd.targets = tgts[..]
+    pd.vertex_layouts = &vls
+    pd.targets = &tgts
     pd.depth = some(DepthOf(TextureFormat.Depth32Float, Compare.Less))
     pipe := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(dev)
@@ -353,7 +353,7 @@ RenderSceneDepthCubes(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &T
     WriteLeF32(mut mvp[..], 10, 1.0)
     WriteLeF32(mut mvp[..], 15, 1.0)
     try dev.WriteBuffer(&ub, 0, mvp[..])
-    bg := try dev.NewBindGroup(&bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 64))][..], "g_dc_bg")
+    bg := try dev.NewBindGroup(&bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 64))], "g_dc_bg")
     defer bg.Close(dev)
 
     var imm := try a.Slice[u8](16)
@@ -365,9 +365,9 @@ RenderSceneDepthCubes(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &T
     onerr enc.Abandon()
     cols := [ColorAttachment(target: rt_v, resolve: none, load: Load.Clear(r: 0.05, g: 0.05, b: 0.1, a: 1.0), store: Store.Store)]
     da := DepthAttachment(target: &dv, depth_load: LoadDepth.Clear(depth: 1.0), depth_store: Store.Store, stencil_load: LoadStencil.DontCare, stencil_store: Store.Discard, read_only: false)
-    var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: some(da), label: "g_dc"))
+    var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: some(da), label: "g_dc"))
     rp.SetPipeline(&pipe)
-    rp.SetBindGroup(0, &bg, no_dyn[..])
+    rp.SetBindGroup(0, &bg, &no_dyn)
     rp.SetImmediates(0, imm[..])
     rp.SetVertexBuffer(0, &vb, 0)
     rp.Draw(6, 1, 0, 0)
@@ -382,15 +382,15 @@ RenderSceneInstancing(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &T
     defer vs.Close(dev)
     ps := try LoadShaderPair(a, dev, InstancedPsSpirvZ, InstancedPsDxilZ, Stage.Fragment, "PsMain", "g_in_ps")
     defer ps.Close(dev)
-    bgl := try dev.NewBindGroupLayout([
+    bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: true, fragment: false, compute: false), kind: BindingKind.Storage(read_only: true, min_size: 16, stride: 16)),
-    ][..], "g_in_bgl")
+    ], "g_in_bgl")
     defer bgl.Close(dev)
-    pl := try dev.NewPipelineLayout([&bgl][..], 0, "g_in_pl")
+    pl := try dev.NewPipelineLayout(&[&bgl], 0, "g_in_pl")
     defer pl.Close(dev)
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.targets = tgts[..]
+    pd.targets = &tgts
     pd.topology = Topology.TriangleStrip
     pipe := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(dev)
@@ -414,16 +414,16 @@ RenderSceneInstancing(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &T
         }
     }
     try dev.WriteBuffer(&sb, 0, sdata[..])
-    bg := try dev.NewBindGroup(&bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &sb, offset: 0, size: 256))][..], "g_in_bg")
+    bg := try dev.NewBindGroup(&bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &sb, offset: 0, size: 256))], "g_in_bg")
     defer bg.Close(dev)
 
     var no_dyn: [0]u32 = []
     var enc := try dev.Encoder("g_in_enc")
     onerr enc.Abandon()
     cols := [ColorAttachment(target: rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
-    var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "g_in"))
+    var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "g_in"))
     rp.SetPipeline(&pipe)
-    rp.SetBindGroup(0, &bg, no_dyn[..])
+    rp.SetBindGroup(0, &bg, &no_dyn)
     rp.Draw(4, 16, 0, 0)
     rp.End()
     try enc.Submit()
@@ -441,11 +441,11 @@ RenderSceneMsaaResolve(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &
     ps := try LoadShaderPair(a, dev, TriPsSpirvZ, TriPsDxilZ, Stage.Fragment, "PsMain", "g_ms_ps")
     defer ps.Close(dev)
     var empty_bgls: [0]&BindGroupLayout = []
-    pl := try dev.NewPipelineLayout(empty_bgls[..], 0, "g_ms_pl")
+    pl := try dev.NewPipelineLayout(&empty_bgls, 0, "g_ms_pl")
     defer pl.Close(dev)
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.targets = tgts[..]
+    pd.targets = &tgts
     pd.samples = 4
     pipe := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(dev)
@@ -453,7 +453,7 @@ RenderSceneMsaaResolve(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &
     var enc := try dev.Encoder("g_ms_enc")
     onerr enc.Abandon()
     cols := [ColorAttachment(target: &ms_v, resolve: some(rt_v), load: Load.Clear(r: 0.05, g: 0.05, b: 0.1, a: 1.0), store: Store.Discard)]
-    var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "g_ms"))
+    var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "g_ms"))
     rp.SetPipeline(&pipe)
     rp.Draw(3, 1, 0, 0)
     rp.End()
@@ -467,14 +467,14 @@ RenderSceneBlending(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &Tex
     ps := try LoadShaderPair(a, dev, BlendMsaaPsSpirvZ, BlendMsaaPsDxilZ, Stage.Fragment, "PsMain", "g_bl_ps")
     defer ps.Close(dev)
     var empty_bgls: [0]&BindGroupLayout = []
-    pl := try dev.NewPipelineLayout(empty_bgls[..], 16, "g_bl_pl")
+    pl := try dev.NewPipelineLayout(&empty_bgls, 16, "g_bl_pl")
     defer pl.Close(dev)
     attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: attrs[..])]
+    vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &attrs)]
     tgts := [ColorTarget(format: TextureFormat.Rgba8Unorm, blend: some(BlendOver), write: WriteAll, sealed: 0)]
     var pd := DefaultRenderPipeline
-    pd.vertex_layouts = vls[..]
-    pd.targets = tgts[..]
+    pd.vertex_layouts = &vls
+    pd.targets = &tgts
     pipe := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(dev)
 
@@ -491,7 +491,7 @@ RenderSceneBlending(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &Tex
     var enc := try dev.Encoder("g_bl_enc")
     onerr enc.Abandon()
     cols := [ColorAttachment(target: rt_v, resolve: none, load: Load.Clear(r: 0.1, g: 0.2, b: 0.3, a: 1.0), store: Store.Store)]
-    var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "g_bl"))
+    var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "g_bl"))
     rp.SetPipeline(&pipe)
     rp.SetVertexBuffer(0, &vb, 0)
 
@@ -529,20 +529,20 @@ RenderSceneMipChain(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &Tex
     defer vs.Close(dev)
     ps := try LoadShaderPair(a, dev, TexturedQuadPsSpirvZ, TexturedQuadPsDxilZ, Stage.Fragment, "PsMain", "g_mc_ps")
     defer ps.Close(dev)
-    bgl := try dev.NewBindGroupLayout([
+    bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 16)),
         LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Texture(sample: SampleType.Float, dimension: ViewDimension.D2, multisampled: false)),
         LayoutEntry(binding: 2, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Sampler(comparison: false)),
-    ][..], "g_mc_bgl")
+    ], "g_mc_bgl")
     defer bgl.Close(dev)
-    pl := try dev.NewPipelineLayout([&bgl][..], 0, "g_mc_pl")
+    pl := try dev.NewPipelineLayout(&[&bgl], 0, "g_mc_pl")
     defer pl.Close(dev)
     attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0), VertexAttribute(location: 1, format: VertexFormat.Float32x2, offset: 8)]
-    vls := [VertexLayout(stride: 16, step: StepMode.Vertex, attributes: attrs[..])]
+    vls := [VertexLayout(stride: 16, step: StepMode.Vertex, attributes: &attrs)]
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.vertex_layouts = vls[..]
-    pd.targets = tgts[..]
+    pd.vertex_layouts = &vls
+    pd.targets = &tgts
     pipe := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(dev)
 
@@ -616,29 +616,29 @@ RenderSceneMipChain(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &Tex
     }
     try dev.WriteBuffer(&ub, 0, ubytes[..])
 
-    bg0 := try dev.NewBindGroup(&bgl, [
+    bg0 := try dev.NewBindGroup(&bgl, &[
         BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16)),
         BindEntry(binding: 1, bound: Bound.View(v: &v0)),
         BindEntry(binding: 2, bound: Bound.Sampler(s: &smp)),
-    ][..], "g_mc_bg0")
+    ], "g_mc_bg0")
     defer bg0.Close(dev)
-    bg1 := try dev.NewBindGroup(&bgl, [
+    bg1 := try dev.NewBindGroup(&bgl, &[
         BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16)),
         BindEntry(binding: 1, bound: Bound.View(v: &v1)),
         BindEntry(binding: 2, bound: Bound.Sampler(s: &smp)),
-    ][..], "g_mc_bg1")
+    ], "g_mc_bg1")
     defer bg1.Close(dev)
-    bg2 := try dev.NewBindGroup(&bgl, [
+    bg2 := try dev.NewBindGroup(&bgl, &[
         BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16)),
         BindEntry(binding: 1, bound: Bound.View(v: &v2)),
         BindEntry(binding: 2, bound: Bound.Sampler(s: &smp)),
-    ][..], "g_mc_bg2")
+    ], "g_mc_bg2")
     defer bg2.Close(dev)
-    bg3 := try dev.NewBindGroup(&bgl, [
+    bg3 := try dev.NewBindGroup(&bgl, &[
         BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16)),
         BindEntry(binding: 1, bound: Bound.View(v: &v3)),
         BindEntry(binding: 2, bound: Bound.Sampler(s: &smp)),
-    ][..], "g_mc_bg3")
+    ], "g_mc_bg3")
     defer bg3.Close(dev)
 
     var no_dyn: [0]u32 = []
@@ -647,45 +647,45 @@ RenderSceneMipChain(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &Tex
 
     // Downsample mip 0 -> 1 -> 2 -> 3 in 3 render passes.
     c1 := [ColorAttachment(target: &v1, resolve: none, load: Load.DontCare, store: Store.Store)]
-    var p1 := enc.RenderPass(&PassDesc(colors: c1[..], depth: none, label: "mip1"))
+    var p1 := enc.RenderPass(&PassDesc(colors: &c1, depth: none, label: "mip1"))
     p1.SetPipeline(&pipe)
-    p1.SetBindGroup(0, &bg0, no_dyn[..])
+    p1.SetBindGroup(0, &bg0, &no_dyn)
     p1.SetVertexBuffer(0, &vb, 0)
     p1.Draw(6, 1, 0, 0)
     p1.End()
 
     c2 := [ColorAttachment(target: &v2, resolve: none, load: Load.DontCare, store: Store.Store)]
-    var p2 := enc.RenderPass(&PassDesc(colors: c2[..], depth: none, label: "mip2"))
+    var p2 := enc.RenderPass(&PassDesc(colors: &c2, depth: none, label: "mip2"))
     p2.SetPipeline(&pipe)
-    p2.SetBindGroup(0, &bg1, no_dyn[..])
+    p2.SetBindGroup(0, &bg1, &no_dyn)
     p2.SetVertexBuffer(0, &vb, 0)
     p2.Draw(6, 1, 0, 0)
     p2.End()
 
     c3 := [ColorAttachment(target: &v3, resolve: none, load: Load.DontCare, store: Store.Store)]
-    var p3 := enc.RenderPass(&PassDesc(colors: c3[..], depth: none, label: "mip3"))
+    var p3 := enc.RenderPass(&PassDesc(colors: &c3, depth: none, label: "mip3"))
     p3.SetPipeline(&pipe)
-    p3.SetBindGroup(0, &bg2, no_dyn[..])
+    p3.SetBindGroup(0, &bg2, &no_dyn)
     p3.SetVertexBuffer(0, &vb, 0)
     p3.Draw(6, 1, 0, 0)
     p3.End()
 
     // Composite all 4 mips into 4 quadrants of the 64x64 target.
     cf := [ColorAttachment(target: rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
-    var pf := enc.RenderPass(&PassDesc(colors: cf[..], depth: none, label: "mip_out"))
+    var pf := enc.RenderPass(&PassDesc(colors: &cf, depth: none, label: "mip_out"))
     pf.SetPipeline(&pipe)
     pf.SetVertexBuffer(0, &vb, 0)
     pf.SetViewport(0.0, 0.0, 32.0, 32.0, 0.0, 1.0)
-    pf.SetBindGroup(0, &bg0, no_dyn[..])
+    pf.SetBindGroup(0, &bg0, &no_dyn)
     pf.Draw(6, 1, 0, 0)
     pf.SetViewport(32.0, 0.0, 32.0, 32.0, 0.0, 1.0)
-    pf.SetBindGroup(0, &bg1, no_dyn[..])
+    pf.SetBindGroup(0, &bg1, &no_dyn)
     pf.Draw(6, 1, 0, 0)
     pf.SetViewport(0.0, 32.0, 32.0, 32.0, 0.0, 1.0)
-    pf.SetBindGroup(0, &bg2, no_dyn[..])
+    pf.SetBindGroup(0, &bg2, &no_dyn)
     pf.Draw(6, 1, 0, 0)
     pf.SetViewport(32.0, 32.0, 32.0, 32.0, 0.0, 1.0)
-    pf.SetBindGroup(0, &bg3, no_dyn[..])
+    pf.SetBindGroup(0, &bg3, &no_dyn)
     pf.Draw(6, 1, 0, 0)
     pf.End()
 
@@ -710,18 +710,18 @@ RenderSceneDepthSample(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &
     defer dc_vs.Close(dev)
     dc_ps := try LoadShaderPair(a, dev, DepthCubePsSpirvZ, DepthCubePsDxilZ, Stage.Fragment, "PsMain", "g_ds_dc_ps")
     defer dc_ps.Close(dev)
-    dc_bgl := try dev.NewBindGroupLayout([
+    dc_bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: true, fragment: false, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 64)),
-    ][..], "g_ds_dc_bgl")
+    ], "g_ds_dc_bgl")
     defer dc_bgl.Close(dev)
-    dc_pl := try dev.NewPipelineLayout([&dc_bgl][..], 16, "g_ds_dc_pl")
+    dc_pl := try dev.NewPipelineLayout(&[&dc_bgl], 16, "g_ds_dc_pl")
     defer dc_pl.Close(dev)
     attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x3, offset: 0), VertexAttribute(location: 1, format: VertexFormat.Float32x3, offset: 12)]
-    vls := [VertexLayout(stride: 24, step: StepMode.Vertex, attributes: attrs[..])]
+    vls := [VertexLayout(stride: 24, step: StepMode.Vertex, attributes: &attrs)]
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var dc_pd := DefaultRenderPipeline
-    dc_pd.vertex_layouts = vls[..]
-    dc_pd.targets = tgts[..]
+    dc_pd.vertex_layouts = &vls
+    dc_pd.targets = &tgts
     dc_pd.depth = some(DepthOf(TextureFormat.Depth32Float, Compare.Less))
     dc_pipe := try dev.NewRenderPipeline(io, &dc_pl, &dc_vs, some(&dc_ps), dc_pd)
     defer dc_pipe.Close(dev)
@@ -730,15 +730,15 @@ RenderSceneDepthSample(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &
     defer ds_vs.Close(dev)
     ds_ps := try LoadShaderPair(a, dev, DepthSamplePsSpirvZ, DepthSamplePsDxilZ, Stage.Fragment, "PsMain", "g_ds_ps")
     defer ds_ps.Close(dev)
-    ds_bgl := try dev.NewBindGroupLayout([
+    ds_bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Texture(sample: SampleType.Depth, dimension: ViewDimension.D2, multisampled: false)),
         LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Sampler(comparison: false)),
-    ][..], "g_ds_bgl")
+    ], "g_ds_bgl")
     defer ds_bgl.Close(dev)
-    ds_pl := try dev.NewPipelineLayout([&ds_bgl][..], 0, "g_ds_pl")
+    ds_pl := try dev.NewPipelineLayout(&[&ds_bgl], 0, "g_ds_pl")
     defer ds_pl.Close(dev)
     var ds_pd := DefaultRenderPipeline
-    ds_pd.targets = tgts[..]
+    ds_pd.targets = &tgts
     var ro_ds := DepthOf(TextureFormat.Depth32Float, Compare.Always)
     ro_ds.write = false
     ds_pd.depth = some(ro_ds)
@@ -776,7 +776,7 @@ RenderSceneDepthSample(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &
     WriteLeF32(mut mvp[..], 10, 1.0)
     WriteLeF32(mut mvp[..], 15, 1.0)
     try dev.WriteBuffer(&ub, 0, mvp[..])
-    dc_bg := try dev.NewBindGroup(&dc_bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 64))][..], "g_ds_dc_bg")
+    dc_bg := try dev.NewBindGroup(&dc_bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 64))], "g_ds_dc_bg")
     defer dc_bg.Close(dev)
 
     var sd := DefaultSamplerDesc
@@ -785,10 +785,10 @@ RenderSceneDepthSample(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &
     sd.mip = Filter.Nearest
     smp := try dev.NewSampler(sd)
     defer smp.Close(dev)
-    ds_bg := try dev.NewBindGroup(&ds_bgl, [
+    ds_bg := try dev.NewBindGroup(&ds_bgl, &[
         BindEntry(binding: 0, bound: Bound.View(v: &dv)),
         BindEntry(binding: 1, bound: Bound.Sampler(s: &smp)),
-    ][..], "g_ds_bg")
+    ], "g_ds_bg")
     defer ds_bg.Close(dev)
 
     var imm := try a.Slice[u8](16)
@@ -801,18 +801,18 @@ RenderSceneDepthSample(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &
 
     cols := [ColorAttachment(target: rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
     da_w := DepthAttachment(target: &dv, depth_load: LoadDepth.Clear(depth: 1.0), depth_store: Store.Store, stencil_load: LoadStencil.DontCare, stencil_store: Store.Discard, read_only: false)
-    var p1 := enc.RenderPass(&PassDesc(colors: cols[..], depth: some(da_w), label: "ds_write"))
+    var p1 := enc.RenderPass(&PassDesc(colors: &cols, depth: some(da_w), label: "ds_write"))
     p1.SetPipeline(&dc_pipe)
-    p1.SetBindGroup(0, &dc_bg, no_dyn[..])
+    p1.SetBindGroup(0, &dc_bg, &no_dyn)
     p1.SetImmediates(0, imm[..])
     p1.SetVertexBuffer(0, &vb, 0)
     p1.Draw(6, 1, 0, 0)
     p1.End()
 
     da_ro := DepthAttachment(target: &dv, depth_load: LoadDepth.Keep, depth_store: Store.Store, stencil_load: LoadStencil.DontCare, stencil_store: Store.Discard, read_only: true)
-    var p2 := enc.RenderPass(&PassDesc(colors: cols[..], depth: some(da_ro), label: "ds_sample"))
+    var p2 := enc.RenderPass(&PassDesc(colors: &cols, depth: some(da_ro), label: "ds_sample"))
     p2.SetPipeline(&ds_pipe)
-    p2.SetBindGroup(0, &ds_bg, no_dyn[..])
+    p2.SetBindGroup(0, &ds_bg, &no_dyn)
     p2.Draw(3, 1, 0, 0)
     p2.End()
 
@@ -826,22 +826,22 @@ RenderSceneComputePost(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &
     tri_ps := try LoadShaderPair(a, dev, TriPsSpirvZ, TriPsDxilZ, Stage.Fragment, "PsMain", "g_cp_tps")
     defer tri_ps.Close(dev)
     var empty_bgls: [0]&BindGroupLayout = []
-    tri_pl := try dev.NewPipelineLayout(empty_bgls[..], 0, "g_cp_tpl")
+    tri_pl := try dev.NewPipelineLayout(&empty_bgls, 0, "g_cp_tpl")
     defer tri_pl.Close(dev)
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var tri_pd := DefaultRenderPipeline
-    tri_pd.targets = tgts[..]
+    tri_pd.targets = &tgts
     tri_pipe := try dev.NewRenderPipeline(io, &tri_pl, &tri_vs, some(&tri_ps), tri_pd)
     defer tri_pipe.Close(dev)
 
     cs := try LoadShaderPair(a, dev, PostInvertCsSpirvZ, PostInvertCsDxilZ, Stage.Compute, "CsMain", "g_cp_cs")
     defer cs.Close(dev)
-    bgl := try dev.NewBindGroupLayout([
+    bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: true, min_size: 4, stride: 4)),
         LayoutEntry(binding: 1, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: false, min_size: 4, stride: 4)),
-    ][..], "g_cp_bgl")
+    ], "g_cp_bgl")
     defer bgl.Close(dev)
-    pl := try dev.NewPipelineLayout([&bgl][..], 0, "g_cp_pl")
+    pl := try dev.NewPipelineLayout(&[&bgl], 0, "g_cp_pl")
     defer pl.Close(dev)
     c_pipe := try dev.NewComputePipeline(io, &pl, &cs, "g_cp_pipe")
     defer c_pipe.Close(dev)
@@ -855,17 +855,17 @@ RenderSceneComputePost(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &
     defer b_src.Close(dev)
     b_dst := try dev.NewBuffer(bytes, su, "g_cp_dst")
     defer b_dst.Close(dev)
-    bg := try dev.NewBindGroup(&bgl, [
+    bg := try dev.NewBindGroup(&bgl, &[
         BindEntry(binding: 0, bound: Bound.Buffer(b: &b_src, offset: 0, size: bytes)),
         BindEntry(binding: 1, bound: Bound.Buffer(b: &b_dst, offset: 0, size: bytes)),
-    ][..], "g_cp_bg")
+    ], "g_cp_bg")
     defer bg.Close(dev)
 
     var no_dyn: [0]u32 = []
     var enc := try dev.Encoder("g_cp_enc")
     onerr enc.Abandon()
     cols := [ColorAttachment(target: rt_v, resolve: none, load: Load.Clear(r: 0.05, g: 0.05, b: 0.1, a: 1.0), store: Store.Store)]
-    var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "cp_tri"))
+    var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "cp_tri"))
     rp.SetPipeline(&tri_pipe)
     rp.Draw(3, 1, 0, 0)
     rp.End()
@@ -877,7 +877,7 @@ RenderSceneComputePost(a: &Arena, io: Io, dev: mut Device, rt: &Texture, rt_v: &
 
     var cp := enc.ComputePass("cp_inv")
     cp.SetPipeline(&c_pipe)
-    cp.SetBindGroup(0, &bg, no_dyn[..])
+    cp.SetBindGroup(0, &bg, &no_dyn)
     cp.Dispatch((GoldenWidth * GoldenHeight) / 64, 1, 1)
     cp.End()
 
@@ -915,18 +915,18 @@ RenderPinningCullScene(a: &Arena, io: Io, dev: mut Device, front_face: FrontFace
     defer vs.Close(dev)
     ps := try LoadShaderPair(a, dev, QuadPsSpirvZ, QuadPsDxilZ, Stage.Fragment, "PsMain", "pc_ps")
     defer ps.Close(dev)
-    bgl := try dev.NewBindGroupLayout([
+    bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: false, min_size: 16)),
-    ][..], "pc_bgl")
+    ], "pc_bgl")
     defer bgl.Close(dev)
-    pl := try dev.NewPipelineLayout([&bgl][..], 0, "pc_pl")
+    pl := try dev.NewPipelineLayout(&[&bgl], 0, "pc_pl")
     defer pl.Close(dev)
     attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: attrs[..])]
+    vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &attrs)]
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.vertex_layouts = vls[..]
-    pd.targets = tgts[..]
+    pd.vertex_layouts = &vls
+    pd.targets = &tgts
     pd.cull = Cull.Back
     pd.front = front_face
     pipe := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
@@ -961,16 +961,16 @@ RenderPinningCullScene(a: &Arena, io: Io, dev: mut Device, front_face: FrontFace
     WriteLeF32(mut ubytes[..], 2, 0.0)
     WriteLeF32(mut ubytes[..], 3, 1.0)
     try dev.WriteBuffer(&ub, 0, ubytes[..])
-    bg := try dev.NewBindGroup(&bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16))][..], "pc_bg")
+    bg := try dev.NewBindGroup(&bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16))], "pc_bg")
     defer bg.Close(dev)
 
     var no_dyn: [0]u32 = []
     var enc := try dev.Encoder("pc_enc")
     onerr enc.Abandon()
     cols := [ColorAttachment(target: &rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
-    var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "pc"))
+    var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "pc"))
     rp.SetPipeline(&pipe)
-    rp.SetBindGroup(0, &bg, no_dyn[..])
+    rp.SetBindGroup(0, &bg, &no_dyn)
     rp.SetVertexBuffer(0, &vb, 0)
     rp.Draw(6, 1, 0, 0)
     rp.End()
@@ -989,14 +989,14 @@ RenderPinningIdsScene(a: &Arena, io: Io, dev: mut Device): Error!image.Image fro
     ps := try LoadShaderPair(a, dev, PinningIdsPsSpirvZ, PinningIdsPsDxilZ, Stage.Fragment, "PsMain", "pi_ps")
     defer ps.Close(dev)
     var empty_bgls: [0]&BindGroupLayout = []
-    pl := try dev.NewPipelineLayout(empty_bgls[..], 0, "pi_pl")
+    pl := try dev.NewPipelineLayout(&empty_bgls, 0, "pi_pl")
     defer pl.Close(dev)
     attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0), VertexAttribute(location: 1, format: VertexFormat.Float32x4, offset: 8)]
-    vls := [VertexLayout(stride: 24, step: StepMode.Vertex, attributes: attrs[..])]
+    vls := [VertexLayout(stride: 24, step: StepMode.Vertex, attributes: &attrs)]
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.vertex_layouts = vls[..]
-    pd.targets = tgts[..]
+    pd.vertex_layouts = &vls
+    pd.targets = &tgts
     pipe := try dev.NewRenderPipeline(io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(dev)
 
@@ -1045,7 +1045,7 @@ RenderPinningIdsScene(a: &Arena, io: Io, dev: mut Device): Error!image.Image fro
     var enc := try dev.Encoder("pi_enc")
     onerr enc.Abandon()
     cols := [ColorAttachment(target: &rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
-    var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "pi"))
+    var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "pi"))
     rp.SetPipeline(&pipe)
     rp.SetVertexBuffer(0, &vb, 0)
     rp.SetIndexBuffer(&ib, IndexFormat.Uint16, 0)

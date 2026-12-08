@@ -73,11 +73,11 @@ FsPut(p: *u8, off: int, v: u64) {
 /// buffer).
 export MakeDir(p: str): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c[..]) {
+    if !CPath(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "c is NUL-terminated" {
-        if mkdir(raw.Data(c[..]), 0o777) != 0 {
+        if mkdir(raw.Data(&c), 0o777) != 0 {
             return Fail(Errno())
         }
     }
@@ -89,7 +89,7 @@ export MakeDir(p: str): OsResult {
 // a struct stat; 0, or -1 with errno set.
 FsStatAt(dir: i32, name: *u8, flags: i32, st: mut [18]u64): i32 {
     unsafe "name is NUL-terminated and st holds 144 bytes" {
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut st[..]))
+        p := raw.PtrCast[u64, u8](raw.DataMut(st))
         return if Target.arch == Arch.Arm64 { fstatat(dir, name, p, flags) } else { fstatat64(dir, name, p, flags) }
     }
 }
@@ -135,11 +135,11 @@ FsDtypeInto(t: u8, io: mut core.IoStat) {
 /// buffer).
 export StatPath(p: str, st: mut core.IoStat): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c[..]) {
+    if !CPath(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     var sb: [18]u64 = [0; 18]
-    if PathStat(c[..], false, mut sb) != 0 {
+    if PathStat(&c, false, mut sb) != 0 {
         return Fail(Errno())
     }
     FsStatInto(&sb, st)
@@ -152,10 +152,10 @@ export StatPath(p: str, st: mut core.IoStat): OsResult {
 /// buffer; rt allocates the stream's block).
 export DirOpen(p: str): OsResult {
     var c: [1024]u8 = [0; 1024]
-    if !CPath(p, mut c[..]) {
+    if !CPath(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
-    return OpenPath(c[..], ORdOnly | ODirectory | OCloExec, 0)
+    return OpenPath(&c, ORdOnly | ODirectory | OCloExec, 0)
 }
 
 // DirKindOnly marks block, a zeroed DirBlockBytes stream block before its

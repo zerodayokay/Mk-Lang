@@ -81,7 +81,7 @@ export SemWait(s: &Sem, timeout_ns: i64): bool {
             }
             ts[0] = left / 1_000_000_000
             ts[1] = left % 1_000_000_000
-            tsp = raw.Addr(raw.Data(ts[..]))
+            tsp = raw.Addr(raw.Data(&ts))
         }
         // The Dekker pair (above SemInit): announce, then reread the word; the
         // Add's edge is to SemPost's sleepers.Load.

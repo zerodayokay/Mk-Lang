@@ -55,7 +55,7 @@ export AesGcm.New(key: []u8): Error!AesGcm {
     nr := AesSchedule(key, mut rk, mut sk)
     var zero: [64]u8 = [0; 64]
     var e: [64]u8 = [0; 64]
-    AesEncrypt4(sk[..], nr, zero[..], mut e[..])
+    AesEncrypt4(&sk, nr, &zero, mut e)
     var h: [16]u8 = [0; 16]
     (mut h[..]).CopyFrom(e[0..16])
     var powers: [64]u8 = [0; 64]
@@ -84,7 +84,7 @@ export AesGcm.Seal(&self, nonce: &[12]u8, aad: []u8, plain: []u8, out: mut []u8)
     ctr[15] = 2
     self.Ctr(mut ctr, plain, mut out[0..n])
     tag := self.Tag(&j0, aad, out[0..n])
-    (mut out[n..n + 16]).CopyFrom(tag[..])
+    (mut out[n..n + 16]).CopyFrom(&tag)
     return n + 16
 }
 
@@ -108,7 +108,7 @@ export AesGcm.Open(&self, nonce: &[12]u8, aad: []u8, sealed: []u8, out: mut []u8
     }
     j0 := GcmJ0(nonce)
     tag := self.Tag(&j0, aad, sealed[0..n])
-    if !Equal(tag[..], sealed[n..n + 16]) {
+    if !Equal(&tag, sealed[n..n + 16]) {
         fail BadTag
     }
     var ctr := j0
@@ -122,10 +122,10 @@ export AesGcm.Open(&self, nonce: &[12]u8, aad: []u8, sealed: []u8, out: mut []u8
 /// rather than run under an all-zero key. O(1); allocates nothing. It
 /// cannot run in compile-time evaluation (E0901), as Wipe cannot.
 export AesGcm.Wipe(mut self) {
-    Wipe(mut self.rk[..])
-    Wipe(mut self.sk[..])
-    Wipe(mut self.h[..])
-    Wipe(mut self.powers[..])
+    Wipe(mut self.rk)
+    Wipe(mut self.sk)
+    Wipe(mut self.h)
+    Wipe(mut self.powers)
     self.nr = 0
     self.ghni = false
 }
@@ -133,7 +133,7 @@ export AesGcm.Wipe(mut self) {
 // GcmJ0 is the pre-counter block of a 96-bit nonce: nonce || 0^31 || 1.
 GcmJ0(nonce: &[12]u8): [16]u8 {
     var j: [16]u8 = [0; 16]
-    (mut j[0..12]).CopyFrom(nonce[..])
+    (mut j[0..12]).CopyFrom(nonce)
     j[15] = 1
     return j
 }
@@ -154,12 +154,12 @@ AesGcm.Ctr(&self, counter: mut [16]u8, src: []u8, dst: mut []u8) {
     var i := 0
     for i < n {
         for j in 0..4 {
-            PutBe32(mut cb[..], 16 * j + 12, x +% Trunc[u32](j))
+            PutBe32(mut cb, 16 * j + 12, x +% Trunc[u32](j))
         }
-        AesEncrypt4(self.sk[..], self.nr, cb[..], mut ks[..])
+        AesEncrypt4(&self.sk, self.nr, &cb, mut ks)
         if n - i >= 64 {
             for w in 0..8 {
-                PutLe64(mut dst[..], i + 8 * w, Le64(src, i + 8 * w) ^ Le64(ks[..], 8 * w))
+                PutLe64(mut dst[..], i + 8 * w, Le64(src, i + 8 * w) ^ Le64(&ks, 8 * w))
             }
             i += 64
         } else {
@@ -174,7 +174,7 @@ AesGcm.Ctr(&self, counter: mut [16]u8, src: []u8, dst: mut []u8) {
 
 // AesGcm.Block is AES(K, b), one block (block.mk's AesBlock).
 AesGcm.Block(&self, b: &[16]u8): [16]u8 {
-    return AesBlock(self.rk[..], self.sk[..], self.nr, b)
+    return AesBlock(&self.rk, &self.sk, self.nr, b)
 }
 
 // AesGcm.Ghash absorbs data into y, its last partial block zero-padded
@@ -189,8 +189,8 @@ AesGcm.Ghash(&self, y: mut [16]u8, data: []u8) {
     }
     var last: [16]u8 = [0; 16]
     (mut last[0..data.Len() - whole]).CopyFrom(data[whole..data.Len()])
-    if !(self.ghni && kernel.GhashBlocks(&self.powers, y, last[..])) {
-        GhashPortable(&self.h, y, last[..])
+    if !(self.ghni && kernel.GhashBlocks(&self.powers, y, &last)) {
+        GhashPortable(&self.h, y, &last)
     }
 }
 
@@ -201,9 +201,9 @@ AesGcm.Tag(&self, j0: &[16]u8, aad: []u8, ct: []u8): [16]u8 {
     self.Ghash(mut y, aad)
     self.Ghash(mut y, ct)
     var lens: [16]u8 = [0; 16]
-    PutBe64(mut lens[..], 0, Trunc[u64](aad.Len()) << 3)
-    PutBe64(mut lens[..], 8, Trunc[u64](ct.Len()) << 3)
-    self.Ghash(mut y, lens[..])
+    PutBe64(mut lens, 0, Trunc[u64](aad.Len()) << 3)
+    PutBe64(mut lens, 8, Trunc[u64](ct.Len()) << 3)
+    self.Ghash(mut y, &lens)
     e := self.Block(j0)
     var t: [16]u8 = [0; 16]
     for i in 0..16 {

@@ -55,7 +55,7 @@ test "RFC 9114 6.2.1: our control stream is opened once and starts with SETTINGS
     }
 
     var raw: [64]u8 = [0; 64]
-    n := (try sm.Read(sys.io, &u, mut raw[..], false)).Must()
+    n := (try sm.Read(sys.io, &u, mut raw, false)).Must()
     Assert(n >= 2)
     stype := ReadVarint(raw[0..n], 0).Must()
     Assert(stype.v == StreamControl)
@@ -78,7 +78,7 @@ test "RFC 9114 7.2.4.2: SETTINGS is sent before any peer data is received" (sys:
     u := (try cm.Accept(sys.io, true, false)).Must()
     defer cm.Release(u)
     var raw: [64]u8 = [0; 64]
-    n := (try cm.Read(sys.io, &u, mut raw[..], false)).Must()
+    n := (try cm.Read(sys.io, &u, mut raw, false)).Must()
     Assert(n > 0 && raw[0] == 0x00)
     fh := ParseFrameHeader(raw[1..n]).Must()
     Assert(fh.kind == FrameSettings)
@@ -102,7 +102,7 @@ test "RFC 9114 4.2.2: SETTINGS carries MAX_FIELD_SECTION_SIZE and the peer's is 
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "ex", path: "/")
     var empty: [0]Kv = []
     var too_large := false
-    match Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true) {
+    match Exchange.Open(cs.Ref(), sys.io, &p, &empty, true) {
         ok(ex) {
             ex.Release(cs.Ref())
             Assert(false)
@@ -128,7 +128,7 @@ test "RFC 9114 7.2.4.2: requests sent before the peer's SETTINGS use default set
     Assert(cs.Ref().PeerSettings().max_field_section_size.IsNone())
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/early")
     var empty: [0]Kv = []
-    ex := try Exchange.Open(cs.Ref(), sys.io, &p, empty[..], true)
+    ex := try Exchange.Open(cs.Ref(), sys.io, &p, &empty, true)
     ex.Release(cs.Ref())
 }
 
@@ -143,7 +143,7 @@ test "RFC 9114 7.2.6: a GOAWAY id that is not a client bidi stream id is a conne
         ctrl := (try sm.Open(sys.io, true, true)).Must()
         defer sm.Release(ctrl)
         var buf: [32]u8 = [0; 32]
-        var o := WriteVarint(mut buf[..], StreamControl)
+        var o := WriteVarint(mut buf, StreamControl)
         o += EncodeSettings(mut buf[o..], none, 0, 0, false)
         o += WriteSingleIdFrame(mut buf[o..], FrameGoaway, bad_id)
         try sm.Write(sys.io, &ctrl, buf[0..o], false)
@@ -189,7 +189,7 @@ test "RFC 9114 5.2: a GOAWAY with a larger id than the previous one is a connect
     ctrl2 := (try sm2.Open(sys.io, true, true)).Must()
     defer sm2.Release(ctrl2)
     var buf: [32]u8 = [0; 32]
-    var o := WriteVarint(mut buf[..], StreamControl)
+    var o := WriteVarint(mut buf, StreamControl)
     o += EncodeSettings(mut buf[o..], none, 0, 0, false)
     o += WriteSingleIdFrame(mut buf[o..], FrameGoaway, 4)
     o += WriteSingleIdFrame(mut buf[o..], FrameGoaway, 8)
@@ -208,7 +208,7 @@ test "RFC 9114 6.2.1: a control stream whose first frame is not SETTINGS is a co
         ctrl := (try sm.Open(sys.io, true, true)).Must()
         defer sm.Release(ctrl)
         var buf: [16]u8 = [0; 16]
-        var o := WriteVarint(mut buf[..], StreamControl)
+        var o := WriteVarint(mut buf, StreamControl)
         o += WriteSingleIdFrame(mut buf[o..], first_kind, 0)
         try sm.Write(sys.io, &ctrl, buf[0..o], false)
 
@@ -226,7 +226,7 @@ test "RFC 9114 6.2.1: a second control stream is a connection H3_STREAM_CREATION
     c1 := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(c1)
     var b1: [16]u8 = [0; 16]
-    var o1 := WriteVarint(mut b1[..], StreamControl)
+    var o1 := WriteVarint(mut b1, StreamControl)
     o1 += EncodeSettings(mut b1[o1..], none, 0, 0, false)
     try sm.Write(sys.io, &c1, b1[0..o1], false)
     try cs.Ref().Poll(sys.io)
@@ -234,7 +234,7 @@ test "RFC 9114 6.2.1: a second control stream is a connection H3_STREAM_CREATION
     c2 := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(c2)
     var b2: [8]u8 = [0; 8]
-    o2 := WriteVarint(mut b2[..], StreamControl)
+    o2 := WriteVarint(mut b2, StreamControl)
     try sm.Write(sys.io, &c2, b2[0..o2], false)
     AssertPollFatal(cs.Ref(), sys.io, H3StreamCreationError)
 }
@@ -267,7 +267,7 @@ test "RFC 9114 6.2.1: FIN or RESET_STREAM on the peer's control stream is a conn
     c1 := (try sm1.Open(sys.io, true, true)).Must()
     defer sm1.Release(c1)
     var b1: [16]u8 = [0; 16]
-    var o1 := WriteVarint(mut b1[..], StreamControl)
+    var o1 := WriteVarint(mut b1, StreamControl)
     o1 += EncodeSettings(mut b1[o1..], none, 0, 0, false)
     try sm1.Write(sys.io, &c1, b1[0..o1], true)
     AssertPollFatal(cs1.Ref(), sys.io, H3ClosedCriticalStream)
@@ -281,7 +281,7 @@ test "RFC 9114 6.2.1: FIN or RESET_STREAM on the peer's control stream is a conn
     c2 := (try sm2.Open(sys.io, true, true)).Must()
     defer sm2.Release(c2)
     var b2: [16]u8 = [0; 16]
-    var o2 := WriteVarint(mut b2[..], StreamControl)
+    var o2 := WriteVarint(mut b2, StreamControl)
     o2 += EncodeSettings(mut b2[o2..], none, 0, 0, false)
     try sm2.Write(sys.io, &c2, b2[0..o2], false)
     try cs2.Ref().Poll(sys.io)
@@ -300,7 +300,7 @@ test "RFC 9114 7.2: DATA, HEADERS or PUSH_PROMISE on the control stream is a con
         ctrl := (try sm.Open(sys.io, true, true)).Must()
         defer sm.Release(ctrl)
         var buf: [16]u8 = [0; 16]
-        var o := WriteVarint(mut buf[..], StreamControl)
+        var o := WriteVarint(mut buf, StreamControl)
         o += EncodeSettings(mut buf[o..], none, 0, 0, false)
         o += WriteFrameHeader(mut buf[o..], bad_frame, 0)
         try sm.Write(sys.io, &ctrl, buf[0..o], false)
@@ -318,7 +318,7 @@ test "RFC 9114 7.2.3: CANCEL_PUSH on the control stream of a client that sent no
     ctrl := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(ctrl)
     var buf: [16]u8 = [0; 16]
-    var o := WriteVarint(mut buf[..], StreamControl)
+    var o := WriteVarint(mut buf, StreamControl)
     o += EncodeSettings(mut buf[o..], none, 0, 0, false)
     o += WriteSingleIdFrame(mut buf[o..], FrameCancelPush, 0)
     try sm.Write(sys.io, &ctrl, buf[0..o], false)
@@ -335,7 +335,7 @@ test "RFC 9114 7.2.3: CANCEL_PUSH on the control stream at our server is a conne
     ctrl := (try cm.Open(sys.io, true, true)).Must()
     defer cm.Release(ctrl)
     var buf: [16]u8 = [0; 16]
-    var o := WriteVarint(mut buf[..], StreamControl)
+    var o := WriteVarint(mut buf, StreamControl)
     o += EncodeSettings(mut buf[o..], none, 0, 0, false)
     o += WriteSingleIdFrame(mut buf[o..], FrameCancelPush, 0)
     try cm.Write(sys.io, &ctrl, buf[0..o], false)
@@ -352,7 +352,7 @@ test "RFC 9114 7.2.4: a second SETTINGS is a connection H3_FRAME_UNEXPECTED" (sy
     ctrl := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(ctrl)
     var buf: [24]u8 = [0; 24]
-    var o := WriteVarint(mut buf[..], StreamControl)
+    var o := WriteVarint(mut buf, StreamControl)
     o += EncodeSettings(mut buf[o..], none, 0, 0, false)
     o += EncodeSettings(mut buf[o..], none, 0, 0, false)
     try sm.Write(sys.io, &ctrl, buf[0..o], false)
@@ -363,7 +363,7 @@ test "RFC 9114 7.2.4: a duplicate setting identifier is a connection H3_SETTINGS
     // Duplicate known setting (0x06) and duplicate GREASE setting (0x21).
     var p1: [4]u8 = [0x06, 10, 0x06, 20]
     var p2: [4]u8 = [0x21, 1, 0x21, 2]
-    for p in [p1[..], p2[..]] {
+    for p in [&p1, &p2] {
         var st := InitialSettings
         var code: u64 = 0
         st.Apply(sys.heap.Alloc(), p) else e {
@@ -386,10 +386,10 @@ test "RFC 9114 7.2.4: unknown and reserved setting identifiers are ignored" (sys
     ctrl := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(ctrl)
     var buf: [32]u8 = [0; 32]
-    var o := WriteVarint(mut buf[..], StreamControl)
+    var o := WriteVarint(mut buf, StreamControl)
     // SETTINGS: GREASE 0x21=7, unknown 0x99=42, MAX_FIELD_SECTION_SIZE 0x06=512, GREASE 0x40=99.
     var payload: [16]u8 = [0; 16]
-    var po := WriteVarint(mut payload[..], 0x21)
+    var po := WriteVarint(mut payload, 0x21)
     po += WriteVarint(mut payload[po..], 7)
     po += WriteVarint(mut payload[po..], 0x99)
     po += WriteVarint(mut payload[po..], 42)
@@ -417,7 +417,7 @@ test "RFC 9114 7.2.4.1: an HTTP/2 setting identifier is a connection H3_SETTINGS
         ctrl := (try sm.Open(sys.io, true, true)).Must()
         defer sm.Release(ctrl)
         var buf: [16]u8 = [0; 16]
-        var o := WriteVarint(mut buf[..], StreamControl)
+        var o := WriteVarint(mut buf, StreamControl)
         o += WriteFrameHeader(mut buf[o..], FrameSettings, 2)
         buf[o] = Trunc[u8](bad_id)
         buf[o + 1] = 0
@@ -437,7 +437,7 @@ test "RFC 9114 7.2.7: MAX_PUSH_ID at a client is a connection H3_FRAME_UNEXPECTE
     ctrl := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(ctrl)
     var buf: [16]u8 = [0; 16]
-    var o := WriteVarint(mut buf[..], StreamControl)
+    var o := WriteVarint(mut buf, StreamControl)
     o += EncodeSettings(mut buf[o..], none, 0, 0, false)
     o += WriteSingleIdFrame(mut buf[o..], FrameMaxPushId, 1)
     try sm.Write(sys.io, &ctrl, buf[0..o], false)
@@ -454,7 +454,7 @@ test "RFC 9114 7.2.7: a smaller MAX_PUSH_ID than before is a connection H3_ID_ER
     ctrl := (try cm.Open(sys.io, true, true)).Must()
     defer cm.Release(ctrl)
     var buf: [24]u8 = [0; 24]
-    var o := WriteVarint(mut buf[..], StreamControl)
+    var o := WriteVarint(mut buf, StreamControl)
     o += EncodeSettings(mut buf[o..], none, 0, 0, false)
     o += WriteSingleIdFrame(mut buf[o..], FrameMaxPushId, 10)
     o += WriteSingleIdFrame(mut buf[o..], FrameMaxPushId, 12)
@@ -462,7 +462,7 @@ test "RFC 9114 7.2.7: a smaller MAX_PUSH_ID than before is a connection H3_ID_ER
     try ss.Ref().Poll(sys.io)
 
     var b2: [8]u8 = [0; 8]
-    n2 := WriteSingleIdFrame(mut b2[..], FrameMaxPushId, 8)
+    n2 := WriteSingleIdFrame(mut b2, FrameMaxPushId, 8)
     try cm.Write(sys.io, &ctrl, b2[0..n2], false)
     AssertPollFatal(ss.Ref(), sys.io, H3IdError)
 }
@@ -477,7 +477,7 @@ test "RFC 9114 10.5: a control frame over its size bound is a connection H3_EXCE
     ctrl := (try sm.Open(sys.io, true, true)).Must()
     defer sm.Release(ctrl)
     var buf: [16]u8 = [0; 16]
-    var o := WriteVarint(mut buf[..], StreamControl)
+    var o := WriteVarint(mut buf, StreamControl)
     o += WriteFrameHeader(mut buf[o..], FrameSettings, Cast[u64](MaxControlFrameBytes + 1))
     try sm.Write(sys.io, &ctrl, buf[0..o], false)
     AssertPollFatal(cs.Ref(), sys.io, H3ExcessiveLoad)

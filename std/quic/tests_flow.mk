@@ -53,12 +53,12 @@ test "RFC 9000 4.1: the sender never exceeds stream or connection credit" (sys: 
     s0 := (try cli.Open(h, false)).Must()
     s1 := (try cli.Open(h, false)).Must()
     var big: [100]u8 = [b'a'; 100]
-    _ = try cli.Write(h, s0, big[..], false)
-    _ = try cli.Write(h, s1, big[..], false)
+    _ = try cli.Write(h, s0, &big, false)
+    _ = try cli.Write(h, s1, &big, false)
 
     var out: [512]u8 = [0; 512]
     var fs: [8]SentFrame = [TFlDummy(); 8]
-    r := cli.Next(h, mut out[..], 512, mut fs[..])
+    r := cli.Next(h, mut out, 512, mut fs)
     // s0 is capped by stream limit 40; s1 gets 40 (total 80 <= conn 100).
     Assert(cli.conn_flow.tx_sent == 80)
     Assert(cli.map.Get(&s0).Must().send.send_offset == 40)
@@ -67,8 +67,8 @@ test "RFC 9000 4.1: the sender never exceeds stream or connection credit" (sys: 
 
     // Open s2 with stream limit 40: remaining conn credit is 20 -> sends at most 20!
     s2 := (try cli.Open(h, false)).Must()
-    _ = try cli.Write(h, s2, big[..], false)
-    _ = cli.Next(h, mut out[..], 512, mut fs[..])
+    _ = try cli.Write(h, s2, &big, false)
+    _ = cli.Next(h, mut out, 512, mut fs)
     Assert(cli.conn_flow.tx_sent == 100)
     Assert(cli.map.Get(&s2).Must().send.send_offset == 20)
 }
@@ -83,11 +83,11 @@ test "RFC 9000 4.1: data past stream or connection credit is FLOW_CONTROL_ERROR"
     defer srv.Free(h)
     var buf21: [21]u8 = [b'x'; 21]
     var e1: u64 = 0
-    srv.OnStream(h, 0, 0, buf21[..], false) else e { e1 = TFlCode(e) }
+    srv.OnStream(h, 0, 0, &buf21, false) else e { e1 = TFlCode(e) }
     Assert(e1 == ErrFlowControl)
 
     var buf18: [18]u8 = [b'y'; 18]
-    try srv.OnStream(h, 0, 0, buf18[..], false)
+    try srv.OnStream(h, 0, 0, &buf18, false)
     try srv.OnStream(h, 4, 0, buf18[0..10], false)
     // Total rx_total is 28; 5 more bytes on stream 4 (offset 10..15 <= stream 20) exceeds conn 30!
     var e2: u64 = 0
@@ -105,17 +105,17 @@ test "RFC 9000 4.2: MAX_STREAM_DATA and MAX_DATA go out at half the window with 
     defer cli.Free(h)
     id := (try cli.Open(h, false)).Must()
     var data: [60]u8 = [b'k'; 60]
-    try cli.OnStream(h, id, 0, data[..], false)
+    try cli.OnStream(h, id, 0, &data, false)
 
     // Connection credit returns on buffering (60 < half of 200 = 100 -> not yet).
     var out: [64]u8 = [0; 64]
     var fs: [4]SentFrame = [TFlDummy(); 4]
-    Assert(cli.Next(h, mut out[..], 64, mut fs[..]).frames == 0)
+    Assert(cli.Next(h, mut out, 64, mut fs).frames == 0)
 
     // Read 50 bytes (half of stream window 100) -> MAX_STREAM_DATA(id, 150) owed immediately!
     var rbuf: [50]u8 = [0; 50]
-    Assert((try cli.Read(h, id, mut rbuf[..])).Must() == 50)
-    r := cli.Next(h, mut out[..], 64, mut fs[..])
+    Assert((try cli.Read(h, id, mut rbuf)).Must() == 50)
+    r := cli.Next(h, mut out, 64, mut fs)
     Assert(r.frames == 1)
     ft := T23ReadVarint(out[0..r.n], 0).Must()
     sid := T23ReadVarint(out[0..r.n], ft.next).Must()
@@ -124,7 +124,7 @@ test "RFC 9000 4.2: MAX_STREAM_DATA and MAX_DATA go out at half the window with 
 
     // Buffer 40 more bytes (total 100 = half of conn window 200) -> MAX_DATA(300) owed on buffering!
     try cli.OnStream(h, id, 60, data[0..40], false)
-    r2 := cli.Next(h, mut out[..], 64, mut fs[..])
+    r2 := cli.Next(h, mut out, 64, mut fs)
     Assert(r2.frames == 1)
     ft2 := T23ReadVarint(out[0..r2.n], 0).Must()
     mv := T23ReadVarint(out[0..r2.n], ft2.next).Must()
@@ -137,7 +137,7 @@ test "RFC 9000 4.2: MAX_STREAM_DATA and MAX_DATA go out at half the window with 
     defer srv.Free(h)
     try srv.OnStream(h, 0, 0, data[0..10], false)
     srv.Credit(0, 65536)
-    r3 := srv.Next(h, mut out[..], 64, mut fs[..])
+    r3 := srv.Next(h, mut out, 64, mut fs)
     Assert(r3.frames == 1)
     ft3 := T23ReadVarint(out[0..r3.n], 0).Must()
     sid3 := T23ReadVarint(out[0..r3.n], ft3.next).Must()
@@ -159,7 +159,7 @@ test "RFC 9000 4.5: a RESET_STREAM's final size is charged to connection flow co
     Assert(srv.conn_flow.rx_total == 60)
     var out: [64]u8 = [0; 64]
     var fs: [4]SentFrame = [TFlDummy(); 4]
-    r := srv.Next(h, mut out[..], 64, mut fs[..])
+    r := srv.Next(h, mut out, 64, mut fs)
     Assert(r.frames == 1)
     ft := T23ReadVarint(out[0..r.n], 0).Must()
     mv := T23ReadVarint(out[0..r.n], ft.next).Must()
@@ -205,10 +205,10 @@ test "RFC 9000 3.5: data after STOP_SENDING is counted toward flow control and d
     try srv.OnStream(h, 0, 0, "abc".AsBytes(), false)
     srv.Stop(0, 9)
     var big: [60]u8 = [b'z'; 60]
-    try srv.OnStream(h, 0, 3, big[..], false)
+    try srv.OnStream(h, 0, 3, &big, false)
     Assert(srv.conn_flow.rx_total == 63)
     var rbuf: [16]u8 = [0; 16]
-    Assert((try srv.Read(h, 0, mut rbuf[..])).IsNone())
+    Assert((try srv.Read(h, 0, mut rbuf)).IsNone())
 }
 
 test "RFC 9000 4.1, 13.3, 19.13: BLOCKED frames, stale BLOCKED drop, no MAX_STREAM_DATA in SizeKnown, and current-limit resend" (sys: &System) {
@@ -227,11 +227,11 @@ test "RFC 9000 4.1, 13.3, 19.13: BLOCKED frames, stale BLOCKED drop, no MAX_STRE
     var out: [128]u8 = [0; 128]
     var fs: [8]SentFrame = [TFlDummy(); 8]
     // First Next sends 5 bytes.
-    r1 := cli.Next(h, mut out[..], 128, mut fs[..])
+    r1 := cli.Next(h, mut out, 128, mut fs)
     Assert(r1.frames == 1)
     cli.OnAcked(h, &fs[0])
     // Second Next finds stream blocked at 5 -> emits STREAM_DATA_BLOCKED(id, 5).
-    r2 := cli.Next(h, mut out[..], 128, mut fs[..])
+    r2 := cli.Next(h, mut out, 128, mut fs)
     Assert(r2.frames == 1)
     ft := T23ReadVarint(out[0..r2.n], 0).Must()
     sid := T23ReadVarint(out[0..r2.n], ft.next).Must()
@@ -245,33 +245,33 @@ test "RFC 9000 4.1, 13.3, 19.13: BLOCKED frames, stale BLOCKED drop, no MAX_STRE
     // No MAX_STREAM_DATA once final size is known (SizeKnown)!
     var d60: [60]u8 = [b'a'; 60]
     try cli.OnStream(h, id, 60, d60[0..10], true) // out-of-order FIN -> SizeKnown!
-    try cli.OnStream(h, id, 0, d60[..], false)    // complete -> DataRecvd
+    try cli.OnStream(h, id, 0, &d60, false)       // complete -> DataRecvd
     var rbuf: [60]u8 = [0; 60]
-    _ = try cli.Read(h, id, mut rbuf[..])
+    _ = try cli.Read(h, id, mut rbuf)
     // Should NOT emit MAX_STREAM_DATA because final size is known (and 70 < half of 200 conn window).
-    r3 := cli.Next(h, mut out[..], 128, mut fs[..])
+    r3 := cli.Next(h, mut out, 128, mut fs)
     Assert(r3.frames == 0)
 
     // Lost MAX_DATA resends the CURRENT limit, and losing an older one is ignored!
     var d100: [100]u8 = [b'b'; 100]
     id2 := (try cli.Open(h, false)).Must()
     lim.max_stream_data_bidi_local = 1000
-    try cli.OnStream(h, id2, 0, d60[..], false) // total 130 >= half of 200 -> MAX_DATA(330)
-    r4 := cli.Next(h, mut out[..], 128, mut fs[..])
+    try cli.OnStream(h, id2, 0, &d60, false) // total 130 >= half of 200 -> MAX_DATA(330)
+    r4 := cli.Next(h, mut out, 128, mut fs)
     Assert(r4.frames == 1)
     f_old := fs[0]
     // Buffer another 100 -> total 230 -> MAX_DATA(430) owed and sent!
     id3 := (try cli.Open(h, false)).Must()
-    try cli.OnStream(h, id3, 0, d100[..], false)
-    r5 := cli.Next(h, mut out[..], 128, mut fs[..])
+    try cli.OnStream(h, id3, 0, &d100, false)
+    r5 := cli.Next(h, mut out, 128, mut fs)
     Assert(r5.frames == 1)
     f_new := fs[0]
     // Losing f_old is ignored because f_new superseded it!
     cli.OnLost(h, &f_old)
-    Assert(cli.Next(h, mut out[..], 128, mut fs[..]).frames == 0)
+    Assert(cli.Next(h, mut out, 128, mut fs).frames == 0)
     // Losing f_new resends current limit (430).
     cli.OnLost(h, &f_new)
-    r6 := cli.Next(h, mut out[..], 128, mut fs[..])
+    r6 := cli.Next(h, mut out, 128, mut fs)
     Assert(r6.frames == 1)
     ft6 := T23ReadVarint(out[0..r6.n], 0).Must()
     mv6 := T23ReadVarint(out[0..r6.n], ft6.next).Must()

@@ -17,10 +17,10 @@ test "RT-EhFrame x86_64 DWARF CFA unwinds before and after prologue" {
     // 256-byte simulated stack slot holding saved caller RIP and RBP.
     var stack: [32]u64 = [0; 32]
     unsafe "stack backing and eh_frame table live for the duration of the test" {
-        stack_lo := raw.Addr(raw.Data(stack[..]))
+        stack_lo := raw.Addr(raw.Data(&stack))
         stack_hi := stack_lo + 256
         var eh: [64]u8 = [0; 64]
-        fde_base := raw.Addr(raw.Data(eh[..]))
+        fde_base := raw.Addr(raw.Data(&eh))
         code_base := fde_base +% 0x10000
 
         // CIE (length=20 -> bytes [4..24)): id=0, ver=1, "zR\0", code=1, data=-8 (0x78), ra=16,
@@ -73,7 +73,7 @@ test "RT-EhFrame x86_64 DWARF CFA unwinds before and after prologue" {
         regs[6] = u64(caller_sp - 16) // rbp
         regs[7] = u64(caller_sp - 64) // current rsp
         var pc := code_base + 0x10
-        Assert(EhStepTest(fde_base, fde_base + 56, false, stack_lo, stack_hi, mut regs[..], mut pc))
+        Assert(EhStepTest(fde_base, fde_base + 56, false, stack_lo, stack_hi, mut regs, mut pc))
         Assert(pc == 0x2000_0042)
         Assert(regs[7] == u64(caller_sp))
         Assert(regs[6] == 0xAABB_CCDD)
@@ -84,7 +84,7 @@ test "RT-EhFrame x86_64 DWARF CFA unwinds before and after prologue" {
         regs0[7] = u64(caller_sp - 8)
         regs0[6] = 0x1122_3344
         var pc0 := code_base
-        Assert(EhStepTest(fde_base, fde_base + 56, false, stack_lo, stack_hi, mut regs0[..], mut pc0))
+        Assert(EhStepTest(fde_base, fde_base + 56, false, stack_lo, stack_hi, mut regs0, mut pc0))
         Assert(pc0 == 0x3000_0099)
         Assert(regs0[7] == u64(caller_sp))
         Assert(regs0[6] == 0x1122_3344)
@@ -94,7 +94,7 @@ test "RT-EhFrame x86_64 DWARF CFA unwinds before and after prologue" {
 test "RT-EhFrame aarch64 DWARF CFA unwinds frame with remembered state" {
     var stack: [32]u64 = [0; 32]
     unsafe "stack backing and aarch64 eh_frame table live for the duration of the test" {
-        stack_lo := raw.Addr(raw.Data(stack[..]))
+        stack_lo := raw.Addr(raw.Data(&stack))
         stack_hi := stack_lo + 256
         var eh: [80]u8 = [0; 80]
         code_base: uint = 0x4000_0000
@@ -119,7 +119,7 @@ test "RT-EhFrame aarch64 DWARF CFA unwinds frame with remembered state" {
         // absptr pc_range(8B) = 0x40, advance_loc 3 (*4 = +12B),
         // def_cfa(29, 32), offset x30(30), 3 (* -8 = -24), offset x29(29), 4 (* -8 = -32),
         // remember_state, advance_loc 2 (+8B), def_cfa(31, 0), restore_state (before target!).
-        eh_base := raw.Addr(raw.Data(eh[..]))
+        eh_base := raw.Addr(raw.Data(&eh))
         eh[20] = 36
         eh[24] = 24
         raw.WriteUnaligned(raw.FromAddr[u64](eh_base + 28), u64(code_base))
@@ -148,7 +148,7 @@ test "RT-EhFrame aarch64 DWARF CFA unwinds frame with remembered state" {
         regs[29] = u64(caller_sp - 32)
         regs[31] = u64(caller_sp - 64)
         var pc := code_base + 16 // inside saved body: cfa = x29 + 32
-        Assert(EhStepTest(eh_base, eh_base + 64, true, stack_lo, stack_hi, mut regs[..], mut pc))
+        Assert(EhStepTest(eh_base, eh_base + 64, true, stack_lo, stack_hi, mut regs, mut pc))
         Assert(pc == 0x5000_0088)
         Assert(regs[31] == u64(caller_sp))
         Assert(regs[29] == 0xCAFE_BABE)
@@ -158,12 +158,12 @@ test "RT-EhFrame aarch64 DWARF CFA unwinds frame with remembered state" {
         regs2[29] = u64(caller_sp - 32)
         regs2[31] = u64(caller_sp - 64)
         var pc2 := code_base + 32
-        Assert(EhStepTest(eh_base, eh_base + 64, true, stack_lo, stack_hi, mut regs2[..], mut pc2))
+        Assert(EhStepTest(eh_base, eh_base + 64, true, stack_lo, stack_hi, mut regs2, mut pc2))
         Assert(pc2 == 0x5000_0088)
         Assert(regs2[29] == 0xCAFE_BABE)
 
         // Check truncated buffer cleanly returns false without crashing.
         var pc_bad := code_base + 16
-        Assert(!EhStepTest(eh_base, eh_base + 12, true, stack_lo, stack_hi, mut regs2[..], mut pc_bad))
+        Assert(!EhStepTest(eh_base, eh_base + 12, true, stack_lo, stack_hi, mut regs2, mut pc_bad))
     }
 }

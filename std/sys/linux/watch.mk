@@ -197,29 +197,29 @@ WatchScanSubdirs(st: *LinuxWatch, start_idx: int) {
         var full: [4096]u8 = [0; 4096]
         var subrel: [4096]u8 = [0; 4096]
         var dent: [4096]u8 = [0; 4096]
-        root := raw.Slice(raw.Data((*st).root[..]), (*st).root_len)
+        root := raw.Slice(raw.Data(&(*st).root), (*st).root_len)
         for idx < (*st).dirs_len {
             ent := raw.Read(raw.Offset((*st).dirs, idx))
             rel := if ent.prefix_len > 0 { raw.Slice(ent.prefix, ent.prefix_len) } else { root[0..0] }
-            fl := WatchJoinPath(root, rel, mut full[..])
+            fl := WatchJoinPath(root, rel, mut full)
             idx += 1
             if fl < 0 {
                 continue
             }
-            dfd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(full[..])),
+            dfd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&full)),
                 ORdOnly | ODirectory() | OCloExec, 0, 0, 0)
             if IsErr(dfd) {
                 continue
             }
             for {
-                n := Syscall(Nrs().getdents64, Trunc[uint](dfd), raw.Addr(raw.DataMut(mut dent[..])),
+                n := Syscall(Nrs().getdents64, Trunc[uint](dfd), raw.Addr(raw.DataMut(mut dent)),
                     Trunc[uint](dent.Len()), 0, 0, 0)
                 if n <= 0 {
                     break
                 }
                 var pos := 0
                 for pos < n {
-                    rec := raw.Offset(raw.Data(dent[..]), pos)
+                    rec := raw.Offset(raw.Data(&dent), pos)
                     reclen := int(Get16(rec, 16))
                     if reclen < 24 || pos + reclen > n {
                         break
@@ -237,11 +237,11 @@ WatchScanSubdirs(st: *LinuxWatch, start_idx: int) {
                         }
                         if is_dir {
                             name_s := raw.Slice(nm, nlen)
-                            srl := WatchJoinPath(rel, name_s, mut subrel[..])
+                            srl := WatchJoinPath(rel, name_s, mut subrel)
                             if srl > 0 {
                                 var subfull: [4096]u8 = [0; 4096]
-                                if WatchJoinPath(root, subrel[0..srl], mut subfull[..]) > 0 {
-                                    _ = WatchAddDir(st, raw.Data(subfull[..]), subrel[0..srl])
+                                if WatchJoinPath(root, subrel[0..srl], mut subfull) > 0 {
+                                    _ = WatchAddDir(st, raw.Data(&subfull), subrel[0..srl])
                                 }
                             }
                         }
@@ -279,12 +279,12 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         return FailWith(core.SysErr.NotFound)
     }
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c[..]) {
+    if !CBytes(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     var target_st := core.IoStat(kind: 0, size: 0, modified: 0)
     unsafe "c is NUL-terminated" {
-        sr := StatInto(AtFdcwd, raw.Data(c[..]), 0, mut target_st)
+        sr := StatInto(AtFdcwd, raw.Data(&c), 0, mut target_st)
         if IsErr(sr) {
             return ResultCall(sr)
         }
@@ -357,7 +357,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
             }
         }
         var empty: [0]u8 = [0; 0]
-        ar := WatchAddDir(st, raw.Data(watch_dir[..]), empty[..])
+        ar := WatchAddDir(st, raw.Data(&watch_dir), &empty)
         if ar.err != core.SysErr.None {
             WatchFreeState(st)
             return ar
@@ -418,7 +418,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
         st := raw.FromAddr[LinuxWatch](state)
         for {
             for (*st).buf_pos + InotifyHeaderBytes <= (*st).buf_len {
-                rec := raw.Offset(raw.Data((*st).buf[..]), (*st).buf_pos)
+                rec := raw.Offset(raw.Data(&(*st).buf), (*st).buf_pos)
                 wd := Trunc[i32](Get32(rec, 0))
                 mask := Get32(rec, 4)
                 nfield := int(Get32(rec, 12))
@@ -444,7 +444,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                 }
                 name := if nlen > 0 { raw.Slice(raw.Offset(rec, InotifyHeaderBytes), nlen) } else { out[0..0] }
                 if (*st).is_file {
-                    flt := raw.Slice(raw.Data((*st).filter[..]), (*st).filter_len)
+                    flt := raw.Slice(raw.Data(&(*st).filter), (*st).filter_len)
                     if !WatchNameEq(name, flt) {
                         (*st).buf_pos += step
                         continue
@@ -501,11 +501,11 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                 }
                 // Dynamically watch newly created subdirectories in recursive mode.
                 if (*st).recursive && (mask & InIsDir) != 0 && (mask & (InCreate | InMovedTo)) != 0 && total > 0 {
-                    root := raw.Slice(raw.Data((*st).root[..]), (*st).root_len)
+                    root := raw.Slice(raw.Data(&(*st).root), (*st).root_len)
                     var full: [LinuxWatchPathMax]u8 = [0; LinuxWatchPathMax]
-                    if WatchJoinPath(root, rel_buf[0..total], mut full[..]) > 0 {
+                    if WatchJoinPath(root, rel_buf[0..total], mut full) > 0 {
                         before := (*st).dirs_len
-                        if WatchAddDir(st, raw.Data(full[..]), rel_buf[0..total]).err == core.SysErr.None &&
+                        if WatchAddDir(st, raw.Data(&full), rel_buf[0..total]).err == core.SysErr.None &&
                             (*st).dirs_len > before {
                             WatchScanSubdirs(st, before)
                         }
@@ -518,7 +518,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
             }
             (*st).buf_pos = 0
             (*st).buf_len = 0
-            r := Syscall(Nrs().read, (*st).fd, raw.Addr(raw.DataMut(mut (*st).buf[..])),
+            r := Syscall(Nrs().read, (*st).fd, raw.Addr(raw.DataMut(mut (*st).buf)),
                 Trunc[uint]((*st).buf.Len()), 0, 0, 0)
             if r == Eintr {
                 continue
@@ -550,7 +550,7 @@ export WatchWaitSync(state: uint): OsResult {
         st := raw.FromAddr[LinuxWatch](state)
         var pfd: [2]u32 = [Trunc[u32]((*st).fd), 1]
         for {
-            r := Syscall(Nrs().ppoll, raw.Addr(raw.DataMut(mut pfd[..])), 1, 0, 0, 8, 0)
+            r := Syscall(Nrs().ppoll, raw.Addr(raw.DataMut(mut pfd)), 1, 0, 0, 8, 0)
             if r == Eintr {
                 continue
             }

@@ -73,11 +73,11 @@ DServe(q: []u8, m: mut []u8, tcp: bool, cs: &DCounts): int {
     var six: [16]u8 = [0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
     if DIs(name, "a.test") {
         if qt == 1 {
-            p = DAnswer(m, p, 12, 1, a1[..])
-            p = DAnswer(m, p, 12, 1, a2[..])
+            p = DAnswer(m, p, 12, 1, &a1)
+            p = DAnswer(m, p, 12, 1, &a2)
             an = 2
         } else {
-            p = DAnswer(m, p, 12, 28, six[..])
+            p = DAnswer(m, p, 12, 28, &six)
             an = 1
         }
     } else if DIs(name, "c.test") {
@@ -86,13 +86,13 @@ DServe(q: []u8, m: mut []u8, tcp: bool, cs: &DCounts): int {
         // CNAME's rdata; a record of another owner in between is skipped.
         var t: [4]u8 = [1, 120, 0xC0, 12]
         rd := p + 12
-        p = DAnswer(m, p, 12, 5, t[..])
+        p = DAnswer(m, p, 12, 5, &t)
         var other: [4]u8 = [10, 9, 9, 9]
-        p = DAnswer(m, p, qend - 4 - 0, 1, other[..])
+        p = DAnswer(m, p, qend - 4 - 0, 1, &other)
         an = 2
         if qt == 1 {
             var a9: [4]u8 = [10, 0, 0, 9]
-            p = DAnswer(m, p, rd, 1, a9[..])
+            p = DAnswer(m, p, rd, 1, &a9)
             an = 3
         }
     } else if DIs(name, "tc.test") && !tcp {
@@ -100,7 +100,7 @@ DServe(q: []u8, m: mut []u8, tcp: bool, cs: &DCounts): int {
     } else if DIs(name, "tc.test") {
         if qt == 1 {
             var a7: [4]u8 = [10, 0, 0, 7]
-            p = DAnswer(m, p, 12, 1, a7[..])
+            p = DAnswer(m, p, 12, 1, &a7)
             an = 1
         }
     } else if DIs(name, "servfail.test") {
@@ -111,7 +111,7 @@ DServe(q: []u8, m: mut []u8, tcp: bool, cs: &DCounts): int {
         }
         if qt == 1 {
             var a3: [4]u8 = [10, 0, 0, 3]
-            p = DAnswer(m, p, 12, 1, a3[..])
+            p = DAnswer(m, p, 12, 1, &a3)
             an = 1
         }
     } else if DIs(name, "loop.test") {
@@ -130,14 +130,14 @@ DServe(q: []u8, m: mut []u8, tcp: bool, cs: &DCounts): int {
     } else if DIs(name, "short.example.test") {
         if qt == 1 {
             var a5: [4]u8 = [10, 0, 0, 5]
-            p = DAnswer(m, p, 12, 1, a5[..])
+            p = DAnswer(m, p, 12, 1, &a5)
             an = 1
         }
     } else if DIs(name, "aonly.test") || DIs(name, "adrop.test") {
         // A answers, AAAA fails (SERVFAIL) or is dropped.
         if qt == 1 {
             var a6: [4]u8 = [192, 0, 2, 1]
-            p = DAnswer(m, p, 12, 1, a6[..])
+            p = DAnswer(m, p, 12, 1, &a6)
             an = 1
         } else if DIs(name, "adrop.test") {
             return 0
@@ -152,7 +152,7 @@ DServe(q: []u8, m: mut []u8, tcp: bool, cs: &DCounts): int {
                 flags |= 2
             } else {
                 var s6: [16]u8 = [0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6]
-                p = DAnswer(m, p, 12, 28, s6[..])
+                p = DAnswer(m, p, 12, 28, &s6)
                 an = 1
             }
         }
@@ -177,7 +177,7 @@ DUdpServer(io: Io, u: uint, drops: &DCounts) {
     var m: [512]u8 = [0; 512]
     for {
         var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
-        r := NativeRecvFrom(io, u, mut q[..], mut from)
+        r := NativeRecvFrom(io, u, mut q, mut from)
         if r.err != core.SysErr.None {
             return
         }
@@ -193,25 +193,25 @@ DUdpServer(io: Io, u: uint, drops: &DCounts) {
                 bad[k] = q[k]
             }
             bad[0] ^= 0x55
-            DPut16(mut bad[..], 2, 0x8180)
+            DPut16(mut bad, 2, 0x8180)
             _ = NativeSendTo(io, u, bad[0..n], from)
             var good: [512]u8 = [0; 512]
             for k in 0..n {
                 good[k] = q[k]
             }
-            DPut16(mut good[..], 2, 0x8180)
+            DPut16(mut good, 2, 0x8180)
             p := n
             if Get16At(q[0..n], nm.next) == 1 {
                 var a4: [4]u8 = [10, 0, 0, 4]
-                e := DAnswer(mut good[..], p, 12, 1, a4[..])
-                DPut16(mut good[..], 6, 1)
+                e := DAnswer(mut good, p, 12, 1, &a4)
+                DPut16(mut good, 6, 1)
                 _ = NativeSendTo(io, u, good[0..e], from)
             } else {
                 _ = NativeSendTo(io, u, good[0..p], from)
             }
             continue
         }
-        k := DServe(q[0..n], mut m[..], false, drops)
+        k := DServe(q[0..n], mut m, false, drops)
         if k > 0 {
             _ = NativeSendTo(io, u, m[0..k], from)
         }
@@ -236,14 +236,14 @@ DHuge(io: Io, c: uint, q: []u8, qend: int, qt: int, short: bool) {
         m[2 + k] = q[k]
     }
     var p := 2 + qend
-    DPut16(mut m[..], 4, 0x8180)
-    DPut16(mut m[..], 8, 0)
-    DPut16(mut m[..], 10, 0)
-    DPut16(mut m[..], 12, 0)
+    DPut16(mut m, 4, 0x8180)
+    DPut16(mut m, 8, 0)
+    DPut16(mut m, 10, 0)
+    DPut16(mut m, 12, 0)
     if qt == 1 {
         var a8: [4]u8 = [10, 0, 0, 8]
-        p = 2 + DAnswer(mut m[2..], p - 2, 12, 1, a8[..])
-        DPut16(mut m[..], 8, 1)
+        p = 2 + DAnswer(mut m[2..], p - 2, 12, 1, &a8)
+        DPut16(mut m, 8, 1)
     }
     if !NSendAll(io, c, m[0..p]) {
         return
@@ -302,7 +302,7 @@ DTcpServer(io: Io, l: uint, drops: &DCounts) {
         }
         if good {
             k := DServe(q[2..want], mut m[2..], true, drops)
-            DPut16(mut m[..], 0, k)
+            DPut16(mut m, 0, k)
             _ = NSendAll(io, c, m[0..k + 2])
         }
         _ = NativeClose(io, c)
@@ -315,7 +315,7 @@ const DConf: str = "# fake nameserver\nnameserver 127.0.0.1\nsearch example.test
 
 // DLook resolves name with DnsLookup into out; the result.
 DLook(io: Io, name: str, out: mut [8]core.IoAddr): core.IoResult {
-    return DnsLookup(io, name.AsBytes(), mut out[..])
+    return DnsLookup(io, name.AsBytes(), out)
 }
 
 DIp4(a: core.IoAddr, b0: u8, b1: u8, b2: u8, b3: u8): bool {
@@ -337,7 +337,7 @@ test "RT-Os-Dns the stub resolver against a fake nameserver on loopback" (sys: &
         Assert(DLook(sys.io, "A.Test.", mut out).value == 3)
         // A shorter out takes the first answers.
         var two: [2]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 2]
-        Assert(DnsLookup(sys.io, "a.test".AsBytes(), mut two[..]).value == 2 && DIp4(two[1], 10, 0, 0, 2))
+        Assert(DnsLookup(sys.io, "a.test".AsBytes(), mut two).value == 2 && DIp4(two[1], 10, 0, 0, 2))
         // The CNAME chain, through compression pointers.
         r2 := DLook(sys.io, "c.test", mut out)
         Assert(r2.err == core.SysErr.None && r2.value == 1 && DIp4(out[0], 10, 0, 0, 9))
@@ -372,26 +372,26 @@ test "RT-Os-Dns the stub resolver against a fake nameserver on loopback" (sys: &
 test "RT-Os-Dns-Parse crafted messages: loops, pointers out of bounds, truncation, ids" (sys: &System) {
     // A query for a.test, id 0x1234, and replies built on it.
     var q: [64]u8 = [0; 64]
-    n := DnsQuery(mut q[..], 0x1234, "a.test".AsBytes(), 1)
+    n := DnsQuery(mut q, 0x1234, "a.test".AsBytes(), 1)
     Assert(n == 12 + 8 + 4)
     // Bad query names: an empty label, a label of 64, a name past 253.
     var big: [300]u8 = [97; 300]
     var bq: [64]u8 = [0; 64]
-    Assert(DnsQuery(mut bq[..], 1, "a..b".AsBytes(), 1) == 0)
-    Assert(DnsQuery(mut bq[..], 1, big[0..64], 1) == 0)
+    Assert(DnsQuery(mut bq, 1, "a..b".AsBytes(), 1) == 0)
+    Assert(DnsQuery(mut bq, 1, big[0..64], 1) == 0)
     for i in 0..5 {
         big[i * 60 + 59] = 46
     }
     var huge: [600]u8 = [0; 600]
-    Assert(DnsQuery(mut huge[..], 1, big[0..254], 1) == 0)
+    Assert(DnsQuery(mut huge, 1, big[0..254], 1) == 0)
     var m: [128]u8 = [0; 128]
     for k in 0..n {
         m[k] = q[k]
     }
-    DPut16(mut m[..], 2, 0x8180)
+    DPut16(mut m, 2, 0x8180)
     var a1: [4]u8 = [10, 0, 0, 1]
-    e := DAnswer(mut m[..], n, 12, 1, a1[..])
-    DPut16(mut m[..], 6, 1)
+    e := DAnswer(mut m, n, 12, 1, &a1)
+    DPut16(mut m, 6, 1)
     var r := NewDnsReply()
     DnsParse(m[0..e], 0x1234, "a.test".AsBytes(), 1, mut r)
     Assert(r.ok && r.n == 1 && DIp4(r.addrs[0], 10, 0, 0, 1))
@@ -402,10 +402,10 @@ test "RT-Os-Dns-Parse crafted messages: loops, pointers out of bounds, truncatio
     Assert(!r.ok)
     DnsParse(m[0..e], 0x1234, "a.test".AsBytes(), 28, mut r)
     Assert(!r.ok)
-    DPut16(mut m[..], 2, 0x0180)
+    DPut16(mut m, 2, 0x0180)
     DnsParse(m[0..e], 0x1234, "a.test".AsBytes(), 1, mut r)
     Assert(!r.ok)
-    DPut16(mut m[..], 2, 0x8180)
+    DPut16(mut m, 2, 0x8180)
     // Every cut of the message is refused (no read past its end).
     for cut in 0..e {
         DnsParse(m[0..cut], 0x1234, "a.test".AsBytes(), 1, mut r)
@@ -413,21 +413,21 @@ test "RT-Os-Dns-Parse crafted messages: loops, pointers out of bounds, truncatio
     }
     // An answer owner that points forward, at itself, or past the end.
     for t in [e, n, 127] {
-        DPut16(mut m[..], n, 0xC000 | t)
+        DPut16(mut m, n, 0xC000 | t)
         DnsParse(m[0..e], 0x1234, "a.test".AsBytes(), 1, mut r)
         Assert(!r.ok)
     }
     // Two pointers that point at each other: never followed.
     var lp: [32]u8 = [0; 32]
-    DPut16(mut lp[..], 12, 0xC00E)
-    DPut16(mut lp[..], 14, 0xC00C)
+    DPut16(mut lp, 12, 0xC00E)
+    DPut16(mut lp, 14, 0xC00C)
     var nb: [256]u8 = [0; 256]
-    Assert(DnsName(lp[..], 12, mut nb).next < 0 && DnsName(lp[..], 14, mut nb).next < 0)
+    Assert(DnsName(&lp, 12, mut nb).next < 0 && DnsName(&lp, 14, mut nb).next < 0)
     // Label types 0x40 and 0x80 are refused; a name past 255 bytes too.
     lp[12] = 0x41
-    Assert(DnsName(lp[..], 12, mut nb).next < 0)
+    Assert(DnsName(&lp, 12, mut nb).next < 0)
     lp[12] = 0x81
-    Assert(DnsName(lp[..], 12, mut nb).next < 0)
+    Assert(DnsName(&lp, 12, mut nb).next < 0)
     var long: [300]u8 = [0; 300]
     for i in 0..5 {
         long[i * 60] = 59
@@ -435,17 +435,17 @@ test "RT-Os-Dns-Parse crafted messages: loops, pointers out of bounds, truncatio
             long[i * 60 + k] = 97
         }
     }
-    Assert(DnsName(long[..], 0, mut nb).next < 0)
+    Assert(DnsName(&long, 0, mut nb).next < 0)
     // Four such labels (239 bytes) are a good name.
     long[240] = 0
-    w := DnsName(long[..], 0, mut nb)
+    w := DnsName(&long, 0, mut nb)
     Assert(w.next == 241 && w.n == 239)
     // Truncated and NXDOMAIN replies are well formed, with no addresses.
-    DPut16(mut m[..], n, 0xC00C)
-    DPut16(mut m[..], 2, 0x8380)
+    DPut16(mut m, n, 0xC00C)
+    DPut16(mut m, 2, 0x8380)
     DnsParse(m[0..e], 0x1234, "a.test".AsBytes(), 1, mut r)
     Assert(r.ok && r.tc && r.n == 0)
-    DPut16(mut m[..], 2, 0x8183)
+    DPut16(mut m, 2, 0x8183)
     DnsParse(m[0..e], 0x1234, "a.test".AsBytes(), 1, mut r)
     Assert(r.ok && r.rcode == 3 && r.n == 0)
     // The configuration: three servers at most, numeric only, options
@@ -597,7 +597,7 @@ test "RT-Os-Dns-NoCancel a NoCancel lookup ends at its timeout, answers at once,
 DLookCancel(io: Io, got: &raw.Atomic[u32], took: &raw.Atomic[u64]) {
     var out: [8]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 8]
     t0 := NativeNow(io).value
-    r := DnsLookup(io, "dropall.test".AsBytes(), mut out[..])
+    r := DnsLookup(io, "dropall.test".AsBytes(), mut out)
     took.Store(Trunc[u64](NativeNow(io).value - t0))
     if r.err == core.SysErr.Canceled {
         got.Store(1)
@@ -675,7 +675,7 @@ DHostsFile(io: Io, name: str) {
     off = DPutText(io, h, off, "10.5.5.5 inner.example ")
     var pad: [1000]u8 = [120; 1000]
     for _ in 0..70 {
-        w := NativeWrite(io, h, pad[..], i64(off))
+        w := NativeWrite(io, h, &pad, i64(off))
         Assert(w.err == core.SysErr.None && w.value == 1000)
         off += 1000
     }
@@ -687,17 +687,17 @@ test "RT-Os-Hosts-Big a hosts file past one block is read to its end" (sys: &Sys
     name := "mkx-hosts-big.txt"
     DHostsFile(sys.io, name)
     var out: [8]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 8]
-    r := HostsLookup(sys.io, name, "far.example".AsBytes(), mut out[..])
+    r := HostsLookup(sys.io, name, "far.example".AsBytes(), mut out)
     Assert(r.err == core.SysErr.None && r.value == 1 && DIp4(out[0], 10, 1, 2, 3))
-    r2 := HostsLookup(sys.io, name, "AFTER.long".AsBytes(), mut out[..])
+    r2 := HostsLookup(sys.io, name, "AFTER.long".AsBytes(), mut out)
     Assert(r2.err == core.SysErr.None && r2.value == 1 && DIp4(out[0], 10, 4, 5, 6))
-    r3 := HostsLookup(sys.io, name, "last.example".AsBytes(), mut out[..])
+    r3 := HostsLookup(sys.io, name, "last.example".AsBytes(), mut out)
     Assert(r3.err == core.SysErr.None && r3.value == 1 && DIp4(out[0], 10, 7, 8, 9))
     // The line longer than the block is dropped whole.
-    Assert(HostsLookup(sys.io, name, "inner.example".AsBytes(), mut out[..]).value == 0)
+    Assert(HostsLookup(sys.io, name, "inner.example".AsBytes(), mut out).value == 0)
     // Every filler line names alias-two: out fills up and the scan stops.
-    Assert(HostsLookup(sys.io, name, "alias-two".AsBytes(), mut out[..]).value == 8)
-    Assert(HostsLookup(sys.io, "mkx-no-such-hosts", "far.example".AsBytes(), mut out[..]).value == 0)
+    Assert(HostsLookup(sys.io, name, "alias-two".AsBytes(), mut out).value == 8)
+    Assert(HostsLookup(sys.io, "mkx-no-such-hosts", "far.example".AsBytes(), mut out).value == 0)
     if !PWin() {
         // Linux: resolve reads the switch's file, and no query is sent.
         (u: u, l: l) := DUp(sys.io)
@@ -709,7 +709,7 @@ test "RT-Os-Hosts-Big a hosts file past one block is read to its end" (sys: &Sys
         scope s := sys.io.Scope() {
             s.go DUdpServer(sys.io, u, &cs)
             s.go DTcpServer(sys.io, l, &cs)
-            n := NativeResolveAll(sys.io, "far.example", mut out[..])
+            n := NativeResolveAll(sys.io, "far.example", mut out)
             Assert(n.err == core.SysErr.None && n.value == 1 && DIp4(out[0], 10, 1, 2, 3))
             Assert(cs.seen.Load() == 0)
             s.Cancel()

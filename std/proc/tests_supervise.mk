@@ -124,7 +124,7 @@ PtQuery(io: Io, s: uint, cmd: u8, bad: mut PtBad): i64 {
     var q: [1]u8 = [cmd]
     var got: [8]u8 = [0; 8]
     var n := 0
-    if PtSendAll(io, s, q[..]) {
+    if PtSendAll(io, s, &q) {
         for n < 8 {
             r := core.IoRecv(io, s, mut got[n..])
             if r.err != core.SysErr.None || r.value <= 0 {
@@ -165,7 +165,7 @@ PtAsk(io: Io, port: i64, cmd: u8, bad: mut PtBad): i64 {
     if v != 0 {
         var sink: [16]u8 = [0; 16]
         for {
-            r := core.IoRecv(io, s, mut sink[..])
+            r := core.IoRecv(io, s, mut sink)
             if r.err != core.SysErr.None || r.value <= 0 {
                 break
             }
@@ -198,16 +198,16 @@ PtServe(io: Io, l: uint, id: [8]u8) {
         }
         s := Trunc[uint](a.value)
         var q: [1]u8 = [0]
-        r := core.IoRecv(io, s, mut q[..])
+        r := core.IoRecv(io, s, mut q)
         if r.err == core.SysErr.None && r.value == 1 {
-            _ = PtSendAll(io, s, id[..])
+            _ = PtSendAll(io, s, &id)
             if q[0] == 112 {
                 Panic("raw worker panic on request")
             }
             if q[0] == 104 {
                 var sink: [16]u8 = [0; 16]
                 for {
-                    w := core.IoRecv(io, s, mut sink[..])
+                    w := core.IoRecv(io, s, mut sink)
                     if w.err != core.SysErr.None || w.value <= 0 {
                         break
                     }
@@ -223,7 +223,7 @@ PtServe(io: Io, l: uint, id: [8]u8) {
 // itself with 4.
 PtWorker(sys: &System, l: &PtListener): PtStop!void {
     var id: [8]u8 = [0; 8]
-    sys.io.Random(mut id[..]) else {
+    sys.io.Random(mut id) else {
         fail PtStop
     }
     id[6] = id[6] | 1
@@ -245,9 +245,9 @@ PtOnce(sys: &System, l: &PtListener): PtStop!void {
     }
     s := Trunc[uint](a.value)
     var q: [1]u8 = [0]
-    _ = core.IoRecv(sys.io, s, mut q[..])
+    _ = core.IoRecv(sys.io, s, mut q)
     var id: [8]u8 = [0, 0, 0, 0, 0, 0, 1, 0]
-    _ = PtSendAll(sys.io, s, id[..])
+    _ = PtSendAll(sys.io, s, &id)
     _ = core.IoClose(sys.io, s)
 }
 
@@ -699,7 +699,7 @@ PrWorker(sys: &System, l: &net.Listener): net.Error!void {
         conn := try l.Accept(sys.io)
         defer conn.Close()
         var q: [1]u8 = [0]
-        n := try conn.Read(sys.io, mut q[..])
+        n := try conn.Read(sys.io, mut q)
         try conn.WriteAll(sys.io, me.AsBytes())
         if n == 1 && q[0] == 112 {
             Panic("worker panic on request")
@@ -715,7 +715,7 @@ PrAsk(io: Io, port: int, cmd: u8): int {
         return 0
     }
     var q: [1]u8 = [cmd]
-    c.WriteAll(io, q[..]) else {
+    c.WriteAll(io, &q) else {
         c.Close()
         return 0
     }
@@ -956,7 +956,7 @@ PortAnswer(sys: &System, l: &net.Listener, c: u8): net.Error!void {
         conn := try l.Accept(sys.io)
         defer conn.Close()
         var q: [1]u8 = [c]
-        try conn.WriteAll(sys.io, q[..])
+        try conn.WriteAll(sys.io, &q)
     }
 }
 
@@ -981,7 +981,7 @@ PortAsk(s: &Scope, io: Io, port: int, got: mut int) {
         return
     }
     var q: [1]u8 = [0]
-    n := c.Read(io, mut q[..]) else {
+    n := c.Read(io, mut q) else {
         0
     }
     c.Close()

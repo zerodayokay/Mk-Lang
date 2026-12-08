@@ -61,7 +61,7 @@ const TermiosBytes: int = 36
 export Pipe(): OsResult {
     var fds: [2]i32 = [0, 0]
     unsafe "system call; fds holds the two descriptors" {
-        r := Syscall(Nrs().pipe2, raw.Addr(raw.DataMut(mut fds[..])), OCloExec, 0, 0, 0, 0)
+        r := Syscall(Nrs().pipe2, raw.Addr(raw.DataMut(mut fds)), OCloExec, 0, 0, 0, 0)
         if IsErr(r) {
             return FailCall(i64(-r))
         }
@@ -110,7 +110,7 @@ OpenPipeAgain(fd: uint, write: bool): int {
     ProcFdPath(fd, mut b)
     access: uint = if write { 1 } else { ORdOnly }
     unsafe "system call; b is a NUL-terminated path in this frame" {
-        return Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(b[..])), access | ONonBlock | OCloExec, 0, 0, 0)
+        return Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&b)), access | ONonBlock | OCloExec, 0, 0, 0)
     }
 }
 
@@ -561,9 +561,9 @@ ChildMainEx(rq: *u8) {
         // As ChildMain: handlers back to SIG_DFL, SIGPIPE's default.
         for sg in 1..65 {
             if sg != 9 && sg != 19 {
-                r := Syscall(n.rt_sigaction, Trunc[uint](sg), 0, raw.Addr(raw.DataMut(mut cur[..])), 8, 0, 0)
+                r := Syscall(n.rt_sigaction, Trunc[uint](sg), 0, raw.Addr(raw.DataMut(mut cur)), 8, 0, 0)
                 if r == 0 && (cur[0] > 1 || sg == 13) {
-                    _ = Syscall(n.rt_sigaction, Trunc[uint](sg), raw.Addr(raw.Data(dfl[..])), 0, 8, 0, 0)
+                    _ = Syscall(n.rt_sigaction, Trunc[uint](sg), raw.Addr(raw.Data(&dfl)), 0, 8, 0, 0)
                 }
             }
         }
@@ -627,7 +627,7 @@ ChildMainEx(rq: *u8) {
         // Edge: PollInit's Stores, made before any spawn (ChildMain's).
         if FdLimit.max.Load() != 0 {
             var lim: [2]u64 = [FdLimit.cur.Load(), FdLimit.max.Load()]
-            _ = Syscall(n.prlimit64, 0, 7, raw.Addr(raw.Data(lim[..])), 0, 0, 0)
+            _ = Syscall(n.prlimit64, 0, 7, raw.Addr(raw.Data(&lim)), 0, 0, 0)
         }
         var nomask: u64 = 0
         _ = Syscall(n.rt_sigprocmask, SigSetMask, raw.Addr(raw.Of(&nomask)), 0, 8, 0, 0)
@@ -667,11 +667,11 @@ export TryReap(h: uint): bool {
     var si: [16]u64 = [0; 16]
     unsafe "system call; si holds a siginfo_t, si_pid at 16" {
         for {
-            r := Syscall(Nrs().waitid, PPidfd, h, raw.Addr(raw.DataMut(mut si[..])), WExited | WNoHang, 0, 0)
+            r := Syscall(Nrs().waitid, PPidfd, h, raw.Addr(raw.DataMut(mut si)), WExited | WNoHang, 0, 0)
             if r == -4 {
                 continue
             }
-            return IsErr(r) || Get32(raw.PtrCast[u64, u8](raw.Data(si[..])), 16) != 0
+            return IsErr(r) || Get32(raw.PtrCast[u64, u8](raw.Data(&si)), 16) != 0
         }
     }
 }
@@ -684,7 +684,7 @@ WinSize(fd: uint, cols: int, rows: int): OsResult {
     }
     var ws: [1]u64 = [0]
     unsafe "system call; ws holds a struct winsize: rows, columns, then two unused u16" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut ws[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut ws))
         Put16(q, 0, Trunc[u16](rows))
         Put16(q, 2, Trunc[u16](cols))
         r := Syscall(Nrs().ioctl, fd, Tiocswinsz, raw.Addr(q), 0, 0, 0)
@@ -791,7 +791,7 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
     }
     var t: [8]u64 = [0; 8]
     unsafe "system calls; t holds a struct termios" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut t[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut t))
         g := Syscall(Nrs().ioctl, h, Tcgets, raw.Addr(q), 0, 0, 0)
         if IsErr(g) {
             return FailCall(i64(-g))
@@ -840,11 +840,11 @@ export TermRecords(h: uint, out: mut []u8): OsResult {
     var pfd: [1]u64 = [0]
     var ts: [2]u64 = [0, 0]
     unsafe "system calls; pfd is a struct pollfd, ts a zero timespec, out the caller's" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut pfd[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut pfd))
         Put32(q, 0, Trunc[u32](h))
         Put16(q, 4, 1)
         for {
-            r := Syscall(Nrs().ppoll, raw.Addr(q), 1, raw.Addr(raw.Data(ts[..])), 0, 8, 0)
+            r := Syscall(Nrs().ppoll, raw.Addr(q), 1, raw.Addr(raw.Data(&ts)), 0, 8, 0)
             if r == -4 {
                 continue
             }
@@ -894,7 +894,7 @@ export ReapSetOpen(): OsResult {
 export ReapSetAdd(set: uint, h: uint, tag: u64, again: bool): OsResult {
     var e: [2]u64 = [0; 2]
     unsafe "system call; e holds one epoll_event of the target's layout" {
-        ep8 := raw.PtrCast[u64, u8](raw.Data(e[..]))
+        ep8 := raw.PtrCast[u64, u8](raw.Data(&e))
         Put32(ep8, 0, EpollIn | EpollOneShot)
         Put64(ep8, EvData(), tag)
         op := if again { EpollCtlMod } else { EpollCtlAdd }
@@ -918,7 +918,7 @@ export ReapSetWait(set: uint, tags: mut []u64): OsResult {
         return Fail(22)
     }
     unsafe "system call; events holds max epoll_events of the target's layout" {
-        evp := raw.PtrCast[u64, u8](raw.DataMut(mut events[..]))
+        evp := raw.PtrCast[u64, u8](raw.DataMut(mut events))
         forever: i64 = -1
         for {
             r := Syscall(Nrs().epoll_pwait, set, raw.Addr(evp), Trunc[uint](max), Trunc[uint](forever), 0, 8)

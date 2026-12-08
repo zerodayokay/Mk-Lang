@@ -18,11 +18,11 @@ import std.raw
 /// path is copied into a stack buffer).
 export SyncDir(p: []u8): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c[..]) {
+    if !CBytes(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system calls; c is NUL-terminated, fd the descriptor openat returned" {
-        fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(c[..])), ORdOnly | ODirectory() | OCloExec, 0, 0, 0)
+        fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), ORdOnly | ODirectory() | OCloExec, 0, 0, 0)
         if IsErr(fd) {
             return Result(fd)
         }

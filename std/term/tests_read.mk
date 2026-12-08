@@ -87,7 +87,7 @@ test "a read sized by RecordsFor never writes past the buffer, whatever the unit
                 }
                 for k in 0..n {
                     r := KeyRecord(u[k % 4])
-                    t.Record(r[..])
+                    t.Record(&r)
                 }
                 Assert(t.tail <= InBytes)
                 Drop(t)
@@ -101,7 +101,7 @@ test "a high surrogate left from before, then one record at 4 or 5 bytes free, i
     Assert(RecordsFor(6, 0xD800) == 1 && RecordsFor(8, 0xD800) == 1 && RecordsFor(9, 0xD800) == 2)
     var t := Bare(InBytes - 6, 0xD800, true)
     r := KeyRecord(0x20AC)
-    t.Record(r[..])
+    t.Record(&r)
     Assert(t.tail == InBytes && t.high == 0)
     Drop(t)
 }
@@ -111,21 +111,21 @@ test "a key-down with no unit is NUL for Ctrl with Space or 2, and dropped for a
     var r := KeyRecord(0)
     r[10] = 0x11
     r[16] = 0x08
-    t.Record(r[..]) // Ctrl alone
+    t.Record(&r) // Ctrl alone
     r[10] = 0x20
     r[16] = 0
-    t.Record(r[..]) // Space with no unit and no Ctrl
+    t.Record(&r) // Space with no unit and no Ctrl
     r[10] = 0x32
     r[16] = 0x09
-    t.Record(r[..]) // AltGr+2 with no character
+    t.Record(&r) // AltGr+2 with no character
     r[10] = 0x20
-    t.Record(r[..]) // AltGr+Space with no character
+    t.Record(&r) // AltGr+Space with no character
     Assert(t.tail == 0)
     r[16] = 0x08
-    t.Record(r[..]) // Ctrl+Space
+    t.Record(&r) // Ctrl+Space
     r[10] = 0x32
     r[16] = 0x04
-    t.Record(r[..]) // right Ctrl+2
+    t.Record(&r) // right Ctrl+2
     Assert(t.tail == 2 && t.in_buf[0] == 0 && t.in_buf[1] == 0)
     Drop(t)
 }
@@ -136,7 +136,7 @@ test "a paste's end marker is found wherever the reads split it" (sys: &System) 
     for cut in 0..end.Len() {
         var t := Bare(0, 0, true)
         var body: [40]u8 = [b'p'; 40]
-        Feed(mut t, body[..])
+        Feed(mut t, &body)
         Assert(Quiet(mut t, a) && t.pasting)
         Assert(t.scan == 40 - (end.Len() - 1))
         Feed(mut t, end[0..cut])
@@ -209,8 +209,8 @@ test "a secret's paste past 1,024 bytes is ignored past the bound, in pieces of 
 
 test "Close's first half wipes a kept secret and the input held" (sys: &System) {
     var t := Bare(10, 0, false)
-    t.secret_len = Append(mut t.secret[..], 0, 's')
-    t.secret_len = Append(mut t.secret[..], t.secret_len, 'k')
+    t.secret_len = Append(mut t.secret, 0, 's')
+    t.secret_len = Append(mut t.secret, t.secret_len, 'k')
     t.Leave(sys.io)
     Assert(t.secret_len == 0)
     for i in 0..SecretMax {
@@ -231,10 +231,10 @@ Term.ChunkRoom(&self): int {
 test "AppendLossy leaves out line ends and makes each ill-formed subpart U+FFFD" (sys: &System) {
     var line: [9]u8 = [0; 9]
     var b: [7]u8 = [b'a', 0x0D, 0x0A, 0xFF, 0xE2, 0x82, b'b']
-    n := AppendLossy(mut line[..], 0, b[..])
+    n := AppendLossy(mut line, 0, &b)
     Assert(str.From(line[0..n]).Must() == "a\u{FFFD}\u{FFFD}b")
     // Past the bound: what does not fit is left out.
-    m := AppendLossy(mut line[..], n, "xyz".AsBytes())
+    m := AppendLossy(mut line, n, "xyz".AsBytes())
     Assert(n == 8 && m == 9 && line[8] == b'x')
 }
 

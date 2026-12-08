@@ -32,7 +32,7 @@ IsErrUnsupported(err: image.Error): bool {
 
 test "baseline 4:2:0 color JPEG and grayscale JPEG decode accurately" (sys: &System) {
     a := sys.arena
-    img := DecodeJpeg(a, VecBaselineJpeg[..], DefaultLimits).Must()
+    img := DecodeJpeg(a, &VecBaselineJpeg, DefaultLimits).Must()
     Assert(img.width == 16 && img.height == 16 && img.pixels == image.Pixels.Rgb8)
     Assert(img.data.Len() == 16 * 16 * 3)
     tl := (2 * 16 + 2) * 3
@@ -40,7 +40,7 @@ test "baseline 4:2:0 color JPEG and grayscale JPEG decode accurately" (sys: &Sys
     Assert(img.data[tl] > 180 && img.data[tl + 1] < 80 && img.data[tl + 2] < 80)
     Assert(img.data[tr] < 80 && img.data[tr + 2] > 180)
 
-    gimg := DecodeJpeg(a, VecGrayJpeg[..], DefaultLimits).Must()
+    gimg := DecodeJpeg(a, &VecGrayJpeg, DefaultLimits).Must()
     Assert(gimg.width == 16 && gimg.height == 16 && gimg.pixels == image.Pixels.Gray8)
     Assert(gimg.data.Len() == 16 * 16)
     Assert(gimg.data[0] < 30 && gimg.data[15 * 16 + 15] > 210)
@@ -48,7 +48,7 @@ test "baseline 4:2:0 color JPEG and grayscale JPEG decode accurately" (sys: &Sys
 
 test "progressive SOF2 JPEG multi-scan with AC refinement decodes accurately" (sys: &System) {
     a := sys.arena
-    pimg := DecodeJpeg(a, VecProgJpeg[..], DefaultLimits).Must()
+    pimg := DecodeJpeg(a, &VecProgJpeg, DefaultLimits).Must()
     Assert(pimg.width == 8 && pimg.height == 8 && pimg.pixels == image.Pixels.Gray8)
     p0 := Cast[int](pimg.data[0])
     Assert(p0 >= 134 && p0 <= 142)
@@ -56,7 +56,7 @@ test "progressive SOF2 JPEG multi-scan with AC refinement decodes accurately" (s
 
 test "animated GIF89a handles disposal previous transparency and delays" (sys: &System) {
     a := sys.arena
-    anim := DecodeGifAnimation(a, VecAnimGif[..], DefaultLimits).Must()
+    anim := DecodeGifAnimation(a, &VecAnimGif, DefaultLimits).Must()
     Assert(anim.width == 8 && anim.height == 8)
     Assert(anim.loop_count == 0)
     Assert(anim.frames.Len() == 3)
@@ -82,13 +82,13 @@ test "animated GIF89a handles disposal previous transparency and delays" (sys: &
     Assert(f2[c23] == 255 && f2[c23 + 1] == 0 && f2[c23 + 2] == 0 && f2[c23 + 3] == 255)
     Assert(f2[c55] == 255 && f2[c55 + 1] == 0 && f2[c55 + 2] == 0 && f2[c55 + 3] == 255)
 
-    first := DecodeGif(a, VecAnimGif[..], DefaultLimits).Must()
+    first := DecodeGif(a, &VecAnimGif, DefaultLimits).Must()
     Assert(first.width == 8 && first.height == 8 && first.data[0] == 255)
 }
 
 test "interlaced GIF89a deinterlaces rows in 4-pass order" (sys: &System) {
     a := sys.arena
-    img := DecodeGif(a, VecInterlacedGif[..], DefaultLimits).Must()
+    img := DecodeGif(a, &VecInterlacedGif, DefaultLimits).Must()
     Assert(img.width == 4 && img.height == 8 && img.pixels == image.Pixels.Rgba8)
     r0 := 0
     r1 := 1 * 4 * 4
@@ -100,7 +100,7 @@ test "interlaced GIF89a deinterlaces rows in 4-pass order" (sys: &System) {
 
 test "WebP VP8L lossless decodes transforms color cache and 2-bit palette" (sys: &System) {
     a := sys.arena
-    img := DecodeWebp(a, VecVp8lRgba[..], DefaultLimits).Must()
+    img := DecodeWebp(a, &VecVp8lRgba, DefaultLimits).Must()
     Assert(img.width == 4 && img.height == 2 && img.pixels == image.Pixels.Rgba8)
     for i in 0..7 {
         o := i * 4
@@ -109,7 +109,7 @@ test "WebP VP8L lossless decodes transforms color cache and 2-bit palette" (sys:
     p7 := 7 * 4
     Assert(img.data[p7] == 110 && img.data[p7 + 1] == 50 && img.data[p7 + 2] == 60 && img.data[p7 + 3] == 255)
 
-    pimg := DecodeWebp(a, VecVp8lPalette[..], DefaultLimits).Must()
+    pimg := DecodeWebp(a, &VecVp8lPalette, DefaultLimits).Must()
     Assert(pimg.width == 4 && pimg.height == 1 && pimg.pixels == image.Pixels.Rgba8)
     for x in 0..4 {
         base := x * 4
@@ -122,12 +122,12 @@ test "WebP VP8L lossless decodes transforms color cache and 2-bit palette" (sys:
 
 test "WebP VP8 lossy keyframe and VP8X+ALPH decode accurately" (sys: &System) {
     a := sys.arena
-    img := DecodeWebp(a, VecVp8Lossy[..], DefaultLimits).Must()
+    img := DecodeWebp(a, &VecVp8Lossy, DefaultLimits).Must()
     Assert(img.width == 16 && img.height == 16 && img.pixels == image.Pixels.Rgb8)
     Assert(img.data.Len() == 16 * 16 * 3)
     Assert(img.data[0] > img.data[1] && img.data[0] > img.data[2])
 
-    aimg := DecodeWebp(a, VecWebpAlph[..], DefaultLimits).Must()
+    aimg := DecodeWebp(a, &VecWebpAlph, DefaultLimits).Must()
     Assert(aimg.width == 16 && aimg.height == 16 && aimg.pixels == image.Pixels.Rgba8)
     Assert(aimg.data.Len() == 16 * 16 * 4)
     Assert(aimg.data[0] == img.data[0] && aimg.data[1] == img.data[1] && aimg.data[2] == img.data[2])
@@ -136,12 +136,12 @@ test "WebP VP8 lossy keyframe and VP8X+ALPH decode accurately" (sys: &System) {
 
 test "auto-detect Decode handles JPEG GIF WebP and rejects garbage" (sys: &System) {
     a := sys.arena
-    Assert(Decode(a, VecBaselineJpeg[..], DefaultLimits).Must().width == 16)
-    Assert(Decode(a, VecAnimGif[..], DefaultLimits).Must().width == 8)
-    Assert(Decode(a, VecVp8lRgba[..], DefaultLimits).Must().width == 4)
+    Assert(Decode(a, &VecBaselineJpeg, DefaultLimits).Must().width == 16)
+    Assert(Decode(a, &VecAnimGif, DefaultLimits).Must().width == 8)
+    Assert(Decode(a, &VecVp8lRgba, DefaultLimits).Must().width == 4)
     bad: [8]u8 = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]
     var bad_ok := false
-    _ = Decode(a, bad[..], DefaultLimits) else err {
+    _ = Decode(a, &bad, DefaultLimits) else err {
         bad_ok = IsErrInvalid(err)
     }
     Assert(bad_ok)
@@ -151,33 +151,33 @@ test "dimension byte frame bounds and malformed inputs fail cleanly" (sys: &Syst
     a := sys.arena
     small_w := Limits(max_width: 8, max_height: 8, max_bytes: 1024 * 1024, max_frames: 64)
     var jpg_large := false
-    _ = DecodeJpeg(a, VecBaselineJpeg[..], small_w) else err {
+    _ = DecodeJpeg(a, &VecBaselineJpeg, small_w) else err {
         jpg_large = IsErrTooLarge(err)
     }
     Assert(jpg_large)
 
     var vp8_large := false
-    _ = DecodeWebp(a, VecVp8Lossy[..], small_w) else err {
+    _ = DecodeWebp(a, &VecVp8Lossy, small_w) else err {
         vp8_large = IsErrTooLarge(err)
     }
     Assert(vp8_large)
 
     tiny_mem := Limits(max_width: 1000, max_height: 1000, max_bytes: 16, max_frames: 64)
     var gif_mem := false
-    _ = DecodeGif(a, VecAnimGif[..], tiny_mem) else err {
+    _ = DecodeGif(a, &VecAnimGif, tiny_mem) else err {
         gif_mem = IsErrTooLarge(err)
     }
     Assert(gif_mem)
 
     var webp_mem := false
-    _ = DecodeWebp(a, VecVp8lRgba[..], tiny_mem) else err {
+    _ = DecodeWebp(a, &VecVp8lRgba, tiny_mem) else err {
         webp_mem = IsErrTooLarge(err)
     }
     Assert(webp_mem)
 
     two_frames := Limits(max_width: 1000, max_height: 1000, max_bytes: 1024 * 1024, max_frames: 2)
     var gif_frames := false
-    _ = DecodeGifAnimation(a, VecAnimGif[..], two_frames) else err {
+    _ = DecodeGifAnimation(a, &VecAnimGif, two_frames) else err {
         gif_frames = IsErrTooLarge(err)
     }
     Assert(gif_frames)
@@ -202,7 +202,7 @@ test "dimension byte frame bounds and malformed inputs fail cleanly" (sys: &Syst
 
     sof3_jpg: [12]u8 = [0xFF, 0xD8, 0xFF, 0xC3, 0x00, 0x08, 8, 0, 8, 0, 8, 1]
     var jpg_unsup := false
-    _ = DecodeJpeg(a, sof3_jpg[..], DefaultLimits) else err {
+    _ = DecodeJpeg(a, &sof3_jpg, DefaultLimits) else err {
         jpg_unsup = IsErrUnsupported(err)
     }
     Assert(jpg_unsup)

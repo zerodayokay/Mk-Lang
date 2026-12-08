@@ -23,21 +23,21 @@ export WriteRecord(w: mut Writer, values: []str, o: &Options): WriteError!void {
     var qb: [1]u8 = [o.quote_byte]
     if values.Len() == 1 && values[0].Len() == 0 {
         var empty: [4]u8 = [o.quote_byte, o.quote_byte, 0x0D, 0x0A]
-        try w.Bytes(empty[..])
+        try w.Bytes(&empty)
         return
     }
     var delim: [1]u8 = [o.delimiter]
     var stops: [3]u8 = [o.delimiter, o.quote_byte, 0x0A]
     for i in 0..values.Len() {
         if i > 0 {
-            try w.Bytes(delim[..])
+            try w.Bytes(&delim)
         }
         b := values[i].AsBytes()
-        if !NeedsQuotes(b, stops[..]) {
+        if !NeedsQuotes(b, &stops) {
             try w.Bytes(b)
             continue
         }
-        try w.Bytes(qb[..])
+        try w.Bytes(&qb)
         var at := 0
         for at < b.Len() {
             k := simd.IndexByte(b[at..], o.quote_byte) else {
@@ -46,13 +46,13 @@ export WriteRecord(w: mut Writer, values: []str, o: &Options): WriteError!void {
             }
             // Through the quote, then the quote again.
             try w.Bytes(b[at..at + k + 1])
-            try w.Bytes(qb[..])
+            try w.Bytes(&qb)
             at += k + 1
         }
-        try w.Bytes(qb[..])
+        try w.Bytes(&qb)
     }
     var crlf: [2]u8 = [0x0D, 0x0A]
-    try w.Bytes(crlf[..])
+    try w.Bytes(&crlf)
 }
 
 // NeedsQuotes reports whether field b holds a byte of stops (the

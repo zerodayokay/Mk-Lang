@@ -53,7 +53,7 @@ export enum DigitMode {
 /// it. O(1); allocates nothing.
 export ShortestDigits(x: f64): Digits {
     var d := Digits(digits: [0; 768], len: 0, exp: 0, neg: false)
-    r := ShortestDigitsInto(mut d.digits[..], x)
+    r := ShortestDigitsInto(mut d.digits, x)
     d.len = r.len
     d.exp = r.exp
     d.neg = (raw.F64Bits(x) >> 63) != 0
@@ -96,7 +96,7 @@ export ExactDigits(x: f64, n: int, mode: DigitMode): Digits {
     // Past 1,100 digits after the point, or 768 significant ones, nothing
     // is left to round: the exact expansion ends before (2^-1074 has 1,074
     // digits after the point, 751 of them significant).
-    r := core.FloatDigits(mut d.digits[..], x, m, IntMinD(n, 1100))
+    r := core.FloatDigits(mut d.digits, x, m, IntMinD(n, 1100))
     d.len = r.nd
     d.exp = DigitsExp(r.nd, r.dp)
     d.neg = (raw.F64Bits(x) >> 63) != 0

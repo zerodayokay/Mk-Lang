@@ -175,7 +175,7 @@ export Conn.Client(h: &Heap, io: Io, conn: net.Conn into h, l: Limits): Error!Bo
         fail e
     }
     var preface: [128]u8 = [0; 128]
-    plen := BuildPreface(mut preface[..], lim, true)
+    plen := BuildPreface(mut preface, lim, true)
     var err: ?Error = none
     var expired := false
     scope s := io.Scope() {
@@ -249,7 +249,7 @@ InitServerConn(h: &Heap, io: Io, conn: net.Conn into h, l: Limits, pre: []u8, st
         fail e
     }
     var preface: [128]u8 = [0; 128]
-    plen := BuildPreface(mut preface[..], lim, false)
+    plen := BuildPreface(mut preface, lim, false)
     var err: ?Error = none
     var expired := false
     scope s := io.Scope() {
@@ -345,7 +345,7 @@ NewState(a: &Alloc, lim: Limits, is_client: bool, party_count: int, now: time.In
 BuildPreface(out: mut []u8, lim: Limits, is_client: bool): int {
     var off := 0
     if is_client {
-        (mut out[0..24]).CopyFrom(Preface[..])
+        (mut out[0..24]).CopyFrom(&Preface)
         off = 24
     }
     var s := InitialSettings
@@ -416,7 +416,7 @@ export Conn.Reset(&self, s: StreamRef, code: u32) {
     st := mut *g.Mut()
     if s.index >= 0 && s.index < st.streams.slots.Len() {
         var admitted_ids: [16]u32 = [0; 16]
-        admitted_n := ResetStreamSlot(st, s.index, s.gen_, code, mut admitted_ids[..])
+        admitted_n := ResetStreamSlot(st, s.index, s.gen_, code, mut admitted_ids)
         if admitted_n >= 0 {
             if admitted_n > 0 {
                 AdmitStreams(st, admitted_ids[0..admitted_n])

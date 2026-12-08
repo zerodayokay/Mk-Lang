@@ -188,13 +188,13 @@ SparseFar(io: Io, f: &fs.File): bool {
         return false
     }
     var b: [2]u8 = [0; 2]
-    m := f.ReadAt(io, far, mut b[..]) else {
+    m := f.ReadAt(io, far, mut b) else {
         return false
     }
     if n != 1 || m != 1 || b[0] != b'x' {
         return false
     }
-    k := f.ReadAt(io, far - 1, mut b[..]) else {
+    k := f.ReadAt(io, far - 1, mut b) else {
         return false
     }
     return k == 2 && b[0] == 0 && b[1] == b'x'
@@ -203,7 +203,7 @@ SparseFar(io: Io, f: &fs.File): bool {
 // SparseEdge is the error name of an 8-byte write at pos, or its count.
 SparseEdge(io: Io, f: &fs.File, pos: i64): str {
     var eight: [8]u8 = [1; 8]
-    n := f.WriteAt(io, pos, eight[..]) else e {
+    n := f.WriteAt(io, pos, &eight) else e {
         return SfName(e)
     }
     if n == 2 {
@@ -248,7 +248,7 @@ EmptyAt(io: Io, f: &fs.File, pos: i64): str {
 // back and syncs.
 EmptyKeeps(io: Io, f: mut fs.File): bool {
     var b: [4]u8 = [0; 4]
-    n := f.ReadAt(io, 0, mut b[..]) else {
+    n := f.ReadAt(io, 0, mut b) else {
         return false
     }
     f.Sync(io) else {
@@ -305,7 +305,7 @@ ModelCheck(io: Io, m: &FileModel): bool {
     var f := fs.Open(io, "m") else {
         return false
     }
-    n := f.ReadAt(io, 0, mut got[..]) else {
+    n := f.ReadAt(io, 0, mut got) else {
         f.Abandon()
         return false
     }
@@ -448,7 +448,7 @@ CrashLife(io: Io, sync_from: int, acked: mut int): fs.Error!void {
         for k in 0..8 {
             rec[k] = Trunc[u8](i + 1)
         }
-        _ = try f.WriteAt(io, i64(i * 8), rec[..])
+        _ = try f.WriteAt(io, i64(i * 8), &rec)
         if i < sync_from {
             try f.Sync(io)
         }
@@ -476,7 +476,7 @@ CrashLost(a: &Arena, seed: u64, sync_from: int): bool {
         s.Free()
         return true
     }
-    n := f.ReadAt(io, 0, mut buf[..]) else {
+    n := f.ReadAt(io, 0, mut buf) else {
         f.Abandon()
         s.Free()
         return true

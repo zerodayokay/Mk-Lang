@@ -79,7 +79,7 @@ test "ListenOptions.reuse_port binds and accepts on native TCP (and shares port 
                 cli := try Dial(io, addr)
                 defer cli.Close()
                 var got: [2]u8 = [0; 2]
-                try TrReadExact(io, &cli, mut got[..])
+                try TrReadExact(io, &cli, mut got)
                 Assert(got[0] == b'o' && got[1] == b'k')
             }
             s.Cancel()
@@ -102,7 +102,7 @@ test "ListenOptions.reuse_port binds and accepts on native TCP (and shares port 
             cli := try Dial(io, addr)
             defer cli.Close()
             var got: [2]u8 = [0; 2]
-            try TrReadExact(io, &cli, mut got[..])
+            try TrReadExact(io, &cli, mut got)
             Assert(got[0] == b'o' && got[1] == b'k')
             s.Cancel()
         }
@@ -150,12 +150,12 @@ TrRunWriteVectoredSuite(io: Io, a: &Arena, use_conn: bool) {
     ]
     wrote := raw.Atomic[int].New(-1)
     scope s := io.Scope() {
-        s.go TrAcceptWriteVectored(io, &l, parts[..], use_conn, &wrote)
+        s.go TrAcceptWriteVectored(io, &l, &parts, use_conn, &wrote)
         cli := Dial(io, addr).Must()
         defer cli.Close()
         var got: [15]u8 = [0; 15]
-        TrReadExact(io, &cli, mut got[..]).Must()
-        Assert(TrBytesEq(got[..], "hello vectored!".AsBytes()))
+        TrReadExact(io, &cli, mut got).Must()
+        Assert(TrBytesEq(&got, "hello vectored!".AsBytes()))
     }
     Assert(wrote.Load() == 15)
 
@@ -170,12 +170,12 @@ TrRunWriteVectoredSuite(io: Io, a: &Arena, use_conn: bool) {
     }
     wrote2 := raw.Atomic[int].New(-1)
     scope s2 := io.Scope() {
-        s2.go TrAcceptWriteVectored(io, &l, many[..], use_conn, &wrote2)
+        s2.go TrAcceptWriteVectored(io, &l, &many, use_conn, &wrote2)
         cli := Dial(io, addr).Must()
         defer cli.Close()
         var got: [1536]u8 = [0; 1536]
-        TrReadExact(io, &cli, mut got[..]).Must()
-        Assert(TrBytesEq(got[..], big_src[..]))
+        TrReadExact(io, &cli, mut got).Must()
+        Assert(TrBytesEq(&got, &big_src))
     }
     Assert(wrote2.Load() == 1536)
 
@@ -192,7 +192,7 @@ TrRunWriteVectoredSuite(io: Io, a: &Arena, use_conn: bool) {
     }
     wrote3 := raw.Atomic[int].New(-1)
     scope s3 := io.Scope() {
-        s3.go TrAcceptWriteVectored(io, &l, slices[..], use_conn, &wrote3)
+        s3.go TrAcceptWriteVectored(io, &l, &slices, use_conn, &wrote3)
         cli := Dial(io, addr).Must()
         defer cli.Close()
         var rx := List[u8].WithCapacity(a, 512 * 1024).Must()
@@ -217,7 +217,7 @@ test "Stream.WriteVectored and Conn.WriteVectored preserve exact bytes across em
     empty_vecs: [2][]u8 = ["".AsBytes(), "".AsBytes()]
     wrote := raw.Atomic[int].New(-1)
     scope s := sys.io.Scope() {
-        s.go TrAcceptWriteVectored(sys.io, &l, empty_vecs[..], false, &wrote)
+        s.go TrAcceptWriteVectored(sys.io, &l, &empty_vecs, false, &wrote)
         cli := try Dial(sys.io, addr)
         cli.Close()
     }
@@ -232,7 +232,7 @@ test "Stream.WriteVectored and Conn.WriteVectored preserve exact bytes across em
     }
     onerr c.Abandon()
     v: [4][]u8 = ["ab".AsBytes(), "".AsBytes(), "cdef".AsBytes(), "ghi".AsBytes()]
-    Assert(try c.WriteVectored(sys.io, v[..]) == 9)
+    Assert(try c.WriteVectored(sys.io, &v) == 9)
     Assert(try TallyTotal(&c, sys.io) == 9)
     Assert(overlaps.Load() == 0)
     try c.Close(sys.io)
@@ -333,7 +333,7 @@ TrRunSendFileSuite(io: Io, a: &Arena, path: str, use_conn: bool) {
 test "Stream.SendFile and Conn.SendFile preserve exact bytes, EOF clamping and file cursor" (sys: &System) {
     tmp := try fs.TempDir(sys.arena, sys.io)
     var rnd: [8]u8 = [0; 8]
-    try sys.io.Random(mut rnd[..])
+    try sys.io.Random(mut rnd)
     var tag: u64 = 0
     for b in rnd {
         tag = (tag << 8) | u64(b)
@@ -382,7 +382,7 @@ TrDialReadAndReset(io: Io, addr: str, read_bytes: int, done: &raw.Atomic[int]) {
     var buf: [16384]u8 = [0; 16384]
     var got := 0
     for got < read_bytes {
-        n := s.Read(io, mut buf[..]) else { break }
+        n := s.Read(io, mut buf) else { break }
         if n == 0 {
             break
         }
@@ -397,7 +397,7 @@ test "Stream.SendFile reports error instead of partial success on peer reset or 
     io := sys.io
     tmp := try fs.TempDir(sys.arena, io)
     var rnd: [8]u8 = [0; 8]
-    try io.Random(mut rnd[..])
+    try io.Random(mut rnd)
     var tag: u64 = 0
     for b in rnd {
         tag = (tag << 8) | u64(b)
@@ -468,7 +468,7 @@ test "Stream.SendFile on a stalled peer cancels cleanly and does not starve pool
     io := sys.io
     tmp := try fs.TempDir(sys.arena, io)
     var rnd: [8]u8 = [0; 8]
-    try io.Random(mut rnd[..])
+    try io.Random(mut rnd)
     var tag: u64 = 0
     for b in rnd {
         tag = (tag << 8) | u64(b)

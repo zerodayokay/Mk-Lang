@@ -24,7 +24,7 @@ struct TmPair {
 
 test "Fixed: a growing HeapList fills the buffer exactly, in place" {
     var buf: [264]u8 = [0; 264]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     f := Fixed.New(mut buf[lead..lead + 256])
     var xs := HeapList[i64].New(f.Alloc())
     var oom := -1
@@ -48,7 +48,7 @@ test "Fixed: a growing HeapList fills the buffer exactly, in place" {
 
 test "Fixed: LIFO frees and Reset reuse the buffer; refused pushes leave the list as it was" {
     var buf: [72]u8 = [0; 72]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     var f := Fixed.New(mut buf[lead..lead + 64])
     for round in 0..3 {
         a := Box[TmPair].New(f.Alloc(), TmPair(a: round, b: 1)) else {
@@ -129,7 +129,7 @@ test "Counting sees a leak through a HeapMap left unfreed, then freed" (sys: &Sy
 
 test "Counting over a Fixed counts what the Fixed grants" {
     var buf: [136]u8 = [0; 136]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     f := Fixed.New(mut buf[lead..lead + 128])
     c := Counting.New(f.Alloc())
     var xs := HeapList[i64].New(c.Alloc())
@@ -165,7 +165,7 @@ test "Null refuses every allocation, and nothing leaks" {
 
 test "Fixed: LIFO rounds of differently aligned Boxes never run the buffer out" {
     var buf: [4104]u8 = [0; 4104]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     f := Fixed.New(mut buf[lead..lead + 4096])
     var bad := -1
     for i in 0..100_000 {
@@ -215,7 +215,7 @@ test "Fixed: LIFO rounds of differently aligned Boxes never run the buffer out" 
 
 test "Fixed: a HeapList grows in place again after a temporary of higher alignment is freed" {
     var buf: [72]u8 = [0; 72]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     f := Fixed.New(mut buf[lead..lead + 64])
     var xs := HeapList[u8].New(f.Alloc())
     xs.Push(f.Alloc(), 0) else {
@@ -243,7 +243,7 @@ test "Fixed: a HeapList grows in place again after a temporary of higher alignme
 
 test "HeapText over a Fixed fills the buffer in place; a refused push keeps the text" {
     var buf: [72]u8 = [0; 72]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     f := Fixed.New(mut buf[lead..lead + 64])
     var t := HeapText.New(f.Alloc())
     var refused := -1
@@ -268,7 +268,7 @@ test "HeapText over a Fixed fills the buffer in place; a refused push keeps the 
 
 test "TextMap over a Counting over a Fixed: Live and Bytes after each step, zero after Free" {
     var buf: [4104]u8 = [0; 4104]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     f := Fixed.New(mut buf[lead..lead + 4096])
     c := Counting.New(f.Alloc())
     var m := TextMap[int].New(c.Alloc())
@@ -342,7 +342,7 @@ TmFillMap(a: &Alloc): int {
 
 test "HeapMap over a Fixed grows until refused; Free, then Reset gives every byte back" {
     var buf: [4104]u8 = [0; 4104]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     var f := Fixed.New(mut buf[lead..lead + 4096])
     // Each growth frees an old table that is not the last block, so its
     // bytes stay until Reset.

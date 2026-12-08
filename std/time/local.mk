@@ -124,11 +124,11 @@ Le32(b: []u8, i: int): i32 {
 // year from TableFirst on, in a.
 WindowsZone(a: &Arena, io: Io): OutOfMemory!Zone from a {
     var buf: [432]u8 = [0; 432]
-    r := rt.TimeZone(io, 0, mut buf[..])
+    r := rt.TimeZone(io, 0, mut buf)
     if r.err != core.SysErr.None {
         return Zone.Utc()
     }
-    now := TziRule(buf[..], 0)
+    now := TziRule(&buf, 0)
     last := CivilFromDays(FloorDiv(Wall(io).Unix(), SecondsPerDay)).year
     if last < AskFirst {
         return ZoneOf(now)

@@ -139,7 +139,7 @@ export VmCodeCommit(c: &VmCode, offset: int, size: int): i64 {
             // MEMORY_BASIC_INFORMATION: BaseAddress, AllocationBase,
             // AllocationProtect, RegionSize, then State (the low half of
             // the fifth word).
-            if VirtualQuery(raw.FromAddr[u8](at), raw.PtrCast[u64, u8](raw.DataMut(mut mbi[..])), 48) == 0 {
+            if VirtualQuery(raw.FromAddr[u8](at), raw.PtrCast[u64, u8](raw.DataMut(mut mbi)), 48) == 0 {
                 return i64(GetLastError())
             }
             var stop := Trunc[uint](mbi[0]) + Trunc[uint](mbi[3])

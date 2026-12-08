@@ -25,7 +25,7 @@ const PrMissing: [1]str = ["missing"]
 
 // PrSpawn spawns cat on io with s; the child's handle, 0 on failure.
 PrSpawn(io: Io, s: mut core.IoSpawnReq): uint {
-    r := rt.Spawn(io, PrArgs[..], PrArgs[0..0], "", s)
+    r := rt.Spawn(io, &PrArgs, PrArgs[0..0], "", s)
     return if r.err == core.SysErr.None { Trunc[uint](r.value) } else { 0 }
 }
 
@@ -66,9 +66,9 @@ test "SD8-Sim-Pipe a simulated pipe carries bytes, ends after its writer closes,
     w := core.IoWrite(io, ends[1], "hello".AsBytes(), -1)
     Assert(w.err == core.SysErr.None && w.value == 5)
     var buf: [8]u8 = [0; 8]
-    Assert(PrReadN(io, ends[0], mut buf[..], 5) == 5 && buf[0] == b'h' && buf[4] == b'o')
+    Assert(PrReadN(io, ends[0], mut buf, 5) == 5 && buf[0] == b'h' && buf[4] == b'o')
     rt.Abandon(ends[1])
-    r := core.IoRead(io, ends[0], mut buf[..], -1)
+    r := core.IoRead(io, ends[0], mut buf, -1)
     Assert(r.err == core.SysErr.None && r.value == 0)
     rt.Abandon(ends[0])
     // A pipe holds at most 64 KiB unread: a larger write is short, and a
@@ -103,10 +103,10 @@ test "SD8-Sim-Cat a simulated child copies stdin to stdout and exits 0 when stdi
     w := core.IoWrite(io, q.pipes[0], "hello".AsBytes(), -1)
     Assert(w.err == core.SysErr.None && w.value == 5)
     var buf: [8]u8 = [0; 8]
-    Assert(PrReadN(io, q.pipes[1], mut buf[..], 5) == 5 && buf[0] == b'h' && buf[4] == b'o')
+    Assert(PrReadN(io, q.pipes[1], mut buf, 5) == 5 && buf[0] == b'h' && buf[4] == b'o')
     rt.Abandon(q.pipes[0])
-    Assert(core.IoRead(io, q.pipes[1], mut buf[..], -1).value == 0)
-    Assert(core.IoRead(io, q.pipes[2], mut buf[..], -1).value == 0)
+    Assert(core.IoRead(io, q.pipes[1], mut buf, -1).value == 0)
+    Assert(core.IoRead(io, q.pipes[2], mut buf, -1).value == 0)
     r := rt.ChildWait(io, ch, 0)
     Assert(r.err == core.SysErr.None && r.value == 0)
     rt.Abandon(ch)
@@ -116,13 +116,13 @@ test "SD8-Sim-Cat a simulated child copies stdin to stdout and exits 0 when stdi
     var q2 := PrReq(core.IoStdNull, core.IoStdPipe, core.IoStdJoin)
     ch2 := PrSpawn(io, mut q2)
     Assert(ch2 != 0 && q2.pipes[0] == 0 && q2.pipes[2] == 0)
-    Assert(core.IoRead(io, q2.pipes[1], mut buf[..], -1).value == 0)
+    Assert(core.IoRead(io, q2.pipes[1], mut buf, -1).value == 0)
     r2 := rt.ChildWait(io, ch2, 0)
     Assert(r2.err == core.SysErr.None && r2.value == 0)
     rt.Abandon(ch2)
     rt.Abandon(q2.pipes[1])
     var q3 := PrReq(core.IoStdPipe, core.IoStdPipe, core.IoStdPipe)
-    m := rt.Spawn(io, PrMissing[..], PrArgs[0..0], "", mut q3)
+    m := rt.Spawn(io, &PrMissing, PrArgs[0..0], "", mut q3)
     Assert(m.err == core.SysErr.NotFound && q3.pipes[0] == 0)
     s.Free()
 }
@@ -164,12 +164,12 @@ PrCut(a: &Arena, seed: u64): i64 {
         o.go PrLate(io, q.pipes[0], 5, "late")
         scope d := io.Scope() {
             d.CancelAfter(time.Millis(1))
-            r := core.IoRead(io, q.pipes[1], mut buf[..], -1)
+            r := core.IoRead(io, q.pipes[1], mut buf, -1)
             ok = ok && r.err == core.SysErr.Canceled
             mix = time.Now(io).Since(t0).Nanos()
             ok = ok && mix >= 1_000_000 && mix < 5_000_000
         }
-        ok = ok && PrReadN(io, q.pipes[1], mut buf[..], 4) == 4 && buf[0] == b'l' && buf[3] == b'e'
+        ok = ok && PrReadN(io, q.pipes[1], mut buf, 4) == 4 && buf[0] == b'l' && buf[3] == b'e'
     }
     // The write: stdin and stdout are one 64 KiB stream; with stdout
     // unread the second write waits, and the deadline ends it with nothing
@@ -194,7 +194,7 @@ PrCut(a: &Arena, seed: u64): i64 {
     var drain: [4096]u8 = [0; 4096]
     var got := 0
     for got < 65_536 {
-        n := PrReadN(io, q.pipes[1], mut drain[..], 4096)
+        n := PrReadN(io, q.pipes[1], mut drain, 4096)
         if n == 0 {
             break
         }
@@ -218,7 +218,7 @@ PrCut(a: &Arena, seed: u64): i64 {
         ok = ok && r.err == core.SysErr.None && r.value == PrKillCode()
     }
     // The child is gone: its stdout ends, a write to its stdin is Closed.
-    ok = ok && core.IoRead(io, q.pipes[1], mut buf[..], -1).value == 0
+    ok = ok && core.IoRead(io, q.pipes[1], mut buf, -1).value == 0
     ok = ok && core.IoWrite(io, q.pipes[0], "x".AsBytes(), -1).err == core.SysErr.Closed
     ok = ok && PrKill(ch, q.pid).err == core.SysErr.None
     rt.Abandon(ch)
@@ -254,17 +254,17 @@ test "SD8-Sim-Pty a simulated Pty echoes what is written, its read is cut by a d
     Assert(ch != 0 && q.pipes[0] == 0)
     Assert(core.IoWrite(io, p.write, "abc".AsBytes(), -1).value == 3)
     var buf: [8]u8 = [0; 8]
-    Assert(PrReadN(io, p.read, mut buf[..], 3) == 3 && buf[0] == b'a' && buf[2] == b'c')
+    Assert(PrReadN(io, p.read, mut buf, 3) == 3 && buf[0] == b'a' && buf[2] == b'c')
     var cut := false
     scope o := io.Scope() {
         o.go PrKiller(io, ch, q.pid, 5)
         scope d := io.Scope() {
             d.CancelAfter(time.Millis(1))
-            r := rt.PtyRead(io, &p, mut buf[..])
+            r := rt.PtyRead(io, &p, mut buf)
             cut = r.err == core.SysErr.Canceled
         }
         // Read again: the end, once the killer ended the only child.
-        r := rt.PtyRead(io, &p, mut buf[..])
+        r := rt.PtyRead(io, &p, mut buf)
         Assert(r.err == core.SysErr.None && r.value == 0)
     }
     Assert(cut)
@@ -277,7 +277,7 @@ test "SD8-Sim-Pty a simulated Pty echoes what is written, its read is cut by a d
     ch2 := PrSpawn(io, mut q2)
     Assert(ch2 != 0)
     Assert(core.IoWrite(io, p.write, "z".AsBytes(), -1).value == 1)
-    Assert(PrReadN(io, p.read, mut buf[..], 1) == 1 && buf[0] == b'z')
+    Assert(PrReadN(io, p.read, mut buf, 1) == 1 && buf[0] == b'z')
     Assert(rt.PtyClose(core.IoMasked(rt.NativeIo()), p).err == core.SysErr.None)
     w2 := rt.ChildWait(io, ch2, 0)
     Assert(w2.err == core.SysErr.None && w2.value == 0)
@@ -297,9 +297,9 @@ test "SD8-Sim-Detach a detached simulated child runs on: its stream still copies
     Assert(rt.ChildDetach(core.IoMasked(rt.NativeIo()), ch, 0).err == core.SysErr.None)
     Assert(core.IoWrite(io, q.pipes[0], "go".AsBytes(), -1).value == 2)
     var buf: [4]u8 = [0; 4]
-    Assert(PrReadN(io, q.pipes[1], mut buf[..], 2) == 2 && buf[1] == b'o')
+    Assert(PrReadN(io, q.pipes[1], mut buf, 2) == 2 && buf[1] == b'o')
     rt.Abandon(q.pipes[0])
-    Assert(core.IoRead(io, q.pipes[1], mut buf[..], -1).value == 0)
+    Assert(core.IoRead(io, q.pipes[1], mut buf, -1).value == 0)
     rt.Abandon(q.pipes[1])
     s.Free()
 }
@@ -317,10 +317,10 @@ test "under a Sim a pipe's and a child's stream take no FailNext fault: an armed
     w := core.IoWrite(io, ends[1], "hello".AsBytes(), -1)
     Assert(w.err == core.SysErr.None && w.value == 5)
     var buf: [8]u8 = [0; 8]
-    Assert(PrReadN(io, ends[0], mut buf[..], 5) == 5 && buf[0] == b'h' && buf[4] == b'o')
+    Assert(PrReadN(io, ends[0], mut buf, 5) == 5 && buf[0] == b'h' && buf[4] == b'o')
     // Not reset: the pipe carries the next bytes both ways.
     Assert(core.IoWrite(io, ends[1], "again".AsBytes(), -1).value == 5)
-    Assert(PrReadN(io, ends[0], mut buf[..], 5) == 5 && buf[0] == b'a' && buf[4] == b'n')
+    Assert(PrReadN(io, ends[0], mut buf, 5) == 5 && buf[0] == b'a' && buf[4] == b'n')
     rt.Abandon(ends[1])
     rt.Abandon(ends[0])
     // A child's stdin write and stdout read leave both faults armed too.
@@ -328,9 +328,9 @@ test "under a Sim a pipe's and a child's stream take no FailNext fault: an armed
     ch := PrSpawn(io, mut q)
     Assert(ch != 0)
     Assert(core.IoWrite(io, q.pipes[0], "hi".AsBytes(), -1).value == 2)
-    Assert(PrReadN(io, q.pipes[1], mut buf[..], 2) == 2 && buf[0] == b'h' && buf[1] == b'i')
+    Assert(PrReadN(io, q.pipes[1], mut buf, 2) == 2 && buf[0] == b'h' && buf[1] == b'i')
     rt.Abandon(q.pipes[0])
-    Assert(core.IoRead(io, q.pipes[1], mut buf[..], -1).value == 0)
+    Assert(core.IoRead(io, q.pipes[1], mut buf, -1).value == 0)
     Assert(rt.ChildWait(io, ch, 0).value == 0)
     rt.Abandon(ch)
     rt.Abandon(q.pipes[1])

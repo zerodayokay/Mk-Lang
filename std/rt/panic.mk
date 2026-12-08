@@ -262,21 +262,21 @@ WriteReport(site: *Site, a: str, b: str, c: str) {
     if !raw.IsNull(site) {
         unsafe "site is not null: a static site constant, alive for the whole process" {
             file = (*site).file
-            n = Put(mut pos[..], 0, ":")
-            n = Digits(mut pos[..], n, u64((*site).line))
-            n = Put(mut pos[..], n, ":")
-            n = Digits(mut pos[..], n, u64((*site).col))
+            n = Put(mut pos, 0, ":")
+            n = Digits(mut pos, n, u64((*site).line))
+            n = Put(mut pos, n, ":")
+            n = Digits(mut pos, n, u64((*site).col))
         }
     }
-    n = Put(mut pos[..], n, "\n")
+    n = Put(mut pos, n, "\n")
     var line: [1024]u8 = [0; 1024]
-    var m := Put(mut line[..], 0, "panic: ")
-    m = Put(mut line[..], m, a)
-    m = Put(mut line[..], m, b)
-    m = Put(mut line[..], m, c)
+    var m := Put(mut line, 0, "panic: ")
+    m = Put(mut line, m, a)
+    m = Put(mut line, m, b)
+    m = Put(mut line, m, c)
     if !raw.IsNull(site) {
-        m = Put(mut line[..], m, " at ")
-        m = Put(mut line[..], m, file)
+        m = Put(mut line, m, " at ")
+        m = Put(mut line, m, file)
     }
     for i in 0..n {
         if m + i < 1024 {

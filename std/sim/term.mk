@@ -400,7 +400,7 @@ PutKey(v: mut Vec[u8], u: u32) {
     }
     r[14] = Trunc[u8](u)
     r[15] = Trunc[u8](u >> 8)
-    _ = AppendBytes(v, r[..])
+    _ = AppendBytes(v, &r)
 }
 
 // KeyScalar decodes the UTF-8 sequence at b[i]: its scalar and length, or

@@ -204,7 +204,7 @@ SettleH2(m: &Mutex[H2Stream], io: Io): ReadError!void {
     var buf: [512]u8 = [0; 512]
     var total := 0
     for total < SettleMax {
-        k := try H2StreamRead(m, io, mut buf[..])
+        k := try H2StreamRead(m, io, mut buf)
         if k == 0 {
             return
         }
@@ -360,7 +360,7 @@ OpenAlpnH2OrH1(h: &Heap, lim: &ClientLimits, a: &Arena, io: Io, host: str, port:
         fail NoSecureTransport
     }
     var offer: [2]str = ["h2", "http/1.1"]
-    (conn: sc, chosen) := sec.Negotiate(rt.ProcessHeap(), io, c, host, offer[..]) else e {
+    (conn: sc, chosen) := sec.Negotiate(rt.ProcessHeap(), io, c, host, &offer) else e {
         c.Abandon()
         fail e
     }
@@ -535,19 +535,19 @@ SendH2Body(io: Io, conn: &h2.Conn, sref: h2.StreamRef, body: []u8, st: mut Strea
                 }
                 if expect == 0 {
                     empty: [0]u8 = []
-                    conn.Send(io, sref, empty[..], true) else e {
+                    conn.Send(io, sref, &empty, true) else e {
                         fail MapH2Error(e)
                     }
                 }
             } else {
                 for {
-                    k := (*r).Read(mut buf[..]) else {
+                    k := (*r).Read(mut buf) else {
                         try CancelCheck(io)
                         fail ReadError
                     }
                     if k == 0 {
                         empty: [0]u8 = []
-                        conn.Send(io, sref, empty[..], true) else e {
+                        conn.Send(io, sref, &empty, true) else e {
                             fail MapH2Error(e)
                         }
                         break

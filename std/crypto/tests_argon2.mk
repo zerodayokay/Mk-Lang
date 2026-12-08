@@ -100,7 +100,7 @@ test "BLAKE2b matches RFC 7693's BLAKE2b-512 of abc and hashlib's digests of oth
     for i in 0..300 {
         b[i] = Trunc[u8](i * 7)
     }
-    Assert(TxB2(a, b[..], 48) == "2d3d8e1cf78046219e26de4c7e08575192c2613152d12f7b0bec1576b5a074740948b5aaeea17367bd5932c9e5114540")
+    Assert(TxB2(a, &b, 48) == "2d3d8e1cf78046219e26de4c7e08575192c2613152d12f7b0bec1576b5a074740948b5aaeea17367bd5932c9e5114540")
     // Absorbed in pieces, the digest is the same.
     var s := B2New(48)
     s.Bytes(b[0..1])
@@ -108,8 +108,8 @@ test "BLAKE2b matches RFC 7693's BLAKE2b-512 of abc and hashlib's digests of oth
     s.Bytes(b[128..256])
     s.Bytes(b[256..300])
     var d: [48]u8 = [0; 48]
-    s.Sum(mut d[..])
-    Assert(TxA2Hex(a, d[..]) == "2d3d8e1cf78046219e26de4c7e08575192c2613152d12f7b0bec1576b5a074740948b5aaeea17367bd5932c9e5114540")
+    s.Sum(mut d)
+    Assert(TxA2Hex(a, &d) == "2d3d8e1cf78046219e26de4c7e08575192c2613152d12f7b0bec1576b5a074740948b5aaeea17367bd5932c9e5114540")
 }
 
 // TxB2Zero reports whether every byte of s's chaining value and buffer is
@@ -155,10 +155,10 @@ test "BLAKE2b's compression wipes its working vector, which follows the chaining
     for n in [129, 257, 300] {
         var s := B2New(64)
         s.Bytes(b[0..n])
-        Assert(TxZero(s.v[..]))
+        Assert(TxZero(&s.v))
         var d: [64]u8 = [0; 64]
-        s.Sum(mut d[..])
-        Assert(TxZero(s.v[..]))
+        s.Sum(mut d)
+        Assert(TxZero(&s.v))
     }
 }
 
@@ -169,9 +169,9 @@ test "Argon2id's H' wipes its chain: V_i and V_(i + 1), each 64 bytes of H_0's o
     for t in [65, 100, 1024] {
         var out: [1024]u8 = [0; 1024]
         var sc := A2Chain(v: [0; 64], w: [0; 64])
-        HPrime(mut out[0..t], input[..], mut sc)
-        Assert(TxZero(sc.v[..]))
-        Assert(TxZero(sc.w[..]))
+        HPrime(mut out[0..t], &input, mut sc)
+        Assert(TxZero(&sc.v))
+        Assert(TxZero(&sc.w))
         Assert(!TxZero(out[0..t]))
     }
 }
@@ -194,7 +194,7 @@ test "Argon2id's H_0, the memory after each pass and the tag match RFC 9106 sect
     var key: [8]u8 = [3; 8]
     var ad: [12]u8 = [4; 12]
     var h0: [72]u8 = [0; 72]
-    A2H0(mut h0, c, pw[..], salt[..], key[..], ad[..], 32)
+    A2H0(mut h0, c, &pw, &salt, &key, &ad, 32)
     Assert(TxA2Hex(sys.arena, h0[0..64]) == "2889de487eb42ae500c0007ed9252f1069eadec40d5765b485de6dc2437a67b8546a2f0acc1a0882db8fcf74714b472e94df421a5da1112ffa11434370a1e997")
     Assert(A2Blocks(c) == 32)
     mem := sys.arena.Slice[u8](1024 * A2Blocks(c)).Must() // a test arena
@@ -206,8 +206,8 @@ test "Argon2id's H_0, the memory after each pass and the tag match RFC 9106 sect
     A2Pass(mut mem[..], c, 2)
     Assert(TxA2Words(mem[..], [0x942363968ce597a4, 0xa22448c0bdad5760, 0xa5f80662b6fa8748, 0xa0f9b9ce392f719f, 0xd723359b485f509b, 0xcb78824f42375111, 0x35bc8cc6e83b1875, 0x0b012846a40f346a]))
     var tag: [32]u8 = [0; 32]
-    A2Tag(mem[..], c, mut tag[..])
-    Assert(TxA2Hex(sys.arena, tag[..]) == "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659")
+    A2Tag(mem[..], c, mut tag)
+    Assert(TxA2Hex(sys.arena, &tag) == "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659")
 }
 
 test "Argon2id and Argon2idVerify give RFC 9106's tag with a secret and associated data, and Verify refuses any other tag" (sys: &System) {
@@ -217,17 +217,17 @@ test "Argon2id and Argon2idVerify give RFC 9106's tag with a secret and associat
     var key: [8]u8 = [3; 8]
     var ad: [12]u8 = [4; 12]
     var tag: [32]u8 = [0; 32]
-    Argon2id(sys.heap, c, pw[..], salt[..], key[..], ad[..], mut tag[..]).Must() // the RFC's parameters are in range
-    Assert(TxA2Hex(sys.arena, tag[..]) == "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659")
-    Assert(Argon2idVerify(sys.heap, c, pw[..], salt[..], key[..], ad[..], tag[..]).Must())
+    Argon2id(sys.heap, c, &pw, &salt, &key, &ad, mut tag).Must() // the RFC's parameters are in range
+    Assert(TxA2Hex(sys.arena, &tag) == "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659")
+    Assert(Argon2idVerify(sys.heap, c, &pw, &salt, &key, &ad, &tag).Must())
     // A changed bit, a shorter tag, another secret, other data: false.
     tag[31] = tag[31] ^ 1
-    Assert(!Argon2idVerify(sys.heap, c, pw[..], salt[..], key[..], ad[..], tag[..]).Must())
+    Assert(!Argon2idVerify(sys.heap, c, &pw, &salt, &key, &ad, &tag).Must())
     tag[31] = tag[31] ^ 1
-    Assert(!Argon2idVerify(sys.heap, c, pw[..], salt[..], key[..], ad[..], tag[0..31]).Must())
-    Assert(!Argon2idVerify(sys.heap, c, pw[..], salt[..], key[0..7], ad[..], tag[..]).Must())
-    Assert(!Argon2idVerify(sys.heap, c, pw[..], salt[..], key[..], "".AsBytes(), tag[..]).Must())
-    Assert(Argon2idVerify(sys.heap, c, pw[..], salt[..], key[..], ad[..], tag[..]).Must())
+    Assert(!Argon2idVerify(sys.heap, c, &pw, &salt, &key, &ad, tag[0..31]).Must())
+    Assert(!Argon2idVerify(sys.heap, c, &pw, &salt, key[0..7], &ad, &tag).Must())
+    Assert(!Argon2idVerify(sys.heap, c, &pw, &salt, &key, "".AsBytes(), &tag).Must())
+    Assert(Argon2idVerify(sys.heap, c, &pw, &salt, &key, &ad, &tag).Must())
 }
 
 test "Argon2id matches the reference implementation's 256 KiB cases" (sys: &System) {
@@ -271,7 +271,7 @@ test "Argon2id matches x/crypto's argon2.IDKey on tag lengths, memory sizes and 
     for i in 0..300 {
         long[i] = Trunc[u8](i * 7)
     }
-    Assert(TxA2(h, a, Argon2Cost(memory: 32, passes: 1, lanes: 4), long[..], salt, 32) == "677c900ac32f3ed533107531385df19e1c5c853f2e708604abbc1753e72824f9")
+    Assert(TxA2(h, a, Argon2Cost(memory: 32, passes: 1, lanes: 4), &long, salt, 32) == "677c900ac32f3ed533107531385df19e1c5c853f2e708604abbc1753e72824f9")
     // The least memory RFC 9106 allows, 8 KiB a lane.
     Assert(TxA2(h, a, Argon2Cost(memory: 8, passes: 1, lanes: 1), pw, salt, 32) == "f137f8e186a403a679ccd0606e5ab5dcdafe43c1640855ac8c6e33e9bd63eeb3")
 }
@@ -293,7 +293,7 @@ test "Argon2id refuses a cost or a tag length outside RFC 9106's limits, writing
     Assert(TxA2Why(h, Argon2Cost(memory: 7, passes: 1, lanes: 1), 3) == "BadCost")
     var tag: [3]u8 = [0; 3]
     c := Argon2Cost(memory: 8, passes: 1, lanes: 1)
-    _ = Argon2idVerify(h, c, "password".AsBytes(), "somesalt".AsBytes(), "".AsBytes(), "".AsBytes(), tag[..]) else e {
+    _ = Argon2idVerify(h, c, "password".AsBytes(), "somesalt".AsBytes(), "".AsBytes(), "".AsBytes(), &tag) else e {
         match e {
             BadLength {}
             BadCost { Assert(false) }

@@ -39,7 +39,7 @@ const TwPort = Sink[TwDevice].New(TwSend)
 test "a Capped keeps what fits, counts the rest and resets" (sys: &System) {
     _ = sys
     var b: [8]u8 = [0; 8]
-    var c := Capped.New(mut b[..])
+    var c := Capped.New(mut b)
     var w := c.Writer()
     n := 42
     try Print(mut w, "n={n:>4}|", (n))
@@ -57,7 +57,7 @@ test "a Sink with no buffer hands each write to its function" (sys: &System) {
     _ = sys
     var d := TwNew(-1)
     var empty: [0]u8 = []
-    var w := (&TwPort).Writer(mut d, mut empty[..])
+    var w := (&TwPort).Writer(mut d, mut empty)
     try w.Str("ab")
     try w.Str("cd")
     try w.Flush()
@@ -69,7 +69,7 @@ test "a buffered Sink formats a line into one write at Flush" (sys: &System) {
     _ = sys
     var d := TwNew(-1)
     var buf: [48]u8 = [0; 48]
-    var w := (&TwPort).Writer(mut d, mut buf[..])
+    var w := (&TwPort).Writer(mut d, mut buf)
     code: u32 = 6
     h: u64 = 0xBEEF
     x: i64 = -25
@@ -96,7 +96,7 @@ test "a buffered Sink tops its buffer up before a long run, which then goes on u
     _ = sys
     var r := TwLens(lens: [0; 8], calls: 0)
     var buf: [4]u8 = [0; 4]
-    var w := (&TwLensPort).Writer(mut r, mut buf[..])
+    var w := (&TwLensPort).Writer(mut r, mut buf)
     try w.Str("ab")
     try w.Str("0123456789")
     try w.Str("cd")
@@ -109,11 +109,11 @@ test "an unbuffered Sink makes one call per write that is not empty, none for an
     _ = sys
     var r := TwLens(lens: [0; 8], calls: 0)
     var empty: [0]u8 = []
-    var w := (&TwLensPort).Writer(mut r, mut empty[..])
+    var w := (&TwLensPort).Writer(mut r, mut empty)
     try w.Str("")
     try w.Str("a")
     nothing: [0]u8 = []
-    try w.Bytes(nothing[..])
+    try w.Bytes(&nothing)
     try w.Flush()
     Assert(r.calls == 1 && r.lens[0] == 1)
 }
@@ -122,7 +122,7 @@ test "a buffered Sink passes a run longer than its buffer on whole when nothing 
     _ = sys
     var d := TwNew(-1)
     var buf: [4]u8 = [0; 4]
-    var w := (&TwPort).Writer(mut d, mut buf[..])
+    var w := (&TwPort).Writer(mut d, mut buf)
     try w.Str("0123456789")
     try w.Flush()
     Assert(TwGot(&d) == "0123456789")
@@ -134,7 +134,7 @@ test "a Sink made at run time works as a const one does" (sys: &System) {
     port := Sink[TwDevice].New(TwSend)
     var d := TwNew(-1)
     var buf: [16]u8 = [0; 16]
-    var w := port.Writer(mut d, mut buf[..])
+    var w := port.Writer(mut d, mut buf)
     try Print(mut w, "{a}-{b}", (a: 1, b: true))
     try w.Flush()
     Assert(TwGot(&d) == "1-true")
@@ -144,7 +144,7 @@ test "a Sink's failure is Print's WriteError" (sys: &System) {
     _ = sys
     var d := TwNew(0)
     var empty: [0]u8 = []
-    var w := (&TwPort).Writer(mut d, mut empty[..])
+    var w := (&TwPort).Writer(mut d, mut empty)
     var failed := false
     Print(mut w, "x") else {
         failed = true

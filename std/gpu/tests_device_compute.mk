@@ -70,9 +70,9 @@ test "device compute: 64-bin histogram of 4096 keys matches the CPU" (sys: &Syst
 
     cs := try LoadShaderPair(sys.arena, mut dev, HistogramCsSpirvZ, HistogramCsDxilZ, Stage.Compute, "CsMain", "hist_cs")
     defer cs.Close(mut dev)
-    bgl := try dev.NewBindGroupLayout([StorageEntry(0, true, ComputeKeys * 4), StorageEntry(1, false, HistogramBins * 4)][..], "hist_bgl")
+    bgl := try dev.NewBindGroupLayout(&[StorageEntry(0, true, ComputeKeys * 4), StorageEntry(1, false, HistogramBins * 4)], "hist_bgl")
     defer bgl.Close(mut dev)
-    pl := try dev.NewPipelineLayout([&bgl][..], 0, "hist_pl")
+    pl := try dev.NewPipelineLayout(&[&bgl], 0, "hist_pl")
     defer pl.Close(mut dev)
     pipe := try dev.NewComputePipeline(sys.io, &pl, &cs, "hist_pipe")
     defer pipe.Close(mut dev)
@@ -89,10 +89,10 @@ test "device compute: 64-bin histogram of 4096 keys matches the CPU" (sys: &Syst
     var kb := try sys.arena.Slice[u8](ComputeKeys * 4)
     ComputeKeyBytes(mut kb[..], 7)
     try dev.WriteBuffer(&keys, 0, kb[..])
-    bg := try dev.NewBindGroup(&bgl, [
+    bg := try dev.NewBindGroup(&bgl, &[
         BindEntry(binding: 0, bound: Bound.Buffer(b: &keys, offset: 0, size: ComputeKeys * 4)),
         BindEntry(binding: 1, bound: Bound.Buffer(b: &bins, offset: 0, size: HistogramBins * 4)),
-    ][..], "hist_bg")
+    ], "hist_bg")
     defer bg.Close(mut dev)
 
     var no_dyn: [0]u32 = []
@@ -100,7 +100,7 @@ test "device compute: 64-bin histogram of 4096 keys matches the CPU" (sys: &Syst
     onerr enc.Abandon()
     var cp := enc.ComputePass("hist")
     cp.SetPipeline(&pipe)
-    cp.SetBindGroup(0, &bg, no_dyn[..])
+    cp.SetBindGroup(0, &bg, &no_dyn)
     cp.Dispatch(ComputeKeys / ComputeGroup, 1, 1)
     cp.End()
     enc.CopyBuffer(&bins, 0, &rb, 0, HistogramBins * 4)
@@ -131,9 +131,9 @@ test "device compute: 4096-key bitonic sort in 78 dispatches matches the CPU" (s
 
     cs := try LoadShaderPair(sys.arena, mut dev, BitonicSortCsSpirvZ, BitonicSortCsDxilZ, Stage.Compute, "CsMain", "sort_cs")
     defer cs.Close(mut dev)
-    bgl := try dev.NewBindGroupLayout([StorageEntry(0, false, ComputeKeys * 4)][..], "sort_bgl")
+    bgl := try dev.NewBindGroupLayout(&[StorageEntry(0, false, ComputeKeys * 4)], "sort_bgl")
     defer bgl.Close(mut dev)
-    pl := try dev.NewPipelineLayout([&bgl][..], 16, "sort_pl")
+    pl := try dev.NewPipelineLayout(&[&bgl], 16, "sort_pl")
     defer pl.Close(mut dev)
     pipe := try dev.NewComputePipeline(sys.io, &pl, &cs, "sort_pipe")
     defer pipe.Close(mut dev)
@@ -145,7 +145,7 @@ test "device compute: 4096-key bitonic sort in 78 dispatches matches the CPU" (s
     var kb := try sys.arena.Slice[u8](ComputeKeys * 4)
     ComputeKeyBytes(mut kb[..], 11)
     try dev.WriteBuffer(&keys, 0, kb[..])
-    bg := try dev.NewBindGroup(&bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &keys, offset: 0, size: ComputeKeys * 4))][..], "sort_bg")
+    bg := try dev.NewBindGroup(&bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &keys, offset: 0, size: ComputeKeys * 4))], "sort_bg")
     defer bg.Close(mut dev)
 
     // Each (k, j) step reads what the previous dispatch wrote, so every
@@ -157,15 +157,15 @@ test "device compute: 4096-key bitonic sort in 78 dispatches matches the CPU" (s
     onerr enc.Abandon()
     var cp := enc.ComputePass("sort")
     cp.SetPipeline(&pipe)
-    cp.SetBindGroup(0, &bg, no_dyn[..])
+    cp.SetBindGroup(0, &bg, &no_dyn)
     var k := 2
     for k <= ComputeKeys {
         var j := k / 2
         for j >= 1 {
-            WriteLeU32(mut imm[..], 0, Cast[u32](k))
-            WriteLeU32(mut imm[..], 1, Cast[u32](j))
-            WriteLeU32(mut imm[..], 2, Cast[u32](ComputeKeys))
-            cp.SetImmediates(0, imm[..])
+            WriteLeU32(mut imm, 0, Cast[u32](k))
+            WriteLeU32(mut imm, 1, Cast[u32](j))
+            WriteLeU32(mut imm, 2, Cast[u32](ComputeKeys))
+            cp.SetImmediates(0, &imm)
             cp.Dispatch(ComputeKeys / ComputeGroup, 1, 1)
             dispatches += 1
             j /= 2
@@ -199,9 +199,9 @@ test "device compute: 4096-element per-group prefix sum matches the CPU" (sys: &
 
     cs := try LoadShaderPair(sys.arena, mut dev, PrefixSumCsSpirvZ, PrefixSumCsDxilZ, Stage.Compute, "CsMain", "scan_cs")
     defer cs.Close(mut dev)
-    bgl := try dev.NewBindGroupLayout([StorageEntry(0, false, ComputeKeys * 4)][..], "scan_bgl")
+    bgl := try dev.NewBindGroupLayout(&[StorageEntry(0, false, ComputeKeys * 4)], "scan_bgl")
     defer bgl.Close(mut dev)
-    pl := try dev.NewPipelineLayout([&bgl][..], 0, "scan_pl")
+    pl := try dev.NewPipelineLayout(&[&bgl], 0, "scan_pl")
     defer pl.Close(mut dev)
     pipe := try dev.NewComputePipeline(sys.io, &pl, &cs, "scan_pipe")
     defer pipe.Close(mut dev)
@@ -217,7 +217,7 @@ test "device compute: 4096-element per-group prefix sum matches the CPU" (sys: &
         WriteLeU32(mut vb[..], i, ReadLeU32(vb[..], i) & 0xFFFF)
     }
     try dev.WriteBuffer(&data, 0, vb[..])
-    bg := try dev.NewBindGroup(&bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &data, offset: 0, size: ComputeKeys * 4))][..], "scan_bg")
+    bg := try dev.NewBindGroup(&bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &data, offset: 0, size: ComputeKeys * 4))], "scan_bg")
     defer bg.Close(mut dev)
 
     var no_dyn: [0]u32 = []
@@ -225,7 +225,7 @@ test "device compute: 4096-element per-group prefix sum matches the CPU" (sys: &
     onerr enc.Abandon()
     var cp := enc.ComputePass("scan")
     cp.SetPipeline(&pipe)
-    cp.SetBindGroup(0, &bg, no_dyn[..])
+    cp.SetBindGroup(0, &bg, &no_dyn)
     cp.Dispatch(ComputeKeys / ComputeGroup, 1, 1)
     cp.End()
     enc.CopyBuffer(&data, 0, &rb, 0, ComputeKeys * 4)

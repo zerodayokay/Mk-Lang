@@ -140,10 +140,10 @@ EncodeStatusBlock(a: &Alloc, wr: mut WriteState, code: int): OutOfMemory!int {
         Trunc[u8](0x30 + (code / 10) % 10),
         Trunc[u8](0x30 + code % 10),
     ]
-    need := wr.enc.StartBound() + wr.enc.FieldBound(":status".AsBytes(), status_bytes[..])
+    need := wr.enc.StartBound() + wr.enc.FieldBound(":status".AsBytes(), &status_bytes)
     try EnsureLen(a, mut wr.hbuf, need)
     var o := wr.enc.Start(wr.hbuf.ItemsMut()).Must()
-    o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ":status".AsBytes(), status_bytes[..], fields.Mode.Index).Must()
+    o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ":status".AsBytes(), &status_bytes, fields.Mode.Index).Must()
     return o
 }
 
@@ -188,7 +188,7 @@ ValidateRequestFields[F: fields.Field](a: &Alloc, wr: mut WriteState, pseudo: &f
     }
     var tmp_name: [1]u8 = [0]
     for x in [pseudo.method.AsBytes(), pseudo.scheme.AsBytes(), pseudo.authority.AsBytes(), pseudo.path.AsBytes()] {
-        if !fields.LowerName("a".AsBytes(), x, mut tmp_name[..]) {
+        if !fields.LowerName("a".AsBytes(), x, mut tmp_name) {
             fail BadField
         }
     }
@@ -245,7 +245,7 @@ EncodeResponseBlock[F: fields.Field](a: &Alloc, wr: mut WriteState, status: int,
         Trunc[u8](0x30 + status % 10),
     ]
     var o := wr.enc.Start(wr.hbuf.ItemsMut()).Must()
-    o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ":status".AsBytes(), status_bytes[..], fields.Mode.Index).Must()
+    o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ":status".AsBytes(), &status_bytes, fields.Mode.Index).Must()
     for f in &list {
         n := f.Name()
         v := f.Value()

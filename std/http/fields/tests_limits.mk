@@ -232,14 +232,14 @@ test "an integer past the int range or of endless continuation bytes is BadInteg
         big[0] = mask
         endless[0] = mask
         // The prefix full, then nine groups of 127: 2^n - 1 + 2^63 - 1.
-        _ = GetInt(big[..], 0, n) else e {
+        _ = GetInt(&big, 0, n) else e {
             match e {
                 BadInteger(offset) { Assert(offset == 0) }
                 _ { Assert(false) }
             }
             (value: 0, next: 0)
         }
-        _ = GetInt(endless[..], 0, n) else e {
+        _ = GetInt(&endless, 0, n) else e {
             match e {
                 BadInteger(offset) { Assert(offset == 0) }
                 _ { Assert(false) }
@@ -341,14 +341,14 @@ test "a list over its budget is TooLarge after the whole block, and the table st
     out := try RunHex(sys.arena, h, mut dec, "82 400a 6375 7374 6f6d 2d6b 6579 0d63 7573 746f 6d2d 6865 6164 6572")
     Assert(ErrIs(out, "too large 1"))
     entries := ["custom-key: custom-header"]
-    Assert(TableIs(&dec.table, entries[..], 55))
+    Assert(TableIs(&dec.table, &entries, 55))
     // The next block names the entry by index, as the peer's table has it.
     a := sys.arena
     var got := FieldBlock.New(h)
     defer got.Free(h)
     try Fits(h, mut dec, mut got, try Unhex(a, "be"))
     want := ["custom-key: custom-header"]
-    Assert(PairsAre(&got, want[..]))
+    Assert(PairsAre(&got, &want))
 }
 
 test "a Huffman literal over the budget is still added to the table" (sys: &System) {
@@ -359,7 +359,7 @@ test "a Huffman literal over the budget is still added to the table" (sys: &Syst
     out := try RunHex(sys.arena, h, mut dec, "82 4088 25a8 49e9 5ba9 7d7f 8925 a849 e95b b8e8 b4bf")
     Assert(ErrIs(out, "too large 1"))
     entries := ["custom-key: custom-value"]
-    Assert(TableIs(&dec.table, entries[..], 54))
+    Assert(TableIs(&dec.table, &entries, 54))
     // Alone it fits: 54 bytes of list.
     Assert(ErrIs(try RunHex(sys.arena, h, mut dec, "be"), "ok 1"))
 }
@@ -383,9 +383,9 @@ test "a field whose name entry its own insertion evicts keeps its name (RFC 7541
     defer got.Free(h)
     try Fits(h, mut dec, mut got, try Unhex(a, "7e 0a 6161 6161 6161 6161 6161"))
     want := ["custom-key: aaaaaaaaaa"]
-    Assert(PairsAre(&got, want[..]))
+    Assert(PairsAre(&got, &want))
     entries := ["custom-key: aaaaaaaaaa"]
-    Assert(TableIs(&dec.table, entries[..], 52))
+    Assert(TableIs(&dec.table, &entries, 52))
 }
 
 test "over the budget, a field whose name entry its own insertion evicts keeps its name" (sys: &System) {
@@ -396,7 +396,7 @@ test "over the budget, a field whose name entry its own insertion evicts keeps i
     // :method GET (42) first, so the next field (52) is over the budget.
     Assert(ErrIs(try RunHex(sys.arena, h, mut dec, "82 7e 0a 6161 6161 6161 6161 6161"), "too large 1"))
     entries := ["custom-key: aaaaaaaaaa"]
-    Assert(TableIs(&dec.table, entries[..], 52))
+    Assert(TableIs(&dec.table, &entries, 52))
 }
 
 test "an entry larger than the table empties it and is not added" (sys: &System) {

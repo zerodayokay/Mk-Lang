@@ -22,9 +22,9 @@ export MoveTo(w: mut Writer, row: int, col: int): WriteError!void {
     var b: [24]u8 = [0; 24]
     b[0] = 0x1B
     b[1] = b'['
-    var n := PutNum(mut b[..], 2, Clamp(row) + 1)
+    var n := PutNum(mut b, 2, Clamp(row) + 1)
     b[n] = b';'
-    n = PutNum(mut b[..], n + 1, Clamp(col) + 1)
+    n = PutNum(mut b, n + 1, Clamp(col) + 1)
     b[n] = b'H'
     try w.Bytes(b[0..n + 1])
 }

@@ -34,7 +34,7 @@ export Utf8To16Step(v: simd.Vec[u8, 16]): (read: int, wrote: int, units: simd.Ve
     }
     id := Cast[int](e & 0x3FF)
     shuf := &StepShuf
-    p := simd.Lookup16[16](simd.Vec[u8, 16].FromSlice(shuf[..], id * 16), v)
+    p := simd.Lookup16[16](simd.Vec[u8, 16].FromSlice(shuf, id * 16), v)
     var u := simd.Vec[u16, 8].Zero()
     if id < StepWide {
         w := p.Reinterpret[u16, 8]()

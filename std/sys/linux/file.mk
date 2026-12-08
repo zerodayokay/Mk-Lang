@@ -49,7 +49,7 @@ export StdHandle(i: int): uint {
 // Stat fills st (struct stat) for fd; false on failure.
 Stat(h: uint, st: mut [18]u64): bool {
     unsafe "system call; st holds 144 bytes" {
-        return !IsErr(Syscall(Nrs().fstat, h, raw.Addr(raw.DataMut(mut st[..])), 0, 0, 0, 0))
+        return !IsErr(Syscall(Nrs().fstat, h, raw.Addr(raw.DataMut(st)), 0, 0, 0, 0))
     }
 }
 
@@ -63,7 +63,7 @@ export HandleKind(h: uint): u32 {
     }
     var mode: u32 = 0
     unsafe "st is a struct stat" {
-        mode = raw.Read(raw.PtrCast[u8, u32](raw.Offset(raw.PtrCast[u64, u8](raw.Data(st[..])), StatMode())))
+        mode = raw.Read(raw.PtrCast[u8, u32](raw.Offset(raw.PtrCast[u64, u8](raw.Data(&st)), StatMode())))
     }
     t := mode & 0o170000
     return if t == 0o100000 {
@@ -240,11 +240,11 @@ OpenPerm(mode: u32): uint {
 /// buffer).
 export OpenFile(path: str, mode: u32, async: bool): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(path, mut c[..]) {
+    if !CPath(path, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; c is a NUL-terminated copy of the path in this frame" {
-        return Result(Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(c[..])), OpenFlags(mode), OpenPerm(mode), 0, 0))
+        return Result(Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), OpenFlags(mode), OpenPerm(mode), 0, 0))
     }
 }
 
@@ -272,11 +272,11 @@ export Close(h: uint): OsResult {
 export FileSize(h: uint): OsResult {
     var st: [18]u64 = [0; 18]
     unsafe "system call; st holds 144 bytes" {
-        r := Syscall(Nrs().fstat, h, raw.Addr(raw.DataMut(mut st[..])), 0, 0, 0, 0)
+        r := Syscall(Nrs().fstat, h, raw.Addr(raw.DataMut(mut st)), 0, 0, 0, 0)
         if IsErr(r) {
             return Fail(i64(-r))
         }
-        if (Get32(raw.PtrCast[u64, u8](raw.Data(st[..])), StatMode()) & 0o170000) == 0o040000 {
+        if (Get32(raw.PtrCast[u64, u8](raw.Data(&st)), StatMode()) & 0o170000) == 0o040000 {
             return OsResult(value: 0, err: core.SysErr.IsDirectory, os: 21)
         }
     }
@@ -309,7 +309,7 @@ export Truncate(h: uint, size: i64): OsResult {
 export FileId(h: uint, out: mut [2]u64): OsResult {
     var st: [18]u64 = [0; 18]
     unsafe "system call; st holds 144 bytes" {
-        r := Syscall(Nrs().fstat, h, raw.Addr(raw.DataMut(mut st[..])), 0, 0, 0, 0)
+        r := Syscall(Nrs().fstat, h, raw.Addr(raw.DataMut(mut st)), 0, 0, 0, 0)
         if IsErr(r) {
             return Result(r)
         }
@@ -333,7 +333,7 @@ const FUnlck: u64 = 2
 LockOp(h: uint, cmd: uint, kind: u64, off: i64, n: i64): int {
     var fl: [4]u64 = [kind, Trunc[u64](off), Trunc[u64](n), 0]
     unsafe "system call; fl is a struct flock" {
-        return Syscall(Nrs().fcntl, h, cmd, raw.Addr(raw.DataMut(mut fl[..])), 0, 0, 0)
+        return Syscall(Nrs().fcntl, h, cmd, raw.Addr(raw.DataMut(mut fl)), 0, 0, 0)
     }
 }
 
@@ -402,11 +402,11 @@ export SyncFile(h: uint): OsResult {
 export Rename(src: str, dst: str): OsResult {
     var a: [4096]u8 = [0; 4096]
     var b: [4096]u8 = [0; 4096]
-    if !CPath(src, mut a[..]) || !CPath(dst, mut b[..]) {
+    if !CPath(src, mut a) || !CPath(dst, mut b) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; a and b are NUL-terminated copies of the paths in this frame" {
-        r := Syscall(Nrs().renameat2, AtFdcwd, raw.Addr(raw.Data(a[..])), AtFdcwd, raw.Addr(raw.Data(b[..])), 0, 0)
+        r := Syscall(Nrs().renameat2, AtFdcwd, raw.Addr(raw.Data(&a)), AtFdcwd, raw.Addr(raw.Data(&b)), 0, 0)
         if IsErr(r) {
             return Result(r)
         }
@@ -419,11 +419,11 @@ export Rename(src: str, dst: str): OsResult {
 /// buffer).
 export Remove(p: str): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c[..]) {
+    if !CPath(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; c is a NUL-terminated copy of the path in this frame" {
-        path := raw.Addr(raw.Data(c[..]))
+        path := raw.Addr(raw.Data(&c))
         var r := Syscall(Nrs().unlinkat, AtFdcwd, path, 0, 0, 0, 0)
         if r == -21 {
             r = Syscall(Nrs().unlinkat, AtFdcwd, path, AtRemoveDir, 0, 0, 0)
@@ -455,7 +455,7 @@ export HandleCount(): int {
         if IsErr(fd) {
             return -1
         }
-        b := raw.PtrCast[u64, u8](raw.DataMut(mut buf[..]))
+        b := raw.PtrCast[u64, u8](raw.DataMut(mut buf))
         var n := 0
         for {
             r := Syscall(Nrs().getdents64, Trunc[uint](fd), raw.Addr(b), 4096, 0, 0, 0)

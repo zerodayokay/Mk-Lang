@@ -399,9 +399,9 @@ export DeflateWriteSyms(out: mut []u8, acc_in: u64, cnt_in: u64, q_in: int, syms
         llp := raw.Data(ll)
         dcp := raw.Data(dc)
         dlp := raw.Data(dl)
-        lcodep := raw.DataMut(mut lcode[..])
-        lenpackp := raw.DataMut(mut lenpack[..])
-        dpackp := raw.DataMut(mut dpack[..])
+        lcodep := raw.DataMut(mut lcode)
+        lenpackp := raw.DataMut(mut lenpack)
+        dpackp := raw.DataMut(mut dpack)
         for i in 0..256 {
             c := u32(raw.Read(raw.Offset(lcp, i)))
             b := u32(raw.Read(raw.Offset(llp, i)))

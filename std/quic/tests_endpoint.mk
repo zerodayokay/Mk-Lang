@@ -65,7 +65,7 @@ test "DemuxTable insert, collision probing, remove tombstones, and rehash across
         b[0] = Trunc[u8](i & 0xff)
         b[1] = Trunc[u8]((i >> 8) & 0xff)
         b[2] = 0xa5
-        cid := CidFromSlice(b[..])
+        cid := CidFromSlice(&b)
         try tbl.Insert(a, &cid, i, Trunc[u32](i + 1))
     }
     for i in 0..300 {
@@ -73,7 +73,7 @@ test "DemuxTable insert, collision probing, remove tombstones, and rehash across
         b[0] = Trunc[u8](i & 0xff)
         b[1] = Trunc[u8]((i >> 8) & 0xff)
         b[2] = 0xa5
-        cid := CidFromSlice(b[..])
+        cid := CidFromSlice(&b)
         got := tbl.Lookup(&cid).Must()
         Assert(got.idx == i && got.gen_ == Trunc[u32](i + 1))
     }
@@ -84,7 +84,7 @@ test "DemuxTable insert, collision probing, remove tombstones, and rehash across
             b[0] = Trunc[u8](i & 0xff)
             b[1] = Trunc[u8]((i >> 8) & 0xff)
             b[2] = 0xa5
-            cid := CidFromSlice(b[..])
+            cid := CidFromSlice(&b)
             tbl.Remove(&cid)
         }
     }
@@ -93,7 +93,7 @@ test "DemuxTable insert, collision probing, remove tombstones, and rehash across
         b[0] = Trunc[u8](i & 0xff)
         b[1] = Trunc[u8]((i >> 8) & 0xff)
         b[2] = 0xa5
-        cid := CidFromSlice(b[..])
+        cid := CidFromSlice(&b)
         if (i % 2) == 0 {
             Assert(tbl.Lookup(&cid).IsNone())
         } else {
@@ -135,7 +135,7 @@ test "Section 3.7, 3.11: DefaultConfig transport defaults and half-open limit" (
     key := try crypto.ParsePrivateKey(blocks[0].der)
     ids: [1]tls.Identity = [tls.Identity(chain: certs[..], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
 
     var scfg := DefaultConfig
     scfg.tls = some(&tls_srv)
@@ -158,12 +158,12 @@ test "Section 3.7, 3.11: DefaultConfig transport defaults and half-open limit" (
     defer k2.Wipe()
 
     var d1: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = SealLongTest(mut k1, Space.Initial, &odcid1, &scid1, 0, b"\x06\x00\x04test", mut d1[..], time.Now(io), time.Millis(10)).Must()
+    _ = SealLongTest(mut k1, Space.Initial, &odcid1, &scid1, 0, b"\x06\x00\x04test", mut d1, time.Now(io), time.Millis(10)).Must()
     var d2: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = SealLongTest(mut k2, Space.Initial, &odcid2, &scid2, 0, b"\x06\x00\x04test", mut d2[..], time.Now(io), time.Millis(10)).Must()
+    _ = SealLongTest(mut k2, Space.Initial, &odcid2, &scid2, 0, b"\x06\x00\x04test", mut d2, time.Now(io), time.Millis(10)).Must()
 
-    DispatchWithEp(&ep.core, io, d1[..], peer1)
-    DispatchWithEp(&ep.core, io, d2[..], peer2)
+    DispatchWithEp(&ep.core, io, &d1, peer1)
+    DispatchWithEp(&ep.core, io, &d2, peer2)
 
     var g := ep.core.Ref().st.Lock(io.NoCancel()).Must()
     Assert(g.Ref().half_open == 1)
@@ -198,7 +198,7 @@ test "RFC 9000 10.3: short-header packet < 21 bytes does not trigger stateless r
     key := try crypto.ParsePrivateKey(blocks[0].der)
     ids: [1]tls.Identity = [tls.Identity(chain: certs[..], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var scfg := DefaultConfig
     scfg.tls = some(&tls_srv)
 
@@ -207,7 +207,7 @@ test "RFC 9000 10.3: short-header packet < 21 bytes does not trigger stateless r
 
     // 18-byte short-header packet with unknown CID (< 21B minimum): must NOT increment reset_limiter.
     var short_small: [18]u8 = [0x40; 18]
-    DispatchWithEp(&ep.core, io, short_small[..], TestV4(127, 0, 0, 1, 41099))
+    DispatchWithEp(&ep.core, io, &short_small, TestV4(127, 0, 0, 1, 41099))
     var g := ep.core.Ref().st.Lock(io.NoCancel()).Must()
     Assert(g.Ref().reset_limiter.tokens == MaxStatelessResetsPerSec)
     g.Unlock()

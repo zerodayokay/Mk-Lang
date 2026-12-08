@@ -53,11 +53,11 @@ const StatxBytes: int = 256
 /// buffer).
 export MakeDir(p: str): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c[..]) {
+    if !CPath(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; c is NUL-terminated" {
-        r := Syscall(Nrs().mkdirat, AtFdcwd, raw.Addr(raw.Data(c[..])), 0o777, 0, 0, 0)
+        r := Syscall(Nrs().mkdirat, AtFdcwd, raw.Addr(raw.Data(&c)), 0o777, 0, 0, 0)
         if IsErr(r) {
             return Result(r)
         }
@@ -71,7 +71,7 @@ export MakeDir(p: str): OsResult {
 StatInto(dir: uint, name: *u8, flags: uint, st: mut core.IoStat): int {
     var b: [32]u64 = [0; 32]
     unsafe "system call; b holds StatxBytes bytes" {
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut b[..]))
+        p := raw.PtrCast[u64, u8](raw.DataMut(mut b))
         r := Syscall(Nrs().statx, dir, raw.Addr(name), flags, StatxMask, raw.Addr(p), 0)
         if IsErr(r) {
             return r
@@ -118,12 +118,12 @@ DtypeInto(t: u8, st: mut core.IoStat) {
 /// buffer).
 export StatPath(p: str, st: mut core.IoStat): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c[..]) {
+    if !CPath(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     var r := 0
     unsafe "c is NUL-terminated" {
-        r = StatInto(AtFdcwd, raw.Data(c[..]), AtNoAutomount, st)
+        r = StatInto(AtFdcwd, raw.Data(&c), AtNoAutomount, st)
     }
     return if r != 0 { Result(r) } else { Ok(0) }
 }
@@ -134,12 +134,12 @@ export StatPath(p: str, st: mut core.IoStat): OsResult {
 /// buffer; rt allocates the stream's block).
 export DirOpen(p: str): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CPath(p, mut c[..]) {
+    if !CPath(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; c is NUL-terminated" {
         flags := ORdOnly | ODirectory() | OCloExec
-        r := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(c[..])), flags, 0, 0, 0)
+        r := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), flags, 0, 0, 0)
         return Result(r)
     }
 }

@@ -307,7 +307,7 @@ HandleWinImeEnd(r: *WindowRec, at_nanos: i64) {
         if (*r).ime_has_preedit {
             (*r).ime_has_preedit = false
             empty: [0]u8 = []
-            EmitImeBytes(r, at_nanos, TagImePreedit, empty[..], 0, 0)
+            EmitImeBytes(r, at_nanos, TagImePreedit, &empty, 0, 0)
         }
     }
 }
@@ -326,7 +326,7 @@ EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag:
             if tag == TagImePreedit && (*r).ime_has_preedit {
                 (*r).ime_has_preedit = false
                 empty: [0]u8 = []
-                EmitImeBytes(r, at_nanos, TagImePreedit, empty[..], 0, 0)
+                EmitImeBytes(r, at_nanos, TagImePreedit, &empty, 0, 0)
             }
             return
         }
@@ -356,7 +356,7 @@ EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag:
         }
         if u8_len == 0 {
             empty: [0]u8 = []
-            EmitImeBytes(r, at_nanos, tag, empty[..], cstart, cstart)
+            EmitImeBytes(r, at_nanos, tag, &empty, cstart, cstart)
             return
         }
         uptr := h.Alloc().Bytes(u8_len, 1)
@@ -406,7 +406,7 @@ HandleWinImeComposition(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, lp: wi
             if (*r).ime_has_preedit {
                 (*r).ime_has_preedit = false
                 empty: [0]u8 = []
-                EmitImeBytes(r, at_nanos, TagImePreedit, empty[..], 0, 0)
+                EmitImeBytes(r, at_nanos, TagImePreedit, &empty, 0, 0)
             }
             return
         }
@@ -702,7 +702,7 @@ ExecuteWinMonitorInfo(p: *RpcPacket, hwnd: windows.Hwnd) {
                 height = int(mix.anon0.rc_monitor.bottom - mix.anon0.rc_monitor.top)
                 var dm := mem.Zeroed[windows.Devmodew]()
                 dm.dm_size = Trunc[u16](SizeOf[windows.Devmodew]())
-                if windows.EnumDisplaySettingsW(raw.Data(mix.sz_device[..]), Trunc[u32](windows.EnumCurrentSettings), raw.OfMut(mut dm)) != 0 {
+                if windows.EnumDisplaySettingsW(raw.Data(&mix.sz_device), Trunc[u32](windows.EnumCurrentSettings), raw.OfMut(mut dm)) != 0 {
                     if dm.dm_display_frequency > 1 {
                         hz = int(dm.dm_display_frequency)
                     }

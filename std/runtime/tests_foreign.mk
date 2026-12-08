@@ -194,7 +194,7 @@ test "Foreign the token wraps past 0, and the Foreigns made across the wrap work
             fg := ForeignIo(raw.PtrCast[u64, u8](raw.OfMut(mut count)), &t)
             Assert(fg.token != 0)
             var b: [1]u8 = [0]
-            fg.Io().Random(mut b[..]) else {
+            fg.Io().Random(mut b) else {
                 Assert(false)
             }
             Assert(raw.Addr(ForeignContext(fg.Io())) == raw.Addr(raw.OfMut(mut count)))
@@ -336,7 +336,7 @@ test "Foreign up to 256 live Foreigns use only static chunk 0 without allocating
         Assert(raw.IsNull(ForeignContext(bogus)))
         var bb: [1]u8 = [0]
         var bogus_cut := false
-        bogus.Random(mut bb[..]) else {
+        bogus.Random(mut bb) else {
             bogus_cut = true
         }
         Assert(bogus_cut)
@@ -355,7 +355,7 @@ test "Foreign up to 256 live Foreigns use only static chunk 0 without allocating
             io := fs[i].Io()
             Assert(raw.Addr(ForeignContext(io)) == raw.Addr(raw.Of(&ctxs[i])))
             var b: [1]u8 = [0]
-            io.Random(mut b[..]) else {
+            io.Random(mut b) else {
                 Assert(false)
             }
             Assert(b[0] == Trunc[u8](i & 0xFF))
@@ -421,7 +421,7 @@ test "Foreign more than 256 live Foreigns resolve distinct ctx, execute ops, rec
                 io := ios[i]
                 Assert(raw.Addr(ForeignContext(io)) == raw.Addr(raw.Of(&ctxs[i])))
                 var b: [2]u8 = [0; 2]
-                io.Random(mut b[..]) else {
+                io.Random(mut b) else {
                     Assert(false)
                 }
                 want := Trunc[u8]((i * 7 + 3) & 0xFF)
@@ -441,7 +441,7 @@ test "Foreign more than 256 live Foreigns resolve distinct ctx, execute ops, rec
                 Assert(raw.IsNull(ForeignContext(ios[idx])))
                 var b: [1]u8 = [0]
                 var cut := false
-                ios[idx].Random(mut b[..]) else {
+                ios[idx].Random(mut b) else {
                     cut = true
                 }
                 Assert(cut)
@@ -484,7 +484,7 @@ DynConcWorker(io: Io, h: &Heap, tid: int, word: &atomic.Atomic[u32], ready: &ato
                 fio := fs[i].Io()
                 Assert(raw.Addr(ForeignContext(fio)) == raw.Addr(raw.Of(&ctxs[i])))
                 var b: [1]u8 = [0]
-                fio.Random(mut b[..]) else {
+                fio.Random(mut b) else {
                     Assert(false)
                 }
                 Assert(b[0] == ctxs[i].tag)

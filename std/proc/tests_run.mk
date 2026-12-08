@@ -158,7 +158,7 @@ PtChild(sys: &System): never {
     if PtSame(mode, "cat") {
         var inp := sys.Stdin()
         for {
-            n := inp.Read(mut buf[..]) else {
+            n := inp.Read(mut buf) else {
                 Exit(92)
             }
             if n == 0 {
@@ -171,9 +171,9 @@ PtChild(sys: &System): never {
         Exit(0)
     }
     if PtSame(mode, "forever") {
-        PtPattern(mut buf[..], 0)
+        PtPattern(mut buf, 0)
         for {
-            if !PtWrite(sys.io, mut out, buf[..]) {
+            if !PtWrite(sys.io, mut out, &buf) {
                 Exit(94)
             }
         }
@@ -190,7 +190,7 @@ PtChild(sys: &System): never {
     if PtSame(mode, "grand") {
         var g: [4]str = [sys.args[0], sys.args[1], "nap", "6"]
         var c := core.IoChild(stdio: [core.IoStdInherit, core.IoStdInherit, core.IoStdInherit], inherit: 0, pipes: [0; 3], pid: 0)
-        r := core.IoSpawn(sys.io, g[..], mut c)
+        r := core.IoSpawn(sys.io, &g, mut c)
         if r.err != core.SysErr.None {
             Exit(95)
         }
@@ -230,7 +230,7 @@ PtChild(sys: &System): never {
 // result.
 PtRun(sys: &System, mode: str, x: str, y: str, z: str, input: []u8, limit: int): Error!Output from sys {
     var a: [6]str = [sys.args[0], sys.args[1], mode, x, y, z]
-    return try Run(sys.arena, sys.io, a[..], input, limit)
+    return try Run(sys.arena, sys.io, &a, input, limit)
 }
 
 // PtGen is gen O E C with a limit: the result.
@@ -331,19 +331,19 @@ test "Run: a child that writes for ever is killed at the limit" (sys: &System) {
 test "Run: a missing program, empty args and an empty args[0] are NotFound" (sys: &System) {
     var got := 0
     var a: [2]str = ["mk-no-such-program", "x"]
-    _ = Run(sys.arena, sys.io, a[..], b"in", 10) else e {
+    _ = Run(sys.arena, sys.io, &a, b"in", 10) else e {
         if PtName(e) == "NotFound" {
             got += 1
         }
     }
     var noargs: [0]str = []
-    _ = Run(sys.arena, sys.io, noargs[..], b"", 10) else e {
+    _ = Run(sys.arena, sys.io, &noargs, b"", 10) else e {
         if PtName(e) == "NotFound" {
             got += 1
         }
     }
     var empty: [1]str = [""]
-    _ = Run(sys.arena, sys.io, empty[..], b"", 10) else e {
+    _ = Run(sys.arena, sys.io, &empty, b"", 10) else e {
         if PtName(e) == "NotFound" {
             got += 1
         }
@@ -355,7 +355,7 @@ test "Run: a missing program, empty args and an empty args[0] are NotFound" (sys
 PtRunCancel(io: Io, heap: &Heap, exe: str, idx: str, got: &raw.Atomic[u32]) {
     var a: [3]str = [exe, idx, "sleep"]
     var ar := Arena.New(heap).Must()
-    _ = Run(&ar, io, a[..], b"", 100) else e {
+    _ = Run(&ar, io, &a, b"", 100) else e {
         if PtName(e) == "Canceled" {
             got.Store(1)
         }
@@ -408,7 +408,7 @@ test "Run: 100 runs leave the handle count as it was" (sys: &System) {
         for _ in 0..times {
             var ar := Arena.New(sys.heap).Must()
             var a: [6]str = [sys.args[0], sys.args[1], "gen", "100", "100", "1"]
-            r := Run(&ar, sys.io, a[..], b"x", 1000).Must()
+            r := Run(&ar, sys.io, &a, b"x", 1000).Must()
             Assert(r.code == 1)
             ar.Free()
         }
@@ -488,7 +488,7 @@ PtFailsIn(sys: &System, io: Io, mode: str, x: str, y: str, input: []u8, limit: i
     var a: [6]str = [sys.args[0], sys.args[1], mode, x, y, "0"]
     t0 := Now(sys.io)
     var got := "ok"
-    _ = Run(sys.arena, io, a[..], input, limit) else e {
+    _ = Run(sys.arena, io, &a, input, limit) else e {
         got = PtName(e)
     }
     return PtSame(got, want) && Now(sys.io) - t0 < ms * 1_000_000
@@ -519,15 +519,15 @@ test "Run: on a NoCancel Io it drains growing output, feeds input, and stops at 
     q := sys.io.NoCancel()
     t0 := Now(sys.io)
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "1000000", "0", "0"]
-    r := Run(sys.arena, q, a[..], b"", 2_000_000).Must()
+    r := Run(sys.arena, q, &a, b"", 2_000_000).Must()
     Assert(r.code == 0 && r.stdout.Len() == 1_000_000 && r.stderr.Len() == 0 && PtIsPattern(r.stdout))
     var a2: [6]str = [sys.args[0], sys.args[1], "gen", "1000000", "1000000", "0"]
-    r2 := Run(sys.arena, q, a2[..], b"", 2_000_000).Must()
+    r2 := Run(sys.arena, q, &a2, b"", 2_000_000).Must()
     Assert(r2.stdout.Len() == 1_000_000 && r2.stderr.Len() == 1_000_000 && PtIsPattern(r2.stdout) && PtIsPattern(r2.stderr))
     var b := sys.arena.Slice[u8](1_048_576).Must()
     PtPattern(mut b[..], 0)
     var a3: [3]str = [sys.args[0], sys.args[1], "cat"]
-    r3 := Run(sys.arena, q, a3[..], b[..], 2_097_152).Must()
+    r3 := Run(sys.arena, q, &a3, b[..], 2_097_152).Must()
     Assert(r3.stdout.Len() == 1_048_576 && r3.stderr.Len() == 1_048_576 && PtIsPattern(r3.stdout) && PtIsPattern(r3.stderr))
     Assert(Now(sys.io) - t0 < 20_000_000_000)
     Assert(PtFailsIn(sys, q, "split", "60", "60", b"", 100, "TooLarge", 5000))
@@ -559,14 +559,14 @@ test "Run: TooLarge returns at once while a grandchild holds every pipe" (sys: &
 test "Run: a directory as the program is Denied, a NUL byte in an argument is Os" (sys: &System) {
     var d: [1]str = ["./"]
     var got := "ok"
-    _ = Run(sys.arena, sys.io, d[..], b"", 10) else e {
+    _ = Run(sys.arena, sys.io, &d, b"", 10) else e {
         got = PtName(e)
     }
     Assert(PtSame(got, "Denied"))
     var nb: [3]u8 = [97, 0, 98]
-    var z: [2]str = [sys.args[0], str.From(nb[..]).Must()]
+    var z: [2]str = [sys.args[0], str.From(&nb).Must()]
     got = "ok"
-    _ = Run(sys.arena, sys.io, z[..], b"", 10) else e {
+    _ = Run(sys.arena, sys.io, &z, b"", 10) else e {
         got = PtName(e)
     }
     Assert(PtSame(got, "Os"))
@@ -577,7 +577,7 @@ test "Run: a directory as the program is Denied, a NUL byte in an argument is Os
 PtRunCancelIn(io: Io, heap: &Heap, exe: str, idx: str, mode: str, input: []u8, got: &raw.Atomic[u32]) {
     var a: [3]str = [exe, idx, mode]
     var ar := Arena.New(heap).Must()
-    _ = Run(&ar, io, a[..], input, 100) else e {
+    _ = Run(&ar, io, &a, input, 100) else e {
         if PtName(e) == "Canceled" {
             got.Store(1)
         }
@@ -626,7 +626,7 @@ test "Run: a cancel while the feed waits on a full stdin pipe returns Canceled a
 PtRunClosed(io: Io, heap: &Heap, exe: str, idx: str, got: &raw.Atomic[u32]) {
     var a: [4]str = [exe, idx, "closed", "60000"]
     var ar := Arena.New(heap).Must()
-    _ = Run(&ar, io, a[..], b"", 100) else e {
+    _ = Run(&ar, io, &a, b"", 100) else e {
         if PtName(e) == "Canceled" {
             got.Store(1)
         }
@@ -689,7 +689,7 @@ PtPar(io: Io, heap: &Heap, exe: str, idx: str, c: int, bad: &raw.Atomic[u32]) {
     for _ in 0..20 {
         var ar := Arena.New(heap).Must()
         var ok := false
-        r := Run(&ar, io, a[..], b"", 140_000) else {
+        r := Run(&ar, io, &a, b"", 140_000) else {
             _ = bad.Add(1)
             ar.Free()
             continue

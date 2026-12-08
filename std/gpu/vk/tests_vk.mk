@@ -62,10 +62,10 @@ SubmitClearSwapView(dev: mut Device, ser: u64, view_id: u64, w: int, h: int, r: 
         f64(a).Bits(),
         TestPackHdr(OpEndRendering, 1, 0, 0),
     ]
-    chunks := [StreamChunk(words: words[..])]
+    chunks := [StreamChunk(words: &words)]
     barriers: [0]BarrierCmd = []
     labels: [0]u8 = []
-    try dev.SubmitStream(ser, chunks[..], barriers[..], labels[..])
+    try dev.SubmitStream(ser, &chunks, &barriers, &labels)
 }
 
 VkSkipReason(sys: &System): ?str {
@@ -168,7 +168,7 @@ test "vk Open, TLSF + dedicated memory, zeroing, and Close zero leaks" (sys: &Sy
         block_w: 1,
         block_h: 1,
         block_bytes: 4,
-        view_formats: [vulkan.VkFormatR8g8b8a8Unorm][..],
+        view_formats: &[vulkan.VkFormatR8g8b8a8Unorm],
         label: "zero-tex",
     ))
 
@@ -177,7 +177,7 @@ test "vk Open, TLSF + dedicated memory, zeroing, and Close zero leaks" (sys: &Sy
     empty_c: [0]StreamChunk = []
     empty_b: [0]BarrierCmd = []
     empty_l: [0]u8 = []
-    try d.SubmitStream(s, empty_c[..], empty_b[..], empty_l[..])
+    try d.SubmitStream(s, &empty_c, &empty_b, &empty_l)
     try d.WaitSerial(io, s)
     Assert(d.PollCompleted() >= s)
 
@@ -188,8 +188,8 @@ test "vk Open, TLSF + dedicated memory, zeroing, and Close zero leaks" (sys: &Sy
     // Verify texture readback is zeroed (Rgba8 = 16*16*4 = 1024 bytes).
     s += 1
     var px: [1024]u8 = [0xAA; 1024]
-    try d.ReadTexture(io, s, tex, 0, 0, 0, 0, 16, 16, 1, 1, mut px[..])
-    CheckAllZero(px[..])
+    try d.ReadTexture(io, s, tex, 0, 0, 0, 0, 16, 16, 1, 1, mut px)
+    CheckAllZero(&px)
 
     // Slot reuse after destroy.
     d.DestroyBuffer(b_ded)
@@ -233,7 +233,7 @@ test "vk waiter thread completion, retarget, and injected device loss" (sys: &Sy
     empty_c: [0]StreamChunk = []
     empty_b: [0]BarrierCmd = []
     empty_l: [0]u8 = []
-    try d.SubmitStream(1, empty_c[..], empty_b[..], empty_l[..])
+    try d.SubmitStream(1, &empty_c, &empty_b, &empty_l)
     try d.WaitSerial(io, 1)
     Assert(d.PollCompleted() >= 1)
     scope stop := io.Scope() {
@@ -245,7 +245,7 @@ test "vk waiter thread completion, retarget, and injected device loss" (sys: &Sy
     // Inject device loss on next submit.
     d.SetFaultNextSubmit()
     var saw_loss := false
-    d.SubmitStream(2, empty_c[..], empty_b[..], empty_l[..]) else e {
+    d.SubmitStream(2, &empty_c, &empty_b, &empty_l) else e {
         match e {
             DeviceLost(reason: _) { saw_loss = true }
             _ { Assert(false) }
@@ -286,7 +286,7 @@ test "vk Test-profile layout tracker clean pass and BugSkipGlobalBarrier" (sys: 
         block_w: 1,
         block_h: 1,
         block_bytes: 4,
-        view_formats: [vulkan.VkFormatR8g8b8a8Unorm][..],
+        view_formats: &[vulkan.VkFormatR8g8b8a8Unorm],
         label: "rt-tex",
     ))
     vw := try d.CreateView(ViewDesc(
@@ -330,11 +330,11 @@ test "vk Test-profile layout tracker clean pass and BugSkipGlobalBarrier" (sys: 
         f64(1.0).Bits(),
         TestPackHdr(OpEndRendering, 1, 0, 0),
     ]
-    chunks := [StreamChunk(words: words[..])]
+    chunks := [StreamChunk(words: &words)]
     labels: [0]u8 = []
 
     // Clean pass succeeds under Test-profile tracker.
-    try d.SubmitStream(1, chunks[..], barriers[..], labels[..])
+    try d.SubmitStream(1, &chunks, &barriers, &labels)
     try d.WaitSerial(io, 1)
 
     // Global barrier planted bug still runs cleanly without crashing.
@@ -356,8 +356,8 @@ test "vk Test-profile layout tracker clean pass and BugSkipGlobalBarrier" (sys: 
         TestPackHdr(OpBarrierRef, 2, 0, 0),
         TestPackU32Pair(1, 0),
     ]
-    chunks2 := [StreamChunk(words: words2[..])]
-    try d.SubmitStream(2, chunks2[..], barriers2[..], labels[..])
+    chunks2 := [StreamChunk(words: &words2)]
+    try d.SubmitStream(2, &chunks2, &barriers2, &labels)
     try d.WaitSerial(io, 2)
 
     d.DestroyView(vw)

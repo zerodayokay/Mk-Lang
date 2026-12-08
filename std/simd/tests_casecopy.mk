@@ -76,10 +76,10 @@ CcEvery(w: int) {
         for p in 0..n + 1 {
             for s in 0..4 {
                 CcText(mut src[0..n], p, scalars[s][0..s + 1])
-                CcCheck[false](w, src[0..n], n, mut want[..], mut got[..])
-                CcCheck[true](w, src[0..n], n, mut want[..], mut got[..])
+                CcCheck[false](w, src[0..n], n, mut want, mut got)
+                CcCheck[true](w, src[0..n], n, mut want, mut got)
                 if w == 0 && n > 0 {
-                    CcCheck[true](w, src[0..n], n - 1, mut want[..], mut got[..])
+                    CcCheck[true](w, src[0..n], n - 1, mut want, mut got)
                 }
             }
         }
@@ -111,7 +111,7 @@ test "ascii case copy: 32 ASCII bytes, U+00E9, 60 more: each form counts 32 and 
     src[33] = 0xA9
     for w in [0, 16, 32, 64] {
         var dst: [94]u8 = [0xFF; 94]
-        Assert(CcRun[true](w, mut dst[..], src[..], 94) == 32)
+        Assert(CcRun[true](w, mut dst, &src, 94) == 32)
         for j in 0..94 {
             want: u8 = if j < 32 { 0x41 } else { 0xFF }
             Assert(dst[j] == want)

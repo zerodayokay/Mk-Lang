@@ -37,7 +37,7 @@ test "main alone in a Sim: a datagram receive with nothing sent ends Canceled at
     var from := SdLoop(0)
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(20))
-        r = core.IoRecvFrom(io, Trunc[uint](u.value), mut b[..], mut from)
+        r = core.IoRecvFrom(io, Trunc[uint](u.value), mut b, mut from)
         expired = s.Expired()
     }
     took := time.Now(io).Since(start).Nanos()
@@ -65,12 +65,12 @@ test "main alone in a Sim: a datagram receive whose datagram arrives after its s
     var from := SdLoop(0)
     scope s := io.Scope() {
         s.CancelAfter(time.Micros(5))
-        r = core.IoRecvFrom(io, Trunc[uint](u.value), mut b[..], mut from)
+        r = core.IoRecvFrom(io, Trunc[uint](u.value), mut b, mut from)
         expired = s.Expired()
     }
     took := time.Now(io).Since(start).Nanos()
     Assert(r.err == core.SysErr.Canceled && expired && took < 20_000)
-    r2 := core.IoRecvFrom(io, Trunc[uint](u.value), mut b[..], mut from)
+    r2 := core.IoRecvFrom(io, Trunc[uint](u.value), mut b, mut from)
     Assert(r2.err == core.SysErr.None && r2.value == 2 && b[0] == b'h' && b[1] == b'i' && from.port == 7312)
     rt.Abandon(Trunc[uint](v.value))
     rt.Abandon(Trunc[uint](u.value))

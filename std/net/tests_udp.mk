@@ -71,11 +71,11 @@ test "Udp echo on IPv4 and IPv6 loopback: Port, peer, a cut datagram, an empty o
         pb := b.Port()
         Assert(pa > 0 && pa < 65536 && pb > 0 && pb < 65536 && pa != pb)
         var msg: [5]u8 = [104, 101, 108, 108, 111]
-        a.Send(io, msg[..], TuLo(v6, pb)) else {
+        a.Send(io, &msg, TuLo(v6, pb)) else {
             Assert(false)
         }
         var buf: [64]u8 = [0; 64]
-        (n: n, peer: peer) := b.Recv(io, mut buf[..]) else {
+        (n: n, peer: peer) := b.Recv(io, mut buf) else {
             Panic("Recv failed")
         }
         Assert(n == 5 && buf[0] == 104 && buf[4] == 111)
@@ -85,7 +85,7 @@ test "Udp echo on IPv4 and IPv6 loopback: Port, peer, a cut datagram, an empty o
         b.Send(io, buf[0..n], peer) else {
             Assert(false)
         }
-        (n: n2, peer: p2) := a.Recv(io, mut buf[..]) else {
+        (n: n2, peer: p2) := a.Recv(io, mut buf) else {
             Panic("Recv failed")
         }
         wb := TuLo(v6, pb)
@@ -94,7 +94,7 @@ test "Udp echo on IPv4 and IPv6 loopback: Port, peer, a cut datagram, an empty o
         // next Recv gets the next datagram.
         var big: [1000]u8 = [7; 1000]
         big[9] = 9
-        a.Send(io, big[..], TuLo(v6, pb)) else {
+        a.Send(io, &big, TuLo(v6, pb)) else {
             Assert(false)
         }
         (n: n3, peer: _) := b.Recv(io, mut buf[0..10]) else {
@@ -105,12 +105,12 @@ test "Udp echo on IPv4 and IPv6 loopback: Port, peer, a cut datagram, an empty o
         a.Send(io, big[0..0], TuLo(v6, pb)) else {
             Assert(false)
         }
-        (n: n4, peer: p4) := b.Recv(io, mut buf[..]) else {
+        (n: n4, peer: p4) := b.Recv(io, mut buf) else {
             Panic("Recv failed")
         }
         Assert(n4 == 0 && TuSame(&p4, &want))
         // An empty buf discards one datagram and reports its peer.
-        a.Send(io, msg[..], TuLo(v6, pb)) else {
+        a.Send(io, &msg, TuLo(v6, pb)) else {
             Assert(false)
         }
         a.Send(io, msg[0..2], TuLo(v6, pb)) else {
@@ -120,7 +120,7 @@ test "Udp echo on IPv4 and IPv6 loopback: Port, peer, a cut datagram, an empty o
             Panic("Recv failed")
         }
         Assert(n5 == 0 && TuSame(&p5, &want))
-        (n: n6, peer: _) := b.Recv(io, mut buf[..]) else {
+        (n: n6, peer: _) := b.Recv(io, mut buf) else {
             Panic("Recv failed")
         }
         Assert(n6 == 2)
@@ -162,7 +162,7 @@ test "Udp: the largest IPv4 datagram, 65,507 bytes, goes whole (Windows); a larg
     }
     Assert(got == 4)
     var msg: [3]u8 = [1, 2, 3]
-    a.Send(io, msg[..], TuLo(false, b.Port())) else {
+    a.Send(io, &msg, TuLo(false, b.Port())) else {
         Assert(false)
     }
     (n: n2, peer: _) := b.Recv(io, mut back[..]) else {
@@ -184,7 +184,7 @@ test "Udp: a [::] socket serves an IPv4 and an IPv6 peer; the IPv4 peer is unmap
     c4.Send(io, msg[0..1], TuLo(false, ps)) else {
         Assert(false)
     }
-    (n: n, peer: p) := srv.Recv(io, mut buf[..]) else {
+    (n: n, peer: p) := srv.Recv(io, mut buf) else {
         Panic("Recv failed")
     }
     w4 := TuLo(false, c4.Port())
@@ -192,7 +192,7 @@ test "Udp: a [::] socket serves an IPv4 and an IPv6 peer; the IPv4 peer is unmap
     srv.Send(io, buf[0..1], p) else {
         Assert(false)
     }
-    (n: n2, peer: q) := c4.Recv(io, mut buf[..]) else {
+    (n: n2, peer: q) := c4.Recv(io, mut buf) else {
         Panic("Recv failed")
     }
     wq := TuLo(false, ps)
@@ -200,7 +200,7 @@ test "Udp: a [::] socket serves an IPv4 and an IPv6 peer; the IPv4 peer is unmap
     c6.Send(io, msg[1..2], TuLo(true, ps)) else {
         Assert(false)
     }
-    (n: n3, peer: p6) := srv.Recv(io, mut buf[..]) else {
+    (n: n3, peer: p6) := srv.Recv(io, mut buf) else {
         Panic("Recv failed")
     }
     w6 := TuLo(true, c6.Port())
@@ -212,13 +212,13 @@ test "Udp: a [::] socket serves an IPv4 and an IPv6 peer; the IPv4 peer is unmap
     c4.Send(io, msg[0..1], m) else {
         Assert(false)
     }
-    (n: n4, peer: p4) := srv.Recv(io, mut buf[..]) else {
+    (n: n4, peer: p4) := srv.Recv(io, mut buf) else {
         Panic("Recv failed")
     }
     Assert(n4 == 1 && TuSame(&p4, &w4))
     // Any other IPv6 destination from an IPv4 socket is InvalidAddress.
     var got := 0
-    c4.Send(io, msg[..], TuLo(true, ps)) else e {
+    c4.Send(io, &msg, TuLo(true, ps)) else e {
         got = TuCode(e)
     }
     Assert(got == 2)
@@ -233,11 +233,11 @@ test "Udp Bind takes the address forms: :port, localhost, a zone, AddrInUse and 
     Assert(a.Port() > 0)
     b := TuBind(io, "LocalHost:0")
     var msg: [1]u8 = [1]
-    b.Send(io, msg[..], TuLo(false, a.Port())) else {
+    b.Send(io, &msg, TuLo(false, a.Port())) else {
         Assert(false)
     }
     var buf: [4]u8 = [0; 4]
-    (n: n, peer: p) := a.Recv(io, mut buf[..]) else {
+    (n: n, peer: p) := a.Recv(io, mut buf) else {
         Panic("Recv failed")
     }
     wb := TuLo(false, b.Port())
@@ -287,7 +287,7 @@ test "Udp Bind takes the address forms: :port, localhost, a zone, AddrInUse and 
 TuRecvCancel(d: Datagram, io: Io, got: &raw.Atomic[u32], started: &raw.Atomic[u32]) {
     var buf: [16]u8 = [0; 16]
     started.Store(1)
-    _ = d.Recv(io, mut buf[..]) else e {
+    _ = d.Recv(io, mut buf) else e {
         got.Store(Trunc[u32](TuCode(e)))
         d.Close()
         return
@@ -338,11 +338,11 @@ test "Udp: a Recv ends with Canceled when cancelled at entry, while waiting in t
     a := TuBind(io, "127.0.0.1:0")
     b := TuBind(io, "127.0.0.1:0")
     var msg: [3]u8 = [1, 2, 3]
-    a.Send(io, msg[..], TuLo(false, b.Port())) else {
+    a.Send(io, &msg, TuLo(false, b.Port())) else {
         Assert(false)
     }
     var buf: [8]u8 = [0; 8]
-    (n: n, peer: _) := b.Recv(io, mut buf[..]) else {
+    (n: n, peer: _) := b.Recv(io, mut buf) else {
         Panic("Recv failed")
     }
     Assert(n == 3 && buf[2] == 3)
@@ -382,10 +382,10 @@ test "in a cancelled scope Bind, Send, Recv and Resolve are Canceled, and succee
     }
     scope s3 := io.Scope() {
         s3.Cancel()
-        d.Send(io, msg[..], TuLo(false, d.Port())) else e {
+        d.Send(io, &msg, TuLo(false, d.Port())) else e {
             codes[2] = TuCode(e)
         }
-        _ = d.Recv(io, mut buf[..]) else e {
+        _ = d.Recv(io, mut buf) else e {
             codes[3] = TuCode(e)
         }
         _ = Resolve(sys.arena, io, "127.0.0.1") else e {
@@ -399,10 +399,10 @@ test "in a cancelled scope Bind, Send, Recv and Resolve are Canceled, and succee
             }
         }
         // Shielded: the send and the receive work.
-        d.Send(io.NoCancel(), msg[..], TuLo(false, d.Port())) else {
+        d.Send(io.NoCancel(), &msg, TuLo(false, d.Port())) else {
             codes[5] = 9
         }
-        codes[5] = TuRecvCount(&d, io.NoCancel(), mut buf[..]) - 1
+        codes[5] = TuRecvCount(&d, io.NoCancel(), mut buf) - 1
     }
     for k in 0..5 {
         Assert(codes[k] == 1)
@@ -418,7 +418,7 @@ test "in a cancelled scope Bind, Send, Recv and Resolve are Canceled, and succee
 TuServe(d: Datagram, io: Io, echoed: &raw.Atomic[u32], bad: &raw.Atomic[u32]) {
     var buf: [64]u8 = [0; 64]
     for {
-        (n: k, peer: p) := d.Recv(io, mut buf[..]) else e {
+        (n: k, peer: p) := d.Recv(io, mut buf) else e {
             if TuCode(e) != 1 {
                 _ = bad.Add(1)
             }
@@ -485,14 +485,14 @@ TuClientRounds(d: &Datagram, io: Io, id: int, ps: int, rounds: int, prog: &raw.A
         out[0] = Trunc[u8](id)
         out[1] = Trunc[u8](i)
         out[2] = Trunc[u8](i >> 8)
-        d.Send(io, out[..], to) else e {
+        d.Send(io, &out, to) else e {
             _ = bad.Add(1)
             if TuCode(e) == 1 {
                 return
             }
             continue
         }
-        (n: n, peer: p) := d.Recv(io, mut back[..]) else e {
+        (n: n, peer: p) := d.Recv(io, mut back) else e {
             _ = bad.Add(1)
             if TuCode(e) == 1 {
                 return
@@ -665,11 +665,11 @@ TuCycle(io: Io, big: []u8, bad: mut int) {
     }
     p := d.Port()
     var msg: [4]u8 = [1, 2, 3, 4]
-    d.Send(io, msg[..], TuLo(false, p)) else {
+    d.Send(io, &msg, TuLo(false, p)) else {
         *bad += 1
     }
     var buf: [8]u8 = [0; 8]
-    if TuRecvCount(&d, io, mut buf[..]) != 4 {
+    if TuRecvCount(&d, io, mut buf) != 4 {
         *bad += 1
     }
     if TuBindCode(io, "127.0.0.1:0") != 0 || TuBindCode(io, "127.0.0.1:x") != 2 {
@@ -685,7 +685,7 @@ TuCycle(io: Io, big: []u8, bad: mut int) {
         *bad += 1
     }
     var got := 0
-    d.Send(io, msg[..], TuLo(true, p)) else e {
+    d.Send(io, &msg, TuLo(true, p)) else e {
         got = TuCode(e)
     }
     d.Send(io, big, TuLo(false, p)) else e {
@@ -880,11 +880,11 @@ test "Recv names a link-local peer only in the socket's own zone, and Send addre
     Assert(z.zone == 0 && z.v6)
     a := TuBind(io, "[::1]:0")
     var msg: [2]u8 = [8, 9]
-    a.Send(io, msg[..], TuLo(true, z.Port())) else {
+    a.Send(io, &msg, TuLo(true, z.Port())) else {
         Assert(false)
     }
     var buf: [4]u8 = [0; 4]
-    (n: n, peer: p) := z.Recv(io, mut buf[..]) else {
+    (n: n, peer: p) := z.Recv(io, mut buf) else {
         Panic("Recv failed")
     }
     w := TuLo(true, a.Port())
@@ -991,7 +991,7 @@ TuFlight(s: &Scope, io: Io, p: int, k: int, mode: int, from: &raw.Atomic[u32]) {
     if mode == 1 {
         s.Cancel()
     }
-    tx.Send(q, msg[..], TuLo(false, p)) else {
+    tx.Send(q, &msg, TuLo(false, p)) else {
         s.Cancel()
         tx.Close()
         return
@@ -1016,13 +1016,13 @@ test "Udp: a Recv cancelled with its datagram in flight either returns it or lea
             s.go TuFlight(&s, io, p, k, k % 2, &from)
             // The body's own Recv waits under s, so the sender's cancel
             // ends it unless the datagram's completion won.
-            TuRecvInto(&d, io, mut buf[..], mut g)
+            TuRecvInto(&d, io, mut buf, mut g)
         }
         if g.code == 1 {
             // Canceled: the datagram was not consumed, so the same socket
             // returns it (2 s bound: a lost datagram is a failure here).
             canceled += 1
-            g = TuRecvWithin(&d, io, mut buf[..], 2_000_000_000)
+            g = TuRecvWithin(&d, io, mut buf, 2_000_000_000)
         }
         // This round's datagram, from this round's sender: never an earlier
         // round's, never none. The first wrong round fails the block, so a
@@ -1035,7 +1035,7 @@ test "Udp: a Recv cancelled with its datagram in flight either returns it or lea
     Assert(canceled > 0)
     // Nothing is left over: a stray copy of any round's datagram would be
     // read here instead of the bound ending it.
-    e := TuRecvWithin(&d, io, mut buf[..], 20_000_000)
+    e := TuRecvWithin(&d, io, mut buf, 20_000_000)
     Assert(e.code == 1)
     d.Close()
 }

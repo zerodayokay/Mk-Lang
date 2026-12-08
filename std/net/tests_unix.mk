@@ -35,7 +35,7 @@ UxDir(sys: &System): str from sys {
 UxPath(sys: &System, b: mut [256]u8): str from b {
     dir := UxDir(sys)
     var r: [8]u8 = [0; 8]
-    sys.io.NoCancel().Random(mut r[..]) else {
+    sys.io.NoCancel().Random(mut r) else {
     }
     var n := 0
     (mut b[0..dir.Len()]).CopyFrom(dir.AsBytes())
@@ -102,7 +102,7 @@ UxEcho(l: &Listener, io: Io, done: mut int) {
         }
         defer c.Close()
         var hdr: [1]u8 = [0]
-        if !UxReadExact(&c, io, mut hdr[..]) {
+        if !UxReadExact(&c, io, mut hdr) {
             *done = -2
             return
         }
@@ -112,7 +112,7 @@ UxEcho(l: &Listener, io: Io, done: mut int) {
             *done = -2
             return
         }
-        c.WriteAll(io, hdr[..]) else {
+        c.WriteAll(io, &hdr) else {
             *done = -3
             return
         }
@@ -157,7 +157,7 @@ test "A Unix stream echoes through a Conn, half-closes, and has no address or TC
         onerr conn.Abandon()
         Assert(conn.PeerAddr().IsNone())
         var hdr: [1]u8 = [11]
-        try conn.WriteAll(sys.io, hdr[..])
+        try conn.WriteAll(sys.io, &hdr)
         try conn.WriteAll(sys.io, "hello, unix".AsBytes())
         try conn.Shutdown(sys.io, Shutdown.Write)
         var rhdr: [1]u8 = [0]
@@ -166,7 +166,7 @@ test "A Unix stream echoes through a Conn, half-closes, and has no address or TC
         // lose a peer's close under an overlapped receive (an OS defect).
         scope r := sys.io.Scope() {
             r.CancelAfter(time.Seconds(10))
-            if UxReadExactConn(&conn, sys.io, mut rhdr[..]) {
+            if UxReadExactConn(&conn, sys.io, mut rhdr) {
                 want := int(rhdr[0])
                 if want == 0 || UxReadExactConn(&conn, sys.io, mut buf[0..want]) {
                     n = want
@@ -202,7 +202,7 @@ test "ListenUnix refuses a path in use, an empty path and one too long; DialUnix
                 e5 := ListenUnix(sys.io, "") else e5 {
                     Assert(ErrorName(e5) == "InvalidAddress")
                     var long: [120]u8 = [0x61; 120]
-                    e6 := ListenUnix(sys.io, str.From(long[..]).Must()) else e6 {
+                    e6 := ListenUnix(sys.io, str.From(&long).Must()) else e6 {
                         Assert(ErrorName(e6) == "InvalidAddress")
                         return
                     }
@@ -288,7 +288,7 @@ UxAcceptOne(l: &Listener, io: Io, n: mut int) {
 UxSendLater(io: Io, tx: Stream, f: fs.File, sent: mut int) {
     io.Sleep(time.Millis(50)) else {}
     var one: [1]Pass = [Pass.File(f: &f)]
-    tx.SendHandles(io, "p".AsBytes(), one[..]) else {
+    tx.SendHandles(io, "p".AsBytes(), &one) else {
         tx.Close()
         f.Abandon()
         return
@@ -306,7 +306,7 @@ UxDrainUntil(io: Io, rx: Stream, h: &Heap, n: mut int, z: mut bool, y: mut bool)
     var got := HeapList[Passed].New(a)
     var b: [4096]u8 = [0; 4096]
     for !*y {
-        k := rx.RecvHandles(a, io, mut b[..], mut got) else {
+        k := rx.RecvHandles(a, io, mut b, mut got) else {
             break
         }
         if k == 0 {
@@ -374,7 +374,7 @@ test "SendHandles: a file, a listener and a stream sent beside bytes arrive in o
     tcp := Listen(io, "127.0.0.1:0").Must()
     defer tcp.Close()
     var ps: [3]Pass = [Pass.File(f: &f), Pass.Listener(l: &tcp), Pass.Stream(s: &tx2)]
-    tx.SendHandles(io, "hdr!".AsBytes(), ps[..]) else e {
+    tx.SendHandles(io, "hdr!".AsBytes(), &ps) else e {
         // An AF_UNIX socket on Windows carries no handles.
         Assert(ErrorName(e) == "Unsupported" && Target.os == core.Os.Windows)
         tx2.Close()
@@ -384,7 +384,7 @@ test "SendHandles: a file, a listener and a stream sent beside bytes arrive in o
     Assert(Target.os != core.Os.Windows)
     var got := HeapList[Passed].New(a)
     var buf: [16]u8 = [0; 16]
-    var n := rx.RecvHandles(a, io, mut buf[..], mut got).Must()
+    var n := rx.RecvHandles(a, io, mut buf, mut got).Must()
     for n < 4 {
         k := rx.Read(io, mut buf[n..]).Must()
         Assert(k > 0)
@@ -406,7 +406,7 @@ test "SendHandles: a file, a listener and a stream sent beside bytes arrive in o
     }
     Assert(str.From(b2[0..8]).Must() == "via copy")
     s.Close()
-    Assert(rx2.Read(io, mut b2[..]).Must() == 0)
+    Assert(rx2.Read(io, mut b2).Must() == 0)
     rx2.Close()
     // The listener: its port, and it accepts beside the original.
     pl := UxListener(got.Pop().Must())
@@ -423,7 +423,7 @@ test "SendHandles: a file, a listener and a stream sent beside bytes arrive in o
     // The file: its bytes from position 0.
     pf := UxFile(got.Pop().Must())
     var fb: [16]u8 = [0; 16]
-    fk := pf.ReadAt(io, 0, mut fb[..]).Must()
+    fk := pf.ReadAt(io, 0, mut fb).Must()
     Assert(str.From(fb[0..fk]).Must() == "passed file")
     pf.Abandon()
     got.FreeEmpty(a)
@@ -450,7 +450,7 @@ test "RecvHandles: a deadline with nothing queued is Canceled; bytes before the 
     var why := ""
     scope sc := io.Scope() {
         sc.CancelAfter(time.Millis(50))
-        _ = rx.RecvHandles(a, io, mut buf[..], mut got) else e {
+        _ = rx.RecvHandles(a, io, mut buf, mut got) else e {
             why = ErrorName(e)
             0
         }
@@ -466,7 +466,7 @@ test "RecvHandles: a deadline with nothing queued is Canceled; bytes before the 
     // Plain bytes, then a byte with a handle: three bytes and one handle
     // in all, however the calls split them.
     tx.WriteAll(io, "ab".AsBytes()).Must()
-    tx.SendHandles(io, "c".AsBytes(), one[..]).Must()
+    tx.SendHandles(io, "c".AsBytes(), &one).Must()
     var n := 0
     for n < 3 {
         k := rx.RecvHandles(a, io, mut buf[n..], mut got).Must()
@@ -478,8 +478,8 @@ test "RecvHandles: a deadline with nothing queued is Canceled; bytes before the 
     // A Read of a byte that carries a handle: the handle is closed in this
     // process, never installed.
     before := UxFds(sys)
-    tx.SendHandles(io, "d".AsBytes(), one[..]).Must()
-    k := rx.Read(io, mut buf[..]).Must()
+    tx.SendHandles(io, "d".AsBytes(), &one).Must()
+    k := rx.Read(io, mut buf).Must()
     Assert(k == 1 && buf[0] == 0x64 && UxFds(sys) == before)
     // Parked on the poller: nothing is queued when the receive starts, and
     // a task sends 50 ms later (it takes tx and f, and closes both).
@@ -487,7 +487,7 @@ test "RecvHandles: a deadline with nothing queued is Canceled; bytes before the 
     var pn := 0
     scope sp := io.Scope() {
         sp.go UxSendLater(io, tx, f, mut sent)
-        pn = rx.RecvHandles(a, io, mut buf[..], mut got).Must()
+        pn = rx.RecvHandles(a, io, mut buf, mut got).Must()
     }
     Assert(sent == 1 && pn == 1 && buf[0] == 0x70 && got.Len() == 1)
     UxFile(got.Pop().Must()).Abandon()
@@ -510,7 +510,7 @@ test "SendHandles refuses an empty message, no handles and 65 handles with Os(0)
     var one: [1]Pass = [Pass.File(f: &f)]
     var many: [65]Pass = [Pass.File(f: &f); 65]
     var code: i64 = 1
-    c.SendHandles(io, "".AsBytes(), one[..]) else e {
+    c.SendHandles(io, "".AsBytes(), &one) else e {
         code = UxOs(e)
     }
     Assert(code == 0)
@@ -520,12 +520,12 @@ test "SendHandles refuses an empty message, no handles and 65 handles with Os(0)
     }
     Assert(code == 0)
     code = 1
-    c.SendHandles(io, "x".AsBytes(), many[..]) else e {
+    c.SendHandles(io, "x".AsBytes(), &many) else e {
         code = UxOs(e)
     }
     Assert(code == 0)
     var why := ""
-    c.SendHandles(io, "x".AsBytes(), one[..]) else e {
+    c.SendHandles(io, "x".AsBytes(), &one) else e {
         why = ErrorName(e)
     }
     Assert(why == "Unsupported")
@@ -538,7 +538,7 @@ test "SendHandles refuses an empty message, no handles and 65 handles with Os(0)
     }
     Assert(code == 0)
     why = ""
-    _ = s.RecvHandles(a, io, mut buf[..], mut got) else e {
+    _ = s.RecvHandles(a, io, mut buf, mut got) else e {
         why = ErrorName(e)
         0
     }
@@ -569,7 +569,7 @@ test "SendHandles on a full socket buffer: a deadline ends it with Canceled and 
     scope sc := io.Scope() {
         sc.CancelAfter(time.Millis(300))
         for {
-            tx.WriteAll(io, filler[..]) else e {
+            tx.WriteAll(io, &filler) else e {
                 why = ErrorName(e)
                 break
             }
@@ -579,7 +579,7 @@ test "SendHandles on a full socket buffer: a deadline ends it with Canceled and 
     why = ""
     scope sd := io.Scope() {
         sd.CancelAfter(time.Millis(100))
-        tx.SendHandles(io, "Z".AsBytes(), one[..]) else e {
+        tx.SendHandles(io, "Z".AsBytes(), &one) else e {
             why = ErrorName(e)
         }
     }
@@ -591,7 +591,7 @@ test "SendHandles on a full socket buffer: a deadline ends it with Canceled and 
     var sawy := false
     scope rd := io.Scope() {
         rd.go UxDrainUntil(io, rx, sys.heap, mut handles, mut sawz, mut sawy)
-        tx.SendHandles(io, "Y".AsBytes(), one[..]).Must()
+        tx.SendHandles(io, "Y".AsBytes(), &one).Must()
     }
     Assert(sawy && !sawz && handles == 1)
 }
@@ -628,10 +628,10 @@ UxReadySocketLoop(io: Io, a: Stream, b: Stream, stop: &atomic.Atomic[u32], count
     var msg: [4]u8 = [1, 2, 3, 4]
     var buf: [4]u8 = [0; 4]
     for stop.Load(atomic.SeqCst) == 0 {
-        a.WriteAll(io, msg[..]) else {
+        a.WriteAll(io, &msg) else {
             break
         }
-        try_n := b.Read(io, mut buf[..]) else {
+        try_n := b.Read(io, mut buf) else {
             break
         }
         if try_n == 0 {

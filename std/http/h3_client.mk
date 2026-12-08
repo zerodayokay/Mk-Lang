@@ -73,7 +73,7 @@ SettleH3(m: &Mutex[H3Body], io: Io): ReadError!void {
     var buf: [512]u8 = [0; 512]
     var total := 0
     for total < SettleMax {
-        n := try H3BodyFill(m, io, mut buf[..])
+        n := try H3BodyFill(m, io, mut buf)
         if n == 0 {
             return
         }

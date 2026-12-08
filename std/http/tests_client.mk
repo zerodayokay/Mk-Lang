@@ -149,7 +149,7 @@ CtReply(io: Io, c: &net.Stream, w: int): bool {
         }
         var xs: [1000]u8 = [120; 1000]
         for _ in 0..CtBigField / 1000 {
-            c.WriteAll(io, xs[..]) else {
+            c.WriteAll(io, &xs) else {
                 return false
             }
         }
@@ -645,12 +645,12 @@ CtBrRun(io: Io, h: &Heap, h2c: bool): bool {
         defer c_br.Close()
 
         var no_hs: [0]Header = []
-        ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/echo-ae", no_hs[..], "".AsBytes(), "br")
-        ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/br", no_hs[..], "".AsBytes(), "The quick brown fox jumps over the lazy dog")
+        ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/echo-ae", &no_hs, "".AsBytes(), "br")
+        ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/br", &no_hs, "".AsBytes(), "The quick brown fox jumps over the lazy dog")
         if !h2c {
-            ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/br-ows", no_hs[..], "".AsBytes(), "XXXXXXXXXXYYYYYYYYYY")
+            ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/br-ows", &no_hs, "".AsBytes(), "XXXXXXXXXXYYYYYYYYYY")
         }
-        ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/br-chunked", no_hs[..], "".AsBytes(), "The quick brown fox jumps over the lazy dog")
+        ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/br-chunked", &no_hs, "".AsBytes(), "The quick brown fox jumps over the lazy dog")
 
         var lim_def := DefaultClientLimits
         lim_def.decoders = DefaultDecoders
@@ -658,13 +658,13 @@ CtBrRun(io: Io, h: &Heap, h2c: bool): bool {
         var c_def := Client.New(h, lim_def)
         defer c_def.Close()
         var ae_hs: [1]Header = [Header(name: "Accept-Encoding", value: "identity")]
-        ok = ok && CtReqMatch(&c_def, h, io, "GET", "http://127.0.0.1:7475/echo-ae", ae_hs[..], "".AsBytes(), "gzip, deflate, zstd, br")
-        ok = ok && CtReqMatch(&c_def, h, io, "GET", "http://127.0.0.1:7475/br-multi", no_hs[..], "".AsBytes(), "raw-bytes")
+        ok = ok && CtReqMatch(&c_def, h, io, "GET", "http://127.0.0.1:7475/echo-ae", &ae_hs, "".AsBytes(), "gzip, deflate, zstd, br")
+        ok = ok && CtReqMatch(&c_def, h, io, "GET", "http://127.0.0.1:7475/br-multi", &no_hs, "".AsBytes(), "raw-bytes")
 
         var ar := Arena.New(h).Must()
         defer ar.Free()
         pu := url.Parse(&ar, "http://127.0.0.1:7475/br-corrupt", none).Must()
-        req := ClientRequest(method: "GET", url: &pu, headers: no_hs[..], body: "".AsBytes())
+        req := ClientRequest(method: "GET", url: &pu, headers: &no_hs, body: "".AsBytes())
         var got_err := false
         _ = c_def.Fetch(&ar, io, &req) else e {
             match e {
@@ -714,23 +714,23 @@ CtRedirRun(io: Io, h: &Heap, h2c: bool): bool {
         ]
 
         // Same-origin 302 GET preserves Authorization, Cookie, and explicit headers.
-        ok = ok && CtReqMatch(&c, h, io, "GET", "http://127.0.0.1:7480/r-same", hs[..], "".AsBytes(),
+        ok = ok && CtReqMatch(&c, h, io, "GET", "http://127.0.0.1:7480/r-same", &hs, "".AsBytes(),
             "m=GET|q=|auth=Bearer s3cr3t|ck=sid=1|ct=application/json|ce=identity|cl=en|loc=/orig|tr=req42|acc=application/json|b=")
 
         // Cross-origin redirect A -> B -> A strips all credentials at B and keeps them stripped back at A, while keeping X-Trace & Accept.
-        ok = ok && CtReqMatch(&c, h, io, "GET", "http://127.0.0.1:7480/r-away", hs[..], "".AsBytes(),
+        ok = ok && CtReqMatch(&c, h, io, "GET", "http://127.0.0.1:7480/r-away", &hs, "".AsBytes(),
             "m=GET|q=b=000000&tr=req42|auth=-|ck=-|ct=application/json|ce=identity|cl=en|loc=/orig|tr=req42|acc=application/json|b=")
 
         // POST -> 303 and POST -> 301 change to GET, drop body & Content-* body headers, preserve X-Trace & Accept.
-        ok = ok && CtReqMatch(&c, h, io, "POST", "http://127.0.0.1:7480/r-303", hs[..], b"{\"k\":1}",
+        ok = ok && CtReqMatch(&c, h, io, "POST", "http://127.0.0.1:7480/r-303", &hs, b"{\"k\":1}",
             "m=GET|q=|auth=Bearer s3cr3t|ck=sid=1|ct=-|ce=-|cl=-|loc=-|tr=req42|acc=application/json|b=")
-        ok = ok && CtReqMatch(&c, h, io, "POST", "http://127.0.0.1:7480/r-301", hs[..], b"{\"k\":1}",
+        ok = ok && CtReqMatch(&c, h, io, "POST", "http://127.0.0.1:7480/r-301", &hs, b"{\"k\":1}",
             "m=GET|q=|auth=Bearer s3cr3t|ck=sid=1|ct=-|ce=-|cl=-|loc=-|tr=req42|acc=application/json|b=")
 
         // POST -> 307 and POST -> 308 preserve method, body, Content-Type/Encoding/Language/Location, and explicit headers.
-        ok = ok && CtReqMatch(&c, h, io, "POST", "http://127.0.0.1:7480/r-307", hs[..], b"{\"k\":1}",
+        ok = ok && CtReqMatch(&c, h, io, "POST", "http://127.0.0.1:7480/r-307", &hs, b"{\"k\":1}",
             "m=POST|q=|auth=Bearer s3cr3t|ck=sid=1|ct=application/json|ce=identity|cl=en|loc=/orig|tr=req42|acc=application/json|b={\"k\":1}")
-        ok = ok && CtReqMatch(&c, h, io, "POST", "http://127.0.0.1:7480/r-308", hs[..], b"{\"k\":2}",
+        ok = ok && CtReqMatch(&c, h, io, "POST", "http://127.0.0.1:7480/r-308", &hs, b"{\"k\":2}",
             "m=POST|q=|auth=Bearer s3cr3t|ck=sid=1|ct=application/json|ce=identity|cl=en|loc=/orig|tr=req42|acc=application/json|b={\"k\":2}")
 
         srv.Cancel()

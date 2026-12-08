@@ -219,7 +219,7 @@ FnvI(d: u64, x: i64): u64 {
 }
 
 FnvAddr(d: u64, a: core.IoAddr): u64 {
-    var h := FnvBytes(d, a.ip[..])
+    var h := FnvBytes(d, &a.ip)
     h = FnvU64(h, u64(a.port))
     if a.v6 {
         h = FnvU64(h, 1)
@@ -235,7 +235,7 @@ PutU64(v: mut Vec[u8], x: u64): bool {
     for k in 0..8 {
         b[k] = Trunc[u8](x >> Trunc[u64](k * 8))
     }
-    return AppendBytes(v, b[..])
+    return AppendBytes(v, &b)
 }
 
 GetU64(b: []u8, at: int): u64 {
@@ -418,7 +418,7 @@ LeaveMode(io: Io, x: u64): Mode {
 // Post appends a recorded call; a recorder freed meanwhile logs nothing.
 Post(io: Io, op: u8, h: uint, d: u64, r: core.IoResult, out: []u8) {
     var empty: [0]u8 = [0; 0]
-    Post2(io, op, h, d, r, out, empty[..])
+    Post2(io, op, h, d, r, out, &empty)
 }
 
 // Post2 appends a recorded call whose payload is a then b, so a caller
@@ -470,13 +470,13 @@ Append(t: mut Tape, op: u8, dg: u64, value: i64, err: core.SysErr, os: i64, a: [
     }
     var hdr: [41]u8 = [0; 41]
     hdr[0] = op
-    PutAt(mut hdr[..], 1, dg)
-    PutAt(mut hdr[..], 9, Trunc[u64](value))
-    PutAt(mut hdr[..], 17, u64(u32(err)))
-    PutAt(mut hdr[..], 25, Trunc[u64](os))
-    PutAt(mut hdr[..], 33, Cast[u64](n))
+    PutAt(mut hdr, 1, dg)
+    PutAt(mut hdr, 9, Trunc[u64](value))
+    PutAt(mut hdr, 17, u64(u32(err)))
+    PutAt(mut hdr, 25, Trunc[u64](os))
+    PutAt(mut hdr, 33, Cast[u64](n))
     // Reserved above: none of these can fail.
-    _ = AppendBytes(mut t.log, hdr[..])
+    _ = AppendBytes(mut t.log, &hdr)
     _ = AppendBytes(mut t.log, a)
     _ = AppendBytes(mut t.log, b)
 }
@@ -516,7 +516,7 @@ LogFires(t: mut Tape, wait: bool) {
         x := t.dls.Get(best)
         t.dls.Set(best, DlRec(rec: x.rec, num: x.num, at: x.at, fired: true, arming: false))
         var empty: [0]u8 = [0; 0]
-        Append(t, OFire, FireDigest, Cast[i64](x.num), core.SysErr.None, if wait { 1 } else { 0 }, empty[..], empty[..])
+        Append(t, OFire, FireDigest, Cast[i64](x.num), core.SysErr.None, if wait { 1 } else { 0 }, &empty, &empty)
     }
 }
 
@@ -674,7 +674,7 @@ struct Bound {
 TakeV(io: Io, op: u8, h: uint, d: u64, out: mut []u8, hfx: int, b: Bound): core.IoResult {
     var empty: [0]u8 = [0; 0]
     var n := 0
-    return TakeV2(io, op, h, d, out, mut empty[..], hfx, b, mut n)
+    return TakeV2(io, op, h, d, out, mut empty, hfx, b, mut n)
 }
 
 // TakeV2 is TakeV with the payload split: its first out.Len() bytes into
@@ -696,7 +696,7 @@ TakeV2(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, hfx: int,
 TakeLocked(t: mut Tape, op: u8, h: uint, d: u64, out: mut []u8, hfx: int, bd: Bound): core.IoResult {
     var empty: [0]u8 = [0; 0]
     var n := 0
-    return TakeLocked2(t, op, h, d, out, mut empty[..], hfx, bd, mut n)
+    return TakeLocked2(t, op, h, d, out, mut empty, hfx, bd, mut n)
 }
 
 TakeLocked2(t: mut Tape, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, hfx: int, bd: Bound, got: mut int): core.IoResult {
@@ -882,7 +882,7 @@ ReleaseSlot(slot: int) {
 export Recorder.New(inner: Io): OutOfMemory!Recorder {
     var slot := 0
     var empty: [0]u8 = [0; 0]
-    t := try NewTape(inner, false, empty[..], mut slot)
+    t := try NewTape(inner, false, &empty, mut slot)
     return Recorder(slot: slot, t: t)
 }
 

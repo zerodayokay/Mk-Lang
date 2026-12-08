@@ -241,7 +241,7 @@ NativeOpen(io: Io, path: str, mode: u32): core.IoResult {
         op.path = path
         op.pos = i64(mode)
         unsafe "scratch is in this frame until OnPoller returns" {
-            op.buf = raw.DataMut(mut scratch[..])
+            op.buf = raw.DataMut(mut scratch)
         }
         op.len = PathScratch
         r := OnPoller(io, mut op)
@@ -445,7 +445,7 @@ NativeRename(io: Io, src: str, dst: str): core.IoResult {
     if OnRing(sys.OpRename) && src.Len() + dst.Len() + 2 <= PathScratch {
         var scratch: [1024]u8 = [0; 1024]
         unsafe "scratch is in this frame until OnPoller returns" {
-            op.buf = raw.DataMut(mut scratch[..])
+            op.buf = raw.DataMut(mut scratch)
         }
         op.len = PathScratch
         return OnPoller(io, mut op)
@@ -462,7 +462,7 @@ NativeRemove(io: Io, path: str): core.IoResult {
     if OnRing(sys.OpRemove) && path.Len() < PathScratch {
         var scratch: [1024]u8 = [0; 1024]
         unsafe "scratch is in this frame until OnPoller returns" {
-            op.buf = raw.DataMut(mut scratch[..])
+            op.buf = raw.DataMut(mut scratch)
         }
         op.len = PathScratch
         return OnPoller(io, mut op)

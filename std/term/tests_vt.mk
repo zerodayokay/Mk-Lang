@@ -57,7 +57,7 @@ TmVtChild(sys: &System, path: str): never {
         proc.Exit(60)
     }
     var old: [64]u8 = [0; 64]
-    n := TmVtGet(io, h, mut old[..])
+    n := TmVtGet(io, h, mut old)
     var cin := false
     var echo_off := false
     var out_off := false
@@ -79,41 +79,41 @@ TmVtChild(sys: &System, path: str): never {
         }
         cleared[0] = cleared[0] & 0xFB
         cleared[4] = cleared[4] & 0xFB
-        TmVtSet(io, h, cleared[..])
+        TmVtSet(io, h, &cleared)
         var now: [64]u8 = [0; 64]
-        _ = TmVtGet(io, h, mut now[..])
+        _ = TmVtGet(io, h, mut now)
         if now[0] & 4 != 0 || now[4] & 4 != 0 {
             proc.Exit(63)
         }
         cin = UseColor(io, Std.Stdin)
-        _ = TmVtGet(io, h, mut now[..])
+        _ = TmVtGet(io, h, mut now)
         echo_off = now[0] & 4 == 0
         out_off = now[4] & 4 == 0
         cout = UseColor(io, Std.Stdout)
-        _ = TmVtGet(io, h, mut now[..])
+        _ = TmVtGet(io, h, mut now)
         on1 = now[4] & 4 != 0
-        TmVtSet(io, h, cleared[..])
-        _ = TmVtGet(io, h, mut now[..])
+        TmVtSet(io, h, &cleared)
+        _ = TmVtGet(io, h, mut now)
         if now[4] & 4 != 0 {
             proc.Exit(63)
         }
         cerr = UseColor(io, Std.Stderr)
-        _ = TmVtGet(io, h, mut now[..])
+        _ = TmVtGet(io, h, mut now)
         on2 = now[4] & 4 != 0
         // The console refuses the bit: a read-only CONOUT$ handle (no
         // GENERIC_WRITE) passes GetConsoleMode and the screen-buffer
         // check, and SetConsoleMode refuses it, so a grandchild whose
         // stdout and stderr are that handle answers false, and the bit
         // stays off.
-        TmVtSet(io, h, cleared[..])
+        TmVtSet(io, h, &cleared)
         ro = TmVtWord(TmVtLend(sys, path, "CONOUT$", fs.ReadOnly))
-        _ = TmVtGet(io, h, mut now[..])
+        _ = TmVtGet(io, h, mut now)
         ro_off = now[4] & 4 == 0
         // Not a screen buffer: the console's input buffer (CONIN$) as the
         // grandchild's stdout and stderr answers false and writes no mode,
         // so the input's echo bit (also 0x4) stays off.
         conin = TmVtWord(TmVtLend(sys, path, "CONIN$", fs.ReadWrite))
-        _ = TmVtGet(io, h, mut now[..])
+        _ = TmVtGet(io, h, mut now)
         echo_kept = now[0] & 4 == 0
         TmVtSet(io, h, old[0..8])
     } else {
@@ -121,7 +121,7 @@ TmVtChild(sys: &System, path: str): never {
         cout = UseColor(io, Std.Stdout)
         cerr = UseColor(io, Std.Stderr)
         var now: [64]u8 = [0; 64]
-        same := TmVtGet(io, h, mut now[..]) == n && TmVtSame(old[0..n], now[0..n])
+        same := TmVtGet(io, h, mut now) == n && TmVtSame(old[0..n], now[0..n])
         echo_off = same
         out_off = same
         on1 = same
@@ -149,7 +149,7 @@ TmVtLend(sys: &System, path: str, name: str, o: fs.Options): int {
     lent := sys.arena.Fmt("{path}.lent", (path)).Must()
     var a: [4]str = [sys.args[0], sys.args[1], "color", lent]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.stdout = proc.Stdio.File(f: &f)
     c.stderr = proc.Stdio.File(f: &f)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c) else {
@@ -177,7 +177,7 @@ TmVtWord(n: int): str {
 // exits 62 when it cannot.
 TmVtGet(io: Io, h: [2]uint, into: mut []u8): int {
     var none_: [0]u8 = []
-    r := rt.TermMode(io, h[0], h[1], core.IoTermGet, none_[..], into)
+    r := rt.TermMode(io, h[0], h[1], core.IoTermGet, &none_, into)
     if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 {
         proc.Exit(62)
     }
@@ -187,7 +187,7 @@ TmVtGet(io: Io, h: [2]uint, into: mut []u8): int {
 // TmVtSet sets the terminal h's modes to mode; exits 64 when it cannot.
 TmVtSet(io: Io, h: [2]uint, mode: []u8) {
     var back: [64]u8 = [0; 64]
-    if rt.TermMode(io, h[0], h[1], core.IoTermSaved, mode, mut back[..]).err != core.SysErr.None {
+    if rt.TermMode(io, h[0], h[1], core.IoTermSaved, mode, mut back).err != core.SysErr.None {
         proc.Exit(64)
     }
 }

@@ -36,7 +36,7 @@ test "Pipe ConnPair bounded write waits until reader consumes" (sys: &System) {
     var total := 0
 
     scope s := sys.io.Scope() {
-        s.go WriteAllTask(sys.io, &a, msg[..], &write_err)
+        s.go WriteAllTask(sys.io, &a, &msg, &write_err)
         // Writer fills 8 bytes and parks until reader drains them.
         try sys.io.Sleep(time.Millis(5))
         for total < 20 {
@@ -55,7 +55,7 @@ test "Pipe ConnPair bounded write waits until reader consumes" (sys: &System) {
 
 ParkReadPipe(io: Io, c: &net.Conn, res: &Mutex[int]) {
     var buf: [16]u8 = [0; 16]
-    n := c.Read(io, mut buf[..]) else {
+    n := c.Read(io, mut buf) else {
         var g := res.Lock(io.NoCancel()).Must()
         *g.Mut() = -1
         g.Unlock()
@@ -76,15 +76,15 @@ test "Pipe ConnPair Shutdown wakes parked Read and cancelled Read consumes nothi
     scope cut := sys.io.Scope() {
         cut.CancelAfter(time.Millis(2))
         var err_c := false
-        _ = b.Read(sys.io, mut buf[..]) else {
+        _ = b.Read(sys.io, mut buf) else {
             err_c = true
             0
         }
         Assert(err_c)
     }
     var p: [3]u8 = [10, 20, 30]
-    try a.WriteAll(sys.io, p[..])
-    Assert((try b.Read(sys.io, mut buf[..])) == 3)
+    try a.WriteAll(sys.io, &p)
+    Assert((try b.Read(sys.io, mut buf)) == 3)
     Assert(buf[0] == 10 && buf[2] == 30)
 
     // Shutdown(Read) wakes parked Read with 0 (EOF).
@@ -121,7 +121,7 @@ test "Pipe MuxPair Open, Accept, Read, Write, Credit and Wait" (sys: &System) {
     Assert(cs.Id() == 0)
 
     var no_ids: [0]i64 = []
-    ready := try srv.Wait(sys.io, no_ids[..], true)
+    ready := try srv.Wait(sys.io, &no_ids, true)
     match ready {
         net.MuxReady.Incoming(uni) {
             Assert(!uni)
@@ -139,7 +139,7 @@ test "Pipe MuxPair Open, Accept, Read, Write, Credit and Wait" (sys: &System) {
 
     // Non-blocking Read returns none before data arrives.
     var rbuf: [16]u8 = [0; 16]
-    if n0 := try srv.Read(sys.io, &ss, mut rbuf[..], false) {
+    if n0 := try srv.Read(sys.io, &ss, mut rbuf, false) {
         _ = n0
         Assert(false)
     }
@@ -151,9 +151,9 @@ test "Pipe MuxPair Open, Accept, Read, Write, Credit and Wait" (sys: &System) {
         msg[i] = Trunc[u8](i + 5)
     }
     scope wsc := sys.io.Scope() {
-        wsc.go MuxWriteTask(sys.io, &cli, &cs, msg[..], true)
+        wsc.go MuxWriteTask(sys.io, &cli, &cs, &msg, true)
         var ids: [1]i64 = [ss.Id()]
-        wr := try srv.Wait(sys.io, ids[..], false)
+        wr := try srv.Wait(sys.io, &ids, false)
         match wr {
             net.MuxReady.Readable(index) {
                 Assert(index == 0)
@@ -162,7 +162,7 @@ test "Pipe MuxPair Open, Accept, Read, Write, Credit and Wait" (sys: &System) {
                 Assert(false)
             }
         }
-        n1 := (try srv.Read(sys.io, &ss, mut rbuf[..], true)) else { -1 }
+        n1 := (try srv.Read(sys.io, &ss, mut rbuf, true)) else { -1 }
         Assert(n1 == 8)
         // Wait briefly to confirm client is blocked on credit, then grant Credit(16).
         try sys.io.Sleep(time.Millis(3))
@@ -173,7 +173,7 @@ test "Pipe MuxPair Open, Accept, Read, Write, Credit and Wait" (sys: &System) {
         srv.Credit(&ss, 16)
         n2 := (try srv.Read(sys.io, &ss, mut rbuf[8..], true)) else { -1 }
         Assert(n2 == 8)
-        n3 := (try srv.Read(sys.io, &ss, mut rbuf[..], true)) else { -1 }
+        n3 := (try srv.Read(sys.io, &ss, mut rbuf, true)) else { -1 }
         Assert(n3 == 0)
     }
     for i in 0..16 {
@@ -223,7 +223,7 @@ test "Pipe MuxPairWith stream limits, Release, Reset, Stop and Close" (sys: &Sys
     srv.Stop(&as1, 77)
     var werr: u64 = 0
     var d: [4]u8 = [1, 2, 3, 4]
-    cli.Write(sys.io, &s1, d[..], false) else err {
+    cli.Write(sys.io, &s1, &d, false) else err {
         match err {
             net.StreamReset(code) { werr = code }
             _ {}
@@ -252,9 +252,9 @@ test "Pipe MuxPair under std.sim" (sys: &System) {
     }
     onerr srv.Release(su)
     var payload: [4]u8 = [9, 8, 7, 6]
-    try cli.Write(io, &u, payload[..], true)
+    try cli.Write(io, &u, &payload, true)
     var buf: [8]u8 = [0; 8]
-    n := (try srv.Read(io, &su, mut buf[..], true)) else {
+    n := (try srv.Read(io, &su, mut buf, true)) else {
         Assert(false)
         fail Closed
     }

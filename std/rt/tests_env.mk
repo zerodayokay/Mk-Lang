@@ -30,7 +30,7 @@ EnvDropInherit() {
 // block.
 EnvRawInherit(): int {
     var buf: [32]u8 = [0; 32]
-    return sys.GetEnvRaw(EnvSp(), "MK_INHERIT", mut buf[..])
+    return sys.GetEnvRaw(EnvSp(), "MK_INHERIT", mut buf)
 }
 
 // EnvLive is whether rt.Env(name) holds what the live OS block holds for
@@ -38,7 +38,7 @@ EnvRawInherit(): int {
 // lookup, so on Windows it folds case as GetEnvironmentVariableW does.
 EnvLive(name: str): bool {
     var buf: [256]u8 = [0; 256]
-    n := sys.GetEnvRaw(EnvSp(), name, mut buf[..])
+    n := sys.GetEnvRaw(EnvSp(), name, mut buf)
     got := Env(name)
     if n < 0 {
         return got.IsNone()
@@ -123,7 +123,7 @@ test "RT-Env-System rt.Env answers as System.Env for every variable of the snaps
     unsafe "the blocks run after Start, so Proc() is the page Init mapped, which lives until exit" {
         for v in (*Proc()).env {
             Assert(EnvSame(Env(v.name), sys.Env(v.name)))
-            n := EnvSwap(v.name, mut buf[..])
+            n := EnvSwap(v.name, mut buf)
             if n >= 0 {
                 // Swapping ASCII letters keeps the bytes valid UTF-8.
                 swapped := StrFrom(buf[0..n]).Must()

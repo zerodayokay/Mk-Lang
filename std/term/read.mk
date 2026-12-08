@@ -232,7 +232,7 @@ Term.PasteStep(mut self, a: &Arena, secret: bool): OutOfMemory!?Event from a {
 // a, or, with secret, appended to the secret line with an empty text.
 Term.PasteText(mut self, a: &Arena, k: int, secret: bool): OutOfMemory!Event from a {
     if secret {
-        self.secret_len = AppendLossy(mut self.secret[..], self.secret_len, self.in_buf[self.head..self.head + k])
+        self.secret_len = AppendLossy(mut self.secret, self.secret_len, self.in_buf[self.head..self.head + k])
         return Event.Paste(text: "")
     }
     text := try Lossy(a, self.in_buf[self.head..self.head + k])
@@ -435,7 +435,7 @@ Term.Between(mut self, io: Io, sized: mut bool): core.IoResult {
     if self.is_raw {
         var old: [64]u8 = [0; 64]
         var empty: [0]u8 = []
-        r := rt.TermMode(io, self.input, self.out, core.IoTermRaw, empty[..], mut old[..])
+        r := rt.TermMode(io, self.input, self.out, core.IoTermRaw, &empty, mut old)
         if r.err != core.SysErr.None {
             return r
         }
@@ -518,7 +518,7 @@ Term.ReadRecords(mut self, io: Io): Error!void {
         }
         n := try Check(rt.TermRead(io, self.input, mut recs[0..count * RecordBytes]))
         if n < 0 || n > i64(count * RecordBytes) || n % i64(RecordBytes) != 0 {
-            kernel.Wipe(mut recs[..])
+            kernel.Wipe(mut recs)
             fail Device(code: 0)
         }
         got := Trunc[int](n) / RecordBytes
@@ -704,7 +704,7 @@ Term.EndSecret(mut self, io: Io, was_raw: bool, ended: bool) {
 
 // WipeSecret zeroes the secret line with stores the optimiser keeps.
 Term.WipeSecret(mut self) {
-    kernel.Wipe(mut self.secret[..])
+    kernel.Wipe(mut self.secret)
     self.secret_len = 0
 }
 
@@ -741,7 +741,7 @@ Term.SecretLine(mut self, a: &Arena, io: Io, ended: mut bool): Error!void {
                         } else if mods.ctrl && ch == 'h' {
                             self.secret_len = Back(self.secret[0..self.secret_len])
                         } else if !mods.ctrl && !mods.alt {
-                            self.secret_len = Append(mut self.secret[..], self.secret_len, ch)
+                            self.secret_len = Append(mut self.secret, self.secret_len, ch)
                         }
                     }
                     _ {}

@@ -313,7 +313,7 @@ AltStackInit(): uint {
     ss[0] = u64(raw.Addr(p))
     ss[2] = u64(AltStackBytes)
     unsafe "system call; ss is a stack_t" {
-        if Commit(p, AltStackBytes) && !IsErr(Syscall(Nrs().sigaltstack, raw.Addr(raw.Data(ss[..])), 0, 0, 0, 0, 0)) {
+        if Commit(p, AltStackBytes) && !IsErr(Syscall(Nrs().sigaltstack, raw.Addr(raw.Data(&ss)), 0, 0, 0, 0, 0)) {
             return raw.Addr(p)
         }
     }
@@ -335,7 +335,7 @@ AltStackFree(alt: uint) {
     var ss: [3]u64 = [0; 3]
     ss[1] = SsDisable
     unsafe "system call; ss is a stack_t" {
-        if IsErr(Syscall(Nrs().sigaltstack, raw.Addr(raw.Data(ss[..])), 0, 0, 0, 0, 0)) {
+        if IsErr(Syscall(Nrs().sigaltstack, raw.Addr(raw.Data(&ss)), 0, 0, 0, 0, 0)) {
             return
         }
         Release(raw.FromAddr[u8](alt), AltStackBytes)

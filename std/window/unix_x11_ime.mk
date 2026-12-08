@@ -129,11 +129,11 @@ X11TryInitWindow(r: *WindowRec, w: uint) {
         // XIMPreeditNothing | XIMStatusNothing = 0x0008 | 0x0400 = 0x0408.
         xic := raw.FnFromAddr[fn(uint, *u8, i32, *u8, uint, *u8, uint, uint): uint]((*x).xcreate_ic)(
             xim,
-            raw.Data(XStrInputStyle[..]),
+            raw.Data(&XStrInputStyle),
             0x0408,
-            raw.Data(XStrClientWin[..]),
+            raw.Data(&XStrClientWin),
             xwin,
-            raw.Data(XStrFocusWin[..]),
+            raw.Data(&XStrFocusWin),
             xwin,
             0,
         )
@@ -175,9 +175,9 @@ X11UpdateImeRect(r: *WindowRec) {
         }
         x := X11()
         var pt := X11Point(x: Trunc[i16]((*r).ime_x), y: Trunc[i16]((*r).ime_y + (*r).ime_h))
-        nested := raw.FnFromAddr[fn(i32, *u8, *X11Point, uint): uint]((*x).xva_list)(0, raw.Data(XStrSpotLoc[..]), raw.OfMut(mut pt), 0)
+        nested := raw.FnFromAddr[fn(i32, *u8, *X11Point, uint): uint]((*x).xva_list)(0, raw.Data(&XStrSpotLoc), raw.OfMut(mut pt), 0)
         if nested != 0 {
-            _ = raw.FnFromAddr[fn(uint, *u8, uint, uint): *u8]((*x).xset_ic_values)(xic, raw.Data(XStrPreeditAttr[..]), nested, 0)
+            _ = raw.FnFromAddr[fn(uint, *u8, uint, uint): *u8]((*x).xset_ic_values)(xic, raw.Data(&XStrPreeditAttr), nested, 0)
             _ = raw.FnFromAddr[fn(uint): i32]((*x).xfree)(nested)
         }
     }

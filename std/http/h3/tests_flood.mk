@@ -24,7 +24,7 @@ H3FloodFrames(a: &Alloc, prefix: []u8, kind: u64, payload: []u8, n: int): HeapLi
     var out := HeapList[u8].New(a)
     out.Extend(a, prefix).Must()
     var hdr: [16]u8 = [0; 16]
-    hl := WriteFrameHeader(mut hdr[..], kind, Cast[u64](payload.Len()))
+    hl := WriteFrameHeader(mut hdr, kind, Cast[u64](payload.Len()))
     for _ in 0..n {
         out.Extend(a, hdr[0..hl]).Must()
         out.Extend(a, payload).Must()
@@ -49,7 +49,7 @@ H3FloodControl(s: &Session, io: Io, peer: &net.Mux, kind: u64, payload: []u8): E
     u := (try peer.Open(io, true, true)).Must()
     defer peer.Release(u)
     var pre: [3]u8 = [0x00, 0x04, 0x00]
-    var buf := H3FloodFrames(a, pre[..], kind, payload, FloodFrames)
+    var buf := H3FloodFrames(a, &pre, kind, payload, FloodFrames)
     defer buf.Free(a)
     try peer.Write(io, &u, buf.Items(), false)
     AssertPollFatal(s, io, H3ExcessiveLoad)
@@ -90,7 +90,7 @@ test "RFC 9114 10.5: a flood of unknown unidirectional stream types is a connect
     var t: [1]u8 = [0x21]
     for _ in 0..FloodFrames {
         u := (try sm.Open(sys.io, true, true)).Must()
-        sm.Write(sys.io, &u, t[..], false).Must()
+        sm.Write(sys.io, &u, &t, false).Must()
         sm.Release(u)
     }
     AssertPollFatal(cs.Ref(), sys.io, H3ExcessiveLoad)
@@ -112,9 +112,9 @@ test "RFC 9114 10.5: a flood of unknown frames on a request stream is a connecti
     defer ss.Free(sys.heap.Alloc())
     b := (try cm.Open(sys.io, false, true)).Must()
     defer cm.Release(b)
-    var req := H3FloodFrames(a, empty[..], 0x21, empty[..], FloodFrames)
+    var req := H3FloodFrames(a, &empty, 0x21, &empty, FloodFrames)
     defer req.Free(a)
-    H3AppendHeaders(a, mut req, get[..])
+    H3AppendHeaders(a, mut req, &get)
     try cm.Write(sys.io, &b, req.Items(), true)
     sex := try Exchange.Accept(ss.Ref(), sys.io)
     defer sex.Release(ss.Ref())
@@ -134,13 +134,13 @@ test "RFC 9114 10.5: a flood of unknown frames on a response stream is a connect
     defer cs.Free(sys.heap.Alloc())
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     var no_kv: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, no_kv[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &no_kv, true)
     defer cex.Release(cs.Ref())
     srv := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv)
-    var resp := H3FloodFrames(a, empty[..], 0x21, empty[..], FloodFrames)
+    var resp := H3FloodFrames(a, &empty, 0x21, &empty, FloodFrames)
     defer resp.Free(a)
-    H3AppendHeaders(a, mut resp, ok[..])
+    H3AppendHeaders(a, mut resp, &ok)
     try sm.Write(sys.io, &srv, resp.Items(), true)
     AssertHeadViolation(&cex, sys.arena, sys.io, H3ExcessiveLoad, true)
 }
@@ -152,7 +152,7 @@ H3AssertReadFlood(ex: &Exchange, io: Io) {
     var code: u64 = 0
     var stream: i64 = 0
     for _ in 0..4 {
-        n := ex.Read(io, mut buf[..]) else e {
+        n := ex.Read(io, mut buf) else e {
             match e {
                 Violation(code: c, stream: s) {
                     code = c
@@ -188,12 +188,12 @@ test "RFC 9114 10.5: a flood of empty DATA or unknown frames in a request body i
         defer cm.Release(b)
         var req := HeapList[u8].New(a)
         defer req.Free(a)
-        H3AppendHeaders(a, mut req, post[..])
+        H3AppendHeaders(a, mut req, &post)
         var one: [4]u8 = [0; 4]
-        on := WriteFrameHeader(mut one[..], FrameData, 1)
+        on := WriteFrameHeader(mut one, FrameData, 1)
         one[on] = b'x'
         req.Extend(a, one[0..on + 1]).Must()
-        var flood := H3FloodFrames(a, empty[..], kind, empty[..], FloodFrames)
+        var flood := H3FloodFrames(a, &empty, kind, &empty, FloodFrames)
         defer flood.Free(a)
         req.Extend(a, flood.Items()).Must()
         try cm.Write(sys.io, &b, req.Items(), true)
@@ -218,14 +218,14 @@ test "RFC 9114 10.5: a flood of empty DATA or unknown frames in a response body 
         defer cs.Free(sys.heap.Alloc())
         p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
         var no_kv: [0]Kv = []
-        cex := try Exchange.Open(cs.Ref(), sys.io, &p, no_kv[..], true)
+        cex := try Exchange.Open(cs.Ref(), sys.io, &p, &no_kv, true)
         defer cex.Release(cs.Ref())
         srv := (try sm.Accept(sys.io, false, true)).Must()
         defer sm.Release(srv)
         var resp := HeapList[u8].New(a)
         defer resp.Free(a)
-        H3AppendHeaders(a, mut resp, ok[..])
-        var flood := H3FloodFrames(a, empty[..], kind, empty[..], FloodFrames)
+        H3AppendHeaders(a, mut resp, &ok)
+        var flood := H3FloodFrames(a, &empty, kind, &empty, FloodFrames)
         defer flood.Free(a)
         resp.Extend(a, flood.Items()).Must()
         try sm.Write(sys.io, &srv, resp.Items(), true)
@@ -248,16 +248,16 @@ H3InterimHead(sys: &System, n: int): Error!i64 {
     defer cs.Free(sys.heap.Alloc())
     p := hf.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/")
     var no_kv: [0]Kv = []
-    cex := try Exchange.Open(cs.Ref(), sys.io, &p, no_kv[..], true)
+    cex := try Exchange.Open(cs.Ref(), sys.io, &p, &no_kv, true)
     defer cex.Release(cs.Ref())
     srv := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv)
     var resp := HeapList[u8].New(a)
     defer resp.Free(a)
     for _ in 0..n {
-        H3AppendHeaders(a, mut resp, i103[..])
+        H3AppendHeaders(a, mut resp, &i103)
     }
-    H3AppendHeaders(a, mut resp, ok[..])
+    H3AppendHeaders(a, mut resp, &ok)
     try sm.Write(sys.io, &srv, resp.Items(), true)
     match cex.Head(sys.arena, sys.io) {
         ok(h) { return i64(h.status) }
@@ -282,7 +282,7 @@ test "RFC 9114 4.1: a client takes 5 interim heads and fails a sixth as a stream
 // s owes one Insert Count Increment on its decoder stream.
 H3OweIncrement(s: &Session, io: Io, peer: &net.Mux, qenc: &net.MuxStream) {
     var ins: [2]u8 = [0xd9, 0x00]
-    peer.Write(io, qenc, ins[..], false).Must()
+    peer.Write(io, qenc, &ins, false).Must()
     s.Poll(io).Must()
 }
 
@@ -290,7 +290,7 @@ H3OweIncrement(s: &Session, io: Io, peer: &net.Mux, qenc: &net.MuxStream) {
 // pipe of cap bytes, and leaves one Insert Count Increment owed.
 H3FillDecoder(s: &Session, io: Io, peer: &net.Mux, qenc: &net.MuxStream, cap: int) {
     var hdr: [3]u8 = [0x02, 0x3f, 0x21]
-    peer.Write(io, qenc, hdr[..], false).Must()
+    peer.Write(io, qenc, &hdr, false).Must()
     for _ in 0..cap - 1 {
         H3OweIncrement(s, io, peer, qenc)
         s.FlushQpackDecoder(io).Must()
@@ -307,7 +307,7 @@ H3RescueDecoder(io: Io, peer: &net.Mux, qdec: &net.MuxStream, rescued: &Mutex[bo
     *g.Mut() = true
     g.Unlock()
     var buf: [64]u8 = [0; 64]
-    _ = peer.Read(io.NoCancel(), qdec, mut buf[..], false) else {
+    _ = peer.Read(io.NoCancel(), qdec, mut buf, false) else {
         none
     }
 }
@@ -318,7 +318,7 @@ H3DrainIncrements(io: Io, peer: &net.Mux, qdec: &net.MuxStream): Error!int {
     var sum := 0
     var buf: [64]u8 = [0; 64]
     for {
-        n := (try peer.Read(io, qdec, mut buf[..], false)) else {
+        n := (try peer.Read(io, qdec, mut buf, false)) else {
             return sum
         }
         if n == 0 {
@@ -383,15 +383,15 @@ test "Cancelling a client exchange never waits on a full QPACK decoder stream, a
         defer sm.Release(u_qdec)
         u_qenc := (try sm.Open(sys.io, true, true)).Must()
         defer sm.Release(u_qenc)
-        cex := try Exchange.Open(cs.Ref(), sys.io, &p, no_kv[..], false)
+        cex := try Exchange.Open(cs.Ref(), sys.io, &p, &no_kv, false)
         H3FillDecoder(cs.Ref(), sys.io, &sm, &u_qenc, 64)
         Assert(!H3CancelBlocked(cs.Ref(), sys.io, &sm, &u_qdec, cex, how))
         // The decoder stream held the type byte and 63 increments of 1.
         var first: [1]u8 = [0]
-        Assert((try sm.Read(sys.io, &u_qdec, mut first[..], false)).Must() == 1 && first[0] == 0x03)
+        Assert((try sm.Read(sys.io, &u_qdec, mut first, false)).Must() == 1 && first[0] == 0x03)
         Assert((try H3DrainIncrements(sys.io, &sm, &u_qdec)) == 63)
         // The increment owed at the cancel goes out with the next request.
-        cex2 := try Exchange.Open(cs.Ref(), sys.io, &p, no_kv[..], true)
+        cex2 := try Exchange.Open(cs.Ref(), sys.io, &p, &no_kv, true)
         cex2.Release(cs.Ref())
         Assert((try H3DrainIncrements(sys.io, &sm, &u_qdec)) == 1)
     }
@@ -418,17 +418,17 @@ test "Cancelling a server exchange never waits on a full QPACK decoder stream, a
         defer cm.Release(u_qenc)
         b := (try cm.Open(sys.io, false, true)).Must()
         defer cm.Release(b)
-        try WriteRawHeaders(sys.io, &cm, &b, get[..], false)
+        try WriteRawHeaders(sys.io, &cm, &b, &get, false)
         sex := try Exchange.Accept(ss.Ref(), sys.io)
         H3FillDecoder(ss.Ref(), sys.io, &cm, &u_qenc, 64)
         Assert(!H3CancelBlocked(ss.Ref(), sys.io, &cm, &u_qdec, sex, how))
         var first: [1]u8 = [0]
-        Assert((try cm.Read(sys.io, &u_qdec, mut first[..], false)).Must() == 1 && first[0] == 0x03)
+        Assert((try cm.Read(sys.io, &u_qdec, mut first, false)).Must() == 1 && first[0] == 0x03)
         Assert((try H3DrainIncrements(sys.io, &cm, &u_qdec)) == 63)
         // The increment owed at the cancel goes out with the next accept.
         b2 := (try cm.Open(sys.io, false, true)).Must()
         defer cm.Release(b2)
-        try WriteRawHeaders(sys.io, &cm, &b2, get[..], true)
+        try WriteRawHeaders(sys.io, &cm, &b2, &get, true)
         sex2 := try Exchange.Accept(ss.Ref(), sys.io)
         sex2.Release(ss.Ref())
         Assert((try H3DrainIncrements(sys.io, &cm, &u_qdec)) == 1)
@@ -450,13 +450,13 @@ H3EndUnisUntyped(io: Io, peer: &net.Mux, n: int, how: int) {
     for _ in 0..n {
         u := peer.Open(io, true, true).Must().Must()
         if how == UniEndEmpty {
-            peer.Write(io, &u, none_[..], true).Must()
+            peer.Write(io, &u, &none_, true).Must()
         } else if how == UniEndPartial {
-            peer.Write(io, &u, half[..], true).Must()
+            peer.Write(io, &u, &half, true).Must()
         } else if how == UniResetEmpty {
             peer.Reset(&u, 0x21)
         } else {
-            peer.Write(io, &u, half[..], false).Must()
+            peer.Write(io, &u, &half, false).Must()
             peer.Reset(&u, 0x21)
         }
         peer.Release(u)

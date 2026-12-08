@@ -73,7 +73,7 @@ TnEcho(l: &Listener, io: Io, done: mut int) {
     }
     var buf: [1000]u8 = [0; 1000]
     for {
-        n := c.Read(io, mut buf[..]) else {
+        n := c.Read(io, mut buf) else {
             *done = -2
             c.Close()
             return
@@ -147,9 +147,9 @@ test "A stream echoes 1,000 lines through Writer and Reader" (sys: &System) {
             Panic("net.Dial of the listener failed")
         }
         var wb: [16]u8 = [0; 16]
-        var w := c.Writer(io, mut wb[..])
+        var w := c.Writer(io, mut wb)
         var rb: [64]u8 = [0; 64]
-        var r := c.Reader(io, mut rb[..])
+        var r := c.Reader(io, mut rb)
         for i in 0..1000 {
             w.Str("a line of text\n") else {
                 Assert(false)
@@ -239,7 +239,7 @@ TnDialRead(port: int, io: Io, got: mut int, started: &raw.Atomic[u32]) {
     var buf: [16]u8 = [0; 16]
     started.Store(1)
     // A byte count, or minus TnCanc's code.
-    first := c.Read(io, mut buf[..]) else e {
+    first := c.Read(io, mut buf) else e {
         -TnCanc(e)
     }
     if first != -1 {
@@ -247,7 +247,7 @@ TnDialRead(port: int, io: Io, got: mut int, started: &raw.Atomic[u32]) {
         c.Close()
         return
     }
-    n := c.Read(io.NoCancel(), mut buf[..]) else {
+    n := c.Read(io.NoCancel(), mut buf) else {
         *got = 5
         c.Close()
         return
@@ -315,7 +315,7 @@ TnReadCancel(port: int, io: Io, got: mut int, started: &raw.Atomic[u32], done: &
     }
     var buf: [16]u8 = [0; 16]
     started.Store(1)
-    first := c.Read(io, mut buf[..]) else e {
+    first := c.Read(io, mut buf) else e {
         -TnCanc(e)
     }
     done.Store(1)
@@ -324,7 +324,7 @@ TnReadCancel(port: int, io: Io, got: mut int, started: &raw.Atomic[u32], done: &
         c.Close()
         return
     }
-    n := c.Read(io.NoCancel(), mut buf[..]) else {
+    n := c.Read(io.NoCancel(), mut buf) else {
         *got = 5
         c.Close()
         return
@@ -604,15 +604,15 @@ TnCanc(e: Error): int {
 TnEmpty(c: &Stream, io: Io, k: int): int {
     var empty: [0]u8 = []
     if k == 0 {
-        _ = c.Read(io, mut empty[..]) else e {
+        _ = c.Read(io, mut empty) else e {
             return TnCanc(e)
         }
     } else if k == 1 {
-        _ = c.Write(io, empty[..]) else e {
+        _ = c.Write(io, &empty) else e {
             return TnCanc(e)
         }
     } else {
-        c.WriteAll(io, empty[..]) else e {
+        c.WriteAll(io, &empty) else e {
             return TnCanc(e)
         }
     }
@@ -777,8 +777,8 @@ test "Listener.Addr reports bound IPv4 and IPv6 loopback addresses and Stream.Se
     Assert(bad)
 
     var msg: [4]u8 = [1, 2, 3, 4]
-    try c.WriteAll(io, msg[..])
+    try c.WriteAll(io, &msg)
     var rbuf: [8]u8 = [0; 8]
-    n := try s.Read(io, mut rbuf[..])
+    n := try s.Read(io, mut rbuf)
     Assert(n == 4 && rbuf[0] == 1 && rbuf[3] == 4)
 }

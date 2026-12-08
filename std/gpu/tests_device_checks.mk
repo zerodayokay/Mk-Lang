@@ -126,7 +126,7 @@ PresentLoop(io: Io, dev: mut Device, sc: mut Swapchain, n: int): Error!bool {
                 var enc := try dev.Encoder("present")
                 onerr enc.Abandon()
                 cols := [ColorAttachment(target: frame.View(), resolve: none, load: Load.Clear(r: 0.2, g: 0.3, b: 0.4, a: 1.0), store: Store.Store)]
-                var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "present"))
+                var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "present"))
                 rp.End()
                 try enc.Submit()
                 _ = try dev.Present(io, frame)
@@ -259,11 +259,11 @@ test "device frames: 1000 recorded and submitted frames allocate nothing" (sys: 
     ps := try LoadShaderPair(sys.arena, mut dev, TriPsSpirvZ, TriPsDxilZ, Stage.Fragment, "PsMain", "fr_ps")
     defer ps.Close(mut dev)
     var empty_bgls: [0]&BindGroupLayout = []
-    pl := try dev.NewPipelineLayout(empty_bgls[..], 0, "fr_pl")
+    pl := try dev.NewPipelineLayout(&empty_bgls, 0, "fr_pl")
     defer pl.Close(mut dev)
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.targets = tgts[..]
+    pd.targets = &tgts
     pipe := try dev.NewRenderPipeline(sys.io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(mut dev)
 
@@ -278,7 +278,7 @@ test "device frames: 1000 recorded and submitted frames allocate nothing" (sys: 
         var enc := try dev.Encoder("frame")
         onerr enc.Abandon()
         cols := [ColorAttachment(target: &rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
-        var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "frame"))
+        var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "frame"))
         rp.SetPipeline(&pipe)
         rp.Draw(3, 1, 0, 0)
         rp.End()
@@ -359,7 +359,7 @@ test "device writes: WriteBuffer ordered against submissions, odd-size texture c
     var layer_enc := try dev.Encoder("different layer states")
     onerr layer_enc.Abandon()
     colors := [ColorAttachment(target: &layer_view, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
-    desc := PassDesc(colors: colors[..], depth: none, label: "layer 1")
+    desc := PassDesc(colors: &colors, depth: none, label: "layer 1")
     var layer_pass := layer_enc.RenderPass(&desc)
     layer_pass.End()
     try layer_enc.Submit()
@@ -410,18 +410,18 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
     defer vs.Close(mut dev)
     ps := try LoadShaderPair(sys.arena, mut dev, QuadPsSpirvZ, QuadPsDxilZ, Stage.Fragment, "PsMain", "dyn_ps")
     defer ps.Close(mut dev)
-    bgl := try dev.NewBindGroupLayout([
+    bgl := try dev.NewBindGroupLayout(&[
         LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: true, min_size: 16)),
-    ][..], "dyn_bgl")
+    ], "dyn_bgl")
     defer bgl.Close(mut dev)
-    pl := try dev.NewPipelineLayout([&bgl][..], 0, "dyn_pl")
+    pl := try dev.NewPipelineLayout(&[&bgl], 0, "dyn_pl")
     defer pl.Close(mut dev)
     attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: attrs[..])]
+    vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &attrs)]
     tgts := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.vertex_layouts = vls[..]
-    pd.targets = tgts[..]
+    pd.vertex_layouts = &vls
+    pd.targets = &tgts
     pipe := try dev.NewRenderPipeline(sys.io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(mut dev)
 
@@ -453,16 +453,16 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
         WriteLeF32(mut ubytes[..], slot * 64 + 3, 1.0)
     }
     try dev.WriteBuffer(&ub, 0, ubytes[..])
-    bg := try dev.NewBindGroup(&bgl, [BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16))][..], "dyn_bg")
+    bg := try dev.NewBindGroup(&bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16))], "dyn_bg")
     defer bg.Close(mut dev)
 
     last := [Cast[u32](DynUniformBytes - 256)]
     var enc := try dev.Encoder("dyn_enc")
     onerr enc.Abandon()
     cols := [ColorAttachment(target: &rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
-    var rp := enc.RenderPass(&PassDesc(colors: cols[..], depth: none, label: "dyn"))
+    var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "dyn"))
     rp.SetPipeline(&pipe)
-    rp.SetBindGroup(0, &bg, last[..])
+    rp.SetBindGroup(0, &bg, &last)
     rp.SetVertexBuffer(0, &vb, 0)
     rp.Draw(3, 1, 0, 0)
     rp.End()

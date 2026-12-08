@@ -887,7 +887,7 @@ JitBacktraceWalk(pcs: mut []uint): int {
     var regs: [33]u64 = [0; 33]
     ctx := sys.FaultContextOf(sys.ThreadId())
     if ctx != 0 {
-        var pc := LoadFaultRegs(ctx, mut regs[..])
+        var pc := LoadFaultRegs(ctx, mut regs)
         if !sys.InCodeRegion(pc) && !HasFdeAt(pc) {
             return -1
         }
@@ -908,7 +908,7 @@ JitBacktraceWalk(pcs: mut []uint): int {
             lookup := if first { pc } else { pc -% 1 }
             first = false
             if FindFdeInTables(lookup, mut st) {
-                step := StepCfa(&st, is_arm64, lo, hi, mut regs[..])
+                step := StepCfa(&st, is_arm64, lo, hi, mut regs)
                 if !step.ok {
                     break
                 }
@@ -972,7 +972,7 @@ JitBacktraceWalk(pcs: mut []uint): int {
                 if !FindFdeInTables(pc -% 1, mut st) {
                     break
                 }
-                step := StepCfa(&st, is_arm64, lo, hi, mut regs[..])
+                step := StepCfa(&st, is_arm64, lo, hi, mut regs)
                 if !step.ok {
                     pc = 0
                     break

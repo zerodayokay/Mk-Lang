@@ -204,7 +204,7 @@ TdSame(a: []u8, b: []u8): bool {
 // ShortestDigits's digits and exponent for x.
 TdInto(x: f64): bool {
     var buf: [17]u8 = [0xAA; 17]
-    r := ShortestDigitsInto(mut buf[..], x)
+    r := ShortestDigitsInto(mut buf, x)
     d := ShortestDigits(x)
     return r.len == d.len && r.exp == d.exp && TdSame(buf[0..r.len], d.digits[0..d.len])
 }
@@ -213,7 +213,7 @@ TdInto(x: f64): bool {
 // and the exponent exp for x.
 TdIs(x: f64, want: str, exp: int): bool {
     var buf: [17]u8 = [0; 17]
-    r := ShortestDigitsInto(mut buf[..], x)
+    r := ShortestDigitsInto(mut buf, x)
     return r.exp == exp && TdSame(buf[0..r.len], want.AsBytes())
 }
 

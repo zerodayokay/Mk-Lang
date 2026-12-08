@@ -170,7 +170,7 @@ CallRealPath(io: Io, p: []u8, out: mut []u8): core.IoResult {
         return sr
     }
     var clean: [4096]u8 = [0; 4096]
-    cl := CleanPath(s, mut clean[..])
+    cl := CleanPath(s, mut clean)
     Leave(&e)
     if cl < 0 {
         return Fail(core.SysErr.InvalidPath)
@@ -355,7 +355,7 @@ CallDirOpenAt(io: Io, dir: uint, name: []u8): core.IoResult {
     }
     w := WorldOf(&e)
     var buf: [4096]u8 = [0; 4096]
-    k := AtPath(&*w, dir, name, mut buf[..])
+    k := AtPath(&*w, dir, name, mut buf)
     if k < 0 {
         Leave(&e)
         return AtFail(k)
@@ -385,7 +385,7 @@ CallRemoveAt(io: Io, dir: uint, name: []u8, is_dir: bool): core.IoResult {
     }
     w := WorldOf(&e)
     var buf: [4096]u8 = [0; 4096]
-    k := AtPath(&*w, dir, name, mut buf[..])
+    k := AtPath(&*w, dir, name, mut buf)
     if k < 0 {
         Leave(&e)
         return AtFail(k)

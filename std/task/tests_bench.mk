@@ -163,7 +163,7 @@ IdleScan(path: str, which: int): int {
     var lines := 0
     var done := false
     for !done {
-        n := sys.ReadSync(h, mut buf[..], -1)
+        n := sys.ReadSync(h, mut buf, -1)
         if n.err != core.SysErr.None || n.value <= 0 {
             break
         }

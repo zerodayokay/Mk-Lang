@@ -352,7 +352,7 @@ export Reader.Line(mut self, a: &Arena): ReadError|OutOfMemory!?str from a {
             // ReadError and the line below is the bytes this call buffered.
             pe := self.end
             var probe: [1]u8 = [0]
-            p := try read(self, mut probe[..])
+            p := try read(self, mut probe)
             if self.start != 0 || self.end != pe || p < 0 || p > 1 {
                 fail ReadError
             }
@@ -401,7 +401,7 @@ const LineMax = 65536
 Reader.LineUnbuffered(mut self, a: &Arena): ReadError|OutOfMemory!?str from a {
     var chunk: [LineChunk]u8 = [0; LineChunk]
     line := self.table.line
-    n := try line(self, mut chunk[..])
+    n := try line(self, mut chunk)
     if n < 0 || n > LineChunk {
         fail ReadError
     }
@@ -415,7 +415,7 @@ Reader.LineUnbuffered(mut self, a: &Arena): ReadError|OutOfMemory!?str from a {
     try t.PushBytes(chunk[0..n])
     var nl := false
     for {
-        m := try line(self, mut chunk[..])
+        m := try line(self, mut chunk)
         if m < 0 || m > LineChunk {
             fail ReadError
         }

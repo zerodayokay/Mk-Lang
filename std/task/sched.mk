@@ -536,7 +536,7 @@ PollNow(c: *Carrier): int {
         }
     }
     var done: [64]*sys.Op = [raw.Null[sys.Op](); 64]
-    return Reap(c, 0, mut done[..])
+    return Reap(c, 0, mut done)
 }
 
 // GlobalBatch is how many tasks the global-queue step takes: len / carriers

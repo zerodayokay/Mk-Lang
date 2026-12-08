@@ -92,7 +92,7 @@ Switch(st: &State, conn: &net.Conn, io: Io, key: []u8): net.Error!void {
     var g := st.wr.Lock(io.NoCancel()) else e {
         fail e
     }
-    n := SwitchHead(key, st.protocol.Items(), mut g.Mut().buf[..])
+    n := SwitchHead(key, st.protocol.Items(), mut g.Mut().buf)
     conn.WriteAll(io, g.Mut().buf[0..n]) else e {
         g.Unlock()
         fail e
@@ -118,7 +118,7 @@ SwitchHead(key: []u8, proto: []u8, out: mut []u8): int {
     var n := Put(out, 0, lead)
     var acc: [28]u8 = [0; 28]
     AcceptOf(key, mut acc)
-    n = Put(out, n, acc[..])
+    n = Put(out, n, &acc)
     n = Put(out, n, "\r\n".AsBytes())
     if proto.Len() > 0 {
         n = Put(out, n, "Sec-WebSocket-Protocol: ".AsBytes())

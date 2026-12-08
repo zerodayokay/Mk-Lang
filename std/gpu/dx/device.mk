@@ -401,7 +401,7 @@ export Adapters(
     var out := List[AdapterInfo].New(a)
     for i in 0..st.rec_count {
         r := &st.recs[i]
-        name := try Utf16ZToStr(a, r.desc_utf16[..])
+        name := try Utf16ZToStr(a, &r.desc_utf16)
         try out.Push(AdapterInfo(
             luid: r.luid,
             name: name,
@@ -868,7 +868,7 @@ export Open(
         fail e
     }
 
-    (ptr: name_ptr, len: name_len, text: name) := Utf16ZToHeapStr(a, job.ad_rec.desc_utf16[..]) else e {
+    (ptr: name_ptr, len: name_len, text: name) := Utf16ZToHeapStr(a, &job.ad_rec.desc_utf16) else e {
         dsv_heap.Close(a)
         rtv_heap.Close(a)
         smp_heap.Close(a)

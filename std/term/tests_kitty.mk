@@ -43,7 +43,7 @@ test "Term on a pseudo-terminal with KittyKeys on reads kitty CSI u keys and dro
         TmChild(sys)
     }
     var keys: [5]str = ["\x1b[27u", "\x1b[97;5u", "\x1b[97;5:3u", "\x1b[13;5u", "q"]
-    (code, text) := TmRun(sys, "kitty", keys[..], -1)
+    (code, text) := TmRun(sys, "kitty", &keys, -1)
     Assert(code == 0)
     Assert(TmSame(sys, text, "key Escape\nkey Char a+c\nkey Enter+c\nkey Char q\n"))
 }
@@ -61,7 +61,7 @@ TmKittyChild(sys: &System, t: Term, mode: str, path: str): never {
     io := sys.io
     var term := t
     var buf: [256]u8 = [0; 256]
-    var w := term.Writer(io, mut buf[..])
+    var w := term.Writer(io, mut buf)
     if mode == "kexit" || mode == "konly" {
         // The main screen only: three pushes (one with other flags), a pop
         // of two, then one more push: two left.
@@ -112,7 +112,7 @@ TmKittyChild(sys: &System, t: Term, mode: str, path: str): never {
             proc.Exit(85)
         }
         var again: [64]u8 = [0; 64]
-        var w2 := term.Writer(io, mut again[..])
+        var w2 := term.Writer(io, mut again)
         w2.Str("again\r\n") else { proc.Exit(72) }
         w2.Flush() else { proc.Exit(72) }
         fs.WriteAll(io, path, "kitty only\n".AsBytes()) else { proc.Exit(74) }
@@ -129,7 +129,7 @@ TmDrainKitty(io: Io, p: &proc.Pty, mark: str, tokens: &raw.Atomic[u64]) {
     var have := 0
     var b: [4096]u8 = [0; 4096]
     for {
-        n := p.Read(io, mut b[..]) else {
+        n := p.Read(io, mut b) else {
             return
         }
         if n == 0 {
@@ -262,12 +262,12 @@ TmKittyAfter(sys: &System, mode: str, mark: str, want: str): (before: str, after
     before := TmOnPty(sys, &p, "probe")
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)

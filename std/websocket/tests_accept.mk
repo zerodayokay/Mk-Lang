@@ -39,16 +39,16 @@ ProtoServer(l: &net.Listener, io: Io, proto: str) {
         }
     }
     var acc: [28]u8 = [0; 28]
-    AcceptOf(key[..], mut acc)
+    AcceptOf(&key, mut acc)
     c.WriteAll(io, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ".AsBytes()) else {}
-    c.WriteAll(io, acc[..]) else {}
+    c.WriteAll(io, &acc) else {}
     if proto.Len() > 0 {
         c.WriteAll(io, "\r\nSec-WebSocket-Protocol: ".AsBytes()) else {}
         c.WriteAll(io, proto.AsBytes()) else {}
     }
     c.WriteAll(io, "\r\n\r\n".AsBytes()) else {}
     var tail: [64]u8 = [0; 64]
-    _ = c.Read(io, mut tail[..]) else { 0 }
+    _ = c.Read(io, mut tail) else { 0 }
     c.Abandon()
 }
 
@@ -75,7 +75,7 @@ test "Conn.Protocol is the subprotocol the server chose from those Dial offered,
     io := sm.Io()
     var o := DefaultOptions
     offered: [2]str = ["chat", "superchat"]
-    o.protocols = offered[..]
+    o.protocols = &offered
     Assert(try DialProto(sys, io, &o, "superchat", "superchat"))
     Assert(try DialProto(sys, io, &o, "chat", "chat"))
     Assert(try DialProto(sys, io, &o, "", ""))
@@ -138,36 +138,36 @@ test "Accept answers with the first subprotocol the client offered that it suppo
     two := try OfferReq(sys.arena, "chat, superchat", "")
     second: [1]str = ["superchat"]
     // The client offers two; the server supports the second.
-    (head: h1, same: s1) := try AcceptProto(sys, &two, second[..], "superchat")
+    (head: h1, same: s1) := try AcceptProto(sys, &two, &second, "superchat")
     Assert(s1)
     Assert(h1 == superchat)
     // The client's order wins over the server's.
     both: [2]str = ["superchat", "chat"]
-    (head: h2, same: s2) := try AcceptProto(sys, &two, both[..], "chat")
+    (head: h2, same: s2) := try AcceptProto(sys, &two, &both, "chat")
     Assert(s2)
     Assert(h2 == chat)
     // Two fields are one list (RFC 6455 11.3.4).
     split := try OfferReq(sys.arena, "chat", " superchat ")
-    (head: h3, same: s3) := try AcceptProto(sys, &split, second[..], "superchat")
+    (head: h3, same: s3) := try AcceptProto(sys, &split, &second, "superchat")
     Assert(s3)
     Assert(h3 == superchat)
     // No overlap, an empty list and no offer: none, and no field.
     mqtt: [1]str = ["mqtt"]
-    (head: h4, same: s4) := try AcceptProto(sys, &two, mqtt[..], "")
+    (head: h4, same: s4) := try AcceptProto(sys, &two, &mqtt, "")
     Assert(s4)
     Assert(h4 == plain)
     nothing: [0]str = []
-    (head: h5, same: s5) := try AcceptProto(sys, &two, nothing[..], "")
+    (head: h5, same: s5) := try AcceptProto(sys, &two, &nothing, "")
     Assert(s5)
     Assert(h5 == plain)
     bare := try OfferReq(sys.arena, "", "")
-    (head: h6, same: s6) := try AcceptProto(sys, &bare, second[..], "")
+    (head: h6, same: s6) := try AcceptProto(sys, &bare, &second, "")
     Assert(s6)
     Assert(h6 == plain)
     // Byte-exact: "Chat" is not "chat".
     upper := try OfferReq(sys.arena, "Chat", "")
     chatonly: [1]str = ["chat"]
-    (head: h7, same: s7) := try AcceptProto(sys, &upper, chatonly[..], "")
+    (head: h7, same: s7) := try AcceptProto(sys, &upper, &chatonly, "")
     Assert(s7)
     Assert(h7 == plain)
 }
@@ -260,13 +260,13 @@ test "Dial against Accept: both Conns name the subprotocol Accept chose from Dia
     io := sm.Io()
     offered: [2]str = ["chat", "superchat"]
     second: [1]str = ["superchat"]
-    Assert(try DialAccept(sys, io, offered[..], second[..], "superchat"))
+    Assert(try DialAccept(sys, io, &offered, &second, "superchat"))
     both: [2]str = ["superchat", "chat"]
-    Assert(try DialAccept(sys, io, offered[..], both[..], "chat"))
+    Assert(try DialAccept(sys, io, &offered, &both, "chat"))
     mqtt: [1]str = ["mqtt"]
-    Assert(try DialAccept(sys, io, offered[..], mqtt[..], ""))
+    Assert(try DialAccept(sys, io, &offered, &mqtt, ""))
     nothing: [0]str = []
-    Assert(try DialAccept(sys, io, nothing[..], second[..], ""))
+    Assert(try DialAccept(sys, io, &nothing, &second, ""))
 }
 // DialFails dials u, which must fail before any I/O: 1 for
 // NoSecureTransport, 2 for InvalidAddress.
@@ -335,15 +335,15 @@ test "Accept answers RFC 6455 1.3's request with its 101 and accept value, keeps
     hs := try Upgrade(sys.arena, "13")
     req := http.Request(method: "GET", path: "/chat", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
     hello: [11]u8 = [0x81, 0x85, 0x37, 0xFA, 0x21, 0x3D, 0x7F, 0x9F, 0x4D, 0x51, 0x58]
-    (head, msg) := try AcceptOver(sys, 30, &req, "".AsBytes(), hello[..])
+    (head, msg) := try AcceptOver(sys, 30, &req, "".AsBytes(), &hello)
     Assert(head == "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n")
     Assert(msg == "Hello")
     // The client's first frame read with the request, then a second.
-    (head: _, msg: m2) := try AcceptOver(sys, 31, &req, hello[..], hello[0..0])
+    (head: _, msg: m2) := try AcceptOver(sys, 31, &req, &hello, hello[0..0])
     Assert(m2 == "Hello")
     old := try Upgrade(sys.arena, "8")
     r8 := http.Request(method: "GET", path: "/chat", query: "", headers: old, params: old[0..0], body: "".AsBytes())
-    (head: h8, msg: m8) := try AcceptOver(sys, 32, &r8, "".AsBytes(), hello[..])
+    (head: h8, msg: m8) := try AcceptOver(sys, 32, &r8, "".AsBytes(), &hello)
     Assert(h8 == "HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
     Assert(m8 == "")
 }
@@ -377,7 +377,7 @@ test "AcceptWith applies caller Options and rejects an oversized fragmented fram
     // Fragmented (FIN=0) masked text frame header declaring 120 bytes (> 64),
     // with zero payload bytes written: Recv must fail TooLarge immediately.
     oversized_head: [6]u8 = [0x01, 0xF8, 0x11, 0x22, 0x33, 0x44]
-    try c.WriteAll(io, oversized_head[..])
+    try c.WriteAll(io, &oversized_head)
     Assert(RecvCode(&sv, sys.arena, io) == 1)
     sv.Abandon()
     c.Abandon()

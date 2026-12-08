@@ -74,7 +74,7 @@ NewStream(io: Io, h: uint): Stream {
     }
     var ip: [16]u8 = [0; 16]
     var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
-    r := rt.SockAddress(io, h, true, mut ip[..], mut w)
+    r := rt.SockAddress(io, h, true, mut ip, mut w)
     if r.err == core.SysErr.Unsupported {
         return Stream(h: h, peer: none, kind: StreamForeign, nosh: [])
     }
@@ -369,7 +369,7 @@ export Listener.Addr(&self): Addr {
     }
     var ip: [16]u8 = [0; 16]
     var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
-    r := rt.SockAddress(rt.NativeIo(), self.h, false, mut ip[..], mut w)
+    r := rt.SockAddress(rt.NativeIo(), self.h, false, mut ip, mut w)
     if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 {
         return self.local
     }

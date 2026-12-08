@@ -37,7 +37,7 @@ test "RFC 9000 8.1: Retry token seal, verify, address binding, expiry, tampering
     now_ns := InstantNanos(time.Now(io))
 
     var tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    tlen := MakeRetryToken(io, &key, &cli, &odcid, now_ns, mut tok[..])
+    tlen := MakeRetryToken(io, &key, &cli, &odcid, now_ns, mut tok)
     Assert(tlen > 0 && tlen <= MaxRetryTokenLen)
     Assert(tok[0] == RetryTokenMarker)
 
@@ -64,13 +64,13 @@ test "RFC 9000 8.1: Retry token seal, verify, address binding, expiry, tampering
 
     // Non-Retry marker prefix -> NotRetry.
     var unk: [16]u8 = [0x01; 16]
-    Assert(IsNotRetryRes(VerifyRetryToken(&key, unk[..], &cli, now_ns, RetryTokenMaxAgeNs)))
+    Assert(IsNotRetryRes(VerifyRetryToken(&key, &unk, &cli, now_ns, RetryTokenMaxAgeNs)))
 
     // WriteRetryPacket produces valid RFC 9001 5.8 tagged Retry packet.
     var pkt: [256]u8 = [0; 256]
     cli_scid := CidFromSlice(b"\x01\x02\x03\x04")
     srv_scid := CidFromSlice(b"\xaa\xbb\xcc\xdd\xee\xff\x11\x22")
-    plen := WriteRetryPacket(mut pkt[..], &cli_scid, &srv_scid, tok[0..tlen], &odcid)
+    plen := WriteRetryPacket(mut pkt, &cli_scid, &srv_scid, tok[0..tlen], &odcid)
     Assert(plen > 0)
     match ParsePacket(pkt[0..plen], LocalCidLen).Must() {
         .Retry(version, dcid, scid, token: ptok, tag, packet: raw_pkt) {

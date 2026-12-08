@@ -29,7 +29,7 @@ FramesRound(a: &Alloc, io: Io, conn: &WinPipe, cli: mut WinPipe, v: uint, k: int
         return 1
     }
     var b: [1]u8 = [0; 1]
-    n := cli.RecvHandles(a, io, mut b[..], got) else { -1 }
+    n := cli.RecvHandles(a, io, mut b, got) else { -1 }
     if n != 1 || got.Len() != k {
         return 2
     }
@@ -96,7 +96,7 @@ FramesBacklog(a: &Alloc, io: Io, conn: &WinPipe, cli: mut WinPipe, v: uint, fram
     }
     for _ in 0..frames {
         var b: [1]u8 = [0; 1]
-        n := cli.RecvHandles(a, io, mut b[..], got) else { -1 }
+        n := cli.RecvHandles(a, io, mut b, got) else { -1 }
         if n != 1 {
             return 2
         }
@@ -174,10 +174,10 @@ test "WinPipe sends whose staging fails part way close every copy they made" (sy
         var conn := srv.Accept(io).Must()
         var bad: [3]uint = [shm.handle, shm.handle, 0]
         var failed := 0
-        conn.SendHandles(io, "s".AsBytes(), bad[..]) else {
+        conn.SendHandles(io, "s".AsBytes(), &bad) else {
             failed += 1
         }
-        conn.PushHandles(io, "s".AsBytes(), bad[..]) else {
+        conn.PushHandles(io, "s".AsBytes(), &bad) else {
             failed += 1
         }
         Assert(failed == 2)
@@ -195,11 +195,11 @@ test "WinPipe sends whose staging fails part way close every copy they made" (sy
 // RecvHandles' result, -1 for Reset and -2 for any other failure.
 FramesRawPull(a: &Alloc, io: Io, conn: &WinPipe, cli: mut WinPipe, ws: []uint, got: mut HeapList[uint]): int {
     var f: [64]u8 = [0; 64]
-    PutU32LE(mut f[..], 0, 0x4D4B_4851)
-    PutU32LE(mut f[..], 4, Trunc[u32](ws.Len() - 1))
-    PutU64LE(mut f[..], 8, 1)
+    PutU32LE(mut f, 0, 0x4D4B_4851)
+    PutU32LE(mut f, 4, Trunc[u32](ws.Len() - 1))
+    PutU64LE(mut f, 8, 1)
     for i, w in ws {
-        PutU64LE(mut f[..], 16 + i * 8, u64(w))
+        PutU64LE(mut f, 16 + i * 8, u64(w))
     }
     end := 16 + ws.Len() * 8
     f[end] = 114
@@ -207,7 +207,7 @@ FramesRawPull(a: &Alloc, io: Io, conn: &WinPipe, cli: mut WinPipe, ws: []uint, g
         return -3
     }
     var b: [1]u8 = [0; 1]
-    return cli.RecvHandles(a, io, mut b[..], got) else e {
+    return cli.RecvHandles(a, io, mut b, got) else e {
         if IsReset(e) { -1 } else { -2 }
     }
 }
@@ -247,7 +247,7 @@ test "WinPipe.RecvHandles that wins a token but meets a word naming no handle cl
                 ws[1] = nothing
                 ws[2] = good
             }
-            res := FramesRawPull(a, io, &conn, mut cli, ws[..], mut got)
+            res := FramesRawPull(a, io, &conn, mut cli, &ws, mut got)
             Assert(res == -2)
             Assert(got.Len() == 0)
             // The receiver claimed the token and closed its staged copy.
@@ -255,17 +255,17 @@ test "WinPipe.RecvHandles that wins a token but meets a word naming no handle cl
             sys.WinCloseHandle(p)
             // The frame's payload byte is still unread; drain it.
             var b: [1]u8 = [0; 1]
-            Assert(cli.Read(io, mut b[..]).Must() == 1)
+            Assert(cli.Read(io, mut b).Must() == 1)
         }
         // A frame whose token word names a section, no token, is refused
         // and leaves its words alone.
         keep := Trunc[uint](sys.WinStageHandle(shm.handle).value)
         var ws2: [2]uint = [shm.handle, keep]
-        Assert(FramesRawPull(a, io, &conn, mut cli, ws2[..], mut got) == -1)
+        Assert(FramesRawPull(a, io, &conn, mut cli, &ws2, mut got) == -1)
         Assert(HandleLive(keep) && HandleLive(shm.handle))
         sys.WinCloseHandle(keep)
         var b2: [1]u8 = [0; 1]
-        _ = cli.Read(io, mut b2[..]) else { 0 }
+        _ = cli.Read(io, mut b2) else { 0 }
         cli.Close()
         conn.Close()
     }

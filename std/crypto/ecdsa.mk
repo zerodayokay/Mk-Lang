@@ -57,7 +57,7 @@ DrbgMac(h: HashKind, key: []u8, a: []u8, b: []u8, c: []u8, d: []u8, out: mut []u
             s.Bytes(c)
             s.Bytes(d)
             t := k.Finish(&s)
-            (mut out[0..32]).CopyFrom(t[..])
+            (mut out[0..32]).CopyFrom(&t)
         }
         .Sha384 {
             k := Hmac384Key.New(key)
@@ -67,7 +67,7 @@ DrbgMac(h: HashKind, key: []u8, a: []u8, b: []u8, c: []u8, d: []u8, out: mut []u
             s.Bytes(c)
             s.Bytes(d)
             t := k.Finish(&s)
-            (mut out[0..48]).CopyFrom(t[..])
+            (mut out[0..48]).CopyFrom(&t)
         }
         .Sha512 {
             k := Hmac512Key.New(key)
@@ -77,7 +77,7 @@ DrbgMac(h: HashKind, key: []u8, a: []u8, b: []u8, c: []u8, d: []u8, out: mut []u
             s.Bytes(c)
             s.Bytes(d)
             t := k.Finish(&s)
-            (mut out[0..64]).CopyFrom(t[..])
+            (mut out[0..64]).CopyFrom(&t)
         }
     }
 }
@@ -91,13 +91,13 @@ Drbg.New(h: HashKind, x: []u8, m: []u8): Drbg {
     var t: [64]u8 = [0; 64]
     var sep: [1]u8 = [0]
     for _ in 0..2 {
-        DrbgMac(h, g.k[0..n], g.v[0..n], sep[..], x, m, mut t[..])
+        DrbgMac(h, g.k[0..n], g.v[0..n], &sep, x, m, mut t)
         (mut g.k[0..n]).CopyFrom(t[0..n])
-        DrbgMac(h, g.k[0..n], g.v[0..n], x[0..0], x[0..0], x[0..0], mut t[..])
+        DrbgMac(h, g.k[0..n], g.v[0..n], x[0..0], x[0..0], x[0..0], mut t)
         (mut g.v[0..n]).CopyFrom(t[0..n])
         sep[0] = 1
     }
-    Wipe(mut t[..])
+    Wipe(mut t)
     return g
 }
 
@@ -108,14 +108,14 @@ Drbg.Next(mut self, out: mut []u8) {
     n := HashLen(self.h)
     var t: [64]u8 = [0; 64]
     var zero: [1]u8 = [0]
-    DrbgMac(self.h, self.k[0..n], self.v[0..n], zero[0..0], zero[0..0], zero[0..0], mut t[..])
+    DrbgMac(self.h, self.k[0..n], self.v[0..n], zero[0..0], zero[0..0], zero[0..0], mut t)
     (mut self.v[0..n]).CopyFrom(t[0..n])
     (mut out[..]).CopyFrom(t[0..out.Len()])
-    DrbgMac(self.h, self.k[0..n], self.v[0..n], zero[..], zero[0..0], zero[0..0], mut t[..])
+    DrbgMac(self.h, self.k[0..n], self.v[0..n], &zero, zero[0..0], zero[0..0], mut t)
     (mut self.k[0..n]).CopyFrom(t[0..n])
-    DrbgMac(self.h, self.k[0..n], self.v[0..n], zero[0..0], zero[0..0], zero[0..0], mut t[..])
+    DrbgMac(self.h, self.k[0..n], self.v[0..n], zero[0..0], zero[0..0], zero[0..0], mut t)
     (mut self.v[0..n]).CopyFrom(t[0..n])
-    Wipe(mut t[..])
+    Wipe(mut t)
 }
 
 // NonceHash is the HMAC hash of RFC 6979 for a digest of this length.
@@ -283,7 +283,7 @@ export EcdsaSign(secret: &EcSecret, digest: []u8, format: SigFormat, out: mut []
     if digest.Len() == 0 {
         fail BadLength
     }
-    d := P256nDecode(secret.d[..]) else {
+    d := P256nDecode(&secret.d) else {
         fail BadKey
     }
     if P256nIsZero(&d) == 1 {
@@ -291,23 +291,23 @@ export EcdsaSign(secret: &EcSecret, digest: []u8, format: SigFormat, out: mut []
     }
     e := P256nDigest(digest)
     var m: [32]u8 = [0; 32]
-    P256nEncode(&e, mut m[..])
-    var g := Drbg.New(NonceHash(digest.Len()), secret.d[..], m[..])
+    P256nEncode(&e, mut m)
+    var g := Drbg.New(NonceHash(digest.Len()), &secret.d, &m)
     var kb: [32]u8 = [0; 32]
     var r: [4]u64 = [0; 4]
     var s: [4]u64 = [0; 4]
     for true {
-        g.Next(mut kb[..])
-        k := P256nDecode(kb[..]) else {
+        g.Next(mut kb)
+        k := P256nDecode(&kb) else {
             continue
         }
         if P256nIsZero(&k) == 1 {
             continue
         }
-        rp := P256PtBaseMul(kb[..])
+        rp := P256PtBaseMul(&kb)
         var x: [32]u8 = [0; 32]
-        _ = P256PtXBytes(&rp, mut x[..])
-        r = P256nReduce(x[..])
+        _ = P256PtXBytes(&rp, mut x)
+        r = P256nReduce(&x)
         ki := P256nInvert(&k)
         var t := P256nMul(&r, &d)
         t = P256nAdd(&t, &e)
@@ -316,14 +316,14 @@ export EcdsaSign(secret: &EcSecret, digest: []u8, format: SigFormat, out: mut []
             break
         }
     }
-    Wipe(mut kb[..])
-    Wipe(mut g.k[..])
-    Wipe(mut g.v[..])
+    Wipe(mut kb)
+    Wipe(mut g.k)
+    Wipe(mut g.v)
     var rb: [32]u8 = [0; 32]
     var sb: [32]u8 = [0; 32]
-    P256nEncode(&r, mut rb[..])
-    P256nEncode(&s, mut sb[..])
-    return try SigEncode(format, rb[..], sb[..], mut out[..])
+    P256nEncode(&r, mut rb)
+    P256nEncode(&s, mut sb)
+    return try SigEncode(format, &rb, &sb, mut out[..])
 }
 
 /// Reports whether sig, in format, is a valid ECDSA signature (FIPS 186-5)
@@ -339,12 +339,12 @@ export EcdsaVerify(public: []u8, curve: Curve, digest: []u8, format: SigFormat, 
         .P256 {
             var r: [32]u8 = [0; 32]
             var s: [32]u8 = [0; 32]
-            SigDecode(format, sig, mut r[..], mut s[..]) && P256EcdsaVerify(public, digest, r[..], s[..])
+            SigDecode(format, sig, mut r, mut s) && P256EcdsaVerify(public, digest, &r, &s)
         }
         .P384 {
             var r: [48]u8 = [0; 48]
             var s: [48]u8 = [0; 48]
-            SigDecode(format, sig, mut r[..], mut s[..]) && P384EcdsaVerify(public, digest, r[..], s[..])
+            SigDecode(format, sig, mut r, mut s) && P384EcdsaVerify(public, digest, &r, &s)
         }
     }
 }

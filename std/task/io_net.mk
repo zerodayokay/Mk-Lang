@@ -83,7 +83,7 @@ NativeAccept(io: Io, h: uint): core.IoResult {
             op = sys.NewOp(sys.OpAccept, (*r).os)
             op.addr.family = (*r).family
             if (*r).family == sys.Unix {
-                op.buf = raw.PtrCast[u64, u8](raw.DataMut(mut area[..]))
+                op.buf = raw.PtrCast[u64, u8](raw.DataMut(mut area))
                 op.len = sys.AcceptUnixArea
             }
             // A listener another process holds too takes the shared-port
@@ -171,7 +171,7 @@ DialAll(io: Io, addr: str): core.IoResult {
         return ErrOf(core.SysErr.InvalidAddress)
     }
     var out: [MaxAnswers]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); MaxAnswers]
-    r := NativeResolveAll(io, str.From(addr.AsBytes()[0..colon]).Must(), mut out[..])
+    r := NativeResolveAll(io, str.From(addr.AsBytes()[0..colon]).Must(), mut out)
     if r.err != core.SysErr.None {
         return r
     }
@@ -355,7 +355,7 @@ Resolve(io: Io, addr: str, a: mut sys.SockAddr): core.SysErr {
         rop.path = host
         rop.len = 16
         unsafe "all is in this frame until OnPoller returns (the one-owner rule)" {
-            rop.buf = raw.PtrCast[sys.SockAddr, u8](raw.DataMut(mut all[..]))
+            rop.buf = raw.PtrCast[sys.SockAddr, u8](raw.DataMut(mut all))
         }
         r := OnPoller(io, mut rop)
         if r.err != core.SysErr.None {

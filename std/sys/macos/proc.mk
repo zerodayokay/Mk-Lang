@@ -451,7 +451,7 @@ SpawnSetup(p: &SpawnPlan, fa: *u8, at: *u8): i32 {
 // close-on-exec and blocking; on a failure neither end is left open.
 PipeCloExec(fds: mut [2]i32): OsResult {
     unsafe "pipe writes two i32 into fds; fcntl passes no memory" {
-        if lc.PipeFds(raw.DataMut(mut fds[..])) != 0 {
+        if lc.PipeFds(raw.DataMut(fds)) != 0 {
             return Fail(Errno())
         }
         for i in 0..2 {
@@ -684,7 +684,7 @@ export Inherited(sp: *u8): OsResult {
 // -2 when it is not a decimal of at most 9 digits.
 InheritValue(sp: *u8): i64 {
     var buf: [24]u8 = [0; 24]
-    n := GetEnvRaw(sp, "MK_INHERIT", mut buf[..])
+    n := GetEnvRaw(sp, "MK_INHERIT", mut buf)
     if n <= 0 {
         return -1
     }

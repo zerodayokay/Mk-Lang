@@ -32,12 +32,12 @@ TrwFill(t: mut Text): WriteError!int {
     var b4: [2]u8 = [0xC0, 0xAF]             // an overlong '/'
     var b5: [3]u8 = [0xED, 0xA0, 0x80]       // a surrogate
     var b6: [4]u8 = [0xF4, 0x90, 0x80, 0x80] // above U+10FFFF
-    f += TrwFails(mut w, b1[..])
-    f += TrwFails(mut w, b2[..])
-    f += TrwFails(mut w, b3[..])
-    f += TrwFails(mut w, b4[..])
-    f += TrwFails(mut w, b5[..])
-    f += TrwFails(mut w, b6[..])
+    f += TrwFails(mut w, &b1)
+    f += TrwFails(mut w, &b2)
+    f += TrwFails(mut w, &b3)
+    f += TrwFails(mut w, &b4)
+    f += TrwFails(mut w, &b5)
+    f += TrwFails(mut w, &b6)
     try Print(mut w, " {n} {s}", (n: -42, s: "\u{1F600}"))
     try w.Bytes("".AsBytes())
     try w.Flush()
@@ -89,9 +89,9 @@ test "Stdin at end of input: Read, ReadAll and Line" (sys: &System) {
     var r := sys.Stdin()
     var buf: [16]u8 = [0; 16]
     var empty: [0]u8 = []
-    Assert(try r.Read(mut empty[..]) == 0)
-    Assert(try r.Read(mut buf[..]) == 0)
-    Assert(try r.ReadAll(mut buf[..]) == 0)
+    Assert(try r.Read(mut empty) == 0)
+    Assert(try r.Read(mut buf) == 0)
+    Assert(try r.ReadAll(mut buf) == 0)
     l := try r.Line(&ar)
     Assert(l.IsNone())
 }
@@ -149,7 +149,7 @@ TrwFrom(b: []u8, pos: int): bool {
 test "Reader.Read serves the inline buffer to its edges" (sys: &System) {
     var s := TrwSrc(next: 0, total: 40, chunk: 8)
     var ib: [8]u8 = [0; 8]
-    var r := (&TrwSrcPort).Reader(sys.io, mut s, mut ib[..])
+    var r := (&TrwSrcPort).Reader(sys.io, mut s, mut ib)
     var d: [16]u8 = [0; 16]
     wants: [9]int = [3, 5, 8, 1, 7, 9, 2, 10, 4]
     gots: [9]int = [3, 5, 8, 1, 7, 8, 2, 6, 0]
@@ -164,7 +164,7 @@ test "Reader.Read serves the inline buffer to its edges" (sys: &System) {
     // Fills shorter than the buffer: each Read serves what one fill gave.
     var s2 := TrwSrc(next: 0, total: 13, chunk: 5)
     var ib2: [8]u8 = [0; 8]
-    var r2 := (&TrwSrcPort).Reader(sys.io, mut s2, mut ib2[..])
+    var r2 := (&TrwSrcPort).Reader(sys.io, mut s2, mut ib2)
     wants2: [5]int = [6, 6, 3, 2, 6]
     gots2: [5]int = [5, 5, 3, 0, 0]
     var pos2 := 0
@@ -183,7 +183,7 @@ test "Reader.Read serves the inline buffer to its edges" (sys: &System) {
 test "Reader.Until copies to the delimiter across refills" (sys: &System) {
     var s := TrwSrc(next: 0, total: 40, chunk: 8)
     var ib: [8]u8 = [0; 8]
-    var r := (&TrwSrcPort).Reader(sys.io, mut s, mut ib[..])
+    var r := (&TrwSrcPort).Reader(sys.io, mut s, mut ib)
     var d: [20]u8 = [0; 20]
     delims: [6]u8 = [5, 7, 5, 37, 37, 37]
     wants: [6]int = [20, 2, 20, 20, 20, 20]
@@ -238,7 +238,7 @@ TrwReRead(r: mut Reader, dst: mut []u8): ReadError!int {
     }
     if first {
         var small: [3]u8 = [0; 3]
-        _ = try r.Read(mut small[..])
+        _ = try r.Read(mut small)
         if nl >= 0 {
             dst[nl] = 0x0A
         }
@@ -269,17 +269,17 @@ TrwNoCanary(b: []u8, m: &TrwReMem): bool {
 test "a table entry that re-enters its Reader leaves Read and Until in bounds during their own fills" (sys: &System) {
     var s := TrwRe(calls: 0, ret: 2, nl: -1)
     var ib: [8]u8 = [0; 8]
-    var r := NewReader(sys.io, raw.Of(&TrwReTable), raw.Addr(raw.OfMut(mut s)), mut ib[..])
+    var r := NewReader(sys.io, raw.Of(&TrwReTable), raw.Addr(raw.OfMut(mut s)), mut ib)
     var d: [4]u8 = [0; 4]
     // The outer fill's 2 bytes, served from 0.
-    Assert(try r.Read(mut d[..]) == 2)
+    Assert(try r.Read(mut d) == 2)
     Assert(d[0] == 7 && d[1] == 7)
     var s2 := TrwRe(calls: 0, ret: 2, nl: -1)
     var ib2: [8]u8 = [0; 8]
-    var r2 := NewReader(sys.io, raw.Of(&TrwReTable), raw.Addr(raw.OfMut(mut s2)), mut ib2[..])
+    var r2 := NewReader(sys.io, raw.Of(&TrwReTable), raw.Addr(raw.OfMut(mut s2)), mut ib2)
     var d2: [4]u8 = [0; 4]
     // The 2 bytes, then 2 of the next fill: no 'A' in them, buf full.
-    Assert(try r2.Until(0x41, mut d2[..]) == 4)
+    Assert(try r2.Until(0x41, mut d2) == 4)
     Assert(s2.calls == 3)
 }
 
@@ -293,7 +293,7 @@ test "Line is ReadError when its entry moves end, and the next Read and Until st
     defer ar.Free()
     var s := TrwRe(calls: 0, ret: 5, nl: 4)
     var m := TrwReMem(a: [0; 8], canary: [0xCC; 8])
-    var r := NewReader(sys.io, raw.Of(&TrwReTable), raw.Addr(raw.OfMut(mut s)), mut m.a[..])
+    var r := NewReader(sys.io, raw.Of(&TrwReTable), raw.Addr(raw.OfMut(mut s)), mut m.a)
     var refused := false
     _ = r.Line(&ar) else {
         refused = true
@@ -301,20 +301,20 @@ test "Line is ReadError when its entry moves end, and the next Read and Until st
     Assert(refused)
     Assert(s.calls == 2)
     var d: [16]u8 = [0; 16]
-    n := try r.Read(mut d[..])
+    n := try r.Read(mut d)
     Assert(n == 5)
     Assert(d[0] == 7 && d[1] == 0x0A && d[2] == 7 && d[3] == 7 && d[4] == 7)
     Assert(TrwNoCanary(d[0..n], &m))
     var s2 := TrwRe(calls: 0, ret: 5, nl: 4)
     var m2 := TrwReMem(a: [0; 8], canary: [0xCC; 8])
-    var r2 := NewReader(sys.io, raw.Of(&TrwReTable), raw.Addr(raw.OfMut(mut s2)), mut m2.a[..])
+    var r2 := NewReader(sys.io, raw.Of(&TrwReTable), raw.Addr(raw.OfMut(mut s2)), mut m2.a)
     var refused2 := false
     _ = r2.Line(&ar) else {
         refused2 = true
     }
     Assert(refused2)
     var d2: [16]u8 = [0; 16]
-    n2 := try r2.Until(0x41, mut d2[..])
+    n2 := try r2.Until(0x41, mut d2)
     Assert(n2 == 16)
     Assert(d2[1] == 0x0A)
     Assert(TrwNoCanary(d2[0..n2], &m2))
@@ -334,7 +334,7 @@ test "Line is ReadError when its entry moves end with no newline, and never read
     defer ar.Free()
     var s := TrwRe(calls: 0, ret: 5, nl: -1)
     var m := TrwReMem(a: [0; 8], canary: [0x5A, 0x5A, 0x0A, 0x5A, 0x5A, 0x5A, 0x5A, 0x5A])
-    var r := NewReader(sys.io, raw.Of(&TrwReTable), raw.Addr(raw.OfMut(mut s)), mut m.a[..])
+    var r := NewReader(sys.io, raw.Of(&TrwReTable), raw.Addr(raw.OfMut(mut s)), mut m.a)
     var refused := false
     _ = r.Line(&ar) else {
         refused = true
@@ -348,7 +348,7 @@ test "Line is ReadError when its entry moves end with no newline, and never read
     Assert(refused2)
     Assert(s.calls == 4)
     var d: [16]u8 = [0; 16]
-    n := try r.Read(mut d[..])
+    n := try r.Read(mut d)
     Assert(n == 8)
     for i in 0..n {
         Assert(d[i] == 7)
@@ -395,14 +395,14 @@ TrwMvRead(r: mut Reader, dst: mut []u8): ReadError!int {
     if calls == 2 {
         if probe {
             var big: [16]u8 = [0; 16]
-            _ = try r.Read(mut big[..])
+            _ = try r.Read(mut big)
             var small: [3]u8 = [0; 3]
-            _ = try r.Read(mut small[..])
+            _ = try r.Read(mut small)
             dst[0] = 0x0A
             return 1
         }
         var five: [5]u8 = [0; 5]
-        _ = try r.Read(mut five[..])
+        _ = try r.Read(mut five)
         return 0
     }
     if calls == 3 && probe {
@@ -419,7 +419,7 @@ test "Line is ReadError when its entry moves only start, in a fill or in the pro
     defer ar.Free()
     var s := TrwMv(calls: 0, probe: false)
     var b: [8]u8 = [0; 8]
-    var r := NewReader(sys.io, raw.Of(&TrwMvTable), raw.Addr(raw.OfMut(mut s)), mut b[..])
+    var r := NewReader(sys.io, raw.Of(&TrwMvTable), raw.Addr(raw.OfMut(mut s)), mut b)
     var refused := false
     _ = r.Line(&ar) else {
         refused = true
@@ -432,7 +432,7 @@ test "Line is ReadError when its entry moves only start, in a fill or in the pro
     Assert(s.calls == 3)
     var s2 := TrwMv(calls: 0, probe: true)
     var b2: [8]u8 = [0; 8]
-    var r2 := NewReader(sys.io, raw.Of(&TrwMvTable), raw.Addr(raw.OfMut(mut s2)), mut b2[..])
+    var r2 := NewReader(sys.io, raw.Of(&TrwMvTable), raw.Addr(raw.OfMut(mut s2)), mut b2)
     var refused2 := false
     _ = r2.Line(&ar) else {
         refused2 = true
@@ -505,9 +505,9 @@ TrwEndRead(r: mut Reader, dst: mut []u8): ReadError!int {
     }
     if calls == 2 {
         var big: [16]u8 = [0; 16]
-        _ = try r.Read(mut big[..])
+        _ = try r.Read(mut big)
         var small: [3]u8 = [0; 3]
-        _ = try r.Read(mut small[..])
+        _ = try r.Read(mut small)
         dst[0] = 0x0A
         return 1
     }
@@ -540,7 +540,7 @@ test "Line is ReadError when a nested Line moves only end in its fill, and never
     defer ar.Free()
     var s := TrwEnd(calls: 0, mode: 1, ar: raw.Of(&ar))
     var m := TrwReMem(a: [0; 8], canary: [0x5A, 0x5A, 0x0A, 0x5A, 0x5A, 0x5A, 0x5A, 0x5A])
-    var r := NewReader(sys.io, raw.Of(&TrwEndTable), raw.Addr(raw.OfMut(mut s)), mut m.a[..])
+    var r := NewReader(sys.io, raw.Of(&TrwEndTable), raw.Addr(raw.OfMut(mut s)), mut m.a)
     l := TrwEndLine(mut r, &ar)
     Assert(TrwNoZ(l))
     Assert(l == "<err>")
@@ -553,7 +553,7 @@ test "Line is ReadError when nested Reads move only end in its probe read" (sys:
     defer ar.Free()
     var s := TrwEnd(calls: 0, mode: 2, ar: raw.Null[Arena]())
     var m := TrwReMem(a: [0; 8], canary: [0x5A, 0x5A, 0x0A, 0x5A, 0x5A, 0x5A, 0x5A, 0x5A])
-    var r := NewReader(sys.io, raw.Of(&TrwEndTable), raw.Addr(raw.OfMut(mut s)), mut m.a[..])
+    var r := NewReader(sys.io, raw.Of(&TrwEndTable), raw.Addr(raw.OfMut(mut s)), mut m.a)
     l := TrwEndLine(mut r, &ar)
     Assert(TrwNoZ(l))
     Assert(l == "<err>")
@@ -591,13 +591,13 @@ test "Reader.Of reads every byte once, then 0" (sys: &System) {
     Assert(pos == 300)
     var all: [512]u8 = [0; 512]
     var r2 := Reader.Of(b)
-    Assert(try r2.ReadAll(mut all[..]) == 300)
+    Assert(try r2.ReadAll(mut all) == 300)
     Assert(TrwFrom(all[0..300], 0))
-    Assert(try r2.ReadAll(mut all[..]) == 0)
+    Assert(try r2.ReadAll(mut all) == 0)
     var r3 := Reader.Of(b[0..0])
-    Assert(try r3.Read(mut d[..]) == 0)
-    Assert(try r3.Until(0x0A, mut d[..]) == 0)
-    Assert(try r3.Until(5, mut d[..]) == 0)
+    Assert(try r3.Read(mut d) == 0)
+    Assert(try r3.Until(0x0A, mut d) == 0)
+    Assert(try r3.Until(5, mut d) == 0)
     Assert((try r3.Line(&ar)).IsNone())
 }
 
@@ -629,10 +629,10 @@ test "Reader.Of's Until stops at the delimiter" (sys: &System) {
     }
     Assert(pos == 300)
     // At the end, the line entry and the per-byte path give 0 too.
-    Assert(try r.Until(0x0A, mut d[..]) == 0)
-    Assert(try r.Until(1, mut d[..]) == 0)
-    Assert(try r.Until(7, mut d[..]) == 0)
-    Assert(try r.Read(mut d[..]) == 0)
+    Assert(try r.Until(0x0A, mut d) == 0)
+    Assert(try r.Until(1, mut d) == 0)
+    Assert(try r.Until(7, mut d) == 0)
+    Assert(try r.Read(mut d) == 0)
 }
 
 // Line over a Reader.Of reads through its line entry: \n and \r\n
@@ -666,11 +666,11 @@ test "Reader.Of's Line reads lines and never writes its bytes" (sys: &System) {
     var r3 := Reader.Of(TrwOfText.AsBytes())
     var d: [8]u8 = [0; 8]
     Assert(try r3.Read(mut d[0..1]) == 1 && d[0] == 0x61)
-    Assert(try r3.Until(0x62, mut d[..]) == 3)
+    Assert(try r3.Until(0x62, mut d) == 3)
     Assert((try r3.Line(&ar)).Must() == "b")
-    Assert(try r3.Until(0x63, mut d[..]) == 2 && d[0] == 0x0A && d[1] == 0x63)
-    Assert(try r3.Read(mut d[..]) == 2 && d[0] == 0x63 && d[1] == 0x63)
-    Assert(try r3.Read(mut d[..]) == 0)
+    Assert(try r3.Until(0x63, mut d) == 2 && d[0] == 0x0A && d[1] == 0x63)
+    Assert(try r3.Read(mut d) == 2 && d[0] == 0x63 && d[1] == 0x63)
+    Assert(try r3.Read(mut d) == 0)
 }
 
 // TrwOfSum reads b through a Reader.Of: Until for each ',' field (its
@@ -680,7 +680,7 @@ TrwOfSum(b: []u8): int {
     var d: [4]u8 = [0; 4]
     var sum := 0
     for k in 1..4 {
-        n := r.Until(0x2C, mut d[..]) else {
+        n := r.Until(0x2C, mut d) else {
             return -1
         }
         sum += n * k
@@ -772,14 +772,14 @@ test "Until scans a cap-0 Reader's bytes with no entry call" (sys: &System) {
     data := "ab,cd,efgh".AsBytes()
     var r := TrwOfReader(mut c, data)
     var d: [8]u8 = [0; 8]
-    Assert(try r.Until(0x2C, mut d[..]) == 3)
+    Assert(try r.Until(0x2C, mut d) == 3)
     Assert(try r.Until(0x0A, mut d[0..2]) == 2)
     Assert(try r.Read(mut d[0..1]) == 1 && d[0] == 0x2C)
     Assert(try r.Until(0x2C, mut d[0..4]) == 4 && d[3] == 0x68)
     Assert(TrwOfSeen(&r) == 0)
-    Assert(try r.Until(0x2C, mut d[..]) == 0)
-    Assert(try r.Until(0x0A, mut d[..]) == 0)
-    Assert(try r.Read(mut d[..]) == 0)
+    Assert(try r.Until(0x2C, mut d) == 0)
+    Assert(try r.Until(0x0A, mut d) == 0)
+    Assert(try r.Read(mut d) == 0)
     Assert(c.n == 3)
 }
 
@@ -794,19 +794,19 @@ test "Reader.Of's read entry copies the next bytes when called with bytes left" 
     b := try TrwOfBytes(&ar, 10)
     var r := Reader.Of(b)
     var d: [4]u8 = [0xEE; 4]
-    Assert(try BytesRead(mut r, mut d[..]) == 4)
-    Assert(TrwFrom(d[..], 0) && r.start == 4 && r.end == 10)
+    Assert(try BytesRead(mut r, mut d) == 4)
+    Assert(TrwFrom(&d, 0) && r.start == 4 && r.end == 10)
     var one: [1]u8 = [0; 1]
-    Assert(try r.Read(mut one[..]) == 1 && one[0] == 4)
-    Assert(try BytesRead(mut r, mut d[..]) == 4)
-    Assert(TrwFrom(d[..], 5) && r.start == 9)
+    Assert(try r.Read(mut one) == 1 && one[0] == 4)
+    Assert(try BytesRead(mut r, mut d) == 4)
+    Assert(TrwFrom(&d, 5) && r.start == 9)
     d = [0xEE; 4]
     Assert(try BytesRead(mut r, mut d[0..0]) == 0 && r.start == 9)
-    Assert(try BytesRead(mut r, mut d[..]) == 1)
+    Assert(try BytesRead(mut r, mut d) == 1)
     Assert(d[0] == 9 && d[1] == 0xEE && d[2] == 0xEE && d[3] == 0xEE)
     Assert(r.start == 10 && r.end == 10)
-    Assert(try BytesRead(mut r, mut d[..]) == 0 && r.start == 10)
-    Assert(try r.Read(mut d[..]) == 0)
+    Assert(try BytesRead(mut r, mut d) == 0 && r.start == 10)
+    Assert(try r.Read(mut d) == 0)
 }
 
 // Reader.Until's served case, each step with the count, the reader's start
@@ -819,19 +819,19 @@ test "Reader.Of's read entry copies the next bytes when called with bytes left" 
 test "Reader.Until keeps its counts and the reader's state in the served case and past it" (sys: &System) {
     var s := TrwSrc(next: 0, total: 40, chunk: 8)
     var ib: [8]u8 = [0; 8]
-    var r := (&TrwSrcPort).Reader(sys.io, mut s, mut ib[..])
+    var r := (&TrwSrcPort).Reader(sys.io, mut s, mut ib)
     var d: [20]u8 = [0; 20]
-    Assert(try r.Until(10, mut d[..]) == 11 && TrwFrom(d[0..11], 0))
+    Assert(try r.Until(10, mut d) == 11 && TrwFrom(d[0..11], 0))
     Assert(r.start == 3 && r.end == 8)
     Assert(try r.Until(200, mut d[0..2]) == 2 && TrwFrom(d[0..2], 11))
     Assert(r.start == 5 && r.end == 8)
     Assert(try r.Until(13, mut d[0..0]) == 0)
     Assert(r.start == 5 && r.end == 8)
-    Assert(try r.Until(15, mut d[..]) == 3 && TrwFrom(d[0..3], 13))
+    Assert(try r.Until(15, mut d) == 3 && TrwFrom(d[0..3], 13))
     Assert(r.start == 8 && r.end == 8)
-    Assert(try r.Until(200, mut d[..]) == 20 && TrwFrom(d[0..20], 16))
-    Assert(try r.Until(200, mut d[..]) == 4 && TrwFrom(d[0..4], 36))
-    Assert(try r.Until(200, mut d[..]) == 0)
+    Assert(try r.Until(200, mut d) == 20 && TrwFrom(d[0..20], 16))
+    Assert(try r.Until(200, mut d) == 4 && TrwFrom(d[0..4], 36))
+    Assert(try r.Until(200, mut d) == 0)
     Assert(s.next == 40)
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
@@ -840,15 +840,15 @@ test "Reader.Until keeps its counts and the reader's state in the served case an
     Assert(try o.Until(200, mut d[0..5]) == 5 && TrwFrom(d[0..5], 0))
     // The last 7 bytes, then the refill that ends the input, which sets
     // start and end to 0 before it asks the entry, as every refill does.
-    Assert(try o.Until(200, mut d[..]) == 7 && TrwFrom(d[0..7], 5))
+    Assert(try o.Until(200, mut d) == 7 && TrwFrom(d[0..7], 5))
     Assert(o.start == 0 && o.end == 0)
-    Assert(try o.Until(0x0A, mut d[..]) == 0)
-    Assert(try o.Until(3, mut d[..]) == 0)
+    Assert(try o.Until(0x0A, mut d) == 0)
+    Assert(try o.Until(3, mut d) == 0)
     var s0 := TrwSrc(next: 0, total: 40, chunk: 8)
     var empty: [0]u8 = []
-    var r0 := (&TrwSrcPort).Reader(sys.io, mut s0, mut empty[..])
-    Assert(try r0.Until(0x0A, mut d[..]) == 11 && TrwFrom(d[0..11], 0))
-    Assert(try r0.Until(15, mut d[..]) == 5 && TrwFrom(d[0..5], 11))
+    var r0 := (&TrwSrcPort).Reader(sys.io, mut s0, mut empty)
+    Assert(try r0.Until(0x0A, mut d) == 11 && TrwFrom(d[0..11], 0))
+    Assert(try r0.Until(15, mut d) == 5 && TrwFrom(d[0..5], 11))
     Assert(try r0.Until(200, mut d[0..3]) == 3 && TrwFrom(d[0..3], 16))
     Assert(r0.start == 0 && r0.end == 0)
     Assert(s0.next == 19)
@@ -1038,7 +1038,7 @@ TrwUsCalls(h0: u64, r: mut Reader, delim: u8, sched: int, ported: bool): u64 {
 // inline buffer of cap bytes.
 TrwUsRow(io: Io, text: int, kind: int, cap: int): u64 {
     var delims: [72]u8 = [0; 72]
-    m := TrwUsDelims(text, mut delims[..])
+    m := TrwUsDelims(text, mut delims)
     var h: u64 = 14695981039346656037
     for j in 0..m {
         for sched in 0..5 {
@@ -1061,7 +1061,7 @@ TrwUsOfRow(text: int, variant: int): u64 {
         bytes[p] = TrwUsByte(text, p)
     }
     var delims: [72]u8 = [0; 72]
-    m := TrwUsDelims(text, mut delims[..])
+    m := TrwUsDelims(text, mut delims)
     var h: u64 = 14695981039346656037
     for j in 0..m {
         for sched in 0..5 {
@@ -1071,7 +1071,7 @@ TrwUsOfRow(text: int, variant: int): u64 {
                 _ = r.Read(mut skip[0..5]) else { -1 }
             }
             if variant == 3 {
-                _ = r.ReadAll(mut skip[..]) else { -1 }
+                _ = r.ReadAll(mut skip) else { -1 }
             }
             h = TrwUsCalls(h, mut r, delims[j], sched, false)
         }

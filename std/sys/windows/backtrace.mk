@@ -62,7 +62,7 @@ export UnwindFrames(pcs: mut []uint): int {
     }
     var n := 0
     unsafe "c is buf's 16-aligned CONTEXT; the walk reads only inside the thread's stack as the TEB records it" {
-        c := raw.FromAddr[u8]((raw.Addr(raw.DataMut(mut buf[..])) +% 15) & ~Trunc[uint](15))
+        c := raw.FromAddr[u8]((raw.Addr(raw.DataMut(mut buf)) +% 15) & ~Trunc[uint](15))
         raw.Write(raw.PtrCast[u8, uint](raw.Offset(c, ContextRip)), v_rip)
         raw.Write(raw.PtrCast[u8, uint](raw.Offset(c, ContextRsp)), v_rsp)
         raw.Write(raw.PtrCast[u8, uint](raw.Offset(c, ContextRbx)), v_rbx)

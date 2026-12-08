@@ -109,8 +109,8 @@ XWork(io: Io, k: int, bad: &raw.Atomic[u32], seen: &raw.Atomic[u64]) {
     for BenchNow() - t0 < 3_000_000 {
     }
     unsafe "x and y are this frame's; memcmp reads 16 bytes of each" {
-        xa := raw.Addr(raw.Data(x[..]))
-        ya := raw.Addr(raw.Data(y[..]))
+        xa := raw.Addr(raw.Data(&x))
+        ya := raw.Addr(raw.Data(&y))
         for j in 0..40 {
             var i := 0
             match j % 3 {
@@ -150,7 +150,7 @@ test "RT-F21-ExternEveryCarrier extern calls from 64 tasks run through the syste
     // The body's own call: carrier 0's system stack, or the one it is on.
     var x: [16]u8 = [0; 16]
     unsafe "x is 16 bytes in this frame, live across the call" {
-        xa := raw.Addr(raw.Data(x[..]))
+        xa := raw.Addr(raw.Data(&x))
         Assert(XCall(ExternOf(), xa, xa, 0) >= 0)
     }
     var want: u32 = 1

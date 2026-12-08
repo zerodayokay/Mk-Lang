@@ -379,7 +379,7 @@ export Brotli(a: &Arena, data: []u8, limit: int): Error![]u8 from a {
         if n == out.Len() {
             if n == lim {
                 var probe: [1]u8 = [0]
-                got := try BReadSlice(mut dec, mut r, mut probe[..])
+                got := try BReadSlice(mut dec, mut r, mut probe)
                 if got > 0 {
                     fail TooLarge
                 }

@@ -97,7 +97,7 @@ export Watch(a: &Arena, io: Io, path: str, opts: WatchOptions): Error!Watcher {
 export Watcher.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!WatchEvent from a {
     var small: [WatchSmallBufBytes]u8 = [0; WatchSmallBufBytes]
     var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
-    r := rt.WatchNext(io, self.h, mut small[..], mut w)
+    r := rt.WatchNext(io, self.h, mut small, mut w)
     n := try Check(r)
     if w.b == WatchStatusReady {
         if n < 0 || n > i64(WatchSmallBufBytes) {

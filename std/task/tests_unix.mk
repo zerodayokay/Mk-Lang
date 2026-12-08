@@ -59,7 +59,7 @@ UxEcho(io: Io, l: uint, done: &raw.Atomic[u64], ph: &raw.Atomic[u64], k: int) {
     var buf: [256]u8 = [0; 256]
     for {
         UxPhase(ph, k, 2)
-        hr := UxRecvAll(io, s, mut hdr[..])
+        hr := UxRecvAll(io, s, mut hdr)
         if hr.err != core.SysErr.None || hr.value <= 0 {
             UxPhase(ph, k, 6)
             rt.Abandon(s)
@@ -177,7 +177,7 @@ UxClient(io: Io, path: []u8, rounds: int, seed: u64, ok: &raw.Atomic[u32], bad: 
         }
     }
     var end: [1]u8 = [0]
-    if !NSendAll(io, c, end[..]) {
+    if !NSendAll(io, c, &end) {
         UxFail(bad, 2, core.IoResult(value: 0, err: core.SysErr.Other, os: 0))
         rt.Abandon(c)
         return
@@ -251,8 +251,8 @@ test "RT8-Unix-Refused bad paths, a cancelled scope, a path in use, nothing list
     Assert(rt.UnixListen(io, nul[0..3], 0).err == core.SysErr.InvalidAddress)
     Assert(rt.UnixDial(io, nul[0..3]).err == core.SysErr.InvalidAddress)
     var long: [108]u8 = [97; 108]
-    Assert(rt.UnixListen(io, long[..], 0).err == core.SysErr.InvalidAddress)
-    Assert(rt.UnixDial(io, long[..]).err == core.SysErr.InvalidAddress)
+    Assert(rt.UnixListen(io, &long, 0).err == core.SysErr.InvalidAddress)
+    Assert(rt.UnixDial(io, &long).err == core.SysErr.InvalidAddress)
     // Nothing at the path: refused (Linux: the path does not exist).
     d := rt.UnixDial(io, name.AsBytes())
     Assert(d.err == core.SysErr.Refused || d.err == core.SysErr.NotFound)
@@ -278,8 +278,8 @@ test "RT8-Unix-Refused bad paths, a cancelled scope, a path in use, nothing list
     ah := Trunc[uint](a.value)
     var out: [16]u8 = [0; 16]
     var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
-    Assert(rt.SockAddress(io, ch, true, mut out[..], mut w).err == core.SysErr.Unsupported)
-    Assert(rt.SockAddress(io, lh, false, mut out[..], mut w).err == core.SysErr.Unsupported)
+    Assert(rt.SockAddress(io, ch, true, mut out, mut w).err == core.SysErr.Unsupported)
+    Assert(rt.SockAddress(io, lh, false, mut out, mut w).err == core.SysErr.Unsupported)
     Assert(rt.SockOption(io, ch, core.IoSockNoDelay, 1, 0).err == core.SysErr.Unsupported)
     Assert(rt.SockOption(io, ch, core.IoSockKeepAlive, 1, 30).err == core.SysErr.Unsupported)
     Assert(rt.SockOption(io, ch, core.IoSockSendBuffer, 65536, 0).err == core.SysErr.None)
@@ -287,8 +287,8 @@ test "RT8-Unix-Refused bad paths, a cancelled scope, a path in use, nothing list
     Assert(NativeSend(io, ch, "unix".AsBytes()).value == 4)
     Assert(rt.SockShutdown(io, ch, 1).err == core.SysErr.None)
     var b: [8]u8 = [0; 8]
-    Assert(NativeRecv(io, ah, mut b[..]).value == 4 && b[0] == 117)
-    Assert(NativeRecv(io, ah, mut b[..]).value == 0)
+    Assert(NativeRecv(io, ah, mut b).value == 4 && b[0] == 117)
+    Assert(NativeRecv(io, ah, mut b).value == 0)
     Assert(rt.CloseRuntimeHandle(ah).err == core.SysErr.None)
     Assert(rt.CloseRuntimeHandle(ch).err == core.SysErr.None)
     Assert(rt.CloseRuntimeHandle(lh).err == core.SysErr.None)

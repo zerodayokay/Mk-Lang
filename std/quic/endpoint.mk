@@ -162,7 +162,7 @@ linear struct EndpointShared {
 EndpointShared.Free(self, h: &Heap) {
     EndpointShared(h: _, nc: _, sock, static_key: sk, tls_cfg, notifies: _, accept_notify: _, st) := self
     var static_key := sk
-    crypto.Wipe(mut static_key[..])
+    crypto.Wipe(mut static_key)
     tls_cfg.Free(h.Alloc())
     sock.Close()
     st.Into().Free(h)
@@ -487,8 +487,8 @@ BuildInvalidTokenClose(client_dcid: &Cid, client_scid: &Cid, out: mut []u8, now:
     defer keys.Wipe()
     scid := Cid(b: [0; MaxCidLen], n: 0)
     var plain: [64]u8 = [0; 64]
-    wn := WriteConnectionClose(mut plain[..], ErrInvalidToken, 0, b"", false) else { return 0 }
-    plen := PadPlain(mut plain[..], wn, 1, 0)
+    wn := WriteConnectionClose(mut plain, ErrInvalidToken, 0, b"", false) else { return 0 }
+    plen := PadPlain(mut plain, wn, 1, 0)
     hdr := WriteLongHeader(out, PktInitial, client_scid, &scid, b"", plen + 16, 0, 1) else { return 0 }
     return keys.SealPacket(Space.Initial, 0, hdr.header_len, hdr.pn_offset, 1, plain[0..plen], out, now, time.Millis(999)) else { 0 }
 }
@@ -520,7 +520,7 @@ EndpointShared.DispatchLocked(&self, nc: Io, now: time.Instant, parsed: &Parsed,
         .UnknownVersion(hdr) {
             if dgram.Len() >= MinInitialDatagramLen {
                 vers: [1]u32 = [Version1]
-                reply_len = WriteVersionNeg(reply_buf, 0x40, hdr.scid, hdr.dcid, vers[..])
+                reply_len = WriteVersionNeg(reply_buf, 0x40, hdr.scid, hdr.dcid, &vers)
                 if reply_len > dgram.Len() {
                     reply_len = 0
                 }
@@ -598,7 +598,7 @@ EndpointShared.DispatchLocked(&self, nc: Io, now: time.Instant, parsed: &Parsed,
                         if new_scid.n == LocalCidLen && !CidEqual(&new_scid, &hdr.dcid) {
                             var tok_buf: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
                             now_ns := InstantNanos(now)
-                            tlen := MakeRetryToken(nc, &s.retry_key, &from, &hdr.dcid, now_ns, mut tok_buf[..])
+                            tlen := MakeRetryToken(nc, &s.retry_key, &from, &hdr.dcid, now_ns, mut tok_buf)
                             if tlen > 0 {
                                 reply_len = WriteRetryPacket(reply_buf, &hdr.scid, &new_scid, tok_buf[0..tlen], &hdr.dcid)
                             }
@@ -620,7 +620,7 @@ EndpointShared.DispatchDatagram(&self, io: Io, dgram: []u8, from: net.Addr) {
     parsed := ParsePacket(dgram, LocalCidLen) else { return }
 
     var reply_buf: [MaxSendDatagram]u8 = [0; MaxSendDatagram]
-    res := self.DispatchLocked(nc, now, &parsed, dgram, from, mut reply_buf[..])
+    res := self.DispatchLocked(nc, now, &parsed, dgram, from, mut reply_buf)
     (reply_len, wake_slot, wake_slots_n, expired) := res
     self.AbandonExpired(nc, now, expired)
     if wake_slot >= 0 {
@@ -647,16 +647,16 @@ Endpoint.Listen(h: &Heap, io: Io, cfg: &Config, addr: str, alpn: str): net.Error
     // A failed draw leaves its buffer all zeros: a zero static key would make
     // every stateless-reset token forgeable, so Listen fails instead.
     var static_key: [32]u8 = [0; 32]
-    crypto.Random(nc, mut static_key[..]) else {
+    crypto.Random(nc, mut static_key) else {
         udp.Close()
         fail Canceled
     }
     var rng_b: [8]u8 = [0; 8]
-    crypto.Random(nc, mut rng_b[..]) else {
+    crypto.Random(nc, mut rng_b) else {
         udp.Close()
         fail Canceled
     }
-    seed := (Cast[u64](ReadBe32(rng_b[..], 0)) << 32) | Cast[u64](ReadBe32(rng_b[..], 4))
+    seed := (Cast[u64](ReadBe32(&rng_b, 0)) << 32) | Cast[u64](ReadBe32(&rng_b, 4))
     var rk := RetryTokenKey.New(nc) else {
         udp.Close()
         fail Canceled
@@ -720,7 +720,7 @@ Endpoint.EpRun(&self, io: Io): net.Error!void {
     ep_ref := self.core.Ref()
     var rx_buf: [PoolSlotBytes]u8 = [0; PoolSlotBytes]
     for {
-        got := ep_ref.sock.Recv(io, mut rx_buf[..]) else e {
+        got := ep_ref.sock.Recv(io, mut rx_buf) else e {
             fail e
         }
         DispatchWithEp(&self.core, io, rx_buf[0..got.n], got.peer)
@@ -839,7 +839,7 @@ AdmitInitialLocked(
         if new_scid.n == LocalCidLen && !CidEqual(&new_scid, &hdr.dcid) {
             var tok_buf: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
             now_ns := InstantNanos(now)
-            tlen := MakeRetryToken(nc, &s.retry_key, &from, &hdr.dcid, now_ns, mut tok_buf[..])
+            tlen := MakeRetryToken(nc, &s.retry_key, &from, &hdr.dcid, now_ns, mut tok_buf)
             if tlen > 0 {
                 out.reply_len = WriteRetryPacket(reply_buf, &hdr.scid, &new_scid, tok_buf[0..tlen], &hdr.dcid)
             }
@@ -951,7 +951,7 @@ DispatchWithEp(ep_box: &EpBox[EndpointShared], io: Io, dgram: []u8, from: net.Ad
             }
             SweepClosingLocked(s, a, now)
             expired := PopExpiredAcceptLocked(s, now)
-            res := AdmitInitialLocked(s, ep_box, nc, now, &hdr, dgram, from, mut reply_buf[..])
+            res := AdmitInitialLocked(s, ep_box, nc, now, &hdr, dgram, from, mut reply_buf)
             g.Unlock()
             (out, orphan) := res
             AbandonUncounted(h, orphan)

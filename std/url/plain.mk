@@ -104,7 +104,7 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
         }
         var text: [48]u8 = [0; 48]
         hv := HostValue.Ipv4(addr: v)
-        k := IpText(&hv, mut text[..])
+        k := IpText(&hv, mut text)
         if !Same(text[0..k], host) {
             return none
         }

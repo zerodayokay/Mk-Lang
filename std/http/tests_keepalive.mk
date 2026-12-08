@@ -219,7 +219,7 @@ HxDrain(io: Io, port: str): int {
     if CtSend(io, &c, HxReq) {
         var b: [256]u8 = [0; 256]
         for {
-            k := c.Read(io, mut b[..]) else {
+            k := c.Read(io, mut b) else {
                 break
             }
             if k == 0 {
@@ -262,7 +262,7 @@ test "a chunked body costs one port write per 16 KiB chunk, not three, through a
     res.Body(body[..]).Must()
     c := HxCount(calls: raw.Atomic[u32].New(0))
     var wb: [4096]u8 = [0; 4096]
-    var w := (&HxCounts).Writer(sys.io, &c, mut wb[..])
+    var w := (&HxCounts).Writer(sys.io, &c, mut wb)
     res.FlushTo(sys.io, mut w).Must()
     res.SendRest(mut w).Must()
     // The head and the first chunk's start (one buffer handed over), the

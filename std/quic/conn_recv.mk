@@ -153,7 +153,7 @@ ProcessPostHandshakeCrypto(e: mut Engine): Error!void {
     a := e.h.Alloc()
     var tmp: [2048]u8 = [0; 2048]
     for {
-        n := e.crypto.Read(Space.App, mut tmp[..])
+        n := e.crypto.Read(Space.App, mut tmp)
         if n == 0 {
             break
         }
@@ -210,7 +210,7 @@ ApplyFrames(
     if space != Space.App {
         var vit := FrameIter.New(payload, !e.is_server)
         for {
-            f := try vit.Next(mut ranges[..])
+            f := try vit.Next(mut ranges)
             match f {
                 none { break }
                 some(frame) {
@@ -233,7 +233,7 @@ ApplyFrames(
     }
 
     for {
-        f := try it.Next(mut ranges[..])
+        f := try it.Next(mut ranges)
         frame := f else {
             break
         }
@@ -431,7 +431,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
             }
         } else {
             var empty: [0]SentFrame = []
-            _ = e.rec.OnDatagramReceived(now, mut empty[..])
+            _ = e.rec.OnDatagramReceived(now, mut empty)
         }
     }
     if e.close.phase == ClosePhase.Draining {
@@ -550,7 +550,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                 pn_off := hdr.pn_offset
                 hdr_dcid := hdr.dcid
                 hdr_scid := hdr.scid
-                opened := e.keys.OpenLong(space, mut dgram[pos..pos + pkt_len], pn_off, largest_rx, mut plain[..]) else err_open {
+                opened := e.keys.OpenLong(space, mut dgram[pos..pos + pkt_len], pn_off, largest_rx, mut plain) else err_open {
                     code := match err_open {
                         TransportError(code: c, frame: _) { c }
                         _ { ErrProtocolViolation }
@@ -624,7 +624,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                 }
                 largest_rx := e.acks.Largest(Space.App) else { -1 }
                 next_w_pn := e.rec.PeekPn(Space.App)
-                opened := e.keys.OpenShort(mut dgram[pos..], &hdr, largest_rx, next_w_pn, now, e.rec.Pto(), mut plain[..]) else err_open {
+                opened := e.keys.OpenShort(mut dgram[pos..], &hdr, largest_rx, next_w_pn, now, e.rec.Pto(), mut plain) else err_open {
                     code := match err_open {
                         TransportError(code: c, frame: _) { c }
                         _ { ErrProtocolViolation }

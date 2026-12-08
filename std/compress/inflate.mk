@@ -241,7 +241,7 @@ Dynamic(d: mut Dec, src: []u8): int {
         pl[po[i]] = Trunc[u8](Take(mut d.c, 3))
     }
     var pt: [128]u32 = [0; 128]
-    if !Build(mut pt[..], pl[..], PreBits, WPre) {
+    if !Build(mut pt, &pl, PreBits, WPre) {
         d.c.eoff = (p0 + 14) >> 3
         return SBad
     }
@@ -299,11 +299,11 @@ Dynamic(d: mut Dec, src: []u8): int {
             i += 1
         }
     }
-    if !Build(mut d.lit[..], lens[0..nlit], LitBits, WLit) {
+    if !Build(mut d.lit, lens[0..nlit], LitBits, WLit) {
         d.c.eoff = p0 >> 3
         return SBad
     }
-    if !Build(mut d.dist[..], lens[nlit..total], DistBits, WDist) {
+    if !Build(mut d.dist, lens[nlit..total], DistBits, WDist) {
         d.c.eoff = p0 >> 3
         return SBad
     }

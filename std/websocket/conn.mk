@@ -249,7 +249,7 @@ State.Finish(&self, io: Io, conn: &net.Conn, code: u16) {
     q := io.NoCancel()
     if code != 0 && self.wl.TryAcquire(1) {
         var body: [2]u8 = [Trunc[u8](code >> 8), Trunc[u8](code)]
-        self.WriteWithin(conn, q, OpClose, body[..]) else {}
+        self.WriteWithin(conn, q, OpClose, &body) else {}
         self.wl.Release(1)
     }
     conn.Shutdown(q, net.Shutdown.Both) else {}
@@ -310,7 +310,7 @@ WriteLocked(w: mut WriteHalf, client: bool, conn: &net.Conn, io: Io, op: u8, dat
 WriteBytes(w: mut WriteHalf, client: bool, conn: &net.Conn, io: Io, op: u8, data: []u8): net.Error!void {
     n := data.Len()
     if !client {
-        hn := PutHead(mut w.buf[..], op, n, false, [0; 4])
+        hn := PutHead(mut w.buf, op, n, false, [0; 4])
         if n <= WriteChunk {
             (mut w.buf[hn..hn + n]).CopyFrom(data)
             try conn.WriteAll(io, w.buf[0..hn + n])
@@ -323,14 +323,14 @@ WriteBytes(w: mut WriteHalf, client: bool, conn: &net.Conn, io: Io, op: u8, data
     if w.used == KeyPool {
         // The keys come from the OS's random source (5.3: unpredictable);
         // masked, so a cancel cannot leave the pool half filled.
-        io.NoCancel().Random(mut w.keys[..]) else {
+        io.NoCancel().Random(mut w.keys) else {
             fail Canceled
         }
         w.used = 0
     }
     key: [4]u8 = [w.keys[w.used], w.keys[w.used + 1], w.keys[w.used + 2], w.keys[w.used + 3]]
     w.used += 4
-    var off := PutHead(mut w.buf[..], op, n, true, key)
+    var off := PutHead(mut w.buf, op, n, true, key)
     var at := 0
     var phase := 0
     for {

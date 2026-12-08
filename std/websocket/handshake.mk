@@ -30,7 +30,7 @@ AcceptOf(key: []u8, out: mut [28]u8) {
     s.Bytes(key)
     s.Bytes(Guid.AsBytes())
     sum := s.Sum()
-    _ = encoding.Base64EncodeTo(mut out[..], sum[..], encoding.Base64)
+    _ = encoding.Base64EncodeTo(out, &sum, encoding.Base64)
 }
 
 // KeyOk reports whether a Sec-WebSocket-Key value is 16 bytes in base64
@@ -40,7 +40,7 @@ KeyOk(key: str): bool {
         return false
     }
     var raw: [18]u8 = [0; 18]
-    n := encoding.Base64DecodeTo(mut raw[..], key, encoding.Base64) else {
+    n := encoding.Base64DecodeTo(mut raw, key, encoding.Base64) else {
         return false
     }
     return n == 16

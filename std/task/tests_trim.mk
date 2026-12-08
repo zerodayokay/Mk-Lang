@@ -17,7 +17,7 @@ const TrimFrame: int = 65_536
 // optimization drops the frame), then parks on gate until it is not 0.
 TrimTouch(io: Io, gate: &raw.Atomic[u32], arrived: &raw.Atomic[u32], sum: &raw.Atomic[u32]) {
     var buf: [65536]u8 = [0; 65536]
-    _ = NativeRandom(io, mut buf[..])
+    _ = NativeRandom(io, mut buf)
     _ = arrived.Add(1)
     for gate.Load() == 0 {
         unsafe "gate outlives every task of the scope" {

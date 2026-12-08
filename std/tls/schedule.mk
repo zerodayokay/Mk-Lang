@@ -83,7 +83,7 @@ Secret.Bytes(&self): []u8 from self {
 
 // Secret.Wipe clears the secret with crypto.Wipe's kept stores.
 Secret.Wipe(mut self) {
-    crypto.Wipe(mut self.b[..])
+    crypto.Wipe(mut self.b)
 }
 
 // Mac is HMAC under the suite hash h (h is SHA-256 or SHA-384): out gets
@@ -92,13 +92,13 @@ Mac(h: crypto.HashKind, key: []u8, data: []u8, out: mut []u8) {
     match h {
         .Sha384 {
             var t := crypto.Hmac384(key, data)
-            (mut out[0..48]).CopyFrom(t[..])
-            crypto.Wipe(mut t[..])
+            (mut out[0..48]).CopyFrom(&t)
+            crypto.Wipe(mut t)
         }
         _ {
             var t := crypto.Hmac256(key, data)
-            (mut out[0..32]).CopyFrom(t[..])
-            crypto.Wipe(mut t[..])
+            (mut out[0..32]).CopyFrom(&t)
+            crypto.Wipe(mut t)
         }
     }
 }
@@ -107,7 +107,7 @@ Mac(h: crypto.HashKind, key: []u8, data: []u8, out: mut []u8) {
 // the salt as its key. An empty salt keys HMAC as HashLen zero bytes do.
 Extract(h: crypto.HashKind, salt: []u8, ikm: []u8): Secret {
     var s := Secret(kind: h, b: [0; 48])
-    Mac(h, salt, ikm, mut s.b[..])
+    Mac(h, salt, ikm, mut s.b)
     return s
 }
 
@@ -139,11 +139,11 @@ EmptyHash(h: crypto.HashKind, out: mut []u8) {
     match h {
         .Sha384 {
             d := hash.Sha384(b"")
-            (mut out[0..48]).CopyFrom(d[..])
+            (mut out[0..48]).CopyFrom(&d)
         }
         _ {
             d := hash.Sha256(b"")
-            (mut out[0..32]).CopyFrom(d[..])
+            (mut out[0..32]).CopyFrom(&d)
         }
     }
 }
@@ -188,7 +188,7 @@ ResumptionPsk(res: &Secret, nonce: []u8): Secret {
 // over the hash of the truncated ClientHello. out is HashLen bytes.
 BinderValue(early: &Secret, hash: []u8, out: mut []u8) {
     var empty: [48]u8 = [0; 48]
-    EmptyHash(early.kind, mut empty[..])
+    EmptyHash(early.kind, mut empty)
     var key := DeriveSecret(early, "res binder", empty[0..HashLen(early.kind)])
     FinishedValue(&key, hash, out)
     key.Wipe()
@@ -198,7 +198,7 @@ BinderValue(early: &Secret, hash: []u8, out: mut []u8) {
 // secret: HKDF-Extract(Derive-Secret(early, "derived", ""), shared).
 Schedule.DeriveHandshake(mut self, shared: []u8) {
     var empty: [48]u8 = [0; 48]
-    EmptyHash(self.kind, mut empty[..])
+    EmptyHash(self.kind, mut empty)
     n := HashLen(self.kind)
     var salt := DeriveSecret(&self.early, "derived", empty[0..n])
     self.handshake = Extract(self.kind, salt.Bytes(), shared)
@@ -209,7 +209,7 @@ Schedule.DeriveHandshake(mut self, shared: []u8) {
 // handshake, "derived", ""), 0).
 Schedule.DeriveMaster(mut self) {
     var empty: [48]u8 = [0; 48]
-    EmptyHash(self.kind, mut empty[..])
+    EmptyHash(self.kind, mut empty)
     n := HashLen(self.kind)
     var salt := DeriveSecret(&self.handshake, "derived", empty[0..n])
     zero: [48]u8 = [0; 48]
@@ -237,14 +237,14 @@ struct TrafficKey {
 TrafficKeyOf(s: Suite, t: &Secret): TrafficKey {
     var k := TrafficKey(suite: s, key: [0; 32], iv: [0; 12])
     ExpandLabel(t, "key", b"", mut k.key[0..SuiteKeyLen(s)])
-    ExpandLabel(t, "iv", b"", mut k.iv[..])
+    ExpandLabel(t, "iv", b"", mut k.iv)
     return k
 }
 
 // TrafficKey.Wipe clears the key and the IV.
 TrafficKey.Wipe(mut self) {
-    crypto.Wipe(mut self.key[..])
-    crypto.Wipe(mut self.iv[..])
+    crypto.Wipe(mut self.key)
+    crypto.Wipe(mut self.iv)
 }
 
 // NextSecret is the next application traffic secret after a KeyUpdate
@@ -263,7 +263,7 @@ FinishedValue(base: &Secret, hash: []u8, out: mut []u8) {
     var key: [48]u8 = [0; 48]
     ExpandLabel(base, "finished", b"", mut key[0..n])
     Mac(base.kind, key[0..n], hash, mut out[0..n])
-    crypto.Wipe(mut key[..])
+    crypto.Wipe(mut key)
 }
 
 // Transcript is the running hash of the handshake messages (RFC 8446
@@ -305,11 +305,11 @@ Transcript.Sum(&self, h: crypto.HashKind, out: mut []u8) {
     match h {
         .Sha384 {
             d := self.s384.Sum()
-            (mut out[0..48]).CopyFrom(d[..])
+            (mut out[0..48]).CopyFrom(&d)
         }
         _ {
             d := self.s256.Sum()
-            (mut out[0..32]).CopyFrom(d[..])
+            (mut out[0..32]).CopyFrom(&d)
         }
     }
 }
@@ -320,12 +320,12 @@ Transcript.Sum(&self, h: crypto.HashKind, out: mut []u8) {
 // length of HashLen(h), then Hash(ClientHello1). The hash h is chosen.
 Transcript.Restart(mut self, h: crypto.HashKind) {
     var d: [48]u8 = [0; 48]
-    self.Sum(h, mut d[..])
+    self.Sum(h, mut d)
     n := HashLen(h)
     var t := Transcript.New()
     t.Choose(h)
     head: [4]u8 = [254, 0, 0, Trunc[u8](n)]
-    t.Add(head[..])
+    t.Add(&head)
     t.Add(d[0..n])
     *self = t
 }

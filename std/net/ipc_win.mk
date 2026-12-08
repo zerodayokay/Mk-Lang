@@ -365,11 +365,11 @@ PipeWriteSome(io: Io, h: uint, data: []u8, wrote: mut bool): Error!void {
 // set once any byte of the frame has left.
 FrameWrite(io: Io, h: uint, magic: u32, count: int, ws: []uint, data: []u8, wrote: mut bool): Error!void {
     var frame: [536]u8 = [0; 536]
-    PutU32LE(mut frame[..], 0, magic)
-    PutU32LE(mut frame[..], 4, Trunc[u32](count))
-    PutU64LE(mut frame[..], 8, Trunc[u64](data.Len()))
+    PutU32LE(mut frame, 0, magic)
+    PutU32LE(mut frame, 4, Trunc[u32](count))
+    PutU64LE(mut frame, 8, Trunc[u64](data.Len()))
     for i, w in ws {
-        PutU64LE(mut frame[..], 16 + i * 8, u64(w))
+        PutU64LE(mut frame, 16 + i * 8, u64(w))
     }
     try PipeWriteSome(io, h, frame[0..16 + ws.Len() * 8], wrote)
     try PipeWriteSome(io, h, data, wrote)
@@ -524,12 +524,12 @@ export WinPipe.RecvHandles(mut self, a: &Alloc, io: Io, buf: mut []u8, into: mut
         return try self.Read(io, buf)
     }
     var hdr: [16]u8 = [0; 16]
-    if !(try PipeReadExact(io, self.h, mut hdr[..])) {
+    if !(try PipeReadExact(io, self.h, mut hdr)) {
         return 0
     }
-    magic := GetU32LE(hdr[..], 0)
-    count := int(GetU32LE(hdr[..], 4))
-    data_len := Cast[i64](GetU64LE(hdr[..], 8))
+    magic := GetU32LE(&hdr, 0)
+    count := int(GetU32LE(&hdr, 4))
+    data_len := Cast[i64](GetU64LE(&hdr, 8))
     if (magic != IpcPullMagic && magic != IpcPushMagic) || count <= 0 || count > IpcMaxHandles || data_len <= 0 {
         fail Reset
     }
@@ -545,7 +545,7 @@ export WinPipe.RecvHandles(mut self, a: &Alloc, io: Io, buf: mut []u8, into: mut
     var got: [64]uint = [0; 64]
     if magic == IpcPushMagic {
         for i in 0..count {
-            got[i] = Trunc[uint](GetU64LE(raw_hs[..], i * 8))
+            got[i] = Trunc[uint](GetU64LE(&raw_hs, i * 8))
         }
     } else {
         if !self.peer_dup {
@@ -553,7 +553,7 @@ export WinPipe.RecvHandles(mut self, a: &Alloc, io: Io, buf: mut []u8, into: mut
         }
         // Claim the frame before touching any word: a token the sender won
         // back (or a word naming no token) leaves every word alone.
-        tword := Trunc[uint](GetU64LE(raw_hs[..], 0))
+        tword := Trunc[uint](GetU64LE(&raw_hs, 0))
         tc := sys.WinCopyRemoteHandle(self.peer, tword)
         if tc.err != core.SysErr.None {
             fail Reset
@@ -565,13 +565,13 @@ export WinPipe.RecvHandles(mut self, a: &Alloc, io: Io, buf: mut []u8, into: mut
         }
         sys.WinDropRemoteHandle(self.peer, tword)
         for i in 0..count {
-            r := sys.WinPullHandle(self.peer, Trunc[uint](GetU64LE(raw_hs[..], (i + 1) * 8)))
+            r := sys.WinPullHandle(self.peer, Trunc[uint](GetU64LE(&raw_hs, (i + 1) * 8)))
             if r.err != core.SysErr.None {
                 for j in 0..i {
                     sys.WinCloseHandle(got[j])
                 }
                 for j in i + 1..count {
-                    sys.WinDropRemoteHandle(self.peer, Trunc[uint](GetU64LE(raw_hs[..], (j + 1) * 8)))
+                    sys.WinDropRemoteHandle(self.peer, Trunc[uint](GetU64LE(&raw_hs, (j + 1) * 8)))
                 }
                 _ = try CheckSys(r)
             }

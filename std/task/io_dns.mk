@@ -482,7 +482,7 @@ DnsRecv(s: &Scope, io: Io, x: mut DnsXchg) {
     var m: [1232]u8 = [0; 1232]
     for x.done < x.need {
         var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
-        r := NativeRecvFrom(io, x.sock, mut m[..], mut from)
+        r := NativeRecvFrom(io, x.sock, mut m, mut from)
         if r.err != core.SysErr.None {
             return
         }
@@ -525,7 +525,7 @@ DnsUdp(io: Io, server: core.IoAddr, name: []u8, ns: i64, x: mut DnsXchg): bool {
     x.done = 0
     x.need = 0
     var rnd: [4]u8 = [0; 4]
-    _ = NativeRandom(io, mut rnd[..])
+    _ = NativeRandom(io, mut rnd)
     x.ids[0] = (u16(rnd[0]) << 8) | u16(rnd[1])
     x.ids[1] = x.ids[0] ^ 0x8000 ^ (u16(rnd[2]) & 0x7FFF)
     if x.ids[1] == x.ids[0] {
@@ -536,7 +536,7 @@ DnsUdp(io: Io, server: core.IoAddr, name: []u8, ns: i64, x: mut DnsXchg): bool {
     for k in 0..2 {
         if x.want[k] {
             qt := if k == 1 { TypeAAAA } else { TypeA }
-            n := DnsQuery(mut q[..], x.ids[k], name, qt)
+            n := DnsQuery(mut q, x.ids[k], name, qt)
             if n == 0 || NativeSendTo(io, x.sock, q[0..n], server).err != core.SysErr.None {
                 ok = false
             }
@@ -580,7 +580,7 @@ DnsTcp(io: Io, server: core.IoAddr, name: []u8, qtype: u16, ns: i64, r: mut DnsR
     var t := DnsTcpState(ok: false, len: 0)
     var q: [302]u8 = [0; 302]
     var rnd: [2]u8 = [0; 2]
-    _ = NativeRandom(io, mut rnd[..])
+    _ = NativeRandom(io, mut rnd)
     id := (u16(rnd[0]) << 8) | u16(rnd[1])
     n := DnsQuery(mut q[2..], id, name, qtype)
     if n > 0 {
@@ -592,7 +592,7 @@ DnsTcp(io: Io, server: core.IoAddr, name: []u8, qtype: u16, ns: i64, r: mut DnsR
         unsafe "buf holds DnsTcpBytes until the HeapFree below; ab is this frame's" {
             scope s := qi.Scope() {
                 s.go DnsTimer(&s, qi, ns)
-                s.go DnsTcpAsk(&s, qi, raw.Str(raw.Data(ab[..]), an), q[0..n + 2], raw.SliceMut(buf, DnsTcpBytes), mut t)
+                s.go DnsTcpAsk(&s, qi, raw.Str(raw.Data(&ab), an), q[0..n + 2], raw.SliceMut(buf, DnsTcpBytes), mut t)
             }
             EndRoot(on, inner)
             if t.ok {
@@ -851,12 +851,12 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
         }
         unsafe "the test's text lives for the test" {
             // Edge: conf_len's load above (the test stored conf_at first).
-            raw.Copy(raw.DataMut(mut text[..]), raw.FromAddr[u8](Trunc[uint](DnsTest.conf_at.Load())), tn)
+            raw.Copy(raw.DataMut(mut text), raw.FromAddr[u8](Trunc[uint](DnsTest.conf_at.Load())), tn)
         }
     } else {
         var op := sys.NewOp(sys.OpOpen, 0)
         unsafe "text is in this frame until OnPool returns" {
-            op.buf = raw.DataMut(mut text[..])
+            op.buf = raw.DataMut(mut text)
         }
         op.len = DnsConfBytes
         r := OnPool(io, JobReadConf, mut op)

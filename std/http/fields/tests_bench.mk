@@ -79,25 +79,25 @@ const L6: [3][]str = [
 
 test "bench: decode the C.4 requests (14 fields per run)" (sys: &System) {
     testing.BenchSys(sys, fn(s: &System, n: int) {
-        Assert(DecodeSeq(s, C4[..], DefaultTableBytes, n).Must() == 14 * n)
+        Assert(DecodeSeq(s, &C4, DefaultTableBytes, n).Must() == 14 * n)
     })
 }
 
 test "bench: decode the C.6 responses (14 fields per run)" (sys: &System) {
     testing.BenchSys(sys, fn(s: &System, n: int) {
-        Assert(DecodeSeq(s, C6[..], 256, n).Must() == 14 * n)
+        Assert(DecodeSeq(s, &C6, 256, n).Must() == 14 * n)
     })
 }
 
 test "bench: encode the C.4 requests (14 fields per run)" (sys: &System) {
     testing.BenchSys(sys, fn(s: &System, n: int) {
-        Assert(EncodeSeq(s, L4[..], DefaultTableBytes, true, n).Must() == 53 * n)
+        Assert(EncodeSeq(s, &L4, DefaultTableBytes, true, n).Must() == 53 * n)
     })
 }
 
 test "bench: encode the C.6 responses (14 fields per run)" (sys: &System) {
     testing.BenchSys(sys, fn(s: &System, n: int) {
-        Assert(EncodeSeq(s, L6[..], 256, true, n).Must() == 141 * n)
+        Assert(EncodeSeq(s, &L6, 256, true, n).Must() == 141 * n)
     })
 }
 

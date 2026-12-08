@@ -66,11 +66,11 @@ test "render pass redundancy removal and BarrierRef patching via stub" (sys: &Sy
     ps := try dev.NewShader(ShaderCode(spirv: ps_blob, dxil: "".AsBytes()), Stage.Fragment, "PsMain", "ps")
     defer ps.Close(mut dev)
     var no_groups: [0]&BindGroupLayout = []
-    pl := try dev.NewPipelineLayout(no_groups[..], 0, "empty")
+    pl := try dev.NewPipelineLayout(&no_groups, 0, "empty")
     defer pl.Close(mut dev)
     targets := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.targets = targets[..]
+    pd.targets = &targets
     pipe := try dev.NewRenderPipeline(sys.io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(mut dev)
 
@@ -86,7 +86,7 @@ test "render pass redundancy removal and BarrierRef patching via stub" (sys: &Sy
     var enc := try dev.Encoder("frame")
     onerr enc.Abandon()
     colors := [ColorAttachment(target: &view_, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
-    desc := PassDesc(colors: colors[..], depth: none, label: "p")
+    desc := PassDesc(colors: &colors, depth: none, label: "p")
     var pass := enc.RenderPass(&desc)
     pass.SetPipeline(&pipe)
     pass.SetPipeline(&pipe)                          // redundant

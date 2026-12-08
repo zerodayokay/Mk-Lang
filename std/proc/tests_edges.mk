@@ -165,7 +165,7 @@ test "72 Reads waiting on proc.Pipe ends at once, more than the blocking pool's 
             stat = SpStatOk(io, sys.args[0])
             var b: [1]u8 = [0]
             w.WriteAll(io, "x".AsBytes()) else {}
-            n := r.Read(io, mut b[..]) else { 0 }
+            n := r.Read(io, mut b) else { 0 }
             piped = n == 1 && b[0] == 120
             late = done.Load()
         }
@@ -187,7 +187,7 @@ test "a Linux child given Stdio.Pipe opens its stdin and stdout again by name (/
     io := sys.io
     var a: [3]str = ["/bin/sh", "-c", "cat /dev/stdin > /dev/stdout"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.stdin = Stdio.Pipe
     c.stdout = Stdio.Pipe
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
@@ -196,7 +196,7 @@ test "a Linux child given Stdio.Pipe opens its stdin and stdout again by name (/
     r := stdout.Must()
     var b: [64]u8 = [0; 64]
     var n := 0
-    SpDrain(io, &r, mut b[..], mut n)
+    SpDrain(io, &r, mut b, mut n)
     r.Close()
     Assert(SpCode(child.Wait(io).Must()) == 0 && SpText(b[0..n], "hi\n"))
 }
@@ -235,7 +235,7 @@ test "a detached Linux child that ends is reaped with no later Spawn or Detach, 
     io := sys.io
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "0", "0", "0"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
     SpCloseEnds(stdin, stdout, stderr)
     pid := child.Pid()
@@ -258,17 +258,17 @@ test "a relative program path with a separator is taken in Command.dir on both t
     rel := str.From(eb[j + 1..]) else { "" }
     var a: [3]str = [rel, sys.args[1], "cwd"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.stdout = Stdio.Pipe
     c.dir = some(dir)
     var b: [4096]u8 = [0; 4096]
-    var n := SpOut(sys, &c, mut b[..])
+    var n := SpOut(sys, &c, mut b)
     Assert(n > dir.Len() && SpFoldPrefix(b[0..n], dir))
     if SpWin() && eb.Len() > 3 && eb[1] == 58 {
         // Rooted with no drive (\dir\exe): on the drive of Command.dir.
         var rooted: [3]str = [str.From(eb[2..]) else { "" }, sys.args[1], "cwd"]
-        c.args = rooted[..]
-        n = SpOut(sys, &c, mut b[..])
+        c.args = &rooted
+        n = SpOut(sys, &c, mut b)
         Assert(n > dir.Len() && SpFoldPrefix(b[0..n], dir))
         // On dir's drive with no root (C:rel): in dir.
         var dr: [1024]u8 = [0; 1024]
@@ -276,8 +276,8 @@ test "a relative program path with a separator is taken in Command.dir on both t
         dr[1] = 58
         (mut dr[2..2 + rel.Len()]).CopyFrom(rel.AsBytes())
         var drel: [3]str = [str.From(dr[0..2 + rel.Len()]) else { "" }, sys.args[1], "cwd"]
-        c.args = drel[..]
-        n = SpOut(sys, &c, mut b[..])
+        c.args = &drel
+        n = SpOut(sys, &c, mut b)
         Assert(n > dir.Len() && SpFoldPrefix(b[0..n], dir))
     }
 }
@@ -285,13 +285,13 @@ test "a relative program path with a separator is taken in Command.dir on both t
 test "a NUL in args[0] is Os(0) on both targets, for a name searched in PATH and for a path" (sys: &System) {
     var c := DefaultCommand
     var one: [1]str = ["mk-proc-x\x00y"]
-    c.args = one[..]
+    c.args = &one
     Assert(SpIsOs(SpErr(sys, &c), 0))
     var two: [1]str = [if SpWin() { "whoami.exe\x00x" } else { "true\x00x" }]
-    c.args = two[..]
+    c.args = &two
     Assert(SpIsOs(SpErr(sys, &c), 0))
     var three: [1]str = [if SpWin() { "C:\\Windows\\System32\\whoami.exe\x00x" } else { "/bin/true\x00x" }]
-    c.args = three[..]
+    c.args = &three
     Assert(SpIsOs(SpErr(sys, &c), 0))
 }
 
@@ -303,13 +303,13 @@ test "a missing Command.dir, or one that names a file, is NotFound on both targe
     missing := if SpWin() { "C:\\mk-proc-no-such-dir-4f1c" } else { "/mk-proc-no-such-dir-4f1c" }
     var a: [3]str = [exe, sys.args[1], "cwd"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.dir = some(missing)
     Assert(PtSame(PtName(SpErr(sys, &c)), "NotFound"))
     c.dir = some(exe)
     Assert(PtSame(PtName(SpErr(sys, &c)), "NotFound"))
     var sh: [1]str = [if SpWin() { "cmd.exe" } else { "sh" }]
-    c.args = sh[..]
+    c.args = &sh
     c.dir = some(missing)
     Assert(PtSame(PtName(SpErr(sys, &c)), "NotFound"))
 }
@@ -341,7 +341,7 @@ test "Spawn in a scope cancelled at 0, 1, 50, 200 and 1000 us is Canceled with n
     }
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "0", "0", "0"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.stdin = Stdio.Pipe
     c.stdout = Stdio.Pipe
     c.stderr = Stdio.Pipe
@@ -405,14 +405,14 @@ test "a Read cut by deadlines of 0 to 6 ms while a task writes after 0 to 4 ms l
         var k := 0
         scope s := io.Scope() {
             s.go SpLateWrite(io, &w, i64(round % 5))
-            k = SpCutRead(io, &r, mut got[..], i64(round % 7))
+            k = SpCutRead(io, &r, mut got, i64(round % 7))
         }
         for k < 3 {
             n := r.Read(io, mut got[k..]).Must()
             Assert(n > 0)
             k += n
         }
-        Assert(SpText(got[..], "abc"))
+        Assert(SpText(&got, "abc"))
         w.Close()
         r.Close()
     }
@@ -426,7 +426,7 @@ test "Pty.WriteAll to a child that never reads ends by its deadline, Canceled, a
     p := Pty.Open(io, 80, 24).Must()
     var a: [3]str = [sys.args[0], sys.args[1], "sleep"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
     SpCloseEnds(stdin, stdout, stderr)
@@ -483,13 +483,13 @@ test "Pty.Read after its only child was waited for returns its output, then the 
     p := Pty.Open(io, 80, 24).Must()
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "5", "0", "0"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
     SpCloseEnds(stdin, stdout, stderr)
     Assert(SpCode(child.Wait(io).Must()) == 0)
     var b: [8192]u8 = [0; 8192]
-    (total, end) := SpPtyToEnd(io, &p, mut b[..], 10000)
+    (total, end) := SpPtyToEnd(io, &p, mut b, 10000)
     p.Close()
     // On Windows the end comes once the console's last child has been
     // waited for, as Linux's EIO does.
@@ -507,17 +507,17 @@ test "a descriptor a Linux process holds without close-on-exec does not reach th
     }
     var f: [3]str = [sys.args[0], sys.args[1], "fds"]
     var c := DefaultCommand
-    c.args = f[..]
+    c.args = &f
     c.stdout = Stdio.Pipe
     var b0: [64]u8 = [0; 64]
-    n0 := SpOut(sys, &c, mut b0[..])
+    n0 := SpOut(sys, &c, mut b0)
     base := PtInt(str.From(b0[0..n0 - 1]) else { "0" })
     // The shell opens fd 7 without close-on-exec, which std never does,
     // and execs this program in mode fdsvia, which holds it.
     var s: [5]str = ["/bin/sh", "-c", "exec 7</dev/null; exec \"$0\" \"$1\" fdsvia", sys.args[0], sys.args[1]]
-    c.args = s[..]
+    c.args = &s
     var b: [64]u8 = [0; 64]
-    n := SpOut(sys, &c, mut b[..])
+    n := SpOut(sys, &c, mut b)
     var nl := 0
     for nl < n && b[nl] != 10 {
         nl += 1
@@ -614,7 +614,7 @@ test "Child.Wait cut by deadlines of 0 to 6 ms, round after round, keeps the chi
     io := sys.io
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "0", "0", "7"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     var total := 0
     for _ in 0..10 {
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
@@ -656,11 +656,11 @@ SpPtyCutToEnd(io: Io, p: &Pty, buf: mut []u8): int {
 SpPtyPass(io: Io, p: &Pty, pass: int): int {
     var b: [256]u8 = [0; 256]
     if pass == 0 {
-        (total, end) := SpPtyToEnd(io, p, mut b[..], 10000)
+        (total, end) := SpPtyToEnd(io, p, mut b, 10000)
         Assert(end)
         return total
     }
-    return SpPtyCutToEnd(io, p, mut b[..])
+    return SpPtyCutToEnd(io, p, mut b)
 }
 
 test "Pty.Read cut by deadlines of 0 to 6 ms, round after round, loses no byte: the end comes, and on Linux the same child's output has the same length read with and without cuts (repeatable)" (sys: &System) {
@@ -673,7 +673,7 @@ test "Pty.Read cut by deadlines of 0 to 6 ms, round after round, loses no byte: 
     for pass in 0..2 {
         p := Pty.Open(io, 80, 24).Must()
         var c := DefaultCommand
-        c.args = a[..]
+        c.args = &a
         c.terminal = some(&p)
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(stdin, stdout, stderr)
@@ -745,7 +745,7 @@ test "two tasks' WriteAll of 1 MiB each to one PipeWriter never interleave, on a
     var a: [3]str = [sys.args[0], sys.args[1], "cat"]
     for _ in 0..3 {
         var c := DefaultCommand
-        c.args = a[..]
+        c.args = &a
         c.stdin = Stdio.Pipe
         c.stdout = Stdio.Pipe
         c.stderr = Stdio.Null
@@ -761,7 +761,7 @@ test "two tasks' WriteAll of 1 MiB each to one PipeWriter never interleave, on a
         }
         w.Close()
         var one: [1]u8 = [0]
-        Assert(r.Read(io, mut one[..]).Must() == 0)
+        Assert(r.Read(io, mut one).Must() == 0)
         r.Close()
         Assert(SpCode(child.Wait(io).Must()) == 0)
         Assert(bad.Load() == 0 && k == 2 * n && SpTwoRuns(got[..], n))
@@ -813,7 +813,7 @@ test "Child.Signal sends Interrupt as SIGINT and Hangup as SIGHUP, and a child e
     if SpWin() {
         var a: [3]str = [sys.args[0], sys.args[1], "sleep"]
         var c := DefaultCommand
-        c.args = a[..]
+        c.args = &a
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(stdin, stdout, stderr)
         for sig in [Signal.Interrupt, Signal.Hangup] {
@@ -838,7 +838,7 @@ test "Child.Signal sends Interrupt as SIGINT and Hangup as SIGHUP, and a child e
         for which in 0..2 {
             sig := if which == 0 { Signal.Interrupt } else { Signal.Hangup }
             var c := DefaultCommand
-            c.args = sh[..]
+            c.args = &sh
             c.stdin = Stdio.Null
             c.stdout = Stdio.Pipe
             c.group = group
@@ -846,12 +846,12 @@ test "Child.Signal sends Interrupt as SIGINT and Hangup as SIGHUP, and a child e
             SpCloseEnds(stdin, none, stderr)
             r := stdout.Must()
             var b: [256]u8 = [0; 256]
-            Assert(SpReadUntil(io, &r, mut b[..], "ready", 10000))
+            Assert(SpReadUntil(io, &r, mut b, "ready", 10000))
             child.Signal(sig).Must()
-            Assert(SpReadUntil(io, &r, mut b[..], if which == 0 { "got:INT" } else { "got:HUP" }, 10000))
+            Assert(SpReadUntil(io, &r, mut b, if which == 0 { "got:INT" } else { "got:HUP" }, 10000))
             r.Close()
             Assert(SpCode(SpWaitWithin(io, child, 10000)) == 0)
-            c.args = if which == 0 { selfint[..] } else { selfhup[..] }
+            c.args = if which == 0 { &selfint } else { &selfhup }
             c.stdout = Stdio.Null
             (child: k, stdin: ki, stdout: ko, stderr: ke) := Spawn(sys.arena, io, &c).Must()
             SpCloseEnds(ki, ko, ke)
@@ -882,7 +882,7 @@ test "WaitSignal cut by a deadline is Canceled with the scope expired, and the s
 SpX1Read(io: Io, p: &Pty, stop: &raw.Atomic[u32], errs: &raw.Atomic[u32], bad: &raw.Atomic[u32]) {
     var b: [4096]u8 = [0; 4096]
     for stop.Load() == 0 {
-        n := SpX1ReadOnce(io, p, mut b[..])
+        n := SpX1ReadOnce(io, p, mut b)
         if n < 0 {
             _ = errs.Add(1)
         }
@@ -934,10 +934,10 @@ SpX1Churn(io: Io, stop: &raw.Atomic[u32], bad: &raw.Atomic[u32]) {
     var b: [256]u8 = [0; 256]
     for stop.Load() == 0 {
         (r, w) := Pipe(io).Must()
-        w.WriteAll(io, mark[..]) else {}
+        w.WriteAll(io, &mark) else {}
         w.Close()
         var k := 0
-        SpDrain(io, &r, mut b[..], mut k)
+        SpDrain(io, &r, mut b, mut k)
         r.Close()
         for i in 0..k {
             if b[i] != 254 {
@@ -982,7 +982,7 @@ test "a Pty read and written by two tasks while a third Spawns on it, each child
         g.go SpX1Churn(io, &stop, &churn)
         for _ in 0..300 {
             var c := DefaultCommand
-            c.args = a[..]
+            c.args = &a
             c.terminal = some(&p)
             (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c) else {
                 _ = spawns.Add(1)
@@ -1009,7 +1009,7 @@ SpHold(io: Io, done: &raw.Atomic[u32]) {
     var b: [16]u8 = [0; 16]
     scope t := io.Scope() {
         t.CancelAfter(time.Seconds(3))
-        _ = r.Read(io, mut b[..]) else {}
+        _ = r.Read(io, mut b) else {}
     }
     _ = done.Add(1)
     r.Close()
@@ -1082,7 +1082,7 @@ test "with the blocking pool's 64 threads held by pool calls, Pty.Close returns 
     }
     var a: [6]str = [sys.args[0], sys.args[1], "gen", "0", "0", "0"]
     var c := DefaultCommand
-    c.args = a[..]
+    c.args = &a
     done := raw.Atomic[u32].New(0)
     var spawned := 0
     scope g := io.Scope() {
@@ -1135,7 +1135,7 @@ test "proc.Pipe holds a 32 KiB WriteAll with no reader waiting on Windows, and t
     scope d := io.Scope() {
         d.CancelAfter(time.Millis(2000))
         var ok := true
-        w.WriteAll(io, data[..]) else {
+        w.WriteAll(io, &data) else {
             ok = false
         }
         wrote = ok

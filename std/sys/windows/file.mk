@@ -217,7 +217,7 @@ PosIo(h: uint, p: *u8, n: u32, pos: i64, write: bool): (err: u32, count: u32) {
         var done: u32 = 0
         var ov := Overlapped(pos)
         ov[3] = u64(ev) | 1
-        ovp := raw.PtrCast[u64, u8](raw.DataMut(mut ov[..]))
+        ovp := raw.PtrCast[u64, u8](raw.DataMut(mut ov))
         var ok: i32 = 0
         if write {
             ok = WriteFile(h, p, n, raw.OfMut(mut done), ovp)
@@ -265,7 +265,7 @@ IsDir(w: *u16): bool {
 /// from 248 units on, in pages mapped for the call and given back.
 export OpenFile(path: str, mode: u32, async: bool): OsResult {
     var small: [1024]u16 = [0; 1024]
-    w := WidePath(path, mut small[..])
+    w := WidePath(path, mut small)
     if w.err != core.SysErr.None {
         return FailWith(w.err)
     }
@@ -368,7 +368,7 @@ export Close(h: uint): OsResult {
 export FileSize(h: uint): OsResult {
     var info: [3]u64 = [0; 3]
     unsafe "kernel32; info is a FILE_STANDARD_INFO (24 bytes): EndOfFile at 8, Directory at 21" {
-        b := raw.PtrCast[u64, u8](raw.DataMut(mut info[..]))
+        b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
         if GetFileInformationByHandleEx(h, 1, b, 24) == 0 {
             return LastError()
         }
@@ -420,7 +420,7 @@ export Truncate(h: uint, size: i64): OsResult {
 export FileId(h: uint, out: mut [2]u64): OsResult {
     var info: [7]u64 = [0; 7]
     unsafe "kernel32; info holds a BY_HANDLE_FILE_INFORMATION (52 of its 56 bytes)" {
-        b := raw.PtrCast[u64, u8](raw.DataMut(mut info[..]))
+        b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
         if GetFileInformationByHandle(h, b) == 0 {
             return LastError()
         }
@@ -476,7 +476,7 @@ export LockRange(h: uint, off: i64, n: i64, exclusive: bool, wait: bool): OsResu
     l := LockLen(n)
     var ov := Overlapped(off)
     unsafe "kernel32; ov is an OVERLAPPED whose offset is off" {
-        if LockFileEx(h, flags, 0, l.low, l.high, raw.PtrCast[u64, u8](raw.DataMut(mut ov[..]))) == 0 {
+        if LockFileEx(h, flags, 0, l.low, l.high, raw.PtrCast[u64, u8](raw.DataMut(mut ov))) == 0 {
             e := GetLastError()
             return if e == 33 { Ok(0) } else { Fail(e) }
         }
@@ -496,7 +496,7 @@ export UnlockRange(h: uint, off: i64, n: i64): OsResult {
     l := LockLen(n)
     var ov := Overlapped(off)
     unsafe "kernel32; ov is an OVERLAPPED whose offset is off" {
-        if UnlockFileEx(h, 0, l.low, l.high, raw.PtrCast[u64, u8](raw.DataMut(mut ov[..]))) == 0 {
+        if UnlockFileEx(h, 0, l.low, l.high, raw.PtrCast[u64, u8](raw.DataMut(mut ov))) == 0 {
             return LastError()
         }
     }
@@ -515,11 +515,11 @@ export UnlockRange(h: uint, off: i64, n: i64): OsResult {
 export Rename(src: str, dst: str): OsResult {
     var sa: [1024]u16 = [0; 1024]
     var sb: [1024]u16 = [0; 1024]
-    a := WidePath(src, mut sa[..])
+    a := WidePath(src, mut sa)
     if a.err != core.SysErr.None {
         return FailWith(a.err)
     }
-    b := WidePath(dst, mut sb[..])
+    b := WidePath(dst, mut sb)
     if b.err != core.SysErr.None {
         FreePath(a)
         return FailWith(b.err)
@@ -547,7 +547,7 @@ RenamePaths(a: *u16, b: *u16): OsResult {
     var mbytes := 0
     unsafe "kernel32; info holds size bytes: the stack buffer, or pages mapped here" {
         if size <= 520 * 8 {
-            info = raw.PtrCast[u64, u8](raw.DataMut(mut stack[..]))
+            info = raw.PtrCast[u64, u8](raw.DataMut(mut stack))
         } else {
             mbytes = PageRound(size)
             map = Reserve(mbytes, 4096)
@@ -601,7 +601,7 @@ RenameFail(e: u32, b: *u16): OsResult {
 /// from 248 units on, in pages mapped for the call and given back.
 export Remove(p: str): OsResult {
     var small: [1024]u16 = [0; 1024]
-    w := WidePath(p, mut small[..])
+    w := WidePath(p, mut small)
     if w.err != core.SysErr.None {
         return FailWith(w.err)
     }
@@ -830,7 +830,7 @@ FreePath(w: WPath) {
 IsDirHandle(h: uint): bool {
     var info: [5]u64 = [0; 5]
     unsafe "kernel32; info is a FILE_BASIC_INFO (40 bytes)" {
-        b := raw.PtrCast[u64, u8](raw.DataMut(mut info[..]))
+        b := raw.PtrCast[u64, u8](raw.DataMut(mut info))
         if GetFileInformationByHandleEx(h, 0, b, 40) == 0 {
             return false
         }
@@ -952,7 +952,7 @@ ConsoleReadLocked(h: uint, buf: mut []u8): OsResult {
         // Cleared first, so a 0-unit success is judged by this call's own
         // error, not a stale one.
         SetLastError(0)
-        if ReadConsoleW(h, raw.Offset(raw.DataMut(mut units[..]), start), Trunc[u32](want), raw.OfMut(mut got),
+        if ReadConsoleW(h, raw.Offset(raw.DataMut(mut units), start), Trunc[u32](want), raw.OfMut(mut got),
             raw.Null[u8]()) == 0 {
             return Fail(GetLastError())
         }
@@ -970,7 +970,7 @@ ConsoleReadLocked(h: uint, buf: mut []u8): OsResult {
         var more: u32 = 0
         unsafe "kernel32; units[1] is free" {
             SetLastError(0)
-            ok := ReadConsoleW(h, raw.Offset(raw.DataMut(mut units[..]), 1), 1, raw.OfMut(mut more), raw.Null[u8]())
+            ok := ReadConsoleW(h, raw.Offset(raw.DataMut(mut units), 1), 1, raw.OfMut(mut more), raw.Null[u8]())
             if ok == 0 || (more == 0 && GetLastError() == 995) {
                 e := GetLastError()
                 // Edge: none; under ConIn.lock (ConInState).
@@ -993,12 +993,12 @@ ConsoleReadLocked(h: uint, buf: mut []u8): OsResult {
     var npend := 0
     var i := 0
     unsafe "units holds total units and a 0 after them" {
-        p := raw.Data(units[..])
+        p := raw.Data(&units)
         for i < total {
             (c, w) := Decode16(p, i)
             i += w
             var tmp: [4]u8 = [0; 4]
-            m := PutScalar(mut tmp[..], 0, c)
+            m := PutScalar(mut tmp, 0, c)
             for j in 0..m {
                 if n < buf.Len() {
                     buf[n] = tmp[j]

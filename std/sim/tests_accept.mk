@@ -124,7 +124,7 @@ AcReader(io: Io, c: &net.Conn, res: &raw.Atomic[u64]) {
     scope d := io.Scope() {
         d.CancelAfter(time.Micros(1000))
         var b: [8]u8 = [0; 8]
-        k := c.Read(io, mut b[..]) else e {
+        k := c.Read(io, mut b) else e {
             canceled := match e {
                 Canceled { true }
                 _ { false }
@@ -478,7 +478,7 @@ AcCountReader(io: Io, c: &net.Conn, res: &raw.Atomic[u64]) {
     scope d := io.Scope() {
         d.CancelAfter(time.Micros(1000))
         var b: [8]u8 = [0; 8]
-        k := c.Read(io, mut b[..]) else e {
+        k := c.Read(io, mut b) else e {
             canceled := match e {
                 Canceled { true }
                 _ { false }
@@ -535,7 +535,7 @@ AcRecvSplit(sys: &System, seed: u64): bool {
         return false
     }
     var b: [8]u8 = [0; 8]
-    k := sc.Read(io, mut b[..]) else {
+    k := sc.Read(io, mut b) else {
         return false
     }
     return k == 2 && b[0] == b'c' && b[1] == b'd'

@@ -19,7 +19,7 @@ const ClockUptimeRaw: u32 = 8
 export Now(): i64 {
     var ts: [2]i64 = [0; 2]
     unsafe "ts is a timespec" {
-        _ = clock_gettime(ClockUptimeRaw, raw.DataMut(mut ts[..]))
+        _ = clock_gettime(ClockUptimeRaw, raw.DataMut(mut ts))
     }
     return ts[0] * 1_000_000_000 + ts[1]
 }
@@ -31,7 +31,7 @@ export Now(): i64 {
 export WallNow(): i64 {
     var ts: [2]i64 = [0; 2]
     unsafe "ts is a timespec" {
-        _ = clock_gettime(ClockRealtime, raw.DataMut(mut ts[..]))
+        _ = clock_gettime(ClockRealtime, raw.DataMut(mut ts))
     }
     return ts[0] * 1_000_000_000 + ts[1]
 }
@@ -49,7 +49,7 @@ export SleepNanos(ns: i64) {
     var rem: [2]i64 = [0; 2]
     unsafe "req and rem are timespecs" {
         for {
-            if nanosleep(raw.Data(req[..]), raw.DataMut(mut rem[..])) == 0 || Errno() != 4 {
+            if nanosleep(raw.Data(&req), raw.DataMut(mut rem)) == 0 || Errno() != 4 {
                 return
             }
             req = rem

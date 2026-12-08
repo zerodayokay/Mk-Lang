@@ -97,8 +97,8 @@ CreateTestWindow(width: int, height: int): Error!(hwnd: uint, hinstance: uint) {
         style: u32 = 0x00CF0000 // WS_OVERLAPPEDWINDOW (unshown)
         hwnd := windows.CreateWindowExW(
             0,
-            raw.Data(cls[..]),
-            raw.Data(title[..]),
+            raw.Data(&cls),
+            raw.Data(&title),
             style,
             0,
             0,

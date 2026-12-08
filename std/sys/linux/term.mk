@@ -76,7 +76,7 @@ export TermRawAgain(kind: u32, h: uint) {
     }
     var t: [8]u64 = [0; 8]
     unsafe "system calls; t holds a struct termios" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut t[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut t))
         if IsErr(Syscall(Nrs().ioctl, h, Tcgets, raw.Addr(q), 0, 0, 0)) {
             return
         }
@@ -131,7 +131,7 @@ TermForeground(h: uint): bool {
     var pg: [2]i32 = [0; 2]
     getpgid: uint = if Target.arch == Arch.Arm64 { 155 } else { 121 }
     unsafe "system calls; pg receives the foreground group" {
-        if IsErr(Syscall(Nrs().ioctl, h, Tiocgpgrp, raw.Addr(raw.DataMut(mut pg[..])), 0, 0, 0)) {
+        if IsErr(Syscall(Nrs().ioctl, h, Tiocgpgrp, raw.Addr(raw.DataMut(mut pg)), 0, 0, 0)) {
             return false
         }
         own := Syscall(getpgid, 0, 0, 0, 0, 0, 0)

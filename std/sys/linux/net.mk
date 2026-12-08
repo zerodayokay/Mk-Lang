@@ -50,13 +50,13 @@ export SocketConnectUdp(h: uint, a: &SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
-        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
     }
     unsafe "system call; sa is the encoded address" {
-        r := Syscall(Nrs().connect, h, raw.Addr(raw.Data(sa[..])), Trunc[uint](n), 0, 0, 0)
+        r := Syscall(Nrs().connect, h, raw.Addr(raw.Data(&sa)), Trunc[uint](n), 0, 0, 0)
         if IsErr(r) {
             return ConnectFail(i64(-r))
         }
@@ -75,9 +75,9 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
         for {
             sa_len[0] = 32
             r := Syscall(Nrs().recvfrom, h, raw.Addr(buf), Trunc[uint](n), 0x40,
-                raw.Addr(raw.DataMut(mut sa[..])), raw.Addr(raw.DataMut(mut sa_len[..])))
+                raw.Addr(raw.DataMut(mut sa)), raw.Addr(raw.DataMut(mut sa_len)))
             if !IsErr(r) {
-                if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(sa[..])), from) {
+                if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), from) {
                     *from = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
                 }
                 return Ok(i64(r))
@@ -100,13 +100,13 @@ export SocketBind(h: uint, a: &SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
-        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
     }
     unsafe "system call; sa is the encoded address" {
-        r := Syscall(Nrs().bind, h, raw.Addr(raw.Data(sa[..])), Trunc[uint](n), 0, 0, 0)
+        r := Syscall(Nrs().bind, h, raw.Addr(raw.Data(&sa)), Trunc[uint](n), 0, 0, 0)
         if IsErr(r) {
             return SockFail(i64(-r))
         }
@@ -138,7 +138,7 @@ SocketMake(family: u16, kind: uint, async: bool): OsResult {
         // 1), so it is set, never left to the default.
         if family == Inet6 {
             var zero: [1]u32 = [0]
-            r6 := Syscall(Nrs().setsockopt, s, IpProtoIpv6, Ipv6V6Only, raw.Addr(raw.Data(zero[..])), 4, 0)
+            r6 := Syscall(Nrs().setsockopt, s, IpProtoIpv6, Ipv6V6Only, raw.Addr(raw.Data(&zero)), 4, 0)
             if IsErr(r6) {
                 _ = Syscall(Nrs().close, s, 0, 0, 0, 0, 0)
                 return SockFail(i64(-r6))
@@ -174,7 +174,7 @@ export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_po
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
-        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = EncodeAddr(a, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
@@ -183,18 +183,18 @@ export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_po
     var one: [1]u32 = [1]
     unsafe "system call; sa is the encoded address" {
         if reuse {
-            r := Syscall(Nrs().setsockopt, h, SolSocket, SoReuseAddr, raw.Addr(raw.Data(one[..])), 4, 0)
+            r := Syscall(Nrs().setsockopt, h, SolSocket, SoReuseAddr, raw.Addr(raw.Data(&one)), 4, 0)
             if IsErr(r) {
                 return SockFail(i64(-r))
             }
         }
         if reuse_port {
-            rp := Syscall(Nrs().setsockopt, h, SolSocket, SoReusePort, raw.Addr(raw.Data(one[..])), 4, 0)
+            rp := Syscall(Nrs().setsockopt, h, SolSocket, SoReusePort, raw.Addr(raw.Data(&one)), 4, 0)
             if IsErr(rp) {
                 return SockFail(i64(-rp))
             }
         }
-        r2 := Syscall(Nrs().bind, h, raw.Addr(raw.Data(sa[..])), Trunc[uint](n), 0, 0, 0)
+        r2 := Syscall(Nrs().bind, h, raw.Addr(raw.Data(&sa)), Trunc[uint](n), 0, 0, 0)
         if IsErr(r2) {
             return SockFail(i64(-r2))
         }
@@ -285,11 +285,11 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n: [1]u32 = [32]
     unsafe "system call; sa holds 32 bytes" {
-        r := Syscall(Nrs().getsockname, h, raw.Addr(raw.DataMut(mut sa[..])), raw.Addr(raw.DataMut(mut n[..])), 0, 0, 0)
+        r := Syscall(Nrs().getsockname, h, raw.Addr(raw.DataMut(mut sa)), raw.Addr(raw.DataMut(mut n)), 0, 0, 0)
         if IsErr(r) {
             return SockFail(i64(-r))
         }
-        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(sa[..])), a) {
+        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {
             return FailWith(core.SysErr.InvalidAddress)
         }
     }

@@ -123,7 +123,7 @@ ActionSave(sig: uint, handler: u64, flags: u64): bool {
     i := LibSigIndex(sig)
     unsafe "system call; act and prev are kernel sigactions" {
         act[2] = u64(raw.Addr(Restorer()))
-        ok := !IsErr(Syscall(Nrs().rt_sigaction, sig, raw.Addr(raw.Data(act[..])), raw.Addr(raw.Data(prev[..])), 8, 0, 0))
+        ok := !IsErr(Syscall(Nrs().rt_sigaction, sig, raw.Addr(raw.Data(&act)), raw.Addr(raw.Data(&prev)), 8, 0, 0))
         if ok && i >= 0 {
             for k in 0..4 {
                 // Edge: stored before any fault the new handler takes reads
@@ -194,10 +194,10 @@ export FaultUnhook() {
             act[k] = LibFaults.old[i * 4 + k].Load()
         }
         unsafe "system calls; cur and act are kernel sigactions" {
-            if !IsErr(Syscall(Nrs().rt_sigaction, Trunc[uint](sig), 0, raw.Addr(raw.DataMut(mut cur[..])), 8, 0, 0)) {
+            if !IsErr(Syscall(Nrs().rt_sigaction, Trunc[uint](sig), 0, raw.Addr(raw.DataMut(mut cur)), 8, 0, 0)) {
                 ours := if sig == 13 { cur[0] == 1 } else { cur[0] == mine }
                 if ours {
-                    _ = Syscall(Nrs().rt_sigaction, Trunc[uint](sig), raw.Addr(raw.Data(act[..])), 0, 8, 0, 0)
+                    _ = Syscall(Nrs().rt_sigaction, Trunc[uint](sig), raw.Addr(raw.Data(&act)), 0, 8, 0, 0)
                 }
             }
         }
@@ -227,7 +227,7 @@ export LibraryEnv(): *u8 {
         if !IsErr(r) {
             fd := Trunc[uint](r)
             for {
-                n := Syscall(Nrs().read, fd, raw.Addr(raw.DataMut(mut buf[..])), 4096, 0, 0, 0)
+                n := Syscall(Nrs().read, fd, raw.Addr(raw.DataMut(mut buf)), 4096, 0, 0, 0)
                 if IsErr(n) || n == 0 {
                     break
                 }

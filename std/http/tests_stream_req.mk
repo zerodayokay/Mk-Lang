@@ -65,10 +65,10 @@ StreamReqHandler(rec: &StreamReqRec, a: &Arena, io: Io, req: &Request, res: mut 
     var sum: u64 = 0
     if rec.use_reader {
         var rbuf: [4096]u8 = [0; 4096]
-        var rd := link.BodyReader(io, mut rbuf[..])
+        var rd := link.BodyReader(io, mut rbuf)
         var chunk: [8192]u8 = [0; 8192]
         for {
-            n := rd.Read(mut chunk[..]) else {
+            n := rd.Read(mut chunk) else {
                 rec.too_large.Store(1)
                 fail TooLarge
             }
@@ -83,7 +83,7 @@ StreamReqHandler(rec: &StreamReqRec, a: &Arena, io: Io, req: &Request, res: mut 
     } else {
         var chunk: [16384]u8 = [0; 16384]
         for {
-            n := link.ReadBody(io, mut chunk[..]) else e {
+            n := link.ReadBody(io, mut chunk) else e {
                 match e {
                     TooLarge {
                         rec.too_large.Store(1)
@@ -181,7 +181,7 @@ SrBigBody(ctx: &SrBigCtx, ch: &Heap, cnt: &SwCount) {
         var sent: i64 = 0
         var sum: u64 = 0
         for ok && sent < total_bytes {
-            if !SrWriteOk(ctx.io, &c, block[..]) {
+            if !SrWriteOk(ctx.io, &c, &block) {
                 ok = false
                 break
             }
@@ -256,7 +256,7 @@ SrChunkedBody(ctx: &SrChunkedCtx, ch: &Heap, cnt: &SwCount) {
             if !ok {
                 break
             }
-            if !SrWriteOk(ctx.io, &c, "4000\r\n".AsBytes()) || !SrWriteOk(ctx.io, &c, payload[..]) ||
+            if !SrWriteOk(ctx.io, &c, "4000\r\n".AsBytes()) || !SrWriteOk(ctx.io, &c, &payload) ||
                 !SrWriteOk(ctx.io, &c, "\r\n".AsBytes()) {
                 ok = false
                 break
@@ -316,7 +316,7 @@ test "HTTP/1.1 streaming handler returning early drains unread body for keep-ali
         head := "POST /early HTTP/1.1\r\nHost: localhost\r\nContent-Length: 32768\r\n\r\n"
         try c.WriteAll(io, head.AsBytes())
         var pad: [32768]u8 = [65; 32768]
-        try c.WriteAll(io, pad[..])
+        try c.WriteAll(io, &pad)
         code1 = SrReadStatus(io, &c, 8)
         try c.WriteAll(io, "GET /after HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".AsBytes())
         code2 = SrReadStatus(io, &c, 8)
@@ -355,7 +355,7 @@ test "HTTP/1.1 streaming enforces body_bytes with 413 on Content-Length and chun
         try c2.WriteAll(io, "POST /ch HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".AsBytes())
         var blk: [2048]u8 = [66; 2048]
         for _ in 0..3 {
-            if !SrWriteOk(io, &c2, "800\r\n".AsBytes()) || !SrWriteOk(io, &c2, blk[..]) ||
+            if !SrWriteOk(io, &c2, "800\r\n".AsBytes()) || !SrWriteOk(io, &c2, &blk) ||
                 !SrWriteOk(io, &c2, "\r\n".AsBytes()) {
                 break
             }
@@ -403,7 +403,7 @@ SrH2Body(ctx: &SrH2Ctx, ch: &Heap, cnt: &SwCount) {
             cli.go H2CliWriterTask(ctx.io, c)
             p := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/h2up")
             empty: [0]H2SrvField = []
-            sref_opt := c.TryOpen(ctx.io, &p, empty[..], false) else {
+            sref_opt := c.TryOpen(ctx.io, &p, &empty, false) else {
                 cli.Cancel()
                 srv.Cancel()
                 return
@@ -425,7 +425,7 @@ SrH2Body(ctx: &SrH2Ctx, ch: &Heap, cnt: &SwCount) {
             // 256 * 16 KiB = 4 MiB (> 16x the 256 KiB H2 receive window).
             for k in 0..256 {
                 end := k == 255
-                c.Send(ctx.io, sref, blk[..], end) else {
+                c.Send(ctx.io, sref, &blk, end) else {
                     ok = false
                     break
                 }
@@ -441,7 +441,7 @@ SrH2Body(ctx: &SrH2Ctx, ch: &Heap, cnt: &SwCount) {
                 ctx.status.Store(head.status)
                 var rbuf: [64]u8 = [0; 64]
                 for {
-                    n := c.Read(ctx.io, sref, mut rbuf[..]) else {
+                    n := c.Read(ctx.io, sref, mut rbuf) else {
                         break
                     }
                     if n == 0 {
@@ -500,7 +500,7 @@ test "HTTP/2 streaming enforces body_bytes with 413 without panicking" (sys: &Sy
             cli.go H2CliWriterTask(io, c)
             p := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/big")
             empty: [0]H2SrvField = []
-            sref_opt := try c.TryOpen(io, &p, empty[..], false)
+            sref_opt := try c.TryOpen(io, &p, &empty, false)
             sref := sref_opt else {
                 Assert(false)
                 cli.Cancel()
@@ -508,8 +508,8 @@ test "HTTP/2 streaming enforces body_bytes with 413 without panicking" (sys: &Sy
                 return
             }
             var blk: [4096]u8 = [67; 4096]
-            c.Send(io, sref, blk[..], false) else {}
-            c.Send(io, sref, blk[..], true) else {}
+            c.Send(io, sref, &blk, false) else {}
+            c.Send(io, sref, &blk, true) else {}
             head := try c.Head(sys.arena, io, sref)
             status = head.status
             c.Release(sref)
@@ -550,7 +550,7 @@ test "HTTP/3 streaming request body reads DATA incrementally and enforces body_b
     // Case A: Stream 512 KiB across 32 x 16 KiB DATA frames.
     rec := NewStreamReqRec(false, false)
     p := fields.Pseudo(method: "POST", scheme: "https", authority: "example.com", path: "/h3up")
-    cex := try h3.Exchange.Open(cs.Ref(), io, &p, empty[..], false)
+    cex := try h3.Exchange.Open(cs.Ref(), io, &p, &empty, false)
     defer cex.Release(cs.Ref())
     try active.Acquire(io, 1)
     sex := try h3.Exchange.Accept(ss.Ref(), io)
@@ -565,7 +565,7 @@ test "HTTP/3 streaming request body reads DATA incrementally and enforces body_b
             bsum +%= u64(v)
         }
         for k in 0..32 {
-            try cex.Write(io, blk[..], k == 31)
+            try cex.Write(io, &blk, k == 31)
             want_sum +%= bsum
         }
         head := try cex.Head(sys.arena, io)
@@ -581,15 +581,15 @@ test "HTTP/3 streaming request body reads DATA incrementally and enforces body_b
     small_opts.body_bytes = 4096
     small_budget := sync.Semaphore.New(small_opts.body_bytes)
     rec2 := NewStreamReqRec(false, false)
-    cex2 := try h3.Exchange.Open(cs.Ref(), io, &p, empty[..], false)
+    cex2 := try h3.Exchange.Open(cs.Ref(), io, &p, &empty, false)
     defer cex2.Release(cs.Ref())
     try active.Acquire(io, 1)
     sex2 := try h3.Exchange.Accept(ss.Ref(), io)
     scope s2 := io.Scope() {
         s2.go SrH3ServeTask(ss.Ref(), sex2, h, io, &small_opts, &active, &small_budget, &rec2)
         var blk: [4096]u8 = [68; 4096]
-        cex2.Write(io, blk[..], false) else {}
-        cex2.Write(io, blk[..], true) else {}
+        cex2.Write(io, &blk, false) else {}
+        cex2.Write(io, &blk, true) else {}
         head2 := try cex2.Head(sys.arena, io)
         Assert(head2.status == 413)
     }
@@ -758,7 +758,7 @@ StreamTakeoverHandler(rec: &StreamReqRec, a: &Arena, io: Io, req: &Request, res:
     if req.path != "/upgrade" {
         var chunk: [256]u8 = [0; 256]
         for {
-            n := try link.ReadBody(io, mut chunk[..])
+            n := try link.ReadBody(io, mut chunk)
             if n == 0 {
                 break
             }
@@ -887,7 +887,7 @@ PeerCapHandler(rec: &PeerCapRec, a: &Arena, io: Io, req: &Request, res: mut Resp
     var buf: [4096]u8 = [0; 4096]
     var got: i64 = 0
     for {
-        n := link.ReadBody(io, mut buf[..]) else e {
+        n := link.ReadBody(io, mut buf) else e {
             match e {
                 TooLarge {
                     rec.too_large.Store(1)
@@ -936,7 +936,7 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         dial_port = int(c1.LocalAddr().port)
         var payload_ok: [1024]u8 = [b'a'; 1024]
         Assert(SrWriteOk(io, &c1, "POST /tight HTTP/1.1\r\nHost: x\r\nContent-Length: 1024\r\nConnection: close\r\n\r\n".AsBytes()))
-        Assert(SrWriteOk(io, &c1, payload_ok[..]))
+        Assert(SrWriteOk(io, &c1, &payload_ok))
         st_ok = SrReadStatus(io, &c1, 2)
         c1.Close()
         Assert(rec.peer_ok.Load() == 1)
@@ -949,7 +949,7 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         c2 := try net.Dial(io, addr)
         var payload_big: [1500]u8 = [b'b'; 1500]
         Assert(SrWriteOk(io, &c2, "POST /tight HTTP/1.1\r\nHost: x\r\nContent-Length: 1500\r\nConnection: close\r\n\r\n".AsBytes()))
-        _ = SrWriteOk(io, &c2, payload_big[..])
+        _ = SrWriteOk(io, &c2, &payload_big)
         st_cl_big = SrReadStatus(io, &c2, -1)
         c2.Close()
         Assert(rec.too_large.Load() == 1)
@@ -959,7 +959,7 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         c3 := try net.Dial(io, addr)
         var ck600: [600]u8 = [b'c'; 600]
         Assert(SrWriteOk(io, &c3, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n258\r\n".AsBytes()))
-        Assert(SrWriteOk(io, &c3, ck600[..]))
+        Assert(SrWriteOk(io, &c3, &ck600))
         Assert(SrWriteOk(io, &c3, "\r\n0\r\n\r\n".AsBytes()))
         st_ck_ok = SrReadStatus(io, &c3, 2)
         c3.Close()
@@ -970,9 +970,9 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         rec.read_bytes.Store(-1)
         c4 := try net.Dial(io, addr)
         Assert(SrWriteOk(io, &c4, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n258\r\n".AsBytes()))
-        Assert(SrWriteOk(io, &c4, ck600[..]))
+        Assert(SrWriteOk(io, &c4, &ck600))
         _ = SrWriteOk(io, &c4, "\r\n258\r\n".AsBytes())
-        _ = SrWriteOk(io, &c4, ck600[..])
+        _ = SrWriteOk(io, &c4, &ck600)
         _ = SrWriteOk(io, &c4, "\r\n0\r\n\r\n".AsBytes())
         st_ck_big = SrReadStatus(io, &c4, -1)
         c4.Close()
@@ -984,9 +984,9 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         c5 := try net.Dial(io, addr)
         var ck1500: [1500]u8 = [b'd'; 1500]
         Assert(SrWriteOk(io, &c5, "POST /clamped HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5dc\r\n".AsBytes()))
-        Assert(SrWriteOk(io, &c5, ck1500[..]))
+        Assert(SrWriteOk(io, &c5, &ck1500))
         _ = SrWriteOk(io, &c5, "\r\n5dc\r\n".AsBytes())
-        _ = SrWriteOk(io, &c5, ck1500[..])
+        _ = SrWriteOk(io, &c5, &ck1500)
         _ = SrWriteOk(io, &c5, "\r\n0\r\n\r\n".AsBytes())
         st_clamped = SrReadStatus(io, &c5, -1)
         c5.Close()
@@ -995,7 +995,7 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         // Exact 1024-byte chunked body under SetBodyLimit(1024) must succeed (200).
         c6 := try net.Dial(io, addr)
         Assert(SrWriteOk(io, &c6, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n400\r\n".AsBytes()))
-        Assert(SrWriteOk(io, &c6, payload_ok[..]))
+        Assert(SrWriteOk(io, &c6, &payload_ok))
         Assert(SrWriteOk(io, &c6, "\r\n0\r\n\r\n".AsBytes()))
         Assert(SrReadStatus(io, &c6, 2) == 200)
         c6.Close()
@@ -1006,7 +1006,7 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         c7 := try net.Dial(io, addr)
         var b1025: [1025]u8 = [b'e'; 1025]
         Assert(SrWriteOk(io, &c7, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n401\r\n".AsBytes()))
-        _ = SrWriteOk(io, &c7, b1025[..])
+        _ = SrWriteOk(io, &c7, &b1025)
         _ = SrWriteOk(io, &c7, "\r\n0\r\n\r\n".AsBytes())
         Assert(SrReadStatus(io, &c7, -1) == 413)
         c7.Close()
@@ -1024,7 +1024,7 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         c9 := try net.Dial(io, addr)
         var b100: [100]u8 = [b'f'; 100]
         Assert(SrWriteOk(io, &c9, "POST /shrink-after HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\nConnection: close\r\n\r\n".AsBytes()))
-        Assert(SrWriteOk(io, &c9, b100[..]))
+        Assert(SrWriteOk(io, &c9, &b100))
         Assert(SrReadStatus(io, &c9, -1) == 413)
         c9.Close()
         Assert(rec.too_large.Load() == 1)
@@ -1065,28 +1065,28 @@ test "Link.PeerAddr and Link.SetBodyLimit work across HTTP/2 and HTTP/3 streamin
             empty: [0]H2SrvField = []
             // 1024 bytes fits the route limit.
             p1 := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/tight")
-            s1 := (try c.TryOpen(io, &p1, empty[..], false)) else {
+            s1 := (try c.TryOpen(io, &p1, &empty, false)) else {
                 Assert(false)
                 cli.Cancel()
                 srv.Cancel()
                 return
             }
             var b1024: [1024]u8 = [b'x'; 1024]
-            try c.Send(io, s1, b1024[..], true)
+            try c.Send(io, s1, &b1024, true)
             h2_ok = (try c.Head(sys.arena, io, s1)).status
             c.Release(s1)
 
             // 2048 bytes exceeds the 1024-byte route limit -> 413.
             rec2.too_large.Store(0)
             p2 := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/tight")
-            s2 := (try c.TryOpen(io, &p2, empty[..], false)) else {
+            s2 := (try c.TryOpen(io, &p2, &empty, false)) else {
                 Assert(false)
                 cli.Cancel()
                 srv.Cancel()
                 return
             }
             var b2048: [2048]u8 = [b'y'; 2048]
-            c.Send(io, s2, b2048[..], true) else {}
+            c.Send(io, s2, &b2048, true) else {}
             h2_big = (try c.Head(sys.arena, io, s2)).status
             c.Release(s2)
             cli.Cancel()
@@ -1115,14 +1115,14 @@ test "Link.PeerAddr and Link.SetBodyLimit work across HTTP/2 and HTTP/3 streamin
     empty3: [0]H2ResField = []
     rec3 := NewPeerCapRec(RouteLimitBytes)
     p3 := fields.Pseudo(method: "POST", scheme: "https", authority: "example.com", path: "/tight")
-    cex := try h3.Exchange.Open(cs.Ref(), io, &p3, empty3[..], false)
+    cex := try h3.Exchange.Open(cs.Ref(), io, &p3, &empty3, false)
     defer cex.Release(cs.Ref())
     try active.Acquire(io, 1)
     sex := try h3.Exchange.Accept(ss.Ref(), io)
     scope s3 := io.Scope() {
         s3.go PeerCapH3Task(ss.Ref(), sex, h, io, &opts, &active, &budget, &rec3)
         var b2048: [2048]u8 = [b'z'; 2048]
-        cex.Write(io, b2048[..], true) else {}
+        cex.Write(io, &b2048, true) else {}
         head3 := try cex.Head(sys.arena, io)
         Assert(head3.status == 413)
     }

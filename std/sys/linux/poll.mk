@@ -184,7 +184,7 @@ SpinUnlock(w: *raw.Atomic[u32]) {
 // words are naturally aligned.
 OsArea(op: *Op): *u8 {
     unsafe "op is a live operation" {
-        return raw.Data((*op).os[..])
+        return raw.Data(&(*op).os)
     }
 }
 
@@ -354,7 +354,7 @@ export PollInit(force_epoll: bool): u32 {
 RaiseFdLimit() {
     var lim: [2]u64 = [0; 2]
     unsafe "system call; lim is a struct rlimit64 { cur, max }" {
-        p := raw.Addr(raw.DataMut(mut lim[..]))
+        p := raw.Addr(raw.DataMut(mut lim))
         if Syscall(Nrs().prlimit64, 0, 7, 0, p, 0, 0) != 0 || lim[0] >= lim[1] {
             return
         }

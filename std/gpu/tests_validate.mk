@@ -125,7 +125,7 @@ test "validate buffer, texture, view, sampler creation rules" (sys: &System) {
 
     var twin_td := DefaultTextureDesc
     vfs := [TextureFormat.Bgra8Unorm]
-    twin_td.view_formats = vfs[..]
+    twin_td.view_formats = &vfs
     ExpectBadTex(mut dev, twin_td, Misuse.FormatMismatch)
 
     tex := try dev.NewTexture(DefaultTextureDesc)
@@ -150,16 +150,16 @@ test "validate bind group layout, pipeline layout, bind group, and pipeline rule
 
     v_frag := Visibility(vertex: false, fragment: true, compute: false)
     w_entries := [LayoutEntry(binding: 0, visibility: v_frag, kind: BindingKind.Storage(read_only: false, min_size: 4, stride: 4))]
-    ExpectBadBgl(mut dev, w_entries[..], Misuse.StorageWriteInRender, 0)
+    ExpectBadBgl(mut dev, &w_entries, Misuse.StorageWriteInRender, 0)
 
     dup_entries := [
         LayoutEntry(binding: 1, visibility: v_frag, kind: BindingKind.Uniform(dynamic: false, min_size: 16)),
         LayoutEntry(binding: 1, visibility: v_frag, kind: BindingKind.Sampler(comparison: false)),
     ]
-    ExpectBadBgl(mut dev, dup_entries[..], Misuse.BadLayout, 1)
+    ExpectBadBgl(mut dev, &dup_entries, Misuse.BadLayout, 1)
 
     bgl_entries := [LayoutEntry(binding: 0, visibility: v_frag, kind: BindingKind.Uniform(dynamic: false, min_size: 16))]
-    bgl := try dev.NewBindGroupLayout(bgl_entries[..], "u")
+    bgl := try dev.NewBindGroupLayout(&bgl_entries, "u")
     defer bgl.Close(mut dev)
 
     var vu := NoBufferUsage
@@ -167,7 +167,7 @@ test "validate bind group layout, pipeline layout, bind group, and pipeline rule
     vbuf := try dev.NewBuffer(256, vu, "vb")
     defer vbuf.Close(mut dev)
     bad_bind := [BindEntry(binding: 0, bound: Bound.Buffer(b: &vbuf, offset: 0, size: 16))]
-    ExpectBadBg(mut dev, &bgl, bad_bind[..], Misuse.BindMismatch, 0)
+    ExpectBadBg(mut dev, &bgl, &bad_bind, Misuse.BindMismatch, 0)
 
     vs_blob := try DecodeShader(sys.arena, QuadVsSpirvZ)
     ps_blob := try DecodeShader(sys.arena, QuadPsSpirvZ)
@@ -177,17 +177,17 @@ test "validate bind group layout, pipeline layout, bind group, and pipeline rule
     defer ps.Close(mut dev)
 
     small_entries := [LayoutEntry(binding: 0, visibility: v_frag, kind: BindingKind.Uniform(dynamic: false, min_size: 8))]
-    small_bgl := try dev.NewBindGroupLayout(small_entries[..], "small")
+    small_bgl := try dev.NewBindGroupLayout(&small_entries, "small")
     defer small_bgl.Close(mut dev)
     small_gs := [&small_bgl]
-    small_pl := try dev.NewPipelineLayout(small_gs[..], 0, "small")
+    small_pl := try dev.NewPipelineLayout(&small_gs, 0, "small")
     defer small_pl.Close(mut dev)
     targets := [ColorOf(TextureFormat.Rgba8Unorm)]
     attrs := [VertexAttribute(location: 0, format: VertexFormat.Float32x2, offset: 0)]
-    vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: attrs[..])]
+    vls := [VertexLayout(stride: 8, step: StepMode.Vertex, attributes: &attrs)]
     var pd := DefaultRenderPipeline
-    pd.vertex_layouts = vls[..]
-    pd.targets = targets[..]
+    pd.vertex_layouts = &vls
+    pd.targets = &targets
     ExpectBadPipe(mut dev, sys.io, &small_pl, &vs, some(&ps), pd, Misuse.BlockTooLarge)
     ExpectBadPipe(mut dev, sys.io, &small_pl, &ps, none, pd, Misuse.StageMismatch)
 }
@@ -205,11 +205,11 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     ps := try dev.NewShader(ShaderCode(spirv: ps_blob, dxil: "".AsBytes()), Stage.Fragment, "PsMain", "ps")
     defer ps.Close(mut dev)
     var no_groups: [0]&BindGroupLayout = []
-    pl := try dev.NewPipelineLayout(no_groups[..], 0, "empty")
+    pl := try dev.NewPipelineLayout(&no_groups, 0, "empty")
     defer pl.Close(mut dev)
     targets := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.targets = targets[..]
+    pd.targets = &targets
     pipe := try dev.NewRenderPipeline(sys.io, &pl, &vs, some(&ps), pd)
     defer pipe.Close(mut dev)
 
@@ -226,7 +226,7 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     // 1. NoPipeline
     var e1 := try dev.Encoder("e1")
     colors := [ColorAttachment(target: &view_, resolve: none, load: Load.DontCare, store: Store.Store)]
-    desc := PassDesc(colors: colors[..], depth: none, label: "p")
+    desc := PassDesc(colors: &colors, depth: none, label: "p")
     var p1 := e1.RenderPass(&desc)
     p1.Draw(3, 1, 0, 0)
     p1.End()
@@ -251,7 +251,7 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
         ColorAttachment(target: &view_, resolve: none, load: Load.DontCare, store: Store.Store),
         ColorAttachment(target: &view2, resolve: none, load: Load.DontCare, store: Store.Store),
     ]
-    bad_desc := PassDesc(colors: bad_colors[..], depth: none, label: "bad")
+    bad_desc := PassDesc(colors: &bad_colors, depth: none, label: "bad")
     var p3 := e3.RenderPass(&bad_desc)
     p3.End()
     ExpectSubmitMisuse(e3, Misuse.ExtentMismatch)
@@ -263,7 +263,7 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     rbuf := try dev.NewBuffer(64, rwu, "rb")
     defer rbuf.Close(mut dev)
     payload: [4]u8 = [10, 20, 30, 40]
-    try dev.WriteBuffer(&rbuf, 4, payload[..])
+    try dev.WriteBuffer(&rbuf, 4, &payload)
     m := try dev.MapRead(sys.io, &rbuf, 0, 16)
     got := m.Bytes()
     Assert(got[4] == 10 && got[5] == 20 && got[6] == 30 && got[7] == 40)
@@ -276,13 +276,13 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     // 5. AttachmentAlsoBound
     v_all := Visibility(vertex: false, fragment: true, compute: true)
     t_entries := [LayoutEntry(binding: 0, visibility: v_all, kind: BindingKind.Texture(sample: SampleType.Float, dimension: ViewDimension.D2, multisampled: false))]
-    tbgl := try dev.NewBindGroupLayout(t_entries[..], "t")
+    tbgl := try dev.NewBindGroupLayout(&t_entries, "t")
     defer tbgl.Close(mut dev)
     tgs := [&tbgl]
-    tpl := try dev.NewPipelineLayout(tgs[..], 0, "tpl")
+    tpl := try dev.NewPipelineLayout(&tgs, 0, "tpl")
     defer tpl.Close(mut dev)
     tbinds := [BindEntry(binding: 0, bound: Bound.View(v: &view_))]
-    tbg := try dev.NewBindGroup(&tbgl, tbinds[..], "tbg")
+    tbg := try dev.NewBindGroup(&tbgl, &tbinds, "tbg")
     defer tbg.Close(mut dev)
     tpipe := try dev.NewRenderPipeline(sys.io, &tpl, &vs, some(&ps), pd)
     defer tpipe.Close(mut dev)
@@ -291,7 +291,7 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     var p5 := e5.RenderPass(&desc)
     p5.SetPipeline(&tpipe)
     var no_dyn: [0]u32 = []
-    p5.SetBindGroup(0, &tbg, no_dyn[..])
+    p5.SetBindGroup(0, &tbg, &no_dyn)
     p5.Draw(3, 1, 0, 0)
     p5.End()
     ExpectSubmitMisuse(e5, Misuse.AttachmentAlsoBound)
@@ -305,10 +305,10 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
         LayoutEntry(binding: 0, visibility: v_comp, kind: BindingKind.Storage(read_only: false, min_size: 4, stride: 4)),
         LayoutEntry(binding: 1, visibility: v_comp, kind: BindingKind.Storage(read_only: true, min_size: 4, stride: 4)),
     ]
-    cbgl := try dev.NewBindGroupLayout(c_entries[..], "c")
+    cbgl := try dev.NewBindGroupLayout(&c_entries, "c")
     defer cbgl.Close(mut dev)
     cgs := [&cbgl]
-    cpl := try dev.NewPipelineLayout(cgs[..], 0, "cpl")
+    cpl := try dev.NewPipelineLayout(&cgs, 0, "cpl")
     defer cpl.Close(mut dev)
     var su := NoBufferUsage
     su.storage = true
@@ -318,7 +318,7 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
         BindEntry(binding: 0, bound: Bound.Buffer(b: &sbuf, offset: 0, size: 256)),
         BindEntry(binding: 1, bound: Bound.Buffer(b: &sbuf, offset: 0, size: 256)),
     ]
-    cbg := try dev.NewBindGroup(&cbgl, cbinds[..], "cbg")
+    cbg := try dev.NewBindGroup(&cbgl, &cbinds, "cbg")
     defer cbg.Close(mut dev)
     cpipe := try dev.NewComputePipeline(sys.io, &cpl, &cs, "cp")
     defer cpipe.Close(mut dev)
@@ -326,7 +326,7 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     var e6 := try dev.Encoder("e6")
     var cp := e6.ComputePass("cp")
     cp.SetPipeline(&cpipe)
-    cp.SetBindGroup(0, &cbg, no_dyn[..])
+    cp.SetBindGroup(0, &cbg, &no_dyn)
     cp.Dispatch(1, 1, 1)
     cp.End()
     ExpectSubmitMisuse(e6, Misuse.WriteReadConflict)
@@ -350,7 +350,7 @@ test "device loss sticky error and deferred close release" (sys: &System) {
     vs := try dev.NewShader(ShaderCode(spirv: vs_blob, dxil: "".AsBytes()), Stage.Vertex, "VsMain", "vs")
     defer vs.Close(mut dev)
     var no_groups: [0]&BindGroupLayout = []
-    pl := try dev.NewPipelineLayout(no_groups[..], 0, "empty")
+    pl := try dev.NewPipelineLayout(&no_groups, 0, "empty")
     defer pl.Close(mut dev)
     var td := DefaultTextureDesc
     td.width = 8
@@ -362,7 +362,7 @@ test "device loss sticky error and deferred close release" (sys: &System) {
     defer view_.Close(mut dev)
     targets := [ColorOf(TextureFormat.Rgba8Unorm)]
     var pd := DefaultRenderPipeline
-    pd.targets = targets[..]
+    pd.targets = &targets
     pipe := try dev.NewRenderPipeline(sys.io, &pl, &vs, none, pd)
     defer pipe.Close(mut dev)
     var vu := NoBufferUsage
@@ -372,7 +372,7 @@ test "device loss sticky error and deferred close release" (sys: &System) {
     var enc := try dev.Encoder("use")
     onerr enc.Abandon()
     colors := [ColorAttachment(target: &view_, resolve: none, load: Load.DontCare, store: Store.Store)]
-    desc := PassDesc(colors: colors[..], depth: none, label: "p")
+    desc := PassDesc(colors: &colors, depth: none, label: "p")
     var pass := enc.RenderPass(&desc)
     pass.SetPipeline(&pipe)
     pass.SetVertexBuffer(0, &b, 0)

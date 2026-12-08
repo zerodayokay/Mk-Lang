@@ -35,7 +35,7 @@ export DurationOf(nanos: i64): Duration {
 impl Format for Duration {
     Format(&self, w: mut Writer): WriteError!void {
         var buf: [32]u8 = [0; 32]
-        start := DurationText(mut buf[..], self.count)
+        start := DurationText(mut buf, self.count)
         try w.Bytes(buf[start..32])
     }
 }

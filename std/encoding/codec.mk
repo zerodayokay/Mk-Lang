@@ -166,7 +166,7 @@ MultiPut(codec: Codec, b: []u8, out: mut []u8, write: bool): int {
             c = sc.c
             step = sc.n
         }
-        r := codec.encode(c, s, mut buf[..])
+        r := codec.encode(c, s, mut buf)
         if r.n < 0 || r.n > 8 {
             if i == n {
                 // The end has no scalar to blame: the last one is.

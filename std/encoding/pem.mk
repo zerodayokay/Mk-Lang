@@ -176,7 +176,7 @@ export FormatPem(w: mut Writer, label: str, der: []u8): WriteError!void {
     var i := 0
     for i < der.Len() {
         end := if der.Len() - i > 48 { i + 48 } else { der.Len() }
-        k := Base64EncodeTo(mut line[..], der[i..end], Base64)
+        k := Base64EncodeTo(mut line, der[i..end], Base64)
         line[k] = 0x0A
         try w.Bytes(line[0..k + 1])
         i = end

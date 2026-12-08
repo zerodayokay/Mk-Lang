@@ -201,7 +201,7 @@ test "a HashKey keys the hash: SipHash-1-3 under bytes 0x10 to 0x1f" (sys: &Syst
             kb[i] = Trunc[u8](i + 0x10)
         }
     }
-    key := HashKeyOf(kb[..])
+    key := HashKeyOf(&kb)
     Assert(key.k0 == 0x1716151413121110 && key.k1 == 0x1f1e1d1c1b1a1918)
     ns: [7]int = [0, 1, 7, 8, 15, 16, 63]
     want: [7]u64 = [4580954256181079065, 1627160963267044202, 14024929062309346122, 16677471005018694999, 11460469200492838601, 11320645357696366651, 16654075477394341694]
@@ -229,7 +229,7 @@ test "a HashKey keys the hash: SipHash-1-3 under bytes 0x10 to 0x1f" (sys: &Syst
     for i in 0..16 {
         kb[i] = Trunc[u8](i)
     }
-    f := HashKeyOf(kb[..])
+    f := HashKeyOf(&kb)
     for k in -100..100 {
         Assert(HashKeyed(f.k0, f.k1, &k) != HashOf(&k))
         Assert(HashKeyed(key.k0, key.k1, &k) != HashOf(&k))
@@ -268,7 +268,7 @@ test "HashKey.Of makes the key from chosen words: Of(0, 0) is Rust's DefaultHash
         kb[i] = Trunc[u8](i + 0x10)
     }
     a := HashKey.Of(0x1716151413121110, 0x1f1e1d1c1b1a1918)
-    b := HashKeyOf(kb[..])
+    b := HashKeyOf(&kb)
     Assert(a.k0 == b.k0 && a.k1 == b.k1)
     var m1 := Map[int, int].NewKeyed(sys.arena, a)
     var m2 := Map[int, int].NewKeyed(sys.arena, b)
@@ -292,7 +292,7 @@ test "NewKeyed maps hold their keys through growth and removal" (sys: &System) {
     for i in 0..16 {
         kb[i] = Trunc[u8](i * 37 + 11)
     }
-    key := HashKeyOf(kb[..])
+    key := HashKeyOf(&kb)
     var m := Map[int, int].NewKeyed(sys.arena, key)
     var st := Set[int].NewKeyed(sys.arena, key)
     var h := HeapMap[int, int].NewKeyed(a, key)
@@ -328,9 +328,9 @@ test "NewKeyed is SipHash under every key, so even the reference key does not or
     for i in 0..16 {
         kb[i] = Trunc[u8](i)
     }
-    fixed := HashKeyOf(kb[..])
+    fixed := HashKeyOf(&kb)
     kb[0] = 0xAA
-    other := HashKeyOf(kb[..])
+    other := HashKeyOf(&kb)
     var m1 := Map[int, int].New(sys.arena)
     var m2 := Map[int, int].NewKeyed(sys.arena, fixed)
     var m3 := Map[int, int].NewKeyed(sys.arena, other)
@@ -654,7 +654,7 @@ test "the integer hash paths equal the Hash impls for every key type" (sys: &Sys
     for i in 0..16 {
         kb[i] = Trunc[u8](i * 13 + 5)
     }
-    key := HashKeyOf(kb[..])
+    key := HashKeyOf(&kb)
     var m1 := Map[u32, int].NewKeyed(sys.arena, key)
     var m2 := Map[i32, int].New(sys.arena)
     var m3 := Map[u64, int].NewKeyed(sys.arena, key)

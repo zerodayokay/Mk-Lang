@@ -475,7 +475,7 @@ ZStep(s: mut ZState, r: mut Reader, buf: mut []u8): Error|ReadError!int {
                 return try ZPump(mut s.z, mut s.t, mut s.x, mut w[..], mut ib[..], mut lb[..], r, buf)
             }
             var no: [0]u8 = []
-            return try ZPump(mut s.z, mut s.t, mut s.x, mut no[..], mut ib[..], mut lb[..], r, buf)
+            return try ZPump(mut s.z, mut s.t, mut s.x, mut no, mut ib[..], mut lb[..], r, buf)
         }
     }
     // The buffers are set together, so neither is: the arena could not

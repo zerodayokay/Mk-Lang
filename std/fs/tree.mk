@@ -248,7 +248,7 @@ export RemoveAll(io: Io, p: str): Error!void {
         var st := core.IoStat(kind: 0, size: 0, modified: 0)
         rd := core.IoReadDir(io, hs[depth], mut names[off..], mut st)
         if rd.err == core.SysErr.NoSpace {
-            RmRelease(hs[..], depth)
+            RmRelease(&hs, depth)
             fail InvalidPath
         }
         // A directory another remover removed while it was held lists
@@ -256,7 +256,7 @@ export RemoveAll(io: Io, p: str): Error!void {
         var n := 0
         if rd.err != core.SysErr.NotFound {
             n = CheckCount(rd, RmNames - off) else e {
-                RmRelease(hs[..], depth)
+                RmRelease(&hs, depth)
                 fail e
             }
         }
@@ -270,7 +270,7 @@ export RemoveAll(io: Io, p: str): Error!void {
                 }
                 if gone.err != core.SysErr.IsDirectory {
                     _ = Check(gone) else e {
-                        RmRelease(hs[..], depth)
+                        RmRelease(&hs, depth)
                         fail e
                     }
                 }
@@ -278,7 +278,7 @@ export RemoveAll(io: Io, p: str): Error!void {
                 // descended below.
             }
             if depth + 1 == RmDepth {
-                RmRelease(hs[..], depth)
+                RmRelease(&hs, depth)
                 fail InvalidPath
             }
             c := rt.DirOpenAt(io, hs[depth], name)
@@ -293,14 +293,14 @@ export RemoveAll(io: Io, p: str): Error!void {
                 if gone.err == core.SysErr.None || gone.err == core.SysErr.NotFound {
                     continue
                 }
-                RmRelease(hs[..], depth)
+                RmRelease(&hs, depth)
                 _ = try Check(gone)
                 fail NotDirectory
             }
             // Any other failure ends the call, a kind that flips back and
             // forth included, so no listing repeats without bound.
             h := Check(c) else e {
-                RmRelease(hs[..], depth)
+                RmRelease(&hs, depth)
                 fail e
             }
             depth += 1
@@ -324,7 +324,7 @@ export RemoveAll(io: Io, p: str): Error!void {
             continue
         }
         if !rt.RemoveNotEmpty(gone) || relists == RmRelists {
-            RmRelease(hs[..], depth - 1)
+            RmRelease(&hs, depth - 1)
             _ = try Check(gone)
             fail Os(code: gone.os)
         }
@@ -341,7 +341,7 @@ export RemoveAll(io: Io, p: str): Error!void {
             continue
         }
         h := Check(o) else e {
-            RmRelease(hs[..], depth - 1)
+            RmRelease(&hs, depth - 1)
             fail e
         }
         hs[depth] = Trunc[uint](h)

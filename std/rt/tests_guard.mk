@@ -37,7 +37,7 @@ GMaps(): int {
     var start: u64 = 0
     var in_addr := true
     for {
-        n := sys.ReadSync(h, mut b[..], -1)
+        n := sys.ReadSync(h, mut b, -1)
         Assert(n.err == core.SysErr.None)
         if n.value == 0 {
             break

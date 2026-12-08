@@ -27,7 +27,7 @@ const ThNoneReads = core.ReadPort[ThNone].New(ThNoneFill)
 ThReadEmpty(a: &Arena, io: Io): int {
     src := ThNone(n: 0)
     var rb: [64]u8 = [0; 64]
-    var r := (&ThNoneReads).Reader(io, &src, mut rb[..])
+    var r := (&ThNoneReads).Reader(io, &src, mut rb)
     _ = ReadRequest(a, io, mut r, 1024) else e {
         return match e {
             Closed { 0 }
@@ -249,7 +249,7 @@ test "ReadRequest's arena use for a chunked body of many small chunks is linear 
     defer ar.Free()
     src := ThChunks(n: n, pos: raw.Atomic[i64].New(0))
     var rb: [256]u8 = [0; 256]
-    var r := (&ThChunksReads).Reader(sys.io, &src, mut rb[..])
+    var r := (&ThChunksReads).Reader(sys.io, &src, mut rb)
     req := try ReadRequest(&ar, sys.io, mut r, 1 << 20)
     Assert(req.body.Len() == n && req.body[0] == 120 && req.body[n - 1] == 120)
     // The body's buffer doubles from BodyStep, so the arena holds a few
@@ -352,7 +352,7 @@ test "A cancel ends Conn waiting in the middle of a head" (sys: &System) {
         var b: [64]u8 = [0; 64]
         // Conn ends at the cancel and closes the connection, or this read
         // is cancelled itself: either way it returns.
-        _ = conn.Read(io, mut b[..]) else {
+        _ = conn.Read(io, mut b) else {
             ended = 1
         }
         ended += 1

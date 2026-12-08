@@ -215,7 +215,7 @@ SendH2Response(a: &Arena, io: Io, conn: &h2.Conn, s: h2.StreamRef, res: mut Resp
             conn.Write(io, s, trem, true) else {}
         } else if drem.Len() == 0 {
             empty: [0]u8 = []
-            conn.Write(io, s, empty[..], true) else {}
+            conn.Write(io, s, &empty, true) else {}
         }
         return
     }
@@ -233,14 +233,14 @@ SendH2Response(a: &Arena, io: Io, conn: &h2.Conn, s: h2.StreamRef, res: mut Resp
     send_body := !bodyless && !is_head && total > 0
     hs := BuildH2OutHeaders(a, &*res, false, total) else {
         var empty_hs: [0]H2ResField = []
-        conn.Respond(io, s, 500, empty_hs[..], true) else {}
+        conn.Respond(io, s, 500, &empty_hs, true) else {}
         return
     }
     conn.Respond(io, s, res.code, hs, !send_body) else e {
         match e {
             h2.BadField {
                 var empty_hs: [0]H2ResField = []
-                conn.Respond(io, s, 500, empty_hs[..], true) else {}
+                conn.Respond(io, s, 500, &empty_hs, true) else {}
             }
             _ {}
         }
@@ -261,7 +261,7 @@ HandleH2Request[C: Share, T: Send](wctx: &H2WorkerCtx[C, T], rh: &Heap into ch, 
     h2.Request(stream: _, head, body) := job
     req := BuildH2ServerRequest(a, &head, &body) else {
         var empty_hs: [0]H2ResField = []
-        wctx.conn.Respond(io, s, 400, empty_hs[..], true) else {}
+        wctx.conn.Respond(io, s, 400, &empty_hs, true) else {}
         wctx.conn.Done(s, head, body)
         return
     }

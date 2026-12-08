@@ -301,6 +301,6 @@ test "seeded Poll and Next interleavings over hundreds of IME events keep each t
             }
         }
         Assert(ime >= 100)
-        WfRun(sys.io, ops[..])
+        WfRun(sys.io, &ops)
     }
 }

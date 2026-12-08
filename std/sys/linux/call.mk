@@ -176,14 +176,14 @@ export UnmapFile(base: uint, len: int): OsResult {
 /// stack buffer).
 export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c[..]) {
+    if !CBytes(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     var b: [32]u64 = [0; 32]
     flags := if nofollow { AtSymlinkNoFollowCall | AtNoAutomountCall } else { AtNoAutomountCall }
     unsafe "system call; b holds 256 bytes, c is NUL-terminated" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut b[..]))
-        r := Syscall(Nrs().statx, AtFdcwd, raw.Addr(raw.Data(c[..])), flags, StatxModeMask, raw.Addr(q), 0)
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut b))
+        r := Syscall(Nrs().statx, AtFdcwd, raw.Addr(raw.Data(&c)), flags, StatxModeMask, raw.Addr(q), 0)
         if IsErr(r) {
             return FailCall(i64(-r))
         }
@@ -212,7 +212,7 @@ export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
 /// stack buffer).
 export SetModified(p: []u8, nanos: i64): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c[..]) {
+    if !CBytes(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     var sec := nanos / 1_000_000_000
@@ -223,8 +223,8 @@ export SetModified(p: []u8, nanos: i64): OsResult {
     }
     var ts: [4]i64 = [0, UtimeOmit, sec, ns]
     unsafe "system call; ts is two struct timespec, c is NUL-terminated" {
-        return ResultCall(Syscall(Nrs().utimensat, AtFdcwd, raw.Addr(raw.Data(c[..])),
-            raw.Addr(raw.DataMut(mut ts[..])), 0, 0, 0))
+        return ResultCall(Syscall(Nrs().utimensat, AtFdcwd, raw.Addr(raw.Data(&c)),
+            raw.Addr(raw.DataMut(mut ts)), 0, 0, 0))
     }
 }
 
@@ -233,11 +233,11 @@ export SetModified(p: []u8, nanos: i64): OsResult {
 /// stack buffer).
 export SetMode(p: []u8, mode: u32): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c[..]) {
+    if !CBytes(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; c is NUL-terminated" {
-        return ResultCall(Syscall(Nrs().fchmodat, AtFdcwd, raw.Addr(raw.Data(c[..])), uint(mode & 0o7777), 0, 0, 0))
+        return ResultCall(Syscall(Nrs().fchmodat, AtFdcwd, raw.Addr(raw.Data(&c)), uint(mode & 0o7777), 0, 0, 0))
     }
 }
 
@@ -248,11 +248,11 @@ export SetMode(p: []u8, mode: u32): OsResult {
 export Symlink(target: []u8, link: []u8): OsResult {
     var t: [4096]u8 = [0; 4096]
     var l: [4096]u8 = [0; 4096]
-    if !CBytes(target, mut t[..]) || !CBytes(link, mut l[..]) {
+    if !CBytes(target, mut t) || !CBytes(link, mut l) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; t and l are NUL-terminated" {
-        return ResultCall(Syscall(Nrs().symlinkat, raw.Addr(raw.Data(t[..])), AtFdcwd, raw.Addr(raw.Data(l[..])), 0, 0,
+        return ResultCall(Syscall(Nrs().symlinkat, raw.Addr(raw.Data(&t)), AtFdcwd, raw.Addr(raw.Data(&l)), 0, 0,
             0))
     }
 }
@@ -265,11 +265,11 @@ export Symlink(target: []u8, link: []u8): OsResult {
 /// stack buffer).
 export ReadLink(p: []u8, out: mut []u8): OsResult {
     var c: [4096]u8 = [0; 4096]
-    if !CBytes(p, mut c[..]) {
+    if !CBytes(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; c is NUL-terminated, out holds out.Len() bytes" {
-        return ResultCall(Syscall(Nrs().readlinkat, AtFdcwd, raw.Addr(raw.Data(c[..])), raw.Addr(raw.DataMut(out)),
+        return ResultCall(Syscall(Nrs().readlinkat, AtFdcwd, raw.Addr(raw.Data(&c)), raw.Addr(raw.DataMut(out)),
             Trunc[uint](out.Len()), 0, 0))
     }
 }
@@ -345,7 +345,7 @@ export Absolute(p: []u8, out: mut []u8): OsResult {
 export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     var a: [4096]u8 = [0; 4096]
     var b: [4096]u8 = [0; 4096]
-    if !CBytes(src, mut a[..]) || !CBytes(dst, mut b[..]) {
+    if !CBytes(src, mut a) || !CBytes(dst, mut b) {
         return FailWith(core.SysErr.InvalidPath)
     }
     var from: uint = 0
@@ -356,7 +356,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
             if Stopped(stop) {
                 return FailWith(core.SysErr.Canceled)
             }
-            r = Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(a[..])), ORdOnly | OCloExec, 0, 0, 0)
+            r = Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&a)), ORdOnly | OCloExec, 0, 0, 0)
             if r != -4 {
                 break
             }
@@ -373,7 +373,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
             _ = Close(from)
             return FailWith(core.SysErr.Other)
         }
-        kind := Get32(raw.PtrCast[u64, u8](raw.Data(ss[..])), StatMode()) & 0o170000
+        kind := Get32(raw.PtrCast[u64, u8](raw.Data(&ss)), StatMode()) & 0o170000
         if kind != 0o100000 {
             _ = Close(from)
             return if kind == 0o040000 { OsResult(value: 0, err: core.SysErr.IsDirectory, os: 21) } else { OsResult(value: 0, err: core.SysErr.Other, os: 22) }
@@ -384,7 +384,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
                 _ = Close(from)
                 return FailWith(core.SysErr.Canceled)
             }
-            r2 = Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(b[..])), OWrCreate | OCloExec, 0o666, 0, 0)
+            r2 = Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&b)), OWrCreate | OCloExec, 0o666, 0, 0)
             if r2 != -4 {
                 break
             }
@@ -409,7 +409,7 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     // (/dev/null) as it was, and ftruncate refuses one (EINVAL).
     var regular := false
     unsafe "sb is the struct stat fstat filled" {
-        regular = (Get32(raw.PtrCast[u64, u8](raw.Data(sb[..])), StatMode()) & 0o170000) == 0o100000
+        regular = (Get32(raw.PtrCast[u64, u8](raw.Data(&sb)), StatMode()) & 0o170000) == 0o100000
     }
     if bad.err == core.SysErr.None && regular {
         unsafe "system call on the descriptor opened above" {
@@ -484,7 +484,7 @@ CopyFds(from: uint, to: uint, stop: *u32): OsResult {
         }
         var n := 0
         unsafe "system call; buf holds CopyBuffer bytes" {
-            n = Syscall(Nrs().read, from, raw.Addr(raw.DataMut(mut buf[..])), Trunc[uint](CopyBuffer), 0, 0, 0)
+            n = Syscall(Nrs().read, from, raw.Addr(raw.DataMut(mut buf)), Trunc[uint](CopyBuffer), 0, 0, 0)
         }
         if n == -4 {
             continue
@@ -499,7 +499,7 @@ CopyFds(from: uint, to: uint, stop: *u32): OsResult {
         for done < n {
             var m := 0
             unsafe "system call; buf[done..n] is filled" {
-                m = Syscall(Nrs().write, to, raw.Addr(raw.Offset(raw.Data(buf[..]), done)), Trunc[uint](n - done), 0, 0, 0)
+                m = Syscall(Nrs().write, to, raw.Addr(raw.Offset(raw.Data(&buf), done)), Trunc[uint](n - done), 0, 0, 0)
             }
             if m == -4 {
                 continue
@@ -555,13 +555,13 @@ export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
         return FailWith(core.SysErr.Other)
     }
     unsafe "system call; v holds size bytes" {
-        r := Syscall(Nrs().setsockopt, h, level, name, raw.Addr(raw.DataMut(mut v[..])), size, 0)
+        r := Syscall(Nrs().setsockopt, h, level, name, raw.Addr(raw.DataMut(mut v)), size, 0)
         if IsErr(r) {
             return FailCall(i64(-r))
         }
         if opt == core.IoSockKeepAlive && b == 1 && c > 0 {
             var idle: [1]i32 = [Trunc[i32](c)]
-            r2 := Syscall(Nrs().setsockopt, h, IpProtoTcp, TcpKeepIdle, raw.Addr(raw.DataMut(mut idle[..])), 4, 0)
+            r2 := Syscall(Nrs().setsockopt, h, IpProtoTcp, TcpKeepIdle, raw.Addr(raw.DataMut(mut idle)), 4, 0)
             if IsErr(r2) {
                 return FailCall(i64(-r2))
             }
@@ -604,7 +604,7 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
     var v: [2]i32 = [0, 0]
     var n: [1]u32 = [8]
     unsafe "system call; v holds 8 bytes and n their count" {
-        r := Syscall(Nrs().getsockopt, h, level, name, raw.Addr(raw.DataMut(mut v[..])), raw.Addr(raw.DataMut(mut n[..])),
+        r := Syscall(Nrs().getsockopt, h, level, name, raw.Addr(raw.DataMut(mut v)), raw.Addr(raw.DataMut(mut n)),
             0)
         if IsErr(r) {
             return FailCall(i64(-r))
@@ -617,8 +617,8 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
         if opt == core.IoSockKeepAlive {
             var w: [1]i32 = [0]
             var m: [1]u32 = [4]
-            r2 := Syscall(Nrs().getsockopt, h, IpProtoTcp, TcpKeepIdle, raw.Addr(raw.DataMut(mut w[..])),
-                raw.Addr(raw.DataMut(mut m[..])), 0)
+            r2 := Syscall(Nrs().getsockopt, h, IpProtoTcp, TcpKeepIdle, raw.Addr(raw.DataMut(mut w)),
+                raw.Addr(raw.DataMut(mut m)), 0)
             if !IsErr(r2) {
                 idle = i64(w[0])
             }
@@ -634,12 +634,12 @@ export SocketPeer(h: uint, a: mut SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n: [1]u32 = [32]
     unsafe "system call; sa holds 32 bytes" {
-        r := Syscall(Nrs().getpeername, h, raw.Addr(raw.DataMut(mut sa[..])), raw.Addr(raw.DataMut(mut n[..])), 0, 0,
+        r := Syscall(Nrs().getpeername, h, raw.Addr(raw.DataMut(mut sa)), raw.Addr(raw.DataMut(mut n)), 0, 0,
             0)
         if IsErr(r) {
             return SockFail(i64(-r))
         }
-        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(sa[..])), a) {
+        if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {
             return FailWith(core.SysErr.InvalidAddress)
         }
     }
@@ -652,7 +652,7 @@ export SocketPeer(h: uint, a: mut SockAddr): OsResult {
 export IsTerminal(h: uint): bool {
     var t: [8]u64 = [0; 8]
     unsafe "system call; t holds a struct termios (60 bytes)" {
-        return !IsErr(Syscall(Nrs().ioctl, h, Tcgets, raw.Addr(raw.DataMut(mut t[..])), 0, 0, 0))
+        return !IsErr(Syscall(Nrs().ioctl, h, Tcgets, raw.Addr(raw.DataMut(mut t)), 0, 0, 0))
     }
 }
 
@@ -662,7 +662,7 @@ export IsTerminal(h: uint): bool {
 export TermSize(h: uint, w: mut core.IoWords): OsResult {
     var ws: [1]u64 = [0]
     unsafe "system call; ws holds a struct winsize (8 bytes)" {
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut ws[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut ws))
         r := Syscall(Nrs().ioctl, h, Tiocgwinsz, raw.Addr(q), 0, 0, 0)
         if IsErr(r) {
             return FailCall(i64(-r))
@@ -695,7 +695,7 @@ const V9fsMagic: u64 = 0x0102_1997
 export OnNinep(h: uint): bool {
     var b: [15]u64 = [0; 15]
     unsafe "system call; b holds a struct statfs (120 bytes)" {
-        r := Syscall(Nrs().fstatfs, h, raw.Addr(raw.DataMut(mut b[..])), 0, 0, 0, 0)
+        r := Syscall(Nrs().fstatfs, h, raw.Addr(raw.DataMut(mut b)), 0, 0, 0, 0)
         return !IsErr(r) && b[0] == V9fsMagic
     }
 }

@@ -14,7 +14,7 @@ import std.raw
 export Now(): i64 {
     var ts: [2]i64 = [0; 2]
     unsafe "system call; ts is a timespec" {
-        _ = Syscall(Nrs().clock_gettime, 1, raw.Addr(raw.DataMut(mut ts[..])), 0, 0, 0, 0)
+        _ = Syscall(Nrs().clock_gettime, 1, raw.Addr(raw.DataMut(mut ts)), 0, 0, 0, 0)
     }
     return ts[0] * 1_000_000_000 + ts[1]
 }
@@ -26,7 +26,7 @@ export Now(): i64 {
 export WallNow(): i64 {
     var ts: [2]i64 = [0; 2]
     unsafe "system call; ts is a timespec" {
-        _ = Syscall(Nrs().clock_gettime, 0, raw.Addr(raw.DataMut(mut ts[..])), 0, 0, 0, 0)
+        _ = Syscall(Nrs().clock_gettime, 0, raw.Addr(raw.DataMut(mut ts)), 0, 0, 0, 0)
     }
     return ts[0] * 1_000_000_000 + ts[1]
 }
@@ -45,7 +45,7 @@ export SleepNanos(ns: i64) {
     var rem: [2]i64 = [0; 2]
     unsafe "system call; req and rem are timespecs" {
         for {
-            r := Syscall(Nrs().nanosleep, raw.Addr(raw.Data(req[..])), raw.Addr(raw.DataMut(mut rem[..])), 0, 0, 0, 0)
+            r := Syscall(Nrs().nanosleep, raw.Addr(raw.Data(&req)), raw.Addr(raw.DataMut(mut rem)), 0, 0, 0, 0)
             if r != -4 {
                 return
             }

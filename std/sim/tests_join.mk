@@ -23,7 +23,7 @@ JnServer(io: Io, l: &net.Listener, got: mut int, code: mut int) {
     c := s.Conn()
     var b: [64]u8 = [0; 64]
     for {
-        k := c.Read(io, mut b[..]) else e {
+        k := c.Read(io, mut b) else e {
             *code = match e {
                 Canceled { 5 }
                 net.Reset { 6 }
@@ -44,7 +44,7 @@ JnServer(io: Io, l: &net.Listener, got: mut int, code: mut int) {
 // JnPark reads c once: k is what it returned, -1 for a failure.
 JnPark(io: Io, c: &net.Conn, k: mut int) {
     var b: [64]u8 = [0; 64]
-    *k = c.Read(io, mut b[..]) else {
+    *k = c.Read(io, mut b) else {
         -1
     }
 }
@@ -143,7 +143,7 @@ JnRun(io: Io, mode: int): net.Error!(k: int, got: int, code: int) {
             }
         }
         hello: [5]u8 = [104, 101, 108, 108, 111]
-        c.WriteAll(io, hello[..]) else {}
+        c.WriteAll(io, &hello) else {}
         c.Close(io) else {
             c.Abandon()
         }

@@ -22,15 +22,15 @@ BuildTestPng(a: &Arena, w: u32, h: u32, depth: u8, ctype: u8, comp: u8, filt: u8
         out[i] = PngSig[i]
     }
     var ihdr: [13]u8 = [0; 13]
-    PutBe32(mut ihdr[..], 0, w)
-    PutBe32(mut ihdr[..], 4, h)
+    PutBe32(mut ihdr, 0, w)
+    PutBe32(mut ihdr, 4, h)
     ihdr[8] = depth
     ihdr[9] = ctype
     ihdr[10] = comp
     ihdr[11] = filt
     ihdr[12] = inter
     var pos := 8
-    pos = WriteChunk(out, pos, TagIhdr, ihdr[..])
+    pos = WriteChunk(out, pos, TagIhdr, &ihdr)
     if extra_tag != 0 {
         pos = WriteChunk(out, pos, extra_tag, extra_data)
     }
@@ -38,7 +38,7 @@ BuildTestPng(a: &Arena, w: u32, h: u32, depth: u8, ctype: u8, comp: u8, filt: u8
         pos = WriteChunk(out, pos, TagIdat, idat_parts[i])
     }
     var empty: [0]u8 = []
-    pos = WriteChunk(out, pos, TagIend, empty[..])
+    pos = WriteChunk(out, pos, TagIend, &empty)
     return out[0..pos]
 }
 
@@ -125,7 +125,7 @@ test "DecodePng decodes all five PNG filters and split IDAT with ancillary chunk
     parts := [z[0..mid], z[mid..z.Len()]]
     // Ancillary chunk 'tEXt' (0x74455874) before IDAT.
     note := "hi".AsBytes()
-    png := try BuildTestPng(&ar, 4, 5, 8, 2, 0, 0, 0, parts[..], 0x74455874, note)
+    png := try BuildTestPng(&ar, 4, 5, 8, 2, 0, 0, 0, &parts, 0x74455874, note)
     dec := try DecodePng(&ar, png, DefaultDecodeLimits)
     Assert(dec.width == w && dec.height == h)
     Assert(dec.data.Len() == expected.Len())
@@ -164,11 +164,11 @@ test "DecodePng refuses malformed and unsupported PNG inputs" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     var raw: [4]u8 = [10, 20, 30, 40]
-    good := try EncodePng(&ar, Image(width: 1, height: 1, pixels: Pixels.Rgba8, data: raw[..]))
+    good := try EncodePng(&ar, Image(width: 1, height: 1, pixels: Pixels.Rgba8, data: &raw))
 
     // Truncated prefixes.
     var empty: [0]u8 = []
-    AssertInvalidWhy(&ar, empty[..], DefaultDecodeLimits, Why.Truncated)
+    AssertInvalidWhy(&ar, &empty, DefaultDecodeLimits, Why.Truncated)
     AssertInvalidWhy(&ar, good[0..5], DefaultDecodeLimits, Why.Truncated)
     AssertInvalidWhy(&ar, good[0..good.Len() - 4], DefaultDecodeLimits, Why.Truncated)
 
@@ -186,11 +186,11 @@ test "DecodePng refuses malformed and unsupported PNG inputs" (sys: &System) {
 
     // Unsupported: interlaced, 16-bit, indexed, gray+alpha.
     var z0_in: [2]u8 = [0, 1]
-    z0 := try compress.Zlib(&ar, z0_in[..])
+    z0 := try compress.Zlib(&ar, &z0_in)
     p0 := [z0]
     var no_extra: [0]u8 = []
     for bad_pair in [[8, 0, 1], [16, 0, 0], [8, 3, 0], [8, 4, 0]] {
-        u := try BuildTestPng(&ar, 1, 1, Trunc[u8](bad_pair[0]), Trunc[u8](bad_pair[1]), 0, 0, Trunc[u8](bad_pair[2]), p0[..], 0, no_extra[..])
+        u := try BuildTestPng(&ar, 1, 1, Trunc[u8](bad_pair[0]), Trunc[u8](bad_pair[1]), 0, 0, Trunc[u8](bad_pair[2]), &p0, 0, &no_extra)
         _ = DecodePng(&ar, u, DefaultDecodeLimits) else e {
             match e {
                 Unsupported { continue }
@@ -202,27 +202,27 @@ test "DecodePng refuses malformed and unsupported PNG inputs" (sys: &System) {
 
     // Bad header: zero dimensions, invalid bit depth.
     for hdr in [[0, 1, 8, 6], [1, 0, 8, 6], [1, 1, 3, 6]] {
-        bh := try BuildTestPng(&ar, Trunc[u32](hdr[0]), Trunc[u32](hdr[1]), Trunc[u8](hdr[2]), Trunc[u8](hdr[3]), 0, 0, 0, p0[..], 0, no_extra[..])
+        bh := try BuildTestPng(&ar, Trunc[u32](hdr[0]), Trunc[u32](hdr[1]), Trunc[u8](hdr[2]), Trunc[u8](hdr[3]), 0, 0, 0, &p0, 0, &no_extra)
         AssertInvalidWhy(&ar, bh, DefaultDecodeLimits, Why.BadHeader)
     }
 
     // Bad filter byte (5).
     var bad_f_in: [5]u8 = [5, 0, 0, 0, 0]
-    bad_f_zlib := try compress.Zlib(&ar, bad_f_in[..])
+    bad_f_zlib := try compress.Zlib(&ar, &bad_f_in)
     pf := [bad_f_zlib]
-    bf := try BuildTestPng(&ar, 1, 1, 8, 6, 0, 0, 0, pf[..], 0, no_extra[..])
+    bf := try BuildTestPng(&ar, 1, 1, 8, 6, 0, 0, 0, &pf, 0, &no_extra)
     AssertInvalidWhy(&ar, bf, DefaultDecodeLimits, Why.BadFilter)
 
     // Bad zlib (too long or corrupt).
     var long_in: [7]u8 = [0, 1, 2, 3, 4, 5, 6]
-    long_zlib := try compress.Zlib(&ar, long_in[..])
+    long_zlib := try compress.Zlib(&ar, &long_in)
     pl := [long_zlib]
-    bl := try BuildTestPng(&ar, 1, 1, 8, 6, 0, 0, 0, pl[..], 0, no_extra[..])
+    bl := try BuildTestPng(&ar, 1, 1, 8, 6, 0, 0, 0, &pl, 0, &no_extra)
     AssertInvalidWhy(&ar, bl, DefaultDecodeLimits, Why.BadZlib)
 
     var bad_z: [4]u8 = [0x78, 0x9C, 0xFF, 0x00]
     pz := [bad_z[..]]
-    bz := try BuildTestPng(&ar, 1, 1, 8, 6, 0, 0, 0, pz[..], 0, no_extra[..])
+    bz := try BuildTestPng(&ar, 1, 1, 8, 6, 0, 0, 0, &pz, 0, &no_extra)
     AssertInvalidWhy(&ar, bz, DefaultDecodeLimits, Why.BadZlib)
 }
 

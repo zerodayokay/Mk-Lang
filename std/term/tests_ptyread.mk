@@ -60,7 +60,7 @@ test "Term.Read returns a 10 KiB paste with multi-byte text in pieces whose text
     body := big.Str()
     paste := sys.arena.Fmt("\x1b[200~{body}\x1b[201~", (body)).Must()
     var keys: [2]str = [paste, "q"]
-    (code, text) := TmRun(sys, "bigpaste", keys[..], -1)
+    (code, text) := TmRun(sys, "bigpaste", &keys, -1)
     Assert(code == 0)
     Assert(text.Len() == body.Len() && text == body)
 }
@@ -70,7 +70,7 @@ test "A program whose standard streams are a pipe and the null device reads keys
         TmChild(sys)
     }
     var keys: [3]str = ["a", "\x1b[A", "q"]
-    (code, text) := TmRun(sys, "piped", keys[..], 2)
+    (code, text) := TmRun(sys, "piped", &keys, 2)
     Assert(code == 0)
     Assert(TmSame(sys, text, "size 80 24\nkey Char a\nkey Up\nresize 100 30\nkey Char q\n"))
 }
@@ -112,7 +112,7 @@ TmStopped(sys: &System, pid: i64): bool {
 TmSh(sys: &System, cmd: str): bool {
     var a: [3]str = ["/bin/sh", "-c", cmd]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.stdin = proc.Stdio.Null
     c.stdout = proc.Stdio.Null
     c.stderr = proc.Stdio.Null
@@ -155,13 +155,13 @@ TmStopCont(sys: &System, mode: str, settle: i64) {
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)
@@ -230,8 +230,8 @@ test "UseColor on a terminal is true with NO_COLOR unset or empty and false with
     var one: [1]str = ["NO_COLOR=1"]
     p := proc.Pty.Open(io, 80, 24).Must()
     (code: c0, text: unset) := TmOnPtyEnv(sys, &p, "color", proc.Env.Replace(vars: base[0..nb]))
-    (code: c1, text: blank) := TmOnPtyEnv(sys, &p, "color", proc.Env.Extend(vars: empty[..]))
-    (code: c2, text: set) := TmOnPtyEnv(sys, &p, "color", proc.Env.Extend(vars: one[..]))
+    (code: c1, text: blank) := TmOnPtyEnv(sys, &p, "color", proc.Env.Extend(vars: &empty))
+    (code: c2, text: set) := TmOnPtyEnv(sys, &p, "color", proc.Env.Extend(vars: &one))
     p.Close()
     Assert(c0 == 0 && c1 == 0 && c2 == 0)
     Assert(TmSame(sys, unset, "color true out true in true\n"))
@@ -247,13 +247,13 @@ TmCutOnce(sys: &System, mode: str): (code: int, text: str) from sys {
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)
@@ -318,13 +318,13 @@ test "Read cut once right after Raw, nothing drained or written first" (sys: &Sy
 TmModeOf(a: &Arena, io: Io, h: uint, out: uint): str from a {
     var old: [64]u8 = [0; 64]
     var none_: [0]u8 = []
-    r := rt.TermMode(io, h, out, core.IoTermRaw, none_[..], mut old[..])
+    r := rt.TermMode(io, h, out, core.IoTermRaw, &none_, mut old)
     if r.err != core.SysErr.None || r.value <= 0 || r.value > 64 {
         return ""
     }
     n := Trunc[int](r.value)
     var back: [64]u8 = [0; 64]
-    _ = rt.TermMode(io, h, out, core.IoTermSaved, old[0..n], mut back[..])
+    _ = rt.TermMode(io, h, out, core.IoTermSaved, old[0..n], mut back)
     var hex := Text.New(a)
     digits := "0123456789abcdef".AsBytes()
     for i in 0..n {
@@ -345,7 +345,7 @@ TmSecretCooked(sys: &System, term: Term, path: str): never {
     a := sys.arena
     start := TmModeOf(a, io, t.input, t.out)
     var buf: [64]u8 = [0; 64]
-    var w := t.Writer(io, mut buf[..])
+    var w := t.Writer(io, mut buf)
     w.Str("ready\r\n") else { proc.Exit(72) }
     w.Flush() else { proc.Exit(72) }
     var cuts := 0
@@ -379,7 +379,7 @@ test "Term.ReadSecret on a Term that was not raw, cut by deadlines, keeps the ec
         TmChild(sys)
     }
     var keys: [4]str = ["a", "b", "", "c\r"]
-    (code, text) := TmRun(sys, "secretcooked", keys[..], -1)
+    (code, text) := TmRun(sys, "secretcooked", &keys, -1)
     Assert(code == 0)
     Assert(TmSame(sys, text, "secret abc cuts true kept true back true\n"))
 }
@@ -393,13 +393,13 @@ TmWinch(sys: &System, mode: str): (code: int, text: str) from sys {
     io := sys.io
     dir := fs.TempDir(sys.arena, io).Must()
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]).Must()
+    io.Random(mut r).Must()
     tag := u64(r[0]) | (u64(r[1]) << 8) | (u64(r[2]) << 16) | (u64(r[3]) << 24) | (u64(r[4]) << 32)
     path := sys.arena.Fmt("{dir}/mkterm-{mode}-{tag}.txt", (dir, mode, tag)).Must()
     p := proc.Pty.Open(io, 80, 24).Must()
     var a: [4]str = [sys.args[0], sys.args[1], mode, path]
     var c := proc.DefaultCommand
-    c.args = a[..]
+    c.args = &a
     c.terminal = some(&p)
     (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, io, &c).Must()
     TmCloseEnds(stdin, stdout, stderr)

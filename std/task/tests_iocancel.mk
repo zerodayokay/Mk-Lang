@@ -88,7 +88,7 @@ XwChild(io: Io): never {
     var buf: [16384]u8 = [0; 16384]
     var n: u64 = 0
     for {
-        r := sys.ReadSync(sys.StdHandle(0), mut buf[..], -1)
+        r := sys.ReadSync(sys.StdHandle(0), mut buf, -1)
         if r.err != core.SysErr.None || r.value <= 0 {
             break
         }
@@ -99,7 +99,7 @@ XwChild(io: Io): never {
     for i in 0..8 {
         out[i] = Trunc[u8](n >> Trunc[u64](8 * i))
     }
-    _ = sys.WriteSync(sys.StdHandle(1), out[..], -1)
+    _ = sys.WriteSync(sys.StdHandle(1), &out, -1)
     sys.Exit(0)
 }
 
@@ -142,7 +142,7 @@ test "RT-Os-Proc-WriteCancel a cancelled write to a child's pipe answers exactly
     for round in 0..12 {
         var c := PStdio(core.IoStdPipe, core.IoStdPipe, core.IoStdInherit)
         var a: [3]str = ["", sys.args[1], "wcancel-child"]
-        r := NativeSpawn(sys.io, a[..], mut c)
+        r := NativeSpawn(sys.io, &a, mut c)
         Assert(r.err == core.SysErr.None && c.pipes[0] != 0 && c.pipes[1] != 0)
         sent := raw.Atomic[u64].New(0)
         st := raw.Atomic[u32].New(0)
@@ -166,7 +166,7 @@ test "RT-Os-Proc-WriteCancel a cancelled write to a child's pipe answers exactly
         }
         PClose(sys.io, c.pipes[0])
         var got: [8]u8 = [0; 8]
-        Assert(PRead(sys.io, c.pipes[1], mut got[..]) == 8)
+        Assert(PRead(sys.io, c.pipes[1], mut got) == 8)
         var n: u64 = 0
         for i in 0..8 {
             n |= u64(got[i]) << Trunc[u64](8 * i)
@@ -196,7 +196,7 @@ test "RT-Os-Proc-WriteCancel a cancelled write to a child's pipe answers exactly
 // anything else.
 XrAsk(io: Io, name: str, got: &raw.Atomic[u32]) {
     var out: [4]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 4]
-    r := NativeResolveAll(io, name, mut out[..])
+    r := NativeResolveAll(io, name, mut out)
     if r.err == core.SysErr.Canceled {
         got.Store(1)
     } else if r.err == core.SysErr.NotFound {
@@ -241,7 +241,7 @@ XrRounds(io: Io, rnd: []u8, base: int, rounds: int): int {
         }
         var name := ""
         unsafe "nb outlives every use of the name in this round" {
-            name = raw.Str(raw.Data(nb[..]), 30)
+            name = raw.Str(raw.Data(&nb), 30)
         }
         got := raw.Atomic[u32].New(0)
         scope s := io.Scope() {
@@ -265,7 +265,7 @@ test "RT-Os-Resolve-Cancel a lookup the system would hold for seconds ends at it
         return
     }
     var rnd: [24]u8 = [0; 24]
-    _ = NativeRandom(sys.io, mut rnd[..])
+    _ = NativeRandom(sys.io, mut rnd)
     one := raw.Atomic[u32].New(0)
     XrAsk(sys.io, "localhost.", &one)
     Assert(one.Load() == 3)
@@ -285,9 +285,9 @@ test "RT-Os-Resolve-Cancel a lookup the system would hold for seconds ends at it
     // while the lookup waits (0 to 7 ms), on both halves of the handle
     // count.
     t0 := NativeNow(sys.io).value
-    c1 := XrRounds(sys.io, rnd[..], 0, 4)
+    c1 := XrRounds(sys.io, &rnd, 0, 4)
     h0 := XrHandles()
-    c2 := XrRounds(sys.io, rnd[..], 1000, 4)
+    c2 := XrRounds(sys.io, &rnd, 1000, 4)
     h1 := XrHandles()
     // 8 lookups the system here holds for about 11 s each are over in well
     // under 10 s (the pool's GetAddrInfoW took the 60 s watchdog).

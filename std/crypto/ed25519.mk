@@ -36,13 +36,13 @@ EdClamp(h: &[64]u8): [32]u8 {
 /// the seed stores the key. Constant time in the seed: one SHA-512 and one
 /// fixed-base multiply; allocates nothing.
 export Ed25519.FromSeed(seed: &[32]u8): [64]u8 {
-    h := hash.Sha512(seed[..])
+    h := hash.Sha512(seed)
     s := EdClamp(&h)
     p := PtBaseMult(&s)
     a := PtBytes(&p)
     var out: [64]u8 = [0; 64]
-    (mut out[0..32]).CopyFrom(seed[..])
-    (mut out[32..64]).CopyFrom(a[..])
+    (mut out[0..32]).CopyFrom(seed)
+    (mut out[32..64]).CopyFrom(&a)
     return out
 }
 
@@ -52,7 +52,7 @@ export Ed25519.FromSeed(seed: &[32]u8): [64]u8 {
 /// nothing.
 export Ed25519.Keypair(io: Io): Canceled![64]u8 {
     var seed: [32]u8 = [0; 32]
-    try Random(io, mut seed[..])
+    try Random(io, mut seed)
     return Ed25519.FromSeed(&seed)
 }
 
@@ -76,15 +76,15 @@ export Ed25519.Sign(secret: &[64]u8, msg: []u8): [64]u8 {
     rp := PtBaseMult(&r)
     re := PtBytes(&rp)
     var ks := hash.Sha512State.New()
-    ks.Bytes(re[..])
+    ks.Bytes(&re)
     ks.Bytes(secret[32..64])
     ks.Bytes(msg)
     kh := ks.Sum()
     k := ScReduce64(&kh)
     sv := ScMulAdd(&k, &s, &r)
     var sig: [64]u8 = [0; 64]
-    (mut sig[0..32]).CopyFrom(re[..])
-    (mut sig[32..64]).CopyFrom(sv[..])
+    (mut sig[0..32]).CopyFrom(&re)
+    (mut sig[32..64]).CopyFrom(&sv)
     return sig
 }
 
@@ -108,12 +108,12 @@ export Ed25519.Verify(public: &[32]u8, msg: []u8, sig: &[64]u8): bool {
     }
     var ks := hash.Sha512State.New()
     ks.Bytes(sig[0..32])
-    ks.Bytes(public[..])
+    ks.Bytes(public)
     ks.Bytes(msg)
     kh := ks.Sum()
     k := ScReduce64(&kh)
     na := PtNeg(&pa)
     rp := PtDoubleMult(&k, &na, &sv)
     re := PtBytes(&rp)
-    return Equal(re[..], sig[0..32])
+    return Equal(&re, sig[0..32])
 }

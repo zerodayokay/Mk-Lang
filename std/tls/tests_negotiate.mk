@@ -71,7 +71,7 @@ NgServe(h: &Heap, io: Io, l: &net.Listener, sec: &net.Secure, accept: []str, rep
         got += k
     }
     if got == 4 {
-        c.WriteAll(io, buf[..]) else {
+        c.WriteAll(io, &buf) else {
             got = 0
         }
     }
@@ -101,7 +101,7 @@ NgCase(sys: &System, offer: []str, accept: []str, own: []str): x509.Error|encodi
     chain := certs.Done()
     ids: [1]Identity = [Identity(chain: chain[..], key: &key)]
     var scfg := DefaultConfig
-    scfg.identities = ids[..]
+    scfg.identities = &ids
     rs := roots.Done()
     pool := x509.Pool.New(rs[..])
     var ccfg := DefaultConfig
@@ -156,7 +156,7 @@ NgClient(h: &Heap, io: Io, sec: &net.Secure, addr: str, offer: []str, report: mu
         }
         got += k
     }
-    *echoed = got == 4 && NgSame(back[..], "ping")
+    *echoed = got == 4 && NgSame(&back, "ping")
     c.Close(io) else {
         c.Abandon()
     }
@@ -169,12 +169,12 @@ test "Negotiate offering h2 then http/1.1: the server's order decides, and both 
     h1: [1]str = ["http/1.1"]
     rev: [2]str = ["http/1.1", "h2"]
     own: [0]str = []
-    r := try NgCase(sys, offer[..], h2[..], own[..])
+    r := try NgCase(sys, &offer, &h2, &own)
     Assert(r.client == 0 && r.server == 0 && r.echoed)
-    r1 := try NgCase(sys, offer[..], h1[..], own[..])
+    r1 := try NgCase(sys, &offer, &h1, &own)
     Assert(r1.client == 1 && r1.server == 0 && r1.echoed)
     // RFC 7301 3.2: the server picks by its own preference.
-    r2 := try NgCase(sys, offer[..], rev[..], own[..])
+    r2 := try NgCase(sys, &offer, &rev, &own)
     Assert(r2.client == 1 && r2.server == 0 && r2.echoed)
 }
 
@@ -182,7 +182,7 @@ test "Negotiate with no protocol in common fails on both sides as a failed hands
     offer: [2]str = ["h2", "http/1.1"]
     other: [1]str = ["x-other"]
     own: [0]str = []
-    r := try NgCase(sys, offer[..], other[..], own[..])
+    r := try NgCase(sys, &offer, &other, &own)
     // The server sends no_application_protocol and fails with Unsupported,
     // the client reads Alert(code: 120); through net.Secure both are
     // SecureFailed(why: Handshake). TestStdTls_GoClientNegotiate checks the
@@ -196,15 +196,15 @@ test "Negotiate with an empty offer is Connect: the connector's own list is used
     h1: [1]str = ["http/1.1"]
     own: [0]str = []
     // No ALPN from the client: the server, which accepts h2, chooses none.
-    r := try NgCase(sys, own[..], h2[..], own[..])
+    r := try NgCase(sys, &own, &h2, &own)
     Assert(r.client == -1 && r.server == -1 && r.echoed)
     // An empty server offer is the server Config's own list, empty here:
     // the server ignores the client's ALPN and chooses none.
-    r1 := try NgCase(sys, offer[..], own[..], own[..])
+    r1 := try NgCase(sys, &offer, &own, &own)
     Assert(r1.client == -1 && r1.server == -1 && r1.echoed)
     // The client Config's own list is offered: the server chooses it,
     // but the client's empty offer has no index for it.
-    r2 := try NgCase(sys, own[..], offer[..], h1[..])
+    r2 := try NgCase(sys, &own, &offer, &h1)
     Assert(r2.client == -1 && r2.server == 1 && r2.echoed)
 }
 
@@ -212,13 +212,13 @@ test "Negotiate refuses an offer name that is empty or over 255 bytes, as it doe
     accept: [1]str = ["h2"]
     own: [0]str = []
     empty: [2]str = ["h2", ""]
-    r := try NgCase(sys, empty[..], accept[..], own[..])
+    r := try NgCase(sys, &empty, &accept, &own)
     Assert(r.client == NgRefused && r.server <= NgRefused && !r.echoed)
     var long: [256]u8 = [0x61; 256]
     // 256 bytes of ASCII are valid UTF-8, so From cannot fail.
-    name := str.From(long[..]).Must()
+    name := str.From(&long).Must()
     big: [1]str = [name]
-    r1 := try NgCase(sys, big[..], accept[..], own[..])
+    r1 := try NgCase(sys, &big, &accept, &own)
     Assert(r1.client == NgRefused && r1.server <= NgRefused && !r1.echoed)
 }
 
@@ -231,7 +231,7 @@ NgCount(io: Io, l: &net.Listener, got: mut int) {
     }
     var buf: [512]u8 = [0; 512]
     for {
-        k := st.Read(io, mut buf[..]) else {
+        k := st.Read(io, mut buf) else {
             break
         }
         if k == 0 {
@@ -281,34 +281,34 @@ NgSilent(sys: &System, bad: []str): Error!(refused: bool, got: int) {
 
 test "An offer the client cannot send fails tls.Client with Unsupported before any I/O: the server reads nothing" (sys: &System) {
     empty: [2]str = ["h2", ""]
-    r := try NgSilent(sys, empty[..])
+    r := try NgSilent(sys, &empty)
     Assert(r.refused && r.got == 0)
     var long: [256]u8 = [0x61; 256]
     // 256 bytes of ASCII are valid UTF-8, so From cannot fail.
-    name := str.From(long[..]).Must()
+    name := str.From(&long).Must()
     big: [1]str = [name]
-    r1 := try NgSilent(sys, big[..])
+    r1 := try NgSilent(sys, &big)
     Assert(r1.refused && r1.got == 0)
     // 257 names of 255 bytes are 65,792 bytes of list, past its 2-byte
     // length (RFC 7301 3.1).
     many: [257]str = [name[0..255]; 257]
-    r2 := try NgSilent(sys, many[..])
+    r2 := try NgSilent(sys, &many)
     Assert(r2.refused && r2.got == 0)
 }
 
 test "AlpnFits takes names of 1 to 255 bytes up to a list of 65,535 bytes" (sys: &System) {
     var long: [255]u8 = [0x61; 255]
-    name := str.From(long[..]).Must()
+    name := str.From(&long).Must()
     // 255 names of 256 bytes on the wire and one of 255: 65,535 bytes.
     var full: [256]str = [name; 256]
     full[255] = name[0..254]
-    Assert(AlpnFits(full[..]))
+    Assert(AlpnFits(&full))
     full[255] = name
-    Assert(!AlpnFits(full[..]))
+    Assert(!AlpnFits(&full))
     nothing: [0]str = []
-    Assert(AlpnFits(nothing[..]))
+    Assert(AlpnFits(&nothing))
     one: [1]str = [""]
-    Assert(!AlpnFits(one[..]))
+    Assert(!AlpnFits(&one))
 }
 
 // NgMany is count names of 250 bytes, each made distinct by its first
@@ -320,7 +320,7 @@ NgMany(a: &Arena, count: int, last: str): OutOfMemory![]str from a {
         b[0] = Trunc[u8](0x41 + i / 676 % 26)
         b[1] = Trunc[u8](0x41 + i / 26 % 26)
         b[2] = Trunc[u8](0x41 + i % 26)
-        try out.Push(try a.Dup(str.From(b[..]).Must()))
+        try out.Push(try a.Dup(str.From(&b).Must()))
     }
     try out.Push(try a.Dup(last))
     return out.Done()[..]
@@ -330,6 +330,6 @@ test "Negotiate with an offer of about 20 KiB, a ClientHello over two records, p
     offer := try NgMany(sys.arena, 80, "h2")
     accept: [1]str = ["h2"]
     own: [0]str = []
-    r := try NgCase(sys, offer, accept[..], own[..])
+    r := try NgCase(sys, offer, &accept, &own)
     Assert(r.client == 80 && r.server == 0 && r.echoed)
 }

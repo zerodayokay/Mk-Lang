@@ -57,9 +57,9 @@ Idle(c: *Carrier) {
         carrier = int((*c).index)
     }
     n := if main {
-        WaitMainService(c, wait, mut done[..])
+        WaitMainService(c, wait, mut done)
     } else {
-        sys.PollWaitCarrier(carrier, wait, mut done[..])
+        sys.PollWaitCarrier(carrier, wait, mut done)
     }
     SignalPoll(c)
     if PoolListed() {

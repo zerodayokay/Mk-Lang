@@ -41,7 +41,7 @@ PctPeerSender(io: Io, srv: &net.Conn, seed: int) {
             }
         }
         var msg: [2]u8 = [Trunc[u8](i), Trunc[u8](30 + i * 10 + (seed % 50))]
-        srv.WriteAll(io, msg[..]) else {
+        srv.WriteAll(io, &msg) else {
             return
         }
     }

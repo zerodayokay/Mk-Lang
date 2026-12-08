@@ -121,7 +121,7 @@ test "WinPipeSecurity converts SDDL and refuses empty, oversized and malformed s
     bad := sys.WinPipeSecurity("D:(bogus")
     Assert(bad.err != core.SysErr.None && bad.value == 0 && bad.os != 0)
     var long: [5000]u8 = [65; 5000]
-    Assert(sys.WinPipeSecurity(str.From(long[..]).Must()).err == core.SysErr.InvalidAddress)
+    Assert(sys.WinPipeSecurity(str.From(&long).Must()).err == core.SysErr.InvalidAddress)
 }
 
 // PushedRecv pushes a section into a dialed pipe, which trusts pushed
@@ -146,12 +146,12 @@ PushedRecv(sy: &System, tag: str, trust: bool): int {
     // The whole frame fits in the pipe buffer. Send it before receiving:
     // an untrusted reader can reject the header without reading the payload.
     hs := [shm.handle]
-    conn.PushHandles(io, "push".AsBytes(), hs[..]).Must()
+    conn.PushHandles(io, "push".AsBytes(), &hs).Must()
     if trust {
         cli.TrustPushedHandles()
     }
     var buf: [8]u8 = [0; 8]
-    n := cli.RecvHandles(a, io, mut buf[..], mut got) else e {
+    n := cli.RecvHandles(a, io, mut buf, mut got) else e {
         if trust || !IsReset(e) {
             return 1
         }
@@ -198,12 +198,12 @@ SendOneHandle(srv: mut WinPipeListener, io: Io, v: uint, err_out: mut int) {
     }
     defer conn.Close()
     var hs: [1]uint = [v]
-    conn.SendHandles(io, "send".AsBytes(), hs[..]) else {
+    conn.SendHandles(io, "send".AsBytes(), &hs) else {
         *err_out = 2
         return
     }
     var tail: [4]u8 = [0; 4]
-    _ = conn.Read(io, mut tail[..]) else { 0 }
+    _ = conn.Read(io, mut tail) else { 0 }
 }
 
 // SddlRound listens on a fresh pipe with sddl and, twice (the second time
@@ -230,7 +230,7 @@ SddlRound(sy: &System, tag: str, sddl: str): int {
             var cli := DialWinPipe(io, pname).Must()
             defer cli.Close()
             var buf: [8]u8 = [0; 8]
-            n := cli.RecvHandles(a, io, mut buf[..], mut got) else { -1 }
+            n := cli.RecvHandles(a, io, mut buf, mut got) else { -1 }
             if n != 4 || got.Len() != 1 {
                 verdict = 1
             } else {

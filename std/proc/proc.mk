@@ -90,7 +90,7 @@ export WaitSignal(io: Io, s: Signal): Canceled!void {
 /// runtime record per handle and what into's Push takes from a.
 export Inherited(a: &Alloc, io: Io, into: mut HeapList[net.Passed]): Error!int {
     var ps: [64]rt.Passed = [rt.Passed(h: 0, kind: 0, family: 0, port: 0); 64]
-    r := rt.InheritedFds(io, mut ps[..])
+    r := rt.InheritedFds(io, mut ps)
     if r.err == core.SysErr.Unsupported {
         fail Unsupported
     }

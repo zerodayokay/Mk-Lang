@@ -77,12 +77,12 @@ SuiteKeySize(s: Suite): int {
 Keys.Wipe(mut self) {
     match mut self.aead {
         .Aes(g) { g.Wipe() }
-        .ChaCha(k) { crypto.Wipe(mut k[..]) }
+        .ChaCha(k) { crypto.Wipe(k) }
     }
-    crypto.Wipe(mut self.iv[..])
+    crypto.Wipe(mut self.iv)
     match mut self.hp {
         .Aes(a) { a.Wipe() }
-        .ChaCha(k) { crypto.Wipe(mut k[..]) }
+        .ChaCha(k) { crypto.Wipe(k) }
     }
 }
 
@@ -90,16 +90,16 @@ Keys.Wipe(mut self) {
 // client's Destination Connection ID (RFC 9001 5.2). O(1); allocates nothing.
 InitialKeys(dcid: &Cid, client: bool): (read: Keys, write: Keys) {
     n := if dcid.n < 0 { 0 } else if dcid.n > MaxCidLen { MaxCidLen } else { dcid.n }
-    var initial_secret := crypto.HkdfExtract(InitialSalt[..], dcid.b[0..n], crypto.HashKind.Sha256)
+    var initial_secret := crypto.HkdfExtract(&InitialSalt, dcid.b[0..n], crypto.HashKind.Sha256)
     var client_secret: [32]u8 = [0; 32]
     var server_secret: [32]u8 = [0; 32]
-    crypto.HkdfExpandLabel(&initial_secret, "client in", b"", mut client_secret[..]).Must()
-    crypto.HkdfExpandLabel(&initial_secret, "server in", b"", mut server_secret[..]).Must()
+    crypto.HkdfExpandLabel(&initial_secret, "client in", b"", mut client_secret).Must()
+    crypto.HkdfExpandLabel(&initial_secret, "server in", b"", mut server_secret).Must()
     initial_secret.Wipe()
-    ck := KeysFrom(Suite.Aes128Gcm, client_secret[..]).Must()
-    sk := KeysFrom(Suite.Aes128Gcm, server_secret[..]).Must()
-    crypto.Wipe(mut client_secret[..])
-    crypto.Wipe(mut server_secret[..])
+    ck := KeysFrom(Suite.Aes128Gcm, &client_secret).Must()
+    sk := KeysFrom(Suite.Aes128Gcm, &server_secret).Must()
+    crypto.Wipe(mut client_secret)
+    crypto.Wipe(mut server_secret)
     if client {
         return (read: sk, write: ck)
     }
@@ -119,34 +119,34 @@ KeysFrom(suite: Suite, secret: []u8): Error!Keys {
     var hp: [32]u8 = [0; 32]
     crypto.HkdfExpandLabel(&prk, "quic key", b"", mut key[0..klen]) else e {
         prk.Wipe()
-        crypto.Wipe(mut key[..])
+        crypto.Wipe(mut key)
         fail e
     }
-    crypto.HkdfExpandLabel(&prk, "quic iv", b"", mut iv[..]) else e {
+    crypto.HkdfExpandLabel(&prk, "quic iv", b"", mut iv) else e {
         prk.Wipe()
-        crypto.Wipe(mut key[..])
-        crypto.Wipe(mut iv[..])
+        crypto.Wipe(mut key)
+        crypto.Wipe(mut iv)
         fail e
     }
     crypto.HkdfExpandLabel(&prk, "quic hp", b"", mut hp[0..klen]) else e {
         prk.Wipe()
-        crypto.Wipe(mut key[..])
-        crypto.Wipe(mut iv[..])
-        crypto.Wipe(mut hp[..])
+        crypto.Wipe(mut key)
+        crypto.Wipe(mut iv)
+        crypto.Wipe(mut hp)
         fail e
     }
     prk.Wipe()
     var aead: Aead = match suite {
         .Chacha20Poly1305 {
             var ck: [32]u8 = [0; 32]
-            (mut ck[..]).CopyFrom(key[..])
+            (mut ck[..]).CopyFrom(&key)
             Aead.ChaCha(k: ck)
         }
         _ {
             g := crypto.AesGcm.New(key[0..klen]) else e {
-                crypto.Wipe(mut key[..])
-                crypto.Wipe(mut iv[..])
-                crypto.Wipe(mut hp[..])
+                crypto.Wipe(mut key)
+                crypto.Wipe(mut iv)
+                crypto.Wipe(mut hp)
                 fail e
             }
             Aead.Aes(g: g)
@@ -155,21 +155,21 @@ KeysFrom(suite: Suite, secret: []u8): Error!Keys {
     var hkey: HeaderKey = match suite {
         .Chacha20Poly1305 {
             var hk: [32]u8 = [0; 32]
-            (mut hk[..]).CopyFrom(hp[..])
+            (mut hk[..]).CopyFrom(&hp)
             HeaderKey.ChaCha(k: hk)
         }
         _ {
             a := crypto.Aes.New(hp[0..klen]) else e {
-                crypto.Wipe(mut key[..])
-                crypto.Wipe(mut iv[..])
-                crypto.Wipe(mut hp[..])
+                crypto.Wipe(mut key)
+                crypto.Wipe(mut iv)
+                crypto.Wipe(mut hp)
                 fail e
             }
             HeaderKey.Aes(a: a)
         }
     }
-    crypto.Wipe(mut key[..])
-    crypto.Wipe(mut hp[..])
+    crypto.Wipe(mut key)
+    crypto.Wipe(mut hp)
     return Keys(suite: suite, aead: aead, iv: iv, hp: hkey)
 }
 
@@ -184,12 +184,12 @@ NextKeys(suite: Suite, secret: mut []u8): Error!Keys {
     var next: [48]u8 = [0; 48]
     crypto.HkdfExpandLabel(&prk, "quic ku", b"", mut next[0..slen]) else e {
         prk.Wipe()
-        crypto.Wipe(mut next[..])
+        crypto.Wipe(mut next)
         fail e
     }
     prk.Wipe()
     (mut secret[0..slen]).CopyFrom(next[0..slen])
-    crypto.Wipe(mut next[..])
+    crypto.Wipe(mut next)
     return try KeysFrom(suite, secret[0..slen])
 }
 
@@ -265,7 +265,7 @@ HpMask(hp: &HeaderKey, sample: &[16]u8): [5]u8 {
             (mut mask[..]).CopyFrom(block[0..5])
         }
         .ChaCha(k: key) {
-            ctr := ReadLe32(sample[..], 0)
+            ctr := ReadLe32(sample, 0)
             var nonce: [12]u8 = [0; 12]
             (mut nonce[..]).CopyFrom(sample[4..16])
             block := crypto.ChaCha20Block(key, ctr, &nonce)
@@ -332,9 +332,9 @@ RetryTag(odcid: &Cid, retry: []u8): [16]u8 {
     (mut aad[1..1 + odcid_len]).CopyFrom(odcid.b[0..odcid_len])
     total := 1 + odcid_len + retry.Len()
     (mut aad[1 + odcid_len..total]).CopyFrom(retry)
-    var g := crypto.AesGcm.New(RetryKey[..]).Must()
+    var g := crypto.AesGcm.New(&RetryKey).Must()
     var tag: [16]u8 = [0; 16]
-    _ = g.Seal(&RetryNonce, aad[0..total], b"", mut tag[..]).Must()
+    _ = g.Seal(&RetryNonce, aad[0..total], b"", mut tag).Must()
     g.Wipe()
     return tag
 }
@@ -344,7 +344,7 @@ RetryTag(odcid: &Cid, retry: []u8): [16]u8 {
 // RFC 9001 5.8). O(retry_without_tag.Len()); allocates nothing.
 VerifyRetryTag(odcid: &Cid, retry_without_tag: []u8, tag: &[16]u8): bool {
     want := RetryTag(odcid, retry_without_tag)
-    return crypto.Equal(want[..], tag[..])
+    return crypto.Equal(&want, tag)
 }
 
 // MinSamplePadding returns the number of PADDING bytes needed so that a

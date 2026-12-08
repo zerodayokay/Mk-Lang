@@ -150,10 +150,10 @@ CheckInstanceSupport(gd: &GlobalDispatch): (has_surface: bool, wsi: [6]bool, por
                     n := if int(cnt) > 256 { 256 } else { int(cnt) }
                     var exts: [256]vulkan.VkExtensionProperties = [mem.Zeroed[vulkan.VkExtensionProperties](); 256]
                     var got: u32 = Trunc[u32](n)
-                    er := enum_ext(raw.Null[u8](), raw.OfMut(mut got), raw.DataMut(mut exts[..]))
+                    er := enum_ext(raw.Null[u8](), raw.OfMut(mut got), raw.DataMut(mut exts))
                     if er == vulkan.VkSuccess || er == vulkan.VkIncomplete {
                         for i in 0..int(got) {
-                            ep := raw.Data(exts[i].extension_name[..])
+                            ep := raw.Data(&exts[i].extension_name)
                             if CStrEq(ep, "VK_KHR_surface") { has_surface = true }
                             for j in 0..SurfaceExtensions.Len() {
                                 name := SurfaceExtensions[j]
@@ -176,9 +176,9 @@ CheckInstanceSupport(gd: &GlobalDispatch): (has_surface: bool, wsi: [6]bool, por
                     n := if int(cnt) > 128 { 128 } else { int(cnt) }
                     var lays: [128]vulkan.VkLayerProperties = [mem.Zeroed[vulkan.VkLayerProperties](); 128]
                     var got: u32 = Trunc[u32](n)
-                    _ = enum_lay(raw.OfMut(mut got), raw.DataMut(mut lays[..]))
+                    _ = enum_lay(raw.OfMut(mut got), raw.DataMut(mut lays))
                     for i in 0..int(got) {
-                        lp := raw.Data(lays[i].layer_name[..])
+                        lp := raw.Data(&lays[i].layer_name)
                         if CStrEq(lp, "VK_LAYER_KHRONOS_validation") { has_val = true }
                     }
                 }
@@ -276,9 +276,9 @@ CreateVkInstanceRaw(gipa: vulkan.PfnVkGetInstanceProcAddr, ring_alloc: ?&Alloc, 
     ici.flags = if sup.portability { 1 } else { 0 }
     ici.p_application_info = raw.Of(&app)
     ici.enabled_layer_count = lay_cnt
-    ici.pp_enabled_layer_names = if lay_cnt > 0 { raw.Data(lay_ptrs[..]) } else { raw.Null[*u8]() }
+    ici.pp_enabled_layer_names = if lay_cnt > 0 { raw.Data(&lay_ptrs) } else { raw.Null[*u8]() }
     ici.enabled_extension_count = ext_cnt
-    ici.pp_enabled_extension_names = if ext_cnt > 0 { raw.Data(ext_ptrs[..]) } else { raw.Null[*u8]() }
+    ici.pp_enabled_extension_names = if ext_cnt > 0 { raw.Data(&ext_ptrs) } else { raw.Null[*u8]() }
 
     var inst: vulkan.VkInstance = raw.Null[vulkan.VkInstanceT]()
     unsafe "app, ici, ext_ptrs and lay_ptrs live across vkCreateInstance" {
@@ -518,9 +518,9 @@ CheckDeviceExtensions(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice): (
             n := if int(cnt) > 512 { 512 } else { int(cnt) }
             var exts: [512]vulkan.VkExtensionProperties = [mem.Zeroed[vulkan.VkExtensionProperties](); 512]
             var got: u32 = Trunc[u32](n)
-            _ = enum_ext(pd, raw.Null[u8](), raw.OfMut(mut got), raw.DataMut(mut exts[..]))
+            _ = enum_ext(pd, raw.Null[u8](), raw.OfMut(mut got), raw.DataMut(mut exts))
             for i in 0..int(got) {
-                ep := raw.Data(exts[i].extension_name[..])
+                ep := raw.Data(&exts[i].extension_name)
                 if CStrEq(ep, "VK_KHR_swapchain") { has_swapchain = true }
                 if CStrEq(ep, "VK_EXT_depth_clip_control") { has_depth_clip = true }
                 if CStrEq(ep, "VK_KHR_portability_subset") { portability = true }
@@ -588,7 +588,7 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
         qn := if int(qf_cnt) > 32 { 32 } else { int(qf_cnt) }
         var qfs: [32]vulkan.VkQueueFamilyProperties = [mem.Zeroed[vulkan.VkQueueFamilyProperties](); 32]
         var qgot: u32 = Trunc[u32](qn)
-        inst_d.vk_get_physical_device_queue_family_properties.Must()(pd, raw.OfMut(mut qgot), raw.DataMut(mut qfs[..]))
+        inst_d.vk_get_physical_device_queue_family_properties.Must()(pd, raw.OfMut(mut qgot), raw.DataMut(mut qfs))
         var qfam: i32 = -1
         req_q := Cast[u32](vulkan.VkQueueGraphicsBit) | Cast[u32](vulkan.VkQueueComputeBit)
         for qi in 0..int(qgot) {
@@ -756,7 +756,7 @@ EnumJobFn(j0: EnumJob): EnumJob {
         n := if int(cnt) > 16 { 16 } else { int(cnt) }
         var pds: [16]vulkan.VkPhysicalDevice = [raw.Null[vulkan.VkPhysicalDeviceT](); 16]
         var got: u32 = Trunc[u32](n)
-        _ = enum_pd(inst, raw.OfMut(mut got), raw.DataMut(mut pds[..]))
+        _ = enum_pd(inst, raw.OfMut(mut got), raw.DataMut(mut pds))
         for i in 0..int(got) {
             if j.count >= 16 {
                 break

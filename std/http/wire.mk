@@ -56,7 +56,7 @@ LineWrite(m: &Mutex[Line], io: Io, head: str, body: []u8, st: mut Stream): Error
 // st's body when it has one.
 WriteOn(c: &net.Conn, io: Io, head: str, body: []u8, st: mut Stream): Error!void {
     var wb: [4096]u8 = [0; 4096]
-    var w := c.Writer(io, mut wb[..])
+    var w := c.Writer(io, mut wb)
     WriteAllOf(mut w, head, body) else {
         try CancelCheck(io)
         fail WriteError
@@ -86,7 +86,7 @@ LineRecv(l: mut Line, io: Io): Error!int {
 ReadReplyHead(a: &Arena, io: Io, l: mut Line, limit: int, base: int): Error!Raw from a {
     var p := HeadPos(s: l.s, scan: l.s, skipped: 0, hend: -1, bad: -1)
     for {
-        p = HeadScan(l.rb[..], p, l.e)
+        p = HeadScan(&l.rb, p, l.e)
         if p.bad >= 0 {
             fail BadRequest(offset: base + p.bad)
         }

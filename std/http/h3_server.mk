@@ -79,7 +79,7 @@ ServeH3[C: Share, T: Send](m: net.Mux, h: &Heap, rh: &Heap into ch, io: Io, o: &
 
 EmptyH3Response(ex: &h3.Exchange, io: Io, code: int) {
     headers: [0]H2ResField = []
-    ex.Respond(io, code, headers[..], true) else { ex.Cancel() }
+    ex.Respond(io, code, &headers, true) else { ex.Cancel() }
 }
 
 ReadH3RequestBody(ex: &h3.Exchange, a: &Alloc, io: Io, o: &ServerOptions, budget: &sync.Semaphore, reserved: mut int, body: mut HeapList[u8]): Error!void {
@@ -89,7 +89,7 @@ ReadH3RequestBody(ex: &h3.Exchange, a: &Alloc, io: Io, o: &ServerOptions, budget
         var err: ?h3.Error = none
         scope read := io.Scope() {
             read.CancelAfter(o.request_header)
-            n = ex.Read(io, mut buf[..]) else e {
+            n = ex.Read(io, mut buf) else e {
                 err = some(e)
                 0
             }

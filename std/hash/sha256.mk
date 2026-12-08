@@ -118,7 +118,7 @@ export Sha256State.Bytes(mut self, data: []u8) {
         if self.n < 64 {
             return
         }
-        Sha256Compress(mut self.h, self.buf[..])
+        Sha256Compress(mut self.h, &self.buf)
         self.n = 0
     }
     whole := (n - i) - (n - i) % 64
@@ -127,7 +127,7 @@ export Sha256State.Bytes(mut self, data: []u8) {
         i += whole
     }
     if i < n {
-        self.n = CopyBytes(mut self.buf[..], data[i..n])
+        self.n = CopyBytes(mut self.buf, data[i..n])
     }
 }
 
@@ -137,14 +137,14 @@ export Sha256State.Bytes(mut self, data: []u8) {
 export Sha256State.Sum(self): [32]u8 {
     var h := self.h
     var tail: [128]u8 = [0; 128]
-    _ = CopyBytes(mut tail[..], self.buf[0..self.n])
+    _ = CopyBytes(mut tail, self.buf[0..self.n])
     tail[self.n] = 0x80
     len := if self.n >= 56 { 128 } else { 64 }
-    PutBe64(mut tail[..], len - 8, self.total << 3)
+    PutBe64(mut tail, len - 8, self.total << 3)
     Sha256Compress(mut h, tail[0..len])
     var out: [32]u8 = [0; 32]
     for k in 0..8 {
-        PutBe32(mut out[..], 4 * k, h[k])
+        PutBe32(mut out, 4 * k, h[k])
     }
     return out
 }

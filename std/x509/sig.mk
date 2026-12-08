@@ -16,17 +16,17 @@ Digest(h: crypto.HashKind, data: []u8): (sum: [64]u8, n: int) {
     match h {
         .Sha384 {
             d := hash.Sha384(data)
-            (mut sum[0..48]).CopyFrom(d[..])
+            (mut sum[0..48]).CopyFrom(&d)
             return (sum, n: 48)
         }
         .Sha512 {
             d := hash.Sha512(data)
-            (mut sum[0..64]).CopyFrom(d[..])
+            (mut sum[0..64]).CopyFrom(&d)
             return (sum, n: 64)
         }
         _ {
             d := hash.Sha256(data)
-            (mut sum[0..32]).CopyFrom(d[..])
+            (mut sum[0..32]).CopyFrom(&d)
             return (sum, n: 32)
         }
     }

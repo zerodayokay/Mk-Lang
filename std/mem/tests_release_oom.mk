@@ -10,7 +10,7 @@ const ToAlpha = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 test "HeapText.Set refused by the allocator keeps the text" {
     var buf: [56]u8 = [0; 56]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     f := Fixed.New(mut buf[lead..lead + 48])
     c := Counting.New(f.Alloc())
     var t := HeapText.New(c.Alloc())
@@ -33,7 +33,7 @@ test "HeapText.Set refused by the allocator keeps the text" {
 
 test "TextMap.Set and Replace refused by the allocator change nothing and leak no key copy" {
     var buf: [1032]u8 = [0; 1032]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     f := Fixed.New(mut buf[lead..lead + 1024])
     c := Counting.New(f.Alloc())
     var m := TextMap[int].New(c.Alloc())
@@ -69,7 +69,7 @@ test "TextMap.Set and Replace refused by the allocator change nothing and leak n
 
 test "HeapMap.Replace refused by the allocator changes nothing" {
     var buf: [1032]u8 = [0; 1032]
-    lead := TmLead(buf[..])
+    lead := TmLead(&buf)
     f := Fixed.New(mut buf[lead..lead + 1024])
     c := Counting.New(f.Alloc())
     var m := HeapMap[int, int].New(c.Alloc())

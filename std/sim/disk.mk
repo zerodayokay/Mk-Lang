@@ -614,7 +614,7 @@ RevertNode(n: mut Node) {
 // exclusive Exists, no access asked EINVAL.
 DiskOpen(w: mut World, p: str, mode: u32): core.IoResult {
     var buf: [4096]u8 = [0; 4096]
-    pl := CleanPath(p, mut buf[..])
+    pl := CleanPath(p, mut buf)
     if pl < 0 {
         return Fail(core.SysErr.InvalidPath)
     }
@@ -894,8 +894,8 @@ HasChild(w: &World, d: []u8): bool {
 DiskRename(w: mut World, src: str, dst: str): core.IoResult {
     var sb: [4096]u8 = [0; 4096]
     var db: [4096]u8 = [0; 4096]
-    sl := CleanPath(src, mut sb[..])
-    dl := CleanPath(dst, mut db[..])
+    sl := CleanPath(src, mut sb)
+    dl := CleanPath(dst, mut db)
     if sl < 0 || dl < 0 {
         return Fail(core.SysErr.InvalidPath)
     }
@@ -976,7 +976,7 @@ DiskRename(w: mut World, src: str, dst: str): core.IoResult {
 
 DiskRemove(w: mut World, p: str): core.IoResult {
     var buf: [4096]u8 = [0; 4096]
-    pl := CleanPath(p, mut buf[..])
+    pl := CleanPath(p, mut buf)
     if pl < 0 {
         return Fail(core.SysErr.InvalidPath)
     }
@@ -998,7 +998,7 @@ DiskRemove(w: mut World, p: str): core.IoResult {
 
 DiskMkdir(w: mut World, p: str): core.IoResult {
     var buf: [4096]u8 = [0; 4096]
-    pl := CleanPath(p, mut buf[..])
+    pl := CleanPath(p, mut buf)
     if pl < 0 {
         return Fail(core.SysErr.InvalidPath)
     }
@@ -1029,7 +1029,7 @@ StatOf(n: &Node): core.IoStat {
 
 DiskStat(w: mut World, p: str, st: mut core.IoStat): core.IoResult {
     var buf: [4096]u8 = [0; 4096]
-    pl := CleanPath(p, mut buf[..])
+    pl := CleanPath(p, mut buf)
     if pl < 0 {
         return Fail(core.SysErr.InvalidPath)
     }
@@ -1050,7 +1050,7 @@ DiskStat(w: mut World, p: str, st: mut core.IoStat): core.IoResult {
 // -2 for "/"; pos is the next node index to look at.
 DiskOpenDir(w: mut World, p: str): core.IoResult {
     var buf: [4096]u8 = [0; 4096]
-    pl := CleanPath(p, mut buf[..])
+    pl := CleanPath(p, mut buf)
     if pl < 0 {
         return Fail(core.SysErr.InvalidPath)
     }
@@ -1096,7 +1096,7 @@ DiskReadDir(w: mut World, h: uint, name: mut []u8, st: mut core.IoStat): core.Io
         var under := false
         if n.kind != 0 && n.linked {
             if hd.obj < 0 {
-                under = IsChild(n.path.View(), dot[..])
+                under = IsChild(n.path.View(), &dot)
             } else {
                 d := w.nodes.Get(hd.obj)
                 under = d.kind == NDir && d.linked && IsChild(n.path.View(), d.path.View())

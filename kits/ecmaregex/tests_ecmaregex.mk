@@ -201,10 +201,10 @@ test "UTF-16 surrogate pairs lone surrogates and WTF-8 byte offsets" (sys: &Syst
     // while lone surrogate in raw UTF-16 / Wtf8 does match.
     var paired: [2]u16 = [0xD83D, 0xDE00]
     re_de00 := Compile(a, "\\uDE00", "u").Must()
-    Assert(!re_de00.TestUtf16(a, paired[..], 0).Must())
+    Assert(!re_de00.TestUtf16(a, &paired, 0).Must())
 
     var lone: [2]u16 = [0xD800, u16(b'x')]
-    w_lone := wtf8.FromUtf16(a, lone[..]).Must()
+    w_lone := wtf8.FromUtf16(a, &lone).Must()
     re_surr := Compile(a, "\\p{Surrogate}x", "u").Must()
     m_surr := re_surr.ExecWtf8(a, w_lone, 0).Must().Must()
     Assert(m_surr.start == 0 && m_surr.end == 2)

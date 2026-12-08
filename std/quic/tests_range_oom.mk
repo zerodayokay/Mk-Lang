@@ -133,12 +133,12 @@ TRoStreamCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     for i in 0..3000 {
         data[i] = TRoPat(i)
     }
-    _ = cli.Write(a, id, data[..], true) else { return (ran: false, oom: false, complete: false) }
+    _ = cli.Write(a, id, &data, true) else { return (ran: false, oom: false, complete: false) }
     var fs: [64]SentFrame = [T3DummyFrame(); 64]
     var nf := 0
     for nf < 60 {
         var out: [128]u8 = [0; 128]
-        r := cli.Next(a, mut out[..], 128, mut fs[nf..])
+        r := cli.Next(a, mut out, 128, mut fs[nf..])
         if r.frames == 0 {
             break
         }
@@ -171,7 +171,7 @@ TRoStreamCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     for _ in 0..40 {
         var out: [128]u8 = [0; 128]
         var rf: [4]SentFrame = [T3DummyFrame(); 4]
-        r := cli.Next(a, mut out[..], 128, mut rf[..])
+        r := cli.Next(a, mut out, 128, mut rf)
         if r.frames == 0 {
             break
         }
@@ -197,12 +197,12 @@ TRoCryptoCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     for i in 0..3000 {
         data[i] = TRoPat(i)
     }
-    cs.Queue(a, Space.Initial, data[..]) else { return (ran: false, oom: false, complete: false) }
+    cs.Queue(a, Space.Initial, &data) else { return (ran: false, oom: false, complete: false) }
     var fs: [64]SentFrame = [T3DummyFrame(); 64]
     var nf := 0
     for nf < 60 {
         var out: [128]u8 = [0; 128]
-        r := cs.Next(Space.Initial, mut out[..], 128, mut fs[nf..])
+        r := cs.Next(Space.Initial, mut out, 128, mut fs[nf..])
         if r.frames == 0 {
             break
         }
@@ -233,7 +233,7 @@ TRoCryptoCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     for _ in 0..40 {
         var out: [128]u8 = [0; 128]
         var rf: [4]SentFrame = [T3DummyFrame(); 4]
-        r := cs.Next(Space.Initial, mut out[..], 128, mut rf[..])
+        r := cs.Next(Space.Initial, mut out, 128, mut rf)
         if r.frames == 0 {
             break
         }
@@ -439,12 +439,12 @@ TRoStreamSplit(a: &Alloc, order: int, k: int): (ran: bool, oom: bool, overlap: b
     for i in 0..6000 {
         data[i] = TRoPat(i)
     }
-    _ = cli.Write(a, id, data[..], true) else { return no }
+    _ = cli.Write(a, id, &data, true) else { return no }
     var fs: [64]SentFrame = [T3DummyFrame(); 64]
     var nf := 0
     for nf < 64 {
         var out: [128]u8 = [0; 128]
-        r := cli.Next(a, mut out[..], 128, mut fs[nf..])
+        r := cli.Next(a, mut out, 128, mut fs[nf..])
         if r.frames == 0 {
             break
         }
@@ -483,7 +483,7 @@ TRoStreamSplit(a: &Alloc, order: int, k: int): (ran: bool, oom: bool, overlap: b
         for {
             var out: [128]u8 = [0; 128]
             var rf: [4]SentFrame = [T3DummyFrame(); 4]
-            r := cli.Next(a, mut out[..], 128, mut rf[..])
+            r := cli.Next(a, mut out, 128, mut rf)
             if r.frames == 0 {
                 break
             }
@@ -511,12 +511,12 @@ TRoCryptoSplit(a: &Alloc, order: int, k: int): (ran: bool, oom: bool, overlap: b
     for i in 0..6000 {
         data[i] = TRoPat(i)
     }
-    cs.Queue(a, Space.Initial, data[..]) else { return (ran: false, oom: false, overlap: false, complete: false) }
+    cs.Queue(a, Space.Initial, &data) else { return (ran: false, oom: false, overlap: false, complete: false) }
     var fs: [64]SentFrame = [T3DummyFrame(); 64]
     var nf := 0
     for nf < 64 {
         var out: [128]u8 = [0; 128]
-        r := cs.Next(Space.Initial, mut out[..], 128, mut fs[nf..])
+        r := cs.Next(Space.Initial, mut out, 128, mut fs[nf..])
         if r.frames == 0 {
             break
         }
@@ -555,7 +555,7 @@ TRoCryptoSplit(a: &Alloc, order: int, k: int): (ran: bool, oom: bool, overlap: b
         for {
             var out: [128]u8 = [0; 128]
             var rf: [4]SentFrame = [T3DummyFrame(); 4]
-            r := cs.Next(Space.Initial, mut out[..], 128, mut rf[..])
+            r := cs.Next(Space.Initial, mut out, 128, mut rf)
             if r.frames == 0 {
                 break
             }

@@ -33,7 +33,7 @@ SbUntouched(sb: &SharedBytes, off: int, width: int): bool {
 
 test "SharedBytes single-element ops at 1, 2, 4, and 8 byte widths" {
     var holder := SbBuf256(bytes: [0xA5; 256])
-    sb := SharedBytes.FromMut(mut holder.bytes[..])
+    sb := SharedBytes.FromMut(mut holder.bytes)
     Assert(sb.Len() == 256)
 
     // 1-byte
@@ -112,7 +112,7 @@ test "SharedBytes single-element ops at 1, 2, 4, and 8 byte widths" {
 
 test "SharedBytes Copy overlapping up/down, Fill, Sub, and FromAtomic" {
     var holder := SbBuf256(bytes: [0xA5; 256])
-    sb := SharedBytes.FromMut(mut holder.bytes[..])
+    sb := SharedBytes.FromMut(mut holder.bytes)
 
     for i in 0..10 {
         sb.Store32(16 + i * 4, Cast[u32](i + 1), Unordered)
@@ -154,7 +154,7 @@ test "SharedBytes Copy overlapping up/down, Fill, Sub, and FromAtomic" {
     sub := sb.Sub(208, 232)
     Assert(sub.Len() == 24 && sub.Load64(0, Unordered) == 0x4444_4444_4444_4444)
     abuf := NewSbAtomic24()
-    asb := SharedBytes.FromAtomic(abuf.bytes[..])
+    asb := SharedBytes.FromAtomic(&abuf.bytes)
     asb.Copy64(0, &sub, 0, 3)
     Assert(asb.Load64(16, SeqCst) == 0x4444_4444_4444_4444)
 }
@@ -189,7 +189,7 @@ SbTearReader(sb: &SharedBytes, rounds: int, bad: &Atomic[u32]) {
 
 test "SharedBytes concurrent RMW and tear-free 64-bit loads across tasks" (sys: &System) {
     var holder := SbBuf256(bytes: [0; 256])
-    sb := SharedBytes.FromMut(mut holder.bytes[..])
+    sb := SharedBytes.FromMut(mut holder.bytes)
     bad := Atomic[u32].New(0)
     scope s := sys.io.Scope() {
         for _ in 0..4 {
@@ -207,7 +207,7 @@ test "SharedBytes concurrent RMW and tear-free 64-bit loads across tasks" (sys: 
 
 test "SharedBytes zero-count Copy and Fill on empty byte slice do not panic" {
     var empty: [0]u8 = []
-    sb := SharedBytes.FromMut(mut empty[..])
+    sb := SharedBytes.FromMut(mut empty)
     sb.Fill8(0, 0xAA, 0)
     sb.Fill16(0, 0xAABB, 0)
     sb.Fill32(0, 0xAABB_CCDD, 0)
@@ -217,7 +217,7 @@ test "SharedBytes zero-count Copy and Fill on empty byte slice do not panic" {
     sb.Copy32(0, &sb, 0, 0)
     sb.Copy64(0, &sb, 0, 0)
     var aligned: [8]u8 = [0; 8]
-    sb2 := SharedBytes.FromMut(mut aligned[..])
+    sb2 := SharedBytes.FromMut(mut aligned)
     odd := sb2.Sub(1, 1)
     odd.Fill16(0, 0, 0)
     odd.Fill32(0, 0, 0)

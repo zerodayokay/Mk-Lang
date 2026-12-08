@@ -21,13 +21,13 @@ import std.tls
 SimVnRejectResponderTask(sock: &net.SharedDatagram, io: Io, cli_ready: &raw.Atomic[u32]) {
     var rx: [1500]u8 = [0; 1500]
     cli_ready.Store(1)
-    got := sock.Recv(io, mut rx[..]) else { return }
+    got := sock.Recv(io, mut rx) else { return }
     ph := ParsePacket(rx[0..got.n], LocalCidLen) else { return }
     match ph {
         .Long(hdr, packet: _) {
             var vn: [128]u8 = [0; 128]
             vers: [1]u32 = [0x1a2a3a4a]
-            vn_len := WriteVersionNeg(mut vn[..], 0, hdr.scid.b[0..hdr.scid.n], hdr.dcid.b[0..hdr.dcid.n], vers[..])
+            vn_len := WriteVersionNeg(mut vn, 0, hdr.scid.b[0..hdr.scid.n], hdr.dcid.b[0..hdr.dcid.n], &vers)
             _ = sock.Send(io, vn[0..vn_len], some(got.peer)) else {}
         }
         _ {}
@@ -152,7 +152,7 @@ SimRebindClientTask(
         return
     }
     alpns: [1]str = ["h3"]
-    _ = qc.Handshake(h, io, ccfg.Tls(), "localhost", alpns[..]) else {
+    _ = qc.Handshake(h, io, ccfg.Tls(), "localhost", &alpns) else {
         qc.MuxAbandon()
         if x := b.Take(h.Alloc()) {
             x.MuxAbandon()
@@ -275,7 +275,7 @@ SimRunIdleClientTask(h: &Heap, io: Io, ccfg: &Config, sa: net.Addr, failed: &raw
             // Stay silent past idle timeout; Read must end with MuxClosed/Closed.
             var buf: [16]u8 = [0; 16]
             var ended := false
-            _ = cm.Read(io, &cst, mut buf[..], true) else {
+            _ = cm.Read(io, &cst, mut buf, true) else {
                 ended = true
                 none
             }
@@ -310,7 +310,7 @@ test "SIM-Endpoint retransmitted Initials route to single QConn (no duplicate co
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
 
@@ -353,7 +353,7 @@ test "SIM-Endpoint Retry admission (retry_above = 0) completes handshake and ech
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
 
@@ -395,7 +395,7 @@ test "SIM-Endpoint Version Negotiation both ways (server emits VN, client fails 
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
     var scfg := DefaultConfig
@@ -422,9 +422,9 @@ test "SIM-Endpoint Version Negotiation both ways (server emits VN, client fails 
     scope sc1 := io.Scope() {
         sc1.CancelAfter(time.Seconds(3))
         sc1.go SimRunListenerTask(&l, io)
-        try raw_cli.Send(io, unknown_ver[..], sa)
+        try raw_cli.Send(io, &unknown_ver, sa)
         var vn_rx: [256]u8 = [0; 256]
-        got := try raw_cli.Recv(io, mut vn_rx[..])
+        got := try raw_cli.Recv(io, mut vn_rx)
         ph := ParsePacket(vn_rx[0..got.n], LocalCidLen).Must()
         match ph {
             .VersionNeg(dcid: _, scid: _, versions) {
@@ -485,7 +485,7 @@ test "SIM-Endpoint stateless reset both ways (server emits on unknown CID, clien
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
     var scfg := DefaultConfig
@@ -504,9 +504,9 @@ test "SIM-Endpoint stateless reset both ways (server emits on unknown CID, clien
         sc.CancelAfter(time.Seconds(3))
         sc.go SimRunListenerTask(&l, io)
         var unk: [40]u8 = [0x40; 40]
-        try probe_sock.Send(io, unk[..], sa)
+        try probe_sock.Send(io, &unk, sa)
         var rx: [128]u8 = [0; 128]
-        got := try probe_sock.Recv(io, mut rx[..])
+        got := try probe_sock.Recv(io, mut rx)
         Assert(got.n >= 21 && (rx[0] & 0x80) == 0 && (rx[0] & 0x40) != 0)
         sc.Cancel()
     }
@@ -526,8 +526,8 @@ test "SIM-Endpoint stateless reset both ways (server emits on unknown CID, clien
     onerr g.Unlock()
     try e.cids.OnNewCid(h.Alloc(), 1, 1, &rcid, &tok)
     var reset_pkt: [32]u8 = [0x40; 32]
-    (mut reset_pkt[16..32]).CopyFrom(tok[..])
-    ProcessDatagram(e, io.NoCancel(), mut reset_pkt[..], sa, time.Now(io.NoCancel()))
+    (mut reset_pkt[16..32]).CopyFrom(&tok)
+    ProcessDatagram(e, io.NoCancel(), mut reset_pkt, sa, time.Now(io.NoCancel()))
     Assert(e.close.phase == ClosePhase.Draining)
     g.Unlock()
 }
@@ -543,7 +543,7 @@ test "SIM-Endpoint NAT rebinding via Sim.Rebind completes path challenge and ech
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
     var scfg := DefaultConfig
@@ -608,7 +608,7 @@ test "SIM-Endpoint idle timeout expires silently and accept_queue expires stale 
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     tls_srv.handshake = time.Millis(150)
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
@@ -663,15 +663,15 @@ test "SIM-Endpoint idle timeout expires silently and accept_queue expires stale 
     od1 := CidFromSlice(b"\x10\x20\x30\x40\x50\x60\x70\x80")
     sc1 := CidFromSlice(b"\x01\x02\x03\x04\x05\x06\x07\x08")
     var d1: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = SealLongTest(mut cli_k, Space.Initial, &od1, &sc1, 0, b"\x06\x00\x04test", mut d1[..], time.Now(io), time.Millis(10)).Must()
-    DispatchWithEp(&ep.core, io, d1[..], TestV4(127, 0, 0, 1, 42001))
+    _ = SealLongTest(mut cli_k, Space.Initial, &od1, &sc1, 0, b"\x06\x00\x04test", mut d1, time.Now(io), time.Millis(10)).Must()
+    DispatchWithEp(&ep.core, io, &d1, TestV4(127, 0, 0, 1, 42001))
     try io.Sleep(time.Millis(250))
     od2 := CidFromSlice(b"\x20\x30\x40\x50\x60\x70\x80\x90")
     var k2 := KeyRing.New(&od2, false)
     defer k2.Wipe()
     var d2: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = SealLongTest(mut k2, Space.Initial, &od2, &sc1, 0, b"\x06\x00\x04test", mut d2[..], time.Now(io), time.Millis(10)).Must()
-    DispatchWithEp(&ep.core, io, d2[..], TestV4(127, 0, 0, 1, 42002))
+    _ = SealLongTest(mut k2, Space.Initial, &od2, &sc1, 0, b"\x06\x00\x04test", mut d2, time.Now(io), time.Millis(10)).Must()
+    DispatchWithEp(&ep.core, io, &d2, TestV4(127, 0, 0, 1, 42002))
 
     var g := ep.core.Ref().st.Lock(io.NoCancel()).Must()
     // First expired entry was evicted when second arrived past tls.Config.handshake (150 ms).
@@ -703,7 +703,7 @@ test "SIM-Endpoint closing state replies for 3*PTO after server MuxClose and exp
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var tls_cli := tls.DefaultConfig
     tls_cli.roots = some(&roots)
     var scfg := DefaultConfig

@@ -72,7 +72,7 @@ export VmShmCreate(size: int): VmShm {
         for _ in 0..16 {
             seq := ShmSeq.Add(1)
             ShmFormatName(mut name, pid, seq)
-            fd = shm_open(raw.Data(name[..]), ORdWr | OCreat | OExcl, i32(0o600))
+            fd = shm_open(raw.Data(&name), ORdWr | OCreat | OExcl, i32(0o600))
             if fd >= 0 {
                 break
             }
@@ -84,7 +84,7 @@ export VmShmCreate(size: int): VmShm {
         if fd < 0 {
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: ShmEexist)
         }
-        _ = shm_unlink(raw.Data(name[..]))
+        _ = shm_unlink(raw.Data(&name))
         _ = fcntl(fd, UxFSetFd, UxFdCloExec)
         if ftruncate(fd, i64(size)) != 0 {
             e := Errno()

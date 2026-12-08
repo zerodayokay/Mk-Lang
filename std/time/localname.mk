@@ -32,7 +32,7 @@ export LocalName(a: &Arena, io: Io): ?str from a {
     }
     if Target.os == Os.Windows {
         var buf: [432]u8 = [0; 432]
-        r := rt.TimeZone(io, 0, mut buf[..])
+        r := rt.TimeZone(io, 0, mut buf)
         if r.err != core.SysErr.None {
             return none
         }
@@ -41,7 +41,7 @@ export LocalName(a: &Arena, io: Io): ?str from a {
         var key: [128]u8 = [0; 128]
         var n := 0
         for n < 128 {
-            c := Le16(buf[..], 172 + 2 * n)
+            c := Le16(&buf, 172 + 2 * n)
             if c == 0 || c > 0x7E {
                 break
             }
@@ -73,7 +73,7 @@ export LocalName(a: &Arena, io: Io): ?str from a {
         none {}
     }
     var link: [4096]u8 = [0; 4096]
-    l := rt.ReadLink(io, "/etc/localtime".AsBytes(), mut link[..])
+    l := rt.ReadLink(io, "/etc/localtime".AsBytes(), mut link)
     if l.err != core.SysErr.None || l.value <= 0 || l.value >= 4096 {
         return none
     }

@@ -18,7 +18,7 @@ import std.mem
 // symbol): 8n / 5 bytes decoded apiece.
 HuffZeros(a: &Arena, n: int): OutOfMemory![]u8 from a {
     var head: [12]u8 = [0; 12]
-    k := PutInt(mut head[..], n, 7, 0x80)
+    k := PutInt(mut head, n, 7, 0x80)
     out := try a.Slice[u8](1 + 2 * (k + n))
     out[0] = 0x00
     (mut out[1..1 + k]).CopyFrom(head[0..k])

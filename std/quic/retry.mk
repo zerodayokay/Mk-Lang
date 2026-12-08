@@ -64,9 +64,9 @@ struct RetryTokenKey {
 // Creates a RetryTokenKey from 16 random bytes, remembering no token. O(1).
 RetryTokenKey.New(io: Io): Canceled!RetryTokenKey {
     var k: [16]u8 = [0; 16]
-    try crypto.Random(io, mut k[..])
-    gcm := crypto.AesGcm.New(k[..]).Must()
-    crypto.Wipe(mut k[..])
+    try crypto.Random(io, mut k)
+    gcm := crypto.AesGcm.New(&k).Must()
+    crypto.Wipe(mut k)
     empty := RetrySeen(nonce: [0; 12], issued_ns: 0)
     return RetryTokenKey(gcm: gcm, seen: [empty; RetryRedeemCap], seen_n: 0, floor_ns: 0, has_floor: false)
 }
@@ -87,24 +87,24 @@ MakeRetryToken(io: Io, key: &RetryTokenKey, client: &net.Addr, odcid: &Cid, now_
         return 0
     }
     var nonce: [12]u8 = [0; 12]
-    crypto.Random(io, mut nonce[..]) else {
+    crypto.Random(io, mut nonce) else {
         return 0
     }
     var plain: [49]u8 = [0; 49]
     plain[0] = RetryTokenMarker
-    (mut plain[1..17]).CopyFrom(client.ip[..])
-    PutBe16(mut plain[..], 17, client.port)
+    (mut plain[1..17]).CopyFrom(&client.ip)
+    PutBe16(mut plain, 17, client.port)
     plain[19] = if client.v6 { 1 } else { 0 }
-    PutBe32(mut plain[..], 20, Trunc[u32](Trunc[u64](now_ns) >> 32))
-    PutBe32(mut plain[..], 24, Trunc[u32](Trunc[u64](now_ns)))
+    PutBe32(mut plain, 20, Trunc[u32](Trunc[u64](now_ns) >> 32))
+    PutBe32(mut plain, 24, Trunc[u32](Trunc[u64](now_ns)))
     plain[28] = Trunc[u8](odcid.n)
     (mut plain[29..29 + odcid.n]).CopyFrom(odcid.b[0..odcid.n])
 
     out[0] = RetryTokenMarker
-    (mut out[1..13]).CopyFrom(nonce[..])
+    (mut out[1..13]).CopyFrom(&nonce)
     aad: [1]u8 = [RetryTokenMarker]
-    _ = key.gcm.Seal(&nonce, aad[..], plain[0..plain_len], mut out[13..total]).Must()
-    crypto.Wipe(mut plain[..])
+    _ = key.gcm.Seal(&nonce, &aad, plain[0..plain_len], mut out[13..total]).Must()
+    crypto.Wipe(mut plain)
     return total
 }
 
@@ -196,41 +196,41 @@ OpenRetryToken(key: &RetryTokenKey, token: []u8, client: &net.Addr, now_ns: i64,
     (mut nonce[..]).CopyFrom(token[1..13])
     aad: [1]u8 = [RetryTokenMarker]
     var plain: [49]u8 = [0; 49]
-    plen := key.gcm.Open(&nonce, aad[..], token[13..], mut plain[..]) else {
-        crypto.Wipe(mut plain[..])
+    plen := key.gcm.Open(&nonce, &aad, token[13..], mut plain) else {
+        crypto.Wipe(mut plain)
         return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
     }
     if plen < 29 || plain[0] != RetryTokenMarker {
-        crypto.Wipe(mut plain[..])
+        crypto.Wipe(mut plain)
         return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
     }
     for i in 0..16 {
         if plain[1 + i] != client.ip[i] {
-            crypto.Wipe(mut plain[..])
+            crypto.Wipe(mut plain)
             return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
         }
     }
-    port := ReadBe16(plain[..], 17)
+    port := ReadBe16(&plain, 17)
     v6 := plain[19] != 0
     if port != client.port || v6 != client.v6 {
-        crypto.Wipe(mut plain[..])
+        crypto.Wipe(mut plain)
         return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
     }
-    hi := Trunc[u64](ReadBe32(plain[..], 20))
-    lo := Trunc[u64](ReadBe32(plain[..], 24))
+    hi := Trunc[u64](ReadBe32(&plain, 20))
+    lo := Trunc[u64](ReadBe32(&plain, 24))
     issued_ns := Trunc[i64]((hi << 32) | lo)
     age := now_ns - issued_ns
     if age < 0 || age > max_age_ns {
-        crypto.Wipe(mut plain[..])
+        crypto.Wipe(mut plain)
         return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
     }
     odcid_len := int(plain[28])
     if odcid_len > MaxCidLen || 29 + odcid_len != plen {
-        crypto.Wipe(mut plain[..])
+        crypto.Wipe(mut plain)
         return (res: RetryTokenResult.InvalidRetry, issued_ns: 0)
     }
     odcid := CidFromSlice(plain[29..29 + odcid_len])
-    crypto.Wipe(mut plain[..])
+    crypto.Wipe(mut plain)
     return (res: RetryTokenResult.Valid(odcid: odcid), issued_ns: issued_ns)
 }
 
@@ -257,6 +257,6 @@ WriteRetryPacket(out: mut []u8, dcid: &Cid, scid: &Cid, token: []u8, odcid: &Cid
     (mut out[pos..pos + token.Len()]).CopyFrom(token)
     pos += token.Len()
     tag := RetryTag(odcid, out[0..pos])
-    (mut out[pos..pos + 16]).CopyFrom(tag[..])
+    (mut out[pos..pos + 16]).CopyFrom(&tag)
     return total
 }

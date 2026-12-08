@@ -103,7 +103,7 @@ ExecuteUnixRpc(r: *WindowRec, p: *RpcPacket) {
         if (*p).op == RpcSetClipboard {
             _ = (*g).get_error(raw.Null[*u8]())
             var empty_cstr: [1]u8 = [0]
-            c_in := if !raw.IsNull((*p).in_ptr) { (*p).in_ptr } else { raw.Data(empty_cstr[..]) }
+            c_in := if !raw.IsNull((*p).in_ptr) { (*p).in_ptr } else { raw.Data(&empty_cstr) }
             (*g).set_clipboard_string(w, c_in)
             err := (*g).get_error(raw.Null[*u8]())
             if err != 0 {
@@ -196,7 +196,7 @@ UnixImeFocus(r: *WindowRec, focused: bool) {
             if !focused && (*r).unix_marked {
                 (*r).unix_marked = false
                 empty: [0]u8 = []
-                EmitImeBytes(r, sys.Now(), TagImePreedit, empty[..], 0, 0)
+                EmitImeBytes(r, sys.Now(), TagImePreedit, &empty, 0, 0)
             }
         }
     }

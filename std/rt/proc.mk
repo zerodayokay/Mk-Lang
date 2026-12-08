@@ -284,7 +284,7 @@ SpawnJob(a: *core.IoCallArgs) {
 /// answer is the simulation's own handles (std.sim's child).
 export Spawn(io: Io, args: []str, env: []str, dir: str, s: mut core.IoSpawnReq): core.IoResult {
     var nothing: [0]uint = []
-    return SpawnNamed(io, args, env, dir, s, nothing[..])
+    return SpawnNamed(io, args, env, dir, s, &nothing)
 }
 
 /// SpawnNamed is Spawn with the handles a Command names: named
@@ -595,7 +595,7 @@ ReaperMain(arg: *u8) {
     set := Trunc[uint](Reaper.set.Load())
     var pause: i64 = ReaperPauseMin
     for {
-        r := sys.ReapSetWait(set, mut tags[..])
+        r := sys.ReapSetWait(set, mut tags)
         if r.err != core.SysErr.None {
             sys.SleepNanos(pause)
             pause = if pause >= ReaperPauseMax / 2 { ReaperPauseMax } else { pause * 2 }

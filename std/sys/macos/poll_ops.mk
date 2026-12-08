@@ -120,7 +120,7 @@ Try(op: *Op): bool {
                 r = sendto(s, (*op).buf, Clip((*op).len), 0, raw.Null[u8](), 0)
             } else if k == OpSendV {
                 var m: [6]u64 = [0; 6]
-                mp := raw.PtrCast[u64, u8](raw.DataMut(mut m[..]))
+                mp := raw.PtrCast[u64, u8](raw.DataMut(mut m))
                 Put64(mp, 16, u64(raw.Addr((*op).buf)))
                 Put32(mp, 24, Trunc[u32]((*op).len))
                 r = sendmsg(s, mp, 0)
@@ -220,7 +220,7 @@ SockSetup(s: i32, nonblock: bool): i64 {
             }
         }
         var one: [1]u32 = [1]
-        if setsockopt(s, SolSocket, SoNoSigPipe, raw.PtrCast[u32, u8](raw.Data(one[..])), 4) == -1 {
+        if setsockopt(s, SolSocket, SoNoSigPipe, raw.PtrCast[u32, u8](raw.Data(&one)), 4) == -1 {
             return Errno()
         }
     }
@@ -270,7 +270,7 @@ ConnectCheck(op: *Op): bool {
         s := Trunc[i32]((*op).h)
         var err: [1]u32 = [0]
         var n: [1]u32 = [4]
-        if getsockopt(s, SolSocket, SoError, raw.PtrCast[u32, u8](raw.DataMut(mut err[..])), raw.DataMut(mut n[..])) ==
+        if getsockopt(s, SolSocket, SoError, raw.PtrCast[u32, u8](raw.DataMut(mut err)), raw.DataMut(mut n)) ==
             -1 {
             (*op).res = SockFail(Errno())
             return true
@@ -281,7 +281,7 @@ ConnectCheck(op: *Op): bool {
         }
         var sa: [4]u64 = [0; 4]
         var sn: [1]u32 = [32]
-        if getpeername(s, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])), raw.DataMut(mut sn[..])) == -1 {
+        if getpeername(s, raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.DataMut(mut sn)) == -1 {
             e := Errno()
             if e == Enotconn {
                 return false
@@ -312,7 +312,7 @@ ReadyTry(op: *Op): bool {
                 ev = ev | PollOut
             }
         }
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut pfd[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut pfd))
         Put32(q, 0, Trunc[u32]((*op).h))
         Put16(q, 4, ev)
         for {
@@ -475,8 +475,8 @@ KqTempAdd(op: *Op): bool {
             if (att >> 16) == 0 {
                 var ch: [8]u64 = [0; 8]
                 var rc: [8]u64 = [0; 8]
-                cp := raw.PtrCast[u64, u8](raw.DataMut(mut ch[..]))
-                rp := raw.PtrCast[u64, u8](raw.DataMut(mut rc[..]))
+                cp := raw.PtrCast[u64, u8](raw.DataMut(mut ch))
+                rp := raw.PtrCast[u64, u8](raw.DataMut(mut rc))
                 SetEv(cp, 0, u64(fd), FiltRead, EvAdd | EvClear | EvReceipt, 0)
                 SetEv(cp, 1, u64(fd), FiltWrite, EvAdd | EvClear | EvReceipt, 0)
                 n := KqApply(Kq(), cp, 2, rp)
@@ -541,8 +541,8 @@ KqRelease(op: *Op) {
                 Put32(d, DAttach, 0)
                 var ch: [8]u64 = [0; 8]
                 var rc: [8]u64 = [0; 8]
-                cp := raw.PtrCast[u64, u8](raw.DataMut(mut ch[..]))
-                rp := raw.PtrCast[u64, u8](raw.DataMut(mut rc[..]))
+                cp := raw.PtrCast[u64, u8](raw.DataMut(mut ch))
+                rp := raw.PtrCast[u64, u8](raw.DataMut(mut rc))
                 SetEv(cp, 0, u64(fd), FiltRead, EvDelete | EvReceipt, 0)
                 SetEv(cp, 1, u64(fd), FiltWrite, EvDelete | EvReceipt, 0)
                 _ = KqApply(Kq(), cp, 2, rp)

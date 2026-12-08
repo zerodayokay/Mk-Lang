@@ -139,7 +139,7 @@ UnixSocket(): OsResult {
     }
     var one: [1]i32 = [1]
     unsafe "one is an int option value of 4 bytes" {
-        _ = setsockopt(fd, UxSolSocket, UxSoNoSigPipe, raw.PtrCast[i32, u8](raw.Data(one[..])), 4)
+        _ = setsockopt(fd, UxSolSocket, UxSoNoSigPipe, raw.PtrCast[i32, u8](raw.Data(&one)), 4)
     }
     return Ok(i64(fd))
 }
@@ -162,7 +162,7 @@ export UnixListen(path: []u8, backlog: int): OsResult {
     var sa: [14]u64 = [0; 14]
     var n := 0
     unsafe "sa holds UxAddrBytes bytes" {
-        n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
@@ -174,7 +174,7 @@ export UnixListen(path: []u8, backlog: int): OsResult {
     fd := Trunc[i32](s.value)
     b: i32 = if backlog > 0 && backlog < 0x7FFF_FFFF { Trunc[i32](backlog) } else { UxSoMaxConn }
     unsafe "bind reads the encoded address in sa; listen passes no memory" {
-        if bind(fd, raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[u32](n)) == -1 {
+        if bind(fd, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             return UnixClose(Trunc[uint](s.value), UnixFail(Errno()))
         }
         if listen(fd, b) == -1 {
@@ -199,7 +199,7 @@ export UnixListen(path: []u8, backlog: int): OsResult {
 export UnixUnbind(path: []u8) {
     var sa: [14]u64 = [0; 14]
     unsafe "sa holds UxAddrBytes bytes; sun_path starts at byte 2 and ends in a NUL (UnixAddr refuses 104 bytes)" {
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut sa[..]))
+        p := raw.PtrCast[u64, u8](raw.DataMut(mut sa))
         if UnixAddr(path, p) == 0 {
             return
         }
@@ -221,7 +221,7 @@ export UnixConnect(path: []u8): OsResult {
     var sa: [14]u64 = [0; 14]
     var n := 0
     unsafe "sa holds UxAddrBytes bytes" {
-        n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa[..])))
+        n = UnixAddr(path, raw.PtrCast[u64, u8](raw.DataMut(mut sa)))
     }
     if n == 0 {
         return FailWith(core.SysErr.InvalidAddress)
@@ -232,7 +232,7 @@ export UnixConnect(path: []u8): OsResult {
     }
     fd := Trunc[uint](s.value)
     unsafe "connect reads the encoded address in sa" {
-        if connect(Trunc[i32](s.value), raw.PtrCast[u64, u8](raw.Data(sa[..])), Trunc[u32](n)) == -1 {
+        if connect(Trunc[i32](s.value), raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
             e := Errno()
             // EAGAIN and EINTR leave no connection behind (the socket is
             // closed either way): the caller tries again.

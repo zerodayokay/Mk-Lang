@@ -36,7 +36,7 @@ AmSeal(k: mut KeyRing, dcid: &Cid, scid: &Cid, pn: i64, out: mut []u8, now: time
 // until none is allowed; returns the bytes built for dst.
 AmSendAll(e: mut Engine, dst: &net.Addr, now: time.Instant): int {
     var big: [8000]u8 = [0x5a; 8000]
-    e.crypto.Queue(e.h.Alloc(), Space.Initial, big[..]) else {
+    e.crypto.Queue(e.h.Alloc(), Space.Initial, &big) else {
         Assert(false)
     }
     return AmBuildAll(e, dst, now)
@@ -48,7 +48,7 @@ AmBuildAll(e: mut Engine, dst: &net.Addr, now: time.Instant): int {
     var out: [MaxSendDatagram]u8 = [0; MaxSendDatagram]
     var sent := 0
     for _ in 0..64 {
-        built := BuildNextDatagram(e, mut out[..], now) else { break }
+        built := BuildNextDatagram(e, mut out, now) else { break }
         Assert(AddrEqual(&built.dst, dst))
         sent += built.len
     }
@@ -82,21 +82,21 @@ test "server credits the 3x send budget only for datagrams from the unvalidated 
         var d: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
         Assert(e.RemainingAmpBudget(&peer) == 0)
 
-        _ = AmSeal(mut ck, &dcid, &cscid, 0, mut d[..], now)
-        ProcessDatagram(mut e, io, mut d[..], peer, now)
+        _ = AmSeal(mut ck, &dcid, &cscid, 0, mut d, now)
+        ProcessDatagram(mut e, io, mut d, peer, now)
         Assert(e.any_pkt_processed && !e.IsDead())
         Assert(e.RemainingAmpBudget(&peer) == 3 * one)
 
         // The same connection's DCID from another address credits nothing.
-        _ = AmSeal(mut ck, &dcid, &cscid, 1, mut d[..], now)
-        ProcessDatagram(mut e, io, mut d[..], others[i], now)
+        _ = AmSeal(mut ck, &dcid, &cscid, 1, mut d, now)
+        ProcessDatagram(mut e, io, mut d, others[i], now)
         Assert(e.RemainingAmpBudget(&peer) == 3 * one)
 
         // A datagram from the peer whose only packet fails to open still
         // counts (RFC 9000 8.1).
-        n := AmSeal(mut ck, &dcid, &cscid, 2, mut d[..], now)
+        n := AmSeal(mut ck, &dcid, &cscid, 2, mut d, now)
         d[n - 1] = d[n - 1] ^ 0xff
-        ProcessDatagram(mut e, io, mut d[..], peer, now)
+        ProcessDatagram(mut e, io, mut d, peer, now)
         Assert(!e.IsDead())
         Assert(e.RemainingAmpBudget(&peer) == 6 * one)
 
@@ -120,7 +120,7 @@ test "endpoint connection credits its first Initial once and sends at most 3x be
     key := try crypto.ParsePrivateKey(blocks[0].der)
     ids: [1]tls.Identity = [tls.Identity(chain: certs[..], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     var scfg := DefaultConfig
     scfg.tls = some(&tls_srv)
     var ep := try Endpoint.Listen(h, io, &scfg, "127.0.0.1:0", "h3")
@@ -132,8 +132,8 @@ test "endpoint connection credits its first Initial once and sends at most 3x be
     var ck := KeyRing.New(&dcid, true)
     defer ck.Wipe()
     var d: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = AmSeal(mut ck, &dcid, &cscid, 0, mut d[..], time.Now(io))
-    DispatchWithEp(&ep.core, io, d[..], peer)
+    _ = AmSeal(mut ck, &dcid, &cscid, 0, mut d, time.Now(io))
+    DispatchWithEp(&ep.core, io, &d, peer)
 
     var g := ep.core.Ref().st.Lock(nc).Must()
     item := g.Mut().accept_q.Pop()
@@ -146,7 +146,7 @@ test "endpoint connection credits its first Initial once and sends at most 3x be
     var rx: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
     epr := ep.core.Ref()
     slot := epr.PopInbox(qc.ep_conn_idx, qc.ep_conn_gen).Must()
-    info := epr.ReadAndFreeSlot(slot, mut rx[..])
+    info := epr.ReadAndFreeSlot(slot, mut rx)
     Assert(info.len == MinInitialDatagramLen && AddrEqual(&info.from, &peer))
     Assert(epr.PopInbox(qc.ep_conn_idx, qc.ep_conn_gen).IsNone())
     now := time.Now(nc)
@@ -176,8 +176,8 @@ AmOthers(): [4]net.Addr {
 // armed, and returns the bytes sent.
 AmBlock(e: mut Engine, io: Io, ck: mut KeyRing, dcid: &Cid, cscid: &Cid, peer: &net.Addr, now: time.Instant): int {
     var d: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = AmSeal(ck, dcid, cscid, 0, mut d[..], now)
-    ProcessDatagram(e, io, mut d[..], *peer, now)
+    _ = AmSeal(ck, dcid, cscid, 0, mut d, now)
+    ProcessDatagram(e, io, mut d, *peer, now)
     Assert(e.any_pkt_processed && !e.IsDead())
     sent := AmSendAll(e, peer, now)
     Assert(sent > 0 && sent <= 3 * MinInitialDatagramLen)
@@ -199,15 +199,15 @@ AmFromOthers(e: mut Engine, io: Io, ck: mut KeyRing, dcid: &Cid, cscid: &Cid, pe
     var out: [MaxSendDatagram]u8 = [0; MaxSendDatagram]
     var next := pn
     for i in 0..others.Len() {
-        _ = AmSeal(ck, dcid, cscid, next, mut d[..], now)
+        _ = AmSeal(ck, dcid, cscid, next, mut d, now)
         next += 1
-        ProcessDatagram(e, io, mut d[..], others[i], now)
+        ProcessDatagram(e, io, mut d, others[i], now)
         Assert(!e.IsDead())
         Assert(e.rec.server_amp_blocked)
         Assert(e.rec.Timer(now).IsNone())
         Assert(e.probe_owed_count == 0 && e.rec.PtoCount() == pto_count)
         Assert(e.RemainingAmpBudget(peer) == left)
-        Assert(BuildNextDatagram(e, mut out[..], now).IsNone())
+        Assert(BuildNextDatagram(e, mut out, now).IsNone())
         Assert(e.rec.server_amp_blocked)
     }
     return next
@@ -239,9 +239,9 @@ test "an amplification-blocked server unblocks and rearms its PTO only for a dat
     // the block, arms the PTO timer and lets the server send up to the new
     // 3x budget.
     var d: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    n := AmSeal(mut ck, &dcid, &cscid, pn, mut d[..], now)
+    n := AmSeal(mut ck, &dcid, &cscid, pn, mut d, now)
     d[n - 1] = d[n - 1] ^ 0xff
-    ProcessDatagram(mut e, io, mut d[..], peer, now)
+    ProcessDatagram(mut e, io, mut d, peer, now)
     Assert(!e.IsDead())
     Assert(!e.rec.server_amp_blocked)
     Assert(e.rec.Timer(now).Must().Nanos() > 0)
@@ -285,8 +285,8 @@ test "an amplification-blocked server past its PTO probes at once only for a dat
     // The peer's datagram unblocks the server, runs the overdue PTO now and
     // rearms the timer with the backed-off period.
     var d: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = AmSeal(mut ck, &dcid, &cscid, pn, mut d[..], t1)
-    ProcessDatagram(mut e, io, mut d[..], peer, t1)
+    _ = AmSeal(mut ck, &dcid, &cscid, pn, mut d, t1)
+    ProcessDatagram(mut e, io, mut d, peer, t1)
     Assert(!e.IsDead())
     Assert(!e.rec.server_amp_blocked)
     Assert(e.probe_owed_count > 0 && e.rec.PtoCount() == 1)

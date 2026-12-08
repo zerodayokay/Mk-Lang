@@ -225,6 +225,6 @@ WriteStatelessReset(io: Io, out: mut []u8, token: &[16]u8, trigger_len: int): in
     }
     // Short-header shape: bit 0x80 = 0 (short), bit 0x40 = 1 (fixed bit).
     out[0] = (out[0] & 0x3f) | 0x40
-    (mut out[prefix..n]).CopyFrom(token[..])
+    (mut out[prefix..n]).CopyFrom(token)
     return n
 }

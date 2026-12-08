@@ -58,7 +58,7 @@ RaRemoveTree(io: Io, d: uint, depth: int): int {
     var name: [512]u8 = [0; 512]
     var st := core.IoStat(kind: 0, size: 0, modified: 0)
     for {
-        r := NativeReadDir(io, d, mut name[..], mut st)
+        r := NativeReadDir(io, d, mut name, mut st)
         Assert(r.err == core.SysErr.None)
         if r.value == 0 {
             return removed
@@ -121,19 +121,19 @@ test "RT8-RemoveAt a tree with a read-only file, nested directories and a link t
         Assert(rt.RemoveAt(io, d, n.AsBytes(), false).err == core.SysErr.InvalidPath)
     }
     var nul: [3]u8 = [97, 0, 98]
-    Assert(rt.DirOpenAt(io, d, nul[..]).err == core.SysErr.InvalidPath)
-    Assert(rt.RemoveAt(io, d, nul[..], false).err == core.SysErr.InvalidPath)
+    Assert(rt.DirOpenAt(io, d, &nul).err == core.SysErr.InvalidPath)
+    Assert(rt.RemoveAt(io, d, &nul, false).err == core.SysErr.InvalidPath)
     // Bytes that are not WTF-8 (a truncated sequence, a lone continuation
     // byte): InvalidPath on Windows, never read past their end; any bytes
     // but NUL and '/' name a Linux entry (here none such exists).
     var trunc: [2]u8 = [97, 0xC3]
     var cont: [2]u8 = [0x80, 97]
     if PWin() {
-        Assert(rt.RemoveAt(io, d, trunc[..], false).err == core.SysErr.InvalidPath)
-        Assert(rt.RemoveAt(io, d, cont[..], false).err == core.SysErr.InvalidPath)
-        Assert(rt.DirOpenAt(io, 0, trunc[..]).err == core.SysErr.InvalidPath)
+        Assert(rt.RemoveAt(io, d, &trunc, false).err == core.SysErr.InvalidPath)
+        Assert(rt.RemoveAt(io, d, &cont, false).err == core.SysErr.InvalidPath)
+        Assert(rt.DirOpenAt(io, 0, &trunc).err == core.SysErr.InvalidPath)
     } else {
-        Assert(rt.RemoveAt(io, d, trunc[..], false).err == core.SysErr.NotFound)
+        Assert(rt.RemoveAt(io, d, &trunc, false).err == core.SysErr.NotFound)
     }
     if PWin() {
         Assert(rt.RemoveAt(io, d, "sub\\deep".AsBytes(), true).err == core.SysErr.InvalidPath)

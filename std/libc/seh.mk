@@ -27,7 +27,7 @@ export extern __C_specific_handler(rec: *u8, frame: *u8, ctx: *u8, dc: *u8): i32
         // "ntdll.dll" as a NUL-terminated UTF-16 string.
         name: [10]u16 = [110, 116, 100, 108, 108, 46, 100, 108, 108, 0]
         unsafe "kernel32; the module and procedure names are NUL-terminated constants, and ntdll's __C_specific_handler takes the dispatcher's four arguments unchanged" {
-            m := GetModuleHandleW(raw.Data(name[..]))
+            m := GetModuleHandleW(raw.Data(&name))
             p := if m == 0 { raw.Null[u8]() } else { GetProcAddress(m, raw.StrData("__C_specific_handler\u{0}")) }
             if !raw.IsNull(p) {
                 var w := u64(raw.Addr(p))

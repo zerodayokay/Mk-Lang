@@ -89,7 +89,7 @@ TeMapped(): u64 {
     var field := 0
     var pos: i64 = 0
     for {
-        r := ReadSync(Trunc[uint](o.value), mut buf[..], pos)
+        r := ReadSync(Trunc[uint](o.value), mut buf, pos)
         if r.err != core.SysErr.None || r.value <= 0 {
             break
         }
@@ -132,7 +132,7 @@ TeThreads(): u64 {
         return 0
     }
     var buf: [8192]u8 = [0; 8192]
-    r := ReadSync(Trunc[uint](o.value), mut buf[..], 0)
+    r := ReadSync(Trunc[uint](o.value), mut buf, 0)
     _ = Close(Trunc[uint](o.value))
     if r.err != core.SysErr.None || r.value <= 0 {
         return 0

@@ -47,7 +47,7 @@ XxFold(a: u64, b: u64): u64 {
 XxFin(acc: &[8]u64, n: int): u64 {
     sec := &XxDefSecret
     unsafe "sec has 192 bytes; reads at 11..75 are strictly in bounds" {
-        sp := raw.Data(sec[..])
+        sp := raw.Data(sec)
         var r := Trunc[u64](n) *% XxP1
         for x in 0..4 {
             k0 := raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(sp, 11 +% 16 *% x)))
@@ -68,7 +68,7 @@ XxLongAvx512(data: []u8): u64 cpu "avx512f" {
     blocks := (n - 1) / 1024
     unsafe "n > 240 so all 64-byte stripe reads and 192-byte secret reads are strictly in bounds" {
         dp := raw.Data(data)
-        sp := raw.Data(sec[..])
+        sp := raw.Data(sec)
         k_scr := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(sp, 128))).Reinterpret[u64, 8]()
         var pos := 0
         for _ in 0..blocks {
@@ -113,7 +113,7 @@ XxLongAvx2(data: []u8): u64 cpu "avx2" {
     blocks := (n - 1) / 1024
     unsafe "n > 240 so all 32-byte stripe reads and 192-byte secret reads are strictly in bounds" {
         dp := raw.Data(data)
-        sp := raw.Data(sec[..])
+        sp := raw.Data(sec)
         ks0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 128))).Reinterpret[u64, 4]()
         ks1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 160))).Reinterpret[u64, 4]()
         var pos := 0
@@ -173,7 +173,7 @@ XxLongBase(data: []u8): u64 {
     blocks := (n - 1) / 1024
     unsafe "n > 240 so all 16-byte stripe reads and 192-byte secret reads are strictly in bounds" {
         dp := raw.Data(data)
-        sp := raw.Data(sec[..])
+        sp := raw.Data(sec)
         ks0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 128))).Reinterpret[u64, 2]()
         ks1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 144))).Reinterpret[u64, 2]()
         ks2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 160))).Reinterpret[u64, 2]()

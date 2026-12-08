@@ -721,7 +721,7 @@ P256nDigest(digest: []u8): [4]u64 {
     } else {
         (mut e[32 - digest.Len()..32]).CopyFrom(digest)
     }
-    return P256nReduce(e[..])
+    return P256nReduce(&e)
 }
 
 // P256EcdsaVerify reports whether r and s (32 big-endian bytes each)
@@ -752,10 +752,10 @@ P256EcdsaVerify(q: []u8, digest: []u8, r: []u8, s: []u8): bool {
     u2 := P256nMul(&rs, &w)
     var b1: [32]u8 = [0; 32]
     var b2: [32]u8 = [0; 32]
-    P256nEncode(&u1, mut b1[..])
-    P256nEncode(&u2, mut b2[..])
+    P256nEncode(&u1, mut b1)
+    P256nEncode(&u2, mut b2)
     qa := P256VtAffine(x: qp.x, y: qp.y)
-    rp := P256VtMulAdd(b1[..], &qa, b2[..])
+    rp := P256VtMulAdd(&b1, &qa, &b2)
     return P256VtXIs(&rp, r)
 }
 

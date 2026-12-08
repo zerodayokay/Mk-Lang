@@ -48,8 +48,8 @@ test "Random fills the buffer, and is Canceled in a cancelled scope" (sys: &Syst
     io := sys.io
     var a: [64]u8 = [0; 64]
     var b: [64]u8 = [0; 64]
-    try io.Random(mut a[..])
-    try io.Random(mut b[..])
+    try io.Random(mut a)
+    try io.Random(mut b)
     var nz := 0
     var same := 0
     for i in 0..64 {
@@ -65,12 +65,12 @@ test "Random fills the buffer, and is Canceled in a cancelled scope" (sys: &Syst
     Assert(nz > 32)
     Assert(same < 32)
     var e: [0]u8 = []
-    try io.Random(mut e[..])
+    try io.Random(mut e)
     var c: [8]u8 = [0; 8]
     var failed := 0
     scope s := io.Scope() {
         s.Cancel()
-        io.Random(mut c[..]) else {
+        io.Random(mut c) else {
             failed = 1
         }
     }
@@ -282,7 +282,7 @@ test "on an Io with no OS, Sleep, Random, Yield and HashKey.New are Canceled" {
     Assert(TioSleepFails(io.NoCancel(), DurationOf(0)) == 1)
     var b: [8]u8 = [7; 8]
     var r := 0
-    io.Random(mut b[..]) else {
+    io.Random(mut b) else {
         r = 1
     }
     Assert(r == 1)

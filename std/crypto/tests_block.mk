@@ -38,14 +38,14 @@ TxBlFill(a: &Arena, s: str, out: mut []u8) {
 // TxBl16 is the 16 bytes of the hex s.
 TxBl16(a: &Arena, s: str): [16]u8 {
     var r: [16]u8 = [0; 16]
-    TxBlFill(a, s, mut r[..])
+    TxBlFill(a, s, mut r)
     return r
 }
 
 // TxBl32 is the 32 bytes of the hex s.
 TxBl32(a: &Arena, s: str): [32]u8 {
     var r: [32]u8 = [0; 32]
-    TxBlFill(a, s, mut r[..])
+    TxBlFill(a, s, mut r)
     return r
 }
 
@@ -59,7 +59,7 @@ TxBlAes(a: &Arena, key: str, block: str): str from a {
     e := c.Encrypt(&b) else {
         return "Encrypt failed"
     }
-    return TxA2Hex(a, e[..])
+    return TxA2Hex(a, &e)
 }
 
 // TxBlPortable is the hex of AES(key, block) through AesSchedule and
@@ -73,7 +73,7 @@ TxBlPortable(a: &Arena, key: str, block: str): str from a {
     var s: [64]u8 = [0; 64]
     TxBlFill(a, block, mut s[0..16])
     var e: [64]u8 = [0; 64]
-    AesEncrypt4(sk[..], nr, s[..], mut e[..])
+    AesEncrypt4(&sk, nr, &s, mut e)
     return TxA2Hex(a, e[0..16])
 }
 
@@ -128,7 +128,7 @@ TxBlSecret(prk: &Prk, label: str, n: int): Prk {
     var s: [64]u8 = [0; 64]
     HkdfExpandLabel(prk, label, "".AsBytes(), mut s[0..n]).Must() // a valid label and length
     p := Prk.FromBytes(prk.kind, s[0..n]).Must()                  // n is the hash's length
-    Wipe(mut s[..])
+    Wipe(mut s)
     return p
 }
 
@@ -168,7 +168,7 @@ TxBlKeys(secret: &Prk, kn: int): (key: [32]u8, iv: [12]u8, hp: [32]u8) {
     var iv: [12]u8 = [0; 12]
     var hp: [32]u8 = [0; 32]
     HkdfExpandLabel(secret, "quic key", "".AsBytes(), mut key[0..kn]).Must() // a valid label and length
-    HkdfExpandLabel(secret, "quic iv", "".AsBytes(), mut iv[..]).Must()      // a valid label and length
+    HkdfExpandLabel(secret, "quic iv", "".AsBytes(), mut iv).Must()          // a valid label and length
     HkdfExpandLabel(secret, "quic hp", "".AsBytes(), mut hp[0..kn]).Must()   // a valid label and length
     return (key: key, iv: iv, hp: hp)
 }
@@ -180,7 +180,7 @@ TxBlInfoSame(a: &Arena, prk: &Prk, label: str, info: str, n: int): bool {
     var y: [64]u8 = [0; 64]
     HkdfExpandLabel(prk, label, "".AsBytes(), mut x[0..n]).Must()           // a valid label and length
     HkdfExpand(prk, encoding.HexDecode(a, info).Must(), mut y[0..n]).Must() // valid hex and length
-    return Equal(x[..], y[..])
+    return Equal(&x, &y)
 }
 
 // TxBlEvalBlocks is FIPS 197 C.1's and C.3's blocks through Aes, the first
@@ -199,10 +199,10 @@ TxBlEvalBlocks(): [64]u8 {
     var r: [64]u8 = [0; 64]
     c1 := Aes.New(key[0..16]).Must() // a 16-byte key
     e1 := c1.Encrypt(&pt).Must()     // a live key
-    (mut r[0..16]).CopyFrom(e1[..])
-    c3 := Aes.New(key[..]).Must() // a 32-byte key
-    e3 := c3.Encrypt(&pt).Must()  // a live key
-    (mut r[16..32]).CopyFrom(e3[..])
+    (mut r[0..16]).CopyFrom(&e1)
+    c3 := Aes.New(&key).Must()   // a 32-byte key
+    e3 := c3.Encrypt(&pt).Must() // a live key
+    (mut r[16..32]).CopyFrom(&e3)
     var nonce: [12]u8 = [0; 12]
     nonce[3] = 0x09
     nonce[7] = 0x4a
@@ -210,11 +210,11 @@ TxBlEvalBlocks(): [64]u8 {
     (mut r[32..48]).CopyFrom(b[0..16])
     salt: [20]u8 = [0x38, 0x76, 0x2c, 0xf7, 0xf5, 0x59, 0x34, 0xb3, 0x4d, 0x17, 0x9a, 0xe6, 0xa4, 0xc8, 0x0c, 0xad, 0xcc, 0xbb, 0x7f, 0x0a]
     cid: [8]u8 = [0x83, 0x94, 0xc8, 0xf0, 0x3e, 0x51, 0x57, 0x08]
-    init := HkdfExtract(salt[..], cid[..], HashKind.Sha256)
+    init := HkdfExtract(&salt, &cid, HashKind.Sha256)
     var cs: [32]u8 = [0; 32]
-    HkdfExpandLabel(&init, "client in", "".AsBytes(), mut cs[..]).Must() // a valid label and length
-    p := Prk.FromBytes(HashKind.Sha256, cs[..]).Must()                   // 32 bytes
-    HkdfExpandLabel(&p, "quic hp", "".AsBytes(), mut r[48..64]).Must()   // a valid label and length
+    HkdfExpandLabel(&init, "client in", "".AsBytes(), mut cs).Must()   // a valid label and length
+    p := Prk.FromBytes(HashKind.Sha256, &cs).Must()                    // 32 bytes
+    HkdfExpandLabel(&p, "quic hp", "".AsBytes(), mut r[48..64]).Must() // a valid label and length
     return r
 }
 
@@ -226,7 +226,7 @@ test "Block: compile-time evaluation runs Aes, ChaCha20Block and HkdfExpandLabel
     Assert(TxA2Hex(a, TxBlEval[0..32]) == "69c4e0d86a7b0430d8cdb78070b4c55a8ea2b7ca516745bfeafc49904b496089")
     Assert(TxA2Hex(a, TxBlEval[32..64]) == "10f1e7e4d13b5915500fdd1fa32071c49f50449e04a0e810283a1e9933adedd2")
     run := TxBlEvalBlocks()
-    Assert(Equal(run[..], TxBlEval[..]))
+    Assert(Equal(&run, &TxBlEval))
 }
 
 test "Block: Aes encrypts FIPS 197 Appendix B, C.1 and C.3's blocks under AES-128 and AES-256, on the kernel path and the portable one" (sys: &System) {
@@ -275,12 +275,12 @@ test "Block: Aes.Wipe zeroes both round key forms and Encrypt then fails with Ba
         b: [16]u8 = [1; 16]
         before := c.Encrypt(&b).Must() // a live key
         c.Wipe()
-        Assert(TxZero(c.rk[..]))
-        Assert(TxZero(c.sk[..]))
+        Assert(TxZero(&c.rk))
+        Assert(TxZero(&c.sk))
         Assert(c.nr == 0)
         Assert(TxBlBadKey(&c, &b))
         again := kept.Encrypt(&b).Must() // the copy is live
-        Assert(Equal(before[..], again[..]))
+        Assert(Equal(&before, &again))
     }
 }
 
@@ -288,7 +288,7 @@ test "Block: ChaCha20Block gives RFC 8439 2.3.2's serialized block and RFC 9001 
     a := sys.arena
     key := TxBl32(a, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
     var nonce: [12]u8 = [0; 12]
-    TxBlFill(a, "000000090000004a00000000", mut nonce[..])
+    TxBlFill(a, "000000090000004a00000000", mut nonce)
     b := ChaCha20Block(&key, 1, &nonce)
     Assert(TxA2Hex(a, b[0..32]) == "10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4e")
     Assert(TxA2Hex(a, b[32..64]) == "d2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e")
@@ -298,7 +298,7 @@ test "Block: ChaCha20Block gives RFC 8439 2.3.2's serialized block and RFC 9001 
     sample := TxBl16(a, "5e5cd55c41f69080575d7999c25a5bfb")
     var n2: [12]u8 = [0; 12]
     (mut n2[..]).CopyFrom(sample[4..16])
-    m := ChaCha20Block(&hp, Le32(sample[..], 0), &n2)
+    m := ChaCha20Block(&hp, Le32(&sample, 0), &n2)
     Assert(TxA2Hex(a, m[0..5]) == "aefefe7d03")
 }
 
@@ -307,24 +307,24 @@ test "Block: ChaCha20Block gives RFC 8439 Appendix A.1's five block function vec
     var key: [32]u8 = [0; 32]
     var nonce: [12]u8 = [0; 12]
     b1 := ChaCha20Block(&key, 0, &nonce)
-    Assert(TxA2Hex(a, b1[..]) ==
+    Assert(TxA2Hex(a, &b1) ==
         "76b8e0ada0f13d90405d6ae55386bd28bdd219b8a08ded1aa836efcc8b770dc7da41597c5157488d7724e03fb8d84a376a43b8f41518a11cc387b669b2ee6586")
     b2 := ChaCha20Block(&key, 1, &nonce)
-    Assert(TxA2Hex(a, b2[..]) ==
+    Assert(TxA2Hex(a, &b2) ==
         "9f07e7be5551387a98ba977c732d080dcb0f29a048e3656912c6533e32ee7aed29b721769ce64e43d57133b074d839d531ed1f28510afb45ace10a1f4b794d6f")
     key[31] = 1
     b3 := ChaCha20Block(&key, 1, &nonce)
-    Assert(TxA2Hex(a, b3[..]) ==
+    Assert(TxA2Hex(a, &b3) ==
         "3aeb5224ecf849929b9d828db1ced4dd832025e8018b8160b82284f3c949aa5a8eca00bbb4a73bdad192b5c42f73f2fd4e273644c8b36125a64addeb006c13a0")
     key[31] = 0
     key[1] = 0xff
     b4 := ChaCha20Block(&key, 2, &nonce)
-    Assert(TxA2Hex(a, b4[..]) ==
+    Assert(TxA2Hex(a, &b4) ==
         "72d54dfbf12ec44b362692df94137f328fea8da73990265ec1bbbea1ae9af0ca13b25aa26cb4a648cb9b9d1be65b2c0924a66c54d545ec1b7374f4872e99f096")
     key[1] = 0
     nonce[11] = 2
     b5 := ChaCha20Block(&key, 0, &nonce)
-    Assert(TxA2Hex(a, b5[..]) ==
+    Assert(TxA2Hex(a, &b5) ==
         "c2c64d378cd536374ae204b9ef933fcd1a8b2288b3dfa49672ab765b54ee27c78a970e0e955c14f3a88e741b97c286f75f8fc299e8148362fa198a39531bed6d")
 }
 
@@ -366,7 +366,7 @@ test "Block: RFC 9001 A.2's client Initial seals to the printed sample, tag and 
     (mut sample[..]).CopyFrom(pkt[22..38])
     var hp := Aes.New(k.hp[0..16]).Must() // a 16-byte key
     mask := hp.Encrypt(&sample).Must()    // a live key
-    TxBlMask(mut pkt[..], 18, 4, mask[..])
+    TxBlMask(mut pkt[..], 18, 4, &mask)
     Assert(TxA2Hex(a, pkt[0..22]) == "c000000001088394c8f03e5157080000449e7b9aec34")
     hp.Wipe()
     c.Wipe()
@@ -392,7 +392,7 @@ test "Block: RFC 9001 A.3's server Initial protects to the printed packet throug
     (mut sample[..]).CopyFrom(pkt[22..38])
     var hp := Aes.New(k.hp[0..16]).Must() // a 16-byte key
     mask := hp.Encrypt(&sample).Must()    // a live key
-    TxBlMask(mut pkt[..], 18, 2, mask[..])
+    TxBlMask(mut pkt[..], 18, 2, &mask)
     Assert(TxA2Hex(a, pkt[0..64]) ==
         "cf000000010008f067a5502a4262b5004075c0d95a482cd0991cd25b0aac406a5816b6394100f37a1c69797554780bb38cc5a99f5ede4cf73c3ec2493a1839b3")
     Assert(TxA2Hex(a, pkt[64..135]) ==
@@ -405,24 +405,24 @@ test "Block: RFC 9001 A.3's server Initial protects to the printed packet throug
 test "Block: RFC 9001 A.5's short header packet protects to the printed packet through ChaCha20Poly1305 and ChaCha20Block" (sys: &System) {
     a := sys.arena
     var sec: [32]u8 = [0; 32]
-    TxBlFill(a, "9ac312a7f877468ebe69422748ad00a15443f18203a07d6060f688f30f21632b", mut sec[..])
-    var p := Prk.FromBytes(HashKind.Sha256, sec[..]).Must() // 32 bytes
+    TxBlFill(a, "9ac312a7f877468ebe69422748ad00a15443f18203a07d6060f688f30f21632b", mut sec)
+    var p := Prk.FromBytes(HashKind.Sha256, &sec).Must() // 32 bytes
     k := TxBlKeys(&p, 32)
     nonce := TxBlNonce(&k.iv, 654360564)
-    Assert(TxA2Hex(a, nonce[..]) == "e0459b3474bdd0e46d417eb0")
+    Assert(TxA2Hex(a, &nonce) == "e0459b3474bdd0e46d417eb0")
     var header: [4]u8 = [0; 4]
-    TxBlFill(a, "4200bff4", mut header[..])
+    TxBlFill(a, "4200bff4", mut header)
     var pkt: [21]u8 = [0; 21]
-    (mut pkt[0..4]).CopyFrom(header[..])
+    (mut pkt[0..4]).CopyFrom(&header)
     plain: [1]u8 = [0x01]
-    ChaCha20Poly1305.Seal(&k.key, &nonce, header[..], plain[..], mut pkt[4..21]).Must() // out is 17 bytes
+    ChaCha20Poly1305.Seal(&k.key, &nonce, &header, &plain, mut pkt[4..21]).Must() // out is 17 bytes
     Assert(TxA2Hex(a, pkt[4..21]) == "655e5cd55c41f69080575d7999c25a5bfb")
     // The sample starts four bytes past the packet number's offset, 1.
     var n2: [12]u8 = [0; 12]
     (mut n2[..]).CopyFrom(pkt[9..21])
-    m := ChaCha20Block(&k.hp, Le32(pkt[..], 5), &n2)
-    TxBlMask(mut pkt[..], 1, 3, m[0..5])
-    Assert(TxA2Hex(a, pkt[..]) == "4cfe4189655e5cd55c41f69080575d7999c25a5bfb")
+    m := ChaCha20Block(&k.hp, Le32(&pkt, 5), &n2)
+    TxBlMask(mut pkt, 1, 3, m[0..5])
+    Assert(TxA2Hex(a, &pkt) == "4cfe4189655e5cd55c41f69080575d7999c25a5bfb")
     p.Wipe()
 }
 
@@ -448,8 +448,8 @@ test "Block: HkdfExpandLabel derives RFC 9001 A.1's Initial secrets and their ke
 test "Block: HkdfExpandLabel derives RFC 9001 A.5's key, iv, hp and ku, and matches Go on long labels, contexts, outputs and SHA-384" (sys: &System) {
     a := sys.arena
     var sec: [32]u8 = [0; 32]
-    TxBlFill(a, "9ac312a7f877468ebe69422748ad00a15443f18203a07d6060f688f30f21632b", mut sec[..])
-    p := Prk.FromBytes(HashKind.Sha256, sec[..]).Must() // 32 bytes
+    TxBlFill(a, "9ac312a7f877468ebe69422748ad00a15443f18203a07d6060f688f30f21632b", mut sec)
+    p := Prk.FromBytes(HashKind.Sha256, &sec).Must() // 32 bytes
     Assert(TxBlLabel(a, &p, "quic key", "".AsBytes(), 32) == "c6d98ff3441c3fe1b2182094f69caa2ed4b716b65488960a7a984979fb23e1c8")
     Assert(TxBlLabel(a, &p, "quic iv", "".AsBytes(), 12) == "e0459b3474bdd0e44a41c144")
     Assert(TxBlLabel(a, &p, "quic hp", "".AsBytes(), 32) == "25a282b9e82f06f21f488917a4fc8f1b73573685608597d0efcb076b0ab7a7a4")
@@ -483,9 +483,9 @@ test "Block: HkdfExpandLabel fails with BadLength on an empty or 250-byte label,
     var lb: [250]u8 = [0x61; 250]
     var ctx: [256]u8 = [0; 256]
     Assert(TxBlLabel(a, &init, "", "".AsBytes(), 16) == "BadLength")
-    Assert(TxBlLabel(a, &init, str.From(lb[..]).Must(), "".AsBytes(), 16) == "BadLength")     // ASCII
+    Assert(TxBlLabel(a, &init, str.From(&lb).Must(), "".AsBytes(), 16) == "BadLength")        // ASCII
     Assert(TxBlLabel(a, &init, str.From(lb[0..249]).Must(), "".AsBytes(), 16) != "BadLength") // ASCII
-    Assert(TxBlLabel(a, &init, "quic key", ctx[..], 16) == "BadLength")
+    Assert(TxBlLabel(a, &init, "quic key", &ctx, 16) == "BadLength")
     Assert(TxBlLabel(a, &init, "quic key", ctx[0..255], 16) != "BadLength")
     Assert(TxBlLabel(a, &init, "quic key", "".AsBytes(), 255 * 32 + 1) == "BadLength")
     init.Wipe()

@@ -155,16 +155,16 @@ LazyFail(d: *u8): never {
     lib := LazyPtr(d, LazyLibAt)
     var buf: [LazyReportMax]u8 = [0; LazyReportMax]
     var n := 0
-    n = LazyPut(mut buf[..], n, LazyText(d, LazyNameAt, LazyNameLenAt))
-    n = LazyPut(mut buf[..], n, " of ")
-    n = LazyPut(mut buf[..], n, LazyText(lib, LazyTextAt, LazyTextLenAt))
+    n = LazyPut(mut buf, n, LazyText(d, LazyNameAt, LazyNameLenAt))
+    n = LazyPut(mut buf, n, " of ")
+    n = LazyPut(mut buf, n, LazyText(lib, LazyTextAt, LazyTextLenAt))
     if LazyWord(lib).Load() == 0 {
-        n = LazyPut(mut buf[..], n, ": the library could not be loaded")
+        n = LazyPut(mut buf, n, ": the library could not be loaded")
     } else {
-        n = LazyPut(mut buf[..], n, ": the library does not export it")
+        n = LazyPut(mut buf, n, ": the library does not export it")
     }
     unsafe "buf's frame never resumes: the panic ends the process" {
-        raw.Fail(LazyPanic, raw.Str(raw.Data(buf[..]), n))
+        raw.Fail(LazyPanic, raw.Str(raw.Data(&buf), n))
     }
 }
 

@@ -75,7 +75,7 @@ DlAccept(io: Io, l: uint, out: &raw.Atomic[u32]) {
 // Canceled.
 DlRead(io: Io, s: uint, out: &raw.Atomic[u32]) {
     var buf: [16]u8 = [0; 16]
-    r := NativeRecv(io, s, mut buf[..])
+    r := NativeRecv(io, s, mut buf)
     if r.err == core.SysErr.Canceled {
         out.Store(1)
     }
@@ -532,7 +532,7 @@ test "RT8-Dl-ZeroAfterArmed a zero deadline after an armed one expires the scope
 // DlPipeRead reads the pipe end h; out 1 when the read was Canceled.
 DlPipeRead(io: Io, h: uint, out: &raw.Atomic[u32]) {
     var b: [16]u8 = [0; 16]
-    if NativeRead(io, h, mut b[..], -1).err == core.SysErr.Canceled {
+    if NativeRead(io, h, mut b, -1).err == core.SysErr.Canceled {
         out.Store(1)
     }
 }
@@ -542,7 +542,7 @@ DlPipeRead(io: Io, h: uint, out: &raw.Atomic[u32]) {
 DlFlood(io: Io, s: uint, out: &raw.Atomic[u32]) {
     var buf: [65536]u8 = [7; 65536]
     for _ in 0..1024 {
-        w := NativeSend(io, s, buf[..])
+        w := NativeSend(io, s, &buf)
         if w.err == core.SysErr.Canceled {
             out.Store(1)
             return
@@ -602,7 +602,7 @@ test "RT8-Dl-AwaitPointsMore a deadline fired by a carrier's timer ends a pipe r
     // cut, and the child, still running, answers a later wait.
     Assert(NativeWrite(io, e[1], "late".AsBytes(), -1).value == 4)
     var b: [16]u8 = [0; 16]
-    Assert(NativeRead(io, e[0], mut b[..], -1).value == 4 && b[0] == 108)
+    Assert(NativeRead(io, e[0], mut b, -1).value == 4 && b[0] == 108)
     Assert(rt.ChildSignal(io, ch, false, cs.pid, cs.job, 9).err == core.SysErr.None)
     v := rt.ChildWait(io, ch, cs.job).value
     Assert(v == 1 || (!PWin() && v == -9))
@@ -784,7 +784,7 @@ test "RT8-Dl-DialHole a deadline ends a dial nobody answers (Linux: a loopback l
 // DlReader receives one byte on s into got.
 DlReader(io: Io, s: uint, got: &raw.Atomic[u32]) {
     var buf: [1]u8 = [0; 1]
-    r := NativeRecv(io, s, mut buf[..])
+    r := NativeRecv(io, s, mut buf)
     if r.err == core.SysErr.None && r.value == 1 {
         got.Store(Trunc[u32](buf[0]))
     }
@@ -826,7 +826,7 @@ test "RT8-Net-ReadWrite one task waits to read a socket while another waits to w
         Assert(got.Load() == 0 && done.Load() == 0)
         // The peer's byte ends the read while the write still waits.
         var one: [1]u8 = [9; 1]
-        Assert(NSendAll(io, p, one[..]))
+        Assert(NSendAll(io, p, &one))
         t0 := BenchNow()
         for got.Load() == 0 && BenchNow() - t0 < DlBound {
             YieldNow()
@@ -836,7 +836,7 @@ test "RT8-Net-ReadWrite one task waits to read a socket while another waits to w
         var buf: [65536]u8 = [0; 65536]
         var seen := 0
         for seen < total {
-            r := NativeRecv(io, p, mut buf[..])
+            r := NativeRecv(io, p, mut buf)
             if r.err != core.SysErr.None || r.value <= 0 {
                 break
             }

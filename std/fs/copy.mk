@@ -91,7 +91,7 @@ CopyThrough(io: Io, src: str, dst: str): Error!i64 {
     var buf: [16384]u8 = [0; 16384]
     var total: i64 = 0
     for {
-        n := from.Read(io, mut buf[..]) else e {
+        n := from.Read(io, mut buf) else e {
             from.Abandon()
             to.Abandon()
             fail e

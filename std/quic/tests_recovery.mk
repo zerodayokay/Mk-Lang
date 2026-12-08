@@ -26,7 +26,7 @@ TRecFrame(i: int): SentFrame {
 
 TRecSend(rec: mut Recovery, h: &Alloc, sp: Space, pn: i64, bytes: int, ae: bool, inf: bool, now: time.Instant) {
     fs := [TRecFrame(int(pn))]
-    rec.OnSent(h, sp, pn, bytes, ae, inf, fs[..], now) else {
+    rec.OnSent(h, sp, pn, bytes, ae, inf, &fs, now) else {
         Assert(false)
     }
 }
@@ -63,7 +63,7 @@ test "RFC 9000 13.1: an ACK for an unsent or skipped packet number is PROTOCOL_V
 
     // Unsent PN 3 -> PROTOCOL_VIOLATION.
     r_unsent := [AckRange(lo: 3, hi: 3)]
-    _ = rec.OnAck(Space.App, r_unsent[..], time.Millis(0), t1, mut acked[..], mut lost[..]) else e {
+    _ = rec.OnAck(Space.App, &r_unsent, time.Millis(0), t1, mut acked, mut lost) else e {
         match e {
             TransportError(code, frame: _) { Assert(code == ErrProtocolViolation) }
             _ { Assert(false) }
@@ -72,7 +72,7 @@ test "RFC 9000 13.1: an ACK for an unsent or skipped packet number is PROTOCOL_V
     }
     // Skipped PN 1 -> PROTOCOL_VIOLATION.
     r_skip := [AckRange(lo: 0, hi: 2)]
-    _ = rec.OnAck(Space.App, r_skip[..], time.Millis(0), t1, mut acked[..], mut lost[..]) else e {
+    _ = rec.OnAck(Space.App, &r_skip, time.Millis(0), t1, mut acked, mut lost) else e {
         match e {
             TransportError(code, frame: _) { Assert(code == ErrProtocolViolation) }
             _ { Assert(false) }
@@ -83,7 +83,7 @@ test "RFC 9000 13.1: an ACK for an unsent or skipped packet number is PROTOCOL_V
     var many: [260]AckRange = [AckRange(lo: 0, hi: 0); 260]
     many[258] = AckRange(lo: 1, hi: 1) // skipped PN 1 past cap
     var hit_err := false
-    _ = rec.OnAck(Space.App, many[..], time.Millis(0), t1, mut acked[..], mut lost[..]) else e {
+    _ = rec.OnAck(Space.App, &many, time.Millis(0), t1, mut acked, mut lost) else e {
         match e {
             TransportError(code, frame: _) {
                 Assert(code == ErrProtocolViolation)
@@ -109,12 +109,12 @@ test "RFC 9000 19.3: a packet acked once stays acked, and a repeat ACK is a no-o
     var lost: [8]SentFrame = [TRecFrame(0); 8]
     t1 := TRecTick(mut s, time.Millis(40))
     r1 := [AckRange(lo: 0, hi: 0)]
-    res1 := try rec.OnAck(Space.App, r1[..], time.Millis(0), t1, mut acked[..], mut lost[..])
+    res1 := try rec.OnAck(Space.App, &r1, time.Millis(0), t1, mut acked, mut lost)
     Assert(res1.acked == 1 && rec.BytesInFlight() == 1000)
 
     // Repeat ACK for 0 omits 1; 0 stays acked (no-op), 1 is not lost.
     t2 := TRecTick(mut s, time.Millis(10))
-    res2 := try rec.OnAck(Space.App, r1[..], time.Millis(0), t2, mut acked[..], mut lost[..])
+    res2 := try rec.OnAck(Space.App, &r1, time.Millis(0), t2, mut acked, mut lost)
     Assert(res2.acked == 0 && res2.lost == 0 && rec.BytesInFlight() == 1000)
 }
 
@@ -151,7 +151,7 @@ test "RFC 9002 5.1: an ACK that newly acknowledges only non-ack-eliciting packet
     var acked: [4]SentFrame = [TRecFrame(0); 4]
     var lost: [4]SentFrame = [TRecFrame(0); 4]
     r := [AckRange(lo: 0, hi: 0)]
-    _ = try rec.OnAck(Space.App, r[..], time.Millis(0), t1, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r, time.Millis(0), t1, mut acked, mut lost)
     // SmoothedRtt stays at initial 333 ms, LatestRtt stays 0.
     Assert(rec.SmoothedRtt().Nanos() == 333_000_000)
     Assert(rec.LatestRtt().Nanos() == 0)
@@ -171,13 +171,13 @@ test "RFC 9002 5.1: an ACK whose largest acknowledged is not newly acknowledged 
 
     t1 := TRecTick(mut s, time.Millis(20))
     r1 := [AckRange(lo: 1, hi: 1)]
-    _ = try rec.OnAck(Space.App, r1[..], time.Millis(0), t1, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r1, time.Millis(0), t1, mut acked, mut lost)
     Assert(rec.SmoothedRtt().Nanos() == 20_000_000)
 
     // Delayed ACK includes 0 (newly acked) and 1 (already acked) at t = 100ms: no RTT sample.
     t2 := TRecTick(mut s, time.Millis(80))
     r2 := [AckRange(lo: 0, hi: 1)]
-    _ = try rec.OnAck(Space.App, r2[..], time.Millis(0), t2, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r2, time.Millis(0), t2, mut acked, mut lost)
     Assert(rec.SmoothedRtt().Nanos() == 20_000_000)
 }
 
@@ -196,7 +196,7 @@ test "RFC 9002 5.1, 5.2, 5.3: RTT estimator starts at 333 ms / 166.5 ms, resets 
     var acked: [4]SentFrame = [TRecFrame(0); 4]
     var lost: [4]SentFrame = [TRecFrame(0); 4]
     r0 := [AckRange(lo: 0, hi: 0)]
-    _ = try rec.OnAck(Space.App, r0[..], time.Millis(10), t1, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r0, time.Millis(10), t1, mut acked, mut lost)
     // First sample ignores ack_delay: smoothed=40ms, rttvar=20ms, min_rtt=40ms.
     Assert(rec.MinRtt().Nanos() == 40_000_000)
     Assert(rec.SmoothedRtt().Nanos() == 40_000_000)
@@ -209,7 +209,7 @@ test "RFC 9002 5.1, 5.2, 5.3: RTT estimator starts at 333 ms / 166.5 ms, resets 
     TRecSend(mut rec, h, Space.App, 1, 100, true, true, t1)
     t2 := TRecTick(mut s, time.Millis(80))
     r1 := [AckRange(lo: 1, hi: 1)]
-    _ = try rec.OnAck(Space.App, r1[..], time.Millis(10), t2, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r1, time.Millis(10), t2, mut acked, mut lost)
     Assert(rec.MinRtt().Nanos() == 40_000_000)
     Assert(rec.LatestRtt().Nanos() == 80_000_000)
     Assert(rec.RttVar().Nanos() == 22_500_000)
@@ -219,7 +219,7 @@ test "RFC 9002 5.1, 5.2, 5.3: RTT estimator starts at 333 ms / 166.5 ms, resets 
     TRecSend(mut rec, h, Space.App, 2, 100, true, true, t2)
     t3 := TRecTick(mut s, time.Millis(30))
     r2 := [AckRange(lo: 2, hi: 2)]
-    _ = try rec.OnAck(Space.App, r2[..], time.Millis(10), t3, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r2, time.Millis(10), t3, mut acked, mut lost)
     Assert(rec.MinRtt().Nanos() == 30_000_000)
     // adjusted = 30ms; diff = |43.75 - 30| = 13.75ms
     // rttvar = (3 * 22.5 + 13.75) / 4 = 20.3125ms
@@ -242,13 +242,13 @@ test "RFC 9002 5.3: ack_delay is uncapped before confirmation and capped at max_
     TRecSend(mut rec, h, Space.Handshake, 0, 100, true, true, t0)
     t1 := TRecTick(mut s, time.Millis(20))
     r0 := [AckRange(lo: 0, hi: 0)]
-    _ = try rec.OnAck(Space.Handshake, r0[..], time.Millis(0), t1, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.Handshake, &r0, time.Millis(0), t1, mut acked, mut lost)
 
     // Before confirmation: 100ms sample with 60ms ack_delay -> uncapped! adjusted = 40ms.
     TRecSend(mut rec, h, Space.Handshake, 1, 100, true, true, t1)
     t2 := TRecTick(mut s, time.Millis(100))
     r1 := [AckRange(lo: 1, hi: 1)]
-    _ = try rec.OnAck(Space.Handshake, r1[..], time.Millis(60), t2, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.Handshake, &r1, time.Millis(60), t2, mut acked, mut lost)
     // smoothed = (7*20 + 40)/8 = 22.5ms
     Assert(rec.SmoothedRtt().Nanos() == 22_500_000)
 
@@ -257,7 +257,7 @@ test "RFC 9002 5.3: ack_delay is uncapped before confirmation and capped at max_
     TRecSend(mut rec, h, Space.App, 0, 100, true, true, t2)
     t3 := TRecTick(mut s, time.Millis(100))
     r2 := [AckRange(lo: 0, hi: 0)]
-    _ = try rec.OnAck(Space.App, r2[..], time.Millis(60), t3, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r2, time.Millis(60), t3, mut acked, mut lost)
     // smoothed = (7*22.5 + 75)/8 = 29.0625ms
     Assert(rec.SmoothedRtt().Nanos() == 29_062_500)
 }
@@ -276,7 +276,7 @@ test "RFC 9002 6.1, 6.1.1, 6.1.2: packet threshold 3, time threshold 9/8, and lo
     var acked: [8]SentFrame = [TRecFrame(0); 8]
     var lost: [8]SentFrame = [TRecFrame(0); 8]
     r0 := [AckRange(lo: 0, hi: 0)]
-    _ = try rec.OnAck(Space.App, r0[..], time.Millis(0), t1, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.App, &r0, time.Millis(0), t1, mut acked, mut lost)
 
     // Send packets 1, 2, 3, 4 at t1.
     TRecSend(mut rec, h, Space.App, 1, 100, true, true, t1)
@@ -288,7 +288,7 @@ test "RFC 9002 6.1, 6.1.1, 6.1.2: packet threshold 3, time threshold 9/8, and lo
     // Packets 2, 3 are not yet past 90ms (only 40ms elapsed), so loss timer arms for remaining 50ms!
     t2 := TRecTick(mut s, time.Millis(40))
     r4 := [AckRange(lo: 4, hi: 4)]
-    res := try rec.OnAck(Space.App, r4[..], time.Millis(0), t2, mut acked[..], mut lost[..])
+    res := try rec.OnAck(Space.App, &r4, time.Millis(0), t2, mut acked, mut lost)
     Assert(res.acked == 1 && res.lost == 1)
     // loss_delay = 9/8 * 80ms = 90ms (since latest=40ms, smoothed = 7/8*80 + 1/8*40 = 75ms -> max(40,75)=75ms -> 9/8*75 = 84.375ms!).
     // Remaining time = 84.375ms - 40ms = 44.375ms!
@@ -297,7 +297,7 @@ test "RFC 9002 6.1, 6.1.1, 6.1.2: packet threshold 3, time threshold 9/8, and lo
 
     // Advance 44.375ms -> loss timer expires and marks packets 2 and 3 lost, probes = 0.
     t3 := TRecTick(mut s, rem)
-    to := rec.OnTimeout(t3, mut lost[..])
+    to := rec.OnTimeout(t3, mut lost)
     Assert(to.lost == 2 && to.probes == 0)
     Assert(rec.BytesInFlight() == 0)
 }
@@ -323,12 +323,12 @@ test "RFC 9002 6.2, 6.2.1, 6.2.2: PTO formula, 999ms initial, no App PTO before 
     // PTO expiry marks nothing lost and doubles backoff (client Initial ACK keeps backoff).
     t2 := TRecTick(mut s, time.Millis(899))
     var lost: [4]SentFrame = [TRecFrame(0); 4]
-    to := rec.OnTimeout(t2, mut lost[..])
+    to := rec.OnTimeout(t2, mut lost)
     Assert(to.lost == 0 && to.probes == 2 && rec.PtoCount() == 1)
     // Initial ACK does not reset client pto_count.
     var acked: [4]SentFrame = [TRecFrame(0); 4]
     r0 := [AckRange(lo: 0, hi: 0)]
-    _ = try rec.OnAck(Space.Initial, r0[..], time.Millis(0), t2, mut acked[..], mut lost[..])
+    _ = try rec.OnAck(Space.Initial, &r0, time.Millis(0), t2, mut acked, mut lost)
     Assert(rec.PtoCount() == 1)
 
     // Discarding Initial removes its bytes in flight, resets pto_count, rearms timers.
@@ -362,7 +362,7 @@ test "RFC 9002 6.2.2.1: server amplification block, unblock overdue PTO, and cli
     // Datagram arriving past PTO runs overdue PTO immediately.
     t1 := TRecTick(mut s, time.Millis(1200))
     var lost: [4]SentFrame = [TRecFrame(0); 4]
-    res := srv.OnDatagramReceived(t1, mut lost[..])
+    res := srv.OnDatagramReceived(t1, mut lost)
     Assert(res.lost == 0 && res.probes == 2 && srv.PtoCount() == 1)
 
     // Client anti-deadlock PTO with nothing in flight.
@@ -375,15 +375,15 @@ test "RFC 9002 6.2.2.1: server amplification block, unblock overdue PTO, and cli
     var acked: [4]SentFrame = [TRecFrame(0); 4]
     r0 := [AckRange(lo: 0, hi: 0)]
     t2 := TRecTick(mut s, time.Millis(20))
-    _ = try cli.OnAck(Space.Initial, r0[..], time.Millis(0), t2, mut acked[..], mut lost[..])
+    _ = try cli.OnAck(Space.Initial, &r0, time.Millis(0), t2, mut acked, mut lost)
     Assert(cli.BytesInFlight() == 0 && cli.Timer(t2).IsSome())
     t3 := TRecTick(mut s, cli.Timer(t2).Must())
-    ad1 := cli.OnTimeout(t3, mut lost[..])
+    ad1 := cli.OnTimeout(t3, mut lost)
     Assert(ad1.probes == 1 && cli.IsAntiDeadlock() && cli.PtoSpace() == Space.Initial)
 
     cli.SetHandshakeKeys(true)
     t4 := TRecTick(mut s, cli.Timer(t3).Must())
-    ad2 := cli.OnTimeout(t4, mut lost[..])
+    ad2 := cli.OnTimeout(t4, mut lost)
     Assert(ad2.probes == 1 && cli.IsAntiDeadlock() && cli.PtoSpace() == Space.Handshake)
 }
 

@@ -81,7 +81,7 @@ struct QuicWire[T: QuicTransport] {
 impl[T: QuicTransport] Wire for QuicWire[T] {
     Feed(mut self, hs: mut Hs, io: Io): Error!void {
         var buf: [4096]u8 = [0; 4096]
-        n := self.t.Recv(io, self.rlevel, mut buf[..]) else e {
+        n := self.t.Recv(io, self.rlevel, mut buf) else e {
             self.no_alert = true
             fail e
         }
@@ -164,7 +164,7 @@ export QuicClient[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, host
     var res := Resumption.New()
     scope s := io.Scope() {
         s.CancelAfter(c.handshake)
-        chosen = ClientFlights(h, &a, io, mut w, &cfg, host, ClientSuites[..], params, mut alert, mut no_alert, mut res) else e {
+        chosen = ClientFlights(h, &a, io, mut w, &cfg, host, &ClientSuites, params, mut alert, mut no_alert, mut res) else e {
             canceled := match e {
                 Canceled { true }
                 _ { false }

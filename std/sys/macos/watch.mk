@@ -98,7 +98,7 @@ MacPageRound(bytes: int): int {
 MacRegisterVnode(kq: i32, fd: i32): bool {
     unsafe "libSystem kevent on live kq and fd" {
         var ch: [MacKeventWords]u64 = [0; MacKeventWords]
-        chp := raw.PtrCast[u64, u8](raw.DataMut(mut ch[..]))
+        chp := raw.PtrCast[u64, u8](raw.DataMut(mut ch))
         Put64(chp, 0, Trunc[u64](i64(fd)))
         Put16(chp, 8, MacFiltVnode)
         Put16(chp, 10, EvAdd | EvClear)
@@ -171,7 +171,7 @@ MacJoinPath(dir: []u8, name: []u8, out: mut []u8): int {
 MacEmitDirEv(st: *MacWatch, d: *MacDirEntry, kind: u32, name: []u8) {
     unsafe "st and d are live" {
         if (*st).is_file {
-            flt := raw.Slice(raw.Data((*st).filter[..]), (*st).filter_len)
+            flt := raw.Slice(raw.Data(&(*st).filter), (*st).filter_len)
             if !MacBytesEq(name, flt) {
                 return
             }
@@ -183,11 +183,11 @@ MacEmitDirEv(st: *MacWatch, d: *MacDirEntry, kind: u32, name: []u8) {
             return
         }
         var rel: [MacWatchPathMax]u8 = [0; MacWatchPathMax]
-        pref := raw.Slice(raw.Data((*d).prefix[..]), (*d).prefix_len)
-        n := MacJoinPath(pref, name, mut rel[..])
+        pref := raw.Slice(raw.Data(&(*d).prefix), (*d).prefix_len)
+        n := MacJoinPath(pref, name, mut rel)
         if n < 0 {
             var empty: [0]u8 = [0; 0]
-            MacPushEv(st, core.IoWatchOverflow, empty[..])
+            MacPushEv(st, core.IoWatchOverflow, &empty)
             return
         }
         MacPushEv(st, kind, rel[0..n])
@@ -199,19 +199,19 @@ MacAttachFileFd(st: *MacWatch, d: *MacDirEntry, ent: *MacSnapEnt) {
         if (*ent).vnode_fd >= 0 || (*ent).kind != core.IoKindFile || (*st).file_fds >= MacMaxFileFds {
             return
         }
-        nm := raw.Slice(raw.Data((*ent).name[..]), (*ent).name_len)
+        nm := raw.Slice(raw.Data(&(*ent).name), (*ent).name_len)
         if (*st).is_file {
-            flt := raw.Slice(raw.Data((*st).filter[..]), (*st).filter_len)
+            flt := raw.Slice(raw.Data(&(*st).filter), (*st).filter_len)
             if !MacBytesEq(nm, flt) {
                 return
             }
         }
         var full: [MacWatchPathMax]u8 = [0; MacWatchPathMax]
-        dp := raw.Slice(raw.Data((*d).path[..]), (*d).path_len)
-        if MacJoinPath(dp, nm, mut full[..]) < 0 {
+        dp := raw.Slice(raw.Data(&(*d).path), (*d).path_len)
+        if MacJoinPath(dp, nm, mut full) < 0 {
             return
         }
-        fd := open(raw.Data(full[..]), MacOEvtonly | OCloExec, 0)
+        fd := open(raw.Data(&full), MacOEvtonly | OCloExec, 0)
         if fd < 0 {
             return
         }
@@ -333,12 +333,12 @@ MacAddDir(st: *MacWatch, full_path: []u8, prefix: []u8): OsResult {
     unsafe "st is a live MacWatch" {
         if (*st).dirs_len >= MacMaxDirs {
             var empty: [0]u8 = [0; 0]
-            MacPushEv(st, core.IoWatchOverflow, empty[..])
+            MacPushEv(st, core.IoWatchOverflow, &empty)
             return Ok(0)
         }
         if full_path.Len() + 1 > MacWatchPathMax || prefix.Len() + 1 > MacWatchPathMax {
             var empty: [0]u8 = [0; 0]
-            MacPushEv(st, core.IoWatchOverflow, empty[..])
+            MacPushEv(st, core.IoWatchOverflow, &empty)
             return Ok(0)
         }
         var c: [MacWatchPathMax]u8 = [0; MacWatchPathMax]
@@ -346,7 +346,7 @@ MacAddDir(st: *MacWatch, full_path: []u8, prefix: []u8): OsResult {
             c[i] = full_path[i]
         }
         c[full_path.Len()] = 0
-        dfd := open(raw.Data(c[..]), MacOEvtonly | OCloExec, 0)
+        dfd := open(raw.Data(&c), MacOEvtonly | OCloExec, 0)
         if dfd < 0 {
             return FsFailCall(Errno())
         }
@@ -355,7 +355,7 @@ MacAddDir(st: *MacWatch, full_path: []u8, prefix: []u8): OsResult {
             _ = lc.CloseFd(dfd)
             return err
         }
-        scan := MacScanDir(raw.Data(c[..]))
+        scan := MacScanDir(raw.Data(&c))
         if raw.IsNull(scan.ptr) {
             _ = lc.CloseFd(dfd)
             return FailWith(core.SysErr.NoSpace)
@@ -383,7 +383,7 @@ MacAddDir(st: *MacWatch, full_path: []u8, prefix: []u8): OsResult {
         }
         if scan.overflow {
             var empty: [0]u8 = [0; 0]
-            MacPushEv(st, core.IoWatchOverflow, empty[..])
+            MacPushEv(st, core.IoWatchOverflow, &empty)
         }
         return Ok(0)
     }
@@ -394,19 +394,19 @@ MacScanSubdirs(st: *MacWatch, start_idx: int) {
         var idx := start_idx
         for idx < (*st).dirs_len {
             d := raw.Offset((*st).dirs, idx)
-            dp := raw.Slice(raw.Data((*d).path[..]), (*d).path_len)
-            pref := raw.Slice(raw.Data((*d).prefix[..]), (*d).prefix_len)
+            dp := raw.Slice(raw.Data(&(*d).path), (*d).path_len)
+            pref := raw.Slice(raw.Data(&(*d).prefix), (*d).prefix_len)
             for i in 0..(*d).snap_len {
                 ent := raw.Offset((*d).snap, i)
                 if (*ent).kind != core.IoKindDir {
                     continue
                 }
-                nm := raw.Slice(raw.Data((*ent).name[..]), (*ent).name_len)
+                nm := raw.Slice(raw.Data(&(*ent).name), (*ent).name_len)
                 var sub_full: [MacWatchPathMax]u8 = [0; MacWatchPathMax]
-                fn_len := MacJoinPath(dp, nm, mut sub_full[..])
+                fn_len := MacJoinPath(dp, nm, mut sub_full)
                 if fn_len < 0 {
                     var empty: [0]u8 = [0; 0]
-                    MacPushEv(st, core.IoWatchOverflow, empty[..])
+                    MacPushEv(st, core.IoWatchOverflow, &empty)
                     continue
                 }
                 var sub_pref: [MacWatchPathMax]u8 = [0; MacWatchPathMax]
@@ -414,7 +414,7 @@ MacScanSubdirs(st: *MacWatch, start_idx: int) {
                 if (*d).prefix_len == 0 {
                     if nm.Len() + 1 > MacWatchPathMax {
                         var empty: [0]u8 = [0; 0]
-                        MacPushEv(st, core.IoWatchOverflow, empty[..])
+                        MacPushEv(st, core.IoWatchOverflow, &empty)
                         continue
                     }
                     for k in 0..nm.Len() {
@@ -422,10 +422,10 @@ MacScanSubdirs(st: *MacWatch, start_idx: int) {
                     }
                     pn_len = nm.Len()
                 } else {
-                    pn_len = MacJoinPath(pref, nm, mut sub_pref[..])
+                    pn_len = MacJoinPath(pref, nm, mut sub_pref)
                     if pn_len < 0 {
                         var empty: [0]u8 = [0; 0]
-                        MacPushEv(st, core.IoWatchOverflow, empty[..])
+                        MacPushEv(st, core.IoWatchOverflow, &empty)
                         continue
                     }
                 }
@@ -438,15 +438,15 @@ MacScanSubdirs(st: *MacWatch, start_idx: int) {
 
 MacDiffOneDir(st: *MacWatch, d: *MacDirEntry) {
     unsafe "st and d are live" {
-        scan := MacScanDir(raw.Data((*d).path[..]))
+        scan := MacScanDir(raw.Data(&(*d).path))
         if raw.IsNull(scan.ptr) {
             var empty: [0]u8 = [0; 0]
-            MacPushEv(st, core.IoWatchOverflow, empty[..])
+            MacPushEv(st, core.IoWatchOverflow, &empty)
             return
         }
         if scan.overflow {
             var empty: [0]u8 = [0; 0]
-            MacPushEv(st, core.IoWatchOverflow, empty[..])
+            MacPushEv(st, core.IoWatchOverflow, &empty)
         }
         cur := scan.ptr
         cur_n := scan.count
@@ -457,13 +457,13 @@ MacDiffOneDir(st: *MacWatch, d: *MacDirEntry) {
         // Pass 1: exact name matches (modifications and atomic inode replacements).
         for i in 0..cur_n {
             ce := raw.Offset(cur, i)
-            cname := raw.Slice(raw.Data((*ce).name[..]), (*ce).name_len)
+            cname := raw.Slice(raw.Data(&(*ce).name), (*ce).name_len)
             for j in 0..old_n {
                 if old_used[j] != 0 {
                     continue
                 }
                 oe := raw.Offset(old, j)
-                oname := raw.Slice(raw.Data((*oe).name[..]), (*oe).name_len)
+                oname := raw.Slice(raw.Data(&(*oe).name), (*oe).name_len)
                 if MacBytesEq(cname, oname) {
                     old_used[j] = 1
                     new_used[i] = 1
@@ -489,7 +489,7 @@ MacDiffOneDir(st: *MacWatch, d: *MacDirEntry) {
                 continue
             }
             ce := raw.Offset(cur, i)
-            cname := raw.Slice(raw.Data((*ce).name[..]), (*ce).name_len)
+            cname := raw.Slice(raw.Data(&(*ce).name), (*ce).name_len)
             var renamed_from := -1
             if (*ce).ino != 0 {
                 for j in 0..old_n {
@@ -506,11 +506,11 @@ MacDiffOneDir(st: *MacWatch, d: *MacDirEntry) {
             if renamed_from >= 0 {
                 old_used[renamed_from] = 1
                 oe := raw.Offset(old, renamed_from)
-                oname := raw.Slice(raw.Data((*oe).name[..]), (*oe).name_len)
+                oname := raw.Slice(raw.Data(&(*oe).name), (*oe).name_len)
                 (*ce).vnode_fd = (*oe).vnode_fd
                 (*oe).vnode_fd = -1
                 if (*st).is_file {
-                    flt := raw.Slice(raw.Data((*st).filter[..]), (*st).filter_len)
+                    flt := raw.Slice(raw.Data(&(*st).filter), (*st).filter_len)
                     if MacBytesEq(cname, flt) {
                         MacPushEv(st, core.IoWatchRename, cname)
                     } else if MacBytesEq(oname, flt) {
@@ -524,10 +524,10 @@ MacDiffOneDir(st: *MacWatch, d: *MacDirEntry) {
                 MacAttachFileFd(st, d, ce)
                 MacEmitDirEv(st, d, core.IoWatchCreate, cname)
                 if (*st).recursive && (*ce).kind == core.IoKindDir {
-                    dp := raw.Slice(raw.Data((*d).path[..]), (*d).path_len)
-                    pref := raw.Slice(raw.Data((*d).prefix[..]), (*d).prefix_len)
+                    dp := raw.Slice(raw.Data(&(*d).path), (*d).path_len)
+                    pref := raw.Slice(raw.Data(&(*d).prefix), (*d).prefix_len)
                     var sub_full: [MacWatchPathMax]u8 = [0; MacWatchPathMax]
-                    fn_len := MacJoinPath(dp, cname, mut sub_full[..])
+                    fn_len := MacJoinPath(dp, cname, mut sub_full)
                     var sub_pref: [MacWatchPathMax]u8 = [0; MacWatchPathMax]
                     pn_len := if (*d).prefix_len == 0 {
                         if cname.Len() + 1 <= MacWatchPathMax {
@@ -539,7 +539,7 @@ MacDiffOneDir(st: *MacWatch, d: *MacDirEntry) {
                             -1
                         }
                     } else {
-                        MacJoinPath(pref, cname, mut sub_pref[..])
+                        MacJoinPath(pref, cname, mut sub_pref)
                     }
                     if fn_len > 0 && pn_len > 0 {
                         before := (*st).dirs_len
@@ -555,7 +555,7 @@ MacDiffOneDir(st: *MacWatch, d: *MacDirEntry) {
         for j in 0..old_n {
             oe := raw.Offset(old, j)
             if old_used[j] == 0 {
-                oname := raw.Slice(raw.Data((*oe).name[..]), (*oe).name_len)
+                oname := raw.Slice(raw.Data(&(*oe).name), (*oe).name_len)
                 MacEmitDirEv(st, d, core.IoWatchRemove, oname)
             }
             MacCloseFileFd(st, oe)
@@ -599,11 +599,11 @@ MacHandleKevent(st: *MacWatch, ident: i32, fflags: u32) {
             if target_idx == 0 && !(*st).is_file && (*st).ev_tail == before_tail {
                 var empty: [0]u8 = [0; 0]
                 if (fflags & MacNoteDelete) != 0 {
-                    MacPushEv(st, core.IoWatchRemove, empty[..])
+                    MacPushEv(st, core.IoWatchRemove, &empty)
                 } else if (fflags & MacNoteRename) != 0 {
-                    MacPushEv(st, core.IoWatchRename, empty[..])
+                    MacPushEv(st, core.IoWatchRename, &empty)
                 } else {
-                    MacPushEv(st, core.IoWatchModify, empty[..])
+                    MacPushEv(st, core.IoWatchModify, &empty)
                 }
             }
         }
@@ -650,13 +650,13 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         return FailWith(core.SysErr.NotFound)
     }
     var c: [MacWatchPathMax]u8 = [0; MacWatchPathMax]
-    if !FsCBytes(p, mut c[..]) {
+    if !FsCBytes(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     var st_raw: [MacStatWords]u64 = [0; MacStatWords]
     var io_st := core.IoStat(kind: 0, size: 0, modified: 0)
     unsafe "c is NUL-terminated" {
-        if FsStatAt(FsAtFdcwd, raw.Data(c[..]), 0, mut st_raw) != 0 {
+        if FsStatAt(FsAtFdcwd, raw.Data(&c), 0, mut st_raw) != 0 {
             return FsFailCall(Errno())
         }
     }
@@ -743,7 +743,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         (*st).evs = raw.PtrCast[u8, MacWatchEv](evs_mem)
         (*st).evs_bytes = evs_bytes
         var empty_pref: [0]u8 = [0; 0]
-        add := MacAddDir(st, watch_dir[0..watch_dir_len], empty_pref[..])
+        add := MacAddDir(st, watch_dir[0..watch_dir_len], &empty_pref)
         if add.err != core.SysErr.None {
             MacFreeState(st)
             return add
@@ -787,8 +787,8 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
             }
             var evs: [MacKeventWords]u64 = [0; MacKeventWords]
             var ts: [2]i64 = [0, 0]
-            evp := raw.PtrCast[u64, u8](raw.DataMut(mut evs[..]))
-            n := kevent((*st).kq, raw.Null[u8](), 0, evp, 1, raw.DataMut(mut ts[..]))
+            evp := raw.PtrCast[u64, u8](raw.DataMut(mut evs))
+            n := kevent((*st).kq, raw.Null[u8](), 0, evp, 1, raw.DataMut(mut ts))
             if n < 0 {
                 e := Errno()
                 if e == Eintr {
@@ -819,7 +819,7 @@ export WatchWaitSync(state: uint): OsResult {
             return Ok(0)
         }
         var evs: [MacKeventWords]u64 = [0; MacKeventWords]
-        evp := raw.PtrCast[u64, u8](raw.DataMut(mut evs[..]))
+        evp := raw.PtrCast[u64, u8](raw.DataMut(mut evs))
         for {
             n := kevent((*st).kq, raw.Null[u8](), 0, evp, 1, raw.Null[i64]())
             if n < 0 {

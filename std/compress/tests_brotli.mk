@@ -121,9 +121,9 @@ const BtBlocksHead: []u8 = b"\x21\xec\x0f\x04"
 const BtBlocksTail: []u8 = b"\xe1\x00\x30\x1a\xd1\x04\x20\x2a\x03\x10\x51\x00\x00\x3c\x56\xd6\x0f\xd8\xdf\x1f\x4a\x78\x85\xa5\x15\x59\x41\x48\x8c\x12\x5f\x7c\xf3\x20\xd2\x30\x0f"
 
 test "Brotli: RFC 7932 table CRC-32 invariants and UTF-8 Ferment" {
-    Assert(hash.Crc32(BrLut0[..]) == 0x8e91efb7)
-    Assert(hash.Crc32(BrLut1[..]) == 0xd01a32f4)
-    Assert(hash.Crc32(BrLut2[..]) == 0x0dd7a0d6)
+    Assert(hash.Crc32(&BrLut0) == 0x8e91efb7)
+    Assert(hash.Crc32(&BrLut1) == 0xd01a32f4)
+    Assert(hash.Crc32(&BrLut2) == 0x0dd7a0d6)
     var total := 0
     for l in 4..25 {
         total += l * (1 << int(BrNdBits[l]))
@@ -132,12 +132,12 @@ test "Brotli: RFC 7932 table CRC-32 invariants and UTF-8 Ferment" {
 
     // 2-byte UTF-8 FermentFirst (tid=9) and 3-byte UTF-8 FermentFirst (tid=9).
     var buf: [40]u8 = [0; 40]
-    n2 := BrApplyTransform(BrDictWord(4, 939), 9, mut buf[..])
+    n2 := BrApplyTransform(BrDictWord(4, 939), 9, mut buf)
     Assert(BrEq(buf[0..n2], b"\xd0\x97\xd0\xb0"))
-    n3 := BrApplyTransform(BrDictWord(4, 527), 9, mut buf[..])
+    n3 := BrApplyTransform(BrDictWord(4, 527), 9, mut buf)
     Assert(BrEq(buf[0..n3], b"\xe2\x80\x9cs"))
     // OmitFirst / OmitLast >= word_len yields only affixes (tid=48 is OmitLast7, "".pfx, "".sfx).
-    n0 := BrApplyTransform(b"time", 48, mut buf[..])
+    n0 := BrApplyTransform(b"time", 48, mut buf)
     Assert(n0 == 0)
 }
 
@@ -243,10 +243,10 @@ test "BrotliDecoder: 1-byte streaming input and 1-byte output plus BrotliContent
     Assert(BrotliContent.name == "br")
     var src := BrPieceSrc(data: BtDictXforms, off: 0, step: 2)
     var inbuf: [4]u8 = [0; 4]
-    var r := (&BrPiecePort).Reader(sys.io, mut src, mut inbuf[..])
+    var r := (&BrPiecePort).Reader(sys.io, mut src, mut inbuf)
     var wrap_buf: [1]u8 = [0]
     wrap := BrotliContent.wrap
-    var cr := wrap(a, mut r, mut wrap_buf[..]).Must()
+    var cr := wrap(a, mut r, mut wrap_buf).Must()
     var got_buf := a.Slice[u8](1024).Must()
     got_n := cr.ReadAll(mut got_buf[..]).Must()
     Assert(BrEq(got_buf[0..got_n], BtDictXformsExp))
@@ -281,12 +281,12 @@ test "Brotli: limits, window_limit, truncations and corrupt errors" (sys: &Syste
     var d_ok := BrotliDecoder.NewWithLimit(a, 1008)
     var r1 := Reader.Of(BtEmptyW10)
     var out1: [4]u8 = [0; 4]
-    Assert(d_ok.Read(mut r1, mut out1[..]).Must() == 0)
+    Assert(d_ok.Read(mut r1, mut out1).Must() == 0)
 
     var d_lim := BrotliDecoder.NewWithLimit(a, 1008)
     var r2 := Reader.Of(BtEmptyW16)
     var kl := 0
-    _ = d_lim.Read(mut r2, mut out1[..]) else e {
+    _ = d_lim.Read(mut r2, mut out1) else e {
         kl = BrErrKind(e)
     }
     Assert(kl == 3)

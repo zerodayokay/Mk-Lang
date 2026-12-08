@@ -124,9 +124,9 @@ export WriteConsole(h: uint, data: []u8, carry: mut ConsoleCarry): OsResult {
             seq[k] = data[i]
             k += 1
             i += 1
-            (c, w) := Decode8(raw.Data(seq[..]), k, 0)
+            (c, w) := Decode8(raw.Data(&seq), k, 0)
             if w != 0 {
-                n = Units(mut units[..], n, c)
+                n = Units(mut units, n, c)
                 i -= k - w
                 k = 0
                 break
@@ -144,7 +144,7 @@ export WriteConsole(h: uint, data: []u8, carry: mut ConsoleCarry): OsResult {
     }
     for i < data.Len() {
         if n >= 1020 {
-            if !FlushUnits(h, units[..], n) {
+            if !FlushUnits(h, &units, n) {
                 unsafe "a kernel32 call that passes no memory, only values and handles" {
                     return LastError()
                 }
@@ -160,10 +160,10 @@ export WriteConsole(h: uint, data: []u8, carry: mut ConsoleCarry): OsResult {
             carry.n = Trunc[u32](k)
             break
         }
-        n = Units(mut units[..], n, c)
+        n = Units(mut units, n, c)
         i += w
     }
-    if n > 0 && !FlushUnits(h, units[..], n) {
+    if n > 0 && !FlushUnits(h, &units, n) {
         unsafe "a kernel32 call that passes no memory, only values and handles" {
             return LastError()
         }
@@ -186,11 +186,11 @@ export ConsoleTestType(units: []u16): int {
         return -1
     }
     var name: [16]u16 = [0; 16]
-    _ = Wide("kernel32.dll", mut name[..])
+    _ = Wide("kernel32.dll", mut name)
     var conin: [8]u16 = [0; 8]
-    _ = Wide("CONIN$", mut conin[..])
+    _ = Wide("CONIN$", mut conin)
     unsafe "kernel32; the entries' types are their documented signatures" {
-        m := GetModuleHandleW(raw.Data(name[..]))
+        m := GetModuleHandleW(raw.Data(&name))
         if m == 0 {
             return -1
         }
@@ -202,10 +202,10 @@ export ConsoleTestType(units: []u16): int {
         var lw := u64(raw.Addr(lp))
         list := raw.Read(raw.PtrCast[u64, fn(*u32, u32): u32](raw.OfMut(mut lw)))
         var pids: [4]u32 = [0; 4]
-        if list(raw.DataMut(mut pids[..]), 4) != 1 {
+        if list(raw.DataMut(mut pids), 4) != 1 {
             return -1
         }
-        h := CreateFileW(raw.Data(conin[..]), GenericRead | GenericWrite, ShareAll, raw.Null[u8](), OpenExisting, 0, 0)
+        h := CreateFileW(raw.Data(&conin), GenericRead | GenericWrite, ShareAll, raw.Null[u8](), OpenExisting, 0, 0)
         if h == InvalidHandle {
             return -1
         }
@@ -214,7 +214,7 @@ export ConsoleTestType(units: []u16): int {
         // wVirtualScanCode at 12, UnicodeChar at 14, dwControlKeyState at
         // 16; 20 bytes.
         var recs: [320]u32 = [0; 320]
-        r8 := raw.PtrCast[u32, u8](raw.DataMut(mut recs[..]))
+        r8 := raw.PtrCast[u32, u8](raw.DataMut(mut recs))
         for i in 0..units.Len() {
             e := raw.Offset(r8, i * 20)
             Put16(e, 0, 1)

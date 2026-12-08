@@ -29,9 +29,9 @@ test "each single byte codes to its row's length and decodes back" {
     var back: [8]u8 = [0; 8]
     for c in 0..256 {
         one: [1]u8 = [Trunc[u8](c)]
-        n := HuffPut(mut buf[..], one[..])
+        n := HuffPut(mut buf, &one)
         Assert(n == (int(HuffBits[c]) + 7) / 8)
-        got := HuffDecode(mut back[..], buf[0..n]).Must()
+        got := HuffDecode(mut back, buf[0..n]).Must()
         Assert(got == 1 && back[0] == one[0])
     }
 }
@@ -61,15 +61,15 @@ test "a decode into a buffer too short fails, and HuffValid tells it from a bad 
     out := try a.Slice[u8](HuffLen(s))
     _ = HuffPut(out, s)
     var small: [4]u8 = [0; 4]
-    Assert(HuffDecode(mut small[..], out[..]).IsNone())
+    Assert(HuffDecode(mut small, out[..]).IsNone())
     Assert(HuffValid(out[..]).Must() == s.Len())
     bad: [1]u8 = [0x1E]
-    Assert(HuffValid(bad[..]).IsNone())
+    Assert(HuffValid(&bad).IsNone())
 }
 
 test "the empty string is valid and decodes to nothing" {
     var out: [1]u8 = [0; 1]
     e: [1]u8 = [0]
-    Assert(HuffDecode(mut out[..], e[0..0]).Must() == 0)
+    Assert(HuffDecode(mut out, e[0..0]).Must() == 0)
     Assert(HuffLen(e[0..0]) == 0)
 }

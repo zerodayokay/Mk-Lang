@@ -74,13 +74,13 @@ SmAll(io: Io, heap: &Heap, exe: str, name: str, bad: &raw.Atomic[u32]) {
     var by_name: [2]str = [name, "x"]
     var by_path: [2]str = [exe, "x"]
     var empty: [0]str = []
-    SmMark(bad, 0, SmSpawn(&a, io, by_name[..]), "Unsupported")
-    SmMark(bad, 1, SmSpawn(&a, io, by_path[..]), "Unsupported")
+    SmMark(bad, 0, SmSpawn(&a, io, &by_name), "Unsupported")
+    SmMark(bad, 1, SmSpawn(&a, io, &by_path), "Unsupported")
     SmMark(bad, 2, SmPipe(io), "Unsupported")
     SmMark(bad, 3, SmPty(io), "Unsupported")
-    SmMark(bad, 4, SmRun(&a, io, by_name[..], b""), "Unsupported")
-    SmMark(bad, 5, SmRun(&a, io, by_path[..], b"in"), "Unsupported")
-    SmMark(bad, 6, SmSpawn(&a, io, empty[..]), "NotFound")
+    SmMark(bad, 4, SmRun(&a, io, &by_name, b""), "Unsupported")
+    SmMark(bad, 5, SmRun(&a, io, &by_path, b"in"), "Unsupported")
+    SmMark(bad, 6, SmSpawn(&a, io, &empty), "NotFound")
     a.Free()
 }
 
@@ -225,7 +225,7 @@ test "Sim: a child is cat: what is written to its stdin comes back on its stdout
     for seed in 1..4 {
         var s := SmNew(sys.arena, seed)
         io := s.Io()
-        for args in [by_name[..], by_path[..]] {
+        for args in [&by_name, &by_path] {
             (child, stdin, stdout, stderr) := SmCat(sys.arena, io, args, Stdio.Pipe, Stdio.Pipe, Stdio.Pipe)
             w := SmIn(stdin)
             o := SmOut(stdout)
@@ -233,22 +233,22 @@ test "Sim: a child is cat: what is written to its stdin comes back on its stdout
             Assert(child.Pid() >= 100)
             w.WriteAll(io, "hello".AsBytes()).Must()
             var b: [16]u8 = [0; 16]
-            Assert(SmReadN(io, &o, mut b[..], 5) == 5 && SpText(b[0..5], "hello"))
+            Assert(SmReadN(io, &o, mut b, 5) == 5 && SpText(b[0..5], "hello"))
             w.Close()
-            Assert(o.Read(io, mut b[..]).Must() == 0)
-            Assert(e.Read(io, mut b[..]).Must() == 0)
+            Assert(o.Read(io, mut b).Must() == 0)
+            Assert(e.Read(io, mut b).Must() == 0)
             st := child.Wait(io).Must()
             Assert(SpCode(st) == 0 && st.signal.IsNone())
             o.Close()
             e.Close()
         }
         // stdin Null: cat reads an empty input and ends at once.
-        (child, stdin, stdout, stderr) := SmCat(sys.arena, io, by_name[..], Stdio.Null, Stdio.Pipe, Stdio.JoinStdout)
+        (child, stdin, stdout, stderr) := SmCat(sys.arena, io, &by_name, Stdio.Null, Stdio.Pipe, Stdio.JoinStdout)
         Assert(stdin.IsNone() && stderr.IsNone())
         SpCloseEnds(stdin, none, stderr)
         o := SmOut(stdout)
         var b: [4]u8 = [0; 4]
-        Assert(o.Read(io, mut b[..]).Must() == 0)
+        Assert(o.Read(io, mut b).Must() == 0)
         Assert(SpCode(child.Wait(io).Must()) == 0)
         o.Close()
         s.Free()
@@ -365,7 +365,7 @@ SmPtyCutsTo(io: Io, p: &Pty, b: mut []u8, n: int): (got: int, cuts: int) {
 SmCatEnd(io: Io, child: Child, w: PipeWriter, o: PipeReader) {
     w.Close()
     var b: [4]u8 = [0; 4]
-    Assert(o.Read(io, mut b[..]).Must() == 0)
+    Assert(o.Read(io, mut b).Must() == 0)
     Assert(SpCode(child.Wait(io).Must()) == 0)
     o.Close()
 }
@@ -376,16 +376,16 @@ test "Sim: Spawn and Run of missing are NotFound; Run echoes its input with code
     for seed in 1..4 {
         var s := SmNew(sys.arena, seed)
         io := s.Io()
-        Assert(PtSame(PtName(SmSpawn(sys.arena, io, missing[..])), "NotFound"))
-        Assert(PtSame(PtName(SmRun(sys.arena, io, missing[..], b"in")), "NotFound"))
-        out := Run(sys.arena, io, by_name[..], b"echoed", 100).Must()
+        Assert(PtSame(PtName(SmSpawn(sys.arena, io, &missing)), "NotFound"))
+        Assert(PtSame(PtName(SmRun(sys.arena, io, &missing, b"in")), "NotFound"))
+        out := Run(sys.arena, io, &by_name, b"echoed", 100).Must()
         Assert(out.code == 0 && SpText(out.stdout, "echoed") && out.stderr.Len() == 0)
-        none_in := Run(sys.arena, io, by_name[..], b"", 100).Must()
+        none_in := Run(sys.arena, io, &by_name, b"", 100).Must()
         Assert(none_in.code == 0 && none_in.stdout.Len() == 0 && none_in.stderr.Len() == 0)
         big := sys.arena.Slice[u8](300).Must()
         PtPattern(mut big[..], 0)
         var failed := false
-        _ = Run(sys.arena, io, by_name[..], big[..], 100) else e {
+        _ = Run(sys.arena, io, &by_name, big[..], 100) else e {
             failed = PtSame(PtName(e), "TooLarge")
         }
         Assert(failed)
@@ -401,23 +401,23 @@ test "Sim: Pipe is a stream pair that ends after its writer closes; a Pty echoes
         (r, w) := Pipe(io).Must()
         w.WriteAll(io, "abc".AsBytes()).Must()
         var b: [16]u8 = [0; 16]
-        Assert(SmReadN(io, &r, mut b[..], 3) == 3 && SpText(b[0..3], "abc"))
+        Assert(SmReadN(io, &r, mut b, 3) == 3 && SpText(b[0..3], "abc"))
         w.Close()
-        Assert(r.Read(io, mut b[..]).Must() == 0)
+        Assert(r.Read(io, mut b).Must() == 0)
         r.Close()
         p := Pty.Open(io, 80, 24).Must()
         p.Resize(io, 120, 40).Must()
         var c := DefaultCommand
-        c.args = by_name[..]
+        c.args = &by_name
         c.terminal = some(&p)
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         Assert(stdin.IsNone() && stdout.IsNone() && stderr.IsNone())
         SpCloseEnds(stdin, stdout, stderr)
         p.WriteAll(io, "typed".AsBytes()).Must()
-        Assert(SmPtyReadN(io, &p, mut b[..], 5) == 5 && SpText(b[0..5], "typed"))
+        Assert(SmPtyReadN(io, &p, mut b, 5) == 5 && SpText(b[0..5], "typed"))
         child.Kill().Must()
         Assert(SmKilled(child.Wait(io).Must()))
-        Assert(p.Read(io, mut b[..]).Must() == 0)
+        Assert(p.Read(io, mut b).Must() == 0)
         p.Close()
         s.Free()
     }
@@ -433,7 +433,7 @@ SmWaitRun(a: &Arena, seed: int): i64 {
     var s := SmNew(a, seed)
     io := s.Io()
     t0 := time.Now(io)
-    (child, stdin, stdout, stderr) := SmCat(a, io, by_name[..], Stdio.Pipe, Stdio.Null, Stdio.Null)
+    (child, stdin, stdout, stderr) := SmCat(a, io, &by_name, Stdio.Pipe, Stdio.Null, Stdio.Null)
     SpCloseEnds(none, stdout, stderr)
     w := SmIn(stdin)
     (st, back) := SpWaitCut(io, child, 1)
@@ -450,7 +450,7 @@ SmWaitRun(a: &Arena, seed: int): i64 {
         cuts = n
     }
     Assert(code == 0 && cuts >= 1)
-    (child: child2, stdin: stdin2, stdout: stdout2, stderr: stderr2) := SmCat(a, io, by_name[..], Stdio.Pipe, Stdio.Pipe, Stdio.Null)
+    (child: child2, stdin: stdin2, stdout: stdout2, stderr: stderr2) := SmCat(a, io, &by_name, Stdio.Pipe, Stdio.Pipe, Stdio.Null)
     SpCloseEnds(none, none, stderr2)
     (st: st2, back: back2) := SpWaitCut(io, child2, 1)
     Assert(st2.IsNone())
@@ -462,7 +462,7 @@ SmWaitRun(a: &Arena, seed: int): i64 {
     // The child is gone: its stdout ends, and a write to its stdin fails.
     o2 := SmOut(stdout2)
     var b: [4]u8 = [0; 4]
-    Assert(o2.Read(io, mut b[..]).Must() == 0)
+    Assert(o2.Read(io, mut b).Must() == 0)
     w2 := SmIn(stdin2)
     var failed := false
     w2.WriteAll(io, "x".AsBytes()) else {
@@ -499,13 +499,13 @@ SmReadRun(a: &Arena, seed: int): i64 {
     var cuts := 0
     scope g := io.Scope() {
         g.go SmChunks(io, w, 300, 0)
-        (got: k, cuts: n) := SmCutsTo(io, &r, mut b[..], 301)
+        (got: k, cuts: n) := SmCutsTo(io, &r, mut b, 301)
         got = k
         cuts = n
     }
     Assert(got == 300 && PtIsPattern(b[0..300]) && cuts >= 1)
     r.Close()
-    (child, stdin, stdout, stderr) := SmCat(a, io, by_name[..], Stdio.Pipe, Stdio.Pipe, Stdio.Null)
+    (child, stdin, stdout, stderr) := SmCat(a, io, &by_name, Stdio.Pipe, Stdio.Pipe, Stdio.Null)
     SpCloseEnds(none, none, stderr)
     w2 := SmIn(stdin)
     o := SmOut(stdout)
@@ -516,12 +516,12 @@ SmReadRun(a: &Arena, seed: int): i64 {
         // byte has arrived by then (a Sim's latency is under 1 ms), so
         // its close loses none in flight.
         g.go SmChunks(io, w2, 300, 50)
-        (got: k, cuts: n) := SmCutsTo(io, &o, mut b[..], 300)
+        (got: k, cuts: n) := SmCutsTo(io, &o, mut b, 300)
         got2 = k
         cuts2 = n
     }
     Assert(got2 == 300 && PtIsPattern(b[0..300]) && cuts2 >= 1)
-    Assert(o.Read(io, mut b[..]).Must() == 0)
+    Assert(o.Read(io, mut b).Must() == 0)
     Assert(SpCode(child.Wait(io).Must()) == 0)
     o.Close()
     mix := i64(cuts) * 1_000_003 +% i64(cuts2) * 1_000_000_007 +% time.Now(io).Since(t0).Nanos()
@@ -549,7 +549,7 @@ test "Sim: Pty.Read cut by a deadline under a Sim consumes nothing, the same rea
         io := s.Io()
         p := Pty.Open(io, 80, 24).Must()
         var c := DefaultCommand
-        c.args = by_name[..]
+        c.args = &by_name
         c.terminal = some(&p)
         (child, stdin, stdout, stderr) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(stdin, stdout, stderr)
@@ -559,25 +559,25 @@ test "Sim: Pty.Read cut by a deadline under a Sim consumes nothing, the same rea
             var cut := false
             scope d := io.Scope() {
                 d.CancelAfter(time.Millis(1))
-                _ = p.Read(io, mut b[..]) else e {
+                _ = p.Read(io, mut b) else e {
                     cut = PtSame(PtName(e), "Canceled") && d.Expired()
                 }
             }
             Assert(cut)
-            Assert(SmPtyReadN(io, &p, mut b[..], 4) == 4 && SpText(b[0..4], "late"))
+            Assert(SmPtyReadN(io, &p, mut b, 4) == 4 && SpText(b[0..4], "late"))
         }
         var got := 0
         var cuts := 0
         scope g := io.Scope() {
             g.go SmPtyChunks(io, &p, 300)
-            (got: k, cuts: n) := SmPtyCutsTo(io, &p, mut b[..], 300)
+            (got: k, cuts: n) := SmPtyCutsTo(io, &p, mut b, 300)
             got = k
             cuts = n
         }
         Assert(got == 300 && PtIsPattern(b[0..300]) && cuts >= 1)
         child.Kill().Must()
         Assert(SmKilled(child.Wait(io).Must()))
-        Assert(p.Read(io, mut b[..]).Must() == 0)
+        Assert(p.Read(io, mut b).Must() == 0)
         p.Close()
         s.Free()
     }
@@ -600,7 +600,7 @@ test "Sim: PipeWriter.WriteAll and Pty.WriteAll cut by a deadline on a full stre
         var s := SmNew(sys.arena, seed)
         io := s.Io()
         // A child's stdin, its stdout unread: cat's one stream fills.
-        (child, stdin, stdout, stderr) := SmCat(sys.arena, io, by_name[..], Stdio.Pipe, Stdio.Pipe, Stdio.Null)
+        (child, stdin, stdout, stderr) := SmCat(sys.arena, io, &by_name, Stdio.Pipe, Stdio.Pipe, Stdio.Null)
         SpCloseEnds(none, none, stderr)
         w := SmIn(stdin)
         o := SmOut(stdout)
@@ -639,7 +639,7 @@ test "Sim: PipeWriter.WriteAll and Pty.WriteAll cut by a deadline on a full stre
         // A Pty with a child, nothing reading it.
         p := Pty.Open(io, 80, 24).Must()
         var c := DefaultCommand
-        c.args = by_name[..]
+        c.args = &by_name
         c.terminal = some(&p)
         (child: pc, stdin: pi, stdout: po, stderr: pe) := Spawn(sys.arena, io, &c).Must()
         SpCloseEnds(pi, po, pe)
@@ -659,7 +659,7 @@ test "Sim: PipeWriter.WriteAll and Pty.WriteAll cut by a deadline on a full stre
         pc.Kill().Must()
         Assert(SmKilled(pc.Wait(io).Must()))
         var b: [4]u8 = [0; 4]
-        Assert(p.Read(io, mut b[..]).Must() == 0)
+        Assert(p.Read(io, mut b).Must() == 0)
         p.Close()
         s.Free()
     }
@@ -672,10 +672,10 @@ test "Sim: Spawn and Run in a cancelled scope under a Sim are Canceled and start
         io := s.Io()
         scope d := io.Scope() {
             d.Cancel()
-            Assert(PtSame(PtName(SmSpawn(sys.arena, io, by_name[..])), "Canceled"))
-            Assert(PtSame(PtName(SmRun(sys.arena, io, by_name[..], b"in")), "Canceled"))
+            Assert(PtSame(PtName(SmSpawn(sys.arena, io, &by_name)), "Canceled"))
+            Assert(PtSame(PtName(SmRun(sys.arena, io, &by_name, b"in")), "Canceled"))
         }
-        (child, stdin, stdout, stderr) := SmCat(sys.arena, io, by_name[..], Stdio.Null, Stdio.Null, Stdio.Null)
+        (child, stdin, stdout, stderr) := SmCat(sys.arena, io, &by_name, Stdio.Null, Stdio.Null, Stdio.Null)
         SpCloseEnds(stdin, stdout, stderr)
         Assert(SpCode(child.Wait(io).Must()) == 0)
         s.Free()

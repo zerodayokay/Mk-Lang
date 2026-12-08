@@ -187,7 +187,7 @@ RNothing(io: Io) {}
 // zero-timeout Reap on this task's carrier.
 RReapNow() {
     var done: [64]*sys.Op = [raw.Null[sys.Op](); 64]
-    _ = Reap(Here(), 0, mut done[..])
+    _ = Reap(Here(), 0, mut done)
 }
 
 test "RT-Reap-Repost a busy carrier's poll that eats an idle carrier's wake posts it again" (sys: &System) {

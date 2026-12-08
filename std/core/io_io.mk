@@ -146,6 +146,6 @@ export Io.Yield(self): Canceled!void {
 /// Io.Random call of 16 bytes; it allocates nothing.
 export HashKey.New(io: Io): Canceled!HashKey {
     var b: [16]u8 = [0; 16]
-    try io.Random(mut b[..])
-    return HashKeyOf(b[..])
+    try io.Random(mut b)
+    return HashKeyOf(&b)
 }

@@ -34,8 +34,8 @@ const ClaimPipeClosing: u32 = 4
 ClaimPipeState(pipe: uint): u32 {
     unsafe "ntdll; the name is a NUL-terminated constant; iosb and info are this frame's" {
         var name: [16]u16 = [0; 16]
-        _ = Wide("ntdll.dll", mut name[..])
-        m := GetModuleHandleW(raw.Data(name[..]))
+        _ = Wide("ntdll.dll", mut name)
+        m := GetModuleHandleW(raw.Data(&name))
         p := if m != 0 { GetProcAddress(m, raw.StrData("NtQueryInformationFile\u{0}")) } else { raw.Null[u8]() }
         if raw.IsNull(p) {
             return 0
@@ -46,7 +46,7 @@ ClaimPipeState(pipe: uint): u32 {
         // ULONGs, NamedPipeState the ninth.
         var iosb: [2]u64 = [0; 2]
         var info: [10]u32 = [0; 10]
-        if f(pipe, raw.DataMut(mut iosb[..]), raw.PtrCast[u32, u8](raw.DataMut(mut info[..])), 40, ClaimPipeLocalInfo) != 0 {
+        if f(pipe, raw.DataMut(mut iosb), raw.PtrCast[u32, u8](raw.DataMut(mut info)), 40, ClaimPipeLocalInfo) != 0 {
             return 0
         }
         return info[8]

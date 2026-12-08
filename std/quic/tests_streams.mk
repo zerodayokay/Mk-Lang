@@ -114,7 +114,7 @@ test "RFC 9000 19.11: opening past the peer's stream limit waits and sends STREA
 
     var out: [64]u8 = [0; 64]
     var fs: [4]SentFrame = [T3DummyFrame(); 4]
-    r := cli.Next(h, mut out[..], 64, mut fs[..])
+    r := cli.Next(h, mut out, 64, mut fs)
     Assert(r.frames == 1)
     ft := T23ReadVarint(out[0..r.n], 0).Must()
     lim_v := T23ReadVarint(out[0..r.n], ft.next).Must()
@@ -131,17 +131,17 @@ test "RFC 9000 4.6: MAX_STREAMS credit returns only when a stream's record is fr
     try srv.OnStream(h, 0, 0, "req".AsBytes(), true)
     _ = srv.Accept(false).Must()
     var buf: [16]u8 = [0; 16]
-    Assert((try srv.Read(h, 0, mut buf[..])).Must() == 3)
-    Assert((try srv.Read(h, 0, mut buf[..])).Must() == 0)
+    Assert((try srv.Read(h, 0, mut buf)).Must() == 3)
+    Assert((try srv.Read(h, 0, mut buf)).Must() == 0)
     // Send half writes FIN and is ACKed -> both halves terminal, but NOT released yet!
     _ = try srv.Write(h, 0, "resp".AsBytes(), true)
     var out: [64]u8 = [0; 64]
     var fs: [4]SentFrame = [T3DummyFrame(); 4]
-    r1 := srv.Next(h, mut out[..], 64, mut fs[..])
+    r1 := srv.Next(h, mut out, 64, mut fs)
     Assert(r1.frames == 1)
     srv.OnAcked(h, &fs[0])
     // Still not released -> no MAX_STREAMS yet, and stream 4 still refused.
-    r2 := srv.Next(h, mut out[..], 64, mut fs[..])
+    r2 := srv.Next(h, mut out, 64, mut fs)
     Assert(r2.frames == 0)
     var err_lim: u64 = 0
     srv.OnStream(h, 4, 0, "early".AsBytes(), true) else e { err_lim = T3Code(e) }
@@ -149,7 +149,7 @@ test "RFC 9000 4.6: MAX_STREAMS credit returns only when a stream's record is fr
 
     // Release frees record and triggers MAX_STREAMS(bidi, 2).
     srv.Release(h, 0)
-    r3 := srv.Next(h, mut out[..], 64, mut fs[..])
+    r3 := srv.Next(h, mut out, 64, mut fs)
     Assert(r3.frames == 1)
     ft := T23ReadVarint(out[0..r3.n], 0).Must()
     mv := T23ReadVarint(out[0..r3.n], ft.next).Must()
@@ -164,13 +164,13 @@ test "RFC 9000 2.2: out-of-order and repeated stream data reassemble in order" (
     defer srv.Free(h)
     try srv.OnStream(h, 2, 6, "world".AsBytes(), true)
     var buf: [32]u8 = [0; 32]
-    Assert((try srv.Read(h, 2, mut buf[..])).IsNone())
+    Assert((try srv.Read(h, 2, mut buf)).IsNone())
     // Overlapping + repeated data at offset 0.
     try srv.OnStream(h, 2, 0, "hello ".AsBytes(), false)
     try srv.OnStream(h, 2, 2, "llo".AsBytes(), false)
-    n := (try srv.Read(h, 2, mut buf[..])).Must()
+    n := (try srv.Read(h, 2, mut buf)).Must()
     Assert(n == 11 && T3Eq(buf[0..n], "hello world".AsBytes()))
-    Assert((try srv.Read(h, 2, mut buf[..])).Must() == 0)
+    Assert((try srv.Read(h, 2, mut buf)).Must() == 0)
 
     // 32-gap cap: 33rd gap fails with GapLimit and leaves state untouched.
     try srv.OnStream(h, 6, 0, "a".AsBytes(), false)
@@ -187,7 +187,7 @@ test "RFC 9000 2.2: out-of-order and repeated stream data reassemble in order" (
     Assert(hit_gap)
     // Filling gap 1 still delivers cleanly.
     try srv.OnStream(h, 6, 1, "b".AsBytes(), false)
-    Assert((try srv.Read(h, 6, mut buf[..])).Must() == 3)
+    Assert((try srv.Read(h, 6, mut buf)).Must() == 3)
     Assert(T3Eq(buf[0..3], "abx".AsBytes()))
 }
 
@@ -209,10 +209,10 @@ test "RFC 9000 2.2 and 4.5: retransmission resends identical bytes and nothing i
     var out1: [64]u8 = [0; 64]
     var out2: [64]u8 = [0; 64]
     var fs: [4]SentFrame = [T3DummyFrame(); 4]
-    r1 := cli.Next(h, mut out1[..], 64, mut fs[..])
+    r1 := cli.Next(h, mut out1, 64, mut fs)
     Assert(r1.frames == 1)
     cli.OnLost(h, &fs[0])
-    r2 := cli.Next(h, mut out2[..], 64, mut fs[..])
+    r2 := cli.Next(h, mut out2, 64, mut fs)
     Assert(r2.frames == 1 && r2.n == r1.n && T3Eq(out1[0..r1.n], out2[0..r2.n]))
 }
 
@@ -225,13 +225,13 @@ test "RFC 9000 3.3, 3.5, 4.4, 13.3: RESET_STREAM, STOP_SENDING, terminal silence
     _ = try cli.Write(h, id, "hello".AsBytes(), false)
     var out: [64]u8 = [0; 64]
     var fs: [4]SentFrame = [T3DummyFrame(); 4]
-    r1 := cli.Next(h, mut out[..], 64, mut fs[..])
+    r1 := cli.Next(h, mut out, 64, mut fs)
     Assert(r1.frames == 1)
     // Queue another write then lose packet 0, then STOP_SENDING arrives -> resets with code 42 and drops queued/lost data!
     _ = try cli.Write(h, id, "world".AsBytes(), false)
     cli.OnLost(h, &fs[0])
     try cli.OnStop(h, id, 42)
-    r2 := cli.Next(h, mut out[..], 64, mut fs[..])
+    r2 := cli.Next(h, mut out, 64, mut fs)
     Assert(r2.frames == 1)
     // Verify RESET_STREAM (0x04) with code 42 and final_size 5 (sent bytes before reset).
     ft := T23ReadVarint(out[0..r2.n], 0).Must()
@@ -242,7 +242,7 @@ test "RFC 9000 3.3, 3.5, 4.4, 13.3: RESET_STREAM, STOP_SENDING, terminal silence
     // Lost RESET_STREAM resends identical code and final size.
     var out_re: [64]u8 = [0; 64]
     cli.OnLost(h, &fs[0])
-    r3 := cli.Next(h, mut out_re[..], 64, mut fs[..])
+    r3 := cli.Next(h, mut out_re, 64, mut fs)
     Assert(r3.n == r2.n && T3Eq(out[0..r2.n], out_re[0..r3.n]))
     cli.OnAcked(h, &fs[0])
 
@@ -251,9 +251,9 @@ test "RFC 9000 3.3, 3.5, 4.4, 13.3: RESET_STREAM, STOP_SENDING, terminal silence
     // RESET_STREAM in DataRecvd is suppressed and buffered data is still delivered!
     try cli.OnReset(h, id, 99, 5)
     var buf: [16]u8 = [0; 16]
-    Assert((try cli.Read(h, id, mut buf[..])).Must() == 5)
+    Assert((try cli.Read(h, id, mut buf)).Must() == 5)
     Assert(T3Eq(buf[0..5], "reply".AsBytes()))
-    Assert((try cli.Read(h, id, mut buf[..])).Must() == 0)
+    Assert((try cli.Read(h, id, mut buf)).Must() == 0)
 
     // Late frames after stream closed and freed are ignored and do not reopen it.
     cli.Release(h, id)
@@ -273,18 +273,18 @@ test "RFC 9000 3.5: aborting a read sends STOP_SENDING until the stream is done"
     srv.Stop(0, 55)
     var out: [64]u8 = [0; 64]
     var fs: [4]SentFrame = [T3DummyFrame(); 4]
-    r1 := srv.Next(h, mut out[..], 64, mut fs[..])
+    r1 := srv.Next(h, mut out, 64, mut fs)
     Assert(r1.frames == 1)
     ft := T23ReadVarint(out[0..r1.n], 0).Must()
     Assert(ft.v == 0x05)
     // Lost in Recv -> resent.
     srv.OnLost(h, &fs[0])
-    r2 := srv.Next(h, mut out[..], 64, mut fs[..])
+    r2 := srv.Next(h, mut out, 64, mut fs)
     Assert(r2.frames == 1)
     // Peer completes stream with RESET_STREAM -> lost STOP_SENDING is no longer resent.
     try srv.OnReset(h, 0, 0, 3)
     srv.OnLost(h, &fs[0])
-    r3 := srv.Next(h, mut out[..], 64, mut fs[..])
+    r3 := srv.Next(h, mut out, 64, mut fs)
     Assert(r3.frames == 0)
 }
 
@@ -301,7 +301,7 @@ test "releasing a canceled stream returns credit after peer FIN or reset without
         srv.Stop(id, 0)
         var out: [64]u8 = [0; 64]
         var frames: [4]SentFrame = [T3DummyFrame(); 4]
-        sent := srv.Next(h, mut out[..], out.Len(), mut frames[..])
+        sent := srv.Next(h, mut out, out.Len(), mut frames)
         for f in &frames[0..sent.frames] {
             srv.OnAcked(h, f)
         }

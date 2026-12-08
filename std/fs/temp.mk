@@ -72,7 +72,7 @@ export CreateTemp(a: &Arena, io: Io, dir: str, prefix: str): Error|OutOfMemory!(
     for try_ in 0..TempTries {
         _ = try_
         var r: [8]u8 = [0; 8]
-        io.Random(mut r[..]) else {
+        io.Random(mut r) else {
             fail Canceled
         }
         for i in 0..8 {

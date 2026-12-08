@@ -39,7 +39,7 @@ const BucketBytes: int = 4096 * 64
 // EnvInt reads a small decimal MK_* variable with GetEnvRaw, or -1.
 EnvInt(sp: *u8, name: str): int {
     var buf: [32]u8 = [0; 32]
-    n := sys.GetEnvRaw(sp, name, mut buf[..])
+    n := sys.GetEnvRaw(sp, name, mut buf)
     if n <= 0 || n > 32 {
         return -1
     }
@@ -57,7 +57,7 @@ EnvInt(sp: *u8, name: str): int {
 // EnvIs reports whether variable name is exactly want.
 EnvIs(sp: *u8, name: str, want: str): bool {
     var buf: [32]u8 = [0; 32]
-    n := sys.GetEnvRaw(sp, name, mut buf[..])
+    n := sys.GetEnvRaw(sp, name, mut buf)
     w := want.AsBytes()
     if n != w.Len() {
         return false

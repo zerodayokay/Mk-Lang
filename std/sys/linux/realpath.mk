@@ -30,11 +30,11 @@ export RealPath(p: []u8, out: mut []u8): OsResult {
         return FailWith(core.SysErr.NotFound)
     }
     var c: [LinuxPathMax]u8 = [0; LinuxPathMax]
-    if !CBytes(p, mut c[..]) {
+    if !CBytes(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system calls; c and pf are NUL-terminated, fd is opened and closed here" {
-        fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(c[..])), OPath | OCloExec, 0, 0, 0)
+        fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), OPath | OCloExec, 0, 0, 0)
         if IsErr(fd) {
             return ResultCall(fd)
         }
@@ -62,7 +62,7 @@ export RealPath(p: []u8, out: mut []u8): OsResult {
             at += 1
         }
         pf[at] = 0
-        r := Syscall(Nrs().readlinkat, AtFdcwd, raw.Addr(raw.Data(pf[..])), raw.Addr(raw.DataMut(out)),
+        r := Syscall(Nrs().readlinkat, AtFdcwd, raw.Addr(raw.Data(&pf)), raw.Addr(raw.DataMut(out)),
             Trunc[uint](out.Len()), 0, 0)
         _ = Syscall(Nrs().close, Trunc[uint](fd), 0, 0, 0, 0, 0)
         if IsErr(r) {

@@ -89,8 +89,8 @@ Aead.Wipe(mut self) {
     if g := mut self.gcm {
         g.Wipe()
     }
-    crypto.Wipe(mut self.key[..])
-    crypto.Wipe(mut self.iv[..])
+    crypto.Wipe(mut self.key)
+    crypto.Wipe(mut self.iv)
     self.on = false
 }
 
@@ -160,9 +160,9 @@ Aead.Seal(mut self, ty: u8, data: []u8, inner: mut []u8, out: mut []u8): int {
     // The lengths are within both AEADs' limits and out is long enough,
     // and a live key was made by New: neither BadLength nor BadKey.
     if g := &self.gcm {
-        _ = g.Seal(&nonce, head[..], inner[0..n + 1], mut out[5..total]).Must()
+        _ = g.Seal(&nonce, &head, inner[0..n + 1], mut out[5..total]).Must()
     } else {
-        crypto.ChaCha20Poly1305.Seal(&self.key, &nonce, head[..], inner[0..n + 1], mut out[5..total]).Must()
+        crypto.ChaCha20Poly1305.Seal(&self.key, &nonce, &head, inner[0..n + 1], mut out[5..total]).Must()
     }
     self.seq += 1
     return total

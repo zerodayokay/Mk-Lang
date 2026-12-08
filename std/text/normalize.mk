@@ -104,7 +104,7 @@ export Normalize(a: &Arena, s: str, form: Form): OutOfMemory!str from a {
     for {
         end := ChunkEnd(b, pos, mask)
         if need == 0 {
-            o = NormChunk(b[pos..end], mut local[..], out, o, compat, compose)
+            o = NormChunk(b[pos..end], mut local, out, o, compat, compose)
         } else {
             o = NormChunk(b[pos..end], big, out, o, compat, compose)
         }

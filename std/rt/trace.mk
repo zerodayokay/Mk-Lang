@@ -156,22 +156,22 @@ WriteTrace() {
         for i in 0..int((*h).trace_n) {
             s := (*h).trace[i]
             var buf: [512]u8 = [0; 512]
-            var n := Put(mut buf[..], 0, "    at ")
-            n = Put(mut buf[..], n, (*s).file)
-            n = Put(mut buf[..], n, ":")
-            n = Digits(mut buf[..], n, u64((*s).line))
-            n = Put(mut buf[..], n, ":")
-            n = Digits(mut buf[..], n, u64((*s).col))
-            n = Put(mut buf[..], n, "\n")
+            var n := Put(mut buf, 0, "    at ")
+            n = Put(mut buf, n, (*s).file)
+            n = Put(mut buf, n, ":")
+            n = Digits(mut buf, n, u64((*s).line))
+            n = Put(mut buf, n, ":")
+            n = Digits(mut buf, n, u64((*s).col))
+            n = Put(mut buf, n, "\n")
             if n <= 512 {
                 WriteErr(buf[..n])
             } else {
                 var pos: [64]u8 = [0; 64]
-                var m := Put(mut pos[..], 0, ":")
-                m = Digits(mut pos[..], m, u64((*s).line))
-                m = Put(mut pos[..], m, ":")
-                m = Digits(mut pos[..], m, u64((*s).col))
-                m = Put(mut pos[..], m, "\n")
+                var m := Put(mut pos, 0, ":")
+                m = Digits(mut pos, m, u64((*s).line))
+                m = Put(mut pos, m, ":")
+                m = Digits(mut pos, m, u64((*s).col))
+                m = Put(mut pos, m, "\n")
                 WriteErr("    at ".AsBytes())
                 WriteErr((*s).file.AsBytes())
                 WriteErr(pos[..m])
@@ -179,9 +179,9 @@ WriteTrace() {
         }
         if (*h).trace_dropped > 0 {
             var buf: [64]u8 = [0; 64]
-            var n := Put(mut buf[..], 0, "    ... ")
-            n = Digits(mut buf[..], n, u64((*h).trace_dropped))
-            n = Put(mut buf[..], n, " more\n")
+            var n := Put(mut buf, 0, "    ... ")
+            n = Digits(mut buf, n, u64((*h).trace_dropped))
+            n = Put(mut buf, n, " more\n")
             WriteErr(buf[..n])
         }
     }

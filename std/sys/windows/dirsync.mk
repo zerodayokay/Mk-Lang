@@ -20,7 +20,7 @@ import std.raw
 /// path converts in a stack buffer, or in pages for a long path).
 export SyncDir(p: []u8): OsResult {
     var small: [1024]u16 = [0; 1024]
-    wp := WidePath(PathOf(p), mut small[..])
+    wp := WidePath(PathOf(p), mut small)
     if wp.err != core.SysErr.None {
         return FailWith(wp.err)
     }

@@ -391,7 +391,7 @@ const MaxAnswers: int = 32
 /// nameservers of /etc/resolv.conf.
 export Resolve(a: &Arena, io: Io, host: str): Error|OutOfMemory!List[Addr] from a {
     var out: [32]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 32]
-    r := core.IoResolve(io, host, mut out[..])
+    r := core.IoResolve(io, host, mut out)
     if r.err == core.SysErr.NotFound {
         // An unknown name: InvalidAddress (no member of net.Error says
         // NotFound).

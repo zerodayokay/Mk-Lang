@@ -817,11 +817,11 @@ TsEvalDigest(): u64 {
     var b16: [300]TsP16 = [TsP16(k: 0, id: 0); 300]
     var h: u64 = 0
     for way in 0..2 {
-        h = h *% 31 +% TsEvalOne(mut b1[..], way, 37)
-        h = h *% 31 +% TsEvalOne(mut b2[..], way, 37)
-        h = h *% 31 +% TsEvalOne(mut b4[..], way, 37)
-        h = h *% 31 +% TsEvalOne(mut b8[..], way, 37)
-        h = h *% 31 +% TsEvalOne(mut b16[..], way, 37)
+        h = h *% 31 +% TsEvalOne(mut b1, way, 37)
+        h = h *% 31 +% TsEvalOne(mut b2, way, 37)
+        h = h *% 31 +% TsEvalOne(mut b4, way, 37)
+        h = h *% 31 +% TsEvalOne(mut b8, way, 37)
+        h = h *% 31 +% TsEvalOne(mut b16, way, 37)
     }
     return h
 }

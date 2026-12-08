@@ -57,7 +57,7 @@ const SjText: [8]u8 = [0x82, 0xA0, 0x84, 0x45, 0xA1, 0xF0, 0x40, 0x80]
 test "Shift_JIS decodes two-byte, halfwidth katakana, EUDC and 0x80 units, and a two-byte unit that is two bytes of UTF-8 too" (sys: &System) {
     a := sys.arena
     // 0x84 0x45 is U+0415, two bytes in UTF-8 as in Shift_JIS.
-    Assert(ShiftJis.Decode(a, SjText[..]).Must() == "あ\u{415}\u{FF61}\u{E000}\u{80}")
+    Assert(ShiftJis.Decode(a, &SjText).Must() == "あ\u{415}\u{FF61}\u{E000}\u{80}")
     Assert(ShiftJis.DecodeStrict(a, SjText[2..4]).Must() == "\u{415}")
     Assert(ShiftJis.Decode(a, b"\x84\x45\x84\x46").Must() == "\u{415}\u{401}")
 }

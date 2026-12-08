@@ -516,7 +516,7 @@ WinThreadEntry(arg: *u8) {
         wc_msg.cb_size = Trunc[u32](SizeOf[windows.Wndclassexw]())
         wc_msg.lpfn_wnd_proc = some(MsgWndProc)
         wc_msg.h_instance = hinst
-        wc_msg.lpsz_class_name = raw.Data(doorbell_cls[..])
+        wc_msg.lpsz_class_name = raw.Data(&doorbell_cls)
         if windows.RegisterClassExW(raw.Of(&wc_msg)) == 0 {
             WinThread.init_err.Store(i64(windows.GetLastError()), atomic.Release)
             WinThread.init_state.Store(ThreadFailed, atomic.Release)
@@ -530,7 +530,7 @@ WinThreadEntry(arg: *u8) {
         wc_app.lpfn_wnd_proc = some(AppWndProc)
         wc_app.h_instance = hinst
         wc_app.h_cursor = windows.LoadCursorW(raw.Null[windows.HinstanceStruct](), raw.FromAddr[u16](windows.IdcArrow))
-        wc_app.lpsz_class_name = raw.Data(win_cls[..])
+        wc_app.lpsz_class_name = raw.Data(&win_cls)
         if windows.RegisterClassExW(raw.Of(&wc_app)) == 0 {
             WinThread.init_err.Store(i64(windows.GetLastError()), atomic.Release)
             WinThread.init_state.Store(ThreadFailed, atomic.Release)
@@ -540,8 +540,8 @@ WinThreadEntry(arg: *u8) {
 
         mh := windows.CreateWindowExW(
             0,
-            raw.Data(doorbell_cls[..]),
-            raw.Data(doorbell_cls[..]),
+            raw.Data(&doorbell_cls),
+            raw.Data(&doorbell_cls),
             0,
             0,
             0,
@@ -796,8 +796,8 @@ ProcessReqOpen(addr: uint) {
         style := WindowStyleFor((*r).init_resizable)
         hwnd := windows.CreateWindowExW(
             0,
-            raw.Data(win_cls[..]),
-            raw.Data(title_w[..]),
+            raw.Data(&win_cls),
+            raw.Data(&title_w),
             style,
             windows.CwUsedefault,
             windows.CwUsedefault,
@@ -885,7 +885,7 @@ ProcessReqSetters(addr: uint) {
         if (snap.dirty & DirtyTitle) != 0 {
             var title_w: [256]u16 = [0; 256]
             Utf8ToUtf16(snap.title_buf[..int(snap.title_len)], mut title_w)
-            _ = windows.SetWindowTextW(hwnd, raw.Data(title_w[..]))
+            _ = windows.SetWindowTextW(hwnd, raw.Data(&title_w))
         }
         if (snap.dirty & DirtyFullscreen) != 0 {
             var want_fs := false

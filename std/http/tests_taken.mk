@@ -24,7 +24,7 @@ TkAbandon(io: Io, h: &Heap): bool {
     ok := t.rest.Len() == 3 && t.rest[0] == 71
     t.Abandon()
     var b: [8]u8 = [0; 8]
-    n := c.Read(io, mut b[..]) else {
+    n := c.Read(io, mut b) else {
         0
     }
     c.Close()

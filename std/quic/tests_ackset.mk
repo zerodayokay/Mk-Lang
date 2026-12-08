@@ -52,7 +52,7 @@ test "RFC 9000 13.2.6: each packet number space has its own ACK state and ACKs o
     Assert(acks.Largest(Space.App).Must() == 5)
 
     var out: [64]u8 = [0; 64]
-    n := acks.Write(Space.Initial, mut out[..], t0)
+    n := acks.Write(Space.Initial, mut out, t0)
     Assert(n > 0)
     // Handshake and App remain pending when Initial is written.
     Assert(!acks.HasPendingAck(Space.Initial))
@@ -129,10 +129,10 @@ test "RFC 9000 13.2.1: Initial and Handshake are ACKed at once and 1-RTT within 
     Assert(acks.Due(t0).Must().Nanos() == 0)
 
     var out: [64]u8 = [0; 64]
-    _ = acks.Write(Space.Initial, mut out[..], t0)
+    _ = acks.Write(Space.Initial, mut out, t0)
     Assert(acks.Add(Space.Handshake, 0, true, t0))
     Assert(acks.NeedsAckOnly(Space.Handshake, t0))
-    _ = acks.Write(Space.Handshake, mut out[..], t0)
+    _ = acks.Write(Space.Handshake, mut out, t0)
 
     // First in-order 1-RTT ack-eliciting packet waits up to max_ack_delay (25 ms).
     Assert(acks.Add(Space.App, 0, true, t0))
@@ -159,7 +159,7 @@ test "RFC 9000 13.2.1: no ACK-only packet answers a non-ack-eliciting one, and a
     t1 := T23Tick(mut s, time.Millis(25))
     Assert(acks.NeedsAckOnly(Space.App, t1))
     var out: [64]u8 = [0; 64]
-    Assert(acks.Write(Space.App, mut out[..], t1) > 0)
+    Assert(acks.Write(Space.App, mut out, t1) > 0)
     Assert(!acks.NeedsAckOnly(Space.App, t1))
     Assert(acks.Due(t1).IsNone())
 }
@@ -197,7 +197,7 @@ test "RFC 9000 13.2.1: a reordered or gapped ack-eliciting packet is ACKed at on
     Assert(acks.Add(Space.App, 0, true, t0))
     Assert(acks.Add(Space.App, 2, true, t0)) // gap: 1 missing
     Assert(acks.NeedsAckOnly(Space.App, t0))
-    _ = acks.Write(Space.App, mut out[..], t0)
+    _ = acks.Write(Space.App, mut out, t0)
     // Reordered packet 1 < largest 2 -> immediate ACK.
     Assert(acks.Add(Space.App, 1, true, t0))
     Assert(acks.NeedsAckOnly(Space.App, t0))
@@ -215,7 +215,7 @@ test "RFC 9000 13.2.3: an ACK frame always has the largest range and drops the o
     Assert(acks.Add(Space.App, 6, true, t0))
     // Full header + 1 extra range = 5 + 2 = 7 bytes; tight 7-byte buffer drops [0..0] and [2..2].
     var tight: [7]u8 = [0; 7]
-    n := acks.Write(Space.App, mut tight[..], t0)
+    n := acks.Write(Space.App, mut tight, t0)
     Assert(n == 7)
     r_type := T23ReadVarint(tight[0..n], 0).Must()
     r_largest := T23ReadVarint(tight[0..n], r_type.next).Must()
@@ -237,7 +237,7 @@ test "RFC 9000 13.2.5: ACK Delay is the receive-to-send time scaled by ack_delay
     Assert(acks.Add(Space.App, 0, true, t0))
     t1 := T23Tick(mut s, time.Millis(16))
     var out: [64]u8 = [0; 64]
-    n := acks.Write(Space.App, mut out[..], t1)
+    n := acks.Write(Space.App, mut out, t1)
     r_type := T23ReadVarint(out[0..n], 0).Must()
     r_largest := T23ReadVarint(out[0..n], r_type.next).Must()
     r_delay := T23ReadVarint(out[0..n], r_largest.next).Must()

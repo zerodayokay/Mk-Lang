@@ -38,11 +38,11 @@ export CallPanicHook(code: u32, site: *Site, a: str, b: str, c: str) {
     // The message lives in this frame, which outlives the hook's call.
     var text: [1024]u8 = [0; 1024]
     if a.Len() + b.Len() + c.Len() <= 1024 && b.Len() + c.Len() > 0 {
-        var n := Put(mut text[..], 0, a)
-        n = Put(mut text[..], n, b)
-        n = Put(mut text[..], n, c)
+        var n := Put(mut text, 0, a)
+        n = Put(mut text, n, b)
+        n = Put(mut text, n, c)
         unsafe "text holds n bytes: whole strs joined, so UTF-8" {
-            info.message = raw.Str(raw.Data(text[..]), n)
+            info.message = raw.Str(raw.Data(&text), n)
         }
     }
     if !raw.IsNull(site) {

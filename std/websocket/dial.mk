@@ -44,12 +44,12 @@ export Dial(h: &Heap, a: &Arena, io: Io, u: &url.Url, o: &Options): Error!Conn f
     }
     try CheckOptions(o)
     var nonce: [16]u8 = [0; 16]
-    try io.Random(mut nonce[..])
+    try io.Random(mut nonce)
     var key: [24]u8 = [0; 24]
-    _ = encoding.Base64EncodeTo(mut key[..], nonce[..], encoding.Base64)
+    _ = encoding.Base64EncodeTo(mut key, &nonce, encoding.Base64)
     var want: [28]u8 = [0; 28]
-    AcceptOf(key[..], mut want)
-    head := try RequestHead(a, u, host, key[..], o)
+    AcceptOf(&key, mut want)
+    head := try RequestHead(a, u, host, &key, o)
     port := if p := u.Port() { int(p) } else if wss { 443 } else { 80 }
     bare := if host.Byte(0) == 0x5B { host[1..host.Len() - 1] } else { host }
     st := State.New(h, true, o, "".AsBytes())
@@ -73,7 +73,7 @@ export Dial(h: &Heap, a: &Arena, io: Io, u: &url.Url, o: &Options): Error!Conn f
             fail e
         }
     }
-    chosen := Opening(b.Ref(), &conn, io, head, want[..], o.protocols) else e {
+    chosen := Opening(b.Ref(), &conn, io, head, &want, o.protocols) else e {
         FreeState(b, h)
         conn.Abandon()
         fail e

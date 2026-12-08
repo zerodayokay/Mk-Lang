@@ -78,7 +78,7 @@ export DlOpen(name: str, search: int): OsResult {
     }
     buf[n] = 0
     unsafe "buf is NUL-terminated and lives across the call" {
-        h := lc.DynOpen(raw.Data(buf[..]), DlRtldNowLocal)
+        h := lc.DynOpen(raw.Data(&buf), DlRtldNowLocal)
         if !raw.IsNull(h) {
             return OsResult(value: Trunc[i64](raw.Addr(h)), err: core.SysErr.None, os: 0)
         }
@@ -143,7 +143,7 @@ export DlSymbol(h: uint, name: str): ?*u8 {
         buf[i] = b[i]
     }
     unsafe "h is a handle dlopen gave and buf is NUL-terminated" {
-        p := dlsym(raw.FromAddr[u8](h), raw.Data(buf[..]))
+        p := dlsym(raw.FromAddr[u8](h), raw.Data(&buf))
         if raw.IsNull(p) {
             _ = dlerror() // clears the thread's message
             return none

@@ -195,7 +195,7 @@ Comp.Node(mut self, i: int): Error!Frag {
     }
     if k == KLit {
         var one: [1]Rr = [Rr(lo: Cast[u32](nd.a), hi: Cast[u32](nd.a))]
-        return try self.Class(one[..])
+        return try self.Class(&one)
     }
     if k == KClass {
         return try self.Class(self.ranges[nd.a..nd.a + nd.b])

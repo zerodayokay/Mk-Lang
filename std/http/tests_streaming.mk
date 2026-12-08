@@ -86,12 +86,12 @@ SmStream(c: &Client, h: &Heap, io: Io, st: &net.Stream, u: str): int {
     hs := List[Header].New(&ar).Done()
     req := ClientRequest(method: "POST", url: &pu, headers: hs[..], body: "".AsBytes())
     var sb: [64]u8 = [0; 64]
-    var body := st.Reader(io, mut sb[..])
+    var body := st.Reader(io, mut sb)
     var ex := c.DoStreaming(&ar, io, &req, mut body, none) else e {
         return CtCode(e)
     }
     var got: [64]u8 = [0; 64]
-    n := CnReadAll(mut ex, mut got[..])
+    n := CnReadAll(mut ex, mut got)
     if n < 0 {
         ex.Abandon()
         return -4

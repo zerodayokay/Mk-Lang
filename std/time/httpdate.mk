@@ -35,7 +35,7 @@ export FormatHttpDate(a: &Arena, t: Time): OutOfMemory!str from a {
     PutClock(b, 17, &d)
     PutName(b, 25, " GMT")
     // Every byte written is ASCII, so the bytes are UTF-8.
-    return try a.Dup(str.From(buf[..]).Must())
+    return try a.Dup(str.From(&buf).Must())
 }
 
 // PutName copies the bytes of s to b[i..].
@@ -113,7 +113,7 @@ export ParseHttpDate(s: str): ParseError!Time {
     b := s.AsBytes()
     // IMF-fixdate: day-name "," SP 2DIGIT SP month SP 4DIGIT SP time " GMT".
     if b.Len() == 29 && Expect(b, 3, b',') {
-        _ = NameAt(b, 0, ShortDays[..]) else {
+        _ = NameAt(b, 0, &ShortDays) else {
             fail ParseError
         }
         if !Expect(b, 4, b' ') || !Expect(b, 7, b' ') || !Expect(b, 11, b' ') || !Expect(b, 16, b' ') || !Same(b[25..29], " GMT".AsBytes()) {
@@ -122,7 +122,7 @@ export ParseHttpDate(s: str): ParseError!Time {
         d := Digits(b, 5, 2) else {
             fail ParseError
         }
-        m := NameAt(b, 8, ShortMonths[..]) else {
+        m := NameAt(b, 8, &ShortMonths) else {
             fail ParseError
         }
         y := Digits(b, 12, 4) else {
@@ -135,10 +135,10 @@ export ParseHttpDate(s: str): ParseError!Time {
     }
     // asctime: day-name SP month SP (2DIGIT / SP 1DIGIT) SP time SP 4DIGIT.
     if b.Len() == 24 && Expect(b, 3, b' ') {
-        _ = NameAt(b, 0, ShortDays[..]) else {
+        _ = NameAt(b, 0, &ShortDays) else {
             fail ParseError
         }
-        m := NameAt(b, 4, ShortMonths[..]) else {
+        m := NameAt(b, 4, &ShortMonths) else {
             fail ParseError
         }
         if !Expect(b, 7, b' ') || !Expect(b, 10, b' ') || !Expect(b, 19, b' ') {
@@ -157,7 +157,7 @@ export ParseHttpDate(s: str): ParseError!Time {
         return try HttpTime(Cast[i64](y), m + 1, d, c)
     }
     // RFC 850: day-name-l "," SP 2DIGIT "-" month "-" 2DIGIT SP time " GMT".
-    w := NameAt(b, 0, LongDays[..]) else {
+    w := NameAt(b, 0, &LongDays) else {
         fail ParseError
     }
     i := LongDays[w].Len()
@@ -167,7 +167,7 @@ export ParseHttpDate(s: str): ParseError!Time {
     d := Digits(b, i + 2, 2) else {
         fail ParseError
     }
-    m := NameAt(b, i + 5, ShortMonths[..]) else {
+    m := NameAt(b, i + 5, &ShortMonths) else {
         fail ParseError
     }
     yy := Digits(b, i + 9, 2) else {

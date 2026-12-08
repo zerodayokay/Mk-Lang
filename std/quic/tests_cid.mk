@@ -34,7 +34,7 @@ test "RFC 9000 5.1, 19.15: local CID issuance, duplicate suppression, active lim
     for i in 1..4 {
         var b: [8]u8 = [0x20; 8]
         b[7] = Trunc[u8](i)
-        c := CidFromSlice(b[..])
+        c := CidFromSlice(&b)
         issued := cs.IssueLocal(a, &c).Must().Must()
         Assert(issued.seq == Cast[u64](i))
     }

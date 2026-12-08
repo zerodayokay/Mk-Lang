@@ -211,7 +211,7 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
         var triples: [132]u32 = [0; 132]
         var guar: [44]dx.FormatRowCaps = [mem.Zeroed[dx.FormatRowCaps](); 44]
         BuildFormatTables(mut triples, mut guar)
-        dxs := dx.Adapters(a, io, triples[..], guar[..]) else e {
+        dxs := dx.Adapters(a, io, &triples, &guar) else e {
             if backend == Backend.D3d12 {
                 fail MapDxError(e)
             }
@@ -463,7 +463,7 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         req_f32_filter: o.features.float32_filterable,
         req_aniso: o.features.sampler_anisotropy,
     )
-    (dev: dx_dev0, info: dx_info, caps: dx_caps) := dx.Open(heap, io, dx_opts, triples[..], guar[..]) else e {
+    (dev: dx_dev0, info: dx_info, caps: dx_caps) := dx.Open(heap, io, dx_opts, &triples, &guar) else e {
         fail MapDxError(e)
     }
     var dx_dev := dx_dev0

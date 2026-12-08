@@ -86,7 +86,7 @@ OpenTestDxDevice(heap: &Heap, io: Io): (dev: Device, is_sw: bool) {
         req_f32_filter: true,
         req_aniso: true,
     )
-    (dev, info, caps: _) := Open(heap, io, opts, triples[..], guar[..]).Must()
+    (dev, info, caps: _) := Open(heap, io, opts, &triples, &guar).Must()
     if sw {
         Assert(info.is_software)
     } else {
@@ -192,7 +192,7 @@ DxSkipReason(a: &Arena, io: Io): ?str {
     var triples: [132]u32 = [0; 132]
     var guar: [44]FormatRowCaps = [mem.Zeroed[FormatRowCaps](); 44]
     MakeRgba8GuarTable(mut triples, mut guar)
-    ads := Adapters(a, io, triples[..], guar[..]) else { return some("no d3d12 adapter") }
+    ads := Adapters(a, io, &triples, &guar) else { return some("no d3d12 adapter") }
     for i in 0..ads.Len() {
         if !ads[i].is_software {
             return none
@@ -220,7 +220,7 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
         LayoutEntrySpec(binding: 1, vis_vertex: false, vis_fragment: false, vis_compute: true, kind: 1, dynamic: false, read_only: false),
     ]
     sb_grps := [sb_entries[..]]
-    sb_rs := dev.CreateRootSignature(&PipeLayoutSpec(groups: sb_grps[..], immediates: 0, label: "sb_oob_rs")).Must()
+    sb_rs := dev.CreateRootSignature(&PipeLayoutSpec(groups: &sb_grps, immediates: 0, label: "sb_oob_rs")).Must()
     sb_pso := dev.CreateComputePipeline(sys.io, sb_rs, sb_cs, "sb_oob_pso").Must()
 
     buf_src := dev.CreateBuffer(&BufferSpec(size: 256, uniform: false, uniform_dynamic: false, storage: true, map_read: false, map_write: false, label: "src")).Must()
@@ -237,10 +237,10 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
     dev.QueueWriteBuffer(buf_dst, 0, init_dst[..]).Must()
 
     // Bind ONLY first 16 bytes (4 uints) of the 256-byte src buffer!
-    sb_bg := dev.CreateBindGroup([
+    sb_bg := dev.CreateBindGroup(&[
         BindEntrySpec(binding: 0, kind: 1, res_nh: buf_src, offset: 0, size: 16, stride: 4),
         BindEntrySpec(binding: 1, kind: 2, res_nh: buf_dst, offset: 0, size: 256, stride: 4),
-    ][..]).Must()
+    ]).Must()
 
     dev.FlushPreSubmit(2).Must()
     sb_bars := [
@@ -256,9 +256,9 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
         TestPackHdr(1, 2, 0, 2), u64(1),
         TestPackHdr(16, 5, 0, 256), buf_dst, buf_rb, u64(0), u64(0),
     ]
-    sb_spans := [MakeChunkSpan(sb_words[..])]
+    sb_spans := [MakeChunkSpan(&sb_words)]
     empty_passes := try ar.Slice[PassReplaySpec](0)
-    dev.ReplayAndSubmit(sb_spans[..], sb_bars[..], "".AsBytes(), empty_passes[..], false, 3).Must()
+    dev.ReplayAndSubmit(&sb_spans, &sb_bars, "".AsBytes(), empty_passes[..], false, 3).Must()
     dev.WaitSerial(sys.io, 3).Must()
     sb_out := dev.BufferMappedSlice(buf_rb, 0, 256)
     for k in 0..4 {
@@ -276,7 +276,7 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
         LayoutEntrySpec(binding: 1, vis_vertex: false, vis_fragment: false, vis_compute: true, kind: 1, dynamic: false, read_only: false),
     ]
     cb_grps := [cb_entries[..]]
-    cb_rs := dev.CreateRootSignature(&PipeLayoutSpec(groups: cb_grps[..], immediates: 0, label: "cb_oob_rs")).Must()
+    cb_rs := dev.CreateRootSignature(&PipeLayoutSpec(groups: &cb_grps, immediates: 0, label: "cb_oob_rs")).Must()
     cb_pso := dev.CreateComputePipeline(sys.io, cb_rs, cb_cs, "cb_oob_pso").Must()
 
     cb_buf := dev.CreateBuffer(&BufferSpec(size: 512, uniform: true, uniform_dynamic: false, storage: false, map_read: false, map_write: false, label: "cb")).Must()
@@ -294,10 +294,10 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
     dev.QueueWriteBuffer(cb_dst, 0, init_dst[..]).Must()
 
     // Bind ONLY first 256 bytes of 512-byte constant buffer.
-    cb_bg := dev.CreateBindGroup([
+    cb_bg := dev.CreateBindGroup(&[
         BindEntrySpec(binding: 0, kind: 0, res_nh: cb_buf, offset: 0, size: 256, stride: 0),
         BindEntrySpec(binding: 1, kind: 2, res_nh: cb_dst, offset: 0, size: 256, stride: 4),
-    ][..]).Must()
+    ]).Must()
 
     dev.FlushPreSubmit(4).Must()
     cb_bars := [
@@ -312,8 +312,8 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
         TestPackHdr(1, 2, 0, 1), u64(1),
         TestPackHdr(16, 5, 0, 256), cb_dst, cb_rb, u64(0), u64(0),
     ]
-    cb_spans := [MakeChunkSpan(cb_words[..])]
-    dev.ReplayAndSubmit(cb_spans[..], cb_bars[..], "".AsBytes(), empty_passes[..], false, 5).Must()
+    cb_spans := [MakeChunkSpan(&cb_words)]
+    dev.ReplayAndSubmit(&cb_spans, &cb_bars, "".AsBytes(), empty_passes[..], false, 5).Must()
     dev.WaitSerial(sys.io, 5).Must()
     cb_out := dev.BufferMappedSlice(cb_rb, 0, 16)
     Assert(ReadU32Le(cb_out, 0) == 0x11223344)
@@ -360,7 +360,7 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
     vs := dev.CreateShader(DecodeTestBlob(&ar, TestTriVsDxilZ)).Must()
     ps := dev.CreateShader(DecodeTestBlob(&ar, TestTriPsDxilZ)).Must()
     var empty_grps: [0][]LayoutEntrySpec = []
-    rs := dev.CreateRootSignature(&PipeLayoutSpec(groups: empty_grps[..], immediates: 0, label: "sc_rs")).Must()
+    rs := dev.CreateRootSignature(&PipeLayoutSpec(groups: &empty_grps, immediates: 0, label: "sc_rs")).Must()
     targets := [ColorTargetSpec(
         dxgi_format: 91,
         blend_enable: false,
@@ -374,14 +374,14 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
         vs_nh: vs,
         has_fs: true,
         fs_nh: ps,
-        attrs: empty_attrs[..],
+        attrs: &empty_attrs,
         topology: 3,
         has_strip_cut: false,
         strip_cut_u32: false,
         cull: 0,
         front_ccw: false,
         depth_clip_disable: false,
-        targets: targets[..],
+        targets: &targets,
         has_depth: false,
         depth_dxgi: 0,
         depth_write: false,
@@ -452,8 +452,8 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
             TestPackHdr(13, 3, 0, 3), u64(1), u64(0),
             TestPackHdr(3, 1, 0, 0),
         ]
-        spans := [MakeChunkSpan(words[..])]
-        dev.ReplayAndSubmit(spans[..], empty_bars[..], "".AsBytes(), passes[..], false, ser).Must()
+        spans := [MakeChunkSpan(&words)]
+        dev.ReplayAndSubmit(&spans, &empty_bars, "".AsBytes(), &passes, false, ser).Must()
         _ = dev.PresentSwapchain(sc, ser).Must()
         ser += 1
     }
@@ -491,8 +491,8 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
     )
     rpasses := [PassReplaySpec(width: 128, height: 96, color_count: 1, colors: rcols, depth: mem.Zeroed[PassDepthSpec]())]
     rwords := [TestPackHdr(2, 1, 0, 0), TestPackHdr(3, 1, 0, 0)]
-    rspans := [MakeChunkSpan(rwords[..])]
-    dev.ReplayAndSubmit(rspans[..], empty_bars[..], "".AsBytes(), rpasses[..], false, ser).Must()
+    rspans := [MakeChunkSpan(&rwords)]
+    dev.ReplayAndSubmit(&rspans, &empty_bars, "".AsBytes(), &rpasses, false, ser).Must()
     _ = dev.PresentSwapchain(sc, ser).Must()
     ser += 1
 
@@ -526,7 +526,7 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
         clear_a: 1.0,
     )
     ok_passes := [PassReplaySpec(width: 64, height: 64, color_count: 1, colors: ok_cols, depth: mem.Zeroed[PassDepthSpec]())]
-    dev.ReplayAndSubmit(rspans[..], empty_bars[..], "".AsBytes(), ok_passes[..], false, ser).Must()
+    dev.ReplayAndSubmit(&rspans, &empty_bars, "".AsBytes(), &ok_passes, false, ser).Must()
     _ = dev.PresentSwapchain(sc, ser).Must()
     ser += 1
     dev.WaitSerial(sys.io, ser - 1).Must()
@@ -536,7 +536,7 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
 
     // RemoveDevice loss test: SimulateDeviceLoss triggers DeviceLostRemoved cleanly.
     dev.SimulateDeviceLoss()
-    _ = dev.ReplayAndSubmit(rspans[..], empty_bars[..], "".AsBytes(), empty_passes[..], false, ser) else {}
+    _ = dev.ReplayAndSubmit(&rspans, &empty_bars, "".AsBytes(), &empty_passes, false, ser) else {}
     var saw_loss := false
     _ = dev.WaitSerial(sys.io, ser) else e {
         match e {
@@ -607,9 +607,9 @@ test "dx planted bug: SkipPassBarrier fails Strict debug layer on swapchain Pres
     )
     passes := [PassReplaySpec(width: 64, height: 64, color_count: 1, colors: cols, depth: mem.Zeroed[PassDepthSpec]())]
     words := [TestPackHdr(2, 1, 0, 0), TestPackHdr(3, 1, 0, 0)]
-    spans := [MakeChunkSpan(words[..])]
+    spans := [MakeChunkSpan(&words)]
     var empty_bars: [0]BarrierSpec = []
-    dev.ReplayAndSubmit(spans[..], empty_bars[..], "".AsBytes(), passes[..], true, 2).Must()
+    dev.ReplayAndSubmit(&spans, &empty_bars, "".AsBytes(), &passes, true, 2).Must()
     // Present expects PRESENT/COMMON state; skipping EndPass barrier leaves RENDER_TARGET -> Strict DebugLayer!
     _ = dev.PresentSwapchain(sc, 2) else {}
     (errors: errs, warnings: warns) := dev.MessageCounts()

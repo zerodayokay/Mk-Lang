@@ -72,7 +72,7 @@ TestEchoDeliver(st: &Mutex[TestEchoSink], conn: &Conn, r: Request) {
     g.Mut().reqs += 1
     g.Unlock()
     var hs: [1]TestField = [TestField(name: "x-ok", value: "1")]
-    conn.Respond(nc, s, 200, hs[..], body.Len() == 0) else {
+    conn.Respond(nc, s, 200, &hs, body.Len() == 0) else {
         conn.Done(s, head, body)
         return
     }
@@ -106,7 +106,7 @@ TestSendRawFrame(io: Io, peer: &net.Conn, kind: u8, flags: u8, stream: u32, payl
     hdr[6] = Trunc[u8](stream >> 16)
     hdr[7] = Trunc[u8](stream >> 8)
     hdr[8] = Trunc[u8](stream)
-    try peer.WriteAll(io, hdr[..])
+    try peer.WriteAll(io, &hdr)
     if len > 0 {
         try peer.WriteAll(io, payload)
     }
@@ -138,11 +138,11 @@ TestReadExact(io: Io, peer: &net.Conn, dst: mut []u8): Error!bool {
 
 TestReadFrame(a: &Alloc, io: Io, peer: &net.Conn): Error!?TestFrame from a {
     var hdr: [9]u8 = [0; 9]
-    ok := try TestReadExact(io, peer, mut hdr[..])
+    ok := try TestReadExact(io, peer, mut hdr)
     if !ok {
         return none
     }
-    h := ParseHeader(hdr[..]).Must()
+    h := ParseHeader(&hdr).Must()
     var p := HeapList[u8].New(a)
     onerr p.Free(a)
     if h.length > 0 {
@@ -160,7 +160,7 @@ TestReadFrame(a: &Alloc, io: Io, peer: &net.Conn): Error!?TestFrame from a {
 
 TestSendClientPreface(io: Io, peer: &net.Conn) {
     var buf: [64]u8 = [0; 64]
-    (mut buf[0..24]).CopyFrom(Preface[..])
+    (mut buf[0..24]).CopyFrom(&Preface)
     s := InitialSettings
     n := WriteSettings(mut buf[24..], &s).Must()
     peer.WriteAll(io, buf[0..24 + n]).Must()
@@ -215,7 +215,7 @@ test "H2 server sends SETTINGS and conn WINDOW_UPDATE and prioritizes PING ACK" 
     a := sys.heap.Alloc()
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 65536).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), &empty).Must()
     sink := Mutex[TestDiscardSink].New(TestDiscardSink(reqs: 0))
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
@@ -231,7 +231,7 @@ test "H2 server sends SETTINGS and conn WINDOW_UPDATE and prioritizes PING ACK" 
         // Complete client preface and send PING + SETTINGS.
         TestSendClientPreface(sys.io, &cli_c)
         var ping_payload: [8]u8 = [1, 2, 3, 4, 5, 6, 7, 8]
-        TestSendRawFrame(sys.io, &cli_c, TypePing, 0, 0, ping_payload[..]).Must()
+        TestSendRawFrame(sys.io, &cli_c, TypePing, 0, 0, &ping_payload).Must()
         var saw_settings_ack := false
         var saw_ping_ack := false
         for !saw_settings_ack || !saw_ping_ack {
@@ -239,7 +239,7 @@ test "H2 server sends SETTINGS and conn WINDOW_UPDATE and prioritizes PING ACK" 
             if f.kind == TypeSettings && (f.flags & 1) == 1 {
                 saw_settings_ack = true
             } else if f.kind == TypePing && (f.flags & 1) == 1 {
-                Assert(core.BytesEqual(f.payload.Items(), 0, ping_payload[..]))
+                Assert(core.BytesEqual(f.payload.Items(), 0, &ping_payload))
                 saw_ping_ack = true
             }
             f.Free(a)
@@ -259,7 +259,7 @@ test "H2 server half closes after a fault GOAWAY and drains pending input" (sys:
         (a: transport, b: peer) := pipe.ConnPair(sys.heap, 8192).Must()
         defer peer.Abandon()
         empty: [0]u8 = []
-        box := Conn.Server(sys.heap, io, transport, TestDefaultLimits(), empty[..]).Must()
+        box := Conn.Server(sys.heap, io, transport, TestDefaultLimits(), &empty).Must()
         defer box.Take(a).Abandon()
         conn := box.Ref()
         start := time.Now(io)
@@ -271,7 +271,7 @@ test "H2 server half closes after a fault GOAWAY and drains pending input" (sys:
             (found, code, last: _) := TestWaitGoaway(a, io, &peer)
             Assert(found && code == FlowControlError)
             var eof: [1]u8 = [0]
-            Assert(peer.Read(io, mut eof[..]).Must() == 0)
+            Assert(peer.Read(io, mut eof).Must() == 0)
             if peer_finishes {
                 peer.WriteAll(io, "pending".AsBytes()).Must()
                 peer.Shutdown(io, net.Shutdown.Write).Must()
@@ -311,7 +311,7 @@ test "H2 server rejects bad preface and non-SETTINGS first frame with PROTOCOL_E
     a := sys.heap.Alloc()
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 65536).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), &empty).Must()
     sink := Mutex[TestDiscardSink].New(TestDiscardSink(reqs: 0))
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
@@ -327,15 +327,15 @@ test "H2 server rejects bad preface and non-SETTINGS first frame with PROTOCOL_E
 
     // Now valid magic followed by PING instead of SETTINGS.
     (a: srv2, b: cli2) := pipe.ConnPair(sys.heap, 65536).Must()
-    srv2_box := Conn.Server(sys.heap, sys.io, srv2, TestDefaultLimits(), empty[..]).Must()
+    srv2_box := Conn.Server(sys.heap, sys.io, srv2, TestDefaultLimits(), &empty).Must()
     sink2 := Mutex[TestDiscardSink].New(TestDiscardSink(reqs: 0))
     scope s2 := sys.io.Scope() {
         s2.CancelAfter(core.DurationOf(5_000_000_000))
         s2.go TestServerTask(sys.io, srv2_box.Ref(), &sink2)
         s2.go TestWriterTask(sys.io, srv2_box.Ref())
-        cli2.WriteAll(sys.io, Preface[..]).Must()
+        cli2.WriteAll(sys.io, &Preface).Must()
         var p8: [8]u8 = [0; 8]
-        TestSendRawFrame(sys.io, &cli2, TypePing, 0, 0, p8[..]).Must()
+        TestSendRawFrame(sys.io, &cli2, TypePing, 0, 0, &p8).Must()
         (found: found2, code: code2, last: _) := TestWaitGoaway(a, sys.io, &cli2)
         Assert(found2 && code2 == ProtocolError)
         cli2.Abandon()
@@ -348,7 +348,7 @@ test "H2 server stops CONTINUATION flood (empty non-final counts as 2)" (sys: &S
     a := sys.heap.Alloc()
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 65536).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), &empty).Must()
     sink := Mutex[TestDiscardSink].New(TestDiscardSink(reqs: 0))
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
@@ -360,7 +360,7 @@ test "H2 server stops CONTINUATION flood (empty non-final counts as 2)" (sys: &S
         TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x01, 1, hb.Items()).Must()
         hb.Free(a)
         for _ in 0..17 {
-            TestSendRawFrame(sys.io, &cli_c, TypeContinuation, 0x00, 1, empty[..]) else {
+            TestSendRawFrame(sys.io, &cli_c, TypeContinuation, 0x00, 1, &empty) else {
                 break
             }
         }
@@ -378,7 +378,7 @@ test "H2 server stops PING flood, SETTINGS flood, and rapid-reset flood" (sys: &
 
     // 1. PING flood
     (a: s1, b: c1) := pipe.ConnPair(sys.heap, 65536).Must()
-    b1 := Conn.Server(sys.heap, sys.io, s1, TestDefaultLimits(), empty[..]).Must()
+    b1 := Conn.Server(sys.heap, sys.io, s1, TestDefaultLimits(), &empty).Must()
     k1 := Mutex[TestDiscardSink].New(TestDiscardSink(reqs: 0))
     scope sc1 := sys.io.Scope() {
         sc1.CancelAfter(core.DurationOf(5_000_000_000))
@@ -387,7 +387,7 @@ test "H2 server stops PING flood, SETTINGS flood, and rapid-reset flood" (sys: &
         TestSendClientPreface(sys.io, &c1)
         var p8: [8]u8 = [0; 8]
         for _ in 0..(ControlBudget + 10) {
-            TestSendRawFrame(sys.io, &c1, TypePing, 0, 0, p8[..]) else {
+            TestSendRawFrame(sys.io, &c1, TypePing, 0, 0, &p8) else {
                 break
             }
         }
@@ -400,7 +400,7 @@ test "H2 server stops PING flood, SETTINGS flood, and rapid-reset flood" (sys: &
 
     // 2. SETTINGS flood
     (a: s2, b: c2) := pipe.ConnPair(sys.heap, 65536).Must()
-    b2 := Conn.Server(sys.heap, sys.io, s2, TestDefaultLimits(), empty[..]).Must()
+    b2 := Conn.Server(sys.heap, sys.io, s2, TestDefaultLimits(), &empty).Must()
     k2 := Mutex[TestDiscardSink].New(TestDiscardSink(reqs: 0))
     scope sc2 := sys.io.Scope() {
         sc2.CancelAfter(core.DurationOf(5_000_000_000))
@@ -408,7 +408,7 @@ test "H2 server stops PING flood, SETTINGS flood, and rapid-reset flood" (sys: &
         sc2.go TestWriterTask(sys.io, b2.Ref())
         TestSendClientPreface(sys.io, &c2)
         for _ in 0..(ControlBudget + 10) {
-            TestSendRawFrame(sys.io, &c2, TypeSettings, 0, 0, empty[..]) else {
+            TestSendRawFrame(sys.io, &c2, TypeSettings, 0, 0, &empty) else {
                 break
             }
         }
@@ -421,7 +421,7 @@ test "H2 server stops PING flood, SETTINGS flood, and rapid-reset flood" (sys: &
 
     // 3. Rapid reset flood + MadeYouReset (WINDOW_UPDATE(0) flood on open/closed streams)
     (a: s3, b: c3) := pipe.ConnPair(sys.heap, 65536).Must()
-    b3 := Conn.Server(sys.heap, sys.io, s3, TestDefaultLimits(), empty[..]).Must()
+    b3 := Conn.Server(sys.heap, sys.io, s3, TestDefaultLimits(), &empty).Must()
     k3 := Mutex[TestDiscardSink].New(TestDiscardSink(reqs: 0))
     scope sc3 := sys.io.Scope() {
         sc3.CancelAfter(core.DurationOf(5_000_000_000))
@@ -435,7 +435,7 @@ test "H2 server stops PING flood, SETTINGS flood, and rapid-reset flood" (sys: &
                 break
             }
             var r4: [4]u8 = [0; 4]
-            TestSendRawFrame(sys.io, &c3, TypeRstStream, 0, sid, r4[..]) else {
+            TestSendRawFrame(sys.io, &c3, TypeRstStream, 0, sid, &r4) else {
                 break
             }
         }
@@ -454,7 +454,7 @@ test "H2 server closes idle connection with GOAWAY(NO_ERROR) after idle_limit" (
     lim.idle_limit = core.DurationOf(40_000_000)
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 65536).Must()
     var empty: [0]u8 = []
-    srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, empty[..]).Must()
+    srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, &empty).Must()
     sink := Mutex[TestDiscardSink].New(TestDiscardSink(reqs: 0))
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))

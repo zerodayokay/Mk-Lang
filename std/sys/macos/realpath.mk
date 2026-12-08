@@ -23,12 +23,12 @@ export RealPath(p: []u8, out: mut []u8): OsResult {
         return FailWith(core.SysErr.NotFound)
     }
     var c: [MacPathMax]u8 = [0; MacPathMax]
-    if !FsCBytes(p, mut c[..]) {
+    if !FsCBytes(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
     var resolved: [MacPathMax]u8 = [0; MacPathMax]
     unsafe "libSystem; c is NUL-terminated and resolved holds PATH_MAX bytes" {
-        r := lc.RealPathAt(raw.Data(c[..]), raw.DataMut(mut resolved[..]))
+        r := lc.RealPathAt(raw.Data(&c), raw.DataMut(mut resolved))
         if raw.IsNull(r) {
             return FsFailCall(Errno())
         }

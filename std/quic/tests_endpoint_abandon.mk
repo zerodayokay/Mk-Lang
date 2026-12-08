@@ -129,9 +129,9 @@ QaLive(c: &QaFail): int {
 // bytes of tag.
 QaInitial(tag: u8, out: mut []u8, now: time.Instant) {
     var b: [8]u8 = [tag; 8]
-    odcid := CidFromSlice(b[..])
+    odcid := CidFromSlice(&b)
     b[0] = 0xc0
-    scid := CidFromSlice(b[..])
+    scid := CidFromSlice(&b)
     var k := KeyRing.New(&odcid, true)
     _ = SealLongTest(mut k, Space.Initial, &odcid, &scid, 0, b"\x06\x00\x04test", out, now, time.Millis(10)).Must()
     k.Wipe()
@@ -139,8 +139,8 @@ QaInitial(tag: u8, out: mut []u8, now: time.Instant) {
 
 QaDispatchInitial(ep: &Endpoint, io: Io, tag: u8, port: u16) {
     var d: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    QaInitial(tag, mut d[..], time.Now(io))
-    DispatchWithEp(&ep.core, io, d[..], TestV4(127, 0, 0, 1, port))
+    QaInitial(tag, mut d, time.Now(io))
+    DispatchWithEp(&ep.core, io, &d, TestV4(127, 0, 0, 1, port))
 }
 
 // QaCounts reads half_open and the accept queue's length.
@@ -216,7 +216,7 @@ QaExpiryRun(h: &Heap, c: &QaFail, io: Io, scfg: &Config, k: int, mode: int): net
     var fails := 0
     if mode == 0 {
         var short: [32]u8 = [0x40; 32]
-        DispatchWithEp(&ep.core, io, short[..], TestV4(127, 0, 0, 1, 43009))
+        DispatchWithEp(&ep.core, io, &short, TestV4(127, 0, 0, 1, 43009))
         fails = QaFails(c)
         QaArm(c, -1)
         n := QaCounts(&ep, io)
@@ -264,7 +264,7 @@ QaSweep(sys: &System, seed: u64, mode: int, oom: bool) {
     key := crypto.ParsePrivateKey(blocks[0].der).Must()
     ids: [1]tls.Identity = [tls.Identity(chain: certs[..], key: &key)]
     var tls_srv := tls.DefaultConfig
-    tls_srv.identities = ids[..]
+    tls_srv.identities = &ids
     tls_srv.handshake = time.Millis(150)
     var scfg := DefaultConfig
     scfg.tls = some(&tls_srv)

@@ -249,7 +249,7 @@ WriteEscape(w: mut Writer, c: u8): WriteError!void {
         try w.Str("\\t")
     } else {
         var u: [6]u8 = [0x5C, 0x75, 0x30, 0x30, HexDigit(c >> 4), HexDigit(c & 0xF)]
-        try w.Bytes(u[..])
+        try w.Bytes(&u)
     }
 }
 

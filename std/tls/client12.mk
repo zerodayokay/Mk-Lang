@@ -82,7 +82,7 @@ Offers12(m: &Hello): bool {
 WithSuites12(a: &Arena, suites: []u16): OutOfMemory![]u16 from a {
     out := try a.Slice[u16](suites.Len() + ClientSuites12.Len())
     (mut out[0..suites.Len()]).CopyFrom(suites)
-    (mut out[suites.Len()..]).CopyFrom(ClientSuites12[..])
+    (mut out[suites.Len()..]).CopyFrom(&ClientSuites12)
     return out[..]
 }
 
@@ -145,7 +145,7 @@ CheckServerHello12(alert: mut u8, sh: &ServerHello, m: &Hello, chosen: mut Chose
     if !offered {
         try Bad(alert, AlertIllegalParameter)
     }
-    if crypto.Equal(sh.random[24..31], Downgrade[..]) && sh.random[31] <= 1 {
+    if crypto.Equal(sh.random[24..31], &Downgrade) && sh.random[31] <= 1 {
         try Bad(alert, AlertIllegalParameter)
     }
     var ems := false
@@ -216,25 +216,25 @@ Prf12(h: crypto.HashKind, secret: []u8, label: str, seed: []u8, out: mut []u8) {
     (mut buf[48..48 + ll]).CopyFrom(label.AsBytes())
     (mut buf[48 + ll..48 + ls]).CopyFrom(seed)
     var a: [48]u8 = [0; 48]
-    Mac(h, secret, buf[48..48 + ls], mut a[..])
+    Mac(h, secret, buf[48..48 + ls], mut a)
     var block: [48]u8 = [0; 48]
     var next: [48]u8 = [0; 48]
     var i := 0
     for i < out.Len() {
         (mut buf[48 - hl..48]).CopyFrom(a[0..hl])
-        Mac(h, secret, buf[48 - hl..48 + ls], mut block[..])
+        Mac(h, secret, buf[48 - hl..48 + ls], mut block)
         k := if out.Len() - i < hl { out.Len() - i } else { hl }
         (mut out[i..i + k]).CopyFrom(block[0..k])
         i += k
         if i < out.Len() {
-            Mac(h, secret, a[0..hl], mut next[..])
-            (mut a[..]).CopyFrom(next[..])
+            Mac(h, secret, a[0..hl], mut next)
+            (mut a[..]).CopyFrom(&next)
         }
     }
-    crypto.Wipe(mut buf[..])
-    crypto.Wipe(mut a[..])
-    crypto.Wipe(mut block[..])
-    crypto.Wipe(mut next[..])
+    crypto.Wipe(mut buf)
+    crypto.Wipe(mut a)
+    crypto.Wipe(mut block)
+    crypto.Wipe(mut next)
 }
 
 // Keys12 holds a TLS 1.2 handshake's secrets: the pre-master secret, the
@@ -247,9 +247,9 @@ struct Keys12 {
 
 // Keys12.Wipe clears every secret.
 Keys12.Wipe(mut self) {
-    crypto.Wipe(mut self.pre[..])
-    crypto.Wipe(mut self.master[..])
-    crypto.Wipe(mut self.block[..])
+    crypto.Wipe(mut self.pre)
+    crypto.Wipe(mut self.master)
+    crypto.Wipe(mut self.block)
 }
 
 // VerifySignature12 checks the ServerKeyExchange's signature over content
@@ -279,7 +279,7 @@ VerifySignature12(alert: mut u8, key: &crypto.PublicKey, ecdsa: bool, scheme: u1
                 try Bad(alert, AlertIllegalParameter)
             }
             h := if scheme == SchemeEcdsaP256 { crypto.HashKind.Sha256 } else { crypto.HashKind.Sha384 }
-            n := Digest(h, content, mut d[..])
+            n := Digest(h, content, mut d)
             crypto.EcdsaVerify(*point, *curve, d[0..n], crypto.SigFormat.Der, sig)
         }
         .Rsa(key: rsa) {
@@ -297,7 +297,7 @@ VerifySignature12(alert: mut u8, key: &crypto.PublicKey, ecdsa: bool, scheme: u1
                 try Bad(alert, AlertIllegalParameter)
                 crypto.HashKind.Sha256
             }
-            n := Digest(h, content, mut d[..])
+            n := Digest(h, content, mut d)
             if pss {
                 crypto.RsaVerifyPss(rsa, h, d[0..n], sig)
             } else {
@@ -352,7 +352,7 @@ Hs.Next12(mut self, rd: mut ReadHalf, conn: &net.Conn, io: Io): Error!(ty: u8, n
         if rd.aead.on {
             var head: [5]u8 = [0; 5]
             (mut head[..]).CopyFrom(rd.buf[at..at + 5])
-            k = try rd.aead.Open12(head[..], rd.buf[at + 5..at + 5 + n], mut rd.plain[..], mut self.alert)
+            k = try rd.aead.Open12(&head, rd.buf[at + 5..at + 5 + n], mut rd.plain, mut self.alert)
         } else {
             (mut rd.plain[0..n]).CopyFrom(rd.buf[at + 5..at + 5 + n])
         }
@@ -454,8 +454,8 @@ ClientFlights12(h: &Heap, a: &Arena, io: Io, conn: &net.Conn, c: &Config, hs: mu
         try Bad(mut hs.alert, AlertIllegalParameter)
     }
     var content: [140]u8 = [0; 140]
-    (mut content[0..32]).CopyFrom(m.random[..])
-    (mut content[32..64]).CopyFrom(server_random[..])
+    (mut content[0..32]).CopyFrom(&m.random)
+    (mut content[32..64]).CopyFrom(&server_random)
     pl := ske.params.Len()
     (mut content[64..64 + pl]).CopyFrom(ske.params)
     try VerifySignature12(mut hs.alert, &leaf_key, s.ecdsa, ske.scheme, ske.signature, content[0..64 + pl])
@@ -493,7 +493,7 @@ ClientFlights12(h: &Heap, a: &Arena, io: Io, conn: &net.Conn, c: &Config, hs: mu
     defer shares.Wipe()
     var mine_len := 32
     if x25519 {
-        try crypto.Random(io, mut shares.x25519[..])
+        try crypto.Random(io, mut shares.x25519)
         shares.x25519_pub = crypto.X25519(&shares.x25519, &X25519Base)
     } else {
         sec := crypto.EcSecret.Generate(io, crypto.Curve.P256) else e {
@@ -508,15 +508,15 @@ ClientFlights12(h: &Heap, a: &Arena, io: Io, conn: &net.Conn, c: &Config, hs: mu
             }
         }
         // A P-256 secret's public point fits 65 bytes: Public cannot fail.
-        _ = sec.Public(mut shares.p256_pub[..]).Must()
+        _ = sec.Public(mut shares.p256_pub).Must()
         shares.p256 = some(sec)
         mine_len = 65
     }
-    try SharedSecret(mut hs.alert, &shares, group, peer[0..peer_len], mut keys.pre[..])
+    try SharedSecret(mut hs.alert, &shares, group, peer[0..peer_len], mut keys.pre)
     // The client's flight: an empty Certificate when one was requested,
     // and ClientKeyExchange (RFC 8422 5.7).
     var flight: [96]u8 = [0; 96]
-    var fw := Out.New(mut flight[..])
+    var fw := Out.New(mut flight)
     if requested {
         WriteCertificate12(mut fw, b"")
     }
@@ -531,27 +531,27 @@ ClientFlights12(h: &Heap, a: &Arena, io: Io, conn: &net.Conn, c: &Config, hs: mu
     // through ClientKeyExchange (RFC 7627 4), then the key block (RFC 5246
     // 6.3): client key, server key, client IV, server IV.
     var th: [48]u8 = [0; 48]
-    hs.transcript.Sum(kind, mut th[..])
-    Prf12(kind, keys.pre[..], "extended master secret", th[0..hl], mut keys.master[..])
-    crypto.Wipe(mut keys.pre[..])
+    hs.transcript.Sum(kind, mut th)
+    Prf12(kind, &keys.pre, "extended master secret", th[0..hl], mut keys.master)
+    crypto.Wipe(mut keys.pre)
     var seed: [64]u8 = [0; 64]
-    (mut seed[0..32]).CopyFrom(server_random[..])
-    (mut seed[32..64]).CopyFrom(m.random[..])
+    (mut seed[0..32]).CopyFrom(&server_random)
+    (mut seed[32..64]).CopyFrom(&m.random)
     kl := SuiteKeyLen(s.aead)
     il := 12 - Explicit12(s.aead)
-    Prf12(kind, keys.master[..], "key expansion", seed[..], mut keys.block[0..2 * (kl + il)])
+    Prf12(kind, &keys.master, "key expansion", &seed, mut keys.block[0..2 * (kl + il)])
     // ChangeCipherSpec, then the client's Finished under its new keys
     // (RFC 5246 7.4.9: 12 bytes of PRF(master, "client finished",
     // Hash(handshake messages))).
-    try wr.Send(conn, io, TypeChangeCipherSpec, Ccs[..])
+    try wr.Send(conn, io, TypeChangeCipherSpec, &Ccs)
     wr.aead.Wipe()
     wr.aead = Aead.New12(s.aead, keys.block[0..kl], keys.block[2 * kl..2 * kl + il])
-    hs.transcript.Sum(kind, mut th[..])
+    hs.transcript.Sum(kind, mut th)
     var fin: [12]u8 = [0; 12]
-    Prf12(kind, keys.master[..], "client finished", th[0..hl], mut fin[..])
+    Prf12(kind, &keys.master, "client finished", th[0..hl], mut fin)
     var fm: [16]u8 = [0; 16]
-    var fw2 := Out.New(mut fm[..])
-    WriteFinished(mut fw2, fin[..])
+    var fw2 := Out.New(mut fm)
+    WriteFinished(mut fw2, &fin)
     hs.transcript.Add(fw2.b[0..fw2.at])
     try wr.Send(conn, io, TypeHandshake, fw2.b[0..fw2.at])
     // The server's ChangeCipherSpec and Finished, over the transcript
@@ -559,12 +559,12 @@ ClientFlights12(h: &Heap, a: &Arena, io: Io, conn: &net.Conn, c: &Config, hs: mu
     try hs.Ccs12(rd, conn, io)
     rd.aead.Wipe()
     rd.aead = Aead.New12(s.aead, keys.block[kl..2 * kl], keys.block[2 * kl + il..2 * kl + 2 * il])
-    hs.transcript.Sum(kind, mut th[..])
+    hs.transcript.Sum(kind, mut th)
     var want: [12]u8 = [0; 12]
-    Prf12(kind, keys.master[..], "server finished", th[0..hl], mut want[..])
+    Prf12(kind, &keys.master, "server finished", th[0..hl], mut want)
     n4 := try hs.Expect12(rd, conn, io, HsFinished)
     got := try ParseFinished(hs.buf[4..n4], 12)
-    if !crypto.Equal(got, want[..]) {
+    if !crypto.Equal(got, &want) {
         try Bad(mut hs.alert, AlertDecryptError)
     }
     hs.Drop(n4)

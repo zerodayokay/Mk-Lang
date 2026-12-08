@@ -109,10 +109,10 @@ export LinuxInstallSeccomp(prog_bytes: []u8, flags: u32): i64 {
         return -22
     }
     var fprog: [16]u8 = [0; 16]
-    WriteU16LE(mut fprog[..], 0, Trunc[u16](count))
+    WriteU16LE(mut fprog, 0, Trunc[u16](count))
     unsafe "prog_bytes remains live across the synchronous seccomp syscall" {
-        WriteU64LE(mut fprog[..], 8, Trunc[u64](raw.Addr(raw.Data(prog_bytes))))
-        return Syscall6(NrSeccomp(), 1, i64(flags), Cast[i64](raw.Addr(raw.Data(fprog[..]))), 0, 0, 0)
+        WriteU64LE(mut fprog, 8, Trunc[u64](raw.Addr(raw.Data(prog_bytes))))
+        return Syscall6(NrSeccomp(), 1, i64(flags), Cast[i64](raw.Addr(raw.Data(&fprog))), 0, 0, 0)
     }
 }
 
@@ -149,20 +149,20 @@ export LinuxLandlockAddPathRule(a: &Arena, ruleset_fd: i32, path: str, access_fs
     defer { _ = Syscall6(NrClose(), fd, 0, 0, 0, 0, 0) }
 
     var attr: [12]u8 = [0; 12]
-    WriteU64LE(mut attr[..], 0, access_fs)
-    WriteU32LE(mut attr[..], 8, Trunc[u32](fd))
+    WriteU64LE(mut attr, 0, access_fs)
+    WriteU32LE(mut attr, 8, Trunc[u32](fd))
     unsafe "attr holds packed landlock_path_beneath_attr live across landlock_add_rule" {
-        return Syscall6(445, i64(ruleset_fd), 1, Cast[i64](raw.Addr(raw.Data(attr[..]))), 0, 0, 0)
+        return Syscall6(445, i64(ruleset_fd), 1, Cast[i64](raw.Addr(raw.Data(&attr))), 0, 0, 0)
     }
 }
 
 /// LinuxLandlockAddNetRule attaches a LANDLOCK_RULE_NET_PORT rule for port.
 export LinuxLandlockAddNetRule(ruleset_fd: i32, access_net: u64, port: u64): i64 {
     var attr: [16]u8 = [0; 16]
-    WriteU64LE(mut attr[..], 0, access_net)
-    WriteU64LE(mut attr[..], 8, port)
+    WriteU64LE(mut attr, 0, access_net)
+    WriteU64LE(mut attr, 8, port)
     unsafe "attr holds landlock_net_port_attr live across landlock_add_rule" {
-        return Syscall6(445, i64(ruleset_fd), 2, Cast[i64](raw.Addr(raw.Data(attr[..]))), 0, 0, 0)
+        return Syscall6(445, i64(ruleset_fd), 2, Cast[i64](raw.Addr(raw.Data(&attr))), 0, 0, 0)
     }
 }
 

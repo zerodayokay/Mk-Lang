@@ -46,7 +46,7 @@ const AltLeave: str = "\x1b[?1049l"
 TermSet(h: uint, t: &[9]u64): bool {
     for {
         unsafe "ioctl reads the 72-byte termios in t" {
-            if ioctl(Trunc[i32](h), TermTiocseta, raw.PtrCast[u64, u8](raw.Data(t[..]))) == 0 {
+            if ioctl(Trunc[i32](h), TermTiocseta, raw.PtrCast[u64, u8](raw.Data(t))) == 0 {
                 return true
             }
         }
@@ -59,7 +59,7 @@ TermSet(h: uint, t: &[9]u64): bool {
 // TermGet is TIOCGETA of h into t; true when it was read.
 TermGet(h: uint, t: mut [9]u64): bool {
     unsafe "ioctl writes the 72-byte termios into t" {
-        return ioctl(Trunc[i32](h), TermTiocgeta, raw.PtrCast[u64, u8](raw.DataMut(mut t[..]))) == 0
+        return ioctl(Trunc[i32](h), TermTiocgeta, raw.PtrCast[u64, u8](raw.DataMut(t))) == 0
     }
 }
 
@@ -77,7 +77,7 @@ export TermRestoreMode(kind: u32, h: uint, out: uint, mode: []u8, alt: bool) {
         if TermGet(h, mut t) {
             n := if mode.Len() < TermiosBytes { mode.Len() } else { TermiosBytes }
             unsafe "t holds TermiosBytes bytes and n is at most that" {
-                q := raw.PtrCast[u64, u8](raw.DataMut(mut t[..]))
+                q := raw.PtrCast[u64, u8](raw.DataMut(mut t))
                 for i in 0..n {
                     raw.Write(raw.Offset(q, i), mode[i])
                 }
@@ -160,7 +160,7 @@ TermMakeRaw(t: mut [9]u64): bool {
 TermForeground(h: uint): bool {
     var pg: [2]i32 = [0; 2]
     unsafe "ioctl writes one pid_t into pg; getpgrp passes no memory" {
-        if ioctl(Trunc[i32](h), TermTiocgpgrp, raw.PtrCast[i32, u8](raw.DataMut(mut pg[..]))) != 0 {
+        if ioctl(Trunc[i32](h), TermTiocgpgrp, raw.PtrCast[i32, u8](raw.DataMut(mut pg))) != 0 {
             return false
         }
         own := getpgrp()

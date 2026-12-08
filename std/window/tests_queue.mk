@@ -45,7 +45,7 @@ test "SetterState coalesces dirty flags and truncates long titles safely" (sys: 
         long[i * 2] = 0xC3
         long[i * 2 + 1] = 0xA9
     }
-    long_str := str.From(long[..]) else { Panic("utf8") }
+    long_str := str.From(&long) else { Panic("utf8") }
     st.SetTitle(long_str)
     snap3 := st.Take()
     Assert(int(snap3.title_len) == 254)

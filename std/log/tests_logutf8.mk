@@ -127,7 +127,7 @@ impl Format for SwallowBad {
     Format(&self, w: mut Writer): WriteError!void {
         try w.Str("a")
         bad: [2]u8 = [0xFF, 0xFE]
-        w.Bytes(bad[..]) else {}
+        w.Bytes(&bad) else {}
         try w.Str("b")
     }
 }
@@ -141,8 +141,8 @@ impl Format for SplitChar {
     Format(&self, w: mut Writer): WriteError!void {
         b1: [1]u8 = [0xCE]
         b2: [1]u8 = [0xBB]
-        try w.Bytes(b1[..])
-        try w.Bytes(b2[..])
+        try w.Bytes(&b1)
+        try w.Bytes(&b2)
     }
 }
 
@@ -175,7 +175,7 @@ struct LoneLead {
 impl Format for LoneLead {
     Format(&self, w: mut Writer): WriteError!void {
         b: [1]u8 = [0xE2]
-        try w.Bytes(b[..])
+        try w.Bytes(&b)
     }
 }
 
@@ -191,11 +191,11 @@ test "Incomplete and LeadLen judge the end of a run as UTF-8 does" (sys: &System
     Assert(Incomplete(face) == 0)
     // continuation bytes with no lead within three, and ASCII, are handed on
     cont: [4]u8 = [0x80, 0x80, 0x80, 0x80]
-    Assert(Incomplete(cont[..]) == 0)
+    Assert(Incomplete(&cont) == 0)
     Assert(Incomplete("abc".AsBytes()) == 0)
     // an invalid lead needs nothing more
     bad: [2]u8 = [0x61, 0xFF]
-    Assert(Incomplete(bad[..]) == 0)
+    Assert(Incomplete(&bad) == 0)
     Assert(LeadLen(0x41) == 1 && LeadLen(0xC1) == 1 && LeadLen(0xC2) == 2 && LeadLen(0xDF) == 2)
     Assert(LeadLen(0xE0) == 3 && LeadLen(0xEF) == 3 && LeadLen(0xF0) == 4 && LeadLen(0xF4) == 4 && LeadLen(0xF5) == 1)
 }

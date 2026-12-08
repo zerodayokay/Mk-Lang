@@ -62,7 +62,7 @@ test "RFC 9000 7.4: a malformed or truncated transport parameter is TRANSPORT_PA
     var long_cid: [23]u8 = [0; 23]
     long_cid[0] = 0x0f
     long_cid[1] = 21
-    AssertParamsErr(long_cid[..], false)
+    AssertParamsErr(&long_cid, false)
 }
 
 test "RFC 9000 7.4: the encoder writes each transport parameter once" (sys: &System) {
@@ -81,7 +81,7 @@ test "RFC 9000 7.4: the encoder writes each transport parameter once" (sys: &Sys
     p.initial_max_streams_uni = 3
 
     var out: [256]u8 = [0; 256]
-    n := EncodeParams(mut out[..], &p)
+    n := EncodeParams(mut out, &p)
     Assert(n > 0)
     // DecodeParams rejects any duplicate parameter, so decoding proves uniqueness.
     dec := DecodeParams(out[0..n], false).Must()
@@ -100,7 +100,7 @@ test "RFC 9000 7.4: a duplicated transport parameter is TRANSPORT_PARAMETER_ERRO
 test "RFC 9000 7.4.2: unknown and reserved transport parameters are ignored" (sys: &System) {
     // Unknown id 0x40 0x2a (len 2) + GREASE id 31*1+27 = 58 = 0x3a (len 0) + max_idle_timeout 0x01 = 50.
     buf: [10]u8 = [0x40, 0x2a, 0x02, 0xde, 0xad, 0x3a, 0x00, 0x01, 0x01, 0x32]
-    p := DecodeParams(buf[..], false).Must()
+    p := DecodeParams(&buf, false).Must()
     Assert(p.max_idle_timeout == 50)
 }
 
@@ -139,7 +139,7 @@ test "RFC 9000 18.2: active_connection_id_limit below 2 is TRANSPORT_PARAMETER_E
 test "RFC 9000 18.2: we send max_udp_payload_size 1472, ack_delay_exponent 3, max_ack_delay 25 and active_connection_id_limit 4" (sys: &System) {
     p := DefaultParams(true)
     var out: [128]u8 = [0; 128]
-    n := EncodeParams(mut out[..], &p)
+    n := EncodeParams(mut out, &p)
     Assert(n > 0)
     dec := DecodeParams(out[0..n], true).Must()
     Assert(dec.max_udp_payload_size == 1472)
@@ -152,17 +152,17 @@ test "RFC 9000 18.2: stateless_reset_token of a length other than 16 is TRANSPOR
     var b15: [17]u8 = [0; 17]
     b15[0] = 0x02
     b15[1] = 15
-    AssertParamsErr(b15[..], false)
+    AssertParamsErr(&b15, false)
 
     var b17: [19]u8 = [0; 19]
     b17[0] = 0x02
     b17[1] = 17
-    AssertParamsErr(b17[..], false)
+    AssertParamsErr(&b17, false)
 
     var b16: [18]u8 = [0; 18]
     b16[0] = 0x02
     b16[1] = 16
-    p := DecodeParams(b16[..], false).Must()
+    p := DecodeParams(&b16, false).Must()
     _ = p.stateless_reset_token.Must()
 }
 
@@ -179,14 +179,14 @@ test "RFC 9000 18.2: preferred_address with a zero-length or over-long connectio
     z[0] = 0x0d
     z[1] = 41
     z[2 + 24] = 0
-    AssertParamsErr(z[..], false)
+    AssertParamsErr(&z, false)
 
     // cid_len = 21 -> total val len = 62.
     var o: [64]u8 = [0; 64]
     o[0] = 0x0d
     o[1] = 62
     o[2 + 24] = 21
-    AssertParamsErr(o[..], false)
+    AssertParamsErr(&o, false)
 
     // cid_len = 8 -> total val len = 49 succeeds.
     var g: [51]u8 = [0; 51]
@@ -194,7 +194,7 @@ test "RFC 9000 18.2: preferred_address with a zero-length or over-long connectio
     g[1] = 49
     g[2 + 24] = 8
     g[2 + 25] = 0xab
-    p := DecodeParams(g[..], false).Must()
+    p := DecodeParams(&g, false).Must()
     pa := p.preferred_address.Must()
     Assert(pa.cid.n == 8 && pa.cid.b[0] == 0xab)
 }
@@ -206,13 +206,13 @@ test "RFC 9000 18.2: a server-only transport parameter from a client is TRANSPOR
     var srt: [18]u8 = [0; 18]
     srt[0] = 0x02
     srt[1] = 16
-    AssertParamsErr(srt[..], true)
+    AssertParamsErr(&srt, true)
     // 0x0d preferred_address
     var pa: [51]u8 = [0; 51]
     pa[0] = 0x0d
     pa[1] = 49
     pa[2 + 24] = 8
-    AssertParamsErr(pa[..], true)
+    AssertParamsErr(&pa, true)
     // 0x10 retry_source_connection_id
     AssertParamsErr(b"\x10\x04\x01\x02\x03\x04", true)
 }
@@ -228,7 +228,7 @@ test "RFC 9000 18.2: the client encoder writes no server-only transport paramete
         ipv6_port: 443, cid: CidFromSlice(b"\x01\x02"), reset_token: tok))
 
     var out: [256]u8 = [0; 256]
-    n := EncodeParams(mut out[..], &p)
+    n := EncodeParams(mut out, &p)
     Assert(n > 0)
     // Decoding with from_client=true must succeed and none of the server-only fields may be present.
     dec := DecodeParams(out[0..n], true).Must()

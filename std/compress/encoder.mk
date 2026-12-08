@@ -252,11 +252,11 @@ WriteFraming(s: &EncState, w: mut Writer): WriteError!void {
         .Raw {}
         .Gzip {
             var h: [10]u8 = [0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 0xFF]
-            try w.Bytes(h[..])
+            try w.Bytes(&h)
         }
         .Zlib {
             var h: [2]u8 = [0x78, ZlibFlg(s.level)]
-            try w.Bytes(h[..])
+            try w.Bytes(&h)
         }
     }
 }

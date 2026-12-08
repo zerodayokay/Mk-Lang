@@ -143,17 +143,17 @@ export EncodePng(a: &Arena, img: Image): Error![]u8 from a {
         out[i] = PngSig[i]
     }
     var ihdr: [13]u8 = [0; 13]
-    PutBe32(mut ihdr[..], 0, Trunc[u32](img.width))
-    PutBe32(mut ihdr[..], 4, Trunc[u32](img.height))
+    PutBe32(mut ihdr, 0, Trunc[u32](img.width))
+    PutBe32(mut ihdr, 4, Trunc[u32](img.height))
     ihdr[8] = 8
     ihdr[9] = ctype
     ihdr[10] = 0
     ihdr[11] = 0
     ihdr[12] = 0
     var pos := 8
-    pos = WriteChunk(out, pos, 0x49484452, ihdr[..])
+    pos = WriteChunk(out, pos, 0x49484452, &ihdr)
     pos = WriteChunk(out, pos, 0x49444154, z)
     var empty: [0]u8 = []
-    pos = WriteChunk(out, pos, 0x49454E44, empty[..])
+    pos = WriteChunk(out, pos, 0x49454E44, &empty)
     return out[0..pos]
 }

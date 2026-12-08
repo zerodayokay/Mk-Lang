@@ -117,9 +117,9 @@ ScBits(b: []u8, off: int, n: int): i64 {
 ScReduce64(h: &[64]u8): [32]u8 {
     var s: [24]i64 = [0; 24]
     for i in 0..23 {
-        s[i] = ScBits(h[..], 21 * i, 21)
+        s[i] = ScBits(h, 21 * i, 21)
     }
-    s[23] = ScBits(h[..], 483, 29)
+    s[23] = ScBits(h, 483, 29)
     return ScReduceLimbs(mut s)
 }
 
@@ -128,9 +128,9 @@ ScReduce64(h: &[64]u8): [32]u8 {
 ScLimbs32(b: &[32]u8): [12]i64 {
     var a: [12]i64 = [0; 12]
     for i in 0..11 {
-        a[i] = ScBits(b[..], 21 * i, 21)
+        a[i] = ScBits(b, 21 * i, 21)
     }
-    a[11] = ScBits(b[..], 231, 25)
+    a[11] = ScBits(b, 231, 25)
     return a
 }
 
@@ -143,7 +143,7 @@ ScMulAdd(a: &[32]u8, b: &[32]u8, c: &[32]u8): [32]u8 {
     y := ScLimbs32(b)
     z := ScLimbs32(c)
     var s: [24]i64 = [0; 24]
-    (mut s[0..12]).CopyFrom(z[..])
+    (mut s[0..12]).CopyFrom(&z)
     for i in 0..12 {
         for j in 0..12 {
             s[i + j] = s[i + j] +% x[i] *% y[j]

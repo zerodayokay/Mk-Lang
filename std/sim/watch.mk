@@ -101,7 +101,7 @@ WatchEmit(w: mut World, kind: u32, p: []u8) {
         if !sw.alive {
             continue
         }
-        n := WatchRelPath(sw.root.View(), sw.is_file, sw.recursive, p, mut rel[..])
+        n := WatchRelPath(sw.root.View(), sw.is_file, sw.recursive, p, mut rel)
         if n < 0 {
             continue
         }
@@ -177,7 +177,7 @@ CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
     }
     w := WorldOf(&e)
     var buf: [4096]u8 = [0; 4096]
-    pl := CleanPath(s, mut buf[..])
+    pl := CleanPath(s, mut buf)
     if pl < 0 {
         Leave(&e)
         return Fail(core.SysErr.InvalidPath)

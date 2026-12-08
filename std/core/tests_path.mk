@@ -13,7 +13,7 @@ PathText(p: &Path): str from p {
 
 test "Path.New copies, and AsBytes and Str read the bytes back" (sys: &System) {
     var src: [3]u8 = [97, 47, 98]
-    p := Path.New(sys.arena, src[..]) else {
+    p := Path.New(sys.arena, &src) else {
         Assert(false)
         return
     }
@@ -21,7 +21,7 @@ test "Path.New copies, and AsBytes and Str read the bytes back" (sys: &System) {
     Assert(PathText(&p) == "a/b")
     Assert(p.AsBytes().Len() == 3)
     var bad: [2]u8 = [0xFF, 97]
-    q := Path.New(sys.arena, bad[..]) else {
+    q := Path.New(sys.arena, &bad) else {
         Assert(false)
         return
     }
@@ -137,7 +137,7 @@ test "Path.Format replaces each maximal ill-formed subpart" (sys: &System) {
     // a, F0 9F 98 (a truncated 4-byte sequence: one subpart), b, FF, C0 80
     // (two bytes, each its own subpart), ED A0 80 (a surrogate: three).
     var raw: [11]u8 = [97, 0xF0, 0x9F, 0x98, 98, 0xFF, 0xC0, 0x80, 0xED, 0xA0, 0x80]
-    p := Path.New(a, raw[..]).Must()
+    p := Path.New(a, &raw).Must()
     var w := t.Writer()
     p.Format(mut w).Must()
     Assert(t.Str() == "a�b������")

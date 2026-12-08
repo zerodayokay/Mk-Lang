@@ -34,7 +34,7 @@ Call(a: &Arena, io: Io, c: &http.Client, port: int, method: str, path: str, body
     text := try a.Fmt("http://127.0.0.1:{port}{path}", (port, path))
     u := url.Parse(a, text, none) else { fail http.BadUrl }
     headers := [http.Header(name: "Content-Type", value: "application/json")]
-    req := http.ClientRequest(method: method, url: &u, headers: headers[..], body: body.AsBytes())
+    req := http.ClientRequest(method: method, url: &u, headers: &headers, body: body.AsBytes())
     var x := try c.Do(a, io, &req)
     onerr x.Abandon()
     version := x.Version()
@@ -46,7 +46,7 @@ Call(a: &Arena, io: Io, c: &http.Client, port: int, method: str, path: str, body
     sent := copied.Done()[..]
     var buf: [4096]u8 = [0; 4096]
     var into: [4096]u8 = [0; 4096]
-    n := ReadBody(mut x, mut buf[..], mut into[..]) else {
+    n := ReadBody(mut x, mut buf, mut into) else {
         fail http.BadRequest(offset: 0)
     }
     got := try a.Dup(str.From(into[..n]) else { "" })

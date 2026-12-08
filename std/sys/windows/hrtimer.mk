@@ -89,9 +89,9 @@ const StatusCancelled: u32 = 0xC000_0120
 // PollInit. Nothing is made when an entry is missing.
 HrInit() {
     var name: [16]u16 = [0; 16]
-    _ = Wide("ntdll.dll", mut name[..])
+    _ = Wide("ntdll.dll", mut name)
     unsafe "kernel32; the names are NUL-terminated constants" {
-        m := GetModuleHandleW(raw.Data(name[..]))
+        m := GetModuleHandleW(raw.Data(&name))
         if m == 0 {
             return
         }

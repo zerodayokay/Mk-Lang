@@ -244,7 +244,7 @@ OpenQpackDecoderStream(io: Io, m: &net.Mux): Error!net.MuxStream {
     }
     onerr m.Release(qd)
     var qbuf: [8]u8 = [0; 8]
-    qn := WriteVarint(mut qbuf[..], StreamQpackDecoder)
+    qn := WriteVarint(mut qbuf, StreamQpackDecoder)
     m.Write(io, &qd, qbuf[0..qn], false) else e {
         fail NormMuxErr(e)
     }
@@ -271,7 +271,7 @@ NewSession(h: &Heap, io: Io, m: &net.Mux, header_bytes: int, is_server: bool, qp
     onerr m.Release(ctrl)
 
     var sbuf: [128]u8 = [0; 128]
-    tlen := WriteVarint(mut sbuf[..], StreamControl)
+    tlen := WriteVarint(mut sbuf, StreamControl)
     slen := EncodeSettings(mut sbuf[tlen..], some(Cast[u64](hb)), Cast[u64](qc), Cast[u64](qb), true)
     if tlen == 0 || slen == 0 {
         fail Violation(code: H3InternalError, stream: -1)
@@ -413,7 +413,7 @@ export Session.SendGoaway(&self, io: Io, id: i64): Error!void {
     g.Unlock()
 
     var buf: [16]u8 = [0; 16]
-    n := WriteSingleIdFrame(mut buf[..], FrameGoaway, Cast[u64](id))
+    n := WriteSingleIdFrame(mut buf, FrameGoaway, Cast[u64](id))
     if n == 0 {
         fail Violation(code: H3IdError, stream: -1)
     }
@@ -435,7 +435,7 @@ export Session.KeepAlive(&self, io: Io): Error!void {
     defer cw.Unlock()
     if ctrl := &*cw.Ref() {
         var buf: [16]u8 = [0; 16]
-        n := WriteFrameHeader(mut buf[..], GreaseId(0), 0)
+        n := WriteFrameHeader(mut buf, GreaseId(0), 0)
         self.m.Write(io, ctrl, buf[0..n], false) else e { fail NormMuxErr(e) }
         return
     }
@@ -458,7 +458,7 @@ Session.FlushQpackDecoder(&self, io: Io): Error!void {
     for {
         var g := self.state_mu.Lock(io.NoCancel()).Must()
         st := mut *g.Mut()
-        n := st.qdec.Owed(mut buf[..])
+        n := st.qdec.Owed(mut buf)
         g.Unlock()
         if n == 0 {
             return
@@ -678,7 +678,7 @@ Session.DrainQpackEnc(&self, io: Io, qs: mut UniBufStream): Error!void {
         if cons > 0 {
             var tmp: [32]i64 = [0; 32]
             for {
-                u := st.qdec.Unblocked(mut tmp[..])
+                u := st.qdec.Unblocked(mut tmp)
                 if u > 0 {
                     woke = true
                 }

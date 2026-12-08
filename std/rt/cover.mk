@@ -293,7 +293,7 @@ export CoverFlush() {
         return
     }
     var path: [4096]u8 = [0; 4096]
-    np := CoverPath(mut path[..], "")
+    np := CoverPath(mut path, "")
     if np == 0 {
         return
     }
@@ -301,7 +301,7 @@ export CoverFlush() {
         // Mode 2 opens or creates without truncating: the file is always
         // the counts' size, so a kill during a write leaves the earlier
         // counts in place, never an empty file.
-        f := sys.OpenFile(raw.Str(raw.Data(path[..]), np), 2, false)
+        f := sys.OpenFile(raw.Str(raw.Data(&path), np), 2, false)
         if f.err != core.SysErr.None {
             return
         }
@@ -316,12 +316,12 @@ export CoverFlush() {
 // exists (it opens for reading).
 CoverExists(suffix: str): bool {
     var path: [4096]u8 = [0; 4096]
-    np := CoverPath(mut path[..], suffix)
+    np := CoverPath(mut path, suffix)
     if np == 0 {
         return false
     }
     unsafe "path holds np bytes of UTF-8" {
-        f := sys.OpenFile(raw.Str(raw.Data(path[..]), np), 0, false)
+        f := sys.OpenFile(raw.Str(raw.Data(&path), np), 0, false)
         if f.err != core.SysErr.None {
             return false
         }
@@ -333,12 +333,12 @@ CoverExists(suffix: str): bool {
 // CoverMark creates the empty file at the counts path plus suffix.
 CoverMark(suffix: str) {
     var path: [4096]u8 = [0; 4096]
-    np := CoverPath(mut path[..], suffix)
+    np := CoverPath(mut path, suffix)
     if np == 0 {
         return
     }
     unsafe "path holds np bytes of UTF-8" {
-        f := sys.OpenFile(raw.Str(raw.Data(path[..]), np), 1, false)
+        f := sys.OpenFile(raw.Str(raw.Data(&path), np), 1, false)
         if f.err == core.SysErr.None {
             _ = sys.Close(Trunc[uint](f.value))
         }

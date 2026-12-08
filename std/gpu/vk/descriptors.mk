@@ -68,7 +68,7 @@ export Device.CreateBindGroupLayout(mut self, entries: []BgLayoutEntry, label: s
         var ci := mem.Zeroed[vulkan.VkDescriptorSetLayoutCreateInfo]()
         ci.s_type = vulkan.VkStructureTypeDescriptorSetLayoutCreateInfo
         ci.binding_count = Cast[u32](cnt)
-        ci.p_bindings = if cnt > 0 { raw.Data(bindings[..]) } else { raw.Null[vulkan.VkDescriptorSetLayoutBinding]() }
+        ci.p_bindings = if cnt > 0 { raw.Data(&bindings) } else { raw.Null[vulkan.VkDescriptorSetLayoutBinding]() }
         var dsl: vulkan.VkDescriptorSetLayout = raw.Null[vulkan.VkDescriptorSetLayoutT]()
         r := st.dev_d.vk_create_descriptor_set_layout.Must()(dev, raw.Of(&ci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut dsl))
         if r != vulkan.VkSuccess {
@@ -197,7 +197,7 @@ export Device.CreatePipelineLayout(mut self, bg_layout_ids: []u64, immediates: i
         var plci := mem.Zeroed[vulkan.VkPipelineLayoutCreateInfo]()
         plci.s_type = vulkan.VkStructureTypePipelineLayoutCreateInfo
         plci.set_layout_count = Cast[u32](cnt)
-        plci.p_set_layouts = if cnt > 0 { raw.Data(dsls[..]) } else { raw.Null[vulkan.VkDescriptorSetLayout]() }
+        plci.p_set_layouts = if cnt > 0 { raw.Data(&dsls) } else { raw.Null[vulkan.VkDescriptorSetLayout]() }
         if immediates > 0 {
             plci.push_constant_range_count = 1
             plci.p_push_constant_ranges = raw.Of(&pcr)
@@ -291,7 +291,7 @@ AllocDescriptorSetFromLayout(a: &Alloc, st: mut VkDeviceState, lidx: int): Error
         dpci.s_type = vulkan.VkStructureTypeDescriptorPoolCreateInfo
         dpci.max_sets = 64
         dpci.pool_size_count = pcnt
-        dpci.p_pool_sizes = raw.Data(psizes[..])
+        dpci.p_pool_sizes = raw.Data(&psizes)
         var pool: vulkan.VkDescriptorPool = raw.Null[vulkan.VkDescriptorPoolT]()
         r := st.dev_d.vk_create_descriptor_pool.Must()(dev, raw.Of(&dpci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut pool))
         if r != vulkan.VkSuccess {
@@ -309,8 +309,8 @@ AllocDescriptorSetFromLayout(a: &Alloc, st: mut VkDeviceState, lidx: int): Error
         ai.s_type = vulkan.VkStructureTypeDescriptorSetAllocateInfo
         ai.descriptor_pool = pool
         ai.descriptor_set_count = 64
-        ai.p_set_layouts = raw.Data(layouts[..])
-        ar := st.dev_d.vk_allocate_descriptor_sets.Must()(dev, raw.Of(&ai), raw.DataMut(mut sets[..]))
+        ai.p_set_layouts = raw.Data(&layouts)
+        ar := st.dev_d.vk_allocate_descriptor_sets.Must()(dev, raw.Of(&ai), raw.DataMut(mut sets))
         if ar != vulkan.VkSuccess {
             if IsDeviceLostResult(ar) { st.lost = true }
             fail MapVkError(ar, CallCreateDescriptorPool)
@@ -401,7 +401,7 @@ export Device.CreateBindGroup(mut self, layout_id: u64, entries: []BgBindEntry, 
 
     if wcnt > 0 {
         unsafe "st.device and writes/infos are live" {
-            st.dev_d.vk_update_descriptor_sets.Must()(HandleFrom[vulkan.VkDeviceT](st.device), Cast[u32](wcnt), raw.Data(writes[..]), 0, raw.Null[vulkan.VkCopyDescriptorSet]())
+            st.dev_d.vk_update_descriptor_sets.Must()(HandleFrom[vulkan.VkDeviceT](st.device), Cast[u32](wcnt), raw.Data(&writes), 0, raw.Null[vulkan.VkCopyDescriptorSet]())
         }
     }
 

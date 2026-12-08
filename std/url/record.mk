@@ -132,7 +132,7 @@ Serialize(a: &Arena, url: &Record): OutOfMemory!Url from a {
     var n := url.scheme.Len() + 1
     creds := Credentials(url)
     if h := url.host {
-        ip_len = IpText(&h, mut ip[..])
+        ip_len = IpText(&h, mut ip)
         n += 2 + ip_len + HostBytes(&h).Len()
         if creds {
             n += url.username.Len() + 1
@@ -282,7 +282,7 @@ SerializeSame(a: &Arena, url: &Record, src: str): OutOfMemory!?Url from a {
         o = host_end
         if port := url.port {
             var digits: [5]u8 = [0; 5]
-            k := PutDecimal(mut digits[..], 0, u32(port))
+            k := PutDecimal(mut digits, 0, u32(port))
             if o + 1 + k > n || s[o] != b':' || !Same(s[o + 1..o + 1 + k], digits[0..k]) {
                 return none
             }

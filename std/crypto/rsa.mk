@@ -300,7 +300,7 @@ export RsaVerifyPkcs1(public: &RsaPublic, h: HashKind, digest: []u8, sig: []u8):
         want[i] = 0xFF
     }
     p := RsaPrefix(h)
-    (mut want[k - t..k - hl]).CopyFrom(p[..])
+    (mut want[k - t..k - hl]).CopyFrom(&p)
     (mut want[k - hl..k]).CopyFrom(digest)
     return Equal(em[0..k], want[0..k])
 }
@@ -314,7 +314,7 @@ RsaHash(h: HashKind, a: []u8, b: []u8, c: []u8, out: mut []u8) {
             s.Bytes(b)
             s.Bytes(c)
             d := s.Sum()
-            (mut out[0..32]).CopyFrom(d[..])
+            (mut out[0..32]).CopyFrom(&d)
         }
         .Sha384 {
             var s := hash.Sha384State.New()
@@ -322,7 +322,7 @@ RsaHash(h: HashKind, a: []u8, b: []u8, c: []u8, out: mut []u8) {
             s.Bytes(b)
             s.Bytes(c)
             d := s.Sum()
-            (mut out[0..48]).CopyFrom(d[..])
+            (mut out[0..48]).CopyFrom(&d)
         }
         .Sha512 {
             var s := hash.Sha512State.New()
@@ -330,7 +330,7 @@ RsaHash(h: HashKind, a: []u8, b: []u8, c: []u8, out: mut []u8) {
             s.Bytes(b)
             s.Bytes(c)
             d := s.Sum()
-            (mut out[0..64]).CopyFrom(d[..])
+            (mut out[0..64]).CopyFrom(&d)
         }
     }
 }
@@ -343,8 +343,8 @@ RsaMgf1Xor(h: HashKind, seed: []u8, db: mut []u8) {
     var done := 0
     var counter: u32 = 0
     for done < db.Len() {
-        PutBe32(mut c[..], 0, counter)
-        RsaHash(h, seed, c[..], c[0..0], mut t[..])
+        PutBe32(mut c, 0, counter)
+        RsaHash(h, seed, &c, c[0..0], mut t)
         var j := 0
         for j < hl && done < db.Len() {
             db[done] = db[done] ^ t[j]
@@ -406,6 +406,6 @@ export RsaVerifyPss(public: &RsaPublic, h: HashKind, digest: []u8, sig: []u8): b
     }
     var zeros: [8]u8 = [0; 8]
     var hp: [64]u8 = [0; 64]
-    RsaHash(h, zeros[..], digest, em[dbl - sl..dbl], mut hp[..])
+    RsaHash(h, &zeros, digest, em[dbl - sl..dbl], mut hp)
     return Equal(hp[0..hl], hh[0..hl])
 }

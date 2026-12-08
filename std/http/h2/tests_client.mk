@@ -20,7 +20,7 @@ TestCliEchoDeliver(cnt: &Mutex[int], conn: &Conn, r: Request) {
     Request(stream: _, head, body) := r
     nc := core.IoMasked(rt.NativeIo())
     var hs: [1]TestField = [TestField(name: "x-srv", value: "ok")]
-    conn.Respond(nc, s, 200, hs[..], body.Len() == 0) else {
+    conn.Respond(nc, s, 200, &hs, body.Len() == 0) else {
         conn.Done(s, head, body)
         return
     }
@@ -41,10 +41,10 @@ TestCliOpenAndFinish(io: Io, h: &Heap, cli: &Conn, ok: &Mutex[int]) {
     nc := io.NoCancel()
     p := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/fan")
     var hs: [1]TestField = [TestField(name: "x-id", value: "1")]
-    ms := cli.TryOpen(io, &p, hs[..], false) else { return }
+    ms := cli.TryOpen(io, &p, &hs, false) else { return }
     s := ms else { return }
     var pay: [3]u8 = [b'a', b'b', b'c']
-    cli.Send(io, s, pay[..], true) else {
+    cli.Send(io, s, &pay, true) else {
         cli.Release(s)
         return
     }
@@ -71,7 +71,7 @@ TestCliOpenAndFinish(io: Io, h: &Heap, cli: &Conn, ok: &Mutex[int]) {
         got += n
     }
     Assert(got == 3)
-    Assert(CoreBytesEq(buf[0..3], pay[..]))
+    Assert(CoreBytesEq(buf[0..3], &pay))
     cli.Release(s)
     var g := ok.Lock(nc).Must()
     *g.Mut() += 1
@@ -88,7 +88,7 @@ test "H2 client 100 concurrent streams and fan-out-then-iterate over 4 KiB pipe"
     lim.streams = 100
     var empty: [0]u8 = []
     cli_box := Conn.Client(h, io, cli_conn, lim).Must()
-    srv_box := Conn.Server(h, io, srv_conn, lim, empty[..]).Must()
+    srv_box := Conn.Server(h, io, srv_conn, lim, &empty).Must()
     var srv_cnt := Mutex[int].New(0)
     var ok_cnt := Mutex[int].New(0)
     cli := cli_box.Ref()
@@ -104,10 +104,10 @@ test "H2 client 100 concurrent streams and fan-out-then-iterate over 4 KiB pipe"
         p := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/fan100")
         var hs: [0]TestField = []
         for _ in 0..100 {
-            sr := cli.TryOpen(io, &p, hs[..], true).Must().Must()
+            sr := cli.TryOpen(io, &p, &hs, true).Must().Must()
             refs.Push(a, sr).Must()
         }
-        extra := cli.TryOpen(io, &p, hs[..], true).Must()
+        extra := cli.TryOpen(io, &p, &hs, true).Must()
         Assert(extra.IsNone())
 
         var ar := Arena.New(h).Must()
@@ -117,7 +117,7 @@ test "H2 client 100 concurrent streams and fan-out-then-iterate over 4 KiB pipe"
             sr := refs.Items()[i]
             res := cli.Head(&ar, io, sr).Must()
             Assert(res.status == 200)
-            n := cli.Read(io, sr, mut buf[..]).Must()
+            n := cli.Read(io, sr, mut buf).Must()
             Assert(n == 0)
             cli.Release(sr)
             ar.Reset()
@@ -155,7 +155,7 @@ TestPeerBulkBidi(io: Io, h: &Heap, peer: &net.Conn, total: int, max_win: i64) {
     var enc := fields.Encoder.New(a, 4096, true).Must()
     defer enc.Free(a)
     var hpairs: [1](name: str, val: str) = [(name: ":status", val: "200")]
-    hblk := TestEncodeHeaders(a, mut enc, hpairs[..])
+    hblk := TestEncodeHeaders(a, mut enc, &hpairs)
     TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, hblk.Items())
     hblk.Free(a)
 
@@ -186,9 +186,9 @@ TestPeerBulkBidi(io: Io, h: &Heap, peer: &net.Conn, total: int, max_win: i64) {
             Assert(i64(dlen) <= max_win)
             if peer_recv_win < 32768 && peer_recvd < total {
                 var wu: [16]u8 = [0; 16]
-                w0 := WriteWindowUpdate(mut wu[..], 0, 32768).Must()
+                w0 := WriteWindowUpdate(mut wu, 0, 32768).Must()
                 peer.WriteAll(io, wu[0..w0]).Must()
-                w1 := WriteWindowUpdate(mut wu[..], 1, 32768).Must()
+                w1 := WriteWindowUpdate(mut wu, 1, 32768).Must()
                 peer.WriteAll(io, wu[0..w1]).Must()
                 peer_recv_win += 32768
             }
@@ -221,7 +221,7 @@ test "H2 client 32 MiB bidirectional transfer over bounded pipe within windows" 
         s.go TestPeerBulkBidi(io, h, &srv_conn, total, 65535)
         p := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/bulk")
         var hs: [0]TestField = []
-        sr := cli.TryOpen(io, &p, hs[..], false).Must().Must()
+        sr := cli.TryOpen(io, &p, &hs, false).Must().Must()
         var ar := Arena.New(h).Must()
         defer ar.Free()
         scope send_s := io.Scope() {
@@ -232,7 +232,7 @@ test "H2 client 32 MiB bidirectional transfer over bounded pipe within windows" 
             var rbuf: [16384]u8 = [0; 16384]
             var rtotal := 0
             for {
-                n := cli.Read(io, sr, mut rbuf[..]).Must()
+                n := cli.Read(io, sr, mut rbuf).Must()
                 if n == 0 {
                     break
                 }
@@ -255,7 +255,7 @@ test "H2 client 50 cancel-mid-body cycles keep slots and token healthy" (sys: &S
     lim.streams = 4
     var empty: [0]u8 = []
     cli_box := Conn.Client(h, io, cli_conn, lim).Must()
-    srv_box := Conn.Server(h, io, srv_conn, lim, empty[..]).Must()
+    srv_box := Conn.Server(h, io, srv_conn, lim, &empty).Must()
     var cnt := Mutex[int].New(0)
     cli := cli_box.Ref()
 
@@ -267,8 +267,8 @@ test "H2 client 50 cancel-mid-body cycles keep slots and token healthy" (sys: &S
         var hs: [0]TestField = []
         var chunk: [64]u8 = [0x42; 64]
         for _ in 0..50 {
-            sr := cli.TryOpen(io, &p, hs[..], false).Must().Must()
-            cli.Send(io, sr, chunk[..], false).Must()
+            sr := cli.TryOpen(io, &p, &hs, false).Must().Must()
+            cli.Send(io, sr, &chunk, false).Must()
             cli.Release(sr)
         }
         // After 50 cancellations with streams=4, all 4 slots must still be usable.
@@ -276,10 +276,10 @@ test "H2 client 50 cancel-mid-body cycles keep slots and token healthy" (sys: &S
         defer ar.Free()
         var buf: [16]u8 = [0; 16]
         for _ in 0..4 {
-            sr := cli.TryOpen(io, &p, hs[..], true).Must().Must()
+            sr := cli.TryOpen(io, &p, &hs, true).Must().Must()
             res := cli.Head(&ar, io, sr).Must()
             Assert(res.status == 200)
-            n := cli.Read(io, sr, mut buf[..]).Must()
+            n := cli.Read(io, sr, mut buf).Must()
             Assert(n == 0)
             cli.Release(sr)
             ar.Reset()
@@ -303,24 +303,24 @@ TestPeer1xxThen200(io: Io, h: &Heap, peer: &net.Conn) {
         tf.Free(a)
         if is_hdr && sid == 1 {
             var p100: [1](name: str, val: str) = [(name: ":status", val: "100")]
-            b100 := TestEncodeHeaders(a, mut enc, p100[..])
+            b100 := TestEncodeHeaders(a, mut enc, &p100)
             TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b100.Items())
             b100.Free(a)
 
             var p103: [2](name: str, val: str) = [(name: ":status", val: "103"), (name: "link", val: "</a.css>; rel=preload")]
-            b103 := TestEncodeHeaders(a, mut enc, p103[..])
+            b103 := TestEncodeHeaders(a, mut enc, &p103)
             TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b103.Items())
             b103.Free(a)
 
             var p200: [2](name: str, val: str) = [(name: ":status", val: "200"), (name: "x-final", val: "yes")]
-            b200 := TestEncodeHeaders(a, mut enc, p200[..])
+            b200 := TestEncodeHeaders(a, mut enc, &p200)
             TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b200.Items())
             b200.Free(a)
 
             TestSendFrameMust(io, peer, TypeData, FlagEndStream, 1, "hello".AsBytes())
         } else if is_hdr && sid == 3 {
             var p100: [1](name: str, val: str) = [(name: ":status", val: "100")]
-            b100 := TestEncodeHeaders(a, mut enc, p100[..])
+            b100 := TestEncodeHeaders(a, mut enc, &p100)
             TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 3, b100.Items())
             b100.Free(a)
             break
@@ -342,19 +342,19 @@ test "H2 client skips 100 and 103 interim heads and fails cleanly on EOF after 1
         s.go TestPeer1xxThen200(io, h, &srv_conn)
         p := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/1xx")
         var hs: [0]TestField = []
-        s1 := cli.TryOpen(io, &p, hs[..], true).Must().Must()
+        s1 := cli.TryOpen(io, &p, &hs, true).Must().Must()
         var ar := Arena.New(h).Must()
         defer ar.Free()
         res := cli.Head(&ar, io, s1).Must()
         Assert(res.status == 200)
         var rbuf: [16]u8 = [0; 16]
-        n := cli.Read(io, s1, mut rbuf[..]).Must()
+        n := cli.Read(io, s1, mut rbuf).Must()
         Assert(n == 5)
         Assert(CoreBytesEq(rbuf[0..5], "hello".AsBytes()))
-        Assert(cli.Read(io, s1, mut rbuf[..]).Must() == 0)
+        Assert(cli.Read(io, s1, mut rbuf).Must() == 0)
         cli.Release(s1)
 
-        s3 := cli.TryOpen(io, &p, hs[..], true).Must().Must()
+        s3 := cli.TryOpen(io, &p, &hs, true).Must().Must()
         var got_eof_err := false
         var empty_fv: [0]fields.FieldView = []
         _ = cli.Head(&ar, io, s3) else e {
@@ -381,12 +381,12 @@ TestPeerEarlyNoError(io: Io, h: &Heap, peer: &net.Conn) {
         tf.Free(a)
         if is_hdr && sid == 1 {
             var p200: [1](name: str, val: str) = [(name: ":status", val: "200")]
-            b200 := TestEncodeHeaders(a, mut enc, p200[..])
+            b200 := TestEncodeHeaders(a, mut enc, &p200)
             TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b200.Items())
             b200.Free(a)
             TestSendFrameMust(io, peer, TypeData, FlagEndStream, 1, "done".AsBytes())
             var rst: [16]u8 = [0; 16]
-            rn := WriteRstStream(mut rst[..], 1, NoError).Must()
+            rn := WriteRstStream(mut rst, 1, NoError).Must()
             peer.WriteAll(io, rst[0..rn]).Must()
             return
         }
@@ -406,15 +406,15 @@ test "H2 client keeps response readable after RST_STREAM(NO_ERROR) post-completi
         s.go TestPeerEarlyNoError(io, h, &srv_conn)
         p := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/early")
         var hs: [0]TestField = []
-        s1 := cli.TryOpen(io, &p, hs[..], false).Must().Must()
+        s1 := cli.TryOpen(io, &p, &hs, false).Must().Must()
         var ar := Arena.New(h).Must()
         defer ar.Free()
         res := cli.Head(&ar, io, s1).Must()
         Assert(res.status == 200)
         var rbuf: [16]u8 = [0; 16]
-        Assert(cli.Read(io, s1, mut rbuf[..]).Must() == 4)
+        Assert(cli.Read(io, s1, mut rbuf).Must() == 4)
         Assert(CoreBytesEq(rbuf[0..4], "done".AsBytes()))
-        Assert(cli.Read(io, s1, mut rbuf[..]).Must() == 0)
+        Assert(cli.Read(io, s1, mut rbuf).Must() == 0)
         cli.Release(s1)
     }
     srv_conn.Abandon()
@@ -424,7 +424,7 @@ test "H2 client keeps response readable after RST_STREAM(NO_ERROR) post-completi
 TestPeerPushPromise(io: Io, h: &Heap, peer: &net.Conn, send_ack_first: bool, saw_expected: &Mutex[bool]) {
     a := h.Alloc()
     var pref: [24]u8 = [0; 24]
-    ok := TestReadExact(io, peer, mut pref[..]).Must()
+    ok := TestReadExact(io, peer, mut pref).Must()
     Assert(ok)
     f0 := TestReadFrame(a, io, peer).Must().Must()
     f0.Free(a)
@@ -448,7 +448,7 @@ TestPeerPushPromise(io: Io, h: &Heap, peer: &net.Conn, send_ack_first: bool, saw
                 (name: ":authority", val: "example.com"),
                 (name: ":path", val: "/pushed"),
             ]
-            pblk := TestEncodeHeaders(a, mut enc, pp_req[..])
+            pblk := TestEncodeHeaders(a, mut enc, &pp_req)
             var ppay := HeapList[u8].New(a)
             for _ in 0..4 {
                 ppay.Push(a, 0).Must()
@@ -462,7 +462,7 @@ TestPeerPushPromise(io: Io, h: &Heap, peer: &net.Conn, send_ack_first: bool, saw
             if !send_ack_first {
                 // Before ACK: client must keep conn alive and RST stream 2 (or 200 succeeds).
                 var p200: [1](name: str, val: str) = [(name: ":status", val: "200")]
-                b200 := TestEncodeHeaders(a, mut enc, p200[..])
+                b200 := TestEncodeHeaders(a, mut enc, &p200)
                 TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, b200.Items())
                 b200.Free(a)
                 for _ in 0..8 {
@@ -516,7 +516,7 @@ test "H2 client handles PUSH_PROMISE before vs after SETTINGS ACK" (sys: &System
         s1.go TestPeerPushPromise(io, h, &srv_conn1, false, &saw1)
         p := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/pp1")
         var hs: [0]TestField = []
-        sr := cli1.TryOpen(io, &p, hs[..], true).Must().Must()
+        sr := cli1.TryOpen(io, &p, &hs, true).Must().Must()
         var ar := Arena.New(h).Must()
         defer ar.Free()
         res := cli1.Head(&ar, io, sr).Must()
@@ -539,7 +539,7 @@ test "H2 client handles PUSH_PROMISE before vs after SETTINGS ACK" (sys: &System
         s2.go TestPeerPushPromise(io, h, &srv_conn2, true, &saw2)
         p := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/pp2")
         var hs: [0]TestField = []
-        sr := cli2.TryOpen(io, &p, hs[..], true).Must().Must()
+        sr := cli2.TryOpen(io, &p, &hs, true).Must().Must()
         var ar := Arena.New(h).Must()
         defer ar.Free()
         var head_failed := false
@@ -576,11 +576,11 @@ TestPeerGoawayUnprocessed(io: Io, h: &Heap, peer: &net.Conn) {
     }
     // Send GOAWAY(last_stream: 1, code: EnhanceYourCalm) then finish stream 1.
     var gw: [17]u8 = [0; 17]
-    gn := WriteGoaway(mut gw[..], 1, EnhanceYourCalm).Must()
+    gn := WriteGoaway(mut gw, 1, EnhanceYourCalm).Must()
     peer.WriteAll(io, gw[0..gn]).Must()
 
     var p200: [1](name: str, val: str) = [(name: ":status", val: "200")]
-    b200 := TestEncodeHeaders(a, mut enc, p200[..])
+    b200 := TestEncodeHeaders(a, mut enc, &p200)
     TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, b200.Items())
     b200.Free(a)
 }
@@ -598,8 +598,8 @@ test "H2 client GOAWAY marks Unprocessed streams MuxClosed while processed finis
         s.go TestPeerGoawayUnprocessed(io, h, &srv_conn)
         p := fields.Pseudo(method: "GET", scheme: "http", authority: "example.com", path: "/gw")
         var hs: [0]TestField = []
-        s1 := cli.TryOpen(io, &p, hs[..], true).Must().Must()
-        s3 := cli.TryOpen(io, &p, hs[..], true).Must().Must()
+        s1 := cli.TryOpen(io, &p, &hs, true).Must().Must()
+        s3 := cli.TryOpen(io, &p, &hs, true).Must().Must()
 
         var ar := Arena.New(h).Must()
         defer ar.Free()
@@ -624,7 +624,7 @@ test "H2 client GOAWAY marks Unprocessed streams MuxClosed while processed finis
         Assert(cli.GoawayLast().Must() == u32(1))
         Assert(Unprocessed(cli.StreamId(s3), u32(1)))
         Assert(!Unprocessed(cli.StreamId(s1), u32(1)))
-        Assert(cli.TryOpen(io, &p, hs[..], true).Must().IsNone())
+        Assert(cli.TryOpen(io, &p, &hs, true).Must().IsNone())
 
         cli.Release(s1)
         cli.Release(s3)
@@ -658,7 +658,7 @@ TestPeerRetainedHeadCap(io: Io, h: &Heap, peer: &net.Conn) {
         (name: "x-big-f", val: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"),
     ]
     for i in 0..sids.Len() {
-        blk := TestEncodeHeaders(a, mut enc, pairs[..])
+        blk := TestEncodeHeaders(a, mut enc, &pairs)
         TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, sids.Items()[i], blk.Items())
         blk.Free(a)
     }
@@ -681,7 +681,7 @@ test "H2 client retained head cap enforces 4 * header_bytes budget" (sys: &Syste
         var hs: [0]TestField = []
         var refs: [8]StreamRef = [StreamRef(index: 0, gen_: 0); 8]
         for i in 0..8 {
-            refs[i] = cli.TryOpen(io, &p, hs[..], true).Must().Must()
+            refs[i] = cli.TryOpen(io, &p, &hs, true).Must().Must()
         }
         var ar := Arena.New(h).Must()
         defer ar.Free()

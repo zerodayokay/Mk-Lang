@@ -63,7 +63,7 @@ NEcho(io: Io, l: uint, done: &raw.Atomic[u64]) {
     s := Trunc[uint](a.value)
     var buf: [256]u8 = [0; 256]
     for {
-        r := NativeRecv(io, s, mut buf[..])
+        r := NativeRecv(io, s, mut buf)
         if r.err != core.SysErr.None {
             rt.Abandon(s)
             return
@@ -132,7 +132,7 @@ NRoundTrips(io: Io, port: i64, rounds: int, seed: u64): bool {
     unsafe "c is a live socket record" {
         _ = sys.SocketShutdown((*rt.Rec(c)).os, 1)
     }
-    r := NativeRecv(io, c, mut back[..])
+    r := NativeRecv(io, c, mut back)
     ok := r.err == core.SysErr.None && r.value == 0
     Assert(rt.CloseRuntimeHandle(c).err == core.SysErr.None)
     return ok
@@ -213,7 +213,7 @@ NWantCarriers(): u32 {
 // NRecvCancel blocks in a recv nobody answers; got: 1 Canceled, 2 other.
 NRecvCancel(io: Io, c: uint, got: &raw.Atomic[u32]) {
     var buf: [16]u8 = [0; 16]
-    r := NativeRecv(io, c, mut buf[..])
+    r := NativeRecv(io, c, mut buf)
     if r.err == core.SysErr.Canceled {
         got.Store(1)
     } else {
@@ -285,7 +285,7 @@ test "RT-Io-CancelInFlight a pending recv and a pending accept end with Canceled
     }
     // The pair and the listener still work after twenty cancels.
     var msg: [3]u8 = [1, 2, 3]
-    Assert(NSendAll(sys.io, p.a, msg[..]))
+    Assert(NSendAll(sys.io, p.a, &msg))
     var buf: [8]u8 = [0; 8]
     var got := 0
     for got < 3 {
@@ -322,7 +322,7 @@ test "RT-Net-Errors refused, address in use, invalid addresses, end of stream" (
     p := NMakePair(sys.io, m)
     Assert(rt.CloseRuntimeHandle(p.a).err == core.SysErr.None)
     var buf: [8]u8 = [0; 8]
-    r := NativeRecv(sys.io, p.c, mut buf[..])
+    r := NativeRecv(sys.io, p.c, mut buf)
     Assert(r.err == core.SysErr.None && r.value == 0)
     Assert(NativeRecv(sys.io, p.c, mut buf[0..0]).value == 0)
     rt.Abandon(p.c)
@@ -580,7 +580,7 @@ test "RT-15-DialAll on Linux a dial by name tries each answer of the resolve ent
 NAddrOf(io: Io, h: uint, peer: bool): sys.SockAddr {
     var ip: [16]u8 = [0; 16]
     var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
-    r := rt.SockAddress(io, h, peer, mut ip[..], mut w)
+    r := rt.SockAddress(io, h, peer, mut ip, mut w)
     Assert(r.err == core.SysErr.None)
     return sys.SockAddr(family: if w.b == 1 { sys.Inet6 } else { sys.Inet4 }, port: Trunc[u16](w.a), addr: ip,
         scope_id: Trunc[u32](w.c))

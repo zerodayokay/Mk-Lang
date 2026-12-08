@@ -50,8 +50,8 @@ GhashRev64(x: u64): u64 {
 // order, to (y ^ X) * h in GCM's GF(2^128); data.Len() % 16 trailing bytes
 // are ignored. O(n): six 64-bit carry-less products per block.
 GhashPortable(h: &[16]u8, y: mut [16]u8, data: []u8) {
-    h1 := Be64(h[..], 0)
-    h0 := Be64(h[..], 8)
+    h1 := Be64(h, 0)
+    h0 := Be64(h, 8)
     h0r := GhashRev64(h0)
     h1r := GhashRev64(h1)
     h2 := h0 ^ h1
@@ -94,6 +94,6 @@ GhashPortable(h: &[16]u8, y: mut [16]u8, data: []u8) {
         y1 = v3
         i += 16
     }
-    PutBe64(mut y[..], 0, y1)
-    PutBe64(mut y[..], 8, y0)
+    PutBe64(y, 0, y1)
+    PutBe64(y, 8, y0)
 }

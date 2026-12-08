@@ -119,9 +119,9 @@ test "Parse: a lone escape asks for more bytes until final, then is Escape" (sys
 test "Parse: UTF-8 keys, and U+FFFD for each maximal ill-formed subpart" (sys: &System) {
     Assert(DecodeAll(sys.arena, "\u{e9}\u{20ac}\u{1F600}".AsBytes()) == "Char[\u{e9}]/2 Char[\u{20ac}]/3 Char[\u{1F600}]/4 ")
     var bad: [5]u8 = [0xE2, 0x82, 0x41, 0xC0, 0xF5]
-    Assert(DecodeAll(sys.arena, bad[..]) == "Char[\u{FFFD}]/2 Char[A]/1 Char[\u{FFFD}]/1 Char[\u{FFFD}]/1 ")
+    Assert(DecodeAll(sys.arena, &bad) == "Char[\u{FFFD}]/2 Char[A]/1 Char[\u{FFFD}]/1 Char[\u{FFFD}]/1 ")
     var cut: [2]u8 = [0xF0, 0x9F]
-    Assert(Parse(cut[..], false).n == 0)
+    Assert(Parse(&cut, false).n == 0)
 }
 
 test "Parse: a bracketed paste's start, and unknown or private sequences are dropped whole" (sys: &System) {
@@ -133,7 +133,7 @@ test "Parse: a CSI with no final byte within 64 bytes is dropped, never waited o
     var b: [100]u8 = [b'1'; 100]
     b[0] = 0x1B
     b[1] = b'['
-    p := Parse(b[..], false)
+    p := Parse(&b, false)
     Assert(p.n == 64 && p.kind == PSkipCsi)
 }
 
@@ -244,7 +244,7 @@ test "a string with no end within 64 bytes is skipped to its end, its body never
 
 test "Lossy: ill-formed UTF-8 in a paste becomes U+FFFD" (sys: &System) {
     var b: [4]u8 = [b'a', 0xFF, 0xE2, 0x82]
-    Assert(Lossy(sys.arena, b[..]).Must() == "a\u{FFFD}\u{FFFD}")
+    Assert(Lossy(sys.arena, &b).Must() == "a\u{FFFD}\u{FFFD}")
 }
 
 IsEscape(k: Key): bool {

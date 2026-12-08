@@ -84,7 +84,7 @@ Ip4Of(s: []u8, out: mut []u8, at: int): bool {
 /// an optional IPv4 tail). Text with a zone gives none.
 IpOf(s: []u8): ?Ip {
     var b: [16]u8 = [0; 16]
-    if Ip4Of(s, mut b[..], 12) {
+    if Ip4Of(s, mut b, 12) {
         b[10] = 0xFF
         b[11] = 0xFF
         return some(Ip(b: b))
@@ -113,7 +113,7 @@ IpOf(s: []u8): ?Ip {
             j += 1
         }
         if dot {
-            if n > 12 || j != s.Len() || !Ip4Of(s[i..], mut b[..], n) {
+            if n > 12 || j != s.Len() || !Ip4Of(s[i..], mut b, n) {
                 return none
             }
             n += 4
@@ -292,7 +292,7 @@ HostMatches(c: &Certificate, host: str): bool {
             }
             if g.class == 2 && !g.cons && g.tag == NameIp {
                 got := IpFrom(Content(san, &g))
-                if Same(got.b[..], want.b[..]) {
+                if Same(&got.b, &want.b) {
                     return true
                 }
             }

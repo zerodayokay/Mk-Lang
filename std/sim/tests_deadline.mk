@@ -384,7 +384,7 @@ DlReadSide(io: Io): bool {
     var buf: [8]u8 = [0; 8]
     scope d := io.Scope() {
         d.CancelAfter(time.Millis(1))
-        if DlTryRead(io, &c, mut buf[..]) >= 0 {
+        if DlTryRead(io, &c, mut buf) >= 0 {
             ok = false
         }
         ok = ok && d.Expired()
@@ -471,12 +471,12 @@ DlUdpRun(io: Io): bool {
         top.go DlUdpLater(io, to, 5)
         scope d := io.Scope() {
             d.CancelAfter(time.Millis(1))
-            if DlTryRecvFrom(io, &a, mut buf[..]) >= 0 {
+            if DlTryRecvFrom(io, &a, mut buf) >= 0 {
                 ok = false
             }
             ok = ok && d.Expired()
         }
-        n := DlTryRecvFrom(io, &a, mut buf[..])
+        n := DlTryRecvFrom(io, &a, mut buf)
         ok = ok && n == 2 && buf[0] == 104 && buf[1] == 105
     }
     a.Close()
@@ -551,7 +551,7 @@ DlStreamHog(io: Io, stop: &raw.Atomic[u32]) {
     var line: [2048]u8 = [32; 2048]
     line[2047] = 10
     for stop.Load() == 0 {
-        _ = core.IoStdio(io, 1, line[..])
+        _ = core.IoStdio(io, 1, &line)
         io.Yield() else {
             return
         }
@@ -585,7 +585,7 @@ DlNativeWriter(io: Io, acc: &raw.Atomic[u64]) {
     line[16383] = 10
     for i in 0..3 {
         acc.Store((acc.Load() % 1_000_000_007) * 37 + 90 + Cast[u64](i))
-        _ = core.IoStdio(rt.NativeIo(), 1, line[..])
+        _ = core.IoStdio(rt.NativeIo(), 1, &line)
         io.Yield() else {}
     }
 }
@@ -626,11 +626,11 @@ DlRandomTask(io: Io, out: &raw.Atomic[u64]) {
     var cut := false
     scope c := io.Scope() {
         c.Cancel()
-        io.Random(mut b[..]) else {
+        io.Random(mut b) else {
             cut = true
         }
     }
-    io.Random(mut b[..]) else {
+    io.Random(mut b) else {
         return
     }
     var x: u64 = 0
@@ -660,7 +660,7 @@ test "SIM: Io.Random in a cancelled scope is Canceled and draws nothing, as nati
             return
         }
         var b: [8]u8 = [0; 8]
-        t.Io().Random(mut b[..]) else {
+        t.Io().Random(mut b) else {
             Assert(false)
         }
         t.Free()
@@ -750,7 +750,7 @@ MnRun(sys: &System, seed: u64): i64 {
         scope s := io.Scope() {
             s.go MnCanceller(io, &s)
             var b: [8]u8 = [0; 8]
-            _ = srv.Read(io, mut b[..]) else {
+            _ = srv.Read(io, mut b) else {
                 mix = time.Now(io).Since(t0).Nanos()
                 0
             }
@@ -967,7 +967,7 @@ test "main alone in a Sim, a Read of a stream nobody writes under a 20 ms Cancel
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(20))
         var b: [4]u8 = [0; 4]
-        r = core.IoRecv(io, Trunc[uint](d.value), mut b[..])
+        r = core.IoRecv(io, Trunc[uint](d.value), mut b)
         expired = s.Expired()
     }
     took := time.Now(io).Since(start).Nanos()
@@ -1023,7 +1023,7 @@ test "SD8-Sim-MainReadInFlight main alone in a Sim: a receive whose bytes arrive
     var b: [4]u8 = [0; 4]
     scope s := io.Scope() {
         s.CancelAfter(time.Micros(5))
-        r = core.IoRecv(io, Trunc[uint](d.value), mut b[..])
+        r = core.IoRecv(io, Trunc[uint](d.value), mut b)
         expired = s.Expired()
     }
     Assert(r.err == core.SysErr.Canceled && expired)

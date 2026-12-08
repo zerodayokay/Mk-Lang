@@ -539,20 +539,20 @@ DecodeVp8Block(
             }
         } else if b.ReadBit(ps[6]) == 0 {
             if b.ReadBit(ps[7]) == 0 {
-                mag = ReadExtraCat(b, Vp8Cat1Probs[..], 5)
+                mag = ReadExtraCat(b, &Vp8Cat1Probs, 5)
             } else {
-                mag = ReadExtraCat(b, Vp8Cat2Probs[..], 7)
+                mag = ReadExtraCat(b, &Vp8Cat2Probs, 7)
             }
         } else if b.ReadBit(ps[8]) == 0 {
             if b.ReadBit(ps[9]) == 0 {
-                mag = ReadExtraCat(b, Vp8Cat3Probs[..], 11)
+                mag = ReadExtraCat(b, &Vp8Cat3Probs, 11)
             } else {
-                mag = ReadExtraCat(b, Vp8Cat4Probs[..], 19)
+                mag = ReadExtraCat(b, &Vp8Cat4Probs, 19)
             }
         } else if b.ReadBit(ps[10]) == 0 {
-            mag = ReadExtraCat(b, Vp8Cat5Probs[..], 35)
+            mag = ReadExtraCat(b, &Vp8Cat5Probs, 35)
         } else {
-            mag = ReadExtraCat(b, Vp8Cat6Probs[..], 67)
+            mag = ReadExtraCat(b, &Vp8Cat6Probs, 67)
         }
         if b.ReadBit(128) != 0 {
             mag = -mag

@@ -99,7 +99,7 @@ ProcFinish(op: *Op, have: bool, status: i64) {
         }
         var st: [1]i32 = [0]
         for {
-            r := waitpid(pid, raw.DataMut(mut st[..]), 0)
+            r := waitpid(pid, raw.DataMut(mut st), 0)
             if r == pid {
                 (*op).res = Ok(ExitCode(i64(st[0])))
                 return
@@ -130,7 +130,7 @@ ProcFinish(op: *Op, have: bool, status: i64) {
 ProcExited(pid: u64): bool {
     var si: [13]u64 = [0; 13]
     unsafe "si holds a siginfo_t (104 bytes)" {
-        p := raw.PtrCast[u64, u8](raw.DataMut(mut si[..]))
+        p := raw.PtrCast[u64, u8](raw.DataMut(mut si))
         for {
             r := waitid(PPid, Trunc[u32](pid), p, WExited | WNoHang | WNoWait)
             if r == 0 {

@@ -218,10 +218,10 @@ PathState.OnPacket(
     // leave the state as it was, so the next non-probing packet tries again.
     var ch: [8]u8 = [0; 8]
     var old_ch: [8]u8 = [0; 8]
-    crypto.Random(io, mut ch[..]) else {
+    crypto.Random(io, mut ch) else {
         return PathStep.Probe
     }
-    crypto.Random(io, mut old_ch[..]) else {
+    crypto.Random(io, mut old_ch) else {
         return PathStep.Probe
     }
     self.largest_non_probing_pn = pn
@@ -259,12 +259,12 @@ PathState.OnResponse(
     p := self.probing else {
         return (validated: false, ip_changed: false, reverted: false)
     }
-    if p.has_old_challenge && crypto.Equal(p.old_challenge[..], data[..]) {
+    if p.has_old_challenge && crypto.Equal(&p.old_challenge, data) {
         self.current = self.validated
         self.probing = none
         return (validated: false, ip_changed: false, reverted: true)
     }
-    if crypto.Equal(p.challenge[..], data[..]) {
+    if crypto.Equal(&p.challenge, data) {
         if !p.last_challenge_padded {
             // First challenge could not be padded to 1200 bytes; run a
             // second validation at 1200 bytes now that the path responded.
@@ -272,7 +272,7 @@ PathState.OnResponse(
             // as it was, a PTO re-sends the answered challenge, and its next
             // answer tries the draw again.
             var ch2: [8]u8 = [0; 8]
-            crypto.Random(io, mut ch2[..]) else {
+            crypto.Random(io, mut ch2) else {
                 return (validated: false, ip_changed: false, reverted: false)
             }
             eff_pto := if pto.Nanos() > InitialPathPtoNs { pto.Nanos() } else { InitialPathPtoNs }

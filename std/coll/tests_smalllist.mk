@@ -77,7 +77,7 @@ test "SmallList stays inline up to N with zero allocations and survives by-value
     s2.Sort(fn(a: &int, b: &int): bool { return *a > *b })
     Assert(s2[0] == 301 && s2[3] == 11)
     extra_items := [7, 8, 9, 10, 11]
-    try s2.Extend(extra_items[..])
+    try s2.Extend(&extra_items)
     Assert(s2.Len() == 9)
     s2.Clear()
     Assert(s2.Len() == 0 && s2.IsSpilled())

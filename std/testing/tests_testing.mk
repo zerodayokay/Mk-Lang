@@ -139,18 +139,18 @@ test "Testing Decimal and PutInt" {
     Assert(Decimal("x".AsBytes(), 0).n == 0)
     Assert(SpecN("0 20") == 0 && SpecReps("0 20") == 20 && SpecN("64 3") == 64 && SpecReps("64 3") == 3)
     var line: [32]u8 = [0; 32]
-    w := PutInt(mut line[..], 0, 9_007_199_254_740_993)
+    w := PutInt(mut line, 0, 9_007_199_254_740_993)
     Assert(str.From(line[0..w]).Must() == "9007199254740993")
-    Assert(PutInt(mut line[..], 0, 0) == 1 && line[0] == 48)
+    Assert(PutInt(mut line, 0, 0) == 1 && line[0] == 48)
 }
 
 test "Testing the input file's records" {
     // 's' "ab" [1, 2, 3], then 'd' "" [9].
     b := [b's', 2, 0, 0, 0, b'a', b'b', 3, 0, 0, 0, 1, 2, 3, b'd', 0, 0, 0, 0, 1, 0, 0, 0, 9]
-    Assert(DataAt(b[..], 0) == 11 && RecordEnd(b[..], 0) == 14)
-    Assert(Nth(b[..], b'd', 0) == 14 && Nth(b[..], b's', 1) == -1)
+    Assert(DataAt(&b, 0) == 11 && RecordEnd(&b, 0) == 14)
+    Assert(Nth(&b, b'd', 0) == 14 && Nth(&b, b's', 1) == -1)
     var buf: [8]u8 = [0; 8]
-    Assert(CopySeed(b[..], 0, mut buf[..]) == 3 && buf[2] == 3)
+    Assert(CopySeed(&b, 0, mut buf) == 3 && buf[2] == 3)
 }
 
 test "Testing Mutate keeps the input within MaxLen and its bounds" {
@@ -162,7 +162,7 @@ test "Testing Mutate keeps the input within MaxLen and its bounds" {
     for _ in 0..20_000 {
         r = Step(r)
         Assert(r != 0)
-        n = Mutate(r, buf, n, b[..], 1, 1)
+        n = Mutate(r, buf, n, &b, 1, 1)
         Assert(n >= 0 && n <= MaxLen)
     }
     a.Free()

@@ -58,9 +58,9 @@ struct B2b {
 B2New(outlen: int): B2b {
     var h: [64]u8 = [0; 64]
     for i in 0..8 {
-        PutLe64(mut h[..], 8 * i, B2Iv[i])
+        PutLe64(mut h, 8 * i, B2Iv[i])
     }
-    PutLe64(mut h[..], 0, B2Iv[0] ^ 0x01010000 ^ Trunc[u64](outlen))
+    PutLe64(mut h, 0, B2Iv[0] ^ 0x01010000 ^ Trunc[u64](outlen))
     return B2b(h: h, buf: [0; 128], v: [0; 128], n: 0, t: 0, outlen: outlen)
 }
 
@@ -73,7 +73,7 @@ B2b.Bytes(mut self, data: []u8) {
     for i < n {
         if self.n == 128 {
             self.t = self.t +% 128
-            B2Compress(mut self.h, mut self.v, self.buf[..], self.t, false)
+            B2Compress(mut self.h, mut self.v, &self.buf, self.t, false)
             self.n = 0
         }
         var k := 128 - self.n
@@ -96,10 +96,10 @@ B2b.Sum(mut self, out: mut []u8) {
     for i in self.n..128 {
         self.buf[i] = 0
     }
-    B2Compress(mut self.h, mut self.v, self.buf[..], self.t, true)
+    B2Compress(mut self.h, mut self.v, &self.buf, self.t, true)
     (mut out[..]).CopyFrom(self.h[0..self.outlen])
-    Wipe(mut self.h[..])
-    Wipe(mut self.buf[..])
+    Wipe(mut self.h)
+    Wipe(mut self.buf)
 }
 
 // B2Hash writes BLAKE2b of data with an out.Len()-byte output to out, 1 <=
@@ -131,10 +131,10 @@ B2Mix(v: mut [128]u8, m: []u8, a: int, b: int, c: int, d: int, x: int, y: int) {
     vd = B2Rot(vd ^ va, 16)
     vc = vc +% vd
     vb = B2Rot(vb ^ vc, 63)
-    PutLe64(mut v[..], 8 * a, va)
-    PutLe64(mut v[..], 8 * b, vb)
-    PutLe64(mut v[..], 8 * c, vc)
-    PutLe64(mut v[..], 8 * d, vd)
+    PutLe64(v, 8 * a, va)
+    PutLe64(v, 8 * b, vb)
+    PutLe64(v, 8 * c, vc)
+    PutLe64(v, 8 * d, vd)
 }
 
 // B2Compress is RFC 7693 section 3.2's F: the 128-byte block blk into h,
@@ -145,11 +145,11 @@ B2Mix(v: mut [128]u8, m: []u8, a: int, b: int, c: int, d: int, x: int, y: int) {
 B2Compress(h: mut [64]u8, v: mut [128]u8, blk: []u8, t: u64, last: bool) {
     (mut v[0..64]).CopyFrom(h[..])
     for i in 0..8 {
-        PutLe64(mut v[..], 64 + 8 * i, B2Iv[i])
+        PutLe64(v, 64 + 8 * i, B2Iv[i])
     }
-    PutLe64(mut v[..], 96, B2Iv[4] ^ t)
+    PutLe64(v, 96, B2Iv[4] ^ t)
     if last {
-        PutLe64(mut v[..], 112, ~B2Iv[6])
+        PutLe64(v, 112, ~B2Iv[6])
     }
     for r in 0..12 {
         s := 16 * (r % 10)
@@ -163,7 +163,7 @@ B2Compress(h: mut [64]u8, v: mut [128]u8, blk: []u8, t: u64, last: bool) {
         B2Mix(v, blk, 3, 4, 9, 14, int(B2Sigma[s + 14]), int(B2Sigma[s + 15]))
     }
     for i in 0..8 {
-        PutLe64(mut h[..], 8 * i, Le64(h[..], 8 * i) ^ Le64(v[..], 8 * i) ^ Le64(v[..], 64 + 8 * i))
+        PutLe64(h, 8 * i, Le64(h[..], 8 * i) ^ Le64(v[..], 8 * i) ^ Le64(v[..], 64 + 8 * i))
     }
-    Wipe(mut v[..])
+    Wipe(v)
 }

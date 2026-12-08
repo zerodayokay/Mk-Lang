@@ -131,7 +131,7 @@ CertVerifyWith(chain: []u8, host: []u8, now: i64, flags: u32): OsResult {
             return FailWith(core.SysErr.Other)
         }
         // host is a str's bytes (rt.CertVerify takes a str), so UTF-8.
-        if Wide(PathOf(host), mut host16[..]) < 0 {
+        if Wide(PathOf(host), mut host16) < 0 {
             return FailWith(core.SysErr.Other)
         }
     }
@@ -180,21 +180,21 @@ CertVerifyWith(chain: []u8, host: []u8, now: i64, flags: u32): OsResult {
         oid := raw.StrData("1.3.6.1.5.5.7.3.1\u{0}")
         var oids: [1]u64 = [u64(raw.Addr(oid))]
         var strong: [2]u64 = [0; 2]
-        sg := raw.PtrCast[u64, u8](raw.DataMut(mut strong[..]))
+        sg := raw.PtrCast[u64, u8](raw.DataMut(mut strong))
         Put32(sg, 0, 16)
         Put32(sg, 4, StrongSignOid)
         Put64(sg, 8, u64(raw.Addr(raw.StrData("1.3.6.1.4.1.311.72.1.1\u{0}"))))
         var para: [12]u64 = [0; 12]
-        pp := raw.PtrCast[u64, u8](raw.DataMut(mut para[..]))
+        pp := raw.PtrCast[u64, u8](raw.DataMut(mut para))
         Put32(pp, 0, 96)
         Put32(pp, 16, 1)
-        Put64(pp, 24, u64(raw.Addr(raw.Data(oids[..]))))
+        Put64(pp, 24, u64(raw.Addr(raw.Data(&oids))))
         Put64(pp, 80, u64(raw.Addr(sg)))
         Put32(pp, 88, StrongSignNoEndCheck)
         // FILETIME of now; now / 100 cannot overflow the sum.
         var ft: [1]i64 = [now / 100 + CertEpoch]
         var ctx: uint = 0
-        if CertGetCertificateChain(0, leaf, raw.PtrCast[i64, u8](raw.DataMut(mut ft[..])), store, pp, flags, 0, raw.OfMut(mut ctx)) == 0 {
+        if CertGetCertificateChain(0, leaf, raw.PtrCast[i64, u8](raw.DataMut(mut ft)), store, pp, flags, 0, raw.OfMut(mut ctx)) == 0 {
             r := LastError()
             _ = CertCloseStore(store, 0)
             _ = CertFreeCertificateContext(leaf)
@@ -203,18 +203,18 @@ CertVerifyWith(chain: []u8, host: []u8, now: i64, flags: u32): OsResult {
         // SSL_EXTRA_CERT_CHAIN_POLICY_PARA (24 bytes), CERT_CHAIN_POLICY_PARA
         // (16) and CERT_CHAIN_POLICY_STATUS (24).
         var ssl: [3]u64 = [0; 3]
-        sp := raw.PtrCast[u64, u8](raw.DataMut(mut ssl[..]))
+        sp := raw.PtrCast[u64, u8](raw.DataMut(mut ssl))
         Put32(sp, 0, 24)
         Put32(sp, 4, AuthServer)
         if host.Len() > 0 {
-            Put64(sp, 16, u64(raw.Addr(raw.Data(host16[..]))))
+            Put64(sp, 16, u64(raw.Addr(raw.Data(&host16))))
         }
         var pol: [2]u64 = [0; 2]
-        ppol := raw.PtrCast[u64, u8](raw.DataMut(mut pol[..]))
+        ppol := raw.PtrCast[u64, u8](raw.DataMut(mut pol))
         Put32(ppol, 0, 16)
         Put64(ppol, 8, u64(raw.Addr(sp)))
         var st: [3]u64 = [0; 3]
-        pst := raw.PtrCast[u64, u8](raw.DataMut(mut st[..]))
+        pst := raw.PtrCast[u64, u8](raw.DataMut(mut st))
         Put32(pst, 0, 24)
         ok := CertVerifyCertificateChainPolicy(PolicySsl, ctx, ppol, pst)
         var r := LastError()

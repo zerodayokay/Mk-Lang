@@ -192,7 +192,7 @@ test "a Send waiting for the write lock when the peer's Close arrives sends noth
         s.go SendNote(&sv, io, 0, start, &send, &sat)
         try io.Sleep(time.Millis(1))
         close: [8]u8 = [0x88, 0x82, 0, 0, 0, 0, 0x03, 0xE8]
-        try peer.WriteAll(io, close[..])
+        try peer.WriteAll(io, &close)
         s.go RecvNote(&sv, sys.heap, io, start, &recv, &rat)
         try io.Sleep(time.Millis(2))
         hv.wl.Release(1)
@@ -203,7 +203,7 @@ test "a Send waiting for the write lock when the peer's Close arrives sends noth
     Assert(g.Ref().frames == 0 && g.Ref().after_close == 0 && g.Ref().closed)
     g.Unlock()
     var echo: [4]u8 = [0; 4]
-    try ReadN(&peer, io, mut echo[..], 4)
+    try ReadN(&peer, io, mut echo, 4)
     Assert(echo[0] == 0x88 && echo[1] == 0x02 && echo[2] == 0x03 && echo[3] == 0xE8)
     sv.Abandon()
     peer.Abandon()
@@ -232,7 +232,7 @@ test "a Recv waiting for the read lock when the first fails reads nothing more: 
         s.go RecvNote(&sv, sys.heap, io, start, &r1, &a1)
         s.go RecvNote(&sv, sys.heap, io, start, &r2, &a2)
         try io.Sleep(time.Millis(1))
-        try peer.WriteAll(io, both[..])
+        try peer.WriteAll(io, &both)
     }
     Assert(Noted(&r1, io) == 1007)
     Assert(Noted(&r2, io) == 1007)
@@ -251,7 +251,7 @@ test "a Recv whose pong cannot be written fails with that error and does not del
     onerr peer.Abandon()
     // A Ping, then the binary "ok", in one write.
     both: [14]u8 = [0x89, 0x80, 0, 0, 0, 0, 0x82, 0x82, 0, 0, 0, 0, 0x6F, 0x6B]
-    try peer.WriteAll(io, both[..])
+    try peer.WriteAll(io, &both)
     // net.Reset, the pong's error, is CodeOf 0.
     Assert(RecvCode(&sv, sys.arena, io) == 0)
     Assert(RecvCode(&sv, sys.arena, io) == 0)
@@ -320,11 +320,11 @@ test "failed class across tasks: a Send cut inside its write fails the connectio
 // from c, and answers with its own.
 EchoClose(c: &net.Conn, io: Io) {
     var f: [8]u8 = [0; 8]
-    ReadN(c, io, mut f[..], 8) else {
+    ReadN(c, io, mut f, 8) else {
         return
     }
     reply: [4]u8 = [0x88, 0x02, 0x03, 0xE8]
-    c.WriteAll(io, reply[..]) else {}
+    c.WriteAll(io, &reply) else {}
 }
 
 test "RFC 6455 7.1.1 Close ends the closing handshake, then closes the transport with its own Close, which over TLS sends close_notify (RFC 6455 7.1.1)" (sys: &System) {
@@ -405,7 +405,7 @@ Oversize(sys: &System, seed: u64, bad: []u8, o: &Options, msg: int, off: int, hl
     Assert(r.have - r.start >= hl && r.buf[r.start] == bad[off] && r.buf[r.start + 1] == bad[off + 1])
     g.Unlock()
     var f: [4]u8 = [0; 4]
-    try ReadN(&peer, io, mut f[..], 4)
+    try ReadN(&peer, io, mut f, 4)
     Assert(f[0] == 0x88 && f[1] == 0x02 && f[2] == 0x03 && f[3] == 0xF1)
     Assert(RecvCode(&sv, sys.arena, io) == 1)
     sv.Abandon()
@@ -420,7 +420,7 @@ test "TooLarge before anything is allocated or read: a frame over frame_bytes, a
     var eleven: [17]u8 = [0; 17]
     eleven[0] = 0x82
     eleven[1] = 0x8B
-    try Oversize(sys, 13, eleven[..], &o, 0, 0, 6)
+    try Oversize(sys, 13, &eleven, &o, 0, 0, 6)
     // two fragments of 8: the first is appended, the second passes the
     // frame limit and not the message limit, and stays unread
     var two: [28]u8 = [0; 28]
@@ -428,8 +428,8 @@ test "TooLarge before anything is allocated or read: a frame over frame_bytes, a
     two[1] = 0x88
     two[14] = 0x80
     two[15] = 0x88
-    try Oversize(sys, 14, two[..], &o, 8, 14, 6)
+    try Oversize(sys, 14, &two, &o, 8, 14, 6)
     // a 64-bit length near 2^63
     huge: [14]u8 = [0x82, 0xFF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0]
-    try Oversize(sys, 15, huge[..], &o, 0, 0, 14)
+    try Oversize(sys, 15, &huge, &o, 0, 0, 14)
 }

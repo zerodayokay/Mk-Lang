@@ -96,14 +96,14 @@ test "SIM write, read back and size" (sys: &System) {
     var f := try fs.Open(io, "a")
     onerr f.Abandon()
     var buf: [5]u8 = [0; 5]
-    n := f.ReadAt(io, 7, mut buf[..]) else {
+    n := f.ReadAt(io, 7, mut buf) else {
         f.Abandon()
         Assert(false)
         return
     }
     Assert(n == 5)
-    Assert(str.From(buf[..]).Must() == "world")
-    m := f.ReadAt(io, 100, mut buf[..]) else {
+    Assert(str.From(&buf).Must() == "world")
+    m := f.ReadAt(io, 100, mut buf) else {
         f.Abandon()
         Assert(false)
         return
@@ -119,9 +119,9 @@ test "SIM writes across pages and holes read as zeros" (sys: &System) {
     var f := try fs.Create(io, "big")
     onerr f.Abandon()
     var data: [10000]u8 = [7; 10000]
-    _ = try f.WriteAt(io, 3000, data[..])
+    _ = try f.WriteAt(io, 3000, &data)
     var buf: [13000]u8 = [1; 13000]
-    n := try f.ReadAt(io, 0, mut buf[..])
+    n := try f.ReadAt(io, 0, mut buf)
     Assert(n == 13000)
     Assert(buf[0] == 0 && buf[2999] == 0 && buf[3000] == 7 && buf[12999] == 7)
     try f.Close(io)
@@ -261,13 +261,13 @@ test "SIM one seed gives one random stream, another seed another" (sys: &System)
     var c: [32]u8 = [0; 32]
     var s1 := try Sim.New(sys.arena, 42)
     defer s1.Free()
-    try s1.Io().Random(mut a[..])
+    try s1.Io().Random(mut a)
     var s2 := try Sim.New(sys.arena, 42)
     defer s2.Free()
-    try s2.Io().Random(mut b[..])
+    try s2.Io().Random(mut b)
     var s3 := try Sim.New(sys.arena, 43)
     defer s3.Free()
-    try s3.Io().Random(mut c[..])
+    try s3.Io().Random(mut c)
     var same := true
     var differ := false
     for i in 0..32 {
@@ -300,7 +300,7 @@ test "SIM a stream echoes through short reads, and a dial with no listener is Re
     for i in 0..1000 {
         msg[i] = Trunc[u8](i)
     }
-    try c.WriteAll(io, msg[..])
+    try c.WriteAll(io, &msg)
     var got: [1000]u8 = [0; 1000]
     var n := 0
     var reads := 0
@@ -337,7 +337,7 @@ test "SIM an injected Reset breaks the connection both ways" (sys: &System) {
         Assert(SnName(e) == "Reset")
     }
     var buf: [4]u8 = [0; 4]
-    _ = srv.Read(io, mut buf[..]) else e {
+    _ = srv.Read(io, mut buf) else e {
         Assert(SnName(e) == "other" || SnName(e) == "Reset")
         return
     }
@@ -363,9 +363,9 @@ RecScript(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!u64 {
     try fs.WriteAll(io, p, "recorded".AsBytes())
     text := try fs.ReadText(a, io, p)
     var r: [16]u8 = [0; 16]
-    try io.Random(mut r[..])
+    try io.Random(mut r)
     var d := FnvBytes(FnvSeed, text.AsBytes())
-    d = FnvBytes(d, r[..])
+    d = FnvBytes(d, &r)
     return FnvI(d, core.IoNow(io).value)
 }
 
@@ -391,10 +391,10 @@ SimWorkload(io: Io) {
     c.WriteAll(io, "ping ping ping ping".AsBytes()) else {
     }
     var buf: [64]u8 = [0; 64]
-    _ = srv.Read(io, mut buf[..]) else {
+    _ = srv.Read(io, mut buf) else {
     }
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]) else {
+    io.Random(mut r) else {
     }
     _ = core.IoNow(io)
 }
@@ -470,13 +470,13 @@ test "SIM datagrams arrive whole, may reorder, and a long one is cut" (sys: &Sys
     var one: [1]u8 = [0; 1]
     for i in 0..20 {
         one[0] = Trunc[u8](i)
-        Assert(SimSendTo(io, ha, one[..], Loop(Cast[int](b.os))).value == 1)
+        Assert(SimSendTo(io, ha, &one, Loop(Cast[int](b.os))).value == 1)
     }
     var seen: [20]bool = [false; 20]
     var inorder := true
     var from := Loop(0)
     for i in 0..20 {
-        r := SimRecvFrom(io, hb, mut one[..], mut from)
+        r := SimRecvFrom(io, hb, mut one, mut from)
         Assert(r.err == core.SysErr.None && r.value == 1 && r.os == 0)
         Assert(int(from.port) == Cast[int](a.os))
         seen[int(one[0])] = true
@@ -489,11 +489,11 @@ test "SIM datagrams arrive whole, may reorder, and a long one is cut" (sys: &Sys
     }
     Assert(!inorder)
     var ten: [10]u8 = [9; 10]
-    _ = SimSendTo(io, ha, ten[..], Loop(Cast[int](b.os)))
+    _ = SimSendTo(io, ha, &ten, Loop(Cast[int](b.os)))
     var four: [4]u8 = [0; 4]
-    r := SimRecvFrom(io, hb, mut four[..], mut from)
+    r := SimRecvFrom(io, hb, mut four, mut from)
     Assert(r.value == 4 && r.os == 1 && four[3] == 9)
-    empty := SimRecvFrom(io, hb, mut four[..], mut from)
+    empty := SimRecvFrom(io, hb, mut four, mut from)
     Assert(empty.err == core.SysErr.Canceled)
     Assert(SimClose(io, ha).err == core.SysErr.None && SimClose(io, hb).err == core.SysErr.None)
 }
@@ -521,9 +521,9 @@ test "SIM Run delivers what is in flight, and resolve knows one host" (sys: &Sys
     // Everything had arrived, so the reads moved the clock by now's 1 us only.
     Assert(core.IoNow(io).value - after < 10_000)
     var out: [2]core.IoAddr = [Loop(0), Loop(0)]
-    r := SimResolve(io, "localhost", mut out[..])
+    r := SimResolve(io, "localhost", mut out)
     Assert(r.value == 1 && out[0].ip[0] == 127)
-    Assert(SimResolve(io, "example.com", mut out[..]).err == core.SysErr.NotFound)
+    Assert(SimResolve(io, "example.com", mut out).err == core.SysErr.NotFound)
 }
 
 test "SIM a directory lists its children once, in creation order" (sys: &System) {
@@ -539,14 +539,14 @@ test "SIM a directory lists its children once, in creation order" (sys: &System)
     h := Cast[uint](d.value)
     var st := core.IoStat(kind: 0, size: 0, modified: 0)
     var small: [2]u8 = [0; 2]
-    short := SimReadDir(io, h, mut small[..], mut st)
+    short := SimReadDir(io, h, mut small, mut st)
     Assert(short.err == core.SysErr.NoSpace && short.value == 5)
     var name: [16]u8 = [0; 16]
-    r1 := SimReadDir(io, h, mut name[..], mut st)
+    r1 := SimReadDir(io, h, mut name, mut st)
     Assert(r1.value == 5 && str.From(name[0..5]).Must() == "alpha" && st.kind == core.IoKindFile && st.size == 1)
-    r2 := SimReadDir(io, h, mut name[..], mut st)
+    r2 := SimReadDir(io, h, mut name, mut st)
     Assert(r2.value == 1 && name[0] == b'b' && st.size == 2)
-    Assert(SimReadDir(io, h, mut name[..], mut st).value == 0)
+    Assert(SimReadDir(io, h, mut name, mut st).value == 0)
     Assert(SimClose(io, h).err == core.SysErr.None)
     Assert(SimOpenDir(io, "top").err == core.SysErr.NotDirectory)
     Assert(SimOpenDir(io, "nope").err == core.SysErr.NotFound)

@@ -173,9 +173,9 @@ FixedCodesTable(): [286]u16 {
     // before every 9-bit one), though no block sends them.
     short := FixedLensTable()
     var lens: [288]u8 = [8; 288]
-    (mut lens[0..286]).CopyFrom(short[..])
+    (mut lens[0..286]).CopyFrom(&short)
     var all: [288]u16 = [0; 288]
-    Codes(lens[..], mut all[..])
+    Codes(&lens, mut all)
     var c: [286]u16 = [0; 286]
     (mut c[..]).CopyFrom(all[0..286])
     return c
@@ -184,7 +184,7 @@ FixedCodesTable(): [286]u16 {
 FixedDistCodesTable(): [30]u16 {
     lens: [30]u8 = [5; 30]
     var c: [30]u16 = [0; 30]
-    Codes(lens[..], mut c[..])
+    Codes(&lens, mut c)
     return c
 }
 

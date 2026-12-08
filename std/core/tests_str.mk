@@ -162,21 +162,21 @@ test "Lines, Words and Scalars start at the text" {
 
 test "From rejects overlongs, surrogates and truncation" {
     good: [11]u8 = [0x61, 0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80, 0x7A]
-    s := str.From(good[..]) else {
+    s := str.From(&good) else {
         Assert(false)
         return
     }
     Assert(s.Len() == 11)
     overlong: [2]u8 = [0xC0, 0xAF]
-    Assert(StrFromFails(overlong[..]))
+    Assert(StrFromFails(&overlong))
     surrogate: [3]u8 = [0xED, 0xA0, 0x80]
-    Assert(StrFromFails(surrogate[..]))
+    Assert(StrFromFails(&surrogate))
     above: [4]u8 = [0xF4, 0x90, 0x80, 0x80]
-    Assert(StrFromFails(above[..]))
+    Assert(StrFromFails(&above))
     cut: [2]u8 = [0xE2, 0x82]
-    Assert(StrFromFails(cut[..]))
+    Assert(StrFromFails(&cut))
     lone: [1]u8 = [0x80]
-    Assert(StrFromFails(lone[..]))
+    Assert(StrFromFails(&lone))
 }
 
 test "ToLower and ToUpper map non-ASCII" (sys: &System) {
@@ -276,11 +276,11 @@ test "From at every alignment" {
     for p in 0..40 {
         bad[p] = 0xFF
         for k in 0..8 {
-            Assert(StrAt(bad[..], k) == -1)
+            Assert(StrAt(&bad, k) == -1)
         }
         bad[p] = 0x61
         for k in 0..8 {
-            Assert(StrAt(bad[..], k) == 1)
+            Assert(StrAt(&bad, k) == 1)
         }
     }
 }

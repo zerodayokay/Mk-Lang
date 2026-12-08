@@ -46,7 +46,7 @@ Dial(h: &Heap, io: Io, cfg: &Config, to: net.Addr, host: str, alpn: str): net.Er
         fail OutOfMemory
     }
     alpns: [1]str = [alpn]
-    _ = qc.Handshake(h, io, cfg.Tls(), host, alpns[..]) else e {
+    _ = qc.Handshake(h, io, cfg.Tls(), host, &alpns) else e {
         qc.MuxAbandon()
         if x := b.Take(h.Alloc()) {
             x.MuxAbandon()

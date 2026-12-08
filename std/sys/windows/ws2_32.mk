@@ -178,10 +178,10 @@ Extension(p: *u8, s: uint, i: int, d1: u32, d2: u16, d3: u16, d4: u64): bool {
     var f: u64 = 0
     var got: u32 = 0
     unsafe "ws2_32 WSAIoctl; guid, f and got are locals" {
-        Guid(raw.PtrCast[u64, u8](raw.DataMut(mut guid[..])), d1, d2, d3, d4)
+        Guid(raw.PtrCast[u64, u8](raw.DataMut(mut guid)), d1, d2, d3, d4)
         ioctl := raw.Read(raw.PtrCast[u8, fn(uint, u32, *u8, u32, *u8, u32, *u32, *u8, *u8): i32](
             raw.Offset(p, WsIoctl * 8)))
-        if ioctl(s, SioGetExtensionFunctionPointer, raw.PtrCast[u64, u8](raw.DataMut(mut guid[..])), 16,
+        if ioctl(s, SioGetExtensionFunctionPointer, raw.PtrCast[u64, u8](raw.DataMut(mut guid)), 16,
             raw.PtrCast[u64, u8](raw.OfMut(mut f)), 8, raw.OfMut(mut got), raw.Null[u8](), raw.Null[u8]()) != 0 {
             return false
         }
@@ -211,9 +211,9 @@ WinsockLoad(): *u8 {
 
 WinsockFill(p: *u8): bool {
     var name: [16]u16 = [0; 16]
-    _ = Wide("ws2_32.dll", mut name[..])
+    _ = Wide("ws2_32.dll", mut name)
     unsafe "kernel32 and the ws2_32 entries just resolved" {
-        m := LoadLibraryExW(raw.Data(name[..]), 0, 0x800)
+        m := LoadLibraryExW(raw.Data(&name), 0, 0x800)
         if m == 0 {
             return false
         }
@@ -237,7 +237,7 @@ WinsockFill(p: *u8): bool {
         // WSADATA is 408 bytes on x64.
         var data: [52]u64 = [0; 52]
         startup := raw.Read(raw.PtrCast[u8, fn(u16, *u8): i32](raw.Offset(p, WsStartup * 8)))
-        if startup(0x0202, raw.PtrCast[u64, u8](raw.DataMut(mut data[..]))) != 0 {
+        if startup(0x0202, raw.PtrCast[u64, u8](raw.DataMut(mut data))) != 0 {
             return false
         }
         // The extension functions belong to the provider; any TCP socket

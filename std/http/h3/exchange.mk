@@ -170,7 +170,7 @@ Exchange.DrainSkip(&self, io: Io, es: mut ExState): Error!void {
         }
         es.rx_pos = 0
         es.rx_end = 0
-        n := try self.ReadStreamFields(io, mut es.rx_fin_seen, mut es.rx_total, mut es.rx_credited, mut es.rx_buf[..])
+        n := try self.ReadStreamFields(io, mut es.rx_fin_seen, mut es.rx_total, mut es.rx_credited, mut es.rx_buf)
         if n == 0 {
             fail self.sess.RecordFatal(io, H3FrameError)
         }
@@ -858,14 +858,14 @@ export Exchange.Respond[F: hf.Field](&self, io: Io, status: int, headers: []F, e
     try CheckSectionSize(self.sess, io, decoded_size)
 
     qenc := hf.QEncoder.New()
-    bound := qenc.FieldBound(":status".AsBytes(), st_buf[..]) + qenc.Bound(headers)
+    bound := qenc.FieldBound(":status".AsBytes(), &st_buf) + qenc.Bound(headers)
     is_final := status >= 200
     fin := is_final && end
 
     if bound + 16 <= 4096 {
         var buf: [4096]u8 = [0; 4096]
         var o := qenc.Start(mut buf[16..]).Must()
-        o += qenc.Write(mut buf[16 + o..], ":status".AsBytes(), st_buf[..], false).Must()
+        o += qenc.Write(mut buf[16 + o..], ":status".AsBytes(), &st_buf, false).Must()
         for h in &headers {
             o += qenc.Write(mut buf[16 + o..], h.Name(), h.Value(), h.Sensitive()).Must()
         }
@@ -882,7 +882,7 @@ export Exchange.Respond[F: hf.Field](&self, io: Io, status: int, headers: []F, e
         }
         items := hbuf.ItemsMut()
         var o := qenc.Start(mut items[16..]).Must()
-        o += qenc.Write(mut items[16 + o..], ":status".AsBytes(), st_buf[..], false).Must()
+        o += qenc.Write(mut items[16 + o..], ":status".AsBytes(), &st_buf, false).Must()
         for h in &headers {
             o += qenc.Write(mut items[16 + o..], h.Name(), h.Value(), h.Sensitive()).Must()
         }
@@ -914,7 +914,7 @@ export Exchange.Write(&self, io: Io, data: []u8, end: bool): Error!void {
     }
     if data.Len() > 0 {
         var hdr: [16]u8 = [0; 16]
-        hlen := WriteFrameHeader(mut hdr[..], FrameData, Cast[u64](data.Len()))
+        hlen := WriteFrameHeader(mut hdr, FrameData, Cast[u64](data.Len()))
         self.sess.m.Write(io, &self.stream, hdr[0..hlen], false) else e {
             match e {
                 net.StreamReset(code) {

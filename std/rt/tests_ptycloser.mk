@@ -98,11 +98,11 @@ PcRun(): int {
         }
         one: [1]u8 = [Trunc[u8](i % 251)]
         var got: [1]u8 = [0]
-        wr := sys.WriteSync(w, one[..], -1)
+        wr := sys.WriteSync(w, &one, -1)
         if wr.err != core.SysErr.None || wr.value != 1 {
             bad += 1
         } else {
-            rd := sys.ReadOnce(r, mut got[..], -1)
+            rd := sys.ReadOnce(r, mut got, -1)
             if rd.err != core.SysErr.None || rd.value != 1 || got[0] != one[0] {
                 bad += 1
             }

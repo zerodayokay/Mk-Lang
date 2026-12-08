@@ -259,7 +259,7 @@ BvCompileCheck(): bool {
         return false
     }
     arr := [BvPair(a: 0x0102, b: 0x0304), BvPair(a: 0x0506, b: 0x0708)]
-    sb := SliceAsBytes(arr[..])
+    sb := SliceAsBytes(&arr)
     return sb.Len() == 8 && sb[0] == 0x02 && sb[1] == 0x01 && sb[6] == 0x08 && sb[7] == 0x07
 }
 
@@ -284,8 +284,8 @@ test "AsBytes and SliceAsBytes view scalars, arrays and unpadded structs, native
     emp := BvEmpty()
     Assert(AsBytes(&emp).Len() == 0)
     empty_vs: [0]BvPair = []
-    Assert(SliceAsBytes(empty_vs[..]).Len() == 0)
+    Assert(SliceAsBytes(&empty_vs).Len() == 0)
     nums: [3]u16 = [0x0102, 0x0304, 0x0506]
-    nsb := SliceAsBytes(nums[..])
+    nsb := SliceAsBytes(&nums)
     Assert(nsb.Len() == 6 && nsb[0] == 0x02 && nsb[5] == 0x05)
 }

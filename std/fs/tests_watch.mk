@@ -19,7 +19,7 @@ TestJoinPath(a: &Arena, dir: str, name: str): OutOfMemory!str from a {
 TestMakeTempDir(a: &Arena, io: Io, prefix: str): Error|OutOfMemory!str from a {
     tmp := try TempDir(a, io)
     var r: [8]u8 = [0; 8]
-    io.Random(mut r[..]) else {
+    io.Random(mut r) else {
         fail Canceled
     }
     var hex: [16]u8 = [0; 16]
@@ -27,7 +27,7 @@ TestMakeTempDir(a: &Arena, io: Io, prefix: str): Error|OutOfMemory!str from a {
         hex[2 * i] = HexDigit(r[i] >> 4)
         hex[2 * i + 1] = HexDigit(r[i] & 15)
     }
-    hstr := str.From(hex[..]).Must()
+    hstr := str.From(&hex).Must()
     dir := try a.Fmt("{t}/{p}{h}", (t: tmp, p: prefix, h: hstr))
     try MakeDir(io, dir)
     return dir

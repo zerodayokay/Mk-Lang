@@ -54,7 +54,7 @@ ChooseSurfaceFormat(st: &VkDeviceState, surf: vulkan.VkSurfaceKhr, want_vk_fmt: 
         n := if int(cnt) > 64 { 64 } else { int(cnt) }
         var fmts: [64]vulkan.VkSurfaceFormatKhr = [mem.Zeroed[vulkan.VkSurfaceFormatKhr](); 64]
         var got: u32 = Trunc[u32](n)
-        _ = st.inst_d.vk_get_physical_device_surface_formats_khr.Must()(pd, surf, raw.OfMut(mut got), raw.DataMut(mut fmts[..]))
+        _ = st.inst_d.vk_get_physical_device_surface_formats_khr.Must()(pd, surf, raw.OfMut(mut got), raw.DataMut(mut fmts))
         for i in 0..int(got) {
             if fmts[i].format == want_vk_fmt && fmts[i].color_space == vulkan.VkColorSpaceSrgbNonlinearKhr {
                 return fmts[i]
@@ -79,7 +79,7 @@ ChoosePresentMode(st: &VkDeviceState, surf: vulkan.VkSurfaceKhr, req_mode: int):
             n := if int(cnt) > 16 { 16 } else { int(cnt) }
             var modes: [16]vulkan.VkPresentModeKhr = [0; 16]
             var got: u32 = Trunc[u32](n)
-            _ = st.inst_d.vk_get_physical_device_surface_present_modes_khr.Must()(pd, surf, raw.OfMut(mut got), raw.DataMut(mut modes[..]))
+            _ = st.inst_d.vk_get_physical_device_surface_present_modes_khr.Must()(pd, surf, raw.OfMut(mut got), raw.DataMut(mut modes))
             for i in 0..int(got) {
                 if modes[i] == vulkan.VkPresentModeMailboxKhr { has_mailbox = true }
                 if modes[i] == vulkan.VkPresentModeImmediateKhr { has_immediate = true }
@@ -214,7 +214,7 @@ BuildVkSwapchainImages(
         n := if int(real_cnt) > 16 { 16 } else { int(real_cnt) }
         var vk_imgs: [16]vulkan.VkImage = [raw.Null[vulkan.VkImageT](); 16]
         var got: u32 = Trunc[u32](n)
-        _ = st.dev_d.vk_get_swapchain_images_khr.Must()(dev, new_sc, raw.OfMut(mut got), raw.DataMut(mut vk_imgs[..]))
+        _ = st.dev_d.vk_get_swapchain_images_khr.Must()(dev, new_sc, raw.OfMut(mut got), raw.DataMut(mut vk_imgs))
 
         for i in 0..int(got) {
             var ivci := mem.Zeroed[vulkan.VkImageViewCreateInfo]()
@@ -742,7 +742,7 @@ RunPresentSys(arg: *u8) {
             var si2 := mem.Zeroed[vulkan.VkSubmitInfo2]()
             si2.s_type = vulkan.VkStructureTypeSubmitInfo2
             si2.signal_semaphore_info_count = 2
-            si2.p_signal_semaphore_infos = raw.Data(sigs[..])
+            si2.p_signal_semaphore_infos = raw.Data(&sigs)
             sr := (*st).dev_d.vk_queue_submit2.Must()(q, 1, raw.Of(&si2), raw.Null[vulkan.VkFenceT]())
             if sr != vulkan.VkSuccess {
                 if IsDeviceLostResult(sr) { (*st).lost = true }

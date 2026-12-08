@@ -95,7 +95,7 @@ ProfLe(w: mut ProfOut, x: u64, size: int) {
 // when the directory cannot be found or the path does not fit.
 ProfPath(out: mut []u8): int {
     var exe: [4096]u8 = [0; 4096]
-    ne := sys.ExePath(mut exe[..])
+    ne := sys.ExePath(mut exe)
     if ne <= 0 {
         return 0
     }
@@ -355,16 +355,16 @@ export WriteProfile() {
         return
     }
     var path: [4096]u8 = [0; 4096]
-    np := ProfPath(mut path[..])
+    np := ProfPath(mut path)
     // The temporary name is the path and ".tmp", in the same buffer.
-    nt := Put(mut path[..], np, ".tmp")
+    nt := Put(mut path, np, ".tmp")
     if np == 0 || nt > path.Len() {
         WriteErr("mk: cannot write profile: no path for it\n".AsBytes())
         return
     }
     unsafe "path holds nt bytes of UTF-8, its first np the profile's path" {
-        p := raw.Str(raw.Data(path[..]), np)
-        tmp := raw.Str(raw.Data(path[..]), nt)
+        p := raw.Str(raw.Data(&path), np)
+        tmp := raw.Str(raw.Data(&path), nt)
         f := sys.OpenFile(tmp, 1, false)
         buf := sys.Reserve(ProfBufBytes, 65536)
         if f.err != core.SysErr.None || raw.IsNull(buf) || !sys.Commit(buf, ProfBufBytes) {
@@ -388,7 +388,7 @@ export WriteProfile() {
             kb := rec.key.AsBytes()
             ProfLe(mut w, Trunc[u64](kb.Len()), 4)
             ProfPut(mut w, kb)
-            ProfPut(mut w, rec.sum[..])
+            ProfPut(mut w, &rec.sum)
             ProfLe(mut w, Trunc[u64](rec.counts.Len()), 4)
             for j in 0..rec.counts.Len() {
                 ProfLe(mut w, rec.counts[j], 8)

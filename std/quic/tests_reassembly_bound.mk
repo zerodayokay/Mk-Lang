@@ -85,7 +85,7 @@ TRbDrainStream(r: mut StreamRecv, at: u64): Error!int {
     var buf: [4096]u8 = [0; 4096]
     var total := 0
     for {
-        got := try r.Read(mut buf[..])
+        got := try r.Read(mut buf)
         n := got else { break }
         if n == 0 {
             break
@@ -105,7 +105,7 @@ TRbDrainCrypto(cs: mut CryptoStreams, level: Space, at: u64): int {
     var buf: [4096]u8 = [0; 4096]
     var total := 0
     for {
-        n := cs.Read(level, mut buf[..])
+        n := cs.Read(level, mut buf)
         if n == 0 {
             break
         }
@@ -438,7 +438,7 @@ TRbRingRun(inner: &Alloc, at: int, pop: int, big: int): (ok: bool, failed: int, 
     Assert(ring.PopInto(mut sink[0..pop]) == pop)
     _ = TRbRingPushTwice(mut ring, a, 3000, 2000)
     big_failed := TRbRingPushTwice(mut ring, a, 5000, big)
-    n := ring.PopInto(mut sink[..])
+    n := ring.PopInto(mut sink)
     var ok := n == 5000 + big - pop
     for j in 0..n {
         if sink[j] != TRbPat(Cast[u64](pop + j)) {

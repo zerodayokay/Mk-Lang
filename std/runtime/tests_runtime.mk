@@ -284,18 +284,18 @@ test "Runtime ForeignIo routes an Io's entries to a program's own table, and its
         fg := ForeignIo(raw.PtrCast[u64, u8](raw.OfMut(mut count)), &t)
         io := fg.Io()
         var buf: [4]u8 = [0; 4]
-        io.Random(mut buf[..]) else {
+        io.Random(mut buf) else {
             Assert(false)
         }
         Assert(buf[0] == 7 && buf[3] == 7)
-        io.Random(mut buf[..]) else {
+        io.Random(mut buf) else {
             Assert(false)
         }
         Assert(count == 2)
         Assert(raw.Addr(ForeignContext(io)) == raw.Addr(raw.OfMut(mut count)))
         fg.Release()
         var cut := false
-        io.Random(mut buf[..]) else {
+        io.Random(mut buf) else {
             cut = true
         }
         Assert(cut)
@@ -312,7 +312,7 @@ test "Runtime 300 Foreigns made and released in turn reuse the registry's slots"
         for _ in 0..300 {
             fg := ForeignIo(raw.PtrCast[u64, u8](raw.OfMut(mut count)), &t)
             var b: [1]u8 = [0]
-            fg.Io().Random(mut b[..]) else {
+            fg.Io().Random(mut b) else {
                 Assert(false)
             }
             fg.Release()
@@ -374,7 +374,7 @@ MappedBytes(): u64 {
     var field := 0
     var pos: i64 = 0
     for {
-        r := sys.ReadSync(Trunc[uint](o.value), mut buf[..], pos)
+        r := sys.ReadSync(Trunc[uint](o.value), mut buf, pos)
         if r.err != core.SysErr.None || r.value <= 0 {
             break
         }
@@ -413,7 +413,7 @@ ThreadCount(): u64 {
         return 0
     }
     var buf: [8192]u8 = [0; 8192]
-    r := sys.ReadSync(Trunc[uint](o.value), mut buf[..], 0)
+    r := sys.ReadSync(Trunc[uint](o.value), mut buf, 0)
     _ = sys.Close(Trunc[uint](o.value))
     if r.err != core.SysErr.None || r.value <= 0 {
         return 0
@@ -1027,7 +1027,7 @@ test "Runtime BlockingStop observes scope cancel and deadline expiry via Stop.St
 PipeWriteLater(io: Io, wh: uint) {
     io.Sleep(core.DurationOf(15_000_000)) else {}
     var b: [1]u8 = [0x41]
-    _ = core.IoWrite(io, wh, b[..], -1)
+    _ = core.IoWrite(io, wh, &b, -1)
 }
 
 PipeMake(): sys.OsResult {
@@ -1085,7 +1085,7 @@ test "Runtime Ready waits on readiness on Linux/macOS and fails Unsupported on W
         Assert((ev_r & ReadyRead) != 0)
     }
     var buf: [1]u8 = [0]
-    _ = core.IoRead(env.io, rh, mut buf[..], -1)
+    _ = core.IoRead(env.io, rh, mut buf, -1)
     rt.Abandon(rh)
     rt.Abandon(wh)
     // Bad fd fails with OsError.

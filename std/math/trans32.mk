@@ -71,7 +71,7 @@ export ExpF32(x: f32): f32 {
 /// Exp2F32 is Exp2 for f32, correctly rounded for every one of its 2^32 inputs.
 /// O(1); allocates nothing.
 export Exp2F32(x: f32): f32 {
-    return Corrected(x, Narrow(Exp2(f64(x))), Exp2Exceptions[..])
+    return Corrected(x, Narrow(Exp2(f64(x))), &Exp2Exceptions)
 }
 
 /// Expm1F32 is Expm1 for f32, correctly rounded for every one of its
@@ -113,7 +113,7 @@ export LogF32(x: f32): f32 {
             return Cast[f32](y)
         }
     }
-    return Corrected(x, Narrow(Log(f64(x))), LogExceptions[..])
+    return Corrected(x, Narrow(Log(f64(x))), &LogExceptions)
 }
 
 /// Log2F32 is Log2 for f32, correctly rounded for every one of its 2^32 inputs.
@@ -125,13 +125,13 @@ export Log2F32(x: f32): f32 {
 /// Log10F32 is Log10 for f32, correctly rounded for every one of its
 /// 2^32 inputs. O(1); allocates nothing.
 export Log10F32(x: f32): f32 {
-    return Corrected(x, Narrow(Log10(f64(x))), Log10Exceptions[..])
+    return Corrected(x, Narrow(Log10(f64(x))), &Log10Exceptions)
 }
 
 /// Log1pF32 is Log1p for f32, correctly rounded for every one of its
 /// 2^32 inputs. O(1); allocates nothing.
 export Log1pF32(x: f32): f32 {
-    return Corrected(x, Narrow(Log1p(f64(x))), Log1pExceptions[..])
+    return Corrected(x, Narrow(Log1p(f64(x))), &Log1pExceptions)
 }
 
 /// SinF32 is Sin for f32, correctly rounded for every one of its 2^32 inputs.
@@ -145,7 +145,7 @@ export SinF32(x: f32): f32 {
             return Cast[f32](y)
         }
     }
-    return Corrected(x, Narrow(Sin(f64(x))), SinExceptions[..])
+    return Corrected(x, Narrow(Sin(f64(x))), &SinExceptions)
 }
 
 /// CosF32 is Cos for f32, correctly rounded for every one of its 2^32 inputs.
@@ -158,7 +158,7 @@ export CosF32(x: f32): f32 {
             return Cast[f32](y)
         }
     }
-    return Corrected(x, Narrow(Cos(f64(x))), CosExceptions[..])
+    return Corrected(x, Narrow(Cos(f64(x))), &CosExceptions)
 }
 
 /// TanF32 is Tan for f32, correctly rounded for every one of its 2^32 inputs.
@@ -176,19 +176,19 @@ export AsinF32(x: f32): f32 {
 /// AcosF32 is Acos for f32, correctly rounded for every one of its 2^32 inputs.
 /// O(1); allocates nothing.
 export AcosF32(x: f32): f32 {
-    return Corrected(x, Narrow(Acos(f64(x))), AcosExceptions[..])
+    return Corrected(x, Narrow(Acos(f64(x))), &AcosExceptions)
 }
 
 /// AtanF32 is Atan for f32, correctly rounded for every one of its 2^32 inputs.
 /// O(1); allocates nothing.
 export AtanF32(x: f32): f32 {
-    return Corrected(x, Narrow(Atan(f64(x))), AtanExceptions[..])
+    return Corrected(x, Narrow(Atan(f64(x))), &AtanExceptions)
 }
 
 /// SinhF32 is Sinh for f32, correctly rounded for every one of its 2^32 inputs.
 /// O(1); allocates nothing.
 export SinhF32(x: f32): f32 {
-    return Corrected(x, Narrow(Sinh(f64(x))), SinhExceptions[..])
+    return Corrected(x, Narrow(Sinh(f64(x))), &SinhExceptions)
 }
 
 /// CoshF32 is Cosh for f32, correctly rounded for every one of its 2^32 inputs.
@@ -206,13 +206,13 @@ export TanhF32(x: f32): f32 {
 /// AsinhF32 is Asinh for f32, correctly rounded for every one of its
 /// 2^32 inputs. O(1); allocates nothing.
 export AsinhF32(x: f32): f32 {
-    return Corrected(x, Narrow(Asinh(f64(x))), AsinhExceptions[..])
+    return Corrected(x, Narrow(Asinh(f64(x))), &AsinhExceptions)
 }
 
 /// AcoshF32 is Acosh for f32, correctly rounded for every one of its
 /// 2^32 inputs. O(1); allocates nothing.
 export AcoshF32(x: f32): f32 {
-    return Corrected(x, Narrow(Acosh(f64(x))), AcoshExceptions[..])
+    return Corrected(x, Narrow(Acosh(f64(x))), &AcoshExceptions)
 }
 
 /// AtanhF32 is Atanh for f32, correctly rounded for every one of its

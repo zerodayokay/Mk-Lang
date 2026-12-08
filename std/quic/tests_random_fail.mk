@@ -65,12 +65,12 @@ test "MakeRetryToken writes nothing when the nonce cannot be drawn" (sys: &Syste
 
     var out: [MaxRetryTokenLen]u8 = [0xee; MaxRetryTokenLen]
     inert := RfInert()
-    Assert(MakeRetryToken(inert, &key, &cli, &odcid, now_ns, mut out[..]) == 0)
-    Assert(MakeRetryToken(inert.NoCancel(), &key, &cli, &odcid, now_ns, mut out[..]) == 0)
+    Assert(MakeRetryToken(inert, &key, &cli, &odcid, now_ns, mut out) == 0)
+    Assert(MakeRetryToken(inert.NoCancel(), &key, &cli, &odcid, now_ns, mut out) == 0)
     var in_scope := -1
     scope s := io.Scope() {
         s.Cancel()
-        in_scope = MakeRetryToken(io, &key, &cli, &odcid, now_ns, mut out[..])
+        in_scope = MakeRetryToken(io, &key, &cli, &odcid, now_ns, mut out)
     }
     Assert(in_scope == 0)
 
@@ -78,8 +78,8 @@ test "MakeRetryToken writes nothing when the nonce cannot be drawn" (sys: &Syste
     // and they verify.
     var t1: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
     var t2: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    n1 := MakeRetryToken(io, &key, &cli, &odcid, now_ns, mut t1[..])
-    n2 := MakeRetryToken(io, &key, &cli, &odcid, now_ns, mut t2[..])
+    n1 := MakeRetryToken(io, &key, &cli, &odcid, now_ns, mut t1)
+    n2 := MakeRetryToken(io, &key, &cli, &odcid, now_ns, mut t2)
     Assert(n1 > 0 && n1 == n2)
     Assert(!RfSameNonce(t1[0..n1], t2[0..n2]))
     match VerifyRetryToken(&key, t1[0..n1], &cli, now_ns, RetryTokenMaxAgeNs) {
@@ -98,8 +98,8 @@ test "two tokens made while the source fails never share a nonce" (sys: &System)
     odcid := CidFromSlice(b"\x01\x02\x03\x04\x05\x06\x07\x08")
     var t1: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
     var t2: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    n1 := MakeRetryToken(RfInert(), &key, &cli, &odcid, 1, mut t1[..])
-    n2 := MakeRetryToken(RfInert(), &key, &cli, &odcid, 2, mut t2[..])
+    n1 := MakeRetryToken(RfInert(), &key, &cli, &odcid, 1, mut t1)
+    n2 := MakeRetryToken(RfInert(), &key, &cli, &odcid, 2, mut t2)
     Assert(n1 == 0 || n2 == 0 || !RfSameNonce(t1[0..n1], t2[0..n2]))
 }
 
@@ -110,15 +110,15 @@ test "WriteStatelessReset writes nothing when the filler cannot be drawn" (sys: 
     var token: [16]u8 = [0x5a; 16]
     var out: [64]u8 = [0; 64]
     inert := RfInert()
-    Assert(WriteStatelessReset(inert, mut out[..], &token, 60) == 0)
-    Assert(WriteStatelessReset(inert.NoCancel(), mut out[..], &token, 60) == 0)
+    Assert(WriteStatelessReset(inert, mut out, &token, 60) == 0)
+    Assert(WriteStatelessReset(inert.NoCancel(), mut out, &token, 60) == 0)
     var in_scope := -1
     scope s := io.Scope() {
         s.Cancel()
-        in_scope = WriteStatelessReset(io, mut out[..], &token, 60)
+        in_scope = WriteStatelessReset(io, mut out, &token, 60)
     }
     Assert(in_scope == 0)
-    n := WriteStatelessReset(io, mut out[..], &token, 60)
+    n := WriteStatelessReset(io, mut out, &token, 60)
     Assert(n == 42)
     Assert(out[0] & 0xc0 == 0x40)
 }

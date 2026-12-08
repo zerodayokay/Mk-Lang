@@ -206,7 +206,7 @@ CpEvalArena(ar: &Arena): u64 {
 CpEvalDigest(): u64 {
     var mem: [65536]u8 = [0; 65536]
     unsafe "a heap over mem, which outlives every use below" {
-        heap := core.MakeHeap(raw.DataMut(mut mem[..]), raw.Of(&CpEvalTable))
+        heap := core.MakeHeap(raw.DataMut(mut mem), raw.Of(&CpEvalTable))
         hd := CpEvalHeap(heap.Alloc())
         var ar := Arena.New(&heap) else {
             return 13

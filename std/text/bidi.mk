@@ -140,7 +140,7 @@ BidiFind(cps: []u32, c: u32): int {
 // BracketKey is the match key of paired bracket c (bidi_tables.mk), 0
 // for any other scalar.
 BracketKey(c: u32): u32 {
-    i := BidiFind(BidiBracketCp[..], c)
+    i := BidiFind(&BidiBracketCp, c)
     if i < 0 {
         return 0
     }
@@ -153,7 +153,7 @@ BracketKey(c: u32): u32 {
 /// when c has none. O(log n) in the number of mirrored scalars; allocates
 /// nothing.
 export Mirror(c: char): ?char {
-    i := BidiFind(BidiMirrorCp[..], u32(c))
+    i := BidiFind(&BidiMirrorCp, u32(c))
     if i < 0 {
         return none
     }

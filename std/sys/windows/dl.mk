@@ -67,11 +67,11 @@ export DlOpen(name: str, search: int): OsResult {
         return DlBadName()
     }
     var name16: [DlNameUnits + 1]u16 = [0; DlNameUnits + 1]
-    if Wide(name, mut name16[..]) < 0 {
+    if Wide(name, mut name16) < 0 {
         return DlBadName()
     }
     unsafe "kernel32; name16 is NUL-terminated and lives across the call" {
-        m := LoadLibraryExW(raw.Data(name16[..]), 0, flags)
+        m := LoadLibraryExW(raw.Data(&name16), 0, flags)
         if m != 0 {
             return OsResult(value: Trunc[i64](m), err: core.SysErr.None, os: 0)
         }
@@ -137,7 +137,7 @@ export DlSymbol(h: uint, name: str): ?*u8 {
         buf[i] = b[i]
     }
     unsafe "kernel32; h is a loaded module and buf is NUL-terminated" {
-        p := GetProcAddress(h, raw.Data(buf[..]))
+        p := GetProcAddress(h, raw.Data(&buf))
         if raw.IsNull(p) {
             return none
         }

@@ -67,12 +67,12 @@ test "the static name index comes with every field, however it was sent" (sys: &
     var got := FieldBlock.New(h)
     defer got.Free(h)
     lines := [":status: 307", "cache-control: private", "x-custom: 1", "date: today"]
-    fs := try ToFields(a, lines[..])
+    fs := try ToFields(a, &lines)
     var out: [256]u8 = [0; 256]
     // First by static name and literal; then cache-control and x-custom come
     // back from the dynamic table.
     for _ in 0..2 {
-        n := try enc.Encode(mut out[..], fs)
+        n := try enc.Encode(mut out, fs)
         try Fits(h, mut dec, mut got, out[0..n])
         Assert(got.Get(0).name_index == 8 && got.Get(1).name_index == 24)
         Assert(got.Get(2).name_index == 0 && got.Get(3).name_index == 33)
@@ -95,12 +95,12 @@ test "a dynamic entry that wraps the ring's end reaches the sink whole" (sys: &S
     var out: [64]u8 = [0; 64]
     vals := ["aaaaaaaaaaaaaaaa1", "aaaaaaaaaaaaaaaa2", "aaaaaaaaaaaaaaaa3", "aaaaaaaaaaaaaaaa4", "aaaaaaaaaaaaaaaa5", "aaaaaaaaaaaaaaaa6"]
     for v in vals {
-        n := try enc.Write(mut out[..], "n".AsBytes(), v.AsBytes(), Mode.Index)
+        n := try enc.Write(mut out, "n".AsBytes(), v.AsBytes(), Mode.Index)
         try Fits(h, mut dec, mut got, out[0..n])
     }
     Assert(dec.table.head == 8 && dec.TableLen() == 2)
     // Both entries again, by index: 62 (wrapped) and 63.
-    m := try enc.Write(mut out[..], "n".AsBytes(), vals[5].AsBytes(), Mode.Index)
+    m := try enc.Write(mut out, "n".AsBytes(), vals[5].AsBytes(), Mode.Index)
     Assert(m == 1 && out[0] == 0xBE)
     try Fits(h, mut dec, mut got, out[0..1])
     Assert(Same(got.Get(0).name, "n") && Same(got.Get(0).value, vals[5]))
@@ -126,7 +126,7 @@ test "EncodeBlock forwards a FieldBlock as it came, never-indexed fields still n
     Assert(BytesEq(out[0..n], wire))
     // A short buffer is TooSmall and changes nothing.
     var small: [4]u8 = [0; 4]
-    _ = enc.EncodeBlock(mut small[..], &got) else e {
+    _ = enc.EncodeBlock(mut small, &got) else e {
         match e {
             TooSmall(need) { Assert(need == enc.BlockBound(&got)) }
         }
@@ -138,7 +138,7 @@ test "EncodeBlock forwards a FieldBlock as it came, never-indexed fields still n
     var enc2 := try Encoder.New(h, DefaultTableBytes, false)
     defer enc2.Free(h)
     var buf: [64]u8 = [0; 64]
-    m := try enc2.EncodeBlock(mut buf[..], &got)
+    m := try enc2.EncodeBlock(mut buf, &got)
     Assert(BytesEq(buf[0..m], try Unhex(a, "1008 7061 7373 776f 7264 0673 6563 7265 74")))
     Assert(enc2.TableLen() == 0)
 }

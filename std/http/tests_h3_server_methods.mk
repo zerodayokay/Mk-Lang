@@ -41,7 +41,7 @@ test "HTTP/3 server matches only the exact CONNECT method" (sys: &System) {
         } else {
             fields.Pseudo(method: method, scheme: "https", authority: "example.com", path: "/")
         }
-        cex := try h3.Exchange.Open(cs.Ref(), io, &p, empty[..], true)
+        cex := try h3.Exchange.Open(cs.Ref(), io, &p, &empty, true)
         defer cex.Release(cs.Ref())
         try active.Acquire(io, 1)
         sex := try h3.Exchange.Accept(ss.Ref(), io)

@@ -180,7 +180,7 @@ ParseAltSvc(input: str, host: str, age: i64): ?AltRoutes {
             if !p.Take(b'=') || !p.Take(b'"') {
                 return none
             }
-            n := p.Quoted(mut scratch[..]) else { return none }
+            n := p.Quoted(mut scratch) else { return none }
             port := if proto == "h3" && n <= scratch.Len() { AltAuthorityPort(scratch[0..n], host) } else { 0 }
             var ma: i64 = 86400
             for p.Take(b';') {
@@ -190,7 +190,7 @@ ParseAltSvc(input: str, host: str, age: i64): ?AltRoutes {
                 }
                 key := str.From(bytes[k.start..k.end]) else { return none }
                 if p.Take(b'"') {
-                    q := p.Quoted(mut scratch[..]) else { return none }
+                    q := p.Quoted(mut scratch) else { return none }
                     if EqFold(key, "ma") {
                         if q > scratch.Len() {
                             return none

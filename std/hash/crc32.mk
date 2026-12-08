@@ -83,7 +83,7 @@ CrcRun(crc: u32, data: []u8): u32 {
         var f: [16]u8 = [0; 16]
         k := kernel.Crc32Fold(crc, data, mut f)
         if k > 0 {
-            return CrcUpdate(CrcUpdate(0, f[..]), data[k..data.Len()])
+            return CrcUpdate(CrcUpdate(0, &f), data[k..data.Len()])
         }
     }
     return CrcUpdate(crc, data)

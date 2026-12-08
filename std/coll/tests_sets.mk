@@ -415,7 +415,7 @@ test "sets: zero-size and nested members" (sys: &System) {
     a := sys.heap.Alloc()
     // Zero-size members: one member at most, and the slot array is empty.
     units := [StUnit(), StUnit(), StUnit()]
-    r := try StBoth(sys.arena, a, units[..])
+    r := try StBoth(sys.arena, a, &units)
     Assert(r.b == 1 && r.h == 1)
     var u := BTreeSet[StUnit].New(sys.arena)
     Assert(try u.Add(StUnit()) && !try u.Add(StUnit()))
@@ -426,14 +426,14 @@ test "sets: zero-size and nested members" (sys: &System) {
     hu.FreeEmpty(a)
     // Struct members of two fields, compared by both.
     pairs := [StPair(a: 2, b: "x"), StPair(a: 1, b: "y"), StPair(a: 2, b: "a"), StPair(a: 1, b: "y")]
-    p := try StBoth(sys.arena, a, pairs[..])
+    p := try StBoth(sys.arena, a, &pairs)
     Assert(p.b == 3 && p.h == 3)
     // Reference members: sets of &int order and hash the referents. The
     // sets live in an arena of this block's, which vals outlives.
     vals := [5, 3, 9, 3, 1]
     refs := [&vals[0], &vals[1], &vals[2], &vals[3], &vals[4]]
     var la := try Arena.New(sys.heap)
-    q := StBoth(&la, a, refs[..]) else {
+    q := StBoth(&la, a, &refs) else {
         la.Free()
         fail OutOfMemory
     }

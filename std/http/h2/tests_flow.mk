@@ -151,7 +151,7 @@ test "admission FIFO admits in order and never starves a queued large request be
     Assert(adm.Used() == 6000 && adm.Waiting() == 2)
     var out: [4]u32 = [0; 4]
     // Stream 1 finishes: frees 6000 -> stream 3 (6000) is admitted; stream 5 (3000) waits.
-    n1 := adm.Return(6000, mut out[..])
+    n1 := adm.Return(6000, mut out)
     Assert(n1 == 1 && out[0] == 3 && adm.Used() == 6000 && adm.Waiting() == 1)
     // Stream 7 asks for 1000 -> fits remaining 2000, but MUST wait behind stream 5 (FIFO).
     Assert(try adm.Ask(h, 7, 1000) == false)
@@ -159,8 +159,8 @@ test "admission FIFO admits in order and never starves a queued large request be
     adm.Cancel(5)
     Assert(adm.Waiting() == 1)
     // Stream 3 finishes: stream 7 admitted.
-    n2 := adm.Return(6000, mut out[..])
+    n2 := adm.Return(6000, mut out)
     Assert(n2 == 1 && out[0] == 7 && adm.Used() == 1000 && adm.Waiting() == 0)
-    n3 := adm.Return(1000, mut out[..])
+    n3 := adm.Return(1000, mut out)
     Assert(n3 == 0 && adm.Used() == 0)
 }

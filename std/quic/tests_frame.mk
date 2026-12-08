@@ -34,9 +34,9 @@ test "RFC 9000 12.4: a frame type in a longer encoding than necessary is PROTOCO
     b0: [2]u8 = [0x40, 0x00]
     b1: [2]u8 = [0x40, 0x01]
     b2: [2]u8 = [0x40, 0x1e]
-    AssertFrameErr(b0[..], true, ErrProtocolViolation, mut ranges[..])
-    AssertFrameErr(b1[..], true, ErrProtocolViolation, mut ranges[..])
-    AssertFrameErr(b2[..], true, ErrProtocolViolation, mut ranges[..])
+    AssertFrameErr(&b0, true, ErrProtocolViolation, mut ranges)
+    AssertFrameErr(&b1, true, ErrProtocolViolation, mut ranges)
+    AssertFrameErr(&b2, true, ErrProtocolViolation, mut ranges)
 }
 
 test "RFC 9000 12.4: an unknown frame type, DATAGRAM 0x30 included, is FRAME_ENCODING_ERROR" (sys: &System) {
@@ -45,31 +45,31 @@ test "RFC 9000 12.4: an unknown frame type, DATAGRAM 0x30 included, is FRAME_ENC
     d1: [2]u8 = [0x31, 0x00]
     u1: [1]u8 = [0x1f]
     u2: [2]u8 = [0x40, 0x40]
-    AssertFrameErr(d0[..], true, ErrFrameEncoding, mut ranges[..])
-    AssertFrameErr(d1[..], true, ErrFrameEncoding, mut ranges[..])
-    AssertFrameErr(u1[..], true, ErrFrameEncoding, mut ranges[..])
-    AssertFrameErr(u2[..], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(&d0, true, ErrFrameEncoding, mut ranges)
+    AssertFrameErr(&d1, true, ErrFrameEncoding, mut ranges)
+    AssertFrameErr(&u1, true, ErrFrameEncoding, mut ranges)
+    AssertFrameErr(&u2, true, ErrFrameEncoding, mut ranges)
 }
 
 test "RFC 9000 20.1: a truncated frame or a Length past the payload is FRAME_ENCODING_ERROR" (sys: &System) {
     var ranges: [4]AckRange = [AckRange(lo: 0, hi: 0); 4]
     // Truncated CRYPTO (0x06, offset 0, len 10, only 2 bytes present).
     c_bad: [5]u8 = [0x06, 0x00, 0x0a, 0xaa, 0xbb]
-    AssertFrameErr(c_bad[..], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(&c_bad, true, ErrFrameEncoding, mut ranges)
     // Truncated STREAM with LEN (0x0a, id 0, len 5, 1 byte present).
     s_bad: [4]u8 = [0x0a, 0x00, 0x05, 0xaa]
-    AssertFrameErr(s_bad[..], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(&s_bad, true, ErrFrameEncoding, mut ranges)
     // Truncated PATH_CHALLENGE (only 7 data bytes).
     pc_bad: [8]u8 = [0x1a, 1, 2, 3, 4, 5, 6, 7]
-    AssertFrameErr(pc_bad[..], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(&pc_bad, true, ErrFrameEncoding, mut ranges)
     // ACK claiming more ranges than remaining bytes can hold.
     ack_bad: [7]u8 = [0x02, 0x0a, 0x00, 0x40, 0x64, 0x00, 0x00]
-    AssertFrameErr(ack_bad[..], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(&ack_bad, true, ErrFrameEncoding, mut ranges)
 }
 
 test "RFC 9000 12.4: a packet payload with no frames is PROTOCOL_VIOLATION" (sys: &System) {
     var ranges: [4]AckRange = [AckRange(lo: 0, hi: 0); 4]
-    AssertFrameErr(b"", true, ErrProtocolViolation, mut ranges[..])
+    AssertFrameErr(b"", true, ErrProtocolViolation, mut ranges)
 }
 
 test "RFC 9000 19.3: ACK 0x02 and ACK_ECN 0x03 both parse, ECN counts ignored" (sys: &System) {
@@ -77,10 +77,10 @@ test "RFC 9000 19.3: ACK 0x02 and ACK_ECN 0x03 both parse, ECN counts ignored" (
     // ack_len 2 -> [3..5].
     var buf: [32]u8 = [0; 32]
     in_r: [2]AckRange = [AckRange(lo: 8, hi: 10), AckRange(lo: 3, hi: 5)]
-    n := WriteAck(mut buf[..], in_r[..], 5).Must()
+    n := WriteAck(mut buf, &in_r, 5).Must()
     var out_r: [8]AckRange = [AckRange(lo: 0, hi: 0); 8]
     var it := FrameIter.New(buf[0..n], true)
-    f := it.Next(mut out_r[..]).Must().Must()
+    f := it.Next(mut out_r).Must().Must()
     match f {
         .Ack(largest, delay, ranges: count) {
             Assert(largest == 10 && delay == 5 && count == 2)
@@ -89,7 +89,7 @@ test "RFC 9000 19.3: ACK 0x02 and ACK_ECN 0x03 both parse, ECN counts ignored" (
         }
         _ { Panic("expected Ack") }
     }
-    AssertNone(it.Next(mut out_r[..]).Must())
+    AssertNone(it.Next(mut out_r).Must())
 
     // ACK_ECN 0x03: same ranges plus three ECN counts (11, 22, 33).
     buf[0] = 0x03
@@ -97,24 +97,24 @@ test "RFC 9000 19.3: ACK 0x02 and ACK_ECN 0x03 both parse, ECN counts ignored" (
     buf[n + 1] = 22
     buf[n + 2] = 33
     var it2 := FrameIter.New(buf[0..n + 3], true)
-    f2 := it2.Next(mut out_r[..]).Must().Must()
+    f2 := it2.Next(mut out_r).Must().Must()
     match f2 {
         .Ack(largest, delay, ranges: count) {
             Assert(largest == 10 && delay == 5 && count == 2)
         }
         _ { Panic("expected Ack") }
     }
-    AssertNone(it2.Next(mut out_r[..]).Must())
+    AssertNone(it2.Next(mut out_r).Must())
 
     // Truncated ACK_ECN (only 2 ECN counts) is FRAME_ENCODING_ERROR.
-    AssertFrameErr(buf[0..n + 2], true, ErrFrameEncoding, mut out_r[..])
+    AssertFrameErr(buf[0..n + 2], true, ErrFrameEncoding, mut out_r)
 }
 
 test "RFC 9000 19.3.1: an ACK range below packet number 0 is FRAME_ENCODING_ERROR, even past the 256-range cap" (sys: &System) {
     // First range goes below 0: largest 2, first_range 3.
     bad_first: [5]u8 = [0x02, 0x02, 0x00, 0x00, 0x03]
     var out_r: [256]AckRange = [AckRange(lo: 0, hi: 0); 256]
-    AssertFrameErr(bad_first[..], true, ErrFrameEncoding, mut out_r[..])
+    AssertFrameErr(&bad_first, true, ErrFrameEncoding, mut out_r)
 
     // Build an ACK with 260 ranges (cap is 256) where the 260th range drops below 0.
     // Largest = 550, first_range = 0 -> [550..550]; 259 extra ranges of (gap=0, len=0) step down by 2 each:
@@ -133,7 +133,7 @@ test "RFC 9000 19.3.1: an ACK range below packet number 0 is FRAME_ENCODING_ERRO
         big[pos + 1] = 0
         pos += 2
     }
-    AssertFrameErr(big[0..pos], true, ErrFrameEncoding, mut out_r[..])
+    AssertFrameErr(big[0..pos], true, ErrFrameEncoding, mut out_r)
 }
 
 test "RFC 9000 19.8: STREAM types 0x08-0x0f parse OFF, LEN and FIN, and no LEN runs to the packet end" (sys: &System) {
@@ -145,30 +145,30 @@ test "RFC 9000 19.8: STREAM types 0x08-0x0f parse OFF, LEN and FIN, and no LEN r
         fin_set := (bits & 1) != 0
         var buf: [32]u8 = [0; 32]
         off: u64 = if off_set { 10 } else { 0 }
-        n := WriteStream(mut buf[..], 4, off, data, fin_set, len_set).Must()
+        n := WriteStream(mut buf, 4, off, data, fin_set, len_set).Must()
         Assert(buf[0] == Trunc[u8](0x08 + bits))
         var it := FrameIter.New(buf[0..n], true)
-        f := it.Next(mut ranges[..]).Must().Must()
+        f := it.Next(mut ranges).Must().Must()
         match f {
             .Stream(id, offset: o, data: d, fin) {
                 Assert(id == 4 && o == off && fin == fin_set && d.Len() == 5 && d[0] == 0x68 && d[4] == 0x6f)
             }
             _ { Panic("expected Stream") }
         }
-        AssertNone(it.Next(mut ranges[..]).Must())
+        AssertNone(it.Next(mut ranges).Must())
     }
 
     // Without LEN (0x08), Stream Data consumes all remaining bytes of the packet.
     raw: [6]u8 = [0x08, 0x00, 0xaa, 0xbb, 0xcc, 0xdd]
-    var it := FrameIter.New(raw[..], true)
-    f := it.Next(mut ranges[..]).Must().Must()
+    var it := FrameIter.New(&raw, true)
+    f := it.Next(mut ranges).Must().Must()
     match f {
         .Stream(id, offset: o, data: d, fin) {
             Assert(id == 0 && o == 0 && !fin && d.Len() == 4 && d[3] == 0xdd)
         }
         _ { Panic("expected Stream") }
     }
-    AssertNone(it.Next(mut ranges[..]).Must())
+    AssertNone(it.Next(mut ranges).Must())
 }
 
 test "RFC 9000 19.8: STREAM offset plus length above 2^62-1 is FRAME_ENCODING_ERROR" (sys: &System) {
@@ -182,7 +182,7 @@ test "RFC 9000 19.8: STREAM offset plus length above 2^62-1 is FRAME_ENCODING_ER
     pos += WriteVarint(mut buf[pos..], 1)
     buf[pos] = 0xaa
     pos += 1
-    AssertFrameErr(buf[0..pos], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(buf[0..pos], true, ErrFrameEncoding, mut ranges)
 }
 
 test "RFC 9000 19.6: CRYPTO offset plus length above 2^62-1 is FRAME_ENCODING_ERROR" (sys: &System) {
@@ -194,7 +194,7 @@ test "RFC 9000 19.6: CRYPTO offset plus length above 2^62-1 is FRAME_ENCODING_ER
     pos += WriteVarint(mut buf[pos..], 1)
     buf[pos] = 0xbb
     pos += 1
-    AssertFrameErr(buf[0..pos], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(buf[0..pos], true, ErrFrameEncoding, mut ranges)
 }
 
 test "RFC 9000 19.11: MAX_STREAMS above 2^60 is FRAME_ENCODING_ERROR" (sys: &System) {
@@ -203,12 +203,12 @@ test "RFC 9000 19.11: MAX_STREAMS above 2^60 is FRAME_ENCODING_ERROR" (sys: &Sys
     for ty in [u8(0x12), u8(0x13)] {
         buf[0] = ty
         n := WriteVarint(mut buf[1..], MaxStreamsLimit + 1)
-        AssertFrameErr(buf[0..1 + n], true, ErrFrameEncoding, mut ranges[..])
+        AssertFrameErr(buf[0..1 + n], true, ErrFrameEncoding, mut ranges)
     }
     // At exact 2^60 it succeeds.
-    m := WriteMaxStreams(mut buf[..], true, MaxStreamsLimit).Must()
+    m := WriteMaxStreams(mut buf, true, MaxStreamsLimit).Must()
     var it := FrameIter.New(buf[0..m], true)
-    f := it.Next(mut ranges[..]).Must().Must()
+    f := it.Next(mut ranges).Must().Must()
     match f {
         .MaxStreams(bidi, max) { Assert(bidi && max == MaxStreamsLimit) }
         _ { Panic("expected MaxStreams") }
@@ -221,17 +221,17 @@ test "RFC 9000 19.14: STREAMS_BLOCKED above 2^60 is FRAME_ENCODING_ERROR" (sys: 
     for ty in [u8(0x16), u8(0x17)] {
         buf[0] = ty
         n := WriteVarint(mut buf[1..], MaxStreamsLimit + 1)
-        AssertFrameErr(buf[0..1 + n], true, ErrFrameEncoding, mut ranges[..])
+        AssertFrameErr(buf[0..1 + n], true, ErrFrameEncoding, mut ranges)
     }
 }
 
 test "RFC 9000 19.7: a client receiving NEW_TOKEN with an empty token raises FRAME_ENCODING_ERROR" (sys: &System) {
     var ranges: [4]AckRange = [AckRange(lo: 0, hi: 0); 4]
     empty_nt: [2]u8 = [0x07, 0x00]
-    AssertFrameErr(empty_nt[..], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(&empty_nt, true, ErrFrameEncoding, mut ranges)
     // Server parser yields NewToken (server caller treats any NEW_TOKEN as PROTOCOL_VIOLATION).
-    var it := FrameIter.New(empty_nt[..], false)
-    f := it.Next(mut ranges[..]).Must().Must()
+    var it := FrameIter.New(&empty_nt, false)
+    f := it.Next(mut ranges).Must().Must()
     match f {
         .NewToken(token: tok) { Assert(tok.Len() == 0) }
         _ { Panic("expected NewToken") }
@@ -246,7 +246,7 @@ test "RFC 9000 19.15: NEW_CONNECTION_ID length 0 or 21 is FRAME_ENCODING_ERROR" 
     z[1] = 1
     z[2] = 0
     z[3] = 0
-    AssertFrameErr(z[..], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(&z, true, ErrFrameEncoding, mut ranges)
 
     // seq=1, retire_prior=0, len=21, 21-byte cid, 16-byte token.
     var o: [41]u8 = [0; 41]
@@ -254,7 +254,7 @@ test "RFC 9000 19.15: NEW_CONNECTION_ID length 0 or 21 is FRAME_ENCODING_ERROR" 
     o[1] = 1
     o[2] = 0
     o[3] = 21
-    AssertFrameErr(o[..], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(&o, true, ErrFrameEncoding, mut ranges)
 }
 
 test "RFC 9000 19.15: Retire Prior To above Sequence Number is FRAME_ENCODING_ERROR" (sys: &System) {
@@ -264,16 +264,16 @@ test "RFC 9000 19.15: Retire Prior To above Sequence Number is FRAME_ENCODING_ER
     buf[1] = 2 // seq = 2
     buf[2] = 3 // retire_prior = 3 > seq
     buf[3] = 8
-    AssertFrameErr(buf[..], true, ErrFrameEncoding, mut ranges[..])
+    AssertFrameErr(&buf, true, ErrFrameEncoding, mut ranges)
 }
 
 test "RFC 9000 19.19: CONNECTION_CLOSE 0x1c carries a frame type and 0x1d does not" (sys: &System) {
     var ranges: [4]AckRange = [AckRange(lo: 0, hi: 0); 4]
     var buf: [64]u8 = [0; 64]
-    n1 := WriteConnectionClose(mut buf[..], ErrProtocolViolation, FrameStreamBase, b"bad", false).Must()
+    n1 := WriteConnectionClose(mut buf, ErrProtocolViolation, FrameStreamBase, b"bad", false).Must()
     Assert(buf[0] == 0x1c)
     var it1 := FrameIter.New(buf[0..n1], true)
-    f1 := it1.Next(mut ranges[..]).Must().Must()
+    f1 := it1.Next(mut ranges).Must().Must()
     match f1 {
         .ConnectionClose(code, frame_type: ft, reason, app) {
             Assert(!app && code == ErrProtocolViolation && ft == FrameStreamBase && reason.Len() == 3)
@@ -281,10 +281,10 @@ test "RFC 9000 19.19: CONNECTION_CLOSE 0x1c carries a frame type and 0x1d does n
         _ { Panic("expected ConnectionClose 0x1c") }
     }
 
-    n2 := WriteConnectionClose(mut buf[..], 0x100, 0x99, b"app", true).Must()
+    n2 := WriteConnectionClose(mut buf, 0x100, 0x99, b"app", true).Must()
     Assert(buf[0] == 0x1d)
     var it2 := FrameIter.New(buf[0..n2], true)
-    f2 := it2.Next(mut ranges[..]).Must().Must()
+    f2 := it2.Next(mut ranges).Must().Must()
     match f2 {
         .ConnectionClose(code, frame_type: ft, reason, app) {
             Assert(app && code == 0x100 && ft == 0 && reason.Len() == 3)
@@ -327,7 +327,7 @@ test "frame_write.mk: all 20 frame types round-trip and return none when out is 
 
     pos += WritePadding(mut buf[pos..], 3).Must()
     pos += WritePing(mut buf[pos..]).Must()
-    pos += WriteAck(mut buf[pos..], ack_r[..], 12).Must()
+    pos += WriteAck(mut buf[pos..], &ack_r, 12).Must()
     pos += WriteResetStream(mut buf[pos..], 4, 77, 100).Must()
     pos += WriteStopSending(mut buf[pos..], 8, 88).Must()
     pos += WriteCrypto(mut buf[pos..], 10, b"abc").Must()
@@ -349,7 +349,7 @@ test "frame_write.mk: all 20 frame types round-trip and return none when out is 
     var it := FrameIter.New(buf[0..pos], true)
     var count := 0
     for {
-        f := it.Next(mut out_r[..]).Must() else {
+        f := it.Next(mut out_r).Must() else {
             break
         }
         _ = f
@@ -359,17 +359,17 @@ test "frame_write.mk: all 20 frame types round-trip and return none when out is 
 
     // Short buffer returns none without panicking.
     var tiny: [2]u8 = [0; 2]
-    AssertNone(WritePadding(mut tiny[..], 3))
+    AssertNone(WritePadding(mut tiny, 3))
     AssertNone(WritePing(mut tiny[0..0]))
-    AssertNone(WriteAck(mut tiny[..], ack_r[..], 0))
-    AssertNone(WriteResetStream(mut tiny[..], 4, 77, 100))
-    AssertNone(WriteStopSending(mut tiny[..], 8, 88))
-    AssertNone(WriteCrypto(mut tiny[..], 0, b"abc"))
-    AssertNone(WriteNewToken(mut tiny[..], b"tok"))
-    AssertNone(WriteStream(mut tiny[..], 4, 0, b"abc", false, true))
-    AssertNone(WriteNewConnectionId(mut tiny[..], 1, 0, &cid, &tok16))
-    AssertNone(WritePathChallenge(mut tiny[..], &d8a))
-    AssertNone(WritePathResponse(mut tiny[..], &d8b))
-    AssertNone(WriteConnectionClose(mut tiny[..], 0, 0, b"err", false))
+    AssertNone(WriteAck(mut tiny, &ack_r, 0))
+    AssertNone(WriteResetStream(mut tiny, 4, 77, 100))
+    AssertNone(WriteStopSending(mut tiny, 8, 88))
+    AssertNone(WriteCrypto(mut tiny, 0, b"abc"))
+    AssertNone(WriteNewToken(mut tiny, b"tok"))
+    AssertNone(WriteStream(mut tiny, 4, 0, b"abc", false, true))
+    AssertNone(WriteNewConnectionId(mut tiny, 1, 0, &cid, &tok16))
+    AssertNone(WritePathChallenge(mut tiny, &d8a))
+    AssertNone(WritePathResponse(mut tiny, &d8b))
+    AssertNone(WriteConnectionClose(mut tiny, 0, 0, b"err", false))
     AssertNone(WriteHandshakeDone(mut tiny[0..0]))
 }

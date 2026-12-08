@@ -289,7 +289,7 @@ export Blake3Short64(data: []u8): [32]u8 {
             (mut buf[0..n]).CopyFrom(data)
         }
         unsafe "buf has 64 bytes" {
-            bp := raw.Data(buf[..])
+            bp := raw.Data(&buf)
             for i in 0..16 {
                 m[i] = raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(bp, 4 *% i)))
             }
@@ -306,7 +306,7 @@ export Blake3Short64(data: []u8): [32]u8 {
     B3RoundScalar(mut s, m[11], m[15], m[5], m[0], m[1], m[9], m[8], m[6], m[14], m[10], m[2], m[12], m[3], m[4], m[7], m[13])
     var out: [32]u8 = [0; 32]
     unsafe "out has 32 bytes" {
-        op := raw.DataMut(mut out[..])
+        op := raw.DataMut(mut out)
         for i in 0..8 {
             raw.WriteUnaligned(raw.PtrCast[u8, u32](raw.Offset(op, 4 *% i)), s[i] ^ s[i +% 8])
         }

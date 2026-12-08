@@ -280,8 +280,8 @@ export RsaPrivate.Public(&self): Error!RsaPublic from self {
 /// Wipes the private exponent and modulus bytes and marks the key unusable.
 /// Cannot fail. O(k); allocates nothing.
 export RsaPrivate.Wipe(mut self) {
-    Wipe(mut self.d[..])
-    Wipe(mut self.n[..])
+    Wipe(mut self.d)
+    Wipe(mut self.n)
     self.e = 0
     self.k = 0
 }
@@ -311,7 +311,7 @@ export RsaOaepEncrypt(io: Io, public: &RsaPublic, h: HashKind, label: []u8, plai
     RsaMgf1Xor(h, em[db_off..k], mut seed[0..hl])
     (mut em[1..db_off]).CopyFrom(seed[0..hl])
     ok := RsaPublicOp(public, em[0..k], mut out[0..k])
-    Wipe(mut seed[..])
+    Wipe(mut seed)
     Wipe(mut em[0..k])
     if !ok {
         fail BadKey
@@ -370,21 +370,21 @@ export RsaOaepDecrypt(private: &RsaPrivate, h: HashKind, label: []u8, cipher: []
     bad |= found ^ 1
     if bad != 0 {
         Wipe(mut em[0..k])
-        Wipe(mut lhash[..])
+        Wipe(mut lhash)
         fail BadTag
     }
     msg_start := db_off + int(sep_idx) + 1
     msg_len := k - msg_start
     if out.Len() < msg_len {
         Wipe(mut em[0..k])
-        Wipe(mut lhash[..])
+        Wipe(mut lhash)
         fail BadLength
     }
     if msg_len > 0 {
         (mut out[0..msg_len]).CopyFrom(em[msg_start..k])
     }
     Wipe(mut em[0..k])
-    Wipe(mut lhash[..])
+    Wipe(mut lhash)
     return msg_len
 }
 
@@ -413,7 +413,7 @@ export RsaPssSign(io: Io, private: &RsaPrivate, h: HashKind, digest: []u8, out: 
     try Random(io, mut salt[0..sl])
     var zeros: [RsaPssZeroPadBytes]u8 = [0; RsaPssZeroPadBytes]
     var hh: [RsaPrivMaxHashBytes]u8 = [0; RsaPrivMaxHashBytes]
-    RsaHash(h, zeros[..], digest, salt[0..sl], mut hh[0..hl])
+    RsaHash(h, &zeros, digest, salt[0..sl], mut hh[0..hl])
     var m: [RsaPrivMaxBytes]u8 = [0; RsaPrivMaxBytes]
     at := if emlen < k { 1 } else { 0 }
     dbl := emlen - hl - 1
@@ -427,8 +427,8 @@ export RsaPssSign(io: Io, private: &RsaPrivate, h: HashKind, digest: []u8, out: 
     (mut m[at + dbl..at + dbl + hl]).CopyFrom(hh[0..hl])
     m[at + emlen - 1] = RsaPssTrailerByte
     ok := RsaPrivateOp(private, m[0..k], mut out[0..k])
-    Wipe(mut salt[..])
-    Wipe(mut hh[..])
+    Wipe(mut salt)
+    Wipe(mut hh)
     Wipe(mut m[0..k])
     if !ok {
         fail BadKey
@@ -456,7 +456,7 @@ export RsaPkcs1v15Sign(private: &RsaPrivate, h: HashKind, digest: []u8, out: mut
         em[i] = RsaPkcs1PadByte
     }
     p := RsaPrefix(h)
-    (mut em[k - t..k - hl]).CopyFrom(p[..])
+    (mut em[k - t..k - hl]).CopyFrom(&p)
     (mut em[k - hl..k]).CopyFrom(digest)
     ok := RsaPrivateOp(private, em[0..k], mut out[0..k])
     Wipe(mut em[0..k])

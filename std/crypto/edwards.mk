@@ -236,7 +236,7 @@ Naf(s: &[32]u8, w: int): [256]i64 {
     var naf: [256]i64 = [0; 256]
     var d: [5]u64 = [0; 5]
     for i in 0..4 {
-        d[i] = Le64(s[..], 8 * i)
+        d[i] = Le64(s, 8 * i)
     }
     width := Trunc[u64](1) << w
     mask := width - 1

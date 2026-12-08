@@ -19,10 +19,10 @@ import std.sys
 // ForgedPushFrame writes the push magic, one handle, a 4-byte payload
 // length, the handle word v and the payload "data" into b: 28 bytes.
 ForgedPushFrame(b: mut [28]u8, v: uint) {
-    PutU32LE(mut b[..], 0, 0x4D4B_4850)
-    PutU32LE(mut b[..], 4, 1)
-    PutU64LE(mut b[..], 8, 4)
-    PutU64LE(mut b[..], 16, u64(v))
+    PutU32LE(b, 0, 0x4D4B_4850)
+    PutU32LE(b, 4, 1)
+    PutU64LE(b, 8, 4)
+    PutU64LE(b, 16, u64(v))
     b[24] = 100
     b[25] = 97
     b[26] = 116
@@ -39,12 +39,12 @@ ForgeOne(srv: mut WinPipeListener, io: Io, v: uint, err_out: mut int) {
     defer conn.Close()
     var f: [28]u8 = [0; 28]
     ForgedPushFrame(mut f, v)
-    conn.WriteAll(io, f[..]) else {
+    conn.WriteAll(io, &f) else {
         *err_out = 2
         return
     }
     var tail: [4]u8 = [0; 4]
-    _ = conn.Read(io, mut tail[..]) else { 0 }
+    _ = conn.Read(io, mut tail) else { 0 }
 }
 
 // HandleLive reports whether h names an open handle of this process: a
@@ -86,7 +86,7 @@ ForgedRecv(sy: &System, tag: str, fail_at: int): int {
         var cli := DialWinPipe(io, pname).Must()
         defer cli.Close()
         var buf: [16]u8 = [0; 16]
-        n := cli.RecvHandles(a, io, mut buf[..], mut got) else { -1 }
+        n := cli.RecvHandles(a, io, mut buf, mut got) else { -1 }
         if n >= 0 {
             verdict = 1
         }

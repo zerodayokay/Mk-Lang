@@ -238,7 +238,7 @@ struct ThPair {
 
 test "FixedHeap: a fresh heap is one free block, and holds H1 to H4" {
     var buf: [4104]u8 = [0; 4104]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 4096])
     Assert(ThWalk(&h) == 0 && ThWhole(&h))
     // 4 KiB is 512 granules: 6 first levels, 416 bytes of control words,
@@ -249,7 +249,7 @@ test "FixedHeap: a fresh heap is one free block, and holds H1 to H4" {
 
 test "FixedHeap: every buffer of 96 bytes or more holds a heap, and a longer one never a smaller block" {
     var buf: [70_008]u8 = [0; 70_008]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     var before := 0
     var n := 0
     for n <= 70_000 {
@@ -279,7 +279,7 @@ test "FixedHeap: every buffer of 96 bytes or more holds a heap, and a longer one
 
 test "FixedHeap: the fit a request is promised, at 248 bytes and at 256" {
     var buf: [8200]u8 = [0; 8200]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 8192])
     a := h.Alloc()
     // Free blocks of exactly 248 and 256 bytes of payload, each between
@@ -317,7 +317,7 @@ test "FixedHeap: the fit a request is promised, at 248 bytes and at 256" {
 
 test "FixedHeap: random requests keep the invariants and the contents, small blocks" {
     var buf: [8200]u8 = [0; 8200]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 8192])
     Assert(ThRun(&h, 1, 4_000, 96) == 0)
     Assert(ThRun(&h, 2, 4_000, 24) == 0)
@@ -325,7 +325,7 @@ test "FixedHeap: random requests keep the invariants and the contents, small blo
 
 test "FixedHeap: random requests keep the invariants and the contents, large blocks" {
     var buf: [65544]u8 = [0; 65544]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 65536])
     Assert(ThRun(&h, 3, 4_000, 2_000) == 0)
     Assert(ThRun(&h, 4, 2_000, 12_000) == 0)
@@ -354,7 +354,7 @@ test "FixedHeap: a buffer too small for one block refuses every request" {
     }
     // 96 bytes at an 8-byte boundary hold the control words of one first
     // level, one block of 16 bytes and the end marker.
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 96])
     Assert(h.fls == 1 && h.max == 8)
     a := h.Alloc()
@@ -366,7 +366,7 @@ test "FixedHeap: a buffer too small for one block refuses every request" {
 
 test "FixedHeap: the largest request takes the whole buffer, and one byte more is refused" {
     var buf: [4104]u8 = [0; 4104]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 4096])
     a := h.Alloc()
     Assert(raw.IsNull(core.AllocBytes(a, h.max + 1, 1)))
@@ -381,7 +381,7 @@ test "FixedHeap: the largest request takes the whole buffer, and one byte more i
 
 test "FixedHeap: blocks freed in any order merge back into one" {
     var buf: [4104]u8 = [0; 4104]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 4096])
     a := h.Alloc()
     var ps: [40]*u8 = [raw.Null[u8](); 40]
@@ -415,7 +415,7 @@ test "FixedHeap: blocks freed in any order merge back into one" {
 
 test "FixedHeap: a freed block is used again, so churn never runs the buffer out" {
     var buf: [1032]u8 = [0; 1032]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 1024])
     a := h.Alloc()
     // Four live boxes at a time, the oldest freed for each new one: 100,000
@@ -437,7 +437,7 @@ test "FixedHeap: a freed block is used again, so churn never runs the buffer out
 
 test "FixedHeap: a block grows in place into the free block after it, and shrinks in place" {
     var buf: [4104]u8 = [0; 4104]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 4096])
     a := h.Alloc()
     p := core.AllocBytes(a, 100, 8)
@@ -464,7 +464,7 @@ test "FixedHeap: a block grows in place into the free block after it, and shrink
 
 test "FixedHeap: alignments from 1 to 4096, each block where its alignment says" {
     var buf: [32776]u8 = [0; 32776]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 32768])
     a := h.Alloc()
     var ps: [13]*u8 = [raw.Null[u8](); 13]
@@ -482,7 +482,7 @@ test "FixedHeap: alignments from 1 to 4096, each block where its alignment says"
 
 test "FixedHeap: requests no container makes are refused and change nothing" {
     var buf: [4104]u8 = [0; 4104]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 4096])
     a := h.Alloc()
     p := core.AllocBytes(a, 64, 8)
@@ -498,7 +498,7 @@ test "FixedHeap: requests no container makes are refused and change nothing" {
     // words and one off an 8-byte boundary are no blocks.
     var other: [16]u8 = [0; 16]
     unsafe "addresses only: nothing is read or written through them" {
-        wild := [raw.Null[u8](), raw.DataMut(mut other[..]), h.base, raw.Offset(p, 1), raw.Offset(p, 4)]
+        wild := [raw.Null[u8](), raw.DataMut(mut other), h.base, raw.Offset(p, 1), raw.Offset(p, 4)]
         for w in wild {
             core.FreeBytes(a, w, 64, 8)
             Assert(!core.ResizeBytes(a, w, 64, 32, 8))
@@ -518,7 +518,7 @@ test "FixedHeap: requests no container makes are refused and change nothing" {
 
 test "FixedHeap: Reset makes the whole buffer free again" {
     var buf: [4104]u8 = [0; 4104]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     var h := FixedHeap.New(mut buf[lead..lead + 4096])
     for round in 0..3 {
         // Leave the buffer in pieces: Reset needs nothing freed first.
@@ -532,7 +532,7 @@ test "FixedHeap: Reset makes the whole buffer free again" {
 
 test "FixedHeap: a HeapList grows in place while nothing follows it, and its buffer is reused after Free" {
     var buf: [4104]u8 = [0; 4104]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 4096])
     a := h.Alloc()
     for _ in 0..50 {
@@ -584,7 +584,7 @@ ThFillMap(a: &Alloc): int {
 
 test "FixedHeap: a HeapMap grows until refused, and every round gets as far as the first" {
     var buf: [16392]u8 = [0; 16392]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 16384])
     // Each growth frees the old table, which a FixedHeap uses again: no
     // Reset is needed between rounds, where a Fixed would run out.
@@ -597,7 +597,7 @@ test "FixedHeap: a HeapMap grows until refused, and every round gets as far as t
 
 test "FixedHeap: Boxes, a TextMap and a HeapText share one buffer and leave it whole" {
     var buf: [8200]u8 = [0; 8200]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 8192])
     a := h.Alloc()
     var m := TextMap[int].New(a)
@@ -635,7 +635,7 @@ test "FixedHeap: Boxes, a TextMap and a HeapText share one buffer and leave it w
 
 test "FixedHeap under a Counting: Live and Bytes are zero once everything is freed" {
     var buf: [8200]u8 = [0; 8200]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 8192])
     c := Counting.New(h.Alloc())
     n := ThFillMap(c.Alloc())
@@ -645,7 +645,7 @@ test "FixedHeap under a Counting: Live and Bytes are zero once everything is fre
 
 test "FixedHeap: an arena made in it takes its chunks from the buffer and gives them back" {
     var buf: [65544]u8 = [0; 65544]
-    lead := ThLead(buf[..])
+    lead := ThLead(&buf)
     h := FixedHeap.New(mut buf[lead..lead + 65536])
     for _ in 0..5 {
         var ar := Arena.NewIn(h.Alloc()) else {

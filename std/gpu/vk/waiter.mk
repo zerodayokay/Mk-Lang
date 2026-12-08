@@ -59,8 +59,8 @@ WaiterThreadMain(arg: *u8) {
             wi.s_type = vulkan.VkStructureTypeSemaphoreWaitInfo
             wi.flags = Cast[u32](vulkan.VkSemaphoreWaitAnyBit)
             wi.semaphore_count = if cur_val < tgt { 2 } else { 1 }
-            wi.p_semaphores = raw.Data(sems[..])
-            wi.p_values = raw.Data(vals[..])
+            wi.p_semaphores = raw.Data(&sems)
+            wi.p_values = raw.Data(&vals)
             wr := wait_fn(dev, raw.Of(&wi), WaiterTimeoutNs)
             if wr != vulkan.VkSuccess && wr != vulkan.VkTimeout {
                 (*sh).lost.Store(1)

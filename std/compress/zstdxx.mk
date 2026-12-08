@@ -65,7 +65,7 @@ ZxUpdate(x: mut ZxState, data: []u8) {
             return
         }
         t := x.tail
-        ZxStripe(x, t[..])
+        ZxStripe(x, &t)
         x.tn = 0
     }
     for n - i >= 32 {

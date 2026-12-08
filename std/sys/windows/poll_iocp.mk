@@ -95,7 +95,7 @@ Port(): uint {
 // OsArea is the first byte of op.os.
 OsArea(op: *Op): *u8 {
     unsafe "op is a live operation" {
-        return raw.Data((*op).os[..])
+        return raw.Data(&(*op).os)
     }
 }
 
@@ -280,7 +280,7 @@ SubmitStream(op: *Op, o: *u8): bool {
             n = 0
         }
         var wb: [2]u64 = [Trunc[u64](n), u64(raw.Addr((*op).buf))]
-        bufs := raw.PtrCast[u64, u8](raw.Data(wb[..]))
+        bufs := raw.PtrCast[u64, u8](raw.Data(&wb))
         count := raw.PtrCast[u8, u32](raw.Offset(o, OsCount))
         var r: i32 = 0
         if (*op).kind == OpRecv {
@@ -329,7 +329,7 @@ SubmitDgram(op: *Op, o: *u8): bool {
             n = 0
         }
         var wb: [2]u64 = [Trunc[u64](n), u64(raw.Addr((*op).buf))]
-        bufs := raw.PtrCast[u64, u8](raw.Data(wb[..]))
+        bufs := raw.PtrCast[u64, u8](raw.Data(&wb))
         count := raw.PtrCast[u8, u32](raw.Offset(o, OsCount))
         sa := raw.Offset(o, OsAddrs)
         var r: i32 = 0
@@ -515,7 +515,7 @@ SubmitConnect(op: *Op, o: *u8): bool {
             return false
         }
         var w: [4]u64 = [0; 4]
-        wp := raw.PtrCast[u64, u8](raw.Data(w[..]))
+        wp := raw.PtrCast[u64, u8](raw.Data(&w))
         Put16(wp, 0, af)
         if BindRaw((*op).h, wp, Trunc[i32](OsAddrLen((*op).addr.family))) != 0 {
             e := WsaError()
@@ -1054,7 +1054,7 @@ Dequeue(timeout_ns: i64, out: mut []*Op, max: int): (k: int, woke: bool) {
     var entries: [256]u64 = [0; 256]
     var got: u32 = 0
     unsafe "kernel32; entries holds 64 OVERLAPPED_ENTRY records" {
-        if GetQueuedCompletionStatusEx(Port(), raw.PtrCast[u64, u8](raw.DataMut(mut entries[..])), Trunc[u32](max),
+        if GetQueuedCompletionStatusEx(Port(), raw.PtrCast[u64, u8](raw.DataMut(mut entries)), Trunc[u32](max),
             raw.OfMut(mut got), Millis(timeout_ns), 0) == 0 {
             return (k: 0, woke: false)
         }

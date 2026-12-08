@@ -94,7 +94,7 @@ EpollInit(): bool {
             return false
         }
         var e: [2]u64 = [0; 2]
-        ep8 := raw.PtrCast[u64, u8](raw.Data(e[..]))
+        ep8 := raw.PtrCast[u64, u8](raw.Data(&e))
         Put32(ep8, 0, EpollIn)
         Put64(ep8, EvData(), u64(MaxFds))
         if IsErr(Syscall(Nrs().epoll_ctl, Trunc[uint](ep), EpollCtlAdd, Trunc[uint](ev), raw.Addr(ep8), 0, 0)) {
@@ -132,7 +132,7 @@ EpollAdd(fd: uint): bool {
     }
     var e: [2]u64 = [0; 2]
     unsafe "system call; e is an epoll_event" {
-        ep8 := raw.PtrCast[u64, u8](raw.Data(e[..]))
+        ep8 := raw.PtrCast[u64, u8](raw.Data(&e))
         Put32(ep8, 0, EpollIn | EpollOut | EpollRdHup | EpollEt)
         Put64(ep8, EvData(), u64(fd))
         r := Syscall(Nrs().epoll_ctl, (*PP()).epfd, EpollCtlAdd, fd, raw.Addr(ep8), 0, 0)
@@ -158,7 +158,7 @@ EpollDel(fd: uint) {
     }
     var e: [2]u64 = [0; 2]
     unsafe "system call; e is an epoll_event in this frame, which the kernel ignores for a delete" {
-        _ = Syscall(Nrs().epoll_ctl, (*PP()).epfd, EpollCtlDel, fd, raw.Addr(raw.Data(e[..])), 0, 0)
+        _ = Syscall(Nrs().epoll_ctl, (*PP()).epfd, EpollCtlDel, fd, raw.Addr(raw.Data(&e)), 0, 0)
     }
     d := Desc(fd)
     SpinLock(DescLock(d))
@@ -261,7 +261,7 @@ Try(op: *Op): bool {
                 var m: [7]u64 = [0; 7]
                 m[2] = u64(raw.Addr((*op).buf))
                 m[3] = Trunc[u64]((*op).len)
-                r = Syscall(Nrs().sendmsg, fd, raw.Addr(raw.Data(m[..])), MsgNoSignal, 0, 0, 0)
+                r = Syscall(Nrs().sendmsg, fd, raw.Addr(raw.Data(&m)), MsgNoSignal, 0, 0, 0)
             } else if k == OpRead {
                 // pos >= 0 is pread, as io_uring's READ at an offset (a
                 // pipe or socket answers ESPIPE on both backends).
@@ -360,8 +360,8 @@ ConnectCheck(op: *Op): bool {
     unsafe "op is owned by this thread" {
         fd := (*op).h
         var err: [2]u32 = [0, 4]
-        r := Syscall(Nrs().getsockopt, fd, 1, 4, raw.Addr(raw.Data(err[..])),
-            raw.Addr(raw.Offset(raw.Data(err[..]), 1)), 0)
+        r := Syscall(Nrs().getsockopt, fd, 1, 4, raw.Addr(raw.Data(&err)),
+            raw.Addr(raw.Offset(raw.Data(&err), 1)), 0)
         if IsErr(r) {
             (*op).res = SockFail(i64(-r))
             return true
@@ -372,7 +372,7 @@ ConnectCheck(op: *Op): bool {
         }
         var sa: [4]u64 = [0; 4]
         var n: [1]u32 = [32]
-        p := Syscall(Nrs().getpeername, fd, raw.Addr(raw.Data(sa[..])), raw.Addr(raw.Data(n[..])), 0, 0, 0)
+        p := Syscall(Nrs().getpeername, fd, raw.Addr(raw.Data(&sa)), raw.Addr(raw.Data(&n)), 0, 0, 0)
         if p == Enotconn {
             return false
         }
@@ -467,7 +467,7 @@ EpollTempAdd(op: *Op): bool {
         if (att & 1) == 0 {
             if (att >> 16) == 0 {
                 var e: [2]u64 = [0; 2]
-                ep8 := raw.PtrCast[u64, u8](raw.Data(e[..]))
+                ep8 := raw.PtrCast[u64, u8](raw.Data(&e))
                 Put32(ep8, 0, EpollIn | EpollOut | EpollRdHup | EpollEt)
                 Put64(ep8, EvData(), u64(fd))
                 r := Syscall(Nrs().epoll_ctl, (*PP()).epfd, EpollCtlAdd, fd, raw.Addr(ep8), 0, 0)
@@ -507,7 +507,7 @@ EpollRelease(op: *Op) {
                     ListPut(d, off, 0)
                 }
                 var e: [2]u64 = [0; 2]
-                _ = Syscall(Nrs().epoll_ctl, (*PP()).epfd, EpollCtlDel, fd, raw.Addr(raw.Data(e[..])), 0, 0)
+                _ = Syscall(Nrs().epoll_ctl, (*PP()).epfd, EpollCtlDel, fd, raw.Addr(raw.Data(&e)), 0, 0)
             }
         }
         SpinUnlock(DescLock(d))
@@ -687,8 +687,8 @@ EpollWaitFd(epfd: uint, evp: uint, max: uint, timeout_ns: i64): int {
                 var ts: [2]u64 = [0; 2]
                 var tsp: uint = 0
                 if timeout_ns >= 0 {
-                    Timespec(raw.PtrCast[u64, u8](raw.DataMut(mut ts[..])), timeout_ns)
-                    tsp = raw.Addr(raw.Data(ts[..]))
+                    Timespec(raw.PtrCast[u64, u8](raw.DataMut(mut ts)), timeout_ns)
+                    tsp = raw.Addr(raw.Data(&ts))
                 }
                 r = Syscall(Nrs().epoll_pwait2, epfd, evp, max, tsp, 0, 8)
                 // A cache of the kernel's answer: racing threads store the
@@ -726,14 +726,14 @@ EpollReap(timeout_ns: i64, out: mut []*Op, k: int): int {
     var got := 0
     max := Trunc[uint](EvMax())
     unsafe "system call; events holds EvMax() epoll_events of the target's layout" {
-        evp := raw.Addr(raw.DataMut(mut events[..]))
+        evp := raw.Addr(raw.DataMut(mut events))
         got = EpollWaitFd((*pp).epfd, evp, max, timeout_ns)
     }
     var n := TakeDone(out, k)
     eb := EvBytes()
     for i in 0..got {
         unsafe "the i-th epoll_event the kernel wrote" {
-            e := raw.Offset(raw.PtrCast[u64, u8](raw.Data(events[..])), i * eb)
+            e := raw.Offset(raw.PtrCast[u64, u8](raw.Data(&events)), i * eb)
             mask := Get32(e, 0)
             fd := Get64(e, EvData())
             if fd >= u64(MaxFds) {
@@ -785,11 +785,11 @@ ReadyTry(op: *Op): bool {
                 ev = ev | 4
             }
         }
-        q := raw.PtrCast[u64, u8](raw.DataMut(mut pfd[..]))
+        q := raw.PtrCast[u64, u8](raw.DataMut(mut pfd))
         Put32(q, 0, Trunc[u32]((*op).h))
         Put16(q, 4, ev)
         for {
-            r := Syscall(Nrs().ppoll, raw.Addr(q), 1, raw.Addr(raw.Data(ts[..])), 0, 8, 0)
+            r := Syscall(Nrs().ppoll, raw.Addr(q), 1, raw.Addr(raw.Data(&ts)), 0, 8, 0)
             if r == -4 {
                 continue
             }

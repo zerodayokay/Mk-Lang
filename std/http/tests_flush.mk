@@ -144,7 +144,7 @@ FcClient(io: Io): int {
     if CtSend(io, &c, "GET /a HTTP/1.1\r\nHost: x\r\n\r\nGET /b HTTP/1.1\r\nHost: x\r\n\r\n") {
         var b: [256]u8 = [0; 256]
         for {
-            k := c.Read(io, mut b[..]) else {
+            k := c.Read(io, mut b) else {
                 break
             }
             if k == 0 {
@@ -191,7 +191,7 @@ test "Flush reuses body and writer scratch buffers in O(1) arena memory across 1
     // 16 KiB Fixed backing arena is >30x smaller than the >500 KiB streamed total;
     // any per-chunk arena retention would OOM or raise Counting.Peak().
     var slab: [16384]u8 = [0; 16384]
-    var fx := mem.Fixed.New(mut slab[..])
+    var fx := mem.Fixed.New(mut slab)
     var cnt := mem.Counting.New(fx.Alloc())
     var ar := Arena.NewIn(cnt.Alloc()).Must()
     defer ar.Free()
@@ -204,7 +204,7 @@ test "Flush reuses body and writer scratch buffers in O(1) arena memory across 1
 
     var sink := FlStreamSink(total: 0, chunks: 0, h: 14695981039346656037)
     var wbuf: [256]u8 = [0; 256]
-    var w := (&FlSinkPort).Writer(sys.io, mut sink, mut wbuf[..])
+    var w := (&FlSinkPort).Writer(sys.io, mut sink, mut wbuf)
 
     // Warm up headers, chunked mode, BodyBytes capacity, and Text capacity.
     for i in 0..4 {
@@ -245,7 +245,7 @@ test "FlushTo streams 64 MiB under strict 2 MiB mem.Limit arena cap" (sys: &Syst
 
     var sink := FlStreamSink(total: 0, chunks: 0, h: 14695981039346656037)
     var wbuf: [16384]u8 = [0; 16384]
-    var w := (&FlSinkPort).Writer(sys.io, mut sink, mut wbuf[..])
+    var w := (&FlSinkPort).Writer(sys.io, mut sink, mut wbuf)
 
     // Stream 4096 * 16 KiB = 64 MiB (67,108,864 payload bytes) inside 2 MiB mem.Limit.
     for _ in 0..4096 {

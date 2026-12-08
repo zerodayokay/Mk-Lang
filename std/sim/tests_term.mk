@@ -53,34 +53,34 @@ test "SD8-Sim-Term-Open term.Open's calls under a Sim: two foreign handles, 80 b
     var old: [64]u8 = [0; 64]
     var old2: [64]u8 = [0; 64]
     var empty: [0]u8 = []
-    m := rt.TermMode(io, t[0], t[1], core.IoTermRaw, empty[..], mut old[..])
+    m := rt.TermMode(io, t[0], t[1], core.IoTermRaw, &empty, mut old)
     Assert(m.err == core.SysErr.None && m.value == i64(ModeBytes()) && old[0] == 0)
-    m2 := rt.TermMode(io, t[0], t[1], core.IoTermNoEcho, empty[..], mut old2[..])
+    m2 := rt.TermMode(io, t[0], t[1], core.IoTermNoEcho, &empty, mut old2)
     Assert(m2.err == core.SysErr.None && old2[0] == 1)
     // IoTermGet reads the mode (NoEcho) and keeps it.
     for _ in 0..2 {
-        g := rt.TermMode(io, t[0], t[1], core.IoTermGet, empty[..], mut old2[..])
+        g := rt.TermMode(io, t[0], t[1], core.IoTermGet, &empty, mut old2)
         Assert(g.err == core.SysErr.None && g.value == i64(ModeBytes()) && old2[0] == 2)
     }
-    m3 := rt.TermMode(io, t[0], t[1], core.IoTermSaved, old[0..ModeBytes()], mut old2[..])
+    m3 := rt.TermMode(io, t[0], t[1], core.IoTermSaved, old[0..ModeBytes()], mut old2)
     Assert(m3.err == core.SysErr.None && old2[0] == 2)
-    Assert(rt.TermMode(io, t[0], t[1], core.IoTermSaved, old[0..3], mut old2[..]).err == core.SysErr.Other)
-    Assert(rt.TermMode(io, t[1], t[0], core.IoTermRaw, empty[..], mut old2[..]).err == core.SysErr.Closed)
+    Assert(rt.TermMode(io, t[0], t[1], core.IoTermSaved, old[0..3], mut old2).err == core.SysErr.Other)
+    Assert(rt.TermMode(io, t[1], t[0], core.IoTermRaw, &empty, mut old2).err == core.SysErr.Closed)
     // The runtime's restore registry takes no simulated terminal.
     Assert(rt.TermRegisterOpen(t[0], t[1], old[0..ModeBytes()], true) == -1)
     wr := core.IoWrite(io, t[1], "\x1b[?1049h hello".AsBytes(), -1)
     Assert(wr.err == core.SysErr.None && wr.value == 14)
     var b: [4]u8 = [0; 4]
-    Assert(core.IoRead(io, t[0], mut b[..], -1).err == core.SysErr.Unsupported)
+    Assert(core.IoRead(io, t[0], mut b, -1).err == core.SysErr.Unsupported)
     Assert(core.IoClose(io, t[0]).err == core.SysErr.None)
     Assert(core.IoClose(io, t[1]).err == core.SysErr.None)
     // A second Open finds the input queued before the first.
     Assert(TmOpen(io, mut t))
     Assert(rt.TermWait(io, t[0]).err == core.SysErr.None)
     var r: [40]u8 = [0; 40]
-    n := rt.TermRead(io, t[0], mut r[..])
-    Assert(n.err == core.SysErr.None && TmKeys(Trunc[int](n.value)) == 1 && TmUnit(r[..], 0, Target.os == core.Os.Windows) == u32(b'x'))
-    Assert(rt.TermRead(io, t[0], mut r[..]).value == 0)
+    n := rt.TermRead(io, t[0], mut r)
+    Assert(n.err == core.SysErr.None && TmKeys(Trunc[int](n.value)) == 1 && TmUnit(&r, 0, Target.os == core.Os.Windows) == u32(b'x'))
+    Assert(rt.TermRead(io, t[0], mut r).value == 0)
     rt.Abandon(t[0])
     rt.Abandon(t[1])
     s.Free()
@@ -91,7 +91,7 @@ test "SD8-Sim-Term-Keys TermInput's Windows form: one key-down KEY_EVENT record 
     // e-acute, U+1F600 (a surrogate pair), a lone continuation byte, a
     // lead cut short by a letter, and a lead at the end.
     var text: [11]u8 = [0xC3, 0xA9, 0xF0, 0x9F, 0x98, 0x80, 0x80, 0xE2, 0x82, 0x7A, 0xE2]
-    Assert(AppendKeys(mut v, text[..]))
+    Assert(AppendKeys(mut v, &text))
     var want: [7]u32 = [0xE9, 0xD83D, 0xDE00, 0xFFFD, 0xFFFD, 0x7A, 0xFFFD]
     Assert(v.Len() == 7 * KeyRecord)
     r := v.View()
@@ -129,8 +129,8 @@ test "SD8-Sim-Term-Deadline main alone: a wait for input due at 100 ms under a 1
         took := time.Now(io).Since(start).Nanos()
         Assert(took >= 100_000_000 && took < 100_010_000)
         var b: [40]u8 = [0; 40]
-        n := rt.TermRead(io, t[0], mut b[..])
-        Assert(TmKeys(Trunc[int](n.value)) == 1 && TmUnit(b[..], 0, Target.os == core.Os.Windows) == u32(b'k'))
+        n := rt.TermRead(io, t[0], mut b)
+        Assert(TmKeys(Trunc[int](n.value)) == 1 && TmUnit(&b, 0, Target.os == core.Os.Windows) == u32(b'k'))
         // Nothing queued: a deadlock, cut at the deadline.
         scope sc2 := io.Scope() {
             sc2.CancelAfter(time.Millis(3))
@@ -170,12 +170,12 @@ TmReader(io: Io, h: uint, want: int, log: &raw.Atomic[u64], out: mut TmLog) {
             continue
         }
         var b: [200]u8 = [0; 200]
-        n := rt.TermRead(io, h, mut b[..])
+        n := rt.TermRead(io, h, mut b)
         out.events[out.nev] = 1
         out.nev += 1
         for k in 0..TmKeys(Trunc[int](n.value)) {
             if out.nunit < 64 {
-                out.units[out.nunit] = TmUnit(b[..], k, records)
+                out.units[out.nunit] = TmUnit(&b, k, records)
                 out.nunit += 1
             }
         }
@@ -291,7 +291,7 @@ test "SD8-Sim-Term-MainWaits main waits for input while a task of the run sleeps
     Assert(r1.err == core.SysErr.Canceled && expired && cut >= 5_000_000 && cut < 5_010_000)
     Assert(r2.err == core.SysErr.None && took >= 8_000_000 && took < 8_010_000)
     var b: [40]u8 = [0; 40]
-    Assert(TmKeys(Trunc[int](rt.TermRead(io, t[0], mut b[..]).value)) == 1)
+    Assert(TmKeys(Trunc[int](rt.TermRead(io, t[0], mut b).value)) == 1)
     rt.Abandon(t[0])
     rt.Abandon(t[1])
     s.Free()
