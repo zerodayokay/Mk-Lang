@@ -84,6 +84,23 @@ ReadOffer(alert: mut u8, ch: &ClientHello, c: &Config, retry: u16): Error!Offer 
     return r.offer
 }
 
+// ValidSniHost checks RFC 6066 3 host_name syntax: 1..255 ASCII printable
+// non-space bytes (0x21..0x7E) without a trailing dot.
+ValidSniHost(host: []u8): bool {
+    if host.Len() == 0 || host.Len() > 255 {
+        return false
+    }
+    if host[host.Len() - 1] == b'.' {
+        return false
+    }
+    for b in host {
+        if b <= 0x20 || b >= 0x7F {
+            return false
+        }
+    }
+    return true
+}
+
 // ReadOfferWith is ReadOffer, in QUIC mode when quic is true: refuses a
 // non-empty legacy_session_id with Protocol and no alert (RFC 9001 8.4),
 // requires quic_transport_parameters (0x39, 8.2) and ALPN (0x0178, 8.1),
@@ -143,13 +160,13 @@ ReadOfferWith(alert: mut u8, no_alert: mut bool, ch: &ClientHello, c: &Config, r
             alpn = some(try ParseAlpn(x.data))
         } else if x.ty == ExtServerName {
             if host := try ParseServerName(x.data) {
-                if host.Len() > 255 {
-                    try Bad(alert, AlertDecodeError)
+                if !ValidSniHost(host) {
+                    try Bad(alert, AlertIllegalParameter)
                 }
                 o.sni_len = host.Len()
                 (mut o.sni_name[0..host.Len()]).CopyFrom(host)
+                o.sni = true
             }
-            o.sni = true
         } else if x.ty == ExtQuicParams {
             if !quic {
                 try Bad(alert, AlertUnsupportedExtension)
@@ -360,7 +377,8 @@ ServerFlights[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, al
 // ServerFlightsWith is ServerFlights, also populating peer with the client's
 // SNI hostname and verified mTLS client certificate subject.
 ServerFlightsWith[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8, alert: mut u8, no_alert: mut bool, resumed: mut bool, peer: mut PeerInfo): Error!Chosen {
-    if c.require_client_cert && c.client_cas.IsNone() {
+    quic := w.Quic()
+    if (c.require_client_cert && c.client_cas.IsNone()) || (quic && (c.require_client_cert || c.client_cas.IsSome())) {
         fail Unsupported
     }
     var hs := try Hs.New(a, true)
@@ -368,7 +386,6 @@ ServerFlightsWith[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8
         *alert = hs.alert
         *no_alert = hs.no_alert
     }
-    quic := w.Quic()
     var shares := Shares(x25519: [0; 32], x25519_pub: [0; 32], p256: none, p256_pub: [0; 65])
     defer shares.Wipe()
     n0 := try hs.Expect(w, io, HsClientHello)
@@ -401,6 +418,7 @@ ServerFlightsWith[W: Wire](a: &Arena, io: Io, w: mut W, c: &Config, params: []u8
                     index = int(got.index)
                     issued = got.issued
                     peer.has_peer_cert = got.has_peer_cert
+                    peer.peer_until = got.peer_until
                     peer.peer_subject = got.peer_subject
                     peer.peer_subject_len = got.peer_subject_len
                 }

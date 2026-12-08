@@ -26,17 +26,19 @@ const MaxSubjectBytes: int = 512
 const CertReqSchemes: [6]u16 = [SchemeEcdsaP256, SchemeEd25519, SchemePssSha256, SchemeEcdsaP384, SchemePssSha384, SchemePssSha512]
 
 // PeerInfo carries the negotiated SNI hostname and verified peer certificate
-// subject out of a handshake into Conn's Halves.
+// metadata out of a handshake into Conn's Halves and resumption tickets.
 struct PeerInfo {
     sni: [255]u8
     sni_len: int
     peer_subject: [MaxSubjectBytes]u8
     peer_subject_len: int
     has_peer_cert: bool
+    peer_until: i64
 }
 
 PeerInfo.New(): PeerInfo {
-    return PeerInfo(sni: [0; 255], sni_len: 0, peer_subject: [0; MaxSubjectBytes], peer_subject_len: 0, has_peer_cert: false)
+    return PeerInfo(sni: [0; 255], sni_len: 0, peer_subject: [0; MaxSubjectBytes], peer_subject_len: 0, has_peer_cert: false,
+        peer_until: 0)
 }
 
 // CopySubject copies s into dst (at most MaxSubjectBytes), stopping on a
@@ -233,6 +235,14 @@ ReadClientCert[W: Wire](a: &Arena, io: Io, w: mut W, hs: mut Hs, cas: &x509.Pool
     hs.Drop(nv)
     subj := try certs[0].Subject(a)
     peer.peer_subject_len = CopySubject(mut peer.peer_subject, subj)
+    var min_until_ns := certs[0].NotAfter().UnixNanos()
+    for i in 1..certs.Len() {
+        u := certs[i].NotAfter().UnixNanos()
+        if u < min_until_ns {
+            min_until_ns = u
+        }
+    }
+    peer.peer_until = if min_until_ns > 0 { min_until_ns / 1_000_000 } else { 0 }
     peer.has_peer_cert = true
 }
 

@@ -186,12 +186,13 @@ export QuicClient[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, host
 
 /// Runs the server's TLS 1.3 handshake over t, requiring a protocol from
 /// alpn (mandatory) and sending params as quic_transport_parameters,
-/// under c.handshake. Errors: as QuicClient, plus Protocol without
+/// under c.handshake. Errors: as QuicClient, plus Unsupported when
+/// c.client_cas or c.require_client_cert is set, and Protocol without
 /// t.Alert when the client sent a non-empty legacy_session_id (RFC 9001
 /// 8.4). O(handshake); allocates the handshake arena on h, freed before
 /// returning.
 export QuicServer[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, alpn: []str, params: []u8): Error!QuicDone {
-    if alpn.Len() == 0 || !AlpnFits(alpn) || params.Len() > 65535 {
+    if alpn.Len() == 0 || !AlpnFits(alpn) || params.Len() > 65535 || c.require_client_cert || c.client_cas.IsSome() {
         fail Unsupported
     }
     var cfg := *c

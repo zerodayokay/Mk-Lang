@@ -501,6 +501,7 @@ test "TLS 1.3 session tickets support FromBytes, key rotation, custom lifetime e
         age_add: 7,
         psk: secret,
         has_peer_cert: false,
+        peer_until: 0,
         peer_subject: [0; MaxSubjectBytes],
         peer_subject_len: 0,
     )
