@@ -240,76 +240,90 @@ Pkcs7Check(blk: &[16]u8): (ok: u32, pad: int) {
 /// bytes written to out). Constant time in key, plaintext and padding validity.
 /// O(n); allocates nothing.
 export AesCbcDecrypt(key: []u8, iv: &[16]u8, cipher: []u8, out: mut []u8): BadLength|BadTag!int {
-    if !AesValidKeyLen(key.Len()) || cipher.Len() < 16 || cipher.Len() % 16 != 0 {
+    if !AesValidKeyLen(key.Len()) || cipher.Len() < AesBlockBytes || cipher.Len() % AesBlockBytes != 0 {
         fail BadLength
     }
-    var rk: [240]u8 = [0; 240]
-    var sk: [240]u8 = [0; 240]
-    nr := AesSchedule(key, mut rk, mut sk)
-    // Decrypt and validate the final block first so invalid padding never
-    // leaks plaintext prefix or out-length timing.
-    last_off := cipher.Len() - 16
-    var prev_last: [16]u8 = if last_off == 0 { *iv } else { [0; 16] }
-    if last_off > 0 {
-        (mut prev_last[..]).CopyFrom(cipher[last_off - 16..last_off])
+    last_off := cipher.Len() - AesBlockBytes
+    // Refuse buffers shorter than the minimum possible plaintext length purely
+    // from public lengths before touching key or ciphertext.
+    if out.Len() < last_off {
+        fail BadLength
     }
-    var c_last: [16]u8 = [0; 16]
+    var rk: [AesKeySchedBytes]u8 = [0; AesKeySchedBytes]
+    var sk: [AesKeySchedBytes]u8 = [0; AesKeySchedBytes]
+    nr := AesSchedule(key, mut rk, mut sk)
+    // Decrypt every block unconditionally before checking PKCS#7 padding so
+    // invalid padding takes identical O(n) work as valid ciphertext.
+    var off := 0
+    var c4: [AesQuadBlockBytes]u8 = [0; AesQuadBlockBytes]
+    var d4: [AesQuadBlockBytes]u8 = [0; AesQuadBlockBytes]
+    for off + AesQuadBlockBytes <= last_off {
+        (mut c4[..]).CopyFrom(cipher[off..off + AesQuadBlockBytes])
+        AesDecrypt4(sk[..], nr, c4[..], mut d4[..])
+        for b in 0..4 {
+            bo := off + AesBlockBytes * b
+            if bo == 0 {
+                for i in 0..AesBlockBytes {
+                    out[i] = d4[i] ^ iv[i]
+                }
+            } else {
+                for i in 0..AesBlockBytes {
+                    out[bo + i] = d4[AesBlockBytes * b + i] ^ cipher[bo - AesBlockBytes + i]
+                }
+            }
+        }
+        off += AesQuadBlockBytes
+    }
+    var dec: [AesBlockBytes]u8 = [0; AesBlockBytes]
+    for off < last_off {
+        var cb: [AesBlockBytes]u8 = [0; AesBlockBytes]
+        (mut cb[..]).CopyFrom(cipher[off..off + AesBlockBytes])
+        dec = AesBlockDecrypt(sk[..], nr, &cb)
+        if off == 0 {
+            for i in 0..AesBlockBytes {
+                out[i] = dec[i] ^ iv[i]
+            }
+        } else {
+            for i in 0..AesBlockBytes {
+                out[off + i] = dec[i] ^ cipher[off - AesBlockBytes + i]
+            }
+        }
+        off += AesBlockBytes
+    }
+    var prev_last: [AesBlockBytes]u8 = if last_off == 0 { *iv } else { [0; AesBlockBytes] }
+    if last_off > 0 {
+        (mut prev_last[..]).CopyFrom(cipher[last_off - AesBlockBytes..last_off])
+    }
+    var c_last: [AesBlockBytes]u8 = [0; AesBlockBytes]
     (mut c_last[..]).CopyFrom(cipher[last_off..cipher.Len()])
     var p_last := AesBlockDecrypt(sk[..], nr, &c_last)
-    for i in 0..16 {
+    for i in 0..AesBlockBytes {
         p_last[i] = p_last[i] ^ prev_last[i]
     }
     chk := Pkcs7Check(&p_last)
+    // Check padding validity before comparing out.Len() against cipher.Len() -
+    // chk.pad so invalid padding always reports BadTag (never leaking secret
+    // pad bytes via BadLength) and wipes every byte written into out.
     if chk.ok == 0 {
+        Wipe(mut out[0..last_off])
         Wipe(mut rk[..])
         Wipe(mut sk[..])
         Wipe(mut p_last[..])
+        Wipe(mut d4[..])
+        Wipe(mut dec[..])
         fail BadTag
     }
     plain_len := cipher.Len() - chk.pad
     if out.Len() < plain_len {
+        Wipe(mut out[0..last_off])
         Wipe(mut rk[..])
         Wipe(mut sk[..])
         Wipe(mut p_last[..])
+        Wipe(mut d4[..])
+        Wipe(mut dec[..])
         fail BadLength
     }
-    // Decrypt preceding blocks in groups of 4, then one by one.
-    var off := 0
-    var c4: [64]u8 = [0; 64]
-    var d4: [64]u8 = [0; 64]
-    for off + 64 <= last_off {
-        (mut c4[..]).CopyFrom(cipher[off..off + 64])
-        AesDecrypt4(sk[..], nr, c4[..], mut d4[..])
-        for b in 0..4 {
-            bo := off + 16 * b
-            if bo == 0 {
-                for i in 0..16 {
-                    out[i] = d4[i] ^ iv[i]
-                }
-            } else {
-                for i in 0..16 {
-                    out[bo + i] = d4[16 * b + i] ^ cipher[bo - 16 + i]
-                }
-            }
-        }
-        off += 64
-    }
-    for off < last_off {
-        var cb: [16]u8 = [0; 16]
-        (mut cb[..]).CopyFrom(cipher[off..off + 16])
-        dec := AesBlockDecrypt(sk[..], nr, &cb)
-        if off == 0 {
-            for i in 0..16 {
-                out[i] = dec[i] ^ iv[i]
-            }
-        } else {
-            for i in 0..16 {
-                out[off + i] = dec[i] ^ cipher[off - 16 + i]
-            }
-        }
-        off += 16
-    }
-    last_plain := 16 - chk.pad
+    last_plain := AesBlockBytes - chk.pad
     if last_plain > 0 {
         (mut out[last_off..last_off + last_plain]).CopyFrom(p_last[0..last_plain])
     }
@@ -317,6 +331,7 @@ export AesCbcDecrypt(key: []u8, iv: &[16]u8, cipher: []u8, out: mut []u8): BadLe
     Wipe(mut sk[..])
     Wipe(mut p_last[..])
     Wipe(mut d4[..])
+    Wipe(mut dec[..])
     return plain_len
 }
 

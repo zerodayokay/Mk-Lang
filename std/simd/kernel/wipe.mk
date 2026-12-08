@@ -42,3 +42,12 @@ export Wipe(buf: mut []u8) {
         }
     }
 }
+
+/// WipeVal zeroes every byte of v using volatile stores the optimiser keeps,
+/// covering all fields, array elements, and enum payload bytes of T.
+/// O(SizeOf[T]()); allocates nothing. Refused at compile time (E0901).
+export WipeVal[T: Plain](v: mut T) {
+    unsafe "v is a live mutable T spanning SizeOf[T]() bytes" {
+        Wipe(raw.SliceMut(raw.PtrCast[T, u8](raw.OfMut(v)), SizeOf[T]()))
+    }
+}

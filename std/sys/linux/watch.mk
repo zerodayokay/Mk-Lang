@@ -381,6 +381,12 @@ WatchNameEq(a: []u8, b: []u8): bool {
     return true
 }
 
+const InotifyHeaderBytes: int = 16
+const LinuxWatchPathMax: int = 4096
+const LinuxWatchEagain: int = -11
+const LinuxWatchNeedBuf: i64 = 1
+const LinuxWatchWouldBlock: i64 = 2
+
 WatchMapKind(mask: u32): u32 {
     if (mask & InQOverflow) != 0 {
         return core.IoWatchOverflow
@@ -411,13 +417,13 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
     unsafe "state is a live LinuxWatch from WatchOpen" {
         st := raw.FromAddr[LinuxWatch](state)
         for {
-            for (*st).buf_pos + 16 <= (*st).buf_len {
+            for (*st).buf_pos + InotifyHeaderBytes <= (*st).buf_len {
                 rec := raw.Offset(raw.Data((*st).buf[..]), (*st).buf_pos)
                 wd := Trunc[i32](Get32(rec, 0))
                 mask := Get32(rec, 4)
                 nfield := int(Get32(rec, 12))
-                step := 16 + nfield
-                if step < 16 || (*st).buf_pos + step > (*st).buf_len {
+                step := InotifyHeaderBytes + nfield
+                if step < InotifyHeaderBytes || (*st).buf_pos + step > (*st).buf_len {
                     (*st).buf_pos = (*st).buf_len
                     break
                 }
@@ -434,9 +440,9 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                 }
                 var nlen := 0
                 if nfield > 0 {
-                    nlen = CNameLen(raw.Offset(rec, 16), nfield)
+                    nlen = CNameLen(raw.Offset(rec, InotifyHeaderBytes), nfield)
                 }
-                name := if nlen > 0 { raw.Slice(raw.Offset(rec, 16), nlen) } else { out[0..0] }
+                name := if nlen > 0 { raw.Slice(raw.Offset(rec, InotifyHeaderBytes), nlen) } else { out[0..0] }
                 if (*st).is_file {
                     flt := raw.Slice(raw.Data((*st).filter[..]), (*st).filter_len)
                     if !WatchNameEq(name, flt) {
@@ -444,7 +450,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                         continue
                     }
                 }
-                var rel_buf: [4096]u8 = [0; 4096]
+                var rel_buf: [LinuxWatchPathMax]u8 = [0; LinuxWatchPathMax]
                 var total := nlen
                 di := WatchFindWd(st, wd)
                 if di >= 0 {
@@ -481,10 +487,13 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                     }
                 }
                 if total > rel_buf.Len() {
-                    total = rel_buf.Len()
+                    (*st).buf_pos += step
+                    w.a = i64(core.IoWatchOverflow)
+                    w.b = 0
+                    return Ok(0)
                 }
                 if total > out.Len() {
-                    w.b = 1
+                    w.b = LinuxWatchNeedBuf
                     return Ok(i64(total))
                 }
                 for i in 0..total {
@@ -493,7 +502,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                 // Dynamically watch newly created subdirectories in recursive mode.
                 if (*st).recursive && (mask & InIsDir) != 0 && (mask & (InCreate | InMovedTo)) != 0 && total > 0 {
                     root := raw.Slice(raw.Data((*st).root[..]), (*st).root_len)
-                    var full: [4096]u8 = [0; 4096]
+                    var full: [LinuxWatchPathMax]u8 = [0; LinuxWatchPathMax]
                     if WatchJoinPath(root, rel_buf[0..total], mut full[..]) > 0 {
                         before := (*st).dirs_len
                         if WatchAddDir(st, raw.Data(full[..]), rel_buf[0..total]).err == core.SysErr.None &&
@@ -514,8 +523,8 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
             if r == Eintr {
                 continue
             }
-            if r == -11 {
-                w.b = 2
+            if r == LinuxWatchEagain {
+                w.b = LinuxWatchWouldBlock
                 return Ok(0)
             }
             if IsErr(r) {

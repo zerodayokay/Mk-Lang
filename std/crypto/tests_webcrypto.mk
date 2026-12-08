@@ -354,4 +354,66 @@ test "RsaPrivate OAEP, PSS and PKCS#1 v1.5 match Go crypto/rsa and reject tamper
         0
     }
     Assert(wiped)
+
+    // Degenerate private exponent d == 1 (with or without leading zeros) must fail BadKey.
+    var d_one: [1]u8 = [1]
+    var bad_d1 := false
+    _ = RsaPrivate.New(nb[..], 65537, d_one[..]) else e {
+        match e {
+            BadKey { bad_d1 = true }
+            _ {}
+        }
+        RsaPrivate(n: [0; 1024], d: [0; 1024], e: 0, k: 0)
+    }
+    Assert(bad_d1)
+    var d_zero_one: [4]u8 = [0, 0, 0, 1]
+    var bad_d01 := false
+    _ = RsaPrivate.New(nb[..], 65537, d_zero_one[..]) else e {
+        match e {
+            BadKey { bad_d01 = true }
+            _ {}
+        }
+        RsaPrivate(n: [0; 1024], d: [0; 1024], e: 0, k: 0)
+    }
+    Assert(bad_d01)
+}
+
+test "AesCbcDecrypt rejects bad padding into short output with BadTag and wipes output" {
+    var key: [16]u8 = [0x42; 16]
+    var iv: [16]u8 = [0x11; 16]
+    var plain: [24]u8 = [0x5A; 24]
+    var ct: [32]u8 = [0; 32]
+    Assert(AesCbcEncrypt(key[..], &iv, plain[..], mut ct[..]).Must() == 32)
+    // Short output (16 == cipher.Len() - 16) with valid padding must fail BadLength and wipe out.
+    var short_out: [16]u8 = [0xCC; 16]
+    var got_badlen := false
+    _ = AesCbcDecrypt(key[..], &iv, ct[..], mut short_out[..]) else e {
+        match e {
+            BadLength { got_badlen = true }
+            _ {}
+        }
+        0
+    }
+    Assert(got_badlen)
+    for b in short_out {
+        Assert(b == 0)
+    }
+    // Corrupt last ciphertext byte so PKCS#7 padding is invalid; into the same 16-byte
+    // short output it MUST fail BadTag (not BadLength) and wipe every byte of short_out.
+    ct[31] ^= 0x01
+    for i in 0..16 {
+        short_out[i] = 0xDD
+    }
+    var got_badtag := false
+    _ = AesCbcDecrypt(key[..], &iv, ct[..], mut short_out[..]) else e {
+        match e {
+            BadTag { got_badtag = true }
+            _ {}
+        }
+        0
+    }
+    Assert(got_badtag)
+    for b in short_out {
+        Assert(b == 0)
+    }
 }

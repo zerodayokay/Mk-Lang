@@ -14,6 +14,7 @@
 // separator strictly in constant time.
 
 import std.raw
+import std.simd.kernel
 
 const RsaPrivMaxBytes: int = 1024
 const RsaPrivMaxLimbs: int = 128
@@ -44,10 +45,10 @@ RsaCtBelow(a: &[128]u64, b: &[128]u64, l: int): u64 {
     return borrow
 }
 
-// RsaCtNonzero returns 1 if any of the first l limbs of a is non-zero, else 0.
-RsaCtNonzero(a: &[128]u64, l: int): u64 {
-    var v: u64 = 0
-    for i in 0..l {
+// RsaCtAtLeastTwo returns 1 if a >= 2 over l limbs, else 0, strictly constant time.
+RsaCtAtLeastTwo(a: &[RsaPrivMaxLimbs]u64, l: int): u64 {
+    var v: u64 = a[0] >> 1
+    for i in 1..l {
         v |= a[i]
     }
     return (v | (0 -% v)) >> 63
@@ -55,8 +56,8 @@ RsaCtNonzero(a: &[128]u64, l: int): u64 {
 
 // RsaCtCondSub sets out = x - n when hi != 0 or x >= n, else out = x, strictly
 // constant time with masked selection over l limbs.
-RsaCtCondSub(x: &[128]u64, hi: u64, n: &[128]u64, l: int, out: mut [128]u64) {
-    var diff: [128]u64 = [0; 128]
+RsaCtCondSub(x: &[RsaPrivMaxLimbs]u64, hi: u64, n: &[RsaPrivMaxLimbs]u64, l: int, out: mut [RsaPrivMaxLimbs]u64) {
+    var diff: [RsaPrivMaxLimbs]u64 = [0; RsaPrivMaxLimbs]
     var borrow: u64 = 0
     for i in 0..l {
         w := FiatSub64(x[i], n[i], borrow)
@@ -70,6 +71,7 @@ RsaCtCondSub(x: &[128]u64, hi: u64, n: &[128]u64, l: int, out: mut [128]u64) {
     for i in 0..l {
         out[i] = x[i] ^ ((x[i] ^ diff[i]) & mask)
     }
+    kernel.WipeVal(mut diff)
 }
 
 // RsaMontCt computes out = a * b * R^-1 mod n over l limbs strictly in
@@ -109,6 +111,8 @@ RsaMontCt(a: &[128]u64, b: &[128]u64, n: &[128]u64, n0: u64, l: int, out: mut [1
         low[i] = t[i]
     }
     RsaCtCondSub(&low, t[l], n, l, out)
+    kernel.WipeVal(mut t)
+    kernel.WipeVal(mut low)
 }
 
 // RsaCtSelect sets out = table[nib] (nib in 0..15) by scanning all 16 entries
@@ -178,6 +182,7 @@ RsaPrivateOp(priv: &RsaPrivate, input: []u8, out: mut []u8): bool {
     var m: [128]u64 = [0; 128]
     RsaFromBytes(input, mut m, l)
     if RsaCtBelow(&m, &n, l) == 0 {
+        kernel.WipeVal(mut m)
         return false
     }
     var rr: [128]u64 = [0; 128]
@@ -213,47 +218,50 @@ RsaPrivateOp(priv: &RsaPrivate, input: []u8, out: mut []u8): bool {
     }
     RsaMontCt(&acc, &one, &n, n0, l, mut tmp)
     RsaToBytes(&tmp, mut out[0..k])
-    // Clear secret intermediates on stack.
-    for j in 0..16 {
-        for i in 0..l {
-            table[j][i] = 0
-        }
-    }
-    for i in 0..l {
-        acc[i] = 0
-        tmp[i] = 0
-        pick[i] = 0
-        m[i] = 0
-    }
+    // Clear secret intermediates on stack with volatile stores.
+    kernel.WipeVal(mut table)
+    kernel.WipeVal(mut acc)
+    kernel.WipeVal(mut tmp)
+    kernel.WipeVal(mut pick)
+    kernel.WipeVal(mut m)
     return true
 }
 
 /// Builds an RSA private key from big-endian modulus, public exponent and
 /// big-endian private_exponent (leading zero bytes permitted on both). Fails
 /// with BadKey unless modulus is odd and 2048 to 8192 bits long, exponent is
-/// odd and from 3 to 2^32 - 1, and private_exponent is odd and in [1, n - 1].
+/// odd and from 3 to 2^32 - 1, and private_exponent is odd and in [3, n - 1].
 /// O(k); allocates nothing.
 export RsaPrivate.New(modulus: []u8, exponent: u64, private_exponent: []u8): Error!RsaPrivate {
     pub := try RsaPublic.New(modulus, exponent)
     k := pub.n.Len()
-    var di := 0
-    for di < private_exponent.Len() && private_exponent[di] == 0 {
-        di += 1
-    }
-    ds := private_exponent[di..private_exponent.Len()]
-    if ds.Len() == 0 || ds.Len() > k || (ds[ds.Len() - 1] & 1) == 0 {
+    if private_exponent.Len() == 0 {
         fail BadKey
     }
-    var n_arr: [1024]u8 = [0; 1024]
-    var d_arr: [1024]u8 = [0; 1024]
+    var n_arr: [RsaPrivMaxBytes]u8 = [0; RsaPrivMaxBytes]
+    var d_arr: [RsaPrivMaxBytes]u8 = [0; RsaPrivMaxBytes]
     (mut n_arr[0..k]).CopyFrom(pub.n)
-    (mut d_arr[k - ds.Len()..k]).CopyFrom(ds)
+    // Load private_exponent into fixed-width big-endian d_arr[0..k] without
+    // branching on secret leading-zero bytes; check any extra prefix bytes > k.
+    var extra_nz: u32 = 0
+    if private_exponent.Len() > k {
+        extra := private_exponent.Len() - k
+        for i in 0..extra {
+            extra_nz |= u32(private_exponent[i])
+        }
+        (mut d_arr[0..k]).CopyFrom(private_exponent[extra..private_exponent.Len()])
+    } else {
+        (mut d_arr[k - private_exponent.Len()..k]).CopyFrom(private_exponent)
+    }
     l := (k + 7) / 8
-    var n_limbs: [128]u64 = [0; 128]
-    var d_limbs: [128]u64 = [0; 128]
+    var n_limbs: [RsaPrivMaxLimbs]u64 = [0; RsaPrivMaxLimbs]
+    var d_limbs: [RsaPrivMaxLimbs]u64 = [0; RsaPrivMaxLimbs]
     RsaFromBytes(n_arr[0..k], mut n_limbs, l)
     RsaFromBytes(d_arr[0..k], mut d_limbs, l)
-    if RsaCtNonzero(&d_limbs, l) == 0 || RsaCtBelow(&d_limbs, &n_limbs, l) == 0 {
+    is_odd := u64(d_arr[k - 1] & 1)
+    valid := (if extra_nz == 0 { u64(1) } else { u64(0) }) & is_odd & RsaCtAtLeastTwo(&d_limbs, l) & RsaCtBelow(&d_limbs, &n_limbs, l)
+    kernel.WipeVal(mut d_limbs)
+    if valid == 0 {
         Wipe(mut d_arr[0..k])
         fail BadKey
     }

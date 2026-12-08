@@ -878,6 +878,8 @@ PeerCapHandler(rec: &PeerCapRec, a: &Arena, io: Io, req: &Request, res: mut Resp
     }
     if req.path == "/tight" {
         link.SetBodyLimit(rec.route_limit)
+    } else if req.path == "/zero" {
+        link.SetBodyLimit(0)
     } else if req.path == "/clamped" {
         // Raising above ServerOptions.body_bytes clamps to body_bytes.
         link.SetBodyLimit(rec.route_limit * 1024)
@@ -899,6 +901,9 @@ PeerCapHandler(rec: &PeerCapRec, a: &Arena, io: Io, req: &Request, res: mut Resp
             break
         }
         got += i64(n)
+        if req.path == "/shrink-after" {
+            link.SetBodyLimit(got / 2)
+        }
     }
     rec.read_bytes.Store(got)
     res.Status(200)
@@ -985,6 +990,43 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         _ = SrWriteOk(io, &c5, "\r\n0\r\n\r\n".AsBytes())
         st_clamped = SrReadStatus(io, &c5, -1)
         c5.Close()
+        Assert(rec.too_large.Load() == 1)
+
+        // Exact 1024-byte chunked body under SetBodyLimit(1024) must succeed (200).
+        c6 := try net.Dial(io, addr)
+        Assert(SrWriteOk(io, &c6, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n400\r\n".AsBytes()))
+        Assert(SrWriteOk(io, &c6, payload_ok[..]))
+        Assert(SrWriteOk(io, &c6, "\r\n0\r\n\r\n".AsBytes()))
+        Assert(SrReadStatus(io, &c6, 2) == 200)
+        c6.Close()
+        Assert(rec.read_bytes.Load() == RouteLimitBytes)
+
+        // 1025-byte chunked body under SetBodyLimit(1024) must fail 413.
+        rec.too_large.Store(0)
+        c7 := try net.Dial(io, addr)
+        var b1025: [1025]u8 = [b'e'; 1025]
+        Assert(SrWriteOk(io, &c7, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n401\r\n".AsBytes()))
+        _ = SrWriteOk(io, &c7, b1025[..])
+        _ = SrWriteOk(io, &c7, "\r\n0\r\n\r\n".AsBytes())
+        Assert(SrReadStatus(io, &c7, -1) == 413)
+        c7.Close()
+        Assert(rec.too_large.Load() == 1)
+
+        // Empty chunked body 0\r\n\r\n under SetBodyLimit(0) must succeed (200).
+        c8 := try net.Dial(io, addr)
+        Assert(SrWriteOk(io, &c8, "POST /zero HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n".AsBytes()))
+        Assert(SrReadStatus(io, &c8, 2) == 200)
+        c8.Close()
+        Assert(rec.read_bytes.Load() == 0)
+
+        // Post-read SetBodyLimit shrinking below already-read H1 Content-Length bytes must fail 413.
+        rec.too_large.Store(0)
+        c9 := try net.Dial(io, addr)
+        var b100: [100]u8 = [b'f'; 100]
+        Assert(SrWriteOk(io, &c9, "POST /shrink-after HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\nConnection: close\r\n\r\n".AsBytes()))
+        Assert(SrWriteOk(io, &c9, b100[..]))
+        Assert(SrReadStatus(io, &c9, -1) == 413)
+        c9.Close()
         Assert(rec.too_large.Load() == 1)
         srv.Cancel()
     }

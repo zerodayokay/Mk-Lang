@@ -61,6 +61,21 @@ struct H3BodyState {
     failed: bool
 }
 
+const H1ChunkWireFactor: i64 = 6
+const H1ChunkWirePad: i64 = 64
+
+// H1ChunkWireBudget bounds total chunked framing + payload wire bytes passed
+// to ChunkStep (preventing unbounded leading-zero / framing DoS while allowing
+// up to limit decoded body bytes even in 1-byte chunks plus header_limit
+// trailers/extensions).
+H1ChunkWireBudget(limit: i64, header_limit: int): int {
+    max_b := i64(MaxBody)
+    if limit > (max_b - i64(header_limit) - H1ChunkWirePad) / H1ChunkWireFactor {
+        return MaxBody
+    }
+    return int(limit * H1ChunkWireFactor + i64(header_limit) + H1ChunkWirePad)
+}
+
 // ClampBodyLimit clamps a handler-supplied body cap into [0, server_limit].
 ClampBodyLimit(max_bytes: i64, server_limit: i64): i64 {
     if max_bytes < 0 {
@@ -164,11 +179,12 @@ H1StreamRead(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time
     var g := try b.Lock(io)
     defer g.Unlock()
     st := g.Mut()
+    if st.too_large || st.read > st.limit {
+        st.too_large = true
+        fail TooLarge
+    }
     if st.done {
         return 0
-    }
-    if st.too_large {
-        fail TooLarge
     }
     if st.bad {
         fail BadRequest(offset: 0)
@@ -212,11 +228,12 @@ H1StreamRead(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time
         }
         return n
     }
-    if i64(st.ck.off) > st.limit || (st.ck.state == CkData && i64(st.ck.off) + i64(st.ck.size) > st.limit) {
-        st.too_large = true
-        fail TooLarge
-    }
+    ck_budget := H1ChunkWireBudget(st.limit, st.header_limit)
     for st.ck.state != CkDone {
+        if st.ck.state == CkData && i64(st.ck.size) > st.limit - st.read {
+            st.too_large = true
+            fail TooLarge
+        }
         if st.s == st.e {
             st.s = 0
             st.e = 0
@@ -242,7 +259,7 @@ H1StreamRead(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time
             }
             return k
         }
-        consumed := ChunkStep(mut st.ck, st.rb[st.s..st.e], int(st.limit), st.used, st.header_limit) else e {
+        consumed := ChunkStep(mut st.ck, st.rb[st.s..st.e], ck_budget, st.used, st.header_limit) else e {
             match e {
                 TooLarge {
                     st.too_large = true
@@ -264,11 +281,12 @@ H2StreamBodyRead(t: H2FlushTarget, b: &Mutex[H2BodyState], io: Io, pace: time.Du
     var g := try b.Lock(io)
     defer g.Unlock()
     st := g.Mut()
+    if st.too_large || st.read > st.limit {
+        st.too_large = true
+        fail TooLarge
+    }
     if st.done {
         return 0
-    }
-    if st.too_large {
-        fail TooLarge
     }
     if st.bad {
         fail BadRequest(offset: 0)
@@ -276,7 +294,7 @@ H2StreamBodyRead(t: H2FlushTarget, b: &Mutex[H2BodyState], io: Io, pace: time.Du
     if st.failed {
         fail ReadError
     }
-    if st.read > st.limit || (st.declared >= 0 && st.declared > st.limit) {
+    if st.declared >= 0 && st.declared > st.limit {
         st.too_large = true
         fail TooLarge
     }
@@ -329,16 +347,20 @@ H3StreamBodyRead(ex: &h3.Exchange, b: &Mutex[H3BodyState], io: Io, pace: time.Du
     var g := try b.Lock(io)
     defer g.Unlock()
     st := g.Mut()
+    if st.too_large || st.read > st.limit {
+        st.too_large = true
+        if !st.done {
+            ex.StopReading(h3.H3NoError)
+        }
+        fail TooLarge
+    }
     if st.done {
         return 0
-    }
-    if st.too_large {
-        fail TooLarge
     }
     if st.failed {
         fail ReadError
     }
-    if st.read > st.limit || (st.declared >= 0 && st.declared > st.limit) {
+    if st.declared >= 0 && st.declared > st.limit {
         st.too_large = true
         ex.StopReading(h3.H3NoError)
         fail TooLarge
@@ -446,6 +468,9 @@ export Link.SetBodyLimit(&self, max_bytes: i64) {
         }
         st := g.Mut()
         st.limit = ClampBodyLimit(max_bytes, st.server_limit)
+        if st.read > st.limit {
+            st.too_large = true
+        }
         g.Unlock()
         return
     }
@@ -455,6 +480,9 @@ export Link.SetBodyLimit(&self, max_bytes: i64) {
         }
         st := g.Mut()
         st.limit = ClampBodyLimit(max_bytes, st.server_limit)
+        if st.read > st.limit {
+            st.too_large = true
+        }
         g.Unlock()
         return
     }
@@ -464,6 +492,9 @@ export Link.SetBodyLimit(&self, max_bytes: i64) {
         }
         st := g.Mut()
         st.limit = ClampBodyLimit(max_bytes, st.server_limit)
+        if st.read > st.limit {
+            st.too_large = true
+        }
         g.Unlock()
     }
 }

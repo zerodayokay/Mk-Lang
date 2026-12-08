@@ -272,6 +272,37 @@ test "fs.Watch supports single-file and recursive directory watching" (sys: &Sys
     Assert(saw_leaf)
 }
 
+test "fs.Watch handles long Unicode single-file names and never emits NUL-filled paths" (sys: &System) {
+    var ar := Arena.New(sys.heap).Must()
+    defer ar.Free()
+    dir := TestMakeTempDir(&ar, sys.io, "mk-watch-long-").Must()
+    defer RemoveAll(sys.io.NoCancel(), dir) else {}
+    // Build a 190-scalar CJK basename on Windows (570 UTF-8 bytes > 512) or
+    // 70-scalar CJK basename on POSIX (210 UTF-8 bytes < NAME_MAX 255).
+    var t := Text.New(&ar)
+    reps := if Target.os == core.Os.Windows { 190 } else { 70 }
+    for _ in 0..reps {
+        t.Push("漢").Must()
+    }
+    t.Push(".txt").Must()
+    long_name := t.Str()
+    target := TestJoinPath(&ar, dir, long_name).Must()
+    WriteAll(sys.io, target, "v1".AsBytes()).Must()
+    var fw := Watch(&ar, sys.io, target, DefaultWatchOptions).Must()
+    defer fw.Close(sys.io)
+    WriteAll(sys.io, target, "v2".AsBytes()).Must()
+    var got_path := ""
+    scope sc := sys.io.Scope() {
+        sc.CancelAfter(time.Seconds(3))
+        ev := fw.Next(&ar, sys.io).Must()
+        got_path = ev.path
+    }
+    Assert(got_path == long_name)
+    for b in got_path.AsBytes() {
+        Assert(b != 0)
+    }
+}
+
 test "System.EnvEntries enumerates process environment matching System.Env" (sys: &System) {
     var ar := Arena.New(sys.heap).Must()
     defer ar.Free()

@@ -18,6 +18,7 @@
 // jumps are read by the constant-time disassembly test.
 
 import std.hash
+import std.simd.kernel
 
 /// Returns HMAC-SHA256 of data under key (RFC 2104): SHA256((K ^ opad) ||
 /// SHA256((K ^ ipad) || data)), where K is key zero-padded to 64 bytes, or
@@ -287,9 +288,11 @@ export HmacState.Reset(mut self) {
     }
 }
 
-/// Overwrites the key and running hash states with empty SHA-256 state so
-/// secret key material does not remain in self. O(1); allocates nothing.
+/// Overwrites every byte of the key and running hash states with volatile
+/// Wipe stores and resets self to empty SHA-256 state so no secret key
+/// material remains in any variant's storage. O(1); allocates nothing.
 export HmacState.Wipe(mut self) {
+    kernel.WipeVal(mut *self)
     empty := hash.Sha256State.New()
     self.h = HashKind.Sha256
     self.core = HmacCore.S256(key: Hmac256Key(inner: empty, outer: empty), cur: empty)

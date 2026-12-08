@@ -14,6 +14,7 @@ import std.core
 import std.raw
 
 const WinSmallPathUnits: int = 1024
+const WinRealPathMaxTries: int = 4
 const WinPageAlign: int = 4096
 const WinExtPrefixUnits: int = 4
 const WinUncPrefixUnits: int = 8
@@ -100,27 +101,37 @@ export RealPath(p: []u8, out: mut []u8): OsResult {
             _ = CloseHandle(h)
             return Ok(i64(StripFinalPrefix(raw.Data(wbuf[..]), int(n), out)))
         }
-        if int(n) >= MaxPathUnits {
-            _ = CloseHandle(h)
-            return FailWith(core.SysErr.InvalidPath)
-        }
-        bytes := PageRound((int(n) + 1) * SizeOf[u16]())
-        m := Reserve(bytes, WinPageAlign)
-        if raw.IsNull(m) || !Commit(m, bytes) {
+        var cap := int(n) + 1
+        for _ in 0..WinRealPathMaxTries {
+            if cap > MaxPathUnits {
+                _ = CloseHandle(h)
+                return FailWith(core.SysErr.InvalidPath)
+            }
+            bytes := PageRound(cap * SizeOf[u16]())
+            m := Reserve(bytes, WinPageAlign)
+            if raw.IsNull(m) || !Commit(m, bytes) {
+                FreeMap(m, bytes)
+                _ = CloseHandle(h)
+                return FailWith(core.SysErr.Other)
+            }
+            mp := raw.PtrCast[u8, u16](m)
+            n2 := GetFinalPathNameByHandleW(h, mp, Trunc[u32](cap), FinalPathNormalizedDos)
+            if n2 == 0 {
+                err := LastCall()
+                FreeMap(m, bytes)
+                _ = CloseHandle(h)
+                return err
+            }
+            if int(n2) < cap {
+                _ = CloseHandle(h)
+                wrote := StripFinalPrefix(mp, int(n2), out)
+                FreeMap(m, bytes)
+                return Ok(i64(wrote))
+            }
             FreeMap(m, bytes)
-            _ = CloseHandle(h)
-            return FailWith(core.SysErr.Other)
+            cap = int(n2) + 1
         }
-        mp := raw.PtrCast[u8, u16](m)
-        n2 := GetFinalPathNameByHandleW(h, mp, n + 1, FinalPathNormalizedDos)
-        err := if n2 == 0 { LastCall() } else { Ok(0) }
         _ = CloseHandle(h)
-        if n2 == 0 {
-            FreeMap(m, bytes)
-            return err
-        }
-        wrote := StripFinalPrefix(mp, int(n2), out)
-        FreeMap(m, bytes)
-        return Ok(i64(wrote))
+        return FailWith(core.SysErr.InvalidPath)
     }
 }

@@ -1230,8 +1230,9 @@ nothing.
 export HmacState.Wipe(mut self)
 ```
 
-Overwrites the key and running hash states with empty SHA-256 state so
-secret key material does not remain in self. O(1); allocates nothing.
+Overwrites every byte of the key and running hash states with volatile
+Wipe stores and resets self to empty SHA-256 state so no secret key
+material remains in any variant's storage. O(1); allocates nothing.
 
 ### `HmacState.Write`
 
@@ -1459,7 +1460,7 @@ export RsaPrivate.New(modulus: []u8, exponent: u64, private_exponent: []u8): Err
 Builds an RSA private key from big-endian modulus, public exponent and
 big-endian private_exponent (leading zero bytes permitted on both). Fails
 with BadKey unless modulus is odd and 2048 to 8192 bits long, exponent is
-odd and from 3 to 2^32 - 1, and private_exponent is odd and in [1, n - 1].
+odd and from 3 to 2^32 - 1, and private_exponent is odd and in [3, n - 1].
 O(k); allocates nothing.
 
 ### `RsaPrivate.Public`

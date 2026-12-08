@@ -25,6 +25,21 @@ const WatchErrIoIncomplete: u32 = 996
 const WatchErrIoPending: u32 = 997
 const WatchErrNotifyEnumDir: u32 = 1022
 const WatchBufSize: int = 16384
+const WinWatchFilterCap: int = 1024
+const WinWatchNarrowCap: int = 4096
+const WinWatchSmallUnits: int = 1024
+const WinWatchNotifyHdrBytes: int = 12
+const WinWatchActionAdded: u32 = 1
+const WinWatchActionRemoved: u32 = 2
+const WinWatchActionRenamedOld: u32 = 4
+const WinWatchActionRenamedNew: u32 = 5
+const WinWatchNeedBuf: i64 = 1
+const WinWatchWouldBlock: i64 = 2
+const WinWatchFullTries: int = 4
+const WinWatchPageAlign: int = 4096
+const WinUtf16Slash: u16 = 0x002F
+const WinUtf16Backslash: u16 = 0x005C
+const WinUtf16Colon: u16 = 0x003A
 
 // WinWatch holds the pinned state of one open ReadDirectoryChangesW watcher.
 struct WinWatch {
@@ -35,10 +50,10 @@ struct WinWatch {
     recursive: bool
     is_file: bool
     filter_len: int
-    filter: [512]u8
+    filter: [WinWatchFilterCap]u8
     buf_off: int
     buf_len: int
-    buf: [16384]u8
+    buf: [WatchBufSize]u8
 }
 
 WinWatchBytes(): int {
@@ -83,16 +98,49 @@ WinNameMatch(a: []u8, b: []u8): bool {
 }
 
 WinWatchMapAction(action: u32): u32 {
-    if action == 1 {
+    if action == WinWatchActionAdded {
         return core.IoWatchCreate
     }
-    if action == 2 {
+    if action == WinWatchActionRemoved {
         return core.IoWatchRemove
     }
-    if action == 4 || action == 5 {
+    if action == WinWatchActionRenamedOld || action == WinWatchActionRenamedNew {
         return core.IoWatchRename
     }
     return core.IoWatchModify
+}
+
+// WinWatchOpenParent splits the resolved wide path full_w[0..flen] into its
+// parent directory handle and UTF-8 basename in filter_buf.
+WinWatchOpenParent(full_w: *u16, flen: int, filter_buf: mut []u8, filter_len: mut int): OsResult {
+    unsafe "full_w holds flen + 1 mutable UTF-16 code units" {
+        var cut := -1
+        for i in 0..flen {
+            u := raw.Read(raw.Offset(full_w, i))
+            if u == WinUtf16Backslash || u == WinUtf16Slash {
+                cut = i
+            }
+        }
+        if cut < 0 || cut + 1 >= flen {
+            return FailWith(core.SysErr.InvalidPath)
+        }
+        n := Narrowed(raw.Offset(full_w, cut + 1), flen - (cut + 1), filter_buf)
+        if n == 0 || n >= filter_buf.Len() {
+            return FailWith(core.SysErr.InvalidPath)
+        }
+        *filter_len = n
+        var dir_end := cut
+        if cut == 0 || (cut == 2 && raw.Read(raw.Offset(full_w, 1)) == WinUtf16Colon) {
+            dir_end = cut + 1
+        }
+        raw.Write(raw.Offset(full_w, dir_end), 0)
+        h := CreateFileW(full_w, FileListDirectory, ShareAll, raw.Null[u8](), OpenExisting,
+            FlagBackupSemantics | FlagOverlapped, 0)
+        if h == InvalidHandle {
+            return LastCall()
+        }
+        return Ok(Trunc[i64](h))
+    }
 }
 
 WinWatchFree(st: *WinWatch) {
@@ -139,7 +187,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
     }
     is_file := (attr & AttributeDirectory) == 0
     var dir_h: uint = InvalidHandle
-    var filter_buf: [512]u8 = [0; 512]
+    var filter_buf: [WinWatchFilterCap]u8 = [0; WinWatchFilterCap]
     var filter_len := 0
     if !is_file {
         unsafe "kernel32; wp.p is NUL-terminated" {
@@ -154,46 +202,69 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         FreePath(wp)
     } else {
         FreePath(wp)
-        var raw_small: [1024]u16 = [0; 1024]
+        var raw_small: [WinWatchSmallUnits]u16 = [0; WinWatchSmallUnits]
         wg := WideGrown(PathOf(p), mut raw_small[..])
         if wg.err != core.SysErr.None {
             return FailWith(wg.err)
         }
-        var full_w: [1024]u16 = [0; 1024]
+        var full_w: [WinWatchSmallUnits]u16 = [0; WinWatchSmallUnits]
         var flen: u32 = 0
         unsafe "kernel32; wg.p is NUL-terminated" {
-            flen = GetFullPathNameW(wg.p, 1024, raw.DataMut(mut full_w[..]), raw.Null[u8]())
+            flen = GetFullPathNameW(wg.p, Trunc[u32](WinWatchSmallUnits), raw.DataMut(mut full_w[..]), raw.Null[u8]())
         }
-        FreePath(wg)
-        if flen == 0 || flen >= 1024 {
-            return FailWith(core.SysErr.InvalidPath)
+        if flen == 0 {
+            FreePath(wg)
+            return LastCall()
         }
-        var cut := -1
-        for i in 0..int(flen) {
-            if full_w[i] == 92 || full_w[i] == 47 {
-                cut = i
+        if int(flen) < WinWatchSmallUnits {
+            FreePath(wg)
+            pr := WinWatchOpenParent(raw.DataMut(mut full_w[..]), int(flen), mut filter_buf[..], mut filter_len)
+            if pr.err != core.SysErr.None {
+                return pr
             }
-        }
-        if cut < 0 || cut + 1 >= int(flen) {
-            return FailWith(core.SysErr.InvalidPath)
-        }
-        unsafe "full_w holds flen UTF-16 units" {
-            filter_len = Narrowed(raw.Offset(raw.Data(full_w[..]), cut + 1), int(flen) - (cut + 1),
-                mut filter_buf[..])
-        }
-        if filter_len == 0 || filter_len >= filter_buf.Len() {
-            return FailWith(core.SysErr.InvalidPath)
-        }
-        var dir_end := cut
-        if cut == 0 || (cut == 2 && full_w[1] == 58) {
-            dir_end = cut + 1
-        }
-        full_w[dir_end] = 0
-        unsafe "kernel32; full_w is NUL-terminated parent directory" {
-            dir_h = CreateFileW(raw.Data(full_w[..]), FileListDirectory, ShareAll, raw.Null[u8](), OpenExisting,
-                FlagBackupSemantics | FlagOverlapped, 0)
-            if dir_h == InvalidHandle {
-                return LastCall()
+            dir_h = Trunc[uint](pr.value)
+        } else {
+            var cap := int(flen) + 1
+            var opened := false
+            for _ in 0..WinWatchFullTries {
+                if cap > MaxPathUnits {
+                    FreePath(wg)
+                    return FailWith(core.SysErr.InvalidPath)
+                }
+                mbytes := PageRound(cap * SizeOf[u16]())
+                mp_raw := Reserve(mbytes, WinWatchPageAlign)
+                if raw.IsNull(mp_raw) || !Commit(mp_raw, mbytes) {
+                    FreeMap(mp_raw, mbytes)
+                    FreePath(wg)
+                    return FailWith(core.SysErr.Other)
+                }
+                unsafe "mp_raw holds cap committed UTF-16 code units" {
+                    mp := raw.PtrCast[u8, u16](mp_raw)
+                    n2 := GetFullPathNameW(wg.p, Trunc[u32](cap), mp, raw.Null[u8]())
+                    if n2 == 0 {
+                        err := LastCall()
+                        FreeMap(mp_raw, mbytes)
+                        FreePath(wg)
+                        return err
+                    }
+                    if int(n2) < cap {
+                        pr := WinWatchOpenParent(mp, int(n2), mut filter_buf[..], mut filter_len)
+                        FreeMap(mp_raw, mbytes)
+                        FreePath(wg)
+                        if pr.err != core.SysErr.None {
+                            return pr
+                        }
+                        dir_h = Trunc[uint](pr.value)
+                        opened = true
+                        break
+                    }
+                    FreeMap(mp_raw, mbytes)
+                    cap = int(n2) + 1
+                }
+            }
+            if !opened {
+                FreePath(wg)
+                return FailWith(core.SysErr.InvalidPath)
             }
         }
     }
@@ -207,7 +278,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         }
     }
     sz := WinWatchBytes()
-    mem := Reserve(sz, 4096)
+    mem := Reserve(sz, WinWatchPageAlign)
     if raw.IsNull(mem) || !Commit(mem, sz) {
         FreeMap(mem, sz)
         unsafe "cleanup handles" {
@@ -249,18 +320,30 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
     unsafe "state is a live WinWatch from WatchOpen" {
         st := raw.FromAddr[WinWatch](state)
         for {
-            for (*st).buf_off + 12 <= (*st).buf_len {
+            for (*st).buf_off + WinWatchNotifyHdrBytes <= (*st).buf_len {
                 base := raw.Offset(raw.Data((*st).buf[..]), (*st).buf_off)
                 next_off := int(Get32(base, 0))
                 action := Get32(base, 4)
                 name_bytes := int(Get32(base, 8))
-                if name_bytes < 0 || (*st).buf_off + 12 + name_bytes > (*st).buf_len {
+                if name_bytes < 0 || (*st).buf_off + WinWatchNotifyHdrBytes + name_bytes > (*st).buf_len {
                     (*st).buf_off = (*st).buf_len
                     break
                 }
-                units := name_bytes / 2
-                var tmp: [2048]u8 = [0; 2048]
-                n := Narrowed(raw.PtrCast[u8, u16](raw.Offset(base, 12)), units, mut tmp[..])
+                units := name_bytes / SizeOf[u16]()
+                var tmp: [WinWatchNarrowCap]u8 = [0; WinWatchNarrowCap]
+                n := Narrowed(raw.PtrCast[u8, u16](raw.Offset(base, WinWatchNotifyHdrBytes)), units, mut tmp[..])
+                // Narrowed returns tmp.Len() when the UTF-8 path does not fit;
+                // emit Overflow rather than truncated or NUL-filled bytes.
+                if n >= tmp.Len() {
+                    if next_off == 0 || (*st).buf_off + next_off <= (*st).buf_off {
+                        (*st).buf_off = (*st).buf_len
+                    } else {
+                        (*st).buf_off += next_off
+                    }
+                    w.a = i64(core.IoWatchOverflow)
+                    w.b = 0
+                    return Ok(0)
+                }
                 if (*st).is_file {
                     flt := raw.Slice(raw.Data((*st).filter[..]), (*st).filter_len)
                     if !WinNameMatch(tmp[0..n], flt) {
@@ -273,7 +356,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                     }
                 }
                 if n > out.Len() {
-                    w.b = 1
+                    w.b = WinWatchNeedBuf
                     return Ok(i64(n))
                 }
                 for i in 0..n {
@@ -301,7 +384,7 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
             if GetOverlappedResult((*st).dir_h, ovp, raw.OfMut(mut bytes), 0) == 0 {
                 e := GetLastError()
                 if e == WatchErrIoIncomplete || e == WatchErrIoPending {
-                    w.b = 2
+                    w.b = WinWatchWouldBlock
                     return Ok(0)
                 }
                 (*st).pending = false
