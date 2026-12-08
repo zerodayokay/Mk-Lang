@@ -358,3 +358,96 @@ test "H2 Respond rejects BadField without queuing frame" (sys: &System) {
     cli_c.Abandon()
     srv_box.Take(a).Abandon()
 }
+
+TestAppendRawFrame(a: &Alloc, dst: mut HeapList[u8], kind: u8, flags: u8, stream: u32, payload: []u8) {
+    var hdr: [9]u8 = [0; 9]
+    len := payload.Len()
+    hdr[0] = Trunc[u8](len >> 16)
+    hdr[1] = Trunc[u8](len >> 8)
+    hdr[2] = Trunc[u8](len)
+    hdr[3] = kind
+    hdr[4] = flags
+    hdr[5] = Trunc[u8](stream >> 24)
+    hdr[6] = Trunc[u8](stream >> 16)
+    hdr[7] = Trunc[u8](stream >> 8)
+    hdr[8] = Trunc[u8](stream)
+    dst.Extend(a, hdr[..]).Must()
+    if payload.Len() > 0 {
+        dst.Extend(a, payload).Must()
+    }
+}
+
+test "H2 streaming server recycles slots on HEADERS plus malformed trailers in one batch" (sys: &System) {
+    a := sys.heap.Alloc()
+    var lim := TestDefaultLimits()
+    lim.streams = 4
+    (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 16384).Must()
+    var empty: [0]u8 = []
+    srv_box := Conn.ServerStreaming(sys.heap, sys.io, srv_c, lim, empty[..]).Must()
+    cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
+    scope s := sys.io.Scope() {
+        s.CancelAfter(core.DurationOf(5_000_000_000))
+        s.go TestServerCapTask(sys.io, srv_box.Ref(), &cap)
+        s.go TestWriterTask(sys.io, srv_box.Ref())
+        TestSendClientPreface(sys.io, &cli_c)
+        var enc := fields.Encoder.New(a, fields.DefaultTableBytes, true).Must()
+        defer enc.Free(a)
+        var dec := fields.Decoder.New(a, fields.DefaultTableBytes, 8192).Must()
+        defer dec.Free(a)
+
+        var req_pairs: [4](name: str, val: str) = [
+            (name: ":method", val: "POST"),
+            (name: ":scheme", val: "https"),
+            (name: ":authority", val: "example.com"),
+            (name: ":path", val: "/bad-trailers"),
+        ]
+        var bad_tr_pairs: [1](name: str, val: str) = [
+            (name: ":status", val: "200"),
+        ]
+        // TableCap(4) == 36; 45 iterations exceed the full slot table while
+        // staying well below ResetBudget (200).
+        for i in 0..45 {
+            sid := Trunc[u32](1 + i * 2)
+            var hb := TestEncodeHeaders(a, mut enc, req_pairs[..])
+            var tb := TestEncodeHeaders(a, mut enc, bad_tr_pairs[..])
+            var batch := HeapList[u8].New(a)
+            TestAppendRawFrame(a, mut batch, TypeHeaders, 0x04, sid, hb.Items())
+            TestAppendRawFrame(a, mut batch, TypeHeaders, 0x05, sid, tb.Items())
+            cli_c.WriteAll(sys.io, batch.Items()).Must()
+            batch.Free(a)
+            hb.Free(a)
+            tb.Free(a)
+            var got_proto := false
+            for !got_proto {
+                tf := TestReadFrame(a, sys.io, &cli_c).Must().Must()
+                if tf.kind == TypeRstStream && tf.stream == sid {
+                    Assert(tf.payload.Len() == 4)
+                    code := (u32(tf.payload.Items()[0]) << 24) |
+                        (u32(tf.payload.Items()[1]) << 16) |
+                        (u32(tf.payload.Items()[2]) << 8) |
+                        u32(tf.payload.Items()[3])
+                    Assert(code == ProtocolError)
+                    got_proto = true
+                }
+                tf.Free(a)
+            }
+        }
+        Assert(srv_box.Ref().OpenStreams() == 0)
+
+        // A valid stream after 45 malformed-trailer batches must still succeed.
+        var ok_pairs: [4](name: str, val: str) = [
+            (name: ":method", val: "GET"),
+            (name: ":scheme", val: "https"),
+            (name: ":authority", val: "example.com"),
+            (name: ":path", val: "/ok"),
+        ]
+        var ok_hb := TestEncodeHeaders(a, mut enc, ok_pairs[..])
+        TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 91, ok_hb.Items()).Must()
+        ok_hb.Free(a)
+        (status: st_code, body_len: _) := TestDecodeStatusAndBody(a, sys.io, &cli_c, mut dec, 91)
+        Assert(st_code == 200)
+        cli_c.Close(sys.io) else { cli_c.Abandon() }
+    }
+    srv_box.Take(a).Abandon()
+    Assert(cap.Into().count == 1)
+}

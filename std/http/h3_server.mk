@@ -204,7 +204,7 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
     res.secure = true
     h3_body_state := Mutex[H3BodyState].New(H3BodyState(read: 0, limit: i64(o.body_bytes), done: false, too_large: false, failed: false))
     h3_body: ?&Mutex[H3BodyState] = if o.stream_bodies { some(&h3_body_state) } else { none }
-    link := Link(version: HttpVersion.Http3, cell: none, h2: none, h3: some(&ex), h1_body: none, h2_body: none, h3_body: h3_body, io: io, rest: "".AsBytes(), pace: o.request_header, h3_port: 0)
+    link := Link(version: HttpVersion.Http3, cell: none, h2: none, h3: some(&ex), h1_body: none, h2_body: none, h3_body: h3_body, arena: none, io: io, rest: "".AsBytes(), pace: o.request_header, h3_port: 0)
     var failed := false
     var err_status := 0
     CallHandler(c, rh, ch, plain, relay, &arena, io, &req, mut res, &link) else e {

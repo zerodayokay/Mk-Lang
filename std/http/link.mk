@@ -45,6 +45,7 @@ export view struct Link {
     h1_body: ?&Mutex[H1BodyState]
     h2_body: ?&Mutex[H2BodyState]
     h3_body: ?&Mutex[H3BodyState]
+    arena: ?&Arena
     h3_port: int
     io: Io
     rest: []u8

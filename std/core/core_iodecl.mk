@@ -412,6 +412,10 @@ export const IoRouteLock: u32 = 5
 /// the poller, where p points to an array of pn (base, len) u64 pairs (struct
 /// iovec layout) living in the caller's frame until completion.
 export const IoRouteSendV: u32 = 6
+/// IoCallArgs.route: as IoRoutePool, but for a job that may wait on a peer
+/// without bound (such as a blocking socket sendfile), raising the pool's
+/// thread bound via OnPoolWait so slow peers cannot starve bounded pool jobs.
+export const IoRoutePoolWait: u32 = 7
 
 /// Std-internal access to a value's runtime handle. std.net implements it for
 /// Listener, so std.proc's Supervise can pass the listener to a child without

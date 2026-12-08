@@ -13,6 +13,7 @@
 // loopback TCP, h2.Conn, h3.Session over pipe.MuxPair, and concurrent Client
 // requests.
 
+import std.core
 import std.http.fields
 import std.http.h3
 import std.net
@@ -746,6 +747,100 @@ test "HTTP client pool enforces max_idle_per_origin independently per origin" (s
         }
         // At most 4 idle connections kept for origin 1 + 4 for origin 2 = 8.
         Assert(kept == 8)
+        srv.Cancel()
+    }
+}
+
+StreamTakeoverHandler(rec: &StreamReqRec, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+    _ = rec
+    _ = res
+    var body := List[u8].New(a)
+    if req.path != "/upgrade" {
+        var chunk: [256]u8 = [0; 256]
+        for {
+            n := try link.ReadBody(io, mut chunk[..])
+            if n == 0 {
+                break
+            }
+            for i in 0..n {
+                try body.Push(chunk[i])
+            }
+        }
+    }
+    t := link.Takeover() else {
+        fail Status(code: 500)
+    }
+    Taken(conn, rest) := t
+    if body.Len() > 0 {
+        conn.WriteAll(io, "body:".AsBytes()) else {
+            conn.Abandon()
+            return
+        }
+        conn.WriteAll(io, body.Done()[..]) else {
+            conn.Abandon()
+            return
+        }
+        conn.WriteAll(io, "|".AsBytes()) else {
+            conn.Abandon()
+            return
+        }
+    }
+    conn.WriteAll(io, "taken:".AsBytes()) else {
+        conn.Abandon()
+        return
+    }
+    conn.WriteAll(io, rest) else {
+        conn.Abandon()
+        return
+    }
+    conn.Close(io) else {
+        conn.Abandon()
+    }
+}
+
+StreamTakeoverServe(h: &Heap, io: Io, l: &net.Listener, o: &ServerOptions, rec: &StreamReqRec) {
+    ServeOn(h, io, l, o, rec, StreamTakeoverHandler) else {}
+}
+
+StreamTakeoverExchange(io: Io, addr: str, raw_req: str, want: str) {
+    c := net.Dial(io, addr).Must()
+    defer c.Close()
+    c.WriteAll(io, raw_req.AsBytes()).Must()
+    var buf: [256]u8 = [0; 256]
+    var n := 0
+    for n < buf.Len() {
+        k := c.Read(io, mut buf[n..]).Must()
+        if k == 0 {
+            break
+        }
+        n += k
+    }
+    Assert(n == want.AsBytes().Len() && core.BytesEqual(buf[0..n], 0, want.AsBytes()))
+}
+
+test "HTTP/1.1 stream_bodies preserves pipelined post-header bytes across Link.Takeover" (sys: &System) {
+    io := sys.io
+    l := try net.Listen(io, "127.0.0.1:0")
+    defer l.Close()
+    addr := try sys.arena.Fmt("127.0.0.1:{p}", (p: l.Port()))
+
+    var o := DefaultServerOptions
+    o.stream_bodies = true
+    rec := NewStreamReqRec(false, false)
+    scope srv := io.Scope() {
+        srv.go StreamTakeoverServe(sys.heap, io, &l, &o, &rec)
+        // Bodiless GET upgrade with pipelined frame bytes in the same TCP write.
+        StreamTakeoverExchange(io, addr,
+            "GET /upgrade HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\nWS-FRAME-DATA",
+            "taken:WS-FRAME-DATA")
+        // Content-Length body plus pipelined bytes in the same TCP write.
+        StreamTakeoverExchange(io, addr,
+            "POST /upgrade-cl HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\nhelloAFTER",
+            "body:hello|taken:AFTER")
+        // Chunked body plus pipelined bytes in the same TCP write.
+        StreamTakeoverExchange(io, addr,
+            "POST /upgrade-chunked HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\nAFTER-CHUNK",
+            "body:hello|taken:AFTER-CHUNK")
         srv.Cancel()
     }
 }

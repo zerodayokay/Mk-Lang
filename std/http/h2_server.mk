@@ -271,7 +271,7 @@ HandleH2Request[C: Share, T: Send](wctx: &H2WorkerCtx[C, T], rh: &Heap into ch, 
     res.secure = wctx.secure
     h2_body_state := Mutex[H2BodyState].New(H2BodyState(done: false, too_large: false, bad: false, failed: false))
     h2_body: ?&Mutex[H2BodyState] = if wctx.o.stream_bodies { some(&h2_body_state) } else { none }
-    link := Link(version: HttpVersion.Http2, cell: none, h3: none, h1_body: none, h2_body: h2_body, h3_body: none, h3_port: wctx.o.h3_port, h2: some(H2FlushTarget(conn: wctx.conn, stream: s)), io: io, rest: "".AsBytes(), pace: wctx.o.request_header)
+    link := Link(version: HttpVersion.Http2, cell: none, h3: none, h1_body: none, h2_body: h2_body, h3_body: none, arena: none, h3_port: wctx.o.h3_port, h2: some(H2FlushTarget(conn: wctx.conn, stream: s)), io: io, rest: "".AsBytes(), pace: wctx.o.request_header)
     var failed := false
     var err_status := 0
     CallHandler(wctx.c, rh, ch, wctx.plain, wctx.relay, a, io, &req, mut res, &link) else err {

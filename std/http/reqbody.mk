@@ -290,8 +290,8 @@ H3StreamBodyRead(ex: &h3.Exchange, b: &Mutex[H3BodyState], io: Io, pace: time.Du
     }
     rem := st.limit - st.read
     var want := dst.Len()
-    if rem >= 0 && i64(want) > rem + 1 {
-        want = int(rem + 1)
+    if rem >= 0 && i64(want) - 1 > rem {
+        want = int(rem) + 1
     }
     if want < 1 {
         want = 1

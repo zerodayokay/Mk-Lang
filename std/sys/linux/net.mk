@@ -251,7 +251,7 @@ export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): O
     unsafe "system call; cur lives in this frame and stop is null or the job's cancel word" {
         for sent < len {
             if !raw.IsNull(stop) && (*raw.PtrCast[u32, raw.Atomic[u32]](stop)).Load() != 0 {
-                return if sent > 0 { Ok(sent) } else { FailWith(core.SysErr.Canceled) }
+                return FailWith(core.SysErr.Canceled)
             }
             var rem := len - sent
             if rem > 2 * 1024 * 1024 {
@@ -260,7 +260,7 @@ export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): O
             r := Syscall(Nrs().sendfile, sock, file, raw.Addr(raw.OfMut(mut cur)), Trunc[uint](rem), 0, 0)
             if r == -4 {
                 if !raw.IsNull(stop) && (*raw.PtrCast[u32, raw.Atomic[u32]](stop)).Load() != 0 {
-                    return if sent > 0 { Ok(sent) } else { FailWith(core.SysErr.Canceled) }
+                    return FailWith(core.SysErr.Canceled)
                 }
                 continue
             }
@@ -268,7 +268,7 @@ export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): O
                 return FailWith(core.SysErr.Unsupported)
             }
             if IsErr(r) {
-                return if sent > 0 { Ok(sent) } else { SockFail(i64(-r)) }
+                return SockFail(i64(-r))
             }
             if r == 0 {
                 return Ok(sent)

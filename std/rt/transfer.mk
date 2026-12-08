@@ -130,8 +130,9 @@ export SockSendFile(io: Io, sock_h: uint, file_h: uint, off: i64, len: i64): cor
     }
     if sys.PollSupports(sys.OpOpen) {
         // io_uring backend: sockets are blocking, so sendfile runs on the
-        // blocking pool with responsive stop-word cancellation.
-        var a := CallOf(core.IoOpSendFile, core.IoRoutePool, sock_h, SendFilePoolJob)
+        // wait pool (IoRoutePoolWait / OnPoolWait) with stop-word cancellation
+        // so slow peers cannot starve bounded disk/metadata pool threads.
+        var a := CallOf(core.IoOpSendFile, core.IoRoutePoolWait, sock_h, SendFilePoolJob)
         a.w.a = Trunc[i64](file_os)
         a.w.b = off
         a.w.c = len
@@ -147,8 +148,8 @@ export SockSendFile(io: Io, sock_h: uint, file_h: uint, off: i64, len: i64): cor
         a.w.c = len - sent
         r := Run(io, mut a)
         if r.err != core.SysErr.None {
-            if r.err == core.SysErr.Unsupported && sent == 0 {
-                return r
+            if r.err == core.SysErr.Unsupported && sent > 0 {
+                return core.IoResult(value: 0, err: core.SysErr.Other, os: r.os)
             }
             return r
         }

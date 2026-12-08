@@ -108,6 +108,9 @@ NativeCall(io: Io, a: *core.IoCallArgs): core.IoResult {
         }
         var op := sys.NewOp(0, (*a).os)
         op.buf = raw.PtrCast[core.IoCallArgs, u8](a)
+        if route == core.IoRoutePoolWait {
+            return OnPoolWait(io, CallJob, mut op)
+        }
         // IoRouteWhole: a cancel or a deadline ends the job only while it
         // waits for a pool thread (OnPoolWhole), never once it runs.
         return if route == core.IoRouteWhole { OnPoolWhole(io, CallJob, mut op) } else { OnPool(io, CallJob, mut op) }

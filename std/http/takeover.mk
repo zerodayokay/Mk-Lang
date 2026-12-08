@@ -23,5 +23,30 @@ export Link.Takeover(&self): ?Taken {
     c := CellTake(cell, self.io) else {
         return none
     }
-    return some(Taken(conn: c, rest: self.rest))
+    var rest := self.rest
+    if hb := self.h1_body {
+        if a := self.arena {
+            var g := hb.Lock(self.io.NoCancel()) else {
+                return some(Taken(conn: c, rest: rest))
+            }
+            st := g.Mut()
+            unread := st.e - st.s
+            if unread > 0 {
+                total := unread + rest.Len()
+                buf := a.Slice[u8](total) else {
+                    g.Unlock()
+                    return some(Taken(conn: c, rest: rest))
+                }
+                (mut buf[0..unread]).CopyFrom(st.rb[st.s..st.e])
+                if rest.Len() > 0 {
+                    (mut buf[unread..total]).CopyFrom(rest)
+                }
+                st.s = 0
+                st.e = 0
+                rest = buf[..]
+            }
+            g.Unlock()
+        }
+    }
+    return some(Taken(conn: c, rest: rest))
 }

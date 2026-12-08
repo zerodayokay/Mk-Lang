@@ -615,12 +615,8 @@ TrySend(op: *Op): bool {
     }
 }
 
-// UringSubmitRing starts op on ring r: true when it completes through r, false
-// (res set) when TrySend finished it or it cannot be expressed.
-UringSubmitRing(r: *UringRing, op: *Op): bool {
-    if TrySend(op) {
-        return false
-    }
+// UringSubmitPrepared encodes and submits op on ring r without calling TrySend.
+UringSubmitPrepared(r: *UringRing, op: *Op): bool {
     var sqe: [8]u64 = [0; 8]
     unsafe "sqe is a local SQE" {
         q := raw.PtrCast[u64, u8](raw.DataMut(mut sqe[..]))
@@ -632,12 +628,21 @@ UringSubmitRing(r: *UringRing, op: *Op): bool {
     return true
 }
 
+// UringSubmitRing starts op on ring r: true when it completes through r, false
+// (res set) when TrySend finished it or it cannot be expressed.
+UringSubmitRing(r: *UringRing, op: *Op): bool {
+    if TrySend(op) {
+        return false
+    }
+    return UringSubmitPrepared(r, op)
+}
+
 // UringSubmitOn starts op on carrier's ring.
 UringSubmitOn(op: *Op, carrier: int): bool {
     if TrySend(op) {
         return false
     }
-    return UringSubmitRing(RingFor(carrier), op)
+    return UringSubmitPrepared(RingFor(carrier), op)
 }
 
 // UringCancel submits ASYNC_CANCEL for op's exact user_data on the ring op was

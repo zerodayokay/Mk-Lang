@@ -267,6 +267,13 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
                 sg.Unlock()
                 fail e
             }
+            if self.stream_bodies && existing_idx < accs.Len() {
+                acc := &accs.Items()[existing_idx]
+                slot := mut st.streams.slots.ItemsMut()[existing_idx]
+                if acc.ready && acc.gen_ == slot.gen_ && slot.refs > 0 {
+                    slot.refs -= 1
+                }
+            }
             sg.Unlock()
             self.WakeStream(existing_idx)
             if existing_idx < accs.Len() {

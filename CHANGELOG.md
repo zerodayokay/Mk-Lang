@@ -4,6 +4,8 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+- Added streaming server request body support across HTTP/1.1 (`Content-Length` and chunked), HTTP/2 (`DATA` frames with flow-control window refills), and HTTP/3 (`DATA` frames) via `ServerOptions.stream_bodies`, `Link.ReadBody`, and `Link.BodyReader`, plus configurable HTTP client connection pools (`ClientLimits.max_idle_total` and `ClientLimits.max_idle_per_origin` supporting up to 4,096 idle connections).
+- Added `ListenOptions.reuse_port` (`SO_REUSEPORT` on Linux and macOS, documented no-op on Windows, deterministic multi-listener sharing in `std.sim`), per-carrier Linux `io_uring` rings (lazily initialized bounded 64-slot cache-line-padded ring table with ring-0/epoll fallback and accurate `PollHandles` accounting), `Stream.WriteVectored` / `Conn.WriteVectored` (`sendmsg` on Linux/macOS, overlapped `WSASend` on Windows), and `Stream.SendFile` / `Conn.SendFile` (Linux `sendfile(2)` with wait-pool dispatch on `io_uring` and non-blocking readiness on `epoll`, plus zero-heap-allocation fallback elsewhere and in `std.sim`).
 - Made `runtime.ForeignIo`'s registry dynamically growable in 256-slot chunks up to the 65,536-slot 16-bit slot space of `Io.flags`, preserving zero allocation for up to 256 live `Foreign`s and `O(high_water)` wake scanning in `ForeignWordWake`.
 
 ## 0.9.2 (2026-12-07)

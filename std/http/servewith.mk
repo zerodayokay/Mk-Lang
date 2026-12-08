@@ -583,15 +583,19 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
         }
         var bn := 0
         var h1_body: ?&Mutex[H1BodyState] = none
-        if o.stream_bodies {
-            hb_state := NewH1BodyIn(&arena, rb[s..e], h.chunked, length, o.body_bytes, used, o.header_bytes) else {
+        if o.stream_bodies && (h.chunked || length > 0) {
+            pre_n := if !h.chunked && e - s > length { length } else { e - s }
+            hb_state := NewH1BodyIn(&arena, rb[s..s + pre_n], h.chunked, length, o.body_bytes, used, o.header_bytes) else {
                 ConnErrorReply(conn, io, mut wb, &arena, o.request_header, 500)
                 return
             }
             h1_body = some(hb_state)
-            s = 0
-            e = 0
-        } else if h.chunked {
+            s += pre_n
+            if s == e {
+                s = 0
+                e = 0
+            }
+        } else if !o.stream_bodies && h.chunked {
             var st := Chunk(state: CkSize, size: 0, digits: 0, off: 0, meta: 0)
             budget := o.body_bytes
             var fault := 0
@@ -689,7 +693,7 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
         res.close = h.close
         res.version = req_ver
         res.secure = secure
-        link := Link(version: req_ver, cell: some(conn), h2: none, h3: none, h1_body: h1_body, h2_body: none, h3_body: none, h3_port: o.h3_port, io: io, rest: rb[s..e], pace: o.request_header)
+        link := Link(version: req_ver, cell: some(conn), h2: none, h3: none, h1_body: h1_body, h2_body: none, h3_body: none, arena: some(&arena), h3_port: o.h3_port, io: io, rest: rb[s..e], pace: o.request_header)
         if h.minor == 0 && !h.close {
             // An HTTP/1.0 client keeps the connection only when the reply
             // says so (RFC 9112 9.3, appendix C.2.2).
@@ -749,8 +753,10 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
                 H1DrainBody(conn, hb_st, io, o.request_header, DrainMax)
             }
             (rest: rem, done: bdone, too_large: b413, bad: b400, failed: bfail) := H1FinishBody(hb_st, io, mut rb)
-            s = 0
-            e = rem
+            if rem > 0 {
+                s = 0
+                e = rem
+            }
             if !res.fl.head {
                 if err_status == 413 || (failed && b413) {
                     res.Clear(413)
