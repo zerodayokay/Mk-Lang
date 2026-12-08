@@ -318,3 +318,81 @@ export Main(sys: &System): WriteError!void {
 		t.Errorf("exit %d, stdout %q, stderr %q; want ... %s", code, out, errOut, ver)
 	}
 }
+
+// TestCStd_DepProvidesCForLateStd: a dependency package (such as a kit) that
+// declares c_sources and c_imports can import a late std module (std.db) and
+// expose a safe API to a consumer package with zero c_sources/c_imports;
+// std.libc and the late std module's export extern roots link cleanly, while
+// a direct import of std.db from the C-free consumer still fails with E0202
+// needs-cimport.
+func TestCStd_DepProvidesCForLateStd(t *testing.T) {
+	tools := needTools(t)
+	std := cStdTree(t)
+	kitsDir := t.TempDir()
+	kitFiles := map[string]string{
+		"pkg.mk": manifest(map[string]string{
+			"name":      `"dbkit"`,
+			"c_imports": `[pkg.CImport(name: "k", headers: ["k.h"], defines: [], macros: [], vendor: false)]`,
+			"c_sources": `[pkg.CSource(path: "k.c", flags: [])]`,
+		}),
+		"k.h": "int k_call(int (*f)(int));\nint k_back(void);\nint k_libc(void);\n",
+		"k.c": "#include <stdlib.h>\n#include \"k.h\"\nint db_from_c(int);\n" +
+			"int k_call(int (*f)(int)) { return f(21); }\nint k_back(void) { return db_from_c(1) + k_hook(41); }\n",
+		"dbkit.mk": "import std.db\n\nexport F(): i32 {\n    return db.F()\n}\n\nexport G(): i32 {\n    return db.G()\n}\n",
+	}
+	kitDir := filepath.Join(kitsDir, "dbkit")
+	for rel, body := range kitFiles {
+		p := filepath.Join(kitDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appDir := writeTree(t, map[string]string{
+		"pkg.mk": manifest(map[string]string{
+			"name": `"app"`,
+			"bins": `[pkg.Bin(name: "app", root: ".", link_script: "", cpu: "", subsystem: "console")]`,
+			"deps": `[pkg.Dep(name: "dbkit", kit: "dbkit")]`,
+		}),
+		"main.mk": "import dbkit\n\nexport Main(sys: &System): WriteError!void {\n    var out := sys.Stdout()\n" +
+			"    try Print(mut out, \"{a} {b}\\n\", (a: dbkit.F(), b: dbkit.G()))\n}\n",
+	})
+	cache := t.TempDir()
+	for _, prof := range []types.Profile{types.Dev, types.Release} {
+		t.Run(prof.String(), func(t *testing.T) {
+			s, err := NewSession(Config{Root: appDir, StdDir: std, KitsDir: kitsDir, Profile: prof, Tools: tools, CacheDir: cache})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, paths, err := s.Build(filepath.Join(t.TempDir(), "app"+exeSuffix(HostTarget())))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(r.Report.Diags) > 0 || len(paths) != 1 {
+				t.Fatalf("build:\n%s", r.Report.Text(r.Sources))
+			}
+			out, errOut, code := runExe(t, HostTarget(), paths[0], "")
+			if want := "42 143\n"; code != 0 || out != want {
+				t.Errorf("exit %d, stdout %q, stderr %q; want %q", code, out, errOut, want)
+			}
+		})
+	}
+	// A C-free consumer importing std.db directly must still get E0202 needs-cimport.
+	directDir := writeTree(t, map[string]string{
+		"pkg.mk": manifest(map[string]string{
+			"name": `"direct"`,
+			"deps": `[pkg.Dep(name: "dbkit", kit: "dbkit")]`,
+		}),
+		"src/a.mk": "import dbkit\nimport std.db\n\nexport A(): i32 {\n    return dbkit.F() + db.F()\n}\n",
+	})
+	r := check(t, Config{Root: directDir, StdDir: std, KitsDir: kitsDir, Tools: tools, CacheDir: cache})
+	var got []*diag.Diagnostic
+	for _, d := range r.Report.Diags {
+		got = append(got, d.Diag)
+	}
+	if len(got) != 1 || got[0].Code != diag.E0202 || fact(got[0], "reason") != "needs-cimport" {
+		t.Fatalf("want one E0202 needs-cimport on direct std.db import:\n%s", r.Report.Text(r.Sources))
+	}
+}

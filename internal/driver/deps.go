@@ -222,17 +222,31 @@ func hasManifest(dir string) bool {
 	return err == nil && fi.Mode().IsRegular()
 }
 
+// hasLinkedCSources reports whether the root package or any linked dependency
+// compiles C sources (and therefore needs std.libc and reachable std externs).
+func (s *Session) hasLinkedCSources() bool {
+	if s.pkgMan != nil && len(s.pkgMan.CSources) > 0 {
+		return true
+	}
+	for _, ci := range s.w.depCImports {
+		if !ci.unlinked && ci.man != nil && len(ci.man.CSources) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // linkedMods are the modules whose exported externs a bin links: the
 // package's and every dependency's (a dependency's export extern is part
 // of the program). A std module's export extern is not, unless the package
-// has c_sources or its graph a static link for the target: then
-// the C may call it with no Mk caller, so std.libc's and those of every std
-// module the package's modules import, directly or not, join them, as
-// runtimeRoots do. A dependency the command does not link
-// (depPkg.linkedIn: a test-only package outside mk test, a dependency's
-// own test dependency always) adds no module, nor does its C build, and
-// the std modules only its modules import join no closure: the walk does
-// not pass through them.
+// or a linked dependency has c_sources, or its graph a static link for the
+// target: then the C may call it with no Mk caller, so std.libc's and those
+// of every std module the package's or linked dependencies' modules import,
+// directly or not, join them, as runtimeRoots do. A dependency the command
+// does not link (depPkg.linkedIn: a test-only package outside mk test, a
+// dependency's own test dependency always) adds no module, nor does its C
+// build, and the std modules only its modules import join no closure: the
+// walk does not pass through them.
 func (s *Session) linkedMods() []*modNode {
 	var out []*modNode
 	unlinked := map[*modNode]bool{}
@@ -246,7 +260,7 @@ func (s *Session) linkedMods() []*modNode {
 		out = append(out, b.mods...)
 	}
 	out = append(out, s.pkgB.mods...)
-	if s.libcMode() || s.pkgMan == nil || len(s.pkgMan.CSources) == 0 && !s.hasStaticLink() || s.stdB == nil { // no std.libc in system-libc mode
+	if s.libcMode() || s.pkgMan == nil || !s.hasLinkedCSources() && !s.hasStaticLink() || s.stdB == nil { // no std.libc in system-libc mode
 		return out
 	}
 	seen := map[*modNode]bool{}

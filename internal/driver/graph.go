@@ -41,11 +41,16 @@ func (b *build) lookupImport(m *modNode, p string) (dep *modNode, reason string,
 			return dep, reason, nil
 		}
 		if b.cBuild != nil {
-			if dep := b.cBuild.byName[b.prefix+p]; dep != nil && (!m.std || b.cBuild.cSources) {
+			if dep := b.cBuild.byName[b.cBuild.prefix+p]; dep != nil && (!m.std || b.cBuild.cSources) {
 				return dep, "", nil
 			}
 		}
 		if m.std {
+			for _, cb := range b.lateCBuilds {
+				if dep := cb.byName[cb.prefix+p]; dep != nil && cb.cSources {
+					return dep, "", nil
+				}
+			}
 			return nil, "needs-cimport", nil
 		}
 		return nil, "no-cimport", b.cImportNames()
@@ -85,10 +90,10 @@ func (b *build) lookupImport(m *modNode, p string) (dep *modNode, reason string,
 				if dep.late && !m.late {
 					// The C a late std module binds is asked for at its
 					// importer's import line.
-					if std.missingC(dep) != "" {
+					if std.missingC(dep, b.cBuild) != "" {
 						return nil, "needs-cimport", nil
 					}
-					std.reach(dep)
+					std.reach(dep, b.cBuild)
 				}
 				return dep, "", nil
 			}
@@ -232,7 +237,7 @@ func (b *build) unknownMessage(p, reason string) string {
 	case "needs-cimport":
 		name := strings.TrimPrefix(p, "c.")
 		if std := b.stdBuild(); std != nil && strings.HasPrefix(p, "std.") {
-			name = std.missingC(std.byName[p])
+			name = std.missingC(std.byName[p], b.cBuild)
 		}
 		return fmt.Sprintf("module %s: this standard library module needs the package to declare the C import %s in pkg.mk (and its C source)", p, name)
 	case "manifest-only":

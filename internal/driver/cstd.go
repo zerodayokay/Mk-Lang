@@ -116,9 +116,9 @@ func (b *build) lateClosure(m *modNode) []*modNode {
 }
 
 // missingC is the name of the first C import that late module m, or a late
-// module it imports, needs and the package does not provide with a C
-// source; "" when every one is there.
-func (b *build) missingC(m *modNode) string {
+// module it imports, needs and the importing package's cBuild does not
+// provide with a C source; "" when every one is there.
+func (b *build) missingC(m *modNode, cBuild *build) string {
 	if m == nil {
 		return ""
 	}
@@ -128,7 +128,7 @@ func (b *build) missingC(m *modNode) string {
 				if !isCPath(il.Path) || isSysViewPath(il.Path) {
 					continue
 				}
-				if c := b.cBuild; c == nil || !c.cSources || c.byName[il.Path] == nil {
+				if cBuild == nil || !cBuild.cSources || cBuild.byName[cBuild.prefix+il.Path] == nil {
 					return strings.TrimPrefix(il.Path, "c.")
 				}
 			}
@@ -138,16 +138,20 @@ func (b *build) missingC(m *modNode) string {
 }
 
 // reach records that an importer outside the late set imports late module
-// m, so m and the late modules it imports are built.
-func (b *build) reach(m *modNode) {
+// m with its package's C build cBuild, so m, its late closure, and cBuild
+// are ordered before every importer.
+func (b *build) reach(m *modNode, cBuild *build) {
 	for _, x := range b.lateClosure(m) {
 		b.reached[x] = true
+	}
+	if cBuild != nil && !slices.Contains(b.lateCBuilds, cBuild) {
+		b.lateCBuilds = append(b.lateCBuilds, cBuild)
 	}
 }
 
 // addLate forms the late build of the std build whose late modules an
 // importer reached, links it, and places it in p.builds after std and the
-// package's C build, which then come before every other build: a
+// C builds that satisfy it, which then come before every other build: a
 // dependency's module may import a late module too, and the scheduler
 // takes a dependency outside a build's own modules as done (schedule).
 func (p *pipeline) addLate() []*diag.Diagnostic {
@@ -161,22 +165,30 @@ func (p *pipeline) addLate() []*diag.Diagnostic {
 	if std == nil {
 		return nil
 	}
-	lb := &build{w: std.w, byName: std.byName, selDirs: std.selDirs, isStd: true, lateOf: std, cBuild: std.cBuild}
+	lb := &build{w: std.w, byName: std.byName, selDirs: std.selDirs, isStd: true, lateOf: std, cBuild: std.cBuild, lateCBuilds: std.lateCBuilds}
 	for _, m := range std.late {
 		if std.reached[m] {
 			lb.mods = append(lb.mods, m)
 		}
 	}
 	ds := lb.link()
-	var rest []*build
-	for _, b := range p.builds {
-		if b != std && b != std.cBuild {
-			rest = append(rest, b)
+	placed := map[*build]bool{std: true}
+	order := []*build{std}
+	addC := func(cb *build) {
+		if cb != nil && !placed[cb] && slices.Contains(p.builds, cb) {
+			placed[cb] = true
+			order = append(order, cb)
 		}
 	}
-	order := []*build{std}
-	if std.cBuild != nil && slices.Contains(p.builds, std.cBuild) {
-		order = append(order, std.cBuild)
+	addC(std.cBuild)
+	for _, cb := range std.lateCBuilds {
+		addC(cb)
+	}
+	var rest []*build
+	for _, b := range p.builds {
+		if !placed[b] {
+			rest = append(rest, b)
+		}
 	}
 	p.builds = append(append(order, lb), rest...)
 	return ds

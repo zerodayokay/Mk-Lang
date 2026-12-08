@@ -37,6 +37,7 @@ Read the searchable documentation website at **[zerodayokay.github.io/Mk-Lang](h
 - [ecmaregex](../kits/ecmaregex/README.md): ECMA-262 regular expressions over `std.text.wtf8` (`Wtf8`) and `[]u16` code units.
 - [image](../kits/image/README.md): zero-`unsafe`, bounded JPEG, GIF, and WebP decoders returning `std.image.Image`.
 - [sandbox](../kits/sandbox/README.md): cross-target OS sandboxing (`seccomp-bpf` and Landlock on Linux; Job Objects, Restricted Tokens, and mitigations on Windows).
+- [sqlite](../kits/sqlite/README.md): embedded multi-thread WAL SQLite (`SQLITE_THREADSAFE=2`) with Mk's `Io`-routed VFS and `std.sim` crash-recovery parity.
 
 ## Background
 
