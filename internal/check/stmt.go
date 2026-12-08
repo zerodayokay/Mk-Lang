@@ -54,11 +54,17 @@ func (u *unit) run() {
 		}
 	case *ast.ConstDecl:
 		if d, ok := u.it.Decl.(*types.ConstDecl); ok {
-			u.initializer(n.Value, d.Type)
+			t := u.initializer(n.Value, d.Type)
+			if len(u.b.Locals) > 0 {
+				u.b.Locals[0].Type = t
+			}
 		}
 	case *ast.GlobalDecl:
 		if d, ok := u.it.Decl.(*types.GlobalDecl); ok && n.Value != nil {
-			u.initializer(n.Value, d.Type)
+			t := u.initializer(n.Value, d.Type)
+			if len(u.b.Locals) > 0 {
+				u.b.Locals[0].Type = t
+			}
 		}
 	case *ast.FnLit:
 		u.fnBody(n.Body)

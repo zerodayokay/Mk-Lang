@@ -240,11 +240,14 @@ func (bl *builder) valueOfTemp(l mir.LocalID, at source.Span) mir.Operand {
 	return mir.Move(bl.b.Place(l))
 }
 
-// exprConv is expr with Input.Convert applied: error widening or the
-// narrowing retype.
+// exprConv is expr with Input.Convert applied: borrowed-array-to-slice
+// coercion, error widening, or the narrowing retype.
 func (bl *builder) exprConv(e ast.Expr) mir.Rvalue {
-	rv := bl.expr(e)
 	c := bl.in.Convert(e.ID())
+	if c.Kind == ConvArraySlice {
+		return bl.arraySliceConv(e, c.To)
+	}
+	rv := bl.expr(e)
 	if c.Kind == ConvNone {
 		return rv
 	}
@@ -261,6 +264,83 @@ func (bl *builder) exprConv(e ast.Expr) mir.Rvalue {
 		cast = mir.CastNarrow
 	}
 	return mir.Rvalue{Kind: mir.RvCast, Cast: cast, A: a, Type: c.To}
+}
+
+// arraySliceConv lowers a borrowed-array-to-slice coercion (`&[N]T` to `[]T`
+// or `mut [N]T` to `mut []T`) directly into RvSlice (or static-slice AggArray
+// for `&[...]` in a const initializer), matching the MIR of `arr[..]` and
+// `mut arr[..]`.
+func (bl *builder) arraySliceConv(e ast.Expr, to types.TypeID) mir.Rvalue {
+	kind := mir.Shared
+	if bl.tab.Kind(to) == types.KMutSlice {
+		kind = mir.Exclusive
+	}
+	if x, ok := e.(*ast.UnaryExpr); ok && (x.Op == ast.TokAmp || x.Op == ast.TokMut) {
+		return bl.arraySliceUnary(x, kind, to)
+	}
+	var base mir.Place
+	if bl.isPlaceExpr(e) {
+		if kind == mir.Exclusive {
+			base = bl.mutPlace(e)
+		} else {
+			base = bl.place(e)
+		}
+	} else {
+		rv := bl.expr(e)
+		if rv.Kind == mir.RvUse && (rv.A.Kind == mir.OpCopy || rv.A.Kind == mir.OpMove) &&
+			rv.A.Place.Proj.Len == 0 && bl.b.Locals[rv.A.Place.Local].Kind == mir.LocalTemp {
+			base = rv.A.Place
+		} else {
+			l := bl.newTemp(bl.rvType(rv, e), e.Span())
+			bl.assign(bl.b.Place(l), rv, e.Span())
+			base = bl.b.Place(l)
+		}
+	}
+	return mir.Rvalue{Kind: mir.RvSlice, Borrow: kind, Place: bl.deref(base, e.Span()), Origin: mir.OriginPlain, Type: to}
+}
+
+// arraySliceUnary lowers `&x` or `mut x` coerced to `[]T` or `mut []T`.
+// `&ConstArr` keeps its static RvGlobalRef provenance; `&[...]` in a const
+// initializer becomes a static-slice AggArray; every other form emits RvSlice
+// directly on x's place or temporary.
+func (bl *builder) arraySliceUnary(x *ast.UnaryExpr, kind mir.BorrowKind, to types.TypeID) mir.Rvalue {
+	if kind == mir.Shared {
+		if u := bl.in.Use(unparen(x.X).ID()); u.Kind == UseConst {
+			r := bl.newTemp(bl.typeOf(x), x.Span())
+			bl.assign(bl.b.Place(r), mir.Rvalue{Kind: mir.RvGlobalRef, Item: u.Item, Type: bl.typeOf(x)}, x.Span())
+			return mir.Rvalue{Kind: mir.RvSlice, Borrow: mir.Shared, Place: bl.deref(bl.b.Place(r), x.Span()), Origin: mir.OriginPlain, Type: to}
+		}
+		if bl.kind == BodyConst {
+			if al, ok := unparen(x.X).(*ast.ArrayLit); ok {
+				ops := bl.operandsInOrder(al.Elems)
+				return mir.Rvalue{Kind: mir.RvAggregate, Agg: mir.AggArray, Type: to, Ops: bl.b.AddOperands(ops...)}
+			}
+		}
+	}
+	var p mir.Place
+	if bl.isPlaceExpr(x.X) && kind == mir.Exclusive {
+		p = bl.mutPlace(x.X)
+	} else if bl.isPlaceExpr(x.X) {
+		p = bl.place(x.X)
+	} else {
+		p = bl.tempOf(x.X)
+	}
+	return mir.Rvalue{Kind: mir.RvSlice, Borrow: kind, Place: p, Origin: mir.OriginPlain, Type: to}
+}
+
+func (bl *builder) arraySliceArg(rv mir.Rvalue, to types.TypeID, site, at source.Span) (mir.Operand, mir.ArgMode) {
+	l := bl.newTemp(to, at)
+	bl.assign(bl.b.Place(l), rv, site)
+	op := bl.valueOfTemp(l, at)
+	return op, bl.argMode(op, at)
+}
+
+func (bl *builder) isConstArrayLitSlice(u *ast.UnaryExpr) bool {
+	if bl.kind != BodyConst || u.Op != ast.TokAmp || bl.in.Convert(u.ID()).Kind != ConvArraySlice {
+		return false
+	}
+	_, ok := unparen(u.X).(*ast.ArrayLit)
+	return ok
 }
 
 // literal is a literal's operand: OpImm for scalars, OpConst

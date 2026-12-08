@@ -205,7 +205,15 @@ func (u *unit) untypedLit(e ast.Expr) bool {
 	case *ast.BasicLit:
 		return e.Kind == ast.TokInt || e.Kind == ast.TokFloat
 	case *ast.UnaryExpr:
-		return e.Op == ast.TokMinus && u.untypedLit(e.X)
+		if e.Op == ast.TokMinus {
+			return u.untypedLit(e.X)
+		}
+		if e.Op == ast.TokAmp || e.Op == ast.TokMut {
+			if al, ok := unparenExpr(e.X).(*ast.ArrayLit); ok && len(al.Elems) == 0 {
+				return true
+			}
+		}
+		return false
 	case *ast.Ident:
 		r := u.ref(e)
 		return r.Kind == resolve.RefUniverse && source.Symbol(r.A) == source.SymNone
@@ -295,6 +303,18 @@ func (in *infer) unifyAt(w, t types.TypeID, nested bool) bool {
 		}
 		return i < len(in.binds) && in.binds[i].Type == t
 	}
+	if !nested && in.argSets {
+		if wt.Kind == types.KSlice && tt.Kind == types.KRef {
+			if te := tab.Get(tt.Elem); te.Kind == types.KArray {
+				return in.unifyAt(wt.Elem, te.Elem, true)
+			}
+		}
+		if wt.Kind == types.KMutSlice && tt.Kind == types.KMut {
+			if te := tab.Get(tt.Elem); te.Kind == types.KArray {
+				return in.unifyAt(wt.Elem, te.Elem, true)
+			}
+		}
+	}
 	if wt.Kind != tt.Kind {
 		return false
 	}
@@ -380,7 +400,12 @@ func (in *infer) recheck() {
 			continue
 		}
 		if u.widens(w, a.t) {
-			*u.b.adjust(a.e.ID()) = Adjust{Kind: AdjWiden, To: w}
+			adj := u.b.adjust(a.e.ID())
+			adj.Kind, adj.To = AdjWiden, w
+			continue
+		}
+		if u.coercesToSlice(w, a.t) {
+			u.setArraySliceAdjust(a.e, w)
 			continue
 		}
 		u.mismatchExpr(a.e, w, a.t)

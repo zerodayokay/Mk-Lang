@@ -173,7 +173,7 @@ const (
 type Adjust struct {
 	Kind  AdjustKind
 	Deref uint8        // number of reference layers removed (field access, receivers)
-	To    types.TypeID // AdjWiden: the union the error value is widened to
+	To    types.TypeID // AdjWiden, AdjArraySlice: the target type
 }
 
 // AdjustKind tags an Adjust.
@@ -186,6 +186,7 @@ const (
 	AdjDeref
 	AdjCopyThrough
 	AdjWiden
+	AdjArraySlice
 )
 
 // Builtin is the Use.Index of a UseBuiltin.

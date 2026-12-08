@@ -8,8 +8,9 @@
 // literal, name (a bare name's meaning), needsBound (E0703).
 //
 // How: expr checks e against want and records e's own type; a mismatch is
-// E0301 at e. The only implicit conversion is widening an error value to a
-// superset. Poison is assignable both ways, so one error does not cascade.
+// E0301 at e. Implicit conversions are error-set widening and borrowed
+// fixed-array-to-slice coercion (`&[N]T` to `[]T`, `mut [N]T` to `mut []T`).
+// Poison is assignable both ways, so one error does not cascade.
 
 package check
 
@@ -273,7 +274,13 @@ func (u *unit) expr(e ast.Expr, want types.TypeID) types.TypeID {
 		u.scopeE1003(e) // E1003: a Scope made anywhere but a scope initializer
 	}
 	if want != types.NoType && !u.assignable(want, t) && u.widens(want, t) {
-		*u.b.adjust(e.ID()) = Adjust{Kind: AdjWiden, To: want}
+		adj := u.b.adjust(e.ID())
+		adj.Kind, adj.To = AdjWiden, want
+		return t
+	}
+	if want != types.NoType && !u.assignable(want, t) && u.coercesToSlice(want, t) {
+		adj := u.b.adjust(e.ID())
+		adj.Kind, adj.To = AdjArraySlice, want
 		return t
 	}
 	if want != types.NoType && !u.assignable(want, t) && u.fnConvert(e, want, t) {
@@ -291,9 +298,43 @@ func (u *unit) expr(e ast.Expr, want types.TypeID) types.TypeID {
 }
 
 // assignable is the one relation an expected type imposes: equal types,
-// Poison on either side, never into anything. Error-set widening is widens'.
+// Poison on either side, never into anything. Error-set widening is widens'
+// and borrowed-array-to-slice coercion is coercesToSlice's.
 func (u *unit) assignable(want, got types.TypeID) bool {
 	return want == got || want == types.Poison || got == types.Poison || got == types.Never
+}
+
+// coercesToSlice reports whether a borrowed fixed array got (`&[N]T` or
+// `mut [N]T`) coerces to the matching slice type want (`[]T` or `mut []T`).
+// Bare `[N]T` values and mismatched mutability (`mut [N]T` to `[]T`,
+// `&[N]T` to `mut []T`) do not coerce.
+func (u *unit) coercesToSlice(want, got types.TypeID) bool {
+	w, g := u.tab.Get(want), u.tab.Get(got)
+	switch {
+	case w.Kind == types.KSlice && g.Kind == types.KRef:
+		ge := u.tab.Get(g.Elem)
+		return ge.Kind == types.KArray && ge.Elem == w.Elem
+	case w.Kind == types.KMutSlice && g.Kind == types.KMut:
+		ge := u.tab.Get(g.Elem)
+		return ge.Kind == types.KArray && ge.Elem == w.Elem
+	}
+	return false
+}
+
+// setArraySliceAdjust records AdjArraySlice on the unparenthesized inner
+// expression of e and updates any enclosing ParenExprs' recorded types to to,
+// preserving the invariant that AdjArraySlice lives on the inner expression.
+func (u *unit) setArraySliceAdjust(e ast.Expr, to types.TypeID) {
+	for {
+		p, ok := e.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		u.setType(p, to)
+		e = p.X
+	}
+	adj := u.b.adjust(e.ID())
+	adj.Kind, adj.To = AdjArraySlice, to
 }
 
 // widens reports whether an error value of type got widens to want, the
@@ -325,8 +366,14 @@ func (u *unit) mismatchExpr(e ast.Expr, want, got types.TypeID) {
 	d := u.mismatch(e.Span(), want, got)
 	w, g := u.tab.Get(want), u.tab.Get(got)
 	if w.Kind == types.KRef && g.Kind == types.KMut && w.Elem == g.Elem {
-		u.reborrowHint(d, e)
+		u.reborrowHint(d, e, "&T")
 		return
+	}
+	if w.Kind == types.KSlice && g.Kind == types.KMut {
+		if ge := u.tab.Get(g.Elem); ge.Kind == types.KArray && ge.Elem == w.Elem {
+			u.reborrowHint(d, e, "[]T")
+			return
+		}
 	}
 	if w.Kind != types.KSlice || g.Kind != types.KMutSlice || w.Elem != g.Elem {
 		return
@@ -353,7 +400,7 @@ func (u *unit) mismatchExpr(e ast.Expr, want, got types.TypeID) {
 // parenthesised expression gets the try line alone, since the expression
 // inside it carries the fix. The fix is proven only where no loan can meet
 // the new shared one (reborrowProven); elsewhere it is compiles.
-func (u *unit) reborrowHint(d *diag.Diagnostic, e ast.Expr) {
+func (u *unit) reborrowHint(d *diag.Diagnostic, e ast.Expr, wantDesc string) {
 	sp := e.Span()
 	class := diag.Compiles
 	if u.reborrowProven(e) {
@@ -371,7 +418,7 @@ func (u *unit) reborrowHint(d *diag.Diagnostic, e ast.Expr) {
 		xs := x.X.Span()
 		if ok && xs.File == sp.File && sp.Start < xs.Start {
 			d.Fix(diag.Fix{Class: class, Edits: []diag.Edit{{Span: source.Span{File: sp.File, Start: sp.Start, End: xs.Start}, Text: "&"}},
-				Why: "a shared loan `&" + t + "` where a `&T` is expected, for the exclusive `mut " + t + "`"})
+				Why: "a shared loan `&" + t + "` where a `" + wantDesc + "` is expected, for the exclusive `mut " + t + "`"})
 		}
 		return
 	}
@@ -422,7 +469,7 @@ func (u *unit) reborrowHint(d *diag.Diagnostic, e ast.Expr) {
 	} else if len(edits) == 2 {
 		shown = "`&*(` and `)` around it"
 	}
-	d.Fix(diag.Fix{Class: class, Edits: edits, Why: "a `mut T` where a `&T` is expected is reborrowed shared: " + shown})
+	d.Fix(diag.Fix{Class: class, Edits: edits, Why: "a `mut T` where a `" + wantDesc + "` is expected is reborrowed shared: " + shown})
 }
 
 // reborrowProven reports whether the reborrow of e is certain to check where
@@ -511,6 +558,9 @@ func (u *unit) exprInner(e ast.Expr, want types.TypeID) types.TypeID {
 			if x, ok := u.boolConstOf(e.X); ok {
 				u.setTargetConst(e, x)
 			}
+		}
+		if want != types.NoType && u.coercesToSlice(want, t) {
+			return want
 		}
 		return t
 	case *ast.UnaryExpr:

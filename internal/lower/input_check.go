@@ -466,8 +466,11 @@ func (in *checkInput) Adjust(id ast.NodeID) Adjust {
 }
 
 func (in *checkInput) Convert(id ast.NodeID) Conversion {
-	if a := in.adjust(id); a.Kind == check.AdjWiden {
+	switch a := in.adjust(id); a.Kind {
+	case check.AdjWiden:
 		return Conversion{Kind: ConvWiden, To: a.To}
+	case check.AdjArraySlice:
+		return Conversion{Kind: ConvArraySlice, To: a.To}
 	}
 	return Conversion{}
 }

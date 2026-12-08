@@ -304,9 +304,10 @@ type Pat struct {
 type ConvKind uint8
 
 const (
-	ConvNone   ConvKind = iota
-	ConvWiden           // error set widening to To, CastWidenErrors
-	ConvNarrow          // retyping to To inside an if T is X branch
+	ConvNone       ConvKind = iota
+	ConvWiden               // error set widening to To, CastWidenErrors
+	ConvNarrow              // retyping to To inside an if T is X branch
+	ConvArraySlice          // &[N]T -> []T or mut [N]T -> mut []T, RvSlice
 )
 
 // Conversion is an implicit conversion.

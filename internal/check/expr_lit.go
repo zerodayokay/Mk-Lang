@@ -314,9 +314,10 @@ func (u *unit) recordLit(e *ast.RecordLit, want types.TypeID) types.TypeID {
 		if t == types.Poison {
 			poison = true
 		} else if w != types.NoType && w != types.Poison && !u.assignable(w, t) {
-			// Preserve conversions u.expr accepted for the field (error widening
-			// or fn-flow subsumption) so the enclosing record matches want.
-			if u.widens(w, t) {
+			// Preserve conversions u.expr accepted for the field (error widening,
+			// borrowed-array-to-slice coercion, or fn-flow subsumption) so the
+			// enclosing record matches want.
+			if u.widens(w, t) || u.coercesToSlice(w, t) {
 				t = w
 			} else if wt, gt := u.tab.Get(w), u.tab.Get(t); wt.Kind == types.KFn && gt.Kind == types.KFn && types.SameFnShape(wt.Fn, gt.Fn) {
 				t = w
@@ -398,6 +399,13 @@ func (u *unit) repeatLit(e *ast.RepeatLit, want types.TypeID) types.TypeID {
 		elem = u.tab.Get(want).Elem
 	}
 	t := u.expr(e.Value, elem)
+	if elem != types.NoType && elem != types.Poison && !u.assignable(elem, t) {
+		if u.widens(elem, t) || u.coercesToSlice(elem, t) {
+			t = elem
+		} else if wt, gt := u.tab.Get(elem), u.tab.Get(t); wt.Kind == types.KFn && gt.Kind == types.KFn && types.SameFnShape(wt.Fn, gt.Fn) {
+			t = elem
+		}
+	}
 	u.setType(e.Count, types.Int)
 	n, ok := u.x.constArg(e.Count, types.Int)
 	if t == types.Poison || !ok {

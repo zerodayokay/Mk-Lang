@@ -1460,7 +1460,7 @@ export Main(sys: &System): proc.Error|WriteError!void {
 ```
 
 - `proc.Run` waits for the child and returns its exit code with what it wrote, up to the limit you pass. The fourth argument is its standard input.
-- An array literal is an array. Slice it, `args[0..]`, to pass a `[]str`.
+- An array literal is an array. Borrow it as `&args` (or slice it as `args[0..]`) to pass a `[]str`.
 
 ## Talk to a running child, build a pipeline, and kill on timeout
 

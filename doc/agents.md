@@ -190,9 +190,8 @@ Run(): int {
 
 ## 4. Literals and constants
 
-- **`[]` needs an array type.** `Count([])` is E0711, even when the parameter is a `[]T`. Bind a typed empty local, `none_yet: [0]Entry = []`, and pass `none_yet[..]`. [Literals](reference.md#array-record-and-struct-literals).
-- **An array literal is `[N]int` by default.** `Sum([1, 2][..])` against a `[]u8` parameter is E0301, `found []int`. Bind it with its type, `two: [2]u8 = [1, 2]`, and pass `two[..]`.
-- **Golden bytes are a `const` slice.** An array constant is a value, so `Golden[..]` on a `const Golden: [4]u8` slices a temporary copy, and `g := Golden[..]` is E0506 once `g` outlives the statement. Declare `const Golden: []u8 = [...]`: in a `const` initializer an array literal is static data, and slices of it live as long as the program. [Static slices](reference.md#compile-time-arenas-and-static-slices).
+- **Borrowed arrays coerce to slices.** `&[N]T` coerces to `[]T` and `mut [N]T` coerces to `mut []T`, while bare `[N]T` is E0301. When a `[]T` is expected, `&[]`, `&[1, 2]` and `&[0; N]` adapt their element type to `T` (`Count(&[])` and `Sum(&[1, 2])` work directly; bare `Count([])` is E0711 and `[1, 2][..]` defaults to `[]int`, E0301 against `[]u8`). [Slices](reference.md#slices-t-and-mut-t).
+- **Golden bytes are a `const` slice or `&ConstArr`.** An array constant is a value, so `Golden[..]` on a `const Golden: [4]u8` slices a temporary copy, and `g := Golden[..]` is E0506 once `g` outlives the statement. Either declare `const Golden: []u8 = [...]` (in a `const` initializer an array literal is static data) or borrow the array constant with `&Golden` (which points at its static data without copying). [Static slices](reference.md#compile-time-arenas-and-static-slices).
 - **No tuples.** A function returns a record with named fields, `(lo: int, hi: int)`, and `(int, int)` is E0101. Records match by field name, so returning `(left: ..., right: ...)` where `(head: ..., tail: ...)` is expected is E0301. Take a fixed array apart by position with `[a, b] := xs`. A `mut` sub-slice is `(mut buf[i..])`, since `buf[i..]` is a shared view (E0507). [Destructuring](reference.md#destructuring).
 
 ```mk

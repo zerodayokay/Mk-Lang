@@ -1262,7 +1262,7 @@ backtrace:
 
 - `N` is a compile-time constant: a literal, a `const`, or a const generic such as `N` in `[const N: int]` ([section 10](#const-parameters)). A run-time length is E0705; use a slice from an arena instead.
 - Array literals, `[e; N]` and indexing: see [array literals](#array-record-and-struct-literals) and [indexing](#indexing-and-slices).
-- An array is not a slice. Pass `a[..]` where a `[]T` is expected, and `mut a[..]` where a `mut []T` is.
+- An array value is not a slice: passing a bare `[N]T` where `[]T` or `mut []T` is expected is E0301. Borrow it explicitly: `&[N]T` coerces to `[]T` (so `&a`, a parameter `p: &[N]T`, or `&[1, 2, 3]` passes directly as `[]T`) and `mut [N]T` coerces to `mut []T` (`mut a`, `p: mut [N]T`). A `mut [N]T` does not coerce to `[]T` (E0301; write `&a` or `&*p`). Slicing `a[..]` and `mut a[..]` remain valid as well.
 - An array has the kind of its element, and its size is `N` times the element's.
 - `[a, b] := xs` takes an array apart, each element into its own binding; it is how an array of linear values is consumed ([destructuring](#destructuring)).
 - In a `const` initializer an array literal may also be a `[]T` over static data ([section 11](#compile-time-arenas-and-static-slices)).
@@ -1318,13 +1318,39 @@ export Main(sys: &System): WriteError!void {
 |---|---|
 | `xs[a..b]`, `xs[a..]`, `xs[..b]`, `xs[..]` | `[]T`, a shared view |
 | `mut xs[a..b]` | `mut []T`, an exclusive view; `xs` must be `var` or itself exclusive |
+| `&arr`, `p: &[N]T`, `&[e1, e2]` (where `[]T` is expected) | Coerces from `&[N]T` to `[]T` with the array's address and length `N` |
+| `mut arr`, `p: mut [N]T` (where `mut []T` is expected) | Coerces from `mut [N]T` to `mut []T` with the array's address and length `N` |
 | `mut ([]T)` | An exclusive reference to a slice value, to change which elements it covers |
 
 - `[]T` is plain: copying one copies the view, not the elements. `mut []T` is unique: it moves, because only one exclusive view of an element may be live.
+- Borrowed fixed arrays coerce to slices of the same mutability in value positions (arguments, generic inference, typed bindings, assignments, `return`, struct/record fields, `some(...)`, `if`/`match` arms): `&[N]T` coerces to `[]T` and `mut [N]T` coerces to `mut []T`. Under an expected `[]T` or `mut []T`, `&[1, 2]`, `&[]` and `&[0; N]` adapt their element type to `T`. Bare `[N]T` values and mismatched mutability (`mut [N]T` to `[]T`, `&[N]T` to `mut []T`) remain E0301.
 - Indexing and slicing, and their bounds checks, are in [indexing](#indexing-and-slices).
 - `xs[i] = v` writes through a `mut []T`. Through a `[]T` it is E0507.
 - A slice borrows what it views. The rules for how long it may live are in [the memory model](memory.md#r7-values-hold-loans).
-- Slices, arrays and lists share their methods (`Len`, `Sort`, `Search`, `Reverse`, `Chunks` and others; [slices and lists](std/core.md#slices-and-lists)).
+- Slices, arrays and lists share their methods (`Len`, `Sort`, `Search`, `Reverse`, `Swap`, `Has`, `Index`, `Chunks` and others; [slices and lists](std/core.md#slices-and-lists)).
+
+```mk
+// verdict: ok
+SumBytes(xs: []u8): int {
+    var total := 0
+    for b in xs {
+        total += int(b)
+    }
+    return total
+}
+
+FillBytes(xs: mut []u8, v: u8) {
+    for i in 0..xs.Len() {
+        xs[i] = v
+    }
+}
+
+UseArrays(): int {
+    var buf: [4]u8 = [0; 4]
+    FillBytes(mut buf, 3)
+    return SumBytes(&buf) + SumBytes(&[1, 2])
+}
+```
 
 ```mk
 // verdict: reject E0301
@@ -5042,7 +5068,7 @@ hé 6
 | `xs[i]`, `xs[i] = e` | Work on `[]T`, `[N]T` and every implementer of `Slice[T]`, such as `List` and `HeapList`. The index may be any integer type, and the bounds check uses its value |
 | `xs[a..b]`, `xs[a..]`, `xs[..b]` | Shared views. A missing bound is the start or the end |
 | `mut xs[a..b]` | An exclusive view |
-| `xs[..]` | The whole of an array or list as a slice. An array does not convert to a slice by itself (E0301) |
+| `xs[..]` | The whole of an array, `List`, `HeapList` or `mut []T` as a shared slice `[]T`. A bare `[N]T` does not convert to a slice (E0301); borrow it as `&arr` (`[]T`) or `mut arr` (`mut []T`), or slice with `[..]` |
 | `s[a..b]` on a `str` | A `str` of the bytes from `a` to `b`, which must fall on character boundaries |
 
 - Every index and bound is checked, in every build. An index out of range, or a slice with `a > b` or `b` past the end, panics with `bounds`. A `str` slice off a character boundary panics with `str boundary`.
@@ -8116,7 +8142,7 @@ Scratch(): &Arena {
 }
 ```
 
-**Static slices.** In a `const` initializer, an array literal whose expected type is `[]T` is a `[]T` over static data, as a string literal is a `str` over static bytes. `[]` there is the empty `[]T`.
+**Static slices.** In a `const` initializer, an array literal (`[...]` or `&[...]`) whose expected type is `[]T` is a `[]T` over static data, as a string literal is a `str` over static bytes. `[]` and `&[]` there are the empty `[]T`, and `&ConstArr` on a `const ConstArr: [N]T` coerces to a static `[]T` pointing at `ConstArr`'s data.
 
 ```mk
 // verdict: ok

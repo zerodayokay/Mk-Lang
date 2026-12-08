@@ -101,8 +101,13 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 		return u.noOperator(e.Span(), e.Op, t)
 	case ast.TokAmp:
 		inner := types.NoType
-		if want != types.NoType && want != types.Poison && tab.Kind(want) == types.KRef {
-			inner = tab.Get(want).Elem
+		if want != types.NoType && want != types.Poison {
+			switch wt := tab.Get(want); wt.Kind {
+			case types.KRef:
+				inner = wt.Elem
+			case types.KSlice:
+				inner = u.arrayElemWant(e.X, wt.Elem)
+			}
 		}
 		t := u.operand(e.X, inner)
 		if t == types.Poison {
@@ -143,8 +148,13 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 			}
 		}
 		inner := types.NoType
-		if want != types.NoType && want != types.Poison && tab.Kind(want) == types.KMut {
-			inner = tab.Get(want).Elem
+		if want != types.NoType && want != types.Poison {
+			switch wt := tab.Get(want); wt.Kind {
+			case types.KMut:
+				inner = wt.Elem
+			case types.KMutSlice:
+				inner = u.arrayElemWant(e.X, wt.Elem)
+			}
 		}
 		t := u.operand(e.X, inner)
 		if t == types.Poison {
@@ -164,6 +174,20 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 		return u.tryExpr(e, want)
 	}
 	return types.Poison
+}
+
+// arrayElemWant is the advisory array expectation for the operand x of `&x` or
+// `mut x` when `[]elem` or `mut []elem` is expected: only an array or repeat
+// literal adapts its element type so `&[1, 2]`, `&[]` and `&[0; N]` take elem
+// while non-literal expressions keep their own type.
+func (u *unit) arrayElemWant(x ast.Expr, elem types.TypeID) types.TypeID {
+	switch e := unparenExpr(x).(type) {
+	case *ast.ArrayLit:
+		return u.tab.Array(u.c.intArg(int64(len(e.Elems))), elem)
+	case *ast.RepeatLit:
+		return u.tab.Array(u.c.intArg(0), elem)
+	}
+	return types.NoType
 }
 
 // derefType is `*e` with e: t: T of &T, mut T and *T; *void is

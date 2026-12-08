@@ -457,6 +457,16 @@ climb:
 			}
 		}
 	}
+	if adj := v.adjustOf(unparenExpr(p).ID()); adj.Kind == AdjArraySlice && u.tab.Kind(adj.To) == types.KMutSlice {
+		// Coercing mut [N]T to mut []T reborrows through the exclusive reference.
+		u.peelDerefs(t, adj.Deref, &crossedShared, &crossedMut, &crossedRaw)
+		if crossedRaw {
+			return
+		}
+		crossedMut = true
+		recordMut("mut-borrow")
+		return
+	}
 	if t == types.NoType || t == types.Poison || u.c.FactsIn(u.env, t).Kind == types.Plain {
 		return // a copy
 	}

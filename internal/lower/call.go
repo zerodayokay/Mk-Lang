@@ -199,7 +199,7 @@ func (bl *builder) emitCallAt(x *ast.CallExpr, c Call, edge *errEdge, spawn mir.
 			// &name of an extern var is a *T value, not a borrow: unary
 			// lowers it (as a borrow it would be a &T assigned to the *T
 			// argument).
-			if bl.in.Use(u.X.ID()).Kind != UseConst && bl.tab.Kind(bl.typeOf(u)) != types.KRawPtr {
+			if bl.in.Use(unparen(u.X).ID()).Kind != UseConst && bl.tab.Kind(bl.typeOf(u)) != types.KRawPtr && !bl.isConstArrayLitSlice(u) {
 				pa.borrow, pa.kind = true, mir.Shared
 				if u.Op == ast.TokMut {
 					pa.kind = mir.Exclusive
@@ -550,7 +550,12 @@ func (bl *builder) isReborrow(e ast.Expr, p *types.Param) bool {
 		return false
 	}
 	u := bl.in.Use(id.ID())
-	if (u.Kind != UseLocal && u.Kind != UseParam && u.Kind != UseCapture) || bl.in.Adjust(id.ID()).Kind != AdjNone || bl.in.Convert(id.ID()).Kind != ConvNone {
+	if (u.Kind != UseLocal && u.Kind != UseParam && u.Kind != UseCapture) || bl.in.Adjust(id.ID()).Kind != AdjNone {
+		return false
+	}
+	if conv := bl.in.Convert(id.ID()); conv.Kind == ConvArraySlice {
+		return bl.tab.Kind(conv.To) == types.KMutSlice && bl.tab.Kind(bl.typeOf(id)) == types.KMut
+	} else if conv.Kind != ConvNone {
 		return false
 	}
 	pk := bl.tab.Kind(p.Type)
@@ -651,6 +656,10 @@ func (bl *builder) borrowArg(pa *pendingArg, c Call, call source.Span) {
 	}
 	if !pa.recv {
 		if explicit {
+			if conv := bl.in.Convert(u.ID()); conv.Kind == ConvArraySlice {
+				pa.op, pa.mode = bl.arraySliceArg(bl.arraySliceUnary(u, pa.kind, conv.To), conv.To, u.Span(), at)
+				return
+			}
 			var p mir.Place
 			if s, ok := bl.mutSliceDeref(u); ok && bl.isPlaceExpr(s) {
 				p = bl.mutPlace(s) // `mut *s` reborrows s
@@ -671,6 +680,11 @@ func (bl *builder) borrowArg(pa *pendingArg, c Call, call source.Span) {
 			return
 		}
 		// Reborrow of a local, parameter or capture.
+		if inner := unparen(pa.e); bl.in.Convert(inner.ID()).Kind == ConvArraySlice {
+			conv := bl.in.Convert(inner.ID())
+			pa.op, pa.mode = bl.arraySliceArg(bl.arraySliceConv(inner, conv.To), conv.To, call, at)
+			return
+		}
 		p := bl.place(pa.e)
 		if p.Proj.Len > 0 {
 			pa.op, pa.mode = bl.reborrowPlace(p, call, at)

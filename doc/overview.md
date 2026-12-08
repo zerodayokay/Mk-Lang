@@ -238,7 +238,7 @@ export Main(sys: &System): WriteError!void {
 }
 ```
 
-An array literal is an array, so pass `xs[..]` where a slice is expected. (In a `const` initializer, an array literal may also be a `[]T` over static data.)
+An array value is not a slice by itself, so borrow it explicitly (`&xs` for `[]T`, `mut xs` for `mut []T`, or `xs[..]` / `mut xs[..]` for arrays and `List`s) where a slice is expected. (In a `const` initializer, an array literal or `&ConstArr` may also produce a `[]T` over static data.)
 
 `List[T]` is a growable list. Like most of the library's containers, it lives in an arena and is freed with it. `Push` can run out of memory, so it takes a `try`.
 
