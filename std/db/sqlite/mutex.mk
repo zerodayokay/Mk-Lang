@@ -311,21 +311,25 @@ const ThreadKeyFallback: u64 = 2
 
 // CallOwnerKey returns a non-zero owner key that stays invariant across M:N
 // carrier migrations and C system-stack transitions:
-// - On a task stack (rt.CurrentSlot) or inside a C callback entered from a
-//   carrier task (rt.ActiveCarrierSlot), the 16-byte-aligned SlotHeader
-//   address tagged with bit 0 = 1.
+// - On a task stack (rt.SlotTop) or anywhere else on a carrier running a
+//   task, such as a C callback entered from it (rt.ActiveCarrierSlot), the
+//   16-byte-aligned SlotHeader address tagged with bit 0 = 1. Off a task
+//   stack, rt.CurrentSlot is either that same carrier header or null, so
+//   the carrier is looked up once rather than through CurrentSlot too.
 // - On a blocking pool or non-task OS thread, the OS thread ID shifted left by
-//   1 (bit 0 = 0, guaranteed non-zero).
+//   1 (bit 0 = 0, guaranteed non-zero). The thread ID is read once for both
+//   the carrier lookup and the key (a system call on Linux).
 CallOwnerKey(): u64 {
-    slot := rt.CurrentSlot()
-    if !raw.IsNull(slot) {
-        return Trunc[u64](raw.Addr(slot)) | TaskKeyBit
+    top := rt.SlotTop(rt.StackPointer())
+    if top != 0 {
+        return Trunc[u64](top - Trunc[uint](rt.HeaderBytes)) | TaskKeyBit
     }
-    carrier := rt.ActiveCarrierSlot()
+    tid := sys.ThreadId()
+    carrier := rt.ActiveCarrierSlotOf(tid)
     if !raw.IsNull(carrier) {
         return Trunc[u64](raw.Addr(carrier)) | TaskKeyBit
     }
-    k := sys.ThreadId() << 1
+    k := tid << 1
     if k == 0 {
         return ThreadKeyFallback
     }

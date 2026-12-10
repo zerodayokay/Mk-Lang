@@ -122,18 +122,24 @@ NewH1BodyIn(
 }
 
 // H1DrainBody discards up to max_bytes of unread streaming request body so an
-// HTTP/1.1 connection can stay alive after a handler returns early.
+// HTTP/1.1 connection can stay alive after a handler returns early. The whole
+// drain ends when pace has passed, not only each read, so a client that
+// trickles a byte before each read limit cannot hold the connection for
+// max_bytes reads; a body left unfinished closes the connection, with a
+// lingering close (ServeConnLoop).
 H1DrainBody(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time.Duration, max_bytes: int) {
     var discard: [4096]u8 = [0; 4096]
     var drained := 0
-    for drained < max_bytes {
-        n := H1StreamRead(cell, b, io, pace, mut discard) else {
-            return
+    var more := true
+    scope ds := io.Scope() {
+        ds.CancelAfter(pace)
+        for more && drained < max_bytes {
+            n := H1StreamRead(cell, b, io, pace, mut discard) else { 0 }
+            if n == 0 {
+                more = false
+            }
+            drained += n
         }
-        if n == 0 {
-            return
-        }
-        drained += n
     }
 }
 

@@ -168,7 +168,9 @@ export SlotOf(p: *u8): *SlotHeader {
 /// thread's active carrier when running off a task slot on a custom
 /// external stack, or null on a carrier's system stack, before Start, or
 /// on a foreign thread.
-/// O(1) on task stacks; bounded carrier scan off-slot; allocates nothing.
+/// O(1) on task stacks, and expected O(1) off-slot on a thread bound to no
+/// carrier (ActiveCarrierSlot); a carrier thread off-slot also checks the
+/// 256 system-stack entries. Allocates nothing.
 export CurrentSlot(): *SlotHeader {
     sp := StackPointer()
     top := SlotTop(sp)
@@ -199,17 +201,45 @@ const MaxActiveCarriers: int = 256
 const ExtTableCap: int = 512
 const ExtTableMask: int = 511
 
+// Thread buckets: an OS thread id hashes to one of CarrierTidBuckets
+// (four per carrier, so distinct carriers rarely share one) by Fibonacci
+// hashing, the id times 2^64 over the golden ratio, top bits kept.
+const CarrierTidBuckets: int = 1024
+const CarrierTidShift: u64 = 54
+const CarrierTidMul: u64 = 0x9E37_79B9_7F4A_7C15
+
+// CarrierSlotTable is the per-OS-thread carrier binding. tids[i] is the
+// bound thread's id plus 1 (0 unbound) and slots[i] its running task's
+// header. Pinned carriers take the indices from the top down, so max is
+// usually MaxActiveCarriers and a scan of tids touches every entry; the
+// thread buckets answer the lookup in O(1) instead. bucket_count[b] counts
+// the bindings whose thread hashes to b: a thread raises its own bucket
+// before it binds and an unbind lowers it after it clears the binding, so
+// a thread bound to a carrier always reads its own bucket as non-zero, and
+// zero is a definite "bound to no carrier". bucket_hint[b] is the carrier
+// index plus 1 bound last in b, only a hint: a lookup checks tids at that
+// index and falls back to the scan on a mismatch (two bound threads in one
+// bucket, or a stale hint after an unbind).
 struct CarrierSlotTable {
     tids: [MaxActiveCarriers]u64
     slots: [MaxActiveCarriers]uint
+    bucket_count: [CarrierTidBuckets]u32
+    bucket_hint: [CarrierTidBuckets]u32
     max: raw.Atomic[i32]
 }
 
 var CarrierSlots: CarrierSlotTable = CarrierSlotTable(
     tids: [0; MaxActiveCarriers],
     slots: [0; MaxActiveCarriers],
+    bucket_count: [0; CarrierTidBuckets],
+    bucket_hint: [0; CarrierTidBuckets],
     max: raw.Atomic[i32].New(0),
 )
+
+// CarrierTidBucket is the thread bucket of key, an OS thread id plus 1.
+CarrierTidBucket(key: u64): int {
+    return Trunc[int]((key *% CarrierTidMul) >> CarrierTidShift)
+}
 
 struct ExtStackTable {
     slots: [ExtTableCap]uint
@@ -241,6 +271,25 @@ AtomicUintAt(p: *uint): *raw.Atomic[uint] {
     }
 }
 
+AtomicU32At(p: *u32): *raw.Atomic[u32] {
+    unsafe "p points into a 4-byte-aligned global atomic slot" {
+        return raw.PtrCast[u32, raw.Atomic[u32]](p)
+    }
+}
+
+// CarrierBucketDrop lowers the bucket count of key, a thread id plus 1
+// just cleared from tids, or does nothing for 0.
+CarrierBucketDrop(key: u64) {
+    if key == 0 {
+        return
+    }
+    unsafe "bucket_count is fixed static storage updated via atomics" {
+        // Edge: seq_cst after the Swap that cleared key, so the count never
+        // drops below the bindings still published in tids.
+        _ = (*AtomicU32At(raw.Of(&CarrierSlots.bucket_count[CarrierTidBucket(key)]))).SubOrd(1, 4)
+    }
+}
+
 /// BindCarrierThread binds the calling OS thread to carrier index i so
 /// off-slot runtime lookups resolve this carrier's running task.
 /// O(1); allocates nothing.
@@ -249,15 +298,24 @@ export BindCarrierThread(i: int) {
         return
     }
     me := sys.ThreadId() +% 1
+    b := CarrierTidBucket(me)
+    var prev: u64 = 0
     unsafe "CarrierSlots entry i belongs to the starting carrier thread" {
+        // Edge: seq_cst; the bucket counts this binding before tids publishes
+        // it, so this thread never reads its own bucket as zero while bound.
+        _ = (*AtomicU32At(raw.Of(&CarrierSlots.bucket_count[b]))).AddOrd(1, 4)
         (*AtomicUintAt(raw.Of(&CarrierSlots.slots[i]))).StoreOrd(0, 0)
-        // Edge: release-publish tid + 1 after clearing slots[i] so any reader on
-        // this OS thread observes a clean initial carrier slot.
-        (*AtomicU64At(raw.Of(&CarrierSlots.tids[i]))).StoreOrd(me, 2)
+        // Edge: seq_cst Swap publishes tid + 1 after clearing slots[i] so any
+        // reader on this OS thread observes a clean initial carrier slot; the
+        // old value is a binding never unbound, whose count is dropped below.
+        prev = (*AtomicU64At(raw.Of(&CarrierSlots.tids[i]))).SwapOrd(me, 4)
+        // Edge: relaxed; a hint only, checked against tids by every lookup.
+        (*AtomicU32At(raw.Of(&CarrierSlots.bucket_hint[b]))).StoreOrd(Trunc[u32](i + 1), 0)
     }
+    CarrierBucketDrop(prev)
     need := Trunc[i32](i + 1)
     for {
-        // Edge: seq_cst Cas publishes higher CarrierSlots.max after tids[i] release store.
+        // Edge: seq_cst Cas publishes higher CarrierSlots.max after the tids[i] Swap.
         cur := CarrierSlots.max.LoadOrd(0)
         if cur >= need {
             break
@@ -274,11 +332,14 @@ export UnbindCarrierThread(i: int) {
     if i < 0 || i >= MaxActiveCarriers {
         return
     }
+    var prev: u64 = 0
     unsafe "CarrierSlots entry i belongs to the exiting carrier thread" {
         (*AtomicUintAt(raw.Of(&CarrierSlots.slots[i]))).StoreOrd(0, 0)
-        // Edge: release-clear tid before the carrier thread finishes or is joined.
-        (*AtomicU64At(raw.Of(&CarrierSlots.tids[i]))).StoreOrd(0, 2)
+        // Edge: seq_cst Swap clears tid before the carrier thread finishes or
+        // is joined; only the unbind that saw the tid drops its count.
+        prev = (*AtomicU64At(raw.Of(&CarrierSlots.tids[i]))).SwapOrd(0, 4)
     }
+    CarrierBucketDrop(prev)
 }
 
 /// SetCarrierSlot records h (or null in the scheduler loop) as the task
@@ -295,8 +356,23 @@ export SetCarrierSlot(i: int, h: *SlotHeader) {
 
 /// ActiveCarrierSlot returns the running task's header for the calling OS
 /// thread via its bound carrier, or null when the thread is not a carrier
-/// running a task. Bounded by active carriers; allocates nothing.
+/// running a task. O(1) expected through the thread buckets, bounded by
+/// active carriers when two bound threads share a bucket; allocates
+/// nothing.
 export ActiveCarrierSlot(): *SlotHeader {
+    // Edge: relaxed bound read; calling thread's own carrier was bound before running tasks.
+    if CarrierSlots.max.LoadOrd(0) <= 0 {
+        return raw.Null[SlotHeader]()
+    }
+    return ActiveCarrierSlotOf(sys.ThreadId())
+}
+
+/// ActiveCarrierSlotOf is ActiveCarrierSlot for a caller that already
+/// holds its own OS thread id, tid (sys.ThreadId), which saves a system
+/// call where reading it is one (Linux). tid must be the calling thread's:
+/// the bucket count answers only for the thread that reads it.
+/// As ActiveCarrierSlot; allocates nothing.
+export ActiveCarrierSlotOf(tid: u64): *SlotHeader {
     // Edge: relaxed bound read; calling thread's own carrier was bound before running tasks.
     var n := int(CarrierSlots.max.LoadOrd(0))
     if n <= 0 {
@@ -305,7 +381,23 @@ export ActiveCarrierSlot(): *SlotHeader {
     if n > MaxActiveCarriers {
         n = MaxActiveCarriers
     }
-    me := sys.ThreadId() +% 1
+    me := tid +% 1
+    b := CarrierTidBucket(me)
+    unsafe "CarrierSlots arrays are fixed static storage read via relaxed atomics" {
+        // Edge: relaxed; this thread's own BindCarrierThread raised the count
+        // before binding, so zero means it is bound to no carrier.
+        if (*AtomicU32At(raw.Of(&CarrierSlots.bucket_count[b]))).LoadOrd(0) == 0 {
+            return raw.Null[SlotHeader]()
+        }
+        hint := int((*AtomicU32At(raw.Of(&CarrierSlots.bucket_hint[b]))).LoadOrd(0)) - 1
+        if hint >= 0 && hint < MaxActiveCarriers && (*AtomicU64At(raw.Of(&CarrierSlots.tids[hint]))).LoadOrd(0) == me {
+            s := (*AtomicUintAt(raw.Of(&CarrierSlots.slots[hint]))).LoadOrd(0)
+            if s == 0 {
+                return raw.Null[SlotHeader]()
+            }
+            return raw.FromAddr[SlotHeader](s)
+        }
+    }
     for i in 0..n {
         unsafe "CarrierSlots arrays are fixed static storage read via relaxed atomics" {
             if (*AtomicU64At(raw.Of(&CarrierSlots.tids[i]))).LoadOrd(0) == me {

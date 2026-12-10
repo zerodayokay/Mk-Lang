@@ -36,7 +36,6 @@ const Ok: i32 = 0
 const ErrorCode: i32 = 1
 const BusyCode: i32 = 5
 const NoMem: i32 = 7
-const ReadOnlyCode: i32 = 8
 const NotFound: i32 = 12
 const Full: i32 = 13
 const CantOpen: i32 = 14
@@ -55,7 +54,7 @@ const IoErrShmLock: i32 = 5130
 const IoErrShmMap: i32 = 5386
 
 // Open flags (sqlite3.h SQLITE_OPEN_*).
-const OpenReadOnly: i32 = 0x0000_0001
+const OpenReadOnlyFlag: i32 = 0x0000_0001
 const OpenReadWrite: i32 = 0x0000_0002
 const OpenCreate: i32 = 0x0000_0004
 const OpenDeleteOnClose: i32 = 0x0000_0008
@@ -271,7 +270,7 @@ VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
         var r := core.IoOpen(io, p, opt)
         if (flags & OpenReadWrite) != 0 && (flags & OpenExclusive) == 0 && r.err == core.SysErr.Denied {
             r = core.IoOpen(io, p, core.IoOpenOptions | core.IoOpenRead)
-            got = (flags & ~(OpenReadWrite | OpenCreate)) | OpenReadOnly
+            got = (flags & ~(OpenReadWrite | OpenCreate)) | OpenReadOnlyFlag
         }
         if r.err != core.SysErr.None {
             DropInode(node)
@@ -284,7 +283,7 @@ VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
         (*f).lock = NoLock
         (*f).shm_shared = 0
         (*f).shm_excl = 0
-        (*f).readonly = (got & OpenReadOnly) != 0
+        (*f).readonly = (got & OpenReadOnlyFlag) != 0
         (*f).journal = journal
         // Sync the parent directory on first xSync after creating a journal or
         // WAL file on Unix or under std.sim (Windows needs no directory sync).

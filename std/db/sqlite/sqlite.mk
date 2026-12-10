@@ -351,6 +351,19 @@ CloseJob(args: CloseJobArgs): CloseJobArgs {
 /// simulated disk with deterministic crash-recovery semantics. The path is
 /// copied with a NUL into a; sqlite allocates the connection through std.libc.
 export Open(a: &Arena, io: Io, path: str): Error!Db {
+    return try OpenWith(a, io, path, sqlite3.SqliteOpenReadwrite | sqlite3.SqliteOpenCreate)
+}
+
+/// Opens the existing database file at path for reading only
+/// (SQLITE_OPEN_READONLY): no statement on the connection can write the
+/// file, whatever PRAGMA it runs. Fails as Open does, and with Sqlite(14)
+/// (SQLITE_CANTOPEN) when the file does not exist.
+export OpenReadOnly(a: &Arena, io: Io, path: str): Error!Db {
+    return try OpenWith(a, io, path, sqlite3.SqliteOpenReadonly)
+}
+
+// OpenWith opens path with sqlite3_open_v2 flags.
+OpenWith(a: &Arena, io: Io, path: str, flags: i32): Error!Db {
     if HasNul(path) {
         fail Sqlite(code: CodeCantOpen)
     }
@@ -365,7 +378,6 @@ export Open(a: &Arena, io: Io, path: str): Error!Db {
     if init_rc != sqlite3.SqliteOk {
         fail Fail(init_rc)
     }
-    flags := sqlite3.SqliteOpenReadwrite | sqlite3.SqliteOpenCreate
     args := OpenJobArgs(io: io, path_addr: path_addr, flags: flags, h_addr: 0, rc: 0)
     var res := args
     if SingleThreadMode() {

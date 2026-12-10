@@ -7,10 +7,11 @@
 // and WalConn (Db, Release).
 //
 // How: WalPool owns a boxed WalPoolState containing 1 writer Db gated by a
-// 1-permit Semaphore and N reader Dbs (configured with PRAGMA query_only=ON)
-// gated by an N-permit Semaphore plus a lock-free atomic u64 availability
-// bitmask. WalConn is linear and borrows the pool, guaranteeing every checked-
-// out connection returns before WalPool.Close. Zero unsafe blocks.
+// 1-permit Semaphore and N reader Dbs (opened SQLITE_OPEN_READONLY, with
+// PRAGMA query_only=ON) gated by an N-permit Semaphore plus a lock-free
+// atomic u64 availability bitmask. WalConn is linear and borrows the pool,
+// guaranteeing every checked-out connection returns before WalPool.Close;
+// Release rolls back a transaction its holder left open. Zero unsafe blocks.
 
 import std.atomic
 import std.raw
@@ -34,16 +35,21 @@ export struct WalOptions {
     export busy_timeout_ms: i32
     /// Whether to enable PRAGMA foreign_keys = ON on every connection (default true).
     export foreign_keys: bool
+    /// Whether every connection is hardened for SQL from callers outside the
+    /// program's trust (Db.Harden: no ATTACH, VACUUM or VACUUM INTO, defensive
+    /// mode; default false).
+    export hardened: bool
     sealed: u8
 }
 
-/// Four concurrent readers, SyncMode.Normal, 5000 ms busy timeout, and foreign
-/// keys enabled.
+/// Four concurrent readers, SyncMode.Normal, 5000 ms busy timeout, foreign
+/// keys enabled, and connections not hardened.
 export const DefaultWalOptions: WalOptions = WalOptions(
     readers: DefaultWalReaders,
     sync: SyncMode.Normal,
     busy_timeout_ms: DefaultBusyTimeoutMs,
     foreign_keys: true,
+    hardened: false,
     sealed: 0,
 )
 
@@ -108,18 +114,21 @@ AvailMask(n: int): u64 {
     return (u64(1) << Trunc[u64](n)) - 1
 }
 
-// ConfigureWriter enables WAL mode, synchronous level, busy timeout and
-// optional foreign keys on the dedicated writer connection.
+// ConfigureWriter enables WAL mode, synchronous level, busy timeout,
+// optional foreign keys and hardening on the dedicated writer connection.
 ConfigureWriter(db: &Db, io: Io, o: &WalOptions): Error!void {
     try db.SetBusyTimeout(io, o.busy_timeout_ms)
     try db.EnableWal(io, o.sync)
     if !o.foreign_keys {
         try db.Exec(io, "PRAGMA foreign_keys=OFF;")
     }
+    if o.hardened {
+        try db.Harden(io)
+    }
 }
 
-// ConfigureReader sets busy timeout, query_only=ON and foreign keys on a
-// pooled reader connection.
+// ConfigureReader sets busy timeout, query_only=ON, foreign keys and
+// hardening on a pooled reader connection.
 ConfigureReader(db: &Db, io: Io, o: &WalOptions): Error!void {
     try db.SetBusyTimeout(io, o.busy_timeout_ms)
     if o.foreign_keys {
@@ -127,11 +136,14 @@ ConfigureReader(db: &Db, io: Io, o: &WalOptions): Error!void {
     } else {
         try db.Exec(io, "PRAGMA query_only=ON; PRAGMA foreign_keys=OFF;")
     }
+    if o.hardened {
+        try db.Harden(io)
+    }
 }
 
 /// Opens a file-backed SQLite database in WAL mode with 1 dedicated writer
-/// connection and o.readers (clamped to 1..64) concurrent read-only reader
-/// connections. Fails with Misuse for "" or ":memory:" (which cannot share a
+/// connection and o.readers (clamped to 1..64) concurrent reader connections
+/// opened read-only (OpenReadOnly), so no PRAGMA can make one write. Fails with Misuse for "" or ":memory:" (which cannot share a
 /// WAL across connections), OutOfMemory, Canceled, or SQLite's error code.
 /// Allocates pool state on h; copies path into a during open.
 export WalPool.Open(h: &Heap, a: &Arena, io: Io, path: str, o: &WalOptions): Error!WalPool from h {
@@ -145,7 +157,7 @@ export WalPool.Open(h: &Heap, a: &Arena, io: Io, path: str, o: &WalOptions): Err
     var readers := HeapList[Db].New(h.Alloc())
     onerr readers.FreeEach(h.Alloc(), CloseDb)
     for _ in 0..count {
-        r := try Open(a, io, path)
+        r := try OpenReadOnly(a, io, path)
         onerr r.Close()
         try ConfigureReader(&r, io, o)
         try readers.Push(h.Alloc(), r)
@@ -207,15 +219,21 @@ export WalConn.Db(&self): &Db from self {
     return &st.readers.Items()[self.slot]
 }
 
-/// Returns this connection to its WalPool. Wait-free, lock-free and cannot
-/// fail. O(1); allocates nothing.
+/// Returns this connection to its WalPool, first rolling back a transaction
+/// its holder left open (BEGIN without COMMIT or ROLLBACK), with
+/// cancellation masked, so the next holder starts in autocommit mode and no
+/// other caller's writes join that transaction. Cannot fail and allocates
+/// nothing; with no transaction open it only checks the connection under its
+/// lock.
 export WalConn.Release(self) {
     WalConn(pool, slot) := self
     st := pool.box.Ref()
     if slot == WriterSlot {
+        st.writer.RollbackOpen()
         st.writer_gate.Release(1)
         return
     }
+    st.readers.Items()[slot].RollbackOpen()
     bit := u64(1) << Trunc[u64](slot)
     _ = st.avail.FetchOr(bit, atomic.Release)
     st.reader_sem.Release(1)

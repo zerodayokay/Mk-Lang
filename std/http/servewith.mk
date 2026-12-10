@@ -748,6 +748,11 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
             // bytes after the request.
             return
         }
+        // A connection closed with request bytes unread resets, and the reset
+        // can destroy the reply before the client reads it (RFC 9112 9.6). So
+        // whenever a streamed body is left unfinished, whether the handler or
+        // the client asked to close or the drain below gave up, the reply is
+        // followed by a lingering close, bounded as for a 413.
         var need_linger := false
         if hb_st := h1_body {
             if !res.close && !failed && err_status == 0 {
@@ -768,12 +773,12 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
                     failed = false
                 } else if !bdone || bfail {
                     res.close = true
-                    if res.code == 413 {
-                        need_linger = true
-                    }
                 }
             } else if !bdone || bfail {
                 res.close = true
+            }
+            if !bdone {
+                need_linger = true
             }
         } else if !res.fl.head && err_status != 0 {
             res.Clear(err_status)

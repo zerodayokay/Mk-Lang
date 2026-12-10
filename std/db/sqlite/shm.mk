@@ -14,6 +14,11 @@
 // unmap or drop the Inode frees all WAL-index memory. Because each Sim run and
 // Sim.Restart carries a distinct WorldKey, rebooted worlds start with empty
 // WAL shared memory and force SQLite's full WAL recovery path from disk.
+// The WAL index is process memory, never a file, so a connection whose
+// database file is read-only (SQLITE_OPEN_READONLY, or a file the OS will
+// not let it write) maps it writable, as SQLite's unix VFS opens -shm
+// read-write for read-only connections: its readers set read marks like any
+// other instead of falling back to SQLite's read-only-shm path.
 
 import std.raw
 import std.rt
@@ -26,7 +31,6 @@ const ShmExclusive: i32 = 8
 const ShmNLock: int = 8
 const ShmAlign: int = 16
 const MaxShmPages: i32 = 0x7FFF_FFFF
-const ReadOnlyCantInit: i32 = 1288
 
 // FreeShmRegions releases all allocated WAL-index regions on inode n.
 // The caller holds InodeLockWord(n) or owns the last reference to n.
@@ -76,10 +80,6 @@ FShmMap(f: *File, pg: i32, pgsz: i32, is_write: i32, out: **u8): i32 {
                 rt.Unlock(InodeLockWord(n))
                 return Ok
             }
-            if (*f).readonly {
-                rt.Unlock(InodeLockWord(n))
-                return ReadOnlyCantInit
-            }
             want := int(pg) + 1
             old_cnt := int((*n).shm_count)
             arr_raw := rt.HeapAlloc(want * SizeOf[*u8](), PtrAlign)
@@ -123,11 +123,7 @@ FShmMap(f: *File, pg: i32, pgsz: i32, is_write: i32, out: **u8): i32 {
             (*n).shm_size = int(pgsz)
         }
         raw.Write(out, raw.Read(raw.Offset((*n).shm_regions, int(pg))))
-        ro := (*f).readonly
         rt.Unlock(InodeLockWord(n))
-        if ro {
-            return ReadOnlyCode
-        }
     }
     return Ok
 }

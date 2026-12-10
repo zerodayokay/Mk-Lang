@@ -4,7 +4,8 @@
 //
 // What: re-exports of every public type, error, constant, and entry point from
 // std.db.sqlite (Db, Stmt, WalPool, WalConn, WalOptions, DefaultWalOptions,
-// SyncMode, ValueKind, Error, Sqlite, Busy, Misuse, Open, OpenWalPool).
+// SyncMode, ValueKind, Error, Sqlite, Busy, Misuse, Open, OpenReadOnly,
+// OpenWalPool).
 //
 // How: pure type aliases and thin forwarding wrappers over std.db.sqlite, with
 // zero unsafe blocks.
@@ -52,6 +53,12 @@ export const DefaultWalOptions: WalOptions = db.DefaultWalOptions
 /// missing; "" or ":memory:" opens an in-memory database.
 export Open(a: &Arena, io: Io, path: str): Error!Db {
     return try db.Open(a, io, path)
+}
+
+/// Opens the existing database file at path for reading only: no statement on
+/// the connection can write it (SQLITE_OPEN_READONLY).
+export OpenReadOnly(a: &Arena, io: Io, path: str): Error!Db {
+    return try db.OpenReadOnly(a, io, path)
 }
 
 /// Opens a concurrent WAL pool with one writer and o.readers read-only readers.
