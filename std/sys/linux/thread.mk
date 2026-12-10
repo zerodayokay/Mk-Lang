@@ -43,17 +43,21 @@ struct ThreadRec {
     detached: uint
 }
 
-// The stack table (ThreadStackBounds; Linux has no TLS and no NT_TIB): one
-// mapping of StackSlots entries of 32 bytes, made by the first ThreadStart
-// (StackTable): the owner's tid at 0 (atomic, 0 free), lo at 8, hi at 16. A
+// The stack table (ThreadStackBounds, ThreadId; Linux has no TLS and no
+// NT_TIB): one mapping of StackSlots entries of 32 bytes, made by the first
+// ThreadStart (StackTable): the owner's tid at 0 (atomic, 0 free), lo at 8,
+// hi at 16 and a sequence word at 24, odd while lo and hi change (tid.mk). A
 // thread claims an entry in ThreadMain before its entry function runs and
 // frees it when the function returns, so a reused tid never finds a stale
-// entry. Only the owner reads lo and hi; other threads read only tid words.
+// entry. lo and hi are written atomically, and are 0 in a free entry, so
+// ThreadId's cache can check another thread's record under the sequence.
 struct StackState {
     page: raw.Atomic[u64]
+    // One past the highest entry ever claimed: the claimed entries all lie below it (SlowThreadId's scan).
+    high: raw.Atomic[u64]
 }
 
-var Stacks: StackState = StackState(page: raw.Atomic[u64].New(0))
+var Stacks: StackState = StackState(page: raw.Atomic[u64].New(0), high: raw.Atomic[u64].New(0))
 
 const StackSlots: int = 512
 const StackTableBytes: int = 16384
@@ -268,13 +272,23 @@ StackClaim(lo: uint, hi: uint): int {
         tid := Trunc[u32](ThreadId())
         for i in 0..StackSlots {
             if (*StackTid(t, i)).Load() == 0 && (*StackTid(t, i)).Cas(0, tid) {
-                Put64(t, i * 32 + 8, u64(lo))
-                Put64(t, i * 32 + 16, u64(hi))
+                StackPublish(t, i, lo, hi)
+                RaiseStackHigh(Trunc[u64](i + 1))
                 return i
             }
         }
     }
     return -1
+}
+
+// RaiseStackHigh raises Stacks.high to at least n.
+RaiseStackHigh(n: u64) {
+    for {
+        cur := Stacks.high.Load()
+        if cur >= n || Stacks.high.Cas(cur, n) {
+            return
+        }
+    }
 }
 
 // StackFree gives entry e back (the Store to 0 is ordered before any later
@@ -288,6 +302,7 @@ StackFree(e: int) {
         // Edge: the Cas that published the page, before any other thread
         // started.
         t := raw.FromAddr[u8](Trunc[uint](Stacks.page.Load()))
+        StackClear(t, e)
         (*StackTid(t, e)).Store(0)
     }
 }

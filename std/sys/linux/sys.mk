@@ -4,7 +4,7 @@
 //
 // What: the exported types OsResult, ArgsInfo, Sem, ConsoleCarry, SockAddr,
 // Op and FaultInfo, the Op kinds (OpRead to OpLock), NewOp, PageSize, Exit,
-// Pid, ThreadId, CpuCount, and the error mapping (MapError, SockFail, IoFail,
+// Pid, CpuCount (ThreadId is in tid.mk), and the error mapping (MapError, SockFail, IoFail,
 // ConnectFail).
 //
 // How: raw system calls, no libc. Both variants export exactly the same API
@@ -331,14 +331,6 @@ export FatalExit(code: i32): never {
 export Pid(): u64 {
     unsafe "a system call that passes no memory, only values and handles" {
         return Trunc[u64](Syscall(Nrs().getpid, 0, 0, 0, 0, 0, 0))
-    }
-}
-
-/// ThreadId is the calling thread's OS id.
-/// O(1); allocates nothing.
-export ThreadId(): u64 {
-    unsafe "a system call that passes no memory, only values and handles" {
-        return Trunc[u64](Syscall(Nrs().gettid, 0, 0, 0, 0, 0, 0))
     }
 }
 

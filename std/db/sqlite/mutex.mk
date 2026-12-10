@@ -30,6 +30,8 @@ const MutexMisuse: i32 = 21
 const MutexFast: i32 = 0
 const MutexRecursive: i32 = 1
 const MutexStaticMin: i32 = 2
+// The owner word of a held non-recursive mutex (MutexOwnerOf): never a thread id + 1.
+const NonRecursiveOwner: u64 = 0xFFFF_FFFF_FFFF_FFFF
 const StaticMutexCount: int = 16
 const ConfigMultithread: i32 = 2
 const ConfigMutex: i32 = 10
@@ -144,11 +146,24 @@ MutexFree(m: *SqliteMutex) {
     }
 }
 
+// MutexOwnerOf is the owner word a thread entering m stores: its thread id + 1 for a recursive mutex, whose
+// re-entry needs it, and NonRecursiveOwner for any other. A non-recursive owner is read only by MutexHeld and
+// MutexNotheld, which SQLite calls only inside assert() (compiled out under NDEBUG), so they answer
+// conservatively for it rather than every enter paying for the id (a system call on Linux without a cached id).
+MutexOwnerOf(m: *SqliteMutex): u64 {
+    unsafe "m is a live SqliteMutex" {
+        if (*m).recursive {
+            return sys.ThreadId() + 1
+        }
+    }
+    return NonRecursiveOwner
+}
+
 MutexEnter(m: *SqliteMutex) {
     if raw.IsNull(m) {
         return
     }
-    me := sys.ThreadId() + 1
+    me := MutexOwnerOf(m)
     unsafe "m is a live SqliteMutex" {
         if (*m).recursive && MutexOwner(m).Load() == me {
             (*m).depth += 1
@@ -164,7 +179,7 @@ MutexTry(m: *SqliteMutex): i32 {
     if raw.IsNull(m) {
         return MutexOk
     }
-    me := sys.ThreadId() + 1
+    me := MutexOwnerOf(m)
     unsafe "m is a live SqliteMutex" {
         if (*m).recursive && MutexOwner(m).Load() == me {
             (*m).depth += 1
@@ -198,14 +213,24 @@ MutexHeld(m: *SqliteMutex): i32 {
     if raw.IsNull(m) {
         return 1
     }
-    return if MutexOwner(m).Load() == sys.ThreadId() + 1 { 1 } else { 0 }
+    owner := MutexOwner(m).Load()
+    if owner == NonRecursiveOwner {
+        // Held by some thread, perhaps this one: SQLite asks held to err towards yes.
+        return 1
+    }
+    return if owner == sys.ThreadId() + 1 { 1 } else { 0 }
 }
 
 MutexNotheld(m: *SqliteMutex): i32 {
     if raw.IsNull(m) {
         return 1
     }
-    return if MutexOwner(m).Load() != sys.ThreadId() + 1 { 1 } else { 0 }
+    owner := MutexOwner(m).Load()
+    if owner == NonRecursiveOwner {
+        // Held by some thread, perhaps another one: SQLite asks notheld to err towards yes.
+        return 1
+    }
+    return if owner != sys.ThreadId() + 1 { 1 } else { 0 }
 }
 
 // One-time SQLite library initialization state.

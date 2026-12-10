@@ -9,22 +9,30 @@
 // Db.IsAutocommit, and Db.RollbackOpen, which WalConn.Release runs for a
 // transaction its holder left open.
 //
-// How: PrepareStrict installs the authorizer for its own compile only, under
-// the connection lock, and removes it before the lock is released, so trusted
-// SQL on the same connection never meets it. It then compiles the text after
-// the first statement the same way and fails unless that text holds nothing
-// but whitespace, comments and empty statements. SQLite has no authorizer
-// action for VACUUM; VACUUM and VACUUM INTO attach a database, which a hardened
-// connection refuses.
+// How: the first strict compile on a connection installs the authorizer once,
+// with a gate word (StrictGate) as its user data; installing an authorizer
+// expires every statement the connection has compiled, so it is never set
+// again. The authorizer checks only while the gate is armed, which
+// PrepareStrict does for its own compile only, under the connection lock, and
+// undoes before the lock is released: trusted SQL on the same connection, and
+// SQLite's recompile of a kept statement whose schema changed, never meet it.
+// PrepareStrict then compiles the text after the first statement the same way
+// and fails unless that text holds nothing but whitespace, comments and empty
+// statements. SQLite has no authorizer action for VACUUM; VACUUM and VACUUM
+// INTO attach a database, which a hardened connection refuses.
 
 import c.sqlite3
 import std.raw
+import std.rt
 import std.runtime
 
 // sqlite3_db_config switches take 1 to enable; sqlite3_limit takes the new
 // limit (sqlite3.h).
 const DbConfigOn: i32 = 1
 const NoAttachedDatabases: i32 = 0
+// StrictGate.armed values.
+const StrictDisarmed: u64 = 0
+const StrictArmed: u64 = 1
 // ASCII case folding for PRAGMA names.
 const AsciiUpperA: u8 = 0x41
 const AsciiUpperZ: u8 = 0x5A
@@ -61,6 +69,46 @@ const ReadPragmas: [16]str = [
     "schema_version",
     "user_version",
 ]
+
+/// The user data of a connection's StrictAuthorizer: armed only while a strict
+/// compile runs. Allocated by the connection's first strict compile, freed by
+/// Db.Close after the connection is closed.
+struct StrictGate {
+    armed: raw.Atomic[u64]
+}
+
+// StrictGateEnsure is the address of db's StrictGate, allocated and installed
+// with StrictAuthorizer (disarmed) on first use; 0 when memory runs out. The
+// caller holds db's connection lock.
+StrictGateEnsure(db: *Db): uint {
+    unsafe "db is live and its connection lock is held, so its gate is this caller's alone" {
+        if !raw.IsNull((*db).strict) {
+            return raw.Addr((*db).strict)
+        }
+        p := rt.HeapAlloc(SizeOf[StrictGate](), AlignOf[StrictGate]())
+        if raw.IsNull(p) {
+            return 0
+        }
+        gate := raw.PtrCast[u8, StrictGate](p)
+        raw.Write(gate, StrictGate(armed: raw.Atomic[u64].New(StrictDisarmed)))
+        _ = sqlite3.sqlite3_set_authorizer((*db).h, some(StrictAuthorizer), raw.PtrCast[StrictGate, void](gate))
+        (*db).strict = gate
+        return raw.Addr(gate)
+    }
+}
+
+// StrictGateFree frees db's StrictGate, if any; the caller has closed db's
+// connection and holds its lock.
+StrictGateFree(db: *Db) {
+    unsafe "db's connection is closed, so nothing reads its gate" {
+        g := (*db).strict
+        if raw.IsNull(g) {
+            return
+        }
+        rt.HeapFree(raw.PtrCast[StrictGate, u8](g), SizeOf[StrictGate](), AlignOf[StrictGate]())
+        (*db).strict = raw.Null[StrictGate]()
+    }
+}
 
 /// Hardens the connection for SQL from callers outside the program's trust:
 /// turns on SQLITE_DBCONFIG_DEFENSIVE (no writable_schema, no direct writes
@@ -121,11 +169,16 @@ export Db.PrepareStrict(&self, a: &Arena, io: Io, sql: str): Error!Stmt from sel
         fail Sqlite(code: CodeTooBig)
     }
     g := try self.Lock(io)
+    gate_addr := StrictGateEnsure(raw.Of(self))
+    if gate_addr == 0 {
+        g.Unlock()
+        fail Fail(CodeNoMem)
+    }
     var sql_addr: uint = 0
     unsafe "sql bytes stay live in PrepareStrict's frame until Blocking returns" {
         sql_addr = raw.Addr(raw.StrData(sql))
     }
-    args := PrepareJobArgs(io: io, h_addr: raw.Addr(self.h), sql_addr: sql_addr, sql_len: Trunc[i32](sql.Len()), stmt_addr: 0, rc: 0)
+    args := PrepareJobArgs(io: io, h_addr: raw.Addr(self.h), sql_addr: sql_addr, sql_len: Trunc[i32](sql.Len()), gate_addr: gate_addr, stmt_addr: 0, rc: 0)
     res := runtime.Blocking(io, args, StrictPrepareJob) else e {
         g.Unlock()
         fail e
@@ -138,22 +191,24 @@ export Db.PrepareStrict(&self, a: &Arena, io: Io, sql: str): Error!Stmt from sel
         fail Misuse
     }
     unsafe "res.stmt_addr is a live sqlite3_stmt prepared by StrictPrepareJob" {
-        return Stmt(s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr), db: raw.Of(self), io: io)
+        return Stmt(s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr), db: raw.Of(self), io: io, cached: 0)
     }
 }
 
-// StrictPrepareJob compiles the first statement under StrictAuthorizer, then
-// compiles the rest of the text the same way and fails with CodeMisuse (the
-// first statement finalized) if any of it is a statement.
+// StrictPrepareJob compiles the first statement with the connection's
+// StrictAuthorizer armed, then compiles the rest of the text the same way and
+// fails with CodeMisuse (the first statement finalized) if any of it is a
+// statement; the authorizer is disarmed again before it returns.
 StrictPrepareJob(var args: PrepareJobArgs): PrepareJobArgs {
     slot := PushCallIo(args.io)
     var s := raw.Null[sqlite3.Sqlite3Stmt]()
     var rc: i32 = 0
-    unsafe "h_addr is an open sqlite3 handle under its connection lock; sql_addr holds sql_len bytes" {
+    unsafe "h_addr is an open sqlite3 handle under its connection lock, gate_addr its installed StrictGate; sql_addr holds sql_len bytes" {
         h := raw.FromAddr[sqlite3.Sqlite3](args.h_addr)
+        gate := raw.FromAddr[StrictGate](args.gate_addr)
         base := raw.FromAddr[u8](args.sql_addr)
         total := int(args.sql_len)
-        _ = sqlite3.sqlite3_set_authorizer(h, some(StrictAuthorizer), raw.Null[void]())
+        (*gate).armed.Store(StrictArmed)
         var tail := raw.Null[u8]()
         rc = sqlite3.sqlite3_prepare_v2(h, base, args.sql_len, raw.OfMut(mut s), raw.OfMut(mut tail))
         if rc != sqlite3.SqliteOk {
@@ -182,7 +237,7 @@ StrictPrepareJob(var args: PrepareJobArgs): PrepareJobArgs {
                 s = raw.Null[sqlite3.Sqlite3Stmt]()
             }
         }
-        _ = sqlite3.sqlite3_set_authorizer(h, none, raw.Null[void]())
+        (*gate).armed.Store(StrictDisarmed)
     }
     PopCallIo(slot)
     args.stmt_addr = raw.Addr(s)
@@ -190,13 +245,20 @@ StrictPrepareJob(var args: PrepareJobArgs): PrepareJobArgs {
     return args
 }
 
-// StrictAuthorizer is the sqlite3_set_authorizer callback of PrepareStrict:
-// it denies ATTACH, DETACH, transaction control and every PRAGMA outside
-// IntrospectPragmas and argument-free ReadPragmas.
+// StrictAuthorizer is the sqlite3_set_authorizer callback of PrepareStrict,
+// with the connection's StrictGate as user: while the gate is armed it denies
+// ATTACH, DETACH, transaction control and every PRAGMA outside
+// IntrospectPragmas and argument-free ReadPragmas; disarmed, it allows all.
 StrictAuthorizer(user: *void, action: i32, arg1: *u8, arg2: *u8, db_name: *u8, trigger: *u8): i32 {
-    _ = user
     _ = db_name
     _ = trigger
+    var armed := false
+    unsafe "user is the connection's StrictGate, freed only after the connection is closed" {
+        armed = (*raw.PtrCast[void, StrictGate](user)).armed.Load() != StrictDisarmed
+    }
+    if !armed {
+        return sqlite3.SqliteOk
+    }
     if action == sqlite3.SqliteAttach || action == sqlite3.SqliteDetach {
         return sqlite3.SqliteDeny
     }

@@ -30,6 +30,9 @@ export type WalOptions = db.WalOptions
 /// SQLite's five dynamic storage classes returned by Stmt.ColumnType.
 export type ValueKind = db.ValueKind
 
+/// One column of a row as Stmt.ReadRow copies it.
+export type ColumnValue = db.ColumnValue
+
 /// Durability level for Db.EnableWal and WalOptions.sync.
 export type SyncMode = db.SyncMode
 

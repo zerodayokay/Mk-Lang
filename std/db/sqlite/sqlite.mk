@@ -109,6 +109,12 @@ export linear struct Db {
     h: *sqlite3.Sqlite3
     mu: Mutex[u8]
     io: Io
+    // Statements kept compiled by PrepareCached and PrepareStrictCached (stmtcache.mk), null until the first;
+    // only touched under mu.
+    cache: *StmtCache
+    // The arm word of PrepareStrict's authorizer (strict.mk), null until the first strict compile installs it;
+    // only touched under mu.
+    strict: *StrictGate
 }
 
 // Fallback process-wide lock used only when sqlite3.c was built with
@@ -122,6 +128,8 @@ export linear view struct Stmt {
     s: *sqlite3.Sqlite3Stmt
     db: *Db
     io: Io
+    // 1 + the index of the Db's cache entry this statement is (Close gives it back), or 0 (Close finalizes).
+    cached: int
 }
 
 // Every C call on h runs under self.mu (or Big in single-thread mode), and h
@@ -229,6 +237,8 @@ struct PrepareJobArgs {
     h_addr: uint
     sql_addr: uint
     sql_len: i32
+    // The connection's StrictGate for StrictPrepareJob; 0 for PrepareJob.
+    gate_addr: uint
     stmt_addr: uint
     rc: i32
 }
@@ -394,7 +404,7 @@ OpenWith(a: &Arena, io: Io, path: str, flags: i32): Error!Db {
         fail Fail(res.rc)
     }
     unsafe "res.h_addr is a live sqlite3 handle opened by OpenJob" {
-        return Db(h: raw.FromAddr[sqlite3.Sqlite3](res.h_addr), mu: Mutex[u8].New(0), io: io)
+        return Db(h: raw.FromAddr[sqlite3.Sqlite3](res.h_addr), mu: Mutex[u8].New(0), io: io, cache: raw.Null[StmtCache](), strict: raw.Null[StrictGate]())
     }
 }
 
@@ -412,7 +422,7 @@ export Db.Prepare(&self, a: &Arena, io: Io, sql: str): Error!Stmt from self, a {
     unsafe "sql bytes stay live in Prepare's frame until Blocking returns" {
         sql_addr = raw.Addr(raw.StrData(sql))
     }
-    args := PrepareJobArgs(io: io, h_addr: raw.Addr(self.h), sql_addr: sql_addr, sql_len: Trunc[i32](sql.Len()), stmt_addr: 0, rc: 0)
+    args := PrepareJobArgs(io: io, h_addr: raw.Addr(self.h), sql_addr: sql_addr, sql_len: Trunc[i32](sql.Len()), gate_addr: 0, stmt_addr: 0, rc: 0)
     res := runtime.Blocking(io, args, PrepareJob) else e {
         g.Unlock()
         fail e
@@ -425,7 +435,7 @@ export Db.Prepare(&self, a: &Arena, io: Io, sql: str): Error!Stmt from self, a {
         fail Misuse
     }
     unsafe "res.stmt_addr is a live sqlite3_stmt prepared by PrepareJob" {
-        return Stmt(s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr), db: raw.Of(self), io: io)
+        return Stmt(s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr), db: raw.Of(self), io: io, cached: 0)
     }
 }
 
@@ -544,6 +554,8 @@ export Db.Close(self) {
     io := self.io
     h_addr := raw.Addr(self.h)
     g := self.Hold(io)
+    // Kept statements first: sqlite3_close_v2 would only defer the close while they live.
+    CacheFree(raw.Of(&self), io)
     args := CloseJobArgs(io: io.NoCancel(), h_addr: h_addr)
     if core.IsNative(io) {
         _ = runtime.Blocking(io.NoCancel(), args, CloseJob) else {
@@ -552,6 +564,8 @@ export Db.Close(self) {
     } else {
         _ = CloseJob(args)
     }
+    // The authorizer's gate outlives the connection that read it.
+    StrictGateFree(raw.Of(&self))
     g.Unlock()
     unsafe "self.h has been closed and all borrows ended" {
         raw.Forget(self)
@@ -721,7 +735,9 @@ export Stmt.Step(mut self, io: Io): Error!bool {
 }
 
 /// Number of result columns returned by the prepared statement (0 for
-/// statements that return no rows). O(1).
+/// statements that return no rows); before the first Step of a statement
+/// kept by PrepareCached, the count of its previous compile (see ColumnName).
+/// O(1).
 export Stmt.ColumnCount(&self): int {
     var n: i32 = 0
     g := self.HoldDb()
@@ -733,7 +749,10 @@ export Stmt.ColumnCount(&self): int {
 }
 
 /// Name of result column col (from 0), or "" if col is out of range or has no
-/// name. The slice borrows the statement and stays valid until Close. O(len).
+/// name. The slice borrows the statement and stays valid until the next Step
+/// or Close. Before the first Step a statement kept by PrepareCached still
+/// names its previous compile's columns: one whose schema changed recompiles
+/// at that Step, so read names after it. O(len).
 export Stmt.ColumnName(&self, col: int): str from self {
     if col < 0 || col > MaxBindIndex {
         return ""
@@ -885,12 +904,21 @@ export Stmt.Reset(mut self) {
     g.Unlock()
 }
 
-/// Finalizes the statement and ends its loan on the Db. It cannot fail.
+/// Finalizes the statement and ends its loan on the Db. A statement from
+/// PrepareCached or PrepareStrictCached is instead reset (its read
+/// transaction ends) with its bindings cleared and given back to the Db's
+/// cache. It cannot fail.
 export Stmt.Close(self) {
     g := self.HoldDb()
     slot := PushCallIo(self.io.NoCancel())
     unsafe "self.db is live by the loan" {
-        _ = sqlite3.sqlite3_finalize(self.s)
+        if self.cached != 0 {
+            _ = sqlite3.sqlite3_reset(self.s)
+            _ = sqlite3.sqlite3_clear_bindings(self.s)
+            CacheRelease(self.db, self.cached - 1)
+        } else {
+            _ = sqlite3.sqlite3_finalize(self.s)
+        }
     }
     PopCallIo(slot)
     g.Unlock()

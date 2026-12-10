@@ -136,6 +136,10 @@ struct Inode {
     shm_size: int
     shm_regions: **u8
     shm_locks: [ShmNLock]i32
+    // The file's size as this process last set or read it (vfssize.mk), under lock_word.
+    size: i64
+    size_gen: u64
+    size_known: bool
     len: int
 }
 
@@ -276,6 +280,9 @@ VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
             DropInode(node)
             return CantOpen
         }
+        if (opt & core.IoOpenTruncate) != 0 {
+            ForgetSize(node)
+        }
         (*f).handle = Trunc[uint](r.value)
         (*f).inode = node
         (*f).name = name
@@ -306,6 +313,7 @@ VDelete(vfs: *Vfs, name: *u8, sync_dir: i32): i32 {
         return IoErrDelete
     }
     r := core.IoRemove(io, p)
+    ForgetPathSize(io, name, p.Len())
     if r.err != core.SysErr.None && r.err != core.SysErr.NotFound {
         return IoErrDelete
     }
@@ -602,14 +610,14 @@ FWrite(f: *File, buf: *u8, n: i32, off: i64): i32 {
         var done := 0
         for done < total {
             r := core.IoWrite(io, (*f).handle, raw.Slice(raw.Offset(buf, done), total - done), off + i64(done))
-            if r.err == core.SysErr.NoSpace {
-                return Full
-            }
             if r.err != core.SysErr.None || r.value <= 0 {
-                return IoErrWrite
+                // Part of the write may have landed: the size is no longer known.
+                ForgetSize((*f).inode)
+                return if r.err == core.SysErr.NoSpace { Full } else { IoErrWrite }
             }
             done += Trunc[int](r.value)
         }
+        GrowSize((*f).inode, off + i64(total))
     }
     return Ok
 }
@@ -626,8 +634,10 @@ FTruncate(f: *File, size: i64): i32 {
         }
         r := rt.FileTruncate(io, (*f).handle, size)
         if r.err != core.SysErr.None {
+            ForgetSize((*f).inode)
             return IoErrTruncate
         }
+        SetSize((*f).inode, size)
     }
     return Ok
 }
@@ -662,14 +672,20 @@ FSync(f: *File, flags: i32): i32 {
     return Ok
 }
 
-// FFileSize is xFileSize via core.IoSize(io, ...).
+// FFileSize is xFileSize: the Inode's cached size (vfssize.mk), else core.IoSize(io, ...), then cached.
 FFileSize(f: *File, out: *i64): i32 {
     io := FileIo(f)
     unsafe "f is open and out is sqlite's" {
+        c := CachedSize((*f).inode)
+        if c.known {
+            raw.Write(out, c.size)
+            return Ok
+        }
         r := core.IoSize(io, (*f).handle)
         if r.err != core.SysErr.None {
             return IoErrFstat
         }
+        StoreSize((*f).inode, c.at, r.value)
         raw.Write(out, r.value)
     }
     return Ok
@@ -718,6 +734,9 @@ FindInode(io: Io, p: *u8, len: int): *Inode {
             shm_size: 0,
             shm_regions: raw.Null[*u8](),
             shm_locks: [0; ShmNLock],
+            size: 0,
+            size_gen: 0,
+            size_known: false,
             len: len,
         ))
         raw.Copy(InodeName(n), p, len)
