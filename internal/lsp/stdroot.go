@@ -415,7 +415,7 @@ func sigEnd(text string, end int) int {
 
 // continuesSig reports whether a trimmed line continues the signature above.
 func continuesSig(l string) bool {
-	for _, w := range []string{"from", "ends", "requires", "ensures"} {
+	for _, w := range []string{"from", "ends", "valid_until", "invalidates", "requires", "ensures"} {
 		if rest, ok := strings.CutPrefix(l, w); ok && (rest == "" || rest[0] == ' ' || rest[0] == '	') {
 			return true
 		}

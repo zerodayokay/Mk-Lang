@@ -36,6 +36,7 @@ import (
 // the host target over the working directory, with every CPU, the cache on,
 // the embedded std and no diagnostic cap.
 type Config struct {
+	consumer *consumerMount
 	// Only the cost and provenance queries retain evaluation inputs.
 	traceComptime bool
 	// Inspection observes pre-link objects and requires a full build.
@@ -87,6 +88,8 @@ type Config struct {
 	// cTargets and verifies declared pkg.Select modules compile and export
 	// matching Breaking APIs across every declared target OS (E0213).
 	AllTargets bool
+	// CheckInstances bypasses walk markers and validates concrete MIR and instance hashes.
+	CheckInstances bool
 	// CacheVerify is MK_CACHE_VERIFY=1: every cache hit is also recomputed
 	// and compared byte for byte with the stored entry; a difference is
 	// E0000 where "cache verify". normalize sets it from the environment
@@ -174,7 +177,8 @@ type Config struct {
 	FramePointers bool
 	// Cover builds with a counter per basic block (codegen's Config.Cover,
 	// cover.go); mk test --cover sets it.
-	Cover bool
+	Cover            bool
+	scheduleCoverage bool
 	// LTOOff disables ThinLTO on optimized profiles (--release, --profile size,
 	// --profile checked): packs compile straight to native objects at -O3/-Oz
 	// (-emit-obj) and link without LTO or thinLink.

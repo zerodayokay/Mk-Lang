@@ -105,6 +105,8 @@ mk check
 mk check --all-targets
 ```
 
+`--instances` forces a complete instance walk and hashes concrete bodies even for modules with a clean walk marker. It validates instantiations reachable from the checked roots without linking an executable. `mk query cache --json` shows which module interfaces the checker reused and its lookup reasons.
+
 `--all-targets` also translates C imports and checks `pkg.Select` modules across every declared target, reporting any failing target or exported API mismatch (E0213).
 
 ### `mk test`
@@ -129,8 +131,9 @@ PASS src "words"
 | `--lto on\|off` | Control ThinLTO in optimized test builds (default `on`) |
 | `--prop` | Run the property tester over the contracts instead of the tests ([section 7](#7-contracts-and-the-property-tester)) |
 | `--sim seed` | Give every test this seed as `MK_SIM_SEED`, for a test that builds a simulated world from it, and seed the property tester ([section 9](#9-simulation-record-and-replay)) |
+| `--strict` | Fail a test run that selects zero tests |
 | `--explore-schedules n` | Run each selected test on up to `n` schedules and reduce the first reproducible failure ([section 9](#9-simulation-record-and-replay)) |
-| `--explore-depth d` | Branch at the first `d` contested decisions of each simulated world, from 1 to 64, default 8 |
+| `--explore-depth d` | Branch at the first `d` contested decisions of each simulated world, from 1 to 64, default 8. Given alone, this sets a budget of 10,000 schedules |
 | `--replay-schedule picks` | Run once with comma-separated choices such as `0,0,1` |
 | `--cover`, `--cover-out file` | Print line coverage per file, and write it as lcov. With `--cover-out`, workspace members run serially because they share the file |
 | `--fuzz name`, `--fuzztime d` | Run the fuzz target of the named test ([section 10](#10-debugging-coverage-fuzzing-and-profiling)) |
@@ -508,6 +511,8 @@ When the package checks clean, a last round drops the empty `()` argument of eac
 | `why-live F line` | Which holder keeps a loan live, and the path to it |
 | `flows F` | Automatic, declared or privately inferred sources, stores and ended loans |
 | `publish F` | Preview the proposed exported signature, including field sources when available |
+| `facts F` | A versioned function contract, effect witnesses, allocator paths and error propagation |
+| `cache` | Module interface decisions and dependency miss reasons |
 | `effects F` | Transitive effects and witnesses. Pass `--require nosuspend,noalloc` to check a policy |
 | `validity F source invalidator` | Find uses of stale values in a function. Pass `--strict` to fail the command on findings or unresolved calls |
 | `comptime-cost` | Evaluator work in package modules, ordered by steps. JSON includes inputs |
@@ -669,7 +674,9 @@ The listing covers the modules of one target, the host's or `--target`'s.
 
 ### 5.4 Borrow and effect queries
 
-Use `mk query publish Split` before exporting a private function. For a function returning two references the proposal might contain `from (first: a, second: b)`. A wider alternative, `from a, b`, permits either field to hold either loan. It can prevent a caller from writing `b` while using only `first`. Review the proposed API against callers. A private summary can contain facts that the public syntax cannot express. The preview reports those limits.
+`mk query facts F --json` joins the checked contract with the paths behind it. `facts` includes borrow edges, effect guarantees, temporal events, declared errors and generic bounds. `evidence` lists allocator paths and possible error constructors on propagating paths. A handled call stops automatic propagation. An indirect target, a forwarded error value or generic substitution can require the full declared set. Review `unresolved` before narrowing a signature.
+
+Use `mk query publish Split` before exporting a private function. For a function returning two references the proposal might contain `from (first: a, second: b)`. A wider alternative, `from a, b`, permits either field to hold either loan. It can prevent a caller from writing `b` while using only `first`. Review the proposed API against callers. A private summary can contain facts that the public syntax cannot express. The preview reports those limits. The editor checks each precise or wider export against the current root and its open buffers. A disabled edit counts distinct bodies with diagnostics and gives the first failing location. Other packages require separate checks.
 
 `sig`, `sig --member`, `flows` and `publish` include a versioned `flow` object for functions in JSON. An edge gives its source and destination, including field names. A `result` edge covers the result as a whole. Named result fields refine that union. `behind` indicates borrowed contents. Private inference also records exclusive origins. `ends` names the parameters whose loans end on success. Private inference never changes the signature used for public API comparison.
 
@@ -688,7 +695,9 @@ The command returns 1 if any required effect is possible or unknown, or checking
 - `nopanic` checks explicit panics and potential implicit traps including arithmetic and indexing checks before optimization.
 - `nocallback` checks indirect calls through function values or interface dispatch. A direct function call is analyzed through its body.
 
-These checks describe the operations modeled by Mk. An unavailable body, assembly, an indirect target or a truncated walk leaves unproved effects unknown. Generic bodies may contain branches a particular instantiation removes. The checks give no bound on execution time and are independent of function type compatibility.
+- `nocollect` checks calls to project functions marked `collects` independently of native allocation.
+
+These checks describe the operations modeled by Mk. An unavailable body, assembly, an indirect target or a truncated walk leaves unproved effects unknown. Generic bodies may contain branches a particular instantiation removes. A [declared guarantee](reference.md#effect-guarantees) also constrains callback type compatibility. The checks give no bound on execution time.
 
 ### 5.5 Values across invalidating calls
 
@@ -701,26 +710,34 @@ mk query validity Scan Borrow,Resolve Compact,Reset --strict --json
 
 In `saved := Borrow(&heap).slot` followed by `Compact(mut heap)` and a read of `saved`, the report identifies the source, invalidation and read sites. Fetching a new value replaces the old one. The query follows local copies, computations, first-level fields, branches and loop backedges. It treats any call that reaches an invalidator by direct calls as potentially invalidating, including on error. A function in both lists invalidates old values before refreshing its result.
 
-Choose one validity domain per query. The analysis merges heap identities, deeper projections and argument origins passed through ordinary call results. It covers the named function's local values. External memory, concurrent writes, values already stale on entry and arbitrary aliases are outside its model. Source calls hidden in helper bodies and unresolved call paths are reported separately. Mark a helper as a source only if its result is current on success. A clean result is relative to these choices.
+For enforced clauses on particular reference owners see [values tied to an event](reference.md#values-tied-to-an-event). Choose one validity domain per query. The analysis merges heap identities, deeper projections and argument origins passed through ordinary call results. It covers the named function's local values. External memory, concurrent writes, values already stale on entry and arbitrary aliases are outside its model. Source calls hidden in helper bodies and unresolved call paths are reported separately. Mark a helper as a source only if its result is current on success. A clean result is relative to these choices.
 
 ### 5.6 Generated code and native instances
 
-`mk expand` displays virtual generated files without writing them. `mk explain-gen` is the command form of `mk query generated-by`. Pass either a generator or a generated declaration. The following commands work from this checkout.
+`mk expand` displays virtual generated files without writing them. Supply a module path or its last segment to limit the output. `mk explain-gen` is the command form of `mk query generated-by`. Pass either a generator or a generated declaration. The following commands work from this checkout.
 
 ```sh
-mk expand --root tests/programs/logdemo.mk
+mk expand main --root tests/programs/logdemo.mk
 mk explain-gen Flags.Parse --root tests/programs/logdemo.mk
-mk explain-gen cli.Args --root tests/programs/logdemo.mk
+mk explain-gen cli.Args --release --root tests/programs/logdemo.mk
 mk query comptime-cost --json --root tests/programs/logdemo.mk
 ```
 
 The cost report measures evaluator requests in a check that keeps package syntax. Steps count evaluator work, fuel is the request's budget, and inputs list the recorded reads. The report covers constants and generator runs. Summing steps does not give elapsed build time.
 
+`mk explain-gen` reports matched functions and other declarations. Each contributing invocation contributes its entire step count once, including when a single generated item was selected. Use `--json` to see its inputs. MIR size counts the bytes of the compiler's printed representation. With `--release`, the command builds the program and sums the sizes of distinct matching object symbols per binary. Inlined or unreachable functions can contribute zero bytes. These measurements exclude the effects of linking and LTO.
+
 `mk query instances F` builds into a temporary directory and lists reachable specializations and shared bodies. `mk inspect F --release` and `mk inspect-dispatch F --release` also show direct and indirect MIR calls, the code generator's tail-dispatch decision and disassembled object bodies. All accept `--root` and `--json`. Use a qualified function name to narrow the selection. An unreachable function has no instance and the command returns 1.
+
+Use `mk inspect "*" --release --json` for a whole-program inventory. `generated_by` links an instance to its generator. `mir_ops` counts statements and terminators. `capture_environments` counts hidden closure environments, and `mir_allocators` lists direct allocator sites before optimization. The profile and target CPU describe this build. With `--release`, pass `--pgo file` to select profile data or `--pgo off` to disable it. Each instance reports the profile decision, entry count and number of profiled sites. An optimization record identifies LLVM inlining, vectorization, stack size and register allocation decisions. Only a successful `loop-vectorize` remark establishes vectorization. Missing remarks leave that decision unknown. When tail dispatch exceeds the x86 register budget, the report gives the first excess parameter and its source location when available.
+
+In an editor, go to definition on a generated token to find its quote and emitter. Find references on an input or quote to find consumers. Member links use unique reflected names within the run. Ambiguous spellings retain the quote. E0905 carries the corresponding locations when available.
 
 Inspection disables LTO. It uses `llvm-objdump` beside the selected Clang when available. Counts refer to decoded instructions before relocation and linking, excluding trailing alignment nops. Indirect jumps are reported separately from indirect calls because a tail dispatch can be a jump. The SHA-256 digest compares those instruction bytes. Identical bytes alone cannot establish identical behavior or speed. The x86 vector-register count includes scalar operations on those registers. A function that disappears during optimization may have no separate symbol. The report states when disassembly is unavailable.
 
 ## 6. API diff
+
+`mk apidiff old new --consumer app` checks a clean local consumer of the old path dependency against both versions without rewriting its manifest. With `--std` it substitutes the two std trees. The candidate's diagnostics identify affected callers, exhaustive matches and task transfers. `--json` includes the diagnostic report in `consumer`. The consumer must already check against the baseline, including locked dependencies. Vendored dependencies are outside the local path substitution.
 
 `mk apidiff A B` compares the exported signatures, flows, error sets, const values and layouts of two versions of a package, so that no public fact changes unnoticed.
 
@@ -765,9 +782,38 @@ mk test --run winner --sim 1 --explore-schedules 32 --explore-depth 6
 mk test --run winner --sim 1 --replay-schedule 0,0,1 --explore-depth 6
 ```
 
-Each run starts a fresh test process. A decision counts only when at least two simulated tasks can run. Choice zero keeps the seeded priority winner. Positive choices select the other ready tasks in registry order. Beyond the depth limit the seeded scheduler continues. Multiple worlds in one test share the same choice vector, each starting at index zero. Exploration walks these vectors depth first and stops at the first failure, budget limit or end of the bounded tree. The report counts simulated worlds and contested choices, so a test that ignores simulation is visible.
+Each run starts a fresh test process. A decision counts only when at least two simulated tasks can run. Choice zero keeps the seeded priority winner. Positive choices select the other ready tasks in registry order. Beyond the depth limit the seeded scheduler continues. Multiple worlds in one test share the same choice vector, each starting at index zero. Exploration walks these vectors depth first and stops at the first failure, budget limit or end of the bounded tree. The report counts simulated worlds and contested choices, so a test that ignores simulation is visible. Each freed world also reports its counted I/O operations, task registrations, injected faults, crashes and restarts. An early exit can leave a world unreported.
 
-For a failure with output, the runner tries replacing each nonzero choice with zero, keeping a change only when the result, exit status and output match. These additional attempts are recorded separately as `reduction_runs`. The reduced vector need not be the shortest one. The runner leaves native I/O and native task scheduling unchanged. Keep external side effects isolated as each run repeats the test. Exploration and replay cannot be combined with property testing, coverage or fuzzing.
+On Windows and Linux the runner also instruments entries to `std.task` native I/O operations and direct calls to bodyless extern functions from outside std. The numbers include all participating test processes in the exploration, excluding reduction attempts. Check `instrumented_runs` against `runs` in JSON. Missing counts on early exit or an unsupported target leave those runs unmeasured. Native entries include helper calls and can include work on behalf of a simulator. A zero count cannot rule out inline assembly, an indirect foreign call or work inside a foreign library.
+
+For a failure with output, the runner tries replacing each nonzero choice with zero, keeping a change only when the result, exit status and output match. For one world it also tries suppressing each of the first 64 eligible faults or crashes. A replay suffix such as `/5` is a hexadecimal omission mask, here skipping injections zero and two. These additional attempts are recorded separately as `reduction_runs`. The reduced vector need not be the shortest one. The runner leaves native I/O and native task scheduling unchanged. Keep external side effects isolated as each run repeats the test. Exploration and replay cannot be combined with property testing, coverage or fuzzing.
+
+### Inspecting a recording
+
+```sh
+mk trace run.vxsim
+mk trace run.vxsim --links app.json --why js:0:9 --json
+mk trace first.vxsim --compare second.vxsim
+mk trace run.vxsim --links app.json --orders 100
+```
+
+`mk trace` accepts concurrent `std.sim` v2 logs, VXSM v1 envelopes and version 1 JSON event graphs. It verifies the envelope checksum, reports build identities, lists Mk operations in completion order and shows guest events and the optional debugger entry location. `--compare` reports the first difference. `--why` retains an event and all its recorded causes. The JSON result is an inspectable subgraph. Replaying a program still requires its original recording.
+
+Application instrumentation supplies guest-to-host links explicitly. For example, this file connects a deadline to a promise. The recorder supplies Mk parent edges. A matching numeric ID or completion order alone cannot identify causality across engines.
+
+```json
+{
+  "version": 1,
+  "events": [
+    {"id":"deadline","kind":"canceled","source":"request.mk:40","mode":"simulated","parents":["mk:3"]}
+  ],
+  "links": [{"from":"deadline","to":"js:0:9"}]
+}
+```
+
+Events may carry a source location and a participation mode such as `native` or `foreign`. A recorder operation is labeled `recorded` because its underlying implementation can be real or simulated. Missing observations remain unknown. A cycle, duplicate identity or dangling link is an error.
+
+`--orders n` enumerates up to 10,000 representative orders of a graph with up to 64 events. Use `--why` first to focus on a smaller graph. Add a `resources` map to the links file, for example `"resources":{"mk:1":["channel-a"],"mk:2":["channel-b"]}`. The analysis trusts each list to include **every** resource the operation touches. It merges permutations only for events on different known tasks with disjoint, nonempty lists, preserving recorded dependencies. Use explicit parent edges for required program order. This analysis explores the recorded graph. Live `mk test` exploration still runs each selected schedule in a fresh process.
 
 `Io` is a value, so a program that takes an `Io` can run against a simulated one. [std.sim](std/sim.md) simulates a seeded world, and records and replays a real run's `Io` calls.
 

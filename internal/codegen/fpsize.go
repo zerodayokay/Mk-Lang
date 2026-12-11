@@ -43,6 +43,9 @@ func fpSizeFacts(cfg Config, h *source.Hasher) {
 	if cfg.Size {
 		h.String("minsize")
 	}
+	if cfg.ScheduleCoverage {
+		h.String("schedule-coverage.v1")
+	}
 	if cfg.Cover {
 		h.String("cover.v2") // cover.go's counters and live CoverCmp
 	}

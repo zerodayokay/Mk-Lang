@@ -455,13 +455,16 @@ func typesKey(ifKey source.Hash) source.Hash {
 func (fc *frontCache) lookup(w *world, m *modNode) bool {
 	p, ok := fc.prefix(m)
 	m.prefix, m.prefixOK = p, ok
+	m.cacheReason = "no stable input key"
 	if !ok {
 		return false
 	}
+	m.cacheReason = "no manifest for these inputs"
 	raw, ok, _ := fc.st.Get(cache.KindManifest, p)
 	if !ok {
 		return false
 	}
+	m.cacheReason = "invalid manifest"
 	man, err := iface.DecodeManifest(raw)
 	if err != nil {
 		return false
@@ -492,6 +495,7 @@ func (fc *frontCache) lookup(w *world, m *modNode) bool {
 		}
 		h = iface.NewHasher(w.tab, w.tab.Consts(), body)
 	}
+	m.cacheReason = "no candidates"
 	for _, c := range man.Candidates {
 		if w.sem5 != nil && slices.ContainsFunc(c.Reads, func(r types.Read) bool { return r.Kind == types.ReadLayout && r.Name != "" }) {
 			if b, ok, _ := fc.st.Get(cache.KindIface, typesKey(c.Entry)); ok {
@@ -507,13 +511,20 @@ func (fc *frontCache) lookup(w *world, m *modNode) bool {
 			fmt.Fprintf(os.Stderr, "front %s: valid %v failed %v %s %q ice %v\n", m.path, valid, failed.Kind, failed.Key, failed.Name, ie)
 		}
 		if ie != nil || !valid {
+			m.cacheReason = "dependency changed: " + failed.Kind.String() + " " + failed.Key.String() + " " + failed.Name
+			if ie != nil {
+				m.cacheReason = "dependency validation failed"
+			}
 			continue
 		}
 		if fc.verify {
+			m.cacheReason = "verification requested"
 			fc.fetchForVerify(m, c.Entry)
 			return false
 		}
+		m.cacheReason = "interface or body payload unavailable"
 		if fc.load(w, m, c.Entry) {
+			m.cacheReason = "inputs and dependency reads match"
 			m.ifKey, m.ifKeyOK = c.Entry, true
 			fc.noteExtReads(m, c.Reads)
 			return true

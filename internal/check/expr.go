@@ -781,6 +781,10 @@ func (u *unit) name(e ast.Expr, want types.TypeID) types.TypeID {
 			u.x.rec.signature(it.Key)
 			u.checkSealedFunc(e.Span(), it)
 			u.genUse(e, &d.Sig, "fn value")
+			if len(d.Sig.Validity) > 0 {
+				u.err(diag.E0611, e.Span(), "a function value would erase validity clauses, call this function directly")
+				return types.Poison
+			}
 			u.cpuUse(e, &d.Sig, true) // cpu-value
 			u.rawNeedsSSE(e, it.ID)   // E1106
 			u.nakedValue(e, d)        // naked-value
@@ -858,7 +862,7 @@ func (u *unit) fnTypeOf(s *types.Signature) types.TypeID {
 	for i, p := range s.Params {
 		ps[i] = types.FnParam{Type: p.Type, Into: p.Into, IntoTargets: cloneIntoTargets(p.IntoTargets)}
 	}
-	return u.tab.Fn(types.FnType{Params: ps, Result: s.Result, Errors: s.Errors, Sources: s.Flows.Sources, Fields: s.Flows.Fields, Stores: s.Flows.Stores, Ends: s.Flows.Ends})
+	return u.tab.Fn(types.FnType{Effects: s.Effects & types.Promises, Params: ps, Result: s.Result, Errors: s.Errors, Sources: s.Flows.Sources, Fields: s.Flows.Fields, Stores: s.Flows.Stores, Ends: s.Flows.Ends})
 }
 
 // isUntyped reports whether e is a numeric literal whose type comes from

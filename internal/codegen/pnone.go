@@ -31,6 +31,7 @@
 package codegen
 
 import (
+	"fmt"
 	"strings"
 
 	"mk/internal/abi"
@@ -240,7 +241,7 @@ func pnonePackFacts(ag *packGen, p int, h *source.Hasher) {
 // to tailbody.go) and, on x86_64, uses at most pnoneX64MaxGPRegs GP argument
 // register slots (10, or 11 on Windows).
 func (g *packGen) pnoneFuncEligible(fi int) bool {
-	return g.pnoneRejection(fi) == ""
+	return g.pnoneRejection(fi, false) == ""
 }
 
 // TailDispatch reports the same decision used by the pack emitter. A
@@ -253,13 +254,13 @@ func TailDispatch(u *Unit, fi int, env Env, cfg Config) string {
 	if g.pnoneBody(fi) {
 		return "preserve_nonecc body selected"
 	}
-	if reason := g.pnoneRejection(fi); reason != "" {
+	if reason := g.pnoneRejection(fi, true); reason != "" {
 		return reason
 	}
 	return "outside a closed eligible tail cycle or dispatch table"
 }
 
-func (g *packGen) pnoneRejection(fi int) string {
+func (g *packGen) pnoneRejection(fi int, explain bool) string {
 	if fi < 0 || fi >= len(g.u.Funcs) {
 		return "no concrete instance"
 	}
@@ -282,15 +283,48 @@ func (g *packGen) pnoneRejection(fi int) string {
 	}
 	params, result := g.fnSignatureTypes(f)
 	as := abi.LowerTail(g.tt, g.env.Layout, g.cfg.Target, params, result)
-	for _, sl := range as.Params {
+	parameter := func(i int) string {
+		name := fmt.Sprintf("#%d", i+1)
+		if d, ok := it.Decl.(*types.FuncDecl); ok && i < len(d.Sig.Params) {
+			name = g.tt.Interner().Str(d.Sig.Params[i].Name)
+		}
+		if i < len(params) {
+			name += ": " + g.tt.TypeString(params[i], nil)
+		}
+		if d, ok := it.Decl.(*types.FuncDecl); ok && i < len(d.Sig.Params) {
+			sp := d.Sig.Params[i].Span
+			if sp.File.IsValid() {
+				where := g.env.LineCol(sp.StartPos())
+				if where.IsValid() {
+					name += fmt.Sprintf(" (%s:%d:%d)", g.env.Path(sp.File), where.Line, where.Col)
+				}
+			}
+		}
+		return name
+	}
+	for i, sl := range as.Params {
 		if sl.Kind == abi.Indirect && sl.Byval {
-			return "byval parameter"
+			if !explain {
+				return "byval parameter"
+			}
+			return "byval parameter " + parameter(i)
 		}
 	}
 	// rax (Win64's __chkstk size, System V's indirect musttail target) and,
 	// off Windows, r11 (the inline stack probe's scratch) never carry an
 	// argument: see pnoneX64MaxGPRegs.
 	if g.cfg.Target.Arch == types.ArchX64 && pnoneX64SysVGPRegs(as) > pnoneX64MaxGPRegs(g.cfg.Target.OS) {
+		if !explain {
+			return "too many general-purpose argument registers"
+		}
+		limit := pnoneX64MaxGPRegs(g.cfg.Target.OS)
+		for i := range as.Params {
+			prefix := as
+			prefix.Params = as.Params[:i+1]
+			if pnoneX64SysVGPRegs(prefix) > limit {
+				return fmt.Sprintf("too many general-purpose argument registers (%d > %d), first excess at %s", pnoneX64SysVGPRegs(as), limit, parameter(i))
+			}
+		}
 		return "too many general-purpose argument registers"
 	}
 	return ""

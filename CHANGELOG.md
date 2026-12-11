@@ -4,6 +4,11 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+- Added checked `nosuspend`, `noalloc`, `noblock`, `nopanic`, `nocallback` and `nocollect` guarantees on declarations and callback types. `collects` names a collection boundary. `valid_until` and `invalidates` relate copied results to events on a parameter. See [function contracts](doc/reference.md#effect-guarantees).
+- Added `mk query facts`, `mk query cache`, `mk check --instances` and `mk test --strict`. Generated code retains links to its quotes. Native inspection includes LLVM optimization records and profile decisions. `mk explain-gen --release` measures the generated object code.
+- Added `mk trace` for concurrent recordings, guest events and causal links. Schedule exploration reports simulated operations, native I/O, direct extern calls, injected faults, crashes, restarts and tasks. The runner can reduce fault lists. `mk trace --orders` enumerates representative orders with explicit resource annotations.
+- Added `std.mem.DomainPool` and `DomainHandle` for typed identities and `Outcome` for transferring a delayed `Completion` once.
+
 - Added structured borrow facts, `mk query publish` and a checked **Make public** editor action. Signatures, flow queries and `mk apidiff` now retain multiple `into` destinations and field paths.
 - Added `mk query effects` with optional requirements and `mk query validity` for local values across project-defined invalidating calls. Stack reports now show the path to the first unresolved call.
 - Added `mk expand`, `mk explain-gen`, `mk query comptime-cost`, `mk query instances`, `mk inspect` and `mk inspect-dispatch` for examining generated declarations, evaluator work and native code.

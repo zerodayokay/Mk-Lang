@@ -30,9 +30,10 @@ type printItem struct {
 
 // printer accumulates the generated file.
 type printer struct {
-	b       strings.Builder
-	origins []TokenOrigin
-	items   []ItemOrigin
+	b          strings.Builder
+	origins    []TokenOrigin
+	provenance []Provenance
+	items      []ItemOrigin
 }
 
 // contStart reports whether a line starting with t continues a signature:
@@ -43,7 +44,7 @@ func contStart(t tok) bool {
 	case ast.TokStar, ast.TokRequires, ast.TokEnsures, ast.TokLBrace:
 		return true
 	case ast.TokIdent:
-		return t.text == "from" || t.text == "ends"
+		return t.text == "from" || t.text == "ends" || t.text == "valid_until" || t.text == "invalidates"
 	}
 	return false
 }
@@ -244,8 +245,17 @@ func (p *printer) tokens(ts []tok) uint32 {
 			if t.kind == ast.TokIdent && t.origin != 0 {
 				p.origins = append(p.origins, TokenOrigin{Offset: uint32(p.b.Len()), Kind: t.origin, Module: t.module, Item: t.item})
 			}
+			start := uint32(p.b.Len())
 			p.b.WriteString(t.spell())
 			end = uint32(p.b.Len())
+			if t.src != nil && t.src.quote.File != 0 {
+				n := len(p.provenance)
+				if n > 0 && p.provenance[n-1].Quote == t.src.quote && p.provenance[n-1].Input == t.src.input {
+					p.provenance[n-1].End = end
+				} else {
+					p.provenance = append(p.provenance, Provenance{Start: start, End: end, Quote: t.src.quote, Input: t.src.input})
+				}
+			}
 			// prevClosed: prev was the ']' of a type prefix, so what
 			// follows is that prefix's element type: a '[' there opens
 			// another prefix ([][]T) and a prefix operator is a prefix

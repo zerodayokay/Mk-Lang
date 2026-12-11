@@ -17,17 +17,22 @@ func init() {
 			var cf compileFlags
 			fs := newFlagSet(name, stderr, &cf)
 			root := fs.String("root", "", "package directory or source file")
+			pgo := fs.String("pgo", "", "release profile data file or off")
 			release := fs.Bool("release", false, "use the optimized profile with LTO off")
 			subject, _, err := parseArgs(fs, args, false)
 			if err != nil {
 				return usageErr(stderr, fs, err)
 			}
-			return inspectWithFlags(name, []string{subject}, cf, *root, *release, out, stderr)
+			return inspectWithProfile(name, []string{subject}, cf, *root, *release, *pgo, out, stderr)
 		}})
 	}
 }
 
 func inspectWithFlags(name string, args []string, cf compileFlags, root string, release bool, out, stderr io.Writer) int {
+	return inspectWithProfile(name, args, cf, root, release, "", out, stderr)
+}
+
+func inspectWithProfile(name string, args []string, cf compileFlags, root string, release bool, pgo string, out, stderr io.Writer) int {
 	if len(args) != 1 || args[0] == "" {
 		fmt.Fprintln(stderr, "mk", name, "requires a function name")
 		return 2
@@ -38,6 +43,18 @@ func inspectWithFlags(name string, args []string, cf compileFlags, root string, 
 	}
 	if release {
 		cfg.Profile = driver.ProfileRelease
+	}
+	if pgo != "" {
+		if !release {
+			fmt.Fprintln(stderr, "--pgo requires --release")
+			return 2
+		}
+		if pgo == "off" {
+			cfg.PGO = driver.PGOOff
+		} else {
+			cfg.PGO = driver.PGOUse
+			cfg.PGOFile = pgo
+		}
 	}
 	report, res, err := driver.Inspect(cfg, args[0], name != "instances")
 	if err != nil {
@@ -53,10 +70,29 @@ func inspectWithFlags(name string, args []string, cf compileFlags, root string, 
 			return 2
 		}
 	} else {
-		fmt.Fprintf(out, "%s optimized=%t LTO=off, %d instances\n", report.Target, report.Optimized, len(report.Instances))
+		fmt.Fprintf(out, "%s profile=%s cpu=%s optimized=%t LTO=off, %d instances\n", report.Target, report.Profile, report.CPU, report.Optimized, len(report.Instances))
+		if report.ProfileData != "" {
+			fmt.Fprintln(out, "profile data", report.ProfileData)
+		}
 		for _, instance := range report.Instances {
 			fmt.Fprintf(out, "%s %s %s\n", instance.Bin, instance.Name, instance.Symbol)
+			if instance.Source != "" {
+				fmt.Fprintln(out, "  source", instance.Source)
+			}
+			if instance.PGO != "off" {
+				fmt.Fprintf(out, "  PGO %s, entry count %d, profiled sites %d\n", instance.PGO, instance.EntryCount, instance.ProfiledSites)
+			}
 			fmt.Fprintf(out, "  MIR calls: %d direct, %d indirect\n", instance.StaticCalls, instance.DynamicCalls)
+			fmt.Fprintf(out, "  MIR: %d ops, %d generic arguments, %d const arguments, %d capture environments, %d tail calls, %d direct allocator calls\n", instance.MIROps, instance.GenericArgs, instance.ConstantArgs, instance.Captures, instance.TailCalls, len(instance.Allocators))
+			for _, site := range instance.Allocators {
+				fmt.Fprintln(out, "   ", site)
+			}
+			if instance.GeneratedBy != "" {
+				fmt.Fprintln(out, "  generator:", instance.GeneratedBy)
+			}
+			for _, remark := range instance.Remarks {
+				fmt.Fprintln(out, " ", remark.Kind, remark.Pass, remark.Name, remark.Message)
+			}
 			if instance.Dispatch != "" {
 				fmt.Fprintln(out, "  tail dispatch:", instance.Dispatch)
 			}

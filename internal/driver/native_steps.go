@@ -201,6 +201,7 @@ func compileOpts(prof types.Profile, i, n int) (toolchain.OptLevel, bool) {
 // the triple and CPU of cfg and the profile's -O level and -flto.
 func (w *world) packJob(cfg codegen.Config, in, out string, i, n int) toolchain.CompileJob {
 	job := toolchain.CompileJob{Triple: cfg.Triple, Input: in, Output: out, CPU: cfg.CPU}
+	job.Remarks = w.cfg.inspect != nil && w.cfg.inspect.machine && i < n
 	job.Opt, job.LTO = compileOpts(w.cfg.Profile, i, n)
 	job.Opt, job.LTO = w.profileCompile(job.Opt, job.LTO) // profile.go: --profile size
 	if w.nativeObjects {

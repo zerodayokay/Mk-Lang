@@ -39,6 +39,7 @@ import (
 type TestOptions struct {
 	schedules, depth int
 	replay           []int
+	skipFaults       uint64
 	// Run selects the tests whose names contain it ("" selects every one).
 	Run string
 	// ExactStd limits Config.StdTests to the named std module alone, excluding
@@ -112,6 +113,7 @@ type TestCase struct {
 	// coverAcked is whether the child answered the driver's request for
 	// its counts before a timeout kill (cover.go's coverAsk).
 	coverAcked bool
+	observed   *scheduleCounts
 	// Bench is a benchmark's statistics under mk bench (bench.go).
 	Bench *BenchResult `json:"bench,omitempty"`
 	// Note is a line the text report prints under the test whatever its
@@ -306,7 +308,8 @@ func (s *Session) test(opt TestOptions, placement WorkspacePlacement) (Result, *
 	if opt.Prop {
 		return s.testProp(opt)
 	}
-	if opt.Cover || opt.Fuzz != "" {
+	s.cfg.scheduleCoverage = opt.schedules > 0 && (s.cfg.Target.OS == types.OSWindows || s.cfg.Target.OS == types.OSLinux)
+	if opt.Cover || opt.Fuzz != "" || s.cfg.scheduleCoverage {
 		s.cfg.Cover = true // cover.go: counters for the report or the loop's guidance
 	}
 	if s.cfg.Profile != types.Release {
@@ -363,13 +366,13 @@ func (s *Session) test(opt TestOptions, placement WorkspacePlacement) (Result, *
 		s.p.diags = append(s.p.diags, ds...)
 		return s.p.result(s.w, s.cfg.MaxDiags), nil, nil
 	}
-	if opt.Cover || opt.Fuzz != "" { // cover.go
+	if opt.Cover || opt.Fuzz != "" || s.cfg.scheduleCoverage { // cover.go
 		img, err := readCoverImage(exe)
 		if err != nil {
 			return r, nil, err
 		}
 		opt.cover = img
-		if opt.Cover && img != nil {
+		if (opt.Cover || s.cfg.scheduleCoverage) && img != nil {
 			if opt.coverDir, err = os.MkdirTemp("", "mk-cover-"); err != nil {
 				return r, nil, err
 			}
@@ -410,7 +413,7 @@ func (s *Session) test(opt TestOptions, placement WorkspacePlacement) (Result, *
 		}()
 	}
 	wg.Wait()
-	if opt.coverDir != "" { // cover.go: every child's counts, summed
+	if opt.Cover && opt.coverDir != "" { // cover.go: every child's counts, summed
 		sum := make([]uint64, opt.cover.size/8)
 		for i := range sel {
 			if err := addCounts(sum, filepath.Join(opt.coverDir, strconv.Itoa(i))); err != nil {

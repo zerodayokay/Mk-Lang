@@ -490,6 +490,7 @@ func (w *world) native(j nativeJob) (string, []*diag.Diagnostic) {
 	cfg := codegen.Config{Target: w.cfg.Target, Profile: w.cfg.Profile, CPU: cpu, DataLayout: facts.DataLayout,
 		Triple: facts.Triple, RootModule: j.mainMod, GeneralRegsOnly: j.gro, Debug: w.cfg.Debug, Display: w.display, Library: j.lib != nil, LibName: libNameOf(j),
 		TestNoOverflowChecks: w.cfg.TestHooks.NoOverflowChecks, TestNoBoundsChecks: w.cfg.TestHooks.NoBoundsChecks}
+	cfg.ScheduleCoverage = w.cfg.scheduleCoverage
 	cfg.FramePointers, cfg.Size, cfg.Cover = w.cfg.FramePointers, w.cfg.Size, w.cfg.Cover
 	cfg.TrapForm = trapForm(w.cfg, j.lib != nil, j.gro)
 	cfg.Lazy = w.lazyBinds().syms() // dl.Present's fold (lazylink.go)

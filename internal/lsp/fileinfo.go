@@ -128,13 +128,7 @@ func readFileStructure(text string, ct []token) fileStructure {
 func (p *fileStructure) word(k int) string { return word(p.text, p.ct, k) }
 
 func (p *fileStructure) continuesItem(k int) bool {
-	switch p.word(k) {
-	case "from", "ends", "*", "requires", "ensures", "{":
-		return true
-	case "cpu", "section":
-		return k+1 < len(p.ct) && p.ct[k+1].Kind == tString
-	}
-	return false
+	return continuesItem(p.text, p.ct, k)
 }
 
 func (p *fileStructure) readItem(a, b int) fileItem {
@@ -150,6 +144,7 @@ func (p *fileStructure) readItem(a, b int) fileItem {
 			if p.word(k) == "export" {
 				name++
 			}
+			name = skipEffects(p.text, p.ct, name)
 			if name >= end || !isIdent(p.ct, name) || (p.word(name+1) != "(" && p.word(name+1) != "[") {
 				continue
 			}

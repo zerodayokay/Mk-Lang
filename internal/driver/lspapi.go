@@ -652,23 +652,7 @@ func (s *Session) TypeAt(path string, off uint32) (string, bool) {
 	if m == nil || m.cmod == nil {
 		return "", false
 	}
-	units := map[types.ItemID]bool{}
-	for _, id := range s.unitsOf(m) {
-		units[id] = true
-	}
-	// The innermost unit whose declaring node holds off.
-	var best types.ItemID
-	var bestSpan source.Span
-	nodes := mm.nodesOf(m.info.Files[fi].File)
-	for _, ii := range m.info.Items {
-		if ii.File != fi || !units[ii.Item] || int(ii.Node) >= len(nodes) || nodes[ii.Node] == nil {
-			continue
-		}
-		sp := nodes[ii.Node].Span()
-		if sp.Start <= off && off <= sp.End && (best == types.NoItem || sp.End-sp.Start < bestSpan.End-bestSpan.Start) {
-			best, bestSpan = ii.Item, sp
-		}
-	}
+	best := s.unitAt(m, fi, off)
 	if best == types.NoItem {
 		return "", false
 	}
@@ -704,6 +688,33 @@ func (s *Session) TypeAt(path string, off uint32) (string, bool) {
 		return "", false
 	}
 	return s.w.tab.TypeString(t, b.Generics), true
+}
+
+// unitAt finds the innermost checked body enclosing a position. This works
+// even when a candidate edit makes its body fail the borrow check.
+func (s *Session) unitAt(m *modNode, fi int, off uint32) types.ItemID {
+	mm := s.memo()
+	if m == nil || m.cmod == nil || mm == nil {
+		return types.NoItem
+	}
+	units := map[types.ItemID]bool{}
+	for _, id := range s.unitsOf(m) {
+		units[id] = true
+	}
+	// The innermost unit whose declaring node holds off.
+	var best types.ItemID
+	var bestSpan source.Span
+	nodes := mm.nodesOf(m.info.Files[fi].File)
+	for _, ii := range m.info.Items {
+		if ii.File != fi || !units[ii.Item] || int(ii.Node) >= len(nodes) || nodes[ii.Node] == nil {
+			continue
+		}
+		sp := nodes[ii.Node].Span()
+		if sp.Start <= off && off <= sp.End && (best == types.NoItem || sp.End-sp.Start < bestSpan.End-bestSpan.Start) {
+			best, bestSpan = ii.Item, sp
+		}
+	}
+	return best
 }
 
 // moduleOfFile is the module whose resolution holds file id, and the
@@ -752,7 +763,7 @@ func (s *Session) QueryCheckedWith(q string, args []string, opts QueryCheckedOpt
 	if n < 0 {
 		return nil, usagef("unknown query %q", q)
 	}
-	if len(args) != n {
+	if len(args) != n && !(q == "expand" && len(args) == 1) {
 		return nil, usagef("query %s takes %d argument(s), got %d", q, n, len(args))
 	}
 	if s.memo() == nil {
@@ -808,6 +819,39 @@ func answerQueryWith(qx *queryIndex, q string, args []string, partial, suggestio
 	switch q {
 	case "expand", "comptime-cost", "generated-by":
 		return qx.comptimeAnswer(a)
+	case "cache":
+		// Keep the current package in the capped text answer even when
+		// there are dozens of std and workspace dependency modules.
+		mods := qx.s.allMods()
+		priority := make(map[*modNode]int)
+		for _, m := range qx.s.pkgMods() {
+			priority[m] = -1
+		}
+		for _, m := range mods {
+			if m.std {
+				priority[m] = 1
+			}
+		}
+		slices.SortStableFunc(mods, func(a, b *modNode) int { return priority[a] - priority[b] })
+		for _, m := range mods {
+			reason := m.cacheReason
+			if reason == "" {
+				switch {
+				case qx.s.cfg.NoCache:
+					reason = "cache disabled"
+				case qx.s.cfg.KeepSyntax:
+					reason = "syntax retained"
+				default:
+					reason = "lookup skipped"
+				}
+			}
+			decision := "checked"
+			if m.fromCache {
+				decision = "reused"
+			}
+			a.Cache = append(a.Cache, CacheFact{Version: 1, Module: qx.modPath(m.path), Decision: decision, Reason: reason})
+			lines = append(lines, qx.modPath(m.path)+" "+decision+" ("+reason+")")
+		}
 	case "modules":
 		lines = qx.modules()
 	case "uses":
@@ -863,7 +907,8 @@ func answerQueryWith(qx *queryIndex, q string, args []string, partial, suggestio
 		case "sig":
 			lines = qx.sig(e)
 			if sig := qx.funcSig(e.id); sig != nil {
-				a.Flow = qx.flowReport(e, sig)
+				a.Facts = qx.functionFacts(e, sig)
+				a.Flow = a.Facts.Flow
 			}
 		case "import":
 			lines = qx.importLine(e)
@@ -880,6 +925,8 @@ func answerQueryWith(qx *queryIndex, q string, args []string, partial, suggestio
 					lines = append(lines, "wider alternative: "+a.Flow.Wider)
 				}
 			}
+		case "facts":
+			lines = qx.factsAnswer(a, e)
 		case "effects":
 			a.Effects, lines = qx.effects(e)
 		case "validity":

@@ -70,8 +70,9 @@ type DocModule struct {
 
 // DocItem is one exported item.
 type DocItem struct {
-	Name string `json:"name"`
-	Kind string `json:"kind"`
+	Facts *FunctionFacts `json:"facts,omitempty"`
+	Name  string         `json:"name"`
+	Kind  string         `json:"kind"`
 	// Decl is the declaration as the source writes it: a function's head
 	// with its clauses, a type's head, a constant with its initializer.
 	Decl []string `json:"decl"`
@@ -173,6 +174,7 @@ func docItem(qx *queryIndex, hider *docHider, names *docNames, e qEntry, it *typ
 				item.Decl = append(item.Decl, "    "+w+c.Text)
 			}
 		}
+		item.Facts = qx.functionFacts(e, sig)
 		item.Flows = docFlows(qx, sig)
 		if len(qx.w.tab.Members(sig.Errors)) > 0 {
 			item.Errors = docErrorMembers(qx, sig, e.mod)

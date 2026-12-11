@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"mk/internal/mir"
+	"mk/internal/source"
 	"mk/internal/types"
 )
 
@@ -20,6 +21,7 @@ type ValidityReport struct {
 	Unresolved  []string   `json:"unresolved,omitempty"`
 }
 type StaleUse struct {
+	span        source.Span
 	Holder      string `json:"holder"`
 	Origin      string `json:"origin"`
 	Invalidated string `json:"invalidated"`
@@ -27,12 +29,17 @@ type StaleUse struct {
 }
 
 // Keep one concrete witness for each non-empty bit, independent of iteration count.
-type validityValue struct{ fresh, stale, at string }
+type validityValue struct {
+	fresh, stale, at string
+	owner            mir.LocalID
+}
 
 func (v *validityValue) join(o validityValue) bool {
 	before := *v
 	if v.fresh == "" {
-		v.fresh = o.fresh
+		v.fresh, v.owner = o.fresh, o.owner
+	} else if o.fresh != "" && v.owner != o.owner {
+		v.owner = mir.NoLocal
 	}
 	if v.stale == "" {
 		v.stale, v.at = o.stale, o.at
@@ -74,7 +81,13 @@ func (s validityState) load(k validityKey) validityValue {
 			continue
 		}
 		if x.fresh != "" && (v.fresh == "" || x.fresh < v.fresh) {
+			if v.fresh == "" {
+				v.owner = x.owner
+			}
 			v.fresh = x.fresh
+		}
+		if x.fresh != "" && v.owner != x.owner {
+			v.owner = mir.NoLocal
 		}
 		if x.stale != "" && (v.stale == "" || x.stale < v.stale || x.stale == v.stale && x.at < v.at) {
 			v.stale, v.at = x.stale, x.at
@@ -121,7 +134,21 @@ func (qx *queryIndex) validity(e qEntry, source, invalidator string) (*ValidityR
 	if b == nil || len(b.Blocks) == 0 {
 		return nil, []string{"no checked body for " + e.name}
 	}
-	report := &ValidityReport{Version: 1, Source: source, Invalidator: invalidator, Stale: []StaleUse{}}
+	policy := &validityPolicy{sources: map[types.ItemID]types.ParamIndex{}, events: map[types.ItemID]types.ParamIndex{}}
+	for id := range sources {
+		policy.sources[id] = 0
+	}
+	for id := range invalidators {
+		policy.events[id] = 0
+	}
+	return qx.checkValidity(e, b, policy, source, invalidator)
+}
+
+func (qx *queryIndex) checkValidity(e qEntry, b *mir.Body, policy *validityPolicy, src, inv string) (*ValidityReport, []string) {
+	report := &ValidityReport{Version: 1, Source: src, Invalidator: inv, Stale: []StaleUse{}}
+	sources, invalidators := policy.sources, policy.events
+	owners := qx.eventOwners(b)
+
 	var lines []string
 	seen := map[StaleUse]bool{}
 	// Several compiler temporaries can feed one source-level read. Keep
@@ -148,10 +175,10 @@ func (qx *queryIndex) validity(e qEntry, source, invalidator string) (*ValidityR
 		r, _ := qx.walk(id, nil)
 		c := summary{unknown: r.cut || len(r.indirect) > 0}
 		for _, fn := range r.order {
-			if invalidators[fn] {
+			if _, ok := invalidators[fn]; ok {
 				c.invalidates = true
 			}
-			if sources[fn] || qx.bodyOf(fn) == nil {
+			if _, ok := sources[fn]; ok || qx.bodyOf(fn) == nil {
 				c.unknown = true
 			}
 		}
@@ -186,6 +213,7 @@ func (qx *queryIndex) validity(e qEntry, source, invalidator string) (*ValidityR
 		bl := &b.Blocks[id]
 		s := maps.Clone(inputs[id])
 		var at string
+		var span mir.SpanID
 		read := func(k validityKey) validityValue {
 			l := k.local
 			v := s.load(k)
@@ -198,7 +226,10 @@ func (qx *queryIndex) validity(e qEntry, source, invalidator string) (*ValidityR
 					field, _ := qx.fieldAt(b.Locals[l].Type, k.field-1)
 					name += "." + field
 				}
-				use := StaleUse{name, v.stale, v.at, at}
+				use := StaleUse{Holder: name, Origin: v.stale, Invalidated: v.at, Read: at}
+				if int(span) < len(b.Spans) {
+					use.span = b.Spans[span]
+				}
 				if !seen[use] {
 					seen[use] = true
 					if b.Locals[l].Kind == mir.LocalTemp || b.Locals[l].Kind == mir.LocalReturn {
@@ -212,14 +243,20 @@ func (qx *queryIndex) validity(e qEntry, source, invalidator string) (*ValidityR
 			}
 			return v
 		}
-		indices := func(p mir.Place) {
+		indices := func(p mir.Place) validityValue {
+			var v validityValue
 			for _, step := range b.Proj(p) {
 				if step.Kind == mir.ProjIndex {
-					read(validityKey{local: mir.LocalID(step.A)})
+					v.join(read(validityKey{local: mir.LocalID(step.A)}))
 				}
 			}
+			return v
 		}
-		place := func(p mir.Place) validityValue { indices(p); return read(validityPlace(b, p)) }
+		place := func(p mir.Place) validityValue {
+			v := indices(p)
+			v.join(read(validityPlace(b, p)))
+			return v
+		}
 		op := func(o mir.Operand) validityValue {
 			if o.Kind == mir.OpCopy || o.Kind == mir.OpMove {
 				return place(o.Place)
@@ -227,12 +264,20 @@ func (qx *queryIndex) validity(e qEntry, source, invalidator string) (*ValidityR
 			return validityValue{}
 		}
 		for _, st := range bl.Stmts {
+			span = st.Span
 			at, _ = qx.at(b, st.Span)
 			switch st.Kind {
 			case mir.StScopeEnd:
 				s.kill(st.Local)
 			case mir.StAsm:
 				unresolved(at + " inline assembly")
+				if policy.declared {
+					for l, v := range s {
+						if v.fresh != "" {
+							s[l] = validityValue{stale: v.fresh, at: at}
+						}
+					}
+				}
 			case mir.StAssign:
 				rv := st.Rvalue
 				var v validityValue
@@ -247,10 +292,10 @@ func (qx *queryIndex) validity(e qEntry, source, invalidator string) (*ValidityR
 				case mir.RvSlice:
 					v = place(rv.Place)
 					if rv.HasLo {
-						op(rv.A)
+						v.join(op(rv.A))
 					}
 					if rv.HasHi {
-						op(rv.B)
+						v.join(op(rv.B))
 					}
 				case mir.RvAggregate:
 					if st.Place.Proj.Len == 0 && (rv.Agg == mir.AggStruct || rv.Agg == mir.AggRecord) {
@@ -276,12 +321,16 @@ func (qx *queryIndex) validity(e qEntry, source, invalidator string) (*ValidityR
 			}
 		}
 		t := bl.Term
+		span = t.Span
 		at, _ = qx.at(b, t.Span)
 		switch t.Kind {
 		case mir.TermSwitch:
 			op(t.On)
 		case mir.TermReturn:
-			read(validityKey{local: mir.ReturnLocal})
+			v := read(validityKey{local: mir.ReturnLocal})
+			if v.fresh != "" && policy.declared {
+				policy.recordResult(e.id, b, v.owner)
+			}
 		case mir.TermPanic:
 			if t.HasMsg {
 				op(t.Msg)
@@ -294,31 +343,51 @@ func (qx *queryIndex) validity(e qEntry, source, invalidator string) (*ValidityR
 			info := summary{unknown: true}
 			direct := t.Callee.Kind == mir.CallDirect
 			if direct {
-				info = summarize(t.Callee.Fn.Item)
+				if policy.declared {
+					_, info.invalidates = invalidators[t.Callee.Fn.Item]
+					info.unknown = qx.bodyOf(t.Callee.Fn.Item) == nil && !info.invalidates
+					if _, ok := sources[t.Callee.Fn.Item]; ok {
+						info.unknown = false
+					}
+				} else {
+					info = summarize(t.Callee.Fn.Item)
+				}
 			} else if t.Callee.Kind == mir.CallValue {
 				op(t.Callee.Value)
 			}
 			if info.unknown {
 				unresolved(at + " unresolved call path")
 			}
-			if info.invalidates {
+			if info.invalidates || policy.declared && info.unknown {
+				owner := mir.NoLocal
+				if direct {
+					owner = owners.argument(b, t, invalidators[t.Callee.Fn.Item])
+				}
+				matches := func(v validityValue) bool {
+					return v.fresh != "" && (v.owner == mir.NoLocal || owner == mir.NoLocal || v.owner == owner)
+				}
 				for l, v := range s {
-					if v.fresh != "" {
+					if matches(v) {
 						s[l] = validityValue{stale: v.fresh, at: at}
 					}
 				}
-				if result.fresh != "" {
+				if matches(result) {
 					result = validityValue{stale: result.fresh, at: at}
 				}
 			}
 			if t.Kind == mir.TermTailCall {
+				if direct && policy.declared {
+					if idx, ok := sources[t.Callee.Fn.Item]; ok {
+						policy.recordResult(e.id, b, owners.argument(b, t, idx))
+					}
+				}
 				continue
 			}
 			if t.HasErr {
 				send(t.Err.Block, s)
 			}
-			if direct && sources[t.Callee.Fn.Item] {
-				result = validityValue{fresh: at}
+			if idx, ok := sources[t.Callee.Fn.Item]; direct && ok {
+				result = validityValue{fresh: at, owner: owners.argument(b, t, idx)}
 			}
 			if t.Spawn == mir.NoLocal {
 				indices(t.Dest)

@@ -334,12 +334,8 @@ EnterSlot(io: Io): TEntry {
     f := core.IoFlags(io)
     i := Cast[int](f >> 48)
     tok := u64((f >> 1) & uint(TokenMask))
-    if i >= SlotCount || tok == 0 {
-        return TEntry(slot: 0, t: raw.Null[Tape](), ok: false)
-    }
-    LockSlot(i)
-    if SlotToken(i) != tok {
-        UnlockSlot(i)
+    ticket := SlotTicket(slot: i, generation: tok)
+    if !ticket.Lock(true) {
         return TEntry(slot: 0, t: raw.Null[Tape](), ok: false)
     }
     var t := raw.Null[Tape]()
@@ -938,7 +934,11 @@ ClaimTape(t: *Tape, tok: u64): int {
     reservation := ReserveSlot() else {
         return -1
     }
-    return reservation.Publish(tok, u64(raw.Addr(t)), true)
+    slot := reservation.Publish(tok, u64(raw.Addr(t)), true) else {
+        reservation.Abort()
+        return -1
+    }
+    return slot
 }
 
 FreeTape(t: *Tape) {

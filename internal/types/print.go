@@ -134,6 +134,7 @@ func (t *Table) writeType(b *strings.Builder, id TypeID, gs []GenericParam) {
 		}
 		b.WriteByte(')')
 	case KFn:
+		b.WriteString(ty.Fn.Effects.Prefix())
 		b.WriteString("fn(")
 		for i, p := range ty.Fn.Params {
 			if i > 0 {

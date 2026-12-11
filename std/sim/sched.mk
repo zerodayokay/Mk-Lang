@@ -310,6 +310,7 @@ AddT(w: mut World, id: u64, st: u32): int {
         weigh: false, cut: -1)) {
         return -1
     }
+    w.choices.tasks += 1
     return w.tasks.Len() - 1
 }
 

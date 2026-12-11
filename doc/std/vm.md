@@ -1058,7 +1058,7 @@ tear-safe relaxed atomic accesses (`raw.AtomicCopy`). Panics with bounds code
 ### `VolatileSlice.Len`
 
 ```
-export VolatileSlice.Len(&self): int
+export nosuspend noalloc VolatileSlice.Len(&self): int
 ```
 
 Returns the byte length of this volatile view. O(1); allocates nothing.

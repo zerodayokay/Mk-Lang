@@ -37,6 +37,7 @@ type snap struct {
 const evalSrc = "Boom(): int {\n\treturn 1\n}\n\nconst P = Boom()\n"
 
 var snaps = []snap{
+	{code: diag.E0611, src: "struct Cursor {\n\ti: int\n}\n\nIndex(c: &Cursor): int valid_until c.Next { return c.i }\n\nF() {\n\tf: fn(&Cursor): int = Index\n\t_ = f\n}\n"},
 	{code: diag.E0101, src: "error E\n\nG(): E!bool {\n\treturn true\n}\n\nF(a: int): int\n\trequires try G()\n{\n\treturn a\n}\n"},
 	{code: diag.E0203, src: "struct P {\n\tx: int\n}\n\nF(p: P): int {\n\treturn p.nope\n}\n"},
 	{code: diag.E0204, setup: func(t *testing.T, w *world) []*diag.Diagnostic {

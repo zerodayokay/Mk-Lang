@@ -28,9 +28,10 @@ const maxReach = 20000
 
 // callSite is one call of a body.
 type callSite struct {
-	callee   types.ItemID // CallDirect's item; NoItem otherwise
-	indirect bool         // a fn value or an interface method
-	at       string       // path:line
+	promises types.Effects // guaranteed by a fn value or an interface method
+	callee   types.ItemID  // CallDirect's item; NoItem otherwise
+	indirect bool          // a fn value or an interface method
+	at       string        // path:line
 	line     uint32
 	args     mir.Range // the call's arguments in the caller's body
 	hasArgs  bool      // args is set: a call terminator of the body
@@ -93,9 +94,18 @@ func (qx *queryIndex) callsOf(id types.ItemID) []callSite {
 					// function: mono makes it the slice itself, no call.
 					continue
 				}
-				out = append(out, callSite{callee: types.NoItem, indirect: true, at: at, line: line})
+				var mask types.Effects
+				if d, ok := qx.w.items.Get(t.Callee.Iface).Decl.(*types.InterfaceDecl); ok && int(t.Callee.Method) < len(d.Methods) {
+					mask = d.Methods[t.Callee.Method].Effects
+				}
+				out = append(out, callSite{callee: types.NoItem, indirect: true, at: at, line: line, promises: mask})
 			case mir.CallValue:
-				out = append(out, callSite{callee: types.NoItem, indirect: true, at: at, line: line})
+				ft := qx.w.tab.Get(b.OperandType(t.Callee.Value))
+				var mask types.Effects
+				if ft.Kind == types.KFn {
+					mask = ft.Fn.Effects
+				}
+				out = append(out, callSite{callee: types.NoItem, indirect: true, at: at, line: line, promises: mask})
 			}
 		}
 	}

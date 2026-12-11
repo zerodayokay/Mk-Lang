@@ -141,6 +141,7 @@ func (c *Context) mergeOrdered(out *Output, lines []Line, slots []slot, order []
 		p.items[i].Output.File = out.File.ID
 	}
 	out.Origins, out.Items = p.origins, p.items
+	out.Provenance = p.provenance
 	c.parseFiltered(out, !preview, sealed)
 }
 
@@ -295,6 +296,15 @@ func Wrap(d *diag.Diagnostic, out *Output) *diag.Diagnostic {
 		Fact("inner", diag.ObjectFact(diag.Field{Key: "code", Value: diag.CodeFact(d.Code)},
 			diag.Field{Key: "name", Value: diag.TextFact(d.Code.Name())},
 			diag.Field{Key: "message", Value: diag.TextFact(d.Message)}))
+	for _, src := range out.Provenance {
+		if src.Start <= d.At.Start && d.At.Start < src.End {
+			w.Loc("quote", src.Quote)
+			if src.Input.File != source.NoFile {
+				w.Loc("reflected_member", src.Input)
+			}
+			break
+		}
+	}
 	w.Alternatives = append(w.Alternatives, "fix the generator, or the gen line's arguments")
 	w.Cause = d.Cause
 	return w

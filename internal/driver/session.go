@@ -616,6 +616,7 @@ func (p *pipeline) modules(testPrelude, checkOn bool, builds ...*build) {
 			p.diags = append(p.diags, b.checkDiags()...)
 		}
 		p.reached = StageBodies
+		p.checkEffectContracts(builds)
 		if !w.noFlow {
 			p.reached = StageFlow
 		}

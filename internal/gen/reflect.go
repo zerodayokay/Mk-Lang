@@ -452,6 +452,7 @@ func (r *run) fieldName(m *eval.Machine, c *eval.Call) *types.EvalError {
 	if err != nil {
 		return err
 	}
+	r.rememberName(r.fields[h].name, r.fields[h].span)
 	m.SetStr(c.Result, r.sym(r.fields[h].name))
 	return nil
 }
@@ -545,6 +546,7 @@ func (r *run) variantName(m *eval.Machine, c *eval.Call) *types.EvalError {
 	if err != nil {
 		return err
 	}
+	r.rememberName(r.variants[h].name, r.variants[h].span)
 	m.SetStr(c.Result, r.sym(r.variants[h].name))
 	return nil
 }

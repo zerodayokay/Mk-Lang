@@ -306,7 +306,7 @@ func encodeType(b []byte, ty *Type) []byte {
 			}
 		}
 		u(1)
-		u(uint64(len(fn.Params)))
+		u(uint64(len(fn.Params)) | uint64(fn.Effects)<<32)
 		for _, p := range fn.Params {
 			u(uint64(p.Type))
 			u(uint64(p.Into))

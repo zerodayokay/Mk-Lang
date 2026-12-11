@@ -70,9 +70,10 @@ type ArrayType struct {
 // FnType is "fn" "(" [ FnParams ] ")" [ ":" Type ] { Flow }.
 type FnType struct {
 	Base
-	Params []*FnParam
-	Result Type // nil when absent
-	Flows  []Flow
+	Effects []string
+	Params  []*FnParam
+	Result  Type // nil when absent
+	Flows   []Flow
 }
 
 // FnParam is [ Name ":" ] Type [ ParamFlow ].

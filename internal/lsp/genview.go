@@ -17,6 +17,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"mk/internal/source"
@@ -190,4 +191,32 @@ func (s *Server) inGen(r *root, l Location) (string, bool) {
 		return "", false
 	}
 	return p, strings.HasPrefix(pathKey(p), pathKey(r.genDir)+string(filepath.Separator))
+}
+
+// Resolve the original root even when the editor opened a generated
+// read-only file under the server cache instead of its source tree.
+func (s *Server) generationLocations(c cursor, reverse bool, locs []Location) []Location {
+	for _, r := range s.roots {
+		if len(r.genFiles) == 0 {
+			continue
+		}
+		x := r.full
+		if x == nil || x.fileOfKey(c.f.path) == nil || !s.current(r, x) {
+			if r.exact.fileOfKey(c.f.path) == nil {
+				continue
+			}
+			x = s.fullExact(r)
+		}
+		f := x.fileOfKey(c.f.path)
+		if f == nil || f.Text != c.f.text.s {
+			continue
+		}
+		for _, link := range x.sess.GenerationLinks(f.Path, uint32(c.ct[c.i].Start), reverse) {
+			if l, ok := s.exactLoc(r, x, link.Start, link.End, 0); ok && !slices.Contains(locs, l) {
+				locs = append(locs, l)
+			}
+		}
+		break
+	}
+	return locs
 }

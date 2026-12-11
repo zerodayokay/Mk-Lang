@@ -226,7 +226,12 @@ type workspaceEdit struct {
 	Changes map[string][]textEdit `json:"changes"`
 }
 
+type disabledAction struct {
+	Reason string `json:"reason"`
+}
+
 type codeAction struct {
+	Disabled    *disabledAction `json:"disabled,omitempty"`
 	Title       string          `json:"title"`
 	Kind        string          `json:"kind"`
 	Diagnostics []lspDiagnostic `json:"diagnostics,omitempty"`

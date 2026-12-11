@@ -57,15 +57,13 @@ func (s *Server) moreActions(r *root, path string, f srcFile, rng Range) []codeA
 	if a, ok := s.organizeImportsAction(f); ok {
 		out = append(out, a)
 	}
-	if a, ok := s.publishAction(r, f, rng); ok {
-		out = append(out, a)
-	}
+	out = append(out, s.publishActions(r, f, rng)...)
 	return out
 }
 
 // Only replace a simple function head. Comments, explicit contracts and
 // signatures whose spelling the renderer would change stay in the buffer.
-func (s *Server) publishAction(r *root, f srcFile, rng Range) (codeAction, bool) {
+func (s *Server) publishActions(r *root, f srcFile, rng Range) []codeAction {
 	u8 := s.utf8.Load()
 	off := f.text.off(rng.Start, u8)
 	for _, d := range f.decls {
@@ -95,15 +93,30 @@ func (s *Server) publishAction(r *root, f srcFile, rng Range) (codeAction, bool)
 				continue
 			}
 			end := d.Start + len(head)
-			replacement := sig.Flow.Preview
-			if !x.sess.CheckReplacement(f.path, f.text.s[:d.Start]+replacement+f.text.s[end:]) {
-				continue
+			var options []codeAction
+			for i, replacement := range []string{sig.Flow.Preview, sig.Flow.Wider} {
+				if replacement == "" {
+					continue
+				}
+				title := "Make public: "
+				if i == 1 {
+					title = "Make public with wider loans: "
+				}
+				a := codeAction{Title: title + replacement, Kind: "refactor.rewrite", IsPreferred: i == 0}
+				impact := x.sess.ReplacementImpact(f.path, f.text.s[:d.Start]+replacement+f.text.s[end:])
+				if impact != "" {
+					a.Disabled = &disabledAction{Reason: impact}
+					a.IsPreferred = false
+				} else {
+					edit := textEdit{Range: Range{Start: f.text.pos(d.Start, u8), End: f.text.pos(end, u8)}, NewText: replacement}
+					a.Edit = &workspaceEdit{Changes: map[string][]textEdit{s.uriOf(f.path): {edit}}}
+				}
+				options = append(options, a)
 			}
-			edit := textEdit{Range: Range{Start: f.text.pos(d.Start, u8), End: f.text.pos(end, u8)}, NewText: replacement}
-			return codeAction{Title: "Make public: " + replacement, Kind: "refactor.rewrite", Edit: &workspaceEdit{Changes: map[string][]textEdit{s.uriOf(f.path): {edit}}}}, true
+			return options
 		}
 	}
-	return codeAction{}, false
+	return nil
 }
 
 // addImportAction adds `import std.m` for an unknown name used as a module

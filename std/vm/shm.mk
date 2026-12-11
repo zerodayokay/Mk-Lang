@@ -78,7 +78,7 @@ export plain view struct VolatileSlice {
 }
 
 /// Returns the byte length of this volatile view. O(1); allocates nothing.
-export VolatileSlice.Len(&self): int {
+export nosuspend noalloc VolatileSlice.Len(&self): int {
     return self.n
 }
 

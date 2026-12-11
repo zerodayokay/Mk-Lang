@@ -231,6 +231,8 @@ type GenericParam struct {
 // loan pass and the interface read. Generics hold the owning type's
 // parameters first, then the function's own.
 type Signature struct {
+	Effects  Effects
+	Validity []Validity
 	Item     ItemID
 	Name     source.Symbol
 	Receiver Receiver
@@ -313,6 +315,6 @@ func (s *Signature) FnType(t *Table) TypeID {
 	for i, p := range s.Params {
 		ps[i] = FnParam{Type: p.Type, Into: p.Into, IntoTargets: cloneIntoTargets(p.IntoTargets)}
 	}
-	return t.Fn(FnType{Params: ps, Result: s.Result, Errors: s.Errors,
+	return t.Fn(FnType{Effects: s.Effects & Promises, Params: ps, Result: s.Result, Errors: s.Errors,
 		Sources: s.Flows.Sources, Fields: s.Flows.Fields, Stores: s.Flows.Stores, Ends: s.Flows.Ends})
 }

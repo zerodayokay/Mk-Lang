@@ -108,6 +108,8 @@ type Config struct {
 	// Cover is mk test --cover: a counter per MIR
 	// block of every package function, in a section of its own (cover.go).
 	Cover bool
+	// ScheduleCoverage reuses the counter sections for native I/O and extern calls only.
+	ScheduleCoverage bool
 	// TrapForm emits a small function's cold call of a never function with
 	// no parameter as a trap the runtime's vectored handler resumes into that
 	// call (trapform.go): the driver sets it for x86_64-windows optimized

@@ -211,3 +211,21 @@ func (g *packGen) profileSummary() {
 		llvm.MDRef(mt.Tuple(llvm.MDStr("DetailedSummary"), llvm.MDRef(mt.Tuple(rows...)))))
 	mt.ModuleFlagMD(llvm.FlagError, "ProfileSummary", top)
 }
+
+// ProfileDecision uses the emitter's counter plan and checksum so a stale
+// record cannot be mistaken for a measured entry count.
+func ProfileDecision(u *Unit, fi int, env Env, cfg Config) (string, uint64, int) {
+	if cfg.PGO == nil {
+		return "off", 0, 0
+	}
+	f := &u.Funcs[fi]
+	if f.Body == nil || !cfg.PGO.HasKey(f.Symbol) {
+		return "no record", 0, 0
+	}
+	g := newPackGen(u, f.Pack, env, &cfg, nil)
+	p := g.pgoOf(fi)
+	if len(p.counts) == 0 {
+		return "stale", 0, 0
+	}
+	return "applied", p.counts[0], len(p.vpData)
+}

@@ -273,20 +273,21 @@ type modNode struct {
 	// prelude's closure before the semantics started; fromCache a hit
 	// (Trace.ModulesFromCache). reads are the reads of the evaluations the
 	// module ran, under readsMu; evalPoison: one returned poison.
-	prefix     source.Hash
-	prefixOK   bool
-	api, shape source.Hash
-	partsOK    bool
-	hit        *frontHit
-	phase1     bool
-	fromCache  bool
-	readsMu    sync.Mutex
-	reads      types.ReadSet
-	evals      []string     // Trace.Evaluations of the module, under readsMu
-	costs      []evalCost   // measured evaluator requests, under readsMu
-	verify     *frontVerify // MK_CACHE_VERIFY: the candidate the lookup validated (frontverify.go)
-	evalPoison atomic.Bool
-	done       chan struct{}
+	prefix      source.Hash
+	prefixOK    bool
+	api, shape  source.Hash
+	partsOK     bool
+	hit         *frontHit
+	phase1      bool
+	cacheReason string
+	fromCache   bool
+	readsMu     sync.Mutex
+	reads       types.ReadSet
+	evals       []string     // Trace.Evaluations of the module, under readsMu
+	costs       []evalCost   // measured evaluator requests, under readsMu
+	verify      *frontVerify // MK_CACHE_VERIFY: the candidate the lookup validated (frontverify.go)
+	evalPoison  atomic.Bool
+	done        chan struct{}
 
 	// Stages 5 and 6 (stages.go). cmod is check's index of the module;
 	// cdiags its stage 5 and 6 diagnostics and the declaration evaluations',

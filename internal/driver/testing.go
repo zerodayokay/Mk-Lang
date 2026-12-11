@@ -186,8 +186,21 @@ func (s *Session) runTestChild(out *TestCase, tc testCase, argv, env []string, i
 	// Remove ExpectPanic's record before finding line breaks in the displayed
 	// output. Its own newline may follow the last partial line the test wrote.
 	if opt.schedules > 0 {
+		attempt := 0
 		exploreSchedules(out, opt, func(t *TestCase, plan string) {
-			runChild(t, argv, childEnv(env, via, scheduleEnv+"="+plan), i, workDir, s.cfg.TestTimeout)
+			runEnv := childEnv(env, via, scheduleEnv+"="+plan)
+			if opt.coverDir == "" {
+				runChild(t, argv, runEnv, i, workDir, s.cfg.TestTimeout)
+				return
+			}
+			// CoverStart keeps an owner marker, so each attempt needs a fresh name.
+			attempt++
+			counts := filepath.Join(opt.coverDir, strconv.Itoa(i)+"-"+strconv.Itoa(attempt))
+			runEnv = childEnv(runEnv, via, opt.cover.coverEnv(hostPath(argv, counts)))
+			runChild(t, argv, runEnv, i, workDir, s.cfg.TestTimeout)
+			t.observed = opt.cover.scheduleCounts(counts)
+			_ = os.Remove(counts)
+			_ = os.Remove(counts + ".owner")
 		})
 		return
 	}

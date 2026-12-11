@@ -348,7 +348,7 @@ func (g *gctx) generics(tp *ast.TypeParams) []types.GenericParam {
 func (g *gctx) method(it *types.Item, s *ast.Signature, owner []types.GenericParam) types.Signature {
 	tab := g.v.c.cfg.Types
 	own := g.generics(s.TypeParams)
-	sig := types.Signature{Item: it.ID, Result: types.Void, Errors: types.EmptyErrors, Span: s.Span(),
+	sig := types.Signature{Effects: types.ParseEffects(s.Effects), Item: it.ID, Result: types.Void, Errors: types.EmptyErrors, Span: s.Span(),
 		Generics: append(append([]types.GenericParam(nil), owner...), own...), OwnGenerics: uint32(len(own))}
 	if s.Name != nil && s.Name.Name != nil {
 		sig.Name = s.Name.Name.Name
@@ -770,7 +770,7 @@ func (g *gctx) errorMembers(es ast.Node) ([]types.ErrorMember, bool) {
 // fnType is fn(..): R with no flows (stage 5 adds them).
 func (g *gctx) fnType(n *ast.FnType) (types.TypeID, source.Symbol) {
 	tab := g.v.c.cfg.Types
-	ft := types.FnType{Result: types.Void, Errors: types.EmptyErrors}
+	ft := types.FnType{Effects: types.ParseEffects(n.Effects), Result: types.Void, Errors: types.EmptyErrors}
 	for _, p := range n.Params {
 		if p == nil {
 			return types.NoType, 0

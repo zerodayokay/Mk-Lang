@@ -309,6 +309,7 @@ func (cf *compileFlags) config(path string, stderr io.Writer) (driver.Config, bo
 func runCheck(args []string, stdout, stderr io.Writer) int {
 	var cf compileFlags
 	fs := newFlagSet("check", stderr, &cf)
+	instances := fs.Bool("instances", false, "force full instance validation and content hashing, including warm modules")
 	allTargets := fs.Bool("all-targets", false, "also translate C imports and check pkg.Select modules across every declared target (E0213)")
 	path, _, err := parseArgs(fs, args, false)
 	if err != nil {
@@ -319,6 +320,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	cfg.AllTargets = *allTargets
+	cfg.CheckInstances = *instances
 	cfg.LazyStd = true
 	roots, err := memberRoots(cfg, cf.members)
 	if err != nil {
@@ -374,12 +376,14 @@ type testFlags struct {
 	coverOut string
 	// --show-output: a passing test's output under its PASS line too.
 	showOutput bool
+	strict     bool
 	// --backend (llvm or native).
 	backend string
 }
 
 func newTestFlagSet(stderr io.Writer, tf *testFlags) *flag.FlagSet {
 	fs := newFlagSet("test", stderr, &tf.compileFlags)
+	fs.BoolVar(&tf.strict, "strict", false, "fail if no tests were selected")
 	fs.StringVar(&tf.run, "run", "", "run only the tests whose names contain this substring")
 	fs.StringVar(&tf.timeout, "timeout", "60s", "per test child process; 0 disables")
 	fs.BoolVar(&tf.release, "release", false, "release profile")
@@ -429,6 +433,13 @@ func runTest(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	opt := driver.TestOptions{Run: tf.run, Prop: tf.prop, Fuzz: tf.fuzz, Cover: tf.cover || tf.coverOut != ""}
+	if tf.explore == 0 && tf.replay == "" {
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "explore-depth" {
+				tf.explore = 10000
+			}
+		})
+	}
 	if err := opt.Schedules(tf.explore, tf.depth, tf.replay); err != nil {
 		fmt.Fprintln(stderr, "mk test:", err)
 		return 2
@@ -477,6 +488,10 @@ func testMember(cfg driver.Config, tf testFlags, opt driver.TestOptions, placeme
 		return driver.ExitStatus(res.Report)
 	}
 	_ = res.WriteTimings(cfg.Timings)
+	if tf.strict && len(rep.Tests) == 0 {
+		fmt.Fprintf(stderr, "mk test: no tests selected (filter %q)\n", tf.run)
+		return 1
+	}
 	if tf.fuzz != "" && len(rep.Tests) == 0 {
 		fmt.Fprintf(stderr, "mk test: no test named %q\n", tf.fuzz)
 		return 1

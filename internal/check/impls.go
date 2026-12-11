@@ -534,6 +534,9 @@ func sigHasPoison(s *types.Signature) bool {
 func (m *Module) implFlowChecks() {
 	for _, j := range m.implFlows {
 		m.implRequires(j)
+		if missing := j.iface.Effects & types.Promises &^ j.impl.Effects; missing != 0 {
+			m.Diags = append(m.Diags, diag.New(diag.E0608, j.it.Span, "implementation lacks interface guarantees: "+missing.String()))
+		}
 		if j.impl.Flows.Ambiguous || j.impl.Flows.ClauseError || j.iface.Flows.Ambiguous || j.iface.Flows.ClauseError {
 			continue
 		}

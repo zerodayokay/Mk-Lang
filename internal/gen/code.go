@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"mk/internal/ast"
+	"mk/internal/source"
 	"mk/internal/types"
 )
 
@@ -75,13 +76,16 @@ func (k OriginKind) String() string {
 // '|' of a spliced error union, printed without spaces as Mk
 // writes types (A|B!T), where an expression's '|' takes them.
 type tok struct {
-	kind   ast.TokenKind
 	text   string
+	src    *tokenSource
+	kind   ast.TokenKind
 	origin OriginKind
 	tight  bool
 	module types.ModuleID
 	item   types.ItemID
 }
+
+type tokenSource struct{ quote, input source.Span }
 
 // spell is the token's text: the stored text for names and literals, the
 // fixed text otherwise.

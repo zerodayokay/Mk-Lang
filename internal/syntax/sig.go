@@ -39,7 +39,7 @@ func (p *parser) contStart(t ast.Token) bool {
 		return true
 	case ast.TokIdent:
 		s := p.tokText(t)
-		return s == "from" || s == "ends"
+		return s == "from" || s == "ends" || s == "valid_until" || s == "invalidates"
 	}
 	return false
 }
@@ -124,6 +124,7 @@ func (p *parser) sigClauses(n *ast.Signature) {
 func (p *parser) parseSignature(ctx sigCtx) (*ast.Signature, bool) {
 	n := &ast.Signature{}
 	p.begin(&n.Base)
+	n.Effects = p.effectModifiers(false)
 	savedCont := p.sigContinued
 	p.sigContinued = false
 	savedList := p.listCtx
@@ -157,6 +158,30 @@ func (p *parser) parseSignature(ctx sigCtx) (*ast.Signature, bool) {
 		p.cont(true)
 	}
 	p.parseSigFlows(n)
+	for p.atWord("valid_until") || p.atWord("invalidates") {
+		clause := ast.ValidityClause{Span: p.curSpan(), Invalidates: p.atWord("invalidates")}
+		if ctx == sigInterface || ctx == sigImpl {
+			p.errHere("validity clauses require a directly named function")
+		}
+		p.next()
+		if !p.at(ast.TokIdent) {
+			p.errHere("expected a parameter before the event")
+			break
+		}
+		clause.Param = p.curText()
+		p.next()
+		if !p.expect(ast.TokDot) {
+			break
+		}
+		if !p.at(ast.TokIdent) {
+			p.errHere("expected an event name")
+			break
+		}
+		clause.Event = p.curText()
+		p.next()
+		n.Validity = append(n.Validity, clause)
+		p.cont(true)
+	}
 	for p.at(ast.TokRequires) || p.at(ast.TokEnsures) {
 		c := &ast.Contract{}
 		p.begin(&c.Base)

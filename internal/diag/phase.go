@@ -100,7 +100,7 @@ func DefaultPhase(c Code) Phase {
 	// Types, outside the E03xx, E07xx, E08xx, E09xx blocks. E0609 is here,
 	// not in names; E1104 to E1108 are check's and mono's, both in types, and
 	// E1109 is in types with them. E0217 is the checker's.
-	case E0203, E0208, E0209, E0217, E0410, E0412, E0601, E0607, E0608, E0609, E1003, E1101, E1103,
+	case E0203, E0208, E0209, E0217, E0410, E0412, E0601, E0607, E0608, E0609, E0610, E0611, E1003, E1101, E1103,
 		E1104, E1105, E1106, E1107, E1108, E1109, E1202:
 		return PhaseTypes
 	// Flow inside blocks that are otherwise types.

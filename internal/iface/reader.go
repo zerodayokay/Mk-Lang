@@ -424,6 +424,15 @@ func (r *reader) readGenericArgs(d *Decoder, limit uint32) []types.GenericArg {
 // an ICE on.
 func (r *reader) readType(d *Decoder, own uint32) types.Type {
 	tag := d.Uvarint()
+	if tag == 23 {
+		effects := types.Effects(d.U8())
+		if effects == 0 || effects&^types.Promises != 0 {
+			d.Failf("invalid callback effects %d", effects)
+		}
+		fn := r.readFnType(d, own)
+		fn.Effects = effects
+		return types.Type{Kind: types.KFn, Fn: fn}
+	}
 	kind, ok := tagKind[tag]
 	if !ok {
 		d.Failf("type tag %d", tag)

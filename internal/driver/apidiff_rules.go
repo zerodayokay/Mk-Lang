@@ -32,7 +32,8 @@ const openSetDoc = "/// May gain members."
 
 // apiMeta is what the rules read of one item besides its facts.
 type apiMeta struct {
-	mod string
+	facts *FunctionFacts
+	mod   string
 	// open: the declaration is written open, or its doc has
 	// openSetDoc (a tree from before the word).
 	open bool
@@ -96,7 +97,8 @@ func (qx *queryIndex) apiMetaOf(e qEntry, defaults map[string]map[types.ItemID]b
 			m.set, m.members, m.names = true, qx.memberNames(ty.Errors), qx.headNames(it)
 		}
 	case *types.FuncDecl:
-		m.members, m.names = qx.memberNames(d.Sig.Errors), qx.headNames(it)
+		m.facts = qx.functionFacts(e, &d.Sig)
+		m.members, m.names = m.facts.Errors, qx.headNames(it)
 	}
 	return m
 }
@@ -331,6 +333,14 @@ func relaxed(f apiFact, nw string, a, b apiMeta, opens []openSet, closed bool) (
 		if f.sev == Breaking || f.sev == Recompile {
 			return Reported, f.what
 		}
+	case f.what == "effects" && a.facts != nil && b.facts != nil:
+		if slices.Contains(a.facts.Effects, "collects") != slices.Contains(b.facts.Effects, "collects") {
+			return Breaking, "collection boundary"
+		}
+		if subset(a.facts.Effects, b.facts.Effects) {
+			return Compatible, "effects strengthened"
+		}
+		return Breaking, "effects weakened"
 	case f.what == "open" && f.value == "open":
 		// The older release promised growth; a closed set breaks no
 		// match, and only the members it may still add are no longer

@@ -42,22 +42,22 @@ export Wtf8.From(bytes: []u8): Utf8Error!Wtf8 from bytes {
 
 /// Wraps a valid `str` as a `Wtf8` view in O(1) with zero copying or validation,
 /// since every valid UTF-8 sequence is valid WTF-8.
-export Wtf8.FromStr(s: str): Wtf8 from s {
+export nosuspend noalloc Wtf8.FromStr(s: str): Wtf8 from s {
     return Wtf8(bytes: s.AsBytes())
 }
 
 /// Returns the underlying WTF-8 bytes. O(1).
-export Wtf8.AsBytes(&self): []u8 from self.bytes {
+export nosuspend noalloc Wtf8.AsBytes(&self): []u8 from self.bytes {
     return self.bytes
 }
 
 /// Byte length of the WTF-8 view. O(1).
-export Wtf8.Len(&self): int {
+export nosuspend noalloc Wtf8.Len(&self): int {
     return self.bytes.Len()
 }
 
 /// Reports whether the view is empty. O(1).
-export Wtf8.IsEmpty(&self): bool {
+export nosuspend noalloc Wtf8.IsEmpty(&self): bool {
     return self.bytes.Len() == 0
 }
 
@@ -115,7 +115,7 @@ export Wtf8.Utf16Len(&self): int {
 
 /// Returns an iterator over every code point (`u32`, including unpaired
 /// surrogates) in `self`. O(1).
-export Wtf8.CodePoints(&self): CodePoints from self.bytes {
+export nosuspend noalloc Wtf8.CodePoints(&self): CodePoints from self.bytes {
     return CodePoints(bytes: self.bytes, pos: 0)
 }
 

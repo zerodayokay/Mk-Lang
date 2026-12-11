@@ -68,7 +68,7 @@ export struct DecodeOptions {
 
 /// The default options: max_depth MaxDepth, no key limit, duplicate and
 /// unknown keys allowed. O(1).
-export DecodeOptions.Default(): DecodeOptions {
+export nosuspend noalloc DecodeOptions.Default(): DecodeOptions {
     return DecodeOptions(max_depth: MaxDepth, max_keys: 0, reject_duplicate_keys: false, reject_unknown_keys: false)
 }
 
@@ -136,12 +136,12 @@ export struct ArrayCursor {
 
 /// A decoder at the start of text with the default options. O(1);
 /// allocates nothing.
-export Decoder.New(text: str): Decoder from text {
+export nosuspend noalloc Decoder.New(text: str): Decoder from text {
     return Decoder.With(text, DecodeOptions.Default())
 }
 
 /// A decoder at the start of text with opts. O(1); allocates nothing.
-export Decoder.With(text: str, opts: DecodeOptions): Decoder from text {
+export nosuspend noalloc Decoder.With(text: str, opts: DecodeOptions): Decoder from text {
     md := if opts.max_depth > MaxDepth { MaxDepth } else if opts.max_depth < 0 { 0 } else { opts.max_depth }
     mk := if opts.max_keys < 0 { 0 } else { opts.max_keys }
     return Decoder(
@@ -160,7 +160,7 @@ export Decoder.With(text: str, opts: DecodeOptions): Decoder from text {
 
 /// The byte offset in the text where the next read starts (before any
 /// whitespace). O(1).
-export Decoder.Offset(&self): int {
+export nosuspend noalloc Decoder.Offset(&self): int {
     return self.i
 }
 
@@ -624,7 +624,7 @@ export Decoder.NextElem(mut self, c: mut ArrayCursor): Syntax!bool {
 }
 
 /// The offset of the object's '{'. O(1).
-export ObjectCursor.Open(&self): int {
+export nosuspend noalloc ObjectCursor.Open(&self): int {
     return self.open
 }
 
@@ -634,16 +634,16 @@ export ObjectCursor.Key(&self): int {
 }
 
 /// How many keys NextKey has given. O(1).
-export ObjectCursor.Count(&self): int {
+export nosuspend noalloc ObjectCursor.Count(&self): int {
     return self.count
 }
 
 /// The offset of the array's '['. O(1).
-export ArrayCursor.Open(&self): int {
+export nosuspend noalloc ArrayCursor.Open(&self): int {
     return self.open
 }
 
 /// How many elements NextElem has announced. O(1).
-export ArrayCursor.Count(&self): int {
+export nosuspend noalloc ArrayCursor.Count(&self): int {
     return self.count
 }

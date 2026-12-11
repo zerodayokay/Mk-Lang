@@ -4517,7 +4517,7 @@ Holds a mut loan on the slice while live; yields nothing when empty. O(1).
 ### `Slice.Len`
 
 ```
-export Slice[T].Len(&self): int
+export nosuspend noalloc noblock nopanic nocallback nocollect Slice.Len(&self): int
 ```
 
 The number of elements. O(1).
@@ -5748,7 +5748,7 @@ O(1).
 ### `str.AsBytes`
 
 ```
-export str.AsBytes(self): []u8
+export nosuspend noalloc noblock nopanic nocallback nocollect str.AsBytes(self): []u8
 ```
 
 - Flows: The result borrows from self.
@@ -5823,7 +5823,7 @@ case; allocates nothing.
 ### `str.Len`
 
 ```
-export str.Len(self): int
+export nosuspend noalloc noblock nopanic nocallback nocollect str.Len(self): int
 ```
 
 The length in bytes. O(1).

@@ -295,7 +295,7 @@ PoolVacate[T](p: mut Pool[T], i: int) {
 }
 
 /// The number of live values. O(1).
-export Pool[T].Len(&self): int {
+export nosuspend noalloc noblock nopanic nocallback nocollect Pool[T].Len(&self): int {
     return self.live
 }
 

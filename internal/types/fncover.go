@@ -191,5 +191,5 @@ func (t *Table) FnCovers(value, target TypeID) bool {
 	for i, p := range g.Fn.Params {
 		ti[i] = p.AllIntoTargets()
 	}
-	return FlowsCoveredTargets(vf, tf, vi, ti)
+	return g.Fn.Effects&^v.Fn.Effects == 0 && FlowsCoveredTargets(vf, tf, vi, ti)
 }

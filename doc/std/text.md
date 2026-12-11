@@ -1327,7 +1327,7 @@ single 4-byte supplementary scalar per the WTF-8 specification).
 #### `Wtf8.AsBytes`
 
 ```
-export Wtf8.AsBytes(&self): []u8 from self.bytes
+export nosuspend noalloc Wtf8.AsBytes(&self): []u8 from self.bytes
 ```
 
 - Flows: The result borrows what self.bytes refers to; self is free after the call.
@@ -1337,7 +1337,7 @@ Returns the underlying WTF-8 bytes. O(1).
 #### `Wtf8.CodePoints`
 
 ```
-export Wtf8.CodePoints(&self): CodePoints from self.bytes
+export nosuspend noalloc Wtf8.CodePoints(&self): CodePoints from self.bytes
 ```
 
 - Flows: The result borrows what self.bytes refers to; self is free after the call.
@@ -1361,7 +1361,7 @@ Fails with `Utf8Error` if malformed. O(bytes.Len()); allocates nothing.
 #### `Wtf8.FromStr`
 
 ```
-export Wtf8.FromStr(s: str): Wtf8 from s
+export nosuspend noalloc Wtf8.FromStr(s: str): Wtf8 from s
 ```
 
 - Flows: The result borrows from s.
@@ -1372,7 +1372,7 @@ since every valid UTF-8 sequence is valid WTF-8.
 #### `Wtf8.IsEmpty`
 
 ```
-export Wtf8.IsEmpty(&self): bool
+export nosuspend noalloc Wtf8.IsEmpty(&self): bool
 ```
 
 Reports whether the view is empty. O(1).
@@ -1380,7 +1380,7 @@ Reports whether the view is empty. O(1).
 #### `Wtf8.Len`
 
 ```
-export Wtf8.Len(&self): int
+export nosuspend noalloc Wtf8.Len(&self): int
 ```
 
 Byte length of the WTF-8 view. O(1).

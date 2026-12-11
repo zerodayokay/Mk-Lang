@@ -68,6 +68,8 @@ type CompileJob struct {
 	// the single support pack where probing clang -### costs more than running
 	// the driver once).
 	DirectDriver bool
+	// Remarks requests a private LLVM optimization record for inspection.
+	Remarks bool
 }
 
 // fullLTO reports whether j compiles to full-LTO bitcode (fatlto).
@@ -82,7 +84,7 @@ func (t *Tools) Compile(ctx context.Context, j CompileJob) error {
 		return err
 	}
 	runArgs := args
-	if !j.DirectDriver {
+	if !j.DirectDriver && !j.Remarks {
 		runArgs = t.compileCC1Args(ctx, j, args)
 	}
 	_, err = t.process(processCompile).run(ctx, NameClang, t.Clang, runArgs, filepath.Dir(j.Output))
@@ -116,6 +118,9 @@ func compileArgs(j CompileJob) ([]string, error) {
 		return nil, errors.New("toolchain: CPU \"native\" is never used (it would differ by host)")
 	}
 	args := []string{ClangTargetArg(j.Triple), "-x", "ir", "-c", j.Input, "-o", j.Output, j.Opt.flag()}
+	if j.Remarks {
+		args = append(args, "-fsave-optimization-record=yaml", "-foptimization-record-file="+j.Output+".remarks", "-foptimization-record-passes=^(inline|loop-vectorize|regalloc|prologepilog)$")
+	}
 	if j.fullLTO() {
 		args = append(args, "-flto=full")
 	} else if j.LTO {

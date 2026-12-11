@@ -299,6 +299,9 @@ func TestCorpusRejectBlocksCheckCodes(t *testing.T) {
 	// E0411 is borrow's (and mono's); check emits it only when rendering
 	// EvalSharedBeforeFail from the evaluator, which this harness has not.
 	delete(own, diag.E0411)
+	// Stale reads (E0611) require the driver's MIR analysis. This
+	// checker handles the declaration and callback forms only.
+	delete(own, diag.E0611)
 	prelude := testPrelude(t)
 	core := corpusPrelude(t)
 	keys, texts := rejectUnits(t)

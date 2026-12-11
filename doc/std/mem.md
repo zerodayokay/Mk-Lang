@@ -715,6 +715,21 @@ array of such types, or an unpadded plain struct (or record) with no
 references, raw pointers or interior mutability (E0701 otherwise).
 O(1); allocates nothing.
 
+### `Completion`
+
+```
+export enum Completion[T, E]
+```
+
+The three mutually exclusive ways a delayed operation can finish.
+Each payload has its own type and can itself be linear.
+
+Variants:
+
+- `Success(value: T)`
+- `Failure(reason: E)`
+- `Canceled`
+
 ### `Counting`
 
 ```
@@ -785,6 +800,80 @@ An Alloc whose every request is one call of an entry of table, with
 ctx. table must outlive the Alloc and every block it hands out.
 Callable only inside unsafe (E1101), since the entries are trusted to
 keep the table's rules. O(1); allocates nothing.
+
+### `DomainHandle`
+
+```
+export struct DomainHandle[D, T]
+```
+
+A slot and generation in domain D. D consumes no space.
+
+### `DomainPool`
+
+```
+export view struct DomainPool[D, T: Plain]
+```
+
+A Pool whose handles also name a domain. Use distinct empty structs for
+D to keep two tables of the same element type apart at compile time.
+Pools sharing D have Pool's usual runtime generation checks.
+
+### `DomainPool.Add`
+
+```
+export DomainPool[D, T].Add(mut self, value: T into self): OutOfMemory!DomainHandle[D, T]
+```
+
+- Errors: OutOfMemory
+
+Inserts a value. Amortized O(1), allocating when the slots grow.
+
+### `DomainPool.Free`
+
+```
+export DomainPool[D, T].Free(mut self, h: DomainHandle[D, T]): bool
+```
+
+Releases a live slot. Amortized O(1), allocating when the free list grows.
+
+### `DomainPool.Get`
+
+```
+export DomainPool[D, T].Get(&self, h: DomainHandle[D, T]): ?&T
+```
+
+- Flows: The result borrows from self.
+
+Borrows a live value, or none for a stale handle. O(1).
+
+### `DomainPool.GetMut`
+
+```
+export DomainPool[D, T].GetMut(mut self, h: DomainHandle[D, T]): ?mut T
+```
+
+- Flows: The result borrows from self.
+
+Mutably borrows a live value, or none for a stale handle. O(1).
+
+### `DomainPool.Len`
+
+```
+export nosuspend noalloc DomainPool.Len(&self): int
+```
+
+Number of live slots. O(1).
+
+### `DomainPool.New`
+
+```
+export DomainPool[D, T].New(a: &Arena): DomainPool[D, T]
+```
+
+- Flows: The result borrows from a.
+
+Creates an empty pool. O(1), no allocation.
 
 ### `Failing`
 
@@ -1469,6 +1558,34 @@ export OffsetOf[T](field: str): int
 The byte offset of the field named field in T's layout, as a
 compile-time value; a field T lacks is E0901. It allocates nothing.
 
+### `Outcome`
+
+```
+export linear struct Outcome[T, E]
+```
+
+A completion that must be collected once, even if its payload is plain.
+
+### `Outcome.New`
+
+```
+export nosuspend noalloc Outcome.New(result: Completion[T, E]): Outcome[T, E] from result
+```
+
+- Flows: The result borrows from result.
+
+Transfers the completion into an owner. O(1), no allocation.
+
+### `Outcome.Take`
+
+```
+export nosuspend noalloc Outcome.Take(self): Completion[T, E] from self
+```
+
+- Flows: The result borrows from self.
+
+Consumes the owner and transfers its payload to the caller. O(1).
+
 ### `Pool`
 
 ```
@@ -1597,7 +1714,7 @@ whole pass is O(n), n the slots ever used. Allocates nothing.
 ### `Pool.Len`
 
 ```
-export Pool[T].Len(&self): int
+export nosuspend noalloc noblock nopanic nocallback nocollect Pool.Len(&self): int
 ```
 
 The number of live values. O(1).

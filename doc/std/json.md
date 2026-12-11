@@ -551,7 +551,7 @@ false.
 ### `ArrayCursor.Count`
 
 ```
-export ArrayCursor.Count(&self): int
+export nosuspend noalloc ArrayCursor.Count(&self): int
 ```
 
 How many elements NextElem has announced. O(1).
@@ -559,7 +559,7 @@ How many elements NextElem has announced. O(1).
 ### `ArrayCursor.Open`
 
 ```
-export ArrayCursor.Open(&self): int
+export nosuspend noalloc ArrayCursor.Open(&self): int
 ```
 
 The offset of the array's '['. O(1).
@@ -644,7 +644,7 @@ Fields:
 ### `DecodeOptions.Default`
 
 ```
-export DecodeOptions.Default(): DecodeOptions
+export nosuspend noalloc DecodeOptions.Default(): DecodeOptions
 ```
 
 The default options: max_depth MaxDepth, no key limit, duplicate and
@@ -717,7 +717,7 @@ SkipValue, which checks them, before it reads on. A reader ends with
 ### `Decoder.New`
 
 ```
-export Decoder.New(text: str): Decoder from text
+export nosuspend noalloc Decoder.New(text: str): Decoder from text
 ```
 
 - Flows: The result borrows from text.
@@ -757,7 +757,7 @@ O(key); allocates only for an escaped key.
 ### `Decoder.Offset`
 
 ```
-export Decoder.Offset(&self): int
+export nosuspend noalloc Decoder.Offset(&self): int
 ```
 
 The byte offset in the text where the next read starts (before any
@@ -969,7 +969,7 @@ not "null". O(1).
 ### `Decoder.With`
 
 ```
-export Decoder.With(text: str, opts: DecodeOptions): Decoder from text
+export nosuspend noalloc Decoder.With(text: str, opts: DecodeOptions): Decoder from text
 ```
 
 - Flows: The result borrows from text.
@@ -1252,7 +1252,7 @@ SkipUnknown has seen in it.
 ### `ObjectCursor.Count`
 
 ```
-export ObjectCursor.Count(&self): int
+export nosuspend noalloc ObjectCursor.Count(&self): int
 ```
 
 How many keys NextKey has given. O(1).
@@ -1268,7 +1268,7 @@ The offset of the opening quote of the key NextKey gave last. O(1).
 ### `ObjectCursor.Open`
 
 ```
-export ObjectCursor.Open(&self): int
+export nosuspend noalloc ObjectCursor.Open(&self): int
 ```
 
 The offset of the object's '{'. O(1).

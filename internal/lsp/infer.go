@@ -277,6 +277,7 @@ func selfType(text string, ct []token, a int) string {
 	for a < len(ct) && (word(text, ct, a) == "export" || word(text, ct, a) == "unsafe" || word(text, ct, a) == "naked") {
 		a++
 	}
+	a = skipEffects(text, ct, a)
 	if !isIdent(ct, a) || keywords[word(text, ct, a)] {
 		return ""
 	}
@@ -466,7 +467,7 @@ func declResult(f srcFile, d decl) (string, map[string]bool, bool) {
 		if q > k+1 && dep == 0 && ct[q].NL {
 			break
 		}
-		if dep == 0 && (w == "{" || flowWords[w] || w == "requires" || w == "ensures" || w == "cpu" || w == "section") {
+		if dep == 0 && (w == "{" || flowWords[w] || w == "valid_until" || w == "invalidates" || w == "requires" || w == "ensures" || w == "cpu" || w == "section") {
 			break
 		}
 		if depthDelta(text, ct[q]) > 0 {

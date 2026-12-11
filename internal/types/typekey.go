@@ -102,7 +102,7 @@ func (e *typeKeyEnc) fieldSteps(steps []FieldStep) {
 }
 
 func (e *typeKeyEnc) fn(f *FnType) {
-	e.h.Uvarint(uint64(len(f.Params)))
+	e.h.Uvarint(uint64(len(f.Params)) | uint64(f.Effects)<<32)
 	for _, p := range f.Params {
 		e.typ(p.Type)
 		e.h.Uvarint(uint64(p.Into))

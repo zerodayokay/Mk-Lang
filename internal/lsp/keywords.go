@@ -155,7 +155,12 @@ func insideAsm(text string, ct []token, i int) bool {
 // Elsewhere both are plain names.
 func contextualWord(c cursor) bool {
 	text := c.f.text.s
+	if effectWords[c.name] {
+		return !afterDot(c) && isIdent(c.ct, c.i+1)
+	}
 	switch c.name {
+	case "valid_until", "invalidates":
+		return !afterDot(c) && isIdent(c.ct, c.i+1) && word(text, c.ct, c.i+2) == "."
 	case "result":
 		start := strings.LastIndexByte(text[:c.ct[c.i].Start], '\n') + 1
 		line := strings.TrimLeft(text[start:c.ct[c.i].Start], " \t")
@@ -169,9 +174,18 @@ func contextualWord(c cursor) bool {
 // contextDocs are the rules of the contextual words whose reference text
 // is spread over several sections, written here in a few lines.
 var contextDocs = map[string]keywordDoc{
-	"self":   {Section: "reference: Declarations", Text: "`self`: a method's receiver. In `T.M(...)` the prefix `T.` gives the receiver's type, and `self`, `&self` or `mut self` as the first parameter its mode: by value, shared or mutable. This is the only way to write a receiver."},
-	"Self":   {Section: "reference: Generics and interfaces", Text: "`Self`: in an interface, the type that implements it, as in `Eq(&self, other: &Self): bool`; in a method, the method's own type."},
-	"result": {Section: "reference: Contracts and tests", Text: "`result`: in an `ensures` clause, the value the function returns, as in `ensures result >= 0`. Elsewhere `result` is an ordinary name."},
-	"open":   {Section: "reference: Statements", Text: "`open`: an `open enum` may gain variants, and an `open type E = A | B` error set may gain members. Outside the package that declares it, a `match` on an open type needs `_` or a binding to cover what may be added (E0306)."},
-	"fuel":   {Section: "reference: Compile time", Text: "`fuel n` after a compile-time evaluation bounds it to n steps, as in `const T = Build() fuel 100_000_000`. The default is 4 million steps; running out is E0902."},
+	"nosuspend":   {Section: "reference: Effect guarantees", Text: "Excludes scheduler waits, scope joins and task creation."},
+	"noalloc":     {Section: "reference: Effect guarantees", Text: "Excludes recognized allocator operations and task storage."},
+	"noblock":     {Section: "reference: Effect guarantees", Text: "Excludes recognized native waits."},
+	"nopanic":     {Section: "reference: Effect guarantees", Text: "Excludes panic paths and potentially trapping checked operations before optimization."},
+	"nocallback":  {Section: "reference: Effect guarantees", Text: "Excludes calls through function values and interface dispatch."},
+	"nocollect":   {Section: "reference: Effect guarantees", Text: "Excludes calls that can reach a function marked `collects`."},
+	"collects":    {Section: "reference: Effect guarantees", Text: "Marks entry to a guest memory collection boundary."},
+	"valid_until": {Section: "reference: Values tied to an event", Text: "The result and values derived from it become stale at the named event on this parameter."},
+	"invalidates": {Section: "reference: Values tied to an event", Text: "This call can invalidate results tied to the named event on this parameter."},
+	"self":        {Section: "reference: Declarations", Text: "`self`: a method's receiver. In `T.M(...)` the prefix `T.` gives the receiver's type, and `self`, `&self` or `mut self` as the first parameter its mode: by value, shared or mutable. This is the only way to write a receiver."},
+	"Self":        {Section: "reference: Generics and interfaces", Text: "`Self`: in an interface, the type that implements it, as in `Eq(&self, other: &Self): bool`; in a method, the method's own type."},
+	"result":      {Section: "reference: Contracts and tests", Text: "`result`: in an `ensures` clause, the value the function returns, as in `ensures result >= 0`. Elsewhere `result` is an ordinary name."},
+	"open":        {Section: "reference: Statements", Text: "`open`: an `open enum` may gain variants, and an `open type E = A | B` error set may gain members. Outside the package that declares it, a `match` on an open type needs `_` or a binding to cover what may be added (E0306)."},
+	"fuel":        {Section: "reference: Compile time", Text: "`fuel n` after a compile-time evaluation bounds it to n steps, as in `const T = Build() fuel 100_000_000`. The default is 4 million steps; running out is E0902."},
 }

@@ -1,0 +1,1 @@
+{"phase":"types","diagnostics":[{"code":"E0611","name":"stale-value","phase":"types","root":1,"at":{"file":"m/00.mk","line":8,"col":24,"end_line":8,"end_col":29},"message":"a function value would erase validity clauses, call this function directly","facts":{},"fixes":[],"alternatives":[],"explain":"mk explain E0611"}],"omitted":0}

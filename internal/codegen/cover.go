@@ -29,7 +29,10 @@
 package codegen
 
 import (
+	"strings"
+
 	"mk/internal/llvm"
+	"mk/internal/mir"
 	"mk/internal/types"
 )
 
@@ -56,7 +59,7 @@ func coverRowType(m *llvm.Module) llvm.Type {
 // function of a package module, never std's.
 func (fg *fnGen) covered() bool {
 	g := fg.g
-	if !g.cfg.Cover || fg.f.Item == types.NoItem {
+	if !g.cfg.Cover || g.cfg.ScheduleCoverage || fg.f.Item == types.NoItem {
 		return false
 	}
 	mod := g.items.Module(g.items.Get(fg.f.Item).Module)
@@ -65,9 +68,42 @@ func (fg *fnGen) covered() bool {
 
 var keyCoverCmp = types.ItemKey("std.rt", "CoverCmp")
 
+// In a schedule build only two slots are needed per instrumented function.
+// Slot 0 counts entries into the native I/O backend. Slot 1 counts direct
+// foreign calls outside std (excluding the runtime's own platform calls).
+// Keep these increments atomic even when the native backend runs in parallel.
+func (fg *fnGen) scheduleCounter(slot uint64) {
+	g, m := fg.g, fg.g.m
+	if fg.cover.IsZero() {
+		fg.cover = g.defineCover(fg)
+	}
+	fg.cur.AtomicRMW(llvm.RMWAdd, fg.gep(fg.cover, slot*8), m.ConstInt(m.I(64), 1), llvm.Monotonic, 8)
+}
+
+func (fg *fnGen) coverForeignCall(t *mir.Terminator) {
+	if t.Kind != mir.TermCall && t.Kind != mir.TermTailCall || t.Callee.Kind != mir.CallDirect || fg.f.Item == types.NoItem {
+		return
+	}
+	items := fg.g.items
+	mod := items.Module(items.Get(fg.f.Item).Module)
+	if mod == nil || mod.Std {
+		return
+	}
+	if d, ok := items.Get(t.Callee.Fn.Item).Decl.(*types.FuncDecl); ok && d.Bodiless && d.Sig.Extern {
+		fg.scheduleCounter(1)
+	}
+}
+
 // coverBlock increments block i's counter, defining the function's
 // counters and its row on the first block.
 func (fg *fnGen) coverBlock(i int) {
+	if fg.g.cfg.ScheduleCoverage && i == 0 && fg.f.Item != types.NoItem {
+		item := fg.g.items.Get(fg.f.Item)
+		key := item.Key.String()
+		if item.Kind == types.KindFunc && strings.HasPrefix(key, "std.task.Native") && key != "std.task.NativeIo" {
+			fg.scheduleCounter(0)
+		}
+	}
 	if !fg.covered() {
 		return
 	}
@@ -118,11 +154,18 @@ func (g *packGen) defineCover(fg *fnGen) llvm.Value {
 	m := g.m
 	i32, i64 := m.I(32), m.I(64)
 	nb := len(fg.b.Blocks)
+	if g.cfg.ScheduleCoverage {
+		nb = 2
+	}
 	ct := m.Array(uint64(nb), i64)
 	ca := llvm.GlobalAttrs{Linkage: llvm.Private, Align: 8, Type: ct, Init: m.ZeroInit(ct)}
 	lines := make([]llvm.Value, nb)
 	file := ""
-	for bi := range fg.b.Blocks {
+	for bi := range lines {
+		if g.cfg.ScheduleCoverage {
+			lines[bi] = m.ConstInt(i32, 0)
+			continue
+		}
 		blk := &fg.b.Blocks[bi]
 		id := blk.Term.Span
 		if len(blk.Stmts) > 0 {

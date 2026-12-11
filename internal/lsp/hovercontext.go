@@ -93,7 +93,7 @@ func resultOf(head string) string {
 					return ""
 				}
 				rest = strings.TrimSpace(rest[1:])
-				for _, cut := range []string{"\n", " from ", " into ", " ends ", " requires ", " ensures "} {
+				for _, cut := range []string{"\n", " from ", " into ", " ends ", " valid_until ", " invalidates ", " requires ", " ensures "} {
 					if j := strings.Index(rest, cut); j >= 0 {
 						rest = rest[:j]
 					}

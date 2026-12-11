@@ -154,6 +154,10 @@ func (u *unit) bareError(e ast.Expr, it *types.Item, d *types.ErrorDecl) types.T
 // an argument not written is E0711. The
 // instance meets the implicit bounds as a call's does.
 func (u *unit) genericFnValue(e ast.Expr, it *types.Item, s *types.Signature, pre []types.GenericArg, want types.TypeID) types.TypeID {
+	if len(s.Validity) > 0 {
+		u.err(diag.E0611, e.Span(), "a function value would erase validity clauses, call this function directly")
+		return types.Poison
+	}
 	in := u.newInfer(s.Generics, types.NoType)
 	in.item = it.ID
 	if len(pre) > 0 {
@@ -469,6 +473,7 @@ func (u *unit) expectedFlows(s *types.Signature, want types.TypeID) {
 		return
 	}
 	ft := u.tab.Get(want).Fn
+	s.Effects = ft.Effects
 	if len(ft.Params) != len(s.Params) {
 		return
 	}

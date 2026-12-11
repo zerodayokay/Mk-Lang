@@ -421,6 +421,7 @@ func (s *Server) definition(p textDocumentPositionParams) (any, *rpcError) {
 		return nil, e
 	}
 	locs := s.defs(c)
+	locs = s.generationLocations(c, false, locs)
 	if len(locs) == 0 {
 		return nil, nil
 	}
@@ -723,12 +724,12 @@ func (s *Server) references(p referenceParams) (any, *rpcError) {
 				t := c.ct[k]
 				out = append(out, Location{URI: uri, Range: c.f.text.span(t.Start, t.End, u8)})
 			}
-			return out, nil
+			return s.generationLocations(c, true, out), nil
 		}
 	}
 	// An item: its resolved uses (exact.go), else every token spelling it.
 	if locs, ok := s.exactRefs(c, p.Context.IncludeDeclaration); ok {
-		return locs, nil
+		return s.generationLocations(c, true, locs), nil
 	}
 	r := s.rootOfPath(c.f.path)
 	for _, path := range s.rootFiles(r) {
@@ -736,7 +737,7 @@ func (s *Server) references(p referenceParams) (any, *rpcError) {
 			addFile(f, 0, len(f.toks))
 		}
 	}
-	return out, nil
+	return s.generationLocations(c, true, out), nil
 }
 
 func posKey(p Position) string {

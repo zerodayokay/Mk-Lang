@@ -77,6 +77,7 @@ type emit struct {
 
 // run is one generator run's host: nothing is shared between runs.
 type run struct {
+	reflected map[string]source.Span
 	c         *Context
 	line      *Line
 	module    types.ModuleID // the line's module
@@ -264,7 +265,7 @@ func (r *run) str(m *eval.Machine, c *eval.Call, i int) (string, *types.EvalErro
 }
 
 // tokBytes is the host memory one tok takes on 64-bit Go: kind, a string
-// header, origin, module and item, padded (TestTokBytes pins it).
+// header, shared origin pointer, origin, module and item, padded (TestTokBytes pins it).
 const tokBytes = 40
 
 // chargeToks charges n tokens the host is about to copy or keep as an
@@ -512,9 +513,10 @@ func (r *run) quote(m *eval.Machine, c *eval.Call) *types.EvalError {
 		return err
 	}
 	var out []tok
+	src := &tokenSource{quote: c.Span}
 	for i, t := range tmpl {
 		if t.hole < 0 {
-			nt := tok{kind: t.kind, text: t.text}
+			nt := tok{kind: t.kind, text: t.text, src: src}
 			if t.kind == ast.TokIdent {
 				nt.origin, nt.module = OriginLiteral, r.genModule
 			}
@@ -537,9 +539,32 @@ func (r *run) quote(m *eval.Machine, c *eval.Call) *types.EvalError {
 		for len(ts) > 0 && ts[len(ts)-1].kind == ast.TokNewline && nextNL {
 			ts = ts[:len(ts)-1]
 		}
-		out = append(out, ts...)
+		for _, piece := range ts {
+			if piece.src == nil {
+				piece.src = src
+				if piece.kind == ast.TokIdent && piece.origin == OriginSpliced {
+					if input := r.reflected[piece.text]; input.File != source.NoFile {
+						piece.src = &tokenSource{quote: c.Span, input: input}
+					}
+				}
+			}
+			out = append(out, piece)
+		}
 	}
 	return r.setCode(m, c, out)
+}
+
+// rememberName indexes a member name requested by the generator.
+// If multiple inputs share a spelling, keep only the enclosing quote.
+func (r *run) rememberName(name source.Symbol, at source.Span) {
+	if r.reflected == nil {
+		r.reflected = map[string]source.Span{}
+	}
+	key := r.sym(name)
+	if old, ok := r.reflected[key]; ok && old != at {
+		at = source.Span{}
+	}
+	r.reflected[key] = at
 }
 
 // splice is one hole's tokens, by the operand's static type.

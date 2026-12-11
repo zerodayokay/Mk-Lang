@@ -76,6 +76,8 @@ const (
 	E0607 Code = 607  // from-own-bytes
 	E0608 Code = 608  // flow-mismatch
 	E0609 Code = 609  // literal-captures
+	E0610 Code = 610  // effect-mismatch
+	E0611 Code = 611  // stale-value
 	E0701 Code = 701  // bound-unmet
 	E0702 Code = 702  // no-impl
 	E0703 Code = 703  // needs-bound
@@ -168,7 +170,7 @@ var catalogue = [...]Entry{
 	{E0215, "grant-missing", "Alternatives: the grant line the message gives"},
 	{E0216, "mk-too-old", "Alternatives: `mk upgrade`"},
 	{E0217, "test-dep-outside-test", "Alternatives"},
-	{E0301, "type-mismatch", "Proven: `&*p` for a `mut T` where a `&T` is expected, when it is the whole operand of `return` in a body with no `defer` or `onerr` and reads through a parameter or is a call or `try` result; compiles: the same elsewhere, `&x` for a loan `mut x`, and `xs[..]` for a `mut []T` where a `[]T` is expected"},
+	{E0301, "type-mismatch", "Proven: `&*p` for a `mut T` where a `&T` is expected (or `mut [N]T` where a `[]T` is expected), when it is the whole operand of `return` in a body with no `defer` or `onerr` and reads through a parameter or is a call or `try` result; compiles: the same elsewhere, `&x` for a loan `mut x`, and `xs[..]` for a `mut []T` where a `[]T` is expected"},
 	{E0302, "no-conversion", "Alternatives"},
 	{E0303, "lossy-conversion", "Compiles: `Cast`, or `Trunc` between integers"},
 	{E0304, "argument-count", "Proven if each missing parameter has one in-scope candidate"},
@@ -210,6 +212,8 @@ var catalogue = [...]Entry{
 	{E0607, "from-own-bytes", "Proven: use `from p`, or drop the field from the clause"},
 	{E0608, "flow-mismatch", "Compiles"},
 	{E0609, "literal-captures", "Alternatives: struct plus `fn`, or a loop"},
+	{E0610, "effect-mismatch", "Remove the effect or supply a checked callee"},
+	{E0611, "stale-value", "Refresh the value after the event"},
 	{E0701, "bound-unmet", "Compiles: add `impl` stub; `FreeEmpty` for a container's `Free` whose elements are closed, linear and not `Free`"},
 	{E0702, "no-impl", "Compiles"},
 	{E0703, "needs-bound", "Compiles: add bound"},

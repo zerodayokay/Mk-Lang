@@ -112,3 +112,42 @@ func TestLSPGenNotInScope(t *testing.T) {
 	}
 	c.shutdown()
 }
+
+func TestLSPGeneratedLinks(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(dir, "pkg.mk"), []byte(fixtureManifest), 0644))
+	path := filepath.Join(dir, "main.mk")
+	must(t, writeFile(path, genTwo))
+	uri := pathURI(path)
+	c := start(t)
+	c.init(true)
+	c.open(uri, genTwo)
+	if p := c.diagnostics(uri); len(p.Diagnostics) != 0 {
+		t.Fatal(p.Diagnostics)
+	}
+	line, col := lineOf(t, genTwo, "id: int")
+	var locs []Location
+	c.result(c.call("textDocument/references", at(uri, line, col)), &locs)
+	var link Location
+	for _, l := range locs {
+		if strings.HasSuffix(l.URI, "gen.mk") {
+			link = l
+			break
+		}
+	}
+	if link.URI == "" {
+		t.Fatalf("no generated reference in %+v", locs)
+	}
+	locs = nil
+	c.result(c.call("textDocument/definition", at(link.URI, link.Range.Start.Line, link.Range.Start.Character)), &locs)
+	found := false
+	for _, l := range locs {
+		if strings.Contains(l.URI, "derive") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing quote at %v: %+v", link, locs)
+	}
+	c.shutdown()
+}

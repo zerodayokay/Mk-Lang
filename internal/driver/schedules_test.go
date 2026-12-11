@@ -18,6 +18,7 @@ EmitEvent(io: Io, ch: &Chan[int], x: int) {
 }
 
 test "winner" (sys: &System) {
+    sys.io.Yield() else { Panic("native yield") }
     var w := sim.Sim.New(sys.arena, 1).Must()
     io := w.Io()
     a := w.Arena().Alloc()
@@ -47,7 +48,7 @@ test "winner" (sys: &System) {
 	if replay := run(0, bad.Schedule.Replay); replay.Result != "panic" || replay.Output != bad.Output {
 		t.Fatal(replay)
 	}
-	if pass := run(0, "0"); pass.Result != "pass" {
+	if pass := run(0, "0"); pass.Result != "pass" || pass.Schedule.Observed != 1 || pass.Schedule.Native == 0 || pass.Schedule.Foreign != 0 {
 		t.Fatal(pass)
 	}
 }
@@ -98,5 +99,29 @@ func TestScheduleValidation(t *testing.T) {
 	})
 	if out.Result != "fail" || !strings.Contains(out.Output, "cannot be replayed") {
 		t.Fatal(out)
+	}
+}
+
+func TestScheduleFaultReduction(t *testing.T) {
+	opt := TestOptions{expectToken: "tag"}
+	if err := opt.Schedules(2, 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	var out TestCase
+	exploreSchedules(&out, opt, func(c *TestCase, plan string) {
+		c.Output = "MK_CHOICE tag 0 0\nMK_CHOICE tag 64 1\nMK_CHOICE tag 64 2\nMK_PARTICIPATION tag 7 2 0 1 3\n"
+		c.Result = "fail"
+		c.Status = 1
+		c.Output += "original"
+		if strings.HasSuffix(plan, ",1") {
+			c.Output += "changed"
+		}
+	})
+	if out.Schedule.Replay != "0/1" || out.Schedule.Simulated != 7 || out.Schedule.Reductions != 2 || out.Output != "original" {
+		t.Fatal(out, out.Schedule)
+	}
+	var replay TestOptions
+	if err := replay.Schedules(0, 1, out.Schedule.Replay); err != nil || replay.skipFaults != 1 {
+		t.Fatal(err, replay.skipFaults)
 	}
 }

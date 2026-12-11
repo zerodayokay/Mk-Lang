@@ -27,8 +27,8 @@ import (
 )
 
 func init() {
-	register(command{"expand", "expand  [--root path] [--json]   show generated source", runExpand})
-	register(command{"explain-gen", "explain-gen  Name [--root path] [--json]   trace a generator or generated item", runExplainGen})
+	register(command{"expand", "expand  [module] [--root path] [--json]   show generated source", runExpand})
+	register(command{"explain-gen", "explain-gen  Name [--release] [--root path] [--json]   trace a generator or generated item", runExplainGen})
 	register(command{"query", "query   <query> [args] [--json] [--root path]   ask the checked package", runQuery})
 }
 
@@ -41,7 +41,8 @@ func runExplainGen(args []string, stdout, stderr io.Writer) int {
 func runQuery(args []string, stdout, stderr io.Writer) int {
 	var cf compileFlags
 	fs := newFlagSet("query", stderr, &cf)
-	require := fs.String("require", "", "effects only: comma-separated noalloc,nosuspend,noblock,nopanic,nocallback")
+	release := fs.Bool("release", false, "generated-by and instances only: build the optimized program")
+	require := fs.String("require", "", "effects only: comma-separated noalloc,nosuspend,noblock,nopanic,nocallback,nocollect")
 	strict := fs.Bool("strict", false, "validity only: fail on stale reads or unresolved calls")
 	root := fs.String("root", "", "the package root, a directory or a .mk file (default: the working directory)")
 	member := fs.String("member", "", "panics and sig only: every panic site, or every signature, of the named workspace member, never capped")
@@ -70,8 +71,12 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 		fs.Usage()
 		return 2
 	}
+	if *release && pos[0] != "generated-by" && pos[0] != "instances" {
+		fmt.Fprintln(stderr, "--release goes with generated-by or instances")
+		return 2
+	}
 	if pos[0] == "instances" && *member == "" && *require == "" && !*strict {
-		return inspectWithFlags("instances", pos[1:], cf, *root, false, stdout, stderr)
+		return inspectWithFlags("instances", pos[1:], cf, *root, *release, stdout, stderr)
 	}
 	cfg, ok := cf.config(*root, stderr)
 	if !ok {
@@ -123,6 +128,17 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 		_ = res.WriteReport(stderr, false)
 		fmt.Fprintf(stderr, "mk query: the package does not check far enough to answer %s\n", strings.Join(pos, " "))
 		return 1
+	}
+	if *release && ans.Found && driver.ExitStatus(res.Report) == 0 {
+		built, err := ans.MeasureGenerated(cfg)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		if status := driver.ExitStatus(built.Report); status != 0 {
+			_ = built.WriteReport(stderr, false)
+			return status
+		}
 	}
 	if cf.json {
 		_, err = stdout.Write(ans.JSON())

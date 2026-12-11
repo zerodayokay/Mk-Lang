@@ -203,6 +203,25 @@ NewToken(): u64 {
     return t
 }
 
+// A ticket is copyable. Only a live token of the correct kind grants
+// access, and the generation test and use share the same lock.
+struct SlotTicket {
+    slot: int
+    generation: u64
+}
+
+SlotTicket.Lock(self, tape: bool): bool {
+    if self.slot < 0 || self.slot >= SlotCount || self.generation == 0 {
+        return false
+    }
+    LockSlot(self.slot)
+    if SlotToken(self.slot) != self.generation || SlotTape(self.slot) != tape {
+        UnlockSlot(self.slot)
+        return false
+    }
+    return true
+}
+
 // A reservation owns the registry lock until it either publishes a fully
 // initialized world or tape, or gives back the empty slot.
 linear struct SlotReservation {
@@ -220,7 +239,10 @@ ReserveSlot(): ?SlotReservation {
     return none
 }
 
-SlotReservation.Publish(self, token: u64, address: u64, tape: bool): int {
+SlotReservation.Publish(self, token: u64, address: u64, tape: bool): OutOfMemory!int {
+    if address == 0 {
+        fail OutOfMemory
+    }
     SlotReservation(slot) := self
     SetSlot(slot, token, address)
     SetSlotTape(slot, tape)
@@ -432,9 +454,12 @@ World.Gate(mut self, fk: int): core.IoResult {
         return Fail(core.SysErr.Canceled)
     }
     if self.crash == 0 {
-        self.dead = true
         self.crash = -1
-        return Fail(core.SysErr.Canceled)
+        if self.choices.Inject() {
+            self.dead = true
+            self.choices.crashes += 1
+            return Fail(core.SysErr.Canceled)
+        }
     }
     if self.crash > 0 {
         self.crash -= 1
@@ -448,7 +473,10 @@ World.Gate(mut self, fk: int): core.IoResult {
     if fk >= 0 && self.fault[fk] != 0 {
         e := ErrCodes[int(self.fault[fk]) - 1]
         self.fault[fk] = 0
-        return Fail(e)
+        if self.choices.Inject() {
+            self.choices.faults += 1
+            return Fail(e)
+        }
     }
     return Ok(0)
 }
@@ -468,12 +496,8 @@ Enter(io: Io): Entry {
     f := core.IoFlags(io)
     i := Cast[int](f >> 48)
     t := u64((f >> 1) & uint(TokenMask))
-    if i >= SlotCount || t == 0 {
-        return Entry(slot: 0, w: raw.Null[World](), ok: false)
-    }
-    LockSlot(i)
-    if SlotToken(i) != t {
-        UnlockSlot(i)
+    ticket := SlotTicket(slot: i, generation: t)
+    if !ticket.Lock(false) {
         return Entry(slot: 0, w: raw.Null[World](), ok: false)
     }
     var w := raw.Null[World]()
@@ -540,7 +564,15 @@ export Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a {
         (*w).slot = reservation.slot
         (*w).token = t
     }
-    slot := reservation.Publish(t, u64(raw.Addr(w)), false)
+    slot := reservation.Publish(t, u64(raw.Addr(w)), false) else {
+        reservation.Abort()
+        unsafe "the world is initialized and has never been published" {
+            u := raw.Read(raw.OfMut(mut (*w).user))
+            u.Free()
+            rt.HeapFree(p, SizeOf[World](), AlignOf[World]())
+        }
+        fail OutOfMemory
+    }
     // A third Io's note reaches this Sim through the fan.
     FanSet()
     // A wake with no Io reaches this Sim's parked tasks.
@@ -694,6 +726,7 @@ export Sim.Free(self) {
     var used: u64 = 0
     unsafe "this Sim owns w, alive until the frees below" {
         used = (*w).ranks
+        ReportParticipation(&*w)
     }
     // Parked tasks wake, find the slot empty and run unscheduled; native
     // waiters answer Canceled.

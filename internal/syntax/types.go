@@ -133,6 +133,9 @@ func (p *parser) parsePrefixType() ast.Type {
 	case ast.TokLParen:
 		return p.parseParenType()
 	case ast.TokIdent:
+		if p.effectFnType() {
+			return p.parseFnType(sigResult)
+		}
 		if p.atWord("dyn") && p.peekKind(1) == ast.TokIdent && !p.lineEndAt(1) {
 			p.dynHabit()
 		}
@@ -195,6 +198,7 @@ func (p *parser) parseArrayType() ast.Type {
 func (p *parser) parseFnType(sigResult bool) ast.Type {
 	n := &ast.FnType{}
 	p.begin(&n.Base)
+	n.Effects = p.effectModifiers(true)
 	inList := p.listCtx
 	p.next()
 	p.next()

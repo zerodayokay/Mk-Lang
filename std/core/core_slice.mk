@@ -12,7 +12,7 @@
 import std.raw
 
 /// The number of elements. O(1).
-export Slice[T].Len(&self): int
+export nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int
 
 /// some(&self[i]) when 0 <= i < Len(), else none; never panics. O(1);
 /// allocates nothing.

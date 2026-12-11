@@ -34,7 +34,7 @@ func (x *tctx) signature(item types.ItemID, name source.Symbol, s *ast.Signature
 	spelling, aliases := x.spelling, x.aliases
 	x.spelling, x.aliases = true, nil
 	gens := x.generics(s.TypeParams, prefix)
-	sig := types.Signature{Item: item, Name: name, Generics: gens, OwnGenerics: uint32(len(gens) - len(prefix)),
+	sig := types.Signature{Effects: types.ParseEffects(s.Effects), Item: item, Name: name, Generics: gens, OwnGenerics: uint32(len(gens) - len(prefix)),
 		Exported: exported, Extern: extern, Span: s.Span()}
 	if s.Name != nil && s.Name.Name != nil {
 		sig.Span = s.Name.Name.Span()
@@ -95,6 +95,25 @@ func (x *tctx) signature(item types.ItemID, name source.Symbol, s *ast.Signature
 		sig.Spelled = append(spelled, make([]string, len(sig.Params)+1-len(spelled))...)
 	}
 	x.spelling, x.aliases = spelling, aliases
+	for _, v := range s.Validity {
+		var param types.ParamIndex
+		for i, p := range sig.Params {
+			if x.m.c.cfg.Interner.Str(p.Name) == v.Param {
+				param = types.ParamIndex(i + 1)
+				break
+			}
+		}
+		if param == types.NoParam || (!v.Invalidates && sig.Result == types.Void) {
+			x.errorf(diag.E0611, v.Span, "a validity clause needs a named parameter and valid_until needs a result")
+			continue
+		}
+		ref := tab.Get(sig.Params[param-1].Type)
+		if ref.Kind != types.KRef && ref.Kind != types.KMut {
+			x.errorf(diag.E0611, v.Span, "event owner "+v.Param+" must be a shared or mutable reference")
+			continue
+		}
+		sig.Validity = append(sig.Validity, types.Validity{Param: param, Event: v.Event, Invalidates: v.Invalidates})
+	}
 	sig.Variadic = s.Ellipsis != (source.Span{})
 	return sig
 }
@@ -164,6 +183,7 @@ func (x *tctx) spell(b *strings.Builder, n ast.Node, t types.TypeID, gs []types.
 		done = prefix("["+tab.ConstArgString(ty.Len, gs)+"]", types.KArray, n.Elem)
 	case *ast.FnType:
 		if ty.Kind == types.KFn {
+			b.WriteString(ty.Fn.Effects.Prefix())
 			b.WriteString("fn(")
 			for i, p := range ty.Fn.Params {
 				if i > 0 {

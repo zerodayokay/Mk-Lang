@@ -17,9 +17,9 @@ import std.raw
 import std.simd
 
 /// The length in bytes. O(1).
-export str.Len(self): int
+export nosuspend noalloc noblock nopanic nocallback nocollect str.Len(self): int
 /// The text's bytes, sharing its memory. O(1); allocates nothing.
-export str.AsBytes(self): []u8
+export nosuspend noalloc noblock nopanic nocallback nocollect str.AsBytes(self): []u8
 
 /// The byte at offset i; panics (code 2) outside 0..Len(). O(1).
 export str.Byte(self, i: int): u8 {

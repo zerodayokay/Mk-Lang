@@ -523,7 +523,12 @@ func (in *infer) finish(name source.Span, at source.Span) (inst uint32, ok bool)
 						u.argsMisuse(at, "needs `"+u.str(t)+": Fields[Format]`")
 						continue
 					}
-					u.b.Diags = append(u.b.Diags, u.c.boundFailure(u.env, at, g.Name, b, t, u.x.gens))
+					d := u.c.boundFailure(u.env, at, g.Name, b, t, u.x.gens)
+					if in.item != types.NoItem {
+						it := u.c.cfg.Items.Get(in.item)
+						d.Text("operation", u.c.cfg.Interner.Str(it.Name)).Loc("required_by", g.Span)
+					}
+					u.b.Diags = append(u.b.Diags, d)
 				}
 			}
 		}

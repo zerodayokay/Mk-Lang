@@ -612,6 +612,10 @@ func (dw *depWalk) source(p *depPkg, d Dep, man *Manifest, origDir string, loc d
 			}
 		}
 	}
+	if mount := dw.s.cfg.consumer; mount != nil && d.Path != "" && d.Collection == "" && pathKey(loc.dir) == pathKey(mount.from) {
+		loc.dir = mount.to
+		mount.used = true
+	}
 	if d.Kit != "" || d.Collection != "" || d.Path != "" {
 		// A kit, a collection package or a path dependency: a directory,
 		// keyed when it lies in a root (deps_dirs.go).

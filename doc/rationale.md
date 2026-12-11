@@ -211,6 +211,14 @@ So all Mk code has one layout. `mk fmt` has no settings, as `gofmt` has none.
 
 A manifest is a `const` value: it declares bins, dependencies, C imports and targets, and performs no actions. Mk leaves out Zig's build file, which is a general program.
 
+### Why are effect and validity contracts optional?
+
+A scheduler callback that parks a carrier, an audio callback that allocates and a collector that re-enters collection all violate a caller's assumption at a call boundary. An ordinary function type says nothing about those operations. A library wrapper can restrict the entry point but cannot inspect cleanup or calls inside the callback. Mk therefore checks explicit promises over the call graph and lets a callback type require them. A missing promise stays unknown at an indirect boundary. Removing a public guarantee breaks callers.
+
+A cursor position after stepping a database statement, an index into a compacting heap and an offset into a reorganized text buffer can all be well-typed integers with the wrong meaning. Loans protect memory while a reference lives. They leave a copied integer alone. A validity clause names the event that expires a result, with the reference parameter identifying the owner. A runtime generation remains useful when values escape into untracked storage.
+
+Both mechanisms leave ordinary declarations alone. A changed promise or event participates in the interface digest and invalidates readers. Body changes rerun the checks without changing an unannotated public signature. Promise checks visit reachable direct callees and event summaries converge by widening at joins. Neither adds runtime fields or instructions. The compiler reports a call path or three source locations, so a reviewer can reproduce the obligation with `mk check`. The conformance examples cover a deferred collection and a cursor step.
+
 ## Adding to Mk
 
 A language feature gets in only when three unrelated kinds of program need it and no library can provide it. It must be explainable in one paragraph, readable where it is used, and checkable by the compiler. Overloading, default arguments, implicit conversions, inheritance, higher-kinded types, token macros, warnings and formatter options all fail the same way: they save typing and add nothing the compiler can check.

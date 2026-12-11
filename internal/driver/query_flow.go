@@ -22,15 +22,53 @@ type FlowEdge struct {
 // CheckReplacement validates an editor's proposed text against the current
 // session's other buffers. Neither the buffers nor the disk are changed.
 func (s *Session) CheckReplacement(path, text string) bool {
+	return s.ReplacementImpact(path, text) == ""
+}
+
+// ReplacementImpact checks every caller visible to the current root.
+func (s *Session) ReplacementImpact(path, text string) string {
 	cfg := s.cfg
+	cfg.MaxDiags = 0 // Count distinct affected bodies even beyond the display cap.
 	ov := overlay{base: cfg.ReadFile, files: map[string]string{filepath.Clean(path): text}}
 	cfg.ReadFile = ov.read
 	cfg.GenView = false
 	ns, err := s.child(cfg)
 	if err != nil {
-		return false
+		return err.Error()
 	}
-	return ExitStatus(ns.Check().Report) == 0 && ov.wasRead(filepath.Clean(path))
+	res := ns.Check()
+	if !ov.wasRead(filepath.Clean(path)) {
+		return "the edited file was outside the checked root"
+	}
+	if len(res.Report.Diags) > 0 {
+		d := res.Report.Diags[0].Diag
+		first := ns.pos(d.At.Start, d.At.File).String() + " " + d.Code.String() + " " + d.Message
+		seen := map[types.ItemID]bool{}
+		var names []string
+		for _, row := range res.Report.Diags {
+			at := row.Diag.At
+			m, fi := ns.moduleOfFile(at.File)
+			id := ns.unitAt(m, fi, at.Start)
+			if id == types.NoItem || seen[id] {
+				continue
+			}
+			seen[id] = true
+			if len(names) < 4 {
+				names = append(names, ns.w.items.Get(id).Key.String())
+			}
+		}
+		if len(names) == 0 {
+			return first
+		}
+		if len(seen) > len(names) {
+			names = append(names, "...")
+		}
+		return "Bodies with diagnostics (" + itoaQ(len(seen)) + ") " + strings.Join(names, ", ") + ". " + first
+	}
+	if ExitStatus(res.Report) != 0 {
+		return "the edited root did not check"
+	}
+	return ""
 }
 
 type FlowReport struct {

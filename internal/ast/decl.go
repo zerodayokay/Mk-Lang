@@ -216,6 +216,8 @@ type FuncDecl struct {
 // [ Flow { [ "," ] Flow } ] { Contract } [ Cpu ] [ Section ].
 type Signature struct {
 	Base
+	Effects    []string
+	Validity   []ValidityClause
 	Name       *FuncName
 	TypeParams *TypeParams
 	// Self is the receiver, when Params begins with SelfParam.
@@ -231,6 +233,13 @@ type Signature struct {
 	// Both words are read by position, so neither is a keyword.
 	Cpu     *BasicLit
 	Section *BasicLit
+}
+
+// ValidityClause names one event on one formal parameter.
+type ValidityClause struct {
+	Param, Event string
+	Invalidates  bool
+	Span         source.Span
 }
 
 // FuncName is Name [ TypeArgs ] "." Name | Name. For a method, Owner and

@@ -974,6 +974,10 @@ func (u *unit) fnConvert(e ast.Expr, want, got types.TypeID) bool {
 // fnFlowsCovered is E0608 at e when the fn value of type got has a flow
 // the fn type want does not declare.
 func (u *unit) fnFlowsCovered(e ast.Expr, want, got types.TypeID) {
+	if missing := u.tab.Get(want).Fn.Effects &^ u.tab.Get(got).Fn.Effects; missing != 0 {
+		u.err(diag.E0608, e.Span(), "callback lacks required effect guarantees: "+missing.String()).Text("expected", missing.String())
+		return
+	}
 	if u.deferFnFlowsCovered(e, want) {
 		return
 	}

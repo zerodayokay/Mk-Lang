@@ -288,7 +288,16 @@ func TestQueryChecked_SameAsQuery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			q, err := NewSession(Config{Root: root, CacheDir: cache})
+			// A cache query describes this particular check. Start both
+			// checks with the same std seed and a cold package.
+			queryCache := cache
+			if d.Name == "cache" {
+				queryCache = seededCache(t, stdSeedCheck(t, Config{}))
+				if len(got.Cache) == 0 || got.Cache[0].Module != "main" || got.Cache[0].Decision != "checked" {
+					t.Fatalf("expected cold package before dependencies: %s", got.Text())
+				}
+			}
+			q, err := NewSession(Config{Root: root, CacheDir: queryCache})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -298,6 +307,16 @@ func TestQueryChecked_SameAsQuery(t *testing.T) {
 			}
 			if string(got.JSON()) != string(want.JSON()) {
 				t.Errorf("%s %v:\nQueryChecked %s\nQuery        %s", d.Name, a, got.JSON(), want.JSON())
+			}
+			if d.Name == "cache" {
+				warm, err := NewSession(Config{Root: root, CacheDir: queryCache})
+				if err != nil {
+					t.Fatal(err)
+				}
+				recheck, _, err := warm.Query("cache", nil)
+				if err != nil || recheck == nil || len(recheck.Cache) == 0 || recheck.Cache[0].Decision != "reused" {
+					t.Fatalf("expected warm package: %v, %v", recheck, err)
+				}
 			}
 			if d.Args != 1 || args[d.Name] != nil {
 				break

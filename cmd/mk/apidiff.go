@@ -30,6 +30,7 @@ func init() {
 func runAPIDiff(args []string, stdout, stderr io.Writer) int {
 	var cf compileFlags
 	fs := newFlagSet("apidiff", stderr, &cf)
+	consumer := fs.String("consumer", "", "check a consumer of the old local dependency or std against both versions")
 	std := fs.Bool("std", false, "A and B are std directories: compare std's public modules")
 	var pos []string
 	rest := args
@@ -66,11 +67,33 @@ func runAPIDiff(args []string, stdout, stderr io.Writer) int {
 		_ = res.A.WriteReport(stderr, false)
 		_ = res.B.WriteReport(stderr, false)
 	}
+	status := res.ExitStatus()
+	var impact json.RawMessage
+	if *consumer != "" && !res.Incomplete {
+		cfg, ok := cf.config(*consumer, stderr)
+		if !ok {
+			return 2
+		}
+		report, err := driver.ConsumerImpact(cfg, pos[0], pos[1], *std)
+		if err != nil {
+			fmt.Fprintln(stderr, "mk apidiff:", err)
+			return 2
+		}
+		if driver.ExitStatus(report.Report) != 0 {
+			status = 1
+		}
+		if cf.json {
+			impact = report.ReportJSON()
+		} else {
+			_ = report.WriteReport(stderr, false)
+		}
+	}
 	if cf.json {
 		doc := struct {
+			Consumer   json.RawMessage    `json:"consumer,omitempty"`
 			Changes    []driver.APIChange `json:"changes"`
 			Incomplete bool               `json:"incomplete,omitempty"`
-		}{res.Changes, res.Incomplete}
+		}{impact, res.Changes, res.Incomplete}
 		if doc.Changes == nil {
 			doc.Changes = []driver.APIChange{}
 		}
@@ -79,5 +102,5 @@ func runAPIDiff(args []string, stdout, stderr io.Writer) int {
 	} else {
 		io.WriteString(stdout, res.Text())
 	}
-	return res.ExitStatus()
+	return status
 }

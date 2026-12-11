@@ -664,7 +664,7 @@ func (x *tctx) fnType(n *ast.FnType) types.TypeID {
 	for i, p := range sig.Params {
 		ps[i] = types.FnParam{Type: p.Type, Into: p.Into, IntoTargets: cloneIntoTargets(p.IntoTargets)}
 	}
-	return tab.Fn(types.FnType{Params: ps, Result: res, Errors: errs, Sources: fl.Sources, Fields: fl.Fields, Stores: fl.Stores, Ends: fl.Ends})
+	return tab.Fn(types.FnType{Effects: types.ParseEffects(n.Effects), Params: ps, Result: res, Errors: errs, Sources: fl.Sources, Fields: fl.Fields, Stores: fl.Stores, Ends: fl.Ends})
 }
 
 // result reads a result type: absent is void; E!T splits into its set and T.

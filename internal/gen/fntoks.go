@@ -19,6 +19,7 @@ package gen
 
 import (
 	"slices"
+	"strings"
 
 	"mk/internal/ast"
 	"mk/internal/eval"
@@ -49,6 +50,9 @@ func (r *run) fnToks(fn *types.FnType) []tok {
 	var ts []tok
 	if named {
 		ts = append(ts, tok{kind: ast.TokLParen})
+	}
+	for _, word := range strings.Fields(fn.Effects.String()) {
+		ts = append(ts, identTok(word))
 	}
 	ts = append(ts, tok{kind: ast.TokFn}, tok{kind: ast.TokLParen})
 	for i, p := range fn.Params {

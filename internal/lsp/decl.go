@@ -90,6 +90,8 @@ func items(text string, ct []token) [][2]int {
 // `{` on a line of its own.
 func continuesItem(text string, ct []token, i int) bool {
 	switch word(text, ct, i) {
+	case "valid_until", "invalidates":
+		return isIdent(ct, i+1) && word(text, ct, i+2) == "."
 	case "from", "ends", "*", "requires", "ensures", "{":
 		return true
 	case "cpu", "section":
@@ -202,9 +204,21 @@ func itemDecl(text string, ct []token, a, b int) (decl, bool) {
 	return funcDecl(text, ct, j, b, d)
 }
 
+var effectWords = setOf("nosuspend noalloc noblock nopanic nocallback nocollect collects")
+
+// A modifier is contextual. A function named noalloc followed by '(' is
+// still a declaration in its own right.
+func skipEffects(text string, ct []token, j int) int {
+	for effectWords[word(text, ct, j)] && isIdent(ct, j+1) {
+		j++
+	}
+	return j
+}
+
 // funcDecl reads `Name(`, `Name[..](`, `T.Name(` or `T[..].Name(` at j.
 func funcDecl(text string, ct []token, j, b int, d decl) (decl, bool) {
-	if !isIdent(ct, j) || keywords[word(text, ct, j)] {
+	j = skipEffects(text, ct, j)
+	if j > b || !isIdent(ct, j) || keywords[word(text, ct, j)] {
 		return d, false
 	}
 	k := j + 1
@@ -284,6 +298,9 @@ func member(text string, ct []token, k, end int, what string) (decl, bool) {
 	if word(text, ct, k) == "export" {
 		m.Exported = true
 		k++
+	}
+	if what == "interface" || what == "impl" {
+		k = skipEffects(text, ct, k)
 	}
 	if !isIdent(ct, k) || k >= end {
 		return m, false

@@ -101,7 +101,7 @@ func (w *world) walk(b *build, ds []*diag.Diagnostic) []*diag.Diagnostic {
 	// skipped (walkcache.go); a clean walk marks the modules it covered.
 	fc := w.front
 	var skip func(*modNode) bool
-	if fc != nil && !w.noFlow {
+	if fc != nil && !w.noFlow && !w.cfg.CheckInstances {
 		fc.beginWalk(w, b)
 		skip = fc.walkedClean
 	}
@@ -151,7 +151,7 @@ func (w *world) collectWalk(b *build, lost map[types.ItemID]bool, reach *walkRea
 		// The walk drops its instances, so it skips their content hashes
 		// no verdict reads one.
 		opt := w.monoOptions()
-		opt.SkipContent = true
+		opt.SkipContent = !w.cfg.CheckInstances
 		_, out = mono.Collect(env, roots, opt)
 	})
 	return out, ie

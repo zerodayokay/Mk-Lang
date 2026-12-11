@@ -197,6 +197,7 @@ func (p FnParam) HasInto() bool { return p.Into != NoParam || len(p.IntoTargets)
 // FnType is the payload of a KFn type. Flows are positional: two
 // spellings that differ only in parameter names are one type.
 type FnType struct {
+	Effects Effects
 	Params  []FnParam
 	Result  TypeID
 	Errors  ErrorSetID

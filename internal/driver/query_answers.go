@@ -114,6 +114,7 @@ func (qx *queryIndex) sigText(display string, s *types.Signature, resolved bool)
 	if s.Extern {
 		b.WriteString("extern ")
 	}
+	b.WriteString(s.Effects.Prefix())
 	b.WriteString(display)
 	own := s.Generics[len(s.Generics)-int(s.OwnGenerics):]
 	b.WriteString(qx.genericsString(own, s.Generics))
@@ -151,6 +152,14 @@ func (qx *queryIndex) sigText(display string, s *types.Signature, resolved bool)
 	}
 	if f := qx.flowClauses(s); f != "" {
 		b.WriteString(" " + f)
+	}
+	for _, v := range s.Validity {
+		if v.Invalidates {
+			b.WriteString(" invalidates ")
+		} else {
+			b.WriteString(" valid_until ")
+		}
+		b.WriteString(qx.paramName(s, v.Param) + "." + v.Event)
 	}
 	return b.String()
 }

@@ -9,10 +9,15 @@ struct SchedulePlan {
     depth: int
     next: int
     picks: [64]int
+    faults: u64
+    crashes: u64
+    tasks: u64
+    skipped: u64
+    injection: int
 }
 
 ReadSchedule(): SchedulePlan {
-    var plan := SchedulePlan(depth: 0, next: 0, picks: [0; 64])
+    var plan := SchedulePlan(depth: 0, next: 0, picks: [0; 64], faults: 0, crashes: 0, tasks: 0, skipped: 0, injection: 0)
     spec := rt.Env("MK_SIM_PLAN") else {
         return plan
     }
@@ -38,6 +43,8 @@ ReadSchedule(): SchedulePlan {
             plan.depth = n
         } else if i < plan.depth {
             plan.picks[i] = n
+        } else if n < 64 {
+            plan.skipped = plan.skipped | (u64(1) << Cast[u32](n))
         }
         i += 1
     }
@@ -53,6 +60,39 @@ ReportChoice(token: str, depth: int, count: int) {
     at = rt.Digits(mut buf[..], at, Cast[u64](depth))
     at = rt.Put(mut buf[..], at, " ")
     at = rt.Digits(mut buf[..], at, Cast[u64](count))
+    at = rt.Put(mut buf[..], at, "\n")
+    rt.WriteErr(buf[..at])
+}
+
+// Every eligible injection consumes an ordinal even when replay omits it.
+SchedulePlan.Inject(mut self): bool {
+    if self.depth == 0 || self.injection >= 64 {
+        return true
+    }
+    i := self.injection
+    self.injection += 1
+    token := rt.Env("MK_TESTING_EXPECT") else {
+        return true
+    }
+    ReportChoice(token, 64, self.injection)
+    return (self.skipped & (u64(1) << Cast[u32](i))) == 0
+}
+
+// Report once per freed world. A missing report is incomplete coverage.
+ReportParticipation(w: &World) {
+    if w.choices.depth == 0 {
+        return
+    }
+    token := rt.Env("MK_TESTING_EXPECT") else {
+        return
+    }
+    var buf: [256]u8 = [0; 256]
+    var at := rt.Put(mut buf[..], 0, "MK_PARTICIPATION ")
+    at = rt.Put(mut buf[..], at, token)
+    for n in [w.ops, w.choices.faults, w.choices.crashes, u64(w.epoch - 1), w.choices.tasks] {
+        at = rt.Put(mut buf[..], at, " ")
+        at = rt.Digits(mut buf[..], at, n)
+    }
     at = rt.Put(mut buf[..], at, "\n")
     rt.WriteErr(buf[..at])
 }
@@ -94,4 +134,24 @@ test "a registry reservation can be abandoned and the same slot reused" {
     }
     Assert(second.slot == i)
     second.Abort()
+}
+
+test "a failed publication retains its owner and a stale ticket cannot lock a reused slot" {
+    first := ReserveSlot() else {
+        Panic("missing registry slot")
+    }
+    idx := first.slot
+    token := NewToken()
+    stale := SlotTicket(slot: idx, generation: token)
+    _ = first.Publish(token, 0, false) else {
+        first.Abort()
+        next := ReserveSlot() else {
+            Panic("slot leaked after failed publication")
+        }
+        Assert(next.slot == idx)
+        next.Abort()
+        Assert(!stale.Lock(false))
+        return
+    }
+    Panic("published an empty slot")
 }

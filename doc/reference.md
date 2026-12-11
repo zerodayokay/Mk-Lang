@@ -451,7 +451,7 @@ See also: [the style guide](style.md) for choosing names.
 
 ### Keywords
 
-Keywords: `import export struct enum error interface impl type const var linear view gen quote test extern if else for in match return break continue defer onerr fail try scope go unsafe asm become mut fn is requires ensures invariant`. Contextual: `from into ends fuel packed plain open self Self result`.
+Keywords: `import export struct enum error interface impl type const var linear view gen quote test extern if else for in match return break continue defer onerr fail try scope go unsafe asm become mut fn is requires ensures invariant`. Contextual: `from into ends fuel packed plain open self Self result nosuspend noalloc noblock nopanic nocallback nocollect collects valid_until invalidates`.
 
 A keyword cannot be a name. A contextual word is a keyword only where the grammar expects it, and a plain name elsewhere:
 
@@ -2603,6 +2603,67 @@ Reset() {
 ```
 
 ### Functions and methods
+
+#### Effect guarantees
+
+A function can promise to avoid particular operations. Write the guarantee before its name, after `export` or `extern`. A callback type puts the same words before `fn`. Order is immaterial and each word may occur once. Unqualified code keeps its existing meaning. A function value can give up promises, but it must supply every promise the receiving type requires. This rule includes fields, parameters and returns. A literal in a qualified position is checked with those promises. An interface implementation must supply the method's promises.
+
+```mk
+// verdict: ok
+export noalloc nosuspend Identity(x: int): int {
+    return x
+}
+
+export nosuspend Apply(x: int, f: nosuspend fn(int): int): int {
+    return f(x)
+}
+
+UseIdentity(): int {
+    return Apply(3, Identity)
+}
+```
+
+The checker walks lowered bodies and direct calls, including cycles, cleanup and error edges. `nosuspend` excludes scheduler waits, joins and task creation. `noalloc` excludes the allocator operations recognized by Mk and task storage. `noblock` excludes recognized native waits. `nopanic` excludes panic paths and potentially trapping arithmetic, indexing, slicing and conversions before optimization. `nocallback` excludes calls through function values and interface dispatch. `nocollect` excludes entry to a function marked `collects`. Mark a collector even when its implementation allocates no native memory. `collects` belongs only on declarations and conflicts with `nocollect`.
+
+An indirect call proves only the properties of its type. A bodyless external declaration is a trusted contract. An unavailable implementation, inline assembly, or a truncated analysis cannot establish a missing property. Generic code is checked before specialization, including paths an instance might discard. A rejected guarantee reports E0610 and the path that prevented proof. An incompatible callback reports E0608. These guarantees cover modeled Mk operations. They give no bound on elapsed time, stack usage, allocations internal to foreign code, or the accuracy of external declarations.
+
+```mk
+// verdict: reject E0610
+collects Compact() {}
+
+nocollect Guarded() { // <- E0610
+    defer Compact()
+}
+```
+
+#### Values tied to an event
+
+A copied index may still fit in an integer after the object it names has moved. Write `valid_until owner.Event` after the result and borrow clauses, before any `requires` or `ensures`. A function that may make those results obsolete writes `invalidates owner.Event`. The owner names a reference parameter or a borrowed `self`. The event name is local to the referenced type. Use directly named functions for these clauses.
+
+```mk
+// verdict: reject E0611
+struct Cursor {
+    pos: int
+}
+
+Position(c: &Cursor): int valid_until c.Advance {
+    return c.pos
+}
+
+Next(c: mut Cursor) invalidates c.Advance {
+    c.pos += 1
+}
+
+Read(c: mut Cursor): int {
+    saved := Position(&*c)
+    Next(c)
+    return saved // <- E0611
+}
+```
+
+A successful source call establishes a current result. Calling an invalidator may expire old values on both success and failure. A fresh call replaces the expired value. The analysis follows copies, derived expressions, direct wrappers, first-level fields, branches and loop backedges. It distinguishes direct owners and reborrows. Ambiguous owners merge, deeper projections lose precision and an unresolved call can invalidate live results. The diagnostic identifies the origin, event and subsequent read.
+
+These clauses check local values. They do not track arbitrary memory behind pointers, concurrently changed storage, or unmarked values already stale on entry. Keep runtime generation checks for those cases. `mk query validity` also provides an exploratory check over named functions without editing a declaration.
 
 A function has a name, optional type parameters, parameters, a result type and a body. With no result type, the function returns nothing.
 

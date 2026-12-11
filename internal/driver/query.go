@@ -40,12 +40,14 @@ var QueryNames = []struct {
 	{"find", 1, "find word: names matching a word or a synonym"},
 	{"sig", 1, "sig Name: full signature with flows, error set and contracts"},
 	{"import", 1, "import Name: the import line for an exported name"},
+	{"cache", 0, "cache: module interface decisions and the first changed input"},
 	{"modules", 0, "modules: the module map"},
 	{"kind", 1, "kind T: plain, unique or linear, and why"},
 	{"shape", 1, "shape T: size, alignment, ABI class, kind, carrier, opaque, Send, Share"},
 	{"why-live", 2, "why-live F line: which holder keeps a loan live"},
 	{"flows", 1, "flows F: automatic and declared sources"},
 	{"publish", 1, "publish F: preview an export with inferred borrow clauses"},
+	{"facts", 1, "facts F: checked signature and effects, error propagation and allocator paths"},
 	{"effects", 1, "effects F: transitive effects, witnesses and unresolved calls"},
 	{"validity", 3, "validity F source invalidator: track values across invalidating calls"},
 	{"errors", 1, "errors F: the error set"},
@@ -56,18 +58,19 @@ var QueryNames = []struct {
 	{"uses", 0, "uses: every std item the package references, with its sites (never capped)"},
 	{"comptime-cost", 0, "comptime-cost: evaluator steps, budgets and inputs"},
 	{"generated-by", 1, "generated-by Name: generator origin of a declaration or outputs of a generator"},
-	{"expand", 0, "expand: every generated source file (never capped)"},
+	{"expand", 0, "expand [module]: generated source files (never capped)"},
 	{"perimeter", 0, "perimeter: each package's local names, source, version and unsafe code (never capped)"},
 }
 
 // QueryAnswer is one answer: one fact per line. Truncated counts the lines
 // the cap cut.
 type QueryAnswer struct {
-	Query     string   `json:"query"`
-	Subject   string   `json:"subject"`
-	Found     bool     `json:"found"`
-	Answer    []string `json:"answer"`
-	Truncated int      `json:"truncated"`
+	Cache     []CacheFact `json:"cache,omitempty"`
+	Query     string      `json:"query"`
+	Subject   string      `json:"subject"`
+	Found     bool        `json:"found"`
+	Answer    []string    `json:"answer"`
+	Truncated int         `json:"truncated"`
 	// Partial is true when the package did not check as far as the types
 	// phase (a parse or resolve error, or an internal error): the answer
 	// comes from declarations alone, so signatures, shapes and bodies of the
@@ -82,6 +85,8 @@ type QueryAnswer struct {
 	Uses *[]UseEntry `json:"uses,omitempty"`
 	// Perimeter is mk query perimeter's listing (deps_grants.go).
 	Perimeter []PerimeterEntry `json:"perimeter,omitempty"`
+	Facts     *FunctionFacts   `json:"facts,omitempty"`
+	Evidence  *Evidence        `json:"evidence,omitempty"`
 	Flow      *FlowReport      `json:"flow,omitempty"`
 	Effects   *EffectReport    `json:"effects,omitempty"`
 	Validity  *ValidityReport  `json:"validity,omitempty"`
@@ -146,7 +151,7 @@ func (s *Session) Query(q string, args []string) (*QueryAnswer, Result, error) {
 	if n < 0 {
 		return nil, Result{}, usagef("unknown query %q", q)
 	}
-	if len(args) != n {
+	if len(args) != n && !(q == "expand" && len(args) == 1) {
 		return nil, Result{}, usagef("query %s takes %d argument(s), got %d", q, n, len(args))
 	}
 	if q == "expand" || q == "generated-by" || q == "comptime-cost" {

@@ -433,6 +433,9 @@ func (fg *fnGen) emitBlocks() {
 		for si := range blk.Stmts {
 			fg.stmt(&blk.Stmts[si])
 		}
+		if fg.g.cfg.ScheduleCoverage {
+			fg.coverForeignCall(&blk.Term)
+		}
 		saved := fg.prepareTermLifetimes(&blk.Term)
 		fg.term(&blk.Term)
 		fg.restoreTermLifetimes(saved)

@@ -111,7 +111,8 @@ type Arg struct {
 
 // Output is the result of a module's gen lines.
 type Output struct {
-	Module types.ModuleID
+	Provenance []Provenance
+	Module     types.ModuleID
 	// File is the generated file in Sources at the virtual path
 	// "<module dir>/gen/<target>/gen.mk", nil when no line
 	// produced output.
@@ -151,6 +152,11 @@ type pending struct {
 
 // ItemOrigin is one generated item: where it is, which Emit produced it, and
 // its gen line. resolve copies it into types.Item.Origin.
+type Provenance struct {
+	Start, End   uint32
+	Quote, Input source.Span
+}
+
 type ItemOrigin struct {
 	Output  source.Span // the item, comment excluded, in Output.File
 	Emitter source.Span // the g.Emit call in the generator

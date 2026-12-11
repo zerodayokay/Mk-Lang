@@ -176,9 +176,20 @@ const Answer: int = 6 * 7
 		if len(expand.Comptime.Files) != 1 || !strings.Contains(expand.Text(), "Flags.Parse(") {
 			t.Fatal(expand.Text())
 		}
+		if queryOne(t, dir, "expand", "main").Text() != expand.Text() || queryOne(t, dir, "expand", "absent").Found {
+			t.Fatal("module selection")
+		}
 		for _, name := range []string{"Flags.Parse", "cli.Args"} {
 			g := queryOne(t, dir, "generated-by", name)
 			answerHas(t, g, "std.cli.Args", "main.Flags.Parse", "q.mk:7:1", "emitted at")
+			generated := g.Comptime.Generated[0]
+			totals := g.Comptime.Totals
+			if totals == nil || totals.Functions == 0 || totals.Steps == 0 || len(g.Comptime.Evaluations) != 1 || totals.Steps != g.Comptime.Evaluations[0].Steps || totals.MIRTextBytes == 0 {
+				t.Fatalf("bad totals %+v: %s", totals, g.JSON())
+			}
+			if generated.MIROps == 0 || len(generated.Origins) == 0 {
+				t.Fatal(generated)
+			}
 		}
 		cost := queryOne(t, dir, "comptime-cost")
 		answerHas(t, cost, "std.cli.Args", "main.Answer")

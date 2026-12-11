@@ -56,7 +56,20 @@ func (w *walker) writeSig(s *types.Signature, literal bool) {
 		w.item(s.Item)
 		w.sym(s.Name)
 	}
-	e.Uvarint(uint64(s.Receiver))
+	// Low two bits retain the receiver. Unqualified signatures are unchanged.
+	flags := uint64(s.Receiver) | uint64(s.Effects)<<2
+	if len(s.Validity) > 0 {
+		flags |= 512
+	}
+	e.Uvarint(flags)
+	if len(s.Validity) > 0 {
+		e.Uvarint(uint64(len(s.Validity)))
+		for _, v := range s.Validity {
+			e.Uvarint(uint64(v.Param))
+			e.String(v.Event)
+			e.Bool(v.Invalidates)
+		}
+	}
 	w.writeGenerics(s.Generics)
 	e.Uvarint(uint64(s.OwnGenerics))
 	e.Uvarint(uint64(len(s.Params)))
@@ -234,7 +247,18 @@ func (r *reader) readBound(d *Decoder) types.Bound {
 
 // readSig reads a store-form signature.
 func (r *reader) readSig(d *Decoder) types.Signature {
-	s := types.Signature{Item: r.item(d), Name: r.sym(d), Receiver: types.Receiver(d.U8())}
+	s := types.Signature{Item: r.item(d), Name: r.sym(d)}
+	flags := d.Uvarint()
+	if flags >= 1024 {
+		d.Failf("invalid signature flags %d", flags)
+	}
+	s.Receiver = types.Receiver(flags & 3)
+	s.Effects = types.Effects((flags >> 2) & 127)
+	if flags&512 != 0 {
+		for n := d.Count(3); n > 0; n-- {
+			s.Validity = append(s.Validity, types.Validity{Param: types.ParamIndex(d.U32()), Event: d.String(), Invalidates: d.Bool()})
+		}
+	}
 	s.Generics = r.readGenerics(d)
 	s.OwnGenerics = d.U32()
 	n := d.Count(7)
@@ -250,6 +274,11 @@ func (r *reader) readSig(d *Decoder) types.Signature {
 		p.Into = types.ParamIndex(d.U32())
 		p.IntoTargets = r.readIntoTargets(d, 0)
 		p.Span = r.span(d)
+	}
+	for _, v := range s.Validity {
+		if v.Param == 0 || int(v.Param) > len(s.Params) || v.Event == "" {
+			d.Failf("invalid event parameter %d", v.Param)
+		}
 	}
 	s.Result = r.typ(d, 0)
 	s.Errors = r.errset(d, 0)

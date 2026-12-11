@@ -64,6 +64,14 @@ func (w *walker) writeType(ty *types.Type) {
 		source.ICEf(source.Span{}, "iface: type kind %v reached an encoding", ty.Kind)
 	}
 	e := w.e
+	// Tag 23 extends the frozen, unqualified fn encoding without
+	// changing the digest of an existing type.
+	if ty.Kind == types.KFn && ty.Fn.Effects != 0 {
+		e.Uvarint(23)
+		e.Uvarint(uint64(ty.Fn.Effects))
+		w.writeFnType(ty.Fn)
+		return
+	}
 	e.Uvarint(tag)
 	switch ty.Kind {
 	case types.KInt:

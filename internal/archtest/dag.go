@@ -32,7 +32,9 @@ var below = []string{"frontcache", "cbridge", "linkplan", "manifest",
 // import edge not listed, fails TestPackageDAG. Change this table in the
 // same commit as the import it allows.
 var DAG = []Edge{
-	{"cmd/mk", []string{"driver", "corpus", "repl", "lsp", "query", "apidoc", "fix", "testrun"}},
+	{"blake3", nil},
+	{"trace", []string{"blake3"}},
+	{"cmd/mk", []string{"trace", "driver", "corpus", "repl", "lsp", "query", "apidoc", "fix", "testrun"}},
 	{"lsp", []string{"driver", "format", "diag", "source", "types", "iface", "query", "apidoc"}},
 	{"repl", []string{"driver", "eval", "mir", "types", "diag", "source", "query"}},
 	{"corpus", []string{"driver", "diag", "source"}},
@@ -109,6 +111,7 @@ var DAG = []Edge{
 // reaches eval through driver, and TestTestEdgesAreSafe refuses a test edge
 // that is already reachable.
 var TestEdges = []Edge{
+	{"std", []string{"blake3"}},
 	{"stdtest", []string{"testrun"}},
 	{"xtest", []string{"drivertest", "apidoc", "query", "fix", "testrun", "driver", "format", "types", "diag", "source"}},
 	{"apidoc", []string{"drivertest"}},
