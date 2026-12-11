@@ -365,11 +365,15 @@ export HeapEmptySegments(): int {
 }
 
 // FreePages returns pages [i, i+k) of s to the segment (still committed),
-// moves s to the span queue of its free pages, and makes it idle when every
-// page is free.
+// stamps them with the purge epoch (PurgeOn decommits them once they have
+// stayed free a period), moves s to the span queue of its free pages, and
+// makes it idle when every page is free.
 FreePages(hs: *HeapState, s: *SegHeader, i: int, k: int) {
     unsafe "pages of segment s, under the cache lock" {
+        // Edge: a hint for HeapPurgePending, read without the lock.
+        (*hs).pending.Store(1)
         for j in i..i + k {
+            (*s).pages[j].freed = (*hs).epoch
             (*s).pages[j].class = 0
             (*s).pages[j].span = 0
             (*s).pages[j].used = 0

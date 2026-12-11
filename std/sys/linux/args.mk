@@ -3,7 +3,8 @@
 //
 // What: ReadArgs, ReadEnv and GetEnvRaw over argc, argv and envp at the
 // initial stack pointer, ExePath (/proc/self/exe) and ImageBounds (the
-// executable's address range from the auxiliary vector).
+// executable's address range from the auxiliary vector, which also starts
+// the vDSO clock).
 //
 // How: the stack is read as 8-byte words (Word); Repair copies each string
 // and replaces every maximal invalid UTF-8 subpart with U+FFFD, following
@@ -216,13 +217,17 @@ export ExePath(out: mut []u8): int {
 /// the load bias PT_PHDR gives when the image is position-independent (the
 /// static ET_EXEC images mk links have none, so the bias is 0). It is
 /// __ehdr_start to _end for those images. (0, 0) when sp
-/// is null or the vector has no program headers.
-/// O(n): one walk of the arguments, the environment, the auxiliary vector
-/// and the program headers; allocates nothing.
+/// is null or the vector has no program headers. It also hands the
+/// vector's AT_SYSINFO_EHDR to ClockInit (clock.mk), so Now and WallNow
+/// read the vDSO's clock from then on.
+/// O(n): two walks of the arguments, the environment and the auxiliary
+/// vector, one of the program headers and one of the vDSO's symbols;
+/// allocates nothing.
 export ImageBounds(sp: *u8): (lo: uint, hi: uint) {
     if raw.IsNull(sp) {
         return (lo: 0, hi: 0)
     }
+    ClockInit(StackAuxv(sp, AtSysinfoEhdr))
     argc := Trunc[int](Word(sp, 0))
     var i := argc + 2
     for Word(sp, i) != 0 {

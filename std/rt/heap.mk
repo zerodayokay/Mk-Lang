@@ -50,8 +50,9 @@ export const Classes: [32]int = [16, 32, 48, 64, 80, 96, 112, 128, 160, 192, 224
     768, 896, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096, 5120, 6144, 7168, 8192]
 
 // One 64 KiB page's metadata. class is 1 + the class index, SpanHead or
-// SpanTail for a large span, 0 free. Exactly 64 bytes so NewSegment and
-// segment indexing stay compact.
+// SpanTail for a large span, 0 free. freed is the cache's purge epoch when
+// the page last became free (FreePages; heap_purge.mk). Exactly 64 bytes
+// so NewSegment and segment indexing stay compact.
 struct PageMeta {
     class: u16
     span: u16
@@ -66,7 +67,7 @@ struct PageMeta {
     next: *PageMeta
     prev: *PageMeta
     owner: raw.Atomic[u32]
-    pad: u32
+    freed: u32
     xthread_free: raw.Atomic[uint]
     xnext: *PageMeta
 }
@@ -128,6 +129,14 @@ export struct HeapState {
     // from HeapInit, or 0 when the address space is limited
     // (sys.AddressLimited) and before HeapInit.
     spare: raw.Atomic[int]
+    // The purge (heap_purge.mk): epoch counts its periods, under lock;
+    // epoch_at is the sys.Now() at which the current one began, written
+    // under lock and read without it to skip a pass before its time;
+    // pending is 1 while some free page may still be committed (FreePages
+    // sets it, a pass that leaves none clears it), read without the lock.
+    epoch: u32
+    epoch_at: raw.Atomic[i64]
+    pending: raw.Atomic[u32]
 }
 
 // A carrier's magazine of one small class: a stack of free blocks that only

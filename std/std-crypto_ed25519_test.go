@@ -1,7 +1,8 @@
 // Why: Ed25519 signatures must agree with Go's exactly, including which bad
 // signatures and keys Verify refuses.
-// What: RFC 8032 and SUPERCOP vectors, Sign and Verify against crypto/ed25519,
-// and the scalar and point functions against math/big models.
+// What: RFC 8032 and SUPERCOP vectors, Sign, Verify and Ed25519Public.Verify
+// against crypto/ed25519, and the scalar and point functions against math/big
+// models.
 // How: one Mk program reads commands on stdin, dev and release; Go's answer is
 // the specification for bad signatures and keys.
 
@@ -11,6 +12,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"crypto/ed25519"
+	"crypto/sha512"
 	"encoding/hex"
 	"fmt"
 	"math/big"
@@ -25,11 +27,13 @@ import (
 //
 //	S seed msg        -> S public sig     (FromSeed, then Sign)
 //	V public sig msg  -> V bool           (Verify)
+//	P public sig msg  -> P bool           (Ed25519Public.New, then Verify; false when New fails)
 //	R h64             -> R s              (ScReduce64)
 //	M a b c           -> M s              (ScMulAdd)
 //	C s               -> C bool           (ScCanonical)
 //	B s               -> B point          (PtBaseMult, encoded)
 //	D a point b       -> D point | none   ([a]A + [b]B)
+//	H a point b       -> H point | none   ([a]A + [b]B by the prepared tables and halves)
 //	E point           -> E point | none   (decode, encode)
 const cryptoEdMain = cryptoPrelude + `
 Field(a: &Arena, s: str): OutOfMemory![]u8 from a {
@@ -44,6 +48,15 @@ Arr64(b: []u8): [64]u8 {
         k[i] = b[i]
     }
     return k
+}
+
+// PrepVerify is Ed25519Public.Verify under public, false when New refuses
+// the key.
+PrepVerify(public: &[32]u8, msg: []u8, sig: &[64]u8): bool {
+    key := crypto.Ed25519Public.New(public) else {
+        return false
+    }
+    return key.Verify(msg, sig)
 }
 
 Opt(out: mut Writer, tag: str, r: ?[32]u8): WriteError!void {
@@ -82,6 +95,12 @@ export Main(sys: &System): ReadError|WriteError|OutOfMemory!void {
             msg := try Field(a, line[196..line.Len()])
             ok := crypto.Ed25519.Verify(&pk, msg, &sig)
             try Print(mut out, "V {ok}\n", (ok: ok))
+        } else if c == 80 {
+            pk := Arr32(try Field(a, line[2..66]))
+            sig := Arr64(try Field(a, line[67..195]))
+            msg := try Field(a, line[196..line.Len()])
+            ok := PrepVerify(&pk, msg, &sig)
+            try Print(mut out, "P {ok}\n", (ok: ok))
         } else if c == 82 {
             h := Arr64(try Field(a, line[2..130]))
             s := crypto.FxScReduce64(&h)
@@ -111,6 +130,11 @@ export Main(sys: &System): ReadError|WriteError|OutOfMemory!void {
             p := Arr32(try Field(a, line[67..131]))
             y := Arr32(try Field(a, line[132..196]))
             try Opt(mut out, "D", crypto.FxDoubleMult(&x, &p, &y))
+        } else if c == 72 {
+            x := Arr32(try Field(a, line[2..66]))
+            p := Arr32(try Field(a, line[67..131]))
+            y := Arr32(try Field(a, line[132..196]))
+            try Opt(mut out, "H", crypto.FxDoubleMultHalves(&x, &p, &y))
         } else if c == 69 {
             p := Arr32(try Field(a, line[2..66]))
             try Opt(mut out, "E", crypto.FxDecode(&p))
@@ -201,8 +225,8 @@ func TestSTDCRYPTO_Ed25519ModelMatchesRFC8032(t *testing.T) {
 func TestSTDCRYPTO_Ed25519PublishedVectorsInMk(t *testing.T) {
 	var cmds, want []string
 	add := func(seed, pub, msg, sig string) {
-		cmds = append(cmds, "S "+seed+" "+msg, "V "+pub+" "+sig+" "+msg)
-		want = append(want, "S "+pub+" "+sig, "V true")
+		cmds = append(cmds, "S "+seed+" "+msg, "V "+pub+" "+sig+" "+msg, "P "+pub+" "+sig+" "+msg)
+		want = append(want, "S "+pub+" "+sig, "V true", "P true")
 	}
 	for _, v := range rfc8032Vectors {
 		add(v.seed, v.pub, v.msg, v.sig)
@@ -281,9 +305,11 @@ var edOddKeys = []string{
 
 // TestSTDCRYPTO_Ed25519MatchesGo: for seeded seeds and messages of 0 to
 // 300 bytes, the public key and signature equal crypto/ed25519's; Verify
-// equals crypto/ed25519.Verify on the good signature and on every mutation
-// (flipped bits in R, S, the key and the message; S + L; S = L; S's top
-// bit), and on the odd public keys with a real signature.
+// and Ed25519Public.Verify each equal crypto/ed25519.Verify on the good
+// signature and on every mutation (flipped bits in R, S, the key and the
+// message; S + L; S = L; S's top bit), on the odd public keys with a real
+// signature, and on edTorsionCases' signatures under keys of small and
+// mixed order.
 func TestSTDCRYPTO_Ed25519MatchesGo(t *testing.T) {
 	var cmds, want []string
 	r := &cryptoSplitmix{s: 8032}
@@ -303,18 +329,85 @@ func TestSTDCRYPTO_Ed25519MatchesGo(t *testing.T) {
 			}
 		}
 		for _, m := range muts {
-			cmds = append(cmds, "V "+edHex(m[0])+" "+edHex(m[1])+" "+edHex(m[2]))
-			want = append(want, fmt.Sprintf("V %v", ed25519.Verify(m[0], m[2], m[1])))
+			args := edHex(m[0]) + " " + edHex(m[1]) + " " + edHex(m[2])
+			ok := ed25519.Verify(m[0], m[2], m[1])
+			cmds = append(cmds, "V "+args, "P "+args)
+			want = append(want, fmt.Sprintf("V %v", ok), fmt.Sprintf("P %v", ok))
 		}
 	}
+	for _, c := range edTorsionCases(t) {
+		args := edHex(c[0]) + " " + edHex(c[1]) + " " + edHex(c[2])
+		ok := ed25519.Verify(c[0], c[2], c[1])
+		cmds = append(cmds, "V "+args, "P "+args)
+		want = append(want, fmt.Sprintf("V %v", ok), fmt.Sprintf("P %v", ok))
+	}
 	cryptoEdRun(t, "ed25519 vs Go", cmds, want)
+}
+
+// edTorsionCases are (public, sig, msg) triples under the odd keys that
+// decode and two keys of mixed order, [x]B + T for T of order 8: for each
+// key and message, the eight signatures R_j || S_j with R_j = [r]B + [j]T
+// and S_j = k_j x + r (x = 0 for a key of small order), k_j the challenge
+// of R_j under the key's bytes as given. Cofactorless verification accepts
+// exactly those with [-k_j]T = [j]T, so some hold and some do not, and only
+// for a verifier that hashes the key's own bytes; crypto/ed25519 judges
+// each.
+func edTorsionCases(t *testing.T) [][3][]byte {
+	t.Helper()
+	type key struct {
+		pub []byte
+		x   *big.Int
+		t   edPt
+	}
+	var keys []key
+	for _, k := range edOddKeys {
+		b := cryptoUnhex(t, k)
+		p, ok := edDecode(b)
+		if ok {
+			keys = append(keys, key{b, big.NewInt(0), p})
+		}
+	}
+	base := edBase()
+	t8, _ := edDecode(cryptoUnhex(t, edOddKeys[4]))
+	r := &cryptoSplitmix{s: 1288}
+	for i := 0; i < 2; i++ {
+		b := make([]byte, 64)
+		r.fill(b)
+		x := new(big.Int).Mod(new(big.Int).SetBytes(b), edL)
+		keys = append(keys, key{edEncode(edAdd(edMul(x, base), t8)), x, t8})
+	}
+	le := func(x *big.Int) []byte { return reverse(x.FillBytes(make([]byte, 32))) }
+	var out [][3][]byte
+	for _, k := range keys {
+		for m := 0; m < 4; m++ {
+			msg := make([]byte, 16)
+			r.fill(msg)
+			b := make([]byte, 64)
+			r.fill(b)
+			rs := new(big.Int).Mod(new(big.Int).SetBytes(b), edL)
+			rj := edMul(rs, base)
+			for j := 0; j < 8; j++ {
+				re := edEncode(rj)
+				h := sha512.New()
+				h.Write(re)
+				h.Write(k.pub)
+				h.Write(msg)
+				kj := new(big.Int).Mod(new(big.Int).SetBytes(reverse(h.Sum(nil))), edL)
+				s := new(big.Int).Mod(new(big.Int).Add(new(big.Int).Mul(kj, k.x), rs), edL)
+				out = append(out, [3][]byte{k.pub, append(append([]byte(nil), re...), le(s)...), msg})
+				rj = edAdd(rj, k.t)
+			}
+		}
+	}
+	return out
 }
 
 // TestSTDCRYPTO_ScalarAndPointMatchModels: ScReduce64, ScMulAdd and
 // ScCanonical against math/big, on edges (0, L - 1, L, L + 1, 2^252,
 // 2^253 - 1, 2^256 - 1, 2^512 - 1) and seeded values; PtBaseMult against
 // the affine model on clamped, reduced and edge scalars; the double
-// multiply and the decoding against the model, the odd keys included.
+// multiply, the prepared key's split multiply (on unreduced scalars too)
+// and the decoding against the model, the odd keys included.
 func TestSTDCRYPTO_ScalarAndPointMatchModels(t *testing.T) {
 	var cmds, want []string
 	le := func(x *big.Int, n int) []byte { return reverse(x.FillBytes(make([]byte, n))) }
@@ -410,6 +503,18 @@ func TestSTDCRYPTO_ScalarAndPointMatchModels(t *testing.T) {
 			want = append(want, "D none")
 		} else {
 			want = append(want, "D "+edHex(edEncode(edAdd(edMul(a, pt), edMul(b, base)))))
+		}
+		// The prepared tables and halves take any 256-bit scalars: b
+		// unreduced here, and 2^256 - 1 for both on every fifth point.
+		ha, hb := a, scalars[(i*11+2)%len(scalars)]
+		if i%5 == 0 {
+			ha, hb = m1(pow(256)), m1(pow(256))
+		}
+		cmds = append(cmds, "H "+edHex(le(ha, 32))+" "+p+" "+edHex(le(hb, 32)))
+		if !ok {
+			want = append(want, "H none")
+		} else {
+			want = append(want, "H "+edHex(edEncode(edAdd(edMul(ha, pt), edMul(hb, base)))))
 		}
 	}
 	cryptoEdRun(t, "scalar and point", cmds, want)

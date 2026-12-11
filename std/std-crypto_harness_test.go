@@ -122,6 +122,17 @@ export FxDoubleMult(a: &[32]u8, pa: &[32]u8, b: &[32]u8): ?[32]u8 {
     r := PtDoubleMult(a, &p, b)
     return some(PtBytes(&r))
 }
+
+export FxDoubleMultHalves(a: &[32]u8, pa: &[32]u8, b: &[32]u8): ?[32]u8 {
+    p := PtFromBytes(pa) else {
+        return none
+    }
+    at := HalfTable(&p)
+    p128 := PtTimes2e128(&p)
+    at128 := HalfTable(&p128)
+    r := PtDoubleMultHalves(a, &at, &at128, b)
+    return some(PtBytes(&r))
+}
 `
 
 // cryptoStdDir builds the std directory a test's mk uses: the live tree

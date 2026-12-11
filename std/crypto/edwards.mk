@@ -2,7 +2,8 @@
 // and signing needs a constant-time fixed-base multiply.
 //
 // What: the point forms Pt, P1, P2, Cached and Affine, addition and
-// doubling, PtBytes and PtFromBytes, PtBaseMult and PtDoubleMult.
+// doubling, PtBytes and PtFromBytes, PtBaseMult and PtDoubleMult, and a
+// prepared key's HalfTable, PtTimes2e128 and PtDoubleMultHalves.
 //
 // How: the group edwards25519 (-x^2 + y^2 = 1 + d x^2 y^2 over GF(2^255 -
 // 19), RFC 8032 5.1) in the extended coordinates of Hisil, Wong, Carter and
@@ -12,7 +13,9 @@
 // for chains of doublings, and the cached forms (Y+X, Y-X, Z, 2dT) and (y+x,
 // y-x, 2dxy) that additions read. The fixed-base multiply is ref10's signed
 // radix-16 comb over tables.mk's BaseComb; the verification multiply is
-// Straus with width-5 and width-8 NAFs (Go's VarTimeDoubleScalarBaseMult).
+// Straus with width-5 and width-8 NAFs (Go's VarTimeDoubleScalarBaseMult);
+// with a key's tables computed once, PtDoubleMultHalves runs Straus over
+// the scalars' 128-bit halves, on BaseNaf128 for the high half of b.
 // Constant time: PtBaseMult's digits come from the secret scalar by
 // arithmetic only, it runs a fixed 64 additions and 4 doublings, and each
 // table read scans all 8 entries of its row and keeps one by mask; the sign
@@ -156,9 +159,10 @@ AffineSelect(a: &Affine, b: &Affine, m: u64): Affine {
     return Affine(ypx: FeSelect(a.ypx, b.ypx, m), ymx: FeSelect(a.ymx, b.ymx, m), t2d: FeSelect(a.t2d, b.t2d, m))
 }
 
-// CombEntry is entry k of BaseComb (tables.mk) and NafEntry entry k of
-// BaseNaf. Each indexes the const directly, so a read touches one entry
-// of the global and never copies the 30,720-byte table.
+// CombEntry is entry k of BaseComb (tables.mk), NafEntry entry k of
+// BaseNaf and Naf128Entry entry k of BaseNaf128. Each indexes the const
+// directly, so a read touches one entry of the global and never copies the
+// table.
 CombEntry(k: int): Affine {
     i := 15 * k
     return Affine(ypx: Fe(l0: BaseComb[i], l1: BaseComb[i + 1], l2: BaseComb[i + 2], l3: BaseComb[i + 3], l4: BaseComb[i + 4]),
@@ -171,6 +175,13 @@ NafEntry(k: int): Affine {
     return Affine(ypx: Fe(l0: BaseNaf[i], l1: BaseNaf[i + 1], l2: BaseNaf[i + 2], l3: BaseNaf[i + 3], l4: BaseNaf[i + 4]),
         ymx: Fe(l0: BaseNaf[i + 5], l1: BaseNaf[i + 6], l2: BaseNaf[i + 7], l3: BaseNaf[i + 8], l4: BaseNaf[i + 9]),
         t2d: Fe(l0: BaseNaf[i + 10], l1: BaseNaf[i + 11], l2: BaseNaf[i + 12], l3: BaseNaf[i + 13], l4: BaseNaf[i + 14]))
+}
+
+Naf128Entry(k: int): Affine {
+    i := 15 * k
+    return Affine(ypx: Fe(l0: BaseNaf128[i], l1: BaseNaf128[i + 1], l2: BaseNaf128[i + 2], l3: BaseNaf128[i + 3], l4: BaseNaf128[i + 4]),
+        ymx: Fe(l0: BaseNaf128[i + 5], l1: BaseNaf128[i + 6], l2: BaseNaf128[i + 7], l3: BaseNaf128[i + 8], l4: BaseNaf128[i + 9]),
+        t2d: Fe(l0: BaseNaf128[i + 10], l1: BaseNaf128[i + 11], l2: BaseNaf128[i + 12], l3: BaseNaf128[i + 13], l4: BaseNaf128[i + 14]))
 }
 
 // CombAt is d 16^(2 row) B for d in [-8, 8], read in constant time: all
@@ -307,4 +318,129 @@ PtDoubleMult(a: &[32]u8, pa: &Pt, b: &[32]u8): Pt {
         i -= 1
     }
     return PtFromP2(&p2)
+}
+
+// HalfW is the NAF width of a prepared key's tables (HalfTable): HalfN =
+// 2^(HalfW - 2) odd multiples each.
+const HalfW: int = 6
+const HalfN: int = 16
+
+// HalfTable is (2i + 1) p for i in 0..HalfN, the odd multiples a width-HalfW
+// NAF digit names, as affine cached points. The Z of all of them are
+// inverted at once (Montgomery's trick: one FeInvert, three FeMul per
+// entry); Z is never zero, since the formulas are complete. Variable time:
+// p is public.
+HalfTable(p: &Pt): [HalfN]Affine {
+    var pts: [HalfN]Pt = [*p; HalfN]
+    c := CachedOf(p)
+    r0 := P1Add(p, &c)
+    p2 := PtFromP1(&r0)
+    c2 := CachedOf(&p2)
+    for i in 1..HalfN {
+        r := P1Add(&pts[i - 1], &c2)
+        pts[i] = PtFromP1(&r)
+    }
+    var acc: [HalfN]Fe = [FeOne; HalfN]
+    acc[0] = pts[0].z
+    for i in 1..HalfN {
+        acc[i] = FeMul(acc[i - 1], pts[i].z)
+    }
+    // inv is 1 / (z_0 ... z_i) at step i, so inv (z_0 ... z_(i - 1)) is 1 / z_i.
+    var inv := FeInvert(acc[HalfN - 1])
+    var out: [HalfN]Affine = [AffineIdentity; HalfN]
+    var i := HalfN - 1
+    for i >= 0 {
+        var zi := inv
+        if i > 0 {
+            zi = FeMul(inv, acc[i - 1])
+            inv = FeMul(inv, pts[i].z)
+        }
+        x := FeMul(pts[i].x, zi)
+        y := FeMul(pts[i].y, zi)
+        out[i] = Affine(ypx: FeAdd(y, x), ymx: FeSub(y, x), t2d: FeMul(FeMul(x, y), D2))
+        i -= 1
+    }
+    return out
+}
+
+// PtTimes2e128 is [2^128] p, by 128 doublings.
+PtTimes2e128(p: &Pt): Pt {
+    var p2 := P2(x: p.x, y: p.y, z: p.z)
+    var r := P1Double(&p2)
+    for _ in 1..128 {
+        p2 = P2FromP1(&r)
+        r = P1Double(&p2)
+    }
+    return PtFromP1(&r)
+}
+
+// HalfOf is the 128-bit half h of s (0 the low, 1 the high) as a scalar,
+// so s = HalfOf(s, 0) + 2^128 HalfOf(s, 1) for every 256-bit s.
+HalfOf(s: &[32]u8, h: int): [32]u8 {
+    var out: [32]u8 = [0; 32]
+    (mut out[0..16]).CopyFrom(s[16 * h..16 * h + 16])
+    return out
+}
+
+// NafStep is r + q, or r - q when neg, for the odd multiple q a NAF digit
+// names (madd: seven multiplications with the conversion).
+NafStep(r: &P1, q: &Affine, neg: bool): P1 {
+    h := PtFromP1(r)
+    if neg {
+        return P1SubAffine(&h, q)
+    }
+    return P1AddAffine(&h, q)
+}
+
+// PtDoubleMultHalves is [a]A + [b]B for any 256-bit a and b, with at and
+// at128 the HalfTable of A and of [2^128]A: a and b are split at bit 128,
+// a = a0 + 2^128 a1 and b = b0 + 2^128 b1, and Straus runs one chain of
+// doublings over the four halves, the width-HalfW NAFs of a0 and a1 on the
+// two tables and the width-8 NAFs of b0 and b1 on BaseNaf and BaseNaf128.
+// A NAF of a value below 2^128 has no digit above bit 128, so the chain is
+// about 129 doublings, half of PtDoubleMult's, for the same point: the
+// group law is exact, so any decomposition of the scalars gives the same
+// sum. Variable time: only for verification, whose inputs are public.
+PtDoubleMultHalves(a: &[32]u8, at: &[HalfN]Affine, at128: &[HalfN]Affine, b: &[32]u8): Pt {
+    ah0 := HalfOf(a, 0)
+    ah1 := HalfOf(a, 1)
+    bh0 := HalfOf(b, 0)
+    bh1 := HalfOf(b, 1)
+    a0 := Naf(&ah0, HalfW)
+    a1 := Naf(&ah1, HalfW)
+    b0 := Naf(&bh0, 8)
+    b1 := Naf(&bh1, 8)
+    var i := 255
+    for i >= 0 && a0[i] == 0 && a1[i] == 0 && b0[i] == 0 && b1[i] == 0 {
+        i -= 1
+    }
+    var p2 := P2Identity
+    for i >= 0 {
+        var r := P1Double(&p2)
+        if a0[i] != 0 {
+            r = NafStep(&r, &at[Trunc[int](NafAbs(a0[i])) / 2], a0[i] < 0)
+        }
+        if a1[i] != 0 {
+            r = NafStep(&r, &at128[Trunc[int](NafAbs(a1[i])) / 2], a1[i] < 0)
+        }
+        if b0[i] != 0 {
+            q := NafEntry(Trunc[int](NafAbs(b0[i])) / 2)
+            r = NafStep(&r, &q, b0[i] < 0)
+        }
+        if b1[i] != 0 {
+            q := Naf128Entry(Trunc[int](NafAbs(b1[i])) / 2)
+            r = NafStep(&r, &q, b1[i] < 0)
+        }
+        p2 = P2FromP1(&r)
+        i -= 1
+    }
+    return PtFromP2(&p2)
+}
+
+// NafAbs is |d| for a NAF digit d.
+NafAbs(d: i64): i64 {
+    if d < 0 {
+        return -d
+    }
+    return d
 }

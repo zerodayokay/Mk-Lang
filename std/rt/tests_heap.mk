@@ -32,7 +32,8 @@ test "RT-HeapClasses RT-F9-HeapClassCount the 32 classes follow the rule of 3.8"
     var hs: HeapState = HeapState(lock: raw.Atomic[u32].New(0), segs: raw.Null[SegHeader](),
         lists: [raw.Null[PageMeta](); 32], mags: raw.Null[Mag](),
         delayed: raw.Atomic[uint].New(0), empty: 0, over: raw.Atomic[u32].New(0),
-        idle_head: raw.Null[SegHeader](), idle_tail: raw.Null[SegHeader](), spare: raw.Atomic[int].New(0))
+        idle_head: raw.Null[SegHeader](), idle_tail: raw.Null[SegHeader](), spare: raw.Atomic[int].New(0),
+        epoch: 0, epoch_at: raw.Atomic[i64].New(0), pending: raw.Atomic[u32].New(0))
     Assert(SizeOf[PageMeta]() == 64)
     Assert(SizeOf[SegHeader]() <= HeaderCommit)
     Assert(hs.lists.Len() == 32)
@@ -225,7 +226,8 @@ test "RT-Heap-SmallClassOf the fast path's class equals ClassIndex for every sma
 MtCache(): HeapState {
     return HeapState(lock: raw.Atomic[u32].New(0), segs: raw.Null[SegHeader](), lists: [raw.Null[PageMeta](); 32],
         mags: raw.Null[Mag](), delayed: raw.Atomic[uint].New(0), empty: 0, over: raw.Atomic[u32].New(0),
-        idle_head: raw.Null[SegHeader](), idle_tail: raw.Null[SegHeader](), spare: raw.Atomic[int].New(0))
+        idle_head: raw.Null[SegHeader](), idle_tail: raw.Null[SegHeader](), spare: raw.Atomic[int].New(0),
+        epoch: 0, epoch_at: raw.Atomic[i64].New(0), pending: raw.Atomic[u32].New(0))
 }
 
 // MtRelease releases a private cache's one segment, whose blocks are not

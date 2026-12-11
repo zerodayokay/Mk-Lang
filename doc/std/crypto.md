@@ -31,6 +31,7 @@ import std.crypto
 | Secure random bytes | `Random` |
 | Encrypt and authenticate | `ChaCha20Poly1305.Seal` and `Open`, or `AesGcm.New`, then `Seal` and `Open` |
 | Sign and verify | `Ed25519.Sign` and `Verify`; `EcdsaSign` and `EcdsaVerify` (P-256) |
+| Verify many signatures under one key | `Ed25519Public.New`, then `Verify` |
 | Make a signing key | `Ed25519.Keypair`, `Ed25519.FromSeed`, `EcSecret.Generate`, `EcSecret.FromBytes` |
 | Agree on a shared secret | `X25519`, `EcdhShared` (P-256) |
 | Verify an RSA signature | `RsaPublic.New`, `RsaVerifyPkcs1`, `RsaVerifyPss` |
@@ -74,7 +75,7 @@ An AEAD encrypts a message and adds a 16-byte tag over the ciphertext and some a
 
 **X25519** (RFC 7748) computes a shared secret from your 32-byte secret and a peer's 32-byte public key. With the base point (9, then 31 zero bytes) it computes your public key. It clamps the secret, ignores bit 255 of the point, and returns all zeros for a low-order point, with no error. A protocol that refuses such a point, as TLS 1.3 does, compares the result with zero. Pass a shared secret through `HkdfExtract` before using it as a key.
 
-**Ed25519** (RFC 8032) signs and verifies. A secret key is 64 bytes: the 32-byte seed, then the 32-byte public key, the layout Go and libsodium use. `FromSeed` derives it from a seed, and `Keypair` from 32 random bytes. Signing is deterministic and reads the public half without recomputing it, so the secret key must come from `FromSeed` or `Keypair`. A public half that does not belong to the seed leaks the secret scalar, which lets anyone sign with the key. `Verify` requires a canonical `S`, checks the cofactorless equation, and compares `R` by its canonical encoding.
+**Ed25519** (RFC 8032) signs and verifies. A secret key is 64 bytes: the 32-byte seed, then the 32-byte public key, the layout Go and libsodium use. `FromSeed` derives it from a seed, and `Keypair` from 32 random bytes. Signing is deterministic and reads the public half without recomputing it, so the secret key must come from `FromSeed` or `Keypair`. A public half that does not belong to the seed leaks the secret scalar, which lets anyone sign with the key. `Verify` requires a canonical `S`, checks the cofactorless equation, and compares `R` by its canonical encoding. A server that verifies many signatures under one public key, such as a JWT verifier, decodes it once with `Ed25519Public.New` and calls its `Verify`: the same answer for every signature, in about half the time, since the key's decoding and point tables are done once. The key takes 3,872 bytes.
 
 **P-256 and P-384** (NIST curves, `Curve.P256` and `Curve.P384`):
 
@@ -987,7 +988,8 @@ export struct Ed25519
 Ed25519 is the Ed25519 signature scheme of RFC 8032 (pure, no context).
 A secret key is 64 bytes, the 32-byte seed then the 32-byte public key;
 a public key is 32 bytes and a signature 64. Call FromSeed, Keypair,
-Sign and Verify on the type.
+Sign and Verify on the type; Ed25519Public verifies many signatures
+under one public key.
 
 ### `Ed25519.FromSeed`
 
@@ -1041,7 +1043,50 @@ Reports whether sig is a valid signature of msg under public (RFC 8032
 key whose y is not reduced below p, and checks without the cofactor:
 [S]B - [k]A must encode to R byte for byte. A public key that is not a
 point is false. Variable time, since every input is public: one SHA-512
-pass over msg and one double-scalar multiply; allocates nothing.
+pass over msg and one double-scalar multiply; allocates nothing. To
+verify many signatures under one key, decode it once with
+Ed25519Public.New.
+
+### `Ed25519Public`
+
+```
+export struct Ed25519Public
+```
+
+Ed25519Public is an Ed25519 public key decoded once, for verifying many
+signatures under one key: New does the decoding and the tables that
+Ed25519.Verify would redo for every signature. It holds the key's 32
+bytes and 32 precomputed multiples of the point (3,872 bytes in all) and
+owns no memory. Public data only: nothing in it is secret.
+
+### `Ed25519Public.New`
+
+```
+export Ed25519Public.New(public: &[32]u8): BadKey!Ed25519Public
+```
+
+- Errors: BadKey
+
+Decodes public, a 32-byte Ed25519 public key, as Ed25519.Verify does: a
+y not reduced below p is accepted, and the key keeps its bytes as
+given, which every signature's hash reads. Fails with BadKey when public
+is not the encoding of a point, a key under which Ed25519.Verify
+refuses every signature. Variable time, since the key is public: less
+work than one Ed25519.Verify; allocates nothing.
+
+### `Ed25519Public.Verify`
+
+```
+export Ed25519Public.Verify(&self, msg: []u8, sig: &[64]u8): bool
+```
+
+Reports whether sig is a valid signature of msg under the key, with
+exactly Ed25519.Verify's answer for the key's bytes: S at or above the
+group order is refused, and the check is cofactorless, [S]B - [k]A
+encoded byte for byte against R. Variable time, since every input is
+public: one SHA-512 pass over msg and a double-scalar multiply over the
+scalars' 128-bit halves, about half the doublings of Ed25519.Verify's;
+allocates nothing.
 
 ### `Encrypted`
 

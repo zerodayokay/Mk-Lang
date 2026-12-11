@@ -49,6 +49,17 @@ Idle(c: *Carrier) {
     if PoolListed() && (wait < 0 || wait > ReinterruptNs) {
         wait = ReinterruptNs
     }
+    // The heap purge: while some free heap page may still be committed,
+    // one idle carrier (the one holding PurgeWaiter) comes back within
+    // rt.PurgeDelayNs for TrimSpare's next pass, so a process that has gone
+    // quiet gives the pages back; the others wait as before.
+    var purge := false
+    // Edge: none needed; the token only picks one waker, and a carrier
+    // that misses it waits as it did without the purge.
+    if rt.HeapPurgePending() && (wait < 0 || wait > rt.PurgeDelayNs) && PurgeWaiter.Cas(0, 1) {
+        wait = rt.PurgeDelayNs
+        purge = true
+    }
     Jitter(JitterIdle)
     IdleGateHold()
     var done: [64]*sys.Op = [raw.Null[sys.Op](); 64]
@@ -62,6 +73,10 @@ Idle(c: *Carrier) {
         sys.PollWaitCarrier(carrier, wait, mut done)
     }
     SignalPoll(c)
+    if purge {
+        // Edge: none needed; see the Cas above.
+        PurgeWaiter.Store(0)
+    }
     if PoolListed() {
         PoolReinterrupt()
     }
@@ -96,12 +111,14 @@ Idle(c: *Carrier) {
 // TrimSpare is the idle trim, on an idle carrier before it publishes
 // itself idle: free task slots beyond rt.TrimKeep per class give their
 // pages back (at most 32 per class per pass), then one empty heap segment
-// beyond 8. Each trimmed slot was off both free stacks for a moment, so a
-// spawn may have failed to find it and waited on the class's generation:
-// SlotFreed per slot is the task end's wake that ends that wait (NewSlot's
-// argument in spawn.mk). A task it readies is on c's queues before the
-// AnyWork recheck below, so c does not go idle past it. With nothing over
-// the bounds it costs three atomic loads.
+// beyond 8, then the heap pages free for a purge period (rt.PurgeHeap, at
+// most one pass per period). Each trimmed slot was off both free stacks
+// for a moment, so a spawn may have failed to find it and waited on the
+// class's generation: SlotFreed per slot is the task end's wake that ends
+// that wait (NewSlot's argument in spawn.mk). A task it readies is on c's
+// queues before the AnyWork recheck below, so c does not go idle past it.
+// With nothing over the bounds it costs four atomic loads, and a clock
+// read while a purge is pending.
 // FlushSlots returns up to want cached ClassDefault slots from c's local
 // free list to the region in one batch lock and bumps SlotFreed once.
 FlushSlots(c: *Carrier, want: int) {
@@ -148,7 +165,12 @@ TrimSpare(c: *Carrier) {
         rt.FlushCarrier(int((*c).index))
     }
     _ = rt.TrimHeap()
+    _ = rt.PurgeHeap()
 }
+
+// PurgeWaiter is 1 while an idle carrier waits at most rt.PurgeDelayNs
+// for the heap purge (Idle), so one carrier, not each, wakes for it.
+var PurgeWaiter: raw.Atomic[u32] = raw.Atomic[u32].New(0)
 
 // IdleGate is a controlled-schedule hook for tests ("RT-Reap-Repost"): 0 off,
 // 1 armed, 2 a carrier holds at the gate (published idle, queues rechecked,

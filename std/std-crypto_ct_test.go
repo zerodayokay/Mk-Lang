@@ -129,6 +129,9 @@ var ctBack = ctBackTable{
 // path: the public key, the signature, the message).
 var ctPublic = map[string]bool{
 	"mk.std.crypto.Ed25519:Verify": true,
+	"mk.std.crypto.EdChallenge":    true,
+	"mk.std.crypto.EdMatchesR":     true,
+	"mk.std.crypto.EdSigS":         true,
 	"mk.std.crypto.Naf":            true,
 	"mk.std.crypto.NafEntry":       true,
 	"mk.std.crypto.PtDoubleMult":   true,
