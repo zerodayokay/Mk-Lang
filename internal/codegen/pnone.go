@@ -240,40 +240,60 @@ func pnonePackFacts(ag *packGen, p int, h *source.Hasher) {
 // to tailbody.go) and, on x86_64, uses at most pnoneX64MaxGPRegs GP argument
 // register slots (10, or 11 on Windows).
 func (g *packGen) pnoneFuncEligible(fi int) bool {
+	return g.pnoneRejection(fi) == ""
+}
+
+// TailDispatch reports the same decision used by the pack emitter. A
+// standalone eligible function need not belong to a dispatch group.
+func TailDispatch(u *Unit, fi int, env Env, cfg Config) string {
+	if !pnoneEnabled(&cfg) {
+		return "disabled for this target or profile"
+	}
+	g := newPackGen(u, u.Funcs[fi].Pack, env, &cfg, nil)
+	if g.pnoneBody(fi) {
+		return "preserve_nonecc body selected"
+	}
+	if reason := g.pnoneRejection(fi); reason != "" {
+		return reason
+	}
+	return "outside a closed eligible tail cycle or dispatch table"
+}
+
+func (g *packGen) pnoneRejection(fi int) string {
 	if fi < 0 || fi >= len(g.u.Funcs) {
-		return false
+		return "no concrete instance"
 	}
 	f := &g.u.Funcs[fi]
 	if f.Body == nil || g.isExtern(f) || g.nakedFn(f) || g.funcSection(f.Item) != "" ||
 		g.wrappedMain(f) || g.libcFn(f) || g.codegenCalled(fi) {
-		return false
+		return "special entry point or calling convention"
 	}
 	it := g.items.Get(f.Item)
 	if it == nil {
-		return false
+		return "no declaration"
 	}
 	if mod := g.items.Module(it.Module); mod != nil &&
 		(mod.Path == "std.crypto" || strings.HasPrefix(mod.Path, "std.crypto.") ||
 			mod.Path == "std.simd.kernel" || strings.HasPrefix(mod.Path, "std.simd.kernel.")) {
-		return false
+		return "module excluded from tail dispatch"
 	}
 	if fd, ok := it.Decl.(*types.FuncDecl); ok && fd.Sig.Variadic {
-		return false
+		return "variadic function"
 	}
 	params, result := g.fnSignatureTypes(f)
 	as := abi.LowerTail(g.tt, g.env.Layout, g.cfg.Target, params, result)
 	for _, sl := range as.Params {
 		if sl.Kind == abi.Indirect && sl.Byval {
-			return false
+			return "byval parameter"
 		}
 	}
 	// rax (Win64's __chkstk size, System V's indirect musttail target) and,
 	// off Windows, r11 (the inline stack probe's scratch) never carry an
 	// argument: see pnoneX64MaxGPRegs.
 	if g.cfg.Target.Arch == types.ArchX64 && pnoneX64SysVGPRegs(as) > pnoneX64MaxGPRegs(g.cfg.Target.OS) {
-		return false
+		return "too many general-purpose argument registers"
 	}
-	return true
+	return ""
 }
 
 // pnoneX64SysVGPRegs counts the 64-bit general-purpose argument register slots

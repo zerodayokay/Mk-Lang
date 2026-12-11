@@ -27,16 +27,27 @@ import (
 )
 
 func init() {
+	register(command{"expand", "expand  [--root path] [--json]   show generated source", runExpand})
+	register(command{"explain-gen", "explain-gen  Name [--root path] [--json]   trace a generator or generated item", runExplainGen})
 	register(command{"query", "query   <query> [args] [--json] [--root path]   ask the checked package", runQuery})
 }
 
+func runExpand(args []string, stdout, stderr io.Writer) int {
+	return runQuery(append([]string{"expand"}, args...), stdout, stderr)
+}
+func runExplainGen(args []string, stdout, stderr io.Writer) int {
+	return runQuery(append([]string{"generated-by"}, args...), stdout, stderr)
+}
 func runQuery(args []string, stdout, stderr io.Writer) int {
 	var cf compileFlags
 	fs := newFlagSet("query", stderr, &cf)
+	require := fs.String("require", "", "effects only: comma-separated noalloc,nosuspend,noblock,nopanic,nocallback")
+	strict := fs.Bool("strict", false, "validity only: fail on stale reads or unresolved calls")
 	root := fs.String("root", "", "the package root, a directory or a .mk file (default: the working directory)")
 	member := fs.String("member", "", "panics and sig only: every panic site, or every signature, of the named workspace member, never capped")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "usage: mk query <query> [args] [--json] [--root path]; queries:")
+		fmt.Fprintln(stderr, "  instances F: reachable native instances in a build")
 		for _, q := range driver.QueryNames {
 			fmt.Fprintln(stderr, "  "+q.Help)
 		}
@@ -59,8 +70,15 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 		fs.Usage()
 		return 2
 	}
+	if pos[0] == "instances" && *member == "" && *require == "" && !*strict {
+		return inspectWithFlags("instances", pos[1:], cf, *root, false, stdout, stderr)
+	}
 	cfg, ok := cf.config(*root, stderr)
 	if !ok {
+		return 2
+	}
+	if *require != "" && pos[0] != "effects" || *strict && pos[0] != "validity" {
+		fmt.Fprintln(stderr, "mk query: --require goes with effects and --strict with validity")
 		return 2
 	}
 	cfg.GenView = false // a query writes nothing
@@ -114,8 +132,44 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return 2
 	}
+	if ans.Comptime != nil && driver.ExitStatus(res.Report) != 0 {
+		_ = res.WriteReport(stderr, false)
+		return 1
+	}
 	if !ans.Found {
 		return 1
+	}
+	if *require != "" || *strict {
+		if driver.ExitStatus(res.Report) != 0 || ans.Partial {
+			_ = res.WriteReport(stderr, false)
+			return 1
+		}
+		if *strict {
+			if ans.Validity == nil || len(ans.Validity.Stale) > 0 || len(ans.Validity.Unresolved) > 0 {
+				return 1
+			}
+		} else {
+			if ans.Effects == nil {
+				return 1
+			}
+			failed := false
+			for _, p := range strings.Split(*require, ",") {
+				found := false
+				for _, f := range ans.Effects.Facts {
+					if "no"+f.Name == p {
+						found = true
+						failed = failed || f.Status != "absent"
+					}
+				}
+				if !found {
+					fmt.Fprintf(stderr, "mk query: unknown requirement %q\n", p)
+					return 2
+				}
+			}
+			if failed {
+				return 1
+			}
+		}
 	}
 	return 0
 }

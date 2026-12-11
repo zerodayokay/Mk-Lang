@@ -115,6 +115,11 @@ func (b *build) stage4(m *modNode, rm *resolve.Module) {
 	// reach the module cache only here.
 	for i := range st.out.Lines {
 		lr := &st.out.Lines[i]
+		if w.cfg.traceComptime && !m.std && i < len(lines) && lr.Decl != nil && lr.Ran {
+			m.readsMu.Lock()
+			m.costs = append(m.costs, evalCost{item: lines[i].Generator, site: lines[i].Span, steps: lr.Steps, fuel: lr.Decl.Fuel, reads: lr.Reads, generator: true})
+			m.readsMu.Unlock()
+		}
 		if lr.Fail != nil && m.genFail == nil && i < len(lines) {
 			m.genFailAt, m.genFail = lines[i].Span, lr.Fail
 		}

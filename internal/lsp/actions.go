@@ -57,7 +57,53 @@ func (s *Server) moreActions(r *root, path string, f srcFile, rng Range) []codeA
 	if a, ok := s.organizeImportsAction(f); ok {
 		out = append(out, a)
 	}
+	if a, ok := s.publishAction(r, f, rng); ok {
+		out = append(out, a)
+	}
 	return out
+}
+
+// Only replace a simple function head. Comments, explicit contracts and
+// signatures whose spelling the renderer would change stay in the buffer.
+func (s *Server) publishAction(r *root, f srcFile, rng Range) (codeAction, bool) {
+	u8 := s.utf8.Load()
+	off := f.text.off(rng.Start, u8)
+	for _, d := range f.decls {
+		if d.Kind != symFunction || d.Exported || off < d.NameStart || off > d.NameEnd || d.Start != d.NameStart {
+			continue
+		}
+		head, _, ok := strings.Cut(f.text.s[d.Start:d.End], "{")
+		if !ok || s.isStdRoot(r) {
+			continue
+		}
+		head = strings.TrimSpace(head)
+		x := s.fullExact(r)
+		sf := x.fileOfKey(f.path)
+		if sf == nil || sf.Text != f.text.s {
+			continue
+		}
+		for _, it := range x.sess.Items(sf.Path) {
+			if it.Name != d.Name || it.Owner != "" || it.Exported {
+				continue
+			}
+			key := []string{it.Module + "." + it.Name}
+			sig, err := x.sess.QueryChecked("sig", key)
+			if err != nil || sig == nil || !sig.Found || len(sig.Answer) == 0 || sig.Answer[0] != head {
+				continue
+			}
+			if sig.Flow == nil || sig.Partial || len(sig.Flow.Limitations) > 0 {
+				continue
+			}
+			end := d.Start + len(head)
+			replacement := sig.Flow.Preview
+			if !x.sess.CheckReplacement(f.path, f.text.s[:d.Start]+replacement+f.text.s[end:]) {
+				continue
+			}
+			edit := textEdit{Range: Range{Start: f.text.pos(d.Start, u8), End: f.text.pos(end, u8)}, NewText: replacement}
+			return codeAction{Title: "Make public: " + replacement, Kind: "refactor.rewrite", Edit: &workspaceEdit{Changes: map[string][]textEdit{s.uriOf(f.path): {edit}}}}, true
+		}
+	}
+	return codeAction{}, false
 }
 
 // addImportAction adds `import std.m` for an unknown name used as a module

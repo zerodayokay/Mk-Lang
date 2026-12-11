@@ -45,12 +45,18 @@ var QueryNames = []struct {
 	{"shape", 1, "shape T: size, alignment, ABI class, kind, carrier, opaque, Send, Share"},
 	{"why-live", 2, "why-live F line: which holder keeps a loan live"},
 	{"flows", 1, "flows F: automatic and declared sources"},
+	{"publish", 1, "publish F: preview an export with inferred borrow clauses"},
+	{"effects", 1, "effects F: transitive effects, witnesses and unresolved calls"},
+	{"validity", 3, "validity F source invalidator: track values across invalidating calls"},
 	{"errors", 1, "errors F: the error set"},
 	{"callers", 1, "callers F: direct callers"},
 	{"allocs", 1, "allocs F: a path to an allocator, or none"},
 	{"panics", 1, "panics F: panic sites reachable from F"},
 	{"stack", 1, "stack F: the stack bound, or the recursion that prevents one"},
 	{"uses", 0, "uses: every std item the package references, with its sites (never capped)"},
+	{"comptime-cost", 0, "comptime-cost: evaluator steps, budgets and inputs"},
+	{"generated-by", 1, "generated-by Name: generator origin of a declaration or outputs of a generator"},
+	{"expand", 0, "expand: every generated source file (never capped)"},
 	{"perimeter", 0, "perimeter: each package's local names, source, version and unsafe code (never capped)"},
 }
 
@@ -66,7 +72,8 @@ type QueryAnswer struct {
 	// phase (a parse or resolve error, or an internal error): the answer
 	// comes from declarations alone, so signatures, shapes and bodies of the
 	// package's items may be missing. The diagnostics are in the Result.
-	Partial bool `json:"partial,omitempty"`
+	Partial  bool            `json:"partial,omitempty"`
+	Comptime *ComptimeReport `json:"comptime,omitempty"`
 	// StdOnly is true when the package does not parse and the answer comes
 	// from std's names alone (mk query's find and members).
 	StdOnly bool `json:"std_only,omitempty"`
@@ -75,6 +82,9 @@ type QueryAnswer struct {
 	Uses *[]UseEntry `json:"uses,omitempty"`
 	// Perimeter is mk query perimeter's listing (deps_grants.go).
 	Perimeter []PerimeterEntry `json:"perimeter,omitempty"`
+	Flow      *FlowReport      `json:"flow,omitempty"`
+	Effects   *EffectReport    `json:"effects,omitempty"`
+	Validity  *ValidityReport  `json:"validity,omitempty"`
 }
 
 // Text is the answer as lines, then "... N more" when the cap cut some.
@@ -138,6 +148,10 @@ func (s *Session) Query(q string, args []string) (*QueryAnswer, Result, error) {
 	}
 	if len(args) != n {
 		return nil, Result{}, usagef("query %s takes %d argument(s), got %d", q, n, len(args))
+	}
+	if q == "expand" || q == "generated-by" || q == "comptime-cost" {
+		s.cfg.traceComptime = true
+		s.cfg.KeepSyntax = true
 	}
 	if q == "uses" || q == "callers" {
 		// Both read the package's use sites, which a module loaded whole

@@ -143,7 +143,7 @@ var stdUnixScratchFiles = []string{"std/net/tests_unix.mk", "std/proc/tests_hand
 // environment names the test's seed corpus when it has one.
 func (s *Session) runTestChild(out *TestCase, tc testCase, argv, env []string, i int, opt TestOptions) {
 	via := len(argv) > 1 // a runner prefix: the child is a Linux one through wsl.exe
-	env = withoutNames(env, append(slices.Clip(testingEnvNames), CoverEnv), via)
+	env = withoutNames(env, append(slices.Clip(testingEnvNames), CoverEnv, scheduleEnv), via)
 	switch {
 	case opt.Fuzz != "":
 		s.fuzzLoop(out, tc, argv, env, i, opt)
@@ -185,6 +185,12 @@ func (s *Session) runTestChild(out *TestCase, tc testCase, argv, env []string, i
 	}
 	// Remove ExpectPanic's record before finding line breaks in the displayed
 	// output. Its own newline may follow the last partial line the test wrote.
+	if opt.schedules > 0 {
+		exploreSchedules(out, opt, func(t *TestCase, plan string) {
+			runChild(t, argv, childEnv(env, via, scheduleEnv+"="+plan), i, workDir, s.cfg.TestTimeout)
+		})
+		return
+	}
 	defer judgeExpectedPanic(out, opt.expectToken)
 	if opt.coverDir != "" { // cover.go: this child's counts file
 		counts := filepath.Join(opt.coverDir, strconv.Itoa(i))

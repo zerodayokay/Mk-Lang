@@ -283,6 +283,7 @@ type modNode struct {
 	readsMu    sync.Mutex
 	reads      types.ReadSet
 	evals      []string     // Trace.Evaluations of the module, under readsMu
+	costs      []evalCost   // measured evaluator requests, under readsMu
 	verify     *frontVerify // MK_CACHE_VERIFY: the candidate the lookup validated (frontverify.go)
 	evalPoison atomic.Bool
 	done       chan struct{}

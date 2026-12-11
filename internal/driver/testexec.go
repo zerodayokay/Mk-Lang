@@ -37,6 +37,8 @@ import (
 // TestOptions are mk test's own options. Config.TestTimeout bounds each
 // child (0: no bound).
 type TestOptions struct {
+	schedules, depth int
+	replay           []int
 	// Run selects the tests whose names contain it ("" selects every one).
 	Run string
 	// ExactStd limits Config.StdTests to the named std module alone, excluding
@@ -114,7 +116,8 @@ type TestCase struct {
 	Bench *BenchResult `json:"bench,omitempty"`
 	// Note is a line the text report prints under the test whatever its
 	// result: a corpus directory not read (fuzzcorpus.go).
-	Note string `json:"note,omitempty"`
+	Note     string          `json:"note,omitempty"`
+	Schedule *ScheduleReport `json:"schedule,omitempty"`
 }
 
 // TestReport is mk test's report, tests in test order.
@@ -184,6 +187,9 @@ func (r *TestReport) WriteText(w io.Writer, timings bool) error {
 		b.WriteByte('\n')
 		if t.Note != "" {
 			b.WriteString("    note: " + t.Note + "\n")
+		}
+		if t.Schedule != nil {
+			fmt.Fprintln(&b, "   ", t.Schedule.text())
 		}
 		if (t.Result != "pass" || r.PropSeed != nil || r.ShowOutput) && t.Output != "" {
 			for _, l := range strings.Split(strings.TrimRight(strings.ReplaceAll(t.Output, "\r\n", "\n"), "\n"), "\n") {

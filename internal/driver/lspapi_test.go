@@ -277,6 +277,7 @@ func TestQueryChecked_SameAsQuery(t *testing.T) {
 		t.Fatalf("check:\n%s", res.Report.Text(res.Sources))
 	}
 	args := map[string][]string{"why-live": {"Point.New", "12"}, "modules": nil, "find": {"len"}}
+	args["validity"] = []string{"Main", "Point.New", "Point.Sum"}
 	for _, d := range QueryNames {
 		for _, subj := range []string{"Point", "Main", "Point.New", "Point.Sum", "str.Len", "Shape", "nosuch"} {
 			a := args[d.Name]

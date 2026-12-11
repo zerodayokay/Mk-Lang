@@ -203,20 +203,34 @@ NewToken(): u64 {
     return t
 }
 
-// ClaimSlot takes a free registry slot for w, with token t; -1 when all 64
-// are in use.
-ClaimSlot(w: *World, t: u64): int {
+// A reservation owns the registry lock until it either publishes a fully
+// initialized world or tape, or gives back the empty slot.
+linear struct SlotReservation {
+    slot: int
+}
+
+ReserveSlot(): ?SlotReservation {
     for i in 0..SlotCount {
         LockSlot(i)
         if SlotWorld(i) == 0 {
-            SetSlot(i, t, u64(raw.Addr(w)))
-            SetSlotTape(i, false)
-            UnlockSlot(i)
-            return i
+            return some(SlotReservation(slot: i))
         }
         UnlockSlot(i)
     }
-    return -1
+    return none
+}
+
+SlotReservation.Publish(self, token: u64, address: u64, tape: bool): int {
+    SlotReservation(slot) := self
+    SetSlot(slot, token, address)
+    SetSlotTape(slot, tape)
+    UnlockSlot(slot)
+    return slot
+}
+
+SlotReservation.Abort(self) {
+    SlotReservation(slot) := self
+    UnlockSlot(slot)
 }
 
 // IoFor is the Io of slot i's run with token t.
@@ -242,6 +256,7 @@ const CrashSpan: u64 = 128
 const CrashDoublings: u64 = 16
 
 linear struct World {
+    choices: SchedulePlan
     rng: [4]u64
     clock: i64
     epoch: u32
@@ -502,7 +517,7 @@ export Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a {
     var w := raw.Null[World]()
     unsafe "p is a fresh block of World's size" {
         w = raw.PtrCast[u8, World](p)
-        raw.Write(w, World(rng: SeedRng(seed), clock: ClockStart, epoch: 1, ops: 0, crash: -1, dead: false,
+        raw.Write(w, World(choices: ReadSchedule(), rng: SeedRng(seed), clock: ClockStart, epoch: 1, ops: 0, crash: -1, dead: false,
             fault: [0; 6], next_port: 49152, seq: 0, nodes: Vec[Node].Empty(), handles: Vec[Hand].Empty(),
             ends: Vec[End].Empty(), ports: Vec[Port].Empty(), dgrams: Vec[Dgram].Empty(), slot: 0, token: 0,
             closing: 0, tasks: Vec[TRec].Empty(), holder: 0, run: 0, hooked: false, low: -1, events: 0,
@@ -513,8 +528,7 @@ export Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a {
         SchedInit(mut *w, seed)
     }
     t := NewToken()
-    slot := ClaimSlot(w, t)
-    if slot < 0 {
+    reservation := ReserveSlot() else {
         unsafe "w was written above and is not registered" {
             u := raw.Read(raw.OfMut(mut (*w).user))
             u.Free()
@@ -523,9 +537,10 @@ export Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a {
         fail OutOfMemory
     }
     unsafe "no Io of this Sim exists yet, so nothing else reads the world" {
-        (*w).slot = slot
+        (*w).slot = reservation.slot
         (*w).token = t
     }
+    slot := reservation.Publish(t, u64(raw.Addr(w)), false)
     // A third Io's note reaches this Sim through the fan.
     FanSet()
     // A wake with no Io reaches this Sim's parked tasks.

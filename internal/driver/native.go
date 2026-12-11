@@ -615,7 +615,7 @@ func (w *world) native(j nativeJob) (string, []*diag.Diagnostic) {
 		// stored executable is compared even when its PDB went: the
 		// miss path would keep it as it is.
 		pdbStored := storedPDB == "" || isRegular(storedPDB)
-		if isRegular(dest) && (pdbStored || w.cfg.CacheVerify) && !w.buildID().IsZero() {
+		if w.cfg.inspect == nil && isRegular(dest) && (pdbStored || w.cfg.CacheVerify) && !w.buildID().IsZero() {
 			markExe(st, dest)
 			if storedPDB != "" && pdbStored {
 				markExe(st, storedPDB)
@@ -647,6 +647,9 @@ func (w *world) native(j nativeJob) (string, []*diag.Diagnostic) {
 	objs, libs, ds := w.compileAndImportLibs(ctx, tools, st, ir, cfg, specs, work, j.timed)
 	if len(ds) > 0 {
 		return "", ds
+	}
+	if inspect := w.cfg.inspect; inspect != nil {
+		inspect.collect(w, j.name, insts, unit, cfg, objs, tools.Clang)
 	}
 	cobjs = append(slices.Clip(cobjs), lazyObjs...)
 	if !linked {

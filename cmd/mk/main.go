@@ -357,13 +357,15 @@ func checkMember(cfg driver.Config, asJSON bool, stdout, stderr io.Writer) int {
 // testFlags are `mk test`'s own flags.
 type testFlags struct {
 	compileFlags
-	run     string
-	timeout string
-	release bool
-	lto     string
-	std     string
-	sim     string // --sim SEED; "" when absent
-	prop    bool
+	run            string
+	timeout        string
+	release        bool
+	lto            string
+	std            string
+	sim            string // --sim SEED; "" when absent
+	explore, depth int
+	replay         string
+	prop           bool
 
 	// --fuzz <test name> and --fuzztime.
 	fuzz, fuzzTime string
@@ -385,6 +387,9 @@ func newTestFlagSet(stderr io.Writer, tf *testFlags) *flag.FlagSet {
 	fs.StringVar(&tf.std, "std", "", "test std's own test blocks of this module and the modules under it (std for all); takes no path")
 	fs.StringVar(&tf.sim, "sim", "", "give every test this seed as MK_SIM_SEED, for a std.sim world it builds, and seed --prop (an unsigned decimal)")
 	fs.BoolVar(&tf.prop, "prop", false, "run the property tester over the contracts")
+	fs.IntVar(&tf.explore, "explore-schedules", 0, "try up to this many std.sim schedules per test")
+	fs.IntVar(&tf.depth, "explore-depth", 8, "branch at the first 1..64 contested std.sim decisions")
+	fs.StringVar(&tf.replay, "replay-schedule", "", "replay comma-separated std.sim choices, zero follows the seed")
 	fs.StringVar(&tf.fuzz, "fuzz", "", "run the fuzz target of the test of exactly this name under the mutation loop")
 	fs.StringVar(&tf.fuzzTime, "fuzztime", "10s", "with --fuzz: how long the loop runs")
 	fs.BoolVar(&tf.cover, "cover", false, "count the package's blocks and print line coverage per file")
@@ -424,6 +429,10 @@ func runTest(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	opt := driver.TestOptions{Run: tf.run, Prop: tf.prop, Fuzz: tf.fuzz, Cover: tf.cover || tf.coverOut != ""}
+	if err := opt.Schedules(tf.explore, tf.depth, tf.replay); err != nil {
+		fmt.Fprintln(stderr, "mk test:", err)
+		return 2
+	}
 	if opt.FuzzTime, err = time.ParseDuration(tf.fuzzTime); err != nil || opt.FuzzTime <= 0 {
 		fmt.Fprintf(stderr, "mk test: bad --fuzztime %q\n", tf.fuzzTime)
 		return 2

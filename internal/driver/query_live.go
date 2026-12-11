@@ -7,9 +7,9 @@
 //
 // How: from F's lowered MIR, a loan is a borrow statement (RvRef, RvSlice) on
 // or before the line; its holders are the locals the reference flows into by
-// copy, move, aggregate or a call's result (every reference argument of a
-// call is taken as held by the result, which over-approximates a `from`
-// clause); it is live at the line when a holder is used on or after it. A
+// copy, move, aggregate or a call's result (declared or inferred sources
+// for a direct call, all arguments otherwise). It is live at the line
+// when a holder is used on or after it. A
 // rejected body has no MIR here: its diagnostic (E0501's notes) names the
 // holder exactly, and the answer says so.
 
@@ -20,6 +20,7 @@ import (
 	"strconv"
 
 	"mk/internal/mir"
+	"mk/internal/types"
 )
 
 // liveLoan is one borrow statement of a body.
@@ -99,7 +100,10 @@ func (qx *queryIndex) whyLive(e qEntry, lineArg string) []string {
 			}
 			if t := bl.Term; t.Kind == mir.TermCall || t.Kind == mir.TermTailCall {
 				// A tail call's Dest is _0, the result.
-				for _, a := range b.Args[t.Args.Start:t.Args.End()] {
+				for i, a := range b.Args[t.Args.Start:t.Args.End()] {
+					if !qx.resultMayHold(t.Callee, i) {
+						continue
+					}
 					changed = addHold(t.Dest.Local, opHolds(a.Operand)) || changed
 				}
 			}
@@ -198,7 +202,35 @@ func (qx *queryIndex) whyLive(e qEntry, lineArg string) []string {
 	if len(out) == 0 {
 		out = []string{"no loan of " + e.name + " is live at line " + lineArg}
 	}
-	return append(out, "(from "+e.name+"'s MIR; a call's result is taken to hold every reference argument)")
+	return append(out, "(from "+e.name+"'s MIR, direct result sources and conservative indirect calls)")
+}
+
+func (qx *queryIndex) resultMayHold(c mir.Callee, i int) bool {
+	if c.Kind != mir.CallDirect {
+		return true
+	}
+	s := qx.funcSig(c.Fn.Item)
+	if s == nil || i >= len(s.Params) || s.Flows.ClauseError {
+		return true
+	}
+	p := types.ParamIndex(i + 1)
+	if b := s.Boundary; b != nil && !s.Exported && !s.Flows.Declared {
+		for _, r := range b.Returns {
+			uses := false
+			check := func(id uint32) {
+				if b.Origin(id).Param == p {
+					uses = true
+				}
+			}
+			r.Shared.ForEach(check)
+			r.Exclusive.ForEach(check)
+			if uses {
+				return true
+			}
+		}
+		return false
+	}
+	return s.Flows.Ambiguous || slices.ContainsFunc(s.Flows.Sources, func(src types.Source) bool { return src.Param == p })
 }
 
 // joinMax joins up to n names, then "and k more".

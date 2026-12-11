@@ -253,11 +253,12 @@ func (qx *queryIndex) callers(e qEntry) []string {
 // visit order (root first), each one's first caller (parent, the site),
 // and the indirect sites met.
 type reach struct {
-	order    []types.ItemID
-	parent   map[types.ItemID]types.ItemID
-	site     map[types.ItemID]callSite
-	indirect []callSite
-	cut      bool // maxReach stopped the walk
+	order         []types.ItemID
+	parent        map[types.ItemID]types.ItemID
+	site          map[types.ItemID]callSite
+	indirect      []callSite
+	firstIndirect types.ItemID // function containing the first unresolved call
+	cut           bool         // maxReach stopped the walk
 }
 
 // walk is a breadth-first walk from root; stop, when it returns true for a
@@ -271,6 +272,9 @@ func (qx *queryIndex) walk(root types.ItemID, stop func(types.ItemID) bool) (*re
 		}
 		for _, c := range qx.callsOf(r.order[i]) {
 			if c.indirect {
+				if len(r.indirect) == 0 {
+					r.firstIndirect = r.order[i]
+				}
 				r.indirect = append(r.indirect, c)
 				continue
 			}
@@ -422,15 +426,17 @@ func (qx *queryIndex) panics(e qEntry) []string {
 	return append(out, sites...)
 }
 
-// allocRoot reports whether id allocates by itself: a method of std's Arena
-// or Heap whose error set holds OutOfMemory (every allocation in Mk can
-// fail with it).
+// allocRoot includes fallible Arena and Heap methods and raw Alloc.Bytes
+// which signals failure with a null pointer.
 func (qx *queryIndex) allocRoot(id types.ItemID) bool {
 	it := qx.w.items.Get(id)
 	if qx.w.items.Module(it.Module).Path != preludeModule {
 		return false
 	}
 	n := qx.displayName(it)
+	if n == "Alloc.Bytes" {
+		return true
+	}
 	if !strings.HasPrefix(n, "Arena.") && !strings.HasPrefix(n, "Heap.") {
 		return false
 	}
@@ -458,13 +464,16 @@ func (qx *queryIndex) allocs(e qEntry) []string {
 		return []string{e.name + " is not a function"}
 	}
 	if qx.allocRoot(e.id) {
+		if e.name == "Alloc.Bytes" {
+			return []string{"Alloc.Bytes allocates through its allocator table"}
+		}
 		return []string{e.name + " allocates (an Arena or Heap method that can fail with OutOfMemory)"}
 	}
 	r, hit := qx.walk(e.id, qx.allocRoot)
 	if hit != types.NoItem {
 		return []string{e.name + " allocates: " + qx.path(r, hit)}
 	}
-	out := []string{"none: no chain of direct calls from " + e.name + " reaches an Arena or Heap allocation (" +
+	out := []string{"none: no chain of direct calls from " + e.name + " reaches an Arena, Heap or Alloc allocation (" +
 		itoaQ(len(r.order)) + " functions walked)"}
 	if n := len(r.indirect); n > 0 {
 		out = append(out, itoaQ(n)+" indirect call(s) not followed, first "+r.indirect[0].at)
@@ -561,6 +570,14 @@ func (qx *queryIndex) stack(e qEntry) []string {
 	}
 	out = append(out, "deepest direct chain: "+itoaQ(d)+" frame(s): "+strings.Join(chain, " -> "),
 		"frame sizes are known after code generation (mk build); the bound here is in calls")
+	if len(r.indirect) > 0 {
+		var path []string
+		for id := r.firstIndirect; id != types.NoItem; id = r.parent[id] {
+			path = append(path, qx.name(id))
+		}
+		slices.Reverse(path)
+		out = append(out, "path to first indirect call: "+strings.Join(path, " -> "))
+	}
 	// The bounded recursions last, in the order they are reached: the
 	// answer's cap may cut them, never the chain.
 	for i := len(comps) - 1; i >= 0; i-- {

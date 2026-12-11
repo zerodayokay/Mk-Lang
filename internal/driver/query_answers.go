@@ -133,8 +133,8 @@ func (qx *queryIndex) sigText(display string, s *types.Signature, resolved bool)
 			}
 			b.WriteString(qx.str(p.Name) + ": " + spell(i, p.Type))
 		}
-		if p.Into != types.NoParam {
-			b.WriteString(" into " + qx.paramName(s, p.Into))
+		if targets := qx.intoNames(s, p); len(targets) > 0 {
+			b.WriteString(" into " + strings.Join(targets, ", "))
 		}
 	}
 	if s.Variadic {
@@ -170,19 +170,10 @@ func (qx *queryIndex) fieldPath(s *types.Signature, src types.Source) string {
 	if src.Param == types.NoParam || int(src.Param) > len(s.Params) {
 		return ""
 	}
-	tab := qx.w.tab
 	t := s.Params[src.Param-1].Type
 	var out string
 	for _, st := range src.Path {
-		for tab.Kind(t) == types.KRef || tab.Kind(t) == types.KMut {
-			t = tab.Get(t).Elem
-		}
-		name := "?"
-		if ty := tab.Get(t); ty.Kind == types.KNamed {
-			if d, ok := qx.w.items.Get(ty.Item).Decl.(*types.StructDecl); ok && int(st.Field) < len(d.Fields) {
-				name = qx.str(d.Fields[st.Field].Name)
-			}
-		}
+		name, _ := qx.fieldAt(t, st.Field)
 		out += "." + name
 		t = st.Type
 	}
@@ -206,7 +197,7 @@ func (qx *queryIndex) flowClauses(s *types.Signature) string {
 	}
 	var st []string
 	for _, x := range s.Flows.Stores {
-		st = append(st, "*"+qx.paramName(s, x.From)+" into "+qx.paramName(s, x.Into))
+		st = append(st, qx.storeText(s, x))
 	}
 	if len(st) > 0 {
 		parts = append(parts, strings.Join(st, ", "))
@@ -586,6 +577,9 @@ func (qx *queryIndex) flows(e qEntry) []string {
 	if s.Flows.Declared {
 		how = "declared"
 	}
+	if s.Boundary != nil && !s.Exported && !s.Flows.Declared {
+		return qx.boundaryLines(s)
+	}
 	if len(s.Flows.Sources) == 0 {
 		out = append(out, "result holds no loan ("+how+")")
 	}
@@ -597,8 +591,13 @@ func (qx *queryIndex) flows(e qEntry) []string {
 			out = append(out, "from "+p+": the result holds the loan; "+p+" stays borrowed ("+how+")")
 		}
 	}
+	for i, p := range s.Params {
+		for _, target := range qx.intoNames(s, p) {
+			out = append(out, qx.paramName(s, types.ParamIndex(i+1))+" into "+target)
+		}
+	}
 	for _, x := range s.Flows.Stores {
-		out = append(out, "*"+qx.paramName(s, x.From)+" into "+qx.paramName(s, x.Into))
+		out = append(out, qx.storeText(s, x))
 	}
 	for _, p := range s.Flows.Ends {
 		out = append(out, "ends "+qx.paramName(s, p))

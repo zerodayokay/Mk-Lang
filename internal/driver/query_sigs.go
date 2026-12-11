@@ -54,6 +54,7 @@ type SigList struct {
 
 // SigEntry is one function, method or other item.
 type SigEntry struct {
+	Flow *FlowReport `json:"flow,omitempty"`
 	// Name is Name, Type.Name for a method, and Type.Name for an impl
 	// method too, whose interface Impl names.
 	Name   string `json:"name"`
@@ -258,6 +259,7 @@ func (s *Session) Signatures(member string) (*SigList, Result) {
 				doc = nil // it is located at the error's name: those lines are the error's
 			}
 			answer(&e, qEntry{id: id, name: name, mod: m.path, module: m}, doc)
+			e.Flow = qx.flowReport(qEntry{id: id, name: name, mod: m.path, module: m}, sig)
 			e.File, e.Line, e.Col = qx.spanAt(it.Span)
 			for _, c := range sig.Contracts {
 				w := "requires "

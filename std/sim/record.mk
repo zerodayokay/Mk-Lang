@@ -935,17 +935,10 @@ NewTapeEx(inner: Io, replay: bool, log: []u8, concurrent: bool, ordered: bool, t
 }
 
 ClaimTape(t: *Tape, tok: u64): int {
-    for i in 0..SlotCount {
-        LockSlot(i)
-        if SlotWorld(i) == 0 {
-            SetSlot(i, tok, u64(raw.Addr(t)))
-            SetSlotTape(i, true)
-            UnlockSlot(i)
-            return i
-        }
-        UnlockSlot(i)
+    reservation := ReserveSlot() else {
+        return -1
     }
-    return -1
+    return reservation.Publish(tok, u64(raw.Addr(t)), true)
 }
 
 FreeTape(t: *Tape) {

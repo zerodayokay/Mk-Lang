@@ -695,7 +695,7 @@ Decide(e: &Entry) {
         if MainDue(w) {
             return
         }
-        b := Best(&*w)
+        b := ScheduleChoice(w)
         if b >= 0 {
             Grant(w, e.slot, b)
             return

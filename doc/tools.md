@@ -129,6 +129,9 @@ PASS src "words"
 | `--lto on\|off` | Control ThinLTO in optimized test builds (default `on`) |
 | `--prop` | Run the property tester over the contracts instead of the tests ([section 7](#7-contracts-and-the-property-tester)) |
 | `--sim seed` | Give every test this seed as `MK_SIM_SEED`, for a test that builds a simulated world from it, and seed the property tester ([section 9](#9-simulation-record-and-replay)) |
+| `--explore-schedules n` | Run each selected test on up to `n` schedules and reduce the first reproducible failure ([section 9](#9-simulation-record-and-replay)) |
+| `--explore-depth d` | Branch at the first `d` contested decisions of each simulated world, from 1 to 64, default 8 |
+| `--replay-schedule picks` | Run once with comma-separated choices such as `0,0,1` |
 | `--cover`, `--cover-out file` | Print line coverage per file, and write it as lcov. With `--cover-out`, workspace members run serially because they share the file |
 | `--fuzz name`, `--fuzztime d` | Run the fuzz target of the named test ([section 10](#10-debugging-coverage-fuzzing-and-profiling)) |
 | `--std module` | Run the standard library's own tests for this module and the modules under it (`std` for all). Takes no path |
@@ -503,7 +506,14 @@ When the package checks clean, a last round drops the empty `()` argument of eac
 | `kind T` | Plain, unique or linear, and why |
 | `shape T` | Size, alignment, ABI class, kind, carrier, opaque, `Send`, `Share` |
 | `why-live F line` | Which holder keeps a loan live, and the path to it |
-| `flows F` | Automatic and declared sources |
+| `flows F` | Automatic, declared or privately inferred sources, stores and ended loans |
+| `publish F` | Preview the proposed exported signature, including field sources when available |
+| `effects F` | Transitive effects and witnesses. Pass `--require nosuspend,noalloc` to check a policy |
+| `validity F source invalidator` | Find uses of stale values in a function. Pass `--strict` to fail the command on findings or unresolved calls |
+| `comptime-cost` | Evaluator work in package modules, ordered by steps. JSON includes inputs |
+| `generated-by name` | Trace an emitted declaration to the generator, or list declarations from a generator |
+| `expand` | Generated source in virtual files. Never capped |
+| `instances F` | Concrete instances reachable from a native build. Never capped |
 | `errors F` | The error set, with reasons |
 | `callers F` | Direct callers |
 | `allocs F` | A path to an allocator, or none |
@@ -657,6 +667,59 @@ Without `--json`, the listing is a header line, then one line per function, `sig
 
 The listing covers the modules of one target, the host's or `--target`'s.
 
+### 5.4 Borrow and effect queries
+
+Use `mk query publish Split` before exporting a private function. For a function returning two references the proposal might contain `from (first: a, second: b)`. A wider alternative, `from a, b`, permits either field to hold either loan. It can prevent a caller from writing `b` while using only `first`. Review the proposed API against callers. A private summary can contain facts that the public syntax cannot express. The preview reports those limits.
+
+`sig`, `sig --member`, `flows` and `publish` include a versioned `flow` object for functions in JSON. An edge gives its source and destination, including field names. A `result` edge covers the result as a whole. Named result fields refine that union. `behind` indicates borrowed contents. Private inference also records exclusive origins. `ends` names the parameters whose loans end on success. Private inference never changes the signature used for public API comparison.
+
+`effects` walks direct calls in checked MIR, including recursion, error paths, deferred work and tail calls. It reports a witness for each possible effect. The JSON contains the uncapped facts and unresolved sites. For example, run the following before changing a callback.
+
+```sh
+mk query effects Step --require nosuspend,noalloc --json
+mk query effects Hook --require nocallback,noblock,nopanic
+```
+
+The command returns 1 if any required effect is possible or unknown, or checking failed. Without `--require` it is an informational query. Unknown requirements are usage errors.
+
+- `nosuspend` checks scheduler operations, joins, spawns and recognized waits.
+- `noalloc` checks fallible arena and heap operations, `Alloc.Bytes` and task storage. A guest heap built inside a preallocated array has its own allocation rules.
+- `noblock` checks recognized operating system waits.
+- `nopanic` checks explicit panics and potential implicit traps including arithmetic and indexing checks before optimization.
+- `nocallback` checks indirect calls through function values or interface dispatch. A direct function call is analyzed through its body.
+
+These checks describe the operations modeled by Mk. An unavailable body, assembly, an indirect target or a truncated walk leaves unproved effects unknown. Generic bodies may contain branches a particular instantiation removes. The checks give no bound on execution time and are independent of function type compatibility.
+
+### 5.5 Values across invalidating calls
+
+A copied slot number can remain in bounds after compaction and address a different object. Choose the functions whose successful results supply current values and those that invalidate them.
+
+```sh
+mk query validity Scan Borrow Compact
+mk query validity Scan Borrow,Resolve Compact,Reset --strict --json
+```
+
+In `saved := Borrow(&heap).slot` followed by `Compact(mut heap)` and a read of `saved`, the report identifies the source, invalidation and read sites. Fetching a new value replaces the old one. The query follows local copies, computations, first-level fields, branches and loop backedges. It treats any call that reaches an invalidator by direct calls as potentially invalidating, including on error. A function in both lists invalidates old values before refreshing its result.
+
+Choose one validity domain per query. The analysis merges heap identities, deeper projections and argument origins passed through ordinary call results. It covers the named function's local values. External memory, concurrent writes, values already stale on entry and arbitrary aliases are outside its model. Source calls hidden in helper bodies and unresolved call paths are reported separately. Mark a helper as a source only if its result is current on success. A clean result is relative to these choices.
+
+### 5.6 Generated code and native instances
+
+`mk expand` displays virtual generated files without writing them. `mk explain-gen` is the command form of `mk query generated-by`. Pass either a generator or a generated declaration. The following commands work from this checkout.
+
+```sh
+mk expand --root tests/programs/logdemo.mk
+mk explain-gen Flags.Parse --root tests/programs/logdemo.mk
+mk explain-gen cli.Args --root tests/programs/logdemo.mk
+mk query comptime-cost --json --root tests/programs/logdemo.mk
+```
+
+The cost report measures evaluator requests in a check that keeps package syntax. Steps count evaluator work, fuel is the request's budget, and inputs list the recorded reads. The report covers constants and generator runs. Summing steps does not give elapsed build time.
+
+`mk query instances F` builds into a temporary directory and lists reachable specializations and shared bodies. `mk inspect F --release` and `mk inspect-dispatch F --release` also show direct and indirect MIR calls, the code generator's tail-dispatch decision and disassembled object bodies. All accept `--root` and `--json`. Use a qualified function name to narrow the selection. An unreachable function has no instance and the command returns 1.
+
+Inspection disables LTO. It uses `llvm-objdump` beside the selected Clang when available. Counts refer to decoded instructions before relocation and linking, excluding trailing alignment nops. Indirect jumps are reported separately from indirect calls because a tail dispatch can be a jump. The SHA-256 digest compares those instruction bytes. Identical bytes alone cannot establish identical behavior or speed. The x86 vector-register count includes scalar operations on those registers. A function that disappears during optimization may have no separate symbol. The report states when disassembly is unavailable.
+
 ## 6. API diff
 
 `mk apidiff A B` compares the exported signatures, flows, error sets, const values and layouts of two versions of a package, so that no public fact changes unnoticed.
@@ -694,6 +757,17 @@ Contracts are checked in the callee, so editing a contract does not rebuild the 
 `mk repl` reads entries and evaluates them at compile time, with the package's modules (or the standard library alone) in scope. Each evaluation is limited by `--fuel`. Compile-time evaluation has no `Io`, no raw memory access outside what the evaluation allocated, and no `asm` ([E0901](errors.md)).
 
 ## 9. Simulation, record and replay
+
+For an ordinary test that creates a `std.sim` world, try the following sequence. Use the replay vector printed for your failure and keep the same seed and test inputs.
+
+```sh
+mk test --run winner --sim 1 --explore-schedules 32 --explore-depth 6
+mk test --run winner --sim 1 --replay-schedule 0,0,1 --explore-depth 6
+```
+
+Each run starts a fresh test process. A decision counts only when at least two simulated tasks can run. Choice zero keeps the seeded priority winner. Positive choices select the other ready tasks in registry order. Beyond the depth limit the seeded scheduler continues. Multiple worlds in one test share the same choice vector, each starting at index zero. Exploration walks these vectors depth first and stops at the first failure, budget limit or end of the bounded tree. The report counts simulated worlds and contested choices, so a test that ignores simulation is visible.
+
+For a failure with output, the runner tries replacing each nonzero choice with zero, keeping a change only when the result, exit status and output match. These additional attempts are recorded separately as `reduction_runs`. The reduced vector need not be the shortest one. The runner leaves native I/O and native task scheduling unchanged. Keep external side effects isolated as each run repeats the test. Exploration and replay cannot be combined with property testing, coverage or fuzzing.
 
 `Io` is a value, so a program that takes an `Io` can run against a simulated one. [std.sim](std/sim.md) simulates a seeded world, and records and replays a real run's `Io` calls.
 
@@ -762,7 +836,7 @@ The workspace is the package whose `pkg.mk` holds the open file. A file of the s
 | `initialize`, `shutdown`, `exit` | Capabilities for the rows below. Positions are UTF-8 when the client offers it, else UTF-16, converted from Mk's byte columns |
 | `didOpen`, `didChange`, `didSave`, `didClose` | Incremental text sync |
 | `publishDiagnostics` and pull diagnostics | [Section 3](#3-diagnostics)'s diagnostics: the earliest failing phase, each with its code, message and span, and the facts' locations as related information |
-| `codeAction` | Each fix of [section 4](#4-fix-classes), labelled with its class. A `proven` fix is safe to apply without review. `source.organizeImports` sorts the imports. `mk fix`'s repeat-until-done is a command, not an action |
+| `codeAction` | Each fix of [section 4](#4-fix-classes), labelled with its class. A `proven` fix is safe to apply without review. `source.organizeImports` sorts imports. On a simple private function name, **Make public** previews its inferred signature and is offered only after checking the edit in memory |
 | `workspace/executeCommand` | `mk.explain`, which answers as `mk explain` does |
 | `hover` | For a name: the signature with its flows and error set, and its kind, as `mk query sig` and `kind`; for a type, also its `shape` and `members`; for a local, parameter or field, its type. For a keyword, operator, primitive type or universe name: the reference's rule |
 | `definition`, `typeDefinition`, `implementation`, `references` | The declaration of a name, its type's declaration, the `impl`s of an interface, and its uses in the package |

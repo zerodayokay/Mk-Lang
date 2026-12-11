@@ -147,6 +147,9 @@ func (s *Session) fastBuildEligible() bool {
 	if s.customReadFile {
 		return false
 	}
+	if c.inspect != nil {
+		return false
+	}
 	h := &c.TestHooks
 	if h.StoreWritesDelay != 0 || h.PanicIn != "" || h.UntypeConst != "" || h.MaxFileSize != 0 ||
 		h.ICEAt != "" || h.WrapFS != nil || h.OnStage != nil || h.CheckPastNames ||

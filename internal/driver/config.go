@@ -36,6 +36,11 @@ import (
 // the host target over the working directory, with every CPU, the cache on,
 // the embedded std and no diagnostic cap.
 type Config struct {
+	// Only the cost and provenance queries retain evaluation inputs.
+	traceComptime bool
+	// Inspection observes pre-link objects and requires a full build.
+	inspect *inspection
+
 	Root    string        // a .mk file, a directory, or "" for the working directory
 	Target  types.Target  // zero: the host's (x86_64-windows or x86_64-linux)
 	Profile types.Profile // Dev, TestProfile, Release or Checked

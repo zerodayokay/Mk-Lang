@@ -758,6 +758,14 @@ func (s *Session) QueryCheckedWith(q string, args []string, opts QueryCheckedOpt
 	if s.memo() == nil {
 		return nil, usagef("query %s: the session has not checked", q)
 	}
+	if (q == "comptime-cost" || q == "generated-by" || q == "expand") && !s.cfg.traceComptime {
+		child, err := s.child(s.cfg)
+		if err != nil {
+			return nil, err
+		}
+		answer, _, err := child.Query(q, args)
+		return answer, err
+	}
 	if !s.lastFullStd && !opts.NoEscalate {
 		if q != "find" && q != "import" {
 			if qx := s.index(); qx != nil {
@@ -798,6 +806,8 @@ func answerQueryWith(qx *queryIndex, q string, args []string, partial, suggestio
 	a := &QueryAnswer{Query: q, Subject: subject, Found: true, Partial: partial}
 	var lines []string
 	switch q {
+	case "expand", "comptime-cost", "generated-by":
+		return qx.comptimeAnswer(a)
 	case "modules":
 		lines = qx.modules()
 	case "uses":
@@ -852,12 +862,29 @@ func answerQueryWith(qx *queryIndex, q string, args []string, partial, suggestio
 			lines = qx.members(e)
 		case "sig":
 			lines = qx.sig(e)
+			if sig := qx.funcSig(e.id); sig != nil {
+				a.Flow = qx.flowReport(e, sig)
+			}
 		case "import":
 			lines = qx.importLine(e)
 		case "kind", "shape":
 			lines = qx.shape(e, q == "kind")
-		case "flows":
+		case "flows", "publish":
+			if sig := qx.funcSig(e.id); sig != nil {
+				a.Flow = qx.flowReport(e, sig)
+			}
 			lines = qx.flows(e)
+			if q == "publish" && a.Flow != nil {
+				lines = append([]string{a.Flow.Preview}, lines...)
+				if a.Flow.Wider != "" {
+					lines = append(lines, "wider alternative: "+a.Flow.Wider)
+				}
+			}
+		case "effects":
+			a.Effects, lines = qx.effects(e)
+		case "validity":
+			a.Validity, lines = qx.validity(e, args[1], args[2])
+			a.Found = a.Validity != nil
 		case "errors":
 			lines = qx.errors(e)
 		case "callers":

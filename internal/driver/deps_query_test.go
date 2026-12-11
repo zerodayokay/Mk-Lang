@@ -156,6 +156,8 @@ func TestQuery_NoAnswerHoldsCanonicalID(t *testing.T) {
 			}
 		case 2:
 			argsets = [][]string{{"A", "4"}, {"B", "10"}}
+		case 3:
+			argsets = [][]string{{"B", "P", "Box.Get"}}
 		}
 		for _, args := range argsets {
 			a := answerQuery(qx, q.Name, args, false)

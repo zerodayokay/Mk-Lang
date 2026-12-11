@@ -81,6 +81,7 @@ type bodyEntry struct {
 // resolved (check.New copies Config.Known, which resolve fills from the
 // prelude module's items).
 type semantics struct {
+	traceComptime bool
 	// known is resolve's KnownItems, read once the prelude's closure is
 	// resolved; the fields of knownModules are set later, by refreshKnown.
 	// Readers through &known (lower, borrow, mono, mir.Env) read a field
@@ -120,6 +121,7 @@ func (w *world) startSemantics(testPrelude bool) {
 		return
 	}
 	s := &semantics{bodies: map[types.ItemID]*bodyEntry{}, mods: map[types.ModuleID]*modNode{}, items: w.items}
+	s.traceComptime = w.cfg.traceComptime
 	if w.rs != nil {
 		// The Target item exists before Known is read, so resolve's
 		// stable-key lookup names it in Known.Target.
@@ -626,6 +628,9 @@ func (e evalShim) Eval(req *types.EvalRequest) types.EvalResult {
 		// Trace.Evaluations: the evaluated item's key (a const, a
 		// global, a called function, a contract predicate).
 		m.evals = append(m.evals, e.s.items.Get(req.Item).Key.String())
+		if e.s.traceComptime && !m.std {
+			m.costs = append(m.costs, evalCost{item: req.Item, site: req.Site, steps: res.Steps, fuel: req.Fuel, reads: res.Reads})
+		}
 		m.readsMu.Unlock()
 	}
 	return res
