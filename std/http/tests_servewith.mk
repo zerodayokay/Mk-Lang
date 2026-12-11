@@ -480,3 +480,112 @@ test "Server.ListenIn and ServeWithAddr expose ephemeral Addr and Port when bind
     }
     Assert(ok)
 }
+
+// SwBigSizes are reply bodies around the write buffer (4 KiB) and the
+// paced piece (64 KiB): a reply of head and body over the buffer and up to
+// the piece goes out in one vectored write (link.mk's SendPaced), any
+// other through the buffer.
+const SwBigSizes: [8]int = [0, 1, 3900, 4096, 35219, 65000, 65536, 70000]
+
+// SwBigClient posts a body of n bytes (byte i is i % 251), which SwEcho
+// answers with the same body: true when the reply's head carries
+// Content-Length n and exactly n body bytes follow, each the one sent.
+SwBigClient(io: Io, a: &Arena, port: str, n: int): bool {
+    c := net.Dial(io, port) else {
+        return false
+    }
+    defer c.Close()
+    head := a.Fmt("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n", (n)) else {
+        return false
+    }
+    var body := a.Slice[u8](n) else {
+        return false
+    }
+    for i in 0..n {
+        body[i] = Trunc[u8](i % 251)
+    }
+    if !CtSend(io, &c, head) {
+        return false
+    }
+    c.WriteAll(io, body[..]) else {
+        return false
+    }
+    want := a.Fmt("Content-Length: {n}\r\n", (n)) else {
+        return false
+    }
+    var got := a.Slice[u8](n + 4096) else {
+        return false
+    }
+    var k := 0
+    var hend := -1
+    for hend < 0 || k < hend + n {
+        if k == got.Len() {
+            return false
+        }
+        r := c.Read(io, mut got[k..got.Len()]) else {
+            return false
+        }
+        if r == 0 {
+            return false
+        }
+        k += r
+        if hend < 0 {
+            hend = CtHeadEnd(got[0..k])
+        }
+    }
+    hs := str.From(got[0..hend]) else {
+        return false
+    }
+    if k != hend + n || hs.Find(want).IsNone() {
+        return false
+    }
+    for i in 0..n {
+        if got[hend + i] != body[i] {
+            return false
+        }
+    }
+    return true
+}
+
+// SwBig serves one connection for each size of SwBigSizes on a simulated
+// port and checks the reply.
+SwBig(io: Io, h: &Heap): bool {
+    return SwBigOn(io, h, "127.0.0.1:7530")
+}
+
+// SwBigOn is SwBig on listen address at: port 0 takes the port the OS
+// picks, so a native run needs no fixed port.
+SwBigOn(io: Io, h: &Heap, at: str): bool {
+    var a := Arena.New(h) else {
+        return false
+    }
+    defer a.Free()
+    l := net.Listen(io, at) else {
+        return false
+    }
+    port := a.Fmt("127.0.0.1:{p}", (p: l.Port())) else {
+        l.Close()
+        return false
+    }
+    var o := DefaultServerOptions
+    var ok := true
+    for i in 0..SwBigSizes.Len() {
+        scope top := io.Scope() {
+            top.go SwServeOne(io, &l, h, &o)
+            ok = ok && SwBigClient(io, &a, port, SwBigSizes[i])
+            top.Cancel()
+        }
+    }
+    l.Close()
+    return ok
+}
+
+test "ServeWith sends replies around the write buffer and the paced piece whole: head, Content-Length and every body byte" (sys: &System) {
+    for seed in 1..4 {
+        Assert(CtSim(sys, Cast[u64](seed), SwBig))
+    }
+    // Natively a reply between the two goes out in one WSASend or sendmsg
+    // of head and body (net.Conn.WriteVectored), which std.sim answers
+    // through its send entry instead.
+    Assert(SwBigOn(sys.io, sys.heap, "127.0.0.1:0"))
+}

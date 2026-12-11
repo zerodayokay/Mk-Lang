@@ -1,6 +1,7 @@
 // Why: regressions in the server's time limits and Flush once found.
 // What: keep-alive and request-header limits kept apart, the lingering
-// close's total bound, a Flush after a failed one, one port write per chunk.
+// close's total bound, a Flush after a failed one, one port write per chunk,
+// one vectored write for a reply past the write buffer.
 // How: a simulated Io with a raw peer, so the bytes and the times are
 // exactly the test's. Run by mk test --std=std.http.
 
@@ -269,4 +270,55 @@ test "a chunked body costs one port write per 16 KiB chunk, not three, through a
     // rest of the first chunk, three more chunks, then the last chunk: 6.
     // Three writes a chunk made 9.
     Assert(c.calls.Load() <= 6)
+}
+
+// HxVec counts the vectored writes SendPaced makes and their bytes.
+struct HxVec {
+    calls: raw.Atomic[u32]
+    bytes: raw.Atomic[u32]
+}
+
+// HxVecWrite counts one vectored write of parts.
+HxVecWrite(v: &HxVec, io: Io, parts: [][]u8): WriteError!void {
+    var n := 0
+    for i in 0..parts.Len() {
+        n += parts[i].Len()
+    }
+    // Edge: none needed; one task writes and reads the counts.
+    _ = v.calls.Add(1)
+    _ = v.bytes.Add(Trunc[u32](n))
+}
+
+// HxBodyBytes is a reply body past the 4 KiB write buffer and within the
+// 64 KiB paced piece, the size of a rendered page.
+const HxBodyBytes = 35219
+
+test "a 35 KB reply goes out in one vectored write of head and body, where Send through a 4 KiB Writer makes two port writes" (sys: &System) {
+    a := sys.arena
+    var body := a.Slice[u8](HxBodyBytes).Must()
+    var res := Response.New(a)
+    res.Body(body[..]).Must()
+    // Send: the buffer topped up with the body's first bytes, then the rest.
+    c := HxCount(calls: raw.Atomic[u32].New(0))
+    var wb: [4096]u8 = [0; 4096]
+    var w := (&HxCounts).Writer(sys.io, &c, mut wb)
+    res.Send(sys.io, mut w).Must()
+    Assert(c.calls.Load() == 2)
+    // SendPaced: one vectored write of every byte, none through the buffer.
+    c2 := HxCount(calls: raw.Atomic[u32].New(0))
+    v := HxVec(calls: raw.Atomic[u32].New(0), bytes: raw.Atomic[u32].New(0))
+    var wb2: [4096]u8 = [0; 4096]
+    room := wb2.Len()
+    var w2 := (&HxCounts).Writer(sys.io, &c2, mut wb2)
+    Assert(SendPaced(sys.io, mut w2, &res, room, &v, HxVecWrite))
+    Assert(v.calls.Load() == 1 && c2.calls.Load() == 0 && int(v.bytes.Load()) > HxBodyBytes)
+    // A reply that fits the buffer goes through it: one port write.
+    var small := Response.New(a)
+    small.Body(body[0..100]).Must()
+    c3 := HxCount(calls: raw.Atomic[u32].New(0))
+    v3 := HxVec(calls: raw.Atomic[u32].New(0), bytes: raw.Atomic[u32].New(0))
+    var wb3: [4096]u8 = [0; 4096]
+    var w3 := (&HxCounts).Writer(sys.io, &c3, mut wb3)
+    Assert(SendPaced(sys.io, mut w3, &small, room, &v3, HxVecWrite))
+    Assert(v3.calls.Load() == 0 && c3.calls.Load() == 1)
 }

@@ -33,6 +33,9 @@ export type ValueKind = db.ValueKind
 /// One column of a row as Stmt.ReadRow copies it.
 export type ColumnValue = db.ColumnValue
 
+/// What Stmt.StepRow found: done, a row read, or a row past the caller's bound.
+export type RowStep = db.RowStep
+
 /// Durability level for Db.EnableWal and WalOptions.sync.
 export type SyncMode = db.SyncMode
 

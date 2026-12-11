@@ -4,7 +4,8 @@
 //
 // What: Region and the slot classes (ClassDefault, ClassLarge,
 // ClassForBytes), RegionsInit, TakeSlot, FreeSlot, GrowTop, the guard kind
-// (GuardKind), and the trim of idle slots (TrimSlots, TrimKeep) with its
+// (GuardKind), and the trim of idle slots (TrimSlots, TrimKeep, and
+// TrimSlotsIdle, IdleKeep, SlotsDeep for a class gone quiet) with its
 // test hooks.
 //
 // How: two reserved slot regions (Default 1 MiB slots, Large 16 MiB slots,
@@ -183,6 +184,11 @@ export struct Region {
     // cold, then a never-used index.
     cold: *SlotHeader
     cold_count: int
+    // takes counts the calls that asked for a slot (TakeSlot,
+    // TakeSlotBatch), under lock; idle_takes is its value at the previous
+    // TrimSlotsIdle, which trims only when no slot was asked for since.
+    takes: int
+    idle_takes: int
     // Indices whose Prepare failed, to be tried again before next (so an
     // OS refusal does not lose the index); under lock.
     retry: [16]int
@@ -354,6 +360,7 @@ export TakeSlot(class: u8): *SlotHeader {
     r := RegionOf(class)
     unsafe "r is a region record; slots are inside its reservation" {
         Lock(&(*r).lock)
+        (*r).takes += 1
         h := (*r).free
         if !raw.IsNull(h) {
             (*r).free = (*h).next_free
@@ -362,6 +369,9 @@ export TakeSlot(class: u8): *SlotHeader {
                 // Edge: none needed; a hint for TrimSlots, which rechecks
                 // under the lock.
                 (*r).over.Store(0)
+            }
+            if (*r).free_count == IdleKeep {
+                LeaveDeep()
             }
             Unlock(&(*r).lock)
             (*h).next_free = raw.Null[SlotHeader]()
@@ -452,6 +462,7 @@ export TakeSlotBatch(class: u8, max: int, got: mut int): *SlotHeader {
     r := RegionOf(class)
     unsafe "r is a region record; slots are inside its reservation" {
         Lock(&(*r).lock)
+        (*r).takes += 1
         head := (*r).free
         if raw.IsNull(head) {
             Unlock(&(*r).lock)
@@ -459,6 +470,7 @@ export TakeSlotBatch(class: u8, max: int, got: mut int): *SlotHeader {
             return head
         }
         was_over := (*r).free_count > TrimKeep
+        was_deep := (*r).free_count > IdleKeep
         var tail := head
         var n := 1
         for n < max && !raw.IsNull((*tail).next_free) {
@@ -471,6 +483,9 @@ export TakeSlotBatch(class: u8, max: int, got: mut int): *SlotHeader {
         if was_over && (*r).free_count <= TrimKeep {
             // Edge: none needed; a hint for TrimSlots, which rechecks under the lock.
             (*r).over.StoreOrd(0, 0)
+        }
+        if was_deep && (*r).free_count <= IdleKeep {
+            LeaveDeep()
         }
         Unlock(&(*r).lock)
         *got = n
@@ -485,12 +500,16 @@ export FreeSlotBatch(class: u8, head: *SlotHeader, tail: *SlotHeader, n: int) {
     unsafe "r is a region record; head..tail are n dead slots of class" {
         Lock(&(*r).lock)
         was_under := (*r).free_count <= TrimKeep
+        was_shallow := (*r).free_count <= IdleKeep
         (*tail).next_free = (*r).free
         (*r).free = head
         (*r).free_count += n
         if was_under && (*r).free_count > TrimKeep {
             // Edge: none needed; a hint for TrimSlots, which rechecks under the lock.
             (*r).over.StoreOrd(1, 0)
+        }
+        if was_shallow && (*r).free_count > IdleKeep {
+            EnterDeep()
         }
         Unlock(&(*r).lock)
     }
@@ -517,16 +536,94 @@ const TrimBatch: int = 32
 /// plus the system calls.
 export TrimSlots(class: u8): int {
     r := RegionOf(class)
-    unsafe "r is a region record; the slots taken are free, owned by nobody" {
+    unsafe "r is a region record" {
         // Edge: none needed; a hint (above), and a missed trim waits for the
         // next idle pass.
         if (*r).over.Load() == 0 {
             return 0
         }
-        var batch: [32]*SlotHeader = [raw.Null[SlotHeader](); 32]
+    }
+    return TrimBeyond(r, TrimKeep)
+}
+
+/// IdleKeep is how many free slots of a class keep their pages once the
+/// class has gone a whole purge period without being asked for a slot
+/// (TrimSlotsIdle).
+export const IdleKeep: int = 16
+
+// DeepClasses counts the classes holding more than IdleKeep free slots: a
+// class enters or leaves under its region lock, where free_count crosses
+// IdleKeep (EnterDeep, LeaveDeep), so the count is exact, and SlotsDeep is
+// one atomic load.
+var DeepClasses: raw.Atomic[u32] = raw.Atomic[u32].New(0)
+
+// EnterDeep and LeaveDeep count a class's crossing of IdleKeep; the caller
+// holds the class's region lock.
+EnterDeep() {
+    // Edge: none needed; a hint for an idle carrier (SlotsDeep), and
+    // TrimSlotsIdle rechecks under the lock.
+    _ = DeepClasses.AddOrd(1, 0)
+}
+
+LeaveDeep() {
+    // Edge: none needed; as in EnterDeep.
+    _ = DeepClasses.AddOrd(0xFFFF_FFFF, 0)
+}
+
+/// SlotsDeep reports whether some class holds more than IdleKeep free
+/// slots, which TrimSlotsIdle would trim once the class goes quiet. O(1):
+/// one atomic load.
+export SlotsDeep(): bool {
+    // Edge: none needed; a hint, as in TrimSlots.
+    return DeepClasses.LoadOrd(0) != 0
+}
+
+/// TrimSlotsIdle trims the free slots of class beyond IdleKeep when no
+/// slot of the class was asked for since the previous call, and returns how
+/// many it trimmed. An idle carrier calls it at most once per PurgeDelayNs
+/// (std.task TrimSpare), so a class unused for a whole period gives back
+/// the pages its free slots kept from the last burst, as TrimSlots gives
+/// back those beyond TrimKeep at once. It trims TrimBatch slots at a time
+/// and stops when a slot was asked for in the meantime (traffic is back).
+/// The caller does SlotFreed once per trimmed slot, as for TrimSlots.
+/// O(trimmed) plus the system calls.
+export TrimSlotsIdle(class: u8): int {
+    r := RegionOf(class)
+    var quiet := false
+    unsafe "r is a region record" {
+        Lock(&(*r).lock)
+        quiet = (*r).takes == (*r).idle_takes
+        (*r).idle_takes = (*r).takes
+        Unlock(&(*r).lock)
+    }
+    var total := 0
+    for quiet {
+        n := TrimBeyond(r, IdleKeep)
+        total += n
+        if n < TrimBatch {
+            break
+        }
+        unsafe "r is a region record" {
+            Lock(&(*r).lock)
+            quiet = (*r).takes == (*r).idle_takes
+            Unlock(&(*r).lock)
+        }
+    }
+    return total
+}
+
+// TrimBeyond trims up to TrimBatch free slots of r beyond keep (at most
+// TrimKeep) and returns how many it trimmed: TrimSlots' and TrimSlotsIdle's
+// one batch. The slots are taken off the free stack under the lock, trimmed
+// outside it (system calls), and pushed on the cold stack under the lock
+// again.
+TrimBeyond(r: *Region, keep: int): int {
+    unsafe "r is a region record; the slots taken are free, owned by nobody" {
+        var batch: [TrimBatch]*SlotHeader = [raw.Null[SlotHeader](); TrimBatch]
         var n := 0
         Lock(&(*r).lock)
-        for n < TrimBatch && (*r).free_count > TrimKeep {
+        was_deep := (*r).free_count > IdleKeep
+        for n < TrimBatch && (*r).free_count > keep {
             h := (*r).free
             (*r).free = (*h).next_free
             (*r).free_count -= 1
@@ -537,11 +634,14 @@ export TrimSlots(class: u8): int {
             // Edge: none needed; the same hint, stored under the lock.
             (*r).over.Store(0)
         }
+        if was_deep && (*r).free_count <= IdleKeep {
+            LeaveDeep()
+        }
         Unlock(&(*r).lock)
         if n > 0 {
             TrimGateHold()
         }
-        var ok: [32]bool = [false; 32]
+        var ok: [TrimBatch]bool = [false; TrimBatch]
         for i in 0..n {
             ok[i] = TrimOne(batch[i], (*r).slot_bytes)
         }

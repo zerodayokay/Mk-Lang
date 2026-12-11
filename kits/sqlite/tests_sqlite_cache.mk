@@ -11,6 +11,7 @@
 // statements out at once than it has entries, all read right; a kept strict
 // statement is never recompiled by strict compiles of other texts (more of
 // them than the cache keeps); Stmt.ReadRow and Stmt.RowBytes read a whole row,
+// and Stmt.StepRow steps to and reads one under one lock,
 // its values surviving the next Step.
 //
 // How: in-memory databases through the kit. The cache keeps 32 statements a
@@ -226,6 +227,40 @@ test "kit Stmt.ReadRow and Stmt.RowBytes read a whole row that outlives the next
     // Text that is not UTF-8 reads as "", as Str gives it.
     Assert(CacheTextIs(&second[2], ""))
     Assert(CacheIntIs(&second[0], 7))
+}
+
+test "kit Stmt.StepRow steps and reads each row under one lock, stops at a row past its bound and ends with Done" (sys: &System) {
+    d := Open(sys.arena, sys.io, ":memory:").Must()
+    defer d.Close()
+    d.Exec(sys.io, "CREATE TABLE r(i, t); INSERT INTO r VALUES (1, 'ab'), (2, 'abcdef'), (3, NULL)").Must()
+    var st := d.PrepareCached(sys.arena, sys.io, "SELECT i, t FROM r ORDER BY i").Must()
+    // A row read whole: its columns and its text bytes.
+    first := st.StepRow(sys.io, sys.arena, 4).Must()
+    var ok := match first {
+        RowStep.Row(cols: c, bytes: n) { n == 2 && c.Len() == 2 && CacheIntIs(&c[0], 1) && CacheTextIs(&c[1], "ab") }
+        _ { false }
+    }
+    Assert(ok)
+    // Six text bytes pass a bound of 4: nothing read, and the row is still current.
+    second := st.StepRow(sys.io, sys.arena, 4).Must()
+    ok = match second {
+        RowStep.TooLarge(bytes: n) { n == 6 }
+        _ { false }
+    }
+    Assert(ok && st.Int(0) == 2 && st.RowBytes() == 6)
+    third := st.StepRow(sys.io, sys.arena, 4).Must()
+    ok = match third {
+        RowStep.Row(cols: c, bytes: n) { n == 0 && CacheIntIs(&c[0], 3) && CacheIsNull(&c[1]) }
+        _ { false }
+    }
+    Assert(ok)
+    done := st.StepRow(sys.io, sys.arena, 4).Must()
+    ok = match done {
+        RowStep.Done { true }
+        _ { false }
+    }
+    Assert(ok)
+    st.Close()
 }
 
 // CacheIntIs, CacheFloatIs, CacheTextIs and CacheBlobIs: whether v is that kind holding want.

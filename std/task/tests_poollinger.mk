@@ -1,6 +1,6 @@
 // Why: a carrier lingers as a spinner while its task waits on a young pool
 // job, and a pool thread spins before it sleeps; both must stop on time.
-// What: RT-Os-PoolLinger-Ends, RT-Os-PoolLinger-Rule and RT-Os-PoolSpin-Burst,
+// What: RT-Os-PoolLinger-Ends, RT-Os-PoolLinger-Rule, RT-Os-PoolSpin-Burst and RT-Pool-SpinCap,
 // over sched.mk's PoolLingerNs and pool.mk's PoolSpin (PlLong, PlRuleCases, PlMany).
 // How: each block runs alone in its process, so the counters it reads are its
 // own; run by the scheduler harness at 1 to 8 carriers, dev and release.
@@ -117,6 +117,22 @@ test "RT-Os-PoolSpin-Burst 4 tasks x 5,000 back-to-back quick jobs, every result
         ok := (*st).pqueued == 0 && (*st).pqueued_n.Load() == 0 && (*st).pthreads <= 4
         rt.Unlock(&(*st).plock)
         Assert(ok)
+    }
+}
+
+test "RT-Pool-SpinCap 8 tasks x 2,000 back-to-back quick jobs, every result right, never more than one pool thread spinning at once" (sys: &System) {
+    bad := raw.Atomic[u32].New(0)
+    scope s := sys.io.Scope() {
+        for k in 0..8 {
+            s.go PlMany(sys.io, Trunc[i64](k) * 1_000_000, 2_000, &bad)
+        }
+    }
+    Assert(bad.Load() == 0)
+    st := TS()
+    unsafe "the TaskState page Start mapped, which lives until exit" {
+        // Edge: none needed; the scope's join orders the pool threads'
+        // counts before these loads, and the jobs are done.
+        Assert((*st).pspin_max.Load() <= 1)
     }
 }
 

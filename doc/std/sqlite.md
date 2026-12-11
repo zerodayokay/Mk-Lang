@@ -33,6 +33,7 @@ import std.db.sqlite
 | Bind parameters `?1`, `?2`, ... | `Stmt.BindNull`, `Stmt.BindInt`, `Stmt.BindFloat`, `Stmt.BindText`, `Stmt.BindBlob`, `Stmt.ClearBindings` |
 | Step through rows | `Stmt.Step(io)`: `true` with a row, `false` when done |
 | Read columns and metadata | `Stmt.Int`, `Stmt.Float`, `Stmt.Str`, `Stmt.Blob`, `Stmt.IsNull`, `Stmt.ColumnCount`, `Stmt.ColumnName`, `Stmt.ColumnType` |
+| Read a whole row under one lock | `Stmt.RowBytes`, `Stmt.ReadRow(a)`; `Stmt.StepRow(io, a, max_bytes)` steps and reads it in one hold of the connection lock (`RowStep`: `Done`, `Row`, `TooLarge`) |
 | Mutation results | `Db.Changes()`, `Db.LastInsertRowId()` |
 | Run a statement again | `Stmt.Reset()` |
 | End handles | `Stmt.Close()`, `Db.Close()`, `WalConn.Release()`, `WalPool.Close()` |

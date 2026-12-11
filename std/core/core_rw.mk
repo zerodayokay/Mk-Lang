@@ -230,6 +230,15 @@ export Writer.Flush(mut self): WriteError!void {
     try flush(self)
 }
 
+/// The bytes written to the Writer's inline buffer and not yet handed to
+/// its table, oldest first; empty for a Writer with no buffer. A caller
+/// that sends them itself together with more bytes, in one vectored write
+/// (std.http sends a reply's head and body so), then drops the Writer
+/// without Flush. O(1); allocates nothing.
+export Writer.Buffered(&self): []u8 from self {
+    return RoBytes(self.buf, self.used)
+}
+
 /// Reads at most buf.Len() bytes into buf and returns how many, 0 at end of
 /// input. It may return fewer than asked; ReadAll loops until buf is full.
 /// Fails with the table's ReadError. O(count) plus at most one table read;

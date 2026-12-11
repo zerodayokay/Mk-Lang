@@ -886,6 +886,45 @@ export Arena.Reset(mut self) ends self {
     }
 }
 
+/// Ends every loan of the arena, as Reset does, and returns every chunk
+/// but the first to the chunk source: the arena holds FirstChunk (4 KiB)
+/// again and grows from there as a new arena does. O(chunks); allocates
+/// nothing.
+///
+/// Reset suits a loop, whose next turn wants the same chunks back; Trim
+/// suits an arena going idle, such as a server's per-request arena when its
+/// traffic stops, which would otherwise keep its current chunk (up to
+/// 1 MiB) and current aligned chunk until it is freed.
+export Arena.Trim(mut self) ends self {
+    h := self.hdr
+    unsafe "hdr is this arena's live header; nothing borrows the arena now" {
+        a := &*(*h).src
+        var first := raw.Null[Chunk]()
+        var c := (*h).chunks
+        for !raw.IsNull(c) {
+            prev := (*c).prev
+            if ChunkShift(c) != 0 {
+                FreeAligned(a, c)
+            } else if raw.IsNull(prev) {
+                first = c
+            } else {
+                size := (*c).size
+                FreeBytes(a, raw.PtrCast[Chunk, u8](c), size, ChunkSrc(h))
+            }
+            c = prev
+        }
+        if raw.IsNull(first) {
+            // A header outside any chunk (a compile-time fixture's): only
+            // the bump position can be reset (it has no aligned chunk).
+            (*h).used = 0
+            return
+        }
+        UseChunk(h, first)
+        (*h).chunks = first
+        (*h).next = (FirstChunk * 2) | ((*h).next & LineBit)
+    }
+}
+
 /// Ends the arena and returns every chunk to the chunk source. O(chunks).
 export Arena.Free(self) ends self {
     Arena(hdr) := self

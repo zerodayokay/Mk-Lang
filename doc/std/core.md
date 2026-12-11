@@ -1599,6 +1599,24 @@ calls is cheaper as a frame, Arena.NewIn(self.Alloc()), whose chunks
 come from self, while the frames live at once fit in one chunk of self
 (see NewIn).
 
+### `Arena.Trim`
+
+```
+export Arena.Trim(mut self) ends self
+```
+
+- Flows: Ends every borrow of self.
+
+Ends every loan of the arena, as Reset does, and returns every chunk
+but the first to the chunk source: the arena holds FirstChunk (4 KiB)
+again and grows from there as a new arena does. O(chunks); allocates
+nothing.
+
+Reset suits a loop, whose next turn wants the same chunks back; Trim
+suits an arena going idle, such as a server's per-request arena when its
+traffic stops, which would otherwise keep its current chunk (up to
+1 MiB) and current aligned chunk until it is freed.
+
 ### `Block`
 
 ```
@@ -5625,6 +5643,20 @@ A write interrupted by a cancel or a deadline fails with WriteError;
 whether it was a timeout is read from the scope (Scope.Expired). Over a
 stream, every Writer method is prefix under a cancel: an unknown part
 of the bytes went out, so close the stream.
+
+### `Writer.Buffered`
+
+```
+export Writer.Buffered(&self): []u8 from self
+```
+
+- Flows: The result borrows from self.
+
+The bytes written to the Writer's inline buffer and not yet handed to
+its table, oldest first; empty for a Writer with no buffer. A caller
+that sends them itself together with more bytes, in one vectored write
+(std.http sends a reply's head and body so), then drops the Writer
+without Flush. O(1); allocates nothing.
 
 ### `Writer.Bytes`
 

@@ -26,6 +26,9 @@ const StackReservation: u32 = 0x10000
 const WaitTimeout: u32 = 0x102
 // MaxI64 is i64's largest value.
 const MaxI64: i64 = 0x7FFF_FFFF_FFFF_FFFF
+// SemMaxCount is a semaphore's largest count: the kernel semaphore's
+// maximum (CreateSemaphoreW's i32), at which Sem.count saturates too.
+const SemMaxCount: i32 = 0x7FFF_FFFF
 // MaxThreadStack is the largest stack ThreadStart takes (1 TiB, both
 // targets): far above any stack std asks for, and far below the sizes at
 // which stack + the guard page would overflow.
@@ -238,15 +241,35 @@ export ThreadYield() {
     }
 }
 
+// The count's protocol: SemWait takes a count with one atomic add of -1;
+// the old value > 0 was a post, so no system call is made. Otherwise the
+// waiter is now counted (count < 0) and sleeps on the kernel semaphore.
+// SemPost adds its counts with one compare-and-swap, and only for the
+// waiters it covers (the old value < 0) releases the kernel semaphore. So a
+// post to a pool thread that spins (PoolSpin), or to a carrier that has not
+// gone to sleep, costs no kernel call on either side, and no wake is lost:
+// the kernel semaphore keeps a release made before its waiter sleeps. A
+// waiter whose time passes takes itself off the count while it is still
+// negative. Once a post has covered it (count >= 0) the release is made or
+// coming, but it is not the waiter's own: a later waiter's add may come
+// after that Load and take the release first (SemSteal), and its add puts
+// the count below 0 again. So the waiter only tries the kernel semaphore,
+// yields while the release may still be on its way, and loads the count
+// again, never waiting for a release past its deadline (Preshing's
+// lightweight semaphore). Every access is sequentially consistent:
+// the poster's compare-and-swap is the count's release, which the waiter's
+// add (or, for a sleeper, the kernel semaphore) acquires.
+
 /// SemInit makes s ready to use, before it is shared; false when the OS
 /// has no semaphore to give.
 /// O(1): one system call; creates one kernel semaphore object.
 export SemInit(s: mut Sem): bool {
     unsafe "a kernel32 call that passes no memory, only values and handles" {
-        h := CreateSemaphoreW(raw.Null[u8](), 0, 0x7FFF_FFFF, raw.Null[u16]())
+        h := CreateSemaphoreW(raw.Null[u8](), 0, SemMaxCount, raw.Null[u16]())
         if h == 0 {
             return false
         }
+        s.count.Store(0)
         s.h = h
         return true
     }
@@ -262,8 +285,45 @@ export SemInit(s: mut Sem): bool {
 /// Now() reaches its deadline (PollWait's early end); so a call that times
 /// out early waits again for the rest (SemLong). WAIT_FAILED (a handle that
 /// is not a semaphore) is false at once.
-/// O(1) system calls besides the wait; allocates nothing.
+/// O(1): no system call when a count is there (the protocol above), else
+/// the wait; allocates nothing.
 export SemWait(s: &Sem, timeout_ns: i64): bool {
+    // Edge: the add acquires the poster's compare-and-swap (above).
+    if s.count.Add(-1) > 0 {
+        return true
+    }
+    if SemSleep(s, timeout_ns) {
+        return true
+    }
+    for {
+        // Edge: none for the Load, which only seeds the Cas.
+        c := s.count.Load()
+        if c >= 0 {
+            // A post covered this waiter, but another waiter may take the
+            // release (the protocol above): take one only if it is there.
+            var r: u32 = 0
+            unsafe "a kernel32 call that passes no memory, only values and handles" {
+                r = WaitForSingleObject(s.h, 0)
+            }
+            if r == 0 {
+                return true
+            }
+            if r != WaitTimeout {
+                return false
+            }
+            // The poster's release may not be made yet: let it run.
+            ThreadYield()
+            continue
+        }
+        if s.count.Cas(c, c + 1) {
+            return false
+        }
+    }
+}
+
+// SemSleep waits on s's kernel semaphore up to timeout_ns (SemWait's
+// rules); false when the time passed first or the wait failed.
+SemSleep(s: &Sem, timeout_ns: i64): bool {
     unsafe "a kernel32 call that passes no memory, only values and handles" {
         if timeout_ns < 0 {
             return WaitForSingleObject(s.h, 0xFFFF_FFFF) == 0
@@ -295,22 +355,34 @@ export SemWait(s: &Sem, timeout_ns: i64): bool {
 }
 
 /// SemPost adds n counts, saturating at the maximum SemInit gave (2^31 - 1),
-/// as the Linux variant does. ReleaseSemaphore takes an i32 count and adds
-/// all or nothing, so n is first capped at 2^31 - 1 (a larger n would pass
-/// as negative and post nothing), and a post past the maximum is halved
-/// until it fits (at most 31 failed calls, only at saturation; SemBig).
+/// as the Linux variant does, and wakes the waiters they cover. Only those
+/// cost a system call: ReleaseSemaphore for as many as the count was
+/// below 0 (the protocol above), at most n.
 /// O(1) system calls; allocates nothing.
 export SemPost(s: &Sem, n: u32) {
-    var c := n
-    if c > 0x7FFF_FFFF {
-        c = 0x7FFF_FFFF
+    if n == 0 {
+        return
     }
-    unsafe "a kernel32 call that passes no memory, only values and handles" {
-        for c > 0 {
-            if ReleaseSemaphore(s.h, Trunc[i32](c), raw.Null[i32]()) != 0 {
-                return
+    max := i64(SemMaxCount)
+    for {
+        // Edge: none for the Load, which only seeds the Cas.
+        v := s.count.Load()
+        if v >= max {
+            return
+        }
+        var add := i64(n)
+        if add > max - v {
+            add = max - v
+        }
+        // Edge: the Cas that adds is the count's release (above).
+        if s.count.Cas(v, v + add) {
+            if v < 0 {
+                wake := if add < -v { add } else { -v }
+                unsafe "a kernel32 call that passes no memory, only values and handles" {
+                    _ = ReleaseSemaphore(s.h, Trunc[i32](wake), raw.Null[i32]())
+                }
             }
-            c = c / 2
+            return
         }
     }
 }

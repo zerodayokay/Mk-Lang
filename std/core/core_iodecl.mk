@@ -399,8 +399,8 @@ export const IoRouteWhole: u32 = 2
 /// nothing (IoOpReady). A cancel ends the wait with Canceled.
 export const IoRouteReady: u32 = 3
 /// IoCallArgs.route: as IoRouteInline, but Canceled first when the scope is
-/// cancelled, as the native listen and dial entries are: a cancellation point
-/// that holds nothing.
+/// cancelled, as the native dial entry is: a cancellation point that holds
+/// nothing.
 export const IoRouteChecked: u32 = 4
 /// IoCallArgs.route: no job; take h's whole-file lock (IoOpLock; w.a 2
 /// exclusive) by waiting on the poller (on Windows, an overlapped LockFileEx

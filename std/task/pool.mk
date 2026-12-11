@@ -52,6 +52,7 @@
 // writes stay on WriteSync, which retries EINTR on Linux, so a cancelled
 // pool write blocked on a full pipe is not interrupted there.
 
+import std.atomic
 import std.core
 import std.raw
 import std.rt
@@ -695,7 +696,13 @@ const WaitSpinProbe: u32 = 16
 const PoolSpinCheck: int = 64
 
 // PoolSpin is an idle pool thread's bounded spin before SemWait: it returns
-// when the queue hint shows a job, or after PoolSpinNs. It claims nothing
+// when the queue hint shows a job, or after PoolSpinNs. One pool thread
+// spins at a time (pspinning, PoolMain): a second spinner would take no job
+// the first does not see as soon, and each would burn its CPU for
+// PoolSpinNs that the carriers and the jobs need. Each load that finds no
+// job is followed by the spin-wait hint (atomic.Pause), as in core's
+// SpinMut, so the spin leaves a sibling hardware thread its share and
+// reads the clock less often for the same bound. It claims nothing
 // (SemWait follows it on every path, and the semaphore's count is the only
 // claim), so it cannot lose or double a wake: a job posted during the spin
 // leaves the count raised and SemWait takes it at once (no sleep), and a job
@@ -720,12 +727,30 @@ PoolSpin(st: *TaskState): bool {
                 if (*st).pqueued_n.Load() != 0 {
                     return true
                 }
+                atomic.Pause()
             }
             now := sys.Now()
             if t0 < 0 {
                 t0 = now
             } else if now - t0 >= PoolSpinNs {
                 return false
+            }
+        }
+    }
+}
+
+// PoolSpinCount adds d (1 on entry, -1 as 0xFFFF_FFFF on exit) to the
+// count of threads inside PoolSpin and raises its high mark: test counters
+// (test "RT-Pool-SpinCap"), two atomic adds on a spin that lasts up to
+// PoolSpinNs.
+PoolSpinCount(st: *TaskState, d: u32) {
+    unsafe "the TaskState page Start mapped, which lives until exit" {
+        // Edge: none needed; test counters, read after the jobs' scope joins.
+        live := (*st).pspin_live.Add(d) +% d
+        for {
+            m := (*st).pspin_max.Load()
+            if live <= m || live > 0x7FFF_FFFF || (*st).pspin_max.Cas(m, live) {
+                break
             }
         }
     }
@@ -766,7 +791,8 @@ WaitSpinSaw(w: mut WaitSpin, hit: bool) {
 
 // PoolMain is a pool thread: wait for a job, run it, complete it. It runs
 // off any task stack, so Complete readies through the global queue. Between
-// jobs it spins for a while (PoolSpin) before it sleeps.
+// jobs it spins for a while (PoolSpin) before it sleeps, when no other pool
+// thread spins.
 PoolMain(arg: *u8) {
     st := TS()
     // The thread's slot + 1, which its starter passed as the argument.
@@ -782,8 +808,13 @@ PoolMain(arg: *u8) {
         var ws := WaitSpin(misses: 0, skipped: 0)
         var after_wait := false
         for {
-            if WaitSpinGo(mut ws, after_wait) {
+            // Edge: none needed; the flag only picks one spinner (PoolSpin
+            // claims nothing), and a thread that misses it sleeps at once.
+            if WaitSpinGo(mut ws, after_wait) && (*st).pspinning.Cas(0, 1) {
+                PoolSpinCount(st, 1)
                 hit := PoolSpin(st)
+                PoolSpinCount(st, 0xFFFF_FFFF)
+                (*st).pspinning.Store(0)
                 if after_wait {
                     WaitSpinSaw(mut ws, hit)
                 }

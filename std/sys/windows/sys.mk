@@ -32,7 +32,10 @@ export struct ArgsInfo {
 
 /// A counting semaphore for carriers and pool threads; SemInit first.
 export struct Sem {
-    word: raw.Atomic[u32]
+    // count is the posts not yet taken when positive, and minus the
+    // waiters no post has covered yet when negative (SemWait, SemPost);
+    // h is the kernel semaphore those waiters sleep on.
+    count: raw.Atomic[i64]
     h: uint
 }
 
@@ -306,7 +309,7 @@ const InvalidHandle: uint = 0xFFFF_FFFF_FFFF_FFFF
 /// private; SemInit still runs before it is used.
 /// O(1); allocates nothing.
 export NewSem(): Sem {
-    return Sem(word: raw.Atomic[u32].New(0), h: 0)
+    return Sem(count: raw.Atomic[i64].New(0), h: 0)
 }
 
 /// NewCarry is the empty ConsoleCarry.

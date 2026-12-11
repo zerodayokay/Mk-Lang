@@ -1,7 +1,7 @@
 // Why: idle carriers must publish themselves idle, recheck every queue
 // per the scheduler's wake protocol, trim spare slots and wait in the
 // poller without missing a wake-up.
-// What: Idle, FlushSlots, TrimSpare and the controlled-schedule test gates
+// What: Idle, FlushSlots, TrimSpare, TrimQuietSlots and the controlled-schedule test gates
 // IdleGate and ReapGate (split from sched.mk).
 // How: follows the seq_cst publication and AnyWork recheck protocol of
 // sched.mk, running on each carrier's system stack.
@@ -50,13 +50,14 @@ Idle(c: *Carrier) {
         wait = ReinterruptNs
     }
     // The heap purge: while some free heap page may still be committed,
-    // one idle carrier (the one holding PurgeWaiter) comes back within
+    // or some slot class holds more than rt.IdleKeep free slots, one idle
+    // carrier (the one holding PurgeWaiter) comes back within
     // rt.PurgeDelayNs for TrimSpare's next pass, so a process that has gone
     // quiet gives the pages back; the others wait as before.
     var purge := false
     // Edge: none needed; the token only picks one waker, and a carrier
     // that misses it waits as it did without the purge.
-    if rt.HeapPurgePending() && (wait < 0 || wait > rt.PurgeDelayNs) && PurgeWaiter.Cas(0, 1) {
+    if (rt.HeapPurgePending() || rt.SlotsDeep()) && (wait < 0 || wait > rt.PurgeDelayNs) && PurgeWaiter.Cas(0, 1) {
         wait = rt.PurgeDelayNs
         purge = true
     }
@@ -110,15 +111,18 @@ Idle(c: *Carrier) {
 
 // TrimSpare is the idle trim, on an idle carrier before it publishes
 // itself idle: free task slots beyond rt.TrimKeep per class give their
-// pages back (at most 32 per class per pass), then one empty heap segment
+// pages back (at most 32 per class per pass), and beyond rt.IdleKeep in a
+// class asked for no slot for a purge period (TrimQuietSlots, at most one
+// pass per period), then one empty heap segment
 // beyond 8, then the heap pages free for a purge period (rt.PurgeHeap, at
 // most one pass per period). Each trimmed slot was off both free stacks
 // for a moment, so a spawn may have failed to find it and waited on the
 // class's generation: SlotFreed per slot is the task end's wake that ends
 // that wait (NewSlot's argument in spawn.mk). A task it readies is on c's
 // queues before the AnyWork recheck below, so c does not go idle past it.
-// With nothing over the bounds it costs four atomic loads, and a clock
-// read while a purge is pending.
+// With nothing over the bounds it costs five atomic loads, and a clock
+// read while a purge is pending or a class holds more than rt.IdleKeep
+// free slots.
 // FlushSlots returns up to want cached ClassDefault slots from c's local
 // free list to the region in one batch lock and bumps SlotFreed once.
 FlushSlots(c: *Carrier, want: int) {
@@ -161,11 +165,50 @@ TrimSpare(c: *Carrier) {
             }
         }
     }
+    if rt.SlotsDeep() {
+        TrimQuietSlots(c)
+    }
     unsafe "c is the calling thread's carrier" {
         rt.FlushCarrier(int((*c).index))
     }
     _ = rt.TrimHeap()
     _ = rt.PurgeHeap()
+}
+
+// QuietAt is when an idle carrier last ran TrimQuietSlots (sys.Now()), 0
+// before the first, so the pass runs at most once per rt.PurgeDelayNs over
+// all carriers.
+var QuietAt: raw.Atomic[i64] = raw.Atomic[i64].New(0)
+
+// TrimQuietSlots is TrimSpare's pass over the slot classes, at most once
+// per rt.PurgeDelayNs: a class asked for no slot since the previous pass
+// gives back the pages of its free slots beyond rt.IdleKeep
+// (rt.TrimSlotsIdle), with SlotFreed per trimmed slot as for rt.TrimSlots.
+// So a server's connection tasks, which leave up to rt.TrimKeep free slots
+// with their stack pages after a burst, give those pages back one to two
+// periods after the burst ends.
+TrimQuietSlots(c: *Carrier) {
+    now := sys.Now()
+    // Edge: none needed; the Cas picks one carrier per period, and a
+    // carrier that misses it skips the pass as one inside the period does.
+    at := QuietAt.Load()
+    if at != 0 && now - at < rt.PurgeDelayNs {
+        return
+    }
+    if !QuietAt.Cas(at, now) {
+        return
+    }
+    var classes := 2
+    if rt.LazyClasses() {
+        classes = rt.SlotClasses
+    }
+    for k in 0..classes {
+        cl := Trunc[u8](k)
+        b := rt.TrimSlotsIdle(cl)
+        for _ in 0..b {
+            SlotFreed(c, cl)
+        }
+    }
 }
 
 // PurgeWaiter is 1 while an idle carrier waits at most rt.PurgeDelayNs

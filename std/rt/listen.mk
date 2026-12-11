@@ -28,9 +28,14 @@ import std.sys
 /// bound port, so port 0 tells the caller which port the OS chose.
 /// Errors: InvalidAddress for an address the parser refuses, before any
 /// call; AddrInUse; Unsupported under a Recorder's Tape or a Replayer;
-/// else the socket's, bind's or listen's. Checked inline
-/// (core.IoRouteChecked): Canceled under a cancelled scope, as net.Listen.
-/// O(1) system calls; allocates one HandleRec on the runtime heap.
+/// else the socket's, bind's or listen's. The job runs on the blocking
+/// pool (core.IoRouteWhole): a bind the kernel holds (a port-forwarding or
+/// seccomp hook that answers it from user space) waits on a pool thread,
+/// never on a carrier whose other tasks would wait with it. Canceled under
+/// a cancelled scope, or one cancelled while the job waits for a pool
+/// thread, as net.Listen; once it runs it runs to its end, so no socket is
+/// left half made. O(1) system calls; allocates one HandleRec on the
+/// runtime heap.
 export ListenWith(io: Io, addr: str, backlog: int, reuse: bool): core.IoResult {
     return ListenWithPort(io, addr, backlog, reuse, false)
 }
@@ -42,7 +47,7 @@ export ListenWith(io: Io, addr: str, backlog: int, reuse: bool): core.IoResult {
 /// Under std.sim, reuse_port true allows multiple listeners on the same port
 /// and distributes incoming dials deterministically across them.
 export ListenWithPort(io: Io, addr: str, backlog: int, reuse: bool, reuse_port: bool): core.IoResult {
-    var a := CallOf(core.IoOpListen, core.IoRouteChecked, 0, ListenJob)
+    var a := CallOf(core.IoOpListen, core.IoRouteWhole, 0, ListenJob)
     a.p = raw.StrData(addr)
     a.pn = addr.Len()
     a.w.a = i64(backlog)

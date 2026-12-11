@@ -32,37 +32,11 @@ export Cancellable(io: Io): bool {
 
 // NativeListen binds addr and listens with the OS's largest backlog. On
 // success value is the runtime handle and os the bound port, so
-// port 0 tells the caller which port the OS chose.
+// port 0 tells the caller which port the OS chose. It is std.rt's listen
+// job with ListenWith's defaults, on the blocking pool (rt.ListenWithPort):
+// a bind the kernel holds never holds this carrier.
 NativeListen(io: Io, addr: str): core.IoResult {
-    if Stop(io) {
-        return ErrOf(core.SysErr.Canceled)
-    }
-    var a := sys.SockAddr(family: sys.Inet4, port: 0, addr: [0; 16], scope_id: 0)
-    if !rt.ParseAddr(addr, true, mut a) {
-        return ErrOf(core.SysErr.InvalidAddress)
-    }
-    s := sys.SocketOpen(a.family, true)
-    if s.err != core.SysErr.None {
-        return rt.IoOf(s)
-    }
-    sh := Trunc[uint](s.value)
-    l := sys.SocketListen(sh, &a, 0)
-    if l.err != core.SysErr.None {
-        _ = sys.SocketShutdownClose(sh)
-        return rt.IoOf(l)
-    }
-    var bound := a
-    b := sys.SocketName(sh, mut bound)
-    if b.err != core.SysErr.None {
-        _ = sys.SocketShutdownClose(sh)
-        return rt.IoOf(b)
-    }
-    h := rt.NewSocketHandle(sh, a.family)
-    if h == 0 {
-        _ = sys.SocketShutdownClose(sh)
-        return ErrOf(core.SysErr.Other)
-    }
-    return core.IoResult(value: Trunc[i64](h), err: core.SysErr.None, os: i64(bound.port))
+    return rt.ListenWithPort(io, addr, 0, true, false)
 }
 
 // NativeAccept waits for one connection on the listener h. The accepted

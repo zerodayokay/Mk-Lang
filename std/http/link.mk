@@ -124,21 +124,79 @@ CellWrite(cell: &Mutex[?net.Conn], io: Io, b: []u8, pace: time.Duration): bool {
 
 // CellSend writes res on the cell's connection through wb, paced by pace
 // (Paced): false when the write fails, a piece waits past pace, or the
-// connection was taken.
+// connection was taken. A plain body that does not fit in wb after the
+// head, up to PacePiece bytes with it, goes out with the head in one
+// vectored write in one paced scope (PacedSendHead), instead of a write of
+// wb topped up with the body's first bytes and a second of the rest.
 CellSend(cell: &Mutex[?net.Conn], io: Io, wb: mut [4096]u8, res: &Response, pace: time.Duration): bool {
     g := CellLock(cell, io)
     var ok := false
     if conn := &*g.Ref() {
         p := Paced(conn: conn, limit: pace)
+        room := wb.Len()
         var w := (&PacedWrites).Writer(io, &p, wb)
-        res.Send(io, mut w) else {
-            g.Unlock()
-            return false
-        }
-        ok = true
+        ok = SendPaced(io, mut w, res, room, &p, PacedSendHead)
     }
     g.Unlock()
     return ok
+}
+
+// SendPaced is CellSend's write of res through w: Response.Send, except
+// that a reply larger than w's buffer (room bytes), with a plain body, goes
+// out in one vectored write of the head and the body (vec over v:
+// PacedSendHead over the connection) when it is at most PacePiece bytes;
+// written through the buffer it would take two writes.
+SendPaced[V](io: Io, w: mut Writer, res: &Response, room: int, v: &V, vec: fn(&V, Io, [][]u8): WriteError!void): bool {
+    if res.fl.head {
+        res.Send(io, w) else {
+            return false
+        }
+        return true
+    }
+    plain := res.SendHead(w) else {
+        return false
+    }
+    if plain {
+        head := w.Buffered()
+        db := res.data.Bytes()
+        tb := res.text.Str().AsBytes()
+        total := head.Len() + db.Len() + tb.Len()
+        if total > room && total <= PacePiece {
+            parts := [head, db, tb]
+            vec(v, io, &parts) else {
+                return false
+            }
+            return true
+        }
+        w.Bytes(db) else {
+            return false
+        }
+        w.Bytes(tb) else {
+            return false
+        }
+    }
+    w.Flush() else {
+        return false
+    }
+    return true
+}
+
+// PacedSendHead writes parts whole on p's connection in one vectored write
+// (net.Conn.WriteVectored: WSASend or sendmsg, looping over a partial
+// write), in one scope whose deadline is p.limit, as one piece of
+// PacedSend: WriteError when it fails or passes it. The caller keeps the
+// parts within PacePiece bytes.
+PacedSendHead(p: &Paced, io: Io, parts: [][]u8): WriteError!void {
+    var failed := false
+    scope s := io.Scope() {
+        s.CancelAfter(p.limit)
+        _ = p.conn.WriteVectored(io, parts) else {
+            failed = true
+        }
+    }
+    if failed {
+        fail WriteError
+    }
 }
 
 // PacePiece is the most bytes one paced write hands the connection: 64

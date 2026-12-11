@@ -225,3 +225,35 @@ test "Arena.NewIn over a Fixed: an arena that made a 4 KiB slice and then grew l
     try TaMixed(&f)
     Assert(try TaFill(&f) == before)
 }
+
+// TaTrim grows an arena over c with ordinary and aligned chunks, trims it
+// back to its first chunk, and grows it again from FirstChunk.
+TaTrim(c: &Counting): OutOfMemory!void {
+    var a := try Arena.NewIn(c.Alloc())
+    defer a.Free()
+    for i in 0..50 {
+        _ = try a.Slice[u8](3000)
+        _ = try a.Put(TaLine(a: Trunc[u64](i)))
+    }
+    Assert(c.Live() > 2)
+    a.Trim()
+    // Trim keeps only the first chunk, which holds the header.
+    Assert(c.Live() == 1 && c.Bytes() == 4096)
+    s := try a.Dup("after the trim")
+    Assert(s.Len() == 14 && c.Live() == 1)
+    // The first chunk holds 3000 more bytes; the next chunk is
+    // FirstChunk's double again, as in a new arena.
+    _ = try a.Slice[u8](3000)
+    Assert(c.Live() == 1)
+    _ = try a.Slice[u8](3000)
+    Assert(c.Live() == 2 && c.Bytes() == 4096 + 8192)
+    a.Trim()
+    a.Trim()
+    Assert(c.Live() == 1 && c.Bytes() == 4096)
+}
+
+test "Arena.Trim returns every chunk but the first, aligned chunks too, and the arena grows again as a new one does" (sys: &System) {
+    c := Counting.New(sys.heap.Alloc())
+    try TaTrim(&c)
+    Assert(c.Live() == 0 && c.Bytes() == 0)
+}

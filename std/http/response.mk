@@ -140,6 +140,20 @@ export Response.Send(&self, io: Io, w: mut Writer): Error!void {
         try self.SendRest(w)
         return
     }
+    plain := try self.SendHead(w)
+    if plain {
+        try w.Bytes(self.data.Bytes())
+        try w.Bytes(self.text.Str().AsBytes())
+    }
+    try w.Flush()
+}
+
+// SendHead is Send's head: the status line, the header fields and the
+// framing Send owns, then the empty line, written to w and not flushed.
+// For a body sent in chunks it writes the chunks and the last chunk too.
+// True when the body follows as plain bytes: data's, then text's, which
+// the caller writes (Send, or CellSend's one vectored write).
+Response.SendHead(&self, w: mut Writer): Error!bool {
     code := self.code
     if code < 100 || code > 999 {
         Panic("http.Response: status code outside 100 to 999")
@@ -197,17 +211,16 @@ export Response.Send(&self, io: Io, w: mut Writer): Error!void {
         try w.Str("Connection: close\r\n")
     }
     try w.Str("\r\n")
-    if !bodyless && !self.head {
-        if chunked {
-            try WriteChunks(w, db)
-            try WriteChunks(w, tb)
-            try w.Str("0\r\n\r\n")
-        } else {
-            try w.Bytes(db)
-            try w.Bytes(tb)
-        }
+    if bodyless || self.head {
+        return false
     }
-    try w.Flush()
+    if chunked {
+        try WriteChunks(w, db)
+        try WriteChunks(w, tb)
+        try w.Str("0\r\n\r\n")
+        return false
+    }
+    return true
 }
 
 // ChunkLine is the room before a chunk's bytes for its size line (at most

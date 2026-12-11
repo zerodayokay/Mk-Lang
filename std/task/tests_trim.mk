@@ -1,6 +1,6 @@
 // Why: after a spike, the free task slots beyond rt.TrimKeep and the empty
 // heap segments beyond 8 must give their pages back and still be usable.
-// What: the RT14-Trim-* blocks (Slots, Heap, Race, RaceGate, Refused) over
+// What: the RT14-Trim-* blocks (Slots, Quiet, Heap, Race, RaceGate, Refused) over
 // TrimSpare in sched_idle.mk.
 // How: Linux reads the resident set (/proc/self/statm, IdleMem) and the
 // mapping count (/proc/self/maps), which macOS has no file for; every target
@@ -101,6 +101,46 @@ test "RT14-Trim-Slots after 1,000 tasks of 64 KiB, idle carriers give back the s
     FNote("trim free and cold slots", i64(free * 10_000 + cold))
     // The cold slots run tasks again: on Windows each grows from one page
     // through its guard page, as a fresh slot does.
+    _ = TrimSpike(sys)
+    Assert(TrimSettled(sys))
+}
+
+// TrimQuiet waits (sleeping, so carriers go idle and trim) until the
+// Default class holds at most rt.IdleKeep free slots; false after 6 s. The
+// pass runs at most once per rt.PurgeDelayNs and trims a class asked for no
+// slot since the pass before, so it takes one to two periods.
+TrimQuiet(sys: &System): bool {
+    for _ in 0..600 {
+        (free, cold, cold_pages) := rt.SlotCounts(rt.ClassDefault)
+        _ = cold
+        _ = cold_pages
+        if free <= rt.IdleKeep {
+            return true
+        }
+        sys.io.Sleep(core.DurationOf(10_000_000)) else {
+            return false
+        }
+    }
+    return false
+}
+
+test "RT14-Trim-Quiet after a burst, a class asked for no slot for a purge period gives back the free slots beyond rt.IdleKeep, which are used again" (sys: &System) {
+    m0 := IdleMem()
+    _ = TrimSpike(sys)
+    Assert(TrimSettled(sys))
+    Assert(TrimQuiet(sys))
+    m2 := IdleMem()
+    (free, cold, cold_pages) := rt.SlotCounts(rt.ClassDefault)
+    Assert(free <= rt.IdleKeep && free + cold >= TrimTasks)
+    if Target.os == Os.Windows {
+        Assert(cold_pages == cold)
+    } else if Target.os == Os.Linux {
+        // rt.TrimKeep kept slots would keep 256 x 68 KiB (17.4 MB)
+        // resident; rt.IdleKeep keeps 16 (1.1 MB).
+        Assert(m2 - m0 < TrimTasks * TrimFrame / 8)
+        FNote("quiet trim resident bytes after the trim, above the start", i64(m2 - m0))
+    }
+    FNote("quiet trim free and cold slots", i64(free * 10_000 + cold))
     _ = TrimSpike(sys)
     Assert(TrimSettled(sys))
 }

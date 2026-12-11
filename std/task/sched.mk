@@ -123,6 +123,13 @@ struct TaskState {
     // pqueued_n mirrors pqueued (stored under plock with each change), so a
     // spinning pool thread reads it without the lock (PoolSpin).
     pqueued_n: raw.Atomic[u32]
+    // pspinning is 1 while a pool thread spins (PoolSpin): one spins at a
+    // time (PoolMain's Cas), the others go straight to SemWait. pspin_live
+    // counts the threads inside PoolSpin and pspin_max is its largest value:
+    // test counters (test "RT-Pool-SpinCap").
+    pspinning: raw.Atomic[u32]
+    pspin_live: raw.Atomic[u32]
+    pspin_max: raw.Atomic[u32]
     // spin: this process may run on more than one CPU (sys.CpuCount() > 1,
     // set by Start before any task). The pool spin and the pool linger wait
     // for another CPU's thread, so on one CPU they only delay it.
