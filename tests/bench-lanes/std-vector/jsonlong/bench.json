@@ -24,6 +24,6 @@
   "no_counts": "B24 does not apply: an idiomatic row compares libraries, each with its own algorithm; the checksum (decoded or written lengths) checks that every library read or wrote the same strings",
   "notes": [
     "The document is about 1.2 MB: 2,000 strings of 100 to 1,099 bytes of printable ASCII without a quote or a backslash, with an escape (backslash n, or backslash quote) about every 256 bytes. parse sums the decoded string lengths over reps parses; write parses once and sums the formatted lengths over reps formats.",
-    "Idiomatic standard library (plan/06-m6.md 4.1): Mk json.Parse into an arena Reset per rep, and Value.Format into a Text cleared per rep; Go encoding/json Unmarshal into any, and an Encoder with SetEscapeHTML(false) into a bytes.Buffer reset per rep (the trailing newline not counted); Zig std.json.parseFromSliceLeaky into std.json.Value in an ArenaAllocator reset per rep, and std.json.Stringify.valueAlloc. Every language builds the document inside its timed run."
+    "Idiomatic standard library (plan/06-m6.md 4.1): Mk json.ParseDom into an arena Reset per rep, and Value.Format into a Text cleared per rep; Go encoding/json Unmarshal into any, and an Encoder with SetEscapeHTML(false) into a bytes.Buffer reset per rep (the trailing newline not counted); Zig std.json.parseFromSliceLeaky into std.json.Value in an ArenaAllocator reset per rep, and std.json.Stringify.valueAlloc. Every language builds the document inside its timed run."
   ]
 }

@@ -5,7 +5,6 @@ import image
 import sandbox
 import std.compress
 import std.http
-import std.json
 import std.runtime
 import std.url
 import src.model
@@ -192,8 +191,7 @@ export RunWorkers(
         Panic("crucible_browser: unexpected BrotliDecoder error")
     }
 
-    parsed := json.Parse(&a, json_str).Must()
-    manifest := model.SceneManifest.FromJson(&a, &parsed).Must()
+    manifest := model.SceneManifest.ParseJson(&a, json_str).Must()
     if manifest.scene_id != 42 || manifest.entries.Len() != 3 {
         Panic("crucible_browser: manifest parse mismatch")
     }

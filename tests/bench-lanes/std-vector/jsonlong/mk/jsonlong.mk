@@ -79,7 +79,7 @@ export Main(sys: &System): OutOfMemory|ParseError|WriteError|Utf8Error|json.Erro
     if mode == "parse" {
         var a := try Arena.New(sys.heap)
         for _ in 0..reps {
-            match json.Parse(&a, text) {
+            match json.ParseDom(&a, text) {
                 ok(v) {
                     match v {
                         .Array(items) {
@@ -102,7 +102,7 @@ export Main(sys: &System): OutOfMemory|ParseError|WriteError|Utf8Error|json.Erro
         }
         a.Free()
     } else {
-        v := try json.Parse(sys.arena, text)
+        v := try json.ParseDom(sys.arena, text)
         var t := Text.New(sys.arena)
         for _ in 0..reps {
             t.Clear()

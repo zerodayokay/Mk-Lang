@@ -1,7 +1,7 @@
 {
   "name": "json",
   "table": "idiomatic",
-  "std": ["std.json.Parse", "std.json.Value.Format"],
+  "std": ["std.json.ParseDom", "std.json.DomValue.Format"],
   "algorithm": "Parse a 50 MB JSON document into the std's tree, serialise the tree to compact JSON, parse that text again and walk the second tree; rounds times (README.md).",
   "overflow": "wraps",
   "args": [

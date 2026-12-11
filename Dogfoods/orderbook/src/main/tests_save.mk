@@ -43,7 +43,7 @@ EventsIn(a: &Arena into a, io: Io, path: str): ?i64 {
     text := fs.ReadText(a, io, path) else {
         return none
     }
-    v := json.Parse(a, text) else {
+    v := json.ParseDom(a, text) else {
         return none
     }
     events := v.Get("events") else {

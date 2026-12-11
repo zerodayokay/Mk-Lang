@@ -1,8 +1,8 @@
 // jsonl, Mk, std: the task of ../README.md. The file is read through
 // fs.File's Reader over a 64 KiB buffer, one line at a time with
 // Reader.Line into a line arena that is reset after every line. Each line
-// is parsed by json.Parse and decoded into an Event by the FromJson that
-// gen json.Codec writes. Kept events are grouped by user in a
+// is parsed by json.ParseDom and decoded into an Event by the FromDom that
+// gen json.DomCodec writes. Kept events are grouped by user in a
 // Map[str, Group] made by Map.New; a group's key and user are one copy of
 // the name in the program's arena. The groups are sorted with
 // List.Sort, and the Report is written by its FormatJson (compact JSON,
@@ -26,6 +26,7 @@ struct Event {
 }
 
 gen json.Codec(Event)
+gen json.DomCodec(Event)
 
 struct Group {
     export user: str
@@ -104,8 +105,8 @@ export Main(sys: &System): fs.Error|json.Error|ReadError|ParseError|WriteError|O
             break
         }
         n += 1
-        v := try json.Parse(&lines, line)
-        e := try Event.FromJson(&lines, &v)
+        v := try json.ParseDom(&lines, line)
+        e := try Event.FromDom(&lines, &v)
         if !e.ok {
             lines.Reset()
             continue

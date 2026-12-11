@@ -1,7 +1,7 @@
 // json, Mk, idiomatic std: the task of ../README.md with std.json. Each
-// round: json.Parse of the document into a sub-arena (numbers kept as
+// round: json.ParseDom of the document into a sub-arena (numbers kept as
 // text, strings views of the text unless escaped), Value.Format of the
-// tree into a Text through its Writer (compact JSON), json.Parse of that
+// tree into a Text through its Writer (compact JSON), json.ParseDom of that
 // text, and the walk of the second tree. Usage: json <file> <rounds>.
 // Prints the checksum.
 
@@ -9,7 +9,7 @@ import std.fs
 import std.json
 
 // Walk is the order-independent checksum of README.md, wrapping.
-Walk(v: &json.Value): i64 {
+Walk(v: &json.DomValue): i64 {
     match v {
         .Null {
             return 7
@@ -53,7 +53,7 @@ Walk(v: &json.Value): i64 {
 }
 
 // Serialise writes v as compact JSON into t.
-Serialise(t: mut Text, v: &json.Value): WriteError!void {
+Serialise(t: mut Text, v: &json.DomValue): WriteError!void {
     t.Clear()
     var w := t.Writer()
     try v.Format(mut w)
@@ -62,10 +62,10 @@ Serialise(t: mut Text, v: &json.Value): WriteError!void {
 Round(h: &Arena, text: str, t: mut Text): json.Error|WriteError!i64 {
     var a := try h.Sub()
     defer a.Free()
-    v := try json.Parse(&a, text)
+    v := try json.ParseDom(&a, text)
     try Serialise(t, &v)
     out := t.Str()
-    w := try json.Parse(&a, out)
+    w := try json.ParseDom(&a, out)
     return Walk(&w)
 }
 

@@ -59,6 +59,6 @@
   "notes": [
     "The checksum is the SHA-256 of the whole report: its strings are user names of ASCII letters and digits and its numbers are integers, so every library writes the same bytes (no <, > or & to escape, no float spelling).",
     "Each language uses its default hash map and hash: Mk Map.New and Zig StringHashMap are fixed, Rust HashMap (SipHash-1-3, per RandomState) and Go's map (per map) are seeded at run time (README.md, Cells).",
-    "Mk's FromJson goes through json.Parse's Value and copies every string into the line arena (D-461); Zig's parseFromSliceLeaky leaves a string with no escape as a view of the line; Go and Rust allocate each string. Each is its library's own way."
+    "Mk's FromDom goes through json.ParseDom's DomValue and copies every string into the line arena (D-461); Zig's parseFromSliceLeaky leaves a string with no escape as a view of the line; Go and Rust allocate each string. Each is its library's own way."
   ]
 }

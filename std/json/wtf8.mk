@@ -1,20 +1,20 @@
 // Why: ECMAScript's JSON.parse keeps a \u escape of a lone surrogate
 // (U+D800..U+DFFF) as a code unit of its string, and its JSON.stringify
 // writes one back as \uXXXX. A JavaScript engine, or a tool that reads what
-// one writes, needs JSON with those semantics, which Parse's str strings
+// one writes, needs JSON with those semantics, which ParseDom's str strings
 // cannot hold.
 //
-// What: the WTF-8 mode: ParseWtf8 into a Wtf8Value (with Wtf8Member), whose
-// strings and keys are wtf8.Wtf8 views; Wtf8Value's accessors Get, Int,
+// What: the WTF-8 mode: ParseDomWtf8 into a DomValueWtf8 (with DomMemberWtf8), whose
+// strings and keys are wtf8.Wtf8 views; DomValueWtf8's accessors Get, Int,
 // Float and Str; its impl of Format; and WriteWtf8, one string.
 //
-// How: the grammar, the depth limit and the error offsets are Parse's
-// (parse.mk), and a string with no lone surrogate escape decodes as Parse
+// How: the grammar, the depth limit and the error offsets are ParseDom's
+// (parse.mk), and a string with no lone surrogate escape decodes as ParseDom
 // decodes it. An escape of a high surrogate right before an escape of a low
 // one is one scalar; any other surrogate escape decodes to the surrogate's
 // 3-byte WTF-8 form, so a decoded string never holds a high surrogate right
 // before a low one, and is well-formed WTF-8. The first error is the one
-// nearest the start, as in Parse; the escape after a lone high surrogate is
+// nearest the start, as in ParseDom; the escape after a lone high surrogate is
 // checked on its own, so in "\ud800\uZZZZ" the fault is the second
 // backslash. Writing, a lone surrogate (ED A0..BF xx) is \u and four
 // lower-case hex digits, as the well-formed JSON.stringify writes it, and
@@ -27,11 +27,11 @@ import std.simd.kernel
 import std.text.wtf8
 
 /// A JSON value parsed in the WTF-8 mode, a tree in the caller's arena: as
-/// Value, but a string or a key is a Wtf8 view, which may hold lone
-/// surrogates. A Wtf8Value formats as compact JSON with each lone surrogate
+/// DomValue, but a string or a key is a Wtf8 view, which may hold lone
+/// surrogates. A DomValueWtf8 formats as compact JSON with each lone surrogate
 /// written as a \uXXXX escape; a Number whose text is not a JSON number
 /// fails with WriteError.
-export enum Wtf8Value {
+export enum DomValueWtf8 {
     /// null.
     Null
     /// true or false.
@@ -41,35 +41,35 @@ export enum Wtf8Value {
     /// A string, its escapes decoded; it may hold lone surrogates.
     Text(s: wtf8.Wtf8)
     /// An array of values.
-    Array(items: List[Wtf8Value])
+    Array(items: List[DomValueWtf8])
     /// An object's members.
-    Object(members: List[Wtf8Member])
+    Object(members: List[DomMemberWtf8])
 }
 
-/// One member of a Wtf8Value Object: its key and its value.
-export struct Wtf8Member {
+/// One member of a DomValueWtf8 Object: its key and its value.
+export struct DomMemberWtf8 {
     /// The member's key; it may hold lone surrogates.
     export key: wtf8.Wtf8
     /// The member's value.
-    export value: Wtf8Value
+    export value: DomValueWtf8
 }
 
-/// Parses RFC 8259 text into a Wtf8Value in a, the WTF-8 mode of Parse: a
+/// Parses RFC 8259 text into a DomValueWtf8 in a, the WTF-8 mode of ParseDom: a
 /// \u escape of a surrogate that is not the high half of a high-low pair of
 /// escapes is kept as that lone surrogate, in WTF-8, as ECMAScript's
-/// JSON.parse keeps it. Everything else is Parse's: the same grammar, Syntax
+/// JSON.parse keeps it. Everything else is ParseDom's: the same grammar, Syntax
 /// at the first byte that cannot continue the text, Depth past 512 levels
 /// of nesting, OutOfMemory from a, and a string without an escape a view of
-/// text. A text Parse accepts parses to the same strings here. O(text);
+/// text. A text ParseDom accepts parses to the same strings here. O(text);
 /// allocates the List buffers of arrays and objects and the decoded copy of
 /// each escaped string in a.
 ///
-/// Each level of nesting is a recursive call, as in Parse: parse untrusted
+/// Each level of nesting is a recursive call, as in ParseDom: parse untrusted
 /// text in a release build, or bound its depth first.
-export ParseWtf8(a: &Arena, text: str into a): Error!Wtf8Value from a, text {
+export ParseDomWtf8(a: &Arena, text: str into a): Error!DomValueWtf8 from a, text {
     b := text.AsBytes()
     var p := Cursor(i: SkipWs(b, 0), depth: 0)
-    v := try Wtf8ParseValue(a, text, mut p)
+    v := try ParseDomWtf8Value(a, text, mut p)
     i := SkipWs(b, p.i)
     if i != b.Len() {
         fail Syntax(offset: i)
@@ -112,7 +112,7 @@ export WriteWtf8(w: mut Writer, s: wtf8.Wtf8): WriteError!void {
 /// Object; none when there is no such member or self is not an Object. A
 /// key holding a lone surrogate is no str, so only a walk of the members
 /// finds it. O(members), a scan from the end; allocates nothing.
-export Wtf8Value.Get(&self, key: str): ?&Wtf8Value {
+export DomValueWtf8.Get(&self, key: str): ?&DomValueWtf8 {
     match self {
         .Object(members) {
             k := wtf8.Wtf8.FromStr(key)
@@ -133,9 +133,9 @@ export Wtf8Value.Get(&self, key: str): ?&Wtf8Value {
 }
 
 /// Int is a Number whose text is an integer (no fraction or exponent) that
-/// fits i64, as Value.Int. None for any other variant. O(text); allocates
+/// fits i64, as DomValue.Int. None for any other variant. O(text); allocates
 /// nothing.
-export Wtf8Value.Int(&self): ?i64 {
+export DomValueWtf8.Int(&self): ?i64 {
     return match self {
         .Number(text) {
             n := text.ParseInt() else { return none }
@@ -145,9 +145,9 @@ export Wtf8Value.Int(&self): ?i64 {
     }
 }
 
-/// Float is a Number's value as the nearest f64, as Value.Float. None for
+/// Float is a Number's value as the nearest f64, as DomValue.Float. None for
 /// any other variant. O(text); allocates nothing.
-export Wtf8Value.Float(&self): ?f64 {
+export DomValueWtf8.Float(&self): ?f64 {
     return match self {
         .Number(text) {
             x := text.ParseFloat() else { return none }
@@ -160,14 +160,14 @@ export Wtf8Value.Float(&self): ?f64 {
 /// Str is a Text's string, a view of the parsed text or of the arena; none
 /// for any other variant. Wtf8.Str gives it as a str when it holds no lone
 /// surrogate. O(1); allocates nothing.
-export Wtf8Value.Str(&self): ?wtf8.Wtf8 {
+export DomValueWtf8.Str(&self): ?wtf8.Wtf8 {
     return match self {
         .Text(s) { some(*s) }
         _ { none }
     }
 }
 
-impl Format for Wtf8Value {
+impl Format for DomValueWtf8 {
     Format(&self, w: mut Writer): WriteError!void {
         match self {
             .Null {
@@ -196,9 +196,9 @@ impl Format for Wtf8Value {
     }
 }
 
-// Wtf8ParseValue parses the value at p.i, which follows any whitespace, and
+// ParseDomWtf8Value parses the value at p.i, which follows any whitespace, and
 // leaves p.i just after it.
-Wtf8ParseValue(a: &Arena, text: str into a, p: mut Cursor): Error!Wtf8Value from a, text {
+ParseDomWtf8Value(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf8 from a, text {
     b := text.AsBytes()
     i := p.i
     if i >= b.Len() {
@@ -208,52 +208,52 @@ Wtf8ParseValue(a: &Arena, text: str into a, p: mut Cursor): Error!Wtf8Value from
     if c == 0x22 {
         p.i = i + 1
         s := try Wtf8ParseStr(a, text, p)
-        return Wtf8Value.Text(s: s)
+        return DomValueWtf8.Text(s: s)
     }
     if c == 0x7B {
-        return try Wtf8ParseObject(a, text, p)
+        return try ParseDomWtf8Object(a, text, p)
     }
     if c == 0x5B {
-        return try Wtf8ParseArray(a, text, p)
+        return try ParseDomWtf8Array(a, text, p)
     }
     if c == 0x2D || (c -% 0x30) < 10 {
         e := try ScanNumber(b, i)
         p.i = e
-        return Wtf8Value.Number(text: text[i..e])
+        return DomValueWtf8.Number(text: text[i..e])
     }
     if c == 0x74 {
         p.i = try Word(b, i, "true")
-        return Wtf8Value.Bool(b: true)
+        return DomValueWtf8.Bool(b: true)
     }
     if c == 0x66 {
         p.i = try Word(b, i, "false")
-        return Wtf8Value.Bool(b: false)
+        return DomValueWtf8.Bool(b: false)
     }
     if c == 0x6E {
         p.i = try Word(b, i, "null")
-        return Wtf8Value.Null
+        return DomValueWtf8.Null
     }
     fail Syntax(offset: i)
 }
 
-// Wtf8ParseArray: p.i is at '['.
-Wtf8ParseArray(a: &Arena, text: str into a, p: mut Cursor): Error!Wtf8Value from a, text {
+// ParseDomWtf8Array: p.i is at '['.
+ParseDomWtf8Array(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf8 from a, text {
     b := text.AsBytes()
     n := b.Len()
     if p.depth == MaxDepth {
         fail Depth(offset: p.i)
     }
     p.depth += 1
-    var items := List[Wtf8Value].New(a)
+    var items := List[DomValueWtf8].New(a)
     var i := SkipWs(b, p.i + 1)
     if i < n && b[i] == 0x5D {
         p.i = i + 1
         p.depth -= 1
-        return Wtf8Value.Array(items: items)
+        return DomValueWtf8.Array(items: items)
     }
     for {
         p.i = i
-        v := try Wtf8ParseValue(a, text, p)
+        v := try ParseDomWtf8Value(a, text, p)
         try items.Push(v)
         i = SkipWs(b, p.i)
         if i >= n {
@@ -271,23 +271,23 @@ Wtf8ParseArray(a: &Arena, text: str into a, p: mut Cursor): Error!Wtf8Value from
     }
     p.i = i + 1
     p.depth -= 1
-    return Wtf8Value.Array(items: items)
+    return DomValueWtf8.Array(items: items)
 }
 
-// Wtf8ParseObject: p.i is at '{'. Members keep their order and duplicates.
-Wtf8ParseObject(a: &Arena, text: str into a, p: mut Cursor): Error!Wtf8Value from a, text {
+// ParseDomWtf8Object: p.i is at '{'. Members keep their order and duplicates.
+ParseDomWtf8Object(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf8 from a, text {
     b := text.AsBytes()
     n := b.Len()
     if p.depth == MaxDepth {
         fail Depth(offset: p.i)
     }
     p.depth += 1
-    var members := List[Wtf8Member].New(a)
+    var members := List[DomMemberWtf8].New(a)
     var i := SkipWs(b, p.i + 1)
     if i < n && b[i] == 0x7D {
         p.i = i + 1
         p.depth -= 1
-        return Wtf8Value.Object(members: members)
+        return DomValueWtf8.Object(members: members)
     }
     for {
         if i >= n {
@@ -306,8 +306,8 @@ Wtf8ParseObject(a: &Arena, text: str into a, p: mut Cursor): Error!Wtf8Value fro
             fail Syntax(offset: i)
         }
         p.i = SkipWs(b, i + 1)
-        v := try Wtf8ParseValue(a, text, p)
-        try members.Push(Wtf8Member(key: key, value: v))
+        v := try ParseDomWtf8Value(a, text, p)
+        try members.Push(DomMemberWtf8(key: key, value: v))
         i = SkipWs(b, p.i)
         if i >= n {
             fail Syntax(offset: n)
@@ -324,7 +324,7 @@ Wtf8ParseObject(a: &Arena, text: str into a, p: mut Cursor): Error!Wtf8Value fro
     }
     p.i = i + 1
     p.depth -= 1
-    return Wtf8Value.Object(members: members)
+    return DomValueWtf8.Object(members: members)
 }
 
 // Wtf8ParseStr: p.i is just after the opening quote; on return it is just
@@ -352,7 +352,7 @@ Wtf8ParseStr(a: &Arena, text: str, p: mut Cursor): Error!wtf8.Wtf8 from a, text 
 // '\' at first. The first pass finds the closing quote and checks every
 // byte on the way (Wtf8EscapeLen for the escapes), as Unescape's does, and
 // notes whether a lone surrogate escape is among them. Without one the
-// string is decoded as Parse decodes it (kernel.JsonUnescapeStr); with one,
+// string is decoded as ParseDom decodes it (kernel.JsonUnescapeStr); with one,
 // Wtf8Decode writes it, into one exact allocation of at most the raw
 // length, since every escape is longer than what it decodes to.
 Wtf8Unescape(a: &Arena, text: str, start: int, first: int, p: mut Cursor): Error!wtf8.Wtf8 from a, text {
@@ -494,8 +494,8 @@ EscapedByte(e: u8): u8 {
     return e
 }
 
-// Wtf8Emit writes v into o, recursively, as Emit writes a Value.
-Wtf8Emit(v: &Wtf8Value, o: mut Out, w: mut Writer): WriteError!void {
+// Wtf8Emit writes v into o, recursively, as Emit writes a DomValue.
+Wtf8Emit(v: &DomValueWtf8, o: mut Out, w: mut Writer): WriteError!void {
     match v {
         .Null {
             try Put(o, w, "null")

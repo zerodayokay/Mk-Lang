@@ -1,6 +1,71 @@
 // Generated from the gen lines of main for x86_64-windows. Not read by the compiler.
 
 // gen js.Codec#1 for Shape
+CircleG0N2(a: &Arena, d: mut json.Decoder): json.Error!Shape from a {
+    var seen_g0_6 := false
+    var r_g0_5: ?f64 = none
+    var o_g0_3 := try d.BeginObject(a)
+    for {
+        key_g0_4 := try d.NextKey(a, mut o_g0_3) else {
+            break
+        }
+        match key_g0_4 {
+            "r" {
+                if seen_g0_6 {
+                    try d.Repeated(&o_g0_3)
+                }
+                seen_g0_6 = true
+                x_g0_7 := try d.ReadF64()
+                r_g0_5 = some(x_g0_7)
+            }
+            _ {
+                try d.SkipUnknown(a, mut o_g0_3, key_g0_4)
+            }
+        }
+    }
+    r_g0_8 := r_g0_5 else { fail json.Mismatch(offset: o_g0_3.Open()) }
+    return Shape.Circle(r: r_g0_8)
+}
+
+// gen js.Codec#2 for Shape
+RectG0N11(a: &Arena, d: mut json.Decoder): json.Error!Shape from a {
+    var seen_g0_15 := false
+    var w_g0_14: ?i32 = none
+    var seen_g0_19 := false
+    var h_g0_18: ?u8 = none
+    var o_g0_12 := try d.BeginObject(a)
+    for {
+        key_g0_13 := try d.NextKey(a, mut o_g0_12) else {
+            break
+        }
+        match key_g0_13 {
+            "w" {
+                if seen_g0_15 {
+                    try d.Repeated(&o_g0_12)
+                }
+                seen_g0_15 = true
+                x_g0_16 := Cast[i32](try d.ReadIntRange(-2147483648, 2147483647))
+                w_g0_14 = some(x_g0_16)
+            }
+            "h" {
+                if seen_g0_19 {
+                    try d.Repeated(&o_g0_12)
+                }
+                seen_g0_19 = true
+                x_g0_20 := Cast[u8](try d.ReadUintRange(255))
+                h_g0_18 = some(x_g0_20)
+            }
+            _ {
+                try d.SkipUnknown(a, mut o_g0_12, key_g0_13)
+            }
+        }
+    }
+    w_g0_17 := w_g0_14 else { fail json.Mismatch(offset: o_g0_12.Open()) }
+    h_g0_21 := h_g0_18 else { fail json.Mismatch(offset: o_g0_12.Open()) }
+    return Shape.Rect(w: w_g0_17, h: h_g0_21)
+}
+
+// gen js.Codec#3 for Shape
 impl json.Json for Shape {
     FormatJson(&self, w: mut Writer): WriteError!void {
         match self {
@@ -16,261 +81,78 @@ impl json.Json for Shape {
                 }
                 try w.Str("}}")
             }
-            .Rect(w: w_g0_8, h: h_g0_9) {
+            .Rect(w: w_g0_9, h: h_g0_10) {
                 try w.Str("{\"Rect\":{\"w\":")
-                try w_g0_8.Format(w)
+                try w_g0_9.Format(w)
                 try w.Str(",\"h\":")
-                try h_g0_9.Format(w)
+                try h_g0_10.Format(w)
                 try w.Str("}}")
             }
         }
     }
 }
 
-// gen js.Codec#1 for Shape
-Shape.FromJson(a: &Arena, v: &json.Value): json.Error!Shape from a {
-    match v {
-        .Text(s) {
-            match *s {
-                "Empty" {
-                    return Shape.Empty
-                }
-                _ { }
-            }
-        }
-        .Object(members) {
-            ms := members.Items()
-            if ms.Len() == 1 {
-                p := &ms[0]
-                match p.key {
-                    "Circle" {
-                        var r_g0_5: ?f64 = none
-                        match (&p.value) {
-                            .Object(members: members_g0_2) {
-                                ms_g0_3 := members_g0_2.Items()
-                                for k_g0_4 in 0..ms_g0_3.Len() {
-                                    match ms_g0_3[k_g0_4].key {
-                                        "r" {
-                                            x_g0_6 := (&ms_g0_3[k_g0_4].value).Float() else { fail json.Mismatch(offset: -1) }
-                                            r_g0_5 = some(x_g0_6)
-                                        }
-                                        _ { }
-                                    }
-                                }
-                            }
-                            _ {
-                                fail json.Mismatch(offset: -1)
-                            }
-                        }
-                        r_g0_7 := r_g0_5 else { fail json.Mismatch(offset: -1) }
-                        return Shape.Circle(r: r_g0_7)
-                    }
-                    "Rect" {
-                        var w_g0_13: ?i32 = none
-                        var h_g0_17: ?u8 = none
-                        match (&p.value) {
-                            .Object(members: members_g0_10) {
-                                ms_g0_11 := members_g0_10.Items()
-                                for k_g0_12 in 0..ms_g0_11.Len() {
-                                    match ms_g0_11[k_g0_12].key {
-                                        "w" {
-                                            n_g0_15 := (&ms_g0_11[k_g0_12].value).Int() else { fail json.Mismatch(offset: -1) }
-                                            if n_g0_15 < -2147483648 || n_g0_15 > 2147483647 {
-                                                fail json.Mismatch(offset: -1)
-                                            }
-                                            x_g0_14 := Cast[i32](n_g0_15)
-                                            w_g0_13 = some(x_g0_14)
-                                        }
-                                        "h" {
-                                            n_g0_19 := (&ms_g0_11[k_g0_12].value).Int() else { fail json.Mismatch(offset: -1) }
-                                            if n_g0_19 < 0 || n_g0_19 > 255 {
-                                                fail json.Mismatch(offset: -1)
-                                            }
-                                            x_g0_18 := Cast[u8](n_g0_19)
-                                            h_g0_17 = some(x_g0_18)
-                                        }
-                                        _ { }
-                                    }
-                                }
-                            }
-                            _ {
-                                fail json.Mismatch(offset: -1)
-                            }
-                        }
-                        w_g0_16 := w_g0_13 else { fail json.Mismatch(offset: -1) }
-                        h_g0_20 := h_g0_17 else { fail json.Mismatch(offset: -1) }
-                        return Shape.Rect(w: w_g0_16, h: h_g0_20)
+// gen js.Codec#3 for Shape
+impl json.Decode for Shape {
+    DecodeJson(a: &Arena, d: mut json.Decoder): json.Error!Shape from a {
+        kind_g0_23 := try d.Peek()
+        at_g0_22 := d.Offset()
+        match kind_g0_23 {
+            .String {
+                s_g0_24 := try d.ReadStrBorrowed(a)
+                match s_g0_24 {
+                    "Empty" {
+                        return Shape.Empty
                     }
                     _ { }
                 }
+                fail json.Mismatch(offset: at_g0_22)
             }
+            .Object {
+                var o_g0_25 := try d.BeginObject(a)
+                tag_g0_26 := try d.NextKey(a, mut o_g0_25) else {
+                    fail json.Mismatch(offset: at_g0_22)
+                }
+                v_g0_27 := match tag_g0_26 {
+                    "Circle" {
+                        try CircleG0N2(a, d)
+                    }
+                    "Rect" {
+                        try RectG0N11(a, d)
+                    }
+                    _ {
+                        fail json.Mismatch(offset: o_g0_25.Key())
+                    }
+                }
+                more_g0_28 := try d.NextKey(a, mut o_g0_25)
+                if more_g0_28.IsNone() {
+                    return v_g0_27
+                }
+                fail json.Mismatch(offset: o_g0_25.Key())
+            }
+            _ { }
         }
-        _ { }
+        fail d.Mismatched()
     }
-    fail json.Mismatch(offset: -1)
+}
+
+// gen js.Codec#3 for Shape
+Shape.ParseJson(a: &Arena, text: str): json.Error!Shape from a {
+    var d := json.Decoder.New(text)
+    v := try Shape.DecodeJson(a, mut d)
+    try d.End()
+    return v
+}
+
+// gen js.Codec#3 for Shape
+Shape.ParseJsonWith(a: &Arena, text: str, opts: json.DecodeOptions): json.Error!Shape from a {
+    var d := json.Decoder.With(text, opts)
+    v := try Shape.DecodeJson(a, mut d)
+    try d.End()
+    return v
 }
 
 // gen js.Codec#1 for Point
-JsonF32G1N1(t: str): ?f32 {
-    d := t.ParseFloat() else {
-        return none
-    }
-    neg := d < 0.0
-    ad := if neg { -d } else { d }
-    var r: f32 = 0.0
-    if ad > 3.4028235677973366e38 {
-        return none
-    }
-    if ad == 3.4028235677973366e38 {
-        if JsonF32CmpG1N2(t, ad) >= 0 {
-            return none
-        }
-        r = Cast[f32](3.4028234663852886e38)
-    } else {
-        r = Cast[f32](ad)
-        back := Cast[f64](r)
-        if back != ad {
-            other := 2.0 * ad - back
-            if other < 3.4028235677973366e38 && Cast[f64](Cast[f32](other)) == other && (back + other) * 0.5 == ad {
-                k := JsonF32CmpG1N2(t, ad)
-                if k != 0 {
-                    pick := if (k > 0) == (other > back) { other } else { back }
-                    r = Cast[f32](pick)
-                }
-            }
-        }
-    }
-    return some(if neg { -r } else { r })
-}
-
-// gen js.Codec#1 for Point
-JsonF32CmpG1N2(t: str, m: f64): int {
-    var x := m
-    var e := 0
-    for x >= 67108864.0 {
-        x = x * 0.5
-        e += 1
-    }
-    for x < 33554432.0 {
-        x = x * 2.0
-        e -= 1
-    }
-    var dg: [160]u8 = [0 ; 160]
-    var nd := 0
-    var v := Cast[u64](x)
-    for v > 0 {
-        dg[nd] = Trunc[u8](v % 10)
-        v = v / 10
-        nd += 1
-    }
-    var steps := e
-    var mul: u64 = 2
-    if e < 0 {
-        steps = -e
-        mul = 5
-    }
-    for _ in 0..steps {
-        var carry: u64 = 0
-        for i in 0..nd {
-            p := u64(dg[i]) * mul + carry
-            dg[i] = Trunc[u8](p % 10)
-            carry = p / 10
-        }
-        for carry > 0 {
-            dg[nd] = Trunc[u8](carry % 10)
-            carry = carry / 10
-            nd += 1
-        }
-    }
-    mdp := if e < 0 { nd + e } else { nd }
-    var lo := 0
-    for dg[lo] == 0 {
-        lo += 1
-    }
-    b := t.AsBytes()
-    n := b.Len()
-    var i := 0
-    if i < n && (b[i] == 0x2D || b[i] == 0x2B) {
-        i += 1
-    }
-    var j := i
-    for j < n && (b[j] | 0x20) != 0x65 {
-        j += 1
-    }
-    var ex := 0
-    if j < n {
-        var q := j + 1
-        var eneg := false
-        if q < n && (b[q] == 0x2D || b[q] == 0x2B) {
-            eneg = b[q] == 0x2D
-            q += 1
-        }
-        for q < n {
-            if ex < 100000000 {
-                ex = ex * 10 + Cast[int](b[q] - 0x30)
-            }
-            q += 1
-        }
-        if eneg {
-            ex = -ex
-        }
-    }
-    var xdp := 0
-    var seen := false
-    var dot := false
-    var first := j
-    for p in i..j {
-        ch := b[p]
-        if ch == 0x2E {
-            dot = true
-            continue
-        }
-        if !seen {
-            if ch == 0x30 {
-                if dot {
-                    xdp -= 1
-                }
-                continue
-            }
-            seen = true
-            first = p
-        }
-        if !dot {
-            xdp += 1
-        }
-    }
-    if !seen {
-        return -1
-    }
-    xdp += ex
-    if xdp != mdp {
-        return if xdp > mdp { 1 } else { -1 }
-    }
-    var at := nd - 1
-    for p in first..j {
-        ch := b[p]
-        if ch == 0x2E {
-            continue
-        }
-        dx := ch - 0x30
-        if at < lo {
-            if dx != 0 {
-                return 1
-            }
-            continue
-        }
-        if dx != dg[at] {
-            return if dx > dg[at] { 1 } else { -1 }
-        }
-        at -= 1
-    }
-    if at >= lo {
-        return -1
-    }
-    return 0
-}
-
-// gen js.Codec#2 for Point
 impl json.Json for Point {
     FormatJson(&self, w: mut Writer): WriteError!void {
         try w.Str("{\"x\":")
@@ -285,52 +167,67 @@ impl json.Json for Point {
     }
 }
 
-// gen js.Codec#2 for Point
-Point.FromJson(a: &Arena, v: &json.Value): json.Error!Point from a {
-    var x_g1_6: ?i64 = none
-    var y_g1_10: ?f32 = none
-    match v {
-        .Object(members: members_g1_3) {
-            ms_g1_4 := members_g1_3.Items()
-            for k_g1_5 in 0..ms_g1_4.Len() {
-                match ms_g1_4[k_g1_5].key {
-                    "x" {
-                        n_g1_8 := (&ms_g1_4[k_g1_5].value).Int() else { fail json.Mismatch(offset: -1) }
-                        if false {
-                            fail json.Mismatch(offset: -1)
-                        }
-                        x_g1_7 := Cast[i64](n_g1_8)
-                        x_g1_6 = some(x_g1_7)
+// gen js.Codec#1 for Point
+impl json.Decode for Point {
+    DecodeJson(a: &Arena, d: mut json.Decoder): json.Error!Point from a {
+        var seen_g1_4 := false
+        var x_g1_3: ?i64 = none
+        var seen_g1_8 := false
+        var y_g1_7: ?f32 = none
+        var o_g1_1 := try d.BeginObject(a)
+        for {
+            key_g1_2 := try d.NextKey(a, mut o_g1_1) else {
+                break
+            }
+            match key_g1_2 {
+                "x" {
+                    if seen_g1_4 {
+                        try d.Repeated(&o_g1_1)
                     }
-                    "y" {
-                        x_g1_11 := match (&ms_g1_4[k_g1_5].value) {
-                            .Number(text: text_g1_12) {
-                                JsonF32G1N1(*text_g1_12) else { fail json.Mismatch(offset: -1) }
-                            }
-                            _ {
-                                fail json.Mismatch(offset: -1)
-                            }
-                        }
-                        y_g1_10 = some(x_g1_11)
+                    seen_g1_4 = true
+                    x_g1_5 := try d.ReadI64()
+                    x_g1_3 = some(x_g1_5)
+                }
+                "y" {
+                    if seen_g1_8 {
+                        try d.Repeated(&o_g1_1)
                     }
-                    _ { }
+                    seen_g1_8 = true
+                    x_g1_9 := try d.ReadF32()
+                    y_g1_7 = some(x_g1_9)
+                }
+                _ {
+                    try d.SkipUnknown(a, mut o_g1_1, key_g1_2)
                 }
             }
         }
-        _ {
-            fail json.Mismatch(offset: -1)
-        }
+        x_g1_6 := x_g1_3 else { fail json.Mismatch(offset: o_g1_1.Open()) }
+        y_g1_10 := y_g1_7 else { fail json.Mismatch(offset: o_g1_1.Open()) }
+        return Point(x: x_g1_6, y: y_g1_10)
     }
-    x_g1_9 := x_g1_6 else { fail json.Mismatch(offset: -1) }
-    y_g1_13 := y_g1_10 else { fail json.Mismatch(offset: -1) }
-    return Point(x: x_g1_9, y: y_g1_13)
+}
+
+// gen js.Codec#1 for Point
+Point.ParseJson(a: &Arena, text: str): json.Error!Point from a {
+    var d := json.Decoder.New(text)
+    v := try Point.DecodeJson(a, mut d)
+    try d.End()
+    return v
+}
+
+// gen js.Codec#1 for Point
+Point.ParseJsonWith(a: &Arena, text: str, opts: json.DecodeOptions): json.Error!Point from a {
+    var d := json.Decoder.With(text, opts)
+    v := try Point.DecodeJson(a, mut d)
+    try d.End()
+    return v
 }
 
 // gen js.Codec#1 for All
 impl json.Json for All {
     FormatJson(&self, w: mut Writer): WriteError!void {
         try w.Str("{\"name\":")
-        try json.Value.Text(s: *(&self.name)).Format(w)
+        try json.WriteStr(w, *(&self.name))
         try w.Str(",\"ok\":")
         try w.Str(if *(&self.ok) { "true" } else { "false" })
         try w.Str(",\"small\":")
@@ -388,7 +285,7 @@ impl json.Json for All {
         try w.Str(",\"none_here\":")
         match (&self.none_here) {
             some(x_g2_9) {
-                try json.Value.Text(s: *x_g2_9).Format(w)
+                try json.WriteStr(w, *x_g2_9)
             }
             none {
                 try w.Str("null")
@@ -405,181 +302,327 @@ impl json.Json for All {
 }
 
 // gen js.Codec#1 for All
-All.FromJson(a: &Arena, v: &json.Value): json.Error!All from a {
-    var name_g2_13: ?str = none
-    var ok_g2_16: ?bool = none
-    var small_g2_19: ?u8 = none
-    var big_g2_23: ?u64 = none
-    var neg_g2_32: ?i16 = none
-    var shapes_g2_36: ?core.List[Shape] = none
-    var pts_g2_44: ?[]Point = none
-    var ints_g2_53: ?core.List[int] = none
-    var maybe_g2_62: ?Point = none
-    var none_here_g2_65: ?str = none
-    var real_g2_68: ?f64 = none
+impl json.Decode for All {
+    DecodeJson(a: &Arena, d: mut json.Decoder): json.Error!All from a {
+        var seen_g2_13 := false
+        var name_g2_12: ?str = none
+        var seen_g2_17 := false
+        var ok_g2_16: ?bool = none
+        var seen_g2_21 := false
+        var small_g2_20: ?u8 = none
+        var seen_g2_25 := false
+        var big_g2_24: ?u64 = none
+        var seen_g2_29 := false
+        var neg_g2_28: ?i16 = none
+        var seen_g2_33 := false
+        var shapes_g2_32: ?core.List[Shape] = none
+        var seen_g2_41 := false
+        var pts_g2_40: ?[]Point = none
+        var seen_g2_50 := false
+        var ints_g2_49: ?core.List[int] = none
+        var seen_g2_59 := false
+        var maybe_g2_58: ?Point = none
+        var seen_g2_64 := false
+        var none_here_g2_63: ?str = none
+        var seen_g2_69 := false
+        var real_g2_68: ?f64 = none
+        var o_g2_10 := try d.BeginObject(a)
+        for {
+            key_g2_11 := try d.NextKey(a, mut o_g2_10) else {
+                break
+            }
+            match key_g2_11 {
+                "name" {
+                    if seen_g2_13 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_13 = true
+                    x_g2_14 := try d.ReadStr(a)
+                    name_g2_12 = some(x_g2_14)
+                }
+                "ok" {
+                    if seen_g2_17 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_17 = true
+                    x_g2_18 := try d.ReadBool()
+                    ok_g2_16 = some(x_g2_18)
+                }
+                "small" {
+                    if seen_g2_21 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_21 = true
+                    x_g2_22 := Cast[u8](try d.ReadUintRange(255))
+                    small_g2_20 = some(x_g2_22)
+                }
+                "big" {
+                    if seen_g2_25 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_25 = true
+                    x_g2_26 := Cast[u64](try d.ReadUintRange(18446744073709551615))
+                    big_g2_24 = some(x_g2_26)
+                }
+                "neg" {
+                    if seen_g2_29 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_29 = true
+                    x_g2_30 := Cast[i16](try d.ReadIntRange(-32768, 32767))
+                    neg_g2_28 = some(x_g2_30)
+                }
+                "shapes" {
+                    if seen_g2_33 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_33 = true
+                    var l_g2_35 := core.List[Shape].New(a)
+                    var c_g2_36 := try d.BeginArray()
+                    for {
+                        more_g2_37 := try d.NextElem(mut c_g2_36)
+                        if !more_g2_37 {
+                            break
+                        }
+                        x_g2_38 := try Shape.DecodeJson(a, d)
+                        try l_g2_35.Push(x_g2_38)
+                    }
+                    x_g2_34 := l_g2_35
+                    shapes_g2_32 = some(x_g2_34)
+                }
+                "pts" {
+                    if seen_g2_41 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_41 = true
+                    var l_g2_43 := List[Point].New(a)
+                    var c_g2_44 := try d.BeginArray()
+                    for {
+                        more_g2_45 := try d.NextElem(mut c_g2_44)
+                        if !more_g2_45 {
+                            break
+                        }
+                        x_g2_46 := try Point.DecodeJson(a, d)
+                        try l_g2_43.Push(x_g2_46)
+                    }
+                    m_g2_47 := l_g2_43.Done()
+                    x_g2_42 := m_g2_47[..]
+                    pts_g2_40 = some(x_g2_42)
+                }
+                "ints" {
+                    if seen_g2_50 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_50 = true
+                    var x_g2_51: ?core.List[int] = none
+                    null_g2_57 := try d.TryNull()
+                    if !null_g2_57 {
+                        var l_g2_53 := core.List[int].New(a)
+                        var c_g2_54 := try d.BeginArray()
+                        for {
+                            more_g2_55 := try d.NextElem(mut c_g2_54)
+                            if !more_g2_55 {
+                                break
+                            }
+                            x_g2_56 := Cast[int](try d.ReadI64())
+                            try l_g2_53.Push(x_g2_56)
+                        }
+                        x_g2_52 := l_g2_53
+                        x_g2_51 = some(x_g2_52)
+                    }
+                    ints_g2_49 = x_g2_51
+                }
+                "maybe" {
+                    if seen_g2_59 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_59 = true
+                    var x_g2_60: ?Point = none
+                    null_g2_62 := try d.TryNull()
+                    if !null_g2_62 {
+                        x_g2_61 := try Point.DecodeJson(a, d)
+                        x_g2_60 = some(x_g2_61)
+                    }
+                    maybe_g2_58 = x_g2_60
+                }
+                "none_here" {
+                    if seen_g2_64 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_64 = true
+                    var x_g2_65: ?str = none
+                    null_g2_67 := try d.TryNull()
+                    if !null_g2_67 {
+                        x_g2_66 := try d.ReadStr(a)
+                        x_g2_65 = some(x_g2_66)
+                    }
+                    none_here_g2_63 = x_g2_65
+                }
+                "real" {
+                    if seen_g2_69 {
+                        try d.Repeated(&o_g2_10)
+                    }
+                    seen_g2_69 = true
+                    x_g2_70 := try d.ReadF64()
+                    real_g2_68 = some(x_g2_70)
+                }
+                _ {
+                    try d.SkipUnknown(a, mut o_g2_10, key_g2_11)
+                }
+            }
+        }
+        name_g2_15 := name_g2_12 else { fail json.Mismatch(offset: o_g2_10.Open()) }
+        ok_g2_19 := ok_g2_16 else { fail json.Mismatch(offset: o_g2_10.Open()) }
+        small_g2_23 := small_g2_20 else { fail json.Mismatch(offset: o_g2_10.Open()) }
+        big_g2_27 := big_g2_24 else { fail json.Mismatch(offset: o_g2_10.Open()) }
+        neg_g2_31 := neg_g2_28 else { fail json.Mismatch(offset: o_g2_10.Open()) }
+        shapes_g2_39 := shapes_g2_32 else { fail json.Mismatch(offset: o_g2_10.Open()) }
+        pts_g2_48 := pts_g2_40 else { fail json.Mismatch(offset: o_g2_10.Open()) }
+        real_g2_71 := real_g2_68 else { fail json.Mismatch(offset: o_g2_10.Open()) }
+        return All(name: name_g2_15, ok: ok_g2_19, small: small_g2_23, big: big_g2_27, neg: neg_g2_31, shapes: shapes_g2_39, pts: pts_g2_48, ints: ints_g2_49, maybe: maybe_g2_58, none_here: none_here_g2_63, real: real_g2_71)
+    }
+}
+
+// gen js.Codec#1 for All
+All.ParseJson(a: &Arena, text: str): json.Error!All from a {
+    var d := json.Decoder.New(text)
+    v := try All.DecodeJson(a, mut d)
+    try d.End()
+    return v
+}
+
+// gen js.Codec#1 for All
+All.ParseJsonWith(a: &Arena, text: str, opts: json.DecodeOptions): json.Error!All from a {
+    var d := json.Decoder.With(text, opts)
+    v := try All.DecodeJson(a, mut d)
+    try d.End()
+    return v
+}
+
+// gen js.DomCodec#1 for Shape
+Shape.FromDom(a: &Arena, v: &json.DomValue): json.Error!Shape from a {
     match v {
-        .Object(members: members_g2_10) {
-            ms_g2_11 := members_g2_10.Items()
-            for k_g2_12 in 0..ms_g2_11.Len() {
-                match ms_g2_11[k_g2_12].key {
-                    "name" {
-                        x_g2_14 := match (&ms_g2_11[k_g2_12].value) {
-                            .Text(s) {
-                                try a.Dup(*s)
-                            }
-                            _ {
-                                fail json.Mismatch(offset: -1)
-                            }
-                        }
-                        name_g2_13 = some(x_g2_14)
-                    }
-                    "ok" {
-                        x_g2_17 := match (&ms_g2_11[k_g2_12].value) {
-                            .Bool(b) {
-                                *b
-                            }
-                            _ {
-                                fail json.Mismatch(offset: -1)
-                            }
-                        }
-                        ok_g2_16 = some(x_g2_17)
-                    }
-                    "small" {
-                        n_g2_21 := (&ms_g2_11[k_g2_12].value).Int() else { fail json.Mismatch(offset: -1) }
-                        if n_g2_21 < 0 || n_g2_21 > 255 {
-                            fail json.Mismatch(offset: -1)
-                        }
-                        x_g2_20 := Cast[u8](n_g2_21)
-                        small_g2_19 = some(x_g2_20)
-                    }
-                    "big" {
-                        var n_g2_25: u64 = 0
-                        var good_g2_30 := false
-                        match (&ms_g2_11[k_g2_12].value) {
-                            .Number(text: text_g2_26) {
-                                b_g2_27 := text_g2_26.AsBytes()
-                                good_g2_30 = b_g2_27.Len() > 0
-                                for i_g2_28 in 0..b_g2_27.Len() {
-                                    if b_g2_27[i_g2_28] < 0x30 || b_g2_27[i_g2_28] > 0x39 {
-                                        good_g2_30 = false
-                                        break
+        .Text(s) {
+            match *s {
+                "Empty" {
+                    return Shape.Empty
+                }
+                _ { }
+            }
+        }
+        .Object(members) {
+            ms := members.Items()
+            if ms.Len() == 1 {
+                p := &ms[0]
+                match p.key {
+                    "Circle" {
+                        var r_g3_4: ?f64 = none
+                        match (&p.value) {
+                            .Object(members: members_g3_1) {
+                                ms_g3_2 := members_g3_1.Items()
+                                for k_g3_3 in 0..ms_g3_2.Len() {
+                                    match ms_g3_2[k_g3_3].key {
+                                        "r" {
+                                            x_g3_5 := (&ms_g3_2[k_g3_3].value).Float() else { fail json.Mismatch(offset: -1) }
+                                            r_g3_4 = some(x_g3_5)
+                                        }
+                                        _ { }
                                     }
-                                    d_g2_29 := u64(b_g2_27[i_g2_28] - 0x30)
-                                    if n_g2_25 > 1844674407370955161 || (n_g2_25 == 1844674407370955161 && d_g2_29 > 5) {
-                                        good_g2_30 = false
-                                        break
-                                    }
-                                    n_g2_25 = n_g2_25 * 10 + d_g2_29
-                                }
-                            }
-                            _ { }
-                        }
-                        if !good_g2_30 {
-                            fail json.Mismatch(offset: -1)
-                        }
-                        x_g2_24 := Cast[u64](n_g2_25)
-                        big_g2_23 = some(x_g2_24)
-                    }
-                    "neg" {
-                        n_g2_34 := (&ms_g2_11[k_g2_12].value).Int() else { fail json.Mismatch(offset: -1) }
-                        if n_g2_34 < -32768 || n_g2_34 > 32767 {
-                            fail json.Mismatch(offset: -1)
-                        }
-                        x_g2_33 := Cast[i16](n_g2_34)
-                        neg_g2_32 = some(x_g2_33)
-                    }
-                    "shapes" {
-                        var l_g2_38 := core.List[Shape].New(a)
-                        match (&ms_g2_11[k_g2_12].value) {
-                            .Array(items: arr_g2_39) {
-                                items_g2_40 := arr_g2_39.Items()
-                                for i_g2_41 in 0..items_g2_40.Len() {
-                                    x_g2_42 := try Shape.FromJson(a, (&items_g2_40[i_g2_41]))
-                                    try l_g2_38.Push(x_g2_42)
                                 }
                             }
                             _ {
                                 fail json.Mismatch(offset: -1)
                             }
                         }
-                        x_g2_37 := l_g2_38
-                        shapes_g2_36 = some(x_g2_37)
+                        r_g3_6 := r_g3_4 else { fail json.Mismatch(offset: -1) }
+                        return Shape.Circle(r: r_g3_6)
                     }
-                    "pts" {
-                        var l_g2_46 := List[Point].New(a)
-                        match (&ms_g2_11[k_g2_12].value) {
-                            .Array(items: arr_g2_47) {
-                                items_g2_48 := arr_g2_47.Items()
-                                for i_g2_49 in 0..items_g2_48.Len() {
-                                    x_g2_50 := try Point.FromJson(a, (&items_g2_48[i_g2_49]))
-                                    try l_g2_46.Push(x_g2_50)
-                                }
-                            }
-                            _ {
-                                fail json.Mismatch(offset: -1)
-                            }
-                        }
-                        m_g2_51 := l_g2_46.Done()
-                        x_g2_45 := m_g2_51[..]
-                        pts_g2_44 = some(x_g2_45)
-                    }
-                    "ints" {
-                        x_g2_54: ?core.List[int] = match (&ms_g2_11[k_g2_12].value) {
-                            .Null { none }
-                            _ {
-                                var l_g2_56 := core.List[int].New(a)
-                                match (&ms_g2_11[k_g2_12].value) {
-                                    .Array(items: arr_g2_57) {
-                                        items_g2_58 := arr_g2_57.Items()
-                                        for i_g2_59 in 0..items_g2_58.Len() {
-                                            n_g2_61 := (&items_g2_58[i_g2_59]).Int() else { fail json.Mismatch(offset: -1) }
-                                            if false {
+                    "Rect" {
+                        var w_g3_10: ?i32 = none
+                        var h_g3_14: ?u8 = none
+                        match (&p.value) {
+                            .Object(members: members_g3_7) {
+                                ms_g3_8 := members_g3_7.Items()
+                                for k_g3_9 in 0..ms_g3_8.Len() {
+                                    match ms_g3_8[k_g3_9].key {
+                                        "w" {
+                                            n_g3_12 := (&ms_g3_8[k_g3_9].value).Int() else { fail json.Mismatch(offset: -1) }
+                                            if n_g3_12 < -2147483648 || n_g3_12 > 2147483647 {
                                                 fail json.Mismatch(offset: -1)
                                             }
-                                            x_g2_60 := Cast[int](n_g2_61)
-                                            try l_g2_56.Push(x_g2_60)
+                                            x_g3_11 := Cast[i32](n_g3_12)
+                                            w_g3_10 = some(x_g3_11)
                                         }
-                                    }
-                                    _ {
-                                        fail json.Mismatch(offset: -1)
+                                        "h" {
+                                            var n_g3_16: u64 = 0
+                                            var good_g3_21 := false
+                                            limit_g3_22: u64 = 255
+                                            match (&ms_g3_8[k_g3_9].value) {
+                                                .Number(text: text_g3_17) {
+                                                    b_g3_18 := text_g3_17.AsBytes()
+                                                    good_g3_21 = b_g3_18.Len() > 0
+                                                    for i_g3_19 in 0..b_g3_18.Len() {
+                                                        if b_g3_18[i_g3_19] < 0x30 || b_g3_18[i_g3_19] > 0x39 {
+                                                            good_g3_21 = false
+                                                            break
+                                                        }
+                                                        d_g3_20 := u64(b_g3_18[i_g3_19] - 0x30)
+                                                        if n_g3_16 > (limit_g3_22 - d_g3_20) / 10 {
+                                                            good_g3_21 = false
+                                                            break
+                                                        }
+                                                        n_g3_16 = n_g3_16 * 10 + d_g3_20
+                                                    }
+                                                }
+                                                _ { }
+                                            }
+                                            if !good_g3_21 {
+                                                fail json.Mismatch(offset: -1)
+                                            }
+                                            x_g3_15 := Cast[u8](n_g3_16)
+                                            h_g3_14 = some(x_g3_15)
+                                        }
+                                        _ { }
                                     }
                                 }
-                                x_g2_55 := l_g2_56
-                                some(x_g2_55)
                             }
-                        }
-                        ints_g2_53 = x_g2_54
-                    }
-                    "maybe" {
-                        x_g2_63: ?Point = match (&ms_g2_11[k_g2_12].value) {
-                            .Null { none }
                             _ {
-                                x_g2_64 := try Point.FromJson(a, (&ms_g2_11[k_g2_12].value))
-                                some(x_g2_64)
+                                fail json.Mismatch(offset: -1)
                             }
                         }
-                        maybe_g2_62 = x_g2_63
+                        w_g3_13 := w_g3_10 else { fail json.Mismatch(offset: -1) }
+                        h_g3_23 := h_g3_14 else { fail json.Mismatch(offset: -1) }
+                        return Shape.Rect(w: w_g3_13, h: h_g3_23)
                     }
-                    "none_here" {
-                        x_g2_66: ?str = match (&ms_g2_11[k_g2_12].value) {
-                            .Null { none }
-                            _ {
-                                x_g2_67 := match (&ms_g2_11[k_g2_12].value) {
-                                    .Text(s) {
-                                        try a.Dup(*s)
-                                    }
-                                    _ {
-                                        fail json.Mismatch(offset: -1)
-                                    }
-                                }
-                                some(x_g2_67)
-                            }
+                    _ { }
+                }
+            }
+        }
+        _ { }
+    }
+    fail json.Mismatch(offset: -1)
+}
+
+// gen js.DomCodec#1 for Point
+Point.FromDom(a: &Arena, v: &json.DomValue): json.Error!Point from a {
+    var x_g4_4: ?i64 = none
+    var y_g4_8: ?f32 = none
+    match v {
+        .Object(members: members_g4_1) {
+            ms_g4_2 := members_g4_1.Items()
+            for k_g4_3 in 0..ms_g4_2.Len() {
+                match ms_g4_2[k_g4_3].key {
+                    "x" {
+                        n_g4_6 := (&ms_g4_2[k_g4_3].value).Int() else { fail json.Mismatch(offset: -1) }
+                        if false {
+                            fail json.Mismatch(offset: -1)
                         }
-                        none_here_g2_65 = x_g2_66
+                        x_g4_5 := Cast[i64](n_g4_6)
+                        x_g4_4 = some(x_g4_5)
                     }
-                    "real" {
-                        x_g2_69 := (&ms_g2_11[k_g2_12].value).Float() else { fail json.Mismatch(offset: -1) }
-                        real_g2_68 = some(x_g2_69)
+                    "y" {
+                        x_g4_9 := (&ms_g4_2[k_g4_3].value).F32() else { fail json.Mismatch(offset: -1) }
+                        y_g4_8 = some(x_g4_9)
                     }
                     _ { }
                 }
@@ -589,14 +632,226 @@ All.FromJson(a: &Arena, v: &json.Value): json.Error!All from a {
             fail json.Mismatch(offset: -1)
         }
     }
-    name_g2_15 := name_g2_13 else { fail json.Mismatch(offset: -1) }
-    ok_g2_18 := ok_g2_16 else { fail json.Mismatch(offset: -1) }
-    small_g2_22 := small_g2_19 else { fail json.Mismatch(offset: -1) }
-    big_g2_31 := big_g2_23 else { fail json.Mismatch(offset: -1) }
-    neg_g2_35 := neg_g2_32 else { fail json.Mismatch(offset: -1) }
-    shapes_g2_43 := shapes_g2_36 else { fail json.Mismatch(offset: -1) }
-    pts_g2_52 := pts_g2_44 else { fail json.Mismatch(offset: -1) }
-    real_g2_70 := real_g2_68 else { fail json.Mismatch(offset: -1) }
-    return All(name: name_g2_15, ok: ok_g2_18, small: small_g2_22, big: big_g2_31, neg: neg_g2_35, shapes: shapes_g2_43, pts: pts_g2_52, ints: ints_g2_53, maybe: maybe_g2_62, none_here: none_here_g2_65, real: real_g2_70)
+    x_g4_7 := x_g4_4 else { fail json.Mismatch(offset: -1) }
+    y_g4_10 := y_g4_8 else { fail json.Mismatch(offset: -1) }
+    return Point(x: x_g4_7, y: y_g4_10)
+}
+
+// gen js.DomCodec#1 for All
+All.FromDom(a: &Arena, v: &json.DomValue): json.Error!All from a {
+    var name_g5_4: ?str = none
+    var ok_g5_7: ?bool = none
+    var small_g5_10: ?u8 = none
+    var big_g5_20: ?u64 = none
+    var neg_g5_30: ?i16 = none
+    var shapes_g5_34: ?core.List[Shape] = none
+    var pts_g5_42: ?[]Point = none
+    var ints_g5_51: ?core.List[int] = none
+    var maybe_g5_60: ?Point = none
+    var none_here_g5_63: ?str = none
+    var real_g5_66: ?f64 = none
+    match v {
+        .Object(members: members_g5_1) {
+            ms_g5_2 := members_g5_1.Items()
+            for k_g5_3 in 0..ms_g5_2.Len() {
+                match ms_g5_2[k_g5_3].key {
+                    "name" {
+                        x_g5_5 := match (&ms_g5_2[k_g5_3].value) {
+                            .Text(s) {
+                                try a.Dup(*s)
+                            }
+                            _ {
+                                fail json.Mismatch(offset: -1)
+                            }
+                        }
+                        name_g5_4 = some(x_g5_5)
+                    }
+                    "ok" {
+                        x_g5_8 := match (&ms_g5_2[k_g5_3].value) {
+                            .Bool(b) {
+                                *b
+                            }
+                            _ {
+                                fail json.Mismatch(offset: -1)
+                            }
+                        }
+                        ok_g5_7 = some(x_g5_8)
+                    }
+                    "small" {
+                        var n_g5_12: u64 = 0
+                        var good_g5_17 := false
+                        limit_g5_18: u64 = 255
+                        match (&ms_g5_2[k_g5_3].value) {
+                            .Number(text: text_g5_13) {
+                                b_g5_14 := text_g5_13.AsBytes()
+                                good_g5_17 = b_g5_14.Len() > 0
+                                for i_g5_15 in 0..b_g5_14.Len() {
+                                    if b_g5_14[i_g5_15] < 0x30 || b_g5_14[i_g5_15] > 0x39 {
+                                        good_g5_17 = false
+                                        break
+                                    }
+                                    d_g5_16 := u64(b_g5_14[i_g5_15] - 0x30)
+                                    if n_g5_12 > (limit_g5_18 - d_g5_16) / 10 {
+                                        good_g5_17 = false
+                                        break
+                                    }
+                                    n_g5_12 = n_g5_12 * 10 + d_g5_16
+                                }
+                            }
+                            _ { }
+                        }
+                        if !good_g5_17 {
+                            fail json.Mismatch(offset: -1)
+                        }
+                        x_g5_11 := Cast[u8](n_g5_12)
+                        small_g5_10 = some(x_g5_11)
+                    }
+                    "big" {
+                        var n_g5_22: u64 = 0
+                        var good_g5_27 := false
+                        limit_g5_28: u64 = 18446744073709551615
+                        match (&ms_g5_2[k_g5_3].value) {
+                            .Number(text: text_g5_23) {
+                                b_g5_24 := text_g5_23.AsBytes()
+                                good_g5_27 = b_g5_24.Len() > 0
+                                for i_g5_25 in 0..b_g5_24.Len() {
+                                    if b_g5_24[i_g5_25] < 0x30 || b_g5_24[i_g5_25] > 0x39 {
+                                        good_g5_27 = false
+                                        break
+                                    }
+                                    d_g5_26 := u64(b_g5_24[i_g5_25] - 0x30)
+                                    if n_g5_22 > (limit_g5_28 - d_g5_26) / 10 {
+                                        good_g5_27 = false
+                                        break
+                                    }
+                                    n_g5_22 = n_g5_22 * 10 + d_g5_26
+                                }
+                            }
+                            _ { }
+                        }
+                        if !good_g5_27 {
+                            fail json.Mismatch(offset: -1)
+                        }
+                        x_g5_21 := Cast[u64](n_g5_22)
+                        big_g5_20 = some(x_g5_21)
+                    }
+                    "neg" {
+                        n_g5_32 := (&ms_g5_2[k_g5_3].value).Int() else { fail json.Mismatch(offset: -1) }
+                        if n_g5_32 < -32768 || n_g5_32 > 32767 {
+                            fail json.Mismatch(offset: -1)
+                        }
+                        x_g5_31 := Cast[i16](n_g5_32)
+                        neg_g5_30 = some(x_g5_31)
+                    }
+                    "shapes" {
+                        var l_g5_36 := core.List[Shape].New(a)
+                        match (&ms_g5_2[k_g5_3].value) {
+                            .Array(items: arr_g5_37) {
+                                items_g5_38 := arr_g5_37.Items()
+                                for i_g5_39 in 0..items_g5_38.Len() {
+                                    x_g5_40 := try Shape.FromDom(a, (&items_g5_38[i_g5_39]))
+                                    try l_g5_36.Push(x_g5_40)
+                                }
+                            }
+                            _ {
+                                fail json.Mismatch(offset: -1)
+                            }
+                        }
+                        x_g5_35 := l_g5_36
+                        shapes_g5_34 = some(x_g5_35)
+                    }
+                    "pts" {
+                        var l_g5_44 := List[Point].New(a)
+                        match (&ms_g5_2[k_g5_3].value) {
+                            .Array(items: arr_g5_45) {
+                                items_g5_46 := arr_g5_45.Items()
+                                for i_g5_47 in 0..items_g5_46.Len() {
+                                    x_g5_48 := try Point.FromDom(a, (&items_g5_46[i_g5_47]))
+                                    try l_g5_44.Push(x_g5_48)
+                                }
+                            }
+                            _ {
+                                fail json.Mismatch(offset: -1)
+                            }
+                        }
+                        m_g5_49 := l_g5_44.Done()
+                        x_g5_43 := m_g5_49[..]
+                        pts_g5_42 = some(x_g5_43)
+                    }
+                    "ints" {
+                        x_g5_52: ?core.List[int] = match (&ms_g5_2[k_g5_3].value) {
+                            .Null { none }
+                            _ {
+                                var l_g5_54 := core.List[int].New(a)
+                                match (&ms_g5_2[k_g5_3].value) {
+                                    .Array(items: arr_g5_55) {
+                                        items_g5_56 := arr_g5_55.Items()
+                                        for i_g5_57 in 0..items_g5_56.Len() {
+                                            n_g5_59 := (&items_g5_56[i_g5_57]).Int() else { fail json.Mismatch(offset: -1) }
+                                            if false {
+                                                fail json.Mismatch(offset: -1)
+                                            }
+                                            x_g5_58 := Cast[int](n_g5_59)
+                                            try l_g5_54.Push(x_g5_58)
+                                        }
+                                    }
+                                    _ {
+                                        fail json.Mismatch(offset: -1)
+                                    }
+                                }
+                                x_g5_53 := l_g5_54
+                                some(x_g5_53)
+                            }
+                        }
+                        ints_g5_51 = x_g5_52
+                    }
+                    "maybe" {
+                        x_g5_61: ?Point = match (&ms_g5_2[k_g5_3].value) {
+                            .Null { none }
+                            _ {
+                                x_g5_62 := try Point.FromDom(a, (&ms_g5_2[k_g5_3].value))
+                                some(x_g5_62)
+                            }
+                        }
+                        maybe_g5_60 = x_g5_61
+                    }
+                    "none_here" {
+                        x_g5_64: ?str = match (&ms_g5_2[k_g5_3].value) {
+                            .Null { none }
+                            _ {
+                                x_g5_65 := match (&ms_g5_2[k_g5_3].value) {
+                                    .Text(s) {
+                                        try a.Dup(*s)
+                                    }
+                                    _ {
+                                        fail json.Mismatch(offset: -1)
+                                    }
+                                }
+                                some(x_g5_65)
+                            }
+                        }
+                        none_here_g5_63 = x_g5_64
+                    }
+                    "real" {
+                        x_g5_67 := (&ms_g5_2[k_g5_3].value).Float() else { fail json.Mismatch(offset: -1) }
+                        real_g5_66 = some(x_g5_67)
+                    }
+                    _ { }
+                }
+            }
+        }
+        _ {
+            fail json.Mismatch(offset: -1)
+        }
+    }
+    name_g5_6 := name_g5_4 else { fail json.Mismatch(offset: -1) }
+    ok_g5_9 := ok_g5_7 else { fail json.Mismatch(offset: -1) }
+    small_g5_19 := small_g5_10 else { fail json.Mismatch(offset: -1) }
+    big_g5_29 := big_g5_20 else { fail json.Mismatch(offset: -1) }
+    neg_g5_33 := neg_g5_30 else { fail json.Mismatch(offset: -1) }
+    shapes_g5_41 := shapes_g5_34 else { fail json.Mismatch(offset: -1) }
+    pts_g5_50 := pts_g5_42 else { fail json.Mismatch(offset: -1) }
+    real_g5_68 := real_g5_66 else { fail json.Mismatch(offset: -1) }
+    return All(name: name_g5_6, ok: ok_g5_9, small: small_g5_19, big: big_g5_29, neg: neg_g5_33, shapes: shapes_g5_41, pts: pts_g5_50, ints: ints_g5_51, maybe: maybe_g5_60, none_here: none_here_g5_63, real: real_g5_68)
 }
 

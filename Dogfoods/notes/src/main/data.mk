@@ -40,7 +40,7 @@ Import(sys: &System, opts: &Options, level: log.Level): WriteError!int {
         try l.Error("{file}: {e}", (file, e))
         return Failed
     }
-    v := json.Parse(a, text) else e {
+    v := json.ParseDom(a, text) else e {
         try l.Error("{file}: not JSON: {e}", (file, e))
         return Failed
     }

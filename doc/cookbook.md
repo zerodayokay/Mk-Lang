@@ -365,14 +365,13 @@ struct Config {
 
 gen json.Codec(Config)
 
-Load(a: &Arena, io: Io, path: str): fs.Error|json.Error!json.Value from a {
+Load(a: &Arena, io: Io, path: str): fs.Error|json.Error!Config from a {
     text := try fs.ReadText(a, io, path)
-    return try json.Parse(a, text)
+    return try Config.ParseJson(a, text)
 }
 
 export Main(sys: &System): fs.Error|json.Error|WriteError!void {
-    v := try Load(sys.arena, sys.io, "config.json")
-    c := try Config.FromJson(sys.arena, &v)
+    c := try Load(sys.arena, sys.io, "config.json")
     try sys.Print("{name} on port {port}\n", (name: c.name, port: c.port))
     var out := sys.Stdout()
     try c.FormatJson(mut out)
@@ -392,9 +391,9 @@ api on port 8080
 {"name":"api","port":8080,"debug":null}
 ```
 
-- `gen json.Codec(T)` writes `T.FromJson` and `T.FormatJson` from the fields. Every field must be exported. An optional field, `?bool`, may be missing.
-- `json.Parse` keeps each string without an escape as a view of the text, so the `Value` borrows the arena.
-- `FromJson` copies each string it reads into the arena. Its result borrows the arena alone, so the `Value` may end first.
+- `gen json.Codec(T)` writes `T.ParseJson` and `T.FormatJson` from the fields. Every field must be exported. An optional field, `?bool`, may be missing.
+- `ParseJson` reads the text straight into a `Config`, with no tree in between, and copies each string it keeps into the arena. Its result borrows the arena alone, so the text may end first.
+- For a file from outside, `Config.ParseJsonWith(a, text, opts)` takes a `json.DecodeOptions` that refuses duplicate or unknown keys and bounds depth and key counts ([std.json](std/json.md#untrusted-input)).
 
 ## Parse a URL and resolve a link
 

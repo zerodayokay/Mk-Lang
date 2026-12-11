@@ -1,8 +1,8 @@
 // json-small, Mk, idiomatic std: the task of ../README.md with std.json on
 // small documents: each line of the file (the generator's array, one
 // record per line, its "[", "," or "]" cut off) is one document. Per
-// document: json.Parse into a sub-arena made per round, Value.Format of the
-// tree into a Text through its Writer (compact JSON), json.Parse of that
+// document: json.ParseDom into a sub-arena made per round, Value.Format of the
+// tree into a Text through its Writer (compact JSON), json.ParseDom of that
 // text, the walk of the second tree, then Arena.Reset. Usage:
 // json-small <file> <rounds>. Prints the checksum.
 
@@ -10,7 +10,7 @@ import std.fs
 import std.json
 
 // Walk is the order-independent checksum of ../README.md (json's), wrapping.
-Walk(v: &json.Value): i64 {
+Walk(v: &json.DomValue): i64 {
     match v {
         .Null {
             return 7
@@ -67,8 +67,8 @@ Doc(line: str): str {
 }
 
 // Round runs the documents of text once, in a sub-arena of h (as json's
-// Round). Per document: json.Parse into a, Value.Format of the tree into t
-// through its Writer, json.Parse of t's text into a, the walk, then
+// Round). Per document: json.ParseDom into a, Value.Format of the tree into t
+// through its Writer, json.ParseDom of t's text into a, the walk, then
 // a.Reset(), which ends every loan the trees held.
 Round(h: &Arena, text: str, t: mut Text): json.Error|WriteError!i64 {
     var a := try h.Sub()
@@ -80,11 +80,11 @@ Round(h: &Arena, text: str, t: mut Text): json.Error|WriteError!i64 {
         if d.Len() == 0 {
             continue
         }
-        v := try json.Parse(&a, d)
+        v := try json.ParseDom(&a, d)
         t.Clear()
         var w := t.Writer()
         try v.Format(mut w)
-        u := try json.Parse(&a, t.Str())
+        u := try json.ParseDom(&a, t.Str())
         total = total +% Walk(&u)
         a.Reset()
     }

@@ -1,9 +1,10 @@
-// Why: past bugs in the JSON codec and formatter (f32 double rounding, u64
+// Why: past bugs in the JSON codecs and formatter (f32 double rounding, u64
 // round trips, empty structs, escape offsets, bad numbers) must stay fixed.
 // What: regression tests TestSTDJSON_*, and
-// the generator's error paths.
-// How: the shipping gen json.Codec and std.json run through the native
-// driver; the generator's failure paths run through mk check.
+// the generators' error paths.
+// How: the shipping gen json.Codec, gen json.DomCodec and std.json run
+// through the native driver; the generators' failure paths run through mk
+// check.
 
 package std
 
@@ -48,8 +49,9 @@ func jsonLines(s string) []string {
 	return strings.Split(strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n"), "\n")
 }
 
-// jsonF32Main decodes each record into F and prints "ok <y>" with y's
-// shortest f32 digits, or "mismatch".
+// jsonF32Main decodes each record into F both ways, FromDom and
+// ParseJson, and prints "ok <y>" with y's shortest f32 digits when both
+// read the same bits, "mismatch" when both refuse, "differ" otherwise.
 const jsonF32Main = `import js = std.json
 
 struct F {
@@ -57,6 +59,7 @@ struct F {
 }
 
 gen js.Codec(F)
+gen js.DomCodec(F)
 
 export Main(sys: &System): js.Error|Utf8Error|ReadError|WriteError|ParseError!void {
     var inp := sys.Stdin()
@@ -74,13 +77,30 @@ export Main(sys: &System): js.Error|Utf8Error|ReadError|WriteError|ParseError!vo
         len := Cast[int](try head.ParseInt())
         text := try str.From(data[j + 1..j + 1 + len])
         i = j + 1 + len
-        v := try js.Parse(sys.arena, text)
-        match F.FromJson(sys.arena, &v) {
+        v := try js.ParseDom(sys.arena, text)
+        var streamed := false
+        var bits: u32 = 0
+        match F.ParseJson(sys.arena, text) {
+            ok(z) {
+                streamed = true
+                bits = z.y.Bits()
+            }
+            err(_) {}
+        }
+        match F.FromDom(sys.arena, &v) {
             ok(x) {
-                try Print(mut out, "ok {y}\n", (y: x.y))
+                if streamed && x.y.Bits() == bits {
+                    try Print(mut out, "ok {y}\n", (y: x.y))
+                } else {
+                    try out.Str("differ\n")
+                }
             }
             err(_) {
-                try out.Str("mismatch\n")
+                if streamed {
+                    try out.Str("differ\n")
+                } else {
+                    try out.Str("mismatch\n")
+                }
             }
         }
     }
@@ -169,9 +189,10 @@ func jsonF32Inputs(seed uint64, n int) []string {
 	return out
 }
 
-// TestSTDJSON_F32CorrectlyRounded: gen json.Codec reads an f32 field
-// as the text's correctly rounded f32, the same bits as Go's
-// strconv.ParseFloat(s, 32), and Mismatch where Go reports a range error.
+// TestSTDJSON_F32CorrectlyRounded: gen json.Codec and gen json.DomCodec
+// read an f32 field as the text's correctly rounded f32, the same bits as
+// Go's strconv.ParseFloat(s, 32), and Mismatch where Go reports a range
+// error.
 func TestSTDJSON_F32CorrectlyRounded(t *testing.T) {
 	nums := jsonF32Inputs(11, 400)
 	// The corpus must reach the double rounding: inputs where the f64's
@@ -237,8 +258,8 @@ func TestSTDJSON_F32CorrectlyRounded(t *testing.T) {
 }
 
 // TestSTDJSON_U64RoundTrip: a u64 or uint FormatJson writes at full
-// width reads back through FromJson (the u64 cases of jsonCodecCases run
-// the same path inside All).
+// width reads back through FromDom (the u64 cases of jsonCodecCases run
+// the same path inside All; std-json_decode_test.go runs ParseJson).
 func TestSTDJSON_U64RoundTrip(t *testing.T) {
 	src := `import js = std.json
 
@@ -249,19 +270,20 @@ struct U {
 }
 
 gen js.Codec(U)
+gen js.DomCodec(U)
 
 Show(sys: &System, text: str into sys): js.Error|WriteError!void {
     var out := sys.Stdout()
-    v := try js.Parse(sys.arena, text)
-    match U.FromJson(sys.arena, &v) {
+    v := try js.ParseDom(sys.arena, text)
+    match U.FromDom(sys.arena, &v) {
         ok(u) {
             var t := Text.New(sys.arena)
             var w := t.Writer()
             try u.FormatJson(mut w)
             // The parsed value keeps views of its text in sys.arena, so
             // the text is copied there, out of the local t.
-            again := try js.Parse(sys.arena, try sys.arena.Dup(t.Str()))
-            u2 := try U.FromJson(sys.arena, &again)
+            again := try js.ParseDom(sys.arena, try sys.arena.Dup(t.Str()))
+            u2 := try U.FromDom(sys.arena, &again)
             try out.Str("ok ")
             try u2.FormatJson(mut out)
             try out.Str("\n")
@@ -296,8 +318,9 @@ export Main(sys: &System): js.Error|WriteError!void {
 	}
 }
 
-// TestSTDJSON_EmptyStruct: gen json.Codec on a struct with no fields
-// compiles, writes {}, reads {} (members ignored), and refuses a non-object.
+// TestSTDJSON_EmptyStruct: gen json.Codec and gen json.DomCodec on a
+// struct with no fields compile, write {}, read {} (members ignored), and
+// refuse a non-object.
 func TestSTDJSON_EmptyStruct(t *testing.T) {
 	src := `import js = std.json
 
@@ -310,11 +333,13 @@ struct Holder {
 
 gen js.Codec(E)
 gen js.Codec(Holder)
+gen js.DomCodec(E)
+gen js.DomCodec(Holder)
 
 Try(sys: &System, text: str into sys): js.Error|WriteError!void {
     var out := sys.Stdout()
-    v := try js.Parse(sys.arena, text)
-    match Holder.FromJson(sys.arena, &v) {
+    v := try js.ParseDom(sys.arena, text)
+    match Holder.FromDom(sys.arena, &v) {
         ok(h) {
             try h.FormatJson(mut out)
             try out.Str("\n")
@@ -327,12 +352,12 @@ Try(sys: &System, text: str into sys): js.Error|WriteError!void {
 
 export Main(sys: &System): js.Error|WriteError!void {
     var out := sys.Stdout()
-    v := try js.Parse(sys.arena, "{}")
-    e := try E.FromJson(sys.arena, &v)
+    v := try js.ParseDom(sys.arena, "{}")
+    e := try E.FromDom(sys.arena, &v)
     try e.FormatJson(mut out)
     try out.Str("\n")
-    w := try js.Parse(sys.arena, "[]")
-    match E.FromJson(sys.arena, &w) {
+    w := try js.ParseDom(sys.arena, "[]")
+    match E.FromDom(sys.arena, &w) {
         ok(_) {
             try out.Str("ok\n")
         }
@@ -349,7 +374,7 @@ export Main(sys: &System): js.Error|WriteError!void {
 	wantRun(t, r, 0, "{}\nmismatch\n"+`{"e":{},"es":[{},{}]}`+"\nmismatch\n")
 }
 
-// TestSTDJSON_EscapeOffsets: Parse reports the first fault in a
+// TestSTDJSON_EscapeOffsets: ParseDom reports the first fault in a
 // string, so a bad escape is Syntax at its backslash even when a control
 // byte or the end of the text follows. The offsets are written by
 // hand; the model must agree with them too.
@@ -409,14 +434,14 @@ func TestSTDJSON_EscapeOffsets(t *testing.T) {
 	}
 }
 
-// TestSTDJSON_FormatRefusesBadNumber: Value.Format fails with
+// TestSTDJSON_FormatRefusesBadNumber: DomValue.Format fails with
 // WriteError on a hand-built Number whose text is not a JSON number, alone
 // or deep in a tree, and writes every valid one as it is; what it writes is
 // JSON.
 func TestSTDJSON_FormatRefusesBadNumber(t *testing.T) {
 	src := `import js = std.json
 
-Show(sys: &System, v: &js.Value): WriteError!void {
+Show(sys: &System, v: &js.DomValue): WriteError!void {
     var t := Text.New(sys.arena)
     var w := t.Writer()
     var out := sys.Stdout()
@@ -431,32 +456,32 @@ Show(sys: &System, v: &js.Value): WriteError!void {
     }
 }
 
-Arr(a: &Arena, x: str into a, y: str into a): OutOfMemory!js.Value from a, x, y {
-    var l := List[js.Value].New(a)
-    try l.Push(js.Value.Number(text: x))
-    try l.Push(js.Value.Number(text: y))
-    return js.Value.Array(items: l)
+Arr(a: &Arena, x: str into a, y: str into a): OutOfMemory!js.DomValue from a, x, y {
+    var l := List[js.DomValue].New(a)
+    try l.Push(js.DomValue.Number(text: x))
+    try l.Push(js.DomValue.Number(text: y))
+    return js.DomValue.Array(items: l)
 }
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     bad := ["", "nan", "01", "1.", ".5", "+1", "1e", "1e+", "-", " 1", "1 ", "0x1", "inf", "1_0", "--1"]
     for k in 0..bad.Len() {
-        n := js.Value.Number(text: bad[k])
+        n := js.DomValue.Number(text: bad[k])
         try Show(sys, &n)
         a := try Arr(sys.arena, "1", bad[k])
         try Show(sys, &a)
     }
     good := ["0", "-0", "1", "-0.5e+3", "1E400", "123456789012345678901234567890", "4.9e-324", "0.0e0"]
     for k in 0..good.Len() {
-        n := js.Value.Number(text: good[k])
+        n := js.DomValue.Number(text: good[k])
         try Show(sys, &n)
         a := try Arr(sys.arena, good[k], "2")
         try Show(sys, &a)
     }
-    var ms := List[js.Member].New(sys.arena)
+    var ms := List[js.DomMember].New(sys.arena)
     inner := try Arr(sys.arena, "3", "x")
-    try ms.Push(js.Member(key: "k", value: inner))
-    o := js.Value.Object(members: ms)
+    try ms.Push(js.DomMember(key: "k", value: inner))
+    o := js.DomValue.Object(members: ms)
     try Show(sys, &o)
 }
 `
@@ -492,13 +517,14 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
 	}
 }
 
-// TestSTDJSON_CodecGenErrors runs the generator's failure paths:
+// TestSTDJSON_CodecGenErrors runs the generators' failure paths:
 // each one-type program must
 // check clean, or give E0903 at the offending field (at the type for an
 // enum with no variants, at the gen line for a T that is no struct or
 // enum) with the codec's message. The one case the
-// Gen API cannot catch, a field whose struct type has no gen line, is
-// pinned as E0905 until the generator has a way to ask.
+// Gen API cannot catch, a field whose struct type has no gen line (no
+// DecodeJson, or no FromDom for gen json.DomCodec), is pinned as E0905
+// until the generator has a way to ask.
 func TestSTDJSON_CodecGenErrors(t *testing.T) {
 	cases := []struct {
 		name, decls, at, code, msg string
@@ -511,11 +537,14 @@ func TestSTDJSON_CodecGenErrors(t *testing.T) {
 		{"char", "struct C {\n    export c: char\n}\n\ngen js.Codec(C)\n", "    export c: char", "E0903", "no JSON form"},
 		{"array", "struct A {\n    export c: [2]i32\n}\n\ngen js.Codec(A)\n", "    export c: [2]i32", "E0903", "no JSON form"},
 		{"optional char", "struct O {\n    export c: ?List[char]\n}\n\ngen js.Codec(O)\n", "    export c: ?List[char]", "E0903", "no JSON form"},
-		{"json.Value", "struct V {\n    export v: js.Value\n}\n\ngen js.Codec(V)\n", "    export v: js.Value", "E0903", "a json.Value field has no codec"},
-		{"list of json.Value", "struct L {\n    export v: List[js.Value]\n}\n\ngen js.Codec(L)\n", "    export v: List[js.Value]", "E0903", "a json.Value field has no codec"},
+		{"json.DomValue", "struct V {\n    export v: js.DomValue\n}\n\ngen js.Codec(V)\n", "    export v: js.DomValue", "E0903", "a json.DomValue field has no codec"},
+		{"list of json.DomValue", "struct L {\n    export v: List[js.DomValue]\n}\n\ngen js.Codec(L)\n", "    export v: List[js.DomValue]", "E0903", "a json.DomValue field has no codec"},
 		{"enum payload char", "enum P {\n    A\n    B(c: char)\n}\n\ngen js.Codec(P)\n", "    B(c: char)", "E0903", "no JSON form"},
-		{"user enum named Value", "enum Value {\n    X\n    Y(n: i32)\n}\n\nstruct W {\n    export v: Value\n}\n\ngen js.Codec(Value)\ngen js.Codec(W)\n", "", "", ""},
-		{"struct field without a gen line (R-J9)", "struct In {\n    export x: i32\n}\n\nstruct Out {\n    export i: In\n}\n\ngen js.Codec(Out)\n", "", "E0905", "FromJson"},
+		{"user enum named DomValue", "enum DomValue {\n    X\n    Y(n: i32)\n}\n\nstruct W {\n    export v: DomValue\n}\n\ngen js.Codec(DomValue)\ngen js.Codec(W)\ngen js.DomCodec(DomValue)\ngen js.DomCodec(W)\n", "", "", ""},
+		{"struct field without a gen line (R-J9)", "struct In {\n    export x: i32\n}\n\nstruct Out {\n    export i: In\n}\n\ngen js.Codec(Out)\n", "", "E0905", "DecodeJson"},
+		{"DomCodec field without a DomCodec line", "struct In {\n    export x: i32\n}\n\nstruct Out {\n    export i: In\n}\n\ngen js.Codec(In)\ngen js.Codec(Out)\ngen js.DomCodec(Out)\n", "", "E0905", "FromDom"},
+		{"not_null on a non-optional field", "struct N {\n    /// json: not_null\n    export x: i32\n}\n\ngen js.Codec(N)\n", "    export x: i32", "E0903", "`json: not_null` requires an optional"},
+		{"DomCodec scalar", "gen js.DomCodec(i32)\n", "gen js.DomCodec(i32)", "E0903", "only a struct or an enum"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

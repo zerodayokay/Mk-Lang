@@ -6,10 +6,25 @@
 //
 // How: A Session collects output, error output and the exit code on the heap,
 // so a task can fill it for Main; a refused request prints the server's message
-// and sets exit code 4.
+// and sets exit code 4. A note or a list in a reply is read straight into its
+// type under ReplyOptions.
 
 import std.json
 import src.notes
+
+/// How deep a note or a list reply may nest: the list object, its notes
+/// array, a note, its tags array, with room to spare.
+const ReplyDepth: int = 8
+
+/// The limits a note or a list reply is read under: the client trusts the
+/// reply's shape no more than its bytes, so a repeated member or a deeper
+/// nesting than a note has is a malformed reply.
+ReplyOptions(): json.DecodeOptions {
+    var o := json.DecodeOptions.Default()
+    o.max_depth = ReplyDepth
+    o.reject_duplicate_keys = true
+    return o
+}
 
 /// A client run: where it sends requests, what it has printed, and the exit
 /// code so far. It lives on the heap, so a task can fill it for `Main`.
@@ -158,11 +173,7 @@ Session.ShowNote(mut self, a: &Arena, al: &Alloc, r: &Answer, verb: str): OutOfM
     if try self.Refused(a, al, r) {
         return
     }
-    v := json.Parse(a, r.body) else e {
-        try self.Malformed(a, al, e)
-        return
-    }
-    n := notes.Note.FromJson(a, &v) else e {
+    n := notes.Note.ParseJsonWith(a, r.body, ReplyOptions()) else e {
         try self.Malformed(a, al, e)
         return
     }
@@ -182,11 +193,7 @@ Session.ShowList(mut self, a: &Arena, al: &Alloc, r: &Answer): OutOfMemory!void 
     if try self.Refused(a, al, r) {
         return
     }
-    v := json.Parse(a, r.body) else e {
-        try self.Malformed(a, al, e)
-        return
-    }
-    page := notes.NoteList.FromJson(a, &v) else e {
+    page := notes.NoteList.ParseJsonWith(a, r.body, ReplyOptions()) else e {
         try self.Malformed(a, al, e)
         return
     }
@@ -205,7 +212,7 @@ Session.Stats(mut self, a: &Arena, al: &Alloc, r: &Answer): OutOfMemory!void *r 
     if try self.Refused(a, al, r) {
         return
     }
-    v := json.Parse(a, r.body) else e {
+    v := json.ParseDom(a, r.body) else e {
         try self.Malformed(a, al, e)
         return
     }
@@ -226,7 +233,7 @@ Session.Version(mut self, a: &Arena, al: &Alloc, r: &Answer): OutOfMemory!void *
     if try self.Refused(a, al, r) {
         return
     }
-    v := json.Parse(a, r.body) else e {
+    v := json.ParseDom(a, r.body) else e {
         try self.Malformed(a, al, e)
         return
     }

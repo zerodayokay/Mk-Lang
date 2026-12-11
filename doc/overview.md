@@ -1284,7 +1284,7 @@ struct Color {
 
 gen derive.Eq(Color)     // impl Eq for Color, field by field
 gen derive.Hash(Color)   // so a Color can be a Map key
-gen json.Codec(Color)    // Color.FromJson and Color.FormatJson
+gen json.Codec(Color)    // Color.ParseJson and Color.FormatJson
 
 Same(a: &Color, b: &Color): bool {
     return a.Eq(b)

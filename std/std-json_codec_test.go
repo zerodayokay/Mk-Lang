@@ -1,12 +1,14 @@
-// Why: gen json.Codec writes code into the user's module, so its output
-// shape, round trips and every error path need pinning.
+// Why: gen json.Codec and gen json.DomCodec write code into the user's
+// module, so their output shape, round trips and every error path need
+// pinning.
 // What: codec tests over structs, an enum with payloads, optionals, lists,
 // slices and nested codec types; the emitted code against a golden file;
-// round trips; every Mismatch path; std.json at compile time.
-// How: every test runs the shipping generator through std.json, whose quotes
-// name json.X (a generator's quote names its own module's items). The test
-// programs import std.json as js, so the emitted json.X names resolve
-// without the user's module having a name json.
+// round trips through FromDom; every Mismatch path; std.json at compile
+// time. std-json_decode_test.go runs the same corpus through ParseJson.
+// How: every test runs the shipping generators through std.json, whose
+// quotes name json.X (a generator's quote names its own module's items).
+// The test programs import std.json as js, so the emitted json.X names
+// resolve without the user's module having a name json.
 
 package std
 
@@ -47,10 +49,14 @@ struct All {
 gen js.Codec(Shape)
 gen js.Codec(Point)
 gen js.Codec(All)
+gen js.DomCodec(Shape)
+gen js.DomCodec(Point)
+gen js.DomCodec(All)
 `
 
-// jsonCodecMain decodes each record (as jsonDriver frames them) into All,
-// and prints "ok <FormatJson>" or "mismatch <offset>", "syntax <offset>".
+// jsonCodecMain decodes each record (as jsonDriver frames them) into All
+// through ParseDom and FromDom, and prints "ok <FormatJson>" or "mismatch
+// <offset>", "syntax <offset>".
 const jsonCodecMain = `
 export Main(sys: &System): js.Error|Utf8Error|ReadError|WriteError|ParseError!void {
     var inp := sys.Stdin()
@@ -68,9 +74,9 @@ export Main(sys: &System): js.Error|Utf8Error|ReadError|WriteError|ParseError!vo
         len := Cast[int](try head.ParseInt())
         text := try str.From(data[j + 1..j + 1 + len])
         i = j + 1 + len
-        match js.Parse(sys.arena, text) {
+        match js.ParseDom(sys.arena, text) {
             ok(v) {
-                match All.FromJson(sys.arena, &v) {
+                match All.FromDom(sys.arena, &v) {
                     ok(x) {
                         try out.Str("ok ")
                         try x.FormatJson(mut out)
@@ -122,7 +128,7 @@ var jsonCodecCases = []jsonCodecCase{
 	{`{"name":"n","ok":true,"small":1,"big":1,"neg":-32769,"shapes":[],"pts":[],"real":1}`, "mismatch -1"},
 	{`{"name":"n","ok":true,"small":1,"big":-1,"neg":1,"shapes":[],"pts":[],"real":1}`, "mismatch -1"},
 	{`{"name":"n","ok":true,"small":1.5,"big":1,"neg":1,"shapes":[],"pts":[],"real":1}`, "mismatch -1"},
-	// u64 reads through u64, so every value FormatJson writes reads back:
+	// u64 reads digits alone, so every value FormatJson writes reads back:
 	// 2^63 and 2^64 - 1 are ok, 2^64, -0 and 1e0 are Mismatch.
 	{`{"name":"n","ok":true,"small":1,"big":9223372036854775808,"neg":1,"shapes":[],"pts":[],"real":1}`,
 		`ok {"name":"n","ok":true,"small":1,"big":9223372036854775808,"neg":1,"shapes":[],"pts":[],"ints":null,"maybe":null,"none_here":null,"real":1}`},
@@ -150,7 +156,7 @@ var jsonCodecCases = []jsonCodecCase{
 	{`{"name":"n","ok":true,"small":1,"big":1,"neg":1,"shapes":[{"Circle":{"r":1},"Rect":{"w":1,"h":1}}],"pts":[],"real":1}`, "mismatch -1"},
 	{`{"name":"n","ok":true,"small":1,"big":1,"neg":1,"shapes":[{"Rect":{"w":1}}],"pts":[],"real":1}`, "mismatch -1"},
 	{`{"name":"n","ok":true,"small":1,"big":1,"neg":1,"shapes":[{"Empty":{}}],"pts":[],"real":1}`, "mismatch -1"},
-	// Parse errors still come from Parse.
+	// Parse errors still come from ParseDom.
 	{`{"name":`, "syntax 8"},
 }
 
@@ -237,10 +243,11 @@ func TestSTDJSON_CodecGolden(t *testing.T) {
 	}
 }
 
-// TestSTDJSON_CodecListOfStr is the shape the codec emits for List[str],
-// []str and ?List[str] fields. The codec reads a str with a match on
-// .Text, not Value.Str: the borrow checker refuses Value.Str's result
-// pushed into a List inside a loop (E0604 "stores a loan of xs into xs").
+// TestSTDJSON_CodecListOfStr is the shape both codecs emit for List[str],
+// []str and ?List[str] fields: ParseJson's Decoder.ReadStr copies into a,
+// and FromDom reads a str with a match on .Text, not DomValue.Str: the
+// borrow checker refuses DomValue.Str's result pushed into a List inside a
+// loop (E0604 "stores a loan of xs into xs").
 func TestSTDJSON_CodecListOfStr(t *testing.T) {
 	src := `import js = std.json
 
@@ -251,12 +258,16 @@ struct Tags {
 }
 
 gen js.Codec(Tags)
+gen js.DomCodec(Tags)
 
 export Main(sys: &System): js.Error|WriteError!void {
-    v := try js.Parse(sys.arena, "{\"list\":[\"a\",\"b\"],\"slice\":[\"c\"],\"maybe\":[]}")
-    x := try Tags.FromJson(sys.arena, &v)
+    text := "{\"list\":[\"a\",\"b\"],\"slice\":[\"c\"],\"maybe\":[]}"
+    v := try js.ParseDom(sys.arena, text)
+    x := try Tags.FromDom(sys.arena, &v)
     var out := sys.Stdout()
     try x.FormatJson(mut out)
+    y := try Tags.ParseJson(sys.arena, text)
+    try y.FormatJson(mut out)
 }
 `
 	root := t.TempDir()
@@ -283,17 +294,17 @@ export Main(sys: &System): js.Error|WriteError!void {
 		t.Fatalf("mk build: exit %d\n%s", status, out)
 	}
 	r := runNative(t, exe, "")
-	wantRun(t, r, 0, `{"list":["a","b"],"slice":["c"],"maybe":[]}`)
+	wantRun(t, r, 0, `{"list":["a","b"],"slice":["c"],"maybe":[]}{"list":["a","b"],"slice":["c"],"maybe":[]}`)
 }
 
-// TestSTDJSON_CompileTime runs Parse, Get, Int, Float, Str and Format in
+// TestSTDJSON_CompileTime runs ParseDom, Get, Int, Float, Str and Format in
 // the evaluator: S is computed by mk at compile time (in EvalArena), and the
 // program only prints it.
 func TestSTDJSON_CompileTime(t *testing.T) {
 	src := `import std.json
 
 Summary(a: &Arena): str from a {
-    v := json.Parse(a, " {\"a\" : [1, -2.5e1, \"x\\ny\\u00e9\\ud83d\\ude00\"], \"b\" : null, \"a\" : true} ") else {
+    v := json.ParseDom(a, " {\"a\" : [1, -2.5e1, \"x\\ny\\u00e9\\ud83d\\ude00\"], \"b\" : null, \"a\" : true} ") else {
         return "parse failed"
     }
     var t := Text.New(a)
@@ -306,14 +317,14 @@ Summary(a: &Arena): str from a {
         last = 1
     }
     var off := -1
-    match json.Parse(a, "[1,2") {
+    match json.ParseDom(a, "[1,2") {
         ok(_) {}
         err(json.Syntax(offset)) {
             off = offset
         }
         err(_) {}
     }
-    n := json.Parse(a, "[12, 2.5, \"s\"]") else {
+    n := json.ParseDom(a, "[12, 2.5, \"s\"]") else {
         return "parse 2 failed"
     }
     var acc := 0
@@ -343,9 +354,9 @@ export Main(sys: &System): WriteError!void {
 
 // TestSTDJSON_CodecThroughStd runs the shipping generator, gen json.Codec
 // through std.json itself, on the cookbook's Config shape. Its output names
-// json.Json, json.Value and json.Mismatch, which resolve because a
-// generator's quote names its own module, and the user's module also
-// imports std.json as json: the pinned names must not collide with it.
+// json.Json, json.Decode, json.Decoder and json.Mismatch, which resolve
+// because a generator's quote names its own module, and the user's module
+// also imports std.json as json: the pinned names must not collide with it.
 func TestSTDJSON_CodecThroughStd(t *testing.T) {
 	src := `import std.json
 
@@ -358,8 +369,7 @@ struct Config {
 gen json.Codec(Config)
 
 export Main(sys: &System): json.Error|WriteError!void {
-    v := try json.Parse(sys.arena, "{\"port\":8080,\"name\":\"api\",\"extra\":[1]}")
-    c := try Config.FromJson(sys.arena, &v)
+    c := try Config.ParseJson(sys.arena, "{\"port\":8080,\"name\":\"api\",\"extra\":[1]}")
     var out := sys.Stdout()
     try Print(mut out, "{name} {port} ", (name: c.name, port: c.port))
     try c.FormatJson(mut out)

@@ -50,6 +50,7 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 ## std.json
 
 - `json.Codec(g: mut Gen, t: Type)` (execution): a generator; it runs at compile time inside `gen`, so no case can enter it at run time. Covered instead: the dogfoods that own std.json (notes, orderbook) must reference it with a `gen json.Codec` line and execute the generated code in their cases.
+- `json.DomCodec(g: mut Gen, t: Type)` (execution): a generator, as `json.Codec`. Covered instead: Dogfoods/notes must reference it with a `gen json.DomCodec` line and execute the generated `FromDom` in its create and update cases.
 
 ## std.regex
 

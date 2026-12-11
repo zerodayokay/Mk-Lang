@@ -1,10 +1,10 @@
 // Why: programs read JSON from files and the network; parsing it must be
 // exact, fast and bounded in depth.
 //
-// What: Parse, RFC 8259 text into a Value in the caller's arena, and the
-// scanners format.mk and wtf8.mk share: NextSpecial, Special16, Special and
-// ScanNumber, with the helpers wtf8.mk's parser shares (SkipWs, Word, Hex4,
-// PutUtf8).
+// What: ParseDom, RFC 8259 text into a DomValue tree in the caller's arena,
+// MaxDepth, and the scanners format.mk, wtf8.mk, number.mk and the Decoder
+// share: NextSpecial, Special16, Special, ScanNumber, EscapeLen, Unescape,
+// with the helpers wtf8.mk's parser shares (SkipWs, Word, Hex4, PutUtf8).
 //
 // How: recursive descent over the bytes of text, one pass, the
 // grammar of RFC 8259 sections 2 to 7 exactly (no comments, no trailing
@@ -29,8 +29,9 @@ import std.raw
 import std.simd
 import std.simd.kernel
 
-// MaxDepth is the deepest nesting Parse accepts.
-const MaxDepth = 512
+/// The deepest nesting of arrays and objects ParseDom accepts, and the
+/// default and the ceiling of DecodeOptions.max_depth.
+export const MaxDepth = 512
 
 // Cursor is where the parser is and how deep it is.
 struct Cursor {
@@ -38,7 +39,9 @@ struct Cursor {
     depth: int
 }
 
-/// Parses RFC 8259 text into a Value in a. The grammar is exact: no
+/// Parses RFC 8259 text into a DomValue tree in a. To read JSON into a
+/// type known at compile time, use gen json.Codec(T) and T.ParseJson, or a
+/// Decoder, which build no tree. The grammar is exact: no
 /// comments, no trailing commas, no leading zeros, no + sign, no bare
 /// control characters in a string. Fails with Syntax at the first byte that
 /// cannot continue the text, Depth past 512 levels of nesting, OutOfMemory
@@ -53,10 +56,10 @@ struct Cursor {
 /// (measured in a dev-built server on x86-64 Windows: 400 levels parse, a
 /// 512-deep body panics).
 /// Parse untrusted text in a release build, or bound its depth first.
-export Parse(a: &Arena, text: str into a): Error!Value from a, text {
+export ParseDom(a: &Arena, text: str into a): Error!DomValue from a, text {
     b := text.AsBytes()
     var p := Cursor(i: SkipWs(b, 0), depth: 0)
-    v := try ParseValue(a, text, mut p)
+    v := try ParseDomValue(a, text, mut p)
     i := SkipWs(b, p.i)
     if i != b.Len() {
         fail Syntax(offset: i)
@@ -64,9 +67,9 @@ export Parse(a: &Arena, text: str into a): Error!Value from a, text {
     return v
 }
 
-// ParseValue parses the value at p.i, which follows any whitespace, and
+// ParseDomValue parses the value at p.i, which follows any whitespace, and
 // leaves p.i just after it.
-ParseValue(a: &Arena, text: str into a, p: mut Cursor): Error!Value from a, text {
+ParseDomValue(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a, text {
     b := text.AsBytes()
     i := p.i
     if i >= b.Len() {
@@ -76,52 +79,52 @@ ParseValue(a: &Arena, text: str into a, p: mut Cursor): Error!Value from a, text
     if c == 0x22 {
         p.i = i + 1
         s := try ParseStr(a, text, p)
-        return Value.Text(s: s)
+        return DomValue.Text(s: s)
     }
     if c == 0x7B {
-        return try ParseObject(a, text, p)
+        return try ParseDomObject(a, text, p)
     }
     if c == 0x5B {
-        return try ParseArray(a, text, p)
+        return try ParseDomArray(a, text, p)
     }
     if c == 0x2D || (c -% 0x30) < 10 {
         e := try ScanNumber(b, i)
         p.i = e
-        return Value.Number(text: text[i..e])
+        return DomValue.Number(text: text[i..e])
     }
     if c == 0x74 {
         p.i = try Word(b, i, "true")
-        return Value.Bool(b: true)
+        return DomValue.Bool(b: true)
     }
     if c == 0x66 {
         p.i = try Word(b, i, "false")
-        return Value.Bool(b: false)
+        return DomValue.Bool(b: false)
     }
     if c == 0x6E {
         p.i = try Word(b, i, "null")
-        return Value.Null
+        return DomValue.Null
     }
     fail Syntax(offset: i)
 }
 
-// ParseArray: p.i is at '['.
-ParseArray(a: &Arena, text: str into a, p: mut Cursor): Error!Value from a, text {
+// ParseDomArray: p.i is at '['.
+ParseDomArray(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a, text {
     b := text.AsBytes()
     n := b.Len()
     if p.depth == MaxDepth {
         fail Depth(offset: p.i)
     }
     p.depth += 1
-    var items := List[Value].New(a)
+    var items := List[DomValue].New(a)
     var i := SkipWs(b, p.i + 1)
     if i < n && b[i] == 0x5D {
         p.i = i + 1
         p.depth -= 1
-        return Value.Array(items: items)
+        return DomValue.Array(items: items)
     }
     for {
         p.i = i
-        v := try ParseValue(a, text, p)
+        v := try ParseDomValue(a, text, p)
         try items.Push(v)
         i = SkipWs(b, p.i)
         if i >= n {
@@ -139,23 +142,23 @@ ParseArray(a: &Arena, text: str into a, p: mut Cursor): Error!Value from a, text
     }
     p.i = i + 1
     p.depth -= 1
-    return Value.Array(items: items)
+    return DomValue.Array(items: items)
 }
 
-// ParseObject: p.i is at '{'. Members keep their order and duplicates.
-ParseObject(a: &Arena, text: str into a, p: mut Cursor): Error!Value from a, text {
+// ParseDomObject: p.i is at '{'. Members keep their order and duplicates.
+ParseDomObject(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a, text {
     b := text.AsBytes()
     n := b.Len()
     if p.depth == MaxDepth {
         fail Depth(offset: p.i)
     }
     p.depth += 1
-    var members := List[Member].New(a)
+    var members := List[DomMember].New(a)
     var i := SkipWs(b, p.i + 1)
     if i < n && b[i] == 0x7D {
         p.i = i + 1
         p.depth -= 1
-        return Value.Object(members: members)
+        return DomValue.Object(members: members)
     }
     for {
         if i >= n {
@@ -174,8 +177,8 @@ ParseObject(a: &Arena, text: str into a, p: mut Cursor): Error!Value from a, tex
             fail Syntax(offset: i)
         }
         p.i = SkipWs(b, i + 1)
-        v := try ParseValue(a, text, p)
-        try members.Push(Member(key: key, value: v))
+        v := try ParseDomValue(a, text, p)
+        try members.Push(DomMember(key: key, value: v))
         i = SkipWs(b, p.i)
         if i >= n {
             fail Syntax(offset: n)
@@ -192,7 +195,7 @@ ParseObject(a: &Arena, text: str into a, p: mut Cursor): Error!Value from a, tex
     }
     p.i = i + 1
     p.depth -= 1
-    return Value.Object(members: members)
+    return DomValue.Object(members: members)
 }
 
 // ParseStr: p.i is just after the opening quote; on return it is just after
@@ -294,7 +297,7 @@ Special(w: u64): u64 {
 // is then one exact allocation of at most the raw length (every escape is
 // longer than what it decodes to), and the second pass decodes into it; its
 // own checks cannot fire after the first pass.
-Unescape(a: &Arena, text: str, start: int, first: int, p: mut Cursor): Error!str from a, text {
+Unescape(a: &Arena, text: str, start: int, first: int, p: mut Cursor): Error!str from a {
     b := text.AsBytes()
     n := b.Len()
     var end := first

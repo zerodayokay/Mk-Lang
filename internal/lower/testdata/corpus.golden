@@ -3299,49 +3299,6 @@ body m.UseMut generics=1 params=1 {
     return normal
 }
 == cookbook.md, ok block 10
-body m.Load generics=0 params=3 {
-  let _0: OutOfMemory|NotFound|Other|Depth|Mismatch|Syntax!Value // return
-  let _1: &Arena // param 1 a
-  let _2: Io // param 2 io
-  let _3: str // param 3 path
-  let _4: OutOfMemory|NotFound|Other // temp
-  let _5: str // temp
-  let _6: OutOfMemory|NotFound|Other|Depth|Mismatch|Syntax // temp
-  let _7: str // text
-  let _8: OutOfMemory|Depth|Mismatch|Syntax // temp
-  let _9: Value // temp
-  let _10: OutOfMemory|NotFound|Other|Depth|Mismatch|Syntax // temp
-  bb0:
-    _5 = call std.fs.ReadText(copy _1, copy _2, copy _3) -> bb2 err try _4 -> bb1
-  bb1:
-    _6 = WidenErrors[OutOfMemory|NotFound|Other|Depth|Mismatch|Syntax](copy _4)
-    _0 = err(move _6)
-    scope_end _6
-    scope_end _5
-    scope_end _4
-    return try
-  bb2:
-    _7 = copy _5
-    scope_end _6
-    scope_end _5
-    scope_end _4
-    _9 = call std.json.Parse(copy _1, copy _7) -> bb4 err try _8 -> bb3
-  bb3:
-    _10 = WidenErrors[OutOfMemory|NotFound|Other|Depth|Mismatch|Syntax](copy _8)
-    _0 = err(move _10)
-    scope_end _10
-    scope_end _9
-    scope_end _8
-    scope_end _7
-    return try
-  bb4:
-    _0 = ok(copy _9)
-    scope_end _10
-    scope_end _9
-    scope_end _8
-    scope_end _7
-    return normal
-}
 body m.Use generics=1 params=1 {
   let _0: void // return
   let _1: &$0 // param 1 x

@@ -42,6 +42,7 @@ struct NewNote {
 }
 
 gen json.Codec(NewNote)
+gen json.DomCodec(NewNote)
 
 GetNote(c: &Ctx, a: &Arena, io: Io, req: &http.Request, res: mut http.Response): http.Error!void {
     id := req.ParamInt("id") else {
@@ -68,15 +69,15 @@ PostNote(c: &Ctx, a: &Arena, io: Io, req: &http.Request, res: mut http.Response)
     text := str.From(req.body) else {
         fail http.Status(code: 400)
     }
-    // json.Parse stores text into its arena, and the handler's
-    // type lets no loan of req into a: parse in a scratch arena; FromJson
+    // json.ParseDom stores text into its arena, and the handler's
+    // type lets no loan of req into a: parse in a scratch arena; FromDom
     // copies what it keeps into a.
     var scratch := try a.Sub()
     defer scratch.Free()
-    v := json.Parse(&scratch, text) else {
+    v := json.ParseDom(&scratch, text) else {
         fail http.Status(code: 400)
     }
-    n := NewNote.FromJson(a, &v) else {
+    n := NewNote.FromDom(a, &v) else {
         fail http.Status(code: 400)
     }
     tb := n.title.AsBytes()

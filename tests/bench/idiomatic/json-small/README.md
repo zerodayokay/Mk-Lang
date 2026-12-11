@@ -20,7 +20,7 @@ for r in 0 .. rounds-1:
 
 | Column | Parse | Serialise | Memory per document |
 |---|---|---|---|
-| mk | `json.Parse` | `Value.Format` into a `Text` through its `Writer` | a sub-arena per round, `Reset` after each document |
+| mk | `json.ParseDom` | `Value.Format` into a `Text` through its `Writer` | a sub-arena per round, `Reset` after each document |
 | zig-fast, zig-safe | `std.json.parseFromSliceLeaky(std.json.Value)` | `std.json.Stringify.valueAlloc` | an `ArenaAllocator` over `page_allocator`, `reset(.retain_capacity)` after each document |
 | go | `json.Decoder` with `UseNumber` into `any` | `json.Marshal` | garbage collected |
 | c | none: no std JSON | | |

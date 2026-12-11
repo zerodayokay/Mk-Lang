@@ -208,7 +208,7 @@ EmitUser(w: mut Writer, u: &User): WriteError!void {
 }
 ```
 
-A generated function that is not a method of an interface, such as `User.FromJson`, is called at concrete sites only.
+A generated function that is not a method of an interface, such as `User.ParseJson`, is called at concrete sites only.
 
 ## 6. Tests beside code
 

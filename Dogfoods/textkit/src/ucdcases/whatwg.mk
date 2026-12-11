@@ -32,7 +32,7 @@ Whatwg(a: &Arena into a, io: Io, dir: str, cases: str): fs.Error|json.Error|BadI
             _ { fail e }
         }
     }
-    root := try json.Parse(a, try fs.ReadText(a, io, try a.Fmt("{dir}/encodings.json", (dir))))
+    root := try json.ParseDom(a, try fs.ReadText(a, io, try a.Fmt("{dir}/encodings.json", (dir))))
     var labels := Text.New(a)
     var out := Text.New(a)
     var err := Text.New(a)
@@ -156,7 +156,7 @@ Hex(s: str): ?u32 {
 }
 
 /// The items of the array `v`. Fails with `Mismatch` when `v` is no array.
-Items(v: &json.Value): json.Error![]json.Value from v {
+Items(v: &json.DomValue): json.Error![]json.DomValue from v {
     return match v {
         .Array(items) { items[..] }
         _ { fail json.Mismatch(offset: 0) }
@@ -164,12 +164,12 @@ Items(v: &json.Value): json.Error![]json.Value from v {
 }
 
 /// The member `key` of the object `v`. Fails with `Mismatch` when it has none.
-Field(v: &json.Value, key: str): json.Error!&json.Value from v {
+Field(v: &json.DomValue, key: str): json.Error!&json.DomValue from v {
     return v.Get(key) else { fail json.Mismatch(offset: 0) }
 }
 
 /// The string member `key` of the object `v`.
-TextOf(v: &json.Value, key: str): json.Error!str from v {
+TextOf(v: &json.DomValue, key: str): json.Error!str from v {
     return (try Field(v, key)).Str() else { fail json.Mismatch(offset: 0) }
 }
 

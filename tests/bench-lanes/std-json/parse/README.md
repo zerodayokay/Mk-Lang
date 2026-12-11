@@ -6,7 +6,7 @@ Checksum: the sum over reps of the tree's walk, where a value counts 1, a string
 
 | Column | Parser | Tree | Memory |
 |---|---|---|---|
-| mk | `std.json.Parse` | `json.Value`, strings are views unless escaped, numbers as text | one `Arena`, `Reset` after each parse |
+| mk | `std.json.ParseDom` | `json.DomValue`, strings are views unless escaped, numbers as text | one `Arena`, `Reset` after each parse |
 | go | `encoding/json` `Decoder` with `UseNumber` | `any` (maps, slices, `json.Number`) | the garbage collector |
 | zig | `std.json.parseFromSliceLeaky(std.json.Value, ..., .{ .parse_numbers = false })` | `std.json.Value`, numbers as text (`.number_string`), as in Mk and Go (no conversion of every number to `i64`/`f64`) | one `ArenaAllocator`, `reset(.retain_capacity)` after each parse |
 | c, rust | no std JSON | | |

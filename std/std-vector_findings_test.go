@@ -1,7 +1,7 @@
 // Why: three bugs found in the vector scans must stay fixed: an overflow at
 // a huge read limit, JSON unescaping after long plain runs, a weak prefilter.
 // What: ReadHead's clamp at a limit near the int maximum (ReadRequest and
-// Fetch), json.Parse's long-run strings, and FindPre's rarest-byte pair.
+// Fetch), json.ParseDom's long-run strings, and FindPre's rarest-byte pair.
 // How: Mk fixtures in a std copy, checked against Go's encoding/json and
 // core.FindFrom, at dev and release.
 
@@ -155,7 +155,7 @@ func TestSTDVECTOR_FetchLimitIntMax(t *testing.T) {
 }
 
 // svJsonEscMain parses each framed document of stdin (a 4-byte
-// little-endian length, then the bytes) with json.Parse and prints the
+// little-endian length, then the bytes) with json.ParseDom and prints the
 // decoded string in hex, or the error's offset.
 const svJsonEscMain = `import std.json
 
@@ -174,7 +174,7 @@ export Main(sys: &System): OutOfMemory|ParseError|ReadError|WriteError|Utf8Error
         n := Cast[int](buf[i]) | (Cast[int](buf[i + 1]) << 8) | (Cast[int](buf[i + 2]) << 16) | (Cast[int](buf[i + 3]) << 24)
         doc := try str.From(buf[i + 4..i + 4 + n])
         i += 4 + n
-        match json.Parse(&a, doc) {
+        match json.ParseDom(&a, doc) {
             ok(v) {
                 if s := v.Str() {
                     b := s.AsBytes()
@@ -280,7 +280,7 @@ func svJsonEscCases() []svJsonEscCase {
 	return cs
 }
 
-// TestSTDVECTOR_JsonUnescapeLongRuns: json.Parse decodes
+// TestSTDVECTOR_JsonUnescapeLongRuns: json.ParseDom decodes
 // strings whose first escape comes early and whose plain runs after it are
 // long (Unescape's first pass steps by NextSpecial, its copy by
 // simd.IndexByte) exactly as Go's encoding/json does, and reports the first

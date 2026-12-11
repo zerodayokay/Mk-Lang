@@ -175,7 +175,7 @@ func TestProvenClauseCallerError(t *testing.T) {
 		{"map keys into sys.arena", keysSysArena, "m: &TextMap[int] into arena", "E0505"},
 		{"json strings into sys.arena", `import std.json
 
-Strs(a: &Arena, v: &json.Value): OutOfMemory!List[str] from a, v {
+Strs(a: &Arena, v: &json.DomValue): OutOfMemory!List[str] from a, v {
     var out := List[str].New(a)
     match v {
         .Array(items) {
@@ -190,11 +190,11 @@ Strs(a: &Arena, v: &json.Value): OutOfMemory!List[str] from a, v {
 }
 
 export Main(sys: &System): json.Error|WriteError!void {
-    v := try json.Parse(sys.arena, "[\"a\", \"b\"]")
+    v := try json.ParseDom(sys.arena, "[\"a\", \"b\"]")
     xs := try Strs(sys.arena, &v)
     try sys.Print("{n}\n", (n: xs.Len()))
 }
-`, "v: &Value into a", "E0505"},
+`, "v: &DomValue into a", "E0505"},
 		{"ctx carrying the allocator", `struct Shared2 {
     m: Mutex[TextMap[HeapText]]
 }

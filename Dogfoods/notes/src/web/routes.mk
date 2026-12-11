@@ -111,7 +111,7 @@ CreateNote(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Respons
     var scratch := try a.Sub()
     defer scratch.Free()
     v := try ParseBody(c, a, &scratch, io, req, res) else { return }
-    n := notes.NoteIn.FromJson(a, &v) else {
+    n := notes.NoteIn.FromDom(a, &v) else {
         try Problem(c, a, io, req, res, 422, "a note needs a string title and body, and tags as strings", none)
         return
     }
@@ -145,7 +145,7 @@ PutNote(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response):
     var scratch := try a.Sub()
     defer scratch.Free()
     v := try ParseBody(c, a, &scratch, io, req, res) else { return }
-    n := notes.NoteIn.FromJson(a, &v) else {
+    n := notes.NoteIn.FromDom(a, &v) else {
         try Problem(c, a, io, req, res, 422, "a note needs a string title and body, and tags as strings", none)
         return
     }

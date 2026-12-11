@@ -1,5 +1,5 @@
 // verdict: reject E0503
-// note: through std.json: the text lives in the tree's own arena, so json.Parse's `text into a` stores
+// note: through std.json: the text lives in the tree's own arena, so json.ParseDom's `text into a` stores
 // ja's loan into ja, which the self filter drops. B keeps the loan of ja it steps through, so a string
 // read out of the tree borrows ja: E0503 at ja.Free. If accepted, a run prints result 47. Mutant M-D791-keep accepts it
 // The `into` parsers in the one configuration the
@@ -18,7 +18,7 @@ Run(sys: &System): int {
         ja.Free()
         return -2
     }
-    v := json.Parse(&ja, text) else {
+    v := json.ParseDom(&ja, text) else {
         ja.Free()
         return -3
     }

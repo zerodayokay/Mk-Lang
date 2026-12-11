@@ -1,6 +1,6 @@
 // json-codec, Mk: decode a 1 MB document (tools/bench gen kind json) into
-// structs, reps times: std.json.Parse into a Value, then the FromJson that
-// gen json.Codec emits for each record, pushed into a List, all in one arena
+// structs, reps times: std.json.ParseDom into a DomValue, then the FromDom
+// that gen json.DomCodec emits for each record, pushed into a List, all in one arena
 // that is Reset after each rep; then a sum over the records (README.md).
 // Usage: json-codec <file> <reps>. Prints the checksum.
 //
@@ -50,6 +50,10 @@ gen json.Codec(R3)
 gen json.Codec(R2)
 gen json.Codec(R1)
 gen json.Codec(R0)
+gen json.DomCodec(R3)
+gen json.DomCodec(R2)
+gen json.DomCodec(R1)
+gen json.DomCodec(R0)
 
 // RecSum is one record's share of the checksum: 1, its id, its name's
 // length, its score truncated, its tags' count and lengths, 1 if ok.
@@ -105,13 +109,13 @@ Sum0(r: &R0): i64 {
 
 // Rep parses text, decodes every record into a List of R0, and sums them.
 Rep(a: &Arena, text: str into a): json.Error!i64 {
-    v := try json.Parse(a, text)
+    v := try json.ParseDom(a, text)
     var l := List[R0].New(a)
     match &v {
         .Array(items) {
             xs := items.Items()
             for k in 0..xs.Len() {
-                r := try R0.FromJson(a, &xs[k])
+                r := try R0.FromDom(a, &xs[k])
                 try l.Push(r)
             }
         }

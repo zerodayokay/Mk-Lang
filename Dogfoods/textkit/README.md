@@ -189,11 +189,11 @@ Encoding.DecodeStrict(self, a: &Arena, bytes: []u8): encoding.BadInput|OutOfMemo
 Encoding.Encode(self, a: &Arena, s: str): encoding.BadInput|encoding.Unsupported|OutOfMemory![]u8 from a
 Encoding.Decoder(self): Decoder
 Decoder.Push(mut self, a: &Arena, chunk: []u8, last: bool): OutOfMemory!str from a
-// std.json, for the case generator. Value and Error below are json.Value and json.Error
+// std.json, for the case generator. DomValue and Error below are json.DomValue and json.Error
 error Mismatch(offset: int)
-type Error = Syntax | Mismatch | Depth | OutOfMemory
-json.Parse(a: &Arena, text: str into a): json.Error!Value from a, text
-Value.Get(&self, key: str): ?&Value
-Value.Str(&self): ?str
-enum Value {
+type Error = Syntax | Mismatch | Depth | DuplicateKey | TooManyKeys | UnknownKey | OutOfMemory
+json.ParseDom(a: &Arena, text: str into a): json.Error!DomValue from a, text
+DomValue.Get(&self, key: str): ?&DomValue
+DomValue.Str(&self): ?str
+enum DomValue {
 ```

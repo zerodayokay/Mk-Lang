@@ -59,15 +59,8 @@ PostNote(c: &sqlite.Db, a: &Arena, io: Io, req: &http.Request, res: mut http.Res
     text := str.From(req.body) else {
         fail http.Status(code: 400)
     }
-    // json.Parse stores text into its arena, and the handler's
-    // type lets no loan of req into a: parse in a scratch arena; FromJson
-    // copies what it keeps into a.
-    var scratch := try a.Sub()
-    defer scratch.Free()
-    v := json.Parse(&scratch, text) else {
-        fail http.Status(code: 400)
-    }
-    n := NewNote.FromJson(a, &v) else {
+    // ParseJson copies what it keeps into a, so n holds no loan of req.
+    n := NewNote.ParseJson(a, text) else {
         fail http.Status(code: 400)
     }
     if n.title.AsBytes().Len() > TitleMax || n.body.AsBytes().Len() > BodyMax {

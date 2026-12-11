@@ -163,7 +163,7 @@ Record.Line(&self): i64
 csv.WriteRecord(w: mut Writer, values: []str, o: &Options): WriteError!void
 csv.Codec(g: mut Gen, t: Type)
 struct Options {
-// std.json. Value, Member and Error below are json.Value, json.Member and json.Error
+// std.json. DomValue, DomMember, Decoder, DecodeOptions and Error below are json.DomValue, json.DomMember, json.Decoder, json.DecodeOptions and json.Error
 json.Codec(g: mut Gen, t: Type)
 interface Json {
 ```

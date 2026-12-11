@@ -4,17 +4,17 @@
 //
 // What: tests for LogFormat.Json, Field (Str, Int, Bool, Float), Logger.NewJson,
 // Logger.NewJsonTimed, Logger.WithFormat, Logger.Json, Sink.WithFormat,
-// Sink.WithClock and Sink.Json, validated end-to-end with std.json.Parse.
+// Sink.WithClock and Sink.Json, validated end-to-end with std.json.ParseDom.
 //
 // How: each block captures formatted lines into a Text or a simulated file,
-// parses every line with std.json.Parse, and checks decoded values and bounds.
+// parses every line with std.json.ParseDom, and checks decoded values and bounds.
 
 import std.fs
 import std.json
 import std.sim
 import std.time
 
-JsonBool(v: &json.Value, key: str): bool {
+JsonBool(v: &json.DomValue, key: str): bool {
     g := v.Get(key) else {
         return false
     }
@@ -24,7 +24,7 @@ JsonBool(v: &json.Value, key: str): bool {
     }
 }
 
-JsonIsNull(v: &json.Value, key: str): bool {
+JsonIsNull(v: &json.DomValue, key: str): bool {
     g := v.Get(key) else {
         return false
     }
@@ -61,7 +61,7 @@ test "Logger.Json writes valid RFC 8259 JSON with all Field kinds and respects l
     text := t.Done()
     var count := 0
     for line in text.Lines() {
-        v := try json.Parse(sys.arena, line)
+        v := try json.ParseDom(sys.arena, line)
         if count == 0 {
             lvl := v.Get("level").Must().Str().Must()
             Assert(lvl == "WARN")
@@ -119,7 +119,7 @@ test "JSON escaping prevents injection on quotes, backslashes, newlines and all 
         for b in line.AsBytes() {
             Assert(b >= 0x20)
         }
-        v := try json.Parse(sys.arena, line)
+        v := try json.ParseDom(sys.arena, line)
         // The smuggled "admin" key must NOT exist as a top-level object member.
         Assert(v.Get("admin").IsNone())
         if lines == 0 {
@@ -154,7 +154,7 @@ test "Logger.NewJsonTimed and WithFormat route timestamps deterministically thro
     var ts0 := 0.0
     var ts1 := 0.0
     for line in text.Lines() {
-        v := try json.Parse(sys.arena, line)
+        v := try json.ParseDom(sys.arena, line)
         ts := v.Get("ts").Must().Float().Must()
         if i == 0 {
             ts0 = ts
@@ -194,7 +194,7 @@ test "Logger JSON handles messages well past 4 KiB without truncation or panics"
     text := t.Done()
     var lines := 0
     for line in text.Lines() {
-        v := try json.Parse(sys.arena, line)
+        v := try json.ParseDom(sys.arena, line)
         Assert(v.Get("msg").Must().Str().Must() == msg)
         if lines == 0 {
             Assert(v.Get("payload").Must().Str().Must() == msg)
@@ -242,7 +242,7 @@ test "Sink.Json and Format.Json emit atomic RFC 8259 JSON and safely truncate > 
     for line in text.Lines() {
         // Every Sink record (+ newline) stays within RecordMax (4,096 bytes).
         Assert(line.Len() + 1 <= RecordMax)
-        v := try json.Parse(sys.arena, line)
+        v := try json.ParseDom(sys.arena, line)
         Assert(v.Get("ts").Must().Float().Must() >= 0.25)
         if idx == 0 {
             Assert(v.Get("level").Must().Str().Must() == "INFO")
@@ -298,7 +298,7 @@ test "Sink.Json emits valid RFC 8259 JSON at every length across the 4 KiB bound
     var parsed := 0
     for line in text.Lines() {
         Assert(line.Len() + 1 <= RecordMax)
-        v := try json.Parse(sys.arena, line)
+        v := try json.ParseDom(sys.arena, line)
         Assert(v.Get("level").Must().Str().Must() == "INFO")
         Assert(v.Get("msg").Must().Str().IsSome())
         parsed += 1

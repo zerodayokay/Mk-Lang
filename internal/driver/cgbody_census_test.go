@@ -33,7 +33,7 @@ import std.url
 
 /// Parses JSON and a URL and combines their digest bytes.
 export Main(sys: &System): json.Error|url.Error!int {
-    value := try json.Parse(sys.arena, "\"some text\"")
+    value := try json.ParseDom(sys.arena, "\"some text\"")
     text := value.Str() else { return 0 }
     u := try url.Parse(sys.arena, "https://example.test/path?query=value", none)
     json_digest := hash.Sha256(text.AsBytes())

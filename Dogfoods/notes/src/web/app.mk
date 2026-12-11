@@ -115,12 +115,12 @@ export AcceptsGzip(req: &http.Request): bool {
 /// byte offset for text that is not UTF-8 or not JSON, and none returned
 /// after it is sent. The value holds views of the body, so it lives in an
 /// arena of the handler's own, and the handler copies what it keeps into `a`.
-export ParseBody(c: &App, a: &Arena, scratch: &Arena, io: Io, req: &http.Request, res: mut http.Response): http.Error!?json.Value from scratch, req *req into scratch {
+export ParseBody(c: &App, a: &Arena, scratch: &Arena, io: Io, req: &http.Request, res: mut http.Response): http.Error!?json.DomValue from scratch, req *req into scratch {
     text := str.From(req.body) else {
         try Problem(c, a, io, req, res, 400, "the body is not UTF-8", none)
         return none
     }
-    v := json.Parse(scratch, text) else e {
+    v := json.ParseDom(scratch, text) else e {
         match e {
             json.Syntax(offset) {
                 try Problem(c, a, io, req, res, 400, "the body is not JSON", some(offset))

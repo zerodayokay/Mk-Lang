@@ -127,27 +127,27 @@ func TestE0604ReceiverClause(t *testing.T) {
 }
 
 // TestE0604NamesArena: strings read from the items of a
-// `match` on a `&json.Value` and pushed into a local list in `a` are E0604
+// `match` on a `&json.DomValue` and pushed into a local list in `a` are E0604
 // naming the list's arena. Because a `str` is shallow, E0604 offers
-// `v: &Value into a`, a store into the list's arena, and it clears the
+// `v: &DomValue into a`, a store into the list's arena, and it clears the
 // body. A caller whose arenas are local and die in order checks; one
 // passing `sys.arena` with a tree parsed into `sys.arena` is E0505 through
 // `*sys`.
 func TestE0604NamesArena(t *testing.T) {
 	t.Parallel()
-	const strs = "import std.json\n\nStrs(a: &Arena, v: &json.Value%s): OutOfMemory!List[str] from a, v {\n    var out := List[str].New(a)\n    match v {\n        .Array(items) {\n            for item in &items {\n                s := item.Str() else { continue }\n                try out.Push(s)\n            }\n        }\n        .Null | .Bool | .Number | .Text | .Object { }\n    }\n    return out\n}\n\n"
+	const strs = "import std.json\n\nStrs(a: &Arena, v: &json.DomValue%s): OutOfMemory!List[str] from a, v {\n    var out := List[str].New(a)\n    match v {\n        .Array(items) {\n            for item in &items {\n                s := item.Str() else { continue }\n                try out.Push(s)\n            }\n        }\n        .Null | .Bool | .Number | .Text | .Object { }\n    }\n    return out\n}\n\n"
 	r := checkText(t, fmt.Sprintf(strs, ""))
 	if len(r.Report.Diags) != 1 {
 		t.Fatalf("want one E0604:\n%s", diagLines(r))
 	}
-	if d := r.Report.Diags[0].Diag; d.Code.String() != "E0604" || !strings.HasSuffix(d.Message, "(`out` holds a loan of `a`, so the store reaches it); write `v: &Value into a`") || len(d.Fixes) != 1 {
+	if d := r.Report.Diags[0].Diag; d.Code.String() != "E0604" || !strings.HasSuffix(d.Message, "(`out` holds a loan of `a`, so the store reaches it); write `v: &DomValue into a`") || len(d.Fixes) != 1 {
 		t.Errorf("got %v %q fixes %+v", d.Code, d.Message, d.Fixes)
 	}
-	const local = "export Main(sys: &System): json.Error|WriteError!void {\n    var pa := try Arena.New(sys.heap)\n    defer pa.Free()\n    v := try json.Parse(&pa, \"[\\\"a\\\", \\\"b\\\"]\")\n    var la := try Arena.New(sys.heap)\n    defer la.Free()\n    xs := try Strs(&la, &v)\n    try sys.Print(\"{n}\\n\", (n: xs.Len()))\n}\n"
+	const local = "export Main(sys: &System): json.Error|WriteError!void {\n    var pa := try Arena.New(sys.heap)\n    defer pa.Free()\n    v := try json.ParseDom(&pa, \"[\\\"a\\\", \\\"b\\\"]\")\n    var la := try Arena.New(sys.heap)\n    defer la.Free()\n    xs := try Strs(&la, &v)\n    try sys.Print(\"{n}\\n\", (n: xs.Len()))\n}\n"
 	if ok := checkText(t, fmt.Sprintf(strs, " into a")+local); len(ok.Report.Diags) != 0 {
 		t.Errorf("the clause E0604 names, local arenas: want clean:\n%s", diagLines(ok))
 	}
-	const sysArena = "export Main(sys: &System): json.Error|WriteError!void {\n    v := try json.Parse(sys.arena, \"[\\\"a\\\", \\\"b\\\"]\")\n    xs := try Strs(sys.arena, &v)\n    try sys.Print(\"{n}\\n\", (n: xs.Len()))\n}\n"
+	const sysArena = "export Main(sys: &System): json.Error|WriteError!void {\n    v := try json.ParseDom(sys.arena, \"[\\\"a\\\", \\\"b\\\"]\")\n    xs := try Strs(sys.arena, &v)\n    try sys.Print(\"{n}\\n\", (n: xs.Len()))\n}\n"
 	if e := checkText(t, fmt.Sprintf(strs, " into a")+sysArena); !slices.Equal(codes(e), []string{"E0505"}) {
 		t.Errorf("the clause with `sys.arena`: codes %q, want [E0505]:\n%s", codes(e), diagLines(e))
 	}

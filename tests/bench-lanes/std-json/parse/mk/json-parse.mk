@@ -1,4 +1,4 @@
-// json-parse, Mk: std.json.Parse of a 1 MB document (tools/bench gen kind
+// json-parse, Mk: std.json.ParseDom of a 1 MB document (tools/bench gen kind
 // json), reps times into one arena that is Reset after each parse, and a
 // walk of each tree. Usage: json-parse <file> <reps>. Prints the checksum:
 // the sum over reps of the tree's value count plus the decoded bytes of its
@@ -7,7 +7,7 @@
 import std.fs
 import std.json
 
-Walk(v: &json.Value): u64 {
+Walk(v: &json.DomValue): u64 {
     var n: u64 = 1
     match v {
         .Text(s) {
@@ -43,7 +43,7 @@ export Main(sys: &System): fs.Error|OutOfMemory|ParseError|WriteError|Utf8Error|
             a.Free()
             fail Utf8Error
         }
-        match json.Parse(&a, text) {
+        match json.ParseDom(&a, text) {
             ok(v) {
                 total = total +% Walk(&v)
             }

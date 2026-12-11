@@ -85,8 +85,8 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
 	}, "2 14\n")
 }
 
-// gen json.Codec of a struct holding a List of a codec
-// record with a str field (FromJson copies each
+// gen json.DomCodec of a struct holding a List of a codec
+// record with a str field (FromDom copies each
 // str into a and is from a).
 func TestCodecListOfStrRecords(t *testing.T) {
 	dfWant(t, map[string]string{"main.mk": `import std.json
@@ -101,10 +101,12 @@ struct Both {
 
 gen json.Codec(Item)
 gen json.Codec(Both)
+gen json.DomCodec(Item)
+gen json.DomCodec(Both)
 
 export Main(sys: &System): json.Error|WriteError!void {
-    v := try json.Parse(sys.arena, "{\"items\": [{\"name\": \"a\"}, {\"name\": \"bc\"}]}")
-    b := try Both.FromJson(sys.arena, &v)
+    v := try json.ParseDom(sys.arena, "{\"items\": [{\"name\": \"a\"}, {\"name\": \"bc\"}]}")
+    b := try Both.FromDom(sys.arena, &v)
     var out := sys.Stdout()
     try b.FormatJson(mut out)
     try sys.Print("\n")
@@ -112,7 +114,7 @@ export Main(sys: &System): json.Error|WriteError!void {
 `}, "{\"items\":[{\"name\":\"a\"},{\"name\":\"bc\"}]}\n")
 }
 
-// gen json.Codec of a struct with a []T field of a codec type.
+// gen json.DomCodec of a struct with a []T field of a codec type.
 func TestCodecSliceOfCodecRecords(t *testing.T) {
 	dfWant(t, map[string]string{"main.mk": `import std.json
 
@@ -121,6 +123,7 @@ struct Item {
 }
 
 gen json.Codec(Item)
+gen json.DomCodec(Item)
 
 struct Page {
     export items: []Item
@@ -128,10 +131,11 @@ struct Page {
 }
 
 gen json.Codec(Page)
+gen json.DomCodec(Page)
 
 export Main(sys: &System): json.Error|WriteError!void {
-    v := try json.Parse(sys.arena, "{\"items\": [{\"name\": \"a\"}], \"total\": 1}")
-    p := try Page.FromJson(sys.arena, &v)
+    v := try json.ParseDom(sys.arena, "{\"items\": [{\"name\": \"a\"}], \"total\": 1}")
+    p := try Page.FromDom(sys.arena, &v)
     try sys.Print("{n} {name}\n", (n: p.total, name: p.items[0].name))
 }
 `}, "1 a\n")

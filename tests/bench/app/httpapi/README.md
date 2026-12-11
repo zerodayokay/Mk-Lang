@@ -77,7 +77,7 @@ The id of a created item is the one value the model cannot predict: the generato
 
 | Column | Kind | Server | Model |
 |---|---|---|---|
-| mk | std | `mk/httpapi.mk`: `std.http.Serve` and `Dispatch` with a `const` route table, one arena per request; `json.Parse`, then `FromJson` of a `gen json.Codec` type; `FormatJson`; `compress.Gzip`; a `HeapMap[i64, Stored]` of `HeapText` behind `sync.RwLock`. A list copies the matches' text into a sub-arena, since the stored text is the lock's | tasks, `MK_CARRIERS=8` |
+| mk | std | `mk/httpapi.mk`: `std.http.Serve` and `Dispatch` with a `const` route table, one arena per request; `json.ParseDom`, then `FromDom` of a `gen json.DomCodec` type; `FormatJson`; `compress.Gzip`; a `HeapMap[i64, Stored]` of `HeapText` behind `sync.RwLock`. A list copies the matches' text into a sub-arena, since the stored text is the lock's | tasks, `MK_CARRIERS=8` |
 | go | std | `testdata/httpapi.go`: `net/http` with a `ServeMux` of Go 1.22 method and wildcard patterns, `json.Valid`, then `json.Unmarshal` into a struct of pointers (so a missing member is told from a zero one); `json.Marshal`; `compress/gzip`, its writers reused through a `sync.Pool`; a map behind `sync.RWMutex` | goroutines, GOMAXPROCS 8 |
 | zig-fast, zig-safe | std | `httpapi.zig`: `std.http.Server` over `std.Io.net` with `Io.Group.concurrent` as the http row, an `ArenaAllocator` reset per request, `std.json` into a `Value` and then into the item (unknown members ignored), `std.json.Stringify`, `std.compress.flate.Compress` with the gzip container, an `AutoHashMapUnmanaged` behind `std.Io.RwLock` | OS threads |
 | c | | none: no std HTTP (C's std has no sockets) | |

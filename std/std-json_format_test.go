@@ -23,7 +23,7 @@ export Main(sys: &System): json.Error|Utf8Error|ReadError|WriteError!void {
     buf := try sys.arena.Slice[u8](1 << 24)
     n := try inp.ReadAll(buf)
     text := try str.From(buf[0..n])
-    v := try json.Parse(sys.arena, text)
+    v := try json.ParseDom(sys.arena, text)
     var t := Text.New(sys.arena)
     var w := t.Writer()
     try v.Format(mut w)

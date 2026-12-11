@@ -43,7 +43,7 @@ export Main(sys: &System): json.Error|Utf8Error|ReadError|WriteError|ParseError!
         i = j + 1 + len
         match str.From(rec) {
             ok(text) {
-                match json.Parse(sys.arena, text) {
+                match json.ParseDom(sys.arena, text) {
                     ok(v) {
                         try out.Str("ok ")
                         try v.Format(mut out)
@@ -68,7 +68,7 @@ export Main(sys: &System): json.Error|Utf8Error|ReadError|WriteError|ParseError!
     }
 }
 
-Acc(out: mut Writer, v: &json.Value): WriteError!void {
+Acc(out: mut Writer, v: &json.DomValue): WriteError!void {
     match v {
         .Array(items) {
             try out.Str("acc")

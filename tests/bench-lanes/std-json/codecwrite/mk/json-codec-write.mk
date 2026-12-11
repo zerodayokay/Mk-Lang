@@ -1,6 +1,6 @@
 // json-codec-write, Mk: decode a 1 MB document (tools/bench gen kind json)
-// into a List of R0 once (std.json.Parse, then the FromJson that gen
-// json.Codec emits per record), then write the records back as one compact
+// into a List of R0 once (std.json.ParseDom, then the FromDom that gen
+// json.DomCodec emits per record), then write the records back as one compact
 // JSON array, reps times, into one Text through its Writer, cleared before
 // each: "[", the FormatJson that gen json.Codec emits per record with ","
 // between, "]". Usage: json-codec-write <file> <reps>. Prints the checksum:
@@ -53,6 +53,10 @@ gen json.Codec(R3)
 gen json.Codec(R2)
 gen json.Codec(R1)
 gen json.Codec(R0)
+gen json.DomCodec(R3)
+gen json.DomCodec(R2)
+gen json.DomCodec(R1)
+gen json.DomCodec(R0)
 
 // Structural counts the bytes of s that are { } [ ] : , or ".
 Structural(s: str): u64 {
@@ -70,13 +74,13 @@ Structural(s: str): u64 {
 export Main(sys: &System): fs.Error|OutOfMemory|ParseError|WriteError|json.Error!void {
     text := try fs.ReadText(sys.arena, sys.io, sys.args[1])
     reps := Cast[int](try sys.args[2].ParseInt())
-    v := try json.Parse(sys.arena, text)
+    v := try json.ParseDom(sys.arena, text)
     var l := List[R0].New(sys.arena)
     match &v {
         .Array(items) {
             xs := items.Items()
             for k in 0..xs.Len() {
-                r := try R0.FromJson(sys.arena, &xs[k])
+                r := try R0.FromDom(sys.arena, &xs[k])
                 try l.Push(r)
             }
         }

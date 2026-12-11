@@ -305,7 +305,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.hash`](hash.md) | XXH3, XXH64, CRC32, SipHash, SHA-1, SHA-2, BLAKE3, with streaming states |
 | [`std.http`](http.md) | An HTTP/1.1 server and client, request routing |
 | [`std.image`](image.md) | PNG encoding and decoding, and image comparison with a tolerance. Provisional |
-| [`std.json`](json.md) | Parsing into a `Value`, and `gen json.Codec(T)` for typed reading and writing |
+| [`std.json`](json.md) | `gen json.Codec(T)` for typed reading and writing with no tree, and parsing into a `DomValue` |
 | [`std.libc`](libc.md) | C functions, written in Mk, that a package's own C sources link against. No Mk names |
 | [`std.linux`](linux.md) | The raw system call, on `x86_64-linux` and `aarch64-linux` only. Unsafe only |
 | [`std.log`](log.md) | A leveled logger, passed as a value |

@@ -1,7 +1,7 @@
-// Why: a parsed or built Value must be written back as JSON, and Print
+// Why: a parsed or built DomValue must be written back as JSON, and Print
 // should show one as {v}.
 //
-// What: the impl of Format for Value (as Path's and net.Addr's are): compact
+// What: the impl of Format for DomValue (as Path's and net.Addr's are): compact
 // JSON (RFC 8259), no whitespace, members in their order; ValidNumber, and
 // the Out buffer.
 //
@@ -15,8 +15,8 @@
 // written as it is; a Number made by hand whose text is not a JSON number ("",
 // "nan", "01") fails with WriteError and nothing of it is written, as a Text's
 // writer refuses bytes that are not UTF-8, and as Go's json.Marshal refuses
-// such a json.Number. The check is what keeps the output JSON: Value's variants
-// are public, so a Number is not only Parse's.
+// such a json.Number. The check is what keeps the output JSON: DomValue's variants
+// are public, so a Number is not only ParseDom's.
 
 // Out is the output buffer of one Format call on an array or an object.
 // Small pieces ("," ":" quotes, short strings) are copied into it, and it
@@ -28,7 +28,7 @@ struct Out {
     n: int
 }
 
-impl Format for Value {
+impl Format for DomValue {
     Format(&self, w: mut Writer): WriteError!void {
         match self {
             .Null {
@@ -58,8 +58,8 @@ impl Format for Value {
 }
 
 // Emit writes v into o, recursively; nesting is as deep as v's, which
-// Parse bounds at 512 levels (a Value built by hand is not bounded).
-Emit(v: &Value, o: mut Out, w: mut Writer): WriteError!void {
+// ParseDom bounds at 512 levels (a DomValue built by hand is not bounded).
+Emit(v: &DomValue, o: mut Out, w: mut Writer): WriteError!void {
     match v {
         .Null {
             try Put(o, w, "null")
@@ -200,10 +200,11 @@ PutEscape(o: mut Out, w: mut Writer, c: u8): WriteError!void {
     }
 }
 
-// WriteStr writes s as a JSON string, quotes included, straight to w: the
-// path of a Text value formatted alone (the codec's str fields), which
-// needs no buffer.
-WriteStr(w: mut Writer, s: str): WriteError!void {
+/// WriteStr writes s as a JSON string, quotes included, straight to w: '"'
+/// and '\' with a backslash, the control characters below 0x20 as \b \f
+/// \n \r \t or \u00XX, and everything else as is. gen json.Codec writes
+/// its str fields with it. O(s.Len()); allocates nothing.
+export WriteStr(w: mut Writer, s: str): WriteError!void {
     b := s.AsBytes()
     n := b.Len()
     try w.Str("\"")

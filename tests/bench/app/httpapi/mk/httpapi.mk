@@ -2,8 +2,8 @@
 // std.http.Serve, one task per connection and one arena per request
 // (MK_CARRIERS is the row's thread count, set by tools/bench). Items live
 // in a HeapMap from id to their heap text, behind a sync.RwLock; the next
-// id is kept with them. Bodies are read with json.Parse and the codec's
-// FromJson, and written with the codec's FormatJson; a body of 256 bytes
+// id is kept with them. Bodies are read with json.ParseDom and the FromDom
+// of gen json.DomCodec, and written with the codec's FormatJson; a body of 256 bytes
 // or more goes out gzip-compressed (compress.Gzip) when the request
 // accepts gzip. Written from the documents only (doc/reference.md's
 // module map and library surface, and Dogfoods/notes as user code), as an outside user
@@ -35,6 +35,7 @@ export struct ItemIn {
 }
 
 gen json.Codec(ItemIn)
+gen json.DomCodec(ItemIn)
 
 /// An item as the API returns it.
 export struct Item {
@@ -169,11 +170,11 @@ ReadItem(a: &Arena, scratch: &Arena, req: &http.Request, res: mut http.Response)
         try Refuse(a, req, res, 400, "the body is not UTF-8")
         return none
     }
-    v := json.Parse(scratch, text) else {
+    v := json.ParseDom(scratch, text) else {
         try Refuse(a, req, res, 400, "the body is not JSON")
         return none
     }
-    n := ItemIn.FromJson(a, &v) else {
+    n := ItemIn.FromDom(a, &v) else {
         try Refuse(a, req, res, 422, "an item is an object with a string name and tag and an integer qty")
         return none
     }

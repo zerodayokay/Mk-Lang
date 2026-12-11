@@ -9,6 +9,7 @@ export struct Pt {
 }
 
 gen json.Codec(Pt)
+gen json.DomCodec(Pt)
 gen csv.Codec(Pt)
 
 export struct Opts {
@@ -30,10 +31,7 @@ struct Hid {
 gen json.Codec(Hid)
 
 export Hidden(a: &Arena): bool {
-    v := json.Parse(a, "{\"n\":1}") else {
-        return false
-    }
-    h := Hid.FromJson(a, &v) else {
+    h := Hid.ParseJson(a, "{\"n\":1}") else {
         return false
     }
     return h.n == 1

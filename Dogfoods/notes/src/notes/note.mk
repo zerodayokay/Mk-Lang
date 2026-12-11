@@ -28,6 +28,7 @@ export struct NoteIn {
 }
 
 gen json.Codec(NoteIn)
+gen json.DomCodec(NoteIn)
 
 /// A stored note. `rev` starts at 1 and grows by one with every change.
 export struct Note {

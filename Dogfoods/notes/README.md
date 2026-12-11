@@ -52,7 +52,7 @@ Any other method on a known path is 405 with `Allow`; an unknown path is 404; a 
 - `csrc/normtext.c`, linked against `std.libc`, registers the SQL function `normtext(x)` (ASCII lowered, white space folded and trimmed) on every connection through `sqlite3_auto_extension`. The store keys titles on `normtext(title)`, so `Shopping list` and `shopping   LIST` conflict (409), and search matches through it.
 - Only `src/store/cext` calls C; `notes version` reads the function's name and the sqlite version back with `str.FromC`.
 - The server runs one task per connection and one arena per request; routes are an `http.Route` table, and `http.Dispatch` answers 404 and 405 itself.
-- The JSON types get their codecs from `gen json.Codec`; a PATCH body is read as a `json.Value` and checked member by member.
+- The JSON types get their codecs from `gen json.Codec`; a PATCH body is read as a `json.DomValue` and checked member by member.
 - Responses of 256 bytes or more are gzip-compressed when the client sends `Accept-Encoding: gzip`.
 - One row per note, with its tags sorted and joined by spaces, so a note and its tags change in one statement.
 
@@ -72,7 +72,7 @@ The standard-library lines this program uses, as `doc/reference.md` lists them; 
 Arena.Sub(&self): OutOfMemory!Arena
 str.FromC(p: *u8): str
 
-// std.json. Value, Member and Error below are json.Value, json.Member and json.Error
+// std.json. DomValue, DomMember, Decoder, DecodeOptions and Error below are json.DomValue, json.DomMember, json.Decoder, json.DecodeOptions and json.Error
 *
 
 // std.http. Request, Response and Error below are http.Request, http.Response and http.Error

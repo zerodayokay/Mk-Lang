@@ -1760,7 +1760,7 @@ Fix: use such values before the scratch arena ends. The same cost applies to a c
 
 `str`, `[]u8`, `&i32`, `?str`, `[N]str` and structs or records of them are shallow, and so is a type with no references. A `view` never is. When a call stores a value of shallow type, nothing can later be written through what it stored, so the compiler does not follow the stored loans any further when it decides what a later store reaches. For `*q into p`, the type judged is what `q` points at. Liveness, conflicts and results see every loan, shallow or not.
 
-**Untainting non-carrier and static-literal reads.** When reading through a container, slice, or view loan yields a `Plain` non-carrier value (such as `int`, `bool`, or bytes `u8` copied out of a scratch `List`) or a static-literal read whose source holds only static loans, the read drops the temporary scratch borrow so `defer scratch.Free()` stays accepted. Inside loops over container views (such as parsed `json.Value` items), duplicating each read string with `out.Dup(s)` replaces the loop's scratch borrow with `out`'s loan on the copied values:
+**Untainting non-carrier and static-literal reads.** When reading through a container, slice, or view loan yields a `Plain` non-carrier value (such as `int`, `bool`, or bytes `u8` copied out of a scratch `List`) or a static-literal read whose source holds only static loans, the read drops the temporary scratch borrow so `defer scratch.Free()` stays accepted. Inside loops over container views (such as parsed `json.DomValue` items), duplicating each read string with `out.Dup(s)` replaces the loop's scratch borrow with `out`'s loan on the copied values:
 
 ```mk
 // verdict: ok

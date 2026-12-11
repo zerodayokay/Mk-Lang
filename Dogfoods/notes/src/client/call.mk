@@ -72,7 +72,7 @@ Refused(e: http.Error): bool {
 
 /// The `message` member of a problem body, or the body itself when it is not one.
 export ProblemText(a: &Arena, body: str into a): str from a, body {
-    v := json.Parse(a, body) else { return body }
+    v := json.ParseDom(a, body) else { return body }
     m := v.Get("message") else { return body }
     s := m.Str() else { return body }
     return a.Dup(s) else { body }

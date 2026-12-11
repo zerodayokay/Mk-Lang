@@ -8511,7 +8511,7 @@ Names in a `quote`:
 
 - A spliced `Type` needs no import where the code lands.
 - A name written in a `quote` resolves in the generator module's imports, then the prelude, then the universe names.
-- A bare name never finds the generator module's own items. Name them as an importer does, by the last segment of the module's path (`json.Value` in a quote of `std.json`, or the package's manifest name for a package's root module), unless one of the generator module's imports takes that name.
+- A bare name never finds the generator module's own items. Name them as an importer does, by the last segment of the module's path (`json.DomValue` in a quote of `std.json`, or the package's manifest name for a package's root module), unless one of the generator module's imports takes that name.
 - Such a name reaches only exported items, and needs no import where the code lands.
 
 #### Errors in generated code
@@ -12043,7 +12043,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.free` | `PanicInfo`, `Heap`, on the freestanding target only |
 | `std.libc` | No Mk names: C-callable functions that a package's C sources link against, written in Mk and exported with `export extern`: the memory and string functions, `malloc`, `calloc`, `realloc` and `free` over the `Heap`, and what sqlite needs as `SQLITE_OS_OTHER`; on `x86_64-windows` also `__C_specific_handler`, the language handler a C source's `__try`, `__except` and `__finally` need, forwarded to ntdll's |
 | `std.hash` | `Xx Xx64 Crc32 Crc32c Sip13 Sha256 Sha512 Blake3 Crc32State Crc32cState Xx64State Sip13State Sha256State Sha512State Blake3State Sha1 Sha1State Sha384 Sha384State` |
-| `std.json` | `Parse Value Member Json Codec Error` |
+| `std.json` | `ParseDom DomValue DomMember Json Decode Codec DomCodec Decoder DecodeOptions Kind ObjectCursor ArrayCursor MaxDepth WriteStr ParseDomWtf8 DomValueWtf8 DomMemberWtf8 WriteWtf8 Error` |
 | `std.http` | `Serve Fetch ReadRequest Dispatch Request Response Reply Header Route Error Client ClientRequest ClientLimits DefaultClientLimits Exchange ServeWith ServeOn ServeChan ServerOptions DefaultServerOptions HttpVersion Link Taken` |
 | `std.regex` | `Compile Regex Match Matcher Error` |
 | `std.crypto` | `Hmac256 HmacState ChaCha20Poly1305 X25519 Ed25519 Ed25519Public Random Equal Error Hmac384 Hmac512 HkdfExtract HkdfExpand HkdfExpandLabel Prk HashKind Pbkdf2 AesGcm Aes AesCbcEncrypt AesCbcDecrypt AesCtr AesKeyWrap AesKeyUnwrap ChaCha20Block EcSecret EcP384Secret Curve EcdhShared EcdhP384 EcdsaSign EcdsaVerify EcdsaP384Sign EcdsaP384Verify SigFormat RsaPublic RsaPrivate RsaVerifyPkcs1 RsaVerifyPss RsaOaepEncrypt RsaOaepDecrypt RsaPssSign RsaPkcs1v15Sign PublicKey PrivateKey ParsePublicKey ParsePrivateKey Wipe Argon2id Argon2idVerify Argon2idAsync Argon2idVerifyAsync Argon2Cost` |
@@ -13740,35 +13740,54 @@ Sha384State.New(): Sha384State
 Sha384State.Bytes(mut self, data: []u8)
 Sha384State.Sum(self): [48]u8
 
-// std.json. Value, Member and Error below are json.Value, json.Member and json.Error
+// std.json. DomValue, DomMember, Decoder, DecodeOptions and Error below are json.DomValue, json.DomMember, json.Decoder, json.DecodeOptions and json.Error
 error Syntax(offset: int)
 error Mismatch(offset: int)
 error Depth(offset: int)
-type Error = Syntax | Mismatch | Depth | OutOfMemory
-json.Parse(a: &Arena, text: str into a): json.Error!Value from a, text
+error DuplicateKey(offset: int)
+error TooManyKeys(offset: int)
+error UnknownKey(offset: int)
+type Error = Syntax | Mismatch | Depth | DuplicateKey | TooManyKeys | UnknownKey | OutOfMemory
+json.ParseDom(a: &Arena, text: str into a): json.Error!DomValue from a, text
 json.Codec(g: mut Gen, t: Type)
-Value.Get(&self, key: str): ?&Value
-Value.Int(&self): ?i64
-Value.Float(&self): ?f64
-Value.Str(&self): ?str
-Value.Format(&self, w: mut Writer): WriteError!void
+json.DomCodec(g: mut Gen, t: Type)
+DomValue.Get(&self, key: str): ?&DomValue
+DomValue.Int(&self): ?i64
+DomValue.Float(&self): ?f64
+DomValue.F32(&self): ?f32
+DomValue.Str(&self): ?str
+DomValue.Format(&self, w: mut Writer): WriteError!void
+DecodeOptions.Default(): DecodeOptions
+Decoder.New(text: str): Decoder from text
+Decoder.With(text: str, opts: DecodeOptions): Decoder from text
 
-enum Value {
+enum DomValue {
     Null
     Bool(b: bool)
     Number(text: str)
     Text(s: str)
-    Array(items: List[Value])
-    Object(members: List[Member])
+    Array(items: List[DomValue])
+    Object(members: List[DomMember])
 }
 
-struct Member {
+struct DomMember {
     export key: str
-    export value: Value
+    export value: DomValue
+}
+
+struct DecodeOptions {
+    export max_depth: int
+    export max_keys: int
+    export reject_duplicate_keys: bool
+    export reject_unknown_keys: bool
 }
 
 interface Json {
     FormatJson(&self, w: mut Writer): WriteError!void
+}
+
+interface Decode {
+    DecodeJson(a: &Arena, d: mut Decoder): Error!Self from a
 }
 
 // std.http. Request, Response and Error below are http.Request, http.Response and http.Error

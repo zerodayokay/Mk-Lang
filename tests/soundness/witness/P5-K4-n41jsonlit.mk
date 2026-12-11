@@ -1,8 +1,8 @@
 // verdict: reject E0503
-// note: json.Parse of a literal whose key holds an escape unescapes the key into ja; the
+// note: json.ParseDom of a literal whose key holds an escape unescapes the key into ja; the
 // key read out of members.Done() holds a loan of ja: E0503 at ja.Free. If accepted, a run prints result 46 (freed memory).
 // Mutant M-D791-keep accepts it
-// The callee half, reached in std with a literal: json.Parse of a literal text whose key holds
+// The callee half, reached in std with a literal: json.ParseDom of a literal text whose key holds
 // an escape, so Parse unescapes the key into ja (a view of ja's own memory). The key is read
 // straight out of the members list through Done, ja is freed and h refilled with X. Expect
 // E0503 at ja.Free; an accept that answers above 0 read freed arena memory.
@@ -13,7 +13,7 @@ Run(sys: &System): int {
     var ja := Arena.New(h) else {
         return -1
     }
-    v := json.Parse(&ja, "{\"hello arena\\u0021 this key lives in the first arena\": 1}") else {
+    v := json.ParseDom(&ja, "{\"hello arena\\u0021 this key lives in the first arena\": 1}") else {
         ja.Free()
         return -2
     }

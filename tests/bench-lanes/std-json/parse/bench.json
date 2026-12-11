@@ -31,6 +31,6 @@
   },
   "no_counts": "B24 does not apply: an idiomatic row compares libraries, each with its own algorithm; the checksum (values plus decoded string and key bytes) checks that every parser read the same tree",
   "notes": [
-    "Idiomatic standard library (plan/06-m6.md 4.1): Mk std.json.Parse (zero-copy strings, numbers as text) into an arena Reset per parse; Go encoding/json Decoder with UseNumber (numbers as text) into any; Zig std.json.parseFromSliceLeaky(std.json.Value) into an ArenaAllocator reset per parse. Bytes per second = 1000000 * reps / median."
+    "Idiomatic standard library (plan/06-m6.md 4.1): Mk std.json.ParseDom (zero-copy strings, numbers as text) into an arena Reset per parse; Go encoding/json Decoder with UseNumber (numbers as text) into any; Zig std.json.parseFromSliceLeaky(std.json.Value) into an ArenaAllocator reset per parse. Bytes per second = 1000000 * reps / median."
   ]
 }

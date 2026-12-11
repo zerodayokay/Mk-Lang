@@ -1,6 +1,7 @@
 // Why: ECMAScript's JSON.parse keeps a \u escape of a lone surrogate, and
 // its JSON.stringify writes one back as \uXXXX; std.json's WTF-8 mode
-// (ParseWtf8, Wtf8Value) must do the same, while Parse stays strict UTF-8.
+// (ParseDomWtf8, DomValueWtf8) must do the same, while ParseDom stays strict
+// UTF-8.
 // What: TestSTDJSON_Wtf8Surrogates (every lone and paired surrogate shape,
 // pinned against node's JSON.parse and JSON.stringify), TestSTDJSON_Wtf8Corpus
 // (random documents against a Go model, and the strict corpus, on which
@@ -8,7 +9,7 @@
 // TestSTDJSON_Wtf8FormatBuilt and TestSTDJSON_Wtf8Accessors.
 // How: one native driver, built dev, release and with the native backend,
 // prints per record the strict outcome, the WTF-8 outcome, the hex of every
-// decoded string and key, and whether Format, ParseWtf8 and Format again is
+// decoded string and key, and whether Format, ParseDomWtf8 and Format again is
 // a fixed point; the Go side computes each line from node's vectors or
 // from the model (jwUnits, jwWtf8, jwQuote).
 
@@ -34,7 +35,7 @@ import (
 // <offset>" or "other"; a strict success is "ok <Format>", a WTF-8 success
 // "ok <Format>\t<strings>\t<rt>", where <strings> is " s:<hex>" per string
 // and " k:<hex>" per key in document order, and <rt> is "rt" when Format,
-// ParseWtf8 and Format again give the same text and the same strings
+// ParseDomWtf8 and Format again give the same text and the same strings
 // ("rtdiff" otherwise, "fmtdiff" when Print's {v} differs from Format).
 // A record that is not UTF-8 prints "utf8".
 const jsonWtf8Driver = `import std.json
@@ -60,7 +61,7 @@ export Main(sys: &System): json.Error|ReadError|WriteError!void {
         match str.From(rec) {
             ok(text) {
                 try out.Str("S ")
-                match json.Parse(sys.arena, text) {
+                match json.ParseDom(sys.arena, text) {
                     ok(v) {
                         try out.Str("ok ")
                         try v.Format(mut out)
@@ -76,7 +77,7 @@ export Main(sys: &System): json.Error|ReadError|WriteError!void {
                     }
                 }
                 try out.Str("\tW ")
-                match json.ParseWtf8(sys.arena, text) {
+                match json.ParseDomWtf8(sys.arena, text) {
                     ok(v) {
                         try Wtf8Case(sys.arena, mut out, &v)
                     }
@@ -99,7 +100,7 @@ export Main(sys: &System): json.Error|ReadError|WriteError!void {
     }
 }
 
-Wtf8Case(a: &Arena, out: mut Writer, v: &json.Wtf8Value): json.Error|WriteError!void {
+Wtf8Case(a: &Arena, out: mut Writer, v: &json.DomValueWtf8): json.Error|WriteError!void {
     var t := Text.New(a)
     var w := t.Writer()
     try v.Format(mut w)
@@ -120,7 +121,7 @@ Wtf8Case(a: &Arena, out: mut Writer, v: &json.Wtf8Value): json.Error|WriteError!
         try out.Str("\tfmtdiff")
         return
     }
-    v2 := try json.ParseWtf8(a, f)
+    v2 := try json.ParseDomWtf8(a, f)
     var t2 := Text.New(a)
     var w2 := t2.Writer()
     try v2.Format(mut w2)
@@ -136,7 +137,7 @@ Wtf8Case(a: &Arena, out: mut Writer, v: &json.Wtf8Value): json.Error|WriteError!
     }
 }
 
-Strs(out: mut Writer, v: &json.Wtf8Value): WriteError!void {
+Strs(out: mut Writer, v: &json.DomValueWtf8): WriteError!void {
     match v {
         .Text(s) {
             try out.Str(" s:")
@@ -658,14 +659,14 @@ func TestSTDJSON_Wtf8JSONTestSuite(t *testing.T) {
 	t.Logf("JSONTestSuite in the WTF-8 mode: %d y_, %d n_, %d i_ checked", y, n, i)
 }
 
-// jsonWtf8Accessors exercises Get, Int, Float and Str on a Wtf8Value and
+// jsonWtf8Accessors exercises Get, Int, Float and Str on a DomValueWtf8 and
 // WriteWtf8 on a string built from UTF-16 units.
 const jsonWtf8Accessors = `import std.json
 import std.text.wtf8
 
 export Main(sys: &System): json.Error|WriteError!void {
     var out := sys.Stdout()
-    v := try json.ParseWtf8(sys.arena, "{\"a\":1,\"b\":\"\\ud800x\",\"a\":2.5,\"\\udc00\":\"y\",\"n\":[7,null,\"\\ud83d\\ude00\"]}")
+    v := try json.ParseDomWtf8(sys.arena, "{\"a\":1,\"b\":\"\\ud800x\",\"a\":2.5,\"\\udc00\":\"y\",\"n\":[7,null,\"\\ud83d\\ude00\"]}")
     a := v.Get("a") else { return }
     try Print(mut out, "a int={i} float={f}\n", (i: a.Int().IsSome(), f: a.Float() else { 0.0 }))
     b := v.Get("b") else { return }
@@ -695,14 +696,14 @@ export Main(sys: &System): json.Error|WriteError!void {
 }
 `
 
-// jsonWtf8Built formats hand-built Wtf8Values to stdout: a Number whose
+// jsonWtf8Built formats hand-built DomValueWtf8s to stdout: a Number whose
 // text is not a JSON number fails with WriteError alone or in an array
 // (nothing of it written), and a key and a string built from UTF-16 units
 // keep their lone surrogates as escapes.
 const jsonWtf8Built = `import std.json
 import std.text.wtf8
 
-Show(out: mut Writer, v: &json.Wtf8Value): WriteError!void {
+Show(out: mut Writer, v: &json.DomValueWtf8): WriteError!void {
     v.Format(out) else {
         try out.Str("writeerror\n")
         return
@@ -712,21 +713,21 @@ Show(out: mut Writer, v: &json.Wtf8Value): WriteError!void {
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var out := sys.Stdout()
-    bad := json.Wtf8Value.Number(text: "01")
+    bad := json.DomValueWtf8.Number(text: "01")
     try Show(mut out, &bad)
-    good := json.Wtf8Value.Number(text: "-1.5e3")
+    good := json.DomValueWtf8.Number(text: "-1.5e3")
     try Show(mut out, &good)
-    var l := List[json.Wtf8Value].New(sys.arena)
-    try l.Push(json.Wtf8Value.Number(text: "7"))
-    try l.Push(json.Wtf8Value.Number(text: "nan"))
-    arr := json.Wtf8Value.Array(items: l)
+    var l := List[json.DomValueWtf8].New(sys.arena)
+    try l.Push(json.DomValueWtf8.Number(text: "7"))
+    try l.Push(json.DomValueWtf8.Number(text: "nan"))
+    arr := json.DomValueWtf8.Array(items: l)
     try Show(mut out, &arr)
     units := [u16(0xDC00), u16(0x61), u16(0xD800)]
     k := try wtf8.FromUtf16(sys.arena, units[..])
-    var ms := List[json.Wtf8Member].New(sys.arena)
-    try ms.Push(json.Wtf8Member(key: k, value: json.Wtf8Value.Text(s: k)))
-    try ms.Push(json.Wtf8Member(key: wtf8.Wtf8.FromStr("n"), value: json.Wtf8Value.Null))
-    obj := json.Wtf8Value.Object(members: ms)
+    var ms := List[json.DomMemberWtf8].New(sys.arena)
+    try ms.Push(json.DomMemberWtf8(key: k, value: json.DomValueWtf8.Text(s: k)))
+    try ms.Push(json.DomMemberWtf8(key: wtf8.Wtf8.FromStr("n"), value: json.DomValueWtf8.Null))
+    obj := json.DomValueWtf8.Object(members: ms)
     try Show(mut out, &obj)
 }
 `

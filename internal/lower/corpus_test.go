@@ -312,13 +312,15 @@ var genRe = regexp.MustCompile(`(?m)^gen [A-Za-z_][A-Za-z0-9_.]*\(([A-Za-z_][A-Z
 // noGenerator reports whether a harness line is check's want of a gen's
 // output: this harness runs no generator (gen needs the evaluator), so a
 // member or impl that a `gen` line of src emits for its type (json.Codec's
-// FromJson and Json, regex.Matcher's IsMatch, cli.Args' Parse) is missing,
-// and mk corpus, which runs the generators, judges the block. Only E0203
-// and E0701 naming that very type count, so any other failure still fails.
+// ParseJson and Json, regex.Matcher's IsMatch, cli.Args' Parse) is missing,
+// and mk corpus, which runs the generators, judges the block. Only E0203,
+// E0701 and E0702 naming that very type count, so any other failure still
+// fails.
 func noGenerator(src, s string) bool {
 	for _, m := range genRe.FindAllStringSubmatch(src, -1) {
 		name := "`" + m[1] + "`"
-		if strings.Contains(s, "E0203 "+name+" has no member ") || strings.Contains(s, "E0701 "+name+" does not satisfy ") {
+		if strings.Contains(s, "E0203 "+name+" has no member ") || strings.Contains(s, "E0701 "+name+" does not satisfy ") ||
+			strings.Contains(s, "E0702 "+name+" has no impl of ") {
 			return true
 		}
 	}

@@ -3,21 +3,21 @@
 //
 // What: NoteJson, PatchJson and ListPath.
 //
-// How: Bodies are built as json.Value trees, so the library escapes the
+// How: Bodies are built as json.DomValue trees, so the library escapes the
 // strings; query values are percent-encoded byte by byte.
 
 import std.json
 
-/// The JSON body of a new note, built as a `json.Value` so that its strings
+/// The JSON body of a new note, built as a `json.DomValue` so that its strings
 /// are escaped by the library. Allocates the text in `a`.
 export NoteJson(a: &Arena, title: str into a, body: str into a, tags: []str into a): OutOfMemory!str from a *tags into a {
-    var members := List[json.Member].New(a)
-    try members.Push(json.Member(key: "title", value: json.Value.Text(s: title)))
-    try members.Push(json.Member(key: "body", value: json.Value.Text(s: body)))
+    var members := List[json.DomMember].New(a)
+    try members.Push(json.DomMember(key: "title", value: json.DomValue.Text(s: title)))
+    try members.Push(json.DomMember(key: "body", value: json.DomValue.Text(s: body)))
     if tags.Len() > 0 {
-        try members.Push(json.Member(key: "tags", value: try TagArray(a, tags)))
+        try members.Push(json.DomMember(key: "tags", value: try TagArray(a, tags)))
     }
-    v := json.Value.Object(members: members)
+    v := json.DomValue.Object(members: members)
     return try Compact(a, &v)
 }
 
@@ -25,7 +25,7 @@ export NoteJson(a: &Arena, title: str into a, body: str into a, tags: []str into
 /// `tags` as a comma-separated list, empty for none. A word without `=` is
 /// `Usage` with its index.
 export PatchJson(a: &Arena into a, words: []str): Usage|OutOfMemory!str from a *words into a, *a into a {
-    var members := List[json.Member].New(a)
+    var members := List[json.DomMember].New(a)
     for i, word in words {
         eq := word.Find("=") else { fail Usage(word: i + 2) }
         key := word[..eq]
@@ -38,12 +38,12 @@ export PatchJson(a: &Arena into a, words: []str): Usage|OutOfMemory!str from a *
                 }
             }
             done := tags.Done()
-            try members.Push(json.Member(key: key, value: try TagArray(a, done[..])))
+            try members.Push(json.DomMember(key: key, value: try TagArray(a, done[..])))
         } else {
-            try members.Push(json.Member(key: key, value: json.Value.Text(s: value)))
+            try members.Push(json.DomMember(key: key, value: json.DomValue.Text(s: value)))
         }
     }
-    v := json.Value.Object(members: members)
+    v := json.DomValue.Object(members: members)
     return try Compact(a, &v)
 }
 
@@ -62,7 +62,7 @@ export ListPath(a: &Arena, words: []str): Usage|OutOfMemory!str from a {
 }
 
 // v as compact JSON text in a.
-Compact(a: &Arena, v: &json.Value): OutOfMemory!str from a {
+Compact(a: &Arena, v: &json.DomValue): OutOfMemory!str from a {
     var t := Text.New(a)
     var w := t.Writer()
     // A Value built here holds only strings, so Format fails only when t cannot grow.
@@ -71,12 +71,12 @@ Compact(a: &Arena, v: &json.Value): OutOfMemory!str from a {
 }
 
 // A JSON array of tag strings.
-TagArray(a: &Arena, tags: []str): OutOfMemory!json.Value from a, tags *tags into a {
-    var items := List[json.Value].New(a)
+TagArray(a: &Arena, tags: []str): OutOfMemory!json.DomValue from a, tags *tags into a {
+    var items := List[json.DomValue].New(a)
     for tag in tags {
-        try items.Push(json.Value.Text(s: tag))
+        try items.Push(json.DomValue.Text(s: tag))
     }
-    return json.Value.Array(items: items)
+    return json.DomValue.Array(items: items)
 }
 
 // Appends s percent-encoded: unreserved bytes as they are, the rest as %XX.

@@ -451,7 +451,7 @@ func TestCorpusOkBlocksCheckClean(t *testing.T) {
 				t.Logf("%s: std gap %s at %s: %s", k, d.Code, w.lc(d.At), d.Message)
 				continue
 			}
-			// What a block's gen lines emit (`T.FromJson`,
+			// What a block's gen lines emit (`T.ParseJson`,
 			// `T.IsMatch`, `impl json.Json for T`) does not exist here: this
 			// harness runs no generator, as corpusExcepted says of the
 			// codes/E0704_gen_* units; mk corpus judges those blocks.

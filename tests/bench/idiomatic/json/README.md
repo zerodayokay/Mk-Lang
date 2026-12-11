@@ -10,7 +10,7 @@
 
 | Column | Parse | Serialise |
 |---|---|---|
-| mk | `json.Parse` into a sub-arena per round (numbers as text, strings as views unless escaped) | `Value.Format` into a `Text` through its `Writer` |
+| mk | `json.ParseDom` into a sub-arena per round (numbers as text, strings as views unless escaped) | `Value.Format` into a `Text` through its `Writer` |
 | zig-fast, zig-safe | `std.json.parseFromSliceLeaky(std.json.Value)` into an arena reset per round (numbers as `i64` or `f64`) | `std.json.Stringify.valueAlloc` |
 | go | `json.Decoder` with `UseNumber` into `any` | `json.Marshal` |
 | c | no std JSON in C | |

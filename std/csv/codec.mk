@@ -20,7 +20,7 @@
 // strconv.ParseUint), so every value written reads back; f64 as Format
 // writes it (shortest round trip, inf and nan included) and read by
 // ParseFloat; f32 as its Format writes it and read to the correctly
-// rounded f32 by an emitted helper (EmitF32, json.Codec's algorithm); ?T
+// rounded f32 by an emitted helper (EmitF32, std.json's algorithm); ?T
 // as T, or an empty field for none, and an empty field reads as none (so
 // some("") of a ?str reads back as
 // none). FromCsv fails with ParseError when the record has another field
@@ -386,11 +386,11 @@ EmitGuard(g: mut Gen, numbers: bool): Code {
 // private function F(t: str): ?f32 into the user's module: the f32
 // nearest to the number t, ties to even, or none past f32's range, as Go's
 // strconv.ParseFloat(t, 32); inf, -inf and nan read as themselves. It is
-// json.Codec's helper (std/json/codec.mk, EmitF32, which documents the
+// std.json's NearestF32 (std/json/number.mk, which documents the
 // algorithm: one correctly rounded ParseFloat, and an exact decimal
 // comparison only when the f64 lands on an f32 midpoint, after Boldo and
-// Melquiond), emitted here too because no public std function parses an
-// f32 and the emitted code reaches only std's public names. O(len(t))
+// Melquiond), emitted here because no public std function parses an f32
+// from any text and the emitted code reaches only std's public names. O(len(t))
 // but for the midpoint case, O(len(t) + 131 * 176); allocates nothing.
 EmitF32(g: mut Gen): Code {
     f := g.Fresh("CsvF32")

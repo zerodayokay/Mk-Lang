@@ -58,7 +58,7 @@ type jmParser struct {
 	depth int
 }
 
-// jmParse parses b as std.json.Parse does, after str.From's UTF-8 check.
+// jmParse parses b as std.json.ParseDom does, after str.From's UTF-8 check.
 func jmParse(b []byte) (*jmValue, *jmErr) {
 	if !utf8.Valid(b) {
 		return nil, &jmErr{"utf8", -1}
