@@ -14299,6 +14299,109 @@ body m.UseMut generics=1 params=1 {
     return normal
 }
 == memory.md, ok block 44
+body m.TakeOne generics=0 params=2 {
+  let _0: Canceled|WriteError!void // return
+  let _1: &System // param 1 sys
+  let _2: &Mutex[int] // param 2 stock
+  let _3: Canceled // temp
+  let _4: Guard[int] // temp
+  let _5: Canceled|WriteError // temp
+  let _6: Guard[int] // var g
+  let _7: &Guard[int] // temp
+  let _8: &int // temp
+  let _9: bool // temp
+  let _10: void // temp
+  let _11: mut Guard[int] // temp
+  let _12: mut int // temp
+  let _13: void // temp
+  let _14: WriteError // temp
+  let _15: () // temp
+  let _16: void // temp
+  let _17: Canceled|WriteError // temp
+  bb0:
+    _4 = call std.core.Mutex:Lock[int](copy _2, copy (*_1).1) -> bb2 err try _3 -> bb1
+  bb1:
+    _5 = WidenErrors[Canceled|WriteError](copy _3)
+    _0 = err(move _5)
+    scope_end _5
+    scope_end _4
+    scope_end _3
+    return try
+  bb2:
+    _6 = move _4
+    scope_end _5
+    scope_end _4
+    scope_end _3
+    _7 = &_6
+    _8 = call std.core.Guard:Ref[int](copy _7) -> bb3
+  bb3:
+    _9 = Eq(copy (*_8), int 0)
+    switch copy _9 [0: bb5, _: bb4]
+  bb4:
+    _0 = ok()
+    goto bb8
+  bb5:
+    goto bb6
+  bb6:
+    scope_end _9
+    scope_end _8
+    scope_end _7
+    _11 = mut _6
+    _12 = call std.core.Guard:Mut[int](move _11) -> bb10
+  bb7:
+    scope_end _9
+    scope_end _8
+    scope_end _7
+    scope_end _6
+    return normal
+  bb8 (defer 0):
+    _10 = call std.core.Guard:Unlock[int](move _6) -> bb9
+  bb9 (defer 0):
+    scope_end _10
+    goto bb7
+  bb10:
+    (*_12) = Sub(copy (*_12), int 1)
+    scope_end _12
+    scope_end _11
+    goto bb12
+  bb11:
+    scope_end _6
+    _15 = ()()
+    _16 = call std.core.System:Print[()](copy _1, const str "taken\n", copy _15) -> bb15 err try _14 -> bb14
+  bb12 (defer 0):
+    _13 = call std.core.Guard:Unlock[int](move _6) -> bb13
+  bb13 (defer 0):
+    scope_end _13
+    goto bb11
+  bb14:
+    _17 = WidenErrors[Canceled|WriteError](copy _14)
+    _0 = err(move _17)
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    return try
+  bb15:
+    scope_end _17
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    _0 = ok()
+    return normal
+}
+body m.Use generics=1 params=1 {
+  let _0: void // return
+  let _1: &$0 // param 1 x
+  bb0:
+    return normal
+}
+body m.UseMut generics=1 params=1 {
+  let _0: void // return
+  let _1: mut $0 // param 1 x
+  bb0:
+    return normal
+}
+== memory.md, ok block 45
 body m.Get generics=0 params=1 {
   let _0: mut ?&i32 // return
   let _1: mut S // param 1 s
@@ -14345,7 +14448,7 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
-== memory.md, ok block 45
+== memory.md, ok block 46
 body m#impl(m.Drain for m.Slot):Drain generics=0 params=1 {
   let _0: void // return
   let _1: &Slot // param 1 self

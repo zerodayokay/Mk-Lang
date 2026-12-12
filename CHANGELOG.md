@@ -4,7 +4,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
-## 0.11.0 (2026-12-12)
+## 0.11.1 (2026-12-12)
 
 - A standalone `{ ... }` statement can now end a temporary lifetime. Put a guard and `defer g.Unlock()` inside a block to release the lock before I/O, or free a scratch arena before building the next result.
 - Ordinary block rules apply to loans, moves, `defer` and `onerr`. Cleanup stays explicit. Only task scopes join tasks.
