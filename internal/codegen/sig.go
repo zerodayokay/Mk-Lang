@@ -200,6 +200,12 @@ func (g *packGen) partTypes(t types.TypeID, sl abi.Slot, result bool) []llvm.Typ
 	for i, p := range sl.Parts {
 		off := stride * uint64(i)
 		switch {
+		case p.Class == types.RegVector && g.cfg.Target.Arch == types.ArchX64 && g.cfg.Target.OS == types.OSWindows:
+			// Only internal Win64 pairs can reach this case. LLVM passes
+			// <2 x float> by address on Win64 but native uses an XMM slot.
+			// A double carries the same 64 bits in that slot on both sides.
+			// The fields are loaded and stored as bits, with no conversion.
+			out[i] = m.Double()
 		case p.Class == types.RegVector:
 			out[i] = m.Vector(2, m.Float())
 		case p.Class == types.RegFloat && p.Bytes == 4:

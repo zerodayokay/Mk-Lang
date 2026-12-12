@@ -3,7 +3,8 @@
 // every function C can reach keeps the C ABI; the two must never mix.
 // What: TestInternalABIWin64 (the definition and the call of an internal
 // function, and the C ABI of an address-taken one, an extern, a float pair
-// and a 32-byte value), TestInternalABIOtherTargets (no other target's IR
+// and a 32-byte value), TestInternalABIWin64F32Pairs (XMM transport across
+// native and LLVM packs), TestInternalABIOtherTargets (no other target's IR
 // changes), TestInternalABIValueIsICE, TestInternalABIPackFacts (a
 // callee's become in another pack re-keys the caller's pack),
 // TestInternalABIOwnPackFacts (a const naming a function in a third pack
@@ -71,9 +72,9 @@ func TestInternalABIWin64(t *testing.T) {
 	for _, prof := range []types.Profile{types.Dev, types.Release} {
 		ll := emit(t, e, u, types.X86_64Windows, prof)
 		// str as ptr and length, Pair as two i64 and the result in RAX:RDX;
-		// FPair (floats) and Big (32 bytes) stay by reference.
+		// FPair as two doubles, Big (32 bytes) by reference.
 		if !internalDef.MatchString(ll) {
-			t.Errorf("profile %d: Callee is not { i64, i64 } (ptr, i64, i64, i64, ptr, ptr):\n%s", prof, fnText(ll, "mk.main.Callee"))
+			t.Errorf("profile %d: want Callee { i64, i64 } (ptr, i64, i64, i64, double, double, ptr):\n%s", prof, fnText(ll, "mk.main.Callee"))
 		}
 		if strings.Contains(fnText(ll, "mk.main.Callee"), "sret") {
 			t.Errorf("profile %d: Callee returns through sret:\n%s", prof, fnText(ll, "mk.main.Callee"))
@@ -98,6 +99,36 @@ func TestInternalABIWin64(t *testing.T) {
 	}
 	for _, prof := range []types.Profile{types.Dev, types.Release} {
 		clangC(t, types.X86_64Windows, t.TempDir(), "internalabi", emit(t, e, u, types.X86_64Windows, prof), "-O2")
+	}
+}
+
+// TestInternalABIWin64F32Pairs checks the transport of consecutive f32
+// fields across native and LLVM packs. For a Win64 parameter LLVM passes
+// a vector by address, while native passes the eight bytes in an XMM slot.
+func TestInternalABIWin64F32Pairs(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv()
+	three := e.structT("Vec3", types.F32, types.F32, types.F32)
+	four := e.structT("Vec4", types.F32, types.F32, types.F32, types.F32)
+	f := e.body(e.fn("RoundTrip", []types.TypeID{three, four}, three, 0))
+	f.assign(place(0), use(mir.Copy(place(1))), f.at(2, 3))
+	f.ret(f.at(3, 3))
+	u := unitOf(e, []*mir.Body{f.b})
+	const name = "mk.main.RoundTrip"
+	for _, profile := range []types.Profile{types.Dev, types.Release} {
+		ll := emit(t, e, u, types.X86_64Windows, profile)
+		ret, parts := paramAttrs(t, ll, name)
+		if strings.Join(parts, ", ") != "double, float, double, double" || !strings.Contains(ret, "{ double, float }") {
+			t.Errorf("profile %d: want direct XMM pairs for Vec3 and Vec4, got %s", profile, fnText(ll, name))
+		}
+	}
+	ll := emit(t, e, u, types.X86_64Linux, types.Dev)
+	if !strings.Contains(fnText(ll, name), "<2 x float>") {
+		t.Errorf("System V lost its vector classification: %s", fnText(ll, name))
+	}
+	ll = emit(t, e, cCallable(u), types.X86_64Windows, types.Dev)
+	if _, parts := paramAttrs(t, ll, name); len(parts) != 3 || !strings.Contains(parts[0], "sret") {
+		t.Errorf("Win64 C ABI should use sret and two pointers, got %v", parts)
 	}
 }
 

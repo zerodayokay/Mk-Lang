@@ -1,0 +1,1 @@
+scene: $CASES/scenes/bad-limit.scene: line 1: size out of range 16..4096
