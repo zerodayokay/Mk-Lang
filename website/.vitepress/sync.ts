@@ -13,7 +13,6 @@
 //
 // The generated pages are git-ignored. Edit the sources, not the output.
 
-import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -402,24 +401,8 @@ interface Prepared {
   heads: Heading[]
 }
 
-// The docs deployment and the compiler ship separately. Apply a documentation
-// delta in memory only to the exact input it was generated from. As each source
-// advances it becomes authoritative automatically. No checkout files change.
-type Delta = { sha256: string; edits: Array<[number, number, string]> }
-const deltas: Record<string, Delta> = JSON.parse(readFileSync(join(WEBSITE_DIR, '.vitepress/reference.delta.json'), 'utf8'))
-
-function referenceText(source: string) {
-  const path = join(REPO_ROOT, source)
-  const delta = deltas[source]
-  const base = delta && !existsSync(path) ? '' : readFileSync(path, 'utf8').replace(/\r\n?/g, '\n')
-  if (!delta || createHash('sha256').update(base).digest('hex') !== delta.sha256) return base
-  const lines = base.split(/(?<=\n)/)
-  for (const [begin, end, text] of [...delta.edits].reverse()) lines.splice(begin, end - begin, text)
-  return lines.join('')
-}
-
 function prepare(source: string): Prepared {
-  const text = referenceText(source)
+  const text = readFileSync(join(REPO_ROOT, source), 'utf8').replace(/\r\n?/g, '\n')
   const lines = classify(text)
   return { source, lines, heads: headings(lines) }
 }

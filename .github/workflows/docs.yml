@@ -19,6 +19,7 @@ on:
     paths:
       - "website/**"
       - "doc/**"
+      - "Dogfoods/SUBSYSTEMS.md"
       - "kits/**/README.md"
       - "CONTRIBUTING.md"
       - "CHANGELOG.md"
@@ -28,6 +29,7 @@ on:
     paths:
       - "website/**"
       - "doc/**"
+      - "Dogfoods/SUBSYSTEMS.md"
       - "kits/**/README.md"
       - "CONTRIBUTING.md"
       - "CHANGELOG.md"

@@ -32,6 +32,4 @@ The build is static files. To serve the site from a subpath, set `MK_DOCS_BASE`,
 
 The website is the reading destination. Both the HTML and `markdown/` editions use the same guide and synchronized reference. The build writes `llms.txt` from the published page list. Run `npm run check` to check both editions and `npm run check:examples` with `MK` set to the compiler path to verify annotated examples.
 
-The site can ship independently of the compiler. `reference.delta.json` holds line replacements for specific source hashes, with LF line endings. They apply in memory only. An updated source automatically takes precedence. When the corresponding files land, remove the matching entries. Keep compiler-checked source pages and kit documentation in their original directories.
-
 The landing page, symbol and social card live in `.vitepress/theme/components/Landing.vue` and `src/public/`. The site serves its fonts locally.
