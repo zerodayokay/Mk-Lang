@@ -4,6 +4,12 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+## 0.11.0 (2026-12-12)
+
+- A standalone `{ ... }` statement can now end a temporary lifetime. Put a guard and `defer g.Unlock()` inside a block to release the lock before I/O, or free a scratch arena before building the next result.
+- Ordinary block rules apply to loans, moves, `defer` and `onerr`. Cleanup stays explicit. Only task scopes join tasks.
+- Standard library code now uses these scopes to end critical sections before waking other tasks and to release temporary storage between processing steps. This includes HTTP, QUIC, TLS, WebSocket and pipe operations.
+
 ## 0.10.0 (2026-12-12)
 
 **Ask the compiler what changed, capture a failing task order and replay it after the fix.** Mk 0.10 brings checked effects, deterministic schedule exploration and a streaming JSON decoder to the native toolchain.
