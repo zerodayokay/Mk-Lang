@@ -24,6 +24,9 @@ Move(sys: &System) {
     b := a
     b.Free()
 }
+Same[T](x: T): T {
+    return x
+}
 `
 	path := filepath.Join(t.TempDir(), "main.mk")
 	must(t, writeFile(path, "// disk\n"))

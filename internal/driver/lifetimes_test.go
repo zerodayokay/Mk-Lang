@@ -92,6 +92,9 @@ Join(sys: &System, m: &Mutex[int]): Canceled!void {
         s.go Done()
     }
 }
+Same[T](x: T): T {
+    return x
+}
 `
 
 func TestLifetimeTools(t *testing.T) {
@@ -113,6 +116,9 @@ func TestLifetimeTools(t *testing.T) {
 			t.Fatalf("%s %v: %v", q, args, err)
 		}
 		return a
+	}
+	if a := ask("cleanup-paths", "Same"); a.Lifetimes == nil {
+		t.Fatal(a.Text())
 	}
 	a := ask("lifetimes", "Take", "6:8")
 	if a.Lifetimes == nil {

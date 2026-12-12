@@ -297,11 +297,15 @@ func (s *Session) LifetimeReports(path string) []*LifetimeReport {
 			if l.Kind != mir.LocalUser && l.Kind != mir.LocalParam {
 				return false
 			}
+			// A generic local only has ownership facts in its function's
+			// environment. Skip obvious scalars and let the report resolve the rest.
 			switch s.w.tab.Get(l.Type).Kind {
+			case types.KInt, types.KIntPtr, types.KFloat, types.KBool, types.KChar, types.KStr, types.KRawPtr, types.KFn, types.KErrorSet:
+				return false
 			case types.KRef, types.KMut, types.KSlice, types.KMutSlice:
 				return l.Kind == mir.LocalUser
 			}
-			return s.w.sem5.chk.Facts(l.Type).Kind != types.Plain
+			return true
 		}) {
 			continue
 		}
