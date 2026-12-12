@@ -8,7 +8,7 @@
 // How: Settings.Apply walks (id, value) varint pairs into a copy first so an
 // error leaves self unchanged, rejects truncated pairs (H3FrameError), HTTP/2
 // settings 0x02-0x05 and duplicate identifiers (H3SettingsError), and ignores
-// unknown or GREASE identifiers using an O(N) hash set when more than 32
+// unknown or GREASE identifiers using a bounded-depth binary trie when more than 32
 // unknown identifiers appear.
 
 /// RFC 9204 5: maximum QPACK dynamic table capacity (default 0).
@@ -45,99 +45,61 @@ export const InitialSettings: Settings = Settings(
     qpack_blocked_streams: 0,
 )
 
-// HashU64 mixes a 64-bit setting identifier for open-addressed duplicate checks.
-HashU64(v: u64): int {
-    x := v ^ (v >> 33)
-    y := x *% 0xff51_afd7_ed55_8ccd
-    z := y ^ (y >> 33)
-    return Trunc[int](z & 0x7fff_ffff)
+// One unknown identifier per node. The root is index zero. A missing
+// child is also zero because every child is appended after its parent.
+// At depth d all identifiers in a subtree share their low d bits, so
+// two different 62-bit identifiers must diverge by depth 62. No hashing,
+// load-factor scans or per-node allocations are needed.
+struct SettingNode {
+    id: u64
+    child: [2]int
 }
 
-// TrackUnknown checks for duplicate unknown setting identifiers in O(1)
-// expected time per entry using an open-addressed set in a HeapList.
-TrackUnknown(a: &Alloc, seen_small: mut [32]u64, small_n: mut int, table: mut HeapList[u64], used: mut HeapList[u8], id: u64): Violation|OutOfMemory!void {
-    if table.Len() == 0 {
-        for i in 0..(*small_n) {
-            if seen_small[i] == id {
+InsertSetting(a: &Alloc, nodes: mut HeapList[SettingNode], id: u64): Violation|OutOfMemory!void {
+    var slot := 0
+    var rest := id
+    if nodes.Len() == 0 {
+        try nodes.Push(a, SettingNode(id: id, child: [0; 2]))
+        return
+    }
+    for {
+        node := nodes[slot]
+        if node.id == id {
+            fail Violation(code: H3SettingsError, stream: -1)
+        }
+        branch := Cast[int](rest & 1)
+        next := node.child[branch]
+        if next == 0 {
+            fresh := nodes.Len()
+            try nodes.Push(a, SettingNode(id: id, child: [0; 2]))
+            nodes.ItemsMut()[slot].child[branch] = fresh
+            return
+        }
+        slot = next
+        rest = rest >> 1
+    }
+}
+
+// Keep the common small case entirely on the stack. The first spill
+// reserves room for all 32 saved identifiers and the new identifier.
+TrackUnknown(a: &Alloc, small: mut [32]u64, n: mut int, nodes: mut HeapList[SettingNode], id: u64): Violation|OutOfMemory!void {
+    if nodes.Len() == 0 {
+        for i in 0..(*n) {
+            if small[i] == id {
                 fail Violation(code: H3SettingsError, stream: -1)
             }
         }
-        if *small_n < 32 {
-            seen_small[*small_n] = id
-            *small_n += 1
+        if *n < small.Len() {
+            small[*n] = id
+            *n += 1
             return
         }
-        // Promote the 32 small entries into a 256-slot open-addressed hash table.
-        for _ in 0..256 {
-            try table.Push(a, 0)
-            try used.Push(a, 0)
-        }
-        for i in 0..32 {
-            InsertSet(table, used, seen_small[i])
+        try nodes.Reserve(a, 2 * small.Len())
+        for i in 0..(*n) {
+            try InsertSetting(a, nodes, small[i])
         }
     }
-    if ContainsOrInsert(a, table, used, id) else e {
-        fail e
-    } {
-        fail Violation(code: H3SettingsError, stream: -1)
-    }
-}
-
-// InsertSet inserts id into an open-addressed table that already has room.
-InsertSet(table: mut HeapList[u64], used: mut HeapList[u8], id: u64) {
-    cap := table.Len()
-    mask := cap - 1
-    var slot := HashU64(id) & mask
-    for used[slot] != 0 {
-        slot = (slot + 1) & mask
-    }
-    table.ItemsMut()[slot] = id
-    used.ItemsMut()[slot] = 1
-}
-
-// ContainsOrInsert returns true if id was already present, else inserts it
-// (growing if load > 50%).
-ContainsOrInsert(a: &Alloc, table: mut HeapList[u64], used: mut HeapList[u8], id: u64): OutOfMemory!bool {
-    cap := table.Len()
-    var count := 0
-    for i in 0..cap {
-        if used[i] != 0 {
-            count += 1
-        }
-    }
-    if (count + 1) * 2 > cap {
-        new_cap := cap * 2
-        var nt := HeapList[u64].New(a)
-        onerr nt.Free(a)
-        var nu := HeapList[u8].New(a)
-        onerr nu.Free(a)
-        for _ in 0..new_cap {
-            try nt.Push(a, 0)
-            try nu.Push(a, 0)
-        }
-        for i in 0..cap {
-            if used[i] != 0 {
-                InsertSet(mut nt, mut nu, table[i])
-            }
-        }
-        table.Clear()
-        used.Clear()
-        try table.Extend(a, nt.Items())
-        try used.Extend(a, nu.Items())
-        nt.Free(a)
-        nu.Free(a)
-    }
-    nmask := table.Len() - 1
-    var slot := HashU64(id) & nmask
-    for used[slot] != 0 {
-        if table[slot] == id {
-            return true
-        }
-        slot = (slot + 1) & nmask
-    }
-    table.ItemsMut()[slot] = id
-    used.ItemsMut()[slot] = 1
-    return false
+    try InsertSetting(a, nodes, id)
 }
 
 /// Decodes a SETTINGS frame payload (zero or more varint (id, value) pairs)
@@ -153,10 +115,8 @@ export Settings.Apply(mut self, a: &Alloc, payload: []u8): Violation|OutOfMemory
     var seen_blocked := false
     var seen_small: [32]u64 = [0; 32]
     var small_n := 0
-    var table := HeapList[u64].New(a)
-    defer table.Free(a)
-    var used := HeapList[u8].New(a)
-    defer used.Free(a)
+    var nodes := HeapList[SettingNode].New(a)
+    defer nodes.Free(a)
 
     var at := 0
     n := payload.Len()
@@ -193,7 +153,7 @@ export Settings.Apply(mut self, a: &Alloc, payload: []u8): Violation|OutOfMemory
             seen_blocked = true
             next.qpack_blocked_streams = val
         } else {
-            try TrackUnknown(a, mut seen_small, mut small_n, mut table, mut used, id)
+            try TrackUnknown(a, mut seen_small, mut small_n, mut nodes, id)
         }
     }
     *self = next

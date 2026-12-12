@@ -207,6 +207,18 @@ struct OpenJobArgs {
     rc: i32
 }
 
+/// Installs Mk's mutex callbacks on a thread-safe build and initializes
+/// SQLite. Open already does this. Call Initialize before foreign code
+/// that can initialize SQLite itself, such as sqlite3_auto_extension.
+/// The process shares the first result, including an initialization
+/// error. O(1) after the first call.
+export Initialize(): Error!void {
+    rc := EnsureInit()
+    if rc != sqlite3.SqliteOk {
+        fail Fail(rc)
+    }
+}
+
 OpenJob(var args: OpenJobArgs): OpenJobArgs {
     var rc := EnsureInit()
     if rc != sqlite3.SqliteOk {
@@ -384,10 +396,7 @@ OpenWith(a: &Arena, io: Io, path: str, flags: i32): Error!Db {
         raw.Write(raw.Offset(raw.DataMut(buf), path.Len()), 0)
         path_addr = raw.Addr(raw.DataMut(buf))
     }
-    init_rc := EnsureInit()
-    if init_rc != sqlite3.SqliteOk {
-        fail Fail(init_rc)
-    }
+    try Initialize()
     args := OpenJobArgs(io: io, path_addr: path_addr, flags: flags, h_addr: 0, rc: 0)
     var res := args
     if SingleThreadMode() {

@@ -512,3 +512,17 @@ test "a buffer of 32 bytes per field and four thirds of a record's bytes holds t
     Assert(Digest(a, "0123456789012345678901,012345678901234567890123\n", 64, &DefaultOptions, 0) == "0123456789012345678901|012345678901234567890123;.")
     Assert(Digest(a, "0123456789012345678901,01234567890123456789012345\n", 64, &DefaultOptions, 0) == "L 1")
 }
+
+test "record field budget fails before a later malformed quote at every refill" (sys: &System) {
+    var opts := DefaultOptions
+    opts.field_bytes = 2
+    // Refill before, within and after the field. Both a stray quote after
+    // excess data and an escaped quote past the budget are too late to
+    // change the first error.
+    for n in 32..70 {
+        Assert(Digest(sys.arena, "hi\nok\nok\nok\nok\nok\nok\nabc\"d\n", n, &opts, 0) == "hi;ok;ok;ok;ok;ok;ok;L 8")
+        Assert(Digest(sys.arena, "hi\n\"ab\"\"", n, &opts, 0) == "hi;L 2")
+    }
+    Assert(Digest(sys.arena, "ab\"d\n", 64, &opts, 0) == "Q 1 3")
+    Assert(Digest(sys.arena, "ab\r\nab\r", 64, &opts, 0) == "ab;ab;.")
+}

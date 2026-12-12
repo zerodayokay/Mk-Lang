@@ -11,6 +11,8 @@
 // How: each block decodes one literal text by hand and checks every value
 // and every error offset.
 
+import std.mem
+
 KindName(k: Kind): str {
     return match k {
         .Null { "null" }
@@ -302,5 +304,47 @@ test "SkipValue checks keys inside the value only while asked to" (sys: &System)
         ok(_) { Assert(false) }
         err(TooManyKeys(offset)) { Assert(text[offset..offset + 5] == "\"k99\"") }
         err(_) { Assert(false) }
+    }
+}
+
+test "key limits on skipped objects do not retain decoded keys" (sys: &System) {
+    var text := Text.New(sys.arena)
+    try text.Push("[")
+    for i in 0..4096 {
+        if i > 0 {
+            try text.Push(",")
+        }
+        try text.Push("{\"\\u0061\\u0062\\u0063\":1,\"b\":[{\"b\":true}]}")
+    }
+    try text.Push("]")
+    // A single arena chunk fits. The decoded keys together would need
+    // three times its capacity if a skip kept them until the end.
+    fixed := mem.Fixed.New(try sys.arena.Slice[u8](8192))
+    var scratch := try Arena.NewIn(fixed.Alloc())
+    defer scratch.Free()
+    var opts := DecodeOptions.Default()
+    opts.max_keys = 2
+    var d := Decoder.With(text.Str(), opts)
+    try d.SkipValue(&scratch)
+    try d.End()
+}
+
+test "a skip counts keys independently per object and validates skipped escapes" (sys: &System) {
+    var opts := DecodeOptions.Default()
+    opts.max_keys = 1
+    for dup in [false, true] {
+        opts.reject_duplicate_keys = dup
+        var d := Decoder.With("[{\"a\":{\"a\":1}},{\"a\":2,\"b\":3}]", opts)
+        Assert(KeyFaultAt(d.SkipValue(sys.arena), false) == 22)
+        var bad := Decoder.With("{\"\\ud800\":0}", opts)
+        match bad.SkipValue(sys.arena) {
+            err(Syntax(offset)) { Assert(offset == 2) }
+            _ { Assert(false) }
+        }
+        var trailing := Decoder.With("{\"a\":1,}", opts)
+        match trailing.SkipValue(sys.arena) {
+            err(Syntax(offset)) { Assert(offset == 7) }
+            _ { Assert(false) }
+        }
     }
 }

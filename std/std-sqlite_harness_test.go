@@ -2,8 +2,8 @@
 // sources, which needs scratch packages, the amalgamation and a shared cache.
 // What: the harness: sqliteFlags, sqlitePkg, newSqliteRoot, mk and run.
 // How: a test package is a temp directory with pkg.mk, main.mk and the
-// amalgamation copied from $MK_EVIDENCE/vendor/sqlite (it is never kept in the
-// repository). One mk cache is shared, as compiling the amalgamation is slow.
+// amalgamation from the bundled sqlite kit or an explicit MK_EVIDENCE.
+// One mk cache is shared, as compiling the amalgamation is slow.
 
 package std
 
@@ -43,18 +43,16 @@ func sqlitePkg(withC bool, unsafeMods string) string {
 		"    c_sources: " + cs + ",\n    c_imports: " + ci + ",\n    asm_sources: [],\n    targets: [],\n    unsafe_modules: " + unsafeMods + ",\n    links: [],\n)\n"
 }
 
-// sqliteAmalgamation finds sqlite3.c and sqlite3.h, or skips with the
-// reason.
+// sqliteAmalgamation uses the same inputs as an offline kit installation.
 func sqliteAmalgamation(t *testing.T) string {
 	t.Helper()
-	ev := os.Getenv("MK_EVIDENCE")
-	if ev == "" {
-		ev = filepath.Join("..", "..", "Mk-evidence")
+	dir := filepath.Join("..", "kits", "sqlite", "csrc")
+	if ev := os.Getenv("MK_EVIDENCE"); ev != "" {
+		dir = filepath.Join(ev, "vendor", "sqlite")
 	}
-	dir := filepath.Join(ev, "vendor", "sqlite")
 	for _, f := range []string{"sqlite3.c", "sqlite3.h"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
-			t.Skipf("the sqlite amalgamation is not at %s (it is kept outside the repository): %v", dir, err)
+			t.Fatalf("missing SQLite kit source in %s: %v", dir, err)
 		}
 	}
 	return dir

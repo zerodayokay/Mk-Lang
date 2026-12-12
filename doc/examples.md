@@ -100,7 +100,7 @@ Content-Length: 47
 - `stmt` is linear: `defer stmt.Close()` closes it on every path, so no `try` can leak it.
 - A handler fails with `http.Status` to answer with that status. `match e` turns each error of `Load` into one.
 - `App` holds `&sqlite.Db`, which is `Share`, so every connection's task can use it.
-- One process owns the database file ([files, locks and processes](std/sqlite.md#files-locks-and-processes)).
+- One process owns the database file ([files, locks and simulation](std/sqlite.md#files-locks-and-simulation)).
 
 ## A crash-safe key-value store
 

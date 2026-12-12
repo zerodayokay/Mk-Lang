@@ -31,9 +31,9 @@ export enum Role {
 
 /// Why a decoded field section is malformed (RFC 9113 8.1.1, RFC 9114 4.1.2).
 export enum Malformed {
-    /// Empty name, byte in 0x00-0x20, 0x41-0x5a, or 0x7f-0xff, or colon past byte 0.
+    /// Empty name or non-token byte, uppercase letter, or colon past byte 0.
     NameByte
-    /// NUL, LF, or CR in value, or leading/trailing SP or HTAB.
+    /// Control byte other than HTAB, leading/trailing SP or HTAB, or invalid method token.
     ValueByte
     /// Name or value is not valid UTF-8.
     NotText
@@ -84,25 +84,34 @@ export struct RequestHead {
 
 const MaxI64: i64 = 0x7FFF_FFFF_FFFF_FFFF
 
-// ValidNameBytes checks RFC 9113 8.2.1 name rules: non-empty, no bytes in
-// 0x00-0x20, 0x41-0x5a, or 0x7f-0xff, and no ':' after byte 0.
+// A token byte (RFC 9110 5.6.2), shared by incoming and outgoing field
+// names and the method. Uppercase is legal in methods and in names before
+// the send-side lowercasing step.
+TokenByte(c: u8): bool {
+    if c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' {
+        return true
+    }
+    return c == 0x21 || c >= 0x23 && c <= 0x27 || c == 0x2A || c == 0x2B || c == 0x2D || c == 0x2E || c == 0x5E || c == 0x5F || c == 0x60 || c == 0x7C || c == 0x7E
+}
+
+// ValidNameBytes admits lower-case tokens plus the initial pseudo-header colon.
 ValidNameBytes(name: []u8): bool {
     if name.Len() == 0 {
         return false
     }
     for i, c in name {
-        if c <= 0x20 || (c >= 0x41 && c <= 0x5A) || c >= 0x7F {
-            return false
+        if i == 0 && c == b':' {
+            continue
         }
-        if c == b':' && i > 0 {
+        if c >= b'A' && c <= b'Z' || !TokenByte(c) {
             return false
         }
     }
     return true
 }
 
-// ValidValueBytes checks RFC 9113 8.2.1 value rules: no NUL, LF, CR anywhere,
-// and no leading or trailing SP or HTAB.
+// RFC 9110 5.5 field values allow internal HTAB and space but no other
+// controls. HTTP/2 and HTTP/3 also forbid leading and trailing whitespace.
 ValidValueBytes(val: []u8): bool {
     n := val.Len()
     if n > 0 {
@@ -113,7 +122,7 @@ ValidValueBytes(val: []u8): bool {
         }
     }
     for c in val {
-        if c == 0x00 || c == 0x0A || c == 0x0D {
+        if c < 0x20 && c != 0x09 || c == 0x7F {
             return false
         }
     }
@@ -377,6 +386,11 @@ export CheckRequest(b: &FieldBlock): MalformedField!RequestHead from b {
     if !seen_method || method == "" {
         fail MalformedField(why: Malformed.PseudoMissing)
     }
+    for c in method.AsBytes() {
+        if !TokenByte(c) {
+            fail MalformedField(why: Malformed.ValueByte)
+        }
+    }
     if method == "CONNECT" {
         if seen_scheme || seen_path {
             fail MalformedField(why: Malformed.PseudoUnknown)
@@ -509,9 +523,9 @@ export Sendable(name: []u8): bool {
 }
 
 /// Copies name lower-cased into out[0..name.Len()] (RFC 9113 8.2) and checks
-/// that name and value contain only sendable bytes (RFC 9113 8.2.1); returns
-/// false when name is empty, out is too short, or any byte of name or value
-/// violates RFC 9113 8.2.1 (colons in name included). O(name + value);
+/// that name is a non-empty token and value contains only sendable bytes
+/// (RFC 9110 5.5, 5.6.2 and RFC 9113 8.2.1). Returns false on invalid input
+/// or when out is too short. O(name + value);
 /// allocates nothing.
 export LowerName(name: []u8, value: []u8, out: mut []u8): bool {
     n := name.Len()
@@ -519,7 +533,7 @@ export LowerName(name: []u8, value: []u8, out: mut []u8): bool {
         return false
     }
     for i, c in name {
-        if c <= 0x20 || c >= 0x7F || c == b':' {
+        if !TokenByte(c) {
             return false
         }
         out[i] = if c >= b'A' && c <= b'Z' { c + 32 } else { c }

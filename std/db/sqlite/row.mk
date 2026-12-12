@@ -105,9 +105,11 @@ export Stmt.ReadRow(&self, a: &Arena): OutOfMemory![]ColumnValue from a {
 
 // ReadRowLocked is ReadRow's pass over the columns of s; the caller holds the connection lock.
 ReadRowLocked(a: &Arena, s: *sqlite3.Sqlite3Stmt): OutOfMemory![]ColumnValue from a {
-    var out := List[ColumnValue].New(a)
+    // Reserve once before copying any text or blob. Interleaving those
+    // allocations with list growth would strand the old buffers in a.
     unsafe "s is a live statement of a Db whose lock the caller holds; each column's bytes stay valid until the next Step" {
         n := sqlite3.sqlite3_column_count(s)
+        var out := try List[ColumnValue].WithCapacity(a, int(n))
         for c in 0..n {
             kind := sqlite3.sqlite3_column_type(s, c)
             if kind == ColInt {
@@ -126,8 +128,8 @@ ReadRowLocked(a: &Arena, s: *sqlite3.Sqlite3Stmt): OutOfMemory![]ColumnValue fro
                 try out.Push(ColumnValue.Null)
             }
         }
+        return out.Done()[..]
     }
-    return out.Done()[..]
 }
 
 // CopyColumnText copies n bytes at p into a as text: "" for none, or for bytes that are not UTF-8.

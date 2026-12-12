@@ -4,19 +4,19 @@
 // a repeated key or too many keys in any object inside the skipped value
 // in bounded time.
 //
-// What: Decoder.SkipValue; SkipFast, the allocation-free skip; SkipStrict,
-// the skip that checks every object's keys; Track, the duplicate check of
-// one object's unknown keys, with SpanKey and SpanIs, which read its inline
-// store; and SkipKey and SkipStr, the scanners.
+// What: Decoder.SkipValue, SkipFast and SkipLimited for allocation-free
+// scanning with SkipIter, and SkipStrict for duplicate checks.
+// Track checks one object's unknown keys for duplicates with SpanKey and
+// SpanIs, which read its inline store. SkipKey and SkipStr scan strings.
 //
-// How: SkipFast walks the value in a loop, not by recursion: the kinds of
-// the open arrays and objects are bits of a fixed stack of MaxDepth bits,
-// so a skip uses a constant 64 bytes of stack and no arena at any depth.
+// How: SkipIter walks a value in a loop. A 64-byte bitset distinguishes
+// arrays and objects. SkipLimited supplies one additional key counter per
+// level. Both scans validate key strings without retaining decoded text.
 // Strings are scanned with NextSpecial and their escapes checked with
 // EscapeLen (parse.mk), so the skip refuses exactly what ParseDom refuses.
-// SkipStrict, used only when duplicate keys are refused or keys are
-// limited, reads objects with NextKey (which counts the keys) and recurses
-// per level; its frame is small, since the unknown keys of all open
+// SkipStrict runs only when duplicate keys are refused. It reads objects
+// with NextKey (which counts the keys) and recurses per level. Its frame
+// is small, since the unknown keys of all open
 // objects share the Decoder's one inline store. Track checks a key against
 // its object's slice of that store (at most InlineKeys keys, each a span of
 // the text: compared as raw bytes, or, for a key that held an escape,
@@ -38,21 +38,37 @@ const StackWords = 8
 const WordBits = 64
 
 /// Skips the value at the decoder: its grammar and the depth limit are
-/// checked, nothing is kept. While duplicate keys are refused or keys are
-/// limited, every object inside it is checked too (DuplicateKey,
-/// TooManyKeys), and its unknown-key sets go in a; otherwise nothing is
-/// allocated and the stack used is constant. O(value).
+/// checked and every object inside it observes max_keys. Counting keys
+/// allocates nothing even when a key contains escapes. Rejecting duplicate
+/// keys also compares decoded names and may allocate key storage in a.
+/// O(value) without duplicate checks, with O(log k) set operations per
+/// key past the inline duplicate-check budget.
 export Decoder.SkipValue(mut self, a: &Arena): Error!void {
-    if self.KeysChecked() {
+    if self.reject_dup {
         try self.SkipStrict(a)
-        return
+    } else if self.max_keys > 0 {
+        try self.SkipLimited()
+    } else {
+        try self.SkipFast()
     }
-    try self.SkipFast()
 }
 
 // SkipFast skips the value at self.i, checking the grammar and the depth
 // limit, with no recursion and no allocation.
-Decoder.SkipFast(mut self): Syntax|Depth!void {
+Decoder.SkipFast(mut self): Syntax|Depth|TooManyKeys!void {
+    var empty: [1]int = [0]
+    try self.SkipIter(mut empty[..0])
+}
+
+// Key counts need no decoded strings. Reserve counters only in this mode.
+Decoder.SkipLimited(mut self): Syntax|Depth|TooManyKeys!void {
+    var counts: [MaxDepth]int = [0; MaxDepth]
+    try self.SkipIter(mut counts[..])
+}
+
+// An empty counts slice requests grammar and depth checks alone, including
+// when Mismatched validates a value before rewinding it for recovery.
+Decoder.SkipIter(mut self, counts: mut []int): Syntax|Depth|TooManyKeys!void {
     b := self.text.AsBytes()
     n := b.Len()
     base := self.depth
@@ -83,6 +99,9 @@ Decoder.SkipFast(mut self): Syntax|Depth!void {
                 i += 1
             } else {
                 if c == 0x7B {
+                    if counts.Len() > 0 {
+                        counts[lvl] = 1
+                    }
                     i = try self.SkipKey(i)
                 }
                 continue
@@ -118,6 +137,14 @@ Decoder.SkipFast(mut self): Syntax|Depth!void {
             if d == 0x2C {
                 i = SkipWs(b, i + 1)
                 if is_obj {
+                    if counts.Len() > 0 {
+                        // NextKey diagnoses a missing key or a trailing
+                        // comma before considering the object budget.
+                        if i < n && b[i] == 0x22 && counts[lvl] == self.max_keys {
+                            fail TooManyKeys(offset: i)
+                        }
+                        counts[lvl] += 1
+                    }
                     i = try self.SkipKey(i)
                 }
                 next = true
@@ -188,9 +215,7 @@ Decoder.SkipStrict(mut self, a: &Arena): Error!void {
             k := try self.NextKey(a, mut o) else {
                 return
             }
-            if self.reject_dup {
-                try self.Track(a, mut o, k)
-            }
+            try self.Track(a, mut o, k)
             try self.SkipStrict(a)
         }
     }

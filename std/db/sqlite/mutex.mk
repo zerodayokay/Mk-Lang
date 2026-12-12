@@ -274,8 +274,10 @@ EnsureInit(): i32 {
             } else {
                 rc = sqlite3.sqlite3_config(ConfigMutex, raw.Of(&MkMutexMethods))
                 if rc == MutexOk {
-                    _ = sqlite3.sqlite3_config(ConfigMultithread)
-                    rc = sqlite3.sqlite3_initialize()
+                    rc = sqlite3.sqlite3_config(ConfigMultithread)
+                    if rc == MutexOk {
+                        rc = sqlite3.sqlite3_initialize()
+                    }
                 }
             }
             Init.single_thread.Store(0)

@@ -128,7 +128,9 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
 
 Decodes a non-interlaced 8-bit Gray, RGB or RGBA PNG. Never panics on its
 input. Errors: Invalid(why), Unsupported, TooLarge, OutOfMemory. O(bytes);
-allocates the image in a, bounded by limits.max_bytes.
+allocates the image in a, bounded by limits.max_bytes. A failed decode
+retains no pixel buffer. Scratch includes the filtered rows and, for
+split payloads, a copy of the compressed bytes. Chunk bookkeeping is O(1).
 
 ### `DefaultDecodeLimits`
 

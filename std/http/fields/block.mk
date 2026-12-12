@@ -122,9 +122,13 @@ export FieldIter.Next(mut self): ?(name: []u8, value: []u8, sensitive: bool, nam
 impl Sink for FieldBlock {
     Add(mut self, a: &Alloc, name: []u8, value: []u8, never_index: bool, name_index: int): OutOfMemory!void {
         at := self.bytes.Len()
-        if name.Len() + value.Len() > MaxBlockBytes - at {
+        if name.Len() > MaxBlockBytes - at || value.Len() > MaxBlockBytes - at - name.Len() {
             fail OutOfMemory
         }
+        // Reserve both parts before changing either logical length. An
+        // allocation failure cannot leave orphan bytes behind on retry.
+        try self.bytes.Reserve(a, name.Len() + value.Len())
+        try self.spans.Reserve(a, 1)
         try self.bytes.Extend(a, name)
         try self.bytes.Extend(a, value)
         try self.spans.Push(a, Span(at: Cast[u32](at), name: Cast[u32](name.Len()), value: Cast[u32](value.Len()), never_index: never_index, index: Trunc[u8](name_index)))

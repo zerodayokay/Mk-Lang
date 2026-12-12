@@ -497,6 +497,19 @@ SQLITE_MISUSE: the call broke sqlite's rules for its interface,
 `Prepare` was given no statement, or `WalPool.Open` was given an
 in-memory database path.
 
+### `Initialize`
+
+```
+export Initialize(): Error!void
+```
+
+Installs Mk's mutex callbacks in thread-safe SQLite builds and initializes
+SQLite once per process. `Open` does this automatically. If you register a C
+extension before the first open, call `try sqlite.Initialize()` before
+`sqlite3_auto_extension`. Otherwise the extension can start SQLite before
+Mk has configured it. Later calls return the same result, including an
+initialization failure. O(1) after the first call.
+
 ### `Open`
 
 ```

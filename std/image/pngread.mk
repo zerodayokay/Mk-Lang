@@ -54,14 +54,11 @@ PixelsForColor(ctype: u8): ?Pixels {
 }
 
 // UnfilterScanlines reverses PNG scanline filters 0..4 from raw into out.
-UnfilterScanlines(raw: []u8, out: mut []u8, height: int, row_bytes: int, bpp: int): Error!void {
+UnfilterScanlines(raw: []u8, out: mut []u8, height: int, row_bytes: int, bpp: int) {
     stride_in := 1 + row_bytes
     for y in 0..height {
         src_off := y * stride_in
         f := raw[src_off]
-        if f > 4 {
-            fail Invalid(why: Why.BadFilter)
-        }
         dst_off := y * row_bytes
         prev_off := (y - 1) * row_bytes
         if f == 0 {
@@ -96,25 +93,35 @@ UnfilterScanlines(raw: []u8, out: mut []u8, height: int, row_bytes: int, bpp: in
     }
 }
 
-// GatherIdat returns the concatenated IDAT payload, avoiding a copy when there
-// is only one IDAT chunk.
-GatherIdat(tmp: &Arena, bytes: []u8, starts: []int, ends: []int, total_idat: int): Error![]u8 from tmp, bytes {
-    if starts.Len() == 1 {
-        return bytes[starts[0]..ends[0]]
+// IDAT chunks are consecutive and already checked. Replay just their
+// lengths to concatenate multiple nonempty payloads. Empty chunks cost
+// no metadata. A single nonempty chunk borrows the input directly.
+GatherIdat(tmp: &Arena, bytes: []u8, first: int, total: int): Error![]u8 from tmp, bytes {
+    if total == 0 {
+        return bytes[..0]
     }
-    buf := try tmp.Slice[u8](total_idat)
+    if int(Be32(bytes, first)) == total {
+        return bytes[first + 8..first + 8 + total]
+    }
+    buf := try tmp.Slice[u8](total)
+    var pos := first
     var off := 0
-    for i in 0..starts.Len() {
-        part := bytes[starts[i]..ends[i]]
-        (mut buf[off..off + part.Len()]).CopyFrom(part)
-        off += part.Len()
+    for off < total {
+        n := int(Be32(bytes, pos))
+        if n > 0 {
+            (mut buf[off..off + n]).CopyFrom(bytes[pos + 8..pos + 8 + n])
+            off += n
+        }
+        pos += n + 12
     }
     return buf[..]
 }
 
 /// Decodes a non-interlaced 8-bit Gray, RGB or RGBA PNG. Never panics on its
 /// input. Errors: Invalid(why), Unsupported, TooLarge, OutOfMemory. O(bytes);
-/// allocates the image in a, bounded by limits.max_bytes.
+/// allocates the image in a, bounded by limits.max_bytes. A failed decode
+/// retains no pixel buffer. Scratch includes the filtered rows and, for
+/// split payloads, a copy of the compressed bytes. Chunk bookkeeping is O(1).
 export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from a {
     n := bytes.Len()
     sig_check := if n < 8 { n } else { 8 }
@@ -143,8 +150,7 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
     var total_idat := 0
     var tmp := try a.Sub()
     defer tmp.Free()
-    var idat_starts := List[int].New(&tmp)
-    var idat_ends := List[int].New(&tmp)
+    var first_idat := 0
 
     for pos < n {
         if n - pos < 12 {
@@ -244,8 +250,9 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
                 fail Invalid(why: Why.BadChunk)
             }
             seen_idat = true
-            try idat_starts.Push(data_start)
-            try idat_ends.Push(data_end)
+            if total_idat == 0 && clen != 0 {
+                first_idat = data_start - 8
+            }
             total_idat += clen
         } else if tag == TagIend {
             if clen != 0 || !seen_idat {
@@ -268,7 +275,7 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
         fail Invalid(why: Why.Truncated)
     }
 
-    idat := try GatherIdat(&tmp, bytes, idat_starts.Items(), idat_ends.Items(), total_idat)
+    idat := try GatherIdat(&tmp, bytes, first_idat, total_idat)
     raw := compress.Unzlib(&tmp, idat, raw_bytes) else e {
         match e {
             OutOfMemory { fail OutOfMemory }
@@ -278,7 +285,13 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
     if raw.Len() != raw_bytes {
         fail Invalid(why: Why.BadZlib)
     }
+    // Reject a late malformed row while every allocation is still in tmp.
+    for y in 0..height {
+        if raw[y * (row_bytes + 1)] > 4 {
+            fail Invalid(why: Why.BadFilter)
+        }
+    }
     out := try a.Slice[u8](pixel_bytes)
-    try UnfilterScanlines(raw, out, height, row_bytes, bpp)
+    UnfilterScanlines(raw, out, height, row_bytes, bpp)
     return Image(width: width, height: height, pixels: px, data: out[..])
 }

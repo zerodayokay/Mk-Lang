@@ -93,3 +93,42 @@ test "compressed texture region alignment and edge clamping" {
     }
     Texture(slot: _, generation: _, device: _) := t
 }
+
+// A successful validation of any rejected case is itself a test failure.
+ExpectCopyRange(layout: DataLayout, size: Extent, capacity: int) {
+    _ = ComputeCopyFootprint(TextureFormat.Rgba8Unorm, Aspect.All, layout, size, capacity) else e {
+        Assert(e.misuse == Misuse.RangeOutOfBounds)
+        return
+    }
+    Assert(false)
+}
+
+test "copy footprint bounds every intermediate even for extreme strides" {
+    max := 0x7FFFFFFF_FFFFFFFF
+    one := Extent(width: 1, height: 1, layers: 1)
+    pitch := DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: 0)
+    huge := DataLayout(offset: 0, bytes_per_row: 256, rows_per_layer: max)
+    // Last-row padding and unused layer stride do not count against capacity.
+    fp := ComputeCopyFootprint(TextureFormat.Rgba8Unorm, Aspect.All, huge, one, 4).Must()
+    Assert(fp.total_bytes == 4)
+    ExpectCopyRange(huge, Extent(width: 1, height: 1, layers: 2), max)
+    ExpectCopyRange(pitch, Extent(width: 1, height: max, layers: 1), max)
+    ExpectCopyRange(pitch, Extent(width: max, height: 1, layers: 1), max)
+    ExpectCopyRange(pitch, Extent(width: 1, height: 1, layers: max), max)
+    ExpectCopyRange(DataLayout(offset: max - 511, bytes_per_row: 512, rows_per_layer: 0), Extent(width: 128, height: 1, layers: 1), max)
+    ExpectCopyRange(pitch, one, -1)
+}
+
+test "copy footprint rejects a region whose end cannot be represented" {
+    t := Texture(slot: 1, generation: 1, device: 1)
+    max := 0x7FFFFFFF_FFFFFFFF
+    for i in 0..3 {
+        reg := TextureRegion(texture: &t, mip: 0, layer: if i == 0 { max } else { 0 }, x: if i == 1 { max } else { 0 }, y: if i == 2 { max } else { 0 }, aspect: Aspect.All)
+        ValidateTexRegion(TextureFormat.Rgba8Unorm, 8, 8, 1, 1, 1, reg, Extent(width: 1, height: 1, layers: 1)) else e {
+            Assert(e.misuse == Misuse.RangeOutOfBounds)
+            continue
+        }
+        Assert(false)
+    }
+    Texture(slot: _, generation: _, device: _) := t
+}

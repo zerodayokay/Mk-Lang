@@ -1117,6 +1117,41 @@ write that is not empty is one call of write, and an empty write makes
 none. Flush hands write what is buffered and does nothing more. A
 failure of write is the Writer's WriteError. O(1); allocates nothing.
 
+### `Source`
+
+```
+export struct Source[S]
+```
+
+Makes a Reader over caller-owned state S. Pass a function with signature
+`(mut S, Io, mut []u8): ReadError!int` to `Source[S].New`. It must write
+and return up to the destination length, return zero at EOF, and avoid
+consuming input on ReadError. `Reader(io, state, buf)` holds the state
+exclusively and buffers reads in buf. An empty buf makes each Read
+call the callback directly. In that mode, interrupted Line and Until
+calls lose their prefix. Construction takes O(1) and allocates nothing.
+
+### `Source.New`
+
+```
+export ReadPortMut[S].New(fill: fn(mut S, Io, mut []u8): ReadError!int): ReadPortMut[S]
+```
+
+Returns a port over fill, as ReadPort.New does. O(1); allocates nothing;
+runs at compile time.
+
+### `Source.Reader`
+
+```
+export ReadPortMut[S].Reader(&self, io: Io, s: mut S, buf: mut []u8): Reader from self, s, buf
+```
+
+- Flows: The result borrows from self, s and buf.
+
+Returns a Reader over s, which it holds exclusively, as ReadPort.Reader
+does (an empty buf makes Line and Until prefix). O(1); allocates
+nothing.
+
 ### `ToLowerFull`
 
 ```

@@ -949,10 +949,11 @@ export Decoder.SkipValue(mut self, a: &Arena): Error!void
 - Errors: Error (OutOfMemory, Depth(offset: int), DuplicateKey(offset: int), Mismatch(offset: int), Syntax(offset: int), TooManyKeys(offset: int), UnknownKey(offset: int))
 
 Skips the value at the decoder: its grammar and the depth limit are
-checked, nothing is kept. While duplicate keys are refused or keys are
-limited, every object inside it is checked too (DuplicateKey,
-TooManyKeys), and its unknown-key sets go in a; otherwise nothing is
-allocated and the stack used is constant. O(value).
+checked and every object inside it observes max_keys. Counting keys
+allocates nothing even when a key contains escapes. Rejecting duplicate
+keys also compares decoded names and may allocate key storage in a.
+O(value) without duplicate checks, with O(log k) set operations per
+key past the inline duplicate-check budget.
 
 ### `Decoder.TryNull`
 

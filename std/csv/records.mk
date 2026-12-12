@@ -249,9 +249,9 @@ Records.Bare(mut self): Error!bool {
         }
         if p < 0 {
             p = self.Stop(at) else {
-                // One byte of slack: a CR that an LF then drops. Written as
-                // a subtraction: field_bytes may be the largest int (csv-1).
-                if self.end - self.fs - 1 > self.field_bytes {
+                // Only a final CR may still be dropped by an LF or EOF.
+                // Charge every other byte before requesting more input.
+                if self.end - self.fs > self.field_bytes && (self.buf[self.end - 1] != 0x0D || self.end - self.fs - 1 > self.field_bytes) {
                     try self.Fail(2, self.rec_line, 0)
                 }
                 self.pos = self.end
@@ -260,6 +260,11 @@ Records.Bare(mut self): Error!bool {
         }
         b := self.buf[p]
         if b == self.qb {
+            // A stray quote cannot terminate a field. Any CR before it
+            // was data, so a field overflow already happened first.
+            if p - self.fs > self.field_bytes {
+                try self.Fail(2, self.rec_line, 0)
+            }
             try self.Fail(1, self.line, p - self.line_start + 1)
         }
         var e := p
@@ -389,6 +394,9 @@ Records.Closed(mut self): Error!?Record from self {
     q := self.pos - 1
     b := self.buf[self.pos]
     if b == self.qb {
+        // At EOF there may never be another Quoted scan. Charge the
+        // doubled quote as soon as we know it contributes one byte.
+        try self.CheckField(q - self.shift + 1 - self.fs)
         self.buf[q - self.shift] = self.qb
         self.shift += 1
         self.pos += 1

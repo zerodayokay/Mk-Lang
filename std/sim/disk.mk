@@ -85,6 +85,7 @@ struct Hand {
     kind: u32
     obj: int
     pos: i64
+    read: bool
     write: bool
     // The whole-file advisory lock this file handle holds (fscall.mk
     // CallLock): 0 none, 1 shared, 2 exclusive. A close drops it with the
@@ -142,7 +143,7 @@ NewHand(w: mut World, kind: u32, obj: int, write: bool): core.IoResult {
             break
         }
     }
-    ent := Hand(h: h, epoch: w.epoch, kind: kind, obj: obj, pos: 0, write: write, lock: 0, append: false)
+    ent := Hand(h: h, epoch: w.epoch, kind: kind, obj: obj, pos: 0, read: false, write: write, lock: 0, append: false)
     if idx < 0 {
         if !w.handles.Push(ent) {
             // Foreign with no ops: freed with no OS call and no callback.
@@ -202,7 +203,7 @@ HandKind(w: &World, h: uint): u32 {
 // already (w.closing, SimForeignClose): then rt frees it after the call.
 DropHand(w: mut World, i: int) {
     h := w.handles.Get(i).h
-    w.handles.Set(i, Hand(h: 0, epoch: 0, kind: 0, obj: 0, pos: 0, write: false, lock: 0, append: false))
+    w.handles.Set(i, Hand(h: 0, epoch: 0, kind: 0, obj: 0, pos: 0, read: false, write: false, lock: 0, append: false))
     if h == w.closing {
         return
     }
@@ -619,18 +620,20 @@ DiskOpen(w: mut World, p: str, mode: u32): core.IoResult {
         return Fail(core.SysErr.InvalidPath)
     }
     cp := buf[0..pl]
+    var read := true
     var write := false
     var app := false
     var create := false
     var trunc := false
     var excl := false
     if (mode & core.IoOpenOptions) != 0 {
+        read = (mode & core.IoOpenRead) != 0
         write = (mode & core.IoOpenWrite) != 0
         app = (mode & core.IoOpenAppend) != 0
         create = (mode & core.IoOpenCreate) != 0
         trunc = (mode & core.IoOpenTruncate) != 0
         excl = (mode & core.IoOpenExclusive) != 0
-        if (mode & core.IoOpenRead) == 0 && !write && !app {
+        if !read && !write && !app {
             return FailOs(22)
         }
     } else if mode == 1 {
@@ -669,9 +672,13 @@ DiskOpen(w: mut World, p: str, mode: u32): core.IoResult {
     }
     r := NewHand(w, HFile, i, write || app)
     if r.err != core.SysErr.None {
+        if created {
+            FreeNode(w.nodes.Mut(i))
+        }
         return r
     }
     hi := FindHand(&*w, Trunc[uint](r.value), HFile)
+    w.handles.Mut(hi).read = read
     w.handles.Mut(hi).append = app
     n := w.nodes.Mut(i)
     n.opens += 1
@@ -697,6 +704,9 @@ DiskRead(w: mut World, h: uint, buf: mut []u8, pos: i64): core.IoResult {
         return Fail(core.SysErr.Closed)
     }
     hd := w.handles.Get(i)
+    if !hd.read {
+        return Fail(core.SysErr.Denied)
+    }
     at := if pos < 0 { hd.pos } else { pos }
     c := ReadNode(&w.nodes.Get(hd.obj), at, buf)
     if pos < 0 {
@@ -796,27 +806,37 @@ TruncNode(n: mut Node, size: i64): bool {
     }
     off := int(size % i64(PageSize))
     if off != 0 {
-        zero: [4096]u8 = [0; 4096]
-        tail := PageSize - off
-        if WriteNode(n, size, zero[0..tail]) < tail {
-            return false
+        // The tail of a hole is already zero. Only a live page needs
+        // clearing and possibly a copy of the durable page.
+        pi := size / i64(PageSize)
+        j := FindPage(&*n, pi)
+        if j < n.pages.Len() && n.pages.Get(j).at == pi && !raw.IsNull(n.pages.Get(j).live) {
+            zero: [4096]u8 = [0; 4096]
+            tail := PageSize - off
+            if WriteNode(n, size, zero[0..tail]) < tail {
+                return false
+            }
         }
     }
     first := (size + i64(PageSize) - 1) / i64(PageSize)
     var dropped := false
-    for j in 0..n.pages.Len() {
+    for j in FindPage(&*n, first)..n.pages.Len() {
         e := n.pages.Get(j)
         if e.at >= first && !raw.IsNull(e.live) {
             if !raw.Same(e.live, e.dur) {
                 FreePage(e.live)
             }
             n.pages.Mut(j).live = raw.Null[u8]()
-            MarkDirty(n, e.at)
             dropped = true
         }
     }
     if dropped {
+        // Truncation can repeatedly remove and recreate the same page.
+        // A full walk at the next sync or restart bounds the bookkeeping
+        // by the page table, even across arbitrary unsynced resizes.
         CompactPages(n)
+        n.dirty.Truncate(0)
+        n.alldirty = n.pages.Len() > 0
     }
     n.size = size
     return true
@@ -905,6 +925,9 @@ DiskRename(w: mut World, src: str, dst: str): core.IoResult {
     if si < 0 {
         return Fail(core.SysErr.NotFound)
     }
+    if IsRoot(dp) {
+        return Fail(core.SysErr.Denied)
+    }
     e := ParentErr(&*w, dp)
     if e != core.SysErr.None {
         return Fail(e)
@@ -926,7 +949,22 @@ DiskRename(w: mut World, src: str, dst: str): core.IoResult {
             return FailOs(39)
         }
     }
-    if skind == NDir && dp.Len() > sp.Len() && BytesEq(dp[0..sp.Len()], sp) && dp[sp.Len()] == b'/' {
+    // A regular file has no subtree. Reserve before touching either
+    // name, then reuse the path buffer for same-size or shorter names.
+    if skind == NFile {
+        path := mut w.nodes.Mut(si).path
+        if !path.Reserve(dp.Len()) {
+            return Fail(core.SysErr.NoSpace)
+        }
+        path.Truncate(0)
+        _ = AppendBytes(path, dp)
+        if di >= 0 {
+            Unlink(w, di)
+        }
+        WatchEmit(w, core.IoWatchRename, dp)
+        return Ok(0)
+    }
+    if dp.Len() > sp.Len() && BytesEq(dp[0..sp.Len()], sp) && dp[sp.Len()] == b'/' {
         return FailOs(22)
     }
     // Build every new path before changing anything, so out of memory
@@ -942,14 +980,15 @@ DiskRename(w: mut World, src: str, dst: str): core.IoResult {
         var tail := -1
         if i == si {
             tail = np.Len()
-        } else if skind == NDir && np.Len() > sp.Len() && BytesEq(np[0..sp.Len()], sp) && np[sp.Len()] == b'/' {
+        } else if np.Len() > sp.Len() && BytesEq(np[0..sp.Len()], sp) && np[sp.Len()] == b'/' {
             tail = sp.Len()
         }
         if tail < 0 {
             continue
         }
         var q := Vec[u8].Empty()
-        ok := AppendBytes(mut q, dp) && AppendBytes(mut q, np[tail..])
+        fits := dp.Len() + np.Len() - tail <= MaxPath
+        ok := fits && AppendBytes(mut q, dp) && AppendBytes(mut q, np[tail..])
         if !ok || !moved.Push(i) || !fresh.Push(q) {
             q.Free()
             for k in 0..fresh.Len() {
@@ -957,7 +996,7 @@ DiskRename(w: mut World, src: str, dst: str): core.IoResult {
             }
             fresh.Free()
             moved.Free()
-            return Fail(core.SysErr.NoSpace)
+            return Fail(if fits { core.SysErr.NoSpace } else { core.SysErr.InvalidPath })
         }
     }
     if di >= 0 {

@@ -60,8 +60,11 @@ ComputeCopyFootprint(format: TextureFormat, aspect: Aspect, layout: DataLayout, 
     }
     bw := int(row.block_w)
     bh := int(row.block_h)
-    blocks_x := (size.width + bw - 1) / bw
-    blocks_y := (size.height + bh - 1) / bh
+    blocks_x := (size.width - 1) / bw + 1
+    blocks_y := (size.height - 1) / bh + 1
+    if blocks_x > 0x7FFFFFFF_FFFFFFFF / block_bytes {
+        fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
+    }
     row_bytes := blocks_x * block_bytes
 
     if layout.offset < 0 || layout.offset % 512 != 0 {
@@ -78,26 +81,17 @@ ComputeCopyFootprint(format: TextureFormat, aspect: Aspect, layout: DataLayout, 
         fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
     }
 
-    // Checked i64 byte span: last layer needs (blocks_y - 1) * bytes_per_row + row_bytes.
-    bpr64 := i64(layout.bytes_per_row)
-    rpl64 := i64(rows_per_layer)
-    layers64 := i64(size.layers)
-    layer_stride64 := bpr64 * rpl64
-    var span64: i64 = 0
-    if layers64 > 1 {
-        if layer_stride64 > (i64(0x7FFFFFFF_FFFFFFFF) / (layers64 - 1)) {
-            fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
-        }
-        span64 = (layers64 - 1) * layer_stride64
-    }
-    last_layer := i64(blocks_y - 1) * bpr64 + i64(row_bytes)
-    if span64 > i64(0x7FFFFFFF_FFFFFFFF) - last_layer {
+    // Reserve the last row before counting full pitches. Never form an
+    // unused layer stride or add an untrusted span to the start offset.
+    if layout.offset > buf_size || row_bytes > buf_size - layout.offset {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }
-    span64 += last_layer
-    if i64(layout.offset) + span64 > i64(buf_size) {
+    pitches := (buf_size - layout.offset - row_bytes) / layout.bytes_per_row
+    last := blocks_y - 1
+    if last > pitches || size.layers - 1 > (pitches - last) / rows_per_layer {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }
+    span := ((size.layers - 1) * rows_per_layer + last) * layout.bytes_per_row + row_bytes
     return CopyFootprint(
         block_bytes: block_bytes,
         block_w: bw,
@@ -105,7 +99,7 @@ ComputeCopyFootprint(format: TextureFormat, aspect: Aspect, layout: DataLayout, 
         blocks_x: blocks_x,
         blocks_y: blocks_y,
         row_bytes: row_bytes,
-        total_bytes: int(span64),
+        total_bytes: span,
     )
 }
 
@@ -116,12 +110,12 @@ ValidateTexRegion(tex_fmt: TextureFormat, tex_w: int, tex_h: int, tex_layers: in
     if size.width <= 0 || size.height <= 0 || size.layers <= 0 {
         fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
     }
-    if reg.mip < 0 || reg.mip >= tex_mips || reg.layer < 0 || reg.layer + size.layers > tex_layers {
+    if reg.mip < 0 || reg.mip >= tex_mips || reg.layer < 0 || reg.layer > tex_layers || size.layers > tex_layers - reg.layer {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }
     mw := MipDim(tex_w, reg.mip)
     mh := MipDim(tex_h, reg.mip)
-    if reg.x < 0 || reg.y < 0 || reg.x + size.width > mw || reg.y + size.height > mh {
+    if reg.x < 0 || reg.y < 0 || size.width > mw - reg.x || size.height > mh - reg.y {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }
     row := RowOf(tex_fmt)
