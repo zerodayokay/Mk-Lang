@@ -2,37 +2,37 @@
 description: Install the mk compiler from a signed release bundle on Windows, Linux or macOS, or build it from source with Go and LLVM.
 ---
 
-# Installation
+# Install Mk {#installation}
 
-A release bundle holds `mk`, the `clang` and `lld` it was tested with, the first-party `kits/`, and the documentation, so it needs neither Go nor LLVM.
+The bundle includes the compiler, LLVM tools, kits and offline docs.
 
-## Install
+## Choose your platform {#install}
 
 ::: code-group
 
-```sh [Linux and macOS]
+```sh [Linux · macOS]
 curl -fsSL https://github.com/zerodayokay/Mk-Lang/releases/latest/download/install.sh | sh
 ```
 
-```powershell [Windows]
+```powershell [Windows · PowerShell]
 irm https://github.com/zerodayokay/Mk-Lang/releases/latest/download/install.ps1 | iex
 ```
 
 :::
 
-The script:
-
-1. picks the archive for your machine (Linux on x86-64 or AArch64, Apple silicon Macs, Windows on x86-64);
-2. checks the release's signature against the release key written into the script, and the archive against its SHA-256, before it installs anything;
-3. unpacks the release under `~/.local/share/mk` (`%LOCALAPPDATA%\mk` on Windows) and puts `mk` on your `PATH`: in `~/.profile` on Linux, `~/.zprofile` and `~/.profile` on macOS, and the user `PATH` on Windows.
-
-Open a new terminal and check the install:
+Run the command in a terminal, then open a new terminal and check the installation.
 
 ```sh
 mk version
 ```
 
-It prints mk's version and build, and the LLVM it will use.
+You should see the Mk version, build and LLVM path. [Write your first program](./quick-start#hello-world) or [set up an editor](/tools/editors).
+
+### What the installer does
+
+1. Selects the archive for your machine (Linux on x86-64 or AArch64, Apple silicon Macs, Windows on x86-64).
+2. Checks the release's signature against the release key written into the script, and the archive against its SHA-256, before it installs anything.
+3. Unpacks the release under `~/.local/share/mk` (`%LOCALAPPDATA%\mk` on Windows) and puts `mk` on your `PATH`: in `~/.profile` on Linux, `~/.zprofile` and `~/.profile` on macOS, and the user `PATH` on Windows.
 
 **Requirements.** On Linux the script needs `curl` or `wget`, and OpenSSL 3 or later or Perl for the signature check. The macOS bundle needs macOS 14 Sonoma or later and is tested on macOS 15. There is no binary release for Intel Macs yet: on one, the script installs nothing and points you to [building from source](#building-from-source).
 
@@ -46,11 +46,11 @@ To install a given release, set `MK_VERSION` before the Windows command, or pass
 
 ::: code-group
 
-```sh [Linux and macOS]
+```sh [Linux · macOS]
 curl -fsSL https://github.com/zerodayokay/Mk-Lang/releases/latest/download/install.sh | sh -s -- --version 0.9.2
 ```
 
-```powershell [Windows]
+```powershell [Windows · PowerShell]
 $env:MK_VERSION = '0.9.2'
 irm https://github.com/zerodayokay/Mk-Lang/releases/latest/download/install.ps1 | iex
 ```

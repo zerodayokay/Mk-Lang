@@ -1,7 +1,8 @@
 [![Mk · Systems code agents can verify](website/src/public/banner.png)](https://zerodayokay.github.io/Mk-Lang/)
 
 <p align="center">
-  <a href="https://zerodayokay.github.io/Mk-Lang/guide/installation"><b>Install Mk</b></a>　·　
+  <a href="https://zerodayokay.github.io/Mk-Lang/"><b>Documentation</b></a>　·　
+  <a href="https://zerodayokay.github.io/Mk-Lang/guide/installation">Install Mk</a>　·　
   <a href="https://zerodayokay.github.io/Mk-Lang/guide/quick-start">Quick start</a>　·　
   <a href="https://zerodayokay.github.io/Mk-Lang/reference/">Language reference</a>　·　
   <a href="https://zerodayokay.github.io/Mk-Lang/reference/std/">Standard library</a>　·　
