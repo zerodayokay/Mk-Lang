@@ -81,7 +81,17 @@ mk tree                       # print the build list
 mk vendor                     # copy every dependency into vendor/
 ```
 
-`pkg.sum` records the exact versions and hashes, and `--locked` refuses anything it does not list. Release bundles ship first-party kits (`web`, `ecmaregex`, `image`, `sandbox`) beside `bin/`, and named collections (`--collection team=../libs` or `MK_COLLECTIONS`) let several projects share local packages. [Packages](/tools/packages) covers manifests, versions, kits, collections, the lock file and workspaces.
+`pkg.sum` records exact dependency versions and hashes. Use `--locked` to refuse unrecorded dependencies. Named collections (`--collection team=../libs` or `MK_COLLECTIONS`) let projects share local packages. [Packages](/tools/packages) covers manifests, versions, lock files and workspaces.
+
+## First-party kits
+
+`mk kits` lists the kits available with your toolchain. For example, to embed SQLite, run this from the package directory.
+
+```sh
+mk install --kit sqlite
+```
+
+Then use `import sqlite`. The [SQLite kit](/reference/kits/sqlite) supplies the C sources and exposes the [database API](/reference/std/sqlite), including prepared statements and a pool for concurrent readers. Other kits cover [web services](/reference/kits/web), [regular expressions](/reference/kits/ecmaregex), [image decoding](/reference/kits/image) and [sandboxing](/reference/kits/sandbox).
 
 ## Larger programs
 

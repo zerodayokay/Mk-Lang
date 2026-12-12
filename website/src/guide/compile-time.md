@@ -4,7 +4,7 @@ description: Compile-time evaluation with ordinary Mk code, branching on the tar
 
 # Compile-time code
 
-There is no separate compile-time language and no macros. A `const` initializer runs ordinary Mk while the program compiles. Any function that takes no `Io` can run there, with no marker. The result is the same on every build, and an initializer that runs too long is a compile error, not a hang.
+A `const` initializer runs ordinary Mk while the program compiles. It can call functions without special markers. Evaluation has a step budget and cannot perform I/O. If the evaluation runs out of steps, compilation stops with an error.
 
 ## Constants computed by the compiler
 
@@ -74,7 +74,7 @@ The loop is unrolled at compile time, so each `value` has its own field's type. 
 
 ## Generators
 
-A generator writes code for a type, such as an `Eq` implementation or a JSON codec. A `gen` line runs it while the program compiles. Its output is plain Mk, checked as if you had written it by hand.
+A `gen` line runs a generator at compile time. The compiler checks the Mk code it produces just like code you write yourself. Save this example as `color.mk` to generate equality, hashing and JSON conversion for an RGB color.
 
 ```mk
 // verdict: ok
@@ -87,16 +87,38 @@ struct Color {
     export b: u8
 }
 
-gen derive.Eq(Color)     // impl Eq for Color, field by field
-gen derive.Hash(Color)   // so a Color can be a Map key
-gen json.Codec(Color)    // Color.FromJson and Color.FormatJson
+gen derive.Eq(Color)
+gen derive.Hash(Color)
+gen json.Codec(Color)
 
-Same(a: &Color, b: &Color): bool {
-    return a.Eq(b)
+export Main(sys: &System): json.Error|WriteError!void {
+    text := "{\"r\":23,\"g\":61,\"b\":92}"
+    ink := try Color.ParseJson(sys.arena, text)
+    expected := Color(r: 23, g: 61, b: 92)
+    Assert(ink.Eq(&expected))
+    var out := sys.Stdout()
+    try ink.FormatJson(mut out)
+    try out.Str("\n")
 }
 ```
 
-The library's generators:
+```text
+$ mk run color.mk
+{"r":23,"g":61,"b":92}
+```
+
+`Color.ParseJson` reads directly into a `Color`. To reject unknown fields or duplicate keys, use `Color.ParseJsonWith` and [decode options](/reference/std/json#untrusted-input). For input whose shape varies, `json.ParseDom` builds a tree. The separate `json.DomCodec` generator adds `Color.FromDom` for reading an existing tree.
+
+To find the source of a generated method, ask Mk to show its origin. To read all the generated code for the module, expand it.
+
+```sh
+mk explain-gen Color.ParseJson --root color.mk
+mk expand main --root color.mk
+```
+
+The first command points back to `gen json.Codec(Color)` and the place where `std.json` emitted the method. Edit the type or generator inputs to change the generated code. The [agent workflow](./agent-workflow#parser-origin) shows the JSON fields a tool can read.
+
+## Library generators
 
 | Generator | Writes |
 |---|---|

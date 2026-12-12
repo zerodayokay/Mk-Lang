@@ -12,6 +12,7 @@ src/reference/grammar.md
 src/tools/
 src/examples/cookbook.md
 src/examples/programs.md
+src/examples/subsystems.md
 src/guide/agents.md
 src/guide/style.md
 src/guide/codebase.md

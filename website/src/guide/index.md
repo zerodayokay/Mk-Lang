@@ -1,59 +1,87 @@
 ---
-description: Mk is a small compiled language for memory-safe systems programming without a garbage collector. What it is for, what it checks, and how this guide is organised.
+description: Run a short Mk program and its test, then choose a path through ownership, error handling, concurrency and compiler queries.
 ---
 
 # What is Mk?
 
-Mk is a small compiled language for memory-safe systems programming without a garbage collector. It is meant for software that has to be fast and correct: command-line tools, servers, language runtimes and kernels.
+Mk is a compiled language for memory-safe systems programming without a garbage collector. You decide where data lives and when to release it. The compiler checks that callers respect those decisions, including when work runs in several tasks.
 
-The `mk` compiler builds native executables through LLVM, for Windows, Linux and macOS on x86-64 and AArch64, and for freestanding x86-64 with no operating system ([targets](/reference/language/modules-and-build#targets)).
+## Choose a starting point
 
-## What the compiler checks
-
-- **Memory safety without a garbage collector.** The compiler checks ownership and borrowing, so a use after free, a double free or a data race does not compile. It needs no lifetime annotations to do this: module-private functions infer their flows automatically, public boundaries state where a result borrows from with `from`, and the compiler checks the rest ([memory and ownership](./memory)).
-- **Resources released exactly once.** A file, a lock guard or a heap container is *linear*: the compiler makes you release it on every path, and only once.
-- **Errors in the type.** A function that can fail says which errors in its result type, `E!T`, and the caller must handle them or pass them on with `try` ([optionals and errors](./errors)).
-- **Arithmetic and bounds in every build.** Integer overflow, an index out of bounds and division by zero panic in release builds too. Wrapping arithmetic is a separate operator, `+%` ([operators](./operators)).
-
-## How Mk code reads
-
-Mk is designed to be read by people and written by programs as well as people. Four principles shape it:
-
-| Principle | What it means in practice |
+| I want to… | Start here |
 |---|---|
-| **Small** | The whole language, borrowing rules included, is meant to fit in your head. A feature gets in only if it pays for itself. |
-| **Explicit** | Allocation, errors, I/O and borrowing show in signatures. A function with no `Io` parameter cannot do I/O; one with no allocator cannot allocate. |
-| **One way to write each thing** | No macros, no inheritance, no implicit conversions, no overloading, no hidden control flow. `for` is the only loop. |
-| **Errors that lead to the fix** | Every diagnostic has a code. `mk explain E0404` explains one, and `mk fix` applies the fixes the compiler can prove. |
+| Run my first file | [Install Mk](./installation) and follow the [quick start](./quick-start) |
+| Build a command-line tool | [Count and rank words in a file](./first-program) |
+| Understand a borrowed value | [Follow a loan from an arena to its last use](./memory) |
+| Reproduce an intermittent test failure | [Explore and replay task schedules](./replay) |
+| Work with a coding agent | [Read diagnostics, repair code and check effects](./agent-workflow) |
+| Translate a familiar idiom | [Compare syntax](/reference/language/habits-from-other-languages) or [look up common mistakes](./agents) |
 
-A complete program shows most of this at once:
+## Read one program
+
+Save this as `words.mk`. It counts words in a string. The test beside the function covers empty input and repeated spaces.
 
 ```mk
 // verdict: ok
+CountWords(text: str): int {
+    var count := 0
+    for _ in text.Words() {
+        count += 1
+    }
+    return count
+}
+
+test "count words" {
+    Assert(CountWords("") == 0)
+    Assert(CountWords("one  two") == 2)
+}
+
 export Main(sys: &System): WriteError!void {
-    try sys.Print("hello, world\n")
+    n := CountWords("one  two three")
+    try sys.Print("{n} words\n", (n))
 }
 ```
 
 ```text
-hello, world
+$ mk run words.mk
+3 words
 ```
 
-- A program starts at `export Main`. It receives `sys: &System`, which holds the program's arguments, standard streams, a heap, an arena and the `Io` handle. There are no globals for I/O or memory.
-- Printing can fail, so `Print` returns `WriteError!void`: an error or nothing. `try` passes an error up to the caller, and an error that leaves `Main` is printed and exits with status 1.
+`export Main` starts the program. `sys` gives it access to the process's arguments, memory and I/O. `CountWords` only needs a read-only view of the text. It uses `var` for the count because that value changes on every iteration.
 
-## What Mk does not have
+Printing can fail. `WriteError!void` says the call can return a write error or finish with no value. `try` passes an error up to the caller. An error that reaches the top of `Main` is printed and the program exits with status 1.
 
-Knowing what is absent saves time when you come from another language. Mk has no garbage collector, no `null` (use `?T`), no exceptions (errors are values), no inheritance, no macros, no operator overloading, no function overloading, no default or named arguments, no closures that capture by reference outside a call, no `async`/`await`, no implicit numeric conversions and no semicolons. The compiler recognises the common forms of other languages and names the Mk form in its error; [habits from other languages](/reference/language/habits-from-other-languages) has the full syntax table, and [writing Mk without having seen it](./agents) covers the semantic habits from Rust, Go and Zig.
+Run the test separately, then ask the compiler for the function's signature.
 
-## Status
+```sh
+mk test --run "count words" words.mk
+mk query sig CountWords --root words.mk
+```
 
-Mk is at version 0.9. The language and the standard library may still change between 0.x releases; each standard-library module is marked Stable, Experimental or Provisional, and [stability](/reference/std/#9-stability) says what each level promises. The [changelog](/development/changelog) lists every user-visible change.
+```text
+PASS main "count words"
+1 passed, 0 failed
+CountWords(text: str): int
+module main
+```
 
-## How this guide is organised
+[Your first program](./first-program) takes this idea further. It reads text from disk, counts each distinct word in a map and sorts the results.
 
-1. **Introduction**: [install mk](./installation), run a program in the [quick start](./quick-start), then build [your first program](./first-program) step by step.
-2. **Fundamentals**: [syntax](./syntax), [variables](./variables), [types](./types), [operators](./operators), [strings](./strings) and [collections](./collections).
-3. **Language features**: [control flow](./control-flow), [functions](./functions), [structs and enums](./structs-and-enums), [methods and interfaces](./methods-and-interfaces), [generics](./generics), [errors](./errors), [memory](./memory), [concurrency](./concurrency), [modules](./modules), [testing](./testing), [compile-time code](./compile-time) and [unsafe code and C](./unsafe-and-c).
+## What the compiler checks
 
-The guide teaches; the [language reference](/reference/) states every rule, and the [memory model](/reference/memory) states every borrowing rule with an accepted and a rejected program. Every Mk example on this site is compiled against the real compiler, and an example labelled **Does not compile** shows the exact error codes the compiler reports.
+- **Ownership.** A reference must stay within the lifetime of the storage it borrows. [Arenas](./memory#arenas) can release many values at once. A [linear value](./memory#plain-unique-and-linear-values), such as a file or lock guard, must be consumed exactly once on each path.
+- **Errors.** A function declares the errors it can return. A caller must handle each failure or [propagate it](./errors).
+- **Effects.** A callback can promise to avoid actions such as allocating or suspending. The compiler checks [these guarantees](./functions#effect-guarantees) through calls and cleanup paths.
+- **Sharing.** Tasks can borrow their parent's locals. The compiler rejects conflicting writes, and [scopes](./concurrency#tasks-in-scopes) wait for all their tasks to finish.
+
+Generated code checks array bounds, division by zero and integer overflow even in a release build. Use a [wrapping operator](./operators) such as `+%` when overflow is part of the calculation.
+
+## Continue through the guide
+
+Start with [syntax](./syntax), [variables](./variables) and [types](./types). Then try [strings](./strings), [collections](./collections) and [control flow](./control-flow). The later chapters cover [functions](./functions), [data types](./structs-and-enums), [interfaces](./methods-and-interfaces), [generics](./generics), [packages](./modules), [testing](./testing), [code generation](./compile-time) and [C interop](./unsafe-and-c).
+
+For a specific question, use the [language reference](/reference/), [memory model](/reference/memory) or [standard library](/reference/std/). Examples marked **Does not compile** show the error codes to expect.
+
+## Platforms and stability
+
+Mk builds native executables for Windows, Linux and macOS, and supports freestanding x86-64 code. Check the [target list](/reference/language/modules-and-build#targets) for architecture support. The language and library can change between 0.x releases. See [module stability](/reference/std/#9-stability) and the [changelog](/development/changelog) when upgrading.

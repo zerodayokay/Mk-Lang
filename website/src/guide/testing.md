@@ -6,7 +6,7 @@ description: test blocks beside the code, mk test running each test in its own p
 
 ## Tests
 
-A `test` block is a named test, written beside the code it tests. `mk test` builds every test in the package and runs each in its own process, so a panic fails one test and not the run.
+Write a named `test` block beside the code it checks. `mk test` runs each test in its own process so a panic in one test leaves the rest free to run. Save this example as `clamp.mk`.
 
 ```mk
 // verdict: ok
@@ -38,9 +38,9 @@ test "a list on the heap" (sys: &System) {
 ```
 
 ```text
-$ mk test
-PASS src "clamp keeps a value inside the range"
-PASS src "a list on the heap"
+$ mk test clamp.mk
+PASS main "clamp keeps a value inside the range"
+PASS main "a list on the heap"
 2 passed, 0 failed
 ```
 
@@ -61,16 +61,16 @@ Contracts document a function in a form the compiler checks, and they drive the 
 
 ## Property testing
 
-`mk test --prop` calls each function that has a contract with generated inputs, and reports any input that breaks it, shrunk to a single call. `Clamp` above is tested this way with no test written for it:
+Run `mk test --prop` to generate inputs from the function's parameter types and check its contracts. This runs separately from the example tests. If an input breaks a contract, the property tester tries to shrink the failure to a small, reproducible call.
 
 ```text
-$ mk test --prop
-PASS src "prop Clamp"
-    110 cases, 89 discarded by requires or invariant
+$ mk test --prop clamp.mk
+PASS main "prop Clamp"
+    111 cases, 88 discarded by requires or invariant
 1 passed, 0 failed (prop seed 30798615365709680)
 ```
 
-Inputs that break `requires` are discarded, so the cases that run are the ones the function promises to handle. The seed reproduces a run. [Contracts and the property tester](/tools/#7-contracts-and-the-property-tester) has the details.
+The tester discards inputs where `lo > hi`, since those violate the caller's obligation. For the rest, it checks the result against both bounds. Repeat this run with `mk test --prop --sim 30798615365709680 clamp.mk`. See [contracts and the property tester](/tools/#7-contracts-and-the-property-tester) for how Mk keeps failing cases.
 
 ## Fuzzing and benchmarks
 
@@ -78,7 +78,17 @@ Inputs that break `requires` are discarded, so the cases that run are the ones t
 
 ## Deterministic simulation
 
-Every blocking operation goes through `Io`, so a test can run a program under the simulated `Io` of [`std.sim`](/reference/std/sim). It replays a whole program, its disk, network and clock included, from a seed, and can inject faults, such as a disk with no space left or a connection reset by its peer. A failure found once replays exactly. The cookbook shows [testing crash safety under simulation](/examples/cookbook#test-crash-safety-under-simulation).
+Use [`std.sim`](/reference/std/sim) to give a test control over its clock, disk, network and task scheduling. Pass the simulated `Io` anywhere the application would use `sys.io`. With the same inputs and seed, the simulated scheduler makes the same choices.
+
+| What you want to test | Where to start |
+|---|---|
+| A different task wins a race | [Explore and replay competing sends](./replay) |
+| A crash interrupts an update | [Simulate a disk failure](/examples/cookbook#test-crash-safety-under-simulation) |
+| A real run's I/O calls must complete in the same order | [Record and replay concurrent I/O](/reference/std/sim#recording-and-replay) |
+
+## Filter test reports
+
+For the file above, `mk test --run clamp --json clamp.mk` selects tests with `clamp` in the name. Verify that the expected name appears in `tests` before relying on the pass count. See the [agent workflow](./agent-workflow#verify-the-result) for a complete example.
 
 ## Next
 

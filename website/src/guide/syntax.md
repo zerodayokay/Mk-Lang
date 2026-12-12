@@ -120,7 +120,16 @@ quote test extern if else for in match return break continue defer onerr fail
 try scope go unsafe asm become mut fn is requires ensures invariant
 ```
 
-A keyword cannot be a name (E0102). A few more words are keywords only where the grammar expects them and ordinary names elsewhere: `from into ends fuel packed plain open self Self result`. The names `true false some none ok err` and the built-ins such as `Assert`, `Panic`, `Cast` and `SizeOf` are visible everywhere with no import. [Keywords](/reference/language/lexical-rules#keywords) lists where each contextual word applies.
+A keyword cannot be a name ([E0102](/reference/errors#e0102)). Contextual words have special meaning only in the positions where the grammar expects them.
+
+| Context | Words |
+|---|---|
+| Borrowing | `from`, `into`, `ends` |
+| [Effect guarantees](./functions#effect-guarantees) | `nosuspend`, `noalloc`, `noblock`, `nopanic`, `nocallback`, `nocollect`, `collects` |
+| [Values tied to an event](./memory#values-that-expire-after-an-event) | `valid_until`, `invalidates` |
+| Other declarations and contracts | `fuel`, `packed`, `plain`, `open`, `self`, `Self`, `result` |
+
+The names `true false some none ok err` and built-ins such as `Assert`, `Panic`, `Cast` and `SizeOf` are visible without an import. See [keywords](/reference/language/lexical-rules#keywords) for the full rules.
 
 ## Comments
 

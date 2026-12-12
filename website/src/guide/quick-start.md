@@ -4,11 +4,11 @@ description: Run a one-file Mk program, build an optimized executable, make a pa
 
 # Quick start
 
-This page assumes `mk` is [installed](./installation) and `mk version` works.
+Start in an empty directory with [Mk installed](./installation). Run `mk version` to confirm your terminal can find the compiler and its LLVM tools. You'll run a single file, fix a compiler error and create a package.
 
 ## Hello world
 
-Save this as `hello.mk`:
+Save this as `hello.mk`.
 
 ```mk
 // verdict: ok
@@ -22,18 +22,21 @@ $ mk run hello.mk
 hello, world
 ```
 
-`mk run` compiles the file to a native executable and runs it. To keep the executable, build it instead:
+`mk run` compiles the file to a native executable and runs it. To check an edit without building, use `mk check`. To keep an executable, use `mk build`.
 
 ```sh
-mk build hello.mk              # the dev profile: fast to build, contracts checked
-mk build --release hello.mk    # the release profile: optimized by LLVM, contracts off
+mk check hello.mk
+mk build hello.mk
+mk build --release hello.mk
 ```
 
-A successful build prints nothing and writes the executable to the current directory. A dev build also records each `try` an error passes through and prints that trace if the error leaves `Main`. Both profiles check arithmetic and bounds ([`mk build`](/tools/#mk-build) lists the other profiles and flags).
+A successful check prints nothing. The two builds write to the same file in the current directory, `hello` on Linux and macOS or `hello.exe` on Windows.
+
+Development builds check contracts and record the path an error takes through `try`. Release builds optimize the executable and omit those checks and traces. Both profiles check arithmetic and bounds. See [build profiles](/tools/#mk-build) for the other options.
 
 ## Arguments and the exit status
 
-Arguments after `--` go to the program. `sys.args[0]` is the program's own path, so `sys.args` has one element when you pass none. When `Main` returns `int`, that is the exit status:
+Save this version as `greet.mk`. Arguments after `--` go to the program. `sys.args[0]` is the program's own path, so `sys.args[1]` is the first argument you supply. When `Main` returns an `int`, the process uses that number as its exit status.
 
 ```mk
 // verdict: ok
@@ -57,64 +60,13 @@ $ mk run greet.mk -- Ada
 hello, Ada
 ```
 
+The first run prints a usage message and exits with status 2. On Linux and macOS, `echo $?` prints that status. In PowerShell, use `$LASTEXITCODE` immediately after the run.
+
 `Main` may return `void`, `int`, `E!void` or `E!int`. An error that leaves `Main` is printed and the process exits with status 1 ([errors from `Main`](/reference/language/errors#errors-from-main)).
-
-## A package
-
-A program of more than one file is a package: a directory with a `pkg.mk` manifest. `mk new` makes one:
-
-```sh
-mk new hello
-cd hello
-mk run
-```
-
-```text
-hello from hello
-```
-
-It writes two files:
-
-```text
-hello/
-  pkg.mk          the manifest
-  src/
-    main.mk       export Main
-```
-
-The manifest is itself Mk, a constant the compiler evaluates:
-
-```mk
-// verdict: parse
-const Package = pkg.Package(
-    name: "hello",
-    mk: "0.9",
-    bins: [pkg.Bin(name: "hello", root: "src", subsystem: "console")],
-)
-```
-
-Inside a package, the commands take no file name: `mk run`, `mk build` and `mk test` work on the whole package. [Modules and packages](./modules) covers imports, and [packages](/tools/packages) covers dependencies.
-
-## The everyday commands
-
-| Command | What it does |
-|---|---|
-| `mk run [file]` | Build, then run. Arguments after `--` go to the program |
-| `mk build [--release] [file]` | Build the executables |
-| `mk check [file]` | Check without building. Prints nothing when the code is correct |
-| `mk test` | Build every `test` block and run each in its own process |
-| `mk fmt` | Format the `.mk` files in place. There is one format and no options |
-| `mk fix` | Apply the fixes the compiler can prove, such as a missing `var` |
-| `mk explain E0404` | Explain an error code, with a rejected and an accepted example |
-| `mk doc` | Print a package's public API as Markdown or HTML |
-| `mk query members List` | Ask the checked program a question, here the methods of `List` |
-| `mk lsp` | The language server, for [editors](/tools/editors) |
-
-[The mk command](/tools/) documents every command and flag.
 
 ## When the compiler says no
 
-Every diagnostic has a position, a code, a name, the offending line and, where one exists, a fix. This program forgets that `total` must be `var` to change:
+Save this as `count.mk`. The loop tries to change a binding declared without `var`.
 
 ```mk
 // verdict: reject E0404
@@ -138,8 +90,71 @@ count.mk:4:9: E0404 assign-immutable: total is not var and is already assigned
 1 error
 ```
 
-The fix is marked *proven*, so `mk fix count.mk` applies it: `var total := 0`. `mk explain E0404` prints the rule with a rejected and an accepted example, and the [error codes](/reference/errors) page lists every code. [Reading a diagnostic](/reference/errors#reading-a-diagnostic) explains each part of the report.
+Follow `declared_at` to line 2. Mk can prove that inserting `var` there repairs the assignment. First inspect the proposed change, then apply it and run the program.
+
+```sh
+mk fix --dry-run count.mk
+mk fix count.mk
+mk run count.mk
+```
+
+The program now prints `6`. The range `1..4` includes 1, 2 and 3. For an unfamiliar error, `mk explain E0404` shows the rule and examples. See [reading a diagnostic](/reference/errors#reading-a-diagnostic) for the other fields.
+
+## A package
+
+To split a program across files, create a package. Run these commands from the directory containing your examples.
+
+```sh
+mk new greeter
+cd greeter
+mk run
+```
+
+```text
+hello from greeter
+```
+
+`mk new` creates two files.
+
+```text
+greeter/
+  pkg.mk          the manifest
+  src/
+    main.mk       export Main
+```
+
+The manifest is a constant that the compiler evaluates.
+
+```mk
+// verdict: parse
+const Package = pkg.Package(
+    name: "greeter",
+    mk: "0.9",
+    bins: [pkg.Bin(name: "greeter", root: "src", subsystem: "console")],
+)
+```
+
+Inside a package, `mk run`, `mk build` and `mk test` work on the package when you omit the file name. [Modules and packages](./modules) covers imports, and [packages](/tools/packages) covers dependencies.
+
+## The everyday commands
+
+| Command | What it does |
+|---|---|
+| `mk run [file]` | Build, then run. Arguments after `--` go to the program |
+| `mk build [--release] [file]` | Build the executables |
+| `mk check [file]` | Check without building. Prints nothing when the code is correct |
+| `mk test` | Build every `test` block and run each in its own process |
+| `mk fmt --check` | List unformatted files. Run `mk fmt` to format them in place |
+| `mk fix` | Apply the fixes the compiler can prove, such as a missing `var` |
+| `mk explain E0404` | Explain an error code, with a rejected and an accepted example |
+| `mk doc` | Print a package's public API as Markdown or HTML |
+| `mk query members List` | Ask the checked program a question, here the methods of `List` |
+| `mk lsp` | The language server, for [editors](/tools/editors) |
+
+[The mk command](/tools/) documents every command and flag.
 
 ## Next
 
-Build a real program, step by step, in [your first program](./first-program).
+- [Build a word counter](./first-program) with input, error handling, sorting and a test.
+- [Use the compiler from an agent](./agent-workflow) to inspect a repair and enforce a policy.
+- [Replay an ordering bug](./replay) in a program with two concurrent tasks.
