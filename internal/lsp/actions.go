@@ -58,6 +58,9 @@ func (s *Server) moreActions(r *root, path string, f srcFile, rng Range) []codeA
 		out = append(out, a)
 	}
 	out = append(out, s.publishActions(r, f, rng)...)
+	if a, ok := s.scopeAction(r, f, rng); ok {
+		out = append(out, a)
+	}
 	return out
 }
 

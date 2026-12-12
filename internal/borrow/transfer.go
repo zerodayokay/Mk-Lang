@@ -786,6 +786,9 @@ func (c *checker) moveRoot(st *state, ctx *stmtCtx, r rootID, e0411 bool) {
 	if !c.roots[r].isLocal() {
 		return
 	}
+	if c.view != nil && c.report {
+		c.view.Moves = append(c.view.Moves, LifetimeUse{c.roots[r].local, ctx.b, ctx.span})
+	}
 	c.setHeld(st, r, emptySet)
 	e := st.get(r)
 	e.init = initM

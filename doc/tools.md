@@ -509,6 +509,10 @@ When the package checks clean, a last round drops the empty `()` argument of eac
 | `kind T` | Plain, unique or linear, and why |
 | `shape T` | Size, alignment, ABI class, kind, carrier, opaque, `Send`, `Share` |
 | `why-live F line` | Which holder keeps a loan live, and the path to it |
+| `lifetimes F line[:column]` | Initialized locals, live loans and registered cleanups before a statement |
+| `cleanup-paths F` | Cleanup actions in execution order on each scope exit |
+| `lifetime-lints F` | Lifetime advisories for F. Use `.` for the current package. Pass `--strict` to gate CI |
+| `extract-scope F first last` | Checked preview of a temporary block around complete statements, using inclusive lines |
 | `flows F` | Automatic, declared or privately inferred sources, stores and ended loans |
 | `publish F` | Preview the proposed exported signature, including field sources when available |
 | `facts F` | A versioned function contract, effect witnesses, allocator paths and error propagation |
@@ -734,6 +738,34 @@ Use `mk inspect "*" --release --json` for a whole-program inventory. `generated_
 In an editor, go to definition on a generated token to find its quote and emitter. Find references on an input or quote to find consumers. Member links use unique reflected names within the run. Ambiguous spellings retain the quote. E0905 carries the corresponding locations when available.
 
 Inspection disables LTO. It uses `llvm-objdump` beside the selected Clang when available. Counts refer to decoded instructions before relocation and linking, excluding trailing alignment nops. Indirect jumps are reported separately from indirect calls because a tail dispatch can be a jump. The SHA-256 digest compares those instruction bytes. Identical bytes alone cannot establish identical behavior or speed. The x86 vector-register count includes scalar operations on those registers. A function that disappears during optimization may have no separate symbol. The report states when disassembly is unavailable.
+
+### 5.7 Lifetime tools
+
+A [temporary scope](memory.md#temporary-scopes) can release a lock before a print or a wait. Use these commands to see where the lock is held and preview a shorter lifetime. Replace the function and line numbers with those in your source.
+
+```sh
+mk query lifetimes Take 6 --json
+mk query lifetimes Take 6:8 --json
+mk query cleanup-paths Take --json
+mk query lifetime-lints Take
+mk query lifetime-lints . --strict --json
+mk query extract-scope Take 3 8 --json
+```
+
+**Inspect a point.** A line selects the first statement or closing brace starting there. A byte column selects the innermost such statement containing that position on the same line. The answer describes the instant before the statement executes. Ask about the statement after a binding to see its initialized value. A missing or unreachable point returns `found: false`.
+
+The JSON `lifetimes` object has version 1. Positions use one-based lines and UTF-8 byte columns. A range uses zero-based byte offsets `start` and exclusive `end` in normalized source (LF, no initial BOM). The summary in `answer` can be capped. The structured fields contain the full findings.
+
+- `locals` lists named, initialized bindings at the point, or all named bindings for a whole-function query. Match `id` to `holder_id` and `local_id` within that report. Each binding gives its type, ownership and declaration, along with applicable ordinary uses, moves, explicit releases, cleanup registrations and scope exits. `last_use` is the last ordinary use in source order, including uses through live derived loans. Branches and loops can change the last use on a particular execution.
+- `loans` identifies live named holders and shared or exclusive borrowed places at the point. The borrow checker combines possible loans at control-flow joins. Compiler temporaries are omitted.
+- `pending` lists registrations in cleanup order. An `onerr` applies only to eligible error exits. Moving its consumed value disarms it.
+- `paths` covers the whole function. Each edge has an exit kind, source site and ordered `actions`. A guarded `onerr` bypassed after a move appears in `skipped_moved`. `try` describes the error edge. Task scopes can join or cancel and join. A listed action can itself trap. Mk does not promise cleanup after a trap.
+
+**Check for long lifetimes.** `lock-across-wait` reports a standard guard held at a task join or at a recognized direct standard-library operation such as `System.Print`, `Io.Sleep`, channel waits or `Notify.NotifyAll`. A notification while holding a lock may be intentional. Review the synchronization protocol before moving it. Calls through user wrappers or indirect calls are outside this check. `excessive-lifetime` looks for at least three further sibling statements after the last use of a local standard guard or arena before an explicit release or the end of its deferred scope. It ignores comments and blank lines.
+
+The advisories leave normal `mk check` behavior unchanged. The package query covers declared functions and methods in the current package. The JSON `diagnostics` include a code, file, function, location, binding ID and message. With `--strict`, a finding, a failed check or an `unavailable` analysis makes the command exit 1.
+
+**Extract a block.** Select consecutive, complete statements from a single lexical block. Mk rejects partial statements, later uses of selected bindings and changes that would narrow an `onerr` covering later failures. It checks the candidate against the root and current buffers without writing any files. On success, `scope_edit` gives the file, range and replacement. Review `earlier_cleanup` before applying it. The checker verifies ownership and control flow. It cannot prove that running a side effect earlier is appropriate for your program. For conservative cases such as multiline literals or destructuring whose uses cannot be established, edit by hand and run `mk check`.
 
 ## 6. API diff
 

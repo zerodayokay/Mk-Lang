@@ -278,6 +278,8 @@ func TestQueryChecked_SameAsQuery(t *testing.T) {
 	}
 	args := map[string][]string{"why-live": {"Point.New", "12"}, "modules": nil, "find": {"len"}}
 	args["validity"] = []string{"Main", "Point.New", "Point.Sum"}
+	args["lifetimes"] = []string{"Main", "12"}
+	args["extract-scope"] = []string{"Main", "2", "3"}
 	for _, d := range QueryNames {
 		for _, subj := range []string{"Point", "Main", "Point.New", "Point.Sum", "str.Len", "Shape", "nosuch"} {
 			a := args[d.Name]

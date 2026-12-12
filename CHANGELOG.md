@@ -4,6 +4,17 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+## 0.12.0 (2026-12-12)
+
+Inspect lifetimes and shorten critical sections with the compiler and editor. Cleanup stays explicit and the language syntax is unchanged.
+
+- Ask `mk query lifetimes F line[:column] --json` for the initialized locals, resources, live loans and pending cleanup at a statement. Use `mk query cleanup-paths F --json` to see cleanup order on normal, return, failure, propagation and loop exits, including skipped `onerr` actions and task joins.
+- Run `mk query lifetime-lints .` to review guards held across recognized waits or notifications, and guards or scratch arenas kept long after use. Pass `--strict` to fail CI on findings or incomplete analysis.
+- Preview `mk query extract-scope F first last --json` or select whole statements in the editor and choose **Extract temporary scope**. Mk checks the proposed change in memory and identifies edits that move deferred cleanup earlier.
+- The language server shows lifetime hints for acquisition, last use, transfer and cleanup, and reports lifetime advisories on checked buffers.
+
+See the [lifetime tools](doc/tools.md#57-lifetime-tools) for examples and analysis limits.
+
 ## 0.11.1 (2026-12-12)
 
 - A standalone `{ ... }` statement can now end a temporary lifetime. Put a guard and `defer g.Unlock()` inside a block to release the lock before I/O, or free a scratch arena before building the next result.

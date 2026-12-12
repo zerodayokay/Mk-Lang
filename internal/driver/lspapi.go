@@ -55,13 +55,14 @@ type ItemInfo struct {
 
 // lspMemo is what the answers computed over one world (one Check).
 type lspMemo struct {
-	useIdx *useIndex
-	w      *world
-	qx     *queryIndex
-	nodes  map[*ast.File][]ast.Node
-	bodies map[types.ItemID]*checker.Body
-	early  map[types.ItemID]*checker.Body
-	uses   map[types.ItemID][]source.Position
+	lifetimes map[types.ItemID]*LifetimeReport
+	useIdx    *useIndex
+	w         *world
+	qx        *queryIndex
+	nodes     map[*ast.File][]ast.Node
+	bodies    map[types.ItemID]*checker.Body
+	early     map[types.ItemID]*checker.Body
+	uses      map[types.ItemID][]source.Position
 
 	// onUseSpanVisit observes recursive span lookup, when set in a test.
 	onUseSpanVisit func()
@@ -769,7 +770,7 @@ func (s *Session) QueryCheckedWith(q string, args []string, opts QueryCheckedOpt
 	if s.memo() == nil {
 		return nil, usagef("query %s: the session has not checked", q)
 	}
-	if (q == "comptime-cost" || q == "generated-by" || q == "expand") && !s.cfg.traceComptime {
+	if (lifetimeQuery(q) && !s.cfg.KeepSyntax) || (q == "comptime-cost" || q == "generated-by" || q == "expand") && !s.cfg.traceComptime {
 		child, err := s.child(s.cfg)
 		if err != nil {
 			return nil, err
@@ -815,6 +816,10 @@ func answerQuery(qx *queryIndex, q string, args []string, partial bool) *QueryAn
 func answerQueryWith(qx *queryIndex, q string, args []string, partial, suggestions bool) *QueryAnswer {
 	subject := strings.Join(args, " ")
 	a := &QueryAnswer{Query: q, Subject: subject, Found: true, Partial: partial}
+	if q == "lifetime-lints" && subject == "." {
+		a.capLines(qx.packageLifetimeLints(a))
+		return a
+	}
 	var lines []string
 	switch q {
 	case "expand", "comptime-cost", "generated-by":
@@ -942,6 +947,8 @@ func answerQueryWith(qx *queryIndex, q string, args []string, partial, suggestio
 			lines = qx.allocs(e)
 		case "stack":
 			lines = qx.stack(e)
+		case "lifetimes", "cleanup-paths", "lifetime-lints", "extract-scope":
+			lines = qx.lifetimeAnswer(a, e, args)
 		case "why-live":
 			lines = qx.whyLive(e, args[1])
 		}

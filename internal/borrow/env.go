@@ -169,17 +169,23 @@ func (f *Facts) GuardDecisions(numBlocks int) []bool {
 // (raised with source.ICEf at the body's span), which the driver's
 // source.Guard turns into E0000. Check never reads another body.
 func Check(body *mir.Body, env *Env) *Result {
+	return checkBody(body, env, nil)
+}
+
+func checkBody(body *mir.Body, env *Env, view *LifetimeView) *Result {
 	var start time.Time
 	if env.Timing {
 		start = time.Now()
 	}
 	c := newChecker(body, env)
+	c.view = view
 	res := c.run()
 	if c.remnant {
 		// A body with a call that may reach the self-reach remnant is
 		// checked again with one set per root (call.go remnantReach).
 		c = newChecker(body, env)
 		c.whole = true
+		c.view = view
 		res = c.run()
 	}
 	if env.Timing {

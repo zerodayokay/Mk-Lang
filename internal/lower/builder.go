@@ -90,6 +90,7 @@ type deferRec struct {
 }
 
 type builder struct {
+	lifetimes *LifetimeTrace // set only for an explicit tooling request
 	// armDest maps each arm block of the value constructs being lowered to
 	// its destination; armStmts reads it.
 	armDest map[*ast.Block]mir.Place

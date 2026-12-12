@@ -196,6 +196,37 @@ func TestQueryCommand(t *testing.T) {
 	}
 }
 
+// TestLifetimeLintCommand checks the advisory and strict exit statuses.
+func TestLifetimeLintCommand(t *testing.T) {
+	t.Parallel()
+	f := filepath.Join(t.TempDir(), "q.mk")
+	const text = `Take(sys: &System, m: &Mutex[int]): Canceled|WriteError!void {
+    var g := try m.Lock(sys.io)
+    defer g.Unlock()
+    try sys.Print("held")
+}
+Clean() {
+}
+`
+	if err := os.WriteFile(f, []byte(text), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		subject string
+		strict  bool
+		code    int
+	}{{".", false, 0}, {".", true, 1}, {"Take", true, 1}, {"Clean", true, 0}} {
+		args := []string{"query", "lifetime-lints", tt.subject, "--root", f, "--json"}
+		if tt.strict {
+			args = append(args, "--strict")
+		}
+		status, out, errOut := mk(args...)
+		if status != tt.code || strings.Contains(out, "lock-across-wait") != (tt.subject != "Clean") {
+			t.Errorf("%v: %d %s %s", args, status, out, errOut)
+		}
+	}
+}
+
 // TestBuildBenchFlags: --object (repeatable) fills Config.ExtraObjects in
 // order; the hidden --no-bounds-checks and --no-overflow-checks set the two
 // TestHooks fields and are left out of -h.

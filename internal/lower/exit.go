@@ -52,6 +52,11 @@ func (bl *builder) exitScopes(from int, kind exitKind, at source.Span) {
 
 func (bl *builder) exitScopesKey(from int, kind exitKind, jumpLoop mir.LoopID, jumpBreak bool, at source.Span) {
 	runsOnerr := kind == exitFail || kind == exitTry || (kind == exitBreak && bl.leavesElse(from))
+	if bl.lifetimes != nil {
+		parent := bl.lifetimes.current
+		bl.traceExit(from, kind, jumpBreak, runsOnerr, at)
+		defer func() { bl.lifetimes.current = parent }()
+	}
 	for i := len(bl.scopes) - 1; i >= from; i-- {
 		if !bl.open() {
 			return
@@ -123,6 +128,9 @@ func (bl *builder) registerCleanup(d *ast.DeferStmt) {
 		}
 	}
 	bl.defers = append(bl.defers, rec)
+	if bl.lifetimes != nil {
+		bl.lifetimes.Consumes = append(bl.lifetimes.Consumes, rec.consumes)
+	}
 	s := &bl.scopes[len(bl.scopes)-1]
 	s.cleanups = append(s.cleanups, id)
 }
@@ -143,6 +151,7 @@ func (bl *builder) runCleanup(d mir.DeferID) {
 	bl.origin, bl.deferID = origin, d
 	entry := bl.newBlock()
 	if rec.consumes != mir.NoLocal {
+		bl.recordGuard(d)
 		bl.term(mir.Terminator{Kind: mir.TermOnerrGuard, Value: rec.consumes, Yes: entry, No: after}, at)
 	} else {
 		bl.gotoBlock(entry, at)
@@ -505,6 +514,7 @@ func (bl *builder) runSharedCleanups(scopeIdx int, kind exitKind, runsOnerr bool
 			bridge := bl.newBlock()
 			bl.origin, bl.deferID = saveO, saveD
 			rec := bl.defers[d]
+			bl.recordGuard(d)
 			bl.term(mir.Terminator{Kind: mir.TermOnerrGuard, Value: rec.consumes, Yes: bridge, No: outer}, rec.node.Span())
 			saveCur := bl.cur
 			bl.cur = bridge

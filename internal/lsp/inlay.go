@@ -27,7 +27,9 @@ const (
 type inlayHint struct {
 	Position     Position `json:"position"`
 	Label        string   `json:"label"`
-	Kind         int      `json:"kind"`
+	Kind         int      `json:"kind,omitempty"`
+	Tooltip      string   `json:"tooltip,omitempty"`
+	PaddingLeft  bool     `json:"paddingLeft,omitempty"`
 	PaddingRight bool     `json:"paddingRight,omitempty"`
 }
 
@@ -90,7 +92,8 @@ func (s *Server) inlayHints(p inlayHintParams) (any, *rpcError) {
 			out = append(out, inlayHint{Position: f.text.pos(ct[a].Start, u8), Label: pn + ":", Kind: inlayParameter, PaddingRight: true})
 		}
 	}
-	return append(out, s.typeHints(f, info, from, to)...), nil
+	out = append(out, s.typeHints(f, info, from, to)...)
+	return append(out, s.lifetimeHints(f, from, to)...), nil
 }
 
 // typeHints are `: T` after each `x :=` in [from, to) whose type the

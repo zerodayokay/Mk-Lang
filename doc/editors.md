@@ -26,6 +26,12 @@ The server is the compiler it was built with, so rebuild `mk` after you pull new
 
 Mk files end in `.mk`, which many editors give to Makefiles. The sections below explain how each editor distinguishes them.
 
+### Inspect and shorten a lifetime
+
+Enable inlay hints in your editor to see where resources are acquired, last used, moved or cleaned up. Hover over a cleanup hint for the registration line and exit kind. A last-use hint describes source order, so a loop can execute that line again.
+
+On checked buffers, `lock-across-wait` highlights a guard held over a recognized wait or notification. `excessive-lifetime` suggests a smaller scope for a guard or scratch arena. Select complete consecutive statements and choose **Extract temporary scope**. The server checks the proposed edit against the open buffers. If the title says deferred cleanup runs earlier, review the change in timing before applying it. The [lifetime tools](tools.md#57-lifetime-tools) offer the same analysis to command-line clients.
+
 ## VS Code
 
 The extension in `editors/vscode` adds highlighting, snippets, bracket and comment settings and the client for `mk lsp`. It is not on the Marketplace. Each GitHub release has it attached as a `.vsix`, which `code --install-extension <file>.vsix` installs. To build it from the checkout instead, you need Node 22 or later and the `code` command on `PATH`:

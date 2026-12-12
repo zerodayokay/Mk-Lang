@@ -44,6 +44,10 @@ var QueryNames = []struct {
 	{"modules", 0, "modules: the module map"},
 	{"kind", 1, "kind T: plain, unique or linear, and why"},
 	{"shape", 1, "shape T: size, alignment, ABI class, kind, carrier, opaque, Send, Share"},
+	{"lifetimes", 2, "lifetimes F line[:column]: active resources, live loans and pending cleanup before a statement"},
+	{"cleanup-paths", 1, "cleanup-paths F: ordered cleanup on each scope exit"},
+	{"lifetime-lints", 1, "lifetime-lints F|.: guard and scratch diagnostics for a function or the package"},
+	{"extract-scope", 3, "extract-scope F first last: check and preview wrapping complete lines in a block"},
 	{"why-live", 2, "why-live F line: which holder keeps a loan live"},
 	{"flows", 1, "flows F: automatic and declared sources"},
 	{"publish", 1, "publish F: preview an export with inferred borrow clauses"},
@@ -89,6 +93,8 @@ type QueryAnswer struct {
 	Evidence  *Evidence        `json:"evidence,omitempty"`
 	Flow      *FlowReport      `json:"flow,omitempty"`
 	Effects   *EffectReport    `json:"effects,omitempty"`
+	Lifetimes *LifetimeReport  `json:"lifetimes,omitempty"`
+	ScopeEdit *ScopeEdit       `json:"scope_edit,omitempty"`
 	Validity  *ValidityReport  `json:"validity,omitempty"`
 }
 
@@ -158,7 +164,7 @@ func (s *Session) Query(q string, args []string) (*QueryAnswer, Result, error) {
 		s.cfg.traceComptime = true
 		s.cfg.KeepSyntax = true
 	}
-	if q == "uses" || q == "callers" {
+	if q == "uses" || q == "callers" || lifetimeQuery(q) {
 		// Both read the package's use sites, which a module loaded whole
 		// from the module cache does not keep (lspapi.go).
 		s.cfg.KeepSyntax = true

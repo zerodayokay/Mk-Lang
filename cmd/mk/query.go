@@ -43,7 +43,7 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("query", stderr, &cf)
 	release := fs.Bool("release", false, "generated-by and instances only: build the optimized program")
 	require := fs.String("require", "", "effects only: comma-separated noalloc,nosuspend,noblock,nopanic,nocallback,nocollect")
-	strict := fs.Bool("strict", false, "validity only: fail on stale reads or unresolved calls")
+	strict := fs.Bool("strict", false, "fail on validity or lifetime-lints findings or incomplete analysis")
 	root := fs.String("root", "", "the package root, a directory or a .mk file (default: the working directory)")
 	member := fs.String("member", "", "panics and sig only: every panic site, or every signature, of the named workspace member, never capped")
 	fs.Usage = func() {
@@ -82,8 +82,8 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return 2
 	}
-	if *require != "" && pos[0] != "effects" || *strict && pos[0] != "validity" {
-		fmt.Fprintln(stderr, "mk query: --require goes with effects and --strict with validity")
+	if *require != "" && pos[0] != "effects" || *strict && pos[0] != "validity" && pos[0] != "lifetime-lints" {
+		fmt.Fprintln(stderr, "mk query: --require goes with effects and --strict with validity or lifetime-lints")
 		return 2
 	}
 	cfg.GenView = false // a query writes nothing
@@ -161,7 +161,11 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		if *strict {
-			if ans.Validity == nil || len(ans.Validity.Stale) > 0 || len(ans.Validity.Unresolved) > 0 {
+			if pos[0] == "lifetime-lints" {
+				if ans.Lifetimes == nil || len(ans.Lifetimes.Diagnostics) > 0 || len(ans.Lifetimes.Unavailable) > 0 {
+					return 1
+				}
+			} else if ans.Validity == nil || len(ans.Validity.Stale) > 0 || len(ans.Validity.Unresolved) > 0 {
 				return 1
 			}
 		} else {

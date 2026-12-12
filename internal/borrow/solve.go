@@ -24,6 +24,7 @@ import (
 // checker is the state of one Check: everything per body, discarded when
 // Check returns.
 type checker struct {
+	view *LifetimeView // optional, local to one tooling request
 	body *mir.Body
 	env  *Env
 	tab  *types.Table
@@ -295,6 +296,9 @@ func (c *checker) run() *Result {
 	c.findArgSlots()
 	c.solve()
 	c.report = true
+	if c.view != nil {
+		c.startView()
+	}
 	c.replay()
 	if !c.env.CollectSummaryOnly {
 		c.unhandledUnions() // it only reports
@@ -494,10 +498,16 @@ func (c *checker) transferBlock(b mir.BlockID, in *state) []out {
 	for i := range blk.Stmts {
 		ctx := stmtCtx{b: b, i: i, span: blk.Stmts[i].Span}
 		c.curSpan = ctx.span
+		if c.view != nil && c.report {
+			c.observe(st, &ctx)
+		}
 		c.statement(st, &ctx, &blk.Stmts[i])
 	}
 	ctx := stmtCtx{b: b, i: len(blk.Stmts), span: blk.Term.Span, term: true}
 	c.curSpan = ctx.span
+	if c.view != nil && c.report {
+		c.observe(st, &ctx)
+	}
 	return c.terminator(st, &ctx, &blk.Term)
 }
 

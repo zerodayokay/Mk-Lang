@@ -41,6 +41,9 @@ func (bl *builder) block(b *ast.Block, k scopeKind) {
 }
 
 func (bl *builder) stmt(s ast.Stmt) {
+	if bl.lifetimes != nil && bl.origin == mir.OriginBody {
+		bl.lifetimePoint(s.Span())
+	}
 	switch s := s.(type) {
 	case *ast.Block:
 		bl.block(s, scopePlain)

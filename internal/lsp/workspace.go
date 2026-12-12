@@ -224,6 +224,14 @@ func (s *Server) sessionWith(r *root, query, keep bool) (*driver.Session, *overl
 		cfg.KeepSyntaxFor = s.openStdKeep(r)
 	} else {
 		cfg.LazyStd = true
+		if !keep && !query {
+			// Keep observers available on a warm check without pinning
+			// syntax for the rest of the package or all its dependencies.
+			cfg.KeepSyntaxFor = func(path string) bool {
+				d := s.docs.get(path)
+				return d != nil && (strings.Contains(d.raw, "defer ") || strings.Contains(d.raw, ".Lock") || strings.Contains(d.raw, "Arena.") || strings.Contains(d.raw, "Guard[") || strings.Contains(d.raw, "onerr "))
+			}
+		}
 	}
 	o := &overlay{s: s, query: query, served: map[string]servedText{}}
 	cfg.ReadFile = o.read
@@ -330,6 +338,9 @@ func (s *Server) checkRoot(r *root) checked {
 		}
 		full := keep || s.isStdRoot(r) || !hasPkgCacheHit(res.Trace.ModulesFromCache)
 		s.keepExact(r, sess, res.Sources, full)
+		if !s.isStdRoot(r) && len(res.Report.Diags) == 0 {
+			s.lifetimeWarnings(r, o.served, add)
+		}
 	} else if keep {
 		r.fullFailed = s.rootTexts(r) // fullExact does not repeat it
 	}

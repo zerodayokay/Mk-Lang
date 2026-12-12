@@ -315,6 +315,7 @@ Progress.Advance(&self, n: u64) {
 
 ## 8. Cleanup
 
+- **Check the cleanup paths before shortening a lifetime.** Use `mk query lifetimes F line --json` and `mk query cleanup-paths F --json`. Preview whole statements with `mk query extract-scope F first last --json` and review any earlier cleanup. Run `mk query lifetime-lints .` for the package. See [lifetime tools](tools.md#57-lifetime-tools).
 - **A standalone block gives locals a shorter lifetime.** Put a lock and `defer g.Unlock()` inside `{ ... }` to unlock before the next operation. Use [temporary scopes](memory.md#temporary-scopes) for scratch arenas too.
 - **No destructors.** Nothing runs at the end of a scope unless you wrote it. A `linear` value must be consumed on every path, by a call that takes it by value or by a destructure (E0402). [Linear values](memory.md#r2-linear-values-are-consumed-exactly-once-on-every-path).
 - **`defer` and `onerr` are one stack.** `defer` runs at every exit and `onerr` only at an error exit: a `fail`, a `try` that passes an error on, or a `break` or `continue` out of an `else` handler. A `return` is never an error exit. At an exit, the pending ones run in reverse order. An `onerr` for a value that has already moved is skipped. [`onerr`](reference.md#cleanup-on-the-error-path-onerr), [`defer`](reference.md#defer).
