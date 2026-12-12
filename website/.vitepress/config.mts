@@ -1,8 +1,10 @@
+import { existsSync } from 'node:fs'
+import { exportReading, readPage } from './reading'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vitepress'
 import { mkGrammar, mkMarkdown } from './markdown'
 import { sidebar } from './sidebar'
-import { REPO_URL, currentVersion, githubSlug, syncDocs, watchedSources } from './sync'
+import { SRC_DIR, REPO_URL, currentVersion, githubSlug, syncDocs, watchedSources } from './sync'
 
 // The reference pages are generated from the repository's doc/ before the
 // site is built, and again in the dev server whenever a source changes.
@@ -19,6 +21,14 @@ function resyncOnDocChange(): Plugin {
   return {
     name: 'mk-docs-resync',
     configureServer(server) {
+      server.middlewares.use(`${base}markdown/`, (req, res, next) => {
+        const file = req.url?.split('?')[0].slice(1) ?? ''
+        if (!/^(?:[\w-]+\/)*[\w-]+\.md$/.test(file)) return next()
+        const path = resolve(SRC_DIR, file)
+        if (!existsSync(path)) return next()
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8')
+        res.end(readPage(path))
+      })
       const sources = watchedSources()
       server.watcher.add(sources)
       server.watcher.on('change', (file) => {
@@ -40,10 +50,14 @@ export default defineConfig({
   srcDir: 'src',
   cleanUrls: true,
   appearance: true,
+  buildEnd: exportReading,
 
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }],
-    ['meta', { name: 'theme-color', content: '#0d7a6f' }],
+    ['meta', { name: 'theme-color', content: '#ff5126' }],
+    ['meta', { property: 'og:image', content: 'https://zerodayokay.github.io/Mk-Lang/share.png' }],
+    ['meta', { property: 'og:image:alt', content: 'Mk. Systems code agents can verify.' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'Mk' }],
   ],
@@ -74,7 +88,7 @@ export default defineConfig({
   },
 
   themeConfig: {
-    logo: { src: '/logo.svg', alt: '' },
+    logo: { light: '/logo.svg', dark: '/logo-dark.svg', alt: '' },
     siteTitle: 'Mk',
 
     nav: [
@@ -84,7 +98,7 @@ export default defineConfig({
       { text: 'Examples', link: '/examples/', activeMatch: '^/examples/' },
       { text: 'Tools', link: '/tools/', activeMatch: '^/tools/' },
       {
-        text: `v${version}`,
+        text: 'Project',
         items: [
           { text: 'Changelog', link: '/development/changelog' },
           { text: 'Releases', link: `${REPO_URL}/releases` },
@@ -119,7 +133,7 @@ export default defineConfig({
 
     footer: {
       message: 'Released under the MIT License.',
-      copyright: `Mk ${version}`,
+      copyright: `Mk · Latest release v${version}`,
     },
 
     docFooter: { prev: 'Previous', next: 'Next' },

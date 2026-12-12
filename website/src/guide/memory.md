@@ -26,7 +26,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     var arena := try Arena.New(sys.heap)
     defer arena.Free() // every List, Map, Text and string made in it goes too
     words := ["arena", "memory"]
-    loud := try Shout(&arena, words[..])
+    loud := try Shout(&arena, &words)
     for w in loud {
         try sys.Print("{w}\n", (w)) // prints ARENA, then MEMORY
     }
@@ -39,7 +39,8 @@ MEMORY
 ```
 
 - `List`, `Map`, `Set` and `Text` live in the arena they were made with, and need no release of their own.
-- `arena.Reset()` empties an arena for reuse, and `a.Sub()` makes a child arena for scratch work.
+- Use `arena.Reset()` between requests to make memory available for reuse. When a busy arena goes idle, [`arena.Trim()`](/reference/std/core#arenatrim) releases all but the first chunk. Both operations end all loans of the arena.
+- Use `a.Sub()` when you need a separate child arena for scratch work.
 - Nothing made in an arena can be used after the arena is freed or reset. The compiler rejects it:
 
 ```mk
@@ -220,7 +221,7 @@ export Longest(a: str, b: str): str { // <- E0601
 }
 ```
 
-The compiler checks each body against its signature, and checks every external caller against the signature alone. So a change inside a function body never breaks its external callers. There are no lifetime parameters: `from` and `into`, with `ends` for a few advanced cases, are what a signature says about borrowing. [Result sources](/reference/memory#r9-result-sources) has the rules.
+Use [`mk query publish`](./agent-workflow#review-a-public-signature) on a private function before exporting it. Compare the proposed signature with what callers should be allowed to borrow. For a record of references, naming the source of each result field can leave other inputs available to change. See [result sources](/reference/memory#r9-result-sources) and [borrow queries](/tools/#54-borrow-and-effect-queries).
 
 ## Views
 
@@ -242,7 +243,7 @@ Window.Next(mut self): ?[]int {
     return some(self.xs[start..start + 2]) // a view of xs, not of the window
 }
 
-Rises(xs: []int): int { // Rises([1, 3, 2, 5, 8][..]) is 3
+Rises(xs: []int): int { // Rises(&[1, 3, 2, 5, 8]) is 3
     var n := 0
     for w in Window(xs: xs, pos: 0) {
         if w[1] > w[0] {
@@ -254,6 +255,44 @@ Rises(xs: []int): int { // Rises([1, 3, 2, 5, 8][..]) is 3
 ```
 
 A type that keeps its memory behind a private pointer, as `List` and `Map` do, is declared `view struct`, `plain view struct` or `mut view struct`, so its users can see how it borrows ([`linear` and `view` structs](/reference/language/declarations#linear-and-view-structs)).
+
+## Values that expire after an event
+
+A copied integer can remain in memory long after it stops naming the current item. Suppose a scanner uses the current line number to look up a highlight. After the scanner advances, that number would highlight the wrong line.
+
+```mk
+// verdict: reject E0611
+struct Scanner {
+    line: int
+}
+
+Current(s: &Scanner): int valid_until s.Advance {
+    return s.line
+}
+
+Step(s: mut Scanner) invalidates s.Advance {
+    s.line += 1
+}
+
+ShowNext(s: mut Scanner): int {
+    saved := Current(&*s)
+    Step(s)
+    return saved // <- E0611
+}
+```
+
+`valid_until s.Advance` ties the result to an event on this scanner. `invalidates s.Advance` says that `Step` can make that result stale. [E0611](/reference/errors#e0611) identifies the original call, the intervening event and the read.
+
+To show the new line, read it **after** stepping.
+
+```diff
+-    saved := Current(&*s)
+     Step(s)
+-    return saved
++    return Current(&*s)
+```
+
+An invalidating call can expire the old value even when the call fails. These clauses track local values, including copies and derived expressions. Use runtime checks for data that can change concurrently or through aliases the compiler cannot track. See [values tied to an event](/reference/language/declarations#values-tied-to-an-event) and [`mk query validity`](/tools/#55-values-across-invalidating-calls).
 
 ## What the compiler guarantees
 

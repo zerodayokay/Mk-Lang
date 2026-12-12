@@ -26,8 +26,41 @@ export Main(sys: &System): WriteError!void {
 ```
 
 - Ranges are half-open: `1..4` is indexes 1, 2 and 3. Either end may be left out.
-- An array literal is an array, so pass `xs[..]` where a slice is expected.
-- An index or slice out of bounds panics, in every build.
+- An index or slice out of bounds panics in every build.
+
+### Pass an array to a slice parameter
+
+Borrow the whole array with `&data` to read it or `mut data` to write to it. Mk supplies the array length. No elements are copied.
+
+```mk
+// verdict: ok
+Sum(xs: []int): int {
+    var total := 0
+    for x in xs {
+        total += x
+    }
+    return total
+}
+
+Clear(xs: mut []int) {
+    for x in mut xs {
+        *x = 0
+    }
+}
+
+export Main(sys: &System): WriteError!void {
+    var data := [2, 3, 5]
+    before := Sum(&data)
+    Clear(mut data)
+    try sys.Print("{before} -> {after}\n", (before, after: Sum(&data)))
+}
+```
+
+```text
+10 -> 0
+```
+
+`Sum(&[2, 3, 5])` works too. A bare array such as `Sum(data)` gives [E0301](/reference/errors#e0301). The borrow must match the parameter's mutability. For a smaller window, pass a slice such as `data[1..]`. See [slices](/reference/language/types-and-kinds#slices-t-and-mut-t).
 
 ## Lists
 

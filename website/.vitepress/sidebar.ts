@@ -37,6 +37,7 @@ export function sidebar(manifest: Manifest): Sidebar {
         { text: 'web kit', link: '/reference/kits/web' },
         { text: 'ecmaregex kit', link: '/reference/kits/ecmaregex' },
         { text: 'image kit', link: '/reference/kits/image' },
+        { text: 'sqlite kit', link: '/reference/kits/sqlite' },
         { text: 'sandbox kit', link: '/reference/kits/sandbox' },
       ],
     },
@@ -82,6 +83,13 @@ export function sidebar(manifest: Manifest): Sidebar {
         ],
       },
       {
+        text: 'Compiler workflows',
+        items: [
+          { text: 'Agent workflow', link: '/guide/agent-workflow' },
+          { text: 'Replay a failing schedule', link: '/guide/replay' },
+        ],
+      },
+      {
         text: 'Writing larger programs',
         items: [
           { text: 'Writing Mk without having seen it', link: '/guide/agents' },
@@ -119,6 +127,7 @@ export function sidebar(manifest: Manifest): Sidebar {
           { text: 'Overview', link: '/examples/' },
           { text: 'Cookbook', link: '/examples/cookbook' },
           { text: 'Complete programs', link: '/examples/programs' },
+          { text: 'Standard library workloads', link: '/examples/subsystems' },
         ],
       },
     ],

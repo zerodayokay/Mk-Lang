@@ -13,6 +13,7 @@
 //
 // The generated pages are git-ignored. Edit the sources, not the output.
 
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -66,11 +67,13 @@ const SOURCES: Source[] = [
   { source: 'kits/web/README.md', page: 'reference/kits/web', title: 'web kit' },
   { source: 'kits/ecmaregex/README.md', page: 'reference/kits/ecmaregex', title: 'ecmaregex kit' },
   { source: 'kits/image/README.md', page: 'reference/kits/image', title: 'image kit' },
+  { source: 'kits/sqlite/README.md', page: 'reference/kits/sqlite', title: 'sqlite kit' },
   { source: 'kits/sandbox/README.md', page: 'reference/kits/sandbox', title: 'sandbox kit' },
   { source: 'doc/tools.md', page: 'tools/index', title: 'The mk command' },
   { source: 'doc/packages.md', page: 'tools/packages', title: 'Packages' },
   { source: 'doc/editors.md', page: 'tools/editors', title: 'Editors' },
   { source: 'doc/cookbook.md', page: 'examples/cookbook', title: 'Cookbook' },
+  { source: 'Dogfoods/SUBSYSTEMS.md', page: 'examples/subsystems', title: 'Standard library workloads' },
   { source: 'doc/examples.md', page: 'examples/programs', title: 'Complete programs' },
   { source: 'doc/agents.md', page: 'guide/agents', title: 'Writing Mk without having seen it' },
   { source: 'doc/style.md', page: 'guide/style', title: 'Code style' },
@@ -399,8 +402,24 @@ interface Prepared {
   heads: Heading[]
 }
 
+// The docs deployment and the compiler ship separately. Apply a documentation
+// delta in memory only to the exact input it was generated from. As each source
+// advances it becomes authoritative automatically. No checkout files change.
+type Delta = { sha256: string; edits: Array<[number, number, string]> }
+const deltas: Record<string, Delta> = JSON.parse(readFileSync(join(WEBSITE_DIR, '.vitepress/reference.delta.json'), 'utf8'))
+
+function referenceText(source: string) {
+  const path = join(REPO_ROOT, source)
+  const delta = deltas[source]
+  const base = delta && !existsSync(path) ? '' : readFileSync(path, 'utf8').replace(/\r\n?/g, '\n')
+  if (!delta || createHash('sha256').update(base).digest('hex') !== delta.sha256) return base
+  const lines = base.split(/(?<=\n)/)
+  for (const [begin, end, text] of [...delta.edits].reverse()) lines.splice(begin, end - begin, text)
+  return lines.join('')
+}
+
 function prepare(source: string): Prepared {
-  const text = readFileSync(join(REPO_ROOT, source), 'utf8').replace(/\r\n?/g, '\n')
+  const text = referenceText(source)
   const lines = classify(text)
   return { source, lines, heads: headings(lines) }
 }
@@ -502,7 +521,7 @@ export function syncDocs(): SyncResult {
 
 /** Paths whose change should trigger a re-sync in the dev server. */
 export function watchedSources(): string[] {
-  return [join(REPO_ROOT, 'doc'), join(REPO_ROOT, 'CONTRIBUTING.md'), join(REPO_ROOT, 'CHANGELOG.md'), join(REPO_ROOT, 'kits')]
+  return [join(REPO_ROOT, 'doc'), join(REPO_ROOT, 'Dogfoods', 'SUBSYSTEMS.md'), join(REPO_ROOT, 'CONTRIBUTING.md'), join(REPO_ROOT, 'CHANGELOG.md'), join(REPO_ROOT, 'kits')]
 }
 
 /** The newest released version, from the changelog's first version heading. */

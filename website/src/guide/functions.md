@@ -4,7 +4,7 @@ description: Declaring functions, several results as a record, var parameters, f
 
 # Functions
 
-A function is a name, parameters with their types, a result type after a colon, and a body. Every function returns with `return`; a body's last expression is not its value.
+A function declaration gives its name, parameters, result type and body. Use `return` to give the caller a value. A function with no result can finish at the end of its body.
 
 ```mk
 // verdict: ok
@@ -44,7 +44,7 @@ There is no overloading, no default argument, no variadic parameter and no named
 
 ## What a signature tells the caller
 
-A signature is a contract the compiler checks in both directions: the body must keep it, and each caller relies on it alone.
+Start with the signature to see what a function needs, how it can fail and what the caller may keep.
 
 ```mk
 // verdict: ok
@@ -54,11 +54,11 @@ Upper(a: &Arena, text: str): OutOfMemory!str from a {
 }
 ```
 
-- **Parameters** say what the function can touch. With no `Io` it cannot do I/O; with no allocator or arena it cannot allocate.
+- **Parameters** give the function access to data and capabilities. Here the caller supplies an arena for the new string.
 - **The error set**, before `!`, lists every error it can fail with ([errors](./errors)).
 - **`from` and `into`** say where a returned reference points and what a parameter is stored in ([memory](./memory#where-results-come-from)).
 
-Because callers are checked against the signature alone, a change inside a function body never breaks its callers.
+An exported function states its borrowing rules for callers in other modules. Inside a module, Mk can infer private functions' borrowing rules from their bodies. Use `mk query sig Upper` in a package to inspect a checked signature.
 
 ## Methods
 
@@ -84,6 +84,40 @@ Three(): i32 {
 ```
 
 A function value holds no captured state, and Mk functions used as values use the platform's C calling convention, so C can call them ([unsafe code and C](./unsafe-and-c)).
+
+## Effect guarantees
+
+Suppose a caller must run a predicate without allocating memory or suspending its task. Put the guarantees on the function and on its callback type.
+
+```mk
+// verdict: ok
+noalloc nosuspend Positive(n: int): bool {
+    return n > 0
+}
+
+noalloc nosuspend Matches(n: int, accept: noalloc nosuspend fn(int): bool): bool {
+    return accept(n)
+}
+
+test "accept positive numbers" {
+    Assert(Matches(3, Positive))
+}
+```
+
+The `accept` parameter must supply both guarantees. An ordinary `fn(int): bool` would let a caller pass a predicate that waits or allocates. Mk checks the promises through direct calls, including paths that handle errors or run deferred work.
+
+| Guarantee | What Mk checks for |
+|---|---|
+| `noalloc` | Recognized allocations and task storage |
+| `nosuspend` | Scheduler waits, spawning and joining tasks |
+| `noblock` | Recognized native waits |
+| `nopanic` | Panic sites and operations that can trap, such as checked arithmetic |
+| `nocallback` | Calls through function values or interface dispatch |
+| `nocollect` | Calls to functions marked `collects`, even if those functions use preallocated memory |
+
+A function can give up guarantees when passed to a less restrictive callback. Passing a weaker callback where a stronger one is required gives [E0608](/reference/errors#e0608). If the compiler cannot prove a declared guarantee, [E0610](/reference/errors#e0610) identifies the path it followed.
+
+These checks cover the [operations Mk models](/reference/language/declarations#effect-guarantees). External declarations are trusted, and no guarantee sets a time limit. To check a policy before changing a signature, try [`mk query effects` with `--require`](./agent-workflow#check-the-pricing-policy).
 
 ## Function literals
 

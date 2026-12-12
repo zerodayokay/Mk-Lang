@@ -4,7 +4,7 @@ description: Structured concurrency in Mk - Io as the capability to block, tasks
 
 # Concurrency
 
-Mk has no `async` and no `await`, and any function can call any other. A function can block or suspend only through an `Io` value it was given, so a function without one cannot do I/O. `Main` gets one in `sys.io`.
+In Mk, an ordinary function can start a task or wait for a result through an `Io` handle. `Main` gets one in `sys.io`. A function that must avoid scheduler waits, joins and task creation can declare [`nosuspend`](./functions#effect-guarantees).
 
 ## Tasks in scopes
 
@@ -138,7 +138,9 @@ A cancelled operation fails with `Canceled`, an ordinary error in its set, so a 
 
 ## Testing concurrent code
 
-Because every blocking operation goes through `Io`, a test can swap in the simulated `Io` of [`std.sim`](/reference/std/sim), which replays a whole concurrent program, its disk, network and clock included, from a seed. A failure found once can be replayed exactly ([testing](./testing)).
+The compiler rejects two exclusive loans of the same counter, but a program that safely uses a channel can still depend on which message arrives first. To test that assumption, give the tasks an `Io` from [`std.sim`](/reference/std/sim#scheduling) and try different orders.
+
+[Replay a failing schedule](./replay) walks through a test that passes with its original seed, fails on the second schedule, and passes all six schedules in a bounded search after a one-line fix.
 
 ## Recipes
 

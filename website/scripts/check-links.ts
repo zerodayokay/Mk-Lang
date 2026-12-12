@@ -29,7 +29,7 @@ function htmlFiles(dir: string): string[] {
 /** The page a site path is served from, with clean URLs. */
 function pageFor(path: string): string | null {
   const rel = decodeURIComponent(path.slice(BASE.length))
-  const file = rel === '' || rel.endsWith('/') ? `${rel}index.html` : rel.endsWith('.html') ? rel : `${rel}.html`
+  const file = rel === '' || rel.endsWith('/') ? `${rel}index.html` : /\.(html|md|txt)$/.test(rel) ? rel : `${rel}.html`
   const full = join(DIST, file)
   return existsSync(full) ? full : null
 }
@@ -77,6 +77,14 @@ for (const file of files) {
   }
 }
 
+// Copy-page links and the plain-text agent index must expose the same files.
+const index = readFileSync(join(DIST, 'llms.txt'), 'utf8')
+const sources = [...index.matchAll(/\]\(https:\/\/zerodayokay\.github\.io([^)\s]+\.md)\)/g)]
+if (!sources.length) problems.push('empty Markdown index')
+for (const [, path] of sources) {
+  const file = path.startsWith(BASE) && pageFor(path)
+  if (!file || !readFileSync(file, 'utf8').trim()) problems.push(`llms.txt: missing page ${path}`)
+}
 const unique = [...new Set(problems)]
 console.log(`checked ${checked} internal links on ${files.length} pages`)
 if (unique.length) {

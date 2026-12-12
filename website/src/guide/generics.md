@@ -42,7 +42,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try s.Push(1)
     try s.Push(2)
     nums := [4, 9, 2]
-    top := s.Pop().Must() + Max(nums[..]).Must()
+    top := s.Pop().Must() + Max(&nums).Must()
     try sys.Print("{top}\n", (top))
 }
 ```
@@ -51,7 +51,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
 11
 ```
 
-- Type arguments are inferred from the arguments, then from the expected type: `Max(nums[..])` needs no `[int]`. Otherwise you write them, as in `List[int].New(a)`.
+- Type arguments are inferred from the arguments, then from the expected type: `Max(&nums)` needs no `[int]`. Otherwise you write them, as in `List[int].New(a)`.
 - Type arguments go in brackets: `Stack[int]`, never `Stack<int>`.
 - Methods of a generic type repeat its parameters: `Stack[T].Push`.
 
@@ -105,9 +105,17 @@ export Main(sys: &System): WriteError!void {
 
 [Const parameters](/reference/language/generics-and-interfaces#const-parameters) has the rules, and [specialization](/reference/language/generics-and-interfaces#specialization-if-t-is) shows `if T is u8 { }`, which picks a faster body for one type at compile time.
 
-## No hidden cost
+## Inspect a specialization
 
-Each instance of a generic function is compiled for its type arguments, so a call through a generic is as fast as a call to a hand-written copy. There is no boxing unless you ask for it with [`dyn.Of`](./methods-and-interfaces#values-of-different-types-dynof).
+Mk compiles the reachable instances of a generic function and can share equivalent bodies. A call with a type argument needs no box. Use [`dyn.Of`](./methods-and-interfaces#values-of-different-types-dynof) for runtime dispatch through a boxed value.
+
+Save the first example as `stack.mk` and inspect the specialization for `Max`.
+
+```sh
+mk query instances Max --root stack.mk --json
+```
+
+Look for `main.Max[int]` in the `instances` array. The [agent workflow](./agent-workflow#instances) shows how to compare two specializations of one function.
 
 ## Next
 
