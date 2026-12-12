@@ -12,7 +12,7 @@
 
 package ast
 
-// Block is "{" { Stmt Term } "}".
+// Block is "{" { Stmt Term } "}". A block may also stand alone as a statement.
 type Block struct {
 	Base
 	Stmts []Stmt

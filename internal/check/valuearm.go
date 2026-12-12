@@ -343,6 +343,8 @@ func lastKind(s ast.Stmt) string {
 		return "loop"
 	case *ast.ScopeStmt:
 		return "scope"
+	case *ast.Block:
+		return "block"
 	case *ast.UnsafeStmt:
 		return "unsafe"
 	case *ast.AsmStmt:

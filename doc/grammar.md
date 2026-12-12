@@ -71,7 +71,7 @@ TypeOrExpr  = Type | Expr .
 
 Block       = "{" { Stmt Term } "}" .
 Stmt        = Bind | Assign | If | For | Match | Return | Fail | "break" [ Name ] | "continue" [ Name ]
-            | Defer | Scope | Unsafe | Asm | Become | Expr | Name ":" For .
+            | Block | Defer | Scope | Unsafe | Asm | Become | Expr | Name ":" For .
 Asm         = "asm" "(" String { "," AsmOperand } [ "," ] ")" .
 AsmOperand  = [ Name ":" ] AsmDir "(" ( Name | String ) ")" ( Expr | "_" ) | [ Name ":" ] "const" Expr | [ Name ":" ] "sym" Path
             | "clobber_abi" "(" String ")" | "options" "(" Name { "," Name } ")" .

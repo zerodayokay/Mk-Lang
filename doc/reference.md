@@ -3017,7 +3017,7 @@ Sum(m: &Map[str, int]): int {
 | `scope s := e { }`, `s.go F(a)` | Tasks ([section 12](#12-concurrency)) |
 | `unsafe "why" { }`, `asm(...)` | Unchecked code ([section 14](#14-unsafe-and-c)) |
 
-A newline ends a statement, and the rules for breaking a long line are in [line breaks](#line-breaks). A bare `{ ... }` block is not a statement (E0101): put the code in a function, or in the arm of an `if` or `for`.
+A newline ends a statement, and the rules for breaking a long line are in [line breaks](#line-breaks). A standalone `{ ... }` block is a statement. Its locals end at the closing brace, after its pending [cleanup](#defer). It has no result, introduces no loop or task group and does not change the target of a jump. See [temporary scopes](memory.md#temporary-scopes).
 
 ### Bindings
 

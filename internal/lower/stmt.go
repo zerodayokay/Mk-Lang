@@ -42,6 +42,9 @@ func (bl *builder) block(b *ast.Block, k scopeKind) {
 
 func (bl *builder) stmt(s ast.Stmt) {
 	switch s := s.(type) {
+	case *ast.Block:
+		bl.block(s, scopePlain)
+		return
 	case *ast.UnsafeStmt:
 		bl.block(s.Body, scopePlain)
 		return

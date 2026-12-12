@@ -164,10 +164,7 @@ func (p *parser) parseStmtInner() ast.Stmt {
 			return n
 		}
 	case ast.TokLBrace:
-		s0 := p.p
-		p.errHere("a block is not a statement: split into a function")
-		p.parseBlock()
-		return p.badStmtFrom(s0)
+		return p.parseBlock()
 	case ast.TokElse:
 		return p.strayElse()
 	case ast.TokIdent:

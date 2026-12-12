@@ -2543,6 +2543,27 @@ Fix: one `onerr` per value, `onerr a.Close()` and `onerr b.Close()`.
 - A `defer` is never skipped: moving a value that a `defer` uses is E0406 at the move.
 - A `defer` or `onerr` body cannot leave itself by `try`, `fail`, `return`, or a `break` or `continue` to an outer loop (E0806).
 
+### Temporary scopes
+
+A standalone block limits how long a local exists and when its `defer` runs. Use one when a resource must be released before the next operation. Here both the early return and the path to `Print` unlock the mutex. The print can wait without holding the lock.
+
+```mk
+// verdict: ok
+TakeOne(sys: &System, stock: &Mutex[int]): Canceled|WriteError!void {
+    {
+        var g := try stock.Lock(sys.io)
+        defer g.Unlock()
+        if *g.Ref() == 0 {
+            return
+        }
+        *g.Mut() -= 1
+    }
+    try sys.Print("taken\n")
+}
+```
+
+The same rules apply as in an `if` arm. An outer binding can receive an owned value. A loan may end at its last use, but it cannot outlive its owner. A linear local still needs an explicit consumer. A block neither allocates an arena nor joins tasks. Use `scope s := io.Scope() { ... }` to join tasks before the data they borrow goes out of scope.
+
 ## 4. What each operation does to loans
 
 This section collects, in one place, what each construct does to the loans a value holds and which access it checks. Section 3 explains the same rules with examples. The state at each point of a function is, for each local, whether it is assigned and the set of loans it holds, one set per field for a split value (R7). Where paths join, the sets are unioned. A linear value consumed on one path and not on another is E0402.

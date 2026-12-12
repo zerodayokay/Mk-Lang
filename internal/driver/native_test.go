@@ -240,6 +240,22 @@ func testBuildFizz(t *testing.T, target types.Target) {
 	}
 }
 
+// TestLexicalExits checks cleanup order at a standalone block boundary on
+// fallthrough, return, fail, propagated errors and both loop jumps.
+func TestLexicalExits(t *testing.T) {
+	for _, target := range []types.Target{types.X86_64Windows, types.X86_64Linux} {
+		for _, prof := range []types.Profile{types.Dev, types.Release} {
+			t.Run(target.Name+"/"+prof.String(), func(t *testing.T) {
+				exe := buildProgram(t, filepath.Join(programs, "lexical.mk"), target, prof, t.TempDir())
+				out, errOut, code := runExe(t, target, exe, "")
+				if code != 0 || out != "all exit tests passed\n" {
+					t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+				}
+			})
+		}
+	}
+}
+
 func TestBuildFizzWindows(t *testing.T) { testBuildFizz(t, types.X86_64Windows) }
 func TestBuildFizzLinux(t *testing.T)   { testBuildFizz(t, types.X86_64Linux) }
 

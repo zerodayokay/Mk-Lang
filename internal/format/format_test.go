@@ -37,6 +37,7 @@ func mustFormat(t *testing.T, in string) string {
 func TestFormatGolden(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ name, in, want string }{
+		{"lexical block", "F(){\n{\nx:=G()\ndefer x.Close()\n}\nH()\n}\n", "F() {\n    {\n        x := G()\n        defer x.Close()\n    }\n    H()\n}\n"},
 		{"become", "F(a: int): int {\n    become   G(a,1)\n}\n", "F(a: int): int {\n    become G(a, 1)\n}\n"},
 		{"range patterns", "F(x: i8) {\n    match x {\n        0 .. 10 {}\n        100..{}\n        ..-3 {}\n        -5..-4|..-9 {}\n        _ {}\n    }\n}\n", "F(x: i8) {\n    match x {\n        0..10 {}\n        100.. {}\n        ..-3 {}\n        -5..-4 | ..-9 {}\n        _ {}\n    }\n}\n"},
 		{"variadic extern", "extern open(path: *u8, flags: i32,...): i32\n", "extern open(path: *u8, flags: i32, ...): i32\n"},

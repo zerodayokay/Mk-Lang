@@ -232,6 +232,7 @@ func (*TypeParams) aNode()           {}
 func (*TypeParam) aNode()            {}
 func (*TypeArgs) aNode()             {}
 func (*FnParam) aNode()              {}
+func (*Block) stmtNode()             {}
 func (*Block) aNode()                {}
 func (*BindCond) aNode()             {}
 func (*IsCond) aNode()               {}

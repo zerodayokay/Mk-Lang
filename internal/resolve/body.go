@@ -96,6 +96,8 @@ func (w *walker) stmt(s ast.Stmt) {
 		w.declare(s.Name, LocalScope, false, s)
 		w.block(s.Body)
 		w.release(mark)
+	case *ast.Block:
+		w.block(s)
 	case *ast.UnsafeStmt:
 		w.block(s.Body)
 	case *ast.AsmStmt:

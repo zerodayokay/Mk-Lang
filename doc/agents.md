@@ -315,6 +315,7 @@ Progress.Advance(&self, n: u64) {
 
 ## 8. Cleanup
 
+- **A standalone block gives locals a shorter lifetime.** Put a lock and `defer g.Unlock()` inside `{ ... }` to unlock before the next operation. Use [temporary scopes](memory.md#temporary-scopes) for scratch arenas too.
 - **No destructors.** Nothing runs at the end of a scope unless you wrote it. A `linear` value must be consumed on every path, by a call that takes it by value or by a destructure (E0402). [Linear values](memory.md#r2-linear-values-are-consumed-exactly-once-on-every-path).
 - **`defer` and `onerr` are one stack.** `defer` runs at every exit and `onerr` only at an error exit: a `fail`, a `try` that passes an error on, or a `break` or `continue` out of an `else` handler. A `return` is never an error exit. At an exit, the pending ones run in reverse order. An `onerr` for a value that has already moved is skipped. [`onerr`](reference.md#cleanup-on-the-error-path-onerr), [`defer`](reference.md#defer).
 - **One `onerr` per linear value.** One `onerr` that releases two values is E0807. A `defer` or `onerr` body cannot `try`, `fail` or `return` (E0806).

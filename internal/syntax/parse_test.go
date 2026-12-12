@@ -476,7 +476,7 @@ func TestStatementDispatch(t *testing.T) {
 		{name: "all", src: "F() {\n    var x := 1\n    y: int = 2\n    z: int\n    _ = G()\n    x += 1\n    a.b = 3\n    defer x.Close()\n    onerr { Log() }\n    scope s := io.Scope() {\n    }\n    try scope t := io.Scope() {\n    }\n    unsafe \"raw\" {\n    }\n    fail E\n}\n",
 			tree: []string{"BindStmt var", "DiscardStmt", "AssignStmt +=", "DeferStmt", "DeferStmt onerr", "ScopeStmt", "ScopeStmt try", "UnsafeStmt", "FailStmt"}},
 		{name: "underscore bind", src: "F() {\n    _ := G()\n}\n", codes: "E0101", msg: "write `_ = e`"},
-		{name: "block", src: "F() {\n    {\n    }\n}\n", codes: "E0101", msg: "a block is not a statement"},
+		{name: "block", src: "F() {\n    {\n    }\n}\n", tree: []string{"Block\n      Block"}},
 		{name: "else line", src: "F() {\n    if a {\n    }\n    else {\n    }\n}\n", codes: "E0101", msg: "put `else` on the line"},
 		{name: "two assigns", src: "F() {\n    a = b = c\n}\n", codes: "E0101"},
 		{name: "defer assign", src: "F() {\n    defer x = 1\n}\n", codes: "E0101", msg: "an assignment needs `defer { }`"},

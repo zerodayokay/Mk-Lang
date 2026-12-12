@@ -241,6 +241,8 @@ func (u *unit) stmtInner(s ast.Stmt) bool {
 		return u.forStmt(s)
 	case *ast.MatchStmt:
 		return u.matchStmt(s)
+	case *ast.Block:
+		return u.block(s)
 	case *ast.UnsafeStmt:
 		u.unsafeDepth++
 		div := u.block(s.Body)
