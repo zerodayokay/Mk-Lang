@@ -270,6 +270,16 @@ func resultType(l string) string {
 // variant `Name(..)` or `Name`, a method `[export] Name(..): T`.
 func memberItem(l string) (completionItem, bool) {
 	l = strings.TrimPrefix(l, "export ")
+	detail := l
+	// Keep the guarantees in the signature, but complete the method name.
+	// A field named noalloc: or a method named noalloc() is not a modifier.
+	for {
+		w, rest, ok := strings.Cut(l, " ")
+		if !ok || !effectWords[w] || rest == "" || !isIdentStart(rest[0]) {
+			break
+		}
+		l = rest
+	}
 	// "type X[T: B]" is the head line members prints for a bounded type.
 	if strings.HasPrefix(l, "impl ") || strings.HasPrefix(l, "type ") || l == "" || !isIdentStart(l[0]) {
 		return completionItem{}, false
@@ -278,7 +288,7 @@ func memberItem(l string) (completionItem, bool) {
 	for n < len(l) && isIdentByte(l[n]) {
 		n++
 	}
-	it := completionItem{Label: l[:n], Detail: l, Kind: complValue}
+	it := completionItem{Label: l[:n], Detail: detail, Kind: complValue}
 	switch {
 	case n < len(l) && l[n] == ':':
 		it.Kind = complField

@@ -269,7 +269,7 @@ func renderGoldensMk(warpVer string, pngs map[string][]byte) []byte {
 	out.WriteString("    (b64, sha) := GoldenScenePngData(idx)\n")
 	out.WriteString("    png := try encoding.Base64Decode(a, b64, encoding.Base64)\n")
 	out.WriteString("    sum := hash.Sha256(png)\n")
-	out.WriteString("    hex := try encoding.HexEncode(a, sum[..])\n")
+	out.WriteString("    hex := try encoding.HexEncode(a, &sum)\n")
 	out.WriteString("    Assert(hex.Eq(&sha))\n")
 	out.WriteString("    return try image.DecodePng(a, png, image.DefaultDecodeLimits)\n")
 	out.WriteString("}\n\n")

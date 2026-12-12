@@ -107,6 +107,19 @@ var fnFlowKeys = []uint64{
 	0xc5cdf02592046198,
 }
 
+func TestTypeKeyFnEffects(t *testing.T) {
+	e := newTestEnv()
+	seen := map[uint64]types.Effects{}
+	for _, effects := range []types.Effects{0, types.NoSuspend, types.NoAlloc, types.NoSuspend | types.NoAlloc} {
+		id := e.tt.Fn(types.FnType{Result: types.I32, Effects: effects})
+		key := typeKey(e.tt, id)
+		if prev, ok := seen[key]; ok {
+			t.Fatalf("effects %v and %v share key %#x", prev, effects, key)
+		}
+		seen[key] = effects
+	}
+}
+
 // TestTypeKeyFnEncodesEveryPart pins the field counts of FnType and the
 // structs that make it up, all written by the shared types.TypeKey encoder.
 // Encode a new field before raising its count.
@@ -116,7 +129,7 @@ func TestTypeKeyFnEncodesEveryPart(t *testing.T) {
 		v    any
 		want int
 	}{
-		{types.FnType{}, 7},
+		{types.FnType{}, 8},
 		{types.FnParam{}, 3},
 		{types.IntoTarget{}, 2},
 		{types.Source{}, 3},

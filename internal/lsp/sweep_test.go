@@ -317,6 +317,8 @@ func p2File(t *testing.T, c *client, repo, p, text string, fc *p2FileCache, res 
 			syntactic = "keyword" // an asm operand word: its rule, no declaration
 		case tk.Kind == tIdent && (keywords[w] || flowWords[w]):
 			syntactic = "keyword"
+		case tk.Kind == tIdent && effectWords[w] && !isMemberAt(text, ct, i) && isIdent(ct, i+1):
+			syntactic = "keyword"
 		case tk.Kind == tIdent && primTypes[w]:
 			syntactic = "primitive"
 		case tk.Kind == tIdent && p2Universe[w]:

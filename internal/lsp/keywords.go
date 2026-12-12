@@ -93,7 +93,7 @@ var universeDocs = map[string]keywordDoc{
 	"AlignOf":   {Section: "reference: Types and kinds", Text: "`SizeOf[T]()` and `AlignOf[T]()` give a type's size and alignment in bytes, as an `int`."},
 	"ok":        {Section: "reference: Errors", Text: "`match e { ok(v) { ... } err(x) { ... } }`: Handle both cases, or each error separately"},
 	"err":       {Section: "reference: Errors", Text: "`match e { ok(v) { ... } err(x) { ... } }`: Handle both cases, or each error separately"},
-	"Self":      {Section: "reference: Lexical rules", Text: "Contextual: `from into ends fuel packed plain open self Self result`."},
+	"Self":      {Section: "reference: Lexical rules", Text: "Contextual: `from into ends fuel packed plain open self Self result nosuspend noalloc noblock nopanic nocallback nocollect collects valid_until invalidates`."},
 }
 
 // ruleWords are names that are not keywords but whose hover is a rule:

@@ -47,10 +47,10 @@ func TestLSPCompressProbes(t *testing.T) {
 		{"fail Corrupt(offset: d.c.eoff)", "d.c", 0, []string{"(param) d: mut Dec", "A `mut` loan the caller passes", "**Dec**", "c: Cur"}, "compress/compress.mk|Drive(a: &Arena, d: mut Dec"},
 		{"fail Corrupt(offset: d.c.eoff)", "c.eoff", 0, []string{"(field) c: Cur", "In `struct Dec`", "**Cur**", "eoff: int"}, "compress/inflate.mk|    c: Cur"},
 		{"fail Corrupt(offset: d.c.eoff)", "eoff", 0, []string{"(field) eoff: int", "In `struct Cur`"}, "compress/inflate.mk|    eoff: int"},
-		// compress.mk:77 `cap := out.Len()`.
+		// compress.mk:82 `cap := out.Len()`.
 		{"cap := out.Len()", "cap", 0, []string{"(local) cap: int"}, "compress/compress.mk|cap := out.Len()"},
 		{"cap := out.Len()", "out", 0, []string{"(local) out: mut []u8", "Holds a loan from `buf`"}, "compress/compress.mk|var out := buf"},
-		{"cap := out.Len()", "Len", 0, []string{"Len(&self): int", "Here on `out: mut []u8`", "module std.core", lenLine[0]}, "core/core_slice.mk|export Slice[T].Len(&self): int"},
+		{"cap := out.Len()", "Len", 0, []string{"Len(&self): int", "Here on `out: mut []u8`", "module std.core", lenLine[0]}, "core/core_slice.mk|export nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int"},
 	} {
 		line, col := lineOf(t, text, p.line)
 		col += strings.Index(p.line, p.at) + p.off
@@ -104,4 +104,19 @@ func TestLSPCompressProbes(t *testing.T) {
 		t.Errorf("no `: int` inlay hint after cap: %+v", hints)
 	}
 	c.shutdown()
+}
+
+func TestMemberItemEffects(t *testing.T) {
+	for _, tc := range []struct {
+		line, label, detail string
+	}{
+		{"export nosuspend noalloc Open(&self): int", "Open", "nosuspend noalloc Open(&self): int"},
+		{"export collects Trace()", "Trace", "collects Trace()"},
+		{"noalloc: bool", "noalloc", "noalloc: bool"},
+		{"export noalloc()", "noalloc", "noalloc()"},
+	} {
+		if it, ok := memberItem(tc.line); !ok || it.Label != tc.label || it.Detail != tc.detail {
+			t.Errorf("memberItem(%q) = %+v, %t", tc.line, it, ok)
+		}
+	}
 }

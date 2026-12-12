@@ -46,7 +46,7 @@ var notYet = map[string]bool{}
 // signature equals intrinsicSigs', in both directions.
 func TestIntrinsicTableMatchesStd(t *testing.T) {
 	t.Parallel()
-	decl := regexp.MustCompile(`^(?:export )?([A-Za-z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?(?:\[[^\]]*\])?\(`)
+	decl := regexp.MustCompile(`^(?:export )?(?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects) )*([A-Za-z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?(?:\[[^\]]*\])?\(`)
 	std := map[string]string{} // key -> normalized signature (normSig)
 	for file, mod := range intrinsicFileSet(t) {
 		f, err := os.Open(filepath.Join("..", "..", "std", filepath.FromSlash(file)))
