@@ -341,3 +341,26 @@ pre {
   .VPNavBar.has-sidebar .VPNavBarMenuLink,
   .VPNavBar.has-sidebar .VPNavBarMenuGroup .button { padding-inline:6px; font-size:13px }
 }
+
+/* Installation commands are single logical lines. Wrap them visually so a
+   reader can inspect the destination before copying on a narrow screen. */
+.VPDoc:has(.installation) .vp-doc h1 { font-size:clamp(38px,4vw,54px) }
+.VPDoc:has(.installation) .vp-doc h1 + p { max-width:calc(100% - 184px); color:var(--vp-c-text-2); font-size:17px; line-height:1.6 }
+.VPDoc:has(.installation) .vp-doc h2:first-of-type { margin-top:32px; font-size:23px; padding-top:26px }
+.VPDoc:has(.installation) .vp-code-group { margin-top:20px; --vp-code-block-bg:#191b1b; --vp-code-copy-code-bg:#353737; --vp-code-copy-code-hover-bg:#474949 }
+.VPDoc:has(.installation) .vp-code-group .tabs { background:#222525; border-color:#393c3a }
+.VPDoc:has(.installation) .vp-code-group .tabs label { color:#b9bdb8; font-weight:620 }
+.VPDoc:has(.installation) .vp-code-group .tabs input:checked + label { color:#fcfbf7 }
+.VPDoc:has(.installation) .vp-code-group .tabs label::after { --vp-c-brand-1:var(--mk-flame) }
+.VPDoc:has(.installation) .vp-code-group div[class*='language-'] { border-color:#2c302e }
+.VPDoc:has(.installation) .vp-code-group .lang { display:none }
+.VPDoc:has(.installation) .vp-code-group pre { padding-block:22px }
+.VPDoc:has(.installation) .vp-code-group pre code { white-space:pre-wrap; min-width:0; width:100%; overflow-wrap:anywhere; padding-right:66px; font-size:14px; line-height:1.8; color:#faf9f4 }
+.VPDoc:has(.installation) .vp-code-group pre code span { color:var(--shiki-dark,#faf9f4) !important }
+.VPDoc:has(.installation) .vp-code-group button.copy { opacity:1; border-color:#535654; background-color:#313433 }
+.VPDoc:has(.installation) .vp-code-group button.copy::before { background-color:#faf9f4 }
+@media(max-width:550px) {
+  .VPDoc:has(.installation) .vp-doc h1 + p { max-width:none; margin-top:25px; font-size:16px }
+  .VPDoc:has(.installation) .vp-code-group .tabs label { font-size:12px; padding-inline:8px }
+  .VPDoc:has(.installation) .vp-code-group pre code { font-size:13px }
+}
