@@ -4,6 +4,13 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+- Added `edgecache`, `ledgercheck` and `recovery` and a [subsystem selector](Dogfoods/SUBSYSTEMS.md) for the dogfood runner. Test fixtures that select no tests now fail.
+- Added `std.text.Source[S]` for reader callbacks and `std.db.sqlite.Initialize` for configuring SQLite before foreign extensions. Row snapshots reserve the known column count.
+- Fixed CSV error precedence across refills and scratch usage when skipping JSON keys and decoding fragmented PNG data. GPU copy validation rejects oversized regions and strides without overflowing.
+- Tightened HTTP field and method validation. Failed field insertion preserves both logical buffers. HTTP/3 tracks unknown settings without rescanning prior IDs for every setting.
+- Corrected simulated file access, sparse truncation and subtree renames. Repeated resizes keep bounded dirty-page bookkeeping.
+- Fixed Win64 native calls into LLVM code for aggregates with packed `f32` pairs. The scene renderer now runs without its previous native-mode exceptions.
+
 - Added checked `nosuspend`, `noalloc`, `noblock`, `nopanic`, `nocallback` and `nocollect` guarantees on declarations and callback types. `collects` names a collection boundary. `valid_until` and `invalidates` relate copied results to events on a parameter. See [function contracts](doc/reference.md#effect-guarantees).
 - Added `mk query facts`, `mk query cache`, `mk check --instances` and `mk test --strict`. Generated code retains links to its quotes. Native inspection includes LLVM optimization records and profile decisions. `mk explain-gen --release` measures the generated object code.
 - Added `mk trace` for concurrent recordings, guest events and causal links. Schedule exploration reports simulated operations, native I/O, direct extern calls, injected faults, crashes, restarts and tasks. The runner can reduce fault lists. `mk trace --orders` enumerates representative orders with explicit resource annotations.

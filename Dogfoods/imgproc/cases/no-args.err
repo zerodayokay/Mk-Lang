@@ -1,6 +1,7 @@
 usage: imgproc [options] run IN OUT [OP...]
        imgproc [options] info IN [OP...]
        imgproc [options] compare A B
+       imgproc [--mem-limit N] proof IN
 IN and OUT are PGM or PPM files; OUT may be - for standard output.
 IN may be synth:WxH, a colour test pattern made in memory.
 Operations: invert, brighten=D, threshold[=T], equalize, levels,

@@ -78,12 +78,22 @@ export App.ToCanvas(&self, x: f32, y: f32): doc.Point {
     return doc.Point(x: px, y: py)
 }
 
-/// The client pixel at the centre of canvas pixel p, which ToCanvas maps
+// Flooring the centre can round into the previous pixel at fractional
+// scales. A cell at least one client pixel wide always contains an integer.
+ClientPixel(p: int, canvas: int, client: int): int {
+    centre := (2 * p + 1) * client / (2 * canvas)
+    if client >= canvas && centre * canvas < p * client {
+        return centre + 1
+    }
+    return centre
+}
+
+/// A client pixel near the centre of canvas pixel p, which ToCanvas maps
 /// back to p for any client size at least the canvas size. O(1).
 export App.ToClient(&self, p: doc.Point): (x: int, y: int) {
     return (
-        x: (2 * p.x + 1) * self.client_w / (2 * self.doc.width),
-        y: (2 * p.y + 1) * self.client_h / (2 * self.doc.height),
+        x: ClientPixel(p.x, self.doc.width, self.client_w),
+        y: ClientPixel(p.y, self.doc.height, self.client_h),
     )
 }
 

@@ -1,0 +1,5 @@
+verify
+$CASES/plans/root.pem
+$CASES/plans/chain.pem
+[3001:bad:ip]
+1700000000

@@ -89,7 +89,7 @@ A SPEC is `hex:...`, `b64:...`, `text:...` or `file:PATH`. Exit codes: 0 success
 
 - Each line runs in an arena that is reset after it, against a copy of the kept stack; the line's result is kept only when the whole line succeeds.
 - The stack and variables outlive the arena as 64-bit words in heap lists (`Int.Words`, `big.FromWords`, `Int.Clone`).
-- Every result whose size grows with its inputs is checked against `--max-bits` before it is computed, so a huge power or shift fails at once with `ResultTooLarge` instead of exhausting memory.
+- `--max-bits` limits arithmetic results. Shifts, powers and products that are certain to exceed the limit fail early with `ResultTooLarge`. When a product could fall either side of the limit, the calculator checks its exact bit length.
 - `--max-time` is a scope deadline around `run`; `hash` digests each file in a task of its own through the streaming SHA states, 64 KiB at a time.
 - Files bigcalc writes go through a temporary file and a rename, so a crash leaves the old file or the new one.
 
@@ -101,7 +101,7 @@ A SPEC is `hex:...`, `b64:...`, `text:...` or `file:PATH`. Exit codes: 0 success
 
 ## Tests
 
-The cases in `cases/` cover every word and command, error paths, and memory and time limits; `sim_save` runs crash and fault tests of file saving under `std.sim`. The calculator's expected outputs come from Go's `math/big`, and the cryptography's from Go's crypto packages and RFC 6979 (the oracles are kept in `oracle/`). Run them from the repository root with `go run ./tools/dogfood run -only bigcalc`.
+The cases in `cases/` cover every word and command, error paths, and memory and time limits; `sim_save` runs crash and fault tests of file saving under `std.sim`. `run_wide` exercises products over 40,000 bits, division, square roots and modular powers. `run_boundaries` checks that failed operations leave the stack intact and `mk test` round-trips decimal inputs up to 65,537 digits. The calculator's expected outputs come from Go's `math/big`, and the cryptography's from Go's crypto packages and RFC 6979 (the oracles are kept in `oracle/`). Run them from the repository root with `go run ./tools/dogfood run -only bigcalc`.
 
 ## Section 18 lines
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.

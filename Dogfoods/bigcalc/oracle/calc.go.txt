@@ -404,6 +404,30 @@ vars
 0 1 20 rep dup rot +
 . .
 `)
+	runCase(dir, "run_wide", nil, `# Two dense operands of more than 300 words each, kept across line resets.
+10 6200 ^ 3 8000 ^ + 17 - =a
+9 6500 ^ 5 4001 ^ - 23 + =b
+2 521 ^ 1 - =m
+$a $b * =product
+$product bitlen . $product $m mod .
+# Quotient and signed remainder at either side of an exact division.
+$product 1 - $a divmod $a - . $b - .
+$product 1 + neg $b divmod . $a + .
+$product neg 17 - $b mod $b - .
+# Consecutive squares, including one less than the lower square.
+$a dup * =square
+$square $b divmod $m mod . $m mod .
+$square 1 - sqrt $a - .
+$square sqrt $a - .
+$square $a 2 * + 1 + sqrt $a - .
+# An odd modulus, its even neighbour, and an inverse.
+$a 65537 $m modpow .
+$b 65537 $m 1 + modpow .
+$a -17 $m modpow .
+$product $a gcd $a eq .
+$product neg 4097 >> $m mod .
+$product 3 2 ^ * $product gcd $product eq .
+`)
 	runCase(dir, "bench", nil, `# the rough clock: factorials, Fibonacci, a Mersenne prime's Fermat test
 3000 fact bitlen p
 20000 fib 1000000007 mod p

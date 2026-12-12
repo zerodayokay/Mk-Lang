@@ -1,0 +1,14 @@
+PUBLISH https://CACHE.example:443/a/../main 60 public old
+GET https://cache.example/main#v1
+ADVANCE 10
+IF 1 https://cache.example/main
+PUBLISH https://cache.example/main 60 public next
+GET https://cache.example/main
+REFRESH https://cache.example/main
+ADVANCE 1
+REFRESH https://cache.example/main
+IF 1 https://cache.example/main
+ADVANCE 60
+GET https://cache.example/main
+REVOKE https://cache.example/main
+GET https://cache.example/main

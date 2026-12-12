@@ -133,6 +133,10 @@ export ParseManifest(a: &Arena, text: str): BadManifest|UnsafePath|OutOfMemory!M
                 fail BadManifest(line: n)
             }
             (size, digest, tail) := try SizeAndDigest(rest, n)
+            // Check the remaining space before adding two untrusted sizes.
+            if size > m.total - offset {
+                fail BadManifest(line: n)
+            }
             e.size = size
             e.digest = digest
             e.path = try a.Dup(tail)

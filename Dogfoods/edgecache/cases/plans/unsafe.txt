@@ -1,0 +1,1 @@
+GET https://user:password@cache.example

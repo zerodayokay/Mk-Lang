@@ -1,0 +1,2 @@
+PUBLISH https://cache.example 5 public test
+REPEAT 4096 https://cache.example

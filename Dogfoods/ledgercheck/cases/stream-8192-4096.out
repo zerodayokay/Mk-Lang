@@ -1,0 +1,5 @@
+transfers=8192 accounts=3000
+EUR transfers=2731 urgent=391 cents=135352204 largest=100016
+GEL transfers=2731 urgent=390 cents=135453251 largest=100053
+USD transfers=2730 urgent=390 cents=135551103 largest=100090
+sha256=1b1bf8577cf24f56b20172bbd5306d1bbc66c7edbf4cee9ca0b318945b58651f

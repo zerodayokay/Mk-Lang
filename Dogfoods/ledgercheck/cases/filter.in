@@ -1,0 +1,9 @@
+sequence,account,currency,cents,details
+1,AC999,EUR,-1000000000,"{""reference"":1,""memo"":""Café"",""urgent"":null}"
+2,AC000,EUR,1000000000,"{""reference"":1,""memo"":""Café"",""urgent"":null}"
+3,AC000,GEL,-20,"{""reference"":2,""memo"":""recurring, \""item\"""",""urgent"":true}"
+4,AC999,GEL,20,"{""reference"":2,""memo"":""recurring, \""item\"""",""urgent"":true}"
+5,AC000,EUR,-30,"{""reference"":3,""memo"":""💳"",""urgent"":true}"
+6,AC999,EUR,30,"{""reference"":3,""memo"":""💳"",""urgent"":true}"
+7,AC000,EUR,-11,"{""reference"":4,""memo"":""xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"",""urgent"":null}"
+8,AC031,EUR,11,"{""reference"":4,""memo"":""xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"",""urgent"":null}"

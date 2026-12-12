@@ -9,10 +9,11 @@
 import std.big
 import std.encoding
 
-/// PrintValue writes v in base and a newline: through Int.Format in base 10,
-/// Int.Text otherwise. Allocates the text in a for a base other than 10.
+/// Writes v in base followed by a newline. Uses Int.Format's stack buffer
+/// for decimal up to 512 words. Above that Format would switch to hex, so
+/// use Int.Text in a as for other bases.
 export PrintValue(a: &Arena, out: mut Writer, v: &big.Int, base: int): OutOfMemory|WriteError!void {
-    if base == 10 {
+    if base == 10 && v.Words().Len() <= 512 {
         try v.Format(out)
     } else {
         text := try v.Text(a, base)

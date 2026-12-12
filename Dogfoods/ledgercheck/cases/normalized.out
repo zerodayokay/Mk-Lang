@@ -1,0 +1,4 @@
+transfers=4 accounts=5
+EUR transfers=3 urgent=1 cents=1000000041 largest=1000000000
+GEL transfers=1 urgent=1 cents=20 largest=20
+sha256=5dbadf605b9e615cca79f70e36495aafdf667a720f0849e037516cfe4044d7d2

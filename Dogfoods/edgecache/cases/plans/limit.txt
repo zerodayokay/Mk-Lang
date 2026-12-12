@@ -1,0 +1,2 @@
+REPEAT 2 https://cache.example
+REPEAT 4095 https://cache.example

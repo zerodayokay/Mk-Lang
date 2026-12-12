@@ -1,0 +1,5 @@
+verify
+$CASES/plans/root.pem
+$CASES/plans/chain.pem
+other.example
+1700000000

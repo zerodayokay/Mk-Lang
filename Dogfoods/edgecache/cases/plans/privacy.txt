@@ -1,0 +1,9 @@
+PUBLISH https://a.example 5 public abc
+GET https://a.example
+AUTH https://a.example
+GET https://a.example
+PUBLISH https://a.example 5 private secret
+GET https://a.example
+GET https://a.example
+PUBLISH https://a.example 0 public transient
+GET https://a.example

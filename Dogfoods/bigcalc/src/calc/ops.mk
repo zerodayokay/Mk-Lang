@@ -4,9 +4,8 @@
 // What: Apply, which dispatches every operation word, with Pow, ModPow,
 // Factorial and Fibonacci.
 //
-// How: every result is allocated in the line arena, and each one whose size
-// grows with its inputs is checked against the bit limit before it is
-// computed.
+// How: reject oversized powers, shifts and products by their lower bounds
+// before doing the work. Check exact result sizes in the line arena.
 
 import std.big
 
@@ -23,7 +22,12 @@ Apply(a: &Arena into stack, stack: mut List[big.Int], tok: Token, max_bits: int)
             // Need checked the depth, so Pop is never none here
             y := stack.Pop().Must()
             x := stack.Pop().Must()
+            first := stack.Len()
             try Binary(a, stack, tok, &x, &y, max_bits)
+            // divmod produces two results.
+            for i in first..stack.Len() {
+                try Fits(c, stack[i].BitLen(), max_bits)
+            }
         }
         "modpow" {
             try Need(stack.Len(), c, 3)
@@ -31,13 +35,16 @@ Apply(a: &Arena into stack, stack: mut List[big.Int], tok: Token, max_bits: int)
             m := stack.Pop().Must()
             e := stack.Pop().Must()
             x := stack.Pop().Must()
-            try stack.Push(try ModPow(a, c, &x, &e, &m))
+            v := try ModPow(a, c, &x, &e, &m)
+            try Fits(c, v.BitLen(), max_bits)
+            try stack.Push(v)
         }
         "neg" | "abs" | "sqrt" | "sign" | "bitlen" | "fact" | "fib" {
             try Need(stack.Len(), c, 1)
             // Need checked the depth, so Pop is never none here
             x := stack.Pop().Must()
             try Unary(a, stack, tok, &x, max_bits)
+            try Fits(c, stack[stack.Len() - 1].BitLen(), max_bits)
         }
         "dup" {
             try Need(stack.Len(), c, 1)
@@ -100,8 +107,7 @@ Binary(a: &Arena into stack, stack: mut List[big.Int], tok: Token, x: &big.Int, 
             try stack.Push(try x.Sub(a, y))
         }
         "*" {
-            try Fits(c, x.BitLen() + y.BitLen(), max_bits)
-            try stack.Push(try x.Mul(a, y))
+            try stack.Push(try Product(a, c, x, y, max_bits))
         }
         "/" | "%" | "divmod" {
             try NonZero(c, y)
@@ -215,8 +221,19 @@ NonZero(column: int, y: &big.Int): DivisionByZero!void {
     }
 }
 
-/// Pow is x^e by squaring, e from 0 to the bit limit; the result's length is
-/// bounded by BitLen(x) * e before any product is formed.
+// Nonzero operands with m and n bits produce m + n - 1 or m + n bits.
+// At the boundary only the actual product can decide whether it fits.
+Product(a: &Arena, column: int, x: &big.Int, y: &big.Int, max_bits: int): OutOfMemory|ResultTooLarge!big.Int from a {
+    if x.Sign() != 0 && y.Sign() != 0 {
+        try Fits(column, x.BitLen() + y.BitLen() - 1, max_bits)
+    }
+    v := try x.Mul(a, y)
+    try Fits(column, v.BitLen(), max_bits)
+    return v
+}
+
+/// Pow is x^e by squaring. Each intermediate power is at most |x|^e
+/// in magnitude when |x| is at least one.
 Pow(a: &Arena, column: int, x: &big.Int, e: &big.Int, max_bits: int): Error!big.Int from a {
     n := try Count(e, column, max_bits)
     if x.BitLen() > 1 {
@@ -227,11 +244,11 @@ Pow(a: &Arena, column: int, x: &big.Int, e: &big.Int, max_bits: int): Error!big.
     var k := n
     for k > 0 {
         if k % 2 == 1 {
-            result = try result.Mul(a, &base)
+            result = try Product(a, column, &result, &base, max_bits)
         }
         k = k / 2
         if k > 0 {
-            base = try base.Mul(a, &base)
+            base = try Product(a, column, &base, &base, max_bits)
         }
     }
     return result
@@ -255,8 +272,7 @@ Factorial(a: &Arena, column: int, n: int, max_bits: int): Error!big.Int from a {
     var result := try big.FromI64(a, 1)
     for i in 2..n + 1 {
         k := try big.FromI64(a, Cast[i64](i))
-        try Fits(column, result.BitLen() + k.BitLen(), max_bits)
-        result = try result.Mul(a, &k)
+        result = try Product(a, column, &result, &k, max_bits)
     }
     return result
 }
@@ -265,12 +281,14 @@ Factorial(a: &Arena, column: int, n: int, max_bits: int): Error!big.Int from a {
 Fibonacci(a: &Arena, column: int, n: int, max_bits: int): Error!big.Int from a {
     var x := try big.FromI64(a, 0)
     var y := try big.FromI64(a, 1)
-    for i in 0..n {
-        _ = i
-        try Fits(column, y.BitLen() + 1, max_bits)
+    if n == 0 {
+        return x
+    }
+    for _ in 1..n {
         next := try x.Add(a, &y)
+        try Fits(column, next.BitLen(), max_bits)
         x = y
         y = next
     }
-    return x
+    return y
 }

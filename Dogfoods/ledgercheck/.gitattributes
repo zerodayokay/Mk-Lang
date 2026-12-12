@@ -1,0 +1,5 @@
+# These three CSV writer fixtures assert every CRLF byte.
+cases/export.out -text whitespace=cr-at-eol
+cases/filter.out -text whitespace=cr-at-eol
+cases/signed-values.out -text whitespace=cr-at-eol
+cases/raw-utf8.in binary

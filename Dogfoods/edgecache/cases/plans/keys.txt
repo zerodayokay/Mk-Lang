@@ -1,0 +1,7 @@
+PUBLISH https://bücher.example:443/a? 8 public λ
+GET https://xn--bcher-kva.example/a?
+GET https://xn--bcher-kva.example/a
+PUBLISH https://[2001:db8::1]:8080/x?a=1&b=2 9 public ip
+GET https://[2001:db8:0:0::1]:8080/x?a=1&b=2
+GET https://[2001:db8::1]:8080/x?b=2&a=1
+GET https://[2001:db8::1]/x?a=1&b=2

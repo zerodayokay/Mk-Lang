@@ -51,6 +51,7 @@ const Usage: str = """
     usage: imgproc [options] run IN OUT [OP...]
            imgproc [options] info IN [OP...]
            imgproc [options] compare A B
+           imgproc [--mem-limit N] proof IN
     IN and OUT are PGM or PPM files; OUT may be - for standard output.
     IN may be synth:WxH, a colour test pattern made in memory.
     Operations: invert, brighten=D, threshold[=T], equalize, levels,
@@ -108,6 +109,13 @@ ReportArgs(sys: &System, e: cli.Error): WriteError!void {
 Command(sys: &System, opts: &Options): WriteError!int {
     cmd := opts.words[0]
     args := opts.words[1..]
+    if cmd == "proof" {
+        if args.Len() != 1 {
+            try sys.PrintErr("imgproc: proof needs one input\n")
+            return 2
+        }
+        return try Proof(sys, opts, args[0])
+    }
     if cmd == "run" {
         if args.Len() < 2 {
             try sys.PrintErr("imgproc: run needs IN and OUT\n")

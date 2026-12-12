@@ -183,6 +183,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	h := newHarness(stdout)
 	fs := flag.NewFlagSet("dogfood "+cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	chunk := fs.String("chunk", "", "comma-separated std subsystems ("+chunkNames()+")")
 	only := fs.String("only", "", "comma-separated dogfood names (the report and COVERAGE.md then go under <work>/dogfood/only)")
 	fs.StringVar(&h.dir, "dir", "", "the Dogfoods directory (default <root>/Dogfoods)")
 	fs.StringVar(&h.work, "work", machinelock.WorkRoot(), "directory for mk, the builds, the case directories and the reports: $"+machinelock.WorkEnv+", else mk-work in the user's cache directory, as tools/gate's")
@@ -206,6 +207,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	given := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	var err error
+	if given["chunk"] {
+		if given["only"] {
+			fmt.Fprintln(stderr, "dogfood: choose either -chunk or -only")
+			return 2
+		}
+		h.only, err = chunkPrograms(*chunk)
+		if err != nil {
+			fmt.Fprintln(stderr, "dogfood:", err)
+			return 2
+		}
+	}
 	if h.modes, err = parseModes(*modes, *profile, given["modes"], given["profile"]); err == nil {
 		err = h.setup(cmd, *target)
 	}
@@ -250,6 +262,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 func usage(w io.Writer) {
 	fmt.Fprintln(w, "usage: go run ./tools/dogfood list|run|cover [flags]   (go run ./tools/dogfood <command> -h for the flags)")
+	fmt.Fprintln(w, "  -chunk selects subsystems for any command: "+chunkNames())
 	fmt.Fprintln(w, "  list   each dogfood, its line count and the section 18 lines it owns")
 	fmt.Fprintln(w, "  run    build each dogfood, run its cases on each target and mode, compare the modes, write dogfood-last.json")
 	fmt.Fprintln(w, "  cover  run the cases of --pgo-gen builds and write Dogfoods/COVERAGE.md; exit 1 on a line neither covered nor exempt")

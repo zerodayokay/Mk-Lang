@@ -1,0 +1,6 @@
+currency,account,postings,sent,received,net,last_reference
+EUR,AC000,3,41,1000000000,999999959,4
+EUR,AC031,1,0,11,11,4
+EUR,AC999,2,1000000000,30,-999999970,3
+GEL,AC000,1,20,0,-20,2
+GEL,AC999,1,0,20,20,2

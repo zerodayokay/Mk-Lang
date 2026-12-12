@@ -49,7 +49,7 @@ Any other method on a known path is 405 with `Allow`; an unknown path is 404; a 
 
 ## Design
 
-- `csrc/normtext.c`, linked against `std.libc`, registers the SQL function `normtext(x)` (ASCII lowered, white space folded and trimmed) on every connection through `sqlite3_auto_extension`. The store keys titles on `normtext(title)`, so `Shopping list` and `shopping   LIST` conflict (409), and search matches through it.
+- The manifest selects `SQLITE_THREADSAFE=2`. The extension wrapper calls `sqlite.Initialize` before registration so SQLite uses Mk’s mutex callbacks. `csrc/normtext.c`, linked against `std.libc`, registers the SQL function `normtext(x)` (ASCII lowered, white space folded and trimmed) on every connection through `sqlite3_auto_extension`. The store keys titles on `normtext(title)`, so `Shopping list` and `shopping   LIST` conflict (409), and search matches through it.
 - Only `src/store/cext` calls C; `notes version` reads the function's name and the sqlite version back with `str.FromC`.
 - The server runs one task per connection and one arena per request; routes are an `http.Route` table, and `http.Dispatch` answers 404 and 405 itself.
 - The JSON types get their codecs from `gen json.Codec`; a PATCH body is read as a `json.DomValue` and checked member by member.

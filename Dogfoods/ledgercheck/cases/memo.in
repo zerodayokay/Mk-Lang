@@ -1,0 +1,3 @@
+sequence,account,currency,cents,details
+1,AC001,USD,-5,"{""reference"":1,""memo"":""x""}"
+2,AC002,USD,5,"{""reference"":1,""memo"":""X""}"

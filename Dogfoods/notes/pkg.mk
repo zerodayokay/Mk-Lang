@@ -12,7 +12,7 @@ const Package = pkg.Package(
     bins: [pkg.Bin(name: "notes", root: "src/main", link_script: "", cpu: "", subsystem: "console")],
     deps: [],
     c_sources: [
-        pkg.CSource(path: "csrc/sqlite/sqlite3.c", flags: ["-DSQLITE_OS_OTHER=1", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOCALTIME", "-DSQLITE_DEFAULT_MEMSTATUS=0", "-DSQLITE_TEMP_STORE=3", "-DSQLITE_WITHOUT_MSIZE", "-DSQLITE_DISABLE_INTRINSIC", "-DSQLITE_OMIT_SEH"]),
+        pkg.CSource(path: "csrc/sqlite/sqlite3.c", flags: ["-DSQLITE_OS_OTHER=1", "-DSQLITE_THREADSAFE=2", "-DSQLITE_OMIT_LOCALTIME", "-DSQLITE_DEFAULT_MEMSTATUS=0", "-DSQLITE_TEMP_STORE=3", "-DSQLITE_WITHOUT_MSIZE", "-DSQLITE_DISABLE_INTRINSIC", "-DSQLITE_OMIT_SEH"]),
         pkg.CSource(path: "csrc/normtext.c", flags: []),
     ],
     c_imports: [

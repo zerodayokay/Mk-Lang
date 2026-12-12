@@ -1,0 +1,4 @@
+--mem-limit
+0
+proof
+synth:16x16

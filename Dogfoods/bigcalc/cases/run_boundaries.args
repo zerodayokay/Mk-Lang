@@ -1,0 +1,7 @@
+run
+--max-bits
+64
+--max-digits
+20
+--keep-going
+-

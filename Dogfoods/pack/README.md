@@ -68,7 +68,7 @@ pack unzlib --max 100000000 --out big.bin big.zz
 
 ## Tests
 
-The cases in `cases/` run every command on its happy path and its errors: archives damaged or cut at each section, wrong keys and signers, unsafe paths, missing files, memory budgets that run out, and crashes and write faults under `std.sim`. Run them from the repository root with `go run ./tools/dogfood run -only pack`.
+The cases in `cases/` run every command on its happy path and its errors: archives damaged or cut at each section, wrong keys and signers, unsafe paths, missing files, memory budgets that run out, and crashes and write faults under `std.sim`. A series of signed DEFLATE and gzip archives exercises one cached `Ed25519Public` key across valid, stale and damaged signatures. Each file is hashed in varying pieces and checked against BLAKE3, SHA-256 and SHA-512 of the original bytes. Run them from the repository root with `go run ./tools/dogfood run -only pack`.
 
 ## Section 18 lines
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.
@@ -141,6 +141,8 @@ Ed25519.Keypair(io: Io): Canceled![64]u8
 Ed25519.FromSeed(seed: &[32]u8): [64]u8
 Ed25519.Sign(secret: &[64]u8, msg: []u8): [64]u8
 Ed25519.Verify(public: &[32]u8, msg: []u8, sig: &[64]u8): bool
+Ed25519Public.New(public: &[32]u8): crypto.BadKey!Ed25519Public
+Ed25519Public.Verify(&self, msg: []u8, sig: &[64]u8): bool
 crypto.HkdfExtract(salt: []u8, ikm: []u8, h: HashKind): Prk
 crypto.HkdfExpand(prk: &Prk, info: []u8, out: mut []u8): crypto.Error!void
 Prk.Wipe(mut self)

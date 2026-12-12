@@ -1,0 +1,6 @@
+ledgercheck check
+ledgercheck receipt
+ledgercheck balances [EUR|GEL|USD]
+ledgercheck verify SHA256
+ledgercheck sample PAIRS [packed]
+ledgercheck stress PAIRS CHUNK

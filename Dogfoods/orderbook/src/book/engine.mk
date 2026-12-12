@@ -346,14 +346,20 @@ Engine.Withdraw(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemor
         return
     })
     try self.orders.Retire(h)
-    if o.kind == Kind.Limit {
-        if o.side == Side.Buy {
-            self.bids.Withdraw(a, o.price, o.left, h)
-            try self.bids.Compact(a, o.price, &self.orders)
-        } else {
-            self.asks.Withdraw(a, o.price, o.left, h)
-            try self.asks.Compact(a, o.price, &self.orders)
-        }
+    try self.RemoveResting(a, &o, h)
+}
+
+// Retire or reissue first so compaction cannot copy the old handle back.
+Engine.RemoveResting(mut self, a: &Alloc into self, o: &Order, h: mem.Handle[Order]): OutOfMemory!void {
+    if o.kind != Kind.Limit {
+        return
+    }
+    if o.side == Side.Buy {
+        self.bids.Withdraw(a, o.price, o.left, h)
+        try self.bids.Compact(a, o.price, &self.orders)
+    } else {
+        self.asks.Withdraw(a, o.price, o.left, h)
+        try self.asks.Compact(a, o.price, &self.orders)
     }
 }
 
@@ -369,13 +375,6 @@ Engine.Amend(mut self, a: &Alloc into self, ts: i64, id: ClientId, qty: i64, pri
     old := *(self.orders.Live(h) else {
         return
     })
-    if old.kind == Kind.Limit {
-        if old.side == Side.Buy {
-            self.bids.Withdraw(a, old.price, old.left, h)
-        } else {
-            self.asks.Withdraw(a, old.price, old.left, h)
-        }
-    }
     // An amended order loses its time priority: it is a new arrival.
     // The new price is a stop order's trigger and any other order's limit.
     var o := old
@@ -388,6 +387,7 @@ Engine.Amend(mut self, a: &Alloc into self, ts: i64, id: ClientId, qty: i64, pri
     }
     o.ts = ts
     h2 := try self.orders.Reissue(o)
+    try self.RemoveResting(a, &old, h)
     if o.kind == Kind.Stop || o.kind == Kind.StopLimit {
         try self.Arm(a, h2)
         return

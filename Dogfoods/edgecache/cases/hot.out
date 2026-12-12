@@ -1,0 +1,2 @@
+requests=4096 hits=4095 misses=1 validated=0 bypassed=0
+resident=1 bytes=4 evicted=0 expired=0 sent=16384

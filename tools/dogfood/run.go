@@ -550,7 +550,7 @@ func (h *harness) command(d *Dogfood, c *Case, s *Spec, rr *RunReport, x Subst, 
 		env = append(env, "MK_PROFILE_DIR="+dir)
 	}
 	if s.SimTest {
-		argv := []string{h.mk, "test", "--sim", x.Seed, "--target", rr.Target}
+		argv := []string{h.mk, "test", "--strict", "--sim", x.Seed, "--target", rr.Target}
 		argv = append(argv, rr.buildFlags()...)
 		return append(argv, d.Dir), append(env, "MK_CACHE="+filepath.Join(h.work, "dogfood", "cache")), true
 	}

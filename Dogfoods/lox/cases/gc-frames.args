@@ -1,0 +1,4 @@
+--gc-stress
+--max-objects
+256
+$CASES/scripts/gc-frames.lox

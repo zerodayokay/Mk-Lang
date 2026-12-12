@@ -1,0 +1,3 @@
+sequence,account,currency,cents,details
+1,AC001,EUR,-100,"{""reference"":1,""memo"":""Priority, \""first\"""",""urgent"":true}"
+2,AC002,EUR,100,"{""reference"":1,""memo"":""Priority, \""first\"""",""urgent"":true}"

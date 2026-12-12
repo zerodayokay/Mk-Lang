@@ -65,7 +65,7 @@ Numbers (`f64`), strings, booleans, `nil`; `var`, blocks with locals, assignment
 
 ## Tests
 
-The cases in `cases/` run the scripts under `cases/scripts/` against golden output: the language, syntax, compile and runtime errors with their traces, the stack limit, the collector under allocation pressure, the REPL and the command line's errors. Run them from the repository root with `go run ./tools/dogfood run -only lox`.
+The cases in `cases/` run the scripts under `cases/scripts/` against golden output: the language, syntax, compile and runtime errors with their traces, the stack limit, the collector under allocation pressure, the REPL and the command line's errors. `gc-frames` forces collection while callbacks and their state survive through suspended calls, shared lists and cycles. It checks that dropping each batch returns the live object count to its baseline. Run them from the repository root with `go run ./tools/dogfood run -only lox`.
 
 ## Section 18 lines
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.

@@ -1,0 +1,23 @@
+# The last cell has a non-integral centre on both axes.
+canvas 16 17
+resize 17 18
+brush 1
+move 15 16
+down
+up
+expect strokes 1 undone 0
+save edge.sketch
+print
+move 0 0
+down
+move 15 16
+focus off
+expect held none
+focus on
+expect saved edge.sketch
+key undo
+expect strokes 0 undone 1
+key redo
+expect strokes 1 undone 0
+print
+snapshot edge.png

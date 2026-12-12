@@ -71,6 +71,10 @@ Exit codes: 0 done, 1 the images differ (`compare`), 2 a usage error, 3 bad imag
 
 The cases in `cases/` run each operation chain on every path with one shared expected output, hand-computed results on tiny images, bad headers and samples, memory limits, a zero deadline, and a full or read-only simulated disk. Run them from the repository root with `go run ./tools/dogfood run -only imgproc`.
 
+## Checking a PNG round trip
+
+`mk run -- proof synth:512x257` encodes the sample buffer, decodes within the exact input dimensions and byte count, and checks the result using both `image.Compare` and `simd.Equal`. The output includes the count of distinct sample values and a CRC-32 for regression comparisons. The command preserves PNM sample values without scaling and writes no image. For this command `--mem-limit` caps live input samples and codec arena allocations together (default 256 MiB). Reading the original PNM file uses the process arena outside that limit.
+
 ## Section 18 lines
 
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.

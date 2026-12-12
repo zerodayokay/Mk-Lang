@@ -75,7 +75,7 @@ X,ts                                      bust the last trade
 
 ## Tests
 
-The cases in `cases/` cover the matching rules, every refusal, malformed CSV feeds and books, missing and unwritable files, a memory budget, a million-order replay, and saves under simulated crashes and full disks (`mk test --sim`). Run them from the repository root with `go run ./tools/dogfood run -only orderbook`.
+The cases in `cases/` cover the matching rules, every refusal, malformed CSV feeds and books, missing and unwritable files, a memory budget, a million-order replay, and saves under simulated crashes and full disks (`mk test --sim`). A client ledger built with `mem.DomainPool` and `coll.IndexMap` checks the sequence and quantity of every fill after four pool sweeps of amendments. The test bounds peak heap use on each side of the book and checks that the engine releases every allocation. Run them from the repository root with `go run ./tools/dogfood run -only orderbook`.
 
 ## Section 18 lines
 

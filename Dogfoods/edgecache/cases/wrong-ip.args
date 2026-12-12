@@ -1,0 +1,5 @@
+verify
+$CASES/plans/root.pem
+$CASES/plans/chain.pem
+[2001:db8::1]
+1700000000

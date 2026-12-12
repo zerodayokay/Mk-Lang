@@ -1,0 +1,2 @@
+sequence,account,currency,cents,details
+9223372036854775808,AC001,USD,-5,"{""reference"":1,""memo"":""x""}"

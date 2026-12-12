@@ -1,0 +1,18 @@
+LIMIT 4
+PUBLISH https://a.example 8 public aa
+PUBLISH https://b.example 8 public bb
+PUBLISH https://c.example 8 public cc
+GET https://a.example
+GET https://b.example
+GET https://a.example
+GET https://c.example
+GET https://a.example
+GET https://b.example
+REPORT
+LIMIT 1
+GET https://a.example
+LIMIT 2
+GET https://c.example
+PURGE https://c.example
+GET https://c.example
+CLEAR

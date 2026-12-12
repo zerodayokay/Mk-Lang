@@ -1,0 +1,10 @@
+miss 200 v1 ttl=60 bytes=3
+hit 304 v1 ttl=50 bytes=0
+hit 200 v1 ttl=50 bytes=3
+miss 200 v2 ttl=60 bytes=4
+validated 200 v2 ttl=60 bytes=4
+hit 200 v2 ttl=60 bytes=4
+miss 200 v2 ttl=60 bytes=4
+missing 404 v0 ttl=0 bytes=0
+requests=8 hits=3 misses=4 validated=1 bypassed=0
+resident=0 bytes=0 evicted=0 expired=1 sent=22

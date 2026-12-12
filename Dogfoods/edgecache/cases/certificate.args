@@ -1,0 +1,5 @@
+verify
+$CASES/plans/root.pem
+$CASES/plans/chain.pem
+LOCALHOST
+1700000000

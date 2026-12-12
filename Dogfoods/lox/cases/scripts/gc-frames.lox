@@ -1,0 +1,59 @@
+// A job carries its callback and state together. Its result points back
+// to the job until the whole batch is dropped.
+fun job(id) {
+  fun run(state) {
+    state[0] = state[0] + 1;
+    return state[1] + ":" + str(state[0]);
+  }
+  var state = [id, "task-" + str(id)];
+  var record = [run, state];
+  push(state, record);
+  return record;
+}
+
+// Only the suspended frames keep their local jobs reachable at the base.
+fun visit(depth) {
+  var local = job(depth);
+  if (depth == 0) {
+    gc();
+    return local[0](local[1]);
+  }
+  var result = visit(depth - 1);
+  var next = local[0](local[1]);
+  if (next != "task-" + str(depth) + ":" + str(depth + 1)) print "lost frame";
+  if (depth % 16 == 0) result = result + "/" + next;
+  return result;
+}
+print visit(48);
+
+fun batch(base) {
+  var queue = [];
+  for (var i = 0; i < 48; i = i + 1) push(queue, job(base + i));
+  extend(queue, queue);
+  var pending = [];
+  extend(pending, queue);
+  queue = nil;
+  gc();
+  var total = 0;
+  while (len(pending) > 0) {
+    var current = pop(pending);
+    var state = current[1];
+    var result = current[0](state);
+    if (state[2] != current) print "broken cycle";
+    if (result != state[1] + ":" + str(state[0])) print "bad callback";
+    total = total + state[0];
+  }
+  return total;
+}
+
+// Load all constants before measuring the live set.
+print batch(0);
+gc();
+var baseline = objects();
+var sum = 0;
+for (var i = 1; i <= 12; i = i + 1) {
+  sum = sum + batch(i * 48);
+  gc();
+  if (objects() != baseline) print "retained job";
+}
+print sum;
