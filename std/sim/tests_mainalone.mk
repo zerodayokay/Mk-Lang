@@ -114,13 +114,15 @@ SdHugeTask(io: Io, out: &raw.Atomic[u32]) {
 
 test "under a Sim a sleep of the largest Duration does not overflow the clock: main alone, main with a task, and a task each end Canceled at their scope's 1 ms deadline" (sys: &System) {
     // Main alone in the run (SimSleep's last branch).
-    var w := Sim.New(sys.arena, 7) else {
-        Assert(false)
-        return
+    {
+        var w := Sim.New(sys.arena, 7) else {
+            Assert(false)
+            return
+        }
+        defer w.Free()
+        io := w.Io()
+        Assert(SdHugeSleep(io) == 1)
     }
-    io := w.Io()
-    Assert(SdHugeSleep(io) == 1)
-    w.Free()
     // Main while a task of the run sleeps (MainWait's branch).
     var w2 := Sim.New(sys.arena, 7) else {
         Assert(false)

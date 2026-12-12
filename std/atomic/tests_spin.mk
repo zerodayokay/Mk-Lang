@@ -6,15 +6,19 @@
 
 test "Spin: Lock, Ref, Mut, Store, Unlock and Into" {
     s := Spin[i64].New(5)
-    var g := s.Lock()
-    Assert(*g.Ref() == 5)
-    *g.Mut() = 6
-    Assert(*g.Ref() == 6)
-    g.Store(7)
-    g.Unlock()
-    var h := s.Lock()
-    Assert(*h.Ref() == 7)
-    h.Unlock()
+    {
+        var g := s.Lock()
+        defer g.Unlock()
+        Assert(*g.Ref() == 5)
+        *g.Mut() = 6
+        Assert(*g.Ref() == 6)
+        g.Store(7)
+    }
+    {
+        var h := s.Lock()
+        defer h.Unlock()
+        Assert(*h.Ref() == 7)
+    }
     Assert(s.Into() == 7)
 }
 
@@ -27,14 +31,16 @@ struct Pair {
 
 SpinAdder(io: Io, s: &Spin[Pair], n: int, bad: &AtomicInt) {
     for i in 0..n {
-        var g := s.Lock()
-        p := g.Mut()
-        if p.a != p.b {
-            _ = bad.Add(1)
+        {
+            var g := s.Lock()
+            defer g.Unlock()
+            p := g.Mut()
+            if p.a != p.b {
+                _ = bad.Add(1)
+            }
+            p.a += 1
+            p.b += 1
         }
-        p.a += 1
-        p.b += 1
-        g.Unlock()
         if i % 64 == 0 {
             io.Yield() else {}
         }
@@ -58,9 +64,11 @@ test "Spin: 16 tasks add 2,000 each under the lock" (sys: &System) {
 var GlobalSpin: Spin[int] = Spin[int].New(0)
 
 test "Spin: a var global" {
-    var g := GlobalSpin.Lock()
-    *g.Mut() += 1
-    g.Unlock()
+    {
+        var g := GlobalSpin.Lock()
+        defer g.Unlock()
+        *g.Mut() += 1
+    }
     var h := GlobalSpin.Lock()
     Assert(*h.Ref() >= 1)
     h.Unlock()

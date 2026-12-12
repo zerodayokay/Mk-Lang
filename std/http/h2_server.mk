@@ -442,13 +442,15 @@ ServeH2[C: Share, T: Send](conn: net.Conn, heap: &Heap into conn, io: Io, o: &Se
                 break
             }
             var spawn := false
-            var pg := pool.Lock(nc).Must()
-            st := pg.Mut()
-            if st.total - st.busy < st.pending && st.total < st.max {
-                st.total += 1
-                spawn = true
+            {
+                var pg := pool.Lock(nc).Must()
+                defer pg.Unlock()
+                st := pg.Mut()
+                if st.total - st.busy < st.pending && st.total < st.max {
+                    st.total += 1
+                    spawn = true
+                }
             }
-            pg.Unlock()
             if spawn {
                 hs.go H2Worker(io, &wctx, rh, ch)
             }

@@ -367,27 +367,33 @@ BuildPreface(out: mut []u8, lim: Limits, is_client: bool): int {
 /// retirement, the stream ID space, and both stream limits. O(1); allocates nothing.
 export Conn.Usable(&self): bool {
     nc := core.IoMasked(rt.NativeIo())
-    g := self.Core().st.Lock(nc).Must()
-    st := g.Ref()
-    cap := EffectiveMaxStreams(&st.peer_settings, self.lim.streams)
-    ok := !st.ClientDraining() && st.streams.open < cap && st.streams.active < st.streams.cap_limit
-    g.Unlock()
+    ok: bool
+    {
+        g := self.Core().st.Lock(nc).Must()
+        defer g.Unlock()
+        st := g.Ref()
+        cap := EffectiveMaxStreams(&st.peer_settings, self.lim.streams)
+        ok = !st.ClientDraining() && st.streams.open < cap && st.streams.active < st.streams.cap_limit
+    }
     return ok
 }
 
 /// Returns the stream identifier for s, or 0 if stale. O(1); allocates nothing.
 export Conn.StreamId(&self, s: StreamRef): u32 {
     nc := core.IoMasked(rt.NativeIo())
-    g := self.Core().st.Lock(nc).Must()
-    st := g.Ref()
-    var id: u32 = 0
-    if s.index >= 0 && s.index < st.streams.slots.Len() {
-        slot := &st.streams.slots.Items()[s.index]
-        if slot.gen_ == s.gen_ && slot.state != StIdle {
-            id = slot.id
+    var id: u32
+    {
+        g := self.Core().st.Lock(nc).Must()
+        defer g.Unlock()
+        st := g.Ref()
+        id = 0
+        if s.index >= 0 && s.index < st.streams.slots.Len() {
+            slot := &st.streams.slots.Items()[s.index]
+            if slot.gen_ == s.gen_ && slot.state != StIdle {
+                id = slot.id
+            }
         }
     }
-    g.Unlock()
     return id
 }
 
@@ -395,9 +401,12 @@ export Conn.StreamId(&self, s: StreamRef): u32 {
 /// O(1); allocates nothing.
 export Conn.GoawayLast(&self): ?u32 {
     nc := core.IoMasked(rt.NativeIo())
-    g := self.Core().st.Lock(nc).Must()
-    last: ?u32 = if g.Ref().goaway_recvd { some(g.Ref().goaway_last) } else { none }
-    g.Unlock()
+    last: ?u32
+    {
+        g := self.Core().st.Lock(nc).Must()
+        defer g.Unlock()
+        last = if g.Ref().goaway_recvd { some(g.Ref().goaway_last) } else { none }
+    }
     return last
 }
 
@@ -412,20 +421,22 @@ export Unprocessed(id: u32, last: u32): bool {
 export Conn.Reset(&self, s: StreamRef, code: u32) {
     nc := core.IoMasked(rt.NativeIo())
     var wake := false
-    var g := self.Core().st.Lock(nc).Must()
-    st := mut *g.Mut()
-    if s.index >= 0 && s.index < st.streams.slots.Len() {
-        var admitted_ids: [16]u32 = [0; 16]
-        admitted_n := ResetStreamSlot(st, s.index, s.gen_, code, mut admitted_ids)
-        if admitted_n >= 0 {
-            if admitted_n > 0 {
-                AdmitStreams(st, admitted_ids[0..admitted_n])
+    {
+        var g := self.Core().st.Lock(nc).Must()
+        defer g.Unlock()
+        st := mut *g.Mut()
+        if s.index >= 0 && s.index < st.streams.slots.Len() {
+            var admitted_ids: [16]u32 = [0; 16]
+            admitted_n := ResetStreamSlot(st, s.index, s.gen_, code, mut admitted_ids)
+            if admitted_n >= 0 {
+                if admitted_n > 0 {
+                    AdmitStreams(st, admitted_ids[0..admitted_n])
+                }
+                EnqueueOwedStream(st, s.index)
+                wake = true
             }
-            EnqueueOwedStream(st, s.index)
-            wake = true
         }
     }
-    g.Unlock()
     if wake {
         self.WakeControlWriter()
         self.WakeStream(s.index)
@@ -458,13 +469,15 @@ ResetStreamSlot(st: mut State, idx: int, gen_: u32, code: u32, admitted_ids: mut
 
 Conn.SendCloseGoaway(&self, io: Io): Error!void {
     nc := io.NoCancel()
-    var cg := self.Core().st.Lock(nc).Must()
-    cst := mut *cg.Mut()
-    cst.drive_stop = true
-    if cst.fault.IsNone() {
-        cst.owed.QueueGoaway(cst.last_processed_id, NoError)
+    {
+        var cg := self.Core().st.Lock(nc).Must()
+        defer cg.Unlock()
+        cst := mut *cg.Mut()
+        cst.drive_stop = true
+        if cst.fault.IsNone() {
+            cst.owed.QueueGoaway(cst.last_processed_id, NoError)
+        }
     }
-    cg.Unlock()
     if self.is_client {
         self.Party(PartyDrive).NotifyOne()
     }
@@ -633,16 +646,18 @@ AdmitOneStream(st: mut State, idx: int): bool {
 // and wakes all waiting tasks.
 Conn.FailConn(&self, nc: Io, err: Error, goaway_code: ?u32, shutdown_now: bool) {
     var wake_writer := false
-    var g := self.Core().st.Lock(nc).Must()
-    st := mut *g.Mut()
-    if st.fault.IsNone() {
-        st.fault = some(err)
-        if code := goaway_code {
-            st.owed.QueueGoaway(st.last_processed_id, code)
-            wake_writer = true
+    {
+        var g := self.Core().st.Lock(nc).Must()
+        defer g.Unlock()
+        st := mut *g.Mut()
+        if st.fault.IsNone() {
+            st.fault = some(err)
+            if code := goaway_code {
+                st.owed.QueueGoaway(st.last_processed_id, code)
+                wake_writer = true
+            }
         }
     }
-    g.Unlock()
     if shutdown_now {
         self.NetConn().Shutdown(nc, net.Shutdown.Both) else {}
     }

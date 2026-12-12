@@ -121,11 +121,14 @@ const SettleMax = 4096
 // failed read or framing is ReadError and marks the Line failed (LineFill).
 // O(SettleMax); allocates nothing.
 SettleLine(m: &Mutex[Line], io: Io): ReadError!void {
-    g := m.Lock(io.NoCancel()) else {
-        Panic("http.Exchange: a NoCancel lock was cancelled")
+    settled: bool
+    {
+        g := m.Lock(io.NoCancel()) else {
+            Panic("http.Exchange: a NoCancel lock was cancelled")
+        }
+        defer g.Unlock()
+        settled = g.Ref().done || g.Ref().failed || g.Ref().mode == BodyClose
     }
-    settled := g.Ref().done || g.Ref().failed || g.Ref().mode == BodyClose
-    g.Unlock()
     if settled {
         return
     }
@@ -207,23 +210,29 @@ ExchangeOver(x: &Exchange, io: Io, limit: i64): bool {
 // LineFailed: a read or a parse of the Line failed, so the Line is
 // never pooled.
 LineFailed(m: &Mutex[Line], io: Io): bool {
-    g := m.Lock(io.NoCancel()) else {
-        Panic("http.Exchange: a NoCancel lock was cancelled")
+    failed: bool
+    {
+        g := m.Lock(io.NoCancel()) else {
+            Panic("http.Exchange: a NoCancel lock was cancelled")
+        }
+        defer g.Unlock()
+        failed = g.Ref().failed
     }
-    failed := g.Ref().failed
-    g.Unlock()
     return failed
 }
 
 // LineOver: the reply's body, not decoded, is framed by a Content-Length
 // over limit, so Fetch refuses it before reading a byte.
 LineOver(m: &Mutex[Line], io: Io, limit: i64): bool {
-    g := m.Lock(io.NoCancel()) else {
-        Panic("http.Exchange: a NoCancel lock was cancelled")
+    over: bool
+    {
+        g := m.Lock(io.NoCancel()) else {
+            Panic("http.Exchange: a NoCancel lock was cancelled")
+        }
+        defer g.Unlock()
+        l := g.Ref()
+        over = l.mode == BodyLength && !l.coded && i64(l.left) > limit
     }
-    l := g.Ref()
-    over := l.mode == BodyLength && !l.coded && i64(l.left) > limit
-    g.Unlock()
     return over
 }
 

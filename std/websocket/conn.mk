@@ -376,11 +376,14 @@ State.SendOwed(&self, conn: &net.Conn, io: Io): net.Error!void {
 
 // State.Owes reports whether a pong is owed.
 State.Owes(&self, io: Io): bool {
-    g := self.sh.Lock(io.NoCancel()) else {
-        return false
+    o: bool
+    {
+        g := self.sh.Lock(io.NoCancel()) else {
+            return false
+        }
+        defer g.Unlock()
+        o = g.Ref().owed > 0
     }
-    o := g.Ref().owed > 0
-    g.Unlock()
     return o
 }
 
@@ -464,15 +467,18 @@ State.OwePong(&self, io: Io, payload: []u8): Error!void {
 // connection is ending.
 State.Echo(&self, conn: &net.Conn, io: Io, code: u16) {
     q := io.NoCancel()
-    var g := self.sh.Lock(q) else {
-        return
+    sent: bool
+    {
+        var g := self.sh.Lock(q) else {
+            return
+        }
+        defer g.Unlock()
+        sent = g.Ref().close_sent || g.Ref().fault.IsSome()
+        if g.Ref().fault.IsNone() {
+            g.Mut().fault = some(PeerClosed(code: code))
+        }
+        g.Mut().close_sent = true
     }
-    sent := g.Ref().close_sent || g.Ref().fault.IsSome()
-    if g.Ref().fault.IsNone() {
-        g.Mut().fault = some(PeerClosed(code: code))
-    }
-    g.Mut().close_sent = true
-    g.Unlock()
     if sent {
         return
     }
@@ -891,13 +897,16 @@ export Conn.PongCount(&self): u64 {
 // frame also ends it.
 CloseHandshake(hv: &State, conn: &net.Conn, io: Io, body: []u8): Error!void {
     try hv.wl.Acquire(io, 1)
-    var g := hv.sh.Lock(io.NoCancel()) else e {
-        hv.wl.Release(1)
-        fail e
+    sent: bool
+    {
+        var g := hv.sh.Lock(io.NoCancel()) else e {
+            hv.wl.Release(1)
+            fail e
+        }
+        defer g.Unlock()
+        sent = g.Ref().close_sent
+        g.Mut().close_sent = true
     }
-    sent := g.Ref().close_sent
-    g.Mut().close_sent = true
-    g.Unlock()
     if !sent {
         hv.WriteFrame(conn, io, OpClose, body) else e {
             hv.wl.Release(1)

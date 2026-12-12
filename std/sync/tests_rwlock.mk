@@ -10,14 +10,18 @@ import std.sim
 
 test "Conc-RwLock write, two readers at once, Into" (sys: &System) {
     l := RwLock[i64].New(1)
-    var g := l.Lock(sys.io).Must()
-    *g.Mut() = 2
-    g.Unlock()
+    {
+        var g := l.Lock(sys.io).Must()
+        defer g.Unlock()
+        *g.Mut() = 2
+    }
     r1 := l.LockRead(sys.io).Must()
-    r2 := l.LockRead(sys.io).Must()
-    Assert(*r1.Ref() == 2 && *r2.Ref() == 2)
-    r1.Unlock()
-    r2.Unlock()
+    {
+        r2 := l.LockRead(sys.io).Must()
+        defer r2.Unlock()
+        Assert(*r1.Ref() == 2 && *r2.Ref() == 2)
+        r1.Unlock()
+    }
     Assert(l.Into() == 2)
 }
 
@@ -85,12 +89,14 @@ RwMs(n: i64): core.Duration {
 }
 
 RwWriteOne(l: &RwLock[i64], io: Io, done: &atomic.AtomicInt) {
-    var g := l.Lock(io) else {
-        done.Store(-1)
-        return
+    {
+        var g := l.Lock(io) else {
+            done.Store(-1)
+            return
+        }
+        defer g.Unlock()
+        *g.Mut() = 1
     }
-    *g.Mut() = 1
-    g.Unlock()
     done.Store(1)
 }
 
@@ -153,13 +159,17 @@ test "Conc-RwLock a writer cancelled while readers hold it" (sys: &System) {
     }
     Assert((l.rs.Load() & (RwW | RwP)) == 0)
     Assert(done.Load() == -1)
-    r2 := l.LockRead(sys.io).Must()
-    Assert(*r2.Ref() == 0)
-    r2.Unlock()
+    {
+        r2 := l.LockRead(sys.io).Must()
+        defer r2.Unlock()
+        Assert(*r2.Ref() == 0)
+    }
     r1.Unlock()
-    var g := l.Lock(sys.io).Must()
-    *g.Mut() = 5
-    g.Unlock()
+    {
+        var g := l.Lock(sys.io).Must()
+        defer g.Unlock()
+        *g.Mut() = 5
+    }
     r3 := l.LockRead(sys.io).Must()
     Assert(*r3.Ref() == 5)
     r3.Unlock()
@@ -272,13 +282,15 @@ RwSimReader(l: &RwLock[i64], io: Io, sum: &atomic.AtomicInt) {
 
 RwSimWriter(l: &RwLock[i64], io: Io, done: &atomic.AtomicInt) {
     io.Yield() else {}
-    var g := l.Lock(io) else {
-        done.Store(-1)
-        return
+    {
+        var g := l.Lock(io) else {
+            done.Store(-1)
+            return
+        }
+        defer g.Unlock()
+        *g.Mut() += 1
+        io.Yield() else {}
     }
-    *g.Mut() += 1
-    io.Yield() else {}
-    g.Unlock()
     done.Store(1)
 }
 
@@ -357,10 +369,12 @@ test "Conc-RwLock readers with no writer and no scope cancelled stay off RwReadS
     l := RwLock[i64].New(5)
     Assert(core.CancelClear(sys.io))
     r1 := l.LockRead(sys.io).Must()
-    r2 := l.LockRead(sys.io).Must()
-    Assert(l.rs.Load() == 2 && *r1.Ref() == 5 && *r2.Ref() == 5)
-    r1.Unlock()
-    r2.Unlock()
+    {
+        r2 := l.LockRead(sys.io).Must()
+        defer r2.Unlock()
+        Assert(l.rs.Load() == 2 && *r1.Ref() == 5 && *r2.Ref() == 5)
+        r1.Unlock()
+    }
     r3 := l.LockRead(sys.io).Must()
     r3.Unlock()
     Assert(l.rs.Load() == 0)

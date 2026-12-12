@@ -88,12 +88,14 @@ MemQueue.Pop(&self, io: Io, out: mut []u8): Error!int {
 }
 
 MemQueue.Close(&self, io: Io) {
-    var g := self.mu.Lock(io.NoCancel()) else {
-        self.wake.Close()
-        return
+    {
+        var g := self.mu.Lock(io.NoCancel()) else {
+            self.wake.Close()
+            return
+        }
+        defer g.Unlock()
+        g.Mut().closed = true
     }
-    g.Mut().closed = true
-    g.Unlock()
     self.wake.Close()
 }
 

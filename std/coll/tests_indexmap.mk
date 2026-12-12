@@ -134,33 +134,34 @@ test "churn packs in place: a sliding window allocates nothing after warm-up" (s
     unsafe "c outlives the heap made over it, freed below" {
         h := core.MakeHeap(raw.PtrCast[CoFail, u8](raw.Of(&c)), raw.Of(&CoFailTable))
         a := h.Alloc()
-        var m := HeapIndexMap[int, int].New(a)
-        onerr m.Free(a)
-        w := ImW
-        for k in 0..w {
-            try m.Set(a, k, 10 * k)
-        }
-        var reqs := 0
-        var live := 0
-        for k in w..100000 {
-            // The oldest entry is the first the iterator yields.
-            first := *m.Iter().Next().Must().key
-            Assert(first == k - w && m.Remove(&first).Must() == 10 * first)
-            try m.Set(a, k, 10 * k)
-            if k == 2 * w {
-                reqs = CoReqs(&c)
-                live = CoLive(&c)
+        {
+            var m := HeapIndexMap[int, int].New(a)
+            defer m.Free(a)
+            w := ImW
+            for k in 0..w {
+                try m.Set(a, k, 10 * k)
             }
-            if k > 2 * w {
-                Assert(CoReqs(&c) == reqs && CoLive(&c) == live)
+            var reqs := 0
+            var live := 0
+            for k in w..100000 {
+                // The oldest entry is the first the iterator yields.
+                first := *m.Iter().Next().Must().key
+                Assert(first == k - w && m.Remove(&first).Must() == 10 * first)
+                try m.Set(a, k, 10 * k)
+                if k == 2 * w {
+                    reqs = CoReqs(&c)
+                    live = CoLive(&c)
+                }
+                if k > 2 * w {
+                    Assert(CoReqs(&c) == reqs && CoLive(&c) == live)
+                }
             }
+            var want: [ImW]int = [0; ImW]
+            for i in 0..w {
+                want[i] = 100000 - w + i
+            }
+            Assert(m.Len() == w && ImOrder(m.Iter(), &want))
         }
-        var want: [ImW]int = [0; ImW]
-        for i in 0..w {
-            want[i] = 100000 - w + i
-        }
-        Assert(m.Len() == w && ImOrder(m.Iter(), &want))
-        m.Free(a)
         Assert(CoLive(&c) == 0)
     }
 }
@@ -492,17 +493,19 @@ test "HeapIndexMap.FreeEach hands every entry over in insertion order" (sys: &Sy
 
 test "HeapIndexMap.FreeEmpty frees a map emptied of linear values" (sys: &System) {
     a := sys.heap.Alloc()
-    var m := HeapIndexMap[int, CrTok].New(a)
-    for i in 0..10 {
-        t := CrTok(n: i)
-        m.Set(a, i, t) else {
-            _ = CrClose(t)
+    {
+        var m := HeapIndexMap[int, CrTok].New(a)
+        defer m.FreeEmpty(a)
+        for i in 0..10 {
+            t := CrTok(n: i)
+            m.Set(a, i, t) else {
+                _ = CrClose(t)
+            }
+        }
+        for i in 0..10 {
+            _ = CrClose(m.Remove(&i).Must())
         }
     }
-    for i in 0..10 {
-        _ = CrClose(m.Remove(&i).Must())
-    }
-    m.FreeEmpty(a)
     HeapIndexMap[int, CrTok].New(a).FreeEmpty(a)
 }
 

@@ -209,10 +209,12 @@ MuxSlot.ReleaseRef(&self, a: &Alloc, clear_driven: bool): ?Box[h2.Conn] from a {
                 continue
             }
             p := self.conn.Swap(raw.Null[Box[h2.Conn]]())
-            var mg := self.meta.Lock(nc).Must()
-            mg.Mut().key = Origin(b: [0; 280], n: -1)
-            mg.Mut().draining = false
-            mg.Unlock()
+            {
+                var mg := self.meta.Lock(nc).Must()
+                defer mg.Unlock()
+                mg.Mut().key = Origin(b: [0; 280], n: -1)
+                mg.Mut().draining = false
+            }
             self.word.Store(MuxPack(MuxFree, false, 0, (gen_ + 1) & MuxGenMask))
             if !raw.IsNull(p) {
                 return some(TakeMuxBox(a, p))
@@ -261,10 +263,12 @@ MuxSlot.TryStartDial(&self, key: Origin, now: time.Instant): ?u64 {
 MuxSlot.FinishDial(&self, a: &Alloc, gen_: u64, box: Box[h2.Conn], now: time.Instant): OutOfMemory!void {
     nc := core.IoMasked(rt.NativeIo())
     p := try AllocMuxBox(a, box)
-    var mg := self.meta.Lock(nc).Must()
-    mg.Mut().last_active = some(now)
-    mg.Mut().draining = false
-    mg.Unlock()
+    {
+        var mg := self.meta.Lock(nc).Must()
+        defer mg.Unlock()
+        mg.Mut().last_active = some(now)
+        mg.Mut().draining = false
+    }
     _ = self.conn.Swap(p)
     self.word.Store(MuxPack(MuxLive, false, 1, gen_))
     self.dial_wake.NotifyAll()
@@ -274,10 +278,12 @@ MuxSlot.FinishDial(&self, a: &Alloc, gen_: u64, box: Box[h2.Conn], now: time.Ins
 // MuxSlot.AbortDial returns a Dialing slot to Free with bumped generation and wakes waiters.
 MuxSlot.AbortDial(&self, gen_: u64) {
     nc := core.IoMasked(rt.NativeIo())
-    var mg := self.meta.Lock(nc).Must()
-    mg.Mut().key = Origin(b: [0; 280], n: -1)
-    mg.Mut().draining = false
-    mg.Unlock()
+    {
+        var mg := self.meta.Lock(nc).Must()
+        defer mg.Unlock()
+        mg.Mut().key = Origin(b: [0; 280], n: -1)
+        mg.Mut().draining = false
+    }
     self.word.Store(MuxPack(MuxFree, false, 0, (gen_ + 1) & MuxGenMask))
     self.dial_wake.NotifyAll()
     self.dial_wake.NotifyOne()
@@ -303,9 +309,12 @@ MuxLiveFor(t: &Pair[Pair[Pair[Pair[MuxSlot]]]], nc: Io, key: &Origin, tried_mask
         if (tried_mask & bit) != 0 || MuxStateOf(sl.word.Load()) != MuxLive {
             continue
         }
-        mg := sl.meta.Lock(nc).Must()
-        mine := OriginEq(&mg.Ref().key, key) && !mg.Ref().draining
-        mg.Unlock()
+        mine: bool
+        {
+            mg := sl.meta.Lock(nc).Must()
+            defer mg.Unlock()
+            mine = OriginEq(&mg.Ref().key, key) && !mg.Ref().draining
+        }
         if mine {
             return true
         }

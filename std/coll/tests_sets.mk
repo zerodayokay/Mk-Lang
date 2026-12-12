@@ -291,10 +291,12 @@ test "sets: HeapSet frees what its members own" (sys: &System) {
         h := core.MakeHeap(raw.PtrCast[CoFail, u8](raw.Of(&c)), raw.Of(&CoFailTable))
         ha := h.Alloc()
         // Free: every member's Free, then the arrays.
-        var s := HeapSet[StOwn].New(ha)
-        StFill(mut s, ha, 100)
-        Assert(s.Len() == 100)
-        s.Free(ha)
+        {
+            var s := HeapSet[StOwn].New(ha)
+            defer s.Free(ha)
+            StFill(mut s, ha, 100)
+            Assert(s.Len() == 100)
+        }
         Assert(CoLive(&c) == 0)
         // Take hands a member back with what it owns (Remove of a linear
         // member is E0701), and FreeEach ends the rest.
@@ -316,14 +318,16 @@ test "sets: HeapSet frees what its members own" (sys: &System) {
         })
         Assert(met == 25 && CoLive(&c) == 0)
         // FreeEmpty after every member is taken.
-        var e := HeapSet[StOwn].New(ha)
-        StFill(mut e, ha, 10)
-        for k in 0..10 {
-            probe := StOwn(p: raw.Null[u8](), n: k)
-            e.Take(&probe).Must().Free(ha)
-            StOwn(p: _, n: _) := probe
+        {
+            var e := HeapSet[StOwn].New(ha)
+            defer e.FreeEmpty(ha)
+            StFill(mut e, ha, 10)
+            for k in 0..10 {
+                probe := StOwn(p: raw.Null[u8](), n: k)
+                e.Take(&probe).Must().Free(ha)
+                StOwn(p: _, n: _) := probe
+            }
         }
-        e.FreeEmpty(ha)
         Assert(CoLive(&c) == 0)
     }
 }

@@ -125,10 +125,12 @@ test "Close, cancelled Opens and a Surface past Close give every byte back under
     base := rt.LiveAllocations()
 
     for i in 0..16 {
-        w := try Open(sys.io, HrOptions("mk-hr-close"))
-        w.SetTitle("mk-hr-close-2") else {}
-        w.SetSize(80 + i, 60) else {}
-        w.Close()
+        {
+            w := try Open(sys.io, HrOptions("mk-hr-close"))
+            defer w.Close()
+            w.SetTitle("mk-hr-close-2") else {}
+            w.SetSize(80 + i, 60) else {}
+        }
         Assert(HrOpenCanceled(sys.io, 0))
         Assert(HrOpenCanceled(sys.io, Cast[i64](i) * 150))
     }

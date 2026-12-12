@@ -16,8 +16,8 @@ import std.time
 WriteAllTask(io: Io, c: &net.Conn, data: []u8, err_out: &Mutex[bool]) {
     c.WriteAll(io, data) else {
         var g := err_out.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
         *g.Mut() = true
-        g.Unlock()
         return
     }
 }
@@ -45,9 +45,11 @@ test "Pipe ConnPair bounded write waits until reader consumes" (sys: &System) {
             total += n
         }
     }
-    var g := write_err.Lock(sys.io).Must()
-    Assert(!*g.Ref())
-    g.Unlock()
+    {
+        var g := write_err.Lock(sys.io).Must()
+        defer g.Unlock()
+        Assert(!*g.Ref())
+    }
     for i in 0..20 {
         Assert(got[i] == Trunc[u8](i + 1))
     }
@@ -57,8 +59,8 @@ ParkReadPipe(io: Io, c: &net.Conn, res: &Mutex[int]) {
     var buf: [16]u8 = [0; 16]
     n := c.Read(io, mut buf) else {
         var g := res.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
         *g.Mut() = -1
-        g.Unlock()
         return
     }
     var g := res.Lock(io.NoCancel()).Must()

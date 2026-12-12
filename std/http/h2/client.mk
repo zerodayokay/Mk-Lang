@@ -301,33 +301,35 @@ export Conn.Release(&self, s: StreamRef) {
     core_ := self.Core()
     now := time.Now(nc)
     var wake := false
-    var sg := core_.st.Lock(nc).Must()
-    st := mut *sg.Mut()
-    if s.index >= 0 && s.index < st.streams.slots.Len() {
-        (matched, sid, was_open, release, dropped_bytes) := ReleaseClientSlot(st, s.index, s.gen_)
-        if matched {
-            if dropped_bytes > 0 {
-                if st.retained_head_bytes >= dropped_bytes {
-                    st.retained_head_bytes -= dropped_bytes
-                } else {
-                    st.retained_head_bytes = 0
+    {
+        var sg := core_.st.Lock(nc).Must()
+        defer sg.Unlock()
+        st := mut *sg.Mut()
+        if s.index >= 0 && s.index < st.streams.slots.Len() {
+            (matched, sid, was_open, release, dropped_bytes) := ReleaseClientSlot(st, s.index, s.gen_)
+            if matched {
+                if dropped_bytes > 0 {
+                    if st.retained_head_bytes >= dropped_bytes {
+                        st.retained_head_bytes -= dropped_bytes
+                    } else {
+                        st.retained_head_bytes = 0
+                    }
                 }
-            }
-            if was_open {
-                st.reset_set.Add(sid)
-                EnqueueOwedStream(st, s.index)
-                wake = true
-            }
-            if !was_open && release {
-                st.streams.ReleaseSlot(s.index, h_alloc)
-            }
-            if st.streams.active == 0 && st.drive_idle_since.IsNone() {
-                st.drive_idle_since = some(now)
-                self.Party(PartyDrive).NotifyOne()
+                if was_open {
+                    st.reset_set.Add(sid)
+                    EnqueueOwedStream(st, s.index)
+                    wake = true
+                }
+                if !was_open && release {
+                    st.streams.ReleaseSlot(s.index, h_alloc)
+                }
+                if st.streams.active == 0 && st.drive_idle_since.IsNone() {
+                    st.drive_idle_since = some(now)
+                    self.Party(PartyDrive).NotifyOne()
+                }
             }
         }
     }
-    sg.Unlock()
     if wake {
         self.WakeControlWriter()
     }
@@ -366,8 +368,11 @@ State.ClientDraining(&self): bool {
 /// Never fails. O(1); allocates nothing.
 export Conn.Draining(&self): bool {
     nc := core.IoMasked(rt.NativeIo())
-    g := self.Core().st.Lock(nc).Must()
-    d := g.Ref().ClientDraining()
-    g.Unlock()
+    d: bool
+    {
+        g := self.Core().st.Lock(nc).Must()
+        defer g.Unlock()
+        d = g.Ref().ClientDraining()
+    }
     return d
 }

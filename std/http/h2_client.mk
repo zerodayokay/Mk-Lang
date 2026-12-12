@@ -124,26 +124,32 @@ H2StreamConn(hs: &H2Stream): ?&h2.Conn {
 }
 
 H2StreamOver(m: &Mutex[H2Stream], io: Io, limit: i64): bool {
-    g := m.Lock(io.NoCancel()) else {
-        Panic("http.Exchange: a NoCancel lock was cancelled")
-    }
-    hs := g.Ref()
-    var over := false
-    if !hs.coded {
-        if cl := hs.content_length {
-            over = cl > limit
+    var over: bool
+    {
+        g := m.Lock(io.NoCancel()) else {
+            Panic("http.Exchange: a NoCancel lock was cancelled")
+        }
+        defer g.Unlock()
+        hs := g.Ref()
+        over = false
+        if !hs.coded {
+            if cl := hs.content_length {
+                over = cl > limit
+            }
         }
     }
-    g.Unlock()
     return over
 }
 
 H2StreamFailed(m: &Mutex[H2Stream], io: Io): bool {
-    g := m.Lock(io.NoCancel()) else {
-        Panic("http.Exchange: a NoCancel lock was cancelled")
+    f: bool
+    {
+        g := m.Lock(io.NoCancel()) else {
+            Panic("http.Exchange: a NoCancel lock was cancelled")
+        }
+        defer g.Unlock()
+        f = g.Ref().failed
     }
-    f := g.Ref().failed
-    g.Unlock()
     return f
 }
 
@@ -193,11 +199,14 @@ H2StreamRead(m: &Mutex[H2Stream], io: Io, dst: mut []u8): ReadError!int {
 const H2Reads = core.ReadPort[Mutex[H2Stream]].New(H2StreamRead)
 
 SettleH2(m: &Mutex[H2Stream], io: Io): ReadError!void {
-    g := m.Lock(io.NoCancel()) else {
-        Panic("http.Exchange: a NoCancel lock was cancelled")
+    done: bool
+    {
+        g := m.Lock(io.NoCancel()) else {
+            Panic("http.Exchange: a NoCancel lock was cancelled")
+        }
+        defer g.Unlock()
+        done = g.Ref().eof || g.Ref().failed
     }
-    done := g.Ref().eof || g.Ref().failed
-    g.Unlock()
     if done {
         return
     }
@@ -623,10 +632,12 @@ Client.FinishH2Exchange(&self, a: &Arena, io: Io, hm: &Mutex[H2Stream] into a, c
     empty_len := if n := cl { n == 0 } else { false }
     no_body := method == "HEAD" || status == 204 || status == 304 || empty_len
     dec := if no_body { none } else { Decoder(self.limits.decoders, raw_list) }
-    var hmg := hm.Lock(io.NoCancel()).Must()
-    hmg.Mut().coded = dec.IsSome()
-    hmg.Mut().content_length = cl
-    hmg.Unlock()
+    {
+        var hmg := hm.Lock(io.NoCancel()).Must()
+        defer hmg.Unlock()
+        hmg.Mut().coded = dec.IsSome()
+        hmg.Mut().content_length = cl
+    }
 
     final_hs := if dec.IsSome() { try WithoutFraming(a, raw_list) } else { raw_list }
     rd := try H2BodyReader(a, io, hm, dec)
@@ -799,15 +810,17 @@ Client.SendH2(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
             }
             fail oe
         }
-        var hmg := hm.Lock(io.NoCancel()).Must()
-        if slot_idx >= 0 {
-            hmg.Mut().slot.Store(raw.Of(MuxSlotAt(&self.mux, slot_idx)))
-            hmg.Mut().slot_gen = slot_gen
-        } else {
-            hmg.Mut().direct.Store(direct_ptr)
+        {
+            var hmg := hm.Lock(io.NoCancel()).Must()
+            defer hmg.Unlock()
+            if slot_idx >= 0 {
+                hmg.Mut().slot.Store(raw.Of(MuxSlotAt(&self.mux, slot_idx)))
+                hmg.Mut().slot_gen = slot_gen
+            } else {
+                hmg.Mut().direct.Store(direct_ptr)
+            }
+            hmg.Mut().sref = some(sref)
         }
-        hmg.Mut().sref = some(sref)
-        hmg.Unlock()
 
         ex := self.FinishH2Exchange(a, io, hm, conn, sref, method, body, st, key) else e {
             // A failed or draining connection leaves the pool before the

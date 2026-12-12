@@ -234,43 +234,44 @@ test "permessage-deflate reassembles fragmented compressed messages with interle
     var opts := DefaultOptions
     opts.permessage_deflate = true
     t := http.Taken(conn: s, rest: "".AsBytes())
-    sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
-        t.Abandon()
-        fail e
+    {
+        sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
+            t.Abandon()
+            fail e
+        }
+        defer sv.Abandon()
+        _ = try DrainHead(sys.arena, &c, io)
+
+        // Compress a text message, then split into 3 fragments (RSV1 ONLY on fragment 1)
+        // with an uncompressed Ping interleaved between fragment 1 and fragment 2.
+        plain := "fragmented RFC 7692 permessage-deflate payload across three WebSocket frames!"
+        comp := try DeflateMessage(sys.arena, io, plain.AsBytes())
+        Assert(comp.Len() >= 6)
+        p1 := comp.Len() / 3
+        p2 := (comp.Len() * 2) / 3
+        key: [4]u8 = [0x11, 0x22, 0x33, 0x44]
+        // Fragment 1: FIN=0, RSV1=1, OpText
+        try WriteRawFrame(&c, io, BitRsv1 | OpText, comp[0..p1], true, key)
+        // Interleaved Ping: FIN=1, RSV1=0, OpPing
+        try WriteRawFrame(&c, io, BitFin | OpPing, "hi".AsBytes(), true, key)
+        // Fragment 2: FIN=0, RSV1=0, OpContinue
+        try WriteRawFrame(&c, io, OpContinue, comp[p1..p2], true, key)
+        // Fragment 3: FIN=1, RSV1=0, OpContinue
+        try WriteRawFrame(&c, io, BitFin | OpContinue, comp[p2..], true, key)
+
+        m := try sv.Recv(sys.arena, io)
+        Assert(m.kind == Kind.Text && SameBytes(m.data, plain.AsBytes()))
+
+        // Verify server answered the interleaved Ping with a Pong ("hi").
+        var pong: [16]u8 = [0; 16]
+        var pn := 0
+        for pn < 4 {
+            k := try c.Read(io, mut pong[pn..])
+            Assert(k > 0)
+            pn += k
+        }
+        Assert(pong[0] == (BitFin | OpPong) && pong[1] == 2 && pong[2] == 0x68 && pong[3] == 0x69)
     }
-    onerr sv.Abandon()
-    _ = try DrainHead(sys.arena, &c, io)
-
-    // Compress a text message, then split into 3 fragments (RSV1 ONLY on fragment 1)
-    // with an uncompressed Ping interleaved between fragment 1 and fragment 2.
-    plain := "fragmented RFC 7692 permessage-deflate payload across three WebSocket frames!"
-    comp := try DeflateMessage(sys.arena, io, plain.AsBytes())
-    Assert(comp.Len() >= 6)
-    p1 := comp.Len() / 3
-    p2 := (comp.Len() * 2) / 3
-    key: [4]u8 = [0x11, 0x22, 0x33, 0x44]
-    // Fragment 1: FIN=0, RSV1=1, OpText
-    try WriteRawFrame(&c, io, BitRsv1 | OpText, comp[0..p1], true, key)
-    // Interleaved Ping: FIN=1, RSV1=0, OpPing
-    try WriteRawFrame(&c, io, BitFin | OpPing, "hi".AsBytes(), true, key)
-    // Fragment 2: FIN=0, RSV1=0, OpContinue
-    try WriteRawFrame(&c, io, OpContinue, comp[p1..p2], true, key)
-    // Fragment 3: FIN=1, RSV1=0, OpContinue
-    try WriteRawFrame(&c, io, BitFin | OpContinue, comp[p2..], true, key)
-
-    m := try sv.Recv(sys.arena, io)
-    Assert(m.kind == Kind.Text && SameBytes(m.data, plain.AsBytes()))
-
-    // Verify server answered the interleaved Ping with a Pong ("hi").
-    var pong: [16]u8 = [0; 16]
-    var pn := 0
-    for pn < 4 {
-        k := try c.Read(io, mut pong[pn..])
-        Assert(k > 0)
-        pn += k
-    }
-    Assert(pong[0] == (BitFin | OpPong) && pong[1] == 2 && pong[2] == 0x68 && pong[3] == 0x69)
-    sv.Abandon()
     c.Abandon()
 }
 
@@ -323,16 +324,17 @@ CheckBadSingleFrame(sys: &System, seed: u64, ext: str, srv_deflate: bool, b0: u8
     var opts := DefaultOptions
     opts.permessage_deflate = srv_deflate
     t := http.Taken(conn: s, rest: "".AsBytes())
-    sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
-        t.Abandon()
-        fail e
+    {
+        sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
+            t.Abandon()
+            fail e
+        }
+        defer sv.Abandon()
+        _ = try DrainHead(sys.arena, &c, io)
+        try WriteRawFrame(&c, io, b0, payload, true, key)
+        Assert(RecvCode(&sv, sys.arena, io) == int(CloseProtocol))
+        Assert(ReadCloseCode(&c, io) == CloseProtocol)
     }
-    onerr sv.Abandon()
-    _ = try DrainHead(sys.arena, &c, io)
-    try WriteRawFrame(&c, io, b0, payload, true, key)
-    Assert(RecvCode(&sv, sys.arena, io) == int(CloseProtocol))
-    Assert(ReadCloseCode(&c, io) == CloseProtocol)
-    sv.Abandon()
     c.Abandon()
 }
 
@@ -349,18 +351,19 @@ CheckRsv1Continuation(sys: &System, seed: u64): Error!void {
     var opts := DefaultOptions
     opts.permessage_deflate = true
     t := http.Taken(conn: s, rest: "".AsBytes())
-    sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
-        t.Abandon()
-        fail e
+    {
+        sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
+            t.Abandon()
+            fail e
+        }
+        defer sv.Abandon()
+        _ = try DrainHead(sys.arena, &c, io)
+        comp := try DeflateMessage(sys.arena, io, "hello world".AsBytes())
+        try WriteRawFrame(&c, io, BitRsv1 | OpText, comp[0..2], true, key)
+        try WriteRawFrame(&c, io, BitFin | BitRsv1 | OpContinue, comp[2..], true, key)
+        Assert(RecvCode(&sv, sys.arena, io) == int(CloseProtocol))
+        Assert(ReadCloseCode(&c, io) == CloseProtocol)
     }
-    onerr sv.Abandon()
-    _ = try DrainHead(sys.arena, &c, io)
-    comp := try DeflateMessage(sys.arena, io, "hello world".AsBytes())
-    try WriteRawFrame(&c, io, BitRsv1 | OpText, comp[0..2], true, key)
-    try WriteRawFrame(&c, io, BitFin | BitRsv1 | OpContinue, comp[2..], true, key)
-    Assert(RecvCode(&sv, sys.arena, io) == int(CloseProtocol))
-    Assert(ReadCloseCode(&c, io) == CloseProtocol)
-    sv.Abandon()
     c.Abandon()
 }
 
@@ -439,15 +442,16 @@ test "permessage-deflate echoes server_max_window_bits=15 when accepted and decl
     (c: c1, s: s1) := try Loop(io1)
     onerr c1.Abandon()
     t1 := http.Taken(conn: s1, rest: "".AsBytes())
-    sv1 := AcceptWith(sys.heap, io1, &req1, t1, DefaultOptions.protocols, opts, AllowAll) else e {
-        t1.Abandon()
-        fail e
+    {
+        sv1 := AcceptWith(sys.heap, io1, &req1, t1, DefaultOptions.protocols, opts, AllowAll) else e {
+            t1.Abandon()
+            fail e
+        }
+        defer sv1.Abandon()
+        head1_str := try DrainHead(sys.arena, &c1, io1)
+        Assert(head1_str.Has("permessage-deflate"))
+        Assert(head1_str.Has("server_max_window_bits=15"))
     }
-    onerr sv1.Abandon()
-    head1_str := try DrainHead(sys.arena, &c1, io1)
-    Assert(head1_str.Has("permessage-deflate"))
-    Assert(head1_str.Has("server_max_window_bits=15"))
-    sv1.Abandon()
     c1.Abandon()
 
     // 2) Client offers server_max_window_bits=12: server declines extension cleanly.
@@ -459,14 +463,15 @@ test "permessage-deflate echoes server_max_window_bits=15 when accepted and decl
     (c: c2, s: s2) := try Loop(io2)
     onerr c2.Abandon()
     t2 := http.Taken(conn: s2, rest: "".AsBytes())
-    sv2 := AcceptWith(sys.heap, io2, &req2, t2, DefaultOptions.protocols, opts, AllowAll) else e {
-        t2.Abandon()
-        fail e
+    {
+        sv2 := AcceptWith(sys.heap, io2, &req2, t2, DefaultOptions.protocols, opts, AllowAll) else e {
+            t2.Abandon()
+            fail e
+        }
+        defer sv2.Abandon()
+        head2_str := try DrainHead(sys.arena, &c2, io2)
+        Assert(!head2_str.Has("Sec-WebSocket-Extensions"))
     }
-    onerr sv2.Abandon()
-    head2_str := try DrainHead(sys.arena, &c2, io2)
-    Assert(!head2_str.Has("Sec-WebSocket-Extensions"))
-    sv2.Abandon()
     c2.Abandon()
 }
 
@@ -483,20 +488,21 @@ test "permessage-deflate decodes RFC 7692 7.2.3.4 BFINAL=1 vector and rejects tr
     (c, s) := try Loop(io)
     onerr c.Abandon()
     t := http.Taken(conn: s, rest: "".AsBytes())
-    sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
-        t.Abandon()
-        fail e
-    }
-    onerr sv.Abandon()
-    _ = try DrainHead(sys.arena, &c, io)
+    {
+        sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
+            t.Abandon()
+            fail e
+        }
+        defer sv.Abandon()
+        _ = try DrainHead(sys.arena, &c, io)
 
-    bfinal_hello: [8]u8 = [0xF3, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x00]
-    key: [4]u8 = [0x11, 0x22, 0x33, 0x44]
-    try WriteRawFrame(&c, io, BitFin | BitRsv1 | OpText, &bfinal_hello, true, key)
-    msg := try sv.Recv(sys.arena, io)
-    Assert(msg.kind == Kind.Text)
-    Assert(try str.From(msg.data) == "Hello")
-    sv.Abandon()
+        bfinal_hello: [8]u8 = [0xF3, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x00]
+        key: [4]u8 = [0x11, 0x22, 0x33, 0x44]
+        try WriteRawFrame(&c, io, BitFin | BitRsv1 | OpText, &bfinal_hello, true, key)
+        msg := try sv.Recv(sys.arena, io)
+        Assert(msg.kind == Kind.Text)
+        Assert(try str.From(msg.data) == "Hello")
+    }
     c.Abandon()
 
     // 2) Trailing non-zero garbage after BFINAL=1 -> Protocol(1002).
@@ -526,14 +532,15 @@ test "Sec-WebSocket-Extensions escaped quotes and unclosed quotes cannot spoof p
         (c, s) := try Loop(io)
         onerr c.Abandon()
         t := http.Taken(conn: s, rest: "".AsBytes())
-        sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
-            t.Abandon()
-            fail e
+        {
+            sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
+                t.Abandon()
+                fail e
+            }
+            defer sv.Abandon()
+            head_str := try DrainHead(sys.arena, &c, io)
+            Assert(!head_str.Has("Sec-WebSocket-Extensions"))
         }
-        onerr sv.Abandon()
-        head_str := try DrainHead(sys.arena, &c, io)
-        Assert(!head_str.Has("Sec-WebSocket-Extensions"))
-        sv.Abandon()
         c.Abandon()
     }
 }

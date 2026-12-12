@@ -116,10 +116,12 @@ WakeSignal(n: &sync.Notify) {
 
 PipeEndMarkClosed(sh: &ConnShared, side: int) {
     peer := 1 - side
-    var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
-    st := mut *g.Mut()
-    st.closed[side] = true
-    g.Unlock()
+    {
+        var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
+        defer g.Unlock()
+        st := mut *g.Mut()
+        st.closed[side] = true
+    }
     WakeSignal(&sh.rd_wake[side])
     WakeSignal(&sh.wr_wake[side])
     WakeSignal(&sh.rd_wake[peer])
@@ -174,12 +176,15 @@ impl net.Transport for PipeEnd {
         peer := 1 - me
         nc := io.NoCancel()
         if data.Len() == 0 {
-            var g := sh.st.Lock(nc).Must()
-            st := &*g.Ref()
-            p_closed := st.closed[peer]
-            ring := if me == 0 { &st.a_to_b } else { &st.b_to_a }
-            reset := ring.wshut || ring.rshut || p_closed
-            g.Unlock()
+            reset: bool
+            {
+                var g := sh.st.Lock(nc).Must()
+                defer g.Unlock()
+                st := &*g.Ref()
+                p_closed := st.closed[peer]
+                ring := if me == 0 { &st.a_to_b } else { &st.b_to_a }
+                reset = ring.wshut || ring.rshut || p_closed
+            }
             if reset {
                 fail net.Reset
             }
@@ -223,38 +228,40 @@ impl net.Transport for PipeEnd {
         peer := 1 - me
         var wake_rd := false
         var wake_wr := false
-        var g := sh.st.Lock(io.NoCancel()).Must()
-        st := mut *g.Mut()
-        match how {
-            net.Shutdown.Read {
-                if me == 0 {
-                    st.b_to_a.rshut = true
-                } else {
-                    st.a_to_b.rshut = true
+        {
+            var g := sh.st.Lock(io.NoCancel()).Must()
+            defer g.Unlock()
+            st := mut *g.Mut()
+            match how {
+                net.Shutdown.Read {
+                    if me == 0 {
+                        st.b_to_a.rshut = true
+                    } else {
+                        st.a_to_b.rshut = true
+                    }
+                    wake_rd = true
                 }
-                wake_rd = true
-            }
-            net.Shutdown.Write {
-                if me == 0 {
-                    st.a_to_b.wshut = true
-                } else {
-                    st.b_to_a.wshut = true
+                net.Shutdown.Write {
+                    if me == 0 {
+                        st.a_to_b.wshut = true
+                    } else {
+                        st.b_to_a.wshut = true
+                    }
+                    wake_wr = true
                 }
-                wake_wr = true
-            }
-            net.Shutdown.Both {
-                if me == 0 {
-                    st.b_to_a.rshut = true
-                    st.a_to_b.wshut = true
-                } else {
-                    st.a_to_b.rshut = true
-                    st.b_to_a.wshut = true
+                net.Shutdown.Both {
+                    if me == 0 {
+                        st.b_to_a.rshut = true
+                        st.a_to_b.wshut = true
+                    } else {
+                        st.a_to_b.rshut = true
+                        st.b_to_a.wshut = true
+                    }
+                    wake_rd = true
+                    wake_wr = true
                 }
-                wake_rd = true
-                wake_wr = true
             }
         }
-        g.Unlock()
         if wake_rd {
             WakeSignal(&sh.rd_wake[me])
             WakeSignal(&sh.wr_wake[peer])
@@ -273,10 +280,12 @@ impl net.Transport for PipeEnd {
         sh := self.shared.Ref()
         me := self.side
         peer := 1 - me
-        var g := sh.st.Lock(io.NoCancel()).Must()
-        st := mut *g.Mut()
-        st.closed[me] = true
-        g.Unlock()
+        {
+            var g := sh.st.Lock(io.NoCancel()).Must()
+            defer g.Unlock()
+            st := mut *g.Mut()
+            st.closed[me] = true
+        }
         WakeSignal(&sh.rd_wake[me])
         WakeSignal(&sh.wr_wake[me])
         WakeSignal(&sh.rd_wake[peer])

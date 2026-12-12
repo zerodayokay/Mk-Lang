@@ -264,10 +264,12 @@ test "validate pass/encoder recording misuse, WriteBuffer->MapRead, Abandon->Wai
     defer rbuf.Close(mut dev)
     payload: [4]u8 = [10, 20, 30, 40]
     try dev.WriteBuffer(&rbuf, 4, &payload)
-    m := try dev.MapRead(sys.io, &rbuf, 0, 16)
-    got := m.Bytes()
-    Assert(got[4] == 10 && got[5] == 20 && got[6] == 30 && got[7] == 40)
-    m.Unmap()
+    {
+        m := try dev.MapRead(sys.io, &rbuf, 0, 16)
+        defer m.Unmap()
+        got := m.Bytes()
+        Assert(got[4] == 10 && got[5] == 20 && got[6] == 30 && got[7] == 40)
+    }
 
     var e4 := try dev.Encoder("e4")
     e4.Abandon()

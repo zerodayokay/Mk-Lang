@@ -135,14 +135,18 @@ test "FreeEach consumes every linear element of a HeapList, in order" (sys: &Sys
 
 test "FreeEmpty frees an emptied container of linear elements" (sys: &System) {
     a := sys.heap.Alloc()
-    var xs := HeapList[TrTok].New(a)
-    xs.Push(a, TrTok(n: 1)).Must()
-    Assert(TrClose(xs.Pop().Must()) == 1)
-    xs.FreeEmpty(a)
-    var m := HeapMap[int, TrTok].New(a)
-    Assert(TrNone(m.Replace(a, 1, TrTok(n: 2)).Must()))
-    Assert(TrClose(m.Remove(&1).Must()) == 2)
-    m.FreeEmpty(a)
+    {
+        var xs := HeapList[TrTok].New(a)
+        defer xs.FreeEmpty(a)
+        xs.Push(a, TrTok(n: 1)).Must()
+        Assert(TrClose(xs.Pop().Must()) == 1)
+    }
+    {
+        var m := HeapMap[int, TrTok].New(a)
+        defer m.FreeEmpty(a)
+        Assert(TrNone(m.Replace(a, 1, TrTok(n: 2)).Must()))
+        Assert(TrClose(m.Remove(&1).Must()) == 2)
+    }
     var t := TextMap[TrTok].New(a)
     Assert(TrNone(t.Replace(a, "k", TrTok(n: 3)).Must()))
     Assert(TrClose(t.Remove(a, "k").Must()) == 3)

@@ -593,9 +593,11 @@ Idle1000Worker(io: Io, addr: str, ready: &Mutex[int], failed: &raw.Atomic[int], 
         }
         got += n
     }
-    var g := ready.Lock(nc).Must()
-    *g.Mut() += 1
-    g.Unlock()
+    {
+        var g := ready.Lock(nc).Must()
+        defer g.Unlock()
+        *g.Mut() += 1
+    }
     _ = hold.Recv(io) else {}
 }
 

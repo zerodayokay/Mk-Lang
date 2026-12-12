@@ -172,12 +172,14 @@ test "dx portable zeroing: NewBuffer and NewTexture color + depth start zeroed" 
     enc.CopyBuffer(&b_src, 0, &b_rb, 0, 256)
     try enc.Submit()
 
-    mr := try dev.MapRead(sys.io, &b_rb, 0, 256)
-    bs := mr.Bytes()
-    for i in 0..256 {
-        Assert(bs[i] == 0)
+    {
+        mr := try dev.MapRead(sys.io, &b_rb, 0, 256)
+        defer mr.Unmap()
+        bs := mr.Bytes()
+        for i in 0..256 {
+            Assert(bs[i] == 0)
+        }
     }
-    mr.Unmap()
 
     var td := DefaultTextureDesc
     td.width = 8
@@ -771,13 +773,15 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
     wu.map_write = true
     b_up := try dev.NewBuffer(256, wu, "b_up")
     defer b_up.Close(mut dev)
-    var mw := try dev.MapWrite(sys.io, &b_up, 0, 16)
-    mw_b := mw.Bytes()
-    WriteLeF32(mw_b, 0, 1.5)
-    WriteLeF32(mw_b, 1, 2.5)
-    WriteLeF32(mw_b, 2, 3.5)
-    WriteLeF32(mw_b, 3, 4.5)
-    mw.Unmap()
+    {
+        var mw := try dev.MapWrite(sys.io, &b_up, 0, 16)
+        defer mw.Unmap()
+        mw_b := mw.Bytes()
+        WriteLeF32(mw_b, 0, 1.5)
+        WriteLeF32(mw_b, 1, 2.5)
+        WriteLeF32(mw_b, 2, 3.5)
+        WriteLeF32(mw_b, 3, 4.5)
+    }
 
     var su := NoBufferUsage
     su.storage = true
@@ -833,14 +837,16 @@ test "dx portable compute: double, prefix_sum->post_invert UAV->SRV, ClearBuffer
     enc.CopyBuffer(&b_b, 0, &b_rb, 16, 16)
     try enc.Submit()
 
-    mr := try dev.MapRead(sys.io, &b_rb, 0, 32)
-    rb := mr.Bytes()
-    Assert(ReadLeF32(rb, 0) == 3.0 && ReadLeF32(rb, 1) == 5.0 && ReadLeF32(rb, 2) == 7.0 && ReadLeF32(rb, 3) == 9.0)
-    Assert(ReadLeU32(rb, 4) == (1 ^ 0x00FFFFFF))
-    Assert(ReadLeU32(rb, 5) == (3 ^ 0x00FFFFFF))
-    Assert(ReadLeU32(rb, 6) == (6 ^ 0x00FFFFFF))
-    Assert(ReadLeU32(rb, 7) == (10 ^ 0x00FFFFFF))
-    mr.Unmap()
+    {
+        mr := try dev.MapRead(sys.io, &b_rb, 0, 32)
+        defer mr.Unmap()
+        rb := mr.Bytes()
+        Assert(ReadLeF32(rb, 0) == 3.0 && ReadLeF32(rb, 1) == 5.0 && ReadLeF32(rb, 2) == 7.0 && ReadLeF32(rb, 3) == 9.0)
+        Assert(ReadLeU32(rb, 4) == (1 ^ 0x00FFFFFF))
+        Assert(ReadLeU32(rb, 5) == (3 ^ 0x00FFFFFF))
+        Assert(ReadLeU32(rb, 6) == (6 ^ 0x00FFFFFF))
+        Assert(ReadLeU32(rb, 7) == (10 ^ 0x00FFFFFF))
+    }
 
     // ClearBuffer + deferred close immediately after Submit before WaitIdle.
     tmp_b := try dev.NewBuffer(256, su, "tmp_def")

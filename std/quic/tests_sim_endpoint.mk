@@ -673,10 +673,12 @@ test "SIM-Endpoint idle timeout expires silently and accept_queue expires stale 
     _ = SealLongTest(mut k2, Space.Initial, &od2, &sc1, 0, b"\x06\x00\x04test", mut d2, time.Now(io), time.Millis(10)).Must()
     DispatchWithEp(&ep.core, io, &d2, TestV4(127, 0, 0, 1, 42002))
 
-    var g := ep.core.Ref().st.Lock(io.NoCancel()).Must()
-    // First expired entry was evicted when second arrived past tls.Config.handshake (150 ms).
-    Assert(g.Ref().accept_q.Len() <= 1)
-    g.Unlock()
+    {
+        var g := ep.core.Ref().st.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
+        // First expired entry was evicted when second arrived past tls.Config.handshake (150 ms).
+        Assert(g.Ref().accept_q.Len() <= 1)
+    }
     for {
         var g2 := ep.core.Ref().st.Lock(io.NoCancel()).Must()
         item := g2.Mut().accept_q.Pop()

@@ -242,11 +242,13 @@ Client.Claim(&self, io: Io, key: Origin, reuse: bool): Claim {
     }
     if other >= 0 {
         s := self.PoolSlotAt(other)
-        var g := s.st.Lock(io.NoCancel()) else {
-            Panic("http.Client: a NoCancel lock was cancelled")
+        {
+            var g := s.st.Lock(io.NoCancel()) else {
+                Panic("http.Client: a NoCancel lock was cancelled")
+            }
+            defer g.Unlock()
+            DropConn(Replace(mut g.Mut().conn, none))
         }
-        DropConn(Replace(mut g.Mut().conn, none))
-        g.Unlock()
         s.busy.Store(1)
         pg.Unlock()
         return Claim(slot: other, reused: false)
@@ -273,16 +275,19 @@ Client.ClaimIdle(&self, io: Io, key: Origin): int {
         if s.busy.Load() != 0 {
             continue
         }
-        g := s.st.Lock(io.NoCancel()) else {
-            Panic("http.Client: a NoCancel lock was cancelled")
+        mine: bool
+        {
+            g := s.st.Lock(io.NoCancel()) else {
+                Panic("http.Client: a NoCancel lock was cancelled")
+            }
+            defer g.Unlock()
+            st := g.Ref()
+            var fresh := false
+            if t := st.since {
+                fresh = now.Since(t).Nanos() < self.limits.idle.Nanos()
+            }
+            mine = fresh && st.conn.IsSome() && OriginEq(&st.key, &key)
         }
-        st := g.Ref()
-        var fresh := false
-        if t := st.since {
-            fresh = now.Since(t).Nanos() < self.limits.idle.Nanos()
-        }
-        mine := fresh && st.conn.IsSome() && OriginEq(&st.key, &key)
-        g.Unlock()
         if mine {
             s.busy.Store(1)
             pg.Unlock()
@@ -296,16 +301,19 @@ Client.ClaimIdle(&self, io: Io, key: Origin): int {
 // Release ends a request's hold on slot s without checking per-origin caps
 // (used on discard/abandon paths or when keep is false).
 Release(s: &Slot, io: Io, keep: bool): ?net.Conn {
-    var g := s.st.Lock(io.NoCancel()) else {
-        Panic("http.Client: a NoCancel lock was cancelled")
+    out: ?net.Conn
+    {
+        var g := s.st.Lock(io.NoCancel()) else {
+            Panic("http.Client: a NoCancel lock was cancelled")
+        }
+        defer g.Unlock()
+        st := g.Mut()
+        kept := keep && st.conn.IsSome()
+        if kept {
+            st.since = some(time.Now(io))
+        }
+        out = if kept { none } else { Replace(mut st.conn, none) }
     }
-    st := g.Mut()
-    kept := keep && st.conn.IsSome()
-    if kept {
-        st.since = some(time.Now(io))
-    }
-    out: ?net.Conn = if kept { none } else { Replace(mut st.conn, none) }
-    g.Unlock()
     s.busy.Store(0)
     return out
 }
@@ -362,16 +370,19 @@ ReleaseTo(c: &Client, s: &Slot, io: Io, keep: bool): ?net.Conn {
             }
         }
     }
-    var g1 := s.st.Lock(io.NoCancel()) else {
-        Panic("http.Client: a NoCancel lock was cancelled")
+    out: ?net.Conn
+    {
+        var g1 := s.st.Lock(io.NoCancel()) else {
+            Panic("http.Client: a NoCancel lock was cancelled")
+        }
+        defer g1.Unlock()
+        st1 := g1.Mut()
+        kept := allow_keep && st1.conn.IsSome()
+        if kept {
+            st1.since = some(now)
+        }
+        out = if kept { none } else { Replace(mut st1.conn, none) }
     }
-    st1 := g1.Mut()
-    kept := allow_keep && st1.conn.IsSome()
-    if kept {
-        st1.since = some(now)
-    }
-    out: ?net.Conn = if kept { none } else { Replace(mut st1.conn, none) }
-    g1.Unlock()
     s.busy.Store(0)
     pg.Unlock()
     return out

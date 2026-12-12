@@ -50,15 +50,17 @@ test "Custom an Alloc over a program's own table serves a HeapList and counts it
         raw.Fill(p, 0xAB, 64)
         a.FreeBytes(p, 64, 16)
         Assert(ctx.live.Load() == 0)
-        var l := HeapList[int].New(&a)
-        for i in 0..100 {
-            l.Push(&a, i) else {
-                Assert(false)
+        {
+            var l := HeapList[int].New(&a)
+            defer l.Free(&a)
+            for i in 0..100 {
+                l.Push(&a, i) else {
+                    Assert(false)
+                }
             }
+            Assert(l.Len() == 100 && l[99] == 99)
+            Assert(ctx.live.Load() >= 1)
         }
-        Assert(l.Len() == 100 && l[99] == 99)
-        Assert(ctx.live.Load() >= 1)
-        l.Free(&a)
         Assert(ctx.live.Load() == 0)
     }
 }

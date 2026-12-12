@@ -845,9 +845,11 @@ QConn.MuxAbandon(self) {
 // Abandons a server connection the endpoint created but never queued, so
 // never counted in half_open: MuxAbandon then leaves half_open alone.
 QConn.MuxAbandonUncounted(self) {
-    var g := self.eng.Lock(self.nc).Must()
-    g.Mut().ep_half_open_cleared = true
-    g.Unlock()
+    {
+        var g := self.eng.Lock(self.nc).Must()
+        defer g.Unlock()
+        g.Mut().ep_half_open_cleared = true
+    }
     self.MuxAbandon()
 }
 
@@ -903,22 +905,24 @@ QConn.Handshake(&self, h: &Heap, io: Io, c: &tls.Config, host: str, alpn: []str)
 }
 
 QConn.FinishHandshakeFailure(&self, nc: Io, party: int, err_tls: &tls.Error) {
-    var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
-    e.FreeParty(party)
-    if e.hs_net_err.IsNone() {
-        e.hs_net_err = some(MapTlsError(err_tls))
-    }
-    if e.is_server {
-        if ep := &self.ep {
-            if !e.ep_half_open_cleared {
-                ep.Ref().DecHalfOpen()
-                e.ep_half_open_cleared = true
+    {
+        var g := self.eng.Lock(nc).Must()
+        defer g.Unlock()
+        e := mut *g.Mut()
+        e.FreeParty(party)
+        if e.hs_net_err.IsNone() {
+            e.hs_net_err = some(MapTlsError(err_tls))
+        }
+        if e.is_server {
+            if ep := &self.ep {
+                if !e.ep_half_open_cleared {
+                    ep.Ref().DecHalfOpen()
+                    e.ep_half_open_cleared = true
+                }
             }
         }
+        self.WakeSatisfied(e)
     }
-    self.WakeSatisfied(e)
-    g.Unlock()
     self.FlushSend(nc) else {}
 }
 

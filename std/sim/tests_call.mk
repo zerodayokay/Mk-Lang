@@ -720,10 +720,12 @@ RunUdpCallOps(io: Io, a_port: u16, b_port: u16): int {
 
 test "SIM-Call-UdpOps ops 42 (UdpConnect) and 43 (TryRecvFrom) work under a Sim and replay via Recorder and Replayer" (sys: &System) {
     // Under Sim: UdpConnect filters and TryRecvFrom drains once queued.
-    var s := try Sim.New(sys.arena, 29)
-    sio := s.Io()
-    Assert(RunUdpCallOps(sio, 0, 0) == 66)
-    s.Free()
+    {
+        var s := try Sim.New(sys.arena, 29)
+        defer s.Free()
+        sio := s.Io()
+        Assert(RunUdpCallOps(sio, 0, 0) == 66)
+    }
 
     // Under Recorder + Replayer over native Io: identical replay.
     var rec := try Recorder.New(sys.io)

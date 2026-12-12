@@ -54,9 +54,11 @@ CwRescue(io: Io, peer: &net.Mux, s: &net.MuxStream, wait: int, rescued: &Mutex[b
     io.Sleep(time.Millis(2000)) else {
         return
     }
-    var g := rescued.Lock(io.NoCancel()).Must()
-    *g.Mut() = true
-    g.Unlock()
+    {
+        var g := rescued.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
+        *g.Mut() = true
+    }
     if wait == WaitClientHead {
         var ok: [1](name: str, value: str) = [(name: ":status", value: "200")]
         WriteRawHeaders(io.NoCancel(), peer, s, &ok, false) else {}
@@ -82,9 +84,11 @@ CwGiveUpWhileWaiting(h: &Heap, io: Io, ex: &Exchange, peer: &net.Mux, ps: &net.M
         } else {
             ex.StopReading(H3RequestCancelled)
         }
-        var g := rescued.Lock(io.NoCancel()).Must()
-        waited = *g.Ref()
-        g.Unlock()
+        {
+            var g := rescued.Lock(io.NoCancel()).Must()
+            defer g.Unlock()
+            waited = *g.Ref()
+        }
         w.Cancel()
     }
     return waited

@@ -223,12 +223,14 @@ AcceptPeer(l: &net.Listener, h: &Heap, io: Io, protocols: []str, want: str) {
         return
     }
     Assert(if p := ws.Protocol() { p == want } else { want.Len() == 0 })
-    var a := Arena.New(h) else {
-        ws.Abandon()
-        return
+    {
+        var a := Arena.New(h) else {
+            ws.Abandon()
+            return
+        }
+        defer a.Free()
+        Assert(RecvCode(&ws, &a, io) == 1000)
     }
-    Assert(RecvCode(&ws, &a, io) == 1000)
-    a.Free()
     ws.Abandon()
 }
 
@@ -360,25 +362,26 @@ test "AcceptWith applies caller Options and rejects an oversized fragmented fram
     opts.frame_bytes = 64
     opts.message_bytes = 64
     t := http.Taken(conn: s, rest: "".AsBytes())
-    sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
-        t.Abandon()
-        fail e
-    }
-    onerr sv.Abandon()
-    var buf: [256]u8 = [0; 256]
-    var n := 0
-    for HeadEnd(buf[0..n], 0).IsNone() {
-        k := try c.Read(io, mut buf[n..])
-        if k == 0 {
-            break
+    {
+        sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
+            t.Abandon()
+            fail e
         }
-        n += k
+        defer sv.Abandon()
+        var buf: [256]u8 = [0; 256]
+        var n := 0
+        for HeadEnd(buf[0..n], 0).IsNone() {
+            k := try c.Read(io, mut buf[n..])
+            if k == 0 {
+                break
+            }
+            n += k
+        }
+        // Fragmented (FIN=0) masked text frame header declaring 120 bytes (> 64),
+        // with zero payload bytes written: Recv must fail TooLarge immediately.
+        oversized_head: [6]u8 = [0x01, 0xF8, 0x11, 0x22, 0x33, 0x44]
+        try c.WriteAll(io, &oversized_head)
+        Assert(RecvCode(&sv, sys.arena, io) == 1)
     }
-    // Fragmented (FIN=0) masked text frame header declaring 120 bytes (> 64),
-    // with zero payload bytes written: Recv must fail TooLarge immediately.
-    oversized_head: [6]u8 = [0x01, 0xF8, 0x11, 0x22, 0x33, 0x44]
-    try c.WriteAll(io, &oversized_head)
-    Assert(RecvCode(&sv, sys.arena, io) == 1)
-    sv.Abandon()
     c.Abandon()
 }

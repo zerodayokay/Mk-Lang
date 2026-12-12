@@ -242,27 +242,29 @@ test "VM a thread holding a JIT write window keeps it through nested windows, Co
     Assert(EditRangeCode(mut b, 12) == 0)
     Assert(SliceEditCode(&b, 13) == 0)
     // Neither a new region nor a Decommit ends the outer window.
-    var d := CodeRegion.New(ps) else {
+    {
+        var d := CodeRegion.New(ps) else {
+            wa.Done()
+            _ = sys.VmCodeTestGrowFault(false)
+            b.Release()
+            a.Release()
+            EndHolders(&h, true)
+            Assert(false)
+            return
+        }
+        defer d.Release()
+        b.Decommit(ps, ps) else {
+            Assert(false)
+        }
+        WriteRet(wa.Bytes(), 0, 14)
+        wa.Flush(0, RetLen())
         wa.Done()
         _ = sys.VmCodeTestGrowFault(false)
-        b.Release()
-        a.Release()
-        EndHolders(&h, true)
-        Assert(false)
-        return
+        Assert(CallAt(a.Entry(0)) == 14)
+        Assert(CallAt(b.Entry(0)) == 13)
+        Assert(EditCode(mut d, 15) == 0)
+        Assert(CallAt(d.Entry(0)) == 15)
     }
-    b.Decommit(ps, ps) else {
-        Assert(false)
-    }
-    WriteRet(wa.Bytes(), 0, 14)
-    wa.Flush(0, RetLen())
-    wa.Done()
-    _ = sys.VmCodeTestGrowFault(false)
-    Assert(CallAt(a.Entry(0)) == 14)
-    Assert(CallAt(b.Entry(0)) == 13)
-    Assert(EditCode(mut d, 15) == 0)
-    Assert(CallAt(d.Entry(0)) == 15)
-    d.Release()
     b.Release()
     a.Release()
     EndHolders(&h, true)

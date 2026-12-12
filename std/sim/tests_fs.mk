@@ -58,19 +58,21 @@ M9Abs(a: &Arena, io: Io, p: str): str from a {
 }
 
 test "under std.sim fs.Absolute answers alike on every target, a path from / cleaned with / and any other path Unsupported as fs.Cwd is, and counts no Sim operation" (sys: &System) {
-    var s := Sim.New(sys.arena, 1).Must()
-    io := s.Io()
-    Assert(M9Abs(sys.arena, io, "/a/./b/../c//") == "/a/c")
-    Assert(M9Abs(sys.arena, io, "//h/s/x") == "/h/s/x")
-    for p in ["a/b", "", "C:x", "\\x"] {
-        Assert(M9Abs(sys.arena, io, p) == "Unsupported")
+    {
+        var s := Sim.New(sys.arena, 1).Must()
+        defer s.Free()
+        io := s.Io()
+        Assert(M9Abs(sys.arena, io, "/a/./b/../c//") == "/a/c")
+        Assert(M9Abs(sys.arena, io, "//h/s/x") == "/h/s/x")
+        for p in ["a/b", "", "C:x", "\\x"] {
+            Assert(M9Abs(sys.arena, io, p) == "Unsupported")
+        }
+        var cwd := "ok"
+        _ = fs.Cwd(sys.arena, io) else e {
+            cwd = sys.arena.Fmt("{e}", (e)).Must()
+        }
+        Assert(cwd == "Unsupported")
     }
-    var cwd := "ok"
-    _ = fs.Cwd(sys.arena, io) else e {
-        cwd = sys.arena.Fmt("{e}", (e)).Must()
-    }
-    Assert(cwd == "Unsupported")
-    s.Free()
     var checked := 0
     var moved := 0
     for seed in 0..12 {

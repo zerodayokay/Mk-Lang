@@ -680,18 +680,22 @@ test "Wait-Barrier of one: every Wait leads" (sys: &System) {
 // CancelPoint panics when it is entered while that test would have answered.
 test "Wait-Fast with no scope cancelled, the waits check for cancellation without entering CancelPoint" (sys: &System) {
     Assert(core.CancelClear(sys.io))
-    s := Semaphore.New(1)
-    s.Acquire(sys.io, 1).Must()
-    s.Release(1)
+    {
+        s := Semaphore.New(1)
+        defer s.Release(1)
+        s.Acquire(sys.io, 1).Must()
+    }
     n := Notify.New()
     n.NotifyOne()
     n.Wait(sys.io).Must()
     b := Barrier.New(1)
     Assert(b.Wait(sys.io).Must())
     l := RwLock[int].New(4)
-    r := l.LockRead(sys.io).Must()
-    Assert(*r.Ref() == 4)
-    r.Unlock()
+    {
+        r := l.LockRead(sys.io).Must()
+        defer r.Unlock()
+        Assert(*r.Ref() == 4)
+    }
     Assert(l.Into() == 4)
     a := sys.heap.Alloc()
     c := Chan[int].New(a, 1).Must()

@@ -476,9 +476,12 @@ Session.FlushQpackDecoder(&self, io: Io): Error!void {
 // FlushOwedQpack sends the decoder-stream instructions owed so far, those of
 // streams cancelled since the last flush among them.
 Session.FlushOwedQpack(&self, io: Io): Error!void {
-    var g := self.state_mu.Lock(io.NoCancel()).Must()
-    has_qout := (&*g.Ref()).has_qdec_out
-    g.Unlock()
+    has_qout: bool
+    {
+        var g := self.state_mu.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
+        has_qout = (&*g.Ref()).has_qdec_out
+    }
     if has_qout {
         try self.FlushQpackDecoder(io)
     }
@@ -506,10 +509,10 @@ Session.ApplyControlFrame(&self, io: Io, kind: u64, payload: []u8): Error!void {
             }
         }
         var g := self.state_mu.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
         st := mut *g.Mut()
         st.peer_settings = next
         st.peer_settings_received = true
-        g.Unlock()
         return
     }
     if kind == FrameGoaway {
@@ -1002,9 +1005,11 @@ Session.WakeQpack(&self, io: Io) {
 }
 
 Session.StopServing(&self, io: Io) {
-    var g := self.state_mu.Lock(io.NoCancel()).Must()
-    g.Mut().reader_done = true
-    g.Unlock()
+    {
+        var g := self.state_mu.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
+        g.Mut().reader_done = true
+    }
     self.accept_ev.NotifyOne()
     self.WakeQpack(io)
 }

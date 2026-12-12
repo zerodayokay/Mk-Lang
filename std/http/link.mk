@@ -71,12 +71,15 @@ export Link.PeerAddr(&self): ?net.Addr {
 
 // CellPeerAddr reads the peer address from the cell's connection once.
 CellPeerAddr(cell: &Mutex[?net.Conn], io: Io): ?net.Addr {
-    g := CellLock(cell, io)
-    var peer: ?net.Addr = none
-    if conn := &*g.Ref() {
-        peer = conn.PeerAddr()
+    var peer: ?net.Addr
+    {
+        g := CellLock(cell, io)
+        defer g.Unlock()
+        peer = none
+        if conn := &*g.Ref() {
+            peer = conn.PeerAddr()
+        }
     }
-    g.Unlock()
     return peer
 }
 
@@ -93,14 +96,17 @@ CellLock(cell: &Mutex[?net.Conn], io: Io): Guard[?net.Conn] from cell {
 // closed, the read failed (a deadline or cancel of io included) or the
 // connection was taken.
 CellRead(cell: &Mutex[?net.Conn], io: Io, buf: mut []u8): int {
-    g := CellLock(cell, io)
-    var n := 0
-    if conn := &*g.Ref() {
-        n = conn.Read(io, buf) else {
-            0
+    var n: int
+    {
+        g := CellLock(cell, io)
+        defer g.Unlock()
+        n = 0
+        if conn := &*g.Ref() {
+            n = conn.Read(io, buf) else {
+                0
+            }
         }
     }
-    g.Unlock()
     return n
 }
 
@@ -129,15 +135,18 @@ CellWrite(cell: &Mutex[?net.Conn], io: Io, b: []u8, pace: time.Duration): bool {
 // vectored write in one paced scope (PacedSendHead), instead of a write of
 // wb topped up with the body's first bytes and a second of the rest.
 CellSend(cell: &Mutex[?net.Conn], io: Io, wb: mut [4096]u8, res: &Response, pace: time.Duration): bool {
-    g := CellLock(cell, io)
-    var ok := false
-    if conn := &*g.Ref() {
-        p := Paced(conn: conn, limit: pace)
-        room := wb.Len()
-        var w := (&PacedWrites).Writer(io, &p, wb)
-        ok = SendPaced(io, mut w, res, room, &p, PacedSendHead)
+    var ok: bool
+    {
+        g := CellLock(cell, io)
+        defer g.Unlock()
+        ok = false
+        if conn := &*g.Ref() {
+            p := Paced(conn: conn, limit: pace)
+            room := wb.Len()
+            var w := (&PacedWrites).Writer(io, &p, wb)
+            ok = SendPaced(io, mut w, res, room, &p, PacedSendHead)
+        }
     }
-    g.Unlock()
     return ok
 }
 
@@ -246,9 +255,12 @@ const PacedWrites = core.WritePort[Paced].New(PacedSend, PacedFlush)
 
 // CellTaken: the cell is empty, its connection taken by a handler.
 CellTaken(cell: &Mutex[?net.Conn], io: Io): bool {
-    g := CellLock(cell, io)
-    taken := g.Ref().IsNone()
-    g.Unlock()
+    taken: bool
+    {
+        g := CellLock(cell, io)
+        defer g.Unlock()
+        taken = g.Ref().IsNone()
+    }
     return taken
 }
 

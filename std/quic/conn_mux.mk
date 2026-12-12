@@ -255,11 +255,14 @@ QConn.MuxCredit(&self, id: i64, gen_: u32, total: i64) {
         return
     }
     nc := self.nc
-    var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
-    e.streams.Credit(id, Cast[u64](total))
-    need_flush := e.streams.HasPending()
-    g.Unlock()
+    need_flush: bool
+    {
+        var g := self.eng.Lock(nc).Must()
+        defer g.Unlock()
+        e := mut *g.Mut()
+        e.streams.Credit(id, Cast[u64](total))
+        need_flush = e.streams.HasPending()
+    }
     if need_flush {
         self.FlushSend(nc) else {}
     }
@@ -326,11 +329,13 @@ QConn.MuxWait(&self, io: Io, ids: []i64, incoming: bool): net.Error!net.MuxReady
 QConn.MuxReset(&self, id: i64, gen_: u32, code: u64) {
     _ = gen_
     nc := self.nc
-    var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
-    e.streams.Reset(id, code)
-    self.WakeSatisfied(e)
-    g.Unlock()
+    {
+        var g := self.eng.Lock(nc).Must()
+        defer g.Unlock()
+        e := mut *g.Mut()
+        e.streams.Reset(id, code)
+        self.WakeSatisfied(e)
+    }
     self.FlushSend(nc) else {}
 }
 
@@ -338,11 +343,13 @@ QConn.MuxReset(&self, id: i64, gen_: u32, code: u64) {
 QConn.MuxStop(&self, id: i64, gen_: u32, code: u64) {
     _ = gen_
     nc := self.nc
-    var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
-    e.streams.Stop(id, code)
-    self.WakeSatisfied(e)
-    g.Unlock()
+    {
+        var g := self.eng.Lock(nc).Must()
+        defer g.Unlock()
+        e := mut *g.Mut()
+        e.streams.Stop(id, code)
+        self.WakeSatisfied(e)
+    }
     self.FlushSend(nc) else {}
 }
 
@@ -350,11 +357,14 @@ QConn.MuxStop(&self, id: i64, gen_: u32, code: u64) {
 QConn.MuxRelease(&self, id: i64, gen_: u32) {
     _ = gen_
     nc := self.nc
-    var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
-    e.streams.Release(e.h.Alloc(), id)
-    need_flush := e.streams.HasPending()
-    g.Unlock()
+    need_flush: bool
+    {
+        var g := self.eng.Lock(nc).Must()
+        defer g.Unlock()
+        e := mut *g.Mut()
+        e.streams.Release(e.h.Alloc(), id)
+        need_flush = e.streams.HasPending()
+    }
     if need_flush {
         self.FlushSend(nc) else {}
     }
@@ -376,15 +386,18 @@ QConn.MuxUsable(&self, io: Io): bool {
     nc := io.NoCancel()
     // A blocked socket read owns the datagram's read mutex. Only the
     // read-token holder can poll without waiting behind that reader.
-    var rx := self.eng.Lock(nc).Must()
-    var party := -1
-    if !rx.Ref().tok.Reading() && rx.Ref().tok.Waiting() == 0 && !rx.Ref().IsDead() {
-        party = rx.Mut().AllocParty(PartyWant.Drive) else { -1 }
-        if party >= 0 {
-            _ = rx.Mut().tok.Enter(party)
+    var party: int
+    {
+        var rx := self.eng.Lock(nc).Must()
+        defer rx.Unlock()
+        party = -1
+        if !rx.Ref().tok.Reading() && rx.Ref().tok.Waiting() == 0 && !rx.Ref().IsDead() {
+            party = rx.Mut().AllocParty(PartyWant.Drive) else { -1 }
+            if party >= 0 {
+                _ = rx.Mut().tok.Enter(party)
+            }
         }
     }
-    rx.Unlock()
     if party >= 0 {
         self.DrainIncomingNonBlocking(nc)
         next := self.End(nc, party)
@@ -394,17 +407,20 @@ QConn.MuxUsable(&self, io: Io): bool {
         self.ReleaseParty(nc, party)
     }
     self.Timers(nc)
-    var g := self.eng.Lock(nc).Must()
-    e := &*g.Mut()
-    var ok := !e.IsDead() && !e.drive_stop
-    if ok {
-        if dl := e.idle_deadline {
-            if time.Now(nc).Since(dl).Nanos() >= 0 {
-                ok = false
+    var ok: bool
+    {
+        var g := self.eng.Lock(nc).Must()
+        defer g.Unlock()
+        e := &*g.Mut()
+        ok = !e.IsDead() && !e.drive_stop
+        if ok {
+            if dl := e.idle_deadline {
+                if time.Now(nc).Since(dl).Nanos() >= 0 {
+                    ok = false
+                }
             }
         }
     }
-    g.Unlock()
     return ok
 }
 
@@ -421,15 +437,17 @@ QConn.MuxPeerAddr(&self): ?net.Addr {
 QConn.MuxClose(&self, io: Io, code: u64): net.Error!void {
     nc := io.NoCancel()
     now := time.Now(nc)
-    var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
-    if !e.close.IsClosed() && !e.pn_exhausted {
-        e.close.Close(code, true, 0, now, e.rec.Pto())
-        e.close_first_pending = true
-        e.RecomputeTimer(now)
+    {
+        var g := self.eng.Lock(nc).Must()
+        defer g.Unlock()
+        e := mut *g.Mut()
+        if !e.close.IsClosed() && !e.pn_exhausted {
+            e.close.Close(code, true, 0, now, e.rec.Pto())
+            e.close_first_pending = true
+            e.RecomputeTimer(now)
+        }
+        self.WakeSatisfied(e)
     }
-    self.WakeSatisfied(e)
-    g.Unlock()
     self.FlushSend(io) else err {
         fail err
     }
@@ -465,10 +483,13 @@ QConn.EnterDriveParty(&self, nc: Io): ?int {
 
 // Checks whether the background Drive loop should exit.
 QConn.ShouldStopDrive(&self, nc: Io): bool {
-    var g := self.eng.Lock(nc).Must()
-    e := &*g.Mut()
-    stop := e.IsDead() || e.drive_stop
-    g.Unlock()
+    stop: bool
+    {
+        var g := self.eng.Lock(nc).Must()
+        defer g.Unlock()
+        e := &*g.Mut()
+        stop = e.IsDead() || e.drive_stop
+    }
     return stop
 }
 

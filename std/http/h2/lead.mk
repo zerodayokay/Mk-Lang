@@ -281,10 +281,13 @@ impl lead.Driven for Conn {
     Timers(&self, nc: Io) {
         core_ := self.Core()
         now := time.Now(nc)
-        var sg := core_.st.Lock(nc).Must()
-        st := mut *sg.Mut()
-        wake_writer := self.CheckClientTimers(st, now, self.lim.write_limit)
-        sg.Unlock()
+        wake_writer: bool
+        {
+            var sg := core_.st.Lock(nc).Must()
+            defer sg.Unlock()
+            st := mut *sg.Mut()
+            wake_writer = self.CheckClientTimers(st, now, self.lim.write_limit)
+        }
         if wake_writer {
             self.FlushWrites(nc) else {}
         }

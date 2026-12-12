@@ -381,18 +381,21 @@ Client.ClaimH3(&self, io: Io, key: Origin, host: str, port: int): Error!?H3Claim
         if raw.IsNull(p) && !canceled && !oom {
             self.H3Broken(io, key)
         }
-        var finish := state.pool.Lock(nc).Must()
-        result := mut (*finish.Mut())[empty]
-        published := !raw.IsNull(p) && self.H3Running() && !canceled
-        if published {
-            result.conn = p
-            result.dialing = false
-            result.requests = 1
-            result.last = some(time.Now(nc))
-        } else {
-            *result = EmptyH3Slot()
+        published: bool
+        {
+            var finish := state.pool.Lock(nc).Must()
+            defer finish.Unlock()
+            result := mut (*finish.Mut())[empty]
+            published = !raw.IsNull(p) && self.H3Running() && !canceled
+            if published {
+                result.conn = p
+                result.dialing = false
+                result.requests = 1
+                result.last = some(time.Now(nc))
+            } else {
+                *result = EmptyH3Slot()
+            }
         }
-        finish.Unlock()
         state.WakeClaims(io)
         if published {
             self.drive_wake.NotifyOne()

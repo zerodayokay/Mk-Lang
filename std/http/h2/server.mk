@@ -138,9 +138,11 @@ export Conn.OpenStreams(&self): int {
 Conn.EndServe(&self, io: Io) {
     nc := io.NoCancel()
     core_ := self.Core()
-    var sg := core_.st.Lock(nc).Must()
-    sg.Mut().reader_done = true
-    sg.Unlock()
+    {
+        var sg := core_.st.Lock(nc).Must()
+        defer sg.Unlock()
+        sg.Mut().reader_done = true
+    }
     core_.wr_wake.NotifyOne()
 }
 
@@ -167,12 +169,14 @@ Conn.ServeReadBatch(&self, io: Io, preface_start: time.Instant, cont_start: mut 
                 return true
             }
             Canceled {
-                var sg := core_.st.Lock(nc).Must()
-                st := mut *sg.Mut()
-                if st.fault.IsNone() {
-                    st.owed.QueueGoaway(st.last_processed_id, NoError)
+                {
+                    var sg := core_.st.Lock(nc).Must()
+                    defer sg.Unlock()
+                    st := mut *sg.Mut()
+                    if st.fault.IsNone() {
+                        st.owed.QueueGoaway(st.last_processed_id, NoError)
+                    }
                 }
-                sg.Unlock()
                 core_.wr_wake.NotifyOne()
                 fail Canceled
             }
@@ -267,13 +271,16 @@ Conn.CheckAndQueueIdleGoaway(&self, nc: Io): bool {
     p_done := rg.Ref().rp.preface_done
     c_open := rg.Ref().rp.cont_stream != 0
     rg.Unlock()
-    var sg := core_.st.Lock(nc).Must()
-    st := mut *sg.Mut()
-    is_idle := p_done && !c_open && st.streams.active == 0
-    if is_idle {
-        st.owed.QueueGoaway(st.last_processed_id, NoError)
+    is_idle: bool
+    {
+        var sg := core_.st.Lock(nc).Must()
+        defer sg.Unlock()
+        st := mut *sg.Mut()
+        is_idle = p_done && !c_open && st.streams.active == 0
+        if is_idle {
+            st.owed.QueueGoaway(st.last_processed_id, NoError)
+        }
     }
-    sg.Unlock()
     return is_idle
 }
 
@@ -295,13 +302,16 @@ export Conn.Writer(&self, io: Io): Error!void {
                 break
             }
         }
-        var wg := core_.wr.Lock(nc).Must()
-        var sg := core_.st.Lock(nc).Must()
-        st := &*sg.Ref()
-        empty := wg.Ref().cur.Len() == 0 && st.owed.Empty()
-        done := empty && (st.reader_done || st.fault.IsSome())
-        sg.Unlock()
-        wg.Unlock()
+        done: bool
+        {
+            var wg := core_.wr.Lock(nc).Must()
+            defer wg.Unlock()
+            var sg := core_.st.Lock(nc).Must()
+            st := &*sg.Ref()
+            empty := wg.Ref().cur.Len() == 0 && st.owed.Empty()
+            done = empty && (st.reader_done || st.fault.IsSome())
+            sg.Unlock()
+        }
         if done {
             return
         }

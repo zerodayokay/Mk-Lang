@@ -34,8 +34,8 @@ RtR1Spinner(io: Io, flag: &Mutex[bool], seen: &Mutex[bool]) {
             var h := seen.Lock(io) else {
                 return
             }
+            defer h.Unlock()
             h.Store(true)
-            h.Unlock()
             return
         }
         io.Yield() else {
@@ -57,11 +57,13 @@ test "RT-R1 a timer fires while another task stays runnable" (sys: &System) {
 // RtR4Meet sets its own flag, then yields until the peer's is set, at most
 // 100,000 times; it records whether it met the peer.
 RtR4Meet(io: Io, mine: &Mutex[bool], peer: &Mutex[bool], met: &Mutex[int]) {
-    var g := mine.Lock(io) else {
-        return
+    {
+        var g := mine.Lock(io) else {
+            return
+        }
+        defer g.Unlock()
+        g.Store(true)
     }
-    g.Store(true)
-    g.Unlock()
     for _ in 0..100_000 {
         var p := peer.Lock(io) else {
             return
@@ -72,9 +74,9 @@ RtR4Meet(io: Io, mine: &Mutex[bool], peer: &Mutex[bool], met: &Mutex[int]) {
             var m := met.Lock(io) else {
                 return
             }
+            defer m.Unlock()
             n := *m.Ref()
             m.Store(n + 1)
-            m.Unlock()
             return
         }
         io.Yield() else {

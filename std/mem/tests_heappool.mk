@@ -56,35 +56,35 @@ test "Pool.IterMut yields handles and disjoint mut values" (sys: &System) {
 test "HeapPool frees outgrown backing arrays immediately under Counting" (sys: &System) {
     var c := Counting.New(sys.heap.Alloc())
     a := c.Alloc()
-    var hp := HeapPool[i64].New(a)
-    onerr hp.Free(a)
+    {
+        var hp := HeapPool[i64].New(a)
+        defer hp.Free(a)
 
-    var hs := List[Handle[i64]].New(sys.arena)
-    for i in 0..65 {
-        try hs.Push(try hp.Add(a, i64(i)))
-    }
-    // Initial cap 8 -> 16 -> 32 -> 64 -> 128: live count must stay 1 buffer.
-    bytes_now := c.Bytes()
-    Assert(c.Live() == 1 && bytes_now > 0)
+        var hs := List[Handle[i64]].New(sys.arena)
+        for i in 0..65 {
+            try hs.Push(try hp.Add(a, i64(i)))
+        }
+        // Initial cap 8 -> 16 -> 32 -> 64 -> 128: live count must stay 1 buffer.
+        bytes_now := c.Bytes()
+        Assert(c.Live() == 1 && bytes_now > 0)
 
-    // Pop half and grow with another batch: LIFO freelist reuses without growing past 128.
-    for i in 0..40 {
-        Assert(hp.Remove(hs[i]))
-        Assert(hp.Get(hs[i]).IsNone())
-    }
-    for i in 0..40 {
-        _ = try hp.Add(a, i64(1000 + i))
-    }
-    Assert(c.Live() == 1 && c.Bytes() == bytes_now)
-    Assert(hp.Len() == 65)
+        // Pop half and grow with another batch: LIFO freelist reuses without growing past 128.
+        for i in 0..40 {
+            Assert(hp.Remove(hs[i]))
+            Assert(hp.Get(hs[i]).IsNone())
+        }
+        for i in 0..40 {
+            _ = try hp.Add(a, i64(1000 + i))
+        }
+        Assert(c.Live() == 1 && c.Bytes() == bytes_now)
+        Assert(hp.Len() == 65)
 
-    // One more growth from 128 -> 256 frees the 128-slot buffer immediately.
-    for i in 65..130 {
-        _ = try hp.Add(a, i64(i))
+        // One more growth from 128 -> 256 frees the 128-slot buffer immediately.
+        for i in 65..130 {
+            _ = try hp.Add(a, i64(i))
+        }
+        Assert(c.Live() == 1 && c.Bytes() == bytes_now * 2)
     }
-    Assert(c.Live() == 1 && c.Bytes() == bytes_now * 2)
-
-    hp.Free(a)
     Assert(c.Live() == 0 && c.Bytes() == 0)
 }
 
@@ -152,9 +152,11 @@ test "HeapPool supports linear T via Take, Replace, FreeWith, SweepWith, FreeEac
     Assert(closed.Load() == 5)
 
     // Foreign pool handle is refused.
-    var other := HeapPool[HpToken].New(a)
-    Assert(other.Get(h1).IsNone())
-    other.FreeEmpty(a)
+    {
+        var other := HeapPool[HpToken].New(a)
+        defer other.FreeEmpty(a)
+        Assert(other.Get(h1).IsNone())
+    }
 
     // FreeEach drains remaining live slots.
     hp.FreeEach(a, fn(t: HpToken) { HpClose(t) })
@@ -200,28 +202,29 @@ test "HeapPool.GetManyMut3 refuses stale, vacant, foreign and out-of-range handl
     h1 := try p.Add(a, 1)
     h2 := try p.Add(a, 2)
     stale := try p.Add(a, 3)
-    var other := HeapPool[int].New(a)
-    onerr other.Free(a)
-    _ = try other.Add(a, 4)
-    _ = try other.Add(a, 5)
-    foreign := try other.Add(a, 6)
-    Assert(p.Remove(stale))
-    vacant := Handle[int](idx: stale.idx, ver: stale.ver +% 1)
-    past_end := Handle[int](idx: 3, ver: h1.ver)
-    far := Handle[int](idx: 0xFFFFFFFF, ver: h1.ver)
-    Assert(HeapPoolMatch(&p, vacant))
-    for bad in [stale, vacant, foreign, past_end, far] {
-        Assert(p.GetManyMut3(bad, h1, h2).IsNone())
-        Assert(p.GetManyMut3(h1, bad, h2).IsNone())
-        Assert(p.GetManyMut3(h1, h2, bad).IsNone())
+    {
+        var other := HeapPool[int].New(a)
+        defer other.Free(a)
+        _ = try other.Add(a, 4)
+        _ = try other.Add(a, 5)
+        foreign := try other.Add(a, 6)
+        Assert(p.Remove(stale))
+        vacant := Handle[int](idx: stale.idx, ver: stale.ver +% 1)
+        past_end := Handle[int](idx: 3, ver: h1.ver)
+        far := Handle[int](idx: 0xFFFFFFFF, ver: h1.ver)
+        Assert(HeapPoolMatch(&p, vacant))
+        for bad in [stale, vacant, foreign, past_end, far] {
+            Assert(p.GetManyMut3(bad, h1, h2).IsNone())
+            Assert(p.GetManyMut3(h1, bad, h2).IsNone())
+            Assert(p.GetManyMut3(h1, h2, bad).IsNone())
+        }
+        reused := try p.Add(a, 7)
+        Assert(reused.Eq(&vacant))
+        Assert(p.GetManyMut3(stale, h1, h2).IsNone())
+        Assert(p.GetManyMut3(h1, stale, h2).IsNone())
+        Assert(p.GetManyMut3(h1, h2, stale).IsNone())
+        Assert(p.GetManyMut3(h1, h2, reused).IsSome())
     }
-    reused := try p.Add(a, 7)
-    Assert(reused.Eq(&vacant))
-    Assert(p.GetManyMut3(stale, h1, h2).IsNone())
-    Assert(p.GetManyMut3(h1, stale, h2).IsNone())
-    Assert(p.GetManyMut3(h1, h2, stale).IsNone())
-    Assert(p.GetManyMut3(h1, h2, reused).IsSome())
-    other.Free(a)
     p.Free(a)
 }
 

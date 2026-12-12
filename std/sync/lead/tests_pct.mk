@@ -15,8 +15,8 @@ import std.time
 PctCancelTask(fc: &FakeConn, io: Io, p: int, out: &Mutex[int]) {
     Wait(fc, io, p) else {
         var g := out.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
         *g.Mut() = -1
-        g.Unlock()
         return
     }
     var g := fc.st.Lock(io.NoCancel()).Must()
@@ -108,12 +108,16 @@ RunPctSeed(h: &Heap, a: &Arena, seed: int): net.Error!void {
     // Survivors 3 and 4 MUST have received their exact payloads.
     want3 := 30 + 3 * 10 + (seed % 50)
     want4 := 30 + 4 * 10 + (seed % 50)
-    var g3 := out3.Lock(io).Must()
-    Assert(*g3.Ref() == want3)
-    g3.Unlock()
-    var g4 := out4.Lock(io).Must()
-    Assert(*g4.Ref() == want4)
-    g4.Unlock()
+    {
+        var g3 := out3.Lock(io).Must()
+        defer g3.Unlock()
+        Assert(*g3.Ref() == want3)
+    }
+    {
+        var g4 := out4.Lock(io).Must()
+        defer g4.Unlock()
+        Assert(*g4.Ref() == want4)
+    }
 
     // Token must be completely free with zero waiters left behind.
     var fg := fc.st.Lock(io).Must()

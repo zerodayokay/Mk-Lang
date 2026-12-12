@@ -197,43 +197,46 @@ test "HeapList.WithCapacity, Reserve and ShrinkToFit keep the elements, and the 
     var c := mem.Counting.New(sys.heap.Alloc())
     var f := mem.Failing.New(c.Alloc(), -1)
     a := f.Alloc()
-    var l := try HeapList[int].WithCapacity(a, 10)
-    onerr l.Free(a)
-    Assert(l.Len() == 0 && l.Cap() == 10 && c.Bytes() == 80)
-    r0 := f.Requests()
-    for i in 0..10 {
-        try l.Push(a, i)
+    {
+        var l := try HeapList[int].WithCapacity(a, 10)
+        defer l.Free(a)
+        Assert(l.Len() == 0 && l.Cap() == 10 && c.Bytes() == 80)
+        r0 := f.Requests()
+        for i in 0..10 {
+            try l.Push(a, i)
+        }
+        Assert(f.Requests() == r0 && l.Cap() == 10)
+        try l.Reserve(a, 30)
+        Assert(l.Cap() == 40 && c.Bytes() == 320)
+        r1 := f.Requests()
+        for i in 10..40 {
+            try l.Push(a, i)
+        }
+        Assert(f.Requests() == r1 && l.Cap() == 40)
+        try l.Reserve(a, 1)
+        Assert(l.Cap() == 80 && c.Bytes() == 640)
+        l.ShrinkToFit(a)
+        Assert(l.Cap() == 40 && c.Bytes() == 320)
+        for i in 0..40 {
+            Assert(l[i] == i)
+        }
+        // A list that already fits asks nothing.
+        r2 := f.Requests()
+        l.ShrinkToFit(a)
+        Assert(f.Requests() == r2 && l.Cap() == 40)
+        // Emptied, it gives its buffer back and grows again from nothing.
+        l.Clear()
+        l.ShrinkToFit(a)
+        Assert(l.Cap() == 0 && c.Bytes() == 0 && c.Live() == 0)
+        try l.Push(a, 5)
+        Assert(l.Len() == 1 && l[0] == 5 && l.Cap() == 4)
     }
-    Assert(f.Requests() == r0 && l.Cap() == 10)
-    try l.Reserve(a, 30)
-    Assert(l.Cap() == 40 && c.Bytes() == 320)
-    r1 := f.Requests()
-    for i in 10..40 {
-        try l.Push(a, i)
-    }
-    Assert(f.Requests() == r1 && l.Cap() == 40)
-    try l.Reserve(a, 1)
-    Assert(l.Cap() == 80 && c.Bytes() == 640)
-    l.ShrinkToFit(a)
-    Assert(l.Cap() == 40 && c.Bytes() == 320)
-    for i in 0..40 {
-        Assert(l[i] == i)
-    }
-    // A list that already fits asks nothing.
-    r2 := f.Requests()
-    l.ShrinkToFit(a)
-    Assert(f.Requests() == r2 && l.Cap() == 40)
-    // Emptied, it gives its buffer back and grows again from nothing.
-    l.Clear()
-    l.ShrinkToFit(a)
-    Assert(l.Cap() == 0 && c.Bytes() == 0 && c.Live() == 0)
-    try l.Push(a, 5)
-    Assert(l.Len() == 1 && l[0] == 5 && l.Cap() == 4)
-    l.Free(a)
     Assert(c.Live() == 0)
-    var e := try HeapList[int].WithCapacity(a, 0)
-    Assert(e.Cap() == 0 && c.Live() == 0)
-    e.FreeEmpty(a)
+    {
+        var e := try HeapList[int].WithCapacity(a, 0)
+        defer e.FreeEmpty(a)
+        Assert(e.Cap() == 0 && c.Live() == 0)
+    }
     var z := try HeapList[CpZ].WithCapacity(a, 5)
     onerr z.Free(a)
     try z.Reserve(a, 100)
@@ -257,28 +260,29 @@ test "HeapList.Reserve and WithCapacity out of memory leave everything as it was
     // Request 0 is WithCapacity's; every later one fails.
     var f := mem.Failing.NewFrom(c.Alloc(), 1)
     a := f.Alloc()
-    var l := try HeapList[int].WithCapacity(a, 5)
-    onerr l.Free(a)
-    for i in 0..5 {
-        try l.Push(a, i * 3)
+    {
+        var l := try HeapList[int].WithCapacity(a, 5)
+        defer l.Free(a)
+        for i in 0..5 {
+            try l.Push(a, i * 3)
+        }
+        bytes := c.Bytes()
+        failed = false
+        l.Reserve(a, 1) else {
+            failed = true
+        }
+        Assert(failed && l.Len() == 5 && l.Cap() == 5 && c.Bytes() == bytes)
+        for i in 0..5 {
+            Assert(l[i] == i * 3)
+        }
+        failed = false
+        l.Reserve(a, 0x7FFFFFFFFFFFFFFF) else {
+            failed = true
+        }
+        Assert(failed && l.Cap() == 5 && c.Bytes() == bytes)
+        // A Reserve that fits asks nothing, so it cannot fail.
+        try l.Reserve(a, 0)
     }
-    bytes := c.Bytes()
-    failed = false
-    l.Reserve(a, 1) else {
-        failed = true
-    }
-    Assert(failed && l.Len() == 5 && l.Cap() == 5 && c.Bytes() == bytes)
-    for i in 0..5 {
-        Assert(l[i] == i * 3)
-    }
-    failed = false
-    l.Reserve(a, 0x7FFFFFFFFFFFFFFF) else {
-        failed = true
-    }
-    Assert(failed && l.Cap() == 5 && c.Bytes() == bytes)
-    // A Reserve that fits asks nothing, so it cannot fail.
-    try l.Reserve(a, 0)
-    l.Free(a)
     Assert(c.Live() == 0)
 }
 

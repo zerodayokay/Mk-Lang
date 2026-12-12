@@ -665,11 +665,14 @@ export Conn.Read(&self, io: Io, buf: mut []u8): Error!int {
 // Halves.ReadShut reports whether Shutdown ended the read direction; sh
 // is held for one load, its lock taken with the cancellation masked.
 Halves.ReadShut(&self, io: Io): bool {
-    var g := self.sh.Lock(io.NoCancel()) else {
-        return false
+    r: bool
+    {
+        var g := self.sh.Lock(io.NoCancel()) else {
+            return false
+        }
+        defer g.Unlock()
+        r = g.Ref().rshut
     }
-    r := g.Ref().rshut
-    g.Unlock()
     return r
 }
 
@@ -729,12 +732,15 @@ Halves.Begin(&self, io: Io): bool {
 // Halves.End ends a WriteAll's mark and reports whether Shutdown ended
 // the write direction meanwhile.
 Halves.End(&self, io: Io): bool {
-    var g := self.sh.Lock(io.NoCancel()) else {
-        return false
+    shut: bool
+    {
+        var g := self.sh.Lock(io.NoCancel()) else {
+            return false
+        }
+        defer g.Unlock()
+        g.Mut().writing = false
+        shut = g.Ref().wshut
     }
-    g.Mut().writing = false
-    shut := g.Ref().wshut
-    g.Unlock()
     return shut
 }
 
@@ -742,17 +748,20 @@ Halves.End(&self, io: Io): bool {
 // whether a WriteAll is sending at that point; one sh section, so a
 // WriteAll either is marked here or finds wshut at its Begin.
 Halves.Mark(&self, io: Io, read: bool, write: bool): bool {
-    var g := self.sh.Lock(io.NoCancel()) else {
-        return false
+    busy: bool
+    {
+        var g := self.sh.Lock(io.NoCancel()) else {
+            return false
+        }
+        defer g.Unlock()
+        if read {
+            g.Mut().rshut = true
+        }
+        if write {
+            g.Mut().wshut = true
+        }
+        busy = g.Ref().writing
     }
-    if read {
-        g.Mut().rshut = true
-    }
-    if write {
-        g.Mut().wshut = true
-    }
-    busy := g.Ref().writing
-    g.Unlock()
     return busy
 }
 
@@ -847,10 +856,13 @@ export Conn.Writer(&self, io: Io, buf: mut []u8): Writer from self, buf {
 /// Errors: Canceled. O(1): copies about 2.4 KiB; allocates nothing.
 export Conn.Session(&self, io: Io): Canceled!?Session {
     hv := self.box.Ref()
-    var g := try hv.rd.Lock(io)
-    r := g.Ref()
-    out: ?Session = if r.has_session { some(r.session) } else { none }
-    g.Unlock()
+    out: ?Session
+    {
+        var g := try hv.rd.Lock(io)
+        defer g.Unlock()
+        r := g.Ref()
+        out = if r.has_session { some(r.session) } else { none }
+    }
     return out
 }
 
@@ -932,11 +944,14 @@ NotifyOnce(hv: &Halves, conn: &net.Conn, io: Io): Error!void {
 }
 
 NotifyLocked(w: mut WriteHalf, conn: &net.Conn, sh: &Mutex[Shared], io: Io): Error!void {
-    var g := try sh.Lock(io.NoCancel())
-    // After a shutdown of the transport's write side nothing more can be
-    // sent (L6).
-    done := g.Ref().notified || g.Ref().down
-    g.Unlock()
+    done: bool
+    {
+        var g := try sh.Lock(io.NoCancel())
+        defer g.Unlock()
+        // After a shutdown of the transport's write side nothing more can be
+        // sent (L6).
+        done = g.Ref().notified || g.Ref().down
+    }
     if done {
         return
     }

@@ -155,33 +155,35 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     }
     var mode := 0 // 0=new, 1=discard, 2=trailers, 3=stream_closed, 4=refused, 5=proto_conn_err
     var existing_idx := -1
-    var sg0 := self.Core().st.Lock(nc).Must()
-    st0 := mut *sg0.Mut()
-    if st0.owed.goaway_sent && stream > st0.last_processed_id {
-        mode = 1
-    } else if stream <= st0.highest_peer_id {
-        if st0.reset_set.Has(stream) {
+    {
+        var sg0 := self.Core().st.Lock(nc).Must()
+        defer sg0.Unlock()
+        st0 := mut *sg0.Mut()
+        if st0.owed.goaway_sent && stream > st0.last_processed_id {
             mode = 1
-        } else {
-            existing_idx = st0.streams.Find(stream)
-            if existing_idx < 0 {
-                mode = 5
+        } else if stream <= st0.highest_peer_id {
+            if st0.reset_set.Has(stream) {
+                mode = 1
             } else {
-                slot := &st0.streams.slots.Items()[existing_idx]
-                if slot.state == StHalfRemote || slot.state == StClosed {
-                    mode = 3
+                existing_idx = st0.streams.Find(stream)
+                if existing_idx < 0 {
+                    mode = 5
                 } else {
-                    mode = 2
+                    slot := &st0.streams.slots.Items()[existing_idx]
+                    if slot.state == StHalfRemote || slot.state == StClosed {
+                        mode = 3
+                    } else {
+                        mode = 2
+                    }
                 }
             }
-        }
-    } else {
-        st0.highest_peer_id = stream
-        if st0.streams.open >= self.lim.streams {
-            mode = 4
+        } else {
+            st0.highest_peer_id = stream
+            if st0.streams.open >= self.lim.streams {
+                mode = 4
+            }
         }
     }
-    sg0.Unlock()
     if mode == 5 {
         try DecodeDiscard(mut rp.dec, a, block)
         fail Violation(code: ProtocolError, stream: 0)
@@ -538,26 +540,28 @@ Conn.DispatchClientHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     var mode := 0 // 0=live, 1=discard, 2=proto_conn, 3=stream_closed
     var idx := -1
     var is_trailer := false
-    sg0 := core_.st.Lock(nc).Must()
-    st0 := &*sg0.Ref()
-    if IsIdleStream(st0, true, stream) {
-        mode = 2
-    } else if st0.reset_set.Has(stream) {
-        mode = 1
-    } else {
-        idx = st0.streams.Find(stream)
-        if idx < 0 {
+    {
+        sg0 := core_.st.Lock(nc).Must()
+        defer sg0.Unlock()
+        st0 := &*sg0.Ref()
+        if IsIdleStream(st0, true, stream) {
             mode = 2
+        } else if st0.reset_set.Has(stream) {
+            mode = 1
         } else {
-            slot := &st0.streams.slots.Items()[idx]
-            if slot.state == StHalfRemote || slot.state == StClosed {
-                mode = 3
+            idx = st0.streams.Find(stream)
+            if idx < 0 {
+                mode = 2
             } else {
-                is_trailer = slot.cli_head_ready
+                slot := &st0.streams.slots.Items()[idx]
+                if slot.state == StHalfRemote || slot.state == StClosed {
+                    mode = 3
+                } else {
+                    is_trailer = slot.cli_head_ready
+                }
             }
         }
     }
-    sg0.Unlock()
     if mode == 2 {
         try DecodeDiscard(mut rp.dec, a, block)
         fail Violation(code: ProtocolError, stream: 0)

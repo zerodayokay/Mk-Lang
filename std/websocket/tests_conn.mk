@@ -324,8 +324,8 @@ Closer(c: Conn, io: Io, done: &Mutex[int]) {
         var g := done.Lock(io) else {
             return
         }
+        defer g.Unlock()
         *g.Mut() = 2 + CodeOf(e)
-        g.Unlock()
         return
     }
     var g := done.Lock(io) else {
@@ -347,9 +347,11 @@ test "The close handshake between two connections: the closer's Close returns on
         s.go Closer(cl, io, &done)
         Assert(RecvCode(&sv, sys.arena, io) == 1000)
     }
-    g := try done.Lock(io)
-    Assert(*g.Ref() == 1)
-    g.Unlock()
+    {
+        g := try done.Lock(io)
+        defer g.Unlock()
+        Assert(*g.Ref() == 1)
+    }
     try sv.Close(io, 1000, "")
 }
 
@@ -534,12 +536,14 @@ Hammer(c: &Conn, h: &Heap, io: Io, n: int, bad: &Mutex[int]) {
     }
     for _ in 0..n {
         m := c.Recv(&a, io) else {
-            var g := bad.Lock(io) else {
-                a.Free()
-                return
+            {
+                var g := bad.Lock(io) else {
+                    a.Free()
+                    return
+                }
+                defer g.Unlock()
+                *g.Mut() += 1000
             }
-            *g.Mut() += 1000
-            g.Unlock()
             a.Free()
             return
         }
@@ -571,9 +575,11 @@ test "eight tasks sending at once never interleave their frames, while one task 
             s.go SendTask(&cl, io, Kind.Binary, data[0..1000 + t * 4000], 20)
         }
     }
-    g := try bad.Lock(io)
-    Assert(*g.Ref() == 0)
-    g.Unlock()
+    {
+        g := try bad.Lock(io)
+        defer g.Unlock()
+        Assert(*g.Ref() == 0)
+    }
     sv.Abandon()
     cl.Abandon()
 }

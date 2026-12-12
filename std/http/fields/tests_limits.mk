@@ -423,12 +423,14 @@ test "every prefix of a valid block fails cleanly or decodes" (sys: &System) {
         wire := try Unhex(a, hex)
         for n in 0..wire.Len() + 1 {
             var dec := try Decoder.New(h, 256, 1 << 16)
-            var got := FieldBlock.New(h)
-            _ = dec.Decode(h, mut got, wire[0..n]) else e {
-                _ = e
-                Outcome.Fits
+            {
+                var got := FieldBlock.New(h)
+                defer got.Free(h)
+                _ = dec.Decode(h, mut got, wire[0..n]) else e {
+                    _ = e
+                    Outcome.Fits
+                }
             }
-            got.Free(h)
             dec.Free(h)
         }
     }

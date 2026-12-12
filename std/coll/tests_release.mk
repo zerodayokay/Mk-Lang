@@ -127,12 +127,13 @@ test "HeapDeque.Free releases every element, the ring wrapped, front and back pu
 
 test "HeapDeque.Free of plain elements and of a program's Free type" (sys: &System) {
     a := sys.heap.Alloc()
-    var p := HeapDeque[int].New(a)
-    onerr p.Free(a)
-    for i in 0..1000 {
-        try p.Push(a, i)
+    {
+        var p := HeapDeque[int].New(a)
+        defer p.Free(a)
+        for i in 0..1000 {
+            try p.Push(a, i)
+        }
     }
-    p.Free(a)
     var q := HeapDeque[CrRes].New(a)
     onerr q.Free(a)
     for i in 0..64 {
@@ -169,17 +170,19 @@ test "HeapDeque.FreeEach hands every element front to back" (sys: &System) {
 
 test "HeapDeque.FreeEmpty frees an emptied deque of linear elements" (sys: &System) {
     a := sys.heap.Alloc()
-    var q := HeapDeque[CrTok].New(a)
-    for i in 0..10 {
-        t := CrTok(n: i)
-        q.Push(a, t) else {
+    {
+        var q := HeapDeque[CrTok].New(a)
+        defer q.FreeEmpty(a)
+        for i in 0..10 {
+            t := CrTok(n: i)
+            q.Push(a, t) else {
+                _ = CrClose(t)
+            }
+        }
+        for t := q.Pop() {
             _ = CrClose(t)
         }
     }
-    for t := q.Pop() {
-        _ = CrClose(t)
-    }
-    q.FreeEmpty(a)
     e := HeapDeque[CrTok].New(a)
     e.FreeEmpty(a)
 }
@@ -315,26 +318,27 @@ test "CollRelease of a linear value that is not Free panics, and the build has n
 
 test "HeapBTree.Set over a present key releases the old value and the given key" (sys: &System) {
     a := sys.heap.Alloc()
-    var t := HeapBTree[int, HeapText].New(a)
-    onerr t.Free(a)
-    for round in 0..3 {
+    {
+        var t := HeapBTree[int, HeapText].New(a)
+        defer t.Free(a)
+        for round in 0..3 {
+            for i in 0..40 {
+                v := try CrText(a, i + round)
+                t.Set(a, i, v) else {
+                    v.Free(a)
+                    fail OutOfMemory
+                }
+            }
+        }
+        Assert(t.Len() == 40)
         for i in 0..40 {
-            v := try CrText(a, i + round)
-            t.Set(a, i, v) else {
-                v.Free(a)
-                fail OutOfMemory
+            if v := t.Get(&i) {
+                Assert(v.Len() == (i + 2) % 50)
+            } else {
+                Assert(false)
             }
         }
     }
-    Assert(t.Len() == 40)
-    for i in 0..40 {
-        if v := t.Get(&i) {
-            Assert(v.Len() == (i + 2) % 50)
-        } else {
-            Assert(false)
-        }
-    }
-    t.Free(a)
     var u := HeapBTree[CrKey, CrRes].New(a)
     onerr u.Free(a)
     for _ in 0..2 {

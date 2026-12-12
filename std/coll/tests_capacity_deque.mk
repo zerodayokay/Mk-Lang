@@ -234,50 +234,52 @@ test "HeapDeque.WithCapacity, Reserve and ShrinkToFit out of memory leave the de
     // Request 0 is WithCapacity's; every later one fails.
     var f := mem.Failing.NewFrom(c.Alloc(), 1)
     a := f.Alloc()
-    var d := try HeapDeque[int].WithCapacity(a, 8)
-    onerr d.Free(a)
-    for i in 0..3 {
-        try d.PushFront(a, -1 - i)
+    {
+        var d := try HeapDeque[int].WithCapacity(a, 8)
+        defer d.Free(a)
+        for i in 0..3 {
+            try d.PushFront(a, -1 - i)
+        }
+        for i in 0..5 {
+            try d.Push(a, i)
+        }
+        failed = false
+        d.Reserve(a, 1) else {
+            failed = true
+        }
+        Assert(failed && d.Cap() == 8 && d.Len() == 8 && c.Bytes() == 64)
+        failed = false
+        d.Reserve(a, 0x7FFFFFFFFFFFFFFF) else {
+            failed = true
+        }
+        Assert(failed && d.Cap() == 8 && c.Bytes() == 64)
+        s := d.AsSlices()
+        CpSameFrom(s.front, s.back, 3, 8)
     }
-    for i in 0..5 {
-        try d.Push(a, i)
-    }
-    failed = false
-    d.Reserve(a, 1) else {
-        failed = true
-    }
-    Assert(failed && d.Cap() == 8 && d.Len() == 8 && c.Bytes() == 64)
-    failed = false
-    d.Reserve(a, 0x7FFFFFFFFFFFFFFF) else {
-        failed = true
-    }
-    Assert(failed && d.Cap() == 8 && c.Bytes() == 64)
-    s := d.AsSlices()
-    CpSameFrom(s.front, s.back, 3, 8)
-    d.Free(a)
     // On an allocator that never resizes, the shrink's new buffer (request
     // 1) fails and the deque keeps its own.
     rg := CpRigid(inner: raw.Of(c.Alloc()))
     ra := CpRigidOf(&rg)
     var g := mem.Failing.New(&ra, 1)
     b := g.Alloc()
-    var e := try HeapDeque[int].WithCapacity(b, 64)
-    onerr e.Free(b)
-    for i in 0..3 {
-        try e.PushFront(b, -1 - i)
+    {
+        var e := try HeapDeque[int].WithCapacity(b, 64)
+        defer e.Free(b)
+        for i in 0..3 {
+            try e.PushFront(b, -1 - i)
+        }
+        for i in 0..2 {
+            try e.Push(b, i)
+        }
+        e.ShrinkToFit(b)
+        Assert(g.Failed() == 1 && e.Cap() == 64 && c.Bytes() == 512)
+        t := e.AsSlices()
+        CpSameFrom(t.front, t.back, 3, 5)
+        e.ShrinkToFit(b)
+        Assert(e.Cap() == 8 && c.Bytes() == 64)
+        u := e.AsSlices()
+        CpSameFrom(u.front, u.back, 3, 5)
     }
-    for i in 0..2 {
-        try e.Push(b, i)
-    }
-    e.ShrinkToFit(b)
-    Assert(g.Failed() == 1 && e.Cap() == 64 && c.Bytes() == 512)
-    t := e.AsSlices()
-    CpSameFrom(t.front, t.back, 3, 5)
-    e.ShrinkToFit(b)
-    Assert(e.Cap() == 8 && c.Bytes() == 64)
-    u := e.AsSlices()
-    CpSameFrom(u.front, u.back, 3, 5)
-    e.Free(b)
     Assert(c.Live() == 0)
 }
 

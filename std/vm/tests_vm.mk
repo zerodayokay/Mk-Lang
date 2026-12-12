@@ -522,33 +522,35 @@ test "VM a reserved code region runs what Commit took, and keeps it over a secon
 
 test "VM CodeRegion.Commit outside whole pages of the region is Misaligned" {
     ps := PageSize()
-    var c := CodeRegion.Reserve(4 * ps) else {
-        Assert(false)
-        return
-    }
-    var bad := 0
-    c.Commit(1, ps) else e {
-        if IsMisaligned(e) {
-            bad += 1
+    {
+        var c := CodeRegion.Reserve(4 * ps) else {
+            Assert(false)
+            return
         }
-    }
-    c.Commit(0, 0) else e {
-        if IsMisaligned(e) {
-            bad += 1
+        defer c.Release()
+        var bad := 0
+        c.Commit(1, ps) else e {
+            if IsMisaligned(e) {
+                bad += 1
+            }
         }
-    }
-    c.Commit(3 * ps, 2 * ps) else e {
-        if IsMisaligned(e) {
-            bad += 1
+        c.Commit(0, 0) else e {
+            if IsMisaligned(e) {
+                bad += 1
+            }
         }
-    }
-    c.Commit(-ps, ps) else e {
-        if IsMisaligned(e) {
-            bad += 1
+        c.Commit(3 * ps, 2 * ps) else e {
+            if IsMisaligned(e) {
+                bad += 1
+            }
         }
+        c.Commit(-ps, ps) else e {
+            if IsMisaligned(e) {
+                bad += 1
+            }
+        }
+        Assert(bad == 4)
     }
-    Assert(bad == 4)
-    c.Release()
     var n := CodeRegion.New(ps) else {
         Assert(false)
         return

@@ -99,8 +99,8 @@ TestDriveTask(io: Io, cli: &Conn, idle: time.Duration, exited: &Mutex[int]) {
     nc := io.NoCancel()
     cli.Drive(io, idle) else {
         var g := exited.Lock(nc).Must()
+        defer g.Unlock()
         *g.Mut() = -1
-        g.Unlock()
         return
     }
     var g := exited.Lock(nc).Must()
@@ -114,9 +114,11 @@ TestHandshakePeer(a: &Alloc, io: Io, peer: &net.Conn, win: int, max_streams: int
     Assert(ok)
     Assert(CoreBytesEq(&pref, &Preface))
     // Expect client SETTINGS.
-    f0 := TestReadFrame(a, io, peer).Must().Must()
-    Assert(f0.kind == TypeSettings)
-    f0.Free(a)
+    {
+        f0 := TestReadFrame(a, io, peer).Must().Must()
+        defer f0.Free(a)
+        Assert(f0.kind == TypeSettings)
+    }
     // Send server SETTINGS + SETTINGS ACK.
     TestSendPeerSettings(io, peer, win, max_streams)
     TestSendAck(io, peer)
@@ -152,9 +154,11 @@ test "H2 client Drive exits after idle_limit when idle and stays running while i
             io.Sleep(time.Millis(5)).Must()
             tries += 1
         }
-        var g := exited.Lock(io).Must()
-        Assert(*g.Ref() == 1)
-        g.Unlock()
+        {
+            var g := exited.Lock(io).Must()
+            defer g.Unlock()
+            Assert(*g.Ref() == 1)
+        }
         s.Cancel()
     }
     Assert(cli_box.Ref().Draining())
@@ -176,14 +180,18 @@ test "H2 client Drive exits after idle_limit when idle and stays running while i
         s2.go TestWriterTask(io, srv_box2.Ref())
         s2.go TestDriveTask(io, cli_box2.Ref(), time.Millis(0), &exited2)
         io.Sleep(time.Millis(25)).Must()
-        var g0 := exited2.Lock(io).Must()
-        Assert(*g0.Ref() == 0)
-        g0.Unlock()
+        {
+            var g0 := exited2.Lock(io).Must()
+            defer g0.Unlock()
+            Assert(*g0.Ref() == 0)
+        }
         s2.Cancel()
     }
-    var g1 := exited2.Lock(io).Must()
-    Assert(*g1.Ref() == -1)
-    g1.Unlock()
+    {
+        var g1 := exited2.Lock(io).Must()
+        defer g1.Unlock()
+        Assert(*g1.Ref() == -1)
+    }
     srv_box2.Take(h.Alloc()).Abandon()
     cli_box2.Take(h.Alloc()).Abandon()
 }
@@ -250,9 +258,11 @@ test "H2 client leader handoff on cancel lets 10 waiting streams complete" (sys:
         }
         s.Cancel()
     }
-    var g := ok_cnt.Lock(io).Must()
-    Assert(*g.Ref() == 10)
-    g.Unlock()
+    {
+        var g := ok_cnt.Lock(io).Must()
+        defer g.Unlock()
+        Assert(*g.Ref() == 10)
+    }
     srv_box.Take(h.Alloc()).Abandon()
     cli_box.Take(h.Alloc()).Abandon()
 }
@@ -278,9 +288,11 @@ TestPeerHandshakeThenDrain(io: Io, h: &Heap, peer: &net.Conn, win: int, max_stre
             f.Free(a)
             if is_h {
                 var p200: [1](name: str, val: str) = [(name: ":status", val: "200")]
-                b200 := TestEncodeHeaders(a, mut enc, &p200)
-                TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, b200.Items())
-                b200.Free(a)
+                {
+                    b200 := TestEncodeHeaders(a, mut enc, &p200)
+                    defer b200.Free(a)
+                    TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, b200.Items())
+                }
                 sent_sync = true
             }
         } else {
@@ -375,9 +387,11 @@ test "H2 client ProgressFloor timer aborts starved Send without peer WINDOW_UPDA
         cli_box.Ref().Send(io, sr, &big, true) else {
             send_failed = true
         }
-        var g := stop.Lock(io).Must()
-        *g.Mut() = true
-        g.Unlock()
+        {
+            var g := stop.Lock(io).Must()
+            defer g.Unlock()
+            *g.Mut() = true
+        }
         cli_box.Ref().Release(sr)
     }
     Assert(send_failed)
@@ -509,9 +523,11 @@ test "H2 client Drive replies to PING and exits cleanly on GOAWAY" (sys: &System
             io.Sleep(time.Millis(5)).Must()
             tries += 1
         }
-        var ge := exited.Lock(io).Must()
-        Assert(*ge.Ref() == 1)
-        ge.Unlock()
+        {
+            var ge := exited.Lock(io).Must()
+            defer ge.Unlock()
+            Assert(*ge.Ref() == 1)
+        }
         s.Cancel()
     }
     Assert(!cli_box.Ref().Usable())

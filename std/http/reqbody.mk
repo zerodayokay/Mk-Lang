@@ -472,24 +472,24 @@ export Link.SetBodyLimit(&self, max_bytes: i64) {
         var g := b.Lock(nc) else {
             Panic("http: a streaming body's NoCancel lock was cancelled")
         }
+        defer g.Unlock()
         st := g.Mut()
         st.limit = ClampBodyLimit(max_bytes, st.server_limit)
         if st.read > st.limit {
             st.too_large = true
         }
-        g.Unlock()
         return
     }
     if b := self.h2_body {
         var g := b.Lock(nc) else {
             Panic("http: a streaming body's NoCancel lock was cancelled")
         }
+        defer g.Unlock()
         st := g.Mut()
         st.limit = ClampBodyLimit(max_bytes, st.server_limit)
         if st.read > st.limit {
             st.too_large = true
         }
-        g.Unlock()
         return
     }
     if b := self.h3_body {

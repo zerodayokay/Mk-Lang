@@ -22,11 +22,14 @@ AbandonLine(m: &Mutex[Line], io: Io) {
 // LineUntouched: no byte of a reply was read on the Line's connection since
 // it was installed.
 LineUntouched(m: &Mutex[Line], io: Io): bool {
-    g := m.Lock(io.NoCancel()) else {
-        Panic("http.Client: a NoCancel lock was cancelled")
+    f: bool
+    {
+        g := m.Lock(io.NoCancel()) else {
+            Panic("http.Client: a NoCancel lock was cancelled")
+        }
+        defer g.Unlock()
+        f = g.Ref().fresh
     }
-    f := g.Ref().fresh
-    g.Unlock()
     return f
 }
 

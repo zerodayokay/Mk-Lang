@@ -64,37 +64,39 @@ test "an OutOfMemory at any allocation leaves the decoder Unusable, and never a 
         f := mem.Failing.New(h, at)
         fa := f.Alloc()
         at += 1
-        var dec := Decoder.New(fa, 256, 1 << 16) else {
-            continue
-        }
-        var got := FieldBlock.New(fa)
-        var broken := false
-        for i, w in &wires {
-            got.Reset()
-            match dec.Decode(fa, mut got, *w) {
-                ok(o) {
-                    Assert(!broken)
-                    if i < 3 {
-                        Assert(o == Outcome.Fits && PairsAre(&got, L6[i]))
-                    } else {
-                        Assert(o == Outcome.Fits && got.Len() == 1 && got.Get(0).value.Len() == 8000)
-                    }
-                }
-                err(e) {
-                    match e {
-                        OutOfMemory {
-                            Assert(!broken)
-                            broken = true
-                            fails += 1
+        {
+            var dec := Decoder.New(fa, 256, 1 << 16) else {
+                continue
+            }
+            defer dec.Free(fa)
+            var got := FieldBlock.New(fa)
+            var broken := false
+            for i, w in &wires {
+                got.Reset()
+                match dec.Decode(fa, mut got, *w) {
+                    ok(o) {
+                        Assert(!broken)
+                        if i < 3 {
+                            Assert(o == Outcome.Fits && PairsAre(&got, L6[i]))
+                        } else {
+                            Assert(o == Outcome.Fits && got.Len() == 1 && got.Get(0).value.Len() == 8000)
                         }
-                        Unusable { Assert(broken) }
-                        _ { Assert(false) }
+                    }
+                    err(e) {
+                        match e {
+                            OutOfMemory {
+                                Assert(!broken)
+                                broken = true
+                                fails += 1
+                            }
+                            Unusable { Assert(broken) }
+                            _ { Assert(false) }
+                        }
                     }
                 }
             }
+            got.Free(fa)
         }
-        got.Free(fa)
-        dec.Free(fa)
         if f.Failed() == 0 {
             break
         }

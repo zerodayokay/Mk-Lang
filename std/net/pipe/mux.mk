@@ -667,9 +667,12 @@ impl net.MuxEngine for PipeMux {
     Usable(&self, io: Io): bool {
         _ = io
         sh := self.shared.Ref()
-        var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
-        ok_ := !(&*g.Ref()).closed
-        g.Unlock()
+        ok_: bool
+        {
+            var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
+            defer g.Unlock()
+            ok_ = !(&*g.Ref()).closed
+        }
         return ok_
     }
 

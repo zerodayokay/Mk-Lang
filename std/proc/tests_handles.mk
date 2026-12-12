@@ -53,10 +53,12 @@ SpHandlesChild(sys: &System, mode: str): never {
         if n != 1 {
             Exit(91)
         }
-        s := SpStreamOf(got.Remove(0))
-        got.FreeEmpty(a)
-        s.WriteAll(io, "from child".AsBytes()) else { Exit(93) }
-        s.Close()
+        {
+            s := SpStreamOf(got.Remove(0))
+            defer s.Close()
+            got.FreeEmpty(a)
+            s.WriteAll(io, "from child".AsBytes()) else { Exit(93) }
+        }
         Exit(0)
     }
     if n != 3 {
@@ -64,17 +66,19 @@ SpHandlesChild(sys: &System, mode: str): never {
     }
     f := SpFileOf(got.Remove(0))
     var w := SpFileOf(got.Remove(0))
-    l := SpListenerOf(got.Remove(0))
-    got.FreeEmpty(a)
-    var b: [32]u8 = [0; 32]
-    k := f.ReadAt(io, 0, mut b) else { Exit(93) }
-    w.WriteAll(io, b[0..k]) else { Exit(94) }
-    w.Abandon()
-    f.Abandon()
-    c := l.Accept(io) else { Exit(95) }
-    c.WriteAll(io, "acc".AsBytes()) else { Exit(95) }
-    c.Close()
-    l.Close()
+    {
+        l := SpListenerOf(got.Remove(0))
+        defer l.Close()
+        got.FreeEmpty(a)
+        var b: [32]u8 = [0; 32]
+        k := f.ReadAt(io, 0, mut b) else { Exit(93) }
+        w.WriteAll(io, b[0..k]) else { Exit(94) }
+        w.Abandon()
+        f.Abandon()
+        c := l.Accept(io) else { Exit(95) }
+        c.WriteAll(io, "acc".AsBytes()) else { Exit(95) }
+        c.Close()
+    }
     // Only the first Inherited takes the handles.
     var again := HeapList[net.Passed].New(a)
     m := Inherited(a, io, mut again) else { Exit(96) }
@@ -198,19 +202,21 @@ test "Command.handles: Spawn refuses an MK_HANDLES entry, 65 handles and a pipe 
     Assert(SpCode(child.Wait(io).Must()) == 0)
     // A connected stream: Unsupported on Windows, given on Linux (the
     // stream block below).
-    tl := net.Listen(io, "127.0.0.1:0").Must()
-    var ab: [32]u8 = [0; 32]
-    s1 := net.Dial(io, SpAddr(mut ab, tl.Port())).Must()
-    var st: [1]Pass = [Pass.Stream(s: &s1)]
-    c.handles = &st
-    if SpWin() {
-        Assert(match SpErr(sys, &c) {
-            Unsupported { true }
-            _ { false }
-        })
+    {
+        tl := net.Listen(io, "127.0.0.1:0").Must()
+        defer tl.Close()
+        var ab: [32]u8 = [0; 32]
+        s1 := net.Dial(io, SpAddr(mut ab, tl.Port())).Must()
+        var st: [1]Pass = [Pass.Stream(s: &s1)]
+        c.handles = &st
+        if SpWin() {
+            Assert(match SpErr(sys, &c) {
+                Unsupported { true }
+                _ { false }
+            })
+        }
+        s1.Close()
     }
-    s1.Close()
-    tl.Close()
     // A Unix-domain listener: Unsupported on Windows (the child could not
     // tell its family), given on Linux. Use a relative name in the child's
     // scratch directory so the socket address fits even with a long TEMP.
@@ -219,16 +225,18 @@ test "Command.handles: Spawn refuses an MK_HANDLES entry, 65 handles and a pipe 
         tf.Close(io).Must()
         fs.Remove(io, up).Must()
         // Windows 10 1803 and later (the hosts this runs on) have them.
-        ul := net.ListenUnix(io, up).Must()
-        var ux: [1]Pass = [Pass.Listener(l: &ul)]
-        var u := DefaultCommand
-        u.args = &args
-        u.handles = &ux
-        Assert(match SpErr(sys, &u) {
-            Unsupported { true }
-            _ { false }
-        })
-        ul.Close()
+        {
+            ul := net.ListenUnix(io, up).Must()
+            defer ul.Close()
+            var ux: [1]Pass = [Pass.Listener(l: &ul)]
+            var u := DefaultCommand
+            u.args = &args
+            u.handles = &ux
+            Assert(match SpErr(sys, &u) {
+                Unsupported { true }
+                _ { false }
+            })
+        }
         fs.Remove(io, up).Must()
     }
     r.Close()

@@ -478,44 +478,45 @@ test "TextMap.Reserve, ShrinkToFit and Clear keep or free the key copies, and th
             copies += 1
         }
     }
-    var m := try TextMap[int].WithCapacity(a, 100)
-    onerr m.Free(a)
-    Assert(m.Cap() == 112 && c.Bytes() == CpTableBytes(112, 24))
-    r0 := f.Requests()
-    for i in 0..n {
-        try m.Set(a, CpTextKeys[i], i)
+    {
+        var m := try TextMap[int].WithCapacity(a, 100)
+        defer m.Free(a)
+        Assert(m.Cap() == 112 && c.Bytes() == CpTableBytes(112, 24))
+        r0 := f.Requests()
+        for i in 0..n {
+            try m.Set(a, CpTextKeys[i], i)
+        }
+        // Only the copies ask the allocator.
+        Assert(f.Requests() == r0 + copies && m.Cap() == 112 && c.Bytes() == CpTableBytes(112, 24) + copied)
+        m.ShrinkToFit(a)
+        Assert(m.Cap() == 14 && c.Bytes() == CpTableBytes(14, 24) + copied && c.Live() == 2 + copies)
+        for i in 0..n {
+            Assert(*m.Get(CpTextKeys[i]).Must() == i)
+        }
+        var seen := 0
+        for e in m.Iter() {
+            Assert(CpTextKeys[*e.value] == e.key)
+            seen += 1
+        }
+        Assert(seen == n)
+        try m.Reserve(a, 50)
+        Assert(m.Cap() == 112 && c.Bytes() == CpTableBytes(112, 24) + copied)
+        for i in 0..n {
+            Assert(*m.Get(CpTextKeys[i]).Must() == i)
+        }
+        m.Clear(a)
+        Assert(m.Len() == 0 && m.Cap() == 112 && c.Bytes() == CpTableBytes(112, 24) && c.Live() == 2)
+        Assert(m.Get("short").IsNone() && m.Get("a key long enough to be copied 1").IsNone())
+        for i in 0..n {
+            try m.Set(a, CpTextKeys[i], -i)
+        }
+        Assert(*m.Get("another key that the map copies").Must() == -10)
+        m.Clear(a)
+        m.ShrinkToFit(a)
+        Assert(m.Cap() == 0 && c.Bytes() == 0 && c.Live() == 0)
+        try m.Set(a, "sixteen bytes!!!", 16)
+        Assert(*m.Get("sixteen bytes!!!").Must() == 16)
     }
-    // Only the copies ask the allocator.
-    Assert(f.Requests() == r0 + copies && m.Cap() == 112 && c.Bytes() == CpTableBytes(112, 24) + copied)
-    m.ShrinkToFit(a)
-    Assert(m.Cap() == 14 && c.Bytes() == CpTableBytes(14, 24) + copied && c.Live() == 2 + copies)
-    for i in 0..n {
-        Assert(*m.Get(CpTextKeys[i]).Must() == i)
-    }
-    var seen := 0
-    for e in m.Iter() {
-        Assert(CpTextKeys[*e.value] == e.key)
-        seen += 1
-    }
-    Assert(seen == n)
-    try m.Reserve(a, 50)
-    Assert(m.Cap() == 112 && c.Bytes() == CpTableBytes(112, 24) + copied)
-    for i in 0..n {
-        Assert(*m.Get(CpTextKeys[i]).Must() == i)
-    }
-    m.Clear(a)
-    Assert(m.Len() == 0 && m.Cap() == 112 && c.Bytes() == CpTableBytes(112, 24) && c.Live() == 2)
-    Assert(m.Get("short").IsNone() && m.Get("a key long enough to be copied 1").IsNone())
-    for i in 0..n {
-        try m.Set(a, CpTextKeys[i], -i)
-    }
-    Assert(*m.Get("another key that the map copies").Must() == -10)
-    m.Clear(a)
-    m.ShrinkToFit(a)
-    Assert(m.Cap() == 0 && c.Bytes() == 0 && c.Live() == 0)
-    try m.Set(a, "sixteen bytes!!!", 16)
-    Assert(*m.Get("sixteen bytes!!!").Must() == 16)
-    m.Free(a)
     Assert(c.Live() == 0)
 }
 

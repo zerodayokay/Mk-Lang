@@ -251,9 +251,11 @@ FloodEchoTask(io: Io, conn: &Conn, st: &Mutex[TestEchoSink]) {
 
 // Sends GET on stream 1 and reads frames until its response ends.
 FloodFinishOneRequest(a: &Alloc, io: Io, peer: &net.Conn) {
-    var blk := TestEncodeSimpleGet(a, "/done")
-    TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, blk.Items()).Must()
-    blk.Free(a)
+    {
+        var blk := TestEncodeSimpleGet(a, "/done")
+        defer blk.Free(a)
+        TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, blk.Items()).Must()
+    }
     for {
         tf := TestReadFrame(a, io, peer).Must().Must()
         done := tf.stream == 1 && (tf.flags & FlagEndStream) != 0 && (tf.kind == TypeHeaders || tf.kind == TypeData)

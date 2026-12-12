@@ -536,24 +536,26 @@ test "FixedHeap: a HeapList grows in place while nothing follows it, and its buf
     h := FixedHeap.New(mut buf[lead..lead + 4096])
     a := h.Alloc()
     for _ in 0..50 {
-        var xs := HeapList[i64].New(a)
-        var oom := -1
-        for i in 0..1_000 {
-            if oom < 0 {
-                xs.Push(a, Cast[i64](i)) else {
-                    oom = i
+        {
+            var xs := HeapList[i64].New(a)
+            defer xs.Free(a)
+            var oom := -1
+            for i in 0..1_000 {
+                if oom < 0 {
+                    xs.Push(a, Cast[i64](i)) else {
+                        oom = i
+                    }
                 }
             }
+            // 4, 8, ... 256 elements, each step grown in place: 256 * 8 bytes
+            // fit the 3,664 the buffer has, and 512 * 8 do not.
+            Assert(oom == 256 && xs.Len() == 256)
+            var sum: i64 = 0
+            for x in xs.Items() {
+                sum += x
+            }
+            Assert(sum == 32640)
         }
-        // 4, 8, ... 256 elements, each step grown in place: 256 * 8 bytes
-        // fit the 3,664 the buffer has, and 512 * 8 do not.
-        Assert(oom == 256 && xs.Len() == 256)
-        var sum: i64 = 0
-        for x in xs.Items() {
-            sum += x
-        }
-        Assert(sum == 32640)
-        xs.Free(a)
         Assert(ThWhole(&h))
     }
 }
@@ -605,26 +607,28 @@ test "FixedHeap: Boxes, a TextMap and a HeapText share one buffer and leave it w
     keys := ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta"]
     for round in 0..200 {
         k := keys[round % 8]
-        b := Box[ThPair].New(a, ThPair(a: round, b: 2)) else {
-            Assert(false)
-            continue
-        }
-        _ = m.Ensure(a, k, round) else {
-            Assert(false)
-        }
-        t.Push(a, k) else {
-            Assert(false)
-        }
-        if round % 3 == 0 {
-            _ = m.Remove(a, keys[(round + 4) % 8])
-        }
-        if round % 16 == 15 {
-            t.Set(a, "") else {
+        {
+            b := Box[ThPair].New(a, ThPair(a: round, b: 2)) else {
+                Assert(false)
+                continue
+            }
+            defer b.Free(a)
+            _ = m.Ensure(a, k, round) else {
                 Assert(false)
             }
+            t.Push(a, k) else {
+                Assert(false)
+            }
+            if round % 3 == 0 {
+                _ = m.Remove(a, keys[(round + 4) % 8])
+            }
+            if round % 16 == 15 {
+                t.Set(a, "") else {
+                    Assert(false)
+                }
+            }
+            Assert(b.Ref().a == round)
         }
-        Assert(b.Ref().a == round)
-        b.Free(a)
         Assert(ThWalk(&h) == 0)
     }
     Assert(m.Len() > 0 && m.Len() <= 8)

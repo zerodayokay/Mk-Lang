@@ -87,9 +87,11 @@ impl net.Transport for Tap {
     // Counts the call, then stalls when asked; the inner Conn is a
     // stream's, which Abandon releases.
     Close(&self, io: Io): net.Error!void {
-        var g := try self.tape.Lock(io.NoCancel())
-        g.Mut().closes += 1
-        g.Unlock()
+        {
+            var g := try self.tape.Lock(io.NoCancel())
+            defer g.Unlock()
+            g.Mut().closes += 1
+        }
         if self.stall {
             try io.Sleep(time.Seconds(100))
         }
@@ -199,9 +201,11 @@ test "a Send waiting for the write lock when the peer's Close arrives sends noth
     }
     Assert(Noted(&recv, io) == 1000)
     Assert(Noted(&send, io) == 1000)
-    g := try tape.Lock(io)
-    Assert(g.Ref().frames == 0 && g.Ref().after_close == 0 && g.Ref().closed)
-    g.Unlock()
+    {
+        g := try tape.Lock(io)
+        defer g.Unlock()
+        Assert(g.Ref().frames == 0 && g.Ref().after_close == 0 && g.Ref().closed)
+    }
     var echo: [4]u8 = [0; 4]
     try ReadN(&peer, io, mut echo, 4)
     Assert(echo[0] == 0x88 && echo[1] == 0x02 && echo[2] == 0x03 && echo[3] == 0xE8)
@@ -308,9 +312,11 @@ test "failed class across tasks: a Send cut inside its write fails the connectio
         Assert(Noted(&rc, io) == 3)
         Assert(Noted(&bat, io) - aat < 1_000_000)
         Assert(Noted(&rat, io) - aat < 1_000_000)
-        g := try tape.Lock(io)
-        Assert(g.Ref().writes == 1)
-        g.Unlock()
+        {
+            g := try tape.Lock(io)
+            defer g.Unlock()
+            Assert(g.Ref().writes == 1)
+        }
         ws.Abandon()
         peer.Abandon()
     }
@@ -344,9 +350,11 @@ test "RFC 6455 7.1.1 Close ends the closing handshake, then closes the transport
         }
     }
     Assert(closed)
-    g := try tape.Lock(io)
-    Assert(g.Ref().closes == 1)
-    g.Unlock()
+    {
+        g := try tape.Lock(io)
+        defer g.Unlock()
+        Assert(g.Ref().closes == 1)
+    }
     peer.Abandon()
 }
 
@@ -375,9 +383,11 @@ test "A transport Close that never ends stops at the close limit, also under NoC
         // The handshake takes no simulated time beyond the network's
         // latency; the stalled transport Close ends at the 200 ms limit.
         Assert(took >= 150_000_000 && took <= 201_000_000)
-        g := try tape.Lock(io)
-        Assert(g.Ref().closes == 1)
-        g.Unlock()
+        {
+            g := try tape.Lock(io)
+            defer g.Unlock()
+            Assert(g.Ref().closes == 1)
+        }
         peer.Abandon()
     }
 }
@@ -399,11 +409,13 @@ Oversize(sys: &System, seed: u64, bad: []u8, o: &Options, msg: int, off: int, hl
     try peer.WriteAll(io, bad)
     Assert(RecvCode(&sv, sys.arena, io) == 1)
     hv := sv.box.Ref()
-    g := try hv.rd.Lock(io)
-    Assert(g.Ref().msg.Len() == msg)
-    r := g.Ref()
-    Assert(r.have - r.start >= hl && r.buf[r.start] == bad[off] && r.buf[r.start + 1] == bad[off + 1])
-    g.Unlock()
+    {
+        g := try hv.rd.Lock(io)
+        defer g.Unlock()
+        Assert(g.Ref().msg.Len() == msg)
+        r := g.Ref()
+        Assert(r.have - r.start >= hl && r.buf[r.start] == bad[off] && r.buf[r.start + 1] == bad[off + 1])
+    }
     var f: [4]u8 = [0; 4]
     try ReadN(&peer, io, mut f, 4)
     Assert(f[0] == 0x88 && f[1] == 0x02 && f[2] == 0x03 && f[3] == 0xF1)

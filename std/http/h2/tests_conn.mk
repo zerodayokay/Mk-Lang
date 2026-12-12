@@ -68,9 +68,11 @@ TestEchoDeliver(st: &Mutex[TestEchoSink], conn: &Conn, r: Request) {
     s := r.stream
     Request(stream: _, head, body) := r
     nc := core.IoMasked(rt.NativeIo())
-    var g := st.Lock(nc).Must()
-    g.Mut().reqs += 1
-    g.Unlock()
+    {
+        var g := st.Lock(nc).Must()
+        defer g.Unlock()
+        g.Mut().reqs += 1
+    }
     var hs: [1]TestField = [TestField(name: "x-ok", value: "1")]
     conn.Respond(nc, s, 200, &hs, body.Len() == 0) else {
         conn.Done(s, head, body)
@@ -222,12 +224,16 @@ test "H2 server sends SETTINGS and conn WINDOW_UPDATE and prioritizes PING ACK" 
         s.go TestServerTask(sys.io, srv_box.Ref(), &sink)
         s.go TestWriterTask(sys.io, srv_box.Ref())
         // Read server initial SETTINGS + connection WINDOW_UPDATE.
-        f1 := TestReadFrame(a, sys.io, &cli_c).Must().Must()
-        Assert(f1.kind == TypeSettings && f1.stream == 0 && (f1.flags & 1) == 0)
-        f1.Free(a)
-        f2 := TestReadFrame(a, sys.io, &cli_c).Must().Must()
-        Assert(f2.kind == TypeWindowUpdate && f2.stream == 0)
-        f2.Free(a)
+        {
+            f1 := TestReadFrame(a, sys.io, &cli_c).Must().Must()
+            defer f1.Free(a)
+            Assert(f1.kind == TypeSettings && f1.stream == 0 && (f1.flags & 1) == 0)
+        }
+        {
+            f2 := TestReadFrame(a, sys.io, &cli_c).Must().Must()
+            defer f2.Free(a)
+            Assert(f2.kind == TypeWindowUpdate && f2.stream == 0)
+        }
         // Complete client preface and send PING + SETTINGS.
         TestSendClientPreface(sys.io, &cli_c)
         var ping_payload: [8]u8 = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -355,10 +361,12 @@ test "H2 server stops CONTINUATION flood (empty non-final counts as 2)" (sys: &S
         s.go TestServerTask(sys.io, srv_box.Ref(), &sink)
         s.go TestWriterTask(sys.io, srv_box.Ref())
         TestSendClientPreface(sys.io, &cli_c)
-        var hb := TestEncodeSimpleGet(a, "/cont")
-        // HEADERS without END_HEADERS, then 17 empty non-final CONTINUATIONs (count = 34 > MaxContinuations 32).
-        TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x01, 1, hb.Items()).Must()
-        hb.Free(a)
+        {
+            var hb := TestEncodeSimpleGet(a, "/cont")
+            defer hb.Free(a)
+            // HEADERS without END_HEADERS, then 17 empty non-final CONTINUATIONs (count = 34 > MaxContinuations 32).
+            TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x01, 1, hb.Items()).Must()
+        }
         for _ in 0..17 {
             TestSendRawFrame(sys.io, &cli_c, TypeContinuation, 0x00, 1, &empty) else {
                 break

@@ -362,9 +362,12 @@ Conn.ReadAndDispatch(&self, io: Io, nc: Io, deadline: ?time.Duration, accs: mut 
         }
         fail e
     }
-    sg := self.Core().st.Lock(nc).Must()
-    idle := sg.Ref().streams.active == 0
-    sg.Unlock()
+    idle: bool
+    {
+        sg := self.Core().st.Lock(nc).Must()
+        defer sg.Unlock()
+        idle = sg.Ref().streams.active == 0
+    }
     if idle {
         rd.ShrinkIdle(a)
     }

@@ -155,9 +155,11 @@ test "Box.Free of a Free value frees the value, then the box" (sys: &System) {
     a := sys.heap.Alloc()
     var r := try DfNewRes(a, "boxed")
     onerr r.Free(a)
-    b := try Box[DfRes].New(a, r)
-    Assert(b.Ref().name.Str() == "boxed")
-    b.Free(a)
+    {
+        b := try Box[DfRes].New(a, r)
+        defer b.Free(a)
+        Assert(b.Ref().name.Str() == "boxed")
+    }
     var inner := HeapList[HeapText].New(a)
     onerr inner.Free(a)
     var d := try Box[HeapList[HeapText]].New(a, inner)
@@ -199,12 +201,13 @@ test "a list of a program's own Free type is freed through its impl" (sys: &Syst
 
 test "a Free on plain elements walks nothing and frees the storage" (sys: &System) {
     a := sys.heap.Alloc()
-    var xs := HeapList[int].New(a)
-    onerr xs.Free(a)
-    for i in 0..1000 {
-        try xs.Push(a, i)
+    {
+        var xs := HeapList[int].New(a)
+        defer xs.Free(a)
+        for i in 0..1000 {
+            try xs.Push(a, i)
+        }
     }
-    xs.Free(a)
     var m := HeapMap[int, int].New(a)
     onerr m.Free(a)
     for i in 0..1000 {

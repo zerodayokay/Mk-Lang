@@ -53,12 +53,14 @@ PeerRun(a: &Arena, io: Io): int {
 
 test "SIM-Accept-Peer natively an accepted stream names the dialler; under a Sim, a Recorder and its Replayer it has no peer" (sys: &System) {
     Assert(PeerRun(sys.arena, sys.io) == 1)
-    var s := Sim.New(sys.arena, 7) else {
-        Assert(false)
-        return
+    {
+        var s := Sim.New(sys.arena, 7) else {
+            Assert(false)
+            return
+        }
+        defer s.Free()
+        Assert(PeerRun(sys.arena, s.Io()) == 2)
     }
-    Assert(PeerRun(sys.arena, s.Io()) == 2)
-    s.Free()
     var rec := Recorder.New(sys.io) else {
         Assert(false)
         return

@@ -151,10 +151,12 @@ test "SystemPool answers the same pool twice with one load on Windows; under a s
     // A Sim's Io and its NoCancel copy, a Recorder's over the native Io
     // and its NoCancel copy, and the Replayer of that recording: each is
     // Unsupported, and the recording replays without diverging.
-    var s := sim.Sim.New(sys.arena, 1).Must()
-    Assert(SpFails(&SystemCell, sys.heap, s.Io(), "", "Unsupported"))
-    Assert(SpFails(&SystemCell, sys.heap, s.Io().NoCancel(), "", "Unsupported"))
-    s.Free()
+    {
+        var s := sim.Sim.New(sys.arena, 1).Must()
+        defer s.Free()
+        Assert(SpFails(&SystemCell, sys.heap, s.Io(), "", "Unsupported"))
+        Assert(SpFails(&SystemCell, sys.heap, s.Io().NoCancel(), "", "Unsupported"))
+    }
     var rec := sim.Recorder.New(io).Must()
     Assert(SpFails(&SystemCell, sys.heap, rec.Io(), "", "Unsupported"))
     Assert(SpFails(&SystemCell, sys.heap, rec.Io().NoCancel(), "", "Unsupported"))
@@ -228,9 +230,11 @@ test "SystemPool-Cell CellPool's refused copy fails OutOfMemory, frees the arena
     // The arena went back: the process heap holds what it held before.
     Assert(rt.LiveAllocations().count == live.count)
     // Unlocked, and nothing kept: the next call loads and keeps.
-    g := SpOomCell.Lock(io).Must()
-    Assert(g.Ref().pool.IsNone() && g.Ref().loads == 1)
-    g.Unlock()
+    {
+        g := SpOomCell.Lock(io).Must()
+        defer g.Unlock()
+        Assert(g.Ref().pool.IsNone() && g.Ref().loads == 1)
+    }
     pool := CellPool(&SpOomCell, sys.heap, sys.heap.Alloc(), io, p).Must()
     Assert(pool.certs.Len() == 1 && SpLoads(&SpOomCell, io) == 2)
     fs.Remove(io, p).Must()

@@ -226,28 +226,34 @@ test "gpu vulkan Adapters, Open, resource kinds, zeroing, and Close zero leaks" 
     for pi in 0..zpx.Len() {
         Assert(zpx[pi] == 0)
     }
-    var mr := try dev.MapRead(sys.io, &bmr, 0, 256)
-    mb := mr.Bytes()
-    for bi2 in 0..mb.Len() {
-        Assert(mb[bi2] == 0)
+    {
+        var mr := try dev.MapRead(sys.io, &bmr, 0, 256)
+        defer mr.Unmap()
+        mb := mr.Bytes()
+        for bi2 in 0..mb.Len() {
+            Assert(mb[bi2] == 0)
+        }
     }
-    mr.Unmap()
 
     // Test MapWrite + Unmap + CopyBuffer + MapRead round-trip.
-    var mw := try dev.MapWrite(sys.io, &bmw, 0, 16)
-    mwb := mw.Bytes()
-    mwb[0] = 0x12
-    mwb[1] = 0x34
-    mwb[2] = 0x56
-    mwb[3] = 0x78
-    mw.Unmap()
+    {
+        var mw := try dev.MapWrite(sys.io, &bmw, 0, 16)
+        defer mw.Unmap()
+        mwb := mw.Bytes()
+        mwb[0] = 0x12
+        mwb[1] = 0x34
+        mwb[2] = 0x56
+        mwb[3] = 0x78
+    }
 
     var enc := try dev.Encoder("copy")
     enc.CopyBuffer(&bmw, 0, &bmr, 0, 16)
     enc.Submit() else { Panic("vk copy submit failed") }
-    var mr2 := try dev.MapRead(sys.io, &bmr, 0, 16)
-    Assert(TestReadU32(mr2.Bytes()[0..4]) == 0x78563412)
-    mr2.Unmap()
+    {
+        var mr2 := try dev.MapRead(sys.io, &bmr, 0, 16)
+        defer mr2.Unmap()
+        Assert(TestReadU32(mr2.Bytes()[0..4]) == 0x78563412)
+    }
 
     _ = try dev.TakeMessages(&a)
 }
@@ -716,14 +722,16 @@ test "gpu vulkan S1 compute pipelines DoubleCs, PostInvertCs, and PrefixSumCs" (
     cp2.End()
     ce2.CopyBuffer(&sbuf, 0, &rbuf, 0, 256)
     ce2.Submit() else { Panic("pre submit failed") }
-    var mr2 := try dev.MapRead(sys.io, &rbuf, 0, 256)
-    mb2 := mr2.Bytes()
-    Assert(TestReadU32(mb2[0..4]) == 1)
-    Assert(TestReadU32(mb2[4..8]) == 3)
-    Assert(TestReadU32(mb2[8..12]) == 6)
-    Assert(TestReadU32(mb2[12..16]) == 10)
-    Assert(TestReadU32(mb2[252..256]) == 2080)
-    mr2.Unmap()
+    {
+        var mr2 := try dev.MapRead(sys.io, &rbuf, 0, 256)
+        defer mr2.Unmap()
+        mb2 := mr2.Bytes()
+        Assert(TestReadU32(mb2[0..4]) == 1)
+        Assert(TestReadU32(mb2[4..8]) == 3)
+        Assert(TestReadU32(mb2[8..12]) == 6)
+        Assert(TestReadU32(mb2[12..16]) == 10)
+        Assert(TestReadU32(mb2[252..256]) == 2080)
+    }
 
     // 3. PostInvertCs
     cs_inv := try MakeShader(mut dev, &a, PostInvertCsSpirvZ, Stage.Compute, "CsMain", "inv-cs")

@@ -30,17 +30,19 @@ TestHoldDeliver(st: &Mutex[SrvCapture], conn: &Conn, r: Request) {
     s := r.stream
     Request(stream: _, head, body) := r
     nc := core.IoMasked(rt.NativeIo())
-    var g := st.Lock(nc).Must()
-    g.Mut().count += 1
-    for f in head.Iter() {
-        if CoreBytesEq(f.name, ":method".AsBytes()) {
-            n := if f.value.Len() < 16 { f.value.Len() } else { 16 }
-            (mut g.Mut().last_method[0..n]).CopyFrom(f.value[0..n])
-            g.Mut().last_method_len = n
+    {
+        var g := st.Lock(nc).Must()
+        defer g.Unlock()
+        g.Mut().count += 1
+        for f in head.Iter() {
+            if CoreBytesEq(f.name, ":method".AsBytes()) {
+                n := if f.value.Len() < 16 { f.value.Len() } else { 16 }
+                (mut g.Mut().last_method[0..n]).CopyFrom(f.value[0..n])
+                g.Mut().last_method_len = n
+            }
         }
+        g.Mut().last_body_len = body.Len()
     }
-    g.Mut().last_body_len = body.Len()
-    g.Unlock()
     // Echo body and test connection-specific header filtering + lowercasing.
     var hs: [2]TestField = [
         TestField(name: "X-Custom", value: "val"),
@@ -81,16 +83,18 @@ TestDecodeStatusAndBody(a: &Alloc, io: Io, peer: &net.Conn, dec: mut fields.Deco
     for {
         tf := TestReadFrame(a, io, peer).Must().Must()
         if tf.stream == target_stream && tf.kind == TypeHeaders {
-            var blk := fields.FieldBlock.New(a)
-            _ = dec.Decode(a, mut blk, tf.payload.Items()).Must()
-            resp := fields.CheckResponse(&blk).Must()
-            // Verify Connection header was stripped and X-Custom became lowercase.
-            Assert(!TestHasHeader(&blk, "connection"))
-            if resp.status >= 200 {
-                Assert(TestHasHeader(&blk, "x-custom"))
-                status = resp.status
+            {
+                var blk := fields.FieldBlock.New(a)
+                defer blk.Free(a)
+                _ = dec.Decode(a, mut blk, tf.payload.Items()).Must()
+                resp := fields.CheckResponse(&blk).Must()
+                // Verify Connection header was stripped and X-Custom became lowercase.
+                Assert(!TestHasHeader(&blk, "connection"))
+                if resp.status >= 200 {
+                    Assert(TestHasHeader(&blk, "x-custom"))
+                    status = resp.status
+                }
             }
-            blk.Free(a)
             if (tf.flags & 0x01) != 0 && status >= 200 {
                 tf.Free(a)
                 return (status: status, body_len: body_len)
@@ -126,14 +130,18 @@ test "H2 server handles POST + trailers and strips hop-by-hop headers over 4 KiB
             (name: ":path", val: "/post"),
             (name: "content-length", val: "5"),
         ]
-        var hb := TestEncodeHeaders(a, mut enc, &req_pairs)
-        TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x04, 1, hb.Items()).Must()
-        hb.Free(a)
+        {
+            var hb := TestEncodeHeaders(a, mut enc, &req_pairs)
+            defer hb.Free(a)
+            TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x04, 1, hb.Items()).Must()
+        }
         TestSendRawFrame(sys.io, &cli_c, TypeData, 0x00, 1, "hello".AsBytes()).Must()
         var tr_pairs: [1](name: str, val: str) = [(name: "x-trailer", val: "done")]
-        var tb := TestEncodeHeaders(a, mut enc, &tr_pairs)
-        TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 1, tb.Items()).Must()
-        tb.Free(a)
+        {
+            var tb := TestEncodeHeaders(a, mut enc, &tr_pairs)
+            defer tb.Free(a)
+            TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 1, tb.Items()).Must()
+        }
         var dec := fields.Decoder.New(a, fields.DefaultTableBytes, 16384).Must()
         defer dec.Free(a)
         (status, body_len) := TestDecodeStatusAndBody(a, sys.io, &cli_c, mut dec, 1)
@@ -170,17 +178,21 @@ test "H2 server returns inline 501 CONNECT, 431 (preserving HPACK), 413, and 100
             (name: ":method", val: "CONNECT"),
             (name: ":authority", val: "example.com:443"),
         ]
-        var c_hb := TestEncodeHeaders(a, mut enc, &conn_pairs)
-        TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 1, c_hb.Items()).Must()
-        c_hb.Free(a)
+        {
+            var c_hb := TestEncodeHeaders(a, mut enc, &conn_pairs)
+            defer c_hb.Free(a)
+            TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 1, c_hb.Items()).Must()
+        }
         var got_501 := false
         for !got_501 {
             tf := TestReadFrame(a, sys.io, &cli_c).Must().Must()
             if tf.stream == 1 && tf.kind == TypeHeaders {
-                var blk := fields.FieldBlock.New(a)
-                _ = dec.Decode(a, mut blk, tf.payload.Items()).Must()
-                Assert(fields.CheckResponse(&blk).Must().status == 501)
-                blk.Free(a)
+                {
+                    var blk := fields.FieldBlock.New(a)
+                    defer blk.Free(a)
+                    _ = dec.Decode(a, mut blk, tf.payload.Items()).Must()
+                    Assert(fields.CheckResponse(&blk).Must().status == 501)
+                }
                 got_501 = true
             }
             tf.Free(a)
@@ -195,17 +207,21 @@ test "H2 server returns inline 501 CONNECT, 431 (preserving HPACK), 413, and 100
             (name: ":path", val: "/big"),
             (name: "x-keep", val: str.From(&big_val).Must()),
         ]
-        var b_hb := TestEncodeHeaders(a, mut enc, &big_pairs)
-        TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 3, b_hb.Items()).Must()
-        b_hb.Free(a)
+        {
+            var b_hb := TestEncodeHeaders(a, mut enc, &big_pairs)
+            defer b_hb.Free(a)
+            TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 3, b_hb.Items()).Must()
+        }
         var got_431 := false
         for !got_431 {
             tf := TestReadFrame(a, sys.io, &cli_c).Must().Must()
             if tf.stream == 3 && tf.kind == TypeHeaders {
-                var blk := fields.FieldBlock.New(a)
-                _ = dec.Decode(a, mut blk, tf.payload.Items()).Must()
-                Assert(fields.CheckResponse(&blk).Must().status == 431)
-                blk.Free(a)
+                {
+                    var blk := fields.FieldBlock.New(a)
+                    defer blk.Free(a)
+                    _ = dec.Decode(a, mut blk, tf.payload.Items()).Must()
+                    Assert(fields.CheckResponse(&blk).Must().status == 431)
+                }
                 got_431 = true
             }
             tf.Free(a)
@@ -219,17 +235,21 @@ test "H2 server returns inline 501 CONNECT, 431 (preserving HPACK), 413, and 100
             (name: ":path", val: "/exp"),
             (name: "expect", val: "100-continue"),
         ]
-        var o_hb := TestEncodeHeaders(a, mut enc, &ok_pairs)
-        TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x04, 5, o_hb.Items()).Must()
-        o_hb.Free(a)
+        {
+            var o_hb := TestEncodeHeaders(a, mut enc, &ok_pairs)
+            defer o_hb.Free(a)
+            TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x04, 5, o_hb.Items()).Must()
+        }
         var got_100 := false
         for !got_100 {
             tf := TestReadFrame(a, sys.io, &cli_c).Must().Must()
             if tf.stream == 5 && tf.kind == TypeHeaders {
-                var blk := fields.FieldBlock.New(a)
-                _ = dec.Decode(a, mut blk, tf.payload.Items()).Must()
-                Assert(fields.CheckResponse(&blk).Must().status == 100)
-                blk.Free(a)
+                {
+                    var blk := fields.FieldBlock.New(a)
+                    defer blk.Free(a)
+                    _ = dec.Decode(a, mut blk, tf.payload.Items()).Must()
+                    Assert(fields.CheckResponse(&blk).Must().status == 100)
+                }
                 got_100 = true
             }
             tf.Free(a)
@@ -241,10 +261,12 @@ test "H2 server returns inline 501 CONNECT, 431 (preserving HPACK), 413, and 100
         for !got_413 {
             tf := TestReadFrame(a, sys.io, &cli_c).Must().Must()
             if tf.stream == 5 && tf.kind == TypeHeaders {
-                var blk := fields.FieldBlock.New(a)
-                _ = dec.Decode(a, mut blk, tf.payload.Items()).Must()
-                Assert(fields.CheckResponse(&blk).Must().status == 413)
-                blk.Free(a)
+                {
+                    var blk := fields.FieldBlock.New(a)
+                    defer blk.Free(a)
+                    _ = dec.Decode(a, mut blk, tf.payload.Items()).Must()
+                    Assert(fields.CheckResponse(&blk).Must().status == 413)
+                }
                 got_413 = true
             }
             tf.Free(a)
@@ -323,9 +345,11 @@ test "H2 server resets 1-byte dribble stream on ProgressFloor timeout" (sys: &Sy
             (name: ":authority", val: "example.com"),
             (name: ":path", val: "/dribble"),
         ]
-        var hb := TestEncodeHeaders(a, mut enc, &pairs)
-        TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x04, 1, hb.Items()).Must()
-        hb.Free(a)
+        {
+            var hb := TestEncodeHeaders(a, mut enc, &pairs)
+            defer hb.Free(a)
+            TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x04, 1, hb.Items()).Must()
+        }
         var one: [1]u8 = [0x31]
         TestSendRawFrame(sys.io, &cli_c, TypeData, 0x00, 1, &one).Must()
         var got_rst := false
@@ -409,14 +433,16 @@ test "H2 streaming server recycles slots on HEADERS plus malformed trailers in o
         for i in 0..45 {
             sid := Trunc[u32](1 + i * 2)
             var hb := TestEncodeHeaders(a, mut enc, &req_pairs)
-            var tb := TestEncodeHeaders(a, mut enc, &bad_tr_pairs)
-            var batch := HeapList[u8].New(a)
-            TestAppendRawFrame(a, mut batch, TypeHeaders, 0x04, sid, hb.Items())
-            TestAppendRawFrame(a, mut batch, TypeHeaders, 0x05, sid, tb.Items())
-            cli_c.WriteAll(sys.io, batch.Items()).Must()
-            batch.Free(a)
-            hb.Free(a)
-            tb.Free(a)
+            {
+                var tb := TestEncodeHeaders(a, mut enc, &bad_tr_pairs)
+                defer tb.Free(a)
+                var batch := HeapList[u8].New(a)
+                TestAppendRawFrame(a, mut batch, TypeHeaders, 0x04, sid, hb.Items())
+                TestAppendRawFrame(a, mut batch, TypeHeaders, 0x05, sid, tb.Items())
+                cli_c.WriteAll(sys.io, batch.Items()).Must()
+                batch.Free(a)
+                hb.Free(a)
+            }
             var got_proto := false
             for !got_proto {
                 tf := TestReadFrame(a, sys.io, &cli_c).Must().Must()
@@ -441,9 +467,11 @@ test "H2 streaming server recycles slots on HEADERS plus malformed trailers in o
             (name: ":authority", val: "example.com"),
             (name: ":path", val: "/ok"),
         ]
-        var ok_hb := TestEncodeHeaders(a, mut enc, &ok_pairs)
-        TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 91, ok_hb.Items()).Must()
-        ok_hb.Free(a)
+        {
+            var ok_hb := TestEncodeHeaders(a, mut enc, &ok_pairs)
+            defer ok_hb.Free(a)
+            TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 91, ok_hb.Items()).Must()
+        }
         (status: st_code, body_len: _) := TestDecodeStatusAndBody(a, sys.io, &cli_c, mut dec, 91)
         Assert(st_code == 200)
         cli_c.Close(sys.io) else { cli_c.Abandon() }

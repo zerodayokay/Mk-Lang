@@ -106,37 +106,38 @@ test "HeapBitset grows dynamically, does word Union/Intersect/ClearAll, and iter
     }
     Assert(got.Len() == 4 && got[0] == 0 && got[1] == 63 && got[2] == 64 && got[3] == 130)
 
-    var b2 := HeapBitset.New(a)
-    onerr b2.Free(a)
-    try b2.Set(a, 64)
-    try b2.Set(a, 200)
-    try b2.Set(a, 255)
-    b2.Remove(999)
-    b2.Remove(255)
+    {
+        var b2 := HeapBitset.New(a)
+        defer b2.Free(a)
+        try b2.Set(a, 64)
+        try b2.Set(a, 200)
+        try b2.Set(a, 255)
+        b2.Remove(999)
+        b2.Remove(255)
 
-    // Union grows b1 to b2.Len() (256) and merges word by word.
-    try b1.Union(a, &b2)
-    Assert(b1.Len() == 256 && b1.Count() == 5)
-    Assert(b1.Has(0) && b1.Has(63) && b1.Has(64) && b1.Has(130) && b1.Has(200) && !b1.Has(255))
+        // Union grows b1 to b2.Len() (256) and merges word by word.
+        try b1.Union(a, &b2)
+        Assert(b1.Len() == 256 && b1.Count() == 5)
+        Assert(b1.Has(0) && b1.Has(63) && b1.Has(64) && b1.Has(130) && b1.Has(200) && !b1.Has(255))
 
-    // Intersect keeps shared bits {64, 200}.
-    b1.Intersect(&b2)
-    Assert(b1.Count() == 2 && b1.Has(64) && b1.Has(200) && !b1.Has(0) && !b1.Has(130))
+        // Intersect keeps shared bits {64, 200}.
+        b1.Intersect(&b2)
+        Assert(b1.Count() == 2 && b1.Has(64) && b1.Has(200) && !b1.Has(0) && !b1.Has(130))
 
-    // Resize shrink clears tail bits so growing back stays zero-clean, and
-    // Intersect against a shorter bitset clears trailing words past b2.Len().
-    try b2.Resize(a, 70)
-    Assert(!b2.Has(200) && b2.Count() == 1)
-    b1.Intersect(&b2)
-    Assert(b1.Count() == 1 && b1.Has(64) && !b1.Has(200))
-    try b2.Resize(a, 250)
-    Assert(!b2.Has(200) && b2.Count() == 1)
+        // Resize shrink clears tail bits so growing back stays zero-clean, and
+        // Intersect against a shorter bitset clears trailing words past b2.Len().
+        try b2.Resize(a, 70)
+        Assert(!b2.Has(200) && b2.Count() == 1)
+        b1.Intersect(&b2)
+        Assert(b1.Count() == 1 && b1.Has(64) && !b1.Has(200))
+        try b2.Resize(a, 250)
+        Assert(!b2.Has(200) && b2.Count() == 1)
 
-    b1.ClearAll()
-    Assert(b1.Count() == 0 && b1.IterOnes().Next().IsNone())
+        b1.ClearAll()
+        Assert(b1.Count() == 0 && b1.IterOnes().Next().IsNone())
 
-    b1.Free(a)
-    b2.Free(a)
+        b1.Free(a)
+    }
     Assert(c.Live() == 0)
 
     // Bitset ClearAll & IterOnes parity.

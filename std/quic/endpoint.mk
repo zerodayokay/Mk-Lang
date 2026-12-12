@@ -923,9 +923,12 @@ DispatchWithEp(ep_box: &EpBox[EndpointShared], io: Io, dgram: []u8, from: net.Ad
         .Long(hdr, packet) {
             _ = packet
             if hdr.kind == PktInitial && dgram.Len() >= MinInitialDatagramLen {
-                var g := ep_ref.st.Lock(nc).Must()
-                known := g.Mut().demux.Lookup(&hdr.dcid).IsSome()
-                g.Unlock()
+                known: bool
+                {
+                    var g := ep_ref.st.Lock(nc).Must()
+                    defer g.Unlock()
+                    known = g.Mut().demux.Lookup(&hdr.dcid).IsSome()
+                }
                 if !known {
                     is_new_initial = true
                 }

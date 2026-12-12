@@ -421,11 +421,13 @@ test "SendHandles: a file, a listener and a stream sent beside bytes arrive in o
     Assert(accepted == 1)
     pl.Close()
     // The file: its bytes from position 0.
-    pf := UxFile(got.Pop().Must())
-    var fb: [16]u8 = [0; 16]
-    fk := pf.ReadAt(io, 0, mut fb).Must()
-    Assert(str.From(fb[0..fk]).Must() == "passed file")
-    pf.Abandon()
+    {
+        pf := UxFile(got.Pop().Must())
+        defer pf.Abandon()
+        var fb: [16]u8 = [0; 16]
+        fk := pf.ReadAt(io, 0, mut fb).Must()
+        Assert(str.From(fb[0..fk]).Must() == "passed file")
+    }
     got.FreeEmpty(a)
 }
 

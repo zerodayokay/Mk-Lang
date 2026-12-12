@@ -45,21 +45,25 @@ test "Cell: New, Load, and Store through a shared reference" {
 
 test "Mutex: Lock, Mut, Ref, Store, Unlock and Into" (sys: &System) {
     m := Mutex[int].New(3)
-    var g := m.Lock(sys.io) else {
-        Assert(false)
-        return
+    {
+        var g := m.Lock(sys.io) else {
+            Assert(false)
+            return
+        }
+        defer g.Unlock()
+        *g.Mut() += 4
+        Assert(*g.Ref() == 7)
+        g.Store(11)
+        Assert(*g.Ref() == 11)
     }
-    *g.Mut() += 4
-    Assert(*g.Ref() == 7)
-    g.Store(11)
-    Assert(*g.Ref() == 11)
-    g.Unlock()
-    var h := m.Lock(sys.io) else {
-        Assert(false)
-        return
+    {
+        var h := m.Lock(sys.io) else {
+            Assert(false)
+            return
+        }
+        defer h.Unlock()
+        Assert(*h.Ref() == 11)
     }
-    Assert(*h.Ref() == 11)
-    h.Unlock()
     Assert(m.Into() == 11)
 }
 
@@ -589,12 +593,14 @@ test "a starving head behind a woken waiter is handed the lock by the next unloc
     // Kept for after the handover check, so a wrong S fails on behaviour.
     woken := w.Load()
     Assert(MWStateAt(x).Load() == 1)
-    var b := m.Lock(sys.io) else {
-        Assert(false)
-        return
+    {
+        var b := m.Lock(sys.io) else {
+            Assert(false)
+            return
+        }
+        defer b.Unlock()
+        Assert(w.Load() == (woken | MutexL))
     }
-    Assert(w.Load() == (woken | MutexL))
-    b.Unlock()
     Assert(MWStateAt(h).Load() == 2) // handed over within one unlock of becoming head
     Assert(woken == (MWAddr(h) | MutexW | MutexS))
     Assert(w.Load() == (MutexL | MutexW)) // L kept for H, queue empty, S clear, X still woken
@@ -654,26 +660,30 @@ test "with W set, Lock takes a free lock and Unlock clears L, each with one Cas,
     m := Mutex[int].New(0)
     w := &m.word
     MutexSetW(w) // as an unlock that woke a waiter, which has not run yet
-    var g := m.Lock(sys.io) else {
-        Assert(false)
-        return
+    {
+        var g := m.Lock(sys.io) else {
+            Assert(false)
+            return
+        }
+        defer g.Unlock()
+        Assert(w.Load() == (MutexW | MutexL))
+        *g.Mut() += 1
     }
-    Assert(w.Load() == (MutexW | MutexL))
-    *g.Mut() += 1
-    g.Unlock()
     Assert(w.Load() == MutexW)
     var hc := SyncCell(sys.io, false)
     h := MWOf(mut hc)
     s := MutexTakeK(w, sys.io)
     MutexReleaseK(w, MQPushFront(MWAt(s & MutexQ), h), false)
     Assert(w.Load() == (MWAddr(h) | MutexW)) // head H, not starving: S clear
-    var b := m.Lock(sys.io) else {
-        Assert(false)
-        return
+    {
+        var b := m.Lock(sys.io) else {
+            Assert(false)
+            return
+        }
+        defer b.Unlock()
+        Assert(w.Load() == (MWAddr(h) | MutexW | MutexL))
+        *b.Mut() += 1
     }
-    Assert(w.Load() == (MWAddr(h) | MutexW | MutexL))
-    *b.Mut() += 1
-    b.Unlock()
     Assert(w.Load() == (MWAddr(h) | MutexW)) // H stays queued, not woken: W's waiter retries (Q3)
     Assert(MWStateAt(h).Load() == 0)
     MutexClearW(w) // as the woken waiter, which leaves and passes its duty on
@@ -692,12 +702,14 @@ test "with W set, Lock takes a free lock and Unlock clears L, each with one Cas,
 test "with no scope cancelled, Lock, Send and Recv check for cancellation without entering CancelPoint" (sys: &System) {
     Assert(CancelClear(sys.io))
     m := Mutex[int].New(0)
-    var g := m.Lock(sys.io) else {
-        Assert(false)
-        return
+    {
+        var g := m.Lock(sys.io) else {
+            Assert(false)
+            return
+        }
+        defer g.Unlock()
+        *g.Mut() += 1
     }
-    *g.Mut() += 1
-    g.Unlock()
     a := sys.heap.Alloc()
     c := Chan[int].New(a, 1) else {
         Assert(false)
@@ -733,13 +745,15 @@ test "MutexWaiter is 16-aligned, leaving the word's four flag bits free" {
 // back to be consumed.
 test "a linear T under a Guard is replaced through Mut, which gives the old value back" (sys: &System) {
     m := Mutex[SyncTok].New(SyncTok(s: 1, q: 1))
-    var g := m.Lock(sys.io) else {
-        _ = SyncTake(m.Into())
-        return
+    {
+        var g := m.Lock(sys.io) else {
+            _ = SyncTake(m.Into())
+            return
+        }
+        defer g.Unlock()
+        old := Replace(g.Mut(), SyncTok(s: 2, q: 2))
+        Assert(SyncTake(old) == 100001)
     }
-    old := Replace(g.Mut(), SyncTok(s: 2, q: 2))
-    Assert(SyncTake(old) == 100001)
-    g.Unlock()
     Assert(SyncTake(m.Into()) == 200002)
 }
 

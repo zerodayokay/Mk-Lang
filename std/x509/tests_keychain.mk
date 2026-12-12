@@ -100,9 +100,11 @@ KtRecords(a: &Arena, words: str): []u8 from a {
 // makes it.
 KtTrusted(a: &Arena, recs: []u8): []Certificate from a {
     var out := List[Certificate].New(a)
-    var scratch := a.Sub().Must()
-    KcTrusted(a, &scratch, recs, mut out).Must()
-    scratch.Free()
+    {
+        var scratch := a.Sub().Must()
+        defer scratch.Free()
+        KcTrusted(a, &scratch, recs, mut out).Must()
+    }
     all := out.Done()
     k := Unique(a, all).Must()
     return all[0..k]

@@ -593,9 +593,11 @@ test "SIM a close with no Io ends the stream and frees the port" (sys: &System) 
     onerr l4.Close()
     var t := try Sim.New(sys.arena, 13)
     onerr t.Free()
-    l5 := try net.Listen(t.Io(), addr)
-    t.Free()
-    l5.Close()
+    {
+        l5 := try net.Listen(t.Io(), addr)
+        defer l5.Close()
+        t.Free()
+    }
     l4.Close()
 }
 

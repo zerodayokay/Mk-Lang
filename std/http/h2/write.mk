@@ -299,51 +299,52 @@ EmitOwed(a: &Alloc into st, wr: mut WriteState, st: mut State, wout: mut HeapLis
         try AppendFixedWindowUpdate(a, wout, 0, Trunc[u32](grant))
     }
     mf := st.peer_settings.max_frame
-    var deferred_rst := HeapList[(sid: u32, code: u32)].New(a)
-    onerr deferred_rst.Free(a)
-    for st.owed.stream_head >= 0 {
-        idx := st.owed.stream_head
-        (sid, do_100, credit, rst, recycle) := PopOwedStreamItem(st, idx)
-        if do_100 && rst.IsNone() && sid != 0 {
-            blen := try EncodeStatusBlock(a, wr, 100)
-            try AppendHeadersFrames(a, wout, sid, wr.hbuf.Items()[0..blen], mf, false)
-        }
-        if credit > 0 && sid != 0 {
-            var rem := credit
-            for rem > 0 {
-                g := if rem > MaxWindow { MaxWindow } else { rem }
-                rem -= g
-                try AppendFixedWindowUpdate(a, wout, sid, Trunc[u32](g))
+    {
+        var deferred_rst := HeapList[(sid: u32, code: u32)].New(a)
+        defer deferred_rst.Free(a)
+        for st.owed.stream_head >= 0 {
+            idx := st.owed.stream_head
+            (sid, do_100, credit, rst, recycle) := PopOwedStreamItem(st, idx)
+            if do_100 && rst.IsNone() && sid != 0 {
+                blen := try EncodeStatusBlock(a, wr, 100)
+                try AppendHeadersFrames(a, wout, sid, wr.hbuf.Items()[0..blen], mf, false)
+            }
+            if credit > 0 && sid != 0 {
+                var rem := credit
+                for rem > 0 {
+                    g := if rem > MaxWindow { MaxWindow } else { rem }
+                    rem -= g
+                    try AppendFixedWindowUpdate(a, wout, sid, Trunc[u32](g))
+                }
+            }
+            if code := rst {
+                if sid != 0 {
+                    try deferred_rst.Push(a, (sid: sid, code: code))
+                }
+            }
+            if recycle {
+                st.streams.ReleaseSlot(idx, a)
             }
         }
-        if code := rst {
-            if sid != 0 {
-                try deferred_rst.Push(a, (sid: sid, code: code))
+        if wr.cur.Len() > 0 {
+            try wout.Extend(a, wr.cur.Items())
+            wr.cur.Clear()
+        }
+        // The SETTINGS ACK goes after every frame already built: an ACK tells
+        // the peer the new settings are in force (RFC 9113 6.5.3), and frames in
+        // wr.cur were built under the old ones (a client's HEADERS opened under
+        // the old MAX_CONCURRENT_STREAMS, blocks encoded at the old table size).
+        for {
+            sz := st.owed.PopSettingsAck() else {
+                break
             }
+            try AppendFixedSettingsAck(a, wout)
+            wr.enc.SetMaxTableSize(sz)
         }
-        if recycle {
-            st.streams.ReleaseSlot(idx, a)
+        for dr in deferred_rst.Items() {
+            try AppendFixedRst(a, wout, dr.sid, dr.code)
         }
     }
-    if wr.cur.Len() > 0 {
-        try wout.Extend(a, wr.cur.Items())
-        wr.cur.Clear()
-    }
-    // The SETTINGS ACK goes after every frame already built: an ACK tells
-    // the peer the new settings are in force (RFC 9113 6.5.3), and frames in
-    // wr.cur were built under the old ones (a client's HEADERS opened under
-    // the old MAX_CONCURRENT_STREAMS, blocks encoded at the old table size).
-    for {
-        sz := st.owed.PopSettingsAck() else {
-            break
-        }
-        try AppendFixedSettingsAck(a, wout)
-        wr.enc.SetMaxTableSize(sz)
-    }
-    for dr in deferred_rst.Items() {
-        try AppendFixedRst(a, wout, dr.sid, dr.code)
-    }
-    deferred_rst.Free(a)
     for r in st.owed.resets.Items() {
         try AppendFixedRst(a, wout, r.stream, r.code)
     }
@@ -499,14 +500,16 @@ Conn.DrainWrites(&self, io: Io): Error!void {
     nc := io.NoCancel()
     for {
         var done := false
-        var wg := core_.wr.Lock(nc).Must()
-        var sg := core_.st.Lock(nc).Must()
-        if wg.Ref().cur.Len() == 0 && sg.Ref().owed.Empty() {
-            core_.wl.Release(1)
-            done = true
+        {
+            var wg := core_.wr.Lock(nc).Must()
+            defer wg.Unlock()
+            var sg := core_.st.Lock(nc).Must()
+            if wg.Ref().cur.Len() == 0 && sg.Ref().owed.Empty() {
+                core_.wl.Release(1)
+                done = true
+            }
+            sg.Unlock()
         }
-        sg.Unlock()
-        wg.Unlock()
         if done {
             return
         }

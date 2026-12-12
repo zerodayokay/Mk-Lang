@@ -165,9 +165,11 @@ test "Section 3.7, 3.11: DefaultConfig transport defaults and half-open limit" (
     DispatchWithEp(&ep.core, io, &d1, peer1)
     DispatchWithEp(&ep.core, io, &d2, peer2)
 
-    var g := ep.core.Ref().st.Lock(io.NoCancel()).Must()
-    Assert(g.Ref().half_open == 1)
-    g.Unlock()
+    {
+        var g := ep.core.Ref().st.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
+        Assert(g.Ref().half_open == 1)
+    }
 
     // Drain any queued connection cleanly before abandoning ep (unlock before MuxAbandon to avoid re-locking ep).
     for {

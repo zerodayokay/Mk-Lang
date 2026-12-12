@@ -308,29 +308,33 @@ impl lead.Driven for QConn {
 
         if got_one {
             now := time.Now(nc)
-            var g := self.eng.Lock(nc).Must()
-            e := mut *g.Mut()
-            ProcessDatagram(e, nc, mut rx_buf[0..got_len], got_from, now)
-            FailOnRangeOom(e, now)
-            self.WakeSatisfied(e)
-            g.Unlock()
+            {
+                var g := self.eng.Lock(nc).Must()
+                defer g.Unlock()
+                e := mut *g.Mut()
+                ProcessDatagram(e, nc, mut rx_buf[0..got_len], got_from, now)
+                FailOnRangeOom(e, now)
+                self.WakeSatisfied(e)
+            }
             self.DrainIncomingNonBlocking(nc)
         }
         self.Timers(nc)
         if !got_one {
             var stuck_dl := false
-            var eg := self.eng.Lock(nc).Must()
-            re := eg.Mut()
-            if nt := re.next_timer {
-                if nt.Since(time.Now(nc)).Nanos() <= 0 {
-                    // Only sleep 1ms if no sendable stream work can progress without waiting on clock.
-                    can_prog := re.streams.HasPending() && re.rec.CanSend(MaxSendDatagram, time.Now(nc))
-                    if !can_prog {
-                        stuck_dl = true
+            {
+                var eg := self.eng.Lock(nc).Must()
+                defer eg.Unlock()
+                re := eg.Mut()
+                if nt := re.next_timer {
+                    if nt.Since(time.Now(nc)).Nanos() <= 0 {
+                        // Only sleep 1ms if no sendable stream work can progress without waiting on clock.
+                        can_prog := re.streams.HasPending() && re.rec.CanSend(MaxSendDatagram, time.Now(nc))
+                        if !can_prog {
+                            stuck_dl = true
+                        }
                     }
                 }
             }
-            eg.Unlock()
             if stuck_dl {
                 _ = io.Sleep(time.Millis(1)) else {
                     fail Canceled

@@ -303,9 +303,11 @@ H3RescueDecoder(io: Io, peer: &net.Mux, qdec: &net.MuxStream, rescued: &Mutex[bo
     io.Sleep(time.Millis(2000)) else {
         return
     }
-    var g := rescued.Lock(io.NoCancel()).Must()
-    *g.Mut() = true
-    g.Unlock()
+    {
+        var g := rescued.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
+        *g.Mut() = true
+    }
     var buf: [64]u8 = [0; 64]
     _ = peer.Read(io.NoCancel(), qdec, mut buf, false) else {
         none
@@ -355,14 +357,18 @@ H3CancelBlocked(s: &Session, io: Io, peer: &net.Mux, qdec: &net.MuxStream, ex: E
         if how == CancelByRelease {
             ex.Release(s)
         } else {
-            var g := rescued.Lock(io.NoCancel()).Must()
-            waited = *g.Ref()
-            g.Unlock()
+            {
+                var g := rescued.Lock(io.NoCancel()).Must()
+                defer g.Unlock()
+                waited = *g.Ref()
+            }
             ex.Release(s)
         }
-        var g2 := rescued.Lock(io.NoCancel()).Must()
-        waited = waited || *g2.Ref()
-        g2.Unlock()
+        {
+            var g2 := rescued.Lock(io.NoCancel()).Must()
+            defer g2.Unlock()
+            waited = waited || *g2.Ref()
+        }
         w.Cancel()
     }
     return waited

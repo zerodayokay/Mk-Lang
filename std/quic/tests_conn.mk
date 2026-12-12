@@ -141,9 +141,11 @@ test "RFC 9001 4.1.3: unread CRYPTO at prior level raises PROTOCOL_VIOLATION and
     // Feed Initial CRYPTO frame without TLS reading it, then try installing Handshake read secret.
     sec: [32]u8 = [0x44; 32]
     // Simulate unread Initial CRYPTO bytes directly inside qc's Engine.
-    var g := qc.eng.Lock(io).Must()
-    _ = g.Mut().crypto.OnCrypto(h.Alloc(), Space.Initial, 0, b"unread-initial") else {}
-    g.Unlock()
+    {
+        var g := qc.eng.Lock(io).Must()
+        defer g.Unlock()
+        _ = g.Mut().crypto.OnCrypto(h.Alloc(), Space.Initial, 0, b"unread-initial") else {}
+    }
 
     var got_proto := false
     qc.HsSecret(Space.Handshake, false, Suite.Aes128Gcm, &sec) else e {

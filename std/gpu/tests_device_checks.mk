@@ -330,15 +330,17 @@ test "device writes: WriteBuffer ordered against submissions, odd-size texture c
     try in_stream.WriteBuffer(&b, 0, first[..])
     in_stream.CopyBuffer(&b, 0, &rb, 512, 256)
     try in_stream.Submit()
-    mr := try dev.MapRead(sys.io, &rb, 0, 768)
-    got := mr.Bytes()
-    for i in 0..256 {
-        want_first := if i >= 64 && i < 128 { second[i] } else { first[i] }
-        Assert(got[i] == want_first)
-        Assert(got[256 + i] == second[i])
-        Assert(got[512 + i] == first[i])
+    {
+        mr := try dev.MapRead(sys.io, &rb, 0, 768)
+        defer mr.Unmap()
+        got := mr.Bytes()
+        for i in 0..256 {
+            want_first := if i >= 64 && i < 128 { second[i] } else { first[i] }
+            Assert(got[i] == want_first)
+            Assert(got[256 + i] == second[i])
+            Assert(got[512 + i] == first[i])
+        }
     }
-    mr.Unmap()
 
     // A 13x7 texture: rows of 52 bytes, neither a multiple of 256 nor of 4
     // texels, written tight and read back both tight and through a buffer

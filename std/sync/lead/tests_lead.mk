@@ -216,50 +216,52 @@ impl Driven for FakeConn {
         }
         // Dispatch under state lock with nc (L1, L2), after rs has closed.
         var to_notify: [8]bool = [false; 8]
-        var g := self.st.Lock(nc).Must()
-        g.Mut().reads += 1
-        g.Mut().bytes_read += got
-        if got > 0 {
-            cur := g.Ref().rd_len
-            for k in 0..got {
-                g.Mut().rd_buf[cur + k] = buf[k]
-            }
-            total := cur + got
-            var off := 0
-            for off + 2 <= total {
-                target := int(g.Ref().rd_buf[off])
-                v := int(g.Ref().rd_buf[off + 1])
-                if target >= 0 && target < MaxParties {
-                    g.Mut().val[target] = v
-                    g.Mut().cond[target] = true
-                    g.Mut().gen_[target] += 1
-                    to_notify[target] = true
+        {
+            var g := self.st.Lock(nc).Must()
+            defer g.Unlock()
+            g.Mut().reads += 1
+            g.Mut().bytes_read += got
+            if got > 0 {
+                cur := g.Ref().rd_len
+                for k in 0..got {
+                    g.Mut().rd_buf[cur + k] = buf[k]
                 }
-                off += 2
+                total := cur + got
+                var off := 0
+                for off + 2 <= total {
+                    target := int(g.Ref().rd_buf[off])
+                    v := int(g.Ref().rd_buf[off + 1])
+                    if target >= 0 && target < MaxParties {
+                        g.Mut().val[target] = v
+                        g.Mut().cond[target] = true
+                        g.Mut().gen_[target] += 1
+                        to_notify[target] = true
+                    }
+                    off += 2
+                }
+                rem := total - off
+                for k in 0..rem {
+                    g.Mut().rd_buf[k] = g.Ref().rd_buf[off + k]
+                }
+                g.Mut().rd_len = rem
             }
-            rem := total - off
-            for k in 0..rem {
-                g.Mut().rd_buf[k] = g.Ref().rd_buf[off + k]
-            }
-            g.Mut().rd_len = rem
-        }
-        if eof {
-            g.Mut().fault = true
-            for i in 0..MaxParties {
-                to_notify[i] = true
-            }
-        }
-        match g.Ref().next_timer {
-            some(t) {
-                if t.Since(time.Now(nc)).Nanos() <= 0 {
-                    g.Mut().timer_runs += 1
-                    g.Mut().next_timer = none
+            if eof {
+                g.Mut().fault = true
+                for i in 0..MaxParties {
+                    to_notify[i] = true
                 }
             }
-            none {
+            match g.Ref().next_timer {
+                some(t) {
+                    if t.Since(time.Now(nc)).Nanos() <= 0 {
+                        g.Mut().timer_runs += 1
+                        g.Mut().next_timer = none
+                    }
+                }
+                none {
+                }
             }
         }
-        g.Unlock()
         for i in 0..MaxParties {
             if to_notify[i] {
                 self.parties[i].NotifyOne()
@@ -297,8 +299,8 @@ impl Driven for FakeConn {
 WaitTask(fc: &FakeConn, io: Io, p: int, out: &Mutex[int]) {
     Wait(fc, io, p) else {
         var g := out.Lock(io.NoCancel()).Must()
+        defer g.Unlock()
         *g.Mut() = -1
-        g.Unlock()
         return
     }
     var g := fc.st.Lock(io.NoCancel()).Must()
@@ -330,10 +332,12 @@ test "T1 no lost wake-up: delivery before Wait keeps permit and completes" (sys:
     defer fc.Free(io, sys.heap.Alloc())
 
     // Deliver notification for party 1 before Wait starts: Notify stores 1 permit.
-    var g := fc.st.Lock(io).Must()
-    g.Mut().cond[1] = true
-    g.Mut().val[1] = 42
-    g.Unlock()
+    {
+        var g := fc.st.Lock(io).Must()
+        defer g.Unlock()
+        g.Mut().cond[1] = true
+        g.Mut().val[1] = 42
+    }
     fc.Party(1).NotifyOne()
 
     try Wait(&fc, io, 1)
@@ -373,12 +377,16 @@ test "T2 and L1 no lost token: cancelled leader and cancelled waiter pass token"
         var msg: [2]u8 = [2, 77]
         try srv.WriteAll(io, &msg)
     }
-    var g0 := out0.Lock(io).Must()
-    Assert(*g0.Ref() == -1)
-    g0.Unlock()
-    var g1 := out1.Lock(io).Must()
-    Assert(*g1.Ref() == -1)
-    g1.Unlock()
+    {
+        var g0 := out0.Lock(io).Must()
+        defer g0.Unlock()
+        Assert(*g0.Ref() == -1)
+    }
+    {
+        var g1 := out1.Lock(io).Must()
+        defer g1.Unlock()
+        Assert(*g1.Ref() == -1)
+    }
     var g2 := out2.Lock(io).Must()
     Assert(*g2.Ref() == 77)
     g2.Unlock()
@@ -401,9 +409,11 @@ test "T3 cancelled leader loses nothing: unconsumed read completes for successor
         cut.Cancel()
     }
     // Leader 0 cancelled before any bytes arrived; nothing lost from stream.
-    var g0 := out0.Lock(io).Must()
-    Assert(*g0.Ref() == -1)
-    g0.Unlock()
+    {
+        var g0 := out0.Lock(io).Must()
+        defer g0.Unlock()
+        Assert(*g0.Ref() == -1)
+    }
 
     var msg: [2]u8 = [3, 99]
     try srv.WriteAll(io, &msg)
@@ -431,9 +441,11 @@ test "T4 spurious wakes are harmless: stale permit re-checks Begin" (sys: &Syste
         s.go WaitTask(&fc, io, 4, &out4)
         try io.Sleep(time.Millis(5))
         // Spurious wake did not falsely complete party 4; now send real message.
-        var g := out4.Lock(io).Must()
-        Assert(*g.Ref() == 0)
-        g.Unlock()
+        {
+            var g := out4.Lock(io).Must()
+            defer g.Unlock()
+            Assert(*g.Ref() == 0)
+        }
         var msg: [2]u8 = [4, 55]
         try srv.WriteAll(io, &msg)
     }
@@ -459,9 +471,11 @@ test "T5 timers need no token: waiting party runs Timers on deadline without hol
     clk.Advance(time.Now(io).Since(time.Now(clk.Io())))
     clk.Advance(time.Millis(3))
     dl := time.Now(clk.Io())
-    var g := fc.st.Lock(io).Must()
-    g.Mut().next_timer = some(dl)
-    g.Unlock()
+    {
+        var g := fc.st.Lock(io).Must()
+        defer g.Unlock()
+        g.Mut().next_timer = some(dl)
+    }
 
     var out0 := Mutex[int].New(0)
     var out1 := Mutex[int].New(0)
@@ -471,17 +485,21 @@ test "T5 timers need no token: waiting party runs Timers on deadline without hol
         s.go WaitTask(&fc, io, 1, &out1)
         // Advance past the 3 ms timer while 0 is blocked in Lead; 1's Wait deadline runs Timers.
         try io.Sleep(time.Millis(5))
-        var tg := fc.st.Lock(io).Must()
-        Assert(tg.Ref().timer_runs >= 1)
-        tg.Unlock()
+        {
+            var tg := fc.st.Lock(io).Must()
+            defer tg.Unlock()
+            Assert(tg.Ref().timer_runs >= 1)
+        }
         var m0: [2]u8 = [0, 11]
         var m1: [2]u8 = [1, 22]
         try srv.WriteAll(io, &m0)
         try srv.WriteAll(io, &m1)
     }
-    var g0 := out0.Lock(io).Must()
-    Assert(*g0.Ref() == 11)
-    g0.Unlock()
+    {
+        var g0 := out0.Lock(io).Must()
+        defer g0.Unlock()
+        Assert(*g0.Ref() == 11)
+    }
     var g1 := out1.Lock(io).Must()
     Assert(*g1.Ref() == 22)
     g1.Unlock()
@@ -507,9 +525,11 @@ test "T6 party with no stream: driver party drives reads until scope cancelled" 
         try Wait(&fc, io, 5)
         drv.Cancel()
     }
-    var g7 := out7.Lock(io).Must()
-    Assert(*g7.Ref() == -1)
-    g7.Unlock()
+    {
+        var g7 := out7.Lock(io).Must()
+        defer g7.Unlock()
+        Assert(*g7.Ref() == -1)
+    }
     var g5 := fc.st.Lock(io).Must()
     Assert(g5.Ref().val[5] == 88)
     g5.Unlock()

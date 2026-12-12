@@ -407,12 +407,14 @@ Client.SendH1(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
 // HTTP/1.1 pool slot and links lm to it.
 Client.AttachH1ToSlot(&self, io: Io, lm: &Mutex[Line], slot_idx: int, key: Origin, c: net.Conn into self) {
     sl := self.PoolSlotAt(slot_idx)
-    var sg := sl.st.Lock(io.NoCancel()) else {
-        Panic("http.Client: a NoCancel lock was cancelled")
+    {
+        var sg := sl.st.Lock(io.NoCancel()) else {
+            Panic("http.Client: a NoCancel lock was cancelled")
+        }
+        defer sg.Unlock()
+        DropConn(Replace(mut sg.Mut().conn, some(c)))
+        sg.Mut().key = key
     }
-    DropConn(Replace(mut sg.Mut().conn, some(c)))
-    sg.Mut().key = key
-    sg.Unlock()
     var pg := lm.Lock(io.NoCancel()) else {
         Panic("http.Client: a NoCancel lock was cancelled")
     }

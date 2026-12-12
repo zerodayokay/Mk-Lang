@@ -129,9 +129,11 @@ test "H2 client 100 concurrent streams and fan-out-then-iterate over 4 KiB pipe"
                 batch.go TestCliOpenAndFinish(io, h, cli, &ok_cnt)
             }
         }
-        var g := ok_cnt.Lock(io).Must()
-        Assert(*g.Ref() == 100)
-        g.Unlock()
+        {
+            var g := ok_cnt.Lock(io).Must()
+            defer g.Unlock()
+            Assert(*g.Ref() == 100)
+        }
         s.Cancel()
     }
     srv_box.Take(a).Abandon()
@@ -155,9 +157,11 @@ TestPeerBulkBidi(io: Io, h: &Heap, peer: &net.Conn, total: int, max_win: i64) {
     var enc := fields.Encoder.New(a, 4096, true).Must()
     defer enc.Free(a)
     var hpairs: [1](name: str, val: str) = [(name: ":status", val: "200")]
-    hblk := TestEncodeHeaders(a, mut enc, &hpairs)
-    TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, hblk.Items())
-    hblk.Free(a)
+    {
+        hblk := TestEncodeHeaders(a, mut enc, &hpairs)
+        defer hblk.Free(a)
+        TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, hblk.Items())
+    }
 
     var peer_recv_win := 65535
     var peer_send_conn_win := 65535
@@ -303,26 +307,32 @@ TestPeer1xxThen200(io: Io, h: &Heap, peer: &net.Conn) {
         tf.Free(a)
         if is_hdr && sid == 1 {
             var p100: [1](name: str, val: str) = [(name: ":status", val: "100")]
-            b100 := TestEncodeHeaders(a, mut enc, &p100)
-            TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b100.Items())
-            b100.Free(a)
+            {
+                b100 := TestEncodeHeaders(a, mut enc, &p100)
+                defer b100.Free(a)
+                TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b100.Items())
+            }
 
             var p103: [2](name: str, val: str) = [(name: ":status", val: "103"), (name: "link", val: "</a.css>; rel=preload")]
-            b103 := TestEncodeHeaders(a, mut enc, &p103)
-            TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b103.Items())
-            b103.Free(a)
+            {
+                b103 := TestEncodeHeaders(a, mut enc, &p103)
+                defer b103.Free(a)
+                TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b103.Items())
+            }
 
             var p200: [2](name: str, val: str) = [(name: ":status", val: "200"), (name: "x-final", val: "yes")]
-            b200 := TestEncodeHeaders(a, mut enc, &p200)
-            TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b200.Items())
-            b200.Free(a)
+            {
+                b200 := TestEncodeHeaders(a, mut enc, &p200)
+                defer b200.Free(a)
+                TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b200.Items())
+            }
 
             TestSendFrameMust(io, peer, TypeData, FlagEndStream, 1, "hello".AsBytes())
         } else if is_hdr && sid == 3 {
             var p100: [1](name: str, val: str) = [(name: ":status", val: "100")]
             b100 := TestEncodeHeaders(a, mut enc, &p100)
+            defer b100.Free(a)
             TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 3, b100.Items())
-            b100.Free(a)
             break
         }
     }
@@ -381,9 +391,11 @@ TestPeerEarlyNoError(io: Io, h: &Heap, peer: &net.Conn) {
         tf.Free(a)
         if is_hdr && sid == 1 {
             var p200: [1](name: str, val: str) = [(name: ":status", val: "200")]
-            b200 := TestEncodeHeaders(a, mut enc, &p200)
-            TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b200.Items())
-            b200.Free(a)
+            {
+                b200 := TestEncodeHeaders(a, mut enc, &p200)
+                defer b200.Free(a)
+                TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b200.Items())
+            }
             TestSendFrameMust(io, peer, TypeData, FlagEndStream, 1, "done".AsBytes())
             var rst: [16]u8 = [0; 16]
             rn := WriteRstStream(mut rst, 1, NoError).Must()
@@ -449,22 +461,26 @@ TestPeerPushPromise(io: Io, h: &Heap, peer: &net.Conn, send_ack_first: bool, saw
                 (name: ":path", val: "/pushed"),
             ]
             pblk := TestEncodeHeaders(a, mut enc, &pp_req)
-            var ppay := HeapList[u8].New(a)
-            for _ in 0..4 {
-                ppay.Push(a, 0).Must()
+            {
+                var ppay := HeapList[u8].New(a)
+                defer ppay.Free(a)
+                for _ in 0..4 {
+                    ppay.Push(a, 0).Must()
+                }
+                PutBeU32(mut ppay.ItemsMut()[0..4], 2)
+                ppay.Extend(a, pblk.Items()).Must()
+                pblk.Free(a)
+                TestSendFrameMust(io, peer, TypePushPromise, FlagEndHeaders, 1, ppay.Items())
             }
-            PutBeU32(mut ppay.ItemsMut()[0..4], 2)
-            ppay.Extend(a, pblk.Items()).Must()
-            pblk.Free(a)
-            TestSendFrameMust(io, peer, TypePushPromise, FlagEndHeaders, 1, ppay.Items())
-            ppay.Free(a)
 
             if !send_ack_first {
                 // Before ACK: client must keep conn alive and RST stream 2 (or 200 succeeds).
                 var p200: [1](name: str, val: str) = [(name: ":status", val: "200")]
-                b200 := TestEncodeHeaders(a, mut enc, &p200)
-                TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, b200.Items())
-                b200.Free(a)
+                {
+                    b200 := TestEncodeHeaders(a, mut enc, &p200)
+                    defer b200.Free(a)
+                    TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, b200.Items())
+                }
                 for _ in 0..8 {
                     rf := TestReadFrame(a, io, peer) else { break }
                     rf2 := rf else { break }
@@ -472,8 +488,8 @@ TestPeerPushPromise(io: Io, h: &Heap, peer: &net.Conn, send_ack_first: bool, saw
                     rf2.Free(a)
                     if is_rst2 {
                         var g := saw_expected.Lock(io).Must()
+                        defer g.Unlock()
                         *g.Mut() = true
-                        g.Unlock()
                         return
                     }
                 }
@@ -490,8 +506,8 @@ TestPeerPushPromise(io: Io, h: &Heap, peer: &net.Conn, send_ack_first: bool, saw
                     rf2.Free(a)
                     if is_goaway_proto {
                         var g := saw_expected.Lock(io).Must()
+                        defer g.Unlock()
                         *g.Mut() = true
-                        g.Unlock()
                         return
                     }
                 }
@@ -523,9 +539,11 @@ test "H2 client handles PUSH_PROMISE before vs after SETTINGS ACK" (sys: &System
         Assert(res.status == 200)
         cli1.Release(sr)
     }
-    var g1 := saw1.Lock(io).Must()
-    Assert(*g1.Ref())
-    g1.Unlock()
+    {
+        var g1 := saw1.Lock(io).Must()
+        defer g1.Unlock()
+        Assert(*g1.Ref())
+    }
     srv_conn1.Abandon()
     cli1_box.Take(a).Abandon()
 
@@ -552,9 +570,11 @@ test "H2 client handles PUSH_PROMISE before vs after SETTINGS ACK" (sys: &System
         Assert(head_failed)
         cli2.Release(sr)
     }
-    var g2 := saw2.Lock(io).Must()
-    Assert(*g2.Ref())
-    g2.Unlock()
+    {
+        var g2 := saw2.Lock(io).Must()
+        defer g2.Unlock()
+        Assert(*g2.Ref())
+    }
     srv_conn2.Abandon()
     cli2_box.Take(a).Abandon()
 }
