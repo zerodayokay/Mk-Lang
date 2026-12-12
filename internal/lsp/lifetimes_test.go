@@ -28,7 +28,9 @@ Same[T](x: T): T {
     return x
 }
 `
-	path := filepath.Join(t.TempDir(), "main.mk")
+	dir := t.TempDir()
+	must(t, writeFile(filepath.Join(dir, "pkg.mk"), "const Package = pkg.Package(name: \"lifetimes\")\n"))
+	path := filepath.Join(dir, "main.mk")
 	must(t, writeFile(path, "// disk\n"))
 	uri := pathURI(path)
 	c := start(t)

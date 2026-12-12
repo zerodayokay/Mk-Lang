@@ -3,6 +3,7 @@
   "codeActionProvider": {
     "codeActionKinds": [
       "quickfix",
+      "refactor.extract",
       "source.organizeImports"
     ]
   },

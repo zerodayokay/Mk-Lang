@@ -626,7 +626,7 @@ func Capabilities(enc string) map[string]any {
 		"documentRangeFormattingProvider": true,
 		"completionProvider":              map[string]any{"triggerCharacters": []string{".", " "}, "resolveProvider": true},
 		"signatureHelpProvider":           map[string]any{"triggerCharacters": []string{"(", ","}},
-		"codeActionProvider":              map[string]any{"codeActionKinds": []string{"quickfix", "source.organizeImports"}},
+		"codeActionProvider":              map[string]any{"codeActionKinds": []string{"quickfix", "refactor.extract", "source.organizeImports"}},
 		"executeCommandProvider":          map[string]any{"commands": []string{explainCommand}},
 		"semanticTokensProvider": map[string]any{
 			"legend": map[string]any{"tokenTypes": tokenLegend, "tokenModifiers": tokenModifiers},

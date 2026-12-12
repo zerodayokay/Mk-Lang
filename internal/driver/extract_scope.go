@@ -8,6 +8,7 @@ package driver
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -178,7 +179,17 @@ func (s *Session) extractScope(m *modNode, id types.ItemID, first, last int) (*S
 		}
 	}
 	replacement := indent + "{\n" + strings.Join(lines, "\n") + "\n" + indent + "}"
-	if impact := s.ReplacementImpact(f.Path, f.Text[:start]+replacement+f.Text[end:]); impact != "" {
+	// SourceMap names are package-relative in directory builds and retain
+	// the supplied prefix in single-file builds. The overlay reads OS paths.
+	if m.tree == nil || m.tree.osRoot == "" {
+		return nil, bad
+	}
+	rel, ok := strings.CutPrefix(f.Path, m.tree.prefix)
+	if !ok || !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return nil, bad
+	}
+	path := filepath.Join(m.tree.osRoot, filepath.FromSlash(rel))
+	if impact := s.ReplacementImpact(path, f.Text[:start]+replacement+f.Text[end:]); impact != "" {
 		return nil, impact
 	}
 	return &ScopeEdit{s.w.sitePath(f.ID), site(f, source.Span{File: f.ID, Start: start, End: end}), replacement, early}, ""
