@@ -13,6 +13,7 @@
 // MAP_SHARED. VolatileSlice transfers copy via relaxed atomic 8-byte and
 // 1-byte raw.AtomicCopy loops, never constructing Mk slice views of peer pages.
 
+import std.atomic
 import std.core
 import std.fs
 import std.raw
@@ -151,6 +152,21 @@ export SharedRegion.New(size: int): Error!SharedRegion {
     return SharedRegion(base: raw.Addr(s.base), n: s.size, h: s.handle)
 }
 
+/// Creates or truncates the file at `path` to `size` bytes (a positive byte
+/// length) and maps it read-write shared (`MAP_SHARED` on Unix,
+/// `CreateFileMappingW` + `MapViewOfFile` on Windows). Useful for crash
+/// records and persistent shared mappings. Linear: end with `Release`.
+export SharedRegion.CreateFile(path: str, size: int): Error!SharedRegion {
+    if size <= 0 || path.Len() == 0 {
+        fail Misaligned
+    }
+    s := sys.VmShmCreateFile(path, size)
+    if s.err != 0 {
+        fail ShmMapErr(s.err)
+    }
+    return SharedRegion(base: raw.Addr(s.base), n: s.size, h: s.handle)
+}
+
 /// Adopts an OS shared-memory handle (`memfd` or `shm` descriptor on Unix,
 /// section `HANDLE` on Windows) into a `SharedRegion`, verifying shrink seals on
 /// Linux before mapping. On success `SharedRegion` owns `handle` and closes it
@@ -227,10 +243,18 @@ export SharedRegion.Size(&self): int {
 }
 
 /// Returns a `VolatileSlice` borrowing `self` over the entire shared region.
-/// Peer memory is never materialized as an Mk slice. Callable only in `unsafe`
-/// (E1101).
+/// Peer memory is never materialized as an Mk slice.
 export SharedRegion.View(&self): VolatileSlice from self {
     return VolatileSlice(base: self.base, n: self.n)
+}
+
+/// Returns an atomic `SharedBytes` view borrowing `self` over the entire
+/// shared region for tear-free mixed-width atomic reads and writes.
+export SharedRegion.AsSharedBytes(&self): atomic.SharedBytes from self {
+    unsafe "self.base..self.base+self.n is mapped for the lifetime of linear SharedRegion kept alive by from self" {
+        bytes := raw.Slice[atomic.Atomic[u8]](raw.FromAddr[atomic.Atomic[u8]](self.base), self.n)
+        return atomic.SharedBytes.FromAtomic(bytes)
+    }
 }
 
 /// Unmaps the shared memory view and closes its OS handle. O(1) system calls;

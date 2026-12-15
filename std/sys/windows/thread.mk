@@ -214,6 +214,11 @@ MadeLeave(k: int, h: uint) {
 // O(MadeSlots).
 ThreadMade(): bool {
     me := Trunc[u32](ThreadId())
+    // Edge: FaultHook stores main_tid before publishing the vectored handler.
+    main := Faults.main_tid.Load()
+    if main != 0 && me == main {
+        return true
+    }
     for k in 0..MadeSlots {
         // Edge: as above; another thread's word never holds this id.
         if MadeWord(k).Load() == me {

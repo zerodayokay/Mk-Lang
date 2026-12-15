@@ -1,7 +1,7 @@
 // verdict: reject E1101
-// note: every exported function of std.vm is unsafe only: a call outside an unsafe block is E1101 naming vm.PageSize
+// note: CodeRegion and SharedRegion.FromHandle remain unsafe-only doors in std.vm (E1101 outside unsafe)
 import std.vm
 
-Page(): int {
-    return vm.PageSize() // <- E1101
+MakeCode(): vm.Error!vm.CodeRegion {
+    return try vm.CodeRegion.New(4096) // <- E1101
 }

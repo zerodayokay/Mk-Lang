@@ -432,3 +432,55 @@ export WithExternalStack(lo: uint, hi: uint, const body: fn()) {
     defer ext.Leave()
     body()
 }
+
+/// Returns a monotonic timestamp in nanoseconds from an arbitrary epoch
+/// without requiring an `Io` capability. Safe to call from tasks, foreign
+/// threads, and signal/fault contexts. O(1); allocates nothing.
+export MonotonicNanos(): u64 {
+    ns := sys.Now()
+    return if ns <= 0 { 0 } else { Trunc[u64](ns) }
+}
+
+/// Returns the calling OS thread's identifier. O(1); allocates nothing.
+export ThreadId(): u64 {
+    return sys.ThreadId()
+}
+
+struct ForeignThreadBox[T: Share] {
+    entry: fn(&T)
+    arg: *T
+}
+
+ForeignThreadTrampoline[T: Share](p: *u8) {
+    unsafe "p points to a live ForeignThreadBox[T] on WithForeignThread's stack frame until ThreadJoin returns" {
+        b := raw.PtrCast[u8, ForeignThreadBox[T]](p)
+        f := (*b).entry
+        a := (*b).arg
+        f(&*a)
+    }
+}
+
+/// Runs `foreign_entry(arg)` on a fresh OS thread outside the Mk task
+/// scheduler concurrently with `local_body(arg, ctx)` on the calling thread,
+/// joining the OS thread before returning. Returns `false` if the OS refused
+/// to create the thread (in which case `local_body` is not called).
+export WithForeignThread[T: Share, C: Plain](
+    arg: &T,
+    ctx: C,
+    foreign_entry: fn(&T),
+    local_body: fn(&T, C),
+): bool {
+    var box := ForeignThreadBox[T](entry: foreign_entry, arg: raw.Of(arg))
+    var h: i64 = 0
+    unsafe "box lives on this frame until sys.ThreadJoin returns" {
+        r := sys.ThreadStartJoin(ForeignThreadTrampoline[T], raw.PtrCast[ForeignThreadBox[T], u8](raw.OfMut(mut box)), 1_048_576)
+        if r.err != core.SysErr.None {
+            _ = ctx
+            return false
+        }
+        h = r.value
+    }
+    local_body(arg, ctx)
+    sys.ThreadJoin(h)
+    return true
+}

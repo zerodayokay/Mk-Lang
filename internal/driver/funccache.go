@@ -605,10 +605,30 @@ func (b *build) encodeFunc(m *modNode, it *types.Item, e *bodyEntry, rec *unitRe
 		fr.Reads.Add(rs)
 	}
 	for _, d := range rec.diags {
+		if diagHasLineText(d) {
+			return source.Hash{}, source.Hash{}, nil, nil, false
+		}
 		fr.Diags = append(fr.Diags, *d)
 	}
 	for _, d := range rec.flow {
+		if diagHasLineText(d) {
+			return source.Hash{}, source.Hash{}, nil, nil, false
+		}
 		fr.Diags = append(fr.Diags, *d)
 	}
 	return key, p, reads, iface.EncodeFuncResult(fc.env, b.w.sem5.hash, fr), true
+}
+
+// diagHasLineText reports whether d's message embeds a 1-based source line
+// number (such as borrow's taskFlowText); such diagnostics are recomputed on
+// warm checks so blank lines or comments added above never leave a stale line.
+func diagHasLineText(d *diag.Diagnostic) bool {
+	const needle = " on line "
+	msg := d.Message
+	for i := 0; i+len(needle) <= len(msg); i++ {
+		if msg[i:i+len(needle)] == needle {
+			return true
+		}
+	}
+	return false
 }

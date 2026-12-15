@@ -21,9 +21,13 @@ import (
 // reference's shape where it matters (names, owners, exports).
 var doorsStubs = []struct{ path, src string }{
 	{"std.vm", "export struct Region {\n\tbase: uint\n}\n\n" +
+		"export struct CodeRegion {\n\tbase: uint\n}\n\n" +
+		"export struct SharedRegion {\n\tbase: uint\n}\n\n" +
 		"export Reserve(size: int, align: int): Region {\n\treturn Region(base: 0)\n}\n\n" +
 		"export Region.Commit(&self, offset: int, len: int): int {\n\treturn len\n}\n\n" +
 		"export PageSize(): int {\n\treturn 4096\n}\n\n" +
+		"export CodeRegion.New(size: int): CodeRegion {\n\treturn CodeRegion(base: 0)\n}\n\n" +
+		"export SharedRegion.FromHandle(h: uint): SharedRegion {\n\treturn SharedRegion(base: h)\n}\n\n" +
 		"Helper(): int {\n\treturn PageSize()\n}\n"},
 	{"std.linux", "export Syscall(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): int {\n\treturn 0\n}\n"},
 	{"std.runtime", "export AddFaultFilter(f: fn(int): int): int {\n\treturn 0\n}\n\n" +
@@ -49,10 +53,11 @@ const doorsImports = "import std.vm\nimport std.linux\nimport std.runtime\nimpor
 func TestDoorsNeedUnsafe(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, src, want, op string }{
-		{"vm function", "F(): int {\n\treturn vm.PageSize()\n}\n", "E1101@7:9", "vm.PageSize"},
-		{"vm method", "F(r: &vm.Region): int {\n\treturn r.Commit(0, 4096)\n}\n", "E1101@7:9", "vm.Region.Commit"},
-		{"vm in unsafe", "F(r: &vm.Region): int {\n\tunsafe \"the region is reserved\" {\n\t\treturn r.Commit(0, 4096) + vm.PageSize()\n\t}\n}\n", "", ""},
-		{"vm named as a value", "F(): int {\n\tg := vm.PageSize\n\treturn g()\n}\n", "E1101@7:7", "vm.PageSize"},
+		{"vm safe Region ops", "F(r: &vm.Region): int {\n\treturn r.Commit(0, 4096) + vm.PageSize()\n}\n", "", ""},
+		{"vm CodeRegion.New", "F(): vm.CodeRegion {\n\treturn vm.CodeRegion.New(4096)\n}\n", "E1101@7:9", "vm.CodeRegion.New"},
+		{"vm SharedRegion.FromHandle", "F(h: uint): vm.SharedRegion {\n\treturn vm.SharedRegion.FromHandle(h)\n}\n", "E1101@7:9", "vm.SharedRegion.FromHandle"},
+		{"vm CodeRegion in unsafe", "F(): vm.CodeRegion {\n\tunsafe \"JIT code region\" {\n\t\treturn vm.CodeRegion.New(4096)\n\t}\n}\n", "", ""},
+		{"vm CodeRegion named as a value", "F(): int {\n\tg := vm.CodeRegion.New\n\t_ = g\n\treturn 0\n}\n", "E1101@7:7", "vm.CodeRegion.New"},
 		{"linux.Syscall", "F(): int {\n\treturn linux.Syscall(39, 0, 0, 0, 0, 0, 0)\n}\n", "E1101@7:9", "linux.Syscall"},
 		{"linux.Syscall in unsafe", "F(): int {\n\tunsafe \"getpid reads nothing\" {\n\t\treturn linux.Syscall(39, 0, 0, 0, 0, 0, 0)\n\t}\n}\n", "", ""},
 		{"runtime.AddFaultFilter", "G(x: int): int {\n\treturn x\n}\n\nF(): int {\n\treturn runtime.AddFaultFilter(G)\n}\n", "E1101@11:9", "runtime.AddFaultFilter"},

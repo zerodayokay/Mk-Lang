@@ -172,6 +172,30 @@ func TestSpanRebaseCommentInside(t *testing.T) {
 	}
 }
 
+func TestSpanRebaseEndTouchesNextToken(t *testing.T) {
+	const src1 = "fn F(x: int) {\n  foo(x)\n}\n"
+	const src2 = "fn F(x: int) {\n  // inserted\n  foo\n  (x)\n}\n"
+	a := newGeo(false)
+	f1 := a.addFile("geo/f.mk", src1, "geo.F")
+	at := strings.Index(src1, "foo")
+	sp := source.NewSpan(f1.ID, uint32(at), uint32(at+len("foo")))
+	enc := encodeBundle(a, nil, nil, []source.Span{sp}, "geo.F")
+
+	b := newGeo(true)
+	f2 := b.addFile("geo/f.mk", src2, "geo.F")
+	_, _, spans, err := decodeBundle(b.env, enc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spans[0].File != f2.ID || b.sm.Text(spans[0]) != "foo" {
+		t.Fatalf("span decoded onto %q, want %q", b.sm.Text(spans[0]), "foo")
+	}
+	s, e := b.sm.SpanPositions(spans[0])
+	if s.Line != 3 || s.Col != 3 || e.Line != 3 || e.Col != 6 {
+		t.Errorf("span positions = %d:%d..%d:%d, want 3:3..3:6", s.Line, s.Col, e.Line, e.Col)
+	}
+}
+
 func mustAnchor(t *testing.T, s *session, k AnchorKey) Anchor {
 	t.Helper()
 	a, ok := s.anchors.Anchor(k)

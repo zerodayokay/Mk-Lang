@@ -93,3 +93,52 @@ export VmShmClose(base: *u8, size: int, handle: uint) {
         }
     }
 }
+
+const ShmFileGenericRW: u32 = 0xC000_0000
+const ShmFileShareAll: u32 = 0x07
+const ShmFileCreateAlways: u32 = 2
+const ShmFileAttrNormal: u32 = 0x80
+
+/// VmShmCreateFile creates or truncates the file at `path` to `size` bytes and
+/// maps it read-write shared. Closes the file handle immediately after
+/// CreateFileMappingW succeeds because the section object retains the file
+/// reference until the mapping handle and view are released.
+export VmShmCreateFile(path: str, size: int): VmShm {
+    if size <= 0 || path.Len() == 0 {
+        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 87)
+    }
+    var small: [300]u16 = [0; 300]
+    wp := WidePath(path, mut small)
+    if wp.err != core.SysErr.None {
+        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 123)
+    }
+    usize := Trunc[uint](size)
+    hi := Trunc[u32](u64(usize) >> 32)
+    lo := Trunc[u32](u64(usize) & 0xFFFF_FFFF)
+    var res := VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 0)
+    unsafe "kernel32; wp.p is a NUL-terminated UTF-16 path live until after CreateFileW" {
+        fh := CreateFileW(wp.p, ShmFileGenericRW, ShmFileShareAll, raw.Null[u8](), ShmFileCreateAlways, ShmFileAttrNormal, 0)
+        if !raw.IsNull(wp.map) {
+            Release(wp.map, wp.bytes)
+        }
+        if fh == InvalidHandle {
+            e := i64(GetLastError())
+            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if e != 0 { e } else { 5 })
+        }
+        mh := CreateFileMappingW(fh, raw.Null[u8](), PageReadWrite, hi, lo, raw.Null[u16]())
+        if mh == 0 {
+            e := i64(GetLastError())
+            _ = CloseHandle(fh)
+            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if e != 0 { e } else { 8 })
+        }
+        _ = CloseHandle(fh)
+        p := MapViewOfFile(mh, ShmMapAccess, 0, 0, usize)
+        if raw.IsNull(p) {
+            e := i64(GetLastError())
+            _ = CloseHandle(mh)
+            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if e != 0 { e } else { 8 })
+        }
+        res = VmShm(base: p, size: size, handle: mh, err: 0)
+    }
+    return res
+}

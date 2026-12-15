@@ -25,11 +25,15 @@ export view struct Zone {
     rule: Rule
 }
 
-// Period is a span [start, end) of UTC seconds with one offset.
-struct Period {
-    start: i64
-    end: i64
-    off: i32
+/// A half-open span [start, end) of UTC seconds with one UTC offset `off`
+/// (in seconds, east positive). `PeriodNoStart` and `PeriodNoEnd` mark open bounds.
+export struct Period {
+    /// Inclusive UTC start second of this period, or `PeriodNoStart`.
+    export start: i64
+    /// Exclusive UTC end second of this period, or `PeriodNoEnd`.
+    export end: i64
+    /// UTC offset in seconds (east positive).
+    export off: i32
 }
 
 // NoSeconds and NoOffsets are the empty table of Utc and Fixed.
@@ -39,6 +43,12 @@ const NoOffsets: []i32 = []
 // NoStart and NoEnd stand for an open end of a Period.
 const NoStart: i64 = -9_223_372_036_854_775_807 - 1
 const NoEnd: i64 = 9_223_372_036_854_775_807
+
+/// Sentinel `Period.start` value meaning unbounded in the past.
+export const PeriodNoStart: i64 = NoStart
+
+/// Sentinel `Period.end` value meaning unbounded in the future.
+export const PeriodNoEnd: i64 = NoEnd
 
 /// Coordinated Universal Time, offset 0 always. O(1); allocates nothing.
 export Zone.Utc(): Zone {
@@ -161,4 +171,63 @@ Zone.Resolve(&self, local: i64): Error!i64 {
         fail Repeated
     }
     return at
+}
+
+/// Returns the UTC offset in seconds (east positive) in force at UTC Unix
+/// second `unix_sec` across the full i64 range. O(log n); allocates nothing.
+export Zone.OffsetAtSec(&self, unix_sec: i64): i32 {
+    return self.OffsetAt(unix_sec)
+}
+
+/// Returns the transition period [start, end) and UTC offset holding UTC Unix
+/// second `unix_sec` across the full i64 range. O(log n); allocates nothing.
+export Zone.PeriodAtSec(&self, unix_sec: i64): Period {
+    return self.PeriodAt(unix_sec)
+}
+
+/// Resolves wall-clock `local_sec` (seconds since 1970-01-01T00:00:00 local
+/// wall time) to its unique UTC Unix second, failing with `Skipped` on a
+/// spring-forward gap or `Repeated` on a fall-back fold. O(log n); allocates nothing.
+export Zone.ResolveSec(&self, local_sec: i64): Error!i64 {
+    return try self.Resolve(local_sec)
+}
+
+/// Resolves wall-clock `local_sec` to all matching UTC Unix seconds:
+/// `count == 0` for a skipped gap, `count == 1` (`t0`) for an unambiguous wall
+/// time, or `count == 2` (`t0 < t1`) for a repeated fall-back wall time.
+/// O(log n); allocates nothing.
+export Zone.ResolveAllSec(&self, local_sec: i64): (count: int, t0: i64, t1: i64) {
+    var count := 0
+    var t0: i64 = 0
+    var t1: i64 = 0
+    var u := if local_sec < NoStart + ResolveWindow { NoStart } else { local_sec - ResolveWindow }
+    end := if local_sec > NoEnd - ResolveWindow { NoEnd } else { local_sec + ResolveWindow }
+    n := self.trans.Len()
+    var i := self.IndexAt(u)
+    for u <= end {
+        p := self.PeriodOf(i, u)
+        c := local_sec - Cast[i64](p.off)
+        if c >= p.start && c < p.end {
+            if count == 0 {
+                t0 = c
+                count = 1
+            } else if count == 1 && c != t0 {
+                t1 = c
+                count = 2
+            }
+        }
+        if p.end == NoEnd {
+            break
+        }
+        u = p.end
+        if i < n - 1 && u >= self.trans[i + 1] {
+            i += 1
+        }
+    }
+    if count == 2 && t1 < t0 {
+        tmp := t0
+        t0 = t1
+        t1 = tmp
+    }
+    return (count: count, t0: t0, t1: t1)
 }

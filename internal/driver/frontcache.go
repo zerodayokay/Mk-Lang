@@ -1019,6 +1019,8 @@ func (b *build) unstorable(m *modNode) string {
 				return d.Code.String()
 			case len(d.Fixes) > 0:
 				return "fixes"
+			case strings.Contains(d.Message, " on line "):
+				return "line-message"
 			}
 		}
 	}

@@ -85,6 +85,8 @@ var sigAliasFiles = map[string]string{
 		"export Count(i: u64): u64 {\n    return i\n}\n\n" +
 		"export Nest(a: []Value, b: mut Value, c: ?w.Word, d: &[4]Value, e: Box[Value]): Opt[(Value)] {\n    return none\n}\n\n" +
 		"export Fail(i: int): AB!Value {\n    if i < 0 {\n        fail A\n    }\n    return 1\n}\n\n" +
+		"export Pair(p: (a: Value, b: w.Word)): ?(get: Value, set: w.Word) {\n    _ = p\n    return none\n}\n\n" +
+		"export FallPair(i: int): AB!(val: Value, ok: bool) {\n    if i < 0 {\n        fail A\n    }\n    return (val: 1, ok: true)\n}\n\n" +
 		"gen g.Fns()\n",
 }
 
@@ -104,6 +106,8 @@ func TestSignatures_SpellsAliases(t *testing.T) {
 		"Nest|export Nest(a: []Value, b: mut Value, c: ?Word, d: &[4]Value, e: Box[Value]): Opt[Value]|" +
 			"export Nest(a: []u64, b: mut u64, c: ?u64, d: &[4]u64, e: Box[u64]): ?u64",
 		"Fail|export Fail(i: int): AB!Value|export Fail(i: int): A|B!u64",
+		"Pair|export Pair(p: (a: Value, b: Word)): ?(get: Value, set: Word)|export Pair(p: (a: u64, b: u64)): ?(get: u64, set: u64)",
+		"FallPair|export FallPair(i: int): AB!(ok: bool, val: Value)|export FallPair(i: int): A|B!(ok: bool, val: u64)",
 		"Raw|export Raw(): Word|export Raw(): u64", // a's gen view, a/gen/..., sorts before g/g.mk
 		"Fns|export Fns(g: mut Gen)|export Fns(g: mut Gen)",
 	}

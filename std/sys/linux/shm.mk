@@ -123,3 +123,34 @@ export VmShmClose(base: *u8, size: int, handle: uint) {
         }
     }
 }
+
+/// VmShmCreateFile creates or truncates the file at `path` to `size` bytes and
+/// maps it MAP_SHARED read-write.
+export VmShmCreateFile(path: str, size: int): VmShm {
+    if size <= 0 || path.Len() == 0 {
+        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
+    }
+    var c: [4096]u8 = [0; 4096]
+    if !CPath(path, mut c) {
+        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 36)
+    }
+    unsafe "Linux openat + ftruncate + mmap(MAP_SHARED) on local NUL-terminated path c" {
+        fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), ORdWrCreateTrunc | OCloExec, 0o600, 0, 0)
+        if IsErr(fd) {
+            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(fd))
+        }
+        ufd := Trunc[uint](fd)
+        tr := Syscall(Nrs().ftruncate, ufd, Trunc[uint](size), 0, 0, 0, 0)
+        if IsErr(tr) {
+            _ = Syscall(Nrs().close, ufd, 0, 0, 0, 0, 0)
+            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(tr))
+        }
+        p := Syscall(Nrs().mmap, 0, Trunc[uint](size), ProtRW, VmMapShared, ufd, 0)
+        if IsErr(p) || p == 0 {
+            _ = Syscall(Nrs().close, ufd, 0, 0, 0, 0, 0)
+            e := if IsErr(p) { VmErrno(p) } else { 12 }
+            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: e)
+        }
+        return VmShm(base: raw.FromAddr[u8](Trunc[uint](p)), size: size, handle: ufd, err: 0)
+    }
+}

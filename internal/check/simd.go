@@ -637,8 +637,9 @@ func cpuNames(list string) []string {
 
 // cpuMissing is the names of g's feature set the context of the function
 // being checked lacks: the target's baseline united with its own cpu clause
-// (never --cpu's).
-func (u *unit) cpuMissing(g *types.Signature) []string {
+// (never --cpu's), plus dynamically proved cpuGuard features when withGuard is
+// true (direct calls inside verified `simd.Cpu().Has(...)` branches).
+func (u *unit) cpuMissing(g *types.Signature, withGuard bool) []string {
 	if len(g.CPU) == 0 {
 		return nil
 	}
@@ -651,6 +652,11 @@ func (u *unit) cpuMissing(g *types.Signature) []string {
 			have[n] = true
 		}
 	}
+	if withGuard {
+		for _, n := range u.cpuGuard {
+			have[n] = true
+		}
+	}
 	var miss []string
 	for _, n := range g.CPU {
 		if !have[n] {
@@ -660,14 +666,171 @@ func (u *unit) cpuMissing(g *types.Signature) []string {
 	return miss
 }
 
+// isLiveCpu reports whether e directly denotes the running CPU's feature set:
+// a call to std.simd.Cpu() or an immutable local bound directly to one.
+func (u *unit) isLiveCpu(e ast.Expr) bool {
+	if e == nil {
+		return false
+	}
+	switch e := unparenExpr(e).(type) {
+	case *ast.CallExpr:
+		use := u.b.use(e.ID())
+		return use.Kind == UseItem && u.c.simdItem(use.Item, "Cpu")
+	case *ast.Ident:
+		use := u.b.use(e.ID())
+		return use.Kind == UseLocal && u.liveCpuLocals[use.Local]
+	}
+	return false
+}
+
+// cpuFeaturesOfExpr extracts the target-architecture closure of a literal
+// `simd.CpuFeatures.Of("...")` expression (with optional leading `&`).
+func (u *unit) cpuFeaturesOfExpr(e ast.Expr) []string {
+	if e == nil {
+		return nil
+	}
+	e = unparenExpr(e)
+	if un, ok := e.(*ast.UnaryExpr); ok && un.Op == ast.TokAmp {
+		e = unparenExpr(un.X)
+	}
+	call, ok := e.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 || call.Args[0] == nil {
+		return nil
+	}
+	use := u.b.use(call.ID())
+	if (use.Kind != UseMethod && use.Kind != UseItem) || use.Item == types.NoItem {
+		return nil
+	}
+	it := u.c.cfg.Items.Get(use.Item)
+	if it.Owner == types.NoItem || u.c.cfg.Interner.Str(it.Name) != "Of" || !u.c.simdItem(it.Owner, "CpuFeatures") {
+		return nil
+	}
+	lit, ok := unparenExpr(call.Args[0].Value).(*ast.BasicLit)
+	if !ok {
+		return nil
+	}
+	raw, ok := litString(lit.Kind, lit.Raw)
+	if !ok {
+		return nil
+	}
+	names := cpuNames(string(raw))
+	if len(names) == 0 {
+		return nil
+	}
+	set, bad := types.CPUClosure(u.c.cfg.Target.Arch, names)
+	if bad != "" {
+		return nil
+	}
+	return set
+}
+
+// cpuCondGuards returns the CPU feature closures proved present on the running
+// CPU when boolean expression e evaluates to true (whenTrue) or false
+// (whenFalse). Only live `simd.Cpu()` probes are trusted; forged CpuFeatures
+// values (such as CpuFeatures.Of) never narrow the guard set.
+func (u *unit) cpuCondGuards(e ast.Expr) (whenTrue, whenFalse []string) {
+	if e == nil {
+		return nil, nil
+	}
+	switch e := unparenExpr(e).(type) {
+	case *ast.UnaryExpr:
+		if e.Op == ast.TokBang {
+			t, f := u.cpuCondGuards(e.X)
+			return f, t
+		}
+	case *ast.BinaryExpr:
+		switch e.Op {
+		case ast.TokAmpAmp:
+			t1, _ := u.cpuCondGuards(e.X)
+			t2, _ := u.cpuCondGuards(e.Y)
+			if len(t1) == 0 {
+				return t2, nil
+			}
+			if len(t2) == 0 {
+				return t1, nil
+			}
+			out := make([]string, 0, len(t1)+len(t2))
+			out = append(out, t1...)
+			out = append(out, t2...)
+			return out, nil
+		case ast.TokPipePipe:
+			_, f1 := u.cpuCondGuards(e.X)
+			_, f2 := u.cpuCondGuards(e.Y)
+			if len(f1) == 0 {
+				return nil, f2
+			}
+			if len(f2) == 0 {
+				return nil, f1
+			}
+			out := make([]string, 0, len(f1)+len(f2))
+			out = append(out, f1...)
+			out = append(out, f2...)
+			return nil, out
+		}
+	case *ast.CallExpr:
+		use := u.b.use(e.ID())
+		if use.Kind != UseMethod || use.Item == types.NoItem {
+			return nil, nil
+		}
+		it := u.c.cfg.Items.Get(use.Item)
+		if it.Owner == types.NoItem || !u.c.simdItem(it.Owner, "CpuFeatures") {
+			return nil, nil
+		}
+		name := u.c.cfg.Interner.Str(it.Name)
+		if name != "Has" && name != "HasAll" {
+			return nil, nil
+		}
+		var recv ast.Expr
+		var arg ast.Expr
+		if fe, ok := unparenExpr(e.Fun).(*ast.FieldExpr); ok && u.b.use(fe.ID()).Kind == UseMethod {
+			if len(e.Args) != 1 || e.Args[0] == nil {
+				return nil, nil
+			}
+			recv, arg = fe.X, e.Args[0].Value
+		} else if len(e.Args) == 2 && e.Args[0] != nil && e.Args[1] != nil {
+			recv, arg = e.Args[0].Value, e.Args[1].Value
+			if un, ok := unparenExpr(recv).(*ast.UnaryExpr); ok && un.Op == ast.TokAmp {
+				recv = un.X
+			}
+		} else {
+			return nil, nil
+		}
+		if !u.isLiveCpu(recv) {
+			return nil, nil
+		}
+		if name == "HasAll" {
+			return u.cpuFeaturesOfExpr(arg), nil
+		}
+		lit, ok := unparenExpr(arg).(*ast.BasicLit)
+		if !ok {
+			return nil, nil
+		}
+		raw, ok := litString(lit.Kind, lit.Raw)
+		if !ok {
+			return nil, nil
+		}
+		names := cpuNames(string(raw))
+		if len(names) != 1 {
+			return nil, nil
+		}
+		set, bad := types.CPUClosure(u.c.cfg.Target.Arch, names)
+		if bad != "" {
+			return nil, nil
+		}
+		return set, nil
+	}
+	return nil, nil
+}
+
 // cpuUse is the unsafe-call rule: a call of a function whose
-// cpu set the context lacks, or naming one as a value, is E1101 outside
+// cpu set the context lacks (unless narrowed by an enclosing live
+// `simd.Cpu().Has(...)` guard), or naming one as a value, is E1101 outside
 // unsafe, with the missing features.
 func (u *unit) cpuUse(at ast.Node, g *types.Signature, value bool) {
 	if u.unsafeDepth > 0 {
 		return
 	}
-	miss := u.cpuMissing(g)
+	miss := u.cpuMissing(g, !value)
 	if len(miss) == 0 {
 		return
 	}
@@ -688,7 +851,7 @@ func (u *unit) needsFeature(at ast.Node, name, feature string) {
 	if u.c.cfg.Target.Arch != types.ArchX64 {
 		return
 	}
-	if len(u.cpuMissing(&types.Signature{CPU: []string{feature}})) == 0 {
+	if len(u.cpuMissing(&types.Signature{CPU: []string{feature}}, false)) == 0 {
 		return
 	}
 	u.err(diag.E1106, at.Span(), "`"+name+"` compiles only in a function whose cpu features hold "+feature).

@@ -8,6 +8,7 @@
 // O_RDWR | O_CREAT | O_EXCL, unlinks immediately so no entry persists on exit,
 // sets FD_CLOEXEC via fcntl, sizes with ftruncate, and maps MAP_SHARED.
 
+import std.core
 import std.raw
 import std.sys.lc
 
@@ -150,5 +151,36 @@ export VmShmClose(base: *u8, size: int, handle: uint) {
         if handle <= 0x7FFF_FFFF {
             _ = lc.CloseFd(Trunc[i32](handle))
         }
+    }
+}
+
+/// VmShmCreateFile creates or truncates the file at `path` to `size` bytes and
+/// maps it MAP_SHARED read-write.
+export VmShmCreateFile(path: str, size: int): VmShm {
+    if size <= 0 || path.Len() == 0 {
+        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
+    }
+    var c: [1024]u8 = [0; 1024]
+    if !CPath(path, mut c) {
+        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 63)
+    }
+    r := OpenPath(&c, ORdWr | OCreat | OTrunc | OCloExec, i32(0o600))
+    if r.err != core.SysErr.None {
+        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if r.os != 0 { r.os } else { 22 })
+    }
+    fd := Trunc[i32](r.value)
+    unsafe "libSystem ftruncate + mmap(MAP_SHARED) on open file descriptor" {
+        if ftruncate(fd, i64(size)) != 0 {
+            e := Errno()
+            _ = lc.CloseFd(fd)
+            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: e)
+        }
+        p := mmap(raw.Null[u8](), Trunc[uint](size), ProtRW, ShmMapShared, fd, 0)
+        if raw.Addr(p) == 0xFFFF_FFFF_FFFF_FFFF || raw.IsNull(p) {
+            e := Errno()
+            _ = lc.CloseFd(fd)
+            return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if e != 0 { e } else { 12 })
+        }
+        return VmShm(base: p, size: size, handle: Trunc[uint](fd), err: 0)
     }
 }

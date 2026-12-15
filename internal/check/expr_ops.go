@@ -252,7 +252,17 @@ func (u *unit) binary(e *ast.BinaryExpr, want types.TypeID) types.TypeID {
 	switch e.Op {
 	case ast.TokAmpAmp, ast.TokPipePipe:
 		x := u.unhandledOperand(e.X, u.operand(e.X, types.Bool))
+		savedGuard := len(u.cpuGuard)
+		if x == types.Bool {
+			tg, fg := u.cpuCondGuards(e.X)
+			if e.Op == ast.TokAmpAmp && len(tg) > 0 {
+				u.cpuGuard = append(u.cpuGuard, tg...)
+			} else if e.Op == ast.TokPipePipe && len(fg) > 0 {
+				u.cpuGuard = append(u.cpuGuard, fg...)
+			}
+		}
 		y := u.unhandledOperand(e.Y, u.operand(e.Y, types.Bool))
+		u.cpuGuard = u.cpuGuard[:savedGuard]
 		if mx, my := u.maskOperand(e.X, x), u.maskOperand(e.Y, y); mx || my {
 			return types.Poison // E0301, not E0308
 		}

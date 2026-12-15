@@ -71,3 +71,109 @@ func TestRt_FilterInGuarantee(t *testing.T) {
 		}
 	}
 }
+
+// TestRt_WindowsHostFaultRouting verifies that Windows host-code faults (in
+// ntdll RtlMoveMemory) on Mk-managed threads (task, pinned Thread, Dedicated,
+// and Blocking pool) route cleanly to runtime.AddFaultFilter without crashing
+// or bypassing registered filters.
+func TestRt_WindowsHostFaultRouting(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows VEH routing only")
+	}
+	root, stdDir := missStd(t)
+	dir := filepath.Join(root, "hostroute")
+	if err := os.MkdirAll(filepath.Join(dir, "app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	man := "const Package = pkg.Package(\n    name: \"hostroute\",\n    bins: [pkg.Bin(name: \"hostroute\", root: \"app\", subsystem: \"console\")],\n    unsafe_modules: [\"app\"],\n)\n"
+	src := `import std.raw
+import std.runtime
+
+extern RtlMoveMemory(dst: *u8, src: *u8, len: uint)
+extern TerminateProcess(h: uint, code: u32): i32
+
+Claim(c: &runtime.FaultContext): runtime.FaultAction {
+    if c.Addr() < 4096 {
+        unsafe "test process pseudo-handle" {
+            _ = TerminateProcess(0xFFFF_FFFF_FFFF_FFFF, 77)
+        }
+    }
+    return runtime.FaultAction.Pass
+}
+
+HostFault() {
+    var dst: u64 = 0
+    unsafe "deliberate read from unmapped address 16 via ntdll RtlMoveMemory" {
+        RtlMoveMemory(raw.PtrCast[u64, u8](raw.OfMut(mut dst)), raw.FromAddr[u8](16), 8)
+    }
+}
+
+PoolFault(x: int): int {
+    HostFault()
+    return x
+}
+
+ThreadBody(io: Io) {
+    _ = io
+    HostFault()
+}
+
+JoinAll(j: runtime.Joined, io: Io) {
+    j.Join(io) else {
+        JoinAll(j, io.NoCancel())
+    }
+}
+
+export Main(sys: &System): int {
+    unsafe "AddFaultFilter is unsafe only" {
+        _ = runtime.AddFaultFilter(Claim)
+    }
+    mode := if sys.args.Len() > 1 { sys.args[1] } else { "task" }
+    if mode == "task" {
+        scope s := sys.io.Scope() {
+            s.go HostFault()
+        }
+    } else if mode == "thread" {
+        JoinAll(runtime.Thread(sys.io, ThreadBody), sys.io)
+    } else if mode == "dedicated" {
+        d := runtime.Dedicated(sys.io)
+        scope s := d.Scope() {
+            s.go HostFault()
+        }
+    } else if mode == "pool" {
+        _ = runtime.Blocking(sys.io, 1, PoolFault) else { return 2 }
+    } else {
+        HostFault()
+    }
+    return 1
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "pkg.mk"), []byte(man), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "app", "main.mk"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "hostroute.exe")
+	if out, status := mkCmd(t, dir, stdDir, "build", "-o", exe, "."); status != 0 {
+		if strings.Contains(out, "no usable LLVM") {
+			t.Skipf("needs the LLVM toolchain: %s", out)
+		}
+		t.Fatalf("mk build: status %d\n%s", status, out)
+	}
+	for _, mode := range []string{"main", "task", "thread", "dedicated", "pool"} {
+		t.Run(mode, func(t *testing.T) {
+			cmd := exec.Command(exe, mode)
+			out, err := cmd.CombinedOutput()
+			status := 0
+			if ee, ok := err.(*exec.ExitError); ok {
+				status = ee.ExitCode()
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if status != 77 {
+				t.Errorf("mode %s: exit %d (%#x), want 77\n%s", mode, status, uint32(status), string(out))
+			}
+		})
+	}
+}

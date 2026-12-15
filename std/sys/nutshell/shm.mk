@@ -34,3 +34,10 @@ export VmShmDupFd(handle: uint): OsResult {
 /// VmShmClose is a no-op on Nutshell.
 export VmShmClose(base: *u8, size: int, handle: uint) {
 }
+
+/// VmShmCreateFile returns errno 38 (ENOSYS) on Nutshell.
+export VmShmCreateFile(path: str, size: int): VmShm {
+    _ = path
+    _ = size
+    return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 38)
+}

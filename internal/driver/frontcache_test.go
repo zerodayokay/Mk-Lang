@@ -273,3 +273,38 @@ func TestWarmCheckReplaysFixes(t *testing.T) {
 		t.Errorf("lib was not rerun: resolved %q", warm.Trace.ModulesResolved)
 	}
 }
+
+// TestWarmCheckRebasesLineCol: adding comments and blank lines above and inside
+// a failing function must keep warm-cache diagnostic line:col positions (both
+// start and end, including token boundaries like `foo(x)` -> `foo\n(x)`) and
+// embedded line numbers byte-for-byte identical to a cold check.
+func TestWarmCheckRebasesLineCol(t *testing.T) {
+	t.Parallel()
+	const baseSrc = "export Bad(x: i32): i64 {\n    return x\n}\n\nexport Call(n: i32): i64 {\n    return Bad(n)\n}\n"
+	const shiftedSrc = "// header 1\n// header 2\n\nexport Bad(x: i32): i64 {\n    // comment inside\n    return x\n}\n\nexport Call(n: i32): i64 {\n    // comment before call\n    return Bad     (n)\n}\n"
+	base := Config{Target: types.X86_64Windows, LazyStd: true}
+	seed := stdSeedCheck(t, base)
+	cfg := base
+	cfg.Root = writeTree(t, pkgFiles(map[string]string{"lib/lib.mk": baseSrc}))
+	cfg.CacheDir = seededCache(t, seed)
+
+	cold := frontCheck(t, cfg)
+	if got := codes(cold); !slices.Equal(got, []string{"E0301"}) {
+		t.Fatalf("cold codes %q\n%s", got, cold.Report.Text(cold.Sources))
+	}
+	lib := filepath.Join(cfg.Root, "lib", "lib.mk")
+	if err := os.WriteFile(lib, []byte(shiftedSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	warm := frontCheck(t, cfg)
+	if !slices.Contains(warm.Trace.ModulesFromCache, "lib") {
+		t.Errorf("expected lib warm cache hit, got fromCache=%q resolved=%q", warm.Trace.ModulesFromCache, warm.Trace.ModulesResolved)
+	}
+	fresh := frontCheck(t, Config{Root: cfg.Root, CacheDir: seededCache(t, seed), Target: cfg.Target, LazyStd: true})
+	if !bytes.Equal(jsonOf(t, warm), jsonOf(t, fresh)) {
+		t.Errorf("warm --json differs from fresh cold:\nwarm: %s\ncold: %s", jsonOf(t, warm), jsonOf(t, fresh))
+	}
+	if len(warm.Report.Diags) != 1 || warm.Sources.Position(warm.Report.Diags[0].Diag.At.StartPos()).Line != 6 {
+		t.Errorf("expected rebased line 6, got:\n%s", warm.Report.Text(warm.Sources))
+	}
+}

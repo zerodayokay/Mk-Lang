@@ -61,6 +61,19 @@ func (a *Anchor) ordinal(off uint32) (ord uint32, delta uint32) {
 	return uint32(i), off - a.Starts[i-1]
 }
 
+// endOrdinal is ordinal for a non-empty span's end offset: it attaches an
+// offset that touches the start of the next token (such as `foo` in `foo(x)`)
+// to the previous token rather than the next, so inserting whitespace,
+// newlines or comments between the two tokens does not shift the span's end
+// onto the next token's line and column.
+func (a *Anchor) endOrdinal(off uint32) (ord uint32, delta uint32) {
+	i := sort.Search(len(a.Starts), func(i int) bool { return a.Starts[i] >= off })
+	if i == 0 {
+		return 0, off
+	}
+	return uint32(i), off - a.Starts[i-1]
+}
+
 // offset inverts ordinal against the current tokens; ok is false for an
 // ordinal past the anchor's tokens.
 func (a *Anchor) offset(ord, delta uint32) (uint32, bool) {

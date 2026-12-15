@@ -445,3 +445,153 @@ export VmCodeUnregisterUnwind(x_base: uint) {
         f(x_base)
     }
 }
+
+/// Snapshot of one virtual-memory page's OS state and protection.
+export struct VmPageInfo {
+    export ok: bool
+    export reserved: bool
+    export committed: bool
+    export prot: u32
+    export other_prot: bool
+    export executable: bool
+}
+
+/// Reports whether VmQuery is implemented on Linux.
+export VmQuerySupported(): bool {
+    return true
+}
+
+VmHexDigit(b: u8): int {
+    if b >= 48 && b <= 57 {
+        return int(b - 48)
+    }
+    if b >= 97 && b <= 102 {
+        return int(b - 87)
+    }
+    if b >= 65 && b <= 70 {
+        return int(b - 55)
+    }
+    return -1
+}
+
+VmParseMapsLine(line: []u8, addr: uint): VmPageInfo {
+    n := line.Len()
+    var i := 0
+    var start: u64 = 0
+    var sd := 0
+    for i < n {
+        d := VmHexDigit(line[i])
+        if d < 0 {
+            break
+        }
+        if sd >= 16 {
+            return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+        }
+        start = (start << 4) | Cast[u64](d)
+        sd += 1
+        i += 1
+    }
+    if sd == 0 || i >= n || line[i] != 45 {
+        return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+    }
+    i += 1
+    var end: u64 = 0
+    var ed := 0
+    for i < n {
+        d := VmHexDigit(line[i])
+        if d < 0 {
+            break
+        }
+        if ed >= 16 {
+            return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+        }
+        end = (end << 4) | Cast[u64](d)
+        ed += 1
+        i += 1
+    }
+    if ed == 0 || i + 4 >= n || line[i] != 32 {
+        return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+    }
+    uaddr := u64(addr)
+    if uaddr < start || uaddr >= end {
+        return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+    }
+    r := line[i + 1] == b'r'
+    w := line[i + 2] == b'w'
+    x := line[i + 3] == b'x'
+    if !r && !w && !x {
+        return VmPageInfo(ok: true, reserved: true, committed: false, prot: 0, other_prot: false, executable: false)
+    }
+    var norm: u32 = 0
+    var other := false
+    if x {
+        other = true
+    } else if r && w {
+        norm = 2
+    } else if r {
+        norm = 1
+    } else {
+        other = true
+    }
+    return VmPageInfo(ok: true, reserved: false, committed: true, prot: norm, other_prot: other, executable: x)
+}
+
+/// Queries OS page reservation/commit state and protection at `addr` via `/proc/self/maps`.
+export VmQuery(addr: uint): VmPageInfo {
+    var fd: int = -1
+    unsafe "Linux openat(/proc/self/maps, O_RDONLY|O_CLOEXEC)" {
+        fd = Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/proc/self/maps\u{0}")), ORdOnly | OCloExec, 0, 0, 0)
+    }
+    if IsErr(fd) {
+        return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+    }
+    ufd := Trunc[uint](fd)
+    var buf: [4096]u8 = [0; 4096]
+    var line: [256]u8 = [0; 256]
+    var llen := 0
+    var trunc := false
+    var res := VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+    for !res.ok {
+        var got: int = 0
+        unsafe "Linux read on local /proc/self/maps fd into local buf" {
+            got = Syscall(Nrs().read, ufd, raw.Addr(raw.DataMut(mut buf)), 4096, 0, 0, 0)
+        }
+        if got == -4 {
+            continue
+        }
+        if got <= 0 {
+            break
+        }
+        for i in 0..got {
+            c := buf[i]
+            if c == 10 {
+                if llen > 0 {
+                    cand := VmParseMapsLine(line[..llen], addr)
+                    if cand.ok {
+                        res = cand
+                        break
+                    }
+                }
+                llen = 0
+                trunc = false
+            } else if !trunc {
+                if llen < 256 {
+                    line[llen] = c
+                    llen += 1
+                } else {
+                    trunc = true
+                }
+            }
+        }
+    }
+    if !res.ok && llen > 0 {
+        cand := VmParseMapsLine(line[..llen], addr)
+        if cand.ok {
+            res = cand
+        }
+    }
+    unsafe "Linux close on local /proc/self/maps fd" {
+        _ = Syscall(Nrs().close, ufd, 0, 0, 0, 0, 0)
+    }
+    return res
+}

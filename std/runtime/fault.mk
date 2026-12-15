@@ -296,3 +296,15 @@ RunFiltersIn(os: *u8, kind: u32, addr: uint, pc: uint): bool {
     }
     return false
 }
+
+/// Writes `data` directly to standard error without allocating, suspending,
+/// or taking any runtime lock. Safe to call from inside a fault filter.
+export FaultWriteStderr(data: []u8) {
+    sys.FatalWrite(data)
+}
+
+/// Terminates the process immediately with exit status `code` without running
+/// runtime shutdown or taking any lock. Safe to call from inside a fault filter.
+export FaultExit(code: u32): never {
+    sys.FatalExit(Trunc[i32](code))
+}

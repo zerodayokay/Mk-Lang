@@ -119,3 +119,91 @@ export Root[T].Pop(self) {
     Root(state: st, slot: p, scope_marker: _, val_marker: _) := self
     rt.RootScopePopSlot(st, p)
 }
+
+/// WordRootScope holds an exact shadow-stack of raw 64-bit `u64` words across
+/// chunked contiguous slabs. Because every slot holds only a `u64` (never a
+/// raw pointer or type with bit invariants), `WordRootScope.Visit` is safe to
+/// call without `unsafe`. Call `Free` once all pushed `WordRoot` handles have
+/// been popped.
+export linear mut view struct WordRootScope {
+    state: *rt.RootScopeState
+}
+
+/// WordRoot is a linear mutable view onto one live `u64` shadow-stack slot
+/// inside a `WordRootScope`. Every pushed handle must be consumed via `Pop`
+/// (`defer r.Pop()`) in LIFO order.
+export linear mut view struct WordRoot {
+    state: *rt.RootScopeState
+    slot: *u64
+    scope_marker: [0]&WordRootScope
+}
+
+/// Allocates a new `u64`-only shadow-stack root scope using the default slab
+/// chunk capacity (64 slots).
+export WordRootScope.New(): WordRootScope {
+    return WordRootScope(state: rt.RootScopeNew(rt.DefaultRootSlabSlots))
+}
+
+/// Allocates a new `u64`-only shadow-stack root scope whose initial slab chunk
+/// holds `slab_slots` entries (clamped to 4096). Panics (code 8) when
+/// `slab_slots <= 0`.
+export WordRootScope.NewWithSlab(slab_slots: int): WordRootScope {
+    if slab_slots <= 0 {
+        raw.Fail(8, "runtime.WordRootScope.NewWithSlab: slab_slots must be positive")
+    }
+    return WordRootScope(state: rt.RootScopeNew(slab_slots))
+}
+
+/// Reports the number of currently live rooted words across all slabs.
+/// O(1); allocates nothing.
+export WordRootScope.Len(&self): int {
+    return rt.RootScopeLen(self.state)
+}
+
+/// Reports the number of contiguous slab chunks currently allocated by this
+/// scope (including at most one retained empty spare slab).
+/// O(1); allocates nothing.
+export WordRootScope.Slabs(&self): int {
+    return rt.RootScopeSlabs(self.state)
+}
+
+/// Pushes `v` onto the shadow-stack and returns a linear `WordRoot` borrowing
+/// `self`. Pair with `defer r.Pop()` for LIFO unrooting.
+export WordRootScope.Push(&self, v: u64): WordRoot from self {
+    slot := rt.RootScopePushSlot(self.state)
+    rt.RootSlotWrite[u64](slot, v)
+    return WordRoot(state: self.state, slot: slot, scope_marker: [])
+}
+
+/// Visits every live `u64` slot across all slabs in insertion order, allowing
+/// a moving collector to inspect and update word handles in place without
+/// `unsafe`. Re-entrant `Visit` or `Push`/`Pop` during `Visit` panics (code 8).
+/// O(Len()); allocates nothing.
+export WordRootScope.Visit(&self, const visitor: fn(mut u64)) {
+    rt.RootScopeVisit(self.state, visitor)
+}
+
+/// Frees all slab chunks owned by this `WordRootScope`. Every `WordRoot`
+/// borrowed from this scope must already be popped.
+export WordRootScope.Free(self) {
+    WordRootScope(state: st) := self
+    rt.RootScopeFree(st)
+}
+
+/// Reads the current `u64` word from its slab slot through a volatile load so
+/// the optimizer never caches a stale handle across a GC safepoint.
+export WordRoot.Get(&self): u64 {
+    return rt.RootSlotRead[u64](self.slot)
+}
+
+/// Updates the slab slot's `u64` word through a volatile store.
+export WordRoot.Set(&self, v: u64) {
+    rt.RootSlotWrite[u64](self.slot, v)
+}
+
+/// Unroots this handle in LIFO order and consumes the linear `WordRoot`.
+/// Panics (code 8) if popped out of LIFO order.
+export WordRoot.Pop(self) {
+    WordRoot(state: st, slot: p, scope_marker: _) := self
+    rt.RootScopePopSlot(st, p)
+}

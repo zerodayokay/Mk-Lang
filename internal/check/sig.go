@@ -121,8 +121,7 @@ func (x *tctx) signature(item types.ItemID, name source.Symbol, s *ast.Signature
 // spelled spells type expression n, whose type is t, as TypeString spells
 // t, but each alias n names (x.aliases) by its name and arguments, as the
 // declaration writes it. The walk follows TypeString's prefix
-// operators, a named type's arguments, E!T and fn types. A record is
-// spelled resolved, aliases and all.
+// operators, a named type's arguments, E!T, record types and fn types.
 func (x *tctx) spelled(n ast.Node, t types.TypeID, gs []types.GenericParam) string {
 	var b strings.Builder
 	x.spell(&b, n, t, gs)
@@ -153,10 +152,65 @@ func (x *tctx) spell(b *strings.Builder, n ast.Node, t types.TypeID, gs []types.
 	case *ast.ParenExpr:
 		x.spell(b, n.X, t, gs)
 		return
+	case *ast.RecordType:
+		if ty.Kind == types.KRecord {
+			byName := make(map[source.Symbol]ast.Node, len(n.Fields))
+			for _, f := range n.Fields {
+				if f != nil && f.Name != nil {
+					if _, dup := byName[f.Name.Name]; !dup {
+						byName[f.Name.Name] = f.Type
+					}
+				}
+			}
+			b.WriteByte('(')
+			for i, f := range ty.Fields {
+				if i > 0 {
+					b.WriteString(", ")
+				}
+				b.WriteString(x.m.c.cfg.Interner.Str(f.Name))
+				b.WriteString(": ")
+				if fn, ok := byName[f.Name]; ok && fn != nil {
+					x.spell(b, fn, f.Type, gs)
+				} else {
+					b.WriteString(tab.TypeString(f.Type, gs))
+				}
+			}
+			b.WriteByte(')')
+			done = true
+		}
 	case *ast.RecordLit:
 		if len(n.Fields) == 1 && n.Fields[0] != nil && n.Fields[0].Value == nil && n.Fields[0].Name != nil {
 			x.spell(b, n.Fields[0].Name, t, gs) // (T) is T in a bracket, as typeOf reads it
 			return
+		}
+		if ty.Kind == types.KRecord {
+			byName := make(map[source.Symbol]ast.Node, len(n.Fields))
+			for _, f := range n.Fields {
+				if f != nil && f.Name != nil {
+					if _, dup := byName[f.Name.Name]; !dup {
+						if f.Value != nil {
+							byName[f.Name.Name] = f.Value
+						} else {
+							byName[f.Name.Name] = f.Name
+						}
+					}
+				}
+			}
+			b.WriteByte('(')
+			for i, f := range ty.Fields {
+				if i > 0 {
+					b.WriteString(", ")
+				}
+				b.WriteString(x.m.c.cfg.Interner.Str(f.Name))
+				b.WriteString(": ")
+				if fn, ok := byName[f.Name]; ok && fn != nil {
+					x.spell(b, fn, f.Type, gs)
+				} else {
+					b.WriteString(tab.TypeString(f.Type, gs))
+				}
+			}
+			b.WriteByte(')')
+			done = true
 		}
 	case *ast.RefType:
 		done = prefix("&", types.KRef, n.Elem)

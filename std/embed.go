@@ -33,7 +33,7 @@ import "embed"
 //go:embed pkg.mk */*.mk */*/*.mk */*/*.def
 var FS embed.FS
 
-// PreludeModule is the module whose 71 PreludeNames every module sees with no
+// PreludeModule is the module whose 72 PreludeNames every module sees with no
 // import. Error identities hash module paths, so this path
 // and the module of every std error never change.
 const PreludeModule = "std.core"
@@ -41,7 +41,7 @@ const PreludeModule = "std.core"
 // PreludeNames is the language reference's prelude list, in its order. Exactly these
 // names of PreludeModule are visible without import; its other exports are
 // std-internal. "Path" is listed and not declared: it is reserved.
-var PreludeNames = [71]string{"Alloc", "Arch", "Arena", "Block", "Box", "Canceled",
+var PreludeNames = [72]string{"Alloc", "Arch", "Arena", "ArenaMark", "Block", "Box", "Canceled",
 	"Cell", "Chan", "Chunks", "ChunksMut", "Closed", "Code", "Eq", "Field", "Flow", "FlowKind", "Format",
 	"Free", "Gen", "Guard", "Hash", "HashKey", "Hasher", "Heap", "HeapList", "HeapMap", "HeapMapEntry",
 	"HeapText", "Io", "Limits", "Lines", "List", "Map", "MapEntry", "MapIter", "MapIterMut", "Method", "Mutex",

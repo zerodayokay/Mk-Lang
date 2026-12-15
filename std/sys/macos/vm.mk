@@ -650,3 +650,24 @@ export VmCodeUnregisterUnwind(x_base: uint) {
         f(x_base)
     }
 }
+
+/// Snapshot of one virtual-memory page's OS state and protection.
+export struct VmPageInfo {
+    export ok: bool
+    export reserved: bool
+    export committed: bool
+    export prot: u32
+    export other_prot: bool
+    export executable: bool
+}
+
+/// Reports whether VmQuery is implemented on this target.
+export VmQuerySupported(): bool {
+    return false
+}
+
+/// Page query stub on macOS (returns ok: false).
+export VmQuery(addr: uint): VmPageInfo {
+    _ = addr
+    return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+}

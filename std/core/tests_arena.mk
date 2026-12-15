@@ -1062,3 +1062,34 @@ test "BytesUninit allocates zero-free writable byte slices including large line-
     big[16_383] = 0xCD
     Assert(small[0] == 0 && small[36] == 36 && big[0] == 0xAB && big[16_383] == 0xCD)
 }
+
+test "Arena.Mark and Rewind restore bump state and free post-mark chunks" (sys: &System) {
+    var ar := try Arena.New(sys.heap)
+    defer ar.Free()
+    m0 := ar.Mark()
+    held0 := ArenaHeld(&ar)
+    _ = try ar.Slice[u8](128)
+    m1 := ar.Mark()
+    held1 := ArenaHeld(&ar)
+    // Force multiple ordinary, own, and aligned chunks after m1.
+    _ = try ar.Slice[u8](32_768)
+    _ = try ar.Slice[u8](200_000)
+    _ = try ar.Put(TaLine(a: 7))
+    _ = try ar.Slice[TaLine](128)
+    Assert(ArenaHeld(&ar) > held1)
+    ar.Rewind(m1)
+    Assert(ArenaHeld(&ar) == held1)
+    // Nested mark with an active aligned chunk preserved across inner rewind.
+    _ = try ar.Put(TaLine(a: 11))
+    m2 := ar.Mark()
+    held2 := ArenaHeld(&ar)
+    _ = try ar.Slice[TaLine](512)
+    _ = try ar.Slice[u8](65_536)
+    Assert(ArenaHeld(&ar) > held2)
+    ar.Rewind(m2)
+    Assert(ArenaHeld(&ar) == held2)
+    ar.Rewind(m0)
+    Assert(ArenaHeld(&ar) == held0)
+    p := try ar.Put(42)
+    Assert(*p == 42)
+}

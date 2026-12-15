@@ -149,12 +149,14 @@ func (u *unit) block(b *ast.Block) bool {
 	if b == nil {
 		return false
 	}
+	savedGuard := len(u.cpuGuard)
 	div := false
 	for _, s := range b.Stmts {
 		if s != nil && u.stmt(s) {
 			div = true
 		}
 	}
+	u.cpuGuard = u.cpuGuard[:savedGuard]
 	if div {
 		u.b.diverge(b.ID())
 	}
@@ -200,6 +202,14 @@ func (u *unit) stmtInner(s ast.Stmt) bool {
 			t = types.Poison
 		}
 		u.bindName(s.Name, t)
+		if !s.Var && s.Value != nil && s.Name != nil && u.isLiveCpu(s.Value) {
+			if loc, ok := u.declLocal[s.Name.ID()]; ok {
+				if u.liveCpuLocals == nil {
+					u.liveCpuLocals = map[LocalID]bool{}
+				}
+				u.liveCpuLocals[loc] = true
+			}
+		}
 		u.recordPendingFnBind(s)
 		return u.never(s.Value)
 	case *ast.DestructureStmt:
@@ -524,6 +534,7 @@ func (u *unit) ifStmtV(s *ast.IfStmt, v *valueCtx) bool {
 	if v != nil && s.Else == nil {
 		u.valueIfWithoutElse(s, v) // E0311
 	}
+	var thenGuard, elseGuard []string
 	switch c := s.Cond.(type) {
 	case *ast.IsCond:
 		return u.isBranch(s, c, v)
@@ -534,11 +545,24 @@ func (u *unit) ifStmtV(s *ast.IfStmt, v *valueCtx) bool {
 		before := len(u.b.Diags)
 		if u.expr(c, types.Bool) == types.Bool {
 			u.foldCond(c)
+			thenGuard, elseGuard = u.cpuCondGuards(c)
 		}
 		u.maskCond(c, before) // a Mask condition is E0301
 	}
+	savedGuard := len(u.cpuGuard)
+	if len(thenGuard) > 0 {
+		u.cpuGuard = append(u.cpuGuard, thenGuard...)
+	}
 	then := u.armBlock(s.Then, v)
+	u.cpuGuard = u.cpuGuard[:savedGuard]
+	if len(elseGuard) > 0 {
+		u.cpuGuard = append(u.cpuGuard, elseGuard...)
+	}
 	els := u.elseArm(s, v) // always checked: no short circuit
+	u.cpuGuard = u.cpuGuard[:savedGuard]
+	if v == nil && s.Else == nil && then && len(elseGuard) > 0 {
+		u.cpuGuard = append(u.cpuGuard, elseGuard...)
+	}
 	return then && els
 }
 

@@ -83,6 +83,7 @@ var DAG = []Edge{
 	{"tools/gate", []string{"tools/machinelock"}},
 	{"tools/bench", []string{"tools/machinelock"}},
 	{"tools/bench/peakspawn", nil},
+	{"tools/cldrgen", nil},
 	{"tools/dogfood", []string{"tools/machinelock"}},
 	{"tools/gpugolden", nil},
 	{"tools/gpushaders", nil},

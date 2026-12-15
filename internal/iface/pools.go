@@ -281,7 +281,12 @@ func (p *pools) span(e *Encoder, sp source.Span) {
 	}
 	e.Uvarint(uint64(p.anchor(key, a)))
 	so, sd := a.ordinal(sp.Start)
-	eo, ed := a.ordinal(sp.End)
+	var eo, ed uint32
+	if sp.End > sp.Start {
+		eo, ed = a.endOrdinal(sp.End)
+	} else {
+		eo, ed = so, sd
+	}
 	e.Uvarint(uint64(so))
 	e.Uvarint(uint64(sd))
 	e.Uvarint(uint64(eo))

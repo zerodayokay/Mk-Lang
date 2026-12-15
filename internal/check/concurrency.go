@@ -527,10 +527,14 @@ func (u *unit) unsafeDoors(it types.ItemID) string {
 	}
 	switch {
 	case mod.Path == "std.vm":
-		if owner != "" {
+		// CodeRegion/CodeWriter/CodeSlice execute generated machine code and
+		// SharedRegion.FromHandle adopts a raw OS handle: those remain unsafe.
+		// Safe Region, PageInfo, VolatileSlice, and managed SharedRegion APIs
+		// do not expose raw pointers or aliasing slices.
+		if owner == "CodeRegion" || owner == "CodeWriter" || owner == "CodeSlice" || (owner == "SharedRegion" && name == "FromHandle") {
 			return "vm." + owner + "." + name
 		}
-		return "vm." + name
+		return ""
 	case mod.Path == "std.linux":
 		return "linux." + name
 	case mod.Path == "std.runtime" && owner == "" && (name == "AddFaultFilter" || name == "RemoveFaultFilter" || name == "ForeignIo" || name == "ForeignContext"):

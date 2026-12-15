@@ -381,6 +381,44 @@ func TestCpuCallNeedsUnsafe(t *testing.T) {
 	})
 }
 
+// TestCpuGuardNarrowing: direct calls to cpu-gated functions inside
+// compiler-verified `simd.Cpu().Has(...)` / `HasAll(&CpuFeatures.Of(...))`
+// branches lift E1101 without unsafe, while unguarded calls, wrong features,
+// else branches, mutable/forged CpuFeatures, value references, and
+// function-level `needsFeature` (Fma) still fail.
+func TestCpuGuardNarrowing(t *testing.T) {
+	t.Parallel()
+	pre := "Avx2Fn(v: simd.Vec[f32, 8]): simd.Vec[f32, 8] cpu \"avx2\" {\n\treturn v + v\n}\n\n" +
+		"Avx512Fn(v: simd.Vec[u8, 64]): simd.Vec[u8, 64] cpu \"avx512bw\" {\n\treturn v +% v\n}\n\n" +
+		"Bmi2Fn(x: int): int cpu \"avx2, bmi2\" {\n\treturn x\n}\n\n" +
+		"Avx2Pred(x: int): bool cpu \"avx2\" {\n\treturn x > 0\n}\n\n"
+	simdCases(t, []bodyCase{
+		{"direct avx2 guard", pre + "Call(v: simd.Vec[f32, 8]): simd.Vec[f32, 8] {\n\tif simd.Cpu().Has(\"avx2\") {\n\t\treturn Avx2Fn(v)\n\t}\n\treturn v\n}\n", ""},
+		{"avx512bw implies avx2", pre + "Call(v: simd.Vec[f32, 8], w: simd.Vec[u8, 64]): simd.Vec[f32, 8] {\n\tif simd.Cpu().Has(\"avx512bw\") {\n\t\t_ = Avx512Fn(w)\n\t\treturn Avx2Fn(v)\n\t}\n\treturn v\n}\n", ""},
+		{"conjunction guard", pre + "Call(n: int, v: simd.Vec[f32, 8]): simd.Vec[f32, 8] {\n\tif n >= 32 && simd.Cpu().Has(\"avx2\") {\n\t\treturn Avx2Fn(v)\n\t}\n\treturn v\n}\n", ""},
+		{"short-circuit &&", pre + "Call(n: int): bool {\n\treturn simd.Cpu().Has(\"avx2\") && Avx2Pred(n)\n}\n", ""},
+		{"short-circuit || negated", pre + "Call(n: int): bool {\n\treturn !simd.Cpu().Has(\"avx2\") || Avx2Pred(n)\n}\n", ""},
+		{"immutable cpu local", pre + "Call(v: simd.Vec[f32, 8]): simd.Vec[f32, 8] {\n\tc := simd.Cpu()\n\tif c.Has(\"avx2\") {\n\t\treturn Avx2Fn(v)\n\t}\n\treturn v\n}\n", ""},
+		{"HasAll CpuFeatures.Of", pre + "Call(x: int): int {\n\tif simd.Cpu().HasAll(&simd.CpuFeatures.Of(\"avx2, bmi2\")) {\n\t\treturn Bmi2Fn(x)\n\t}\n\treturn x\n}\n", ""},
+		{"negated early return", pre + "Call(v: simd.Vec[f32, 8]): simd.Vec[f32, 8] {\n\tif !simd.Cpu().Has(\"avx2\") {\n\t\treturn v\n\t}\n\treturn Avx2Fn(v)\n}\n", ""},
+		{"negated else branch", pre + "Call(v: simd.Vec[f32, 8]): simd.Vec[f32, 8] {\n\tif !simd.Cpu().Has(\"avx2\") {\n\t\treturn v\n\t} else {\n\t\treturn Avx2Fn(v)\n\t}\n}\n", ""},
+		{"avx2 does not prove avx512bw", pre + "Call(w: simd.Vec[u8, 64]): simd.Vec[u8, 64] {\n\tif simd.Cpu().Has(\"avx2\") {\n\t\treturn Avx512Fn(w)\n\t}\n\treturn w\n}\n", "E1101@21:10"},
+		{"else branch lacks guard", pre + "Call(v: simd.Vec[f32, 8]): simd.Vec[f32, 8] {\n\tif simd.Cpu().Has(\"avx2\") {\n\t\treturn v\n\t} else {\n\t\treturn Avx2Fn(v)\n\t}\n}\n", "E1101@23:10"},
+		{"after non-diverging if lacks guard", pre + "Call(v: simd.Vec[f32, 8]): simd.Vec[f32, 8] {\n\tif !simd.Cpu().Has(\"avx2\") {\n\t\t_ = v\n\t}\n\treturn Avx2Fn(v)\n}\n", "E1101@23:9"},
+		{"forged CpuFeatures.Of rejected", pre + "Call(v: simd.Vec[f32, 8]): simd.Vec[f32, 8] {\n\tfake := simd.CpuFeatures.Of(\"avx2\")\n\tif fake.Has(\"avx2\") {\n\t\treturn Avx2Fn(v)\n\t}\n\treturn v\n}\n", "E1101@22:10"},
+		{"mutable var cpu rejected", pre + "Call(v: simd.Vec[f32, 8]): simd.Vec[f32, 8] {\n\tvar c := simd.Cpu()\n\tif c.Has(\"avx2\") {\n\t\treturn Avx2Fn(v)\n\t}\n\treturn v\n}\n", "E1101@22:10"},
+		{"fn value still requires unsafe", pre + "Call(): fn(simd.Vec[f32, 8]): simd.Vec[f32, 8] {\n\tif simd.Cpu().Has(\"avx2\") {\n\t\treturn Avx2Fn\n\t}\n\treturn Avx2Fn\n}\n", "E1101@21:10 E1101@23:9"},
+	})
+	t.Run("Fma still requires function cpu clause", func(t *testing.T) {
+		t.Parallel()
+		src := "import std.simd\n\nF(a: simd.Vec[f32, 4]): simd.Vec[f32, 4] {\n\tif simd.Cpu().Has(\"fma\") {\n\t\treturn a.Fma(a, a)\n\t}\n\treturn a\n}\n"
+		out, code := mkOverlay(t, src, "check")
+		if code == 0 || !strings.Contains(out, "main.mk:5:12: E1106") {
+			t.Fatalf("expected E1106 for Fma inside Has(\"fma\") without cpu clause, got exit %d:\n%s", code, out)
+		}
+	})
+}
+
 // TestFeatureNeeds: Fma needs fma in the function's features and the
 // rounding methods sse4.1 (E1106 `needs`; the hosted baseline holds
 // sse4.1); CpuFeatures.Of and Has take names of the table (E1106).

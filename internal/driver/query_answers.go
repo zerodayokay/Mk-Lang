@@ -144,9 +144,10 @@ func (qx *queryIndex) sigText(display string, s *types.Signature, resolved bool)
 	b.WriteByte(')')
 	if r := tab.ResultString(s.Result, s.Errors, s.Generics); r != "" {
 		i := len(s.Params)
-		if !resolved && i < len(s.Spelled) && s.Spelled[i] != "" &&
-			(s.Errors != types.EmptyErrors || tab.Kind(s.Result) != types.KErrorUnion) {
-			r = s.Spelled[i]
+		if !resolved && i < len(s.Spelled) && s.Spelled[i] != "" {
+			if s.Errors != types.EmptyErrors || tab.Kind(s.Result) != types.KErrorUnion {
+				r = s.Spelled[i]
+			}
 		}
 		b.WriteString(": " + r)
 	}

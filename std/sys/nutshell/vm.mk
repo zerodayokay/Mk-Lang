@@ -99,3 +99,24 @@ export VmFlush(x: *u8, n: int) {
 export RawSyscall(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): int {
     return -38
 }
+
+/// Snapshot of one virtual-memory page's OS state and protection.
+export struct VmPageInfo {
+    export ok: bool
+    export reserved: bool
+    export committed: bool
+    export prot: u32
+    export other_prot: bool
+    export executable: bool
+}
+
+/// Reports whether VmQuery is implemented on Nutshell.
+export VmQuerySupported(): bool {
+    return false
+}
+
+/// VmQuery placeholder on Nutshell.
+export VmQuery(addr: uint): VmPageInfo {
+    _ = addr
+    return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+}

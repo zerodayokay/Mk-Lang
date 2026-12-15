@@ -35,12 +35,15 @@ struct FaultState {
     // stack); own_set is 1 once it is written.
     own: raw.Atomic[u64]
     own_set: raw.Atomic[u32]
+    // main_tid is the main thread's id (FaultHook, in an executable), 0
+    // before or in a library: ThreadMade counts the main thread as Mk's.
+    main_tid: raw.Atomic[u32]
 }
 
 var Faults: FaultState = FaultState(hook: raw.Atomic[u64].New(0), set: raw.Atomic[u32].New(0),
     image_lo: raw.Atomic[u64].New(0), image_hi: raw.Atomic[u64].New(0), in_extern: raw.Atomic[u64].New(0),
     extern_set: raw.Atomic[u32].New(0), rows: raw.Atomic[u64].New(0), nrows: raw.Atomic[u64].New(0),
-    own: raw.Atomic[u64].New(0), own_set: raw.Atomic[u32].New(0))
+    own: raw.Atomic[u64].New(0), own_set: raw.Atomic[u32].New(0), main_tid: raw.Atomic[u32].New(0))
 
 const ExceptionStackOverflow: u32 = 0xC000_00FD
 const ExceptionAccessViolation: u32 = 0xC000_0005
@@ -93,9 +96,10 @@ export FaultHook(h: fn(&FaultInfo): never) {
                 return
             }
             (lo, hi) := ImageBounds(raw.Null[u8]())
-            // Edge: both bounds before the handler that reads them exists.
+            // Edge: bounds and main_tid before the handler that reads them exists.
             Faults.image_lo.Store(u64(lo))
             Faults.image_hi.Store(u64(hi))
+            Faults.main_tid.Store(Trunc[u32](ThreadId()))
             _ = AddVectoredExceptionHandler(1, MkVectoredHandler)
             _ = SetUnhandledExceptionFilter(MkUnhandledFilter)
         }

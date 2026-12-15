@@ -86,7 +86,12 @@ type unit struct {
 	// unsafeDepth counts the enclosing unsafe blocks; scopes are the
 	// enclosing scope bindings.
 	unsafeDepth int
-	scopes      []scopeCtx
+	// cpuGuard is the closure of CPU features dynamically proved present on
+	// the running CPU by enclosing `if simd.Cpu().Has(...)` guards (simd.go).
+	cpuGuard []string
+	// liveCpuLocals records immutable locals initialized directly from simd.Cpu().
+	liveCpuLocals map[LocalID]bool
+	scopes        []scopeCtx
 	// presentArg is the function argument of the dl.Present call being
 	// checked (present.go), which names an extern without unsafe.
 	presentArg ast.Expr

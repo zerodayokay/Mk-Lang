@@ -407,3 +407,59 @@ export VmCodeUnregisterUnwind(x_base: uint) {
         f(x_base)
     }
 }
+
+/// Snapshot of one virtual-memory page's OS state and protection.
+export struct VmPageInfo {
+    export ok: bool
+    export reserved: bool
+    export committed: bool
+    export prot: u32
+    export other_prot: bool
+    export executable: bool
+}
+
+const VmMemCommit: u32 = 0x1000
+const VmMemReserve: u32 = 0x2000
+const VmPageExec: u32 = 0x10
+const VmPageExecRead: u32 = 0x20
+const VmPageExecRW: u32 = 0x40
+const VmPageExecWC: u32 = 0x80
+
+/// Reports whether VmQuery is implemented on Windows.
+export VmQuerySupported(): bool {
+    return true
+}
+
+/// Queries OS page reservation/commit state and protection at `addr` via VirtualQuery.
+export VmQuery(addr: uint): VmPageInfo {
+    var mbi: [6]u64 = [0; 6]
+    var n: uint = 0
+    unsafe "kernel32; mbi is a local 48-byte MEMORY_BASIC_INFORMATION" {
+        n = VirtualQuery(raw.FromAddr[u8](addr), raw.PtrCast[u64, u8](raw.DataMut(mut mbi)), 48)
+    }
+    if n < 48 {
+        return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+    }
+    // MEMORY_BASIC_INFORMATION x64 layout:
+    // [0] BaseAddress, [1] AllocationBase, [2] AllocationProtect(lo u32),
+    // [3] RegionSize, [4] State(lo u32) | Protect(hi u32).
+    alloc_prot := Trunc[u32](mbi[2] & 0xFFFF_FFFF)
+    state := Trunc[u32](mbi[4] & 0xFFFF_FFFF)
+    prot_raw := Trunc[u32](mbi[4] >> 32)
+    is_res := state == VmMemReserve
+    is_com := state == VmMemCommit
+    eff := if is_com { prot_raw } else { alloc_prot }
+    var norm: u32 = 0
+    var other := false
+    if eff == PageNoAccess {
+        norm = 0
+    } else if eff == VmPageReadOnly {
+        norm = 1
+    } else if eff == PageReadWrite {
+        norm = 2
+    } else {
+        other = true
+    }
+    is_exec := is_com && (eff == VmPageExec || eff == VmPageExecRead || eff == VmPageExecRW || eff == VmPageExecWC)
+    return VmPageInfo(ok: true, reserved: is_res, committed: is_com, prot: norm, other_prot: other, executable: is_exec)
+}

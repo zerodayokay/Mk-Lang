@@ -26,6 +26,7 @@
 // VmCodeEndWrite, VmCodeProtect, VmCodeFree, VmFlush, VmCodeRegisterUnwind,
 // VmCodeUnregisterUnwind). There is no large-page support.
 
+import std.atomic
 import std.raw
 import std.rt
 import std.sys
@@ -58,14 +59,16 @@ export linear struct Region {
     at: uint
     n: int
     // bits: one bit per page, set while the page is committed, so Protect
-    // refuses an uncommitted page on every target and Commit
-    // skips committed ones. Its own reservation of bitn bytes, a whole
-    // number of pages: 1 MiB for a 32 GiB region. Committed whole at
-    // Reserve: on Windows charged against the commit limit; on Linux an
-    // mprotect of a MAP_NORESERVE mapping, so no charge, and pages appear
-    // as they are touched.
+    // refuses an uncommitted page on every target and Commit skips committed
+    // ones. For regions up to one bitmap page (128 MiB at 4 KiB pages), bits
+    // is committed whole at Reserve and bdir is 0. For larger regions (up to
+    // multi-TiB cages), bits is reserved uncommitted and bdir holds a small
+    // committed directory (64-byte lock header + 1 bit per page of bits; 4 KiB
+    // total for a 1 TiB region) that demand-commits bitmap pages on first Commit.
     bits: uint
     bitn: int
+    bdir: uint
+    dirn: int
 }
 
 // Pages is whether n is a non-negative multiple of the page size.
@@ -76,36 +79,187 @@ Pages(n: int): bool {
 /// Reserves size bytes of address space, a whole number of pages, at an
 /// address that is a multiple of align. align is a power of two; an align
 /// below a page acts as a page. No page is committed: on Linux the
-/// reservation is MAP_NORESERVE, so a large reservation (32 GiB) costs no
+/// reservation is MAP_NORESERVE, so a large reservation (1 TiB) costs no
 /// commit charge.
 ///
-/// The Region tracks committed pages in a bitmap, a second reservation of
-/// one bit per page rounded up to a page (one page for up to 128 MiB of
-/// 4 KiB pages, 1 MiB for 32 GiB), committed at once: charged on Windows,
-/// not on Linux.
+/// The Region tracks committed pages in a bitmap (one bit per page, rounded up
+/// to whole pages). Regions over one bitmap page (> 128 MiB at 4 KiB pages)
+/// use a two-level sparse bitmap whose pages are committed on demand, costing
+/// a single committed directory page even for 1 TiB reservations.
 ///
 /// Fails with Misaligned for a size or align of the wrong form, and
-/// OutOfMemory when the OS has no such range. O(1) system calls (three);
-/// allocates nothing on the heap.
+/// OutOfMemory when the OS has no such range. O(1) system calls; allocates
+/// nothing on the heap.
 export Reserve(size: int, align: int): Error!Region {
     if size <= 0 || !Pages(size) || align <= 0 || (align & (align - 1)) != 0 {
         fail Misaligned
     }
+    ps := sys.PageSize()
     var al := align
-    if al < sys.PageSize() {
-        al = sys.PageSize()
+    if al < ps {
+        al = ps
     }
     p := sys.Reserve(size, al)
     if raw.IsNull(p) {
         fail OutOfMemory
     }
     bitn := BitBytes(size)
-    b := NewBits(bitn)
+    if bitn <= ps {
+        b := NewBits(bitn)
+        if raw.IsNull(b) {
+            sys.Release(p, size)
+            fail OutOfMemory
+        }
+        return Region(at: raw.Addr(p), n: size, bits: raw.Addr(b), bitn: bitn, bdir: 0, dirn: 0)
+    }
+    b := sys.Reserve(bitn, ps)
     if raw.IsNull(b) {
         sys.Release(p, size)
         fail OutOfMemory
     }
-    return Region(at: raw.Addr(p), n: size, bits: raw.Addr(b), bitn: bitn)
+    dirn := DirBytes(bitn)
+    d := NewBits(dirn)
+    if raw.IsNull(d) {
+        sys.Release(b, bitn)
+        sys.Release(p, size)
+        fail OutOfMemory
+    }
+    return Region(at: raw.Addr(p), n: size, bits: raw.Addr(b), bitn: bitn, bdir: raw.Addr(d), dirn: dirn)
+}
+
+// DirBytes is the committed byte size of the two-level sparse bitmap directory
+// for a commit bitmap of bitn bytes: a 64-byte lock header plus one bit per
+// page of bits, rounded up to whole pages.
+DirBytes(bitn: int): int {
+    ps := sys.PageSize()
+    bpages := bitn / ps
+    words := (bpages + 63) / 64
+    return (64 + words * 8 + ps - 1) / ps * ps
+}
+
+// DirLock is the spinlock word at offset 0 of bdir.
+DirLock(bdir: uint): &raw.Atomic[u32] {
+    unsafe "bdir is a committed sparse directory page live until Region.Release" {
+        return &*raw.FromAddr[raw.Atomic[u32]](bdir)
+    }
+}
+
+// DirWord is directory bitmap word w (starting at offset 64 of bdir).
+DirWord(bdir: uint, w: int): &raw.Atomic[u64] {
+    unsafe "w lies inside bdir's committed directory words" {
+        return &*raw.FromAddr[raw.Atomic[u64]](bdir + 64 + Trunc[uint](w * 8))
+    }
+}
+
+// DirBitPresent reports whether bitmap page bp of bits is already committed.
+DirBitPresent(bdir: uint, bp: int): bool {
+    if bdir == 0 {
+        return true
+    }
+    w := bp / 64
+    bit: u64 = 1 << Trunc[u64](bp & 63)
+    return (DirWord(bdir, w).Load() & bit) != 0
+}
+
+// EnsureBitPages commits every bitmap page of bits covering region pages
+// [first, end) when bdir != 0, returning false on OutOfMemory.
+EnsureBitPages(bits: uint, bdir: uint, first: int, end: int): bool {
+    if bdir == 0 || first >= end {
+        return true
+    }
+    ps := sys.PageSize()
+    first_bp := (first / 64 * 8) / ps
+    last_bp := ((end - 1) / 64 * 8) / ps
+    var bp := first_bp
+    for bp <= last_bp {
+        if !DirBitPresent(bdir, bp) {
+            lock := DirLock(bdir)
+            for lock.Swap(1) != 0 {
+                atomic.Pause()
+            }
+            if !DirBitPresent(bdir, bp) {
+                var ok := false
+                unsafe "bitmap page bp lies inside the bits reservation made by Reserve" {
+                    ok = sys.CommitStack(raw.FromAddr[u8](bits + Trunc[uint](bp * ps)), ps)
+                }
+                if !ok {
+                    lock.Store(0)
+                    return false
+                }
+                w := bp / 64
+                bit: u64 = 1 << Trunc[u64](bp & 63)
+                _ = DirWord(bdir, w).OrOrd(bit, 4)
+            }
+            lock.Store(0)
+        }
+        bp += 1
+    }
+    return true
+}
+
+// SparseNextPage is NextPage over a possibly sparse commit bitmap: uncommitted
+// bitmap pages are skipped without touching their memory.
+SparseNextPage(bits: uint, bdir: uint, from: int, end: int, on: bool): int {
+    if bdir == 0 {
+        return NextPage(bits, from, end, on)
+    }
+    ps := sys.PageSize()
+    pages_per_bpage := (ps / 8) * 64
+    var p := from
+    for p < end {
+        bp := p / pages_per_bpage
+        if !DirBitPresent(bdir, bp) {
+            if !on {
+                return p
+            }
+            p = (bp + 1) * pages_per_bpage
+            continue
+        }
+        w := p / 64
+        var word := BitWord(bits, w).LoadOrd(0)
+        if !on {
+            word = ~word
+        }
+        word = word & RangeMask(w, p, end)
+        if word != 0 {
+            var i := 0
+            for word & 1 == 0 {
+                word = word >> 1
+                i += 1
+            }
+            return w * 64 + i
+        }
+        p = (w + 1) * 64
+    }
+    return end
+}
+
+// SparseAllCommitted reports whether every page in [first, first + k) is committed.
+SparseAllCommitted(bits: uint, bdir: uint, first: int, k: int): bool {
+    return SparseNextPage(bits, bdir, first, first + k, false) == first + k
+}
+
+// SparseClearPages clears commit bits of [first, first + k), skipping
+// uncommitted bitmap pages cleanly.
+SparseClearPages(bits: uint, bdir: uint, first: int, k: int) {
+    if bdir == 0 {
+        MarkPages(bits, first, k, false)
+        return
+    }
+    ps := sys.PageSize()
+    words_per_bpage := ps / 8
+    end := first + k
+    var w := first / 64
+    for w * 64 < end {
+        bp := w / words_per_bpage
+        if !DirBitPresent(bdir, bp) {
+            w = (bp + 1) * words_per_bpage
+            continue
+        }
+        m := RangeMask(w, first, end)
+        _ = BitWord(bits, w).AndOrd(~m, 0)
+        w += 1
+    }
 }
 
 // BitBytes is the size of the commit bitmap of a region of size bytes: one
@@ -249,17 +403,21 @@ export Region.Commit(&self, offset: int, len: int): Error!void {
         fail Misaligned
     }
     ps := sys.PageSize()
+    first := offset / ps
     end := (offset + len) / ps
-    var at := NextPage(self.bits, offset / ps, end, false)
+    if !EnsureBitPages(self.bits, self.bdir, first, end) {
+        fail OutOfMemory
+    }
+    var at := SparseNextPage(self.bits, self.bdir, first, end, false)
     for at < end {
-        stop := NextPage(self.bits, at, end, true)
+        stop := SparseNextPage(self.bits, self.bdir, at, end, true)
         unsafe "pages [at, stop) lie inside the region, checked by Span above" {
             if !sys.Commit(raw.FromAddr[u8](self.at + Trunc[uint](at * ps)), (stop - at) * ps) {
                 fail OutOfMemory
             }
         }
         MarkPages(self.bits, at, stop - at, true)
-        at = NextPage(self.bits, stop, end, false)
+        at = SparseNextPage(self.bits, self.bdir, stop, end, false)
     }
 }
 
@@ -275,7 +433,7 @@ export Region.Decommit(&self, offset: int, len: int) {
     }
     sys.Decommit(p, len)
     ps := sys.PageSize()
-    MarkPages(self.bits, offset / ps, len / ps, false)
+    SparseClearPages(self.bits, self.bdir, offset / ps, len / ps)
 }
 
 /// Sets the protection of the committed pages [offset, offset + len) to
@@ -292,7 +450,7 @@ export Region.Protect(&self, offset: int, len: int, p: Prot): Error!void {
         fail Misaligned
     }
     ps := sys.PageSize()
-    if !AllCommitted(self.bits, offset / ps, len / ps) {
+    if !SparseAllCommitted(self.bits, self.bdir, offset / ps, len / ps) {
         fail Os(code: 487)
     }
     code: u32 = match p {
@@ -306,14 +464,78 @@ export Region.Protect(&self, offset: int, len: int, p: Prot): Error!void {
     }
 }
 
-/// Gives back the whole reservation, committed pages included, and the
-/// commit bitmap's. O(1): two system calls; allocates nothing.
+/// Returns a bounded atomic `SharedBytes` view over `[offset, offset + len)`
+/// borrowing `self`. Panics with bounds code 2 when `[offset, offset + len)`
+/// falls outside `self`. Safe: accessing uncommitted or `Prot.None` pages
+/// traps deterministically and the borrow prevents use after `Release`.
+export Region.AsSharedBytes(&self, offset: int, len: int): atomic.SharedBytes from self {
+    if offset < 0 || len < 0 || offset > self.n || len > self.n - offset {
+        BadRange("Region.AsSharedBytes: range out of bounds")
+    }
+    unsafe "offset..offset+len lies inside self's live reservation kept alive by from self; SharedBytes performs only atomic byte/word accesses" {
+        bytes := raw.Slice[atomic.Atomic[u8]](raw.FromAddr[atomic.Atomic[u8]](self.at + Trunc[uint](offset)), len)
+        return atomic.SharedBytes.FromAtomic(bytes)
+    }
+}
+
+/// Queries the OS reservation/commit state and protection of the page at
+/// `offset` inside `self`. Returns `ok: false` when `offset` is out of range
+/// or the target does not support page queries.
+export Region.QueryPage(&self, offset: int): PageInfo {
+    if offset < 0 || offset >= self.n {
+        return PageInfo(ok: false, reserved: false, committed: false, prot: Prot.None, other_prot: false, executable: false)
+    }
+    return QueryPage(self.at + Trunc[uint](offset))
+}
+
+/// Gives back the whole reservation, committed pages included, and its commit
+/// bitmap reservations. O(1) system calls; allocates nothing.
 export Region.Release(self) {
-    Region(at, n, bits, bitn) := self
-    unsafe "at and bits are the reservations Reserve made, of n and bitn bytes, released once: Release takes the linear region" {
+    Region(at, n, bits, bitn, bdir, dirn) := self
+    unsafe "at, bits, and optional bdir are the reservations Reserve made, released once: Release takes the linear region" {
         sys.Release(raw.FromAddr[u8](at), n)
         sys.Release(raw.FromAddr[u8](bits), bitn)
+        if bdir != 0 {
+            sys.Release(raw.FromAddr[u8](bdir), dirn)
+        }
     }
+}
+
+/// Snapshot of a single virtual-memory page's OS state and protection.
+export struct PageInfo {
+    /// True when the OS query succeeded.
+    export ok: bool
+    /// True when the page is reserved without commit backing (`MEM_RESERVE` / `PROT_NONE`).
+    export reserved: bool
+    /// True when the page is committed (`MEM_COMMIT` / accessible mapping).
+    export committed: bool
+    /// Normalized protection (`Prot.None`, `Prot.Read`, or `Prot.ReadWrite`).
+    export prot: Prot
+    /// True when the OS reported a protection outside `None`/`Read`/`ReadWrite` (such as executable or guard bits).
+    export other_prot: bool
+    /// True when the page is committed and executable.
+    export executable: bool
+}
+
+/// Reports whether `QueryPage` is supported on this target (true on Windows
+/// and Linux, false on macOS and Nutshell).
+export QuerySupported(): bool {
+    return sys.VmQuerySupported()
+}
+
+/// Queries the OS reservation/commit state and protection of the virtual page
+/// holding `addr` without dereferencing `addr`.
+export QueryPage(addr: uint): PageInfo {
+    q := sys.VmQuery(addr)
+    p := if q.prot == 2 { Prot.ReadWrite } else if q.prot == 1 { Prot.Read } else { Prot.None }
+    return PageInfo(
+        ok: q.ok,
+        reserved: q.reserved,
+        committed: q.committed,
+        prot: p,
+        other_prot: q.other_prot,
+        executable: q.executable,
+    )
 }
 
 /// A page protection for Region.Protect. There is no executable value: no
