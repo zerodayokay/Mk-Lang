@@ -242,3 +242,30 @@ test "kit std.sim virtual VFS preserves ACID durability across simulated power l
     Assert(q.Int(0) == 15)
     Assert(q.Int(1) == 1200)
 }
+
+test "kit SQLite includes FTS5 virtual tables with MATCH and bm25 ranking" (sys: &System) {
+    d := Open(sys.arena, sys.io, ":memory:").Must()
+    defer d.Close()
+    d.Exec(sys.io, "CREATE VIRTUAL TABLE docs USING fts5(title, body)").Must()
+    d.Exec(sys.io, "INSERT INTO docs(title, body) VALUES ('Velox Guide', 'Durable job queues and typed routes')").Must()
+    d.Exec(sys.io, "INSERT INTO docs(title, body) VALUES ('Database Notes', 'SQLite FTS5 full text search')").Must()
+    d.Exec(sys.io, "INSERT INTO docs(title, body) VALUES ('Other', 'Unrelated entry')").Must()
+
+    var q := d.Prepare(sys.arena, sys.io, "SELECT title, bm25(docs) FROM docs WHERE docs MATCH ?1 ORDER BY bm25(docs)").Must()
+    defer q.Close()
+    q.BindText(1, "fts5 OR queues").Must()
+    var count := 0
+    var saw_fts := false
+    var saw_velox := false
+    for q.Step(sys.io).Must() {
+        t := q.Str(0)
+        if t == "Database Notes" {
+            saw_fts = true
+        }
+        if t == "Velox Guide" {
+            saw_velox = true
+        }
+        count += 1
+    }
+    Assert(count == 2 && saw_fts && saw_velox)
+}

@@ -23,6 +23,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,6 +44,8 @@ type TestOptions struct {
 	skipFaults       uint64
 	// Run selects the tests whose names contain it ("" selects every one).
 	Run string
+	// TestJobs bounds concurrent test child processes; 0 defaults to Config.Jobs.
+	TestJobs int
 	// ExactStd limits Config.StdTests to the named std module alone, excluding
 	// child modules (e.g. std.http without std.http.fields).
 	ExactStd bool
@@ -321,7 +325,11 @@ func (s *Session) test(opt TestOptions, placement WorkspacePlacement) (Result, *
 	s.startTools()
 	defer s.joinTools()
 	r := s.runCheck()
-	defer s.w.maybeGC() // once, after every child exited
+	defer func() {
+		if s.w != nil {
+			s.w.maybeGC() // once, after every child exited (unless already dropped before child execution)
+		}
+	}()
 	if len(r.Report.Diags) > 0 {
 		return s.verifiedReport(r), nil, nil
 	}
@@ -384,6 +392,36 @@ func (s *Session) test(opt TestOptions, placement WorkspacePlacement) (Result, *
 	}
 	r = s.p.result(s.w, s.cfg.MaxDiags)
 	r.Reached = StageNative
+	var coverMods []string
+	if opt.Cover && opt.coverDir != "" {
+		for _, m := range s.testModules() {
+			if m.path != testRunnerModule { // the runner and the test blocks' clones
+				coverMods = append(coverMods, m.path)
+			}
+		}
+	}
+	unixScratch := make([]bool, len(sel))
+	if s.cfg.Target.OS == types.OSWindows && s.cfg.StdTests != "" {
+		for i, tc := range sel {
+			if f := s.w.sm.File(s.w.items.Get(tc.item).Span.File); f != nil && slices.Contains(stdUnixScratchFiles, f.Path) {
+				unixScratch[i] = true
+			}
+		}
+	}
+	// Release the compiler world before spawning test children so large
+	// workspaces do not keep multi-GB compiler heaps resident alongside
+	// test processes. Fuzz mode still resolves source files from s.w.
+	if opt.Fuzz == "" {
+		s.w.maybeGC()
+		s.w = nil
+		s.p = nil
+		s.pkgB = nil
+		s.deps = nil
+		s.depBs = nil
+		s.unlinked = nil
+		s.runner = nil
+		debug.FreeOSMemory()
+	}
 	rep.Tests = make([]TestCase, len(sel))
 	argv := append(append([]string(nil), prefix...), toolchain.HostPathFor(prefix, exe))
 	if placement.compileReady != nil {
@@ -393,6 +431,9 @@ func (s *Session) test(opt TestOptions, placement WorkspacePlacement) (Result, *
 	// Windows), one at a time: parallel WSL clients fail to connect or
 	// hang WSL (TestMkTestLinux saw "a connection attempt failed").
 	jobs := s.cfg.Jobs
+	if opt.TestJobs > 0 {
+		jobs = opt.TestJobs
+	}
 	if len(prefix) > 0 || opt.Bench { // benchmarks are timed one at a time
 		jobs = 1
 	}
@@ -406,7 +447,7 @@ func (s *Session) test(opt TestOptions, placement WorkspacePlacement) (Result, *
 			defer wg.Done()
 			defer func() { <-sem }()
 			if ie := source.Guard("test child "+tc.name, source.Span{}, func() {
-				s.runTestChild(&rep.Tests[i], tc, argv, env, i, opt) // testing.go
+				s.runTestChild(&rep.Tests[i], tc, argv, env, i, unixScratch[i], opt) // testing.go
 			}); ie != nil {
 				rep.Tests[i].Result, rep.Tests[i].Status, rep.Tests[i].Output = "fail", -1, "internal error: "+ie.What
 			}
@@ -424,13 +465,7 @@ func (s *Session) test(opt TestOptions, placement WorkspacePlacement) (Result, *
 				*n += "coverage: " + err.Error()
 			}
 		}
-		var mods []string
-		for _, m := range s.testModules() {
-			if m.path != testRunnerModule { // the runner and the test blocks' clones
-				mods = append(mods, m.path)
-			}
-		}
-		rep.Cover = opt.cover.coverReport(sum, mods)
+		rep.Cover = opt.cover.coverReport(sum, coverMods)
 	}
 	for _, t := range rep.Tests {
 		if t.Result == "pass" {

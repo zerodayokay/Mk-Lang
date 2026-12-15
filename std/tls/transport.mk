@@ -62,6 +62,12 @@ impl net.Transport for Secured {
     }
 }
 
+impl net.BufferedTransport for Secured {
+    SetBuffers(&self, recv: int, send: int): net.Error!void {
+        try self.c.conn.SetBuffers(recv, send)
+    }
+}
+
 // NetError is a failure of an established connection as net.Error: the
 // connection's own errors as they are, the protocol's as
 // SecureFailed(Protocol).
@@ -146,7 +152,7 @@ ConnectAlpn(c: &Config, h: &Heap, io: Io, conn: net.Conn, host: str, offer: []st
         fail HandshakeError(&e)
     }
     chosen := OfferIndex(&t, offer)
-    return (conn: slot.Fill(Secured(c: t)), chosen: chosen)
+    return (conn: net.FillBufferedConn(slot, Secured(c: t)), chosen: chosen)
 }
 
 // Connect is ConnectAlpn with c's own protocols.

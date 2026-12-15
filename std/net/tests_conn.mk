@@ -361,3 +361,39 @@ test "A function that takes a Conn wraps it through ReserveConn and Fill, or fai
     w.Abandon()
     Panic("a refusing layer succeeded")
 }
+
+impl BufferedTransport for Shout {
+    SetBuffers(&self, recv: int, send: int): Error!void {
+        try self.inner.SetBuffers(recv, send)
+    }
+}
+
+test "Conn.SetBuffers tunes socket Conns, forwards through FillBufferedConn, and refuses unbuffered transports" (sys: &System) {
+    // Unbuffered custom Transport returns Unsupported.
+    overlaps := raw.Atomic[u32].New(0)
+    tally := NewTally(&overlaps)
+    onerr tally.Abandon()
+    tconn := try NewConn[Tally](sys.heap, tally)
+    defer tconn.Abandon()
+    var unsup := false
+    tconn.SetBuffers(0, 65536) else e {
+        unsup = match e {
+            Unsupported { true }
+            _ { false }
+        }
+    }
+    Assert(unsup)
+
+    // Socket-backed Stream.Conn accepts SetBuffers and forwards through FillBufferedConn.
+    l := TnListen(sys.io)
+    defer l.Close()
+    (c, s) := try TnPair(sys.io, &l)
+    defer s.Close()
+    raw_c := c.Conn()
+    onerr raw_c.Abandon()
+    try raw_c.SetBuffers(32768, 32768)
+    slot := try ReserveConn[Shout](sys.heap)
+    wrapped := FillBufferedConn(slot, Shout(inner: raw_c))
+    defer wrapped.Abandon()
+    try wrapped.SetBuffers(65536, 65536)
+}

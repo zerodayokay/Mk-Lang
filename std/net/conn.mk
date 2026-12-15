@@ -53,6 +53,12 @@ export interface Transport {
     Abandon(self)
 }
 
+/// Optional socket-buffer tuning interface for boxed Transports (such as TLS)
+/// that wrap a socket-backed Conn.
+export interface BufferedTransport {
+    SetBuffers(&self, recv: int, send: int): Error!void
+}
+
 /// A connected byte stream over any transport: a TCP or Unix stream
 /// (Stream.Conn), a TLS connection, or a Transport of the program's
 /// (NewConn). std.http and std.websocket take one, so code above them runs
@@ -65,6 +71,7 @@ export linear view struct Conn {
     // the boxed transport, none for one OS handle (sock)
     box: ?core.SealedBox
     sock: uint
+    stream_foreign: bool
     // the handle's peer, read when its stream was made; a boxed
     // transport is asked through do_peer
     peer: ?Addr
@@ -78,6 +85,7 @@ export linear view struct Conn {
     do_shutdown: fn(&Conn, Io, Shutdown): Error!void
     do_peer: fn(&Conn): ?Addr
     do_close: fn(&Conn, Io): Error!void
+    do_set_buffers: fn(&Conn, int, int): Error!void
     do_abandon: fn(core.SealedBox, &Heap)
 }
 
@@ -120,9 +128,18 @@ export ReserveConn[T: Transport + Send + Share](h: &Heap): OutOfMemory!ConnSlot[
 /// transport that borrows a local. Cannot fail; O(1); allocates nothing.
 export ConnSlot[T].Fill(self, t: T): Conn from self, t {
     ConnSlot(box, heap) := self
-    return Conn(box: some(core.SealedBox.Fill[T](box, t)), sock: 0, peer: none, heap: heap, reads: Mutex[u8].New(0),
+    return Conn(box: some(core.SealedBox.Fill[T](box, t)), sock: 0, stream_foreign: false, peer: none, heap: heap, reads: Mutex[u8].New(0),
         writes: Mutex[u8].New(0), do_read: BoxRead[T], do_write: BoxWrite[T], do_shutdown: BoxShutdown[T],
-        do_peer: BoxPeer[T], do_close: BoxClose[T], do_abandon: BoxAbandon[T])
+        do_peer: BoxPeer[T], do_close: BoxClose[T], do_set_buffers: UnsupportedSetBuffers, do_abandon: BoxAbandon[T])
+}
+
+/// Moves a BufferedTransport `t` into `slot` and makes a Conn whose SetBuffers
+/// forwards to `t.SetBuffers`. Provisional, as Transport is.
+export FillBufferedConn[T: Transport + BufferedTransport + Send + Share](slot: ConnSlot[T], t: T): Conn from slot, t {
+    ConnSlot(box, heap) := slot
+    return Conn(box: some(core.SealedBox.Fill[T](box, t)), sock: 0, stream_foreign: false, peer: none, heap: heap, reads: Mutex[u8].New(0),
+        writes: Mutex[u8].New(0), do_read: BoxRead[T], do_write: BoxWrite[T], do_shutdown: BoxShutdown[T],
+        do_peer: BoxPeer[T], do_close: BoxClose[T], do_set_buffers: BoxSetBuffers[T], do_abandon: BoxAbandon[T])
 }
 
 /// Gives the reserved box back unused: a slot owns only allocator memory,
@@ -153,10 +170,10 @@ Vacant[T: Transport](x: ?T) {
 /// fail and is not cancellable. O(1); allocates nothing: the handle is
 /// stored where a transport's box would be.
 export Stream.Conn(self): Conn {
-    Stream(h, peer, kind: _, nosh: _) := self
-    return Conn(box: none, sock: h, peer: peer, heap: rt.ProcessHeap(), reads: Mutex[u8].New(0), writes: Mutex[u8].New(0),
+    Stream(h, peer, kind, nosh: _) := self
+    return Conn(box: none, sock: h, stream_foreign: kind == StreamForeign, peer: peer, heap: rt.ProcessHeap(), reads: Mutex[u8].New(0), writes: Mutex[u8].New(0),
         do_read: SockConnRead, do_write: SockConnWrite, do_shutdown: SockConnShutdown, do_peer: SockConnPeer,
-        do_close: SockConnClose, do_abandon: NoBox)
+        do_close: SockConnClose, do_set_buffers: SockConnSetBuffers, do_abandon: NoBox)
 }
 
 /// Reads once, as Stream.Read: at most buf.Len() bytes, 0 at the end of
@@ -201,6 +218,15 @@ export Conn.Shutdown(&self, io: Io, how: Shutdown): Error!void {
 export Conn.PeerAddr(&self): ?Addr {
     f := self.do_peer
     return f(self)
+}
+
+/// Asks the underlying OS socket for receive and send buffer sizes of `recv`
+/// and `send` bytes (0 keeps the current size), forwarding through buffered
+/// wrappers such as TLS. Errors: Unsupported for transports without a native
+/// socket; Os for the OS's refusal. O(1); allocates nothing.
+export Conn.SetBuffers(&self, recv: int, send: int): Error!void {
+    f := self.do_set_buffers
+    try f(self, recv, send)
 }
 
 /// Closes the connection: the transport's Close, which may speak to the
@@ -397,6 +423,49 @@ DoBoxAbandon[T: Transport + Send + Share](box: Box[?T], h: &Heap) {
 
 BoxAbandon[T: Transport + Send + Share](b: core.SealedBox, h: &Heap) {
     b.TakeWith[?T, &Heap](h, DoBoxAbandon[T])
+}
+
+UnsupportedSetBuffers(c: &Conn, recv: int, send: int): Error!void {
+    _ = c
+    _ = recv
+    _ = send
+    fail Unsupported
+}
+
+DoBoxSetBuffers[T: Transport + BufferedTransport + Send + Share](x: &?T, a: (recv: int, send: int, err: mut ?Error)) {
+    (recv, send, err) := a
+    if t := &*x {
+        match t.SetBuffers(recv, send) {
+            ok(_) { *err = none }
+            err(e) { *err = some(e) }
+        }
+        return
+    }
+    Panic("net.Conn: a boxed operation on an empty box")
+}
+
+BoxSetBuffers[T: Transport + BufferedTransport + Send + Share](c: &Conn, recv: int, send: int): Error!void {
+    if b := &c.box {
+        var err: ?Error = none
+        b.With[?T, (recv: int, send: int, err: mut ?Error)]((recv: recv, send: send, err: mut err), DoBoxSetBuffers[T])
+        if e := err {
+            fail e
+        }
+        return
+    }
+    Panic("net.Conn: a boxed operation on a handle")
+}
+
+SockConnSetBuffers(c: &Conn, recv: int, send: int): Error!void {
+    if c.stream_foreign {
+        fail Unsupported
+    }
+    if recv != 0 {
+        _ = try Check(rt.SockOption(rt.NativeIo(), c.sock, core.IoSockRecvBuffer, i64(recv), 0))
+    }
+    if send != 0 {
+        _ = try Check(rt.SockOption(rt.NativeIo(), c.sock, core.IoSockSendBuffer, i64(send), 0))
+    }
 }
 
 // The operations of a Conn over one OS handle: Stream's, on c.sock.

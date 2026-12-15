@@ -445,3 +445,38 @@ test "TooLarge before anything is allocated or read: a frame over frame_bytes, a
     huge: [14]u8 = [0x82, 0xFF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0]
     try Oversize(sys, 15, &huge, &o, 0, 0, 14)
 }
+
+test "Recv failing with TooLarge while a concurrent writer holds the write lock still delivers Close 1009 before shutdown" (sys: &System) {
+    var sm := try sim.Sim.New(sys.arena, 69)
+    defer sm.Free()
+    io := sm.Io()
+    var o := DefaultOptions
+    o.frame_bytes = 4
+    o.message_bytes = 4
+    tape := NewTape()
+    (ws: sv, raw: peer) := try TapPair(sys.heap, io, false, &o, &tape, false, false, 0, false)
+    onerr sv.Abandon()
+    onerr peer.Abandon()
+    hv := sv.box.Ref()
+    recv := Mutex[int].New(-9)
+    rat := Mutex[int].New(0)
+    start := time.Now(io)
+    // Hold wl to simulate an active Ping or broadcast writer while the peer
+    // sends an oversize binary frame (8 bytes > frame_bytes 4).
+    try hv.wl.Acquire(io, 1)
+    var bad: [14]u8 = [0; 14]
+    bad[0] = 0x82
+    bad[1] = 0x88
+    scope s := io.Scope() {
+        try peer.WriteAll(io, &bad)
+        s.go RecvNote(&sv, sys.heap, io, start, &recv, &rat)
+        try io.Sleep(time.Millis(5))
+        hv.wl.Release(1)
+    }
+    Assert(Noted(&recv, io) == 1)
+    var f: [4]u8 = [0; 4]
+    try ReadN(&peer, io, mut f, 4)
+    Assert(f[0] == 0x88 && f[1] == 0x02 && f[2] == 0x03 && f[3] == 0xF1)
+    sv.Abandon()
+    peer.Abandon()
+}

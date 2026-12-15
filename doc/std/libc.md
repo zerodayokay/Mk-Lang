@@ -208,6 +208,14 @@ export extern free(p: *u8)
 C's free: gives the block back to the process Heap. A null p does
 nothing.
 
+### `log`
+
+```
+export extern log(x: f64): f64
+```
+
+C's log: natural logarithm of x (used by SQLite FTS5 bm25 ranking).
+
 ### `malloc`
 
 ```

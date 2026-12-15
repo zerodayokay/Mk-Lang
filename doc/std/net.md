@@ -465,6 +465,17 @@ digits. Port 0 lets the OS choose; Port tells which. Errors:
 InvalidAddress for any other form, AddrInUse when the port is taken,
 Canceled. One runtime call; allocates nothing.
 
+### `BufferedTransport`
+
+```
+export interface BufferedTransport {
+    SetBuffers(&self, recv: int, send: int): Error!void
+}
+```
+
+Optional socket-buffer tuning interface for boxed Transports (such as TLS)
+that wrap a socket-backed Conn.
+
 ### `Conn`
 
 ```
@@ -562,6 +573,19 @@ sent. Uses Linux sendfile(2) for socket-backed connections when available,
 and a zero-allocation 32 KiB stack-buffered read/write loop on Windows,
 macOS, boxed transports (such as TLS), and std.sim. Allocates no heap
 memory.
+
+### `Conn.SetBuffers`
+
+```
+export Conn.SetBuffers(&self, recv: int, send: int): Error!void
+```
+
+- Errors: Error (Canceled, Closed, OutOfMemory, AddrInUse, InvalidAddress, MuxClosed(code: u64, app: bool, peer: bool), Os(code: i64), Refused, Reset, SecureFailed(why: SecureFailure), StreamReset(code: u64), Unreachable, Unsupported, time.TimedOut)
+
+Asks the underlying OS socket for receive and send buffer sizes of `recv`
+and `send` bytes (0 keeps the current size), forwarding through buffered
+wrappers such as TLS. Errors: Unsupported for transports without a native
+socket; Os for the OS's refusal. O(1); allocates nothing.
 
 ### `Conn.Shutdown`
 
@@ -879,6 +903,17 @@ own (a Close that speaks to the peer, a handshake), never a deadline of
 the caller's scope: that is Canceled. std.tls and std.websocket include
 this whole set in theirs. It is open: a match on it outside std keeps a
 `_` arm.
+
+### `FillBufferedConn`
+
+```
+export FillBufferedConn[T: Transport + BufferedTransport + Send + Share](slot: ConnSlot[T], t: T): Conn from slot, t
+```
+
+- Flows: The result borrows from slot and t.
+
+Moves a BufferedTransport `t` into `slot` and makes a Conn whose SetBuffers
+forwards to `t.SetBuffers`. Provisional, as Transport is.
 
 ### `InvalidAddress`
 

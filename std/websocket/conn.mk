@@ -230,7 +230,14 @@ CodeFor(e: &Error): u16 {
 // after it releases rd.
 State.Fail(&self, io: Io, conn: &net.Conn, e: Error): Error {
     (f, code) := self.Store(io, e)
-    self.Finish(io, conn, code)
+    self.Finish(io, conn, code, false)
+    return f
+}
+
+// State.FailLocked is State.Fail when the caller already holds wl.
+State.FailLocked(&self, io: Io, conn: &net.Conn, e: Error): Error {
+    (f, code) := self.Store(io, e)
+    self.Finish(io, conn, code, true)
     return f
 }
 
@@ -255,15 +262,29 @@ State.Store(&self, io: Io, e: Error): (f: Error, code: u16) {
     return (f: f, code: if send { code } else { 0 })
 }
 
-// State.Finish sends a Close frame with code (none for 0) when wl is free,
-// best effort within the close limit, and shuts the transport down so a
-// call blocked on it in another task returns (rule Failed).
-State.Finish(&self, io: Io, conn: &net.Conn, code: u16) {
+// State.Finish sends a Close frame with code (none for 0) within the close
+// limit — waiting for wl when the caller does not already hold it — and shuts
+// the transport down so a call blocked on it in another task returns (rule
+// Failed).
+State.Finish(&self, io: Io, conn: &net.Conn, code: u16, holds_wl: bool) {
     q := io.NoCancel()
-    if code != 0 && self.wl.TryAcquire(1) {
+    if code != 0 {
         var body: [2]u8 = [Trunc[u8](code >> 8), Trunc[u8](code)]
-        self.WriteWithin(conn, q, OpClose, &body) else {}
-        self.wl.Release(1)
+        if holds_wl {
+            self.WriteWithin(conn, q, OpClose, &body) else {}
+        } else {
+            scope s := q.Scope() {
+                s.CancelAfter(self.close_limit)
+                var acquired := true
+                self.wl.Acquire(q, 1) else {
+                    acquired = false
+                }
+                if acquired {
+                    self.WriteFrame(conn, q, OpClose, &body) else {}
+                    self.wl.Release(1)
+                }
+            }
+        }
     }
     conn.Shutdown(q, net.Shutdown.Both) else {}
 }
@@ -410,7 +431,7 @@ State.Answer(&self, conn: &net.Conn, io: Io): Error!void {
             fail e
         }
         self.SendOwed(conn, io) else e {
-            f := self.Fail(io, conn, e)
+            f := self.FailLocked(io, conn, e)
             self.wl.Release(1)
             fail f
         }
@@ -432,12 +453,12 @@ State.Write(&self, conn: &net.Conn, io: Io, op: u8, data: []u8): Error!void {
         fail e
     }
     self.SendOwed(conn, io) else e {
-        f := self.Fail(io, conn, e)
+        f := self.FailLocked(io, conn, e)
         self.wl.Release(1)
         fail f
     }
     self.WriteFrame(conn, io, op, data) else e {
-        f := self.Fail(io, conn, e)
+        f := self.FailLocked(io, conn, e)
         self.wl.Release(1)
         fail f
     }
@@ -833,7 +854,7 @@ export Conn.Recv(&self, a: &Arena, io: Io): Error!Message from a {
                 // for them.
                 (f, code) := hv.Store(io, e)
                 g.Unlock()
-                hv.Finish(io, &self.conn, code)
+                hv.Finish(io, &self.conn, code, false)
                 fail f
             }
         }

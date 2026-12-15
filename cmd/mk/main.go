@@ -377,6 +377,8 @@ type testFlags struct {
 	// --show-output: a passing test's output under its PASS line too.
 	showOutput bool
 	strict     bool
+	// --test-jobs: concurrent test child bound (0 defaults to -j).
+	testJobs int
 	// --backend (llvm or native).
 	backend string
 }
@@ -399,6 +401,7 @@ func newTestFlagSet(stderr io.Writer, tf *testFlags) *flag.FlagSet {
 	fs.BoolVar(&tf.cover, "cover", false, "count the package's blocks and print line coverage per file")
 	fs.StringVar(&tf.coverOut, "cover-out", "", "with --cover: also write the coverage as lcov to this file")
 	fs.BoolVar(&tf.showOutput, "show-output", false, "print each passing test's output under its PASS line too")
+	fs.IntVar(&tf.testJobs, "test-jobs", 0, "concurrent test child bound (default: -j)")
 	fs.StringVar(&tf.backend, "backend", "", "dev backend: llvm (default) or native (direct x86-64 object emitter)")
 	return fs
 }
@@ -432,7 +435,11 @@ func runTest(args []string, stdout, stderr io.Writer) int {
 	if !ltoFlag(&cfg, tf.lto, stderr) || !backendFlag(&cfg, tf.backend, stderr) {
 		return 2
 	}
-	opt := driver.TestOptions{Run: tf.run, Prop: tf.prop, Fuzz: tf.fuzz, Cover: tf.cover || tf.coverOut != ""}
+	if tf.testJobs < 0 {
+		fmt.Fprintf(stderr, "mk test: bad --test-jobs %d: must be >= 0\n", tf.testJobs)
+		return 2
+	}
+	opt := driver.TestOptions{Run: tf.run, TestJobs: tf.testJobs, Prop: tf.prop, Fuzz: tf.fuzz, Cover: tf.cover || tf.coverOut != ""}
 	if tf.explore == 0 && tf.replay == "" {
 		fs.Visit(func(f *flag.Flag) {
 			if f.Name == "explore-depth" {
@@ -462,7 +469,8 @@ func runTest(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	// Coverage names one shared file. WSL also needs one client at a time.
-	serial := tf.coverOut != "" || runtime.GOOS == "windows" && cfg.Target.Name == "x86_64-linux"
+	// --test-jobs=1 serializes member execution too so tests do not contend across members.
+	serial := tf.coverOut != "" || tf.testJobs == 1 || runtime.GOOS == "windows" && cfg.Target.Name == "x86_64-linux"
 	return eachMember(cfg, roots, serial, stdout, stderr, func(cfg driver.Config, placement driver.WorkspacePlacement, stdout, stderr io.Writer) int {
 		return testMember(cfg, tf, opt, placement, stdout, stderr)
 	})

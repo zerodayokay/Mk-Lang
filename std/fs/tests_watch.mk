@@ -303,6 +303,32 @@ test "fs.Watch handles long Unicode single-file names and never emits NUL-filled
     }
 }
 
+test "fs.Watch reports an error instead of hanging when the watched root directory is removed" (sys: &System) {
+    var ar := Arena.New(sys.heap).Must()
+    defer ar.Free()
+    dir := TestMakeTempDir(&ar, sys.io, "mk-watch-rmroot-").Must()
+    defer RemoveAll(sys.io.NoCancel(), dir) else {}
+    var w := Watch(&ar, sys.io, dir, DefaultWatchOptions).Must()
+    defer w.Close(sys.io)
+    RemoveAll(sys.io, dir).Must()
+    var got_err := false
+    var got_canceled := false
+    scope sc := sys.io.Scope() {
+        sc.CancelAfter(time.Seconds(3))
+        for _ in 0..16 {
+            ev := w.Next(&ar, sys.io) else e {
+                match e {
+                    Canceled { got_canceled = true }
+                    _ { got_err = true }
+                }
+                break
+            }
+            Assert(ev.path.Len() > 0 || ev.kind == WatchKind.Overflow)
+        }
+    }
+    Assert(got_err && !got_canceled)
+}
+
 test "System.EnvEntries enumerates process environment matching System.Env" (sys: &System) {
     var ar := Arena.New(sys.heap).Must()
     defer ar.Free()

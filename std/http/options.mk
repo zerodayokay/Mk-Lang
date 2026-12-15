@@ -11,6 +11,7 @@
 
 import std.compress
 import std.net
+import std.sync
 import std.time
 import std.url
 
@@ -163,6 +164,12 @@ export struct ServerOptions {
     /// Socket SO_RCVBUF size in bytes applied to each accepted TCP connection
     /// when positive; 0 leaves the OS default unchanged.
     export socket_recv_buf_bytes: int
+    /// Socket SO_SNDBUF size in bytes applied to each accepted TCP connection
+    /// when positive; 0 leaves the OS default unchanged.
+    export socket_send_buf_bytes: int
+    /// Signaled once via NotifyOne when the HTTP/3 UDP listener has bound (or
+    /// failed to bind) inside ServeWith/ServeOn/ServeChan.
+    export h3_ready: ?&sync.Notify
     h3_port: int
     sealed: u8
 }
@@ -172,4 +179,5 @@ export struct ServerOptions {
 /// plain TCP.
 export const DefaultServerOptions: ServerOptions = ServerOptions(connections: 10000, header_bytes: 32768, body_bytes: 8388608,
     request_header: time.Seconds(30), keep_alive: time.Seconds(75), secure: none, h2: false, h2c: false,
-    h2_streams: 100, h3: none, alt_svc: true, stream_bodies: false, socket_recv_buf_bytes: 0, h3_port: 0, sealed: 0)
+    h2_streams: 100, h3: none, alt_svc: true, stream_bodies: false, socket_recv_buf_bytes: 0,
+    socket_send_buf_bytes: 0, h3_ready: none, h3_port: 0, sealed: 0)

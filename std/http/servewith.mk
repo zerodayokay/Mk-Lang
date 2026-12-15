@@ -123,10 +123,18 @@ AcceptLoop[C: Share, T: Send](io: Io, h: &Heap, rh: &Heap into ch, l: &net.Liste
         a := try Arena.New(h)
         defer a.Free()
         addr := try a.Fmt("{addr}", (addr: l.Addr()))
-        mux := try h3_server.Listen(h, io, addr, "h3")
+        mux := h3_server.Listen(h, io, addr, "h3") else e {
+            if ready := o.h3_ready {
+                ready.NotifyOne()
+            }
+            fail e
+        }
         defer mux.Close()
         var opts := *o
         opts.h3_port = if o.alt_svc { mux.Port() } else { 0 }
+        if ready := o.h3_ready {
+            ready.NotifyOne()
+        }
         scope listeners := io.Scope() {
             defer listeners.Cancel()
             listeners.go RunH3Listener(&mux, io)
@@ -169,8 +177,8 @@ AcceptTcp[C: Share, T: Send](io: Io, h: &Heap, rh: &Heap into ch, l: &net.Listen
                 }
             }
             delay = 0
-            if o.socket_recv_buf_bytes > 0 {
-                st.SetBuffers(o.socket_recv_buf_bytes, 0) else {}
+            if o.socket_recv_buf_bytes > 0 || o.socket_send_buf_bytes > 0 {
+                st.SetBuffers(o.socket_recv_buf_bytes, o.socket_send_buf_bytes) else {}
             }
             if mixed {
                 sem.Acquire(io, 1) else {

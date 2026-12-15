@@ -24,7 +24,6 @@ import (
 	"strings"
 
 	"mk/internal/toolchain"
-	"mk/internal/types"
 )
 
 // The environment of a test child that std.testing reads.
@@ -141,7 +140,7 @@ var stdUnixScratchFiles = []string{"std/net/tests_unix.mk", "std/proc/tests_hand
 // runTestChild runs selected test i (tc) into out: the fuzz loop under
 // --fuzz, the repetitions under mk bench, else one plain child, whose
 // environment names the test's seed corpus when it has one.
-func (s *Session) runTestChild(out *TestCase, tc testCase, argv, env []string, i int, opt TestOptions) {
+func (s *Session) runTestChild(out *TestCase, tc testCase, argv, env []string, i int, useUnixScratch bool, opt TestOptions) {
 	via := len(argv) > 1 // a runner prefix: the child is a Linux one through wsl.exe
 	env = withoutNames(env, append(slices.Clip(testingEnvNames), CoverEnv, scheduleEnv), via)
 	switch {
@@ -159,16 +158,14 @@ func (s *Session) runTestChild(out *TestCase, tc testCase, argv, env []string, i
 		}
 	}
 	workDir := ""
-	if s.cfg.Target.OS == types.OSWindows && s.cfg.StdTests != "" {
-		if f := s.w.sm.File(s.w.items.Get(tc.item).Span.File); f != nil && slices.Contains(stdUnixScratchFiles, f.Path) {
-			var err error
-			workDir, err = os.MkdirTemp("", "mk-unix-test-")
-			if err != nil {
-				out.Result, out.Status, out.Output = "fail", -1, "Unix socket scratch: "+err.Error()
-				return
-			}
-			defer os.RemoveAll(workDir)
+	if useUnixScratch {
+		var err error
+		workDir, err = os.MkdirTemp("", "mk-unix-test-")
+		if err != nil {
+			out.Result, out.Status, out.Output = "fail", -1, "Unix socket scratch: "+err.Error()
+			return
 		}
+		defer os.RemoveAll(workDir)
 	}
 	dir := s.fuzzCorpusDir(tc, opt)
 	note := s.fuzzCorpusNote(tc, opt)

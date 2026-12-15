@@ -4,6 +4,15 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+## 0.13.1 (2026-12-15)
+
+- `std.websocket`: `Recv` failing with a protocol or `TooLarge` status (such as `1009`) now waits for the write lock within `close_limit` before sending the Close frame instead of dropping it when another writer is active.
+- `kits/sqlite`: compiled with `SQLITE_ENABLE_FTS5` for full-text search virtual tables (`MATCH`, `bm25`), backed by `std.libc.log` (`std.math.Log`).
+- `mk test`: added `--test-jobs` to bound concurrent test child processes independently from `-j` compile parallelism, and released the compiler world heap before spawning test children to reduce peak memory usage.
+- `std.net`, `std.tls`, `std.http`: added `net.Conn.SetBuffers(recv, send)`, `net.BufferedTransport` / `FillBufferedConn` (forwarded through TLS), `ServerOptions.socket_send_buf_bytes`, and `ServerOptions.h3_ready` for HTTP/3 listener readiness signaling.
+- `std.fs` (Linux): `fs.Watcher.Next` now returns `NotFound` when the watched root directory is removed instead of emitting an empty-path `Remove` event and blocking indefinitely.
+- `kits/sandbox`: documented that `ApplyLandlock` must run before any blocking-pool `Io` read (including `sys.Stdin()`) on Linux.
+
 ## 0.13.0 (2026-12-14)
 
 - Bare `section` names now link on macOS. Mk supplies the Mach-O segment and diagnoses names too long for the object format.

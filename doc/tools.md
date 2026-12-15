@@ -140,6 +140,7 @@ PASS src "words"
 | `--std module` | Run the standard library's own tests for this module and the modules under it (`std` for all). Takes no path |
 | `--backend llvm\|native` | Select the dev code generation backend (`llvm` by default, or `native` for direct x86-64 dev emission with automatic per-pack fallback to `clang`) |
 | `--show-output` | Also print each passing test's output under its `PASS` line, indented as a failing test's is |
+| `--test-jobs n` | Bound concurrent test child processes independently from `-j` compile parallelism (default: `-j`; `1` runs members and test children serially) |
 
 On Windows, the standard library's Unix socket fixtures run in private working directories. A short relative socket name fits the address field even if the temporary directory has a long absolute path.
 

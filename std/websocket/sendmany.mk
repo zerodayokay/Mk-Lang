@@ -226,12 +226,12 @@ State.WriteMany(&self, conn: &net.Conn, io: Io, src: &Source): Error!void {
         fail e
     }
     self.SendOwed(conn, io) else e {
-        f := self.Fail(io, conn, e)
+        f := self.FailLocked(io, conn, e)
         self.wl.Release(1)
         fail f
     }
     self.WriteSource(conn, io, src) else e {
-        f := self.Fail(io, conn, e)
+        f := self.FailLocked(io, conn, e)
         self.wl.Release(1)
         fail f
     }

@@ -14,6 +14,7 @@
 // on (strlen, memchr, strchr) are vectorised with std.simd, see below.
 // strcmp and strncmp stay byte loops, as musl's.
 
+import std.math
 import std.raw
 import std.simd
 
@@ -295,4 +296,9 @@ export extern strcspn(s: *u8, set: *u8): uint {
 /// too. O(1); allocates nothing.
 export extern fabs(x: f64): f64 {
     return f64.FromBits(x.Bits() & 0x7FFF_FFFF_FFFF_FFFF)
+}
+
+/// C's log: natural logarithm of x (used by SQLite FTS5 bm25 ranking).
+export extern log(x: f64): f64 {
+    return math.Log(x)
 }

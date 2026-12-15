@@ -22,6 +22,7 @@ const Package = pkg.Package(
                 "-DSQLITE_WITHOUT_MSIZE",
                 "-DSQLITE_DISABLE_INTRINSIC",
                 "-DSQLITE_OMIT_SEH",
+                "-DSQLITE_ENABLE_FTS5",
             ],
         ),
     ],

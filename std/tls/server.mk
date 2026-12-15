@@ -742,7 +742,7 @@ AcceptAlpn(c: &Config, h: &Heap, io: Io, conn: net.Conn, host: str, offer: []str
         fail HandshakeError(&e)
     }
     chosen := OfferIndex(&t, offer)
-    return (conn: slot.Fill(Secured(c: t)), chosen: chosen)
+    return (conn: net.FillBufferedConn(slot, Secured(c: t)), chosen: chosen)
 }
 
 // Accept is AcceptAlpn with c's own protocols.

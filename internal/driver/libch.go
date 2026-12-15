@@ -58,6 +58,7 @@ var c17Libc = map[string]c17Fn{
 	"sqrt":    {"math.h", []string{"double", "double"}},
 	"floor":   {"math.h", []string{"double", "double"}},
 	"ceil":    {"math.h", []string{"double", "double"}},
+	"log":     {"math.h", []string{"double", "double"}},
 }
 
 // supportPackProtos are the four functions codegen's support pack defines

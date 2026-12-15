@@ -229,8 +229,9 @@ export ProcessThreadCount(): Error!int {
 /// the ruleset to the calling thread only, and Mk tasks move between carrier
 /// threads, so the process must run exactly one thread: start it with MK_CARRIERS=1
 /// and MK_IO=epoll (io_uring workers are threads too) and call this before any
-/// runtime.Thread or Dedicated. With more threads ApplyLandlock fails InvalidRule
-/// and restricts nothing.
+/// runtime.Thread, Dedicated, or blocking-pool I/O (including reading sys.Stdin()
+/// or files through Io after the scheduler is active, which spawns a helper thread).
+/// With more threads ApplyLandlock fails InvalidRule and restricts nothing.
 export ApplyLandlock(a: &Arena, ruleset: &LandlockRuleset): Error!void {
     if Target.os != Os.Linux {
         fail UnsupportedTarget

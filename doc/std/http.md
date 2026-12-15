@@ -1720,6 +1720,10 @@ Fields:
   handler reads. Default false.
 - `socket_recv_buf_bytes: int`: Socket SO_RCVBUF size in bytes applied to each accepted TCP connection
   when positive; 0 leaves the OS default unchanged.
+- `socket_send_buf_bytes: int`: Socket SO_SNDBUF size in bytes applied to each accepted TCP connection
+  when positive; 0 leaves the OS default unchanged.
+- `h3_ready: ?&sync.Notify`: Signaled once via NotifyOne when the HTTP/3 UDP listener has bound (or
+  failed to bind) inside ServeWith/ServeOn/ServeChan.
 
 ### `Status`
 

@@ -430,6 +430,9 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                 if (mask & InIgnored) != 0 {
                     WatchDropWd(st, wd)
                     (*st).buf_pos += step
+                    if (*st).dirs_len == 0 {
+                        return FailWith(core.SysErr.NotFound)
+                    }
                     continue
                 }
                 if (mask & InQOverflow) != 0 {
@@ -486,6 +489,10 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                         rel_buf[i] = name[i]
                     }
                 }
+                if total == 0 && (mask & InDeleteSelf) != 0 {
+                    (*st).buf_pos += step
+                    continue
+                }
                 if total > rel_buf.Len() {
                     (*st).buf_pos += step
                     w.a = i64(core.IoWatchOverflow)
@@ -518,6 +525,9 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
             }
             (*st).buf_pos = 0
             (*st).buf_len = 0
+            if (*st).dirs_len == 0 {
+                return FailWith(core.SysErr.NotFound)
+            }
             r := Syscall(Nrs().read, (*st).fd, raw.Addr(raw.DataMut(mut (*st).buf)),
                 Trunc[uint]((*st).buf.Len()), 0, 0, 0)
             if r == Eintr {

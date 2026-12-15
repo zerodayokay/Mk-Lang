@@ -457,3 +457,25 @@ func TestMkTestStdUnixScratch(t *testing.T) {
 		}
 	})
 }
+
+func TestMkTestJobsAndWorldRelease(t *testing.T) {
+	dir := t.TempDir()
+	src := "test \"a\" (sys: &System) {\n\t_ = sys\n\tAssert(true)\n}\ntest \"b\" (sys: &System) {\n\t_ = sys\n\tAssert(true)\n}\n"
+	if err := os.WriteFile(filepath.Join(dir, "main.mk"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewSession(Config{Root: dir, Jobs: 4, Tools: needTools(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, rep, err := s.Test(TestOptions{TestJobs: 1})
+	if err != nil || rep == nil || len(r.Report.Diags) > 0 {
+		t.Fatalf("TestJobs=1: err=%v diags=%s", err, r.Report.Text(r.Sources))
+	}
+	if rep.Passed != 2 || rep.Failed != 0 {
+		t.Fatalf("want 2 passed, got %+v", rep)
+	}
+	if s.w != nil {
+		t.Fatalf("expected compiler world s.w to be released before child execution")
+	}
+}
