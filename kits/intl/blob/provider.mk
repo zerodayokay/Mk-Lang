@@ -54,6 +54,28 @@ export plain view struct Provider {
     export segd: []u8
 }
 
+/// Reads an unsigned 8-bit integer from `b[off]`, returning 0 if out of range.
+export U8(b: []u8, off: int): u8 {
+    if off < 0 || off >= b.Len() {
+        return 0
+    }
+    return b[off]
+}
+
+/// Validates a counted fixed-stride table header `[count: u32][entries...]`
+/// at `sec[off..]`, returning `count` when all `count * stride` bytes fit
+/// within `sec`, or `0` if truncated or invalid.
+export TableCount(sec: []u8, off: int, stride: int): int {
+    if off < 0 || stride <= 0 || off + 4 > sec.Len() {
+        return 0
+    }
+    cnt := int(U32(sec, off))
+    if cnt <= 0 || cnt > (sec.Len() - (off + 4)) / stride {
+        return 0
+    }
+    return cnt
+}
+
 /// Reads an unsigned 16-bit little-endian integer from `b[off..off+2]`.
 export U16(b: []u8, off: int): u16 {
     if off < 0 || off + 2 > b.Len() {
@@ -180,6 +202,10 @@ export Provider.FromBytes(data: []u8): InvalidBlob!Provider from data {
     if p.strp.Len() < 2 || p.locs.Len() < 4 {
         fail InvalidBlob
     }
+    loc_cnt := int(U32(p.locs, 0))
+    if loc_cnt <= 0 || loc_cnt > (p.locs.Len() - 4) / 12 {
+        fail InvalidBlob
+    }
     return p
 }
 
@@ -222,14 +248,11 @@ export CompareBytes(a: []u8, b: []u8): int {
 /// Binary-searches a sorted `[count: u32][key_sid: u32, val_sid: u32]*` table
 /// at `sec[off..]` for exact UTF-8 key `key`, returning `some(val_sid)` or `none`.
 export Provider.KvLookup(&self, sec: []u8, off: int, key: []u8): ?u32 {
-    if off < 0 || off + 4 > sec.Len() {
+    count := TableCount(sec, off, 8)
+    if count == 0 {
         return none
     }
-    count := int(U32(sec, off))
     base := off + 4
-    if base + count * 8 > sec.Len() {
-        return none
-    }
     var lo := 0
     var hi := count
     for lo < hi {
@@ -250,14 +273,11 @@ export Provider.KvLookup(&self, sec: []u8, off: int, key: []u8): ?u32 {
 
 /// Binary-searches a sorted `[count: u32][sid: u32]*` list at `sec[off..]`.
 export Provider.ListContains(&self, sec: []u8, off: int, key: []u8): bool {
-    if off < 0 || off + 4 > sec.Len() {
+    count := TableCount(sec, off, 4)
+    if count == 0 {
         return false
     }
-    count := int(U32(sec, off))
     base := off + 4
-    if base + count * 4 > sec.Len() {
-        return false
-    }
     var lo := 0
     var hi := count
     for lo < hi {
@@ -278,13 +298,13 @@ export Provider.ListContains(&self, sec: []u8, off: int, key: []u8): bool {
 
 /// Returns the number of locales stored in `LOCS`.
 export Provider.LocaleCount(&self): int {
-    return int(U32(self.locs, 0))
+    return TableCount(self.locs, 0, 12)
 }
 
 /// Binary-searches `LOCS` for canonical tag `tag`, returning its locale index or -1.
 export Provider.FindLocale(&self, tag: []u8): int {
     count := self.LocaleCount()
-    if 4 + count * 12 > self.locs.Len() {
+    if count == 0 {
         return -1
     }
     var lo := 0
@@ -329,7 +349,7 @@ export Provider.LocaleRtl(&self, idx: int): bool {
     if idx < 0 || idx >= count {
         return false
     }
-    return self.locs[4 + idx * 12 + 8] != 0
+    return U8(self.locs, 4 + idx * 12 + 8) != 0
 }
 
 /// Returns the subtable byte offset stored at slot `slot` in a packed subtable header.

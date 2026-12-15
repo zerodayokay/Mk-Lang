@@ -73,10 +73,10 @@ LookupWeekEntry(p: &blob.Provider, region: []u8): ?WeekInfo {
         return none
     }
     off := blob.SubOff(p.linf, 0)
-    if off + 4 > p.linf.Len() {
+    count := blob.TableCount(p.linf, off, 8)
+    if count == 0 {
         return none
     }
-    count := int(blob.U32(p.linf, off))
     base := off + 4
     var lo := 0
     var hi := count
@@ -87,10 +87,10 @@ LookupWeekEntry(p: &blob.Provider, region: []u8): ?WeekInfo {
         c := blob.CompareBytes(p.StrBytes(ksid), region)
         if c == 0 {
             return some(WeekInfo(
-                first_day: p.linf[eoff + 4],
-                min_days: p.linf[eoff + 5],
-                weekend_start: p.linf[eoff + 6],
-                weekend_end: p.linf[eoff + 7],
+                first_day: blob.U8(p.linf, eoff + 4),
+                min_days: blob.U8(p.linf, eoff + 5),
+                weekend_start: blob.U8(p.linf, eoff + 6),
+                weekend_end: blob.U8(p.linf, eoff + 7),
             ))
         }
         if c < 0 {
@@ -137,10 +137,10 @@ LookupTimeEntry(p: &blob.Provider, key: []u8): ?(pref: u8, mask: u8) {
         return none
     }
     off := blob.SubOff(p.linf, 1)
-    if off + 4 > p.linf.Len() {
+    count := blob.TableCount(p.linf, off, 8)
+    if count == 0 {
         return none
     }
-    count := int(blob.U32(p.linf, off))
     base := off + 4
     var lo := 0
     var hi := count
@@ -150,7 +150,7 @@ LookupTimeEntry(p: &blob.Provider, key: []u8): ?(pref: u8, mask: u8) {
         ksid := blob.U32(p.linf, eoff)
         c := blob.CompareBytes(p.StrBytes(ksid), key)
         if c == 0 {
-            return some((pref: p.linf[eoff + 4], mask: p.linf[eoff + 5]))
+            return some((pref: blob.U8(p.linf, eoff + 4), mask: blob.U8(p.linf, eoff + 5)))
         }
         if c < 0 {
             lo = mid + 1

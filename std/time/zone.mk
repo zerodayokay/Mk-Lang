@@ -134,26 +134,39 @@ LastAtOrBefore(t: []i64, u: i64): int {
 // refuses others), so two days hold every candidate.
 const ResolveWindow: i64 = 2 * 86_400
 
+// CheckedSubOff computes local - Cast[i64](off), or none if it overflows i64.
+CheckedSubOff(local: i64, off: i32): ?i64 {
+    o := Cast[i64](off)
+    if o > 0 && local < NoStart + o {
+        return none
+    }
+    if o < 0 && local > NoEnd + o {
+        return none
+    }
+    return some(local - o)
+}
+
 // Resolve is the UTC second whose local time in self is local: Skipped
 // when no period shows it, Repeated when two do. It walks the periods from
-// local - ResolveWindow to local + ResolveWindow; a period with offset o
-// shows local when local - o is inside it. One binary search finds the
-// first period, and each next one is the next transition or the rule's
-// next span, so the cost is O(log n + k), k the periods in the window.
+// local - ResolveWindow to local + ResolveWindow (clamped to [NoStart, NoEnd]);
+// a period with offset o shows local when local - o is inside it. One binary
+// search finds the first period, and each next one is the next transition or
+// the rule's next span, so the cost is O(log n + k), k the periods in the window.
 Zone.Resolve(&self, local: i64): Error!i64 {
     var found := 0
     var at: i64 = 0
-    var u := local - ResolveWindow
-    end := local + ResolveWindow
+    var u := if local < NoStart + ResolveWindow { NoStart } else { local - ResolveWindow }
+    end := if local > NoEnd - ResolveWindow { NoEnd } else { local + ResolveWindow }
     n := self.trans.Len()
     var i := self.IndexAt(u)
     for u <= end {
         p := self.PeriodOf(i, u)
-        c := local - Cast[i64](p.off)
-        if c >= p.start && c < p.end {
-            if found == 0 || c != at {
-                found += 1
-                at = c
+        if c := CheckedSubOff(local, p.off) {
+            if c >= p.start && c < p.end {
+                if found == 0 || c != at {
+                    found += 1
+                    at = c
+                }
             }
         }
         if p.end == NoEnd {
@@ -206,14 +219,15 @@ export Zone.ResolveAllSec(&self, local_sec: i64): (count: int, t0: i64, t1: i64)
     var i := self.IndexAt(u)
     for u <= end {
         p := self.PeriodOf(i, u)
-        c := local_sec - Cast[i64](p.off)
-        if c >= p.start && c < p.end {
-            if count == 0 {
-                t0 = c
-                count = 1
-            } else if count == 1 && c != t0 {
-                t1 = c
-                count = 2
+        if c := CheckedSubOff(local_sec, p.off) {
+            if c >= p.start && c < p.end {
+                if count == 0 {
+                    t0 = c
+                    count = 1
+                } else if count == 1 && c != t0 {
+                    t1 = c
+                    count = 2
+                }
             }
         }
         if p.end == NoEnd {

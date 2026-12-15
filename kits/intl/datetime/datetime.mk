@@ -200,8 +200,8 @@ FindCalRecord(p: &blob.Provider, start_idx: int, cal_key: str): int {
     var cur := start_idx
     for cur >= 0 {
         roff := int(blob.U32(p.date_sec, cur * 4))
-        if roff != 0 && roff + 4 <= p.date_sec.Len() {
-            cnt := int(blob.U32(p.date_sec, roff))
+        if roff != 0 {
+            cnt := blob.TableCount(p.date_sec, roff, 8)
             base := roff + 4
             var lo := 0
             var hi := cnt
@@ -321,6 +321,9 @@ CalLookupAvail(p: &blob.Provider, rec: int, skel: []u8): ?str from p {
     ecnt := int(blob.U16(p.date_sec, rec + 158))
     acnt := int(blob.U16(p.date_sec, rec + 160))
     abase := rec + 168 + (3 * mcnt + 3 * ecnt) * 4
+    if abase < 0 || abase > p.date_sec.Len() || acnt > (p.date_sec.Len() - abase) / 8 {
+        return none
+    }
     var lo := 0
     var hi := acnt
     for lo < hi {
@@ -349,6 +352,9 @@ CalLookupInterval(p: &blob.Provider, rec: int, key: []u8): ?str from p {
     acnt := int(blob.U16(p.date_sec, rec + 160))
     icnt := int(blob.U16(p.date_sec, rec + 162))
     ibase := rec + 168 + (3 * mcnt + 3 * ecnt) * 4 + acnt * 8
+    if ibase < 0 || ibase > p.date_sec.Len() || icnt > (p.date_sec.Len() - ibase) / 8 {
+        return none
+    }
     var lo := 0
     var hi := icnt
     for lo < hi {
@@ -809,10 +815,14 @@ LookupMetaZoneName(p: &blob.Provider, start_idx: int, tz_iana: str, field_idx: i
     var cur := start_idx
     for cur >= 0 {
         roff := int(blob.U32(p.tzn, loc_base + cur * 4))
-        if roff != 0 && loc_base + roff + 36 <= p.tzn.Len() {
+        if roff != 0 && loc_base >= 0 && roff <= p.tzn.Len() - loc_base - 36 {
             rec := loc_base + roff
             mz_cnt := int(blob.U32(p.tzn, rec + 28))
             mz_base := rec + 36
+            if mz_cnt < 0 || mz_cnt > (p.tzn.Len() - mz_base) / 28 {
+                cur = p.ParentOf(cur)
+                continue
+            }
             var lo := 0
             var hi := mz_cnt
             for lo < hi {

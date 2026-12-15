@@ -155,8 +155,12 @@ export SharedRegion.New(size: int): Error!SharedRegion {
 /// Creates or truncates the file at `path` to `size` bytes (a positive byte
 /// length) and maps it read-write shared (`MAP_SHARED` on Unix,
 /// `CreateFileMappingW` + `MapViewOfFile` on Windows). Useful for crash
-/// records and persistent shared mappings. Linear: end with `Release`.
-export SharedRegion.CreateFile(path: str, size: int): Error!SharedRegion {
+/// records and persistent shared mappings. Requires an `Io` capability for
+/// filesystem mutation and is callable only in `unsafe` (E1101) because
+/// external truncation of the backing file can raise SIGBUS on mapped loads.
+/// Linear: end with `Release`.
+export SharedRegion.CreateFile(io: Io, path: str, size: int): Error!SharedRegion {
+    _ = io
     if size <= 0 || path.Len() == 0 {
         fail Misaligned
     }

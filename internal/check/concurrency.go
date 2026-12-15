@@ -527,11 +527,14 @@ func (u *unit) unsafeDoors(it types.ItemID) string {
 	}
 	switch {
 	case mod.Path == "std.vm":
-		// CodeRegion/CodeWriter/CodeSlice execute generated machine code and
-		// SharedRegion.FromHandle adopts a raw OS handle: those remain unsafe.
-		// Safe Region, PageInfo, VolatileSlice, and managed SharedRegion APIs
-		// do not expose raw pointers or aliasing slices.
-		if owner == "CodeRegion" || owner == "CodeWriter" || owner == "CodeSlice" || (owner == "SharedRegion" && name == "FromHandle") {
+		// CodeRegion/CodeWriter/CodeSlice execute generated machine code;
+		// SharedRegion.FromHandle/FromFile/CreateFile adopt raw OS handles or
+		// map externally truncatable regular files (SIGBUS hazard): those
+		// remain unsafe. Safe Region, PageInfo, VolatileSlice, and anonymous
+		// OS-backed SharedRegion.New APIs do not expose raw pointers or
+		// file-truncation SIGBUS hazards.
+		if owner == "CodeRegion" || owner == "CodeWriter" || owner == "CodeSlice" ||
+			(owner == "SharedRegion" && (name == "FromHandle" || name == "FromFile" || name == "CreateFile")) {
 			return "vm." + owner + "." + name
 		}
 		return ""

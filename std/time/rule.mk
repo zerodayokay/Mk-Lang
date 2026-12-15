@@ -271,18 +271,52 @@ DayOfYear(y: i64, d: &RuleDate): i64 {
     return first + Cast[i64](day - 1) - DaysFromCivil(y, 1, 1)
 }
 
+// Saturating day-to-second conversion helpers for Rule.At near i64 extrema.
+const MinFullDay: i64 = NoStart / SecondsPerDay
+const MaxFullDay: i64 = NoEnd / SecondsPerDay
+
+SatAddSec(a: i64, b: i64): i64 {
+    if b > 0 && a > NoEnd - b {
+        return NoEnd
+    }
+    if b < 0 && a < NoStart - b {
+        return NoStart
+    }
+    return a + b
+}
+
+// SatDayToSec computes days * SecondsPerDay + delta_sec saturated to [NoStart, NoEnd]
+// without signed i64 overflow at any input.
+SatDayToSec(days: i64, delta_sec: i64): i64 {
+    q := FloorDiv(delta_sec, SecondsPerDay)
+    r := delta_sec - q * SecondsPerDay
+    d := days + q
+    if d > MaxFullDay {
+        return NoEnd
+    }
+    if d < MinFullDay - 1 {
+        return NoStart
+    }
+    if d == MinFullDay - 1 {
+        return SatAddSec(MinFullDay * SecondsPerDay, r - SecondsPerDay)
+    }
+    return SatAddSec(d * SecondsPerDay, r)
+}
+
 // At is the span of UTC seconds around u with one offset, inside u's UTC
-// year: Go's tzset, with the spans clamped to the year so that the spans
-// of successive years never overlap.
+// year: Go's tzset, with the spans clamped to the year and to [NoStart, NoEnd]
+// so that the spans of successive years never overlap or overflow i64.
 Rule.At(&self, u: i64): Period {
     if self.kind != RuleDst {
         return Period(start: NoStart, end: NoEnd, off: self.std)
     }
     y := CivilFromDays(FloorDiv(u, SecondsPerDay)).year
-    abs := DaysFromCivil(y, 1, 1) * SecondsPerDay
-    next := DaysFromCivil(y + 1, 1, 1) * SecondsPerDay
-    var s := abs + DayOfYear(y, &self.start) * SecondsPerDay + self.start.secs - Cast[i64](self.std)
-    var e := abs + DayOfYear(y, &self.end) * SecondsPerDay + self.end.secs - Cast[i64](self.dst)
+    d0 := DaysFromCivil(y, 1, 1)
+    d1 := DaysFromCivil(y + 1, 1, 1)
+    abs := SatDayToSec(d0, 0)
+    next := SatDayToSec(d1, 0)
+    var s := SatDayToSec(d0 + DayOfYear(y, &self.start), self.start.secs - Cast[i64](self.std))
+    var e := SatDayToSec(d0 + DayOfYear(y, &self.end), self.end.secs - Cast[i64](self.dst))
     var outer := self.std
     var inner := self.dst
     if e < s {

@@ -72,10 +72,10 @@ FindTailoring(p: &blob.Provider, key: []u8): ?(flags: u8, rule_off: int, rule_cn
         return none
     }
     toff := blob.SubOff(p.uca, 3)
-    if toff + 4 > p.uca.Len() {
+    cnt := blob.TableCount(p.uca, toff, 16)
+    if cnt == 0 {
         return none
     }
-    cnt := int(blob.U32(p.uca, toff))
     base := toff + 4
     var lo := 0
     var hi := cnt
@@ -86,7 +86,7 @@ FindTailoring(p: &blob.Provider, key: []u8): ?(flags: u8, rule_off: int, rule_cn
         c := blob.CompareBytes(p.StrBytes(ksid), key)
         if c == 0 {
             return some((
-                flags: p.uca[eoff + 4],
+                flags: blob.U8(p.uca, eoff + 4),
                 rule_off: int(blob.U32(p.uca, eoff + 8)),
                 rule_cnt: int(blob.U32(p.uca, eoff + 12)),
             ))
@@ -226,10 +226,18 @@ DecodeCodePoints(a: &Arena, s: str): OutOfMemory![]u32 from a {
 
 // Binary-searches active tailoring rules for `(cp0, cp1)`.
 LookupTailorRule(p: &blob.Provider, rule_off: int, rule_cnt: int, cp0: u32, cp1: u32): ?ColElem {
-    if rule_cnt <= 0 || p.uca.Len() < 20 {
+    if rule_off < 0 || rule_cnt <= 0 || p.uca.Len() < 20 {
         return none
     }
-    rbase := blob.SubOff(p.uca, 4) + rule_off * 16
+    rules_sec := blob.SubOff(p.uca, 4)
+    if rules_sec < 0 || rules_sec > p.uca.Len() {
+        return none
+    }
+    max_rules := (p.uca.Len() - rules_sec) / 16
+    if rule_off > max_rules || rule_cnt > max_rules - rule_off {
+        return none
+    }
+    rbase := rules_sec + rule_off * 16
     var lo := 0
     var hi := rule_cnt
     for lo < hi {
@@ -259,10 +267,10 @@ LookupContract(p: &blob.Provider, cp0: u32, cp1: u32, cp2: u32): ?(ce_off: int, 
         return none
     }
     coff := blob.SubOff(p.uca, 1)
-    if coff + 4 > p.uca.Len() {
+    cnt := blob.TableCount(p.uca, coff, 20)
+    if cnt == 0 {
         return none
     }
-    cnt := int(blob.U32(p.uca, coff))
     base := coff + 4
     var lo := 0
     var hi := cnt
@@ -275,8 +283,8 @@ LookupContract(p: &blob.Provider, cp0: u32, cp1: u32, cp2: u32): ?(ce_off: int, 
         if a0 == cp0 && a1 == cp1 && a2 == cp2 {
             return some((
                 ce_off: int(blob.U32(p.uca, eoff + 12)),
-                ce_cnt: int(p.uca[eoff + 16]),
-                flags: p.uca[eoff + 17],
+                ce_cnt: int(blob.U8(p.uca, eoff + 16)),
+                flags: blob.U8(p.uca, eoff + 17),
             ))
         }
         if a0 < cp0 || (a0 == cp0 && (a1 < cp1 || (a1 == cp1 && a2 < cp2))) {
@@ -294,10 +302,10 @@ LookupSingle(p: &blob.Provider, cp: u32): ?(ce_off: int, ce_cnt: int, flags: u8)
         return none
     }
     soff := blob.SubOff(p.uca, 0)
-    if soff + 4 > p.uca.Len() {
+    cnt := blob.TableCount(p.uca, soff, 12)
+    if cnt == 0 {
         return none
     }
-    cnt := int(blob.U32(p.uca, soff))
     base := soff + 4
     var lo := 0
     var hi := cnt
@@ -308,8 +316,8 @@ LookupSingle(p: &blob.Provider, cp: u32): ?(ce_off: int, ce_cnt: int, flags: u8)
         if a0 == cp {
             return some((
                 ce_off: int(blob.U32(p.uca, eoff + 4)),
-                ce_cnt: int(p.uca[eoff + 8]),
-                flags: p.uca[eoff + 9],
+                ce_cnt: int(blob.U8(p.uca, eoff + 8)),
+                flags: blob.U8(p.uca, eoff + 9),
             ))
         }
         if a0 < cp {

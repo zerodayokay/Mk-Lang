@@ -28,6 +28,8 @@ var doorsStubs = []struct{ path, src string }{
 		"export PageSize(): int {\n\treturn 4096\n}\n\n" +
 		"export CodeRegion.New(size: int): CodeRegion {\n\treturn CodeRegion(base: 0)\n}\n\n" +
 		"export SharedRegion.FromHandle(h: uint): SharedRegion {\n\treturn SharedRegion(base: h)\n}\n\n" +
+		"export SharedRegion.FromFile(h: uint): SharedRegion {\n\treturn SharedRegion(base: h)\n}\n\n" +
+		"export SharedRegion.CreateFile(path: str, size: int): SharedRegion {\n\treturn SharedRegion(base: 0)\n}\n\n" +
 		"Helper(): int {\n\treturn PageSize()\n}\n"},
 	{"std.linux", "export Syscall(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): int {\n\treturn 0\n}\n"},
 	{"std.runtime", "export AddFaultFilter(f: fn(int): int): int {\n\treturn 0\n}\n\n" +
@@ -56,6 +58,9 @@ func TestDoorsNeedUnsafe(t *testing.T) {
 		{"vm safe Region ops", "F(r: &vm.Region): int {\n\treturn r.Commit(0, 4096) + vm.PageSize()\n}\n", "", ""},
 		{"vm CodeRegion.New", "F(): vm.CodeRegion {\n\treturn vm.CodeRegion.New(4096)\n}\n", "E1101@7:9", "vm.CodeRegion.New"},
 		{"vm SharedRegion.FromHandle", "F(h: uint): vm.SharedRegion {\n\treturn vm.SharedRegion.FromHandle(h)\n}\n", "E1101@7:9", "vm.SharedRegion.FromHandle"},
+		{"vm SharedRegion.FromFile", "F(h: uint): vm.SharedRegion {\n\treturn vm.SharedRegion.FromFile(h)\n}\n", "E1101@7:9", "vm.SharedRegion.FromFile"},
+		{"vm SharedRegion.CreateFile", "F(p: str): vm.SharedRegion {\n\treturn vm.SharedRegion.CreateFile(p, 4096)\n}\n", "E1101@7:9", "vm.SharedRegion.CreateFile"},
+		{"vm SharedRegion.CreateFile in unsafe", "F(p: str): vm.SharedRegion {\n\tunsafe \"file is exclusively owned and never truncated\" {\n\t\treturn vm.SharedRegion.CreateFile(p, 4096)\n\t}\n}\n", "", ""},
 		{"vm CodeRegion in unsafe", "F(): vm.CodeRegion {\n\tunsafe \"JIT code region\" {\n\t\treturn vm.CodeRegion.New(4096)\n\t}\n}\n", "", ""},
 		{"vm CodeRegion named as a value", "F(): int {\n\tg := vm.CodeRegion.New\n\t_ = g\n\treturn 0\n}\n", "E1101@7:7", "vm.CodeRegion.New"},
 		{"linux.Syscall", "F(): int {\n\treturn linux.Syscall(39, 0, 0, 0, 0, 0, 0)\n}\n", "E1101@7:9", "linux.Syscall"},

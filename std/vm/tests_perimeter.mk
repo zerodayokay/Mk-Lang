@@ -59,12 +59,14 @@ test "vm SharedRegion.CreateFile and AsSharedBytes" (sys: &System) {
     tmp := try fs.TempDir(&ar, sys.io)
     defer fs.RemoveAll(sys.io, tmp) else {}
     path := try ar.Fmt("{p}/crash.bin", (p: tmp))
-    var sr := try SharedRegion.CreateFile(path, 4096)
-    Assert(sr.Size() == 4096)
-    sb := sr.AsSharedBytes()
-    sb.Store32(0, 0xCAFE_BABE, atomic.SeqCst)
-    Assert(sb.Load32(0, atomic.SeqCst) == 0xCAFE_BABE)
-    sr.Release()
+    unsafe "crash.bin is private to this temp dir and never truncated externally" {
+        var sr := try SharedRegion.CreateFile(sys.io, path, 4096)
+        Assert(sr.Size() == 4096)
+        sb := sr.AsSharedBytes()
+        sb.Store32(0, 0xCAFE_BABE, atomic.SeqCst)
+        Assert(sb.Load32(0, atomic.SeqCst) == 0xCAFE_BABE)
+        sr.Release()
+    }
     // Re-read the file via std.fs to verify bytes persisted on disk.
     raw_bytes := try fs.ReadBytes(&ar, sys.io, path)
     Assert(raw_bytes.Len() == 4096)

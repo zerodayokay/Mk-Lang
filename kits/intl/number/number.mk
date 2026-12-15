@@ -238,10 +238,10 @@ export CurrencyFractionDigits(p: &blob.Provider, code: str): int {
         return 2
     }
     off := blob.SubOff(p.numf, 0)
-    if off + 4 > p.numf.Len() {
+    count := blob.TableCount(p.numf, off, 8)
+    if count == 0 {
         return 2
     }
-    count := int(blob.U32(p.numf, off))
     base := off + 4
     var lo := 0
     var hi := count
@@ -252,7 +252,7 @@ export CurrencyFractionDigits(p: &blob.Provider, code: str): int {
         ksid := blob.U32(p.numf, eoff)
         c := blob.CompareBytes(p.StrBytes(ksid), key)
         if c == 0 {
-            return int(p.numf[eoff + 4])
+            return int(blob.U8(p.numf, eoff + 4))
         }
         if c < 0 {
             lo = mid + 1
@@ -269,8 +269,11 @@ NumfRecOff(p: &blob.Provider, loc_idx: int): int {
         return -1
     }
     loc_base := blob.SubOff(p.numf, 1)
+    if loc_base < 0 || loc_base > p.numf.Len() - (loc_idx + 1) * 4 {
+        return -1
+    }
     roff := int(blob.U32(p.numf, loc_base + loc_idx * 4))
-    if roff == 0 || loc_base + roff + 40 > p.numf.Len() {
+    if roff <= 0 || roff > p.numf.Len() - loc_base - 40 {
         return -1
     }
     return loc_base + roff
@@ -322,6 +325,10 @@ LookupNumSymbols(p: &blob.Provider, start_idx: int, want_ns: str): NumberSymbols
         if rec >= 0 {
             sym_cnt := int(blob.U16(p.numf, rec + 8))
             sym_base := rec + 40
+            if sym_base < 0 || sym_base > p.numf.Len() || sym_cnt > (p.numf.Len() - sym_base) / 44 {
+                cur = p.ParentOf(cur)
+                continue
+            }
             // Try exact ns first, then "latn".
             var found_off := -1
             var latn_off := -1
@@ -398,7 +405,7 @@ export NumberFormat.New(p: &blob.Provider, res: &locale.ResolvedLocale, opts_in:
                 }
             }
             if !got_pats {
-                mg := int(p.numf[rec + 4])
+                mg := int(blob.U8(p.numf, rec + 4))
                 if mg >= 1 { min_grp = mg }
                 s0 := p.Str(blob.U32(p.numf, rec + 16))
                 s1 := p.Str(blob.U32(p.numf, rec + 20))
@@ -531,14 +538,18 @@ LookupCompact(p: &blob.Provider, start_idx: int, is_long: bool, pow10: int, cat:
             cl_base := cs_base + cs_cnt * 8
             base := if is_long { cl_base } else { cs_base }
             cnt := if is_long { cl_cnt } else { cs_cnt }
+            if base < 0 || base > p.numf.Len() || cnt > (p.numf.Len() - base) / 8 {
+                cur = p.ParentOf(cur)
+                continue
+            }
             var other_z := 0
             var other_pat := ""
             for i in 0..cnt {
                 eoff := base + i * 8
-                epow := int(p.numf[eoff])
-                ecat := p.numf[eoff + 1]
+                epow := int(blob.U8(p.numf, eoff))
+                ecat := blob.U8(p.numf, eoff + 1)
                 if epow == pow10 {
-                    ez := int(p.numf[eoff + 2])
+                    ez := int(blob.U8(p.numf, eoff + 2))
                     epat := p.Str(blob.U32(p.numf, eoff + 4))
                     if ecat == cat {
                         return some((zeros: ez, pat: epat))
@@ -573,6 +584,10 @@ LookupCurrencyDisplay(p: &blob.Provider, start_idx: int, code: str, disp: Curren
             cl_cnt := int(blob.U16(p.numf, rec + 12))
             cu_cnt := int(blob.U16(p.numf, rec + 14))
             cu_base := rec + 40 + sym_cnt * 44 + (cs_cnt + cl_cnt) * 8
+            if cu_base < 0 || cu_base > p.numf.Len() || cu_cnt > (p.numf.Len() - cu_base) / 24 {
+                cur = p.ParentOf(cur)
+                continue
+            }
             var lo := 0
             var hi := cu_cnt
             for lo < hi {
@@ -627,7 +642,7 @@ LookupUnitPattern(p: &blob.Provider, start_idx: int, unit_name: str, style: Unit
     for cur >= 0 {
         roff := int(blob.U32(p.unit_sec, cur * 4))
         if roff != 0 && roff + 12 <= p.unit_sec.Len() {
-            ucnt := int(blob.U32(p.unit_sec, roff + 8))
+            ucnt := blob.TableCount(p.unit_sec, roff + 8, 88)
             ubase := roff + 12
             var lo := 0
             var hi := ucnt
@@ -674,7 +689,7 @@ LookupUnitPerPattern(p: &blob.Provider, start_idx: int, unit_name: str, style: U
     for cur >= 0 {
         roff := int(blob.U32(p.unit_sec, cur * 4))
         if roff != 0 && roff + 12 <= p.unit_sec.Len() {
-            ucnt := int(blob.U32(p.unit_sec, roff + 8))
+            ucnt := blob.TableCount(p.unit_sec, roff + 8, 88)
             ubase := roff + 12
             var lo := 0
             var hi := ucnt

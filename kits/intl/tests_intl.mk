@@ -653,3 +653,120 @@ test "multi-locale non-ASCII formatting (ja-JP, fr-FR, en-IN, ar-EG) and BakedMi
     Assert(try number.NumberFormat.New(&mp, &m_res, number.NumberOptions.Default()).FormatF64(&ar, 9876.5) == "9,876.5")
     Assert(plural.PluralRules.New(&mp, "en", plural.PluralType.Cardinal).SelectI64(1) == plural.PluralCategory.One)
 }
+
+PushU32LE(dst: mut List[u8], v: u32): OutOfMemory!void {
+    try dst.Push(Trunc[u8](v & 0xFF))
+    try dst.Push(Trunc[u8]((v >> 8) & 0xFF))
+    try dst.Push(Trunc[u8]((v >> 16) & 0xFF))
+    try dst.Push(Trunc[u8]((v >> 24) & 0xFF))
+}
+
+PushTag4(dst: mut List[u8], s: str): OutOfMemory!void {
+    for b in s.AsBytes() {
+        try dst.Push(b)
+    }
+}
+
+test "blob malformed and truncated MKCLDR01 blobs never panic" (sys: &System) {
+    var ar := try Arena.New(sys.heap)
+    defer ar.Free()
+
+    // Case 1: Truncated LOCS section claiming count = 10 in only 4 bytes -> FromBytes must fail InvalidBlob.
+    var b1 := List[u8].New(&ar)
+    for ch in "MKCLDR01".AsBytes() { try b1.Push(ch) }
+    try PushU32LE(mut b1, 1)    // ver
+    try PushU32LE(mut b1, 1)    // flags
+    try PushU32LE(mut b1, 2)    // scount = 2 (STRP + LOCS)
+    try PushU32LE(mut b1, 64)   // bsize
+    try PushU32LE(mut b1, 1)    // vhash lo
+    try PushU32LE(mut b1, 0)    // vhash hi
+    // Dir entry 0: STRP at off 56 len 4
+    try PushTag4(mut b1, "STRP")
+    try PushU32LE(mut b1, 56)
+    try PushU32LE(mut b1, 4)
+    // Dir entry 1: LOCS at off 60 len 4 (claims count = 10 -> needs 4 + 120 bytes!)
+    try PushTag4(mut b1, "LOCS")
+    try PushU32LE(mut b1, 60)
+    try PushU32LE(mut b1, 4)
+    // STRP bytes: [0,0,0,0]
+    try PushU32LE(mut b1, 0)
+    // LOCS bytes: count = 10, truncated!
+    try PushU32LE(mut b1, 10)
+    var b1_rejected := false
+    _ = FromBytes(b1.Done()[..]) else {
+        b1_rejected = true
+        BakedMinimal()
+    }
+    Assert(b1_rejected)
+
+    // Case 2: Valid STRP + LOCS (1 locale "en"), but truncated NUMF, LINF, UCA claiming large counts!
+    // Must either reject in FromBytes or safely fall back without panicking on any API call.
+    // Header (32) + 5*12 (60) = 92.
+    // STRP (off 92, len 8): [0,0] + [2,0,'e','n'] + pad [0,0] -> sid 2 = "en"
+    // LOCS (off 100, len 16): count=1, tag_sid=2, parent=-1, rtl=0, pad
+    // NUMF (off 116, len 16): sub0=8, sub1=16; sub0 has count=100 (truncated!)
+    // LINF (off 132, len 36): 7 suboffs (28B) pointing to off 28 (count=100, truncated!)
+    // UCA  (off 168, len 28): 5 suboffs (20B) pointing to off 20 (count=100, truncated!)
+    var b2 := List[u8].New(&ar)
+    for ch in "MKCLDR01".AsBytes() { try b2.Push(ch) }
+    try PushU32LE(mut b2, 1)
+    try PushU32LE(mut b2, 1)
+    try PushU32LE(mut b2, 5)
+    try PushU32LE(mut b2, 196)
+    try PushU32LE(mut b2, 1)
+    try PushU32LE(mut b2, 0)
+    try PushTag4(mut b2, "STRP")
+    try PushU32LE(mut b2, 92)
+    try PushU32LE(mut b2, 8)
+    try PushTag4(mut b2, "LOCS")
+    try PushU32LE(mut b2, 100)
+    try PushU32LE(mut b2, 16)
+    try PushTag4(mut b2, "NUMF")
+    try PushU32LE(mut b2, 116)
+    try PushU32LE(mut b2, 16)
+    try PushTag4(mut b2, "LINF")
+    try PushU32LE(mut b2, 132)
+    try PushU32LE(mut b2, 36)
+    try PushTag4(mut b2, "UCA ")
+    try PushU32LE(mut b2, 168)
+    try PushU32LE(mut b2, 28)
+    // STRP (8B)
+    for x in [u8(0), 0, 2, 0, b'e', b'n', 0, 0] { try b2.Push(x) }
+    // LOCS (16B)
+    try PushU32LE(mut b2, 1)
+    try PushU32LE(mut b2, 2)
+    try PushU32LE(mut b2, 0xFFFFFFFF)
+    try PushU32LE(mut b2, 0)
+    // NUMF (16B): sub0=8, sub1=12, sub0 count=100 (only 4 bytes left!), sub1=0
+    try PushU32LE(mut b2, 8)
+    try PushU32LE(mut b2, 12)
+    try PushU32LE(mut b2, 100)
+    try PushU32LE(mut b2, 0)
+    // LINF (36B): 7 suboffs = 28, then count=100 (only 4 bytes left!)
+    for _ in 0..7 { try PushU32LE(mut b2, 28) }
+    try PushU32LE(mut b2, 100)
+    try PushU32LE(mut b2, 0)
+    // UCA (28B): 5 suboffs = 20, then count=100 (only 4 bytes left!)
+    for _ in 0..5 { try PushU32LE(mut b2, 20) }
+    try PushU32LE(mut b2, 100)
+    try PushU32LE(mut b2, 0)
+
+    b2_bytes := b2.Done()[..]
+    var b2_ok := true
+    p2 := FromBytes(b2_bytes) else {
+        b2_ok = false
+        BakedMinimal()
+    }
+    if b2_ok {
+        Assert(!p2.LocaleRtl(0))
+        Assert(number.CurrencyFractionDigits(&p2, "USD") == 2)
+        req: [1]str = ["en-US"]
+        res := try locale.LookupMatcher(&ar, &p2, &req, "en")
+        _ = try res.requested.WeekInfo(&ar, &p2)
+        _ = try res.requested.HourCycles(&ar, &p2)
+        nf := number.NumberFormat.New(&p2, &res, number.NumberOptions.Default())
+        Assert(try nf.FormatF64(&ar, 42.0) == "42")
+        col := try collator.Collator.New(&ar, &p2, &res, collator.CollatorOptions.Default())
+        Assert(try col.Compare(&ar, "a", "b") < 0)
+    }
+}

@@ -217,10 +217,10 @@ export plain view struct PluralRules {
 }
 
 FindRuleEntry(p: &blob.Provider, table_off: int, key: []u8): ?(off: int, len: int) {
-    if table_off < 0 || table_off + 4 > p.plrl.Len() {
+    count := blob.TableCount(p.plrl, table_off, 12)
+    if count == 0 {
         return none
     }
-    count := int(blob.U32(p.plrl, table_off))
     base := table_off + 4
     var lo := 0
     var hi := count
@@ -242,10 +242,10 @@ FindRuleEntry(p: &blob.Provider, table_off: int, key: []u8): ?(off: int, len: in
 }
 
 FindRangeEntry(p: &blob.Provider, table_off: int, key: []u8): int {
-    if table_off < 0 || table_off + 4 > p.plrl.Len() {
+    count := blob.TableCount(p.plrl, table_off, 8)
+    if count == 0 {
         return -1
     }
-    count := int(blob.U32(p.plrl, table_off))
     base := table_off + 4
     var lo := 0
     var hi := count
@@ -329,15 +329,18 @@ export PluralRules.Select(&self, ops: Operands): PluralCategory {
         return PluralCategory.Other
     }
     code_base := blob.SubOff(self.prov.plrl, 3)
-    start := code_base + self.code_off
-    end := start + self.code_len
-    if end > self.prov.plrl.Len() {
+    if code_base < 0 || code_base > self.prov.plrl.Len() || self.code_off > self.prov.plrl.Len() - code_base {
         return PluralCategory.Other
     }
+    start := code_base + self.code_off
+    if self.code_len > self.prov.plrl.Len() - start {
+        return PluralCategory.Other
+    }
+    end := start + self.code_len
     sec := self.prov.plrl
     var pc := start
     for pc < end {
-        cat := sec[pc]
+        cat := blob.U8(sec, pc)
         pc += 1
         if cat == 0xFF {
             break
@@ -345,14 +348,14 @@ export PluralRules.Select(&self, ops: Operands): PluralCategory {
         if pc >= end {
             break
         }
-        or_count := int(sec[pc])
+        or_count := int(blob.U8(sec, pc))
         pc += 1
         var rule_matched := false
         for _ in 0..or_count {
             if pc >= end {
                 break
             }
-            and_count := int(sec[pc])
+            and_count := int(blob.U8(sec, pc))
             pc += 1
             var clause_ok := true
             for _ in 0..and_count {
@@ -360,9 +363,9 @@ export PluralRules.Select(&self, ops: Operands): PluralCategory {
                     clause_ok = false
                     break
                 }
-                op_flags := sec[pc]
+                op_flags := blob.U8(sec, pc)
                 mod_val := u64(blob.U32(sec, pc + 1))
-                rcount := int(sec[pc + 5])
+                rcount := int(blob.U8(sec, pc + 5))
                 pc += 6
                 if pc + rcount * 8 > end {
                     clause_ok = false
@@ -447,9 +450,12 @@ export PluralRules.SelectRange(&self, start: PluralCategory, end: PluralCategory
         return end
     }
     code_base := blob.SubOff(self.prov.plrl, 3)
+    if code_base < 0 || code_base > self.prov.plrl.Len() || self.range_off > self.prov.plrl.Len() - code_base {
+        return end
+    }
     idx := code_base + self.range_off + int(start.Code()) * 6 + int(end.Code())
     if idx < 0 || idx >= self.prov.plrl.Len() {
         return end
     }
-    return CategoryFromCode(self.prov.plrl[idx])
+    return CategoryFromCode(blob.U8(self.prov.plrl, idx))
 }
