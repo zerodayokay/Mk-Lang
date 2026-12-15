@@ -439,7 +439,7 @@ func runTest(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "mk test: bad --test-jobs %d: must be >= 0\n", tf.testJobs)
 		return 2
 	}
-	opt := driver.TestOptions{Run: tf.run, TestJobs: tf.testJobs, Prop: tf.prop, Fuzz: tf.fuzz, Cover: tf.cover || tf.coverOut != ""}
+	opt := driver.TestOptions{Run: tf.run, TestJobs: tf.testJobs, ReleaseWorld: true, Prop: tf.prop, Fuzz: tf.fuzz, Cover: tf.cover || tf.coverOut != ""}
 	if tf.explore == 0 && tf.replay == "" {
 		fs.Visit(func(f *flag.Flag) {
 			if f.Name == "explore-depth" {

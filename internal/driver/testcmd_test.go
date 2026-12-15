@@ -468,7 +468,7 @@ func TestMkTestJobsAndWorldRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, rep, err := s.Test(TestOptions{TestJobs: 1})
+	r, rep, err := s.Test(TestOptions{TestJobs: 1, ReleaseWorld: true})
 	if err != nil || rep == nil || len(r.Report.Diags) > 0 {
 		t.Fatalf("TestJobs=1: err=%v diags=%s", err, r.Report.Text(r.Sources))
 	}

@@ -46,6 +46,10 @@ type TestOptions struct {
 	Run string
 	// TestJobs bounds concurrent test child processes; 0 defaults to Config.Jobs.
 	TestJobs int
+	// ReleaseWorld frees the compiler world (AST/Info/packages) before spawning
+	// test children. Enabled by the CLI (`cmd/mk`), where the Session is not
+	// inspected or reused after Test returns.
+	ReleaseWorld bool
 	// ExactStd limits Config.StdTests to the named std module alone, excluding
 	// child modules (e.g. std.http without std.http.fields).
 	ExactStd bool
@@ -410,8 +414,9 @@ func (s *Session) test(opt TestOptions, placement WorkspacePlacement) (Result, *
 	}
 	// Release the compiler world before spawning test children so large
 	// workspaces do not keep multi-GB compiler heaps resident alongside
-	// test processes. Fuzz mode still resolves source files from s.w.
-	if opt.Fuzz == "" {
+	// test processes. Fuzz mode still resolves source files from s.w, and
+	// Go tests that reuse or inspect the Session after Test leave ReleaseWorld false.
+	if opt.ReleaseWorld && opt.Fuzz == "" {
 		s.w.maybeGC()
 		s.w = nil
 		s.p = nil

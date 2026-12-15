@@ -4,7 +4,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
-## 0.13.1 (2026-12-15)
+## 0.13.2 (2026-12-15)
 
 - `std.websocket`: `Recv` failing with a protocol or `TooLarge` status (such as `1009`) now waits for the write lock within `close_limit` before sending the Close frame instead of dropping it when another writer is active.
 - `kits/sqlite`: compiled with `SQLITE_ENABLE_FTS5` for full-text search virtual tables (`MATCH`, `bm25`), backed by `std.libc.log` (`std.math.Log`).
