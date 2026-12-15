@@ -4,6 +4,10 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+## 0.13.3 (2026-12-15)
+
+- `kits/sandbox`: added native macOS Seatbelt support (`SeatbeltProfile`, `ApplySeatbelt`, and `src/plat/macos` via `libSystem.B.dylib` `sandbox_init`) so `kits/sandbox` compiles and enforces OS-level read/write, process-spawn, and network containment on `aarch64-macos` as well as Windows and Linux.
+
 ## 0.13.2 (2026-12-15)
 
 - `std.websocket`: `Recv` failing with a protocol or `TooLarge` status (such as `1009`) now waits for the write lock within `close_limit` before sending the Close frame instead of dropping it when another writer is active.

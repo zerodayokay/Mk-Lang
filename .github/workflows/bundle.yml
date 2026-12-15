@@ -299,6 +299,7 @@ jobs:
             grep -q 'kit: "web"' pkg.mk || { echo "::error::mk install --kit web did not write a kit dependency"; exit 1; }
             "$mk" check --offline
           )
+          "$mk" test -j 2 --test-jobs 1 "smoke/$top/kits/sandbox"
 
       # The bundle's name and SHA-256, for the jobs that sign and publish it.
       - name: Hash

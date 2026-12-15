@@ -456,10 +456,10 @@ jobs:
         if: matrix.part == 'programs'
         env:
           # coderegion runs x86-64 machine code and needs std.vm's code
-          # regions. linuxsyscall is Linux-only. kits/sandbox selects a
-          # platform module on Linux and Windows only. Keep the section
-          # retention programs on macOS to test Mach-O code and data.
-          SKIP_PROGRAMS: coderegion linuxsyscall sandboxlinear sandboxlinux
+          # regions. linuxsyscall and sandboxlinux are Linux-only. Keep the
+          # section retention and sandboxlinear programs on macOS to test
+          # Mach-O code, data, and kits/sandbox on macOS.
+          SKIP_PROGRAMS: coderegion linuxsyscall sandboxlinux
         run: bash tools/ci/programs.sh
 
   # aarch64-linux, natively on GitHub's hosted ARM runner. Runs in nightly

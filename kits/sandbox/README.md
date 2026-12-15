@@ -1,6 +1,6 @@
 # `kits/sandbox`
 
-Cross-target OS sandboxing kit for Mk (`x86_64-windows`, `x86_64-linux`, `aarch64-linux`).
+Cross-target OS sandboxing kit for Mk (`x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos`).
 
 ## Depend on it
 
@@ -20,3 +20,4 @@ That adds `pkg.Dep(name: "sandbox", kit: "sandbox")` to `pkg.mk`. Then `import s
   - **Job Objects**: active process limits, per-process/job memory limits, CPU time limits, CPU rate hard caps, UI restrictions, `KILL_ON_JOB_CLOSE`, handle queries, and job termination.
   - **Restricted Tokens**: `DISABLE_MAX_PRIVILEGE` / `LUA_TOKEN` / `WRITE_RESTRICTED`, Mandatory Integrity Label (`Untrusted`, `Low`, `Medium`), and restricted/integrity queries.
   - **Process Mitigation Policies**: DEP, ASLR, Dynamic Code prohibition, Strict Handle Checks, Win32k system call lockdown, Extension Point disable, Signature, Font disable, and Image Load policies (`SetProcessMitigationPolicy` / `GetProcessMitigationPolicy`).
+- **macOS Seatbelt** (`seatbelt.mk`): Self-contained deny-default SBPL `(version 1)` policy builder (`SeatbeltProfile`) for read/write path allowlists (with automatic `/private` aliases for `/tmp`, `/var`, `/etc`), `process-fork`/`process-exec*` restriction, TCP/UDP port allowlists, and irreversible confinement via `ApplySeatbelt` (`libSystem.B.dylib` `sandbox_init`).

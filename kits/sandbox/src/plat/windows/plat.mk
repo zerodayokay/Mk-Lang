@@ -357,6 +357,13 @@ export WinGetMitigationPolicy(io: Io, policy: i32, sz: int): (ok: bool, err: i64
     }
 }
 
+export MacosSandboxInit(a: &Arena, io: Io, sbpl: str): (code: i64, detail: str) from a {
+    _ = a
+    _ = io
+    _ = sbpl
+    return (code: -1, detail: "unsupported")
+}
+
 WriteU32LE(dst: mut []u8, off: int, v: u32) {
     dst[off] = Trunc[u8](v & 0xFF)
     dst[off + 1] = Trunc[u8]((v >> 8) & 0xFF)

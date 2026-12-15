@@ -273,3 +273,10 @@ export WinGetMitigationPolicy(io: Io, policy: i32, sz: int): (ok: bool, err: i64
     _ = sz
     return (ok: false, err: 1, flags: 0)
 }
+
+export MacosSandboxInit(a: &Arena, io: Io, sbpl: str): (code: i64, detail: str) from a {
+    _ = a
+    _ = io
+    _ = sbpl
+    return (code: -1, detail: "unsupported")
+}

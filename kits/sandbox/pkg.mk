@@ -12,6 +12,7 @@ const Package = pkg.Package(
     targets: [
         pkg.Select(os: "windows", modules: [pkg.Module(name: "plat", dir: "src/plat/windows")]),
         pkg.Select(os: "linux", modules: [pkg.Module(name: "plat", dir: "src/plat/linux")]),
+        pkg.Select(os: "macos", modules: [pkg.Module(name: "plat", dir: "src/plat/macos")]),
     ],
-    unsafe_modules: ["src/plat/windows", "src/plat/linux"],
+    unsafe_modules: ["src/plat/windows", "src/plat/linux", "src/plat/macos"],
 )
