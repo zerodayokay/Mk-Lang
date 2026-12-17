@@ -52,7 +52,12 @@ func realStdWith(t *testing.T, extra map[string]string, unsafe ...string) string
 			t.Fatal("std/pkg.mk has no unsafe_modules")
 		}
 		j := i + strings.Index(text[i:], "]")
-		files["pkg.mk"] = text[:j] + `, "` + strings.Join(unsafe, `", "`) + `"` + text[j:]
+		before := strings.TrimRight(text[:j], " \t\r\n")
+		sep := ", "
+		if strings.HasSuffix(before, ",") || strings.HasSuffix(before, "[") {
+			sep = ""
+		}
+		files["pkg.mk"] = text[:j] + sep + `"` + strings.Join(unsafe, `", "`) + `"` + text[j:]
 	}
 	return writeTree(t, files)
 }

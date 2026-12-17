@@ -61,8 +61,8 @@ func applyFix(src string, f diag.Fix) string {
 func TestReborrowProvenInReturn(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, src, want string }{
-		{"parameter", reborrowNode + "Get(n: mut Node): &Node from n {\n    return n\n}\n", "    return &*n\n"},
-		{"try", reborrowNode + "Make(a: &Arena): OutOfMemory!&Node from a {\n    return try a.Put(Node(v: 1))\n}\n", "    return &*try a.Put(Node(v: 1))\n"},
+		{"parameter", reborrowNode + "Get(n: mut Node): &Node from n {\n    return n\n}\n", "    return &n\n"},
+		{"try", reborrowNode + "Make(a: &Arena): OutOfMemory!&Node from a {\n    return try a.Put(Node(v: 1))\n}\n", "    return &try a.Put(Node(v: 1))\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -93,13 +93,13 @@ func TestReborrowCompilesElsewhere(t *testing.T) {
 	t.Parallel()
 	holder := "struct Holder {\n    n: &Node\n}\n\n"
 	cases := []struct{ name, src, want, alt string }{
-		{"returnlocal", "struct Node {\n    next: ?&Node\n    v: int\n}\n\nPush(a: &Arena, head: ?&Node into a, v: int): OutOfMemory!&Node from a, head {\n    p := try a.Put(Node(next: head, v: v))\n    return p\n}\n", "    return &*p\n", "`&*p`"},
-		{"argument", reborrowNode + "Bump(n: mut Node): int {\n    return Read(n)\n}\n", "Read(&*n)", "`&*n`"},
-		{"declared", reborrowNode + "Bump(n: mut Node): int {\n    q: &Node = n\n    return q.v\n}\n", "q: &Node = &*n", "`&*n`"},
-		{"field", reborrowNode + holder + "Bump(n: mut Node): int {\n    h := Holder(n: n)\n    return h.n.v\n}\n", "Holder(n: &*n)", "`&*n`"},
-		{"shorthand", reborrowNode + "Take(r: (n: &Node, k: int)): int {\n    return r.k + r.n.v\n}\n\nPass(n: mut Node): int {\n    k := 1\n    return Take((n, k))\n}\n", "Take((n: &*n, k))", "`n: &*n`"},
-		{"try", reborrowNode + "Make(a: &Arena): OutOfMemory!int {\n    return Read(try a.Put(Node(v: 1)))\n}\n", "Read(&*try a.Put(Node(v: 1)))", "before it"},
-		{"else", reborrowNode + "Pick(o: ?mut Node): int {\n    q: &Node = o else {\n        return 0\n    }\n    return q.v\n}\n", "q: &Node = &*(o else {\n        return 0\n    })", "`&*(o else { .. })`"},
+		{"returnlocal", "struct Node {\n    next: ?&Node\n    v: int\n}\n\nPush(a: &Arena, head: ?&Node into a, v: int): OutOfMemory!&Node from a, head {\n    p := try a.Put(Node(next: head, v: v))\n    return p\n}\n", "    return &p\n", "`&p`"},
+		{"argument", reborrowNode + "Bump(n: mut Node): int {\n    return Read(n)\n}\n", "Read(&n)", "`&n`"},
+		{"declared", reborrowNode + "Bump(n: mut Node): int {\n    q: &Node = n\n    return q.v\n}\n", "q: &Node = &n", "`&n`"},
+		{"field", reborrowNode + holder + "Bump(n: mut Node): int {\n    h := Holder(n: n)\n    return h.n.v\n}\n", "Holder(n: &n)", "`&n`"},
+		{"shorthand", reborrowNode + "Take(r: (n: &Node, k: int)): int {\n    return r.k + r.n.v\n}\n\nPass(n: mut Node): int {\n    k := 1\n    return Take((n, k))\n}\n", "Take((n: &n, k))", "`n: &n`"},
+		{"try", reborrowNode + "Make(a: &Arena): OutOfMemory!int {\n    return Read(try a.Put(Node(v: 1)))\n}\n", "Read(&try a.Put(Node(v: 1)))", "before it"},
+		{"else", reborrowNode + "Pick(o: ?mut Node): int {\n    q: &Node = o else {\n        return 0\n    }\n    return q.v\n}\n", "q: &Node = &(o else {\n        return 0\n    })", "`&(o else { .. })`"},
 		{"loan", reborrowNode + "Use(): int {\n    var t := Node(v: 1)\n    return Read(mut t)\n}\n", "Read(&t)", "`&t`"},
 	}
 	for _, c := range cases {
@@ -188,7 +188,7 @@ func TestReborrowNoFix(t *testing.T) {
 	for _, e := range r.Report.Diags {
 		fixes += len(e.Diag.Fixes)
 		for _, f := range e.Diag.Fixes {
-			if out := applyFix(src, f); !strings.Contains(out, "Read((&*Same(n)))") {
+			if out := applyFix(src, f); !strings.Contains(out, "Read((&Same(n)))") {
 				t.Errorf("nested parentheses: applied text:\n%s", out)
 			}
 		}

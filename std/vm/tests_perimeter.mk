@@ -57,8 +57,19 @@ test "vm SharedRegion.CreateFile and AsSharedBytes" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     tmp := try fs.TempDir(&ar, sys.io)
-    defer fs.RemoveAll(sys.io, tmp) else {}
-    path := try ar.Fmt("{p}/crash.bin", (p: tmp))
+    var rnd: [8]u8 = [0; 8]
+    try sys.io.Random(mut rnd)
+    var hex: [16]u8 = [0; 16]
+    digits := "0123456789abcdef".AsBytes()
+    for i in 0..8 {
+        hex[2 * i] = digits[Cast[int](rnd[i] >> 4)]
+        hex[2 * i + 1] = digits[Cast[int](rnd[i] & 15)]
+    }
+    hstr := str.From(&hex).Must()
+    dir := try ar.Fmt("{t}/mk-vm-perimeter-{h}", (t: tmp, h: hstr))
+    try fs.MakeDirAll(sys.io, dir)
+    defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
+    path := try ar.Fmt("{p}/crash.bin", (p: dir))
     unsafe "crash.bin is private to this temp dir and never truncated externally" {
         var sr := try SharedRegion.CreateFile(sys.io, path, 4096)
         Assert(sr.Size() == 4096)

@@ -448,9 +448,9 @@ func TestGen_Profile(t *testing.T) {
 		p    types.Profile
 		want string
 	}{{types.Dev, "Dev"}, {types.Release, "Release"}, {types.TestProfile, "Test"}, {types.Checked, "Checked"}} {
-		src := "import std.build\nimport h\n\nconst K: int = 1 / h.Zero(build.Profile == build.ProfileKind." + c.want + ")\n"
+		src := "import std.build\nimport h\n\nconst K: int = 1 / h.ZeroIf(build.Profile == build.ProfileKind." + c.want + ")\n"
 		res, _, _ := gen10Check(t, map[string]string{"a/a.mk": src,
-			"h/h.mk": "export Zero(b: bool): int {\n    if b {\n        return 0\n    }\n    return 1\n}\n"}, c.p)
+			"h/h.mk": "export ZeroIf(b: bool): int {\n    if b {\n        return 0\n    }\n    return 1\n}\n"}, c.p)
 		if got := codes(res); !slices.Equal(got, []string{"E0901"}) {
 			t.Errorf("%v: codes %q, want E0901 (Profile is %s):\n%s", c.p, got, c.want, res.Report.Text(res.Sources))
 		}

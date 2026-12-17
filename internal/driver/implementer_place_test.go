@@ -161,7 +161,7 @@ Counts.Pick(&self): int {
     return self.slot
 }
 
-Zero(xs: mut []int) {
+ClearSlice(xs: mut []int) {
     for i in 0..xs.Len() {
         xs[i] = 0
     }
@@ -177,8 +177,8 @@ Sum(xs: []int): int {
 
 Counts.Run(mut self): int {
     a := Sum(self.slots[self.Pick()..self.Pick() + 1])
-    Zero(mut self.fixed[self.Pick()..])
-    Zero(mut self.slots[self.Pick()..])
+    ClearSlice(mut self.fixed[self.Pick()..])
+    ClearSlice(mut self.slots[self.Pick()..])
     return a
 }
 
@@ -206,7 +206,7 @@ func TestImplementerPlaceOrder(t *testing.T) {
     return *n - 1
 }
 
-Zero(xs: mut []int) {
+ClearSlice(xs: mut []int) {
     for i in 0..xs.Len() {
         xs[i] = 0
     }
@@ -222,8 +222,8 @@ Grid.Pick(&self): int {
 }
 
 Grid.ZeroTail(mut self) {
-    Zero(mut self.rows[self.Pick()][self.Pick()..])
-    Zero(mut self.arr[self.Pick()][self.Pick()..])
+    ClearSlice(mut self.rows[self.Pick()][self.Pick()..])
+    ClearSlice(mut self.arr[self.Pick()][self.Pick()..])
 }
 
 Row(a: &Arena): OutOfMemory!List[int] {
@@ -292,7 +292,7 @@ impl Slice[int] for Buf {
     }
 }
 
-Zero(xs: mut []int) {
+ClearSlice(xs: mut []int) {
     for i in 0..xs.Len() {
         xs[i] = 0
     }
@@ -307,7 +307,7 @@ Sum(xs: []int): int {
 }
 
 Buf.Clear(mut self) {
-    Zero(mut self[self.n..])
+    ClearSlice(mut self[self.n..])
 }
 
 Fresh(n: int): Buf {
@@ -316,13 +316,13 @@ Fresh(n: int): Buf {
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var a := Fresh(2)
-    Zero(mut a[0..a.n])
+    ClearSlice(mut a[0..a.n])
     var b := Fresh(1)
     b.Clear()
     var c := Fresh(2)
-    Zero(mut c[c.n..c.n + 1])
+    ClearSlice(mut c[c.n..c.n + 1])
     var d := Fresh(1)
-    Zero(mut d[d.n..d.n + 2])
+    ClearSlice(mut d[d.n..d.n + 2])
     e := Fresh(0)
     s := Sum(e[e.n..])
     try sys.Print("{a0} {a1} {a2} {a3} | {b0} {b1} {b2} {b3} | {c0} {c1} {c2} {c3} | {d0} {d1} {d2} {d3} | {s}\n", (a0: a.xs[0], a1: a.xs[1], a2: a.xs[2], a3: a.xs[3], b0: b.xs[0], b1: b.xs[1], b2: b.xs[2], b3: b.xs[3], c0: c.xs[0], c1: c.xs[1], c2: c.xs[2], c3: c.xs[3], d0: d.xs[0], d1: d.xs[1], d2: d.xs[2], d3: d.xs[3], s: s))

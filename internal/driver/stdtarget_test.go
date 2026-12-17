@@ -33,7 +33,14 @@ func TestStdTargetMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := strings.ReplaceAll(string(b), "\r\n", "\n")
-	macos := `        pkg.Select(os: "macos", modules: [pkg.Module(name: "sys", dir: "sys/macos"), pkg.Module(name: "linux", dir: "linux/other"), pkg.Module(name: "sys.lc", dir: "lc/macos")]),` + "\n"
+	macos := "        pkg.Select(\n" +
+		"            os: \"macos\",\n" +
+		"            modules: [\n" +
+		"                pkg.Module(name: \"sys\", dir: \"sys/macos\"),\n" +
+		"                pkg.Module(name: \"linux\", dir: \"linux/other\"),\n" +
+		"                pkg.Module(name: \"sys.lc\", dir: \"lc/macos\"),\n" +
+		"            ],\n" +
+		"        ),\n"
 	if !strings.Contains(m, macos) {
 		t.Fatalf("std/pkg.mk has no line %q", macos)
 	}

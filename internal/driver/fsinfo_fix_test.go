@@ -182,11 +182,11 @@ Describe(i: &fs.Info): int {
 Clear(i: mut fs.Info) {
     i.is_dir = false
     (i.modified_unix_nanos) += 1
-    Zero(mut i.modified_unix_nanos)
+    Reset(mut i.modified_unix_nanos)
     Look(&i.is_dir)
 }
 
-Zero(x: mut i64) {
+Reset(x: mut i64) {
     *x = 0
 }
 
@@ -199,7 +199,7 @@ Look(b: &bool) {
 	}
 	main := readFile(t, filepath.Join(dir, "src", "main.mk"))
 	for _, want := range []string{"    if i.kind == fs.Kind.Dir {\n", "    i.is_dir = false\n", "    (i.modified_unix_nanos) += 1\n",
-		"    Zero(mut i.modified_unix_nanos)\n", "    Look(&i.is_dir)\n"} {
+		"    Reset(mut i.modified_unix_nanos)\n", "    Look(&i.is_dir)\n"} {
 		if !strings.Contains(main, want) {
 			t.Errorf("main.mk lacks %q:\n%s", want, main)
 		}
