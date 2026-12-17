@@ -8,9 +8,7 @@ import std.net
 // TkAbandon accepts one connection, wraps it in a Taken with rest bytes,
 // checks rest, and abandons it: the dialling side then reads 0 bytes.
 TkAbandon(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7480") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7480") else return false
     c := net.Dial(io, "127.0.0.1:7480") else {
         l.Close()
         return false

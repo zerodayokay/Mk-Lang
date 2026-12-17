@@ -72,19 +72,23 @@ export ParsePattern(a: &Arena, units: []u16, flags: Flags): Error!Ast from a {
 ParseWith(a: &Arena, units: []u16, flags: Flags, named_k: bool, saw_k: mut bool): Error!Ast from a {
     var ast := NewAst(a, flags)
     var p := Parser(
-        units: units,
-        flags: flags,
-        pos: 0,
-        depth: 0,
+        units,
+        flags,
         next_alt_id: 1,
         branch_stack: List[BranchMark].New(a),
         named_defs: List[NamedDef].New(a),
         def_paths: List[BranchMark].New(a),
         pending_refs: List[PendingBackref].New(a),
-        named_k: named_k,
-        saw_k: false,
+        named_k,
+        ..zero
     )
-    root := try p.ParseDisjunction(mut ast, false, flags.ignore_case, flags.multiline, flags.dot_all)
+    root := try p.ParseDisjunction(
+        mut ast,
+        false,
+        flags.ignore_case,
+        flags.multiline,
+        flags.dot_all,
+    )
     if p.pos < p.units.Len() {
         fail InvalidPattern(reason: "unexpected ')' in pattern", at: p.pos)
     }
@@ -107,7 +111,7 @@ Parser.ParseDisjunction(
     alt_id := self.next_alt_id
     self.next_alt_id += 1
     var branch_idx := 0
-    try self.branch_stack.Push(BranchMark(alt_id: alt_id, branch_idx: 0))
+    try self.branch_stack.Push(BranchMark(alt_id, branch_idx: 0))
 
     var branches := List[int].New(a)
     for {
@@ -117,7 +121,7 @@ Parser.ParseDisjunction(
             self.pos += 1
             branch_idx += 1
             top := self.branch_stack.Len() - 1
-            self.branch_stack[top] = BranchMark(alt_id: alt_id, branch_idx: branch_idx)
+            self.branch_stack[top] = BranchMark(alt_id, branch_idx)
             continue
         }
         break
@@ -168,7 +172,10 @@ Parser.ParseAlternative(
                 fail InvalidPattern(reason: "nothing to repeat", at: self.pos)
             }
             if self.flags.IsUnicode() {
-                fail InvalidPattern(reason: "lonely quantifier bracket '{' in u/v mode", at: self.pos)
+                fail InvalidPattern(
+                    reason: "lonely quantifier bracket '{' in u/v mode",
+                    at: self.pos,
+                )
             }
         }
         if self.flags.IsUnicode() && (u == u16(b'}') || u == u16(b']')) {
@@ -243,7 +250,10 @@ Parser.ParseTerm(mut self, ast: mut Ast, cur_i: bool, cur_m: bool, cur_s: bool):
     }
     if nd.kind == NodeKind.Look {
         if self.flags.IsUnicode() || nd.flag2 {
-            fail InvalidPattern(reason: "cannot quantify lookaround in u/v mode or lookbehind", at: qpos)
+            fail InvalidPattern(
+                reason: "cannot quantify lookaround in u/v mode or lookbehind",
+                at: qpos,
+            )
         }
     }
     var greedy := true
@@ -361,7 +371,14 @@ Parser.ParseGroup(mut self, ast: mut Ast, cur_i: bool, cur_m: bool, cur_s: bool)
     return res
 }
 
-Parser.ParseGroupBody(mut self, ast: mut Ast, gpos: int, cur_i: bool, cur_m: bool, cur_s: bool): Error!int {
+Parser.ParseGroupBody(
+    mut self,
+    ast: mut Ast,
+    gpos: int,
+    cur_i: bool,
+    cur_m: bool,
+    cur_s: bool,
+): Error!int {
     self.pos += 1 // skip '('
     if self.pos >= self.units.Len() {
         fail InvalidPattern(reason: "unterminated group", at: gpos)
@@ -438,7 +455,14 @@ Parser.ParseLook(
     return try ast.AddNode(lk)
 }
 
-Parser.ParseModifierGroup(mut self, ast: mut Ast, gpos: int, cur_i: bool, cur_m: bool, cur_s: bool): Error!int {
+Parser.ParseModifierGroup(
+    mut self,
+    ast: mut Ast,
+    gpos: int,
+    cur_i: bool,
+    cur_m: bool,
+    cur_s: bool,
+): Error!int {
     var ni := cur_i
     var nm := cur_m
     var ns := cur_s
@@ -567,14 +591,17 @@ Parser.AllocNamedCap(mut self, ast: mut Ast, name: str into self, gpos: int): Er
         prev := self.named_defs[i]
         if prev.name == name {
             if !self.HasDistinctAlt(prev.path_off, prev.path_len, self.branch_stack.Items()) {
-                fail InvalidPattern(reason: "duplicate capture group name in same alternative", at: gpos)
+                fail InvalidPattern(
+                    reason: "duplicate capture group name in same alternative",
+                    at: gpos,
+                )
             }
         }
     }
     try self.def_paths.Extend(self.branch_stack.Items())
     ast.cap_count += 1
     slot := ast.cap_count
-    try self.named_defs.Push(NamedDef(name: name, slot: slot, path_off: cur_off, path_len: cur_len))
+    try self.named_defs.Push(NamedDef(name, slot, path_off: cur_off, path_len: cur_len))
     return slot
 }
 
@@ -648,8 +675,8 @@ Parser.ParseAtomEscape(mut self, ast: mut Ast, cur_i: bool): Error!int {
                 raw_digits: 0,
                 digit_len: 0,
                 is_named: true,
-                name: name,
-                cur_i: cur_i,
+                name,
+                cur_i,
             ))
             return idx
         }
@@ -679,14 +706,17 @@ Parser.ParseAtomEscape(mut self, ast: mut Ast, cur_i: bool): Error!int {
             digit_len: dlen,
             is_named: false,
             name: "",
-            cur_i: cur_i,
+            cur_i,
         ))
         return idx
     }
     if e == u16(b'0') {
         if self.pos < self.units.Len() && self.units[self.pos] >= u16(b'0') && self.units[self.pos] <= u16(b'9') {
             if u_mode {
-                fail InvalidPattern(reason: "invalid decimal escape after \\0 in u/v mode", at: esc_pos)
+                fail InvalidPattern(
+                    reason: "invalid decimal escape after \\0 in u/v mode",
+                    at: esc_pos,
+                )
             }
             var val: u32 = 0
             for _ in 0..2 {
@@ -797,7 +827,10 @@ ResolveBackrefs(ast: mut Ast, units: []u16, refs: []PendingBackref, flags: Flags
                 }
             }
             if gidx < 0 {
-                fail InvalidPattern(reason: "backreference to unknown capture group name", at: pr.at)
+                fail InvalidPattern(
+                    reason: "backreference to unknown capture group name",
+                    at: pr.at,
+                )
             }
             ng := ast.named_groups[gidx]
             var bn := MakeNode(NodeKind.Backref)

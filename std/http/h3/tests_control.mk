@@ -62,7 +62,10 @@ test "RFC 9114 6.2.1: our control stream is opened once and starts with SETTINGS
     fh := ParseFrameHeader(raw[stype.n..n]).Must()
     Assert(fh.kind == FrameSettings)
     var st := InitialSettings
-    try st.Apply(sys.heap.Alloc(), raw[stype.n + fh.header_len..stype.n + fh.header_len + Cast[int](fh.length)])
+    try st.Apply(
+        sys.heap.Alloc(),
+        raw[stype.n + fh.header_len..stype.n + fh.header_len + Cast[int](fh.length)],
+    )
     Assert(st.max_field_section_size.IsSome() && st.max_field_section_size.Must() == 2048)
 }
 
@@ -174,7 +177,7 @@ test "RFC 9114 5.2: a GOAWAY with a larger id than the previous one is a connect
     var send_err: u64 = 0
     ss.Ref().SendGoaway(sys.io, 8) else e {
         match e {
-            Violation(code, stream: _) { send_err = code }
+            Violation(code, ..) { send_err = code }
             _ { Assert(false) }
         }
     }
@@ -368,7 +371,7 @@ test "RFC 9114 7.2.4: a duplicate setting identifier is a connection H3_SETTINGS
         var code: u64 = 0
         st.Apply(sys.heap.Alloc(), p) else e {
             match e {
-                Violation(code: c, stream: _) { code = c }
+                Violation(code: c, ..) { code = c }
                 _ { Assert(false) }
             }
         }

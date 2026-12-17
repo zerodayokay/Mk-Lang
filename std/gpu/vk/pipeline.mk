@@ -10,13 +10,12 @@
 // driver compiler inside runtime.Blocking.
 
 import c.vulkan
-import std.mem
 import std.raw
 import std.runtime
 
 AllocShaderSlot(st: mut VkDeviceState, a: &Alloc, rec: VkShaderRec): OutOfMemory!u64 {
     if st.shaders.Len() == 0 {
-        try st.shaders.Push(a, mem.Zeroed[VkShaderRec]())
+        try st.shaders.Push(a, Zero[VkShaderRec]())
     }
     for i in 1..st.shaders.Len() {
         if !st.shaders[i].alive {
@@ -31,7 +30,7 @@ AllocShaderSlot(st: mut VkDeviceState, a: &Alloc, rec: VkShaderRec): OutOfMemory
 
 AllocPipeSlot(st: mut VkDeviceState, a: &Alloc, rec: VkPipeRec): OutOfMemory!u64 {
     if st.pipelines.Len() == 0 {
-        try st.pipelines.Push(a, mem.Zeroed[VkPipeRec]())
+        try st.pipelines.Push(a, Zero[VkPipeRec]())
     }
     for i in 1..st.pipelines.Len() {
         if !st.pipelines[i].alive {
@@ -51,23 +50,32 @@ export Device.CreateShader(mut self, spirv: []u8, label: str): Error!u64 {
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
     unsafe "st.device and spirv bytes are valid" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var ci := mem.Zeroed[vulkan.VkShaderModuleCreateInfo]()
+        var ci := Zero[vulkan.VkShaderModuleCreateInfo]()
         ci.s_type = vulkan.VkStructureTypeShaderModuleCreateInfo
         ci.code_size = Trunc[uint](spirv.Len())
         ci.p_code = raw.PtrCast[u8, u32](raw.Data(spirv))
         var sm: vulkan.VkShaderModule = raw.Null[vulkan.VkShaderModuleT]()
-        r := st.dev_d.vk_create_shader_module.Must()(dev, raw.Of(&ci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut sm))
+        r := st.dev_d.vk_create_shader_module.Must()(
+            dev,
+            raw.Of(&ci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut sm),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) { st.lost = true }
             fail MapVkError(r, CallCreatePipeline)
         }
         st.live_native += 1
         id := AllocShaderSlot(st, a, VkShaderRec(alive: true, vk_module: HandleAddr(sm))) else e {
-            st.dev_d.vk_destroy_shader_module.Must()(dev, sm, raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_shader_module.Must()(
+                dev,
+                sm,
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             if st.live_native > 0 { st.live_native -= 1 }
             fail e
         }
-        SetVkObjectName(&*st, vulkan.VkObjectTypeShaderModule, HandleAddr(sm), label)
+        SetVkObjectName(&st, vulkan.VkObjectTypeShaderModule, HandleAddr(sm), label)
         return id
     }
 }
@@ -80,7 +88,11 @@ DestroyShaderRec(st: mut VkDeviceState, id: u64) {
     rec := st.shaders[idx]
     st.shaders[idx].alive = false
     unsafe "st.device and rec.vk_module are live" {
-        st.dev_d.vk_destroy_shader_module.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkShaderModuleT](rec.vk_module), raw.Null[vulkan.VkAllocationCallbacks]())
+        st.dev_d.vk_destroy_shader_module.Must()(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkShaderModuleT](rec.vk_module),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+        )
         if st.live_native > 0 {
             st.live_native -= 1
         }
@@ -206,7 +218,7 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
         dev := HandleFrom[vulkan.VkDeviceT](j.vk_dev)
         create_fn := raw.FnFromAddr[vulkan.PfnVkCreateGraphicsPipelines](j.create_fn_addr).Must()
 
-        var stages: [2]vulkan.VkPipelineShaderStageCreateInfo = [mem.Zeroed[vulkan.VkPipelineShaderStageCreateInfo](); 2]
+        var stages: [2]vulkan.VkPipelineShaderStageCreateInfo = [Zero[vulkan.VkPipelineShaderStageCreateInfo](); 2]
         var scnt: u32 = 1
         stages[0].s_type = vulkan.VkStructureTypePipelineShaderStageCreateInfo
         stages[0].stage = vulkan.VkShaderStageVertexBit
@@ -220,7 +232,7 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
             scnt = 2
         }
 
-        var vbs: [16]vulkan.VkVertexInputBindingDescription = [mem.Zeroed[vulkan.VkVertexInputBindingDescription](); 16]
+        var vbs: [16]vulkan.VkVertexInputBindingDescription = [Zero[vulkan.VkVertexInputBindingDescription](); 16]
         for vi in 0..j.vb_cnt {
             vbs[vi] = vulkan.VkVertexInputBindingDescription(
                 binding: Cast[u32](vi),
@@ -228,7 +240,7 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
                 input_rate: if j.vb_inst[vi] { vulkan.VkVertexInputRateInstance } else { vulkan.VkVertexInputRateVertex },
             )
         }
-        var vas: [16]vulkan.VkVertexInputAttributeDescription = [mem.Zeroed[vulkan.VkVertexInputAttributeDescription](); 16]
+        var vas: [16]vulkan.VkVertexInputAttributeDescription = [Zero[vulkan.VkVertexInputAttributeDescription](); 16]
         for ai in 0..j.va_cnt {
             vas[ai] = vulkan.VkVertexInputAttributeDescription(
                 location: j.va_locs[ai],
@@ -237,24 +249,24 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
                 offset: j.va_offs[ai],
             )
         }
-        var vis := mem.Zeroed[vulkan.VkPipelineVertexInputStateCreateInfo]()
+        var vis := Zero[vulkan.VkPipelineVertexInputStateCreateInfo]()
         vis.s_type = vulkan.VkStructureTypePipelineVertexInputStateCreateInfo
         vis.vertex_binding_description_count = Cast[u32](j.vb_cnt)
         vis.p_vertex_binding_descriptions = if j.vb_cnt > 0 { raw.Data(&vbs) } else { raw.Null[vulkan.VkVertexInputBindingDescription]() }
         vis.vertex_attribute_description_count = Cast[u32](j.va_cnt)
         vis.p_vertex_attribute_descriptions = if j.va_cnt > 0 { raw.Data(&vas) } else { raw.Null[vulkan.VkVertexInputAttributeDescription]() }
 
-        var ias := mem.Zeroed[vulkan.VkPipelineInputAssemblyStateCreateInfo]()
+        var ias := Zero[vulkan.VkPipelineInputAssemblyStateCreateInfo]()
         ias.s_type = vulkan.VkStructureTypePipelineInputAssemblyStateCreateInfo
         ias.topology = MapVkTopology(j.topology)
         ias.primitive_restart_enable = if j.has_strip_idx { vulkan.VkTrue } else { vulkan.VkFalse }
 
-        var vps := mem.Zeroed[vulkan.VkPipelineViewportStateCreateInfo]()
+        var vps := Zero[vulkan.VkPipelineViewportStateCreateInfo]()
         vps.s_type = vulkan.VkStructureTypePipelineViewportStateCreateInfo
         vps.viewport_count = 1
         vps.scissor_count = 1
 
-        var ras := mem.Zeroed[vulkan.VkPipelineRasterizationStateCreateInfo]()
+        var ras := Zero[vulkan.VkPipelineRasterizationStateCreateInfo]()
         ras.s_type = vulkan.VkStructureTypePipelineRasterizationStateCreateInfo
         ras.polygon_mode = vulkan.VkPolygonModeFill
         ras.cull_mode = MapVkCull(j.cull)
@@ -265,12 +277,12 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
         ras.depth_bias_slope_factor = j.bias_slope
         ras.line_width = 1.0
 
-        var mss := mem.Zeroed[vulkan.VkPipelineMultisampleStateCreateInfo]()
+        var mss := Zero[vulkan.VkPipelineMultisampleStateCreateInfo]()
         mss.s_type = vulkan.VkStructureTypePipelineMultisampleStateCreateInfo
         mss.rasterization_samples = if j.samples == 4 { vulkan.VkSampleCount4Bit } else { vulkan.VkSampleCount1Bit }
         mss.alpha_to_coverage_enable = if j.alpha_to_coverage { vulkan.VkTrue } else { vulkan.VkFalse }
 
-        var dss := mem.Zeroed[vulkan.VkPipelineDepthStencilStateCreateInfo]()
+        var dss := Zero[vulkan.VkPipelineDepthStencilStateCreateInfo]()
         dss.s_type = vulkan.VkStructureTypePipelineDepthStencilStateCreateInfo
         if j.has_depth {
             dss.depth_test_enable = vulkan.VkTrue
@@ -299,7 +311,7 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
             }
         }
 
-        var cbas: [8]vulkan.VkPipelineColorBlendAttachmentState = [mem.Zeroed[vulkan.VkPipelineColorBlendAttachmentState](); 8]
+        var cbas: [8]vulkan.VkPipelineColorBlendAttachmentState = [Zero[vulkan.VkPipelineColorBlendAttachmentState](); 8]
         for ti in 0..j.tgt_cnt {
             cbas[ti] = vulkan.VkPipelineColorBlendAttachmentState(
                 blend_enable: if j.tgt_blend[ti] { vulkan.VkTrue } else { vulkan.VkFalse },
@@ -312,7 +324,7 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
                 color_write_mask: Cast[u32](j.tgt_mask[ti]),
             )
         }
-        var cbs := mem.Zeroed[vulkan.VkPipelineColorBlendStateCreateInfo]()
+        var cbs := Zero[vulkan.VkPipelineColorBlendStateCreateInfo]()
         cbs.s_type = vulkan.VkStructureTypePipelineColorBlendStateCreateInfo
         cbs.attachment_count = Cast[u32](j.tgt_cnt)
         cbs.p_attachments = if j.tgt_cnt > 0 { raw.Data(&cbas) } else { raw.Null[vulkan.VkPipelineColorBlendAttachmentState]() }
@@ -323,12 +335,12 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
             vulkan.VkDynamicStateBlendConstants,
             vulkan.VkDynamicStateStencilReference,
         ]
-        var dyns := mem.Zeroed[vulkan.VkPipelineDynamicStateCreateInfo]()
+        var dyns := Zero[vulkan.VkPipelineDynamicStateCreateInfo]()
         dyns.s_type = vulkan.VkStructureTypePipelineDynamicStateCreateInfo
         dyns.dynamic_state_count = 4
         dyns.p_dynamic_states = raw.Data(&dyn_states)
 
-        var ren := mem.Zeroed[vulkan.VkPipelineRenderingCreateInfo]()
+        var ren := Zero[vulkan.VkPipelineRenderingCreateInfo]()
         ren.s_type = vulkan.VkStructureTypePipelineRenderingCreateInfo
         ren.color_attachment_count = Cast[u32](j.tgt_cnt)
         ren.p_color_attachment_formats = if j.tgt_cnt > 0 { raw.Data(&j.tgt_fmts) } else { raw.Null[i32]() }
@@ -339,7 +351,7 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
             }
         }
 
-        var gpci := mem.Zeroed[vulkan.VkGraphicsPipelineCreateInfo]()
+        var gpci := Zero[vulkan.VkGraphicsPipelineCreateInfo]()
         gpci.s_type = vulkan.VkStructureTypeGraphicsPipelineCreateInfo
         gpci.p_next = raw.PtrCast[vulkan.VkPipelineRenderingCreateInfo, void](raw.Of(&ren))
         gpci.stage_count = scnt
@@ -355,7 +367,14 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
         gpci.layout = HandleFrom[vulkan.VkPipelineLayoutT](j.pl)
 
         var pipe: vulkan.VkPipeline = raw.Null[vulkan.VkPipelineT]()
-        r := create_fn(dev, raw.Null[vulkan.VkPipelineCacheT](), 1, raw.Of(&gpci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut pipe))
+        r := create_fn(
+            dev,
+            raw.Null[vulkan.VkPipelineCacheT](),
+            1,
+            raw.Of(&gpci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut pipe),
+        )
         j.out_res = r
         j.out_pipe = HandleAddr(pipe)
         return j
@@ -363,7 +382,14 @@ RunCompileGfxJob(j0: CompileGfxJob): CompileGfxJob {
 }
 
 /// Compiles a Vulkan graphics pipeline via runtime.Blocking.
-export Device.CreateRenderPipeline(mut self, io: Io, d: RenderPipelineDesc, vs_entry: str, fs_entry: str, label: str): Error!u64 {
+export Device.CreateRenderPipeline(
+    mut self,
+    io: Io,
+    d: RenderPipelineDesc,
+    vs_entry: str,
+    fs_entry: str,
+    label: str,
+): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
@@ -375,11 +401,11 @@ export Device.CreateRenderPipeline(mut self, io: Io, d: RenderPipelineDesc, vs_e
     var job := CompileGfxJob(
         vk_dev: st.device,
         create_fn_addr: 0,
-        pl: pl,
-        vs_mod: vs_mod,
-        fs_mod: fs_mod,
-        vs_entry: vs_entry,
-        fs_entry: fs_entry,
+        pl,
+        vs_mod,
+        fs_mod,
+        vs_entry,
+        fs_entry,
         d24s8_fmt: st.d24s8_vk_format,
         vb_cnt: d.vertex_layouts.Len(),
         vb_strides: [0; 16],
@@ -422,7 +448,17 @@ export Device.CreateRenderPipeline(mut self, io: Io, d: RenderPipelineDesc, vs_e
     )
     unsafe "extracts device fn address for Blocking" {
         var cfn := st.dev_d.vk_create_graphics_pipelines.Must()
-        job.create_fn_addr = raw.Read(raw.PtrCast[fn(*vulkan.VkDeviceT, *vulkan.VkPipelineCacheT, u32, *vulkan.VkGraphicsPipelineCreateInfo, *vulkan.VkAllocationCallbacks, *vulkan.VkPipeline): vulkan.VkResult, uint](raw.Of(&cfn)))
+        job.create_fn_addr = raw.Read(raw.PtrCast[
+            fn(
+                *vulkan.VkDeviceT,
+                *vulkan.VkPipelineCacheT,
+                u32,
+                *vulkan.VkGraphicsPipelineCreateInfo,
+                *vulkan.VkAllocationCallbacks,
+                *vulkan.VkPipeline,
+            ): vulkan.VkResult,
+            uint,
+        ](raw.Of(&cfn)))
     }
     for vi in 0..d.vertex_layouts.Len() {
         vl := &d.vertex_layouts[vi]
@@ -457,14 +493,22 @@ export Device.CreateRenderPipeline(mut self, io: Io, d: RenderPipelineDesc, vs_e
         fail MapVkError(job.out_res, CallCreatePipeline)
     }
     st.live_native += 1
-    id := AllocPipeSlot(st, a, VkPipeRec(alive: true, is_compute: false, vk_pipe: job.out_pipe, layout_id: d.layout_id)) else e {
+    id := AllocPipeSlot(
+        st,
+        a,
+        VkPipeRec(alive: true, is_compute: false, vk_pipe: job.out_pipe, layout_id: d.layout_id),
+    ) else e {
         unsafe "cleanup on OOM" {
-            st.dev_d.vk_destroy_pipeline.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkPipelineT](job.out_pipe), raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_pipeline.Must()(
+                HandleFrom[vulkan.VkDeviceT](st.device),
+                HandleFrom[vulkan.VkPipelineT](job.out_pipe),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
         }
         if st.live_native > 0 { st.live_native -= 1 }
         fail e
     }
-    SetVkObjectName(&*st, vulkan.VkObjectTypePipeline, job.out_pipe, label)
+    SetVkObjectName(&st, vulkan.VkObjectTypePipeline, job.out_pipe, label)
     return id
 }
 
@@ -483,19 +527,26 @@ RunCompileCompJob(j0: CompileCompJob): CompileCompJob {
     unsafe "j carries plain handles valid while Blocking waits" {
         dev := HandleFrom[vulkan.VkDeviceT](j.vk_dev)
         create_fn := raw.FnFromAddr[vulkan.PfnVkCreateComputePipelines](j.create_fn_addr).Must()
-        var stage := mem.Zeroed[vulkan.VkPipelineShaderStageCreateInfo]()
+        var stage := Zero[vulkan.VkPipelineShaderStageCreateInfo]()
         stage.s_type = vulkan.VkStructureTypePipelineShaderStageCreateInfo
         stage.stage = vulkan.VkShaderStageComputeBit
         stage.module = HandleFrom[vulkan.VkShaderModuleT](j.cs_mod)
         stage.p_name = raw.StrData(j.cs_entry)
 
-        var cpci := mem.Zeroed[vulkan.VkComputePipelineCreateInfo]()
+        var cpci := Zero[vulkan.VkComputePipelineCreateInfo]()
         cpci.s_type = vulkan.VkStructureTypeComputePipelineCreateInfo
         cpci.stage = stage
         cpci.layout = HandleFrom[vulkan.VkPipelineLayoutT](j.pl)
 
         var pipe: vulkan.VkPipeline = raw.Null[vulkan.VkPipelineT]()
-        r := create_fn(dev, raw.Null[vulkan.VkPipelineCacheT](), 1, raw.Of(&cpci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut pipe))
+        r := create_fn(
+            dev,
+            raw.Null[vulkan.VkPipelineCacheT](),
+            1,
+            raw.Of(&cpci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut pipe),
+        )
         j.out_res = r
         j.out_pipe = HandleAddr(pipe)
         return j
@@ -503,17 +554,42 @@ RunCompileCompJob(j0: CompileCompJob): CompileCompJob {
 }
 
 /// Compiles a Vulkan compute pipeline via runtime.Blocking.
-export Device.CreateComputePipeline(mut self, io: Io, layout_id: u64, cs_id: u64, cs_entry: str, label: str): Error!u64 {
+export Device.CreateComputePipeline(
+    mut self,
+    io: Io,
+    layout_id: u64,
+    cs_id: u64,
+    cs_entry: str,
+    label: str,
+): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
     pl := st.pipe_layouts[Cast[int](layout_id)].vk_layout
     cs_mod := st.shaders[Cast[int](cs_id)].vk_module
 
-    var job := CompileCompJob(vk_dev: st.device, create_fn_addr: 0, pl: pl, cs_mod: cs_mod, cs_entry: cs_entry, out_pipe: 0, out_res: 0)
+    var job := CompileCompJob(
+        vk_dev: st.device,
+        create_fn_addr: 0,
+        pl,
+        cs_mod,
+        cs_entry,
+        out_pipe: 0,
+        out_res: 0,
+    )
     unsafe "extracts device fn address for Blocking" {
         var cfn := st.dev_d.vk_create_compute_pipelines.Must()
-        job.create_fn_addr = raw.Read(raw.PtrCast[fn(*vulkan.VkDeviceT, *vulkan.VkPipelineCacheT, u32, *vulkan.VkComputePipelineCreateInfo, *vulkan.VkAllocationCallbacks, *vulkan.VkPipeline): vulkan.VkResult, uint](raw.Of(&cfn)))
+        job.create_fn_addr = raw.Read(raw.PtrCast[
+            fn(
+                *vulkan.VkDeviceT,
+                *vulkan.VkPipelineCacheT,
+                u32,
+                *vulkan.VkComputePipelineCreateInfo,
+                *vulkan.VkAllocationCallbacks,
+                *vulkan.VkPipeline,
+            ): vulkan.VkResult,
+            uint,
+        ](raw.Of(&cfn)))
     }
     job = try runtime.Blocking(io, job, RunCompileCompJob)
     if job.out_res != vulkan.VkSuccess {
@@ -521,14 +597,22 @@ export Device.CreateComputePipeline(mut self, io: Io, layout_id: u64, cs_id: u64
         fail MapVkError(job.out_res, CallCreatePipeline)
     }
     st.live_native += 1
-    id := AllocPipeSlot(st, a, VkPipeRec(alive: true, is_compute: true, vk_pipe: job.out_pipe, layout_id: layout_id)) else e {
+    id := AllocPipeSlot(
+        st,
+        a,
+        VkPipeRec(alive: true, is_compute: true, vk_pipe: job.out_pipe, layout_id),
+    ) else e {
         unsafe "cleanup on OOM" {
-            st.dev_d.vk_destroy_pipeline.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkPipelineT](job.out_pipe), raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_pipeline.Must()(
+                HandleFrom[vulkan.VkDeviceT](st.device),
+                HandleFrom[vulkan.VkPipelineT](job.out_pipe),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
         }
         if st.live_native > 0 { st.live_native -= 1 }
         fail e
     }
-    SetVkObjectName(&*st, vulkan.VkObjectTypePipeline, job.out_pipe, label)
+    SetVkObjectName(&st, vulkan.VkObjectTypePipeline, job.out_pipe, label)
     return id
 }
 
@@ -540,7 +624,11 @@ DestroyPipelineRec(st: mut VkDeviceState, id: u64) {
     rec := st.pipelines[idx]
     st.pipelines[idx].alive = false
     unsafe "st.device and rec.vk_pipe are live" {
-        st.dev_d.vk_destroy_pipeline.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkPipelineT](rec.vk_pipe), raw.Null[vulkan.VkAllocationCallbacks]())
+        st.dev_d.vk_destroy_pipeline.Must()(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkPipelineT](rec.vk_pipe),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+        )
         if st.live_native > 0 {
             st.live_native -= 1
         }

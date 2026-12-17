@@ -42,7 +42,7 @@ RaFile(io: Io, dir: str, name: str, n: int) {
 
 // RaExists: p is there (a link counts, not followed).
 RaExists(io: Io, p: str): bool {
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     return rt.StatEx(io, p.AsBytes(), true, mut w).err == core.SysErr.None
 }
 
@@ -56,7 +56,7 @@ RaRemoveTree(io: Io, d: uint, depth: int): int {
     Assert(depth < 16)
     var removed := 0
     var name: [512]u8 = [0; 512]
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     for {
         r := NativeReadDir(io, d, mut name, mut st)
         Assert(r.err == core.SysErr.None)

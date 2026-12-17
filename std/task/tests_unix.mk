@@ -107,14 +107,18 @@ UxHex(b: mut [96]u8, at: int, w: u64) {
 // UxWatch waits up to 20 s for fin; then it writes the phases (clients'
 // cp, echoes' ep) and the bytes echoed to stderr and panics, so a hang
 // ends with its state instead of the harness's kill.
-UxWatch(io: Io, fin: &raw.Atomic[u32], cp: &raw.Atomic[u64], ep: &raw.Atomic[u64], done: &raw.Atomic[u64]) {
+UxWatch(
+    io: Io,
+    fin: &raw.Atomic[u32],
+    cp: &raw.Atomic[u64],
+    ep: &raw.Atomic[u64],
+    done: &raw.Atomic[u64],
+) {
     for _ in 0..200 {
         if fin.Load() != 0 {
             return
         }
-        io.Sleep(core.DurationOf(100 * DlMs)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(100 * DlMs)) else return
     }
     var b: [96]u8 = [32; 96]
     UxHex(mut b, 0, cp.Load())
@@ -133,7 +137,17 @@ UxFail(bad: &raw.Atomic[u64], stage: u64, r: core.IoResult) {
 // UxClient dials path and makes rounds round trips of a 1 to 200 byte
 // message with a pattern from seed; ok gets 1 when every byte came back,
 // and bad the failure otherwise (UxFail); sent counts the bytes it sends.
-UxClient(io: Io, path: []u8, rounds: int, seed: u64, ok: &raw.Atomic[u32], bad: &raw.Atomic[u64], ph: &raw.Atomic[u64], k: int, sent: &raw.Atomic[u64]) {
+UxClient(
+    io: Io,
+    path: []u8,
+    rounds: int,
+    seed: u64,
+    ok: &raw.Atomic[u32],
+    bad: &raw.Atomic[u64],
+    ph: &raw.Atomic[u64],
+    k: int,
+    sent: &raw.Atomic[u64],
+) {
     UxPhase(ph, k, 1)
     d := rt.UnixDial(io, path)
     if d.err != core.SysErr.None {
@@ -216,7 +230,17 @@ test "RT8-Unix-Echo 8 Unix-domain connections at once, 300 round trips each, thr
             }
             scope c := io.Scope() {
                 for k in 0..8 {
-                    c.go UxClient(io, name.AsBytes(), 300, Trunc[u64](k) + 5, &ok, &bad, &cp, k, &sent)
+                    c.go UxClient(
+                        io,
+                        name.AsBytes(),
+                        300,
+                        Trunc[u64](k) + 5,
+                        &ok,
+                        &bad,
+                        &cp,
+                        k,
+                        &sent,
+                    )
                 }
             }
             if ok.Load() != 8 {
@@ -277,7 +301,7 @@ test "RT8-Unix-Refused bad paths, a cancelled scope, a path in use, nothing list
     Assert(a.err == core.SysErr.None)
     ah := Trunc[uint](a.value)
     var out: [16]u8 = [0; 16]
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     Assert(rt.SockAddress(io, ch, true, mut out, mut w).err == core.SysErr.Unsupported)
     Assert(rt.SockAddress(io, lh, false, mut out, mut w).err == core.SysErr.Unsupported)
     Assert(rt.SockOption(io, ch, core.IoSockNoDelay, 1, 0).err == core.SysErr.Unsupported)

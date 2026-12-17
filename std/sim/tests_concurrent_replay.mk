@@ -34,8 +34,7 @@ struct OrderLog {
 }
 
 OrderLog.New(): OrderLog {
-    return OrderLog(pos: atomic.Atomic[u32].New(0), first: atomic.Atomic[u32].New(0),
-        second: atomic.Atomic[u32].New(0))
+    return Zero[OrderLog]()
 }
 
 OrderLog.Push(&self, tag: u32) {
@@ -49,17 +48,13 @@ OrderLog.Push(&self, tag: u32) {
 
 // SlowTask sleeps 50 ms then records tag into log.
 SlowTask(io: Io, log: &OrderLog, tag: u32) {
-    io.Sleep(time.Millis(50)) else {
-        return
-    }
+    io.Sleep(time.Millis(50)) else return
     log.Push(tag)
 }
 
 // FastTask sleeps 5 ms then records tag into log.
 FastTask(io: Io, log: &OrderLog, tag: u32) {
-    io.Sleep(time.Millis(5)) else {
-        return
-    }
+    io.Sleep(time.Millis(5)) else return
     log.Push(tag)
 }
 
@@ -154,9 +149,7 @@ test "SIM-Tape-Concurrent-LiveOverlap overlapping slow-A and fast-B recorded on 
 ReadExact(s: &net.Stream, io: Io, out: mut []u8, want: int): int {
     var got := 0
     for got < want {
-        k := s.Read(io, mut out[got..want]) else {
-            return got
-        }
+        k := s.Read(io, mut out[got..want]) else return got
         if k == 0 {
             return got
         }
@@ -167,39 +160,27 @@ ReadExact(s: &net.Stream, io: Io, out: mut []u8, want: int): int {
 
 // MixedServer accepts one TCP connection, echoes 8 bytes, and logs step.
 MixedServer(l: &net.Listener, io: Io, m: &Mutex[HeapList[u8]], h: &Heap) {
-    conn := l.Accept(io) else {
-        return
-    }
+    conn := l.Accept(io) else return
     defer conn.Close()
     var buf: [8]u8 = [0; 8]
     n := ReadExact(&conn, io, mut buf, 8)
     if n != 8 {
         return
     }
-    conn.WriteAll(io, buf[0..n]) else {
-        return
-    }
-    var g := m.Lock(io.NoCancel()) else {
-        return
-    }
+    conn.WriteAll(io, buf[0..n]) else return
+    var g := m.Lock(io.NoCancel()) else return
     g.Mut().Push(h.Alloc(), TagServer) else {}
     g.Unlock()
 }
 
 // MixedClient dials addr, sends 8 bytes, reads all 8 echoed bytes, and logs step.
 MixedClient(io: Io, addr: str, out: &Mutex[HeapList[u8]], h: &Heap) {
-    c := net.Dial(io, addr) else {
-        return
-    }
+    c := net.Dial(io, addr) else return
     defer c.Close()
-    c.WriteAll(io, "ping-tcp".AsBytes()) else {
-        return
-    }
+    c.WriteAll(io, "ping-tcp".AsBytes()) else return
     var buf: [8]u8 = [0; 8]
     n := ReadExact(&c, io, mut buf, 8)
-    var g := out.Lock(io.NoCancel()) else {
-        return
-    }
+    var g := out.Lock(io.NoCancel()) else return
     g.Mut().Push(h.Alloc(), TagClient) else {}
     g.Mut().Extend(h.Alloc(), buf[0..n]) else {}
     g.Unlock()
@@ -207,19 +188,11 @@ MixedClient(io: Io, addr: str, out: &Mutex[HeapList[u8]], h: &Heap) {
 
 // MixedFileTimer sleeps, reads a file, and logs its bytes.
 MixedFileTimer(io: Io, out: &Mutex[HeapList[u8]], h: &Heap) {
-    io.Sleep(time.Millis(2)) else {
-        return
-    }
-    var a := Arena.New(h) else {
-        return
-    }
+    io.Sleep(time.Millis(2)) else return
+    var a := Arena.New(h) else return
     defer a.Free()
-    data := fs.ReadBytes(&a, io, "cfg.txt") else {
-        return
-    }
-    var g := out.Lock(io.NoCancel()) else {
-        return
-    }
+    data := fs.ReadBytes(&a, io, "cfg.txt") else return
+    var g := out.Lock(io.NoCancel()) else return
     g.Mut().Push(h.Alloc(), TagFile) else {}
     g.Mut().Extend(h.Alloc(), data) else {}
     g.Unlock()
@@ -291,9 +264,7 @@ test "SIM-Tape-Concurrent-MixedTcpTimerFile multi-op concurrent TCP, timer and f
 // TaggedWorker tags itself before sleeping and writing its marker.
 TaggedWorker(io: Io, label: str, ms: i64, ord: &OrderLog, tag: u32) {
     TagTask(io, label)
-    io.Sleep(time.Millis(ms)) else {
-        return
-    }
+    io.Sleep(time.Millis(ms)) else return
     ord.Push(tag)
 }
 
@@ -337,16 +308,12 @@ DivergedEarlyExit(io: Io) {
 
 // DivergedWrongOp sleeps for a different duration than recorded.
 DivergedWrongOp(io: Io) {
-    io.Sleep(time.Millis(999)) else {
-        return
-    }
+    io.Sleep(time.Millis(999)) else return
 }
 
 // DivergedDeadlock blocks on ch waiting for another task that is parked at the barrier.
 DivergedDeadlock(io: Io, ch: &Chan[int]) {
-    _ = ch.Recv(io) else {
-        return
-    }
+    _ = ch.Recv(io) else return
 }
 
 test "SIM-Tape-Concurrent-DivergedFailsFast diverged replay programs fail fast with ReplayDiverged instead of deadlocking" (sys: &System) {
@@ -408,9 +375,7 @@ test "SIM-Tape-Concurrent-DivergedFailsFast diverged replay programs fail fast w
         s.go DivergedDeadlock(rp3.Io(), &ch)
         // Wait until rp3 diverges via barrier_timeout, then release channel so scope exits cleanly.
         for !rp3.Diverged() {
-            sys.io.Sleep(time.Millis(10)) else {
-                break
-            }
+            sys.io.Sleep(time.Millis(10)) else break
         }
         ch.Send(sys.io, 1) else {}
     }
@@ -541,18 +506,21 @@ CancelWaiter(io: Io, entered: &atomic.Atomic[u32], ord: &OrderLog) {
 
 // CancelDriver finishes a fast op, cancels the scope, then runs an immediate
 // NoCancel clock read (logged before CancelWaiter resumes on Sim) and a follow-up sleep.
-CancelDriver(io: Io, native_io: Io, entered: &atomic.Atomic[u32], wait_enter: bool, victim: &Scope, ord: &OrderLog) {
+CancelDriver(
+    io: Io,
+    native_io: Io,
+    entered: &atomic.Atomic[u32],
+    wait_enter: bool,
+    victim: &Scope,
+    ord: &OrderLog,
+) {
     if wait_enter {
         for entered.Load(atomic.Acquire) == 0 {
-            native_io.Sleep(time.Millis(1)) else {
-                break
-            }
+            native_io.Sleep(time.Millis(1)) else break
         }
         native_io.Sleep(time.Millis(5)) else {}
     }
-    io.Sleep(time.Millis(5)) else {
-        return
-    }
+    io.Sleep(time.Millis(5)) else return
     ord.Push(TagB)
     victim.Cancel()
     _ = time.Now(io.NoCancel())
@@ -560,9 +528,7 @@ CancelDriver(io: Io, native_io: Io, entered: &atomic.Atomic[u32], wait_enter: bo
         // Give CancelWaiter a chance to observe victim.Cancel() while still parked at barrier.
         native_io.Sleep(time.Millis(5)) else {}
     }
-    io.NoCancel().Sleep(time.Millis(10)) else {
-        return
-    }
+    io.NoCancel().Sleep(time.Millis(10)) else return
     ord.Push(TagC)
 }
 
@@ -601,9 +567,7 @@ test "SIM-Tape-Concurrent-CancelledBarrierTask cancelled or deadline-expired tas
 
 DupTagWorker(io: Io, delay_ms: i64, ord: &OrderLog, tag: u32) {
     TagTask(io, "worker")
-    io.Sleep(time.Millis(delay_ms)) else {
-        return
-    }
+    io.Sleep(time.Millis(delay_ms)) else return
     ord.Push(tag)
 }
 

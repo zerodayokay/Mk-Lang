@@ -117,7 +117,7 @@ CellWrite(cell: &Mutex[?net.Conn], io: Io, b: []u8, pace: time.Duration): bool {
     g := CellLock(cell, io)
     var ok := false
     if conn := &*g.Ref() {
-        p := Paced(conn: conn, limit: pace)
+        p := Paced(conn, limit: pace)
         PacedSend(&p, io, b) else {
             g.Unlock()
             return false
@@ -134,14 +134,20 @@ CellWrite(cell: &Mutex[?net.Conn], io: Io, b: []u8, pace: time.Duration): bool {
 // head, up to PacePiece bytes with it, goes out with the head in one
 // vectored write in one paced scope (PacedSendHead), instead of a write of
 // wb topped up with the body's first bytes and a second of the rest.
-CellSend(cell: &Mutex[?net.Conn], io: Io, wb: mut [4096]u8, res: &Response, pace: time.Duration): bool {
+CellSend(
+    cell: &Mutex[?net.Conn],
+    io: Io,
+    wb: mut [4096]u8,
+    res: &Response,
+    pace: time.Duration,
+): bool {
     var ok: bool
     {
         g := CellLock(cell, io)
         defer g.Unlock()
         ok = false
         if conn := &*g.Ref() {
-            p := Paced(conn: conn, limit: pace)
+            p := Paced(conn, limit: pace)
             room := wb.Len()
             var w := (&PacedWrites).Writer(io, &p, wb)
             ok = SendPaced(io, mut w, res, room, &p, PacedSendHead)
@@ -155,16 +161,19 @@ CellSend(cell: &Mutex[?net.Conn], io: Io, wb: mut [4096]u8, res: &Response, pace
 // out in one vectored write of the head and the body (vec over v:
 // PacedSendHead over the connection) when it is at most PacePiece bytes;
 // written through the buffer it would take two writes.
-SendPaced[V](io: Io, w: mut Writer, res: &Response, room: int, v: &V, vec: fn(&V, Io, [][]u8): WriteError!void): bool {
+SendPaced[V](
+    io: Io,
+    w: mut Writer,
+    res: &Response,
+    room: int,
+    v: &V,
+    vec: fn(&V, Io, [][]u8): WriteError!void,
+): bool {
     if res.fl.head {
-        res.Send(io, w) else {
-            return false
-        }
+        res.Send(io, w) else return false
         return true
     }
-    plain := res.SendHead(w) else {
-        return false
-    }
+    plain := res.SendHead(w) else return false
     if plain {
         head := w.Buffered()
         db := res.data.Bytes()
@@ -172,21 +181,13 @@ SendPaced[V](io: Io, w: mut Writer, res: &Response, room: int, v: &V, vec: fn(&V
         total := head.Len() + db.Len() + tb.Len()
         if total > room && total <= PacePiece {
             parts := [head, db, tb]
-            vec(v, io, &parts) else {
-                return false
-            }
+            vec(v, io, &parts) else return false
             return true
         }
-        w.Bytes(db) else {
-            return false
-        }
-        w.Bytes(tb) else {
-            return false
-        }
+        w.Bytes(db) else return false
+        w.Bytes(tb) else return false
     }
-    w.Flush() else {
-        return false
-    }
+    w.Flush() else return false
     return true
 }
 
@@ -268,7 +269,7 @@ CellTaken(cell: &Mutex[?net.Conn], io: Io): bool {
 // when it was already taken.
 CellTake(cell: &Mutex[?net.Conn], io: Io): ?net.Conn {
     var g := CellLock(cell, io)
-    c := Replace(mut *g.Mut(), NoConn())
+    c := Replace(g.Mut(), NoConn())
     g.Unlock()
     return c
 }

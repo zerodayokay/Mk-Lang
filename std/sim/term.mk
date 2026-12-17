@@ -61,7 +61,13 @@ TermCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
             return some(CallTermRead(io, (*a).h, raw.SliceMut((*a).out, (*a).outn)))
         }
         if op == core.IoOpTermMode {
-            return some(CallTermMode(io, (*a).h, (*a).w.b, raw.Slice((*a).p, (*a).pn), raw.SliceMut((*a).out, (*a).outn)))
+            return some(CallTermMode(
+                io,
+                (*a).h,
+                (*a).w.b,
+                raw.Slice((*a).p, (*a).pn),
+                raw.SliceMut((*a).out, (*a).outn),
+            ))
         }
         if op == core.IoOpTermSize && (*a).w.a == -1 {
             return some(CallTermSize(io, a))
@@ -73,14 +79,14 @@ TermCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
 // TermSide is h's side of the terminal (0 input, 1 output), or -1 when h
 // is no terminal handle of this run.
 TermSide(w: &World, h: uint): int {
-    i := FindHand(&*w, h, HTerm)
+    i := FindHand(&w, h, HTerm)
     return if i >= 0 { w.handles.Get(i).obj } else { -1 }
 }
 
 // TermClose drops the terminal handle h; false when h is none. The
 // terminal stays, with its queued input, for a later Open.
 TermClose(w: mut World, h: uint): bool {
-    i := FindHand(&*w, h, HTerm)
+    i := FindHand(&w, h, HTerm)
     if i < 0 {
         return false
     }
@@ -131,7 +137,10 @@ CallTermMode(io: Io, h: uint, mode: i64, saved: []u8, old: mut []u8): core.IoRes
         return g
     }
     w := WorldOf(&e)
-    r := if TermSide(&*w, h) == 0 { SetTermMode(w, mode, saved, old) } else { Fail(core.SysErr.Closed) }
+    r := if TermSide(
+        &w,
+        h,
+    ) == 0 { SetTermMode(w, mode, saved, old) } else { Fail(core.SysErr.Closed) }
     Leave(&e)
     return r
 }
@@ -173,7 +182,7 @@ CallTermSize(io: Io, a: *core.IoCallArgs): core.IoResult {
     }
     var r := Fail(core.SysErr.Closed)
     unsafe "a is the caller's live record" {
-        if TermSide(&*WorldOf(&e), (*a).h) >= 0 {
+        if TermSide(&WorldOf(&e), (*a).h) >= 0 {
             (*a).w.a = TermCols
             (*a).w.b = TermRows
             r = Ok(0)
@@ -219,18 +228,18 @@ TermReady(io: Io, h: uint): core.IoResult {
     if g.err != core.SysErr.None {
         return g
     }
-    if TermSide(&*WorldOf(&e), h) != 0 {
+    if TermSide(&WorldOf(&e), h) != 0 {
         Leave(&e)
         return Fail(core.SysErr.Closed)
     }
     for {
         w := WorldOf(&e)
-        at := TermDue(&*w)
+        at := TermDue(&w)
         if at == 0 {
             Leave(&e)
             return Ok(0)
         }
-        if IsHolder(&*w) {
+        if IsHolder(&w) {
             if BlockAs(io, mut e, BNet, 0, at) != core.SysErr.None {
                 if e.ok {
                     Leave(&e)
@@ -239,7 +248,7 @@ TermReady(io: Io, h: uint): core.IoResult {
             }
             continue
         }
-        if MainWaits(&*w) {
+        if MainWaits(&w) {
             // Asked again from the top when it returns: the run's last task
             // may have ended meanwhile, leaving main alone.
             st := MainWait(io, mut e, at)
@@ -278,7 +287,10 @@ CallTermRead(io: Io, h: uint, out: mut []u8): core.IoResult {
         return g
     }
     w := WorldOf(&e)
-    r := if TermSide(&*w, h) == 0 { TakeInput(w, out, Target.os == core.Os.Windows) } else { Fail(core.SysErr.Closed) }
+    r := if TermSide(
+        &w,
+        h,
+    ) == 0 { TakeInput(w, out, Target.os == core.Os.Windows) } else { Fail(core.SysErr.Closed) }
     Leave(&e)
     return r
 }
@@ -345,7 +357,10 @@ QueueInput(w: mut World, data: []u8, nanos: i64, records: bool): bool {
     if !w.term.marks.Reserve(w.term.marks.Len() + 1) {
         return false
     }
-    ok := if records { AppendKeys(mut w.term.data, data) } else { AppendBytes(mut w.term.data, data) }
+    ok := if records { AppendKeys(
+        mut w.term.data,
+        data,
+    ) } else { AppendBytes(mut w.term.data, data) }
     if !ok {
         return false
     }
@@ -357,7 +372,7 @@ QueueInput(w: mut World, data: []u8, nanos: i64, records: bool): bool {
     if at < w.term.last {
         at = w.term.last
     }
-    _ = w.term.marks.Push(Mark(end: w.term.data.Len(), at: at))
+    _ = w.term.marks.Push(Mark(end: w.term.data.Len(), at))
     w.term.last = at
     return true
 }

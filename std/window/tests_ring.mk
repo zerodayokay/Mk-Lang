@@ -19,10 +19,17 @@ test "RawEvent is 32 bytes and round-trips every EventKind" (sys: &System) {
         EventKind.Minimized,
         EventKind.Restored,
         EventKind.Focus(on: false),
-        EventKind.Key(key: Key.KeyW, layout: Key.KeyZ, scancode: 0x11, down: true, repeat: true, mods: mods),
-        EventKind.Text(ch: ch),
+        EventKind.Key(
+            key: Key.KeyW,
+            layout: Key.KeyZ,
+            scancode: 0x11,
+            down: true,
+            repeat: true,
+            mods,
+        ),
+        EventKind.Text(ch),
         EventKind.Pointer(x: 12.5, y: 34.25, id: 7),
-        EventKind.Button(button: Button.Right, down: true, x: 5.0, y: 6.0, mods: mods, id: 42),
+        EventKind.Button(button: Button.Right, down: true, x: 5.0, y: 6.0, mods, id: 42),
         EventKind.Touch(phase: TouchPhase.Begin, x: 15.25, y: 25.5, id: 9),
         EventKind.Touch(phase: TouchPhase.Move, x: 18.5, y: 29.75, id: 9),
         EventKind.Touch(phase: TouchPhase.End, x: 19.0, y: 30.0, id: 9),
@@ -47,7 +54,7 @@ test "RawEvent is 32 bytes and round-trips every EventKind" (sys: &System) {
             }
             EventKind.Text(ch: got_ch) { Assert(got_ch == ch) }
             EventKind.Pointer(x, y, id) { Assert(x == 12.5 && y == 34.25 && id == 7) }
-            EventKind.Button(button, down, x, y, mods: _, id) {
+            EventKind.Button(button, down, x, y, id, ..) {
                 Assert(ButtonCode(button) == ButtonCode(Button.Right) && down && x == 5.0 && y == 6.0 && id == 42)
             }
             EventKind.Touch(phase, x, y, id) {
@@ -95,9 +102,18 @@ test "Accumulator coalesces Pointer and Wheel and respects 75 percent reserve" (
     // Distinct pointer and touch IDs never coalesce across IDs; Touch(Begin/End) enter reserve.
     _ = acc.Record(&ring, PackEventKind(10, EventKind.Pointer(x: 1.0, y: 1.0, id: 1)))
     _ = acc.Record(&ring, PackEventKind(11, EventKind.Pointer(x: 2.0, y: 2.0, id: 2)))
-    _ = acc.Record(&ring, PackEventKind(12, EventKind.Touch(phase: TouchPhase.Move, x: 3.0, y: 3.0, id: 10)))
-    _ = acc.Record(&ring, PackEventKind(13, EventKind.Touch(phase: TouchPhase.Move, x: 4.0, y: 4.0, id: 10)))
-    _ = acc.Record(&ring, PackEventKind(14, EventKind.Touch(phase: TouchPhase.Move, x: 5.0, y: 5.0, id: 11)))
+    _ = acc.Record(
+        &ring,
+        PackEventKind(12, EventKind.Touch(phase: TouchPhase.Move, x: 3.0, y: 3.0, id: 10)),
+    )
+    _ = acc.Record(
+        &ring,
+        PackEventKind(13, EventKind.Touch(phase: TouchPhase.Move, x: 4.0, y: 4.0, id: 10)),
+    )
+    _ = acc.Record(
+        &ring,
+        PackEventKind(14, EventKind.Touch(phase: TouchPhase.Move, x: 5.0, y: 5.0, id: 11)),
+    )
     _ = acc.Flush(&ring)
     Assert(ring.RingLen() == 4)
     for _ in 0..4 {
@@ -106,22 +122,67 @@ test "Accumulator coalesces Pointer and Wheel and respects 75 percent reserve" (
 
     // Fill 48/64 (75%) with pointer events; 49th pointer/TouchMove cannot enter reserve.
     for i in 0..48 {
-        Assert(ring.RingPush(PackEventKind(Cast[i64](i), EventKind.Pointer(x: Cast[f32](i), y: 0.0, id: 0))))
+        Assert(ring.RingPush(PackEventKind(
+            Cast[i64](i),
+            EventKind.Pointer(x: Cast[f32](i), y: 0.0, id: 0),
+        )))
     }
     Assert(!ring.RingPush(PackEventKind(48, EventKind.Pointer(x: 48.0, y: 0.0, id: 0))))
-    Assert(!ring.RingPush(PackEventKind(48, EventKind.Touch(phase: TouchPhase.Move, x: 48.0, y: 0.0, id: 5))))
+    Assert(!ring.RingPush(PackEventKind(
+        48,
+        EventKind.Touch(phase: TouchPhase.Move, x: 48.0, y: 0.0, id: 5),
+    )))
 
     // High-priority Key and Touch(Begin) events CAN enter the remaining 16 slots (up to 64).
-    mods := Mods(shift: false, ctrl: false, alt: false, meta: false)
-    Assert(ring.RingPush(PackEventKind(99, EventKind.Touch(phase: TouchPhase.Begin, x: 1.0, y: 2.0, id: 5))))
+    mods := Zero[Mods]()
+    Assert(ring.RingPush(PackEventKind(
+        99,
+        EventKind.Touch(phase: TouchPhase.Begin, x: 1.0, y: 2.0, id: 5),
+    )))
     for i in 0..15 {
-        Assert(ring.RingPush(PackEventKind(Cast[i64](100 + i), EventKind.Key(key: Key.KeyA, layout: Key.KeyA, scancode: 0, down: true, repeat: false, mods: mods))))
+        Assert(ring.RingPush(PackEventKind(
+            Cast[i64](100 + i),
+            EventKind.Key(
+                key: Key.KeyA,
+                layout: Key.KeyA,
+                scancode: 0,
+                down: true,
+                repeat: false,
+                mods,
+            ),
+        )))
     }
     Assert(ring.RingLen() == 64)
 
     // Overflow via Accumulator: record 2 keys while full -> drain -> Dropped(2) precedes flush.
-    _ = acc.Record(&ring, PackEventKind(200, EventKind.Key(key: Key.KeyB, layout: Key.KeyB, scancode: 0, down: true, repeat: false, mods: mods)))
-    _ = acc.Record(&ring, PackEventKind(201, EventKind.Key(key: Key.KeyC, layout: Key.KeyC, scancode: 0, down: true, repeat: false, mods: mods)))
+    _ = acc.Record(
+        &ring,
+        PackEventKind(
+            200,
+            EventKind.Key(
+                key: Key.KeyB,
+                layout: Key.KeyB,
+                scancode: 0,
+                down: true,
+                repeat: false,
+                mods,
+            ),
+        ),
+    )
+    _ = acc.Record(
+        &ring,
+        PackEventKind(
+            201,
+            EventKind.Key(
+                key: Key.KeyC,
+                layout: Key.KeyC,
+                scancode: 0,
+                down: true,
+                repeat: false,
+                mods,
+            ),
+        ),
+    )
     Assert(acc.dropped == 2)
     for _ in 0..64 {
         _ = ring.RingPop() else { Panic("expected 64") }
@@ -141,7 +202,7 @@ RingProducer(io: Io, r: &Ring, count: int) {
         if r.RingPush(ev) {
             i += 1
         } else {
-            io.Yield() else { return }
+            io.Yield() else return
         }
     }
 }
@@ -155,7 +216,7 @@ RingConsumer(io: Io, r: &Ring, count: int, bad: mut int) {
             }
             got += 1
         } else {
-            io.Yield() else { return }
+            io.Yield() else return
         }
     }
 }

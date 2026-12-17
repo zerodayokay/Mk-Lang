@@ -12,13 +12,16 @@
 
 import c.vulkan
 import std.core
-import std.mem
 import std.raw
 import std.runtime
 
 const VkZeroBufferBytes: u64 = 262144 // 256 KiB host-zeroed copy source
 
-SelectAdapter(inst_d: &InstanceDispatch, inst: vulkan.VkInstance, opts: &OpenOptions): Error!PdProbe {
+SelectAdapter(
+    inst_d: &InstanceDispatch,
+    inst: vulkan.VkInstance,
+    opts: &OpenOptions,
+): Error!PdProbe {
     unsafe "inst and inst_d are live" {
         enum_pd := inst_d.vk_enumerate_physical_devices.Must()
         var cnt: u32 = 0
@@ -111,7 +114,7 @@ CreateVkDeviceRaw(ic: &VkInstCreated, pr: &PdProbe, opts: &OpenOptions): Error!V
         pd := HandleFrom[vulkan.VkPhysicalDeviceT](pr.pd)
 
         var qprio: f32 = 1.0
-        var qci := mem.Zeroed[vulkan.VkDeviceQueueCreateInfo]()
+        var qci := Zero[vulkan.VkDeviceQueueCreateInfo]()
         qci.s_type = vulkan.VkStructureTypeDeviceQueueCreateInfo
         qci.queue_family_index = pr.queue_family
         qci.queue_count = 1
@@ -132,29 +135,32 @@ CreateVkDeviceRaw(ic: &VkInstCreated, pr: &PdProbe, opts: &OpenOptions): Error!V
             ext_cnt += 1
         }
 
-        var dc_feat := mem.Zeroed[vulkan.VkPhysicalDeviceDepthClipControlFeaturesExt]()
+        var dc_feat := Zero[vulkan.VkPhysicalDeviceDepthClipControlFeaturesExt]()
         dc_feat.s_type = vulkan.VkStructureTypePhysicalDeviceDepthClipControlFeaturesExt
         dc_feat.depth_clip_control = if opts.features.depth_clip_control { vulkan.VkTrue } else { vulkan.VkFalse }
 
-        var f11 := mem.Zeroed[vulkan.VkPhysicalDeviceVulkan11Features]()
+        var f11 := Zero[vulkan.VkPhysicalDeviceVulkan11Features]()
         f11.s_type = vulkan.VkStructureTypePhysicalDeviceVulkan11Features
         f11.shader_draw_parameters = if pr.desc.draw_params_ok { vulkan.VkTrue } else { vulkan.VkFalse }
         if opts.features.depth_clip_control {
-            f11.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceDepthClipControlFeaturesExt, void](raw.Of(&dc_feat))
+            f11.p_next = raw.PtrCast[
+                vulkan.VkPhysicalDeviceDepthClipControlFeaturesExt,
+                void,
+            ](raw.Of(&dc_feat))
         }
 
-        var f12 := mem.Zeroed[vulkan.VkPhysicalDeviceVulkan12Features]()
+        var f12 := Zero[vulkan.VkPhysicalDeviceVulkan12Features]()
         f12.s_type = vulkan.VkStructureTypePhysicalDeviceVulkan12Features
         f12.timeline_semaphore = vulkan.VkTrue
         f12.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceVulkan11Features, void](raw.Of(&f11))
 
-        var f13 := mem.Zeroed[vulkan.VkPhysicalDeviceVulkan13Features]()
+        var f13 := Zero[vulkan.VkPhysicalDeviceVulkan13Features]()
         f13.s_type = vulkan.VkStructureTypePhysicalDeviceVulkan13Features
         f13.dynamic_rendering = vulkan.VkTrue
         f13.synchronization2 = vulkan.VkTrue
         f13.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceVulkan12Features, void](raw.Of(&f12))
 
-        var feats2 := mem.Zeroed[vulkan.VkPhysicalDeviceFeatures2]()
+        var feats2 := Zero[vulkan.VkPhysicalDeviceFeatures2]()
         feats2.s_type = vulkan.VkStructureTypePhysicalDeviceFeatures2
         feats2.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceVulkan13Features, void](raw.Of(&f13))
         feats2.features.independent_blend = vulkan.VkTrue
@@ -163,7 +169,7 @@ CreateVkDeviceRaw(ic: &VkInstCreated, pr: &PdProbe, opts: &OpenOptions): Error!V
         feats2.features.texture_compression_bc = if opts.features.texture_compression_bc { vulkan.VkTrue } else { vulkan.VkFalse }
         feats2.features.sampler_anisotropy = if opts.features.sampler_anisotropy { vulkan.VkTrue } else { vulkan.VkFalse }
 
-        var dci := mem.Zeroed[vulkan.VkDeviceCreateInfo]()
+        var dci := Zero[vulkan.VkDeviceCreateInfo]()
         dci.s_type = vulkan.VkStructureTypeDeviceCreateInfo
         dci.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceFeatures2, void](raw.Of(&feats2))
         dci.queue_create_info_count = 1
@@ -172,12 +178,21 @@ CreateVkDeviceRaw(ic: &VkInstCreated, pr: &PdProbe, opts: &OpenOptions): Error!V
         dci.pp_enabled_extension_names = if ext_cnt > 0 { raw.Data(&ext_ptrs) } else { raw.Null[*u8]() }
 
         var vkdev: vulkan.VkDevice = raw.Null[vulkan.VkDeviceT]()
-        r := ic.inst_d.vk_create_device.Must()(pd, raw.Of(&dci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut vkdev))
+        r := ic.inst_d.vk_create_device.Must()(
+            pd,
+            raw.Of(&dci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut vkdev),
+        )
         if r != vulkan.VkSuccess {
             fail MapVkError(r, CallCreateDevice)
         }
         dev_d := LoadDeviceDispatch(ic.gipa, inst, vkdev, pr.has_swapchain, ic.has_debug) else {
-            p_dest := raw.FnFromAddr[vulkan.PfnVkDestroyDevice](LoadInstanceProcAddr(ic.gipa, inst, "vkDestroyDevice\x00"))
+            p_dest := raw.FnFromAddr[vulkan.PfnVkDestroyDevice](LoadInstanceProcAddr(
+                ic.gipa,
+                inst,
+                "vkDestroyDevice\x00",
+            ))
             match p_dest {
                 some(df) { df(vkdev, raw.Null[vulkan.VkAllocationCallbacks]()) }
                 none {}
@@ -187,14 +202,20 @@ CreateVkDeviceRaw(ic: &VkInstCreated, pr: &PdProbe, opts: &OpenOptions): Error!V
         var queue: vulkan.VkQueue = raw.Null[vulkan.VkQueueT]()
         dev_d.vk_get_device_queue.Must()(vkdev, pr.queue_family, 0, raw.OfMut(mut queue))
 
-        var mprops := mem.Zeroed[vulkan.VkPhysicalDeviceMemoryProperties]()
+        var mprops := Zero[vulkan.VkPhysicalDeviceMemoryProperties]()
         ic.inst_d.vk_get_physical_device_memory_properties.Must()(pd, raw.OfMut(mut mprops))
 
-        return VkRawCreated(vkdev: HandleAddr(vkdev), dev_d: dev_d, queue: HandleAddr(queue), mprops: mprops)
+        return VkRawCreated(vkdev: HandleAddr(vkdev), dev_d, queue: HandleAddr(queue), mprops)
     }
 }
 
-CreateDeviceStateFromRaw(heap: &Heap, ic: VkInstCreated, pr: PdProbe, rc: VkRawCreated, opts: &OpenOptions): Error!VkOpenResult from heap {
+CreateDeviceStateFromRaw(
+    heap: &Heap,
+    ic: VkInstCreated,
+    pr: PdProbe,
+    rc: VkRawCreated,
+    opts: &OpenOptions,
+): Error!VkOpenResult from heap {
     a := heap.Alloc()
     unsafe "handles in VkRawCreated are live" {
         var vst := VkDeviceState(
@@ -216,9 +237,6 @@ CreateDeviceStateFromRaw(heap: &Heap, ic: VkInstCreated, pr: PdProbe, rc: VkRawC
             mem_props: rc.mprops,
             mem_blocks: HeapList[VkMemBlock].New(a),
             tlsf_allocs: HeapList[VkTlsf].New(a),
-            timeline_sem: 0,
-            queued_serial: 0,
-            waiter_ptr: 0,
             cmd_slots: HeapList[VkCmdSlot].New(a),
             buffers: HeapList[VkBufRec].New(a),
             textures: HeapList[VkTexRec].New(a),
@@ -235,15 +253,11 @@ CreateDeviceStateFromRaw(heap: &Heap, ic: VkInstCreated, pr: PdProbe, rc: VkRawC
             pending_copies: HeapList[VkPreCopyOp].New(a),
             upload_chunks: HeapList[VkUploadBuf].New(a),
             staging_bufs: HeapList[VkStagingBuf].New(a),
-            zero_buf: 0,
-            zero_buf_alloc: mem.Zeroed[VkMemAlloc](),
             zero_buf_size: VkZeroBufferBytes,
             tracked_layouts: HeapList[i32].New(a),
-            live_native: 0,
-            lost: false,
             loss_reason: LossUnknown,
-            fault_next_submit: raw.Atomic[u32].New(0),
             planted_bug: BugNone,
+            ..zero
         )
 
         // Open owns the raw device and instance until this function succeeds.
@@ -292,29 +306,43 @@ CreateDeviceStateFromRaw(heap: &Heap, ic: VkInstCreated, pr: PdProbe, rc: VkRawC
             draw_params_ok: pr.desc.draw_params_ok,
             standard_sample_locations: pr.desc.standard_sample_locations,
         )
-        return VkOpenResult(dev: Device(heap: heap, state: box), adapter: ad)
+        return VkOpenResult(dev: Device(heap, state: box), adapter: ad)
     }
 }
 
 InitZeroBuffer(a: &Alloc into st, st: mut VkDeviceState): Error!void {
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var bci := mem.Zeroed[vulkan.VkBufferCreateInfo]()
+        var bci := Zero[vulkan.VkBufferCreateInfo]()
         bci.s_type = vulkan.VkStructureTypeBufferCreateInfo
         bci.size = VkZeroBufferBytes
         bci.usage = Cast[u32](vulkan.VkBufferUsageTransferSrcBit)
         bci.sharing_mode = vulkan.VkSharingModeExclusive
         var buf: vulkan.VkBuffer = raw.Null[vulkan.VkBufferT]()
-        r := st.dev_d.vk_create_buffer.Must()(dev, raw.Of(&bci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut buf))
+        r := st.dev_d.vk_create_buffer.Must()(
+            dev,
+            raw.Of(&bci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut buf),
+        )
         if r != vulkan.VkSuccess {
             fail MapVkError(r, CallCreateBuffer)
         }
-        var req := mem.Zeroed[vulkan.VkMemoryRequirements]()
+        var req := Zero[vulkan.VkMemoryRequirements]()
         st.dev_d.vk_get_buffer_memory_requirements.Must()(dev, buf, raw.OfMut(mut req))
-        mt := match FindMemoryType(&st.mem_props, req.memory_type_bits, Cast[u32](vulkan.VkMemoryPropertyHostVisibleBit) | Cast[u32](vulkan.VkMemoryPropertyHostCoherentBit), 0) {
+        mt := match FindMemoryType(
+            &st.mem_props,
+            req.memory_type_bits,
+            Cast[u32](vulkan.VkMemoryPropertyHostVisibleBit) | Cast[u32](vulkan.VkMemoryPropertyHostCoherentBit),
+            0,
+        ) {
             some(m) { m }
             none {
-                st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_buffer.Must()(
+                    dev,
+                    buf,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 fail OutOfDeviceMemory
             }
         }
@@ -322,7 +350,12 @@ InitZeroBuffer(a: &Alloc into st, st: mut VkDeviceState): Error!void {
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
             fail e
         }
-        br := st.dev_d.vk_bind_buffer_memory.Must()(dev, buf, HandleFrom[vulkan.VkDeviceMemoryT](if al.dedicated_mem != 0 { al.dedicated_mem } else { st.mem_blocks[al.block_idx].memory }), al.offset)
+        br := st.dev_d.vk_bind_buffer_memory.Must()(
+            dev,
+            buf,
+            HandleFrom[vulkan.VkDeviceMemoryT](if al.dedicated_mem != 0 { al.dedicated_mem } else { st.mem_blocks[al.block_idx].memory }),
+            al.offset,
+        )
         if br != vulkan.VkSuccess {
             FreeDeviceMem(a, st, al)
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
@@ -330,7 +363,7 @@ InitZeroBuffer(a: &Alloc into st, st: mut VkDeviceState): Error!void {
         }
         if al.mapped_ptr != 0 {
             raw.Fill(raw.FromAddr[u8](al.mapped_ptr), 0, int(VkZeroBufferBytes))
-            FlushOrInvalidateHostMem(&*st, &al, false)
+            FlushOrInvalidateHostMem(&st, &al, false)
         }
         st.zero_buf = HandleAddr(buf)
         st.zero_buf_alloc = al
@@ -339,22 +372,15 @@ InitZeroBuffer(a: &Alloc into st, st: mut VkDeviceState): Error!void {
 
 FreeEmptyDeviceLists(a: &Alloc, st: VkDeviceState) {
     VkDeviceState(
-        instance: _, physical_device: _, device: _, queue: _, queue_family: _, gipa: _,
-        inst_d: _, dev_d: _, has_surface: _, has_swapchain: _, has_debug: _,
-        debug_messenger: _, debug_ring_ptr: _, d24s8_vk_format: _, frames_in_flight: _,
-        mem_props: _, mem_blocks, tlsf_allocs, timeline_sem: _, queued_serial: _,
-        waiter_ptr: _, cmd_slots, buffers, textures, views, samplers,
+        mem_blocks, tlsf_allocs, cmd_slots, buffers, textures, views, samplers,
         bg_layouts, pipe_layouts, bind_groups, shaders, pipelines, swapchains,
         pending_zero_bufs, pending_zero_texs, pending_copies, upload_chunks, staging_bufs,
-        zero_buf: _, zero_buf_alloc: _, zero_buf_size: _, tracked_layouts,
-        live_native: _, lost: _, loss_reason: _, fault_next_submit: _, planted_bug: _,
+        tracked_layouts,
+        ..
     ) := st
     var tlsf := tlsf_allocs
-    for {
-        match tlsf.Pop() {
-            some(trec) { trec.Free(a) }
-            none { break }
-        }
+    for trec := tlsf.Pop() {
+        trec.Free(a)
     }
     tlsf.FreeEmpty(a)
     mem_blocks.Free(a)
@@ -364,30 +390,21 @@ FreeEmptyDeviceLists(a: &Alloc, st: VkDeviceState) {
     views.Free(a)
     samplers.Free(a)
     var bgls := bg_layouts
-    for {
-        match bgls.Pop() {
-            some(bgl) { bgl.Free(a) }
-            none { break }
-        }
+    for bgl := bgls.Pop() {
+        bgl.Free(a)
     }
     bgls.FreeEmpty(a)
     pipe_layouts.Free(a)
     var bgs := bind_groups
-    for {
-        match bgs.Pop() {
-            some(bg) { bg.Free(a) }
-            none { break }
-        }
+    for bg := bgs.Pop() {
+        bg.Free(a)
     }
     bgs.FreeEmpty(a)
     shaders.Free(a)
     pipelines.Free(a)
     var scs := swapchains
-    for {
-        match scs.Pop() {
-            some(sc) { sc.Free(a) }
-            none { break }
-        }
+    for sc := scs.Pop() {
+        sc.Free(a)
     }
     scs.FreeEmpty(a)
     pending_zero_bufs.Free(a)
@@ -401,19 +418,43 @@ FreeEmptyDeviceLists(a: &Alloc, st: VkDeviceState) {
 OpenVkBlocking(job0: VkOpenJobIn): VkOpenJobIn {
     a := job0.heap.Alloc()
     ic := CreateVkInstanceRaw(job0.gipa, some(a), job0.opts.debug_mode) else e {
-        return VkOpenJobIn(heap: job0.heap, gipa: job0.gipa, opts: job0.opts, out_ic: none, out_pr: none, out_vkdev: 0, out_dev_d: none, out_queue: 0, out_mprops: job0.out_mprops, out_err: some(e))
+        return VkOpenJobIn(
+            heap: job0.heap,
+            gipa: job0.gipa,
+            opts: job0.opts,
+            out_err: some(e),
+            ..zero
+        )
     }
     pr := SelectAdapter(&ic.inst_d, HandleFrom[vulkan.VkInstanceT](ic.inst), &job0.opts) else e {
         DestroyVkInstance(a, ic.inst, &ic.inst_d, ic.messenger, ic.ring_ptr)
-        return VkOpenJobIn(heap: job0.heap, gipa: job0.gipa, opts: job0.opts, out_ic: none, out_pr: none, out_vkdev: 0, out_dev_d: none, out_queue: 0, out_mprops: job0.out_mprops, out_err: some(e))
+        return VkOpenJobIn(
+            heap: job0.heap,
+            gipa: job0.gipa,
+            opts: job0.opts,
+            out_err: some(e),
+            ..zero
+        )
     }
     CheckRequestedFeatures(&pr, &job0.opts.features) else e {
         DestroyVkInstance(a, ic.inst, &ic.inst_d, ic.messenger, ic.ring_ptr)
-        return VkOpenJobIn(heap: job0.heap, gipa: job0.gipa, opts: job0.opts, out_ic: none, out_pr: none, out_vkdev: 0, out_dev_d: none, out_queue: 0, out_mprops: job0.out_mprops, out_err: some(e))
+        return VkOpenJobIn(
+            heap: job0.heap,
+            gipa: job0.gipa,
+            opts: job0.opts,
+            out_err: some(e),
+            ..zero
+        )
     }
     rc := CreateVkDeviceRaw(&ic, &pr, &job0.opts) else e {
         DestroyVkInstance(a, ic.inst, &ic.inst_d, ic.messenger, ic.ring_ptr)
-        return VkOpenJobIn(heap: job0.heap, gipa: job0.gipa, opts: job0.opts, out_ic: none, out_pr: none, out_vkdev: 0, out_dev_d: none, out_queue: 0, out_mprops: job0.out_mprops, out_err: some(e))
+        return VkOpenJobIn(
+            heap: job0.heap,
+            gipa: job0.gipa,
+            opts: job0.opts,
+            out_err: some(e),
+            ..zero
+        )
     }
     return VkOpenJobIn(
         heap: job0.heap,
@@ -435,18 +476,7 @@ export Open(heap: &Heap, io: Io, opts: OpenOptions): Error!VkOpenResult from hea
     if gipa.IsNone() {
         fail Unsupported
     }
-    job0 := VkOpenJobIn(
-        heap: heap,
-        gipa: gipa,
-        opts: opts,
-        out_ic: none,
-        out_pr: none,
-        out_vkdev: 0,
-        out_dev_d: none,
-        out_queue: 0,
-        out_mprops: mem.Zeroed[vulkan.VkPhysicalDeviceMemoryProperties](),
-        out_err: none,
-    )
+    job0 := VkOpenJobIn(heap, gipa, opts, ..zero)
     job := try runtime.Blocking(io, job0, OpenVkBlocking)
     match job.out_err {
         some(e) { fail e }
@@ -454,11 +484,19 @@ export Open(heap: &Heap, io: Io, opts: OpenOptions): Error!VkOpenResult from hea
     }
     ic := job.out_ic.Must()
     pr := job.out_pr.Must()
-    rc := VkRawCreated(vkdev: job.out_vkdev, dev_d: job.out_dev_d.Must(), queue: job.out_queue, mprops: job.out_mprops)
+    rc := VkRawCreated(
+        vkdev: job.out_vkdev,
+        dev_d: job.out_dev_d.Must(),
+        queue: job.out_queue,
+        mprops: job.out_mprops,
+    )
     res := CreateDeviceStateFromRaw(heap, ic, pr, rc, &opts) else e {
         a := heap.Alloc()
         unsafe "clean up raw device on CreateDeviceStateFromRaw failure" {
-            rc.dev_d.vk_destroy_device.Must()(HandleFrom[vulkan.VkDeviceT](rc.vkdev), raw.Null[vulkan.VkAllocationCallbacks]())
+            rc.dev_d.vk_destroy_device.Must()(
+                HandleFrom[vulkan.VkDeviceT](rc.vkdev),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
         }
         DestroyVkInstance(a, ic.inst, &ic.inst_d, ic.messenger, ic.ring_ptr)
         fail e
@@ -490,7 +528,7 @@ SetVkObjectName(st: &VkDeviceState, obj_type: vulkan.VkObjectType, handle: u64, 
                 buf[i] = bs[i]
             }
             unsafe "st.device is live and buf is NUL-terminated" {
-                var ni := mem.Zeroed[vulkan.VkDebugUtilsObjectNameInfoExt]()
+                var ni := Zero[vulkan.VkDebugUtilsObjectNameInfoExt]()
                 ni.s_type = vulkan.VkStructureTypeDebugUtilsObjectNameInfoExt
                 ni.object_type = obj_type
                 ni.object_handle = handle
@@ -521,7 +559,13 @@ export Device.PollCompleted(mut self): u64 {
 }
 
 /// Drains captured debug messenger messages into out.
-export Device.DrainDebugMessages(mut self, a: &Arena, out: mut List[DebugMessage], err_out: mut int, warn_out: mut int): OutOfMemory!void {
+export Device.DrainDebugMessages(
+    mut self,
+    a: &Arena,
+    out: mut List[DebugMessage],
+    err_out: mut int,
+    warn_out: mut int,
+): OutOfMemory!void {
     st := self.state.Ref()
     try DrainDebugRing(a, st.debug_ring_ptr, out, err_out, warn_out)
 }
@@ -621,26 +665,42 @@ export Device.Close(self): int {
         for i in 0..st.upload_chunks.Len() {
             uc := st.upload_chunks[i]
             if uc.vk_buffer != 0 {
-                st.dev_d.vk_destroy_buffer.Must()(dev, HandleFrom[vulkan.VkBufferT](uc.vk_buffer), raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_buffer.Must()(
+                    dev,
+                    HandleFrom[vulkan.VkBufferT](uc.vk_buffer),
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 FreeDeviceMem(a, mut st, uc.alloc)
             }
         }
         for i in 0..st.staging_bufs.Len() {
             sb := st.staging_bufs[i]
             if sb.vk_buffer != 0 {
-                st.dev_d.vk_destroy_buffer.Must()(dev, HandleFrom[vulkan.VkBufferT](sb.vk_buffer), raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_buffer.Must()(
+                    dev,
+                    HandleFrom[vulkan.VkBufferT](sb.vk_buffer),
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 FreeDeviceMem(a, mut st, sb.alloc)
             }
         }
         if st.zero_buf != 0 {
-            st.dev_d.vk_destroy_buffer.Must()(dev, HandleFrom[vulkan.VkBufferT](st.zero_buf), raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_buffer.Must()(
+                dev,
+                HandleFrom[vulkan.VkBufferT](st.zero_buf),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             FreeDeviceMem(a, mut st, st.zero_buf_alloc)
             st.zero_buf = 0
         }
         for i in 0..st.cmd_slots.Len() {
             cs := st.cmd_slots[i]
             if cs.pool != 0 {
-                st.dev_d.vk_destroy_command_pool.Must()(dev, HandleFrom[vulkan.VkCommandPoolT](cs.pool), raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_command_pool.Must()(
+                    dev,
+                    HandleFrom[vulkan.VkCommandPoolT](cs.pool),
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
             }
         }
         // Descriptor pools owned by bg_layouts were destroyed in DestroyBgLayoutRec.

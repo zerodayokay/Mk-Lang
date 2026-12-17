@@ -61,7 +61,7 @@ B2New(outlen: int): B2b {
         PutLe64(mut h, 8 * i, B2Iv[i])
     }
     PutLe64(mut h, 0, B2Iv[0] ^ 0x01010000 ^ Trunc[u64](outlen))
-    return B2b(h: h, buf: [0; 128], v: [0; 128], n: 0, t: 0, outlen: outlen)
+    return B2b(h, outlen, ..zero)
 }
 
 // B2b.Bytes absorbs data. A full buffer is compressed only when more input

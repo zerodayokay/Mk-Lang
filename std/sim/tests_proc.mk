@@ -14,8 +14,15 @@ import std.time
 
 // PrReq is a spawn request with the three streams as given and no Pty.
 PrReq(i: u32, o: u32, e: u32): core.IoSpawnReq {
-    return core.IoSpawnReq(stdio: [i, o, e], src: [0; 3], env_mode: core.IoEnvInherit, group: false, pty: 0,
-        pipes: [0; 3], pid: 0, job: 0)
+    return core.IoSpawnReq(
+        stdio: [
+            i,
+            o,
+            e,
+        ],
+        env_mode: core.IoEnvInherit,
+        ..zero
+    )
 }
 
 // PrArgs is the argument list of a simulated spawn; only "missing"
@@ -145,9 +152,7 @@ PrKiller(io: Io, h: uint, pid: i64, ms: i64) {
 // a write to a full stdin cut the same way. The clocks of the cuts mixed,
 // or 0 on a failure.
 PrCut(a: &Arena, seed: u64): i64 {
-    var s := Sim.New(a, seed) else {
-        return 0
-    }
+    var s := Sim.New(a, seed) else return 0
     io := s.Io()
     var ok := true
     var mix: i64 = 0
@@ -242,7 +247,7 @@ test "SD8-Sim-Pty a simulated Pty echoes what is written, its read is cut by a d
         return
     }
     io := s.Io()
-    var p := core.IoPty(read: 0, write: 0, term: 0)
+    var p := Zero[core.IoPty]()
     Assert(rt.PtyOpen(io, 0, 24, mut p).err == core.SysErr.Other)
     Assert(rt.PtyOpen(io, 80, 24, mut p).err == core.SysErr.None)
     Assert(p.term != 0 && rt.IsForeign(p.read) && rt.IsForeign(p.write))

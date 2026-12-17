@@ -39,7 +39,14 @@ struct Record {
 
 // Record.New is the standard's new URL: every component empty or null.
 Record.New(a: &Arena): Record {
-    return Record(scheme: "".AsBytes(), special: false, file: false, dport: none, username: "".AsBytes(), password: "".AsBytes(), host: none, port: none, opaque: false, opath: "".AsBytes(), path: List[[]u8].New(a), tail: none, query: none, fragment: none)
+    return Record(
+        scheme: "".AsBytes(),
+        username: "".AsBytes(),
+        password: "".AsBytes(),
+        opath: "".AsBytes(),
+        path: List[[]u8].New(a),
+        ..zero
+    )
 }
 
 // IsSpecialScheme is whether scheme is one of the URL Standard's special
@@ -243,7 +250,24 @@ Serialize(a: &Arena, url: &Record): OutOfMemory!Url from a {
     // made ASCII), so href is valid UTF-8; std.simd's validator checks it.
     href := rt.StrFrom(out[..]).Must()
     host := if h := url.host { some(PublicHost(&h, href[host_start..host_end])) } else { none }
-    return Url(serial: href, scheme_end: scheme_end, user_start: user_start, user_end: user_end, pass_start: pass_start, pass_end: pass_end, host_start: host_start, host_end: host_end, host_value: host, port_value: url.port, path_start: path_start, path_end: path_end, query_start: query_start, query_end: query_end, frag_start: frag_start, opaque: url.opaque)
+    return Url(
+        serial: href,
+        scheme_end,
+        user_start,
+        user_end,
+        pass_start,
+        pass_end,
+        host_start,
+        host_end,
+        host_value: host,
+        port_value: url.port,
+        path_start,
+        path_end,
+        query_start,
+        query_end,
+        frag_start,
+        opaque: url.opaque,
+    )
 }
 
 // SerializeSame is Serialize for a URL whose serialization is src, the
@@ -274,7 +298,10 @@ SerializeSame(a: &Arena, url: &Record, src: str): OutOfMemory!?Url from a {
             .Ipv4 | .Ipv6 { return none }
             _ { HostBytes(&h) }
         }
-        if o + 2 + name.Len() > n || s[o] != b'/' || s[o + 1] != b'/' || !Same(s[o + 2..o + 2 + name.Len()], name) {
+        if o + 2 + name.Len() > n || s[o] != b'/' || s[o + 1] != b'/' || !Same(
+            s[o + 2..o + 2 + name.Len()],
+            name,
+        ) {
             return none
         }
         host_start = o + 2
@@ -324,7 +351,24 @@ SerializeSame(a: &Arena, url: &Record, src: str): OutOfMemory!?Url from a {
     }
     href := try a.Dup(src)
     host := if h := url.host { some(PublicHost(&h, href[host_start..host_end])) } else { none }
-    return some(Url(serial: href, scheme_end: scheme_end, user_start: host_start, user_end: host_start, pass_start: host_start, pass_end: host_start, host_start: host_start, host_end: host_end, host_value: host, port_value: url.port, path_start: path_start, path_end: path_end, query_start: query_start, query_end: query_end, frag_start: frag_start, opaque: url.opaque))
+    return some(Url(
+        serial: href,
+        scheme_end,
+        user_start: host_start,
+        user_end: host_start,
+        pass_start: host_start,
+        pass_end: host_start,
+        host_start,
+        host_end,
+        host_value: host,
+        port_value: url.port,
+        path_start,
+        path_end,
+        query_start,
+        query_end,
+        frag_start,
+        opaque: url.opaque,
+    ))
 }
 
 // PublicHost is h as a Host, its text the view of the href that serializes
@@ -332,8 +376,8 @@ SerializeSame(a: &Arena, url: &Record, src: str): OutOfMemory!?Url from a {
 PublicHost(h: &HostValue, text: str): Host from text {
     return match *h {
         .Domain { Host.Domain(name: text) }
-        .Opaque { Host.Opaque(text: text) }
-        .Ipv4(addr) { Host.Ipv4(addr: addr) }
+        .Opaque { Host.Opaque(text) }
+        .Ipv4(addr) { Host.Ipv4(addr) }
         .Ipv6(pieces) { Host.Ipv6(addr: PiecesToBytes(&pieces)) }
         .Empty { Host.Empty }
     }
@@ -379,7 +423,7 @@ RecordOf(a: &Arena, u: &Url): OutOfMemory!Record from a {
         some(match h {
             .Domain { HostValue.Domain(name: href[u.host_start..u.host_end]) }
             .Opaque { HostValue.Opaque(text: href[u.host_start..u.host_end]) }
-            .Ipv4(addr) { HostValue.Ipv4(addr: addr) }
+            .Ipv4(addr) { HostValue.Ipv4(addr) }
             .Ipv6(addr) { HostValue.Ipv6(pieces: BytesToPieces(&addr)) }
             .Empty { HostValue.Empty }
         })
@@ -390,5 +434,20 @@ RecordOf(a: &Arena, u: &Url): OutOfMemory!Record from a {
     query: ?[]u8 = if u.query_start >= 0 { some(href[u.query_start..u.query_end]) } else { none }
     fragment: ?[]u8 = if u.frag_start >= 0 { some(href[u.frag_start..]) } else { none }
     opath := if u.opaque { path } else { "".AsBytes() }
-    return Record(scheme: scheme, special: IsSpecialScheme(scheme), file: SameText(scheme, "file"), dport: DefaultPort(scheme), username: href[u.user_start..u.user_end], password: href[u.pass_start..u.pass_end], host: host, port: u.port_value, opaque: u.opaque, opath: opath, path: segments, tail: none, query: query, fragment: fragment)
+    return Record(
+        scheme,
+        special: IsSpecialScheme(scheme),
+        file: SameText(scheme, "file"),
+        dport: DefaultPort(scheme),
+        username: href[u.user_start..u.user_end],
+        password: href[u.pass_start..u.pass_end],
+        host,
+        port: u.port_value,
+        opaque: u.opaque,
+        opath,
+        path: segments,
+        tail: none,
+        query,
+        fragment,
+    )
 }

@@ -79,7 +79,7 @@ RandomList(a: &Arena, r: mut Rng, max: int): OutOfMemory![]BField from a {
             1 { Values[r.Below(Values.Len())].AsBytes() }
             _ { try RandomBytes(a, r, r.Below(60), false) }
         }
-        try out.Push(BField(name: name, value: value, sensitive: r.Below(8) == 0))
+        try out.Push(BField(name, value, sensitive: r.Below(8) == 0))
     }
     return out.Done()[..]
 }
@@ -91,11 +91,27 @@ struct RawBlock {
 }
 
 impl Sink for RawBlock {
-    Add(mut self, a: &Alloc, name: []u8, value: []u8, never_index: bool, name_index: int): OutOfMemory!void {
+    Add(
+        mut self,
+        a: &Alloc,
+        name: []u8,
+        value: []u8,
+        never_index: bool,
+        name_index: int,
+    ): OutOfMemory!void {
         at := self.bytes.Len()
         try self.bytes.Extend(a, name)
         try self.bytes.Extend(a, value)
-        try self.spans.Push(a, Span(at: Cast[u32](at), name: Cast[u32](name.Len()), value: Cast[u32](value.Len()), never_index: never_index, index: Trunc[u8](name_index)))
+        try self.spans.Push(
+            a,
+            Span(
+                at: Cast[u32](at),
+                name: Cast[u32](name.Len()),
+                value: Cast[u32](value.Len()),
+                never_index,
+                index: Trunc[u8](name_index),
+            ),
+        )
     }
 }
 
@@ -117,7 +133,10 @@ Matches(got: &RawBlock, list: []BField): bool {
         s := got.spans[i]
         at := int(s.at)
         mid := at + int(s.name)
-        if !BytesEq(b[at..mid], f.name) || !BytesEq(b[mid..mid + int(s.value)], f.value) || s.never_index != f.sensitive {
+        if !BytesEq(b[at..mid], f.name) || !BytesEq(
+            b[mid..mid + int(s.value)],
+            f.value,
+        ) || s.never_index != f.sensitive {
             return false
         }
         if int(s.index) != StaticNameIndex(f.name) {
@@ -129,7 +148,13 @@ Matches(got: &RawBlock, list: []BField): bool {
 // Sequence runs blocks generated blocks from seed through one encoder and
 // one decoder of table size size, Huffman on or off, changing the table
 // size between some blocks, and checks each block and both tables.
-Sequence(sys: &System, seed: u64, size: int, huffman: bool, blocks: int): DecodeError|OutOfMemory|TooSmall!void {
+Sequence(
+    sys: &System,
+    seed: u64,
+    size: int,
+    huffman: bool,
+    blocks: int,
+): DecodeError|OutOfMemory|TooSmall!void {
     h := sys.heap.Alloc()
     var enc := try Encoder.New(h, size, huffman)
     defer enc.Free(h)
@@ -154,7 +179,12 @@ Sequence(sys: &System, seed: u64, size: int, huffman: bool, blocks: int): Decode
             // The streaming form, with the modes Encode would choose.
             var o := try enc.Start(out)
             for f in &list {
-                o += try enc.Write(mut out[o..], f.name, f.value, if f.sensitive { Mode.Never } else { Mode.Index })
+                o += try enc.Write(
+                    mut out[o..],
+                    f.name,
+                    f.value,
+                    if f.sensitive { Mode.Never } else { Mode.Index },
+                )
             }
             o
         }
@@ -175,6 +205,12 @@ test "generated lists round-trip through Huffman encoders and decoders of 4096 b
 test "generated lists round-trip without Huffman and through small tables" (sys: &System) {
     sizes := [0, 31, 32, 64, 100, 256]
     for seed in 1..31 {
-        try Sequence(sys, Cast[u64](seed) *% 0xD1B5_4A32_D192_ED03, sizes[seed % sizes.Len()], seed % 2 == 0, 12)
+        try Sequence(
+            sys,
+            Cast[u64](seed) *% 0xD1B5_4A32_D192_ED03,
+            sizes[seed % sizes.Len()],
+            seed % 2 == 0,
+            12,
+        )
     }
 }

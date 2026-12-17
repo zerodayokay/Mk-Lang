@@ -195,7 +195,7 @@ test "RT-Os-Proc-WriteCancel a cancelled write to a child's pipe answers exactly
 // XrAsk looks name up and stores 1 Canceled, 2 NotFound, 3 an answer, 4
 // anything else.
 XrAsk(io: Io, name: str, got: &raw.Atomic[u32]) {
-    var out: [4]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 4]
+    var out: [4]core.IoAddr = [Zero[core.IoAddr](); 4]
     r := NativeResolveAll(io, name, mut out)
     if r.err == core.SysErr.Canceled {
         got.Store(1)

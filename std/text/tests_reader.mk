@@ -55,7 +55,7 @@ test "Source rejects invalid counts and allows a retry at the first byte" (sys: 
 
 test "Source can supply complete lines with and without lookahead" (sys: &System) {
     for cap in [0, 3, 4] {
-        var state := TrSource(next: 0, calls: 0, interrupt: 0)
+        var state := Zero[TrSource]()
         var buf: [4]u8 = [0; 4]
         var r := (&TrPort).Reader(sys.io, mut state, mut buf[..cap])
         Assert((try r.Line(sys.arena)).Must() == "abc")

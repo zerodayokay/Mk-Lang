@@ -77,9 +77,10 @@ struct StaticMutexTable {
     slots: [StaticMutexCount]SqliteMutex
 }
 
-var StaticMutexes: StaticMutexTable = StaticMutexTable(
-    slots: [SqliteMutex(word: 0, depth: 0, owner: 0, recursive: false, is_static: true); StaticMutexCount],
-)
+var StaticMutexes: StaticMutexTable = StaticMutexTable(slots: [SqliteMutex(
+    is_static: true,
+    ..zero
+); StaticMutexCount])
 
 var MkMutexMethods: MutexMethods = MutexMethods(
     init: MutexInit,
@@ -121,7 +122,7 @@ MutexAlloc(id: i32): *SqliteMutex {
         }
         unsafe "p is a fresh block of SizeOf[SqliteMutex]() bytes" {
             m := raw.PtrCast[u8, SqliteMutex](p)
-            raw.Write(m, SqliteMutex(word: 0, depth: 0, owner: 0, recursive: id == MutexRecursive, is_static: false))
+            raw.Write(m, SqliteMutex(recursive: id == MutexRecursive, ..zero))
             return m
         }
     }
@@ -427,7 +428,7 @@ PushCallIo(io: Io): CallGuard {
                 unsafe "slot idx is exclusively owned by this task or thread" {
                     prev := raw.Read(raw.Of(&Calls.entries[idx].io))
                     raw.Write(raw.Of(&Calls.entries[idx].io), io)
-                    return CallGuard(slot: idx, prev: prev, nested: true)
+                    return CallGuard(slot: idx, prev, nested: true)
                 }
             }
         }

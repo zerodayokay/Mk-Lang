@@ -59,7 +59,16 @@ const MaxChunk = 16384
 /// A 200 response with no fields and an empty body, in a. O(1); allocates
 /// nothing until a field or body bytes are added.
 export Response.New(a: &Arena): Response {
-    return Response(arena: a, code: 200, headers: List[Header].New(a), data: BodyBytes(buf: List[u8].New(a)), text: Text.New(a), head: false, close: false, old: false, fl: NotFlushed(), version: HttpVersion.Http11, secure: false)
+    return Response(
+        arena: a,
+        code: 200,
+        headers: List[Header].New(a),
+        data: BodyBytes(buf: List[u8].New(a)),
+        text: Text.New(a),
+        fl: NotFlushed(),
+        version: HttpVersion.Http11,
+        ..zero
+    )
 }
 
 /// The version of the request this response answers, as the server set it

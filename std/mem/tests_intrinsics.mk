@@ -208,11 +208,17 @@ Twice(x: i32): i32 {
 Dirty(p: *u8): ZeroRec {
     inner := ZeroInner(a: 3, b: 1.5)
     return ZeroRec(f01: -1, f02: -2, f03: -3, f04: -4, f05: 5, f06: 6, f07: 7, f08: 8, f09: 9, f10: 10, f11: 1.25, f12: 2.5,
-        f13: true, f14: 'z', f15: p, f16: raw.Null[ZeroInner](), f17: some(Twice), f18: [1, 2, 3, 4, 5], f19: inner, f20: [inner, inner])
+        f13: true, f14: 'z', f15: p, f16: raw.Null[ZeroInner](), f17: some(Twice), f18: [
+            1,
+            2,
+            3,
+            4,
+            5,
+        ], f19: inner, f20: [inner, inner])
 }
 
 ZeroedIsZero(): bool {
-    r := Zeroed[ZeroRec]()
+    r := Zero[ZeroRec]()
     return IsZero(&r)
 }
 
@@ -223,11 +229,11 @@ test "Zeroed is a record of zero bytes, natively and in the evaluator" {
     b: u8 = 1
     var r := Dirty(raw.Of(&b))
     Assert(!IsZero(&r))
-    r = Zeroed[ZeroRec]()
+    r = Zero[ZeroRec]()
     Assert(IsZero(&r))
-    xs := Zeroed[[3]ZeroInner]()
+    xs := Zero[[3]ZeroInner]()
     Assert(xs[2].a == 0 && xs[2].b == 0.0)
-    Assert(Zeroed[u64]() == 0 && Zeroed[?u32]().IsNone())
+    Assert(Zero[u64]() == 0 && Zero[?u32]().IsNone())
     _ = Zeroed[void]()
 }
 

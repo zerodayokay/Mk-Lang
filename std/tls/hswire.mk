@@ -40,7 +40,17 @@ interface Wire {
     Compat(mut self, io: Io): Error!void
     Read(mut self, suite: Suite, secret: &Secret, app: bool): Error!void
     Write(mut self, suite: Suite, secret: &Secret, app: bool): Error!void
-    Tls12(mut self, h: &Heap, a: &Arena, io: Io, c: &Config, hs: mut Hs, m: &Hello, n: int, name: str): Error!Chosen
+    Tls12(
+        mut self,
+        h: &Heap,
+        a: &Arena,
+        io: Io,
+        c: &Config,
+        hs: mut Hs,
+        m: &Hello,
+        n: int,
+        name: str,
+    ): Error!Chosen
     Alert(mut self, io: Io, code: u8)
     Peer(mut self, params: []u8): Error!void
     Quic(&self): bool
@@ -73,7 +83,7 @@ impl Wire for RecordWire {
             if ty == TypeAlert {
                 code := try AlertOf(self.rd.buf[at + 5..at + 5 + n], mut hs.alert)
                 self.rd.Consume(5 + n)
-                fail Alert(code: code)
+                fail Alert(code)
             }
             if ty == TypeAppData && 5 + n <= hs.early {
                 // Early data before a second ClientHello (4.2.10).
@@ -94,7 +104,12 @@ impl Wire for RecordWire {
         var head: [5]u8 = [0; 5]
         (mut head[..]).CopyFrom(self.rd.buf[at..at + 5])
         var bad: u8 = 0
-        r := self.rd.aead.Open(&head, self.rd.buf[at + 5..at + 5 + n], mut self.rd.plain, mut bad) else e {
+        r := self.rd.aead.Open(
+            &head,
+            self.rd.buf[at + 5..at + 5 + n],
+            mut self.rd.plain,
+            mut bad,
+        ) else e {
             if bad != AlertBadRecordMac || 5 + n > hs.early {
                 hs.alert = bad
                 fail e
@@ -127,25 +142,35 @@ impl Wire for RecordWire {
     }
 
     Read(mut self, suite: Suite, secret: &Secret, app: bool): Error!void {
-        InstallRead(mut *self.rd, suite, secret)
+        InstallRead(mut self.rd, suite, secret)
         if app {
             self.rd.secret = *secret
         }
     }
 
     Write(mut self, suite: Suite, secret: &Secret, app: bool): Error!void {
-        InstallWrite(mut *self.wr, suite, secret)
+        InstallWrite(mut self.wr, suite, secret)
         if app {
             self.wr.secret = *secret
         }
     }
 
-    Tls12(mut self, h: &Heap, a: &Arena, io: Io, c: &Config, hs: mut Hs, m: &Hello, n: int, name: str): Error!Chosen {
-        return try ClientFlights12(h, a, io, self.conn, c, hs, m, n, name, mut *self.rd, mut *self.wr)
+    Tls12(
+        mut self,
+        h: &Heap,
+        a: &Arena,
+        io: Io,
+        c: &Config,
+        hs: mut Hs,
+        m: &Hello,
+        n: int,
+        name: str,
+    ): Error!Chosen {
+        return try ClientFlights12(h, a, io, self.conn, c, hs, m, n, name, mut self.rd, mut self.wr)
     }
 
     Alert(mut self, io: Io, code: u8) {
-        SendAlert(mut *self.wr, self.conn, io, code) else {}
+        SendAlert(mut self.wr, self.conn, io, code) else {}
     }
 
     Peer(mut self, params: []u8): Error!void {

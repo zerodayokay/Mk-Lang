@@ -45,7 +45,14 @@ struct DiscardSink {
 }
 
 impl fields.Sink for DiscardSink {
-    Add(mut self, a: &Alloc, name: []u8, value: []u8, never_index: bool, name_index: int): OutOfMemory!void {
+    Add(
+        mut self,
+        a: &Alloc,
+        name: []u8,
+        value: []u8,
+        never_index: bool,
+        name_index: int,
+    ): OutOfMemory!void {
     }
 }
 
@@ -103,7 +110,7 @@ linear view struct ConnCore {
 }
 
 ConnCore.Free(self, a: &Alloc) {
-    ConnCore(rd, wr, wl: _, wout, st, wr_wake: _, client_wr_wake: _, parties) := self
+    ConnCore(rd, wr, wout, st, parties, ..) := self
     rd.Into().Free(a)
     wr.Into().Free(a)
     wout.Into().Free(a)
@@ -139,7 +146,12 @@ TableCap(streams: int): int {
 
 /// A client connection: sends the preface and SETTINGS. O(streams) setup plus
 /// one socket write. Errors: net.Error, time.TimedOut, OutOfMemory.
-export Conn.Client(h: &Heap, io: Io, conn: net.Conn into h, l: Limits): Error!Box[Conn] from h, conn {
+export Conn.Client(
+    h: &Heap,
+    io: Io,
+    conn: net.Conn into h,
+    l: Limits,
+): Error!Box[Conn] from h, conn {
     a := h.Alloc()
     lim := SanitizeLimits(l)
     now := time.Now(io)
@@ -163,13 +175,13 @@ export Conn.Client(h: &Heap, io: Io, conn: net.Conn into h, l: Limits): Error!Bo
         st: Mutex[State].New(st),
         wr_wake: sync.Notify.New(),
         client_wr_wake: sync.Notify.New(),
-        parties: parties,
+        parties,
     )
     var cbox := Box[ConnCore].New(a, cc) else e {
         cc.Free(a)
         fail e
     }
-    c := Conn(heap: h, conn: none, lim: lim, is_client: true, stream_bodies: false, core: cbox)
+    c := Conn(heap: h, conn: none, lim, is_client: true, stream_bodies: false, core: cbox)
     var box := Box[Conn].New(a, c) else e {
         c.Abandon()
         fail e
@@ -206,11 +218,24 @@ export Conn.Client(h: &Heap, io: Io, conn: net.Conn into h, l: Limits): Error!Bo
 /// A server connection after the preface was read (or sniffed by h2c, with the
 /// bytes already read in pre). Sends the server's initial SETTINGS and
 /// connection WINDOW_UPDATE immediately. O(1) plus one socket write.
-export Conn.Server(h: &Heap, io: Io, conn: net.Conn into h, l: Limits, pre: []u8): Error!Box[Conn] from h, conn {
+export Conn.Server(
+    h: &Heap,
+    io: Io,
+    conn: net.Conn into h,
+    l: Limits,
+    pre: []u8,
+): Error!Box[Conn] from h, conn {
     return try InitServerConn(h, io, conn, l, pre, false)
 }
 
-InitServerConn(h: &Heap, io: Io, conn: net.Conn into h, l: Limits, pre: []u8, stream_bodies: bool): Error!Box[Conn] from h, conn {
+InitServerConn(
+    h: &Heap,
+    io: Io,
+    conn: net.Conn into h,
+    l: Limits,
+    pre: []u8,
+    stream_bodies: bool,
+): Error!Box[Conn] from h, conn {
     a := h.Alloc()
     lim := SanitizeLimits(l)
     now := time.Now(io)
@@ -237,13 +262,13 @@ InitServerConn(h: &Heap, io: Io, conn: net.Conn into h, l: Limits, pre: []u8, st
         st: Mutex[State].New(st),
         wr_wake: sync.Notify.New(),
         client_wr_wake: sync.Notify.New(),
-        parties: parties,
+        parties,
     )
     var cbox := Box[ConnCore].New(a, cc) else e {
         cc.Free(a)
         fail e
     }
-    c := Conn(heap: h, conn: none, lim: lim, is_client: false, stream_bodies: stream_bodies, core: cbox)
+    c := Conn(heap: h, conn: none, lim, is_client: false, stream_bodies, core: cbox)
     var box := Box[Conn].New(a, c) else e {
         c.Abandon()
         fail e
@@ -303,19 +328,24 @@ SanitizeLimits(l: Limits): Limits {
     return out
 }
 
-NewState(a: &Alloc, lim: Limits, is_client: bool, party_count: int, now: time.Instant): OutOfMemory!State {
+NewState(
+    a: &Alloc,
+    lim: Limits,
+    is_client: bool,
+    party_count: int,
+    now: time.Instant,
+): OutOfMemory!State {
     var streams := try StreamTable.New(a, TableCap(lim.streams))
     onerr streams.Free(a)
     var token := try lead.Token.New(a, party_count)
     onerr token.Free(a)
     return State(
-        streams: streams,
+        streams,
         reset_set: ResetSet.New(),
         reserved_remote: HeapList[u32].New(a),
         owed: Owed.New(a),
         admission: Admission.New(a, lim.body_bytes),
         peer_settings: InitialSettings,
-        our_settings_acked: false,
         acked_table_bytes: fields.DefaultTableBytes,
         pending_table_bytes: fields.DefaultTableBytes,
         our_initial_window: lim.window,
@@ -325,20 +355,13 @@ NewState(a: &Alloc, lim: Limits, is_client: bool, party_count: int, now: time.In
         conn_send_gate: UpdateGate.New(),
         reset_bucket: Bucket.New(ResetBudget, ResetRefill, now),
         control_bucket: Bucket.New(ControlBudget, ControlRefill, now),
-        highest_peer_id: 0,
         next_stream_id: 1,
-        last_processed_id: 0,
-        retained_head_bytes: 0,
-        goaway_recvd: false,
         goaway_last: MaxStreamId,
         goaway_code: NoError,
-        fault: none,
-        token: token,
-        writer_done: false,
-        reader_done: false,
+        token,
         drive_idle_since: some(now),
         drive_idle_limit: core.DurationOf(0),
-        drive_stop: false,
+        ..zero
     )
 }
 
@@ -424,7 +447,7 @@ export Conn.Reset(&self, s: StreamRef, code: u32) {
     {
         var g := self.Core().st.Lock(nc).Must()
         defer g.Unlock()
-        st := mut *g.Mut()
+        st := g.Mut()
         if s.index >= 0 && s.index < st.streams.slots.Len() {
             var admitted_ids: [16]u32 = [0; 16]
             admitted_n := ResetStreamSlot(st, s.index, s.gen_, code, mut admitted_ids)
@@ -472,7 +495,7 @@ Conn.SendCloseGoaway(&self, io: Io): Error!void {
     {
         var cg := self.Core().st.Lock(nc).Must()
         defer cg.Unlock()
-        cst := mut *cg.Mut()
+        cst := cg.Mut()
         cst.drive_stop = true
         if cst.fault.IsNone() {
             cst.owed.QueueGoaway(cst.last_processed_id, NoError)
@@ -514,7 +537,7 @@ Conn.SendCloseGoaway(&self, io: Io): Error!void {
 }
 
 Conn.FinishClose(self, io: Io) {
-    Conn(heap, conn, lim, is_client: _, stream_bodies: _, core) := self
+    Conn(heap, conn, lim, core, ..) := self
     a := heap.Alloc()
     core.Take(a).Free(a)
     if c := conn {
@@ -549,7 +572,7 @@ export Conn.Close(self, io: Io): Error!void {
 /// Releases the connection and all buffers immediately without speaking to the
 /// peer. Never blocks or fails. O(streams).
 export Conn.Abandon(self) {
-    Conn(heap, conn, lim: _, is_client: _, stream_bodies: _, core) := self
+    Conn(heap, conn, core, ..) := self
     a := heap.Alloc()
     core.Take(a).Free(a)
     match conn {
@@ -649,7 +672,7 @@ Conn.FailConn(&self, nc: Io, err: Error, goaway_code: ?u32, shutdown_now: bool) 
     {
         var g := self.Core().st.Lock(nc).Must()
         defer g.Unlock()
-        st := mut *g.Mut()
+        st := g.Mut()
         if st.fault.IsNone() {
             st.fault = some(err)
             if code := goaway_code {

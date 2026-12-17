@@ -103,7 +103,10 @@ GlfwLibrary(): sys.OsResult {
     if system.err == core.SysErr.None {
         return system
     }
-    for path in ["/opt/homebrew/opt/glfw/lib/libglfw.3.dylib", "/usr/local/opt/glfw/lib/libglfw.3.dylib"] {
+    for path in [
+        "/opt/homebrew/opt/glfw/lib/libglfw.3.dylib",
+        "/usr/local/opt/glfw/lib/libglfw.3.dylib",
+    ] {
         r := sys.DlOpen(path, 2)
         if r.err == core.SysErr.None {
             return r
@@ -113,7 +116,7 @@ GlfwLibrary(): sys.OsResult {
 }
 
 GlfwSymbol(lib: uint, name: str): Unsupported!uint {
-    p := sys.DlSymbol(lib, name) else { fail Unsupported }
+    p := sys.DlSymbol(lib, name) else fail Unsupported
     addr := raw.Addr(p)
     if addr == 0 {
         fail Unsupported
@@ -127,37 +130,105 @@ BindGlfw(lib: uint): Unsupported!GlfwDispatch {
             init: raw.FnFromAddr[fn(): i32](try GlfwSymbol(lib, "glfwInit")),
             get_error: raw.FnFromAddr[fn(**u8): i32](try GlfwSymbol(lib, "glfwGetError")),
             window_hint: raw.FnFromAddr[fn(i32, i32)](try GlfwSymbol(lib, "glfwWindowHint")),
-            create_window: raw.FnFromAddr[fn(i32, i32, *u8, uint, uint): uint](try GlfwSymbol(lib, "glfwCreateWindow")),
+            create_window: raw.FnFromAddr[fn(
+                i32,
+                i32,
+                *u8,
+                uint,
+                uint,
+            ): uint](try GlfwSymbol(lib, "glfwCreateWindow")),
             destroy_window: raw.FnFromAddr[fn(uint)](try GlfwSymbol(lib, "glfwDestroyWindow")),
             poll_events: raw.FnFromAddr[fn()](try GlfwSymbol(lib, "glfwPollEvents")),
             wait_events: raw.FnFromAddr[fn()](try GlfwSymbol(lib, "glfwWaitEvents")),
             post_empty_event: raw.FnFromAddr[fn()](try GlfwSymbol(lib, "glfwPostEmptyEvent")),
-            set_window_user_pointer: raw.FnFromAddr[fn(uint, uint)](try GlfwSymbol(lib, "glfwSetWindowUserPointer")),
-            get_window_user_pointer: raw.FnFromAddr[fn(uint): uint](try GlfwSymbol(lib, "glfwGetWindowUserPointer")),
-            set_window_should_close: raw.FnFromAddr[fn(uint, i32)](try GlfwSymbol(lib, "glfwSetWindowShouldClose")),
-            get_window_size: raw.FnFromAddr[fn(uint, *i32, *i32)](try GlfwSymbol(lib, "glfwGetWindowSize")),
-            get_framebuffer_size: raw.FnFromAddr[fn(uint, *i32, *i32)](try GlfwSymbol(lib, "glfwGetFramebufferSize")),
-            get_window_content_scale: raw.FnFromAddr[fn(uint, *f32, *f32)](try GlfwSymbol(lib, "glfwGetWindowContentScale")),
-            get_window_pos: raw.FnFromAddr[fn(uint, *i32, *i32)](try GlfwSymbol(lib, "glfwGetWindowPos")),
+            set_window_user_pointer: raw.FnFromAddr[fn(uint, uint)](try GlfwSymbol(
+                lib,
+                "glfwSetWindowUserPointer",
+            )),
+            get_window_user_pointer: raw.FnFromAddr[fn(uint): uint](try GlfwSymbol(
+                lib,
+                "glfwGetWindowUserPointer",
+            )),
+            set_window_should_close: raw.FnFromAddr[fn(uint, i32)](try GlfwSymbol(
+                lib,
+                "glfwSetWindowShouldClose",
+            )),
+            get_window_size: raw.FnFromAddr[fn(uint, *i32, *i32)](try GlfwSymbol(
+                lib,
+                "glfwGetWindowSize",
+            )),
+            get_framebuffer_size: raw.FnFromAddr[fn(uint, *i32, *i32)](try GlfwSymbol(
+                lib,
+                "glfwGetFramebufferSize",
+            )),
+            get_window_content_scale: raw.FnFromAddr[fn(uint, *f32, *f32)](try GlfwSymbol(
+                lib,
+                "glfwGetWindowContentScale",
+            )),
+            get_window_pos: raw.FnFromAddr[fn(uint, *i32, *i32)](try GlfwSymbol(
+                lib,
+                "glfwGetWindowPos",
+            )),
             get_monitors: raw.FnFromAddr[fn(*i32): *uint](try GlfwSymbol(lib, "glfwGetMonitors")),
-            get_primary_monitor: raw.FnFromAddr[fn(): uint](try GlfwSymbol(lib, "glfwGetPrimaryMonitor")),
-            get_window_monitor: raw.FnFromAddr[fn(uint): uint](try GlfwSymbol(lib, "glfwGetWindowMonitor")),
-            get_monitor_pos: raw.FnFromAddr[fn(uint, *i32, *i32)](try GlfwSymbol(lib, "glfwGetMonitorPos")),
+            get_primary_monitor: raw.FnFromAddr[fn(): uint](try GlfwSymbol(
+                lib,
+                "glfwGetPrimaryMonitor",
+            )),
+            get_window_monitor: raw.FnFromAddr[fn(uint): uint](try GlfwSymbol(
+                lib,
+                "glfwGetWindowMonitor",
+            )),
+            get_monitor_pos: raw.FnFromAddr[fn(uint, *i32, *i32)](try GlfwSymbol(
+                lib,
+                "glfwGetMonitorPos",
+            )),
             get_monitor_content_scale: GlfwSymbol(lib, "glfwGetMonitorContentScale") else { 0 },
-            get_video_mode: raw.FnFromAddr[fn(uint): *GlfwVideoMode](try GlfwSymbol(lib, "glfwGetVideoMode")),
-            set_window_monitor: raw.FnFromAddr[fn(uint, uint, i32, i32, i32, i32, i32)](try GlfwSymbol(lib, "glfwSetWindowMonitor")),
-            set_window_title: raw.FnFromAddr[fn(uint, *u8)](try GlfwSymbol(lib, "glfwSetWindowTitle")),
-            set_window_size: raw.FnFromAddr[fn(uint, i32, i32)](try GlfwSymbol(lib, "glfwSetWindowSize")),
+            get_video_mode: raw.FnFromAddr[fn(uint): *GlfwVideoMode](try GlfwSymbol(
+                lib,
+                "glfwGetVideoMode",
+            )),
+            set_window_monitor: raw.FnFromAddr[fn(
+                uint,
+                uint,
+                i32,
+                i32,
+                i32,
+                i32,
+                i32,
+            )](try GlfwSymbol(lib, "glfwSetWindowMonitor")),
+            set_window_title: raw.FnFromAddr[fn(uint, *u8)](try GlfwSymbol(
+                lib,
+                "glfwSetWindowTitle",
+            )),
+            set_window_size: raw.FnFromAddr[fn(uint, i32, i32)](try GlfwSymbol(
+                lib,
+                "glfwSetWindowSize",
+            )),
             show_window: raw.FnFromAddr[fn(uint)](try GlfwSymbol(lib, "glfwShowWindow")),
             hide_window: raw.FnFromAddr[fn(uint)](try GlfwSymbol(lib, "glfwHideWindow")),
-            create_standard_cursor: raw.FnFromAddr[fn(i32): uint](try GlfwSymbol(lib, "glfwCreateStandardCursor")),
+            create_standard_cursor: raw.FnFromAddr[fn(i32): uint](try GlfwSymbol(
+                lib,
+                "glfwCreateStandardCursor",
+            )),
             destroy_cursor: raw.FnFromAddr[fn(uint)](try GlfwSymbol(lib, "glfwDestroyCursor")),
             set_cursor: raw.FnFromAddr[fn(uint, uint)](try GlfwSymbol(lib, "glfwSetCursor")),
-            set_input_mode: raw.FnFromAddr[fn(uint, i32, i32)](try GlfwSymbol(lib, "glfwSetInputMode")),
-            get_cursor_pos: raw.FnFromAddr[fn(uint, *f64, *f64)](try GlfwSymbol(lib, "glfwGetCursorPos")),
+            set_input_mode: raw.FnFromAddr[fn(uint, i32, i32)](try GlfwSymbol(
+                lib,
+                "glfwSetInputMode",
+            )),
+            get_cursor_pos: raw.FnFromAddr[fn(uint, *f64, *f64)](try GlfwSymbol(
+                lib,
+                "glfwGetCursorPos",
+            )),
             get_key_name: raw.FnFromAddr[fn(i32, i32): *u8](try GlfwSymbol(lib, "glfwGetKeyName")),
-            get_clipboard_string: raw.FnFromAddr[fn(uint): *u8](try GlfwSymbol(lib, "glfwGetClipboardString")),
-            set_clipboard_string: raw.FnFromAddr[fn(uint, *u8)](try GlfwSymbol(lib, "glfwSetClipboardString")),
+            get_clipboard_string: raw.FnFromAddr[fn(uint): *u8](try GlfwSymbol(
+                lib,
+                "glfwGetClipboardString",
+            )),
+            set_clipboard_string: raw.FnFromAddr[fn(uint, *u8)](try GlfwSymbol(
+                lib,
+                "glfwSetClipboardString",
+            )),
             get_instance_proc_address: GlfwSymbol(lib, "glfwGetInstanceProcAddress") else { 0 },
             create_window_surface: GlfwSymbol(lib, "glfwCreateWindowSurface") else { 0 },
             get_x11_display: GlfwSymbol(lib, "glfwGetX11Display") else { 0 },
@@ -166,18 +237,69 @@ BindGlfw(lib: uint): Unsupported!GlfwDispatch {
             get_wayland_surface: GlfwSymbol(lib, "glfwGetWaylandSurface") else { 0 },
             get_cocoa_window: GlfwSymbol(lib, "glfwGetCocoaWindow") else { 0 },
             get_cocoa_monitor: GlfwSymbol(lib, "glfwGetCocoaMonitor") else { 0 },
-            set_window_close_callback: raw.FnFromAddr[fn(uint, GlfwClose): GlfwClose](try GlfwSymbol(lib, "glfwSetWindowCloseCallback")),
-            set_framebuffer_size_callback: raw.FnFromAddr[fn(uint, GlfwPairI): GlfwPairI](try GlfwSymbol(lib, "glfwSetFramebufferSizeCallback")),
-            set_window_pos_callback: raw.FnFromAddr[fn(uint, GlfwPairI): GlfwPairI](try GlfwSymbol(lib, "glfwSetWindowPosCallback")),
-            set_window_content_scale_callback: raw.FnFromAddr[fn(uint, GlfwPairF): GlfwPairF](try GlfwSymbol(lib, "glfwSetWindowContentScaleCallback")),
-            set_window_focus_callback: raw.FnFromAddr[fn(uint, GlfwFlag): GlfwFlag](try GlfwSymbol(lib, "glfwSetWindowFocusCallback")),
-            set_window_iconify_callback: raw.FnFromAddr[fn(uint, GlfwFlag): GlfwFlag](try GlfwSymbol(lib, "glfwSetWindowIconifyCallback")),
-            set_key_callback: raw.FnFromAddr[fn(uint, GlfwKey): GlfwKey](try GlfwSymbol(lib, "glfwSetKeyCallback")),
-            set_char_callback: raw.FnFromAddr[fn(uint, GlfwChar): GlfwChar](try GlfwSymbol(lib, "glfwSetCharCallback")),
-            set_mouse_button_callback: raw.FnFromAddr[fn(uint, GlfwButton): GlfwButton](try GlfwSymbol(lib, "glfwSetMouseButtonCallback")),
-            set_cursor_pos_callback: raw.FnFromAddr[fn(uint, GlfwPairD): GlfwPairD](try GlfwSymbol(lib, "glfwSetCursorPosCallback")),
-            set_scroll_callback: raw.FnFromAddr[fn(uint, GlfwPairD): GlfwPairD](try GlfwSymbol(lib, "glfwSetScrollCallback")),
-            set_cursor_enter_callback: raw.FnFromAddr[fn(uint, GlfwFlag): GlfwFlag](try GlfwSymbol(lib, "glfwSetCursorEnterCallback")),
+            set_window_close_callback: raw.FnFromAddr[fn(
+                uint,
+                GlfwClose,
+            ): GlfwClose](try GlfwSymbol(
+                lib,
+                "glfwSetWindowCloseCallback",
+            )),
+            set_framebuffer_size_callback: raw.FnFromAddr[fn(
+                uint,
+                GlfwPairI,
+            ): GlfwPairI](try GlfwSymbol(
+                lib,
+                "glfwSetFramebufferSizeCallback",
+            )),
+            set_window_pos_callback: raw.FnFromAddr[fn(uint, GlfwPairI): GlfwPairI](try GlfwSymbol(
+                lib,
+                "glfwSetWindowPosCallback",
+            )),
+            set_window_content_scale_callback: raw.FnFromAddr[fn(
+                uint,
+                GlfwPairF,
+            ): GlfwPairF](try GlfwSymbol(
+                lib,
+                "glfwSetWindowContentScaleCallback",
+            )),
+            set_window_focus_callback: raw.FnFromAddr[fn(uint, GlfwFlag): GlfwFlag](try GlfwSymbol(
+                lib,
+                "glfwSetWindowFocusCallback",
+            )),
+            set_window_iconify_callback: raw.FnFromAddr[fn(
+                uint,
+                GlfwFlag,
+            ): GlfwFlag](try GlfwSymbol(
+                lib,
+                "glfwSetWindowIconifyCallback",
+            )),
+            set_key_callback: raw.FnFromAddr[fn(uint, GlfwKey): GlfwKey](try GlfwSymbol(
+                lib,
+                "glfwSetKeyCallback",
+            )),
+            set_char_callback: raw.FnFromAddr[fn(uint, GlfwChar): GlfwChar](try GlfwSymbol(
+                lib,
+                "glfwSetCharCallback",
+            )),
+            set_mouse_button_callback: raw.FnFromAddr[fn(
+                uint,
+                GlfwButton,
+            ): GlfwButton](try GlfwSymbol(
+                lib,
+                "glfwSetMouseButtonCallback",
+            )),
+            set_cursor_pos_callback: raw.FnFromAddr[fn(uint, GlfwPairD): GlfwPairD](try GlfwSymbol(
+                lib,
+                "glfwSetCursorPosCallback",
+            )),
+            set_scroll_callback: raw.FnFromAddr[fn(uint, GlfwPairD): GlfwPairD](try GlfwSymbol(
+                lib,
+                "glfwSetScrollCallback",
+            )),
+            set_cursor_enter_callback: raw.FnFromAddr[fn(uint, GlfwFlag): GlfwFlag](try GlfwSymbol(
+                lib,
+                "glfwSetCursorEnterCallback",
+            )),
         )
     }
 }

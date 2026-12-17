@@ -72,9 +72,11 @@ export WatchNext(io: Io, h: uint, out: mut []u8, w: mut core.IoWords): core.IoRe
         *w = a.w
         return r
     }
-    io.Sleep(core.DurationOf(0)) else {
-        return core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
-    }
+    io.Sleep(core.DurationOf(0)) else return core.IoResult(
+        value: 0,
+        err: core.SysErr.Canceled,
+        os: 0,
+    )
     var state: uint = 0
     var wait_h: uint = 0
     unsafe "h is a live KindWatch runtime handle" {
@@ -86,10 +88,12 @@ export WatchNext(io: Io, h: uint, out: mut []u8, w: mut core.IoWords): core.IoRe
         wait_h = Trunc[uint]((*rec).pos)
     }
     for {
-        io.Sleep(core.DurationOf(0)) else {
-            return core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
-        }
-        *w = core.IoWords(a: 0, b: 0, c: 0, d: 0)
+        io.Sleep(core.DurationOf(0)) else return core.IoResult(
+            value: 0,
+            err: core.SysErr.Canceled,
+            os: 0,
+        )
+        *w = Zero[core.IoWords]()
         r := sys.WatchTryNext(state, out, w)
         if r.err != core.SysErr.None || w.b != WatchStatusWouldBlock {
             return IoOf(r)

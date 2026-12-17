@@ -88,7 +88,11 @@ export RootSlotWrite[T: Plain](p: *u64, v: T)
     var w: u64 = 0
     var src := v
     unsafe "src holds T (1..8 bytes) and w is an aligned 8-byte slot buffer" {
-        raw.Copy(raw.PtrCast[u64, u8](raw.OfMut(mut w)), raw.PtrCast[T, u8](raw.Of(&src)), SizeOf[T]())
+        raw.Copy(
+            raw.PtrCast[u64, u8](raw.OfMut(mut w)),
+            raw.PtrCast[T, u8](raw.Of(&src)),
+            SizeOf[T](),
+        )
     }
     RootWordStore(p, w)
 }
@@ -103,7 +107,10 @@ SlabBytes(cap: int): int {
 
 SlabSlotAt(slab: *RootSlab, idx: int): *u64 {
     unsafe "idx is within 0..(*slab).cap behind the 8-byte aligned RootSlab header" {
-        return raw.PtrCast[u8, u64](raw.Offset(raw.PtrCast[RootSlab, u8](slab), SlabHeaderBytes() + idx * 8))
+        return raw.PtrCast[
+            u8,
+            u64,
+        ](raw.Offset(raw.PtrCast[RootSlab, u8](slab), SlabHeaderBytes() + idx * 8))
     }
 }
 
@@ -181,7 +188,11 @@ export RootScopeFree(st: *RootScopeState) {
             FreeRootSlab(s)
             s = nxt
         }
-        HeapFree(raw.PtrCast[RootScopeState, u8](st), SizeOf[RootScopeState](), AlignOf[RootScopeState]())
+        HeapFree(
+            raw.PtrCast[RootScopeState, u8](st),
+            SizeOf[RootScopeState](),
+            AlignOf[RootScopeState](),
+        )
     }
 }
 

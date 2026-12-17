@@ -13,11 +13,19 @@ import std.raw
 import std.sys
 
 /// HeapTable is the process Heap's table: each entry calls the heap.
-export const HeapTable = core.AllocTable(alloc: HeapAllocEntry, resize: HeapResizeEntry, free: HeapFreeEntry)
+export const HeapTable = core.AllocTable(
+    alloc: HeapAllocEntry,
+    resize: HeapResizeEntry,
+    free: HeapFreeEntry,
+)
 
 /// CountingTable is HeapTable plus the live-allocation counters of
 /// LiveAllocations, two atomic adds per call.
-export const CountingTable = core.AllocTable(alloc: CountingAlloc, resize: CountingResize, free: CountingFree)
+export const CountingTable = core.AllocTable(
+    alloc: CountingAlloc,
+    resize: CountingResize,
+    free: CountingFree,
+)
 
 HeapAllocEntry(ctx: *u8, size: int, align: int): *u8 {
     return HeapAlloc(size, align)

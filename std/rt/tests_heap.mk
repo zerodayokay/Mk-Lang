@@ -30,11 +30,10 @@ test "RT-HeapClasses RT-F9-HeapClassCount the 32 classes follow the rule of 3.8"
     Assert(k == 32)
     Assert(Classes.Len() == 32)
     Assert(Classes[31] == SmallMax)
-    var hs: HeapState = HeapState(lock: raw.Atomic[u32].New(0), segs: raw.Null[SegHeader](),
-        lists: [raw.Null[PageMeta](); 32], mags: raw.Null[Mag](),
-        delayed: raw.Atomic[uint].New(0), empty: 0, over: raw.Atomic[u32].New(0),
-        idle_head: raw.Null[SegHeader](), idle_tail: raw.Null[SegHeader](), spare: raw.Atomic[int].New(0),
-        epoch: 0, epoch_at: raw.Atomic[i64].New(0), pending: raw.Atomic[u32].New(0))
+    var hs: HeapState = HeapState(
+        lists: [raw.Null[PageMeta](); 32],
+        ..zero
+    )
     Assert(SizeOf[PageMeta]() == 64)
     Assert(SizeOf[SegHeader]() <= HeaderCommit)
     Assert(hs.lists.Len() == 32)
@@ -225,10 +224,10 @@ test "RT-Heap-SmallClassOf the fast path's class equals ClassIndex for every sma
 // from a new segment, which is not idle, and no free there empties the
 // page. Each block releases the segment at its end.
 MtCache(): HeapState {
-    return HeapState(lock: raw.Atomic[u32].New(0), segs: raw.Null[SegHeader](), lists: [raw.Null[PageMeta](); 32],
-        mags: raw.Null[Mag](), delayed: raw.Atomic[uint].New(0), empty: 0, over: raw.Atomic[u32].New(0),
-        idle_head: raw.Null[SegHeader](), idle_tail: raw.Null[SegHeader](), spare: raw.Atomic[int].New(0),
-        epoch: 0, epoch_at: raw.Atomic[i64].New(0), pending: raw.Atomic[u32].New(0))
+    return HeapState(
+        lists: [raw.Null[PageMeta](); 32],
+        ..zero
+    )
 }
 
 // MtRelease releases a private cache's one segment, whose blocks are not
@@ -283,7 +282,10 @@ test "RT-HeapMag-DrainOrder a full magazine gives back its newer half in the ord
     for k in 0..9 {
         Assert(raw.Same(SmallAlloc(raw.OfMut(mut hs), MtClass), bs[16 - k]))
     }
-    Assert(raw.Addr(SmallAlloc(raw.OfMut(mut hs), MtClass)) == raw.Addr(bs[16]) + Trunc[uint](Classes[MtClass]))
+    Assert(raw.Addr(SmallAlloc(
+        raw.OfMut(mut hs),
+        MtClass,
+    )) == raw.Addr(bs[16]) + Trunc[uint](Classes[MtClass]))
     MtRelease(hs.segs)
 }
 
@@ -412,7 +414,10 @@ test "RT-Heap-HeldFor HeapBlockFor gives HeapHeld's figure for every small size,
     }
     // What HeapAlloc answers with no block holds nothing.
     Assert(HeapBlockFor(0, 8) == 0 && HeapBlockFor(-1, 64) == 0)
-    Assert(HeapBlockFor(16, 0) == 0 && HeapBlockFor(16, 3) == 0 && HeapBlockFor(16, MaxAlign * 2) == 0)
+    Assert(HeapBlockFor(16, 0) == 0 && HeapBlockFor(16, 3) == 0 && HeapBlockFor(
+        16,
+        MaxAlign * 2,
+    ) == 0)
     Assert(HeapBlockFor((1 << 46) + 1, 8) == 0)
     Assert(HeapHeld(HeapAlloc(0, 8), 8) == 0)
     // A huge block grown in place counts its growth.
@@ -527,7 +532,7 @@ test "RT-HeapHugeGrowModel random allocations, resizes and frees of huge blocks 
                 lead = align
             }
             total := HgPages(lead + size)
-            m[slot] = HgModel(p: p, align: align, size: size, cap: total - lead, limit: HugeSpare * total - lead)
+            m[slot] = HgModel(p, align, size, cap: total - lead, limit: HugeSpare * total - lead)
             Assert(HeapUsable(p, align) == m[slot].cap)
             HgMark(p, slot, size)
             continue

@@ -11,7 +11,7 @@ import std.sys
 // FkOf is FaultKind of a fault at addr reported as kind (outside the test
 // block, whose System parameter hides the sys module).
 FkOf(kind: u32, addr: uint): u32 {
-    f := sys.FaultInfo(kind: kind, addr: addr, pc: 0, sp: 0)
+    f := sys.FaultInfo(kind, addr, pc: 0, sp: 0)
     return FaultKind(&f)
 }
 

@@ -99,9 +99,7 @@ export Client.Drive(&self, io: Io): Canceled!void {
                     }
                 }
             }
-            self.drive_wake.Wait(io) else {
-                fail Canceled
-            }
+            self.drive_wake.Wait(io) else fail Canceled
         }
     }
 }

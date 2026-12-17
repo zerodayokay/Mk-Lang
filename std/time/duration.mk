@@ -121,9 +121,7 @@ export ParseDuration(s: str): ParseError!Duration {
         for i < b.Len() && b[i] != b'.' && (b[i] < b'0' || b[i] > b'9') {
             i += 1
         }
-        unit := UnitOf(b[ustart..i]) else {
-            fail ParseError
-        }
+        unit := UnitOf(b[ustart..i]) else fail ParseError
         if v > Half / unit {
             fail ParseError
         }

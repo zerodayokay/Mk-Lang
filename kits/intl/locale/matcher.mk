@@ -28,18 +28,18 @@ export plain view struct ResolvedLocale {
 
 /// Finds the best matching locale index in `p` for a single parsed `Locale`
 /// using RFC 4647 fallback + maximized script matching.
-export ResolveLocaleIndex(a: &Arena, p: &blob.Provider, loc: &Locale): int {
+export ResolveLocaleIndex(a: &Arena, p: &blob.Provider, loc: &Locale): OutOfMemory!int {
     // 1. Exact base name match (lang-script-region -> lang-script -> lang-region -> lang)
-    base := loc.BaseName(a) else { return DefaultUndIdx(p) }
+    base := try loc.BaseName(a)
     var idx := p.FindLocale(base.AsBytes())
     if idx >= 0 {
         return idx
     }
     if loc.script.Len() > 0 && loc.region.Len() > 0 {
         var t := Text.New(a)
-        t.Push(loc.language) else {}
-        t.Push("-") else {}
-        t.Push(loc.script) else {}
+        try t.Push(loc.language)
+        try t.Push("-")
+        try t.Push(loc.script)
         idx = p.FindLocale(t.Str().AsBytes())
         if idx >= 0 {
             return idx
@@ -47,29 +47,29 @@ export ResolveLocaleIndex(a: &Arena, p: &blob.Provider, loc: &Locale): int {
     }
     if loc.region.Len() > 0 {
         var t := Text.New(a)
-        t.Push(loc.language) else {}
-        t.Push("-") else {}
-        t.Push(loc.region) else {}
+        try t.Push(loc.language)
+        try t.Push("-")
+        try t.Push(loc.region)
         idx = p.FindLocale(t.Str().AsBytes())
         if idx >= 0 {
             return idx
         }
         // Check maximized script (e.g. zh-TW -> zh-Hant-TW -> zh-Hant)
-        maxed := loc.Maximize(a, p) else { return DefaultUndIdx(p) }
+        maxed := try loc.Maximize(a, p)
         t.Clear()
-        t.Push(maxed.language) else {}
-        t.Push("-") else {}
-        t.Push(maxed.script) else {}
-        t.Push("-") else {}
-        t.Push(maxed.region) else {}
+        try t.Push(maxed.language)
+        try t.Push("-")
+        try t.Push(maxed.script)
+        try t.Push("-")
+        try t.Push(maxed.region)
         idx = p.FindLocale(t.Str().AsBytes())
         if idx >= 0 {
             return idx
         }
         t.Clear()
-        t.Push(maxed.language) else {}
-        t.Push("-") else {}
-        t.Push(maxed.script) else {}
+        try t.Push(maxed.language)
+        try t.Push("-")
+        try t.Push(maxed.script)
         idx = p.FindLocale(t.Str().AsBytes())
         if idx >= 0 {
             return idx
@@ -77,9 +77,9 @@ export ResolveLocaleIndex(a: &Arena, p: &blob.Provider, loc: &Locale): int {
     }
     if loc.script.Len() > 0 {
         var t := Text.New(a)
-        t.Push(loc.language) else {}
-        t.Push("-") else {}
-        t.Push(loc.script) else {}
+        try t.Push(loc.language)
+        try t.Push("-")
+        try t.Push(loc.script)
         idx = p.FindLocale(t.Str().AsBytes())
         if idx >= 0 {
             return idx
@@ -102,8 +102,8 @@ DefaultUndIdx(p: &blob.Provider): int {
 }
 
 // RFC 4647 Lookup: strips right-most subtags until an available locale matches.
-LookupSingle(a: &Arena, p: &blob.Provider, loc: &Locale): int {
-    base := loc.BaseName(a) else { return -1 }
+LookupSingle(a: &Arena, p: &blob.Provider, loc: &Locale): OutOfMemory!int {
+    base := try loc.BaseName(a)
     var cur := base
     for {
         idx := p.FindLocale(cur.AsBytes())
@@ -143,13 +143,13 @@ BestFitDistance(req: &Locale, cand: &Locale): int {
     return 0
 }
 
-BestFitSingle(a: &Arena, p: &blob.Provider, loc: &Locale): int {
+BestFitSingle(a: &Arena, p: &blob.Provider, loc: &Locale): OutOfMemory!int {
     // Fast path: direct resolution via base + maximized script/region.
-    exact := LookupSingle(a, p, loc)
+    exact := try LookupSingle(a, p, loc)
     if exact >= 0 && loc.region.Len() == 0 && loc.script.Len() == 0 {
         return exact
     }
-    maxed := loc.Maximize(a, p) else { return exact }
+    maxed := try loc.Maximize(a, p)
     // Try maxed lang-script-region, lang-script, lang-region before scanning.
     var best_idx := -1
     var best_dist := 100
@@ -165,8 +165,13 @@ BestFitSingle(a: &Arena, p: &blob.Provider, loc: &Locale): int {
         if tb.Len() > 0 && lb.Len() > 0 && tb[0] != lb[0] {
             continue
         }
-        cand := Locale.Parse(a, p, tag) else { continue }
-        cmax := cand.Maximize(a, p) else { continue }
+        cand := Locale.Parse(a, p, tag) else e {
+            match e {
+                InvalidLocale { continue }
+                OutOfMemory { fail OutOfMemory }
+            }
+        }
+        cmax := try cand.Maximize(a, p)
         d := BestFitDistance(&maxed, &cmax)
         if d < best_dist {
             best_dist = d
@@ -181,10 +186,15 @@ BestFitSingle(a: &Arena, p: &blob.Provider, loc: &Locale): int {
 
 /// ECMA-402 `LookupMatcher`: finds the first requested tag matching a supported
 /// locale in `p` via RFC 4647 truncation, falling back to `default_locale`.
-export LookupMatcher(a: &Arena, p: &blob.Provider, requested: []str, default_locale: str): InvalidLocale|OutOfMemory!ResolvedLocale from a {
+export LookupMatcher(
+    a: &Arena,
+    p: &blob.Provider,
+    requested: []str,
+    default_locale: str,
+): InvalidLocale|OutOfMemory!ResolvedLocale from a {
     for tag in requested {
         loc := try Locale.Parse(a, p, tag)
-        idx := LookupSingle(a, p, &loc)
+        idx := try LookupSingle(a, p, &loc)
         if idx >= 0 {
             return ResolvedLocale(
                 locale_idx: idx,
@@ -193,10 +203,13 @@ export LookupMatcher(a: &Arena, p: &blob.Provider, requested: []str, default_loc
             )
         }
     }
-    def := Locale.Parse(a, p, default_locale) else {
-        try Locale.Parse(a, p, "en")
+    def := Locale.Parse(a, p, default_locale) else e {
+        match e {
+            InvalidLocale { try Locale.Parse(a, p, "en") }
+            OutOfMemory { fail OutOfMemory }
+        }
     }
-    didx := ResolveLocaleIndex(a, p, &def)
+    didx := try ResolveLocaleIndex(a, p, &def)
     return ResolvedLocale(
         locale_idx: didx,
         data_locale: try a.Dup(p.LocaleTag(didx)),
@@ -206,10 +219,15 @@ export LookupMatcher(a: &Arena, p: &blob.Provider, requested: []str, default_loc
 
 /// ECMA-402 `BestFitMatcher`: finds the closest supported locale in `p` using
 /// maximized likely-subtag language/script/region distance scoring.
-export BestFitMatcher(a: &Arena, p: &blob.Provider, requested: []str, default_locale: str): InvalidLocale|OutOfMemory!ResolvedLocale from a {
+export BestFitMatcher(
+    a: &Arena,
+    p: &blob.Provider,
+    requested: []str,
+    default_locale: str,
+): InvalidLocale|OutOfMemory!ResolvedLocale from a {
     for tag in requested {
         loc := try Locale.Parse(a, p, tag)
-        idx := BestFitSingle(a, p, &loc)
+        idx := try BestFitSingle(a, p, &loc)
         if idx >= 0 {
             return ResolvedLocale(
                 locale_idx: idx,
@@ -218,10 +236,13 @@ export BestFitMatcher(a: &Arena, p: &blob.Provider, requested: []str, default_lo
             )
         }
     }
-    def := Locale.Parse(a, p, default_locale) else {
-        try Locale.Parse(a, p, "en")
+    def := Locale.Parse(a, p, default_locale) else e {
+        match e {
+            InvalidLocale { try Locale.Parse(a, p, "en") }
+            OutOfMemory { fail OutOfMemory }
+        }
     }
-    didx := ResolveLocaleIndex(a, p, &def)
+    didx := try ResolveLocaleIndex(a, p, &def)
     return ResolvedLocale(
         locale_idx: didx,
         data_locale: try a.Dup(p.LocaleTag(didx)),
@@ -230,7 +251,13 @@ export BestFitMatcher(a: &Arena, p: &blob.Provider, requested: []str, default_lo
 }
 
 /// Resolves `requested` using `matcher` (`Lookup` or `BestFit`).
-export ResolveLocale(a: &Arena, p: &blob.Provider, requested: []str, matcher: MatcherKind, default_locale: str): InvalidLocale|OutOfMemory!ResolvedLocale from a {
+export ResolveLocale(
+    a: &Arena,
+    p: &blob.Provider,
+    requested: []str,
+    matcher: MatcherKind,
+    default_locale: str,
+): InvalidLocale|OutOfMemory!ResolvedLocale from a {
     return match matcher {
         .Lookup { try LookupMatcher(a, p, requested, default_locale) }
         .BestFit { try BestFitMatcher(a, p, requested, default_locale) }
@@ -239,13 +266,18 @@ export ResolveLocale(a: &Arena, p: &blob.Provider, requested: []str, matcher: Ma
 
 /// ECMA-402 `SupportedLocales`: filters `requested` to canonical tags supported
 /// by `p` under `matcher`.
-export SupportedLocales(a: &Arena, p: &blob.Provider, requested: []str, matcher: MatcherKind): InvalidLocale|OutOfMemory![]str from a {
+export SupportedLocales(
+    a: &Arena,
+    p: &blob.Provider,
+    requested: []str,
+    matcher: MatcherKind,
+): InvalidLocale|OutOfMemory![]str from a {
     var out := List[str].New(a)
     for tag in requested {
         loc := try Locale.Parse(a, p, tag)
         idx := match matcher {
-            .Lookup { LookupSingle(a, p, &loc) }
-            .BestFit { BestFitSingle(a, p, &loc) }
+            .Lookup { try LookupSingle(a, p, &loc) }
+            .BestFit { try BestFitSingle(a, p, &loc) }
         }
         if idx >= 0 {
             canon := try loc.Format(a)

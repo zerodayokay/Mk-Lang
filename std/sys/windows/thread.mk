@@ -59,13 +59,19 @@ Start(entry: fn(*u8), arg: *u8, stack: int, keep: bool): OsResult {
         return Fail(87)
     }
     unsafe "kernel32; the start record lives until the thread has read it" {
-        rec := raw.PtrCast[u8, ThreadRec](VirtualAlloc(raw.Null[u8](), 4096, MemCommit | MemReserve, PageReadWrite))
+        rec := raw.PtrCast[
+            u8,
+            ThreadRec,
+        ](VirtualAlloc(raw.Null[u8](), 4096, MemCommit | MemReserve, PageReadWrite))
         if raw.IsNull(rec) {
             return LastError()
         }
-        raw.Write(rec, ThreadRec(entry: entry, arg: arg, own: if keep { 0 } else { 1 }))
+        raw.Write(rec, ThreadRec(entry, arg, own: if keep { 0 } else { 1 }))
         var tid: u32 = 0
-        h := CreateThread(raw.Null[u8](), Trunc[uint](stack), MkThreadStart, raw.PtrCast[ThreadRec, u8](rec), StackReservation,
+        h := CreateThread(raw.Null[u8](), Trunc[uint](stack), MkThreadStart, raw.PtrCast[
+            ThreadRec,
+            u8,
+        ](rec), StackReservation,
             raw.OfMut(mut tid))
         if h == 0 {
             r := LastError()
@@ -100,7 +106,15 @@ MkThreadStart(p: *u8): u32 {
         _ = ThreadInit()
         var self: uint = 0
         me := GetCurrentProcess()
-        if rec.own != 0 && DuplicateHandle(me, CurrentThread, me, raw.OfMut(mut self), 0, 0, DuplicateSameAccess) == 0 {
+        if rec.own != 0 && DuplicateHandle(
+            me,
+            CurrentThread,
+            me,
+            raw.OfMut(mut self),
+            0,
+            0,
+            DuplicateSameAccess,
+        ) == 0 {
             self = 0
         }
         k := MadeEnter(self)
@@ -127,7 +141,7 @@ struct MadeTable {
     users: [2048]u32
 }
 
-var Made: MadeTable = MadeTable(ids: [0; 2048], hs: [0; 2048], users: [0; 2048])
+var Made: MadeTable = Zero[MadeTable]()
 
 // MadeClaiming marks an id word whose entry is being filled or left:
 // thread ids are multiples of four, so no thread's id is 1.
@@ -274,6 +288,7 @@ export SemInit(s: mut Sem): bool {
         if h == 0 {
             return false
         }
+        // Edge: initializes count before s is published to other threads.
         s.count.Store(0)
         s.h = h
         return true
@@ -320,6 +335,7 @@ export SemWait(s: &Sem, timeout_ns: i64): bool {
             ThreadYield()
             continue
         }
+        // Edge: seq_cst cancel of our waiter count paired with SemPost's Cas.
         if s.count.Cas(c, c + 1) {
             return false
         }

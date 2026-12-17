@@ -17,258 +17,6 @@
 
 import std.mem
 
-const SpirvMagic: u32 = 0x07230203
-const SpirvMaxBound: u32 = 4194304
-const SpirvMaxTypeDepth: int = 64
-// The largest byte size a type may have; larger fails LimitExceeded.
-const SpirvMaxTypeSize: int = 0xFFFFFFFF
-
-// SPIR-V opcodes
-const SpvOpSourceContinued: u16 = 2
-const SpvOpSource: u16 = 3
-const SpvOpSourceExtension: u16 = 4
-const SpvOpName: u16 = 5
-const SpvOpMemberName: u16 = 6
-const SpvOpString: u16 = 7
-const SpvOpExtension: u16 = 10
-const SpvOpExtInstImport: u16 = 11
-const SpvOpMemoryModel: u16 = 14
-const SpvOpEntryPoint: u16 = 15
-const SpvOpExecutionMode: u16 = 16
-const SpvOpCapability: u16 = 17
-const SpvOpTypeVoid: u16 = 19
-const SpvOpTypeBool: u16 = 20
-const SpvOpTypeInt: u16 = 21
-const SpvOpTypeFloat: u16 = 22
-const SpvOpTypeVector: u16 = 23
-const SpvOpTypeMatrix: u16 = 24
-const SpvOpTypeImage: u16 = 25
-const SpvOpTypeSampler: u16 = 26
-const SpvOpTypeSampledImage: u16 = 27
-const SpvOpTypeArray: u16 = 28
-const SpvOpTypeRuntimeArray: u16 = 29
-const SpvOpTypeStruct: u16 = 30
-const SpvOpTypePointer: u16 = 32
-const SpvOpConstantTrue: u16 = 41
-const SpvOpConstantFalse: u16 = 42
-const SpvOpConstant: u16 = 43
-const SpvOpConstantComposite: u16 = 44
-const SpvOpConstantNull: u16 = 46
-const SpvOpSpecConstantTrue: u16 = 48
-const SpvOpSpecConstantFalse: u16 = 49
-const SpvOpSpecConstant: u16 = 50
-const SpvOpSpecConstantComposite: u16 = 51
-const SpvOpSpecConstantOp: u16 = 52
-const SpvOpFunction: u16 = 54
-const SpvOpFunctionEnd: u16 = 56
-const SpvOpVariable: u16 = 59
-const SpvOpAccessChain: u16 = 65
-const SpvOpInBoundsAccessChain: u16 = 66
-const SpvOpPtrAccessChain: u16 = 67
-const SpvOpDecorate: u16 = 71
-const SpvOpMemberDecorate: u16 = 72
-const SpvOpDecorationGroup: u16 = 73
-const SpvOpGroupDecorate: u16 = 74
-const SpvOpGroupMemberDecorate: u16 = 75
-const SpvOpModuleProcessed: u16 = 330
-const SpvOpExecutionModeId: u16 = 331
-const SpvOpDecorateId: u16 = 332
-const SpvOpDecorateString: u16 = 5632
-const SpvOpMemberDecorateString: u16 = 5633
-
-// Storage classes
-const SpvScUniformConstant: u32 = 0
-const SpvScInput: u32 = 1
-const SpvScUniform: u32 = 2
-const SpvScOutput: u32 = 3
-const SpvScPushConstant: u32 = 9
-const SpvScStorageBuffer: u32 = 12
-
-// Decorations
-const SpvDecBlock: u32 = 2
-const SpvDecBufferBlock: u32 = 3
-const SpvDecRowMajor: u32 = 4
-const SpvDecColMajor: u32 = 5
-const SpvDecArrayStride: u32 = 6
-const SpvDecMatrixStride: u32 = 7
-const SpvDecBuiltIn: u32 = 11
-const SpvDecNonWritable: u32 = 24
-const SpvDecLocation: u32 = 30
-const SpvDecBinding: u32 = 33
-const SpvDecDescriptorSet: u32 = 34
-const SpvDecOffset: u32 = 35
-const SpvDecCounterBuffer: u32 = 5634
-
-// Execution models / modes / caps
-const SpvExecVertex: u32 = 0
-const SpvExecFragment: u32 = 4
-const SpvExecGlCompute: u32 = 5
-const SpvModeLocalSize: u32 = 17
-const SpvCapDrawParameters: u32 = 4427
-
-const SpvBindUniform: u8 = 1
-const SpvBindStorage: u8 = 2
-const SpvBindTexture: u8 = 3
-const SpvBindSampler: u8 = 4
-
-struct SpvBinding {
-    set: u32
-    binding: u32
-    kind: u8
-    read_only: bool
-    block_size: int
-    dim: ViewDimension
-    multisampled: bool
-    sample_class: u8
-    is_block_array: bool
-    non_const_index: bool
-}
-
-struct SpvVertexInput {
-    location: int
-    num_class: u8
-}
-
-struct SpirvReflection {
-    stage: Stage
-    uses_draw_parameters: bool
-    local_x: int
-    local_y: int
-    local_z: int
-    push_size: int
-    bindings: HeapList[SpvBinding]
-    inputs: HeapList[SpvVertexInput]
-}
-
-SpirvReflection.Free(self, a: &Alloc) {
-    SpirvReflection(stage: _, uses_draw_parameters: _, local_x: _, local_y: _, local_z: _, push_size: _, bindings, inputs) := self
-    bindings.Free(a)
-    inputs.Free(a)
-}
-
-ReadU32Le(b: []u8, byte_off: int): u32 {
-    return u32(b[byte_off]) | (u32(b[byte_off + 1]) << 8) | (u32(b[byte_off + 2]) << 16) | (u32(b[byte_off + 3]) << 24)
-}
-
-ReadWord(b: []u8, word_idx: int): u32 {
-    return ReadU32Le(b, word_idx * 4)
-}
-
-// Checks NUL-terminated UTF-8-like string starting at word_idx within [word_idx, end_word).
-// Returns word index right after the string, or -1 if malformed.
-SpvReadStringEnd(b: []u8, word_idx: int, end_word: int): int {
-    var wi := word_idx
-    for wi < end_word {
-        w := ReadWord(b, wi)
-        b0 := w & 0xFF
-        b1 := (w >> 8) & 0xFF
-        b2 := (w >> 16) & 0xFF
-        b3 := (w >> 24) & 0xFF
-        if b0 == 0 || b1 == 0 || b2 == 0 || b3 == 0 {
-            return wi + 1
-        }
-        wi += 1
-    }
-    return -1
-}
-
-SpvStringEq(b: []u8, word_idx: int, end_word: int, target: str): bool {
-    tb := target.AsBytes()
-    tlen := tb.Len()
-    max_bytes := (end_word - word_idx) * 4
-    if tlen >= max_bytes {
-        return false
-    }
-    base := word_idx * 4
-    for i in 0..tlen {
-        if b[base + i] != tb[i] {
-            return false
-        }
-    }
-    return b[base + tlen] == 0
-}
-
-SpvStageToExecModel(s: Stage): u32 {
-    return match s {
-        .Vertex { SpvExecVertex }
-        .Fragment { SpvExecFragment }
-        .Compute { SpvExecGlCompute }
-    }
-}
-
-SpvHasResultId(op: u16): bool {
-    return match op {
-        11 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 32 |
-            41 | 42 | 43 | 44 | 46 | 48 | 49 | 50 | 51 | 52 | 54 | 59 | 65 | 66 | 67 |
-            7 | 73 { true }
-        _ { false }
-    }
-}
-
-SpvResultIdWord(op: u16): int {
-    // OpString(7), OpExtInstImport(11), OpType*(19..39), OpDecorationGroup(73) have result ID at word 1.
-    // OpConstant*(41..52), OpFunction(54), OpVariable(59), OpAccessChain(65..67) have result ID at word 2.
-    if (op >= 19 && op <= 39) || op == 7 || op == 11 || op == 73 {
-        return 1
-    }
-    return 2
-}
-
-SpvTypeIdWord(op: u16): bool {
-    return op >= 19 && op <= 39
-}
-
-// Compact preamble record stored in a fixed-size or heap-backed table.
-const SpvHashCap: int = 512
-
-struct SpvTypeRec {
-    id: u32
-    op: u16
-    w1: u32
-    w2: u32
-    w3: u32
-    w4: u32
-    w5: u32
-    w6: u32
-    word_pos: int
-    wc: int
-}
-
-struct SpvVarRec {
-    id: u32
-    ptr_type: u32
-    sc: u32
-    set: u32
-    binding: u32
-    has_set: bool
-    has_binding: bool
-    location: i32
-    has_builtin: bool
-    non_writable: bool
-    non_const_index: bool
-}
-
-struct SpvDecRec {
-    target: u32
-    member: i32
-    dec: u32
-    val: u32
-}
-
-struct SpvScratch {
-    types: [512]SpvTypeRec
-    type_count: int
-    type_hash: [1024]i16
-    vars: [64]SpvVarRec
-    var_count: int
-    decs: [1024]SpvDecRec
-    dec_count: int
-    const_ids: [256]u32
-    const_vals: [256]int
-    const_count: int
-    const_hash: [512]i16
-}
-
 SpvHashU32(x: u32, mask: int): int {
     h := x ^ (x >> 16)
     return int(h) & mask
@@ -321,7 +69,7 @@ SpvFindType(s: &SpvScratch, id: u32): int {
 
 SpvAddConst(s: mut SpvScratch, id: u32, val: int, at: int): Invalid!void {
     if s.const_count >= 256 {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: at)
+        fail Invalid(misuse: Misuse.LimitExceeded, at)
     }
     idx := s.const_count
     s.const_ids[idx] = id
@@ -343,7 +91,7 @@ SpvAddConst(s: mut SpvScratch, id: u32, val: int, at: int): Invalid!void {
 // length: any negative value as -1, and any value past SpirvMaxTypeSize as
 // SpirvMaxTypeSize + 1.
 SpvAddIntConst(s: mut SpvScratch, b: []u8, pos: int, wc: int): Invalid!void {
-    ti := SpvFindType(&*s, ReadWord(b, pos + 1))
+    ti := SpvFindType(&s, ReadWord(b, pos + 1))
     if ti < 0 {
         fail Invalid(misuse: Misuse.BadShader, at: pos)
     }
@@ -412,10 +160,15 @@ SpvAddDec(s: mut SpvScratch, rec: SpvDecRec, at: int): Invalid!void {
         return
     }
     if s.dec_count >= 1024 {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: at)
+        fail Invalid(misuse: Misuse.LimitExceeded, at)
     }
     var p := s.dec_count
-    for p > 0 && !SpvDecBefore(&s.decs[p - 1], rec.target, rec.member, rec.dec) && !SpvDecSame(&s.decs[p - 1], rec) {
+    for p > 0 && !SpvDecBefore(
+        &s.decs[p - 1],
+        rec.target,
+        rec.member,
+        rec.dec,
+    ) && !SpvDecSame(&s.decs[p - 1], rec) {
         s.decs[p] = s.decs[p - 1]
         p -= 1
     }
@@ -439,7 +192,7 @@ SpvFindDec(s: &SpvScratch, target: u32, member: i32, dec: u32): ?u32 {
             hi = mid
         }
     }
-    if lo < s.dec_count && SpvDecSame(&s.decs[lo], SpvDecRec(target: target, member: member, dec: dec, val: 0)) {
+    if lo < s.dec_count && SpvDecSame(&s.decs[lo], SpvDecRec(target, member, dec, val: 0)) {
         return some(s.decs[lo].val)
     }
     return none
@@ -467,7 +220,7 @@ SpvHasMemberDec(s: &SpvScratch, target: u32, member: int, dec: u32): bool {
 // x * y for sizes in 0..=SpirvMaxTypeSize, or LimitExceeded past it.
 SpvSizeMul(x: int, y: int, at: int): Invalid!int {
     if y != 0 && x > SpirvMaxTypeSize / y {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: at)
+        fail Invalid(misuse: Misuse.LimitExceeded, at)
     }
     return x * y
 }
@@ -475,7 +228,7 @@ SpvSizeMul(x: int, y: int, at: int): Invalid!int {
 // x + y for sizes in 0..=SpirvMaxTypeSize, or LimitExceeded past it.
 SpvSizeAdd(x: int, y: int, at: int): Invalid!int {
     if x > SpirvMaxTypeSize - y {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: at)
+        fail Invalid(misuse: Misuse.LimitExceeded, at)
     }
     return x + y
 }
@@ -494,7 +247,7 @@ struct SpvSizeFrame {
 // or push-constant members share it. An array length must be a positive
 // integer OpConstant or OpSpecConstant.
 SpvTypeSize(b: []u8, s: &SpvScratch, sizes: mut [512]int, root_id: u32): Invalid!int {
-    var stack: [64]SpvSizeFrame = [SpvSizeFrame(type_id: 0, step: 0, acc_size: 0, member_idx: 0); 64]
+    var stack: [64]SpvSizeFrame = [Zero[SpvSizeFrame](); 64]
     var sp := 0
     stack[0] = SpvSizeFrame(type_id: root_id, step: 0, acc_size: 0, member_idx: 0)
     var last_result := 0
@@ -552,10 +305,18 @@ SpvTypeSize(b: []u8, s: &SpvScratch, sizes: mut [512]int, root_id: u32): Invalid
                 if arr_len > SpirvMaxTypeSize {
                     fail Invalid(misuse: Misuse.LimitExceeded, at: t.word_pos)
                 }
-                stride := int(SpvGetDecVal(s, t.id, SpvDecArrayStride) else { Trunc[u32](last_result) })
+                stride := int(SpvGetDecVal(
+                    s,
+                    t.id,
+                    SpvDecArrayStride,
+                ) else { Trunc[u32](last_result) })
                 last_result = try SpvSizeMul(stride, arr_len, t.word_pos)
             } else {
-                last_result = int(SpvGetDecVal(s, t.id, SpvDecArrayStride) else { Trunc[u32](last_result) })
+                last_result = int(SpvGetDecVal(
+                    s,
+                    t.id,
+                    SpvDecArrayStride,
+                ) else { Trunc[u32](last_result) })
             }
         } else if t.op == SpvOpTypeStruct {
             mcount := t.wc - 2
@@ -573,7 +334,12 @@ SpvTypeSize(b: []u8, s: &SpvScratch, sizes: mut [512]int, root_id: u32): Invalid
             }
             if mcount > 0 {
                 mi := stack[sp].member_idx
-                moff := int(SpvGetMemberDecVal(s, t.id, mi, SpvDecOffset) else { Trunc[u32](stack[sp].acc_size) })
+                moff := int(SpvGetMemberDecVal(
+                    s,
+                    t.id,
+                    mi,
+                    SpvDecOffset,
+                ) else { Trunc[u32](stack[sp].acc_size) })
                 end_off := try SpvSizeAdd(moff, last_result, t.word_pos)
                 if end_off > stack[sp].acc_size {
                     stack[sp].acc_size = end_off
@@ -625,7 +391,12 @@ SpvCheckPushConstant(b: []u8, s: &SpvScratch, sizes: mut [512]int, struct_id: u3
         if msz > 0 {
             if mt.op == SpvOpTypeMatrix {
                 cols := int(mt.w2)
-                mstride := int(SpvGetMemberDecVal(s, struct_id, mi, SpvDecMatrixStride) else { u32(16) })
+                mstride := int(SpvGetMemberDecVal(
+                    s,
+                    struct_id,
+                    mi,
+                    SpvDecMatrixStride,
+                ) else { u32(16) })
                 col_sz := try SpvTypeSize(b, s, sizes, mt.w1)
                 if mstride <= 0 || col_sz <= 0 || col_sz > 16 {
                     fail Invalid(misuse: Misuse.ShaderMismatch, at: mt.word_pos)
@@ -692,7 +463,12 @@ SpvSectionOf(op: u16): int {
     }
 }
 
-ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?SpirvReflection from a {
+ValidateAndParseSpirv(
+    b: []u8,
+    stage: Stage,
+    entry: str,
+    a: ?&Alloc,
+): Error!?SpirvReflection from a {
     if b.Len() < 20 || b.Len() % 4 != 0 {
         fail Invalid(misuse: Misuse.BadShader, at: -1)
     }
@@ -714,7 +490,7 @@ ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?Spi
         fail Invalid(misuse: Misuse.BadShader, at: 4)
     }
 
-    var scr: SpvScratch = mem.Zeroed[SpvScratch]()
+    var scr: SpvScratch = Zero[SpvScratch]()
     SpvScratchInit(mut scr)
 
     total_words := b.Len() / 4
@@ -855,7 +631,7 @@ ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?Spi
                 fail Invalid(misuse: Misuse.ShaderMismatch, at: pos)
             }
             val := if wc >= 4 { ReadWord(b, pos + 3) } else { u32(0) }
-            try SpvAddDec(mut scr, SpvDecRec(target: tgt, member: -1, dec: dec, val: val), pos)
+            try SpvAddDec(mut scr, SpvDecRec(target: tgt, member: -1, dec, val), pos)
         } else if op == SpvOpMemberDecorate {
             if wc < 4 {
                 fail Invalid(misuse: Misuse.BadShader, at: pos)
@@ -874,7 +650,7 @@ ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?Spi
                 fail Invalid(misuse: Misuse.ShaderMismatch, at: pos)
             }
             val := if wc >= 5 { ReadWord(b, pos + 4) } else { u32(0) }
-            try SpvAddDec(mut scr, SpvDecRec(target: tgt, member: mem, dec: dec, val: val), pos)
+            try SpvAddDec(mut scr, SpvDecRec(target: tgt, member: mem, dec, val), pos)
         } else if SpvTypeIdWord(op) {
             if wc < 2 {
                 fail Invalid(misuse: Misuse.BadShader, at: pos)
@@ -897,10 +673,16 @@ ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?Spi
                 if w1 >= bound || w2 >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
             } else if op == SpvOpTypeStruct {
                 for wi in 2..wc {
-                    if ReadWord(b, pos + wi) >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+                    if ReadWord(
+                        b,
+                        pos + wi,
+                    ) >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
                 }
             }
-            try SpvAddType(mut scr, SpvTypeRec(id: rid, op: op, w1: w1, w2: w2, w3: w3, w4: w4, w5: w5, w6: w6, word_pos: pos, wc: wc))
+            try SpvAddType(
+                mut scr,
+                SpvTypeRec(id: rid, op, w1, w2, w3, w4, w5, w6, word_pos: pos, wc),
+            )
         } else if op == SpvOpConstant {
             if wc < 4 { fail Invalid(misuse: Misuse.BadShader, at: pos) }
             if ReadWord(b, pos + 1) >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
@@ -917,7 +699,10 @@ ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?Spi
             vid := ReadWord(b, pos + 2)
             sc := ReadWord(b, pos + 3)
             if pty >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
-            if wc >= 5 && ReadWord(b, pos + 4) >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
+            if wc >= 5 && ReadWord(
+                b,
+                pos + 4,
+            ) >= bound { fail Invalid(misuse: Misuse.BadShader, at: pos) }
             if !seen_function {
                 if scr.var_count >= 64 {
                     fail Invalid(misuse: Misuse.LimitExceeded, at: pos)
@@ -932,7 +717,7 @@ ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?Spi
                 scr.vars[scr.var_count] = SpvVarRec(
                     id: vid,
                     ptr_type: pty,
-                    sc: sc,
+                    sc,
                     set: set_v else { u32(0) },
                     binding: bind_v else { u32(0) },
                     has_set: set_v.IsSome(),
@@ -1028,7 +813,10 @@ ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?Spi
         if v.sc == SpvScInput && stage == Stage.Vertex && !v.has_builtin && v.location >= 0 {
             cls := SpvScalarClass(&scr, pointee)
             if has_refl {
-                try out_inputs.Push(a.Must(), SpvVertexInput(location: int(v.location), num_class: cls))
+                try out_inputs.Push(
+                    a.Must(),
+                    SpvVertexInput(location: int(v.location), num_class: cls),
+                )
             }
             continue
         }
@@ -1058,7 +846,21 @@ ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?Spi
             if v.sc == SpvScUniformConstant {
                 if el.op == SpvOpTypeSampler {
                     if has_refl {
-                        try out_bindings.Push(a.Must(), SpvBinding(set: v.set, binding: v.binding, kind: SpvBindSampler, read_only: true, block_size: 0, dim: ViewDimension.D2, multisampled: false, sample_class: NumClassFloat, is_block_array: false, non_const_index: false))
+                        try out_bindings.Push(
+                            a.Must(),
+                            SpvBinding(
+                                set: v.set,
+                                binding: v.binding,
+                                kind: SpvBindSampler,
+                                read_only: true,
+                                block_size: 0,
+                                dim: ViewDimension.D2,
+                                multisampled: false,
+                                sample_class: NumClassFloat,
+                                is_block_array: false,
+                                non_const_index: false,
+                            ),
+                        )
                     }
                 } else if el.op == SpvOpTypeImage {
                     dim_opt := SpvImageDim(el.w2, el.w4)
@@ -1072,7 +874,21 @@ ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?Spi
                     }
                     scls := SpvScalarClass(&scr, el.w1)
                     if has_refl {
-                        try out_bindings.Push(a.Must(), SpvBinding(set: v.set, binding: v.binding, kind: SpvBindTexture, read_only: true, block_size: 0, dim: dim, multisampled: el.w5 != 0, sample_class: scls, is_block_array: false, non_const_index: false))
+                        try out_bindings.Push(
+                            a.Must(),
+                            SpvBinding(
+                                set: v.set,
+                                binding: v.binding,
+                                kind: SpvBindTexture,
+                                read_only: true,
+                                block_size: 0,
+                                dim,
+                                multisampled: el.w5 != 0,
+                                sample_class: scls,
+                                is_block_array: false,
+                                non_const_index: false,
+                            ),
+                        )
                     }
                 } else {
                     fail Invalid(misuse: Misuse.ShaderMismatch, at: el.word_pos)
@@ -1111,12 +927,12 @@ ValidateAndParseSpirv(b: []u8, stage: Stage, entry: str, a: ?&Alloc): Error!?Spi
 
     if has_refl {
         return some(SpirvReflection(
-            stage: stage,
+            stage,
             uses_draw_parameters: uses_draw_params,
-            local_x: local_x,
-            local_y: local_y,
-            local_z: local_z,
-            push_size: push_size,
+            local_x,
+            local_y,
+            local_z,
+            push_size,
             bindings: out_bindings,
             inputs: out_inputs,
         ))

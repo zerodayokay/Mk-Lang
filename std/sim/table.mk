@@ -59,20 +59,20 @@ BeginH(io: Io, fk: int, h: uint, e: mut Entry): core.IoResult {
     if !e.ok {
         return Dead()
     }
-    w := WorldOf(&*e)
+    w := WorldOf(&e)
     var k := fk
-    if k >= 0 && h != 0 && w.fault[k] != 0 && (FindHand(&*w, h, HTerm) >= 0 || IsPipeHand(&*w, h)) {
+    if k >= 0 && h != 0 && w.fault[k] != 0 && (FindHand(&w, h, HTerm) >= 0 || IsPipeHand(&w, h)) {
         k = FNone
     }
     g := w.Gate(k)
     if g.err == core.SysErr.Reset {
-        c := FindHand(&*w, h, HConn)
+        c := FindHand(&w, h, HConn)
         if c >= 0 {
             ResetConn(w, w.handles.Get(c).obj)
         }
     }
     if g.err != core.SysErr.None {
-        Leave(&*e)
+        Leave(&e)
         e.ok = false
         return g
     }
@@ -90,9 +90,9 @@ BeginH(io: Io, fk: int, h: uint, e: mut Entry): core.IoResult {
 // ran meanwhile (a close, a Restart) is seen. A run that died meanwhile
 // answers Canceled, with e released.
 Handoff(io: Io, e: mut Entry): core.IoResult {
-    w := WorldOf(&*e)
-    i := FindT(&*w, w.holder)
-    if i < 0 || !IsHolder(&*w) {
+    w := WorldOf(&e)
+    i := FindT(&w, w.holder)
+    if i < 0 || !IsHolder(&w) {
         return Ok(0)
     }
     w.tasks.Mut(i).state = TReady
@@ -101,8 +101,8 @@ Handoff(io: Io, e: mut Entry): core.IoResult {
         e.ok = false
         return Dead()
     }
-    if WorldOf(&*e).dead {
-        Leave(&*e)
+    if WorldOf(&e).dead {
+        Leave(&e)
         e.ok = false
         return Dead()
     }
@@ -116,18 +116,18 @@ Handoff(io: Io, e: mut Entry): core.IoResult {
 // one-task run does. False when the run died meanwhile: e is released and
 // the operation must not run.
 DiskWait(io: Io, e: mut Entry): bool {
-    w := WorldOf(&*e)
+    w := WorldOf(&e)
     lat := w.Latency(DiskLo, DiskHi)
-    if !IsHolder(&*w) {
+    if !IsHolder(&w) {
         // With main alone, the deadlines the clock passed fire here, and
         // the next operation in a scope one cut sees it.
         w.clock += lat
         MainAloneFire(w)
         return true
     }
-    if BlockAs(io, e, BSleep, 0, w.clock + lat) != core.SysErr.None || WorldOf(&*e).dead {
+    if BlockAs(io, e, BSleep, 0, w.clock + lat) != core.SysErr.None || WorldOf(&e).dead {
         if e.ok {
-            Leave(&*e)
+            Leave(&e)
             e.ok = false
         }
         return false
@@ -169,16 +169,16 @@ NetBlock(io: Io, e: mut Entry, weigh: bool, until: i64, cut: mut i64): core.SysE
     if !weigh {
         return BlockAs(io, e, BNet, 0, until)
     }
-    w := WorldOf(&*e)
-    i := FindT(&*w, w.holder)
+    w := WorldOf(&e)
+    i := FindT(&w, w.holder)
     if i >= 0 {
         w.tasks.Mut(i).weigh = true
         w.tasks.Mut(i).cut = -1
     }
     st := BlockAs(io, e, BNet, 0, until)
     if e.ok {
-        w2 := WorldOf(&*e)
-        j := FindT(&*w2, w2.holder)
+        w2 := WorldOf(&e)
+        j := FindT(&w2, w2.holder)
         if j >= 0 {
             if w2.tasks.Get(j).cut >= 0 {
                 *cut = w2.tasks.Get(j).cut
@@ -191,7 +191,7 @@ NetBlock(io: Io, e: mut Entry, weigh: bool, until: i64, cut: mut i64): core.SysE
 }
 
 NoEntry(): Entry {
-    return Entry(slot: 0, w: raw.Null[World](), ok: false)
+    return Zero[Entry]()
 }
 
 SimOpen(io: Io, p: str, mode: u32): core.IoResult {
@@ -228,14 +228,14 @@ SimRead(io: Io, h: uint, buf: mut []u8, pos: i64): core.IoResult {
     if g.err != core.SysErr.None {
         return g
     }
-    if FindHand(&*WorldOf(&e), h, HTerm) >= 0 {
+    if FindHand(&WorldOf(&e), h, HTerm) >= 0 {
         // The terminal's input is read by rt.TermWait and rt.TermRead
         // (term.mk), as std.term reads it.
         Leave(&e)
         return Fail(core.SysErr.Unsupported)
     }
-    if FindHand(&*WorldOf(&e), h, HConn) >= 0 {
-        pipe := IsPipeHand(&*WorldOf(&e), h)
+    if FindHand(&WorldOf(&e), h, HConn) >= 0 {
+        pipe := IsPipeHand(&WorldOf(&e), h)
         r := RecvLoop(io, mut e, h, buf)
         if pipe && r.err == core.SysErr.None && r.value > 0 {
             PipeTook(io)
@@ -255,44 +255,44 @@ SimRead(io: Io, h: uint, buf: mut []u8, pos: i64): core.IoResult {
 // tasks, wait for the network instead of a deadlock's Canceled. It
 // releases e.
 RecvLoop(io: Io, e: mut Entry, h: uint, buf: mut []u8): core.IoResult {
-    if !IsHolder(&*WorldOf(&*e)) && !MainWaits(&*WorldOf(&*e)) {
+    if !IsHolder(&WorldOf(&e)) && !MainWaits(&WorldOf(&e)) {
         // Main alone, its bytes still in flight: NetRecv moves the clock to
         // their arrival, so a deadline before it fires first and cuts the
         // receive there, as a sleep's does.
-        at := InFlight(&*WorldOf(&*e), h)
-        if at > 0 && MainAloneUntil(io, WorldOf(&*e), at) {
-            Leave(&*e)
+        at := InFlight(&WorldOf(&e), h)
+        if at > 0 && MainAloneUntil(io, WorldOf(&e), at) {
+            Leave(&e)
             return Fail(core.SysErr.Canceled)
         }
     }
-    var r := NetRecv(WorldOf(&*e), h, buf, IsHolder(&*WorldOf(&*e)))
+    var r := NetRecv(WorldOf(&e), h, buf, IsHolder(&WorldOf(&e)))
     // A stream's receive is weighed; a pipe's is not.
-    weigh := !IsPipeHand(&*WorldOf(&*e), h)
-    for r.err == core.SysErr.Canceled && IsHolder(&*WorldOf(&*e)) {
+    weigh := !IsPipeHand(&WorldOf(&e), h)
+    for r.err == core.SysErr.Canceled && IsHolder(&WorldOf(&e)) {
         var cut: i64 = -1
         if !Await(io, e, r, weigh, mut cut) {
             if e.ok {
-                Leave(&*e)
+                Leave(&e)
             }
             return Dead()
         }
-        if cut >= 0 && DataCut(&*WorldOf(&*e), h, cut) {
+        if cut >= 0 && DataCut(&WorldOf(&e), h, cut) {
             // A deadline that cancelled the wait came before the bytes:
             // Canceled with nothing taken, as natively.
-            Leave(&*e)
+            Leave(&e)
             return Fail(core.SysErr.Canceled)
         }
         // A weighed take reads only the bytes that arrived by the cut:
         // natively the read woke for them, before the deadline, and bytes
         // that came after it stay for the next read.
-        lim := if cut >= 0 { ArrivedBy(&*WorldOf(&*e), h, cut) } else { 0 }
+        lim := if cut >= 0 { ArrivedBy(&WorldOf(&e), h, cut) } else { 0 }
         if lim > 0 && lim < buf.Len() {
-            r = NetRecv(WorldOf(&*e), h, mut buf[0..lim], true)
+            r = NetRecv(WorldOf(&e), h, mut buf[0..lim], true)
         } else {
-            r = NetRecv(WorldOf(&*e), h, buf, true)
+            r = NetRecv(WorldOf(&e), h, buf, true)
         }
     }
-    for r.err == core.SysErr.Canceled && !IsHolder(&*WorldOf(&*e)) && MainWaits(&*WorldOf(&*e)) {
+    for r.err == core.SysErr.Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, e, -1)
         if !e.ok {
             return Dead()
@@ -301,19 +301,19 @@ RecvLoop(io: Io, e: mut Entry, h: uint, buf: mut []u8): core.IoResult {
             // Woken in a cancelled scope (the cancel itself, or an event
             // after it): Canceled with nothing taken, as a native receive
             // the cancel walk ends, so the read can be made again.
-            Leave(&*e)
+            Leave(&e)
             return Fail(core.SysErr.Canceled)
         }
-        r = NetRecv(WorldOf(&*e), h, buf, false)
+        r = NetRecv(WorldOf(&e), h, buf, false)
         if st != core.SysErr.None {
             // Deadlocked or cancelled: this answer stands.
             break
         }
     }
     if r.err == core.SysErr.Canceled {
-        MainAloneCut(WorldOf(&*e))
+        MainAloneCut(WorldOf(&e))
     }
-    Leave(&*e)
+    Leave(&e)
     return r
 }
 
@@ -331,16 +331,16 @@ SimWrite(io: Io, h: uint, data: []u8, pos: i64): core.IoResult {
         return g
     }
     var r := Fail(core.SysErr.Closed)
-    if FindHand(&*WorldOf(&e), h, HTerm) >= 0 {
+    if FindHand(&WorldOf(&e), h, HTerm) >= 0 {
         // What a program writes to the simulated terminal is discarded,
         // all of it at once.
         Leave(&e)
         return Ok(i64(data.Len()))
     }
-    if IsPipeHand(&*WorldOf(&e), h) {
+    if IsPipeHand(&WorldOf(&e), h) {
         return PipeSendLoop(io, mut e, h, data)
     }
-    if FindHand(&*WorldOf(&e), h, HConn) >= 0 {
+    if FindHand(&WorldOf(&e), h, HConn) >= 0 {
         w := WorldOf(&e)
         r = NetSend(w, h, data)
         WakeNet(w)
@@ -364,9 +364,9 @@ SimSize(io: Io, h: uint): core.IoResult {
     }
     w := WorldOf(&e)
     var r := Fail(core.SysErr.Closed)
-    if FindHand(&*w, h, HFile) >= 0 {
+    if FindHand(&w, h, HFile) >= 0 {
         r = DiskSize(w, h)
-    } else if HandKind(&*w, h) != 0 {
+    } else if HandKind(&w, h) != 0 {
         // A socket or a directory stream has no size, as a pipe has none.
         r = Ok(0)
     }
@@ -396,7 +396,13 @@ SimClose(io: Io, h: uint): core.IoResult {
         return g
     }
     w := WorldOf(&e)
-    r := if !DiskClose(w, h) && !NetClose(w, h) && !KidClose(w, h) && !TermClose(w, h) { Fail(core.SysErr.Closed) } else { Ok(0) }
+    r := if !DiskClose(
+        w,
+        h,
+    ) && !NetClose(
+        w,
+        h,
+    ) && !KidClose(w, h) && !TermClose(w, h) { Fail(core.SysErr.Closed) } else { Ok(0) }
     WakeNet(w)
     Settle(io, mut e)
     Leave(&e)
@@ -494,7 +500,7 @@ SimAccept(io: Io, h: uint): core.IoResult {
         return g
     }
     var r := NetAccept(WorldOf(&e), h)
-    for r.err == core.SysErr.Canceled && IsHolder(&*WorldOf(&e)) {
+    for r.err == core.SysErr.Canceled && IsHolder(&WorldOf(&e)) {
         var cut: i64 = -1
         if NetBlock(io, mut e, true, -1, mut cut) != core.SysErr.None {
             if e.ok {
@@ -502,7 +508,7 @@ SimAccept(io: Io, h: uint): core.IoResult {
             }
             return Dead()
         }
-        if cut >= 0 && ConnCut(&*WorldOf(&e), h, cut) {
+        if cut >= 0 && ConnCut(&WorldOf(&e), h, cut) {
             // A deadline that cancelled the wait came before the
             // connection: Canceled with nothing taken, as natively; the
             // next accept takes it.
@@ -513,7 +519,7 @@ SimAccept(io: Io, h: uint): core.IoResult {
     }
     // A waiter outside the baton (main) waits for a dial as RecvLoop
     // waits for data, while a task of the run may still dial.
-    for r.err == core.SysErr.Canceled && !IsHolder(&*WorldOf(&e)) && MainWaits(&*WorldOf(&e)) {
+    for r.err == core.SysErr.Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, mut e, -1)
         if !e.ok {
             return Dead()
@@ -553,7 +559,7 @@ SimDial(io: Io, addr: str): core.IoResult {
     // returns a round trip later. The holder sleeps that round trip as an
     // event; a dead run still returns the handle, whose close is
     // then safe.
-    if IsHolder(&*WorldOf(&e)) {
+    if IsHolder(&WorldOf(&e)) {
         if BlockAs(io, mut e, BSleep, 0, WorldOf(&e).clock + rtt) != core.SysErr.None {
             if e.ok {
                 Leave(&e)
@@ -606,7 +612,7 @@ SimSend(io: Io, h: uint, data: []u8): core.IoResult {
     if g.err != core.SysErr.None {
         return g
     }
-    if WorldOf(&e).net_faults.stream_buffer > 0 && FindHand(&*WorldOf(&e), h, HConn) >= 0 {
+    if WorldOf(&e).net_faults.stream_buffer > 0 && FindHand(&WorldOf(&e), h, HConn) >= 0 {
         return PipeSendLoop(io, mut e, h, data)
     }
     w := WorldOf(&e)
@@ -664,17 +670,17 @@ SimSleep(io: Io, nanos: i64): core.IoResult {
         if !masked_check {
             r = Dead()
         }
-    } else if nanos > 0 && IsHolder(&*w) {
+    } else if nanos > 0 && IsHolder(&w) {
         // Others run while the holder sleeps; the clock jumps to its wake
         // when nothing else can run.
-        if BlockAs(io, mut e, BSleep, 0, ClockAfter(&*w, nanos)) != core.SysErr.None {
+        if BlockAs(io, mut e, BSleep, 0, ClockAfter(&w, nanos)) != core.SysErr.None {
             if e.ok {
                 Leave(&e)
             }
             return Dead()
         }
-    } else if nanos > 0 && MainWaits(&*w) && !raw.IsNull(task.Current()) {
-        due := ClockAfter(&*w, nanos)
+    } else if nanos > 0 && MainWaits(&w) && !raw.IsNull(task.Current()) {
+        due := ClockAfter(&w, nanos)
         if MainWait(io, mut e, due) != core.SysErr.None {
             r = Dead()
         }
@@ -690,8 +696,8 @@ SimSleep(io: Io, nanos: i64): core.IoResult {
         // to the first deadline on the way, which fires there; a deadline
         // that cancels this sleep's scope ends it with Canceled at that
         // clock, as natively.
-        due := ClockAfter(&*w, nanos)
-        var nd := NextDeadline(&*w)
+        due := ClockAfter(&w, nanos)
+        var nd := NextDeadline(&w)
         for nd >= 0 && nd <= due && r.err == core.SysErr.None {
             if nd > w.clock {
                 w.clock = nd
@@ -700,7 +706,7 @@ SimSleep(io: Io, nanos: i64): core.IoResult {
             if Halted(io) {
                 r = Dead()
             }
-            nd = NextDeadline(&*w)
+            nd = NextDeadline(&w)
         }
         if r.err == core.SysErr.None {
             w.clock = due
@@ -751,7 +757,7 @@ SimYield(io: Io): core.IoResult {
         return Dead()
     }
     w := WorldOf(&e)
-    if !w.dead && !Halted(io) && !IsHolder(&*w) && MainWaits(&*w) {
+    if !w.dead && !Halted(io) && !IsHolder(&w) && MainWaits(&w) {
         Leave(&e)
         return SimSleep(io, 1_000)
     }
@@ -767,11 +773,11 @@ SimYield(io: Io): core.IoResult {
     if w.dead || Halted(io) {
         // a yield in a cancelled scope answers Canceled, as natively.
         r = Dead()
-    } else if IsHolder(&*w) {
+    } else if IsHolder(&w) {
         // The yielder drops below every task, so a yield loop hands the
         // baton round; it stays runnable.
         _ = ChangePoint(w)
-        i := FindT(&*w, w.holder)
+        i := FindT(&w, w.holder)
         if i >= 0 {
             Demote(w, i)
             w.tasks.Mut(i).state = TReady
@@ -803,7 +809,7 @@ SimSignal(io: Io, s: u32): core.IoResult {
             Leave(&e)
             return Dead()
         }
-        if IsHolder(&*w) {
+        if IsHolder(&w) {
             if BlockAs(io, mut e, BNet, 0, -1) != core.SysErr.None {
                 if e.ok {
                     Leave(&e)
@@ -812,7 +818,7 @@ SimSignal(io: Io, s: u32): core.IoResult {
             }
             continue
         }
-        if MainWaits(&*w) {
+        if MainWaits(&w) {
             // Asked again from the top when it returns: the run's last task
             // may have ended meanwhile, leaving main alone.
             st := MainWait(io, mut e, -1)
@@ -858,7 +864,7 @@ SimWait(io: Io, addr: *u32, expected: u32): core.IoResult {
         return Ok(0)
     }
     w := WorldOf(&e)
-    if IsHolder(&*w) {
+    if IsHolder(&w) {
         err := BlockAs(io, mut e, BWord, raw.Addr(addr), -1)
         if e.ok {
             Leave(&e)
@@ -884,7 +890,7 @@ SimWait(io: Io, addr: *u32, expected: u32): core.IoResult {
     if cur != expected {
         return Ok(0)
     }
-    return core.IoResult(value: 0, err: err, os: 0)
+    return core.IoResult(value: 0, err, os: 0)
 }
 
 // MainWait parks a waiter outside the scheduler (main) until a wake, a
@@ -897,7 +903,7 @@ SimWait(io: Io, addr: *u32, expected: u32): core.IoResult {
 // note (Owe), so no choice is made before its next leaf: it takes its
 // answer and runs alone until then.
 MainWait(io: Io, e: mut Entry, due: i64): core.SysErr {
-    w := WorldOf(&*e)
+    w := WorldOf(&e)
     // Counted, so a wake or a deadlock bumps MainWords[slot]. No lost wake:
     // mc is loaded under the slot's lock and every bump is made under it
     // (sched.mk, Bump's argument). The wait's own leaf sends main's note
@@ -908,20 +914,20 @@ MainWait(io: Io, e: mut Entry, due: i64): core.SysErr {
     if a != 0 {
         // Out of memory: a wake does not hold choices for this waiter
         // (runs may then differ, as for AddPend).
-        _ = w.mains.Push(MainRec(a: a, due: due, io: io))
+        _ = w.mains.Push(MainRec(a, due, io))
     }
     slot := e.slot
     var err := core.SysErr.None
     for {
         mc := MainAtomic(slot).Load()
-        Leave(&*e)
+        Leave(&e)
         err = task.WaitWord(MainWord(slot), mc, task.Cancellable(io))
         *e = Enter(io)
         if !e.ok {
             return core.SysErr.Canceled
         }
-        w2 := WorldOf(&*e)
-        if err != core.SysErr.None || w2.dlk != dl || !MainWaits(&*w2) {
+        w2 := WorldOf(&e)
+        if err != core.SysErr.None || w2.dlk != dl || !MainWaits(&w2) {
             break
         }
         // A return with the word unchanged is spurious, and a sleeper that
@@ -934,18 +940,18 @@ MainWait(io: Io, e: mut Entry, due: i64): core.SysErr {
     // (a wake made by the holder, a cancel) waits, pending so that no
     // choice is made meanwhile, until the holder's next leaf (Decide bumps
     // MainWords[slot] for it).
-    var w3 := WorldOf(&*e)
-    for a != 0 && w3.holder != 0 && MainWaits(&*w3) {
+    var w3 := WorldOf(&e)
+    for a != 0 && w3.holder != 0 && MainWaits(&w3) {
         AddPend(w3, a)
         w3.mturn = true
         mc := MainAtomic(slot).Load()
-        Leave(&*e)
+        Leave(&e)
         _ = task.WaitWord(MainWord(slot), mc, false)
         *e = Enter(io)
         if !e.ok {
             return core.SysErr.Canceled
         }
-        w3 = WorldOf(&*e)
+        w3 = WorldOf(&e)
     }
     w3.mwait -= 1
     if w3.dlk != dl && due < 0 {
@@ -955,7 +961,7 @@ MainWait(io: Io, e: mut Entry, due: i64): core.SysErr {
         return err
     }
     DropMain(w3, a)
-    Leave(&*e)
+    Leave(&e)
     Owe(io, a)
     *e = Enter(io)
     return err

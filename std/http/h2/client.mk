@@ -21,7 +21,13 @@ import std.time
 /// block atomically under wr+st). Returns none without waiting when the peer
 /// stream limit, id space, or a retiring connection prevents opening. Errors:
 /// BadField, TooLarge, net.Error, Canceled, OutOfMemory.
-export Conn.TryOpen[F: fields.Field](&self, io: Io, pseudo: &fields.Pseudo, list: []F, end_stream: bool): Error!?StreamRef {
+export Conn.TryOpen[F: fields.Field](
+    &self,
+    io: Io,
+    pseudo: &fields.Pseudo,
+    list: []F,
+    end_stream: bool,
+): Error!?StreamRef {
     nc := io.NoCancel()
     a := self.heap.Alloc()
     core_ := self.Core()
@@ -39,9 +45,9 @@ export Conn.TryOpen[F: fields.Field](&self, io: Io, pseudo: &fields.Pseudo, list
         }
         wg = core_.wr.Lock(nc).Must()
     }
-    wr := mut *wg.Mut()
+    wr := wg.Mut()
     var sg := core_.st.Lock(nc).Must()
-    st := mut *sg.Mut()
+    st := sg.Mut()
     cap := EffectiveMaxStreams(&st.peer_settings, self.lim.streams)
     if st.ClientDraining() || st.streams.open >= cap || st.streams.active >= st.streams.cap_limit {
         sg.Unlock()
@@ -64,7 +70,13 @@ export Conn.TryOpen[F: fields.Field](&self, io: Io, pseudo: &fields.Pseudo, list
     }
     sid := st.next_stream_id
     init_recv := if st.our_settings_acked || self.lim.window >= InitialWindow { self.lim.window } else { InitialWindow }
-    oidx := st.streams.AllocSlot(a, sid, st.peer_settings.initial_window, init_recv, self.lim.window) else oe {
+    oidx := st.streams.AllocSlot(
+        a,
+        sid,
+        st.peer_settings.initial_window,
+        init_recv,
+        self.lim.window,
+    ) else oe {
         sg.Unlock()
         wg.Unlock()
         fail oe
@@ -115,14 +127,19 @@ export Conn.Send(&self, io: Io, s: StreamRef, data: []u8, end: bool): Error!void
 /// interim responses; one more fails with BadField) and copies its FieldViews
 /// into a. Errors: TooLarge, BadField, net.StreamReset, net.MuxClosed,
 /// net.Error, time.TimedOut, Canceled.
-export Conn.Head(&self, a: &Arena, io: Io, s: StreamRef): Error!(status: int, list: []fields.FieldView, content_length: ?i64) from a {
+export Conn.Head(
+    &self,
+    a: &Arena,
+    io: Io,
+    s: StreamRef,
+): Error!(status: int, list: []fields.FieldView, content_length: ?i64) from a {
     nc := io.NoCancel()
     h_alloc := self.heap.Alloc()
     core_ := self.Core()
     for {
         self.FlushWrites(io) else {}
         var sg := core_.st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         if s.index < 0 || s.index >= st.streams.slots.Len() {
             f := st.fault
             sg.Unlock()
@@ -182,7 +199,7 @@ export Conn.Head(&self, a: &Arena, io: Io, s: StreamRef): Error!(status: int, li
             }
             blk.Free(h_alloc)
             done_out := out.Done()
-            return (status: status, list: done_out[..], content_length: cl)
+            return (status, list: done_out[..], content_length: cl)
         }
         sg.Unlock()
         if too_large {
@@ -220,7 +237,7 @@ export Conn.Read(&self, io: Io, s: StreamRef, buf: mut []u8): Error!int {
     for {
         self.FlushWrites(io) else {}
         var sg := core_.st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         if s.index < 0 || s.index >= st.streams.slots.Len() {
             f := st.fault
             sg.Unlock()
@@ -304,9 +321,15 @@ export Conn.Release(&self, s: StreamRef) {
     {
         var sg := core_.st.Lock(nc).Must()
         defer sg.Unlock()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         if s.index >= 0 && s.index < st.streams.slots.Len() {
-            (matched, sid, was_open, release, dropped_bytes) := ReleaseClientSlot(st, s.index, s.gen_)
+            (
+                matched,
+                sid,
+                was_open,
+                release,
+                dropped_bytes,
+            ) := ReleaseClientSlot(st, s.index, s.gen_)
             if matched {
                 if dropped_bytes > 0 {
                     if st.retained_head_bytes >= dropped_bytes {
@@ -335,7 +358,11 @@ export Conn.Release(&self, s: StreamRef) {
     }
 }
 
-ReleaseClientSlot(st: mut State, idx: int, gen_: u32): (matched: bool, sid: u32, was_open: bool, release: bool, dropped_bytes: int) {
+ReleaseClientSlot(
+    st: mut State,
+    idx: int,
+    gen_: u32,
+): (matched: bool, sid: u32, was_open: bool, release: bool, dropped_bytes: int) {
     slot := mut st.streams.slots.ItemsMut()[idx]
     if slot.gen_ != gen_ || slot.state == StIdle {
         return (matched: false, sid: 0, was_open: false, release: false, dropped_bytes: 0)
@@ -356,7 +383,7 @@ ReleaseClientSlot(st: mut State, idx: int, gen_: u32): (matched: bool, sid: u32,
     }
     slot2 := &st.streams.slots.Items()[idx]
     release := slot2.state == StClosed && slot2.refs == 0 && !slot2.in_owed
-    return (matched: true, sid: sid, was_open: was_open, release: release, dropped_bytes: dropped_bytes)
+    return (matched: true, sid, was_open, release, dropped_bytes)
 }
 
 State.ClientDraining(&self): bool {

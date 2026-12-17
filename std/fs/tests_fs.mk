@@ -89,9 +89,7 @@ test "ReadText validates UTF-8" (sys: &System) {
 
 // TfsFromFails reports whether str.From refuses b.
 TfsFromFails(b: []u8): bool {
-    _ = str.From(b) else {
-        return true
-    }
+    _ = str.From(b) else return true
     return false
 }
 
@@ -282,29 +280,17 @@ TfsCanc(e: Error): int {
 TfsEmpty(f: mut File, io: Io, k: int): int {
     var empty: [0]u8 = []
     if k == 0 {
-        _ = f.Read(io, mut empty) else e {
-            return TfsCanc(e)
-        }
+        _ = f.Read(io, mut empty) else e return TfsCanc(e)
     } else if k == 1 {
-        _ = f.Write(io, &empty) else e {
-            return TfsCanc(e)
-        }
+        _ = f.Write(io, &empty) else e return TfsCanc(e)
     } else if k == 2 {
-        f.WriteAll(io, &empty) else e {
-            return TfsCanc(e)
-        }
+        f.WriteAll(io, &empty) else e return TfsCanc(e)
     } else if k == 3 {
-        _ = f.ReadAt(io, 0, mut empty) else e {
-            return TfsCanc(e)
-        }
+        _ = f.ReadAt(io, 0, mut empty) else e return TfsCanc(e)
     } else if k == 4 {
-        _ = f.WriteAt(io, 0, &empty) else e {
-            return TfsCanc(e)
-        }
+        _ = f.WriteAt(io, 0, &empty) else e return TfsCanc(e)
     } else {
-        f.Sync(io) else e {
-            return TfsCanc(e)
-        }
+        f.Sync(io) else e return TfsCanc(e)
     }
     return 0
 }
@@ -447,10 +433,7 @@ test "File.Reader streams a file through Line, Until and Read" (sys: &System) {
     var r := f.Reader(sys.io, mut buf)
     var lines := 0
     var at := 0
-    for {
-        l := r.Line(sys.arena).Must() else {
-            break
-        }
+    for l := r.Line(sys.arena).Must() {
         Assert(TfsSame(l.AsBytes(), data[at..at + l.Len()]))
         at += l.Len() + 1
         lines += 1

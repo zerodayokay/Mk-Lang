@@ -97,17 +97,39 @@ BuildCloseDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int,
     pto := e.rec.Pto()
 
     if e.hs_state == HsConfirmed && e.keys.HasWriteKeys(Space.App) {
-        pn := AllocSendPn(e, Space.App) else { return none }
+        pn := AllocSendPn(e, Space.App) else return none
         la := e.rec.LargestAcked(Space.App) else { -1 }
         pn_len := EncodePnLen(pn, la)
         var plain: [256]u8 = [0; 256]
-        wn := WriteConnectionClose(mut plain, e.close.code, e.close.frame_type, b"", e.close.app) else { return none }
+        wn := WriteConnectionClose(
+            mut plain,
+            e.close.code,
+            e.close.frame_type,
+            b"",
+            e.close.app,
+        ) else return none
         plen := PadPlain(mut plain, wn, pn_len, 0)
-        hdr := WriteShortHeader(mut out[pos..], &dcid, e.keys.key_phase, pn, pn_len) else { return none }
+        hdr := WriteShortHeader(
+            mut out[pos..],
+            &dcid,
+            e.keys.key_phase,
+            pn,
+            pn_len,
+        ) else return none
         if pos + hdr.header_len + plen + 16 > dgram_max {
             return none
         }
-        pkt_len := e.keys.SealPacket(Space.App, pn, hdr.header_len, hdr.pn_offset, pn_len, plain[0..plen], mut out[pos..], now, pto) else { return none }
+        pkt_len := e.keys.SealPacket(
+            Space.App,
+            pn,
+            hdr.header_len,
+            hdr.pn_offset,
+            pn_len,
+            plain[0..plen],
+            mut out[pos..],
+            now,
+            pto,
+        ) else return none
         pos += pkt_len
     } else {
         // Before confirmation: coalesce Initial, Handshake, and App (if keys exist),
@@ -115,42 +137,102 @@ BuildCloseDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int,
         hs_code := if e.close.app { ErrApplication } else { e.close.code }
         hs_ft := if e.close.app { u64(0) } else { e.close.frame_type }
         if e.keys.HasWriteKeys(Space.Initial) {
-            pn := AllocSendPn(e, Space.Initial) else { return none }
+            pn := AllocSendPn(e, Space.Initial) else return none
             la := e.rec.LargestAcked(Space.Initial) else { -1 }
             pn_len := EncodePnLen(pn, la)
             tok := if !e.is_server && e.retry_token_len > 0 { e.retry_token[0..e.retry_token_len] } else { b"" }
             var plain: [256]u8 = [0; 256]
-            wn := WriteConnectionClose(mut plain, hs_code, hs_ft, b"", false) else { return none }
+            wn := WriteConnectionClose(mut plain, hs_code, hs_ft, b"", false) else return none
             plen := PadPlain(mut plain, wn, pn_len, 0)
-            hdr := WriteLongHeader(mut out[pos..], PktInitial, &dcid, &e.local_scid, tok, plen + 16, pn, pn_len) else { return none }
+            hdr := WriteLongHeader(
+                mut out[pos..],
+                PktInitial,
+                &dcid,
+                &e.local_scid,
+                tok,
+                plen + 16,
+                pn,
+                pn_len,
+            ) else return none
             if pos + hdr.header_len + plen + 16 <= dgram_max {
-                pkt_len := e.keys.SealPacket(Space.Initial, pn, hdr.header_len, hdr.pn_offset, pn_len, plain[0..plen], mut out[pos..], now, pto) else { return none }
+                pkt_len := e.keys.SealPacket(
+                    Space.Initial,
+                    pn,
+                    hdr.header_len,
+                    hdr.pn_offset,
+                    pn_len,
+                    plain[0..plen],
+                    mut out[pos..],
+                    now,
+                    pto,
+                ) else return none
                 pos += pkt_len
             }
         }
         if e.keys.HasWriteKeys(Space.Handshake) {
-            pn := AllocSendPn(e, Space.Handshake) else { return none }
+            pn := AllocSendPn(e, Space.Handshake) else return none
             la := e.rec.LargestAcked(Space.Handshake) else { -1 }
             pn_len := EncodePnLen(pn, la)
             var plain: [256]u8 = [0; 256]
-            wn := WriteConnectionClose(mut plain, hs_code, hs_ft, b"", false) else { return none }
+            wn := WriteConnectionClose(mut plain, hs_code, hs_ft, b"", false) else return none
             plen := PadPlain(mut plain, wn, pn_len, 0)
-            hdr := WriteLongHeader(mut out[pos..], PktHandshake, &dcid, &e.local_scid, b"", plen + 16, pn, pn_len) else { return none }
+            hdr := WriteLongHeader(
+                mut out[pos..],
+                PktHandshake,
+                &dcid,
+                &e.local_scid,
+                b"",
+                plen + 16,
+                pn,
+                pn_len,
+            ) else return none
             if pos + hdr.header_len + plen + 16 <= dgram_max {
-                pkt_len := e.keys.SealPacket(Space.Handshake, pn, hdr.header_len, hdr.pn_offset, pn_len, plain[0..plen], mut out[pos..], now, pto) else { return none }
+                pkt_len := e.keys.SealPacket(
+                    Space.Handshake,
+                    pn,
+                    hdr.header_len,
+                    hdr.pn_offset,
+                    pn_len,
+                    plain[0..plen],
+                    mut out[pos..],
+                    now,
+                    pto,
+                ) else return none
                 pos += pkt_len
             }
         }
         if e.keys.HasWriteKeys(Space.App) {
-            pn := AllocSendPn(e, Space.App) else { return none }
+            pn := AllocSendPn(e, Space.App) else return none
             la := e.rec.LargestAcked(Space.App) else { -1 }
             pn_len := EncodePnLen(pn, la)
             var plain: [256]u8 = [0; 256]
-            wn := WriteConnectionClose(mut plain, e.close.code, e.close.frame_type, b"", e.close.app) else { return none }
+            wn := WriteConnectionClose(
+                mut plain,
+                e.close.code,
+                e.close.frame_type,
+                b"",
+                e.close.app,
+            ) else return none
             plen := PadPlain(mut plain, wn, pn_len, 0)
-            hdr := WriteShortHeader(mut out[pos..], &dcid, e.keys.key_phase, pn, pn_len) else { return none }
+            hdr := WriteShortHeader(
+                mut out[pos..],
+                &dcid,
+                e.keys.key_phase,
+                pn,
+                pn_len,
+            ) else return none
             if pos + hdr.header_len + plen + 16 <= dgram_max {
-                pkt_len := e.keys.SealPacket(Space.App, pn, hdr.header_len, hdr.pn_offset, pn_len, plain[0..plen], mut out[pos..], now, pto) else { return none }
+                pkt_len := e.keys.SealPacket(
+                    Space.App,
+                    pn,
+                    hdr.header_len,
+                    hdr.pn_offset,
+                    pn_len,
+                    plain[0..plen],
+                    mut out[pos..],
+                    now,
+                    pto,
+                ) else return none
                 pos += pkt_len
             }
         }
@@ -159,7 +241,7 @@ BuildCloseDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int,
         return none
     }
     e.RecordAmpSent(dst, pos)
-    return some((len: pos, dst: dst))
+    return some((len: pos, dst))
 }
 
 // Seals a 1-RTT path probing packet (PATH_RESPONSE or PATH_CHALLENGE), padded
@@ -181,7 +263,7 @@ SealPathFramePacket(
     if dgram_max < 36 {
         return none
     }
-    pn := AllocSendPn(e, Space.App) else { return none }
+    pn := AllocSendPn(e, Space.App) else return none
     la := e.rec.LargestAcked(Space.App) else { -1 }
     pn_len := EncodePnLen(pn, la)
     hdr_oh := 1 + dcid.n + pn_len
@@ -191,21 +273,38 @@ SealPathFramePacket(
     }
     var plain: [1200]u8 = [0; 1200]
     wn := if is_challenge {
-        WritePathChallenge(mut plain[0..max_plain], data) else { return none }
+        WritePathChallenge(mut plain[0..max_plain], data) else return none
     } else {
-        WritePathResponse(mut plain[0..max_plain], data) else { return none }
+        WritePathResponse(mut plain[0..max_plain], data) else return none
     }
     want_pad := if dgram_max >= MaxSendDatagram { MaxSendDatagram - hdr_oh - 16 } else { 0 }
     plen := PadPlain(mut plain[0..max_plain], wn, pn_len, want_pad)
-    hdr := WriteShortHeader(mut out[..], dcid, e.keys.key_phase, pn, pn_len) else { return none }
+    hdr := WriteShortHeader(mut out[..], dcid, e.keys.key_phase, pn, pn_len) else return none
     pto := e.rec.Pto()
-    pkt_len := e.keys.SealPacket(Space.App, pn, hdr.header_len, hdr.pn_offset, pn_len, plain[0..plen], out, now, pto) else {
-        return none
-    }
+    pkt_len := e.keys.SealPacket(
+        Space.App,
+        pn,
+        hdr.header_len,
+        hdr.pn_offset,
+        pn_len,
+        plain[0..plen],
+        out,
+        now,
+        pto,
+    ) else return none
     // Path frames are not retransmitted via loss recovery; record empty SentFrame list
     // only for PATH_CHALLENGE so bytes in flight aren't misattributed.
     empty_frames: [0]SentFrame = []
-    _ = e.rec.OnSent(e.h.Alloc(), Space.App, pn, pkt_len, is_challenge, false, &empty_frames, now) else {}
+    _ = e.rec.OnSent(
+        e.h.Alloc(),
+        Space.App,
+        pn,
+        pkt_len,
+        is_challenge,
+        false,
+        &empty_frames,
+        now,
+    ) else {}
     e.RecordAmpSent(dst, pkt_len)
     return some((len: pkt_len, padded_1200: pkt_len >= MaxSendDatagram))
 }
@@ -250,7 +349,11 @@ AppHasWork(e: &Engine, now: time.Instant, allow_data: bool, is_probe: bool): boo
 }
 
 // Builds the next datagram under Engine lock into out[0..MaxSendDatagram].
-BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, dst: net.Addr, sent_data: bool) {
+BuildNextDatagram(
+    e: mut Engine,
+    out: mut []u8,
+    now: time.Instant,
+): ?(len: int, dst: net.Addr, sent_data: bool) {
     if e.abandoned || e.pn_exhausted || e.close.phase == ClosePhase.Draining {
         return none
     }
@@ -313,16 +416,22 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
     // Determine which spaces have work to pack into this datagram.
     init_ack := e.keys.HasWriteKeys(Space.Initial) && e.acks.HasPendingAck(Space.Initial)
     init_crypto := e.keys.HasWriteKeys(Space.Initial) && cc_ok && e.crypto.HasPending(Space.Initial)
-    init_probe := e.keys.HasWriteKeys(Space.Initial) && is_probe && IsProbeSpace(probe_sp, Space.Initial)
+    init_probe := e.keys.HasWriteKeys(Space.Initial) && is_probe && IsProbeSpace(
+        probe_sp,
+        Space.Initial,
+    )
     want_init := init_ack || init_crypto || init_probe
 
     hs_ack := e.keys.HasWriteKeys(Space.Handshake) && e.acks.HasPendingAck(Space.Handshake)
     hs_crypto := e.keys.HasWriteKeys(Space.Handshake) && cc_ok && e.crypto.HasPending(Space.Handshake)
-    hs_probe := e.keys.HasWriteKeys(Space.Handshake) && is_probe && IsProbeSpace(probe_sp, Space.Handshake)
+    hs_probe := e.keys.HasWriteKeys(Space.Handshake) && is_probe && IsProbeSpace(
+        probe_sp,
+        Space.Handshake,
+    )
     want_hs := hs_ack || hs_crypto || hs_probe
 
     app_probe := is_probe && IsProbeSpace(probe_sp, Space.App)
-    want_app := AppHasWork(&*e, now, cc_ok, app_probe)
+    want_app := AppHasWork(&e, now, cc_ok, app_probe)
 
     if !want_init && !want_hs && !want_app {
         return none
@@ -343,7 +452,7 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
 
     // 1. Initial packet.
     if want_init {
-        pn := AllocSendPn(e, Space.Initial) else { return none }
+        pn := AllocSendPn(e, Space.Initial) else return none
         la := e.rec.LargestAcked(Space.Initial) else { -1 }
         pn_len := EncodePnLen(pn, la)
         tok := if !e.is_server && e.retry_token_len > 0 { e.retry_token[0..e.retry_token_len] } else { b"" }
@@ -358,7 +467,12 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
                 poff += aw
             }
             if init_crypto {
-                cr := e.crypto.Next(Space.Initial, mut plain[poff..room], room - poff, mut frames_buf[fn_cnt..])
+                cr := e.crypto.Next(
+                    Space.Initial,
+                    mut plain[poff..room],
+                    room - poff,
+                    mut frames_buf[fn_cnt..],
+                )
                 if cr.n > 0 {
                     poff += cr.n
                     fn_cnt += cr.frames
@@ -380,17 +494,48 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
                     dgram_max - pos - oh - 16
                 } else { 0 }
                 plen := PadPlain(mut plain[0..room], poff, pn_len, pad_target)
-                hdr := WriteLongHeader(mut out[pos..], PktInitial, &dcid, &e.local_scid, tok, plen + 16, pn, pn_len) else {
-                    return none
-                }
-                pkt_len := e.keys.SealPacket(Space.Initial, pn, hdr.header_len, hdr.pn_offset, pn_len, plain[0..plen], mut out[pos..], now, pto) else {
-                    return none
-                }
+                hdr := WriteLongHeader(
+                    mut out[pos..],
+                    PktInitial,
+                    &dcid,
+                    &e.local_scid,
+                    tok,
+                    plen + 16,
+                    pn,
+                    pn_len,
+                ) else return none
+                pkt_len := e.keys.SealPacket(
+                    Space.Initial,
+                    pn,
+                    hdr.header_len,
+                    hdr.pn_offset,
+                    pn_len,
+                    plain[0..plen],
+                    mut out[pos..],
+                    now,
+                    pto,
+                ) else return none
                 in_flight := ae || plen > poff
                 if init_probe {
-                    _ = e.rec.OnProbeSent(a, Space.Initial, pn, pkt_len, frames_buf[0..fn_cnt], now) else {}
+                    _ = e.rec.OnProbeSent(
+                        a,
+                        Space.Initial,
+                        pn,
+                        pkt_len,
+                        frames_buf[0..fn_cnt],
+                        now,
+                    ) else {}
                 } else {
-                    _ = e.rec.OnSent(a, Space.Initial, pn, pkt_len, ae, in_flight, frames_buf[0..fn_cnt], now) else {}
+                    _ = e.rec.OnSent(
+                        a,
+                        Space.Initial,
+                        pn,
+                        pkt_len,
+                        ae,
+                        in_flight,
+                        frames_buf[0..fn_cnt],
+                        now,
+                    ) else {}
                 }
                 pos += pkt_len
                 if ae {
@@ -402,7 +547,7 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
 
     // 2. Handshake packet.
     if want_hs && pos + 40 < dgram_max {
-        pn := AllocSendPn(e, Space.Handshake) else { return none }
+        pn := AllocSendPn(e, Space.Handshake) else return none
         la := e.rec.LargestAcked(Space.Handshake) else { -1 }
         pn_len := EncodePnLen(pn, la)
         oh := HeaderOverhead(Space.Handshake, &dcid, &e.local_scid, 0, pn_len)
@@ -416,7 +561,12 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
                 poff += aw
             }
             if hs_crypto {
-                cr := e.crypto.Next(Space.Handshake, mut plain[poff..room], room - poff, mut frames_buf[fn_cnt..])
+                cr := e.crypto.Next(
+                    Space.Handshake,
+                    mut plain[poff..room],
+                    room - poff,
+                    mut frames_buf[fn_cnt..],
+                )
                 if cr.n > 0 {
                     poff += cr.n
                     fn_cnt += cr.frames
@@ -434,17 +584,48 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
                     dgram_max - pos - oh - 16
                 } else { 0 }
                 plen := PadPlain(mut plain[0..room], poff, pn_len, pad_target)
-                hdr := WriteLongHeader(mut out[pos..], PktHandshake, &dcid, &e.local_scid, b"", plen + 16, pn, pn_len) else {
-                    return none
-                }
-                pkt_len := e.keys.SealPacket(Space.Handshake, pn, hdr.header_len, hdr.pn_offset, pn_len, plain[0..plen], mut out[pos..], now, pto) else {
-                    return none
-                }
+                hdr := WriteLongHeader(
+                    mut out[pos..],
+                    PktHandshake,
+                    &dcid,
+                    &e.local_scid,
+                    b"",
+                    plen + 16,
+                    pn,
+                    pn_len,
+                ) else return none
+                pkt_len := e.keys.SealPacket(
+                    Space.Handshake,
+                    pn,
+                    hdr.header_len,
+                    hdr.pn_offset,
+                    pn_len,
+                    plain[0..plen],
+                    mut out[pos..],
+                    now,
+                    pto,
+                ) else return none
                 in_flight := ae || plen > poff
                 if hs_probe {
-                    _ = e.rec.OnProbeSent(a, Space.Handshake, pn, pkt_len, frames_buf[0..fn_cnt], now) else {}
+                    _ = e.rec.OnProbeSent(
+                        a,
+                        Space.Handshake,
+                        pn,
+                        pkt_len,
+                        frames_buf[0..fn_cnt],
+                        now,
+                    ) else {}
                 } else {
-                    _ = e.rec.OnSent(a, Space.Handshake, pn, pkt_len, ae, in_flight, frames_buf[0..fn_cnt], now) else {}
+                    _ = e.rec.OnSent(
+                        a,
+                        Space.Handshake,
+                        pn,
+                        pkt_len,
+                        ae,
+                        in_flight,
+                        frames_buf[0..fn_cnt],
+                        now,
+                    ) else {}
                 }
                 pos += pkt_len
                 if ae {
@@ -463,7 +644,7 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
 
     // 3. 1-RTT Application Data packet (always last in datagram).
     if want_app && pos + 32 < dgram_max {
-        pn := AllocSendPn(e, Space.App) else { return none }
+        pn := AllocSendPn(e, Space.App) else return none
         la := e.rec.LargestAcked(Space.App) else { -1 }
         pn_len := EncodePnLen(pn, la)
         oh := HeaderOverhead(Space.App, &dcid, &e.local_scid, 0, pn_len)
@@ -493,7 +674,7 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
                 }
             }
             for fn_cnt < 64 {
-                ret_seq := e.cids.TakePendingRetire() else { break }
+                ret_seq := e.cids.TakePendingRetire() else break
                 if rw := WriteRetireConnectionId(mut plain[poff..room], ret_seq) {
                     poff += rw
                     frames_buf[fn_cnt] = SentFrame(kind: SentKind.Control(index: e.AllocCtrl(ConnCtrlKind.RetireCid(seq: ret_seq))))
@@ -505,8 +686,14 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
                 }
             }
             for fn_cnt < 64 {
-                nc_item := e.cids.TakePendingNewCid() else { break }
-                if nw := WriteNewConnectionId(mut plain[poff..room], nc_item.seq, nc_item.retire_prior, &nc_item.cid, &nc_item.token) {
+                nc_item := e.cids.TakePendingNewCid() else break
+                if nw := WriteNewConnectionId(
+                    mut plain[poff..room],
+                    nc_item.seq,
+                    nc_item.retire_prior,
+                    &nc_item.cid,
+                    &nc_item.token,
+                ) {
                     poff += nw
                     frames_buf[fn_cnt] = SentFrame(kind: SentKind.Control(index: e.AllocCtrl(ConnCtrlKind.NewCid(seq: nc_item.seq))))
                     fn_cnt += 1
@@ -518,7 +705,12 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
             }
             if cc_ok && fn_cnt < 64 && poff < room {
                 // Reload dcid in case TakePendingRetire switched current peer CID.
-                sr := e.streams.Next(a, mut plain[poff..room], room - poff, mut frames_buf[fn_cnt..])
+                sr := e.streams.Next(
+                    a,
+                    mut plain[poff..room],
+                    room - poff,
+                    mut frames_buf[fn_cnt..],
+                )
                 if sr.n > 0 {
                     poff += sr.n
                     fn_cnt += sr.frames
@@ -538,17 +730,45 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
                     dgram_max - pos - (1 + cur_dcid.n + pn_len) - 16
                 } else { 0 }
                 plen := PadPlain(mut plain[0..room], poff, pn_len, pad_target)
-                hdr := WriteShortHeader(mut out[pos..], &cur_dcid, e.keys.key_phase, pn, pn_len) else {
-                    return none
-                }
-                pkt_len := e.keys.SealPacket(Space.App, pn, hdr.header_len, hdr.pn_offset, pn_len, plain[0..plen], mut out[pos..], now, pto) else {
-                    return none
-                }
+                hdr := WriteShortHeader(
+                    mut out[pos..],
+                    &cur_dcid,
+                    e.keys.key_phase,
+                    pn,
+                    pn_len,
+                ) else return none
+                pkt_len := e.keys.SealPacket(
+                    Space.App,
+                    pn,
+                    hdr.header_len,
+                    hdr.pn_offset,
+                    pn_len,
+                    plain[0..plen],
+                    mut out[pos..],
+                    now,
+                    pto,
+                ) else return none
                 in_flight := ae || plen > poff
                 if app_probe {
-                    _ = e.rec.OnProbeSent(a, Space.App, pn, pkt_len, frames_buf[0..fn_cnt], now) else {}
+                    _ = e.rec.OnProbeSent(
+                        a,
+                        Space.App,
+                        pn,
+                        pkt_len,
+                        frames_buf[0..fn_cnt],
+                        now,
+                    ) else {}
                 } else {
-                    _ = e.rec.OnSent(a, Space.App, pn, pkt_len, ae, in_flight, frames_buf[0..fn_cnt], now) else {}
+                    _ = e.rec.OnSent(
+                        a,
+                        Space.App,
+                        pn,
+                        pkt_len,
+                        ae,
+                        in_flight,
+                        frames_buf[0..fn_cnt],
+                        now,
+                    ) else {}
                 }
                 pos += pkt_len
                 if ae {
@@ -565,7 +785,7 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
     if need_pad_1200 && pos < MinInitialDatagramLen && dgram_max >= MinInitialDatagramLen && e.keys.HasWriteKeys(Space.Initial) {
         // Fill remaining bytes up to 1200 with a PADDING-only Initial packet.
         rem_d := MinInitialDatagramLen - pos
-        pn := AllocSendPn(e, Space.Initial) else { return none }
+        pn := AllocSendPn(e, Space.Initial) else return none
         la := e.rec.LargestAcked(Space.Initial) else { -1 }
         pn_len := EncodePnLen(pn, la)
         tok := if !e.is_server && e.retry_token_len > 0 { e.retry_token[0..e.retry_token_len] } else { b"" }
@@ -574,13 +794,39 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
             p_need := rem_d - oh - 16
             var pad_p: [1200]u8 = [0; 1200]
             _ = WritePadding(mut pad_p[0..p_need], p_need)
-            hdr := WriteLongHeader(mut out[pos..], PktInitial, &dcid, &e.local_scid, tok, p_need + 16, pn, pn_len) else {
-                return none
-            }
-            pad_pkt_len := e.keys.SealPacket(Space.Initial, pn, hdr.header_len, hdr.pn_offset, pn_len, pad_p[0..p_need], mut out[pos..], now, pto) else { -1 }
+            hdr := WriteLongHeader(
+                mut out[pos..],
+                PktInitial,
+                &dcid,
+                &e.local_scid,
+                tok,
+                p_need + 16,
+                pn,
+                pn_len,
+            ) else return none
+            pad_pkt_len := e.keys.SealPacket(
+                Space.Initial,
+                pn,
+                hdr.header_len,
+                hdr.pn_offset,
+                pn_len,
+                pad_p[0..p_need],
+                mut out[pos..],
+                now,
+                pto,
+            ) else { -1 }
             if pad_pkt_len > 0 {
                 empty_pad: [0]SentFrame = []
-                _ = e.rec.OnSent(a, Space.Initial, pn, pad_pkt_len, false, true, &empty_pad, now) else {}
+                _ = e.rec.OnSent(
+                    a,
+                    Space.Initial,
+                    pn,
+                    pad_pkt_len,
+                    false,
+                    true,
+                    &empty_pad,
+                    now,
+                ) else {}
                 pos += pad_pkt_len
             }
         }
@@ -597,21 +843,27 @@ BuildNextDatagram(e: mut Engine, out: mut []u8, now: time.Instant): ?(len: int, 
         e.RestartIdleOnTx(now)
     }
     e.RecomputeTimer(now)
-    return some((len: pos, dst: dst, sent_data: sent_data))
+    return some((len: pos, dst, sent_data))
 }
 
 // Converts Error!int to ?int for optional seal padding.
 SomeIntOrNone(r: Error!int): ?int {
-    v := r else { return none }
+    v := r else return none
     return some(v)
 }
 
 // Builds up to MaxBatchDatagrams outgoing packets under eng lock.
-QConn.BuildSendBatch(&self, nc: Io, batch_buf: mut HeapList[u8], dsts: mut []net.Addr, lens: mut []int): int {
+QConn.BuildSendBatch(
+    &self,
+    nc: Io,
+    batch_buf: mut HeapList[u8],
+    dsts: mut []net.Addr,
+    lens: mut []int,
+): int {
     var count := 0
     var any_sent_data := false
     var eg := self.eng.Lock(nc).Must()
-    e := mut *eg.Mut()
+    e := eg.Mut()
     for e.pending_retire_ep.Len() > 0 {
         rc := e.pending_retire_ep.Remove(0)
         if ep := &self.ep {
@@ -628,9 +880,7 @@ QConn.BuildSendBatch(&self, nc: Io, batch_buf: mut HeapList[u8], dsts: mut []net
     buf := batch_buf.ItemsMut()
     for count < MaxBatchDatagrams {
         off := count * MaxSendDatagram
-        built := BuildNextDatagram(e, mut buf[off..off + MaxSendDatagram], now) else {
-            break
-        }
+        built := BuildNextDatagram(e, mut buf[off..off + MaxSendDatagram], now) else break
         dsts[count] = built.dst
         lens[count] = built.len
         if built.sent_data {
@@ -657,7 +907,7 @@ QConn.FlushSend(&self, io: Io): net.Error!void {
     nc := io.NoCancel()
     var sg := try self.sl.Lock(io)
     defer sg.Unlock()
-    s := mut *sg.Mut()
+    s := sg.Mut()
 
     need_bytes := MaxBatchDatagrams * MaxSendDatagram
     if s.batch_buf.Len() < need_bytes {
@@ -665,9 +915,7 @@ QConn.FlushSend(&self, io: Io): net.Error!void {
         var zeros: [256]u8 = [0; 256]
         for s.batch_buf.Len() < need_bytes {
             take := if need_bytes - s.batch_buf.Len() < 256 { need_bytes - s.batch_buf.Len() } else { 256 }
-            s.batch_buf.Extend(a, zeros[0..take]) else {
-                fail OutOfMemory
-            }
+            s.batch_buf.Extend(a, zeros[0..take]) else fail OutOfMemory
         }
     }
 
@@ -688,7 +936,10 @@ QConn.FlushSend(&self, io: Io): net.Error!void {
         // Send each datagram (or contiguous equal-length batch to same dst).
         var run := 1
         if seg == MaxSendDatagram {
-            for i + run < count && lens[i + run] == MaxSendDatagram && AddrEqual(&dsts[i + run], &d) {
+            for i + run < count && lens[i + run] == MaxSendDatagram && AddrEqual(
+                &dsts[i + run],
+                &d,
+            ) {
                 run += 1
             }
         }
@@ -701,9 +952,19 @@ QConn.FlushSend(&self, io: Io): net.Error!void {
         } else {
             // Contiguous full 1200-byte datagrams in batch_buf.
             if sock := &self.sock {
-                try sock.SendBatch(io, buf_ro[off..off + run * MaxSendDatagram], MaxSendDatagram, none)
+                try sock.SendBatch(
+                    io,
+                    buf_ro[off..off + run * MaxSendDatagram],
+                    MaxSendDatagram,
+                    none,
+                )
             } else if ep := &self.ep {
-                try ep.Ref().SendBatch(io, buf_ro[off..off + run * MaxSendDatagram], MaxSendDatagram, d)
+                try ep.Ref().SendBatch(
+                    io,
+                    buf_ro[off..off + run * MaxSendDatagram],
+                    MaxSendDatagram,
+                    d,
+                )
             }
         }
         i += run

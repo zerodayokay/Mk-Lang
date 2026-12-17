@@ -23,7 +23,7 @@ struct FSrc {
 
 // FSource makes the blocking source; stdin_open is what the harness says.
 FSource(io: Io, stdin_open: bool): FSrc {
-    var f := FSrc(h: 0, l: 0, peer: 0)
+    var f := Zero[FSrc]()
     if Target.os == Os.Windows {
         unsafe "the RtState page: stdin's runtime handle lives for the process" {
             h := (*rt.Proc()).stdin.h
@@ -45,7 +45,24 @@ FSource(io: Io, stdin_open: bool): FSrc {
     scope s := io.Scope() {
         s.go NAcceptInto(io, f.l, &acc)
         var op := sys.NewOp(sys.OpConnect, fd)
-        op.addr = sys.SockAddr(family: sys.Inet4, port: Trunc[u16](l.os), addr: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        op.addr = sys.SockAddr(family: sys.Inet4, port: Trunc[u16](l.os), addr: [
+            127,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ],
             scope_id: 0)
         unsafe "op is in this frame until Await returns" {
             Assert(Await(raw.OfMut(mut op), false) == core.SysErr.None)

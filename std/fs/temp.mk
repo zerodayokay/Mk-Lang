@@ -48,12 +48,20 @@ PathWin(io: Io): bool {
 /// Recorder over the native Io counts as simulated here: on Windows it
 /// joins with `/`, so a `\\?\` dir, which takes no `/`, is InvalidPath;
 /// on Linux it refuses a `\` that the native Io takes as a name byte.
-export CreateTemp(a: &Arena, io: Io, dir: str, prefix: str): Error|OutOfMemory!(file: File, path: str) from a {
+export CreateTemp(
+    a: &Arena,
+    io: Io,
+    dir: str,
+    prefix: str,
+): Error|OutOfMemory!(file: File, path: str) from a {
     win := PathWin(io)
     // The prefix refuses both separators wherever one reads `\` as `/`:
     // Windows, and a simulated Io's tree on every target.
     for c in prefix.AsBytes() {
-        if IsSep(c, Target.os == core.Os.Windows || (!core.IsNative(io) && (core.IoFlags(io) & SimBits) != 0)) {
+        if IsSep(
+            c,
+            Target.os == core.Os.Windows || (!core.IsNative(io) && (core.IoFlags(io) & SimBits) != 0),
+        ) {
             fail InvalidPath
         }
     }
@@ -72,17 +80,13 @@ export CreateTemp(a: &Arena, io: Io, dir: str, prefix: str): Error|OutOfMemory!(
     for try_ in 0..TempTries {
         _ = try_
         var r: [8]u8 = [0; 8]
-        io.Random(mut r) else {
-            fail Canceled
-        }
+        io.Random(mut r) else fail Canceled
         for i in 0..8 {
             b[at + 2 * i] = HexDigit(r[i] >> 4)
             b[at + 2 * i + 1] = HexDigit(r[i] & 15)
         }
         // b is d, prefix and ASCII digits, all UTF-8.
-        p := rt.StrFrom(b[..]) else {
-            fail Utf8Error
-        }
+        p := rt.StrFrom(b[..]) else fail Utf8Error
         f := OpenWith(io, p, o) else e {
             match e {
                 Exists {
@@ -138,9 +142,7 @@ export TempDir(a: &Arena, io: Io): Error|OutOfMemory!str from a {
 // to `\` and trailing separators past a drive removed, or "" when unset.
 EnvWinDir(a: &Arena, name: str): Error|OutOfMemory!str from a {
     sys := core.NewSystem(rt.Args(), rt.NativeIo(), a, rt.ProcessHeap(), rt.Proc())
-    v := sys.Env(name) else {
-        return ""
-    }
+    v := sys.Env(name) else return ""
     b := v.AsBytes()
     var n := b.Len()
     if n == 0 {
@@ -153,16 +155,12 @@ EnvWinDir(a: &Arena, name: str): Error|OutOfMemory!str from a {
     for i in 0..n {
         out[i] = if b[i] == 0x2F { 0x5C } else { b[i] }
     }
-    return rt.StrFrom(out[..]) else {
-        fail Utf8Error
-    }
+    return rt.StrFrom(out[..]) else fail Utf8Error
 }
 
 // EnvIn is the process's variable name copied into a, or "" when unset.
 EnvIn(a: &Arena, name: str): OutOfMemory!str from a {
     sys := core.NewSystem(rt.Args(), rt.NativeIo(), a, rt.ProcessHeap(), rt.Proc())
-    v := sys.Env(name) else {
-        return ""
-    }
+    v := sys.Env(name) else return ""
     return try a.Dup(v)
 }

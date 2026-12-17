@@ -20,9 +20,7 @@ OsCode(e: Error): i64 {
 // SplitErr is the error Split(offset, len) of c fails with, or none after
 // ending the slice it made.
 SplitErr(c: &CodeRegion, offset: int, len: int): ?Error {
-    s := c.Split(offset, len) else e {
-        return some(e)
-    }
+    s := c.Split(offset, len) else e return some(e)
     s.Done()
     return none
 }
@@ -41,26 +39,16 @@ SplitCode(c: &CodeRegion, offset: int, len: int): i64 {
 // last pages.
 AlignedRuns(align: int, v: u8): bool {
     ps := PageSize()
-    var c := CodeRegion.ReserveAligned(4 * ps, align) else {
-        return false
-    }
+    var c := CodeRegion.ReserveAligned(4 * ps, align) else return false
     defer c.Release()
     want := if align < ps { ps } else { align }
     if c.Entry(0) % Trunc[uint](want) != 0 || c.Size() != 4 * ps {
         return false
     }
-    c.Commit(0, ps) else {
-        return false
-    }
-    c.Commit(3 * ps, ps) else {
-        return false
-    }
-    EmitRet(mut c, 0, v) else {
-        return false
-    }
-    EmitRet(mut c, 3 * ps, v +% 1) else {
-        return false
-    }
+    c.Commit(0, ps) else return false
+    c.Commit(3 * ps, ps) else return false
+    EmitRet(mut c, 0, v) else return false
+    EmitRet(mut c, 3 * ps, v +% 1) else return false
     return CallAt(c.Entry(0)) == u32(v) && CallAt(c.Entry(3 * ps)) == u32(v +% 1)
 }
 
@@ -76,9 +64,7 @@ test "VM CodeRegion.ReserveAligned starts the executable view at the alignment a
 // AlignedErr is the error ReserveAligned(size, align) fails with, or none
 // after releasing the region it made.
 AlignedErr(size: int, align: int): ?Error {
-    c := CodeRegion.ReserveAligned(size, align) else e {
-        return some(e)
-    }
+    c := CodeRegion.ReserveAligned(size, align) else e return some(e)
     c.Release()
     return none
 }
@@ -119,12 +105,8 @@ test "VM CodeRegion.ReserveAligned refuses a size or align of the wrong form" {
 RecycleRuns(c: mut CodeRegion, p: int, keep: int, keepv: u8, rounds: int): bool {
     ps := PageSize()
     for i in 0..rounds {
-        c.Decommit(p * ps, ps) else {
-            return false
-        }
-        c.Commit(p * ps, ps) else {
-            return false
-        }
+        c.Decommit(p * ps, ps) else return false
+        c.Commit(p * ps, ps) else return false
         unsafe "page p was just committed again: the executable view reads it" {
             for k in [0, 8, ps - 8] {
                 if raw.Read(raw.FromAddr[u64](c.Entry(p * ps + k))) != 0 {
@@ -132,9 +114,7 @@ RecycleRuns(c: mut CodeRegion, p: int, keep: int, keepv: u8, rounds: int): bool 
                 }
             }
         }
-        var w := c.EditRange(p * ps, ps) else {
-            return false
-        }
+        var w := c.EditRange(p * ps, ps) else return false
         var b := w.Bytes()
         var zero := true
         for k in 0..ps {
@@ -275,9 +255,7 @@ AllZero(c: mut CodeRegion, offset: int, len: int): bool {
             }
         }
     }
-    var w := c.EditRange(offset, len) else {
-        return false
-    }
+    var w := c.EditRange(offset, len) else return false
     defer w.Done()
     var b := w.Bytes()
     for k in 0..len {
@@ -354,9 +332,7 @@ test "VM Commit over one run of fresh and decommitted pages reads zero in each a
 
 test "VM a read through the executable view of a decommitted page faults [exit 101: panic: invalid memory access at]" {
     ps := PageSize()
-    var c := CodeRegion.New(2 * ps) else {
-        return
-    }
+    var c := CodeRegion.New(2 * ps) else return
     c.Decommit(ps, ps) else {}
     unsafe "the page is decommitted: the read is meant to fault" {
         Assert(raw.Read(raw.FromAddr[u8](c.Entry(ps))) == 0)
@@ -366,14 +342,10 @@ test "VM a read through the executable view of a decommitted page faults [exit 1
 
 test "VM a write through a CodeWriter to a decommitted page faults [exit 101: panic: invalid memory access at]" {
     ps := PageSize()
-    var c := CodeRegion.New(2 * ps) else {
-        return
-    }
+    var c := CodeRegion.New(2 * ps) else return
     defer c.Release()
     c.Decommit(ps, ps) else {}
-    var w := c.Edit() else {
-        return
-    }
+    var w := c.Edit() else return
     defer w.Done()
     w.Bytes()[ps + 8] = 1
 }
@@ -396,7 +368,19 @@ test "VM CodeRegion.Split hands out disjoint slices and refuses an overlap with 
     }
     // The same range, a head, a tail, an inner range and an outer range of
     // each live slice, across the 64-page words of the claim bitmap too.
-    for r in [[10, 10], [5, 6], [19, 3], [12, 2], [0, 30], [100, 40], [60, 41], [139, 61], [120, 1], [64, 64], [0, 200]] {
+    for r in [
+        [10, 10],
+        [5, 6],
+        [19, 3],
+        [12, 2],
+        [0, 30],
+        [100, 40],
+        [60, 41],
+        [139, 61],
+        [120, 1],
+        [64, 64],
+        [0, 200],
+    ] {
         Assert(SplitCode(&c, r[0] * ps, r[1] * ps) == 170)
     }
     // Neighbours of the live slices, and the space between them.
@@ -519,13 +503,9 @@ test "VM a CodeSlice commits, edits, decommits and runs by offsets in the slice"
 
 test "VM CodeSlice.Entry outside the slice panics [exit 101: CodeSlice.Entry: offset outside the slice]" {
     ps := PageSize()
-    var c := CodeRegion.New(4 * ps) else {
-        return
-    }
+    var c := CodeRegion.New(4 * ps) else return
     defer c.Release()
-    var s := c.Split(ps, ps) else {
-        return
-    }
+    var s := c.Split(ps, ps) else return
     defer s.Done()
     _ = s.Entry(ps)
 }
@@ -538,16 +518,10 @@ SliceJit(s: mut CodeSlice, pages: int, n: int, ok: mut int) {
     for i in 0..n {
         o := (i % pages) * ps
         if i >= pages {
-            s.Decommit(o, ps) else {
-                return
-            }
+            s.Decommit(o, ps) else return
         }
-        s.Commit(o, ps) else {
-            return
-        }
-        var w := s.EditRange(o, ps) else {
-            return
-        }
+        s.Commit(o, ps) else return
+        var w := s.EditRange(o, ps) else return
         var b := w.Bytes()
         if b[0] == 0 && b[ps - 1] == 0 {
             *ok += 1
@@ -634,7 +608,16 @@ test "VM two tasks emit into their own slices while two more run code in a third
 // releasing a slice and periodically on contention, and keeps retrying past n
 // with yields (up to a bound) if every attempt collided so no task ends with
 // zero wins under tight CI scheduling.
-SplitRace(io: Io, c: &CodeRegion, first: int, k: int, n: int, holders: &raw.Atomic[u32], bad: &raw.Atomic[u32], wins: mut int) {
+SplitRace(
+    io: Io,
+    c: &CodeRegion,
+    first: int,
+    k: int,
+    n: int,
+    holders: &raw.Atomic[u32],
+    bad: &raw.Atomic[u32],
+    wins: mut int,
+) {
     ps := PageSize()
     limit := n * 64
     var i := 0

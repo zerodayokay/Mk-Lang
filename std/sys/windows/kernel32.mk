@@ -16,21 +16,64 @@ extern CopyFileExW(src: *u16, dst: *u16, progress: *u8, data: *u8, cancel: *i32,
 extern CreateDirectoryW(name: *u16, sa: *u8): i32
 extern CreateEventW(sa: *u8, manual: i32, initial: i32, name: *u16): uint
 extern CreateFileMappingW(h: uint, sa: *u8, protect: u32, high: u32, low: u32, name: *u16): uint
-extern CreateFileW(name: *u16, access: u32, share: u32, sa: *u8, disposition: u32, flags: u32, template: uint): uint
+extern CreateFileW(
+    name: *u16,
+    access: u32,
+    share: u32,
+    sa: *u8,
+    disposition: u32,
+    flags: u32,
+    template: uint,
+): uint
 extern CreateIoCompletionPort(h: uint, port: uint, key: uint, threads: u32): uint
 extern CreateJobObjectW(sa: *u8, name: *u16): uint
-extern CreateNamedPipeW(name: *u16, open: u32, mode: u32, max: u32, out_size: u32, in_size: u32, timeout: u32, sa: *u8): uint
+extern CreateNamedPipeW(
+    name: *u16,
+    open: u32,
+    mode: u32,
+    max: u32,
+    out_size: u32,
+    in_size: u32,
+    timeout: u32,
+    sa: *u8,
+): uint
 extern CreatePipe(read: *uint, write: *uint, sa: *u8, size: u32): i32
-extern CreateProcessW(app: *u16, cmd: *u16, psa: *u8, tsa: *u8, inherit: i32, flags: u32, env: *u16, cwd: *u16, si: *u8, pi: *u8): i32
+extern CreateProcessW(
+    app: *u16,
+    cmd: *u16,
+    psa: *u8,
+    tsa: *u8,
+    inherit: i32,
+    flags: u32,
+    env: *u16,
+    cwd: *u16,
+    si: *u8,
+    pi: *u8,
+): i32
 extern CreateSemaphoreW(sa: *u8, initial: i32, max: i32, name: *u16): uint
 extern CreateSymbolicLinkW(link: *u16, target: *u16, flags: u32): i32
-extern CreateThread(sa: *u8, stack: uint, start: fn(*u8): u32, arg: *u8, flags: u32, tid: *u32): uint
+extern CreateThread(
+    sa: *u8,
+    stack: uint,
+    start: fn(*u8): u32,
+    arg: *u8,
+    flags: u32,
+    tid: *u32,
+): uint
 extern CreateWaitableTimerExW(sa: *u8, name: *u16, flags: u32, access: u32): uint
 extern DeleteFileW(name: *u16): i32
 extern DeleteProcThreadAttributeList(list: *u8)
 extern DeviceIoControl(h: uint, code: u32, input: *u8, input_size: u32, out: *u8, out_size: u32, done: *u32,
     overlapped: *u8): i32
-extern DuplicateHandle(src_process: uint, src: uint, dst_process: uint, dst: *uint, access: u32, inherit: i32, options: u32): i32
+extern DuplicateHandle(
+    src_process: uint,
+    src: uint,
+    dst_process: uint,
+    dst: *uint,
+    access: u32,
+    inherit: i32,
+    options: u32,
+): i32
 extern ExitProcess(code: u32): never
 extern FlushFileBuffers(h: uint): i32
 extern FlushInstructionCache(process: uint, base: *u8, size: uint): i32
@@ -69,7 +112,14 @@ extern GetOverlappedResult(h: uint, overlapped: *u8, done: *u32, wait: i32): i32
 extern GetProcAddress(module: uint, name: *u8): *u8
 extern GetProcessAffinityMask(h: uint, process: *uint, system: *uint): i32
 extern GetProcessHandleCount(process: uint, count: *u32): i32
-extern GetQueuedCompletionStatusEx(port: uint, entries: *u8, count: u32, removed: *u32, ms: u32, alertable: i32): i32
+extern GetQueuedCompletionStatusEx(
+    port: uint,
+    entries: *u8,
+    count: u32,
+    removed: *u32,
+    ms: u32,
+    alertable: i32,
+): i32
 extern GetStdHandle(which: u32): uint
 extern GetSystemDirectoryW(buf: *u16, size: u32): u32
 extern GetSystemTimePreciseAsFileTime(ft: *u64)
@@ -86,9 +136,25 @@ extern QueryPerformanceFrequency(freq: *i64): i32
 extern ReOpenFile(h: uint, access: u32, share: u32, flags: u32): uint
 extern ReadConsoleInputW(h: uint, buf: *u8, len: u32, read: *u32): i32
 extern ReadConsoleW(h: uint, buf: *u16, size: u32, done: *u32, control: *u8): i32
-extern ReadDirectoryChangesW(h: uint, buf: *u8, len: u32, subtree: i32, filter: u32, done: *u32, overlapped: *u8, routine: *u8): i32
+extern ReadDirectoryChangesW(
+    h: uint,
+    buf: *u8,
+    len: u32,
+    subtree: i32,
+    filter: u32,
+    done: *u32,
+    overlapped: *u8,
+    routine: *u8,
+): i32
 extern ReadFile(h: uint, buf: *u8, size: u32, done: *u32, overlapped: *u8): i32
-extern RegisterWaitForSingleObject(wait: *uint, h: uint, callback: fn(*u8, u8), context: *u8, ms: u32, flags: u32): i32
+extern RegisterWaitForSingleObject(
+    wait: *uint,
+    h: uint,
+    callback: fn(*u8, u8),
+    context: *u8,
+    ms: u32,
+    flags: u32,
+): i32
 extern ReleaseSemaphore(h: uint, n: i32, previous: *i32): i32
 extern RemoveDirectoryW(name: *u16): i32
 extern RemoveVectoredExceptionHandler(h: *u8): u32
@@ -96,7 +162,16 @@ extern ResetEvent(h: uint): i32
 extern RtlAddFunctionTable(table: *u8, count: u32, base: uint): u8
 extern RtlDeleteFunctionTable(table: *u8): u8
 extern RtlLookupFunctionEntry(pc: uint, base: *uint, history: *u8): *u8
-extern RtlVirtualUnwind(kind: u32, base: uint, pc: uint, entry: *u8, ctx: *u8, data: *u8, frame: *uint, ptrs: *u8): *u8
+extern RtlVirtualUnwind(
+    kind: u32,
+    base: uint,
+    pc: uint,
+    entry: *u8,
+    ctx: *u8,
+    data: *u8,
+    frame: *uint,
+    ptrs: *u8,
+): *u8
 extern SearchPathW(path: *u16, name: *u16, ext: *u16, size: u32, buf: *u16, part: *u8): u32
 // handler none is NULL: add 0 enables Ctrl+C, add 1 ignores it.
 extern SetConsoleCtrlHandler(handler: ?fn(u32): i32, add: i32): i32
@@ -118,7 +193,15 @@ extern TerminateProcess(h: uint, code: u32): i32
 extern UnlockFileEx(h: uint, reserved: u32, low: u32, high: u32, overlapped: *u8): i32
 extern UnmapViewOfFile(base: *u8): i32
 extern UnregisterWaitEx(wait: uint, event: uint): i32
-extern UpdateProcThreadAttribute(list: *u8, flags: u32, attr: uint, value: *u8, size: uint, prev: *u8, ret: *uint): i32
+extern UpdateProcThreadAttribute(
+    list: *u8,
+    flags: u32,
+    attr: uint,
+    value: *u8,
+    size: uint,
+    prev: *u8,
+    ret: *uint,
+): i32
 extern VirtualAlloc(addr: *u8, size: uint, kind: u32, protect: u32): *u8
 extern VirtualFree(addr: *u8, size: uint, kind: u32): i32
 extern VirtualProtect(addr: *u8, size: uint, protect: u32, old: *u32): i32

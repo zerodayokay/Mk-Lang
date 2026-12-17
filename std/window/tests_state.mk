@@ -12,28 +12,57 @@ test "InputState tracks keys, buttons and clears on Focus(false)" (sys: &System)
     Assert(!st.IsDown(Key.KeyA))
     Assert(!st.IsButtonDown(Button.Left))
 
-    mods := Mods(shift: false, ctrl: false, alt: false, meta: false)
+    mods := Zero[Mods]()
     // Keys spanning all four u64 words (codes 1, 65, 105).
     for k in [Key.KeyA, Key.F12, Key.MetaRight] {
-        ev := Event(at: now, kind: EventKind.Key(key: k, layout: k, scancode: 0, down: true, repeat: false, mods: mods))
+        ev := Event(
+            at: now,
+            kind: EventKind.Key(key: k, layout: k, scancode: 0, down: true, repeat: false, mods),
+        )
         st.Apply(&ev)
         Assert(st.IsDown(k))
     }
     // Unknown is ignored.
-    unk := Event(at: now, kind: EventKind.Key(key: Key.Unknown, layout: Key.Unknown, scancode: 0, down: true, repeat: false, mods: mods))
+    unk := Event(
+        at: now,
+        kind: EventKind.Key(
+            key: Key.Unknown,
+            layout: Key.Unknown,
+            scancode: 0,
+            down: true,
+            repeat: false,
+            mods,
+        ),
+    )
     st.Apply(&unk)
     Assert(!st.IsDown(Key.Unknown))
 
     // Release one key; others stay down.
-    rel := Event(at: now, kind: EventKind.Key(key: Key.F12, layout: Key.F12, scancode: 0, down: false, repeat: false, mods: mods))
+    rel := Event(
+        at: now,
+        kind: EventKind.Key(
+            key: Key.F12,
+            layout: Key.F12,
+            scancode: 0,
+            down: false,
+            repeat: false,
+            mods,
+        ),
+    )
     st.Apply(&rel)
     Assert(st.IsDown(Key.KeyA))
     Assert(!st.IsDown(Key.F12))
     Assert(st.IsDown(Key.MetaRight))
 
     // Buttons.
-    b1 := Event(at: now, kind: EventKind.Button(button: Button.Left, down: true, x: 10.0, y: 20.0, mods: mods, id: 0))
-    b2 := Event(at: now, kind: EventKind.Button(button: Button.Forward, down: true, x: 10.0, y: 20.0, mods: mods, id: 2))
+    b1 := Event(
+        at: now,
+        kind: EventKind.Button(button: Button.Left, down: true, x: 10.0, y: 20.0, mods, id: 0),
+    )
+    b2 := Event(
+        at: now,
+        kind: EventKind.Button(button: Button.Forward, down: true, x: 10.0, y: 20.0, mods, id: 2),
+    )
     st.Apply(&b1)
     st.Apply(&b2)
     Assert(st.IsButtonDown(Button.Left) && st.IsButtonDown(Button.Forward))

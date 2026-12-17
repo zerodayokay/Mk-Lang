@@ -64,9 +64,9 @@ struct KcJob {
 
 // KcRun is KeychainRoots, run by runtime.Blocking off the task's stack.
 KcRun(j: KcJob): KcJob {
-    KcJob(out, value: _, err: _) := j
+    KcJob(out, ..) := j
     r := sys.KeychainRoots(out)
-    return KcJob(out: out, value: r.value, err: r.err)
+    return KcJob(out, value: r.value, err: r.err)
 }
 
 // KcAdd adds the Keychain's trusted roots to out and is whether the
@@ -82,9 +82,7 @@ KcAdd(a: &Arena into out, io: Io, out: mut List[Certificate]): Canceled|OutOfMem
     var scratch := try a.Sub()
     defer scratch.Free()
     got := try KcLoad(&scratch, io)
-    recs := got else {
-        return false
-    }
+    recs := got else return false
     try KcTrusted(a, &scratch, recs, out)
     return true
 }
@@ -97,7 +95,11 @@ KcLoad(a: &Arena, io: Io): Canceled|OutOfMemory!?[]u8 from a {
     var room := KcRoom
     for _ in 0..KcTries {
         var buf := try a.Slice[u8](room)
-        j := try runtime.Blocking(io, KcJob(out: mut buf[..], value: 0, err: core.SysErr.None), KcRun)
+        j := try runtime.Blocking(
+            io,
+            KcJob(out: mut buf[..], value: 0, err: core.SysErr.None),
+            KcRun,
+        )
         if j.err != core.SysErr.None || j.value < 0 || j.value > MaxBundle {
             return none
         }
@@ -120,7 +122,12 @@ KcRecords(a: &Arena, recs: []u8): OutOfMemory!List[KcRec] from a {
         if n <= 0 || n > recs.Len() - at - KcHead {
             break
         }
-        try list.Push(KcRec(domain: recs[at], verdict: recs[at + 1], at: at + KcHead, end: at + KcHead + n))
+        try list.Push(KcRec(
+            domain: recs[at],
+            verdict: recs[at + 1],
+            at: at + KcHead,
+            end: at + KcHead + n,
+        ))
         at += KcHead + n
     }
     return list
@@ -130,7 +137,12 @@ KcRecords(a: &Arena, recs: []u8): OutOfMemory!List[KcRec] from a {
 // once per record that lists it; a DER that does not parse is skipped.
 // The DER is copied into a; scratch holds the record list. O(records x
 // user and admin records) DER comparisons.
-KcTrusted(a: &Arena into out, scratch: &Arena, recs: []u8, out: mut List[Certificate]): OutOfMemory!void {
+KcTrusted(
+    a: &Arena into out,
+    scratch: &Arena,
+    recs: []u8,
+    out: mut List[Certificate],
+): OutOfMemory!void {
     list := try KcRecords(scratch, recs)
     rs := list.Done()
     for i in 0..rs.Len() {
@@ -143,9 +155,7 @@ KcTrusted(a: &Arena into out, scratch: &Arena, recs: []u8, out: mut List[Certifi
         if r.domain != KcSystem && v != KcTrustRoot && v != KcTrustAsRoot {
             continue
         }
-        c := ParseDer(der) else {
-            continue
-        }
+        c := ParseDer(der) else continue
         root := Same(c.IssuerDer(), c.SubjectDer())
         ok := if r.domain == KcSystem { root } else { (v == KcTrustRoot && root) || (v == KcTrustAsRoot && !root) }
         if !ok {

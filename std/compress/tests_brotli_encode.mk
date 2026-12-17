@@ -99,7 +99,27 @@ test "BrotliCompress achieves strong compression on 64 KiB JSON and HTML and no 
 test "BrotliCompress handles boundary lengths, UTF-8, and multi-metablock > 256 KiB payloads" (sys: &System) {
     a := sys.arena
     base := try ZteMakeJson(a, 140000)
-    for sz in [0, 1, 2, 3, 4, 15, 16, 31, 32, 63, 255, 256, 1024, 65519, 65520, 65535, 65536, 65537, 131072] {
+    for sz in [
+        0,
+        1,
+        2,
+        3,
+        4,
+        15,
+        16,
+        31,
+        32,
+        63,
+        255,
+        256,
+        1024,
+        65519,
+        65520,
+        65535,
+        65536,
+        65537,
+        131072,
+    ] {
         slice := base[0..sz]
         c := try BrotliCompress(a, slice)
         d := try Brotli(a, c, 262144)

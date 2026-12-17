@@ -109,7 +109,7 @@ func feLimbs(x *big.Int) [5]uint64 {
 
 func feLiteral(x *big.Int) string {
 	l := feLimbs(x)
-	return fmt.Sprintf("Fe(l0: 0x%x, l1: 0x%x, l2: 0x%x, l3: 0x%x, l4: 0x%x)", l[0], l[1], l[2], l[3], l[4])
+	return fmt.Sprintf("Fe(\n    l0: 0x%x,\n    l1: 0x%x,\n    l2: 0x%x,\n    l3: 0x%x,\n    l4: 0x%x,\n)", l[0], l[1], l[2], l[3], l[4])
 }
 
 // affineLimbs are the 15 limbs of P's affine cached form: y + x, y - x,

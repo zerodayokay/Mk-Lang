@@ -36,14 +36,20 @@ export Matcher(g: mut Gen, t: Type, pattern: str) {
     re := CompileIn(a, pattern, MaxGenStates) else e {
         match e {
             Syntax(offset) {
-                msg := a.Fmt("regex.Matcher: syntax error at byte {offset} of the pattern", (offset)) else {
+                msg := a.Fmt(
+                    "regex.Matcher: syntax error at byte {offset} of the pattern",
+                    (offset),
+                ) else {
                     g.FailOn(t, "regex.Matcher: syntax error in the pattern")
                     return
                 }
                 g.FailOn(t, msg)
             }
             TooLarge {
-                g.FailOn(t, "regex.Matcher: the pattern is too large (over 4,096 instructions, or nested over 1,000 levels)")
+                g.FailOn(
+                    t,
+                    "regex.Matcher: the pattern is too large (over 4,096 instructions, or nested over 1,000 levels)",
+                )
             }
             OutOfMemory {
                 g.FailOn(t, "regex.Matcher: out of memory while compiling the pattern")
@@ -52,7 +58,10 @@ export Matcher(g: mut Gen, t: Type, pattern: str) {
         return
     }
     if !re.dfa.ok || !re.rdfa.ok {
-        g.FailOn(t, "regex.Matcher: the pattern's DFA is over the generator's budget (512 states per DFA), so it has no complete table; use regex.Compile, which falls back to the Pike VM")
+        g.FailOn(
+            t,
+            "regex.Matcher: the pattern's DFA is over the generator's budget (512 states per DFA), so it has no complete table; use regex.Compile, which falls back to the Pike VM",
+        )
         return
     }
     fc := g.Fresh("RxFwdClass")
@@ -114,9 +123,7 @@ export Matcher(g: mut Gen, t: Type, pattern: str) {
             var i := 0
             for i < n {
                 if $(skip) && st <= $(top) {
-                    j := $(pf)(s, i) else {
-                        return false
-                    }
+                    j := $(pf)(s, i) else return false
                     i = j
                     if i > 0 {
                         p := b[i - 1]
@@ -150,9 +157,7 @@ export Matcher(g: mut Gen, t: Type, pattern: str) {
             var i := 0
             for st != 0 && i < n {
                 if $(skip) && st <= $(top) {
-                    j := $(pf)(s, i) else {
-                        break
-                    }
+                    j := $(pf)(s, i) else break
                     i = j
                     if i > 0 {
                         p := b[i - 1]
@@ -201,7 +206,7 @@ export Matcher(g: mut Gen, t: Type, pattern: str) {
             if r != 0 && $(rt)[Cast[int](r) + $(reot)] >= 0x80000000 {
                 lo = 0
             }
-            return some(regex.Match(lo: lo, hi: end))
+            return some(regex.Match(lo, hi: end))
         }
 
         // The first index at or after from where the prefix occurs in s:
@@ -217,9 +222,7 @@ export Matcher(g: mut Gen, t: Type, pattern: str) {
             m := p.Len()
             n := b.Len()
             if m == 1 {
-                k := simd.IndexByte(b[from..n], p[0]) else {
-                    return none
-                }
+                k := simd.IndexByte(b[from..n], p[0]) else return none
                 return some(from + k)
             }
             if m == 0 || m > n - from {

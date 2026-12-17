@@ -49,7 +49,7 @@ NtJoinOf(sio: Io, a: uint): bool {
         return false
     }
     w := WorldOf(&e)
-    j := FindJoin(&*w, a)
+    j := FindJoin(&w, a)
     Leave(&e)
     return j >= 0
 }
@@ -97,9 +97,7 @@ NtRun(io: Io, nat: Io, mode: int): net.Error!int {
 
 // NtRunSim is NtRun in a fresh Sim of seed; -100 when the run failed.
 NtRunSim(a: &Arena, seed: u64, nat: Io, mode: int): int {
-    var sm := Sim.New(a, seed) else {
-        return -100
-    }
+    var sm := Sim.New(a, seed) else return -100
     r := NtRun(sm.Io(), nat, mode) else {
         -101
     }
@@ -117,7 +115,7 @@ NtWaits(sio: Io): (pend: bool, join: bool) {
     }
     w := WorldOf(&e)
     a := raw.Addr(task.Current())
-    r := (pend: FindPend(&*w, a) >= 0, join: FindJoin(&*w, a) >= 0)
+    r := (pend: FindPend(&w, a) >= 0, join: FindJoin(&w, a) >= 0)
     Leave(&e)
     return r
 }
@@ -161,16 +159,14 @@ NtThird(io: Io, mio: Io, sio: Io, mode: int): net.Error!(v: int, kept: bool) {
             c.Abandon()
         }
     }
-    return (v: got * 16 + code, kept: kept)
+    return (v: got * 16 + code, kept)
 }
 
 // NtThirdSim is NtThird in a fresh Sim of seed: mode 0 on the Sim's Io,
 // mode 1 on a Recorder over a Recorder over it; v is -100 when the run
 // failed.
 NtThirdSim(a: &Arena, seed: u64, mode: int): (v: int, kept: bool) {
-    var sm := Sim.New(a, seed) else {
-        return (v: -100, kept: false)
-    }
+    var sm := Sim.New(a, seed) else return (v: -100, kept: false)
     if mode == 0 {
         r := NtThird(sm.Io(), sm.Io(), sm.Io(), 0) else {
             (v: -101, kept: false)
@@ -200,9 +196,7 @@ NtThirdSim(a: &Arena, seed: u64, mode: int): (v: int, kept: bool) {
 // Sims, nested, with no leaf between, and reports for each whether it still
 // waits for main's note right after the third spawn (bit i for Sim i).
 NtThreeSims(a: &Arena, seed: u64): int {
-    var s0 := Sim.New(a, seed) else {
-        return -100
-    }
+    var s0 := Sim.New(a, seed) else return -100
     var s1 := Sim.New(a, seed +% 1) else {
         s0.Free()
         return -100
@@ -312,9 +306,7 @@ NtCrossS(ai: Io, bi: Io, ch: &Chan[int], mode: int, gate: bool, done: &raw.Atomi
 // NtCrossR, a task of Sim A: receives on ch, then joins a scope of Sim B
 // holding a 10 ms nap of B.
 NtCrossR(ai: Io, bi: Io, ch: &Chan[int], done: &raw.Atomic[u32]) {
-    _ = ch.Recv(ai) else {
-        return
-    }
+    _ = ch.Recv(ai) else return
     scope g := bi.Scope() {
         g.go NtNap(bi, 10)
     }
@@ -325,9 +317,7 @@ NtCrossR(ai: Io, bi: Io, ch: &Chan[int], done: &raw.Atomic[u32]) {
 // ended.
 NtCross(h: &Heap, ai: Io, bi: Io, mode: int, gate: bool): u32 {
     a := h.Alloc()
-    ch := Chan[int].New(a, 1) else {
-        return 0
-    }
+    ch := Chan[int].New(a, 1) else return 0
     d1 := raw.Atomic[u32].New(0)
     d2 := raw.Atomic[u32].New(0)
     scope ga := ai.Scope() {
@@ -388,9 +378,7 @@ NtDeepJoin(deep: Io, ch: &Chan[int], code: &atomic.AtomicInt) {
 NtDeep(h: &Heap, ai: Io, io: Io, n: int): i64 {
     if n == 0 {
         a := h.Alloc()
-        ch := Chan[int].New(a, 1) else {
-            return -50
-        }
+        ch := Chan[int].New(a, 1) else return -50
         code := atomic.AtomicInt.New(-1)
         scope ga := ai.Scope() {
             ga.go NtDeepJoin(io, &ch, &code)
@@ -398,9 +386,7 @@ NtDeep(h: &Heap, ai: Io, io: Io, n: int): i64 {
         ch.Free(a)
         return code.Load()
     }
-    var r := Recorder.New(io) else {
-        return -60
-    }
+    var r := Recorder.New(io) else return -60
     v := NtDeep(h, ai, r.Io(), n - 1)
     r.Free()
     return v

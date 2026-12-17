@@ -56,7 +56,7 @@ EvalSeccompBpf(insns: []SockFilter, arch: u32, nr: u32, args: [6]u64): u32 {
 
 IsInvalidRuleErr(err: Error): bool {
     match err {
-        InvalidRule(reason: _) { return true }
+        InvalidRule(..) { return true }
         _ { return false }
     }
 }
@@ -244,19 +244,34 @@ test "Windows live Job Object, Restricted Token, and Process Mitigation Policies
     Assert(job.Close(io))
 
     // 2. Live Restricted Token with Low and Untrusted Mandatory Integrity Levels.
-    low_tok := CreateRestrictedToken(io, TokenDisableMaxPrivilege | TokenLua, IntegrityLow, true).Must()
+    low_tok := CreateRestrictedToken(
+        io,
+        TokenDisableMaxPrivilege | TokenLua,
+        IntegrityLow,
+        true,
+    ).Must()
     Assert(low_tok.handle != 0)
     Assert(low_tok.is_restricted)
     Assert(low_tok.integrity_rid == IntegrityLow)
     Assert(low_tok.Close(io))
 
-    lua_only := CreateRestrictedToken(io, TokenDisableMaxPrivilege | TokenLua, IntegrityLow, false).Must()
+    lua_only := CreateRestrictedToken(
+        io,
+        TokenDisableMaxPrivilege | TokenLua,
+        IntegrityLow,
+        false,
+    ).Must()
     Assert(lua_only.handle != 0)
     Assert(!lua_only.is_restricted)
     Assert(lua_only.integrity_rid == IntegrityLow)
     Assert(lua_only.Close(io))
 
-    untrusted_tok := CreateRestrictedToken(io, TokenDisableMaxPrivilege | TokenWriteRestricted, IntegrityUntrusted, true).Must()
+    untrusted_tok := CreateRestrictedToken(
+        io,
+        TokenDisableMaxPrivilege | TokenWriteRestricted,
+        IntegrityUntrusted,
+        true,
+    ).Must()
     Assert(untrusted_tok.handle != 0)
     Assert(untrusted_tok.is_restricted)
     Assert(untrusted_tok.integrity_rid == IntegrityUntrusted)

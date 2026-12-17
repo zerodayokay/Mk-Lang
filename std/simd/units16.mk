@@ -481,7 +481,14 @@ PrefilterPair16Vec8(hay: []u16, limit: int, off0: int, u0: u16, off1: int, u1: u
     return PrefilterPair16Scalar(hay, limit, off0, u0, off1, u1, i)
 }
 
-PrefilterPair16Avx2(hay: []u16, limit: int, off0: int, u0: u16, off1: int, u1: u16): ?int cpu "avx2" {
+PrefilterPair16Avx2(
+    hay: []u16,
+    limit: int,
+    off0: int,
+    u0: u16,
+    off1: int,
+    u1: u16,
+): ?int cpu "avx2" {
     k0 := Vec[u16, 16].Splat(u0)
     k1 := Vec[u16, 16].Splat(u1)
     var i := 0
@@ -500,7 +507,14 @@ PrefilterPair16Avx2(hay: []u16, limit: int, off0: int, u0: u16, off1: int, u1: u
     return PrefilterPair16Scalar(hay, limit, off0, u0, off1, u1, i)
 }
 
-PrefilterPair16Avx512(hay: []u16, limit: int, off0: int, u0: u16, off1: int, u1: u16): ?int cpu "avx512bw" {
+PrefilterPair16Avx512(
+    hay: []u16,
+    limit: int,
+    off0: int,
+    u0: u16,
+    off1: int,
+    u1: u16,
+): ?int cpu "avx512bw" {
     k0 := Vec[u16, 32].Splat(u0)
     k1 := Vec[u16, 32].Splat(u1)
     var i := 0
@@ -539,7 +553,15 @@ PrefilterPair16Words(hay: []u16, limit: int, off0: int, u0: u16, off1: int, u1: 
     return PrefilterPair16Scalar(hay, limit, off0, u0, off1, u1, i)
 }
 
-PrefilterPair16Scalar(hay: []u16, limit: int, off0: int, u0: u16, off1: int, u1: u16, start: int): ?int {
+PrefilterPair16Scalar(
+    hay: []u16,
+    limit: int,
+    off0: int,
+    u0: u16,
+    off1: int,
+    u1: u16,
+    start: int,
+): ?int {
     var i := start
     for i < limit {
         if hay[i + off0] == u0 && hay[i + off1] == u1 {

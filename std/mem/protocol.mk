@@ -71,7 +71,7 @@ export linear struct Outcome[T, E] {
 
 /// Transfers the completion into an owner. O(1), no allocation.
 export nosuspend noalloc Outcome[T, E].New(result: Completion[T, E]): Outcome[T, E] from result {
-    return Outcome[T, E](result: result)
+    return Outcome[T, E](result)
 }
 
 /// Consumes the owner and transfers its payload to the caller. O(1).

@@ -30,9 +30,7 @@ const CtBigField = 12000
 // CtSim runs f on a task of a Sim seeded seed (a task of the Sim holds its
 // baton, so deadlines fire on its clock), with the Sim's Io.
 CtSim(sys: &System, seed: u64, f: fn(Io, &Heap): bool): bool {
-    var s := sim.Sim.New(sys.arena, seed) else {
-        return false
-    }
+    var s := sim.Sim.New(sys.arena, seed) else return false
     io := s.Io()
     out := raw.Atomic[u32].New(0)
     scope r := io.Scope() {
@@ -113,17 +111,13 @@ CtWhich(h: []u8): int {
 
 // CtSend writes s on c; false when the write failed.
 CtSend(io: Io, c: &net.Stream, s: str): bool {
-    c.WriteAll(io, s.AsBytes()) else {
-        return false
-    }
+    c.WriteAll(io, s.AsBytes()) else return false
     return true
 }
 
 // CtNap sleeps ms milliseconds on io's clock; false when cancelled.
 CtNap(io: Io, ms: i64): bool {
-    io.Sleep(time.Millis(ms)) else {
-        return false
-    }
+    io.Sleep(time.Millis(ms)) else return false
     return true
 }
 
@@ -137,7 +131,11 @@ CtReply(io: Io, c: &net.Stream, w: int): bool {
         return CtNap(io, 50) && CtSend(io, c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
     }
     if w == CtSlowBody {
-        return CtSend(io, c, "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nab") && CtNap(io, 50) && CtSend(io, c, "cd")
+        return CtSend(
+            io,
+            c,
+            "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nab",
+        ) && CtNap(io, 50) && CtSend(io, c, "cd")
     }
     if w == CtCut {
         _ = CtSend(io, c, "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc")
@@ -149,9 +147,7 @@ CtReply(io: Io, c: &net.Stream, w: int): bool {
         }
         var xs: [1000]u8 = [120; 1000]
         for _ in 0..CtBigField / 1000 {
-            c.WriteAll(io, &xs) else {
-                return false
-            }
+            c.WriteAll(io, &xs) else return false
         }
         return CtSend(io, c, "\r\nContent-Length: 2\r\n\r\nok")
     }
@@ -166,7 +162,11 @@ CtReply(io: Io, c: &net.Stream, w: int): bool {
         return false
     }
     if w == CtSlowChunked {
-        return CtSend(io, c, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n") && CtNap(io, 50) && CtSend(io, c, "2\r\ncd\r\n0\r\n\r\n")
+        return CtSend(
+            io,
+            c,
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n",
+        ) && CtNap(io, 50) && CtSend(io, c, "2\r\ncd\r\n0\r\n\r\n")
     }
     _ = CtSend(io, c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
     return false
@@ -214,9 +214,7 @@ CtConn(io: Io, c: net.Stream) {
 CtServe(io: Io, l: &net.Listener, accepts: &raw.Atomic[u32]) {
     scope cs := io.Scope() {
         for {
-            st := l.Accept(io) else {
-                return
-            }
+            st := l.Accept(io) else return
             // Edge: none needed; the count is read after the scope's join.
             _ = accepts.Add(1)
             cs.go CtConn(io, st)
@@ -233,7 +231,7 @@ CtCode(e: Error): int {
         ReadError {
             return -4
         }
-        BadRequest(offset: _) {
+        BadRequest {
             return -5
         }
         time.TimedOut {
@@ -265,18 +263,12 @@ CtSame(b: []u8, s: str): bool {
 // CtGet fetches u with c and is the reply's status when its body is want,
 // -2 when the body differs, CtCode of the error otherwise.
 CtGet(c: &Client, h: &Heap, io: Io, u: str, want: str): int {
-    var ar := Arena.New(h) else {
-        return -100
-    }
+    var ar := Arena.New(h) else return -100
     defer ar.Free()
-    pu := url.Parse(&ar, u, none) else {
-        return -101
-    }
+    pu := url.Parse(&ar, u, none) else return -101
     hs := List[Header].New(&ar).Done()
     req := ClientRequest(method: "GET", url: &pu, headers: hs[..], body: "".AsBytes())
-    r := c.Fetch(&ar, io, &req) else e {
-        return CtCode(e)
-    }
+    r := c.Fetch(&ar, io, &req) else e return CtCode(e)
     if !CtSame(r.body, want) {
         return -2
     }
@@ -298,9 +290,7 @@ CtBusy(c: &Client): int {
 CtKept(c: &Client, io: Io): int {
     var n := 0
     for i in 0..MaxSlots {
-        g := SlotAt(&c.slots, i).st.Lock(io.NoCancel()) else {
-            return -1
-        }
+        g := SlotAt(&c.slots, i).st.Lock(io.NoCancel()) else return -1
         if g.Ref().conn.IsSome() {
             n += 1
         }
@@ -322,9 +312,7 @@ CtFetchTask(c: &Client, h: &Heap, io: Io, u: str, want: str, got: &raw.Atomic[u3
 // gives A's back, so no slot stays busy, and each origin keeps one
 // connection.
 CtLeak(io: Io, h: &Heap): bool {
-    la := net.Listen(io, "127.0.0.1:7410") else {
-        return false
-    }
+    la := net.Listen(io, "127.0.0.1:7410") else return false
     lb := net.Listen(io, "127.0.0.1:7411") else {
         la.Close()
         return false
@@ -359,9 +347,7 @@ test "Claim gives back the slots it passed, so no slot stays busy, and each orig
 // of their own, closed after, and the pool ends with 16 idle connections
 // and no busy slot.
 CtShare(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7420") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7420") else return false
     n := raw.Atomic[u32].New(0)
     two := raw.Atomic[u32].New(0)
     many := raw.Atomic[u32].New(0)
@@ -399,9 +385,7 @@ test "Two tasks share one Client, and more requests at once than slots go over c
 // kept; a head later than response_header is time.TimedOut and its
 // connection not kept; Connection: close is honoured.
 CtFaults(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7430") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7430") else return false
     n := raw.Atomic[u32].New(0)
     var ok := true
     var lim := DefaultClientLimits
@@ -434,29 +418,19 @@ test "A body cut short, a long head, the response-header limit and Connection: c
 
 // CtBigOne fetches /bighead from port 7440: its X-Big field arrives whole.
 CtBigOne(c: &Client, h: &Heap, io: Io): bool {
-    var ar := Arena.New(h) else {
-        return false
-    }
+    var ar := Arena.New(h) else return false
     defer ar.Free()
-    pu := url.Parse(&ar, "http://127.0.0.1:7440/bighead", none) else {
-        return false
-    }
+    pu := url.Parse(&ar, "http://127.0.0.1:7440/bighead", none) else return false
     hs := List[Header].New(&ar).Done()
     req := ClientRequest(method: "GET", url: &pu, headers: hs[..], body: "".AsBytes())
-    r := c.Fetch(&ar, io, &req) else {
-        return false
-    }
-    v := Lookup(r.headers, "x-big") else {
-        return false
-    }
+    r := c.Fetch(&ar, io, &req) else return false
+    v := Lookup(r.headers, "x-big") else return false
     return v.Len() == CtBigField && v.Byte(0) == 120 && v.Byte(CtBigField - 1) == 120
 }
 
 // CtBigHeadValue: the X-Big field of /bighead arrives whole.
 CtBigHeadValue(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7440") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7440") else return false
     n := raw.Atomic[u32].New(0)
     var ok := false
     var c := Client.New(h, DefaultClientLimits)
@@ -479,9 +453,7 @@ test "A reply head longer than the Line's 8 KiB buffer is read whole by ReadBigH
 // connection, never on the second pooled one, so it is answered over one
 // new accept.
 CtRetry(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7470") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7470") else return false
     n := raw.Atomic[u32].New(0)
     two := raw.Atomic[u32].New(0)
     var ok := true
@@ -522,7 +494,14 @@ CtEchoServe(h: &Heap, io: Io, l: &net.Listener, so: &ServerOptions, ctx: &CtEcho
     ServeOn(h, io, l, so, ctx, CtEchoHandler) else {}
 }
 
-CtEchoHandler(ctx: &CtEchoCtx, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+CtEchoHandler(
+    ctx: &CtEchoCtx,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = a
     if req.path == "/echo-ae" {
         ae := Lookup(req.headers, "accept-encoding") else { "" }
@@ -578,7 +557,13 @@ CtEchoHandler(ctx: &CtEchoCtx, a: &Arena, io: Io, req: &Request, res: mut Respon
         wa := CtHasHdr(req.headers, "www-authenticate")
         pra := CtHasHdr(req.headers, "proxy-authenticate")
         tr := Lookup(req.headers, "x-trace") else { "" }
-        try res.Header("Location", try a.Fmt("{alt}/inspect?b={auth}{ck}{ck2}{pa}{wa}{pra}&tr={tr}", (alt: ctx.alt_base, auth, ck, ck2, pa, wa, pra, tr)))
+        try res.Header(
+            "Location",
+            try a.Fmt(
+                "{alt}/inspect?b={auth}{ck}{ck2}{pa}{wa}{pra}&tr={tr}",
+                (alt: ctx.alt_base, auth, ck, ck2, pa, wa, pra, tr),
+            ),
+        )
         return
     }
     if req.path == "/r-303" {
@@ -621,17 +606,26 @@ CtEchoHandler(ctx: &CtEchoCtx, a: &Arena, io: Io, req: &Request, res: mut Respon
     res.Status(404)
 }
 
-CtReqMatch(c: &Client, h: &Heap, io: Io, method: str, url_s: str, hs: []Header, body: []u8, want: str): bool {
-    var ar := Arena.New(h) else { return false }
+CtReqMatch(
+    c: &Client,
+    h: &Heap,
+    io: Io,
+    method: str,
+    url_s: str,
+    hs: []Header,
+    body: []u8,
+    want: str,
+): bool {
+    var ar := Arena.New(h) else return false
     defer ar.Free()
-    pu := url.Parse(&ar, url_s, none) else { return false }
-    req := ClientRequest(method: method, url: &pu, headers: hs, body: body)
-    rep := c.Fetch(&ar, io, &req) else { return false }
+    pu := url.Parse(&ar, url_s, none) else return false
+    req := ClientRequest(method, url: &pu, headers: hs, body)
+    rep := c.Fetch(&ar, io, &req) else return false
     return rep.status == 200 && CtSame(rep.body, want)
 }
 
 CtBrRun(io: Io, h: &Heap, h2c: bool): bool {
-    l := net.Listen(io, "127.0.0.1:7475") else { return false }
+    l := net.Listen(io, "127.0.0.1:7475") else return false
     var so := DefaultServerOptions
     so.h2c = h2c
     ctx := CtEchoCtx(alt_base: "")
@@ -645,12 +639,48 @@ CtBrRun(io: Io, h: &Heap, h2c: bool): bool {
         defer c_br.Close()
 
         var no_hs: [0]Header = []
-        ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/echo-ae", &no_hs, "".AsBytes(), "br")
-        ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/br", &no_hs, "".AsBytes(), "The quick brown fox jumps over the lazy dog")
+        ok = ok && CtReqMatch(
+            &c_br,
+            h,
+            io,
+            "GET",
+            "http://127.0.0.1:7475/echo-ae",
+            &no_hs,
+            "".AsBytes(),
+            "br",
+        )
+        ok = ok && CtReqMatch(
+            &c_br,
+            h,
+            io,
+            "GET",
+            "http://127.0.0.1:7475/br",
+            &no_hs,
+            "".AsBytes(),
+            "The quick brown fox jumps over the lazy dog",
+        )
         if !h2c {
-            ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/br-ows", &no_hs, "".AsBytes(), "XXXXXXXXXXYYYYYYYYYY")
+            ok = ok && CtReqMatch(
+                &c_br,
+                h,
+                io,
+                "GET",
+                "http://127.0.0.1:7475/br-ows",
+                &no_hs,
+                "".AsBytes(),
+                "XXXXXXXXXXYYYYYYYYYY",
+            )
         }
-        ok = ok && CtReqMatch(&c_br, h, io, "GET", "http://127.0.0.1:7475/br-chunked", &no_hs, "".AsBytes(), "The quick brown fox jumps over the lazy dog")
+        ok = ok && CtReqMatch(
+            &c_br,
+            h,
+            io,
+            "GET",
+            "http://127.0.0.1:7475/br-chunked",
+            &no_hs,
+            "".AsBytes(),
+            "The quick brown fox jumps over the lazy dog",
+        )
 
         var lim_def := DefaultClientLimits
         lim_def.decoders = DefaultDecoders
@@ -658,8 +688,26 @@ CtBrRun(io: Io, h: &Heap, h2c: bool): bool {
         var c_def := Client.New(h, lim_def)
         defer c_def.Close()
         var ae_hs: [1]Header = [Header(name: "Accept-Encoding", value: "identity")]
-        ok = ok && CtReqMatch(&c_def, h, io, "GET", "http://127.0.0.1:7475/echo-ae", &ae_hs, "".AsBytes(), "gzip, deflate, zstd, br")
-        ok = ok && CtReqMatch(&c_def, h, io, "GET", "http://127.0.0.1:7475/br-multi", &no_hs, "".AsBytes(), "raw-bytes")
+        ok = ok && CtReqMatch(
+            &c_def,
+            h,
+            io,
+            "GET",
+            "http://127.0.0.1:7475/echo-ae",
+            &ae_hs,
+            "".AsBytes(),
+            "gzip, deflate, zstd, br",
+        )
+        ok = ok && CtReqMatch(
+            &c_def,
+            h,
+            io,
+            "GET",
+            "http://127.0.0.1:7475/br-multi",
+            &no_hs,
+            "".AsBytes(),
+            "raw-bytes",
+        )
 
         var ar := Arena.New(h).Must()
         defer ar.Free()
@@ -680,7 +728,7 @@ CtBrRun(io: Io, h: &Heap, h2c: bool): bool {
 }
 
 CtRedirRun(io: Io, h: &Heap, h2c: bool): bool {
-    la := net.Listen(io, "127.0.0.1:7480") else { return false }
+    la := net.Listen(io, "127.0.0.1:7480") else return false
     lb := net.Listen(io, "127.0.0.1:7481") else {
         la.Close()
         return false

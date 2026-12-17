@@ -89,7 +89,11 @@ WatchAddEntry(st: *LinuxWatch, wd: i32, rel: []u8): bool {
             }
             nd := raw.PtrCast[u8, WatchDirEntry](mem)
             if (*st).dirs_len > 0 {
-                raw.Copy(mem, raw.PtrCast[WatchDirEntry, u8]((*st).dirs), (*st).dirs_len * SizeOf[WatchDirEntry]())
+                raw.Copy(
+                    mem,
+                    raw.PtrCast[WatchDirEntry, u8]((*st).dirs),
+                    (*st).dirs_len * SizeOf[WatchDirEntry](),
+                )
             }
             if !raw.IsNull((*st).dirs) {
                 Release(raw.PtrCast[WatchDirEntry, u8]((*st).dirs), (*st).dirs_bytes)
@@ -109,7 +113,10 @@ WatchAddEntry(st: *LinuxWatch, wd: i32, rel: []u8): bool {
             raw.Copy(pmem, raw.Data(rel), rel.Len())
         }
         slot := raw.Offset((*st).dirs, (*st).dirs_len)
-        raw.Write(slot, WatchDirEntry(wd: wd, prefix_len: rel.Len(), prefix: pmem, prefix_bytes: pbytes))
+        raw.Write(
+            slot,
+            WatchDirEntry(wd, prefix_len: rel.Len(), prefix: pmem, prefix_bytes: pbytes),
+        )
         (*st).dirs_len += 1
         return true
     }
@@ -200,7 +207,10 @@ WatchScanSubdirs(st: *LinuxWatch, start_idx: int) {
         root := raw.Slice(raw.Data(&(*st).root), (*st).root_len)
         for idx < (*st).dirs_len {
             ent := raw.Read(raw.Offset((*st).dirs, idx))
-            rel := if ent.prefix_len > 0 { raw.Slice(ent.prefix, ent.prefix_len) } else { root[0..0] }
+            rel := if ent.prefix_len > 0 { raw.Slice(
+                ent.prefix,
+                ent.prefix_len,
+            ) } else { root[0..0] }
             fl := WatchJoinPath(root, rel, mut full)
             idx += 1
             if fl < 0 {
@@ -230,8 +240,13 @@ WatchScanSubdirs(st: *LinuxWatch, start_idx: int) {
                     if !IsDots(nm, nlen) {
                         var is_dir := dtype == 4
                         if dtype == 0 {
-                            var child_st := core.IoStat(kind: 0, size: 0, modified: 0)
-                            if StatInto(Trunc[uint](dfd), nm, AtSymlinkNoFollow | AtNoAutomount, mut child_st) == 0 {
+                            var child_st := Zero[core.IoStat]()
+                            if StatInto(
+                                Trunc[uint](dfd),
+                                nm,
+                                AtSymlinkNoFollow | AtNoAutomount,
+                                mut child_st,
+                            ) == 0 {
                                 is_dir = child_st.kind == core.IoKindDir
                             }
                         }
@@ -282,7 +297,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
     if !CBytes(p, mut c) {
         return FailWith(core.SysErr.InvalidPath)
     }
-    var target_st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var target_st := Zero[core.IoStat]()
     unsafe "c is NUL-terminated" {
         sr := StatInto(AtFdcwd, raw.Data(&c), 0, mut target_st)
         if IsErr(sr) {
@@ -445,7 +460,10 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                 if nfield > 0 {
                     nlen = CNameLen(raw.Offset(rec, InotifyHeaderBytes), nfield)
                 }
-                name := if nlen > 0 { raw.Slice(raw.Offset(rec, InotifyHeaderBytes), nlen) } else { out[0..0] }
+                name := if nlen > 0 { raw.Slice(
+                    raw.Offset(rec, InotifyHeaderBytes),
+                    nlen,
+                ) } else { out[0..0] }
                 if (*st).is_file {
                     flt := raw.Slice(raw.Data(&(*st).filter), (*st).filter_len)
                     if !WatchNameEq(name, flt) {
@@ -512,7 +530,11 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                     var full: [LinuxWatchPathMax]u8 = [0; LinuxWatchPathMax]
                     if WatchJoinPath(root, rel_buf[0..total], mut full) > 0 {
                         before := (*st).dirs_len
-                        if WatchAddDir(st, raw.Data(&full), rel_buf[0..total]).err == core.SysErr.None &&
+                        if WatchAddDir(
+                            st,
+                            raw.Data(&full),
+                            rel_buf[0..total],
+                        ).err == core.SysErr.None &&
                             (*st).dirs_len > before {
                             WatchScanSubdirs(st, before)
                         }

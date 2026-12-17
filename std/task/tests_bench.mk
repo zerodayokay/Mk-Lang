@@ -15,9 +15,7 @@ import std.sys
 // BenchLine prints one result line.
 BenchLine(out: mut Writer, name: str, n: int, ns: i64) {
     per := ns / Trunc[i64](n)
-    Print(out, "{name} {n} {ns} {per}\n", (name, n, ns, per)) else {
-        return
-    }
+    Print(out, "{name} {n} {ns} {per}\n", (name, n, ns, per)) else return
 }
 
 // BenchNow is the monotonic clock, for blocks whose parameter shadows sys.
@@ -48,9 +46,7 @@ test "RT-Bench-Spawn 100,000 spawns of an empty task, 1,000 per scope" (sys: &Sy
     ns := BenchNow() - t0
     var out := sys.Stdout()
     BenchLine(mut out, "spawn", 100_000, ns)
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
 }
 
 test "RT-Bench-PingPong 200,000 round trips of a turn word between two tasks" (sys: &System) {
@@ -69,24 +65,18 @@ test "RT-Bench-PingPong 200,000 round trips of a turn word between two tasks" (s
     BenchLine(mut out, "pingpong-switch", 800_000, ns)
     // WakeOne's PollWakes during the run (Linger).
     BenchLine(mut out, "pingpong-wakes", 1, Trunc[i64](BenchWakes() - w0))
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
 }
 
 test "RT-Bench-Yield 1,000,000 yields of one task" (sys: &System) {
     t0 := BenchNow()
     for _ in 0..1_000_000 {
-        sys.io.Yield() else {
-            return
-        }
+        sys.io.Yield() else return
     }
     ns := BenchNow() - t0
     var out := sys.Stdout()
     BenchLine(mut out, "yield", 1_000_000, ns)
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
 }
 
 // BenchHeap allocates and frees n 64-byte blocks, keeping 16 live, through
@@ -130,9 +120,7 @@ test "RT-Bench-Heap 8 tasks x 200,000 alloc and free of 64 bytes" (sys: &System)
     Assert(bad.Load() == 0)
     var out := sys.Stdout()
     BenchLine(mut out, "heap-alloc-free", 1_600_000, ns)
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
 }
 
 // IdlePark parks on word until it is not 0 (one WaitWord, the park every
@@ -202,12 +190,8 @@ IdleMem(): int {
 // IdleOut prints one line and flushes it at once, so the harness can act on
 // it while the process waits.
 IdleOut(out: mut Writer, line: str) {
-    Print(out, "{line}\n", (line,)) else {
-        return
-    }
-    out.Flush() else {
-        return
-    }
+    Print(out, "{line}\n", (line)) else return
+    out.Flush() else return
 }
 
 test "RT-Bench-Idle n tasks parked at once, memory per task" (sys: &System) {
@@ -249,9 +233,7 @@ test "RT-Bench-Idle n tasks parked at once, memory per task" (sys: &System) {
     // With RTS_IDLE set, a pause the Windows harness measures the process in
     // (Get-Process), here before any idle task exists.
     if measured && Target.os == Os.Windows {
-        sys.io.Sleep(core.DurationOf(3_000_000_000)) else {
-            return
-        }
+        sys.io.Sleep(core.DurationOf(3_000_000_000)) else return
     }
     before := IdleMem()
     word := raw.Atomic[u32].New(0)
@@ -265,13 +247,9 @@ test "RT-Bench-Idle n tasks parked at once, memory per task" (sys: &System) {
         // The body yields until every task reached its wait, then sleeps
         // 20 ms so the last ones have parked.
         for Trunc[int](arrived.Load()) < cap {
-            sys.io.Yield() else {
-                return
-            }
+            sys.io.Yield() else return
         }
-        sys.io.Sleep(core.DurationOf(20_000_000)) else {
-            return
-        }
+        sys.io.Sleep(core.DurationOf(20_000_000)) else return
         t1 := BenchNow()
         BenchLine(mut out, "idle-spawn-and-park", cap, t1 - t0)
         after := IdleMem()
@@ -285,9 +263,7 @@ test "RT-Bench-Idle n tasks parked at once, memory per task" (sys: &System) {
         }
         IdleOut(mut out, "idle-parked-ready")
         if measured && Target.os == Os.Windows {
-            sys.io.Sleep(core.DurationOf(3_000_000_000)) else {
-                return
-            }
+            sys.io.Sleep(core.DurationOf(3_000_000_000)) else return
         }
         t2 := BenchNow()
         word.Store(1)
@@ -298,7 +274,5 @@ test "RT-Bench-Idle n tasks parked at once, memory per task" (sys: &System) {
     }
     Assert(Trunc[int](woken.Load()) == cap)
     BenchLine(mut out, "idle-total", cap, BenchNow() - t0)
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
 }

@@ -116,12 +116,8 @@ export FuzzSys(sys: &System, f: fn(sys: &System, data: []u8)) {
 // Drive runs the fuzz target the driver's environment asks for: f (from
 // Fuzz) or g with s (from FuzzSys), one of them set.
 Drive(s: ?&System, f: ?fn([]u8), g: ?fn(sys: &System, data: []u8)) {
-    mode := rt.Env("MK_TESTING_FUZZ") else {
-        return
-    }
-    path := rt.Env("MK_TESTING_INPUT") else {
-        return
-    }
+    mode := rt.Env("MK_TESTING_FUZZ") else return
+    path := rt.Env("MK_TESTING_INPUT") else return
     var a := Arena.New(rt.ProcessHeap()).Must()
     io := rt.NativeIo()
     blob := fs.ReadBytes(&a, io, path).Must()
@@ -215,9 +211,7 @@ export Bench(f: fn(n: int)) {
 ///
 /// Allocates nothing; O(want + the environment).
 export ExpectPanic(want: str) {
-    token := rt.Env("MK_TESTING_EXPECT") else {
-        return
-    }
+    token := rt.Env("MK_TESTING_EXPECT") else return
     var n: [24]u8 = [0; 24]
     var w := Put(mut n, 0, " ")
     w = PutInt(mut n, w, Trunc[i64](want.Len()))
@@ -314,7 +308,7 @@ Decimal(b: []u8, at: int): (n: int, end: int) {
         n = n * 10 + int(b[i]) - 48
         i += 1
     }
-    return (n: n, end: i)
+    return (n, end: i)
 }
 
 // Put copies s into line at w and returns the end.
@@ -540,7 +534,21 @@ Loop(a: &Arena, io: Io, b: []u8, s: ?&System, f: ?fn([]u8), g: ?fn(sys: &System,
         rounds := 1 + Below(r, 4)
         for _ in 0..rounds {
             r = Step(r)
-            n = MutateGuided(r, mut frame[16..], n, b, seeds, dicts, pool[..], pool_len[..], pooled, cmp_a[..], cmp_b[..], cmp_w[..], cmp_n)
+            n = MutateGuided(
+                r,
+                mut frame[16..],
+                n,
+                b,
+                seeds,
+                dicts,
+                pool[..],
+                pool_len[..],
+                pooled,
+                cmp_a[..],
+                cmp_b[..],
+                cmp_w[..],
+                cmp_n,
+            )
         }
         count += 1
         PutU64(mut frame[..], 0, Trunc[u64](count))
@@ -548,7 +556,7 @@ Loop(a: &Arena, io: Io, b: []u8, s: ?&System, f: ?fn([]u8), g: ?fn(sys: &System,
         _ = state.WriteAt(io, 0, frame[0..16 + n]).Must()
         rt.CoverCmpReset()
         if ar := mut call_ar {
-            CallReuse(s, some(&*ar), f, g, frame[16..16 + n])
+            CallReuse(s, some(&ar), f, g, frame[16..16 + n])
             ar.Reset()
         } else {
             Call(s, f, g, frame[16..16 + n])
@@ -599,9 +607,7 @@ Loop(a: &Arena, io: Io, b: []u8, s: ?&System, f: ?fn([]u8), g: ?fn(sys: &System,
 
 // EnvDecimal is the decimal value of the variable name, 0 when unset.
 EnvDecimal(name: str): int {
-    v := rt.Env(name) else {
-        return 0
-    }
+    v := rt.Env(name) else return 0
     return Decimal(v.AsBytes(), 0).n
 }
 
@@ -672,13 +678,41 @@ Mutate(r: u64, buf: mut []u8, n: int, b: []u8, seeds: int, dicts: int): int {
     var empty_u8: [0]u8 = []
     var empty_int: [0]int = []
     var empty_u64: [0]u64 = []
-    return MutateGuided(r, buf, n, b, seeds, dicts, &empty_u8, &empty_int, 0, &empty_u64, &empty_u64, &empty_u8, 0)
+    return MutateGuided(
+        r,
+        buf,
+        n,
+        b,
+        seeds,
+        dicts,
+        &empty_u8,
+        &empty_int,
+        0,
+        &empty_u64,
+        &empty_u64,
+        &empty_u8,
+        0,
+    )
 }
 
 // MutateGuided applies one mutation chosen by r to the input buf[0..n] (buf
 // holds MaxLen bytes), including pool splicing, Redqueen comparison operand
 // replacement, and live CoverCmp constant splicing, returning the new length.
-MutateGuided(r: u64, buf: mut []u8, n: int, b: []u8, seeds: int, dicts: int, pool: []u8, pool_len: []int, pooled: int, cmp_a: []u64, cmp_b: []u64, cmp_w: []u8, cmp_n: int): int {
+MutateGuided(
+    r: u64,
+    buf: mut []u8,
+    n: int,
+    b: []u8,
+    seeds: int,
+    dicts: int,
+    pool: []u8,
+    pool_len: []int,
+    pooled: int,
+    cmp_a: []u64,
+    cmp_b: []u64,
+    cmp_w: []u8,
+    cmp_n: int,
+): int {
     op := Below(r, 8)
     at := Below(Step(r), n + 1)
     v := Trunc[u8](Step(Step(r)) >> 13)

@@ -30,15 +30,15 @@ linear struct DemuxTable {
 DemuxTable.New(a: &Alloc, seed: u64): OutOfMemory!DemuxTable {
     var entries := HeapList[DemuxEntry].New(a)
     onerr entries.Free(a)
-    empty := DemuxEntry(state: DemuxEmpty, cid: Cid(b: [0; MaxCidLen], n: 0), conn_idx: -1, conn_gen: 0)
+    empty := DemuxEntry(state: DemuxEmpty, conn_idx: -1, ..zero)
     for _ in 0..128 {
         try entries.Push(a, empty)
     }
-    return DemuxTable(seed: seed, entries: entries, used: 0, tombs: 0)
+    return DemuxTable(seed, entries, used: 0, tombs: 0)
 }
 
 DemuxTable.Free(self, a: &Alloc) {
-    DemuxTable(seed: _, entries, used: _, tombs: _) := self
+    DemuxTable(entries, ..) := self
     entries.Free(a)
 }
 
@@ -61,7 +61,7 @@ DemuxTable.Rehash(mut self, a: &Alloc, new_cap: int): OutOfMemory!void {
         try old.Push(a, cur[i])
     }
     self.entries.Clear()
-    empty := DemuxEntry(state: DemuxEmpty, cid: Cid(b: [0; MaxCidLen], n: 0), conn_idx: -1, conn_gen: 0)
+    empty := DemuxEntry(state: DemuxEmpty, conn_idx: -1, ..zero)
     for _ in 0..new_cap {
         self.entries.Push(a, empty) else err {
             old.Free(a)
@@ -128,7 +128,7 @@ DemuxTable.Insert(mut self, a: &Alloc, cid: &Cid, conn_idx: int, conn_gen: u32):
             if items[dst].state == DemuxTomb {
                 self.tombs -= 1
             }
-            items[dst] = DemuxEntry(state: DemuxUsed, cid: *cid, conn_idx: conn_idx, conn_gen: conn_gen)
+            items[dst] = DemuxEntry(state: DemuxUsed, cid: *cid, conn_idx, conn_gen)
             self.used += 1
             return
         }

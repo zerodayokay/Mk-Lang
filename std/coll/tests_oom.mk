@@ -101,7 +101,7 @@ linear struct CoRes {
 
 impl Free for CoRes {
     Free(self, a: &Alloc) {
-        CoRes(n: _) := self
+        CoRes(..) := self
     }
 }
 
@@ -127,7 +127,7 @@ const CoN = 1009
 // at-th request (none when at is negative), then overwrites every key by
 // Set, which allocates nothing, and frees the tree.
 CoHeapSet(a: &Alloc, at: int): CoRun {
-    var c := CoFail(inner: raw.Of(a), live: 0, reqs: 0, at: at, fails: 0)
+    var c := CoFail(inner: raw.Of(a), at, ..zero)
     unsafe "c outlives the heap made over it, freed below" {
         h := core.MakeHeap(raw.PtrCast[CoFail, u8](raw.Of(&c)), raw.Of(&CoFailTable))
         ha := h.Alloc()
@@ -167,7 +167,7 @@ CoHeapSet(a: &Alloc, at: int): CoRun {
         }
         t.Free(ha)
         Assert(CoLive(&c) == 0)
-        return CoRun(fails: CoFails(&c), oom: oom, deep: deep, reqs: reqs)
+        return CoRun(fails: CoFails(&c), oom, deep, reqs)
     }
 }
 
@@ -175,7 +175,7 @@ CoHeapSet(a: &Alloc, at: int): CoRun {
 // pages from the failing heap; a failed page is the Set's OutOfMemory, or
 // Arena.New's, which the run reports with deep -2.
 CoArenaSet(a: &Alloc, at: int): CoRun {
-    var c := CoFail(inner: raw.Of(a), live: 0, reqs: 0, at: at, fails: 0)
+    var c := CoFail(inner: raw.Of(a), at, ..zero)
     unsafe "c outlives the heap made over it, freed below" {
         h := core.MakeHeap(raw.PtrCast[CoFail, u8](raw.Of(&c)), raw.Of(&CoFailTable))
         var ar := Arena.New(&h) else {
@@ -213,7 +213,7 @@ CoArenaSet(a: &Alloc, at: int): CoRun {
         }
         ar.Free()
         Assert(CoLive(&c) == 0)
-        return CoRun(fails: CoFails(&c), oom: oom, deep: deep, reqs: reqs)
+        return CoRun(fails: CoFails(&c), oom, deep, reqs)
     }
 }
 

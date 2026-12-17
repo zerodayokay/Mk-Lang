@@ -87,7 +87,12 @@ EpollInit(): bool {
             _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
             return false
         }
-        d := Map(raw.Null[u8](), MaxFds * DescBytes, ProtRW, MapPrivate | MapAnonymous | MapNoReserve)
+        d := Map(
+            raw.Null[u8](),
+            MaxFds * DescBytes,
+            ProtRW,
+            MapPrivate | MapAnonymous | MapNoReserve,
+        )
         if raw.IsNull(d) {
             _ = Syscall(Nrs().close, Trunc[uint](ev), 0, 0, 0, 0, 0)
             _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
@@ -97,7 +102,15 @@ EpollInit(): bool {
         ep8 := raw.PtrCast[u64, u8](raw.Data(&e))
         Put32(ep8, 0, EpollIn)
         Put64(ep8, EvData(), u64(MaxFds))
-        if IsErr(Syscall(Nrs().epoll_ctl, Trunc[uint](ep), EpollCtlAdd, Trunc[uint](ev), raw.Addr(ep8), 0, 0)) {
+        if IsErr(Syscall(
+            Nrs().epoll_ctl,
+            Trunc[uint](ep),
+            EpollCtlAdd,
+            Trunc[uint](ev),
+            raw.Addr(ep8),
+            0,
+            0,
+        )) {
             Unmap(d, MaxFds * DescBytes)
             _ = Syscall(Nrs().close, Trunc[uint](ev), 0, 0, 0, 0, 0)
             _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
@@ -256,7 +269,15 @@ Try(op: *Op): bool {
             if k == OpRecv {
                 r = Syscall(Nrs().recvfrom, fd, raw.Addr((*op).buf), Clip((*op).len), 0, 0, 0)
             } else if k == OpSend {
-                r = Syscall(Nrs().sendto, fd, raw.Addr((*op).buf), Clip((*op).len), MsgNoSignal, 0, 0)
+                r = Syscall(
+                    Nrs().sendto,
+                    fd,
+                    raw.Addr((*op).buf),
+                    Clip((*op).len),
+                    MsgNoSignal,
+                    0,
+                    0,
+                )
             } else if k == OpSendV {
                 var m: [7]u64 = [0; 7]
                 m[2] = u64(raw.Addr((*op).buf))
@@ -266,7 +287,15 @@ Try(op: *Op): bool {
                 // pos >= 0 is pread, as io_uring's READ at an offset (a
                 // pipe or socket answers ESPIPE on both backends).
                 if (*op).pos >= 0 {
-                    r = Syscall(Nrs().pread64, fd, raw.Addr((*op).buf), Clip((*op).len), Trunc[uint]((*op).pos), 0, 0)
+                    r = Syscall(
+                        Nrs().pread64,
+                        fd,
+                        raw.Addr((*op).buf),
+                        Clip((*op).len),
+                        Trunc[uint]((*op).pos),
+                        0,
+                        0,
+                    )
                 } else {
                     r = Syscall(Nrs().read, fd, raw.Addr((*op).buf), Clip((*op).len), 0, 0, 0)
                 }
@@ -279,7 +308,10 @@ Try(op: *Op): bool {
                 }
             } else if k == OpAccept {
                 Put32(o, OsAddrN, 32)
-                r = Syscall(Nrs().accept4, fd, raw.Addr(raw.Offset(o, OsAddr)), raw.Addr(raw.Offset(o, OsAddrN)),
+                r = Syscall(Nrs().accept4, fd, raw.Addr(raw.Offset(o, OsAddr)), raw.Addr(raw.Offset(
+                    o,
+                    OsAddrN,
+                )),
                     SockNonBlockCloExec, 0, 0)
                 if r == Econnaborted {
                     continue
@@ -346,7 +378,7 @@ AcceptDone(op: *Op, s: uint) {
             return
         }
         if !DecodeAddr(raw.Offset(OsArea(op), OsAddr), mut (*op).addr) {
-            (*op).addr = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+            (*op).addr = Zero[SockAddr]()
         }
         (*op).res = Ok(Trunc[i64](s))
     }
@@ -372,7 +404,15 @@ ConnectCheck(op: *Op): bool {
         }
         var sa: [4]u64 = [0; 4]
         var n: [1]u32 = [32]
-        p := Syscall(Nrs().getpeername, fd, raw.Addr(raw.Data(&sa)), raw.Addr(raw.Data(&n)), 0, 0, 0)
+        p := Syscall(
+            Nrs().getpeername,
+            fd,
+            raw.Addr(raw.Data(&sa)),
+            raw.Addr(raw.Data(&n)),
+            0,
+            0,
+            0,
+        )
         if p == Enotconn {
             return false
         }
@@ -503,11 +543,26 @@ EpollRelease(op: *Op) {
             next_att := att - (1 << 16)
             Put32(d, DAttach, next_att)
             if next_att == 0 {
-                for off in [DHeadRead, DHeadRead + 8, DHeadWrite, DHeadWrite + 8, DHeadBoth, DHeadBoth + 8] {
+                for off in [
+                    DHeadRead,
+                    DHeadRead + 8,
+                    DHeadWrite,
+                    DHeadWrite + 8,
+                    DHeadBoth,
+                    DHeadBoth + 8,
+                ] {
                     ListPut(d, off, 0)
                 }
                 var e: [2]u64 = [0; 2]
-                _ = Syscall(Nrs().epoll_ctl, (*PP()).epfd, EpollCtlDel, fd, raw.Addr(raw.Data(&e)), 0, 0)
+                _ = Syscall(
+                    Nrs().epoll_ctl,
+                    (*PP()).epfd,
+                    EpollCtlDel,
+                    fd,
+                    raw.Addr(raw.Data(&e)),
+                    0,
+                    0,
+                )
             }
         }
         SpinUnlock(DescLock(d))
@@ -531,7 +586,15 @@ EpollSubmit(op: *Op): bool {
                 return false
             }
             seq := ReadSeq(op)
-            r := Syscall(Nrs().connect, fd, raw.Addr(raw.Offset(o, OsAddr)), Trunc[uint](n), 0, 0, 0)
+            r := Syscall(
+                Nrs().connect,
+                fd,
+                raw.Addr(raw.Offset(o, OsAddr)),
+                Trunc[uint](n),
+                0,
+                0,
+                0,
+            )
             if r == 0 {
                 (*op).res = Ok(0)
                 return false
@@ -745,7 +808,15 @@ EpollReap(timeout_ns: i64, out: mut []*Op, k: int): int {
                 if timeout_ns != 0 {
                     var drain: u64 = 0
                     // Edge: the init's Store of evfd, before any wait.
-                    _ = Syscall(Nrs().read, Trunc[uint](Poll.evfd.Load()), raw.Addr(raw.OfMut(mut drain)), 8, 0, 0, 0)
+                    _ = Syscall(
+                        Nrs().read,
+                        Trunc[uint](Poll.evfd.Load()),
+                        raw.Addr(raw.OfMut(mut drain)),
+                        8,
+                        0,
+                        0,
+                        0,
+                    )
                 }
                 continue
             }

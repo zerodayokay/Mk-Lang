@@ -118,7 +118,17 @@ impl[T: QuicTransport] Wire for QuicWire[T] {
         }
     }
 
-    Tls12(mut self, h: &Heap, a: &Arena, io: Io, c: &Config, hs: mut Hs, m: &Hello, n: int, name: str): Error!Chosen {
+    Tls12(
+        mut self,
+        h: &Heap,
+        a: &Arena,
+        io: Io,
+        c: &Config,
+        hs: mut Hs,
+        m: &Hello,
+        n: int,
+        name: str,
+    ): Error!Chosen {
         fail Unsupported
     }
 
@@ -147,7 +157,15 @@ impl[T: QuicTransport] Wire for QuicWire[T] {
 /// bytes at a level change), x509.Error, Canceled, time.TimedOut past
 /// c.handshake, OutOfMemory. O(handshake); allocates the handshake arena
 /// on h, freed before returning.
-export QuicClient[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, host: str, alpn: []str, params: []u8): Error!QuicDone {
+export QuicClient[T: QuicTransport](
+    h: &Heap,
+    io: Io,
+    t: mut T,
+    c: &Config,
+    host: str,
+    alpn: []str,
+    params: []u8,
+): Error!QuicDone {
     if HostOf(host).Len() == 0 || alpn.Len() == 0 || !AlpnFits(alpn) || params.Len() > 65535 {
         fail Unsupported
     }
@@ -156,7 +174,12 @@ export QuicClient[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, host
     cfg.min_version = Version.Tls13
     var a := try Arena.New(h)
     defer a.Free()
-    var w := QuicWire[T](t: mut *t, rlevel: QuicLevel.Initial, wlevel: QuicLevel.Initial, no_alert: false)
+    var w := QuicWire[T](
+        t: mut t,
+        rlevel: QuicLevel.Initial,
+        wlevel: QuicLevel.Initial,
+        no_alert: false,
+    )
     var alert: u8 = 0
     var no_alert := false
     var chosen := Chosen(alpn: [0; 255], n: 0)
@@ -164,7 +187,19 @@ export QuicClient[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, host
     var res := Resumption.New()
     scope s := io.Scope() {
         s.CancelAfter(c.handshake)
-        chosen = ClientFlights(h, &a, io, mut w, &cfg, host, &ClientSuites, params, mut alert, mut no_alert, mut res) else e {
+        chosen = ClientFlights(
+            h,
+            &a,
+            io,
+            mut w,
+            &cfg,
+            host,
+            &ClientSuites,
+            params,
+            mut alert,
+            mut no_alert,
+            mut res,
+        ) else e {
             canceled := match e {
                 Canceled { true }
                 _ { false }
@@ -191,7 +226,14 @@ export QuicClient[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, host
 /// t.Alert when the client sent a non-empty legacy_session_id (RFC 9001
 /// 8.4). O(handshake); allocates the handshake arena on h, freed before
 /// returning.
-export QuicServer[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, alpn: []str, params: []u8): Error!QuicDone {
+export QuicServer[T: QuicTransport](
+    h: &Heap,
+    io: Io,
+    t: mut T,
+    c: &Config,
+    alpn: []str,
+    params: []u8,
+): Error!QuicDone {
     if alpn.Len() == 0 || !AlpnFits(alpn) || params.Len() > 65535 || c.require_client_cert || c.client_cas.IsSome() {
         fail Unsupported
     }
@@ -199,14 +241,28 @@ export QuicServer[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, alpn
     cfg.alpn = alpn
     var a := try Arena.New(h)
     defer a.Free()
-    var w := QuicWire[T](t: mut *t, rlevel: QuicLevel.Initial, wlevel: QuicLevel.Initial, no_alert: false)
+    var w := QuicWire[T](
+        t: mut t,
+        rlevel: QuicLevel.Initial,
+        wlevel: QuicLevel.Initial,
+        no_alert: false,
+    )
     var alert: u8 = 0
     var no_alert := false
     var chosen := Chosen(alpn: [0; 255], n: 0)
     var resumed := false
     scope s := io.Scope() {
         s.CancelAfter(c.handshake)
-        chosen = ServerFlights(&a, io, mut w, &cfg, params, mut alert, mut no_alert, mut resumed) else e {
+        chosen = ServerFlights(
+            &a,
+            io,
+            mut w,
+            &cfg,
+            params,
+            mut alert,
+            mut no_alert,
+            mut resumed,
+        ) else e {
             canceled := match e {
                 Canceled { true }
                 _ { false }
@@ -247,12 +303,8 @@ export QuicPostMessage(server: bool, buf: []u8): Alert|Protocol!int {
         if buf.Len() < 4 + len {
             return 0
         }
-        nt := ParseNewTicket(buf[4..4 + len]) else {
-            fail Alert(code: AlertDecodeError)
-        }
-        ed := FindExt(nt.exts, ExtEarlyData) else {
-            fail Alert(code: AlertDecodeError)
-        }
+        nt := ParseNewTicket(buf[4..4 + len]) else fail Alert(code: AlertDecodeError)
+        ed := FindExt(nt.exts, ExtEarlyData) else fail Alert(code: AlertDecodeError)
         if x := ed {
             if x.Len() != 4 || x[0] != 0xff || x[1] != 0xff || x[2] != 0xff || x[3] != 0xff {
                 fail Protocol

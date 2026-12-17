@@ -35,7 +35,15 @@ AbsSignedByte(x: u8): int {
 
 // FilterRow writes filtered row y (filter byte + row_bytes) into dst[dst_off..]
 // using the filter type (0..4) with the smallest sum of absolute signed bytes.
-FilterRow(src: []u8, y: int, row_bytes: int, bpp: int, scratch: mut []u8, dst: mut []u8, dst_off: int) {
+FilterRow(
+    src: []u8,
+    y: int,
+    row_bytes: int,
+    bpp: int,
+    scratch: mut []u8,
+    dst: mut []u8,
+    dst_off: int,
+) {
     row_off := y * row_bytes
     prev_off := (y - 1) * row_bytes
     var best_f := 0

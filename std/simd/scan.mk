@@ -51,7 +51,10 @@ IsAsciiN[const N: int](s: []u8): bool
     var i := 0
     for i + 4 * N <= n {
         w := s[i..i + 4 * N]
-        v := Vec[u8, N].FromSlice(w, 0) | Vec[u8, N].FromSlice(w, N) | Vec[u8, N].FromSlice(w, 2 * N) |
+        v := Vec[u8, N].FromSlice(w, 0) | Vec[u8, N].FromSlice(w, N) | Vec[u8, N].FromSlice(
+            w,
+            2 * N,
+        ) |
             Vec[u8, N].FromSlice(w, 3 * N)
         if (v >= high).Any() {
             return false
@@ -156,7 +159,10 @@ Utf16LenN[const N: int](b: []u8): int
             w := run[j * (2 * N)..j * (2 * N) + 2 * N]
             v0 := Vec[u8, N].FromSlice(w, 0)
             v1 := Vec[u8, N].FromSlice(w, N)
-            cont = cont -% ((v0 & c0) == x80).Select(ones, zero) -% ((v1 & c0) == x80).Select(ones, zero)
+            cont = cont -% ((v0 & c0) == x80).Select(
+                ones,
+                zero,
+            ) -% ((v1 & c0) == x80).Select(ones, zero)
             four = four -% (v0 >= f0).Select(ones, zero) -% (v1 >= f0).Select(ones, zero)
         }
         i += steps * (2 * N)

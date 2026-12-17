@@ -126,7 +126,7 @@ ReadZoneFile(a: &Arena, io: Io, path: str): Canceled|OutOfMemory!Read from a {
 // when path is a directory (Windows refuses to open one as a file, and
 // Linux to read one), else Unreadable.
 FailedHow(io: Io, path: str): u8 {
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     s := core.IoStatPath(io, path, mut st)
     return if s.err == core.SysErr.None && st.kind == core.IoKindDir { Absent } else { Unreadable }
 }
@@ -140,13 +140,13 @@ ReadUnder(a: &Arena, io: Io, dir: str, name: str): Canceled|OutOfMemory!Read fro
     if dir.Len() + 1 + name.Len() > MaxPath {
         return Read(how: Absent, data: NoBytes)
     }
-    path := try a.Fmt("{dir}/{name}", (dir: dir, name: name))
+    path := try a.Fmt("{dir}/{name}", (dir, name))
     return try ReadZoneFile(a, io, path)
 }
 
 // IsDir is whether path is a directory. Canceled passes through.
 IsDir(io: Io, path: str): Canceled!bool {
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     s := core.IoStatPath(io, path, mut st)
     if s.err == core.SysErr.Canceled {
         fail Canceled
@@ -215,9 +215,7 @@ export Zone.Load(a: &Arena, io: Io, name: str, embedded: ?Database): Error|OutOf
     }
     match embedded {
         some(db) {
-            data := db.find(name) else {
-                fail NotFound
-            }
+            data := db.find(name) else fail NotFound
             return try Zone.FromTzif(a, name, data)
         }
         none {}
@@ -237,9 +235,7 @@ EnvValue(a: &Arena, io: Io, name: str): OutOfMemory!?str from a {
         return none
     }
     sys := core.NewSystem(rt.Args(), rt.NativeIo(), a, rt.ProcessHeap(), rt.Proc())
-    v := sys.Env(name) else {
-        return none
-    }
+    v := sys.Env(name) else return none
     return some(try a.Dup(v))
 }
 

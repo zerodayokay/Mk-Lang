@@ -39,9 +39,7 @@ TrPatternByte(i: int): u8 {
 
 TrReuseAcceptLoop(io: Io, l: &Listener, cnt: &raw.Atomic[int]) {
     for {
-        st := l.Accept(io) else {
-            return
-        }
+        st := l.Accept(io) else return
         _ = cnt.Add(1)
         st.WriteAll(io, "ok".AsBytes()) else {}
         st.Close()
@@ -114,21 +112,15 @@ test "ListenOptions.reuse_port binds and accepts on native TCP (and shares port 
 // 2. WriteVectored (live TCP partial writes, > 64 bufs, boxed Conn).
 
 TrAcceptWriteVectored(io: Io, l: &Listener, bufs: [][]u8, use_conn: bool, wrote: &raw.Atomic[int]) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     if use_conn {
         c := st.Conn()
         defer c.Abandon()
-        n := c.WriteVectored(io, bufs) else {
-            return
-        }
+        n := c.WriteVectored(io, bufs) else return
         wrote.Store(n)
     } else {
         defer st.Close()
-        n := st.WriteVectored(io, bufs) else {
-            return
-        }
+        n := st.WriteVectored(io, bufs) else return
         wrote.Store(n)
     }
 }
@@ -242,18 +234,14 @@ test "Stream.WriteVectored and Conn.WriteVectored preserve exact bytes across em
 // 3. SendFile (live Linux sendfile(2) / Windows & macOS fallback, boxed Conn).
 
 TrDialAndVerify(io: Io, addr: str, want: []u8, ok: &raw.Atomic[int]) {
-    cli := Dial(io, addr) else {
-        return
-    }
+    cli := Dial(io, addr) else return
     defer cli.Close()
     var got := 0
     var buf: [8192]u8 = [0; 8192]
     for got < want.Len() {
         rem := want.Len() - got
         ask := if rem > 8192 { 8192 } else { rem }
-        n := cli.Read(io, mut buf[0..ask]) else {
-            return
-        }
+        n := cli.Read(io, mut buf[0..ask]) else return
         if n <= 0 || !TrBytesEq(buf[0..n], want[got..got + n]) {
             return
         }
@@ -382,7 +370,7 @@ TrDialReadAndReset(io: Io, addr: str, read_bytes: int, done: &raw.Atomic[int]) {
     var buf: [16384]u8 = [0; 16384]
     var got := 0
     for got < read_bytes {
-        n := s.Read(io, mut buf) else { break }
+        n := s.Read(io, mut buf) else break
         if n == 0 {
             break
         }
@@ -439,7 +427,7 @@ TrDialAndStall(io: Io, addr: str, connected: &raw.Atomic[int], release: &raw.Ato
     defer s.Close()
     connected.Store(1)
     for release.Load() == 0 {
-        io.Sleep(time.Millis(5)) else { break }
+        io.Sleep(time.Millis(5)) else break
     }
 }
 

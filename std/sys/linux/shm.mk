@@ -35,7 +35,15 @@ export VmShmCreate(size: int): VmShm {
         return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 22)
     }
     unsafe "Linux memfd_create + ftruncate + F_ADD_SEALS(F_SEAL_SHRINK) + mmap(MAP_SHARED)" {
-        fd := Syscall(Nrs().memfd_create, raw.Addr(raw.StrData(ShmName)), MfdCloexec | ShmMfdAllowSeals, 0, 0, 0, 0)
+        fd := Syscall(
+            Nrs().memfd_create,
+            raw.Addr(raw.StrData(ShmName)),
+            MfdCloexec | ShmMfdAllowSeals,
+            0,
+            0,
+            0,
+            0,
+        )
         if IsErr(fd) {
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(fd))
         }
@@ -56,7 +64,7 @@ export VmShmCreate(size: int): VmShm {
             e := if IsErr(p) { VmErrno(p) } else { 12 }
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: e)
         }
-        return VmShm(base: raw.FromAddr[u8](Trunc[uint](p)), size: size, handle: ufd, err: 0)
+        return VmShm(base: raw.FromAddr[u8](Trunc[uint](p)), size, handle: ufd, err: 0)
     }
 }
 
@@ -93,7 +101,7 @@ export VmShmAdopt(handle: uint): VmShm {
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: e)
         }
         _ = Syscall(Nrs().fcntl, handle, ShmFSetFd, ShmFdCloexec, 0, 0, 0)
-        return VmShm(base: raw.FromAddr[u8](Trunc[uint](p)), size: int(sz), handle: handle, err: 0)
+        return VmShm(base: raw.FromAddr[u8](Trunc[uint](p)), size: int(sz), handle, err: 0)
     }
 }
 
@@ -135,7 +143,15 @@ export VmShmCreateFile(path: str, size: int): VmShm {
         return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 36)
     }
     unsafe "Linux openat + ftruncate + mmap(MAP_SHARED) on local NUL-terminated path c" {
-        fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), ORdWrCreateTrunc | OCloExec, 0o600, 0, 0)
+        fd := Syscall(
+            Nrs().openat,
+            AtFdcwd,
+            raw.Addr(raw.Data(&c)),
+            ORdWrCreateTrunc | OCloExec,
+            0o600,
+            0,
+            0,
+        )
         if IsErr(fd) {
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: VmErrno(fd))
         }
@@ -151,6 +167,6 @@ export VmShmCreateFile(path: str, size: int): VmShm {
             e := if IsErr(p) { VmErrno(p) } else { 12 }
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: e)
         }
-        return VmShm(base: raw.FromAddr[u8](Trunc[uint](p)), size: size, handle: ufd, err: 0)
+        return VmShm(base: raw.FromAddr[u8](Trunc[uint](p)), size, handle: ufd, err: 0)
     }
 }

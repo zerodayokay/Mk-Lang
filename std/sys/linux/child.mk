@@ -110,7 +110,15 @@ OpenPipeAgain(fd: uint, write: bool): int {
     ProcFdPath(fd, mut b)
     access: uint = if write { 1 } else { ORdOnly }
     unsafe "system call; b is a NUL-terminated path in this frame" {
-        return Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&b)), access | ONonBlock | OCloExec, 0, 0, 0)
+        return Syscall(
+            Nrs().openat,
+            AtFdcwd,
+            raw.Addr(raw.Data(&b)),
+            access | ONonBlock | OCloExec,
+            0,
+            0,
+            0,
+        )
     }
 }
 
@@ -425,7 +433,11 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
         if pty != 0 {
             flags |= FlPty
         }
-        f := FindProgram(args[0], raw.Offset(pg, PgCand), raw.Slice(raw.Offset(pg, path_off), pathlen))
+        f := FindProgram(
+            args[0],
+            raw.Offset(pg, PgCand),
+            raw.Slice(raw.Offset(pg, path_off), pathlen),
+        )
         if f.err != core.SysErr.None {
             r = f
         } else {
@@ -441,7 +453,15 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
 // too. top is the child stack's top. Each named handle is duplicated
 // close-on-exec at 3 + n or above, so the child's dup3 onto 3 to 3 + n - 1
 // never meets another's source; the duplicates are the request's array.
-SpawnExIn(pg: *u8, top: *u8, s: mut core.IoSpawnReq, src: [3]uint, pty: uint, flags: u32, named: []uint): OsResult {
+SpawnExIn(
+    pg: *u8,
+    top: *u8,
+    s: mut core.IoSpawnReq,
+    src: [3]uint,
+    pty: uint,
+    flags: u32,
+    named: []uint,
+): OsResult {
     // own: the descriptors made for the child, each closed once below; req:
     // the request's source for each stream (the pty's peer may be all three).
     var own: [3]int = [-1, -1, -1]
@@ -561,9 +581,25 @@ ChildMainEx(rq: *u8) {
         // As ChildMain: handlers back to SIG_DFL, SIGPIPE's default.
         for sg in 1..65 {
             if sg != 9 && sg != 19 {
-                r := Syscall(n.rt_sigaction, Trunc[uint](sg), 0, raw.Addr(raw.DataMut(mut cur)), 8, 0, 0)
+                r := Syscall(
+                    n.rt_sigaction,
+                    Trunc[uint](sg),
+                    0,
+                    raw.Addr(raw.DataMut(mut cur)),
+                    8,
+                    0,
+                    0,
+                )
                 if r == 0 && (cur[0] > 1 || sg == 13) {
-                    _ = Syscall(n.rt_sigaction, Trunc[uint](sg), raw.Addr(raw.Data(&dfl)), 0, 8, 0, 0)
+                    _ = Syscall(
+                        n.rt_sigaction,
+                        Trunc[uint](sg),
+                        raw.Addr(raw.Data(&dfl)),
+                        0,
+                        8,
+                        0,
+                        0,
+                    )
                 }
             }
         }
@@ -667,7 +703,15 @@ export TryReap(h: uint): bool {
     var si: [16]u64 = [0; 16]
     unsafe "system call; si holds a siginfo_t, si_pid at 16" {
         for {
-            r := Syscall(Nrs().waitid, PPidfd, h, raw.Addr(raw.DataMut(mut si)), WExited | WNoHang, 0, 0)
+            r := Syscall(
+                Nrs().waitid,
+                PPidfd,
+                h,
+                raw.Addr(raw.DataMut(mut si)),
+                WExited | WNoHang,
+                0,
+                0,
+            )
             if r == -4 {
                 continue
             }
@@ -921,7 +965,15 @@ export ReapSetWait(set: uint, tags: mut []u64): OsResult {
         evp := raw.PtrCast[u64, u8](raw.DataMut(mut events))
         forever: i64 = -1
         for {
-            r := Syscall(Nrs().epoll_pwait, set, raw.Addr(evp), Trunc[uint](max), Trunc[uint](forever), 0, 8)
+            r := Syscall(
+                Nrs().epoll_pwait,
+                set,
+                raw.Addr(evp),
+                Trunc[uint](max),
+                Trunc[uint](forever),
+                0,
+                8,
+            )
             if r == -4 {
                 continue
             }

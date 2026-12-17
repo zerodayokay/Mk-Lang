@@ -138,7 +138,12 @@ GrExpect(a: &Arena, cw: int, ch: int, frames: []GrFrame): OutOfMemory![]u8 from 
             for x in 0..f.iw {
                 k := r * f.iw + x
                 idx := if k < f.src.Len() { Cast[int](f.src[k]) } else { 0 }
-                px: [4]u8 = [GrPalette[idx * 3], GrPalette[idx * 3 + 1], GrPalette[idx * 3 + 2], 255]
+                px: [4]u8 = [
+                    GrPalette[idx * 3],
+                    GrPalette[idx * 3 + 1],
+                    GrPalette[idx * 3 + 2],
+                    255,
+                ]
                 GrSet(canvas, cw, ch, f.left + x, f.top + dy, &px)
             }
         }
@@ -193,7 +198,7 @@ test "GIF frame rows land at their interlaced destinations" (sys: &System) {
         // Every frame height through two full interlace periods.
         for ih in 1..18 {
             f: [1]GrFrame = [GrFrame(
-                left: 0, top: 0, iw: 3, ih: ih, interlaced: interlaced, disposal: 0,
+                left: 0, top: 0, iw: 3, ih, interlaced, disposal: 0,
                 src: GrSrc(a, 3 * ih, ih).Must(),
             )]
             GrCheck(a, 3, ih, &f)
@@ -202,7 +207,7 @@ test "GIF frame rows land at their interlaced destinations" (sys: &System) {
         rects: [5][4]int = [[0, 0, 7, 4], [0, 0, 2, 13], [3, 2, 6, 11], [4, 1, 9, 9], [5, 9, 3, 3]]
         for i, rc in rects {
             f: [1]GrFrame = [GrFrame(
-                left: rc[0], top: rc[1], iw: rc[2], ih: rc[3], interlaced: interlaced, disposal: 0,
+                left: rc[0], top: rc[1], iw: rc[2], ih: rc[3], interlaced, disposal: 0,
                 src: GrSrc(a, rc[2] * rc[3], i).Must(),
             )]
             GrCheck(a, 5, 9, &f)
@@ -218,7 +223,7 @@ test "GIF frames with short or overlong LZW data fill and stop by rows" (sys: &S
     for interlaced in [false, true] {
         for n in lens {
             f: [1]GrFrame = [GrFrame(
-                left: 1, top: 0, iw: 4, ih: 10, interlaced: interlaced, disposal: 0,
+                left: 1, top: 0, iw: 4, ih: 10, interlaced, disposal: 0,
                 src: GrSrc(a, n, n).Must(),
             )]
             GrCheck(a, 4, 9, &f)
@@ -230,11 +235,51 @@ test "GIF frames composite in order with disposal 2 and 3" (sys: &System) {
     a := sys.arena
     for interlaced in [false, true] {
         f: [5]GrFrame = [
-            GrFrame(left: 0, top: 0, iw: 6, ih: 6, interlaced: false, disposal: 1, src: GrSrc(a, 36, 1).Must()),
-            GrFrame(left: 2, top: 1, iw: 9, ih: 9, interlaced: interlaced, disposal: 2, src: GrSrc(a, 81, 2).Must()),
-            GrFrame(left: 1, top: 3, iw: 3, ih: 10, interlaced: interlaced, disposal: 3, src: GrSrc(a, 25, 3).Must()),
-            GrFrame(left: 4, top: 4, iw: 5, ih: 5, interlaced: interlaced, disposal: 3, src: GrSrc(a, 25, 0).Must()),
-            GrFrame(left: 0, top: 2, iw: 6, ih: 2, interlaced: interlaced, disposal: 0, src: GrSrc(a, 12, 1).Must()),
+            GrFrame(
+                left: 0,
+                top: 0,
+                iw: 6,
+                ih: 6,
+                interlaced: false,
+                disposal: 1,
+                src: GrSrc(a, 36, 1).Must(),
+            ),
+            GrFrame(
+                left: 2,
+                top: 1,
+                iw: 9,
+                ih: 9,
+                interlaced,
+                disposal: 2,
+                src: GrSrc(a, 81, 2).Must(),
+            ),
+            GrFrame(
+                left: 1,
+                top: 3,
+                iw: 3,
+                ih: 10,
+                interlaced,
+                disposal: 3,
+                src: GrSrc(a, 25, 3).Must(),
+            ),
+            GrFrame(
+                left: 4,
+                top: 4,
+                iw: 5,
+                ih: 5,
+                interlaced,
+                disposal: 3,
+                src: GrSrc(a, 25, 0).Must(),
+            ),
+            GrFrame(
+                left: 0,
+                top: 2,
+                iw: 6,
+                ih: 2,
+                interlaced,
+                disposal: 0,
+                src: GrSrc(a, 12, 1).Must(),
+            ),
         ]
         GrCheck(a, 6, 6, &f)
     }
@@ -242,7 +287,15 @@ test "GIF frames composite in order with disposal 2 and 3" (sys: &System) {
 
 // GrBig is a frame of disposal 2 with the size, interlace flag and offset in rc.
 GrBig(rc: [5]int, src: []u8): GrFrame {
-    return GrFrame(left: rc[3], top: rc[4], iw: rc[0], ih: rc[1], interlaced: rc[2] == 1, disposal: 2, src: src)
+    return GrFrame(
+        left: rc[3],
+        top: rc[4],
+        iw: rc[0],
+        ih: rc[1],
+        interlaced: rc[2] == 1,
+        disposal: 2,
+        src,
+    )
 }
 
 test "GIF frame rects far larger than the canvas need only row-sized scratch" (sys: &System) {

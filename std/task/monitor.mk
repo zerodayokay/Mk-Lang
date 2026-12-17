@@ -192,7 +192,10 @@ SpawnStandIn(st: *TaskState) {
         lo := (idx * size) / 4096 * 4096
         hi := ((idx + 1) * size + 4095) / 4096 * 4096
         base := raw.PtrCast[Carrier, u8]((*st).carriers)
-        ok := if Target.os == Os.Linux { sys.CommitStack(raw.Offset(base, lo), hi - lo) } else { sys.Commit(raw.Offset(base, lo), hi - lo) }
+        ok := if Target.os == Os.Linux { sys.CommitStack(
+            raw.Offset(base, lo),
+            hi - lo,
+        ) } else { sys.Commit(raw.Offset(base, lo), hi - lo) }
         if !ok {
             rt.Lock(&(*st).pinlock)
             (*st).pinused[idx / 64] &= ~(u64(1) << Trunc[u64](idx % 64))
@@ -445,7 +448,10 @@ MonitorMain(arg: *u8) {
                         if (*st).waking.Cas(0, 1) {
                             sys.PollWake()
                         }
-                    } else if (*st).ncarriers.Load() < (*st).want.Load() && (*st).nspinning.Cas(0, 1) {
+                    } else if (*st).ncarriers.Load() < (*st).want.Load() && (*st).nspinning.Cas(
+                        0,
+                        1,
+                    ) {
                         StartCarrier()
                     } else if free_shared == 0 && free_standin == 0 {
                         SpawnStandIn(st)

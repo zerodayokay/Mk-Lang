@@ -29,7 +29,17 @@ AmSeal(k: mut KeyRing, dcid: &Cid, scid: &Cid, pn: i64, out: mut []u8, now: time
     for i in 0..out.Len() {
         out[i] = 0
     }
-    return SealLongTest(k, Space.Initial, dcid, scid, pn, b"\x06\x00\x04test", out, now, time.Millis(10)).Must()
+    return SealLongTest(
+        k,
+        Space.Initial,
+        dcid,
+        scid,
+        pn,
+        b"\x06\x00\x04test",
+        out,
+        now,
+        time.Millis(10),
+    ).Must()
 }
 
 // AmSendAll queues 8,000 bytes of Initial CRYPTO data and builds datagrams
@@ -48,7 +58,7 @@ AmBuildAll(e: mut Engine, dst: &net.Addr, now: time.Instant): int {
     var out: [MaxSendDatagram]u8 = [0; MaxSendDatagram]
     var sent := 0
     for _ in 0..64 {
-        built := BuildNextDatagram(e, mut out, now) else { break }
+        built := BuildNextDatagram(e, mut out, now) else break
         Assert(AddrEqual(&built.dst, dst))
         sent += built.len
     }
@@ -70,14 +80,35 @@ test "server credits the 3x send budget only for datagrams from the unvalidated 
         TestV4(192, 0, 2, 1, 4434),
         TestV4(192, 0, 2, 2, 4433),
         TestV4(198, 51, 100, 7, 9),
-        net.Addr(ip: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 192, 0, 2, 1], port: 4433, v6: true),
+        net.Addr(
+            ip: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 192, 0, 2, 1],
+            port: 4433,
+            v6: true,
+        ),
     ]
     ecfg := DefaultConfig.ToEngineCfg()
     var no_cid: ?Cid = none
     var no_sk: ?&[32]u8 = none
     one := MinInitialDatagramLen
     for i in 0..others.Len() {
-        var e := try Engine.New(h, io, true, &ecfg, &dcid, &dcid, &sscid, some(cscid), no_cid, peer, false, 0, "h3", no_sk, 0, 0)
+        var e := try Engine.New(
+            h,
+            io,
+            true,
+            &ecfg,
+            &dcid,
+            &dcid,
+            &sscid,
+            some(cscid),
+            no_cid,
+            peer,
+            false,
+            0,
+            "h3",
+            no_sk,
+            0,
+            0,
+        )
         var ck := KeyRing.New(&dcid, true)
         var d: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
         Assert(e.RemainingAmpBudget(&peer) == 0)
@@ -138,7 +169,7 @@ test "endpoint connection credits its first Initial once and sends at most 3x be
     var g := ep.core.Ref().st.Lock(nc).Must()
     item := g.Mut().accept_q.Pop()
     g.Unlock()
-    AcceptEntry(conn: packed, created_at: _) := item.Must()
+    AcceptEntry(conn: packed, ..) := item.Must()
     var qc := packed.Unpack(h)
     defer qc.MuxAbandon()
 
@@ -151,7 +182,7 @@ test "endpoint connection credits its first Initial once and sends at most 3x be
     Assert(epr.PopInbox(qc.ep_conn_idx, qc.ep_conn_gen).IsNone())
     now := time.Now(nc)
     var ge := qc.eng.Lock(nc).Must()
-    e := mut *ge.Mut()
+    e := ge.Mut()
     ProcessDatagram(e, nc, mut rx[0..info.len], info.from, now)
     Assert(e.any_pkt_processed)
     Assert(e.RemainingAmpBudget(&peer) == 3 * MinInitialDatagramLen)
@@ -167,14 +198,26 @@ AmOthers(): [4]net.Addr {
         TestV4(192, 0, 2, 1, 4434),
         TestV4(192, 0, 2, 2, 4433),
         TestV4(198, 51, 100, 7, 9),
-        net.Addr(ip: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 192, 0, 2, 1], port: 4433, v6: true),
+        net.Addr(
+            ip: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 192, 0, 2, 1],
+            port: 4433,
+            v6: true,
+        ),
     ]
 }
 
 // AmBlock feeds e one client Initial from peer, sends until the 3x budget
 // stops it, checks that the server is amplification-blocked with no PTO
 // armed, and returns the bytes sent.
-AmBlock(e: mut Engine, io: Io, ck: mut KeyRing, dcid: &Cid, cscid: &Cid, peer: &net.Addr, now: time.Instant): int {
+AmBlock(
+    e: mut Engine,
+    io: Io,
+    ck: mut KeyRing,
+    dcid: &Cid,
+    cscid: &Cid,
+    peer: &net.Addr,
+    now: time.Instant,
+): int {
     var d: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
     _ = AmSeal(ck, dcid, cscid, 0, mut d, now)
     ProcessDatagram(e, io, mut d, *peer, now)
@@ -191,7 +234,16 @@ AmBlock(e: mut Engine, io: Io, ck: mut KeyRing, dcid: &Cid, cscid: &Cid, peer: &
 // AmFromOthers feeds e one client Initial from each of AmOthers, starting at
 // packet number pn, and checks that each leaves the amplification block, the
 // unarmed timer and the budget as they were and lets nothing be built.
-AmFromOthers(e: mut Engine, io: Io, ck: mut KeyRing, dcid: &Cid, cscid: &Cid, peer: &net.Addr, pn: i64, now: time.Instant): i64 {
+AmFromOthers(
+    e: mut Engine,
+    io: Io,
+    ck: mut KeyRing,
+    dcid: &Cid,
+    cscid: &Cid,
+    peer: &net.Addr,
+    pn: i64,
+    now: time.Instant,
+): i64 {
     others := AmOthers()
     left := e.RemainingAmpBudget(peer)
     pto_count := e.rec.PtoCount()
@@ -227,7 +279,24 @@ test "an amplification-blocked server unblocks and rearms its PTO only for a dat
     var no_cid: ?Cid = none
     var no_sk: ?&[32]u8 = none
     one := MinInitialDatagramLen
-    var e := try Engine.New(sys.heap, io, true, &ecfg, &dcid, &dcid, &sscid, some(cscid), no_cid, peer, false, 0, "h3", no_sk, 0, 0)
+    var e := try Engine.New(
+        sys.heap,
+        io,
+        true,
+        &ecfg,
+        &dcid,
+        &dcid,
+        &sscid,
+        some(cscid),
+        no_cid,
+        peer,
+        false,
+        0,
+        "h3",
+        no_sk,
+        0,
+        0,
+    )
     defer e.Free()
     var ck := KeyRing.New(&dcid, true)
     defer ck.Wipe()
@@ -270,7 +339,24 @@ test "an amplification-blocked server past its PTO probes at once only for a dat
     var no_cid: ?Cid = none
     var no_sk: ?&[32]u8 = none
     one := MinInitialDatagramLen
-    var e := try Engine.New(sys.heap, io, true, &ecfg, &dcid, &dcid, &sscid, some(cscid), no_cid, peer, false, 0, "h3", no_sk, 0, 0)
+    var e := try Engine.New(
+        sys.heap,
+        io,
+        true,
+        &ecfg,
+        &dcid,
+        &dcid,
+        &sscid,
+        some(cscid),
+        no_cid,
+        peer,
+        false,
+        0,
+        "h3",
+        no_sk,
+        0,
+        0,
+    )
     defer e.Free()
     var ck := KeyRing.New(&dcid, true)
     defer ck.Wipe()

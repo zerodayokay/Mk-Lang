@@ -117,7 +117,13 @@ HeapPoolGrow[T](p: mut HeapPool[T], a: &Alloc): bool {
     old_size := p.cap * size
     var d := p.slots
     unsafe "grows slots via resize or fresh alloc, copies p.cap initialized slots bitwise, and frees any outgrown block immediately" {
-        if p.cap == 0 || !core.ResizeBytes(a, raw.PtrCast[HeapSlot[T], u8](p.slots), old_size, c * size, align) {
+        if p.cap == 0 || !core.ResizeBytes(
+            a,
+            raw.PtrCast[HeapSlot[T], u8](p.slots),
+            old_size,
+            c * size,
+            align,
+        ) {
             q := core.AllocBytes(a, c * size, align)
             if raw.IsNull(q) {
                 return false
@@ -175,14 +181,11 @@ HeapPoolFreeBuffer[T](slots: *HeapSlot[T], cap: int, a: &Alloc) {
 /// different allocator panics (code 12). O(1); allocates nothing until Add.
 export HeapPool[T].New(a: &Alloc): HeapPool[T] {
     return HeapPool[T](
-        slots: raw.Null[HeapSlot[T]](),
-        n: 0,
-        cap: 0,
         head: VacantNone,
-        live: 0,
         base: PoolBase(PoolIds.next.Add(1)),
         owner: raw.Of(a),
         marker: [],
+        ..zero
     )
 }
 
@@ -202,7 +205,7 @@ export HeapPool[T].Add(mut self, a: &Alloc, x: T into self): OutOfMemory!Handle[
             HeapDropValue(old) // vacant slots hold none
         }
         self.live += 1
-        return Handle[T](idx: idx, ver: ver)
+        return Handle[T](idx, ver)
     }
     if self.n == self.cap {
         HeapOwnerCheck(a, self.owner, "HeapPool.Add")
@@ -218,7 +221,7 @@ export HeapPool[T].Add(mut self, a: &Alloc, x: T into self): OutOfMemory!Handle[
         HeapDropValue(old) // fresh slots hold none
     }
     self.live += 1
-    return Handle[T](idx: Trunc[u32](i), ver: ver)
+    return Handle[T](idx: Trunc[u32](i), ver)
 }
 
 /// The value h names; none for a stale, foreign or out-of-range handle,
@@ -267,8 +270,16 @@ export HeapPool[T].GetPair(mut self, h: Handle[T], k: Handle[T]): ?(a: mut T, b:
 /// The values of h, k and m, writable in argument order. Returns none if
 /// two handles name the same slot or any names no live value of this pool.
 /// O(1); allocates nothing.
-export HeapPool[T].GetManyMut3(mut self, h: Handle[T], k: Handle[T], m: Handle[T]): ?(a: mut T, b: mut T, c: mut T) from self {
-    if h.idx == k.idx || h.idx == m.idx || k.idx == m.idx || !HeapPoolMatch(&*self, h) || !HeapPoolMatch(&*self, k) || !HeapPoolMatch(&*self, m) {
+export HeapPool[T].GetManyMut3(
+    mut self,
+    h: Handle[T],
+    k: Handle[T],
+    m: Handle[T],
+): ?(a: mut T, b: mut T, c: mut T) from self {
+    if h.idx == k.idx || h.idx == m.idx || k.idx == m.idx || !HeapPoolMatch(
+        &*self,
+        h,
+    ) || !HeapPoolMatch(&*self, k) || !HeapPoolMatch(&*self, m) {
         return none
     }
     unsafe "the handles match three distinct initialized slots of self; only present payloads are lent, and their disjoint references carry self's mut loan" {
@@ -413,7 +424,7 @@ export HeapPoolIterMut[T].Next(mut self): ?(handle: Handle[T], value: mut T) fro
             s := mut *raw.Offset(slots, i)
             ver := s.ver
             if v := mut s.val {
-                return some((handle: Handle[T](idx: Trunc[u32](i), ver: ver), value: v))
+                return some((handle: Handle[T](idx: Trunc[u32](i), ver), value: v))
             }
         }
     }
@@ -448,7 +459,11 @@ export HeapPool[T].Sweep(mut self, const keep: fn(Handle[T], &T): bool): int {
 /// Removes every live value whose keep returns false, hands each removed value
 /// to release, and returns the count removed. Works for linear T. n calls of
 /// keep, n the slots ever used.
-export HeapPool[T].SweepWith(mut self, const keep: fn(Handle[T], &T): bool, const release: fn(T)): int {
+export HeapPool[T].SweepWith(
+    mut self,
+    const keep: fn(Handle[T], &T): bool,
+    const release: fn(T),
+): int {
     var removed := 0
     for i in 0..self.n {
         s := HeapPoolSlotRef(self.slots, i)
@@ -473,7 +488,7 @@ export HeapPool[T].SweepWith(mut self, const keep: fn(Handle[T], &T): bool, cons
 /// else O(n).
 impl[T] Free for HeapPool[T] {
     Free(self, a: &Alloc) {
-        HeapPool(slots, n, cap, head: _, live: _, base: _, owner, marker) := self
+        HeapPool(slots, n, cap, owner, marker, ..) := self
         HeapOwnerCheck(a, owner, "HeapPool.Free")
         HeapDropValue(marker)
         if HeapNeedsRelease[T]() {
@@ -491,7 +506,7 @@ impl[T] Free for HeapPool[T] {
 /// Frees the slot buffer of an empty pool with a. Panics (code 12) when a is
 /// not the pool's allocator, or (code 11) when live values remain. O(1).
 export HeapPool[T].FreeEmpty(self, a: &Alloc) {
-    HeapPool(slots, n: _, cap, head: _, live, base: _, owner, marker) := self
+    HeapPool(slots, cap, live, owner, marker, ..) := self
     HeapOwnerCheck(a, owner, "HeapPool.FreeEmpty")
     HeapDropValue(marker)
     if live != 0 {
@@ -504,7 +519,7 @@ export HeapPool[T].FreeEmpty(self, a: &Alloc) {
 /// the slot buffer with a. Panics (code 12) when a is not the pool's
 /// allocator. O(n).
 export HeapPool[T].FreeEach(self, a: &Alloc, const release: fn(T)) {
-    HeapPool(slots, n, cap, head: _, live: _, base: _, owner, marker) := self
+    HeapPool(slots, n, cap, owner, marker, ..) := self
     HeapOwnerCheck(a, owner, "HeapPool.FreeEach")
     HeapDropValue(marker)
     for i in 0..n {

@@ -11,13 +11,13 @@
 // TxCaOldAdd is math/bits.Add64's formula: x + y + c and its carry out.
 TxCaOldAdd(x: u64, y: u64, c: u64): (s: u64, c: u64) {
     s := x +% y +% c
-    return (s: s, c: ((x & y) | ((x | y) & ~s)) >> 63)
+    return (s, c: ((x & y) | ((x | y) & ~s)) >> 63)
 }
 
 // TxCaOldSub is math/bits.Sub64's formula: x - y - b and its borrow out.
 TxCaOldSub(x: u64, y: u64, b: u64): (d: u64, b: u64) {
     d := x -% y -% b
-    return (d: d, b: ((~x & y) | (~(x ^ y) & d)) >> 63)
+    return (d, b: ((~x & y) | (~(x ^ y) & d)) >> 63)
 }
 
 // TxCaEdges are the words where a carry or a borrow turns: 0, 1, 2, 2^63
@@ -44,7 +44,11 @@ TxCaFiatOne(x: u64, y: u64, c: u64): bool {
     os := TxCaOldSub(x, y, c)
     pa := Add64(x, y, c)
     ps := Sub64(x, y, c)
-    return a.s == oa.s && a.c == oa.c && s.d == os.d && s.b == os.b && FiatSubBorrow(x, y, c) == s.b && pa.s == oa.s &&
+    return a.s == oa.s && a.c == oa.c && s.d == os.d && s.b == os.b && FiatSubBorrow(
+        x,
+        y,
+        c,
+    ) == s.b && pa.s == oa.s &&
         pa.c == oa.c && ps.d == os.d && ps.b == os.b
 }
 

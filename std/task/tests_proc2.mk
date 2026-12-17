@@ -50,7 +50,10 @@ test "RT-Os-Proc-SigPipe a child starts with SIGPIPE at its default, not the run
     // survive execve, and a non-interactive shell could not undo it.
     Assert(PSh(sys.io, "kill -PIPE $$; exit 0") == -13)
     // SigIgn in /proc: bit 12 (signal 13) clear in the child.
-    Assert(PSh(sys.io, "m=$(sed -n 's/^SigIgn:[[:space:]]*//p' /proc/self/status); [ $(( 0x$m & 0x1000 )) -eq 0 ]") == 0)
+    Assert(PSh(
+        sys.io,
+        "m=$(sed -n 's/^SigIgn:[[:space:]]*//p' /proc/self/status); [ $(( 0x$m & 0x1000 )) -eq 0 ]",
+    ) == 0)
 }
 
 test "RT-Os-Proc-FdLimit a child starts with the descriptor limit this process inherited, not the raised one" (sys: &System) {
@@ -88,7 +91,13 @@ test "RT-Os-Proc-FdLimit a child starts with the descriptor limit this process i
         me = raw.Str(raw.Data(&self), sn)
     }
     var c := PStdio(core.IoStdNull, core.IoStdNull, core.IoStdInherit)
-    var a: [5]str = ["/bin/sh", "-c", "ulimit -Sn 512 && exec \"$0\" \"$1\" fdlimit-child", me, sys.args[1]]
+    var a: [5]str = [
+        "/bin/sh",
+        "-c",
+        "ulimit -Sn 512 && exec \"$0\" \"$1\" fdlimit-child",
+        me,
+        sys.args[1],
+    ]
     r := NativeSpawn(sys.io, &a, mut c)
     Assert(r.err == core.SysErr.None)
     h := Trunc[uint](r.value)
@@ -203,7 +212,7 @@ PBat(io: Io, prog: str, arg: str, out: mut [512]u8): (code: i64, n: int) {
     code := PWait(io, h)
     PClose(io, c.pipes[1])
     PClose(io, h)
-    return (code: code, n: n)
+    return (code, n)
 }
 
 test "RT-Os-Proc-Bat a batch file's arguments cannot end cmd.exe's quoting" (sys: &System) {
@@ -290,12 +299,15 @@ test "RT-Os-Dir-NoSearch a directory that can be read but not searched still lis
         return
     }
     d := "/tmp/mkx-nosearch"
-    Assert(PSh(sys.io, "d=/tmp/mkx-nosearch; chmod 755 $d 2>/dev/null; rm -rf $d && mkdir $d && touch $d/a $d/b && mkdir $d/c && chmod 444 $d") == 0)
+    Assert(PSh(
+        sys.io,
+        "d=/tmp/mkx-nosearch; chmod 755 $d 2>/dev/null; rm -rf $d && mkdir $d && touch $d/a $d/b && mkdir $d/c && chmod 444 $d",
+    ) == 0)
     o := NativeOpenDir(sys.io, d)
     Assert(o.err == core.SysErr.None)
     h := Trunc[uint](o.value)
     var buf: [256]u8 = [0; 256]
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     var files := 0
     var dirs := 0
     for _ in 0..10 {

@@ -10,9 +10,7 @@ import std.simd
 
 // EncodeFails is whether e has no bytes for s.
 EncodeFails(a: &Arena, e: encoding.Encoding, s: str): bool {
-    _ = e.Encode(a, s) else {
-        return true
-    }
+    _ = e.Encode(a, s) else return true
     return false
 }
 
@@ -79,7 +77,10 @@ test "Shift_JIS: a lead byte before ASCII is one U+FFFD and the ASCII is read ag
 
 test "Shift_JIS encodes ASCII, U+00A5, halfwidth katakana and U+2212, and fails at the first scalar it has no bytes for" (sys: &System) {
     a := sys.arena
-    Assert(simd.Equal(ShiftJis.Encode(a, "aあ¥\u{FF61}\u{2212}").Must(), b"a\x82\xA0\x5C\xA1\x81\x7C"))
+    Assert(simd.Equal(
+        ShiftJis.Encode(a, "aあ¥\u{FF61}\u{2212}").Must(),
+        b"a\x82\xA0\x5C\xA1\x81\x7C",
+    ))
     _ = ShiftJis.Encode(a, "ab\u{E000}") else e {
         Assert(match e {
             encoding.BadInput(offset) { offset == 2 }
@@ -101,7 +102,10 @@ test "EUC-JP decodes JIS X 0212 after 0x8F and katakana after 0x8E, and encodes 
 
 test "ISO-2022-JP changes mode on an escape, and a second escape with nothing between is U+FFFD" (sys: &System) {
     a := sys.arena
-    Assert(Iso2022Jp.Decode(a, b"a\x1B$B\x24\x22\x1B(J\x5C\x1B(I\x31\x1B(Bb").Must() == "aあ¥\u{FF71}b")
+    Assert(Iso2022Jp.Decode(
+        a,
+        b"a\x1B$B\x24\x22\x1B(J\x5C\x1B(I\x31\x1B(Bb",
+    ).Must() == "aあ¥\u{FF71}b")
     Assert(Iso2022Jp.Decode(a, b"\x1B(B\x1B(Bx").Must() == "\u{FFFD}x")
     Assert(Iso2022Jp.Decode(a, b"\x1B$x").Must() == "\u{FFFD}$x")
     Assert(Iso2022Jp.Decode(a, b"\x1B(").Must() == "\u{FFFD}(")
@@ -123,7 +127,10 @@ test "an ISO-2022-JP Decoder keeps its mode between chunks and holds an escape c
 
 test "ISO-2022-JP encodes with escapes, ends in ASCII, and fails at SO, SI and ESC" (sys: &System) {
     a := sys.arena
-    Assert(simd.Equal(Iso2022Jp.Encode(a, "a¥あ\u{FF71}b").Must(), b"a\x1B(J\x5C\x1B$B\x24\x22\x25\x22\x1B(Bb"))
+    Assert(simd.Equal(
+        Iso2022Jp.Encode(a, "a¥あ\u{FF71}b").Must(),
+        b"a\x1B(J\x5C\x1B$B\x24\x22\x25\x22\x1B(Bb",
+    ))
     Assert(simd.Equal(Iso2022Jp.Encode(a, "あ").Must(), b"\x1B$B\x24\x22\x1B(B"))
     Assert(simd.Equal(Iso2022Jp.Encode(a, "ab").Must(), b"ab"))
     _ = Iso2022Jp.Encode(a, "あ\u{1B}") else e {
@@ -139,7 +146,10 @@ test "ISO-2022-JP encodes with escapes, ends in ASCII, and fails at SO, SI and E
 
 test "gb18030 decodes one, two and four bytes, and a four-byte unit broken at its third byte is U+FFFD at its first" (sys: &System) {
     a := sys.arena
-    Assert(Gb18030.Decode(a, b"a\x80\xA2\xE3\x90\x30\x81\x30\x81\x35\xF4\x37").Must() == "a\u{20AC}\u{20AC}\u{10000}\u{E7C7}")
+    Assert(Gb18030.Decode(
+        a,
+        b"a\x80\xA2\xE3\x90\x30\x81\x30\x81\x35\xF4\x37",
+    ).Must() == "a\u{20AC}\u{20AC}\u{10000}\u{E7C7}")
     Assert(Gb18030.Decode(a, b"\x81\x30\xFF").Must() == "\u{FFFD}0\u{FFFD}")
     Assert(Gb18030.Decode(a, b"\x81\x30\x81").Must() == "\u{FFFD}")
     Assert(Gb18030.Decode(a, b"\x84\x31\xA5\x30").Must() == "\u{FFFD}")
@@ -148,7 +158,10 @@ test "gb18030 decodes one, two and four bytes, and a four-byte unit broken at it
 
 test "gb18030 encodes every scalar but U+E5E5, the side table's PUA as two bytes; GBK writes U+20AC as 0x80 and nothing as four bytes" (sys: &System) {
     a := sys.arena
-    Assert(simd.Equal(Gb18030.Encode(a, "\u{20AC}\u{10000}\u{E78D}\u{10FFFF}").Must(), b"\xA2\xE3\x90\x30\x81\x30\xA6\xD9\xE3\x32\x9A\x35"))
+    Assert(simd.Equal(
+        Gb18030.Encode(a, "\u{20AC}\u{10000}\u{E78D}\u{10FFFF}").Must(),
+        b"\xA2\xE3\x90\x30\x81\x30\xA6\xD9\xE3\x32\x9A\x35",
+    ))
     Assert(simd.Equal(Gbk.Encode(a, "\u{20AC}\u{4E02}").Must(), b"\x80\x81\x40"))
     Assert(EncodeFails(a, Gb18030, "\u{E5E5}"))
     Assert(EncodeFails(a, Gbk, "\u{10000}"))

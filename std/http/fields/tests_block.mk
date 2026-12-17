@@ -22,9 +22,15 @@ test "FieldBlock keeps the fields in order with their flags, and Reset empties i
     Assert(got.Len() == 2 && got.Bytes() == 7 + 3 + 8 + 6)
     var it := got.Iter()
     first := it.Next().Must()
-    Assert(Same(first.name, ":method") && Same(first.value, "GET") && !first.sensitive && first.name_index == 2)
+    Assert(Same(
+        first.name,
+        ":method",
+    ) && Same(first.value, "GET") && !first.sensitive && first.name_index == 2)
     second := it.Next().Must()
-    Assert(Same(second.name, "password") && Same(second.value, "secret") && second.sensitive && second.name_index == 0)
+    Assert(Same(
+        second.name,
+        "password",
+    ) && Same(second.value, "secret") && second.sensitive && second.name_index == 0)
     Assert(it.Next().IsNone())
     text := got.Text(1).Must()
     Assert(text.name == "password" && text.value == "secret" && text.sensitive && text.name_index == 0)
@@ -47,7 +53,10 @@ test "a field that is not UTF-8 is kept as its bytes, and Text refuses it" (sys:
     try Fits(h, mut dec, mut got, try Unhex(a, "44 01ff 0f0d 0135 00 0378 2d76 0361 e962"))
     Assert(got.Len() == 3)
     path := got.Get(0)
-    Assert(Same(path.name, ":path") && path.value.Len() == 1 && path.value[0] == 0xFF && path.name_index == 4)
+    Assert(Same(
+        path.name,
+        ":path",
+    ) && path.value.Len() == 1 && path.value[0] == 0xFF && path.name_index == 4)
     Assert(got.Text(0).IsNone())
     Assert(got.Text(1).Must().name == "content-length" && got.Text(1).Must().value == "5")
     obs := got.Get(2)
@@ -93,7 +102,14 @@ test "a dynamic entry that wraps the ring's end reaches the sink whole" (sys: &S
     var got := FieldBlock.New(h)
     defer got.Free(h)
     var out: [64]u8 = [0; 64]
-    vals := ["aaaaaaaaaaaaaaaa1", "aaaaaaaaaaaaaaaa2", "aaaaaaaaaaaaaaaa3", "aaaaaaaaaaaaaaaa4", "aaaaaaaaaaaaaaaa5", "aaaaaaaaaaaaaaaa6"]
+    vals := [
+        "aaaaaaaaaaaaaaaa1",
+        "aaaaaaaaaaaaaaaa2",
+        "aaaaaaaaaaaaaaaa3",
+        "aaaaaaaaaaaaaaaa4",
+        "aaaaaaaaaaaaaaaa5",
+        "aaaaaaaaaaaaaaaa6",
+    ]
     for v in vals {
         n := try enc.Write(mut out, "n".AsBytes(), v.AsBytes(), Mode.Index)
         try Fits(h, mut dec, mut got, out[0..n])

@@ -71,7 +71,17 @@ WatchNew(io: Io): *Watch {
     }
     unsafe "p is a fresh block sized and aligned for one Watch" {
         w := raw.PtrCast[u8, Watch](p)
-        raw.Write(w, Watch(state: raw.Atomic[u32].New(WatchIdle), limit_ns: raw.Atomic[i64].New(0), steps: raw.Atomic[i64].New(0), io: io, deadline: 0, left: -1))
+        raw.Write(
+            w,
+            Watch(
+                state: raw.Atomic[u32].New(WatchIdle),
+                limit_ns: raw.Atomic[i64].New(0),
+                steps: raw.Atomic[i64].New(0),
+                io,
+                deadline: 0,
+                left: -1,
+            ),
+        )
         return w
     }
 }
@@ -80,7 +90,12 @@ WatchNew(io: Io): *Watch {
 // WatchProgress. The caller has just opened h, so nothing else runs on it.
 WatchInstall(h: *sqlite3.Sqlite3, w: *Watch) {
     unsafe "h is open and not yet shared; w lives until Db.Close has closed h" {
-        sqlite3.sqlite3_progress_handler(h, ProgressPeriod, some(WatchProgress), raw.PtrCast[Watch, void](w))
+        sqlite3.sqlite3_progress_handler(
+            h,
+            ProgressPeriod,
+            some(WatchProgress),
+            raw.PtrCast[Watch, void](w),
+        )
     }
 }
 

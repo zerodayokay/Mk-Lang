@@ -70,36 +70,181 @@ PushHeader(a: &Arena, buf: mut List[u8], ver: u32, bound: u32) {
 
 test "all 21 compiled DXC SPIR-V shaders pass CheckShader" (sys: &System) {
     a := sys.arena
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, TriVsSpirvZ), dxil: try DecodeShader(a, TriVsDxilZ)), Stage.Vertex, "VsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, TriPsSpirvZ), dxil: try DecodeShader(a, TriPsDxilZ)), Stage.Fragment, "PsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, QuadVsSpirvZ), dxil: try DecodeShader(a, QuadVsDxilZ)), Stage.Vertex, "VsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, QuadPsSpirvZ), dxil: try DecodeShader(a, QuadPsDxilZ)), Stage.Fragment, "PsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, TexturedQuadVsSpirvZ), dxil: try DecodeShader(a, TexturedQuadVsDxilZ)), Stage.Vertex, "VsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, TexturedQuadPsSpirvZ), dxil: try DecodeShader(a, TexturedQuadPsDxilZ)), Stage.Fragment, "PsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, DepthCubeVsSpirvZ), dxil: try DecodeShader(a, DepthCubeVsDxilZ)), Stage.Vertex, "VsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, DepthCubePsSpirvZ), dxil: try DecodeShader(a, DepthCubePsDxilZ)), Stage.Fragment, "PsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, InstancedVsSpirvZ), dxil: try DecodeShader(a, InstancedVsDxilZ)), Stage.Vertex, "VsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, InstancedPsSpirvZ), dxil: try DecodeShader(a, InstancedPsDxilZ)), Stage.Fragment, "PsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, BlendMsaaVsSpirvZ), dxil: try DecodeShader(a, BlendMsaaVsDxilZ)), Stage.Vertex, "VsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, BlendMsaaPsSpirvZ), dxil: try DecodeShader(a, BlendMsaaPsDxilZ)), Stage.Fragment, "PsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, DepthSampleVsSpirvZ), dxil: try DecodeShader(a, DepthSampleVsDxilZ)), Stage.Vertex, "VsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, DepthSamplePsSpirvZ), dxil: try DecodeShader(a, DepthSamplePsDxilZ)), Stage.Fragment, "PsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, DoubleCsSpirvZ), dxil: try DecodeShader(a, DoubleCsDxilZ)), Stage.Compute, "CsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, PostInvertCsSpirvZ), dxil: try DecodeShader(a, PostInvertCsDxilZ)), Stage.Compute, "CsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, PrefixSumCsSpirvZ), dxil: try DecodeShader(a, PrefixSumCsDxilZ)), Stage.Compute, "CsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, PinningIdsVsSpirvZ), dxil: try DecodeShader(a, PinningIdsVsDxilZ)), Stage.Vertex, "VsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, PinningIdsPsSpirvZ), dxil: try DecodeShader(a, PinningIdsPsDxilZ)), Stage.Fragment, "PsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, HistogramCsSpirvZ), dxil: try DecodeShader(a, HistogramCsDxilZ)), Stage.Compute, "CsMain")
-    try CheckShader(ShaderCode(spirv: try DecodeShader(a, BitonicSortCsSpirvZ), dxil: try DecodeShader(a, BitonicSortCsDxilZ)), Stage.Compute, "CsMain")
+    try CheckShader(
+        ShaderCode(spirv: try DecodeShader(a, TriVsSpirvZ), dxil: try DecodeShader(a, TriVsDxilZ)),
+        Stage.Vertex,
+        "VsMain",
+    )
+    try CheckShader(
+        ShaderCode(spirv: try DecodeShader(a, TriPsSpirvZ), dxil: try DecodeShader(a, TriPsDxilZ)),
+        Stage.Fragment,
+        "PsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, QuadVsSpirvZ),
+            dxil: try DecodeShader(a, QuadVsDxilZ),
+        ),
+        Stage.Vertex,
+        "VsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, QuadPsSpirvZ),
+            dxil: try DecodeShader(a, QuadPsDxilZ),
+        ),
+        Stage.Fragment,
+        "PsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, TexturedQuadVsSpirvZ),
+            dxil: try DecodeShader(a, TexturedQuadVsDxilZ),
+        ),
+        Stage.Vertex,
+        "VsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, TexturedQuadPsSpirvZ),
+            dxil: try DecodeShader(a, TexturedQuadPsDxilZ),
+        ),
+        Stage.Fragment,
+        "PsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, DepthCubeVsSpirvZ),
+            dxil: try DecodeShader(a, DepthCubeVsDxilZ),
+        ),
+        Stage.Vertex,
+        "VsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, DepthCubePsSpirvZ),
+            dxil: try DecodeShader(a, DepthCubePsDxilZ),
+        ),
+        Stage.Fragment,
+        "PsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, InstancedVsSpirvZ),
+            dxil: try DecodeShader(a, InstancedVsDxilZ),
+        ),
+        Stage.Vertex,
+        "VsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, InstancedPsSpirvZ),
+            dxil: try DecodeShader(a, InstancedPsDxilZ),
+        ),
+        Stage.Fragment,
+        "PsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, BlendMsaaVsSpirvZ),
+            dxil: try DecodeShader(a, BlendMsaaVsDxilZ),
+        ),
+        Stage.Vertex,
+        "VsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, BlendMsaaPsSpirvZ),
+            dxil: try DecodeShader(a, BlendMsaaPsDxilZ),
+        ),
+        Stage.Fragment,
+        "PsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, DepthSampleVsSpirvZ),
+            dxil: try DecodeShader(a, DepthSampleVsDxilZ),
+        ),
+        Stage.Vertex,
+        "VsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, DepthSamplePsSpirvZ),
+            dxil: try DecodeShader(a, DepthSamplePsDxilZ),
+        ),
+        Stage.Fragment,
+        "PsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, DoubleCsSpirvZ),
+            dxil: try DecodeShader(a, DoubleCsDxilZ),
+        ),
+        Stage.Compute,
+        "CsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, PostInvertCsSpirvZ),
+            dxil: try DecodeShader(a, PostInvertCsDxilZ),
+        ),
+        Stage.Compute,
+        "CsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, PrefixSumCsSpirvZ),
+            dxil: try DecodeShader(a, PrefixSumCsDxilZ),
+        ),
+        Stage.Compute,
+        "CsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, PinningIdsVsSpirvZ),
+            dxil: try DecodeShader(a, PinningIdsVsDxilZ),
+        ),
+        Stage.Vertex,
+        "VsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, PinningIdsPsSpirvZ),
+            dxil: try DecodeShader(a, PinningIdsPsDxilZ),
+        ),
+        Stage.Fragment,
+        "PsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, HistogramCsSpirvZ),
+            dxil: try DecodeShader(a, HistogramCsDxilZ),
+        ),
+        Stage.Compute,
+        "CsMain",
+    )
+    try CheckShader(
+        ShaderCode(
+            spirv: try DecodeShader(a, BitonicSortCsSpirvZ),
+            dxil: try DecodeShader(a, BitonicSortCsDxilZ),
+        ),
+        Stage.Compute,
+        "CsMain",
+    )
 }
 
 test "spirv hostile header, word-count 0, bounds, unterminated string, and layout order" (sys: &System) {
     a := sys.arena
 
     // MissingSpirv
-    CheckShader(ShaderCode(spirv: "".AsBytes(), dxil: "".AsBytes()), Stage.Vertex, "VsMain") else e {
+    CheckShader(
+        ShaderCode(spirv: "".AsBytes(), dxil: "".AsBytes()),
+        Stage.Vertex,
+        "VsMain",
+    ) else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.MissingSpirv) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.MissingSpirv) }
             _ { Assert(false) }
         }
     }
@@ -110,7 +255,7 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     PushWord(a, mut wc0, u32(SpvOpCapability))
     CheckSpirv(wc0.Items(), Stage.Vertex, "main") else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
             _ { Assert(false) }
         }
     }
@@ -120,7 +265,7 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     PushHeader(a, mut bcap, 0x00010600, 4194305)
     CheckSpirv(bcap.Items(), Stage.Vertex, "main") else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
             _ { Assert(false) }
         }
     }
@@ -131,7 +276,7 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     PushOp1(a, mut idoob, SpvOpTypeVoid, 5)
     CheckSpirv(idoob.Items(), Stage.Vertex, "main") else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
             _ { Assert(false) }
         }
     }
@@ -142,7 +287,7 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     PushOp3(a, mut ustr, SpvOpEntryPoint, SpvExecVertex, 1, 0x41424344)
     CheckSpirv(ustr.Items(), Stage.Vertex, "main") else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
             _ { Assert(false) }
         }
     }
@@ -159,7 +304,7 @@ test "spirv hostile header, word-count 0, bounds, unterminated string, and layou
     PushOp2(a, mut late_dec, SpvOpDecorate, 3, SpvDecBlock)
     CheckSpirv(late_dec.Items(), Stage.Vertex, "main") else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
             _ { Assert(false) }
         }
     }
@@ -187,7 +332,7 @@ test "spirv binding convention: duplicate binding, sampled image, counter, push-
     PushOp3(a, mut dup, SpvOpVariable, 5, 11, SpvScUniform)
     CheckSpirv(dup.Items(), Stage.Vertex, "main") else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.ShaderMismatch) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.ShaderMismatch) }
             _ { Assert(false) }
         }
     }
@@ -216,7 +361,7 @@ test "spirv binding convention: duplicate binding, sampled image, counter, push-
     PushOp3(a, mut simp, SpvOpVariable, 5, 9, SpvScUniformConstant)
     CheckSpirv(simp.Items(), Stage.Fragment, "main") else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.ShaderMismatch) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.ShaderMismatch) }
             _ { Assert(false) }
         }
     }
@@ -231,7 +376,7 @@ test "spirv binding convention: duplicate binding, sampled image, counter, push-
     PushOp3(a, mut cnt, SpvOpDecorate, 2, SpvDecCounterBuffer, 3)
     CheckSpirv(cnt.Items(), Stage.Compute, "main") else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.ShaderMismatch) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.ShaderMismatch) }
             _ { Assert(false) }
         }
     }
@@ -251,7 +396,7 @@ test "spirv binding convention: duplicate binding, sampled image, counter, push-
     PushOp3(a, mut pc, SpvOpVariable, 5, 6, SpvScPushConstant)
     CheckSpirv(pc.Items(), Stage.Vertex, "main") else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.ShaderMismatch) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.ShaderMismatch) }
             _ { Assert(false) }
         }
     }
@@ -274,7 +419,7 @@ test "spirv binding convention: duplicate binding, sampled image, counter, push-
     PushOp3(a, mut deep, SpvOpVariable, 76, 80, SpvScUniform)
     CheckSpirv(deep.Items(), Stage.Vertex, "main") else e {
         match e {
-            Invalid(misuse, at: _) { Assert(misuse == Misuse.BadShader) }
+            Invalid(misuse, ..) { Assert(misuse == Misuse.BadShader) }
             _ { Assert(false) }
         }
     }

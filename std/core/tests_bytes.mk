@@ -379,7 +379,19 @@ test "str.From over runs of two-byte scalars below 256 bytes, with the SWAR form
                             sx := buf[at]
                             sy := buf[at + 1]
                             for x in 0..256 {
-                                for y in [0x00, 0x41, 0x7F, 0x80, 0x8F, 0x90, 0x9F, 0xA0, 0xBF, 0xC0, 0xFF] {
+                                for y in [
+                                    0x00,
+                                    0x41,
+                                    0x7F,
+                                    0x80,
+                                    0x8F,
+                                    0x90,
+                                    0x9F,
+                                    0xA0,
+                                    0xBF,
+                                    0xC0,
+                                    0xFF,
+                                ] {
                                     buf[at] = Trunc[u8](x)
                                     buf[at + 1] = Trunc[u8](y)
                                     cases += 1
@@ -529,7 +541,10 @@ test "BytesEqual, StartsWith, EndsWith and Find agree with the SWAR form" {
     Assert(TbySame(h.Find("ababc"), some(h.Len() - 5)))
     Assert(TbySame(h.Find("abababababababababababababababababababc"), some(h.Len() - 39)))
     Assert(h.Find("abababababababababababababababababababababababababababababababababababab").IsNone())
-    Assert(TbySame("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab".Find("aaaaaaaaaaaaaaaaaaab"), some(24)))
+    Assert(TbySame(
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab".Find("aaaaaaaaaaaaaaaaaaab"),
+        some(24),
+    ))
 }
 
 // TbyCopySum fills one array, copies it into another with CopyFrom and sums
@@ -570,9 +585,7 @@ TbyFields(t: str): int {
         if k := p.Find("=") {
             n += k
         }
-        _ = str.From(p.AsBytes()) else {
-            return -1
-        }
+        _ = str.From(p.AsBytes()) else return -1
     }
     return n
 }
@@ -608,12 +621,16 @@ test "CopyFrom is one raw.Move of every element, at run time and compile time" {
         var d8: [70]u8 = [0xEE; 70]
         var s64: [70]u64 = [0; 70]
         var d64: [70]u64 = [7; 70]
-        var sr: [70]TbyRec = [TbyRec(a: 0, b: 0, c: 0); 70]
+        var sr: [70]TbyRec = Zero()
         var dr: [70]TbyRec = [TbyRec(a: 9, b: 9, c: 9); 70]
         for i in 0..n {
             s8[i] = Trunc[u8](r.Next())
             s64[i] = r.Next()
-            sr[i] = TbyRec(a: Trunc[u8](r.Next()), b: Cast[i64](r.Below(1000)), c: Trunc[u16](r.Next()))
+            sr[i] = TbyRec(
+                a: Trunc[u8](r.Next()),
+                b: Cast[i64](r.Below(1000)),
+                c: Trunc[u16](r.Next()),
+            )
         }
         (mut d8[0..n]).CopyFrom(s8[0..n])
         (mut d64[0..n]).CopyFrom(s64[0..n])

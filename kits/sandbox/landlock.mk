@@ -63,8 +63,8 @@ export view struct LandlockRuleset {
 /// NewLandlockRuleset initializes an empty Landlock ruleset handling handled_fs and handled_net.
 export NewLandlockRuleset(a: &Arena, handled_fs: u64, handled_net: u64): LandlockRuleset from a {
     return LandlockRuleset(
-        handled_fs: handled_fs,
-        handled_net: handled_net,
+        handled_fs,
+        handled_net,
         path_rules: List[LandlockPathRule].New(a),
         net_rules: List[LandlockNetRule].New(a),
     )
@@ -75,7 +75,7 @@ export LandlockRuleset.AllowPath(mut self, path: str into self, access_fs: u64):
     if path.Len() == 0 {
         fail InvalidRule(reason: "landlock path must not be empty")
     }
-    try self.path_rules.Push(LandlockPathRule(path: path, access_fs: access_fs))
+    try self.path_rules.Push(LandlockPathRule(path, access_fs))
 }
 
 /// AllowNetPort adds a TCP bind/connect port rule to the ruleset.
@@ -83,7 +83,7 @@ export LandlockRuleset.AllowNetPort(mut self, port: u64, access_net: u64): Error
     if port > 65535 {
         fail InvalidRule(reason: "landlock TCP port must be 0..65535")
     }
-    try self.net_rules.Push(LandlockNetRule(access_net: access_net, port: port))
+    try self.net_rules.Push(LandlockNetRule(access_net, port))
 }
 
 /// ClampFsAccessForAbi masks filesystem access bits down to what Landlock abi supports.
@@ -114,7 +114,12 @@ export ClampNetAccessForAbi(mask: u64, abi: int): u64 {
 
 /// SerializeRulesetAttr encodes `struct landlock_ruleset_attr` (8 bytes for ABI 1..3,
 /// 16 bytes for ABI >= 4 when handled_net != 0).
-export SerializeRulesetAttr(a: &Arena, handled_fs: u64, handled_net: u64, abi: int): Error![]u8 from a {
+export SerializeRulesetAttr(
+    a: &Arena,
+    handled_fs: u64,
+    handled_net: u64,
+    abi: int,
+): Error![]u8 from a {
     eff_fs := ClampFsAccessForAbi(handled_fs, abi)
     eff_net := ClampNetAccessForAbi(handled_net, abi)
     if eff_fs == 0 && eff_net == 0 {
@@ -130,7 +135,11 @@ export SerializeRulesetAttr(a: &Arena, handled_fs: u64, handled_net: u64, abi: i
 }
 
 /// SerializePathBeneathAttr encodes packed 12-byte `struct landlock_path_beneath_attr`.
-export SerializePathBeneathAttr(a: &Arena, parent_fd: i32, access_fs: u64): OutOfMemory![]u8 from a {
+export SerializePathBeneathAttr(
+    a: &Arena,
+    parent_fd: i32,
+    access_fs: u64,
+): OutOfMemory![]u8 from a {
     buf := try a.Slice[u8](12)
     WriteU64LE(buf, 0, access_fs)
     u32_fd := Trunc[u32](parent_fd)

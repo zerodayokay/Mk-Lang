@@ -25,7 +25,7 @@ T23ReadVarint(b: []u8, at: int): ?(v: u64, next: int) {
     for i in 1..len {
         v = (v << 8) | Cast[u64](b[at + i])
     }
-    return some((v: v, next: at + len))
+    return some((v, next: at + len))
 }
 
 // Advances a Sim clock by d (compensating for Now's 1 us step) and returns the new Instant.

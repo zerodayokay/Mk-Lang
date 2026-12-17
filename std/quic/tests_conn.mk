@@ -22,10 +22,16 @@ const QtLeafPem: str = "-----BEGIN CERTIFICATE-----\nMIIBfDCCASGgAwIBAgIBAjAKBgg
 const QtKeyPem: str = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgQ3K5SvjaOAx5Gj4e\nrlkGTawIlLQ2SZBirD7hp5nMGbChRANCAARYWAiT0sIBPFPoIQColXkYt09CRdmx\n6LjiHDj75/IQjS3AYB3CWa+ymGXqR2ucu2cguSiCoiNKqIH+y9bVqzPc\n-----END PRIVATE KEY-----\n"
 const QtRootPem: str = "-----BEGIN CERTIFICATE-----\nMIIBYzCCAQmgAwIBAgIBATAKBggqhkjOPQQDAjAYMRYwFAYDVQQDEw1NayBiZW5j\naCByb290MCAXDTAwMDEwMTAwMDAwMFoYDzIyMDAwMTAxMDAwMDAwWjAYMRYwFAYD\nVQQDEw1NayBiZW5jaCByb290MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEyTx+\nYlmJmAU6O4dZ0UQ3l5NkWBp3YM0DnNEBOBQ4TupVoFHlQRki7kyY6p+VX9Qrr6Hn\nz8thWyiM/gt642/2dqNCMEAwDgYDVR0PAQH/BAQDAgIEMA8GA1UdEwEB/wQFMAMB\nAf8wHQYDVR0OBBYEFCRUSRvKuJ4w64m9Xtlmi468lMZ5MAoGCCqGSM49BAMCA0gA\nMEUCIQCGfzbV5b0fQ7vvXGWBDlwaBxou4hsIMFapz+zbFYiqbQIgIH6Cu3lYtLDM\n5NakQ34Pul2rlQOLEFZvP0CmTMKU1NE=\n-----END CERTIFICATE-----\n"
 
-CheckTpErr(is_srv: bool, raw: []u8, expected_odcid: &Cid, expected_rscid: ?Cid, expected_scid: ?Cid): bool {
+CheckTpErr(
+    is_srv: bool,
+    raw: []u8,
+    expected_odcid: &Cid,
+    expected_rscid: ?Cid,
+    expected_scid: ?Cid,
+): bool {
     _ = ValidatePeerParams(is_srv, raw, expected_odcid, expected_rscid, expected_scid) else e {
         return match e {
-            TransportError(code, frame: _) { code == ErrTransportParameter }
+            TransportError(code, ..) { code == ErrTransportParameter }
             _ { false }
         }
     }
@@ -82,7 +88,24 @@ test "RFC 9000 10.1, 13.1, 14.1: client 1200B padding, 1-RTT gate, idle cap, PN 
     ecfg := cfg.ToEngineCfg()
     var no_cid: ?Cid = none
     var no_sk: ?&[32]u8 = none
-    var e := try Engine.New(h, io, false, &ecfg, &odcid, &odcid, &scid, no_cid, no_cid, peer, true, 0, "h3", no_sk, 0, 0)
+    var e := try Engine.New(
+        h,
+        io,
+        false,
+        &ecfg,
+        &odcid,
+        &odcid,
+        &scid,
+        no_cid,
+        no_cid,
+        peer,
+        true,
+        0,
+        "h3",
+        no_sk,
+        0,
+        0,
+    )
     defer e.Free()
 
     // Queue Initial CRYPTO data -> BuildNextDatagram emits padded 1200-byte datagram.
@@ -157,12 +180,39 @@ test "RFC 9001 4.1.3: unread CRYPTO at prior level raises PROTOCOL_VIOLATION and
     Assert(got_proto)
 
     // Server Initial < 1200 bytes is dropped cleanly.
-    var srv_e := try Engine.New(h, io, true, &ecfg, &dcid, &dcid, &scid, some(scid), no_cid, peer, false, 0, "h3", no_sk, 0, 0)
+    var srv_e := try Engine.New(
+        h,
+        io,
+        true,
+        &ecfg,
+        &dcid,
+        &dcid,
+        &scid,
+        some(scid),
+        no_cid,
+        peer,
+        false,
+        0,
+        "h3",
+        no_sk,
+        0,
+        0,
+    )
     defer srv_e.Free()
     var cli_keys := KeyRing.New(&dcid, true)
     defer cli_keys.Wipe()
     var small_init: [300]u8 = [0; 300]
-    ni := SealLongTest(mut cli_keys, Space.Initial, &dcid, &scid, 0, b"\x06\x00\x02ab", mut small_init, now, time.Millis(50)).Must()
+    ni := SealLongTest(
+        mut cli_keys,
+        Space.Initial,
+        &dcid,
+        &scid,
+        0,
+        b"\x06\x00\x02ab",
+        mut small_init,
+        now,
+        time.Millis(50),
+    ).Must()
     ProcessDatagram(mut srv_e, io, mut small_init[0..ni], peer, now)
     Assert(!srv_e.any_pkt_processed)
 }
@@ -239,7 +289,11 @@ test "net.Mux over QUIC: loopback handshake, bidirectional Open/Accept/Read/Writ
     var ac := Acceptor(&scfg)
     var l := try ac.Listen(h, io, "127.0.0.1:0", "h3")
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
 
     failed := raw.Atomic[u32].New(0)
     scope s := io.Scope() {
@@ -252,7 +306,7 @@ test "net.Mux over QUIC: loopback handshake, bidirectional Open/Accept/Read/Writ
         var mcst := cm.Open(io, false, true) else e {
             cm.Abandon()
             s.Cancel()
-            return e
+            fail e
         }
         match mcst {
             none {
@@ -266,7 +320,7 @@ test "net.Mux over QUIC: loopback handshake, bidirectional Open/Accept/Read/Writ
                     cm.Release(cst)
                     cm.Abandon()
                     s.Cancel()
-                    return e
+                    fail e
                 }
                 var got: [64]u8 = [0; 64]
                 var total := 0
@@ -275,7 +329,7 @@ test "net.Mux over QUIC: loopback handshake, bidirectional Open/Accept/Read/Writ
                         cm.Release(cst)
                         cm.Abandon()
                         s.Cancel()
-                        return e
+                        fail e
                     }
                     match rn {
                         none { break }
@@ -295,7 +349,7 @@ test "net.Mux over QUIC: loopback handshake, bidirectional Open/Accept/Read/Writ
                 cm.Close(io, 0) else e {
                     cm.Abandon()
                     s.Cancel()
-                    return e
+                    fail e
                 }
             }
         }
@@ -313,7 +367,24 @@ test "a grouped acknowledgment delivers every frame from a normal send burst" (s
     cfg := DefaultConfig.ToEngineCfg()
     no_cid: ?Cid = none
     no_key: ?&[32]u8 = none
-    var e := try Engine.New(h, sys.io, false, &cfg, &cid, &cid, &cid, no_cid, no_cid, peer, true, 0, "h3", no_key, 0, 0)
+    var e := try Engine.New(
+        h,
+        sys.io,
+        false,
+        &cfg,
+        &cid,
+        &cid,
+        &cid,
+        no_cid,
+        no_cid,
+        peer,
+        true,
+        0,
+        "h3",
+        no_key,
+        0,
+        0,
+    )
     defer e.Free()
     for _ in 0..100 {
         pn := e.rec.NextPn(Space.App)

@@ -50,7 +50,7 @@ ZtFrame(s: mut []u8, at: int, n: int, x: u8) {
 // its ReaderLazy when lazy, and returns the bytes decoded, or -1 on a
 // failure.
 ZtDecode(io: Io, z: mut ZstdDecoder, data: []u8, out: mut []u8, reader: bool): int {
-    var b := ZtBytes(data: data, pos: 0)
+    var b := ZtBytes(data, pos: 0)
     var sb: [0]u8 = []
     var src := (&ZtBytesPort).Reader(io, mut b, mut sb)
     var total := 0
@@ -58,9 +58,7 @@ ZtDecode(io: Io, z: mut ZstdDecoder, data: []u8, out: mut []u8, reader: bool): i
         var rb: [64]u8 = [0; 64]
         var r := z.ReaderLazy(mut src, mut rb)
         for {
-            got := r.Read(out) else {
-                return -1
-            }
+            got := r.Read(out) else return -1
             if got == 0 {
                 return total
             }
@@ -68,9 +66,7 @@ ZtDecode(io: Io, z: mut ZstdDecoder, data: []u8, out: mut []u8, reader: bool): i
         }
     }
     for {
-        got := z.Read(mut src, out) else {
-            return -1
-        }
+        got := z.Read(mut src, out) else return -1
         if got == 0 {
             return total
         }
@@ -83,9 +79,7 @@ ZtDecode(io: Io, z: mut ZstdDecoder, data: []u8, out: mut []u8, reader: bool): i
 // those held after NewLazy; -1 when the arena fails, -2 when the decoded
 // length is wrong.
 ZtHeld(h: &Heap, io: Io, ns: []int, reader: bool): int {
-    var a := Arena.New(h) else {
-        return -1
-    }
+    var a := Arena.New(h) else return -1
     s := a.Slice[u8](13 * ns.Len()) else {
         a.Free()
         return -1
@@ -214,9 +208,7 @@ ZtWin(s: mut []u8, at: int, wd: int, wsize: int, n: int, x: u8): int {
 // the arena bytes held after the decode less those held after NewLazy; -1
 // when the arena fails, -2 when the decoded length is not want.
 ZtHeldStream(h: &Heap, io: Io, data: []u8, wl: int, want: int, reader: bool): int {
-    var a := Arena.New(h) else {
-        return -1
-    }
+    var a := Arena.New(h) else return -1
     out := a.Slice[u8](65536) else {
         a.Free()
         return -1

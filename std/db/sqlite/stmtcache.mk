@@ -48,15 +48,7 @@ struct StmtCache {
 
 // FreeCacheEntry is an entry that keeps nothing.
 FreeCacheEntry(): StmtCacheEntry {
-    return StmtCacheEntry(
-        stmt: raw.Null[sqlite3.Sqlite3Stmt](),
-        sql: raw.Null[u8](),
-        sql_len: 0,
-        hash: 0,
-        strict: false,
-        busy: false,
-        tick: 0,
-    )
+    return Zero()
 }
 
 // CacheHash hashes sql's bytes, salted for a strict entry.
@@ -141,7 +133,18 @@ CachePut(db: *Db, io: Io, sql: str, hash: u64, strict: bool, stmt: *sqlite3.Sqli
             DropCacheEntry(e, io)
         }
         (*c).tick += 1
-        raw.Write(e, StmtCacheEntry(stmt: stmt, sql: copy, sql_len: n, hash: hash, strict: strict, busy: true, tick: (*c).tick))
+        raw.Write(
+            e,
+            StmtCacheEntry(
+                stmt,
+                sql: copy,
+                sql_len: n,
+                hash,
+                strict,
+                busy: true,
+                tick: (*c).tick,
+            ),
+        )
         return pick
     }
 }
@@ -250,14 +253,20 @@ Db.PrepareCachedAs(&self, a: &Arena, io: Io, sql: str, strict: bool): Error!Stmt
         }
         g.Unlock()
         unsafe "the entry is busy for this Stmt until its Close, and lives while the Db does" {
-            return Stmt(s: kept, db: raw.Of(self), io: io, cached: hit + 1)
+            return Stmt(s: kept, db: raw.Of(self), io, cached: hit + 1)
         }
     }
     var sql_addr: uint = 0
     unsafe "sql bytes stay live in this frame until Blocking returns" {
         sql_addr = raw.Addr(raw.StrData(sql))
     }
-    var args := PrepareJobArgs(io: io, h_addr: raw.Addr(self.h), sql_addr: sql_addr, sql_len: Trunc[i32](sql.Len()), gate_addr: 0, stmt_addr: 0, rc: 0)
+    var args := PrepareJobArgs(
+        io,
+        h_addr: raw.Addr(self.h),
+        sql_addr,
+        sql_len: Trunc[i32](sql.Len()),
+        ..zero
+    )
     var res := args
     if strict {
         args.gate_addr = StrictGateEnsure(raw.Of(self))
@@ -285,11 +294,23 @@ Db.PrepareCachedAs(&self, a: &Arena, io: Io, sql: str, strict: bool): Error!Stmt
     }
     var kept := -1
     unsafe "res.stmt_addr is a live sqlite3_stmt the job prepared" {
-        kept = CachePut(raw.Of(self), io, sql, hash, strict, raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr))
+        kept = CachePut(
+            raw.Of(self),
+            io,
+            sql,
+            hash,
+            strict,
+            raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr),
+        )
     }
     g.Unlock()
     unsafe "res.stmt_addr is a live sqlite3_stmt the job prepared" {
-        return Stmt(s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr), db: raw.Of(self), io: io, cached: kept + 1)
+        return Stmt(
+            s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr),
+            db: raw.Of(self),
+            io,
+            cached: kept + 1,
+        )
     }
 }
 
@@ -326,7 +347,13 @@ Db.ExecCached(&self, io: Io, sql: str): Error!void {
         unsafe "sql bytes stay live in this frame until Blocking returns" {
             sql_addr = raw.Addr(raw.StrData(sql))
         }
-        pargs := PrepareJobArgs(io: io, h_addr: raw.Addr(self.h), sql_addr: sql_addr, sql_len: Trunc[i32](sql.Len()), gate_addr: 0, stmt_addr: 0, rc: 0)
+        pargs := PrepareJobArgs(
+            io,
+            h_addr: raw.Addr(self.h),
+            sql_addr,
+            sql_len: Trunc[i32](sql.Len()),
+            ..zero
+        )
         pres := runtime.Blocking(io, pargs, PrepareJob) else e {
             g.Unlock()
             fail e
@@ -344,7 +371,7 @@ Db.ExecCached(&self, io: Io, sql: str): Error!void {
             hit = CachePut(raw.Of(self), io, sql, hash, false, stmt)
         }
     }
-    sargs := StepJobArgs(io: io, h_addr: raw.Addr(self.h), s_addr: raw.Addr(stmt), rc: 0)
+    sargs := StepJobArgs(io, h_addr: raw.Addr(self.h), s_addr: raw.Addr(stmt), rc: 0)
     WatchArm(raw.Of(self), io)
     sres := runtime.Blocking(io, sargs, StepJob) else e {
         WatchDisarm(raw.Of(self))

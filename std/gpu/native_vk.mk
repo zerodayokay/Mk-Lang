@@ -60,7 +60,7 @@ MapVkErr(e: vk.Error): Error {
         vk.OutOfDeviceMemory { OutOfDeviceMemory }
         OutOfMemory { OutOfMemory }
         vk.SurfaceLost { SurfaceLost }
-        vk.Driver(code, call) { Driver(code: code, call: MapVkCall(call)) }
+        vk.Driver(code, call) { Driver(code, call: MapVkCall(call)) }
         Canceled { Canceled }
     }
 }
@@ -134,7 +134,7 @@ KindFromVk(k: int): AdapterKind {
 
 AdapterInfoFromVk(d: &vk.AdapterDesc, backend: Backend): AdapterInfo {
     return AdapterInfo(
-        id: AdapterId(backend: backend, luid: d.luid),
+        id: AdapterId(backend, luid: d.luid),
         name: d.name,
         vendor: d.vendor,
         device: d.device_id,
@@ -167,8 +167,8 @@ VkOpenOptsFromGpu(o: &DeviceOptions): vk.OpenOptions {
     return vk.OpenOptions(
         power: pwr,
         software: o.software,
-        has_luid: has_luid,
-        luid: luid,
+        has_luid,
+        luid,
         debug_mode: dbg,
         frames_in_flight: o.frames_in_flight,
         features: vk.VkFeatures(
@@ -308,7 +308,7 @@ VkPresentModeCode(m: PresentMode): int {
 }
 
 BuildVkBgEntries(st: &DeviceState, entries: []BindEntry, cnt: int): [16]vk.BgBindEntry {
-    var vk_es: [16]vk.BgBindEntry = [vk.BgBindEntry(binding: 0, kind: 0, buf_id: 0, offset: 0, size: 0, view_id: 0, sampler_id: 0); 16]
+    var vk_es: [16]vk.BgBindEntry = [Zero[vk.BgBindEntry](); 16]
     for i in 0..cnt {
         be := &entries[i]
         match be.bound {
@@ -318,8 +318,8 @@ BuildVkBgEntries(st: &DeviceState, entries: []BindEntry, cnt: int): [16]vk.BgBin
                     binding: be.binding,
                     kind: if is_sto { 1 } else { 0 },
                     buf_id: st.buffers.Get(b.slot).native_handle,
-                    offset: offset,
-                    size: size,
+                    offset,
+                    size,
                     view_id: 0,
                     sampler_id: 0,
                 )
@@ -352,7 +352,7 @@ BuildVkBgEntries(st: &DeviceState, entries: []BindEntry, cnt: int): [16]vk.BgBin
 }
 
 Device.VkCreateBindGroupLayout(mut self, entries: []LayoutEntry, label: str): Error!u64 {
-    var vk_es: [16]vk.BgLayoutEntry = [vk.BgLayoutEntry(binding: 0, vis_vs: false, vis_fs: false, vis_cs: false, kind: 0, dynamic: false, read_only: false); 16]
+    var vk_es: [16]vk.BgLayoutEntry = [Zero[vk.BgLayoutEntry](); 16]
     cnt := if entries.Len() > 16 { 16 } else { entries.Len() }
     for i in 0..cnt {
         e := &entries[i]
@@ -360,16 +360,16 @@ Device.VkCreateBindGroupLayout(mut self, entries: []LayoutEntry, label: str): Er
         var dyn := false
         var ro := false
         match e.kind {
-            .Uniform(dynamic, min_size: _) {
+            .Uniform(dynamic, ..) {
                 k = 0
                 dyn = dynamic
             }
-            .Storage(read_only, min_size: _, stride: _) {
+            .Storage(read_only, ..) {
                 k = 1
                 ro = read_only
             }
-            .Texture(sample: _, dimension: _, multisampled: _) { k = 2 }
-            .Sampler(comparison: _) { k = 3 }
+            .Texture(..) { k = 2 }
+            .Sampler(..) { k = 3 }
         }
         vk_es[i] = vk.BgLayoutEntry(
             binding: e.binding,
@@ -382,12 +382,20 @@ Device.VkCreateBindGroupLayout(mut self, entries: []LayoutEntry, label: str): Er
         )
     }
     match mut self.state.Mut().native {
-        .Vk(v) { return v.CreateBindGroupLayout(vk_es[0..cnt], label) else e { fail self.RecordNativeVkError(e) } }
+        .Vk(v) { return v.CreateBindGroupLayout(
+            vk_es[0..cnt],
+            label,
+        ) else e fail self.RecordNativeVkError(e) }
         _ { fail Unsupported }
     }
 }
 
-Device.VkCreatePipelineLayout(mut self, groups: []&BindGroupLayout, immediates: int, label: str): Error!u64 {
+Device.VkCreatePipelineLayout(
+    mut self,
+    groups: []&BindGroupLayout,
+    immediates: int,
+    label: str,
+): Error!u64 {
     var bg_nhs: [16]u64 = [0; 16]
     cnt := if groups.Len() > 16 { 16 } else { groups.Len() }
     st_ref := self.state.Ref()
@@ -395,7 +403,11 @@ Device.VkCreatePipelineLayout(mut self, groups: []&BindGroupLayout, immediates: 
         bg_nhs[i] = st_ref.bg_layouts.Get(groups[i].slot).native_handle
     }
     match mut self.state.Mut().native {
-        .Vk(v) { return v.CreatePipelineLayout(bg_nhs[0..cnt], immediates, label) else e { fail self.RecordNativeVkError(e) } }
+        .Vk(v) { return v.CreatePipelineLayout(
+            bg_nhs[0..cnt],
+            immediates,
+            label,
+        ) else e fail self.RecordNativeVkError(e) }
         _ { fail Unsupported }
     }
 }
@@ -406,7 +418,11 @@ Device.VkCreateBindGroup(mut self, layout_slot: u32, entries: []BindEntry, label
     layout_nh := st_ref.bg_layouts.Get(layout_slot).native_handle
     vk_es := BuildVkBgEntries(st_ref, entries, cnt)
     match mut self.state.Mut().native {
-        .Vk(v) { return v.CreateBindGroup(layout_nh, vk_es[0..cnt], label) else e { fail self.RecordNativeVkError(e) } }
+        .Vk(v) { return v.CreateBindGroup(
+            layout_nh,
+            vk_es[0..cnt],
+            label,
+        ) else e fail self.RecordNativeVkError(e) }
         _ { fail Unsupported }
     }
 }
@@ -423,7 +439,7 @@ Device.VkCreateRenderPipeline(
     vs_entry := rt.StrFrom(hs.vs_ebuf[0..hs.vs_elen]) else { "main" }
     fs_entry := rt.StrFrom(hs.fs_ebuf[0..hs.fs_elen]) else { "" }
 
-    var attrs_flat: [32]vk.VertexAttrDesc = [vk.VertexAttrDesc(location: 0, vk_format: 0, offset: 0); 32]
+    var attrs_flat: [32]vk.VertexAttrDesc = [Zero[vk.VertexAttrDesc](); 32]
     var ac := 0
     var vl_starts: [16]int = [0; 16]
     var vl_ends: [16]int = [0; 16]
@@ -436,7 +452,11 @@ Device.VkCreateRenderPipeline(
         for ai in 0..vl.attributes.Len() {
             if ac < 32 {
                 at := &vl.attributes[ai]
-                attrs_flat[ac] = vk.VertexAttrDesc(location: at.location, vk_format: VertexInfoOf(at.format).vk_format, offset: at.offset)
+                attrs_flat[ac] = vk.VertexAttrDesc(
+                    location: at.location,
+                    vk_format: VertexInfoOf(at.format).vk_format,
+                    offset: at.offset,
+                )
                 ac += 1
             }
         }
@@ -445,11 +465,24 @@ Device.VkCreateRenderPipeline(
         vl_strides[bi] = vl.stride
         vl_inst[bi] = vl.step == StepMode.Instance
     }
-    var vls: [16]vk.VertexLayoutDesc = [vk.VertexLayoutDesc(stride: 0, step_instance: false, attrs: attrs_flat[0..0]); 16]
+    var vls: [16]vk.VertexLayoutDesc = [vk.VertexLayoutDesc(
+        stride: 0,
+        step_instance: false,
+        attrs: attrs_flat[0..0],
+    ); 16]
     for bi in 0..vbc {
-        vls[bi] = vk.VertexLayoutDesc(stride: vl_strides[bi], step_instance: vl_inst[bi], attrs: attrs_flat[vl_starts[bi]..vl_ends[bi]])
+        vls[bi] = vk.VertexLayoutDesc(
+            stride: vl_strides[bi],
+            step_instance: vl_inst[bi],
+            attrs: attrs_flat[vl_starts[bi]..vl_ends[bi]],
+        )
     }
-    var tgts: [8]vk.ColorTargetDesc = [vk.ColorTargetDesc(vk_format: 0, format_idx: 0, blend_enable: false, src_color: 1, dst_color: 0, op_color: 0, src_alpha: 1, dst_alpha: 0, op_alpha: 0, write_mask: 0xF); 8]
+    var tgts: [8]vk.ColorTargetDesc = [vk.ColorTargetDesc(
+        src_color: 1,
+        src_alpha: 1,
+        write_mask: 0xF,
+        ..zero
+    ); 8]
     tcnt := if d.targets.Len() > 8 { 8 } else { d.targets.Len() }
     for ti in 0..tcnt {
         ct := &d.targets[ti]
@@ -555,16 +588,34 @@ Device.VkCreateRenderPipeline(
         alpha_to_coverage: d.alpha_to_coverage,
     )
     match mut self.state.Mut().native {
-        .Vk(v) { return v.CreateRenderPipeline(io, vk_d, vs_entry, fs_entry, d.label) else e { fail self.RecordNativeVkError(e) } }
+        .Vk(v) { return v.CreateRenderPipeline(
+            io,
+            vk_d,
+            vs_entry,
+            fs_entry,
+            d.label,
+        ) else e fail self.RecordNativeVkError(e) }
         _ { fail Unsupported }
     }
 }
 
-Device.VkCreateComputePipeline(mut self, io: Io, layout_slot: u32, cs_slot: u32, label: str): Error!u64 {
+Device.VkCreateComputePipeline(
+    mut self,
+    io: Io,
+    layout_slot: u32,
+    cs_slot: u32,
+    label: str,
+): Error!u64 {
     var hs := ResolveComputePipeHandles(self.state.Ref(), layout_slot, cs_slot)
     cs_entry := rt.StrFrom(hs.cs_ebuf[0..hs.cs_elen]) else { "main" }
     match mut self.state.Mut().native {
-        .Vk(v) { return v.CreateComputePipeline(io, hs.pl_nh, hs.cs_nh, cs_entry, label) else e { fail self.RecordNativeVkError(e) } }
+        .Vk(v) { return v.CreateComputePipeline(
+            io,
+            hs.pl_nh,
+            hs.cs_nh,
+            cs_entry,
+            label,
+        ) else e fail self.RecordNativeVkError(e) }
         _ { fail Unsupported }
     }
 }

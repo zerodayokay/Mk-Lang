@@ -180,9 +180,21 @@ export const Inet6: u16 = 6
 /// fields its kind reads.
 /// O(1); allocates nothing.
 export NewOp(kind: u32, h: uint): Op {
-    return Op(kind: kind, h: h, buf: raw.Null[u8](), len: 0, pos: -1,
-        addr: SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0), res: Ok(0), waiter: raw.Null[u8](),
-        state: raw.Atomic[u32].New(0), cancel: raw.Atomic[u32].New(0), path: "", path2: "", os: [0; 160])
+    return Op(
+        kind,
+        h,
+        pos: -1,
+        addr: SockAddr(
+            family: 0,
+            port: 0,
+            addr: [0; 16],
+            scope_id: 0,
+        ),
+        res: Ok(0),
+        path: "",
+        path2: "",
+        ..zero
+    )
 }
 
 /// PageSize is the OS page size in bytes, 4,096 on every target.
@@ -246,7 +258,11 @@ export CpuCount(): int {
         // (both masks 0), is every active processor of every group.
         var pm: uint = 0
         var sm: uint = 0
-        if GetProcessAffinityMask(GetCurrentProcess(), raw.OfMut(mut pm), raw.OfMut(mut sm)) != 0 && pm != 0 && pm != sm {
+        if GetProcessAffinityMask(
+            GetCurrentProcess(),
+            raw.OfMut(mut pm),
+            raw.OfMut(mut sm),
+        ) != 0 && pm != 0 && pm != sm {
             return raw.Popcount64(u64(pm))
         }
         n := int(GetActiveProcessorCount(0xFFFF))

@@ -65,7 +65,11 @@ TxToyEncode(c: u32, s: u8, out: mut []u8): (n: int, state: u8) {
     return (n: -1, state: s)
 }
 
-const TxToy: Encoding = Encoding.Of(Codec(name: TxToyName, decode: TxToyDecode, encode: TxToyEncode))
+const TxToy: Encoding = Encoding.Of(Codec(
+    name: TxToyName,
+    decode: TxToyDecode,
+    encode: TxToyEncode,
+))
 
 // TxToyBad is the offset of the BadInput DecodeStrict of b fails with, -1
 // when it succeeds.

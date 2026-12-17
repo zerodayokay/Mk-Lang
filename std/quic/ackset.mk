@@ -54,16 +54,7 @@ struct SpaceAck {
 
 // Initializes an empty SpaceAck.
 SpaceAck.New(): SpaceAck {
-    return SpaceAck(
-        ranges: [AckRange(lo: 0, hi: 0); 64],
-        count: 0,
-        floor: 0,
-        largest: -1,
-        largest_ns: 0,
-        ack_eliciting_since_ack: 0,
-        has_pending_ack: false,
-        ack_due_ns: none,
-    )
+    return SpaceAck(largest: -1, ..zero)
 }
 
 // Inserts pn into s.ranges, enforcing the 64-range cap and duplicate floor

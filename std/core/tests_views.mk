@@ -30,8 +30,7 @@ test "Swap exchanges two plain places and two linear ones" (sys: &System) {
     y := TvClose(t)
     Assert(x == 4 && y == 3)
     var xs := [10, 20, 30]
-    if p := xs.GetPair(0, 2) {
-        (a: pa, b: pb) := p
+    if (a: pa, b: pb) := xs.GetPair(0, 2) {
         Swap(pa, pb)
     }
     Assert(xs[0] == 30 && xs[2] == 10)
@@ -74,16 +73,12 @@ test "SplitAt halves are written independently" (sys: &System) {
 
 test "SplitAt past the end panics [exit 101: Slice.SplitAt: index out of range]" (sys: &System) {
     var xs := [1, 2]
-    (left, right) := xs.SplitAt(3)
-    _ = left
-    _ = right
+    _ = xs.SplitAt(3)
 }
 
 test "SplitAt below 0 panics [exit 101: Slice.SplitAt: index out of range]" (sys: &System) {
     var xs := [1, 2]
-    (left, right) := xs.SplitAt(-1)
-    _ = left
-    _ = right
+    _ = xs.SplitAt(-1)
 }
 
 test "GetPair is none on equal and out-of-range indices, never a panic" (sys: &System) {
@@ -323,9 +318,37 @@ test "ChunksMut of -1 panics [exit 101: Slice.ChunksMut: the piece length must b
 // smallest and largest subnormals, the smallest normal, one, the largest
 // finite, infinities, a quiet NaN, a signalling NaN with payload 1, a
 // negative NaN with a full payload.
-const TvF64: [14]u64 = [0x0, 0x8000000000000000, 0x1, 0x000FFFFFFFFFFFFF, 0x0010000000000000, 0x3FF0000000000000, 0x7FEFFFFFFFFFFFFF, 0x7FF0000000000000, 0xFFF0000000000000, 0x7FF8000000000000, 0x7FF0000000000001, 0xFFFFFFFFFFFFFFFF, 0x7FF4000000000000, 0xBFF0000000000001]
+const TvF64: [14]u64 = [
+    0x0,
+    0x8000000000000000,
+    0x1,
+    0x000FFFFFFFFFFFFF,
+    0x0010000000000000,
+    0x3FF0000000000000,
+    0x7FEFFFFFFFFFFFFF,
+    0x7FF0000000000000,
+    0xFFF0000000000000,
+    0x7FF8000000000000,
+    0x7FF0000000000001,
+    0xFFFFFFFFFFFFFFFF,
+    0x7FF4000000000000,
+    0xBFF0000000000001,
+]
 
-const TvF32: [12]u32 = [0x0, 0x80000000, 0x1, 0x007FFFFF, 0x00800000, 0x3F800000, 0x7F7FFFFF, 0x7F800000, 0xFF800000, 0x7FC00000, 0x7F800001, 0xFFFFFFFF]
+const TvF32: [12]u32 = [
+    0x0,
+    0x80000000,
+    0x1,
+    0x007FFFFF,
+    0x00800000,
+    0x3F800000,
+    0x7F7FFFFF,
+    0x7F800000,
+    0xFF800000,
+    0x7FC00000,
+    0x7F800001,
+    0xFFFFFFFF,
+]
 
 // TvRoundTrips counts the encodings that come back unchanged; a const, so
 // the evaluator computes it.

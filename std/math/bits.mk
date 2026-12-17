@@ -248,7 +248,7 @@ export CheckedPowU64(x: u64, n: u32): ?u64 {
 export CheckedPow(x: i64, n: u32): ?i64 {
     // |x| as u64; -(x + 1) + 1 cannot overflow at the least i64.
     mag := if x < 0 { Cast[u64](-(x + 1)) + 1 } else { Cast[u64](x) }
-    m := CheckedPowU64(mag, n) else { return none }
+    m := CheckedPowU64(mag, n) else return none
     if x < 0 && n & 1 == 1 {
         if m > 0x8000000000000000 {
             return none

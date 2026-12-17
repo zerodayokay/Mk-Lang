@@ -34,7 +34,10 @@ AttachSocket(s: uint): bool {
         }
         var one: u32 = 1
         var got: u32 = 0
-        f := raw.Read(raw.PtrCast[u64, fn(uint, u32, *u8, u32, *u8, u32, *u32, *u8, *u8): i32](WsFn(WsIoctl)))
+        f := raw.Read(raw.PtrCast[
+            u64,
+            fn(uint, u32, *u8, u32, *u8, u32, *u32, *u8, *u8): i32,
+        ](WsFn(WsIoctl)))
         if f(s, FionBio, raw.PtrCast[u32, u8](raw.OfMut(mut one)), 4, raw.Null[u8](), 0,
             raw.OfMut(mut got), raw.Null[u8](), raw.Null[u8]()) != 0 {
             return false
@@ -63,7 +66,13 @@ export SocketOpen(family: u16, async: bool): OsResult {
     if family == Inet6 {
         var zero: u32 = 0
         unsafe "zero is a DWORD option value" {
-            if SetSockOpt(s, IpProtoIpv6, Ipv6V6Only, raw.PtrCast[u32, u8](raw.OfMut(mut zero)), 4) != 0 {
+            if SetSockOpt(
+                s,
+                IpProtoIpv6,
+                Ipv6V6Only,
+                raw.PtrCast[u32, u8](raw.OfMut(mut zero)),
+                4,
+            ) != 0 {
                 r := WsaFail()
                 _ = CloseSocketRaw(s)
                 return r
@@ -100,13 +109,22 @@ export SocketOpenUdp(family: u16): OsResult {
     var got: u32 = 0
     unsafe "zero is a DWORD option value; WSAIoctl with no overlapped is synchronous" {
         if family == Inet6 {
-            if SetSockOpt(s, IpProtoIpv6, Ipv6V6Only, raw.PtrCast[u32, u8](raw.OfMut(mut zero)), 4) != 0 {
+            if SetSockOpt(
+                s,
+                IpProtoIpv6,
+                Ipv6V6Only,
+                raw.PtrCast[u32, u8](raw.OfMut(mut zero)),
+                4,
+            ) != 0 {
                 r := WsaFail()
                 _ = CloseSocketRaw(s)
                 return r
             }
         }
-        f := raw.Read(raw.PtrCast[u64, fn(uint, u32, *u8, u32, *u8, u32, *u32, *u8, *u8): i32](WsFn(WsIoctl)))
+        f := raw.Read(raw.PtrCast[
+            u64,
+            fn(uint, u32, *u8, u32, *u8, u32, *u32, *u8, *u8): i32,
+        ](WsFn(WsIoctl)))
         if f(s, SioUdpConnReset, raw.PtrCast[u32, u8](raw.OfMut(mut zero)), 4, raw.Null[u8](), 0,
             raw.OfMut(mut got), raw.Null[u8](), raw.Null[u8]()) != 0 {
             r := WsaFail()
@@ -156,7 +174,15 @@ export SocketRecvNow(h: uint, buf: *u8, len: int): OsResult {
         var wb: [2]u64 = [Trunc[u64](n), u64(raw.Addr(buf))]
         bufs := raw.PtrCast[u64, u8](raw.Data(&wb))
         f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, u32, *u32, *u32, *u8, *u8): i32](WsFn(WsRecv)))
-        r := f(h, bufs, 1, raw.OfMut(mut count), raw.OfMut(mut flags), raw.Null[u8](), raw.Null[u8]())
+        r := f(
+            h,
+            bufs,
+            1,
+            raw.OfMut(mut count),
+            raw.OfMut(mut flags),
+            raw.Null[u8](),
+            raw.Null[u8](),
+        )
         if r == 0 {
             return Ok(i64(count))
         }
@@ -274,13 +300,16 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
     unsafe "buf holds n bytes; sa holds 32 bytes; non-overlapped WSARecvFrom on FIONBIO socket" {
         var wb: [2]u64 = [Trunc[u64](n), u64(raw.Addr(buf))]
         bufs := raw.PtrCast[u64, u8](raw.Data(&wb))
-        f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, u32, *u32, *u32, *u8, *i32, *u8, *u8): i32](WsFn(WsRecvFrom)))
+        f := raw.Read(raw.PtrCast[
+            u64,
+            fn(uint, *u8, u32, *u32, *u32, *u8, *i32, *u8, *u8): i32,
+        ](WsFn(WsRecvFrom)))
         r := f(h, bufs, 1, raw.OfMut(mut count), raw.OfMut(mut flags),
             raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.OfMut(mut sa_len),
             raw.Null[u8](), raw.Null[u8]())
         if r == 0 {
             if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), from) {
-                *from = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+                *from = Zero[SockAddr]()
             }
             return Ok(i64(count))
         }
@@ -290,7 +319,7 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
         }
         if e == WsaeMsgSizeNow {
             if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), from) {
-                *from = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+                *from = Zero[SockAddr]()
             }
             return OsResult(value: i64(count), err: core.SysErr.None, os: 1)
         }
@@ -340,7 +369,13 @@ export SocketListenWith(h: uint, a: &SockAddr, backlog: int, reuse: bool): OsRes
 /// SocketListenEx is SocketListenWith with reuse_port. Windows has no
 /// SO_REUSEPORT, so reuse_port is a documented no-op here and binds as
 /// SocketListenWith does. O(1) system calls; allocates nothing.
-export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_port: bool): OsResult {
+export SocketListenEx(
+    h: uint,
+    a: &SockAddr,
+    backlog: int,
+    reuse: bool,
+    reuse_port: bool,
+): OsResult {
     _ = reuse_port
     if !WinsockReady() {
         return FailWith(core.SysErr.Other)
@@ -357,7 +392,13 @@ export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_po
     if !reuse {
         var one: [1]u32 = [1]
         unsafe "Winsock; one holds 4 bytes" {
-            if SetSockOpt(h, SolSocket, SoExclusiveAddrUse, raw.PtrCast[u32, u8](raw.DataMut(mut one)), 4) != 0 {
+            if SetSockOpt(
+                h,
+                SolSocket,
+                SoExclusiveAddrUse,
+                raw.PtrCast[u32, u8](raw.DataMut(mut one)),
+                4,
+            ) != 0 {
                 return WsaFail()
             }
         }

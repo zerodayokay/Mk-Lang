@@ -101,24 +101,26 @@ test "Conc-Select in a cancelled scope is Canceled even when ready" (sys: &Syste
 }
 
 SelTry(c: &Chan[int], io: Io): int {
-    i := Select(io, (only: c)) else {
-        return -1
-    }
+    i := Select(io, (only: c)) else return -1
     return i
 }
 
 SelProducer(c: &Chan[int], io: Io, base: int, n: int) {
     for i in 0..n {
-        c.Send(io, base + i) else {
-            return
-        }
+        c.Send(io, base + i) else return
     }
 }
 
 // Each consumer selects over both channels, then receives from the one it
 // chose; Recv may then wait (another consumer took the value), which is
 // allowed. Every value arrives exactly once.
-SelConsumer(c1: &Chan[int], c2: &Chan[int], io: Io, sum: &atomic.AtomicInt, got: &atomic.AtomicInt) {
+SelConsumer(
+    c1: &Chan[int],
+    c2: &Chan[int],
+    io: Io,
+    sum: &atomic.AtomicInt,
+    got: &atomic.AtomicInt,
+) {
     var closed1 := false
     var closed2 := false
     for !(closed1 && closed2) {
@@ -126,9 +128,7 @@ SelConsumer(c1: &Chan[int], c2: &Chan[int], io: Io, sum: &atomic.AtomicInt, got:
         if closed1 {
             i = 1
         } else if !closed2 {
-            i = Select(io, (a: c1, b: c2)) else {
-                return
-            }
+            i = Select(io, (a: c1, b: c2)) else return
         }
         if i == 0 {
             v := c1.Recv(io) else {
@@ -374,9 +374,7 @@ test "Conc-Select two channels served in either order, under Sim schedules, seed
 }
 
 SelIdle(c1: &Chan[int], c2: &Chan[int], io: Io, got: &atomic.AtomicInt) {
-    i := Select(io, (x: c1, y: c2)) else {
-        return
-    }
+    i := Select(io, (x: c1, y: c2)) else return
     if i == 0 {
         _ = got.Add(1)
     }
@@ -384,9 +382,7 @@ SelIdle(c1: &Chan[int], c2: &Chan[int], io: Io, got: &atomic.AtomicInt) {
 
 SelStream(c: &Chan[int], io: Io, n: int, sum: &atomic.AtomicInt) {
     for _ in 0..n {
-        v := c.Recv(io) else {
-            return
-        }
+        v := c.Recv(io) else return
         _ = sum.Add(i64(v))
     }
 }
@@ -420,9 +416,76 @@ test "Conc-Select 1,000 parked Selects, a stream beside them, one Close wakes al
 }
 
 SelMany(c: &Chan[int], io: Io): int {
-    i := Select(io, (f00: c, f01: c, f02: c, f03: c, f04: c, f05: c, f06: c, f07: c, f08: c, f09: c, f10: c, f11: c, f12: c, f13: c, f14: c, f15: c, f16: c, f17: c, f18: c, f19: c, f20: c, f21: c, f22: c, f23: c, f24: c, f25: c, f26: c, f27: c, f28: c, f29: c, f30: c, f31: c, f32: c, f33: c, f34: c, f35: c, f36: c, f37: c, f38: c, f39: c, f40: c, f41: c, f42: c, f43: c, f44: c, f45: c, f46: c, f47: c, f48: c, f49: c, f50: c, f51: c, f52: c, f53: c, f54: c, f55: c, f56: c, f57: c, f58: c, f59: c, f60: c, f61: c, f62: c, f63: c, f64: c)) else {
-        return -1
-    }
+    i := Select(
+        io,
+        (
+            f00: c,
+            f01: c,
+            f02: c,
+            f03: c,
+            f04: c,
+            f05: c,
+            f06: c,
+            f07: c,
+            f08: c,
+            f09: c,
+            f10: c,
+            f11: c,
+            f12: c,
+            f13: c,
+            f14: c,
+            f15: c,
+            f16: c,
+            f17: c,
+            f18: c,
+            f19: c,
+            f20: c,
+            f21: c,
+            f22: c,
+            f23: c,
+            f24: c,
+            f25: c,
+            f26: c,
+            f27: c,
+            f28: c,
+            f29: c,
+            f30: c,
+            f31: c,
+            f32: c,
+            f33: c,
+            f34: c,
+            f35: c,
+            f36: c,
+            f37: c,
+            f38: c,
+            f39: c,
+            f40: c,
+            f41: c,
+            f42: c,
+            f43: c,
+            f44: c,
+            f45: c,
+            f46: c,
+            f47: c,
+            f48: c,
+            f49: c,
+            f50: c,
+            f51: c,
+            f52: c,
+            f53: c,
+            f54: c,
+            f55: c,
+            f56: c,
+            f57: c,
+            f58: c,
+            f59: c,
+            f60: c,
+            f61: c,
+            f62: c,
+            f63: c,
+            f64: c,
+        ),
+    ) else return -1
     return i
 }
 
@@ -615,17 +678,19 @@ test "Select-PassOn a Select fired by one channel that returns another passes th
     }
 }
 
-SelWorker(jobs: &Chan[int], quit: &Chan[int], io: Io, sum: &atomic.AtomicInt, got: &atomic.AtomicInt) {
+SelWorker(
+    jobs: &Chan[int],
+    quit: &Chan[int],
+    io: Io,
+    sum: &atomic.AtomicInt,
+    got: &atomic.AtomicInt,
+) {
     for {
-        i := Select(io, (jobs: jobs, quit: quit)) else {
-            return
-        }
+        i := Select(io, (jobs, quit)) else return
         if i != 0 {
             return
         }
-        x := jobs.Recv(io) else {
-            return
-        }
+        x := jobs.Recv(io) else return
         _ = sum.Add(i64(x))
         _ = got.Add(1)
     }

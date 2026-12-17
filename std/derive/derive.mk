@@ -193,7 +193,7 @@ EqEnum(g: mut Gen, t: Type) {
                 continue
             }
             cmp.Add(quote {
-                if !$(Bound(&*g, f, 1)).Eq($(Bound(&*g, f, 2))) {
+                if !$(Bound(&g, f, 1)).Eq($(Bound(&g, f, 2))) {
                     return false
                 }
             })
@@ -259,7 +259,7 @@ HashEnum(g: mut Gen, t: Type) {
                 continue
             }
             body.Add(quote {
-                $(Bound(&*g, f, 1)).Hash(h)
+                $(Bound(&g, f, 1)).Hash(h)
             })
         }
         arms.Add(quote {
@@ -323,7 +323,7 @@ FormatEnum(g: mut Gen, t: Type) {
                 body.Add(quote {
                     try w.Str($(g.Str(f.Name())))
                     try w.Str(": ")
-                    try $(Bound(&*g, f, 1)).Format(w)
+                    try $(Bound(&g, f, 1)).Format(w)
                 })
             }
             body.Add(quote {
@@ -363,7 +363,7 @@ Pattern(g: mut Gen, v: Variant, side: int): Code {
         if DeriveSkip(g, f).skip {
             binds = binds.Then(quote { $(f.Name()): _ })
         } else {
-            binds = binds.Then(quote { $(f.Name()): $(Bound(&*g, f, side)) })
+            binds = binds.Then(quote { $(f.Name()): $(Bound(&g, f, side)) })
         }
     }
     return quote { .$(v.Name())($binds) }
@@ -391,5 +391,5 @@ DeriveSkip(g: mut Gen, f: Field): (skip: bool, ok: bool) {
 Bound(g: &Gen, f: Field, side: int): str {
     a := g.Arena()
     // TestDeriveEnumFormsDeclared pins the statement form below.
-    return a.Fmt("{name}{side}", (name: f.Name(), side: side)).Must()
+    return a.Fmt("{name}{side}", (name: f.Name(), side)).Must()
 }

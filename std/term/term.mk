@@ -116,10 +116,7 @@ const InBytes: int = 4096
 export Open(io: Io): Error!Term {
     var t: [2]uint = [0; 2]
     _ = try OpenCheck(rt.TermOpen(io, mut t))
-    var term := Term(input: t[0], out: t[1], is_raw: false, saved_len: 0, saved: [0; 64], alt: false, alt_at: 0,
-        in_buf: [0; 4096], head: 0, tail: 0, holding: false, held_at: 0, pasting: false, high: 0, resized: false, empties: 0, cols: 0, rows: 0,
-        reg: -1, mouse: false, mouse_at: 0, skip: 0, scan: 0, secret: [0; 1024], secret_len: 0,
-        secret_raw: false, kitty: KittyZero())
+    var term := Term(input: t[0], out: t[1], reg: -1, kitty: KittyZero(), ..zero)
     // The size at the start, which a Linux or macOS read compares with (a resize
     // between two reads); unknown (0) when no stream gives it.
     (cols, rows) := term.Size(io) else {
@@ -225,7 +222,14 @@ Term.SetMode(mut self, io: Io, mode: i64): Error!void {
         // registration and the set, restored the mode in force and is
         // ending the process. Put that mode back here too, after the set.
         var back: [64]u8 = [0; 64]
-        _ = rt.TermMode(io, self.input, self.out, core.IoTermSaved, self.saved[0..self.saved_len], mut back)
+        _ = rt.TermMode(
+            io,
+            self.input,
+            self.out,
+            core.IoTermSaved,
+            self.saved[0..self.saved_len],
+            mut back,
+        )
     }
     if n <= 0 || n > 64 {
         fail Device(code: 0)
@@ -338,7 +342,14 @@ Term.RestoreMode(mut self, io: Io): Error!void {
     if self.reg >= 0 {
         _ = rt.TermSetRaw(self.reg, false)
     }
-    r := rt.TermMode(io, self.input, self.out, core.IoTermSaved, self.saved[0..self.saved_len], mut old)
+    r := rt.TermMode(
+        io,
+        self.input,
+        self.out,
+        core.IoTermSaved,
+        self.saved[0..self.saved_len],
+        mut old,
+    )
     if self.is_raw && self.reg >= 0 && r.err != core.SysErr.None {
         // Refused: raw mode stays in force, and stays the continue's.
         _ = rt.TermSetRaw(self.reg, true)
@@ -357,7 +368,7 @@ Term.RestoreMode(mut self, io: Io): Error!void {
 /// O(1); allocates nothing.
 export Term.Size(&self, io: Io): Error!(cols: int, rows: int) {
     // Asked of the handles Open made, whatever the standard streams are.
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     r := rt.TermSizeOf(io, self.input, self.out, mut w)
     if r.err == core.SysErr.None && w.a > 0 && w.b > 0 {
         return (cols: Cast[int](w.a), rows: Cast[int](w.b))
@@ -453,7 +464,11 @@ Term.WatchCut(mut self, b: []u8, n: int) {
     (alt, at) := AltScan(self.alt, self.alt_at, b[0..k])
     rest := b[k..]
     kitty := KittyScan(head, alt, at, rest, false)
-    self.Note(alt || DecSets(AltEnter.AsBytes(), at, rest), at, mouse || DecSets(MouseWatch.AsBytes(), mouse_at, rest),
+    self.Note(alt || DecSets(AltEnter.AsBytes(), at, rest), at, mouse || DecSets(
+        MouseWatch.AsBytes(),
+        mouse_at,
+        rest,
+    ),
         mouse_at, kitty)
 }
 
@@ -580,9 +595,7 @@ export Term.Close(self, io: Io) {
             _ = core.IoClose(quiet, t.out)
         }
     }
-    Term(input: _, out: _, is_raw: _, saved_len: _, saved: _, alt: _, alt_at: _, in_buf: _, head: _, tail: _, holding: _, held_at: _, pasting: _,
-        high: _, resized: _, empties: _, cols: _, rows: _, reg: _, mouse: _, mouse_at: _, skip: _, scan: _, secret: _, secret_len: _,
-        secret_raw: _, kitty: _) := t
+    Term(..) := t
 }
 
 // Leave is Close's first half: the off sequence of mouse capture; on the

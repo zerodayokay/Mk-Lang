@@ -12,9 +12,7 @@
 export FmtArena(a: &Arena, pieces: []FmtPiece, args: []FmtArg): OutOfMemory!str from a {
     var t := Text.New(a)
     var w := t.Writer()
-    FmtRun(mut w, pieces, args) else {
-        fail OutOfMemory
-    }
+    FmtRun(mut w, pieces, args) else fail OutOfMemory
     return TextInto(t) // the arena's bytes, from a; t.Str() would borrow t (E0603)
 }
 
@@ -23,8 +21,6 @@ export FmtArena(a: &Arena, pieces: []FmtPiece, args: []FmtArg): OutOfMemory!str 
 export FmtArenaPad(a: &Arena, pieces: []FmtPiece, args: []FmtArg): OutOfMemory!str from a {
     var t := Text.New(a)
     var w := t.Writer()
-    FmtPadRun(mut w, pieces, args) else {
-        fail OutOfMemory
-    }
+    FmtPadRun(mut w, pieces, args) else fail OutOfMemory
     return TextInto(t)
 }

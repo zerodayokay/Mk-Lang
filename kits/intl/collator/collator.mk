@@ -48,12 +48,9 @@ export plain view struct CollatorOptions {
 /// Returns default ECMA-402 `CollatorOptions` (`Sort`, `Variant`, `caseFirst: False`).
 export CollatorOptions.Default(): CollatorOptions {
     return CollatorOptions(
-        usage: Usage.Sort,
         sensitivity: Sensitivity.Variant,
-        ignore_punctuation: false,
-        numeric: false,
-        case_first: CaseFirst.False,
         collation: "",
+        ..zero
     )
 }
 
@@ -101,7 +98,12 @@ FindTailoring(p: &blob.Provider, key: []u8): ?(flags: u8, rule_off: int, rule_cn
 }
 
 /// Constructs a `Collator` for resolved locale `res` and `opts`.
-export Collator.New(a: &Arena, p: &blob.Provider, res: &locale.ResolvedLocale, opts_in: CollatorOptions): OutOfMemory!Collator from p {
+export Collator.New(
+    a: &Arena,
+    p: &blob.Provider,
+    res: &locale.ResolvedLocale,
+    opts_in: CollatorOptions,
+): OutOfMemory!Collator from p {
     var opts := opts_in
     // Merge -u- extension defaults when not overridden.
     var co := opts.collation
@@ -262,7 +264,12 @@ LookupTailorRule(p: &blob.Provider, rule_off: int, rule_cnt: int, cp0: u32, cp1:
 }
 
 // Binary-searches DUCET contractions for `(cp0, cp1, cp2)`.
-LookupContract(p: &blob.Provider, cp0: u32, cp1: u32, cp2: u32): ?(ce_off: int, ce_cnt: int, flags: u8) {
+LookupContract(
+    p: &blob.Provider,
+    cp0: u32,
+    cp1: u32,
+    cp2: u32,
+): ?(ce_off: int, ce_cnt: int, flags: u8) {
     if p.uca.Len() < 20 {
         return none
     }
@@ -375,7 +382,11 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
                 lcode := if sig_len > 250 { u16(250) } else { Trunc[u16](sig_len) }
                 try out.Push(ColElem(p: 0x2200 + lcode, s: 0x0020, t: 0x0002))
                 for k in nz..i {
-                    try out.Push(ColElem(p: 0x2201 + Trunc[u16](cps[k] - 0x30), s: 0x0020, t: 0x0002))
+                    try out.Push(ColElem(
+                        p: 0x2201 + Trunc[u16](cps[k] - 0x30),
+                        s: 0x0020,
+                        t: 0x0002,
+                    ))
                 }
             }
             continue
@@ -384,7 +395,13 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
         // 2. Active CLDR locale tailoring overrides (2-cp then 1-cp).
         if self.tailor_cnt > 0 {
             if i + 1 < n {
-                if ce := LookupTailorRule(self.prov, self.tailor_off, self.tailor_cnt, cp0, cps[i + 1]) {
+                if ce := LookupTailorRule(
+                    self.prov,
+                    self.tailor_off,
+                    self.tailor_cnt,
+                    cp0,
+                    cps[i + 1],
+                ) {
                     try out.Push(ce)
                     i += 2
                     continue

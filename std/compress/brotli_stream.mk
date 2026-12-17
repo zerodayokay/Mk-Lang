@@ -39,7 +39,7 @@ export linear view struct BrotliEncoder {
 /// Fails only with OutOfMemory.
 export BrotliEncoder.New(a: &Arena, level: int): OutOfMemory!BrotliEncoder from a {
     s := try a.Slice[BrEncState](1)
-    s[0] = BrEncState(level: level, hn: 0, done: 0, started: false, failed: false, ds: BrDistInit(), bw: BrBitWNew())
+    s[0] = BrEncState(level, ds: BrDistInit(), ..zero)
     hist := try a.Slice[u8](BrEncHistCap)
     out := try a.Slice[u8](BrEncOutCap)
     head := try a.Slice[u32](if level <= 0 { 1 } else { BrEncHashSize })
@@ -47,7 +47,7 @@ export BrotliEncoder.New(a: &Arena, level: int): OutOfMemory!BrotliEncoder from 
     lit_buf := try a.Slice[u8](if level <= 0 { 1 } else { BrEncBlockMax })
     scratch := try a.Slice[u8](if level <= 0 { 1 } else { BrEncBlockMax + 64 })
     cmds := try a.Slice[BrCmd](if level <= 0 { 1 } else { BrEncMaxCmds })
-    return BrotliEncoder(s: s, hist: hist, out: out, head: head, chain: chain, lit_buf: lit_buf, scratch: scratch, cmds: cmds)
+    return BrotliEncoder(s, hist, out, head, chain, lit_buf, scratch, cmds)
 }
 
 BrEncStart(s: mut BrEncState, out: mut []u8) {
@@ -150,10 +150,10 @@ export BrotliEncoder.Finish(self, w: mut Writer): WriteError!void {
     s.done = s.hn
     BrBitWAlign(mut s.bw, mut self.out[..])
     try BrEncSend(s, self.out[..], w)
-    BrotliEncoder(s: _, hist: _, out: _, head: _, chain: _, lit_buf: _, scratch: _, cmds: _) := self
+    BrotliEncoder(..) := self
 }
 
 /// Ends the BrotliEncoder without finishing the stream and writes nothing.
 export BrotliEncoder.Abandon(self) {
-    BrotliEncoder(s: _, hist: _, out: _, head: _, chain: _, lit_buf: _, scratch: _, cmds: _) := self
+    BrotliEncoder(..) := self
 }

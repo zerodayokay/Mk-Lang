@@ -140,15 +140,9 @@ struct ZPos {
 ZTake(s: mut ZState) {
     s.oom = true
     a := s.a
-    w := a.Slice[u8](s.z.wl + 2 * ZBlockMax) else {
-        return
-    }
-    ib := a.Slice[u8](ZInCap) else {
-        return
-    }
-    lb := a.Slice[u8](ZBlockMax) else {
-        return
-    }
+    w := a.Slice[u8](s.z.wl + 2 * ZBlockMax) else return
+    ib := a.Slice[u8](ZInCap) else return
+    lb := a.Slice[u8](ZBlockMax) else return
     s.oom = false
     s.win = some(w)
     s.inb = some(ib)
@@ -160,12 +154,8 @@ ZTake(s: mut ZState) {
 ZTakeBufs(s: mut ZState) {
     s.oom = true
     a := s.a
-    ib := a.Slice[u8](ZInCap) else {
-        return
-    }
-    lb := a.Slice[u8](ZBlockMax) else {
-        return
-    }
+    ib := a.Slice[u8](ZInCap) else return
+    lb := a.Slice[u8](ZBlockMax) else return
     s.oom = false
     s.inb = some(ib)
     s.lit = some(lb)
@@ -268,9 +258,8 @@ ZNewState(a: &Arena, window_limit: int, lazy: bool): ZState from a {
     } else if wl > ZWinMax {
         wl = ZWinMax
     }
-    fr := ZFrame(wsize: 0, bmax: 0, fcs: 0, hasfcs: false, csum: false, produced: 0, btype: 0, bsize: 0, blast: false, boff: 0, skip: 0)
-    z := ZPos(wl: wl, fr: fr, p: ZIn(ilen: 0, ip: 0, base: 0), ph: ZPMagic, op: 0, rpos: 0, old: 0, frames: 0, bad: 0, eoff: 0)
-    return ZState(a: a, win: none, inb: none, lit: none, t: ZNewTabs(), x: ZxNew(), z: z, oom: false, ended: false, lazy: lazy)
+    z := ZPos(wl, ph: ZPMagic, ..zero)
+    return ZState(a, t: ZNewTabs(), x: ZxNew(), z, lazy, ..zero)
 }
 
 /// Decodes the next bytes into buf and returns their count: at least 1,
@@ -472,7 +461,16 @@ ZStep(s: mut ZState, r: mut Reader, buf: mut []u8): Error|ReadError!int {
     if ib := mut s.inb {
         if lb := mut s.lit {
             if w := mut s.win {
-                return try ZPump(mut s.z, mut s.t, mut s.x, mut w[..], mut ib[..], mut lb[..], r, buf)
+                return try ZPump(
+                    mut s.z,
+                    mut s.t,
+                    mut s.x,
+                    mut w[..],
+                    mut ib[..],
+                    mut lb[..],
+                    r,
+                    buf,
+                )
             }
             var no: [0]u8 = []
             return try ZPump(mut s.z, mut s.t, mut s.x, mut no, mut ib[..], mut lb[..], r, buf)
@@ -510,7 +508,16 @@ ZNeed(ib: mut []u8, p: mut ZIn, r: mut Reader, k: int): ReadError!bool {
 // element (a magic number, a skipped run, a frame header, a block header,
 // a block, a frame's end) and loops; -1, with nothing handed out, after a
 // frame header whose window does not fit w (ZStateReadGrow takes it).
-ZPump(z: mut ZPos, t: mut ZTabs, x: mut ZxState, w: mut []u8, ib: mut []u8, lb: mut []u8, r: mut Reader, buf: mut []u8): Error|ReadError!int {
+ZPump(
+    z: mut ZPos,
+    t: mut ZTabs,
+    x: mut ZxState,
+    w: mut []u8,
+    ib: mut []u8,
+    lb: mut []u8,
+    r: mut Reader,
+    buf: mut []u8,
+): Error|ReadError!int {
     for {
         if z.rpos < z.op {
             k := if z.op - z.rpos > buf.Len() { buf.Len() } else { z.op - z.rpos }
@@ -667,7 +674,7 @@ ZPump(z: mut ZPos, t: mut ZTabs, x: mut ZxState, w: mut []u8, ib: mut []u8, lb: 
                 continue
             }
             ip := z.p.ip
-            if Le32(ib[..], ip) != Trunc[u32](ZxDigest(&*x)) {
+            if Le32(ib[..], ip) != Trunc[u32](ZxDigest(&x)) {
                 z.bad = ZBCorrupt
                 z.eoff = z.p.base + ip
                 continue
@@ -685,7 +692,17 @@ ZPump(z: mut ZPos, t: mut ZTabs, x: mut ZxState, w: mut []u8, ib: mut []u8, lb: 
 // 3.1.1.1), and starts the frame; or sets the sticky end: Corrupt at the
 // dictionary ID for one that is not 0, TooLarge for a window over the
 // limit. (ZPump refuses the descriptor's reserved bit before.)
-ZHeader(z: mut ZPos, t: mut ZTabs, x: mut ZxState, ib: []u8, ip: int, ss: bool, wdz: int, didz: int, fcsz: int) {
+ZHeader(
+    z: mut ZPos,
+    t: mut ZTabs,
+    x: mut ZxState,
+    ib: []u8,
+    ip: int,
+    ss: bool,
+    wdz: int,
+    didz: int,
+    fcsz: int,
+) {
     fhd := ib[ip]
     var j := ip + 1
     var wsize: u64 = 0
@@ -723,8 +740,14 @@ ZHeader(z: mut ZPos, t: mut ZTabs, x: mut ZxState, ib: []u8, ip: int, ss: bool, 
         return
     }
     ws := Trunc[int](wsize)
-    z.fr = ZFrame(wsize: ws, bmax: if ws < ZBlockMax { ws } else { ZBlockMax }, fcs: fcs, hasfcs: fcsz > 0,
-        csum: fhd & 4 != 0, produced: 0, btype: 0, bsize: 0, blast: false, boff: 0, skip: 0)
+    z.fr = ZFrame(
+        wsize: ws,
+        bmax: if ws < ZBlockMax { ws } else { ZBlockMax },
+        fcs,
+        hasfcs: fcsz > 0,
+        csum: fhd & 4 != 0,
+        ..zero
+    )
     ZResetTabs(t)
     *x = ZxNew()
     z.op = 0

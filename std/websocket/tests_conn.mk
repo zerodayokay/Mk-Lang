@@ -42,7 +42,7 @@ WsPair(h: &Heap, io: Io, o: &Options): Error!(cl: Conn, sv: Conn) from h, io {
         s.Abandon()
         fail e
     }
-    return (cl: cl, sv: sv)
+    return (cl, sv)
 }
 
 // RawPair is a WebSocket connection, client side or not, and the raw peer
@@ -54,7 +54,7 @@ RawPair(h: &Heap, io: Io, client: bool, o: &Options): Error!(ws: Conn, raw: net.
         s.Abandon()
         fail e
     }
-    return (ws: ws, raw: s)
+    return (ws, raw: s)
 }
 
 // ReadN reads exactly n bytes of c into buf.
@@ -109,18 +109,14 @@ CodeOf(e: Error): int {
 // RecvCode is the code CodeOf gives the error of c's next Recv, -1 when it
 // delivers a message.
 RecvCode(c: &Conn, a: &Arena, io: Io): int {
-    _ = c.Recv(a, io) else e {
-        return CodeOf(e)
-    }
+    _ = c.Recv(a, io) else e return CodeOf(e)
     return -1
 }
 
 // SendTask sends data as kind on c, n times.
 SendTask(c: &Conn, io: Io, kind: Kind, data: []u8, n: int) {
     for _ in 0..n {
-        c.Send(io, kind, data) else {
-            return
-        }
+        c.Send(io, kind, data) else return
     }
 }
 
@@ -170,7 +166,26 @@ test "RFC 6455 5.7's frames from a raw peer: a masked Hello to a server, a fragm
     (ws: cl, raw: p2) := try RawPair(sys.heap, io, true, &o)
     onerr cl.Abandon()
     onerr p2.Abandon()
-    frames: [18]u8 = [0x01, 0x03, 0x48, 0x65, 0x6C, 0x89, 0x05, 0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x80, 0x02, 0x6C, 0x6F, 0, 0]
+    frames: [18]u8 = [
+        0x01,
+        0x03,
+        0x48,
+        0x65,
+        0x6C,
+        0x89,
+        0x05,
+        0x48,
+        0x65,
+        0x6C,
+        0x6C,
+        0x6F,
+        0x80,
+        0x02,
+        0x6C,
+        0x6F,
+        0,
+        0,
+    ]
     try p2.WriteAll(io, frames[0..16])
     m2 := try cl.Recv(sys.arena, io)
     Assert(m2.kind == Kind.Text && SameBytes(m2.data, "Hello".AsBytes()))
@@ -321,16 +336,12 @@ test "A peer's Close is answered with the same status and reported as PeerClosed
 Closer(c: Conn, io: Io, done: &Mutex[int]) {
     c.Close(io, 1000, "bye") else e {
         c.Abandon()
-        var g := done.Lock(io) else {
-            return
-        }
+        var g := done.Lock(io) else return
         defer g.Unlock()
         *g.Mut() = 2 + CodeOf(e)
         return
     }
-    var g := done.Lock(io) else {
-        return
-    }
+    var g := done.Lock(io) else return
     *g.Mut() = 1
     g.Unlock()
 }
@@ -388,9 +399,7 @@ test "a Close the peer never answers fails with time.TimedOut at the close limit
 
 // CancelAt cancels s after nap ns of simulated time.
 CancelAt(s: &Scope, io: Io, nap: i64) {
-    io.Sleep(core.DurationOf(nap)) else {
-        return
-    }
+    io.Sleep(core.DurationOf(nap)) else return
     s.Cancel()
 }
 
@@ -399,13 +408,9 @@ Feed(c: &net.Conn, io: Io, b: []u8, pieces: int, nap: i64) {
     step := (b.Len() + pieces - 1) / pieces
     var at := 0
     for at < b.Len() {
-        io.Sleep(core.DurationOf(nap)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(nap)) else return
         end := if at + step < b.Len() { at + step } else { b.Len() }
-        c.WriteAll(io, b[at..end]) else {
-            return
-        }
+        c.WriteAll(io, b[at..end]) else return
         at = end
     }
 }
@@ -475,7 +480,7 @@ CutRecv(sys: &System, o: &Options, b: []u8, cut: int): Error!(got: int, cuts: in
     }
     sv.Abandon()
     peer.Abandon()
-    return (got: got, cuts: cuts)
+    return (got, cuts)
 }
 
 // OneCut is one Recv of c under a scope a task cancels at nap ns: the
@@ -531,9 +536,7 @@ test "pings beyond pending_pongs while another task holds the write lock fail th
 // Hammer receives n messages on c, each Pattern of its length, and adds
 // to bad each that is not.
 Hammer(c: &Conn, h: &Heap, io: Io, n: int, bad: &Mutex[int]) {
-    var a := Arena.New(h) else {
-        return
-    }
+    var a := Arena.New(h) else return
     for _ in 0..n {
         m := c.Recv(&a, io) else {
             {
@@ -588,9 +591,7 @@ test "eight tasks sending at once never interleave their frames, while one task 
 // with reply (a 101 with the right accept value when reply is empty) and
 // then a text frame "hi".
 RawServer(l: &net.Listener, io: Io, reply: str) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     c := st.Conn()
     var buf: [2048]u8 = [0; 2048]
     var n := 0
@@ -624,7 +625,10 @@ RawServer(l: &net.Listener, io: Io, reply: str) {
     }
     var acc: [28]u8 = [0; 28]
     AcceptOf(&key, mut acc)
-    c.WriteAll(io, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ".AsBytes()) else {}
+    c.WriteAll(
+        io,
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ".AsBytes(),
+    ) else {}
     c.WriteAll(io, &acc) else {}
     frame: [8]u8 = [0x0D, 0x0A, 0x0D, 0x0A, 0x81, 0x02, 0x68, 0x69]
     c.WriteAll(io, &frame) else {}
@@ -666,7 +670,11 @@ test "Dial: the handshake with a raw server, the frame sent right after its 101 
     io := sm.Io()
     o := DefaultOptions
     u := try url.Parse(sys.arena, "ws://127.0.0.1:7600/chat?room=1", none)
-    for reply in ["", "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n", "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\n\r\n"] {
+    for reply in [
+        "",
+        "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n",
+        "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\n\r\n",
+    ] {
         code := try DialOnce(sys, io, &u, &o, reply)
         want := if reply.Len() == 0 { -1 } else if reply.StartsWith("HTTP/1.1 403") { 403 } else { 101 }
         Assert(code == want)
@@ -699,7 +707,7 @@ impl net.Transport for Slow {
     Close(&self, io: Io): net.Error!void {
     }
     Abandon(self) {
-        Slow(tag: _) := self
+        Slow(..) := self
     }
 }
 
@@ -750,15 +758,11 @@ test "a Send interrupted inside its write fails the connection: Canceled, then e
 // SilentServer accepts one connection on l, reads what comes, and never
 // answers.
 SilentServer(l: &net.Listener, io: Io) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     c := st.Conn()
     var buf: [2048]u8 = [0; 2048]
     for {
-        k := c.Read(io, mut buf) else {
-            break
-        }
+        k := c.Read(io, mut buf) else break
         if k == 0 {
             break
         }
@@ -815,7 +819,14 @@ test "Dial and Accept interrupted mid-handshake fail with Canceled and leave not
     u := try url.Parse(sys.arena, "ws://127.0.0.1:7600/chat", none)
     Assert(try DialCut(sys, io, &u, &o) == 3)
     hs := try Upgrade(sys.arena, "13")
-    req := http.Request(method: "GET", path: "/chat", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    req := http.Request(
+        method: "GET",
+        path: "/chat",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
     Assert(try AcceptCut(sys, io, &req) == 3)
 }
 
@@ -824,12 +835,8 @@ test "Dial and Accept interrupted mid-handshake fail with Canceled and leave not
 FeedTo(c: &net.Conn, io: Io, b: []u8, ends: []int, nap: i64) {
     var at := 0
     for end in ends {
-        io.Sleep(core.DurationOf(nap)) else {
-            return
-        }
-        c.WriteAll(io, b[at..end]) else {
-            return
-        }
+        io.Sleep(core.DurationOf(nap)) else return
+        c.WriteAll(io, b[at..end]) else return
         at = end
     }
 }
@@ -867,9 +874,7 @@ SplitRecv(sys: &System, n: int, ends: []int): Error!int {
 // RecvLen is the length of the message c's next Recv delivers, -1 when its
 // bytes are not the pattern, -2 when Recv fails.
 RecvLen(c: &Conn, a: &Arena, io: Io): int {
-    m := c.Recv(a, io) else {
-        return -2
-    }
+    m := c.Recv(a, io) else return -2
     return if IsPattern(m.data) { m.data.Len() } else { -1 }
 }
 

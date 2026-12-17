@@ -95,7 +95,7 @@ export Window.Next(mut self, io: Io): Error!Event from self {
         }
         unsafe "addr points to a live WindowRec pinned by Window's ref" {
             r := raw.FromAddr[WindowRec](addr)
-            (*r).event_waker.Wait(io) else { fail Canceled }
+            (*r).event_waker.Wait(io) else fail Canceled
         }
     }
 }
@@ -115,7 +115,7 @@ export Window.Wait(&self, io: Io): Error!void {
             if (*r).ring.RingLen() > 0 {
                 return
             }
-            (*r).event_waker.Wait(io) else { fail Canceled }
+            (*r).event_waker.Wait(io) else fail Canceled
         }
     }
 }

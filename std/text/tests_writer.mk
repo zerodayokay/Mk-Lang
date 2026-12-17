@@ -16,7 +16,7 @@ struct TwDevice {
 }
 
 TwNew(fail_at: int): TwDevice {
-    return TwDevice(got: [0; 64], n: 0, calls: 0, fail_at: fail_at)
+    return TwDevice(fail_at, ..zero)
 }
 
 TwSend(d: mut TwDevice, b: []u8): WriteError!void {

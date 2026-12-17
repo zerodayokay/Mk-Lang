@@ -44,7 +44,23 @@ test "a value of exactly 2^N - 1 takes a second byte of 0" {
 
 test "prefix integers round-trip at every prefix width" {
     var out: [12]u8 = [0; 12]
-    vals := [0, 1, 6, 7, 126, 127, 128, 254, 255, 256, 16383, 16384, 1 << 31, 1 << 40, 0x7FFF_FFFF_FFFF_FFFF]
+    vals := [
+        0,
+        1,
+        6,
+        7,
+        126,
+        127,
+        128,
+        254,
+        255,
+        256,
+        16383,
+        16384,
+        1 << 31,
+        1 << 40,
+        0x7FFF_FFFF_FFFF_FFFF,
+    ]
     for n in 1..9 {
         for v in vals {
             k := PutInt(mut out, v, n, 0)
@@ -76,9 +92,7 @@ test "an integer cut by the end of the block is Truncated at its start" {
         }
     }
     e: [1]u8 = [0x00]
-    _ = GetInt(e[0..0], 0, 5) else {
-        return
-    }
+    _ = GetInt(e[0..0], 0, 5) else return
     Assert(false)
 }
 
@@ -127,9 +141,7 @@ test "a string whose length passes the block is Truncated" {
     }
     // A length near the int range does not overflow the bound check.
     c: [11]u8 = [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x3F, 0x61]
-    _ = StrHead(&c, 0, 7) else {
-        return
-    }
+    _ = StrHead(&c, 0, 7) else return
     Assert(false)
 }
 

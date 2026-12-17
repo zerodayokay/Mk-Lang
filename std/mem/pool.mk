@@ -166,7 +166,13 @@ PoolGrow[T](p: mut Pool[T]): bool {
     al := p.alloc
     var d := p.slots
     unsafe "the buffer is p's own block of cap slots, all written, or a fresh block of c; the cap slots move bitwise and the old copies are never read again" {
-        if p.cap == 0 || !core.ResizeBytes(al, raw.PtrCast[Slot[T], u8](p.slots), p.cap * size, c * size, align) {
+        if p.cap == 0 || !core.ResizeBytes(
+            al,
+            raw.PtrCast[Slot[T], u8](p.slots),
+            p.cap * size,
+            c * size,
+            align,
+        ) {
             q := core.AllocBytes(al, c * size, align)
             if raw.IsNull(q) {
                 return false
@@ -194,7 +200,12 @@ PoolBase(id: u64): u32 {
 
 /// An empty pool in a. O(1); allocates nothing until the first Add.
 export Pool[T].New(a: &Arena): Pool[T] {
-    return Pool[T](slots: raw.Null[Slot[T]](), n: 0, cap: 0, vacant: List[u32].New(a), live: 0, base: PoolBase(PoolIds.next.Add(1)), alloc: a.Alloc())
+    return Pool[T](
+        vacant: List[u32].New(a),
+        base: PoolBase(PoolIds.next.Add(1)),
+        alloc: a.Alloc(),
+        ..zero
+    )
 }
 
 /// Stores x and returns its handle: in the slot freed last when there is
@@ -350,7 +361,7 @@ export PoolIterMut[T].Next(mut self): ?(handle: Handle[T], value: mut T) from se
             s := mut *raw.Offset(slots, i)
             ver := s.ver
             if v := mut s.val {
-                return some((handle: Handle[T](idx: Trunc[u32](i), ver: ver), value: v))
+                return some((handle: Handle[T](idx: Trunc[u32](i), ver), value: v))
             }
         }
     }
@@ -402,8 +413,16 @@ export Pool[T].GetPair(mut self, h: Handle[T], k: Handle[T]): ?(a: mut T, b: mut
 /// The values of h, k and m, writable in argument order. Returns none if
 /// two handles name the same slot or any names no live value of this pool.
 /// O(1); allocates nothing.
-export Pool[T].GetManyMut3(mut self, h: Handle[T], k: Handle[T], m: Handle[T]): ?(a: mut T, b: mut T, c: mut T) from self {
-    if h.idx == k.idx || h.idx == m.idx || k.idx == m.idx || !PoolMatch(&*self, h) || !PoolMatch(&*self, k) || !PoolMatch(&*self, m) {
+export Pool[T].GetManyMut3(
+    mut self,
+    h: Handle[T],
+    k: Handle[T],
+    m: Handle[T],
+): ?(a: mut T, b: mut T, c: mut T) from self {
+    if h.idx == k.idx || h.idx == m.idx || k.idx == m.idx || !PoolMatch(
+        &*self,
+        h,
+    ) || !PoolMatch(&*self, k) || !PoolMatch(&*self, m) {
         return none
     }
     unsafe "the handles match three distinct initialized slots of self; only present payloads are lent, and their disjoint references carry self's mut loan" {

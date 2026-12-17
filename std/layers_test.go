@@ -60,7 +60,7 @@ func coreLayer(file string) int {
 
 // declLine matches a function declaration line: free (group 2) or a method
 // (group 1 the receiver type, group 2 the name); group 3 is the rest.
-var declLine = regexp.MustCompile(`^(?:export )?(?:([A-Z]\w*)(?:\[[^\]]*\])?\.)?([A-Za-z]\w*)(?:\[[^\]]*\])?\((.*)$`)
+var declLine = regexp.MustCompile(`^(?:export )?(?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects) )*(?:([A-Z]\w*)(?:\[[^\]]*\])?\.)?([A-Za-z]\w*)(?:\[[^\]]*\])?\((.*)$`)
 
 // TestLayerZeroTextScan: a body in a core_* file (layer 0) calls no
 // free function declared only in a layer-1 or layer-2 file and no method

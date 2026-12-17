@@ -38,7 +38,14 @@ import std.net
 /// part of the reply may have been sent: abandon t. O(the request's
 /// fields times protocols); allocates the connection's state (about 33
 /// KiB) and the chosen name on h.
-export Accept(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, const allow: fn(origin: str): bool): Error!Conn from h, t {
+export Accept(
+    h: &Heap,
+    io: Io,
+    req: &http.Request,
+    t: http.Taken,
+    protocols: []str,
+    const allow: fn(origin: str): bool,
+): Error!Conn from h, t {
     return try AcceptWith(h, io, req, t, protocols, DefaultOptions, allow)
 }
 
@@ -48,7 +55,15 @@ export Accept(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []
 /// opts.message_bytes on incoming frame headers before allocating payload
 /// bytes. The Conn keeps h and t's connection, never opts or protocols.
 /// Errors, loans and cost are as for Accept.
-export AcceptWith(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, opts: Options, const allow: fn(origin: str): bool): Error!Conn from h, t {
+export AcceptWith(
+    h: &Heap,
+    io: Io,
+    req: &http.Request,
+    t: http.Taken,
+    protocols: []str,
+    opts: Options,
+    const allow: fn(origin: str): bool,
+): Error!Conn from h, t {
     var status := 0
     key := CheckRequest(req, allow) else e {
         status = match e {
@@ -61,7 +76,7 @@ export AcceptWith(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols
     }
     if status != 0 {
         Refuse(&t.conn, io, status)
-        fail Handshake(status: status)
+        fail Handshake(status)
     }
     deflate_mode := if opts.permessage_deflate { OfferDeflate(req) } else { DeflateMode.Off }
     max_proto := ProtocolMax - DeflateReplyHeader(deflate_mode).Len()
@@ -84,17 +99,15 @@ export AcceptWith(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols
         FreeState(b, h)
         fail e
     }
-    http.Taken(conn, rest: _) := t
-    return Conn(conn: conn, heap: h, box: b)
+    http.Taken(conn, ..) := t
+    return Conn(conn, heap: h, box: b)
 }
 
 // Switch writes st's 101 for key, naming st's subprotocol and negotiated
 // extension when present, in one WriteAll from st's write buffer: no Conn
 // exists yet, so the lock is free and taking it under NoCancel cannot wait.
 Switch(st: &State, conn: &net.Conn, io: Io, key: []u8, deflate_mode: DeflateMode): net.Error!void {
-    var g := st.wr.Lock(io.NoCancel()) else e {
-        fail e
-    }
+    var g := st.wr.Lock(io.NoCancel()) else e fail e
     n := SwitchHeadMode(key, st.protocol.Items(), deflate_mode, mut g.Mut().buf)
     conn.WriteAll(io, g.Mut().buf[0..n]) else e {
         g.Unlock()

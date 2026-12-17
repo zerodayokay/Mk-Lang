@@ -63,7 +63,7 @@ export Heap.Alloc(&self): &Alloc {
 /// Alloc hands out; as for every Alloc, its identity is its address. O(1);
 /// allocates nothing.
 export MakeAlloc(ctx: *u8, table: &AllocTable): Alloc from table {
-    return Alloc(ctx: ctx, table: table)
+    return Alloc(ctx, table)
 }
 
 /// A raw block of n bytes aligned to align (a power of two), or null when

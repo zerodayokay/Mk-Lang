@@ -135,7 +135,7 @@ FromEpochHebrew(epoch_days: i64): CalendarDate {
         month_code: mc,
         is_leap_month: is_leap_m,
         cldr_month_idx: cldr_m,
-        day: day,
+        day,
         day_of_week: WeekdayFromEpochDays(epoch_days),
         day_of_year: Trunc[u16](rd - start + 1),
         days_in_month: dim,
@@ -169,7 +169,10 @@ IsIslamicTabularLeap(y: i32): bool {
 IslamicTabularToRd(epoch_rd: i64, y: i32, m: u8, d: u8): i64 {
     yi := i64(y)
     mi := i64(m)
-    return epoch_rd - 1 + 354 * (yi - 1) + FloorDiv(3 + 11 * yi, 30) + 29 * (mi - 1) + FloorDiv(mi, 2) + i64(d)
+    return epoch_rd - 1 + 354 * (yi - 1) + FloorDiv(
+        3 + 11 * yi,
+        30,
+    ) + 29 * (mi - 1) + FloorDiv(mi, 2) + i64(d)
 }
 
 FromEpochIslamicTabular(cal: CalendarId, epoch_days: i64, epoch_rd: i64): CalendarDate {
@@ -190,7 +193,7 @@ FromEpochIslamicTabular(cal: CalendarId, epoch_days: i64, epoch_rd: i64): Calend
     dim: u8 = if (m & 1) == 1 || (m == 12 && leap) { 30 } else { 29 }
     is_ah := y >= 1
     return CalendarDate(
-        cal: cal,
+        cal,
         year: y,
         era: if is_ah { "ah" } else { "bh" },
         era_year: if is_ah { y } else { 1 - y },
@@ -199,7 +202,7 @@ FromEpochIslamicTabular(cal: CalendarId, epoch_days: i64, epoch_rd: i64): Calend
         month_code: MonthCodeStr(m, false),
         is_leap_month: false,
         cldr_month_idx: m - 1,
-        day: day,
+        day,
         day_of_week: WeekdayFromEpochDays(epoch_days),
         day_of_year: Trunc[u16](prior_days + 1),
         days_in_month: dim,
@@ -279,7 +282,7 @@ FromEpochIslamicUmalqura(cal: CalendarId, epoch_days: i64): CalendarDate {
                 m += 1
             }
             return CalendarDate(
-                cal: cal,
+                cal,
                 year: y,
                 era: "ah",
                 era_year: y,
@@ -523,7 +526,7 @@ FromEpochEastAsian(cal: CalendarId, epoch_days: i64, is_korea: bool): CalendarDa
     diy := Trunc[u16](lay.next_year_day - lay.new_year_day)
     // Both Chinese and Dangi use related ISO/Gregorian year per Temporal / ECMA-402 / ICU4X.
     return CalendarDate(
-        cal: cal,
+        cal,
         year: gy,
         era: "",
         era_year: gy,
@@ -532,7 +535,7 @@ FromEpochEastAsian(cal: CalendarId, epoch_days: i64, is_korea: bool): CalendarDa
         month_code: MonthCodeStr(mnum, mle),
         is_leap_month: mle,
         cldr_month_idx: if mnum >= 1 { mnum - 1 } else { 0 },
-        day: day,
+        day,
         day_of_week: WeekdayFromEpochDays(epoch_days),
         day_of_year: Trunc[u16](epoch_days - lay.new_year_day + 1),
         days_in_month: dim,

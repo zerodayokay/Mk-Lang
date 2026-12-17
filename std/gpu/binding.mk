@@ -60,7 +60,7 @@ struct BindGroupLayoutEntry {
 }
 
 BindGroupLayoutEntry.Free(self, a: &Alloc) {
-    BindGroupLayoutEntry(entries, dynamic_count: _, fingerprint: _, native_handle: _) := self
+    BindGroupLayoutEntry(entries, ..) := self
     entries.Free(a)
 }
 
@@ -112,7 +112,10 @@ ComputeBglFingerprint(entries: []LayoutEntry): u64 {
                 h = HashU64Step(h, 3)
                 sc := SampleTypeCode(sample)
                 dc := ViewDimCode(dimension)
-                h = HashU64Step(h, sc | (dc << 8) | (if multisampled { u64(1) << 16 } else { u64(0) }))
+                h = HashU64Step(
+                    h,
+                    sc | (dc << 8) | (if multisampled { u64(1) << 16 } else { u64(0) }),
+                )
             }
             .Sampler(comparison) {
                 h = HashU64Step(h, 4)
@@ -127,7 +130,11 @@ ComputeBglFingerprint(entries: []LayoutEntry): u64 {
 /// below 16. Errors: Invalid(BadLayout), Invalid(LimitExceeded),
 /// Invalid(StorageWriteInRender). O(entries log entries); allocates the
 /// sorted entries from the device's heap.
-export Device.NewBindGroupLayout(mut self, entries: []LayoutEntry, label: str): Error!BindGroupLayout {
+export Device.NewBindGroupLayout(
+    mut self,
+    entries: []LayoutEntry,
+    label: str,
+): Error!BindGroupLayout {
     try self.CheckAlive()
     lim := self.Limits()
     if entries.Len() > lim.max_bindings_per_group {
@@ -168,12 +175,12 @@ export Device.NewBindGroupLayout(mut self, entries: []LayoutEntry, label: str): 
                     fail Invalid(misuse: Misuse.BadLayout, at: i)
                 }
             }
-            .Texture(sample: _, dimension, multisampled) {
+            .Texture(dimension, multisampled, ..) {
                 if multisampled && dimension != ViewDimension.D2 {
                     fail Invalid(misuse: Misuse.BadLayout, at: i)
                 }
             }
-            .Sampler(comparison: _) {}
+            .Sampler(..) {}
         }
         for j in 0..i {
             if entries[j].binding == e.binding {
@@ -201,9 +208,14 @@ export Device.NewBindGroupLayout(mut self, entries: []LayoutEntry, label: str): 
     }
     fp := ComputeBglFingerprint(sorted.Items())
     nh := try self.NativeCreateBindGroupLayout(sorted.Items(), label)
-    bgl := BindGroupLayoutEntry(entries: sorted, dynamic_count: dyn_count, fingerprint: fp, native_handle: nh)
+    bgl := BindGroupLayoutEntry(
+        entries: sorted,
+        dynamic_count: dyn_count,
+        fingerprint: fp,
+        native_handle: nh,
+    )
     match self.state.Mut().bg_layouts.Alloc(a, bgl) {
-        .Ok(slot, gen_) { return BindGroupLayout(slot: slot, generation: gen_, device: self.serial) }
+        .Ok(slot, gen_) { return BindGroupLayout(slot, generation: gen_, device: self.serial) }
         .Oom(val) {
             val.Free(a)
             self.state.Mut().native.DestroyBindGroupLayout(nh)
@@ -273,26 +285,43 @@ struct StageCounts {
 
 AddStageCounts(c: mut StageCounts, kind: BindingKind, lim: &DeviceLimits): Invalid!void {
     match kind {
-        .Uniform(dynamic: _, min_size: _) {
+        .Uniform(..) {
             c.u += 1
-            if c.u > lim.max_uniforms_per_stage { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+            if c.u > lim.max_uniforms_per_stage { fail Invalid(
+                misuse: Misuse.LimitExceeded,
+                at: -1,
+            ) }
         }
-        .Storage(read_only: _, min_size: _, stride: _) {
+        .Storage(..) {
             c.s += 1
-            if c.s > lim.max_storage_per_stage { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+            if c.s > lim.max_storage_per_stage { fail Invalid(
+                misuse: Misuse.LimitExceeded,
+                at: -1,
+            ) }
         }
-        .Texture(sample: _, dimension: _, multisampled: _) {
+        .Texture(..) {
             c.t += 1
-            if c.t > lim.max_textures_per_stage { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+            if c.t > lim.max_textures_per_stage { fail Invalid(
+                misuse: Misuse.LimitExceeded,
+                at: -1,
+            ) }
         }
-        .Sampler(comparison: _) {
+        .Sampler(..) {
             c.smp += 1
-            if c.smp > lim.max_samplers_per_stage { fail Invalid(misuse: Misuse.LimitExceeded, at: -1) }
+            if c.smp > lim.max_samplers_per_stage { fail Invalid(
+                misuse: Misuse.LimitExceeded,
+                at: -1,
+            ) }
         }
     }
 }
 
-ValidatePipelineLayoutGroups(st: &DeviceState, serial: u32, groups: []&BindGroupLayout, immediates: int): Invalid!PipelineLayoutEntry {
+ValidatePipelineLayoutGroups(
+    st: &DeviceState,
+    serial: u32,
+    groups: []&BindGroupLayout,
+    immediates: int,
+): Invalid!PipelineLayoutEntry {
     lim := st.limits
     if groups.Len() > lim.max_bind_groups {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
@@ -306,9 +335,9 @@ ValidatePipelineLayoutGroups(st: &DeviceState, serial: u32, groups: []&BindGroup
     var gslots: [4]u32 = [0; 4]
     var gfps: [4]u64 = [0; 4]
     var total_dyn := 0
-    var vs_c := StageCounts(u: 0, s: 0, t: 0, smp: 0)
-    var fs_c := StageCounts(u: 0, s: 0, t: 0, smp: 0)
-    var cs_c := StageCounts(u: 0, s: 0, t: 0, smp: 0)
+    var vs_c := Zero[StageCounts]()
+    var fs_c := Zero[StageCounts]()
+    var cs_c := Zero[StageCounts]()
 
     for gi in 0..groups.Len() {
         g := groups[gi]
@@ -333,7 +362,7 @@ ValidatePipelineLayoutGroups(st: &DeviceState, serial: u32, groups: []&BindGroup
         group_slots: gslots,
         group_fps: gfps,
         group_count: groups.Len(),
-        immediates: immediates,
+        immediates,
         native_handle: 0,
     )
 }
@@ -349,7 +378,12 @@ ReadBgLayoutNhs(st: &DeviceState, groups: []&BindGroupLayout): [4]u64 {
 /// Makes a pipeline layout; its group layouts live while it does. Errors:
 /// Invalid(LimitExceeded) (groups, per-stage counts, immediates). O(entries);
 /// one root signature or VkPipelineLayout.
-export Device.NewPipelineLayout(mut self, groups: []&BindGroupLayout, immediates: int, label: str): Error!PipelineLayout {
+export Device.NewPipelineLayout(
+    mut self,
+    groups: []&BindGroupLayout,
+    immediates: int,
+    label: str,
+): Error!PipelineLayout {
     try self.CheckAlive()
     var entry := try ValidatePipelineLayoutGroups(self.state.Ref(), self.serial, groups, immediates)
     nh := try self.NativeCreatePipelineLayout(groups, immediates, label)
@@ -360,9 +394,9 @@ export Device.NewPipelineLayout(mut self, groups: []&BindGroupLayout, immediates
             for gi in 0..groups.Len() {
                 self.state.Mut().bg_layouts.IncRef(groups[gi].slot)
             }
-            return PipelineLayout(slot: slot, generation: gen_, device: self.serial)
+            return PipelineLayout(slot, generation: gen_, device: self.serial)
         }
-        .Oom(val: _) {
+        .Oom(..) {
             self.state.Mut().native.DestroyPipelineLayout(nh)
             fail OutOfMemory
         }
@@ -466,13 +500,18 @@ struct BindGroupEntry {
 }
 
 BindGroupEntry.Free(self, a: &Alloc) {
-    BindGroupEntry(layout_slot: _, layout_fp: _, dynamic_count: _, dyn_buf_slots: _, dyn_offsets: _, dyn_sizes: _, bufs, texs, samplers, native_handle: _) := self
+    BindGroupEntry(bufs, texs, samplers, ..) := self
     bufs.Free(a)
     texs.Free(a)
     samplers.Free(a)
 }
 
-ViewCompatibleSampleType(fmt: TextureFormat, aspect: Aspect, caps: FormatCaps, want: SampleType): bool {
+ViewCompatibleSampleType(
+    fmt: TextureFormat,
+    aspect: Aspect,
+    caps: FormatCaps,
+    want: SampleType,
+): bool {
     row := RowOf(fmt)
     if IsDepthStencilFormat(fmt) {
         match aspect {
@@ -549,7 +588,18 @@ BuildBindGroupEntry(
                         if offset < 0 || offset % lim.uniform_offset_align != 0 || size < min_size || i64(offset) + i64(size) > i64(be_buf.size) {
                             fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
                         }
-                        try bufs.Push(a, BoundBufRec(buf_slot: b.slot, buf_size: be_buf.size, offset: offset, size: size, is_dynamic: dynamic, is_storage: false, read_only: true))
+                        try bufs.Push(
+                            a,
+                            BoundBufRec(
+                                buf_slot: b.slot,
+                                buf_size: be_buf.size,
+                                offset,
+                                size,
+                                is_dynamic: dynamic,
+                                is_storage: false,
+                                read_only: true,
+                            ),
+                        )
                         if dynamic {
                             dyn_slots[dyn_count] = b.slot
                             dyn_offs[dyn_count] = offset
@@ -557,7 +607,10 @@ BuildBindGroupEntry(
                             dyn_count += 1
                         }
                     }
-                    .View(v: _) | .Sampler(s: _) { fail Invalid(misuse: Misuse.BindMismatch, at: found_idx) }
+                    .View(..) | .Sampler(..) { fail Invalid(
+                        misuse: Misuse.BindMismatch,
+                        at: found_idx,
+                    ) }
                 }
             }
             .Storage(read_only, min_size, stride) {
@@ -576,9 +629,23 @@ BuildBindGroupEntry(
                         if stride > 0 && (offset % stride != 0 || size % stride != 0) {
                             fail Invalid(misuse: Misuse.BindMismatch, at: found_idx)
                         }
-                        try bufs.Push(a, BoundBufRec(buf_slot: b.slot, buf_size: be_buf.size, offset: offset, size: size, is_dynamic: false, is_storage: true, read_only: read_only))
+                        try bufs.Push(
+                            a,
+                            BoundBufRec(
+                                buf_slot: b.slot,
+                                buf_size: be_buf.size,
+                                offset,
+                                size,
+                                is_dynamic: false,
+                                is_storage: true,
+                                read_only,
+                            ),
+                        )
                     }
-                    .View(v: _) | .Sampler(s: _) { fail Invalid(misuse: Misuse.BindMismatch, at: found_idx) }
+                    .View(..) | .Sampler(..) { fail Invalid(
+                        misuse: Misuse.BindMismatch,
+                        at: found_idx,
+                    ) }
                 }
             }
             .Texture(sample, dimension, multisampled) {
@@ -606,7 +673,10 @@ BuildBindGroupEntry(
                             is_depth: IsDepthStencilFormat(ve.format),
                         ))
                     }
-                    .Buffer(b: _, offset: _, size: _) | .Sampler(s: _) { fail Invalid(misuse: Misuse.BindMismatch, at: found_idx) }
+                    .Buffer(..) | .Sampler(..) { fail Invalid(
+                        misuse: Misuse.BindMismatch,
+                        at: found_idx,
+                    ) }
                 }
             }
             .Sampler(comparison) {
@@ -621,7 +691,10 @@ BuildBindGroupEntry(
                         }
                         try samplers.Push(a, s.slot)
                     }
-                    .Buffer(b: _, offset: _, size: _) | .View(v: _) { fail Invalid(misuse: Misuse.BindMismatch, at: found_idx) }
+                    .Buffer(..) | .View(..) { fail Invalid(
+                        misuse: Misuse.BindMismatch,
+                        at: found_idx,
+                    ) }
                 }
             }
         }
@@ -634,9 +707,9 @@ BuildBindGroupEntry(
         dyn_buf_slots: dyn_slots,
         dyn_offsets: dyn_offs,
         dyn_sizes: dyn_szs,
-        bufs: bufs,
-        texs: texs,
-        samplers: samplers,
+        bufs,
+        texs,
+        samplers,
         native_handle: 0,
     )
 }
@@ -645,7 +718,12 @@ BuildBindGroupEntry(
 /// Invalid(BindMismatch, at: entry) for a missing, extra or wrong-kind
 /// entry, a missing usage, an unaligned offset or a range past the buffer.
 /// O(entries) descriptor writes; allocates descriptor space.
-export Device.NewBindGroup(mut self, layout: &BindGroupLayout, entries: []BindEntry, label: str): Error!BindGroup {
+export Device.NewBindGroup(
+    mut self,
+    layout: &BindGroupLayout,
+    entries: []BindEntry,
+    label: str,
+): Error!BindGroup {
     try self.CheckAlive()
     if layout.device != self.serial {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
@@ -671,7 +749,7 @@ export Device.NewBindGroup(mut self, layout: &BindGroupLayout, entries: []BindEn
             for i in 0..bg.samplers.Len() {
                 st.samplers.IncRef(bg.samplers[i])
             }
-            return BindGroup(slot: slot, generation: gen_, device: self.serial)
+            return BindGroup(slot, generation: gen_, device: self.serial)
         }
         .Oom(val) {
             val.Free(a)
@@ -699,7 +777,13 @@ Device.CloseBindGroupSlot(mut self, slot: u32, gen_: u32) {
     self.QueueOrRelease(DefBindGroup, slot, lu)
 }
 
-Device.ReleaseBindGroupRefs(mut self, slot: u32, bslots: mut HeapList[u32], vslots: mut HeapList[u32], sslots: mut HeapList[u32]): u32 {
+Device.ReleaseBindGroupRefs(
+    mut self,
+    slot: u32,
+    bslots: mut HeapList[u32],
+    vslots: mut HeapList[u32],
+    sslots: mut HeapList[u32],
+): u32 {
     a := self.heap.Alloc()
     st := self.state.Mut()
     match st.bind_groups.Release(a, slot) {

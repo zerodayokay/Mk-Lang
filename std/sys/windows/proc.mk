@@ -180,7 +180,14 @@ SpawnIn(pg: *u8, args: []str, child: mut core.IoChild, inherit: uint, qbytes: in
     var r := Line(pg, args, cmd_off, mut cmd, mut bm, mut bsz)
     if r.err == core.SysErr.None {
         unsafe "the call's pages hold every region named by the Pg offsets" {
-            r = SpawnHandles(pg, raw.PtrCast[u8, u16](raw.Offset(pg, PgApp)), cmd, child, inherit, env_off)
+            r = SpawnHandles(
+                pg,
+                raw.PtrCast[u8, u16](raw.Offset(pg, PgApp)),
+                cmd,
+                child,
+                inherit,
+                env_off,
+            )
         }
     }
     if bsz > 0 {
@@ -260,7 +267,14 @@ Line(pg: *u8, args: []str, cmd_off: int, cmd: mut *u16, bm: mut *u8, bsz: mut in
 // the program app and the command line cmd: every handle it made for the
 // child is closed before it returns, and the parent's pipe ends too on a
 // failure.
-SpawnHandles(pg: *u8, app: *u16, cmd: *u16, child: mut core.IoChild, inherit: uint, env_off: int): OsResult {
+SpawnHandles(
+    pg: *u8,
+    app: *u16,
+    cmd: *u16,
+    child: mut core.IoChild,
+    inherit: uint,
+    env_off: int,
+): OsResult {
     unsafe "the call's pages hold every region named by the Pg offsets" {
         sa := raw.Offset(pg, PgSa)
         Put32(sa, 0, 24)
@@ -271,7 +285,10 @@ SpawnHandles(pg: *u8, app: *u16, cmd: *u16, child: mut core.IoChild, inherit: ui
         var mine: [3]uint = [0; 3]
         var r := Ok(0)
         for i in 0..3 {
-            r = ChildStream(i, child.stdio[i], sa, raw.PtrCast[u8, u16](raw.Offset(pg, PgName)), mut theirs[i],
+            r = ChildStream(i, child.stdio[i], sa, raw.PtrCast[
+                u8,
+                u16,
+            ](raw.Offset(pg, PgName)), mut theirs[i],
                 mut mine[i])
             if r.err != core.SysErr.None {
                 break
@@ -373,7 +390,15 @@ ChildStream(i: int, mode: u32, sa: *u8, name: *u16, theirs: mut uint, mine: mut 
                 return Ok(0)
             }
             var d: uint = 0
-            if DuplicateHandle(GetCurrentProcess(), h, GetCurrentProcess(), raw.OfMut(mut d), 0, 1, DuplicateSameAccess) ==
+            if DuplicateHandle(
+                GetCurrentProcess(),
+                h,
+                GetCurrentProcess(),
+                raw.OfMut(mut d),
+                0,
+                1,
+                DuplicateSameAccess,
+            ) ==
                 0 {
                 // A handle that cannot be duplicated (a console pseudo-handle
                 // before Windows 8) leaves the child without that stream.
@@ -384,7 +409,15 @@ ChildStream(i: int, mode: u32, sa: *u8, name: *u16, theirs: mut uint, mine: mut 
         }
         if mode == core.IoStdNull {
             var nul: [4]u16 = [78, 85, 76, 0]
-            h := CreateFileW(raw.Data(&nul), GenericRead | GenericWrite, ShareAll, sa, OpenExisting, 0, 0)
+            h := CreateFileW(
+                raw.Data(&nul),
+                GenericRead | GenericWrite,
+                ShareAll,
+                sa,
+                OpenExisting,
+                0,
+                0,
+            )
             if h == InvalidHandle {
                 return LastError()
             }
@@ -453,7 +486,10 @@ export PipeRoom(h: uint): int {
             var name: [16]u16 = [0; 16]
             _ = Wide("ntdll.dll", mut name)
             m := GetModuleHandleW(raw.Data(&name))
-            p := if m != 0 { GetProcAddress(m, raw.StrData("NtQueryInformationFile\u{0}")) } else { raw.Null[u8]() }
+            p := if m != 0 { GetProcAddress(
+                m,
+                raw.StrData("NtQueryInformationFile\u{0}"),
+            ) } else { raw.Null[u8]() }
             a = 1
             if !raw.IsNull(p) {
                 a = u64(raw.Addr(p))
@@ -623,7 +659,10 @@ BatchLine(p: *u16, units: int, args: []str, buf: *u8, cmd: *u16): OsResult {
         }
         raw.Write(raw.Offset(buf, n), 34)
         n += 1
-        return if Wide(raw.Str(buf, n), raw.SliceMut(cmd, MaxCmdUnits)) < 0 { Fail(206) } else { Ok(0) }
+        return if Wide(
+            raw.Str(buf, n),
+            raw.SliceMut(cmd, MaxCmdUnits),
+        ) < 0 { Fail(206) } else { Ok(0) }
     }
 }
 
@@ -743,7 +782,14 @@ FindProgram(name: str, app: *u16, path: *u16): OsResult {
         }
         raw.Copy(src, app, n)
         var ext: [5]u16 = [46, 101, 120, 101, 0]
-        found := SearchPathW(path, src, raw.Data(&ext), Trunc[u32](MaxCmdUnits), app, raw.Null[u8]())
+        found := SearchPathW(
+            path,
+            src,
+            raw.Data(&ext),
+            Trunc[u32](MaxCmdUnits),
+            app,
+            raw.Null[u8](),
+        )
         e := GetLastError()
         if !raw.IsNull(big) {
             FreeMap(big, PageRound(n * 2))
@@ -1031,7 +1077,10 @@ HandlesCheck(inherit: i64, out: mut []uint): int {
         }
         var flags: u32 = 0
         unsafe "a kernel32 call; flags is this frame's" {
-            if GetHandleInformation(h, raw.OfMut(mut flags)) == 0 || (flags & HandleFlagInherit) == 0 {
+            if GetHandleInformation(
+                h,
+                raw.OfMut(mut flags),
+            ) == 0 || (flags & HandleFlagInherit) == 0 {
                 return -2
             }
         }

@@ -25,15 +25,11 @@ struct Secured {
 
 impl net.Transport for Secured {
     Read(&self, io: Io, buf: mut []u8): net.Error!int {
-        return self.c.Read(io, buf) else e {
-            fail NetError(&e)
-        }
+        return self.c.Read(io, buf) else e fail NetError(&e)
     }
 
     WriteAll(&self, io: Io, data: []u8): net.Error!void {
-        self.c.WriteAll(io, data) else e {
-            fail NetError(&e)
-        }
+        self.c.WriteAll(io, data) else e fail NetError(&e)
     }
 
     // Conn.Shutdown (conn.mk's L6): a Read it wakes returns 0, a WriteAll it
@@ -41,9 +37,7 @@ impl net.Transport for Secured {
     // 8446 6.1) unless a WriteAll is sending, so the peer reads the end of the
     // stream as TLS's, not as a truncation.
     Shutdown(&self, io: Io, how: net.Shutdown): net.Error!void {
-        self.c.Shutdown(io, how) else e {
-            fail NetError(&e)
-        }
+        self.c.Shutdown(io, how) else e fail NetError(&e)
     }
 
     PeerAddr(&self): ?net.Addr {
@@ -51,9 +45,7 @@ impl net.Transport for Secured {
     }
 
     Close(&self, io: Io): net.Error!void {
-        self.c.Notify(io) else e {
-            fail NetError(&e)
-        }
+        self.c.Notify(io) else e fail NetError(&e)
     }
 
     Abandon(self) {
@@ -83,14 +75,14 @@ NetError(e: &Error): net.Error {
         net.AddrInUse { net.AddrInUse }
         net.Unreachable { net.Unreachable }
         net.InvalidAddress { net.InvalidAddress }
-        net.Os(code) { net.Os(code: code) }
+        net.Os(code) { net.Os(code) }
         Canceled { Canceled }
         Closed { Closed }
         time.TimedOut { time.TimedOut }
         net.Unsupported { net.Unsupported }
-        net.SecureFailed(why) { net.SecureFailed(why: why) }
-        net.StreamReset(code) { net.StreamReset(code: code) }
-        net.MuxClosed(code, app, peer) { net.MuxClosed(code: code, app: app, peer: peer) }
+        net.SecureFailed(why) { net.SecureFailed(why) }
+        net.StreamReset(code) { net.StreamReset(code) }
+        net.MuxClosed(code, app, peer) { net.MuxClosed(code, app, peer) }
     }
 }
 
@@ -112,8 +104,21 @@ HandshakeError(e: &Error): net.Error {
 // ConnectFn is the type of the connectors' functions, the call
 // net.Secure.Connect makes; NegotiateFn of the ones net.Secure.Negotiate
 // makes.
-type ConnectFn = fn(&Config, h: &Heap into conn, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn
-type NegotiateFn = fn(&Config, h: &Heap into conn, io: Io, conn: net.Conn, host: str, offer: []str): net.Error!(conn: net.Conn, chosen: int) from h, conn
+type ConnectFn = fn(
+    &Config,
+    h: &Heap into conn,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn
+type NegotiateFn = fn(
+    &Config,
+    h: &Heap into conn,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+    offer: []str,
+): net.Error!(conn: net.Conn, chosen: int) from h, conn
 
 // WithOffer is c with offer as its ALPN list, or c's own list when offer
 // is empty: a copy of the record on the stack, so the handshake checks
@@ -129,9 +134,7 @@ WithOffer(c: &Config, offer: []str): Config from c, offer {
 // OfferIndex is the index in offer of the protocol t's handshake chose,
 // -1 for none. O(offer's length); allocates nothing.
 OfferIndex(t: &Conn, offer: []str): int {
-    p := t.Alpn() else {
-        return -1
-    }
+    p := t.Alpn() else return -1
     for i in 0..offer.Len() {
         if offer[i] == p {
             return i
@@ -144,7 +147,14 @@ OfferIndex(t: &Conn, offer: []str): int {
 // for host, offering offer's protocols when it is not empty, in a box
 // reserved before the handshake and filled after it. Like AcceptAlpn, it
 // needs no `h into conn` of its own.
-ConnectAlpn(c: &Config, h: &Heap, io: Io, conn: net.Conn, host: str, offer: []str): net.Error!(conn: net.Conn, chosen: int) from h, conn {
+ConnectAlpn(
+    c: &Config,
+    h: &Heap,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+    offer: []str,
+): net.Error!(conn: net.Conn, chosen: int) from h, conn {
     slot := try net.ReserveConn[Secured](h)
     n := WithOffer(c, offer)
     t := Client(h, io, conn, &n, host) else e {
@@ -152,13 +162,13 @@ ConnectAlpn(c: &Config, h: &Heap, io: Io, conn: net.Conn, host: str, offer: []st
         fail HandshakeError(&e)
     }
     chosen := OfferIndex(&t, offer)
-    return (conn: net.FillBufferedConn(slot, Secured(c: t)), chosen: chosen)
+    return (conn: net.FillBufferedConn(slot, Secured(c: t)), chosen)
 }
 
 // Connect is ConnectAlpn with c's own protocols.
 Connect(c: &Config, h: &Heap, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn {
     own: [0]str = []
-    (conn: t, chosen: _) := try ConnectAlpn(c, h, io, conn, host, &own)
+    (conn: t, ..) := try ConnectAlpn(c, h, io, conn, host, &own)
     return t
 }
 
@@ -173,5 +183,8 @@ Connect(c: &Config, h: &Heap, io: Io, conn: net.Conn, host: str): net.Error!net.
 /// Its Negotiate offers the caller's protocols in place of c.alpn, with the
 /// same checks. It is a plain value that borrows c; copy it freely.
 export Connector(c: &Config): net.Secure from c {
-    return net.Secure.OfAlpn[Config](core.TypedCall[ConnectFn].Of[Config](c, Connect), core.TypedCall[NegotiateFn].Of[Config](c, ConnectAlpn))
+    return net.Secure.OfAlpn[Config](
+        core.TypedCall[ConnectFn].Of[Config](c, Connect),
+        core.TypedCall[NegotiateFn].Of[Config](c, ConnectAlpn),
+    )
 }

@@ -143,8 +143,7 @@ BtRelink[K, V](p: *BtNode[K, V], lo: int, hi: int) {
 }
 
 EmptyTree[K, V](): Tree[K, V] {
-    z := raw.Null[BtNode[K, V]]()
-    return Tree[K, V](root: z, n: 0, free: z, nfree: 0, ifree: z, nifree: 0)
+    return Zero()
 }
 
 // TreeNeed is what an insertion below leaf (null: into the empty tree)
@@ -235,7 +234,7 @@ BtFind[K: Ord, V](n: *BtNode[K, V], k: &K): BtHit {
     for i < len {
         c := SlotRef(keys, i)
         if !c.Less(k) {
-            return BtHit(i: i, found: !k.Less(c))
+            return BtHit(i, found: !k.Less(c))
         }
         i += 1
     }
@@ -468,7 +467,7 @@ TreeTakeAt[K, V](t: mut Tree[K, V], n: *BtNode[K, V], i: int): BtEntry[K, V] {
         SlotShift(BtVals(n), i, i + 1, len - i - 1)
         BtSetLen(n, len - 1)
         TreeFix(t, n)
-        return BtEntry[K, V](k: k, v: v)
+        return BtEntry[K, V](k, v)
     }
     var m := BtEdge(n, i)
     for !BtIsLeaf(m) {
@@ -479,7 +478,7 @@ TreeTakeAt[K, V](t: mut Tree[K, V], n: *BtNode[K, V], i: int): BtEntry[K, V] {
     SlotWrite(BtVals(n), i, SlotRead(BtVals(m), last))
     BtSetLen(m, last)
     TreeFix(t, m)
-    return BtEntry[K, V](k: k, v: v)
+    return BtEntry[K, V](k, v)
 }
 
 // TreeRemoveAt takes the value at n/i out and drops its key (the caller
@@ -573,7 +572,15 @@ TreeIter[K, V](t: &Tree[K, V]): BTreeIter[K, V] {
 
 TreeIterMut[K, V](t: mut Tree[K, V]): BTreeIterMut[K, V] from t {
     s := TreeFirst(&*t)
-    return BTreeIterMut[K, V](tree: raw.OfMut(t), node: s.node, idx: 0, end: raw.Null[BtNode[K, V]](), eidx: 0, mk: [], mv: [])
+    return BTreeIterMut[K, V](
+        tree: raw.OfMut(t),
+        node: s.node,
+        idx: 0,
+        end: raw.Null[BtNode[K, V]](),
+        eidx: 0,
+        mk: [],
+        mv: [],
+    )
 }
 
 // [lo, hi): empty unless lo < hi.
@@ -590,11 +597,27 @@ TreeRange[K: Ord, V](t: &Tree[K, V], lo: &K, hi: &K): BTreeIter[K, V] from t {
 TreeRangeMut[K: Ord, V](t: mut Tree[K, V], lo: &K, hi: &K): BTreeIterMut[K, V] from t {
     z := raw.Null[BtNode[K, V]]()
     if !lo.Less(hi) {
-        return BTreeIterMut[K, V](tree: raw.OfMut(t), node: z, idx: 0, end: z, eidx: 0, mk: [], mv: [])
+        return BTreeIterMut[K, V](
+            tree: raw.OfMut(t),
+            node: z,
+            idx: 0,
+            end: z,
+            eidx: 0,
+            mk: [],
+            mv: [],
+        )
     }
     s := TreeLower(&*t, lo)
     e := TreeLower(&*t, hi)
-    return BTreeIterMut[K, V](tree: raw.OfMut(t), node: s.node, idx: s.idx, end: e.node, eidx: e.idx, mk: [], mv: [])
+    return BTreeIterMut[K, V](
+        tree: raw.OfMut(t),
+        node: s.node,
+        idx: s.idx,
+        end: e.node,
+        eidx: e.idx,
+        mk: [],
+        mv: [],
+    )
 }
 
 // BtFreeAll returns the subtree at n to a, depth first (depth log_B n).
@@ -807,7 +830,12 @@ export HeapBTree[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self):
 /// it checks only when it allocates a node. Fails with OutOfMemory as Set
 /// does, and then k and v are not consumed. O(log n); allocates at most
 /// one node per level.
-export HeapBTree[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!?V {
+export HeapBTree[K, V].Replace(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!?V {
     at := TreeLocate(&self.t, &k)
     if at.found {
         old := Replace(SlotMut(BtVals(at.node), at.idx), v)

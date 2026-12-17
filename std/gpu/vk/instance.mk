@@ -13,7 +13,6 @@
 import c.vulkan
 import std.core
 import std.dl
-import std.mem
 import std.raw
 import std.rt
 import std.runtime
@@ -27,7 +26,7 @@ LoadVkGetInstanceProcAddr(io: Io): vulkan.PfnVkGetInstanceProcAddr {
             return raw.FnFromAddr[vulkan.PfnVkGetInstanceProcAddr](cached)
         }
     }
-    lib := OpenVulkanLoader(io) else { return none }
+    lib := OpenVulkanLoader(io) else return none
     sym := lib.Symbol("vkGetInstanceProcAddr")
     match sym {
         none {
@@ -134,9 +133,18 @@ CStrEq(p: *u8, lit: str): bool {
 
 // Include both X11 extensions because a GLFW build can prefer either.
 // Allow headless devices even when the loader has no window-system extensions.
-const SurfaceExtensions: [6]str = ["VK_KHR_win32_surface\x00", "VK_KHR_xlib_surface\x00", "VK_KHR_xcb_surface\x00", "VK_KHR_wayland_surface\x00", "VK_EXT_metal_surface\x00", "VK_MVK_macos_surface\x00"]
+const SurfaceExtensions: [6]str = [
+    "VK_KHR_win32_surface\x00",
+    "VK_KHR_xlib_surface\x00",
+    "VK_KHR_xcb_surface\x00",
+    "VK_KHR_wayland_surface\x00",
+    "VK_EXT_metal_surface\x00",
+    "VK_MVK_macos_surface\x00",
+]
 
-CheckInstanceSupport(gd: &GlobalDispatch): (has_surface: bool, wsi: [6]bool, portability: bool, has_debug: bool, has_val: bool) {
+CheckInstanceSupport(
+    gd: &GlobalDispatch,
+): (has_surface: bool, wsi: [6]bool, portability: bool, has_debug: bool, has_val: bool) {
     var has_surface := false
     var wsi: [6]bool = [false; 6]
     var portability := false
@@ -146,9 +154,13 @@ CheckInstanceSupport(gd: &GlobalDispatch): (has_surface: bool, wsi: [6]bool, por
         some(enum_ext) {
             unsafe "enumerates instance extensions into temporary stack/heap buffer" {
                 var cnt: u32 = 0
-                if enum_ext(raw.Null[u8](), raw.OfMut(mut cnt), raw.Null[vulkan.VkExtensionProperties]()) == vulkan.VkSuccess && cnt > 0 {
+                if enum_ext(
+                    raw.Null[u8](),
+                    raw.OfMut(mut cnt),
+                    raw.Null[vulkan.VkExtensionProperties](),
+                ) == vulkan.VkSuccess && cnt > 0 {
                     n := if int(cnt) > 256 { 256 } else { int(cnt) }
-                    var exts: [256]vulkan.VkExtensionProperties = [mem.Zeroed[vulkan.VkExtensionProperties](); 256]
+                    var exts: [256]vulkan.VkExtensionProperties = [Zero[vulkan.VkExtensionProperties](); 256]
                     var got: u32 = Trunc[u32](n)
                     er := enum_ext(raw.Null[u8](), raw.OfMut(mut got), raw.DataMut(mut exts))
                     if er == vulkan.VkSuccess || er == vulkan.VkIncomplete {
@@ -172,9 +184,12 @@ CheckInstanceSupport(gd: &GlobalDispatch): (has_surface: bool, wsi: [6]bool, por
         some(enum_lay) {
             unsafe "enumerates instance layers into fixed stack array" {
                 var cnt: u32 = 0
-                if enum_lay(raw.OfMut(mut cnt), raw.Null[vulkan.VkLayerProperties]()) == vulkan.VkSuccess && cnt > 0 {
+                if enum_lay(
+                    raw.OfMut(mut cnt),
+                    raw.Null[vulkan.VkLayerProperties](),
+                ) == vulkan.VkSuccess && cnt > 0 {
                     n := if int(cnt) > 128 { 128 } else { int(cnt) }
-                    var lays: [128]vulkan.VkLayerProperties = [mem.Zeroed[vulkan.VkLayerProperties](); 128]
+                    var lays: [128]vulkan.VkLayerProperties = [Zero[vulkan.VkLayerProperties](); 128]
                     var got: u32 = Trunc[u32](n)
                     _ = enum_lay(raw.OfMut(mut got), raw.DataMut(mut lays))
                     for i in 0..int(got) {
@@ -186,7 +201,7 @@ CheckInstanceSupport(gd: &GlobalDispatch): (has_surface: bool, wsi: [6]bool, por
         }
         none {}
     }
-    return (has_surface: has_surface, wsi: wsi, portability: portability, has_debug: has_debug, has_val: has_val)
+    return (has_surface, wsi, portability, has_debug, has_val)
 }
 
 struct VkInstCreated {
@@ -207,7 +222,11 @@ CreateVkInstance(a: &Alloc, io: Io, debug_mode: int): Error!VkInstCreated {
     return try CreateVkInstanceRaw(gipa, some(a), debug_mode)
 }
 
-CreateVkInstanceRaw(gipa: vulkan.PfnVkGetInstanceProcAddr, ring_alloc: ?&Alloc, debug_mode: int): Error!VkInstCreated {
+CreateVkInstanceRaw(
+    gipa: vulkan.PfnVkGetInstanceProcAddr,
+    ring_alloc: ?&Alloc,
+    debug_mode: int,
+): Error!VkInstCreated {
     gd := match LoadGlobalDispatch(gipa) {
         some(g) { g }
         none { fail Unsupported }
@@ -263,13 +282,13 @@ CreateVkInstanceRaw(gipa: vulkan.PfnVkGetInstanceProcAddr, ring_alloc: ?&Alloc, 
     var lay_ptrs: [1]*u8 = [raw.StrData("VK_LAYER_KHRONOS_validation\x00")]
     lay_cnt: u32 = if debug_mode >= DebugValidate && sup.has_val { 1 } else { 0 }
 
-    var app := mem.Zeroed[vulkan.VkApplicationInfo]()
+    var app := Zero[vulkan.VkApplicationInfo]()
     app.s_type = vulkan.VkStructureTypeApplicationInfo
     app.p_application_name = raw.StrData("mk\x00")
     app.p_engine_name = raw.StrData("mk.gpu\x00")
     app.api_version = vulkan.VkApiVersion13
 
-    var ici := mem.Zeroed[vulkan.VkInstanceCreateInfo]()
+    var ici := Zero[vulkan.VkInstanceCreateInfo]()
     ici.s_type = vulkan.VkStructureTypeInstanceCreateInfo
     // The loader enumerates portability drivers only when both the
     // extension and VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR are set.
@@ -282,7 +301,11 @@ CreateVkInstanceRaw(gipa: vulkan.PfnVkGetInstanceProcAddr, ring_alloc: ?&Alloc, 
 
     var inst: vulkan.VkInstance = raw.Null[vulkan.VkInstanceT]()
     unsafe "app, ici, ext_ptrs and lay_ptrs live across vkCreateInstance" {
-        r := gd.vk_create_instance.Must()(raw.Of(&ici), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut inst))
+        r := gd.vk_create_instance.Must()(
+            raw.Of(&ici),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut inst),
+        )
         if r != vulkan.VkSuccess {
             match ring_alloc {
                 some(ra) { FreeDebugRing(ra, ring_ptr) }
@@ -294,7 +317,11 @@ CreateVkInstanceRaw(gipa: vulkan.PfnVkGetInstanceProcAddr, ring_alloc: ?&Alloc, 
 
     inst_d := LoadInstanceDispatch(gipa, inst, sup.has_surface, sup.has_debug) else {
         unsafe "inst was just created; vkDestroyInstance cleans up" {
-            p_dest := raw.FnFromAddr[vulkan.PfnVkDestroyInstance](LoadInstanceProcAddr(gipa, inst, "vkDestroyInstance\x00"))
+            p_dest := raw.FnFromAddr[vulkan.PfnVkDestroyInstance](LoadInstanceProcAddr(
+                gipa,
+                inst,
+                "vkDestroyInstance\x00",
+            ))
             match p_dest {
                 some(df) { df(inst, raw.Null[vulkan.VkAllocationCallbacks]()) }
                 none {}
@@ -312,14 +339,19 @@ CreateVkInstanceRaw(gipa: vulkan.PfnVkGetInstanceProcAddr, ring_alloc: ?&Alloc, 
         match inst_d.vk_create_debug_utils_messenger_ext {
             some(cm) {
                 unsafe "inst is live and DebugMessengerCallback + ring_ptr remain valid until vkDestroyDebugUtilsMessengerEXT" {
-                    var mci := mem.Zeroed[vulkan.VkDebugUtilsMessengerCreateInfoExt]()
+                    var mci := Zero[vulkan.VkDebugUtilsMessengerCreateInfoExt]()
                     mci.s_type = vulkan.VkStructureTypeDebugUtilsMessengerCreateInfoExt
                     mci.message_severity = Cast[u32](vulkan.VkDebugUtilsMessageSeverityWarningBitExt) | Cast[u32](vulkan.VkDebugUtilsMessageSeverityErrorBitExt)
                     mci.message_type = Cast[u32](vulkan.VkDebugUtilsMessageTypeGeneralBitExt) | Cast[u32](vulkan.VkDebugUtilsMessageTypeValidationBitExt) | Cast[u32](vulkan.VkDebugUtilsMessageTypePerformanceBitExt)
                     mci.pfn_user_callback = some(DebugMessengerCallback)
                     mci.p_user_data = raw.FromAddr[void](ring_ptr)
                     var msgr: vulkan.VkDebugUtilsMessengerExt = raw.Null[vulkan.VkDebugUtilsMessengerExtT]()
-                    if cm(inst, raw.Of(&mci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut msgr)) == vulkan.VkSuccess {
+                    if cm(
+                        inst,
+                        raw.Of(&mci),
+                        raw.Null[vulkan.VkAllocationCallbacks](),
+                        raw.OfMut(mut msgr),
+                    ) == vulkan.VkSuccess {
                         messenger = HandleAddr(msgr)
                     }
                 }
@@ -330,12 +362,12 @@ CreateVkInstanceRaw(gipa: vulkan.PfnVkGetInstanceProcAddr, ring_alloc: ?&Alloc, 
 
     return VkInstCreated(
         inst: HandleAddr(inst),
-        gipa: gipa,
-        inst_d: inst_d,
+        gipa,
+        inst_d,
         has_surface: sup.has_surface,
         has_debug: sup.has_debug,
-        messenger: messenger,
-        ring_ptr: ring_ptr,
+        messenger,
+        ring_ptr,
     )
 }
 
@@ -359,7 +391,13 @@ FreeDebugRing(a: &Alloc, ring_ptr: uint) {
     }
 }
 
-DrainDebugRing(a: &Arena, ring_ptr: uint, out: mut List[DebugMessage], err_out: mut int, warn_out: mut int): OutOfMemory!void {
+DrainDebugRing(
+    a: &Arena,
+    ring_ptr: uint,
+    out: mut List[DebugMessage],
+    err_out: mut int,
+    warn_out: mut int,
+): OutOfMemory!void {
     if ring_ptr == 0 {
         return
     }
@@ -395,7 +433,11 @@ DestroyVkInstance(a: &Alloc, inst: u64, inst_d: &InstanceDispatch, messenger: u6
         match inst_d.vk_destroy_debug_utils_messenger_ext {
             some(dm) {
                 unsafe "inst and messenger are live" {
-                    dm(HandleFrom[vulkan.VkInstanceT](inst), HandleFrom[vulkan.VkDebugUtilsMessengerExtT](messenger), raw.Null[vulkan.VkAllocationCallbacks]())
+                    dm(
+                        HandleFrom[vulkan.VkInstanceT](inst),
+                        HandleFrom[vulkan.VkDebugUtilsMessengerExtT](messenger),
+                        raw.Null[vulkan.VkAllocationCallbacks](),
+                    )
                 }
             }
             none {}
@@ -403,7 +445,10 @@ DestroyVkInstance(a: &Alloc, inst: u64, inst_d: &InstanceDispatch, messenger: u6
     }
     if inst != 0 {
         unsafe "inst is live" {
-            inst_d.vk_destroy_instance.Must()(HandleFrom[vulkan.VkInstanceT](inst), raw.Null[vulkan.VkAllocationCallbacks]())
+            inst_d.vk_destroy_instance.Must()(
+                HandleFrom[vulkan.VkInstanceT](inst),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
         }
     }
     FreeDebugRing(a, ring_ptr)
@@ -472,12 +517,16 @@ IsCompressedFormatIdx(i: int): bool {
     return i >= 35
 }
 
-QueryAllFormatCaps(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, limits: &vulkan.VkPhysicalDeviceLimits): (caps: [44]VkFormatCaps, d24s8_fmt: i32) {
-    var caps: [44]VkFormatCaps = [VkFormatCaps(sampled: false, filterable: false, render_target: false, blendable: false, multisample: false, resolve: false, depth_stencil: false); 44]
+QueryAllFormatCaps(
+    inst_d: &InstanceDispatch,
+    pd: vulkan.VkPhysicalDevice,
+    limits: &vulkan.VkPhysicalDeviceLimits,
+): (caps: [44]VkFormatCaps, d24s8_fmt: i32) {
+    var caps: [44]VkFormatCaps = [Zero[VkFormatCaps](); 44]
     var d24s8_fmt: i32 = 129 // VK_FORMAT_D24_UNORM_S8_UINT
     unsafe "pd and inst_d are live" {
         get_fp := inst_d.vk_get_physical_device_format_properties.Must()
-        var fp24 := mem.Zeroed[vulkan.VkFormatProperties]()
+        var fp24 := Zero[vulkan.VkFormatProperties]()
         get_fp(pd, 129, raw.OfMut(mut fp24))
         need_ds := Cast[u32](vulkan.VkFormatFeatureDepthStencilAttachmentBit) | Cast[u32](vulkan.VkFormatFeatureSampledImageBit)
         if (fp24.optimal_tiling_features & need_ds) != need_ds {
@@ -488,7 +537,7 @@ QueryAllFormatCaps(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, limit
         ms_samp := (limits.sampled_image_color_sample_counts & Cast[u32](vulkan.VkSampleCount4Bit)) != 0
         for i in 0..TexFmtCount {
             vkf := VkFormatCodeForIndex(i, d24s8_fmt)
-            var fp := mem.Zeroed[vulkan.VkFormatProperties]()
+            var fp := Zero[vulkan.VkFormatProperties]()
             get_fp(pd, vkf, raw.OfMut(mut fp))
             opt := fp.optimal_tiling_features
             samp := (opt & Cast[u32](vulkan.VkFormatFeatureSampledImageBit)) != 0
@@ -501,22 +550,38 @@ QueryAllFormatCaps(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, limit
             is_i := IsIntFormatIdx(i)
             ms := !is_c && ((is_d && ds && ms_depth) || (!is_d && ((rt && ms_color) || (!rt && samp && ms_samp))))
             res := rt && !is_d && !is_i
-            caps[i] = VkFormatCaps(sampled: samp, filterable: filt, render_target: rt, blendable: bl, multisample: ms, resolve: res, depth_stencil: ds)
+            caps[i] = VkFormatCaps(
+                sampled: samp,
+                filterable: filt,
+                render_target: rt,
+                blendable: bl,
+                multisample: ms,
+                resolve: res,
+                depth_stencil: ds,
+            )
         }
     }
-    return (caps: caps, d24s8_fmt: d24s8_fmt)
+    return (caps, d24s8_fmt)
 }
 
-CheckDeviceExtensions(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice): (has_swapchain: bool, has_depth_clip: bool, portability: bool) {
+CheckDeviceExtensions(
+    inst_d: &InstanceDispatch,
+    pd: vulkan.VkPhysicalDevice,
+): (has_swapchain: bool, has_depth_clip: bool, portability: bool) {
     var has_swapchain := false
     var has_depth_clip := false
     var portability := false
     unsafe "pd and inst_d are live" {
         enum_ext := inst_d.vk_enumerate_device_extension_properties.Must()
         var cnt: u32 = 0
-        if enum_ext(pd, raw.Null[u8](), raw.OfMut(mut cnt), raw.Null[vulkan.VkExtensionProperties]()) == vulkan.VkSuccess && cnt > 0 {
+        if enum_ext(
+            pd,
+            raw.Null[u8](),
+            raw.OfMut(mut cnt),
+            raw.Null[vulkan.VkExtensionProperties](),
+        ) == vulkan.VkSuccess && cnt > 0 {
             n := if int(cnt) > 512 { 512 } else { int(cnt) }
-            var exts: [512]vulkan.VkExtensionProperties = [mem.Zeroed[vulkan.VkExtensionProperties](); 512]
+            var exts: [512]vulkan.VkExtensionProperties = [Zero[vulkan.VkExtensionProperties](); 512]
             var got: u32 = Trunc[u32](n)
             _ = enum_ext(pd, raw.Null[u8](), raw.OfMut(mut got), raw.DataMut(mut exts))
             for i in 0..int(got) {
@@ -527,7 +592,7 @@ CheckDeviceExtensions(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice): (
             }
         }
     }
-    return (has_swapchain: has_swapchain, has_depth_clip: has_depth_clip, portability: portability)
+    return (has_swapchain, has_depth_clip, portability)
 }
 
 struct PdProbe {
@@ -548,9 +613,9 @@ MinInt(a: int, b: int): int {
 
 ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx: int): ?PdProbe {
     unsafe "pd and inst_d are live" {
-        var idp := mem.Zeroed[vulkan.VkPhysicalDeviceIdProperties]()
+        var idp := Zero[vulkan.VkPhysicalDeviceIdProperties]()
         idp.s_type = vulkan.VkStructureTypePhysicalDeviceIdProperties
-        var props2 := mem.Zeroed[vulkan.VkPhysicalDeviceProperties2]()
+        var props2 := Zero[vulkan.VkPhysicalDeviceProperties2]()
         props2.s_type = vulkan.VkStructureTypePhysicalDeviceProperties2
         props2.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceIdProperties, void](raw.Of(&idp))
         inst_d.vk_get_physical_device_properties2.Must()(pd, raw.OfMut(mut props2))
@@ -560,15 +625,15 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
             return none
         }
 
-        var f11 := mem.Zeroed[vulkan.VkPhysicalDeviceVulkan11Features]()
+        var f11 := Zero[vulkan.VkPhysicalDeviceVulkan11Features]()
         f11.s_type = vulkan.VkStructureTypePhysicalDeviceVulkan11Features
-        var f12 := mem.Zeroed[vulkan.VkPhysicalDeviceVulkan12Features]()
+        var f12 := Zero[vulkan.VkPhysicalDeviceVulkan12Features]()
         f12.s_type = vulkan.VkStructureTypePhysicalDeviceVulkan12Features
         f12.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceVulkan11Features, void](raw.Of(&f11))
-        var f13 := mem.Zeroed[vulkan.VkPhysicalDeviceVulkan13Features]()
+        var f13 := Zero[vulkan.VkPhysicalDeviceVulkan13Features]()
         f13.s_type = vulkan.VkStructureTypePhysicalDeviceVulkan13Features
         f13.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceVulkan12Features, void](raw.Of(&f12))
-        var feats2 := mem.Zeroed[vulkan.VkPhysicalDeviceFeatures2]()
+        var feats2 := Zero[vulkan.VkPhysicalDeviceFeatures2]()
         feats2.s_type = vulkan.VkStructureTypePhysicalDeviceFeatures2
         feats2.p_next = raw.PtrCast[vulkan.VkPhysicalDeviceVulkan13Features, void](raw.Of(&f13))
         inst_d.vk_get_physical_device_features2.Must()(pd, raw.OfMut(mut feats2))
@@ -581,14 +646,22 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
         }
 
         var qf_cnt: u32 = 0
-        inst_d.vk_get_physical_device_queue_family_properties.Must()(pd, raw.OfMut(mut qf_cnt), raw.Null[vulkan.VkQueueFamilyProperties]())
+        inst_d.vk_get_physical_device_queue_family_properties.Must()(
+            pd,
+            raw.OfMut(mut qf_cnt),
+            raw.Null[vulkan.VkQueueFamilyProperties](),
+        )
         if qf_cnt == 0 {
             return none
         }
         qn := if int(qf_cnt) > 32 { 32 } else { int(qf_cnt) }
-        var qfs: [32]vulkan.VkQueueFamilyProperties = [mem.Zeroed[vulkan.VkQueueFamilyProperties](); 32]
+        var qfs: [32]vulkan.VkQueueFamilyProperties = [Zero[vulkan.VkQueueFamilyProperties](); 32]
         var qgot: u32 = Trunc[u32](qn)
-        inst_d.vk_get_physical_device_queue_family_properties.Must()(pd, raw.OfMut(mut qgot), raw.DataMut(mut qfs))
+        inst_d.vk_get_physical_device_queue_family_properties.Must()(
+            pd,
+            raw.OfMut(mut qgot),
+            raw.DataMut(mut qfs),
+        )
         var qfam: i32 = -1
         req_q := Cast[u32](vulkan.VkQueueGraphicsBit) | Cast[u32](vulkan.VkQueueComputeBit)
         for qi in 0..int(qgot) {
@@ -675,18 +748,18 @@ ProbePhysicalDevice(inst_d: &InstanceDispatch, pd: vulkan.VkPhysicalDevice, idx:
             has_swapchain: exts.has_swapchain,
             has_depth_clip: exts.has_depth_clip,
             portability: exts.portability,
-            d24s8_fmt: d24s8_fmt,
-            name_bytes: name_bytes,
-            name_len: name_len,
+            d24s8_fmt,
+            name_bytes,
+            name_len,
             desc: AdapterDesc(
-                luid: luid,
-                name: name,
+                luid,
+                name,
                 vendor: p.vendor_id,
                 device_id: p.device_id,
-                kind: kind,
+                kind,
                 limits: vlim,
                 features: feats,
-                caps: caps,
+                caps,
                 depth_bias_clamp_ok: feats2.features.depth_bias_clamp != 0,
                 draw_params_ok: f11.shader_draw_parameters != 0,
                 standard_sample_locations: lim.standard_sample_locations != 0,
@@ -730,7 +803,11 @@ EnumJobFn(j0: EnumJob): EnumJob {
             match ic.inst_d.vk_destroy_debug_utils_messenger_ext {
                 some(dm) {
                     unsafe "ic.inst and ic.messenger are live" {
-                        dm(HandleFrom[vulkan.VkInstanceT](ic.inst), HandleFrom[vulkan.VkDebugUtilsMessengerExtT](ic.messenger), raw.Null[vulkan.VkAllocationCallbacks]())
+                        dm(
+                            HandleFrom[vulkan.VkInstanceT](ic.inst),
+                            HandleFrom[vulkan.VkDebugUtilsMessengerExtT](ic.messenger),
+                            raw.Null[vulkan.VkAllocationCallbacks](),
+                        )
                     }
                 }
                 none {}
@@ -739,7 +816,10 @@ EnumJobFn(j0: EnumJob): EnumJob {
         match ic.inst_d.vk_destroy_instance {
             some(di) {
                 unsafe "ic.inst is live" {
-                    di(HandleFrom[vulkan.VkInstanceT](ic.inst), raw.Null[vulkan.VkAllocationCallbacks]())
+                    di(
+                        HandleFrom[vulkan.VkInstanceT](ic.inst),
+                        raw.Null[vulkan.VkAllocationCallbacks](),
+                    )
                 }
             }
             none {}
@@ -780,7 +860,7 @@ export EnumAdapters(a: &Arena, io: Io): Error!List[AdapterDesc] from a {
     if gipa.IsNone() {
         return out
     }
-    var job := EnumJob(gipa: gipa, items: [none; 16], count: 0, err: none)
+    var job := EnumJob(gipa, items: [none; 16], count: 0, err: none)
     job = try runtime.Blocking(io, job, EnumJobFn)
     match job.err {
         some(e) { fail e }

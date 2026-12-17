@@ -12,7 +12,7 @@ import std.sim
 import std.time
 
 TestV4(a: u8, b: u8, c: u8, d: u8, port: u16): net.Addr {
-    return net.Addr(ip: [a, b, c, d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: port, v6: false)
+    return net.Addr(ip: [a, b, c, d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port, v6: false)
 }
 
 test "RFC 9000 10.2: CloseState Closing rate limit, keyless 3x cap, unvalidated drop, Draining, expiry" (sys: &System) {

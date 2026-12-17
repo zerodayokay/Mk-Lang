@@ -7,7 +7,14 @@ import std.http.h3
 import std.net.pipe
 import std.sync
 
-TestH3MethodHandler(method: &str, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+TestH3MethodHandler(
+    method: &str,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     Assert(*method != "CONNECT" && req.method == *method)
     res.Status(204)
 }
@@ -37,15 +44,28 @@ test "HTTP/3 server matches only the exact CONNECT method" (sys: &System) {
     ]
     for (method, status) in cases {
         p := if method == "CONNECT" {
-            fields.Pseudo(method: method, scheme: "", authority: "example.com:443", path: "")
+            fields.Pseudo(method, scheme: "", authority: "example.com:443", path: "")
         } else {
-            fields.Pseudo(method: method, scheme: "https", authority: "example.com", path: "/")
+            fields.Pseudo(method, scheme: "https", authority: "example.com", path: "/")
         }
         cex := try h3.Exchange.Open(cs.Ref(), io, &p, &empty, true)
         defer cex.Release(cs.Ref())
         try active.Acquire(io, 1)
         sex := try h3.Exchange.Accept(ss.Ref(), io)
-        ServeH3Request[str, int](ss.Ref(), sex, h, h, io, &opts, &active, &budget, &method, none, some(TestH3MethodHandler), none)
+        ServeH3Request[str, int](
+            ss.Ref(),
+            sex,
+            h,
+            h,
+            io,
+            &opts,
+            &active,
+            &budget,
+            &method,
+            none,
+            some(TestH3MethodHandler),
+            none,
+        )
         head := try cex.Head(sys.arena, io)
         Assert(head.status == status)
     }

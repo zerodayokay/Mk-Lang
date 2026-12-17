@@ -127,7 +127,15 @@ TxEdScalar(n: u64): [32]u8 {
 // verifiers must find for themselves; k_j depends on the key's bytes as
 // given. It reports whether the two verifiers agree on every one, and counts
 // the good ones in good and the others in bad.
-TxEdTorsionSigs(public: &[32]u8, a: &[32]u8, t: &Pt, n: int, seed: u64, good: mut int, bad: mut int): bool {
+TxEdTorsionSigs(
+    public: &[32]u8,
+    a: &[32]u8,
+    t: &Pt,
+    n: int,
+    seed: u64,
+    good: mut int,
+    bad: mut int,
+): bool {
     for m in 0..n {
         var msg: [24]u8 = [0; 24]
         PutLe64(mut msg, 0, TxCaMix(seed +% Cast[u64](m)))

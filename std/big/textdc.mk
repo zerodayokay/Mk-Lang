@@ -48,7 +48,16 @@ TextLarge(a: &Arena, buf: mut []u8, x: []u64, ub: u64): OutOfMemory!int {
 // TextBlock writes x's digits right-aligned over all of buf, left-padded
 // with '0'; x < base^buf.Len(). table holds the powers it may divide by. At
 // depth 0 it converts x by the leaf's chunk loop alone.
-TextBlock(s: &Arena, buf: mut []u8, x: []u64, ub: u64, k: int, bb: u64, table: [][]u64, depth: u8): OutOfMemory!void {
+TextBlock(
+    s: &Arena,
+    buf: mut []u8,
+    x: []u64,
+    ub: u64,
+    k: int,
+    bb: u64,
+    table: [][]u64,
+    depth: u8,
+): OutOfMemory!void {
     var q := x
     var hi := buf.Len()
     var t := table.Len() - 1

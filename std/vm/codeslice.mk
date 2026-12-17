@@ -62,7 +62,7 @@ export CodeRegion.Split(&self, offset: int, len: int): Error!CodeSlice from self
     if !ClaimPages(claims, offset / ps, len / ps) {
         fail Os(code: 170)
     }
-    return CodeSlice(c: self.c, bits: self.bits, claims: claims, off: offset, len: len)
+    return CodeSlice(c: self.c, bits: self.bits, claims, off: offset, len)
 }
 
 // ClaimPages sets the claim bits of pages [first, first + k) when none of
@@ -184,9 +184,7 @@ export CodeSlice.EditRange(mut self, offset: int, len: int): Error!CodeWriter fr
 /// and commit state, and a later Split may claim them. O(len / (64 pages))
 /// atomic bitmap words; allocates nothing.
 export CodeSlice.Done(self) {
-    CodeSlice(c, bits, claims, off, len) := self
-    _ = c
-    _ = bits
+    CodeSlice(claims, off, len, ..) := self
     ps := sys.PageSize()
     UnclaimPages(claims, off / ps, len / ps)
 }

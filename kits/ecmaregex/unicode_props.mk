@@ -47,13 +47,7 @@ export struct UnicodeProp {
 
 /// EmptyProp returns a sentinel empty UnicodeProp.
 export EmptyProp(): UnicodeProp {
-    return UnicodeProp(
-        kind: PropKind.None,
-        mask: 0,
-        bin: text.Property.Ascii,
-        script: text.Script.Unknown,
-        str_kind: StrPropKind.None,
-    )
+    return UnicodeProp(script: text.Script.Unknown, ..zero)
 }
 
 /// IsLineTerminator returns true for ECMA-262 LineTerminator characters (LF, CR, LS, PS).
@@ -102,7 +96,7 @@ const CatKeys: []str = [
     "Pe", "Pf", "Pi", "Po", "Private_Use", "Ps", "Punctuation", "S", "Sc",
     "Separator", "Sk", "Sm", "So", "Space_Separator", "Spacing_Mark", "Surrogate",
     "Symbol", "Titlecase_Letter", "Unassigned", "Uppercase_Letter", "Z", "Zl", "Zp",
-    "Zs", "cntrl", "digit", "punct"
+    "Zs", "cntrl", "digit", "punct",
 ]
 
 // Bitmask over Category ordinals 0..29 matching std.text.Category order.
@@ -119,7 +113,7 @@ const CatMasks: []u32 = [
     0x00004000, 0x00010000, 0x00008000, 0x00020000, 0x10000000, 0x00002000, 0x0003F800, 0x003C0000, 0x00080000,
     0x01C00000, 0x00100000, 0x00040000, 0x00200000, 0x00400000, 0x00000040, 0x08000000,
     0x003C0000, 0x00000004, 0x20000000, 0x00000001, 0x01C00000, 0x00800000, 0x01000000,
-    0x00400000, 0x02000000, 0x00000100, 0x0003F800
+    0x00400000, 0x02000000, 0x00000100, 0x0003F800,
 ]
 
 // Also recognize Cased_Letter long form alongside LC.
@@ -229,7 +223,7 @@ const ScriptKeys: []str = [
     "Vai", "Vaii", "Vith", "Vithkuqi", "Wancho", "Wara",
     "Warang_Citi", "Wcho", "Xpeo", "Xsux", "Yezi", "Yezidi",
     "Yi", "Yiii", "Zanabazar_Square", "Zanb", "Zinh", "Zyyy",
-    "Zzzz"
+    "Zzzz",
 ]
 
 const ScriptVals: []text.Script = [
@@ -320,7 +314,7 @@ const ScriptVals: []text.Script = [
     text.Script.WarangCiti, text.Script.Wancho, text.Script.OldPersian, text.Script.Cuneiform,
     text.Script.Yezidi, text.Script.Yezidi, text.Script.Yi, text.Script.Yi,
     text.Script.ZanabazarSquare, text.Script.ZanabazarSquare, text.Script.Inherited, text.Script.Common,
-    text.Script.Unknown
+    text.Script.Unknown,
 ]
 
 const PropKeys: []str = [
@@ -340,7 +334,7 @@ const PropKeys: []str = [
     "RI", "Radical", "Regional_Indicator", "SD", "STerm", "Sentence_Terminal",
     "Soft_Dotted", "Term", "Terminal_Punctuation", "UIdeo", "Unified_Ideograph", "Upper",
     "Uppercase", "VS", "Variation_Selector", "WSpace", "White_Space", "XIDC",
-    "XIDS", "XID_Continue", "XID_Start", "space"
+    "XIDS", "XID_Continue", "XID_Start", "space",
 ]
 
 const PropVals: []text.Property = [
@@ -368,7 +362,7 @@ const PropVals: []text.Property = [
     text.Property.SoftDotted, text.Property.TerminalPunctuation, text.Property.TerminalPunctuation, text.Property.UnifiedIdeograph,
     text.Property.UnifiedIdeograph, text.Property.Uppercase, text.Property.Uppercase, text.Property.VariationSelector,
     text.Property.VariationSelector, text.Property.WhiteSpace, text.Property.WhiteSpace, text.Property.XidContinue,
-    text.Property.XidStart, text.Property.XidContinue, text.Property.XidStart, text.Property.WhiteSpace
+    text.Property.XidStart, text.Property.XidContinue, text.Property.XidStart, text.Property.WhiteSpace,
 ]
 
 /// ParseUnicodeProp parses an ECMA-262 \p{...} expression into UnicodeProp.
@@ -528,7 +522,7 @@ export ReadScalarFwd(units: []u16, pos: int, unicode_mode: bool): (cp: u32, next
         lo := u32(units[pos + 1])
         if lo >= 0xDC00 && lo <= 0xDFFF {
             cp := 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00)
-            return (cp: cp, next: pos + 2)
+            return (cp, next: pos + 2)
         }
     }
     return (cp: u, next: pos + 1)
@@ -541,7 +535,7 @@ export ReadScalarRev(units: []u16, pos: int, unicode_mode: bool): (cp: u32, prev
         hi := u32(units[pos - 2])
         if hi >= 0xD800 && hi <= 0xDBFF {
             cp := 0x10000 + ((hi - 0xD800) << 10) + (u - 0xDC00)
-            return (cp: cp, prev: pos - 2)
+            return (cp, prev: pos - 2)
         }
     }
     return (cp: u, prev: pos - 1)

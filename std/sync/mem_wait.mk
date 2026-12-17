@@ -46,12 +46,11 @@ struct WaitQ {
 }
 
 WaiterNew(io: Io, need: int): Waiter {
-    return Waiter(next: raw.Null[Waiter](), prev: raw.Null[Waiter](), wake: raw.Null[Waiter](),
-        state: raw.Atomic[u32].New(0), io: io, need: need, since: 0, queued: false, starving: false)
+    return Waiter(io, need, ..zero)
 }
 
 WaitQNew(): WaitQ {
-    return WaitQ(head: raw.Null[Waiter](), tail: raw.Null[Waiter]())
+    return Zero()
 }
 
 // The queue under a held spin lock.

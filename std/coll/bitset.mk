@@ -89,7 +89,7 @@ export Bitset.New(a: &Arena, bits: int): OutOfMemory!Bitset {
         raw.Fail(2, "Bitset.New: negative length")
     }
     s := try a.Slice[u64](BitWords(bits))
-    return Bitset(ptr: raw.DataMut(s), bits: bits, alloc: a.Alloc())
+    return Bitset(ptr: raw.DataMut(s), bits, alloc: a.Alloc())
 }
 
 // BitWord is the index of the word holding bit i, after the bounds check
@@ -104,13 +104,13 @@ BitWord(b: &Bitset, i: int, op: str): int {
 
 /// Sets bit i; panics (code 2) unless 0 <= i < Len(). O(1).
 export Bitset.Set(mut self, i: int) {
-    w := SlotMut(self.ptr, BitWord(&*self, i, "Bitset.Set: index out of range"))
+    w := SlotMut(self.ptr, BitWord(&self, i, "Bitset.Set: index out of range"))
     *w = *w | (u64(1) << (i & 63))
 }
 
 /// Clears bit i; panics (code 2) unless 0 <= i < Len(). O(1).
 export Bitset.Remove(mut self, i: int) {
-    w := SlotMut(self.ptr, BitWord(&*self, i, "Bitset.Remove: index out of range"))
+    w := SlotMut(self.ptr, BitWord(&self, i, "Bitset.Remove: index out of range"))
     *w = *w & ~(u64(1) << (i & 63))
 }
 
@@ -139,7 +139,13 @@ export Bitset.ClearAll(mut self) {
 /// An iterator over all set bit indices in ascending order. O(1); allocates
 /// nothing.
 export Bitset.IterOnes(&self): BitsetIterOnes from self {
-    return BitsetIterOnes(ptr: self.ptr, words: BitWords(self.bits), word_idx: 0, cur: 0, marker: [])
+    return BitsetIterOnes(
+        ptr: self.ptr,
+        words: BitWords(self.bits),
+        word_idx: 0,
+        cur: 0,
+        marker: [],
+    )
 }
 
 HeapBitEnsure(b: mut HeapBitset, a: &Alloc, need_bits: int): OutOfMemory!void {
@@ -179,7 +185,7 @@ export HeapBitset.Resize(mut self, a: &Alloc, bits: int): OutOfMemory!void {
         raw.Fail(2, "HeapBitset.Resize: negative length")
     }
     if bits > self.bits {
-        try HeapBitEnsure(mut *self, a, bits)
+        try HeapBitEnsure(mut self, a, bits)
         return
     }
     if bits == self.bits {
@@ -209,7 +215,7 @@ export HeapBitset.Set(mut self, a: &Alloc, i: int): OutOfMemory!void {
         fail OutOfMemory
     }
     if i >= self.bits {
-        try HeapBitEnsure(mut *self, a, i + 1)
+        try HeapBitEnsure(mut self, a, i + 1)
     }
     w := SlotMut(self.ptr, i >> 6)
     *w = *w | (u64(1) << (i & 63))
@@ -262,7 +268,7 @@ export HeapBitset.ClearAll(mut self) {
 /// growth. O(max(Len(), other.Len()) / 64).
 export HeapBitset.Union(mut self, a: &Alloc, other: &HeapBitset): OutOfMemory!void {
     if other.bits > self.bits {
-        try HeapBitEnsure(mut *self, a, other.bits)
+        try HeapBitEnsure(mut self, a, other.bits)
     }
     m := BitWords(other.bits)
     for k in 0..m {
@@ -289,14 +295,20 @@ export HeapBitset.Intersect(mut self, other: &HeapBitset) {
 /// An iterator over all set bit indices in ascending order, using Ctz64.
 /// O(1); allocates nothing.
 export HeapBitset.IterOnes(&self): BitsetIterOnes from self {
-    return BitsetIterOnes(ptr: self.ptr, words: BitWords(self.bits), word_idx: 0, cur: 0, marker: [])
+    return BitsetIterOnes(
+        ptr: self.ptr,
+        words: BitWords(self.bits),
+        word_idx: 0,
+        cur: 0,
+        marker: [],
+    )
 }
 
 /// Frees the backing word buffer with a. Panics (code 12) when a is not the
 /// owner allocator. O(1).
 impl Free for HeapBitset {
     Free(self, a: &Alloc) {
-        HeapBitset(ptr, bits: _, cap, owner) := self
+        HeapBitset(ptr, cap, owner, ..) := self
         OwnerCheck(a, owner, "HeapBitset.Free")
         FreeSlots(a, ptr, cap)
     }

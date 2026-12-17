@@ -99,9 +99,7 @@ Text.Replacing(mut self, s: str, old: str, new: str): OutOfMemory!void {
         }
         var at := 0
         for at < n {
-            p := IndexByteIn(b, oc, at) else {
-                break
-            }
+            p := IndexByteIn(b, oc, at) else break
             try self.PushBytes(b[at..p])
             try self.PushBytes(nb)
             at = p + 1
@@ -123,11 +121,7 @@ Text.Replacing(mut self, s: str, old: str, new: str): OutOfMemory!void {
             break
         }
         if r < -1 {
-            if tw := TwoWay(b, op, -2 - r) {
-                p = tw
-            } else {
-                break
-            }
+            p = TwoWay(b, op, -2 - r) else break
         }
         try self.PushBytes(b[at..p])
         try self.PushBytes(nb)
@@ -252,7 +246,7 @@ export Text.Writer(mut self): Writer {
     ctx := TextCtx(self)
     // Built here, not through WriterOver: the evaluator refuses a call
     // whose signature takes an Io, and this one runs at compile time.
-    return Writer(io: InertIoValue(), table: &TextWriteTable, ctx: ctx, buf: ctx, used: 0, cap: 0)
+    return Writer(io: InertIoValue(), table: &TextWriteTable, ctx, buf: ctx, used: 0, cap: 0)
 }
 
 const TextWriteTable = WriterTable(write: TextWrite, flush: TextFlush)
@@ -263,9 +257,7 @@ TextWrite(w: mut Writer, b: []u8): WriteError!void {
     }
     unsafe "a text writer's ctx is the Text it was made from, which its loan keeps alive and exclusive" {
         t := mut *raw.PtrCast[u8, Text](w.ctx)
-        t.PushBytes(b) else {
-            fail WriteError
-        }
+        t.PushBytes(b) else fail WriteError
     }
 }
 
@@ -445,9 +437,7 @@ LineCopy(a: &Arena, b: []u8, nl: bool): ReadError|OutOfMemory!str from a {
     if nl && n > 0 && b[n - 1] == 0x0D {
         n -= 1
     }
-    s := str.From(b[0..n]) else {
-        fail ReadError
-    }
+    s := str.From(b[0..n]) else fail ReadError
     return try a.Dup(s)
 }
 

@@ -71,7 +71,12 @@ CrcBlock(data: []u8, i: int): simd.Vec[u64, 2] {
 
 // CrcFold is a folded onto b with the constants k1 (for a's low word) and
 // k2 (its high word).
-CrcFold(a: simd.Vec[u64, 2], b: simd.Vec[u64, 2], k1: u64, k2: u64): simd.Vec[u64, 2] cpu "sse2, pclmul, aes" {
+CrcFold(
+    a: simd.Vec[u64, 2],
+    b: simd.Vec[u64, 2],
+    k1: u64,
+    k2: u64,
+): simd.Vec[u64, 2] cpu "sse2, pclmul, aes" {
     p := raw.Clmul64(a.Lane(0), k1)
     q := raw.Clmul64(a.Lane(1), k2)
     return b ^ simd.Vec[u64, 2].FromArray([p.lo ^ q.lo, p.hi ^ q.hi])
@@ -107,7 +112,15 @@ Crc32Ni(c: u32, data: []u8, fold: mut [16]u8): int cpu "sse2, pclmul, aes" {
 // bytes before at, 64 bytes at a time, then into one, then 16 bytes
 // at a time; it writes the last accumulator to fold and returns the bytes
 // consumed, data.Len() / 16 * 16.
-CrcFour(a3: simd.Vec[u64, 2], a2: simd.Vec[u64, 2], a1: simd.Vec[u64, 2], a0: simd.Vec[u64, 2], data: []u8, at: int, fold: mut [16]u8): int cpu "sse2, pclmul, aes" {
+CrcFour(
+    a3: simd.Vec[u64, 2],
+    a2: simd.Vec[u64, 2],
+    a1: simd.Vec[u64, 2],
+    a0: simd.Vec[u64, 2],
+    data: []u8,
+    at: int,
+    fold: mut [16]u8,
+): int cpu "sse2, pclmul, aes" {
     n := data.Len() / 16 * 16
     var x3 := a3
     var x2 := a2

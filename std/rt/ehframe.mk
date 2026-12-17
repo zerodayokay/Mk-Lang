@@ -43,7 +43,7 @@ struct EhState {
     pins: [64]u64
 }
 
-var EhTables: EhState = EhState(mu: raw.Atomic[u32].New(0), head: raw.Atomic[uint].New(0), pins: [0; 64])
+var EhTables: EhState = Zero[EhState]()
 
 EhChunkPtr(addr: uint): *EhChunk {
     unsafe "addr is a committed EhChunk slab" {
@@ -139,7 +139,11 @@ export EhRegister(x_base: uint, start: uint, len: int): bool {
     for cur != 0 {
         for k in 0..EhSlots {
             s := EhWord(cur, 3, k).Load()
-            if s & 3 == 2 && EhWord(cur, 0, k).Load() == u64(x_base) && EhWord(cur, 1, k).Load() == u64(start) {
+            if s & 3 == 2 && EhWord(
+                cur,
+                0,
+                k,
+            ).Load() == u64(x_base) && EhWord(cur, 1, k).Load() == u64(start) {
                 // Edge: seq_cst; takes the record out of live before its end changes.
                 if EhWord(cur, 3, k).Cas(s, s + 1) {
                     EhWaitUnpinned(EhRecordId(cur, k))
@@ -201,7 +205,11 @@ EhUnregisterImpl(x_base: uint) {
         for k in 0..EhSlots {
             s := EhWord(cur, 3, k).Load()
             // Edge: seq_cst; the Cas takes the record out of live before the wait.
-            if s & 3 == 2 && EhWord(cur, 0, k).Load() == u64(x_base) && EhWord(cur, 3, k).Cas(s, s + 1) {
+            if s & 3 == 2 && EhWord(
+                cur,
+                0,
+                k,
+            ).Load() == u64(x_base) && EhWord(cur, 3, k).Cas(s, s + 1) {
                 EhWaitUnpinned(EhRecordId(cur, k))
                 EhWord(cur, 0, k).Store(0)
                 EhWord(cur, 1, k).Store(0)
@@ -251,10 +259,6 @@ struct CfaState {
     has_z: bool
     cie_insns_start: uint
     cie_insns_end: uint
-}
-
-ZeroFrame(): CfaFrame {
-    return CfaFrame(cfa_reg: 0, cfa_off: 0, rule: [0; 33], val: [0; 33])
 }
 
 struct EhCur {
@@ -310,7 +314,7 @@ EhCur.ULEB(mut self): ?u64 {
     var out: u64 = 0
     var shift: u64 = 0
     for _ in 0..10 {
-        b := self.U8() else { return none }
+        b := self.U8() else return none
         out |= u64(b & 0x7F) << shift
         if (b & 0x80) == 0 {
             return some(out)
@@ -324,7 +328,7 @@ EhCur.SLEB(mut self): ?i64 {
     var out: u64 = 0
     var shift: u64 = 0
     for _ in 0..10 {
-        b := self.U8() else { return none }
+        b := self.U8() else return none
         out |= u64(b & 0x7F) << shift
         shift += 7
         if (b & 0x80) == 0 {
@@ -346,33 +350,33 @@ EhCur.Encoded(mut self, enc: u8, apply_base: bool): ?u64 {
     var val: u64 = 0
     match fmt {
         0x00 | 0x04 {
-            val = self.U64() else { return none }
+            val = self.U64() else return none
         }
         0x01 {
-            val = self.ULEB() else { return none }
+            val = self.ULEB() else return none
         }
         0x02 {
-            x := self.U16() else { return none }
+            x := self.U16() else return none
             val = u64(x)
         }
         0x03 {
-            x := self.U32() else { return none }
+            x := self.U32() else return none
             val = u64(x)
         }
         0x09 {
-            x := self.SLEB() else { return none }
+            x := self.SLEB() else return none
             val = Trunc[u64](x)
         }
         0x0A {
-            x := self.U16() else { return none }
+            x := self.U16() else return none
             val = Trunc[u64](i64(Trunc[i16](x)))
         }
         0x0B {
-            x := self.U32() else { return none }
+            x := self.U32() else return none
             val = Trunc[u64](i64(Trunc[i32](x)))
         }
         0x0C {
-            val = self.U64() else { return none }
+            val = self.U64() else return none
         }
         _ {
             return none
@@ -392,7 +396,7 @@ ParseCie(cie_ptr: uint, table_start: uint, table_end: uint, st: mut CfaState): b
         return false
     }
     var hdr := EhCur(pos: cie_ptr, lim: cie_ptr + 4)
-    len := hdr.U32() else { return false }
+    len := hdr.U32() else return false
     if len == 0 || len == 0xFFFF_FFFF {
         return false
     }
@@ -401,38 +405,38 @@ ParseCie(cie_ptr: uint, table_start: uint, table_end: uint, st: mut CfaState): b
         return false
     }
     var c := EhCur(pos: cie_ptr + 4, lim: cie_end)
-    id := c.U32() else { return false }
+    id := c.U32() else return false
     if id != 0 {
         return false
     }
-    ver := c.U8() else { return false }
+    ver := c.U8() else return false
     if ver != 1 && ver != 3 && ver != 4 {
         return false
     }
     aug_start := c.pos
     var aug_end := aug_start
     for {
-        b := c.U8() else { return false }
+        b := c.U8() else return false
         if b == 0 {
             break
         }
         aug_end += 1
     }
     if ver >= 4 {
-        _ = c.U8() else { return false }
-        _ = c.U8() else { return false }
+        _ = c.U8() else return false
+        _ = c.U8() else return false
     }
-    ca := c.ULEB() else { return false }
-    da := c.SLEB() else { return false }
+    ca := c.ULEB() else return false
+    da := c.SLEB() else return false
     if ca == 0 {
         return false
     }
     var ra: int = 0
     if ver == 1 {
-        r := c.U8() else { return false }
+        r := c.U8() else return false
         ra = int(r)
     } else {
-        r := c.ULEB() else { return false }
+        r := c.ULEB() else return false
         ra = Trunc[int](r)
     }
     if ra < 0 || ra >= DwMaxRegs {
@@ -450,7 +454,7 @@ ParseCie(cie_ptr: uint, table_start: uint, table_end: uint, st: mut CfaState): b
         }
         if first_z == 122 {
             st.has_z = true
-            alen := c.ULEB() else { return false }
+            alen := c.ULEB() else return false
             z_end := c.pos + Trunc[uint](alen)
             if z_end > cie_end {
                 return false
@@ -464,12 +468,12 @@ ParseCie(cie_ptr: uint, table_start: uint, table_end: uint, st: mut CfaState): b
                 }
                 ap += 1
                 if ch == 82 {
-                    st.fde_enc = zc.U8() else { return false }
+                    st.fde_enc = zc.U8() else return false
                 } else if ch == 76 {
-                    _ = zc.U8() else { return false }
+                    _ = zc.U8() else return false
                 } else if ch == 80 {
-                    pe := zc.U8() else { return false }
-                    _ = zc.Encoded(pe, true) else { return false }
+                    pe := zc.U8() else return false
+                    _ = zc.Encoded(pe, true) else return false
                 }
             }
             c.pos = z_end
@@ -480,11 +484,18 @@ ParseCie(cie_ptr: uint, table_start: uint, table_end: uint, st: mut CfaState): b
     return true
 }
 
-ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: bool, st: mut CfaState): bool {
+ExecCfaInsns(
+    start: uint,
+    end: uint,
+    init_loc: uint,
+    limit_pc: uint,
+    is_cie: bool,
+    st: mut CfaState,
+): bool {
     var c := EhCur(pos: start, lim: end)
     var loc := init_loc
     for c.pos < end {
-        op := c.U8() else { return false }
+        op := c.U8() else return false
         hi := op >> 6
         lo := op & 0x3F
         if hi == 1 {
@@ -496,7 +507,7 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
             continue
         }
         if hi == 2 {
-            off := c.ULEB() else { return false }
+            off := c.ULEB() else return false
             r := int(lo)
             if r < DwMaxRegs {
                 st.cur.rule[r] = RuleOffset
@@ -515,14 +526,14 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
         match op {
             0x00 {}
             0x01 {
-                nl := c.Encoded(st.fde_enc, true) else { return false }
+                nl := c.Encoded(st.fde_enc, true) else return false
                 if !is_cie && Trunc[uint](nl) > limit_pc {
                     return true
                 }
                 loc = Trunc[uint](nl)
             }
             0x02 {
-                d := c.U8() else { return false }
+                d := c.U8() else return false
                 nloc := loc + Trunc[uint](u64(d) * st.code_align)
                 if !is_cie && nloc > limit_pc {
                     return true
@@ -530,7 +541,7 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 loc = nloc
             }
             0x03 {
-                d := c.U16() else { return false }
+                d := c.U16() else return false
                 nloc := loc + Trunc[uint](u64(d) * st.code_align)
                 if !is_cie && nloc > limit_pc {
                     return true
@@ -538,7 +549,7 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 loc = nloc
             }
             0x04 {
-                d := c.U32() else { return false }
+                d := c.U32() else return false
                 nloc := loc + Trunc[uint](u64(d) * st.code_align)
                 if !is_cie && nloc > limit_pc {
                     return true
@@ -546,8 +557,8 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 loc = nloc
             }
             0x05 {
-                r := c.ULEB() else { return false }
-                off := c.ULEB() else { return false }
+                r := c.ULEB() else return false
+                off := c.ULEB() else return false
                 ri := Trunc[int](r)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.rule[ri] = RuleOffset
@@ -555,7 +566,7 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 }
             }
             0x06 {
-                r := c.ULEB() else { return false }
+                r := c.ULEB() else return false
                 ri := Trunc[int](r)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.rule[ri] = st.cie.rule[ri]
@@ -563,7 +574,7 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 }
             }
             0x07 {
-                r := c.ULEB() else { return false }
+                r := c.ULEB() else return false
                 ri := Trunc[int](r)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.rule[ri] = RuleUndefined
@@ -571,7 +582,7 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 }
             }
             0x08 {
-                r := c.ULEB() else { return false }
+                r := c.ULEB() else return false
                 ri := Trunc[int](r)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.rule[ri] = RuleSame
@@ -579,8 +590,8 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 }
             }
             0x09 {
-                r1 := c.ULEB() else { return false }
-                r2 := c.ULEB() else { return false }
+                r1 := c.ULEB() else return false
+                r2 := c.ULEB() else return false
                 ri := Trunc[int](r1)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.rule[ri] = RuleRegister
@@ -600,8 +611,8 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 }
             }
             0x0C {
-                r := c.ULEB() else { return false }
-                off := c.ULEB() else { return false }
+                r := c.ULEB() else return false
+                off := c.ULEB() else return false
                 ri := Trunc[int](r)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.cfa_reg = ri
@@ -609,26 +620,26 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 }
             }
             0x0D {
-                r := c.ULEB() else { return false }
+                r := c.ULEB() else return false
                 ri := Trunc[int](r)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.cfa_reg = ri
                 }
             }
             0x0E {
-                off := c.ULEB() else { return false }
+                off := c.ULEB() else return false
                 st.cur.cfa_off = Trunc[i64](off)
             }
             0x10 {
-                elen := c.ULEB() else { return false }
+                elen := c.ULEB() else return false
                 if c.pos + Trunc[uint](elen) > end {
                     return false
                 }
                 c.pos += Trunc[uint](elen)
             }
             0x11 {
-                r := c.ULEB() else { return false }
-                off := c.SLEB() else { return false }
+                r := c.ULEB() else return false
+                off := c.SLEB() else return false
                 ri := Trunc[int](r)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.rule[ri] = RuleOffset
@@ -636,8 +647,8 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 }
             }
             0x12 {
-                r := c.ULEB() else { return false }
-                off := c.SLEB() else { return false }
+                r := c.ULEB() else return false
+                off := c.SLEB() else return false
                 ri := Trunc[int](r)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.cfa_reg = ri
@@ -645,12 +656,12 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 }
             }
             0x13 {
-                off := c.SLEB() else { return false }
+                off := c.SLEB() else return false
                 st.cur.cfa_off = off * st.data_align
             }
             0x14 {
-                r := c.ULEB() else { return false }
-                off := c.ULEB() else { return false }
+                r := c.ULEB() else return false
+                off := c.ULEB() else return false
                 ri := Trunc[int](r)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.rule[ri] = RuleValOffset
@@ -658,8 +669,8 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 }
             }
             0x15 {
-                r := c.ULEB() else { return false }
-                off := c.SLEB() else { return false }
+                r := c.ULEB() else return false
+                off := c.SLEB() else return false
                 ri := Trunc[int](r)
                 if ri >= 0 && ri < DwMaxRegs {
                     st.cur.rule[ri] = RuleValOffset
@@ -667,15 +678,15 @@ ExecCfaInsns(start: uint, end: uint, init_loc: uint, limit_pc: uint, is_cie: boo
                 }
             }
             0x16 {
-                _ = c.ULEB() else { return false }
-                elen := c.ULEB() else { return false }
+                _ = c.ULEB() else return false
+                elen := c.ULEB() else return false
                 if c.pos + Trunc[uint](elen) > end {
                     return false
                 }
                 c.pos += Trunc[uint](elen)
             }
             0x2E {
-                _ = c.ULEB() else { return false }
+                _ = c.ULEB() else return false
             }
             _ {
                 return false
@@ -689,7 +700,7 @@ FindFdeInSlice(start: uint, end: uint, pc: uint, st: mut CfaState): bool {
     var p := start
     for p + 4 <= end {
         var c := EhCur(pos: p, lim: end)
-        len := c.U32() else { break }
+        len := c.U32() else break
         if len == 0 || len == 0xFFFF_FFFF {
             break
         }
@@ -698,7 +709,7 @@ FindFdeInSlice(start: uint, end: uint, pc: uint, st: mut CfaState): bool {
             break
         }
         c.lim = nxt
-        cie_id := c.U32() else { break }
+        cie_id := c.U32() else break
         if cie_id != 0 {
             cie_ptr := (p + 4) -% Trunc[uint](cie_id)
             if cie_ptr < p + 4 && ParseCie(cie_ptr, start, end, st) {
@@ -722,10 +733,17 @@ FindFdeInSlice(start: uint, end: uint, pc: uint, st: mut CfaState): bool {
                         }
                         c.pos += Trunc[uint](zl)
                     }
-                    st.cur = ZeroFrame()
-                    st.cie = ZeroFrame()
+                    st.cur = Zero()
+                    st.cie = Zero()
                     st.sp_top = 0
-                    if ExecCfaInsns(st.cie_insns_start, st.cie_insns_end, Trunc[uint](pc_begin), pc, true, st) {
+                    if ExecCfaInsns(
+                        st.cie_insns_start,
+                        st.cie_insns_end,
+                        Trunc[uint](pc_begin),
+                        pc,
+                        true,
+                        st,
+                    ) {
                         st.cie = st.cur
                         if ExecCfaInsns(c.pos, nxt, Trunc[uint](pc_begin), pc, false, st) {
                             return true
@@ -777,16 +795,17 @@ FindFdeInTablesPinned(pc: uint, st: mut CfaState, pin: &raw.Atomic[uint]): bool 
 }
 
 HasFdeAt(pc: uint): bool {
-    var st := CfaState(
-        cur: ZeroFrame(), cie: ZeroFrame(),
-        stack: [ZeroFrame(); 4], sp_top: 0,
-        code_align: 1, data_align: -8, ra_reg: 16, fde_enc: 0, has_z: false,
-        cie_insns_start: 0, cie_insns_end: 0,
-    )
+    var st := CfaState(code_align: 1, data_align: -8, ra_reg: 16, ..zero)
     return FindFdeInTables(pc, mut st)
 }
 
-StepCfa(st: &CfaState, is_arm64: bool, stack_lo: uint, stack_hi: uint, regs: mut []u64): (ok: bool, next_pc: uint) {
+StepCfa(
+    st: &CfaState,
+    is_arm64: bool,
+    stack_lo: uint,
+    stack_hi: uint,
+    regs: mut []u64,
+): (ok: bool, next_pc: uint) {
     if st.cur.cfa_reg < 0 || st.cur.cfa_reg >= DwMaxRegs {
         return (ok: false, next_pc: 0)
     }
@@ -835,12 +854,20 @@ StepCfa(st: &CfaState, is_arm64: bool, stack_lo: uint, stack_hi: uint, regs: mut
 
 /// EhStepTest runs one `.eh_frame` unwind step against an explicit `.eh_frame`
 /// slice `[start, end)` and register array for unit testing across targets.
-export EhStepTest(start: uint, end: uint, is_arm64: bool, stack_lo: uint, stack_hi: uint, regs: mut []u64, pc: mut uint): bool {
+export EhStepTest(
+    start: uint,
+    end: uint,
+    is_arm64: bool,
+    stack_lo: uint,
+    stack_hi: uint,
+    regs: mut []u64,
+    pc: mut uint,
+): bool {
     var st := CfaState(
-        cur: ZeroFrame(), cie: ZeroFrame(),
-        stack: [ZeroFrame(); 4], sp_top: 0,
-        code_align: 1, data_align: -8, ra_reg: if is_arm64 { 30 } else { 16 }, fde_enc: 0, has_z: false,
-        cie_insns_start: 0, cie_insns_end: 0,
+        code_align: 1,
+        data_align: -8,
+        ra_reg: if is_arm64 { 30 } else { 16 },
+        ..zero
     )
     if !FindFdeInSlice(start, end, *pc, mut st) {
         return false
@@ -897,10 +924,10 @@ JitBacktraceWalk(pcs: mut []uint): int {
         var n := 0
         var first := true
         var st := CfaState(
-            cur: ZeroFrame(), cie: ZeroFrame(),
-            stack: [ZeroFrame(); 4], sp_top: 0,
-            code_align: 1, data_align: -8, ra_reg: if is_arm64 { 30 } else { 16 }, fde_enc: 0, has_z: false,
-            cie_insns_start: 0, cie_insns_end: 0,
+            code_align: 1,
+            data_align: -8,
+            ra_reg: if is_arm64 { 30 } else { 16 },
+            ..zero
         )
         for n < pcs.Len() {
             pcs[n] = pc
@@ -944,10 +971,10 @@ JitBacktraceWalk(pcs: mut []uint): int {
     hi := bounds.hi
     var n := 0
     var st := CfaState(
-        cur: ZeroFrame(), cie: ZeroFrame(),
-        stack: [ZeroFrame(); 4], sp_top: 0,
-        code_align: 1, data_align: -8, ra_reg: if is_arm64 { 30 } else { 16 }, fde_enc: 0, has_z: false,
-        cie_insns_start: 0, cie_insns_end: 0,
+        code_align: 1,
+        data_align: -8,
+        ra_reg: if is_arm64 { 30 } else { 16 },
+        ..zero
     )
     for n < pcs.Len() {
         if fp < lo || fp > hi -% 16 || fp & 7 != 0 {

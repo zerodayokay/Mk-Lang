@@ -30,9 +30,7 @@ struct HkState {
     notes: raw.Atomic[u32]
 }
 
-var Hk: HkState = HkState(base: raw.Atomic[u64].New(0), bad: raw.Atomic[u32].New(0),
-    full: raw.Atomic[u32].New(0), suspend: raw.Atomic[u32].New(0), nested: raw.Atomic[u32].New(0),
-    notes: raw.Atomic[u32].New(0))
+var Hk: HkState = Zero[HkState]()
 
 const HkMax: int = 64
 const HkId: int = 0
@@ -175,7 +173,7 @@ HkLeave(io: Io, x: u64) {
 // and a UDP datagram to itself), rounds times.
 HkWork(io: Io, turn: &raw.Atomic[u32], me: u32, rounds: int, udp: bool) {
     var h: uint = 0
-    var to := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+    var to := Zero[core.IoAddr]()
     to.ip[0] = 127
     to.ip[3] = 1
     if udp {
@@ -184,9 +182,9 @@ HkWork(io: Io, turn: &raw.Atomic[u32], me: u32, rounds: int, udp: bool) {
         h = Trunc[uint](u.value)
         to.port = Trunc[u16](u.os)
     }
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     var buf: [8]u8 = [0; 8]
-    var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+    var from := Zero[core.IoAddr]()
     for k in 0..rounds {
         Assert(NativeYield(io).err == core.SysErr.None)
         Assert(NativeSleep(io, Trunc[i64](k % 3) * 1_000).err == core.SysErr.None)
@@ -264,7 +262,11 @@ test "RT-Os-Hooks-Nested: an enter that suspends calls no hook, and still altern
     var mem: [256]u64 = [0; 256]
     HkReset(mut mem)
     Hk.suspend.Store(1)
-    turns: [3]raw.Atomic[u32] = [raw.Atomic[u32].New(0), raw.Atomic[u32].New(0), raw.Atomic[u32].New(0)]
+    turns: [3]raw.Atomic[u32] = [
+        raw.Atomic[u32].New(0),
+        raw.Atomic[u32].New(0),
+        raw.Atomic[u32].New(0),
+    ]
     scope s := io.Scope() {
         for p in 0..3 {
             s.go HkWork(io, &turns[p], 0, 20, p == 0)

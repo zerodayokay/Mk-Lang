@@ -33,7 +33,11 @@ export mut view struct Failing {
     nfails: Cell[int]
 }
 
-const FailingTable = core.AllocTable(alloc: FailingAllocEntry, resize: FailingResizeEntry, free: FailingFreeEntry)
+const FailingTable = core.AllocTable(
+    alloc: FailingAllocEntry,
+    resize: FailingResizeEntry,
+    free: FailingFreeEntry,
+)
 
 // FailingLast is NewFrom's last: no run makes that many requests.
 const FailingLast = 9223372036854775807
@@ -61,7 +65,17 @@ FailingMake(inner: &Alloc, at: int, last: int): Failing {
         lo = 0
         hi = -1
     }
-    return Failing(own: Own(ctx: Cell[*u8].New(raw.Null[u8]()), table: Cell[*core.AllocTable].New(raw.Of(&FailingTable))), inner: inner, at: lo, last: hi, nreqs: Cell[int].New(0), nfails: Cell[int].New(0))
+    return Failing(
+        own: Own(
+            ctx: Cell[*u8].New(raw.Null[u8]()),
+            table: Cell[*core.AllocTable].New(raw.Of(&FailingTable)),
+        ),
+        inner,
+        at: lo,
+        last: hi,
+        nreqs: Cell[int].New(0),
+        nfails: Cell[int].New(0),
+    )
 }
 
 /// The allocator that fails the picked requests with OutOfMemory, without

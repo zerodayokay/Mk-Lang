@@ -72,7 +72,12 @@ export Slice[T].GetPair(mut self, i: int, j: int): ?(a: mut T, b: mut T) from se
 
 /// The elements at i, j and k, writable in argument order. Returns none
 /// if any two indices are equal or any is out of range. O(1); allocates nothing.
-export Slice[T].GetManyMut3(mut self, i: int, j: int, k: int): ?(a: mut T, b: mut T, c: mut T) from self {
+export Slice[T].GetManyMut3(
+    mut self,
+    i: int,
+    j: int,
+    k: int,
+): ?(a: mut T, b: mut T, c: mut T) from self {
     s := self.ItemsMut()
     n := s.Len()
     if i == j || i == k || j == k || i < 0 || i >= n || j < 0 || j >= n || k < 0 || k >= n {
@@ -117,7 +122,7 @@ export Slice[T].Chunks(&self, n: int): Chunks[T] from self {
     if n <= 0 {
         raw.Fail(8, "Slice.Chunks: the piece length must be above 0")
     }
-    return Chunks[T](xs: self.Items(), pos: 0, n: n)
+    return Chunks[T](xs: self.Items(), pos: 0, n)
 }
 
 /// The elements in mut pieces of n, the last one shorter, each handed out
@@ -128,7 +133,7 @@ export Slice[T].ChunksMut(mut self, n: int): ChunksMut[T] from self {
     }
     s := self.ItemsMut()
     k := s.Len()
-    return ChunksMut[T](ptr: raw.DataMut(s), left: k, n: n, marker: [])
+    return ChunksMut[T](ptr: raw.DataMut(s), left: k, n, marker: [])
 }
 
 /// The next piece, or none after the last. O(1); allocates nothing.

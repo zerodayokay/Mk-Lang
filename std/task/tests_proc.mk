@@ -263,7 +263,11 @@ test "RT-Os-Spawn-Both stdout and stderr past the pipe buffer, drained at once" 
     var want: u64 = 0
     if PWin() {
         // 2,000 lines of 64 bytes and CR LF on each stream (132 KB each).
-        r = PShell(sys.io, "for /l %i in (1,1,2000) do @(echo 0123456789012345678901234567890123456789012345678901234567890123& 1>&2 echo 0123456789012345678901234567890123456789012345678901234567890123)", mut c)
+        r = PShell(
+            sys.io,
+            "for /l %i in (1,1,2000) do @(echo 0123456789012345678901234567890123456789012345678901234567890123& 1>&2 echo 0123456789012345678901234567890123456789012345678901234567890123)",
+            mut c,
+        )
         want = 2000 * 66
     } else {
         r = PShell(sys.io, "head -c 1048576 /dev/zero; head -c 1048576 /dev/zero 1>&2", mut c)

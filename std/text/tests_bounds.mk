@@ -66,10 +66,7 @@ test "the first offset is 0, the last the text's length, and Next stays none aft
     var it := WordBounds(s)
     var last := -1
     var n := 0
-    for {
-        b := it.Next() else {
-            break
-        }
+    for b := it.Next() {
         if n == 0 {
             Assert(b == 0)
         }

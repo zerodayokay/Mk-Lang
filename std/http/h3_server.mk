@@ -17,11 +17,22 @@ RunH3Listener(l: &net.MuxListener, io: Io) {
     l.Run(io) else {}
 }
 
-AcceptH3[C: Share, T: Send](l: &net.MuxListener, h: &Heap, rh: &Heap into ch, io: Io, o: &ServerOptions, sem: &sync.Semaphore, c: &C, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T]) {
+AcceptH3[C: Share, T: Send](
+    l: &net.MuxListener,
+    h: &Heap,
+    rh: &Heap into ch,
+    io: Io,
+    o: &ServerOptions,
+    sem: &sync.Semaphore,
+    c: &C,
+    ch: ?&Chan[T],
+    plain: ?DirectFn[C],
+    relay: ?RelayFn[C, T],
+) {
     scope connections := io.Scope() {
         defer connections.Cancel()
         for {
-            m := l.Accept(io) else { return }
+            m := l.Accept(io) else return
             sem.Acquire(io, 1) else {
                 m.Abandon()
                 return
@@ -31,7 +42,18 @@ AcceptH3[C: Share, T: Send](l: &net.MuxListener, h: &Heap, rh: &Heap into ch, io
     }
 }
 
-ServeH3[C: Share, T: Send](m: net.Mux, h: &Heap, rh: &Heap into ch, io: Io, o: &ServerOptions, sem: &sync.Semaphore, c: &C, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T]) {
+ServeH3[C: Share, T: Send](
+    m: net.Mux,
+    h: &Heap,
+    rh: &Heap into ch,
+    io: Io,
+    o: &ServerOptions,
+    sem: &sync.Semaphore,
+    c: &C,
+    ch: ?&Chan[T],
+    plain: ?DirectFn[C],
+    relay: ?RelayFn[C, T],
+) {
     defer sem.Release(1)
     sb := h3.Session.ServerWithQpack(h, io, &m, o.header_bytes, 4096, 16) else {
         m.Abandon()
@@ -48,19 +70,33 @@ ServeH3[C: Share, T: Send](m: net.Mux, h: &Heap, rh: &Heap into ch, io: Io, o: &
     scope requests := io.Scope() {
         defer requests.Cancel()
         requests.go RunH3Session(sess, io, &ready)
-        ready.Wait(io) else {}
-        for {
-            active.Acquire(io, 1) else { break }
+        var ready_ok := true
+        ready.Wait(io) else { ready_ok = false }
+        for ready_ok {
+            active.Acquire(io, 1) else break
             ex := h3.Exchange.Accept(sess, io) else e {
                 active.Release(1)
                 match e {
-                    h3.Violation(code, stream: _) { close_code = code }
+                    h3.Violation(code, ..) { close_code = code }
                     _ {}
                 }
                 break
             }
             last = ex.Id() + 4
-            requests.go ServeH3Request(sess, ex, h, rh, io, o, &active, &budget, c, ch, plain, relay)
+            requests.go ServeH3Request(
+                sess,
+                ex,
+                h,
+                rh,
+                io,
+                o,
+                &active,
+                &budget,
+                c,
+                ch,
+                plain,
+                relay,
+            )
         }
     }
     nc := io.NoCancel()
@@ -82,7 +118,15 @@ EmptyH3Response(ex: &h3.Exchange, io: Io, code: int) {
     ex.Respond(io, code, &headers, true) else { ex.Cancel() }
 }
 
-ReadH3RequestBody(ex: &h3.Exchange, a: &Alloc, io: Io, o: &ServerOptions, budget: &sync.Semaphore, reserved: mut int, body: mut HeapList[u8]): Error!void {
+ReadH3RequestBody(
+    ex: &h3.Exchange,
+    a: &Alloc,
+    io: Io,
+    o: &ServerOptions,
+    budget: &sync.Semaphore,
+    reserved: mut int,
+    body: mut HeapList[u8],
+): Error!void {
     var buf: [16384]u8 = [0; 16384]
     for {
         var n := 0
@@ -113,7 +157,20 @@ ReadH3RequestBody(ex: &h3.Exchange, a: &Alloc, io: Io, o: &ServerOptions, budget
     }
 }
 
-ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, rh: &Heap into ch, io: Io, o: &ServerOptions, sem: &sync.Semaphore, budget: &sync.Semaphore, c: &C, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T]) {
+ServeH3Request[C: Share, T: Send](
+    sess: &h3.Session,
+    ex: h3.Exchange,
+    h: &Heap,
+    rh: &Heap into ch,
+    io: Io,
+    o: &ServerOptions,
+    sem: &sync.Semaphore,
+    budget: &sync.Semaphore,
+    c: &C,
+    ch: ?&Chan[T],
+    plain: ?DirectFn[C],
+    relay: ?RelayFn[C, T],
+) {
     defer sem.Release(1)
     defer ex.Release(sess)
     a := h.Alloc()
@@ -141,8 +198,12 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
     var size := 0
     var has_cl := false
     for f in head.Iter() {
-        name := str.From(f.name) else { continue }
-        if name == ":method" && f.value.Len() == 7 && core.BytesEqual(f.value, 0, "CONNECT".AsBytes()) {
+        name := str.From(f.name) else continue
+        if name == ":method" && f.value.Len() == 7 && core.BytesEqual(
+            f.value,
+            0,
+            "CONNECT".AsBytes(),
+        ) {
             ex.StopReading(h3.H3NoError)
             EmptyH3Response(&ex, io, 501)
             return
@@ -205,9 +266,23 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
     res.version = HttpVersion.Http3
     res.secure = true
     declared: i64 = if has_cl { i64(size) } else { -1 }
-    h3_body_state := Mutex[H3BodyState].New(H3BodyState(read: 0, declared: declared, limit: i64(o.body_bytes), server_limit: i64(o.body_bytes), done: false, too_large: false, failed: false))
+    h3_body_state := Mutex[H3BodyState].New(H3BodyState(
+        declared,
+        limit: i64(o.body_bytes),
+        server_limit: i64(o.body_bytes),
+        ..zero
+    ))
     h3_body: ?&Mutex[H3BodyState] = if o.stream_bodies { some(&h3_body_state) } else { none }
-    link := Link(version: HttpVersion.Http3, peer: sess.PeerAddr(), cell: none, h2: none, h3: some(&ex), h1_body: none, h2_body: none, h3_body: h3_body, arena: none, io: io, rest: "".AsBytes(), pace: o.request_header, h3_port: 0)
+    link := Link(
+        version: HttpVersion.Http3,
+        peer: sess.PeerAddr(),
+        h3: some(&ex),
+        h3_body,
+        io,
+        rest: "".AsBytes(),
+        pace: o.request_header,
+        ..zero
+    )
     var failed := false
     var err_status := 0
     CallHandler(c, rh, ch, plain, relay, &arena, io, &req, mut res, &link) else e {
@@ -228,7 +303,7 @@ ServeH3Request[C: Share, T: Send](sess: &h3.Session, ex: h3.Exchange, h: &Heap, 
                     failed = true
                 }
             }
-            BadRequest(offset: _) {
+            BadRequest {
                 if o.stream_bodies && !res.fl.head {
                     err_status = 400
                 } else {
@@ -277,7 +352,7 @@ Response.SendH3(mut self, io: Io, ex: &h3.Exchange, last: bool): Error!void {
         }
         no_body := self.head || self.code == 204 || self.code == 304
         size := self.data.Bytes().Len() + self.text.Str().Len()
-        hs := try BuildH2OutHeaders(self.arena, &*self, !last, size)
+        hs := try BuildH2OutHeaders(self.arena, &self, !last, size)
         var normalized := List[H2ResField].New(self.arena)
         for f in &hs {
             name := LowerH3Name(self.arena, f.name, f.value) else {
@@ -286,7 +361,7 @@ Response.SendH3(mut self, io: Io, ex: &h3.Exchange, last: bool): Error!void {
                 self.fl.mode = FlushNoBody
                 return
             }
-            try normalized.Push(H2ResField(name: name, value: f.value))
+            try normalized.Push(H2ResField(name, value: f.value))
         }
         end := no_body || last && size == 0
         ex.Respond(io, self.code, normalized.Done()[..], end) else e {
@@ -313,11 +388,11 @@ Response.SendH3(mut self, io: Io, ex: &h3.Exchange, last: bool): Error!void {
     dn := db.Len()
     tb := self.text.Str().AsBytes()
     if self.fl.dsent < dn {
-        ex.Write(io, db[self.fl.dsent..dn], false) else e { fail MapH3Error(e) }
+        ex.Write(io, db[self.fl.dsent..dn], false) else e fail MapH3Error(e)
         self.fl.dsent = dn
     }
     if self.fl.tsent < tb.Len() || last {
-        ex.Write(io, tb[self.fl.tsent..], last) else e { fail MapH3Error(e) }
+        ex.Write(io, tb[self.fl.tsent..], last) else e fail MapH3Error(e)
         self.fl.tsent = tb.Len()
     }
     if !last {

@@ -36,5 +36,5 @@ export ThreadStackBounds(): (lo: uint, hi: uint) {
     unsafe "kernel32; lo and hi are words in this frame" {
         GetCurrentThreadStackLimits(raw.OfMut(mut lo), raw.OfMut(mut hi))
     }
-    return (lo: lo, hi: hi)
+    return (lo, hi)
 }

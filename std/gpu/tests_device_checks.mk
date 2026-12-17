@@ -23,7 +23,7 @@ import std.window
 
 IsDeviceLost(e: Error): bool {
     return match e {
-        DeviceLost(reason: _) { true }
+        DeviceLost(..) { true }
         _ { false }
     }
 }
@@ -51,26 +51,26 @@ SubmitClear(dev: mut Device, b: &Buffer): Error!void {
 // The Lost helpers each make one call and report whether it failed with
 // DeviceLost; a call that succeeds releases what it made.
 SubmitLost(dev: mut Device, b: &Buffer): bool {
-    SubmitClear(dev, b) else e { return IsDeviceLost(e) }
+    SubmitClear(dev, b) else e return IsDeviceLost(e)
     return false
 }
 
 NewBufferLost(dev: mut Device): bool {
     var u := NoBufferUsage
     u.storage = true
-    nb := dev.NewBuffer(256, u, "after_loss") else e { return IsDeviceLost(e) }
+    nb := dev.NewBuffer(256, u, "after_loss") else e return IsDeviceLost(e)
     nb.Close(dev)
     return false
 }
 
 EncoderLost(dev: mut Device): bool {
-    var enc := dev.Encoder("after_loss") else e { return IsDeviceLost(e) }
+    var enc := dev.Encoder("after_loss") else e return IsDeviceLost(e)
     enc.Abandon()
     return false
 }
 
 WaitIdleLost(dev: mut Device, io: Io): bool {
-    dev.WaitIdle(io) else e { return IsDeviceLost(e) }
+    dev.WaitIdle(io) else e return IsDeviceLost(e)
     return false
 }
 
@@ -125,7 +125,12 @@ PresentLoop(io: Io, dev: mut Device, sc: mut Swapchain, n: int): Error!bool {
                 onerr frame.Abandon()
                 var enc := try dev.Encoder("present")
                 onerr enc.Abandon()
-                cols := [ColorAttachment(target: frame.View(), resolve: none, load: Load.Clear(r: 0.2, g: 0.3, b: 0.4, a: 1.0), store: Store.Store)]
+                cols := [ColorAttachment(
+                    target: frame.View(),
+                    resolve: none,
+                    load: Load.Clear(r: 0.2, g: 0.3, b: 0.4, a: 1.0),
+                    store: Store.Store,
+                )]
                 var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "present"))
                 rp.End()
                 try enc.Submit()
@@ -149,7 +154,7 @@ PresentFrames(sys: &System, dev: mut Device, n: int): Error!bool {
     opts.visible = false
     opts.width = 64
     opts.height = 64
-    w := window.Open(sys.io, opts) else { return false }
+    w := window.Open(sys.io, opts) else return false
     var sc := dev.NewSwapchain(sys.io, &w, DefaultSwapchainOptions) else e {
         w.Close()
         if IsDeviceLost(e) {
@@ -254,9 +259,25 @@ test "device frames: 1000 recorded and submitted frames allocate nothing" (sys: 
     defer rt.Close(mut dev)
     rt_v := try dev.NewView(&rt, DefaultViewDesc)
     defer rt_v.Close(mut dev)
-    vs := try LoadShaderPair(sys.arena, mut dev, TriVsSpirvZ, TriVsDxilZ, Stage.Vertex, "VsMain", "fr_vs")
+    vs := try LoadShaderPair(
+        sys.arena,
+        mut dev,
+        TriVsSpirvZ,
+        TriVsDxilZ,
+        Stage.Vertex,
+        "VsMain",
+        "fr_vs",
+    )
     defer vs.Close(mut dev)
-    ps := try LoadShaderPair(sys.arena, mut dev, TriPsSpirvZ, TriPsDxilZ, Stage.Fragment, "PsMain", "fr_ps")
+    ps := try LoadShaderPair(
+        sys.arena,
+        mut dev,
+        TriPsSpirvZ,
+        TriPsDxilZ,
+        Stage.Fragment,
+        "PsMain",
+        "fr_ps",
+    )
     defer ps.Close(mut dev)
     var empty_bgls: [0]&BindGroupLayout = []
     pl := try dev.NewPipelineLayout(&empty_bgls, 0, "fr_pl")
@@ -277,7 +298,12 @@ test "device frames: 1000 recorded and submitted frames allocate nothing" (sys: 
         }
         var enc := try dev.Encoder("frame")
         onerr enc.Abandon()
-        cols := [ColorAttachment(target: &rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
+        cols := [ColorAttachment(
+            target: &rt_v,
+            resolve: none,
+            load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+            store: Store.Store,
+        )]
         var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "frame"))
         rp.SetPipeline(&pipe)
         rp.Draw(3, 1, 0, 0)
@@ -360,7 +386,12 @@ test "device writes: WriteBuffer ordered against submissions, odd-size texture c
     defer layer_view.Close(mut dev)
     var layer_enc := try dev.Encoder("different layer states")
     onerr layer_enc.Abandon()
-    colors := [ColorAttachment(target: &layer_view, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
+    colors := [ColorAttachment(
+        target: &layer_view,
+        resolve: none,
+        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: Store.Store,
+    )]
     desc := PassDesc(colors: &colors, depth: none, label: "layer 1")
     var layer_pass := layer_enc.RenderPass(&desc)
     layer_pass.End()
@@ -382,7 +413,12 @@ test "device writes: WriteBuffer ordered against submissions, odd-size texture c
     defer tb.Close(mut dev)
     var e3 := try dev.Encoder("odd")
     onerr e3.Abandon()
-    e3.CopyTextureToBuffer(region, &tb, DataLayout(offset: 512, bytes_per_row: 256, rows_per_layer: 7), Extent(width: 13, height: 7, layers: 1))
+    e3.CopyTextureToBuffer(
+        region,
+        &tb,
+        DataLayout(offset: 512, bytes_per_row: 256, rows_per_layer: 7),
+        Extent(width: 13, height: 7, layers: 1),
+    )
     try e3.Submit()
     mt := try dev.MapRead(sys.io, &tb, 0, 512 + 256 * 7)
     tbytes := mt.Bytes()
@@ -408,12 +444,32 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
     defer rt.Close(mut dev)
     rt_v := try dev.NewView(&rt, DefaultViewDesc)
     defer rt_v.Close(mut dev)
-    vs := try LoadShaderPair(sys.arena, mut dev, QuadVsSpirvZ, QuadVsDxilZ, Stage.Vertex, "VsMain", "dyn_vs")
+    vs := try LoadShaderPair(
+        sys.arena,
+        mut dev,
+        QuadVsSpirvZ,
+        QuadVsDxilZ,
+        Stage.Vertex,
+        "VsMain",
+        "dyn_vs",
+    )
     defer vs.Close(mut dev)
-    ps := try LoadShaderPair(sys.arena, mut dev, QuadPsSpirvZ, QuadPsDxilZ, Stage.Fragment, "PsMain", "dyn_ps")
+    ps := try LoadShaderPair(
+        sys.arena,
+        mut dev,
+        QuadPsSpirvZ,
+        QuadPsDxilZ,
+        Stage.Fragment,
+        "PsMain",
+        "dyn_ps",
+    )
     defer ps.Close(mut dev)
     bgl := try dev.NewBindGroupLayout(&[
-        LayoutEntry(binding: 0, visibility: Visibility(vertex: false, fragment: true, compute: false), kind: BindingKind.Uniform(dynamic: true, min_size: 16)),
+        LayoutEntry(
+            binding: 0,
+            visibility: Visibility(vertex: false, fragment: true, compute: false),
+            kind: BindingKind.Uniform(dynamic: true, min_size: 16),
+        ),
     ], "dyn_bgl")
     defer bgl.Close(mut dev)
     pl := try dev.NewPipelineLayout(&[&bgl], 0, "dyn_pl")
@@ -455,13 +511,22 @@ test "device dynamic offset: a uniform at the last aligned offset of its buffer"
         WriteLeF32(mut ubytes[..], slot * 64 + 3, 1.0)
     }
     try dev.WriteBuffer(&ub, 0, ubytes[..])
-    bg := try dev.NewBindGroup(&bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16))], "dyn_bg")
+    bg := try dev.NewBindGroup(
+        &bgl,
+        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &ub, offset: 0, size: 16))],
+        "dyn_bg",
+    )
     defer bg.Close(mut dev)
 
     last := [Cast[u32](DynUniformBytes - 256)]
     var enc := try dev.Encoder("dyn_enc")
     onerr enc.Abandon()
-    cols := [ColorAttachment(target: &rt_v, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
+    cols := [ColorAttachment(
+        target: &rt_v,
+        resolve: none,
+        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: Store.Store,
+    )]
     var rp := enc.RenderPass(&PassDesc(colors: &cols, depth: none, label: "dyn"))
     rp.SetPipeline(&pipe)
     rp.SetBindGroup(0, &bg, &last)

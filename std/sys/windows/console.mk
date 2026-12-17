@@ -70,7 +70,7 @@ Decode8(b: *u8, n: int, i: int): (c: u32, w: int) {
             }
             c = (c << 6) | (x & 0x3F)
         }
-        return (c: c, w: need)
+        return (c, w: need)
     }
 }
 
@@ -92,7 +92,10 @@ FlushUnits(h: uint, buf: []u16, n: int): bool {
     for off < n {
         var done: u32 = 0
         unsafe "kernel32; buf holds n units" {
-            if WriteConsoleW(h, raw.Offset(raw.Data(buf), off), Trunc[u32](n - off), raw.OfMut(mut done),
+            if WriteConsoleW(h, raw.Offset(
+                raw.Data(buf),
+                off,
+            ), Trunc[u32](n - off), raw.OfMut(mut done),
                 raw.Null[u8]()) == 0 {
                 return false
             }
@@ -205,7 +208,15 @@ export ConsoleTestType(units: []u16): int {
         if list(raw.DataMut(mut pids), 4) != 1 {
             return -1
         }
-        h := CreateFileW(raw.Data(&conin), GenericRead | GenericWrite, ShareAll, raw.Null[u8](), OpenExisting, 0, 0)
+        h := CreateFileW(
+            raw.Data(&conin),
+            GenericRead | GenericWrite,
+            ShareAll,
+            raw.Null[u8](),
+            OpenExisting,
+            0,
+            0,
+        )
         if h == InvalidHandle {
             return -1
         }

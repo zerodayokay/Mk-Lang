@@ -39,7 +39,13 @@ test "SharedBytes single-element ops at 1, 2, 4, and 8 byte widths" {
     // 1-byte
     o8 := 17
     sb.Store8(o8, 0x7F, Unordered)
-    Assert(sb.Load8(o8, Unordered) == 0x7F && sb.Load8(o8, Relaxed) == 0x7F && sb.Load8(o8, Acquire) == 0x7F && sb.Load8(o8, SeqCst) == 0x7F)
+    Assert(sb.Load8(
+        o8,
+        Unordered,
+    ) == 0x7F && sb.Load8(
+        o8,
+        Relaxed,
+    ) == 0x7F && sb.Load8(o8, Acquire) == 0x7F && sb.Load8(o8, SeqCst) == 0x7F)
     sb.Store8(o8, 0xFE, SeqCst)
     Assert(sb.FetchAdd8(o8, 3) == 0xFE && sb.Load8(o8, Unordered) == 0x01)
     Assert(sb.FetchSub8(o8, 2) == 0x01 && sb.Load8(o8, Unordered) == 0xFF)
@@ -76,9 +82,18 @@ test "SharedBytes single-element ops at 1, 2, 4, and 8 byte widths" {
     Assert(sb.Load32(o32, Unordered) == 0xFFFF_FFFF && sb.Load32(o32, Acquire) == 0xFFFF_FFFF)
     Assert(sb.FetchAdd32(o32, 1) == 0xFFFF_FFFF && sb.Load32(o32, Unordered) == 0)
     Assert(sb.FetchSub32(o32, 1) == 0 && sb.Load32(o32, Unordered) == 0xFFFF_FFFF)
-    Assert(sb.FetchAnd32(o32, 0x0000_FF00) == 0xFFFF_FFFF && sb.Load32(o32, Unordered) == 0x0000_FF00)
-    Assert(sb.FetchOr32(o32, 0x8000_0000) == 0x0000_FF00 && sb.Load32(o32, Unordered) == 0x8000_FF00)
-    Assert(sb.FetchXor32(o32, 0x8000_0001) == 0x8000_FF00 && sb.Load32(o32, Unordered) == 0x0000_FF01)
+    Assert(sb.FetchAnd32(
+        o32,
+        0x0000_FF00,
+    ) == 0xFFFF_FFFF && sb.Load32(o32, Unordered) == 0x0000_FF00)
+    Assert(sb.FetchOr32(
+        o32,
+        0x8000_0000,
+    ) == 0x0000_FF00 && sb.Load32(o32, Unordered) == 0x8000_FF00)
+    Assert(sb.FetchXor32(
+        o32,
+        0x8000_0001,
+    ) == 0x8000_FF00 && sb.Load32(o32, Unordered) == 0x0000_FF01)
     sb.Store32(o32, 7, SeqCst)
     Assert(sb.Swap32(o32, 9) == 7)
     c32a := sb.CompareExchange32(o32, 7, 1)
@@ -90,12 +105,24 @@ test "SharedBytes single-element ops at 1, 2, 4, and 8 byte widths" {
     // 8-byte
     o64 := 136
     sb.Store64(o64, 0xFFFF_FFFF_FFFF_FFFF, Unordered)
-    Assert(sb.Load64(o64, Unordered) == 0xFFFF_FFFF_FFFF_FFFF && sb.Load64(o64, SeqCst) == 0xFFFF_FFFF_FFFF_FFFF)
+    Assert(sb.Load64(
+        o64,
+        Unordered,
+    ) == 0xFFFF_FFFF_FFFF_FFFF && sb.Load64(o64, SeqCst) == 0xFFFF_FFFF_FFFF_FFFF)
     Assert(sb.FetchAdd64(o64, 1) == 0xFFFF_FFFF_FFFF_FFFF && sb.Load64(o64, Unordered) == 0)
     Assert(sb.FetchSub64(o64, 1) == 0 && sb.Load64(o64, Unordered) == 0xFFFF_FFFF_FFFF_FFFF)
-    Assert(sb.FetchAnd64(o64, 0xFF00_0000_0000_00FF) == 0xFFFF_FFFF_FFFF_FFFF && sb.Load64(o64, Unordered) == 0xFF00_0000_0000_00FF)
-    Assert(sb.FetchOr64(o64, 0x0000_0001_0000_0000) == 0xFF00_0000_0000_00FF && sb.Load64(o64, Unordered) == 0xFF00_0001_0000_00FF)
-    Assert(sb.FetchXor64(o64, 0xFF00_0000_0000_0000) == 0xFF00_0001_0000_00FF && sb.Load64(o64, Unordered) == 0x0000_0001_0000_00FF)
+    Assert(sb.FetchAnd64(
+        o64,
+        0xFF00_0000_0000_00FF,
+    ) == 0xFFFF_FFFF_FFFF_FFFF && sb.Load64(o64, Unordered) == 0xFF00_0000_0000_00FF)
+    Assert(sb.FetchOr64(
+        o64,
+        0x0000_0001_0000_0000,
+    ) == 0xFF00_0000_0000_00FF && sb.Load64(o64, Unordered) == 0xFF00_0001_0000_00FF)
+    Assert(sb.FetchXor64(
+        o64,
+        0xFF00_0000_0000_0000,
+    ) == 0xFF00_0001_0000_00FF && sb.Load64(o64, Unordered) == 0x0000_0001_0000_00FF)
     sb.Store64(o64, 0x0123_4567_89AB_CDEF, SeqCst)
     Assert(sb.Swap64(o64, 5) == 0x0123_4567_89AB_CDEF)
     c64a := sb.CompareExchange64(o64, 4, 6)
@@ -106,7 +133,10 @@ test "SharedBytes single-element ops at 1, 2, 4, and 8 byte widths" {
 
     // Mixed widths over the same bytes (little-endian).
     sb.Store32(o32, 0x4433_2211, Unordered)
-    Assert(sb.Load8(o32, Unordered) == 0x11 && sb.Load8(o32 + 3, Unordered) == 0x44 && sb.Load16(o32 + 2, Unordered) == 0x4433)
+    Assert(sb.Load8(o32, Unordered) == 0x11 && sb.Load8(
+        o32 + 3,
+        Unordered,
+    ) == 0x44 && sb.Load16(o32 + 2, Unordered) == 0x4433)
     Assert(sb.FetchAdd8(o32 + 1, 1) == 0x22 && sb.Load32(o32, SeqCst) == 0x4433_2311)
 }
 
@@ -144,7 +174,10 @@ test "SharedBytes Copy overlapping up/down, Fill, Sub, and FromAtomic" {
     sb.Fill32(192, 0x3333_3333, 3)
     sb.Fill64(208, 0x4444_4444_4444_4444, 3)
     sb.Fill32(240, 0, 0)
-    Assert(sb.Load8(160, Unordered) == 0x11 && sb.Load8(162, Unordered) == 0x11 && SbUntouched(&sb, 160, 3))
+    Assert(sb.Load8(
+        160,
+        Unordered,
+    ) == 0x11 && sb.Load8(162, Unordered) == 0x11 && SbUntouched(&sb, 160, 3))
     Assert(sb.Load16(180, Unordered) == 0x2222 && SbUntouched(&sb, 176, 6))
     Assert(sb.Load32(200, Unordered) == 0x3333_3333 && SbUntouched(&sb, 192, 12))
     Assert(sb.Load64(224, Unordered) == 0x4444_4444_4444_4444 && SbUntouched(&sb, 208, 24))

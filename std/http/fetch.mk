@@ -37,7 +37,15 @@ const MaxInterim = 5
 /// written when body is not empty or the method is POST, PUT or PATCH. Up
 /// to 5 interim 1xx replies other than 101 are read and dropped; a sixth is
 /// BadRequest. The reply's fields are views of its head in a.
-export Fetch(a: &Arena, io: Io, method: str, url: str, headers: []Header, body: []u8, limit: int): Error!Reply from a {
+export Fetch(
+    a: &Arena,
+    io: Io,
+    method: str,
+    url: str,
+    headers: []Header,
+    body: []u8,
+    limit: int,
+): Error!Reply from a {
     if !IsToken(method) {
         fail BadRequest(offset: 0)
     }
@@ -85,7 +93,10 @@ export Fetch(a: &Arena, io: Io, method: str, url: str, headers: []Header, body: 
         te += 1
     }
     path := url[j..te]
-    target := if path.Len() == 0 || path.Byte(0) == 0x3F { try a.Fmt("/{path}", (path)) } else { path }
+    target := if path.Len() == 0 || path.Byte(0) == 0x3F { try a.Fmt(
+        "/{path}",
+        (path),
+    ) } else { path }
     conn := try net.Dial(io, dial)
     defer conn.Close()
     var wb: [4096]u8 = [0; 4096]
@@ -177,11 +188,25 @@ export Fetch(a: &Arena, io: Io, method: str, url: str, headers: []Header, body: 
 // the connection: a caller's Host, Connection, Content-Length and
 // Transfer-Encoding are left out (RFC 9112 6.2: no Content-Length beside a
 // Transfer-Encoding), and the body is sent with its Content-Length.
-WriteRequest(a: &Arena, w: mut Writer, method: str, target: str, auth: str, headers: []Header, body: []u8): Error!void {
+WriteRequest(
+    a: &Arena,
+    w: mut Writer,
+    method: str,
+    target: str,
+    auth: str,
+    headers: []Header,
+    body: []u8,
+): Error!void {
     try Print(w, "{method} {target} HTTP/1.1\r\nHost: {auth}\r\n", (method, target, auth))
     for i in 0..headers.Len() {
         h := headers[i]
-        if !IsToken(h.name) || EqFold(h.name, "host") || EqFold(h.name, "connection") || EqFold(h.name, "content-length") || EqFold(h.name, "transfer-encoding") {
+        if !IsToken(h.name) || EqFold(h.name, "host") || EqFold(h.name, "connection") || EqFold(
+            h.name,
+            "content-length",
+        ) || EqFold(
+            h.name,
+            "transfer-encoding",
+        ) {
             continue
         }
         v := try CleanValue(a, h.value)

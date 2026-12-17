@@ -73,17 +73,29 @@ FormatIntIntoArena(a: &Arena, n: int): OutOfMemory!str from a {
         i -= 1
         buf[i] = b'-'
     }
-    s := str.From(buf[i..32]) else {
-        return try a.Dup("0")
-    }
+    s := str.From(buf[i..32]) else return try a.Dup("0")
     return try a.Dup(s)
 }
 
 IsH2SkippedResponseHeader(name: str): bool {
-    return EqFold(name, "transfer-encoding") || EqFold(name, "connection") || EqFold(name, "keep-alive") || EqFold(name, "upgrade") || EqFold(name, "proxy-connection") || EqFold(name, "te")
+    return EqFold(
+        name,
+        "transfer-encoding",
+    ) || EqFold(
+        name,
+        "connection",
+    ) || EqFold(name, "keep-alive") || EqFold(name, "upgrade") || EqFold(
+        name,
+        "proxy-connection",
+    ) || EqFold(name, "te")
 }
 
-BuildH2OutHeaders(a: &Arena, res: &Response, is_flush: bool, total_len: int): OutOfMemory![]H2ResField from a {
+BuildH2OutHeaders(
+    a: &Arena,
+    res: &Response,
+    is_flush: bool,
+    total_len: int,
+): OutOfMemory![]H2ResField from a {
     var out := List[H2ResField].New(a)
     code := res.code
     bodyless := code < 200 || code == 204 || code == 304
@@ -129,13 +141,15 @@ CopyJoinedCookie(a: &Arena, hb: &fields.FieldBlock): OutOfMemory!?str from a {
     }
     buf := try a.Slice[u8](need)
     _ = fields.JoinCookies(hb, buf).Must()
-    s := str.From(buf[..]) else {
-        return none
-    }
+    s := str.From(buf[..]) else return none
     return some(s)
 }
 
-BuildH2ServerRequest(a: &Arena, hb: &fields.FieldBlock, body: &HeapList[u8]): Error!Request from a, body {
+BuildH2ServerRequest(
+    a: &Arena,
+    hb: &fields.FieldBlock,
+    body: &HeapList[u8],
+): Error!Request from a, body {
     var method := ""
     var scheme := ""
     var authority := ""
@@ -145,8 +159,8 @@ BuildH2ServerRequest(a: &Arena, hb: &fields.FieldBlock, body: &HeapList[u8]): Er
     joined_cookie := try CopyJoinedCookie(a, hb)
     var emitted_cookie := false
     for f in hb.Iter() {
-        fn_ := str.From(f.name) else { fail BadRequest(offset: 0) }
-        fv := str.From(f.value) else { fail BadRequest(offset: 0) }
+        fn_ := str.From(f.name) else fail BadRequest(offset: 0)
+        fv := str.From(f.value) else fail BadRequest(offset: 0)
         if fn_ == ":method" {
             method = try a.Dup(fv)
         } else if fn_ == ":scheme" {
@@ -190,10 +204,25 @@ BuildH2ServerRequest(a: &Arena, hb: &fields.FieldBlock, body: &HeapList[u8]): Er
     }
     rt_target := try ParseTarget(target, method, 0, target.Len(), 0)
     empty_params := List[Header].New(a).Done()[..]
-    return Request(method: method, path: rt_target.path, query: rt_target.query, headers: headers.Done()[..], params: empty_params, body: body.Items())
+    return Request(
+        method,
+        path: rt_target.path,
+        query: rt_target.query,
+        headers: headers.Done()[..],
+        params: empty_params,
+        body: body.Items(),
+    )
 }
 
-SendH2Response(a: &Arena, io: Io, conn: &h2.Conn, s: h2.StreamRef, res: mut Response, is_head: bool, failed: bool) {
+SendH2Response(
+    a: &Arena,
+    io: Io,
+    conn: &h2.Conn,
+    s: h2.StreamRef,
+    res: mut Response,
+    is_head: bool,
+    failed: bool,
+) {
     if res.fl.failed || (res.fl.head && failed) {
         conn.Reset(s, h2.Cancel)
         return
@@ -209,7 +238,7 @@ SendH2Response(a: &Arena, io: Io, conn: &h2.Conn, s: h2.StreamRef, res: mut Resp
         drem := if res.fl.dsent < dn { db[res.fl.dsent..dn] } else { "".AsBytes() }
         trem := if res.fl.tsent < tn { tb[res.fl.tsent..tn] } else { "".AsBytes() }
         if drem.Len() > 0 {
-            conn.Write(io, s, drem, trem.Len() == 0) else { return }
+            conn.Write(io, s, drem, trem.Len() == 0) else return
         }
         if trem.Len() > 0 {
             conn.Write(io, s, trem, true) else {}
@@ -231,7 +260,7 @@ SendH2Response(a: &Arena, io: Io, conn: &h2.Conn, s: h2.StreamRef, res: mut Resp
     tb := res.text.Str().AsBytes()
     total := db.Len() + tb.Len()
     send_body := !bodyless && !is_head && total > 0
-    hs := BuildH2OutHeaders(a, &*res, false, total) else {
+    hs := BuildH2OutHeaders(a, &res, false, total) else {
         var empty_hs: [0]H2ResField = []
         conn.Respond(io, s, 500, &empty_hs, true) else {}
         return
@@ -248,7 +277,7 @@ SendH2Response(a: &Arena, io: Io, conn: &h2.Conn, s: h2.StreamRef, res: mut Resp
     }
     if send_body {
         if db.Len() > 0 {
-            conn.Write(io, s, db, tb.Len() == 0) else { return }
+            conn.Write(io, s, db, tb.Len() == 0) else return
         }
         if tb.Len() > 0 {
             conn.Write(io, s, tb, true) else {}
@@ -256,9 +285,16 @@ SendH2Response(a: &Arena, io: Io, conn: &h2.Conn, s: h2.StreamRef, res: mut Resp
     }
 }
 
-HandleH2Request[C: Share, T: Send](wctx: &H2WorkerCtx[C, T], rh: &Heap into ch, ch: ?&Chan[T], a: &Arena, io: Io, job: h2.Request) {
+HandleH2Request[C: Share, T: Send](
+    wctx: &H2WorkerCtx[C, T],
+    rh: &Heap into ch,
+    ch: ?&Chan[T],
+    a: &Arena,
+    io: Io,
+    job: h2.Request,
+) {
     s := job.stream
-    h2.Request(stream: _, head, body) := job
+    h2.Request(head, body, ..) := job
     req := BuildH2ServerRequest(a, &head, &body) else {
         var empty_hs: [0]H2ResField = []
         wctx.conn.Respond(io, s, 400, &empty_hs, true) else {}
@@ -271,9 +307,24 @@ HandleH2Request[C: Share, T: Send](wctx: &H2WorkerCtx[C, T], rh: &Heap into ch, 
     res.version = HttpVersion.Http2
     res.secure = wctx.secure
     declared: i64 = if cl := req.Header("content-length") { i64(ParseLength(cl.AsBytes())) } else { -1 }
-    h2_body_state := Mutex[H2BodyState].New(H2BodyState(read: 0, declared: declared, limit: i64(wctx.o.body_bytes), server_limit: i64(wctx.o.body_bytes), done: false, too_large: false, bad: false, failed: false))
+    h2_body_state := Mutex[H2BodyState].New(H2BodyState(
+        declared,
+        limit: i64(wctx.o.body_bytes),
+        server_limit: i64(wctx.o.body_bytes),
+        ..zero
+    ))
     h2_body: ?&Mutex[H2BodyState] = if wctx.o.stream_bodies { some(&h2_body_state) } else { none }
-    link := Link(version: HttpVersion.Http2, peer: wctx.peer, cell: none, h3: none, h1_body: none, h2_body: h2_body, h3_body: none, arena: none, h3_port: wctx.o.h3_port, h2: some(H2FlushTarget(conn: wctx.conn, stream: s)), io: io, rest: "".AsBytes(), pace: wctx.o.request_header)
+    link := Link(
+        version: HttpVersion.Http2,
+        peer: wctx.peer,
+        h2_body,
+        h3_port: wctx.o.h3_port,
+        h2: some(H2FlushTarget(conn: wctx.conn, stream: s)),
+        io,
+        rest: "".AsBytes(),
+        pace: wctx.o.request_header,
+        ..zero
+    )
     var failed := false
     var err_status := 0
     CallHandler(wctx.c, rh, ch, wctx.plain, wctx.relay, a, io, &req, mut res, &link) else err {
@@ -294,7 +345,7 @@ HandleH2Request[C: Share, T: Send](wctx: &H2WorkerCtx[C, T], rh: &Heap into ch, 
                     err_status = 413
                 }
             }
-            BadRequest(offset: _) {
+            BadRequest {
                 if !wctx.o.stream_bodies || res.fl.head {
                     failed = true
                 } else {
@@ -325,7 +376,7 @@ HandleH2Request[C: Share, T: Send](wctx: &H2WorkerCtx[C, T], rh: &Heap into ch, 
 }
 
 NewH2WorkerArena(heap: &Heap): ?Arena {
-    return some(Arena.New(heap) else { return none })
+    return some(Arena.New(heap) else return none)
 }
 
 H2Worker[C: Share, T: Send](io: Io, wctx: &H2WorkerCtx[C, T], rh: &Heap into ch, ch: ?&Chan[T]) {
@@ -350,7 +401,7 @@ H2Worker[C: Share, T: Send](io: Io, wctx: &H2WorkerCtx[C, T], rh: &Heap into ch,
         // pending reserves a job already queued by OnH2Request.
         rjob := wctx.jobs.Recv(nc).Must()
         if a := mut arena {
-            HandleH2Request(wctx, rh, ch, &*a, io, rjob)
+            HandleH2Request(wctx, rh, ch, &a, io, rjob)
             a.Reset()
         } else {
             h2.Request(stream: ds, head: dh, body: db) := rjob
@@ -397,11 +448,23 @@ H2WriterTask(io: Io, conn: &h2.Conn) {
     conn.Writer(io) else {}
 }
 
-ServeH2[C: Share, T: Send](conn: net.Conn, heap: &Heap into conn, io: Io, o: &ServerOptions, c: &C, rh: &Heap into ch, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T], pre: []u8, secure: bool) {
+ServeH2[C: Share, T: Send](
+    conn: net.Conn,
+    heap: &Heap into conn,
+    io: Io,
+    o: &ServerOptions,
+    c: &C,
+    rh: &Heap into ch,
+    ch: ?&Chan[T],
+    plain: ?DirectFn[C],
+    relay: ?RelayFn[C, T],
+    pre: []u8,
+    secure: bool,
+) {
     peer := conn.PeerAddr()
     streams := if o.h2_streams < 1 { 1 } else { o.h2_streams }
     lim := h2.Limits(
-        streams: streams,
+        streams,
         window: if o.stream_bodies { 262144 } else { 65535 },
         header_bytes: o.header_bytes,
         body_bytes: o.body_bytes,
@@ -431,16 +494,25 @@ ServeH2[C: Share, T: Send](conn: net.Conn, heap: &Heap into conn, io: Io, o: &Se
         return
     }
     pool := Mutex[H2WorkerState].New(H2WorkerState(total: 0, busy: 0, pending: 0, max: streams))
-    wctx := H2WorkerCtx[C, T](conn: h2c_box.Ref(), peer: peer, heap: heap, o: o, c: c, plain: plain, relay: relay, jobs: &jobs, pool: &pool, secure: secure)
-    sctx := H2ServeCtx(io: io, conn: h2c_box.Ref(), pool: &pool, jobs: &jobs, spawn_ch: &spawn_ch)
+    wctx := H2WorkerCtx[C, T](
+        conn: h2c_box.Ref(),
+        peer,
+        heap,
+        o,
+        c,
+        plain,
+        relay,
+        jobs: &jobs,
+        pool: &pool,
+        secure,
+    )
+    sctx := H2ServeCtx(io, conn: h2c_box.Ref(), pool: &pool, jobs: &jobs, spawn_ch: &spawn_ch)
     scope hs := io.Scope() {
         hs.go H2WriterTask(io, h2c_box.Ref())
         hs.go H2ReaderTask(io, &sctx)
         nc := io.NoCancel()
         for {
-            _ = spawn_ch.Recv(io) else {
-                break
-            }
+            _ = spawn_ch.Recv(io) else break
             var spawn := false
             {
                 var pg := pool.Lock(nc).Must()
@@ -457,9 +529,7 @@ ServeH2[C: Share, T: Send](conn: net.Conn, heap: &Heap into conn, io: Io, o: &Se
         }
     }
     for {
-        left := jobs.Recv(io.NoCancel()) else {
-            break
-        }
+        left := jobs.Recv(io.NoCancel()) else break
         h2.Request(stream: ls, head: lh, body: lb) := left
         h2c_box.Ref().Done(ls, lh, lb)
     }

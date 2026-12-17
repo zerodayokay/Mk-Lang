@@ -397,7 +397,7 @@ export PassKind(fd: uint): OsResult {
         if raw.Read(raw.PtrCast[u8, u16](p)) == Trunc[u16](AfUnix) {
             return OsResult(value: kind, err: core.SysErr.None, os: i64(Unix))
         }
-        var a := SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+        var a := Zero[SockAddr]()
         if !DecodeAddr(p, mut a) {
             return Ok(3)
         }

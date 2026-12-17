@@ -183,7 +183,16 @@ BlkMergeRaw[T](src: *T, a: int, m: int, b: int, dst: *T, const less: fn(&T, &T):
 
 // BlkMergeToCache merges s[a..m] and s[m..b] into the cache slots at..at +
 // b - a; s[a..b] is holes after it. The caller vouches the cache.
-BlkMergeToCache[T](s: mut []T, a: int, m: int, b: int, cache: *T, cap: int, at: int, const less: fn(&T, &T): bool) {
+BlkMergeToCache[T](
+    s: mut []T,
+    a: int,
+    m: int,
+    b: int,
+    cache: *T,
+    cap: int,
+    at: int,
+    const less: fn(&T, &T): bool,
+) {
     if a < 0 || a >= m || m >= b || b > s.Len() || at < 0 || at > cap - (b - a) {
         raw.Fail(2, "sort: cache range out of bounds")
     }
@@ -194,7 +203,15 @@ BlkMergeToCache[T](s: mut []T, a: int, m: int, b: int, cache: *T, cap: int, at: 
 
 // BlkMergeFromCache merges the cache's runs [0..m] and [m..b] into
 // s[to..to + b], which the caller vouches are holes, as it vouches the cache.
-BlkMergeFromCache[T](cache: *T, cap: int, m: int, b: int, s: mut []T, to: int, const less: fn(&T, &T): bool) {
+BlkMergeFromCache[T](
+    cache: *T,
+    cap: int,
+    m: int,
+    b: int,
+    s: mut []T,
+    to: int,
+    const less: fn(&T, &T): bool,
+) {
     if m <= 0 || m >= b || b > cap || to < 0 || to > s.Len() - b {
         raw.Fail(2, "sort: cache range out of bounds")
     }
@@ -208,7 +225,16 @@ BlkMergeFromCache[T](cache: *T, cap: int, m: int, b: int, s: mut []T, to: int, c
 // into s[as..be], equal values A's first (WikiSort's MergeExternal). The
 // holes are always s[as + ac + bc..bs + bc], ahead of B's next value: each
 // value moves into the first hole, A's slot or one a moved B value left.
-BlkMergeExternal[T](s: mut []T, as: int, ae: int, bs: int, be: int, cache: *T, cap: int, const less: fn(&T, &T): bool) {
+BlkMergeExternal[T](
+    s: mut []T,
+    as: int,
+    ae: int,
+    bs: int,
+    be: int,
+    cache: *T,
+    cap: int,
+    const less: fn(&T, &T): bool,
+) {
     al := ae - as
     bl := be - bs
     if al <= 0 {
@@ -344,7 +370,7 @@ struct BlkIter {
 BlkIterNew(n: int): BlkIter {
     p := Trunc[int](Trunc[u64](1) << (BitLen(n) - 1))
     den := p / BlkRun
-    return BlkIter(size: n, den: den, dec: 0, num: 0, dstep: n / den, nstep: n % den)
+    return BlkIter(size: n, den, dec: 0, num: 0, dstep: n / den, nstep: n % den)
 }
 
 BlkIter.Begin(mut self) {
@@ -452,7 +478,14 @@ BlkSkip(n: int, unique: int): int {
 // BlkFirstForward, BlkFirstBackward, BlkLastForward and BlkLastBackward are
 // WikiSort's FindFirstForward and its kin: a linear search in steps of
 // BlkSkip, then a binary search in the last step.
-BlkFirstForward[T](s: mut []T, v: int, a: int, b: int, unique: int, const less: fn(&T, &T): bool): int {
+BlkFirstForward[T](
+    s: mut []T,
+    v: int,
+    a: int,
+    b: int,
+    unique: int,
+    const less: fn(&T, &T): bool,
+): int {
     if b - a == 0 {
         return a
     }
@@ -467,7 +500,14 @@ BlkFirstForward[T](s: mut []T, v: int, a: int, b: int, unique: int, const less: 
     return BlkBinaryFirst(s, v, index - skip, index, less)
 }
 
-BlkFirstBackward[T](s: mut []T, v: int, a: int, b: int, unique: int, const less: fn(&T, &T): bool): int {
+BlkFirstBackward[T](
+    s: mut []T,
+    v: int,
+    a: int,
+    b: int,
+    unique: int,
+    const less: fn(&T, &T): bool,
+): int {
     if b - a == 0 {
         return a
     }
@@ -482,7 +522,14 @@ BlkFirstBackward[T](s: mut []T, v: int, a: int, b: int, unique: int, const less:
     return BlkBinaryFirst(s, v, index, index + skip, less)
 }
 
-BlkLastForward[T](s: mut []T, v: int, a: int, b: int, unique: int, const less: fn(&T, &T): bool): int {
+BlkLastForward[T](
+    s: mut []T,
+    v: int,
+    a: int,
+    b: int,
+    unique: int,
+    const less: fn(&T, &T): bool,
+): int {
     if b - a == 0 {
         return a
     }
@@ -497,7 +544,14 @@ BlkLastForward[T](s: mut []T, v: int, a: int, b: int, unique: int, const less: f
     return BlkBinaryLast(s, v, index - skip, index, less)
 }
 
-BlkLastBackward[T](s: mut []T, v: int, a: int, b: int, unique: int, const less: fn(&T, &T): bool): int {
+BlkLastBackward[T](
+    s: mut []T,
+    v: int,
+    a: int,
+    b: int,
+    unique: int,
+    const less: fn(&T, &T): bool,
+): int {
     if b - a == 0 {
         return a
     }
@@ -517,7 +571,15 @@ BlkLastBackward[T](s: mut []T, v: int, a: int, b: int, unique: int, const less: 
 // every move is a swap, so the buffer ends holding its own values in another
 // order. Equal values take A's first. The loop makes SwapAt's swaps and
 // less's calls, with one range check for the merge.
-BlkMergeInternal[T](s: mut []T, as: int, ae: int, bs: int, be: int, buf: int, const less: fn(&T, &T): bool) {
+BlkMergeInternal[T](
+    s: mut []T,
+    as: int,
+    ae: int,
+    bs: int,
+    be: int,
+    buf: int,
+    const less: fn(&T, &T): bool,
+) {
     var ac := 0
     var bc := 0
     var ins := 0
@@ -563,7 +625,14 @@ BlkMergeInternal[T](s: mut []T, as: int, ae: int, bs: int, be: int, buf: int, co
 // values bound the rotations (WikiSort's MergeInPlace). The step after each
 // rotation moves A's start by at least one, which a strict weak order does
 // anyway, so a less that is no order cannot stall it.
-BlkMergeInPlace[T](s: mut []T, as0: int, ae0: int, bs0: int, be: int, const less: fn(&T, &T): bool) {
+BlkMergeInPlace[T](
+    s: mut []T,
+    as0: int,
+    ae0: int,
+    bs0: int,
+    be: int,
+    const less: fn(&T, &T): bool,
+) {
     if ae0 - as0 == 0 || be - bs0 == 0 {
         return
     }
@@ -637,7 +706,7 @@ BlkLevel[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T,
     }
     var block := BlkSqrt(size)
     var bufsize := size / block + 1
-    var pull: [2]BlkPull = [BlkPull(from: 0, to: 0, count: 0, a: 0, b: 0); 2]
+    var pull: [2]BlkPull = Zero()
     var pi := 0
     var b1s := 0
     var b1e := 0
@@ -677,7 +746,7 @@ BlkLevel[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T,
         }
         index = last
         if count >= bufsize {
-            pull[pi] = BlkPull(from: index, to: as, count: count, a: as, b: be)
+            pull[pi] = BlkPull(from: index, to: as, count, a: as, b: be)
             pi = 1
             if count == bufsize + bufsize {
                 b1s = as
@@ -706,7 +775,7 @@ BlkLevel[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T,
         } else if pi == 0 && count > b1e - b1s {
             b1s = as
             b1e = as + count
-            pull[pi] = BlkPull(from: index, to: as, count: count, a: as, b: be)
+            pull[pi] = BlkPull(from: index, to: as, count, a: as, b: be)
         }
         // Distinct values of B, to be pulled to its end.
         last = be - 1
@@ -721,7 +790,7 @@ BlkLevel[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T,
         }
         index = last
         if count >= bufsize {
-            pull[pi] = BlkPull(from: index, to: be, count: count, a: as, b: be)
+            pull[pi] = BlkPull(from: index, to: be, count, a: as, b: be)
             pi = 1
             if count == bufsize + bufsize {
                 b1s = be - count
@@ -755,7 +824,7 @@ BlkLevel[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T,
         } else if pi == 0 && count > b1e - b1s {
             b1s = be - count
             b1e = be
-            pull[pi] = BlkPull(from: index, to: be, count: count, a: as, b: be)
+            pull[pi] = BlkPull(from: index, to: be, count, a: as, b: be)
         }
     }
     // Pull the buffers out. The clamps keep room for the values still to
@@ -766,7 +835,14 @@ BlkLevel[T](s: mut []T, it: mut BlkIter, cache: *T, cap: int, const less: fn(&T,
         if pull[p].to < pull[p].from {
             var index := pull[p].from
             for count in 1..length {
-                var i := BlkFirstBackward(s, index - 1, pull[p].to, pull[p].from - (count - 1), length - count, less)
+                var i := BlkFirstBackward(
+                    s,
+                    index - 1,
+                    pull[p].to,
+                    pull[p].from - (count - 1),
+                    length - count,
+                    less,
+                )
                 i = BlkClamp(i, pull[p].to + length - 1 - count, pull[p].from - count)
                 BlkRotate(s, i + 1, pull[p].from + 1 - count, pull[p].from + 1)
                 pull[p].from = i + count

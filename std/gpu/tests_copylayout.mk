@@ -86,12 +86,30 @@ test "compressed texture region alignment and edge clamping" {
     t := Texture(slot: 1, generation: 1, device: 1)
     reg := TextureRegion(texture: &t, mip: 1, layer: 0, x: 0, y: 0, aspect: Aspect.All)
     // Mip 1 of 12x12 is 6x6; copying 6x6 from (0,0) reaches the mip edge and is valid.
-    ValidateTexRegion(TextureFormat.Bc7Unorm, 12, 12, 1, 2, 1, reg, Extent(width: 6, height: 6, layers: 1)).Must()
+    ValidateTexRegion(
+        TextureFormat.Bc7Unorm,
+        12,
+        12,
+        1,
+        2,
+        1,
+        reg,
+        Extent(width: 6, height: 6, layers: 1),
+    ).Must()
     // Non-edge 6x4 fails ExtentMismatch.
-    ValidateTexRegion(TextureFormat.Bc7Unorm, 16, 16, 1, 2, 1, reg, Extent(width: 6, height: 4, layers: 1)) else e {
+    ValidateTexRegion(
+        TextureFormat.Bc7Unorm,
+        16,
+        16,
+        1,
+        2,
+        1,
+        reg,
+        Extent(width: 6, height: 4, layers: 1),
+    ) else e {
         Assert(e.misuse == Misuse.ExtentMismatch)
     }
-    Texture(slot: _, generation: _, device: _) := t
+    Texture(..) := t
 }
 
 // A successful validation of any rejected case is itself a test failure.
@@ -115,7 +133,11 @@ test "copy footprint bounds every intermediate even for extreme strides" {
     ExpectCopyRange(pitch, Extent(width: 1, height: max, layers: 1), max)
     ExpectCopyRange(pitch, Extent(width: max, height: 1, layers: 1), max)
     ExpectCopyRange(pitch, Extent(width: 1, height: 1, layers: max), max)
-    ExpectCopyRange(DataLayout(offset: max - 511, bytes_per_row: 512, rows_per_layer: 0), Extent(width: 128, height: 1, layers: 1), max)
+    ExpectCopyRange(
+        DataLayout(offset: max - 511, bytes_per_row: 512, rows_per_layer: 0),
+        Extent(width: 128, height: 1, layers: 1),
+        max,
+    )
     ExpectCopyRange(pitch, one, -1)
 }
 
@@ -123,12 +145,28 @@ test "copy footprint rejects a region whose end cannot be represented" {
     t := Texture(slot: 1, generation: 1, device: 1)
     max := 0x7FFFFFFF_FFFFFFFF
     for i in 0..3 {
-        reg := TextureRegion(texture: &t, mip: 0, layer: if i == 0 { max } else { 0 }, x: if i == 1 { max } else { 0 }, y: if i == 2 { max } else { 0 }, aspect: Aspect.All)
-        ValidateTexRegion(TextureFormat.Rgba8Unorm, 8, 8, 1, 1, 1, reg, Extent(width: 1, height: 1, layers: 1)) else e {
+        reg := TextureRegion(
+            texture: &t,
+            mip: 0,
+            layer: if i == 0 { max } else { 0 },
+            x: if i == 1 { max } else { 0 },
+            y: if i == 2 { max } else { 0 },
+            aspect: Aspect.All,
+        )
+        ValidateTexRegion(
+            TextureFormat.Rgba8Unorm,
+            8,
+            8,
+            1,
+            1,
+            1,
+            reg,
+            Extent(width: 1, height: 1, layers: 1),
+        ) else e {
             Assert(e.misuse == Misuse.RangeOutOfBounds)
             continue
         }
         Assert(false)
     }
-    Texture(slot: _, generation: _, device: _) := t
+    Texture(..) := t
 }

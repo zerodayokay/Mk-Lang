@@ -85,9 +85,7 @@ export DecodeWebp(a: &Arena, data: []u8, limits: Limits): image.Error!image.Imag
         }
     }
 
-    img := first_img else {
-        fail image.Invalid(why: image.Why.BadChunk)
-    }
+    img := first_img else fail image.Invalid(why: image.Why.BadChunk)
     if has_vp8x && (img.width != vp8x_w || img.height != vp8x_h) {
         fail image.Invalid(why: image.Why.SizeMismatch)
     }
@@ -97,7 +95,12 @@ export DecodeWebp(a: &Arena, data: []u8, limits: Limits): image.Error!image.Imag
     return img
 }
 
-ApplyAlphPlane(a: &Arena, rgb: image.Image, alph: []u8, limits: Limits): image.Error!image.Image from a {
+ApplyAlphPlane(
+    a: &Arena,
+    rgb: image.Image,
+    alph: []u8,
+    limits: Limits,
+): image.Error!image.Image from a {
     if alph.Len() < 2 {
         fail image.Invalid(why: image.Why.BadChunk)
     }

@@ -53,7 +53,7 @@ struct ResetSet {
 }
 
 ResetSet.New(): ResetSet {
-    return ResetSet(ids: [0; 256], head: 0, len: 0)
+    return Zero[ResetSet]()
 }
 
 ResetSet.Has(&self, id: u32): bool {
@@ -94,7 +94,7 @@ struct LateCredit {
 }
 
 LateCredit.New(): LateCredit {
-    return LateCredit(ids: [0; 256], unacked: [0; 256], head: 0, len: 0)
+    return Zero[LateCredit]()
 }
 
 // Record keeps gate's uncredited octets for the released stream id,
@@ -145,7 +145,7 @@ Page.New(a: &Alloc): OutOfMemory!Page {
     var buf := HeapList[u8].New(a)
     onerr buf.Free(a)
     try EnsureLen(a, mut buf, PageSize)
-    return Page(buf: buf, len: 0, off: 0)
+    return Page(buf, len: 0, off: 0)
 }
 
 impl Free for Page {
@@ -222,11 +222,9 @@ linear view struct Stream {
 
 Stream.New(a: &Alloc, next_free: int): Stream {
     return Stream(
-        id: 0,
         gen_: 1,
         state: StIdle,
-        refs: 0,
-        next_free: next_free,
+        next_free,
         send_win: Window.New(InitialWindow),
         recv_win: Window.New(InitialWindow),
         recv_credit: Credit.New(InitialWindow),
@@ -234,35 +232,11 @@ Stream.New(a: &Alloc, next_free: int): Stream {
         progress: Progress.New(),
         blocked_on: BlockNone,
         send_min: MinDataUnit,
-        dribble_since: none,
-        in_owed: false,
         owed_next: -1,
         owed_prev: -1,
-        owed_credit: 0,
-        owed_reset: none,
-        owed_100: false,
-        admitted: false,
-        admitted_win: 0,
-        admit_reserve: 0,
-        content_length: none,
-        data_recvd: 0,
-        head_method: false,
-        expect_100: false,
-        reset: none,
-        send_stopped: false,
-        unprocessed: false,
-        srv_dispatched: false,
-        srv_too_large: false,
         cli_head: none,
-        cli_head_ready: false,
-        cli_head_too_large: false,
-        cli_head_malformed: false,
-        cli_body_malformed: false,
-        cli_head_status: 0,
-        cli_head_cl: none,
-        cli_interim: 0,
-        cli_eof: false,
         cli_pages: PageQueue.New(a),
+        ..zero
     )
 }
 
@@ -323,7 +297,14 @@ StreamTable.New(a: &Alloc, limit: int): OutOfMemory!StreamTable {
     for _ in 0..map_cap {
         try map.Push(a, IdEntry(id: IdEmpty, idx: -1))
     }
-    return StreamTable(slots: slots, free_pages: HeapList[Page].New(a), map: map, map_used: 0, cap_limit: lim, free_head: 0, active: 0, open: 0, late: LateCredit.New())
+    return StreamTable(
+        slots,
+        free_pages: HeapList[Page].New(a),
+        map,
+        cap_limit: lim,
+        late: LateCredit.New(),
+        ..zero
+    )
 }
 
 impl Free for StreamTable {
@@ -369,7 +350,7 @@ StreamTable.MapInsert(mut self, a: &Alloc into self, id: u32, idx: int): OutOfMe
     for {
         cur := items[pos].id
         if cur == IdEmpty {
-            items[pos] = IdEntry(id: id, idx: idx)
+            items[pos] = IdEntry(id, idx)
             self.map_used += 1
             return
         }
@@ -452,7 +433,14 @@ StreamTable.Grow(mut self, a: &Alloc into self): OutOfMemory!bool {
     return true
 }
 
-StreamTable.AllocSlot(mut self, a: &Alloc into self, id: u32, send_init: int, recv_init: int, credit_win: int): OutOfMemory!?int {
+StreamTable.AllocSlot(
+    mut self,
+    a: &Alloc into self,
+    id: u32,
+    send_init: int,
+    recv_init: int,
+    credit_win: int,
+): OutOfMemory!?int {
     if self.active >= self.cap_limit {
         return none
     }
@@ -588,7 +576,7 @@ StreamTable.ReadClientData(mut self, a: &Alloc, idx: int, dst: mut []u8): int {
     pool := mut self.free_pages
     queue := mut self.slots.ItemsMut()[idx].cli_pages
     for copied < dst.Len() {
-        var p := queue.pages.PopFront() else { break }
+        var p := queue.pages.PopFront() else break
         avail := p.len - p.off
         need := dst.Len() - copied
         k := if avail < need { avail } else { need }

@@ -20,13 +20,17 @@ impl Ord for CeTask {
 }
 
 CeDone(t: CeTask) {
-    CeTask(prio, closed) := t
-    _ = prio
+    CeTask(closed, ..) := t
     closed.Store(closed.Load() + 1)
 }
 
-CePushMust(pq: mut HeapPriorityQueue[CeTask], a: &Alloc, prio: int, closed: &Cell[int]): OutOfMemory!void {
-    t := CeTask(prio: prio, closed: closed)
+CePushMust(
+    pq: mut HeapPriorityQueue[CeTask],
+    a: &Alloc,
+    prio: int,
+    closed: &Cell[int],
+): OutOfMemory!void {
+    t := CeTask(prio, closed)
     onerr CeDone(t)
     try pq.Push(a, t)
 }
@@ -261,8 +265,7 @@ test "BTree and HeapBTree IterMut and RangeMut update values in ascending key or
         try t.Set(a, "k")
         try hb.Set(a, 29 - i, t)
     }
-    for (key: k, value: v) in hb.RangeMut(&lo, &hi) {
-        _ = k
+    for (value: v, ..) in hb.RangeMut(&lo, &hi) {
         try v.Push(a, "!")
     }
     Assert(hb.Get(&9).Must().Str() == "k")

@@ -62,13 +62,13 @@ PfPipe(io: Io, data: []u8): int {
             _ { 2 }
         }
     }
-    PipeWriter(h: _, lend: _, writes: _) := w
+    PipeWriter(..) := w
     return r
 }
 
 // PfPty is PfPipe for Pty.WriteAll.
 PfPty(io: Io, data: []u8): int {
-    p := Pty(p: core.IoPty(read: 0, write: 0, term: 0), writes: Mutex[u8].New(0))
+    p := Pty(p: Zero[core.IoPty](), writes: Mutex[u8].New(0))
     var r := 0
     p.WriteAll(io, data) else e {
         r = match e {
@@ -76,7 +76,7 @@ PfPty(io: Io, data: []u8): int {
             _ { 2 }
         }
     }
-    Pty(p: _, writes: _) := p
+    Pty(..) := p
     return r
 }
 

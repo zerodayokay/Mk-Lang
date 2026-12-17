@@ -154,8 +154,7 @@ test "I1 Segmenter grapheme, word (English + CJK), sentence, and Containing" (sy
     // Word segmentation with is_word_like
     var w := segmenter.Segmenter.New(&p, segmenter.Granularity.Word, "Hello, world! 42")
     var word_count := 0
-    for {
-        seg := w.Next() else { break }
+    for seg := w.Next() {
         if seg.is_word_like {
             word_count += 1
         }
@@ -172,7 +171,11 @@ test "I1 Segmenter grapheme, word (English + CJK), sentence, and Containing" (sy
     Assert(c0.segment == "日本語")
 
     // Sentence segmentation
-    var sen := segmenter.Segmenter.New(&p, segmenter.Granularity.Sentence, "Hello world. How are you?")
+    var sen := segmenter.Segmenter.New(
+        &p,
+        segmenter.Granularity.Sentence,
+        "Hello world. How are you?",
+    )
     sn1 := sen.Next() else {
         Assert(false)
         return
@@ -231,7 +234,10 @@ test "I2 PluralRules cardinal, ordinal, and selectRange" (sys: &System) {
     Assert(ar_c.SelectI64(100) == plural.PluralCategory.Other)
 
     // Plural range
-    Assert(en_c.SelectRange(plural.PluralCategory.One, plural.PluralCategory.Other) == plural.PluralCategory.Other)
+    Assert(en_c.SelectRange(
+        plural.PluralCategory.One,
+        plural.PluralCategory.Other,
+    ) == plural.PluralCategory.Other)
 }
 
 test "I2 NumberFormat v3 decimal, percent, currency, unit, compact, scientific, rounding, numbering systems" (sys: &System) {
@@ -339,17 +345,21 @@ test "I2 ListFormat, RelativeTimeFormat, DurationFormat, DisplayNames" (sys: &Sy
     Assert(try lf_or.Format(&ar, &items3) == "Alice, Bob, or Carol")
 
     // RelativeTimeFormat
-    rtf_auto := relative.RelativeTimeFormat.New(&p, &en_res, relative.RelativeStyle.Long, relative.NumericMode.Auto, "")
+    rtf_auto := relative.RelativeTimeFormat.New(
+        &p,
+        &en_res,
+        relative.RelativeStyle.Long,
+        relative.NumericMode.Auto,
+        "",
+    )
     Assert(try rtf_auto.Format(&ar, -1.0, relative.RelativeUnit.Day) == "yesterday")
     Assert(try rtf_auto.Format(&ar, 1.0, relative.RelativeUnit.Day) == "tomorrow")
     Assert(try rtf_auto.Format(&ar, 3.0, relative.RelativeUnit.Day) == "in 3 days")
     Assert(try rtf_auto.Format(&ar, -2.0, relative.RelativeUnit.Hour) == "2 hours ago")
 
     // DurationFormat (long & digital)
-    var dur := duration.Duration.Zero()
-    dur.hours = 1
-    dur.minutes = 46
-    dur.seconds = 40
+    Assert(duration.Duration.Zero().seconds == 0)
+    dur := duration.Duration(hours: 1, minutes: 46, seconds: 40, ..zero)
     var dopts := duration.DurationOptions.Default()
     dopts.style = duration.DurationStyle.Long
     df_long := duration.DurationFormat.New(&p, &en_res, dopts)
@@ -360,11 +370,32 @@ test "I2 ListFormat, RelativeTimeFormat, DurationFormat, DisplayNames" (sys: &Sy
     Assert(try df_dig.Format(&ar, dur) == "1:46:40")
 
     // DisplayNames
-    dn_reg := display.DisplayNames.New(&p, &en_res, display.DisplayType.Region, display.DisplayStyle.Long, display.FallbackMode.Code, display.LanguageDisplay.Dialect)
+    dn_reg := display.DisplayNames.New(
+        &p,
+        &en_res,
+        display.DisplayType.Region,
+        display.DisplayStyle.Long,
+        display.FallbackMode.Code,
+        display.LanguageDisplay.Dialect,
+    )
     if us := try dn_reg.Of(&ar, "US") { Assert(us == "United States") } else { Assert(false) }
-    dn_cur := display.DisplayNames.New(&p, &en_res, display.DisplayType.Currency, display.DisplayStyle.Long, display.FallbackMode.Code, display.LanguageDisplay.Dialect)
+    dn_cur := display.DisplayNames.New(
+        &p,
+        &en_res,
+        display.DisplayType.Currency,
+        display.DisplayStyle.Long,
+        display.FallbackMode.Code,
+        display.LanguageDisplay.Dialect,
+    )
     if usd := try dn_cur.Of(&ar, "USD") { Assert(usd == "US Dollar") } else { Assert(false) }
-    dn_lang := display.DisplayNames.New(&p, &en_res, display.DisplayType.Language, display.DisplayStyle.Long, display.FallbackMode.Code, display.LanguageDisplay.Standard)
+    dn_lang := display.DisplayNames.New(
+        &p,
+        &en_res,
+        display.DisplayType.Language,
+        display.DisplayStyle.Long,
+        display.FallbackMode.Code,
+        display.LanguageDisplay.Standard,
+    )
     if fr := try dn_lang.Of(&ar, "fr") { Assert(fr == "French") } else { Assert(false) }
 }
 
@@ -387,9 +418,15 @@ test "I3 all 18 calendars exact ICU ground-truth conversions and bidirectional r
     c_jp := calendar.FromIso(calendar.CalendarId.Japanese, d_2024_03_15)
     Assert(c_jp.era == "reiwa" && c_jp.era_year == 6 && c_jp.month == 3 && c_jp.day == 15)
     // Era transition boundary: 2019-04-30 Heisei 31 -> 2019-05-01 Reiwa 1
-    jp_h := calendar.FromIso(calendar.CalendarId.Japanese, calendar.IsoDate(year: 2019, month: 4, day: 30))
+    jp_h := calendar.FromIso(
+        calendar.CalendarId.Japanese,
+        calendar.IsoDate(year: 2019, month: 4, day: 30),
+    )
     Assert(jp_h.era == "heisei" && jp_h.era_year == 31)
-    jp_r := calendar.FromIso(calendar.CalendarId.Japanese, calendar.IsoDate(year: 2019, month: 5, day: 1))
+    jp_r := calendar.FromIso(
+        calendar.CalendarId.Japanese,
+        calendar.IsoDate(year: 2019, month: 5, day: 1),
+    )
     Assert(jp_r.era == "reiwa" && jp_r.era_year == 1)
 
     c_cop := calendar.FromIso(calendar.CalendarId.Coptic, d_2024_03_15)
@@ -407,14 +444,20 @@ test "I3 all 18 calendars exact ICU ground-truth conversions and bidirectional r
     c_per := calendar.FromIso(calendar.CalendarId.Persian, d_2024_03_15)
     Assert(c_per.year == 1402 && c_per.month == 12 && c_per.day == 25)
     // Persian Nowruz 1403-01-01 == 2024-03-20
-    p_ny := calendar.FromIso(calendar.CalendarId.Persian, calendar.IsoDate(year: 2024, month: 3, day: 20))
+    p_ny := calendar.FromIso(
+        calendar.CalendarId.Persian,
+        calendar.IsoDate(year: 2024, month: 3, day: 20),
+    )
     Assert(p_ny.year == 1403 && p_ny.month == 1 && p_ny.day == 1)
 
     // Hebrew: 2024-03-15 == 5 Adar II 5784 (leap year! ord month 7, monthCode M06)
     c_heb := calendar.FromIso(calendar.CalendarId.Hebrew, d_2024_03_15)
     Assert(c_heb.year == 5784 && c_heb.in_leap_year && c_heb.month == 7 && c_heb.month_code == "M06" && c_heb.day == 5)
     // Hebrew Adar I leap month: 2024-02-15 -> M05L (ord 6)
-    heb_l := calendar.FromIso(calendar.CalendarId.Hebrew, calendar.IsoDate(year: 2024, month: 2, day: 15))
+    heb_l := calendar.FromIso(
+        calendar.CalendarId.Hebrew,
+        calendar.IsoDate(year: 2024, month: 2, day: 15),
+    )
     Assert(heb_l.year == 5784 && heb_l.month == 6 && heb_l.month_code == "M05L" && heb_l.is_leap_month)
 
     // Islamic Civil (9/5/1445), Islamic Tbla (9/6/1445), Islamic Umalqura (9/5/1445, and 2024-06-21 = 12/15/1445!)
@@ -422,15 +465,27 @@ test "I3 all 18 calendars exact ICU ground-truth conversions and bidirectional r
     Assert(c_ic.year == 1445 && c_ic.month == 9 && c_ic.day == 5)
     c_it := calendar.FromIso(calendar.CalendarId.IslamicTbla, d_2024_03_15)
     Assert(c_it.year == 1445 && c_it.month == 9 && c_it.day == 6)
-    c_iu := calendar.FromIso(calendar.CalendarId.IslamicUmalqura, calendar.IsoDate(year: 2024, month: 6, day: 21))
+    c_iu := calendar.FromIso(
+        calendar.CalendarId.IslamicUmalqura,
+        calendar.IsoDate(year: 2024, month: 6, day: 21),
+    )
     Assert(c_iu.year == 1445 && c_iu.month == 12 && c_iu.day == 15)
 
     // Chinese & Dangi: 2025-01-29 = Lunar New Year 2025 M01 Day 1; 2020-05-23 = leap month 4 (M04L Day 1)!
-    ch_ny := calendar.FromIso(calendar.CalendarId.Chinese, calendar.IsoDate(year: 2025, month: 1, day: 29))
+    ch_ny := calendar.FromIso(
+        calendar.CalendarId.Chinese,
+        calendar.IsoDate(year: 2025, month: 1, day: 29),
+    )
     Assert(ch_ny.year == 2025 && ch_ny.month_code == "M01" && ch_ny.day == 1 && !ch_ny.is_leap_month)
-    ch_lp := calendar.FromIso(calendar.CalendarId.Chinese, calendar.IsoDate(year: 2020, month: 5, day: 23))
+    ch_lp := calendar.FromIso(
+        calendar.CalendarId.Chinese,
+        calendar.IsoDate(year: 2020, month: 5, day: 23),
+    )
     Assert(ch_lp.year == 2020 && ch_lp.month_code == "M04L" && ch_lp.day == 1 && ch_lp.is_leap_month)
-    dg_ny := calendar.FromIso(calendar.CalendarId.Dangi, calendar.IsoDate(year: 2025, month: 1, day: 29))
+    dg_ny := calendar.FromIso(
+        calendar.CalendarId.Dangi,
+        calendar.IsoDate(year: 2025, month: 1, day: 29),
+    )
     Assert(dg_ny.year == 2025 && dg_ny.month_code == "M01" && dg_ny.day == 1)
 
     // Bidirectional round-trip verification across ALL 18 CalendarIds on multiple dates!
@@ -494,13 +549,25 @@ test "I3 DateTimeFormat styles, skeletons, timeZoneName (all 6 forms), hourCycle
 
     // LongOffset, Short, Long, LongGeneric timeZoneName forms
     topts.time_zone_name = datetime.TimeZoneNameStyle.LongOffset
-    Assert(try (try datetime.DateTimeFormat.New(&ar, &p, &en_res, topts)).FormatEpochMs(&ar, epoch_ms) == "14:30:45.678 GMT-04:00")
+    Assert(try (try datetime.DateTimeFormat.New(&ar, &p, &en_res, topts)).FormatEpochMs(
+        &ar,
+        epoch_ms,
+    ) == "14:30:45.678 GMT-04:00")
     topts.time_zone_name = datetime.TimeZoneNameStyle.Short
-    Assert(try (try datetime.DateTimeFormat.New(&ar, &p, &en_res, topts)).FormatEpochMs(&ar, epoch_ms) == "14:30:45.678 EDT")
+    Assert(try (try datetime.DateTimeFormat.New(&ar, &p, &en_res, topts)).FormatEpochMs(
+        &ar,
+        epoch_ms,
+    ) == "14:30:45.678 EDT")
     topts.time_zone_name = datetime.TimeZoneNameStyle.Long
-    Assert(try (try datetime.DateTimeFormat.New(&ar, &p, &en_res, topts)).FormatEpochMs(&ar, epoch_ms) == "14:30:45.678 Eastern Daylight Time")
+    Assert(try (try datetime.DateTimeFormat.New(&ar, &p, &en_res, topts)).FormatEpochMs(
+        &ar,
+        epoch_ms,
+    ) == "14:30:45.678 Eastern Daylight Time")
     topts.time_zone_name = datetime.TimeZoneNameStyle.LongGeneric
-    Assert(try (try datetime.DateTimeFormat.New(&ar, &p, &en_res, topts)).FormatEpochMs(&ar, epoch_ms) == "14:30:45.678 Eastern Time")
+    Assert(try (try datetime.DateTimeFormat.New(&ar, &p, &en_res, topts)).FormatEpochMs(
+        &ar,
+        epoch_ms,
+    ) == "14:30:45.678 Eastern Time")
 
     // Japanese calendar formatting
     var jopts := datetime.DateTimeOptions.Default()
@@ -638,7 +705,11 @@ test "multi-locale non-ASCII formatting (ja-JP, fr-FR, en-IN, ar-EG) and BakedMi
     // NumberFormat FormatToParts & DateTimeFormat FormatEpochMsToParts structure
     en_req: [1]str = ["en-US"]
     en_res := try locale.LookupMatcher(&ar, &p, &en_req, "en")
-    nparts := try number.NumberFormat.New(&p, &en_res, number.NumberOptions.Default()).FormatF64ToParts(&ar, -1234.5)
+    nparts := try number.NumberFormat.New(
+        &p,
+        &en_res,
+        number.NumberOptions.Default(),
+    ).FormatF64ToParts(&ar, -1234.5)
     Assert(nparts.Len() == 6)
     Assert(nparts[0].kind == number.PartKind.MinusSign && nparts[0].value == "-")
     Assert(nparts[1].kind == number.PartKind.Integer && nparts[1].value == "1")
@@ -650,8 +721,16 @@ test "multi-locale non-ASCII formatting (ja-JP, fr-FR, en-IN, ar-EG) and BakedMi
     // BakedMinimal smoke test
     mp := BakedMinimal()
     m_res := try locale.LookupMatcher(&ar, &mp, &en_req, "en")
-    Assert(try number.NumberFormat.New(&mp, &m_res, number.NumberOptions.Default()).FormatF64(&ar, 9876.5) == "9,876.5")
-    Assert(plural.PluralRules.New(&mp, "en", plural.PluralType.Cardinal).SelectI64(1) == plural.PluralCategory.One)
+    Assert(try number.NumberFormat.New(
+        &mp,
+        &m_res,
+        number.NumberOptions.Default(),
+    ).FormatF64(&ar, 9876.5) == "9,876.5")
+    Assert(plural.PluralRules.New(
+        &mp,
+        "en",
+        plural.PluralType.Cardinal,
+    ).SelectI64(1) == plural.PluralCategory.One)
 }
 
 PushU32LE(dst: mut List[u8], v: u32): OutOfMemory!void {
@@ -674,12 +753,12 @@ test "blob malformed and truncated MKCLDR01 blobs never panic" (sys: &System) {
     // Case 1: Truncated LOCS section claiming count = 10 in only 4 bytes -> FromBytes must fail InvalidBlob.
     var b1 := List[u8].New(&ar)
     for ch in "MKCLDR01".AsBytes() { try b1.Push(ch) }
-    try PushU32LE(mut b1, 1)    // ver
-    try PushU32LE(mut b1, 1)    // flags
-    try PushU32LE(mut b1, 2)    // scount = 2 (STRP + LOCS)
-    try PushU32LE(mut b1, 64)   // bsize
-    try PushU32LE(mut b1, 1)    // vhash lo
-    try PushU32LE(mut b1, 0)    // vhash hi
+    try PushU32LE(mut b1, 1)  // ver
+    try PushU32LE(mut b1, 1)  // flags
+    try PushU32LE(mut b1, 2)  // scount = 2 (STRP + LOCS)
+    try PushU32LE(mut b1, 64) // bsize
+    try PushU32LE(mut b1, 1)  // vhash lo
+    try PushU32LE(mut b1, 0)  // vhash hi
     // Dir entry 0: STRP at off 56 len 4
     try PushTag4(mut b1, "STRP")
     try PushU32LE(mut b1, 56)

@@ -105,7 +105,14 @@ export ReadRequest(a: &Arena, io: Io, r: mut Reader, limit: int): Error!Request 
     used := raw.skipped + raw.text.Len()
     if h.chunked {
         body := try ReadChunked(a, io, r, limit - used, used)
-        return Request(method: h.method, path: h.path, query: h.query, headers: h.headers, params: List[Header].New(a).Done()[..], body: body[..])
+        return Request(
+            method: h.method,
+            path: h.path,
+            query: h.query,
+            headers: h.headers,
+            params: List[Header].New(a).Done()[..],
+            body: body[..],
+        )
     }
     if h.length > limit - used {
         fail TooLarge
@@ -116,7 +123,14 @@ export ReadRequest(a: &Arena, io: Io, r: mut Reader, limit: int): Error!Request 
         length = 0
     }
     body := try ReadBody(a, io, r, length, used)
-    return Request(method: h.method, path: h.path, query: h.query, headers: h.headers, params: List[Header].New(a).Done()[..], body: body[..])
+    return Request(
+        method: h.method,
+        path: h.path,
+        query: h.query,
+        headers: h.headers,
+        params: List[Header].New(a).Done()[..],
+        body: body[..],
+    )
 }
 
 // BodyStep is the first buffer a chunked or unknown-length body is read
@@ -252,10 +266,8 @@ ReadHead(a: &Arena, io: Io, r: mut Reader, limit: int, base: int): Error!Raw fro
         }
     }
     head := buf[0..n]
-    text := rt.StrFrom(head) else {
-        fail BadRequest(offset: base + skipped + Utf8Bad(head))
-    }
-    return Raw(text: text, skipped: skipped)
+    text := rt.StrFrom(head) else fail BadRequest(offset: base + skipped + Utf8Bad(head))
+    return Raw(text, skipped)
 }
 
 // ReadChunked decodes a chunked body from r, which never reads past its
@@ -264,7 +276,7 @@ ReadHead(a: &Arena, io: Io, r: mut Reader, limit: int, base: int): Error!Raw fro
 // before its bytes come. budget is what limit leaves for the body; base is
 // the body's offset.
 ReadChunked(a: &Arena, io: Io, r: mut Reader, budget: int, base: int): Error![]u8 from a {
-    var st := Chunk(state: CkSize, size: 0, digits: 0, off: 0, meta: 0)
+    var st := Chunk(state: CkSize, ..zero)
     var body := try a.Slice[u8](0)
     var bn := 0
     var one: [1]u8 = [0; 1]
@@ -568,7 +580,7 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
         } else if EqFold(name, "connection") {
             flags = flags | ConnFlags(value)
         }
-        try hs.Push(Header(name: name, value: value))
+        try hs.Push(Header(name, value))
         i += 2
     }
     if chunked && length >= 0 {
@@ -587,7 +599,7 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
     // close option ends the connection; HTTP/1.0 also ends it unless
     // keep-alive is asked for.
     close := flags & 1 != 0 || minor == 0 && flags & 2 == 0
-    return Head(method: method, path: path, query: query, status: status, headers: hs.Done()[..], minor: minor, length: length, chunked: chunked, close: close)
+    return Head(method, path, query, status, headers: hs.Done()[..], minor, length, chunked, close)
 }
 
 // Version reads "HTTP/1.0" or "HTTP/1.1" at b[i..i + 8] and returns the
@@ -797,7 +809,5 @@ HexVal(c: u8): int {
 // not cover; a check that fails otherwise (an Io with no OS) is not a
 // cancellation, and the call goes on.
 CancelCheck(io: Io): Error!void {
-    core.SyncCancel(io) else {
-        fail Canceled
-    }
+    core.SyncCancel(io) else fail Canceled
 }

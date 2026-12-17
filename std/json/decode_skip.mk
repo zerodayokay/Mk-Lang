@@ -211,13 +211,11 @@ Decoder.SkipStrict(mut self, a: &Arena): Error!void {
     self.i = i
     if i < b.Len() && b[i] == 0x7B {
         var o := try self.BeginObject(a)
-        for {
-            k := try self.NextKey(a, mut o) else {
-                return
-            }
+        for k := try self.NextKey(a, mut o) {
             try self.Track(a, mut o, k)
             try self.SkipStrict(a)
         }
+        return
     }
     if i < b.Len() && b[i] == 0x5B {
         var c := try self.BeginArray()
@@ -251,7 +249,7 @@ Decoder.Track(mut self, a: &Arena into o, o: mut ObjectCursor, key: str): Error!
         }
         bit := Cast[u64](1) << Cast[u64](self.nspans)
         self.escaped = if escaped { self.escaped | bit } else { self.escaped & ~bit }
-        self.spans[self.nspans] = KeySpan(start: start, end: o.key_end)
+        self.spans[self.nspans] = KeySpan(start, end: o.key_end)
         self.nspans += 1
         return
     }
@@ -277,7 +275,13 @@ Decoder.SpanKey(&self, k: int, buf: mut []u8): Syntax!str from self.text, buf {
     if (self.escaped >> Cast[u64](k)) & 1 == 0 {
         return self.text[sp.start..sp.end]
     }
-    dec := kernel.JsonUnescapeStr(buf, self.text, sp.start, NextSpecial(self.text, sp.start), sp.end)
+    dec := kernel.JsonUnescapeStr(
+        buf,
+        self.text,
+        sp.start,
+        NextSpecial(self.text, sp.start),
+        sp.end,
+    )
     if !dec.ok {
         fail Syntax(offset: dec.err_off)
     }

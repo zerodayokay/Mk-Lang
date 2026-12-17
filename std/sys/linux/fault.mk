@@ -30,9 +30,7 @@ struct FaultState {
     ctx_ptr: raw.Atomic[uint]
 }
 
-var Faults: FaultState = FaultState(hook: raw.Atomic[u64].New(0), set: raw.Atomic[u32].New(0), img_lo: raw.Atomic[u64].New(0),
-    img_hi: raw.Atomic[u64].New(0), own: raw.Atomic[u64].New(0), own_set: raw.Atomic[u32].New(0),
-    main_tid: raw.Atomic[u32].New(0), ctx_tid: raw.Atomic[u64].New(0), ctx_ptr: raw.Atomic[uint].New(0))
+var Faults: FaultState = Zero[FaultState]()
 
 const SaSigInfo: u64 = 0x4
 const SaOnStack: u64 = 0x0800_0000
@@ -245,7 +243,7 @@ SigFault(sig: i32, info: *u8, uc: *u8) {
             return
         }
         kind: u32 = if InCodeRegion(pc) { 4 } else { own }
-        f := FaultInfo(kind: kind, addr: addr, pc: pc, sp: sp)
+        f := FaultInfo(kind, addr, pc, sp)
         me := ThreadId()
         // Edge: seq_cst; Cas claims the single fault-context slot, ctx_ptr is
         // written first, and the Store of me publishes it to FaultContextOf.

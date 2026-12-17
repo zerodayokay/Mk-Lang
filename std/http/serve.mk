@@ -65,7 +65,13 @@ const DrainMax = 262144
 /// connection being accepted) waits 5 ms and tries again, doubling the wait
 /// up to 1 s. Serve has no time limits: a client that sends nothing keeps
 /// its connection.
-export Serve[C: Share](sys: &System, addr: str, limit: int, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response): Error!void): Error!void {
+export Serve[C: Share](
+    sys: &System,
+    addr: str,
+    limit: int,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response): Error!void,
+): Error!void {
     l := try net.Listen(sys.io, addr)
     defer l.Close()
     io := sys.io
@@ -93,9 +99,7 @@ export Serve[C: Share](sys: &System, addr: str, limit: int, c: &C, handle: fn(c:
                         // net.Reset): the listener is still good, so back
                         // off and accept again.
                         delay = Backoff(delay)
-                        io.Sleep(core.DurationOf(i64(delay))) else {
-                            return
-                        }
+                        io.Sleep(core.DurationOf(i64(delay))) else return
                         continue
                     }
                 }
@@ -120,11 +124,16 @@ Backoff(delay: int): int {
 
 // Conn serves one connection until the peer closes it, a request asks to
 // close it, an error ends it, or the scope is cancelled.
-Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response): Error!void) {
+Conn[C: Share](
+    conn: net.Stream,
+    heap: &Heap,
+    io: Io,
+    limit: int,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response): Error!void,
+) {
     defer conn.Close()
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
     var rb: [8192]u8 = [0; 8192]
     var wb: [4096]u8 = [0; 4096]
@@ -134,7 +143,7 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
         // Find the head in rb: skip empty lines before it (RFC 9112 2.2),
         // refuse a bare LF, stop after CRLF CRLF. A head that does not fit
         // rb goes on in the arena (the large-header path below).
-        var p := HeadPos(s: s, scan: s, skipped: 0, hend: -1, bad: -1)
+        var p := HeadPos(s, scan: s, skipped: 0, hend: -1, bad: -1)
         var big := false
         for p.hend < 0 && p.bad < 0 {
             p = HeadScan(&rb, p, e)
@@ -158,9 +167,7 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
                 big = true
                 break
             }
-            n := conn.Read(io, mut rb[e..HeadBuf]) else {
-                return
-            }
+            n := conn.Read(io, mut rb[e..HeadBuf]) else return
             if n == 0 {
                 // The peer closed: between requests that is the normal end;
                 // inside a head there is no one to answer.
@@ -197,9 +204,7 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
                     return
                 }
                 top := if be + HeadBuf > HeadMax { HeadMax } else { be + HeadBuf }
-                n := conn.Read(io, mut bb[be..top]) else {
-                    return
-                }
+                n := conn.Read(io, mut bb[be..top]) else return
                 if n == 0 {
                     return
                 }
@@ -284,9 +289,7 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
                 left -= k
                 for left > 0 {
                     top := if left > HeadBuf { HeadBuf } else { left }
-                    n := conn.Read(io, mut rb[0..top]) else {
-                        return
-                    }
+                    n := conn.Read(io, mut rb[0..top]) else return
                     if n == 0 {
                         return
                     }
@@ -299,9 +302,7 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
         if cont {
             // RFC 9110 10.1.1: the client waits for this before it sends
             // the body.
-            conn.WriteAll(io, "HTTP/1.1 100 Continue\r\n\r\n".AsBytes()) else {
-                return
-            }
+            conn.WriteAll(io, "HTTP/1.1 100 Continue\r\n\r\n".AsBytes()) else return
         }
         // A chunked body is read into a buffer that grows as its bytes arrive
         // (GrowFor: BodyStep, then doubling up to what is still to come), so
@@ -314,16 +315,14 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
         }
         var bn := 0
         if h.chunked {
-            var st := Chunk(state: CkSize, size: 0, digits: 0, off: 0, meta: 0)
+            var st := Chunk(state: CkSize, ..zero)
             budget := limit - used
             var fault := 0
             for st.state != CkDone && fault == 0 {
                 if s == e {
                     s = 0
                     e = 0
-                    n := conn.Read(io, mut rb[0..HeadBuf]) else {
-                        return
-                    }
+                    n := conn.Read(io, mut rb[0..HeadBuf]) else return
                     if n == 0 {
                         return
                     }
@@ -375,9 +374,7 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
                     s = 0
                     e = 0
                     top := if length - bn > HeadBuf { HeadBuf } else { length - bn }
-                    n := conn.Read(io, mut rb[0..top]) else {
-                        return
-                    }
+                    n := conn.Read(io, mut rb[0..top]) else return
                     if n == 0 {
                         return
                     }
@@ -397,25 +394,28 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
                     bn += k
                     continue
                 }
-                n := conn.Read(io, mut body[bn..length]) else {
-                    return
-                }
+                n := conn.Read(io, mut body[bn..length]) else return
                 if n == 0 {
                     return
                 }
                 bn += n
             }
         }
-        req := Request(method: h.method, path: h.path, query: h.query, headers: h.headers, params: List[Header].New(&arena).Done()[..], body: body[0..bn])
+        req := Request(
+            method: h.method,
+            path: h.path,
+            query: h.query,
+            headers: h.headers,
+            params: List[Header].New(&arena).Done()[..],
+            body: body[0..bn],
+        )
         var res := Response.New(&arena)
         res.head = h.method == "HEAD"
         res.close = h.close
         if h.minor == 0 && !h.close {
             // An HTTP/1.0 client keeps the connection only when the reply
             // says so (RFC 9112 9.3, appendix C.2.2).
-            res.Header("Connection", "keep-alive") else {
-                return
-            }
+            res.Header("Connection", "keep-alive") else return
         }
         handle(c, &arena, io, &req, mut res) else err {
             match err {
@@ -455,9 +455,7 @@ Conn[C: Share](conn: net.Stream, heap: &Heap, io: Io, limit: int, c: &C, handle:
         // HTTP/1.0 client gets no chunked framing (RFC 9112 6.1).
         res.old = h.minor == 0
         var w := conn.Writer(io, mut wb)
-        res.Send(io, mut w) else {
-            return
-        }
+        res.Send(io, mut w) else return
         if res.close {
             return
         }
@@ -525,15 +523,11 @@ ErrorReply(conn: &net.Stream, io: Io, wb: mut [4096]u8, a: &Arena, code: int) {
     res.code = code
     res.close = true
     var w := conn.Writer(io, wb)
-    res.Send(io, mut w) else {
-        return
-    }
+    res.Send(io, mut w) else return
     if code != 413 && code != 431 {
         return
     }
-    conn.Shutdown(io, net.Shutdown.Write) else {
-        return
-    }
+    conn.Shutdown(io, net.Shutdown.Write) else return
     var buf: [4096]u8 = [0; 4096]
     var total := 0
     t0 := time.Now(io)

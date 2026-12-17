@@ -67,7 +67,15 @@ ReadHeader(data: []u8, at: int): ?Tzif {
         }
         c[k] = int(n)
     }
-    return some(Tzif(version: v, isutcnt: c[0], isstdcnt: c[1], leapcnt: c[2], timecnt: c[3], typecnt: c[4], charcnt: c[5]))
+    return some(Tzif(
+        version: v,
+        isutcnt: c[0],
+        isstdcnt: c[1],
+        leapcnt: c[2],
+        timecnt: c[3],
+        typecnt: c[4],
+        charcnt: c[5],
+    ))
 }
 
 // BlockLen is the length of the data block after h with times of tb bytes.
@@ -87,9 +95,7 @@ export Zone.FromTzif(a: &Arena, name: str, data: []u8): Error|OutOfMemory!Zone f
     if data.Len() > MaxTzif {
         fail BadData
     }
-    h1 := ReadHeader(data, 0) else {
-        fail BadData
-    }
+    h1 := ReadHeader(data, 0) else fail BadData
     if h1.version == 0 {
         end := HeaderLen + h1.BlockLen(4)
         if end != data.Len() {
@@ -98,9 +104,7 @@ export Zone.FromTzif(a: &Arena, name: str, data: []u8): Error|OutOfMemory!Zone f
         return try ReadBlock(a, data, HeaderLen, &h1, 4, NoRule())
     }
     at := HeaderLen + h1.BlockLen(4)
-    h2 := ReadHeader(data, at) else {
-        fail BadData
-    }
+    h2 := ReadHeader(data, at) else fail BadData
     if h2.version != h1.version {
         fail BadData
     }
@@ -116,16 +120,21 @@ export Zone.FromTzif(a: &Arena, name: str, data: []u8): Error|OutOfMemory!Zone f
             fail BadData
         }
     }
-    r := ParseRule(tz) else {
-        fail BadData
-    }
+    r := ParseRule(tz) else fail BadData
     return try ReadBlock(a, data, body, &h2, 8, r)
 }
 
 // ReadBlock reads the data block at data[at..] whose header is h and whose
 // times are tb bytes, checking RFC 8536 3.2's constraints, and builds the
 // zone with rule r.
-ReadBlock(a: &Arena, data: []u8, at: int, h: &Tzif, tb: int, r: Rule): Error|OutOfMemory!Zone from a {
+ReadBlock(
+    a: &Arena,
+    data: []u8,
+    at: int,
+    h: &Tzif,
+    tb: int,
+    r: Rule,
+): Error|OutOfMemory!Zone from a {
     if h.typecnt < 1 || h.typecnt > 256 || h.charcnt < 1 {
         fail BadData
     }
@@ -167,7 +176,10 @@ ReadBlock(a: &Arena, data: []u8, at: int, h: &Tzif, tb: int, r: Rule): Error|Out
     trans := try a.Slice[i64](n)
     zoff := try a.Slice[i32](n)
     for i in 0..n {
-        t := if tb == 8 { Be64(data, at + 8 * i) } else { Cast[i64](Trunc[i32](Be32(data, at + 4 * i))) }
+        t := if tb == 8 { Be64(
+            data,
+            at + 8 * i,
+        ) } else { Cast[i64](Trunc[i32](Be32(data, at + 4 * i))) }
         if i > 0 && t <= trans[i - 1] {
             fail BadData
         }

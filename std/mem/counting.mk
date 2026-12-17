@@ -26,12 +26,25 @@ export mut view struct Counting {
     npeak: Cell[int]
 }
 
-const CountingTable = core.AllocTable(alloc: CountingAllocEntry, resize: CountingResizeEntry, free: CountingFreeEntry)
+const CountingTable = core.AllocTable(
+    alloc: CountingAllocEntry,
+    resize: CountingResizeEntry,
+    free: CountingFreeEntry,
+)
 
 /// A Counting over inner, with every count zero. The result borrows inner.
 /// O(1); allocates nothing.
 export Counting.New(inner: &Alloc): Counting {
-    return Counting(own: Own(ctx: Cell[*u8].New(raw.Null[u8]()), table: Cell[*core.AllocTable].New(raw.Of(&CountingTable))), inner: inner, nbytes: Cell[int].New(0), nlive: Cell[int].New(0), npeak: Cell[int].New(0))
+    return Counting(
+        own: Own(
+            ctx: Cell[*u8].New(raw.Null[u8]()),
+            table: Cell[*core.AllocTable].New(raw.Of(&CountingTable)),
+        ),
+        inner,
+        nbytes: Cell[int].New(0),
+        nlive: Cell[int].New(0),
+        npeak: Cell[int].New(0),
+    )
 }
 
 /// The allocator that counts and passes each request on to inner; it

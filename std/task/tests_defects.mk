@@ -182,7 +182,7 @@ test "SD8-Copy-NotRegular rt.CopyFile of a directory source fails before dst is 
     if !PWin() {
         Assert(r.err == core.SysErr.IsDirectory)
     }
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     Assert(NativeStat(io, dst, mut st).err == core.SysErr.NotFound)
 }
 
@@ -279,7 +279,7 @@ test "SD8-Detach-Reaped a detached child that ends is reaped with no later spawn
         // A zombie keeps its /proc entry; a reaped child has none.
         for pid in pids {
             var b: [40]u8 = [0; 40]
-            var st := core.IoStat(kind: 0, size: 0, modified: 0)
+            var st := Zero[core.IoStat]()
             Assert(NativeStat(io, SdProcPath(mut b, pid), mut st).err == core.SysErr.NotFound)
         }
     }
@@ -335,7 +335,10 @@ test "SD8-Spawn-PipeReopen a child's piped streams are pipes it can open again b
     // descriptor).
     var s := CSpec(core.IoStdPipe, core.IoStdPipe, core.IoStdPipe)
     fd0 := if Target.os == core.Os.Macos { "/dev/fd/0" } else { "/proc/self/fd/0" }
-    lin := sys.arena.Fmt("cat /dev/stdin > /dev/stdout && cat {fd0} && echo reopened-err > /dev/stderr", (fd0)).Must()
+    lin := sys.arena.Fmt(
+        "cat /dev/stdin > /dev/stdout && cat {fd0} && echo reopened-err > /dev/stderr",
+        (fd0),
+    ).Must()
     r := CSh(io, "%SystemRoot%\\System32\\findstr.exe reopen", lin, noenv[0..0], "", mut s)
     Assert(r.err == core.SysErr.None)
     SdWriteAll(io, s.pipes[0], "reopen-in\n".AsBytes())
@@ -413,12 +416,12 @@ SdPtyRun(io: Io, p: &core.IoPty, win: str, lin: str, buf: mut []u8): (n: int, en
         Assert(rt.ChildWait(io, h, 0).value == 0)
         PClose(io, h)
     }
-    return (n: n, end: end)
+    return (n, end)
 }
 
 test "SD8-Pty-EndAfterWait a pseudo-terminal read after its only child was waited for gives the child's output, then the end, on both targets, and the Pty takes a second child that ends the same way, at the size a resize set" (sys: &System) {
     io := sys.io
-    var p := core.IoPty(read: 0, write: 0, term: 0)
+    var p := Zero[core.IoPty]()
     Assert(rt.PtyOpen(io, 80, 24, mut p).err == core.SysErr.None)
     var b: [8192]u8 = [0; 8192]
     (n, end) := SdPtyRun(io, &p, "echo pty-end", "echo pty-end", mut b)
@@ -579,7 +582,7 @@ SdEntry(b: mut [16]u8, i: int): str from b {
 SdListCount(io: Io, d: uint): int {
     var n := 0
     var name: [512]u8 = [0; 512]
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     for {
         r := NativeReadDir(io, d, mut name, mut st)
         if r.err != core.SysErr.None {
@@ -662,9 +665,19 @@ SdWholeMark(a: *core.IoCallArgs) {
 // SdWhole runs job through io's call entry on the whole route, with w in
 // w.a.
 SdWhole(io: Io, job: fn(*core.IoCallArgs), w: uint): core.IoResult {
-    var a := core.IoCallArgs(op: core.IoOpSpawn, route: core.IoRouteWhole, h: 0, os: 0, p: raw.Null[u8](), pn: 0,
-        q: raw.Null[u8](), qn: 0, out: raw.Null[u8](), outn: 0, w: core.IoWords(a: Trunc[i64](w), b: 0, c: 0, d: 0),
-        res: core.IoResult(value: 0, err: core.SysErr.None, os: 0), job: job, stop: raw.Null[u32]())
+    var a := core.IoCallArgs(
+        op: core.IoOpSpawn,
+        route: core.IoRouteWhole,
+        w: core.IoWords(
+            a: Trunc[i64](w),
+            b: 0,
+            c: 0,
+            d: 0,
+        ),
+        res: core.IoResult(value: 0, err: core.SysErr.None, os: 0),
+        job,
+        ..zero
+    )
     unsafe "a is in this frame until IoCall returns" {
         return core.IoCall(io, raw.OfMut(mut a))
     }

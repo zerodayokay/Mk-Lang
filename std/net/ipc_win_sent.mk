@@ -39,7 +39,7 @@ struct WinSent {
 
 // SentNew is the empty record.
 SentNew(): WinSent {
-    return WinSent(n: 0, p: [0; 16], t: [0; 16], k: [0; 16], hn: 0, h: [0; 128])
+    return Zero[WinSent]()
 }
 
 // SentDrop removes record i without closing anything.

@@ -32,25 +32,6 @@ struct SentPkt {
     frame_count: int
 }
 
-// Default blank SentPkt used to pre-populate power-of-two ring slots.
-ZeroSentPkt(): SentPkt {
-    return SentPkt(
-        pn: 0,
-        sent_ns: 0,
-        bytes: 0,
-        ack_eliciting: false,
-        in_flight: false,
-        status: SentAcked,
-        frame_start: 0,
-        frame_count: 0,
-    )
-}
-
-// Default blank SentFrame used to pre-populate frame ring slots.
-ZeroSentFrame(): SentFrame {
-    return SentFrame(kind: SentKind.Control(index: 0))
-}
-
 // Sent-packet history for one packet number space. Linear: owns two HeapList
 // ring buffers.
 linear struct SentSpace {
@@ -76,44 +57,17 @@ linear struct SentSpace {
 SentSpace.New(a: &Alloc): SentSpace {
     return SentSpace(
         pkts: HeapList[SentPkt].New(a),
-        pkt_head: 0,
-        pkt_len: 0,
         frames: HeapList[SentFrame].New(a),
-        frm_head: 0,
-        frm_len: 0,
-        next_pn: 0,
         last_sent_pn: -1,
         largest_acked: -1,
-        last_ae_sent_ns: none,
-        loss_time_ns: none,
-        ack_eliciting_in_flight: 0,
-        bytes_in_flight: 0,
         skipped: [-1; 16],
-        skipped_head: 0,
-        skipped_len: 0,
+        ..zero
     )
 }
 
 // Releases the space's ring buffers back to a. O(1).
 SentSpace.Free(self, a: &Alloc) {
-    SentSpace(
-        pkts,
-        pkt_head: _,
-        pkt_len: _,
-        frames,
-        frm_head: _,
-        frm_len: _,
-        next_pn: _,
-        last_sent_pn: _,
-        largest_acked: _,
-        last_ae_sent_ns: _,
-        loss_time_ns: _,
-        ack_eliciting_in_flight: _,
-        bytes_in_flight: _,
-        skipped: _,
-        skipped_head: _,
-        skipped_len: _,
-    ) := self
+    SentSpace(pkts, frames, ..) := self
     pkts.Free(a)
     frames.Free(a)
 }
@@ -175,7 +129,7 @@ SentSpace.EnsurePkts(mut self, a: &Alloc, need: int): OutOfMemory!void {
         new_cap *= 2
     }
     for self.pkts.Len() < new_cap {
-        try self.pkts.Push(a, ZeroSentPkt())
+        try self.pkts.Push(a, Zero[SentPkt]())
     }
     if cap > 0 && self.pkt_head + self.pkt_len > cap {
         var tmp := HeapList[SentPkt].New(a)
@@ -210,7 +164,7 @@ SentSpace.EnsureFrames(mut self, a: &Alloc, need: int): OutOfMemory!void {
         new_cap *= 2
     }
     for self.frames.Len() < new_cap {
-        try self.frames.Push(a, ZeroSentFrame())
+        try self.frames.Push(a, Zero[SentFrame]())
     }
     if cap > 0 && self.frm_head + self.frm_len > cap {
         var tmp := HeapList[SentFrame].New(a)
@@ -236,7 +190,16 @@ SentSpace.EnsureFrames(mut self, a: &Alloc, need: int): OutOfMemory!void {
 
 // Appends a sent packet record and its frames. Enforces strictly increasing
 // packet numbers (RFC 9000 12.3). Amortized O(fs.Len()).
-SentSpace.Push(mut self, a: &Alloc, pn: i64, sent_ns: i64, bytes: int, ack_eliciting: bool, in_flight: bool, fs: []SentFrame): OutOfMemory!void {
+SentSpace.Push(
+    mut self,
+    a: &Alloc,
+    pn: i64,
+    sent_ns: i64,
+    bytes: int,
+    ack_eliciting: bool,
+    in_flight: bool,
+    fs: []SentFrame,
+): OutOfMemory!void {
     Assert(pn > self.last_sent_pn)
     try self.EnsurePkts(a, self.pkt_len + 1)
     try self.EnsureFrames(a, self.frm_len + fs.Len())
@@ -253,11 +216,11 @@ SentSpace.Push(mut self, a: &Alloc, pn: i64, sent_ns: i64, bytes: int, ack_elici
     ppos := (self.pkt_head + self.pkt_len) % pcap
     pitems := self.pkts.ItemsMut()
     pitems[ppos] = SentPkt(
-        pn: pn,
-        sent_ns: sent_ns,
-        bytes: bytes,
-        ack_eliciting: ack_eliciting,
-        in_flight: in_flight,
+        pn,
+        sent_ns,
+        bytes,
+        ack_eliciting,
+        in_flight,
         status: SentActive,
         frame_start: fstart,
         frame_count: fs.Len(),

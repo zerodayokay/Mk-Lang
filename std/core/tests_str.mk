@@ -7,45 +7,34 @@
 
 // StrFromFails reports whether str.From refuses b.
 StrFromFails(b: []u8): bool {
-    _ = str.From(b) else {
-        return true
-    }
+    _ = str.From(b) else return true
     return false
 }
 
 // StrSplitCount, StrWordCount and StrLineCount count what each iterator
 // gives.
 StrSplitCount(s: str, sep: str): int {
-    var it := s.Split(sep)
     var n := 0
-    for {
-        _ = it.Next() else {
-            return n
-        }
+    for _ in s.Split(sep) {
         n += 1
     }
+    return n
 }
 
 StrWordCount(s: str): int {
-    var it := s.Words()
     var n := 0
-    for {
-        _ = it.Next() else {
-            return n
-        }
+    for _ in s.Words() {
         n += 1
     }
+    return n
 }
 
 StrLineCount(s: str): int {
-    var it := s.Lines()
     var n := 0
-    for {
-        _ = it.Next() else {
-            return n
-        }
+    for _ in s.Lines() {
         n += 1
     }
+    return n
 }
 
 test "Len counts bytes" {
@@ -258,9 +247,7 @@ StrAt(b: []u8, k: int): int {
     for i in 0..b.Len() {
         buf[k + i] = b[i]
     }
-    s := str.From(buf[k..k + b.Len()]) else {
-        return -1
-    }
+    s := str.From(buf[k..k + b.Len()]) else return -1
     return StrWordCount(s)
 }
 

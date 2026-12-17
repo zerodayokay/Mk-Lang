@@ -351,7 +351,10 @@ export BidiLevels(a: &Arena, s: str, dir: Direction): OutOfMemory!Levels from a,
             }
             break
         }
-        after := if BcHas(BcIsoInit, orig[end]) || orig[end] == BcB || next >= m { base } else { lv[next] }
+        after := if BcHas(
+            BcIsoInit,
+            orig[end],
+        ) || orig[end] == BcB || next >= m { base } else { lv[next] }
         sos_level := if before > level { before } else { level }
         eos_level := if after > level { after } else { level }
         sos := if sos_level & 1 == 1 { BcR } else { BcL }
@@ -554,7 +557,16 @@ Weak(seq: []int, cls: mut []u8, sos: u8) {
 // Brackets applies N0 to seq: BD16's pairs, each opening position's
 // partner in pr (-1 for none), then each pair in order of its opening
 // bracket.
-Brackets(seq: []int, b: []u8, off: []int, orig: []u8, cls: mut []u8, pr: mut []int, level: u8, sos: u8) {
+Brackets(
+    seq: []int,
+    b: []u8,
+    off: []int,
+    orig: []u8,
+    cls: mut []u8,
+    pr: mut []int,
+    level: u8,
+    sos: u8,
+) {
     count := seq.Len()
     for i in 0..count {
         pr[i] = -1
@@ -751,7 +763,7 @@ export Levels.Line(&self, a: &Arena, start: int, end: int): OutOfMemory![]Run fr
             runs[nr - 1].end = start + q
         }
         v := lvl[q]
-        runs[nr] = Run(start: start + q, end: end, level: v)
+        runs[nr] = Run(start: start + q, end, level: v)
         nr += 1
         if v > hi {
             hi = v

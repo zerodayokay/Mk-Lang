@@ -122,13 +122,25 @@ LockCall(h: uint, flags: u32, lock: bool): u32 {
         var ov := Overlapped(0)
         ov[3] = u64(t.ev) | 1
         ovp := raw.PtrCast[u64, u8](raw.DataMut(mut ov))
-        ok := if lock { LockFileEx(h, flags, 0, l.low, l.high, ovp) } else { UnlockFileEx(h, 0, l.low, l.high, ovp) }
+        ok := if lock { LockFileEx(
+            h,
+            flags,
+            0,
+            l.low,
+            l.high,
+            ovp,
+        ) } else { UnlockFileEx(h, 0, l.low, l.high, ovp) }
         var e: u32 = 0
         if ok == 0 {
             e = GetLastError()
             if e == WsaIoPending {
                 var done: u32 = 0
-                e = if GetOverlappedResult(h, ovp, raw.OfMut(mut done), 1) == 0 { GetLastError() } else { 0 }
+                e = if GetOverlappedResult(
+                    h,
+                    ovp,
+                    raw.OfMut(mut done),
+                    1,
+                ) == 0 { GetLastError() } else { 0 }
             }
         }
         EvGive(t.slot, t.ev)
@@ -391,7 +403,12 @@ StatExHandle(h: uint, w: mut core.IoWords): OsResult {
         }
         attr := Get32(b, 32)
         var kind := core.IoKindFile
-        if ((attr & AttributeReparse) != 0 && GetFileInformationByHandleEx(h, FileAttributeTagInfoClass, t, 8) != 0
+        if ((attr & AttributeReparse) != 0 && GetFileInformationByHandleEx(
+            h,
+            FileAttributeTagInfoClass,
+            t,
+            8,
+        ) != 0
             && LinkTag(attr, Get32(t, 4))) {
             kind = core.IoKindLink
         } else if (attr & AttributeDirectory) != 0 {
@@ -400,7 +417,10 @@ StatExHandle(h: uint, w: mut core.IoWords): OsResult {
             kind = core.IoKindOther
         }
         w.a = i64(kind)
-        w.b = if kind == core.IoKindFile || kind == core.IoKindOther { Trunc[i64](Get64(s, 8)) } else { 0 }
+        w.b = if kind == core.IoKindFile || kind == core.IoKindOther { Trunc[i64](Get64(
+            s,
+            8,
+        )) } else { 0 }
         w.c = UnixNanos(Trunc[i64](Get64(b, 16)))
         w.d = ModeOf(attr)
     }
@@ -429,7 +449,15 @@ export SetModified(p: []u8, nanos: i64): OsResult {
     var r := Ok(0)
     var basic: [5]u64 = [0, 0, Trunc[u64](ft), 0, 0]
     unsafe "kernel32; wp.p is NUL-terminated, basic is a FILE_BASIC_INFO, the handle is closed below" {
-        h := CreateFileW(wp.p, FileWriteAttributes, ShareAll, raw.Null[u8](), OpenExisting, FlagBackupSemantics, 0)
+        h := CreateFileW(
+            wp.p,
+            FileWriteAttributes,
+            ShareAll,
+            raw.Null[u8](),
+            OpenExisting,
+            FlagBackupSemantics,
+            0,
+        )
         if h == InvalidHandle {
             r = LastCall()
         } else {
@@ -501,7 +529,10 @@ export SetMode(p: []u8, mode: u32): OsResult {
 export Symlink(target: []u8, link: []u8): OsResult {
     var ts: [1024]u16 = [0; 1024]
     var ls: [1024]u16 = [0; 1024]
-    t := if FullForm(target) || DriveRelative(target) { WidePath(PathOf(target), mut ts) } else { WideGrown(PathOf(target), mut ts) }
+    t := if FullForm(target) || DriveRelative(target) { WidePath(
+        PathOf(target),
+        mut ts,
+    ) } else { WideGrown(PathOf(target), mut ts) }
     if t.err != core.SysErr.None {
         return FailWith(t.err)
     }
@@ -527,7 +558,11 @@ export Symlink(target: []u8, link: []u8): OsResult {
     unsafe "kernel32; l.p and t.p are NUL-terminated UTF-16" {
         if (CreateSymbolicLinkW(l.p, t.p, flags) & 0xFF) == 0 {
             e := GetLastError()
-            r = if e == 1314 { OsResult(value: 0, err: core.SysErr.Unsupported, os: i64(e)) } else { FailCall(e) }
+            r = if e == 1314 { OsResult(
+                value: 0,
+                err: core.SysErr.Unsupported,
+                os: i64(e),
+            ) } else { FailCall(e) }
         }
     }
     FreePath(l)
@@ -837,7 +872,11 @@ export Absolute(p: []u8, out: mut []u8): OsResult {
     var buf: [32768]u16 = [0; 32768]
     unsafe "kernel32; w.p is NUL-terminated, buf holds MaxPathUnits units" {
         n := GetFullPathNameW(w.p, Trunc[u32](MaxPathUnits), raw.DataMut(mut buf), raw.Null[u8]())
-        r = if n == 0 { LastCall() } else if int(n) >= MaxPathUnits { FailWith(core.SysErr.Other) } else { Ok(i64(Narrowed(raw.Data(&buf), int(n), out))) }
+        r = if n == 0 { LastCall() } else if int(n) >= MaxPathUnits { FailWith(core.SysErr.Other) } else { Ok(i64(Narrowed(
+            raw.Data(&buf),
+            int(n),
+            out,
+        ))) }
     }
     FreePath(w)
     return r
@@ -872,7 +911,14 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     var r := Ok(0)
     var fa: [5]u64 = [0; 5]
     unsafe "kernel32; a.p and b.p are NUL-terminated, fa holds 40 bytes" {
-        if CopyFileExW(a.p, b.p, raw.Null[u8](), raw.Null[u8](), raw.PtrCast[u32, i32](stop), 0) == 0 {
+        if CopyFileExW(
+            a.p,
+            b.p,
+            raw.Null[u8](),
+            raw.Null[u8](),
+            raw.PtrCast[u32, i32](stop),
+            0,
+        ) == 0 {
             e := GetLastError()
             // 1235 ERROR_REQUEST_ABORTED (pbCancel), 995
             // ERROR_OPERATION_ABORTED (CancelSynchronousIo): Canceled once
@@ -954,7 +1000,13 @@ export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
         }
         if opt == core.IoSockKeepAlive && b == 1 && c > 0 {
             var idle: [1]u32 = [Trunc[u32](c)]
-            if SetSockOpt(h, IpProtoTcp, TcpKeepIdleWin, raw.PtrCast[u32, u8](raw.DataMut(mut idle)), 4) != 0 {
+            if SetSockOpt(
+                h,
+                IpProtoTcp,
+                TcpKeepIdleWin,
+                raw.PtrCast[u32, u8](raw.DataMut(mut idle)),
+                4,
+            ) != 0 {
                 return WsaFail()
             }
         }
@@ -997,11 +1049,21 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
     var v: [1]u32 = [0]
     var n: i32 = 4
     unsafe "Winsock; v holds 4 bytes" {
-        if GetSockOpt(h, level, name, raw.PtrCast[u32, u8](raw.DataMut(mut v)), raw.OfMut(mut n)) != 0 {
+        if GetSockOpt(
+            h,
+            level,
+            name,
+            raw.PtrCast[u32, u8](raw.DataMut(mut v)),
+            raw.OfMut(mut n),
+        ) != 0 {
             return WsaFail()
         }
         if opt == core.IoSockLinger {
-            return OsResult(value: if (v[0] & 0xFFFF) != 0 { 1 } else { 0 }, err: core.SysErr.None, os: i64(v[0] >> 16))
+            return OsResult(
+                value: if (v[0] & 0xFFFF) != 0 { 1 } else { 0 },
+                err: core.SysErr.None,
+                os: i64(v[0] >> 16),
+            )
         }
         // A BOOL option may answer one byte (Windows writes a BOOLEAN for
         // TCP_NODELAY on some versions), so only the low byte counts.
@@ -1010,11 +1072,17 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
         if opt == core.IoSockKeepAlive {
             var w: [1]u32 = [0]
             var m: i32 = 4
-            if GetSockOpt(h, IpProtoTcp, TcpKeepIdleWin, raw.PtrCast[u32, u8](raw.DataMut(mut w)), raw.OfMut(mut m)) == 0 {
+            if GetSockOpt(
+                h,
+                IpProtoTcp,
+                TcpKeepIdleWin,
+                raw.PtrCast[u32, u8](raw.DataMut(mut w)),
+                raw.OfMut(mut m),
+            ) == 0 {
                 idle = i64(w[0])
             }
         }
-        return OsResult(value: value, err: core.SysErr.None, os: idle)
+        return OsResult(value, err: core.SysErr.None, os: idle)
     }
 }
 

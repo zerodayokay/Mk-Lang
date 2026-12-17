@@ -60,13 +60,11 @@ ParseRule(s: []u8): ?Rule {
     if s.Len() == 0 {
         return some(r)
     }
-    var p := RuleScan(s: s, i: 0)
+    var p := RuleScan(s, i: 0)
     if !p.Name() {
         return none
     }
-    std := p.Offset(24) else {
-        return none
-    }
+    std := p.Offset(24) else return none
     r.std = Cast[i32](-std)
     r.kind = RuleFixed
     if p.i == s.Len() {
@@ -78,9 +76,7 @@ ParseRule(s: []u8): ?Rule {
     r.kind = RuleDst
     r.dst = r.std + 3600
     if p.i < s.Len() && s[p.i] != b',' {
-        dst := p.Offset(24) else {
-            return none
-        }
+        dst := p.Offset(24) else return none
         r.dst = Cast[i32](-dst)
     }
     if p.i == s.Len() {
@@ -94,16 +90,12 @@ ParseRule(s: []u8): ?Rule {
         return none
     }
     p.i += 1
-    r.start = p.Date() else {
-        return none
-    }
+    r.start = p.Date() else return none
     if p.i >= s.Len() || s[p.i] != b',' {
         return none
     }
     p.i += 1
-    r.end = p.Date() else {
-        return none
-    }
+    r.end = p.Date() else return none
     if p.i != s.Len() {
         return none
     }
@@ -149,21 +141,15 @@ RuleScan.Offset(mut self, max: int): ?i64 {
         neg = s[self.i] == b'-'
         self.i += 1
     }
-    h := self.Num(1, 3, max) else {
-        return none
-    }
+    h := self.Num(1, 3, max) else return none
     var secs := Cast[i64](h) * 3600
     if self.i < s.Len() && s[self.i] == b':' {
         self.i += 1
-        m := self.Num(2, 2, 59) else {
-            return none
-        }
+        m := self.Num(2, 2, 59) else return none
         secs += Cast[i64](m) * 60
         if self.i < s.Len() && s[self.i] == b':' {
             self.i += 1
-            sec := self.Num(2, 2, 59) else {
-                return none
-            }
+            sec := self.Num(2, 2, 59) else return none
             secs += Cast[i64](sec)
         }
     }
@@ -193,12 +179,10 @@ RuleScan.Date(mut self): ?RuleDate {
     if self.i >= s.Len() {
         return none
     }
-    var d := RuleDate(form: DateZero, day: 0, month: 0, week: 0, secs: 7200)
+    var d := RuleDate(form: DateZero, secs: 7200, ..zero)
     if s[self.i] == b'J' {
         self.i += 1
-        n := self.Num(1, 3, 365) else {
-            return none
-        }
+        n := self.Num(1, 3, 365) else return none
         if n < 1 {
             return none
         }
@@ -206,38 +190,28 @@ RuleScan.Date(mut self): ?RuleDate {
         d.day = n
     } else if s[self.i] == b'M' {
         self.i += 1
-        m := self.Num(1, 2, 12) else {
-            return none
-        }
+        m := self.Num(1, 2, 12) else return none
         if m < 1 || self.i >= s.Len() || s[self.i] != b'.' {
             return none
         }
         self.i += 1
-        w := self.Num(1, 1, 5) else {
-            return none
-        }
+        w := self.Num(1, 1, 5) else return none
         if w < 1 || self.i >= s.Len() || s[self.i] != b'.' {
             return none
         }
         self.i += 1
-        wd := self.Num(1, 1, 6) else {
-            return none
-        }
+        wd := self.Num(1, 1, 6) else return none
         d.form = DateMonth
         d.month = m
         d.week = w
         d.day = wd
     } else {
-        n := self.Num(1, 3, 365) else {
-            return none
-        }
+        n := self.Num(1, 3, 365) else return none
         d.day = n
     }
     if self.i < s.Len() && s[self.i] == b'/' {
         self.i += 1
-        t := self.Offset(167) else {
-            return none
-        }
+        t := self.Offset(167) else return none
         d.secs = t
     }
     return some(d)
@@ -329,5 +303,9 @@ Rule.At(&self, u: i64): Period {
     if u >= e {
         return Period(start: if e > abs { e } else { abs }, end: next, off: outer)
     }
-    return Period(start: if s > abs { s } else { abs }, end: if e < next { e } else { next }, off: inner)
+    return Period(
+        start: if s > abs { s } else { abs },
+        end: if e < next { e } else { next },
+        off: inner,
+    )
 }

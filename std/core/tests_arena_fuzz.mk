@@ -228,7 +228,10 @@ TaFzHdr(sp: *TaFzState, a: &Arena, root: bool) {
                 TaFzBad(sp, 23)
             }
             if raw.IsNull((*c).prev) {
-                if !raw.Same(raw.Offset(raw.PtrCast[Chunk, u8](c), SizeOf[Chunk]()), raw.PtrCast[ArenaHdr, u8](h)) {
+                if !raw.Same(
+                    raw.Offset(raw.PtrCast[Chunk, u8](c), SizeOf[Chunk]()),
+                    raw.PtrCast[ArenaHdr, u8](h),
+                ) {
                     TaFzBad(sp, 24)
                 }
             }
@@ -498,7 +501,15 @@ TaFzTyped(sp: *TaFzState, a: &Arena, owner: int) {
             return
         }
         unsafe "q lives in the root until its Free" {
-            TaFzAdd(sp, raw.PtrCast[TaLine, u8](raw.OfMut(q)), 64, 64, owner, true, raw.Of(a.Alloc()))
+            TaFzAdd(
+                sp,
+                raw.PtrCast[TaLine, u8](raw.OfMut(q)),
+                64,
+                64,
+                owner,
+                true,
+                raw.Of(a.Alloc()),
+            )
         }
         return
     }
@@ -678,23 +689,19 @@ TaFzRounds(sp: *TaFzState, root: Arena, rounds: int, steps: int) {
 // first failure's code: 0 when every check held and the ledger is empty
 // after the root's Free.
 TaFzRun(sys: &System, seed: u64, line: bool, rounds: int, steps: int, stats: mut [4]int): int {
-    var l := TaFzLedger(inner: raw.Of(sys.heap.Alloc()), p: [raw.Null[u8](); 1024], size: [0; 1024], align: [0; 1024], n: 0, allocs: 0, frees: 0, bad: 0, qp: [raw.Null[u8](); 64], qsize: [0; 64], qalign: [0; 64], qn: 0)
+    var l := TaFzLedger(inner: raw.Of(sys.heap.Alloc()), ..zero)
     lp := raw.OfMut(mut l)
-    var st := TaFzState(p: [raw.Null[u8](); 160], size: [0; 160], align: [0; 160], tag: [0; 160], owner: [0; 160], typed: [false; 160], from: [raw.Null[Alloc](); 160], n: 0, seed: seed, ids: 0, bad: 0, ops: 0, frees: 0, rets: 0, arets: 0, ledger: lp)
+    var st := TaFzState(seed, ledger: lp, ..zero)
     sp := raw.OfMut(mut st)
     unsafe "l and st are this frame's, live while the arenas are" {
         ctx := raw.PtrCast[TaFzLedger, u8](lp)
         var hp := MakeHeap(ctx, raw.Of(&TaFzLTable))
         la := MakeAlloc(ctx, &TaFzLTable)
         if line {
-            root := Arena.New(&hp) else {
-                return 1
-            }
+            root := Arena.New(&hp) else return 1
             TaFzRounds(sp, root, rounds, steps)
         } else {
-            root := Arena.NewIn(&la) else {
-                return 2
-            }
+            root := Arena.NewIn(&la) else return 2
             TaFzRounds(sp, root, rounds, steps)
         }
         TaFzQuit(lp, true)

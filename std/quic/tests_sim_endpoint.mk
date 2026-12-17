@@ -21,20 +21,31 @@ import std.tls
 SimVnRejectResponderTask(sock: &net.SharedDatagram, io: Io, cli_ready: &raw.Atomic[u32]) {
     var rx: [1500]u8 = [0; 1500]
     cli_ready.Store(1)
-    got := sock.Recv(io, mut rx) else { return }
-    ph := ParsePacket(rx[0..got.n], LocalCidLen) else { return }
+    got := sock.Recv(io, mut rx) else return
+    ph := ParsePacket(rx[0..got.n], LocalCidLen) else return
     match ph {
-        .Long(hdr, packet: _) {
+        .Long(hdr, ..) {
             var vn: [128]u8 = [0; 128]
             vers: [1]u32 = [0x1a2a3a4a]
-            vn_len := WriteVersionNeg(mut vn, 0, hdr.scid.b[0..hdr.scid.n], hdr.dcid.b[0..hdr.dcid.n], &vers)
+            vn_len := WriteVersionNeg(
+                mut vn,
+                0,
+                hdr.scid.b[0..hdr.scid.n],
+                hdr.dcid.b[0..hdr.dcid.n],
+                &vers,
+            )
             _ = sock.Send(io, vn[0..vn_len], some(got.peer)) else {}
         }
         _ {}
     }
 }
 
-SimServeTwoChunkEchoTask(l: &net.MuxListener, io: Io, stage: &raw.Atomic[u32], failed: &raw.Atomic[u32]) {
+SimServeTwoChunkEchoTask(
+    l: &net.MuxListener,
+    io: Io,
+    stage: &raw.Atomic[u32],
+    failed: &raw.Atomic[u32],
+) {
     var sm := l.Accept(io) else {
         failed.Store(1)
         return
@@ -206,7 +217,7 @@ SimRebindClientTask(
                 }
             }
             for rebound.Load() == 0 {
-                _ = io.Sleep(time.Millis(5)) else { break }
+                _ = io.Sleep(time.Millis(5)) else break
             }
             cm.Write(io, &cst, b"rebind", true) else {
                 cm.Release(cst)
@@ -253,7 +264,14 @@ SimRebindClientTask(
     done.Store(1)
 }
 
-SimRunIdleClientTask(h: &Heap, io: Io, ccfg: &Config, sa: net.Addr, failed: &raw.Atomic[u32], done: &raw.Atomic[u32]) {
+SimRunIdleClientTask(
+    h: &Heap,
+    io: Io,
+    ccfg: &Config,
+    sa: net.Addr,
+    failed: &raw.Atomic[u32],
+    done: &raw.Atomic[u32],
+) {
     var cn := Connector(ccfg)
     var cm := cn.Dial(h, io, sa, "localhost", "h3") else {
         failed.Store(1)
@@ -290,7 +308,7 @@ SimRunIdleClientTask(h: &Heap, io: Io, ccfg: &Config, sa: net.Addr, failed: &raw
 }
 
 SimServeIdleTask(l: &net.MuxListener, io: Io) {
-    var sm := l.Accept(io) else { return }
+    var sm := l.Accept(io) else return
     extra := sm.Accept(io, false, true) else { none }
     match extra {
         some(s2) { sm.Release(s2) }
@@ -322,7 +340,11 @@ test "SIM-Endpoint retransmitted Initials route to single QConn (no duplicate co
     var ac := Acceptor(&scfg)
     var l := try ac.Listen(h, io, "127.0.0.1:0", "h3")
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
     s.Blackhole(l.Port(), true)
 
     failed := raw.Atomic[u32].New(0)
@@ -335,7 +357,7 @@ test "SIM-Endpoint retransmitted Initials route to single QConn (no duplicate co
         _ = io.Sleep(time.Millis(220)) else {}
         s.Blackhole(l.Port(), false)
         for done.Load() == 0 {
-            _ = io.Sleep(time.Millis(10)) else { break }
+            _ = io.Sleep(time.Millis(10)) else break
         }
         sc.Cancel()
     }
@@ -366,7 +388,11 @@ test "SIM-Endpoint Retry admission (retry_above = 0) completes handshake and ech
     var ac := Acceptor(&scfg)
     var l := try ac.Listen(h, io, "127.0.0.1:0", "h3")
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
 
     failed := raw.Atomic[u32].New(0)
     done := raw.Atomic[u32].New(0)
@@ -376,7 +402,7 @@ test "SIM-Endpoint Retry admission (retry_above = 0) completes handshake and ech
         sc.go SimServeEchoTask(&l, io, &failed, &done)
         sc.go SimClientEchoRun(h, io, &ccfg, sa, &failed, &done)
         for done.Load() == 0 {
-            _ = io.Sleep(time.Millis(10)) else { break }
+            _ = io.Sleep(time.Millis(10)) else break
         }
         sc.Cancel()
     }
@@ -407,7 +433,11 @@ test "SIM-Endpoint Version Negotiation both ways (server emits VN, client fails 
     var ac := Acceptor(&scfg)
     var l := try ac.Listen(h, io, "127.0.0.1:0", "h3")
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
 
     var raw_cli := try net.Bind(io, "127.0.0.1:0")
     defer raw_cli.Close()
@@ -427,7 +457,7 @@ test "SIM-Endpoint Version Negotiation both ways (server emits VN, client fails 
         got := try raw_cli.Recv(io, mut vn_rx)
         ph := ParsePacket(vn_rx[0..got.n], LocalCidLen).Must()
         match ph {
-            .VersionNeg(dcid: _, scid: _, versions) {
+            .VersionNeg(versions, ..) {
                 var has_v1 := false
                 var off := 0
                 for off + 4 <= versions.Len() {
@@ -447,7 +477,11 @@ test "SIM-Endpoint Version Negotiation both ways (server emits VN, client fails 
 
     // 2. Client receiving Version Negotiation without Version1 rejects Dial with net.Unsupported.
     var mock_udp := try net.Bind(io, "127.0.0.1:0")
-    msa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](mock_udp.Port()), v6: false)
+    msa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](mock_udp.Port()),
+        v6: false,
+    )
     var mock_srv := mock_udp.Share()
     defer mock_srv.Close()
     ready := raw.Atomic[u32].New(0)
@@ -455,7 +489,7 @@ test "SIM-Endpoint Version Negotiation both ways (server emits VN, client fails 
         sc2.CancelAfter(time.Seconds(5))
         sc2.go SimVnRejectResponderTask(&mock_srv, io, &ready)
         for ready.Load() == 0 {
-            _ = io.Sleep(time.Millis(1)) else { break }
+            _ = io.Sleep(time.Millis(1)) else break
         }
         var cn := Connector(&ccfg)
         var got_unsup := false
@@ -497,7 +531,11 @@ test "SIM-Endpoint stateless reset both ways (server emits on unknown CID, clien
     var ac := Acceptor(&scfg)
     var l := try ac.Listen(h, io, "127.0.0.1:0", "h3")
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
     var probe_sock := try net.Bind(io, "127.0.0.1:0")
     defer probe_sock.Close()
     scope sc := io.Scope() {
@@ -520,7 +558,7 @@ test "SIM-Endpoint stateless reset both ways (server emits on unknown CID, clien
     tok: [16]u8 = [0x5a; 16]
     rcid := CidFromSlice(b"\x99\x88\x77\x66\x55\x44\x33\x22")
     var g := qc.eng.Lock(io.NoCancel()).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     e.hs_state = HsConfirmed
     e.cids.hs_complete = true
     onerr g.Unlock()
@@ -554,7 +592,11 @@ test "SIM-Endpoint NAT rebinding via Sim.Rebind completes path challenge and ech
     var ac := Acceptor(&scfg)
     var l := try ac.Listen(h, io, "127.0.0.1:0", "h3")
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
 
     var cli_udp := try net.Bind(io, "127.0.0.1:0")
     cli_port := cli_udp.Port()
@@ -568,12 +610,12 @@ test "SIM-Endpoint NAT rebinding via Sim.Rebind completes path challenge and ech
         sc.go SimServeTwoChunkEchoTask(&l, io, &stage, &failed)
         sc.go SimRebindClientTask(h, io, cli_udp, &ccfg, sa, &stage, &rebound, &failed, &done)
         for stage.Load() == 0 && done.Load() == 0 {
-            _ = io.Sleep(time.Millis(5)) else { break }
+            _ = io.Sleep(time.Millis(5)) else break
         }
         s.Rebind(cli_port)
         rebound.Store(1)
         for done.Load() == 0 {
-            _ = io.Sleep(time.Millis(10)) else { break }
+            _ = io.Sleep(time.Millis(10)) else break
         }
         sc.Cancel()
     }
@@ -623,7 +665,11 @@ test "SIM-Endpoint idle timeout expires silently and accept_queue expires stale 
     var ac := Acceptor(&scfg)
     var l := try ac.Listen(h, io, "127.0.0.1:0", "h3")
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
     failed := raw.Atomic[u32].New(0)
     done := raw.Atomic[u32].New(0)
     scope sc := io.Scope() {
@@ -632,7 +678,7 @@ test "SIM-Endpoint idle timeout expires silently and accept_queue expires stale 
         sc.go SimServeIdleTask(&l, io)
         sc.go SimRunIdleClientTask(h, io, &ccfg, sa, &failed, &done)
         for done.Load() == 0 {
-            _ = io.Sleep(time.Millis(20)) else { break }
+            _ = io.Sleep(time.Millis(20)) else break
         }
         sc.Cancel()
     }
@@ -663,14 +709,34 @@ test "SIM-Endpoint idle timeout expires silently and accept_queue expires stale 
     od1 := CidFromSlice(b"\x10\x20\x30\x40\x50\x60\x70\x80")
     sc1 := CidFromSlice(b"\x01\x02\x03\x04\x05\x06\x07\x08")
     var d1: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = SealLongTest(mut cli_k, Space.Initial, &od1, &sc1, 0, b"\x06\x00\x04test", mut d1, time.Now(io), time.Millis(10)).Must()
+    _ = SealLongTest(
+        mut cli_k,
+        Space.Initial,
+        &od1,
+        &sc1,
+        0,
+        b"\x06\x00\x04test",
+        mut d1,
+        time.Now(io),
+        time.Millis(10),
+    ).Must()
     DispatchWithEp(&ep.core, io, &d1, TestV4(127, 0, 0, 1, 42001))
     try io.Sleep(time.Millis(250))
     od2 := CidFromSlice(b"\x20\x30\x40\x50\x60\x70\x80\x90")
     var k2 := KeyRing.New(&od2, false)
     defer k2.Wipe()
     var d2: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = SealLongTest(mut k2, Space.Initial, &od2, &sc1, 0, b"\x06\x00\x04test", mut d2, time.Now(io), time.Millis(10)).Must()
+    _ = SealLongTest(
+        mut k2,
+        Space.Initial,
+        &od2,
+        &sc1,
+        0,
+        b"\x06\x00\x04test",
+        mut d2,
+        time.Now(io),
+        time.Millis(10),
+    ).Must()
     DispatchWithEp(&ep.core, io, &d2, TestV4(127, 0, 0, 1, 42002))
 
     {
@@ -686,7 +752,7 @@ test "SIM-Endpoint idle timeout expires silently and accept_queue expires stale 
         match item {
             none { break }
             some(entry) {
-                AcceptEntry(conn: c, created_at: _) := entry
+                AcceptEntry(conn: c, ..) := entry
                 var qc := c.Unpack(h)
                 qc.MuxAbandon()
             }
@@ -716,7 +782,11 @@ test "SIM-Endpoint closing state replies for 3*PTO after server MuxClose and exp
     var ac := Acceptor(&scfg)
     var l := try ac.Listen(h, io, "127.0.0.1:0", "h3")
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
 
     failed := raw.Atomic[u32].New(0)
     done := raw.Atomic[u32].New(0)
@@ -726,7 +796,7 @@ test "SIM-Endpoint closing state replies for 3*PTO after server MuxClose and exp
         sc.go SimServeEchoTask(&l, io, &failed, &done)
         sc.go SimClientEchoRun(h, io, &ccfg, sa, &failed, &done)
         for done.Load() == 0 {
-            _ = io.Sleep(time.Millis(10)) else { break }
+            _ = io.Sleep(time.Millis(10)) else break
         }
         // Keep listener briefly alive past close so Endpoint handles closing-state window cleanly.
         _ = io.Sleep(time.Millis(100)) else {}

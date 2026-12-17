@@ -24,10 +24,132 @@ const DefMaxLong = 1048576
 const DefRebaseAt = 2147483648
 const DefRebaseStep = 1073741824
 
-const DefLenBase: [29]u32 = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
-const DefLenExtra: [29]u32 = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
-const DefDistBase: [30]u32 = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577]
-const DefDistExtra: [30]u32 = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
+const DefLenBase: [29]u32 = [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    13,
+    15,
+    17,
+    19,
+    23,
+    27,
+    31,
+    35,
+    43,
+    51,
+    59,
+    67,
+    83,
+    99,
+    115,
+    131,
+    163,
+    195,
+    227,
+    258,
+]
+const DefLenExtra: [29]u32 = [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4,
+    5,
+    5,
+    5,
+    5,
+    0,
+]
+const DefDistBase: [30]u32 = [
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    9,
+    13,
+    17,
+    25,
+    33,
+    49,
+    65,
+    97,
+    129,
+    193,
+    257,
+    385,
+    513,
+    769,
+    1025,
+    1537,
+    2049,
+    3073,
+    4097,
+    6145,
+    8193,
+    12289,
+    16385,
+    24577,
+]
+const DefDistExtra: [30]u32 = [
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    2,
+    2,
+    3,
+    3,
+    4,
+    4,
+    5,
+    5,
+    6,
+    6,
+    7,
+    7,
+    8,
+    8,
+    9,
+    9,
+    10,
+    10,
+    11,
+    11,
+    12,
+    12,
+    13,
+    13,
+]
 
 DefLenSymTable(): [256]u8 {
     var t: [256]u8 = [0; 256]
@@ -88,7 +210,13 @@ CommonRaw(dp: *u8, a: int, b: int, max: int): int {
     unsafe "caller guarantees 0 <= a, b and a + max, b + max <= data.Len()" {
         var k := 0
         for k +% 8 <= max {
-            x := raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(dp, a +% k))) ^ raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(dp, b +% k)))
+            x := raw.ReadUnaligned(raw.PtrCast[
+                u8,
+                u64,
+            ](raw.Offset(
+                dp,
+                a +% k,
+            ))) ^ raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(dp, b +% k)))
             if x != 0 {
                 return k +% (raw.Ctz64(x) >> 3)
             }
@@ -128,12 +256,31 @@ export DeflateRebase(st: mut []u32, lt: mut []u64) {
 /// nears its end (done == true) or the symbol buffer syms reaches capacity
 /// (done == false). Packed match symbols have bit 31 set, bits 0..7 = len-3,
 /// bits 8..12 = dist_code, bits 13..25 = dist_extra. O(bytes scanned); allocates nothing.
-export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: int, st: mut []u32, lt: mut []u64, syms: mut []u32, nsym0: int, litf: mut []int, distf: mut []int): DeflateScanRes {
+export DeflateScanBlock(
+    data: []u8,
+    s0: int,
+    emit0: int,
+    repeat0: int,
+    base0: int,
+    st: mut []u32,
+    lt: mut []u64,
+    syms: mut []u32,
+    nsym0: int,
+    litf: mut []int,
+    distf: mut []int,
+): DeflateScanRes {
     n := data.Len()
     slimit := n - DefMargin
     scaps := syms.Len()
     if s0 < 0 || emit0 < 0 || emit0 > s0 || s0 >= slimit || n < 13 || st.Len() < DefTSize || lt.Len() < DefTSize || litf.Len() < 286 || distf.Len() < 30 || nsym0 < 0 || nsym0 > scaps {
-        return DeflateScanRes(s: s0, emit: emit0, repeat: repeat0, base: base0, nsym: nsym0, done: true)
+        return DeflateScanRes(
+            s: s0,
+            emit: emit0,
+            repeat: repeat0,
+            base: base0,
+            nsym: nsym0,
+            done: true,
+        )
     }
     len_sym := &DefLenSym
     dist_sym := &DefDistSym
@@ -186,7 +333,10 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
                         nlv := raw.Read(raw.Offset(ltp, hl))
                         raw.Write(raw.Offset(ltp, hl), u64(nent) | (u64(Trunc[u32](nlv)) << 32))
                         t2 := base +% int(lprev) -% DefWSize
-                        if t2 >= 0 && s > t2 && s -% t2 < DefWSize && c4 == raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(dp, t2))) {
+                        if t2 >= 0 && s > t2 && s -% t2 < DefWSize && c4 == raw.ReadUnaligned(raw.PtrCast[
+                            u8,
+                            u32,
+                        ](raw.Offset(dp, t2))) {
                             max1 := if n -% (s +% 4) > 254 { 254 } else { n -% (s +% 4) }
                             l = CommonRaw(dp, t +% 4, s +% 4, max1) +% 4
                             l1 := CommonRaw(dp, t2 +% 4, s +% 4, max1) +% 4
@@ -198,7 +348,10 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
                         break
                     }
                     t = base +% int(lprev) -% DefWSize
-                    if t >= 0 && s > t && s -% t < DefWSize && c4 == raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(dp, t))) {
+                    if t >= 0 && s > t && s -% t < DefWSize && c4 == raw.ReadUnaligned(raw.PtrCast[
+                        u8,
+                        u32,
+                    ](raw.Offset(dp, t))) {
                         raw.Write(raw.Offset(stp, hs), nent)
                         nlv := raw.Read(raw.Offset(ltp, hl))
                         raw.Write(raw.Offset(ltp, hl), u64(nent) | (u64(Trunc[u32](nlv)) << 32))
@@ -206,7 +359,10 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
                     }
                 }
                 t = base +% int(sc) -% DefWSize
-                if t >= 0 && s > t && s -% t < DefWSize && c4 == raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(dp, t))) {
+                if t >= 0 && s > t && s -% t < DefWSize && c4 == raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u32,
+                ](raw.Offset(dp, t))) {
                     max0 := if n -% (s +% 4) > 254 { 254 } else { n -% (s +% 4) }
                     l = CommonRaw(dp, t +% 4, s +% 4, max0) +% 4
                     nlv := raw.Read(raw.Offset(ltp, hl))
@@ -215,7 +371,10 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
                     raw.Write(raw.Offset(stp, hs), nent)
                     raw.Write(raw.Offset(ltp, hl), u64(nent) | (u64(ncur) << 32))
                     t2 := s -% repeat +% 1
-                    if t2 >= 0 && raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(dp, t2))) == Trunc[u32](cv >> 8) {
+                    if t2 >= 0 && raw.ReadUnaligned(raw.PtrCast[
+                        u8,
+                        u32,
+                    ](raw.Offset(dp, t2))) == Trunc[u32](cv >> 8) {
                         maxr := if n -% (s +% 5) > 254 { 254 } else { n -% (s +% 5) }
                         ml := CommonRaw(dp, t2 +% 4, s +% 5, maxr) +% 4
                         if ml > l {
@@ -227,7 +386,10 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
                     }
                     t3 := base +% int(ncur) -% DefWSize
                     if t3 >= 0 && nexts > t3 && nexts -% t3 < DefWSize {
-                        if raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(dp, t3))) == Trunc[u32](next) {
+                        if raw.ReadUnaligned(raw.PtrCast[
+                            u8,
+                            u32,
+                        ](raw.Offset(dp, t3))) == Trunc[u32](next) {
                             max3 := if n -% (nexts +% 4) > 254 { 254 } else { n -% (nexts +% 4) }
                             ml := CommonRaw(dp, t3 +% 4, nexts +% 4, max3) +% 4
                             if ml > l {
@@ -237,7 +399,10 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
                             }
                         }
                         t4 := base +% int(nprev) -% DefWSize
-                        if t4 >= 0 && nexts > t4 && nexts -% t4 < DefWSize && raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(dp, t4))) == Trunc[u32](next) {
+                        if t4 >= 0 && nexts > t4 && nexts -% t4 < DefWSize && raw.ReadUnaligned(raw.PtrCast[
+                            u8,
+                            u32,
+                        ](raw.Offset(dp, t4))) == Trunc[u32](next) {
                             max4 := if n -% (nexts +% 4) > 254 { 254 } else { n -% (nexts +% 4) }
                             ml := CommonRaw(dp, t4 +% 4, nexts +% 4, max4) +% 4
                             if ml > l {
@@ -287,7 +452,10 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
                     }
                 }
             }
-            for t > 0 && s > emit && raw.Read(raw.Offset(dp, t -% 1)) == raw.Read(raw.Offset(dp, s -% 1)) {
+            for t > 0 && s > emit && raw.Read(raw.Offset(
+                dp,
+                t -% 1,
+            )) == raw.Read(raw.Offset(dp, s -% 1)) {
                 s = s -% 1
                 t = t -% 1
                 l = l +% 1
@@ -307,7 +475,7 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
                         nsym = nsym +% 1
                         p = p +% 1
                     }
-                    return DeflateScanRes(s: endp, emit: endp, repeat: repeat, base: base, nsym: nsym, done: false)
+                    return DeflateScanRes(s: endp, emit: endp, repeat, base, nsym, done: false)
                 }
                 var p := emit
                 for p < s {
@@ -322,7 +490,7 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
             // Check whether the entire match fits in the remaining symbol slots.
             mchunks := if l <= 258 { 1 } else { (l +% 257) / 258 +% 1 }
             if nsym +% mchunks > scaps {
-                return DeflateScanRes(s: s, emit: s, repeat: repeat, base: base, nsym: nsym, done: false)
+                return DeflateScanRes(s, emit: s, repeat, base, nsym, done: false)
             }
             dist := s -% t
             d1 := dist -% 1
@@ -353,7 +521,7 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
             s = s +% l
             emit = s
             if nsym >= scaps {
-                return DeflateScanRes(s: s, emit: emit, repeat: repeat, base: base, nsym: nsym, done: false)
+                return DeflateScanRes(s, emit, repeat, base, nsym, done: false)
             }
             if nexts >= s {
                 s = nexts +% 1
@@ -377,13 +545,23 @@ export DeflateScanBlock(data: []u8, s0: int, emit0: int, repeat0: int, base0: in
             cv = raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(dp, s)))
         }
     }
-    return DeflateScanRes(s: s, emit: emit, repeat: repeat, base: base, nsym: nsym, done: true)
+    return DeflateScanRes(s, emit, repeat, base, nsym, done: true)
 }
 
 /// Bit-packs packed DEFLATE symbols syms into out using Huffman tables lc/ll
 /// and dc/dl, plus end-of-block symbol 256. Uses a 256-entry merged
 /// length+extra table and branchless 64-bit stores. O(syms.Len()); allocates nothing.
-export DeflateWriteSyms(out: mut []u8, acc_in: u64, cnt_in: u64, q_in: int, syms: []u32, lc: []u16, ll: []u8, dc: []u16, dl: []u8): (acc: u64, cnt: u64, q: int) {
+export DeflateWriteSyms(
+    out: mut []u8,
+    acc_in: u64,
+    cnt_in: u64,
+    q_in: int,
+    syms: []u32,
+    lc: []u16,
+    ll: []u8,
+    dc: []u16,
+    dl: []u8,
+): (acc: u64, cnt: u64, q: int) {
     if lc.Len() < 286 || ll.Len() < 286 || dc.Len() < 30 || dl.Len() < 30 || q_in < 0 || q_in > out.Len() {
         raw.Fail(2, "DeflateWriteSyms: invalid slice length")
     }
@@ -520,6 +698,6 @@ export DeflateWriteSyms(out: mut []u8, acc_in: u64, cnt_in: u64, q_in: int, syms
             acc = acc >> 8
             cnt = cnt -% 8
         }
-        return (acc: acc, cnt: cnt, q: q)
+        return (acc, cnt, q)
     }
 }

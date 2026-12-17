@@ -115,11 +115,30 @@ struct Comp {
 }
 
 CompileTree(a: &Arena, t: Tree, rev: bool): Error!Prog from a, t {
-    var c := Comp(insts: List[Inst].New(a), edges: List[Edge].New(a), seqs: List[Seq].New(a), split: List[Rr].New(a), pend: List[Edge].New(a), rin: List[Edge].New(a), rhead: List[int].New(a), rpool: List[u32].New(a), rsets: List[RSet].New(a), rout: List[Edge].New(a), rcand: List[Edge].New(a), rcur: List[u32].New(a), rid: List[u32].New(a), rtab: List[u32].New(a), nodes: t.nodes, kids: t.kids, ranges: t.ranges, rev: rev)
+    var c := Comp(
+        insts: List[Inst].New(a),
+        edges: List[Edge].New(a),
+        seqs: List[Seq].New(a),
+        split: List[Rr].New(a),
+        pend: List[Edge].New(a),
+        rin: List[Edge].New(a),
+        rhead: List[int].New(a),
+        rpool: List[u32].New(a),
+        rsets: List[RSet].New(a),
+        rout: List[Edge].New(a),
+        rcand: List[Edge].New(a),
+        rcur: List[u32].New(a),
+        rid: List[u32].New(a),
+        rtab: List[u32].New(a),
+        nodes: t.nodes,
+        kids: t.kids,
+        ranges: t.ranges,
+        rev,
+    )
     f := try c.Node(t.root)
     m := try c.Emit(OpMatch, 0, 0, 0, 0)
     c.Patch(f, m)
-    Comp(insts, edges, seqs: _, split: _, pend: _, rin: _, rhead: _, rpool: _, rsets: _, rout: _, rcand: _, rcur: _, rid: _, rtab: _, ..) := c
+    Comp(insts, edges, ..) := c
     return Prog(insts: insts.Done()[..], edges: edges.Done()[..], start: f.start)
 }
 
@@ -131,7 +150,7 @@ Comp.Emit(mut self, op: u8, lo: u8, hi: u8, x: u32, y: u32): Error!u32 {
     if self.insts.Len() >= MaxInsts {
         fail TooLarge
     }
-    try self.insts.Push(Inst(op: op, lo: lo, hi: hi, x: x, y: y))
+    try self.insts.Push(Inst(op, lo, hi, x, y))
     return Trunc[u32](self.insts.Len() - 1)
 }
 
@@ -184,7 +203,7 @@ Comp.Join(mut self, f: Frag, g: Frag): (head: u32, tail: u32) {
 // One is the fragment of instruction i with one exit, field k.
 One(i: u32, k: u32, empty: bool): Frag {
     h := Hole(i, k)
-    return Frag(start: i, head: h, tail: h, empty: empty)
+    return Frag(start: i, head: h, tail: h, empty)
 }
 
 Comp.Node(mut self, i: int): Error!Frag {
@@ -406,7 +425,7 @@ Comp.Exits(mut self, i0: int, e0: int, start: u32): Frag {
             tail = h
         }
     }
-    return Frag(start: start, head: head, tail: tail, empty: false)
+    return Frag(start, head, tail, empty: false)
 }
 
 // ClassRev replaces the class's forward DAG (insts i0.., edges e0.., entry
@@ -444,7 +463,7 @@ Comp.ClassRev(mut self, i0: int, e0: int, start: u32): Error!u32 {
     self.rin.Clear()
     self.rid.Clear()
     for _ in 0..self.rhead[f + 1] {
-        try self.rin.Push(Edge(lo: 0, hi: 0, next: 0))
+        try self.rin.Push(Zero())
     }
     for p in 0..f + 1 {
         try self.rid.Push(Trunc[u32](self.rhead[p]))
@@ -663,7 +682,7 @@ Comp.RLookup(mut self): OutOfMemory!int {
     for p in &self.rcur {
         try self.rpool.Push(*p)
     }
-    try self.rsets.Push(RSet(off: off, n: n, h: h, eo: 0, en: 0))
+    try self.rsets.Push(RSet(off, n, h, eo: 0, en: 0))
     self.rtab[i] = Trunc[u32](self.rsets.Len())
     return self.rsets.Len() - 1
 }
@@ -701,7 +720,7 @@ Comp.Build(mut self, i: int, j: int, d: int, i0: int): Error!u32 {
             e += 1
         }
         next := if self.seqs[k].n > d + 1 { try self.Build(k, e, d + 1, i0) } else { ToEnd }
-        try self.pend.Push(Edge(lo: lo, hi: hi, next: next))
+        try self.pend.Push(Edge(lo, hi, next))
         k = e
     }
     n := self.pend.Len() - base
@@ -766,8 +785,7 @@ Comp.Utf8Seqs(mut self, rs: []Rr): OutOfMemory!void {
     self.seqs.Clear()
     for r in rs {
         try self.split.Push(r)
-        for top := self.split.Pop() {
-            var cur := top
+        for var cur := self.split.Pop() {
             for {
                 if cur.lo < 0xE000 && cur.hi > 0xD7FF {
                     try self.split.Push(Rr(lo: 0xE000, hi: cur.hi))
@@ -781,7 +799,7 @@ Comp.Utf8Seqs(mut self, rs: []Rr): OutOfMemory!void {
                     continue
                 }
                 if cur.hi < 0x80 {
-                    var s := Seq(n: 1, lo: [0; 4], hi: [0; 4])
+                    var s := Seq(n: 1, ..zero)
                     s.lo[0] = Trunc[u8](cur.lo)
                     s.hi[0] = Trunc[u8](cur.hi)
                     try self.seqs.Push(s)
@@ -792,7 +810,7 @@ Comp.Utf8Seqs(mut self, rs: []Rr): OutOfMemory!void {
                 }
                 a := Encode(cur.lo)
                 b := Encode(cur.hi)
-                var s := Seq(n: a.n, lo: [0; 4], hi: [0; 4])
+                var s := Seq(n: a.n, ..zero)
                 for x in 0..a.n {
                     s.lo[x] = a.b[x]
                     s.hi[x] = b.b[x]
@@ -844,22 +862,22 @@ Encode(c: u32): (b: [4]u8, n: int) {
     var b: [4]u8 = [0; 4]
     if c < 0x80 {
         b[0] = Trunc[u8](c)
-        return (b: b, n: 1)
+        return (b, n: 1)
     }
     if c < 0x800 {
         b[0] = Trunc[u8](0xC0 | c >> 6)
         b[1] = Trunc[u8](0x80 | c & 0x3F)
-        return (b: b, n: 2)
+        return (b, n: 2)
     }
     if c < 0x10000 {
         b[0] = Trunc[u8](0xE0 | c >> 12)
         b[1] = Trunc[u8](0x80 | c >> 6 & 0x3F)
         b[2] = Trunc[u8](0x80 | c & 0x3F)
-        return (b: b, n: 3)
+        return (b, n: 3)
     }
     b[0] = Trunc[u8](0xF0 | c >> 18)
     b[1] = Trunc[u8](0x80 | c >> 12 & 0x3F)
     b[2] = Trunc[u8](0x80 | c >> 6 & 0x3F)
     b[3] = Trunc[u8](0x80 | c & 0x3F)
-    return (b: b, n: 4)
+    return (b, n: 4)
 }

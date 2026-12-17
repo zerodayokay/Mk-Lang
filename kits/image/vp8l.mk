@@ -46,7 +46,7 @@ view struct Vp8lBits {
 }
 
 NewVp8lBits(data: []u8): Vp8lBits from data {
-    return Vp8lBits(data: data, pos: 0, buf: 0, nbits: 0)
+    return Vp8lBits(data, ..zero)
 }
 
 Vp8lBits.Fill(mut self, need: int) {
@@ -136,7 +136,13 @@ BuildVp8lTree(a: &Arena, code_lens: []int): image.Error!Vp8lTree from a {
     }
     if nonzero_cnt == 1 {
         e := try a.Slice[i32](0)
-        return Vp8lTree(is_single: true, single_sym: only_sym, lut: [-1; 256], left: e[..], right: e[..])
+        return Vp8lTree(
+            is_single: true,
+            single_sym: only_sym,
+            lut: [-1; 256],
+            left: e[..],
+            right: e[..],
+        )
     }
     // Two or more lengths must form a complete prefix code: the Kraft sum of
     // 2^-len is exactly 1. Over-subscribed codes would alias, incomplete ones
@@ -220,11 +226,10 @@ BuildVp8lTree(a: &Arena, code_lens: []int): image.Error!Vp8lTree from a {
     }
 
     return Vp8lTree(
-        is_single: false,
-        single_sym: 0,
-        lut: lut,
+        lut,
         left: left[..],
         right: right[..],
+        ..zero
     )
 }
 
@@ -243,7 +248,13 @@ ReadPrefixCode(a: &Arena, bits: mut Vp8lBits, alphabet_size: int): image.Error!V
         }
         if num_syms == 1 {
             e := try a.Slice[i32](0)
-            return Vp8lTree(is_single: true, single_sym: sym0, lut: [-1; 256], left: e[..], right: e[..])
+            return Vp8lTree(
+                is_single: true,
+                single_sym: sym0,
+                lut: [-1; 256],
+                left: e[..],
+                right: e[..],
+            )
         }
         sym1 := try bits.ReadBits(8)
         if sym1 >= alphabet_size {
@@ -260,7 +271,7 @@ ReadPrefixCode(a: &Arena, bits: mut Vp8lBits, alphabet_size: int): image.Error!V
         r_arr := try a.Slice[i32](1)
         l_arr[0] = Trunc[i32](-sym0 - 2)
         r_arr[0] = Trunc[i32](-sym1 - 2)
-        return Vp8lTree(is_single: false, single_sym: 0, lut: lut, left: l_arr[..], right: r_arr[..])
+        return Vp8lTree(lut, left: l_arr[..], right: r_arr[..], ..zero)
     }
 
     num_cl_codes := (try bits.ReadBits(4)) + 4
@@ -369,10 +380,22 @@ export DecodeVp8lChunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!imag
             bx := (coded_w + (1 << tbits) - 1) >> tbits
             by := (h + (1 << tbits) - 1) >> tbits
             tdata := try DecodeVp8lPixels(a, mut bits, bx, by, false, limits)
-            try transforms.Push(Vp8lTransform(kind: kind, bits: tbits, xsize: bx, ysize: by, data: tdata[..]))
+            try transforms.Push(Vp8lTransform(
+                kind,
+                bits: tbits,
+                xsize: bx,
+                ysize: by,
+                data: tdata[..],
+            ))
         } else if kind == 2 {
             eu := try a.Slice[u32](0)
-            try transforms.Push(Vp8lTransform(kind: 2, bits: 0, xsize: coded_w, ysize: h, data: eu[..]))
+            try transforms.Push(Vp8lTransform(
+                kind: 2,
+                bits: 0,
+                xsize: coded_w,
+                ysize: h,
+                data: eu[..],
+            ))
         } else {
             pal_sz := (try bits.ReadBits(8)) + 1
             pal := try DecodeVp8lPixels(a, mut bits, pal_sz, 1, false, limits)
@@ -397,7 +420,13 @@ export DecodeVp8lChunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!imag
             }
             prev_w := coded_w
             coded_w = (coded_w + (1 << wbits) - 1) >> wbits
-            try transforms.Push(Vp8lTransform(kind: 3, bits: wbits, xsize: prev_w, ysize: pal_sz, data: pal[..]))
+            try transforms.Push(Vp8lTransform(
+                kind: 3,
+                bits: wbits,
+                xsize: prev_w,
+                ysize: pal_sz,
+                data: pal[..],
+            ))
         }
     }
 
@@ -487,7 +516,10 @@ DecodeVp8lPixels(
     e := try a.Slice[i32](0)
     blank := Vp8lTree(is_single: true, single_sym: 0, lut: [-1; 256], left: e[..], right: e[..])
     var groups := List[Vp8lHtreeGroup].New(a)
-    try groups.Resize(num_groups, Vp8lHtreeGroup(green: blank, red: blank, blue: blank, alpha: blank, dist: blank))
+    try groups.Resize(
+        num_groups,
+        Vp8lHtreeGroup(green: blank, red: blank, blue: blank, alpha: blank, dist: blank),
+    )
     for gi in 0..num_groups {
         g := try ReadPrefixCode(a, bits, green_alpha_sz)
         r := try ReadPrefixCode(a, bits, 256)
@@ -602,7 +634,15 @@ DistCodeToOffset(dist_code: int, width: int): int {
     return d
 }
 
-ApplyColorIndexingInv(src: []u32, sw: int, h: int, dst: mut []u32, dw: int, wbits: int, pal: []u32) {
+ApplyColorIndexingInv(
+    src: []u32,
+    sw: int,
+    h: int,
+    dst: mut []u32,
+    dw: int,
+    wbits: int,
+    pal: []u32,
+) {
     if wbits == 0 {
         for i in 0..dw * h {
             idx := Cast[int]((src[i] >> 8) & 0xFF)
@@ -651,7 +691,10 @@ ApplyColorTransformInv(pixels: mut []u32, w: int, h: int, bits: int, bw: int, td
             r_to_b := (ct >> 16) & 0xFF
             g := (p >> 8) & 0xFF
             r := (((p >> 16) & 0xFF) +% Trunc[u32](ColorMulDelta(g_to_r, g))) & 0xFF
-            b := ((p & 0xFF) +% Trunc[u32](ColorMulDelta(g_to_b, g) + ColorMulDelta(r_to_b, r))) & 0xFF
+            b := ((p & 0xFF) +% Trunc[u32](ColorMulDelta(
+                g_to_b,
+                g,
+            ) + ColorMulDelta(r_to_b, r))) & 0xFF
             pixels[y * w + x] = (p & 0xFF00FF00) | (r << 16) | b
         }
     }

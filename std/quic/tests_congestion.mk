@@ -24,7 +24,16 @@ TCcFrame(i: int): SentFrame {
     return SentFrame(kind: SentKind.Control(index: i))
 }
 
-TCcSend(rec: mut Recovery, h: &Alloc, sp: Space, pn: i64, bytes: int, ae: bool, inf: bool, now: time.Instant) {
+TCcSend(
+    rec: mut Recovery,
+    h: &Alloc,
+    sp: Space,
+    pn: i64,
+    bytes: int,
+    ae: bool,
+    inf: bool,
+    now: time.Instant,
+) {
     fs := [TCcFrame(int(pn))]
     rec.OnSent(h, sp, pn, bytes, ae, inf, &fs, now) else {
         Assert(false)

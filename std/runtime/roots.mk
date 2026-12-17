@@ -73,7 +73,7 @@ export RootScope.Push[T: Plain](&self, v: T into self): Root[T] from self
 {
     slot := rt.RootScopePushSlot(self.state)
     rt.RootSlotWrite[T](slot, v)
-    return Root[T](state: self.state, slot: slot, scope_marker: [], val_marker: [])
+    return Root[T](state: self.state, slot, scope_marker: [], val_marker: [])
 }
 
 /// Visits every live root slot across all slabs in insertion order, allowing
@@ -116,7 +116,7 @@ export Root[T].Set(&self, v: T into self)
 /// Unroots this handle in LIFO order and consumes the linear Root[T]. Panics
 /// (code 8) if popped out of LIFO order. O(1); allocates nothing.
 export Root[T].Pop(self) {
-    Root(state: st, slot: p, scope_marker: _, val_marker: _) := self
+    Root(state: st, slot: p, ..) := self
     rt.RootScopePopSlot(st, p)
 }
 
@@ -172,7 +172,7 @@ export WordRootScope.Slabs(&self): int {
 export WordRootScope.Push(&self, v: u64): WordRoot from self {
     slot := rt.RootScopePushSlot(self.state)
     rt.RootSlotWrite[u64](slot, v)
-    return WordRoot(state: self.state, slot: slot, scope_marker: [])
+    return WordRoot(state: self.state, slot, scope_marker: [])
 }
 
 /// Visits every live `u64` slot across all slabs in insertion order, allowing
@@ -204,6 +204,6 @@ export WordRoot.Set(&self, v: u64) {
 /// Unroots this handle in LIFO order and consumes the linear `WordRoot`.
 /// Panics (code 8) if popped out of LIFO order.
 export WordRoot.Pop(self) {
-    WordRoot(state: st, slot: p, scope_marker: _) := self
+    WordRoot(state: st, slot: p, ..) := self
     rt.RootScopePopSlot(st, p)
 }

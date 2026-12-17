@@ -36,8 +36,18 @@ TsFill(buf: mut []u8, kind: int, seed: u64) {
             i += 1
         } else {
             // A piece of WTF-8 or broken UTF-8.
-            pieces: [10][4]u8 = [[0x41, 0, 0, 0], [0xC3, 0xA9, 0, 0], [0xE2, 0x82, 0xAC, 0], [0xF0, 0x9F, 0x98, 0x80],
-                [0xED, 0xA0, 0x80, 0], [0xED, 0xB0, 0x80, 0], [0xED, 0x9F, 0xBF, 0], [0x80, 0, 0, 0],
+            pieces: [10][4]u8 = [[0x41, 0, 0, 0], [0xC3, 0xA9, 0, 0], [0xE2, 0x82, 0xAC, 0], [
+                0xF0,
+                0x9F,
+                0x98,
+                0x80,
+            ],
+                [
+                    0xED,
+                    0xA0,
+                    0x80,
+                    0,
+                ], [0xED, 0xB0, 0x80, 0], [0xED, 0x9F, 0xBF, 0], [0x80, 0, 0, 0],
                 [0xF4, 0x90, 0x80, 0x80], [0xE0, 0x80, 0x80, 0]]
             lens: [10]int = [1, 2, 3, 4, 3, 3, 3, 1, 4, 3]
             p := Trunc[int](r % 10)
@@ -218,11 +228,38 @@ test "string kernels: the WTF-8 rules: lone surrogates pass, a separated pair fa
     // ED A0 80 (U+D800) alone, ED B0 80 (U+DC00) alone, and the trail then
     // the lead: WTF-8. The lead then the trail: not. Every str is WTF-8.
     goods: [5][8]u8 = [[0xED, 0xA0, 0x80, 0, 0, 0, 0, 0], [0xED, 0xB0, 0x80, 0, 0, 0, 0, 0],
-        [0xED, 0xB0, 0x80, 0xED, 0xA0, 0x80, 0, 0], [0x61, 0xED, 0xA0, 0x80, 0x62, 0xED, 0xB0, 0x80],
+        [0xED, 0xB0, 0x80, 0xED, 0xA0, 0x80, 0, 0], [
+            0x61,
+            0xED,
+            0xA0,
+            0x80,
+            0x62,
+            0xED,
+            0xB0,
+            0x80,
+        ],
         [0xF0, 0x9F, 0x98, 0x80, 0, 0, 0, 0]]
     good_lens: [5]int = [3, 3, 6, 8, 4]
-    bads: [6][8]u8 = [[0xED, 0xA0, 0x80, 0xED, 0xB0, 0x80, 0, 0], [0xED, 0xAF, 0xBF, 0xED, 0xBF, 0xBF, 0, 0],
-        [0xC0, 0x80, 0, 0, 0, 0, 0, 0], [0xED, 0xA0, 0, 0, 0, 0, 0, 0], [0xF4, 0x90, 0x80, 0x80, 0, 0, 0, 0],
+    bads: [6][8]u8 = [[
+        0xED,
+        0xA0,
+        0x80,
+        0xED,
+        0xB0,
+        0x80,
+        0,
+        0,
+    ], [0xED, 0xAF, 0xBF, 0xED, 0xBF, 0xBF, 0, 0],
+        [0xC0, 0x80, 0, 0, 0, 0, 0, 0], [0xED, 0xA0, 0, 0, 0, 0, 0, 0], [
+            0xF4,
+            0x90,
+            0x80,
+            0x80,
+            0,
+            0,
+            0,
+            0,
+        ],
         [0x80, 0, 0, 0, 0, 0, 0, 0]]
     bad_lens: [6]int = [6, 6, 2, 2, 4, 1]
     var buf: [256]u8 = [0x20; 256]
@@ -318,14 +355,41 @@ test "string kernels: Utf16LenBytes counts WTF-8: a lone surrogate, a pair's fou
     // trail then the lead (two), U+1F600 (two), and a lead and trail
     // surrogate written apart, which ValidWtf8 refuses but the count still
     // takes as two three-byte sequences.
-    pieces: [5][6]u8 = [[0xED, 0xA0, 0x80, 0, 0, 0], [0xED, 0xB0, 0x80, 0, 0, 0], [0xED, 0xB0, 0x80, 0xED, 0xA0, 0x80],
+    pieces: [5][6]u8 = [[0xED, 0xA0, 0x80, 0, 0, 0], [0xED, 0xB0, 0x80, 0, 0, 0], [
+        0xED,
+        0xB0,
+        0x80,
+        0xED,
+        0xA0,
+        0x80,
+    ],
         [0xF0, 0x9F, 0x98, 0x80, 0, 0], [0xED, 0xA0, 0x80, 0xED, 0xB0, 0x80]]
     piece_lens: [5]int = [3, 3, 6, 4, 6]
     piece_units: [5]int = [1, 1, 2, 2, 2]
     var buf: [600]u8 = [0x61; 600]
     // Lengths about each width's single vector, its two-vector step, the
     // avx2 and avx512bw dispatch bounds, and one 64-lane counter fold.
-    for n in [15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 511, 512, 513, 600] {
+    for n in [
+        15,
+        16,
+        17,
+        31,
+        32,
+        33,
+        63,
+        64,
+        65,
+        127,
+        128,
+        129,
+        255,
+        256,
+        257,
+        511,
+        512,
+        513,
+        600,
+    ] {
         for pi in 0..5 {
             p := pieces[pi][0..piece_lens[pi]]
             // The piece at the start, in the middle, one byte before the

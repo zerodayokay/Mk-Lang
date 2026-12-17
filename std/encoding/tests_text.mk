@@ -71,7 +71,16 @@ test "DecodeKeepBom keeps a leading byte order mark, Decode removes one" (sys: &
 
 test "PercentSet.Has is PercentEncode's choice of byte" (sys: &System) {
     a := sys.arena
-    sets: [8]PercentSet = [PercentSet.C0Control, PercentSet.Fragment, PercentSet.Query, PercentSet.SpecialQuery, PercentSet.Path, PercentSet.Userinfo, PercentSet.Component, PercentSet.FormUrlencoded]
+    sets: [8]PercentSet = [
+        PercentSet.C0Control,
+        PercentSet.Fragment,
+        PercentSet.Query,
+        PercentSet.SpecialQuery,
+        PercentSet.Path,
+        PercentSet.Userinfo,
+        PercentSet.Component,
+        PercentSet.FormUrlencoded,
+    ]
     for set in sets {
         for i in 0..256 {
             var one: [1]u8 = [Trunc[u8](i)]

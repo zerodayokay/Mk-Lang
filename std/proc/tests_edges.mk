@@ -20,9 +20,7 @@ import std.time
 
 // SpRunBlocked: MK_PROC3_BLOCKED is set and not empty.
 SpRunBlocked(sys: &System): bool {
-    v := sys.Env("MK_PROC3_BLOCKED") else {
-        return false
-    }
+    v := sys.Env("MK_PROC3_BLOCKED") else return false
     return v.Len() > 0
 }
 
@@ -56,9 +54,7 @@ SpLastSep(b: []u8, i: int): int {
 // SpStatOk: a stat of p (a pool job on both targets) answers a size above
 // 0.
 SpStatOk(io: Io, p: str): bool {
-    info := fs.Stat(io, p) else {
-        return false
-    }
+    info := fs.Stat(io, p) else return false
     return info.size > 0
 }
 
@@ -72,9 +68,7 @@ SpCloseFd0() {
 // SpThreads is the Threads: count of /proc/self/status (Linux), -1 when
 // it cannot be read.
 SpThreads(s: &System): int {
-    text := fs.ReadText(s.arena, s.io, "/proc/self/status") else {
-        return -1
-    }
+    text := fs.ReadText(s.arena, s.io, "/proc/self/status") else return -1
     b := text.AsBytes()
     key := "\nThreads:".AsBytes()
     var i := 0
@@ -212,9 +206,7 @@ SpProcState(sys: &System, pid: i64): u8 {
     k := 6 + digits.Len()
     (mut p[k..k + 5]).CopyFrom("/stat".AsBytes())
     path := str.From(p[0..k + 5]) else { "" }
-    text := fs.ReadText(sys.arena, sys.io, path) else {
-        return 0
-    }
+    text := fs.ReadText(sys.arena, sys.io, path) else return 0
     b := text.AsBytes()
     var i := b.Len() - 1
     for i > 0 && b[i] != 41 {
@@ -459,13 +451,13 @@ SpPtyToEnd(io: Io, p: &Pty, buf: mut []u8, ms: i64): (total: int, end: bool) {
         for !end {
             k := p.Read(io, buf) else e {
                 Assert(PtSame(PtName(e), "Canceled") && s.Expired())
-                return (total: total, end: false)
+                return (total, end: false)
             }
             end = k == 0
             total += k
         }
     }
-    return (total: total, end: end)
+    return (total, end)
 }
 
 test "Pty.Read after its only child was waited for returns its output, then the end (0), on both targets" (sys: &System) {
@@ -514,7 +506,13 @@ test "a descriptor a Linux process holds without close-on-exec does not reach th
     base := PtInt(str.From(b0[0..n0 - 1]) else { "0" })
     // The shell opens fd 7 without close-on-exec, which std never does,
     // and execs this program in mode fdsvia, which holds it.
-    var s: [5]str = ["/bin/sh", "-c", "exec 7</dev/null; exec \"$0\" \"$1\" fdsvia", sys.args[0], sys.args[1]]
+    var s: [5]str = [
+        "/bin/sh",
+        "-c",
+        "exec 7</dev/null; exec \"$0\" \"$1\" fdsvia",
+        sys.args[0],
+        sys.args[1],
+    ]
     c.args = &s
     var b: [64]u8 = [0; 64]
     n := SpOut(sys, &c, mut b)
@@ -531,18 +529,25 @@ test "a descriptor a Linux process holds without close-on-exec does not reach th
 // SpCheckErr is the error SpawnCheck maps r to, or for a value v the
 // marker Os(1,000,000 + v).
 SpCheckErr(r: core.IoResult): Error {
-    v := SpawnCheck(r) else e {
-        return e
-    }
+    v := SpawnCheck(r) else e return e
     return Os(code: v + 1000000)
 }
 
 test "a spawn's Other with no OS code is OutOfMemory, Other with a code is Os with it, and DirFailure keeps OutOfMemory" (sys: &System) {
-    Assert(PtSame(PtName(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.Other, os: 0))), "OutOfMemory"))
+    Assert(PtSame(
+        PtName(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.Other, os: 0))),
+        "OutOfMemory",
+    ))
     Assert(SpIsOs(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.Other, os: 1455)), 1455))
     Assert(SpIsOs(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.InvalidPath, os: 0)), 0))
-    Assert(PtSame(PtName(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.NotFound, os: 2))), "NotFound"))
-    Assert(PtSame(PtName(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0))), "Canceled"))
+    Assert(PtSame(
+        PtName(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.NotFound, os: 2))),
+        "NotFound",
+    ))
+    Assert(PtSame(
+        PtName(SpCheckErr(core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0))),
+        "Canceled",
+    ))
     Assert(SpIsOs(SpCheckErr(core.IoResult(value: 7, err: core.SysErr.None, os: 0)), 1000007))
     // A failed start with a missing dir is NotFound, but not when
     // the failure was memory.
@@ -604,7 +609,7 @@ SpWaitCuts(io: Io, child: Child, round: int, cuts: int): (code: int, cuts: int) 
     s := st else {
         Panic("Wait gave neither a status nor the child")
     }
-    return (code: SpCode(s), cuts: cuts)
+    return (code: SpCode(s), cuts)
 }
 
 test "Child.Wait cut by deadlines of 0 to 6 ms, round after round, keeps the child each time, and the last Wait gives its exit code, over 10 children (repeatable)" (sys: &System) {
@@ -776,9 +781,7 @@ SpReadUntil(io: Io, r: &PipeReader, buf: mut []u8, want: str, ms: i64): bool {
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(ms))
         for k < buf.Len() {
-            n := r.Read(io, mut buf[k..]) else {
-                return false
-            }
+            n := r.Read(io, mut buf[k..]) else return false
             if n == 0 {
                 return false
             }
@@ -848,7 +851,13 @@ test "Child.Signal sends Interrupt as SIGINT and Hangup as SIGHUP, and a child e
             var b: [256]u8 = [0; 256]
             Assert(SpReadUntil(io, &r, mut b, "ready", 10000))
             child.Signal(sig).Must()
-            Assert(SpReadUntil(io, &r, mut b, if which == 0 { "got:INT" } else { "got:HUP" }, 10000))
+            Assert(SpReadUntil(
+                io,
+                &r,
+                mut b,
+                if which == 0 { "got:INT" } else { "got:HUP" },
+                10000,
+            ))
             r.Close()
             Assert(SpCode(SpWaitWithin(io, child, 10000)) == 0)
             c.args = if which == 0 { &selfint } else { &selfhup }
@@ -903,9 +912,7 @@ SpX1Read(io: Io, p: &Pty, stop: &raw.Atomic[u32], errs: &raw.Atomic[u32], bad: &
 SpX1ReadOnce(io: Io, p: &Pty, b: mut []u8): int {
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(20))
-        n := p.Read(io, b) else e {
-            return if PtSame(PtName(e), "Canceled") { 0 } else { -1 }
-        }
+        n := p.Read(io, b) else e return if PtSame(PtName(e), "Canceled") { 0 } else { -1 }
         return n
     }
 }
@@ -1026,9 +1033,23 @@ SpNapJob(a: *core.IoCallArgs) {
 // pool call (core.IoRoutePool, not a wait job); done counts the
 // holders whose call has returned.
 SpPoolHold(io: Io, done: &raw.Atomic[u32]) {
-    var a := core.IoCallArgs(op: core.IoOpSpawn, route: core.IoRoutePool, h: 0, os: 0, p: raw.Null[u8](), pn: 0,
-        q: raw.Null[u8](), qn: 0, out: raw.Null[u8](), outn: 0, w: core.IoWords(a: 0, b: 0, c: 0, d: 0),
-        res: core.IoResult(value: 0, err: core.SysErr.None, os: 0), job: SpNapJob, stop: raw.Null[u32]())
+    var a := core.IoCallArgs(
+        op: core.IoOpSpawn,
+        route: core.IoRoutePool,
+        w: core.IoWords(
+            a: 0,
+            b: 0,
+            c: 0,
+            d: 0,
+        ),
+        res: core.IoResult(
+            value: 0,
+            err: core.SysErr.None,
+            os: 0,
+        ),
+        job: SpNapJob,
+        ..zero
+    )
     _ = core.IoCall(io.NoCancel(), raw.OfMut(mut a))
     _ = done.Add(1)
 }

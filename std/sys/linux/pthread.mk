@@ -80,7 +80,7 @@ PthreadSym(name: str): uint {
     }
     h := Trunc[uint](lib.value)
     defer DlClose(h)
-    p := DlSymbol(h, name) else { return 0 }
+    p := DlSymbol(h, name) else return 0
     return raw.Addr(p)
 }
 
@@ -129,7 +129,14 @@ PthreadStart(entry: fn(*u8), arg: *u8, stack: int, joinable: bool): OsResult {
         }
         _ = StackTable()
         reap := if keep && !joinable { raw.Addr(base) } else { 0 }
-        var rec := PthreadRec(entry: entry, arg: arg, floor: raw.Addr(stack_base), stack: size, tid: raw.Atomic[u32].New(0), reap: reap)
+        var rec := PthreadRec(
+            entry,
+            arg,
+            floor: raw.Addr(stack_base),
+            stack: size,
+            tid: raw.Atomic[u32].New(0),
+            reap,
+        )
         var attr: [8]u64 = [0; 8]
         a := raw.PtrCast[u64, u8](raw.DataMut(mut attr))
         var w := LibcFn(LcAttrInit)
@@ -151,8 +158,16 @@ PthreadStart(entry: fn(*u8), arg: *u8, stack: int, joinable: bool): OsResult {
         var id: u64 = 0
         if rc == 0 {
             w = LibcFn(LcPthreadCreate)
-            create := raw.Read(raw.PtrCast[u64, fn(*u64, *u8, fn(*u8): *u8, *u8): i32](raw.OfMut(mut w)))
-            rc = create(raw.OfMut(mut id), a, PthreadMain, raw.PtrCast[PthreadRec, u8](raw.OfMut(mut rec)))
+            create := raw.Read(raw.PtrCast[
+                u64,
+                fn(*u64, *u8, fn(*u8): *u8, *u8): i32,
+            ](raw.OfMut(mut w)))
+            rc = create(
+                raw.OfMut(mut id),
+                a,
+                PthreadMain,
+                raw.PtrCast[PthreadRec, u8](raw.OfMut(mut rec)),
+            )
         }
         _ = destroy(a)
         if rc != 0 {
@@ -200,7 +215,7 @@ PthreadLayout(stack: int, joinable: bool, page: int): (size: int, prefix: int, u
     want := size + PthreadSlack
     usable := PageRoundTo(if want < PthreadStackMin() { PthreadStackMin() } else { want }, page)
     prefix := if joinable { 2 * page } else { page }
-    return (size: size, prefix: prefix, usable: usable)
+    return (size, prefix, usable)
 }
 
 PthreadJoin(h: i64) {

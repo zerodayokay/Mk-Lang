@@ -11,7 +11,6 @@
 
 import c.vulkan
 import std.core
-import std.mem
 import std.raw
 import std.runtime
 import std.sys
@@ -55,7 +54,7 @@ WaiterThreadMain(arg: *u8) {
                 (*sh).waker.Wake()
             }
             var vals: [2]u64 = [ctrl_seq + 1, tgt]
-            var wi := mem.Zeroed[vulkan.VkSemaphoreWaitInfo]()
+            var wi := Zero[vulkan.VkSemaphoreWaitInfo]()
             wi.s_type = vulkan.VkStructureTypeSemaphoreWaitInfo
             wi.flags = Cast[u32](vulkan.VkSemaphoreWaitAnyBit)
             wi.semaphore_count = if cur_val < tgt { 2 } else { 1 }
@@ -75,7 +74,7 @@ SignalControlSem(sh: *VkWaiterShared) {
     unsafe "sh is a live VkWaiterShared" {
         seq := (*sh).control_seq.Add(1) + 1
         sig_fn := raw.FnFromAddr[vulkan.PfnVkSignalSemaphore]((*sh).signal_fn_addr).Must()
-        var si := mem.Zeroed[vulkan.VkSemaphoreSignalInfo]()
+        var si := Zero[vulkan.VkSemaphoreSignalInfo]()
         si.s_type = vulkan.VkStructureTypeSemaphoreSignalInfo
         si.semaphore = HandleFrom[vulkan.VkSemaphoreT]((*sh).control_sem)
         si.value = seq
@@ -86,32 +85,55 @@ SignalControlSem(sh: *VkWaiterShared) {
 StartWaiterThread(a: &Alloc, st: mut VkDeviceState): Error!void {
     unsafe "st.device and dev_d are live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var sci := mem.Zeroed[vulkan.VkSemaphoreCreateInfo]()
+        var sci := Zero[vulkan.VkSemaphoreCreateInfo]()
         sci.s_type = vulkan.VkStructureTypeSemaphoreCreateInfo
-        var stci := mem.Zeroed[vulkan.VkSemaphoreTypeCreateInfo]()
+        var stci := Zero[vulkan.VkSemaphoreTypeCreateInfo]()
         stci.s_type = vulkan.VkStructureTypeSemaphoreTypeCreateInfo
         stci.semaphore_type = vulkan.VkSemaphoreTypeTimeline
         stci.initial_value = 0
         sci.p_next = raw.PtrCast[vulkan.VkSemaphoreTypeCreateInfo, void](raw.Of(&stci))
 
         var tsem: vulkan.VkSemaphore = raw.Null[vulkan.VkSemaphoreT]()
-        r1 := st.dev_d.vk_create_semaphore.Must()(dev, raw.Of(&sci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut tsem))
+        r1 := st.dev_d.vk_create_semaphore.Must()(
+            dev,
+            raw.Of(&sci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut tsem),
+        )
         if r1 != vulkan.VkSuccess {
             fail MapVkError(r1, CallCreateSemaphore)
         }
         var csem: vulkan.VkSemaphore = raw.Null[vulkan.VkSemaphoreT]()
-        r2 := st.dev_d.vk_create_semaphore.Must()(dev, raw.Of(&sci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut csem))
+        r2 := st.dev_d.vk_create_semaphore.Must()(
+            dev,
+            raw.Of(&sci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut csem),
+        )
         if r2 != vulkan.VkSuccess {
-            st.dev_d.vk_destroy_semaphore.Must()(dev, tsem, raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_semaphore.Must()(
+                dev,
+                tsem,
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             fail MapVkError(r2, CallCreateSemaphore)
         }
 
         var wfn := st.dev_d.vk_wait_semaphores.Must()
         var sfn := st.dev_d.vk_signal_semaphore.Must()
         var gfn := st.dev_d.vk_get_semaphore_counter_value.Must()
-        waddr := raw.Read(raw.PtrCast[fn(*vulkan.VkDeviceT, *vulkan.VkSemaphoreWaitInfo, u64): vulkan.VkResult, uint](raw.Of(&wfn)))
-        saddr := raw.Read(raw.PtrCast[fn(*vulkan.VkDeviceT, *vulkan.VkSemaphoreSignalInfo): vulkan.VkResult, uint](raw.Of(&sfn)))
-        gaddr := raw.Read(raw.PtrCast[fn(*vulkan.VkDeviceT, *vulkan.VkSemaphoreT, *u64): vulkan.VkResult, uint](raw.Of(&gfn)))
+        waddr := raw.Read(raw.PtrCast[
+            fn(*vulkan.VkDeviceT, *vulkan.VkSemaphoreWaitInfo, u64): vulkan.VkResult,
+            uint,
+        ](raw.Of(&wfn)))
+        saddr := raw.Read(raw.PtrCast[
+            fn(*vulkan.VkDeviceT, *vulkan.VkSemaphoreSignalInfo): vulkan.VkResult,
+            uint,
+        ](raw.Of(&sfn)))
+        gaddr := raw.Read(raw.PtrCast[
+            fn(*vulkan.VkDeviceT, *vulkan.VkSemaphoreT, *u64): vulkan.VkResult,
+            uint,
+        ](raw.Of(&gfn)))
 
         sh := VkWaiterShared(
             device: st.device,
@@ -120,18 +142,20 @@ StartWaiterThread(a: &Alloc, st: mut VkDeviceState): Error!void {
             wait_fn_addr: waddr,
             signal_fn_addr: saddr,
             get_counter_fn_addr: gaddr,
-            target: raw.Atomic[u64].New(0),
-            completed: raw.Atomic[u64].New(0),
-            control_seq: raw.Atomic[u64].New(0),
-            stop: raw.Atomic[u32].New(0),
-            lost: raw.Atomic[u32].New(0),
             waker: runtime.Waker.New(),
-            thread_handle: 0,
-            started: false,
+            ..zero
         )
         box := Box[VkWaiterShared].New(a, sh) else e {
-            st.dev_d.vk_destroy_semaphore.Must()(dev, csem, raw.Null[vulkan.VkAllocationCallbacks]())
-            st.dev_d.vk_destroy_semaphore.Must()(dev, tsem, raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_semaphore.Must()(
+                dev,
+                csem,
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
+            st.dev_d.vk_destroy_semaphore.Must()(
+                dev,
+                tsem,
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             fail e
         }
         sh_ptr := raw.Of(&*box.Ref())
@@ -140,9 +164,22 @@ StartWaiterThread(a: &Alloc, st: mut VkDeviceState): Error!void {
 
         res := sys.ThreadStartJoin(WaiterThreadMain, raw.FromAddr[u8](sh_addr), WaiterStackBytes)
         if res.err != core.SysErr.None {
-            core.FreeBytes(a, raw.FromAddr[u8](sh_addr), SizeOf[VkWaiterShared](), AlignOf[VkWaiterShared]())
-            st.dev_d.vk_destroy_semaphore.Must()(dev, csem, raw.Null[vulkan.VkAllocationCallbacks]())
-            st.dev_d.vk_destroy_semaphore.Must()(dev, tsem, raw.Null[vulkan.VkAllocationCallbacks]())
+            core.FreeBytes(
+                a,
+                raw.FromAddr[u8](sh_addr),
+                SizeOf[VkWaiterShared](),
+                AlignOf[VkWaiterShared](),
+            )
+            st.dev_d.vk_destroy_semaphore.Must()(
+                dev,
+                csem,
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
+            st.dev_d.vk_destroy_semaphore.Must()(
+                dev,
+                tsem,
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             fail OutOfMemory
         }
         (*raw.FromAddr[VkWaiterShared](sh_addr)).thread_handle = res.value
@@ -164,9 +201,22 @@ StopWaiterThread(a: &Alloc, st: mut VkDeviceState) {
             sys.ThreadJoin((*sh).thread_handle)
         }
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        st.dev_d.vk_destroy_semaphore.Must()(dev, HandleFrom[vulkan.VkSemaphoreT]((*sh).control_sem), raw.Null[vulkan.VkAllocationCallbacks]())
-        st.dev_d.vk_destroy_semaphore.Must()(dev, HandleFrom[vulkan.VkSemaphoreT]((*sh).timeline_sem), raw.Null[vulkan.VkAllocationCallbacks]())
-        core.FreeBytes(a, raw.FromAddr[u8](st.waiter_ptr), SizeOf[VkWaiterShared](), AlignOf[VkWaiterShared]())
+        st.dev_d.vk_destroy_semaphore.Must()(
+            dev,
+            HandleFrom[vulkan.VkSemaphoreT]((*sh).control_sem),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+        )
+        st.dev_d.vk_destroy_semaphore.Must()(
+            dev,
+            HandleFrom[vulkan.VkSemaphoreT]((*sh).timeline_sem),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+        )
+        core.FreeBytes(
+            a,
+            raw.FromAddr[u8](st.waiter_ptr),
+            SizeOf[VkWaiterShared](),
+            AlignOf[VkWaiterShared](),
+        )
         st.waiter_ptr = 0
         st.timeline_sem = 0
     }
@@ -179,7 +229,11 @@ PollCompletedSerial(st: mut VkDeviceState): u64 {
     unsafe "waiter_ptr and timeline_sem are live" {
         sh := raw.FromAddr[VkWaiterShared](st.waiter_ptr)
         var val: u64 = 0
-        r := st.dev_d.vk_get_semaphore_counter_value.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkSemaphoreT](st.timeline_sem), raw.OfMut(mut val))
+        r := st.dev_d.vk_get_semaphore_counter_value.Must()(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkSemaphoreT](st.timeline_sem),
+            raw.OfMut(mut val),
+        )
         if r == vulkan.VkSuccess {
             return PublishCompleted(&(*sh).completed, val)
         }

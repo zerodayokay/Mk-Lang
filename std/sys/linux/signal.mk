@@ -77,7 +77,12 @@ export SignalWatch(sig: u32): bool {
     if sig > 4 {
         return false
     }
-    return InstallOnce(SlotOf(sig), SignalNumber(sig), HandlerWord(SigCount), SaSigInfo | SaOnStack | SaRestart)
+    return InstallOnce(
+        SlotOf(sig),
+        SignalNumber(sig),
+        HandlerWord(SigCount),
+        SaSigInfo | SaOnStack | SaRestart,
+    )
 }
 
 // InstallOnce installs handler for signo in slot's two bits, once per

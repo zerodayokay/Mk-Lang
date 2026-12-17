@@ -40,12 +40,31 @@ export MiniDump(path: str): i64 {
             return -1
         }
         var ew := u64(raw.Addr(e))
-        write := raw.Read(raw.PtrCast[u64, fn(uint, u32, uint, u32, *u8, *u8, *u8): i32](raw.OfMut(mut ew)))
-        h := CreateFileW(raw.Data(&p16), GenericWrite, 0, raw.Null[u8](), CreateAlways, AttributeNormal, 0)
+        write := raw.Read(raw.PtrCast[
+            u64,
+            fn(uint, u32, uint, u32, *u8, *u8, *u8): i32,
+        ](raw.OfMut(mut ew)))
+        h := CreateFileW(
+            raw.Data(&p16),
+            GenericWrite,
+            0,
+            raw.Null[u8](),
+            CreateAlways,
+            AttributeNormal,
+            0,
+        )
         if h == InvalidHandle {
             return i64(GetLastError())
         }
-        ok := write(GetCurrentProcess(), GetCurrentProcessId(), h, MiniDumpType, raw.Null[u8](), raw.Null[u8](), raw.Null[u8]())
+        ok := write(
+            GetCurrentProcess(),
+            GetCurrentProcessId(),
+            h,
+            MiniDumpType,
+            raw.Null[u8](),
+            raw.Null[u8](),
+            raw.Null[u8](),
+        )
         var err: u32 = 0
         if ok == 0 {
             err = GetLastError()

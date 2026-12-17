@@ -40,7 +40,7 @@ export struct ListenOptions {
 
 /// What Listen does: the OS's largest backlog, rebinding over TIME_WAIT
 /// allowed, port sharing off, Nagle's algorithm on.
-export const DefaultListenOptions: ListenOptions = ListenOptions(backlog: 0, reuse_addr: true, reuse_port: false, no_delay: false, sealed: 0)
+export const DefaultListenOptions: ListenOptions = ListenOptions(reuse_addr: true, ..zero)
 
 /// Binds addr and listens as Listen does, with o's choices. A positive
 /// backlog is the queue the OS is asked for (listen(2) may round it up).
@@ -63,12 +63,21 @@ export const DefaultListenOptions: ListenOptions = ListenOptions(backlog: 0, reu
 export ListenWith(io: Io, addr: str, o: ListenOptions): Error!Listener {
     try CancelPoint(io)
     if l := Inherit(io, PortOf(addr)) {
-        Listener(h, bound, local, kind, no_delay: _) := l
-        return Listener(h: h, bound: bound, local: local, kind: kind, no_delay: o.no_delay)
+        Listener(h, bound, local, kind, ..) := l
+        return Listener(h, bound, local, kind, no_delay: o.no_delay)
     }
     // DefaultListenOptions stays on Listen's op, which every Io answers;
     // only a choice Listen does not make takes the call op.
-    r := if o.backlog <= 0 && o.reuse_addr && !o.reuse_port { core.IoListen(io, addr) } else { rt.ListenWithPort(io, addr, o.backlog, o.reuse_addr, o.reuse_port) }
+    r := if o.backlog <= 0 && o.reuse_addr && !o.reuse_port { core.IoListen(
+        io,
+        addr,
+    ) } else { rt.ListenWithPort(
+        io,
+        addr,
+        o.backlog,
+        o.reuse_addr,
+        o.reuse_port,
+    ) }
     h := try Check(r)
     return NewListener(Trunc[uint](h), Trunc[int](r.os), addr, o.no_delay)
 }
@@ -82,7 +91,13 @@ export Stream.SetNoDelay(&self, on: bool): Error!void {
     if self.kind != StreamTcp {
         fail Unsupported
     }
-    _ = try Check(rt.SockOption(rt.NativeIo(), self.h, core.IoSockNoDelay, if on { 1 } else { 0 }, 0))
+    _ = try Check(rt.SockOption(
+        rt.NativeIo(),
+        self.h,
+        core.IoSockNoDelay,
+        if on { 1 } else { 0 },
+        0,
+    ))
 }
 
 /// Turns TCP keep-alive probes on, the first after idle without traffic
@@ -176,12 +191,12 @@ export Stream.LocalAddr(&self): Addr {
         return ZeroAddr
     }
     var ip: [16]u8 = [0; 16]
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     r := rt.SockAddress(rt.NativeIo(), self.h, false, mut ip, mut w)
     if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 {
         return ZeroAddr
     }
-    return Unmapped(Addr(ip: ip, port: Trunc[u16](w.a), v6: w.b == 1))
+    return Unmapped(Addr(ip, port: Trunc[u16](w.a), v6: w.b == 1))
 }
 
 /// The peer's address, read when the stream was made (by Dial or Accept),

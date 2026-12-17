@@ -17,7 +17,7 @@ import std.rt
 
 TestCliEchoDeliver(cnt: &Mutex[int], conn: &Conn, r: Request) {
     s := r.stream
-    Request(stream: _, head, body) := r
+    Request(head, body, ..) := r
     nc := core.IoMasked(rt.NativeIo())
     var hs: [1]TestField = [TestField(name: "x-srv", value: "ok")]
     conn.Respond(nc, s, 200, &hs, body.Len() == 0) else {
@@ -41,8 +41,8 @@ TestCliOpenAndFinish(io: Io, h: &Heap, cli: &Conn, ok: &Mutex[int]) {
     nc := io.NoCancel()
     p := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/fan")
     var hs: [1]TestField = [TestField(name: "x-id", value: "1")]
-    ms := cli.TryOpen(io, &p, &hs, false) else { return }
-    s := ms else { return }
+    ms := cli.TryOpen(io, &p, &hs, false) else return
+    s := ms else return
     var pay: [3]u8 = [b'a', b'b', b'c']
     cli.Send(io, s, &pay, true) else {
         cli.Release(s)
@@ -300,8 +300,8 @@ TestPeer1xxThen200(io: Io, h: &Heap, peer: &net.Conn) {
     var enc := fields.Encoder.New(a, 4096, true).Must()
     defer enc.Free(a)
     for {
-        rf := TestReadFrame(a, io, peer) else { break }
-        tf := rf else { break }
+        rf := TestReadFrame(a, io, peer) else break
+        tf := rf else break
         sid := tf.stream
         is_hdr := tf.kind == TypeHeaders
         tf.Free(a)
@@ -313,14 +313,20 @@ TestPeer1xxThen200(io: Io, h: &Heap, peer: &net.Conn) {
                 TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b100.Items())
             }
 
-            var p103: [2](name: str, val: str) = [(name: ":status", val: "103"), (name: "link", val: "</a.css>; rel=preload")]
+            var p103: [2](name: str, val: str) = [
+                (name: ":status", val: "103"),
+                (name: "link", val: "</a.css>; rel=preload"),
+            ]
             {
                 b103 := TestEncodeHeaders(a, mut enc, &p103)
                 defer b103.Free(a)
                 TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders, 1, b103.Items())
             }
 
-            var p200: [2](name: str, val: str) = [(name: ":status", val: "200"), (name: "x-final", val: "yes")]
+            var p200: [2](name: str, val: str) = [
+                (name: ":status", val: "200"),
+                (name: "x-final", val: "yes"),
+            ]
             {
                 b200 := TestEncodeHeaders(a, mut enc, &p200)
                 defer b200.Free(a)
@@ -433,7 +439,13 @@ test "H2 client keeps response readable after RST_STREAM(NO_ERROR) post-completi
     cli_box.Take(a).Abandon()
 }
 
-TestPeerPushPromise(io: Io, h: &Heap, peer: &net.Conn, send_ack_first: bool, saw_expected: &Mutex[bool]) {
+TestPeerPushPromise(
+    io: Io,
+    h: &Heap,
+    peer: &net.Conn,
+    send_ack_first: bool,
+    saw_expected: &Mutex[bool],
+) {
     a := h.Alloc()
     var pref: [24]u8 = [0; 24]
     ok := TestReadExact(io, peer, mut pref).Must()
@@ -479,11 +491,18 @@ TestPeerPushPromise(io: Io, h: &Heap, peer: &net.Conn, send_ack_first: bool, saw
                 {
                     b200 := TestEncodeHeaders(a, mut enc, &p200)
                     defer b200.Free(a)
-                    TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, b200.Items())
+                    TestSendFrameMust(
+                        io,
+                        peer,
+                        TypeHeaders,
+                        FlagEndHeaders | FlagEndStream,
+                        1,
+                        b200.Items(),
+                    )
                 }
                 for _ in 0..8 {
-                    rf := TestReadFrame(a, io, peer) else { break }
-                    rf2 := rf else { break }
+                    rf := TestReadFrame(a, io, peer) else break
+                    rf2 := rf else break
                     is_rst2 := rf2.kind == TypeRstStream && rf2.stream == 2
                     rf2.Free(a)
                     if is_rst2 {
@@ -496,8 +515,8 @@ TestPeerPushPromise(io: Io, h: &Heap, peer: &net.Conn, send_ack_first: bool, saw
             } else {
                 // After ACK: client must GOAWAY(PROTOCOL_ERROR).
                 for _ in 0..8 {
-                    rf := TestReadFrame(a, io, peer) else { break }
-                    rf2 := rf else { break }
+                    rf := TestReadFrame(a, io, peer) else break
+                    rf2 := rf else break
                     var is_goaway_proto := false
                     if rf2.kind == TypeGoaway && rf2.payload.Len() >= 8 {
                         code := TestBeU32(rf2.payload.Items()[4..8])
@@ -628,7 +647,7 @@ test "H2 client GOAWAY marks Unprocessed streams MuxClosed while processed finis
         var empty_fv: [0]fields.FieldView = []
         _ = cli.Head(&ar, io, s3) else e {
             match e {
-                net.MuxClosed(code, app: _, peer: _) {
+                net.MuxClosed(code, ..) {
                     Assert(code == u64(EnhanceYourCalm))
                     s3_unproc = true
                 }
@@ -670,16 +689,41 @@ TestPeerRetainedHeadCap(io: Io, h: &Heap, peer: &net.Conn) {
     // Send ~900 bytes of headers per stream across 8 streams (> 4 * 1024 cap) before client calls Head.
     var pairs: [7](name: str, val: str) = [
         (name: ":status", val: "200"),
-        (name: "x-big-a", val: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
-        (name: "x-big-b", val: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"),
-        (name: "x-big-c", val: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"),
-        (name: "x-big-d", val: "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"),
-        (name: "x-big-e", val: "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE"),
-        (name: "x-big-f", val: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"),
+        (
+            name: "x-big-a",
+            val: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        ),
+        (
+            name: "x-big-b",
+            val: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+        ),
+        (
+            name: "x-big-c",
+            val: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+        ),
+        (
+            name: "x-big-d",
+            val: "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+        ),
+        (
+            name: "x-big-e",
+            val: "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+        ),
+        (
+            name: "x-big-f",
+            val: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+        ),
     ]
     for i in 0..sids.Len() {
         blk := TestEncodeHeaders(a, mut enc, &pairs)
-        TestSendFrameMust(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, sids.Items()[i], blk.Items())
+        TestSendFrameMust(
+            io,
+            peer,
+            TypeHeaders,
+            FlagEndHeaders | FlagEndStream,
+            sids.Items()[i],
+            blk.Items(),
+        )
         blk.Free(a)
     }
 }

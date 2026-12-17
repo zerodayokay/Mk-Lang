@@ -41,7 +41,7 @@ SqrtNewton(a: &Arena, x: []u64): OutOfMemory![]u64 from a {
     s := try a.Slice[u64](n + 1)
     for {
         // z2 = (x / z + z) / 2.
-        (lq, lr: _) := QuoRemInto(mut q[..], mut r[..], x, z[..lz], mut s[..])
+        (lq, ..) := QuoRemInto(mut q[..], mut r[..], x, z[..lz], mut s[..])
         Clear(mut z2[..])
         Copy(mut z2[..], q[..lq])
         _ = AddTo(mut z2[..], z[..lz])
@@ -70,7 +70,7 @@ SqrtRem(a: &Arena, x: []u64, depth: u8): OutOfMemory!(root: []u64, rem: []u64) f
     nn := x.Len() / 2
     if nn <= SqrtLeafWords || depth == 0 {
         root := try SqrtNewton(a, x)
-        return (root: root, rem: try SubMag(a, x, try MulMag(a, root, root)))
+        return (root, rem: try SubMag(a, x, try MulMag(a, root, root)))
     }
     l := nn / 2
     // x = hi B^2l + x1 B^l + x0, B = 2^64, hi of 2h words, normalized.
@@ -94,7 +94,7 @@ SqrtRem(a: &Arena, x: []u64, depth: u8): OutOfMemory!(root: []u64, rem: []u64) f
     pos := Norm(p[..])
     qq := if q.Len() == 0 { q } else { try MulMag(a, q, q) }
     if CmpVV(pos, qq) >= 0 {
-        return (root: root, rem: try SubMag(a, pos, qq))
+        return (root, rem: try SubMag(a, pos, qq))
     }
     // The remainder is -d: step the root down, adding 2 root - 1, until it
     // is not negative.
@@ -104,7 +104,7 @@ SqrtRem(a: &Arena, x: []u64, depth: u8): OutOfMemory!(root: []u64, rem: []u64) f
         _ = SubW(mut w[..], 1)
         root = Norm(w[..])
         if CmpVV(t, d) >= 0 {
-            return (root: root, rem: try SubMag(a, t, d))
+            return (root, rem: try SubMag(a, t, d))
         }
         d = try SubMag(a, d, t)
     }
@@ -126,7 +126,7 @@ export Int.Sqrt(&self, a: &Arena): OutOfMemory!Int from a {
     x := self.mag
     n := x.Len()
     if n == 0 {
-        return try Zero(a)
+        return try ZeroInt(a)
     }
     if n <= 2 * SqrtLeafWords {
         return Make(try SqrtNewton(a, x), false)
@@ -146,7 +146,7 @@ export Int.Sqrt(&self, a: &Arena): OutOfMemory!Int from a {
     } else {
         _ = ShlVU(mut xn[off..], x, 2 * t)
     }
-    (root: r, rem: _) := try SqrtRem(&s, xn[..], DepthLimit)
+    (root: r, ..) := try SqrtRem(&s, xn[..], DepthLimit)
     z := try a.Slice[u64](r.Len())
     if sh == 0 {
         Copy(mut z[..], r)

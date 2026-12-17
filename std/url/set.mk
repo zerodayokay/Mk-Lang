@@ -100,8 +100,7 @@ export Url.Set(&self, a: &Arena, part: Part, value: str): Error|OutOfMemory!Url 
         }
         .Href {}
     }
-    Parser(url, base: old_base, ..) := parser
-    _ = old_base
+    Parser(url, ..) := parser
     return try Serialize(a, &url)
 }
 

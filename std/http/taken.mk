@@ -30,6 +30,6 @@ export linear struct Taken {
 /// sends no close_notify. Never blocks or fails. O(1); frees the
 /// connection's box, if it has one.
 export Taken.Abandon(self) {
-    Taken(conn, rest: _) := self
+    Taken(conn, ..) := self
     conn.Abandon()
 }

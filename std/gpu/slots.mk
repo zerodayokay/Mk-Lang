@@ -46,18 +46,24 @@ SlotTable[T].Alloc(mut self, a: &Alloc, val: T into self): SlotAllocRes[T] {
     slot := if reusing { self.free[self.free.Len() - 1] } else { self.count }
     if !reusing {
         for self.meta.Len() <= int(slot) {
-            self.meta.Push(a, SlotMeta(gen_: 1, occupied: false, user_alive: false, refs: 0, last_use: 0, data_idx: -1)) else {
-                return SlotAllocRes.Oom(val: val)
-            }
+            self.meta.Push(
+                a,
+                SlotMeta(
+                    gen_: 1,
+                    occupied: false,
+                    user_alive: false,
+                    refs: 0,
+                    last_use: 0,
+                    data_idx: -1,
+                ),
+            ) else return SlotAllocRes.Oom(val)
         }
     }
-    self.item_slots.Push(a, slot) else {
-        return SlotAllocRes.Oom(val: val)
-    }
+    self.item_slots.Push(a, slot) else return SlotAllocRes.Oom(val)
     data_idx := self.items.Len()
     self.items.Push(a, val) else {
         _ = self.item_slots.Pop()
-        return SlotAllocRes.Oom(val: val)
+        return SlotAllocRes.Oom(val)
     }
     if reusing {
         _ = self.free.Pop()
@@ -70,7 +76,7 @@ SlotTable[T].Alloc(mut self, a: &Alloc, val: T into self): SlotAllocRes[T] {
     self.meta.ItemsMut()[int(slot)].last_use = 0
     self.meta.ItemsMut()[int(slot)].data_idx = data_idx
     self.live += 1
-    return SlotAllocRes.Ok(slot: slot, gen_: self.meta[int(slot)].gen_)
+    return SlotAllocRes.Ok(slot, gen_: self.meta[int(slot)].gen_)
 }
 
 SlotTable[T].IsLive(&self, slot: u32, gen_: u32): bool {
@@ -184,7 +190,7 @@ SlotTable[T].DrainPop(mut self, a: &Alloc): ?T {
 }
 
 SlotTable[T].FreeEmpty(self, a: &Alloc) {
-    SlotTable(meta, items, item_slots, free, count: _, live: _) := self
+    SlotTable(meta, items, item_slots, free, ..) := self
     meta.Free(a)
     item_slots.Free(a)
     free.Free(a)
@@ -192,13 +198,13 @@ SlotTable[T].FreeEmpty(self, a: &Alloc) {
 }
 
 SlotTable[T].FreeAll(self, a: &Alloc, const release: fn(T)) {
-    SlotTable(meta, items: items0, item_slots, free, count: _, live: _) := self
+    SlotTable(meta, items: items0, item_slots, free, ..) := self
     meta.Free(a)
     item_slots.Free(a)
     free.Free(a)
     var items := items0
-    for items.Len() > 0 {
-        release(items.Pop().Must())
+    for it := items.Pop() {
+        release(it)
     }
     items.FreeEmpty(a)
 }

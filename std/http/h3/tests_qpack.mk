@@ -82,7 +82,10 @@ test "RFC 9114 4.2: te other than trailers is a stream H3_MESSAGE_ERROR" (sys: &
 
     srv_s := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv_s)
-    var resp: [2](name: str, value: str) = [(name: ":status", value: "200"), (name: "te", value: "trailers")]
+    var resp: [2](name: str, value: str) = [
+        (name: ":status", value: "200"),
+        (name: "te", value: "trailers"),
+    ]
     try WriteRawHeaders(sys.io, &sm, &srv_s, &resp, true)
     AssertHeadViolation(&cex, sys.arena, sys.io, H3MessageError, false)
 }
@@ -100,7 +103,10 @@ test "RFC 9114 4.3: pseudo-header ordering, validity, and response :status rules
     defer cex.Release(cs.Ref())
     srv_s := (try sm.Accept(sys.io, false, true)).Must()
     defer sm.Release(srv_s)
-    var bad_resp: [2](name: str, value: str) = [(name: ":status", value: "200"), (name: ":method", value: "GET")]
+    var bad_resp: [2](name: str, value: str) = [
+        (name: ":status", value: "200"),
+        (name: ":method", value: "GET"),
+    ]
     try WriteRawHeaders(sys.io, &sm, &srv_s, &bad_resp, true)
     AssertHeadViolation(&cex, sys.arena, sys.io, H3MessageError, false)
 

@@ -77,22 +77,22 @@ struct RegionTable {
 }
 
 var Regions: RegionTable = RegionTable(r: [
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0)),
-    RegionWords(base: raw.Atomic[u64].New(0), size: raw.Atomic[u64].New(0), shift: raw.Atomic[u64].New(0), next: raw.Atomic[u64].New(0))], lazy: raw.Atomic[u32].New(0), top_fn: raw.Atomic[u64].New(0),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords](),
+    Zero[RegionWords]()], lazy: raw.Atomic[u32].New(0), top_fn: raw.Atomic[u64].New(0),
     base_fn: raw.Atomic[u64].New(0))
 
 /// SlotTop is the top of the slot holding a, or 0 when a is in no slot. Two

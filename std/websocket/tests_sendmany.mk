@@ -67,7 +67,12 @@ FreeFrame(f: ServerFrame) {
 
 // PushFrame makes a ServerFrame of m, as text, deflated or not, onto fl.
 PushFrame(fl: mut HeapList[ServerFrame], h: &Heap, io: Io, deflate: bool, m: []u8): Error!void {
-    f := if deflate { try FrameServerDeflated(h, io, Kind.Text, m) } else { try FrameServer(h, Kind.Text, m) }
+    f := if deflate { try FrameServerDeflated(
+        h,
+        io,
+        Kind.Text,
+        m,
+    ) } else { try FrameServer(h, Kind.Text, m) }
     fl.Push(h.Alloc(), f) else e {
         f.Free()
         fail e
@@ -76,7 +81,13 @@ PushFrame(fl: mut HeapList[ServerFrame], h: &Heap, io: Io, deflate: bool, m: []u
 
 // MakeFrames makes a ServerFrame of each of msgs, as text, onto fl,
 // deflated or not.
-MakeFrames(fl: mut HeapList[ServerFrame], h: &Heap, io: Io, deflate: bool, msgs: [][]u8): Error!void {
+MakeFrames(
+    fl: mut HeapList[ServerFrame],
+    h: &Heap,
+    io: Io,
+    deflate: bool,
+    msgs: [][]u8,
+): Error!void {
     for m in msgs {
         try PushFrame(fl, h, io, deflate, m)
     }
@@ -88,15 +99,11 @@ Sent(c: &Conn, h: &Heap, io: Io, w: Way, msgs: [][]u8): int {
     match w {
         .Each {
             for m in msgs {
-                c.Send(io, Kind.Text, m) else e {
-                    return CodeOf(e)
-                }
+                c.Send(io, Kind.Text, m) else e return CodeOf(e)
             }
         }
         .Many {
-            c.SendMany(io, Kind.Text, msgs) else e {
-                return CodeOf(e)
-            }
+            c.SendMany(io, Kind.Text, msgs) else e return CodeOf(e)
         }
         .Framed {
             var fl := HeapList[ServerFrame].New(h.Alloc())
@@ -140,7 +147,15 @@ ReadToEnd(c: &net.Conn, io: Io, buf: mut []u8): net.Error!int {
 // permessage-deflate or not, reads into buf while w sends msgs on it,
 // under a Sim of seed: the bytes read (-1 when the read failed) and
 // Sent's result.
-Wire(sys: &System, seed: u64, client: bool, deflate: bool, w: Way, msgs: [][]u8, buf: mut []u8): Error!(n: int, code: int) {
+Wire(
+    sys: &System,
+    seed: u64,
+    client: bool,
+    deflate: bool,
+    w: Way,
+    msgs: [][]u8,
+    buf: mut []u8,
+): Error!(n: int, code: int) {
     var sm := try sim.Sim.New(sys.arena, seed)
     defer sm.Free()
     io := sm.Io()
@@ -156,7 +171,7 @@ Wire(sys: &System, seed: u64, client: bool, deflate: bool, w: Way, msgs: [][]u8,
     }
     ws.Abandon()
     raw.Abandon()
-    return (n: n, code: Noted(&code, io))
+    return (n, code: Noted(&code, io))
 }
 
 test "SendMany and SendFramed put on the wire the bytes of one Send per message: server and client, with and without permessage-deflate, empty, short, 16- and 64-bit lengths and over the write chunk" (sys: &System) {
@@ -201,7 +216,7 @@ Writes(sys: &System, io: Io, client: bool, w: Way, msgs: [][]u8): Error!(calls: 
     code := Sent(&ws, sys.heap, io, w, msgs)
     calls := Seen(&count, io)
     ws.Abandon()
-    return (calls: calls, code: code)
+    return (calls, code)
 }
 
 test "a batch of small frames goes out in one write, and a long batch in as few as the 16 KiB buffer allows, where one Send each makes a write per frame" (sys: &System) {
@@ -353,7 +368,14 @@ test "a SendMany or SendFramed cancelled while it waits for the write lock sends
 // SentAt sends msgs the way w says on a Conn over a Cut sink cut at call
 // at, client side or not: Sent's result, the next Recv's CodeOf after a
 // failure (-1 otherwise), and the calls the transport saw.
-SentAt(sys: &System, io: Io, client: bool, w: Way, msgs: [][]u8, at: int): Error!(code: int, later: int, calls: int) {
+SentAt(
+    sys: &System,
+    io: Io,
+    client: bool,
+    w: Way,
+    msgs: [][]u8,
+    at: int,
+): Error!(code: int, later: int, calls: int) {
     count := Mutex[int].New(0)
     o := DefaultOptions
     c := try SinkConn(sys.heap, &count, at)
@@ -370,7 +392,7 @@ SentAt(sys: &System, io: Io, client: bool, w: Way, msgs: [][]u8, at: int): Error
     calls := Seen(&count, io)
     later := if code == -1 { -1 } else { RecvCode(&ws, sys.arena, io) }
     ws.Abandon()
-    return (code: code, later: later, calls: calls)
+    return (code, later, calls)
 }
 
 test "SendMany and SendFramed interrupted at each write they make fail with Canceled and leave the connection failed, as Send does" (sys: &System) {
@@ -384,7 +406,7 @@ test "SendMany and SendFramed interrupted at each write they make fail with Canc
             if client && w == Way.Framed {
                 continue
             }
-            (code, later: _, calls: want) := try SentAt(sys, io, client, w, msgs, Never)
+            (code, calls: want, ..) := try SentAt(sys, io, client, w, msgs, Never)
             Assert(code == -1 && want >= 4)
             var cuts := 0
             for at in 1..want + 2 {
@@ -423,9 +445,7 @@ test "a peer gone before a batch fails SendMany and SendFramed with the transpor
 
 // Pump sends n messages of Letters on c with SendMany, k a batch, as kind.
 Pump(c: &Conn, h: &Heap, io: Io, kind: Kind, n: int, k: int) {
-    var a := Arena.New(h) else {
-        return
-    }
+    var a := Arena.New(h) else return
     var i := 0
     for i < n {
         var xs := List[[]u8].WithCapacity(&a, k) else {
@@ -586,7 +606,12 @@ test "ServerFrame.HeldBytes is what HeldFor predicts at every edge of the arena'
     empty := try FrameServer(sys.heap, Kind.Binary, "".AsBytes())
     Assert(empty.PayloadLen() == 0 && empty.Len() == 2)
     empty.Free()
-    def := try FrameServerDeflated(sys.heap, sys.io, Kind.Text, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".AsBytes())
+    def := try FrameServerDeflated(
+        sys.heap,
+        sys.io,
+        Kind.Text,
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".AsBytes(),
+    )
     Assert(def.PayloadLen() > 0 && def.PayloadLen() < def.Len())
     def.Free()
     // Figures of this heap: a 48-byte class for the box and a 4 KiB

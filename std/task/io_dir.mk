@@ -54,7 +54,7 @@ JobDirFill(op: *sys.Op) {
 }
 
 NewDirArgs(): DirArgs {
-    return DirArgs(h: 0, block: raw.Null[u8](), st: core.IoStat(kind: 0, size: 0, modified: 0))
+    return DirArgs(h: 0, block: raw.Null[u8](), st: Zero[core.IoStat]())
 }
 
 NativeMkdir(io: Io, path: str): core.IoResult {

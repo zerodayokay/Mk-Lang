@@ -52,7 +52,7 @@ test "RFC 9000 5.1, 19.15: local CID issuance, duplicate suppression, active lim
     self_cid := cs.local[1].cid
     _ = cs.OnRetire(1, &self_cid) else e {
         match e {
-            TransportError(code, frame: _) { got_proto = code == ErrProtocolViolation }
+            TransportError(code, ..) { got_proto = code == ErrProtocolViolation }
             _ {}
         }
         none
@@ -103,7 +103,7 @@ test "RFC 9000 10.3, 19.15, 19.16: peer CID tracking, limits, retirement, and re
     var got_dup_err := false
     cs.OnNewCid(a, 1, 0, &p_bad, &tok1) else e {
         match e {
-            TransportError(code, frame: _) { got_dup_err = code == ErrProtocolViolation }
+            TransportError(code, ..) { got_dup_err = code == ErrProtocolViolation }
             _ {}
         }
     }
@@ -121,7 +121,7 @@ test "RFC 9000 10.3, 19.15, 19.16: peer CID tracking, limits, retirement, and re
     var got_lim_err := false
     cs.OnNewCid(a, 4, 0, &p4, &tok4) else e {
         match e {
-            TransportError(code, frame: _) { got_lim_err = code == ErrConnectionIdLimit }
+            TransportError(code, ..) { got_lim_err = code == ErrConnectionIdLimit }
             _ {}
         }
     }

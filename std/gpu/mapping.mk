@@ -17,7 +17,14 @@ export linear view struct Mapped {
     n: int
 }
 
-PrepMapCheck(st: &DeviceState, serial: u32, b: &Buffer, want_write: bool, at: int, n: int): Invalid!u64 {
+PrepMapCheck(
+    st: &DeviceState,
+    serial: u32,
+    b: &Buffer,
+    want_write: bool,
+    at: int,
+    n: int,
+): Invalid!u64 {
     if b.device != serial || !st.buffers.IsLive(b.slot, b.generation) {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
@@ -69,7 +76,7 @@ export Device.MapRead(mut self, io: Io, b: &Buffer, at: int, n: int): Error!Mapp
         }
     }
     self.DrainCompleted()
-    return Mapped(dev: self, buf: b, at: at, n: n)
+    return Mapped(dev: self, buf: b, at, n)
 }
 
 /// The mapped bytes, valid until Unmap. O(1).
@@ -92,7 +99,7 @@ export Mapped.Bytes(&self): []u8 from self {
 
 /// Ends the mapping. O(1).
 export Mapped.Unmap(self) {
-    Mapped(dev: _, buf: _, at: _, n: _) := self
+    Mapped(..) := self
 }
 
 /// A writable mapped range. Linear: Unmap it.
@@ -105,7 +112,13 @@ export linear view struct MappedMut {
 
 /// Waits until the GPU's last use of b is done and maps n bytes at at for
 /// writing. Errors: as MapRead, with map_write.
-export Device.MapWrite(mut self, io: Io, b: &Buffer, at: int, n: int): Error!MappedMut from self, b {
+export Device.MapWrite(
+    mut self,
+    io: Io,
+    b: &Buffer,
+    at: int,
+    n: int,
+): Error!MappedMut from self, b {
     try self.CheckAlive()
     last_use := try PrepMapCheck(self.state.Ref(), self.serial, b, true, at, n)
     try self.FlushPreSubmit()
@@ -139,7 +152,7 @@ export Device.MapWrite(mut self, io: Io, b: &Buffer, at: int, n: int): Error!Map
         }
     }
     self.DrainCompleted()
-    return MappedMut(dev: self, buf: b, at: at, n: n)
+    return MappedMut(dev: self, buf: b, at, n)
 }
 
 /// The mapped bytes, writable until Unmap. O(1).
@@ -162,7 +175,7 @@ export MappedMut.Bytes(mut self): mut []u8 from self {
 
 /// Ends the mapping; the writes are visible to the next submission. O(1).
 export MappedMut.Unmap(self) {
-    MappedMut(dev, buf, at: _, n: _) := self
+    MappedMut(dev, buf, ..) := self
     st := dev.state.Mut()
     nh := st.buffers.Get(buf.slot).native_handle
     match mut st.native {

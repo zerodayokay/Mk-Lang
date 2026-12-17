@@ -130,7 +130,11 @@ CachedThreadId(addr: uint): u64 {
         tid := (*StackTid(t, i)).Load()
         lo := (*StackWord(t, i, StackLoOff)).Load()
         hi := (*StackWord(t, i, StackHiOff)).Load()
-        if (*StackWord(t, i, StackSeqOff)).Load() != seq || tid == 0 || u64(addr) < lo || u64(addr) >= hi {
+        if (*StackWord(
+            t,
+            i,
+            StackSeqOff,
+        )).Load() != seq || tid == 0 || u64(addr) < lo || u64(addr) >= hi {
             return 0
         }
         return u64(tid)
@@ -144,6 +148,7 @@ SlowThreadId(addr: uint): u64 {
     unsafe "a system call that passes no memory, only values and handles" {
         tid = Trunc[u64](Syscall(Nrs().gettid, 0, 0, 0, 0, 0, 0))
     }
+    // Edge: acquires Stacks.page publication and RaiseStackHigh's monotonic bound.
     pg := Stacks.page.Load()
     if pg == 0 {
         return tid

@@ -37,7 +37,11 @@ test "UseColor turns on a console's virtual-terminal processing for Stdout and S
     // console that kept a bit the child cleared, which would make the rest
     // vacuous.
     Assert(code == 0)
-    Assert(TmSame(sys, text, "vt in true echo-off true out-off true out true on true err true on true ro false ro-off true conin false echo-kept true\n"))
+    Assert(TmSame(
+        sys,
+        text,
+        "vt in true echo-off true out-off true out true on true err true on true ro false ro-off true conin false echo-kept true\n",
+    ))
 }
 
 // TmVtChild is mode "vt". On Windows it clears ENABLE_ECHO_INPUT (0x4) on

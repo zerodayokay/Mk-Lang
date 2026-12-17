@@ -47,15 +47,15 @@ export Map(io: Io, f: &File, offset: i64, len: int): Error!Mapping {
         fail Os(code: 0)
     }
     if len == 0 {
-        return Mapping(addr: 0, len: 0, base: 0, blen: 0)
+        return Mapping(..zero)
     }
     size := try Check(core.IoSize(io, f.cur.h))
     if offset > size || i64(len) > size - offset {
         fail Os(code: 0)
     }
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     addr := try Check(rt.FileMap(io, f.cur.h, offset, len, mut w))
-    return Mapping(addr: addr, len: len, base: w.c, blen: w.d)
+    return Mapping(addr, len, base: w.c, blen: w.d)
 }
 
 /// The mapped bytes, readable while the Mapping lives. Reading them may
@@ -71,7 +71,7 @@ export Mapping.Bytes(&self): []u8 from self {
 /// handle, and that error is ignored, as Abandon ignores a close's error.
 /// O(1): one system call, none for an empty mapping; allocates nothing.
 export Mapping.Unmap(self) {
-    Mapping(addr: _, len, base, blen) := self
+    Mapping(len, base, blen, ..) := self
     if len > 0 {
         _ = rt.FileUnmap(rt.NativeIo(), base, blen)
     }

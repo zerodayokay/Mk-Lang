@@ -17,8 +17,7 @@ struct SignalState {
     terminate: raw.Atomic[u64]
 }
 
-var Signals: SignalState = SignalState(installed: raw.Atomic[u32].New(0), watched: raw.Atomic[u32].New(0),
-    ctrlc: raw.Atomic[u32].New(0), interrupt: raw.Atomic[u64].New(0), terminate: raw.Atomic[u64].New(0))
+var Signals: SignalState = Zero[SignalState]()
 
 /// SignalWatch installs the counting handler for sig (0 Interrupt,
 /// 1 Terminate, 2 Hangup) once; true when it is installed. A caller that

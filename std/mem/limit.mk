@@ -29,7 +29,11 @@ export mut view struct Limit {
     used: Cell[int]
 }
 
-const LimitTable = core.AllocTable(alloc: LimitAllocEntry, resize: LimitResizeEntry, free: LimitFreeEntry)
+const LimitTable = core.AllocTable(
+    alloc: LimitAllocEntry,
+    resize: LimitResizeEntry,
+    free: LimitFreeEntry,
+)
 
 /// A Limit of max bytes over inner, with nothing counted yet; a max below
 /// zero is zero, which refuses every request of one byte or more. The
@@ -39,7 +43,15 @@ export Limit.New(inner: &Alloc, max: int): Limit {
     if m < 0 {
         m = 0
     }
-    return Limit(own: Own(ctx: Cell[*u8].New(raw.Null[u8]()), table: Cell[*core.AllocTable].New(raw.Of(&LimitTable))), inner: inner, max: m, used: Cell[int].New(0))
+    return Limit(
+        own: Own(
+            ctx: Cell[*u8].New(raw.Null[u8]()),
+            table: Cell[*core.AllocTable].New(raw.Of(&LimitTable)),
+        ),
+        inner,
+        max: m,
+        used: Cell[int].New(0),
+    )
 }
 
 /// The allocator that passes each request on to inner unless it would

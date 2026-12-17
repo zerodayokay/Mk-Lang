@@ -27,7 +27,12 @@ struct SpawnArgs {
 JobSpawn(op: *sys.Op) {
     unsafe "op.buf is the caller's SpawnArgs; its args are the caller's for the call" {
         a := raw.PtrCast[u8, SpawnArgs]((*op).buf)
-        (*op).res = sys.Spawn((*rt.R()).init_sp, raw.Slice((*a).args, (*a).n), mut (*a).child, (*a).inherit)
+        (*op).res = sys.Spawn(
+            (*rt.R()).init_sp,
+            raw.Slice((*a).args, (*a).n),
+            mut (*a).child,
+            (*a).inherit,
+        )
     }
 }
 
@@ -194,7 +199,7 @@ NativeInherited(io: Io): core.IoResult {
         return rt.IoOf(r)
     }
     os := Trunc[uint](r.value)
-    var a := sys.SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+    var a := Zero[sys.SockAddr]()
     n := sys.SocketName(os, mut a)
     if n.err != core.SysErr.None {
         _ = sys.SocketAbortClose(os)

@@ -37,7 +37,7 @@ struct PoolSlot {
 
 // Empty PoolSlot initializer.
 EmptyPoolSlot(): PoolSlot {
-    return PoolSlot(data: [0; PoolSlotBytes], len: 0, from: QuicZeroAddr, next_free: PoolSlotNone)
+    return PoolSlot(next_free: PoolSlotNone, ..zero)
 }
 
 // Chunk of 256 PoolSlots allocated together in one Box.
@@ -64,10 +64,9 @@ DgramPool.New(a: &Alloc): DgramPool {
 
 // Frees all allocated chunks back to a. O(chunks).
 DgramPool.Free(self, a: &Alloc) {
-    DgramPool(chunks: c_list, free_head: _, in_use: _) := self
+    DgramPool(chunks: c_list, ..) := self
     var chunks := c_list
-    for {
-        c := chunks.Pop() else { break }
+    for c := chunks.Pop() {
         c.Free(a)
     }
     chunks.FreeEmpty(a)
@@ -102,9 +101,7 @@ DgramPool.AllocSlot(mut self, a: &Alloc into self): ?u16 {
             return none
         }
         ci := self.chunks.Len()
-        var chunk := PoolChunkBox.NewZero(a) else {
-            return none
-        }
+        var chunk := PoolChunkBox.NewZero(a) else return none
         base := ci * PoolChunkSlots
         InitPoolChunk(chunk.Mut(), base)
         self.chunks.Push(a, chunk) else {

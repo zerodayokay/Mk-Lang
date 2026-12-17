@@ -108,7 +108,11 @@ ChanAlloc[T](a: &Alloc, capacity: int): *ChanState[T] {
         if size == 0 {
             buf = Dangling[T]()
         } else {
-            bp := if capacity <= 9223372036854775807 / size { AllocBytes(a, capacity * size, AlignOfT[T]()) } else { raw.Null[u8]() }
+            bp := if capacity <= 9223372036854775807 / size { AllocBytes(
+                a,
+                capacity * size,
+                AlignOfT[T](),
+            ) } else { raw.Null[u8]() }
             if raw.IsNull(bp) {
                 FreeBytes(a, sp, SizeOfT[ChanState[T]](), AlignOfT[ChanState[T]]())
                 return raw.Null[ChanState[T]]()
@@ -117,11 +121,8 @@ ChanAlloc[T](a: &Alloc, capacity: int): *ChanState[T] {
         }
     }
     st := BytesAs[ChanState[T]](sp)
-    nw := raw.Null[ChanWaiter[T]]()
-    m := ChanMeta[T](closed: false, head: 0, used: 0, cap: capacity, buf: buf,
-        rq: WaitQ[T](head: nw, tail: nw), sq: WaitQ[T](head: nw, tail: nw), owner: raw.Of(a))
-    xq := SelQ(head: raw.Null[SelCell](), tail: raw.Null[SelCell]())
-    SlotWrite(st, 0, ChanState[T](lock: raw.Atomic[u64].New(0), tab: raw.Atomic[u64].New(0), flg: raw.Atomic[u64].New(0), m: m, xq: xq)) // fresh memory for one ChanState
+    m := ChanMeta[T](cap: capacity, buf, owner: raw.Of(a), ..zero)
+    SlotWrite(st, 0, ChanState[T](m, ..zero)) // fresh memory for one ChanState
     return st
 }
 
@@ -450,9 +451,7 @@ MQUnlink(h: *MutexWaiter, w: *MutexWaiter): *MutexWaiter {
 /// A Select's park record with 64 unlinked cells and nothing fired, in the
 /// caller's frame. O(1); allocates nothing.
 export SelParkNew(io: Io): SelPark {
-    nc := raw.Null[SelCell]()
-    return SelPark(fired: raw.Atomic[u32].New(0), io: io,
-        cells: [SelCell(next: nc, prev: nc, park: raw.Null[SelPark](), queued: false, at: 0); 64])
+    return SelPark(io, ..zero)
 }
 
 /// The index of the cell whose channel fired p this round, or -1. The

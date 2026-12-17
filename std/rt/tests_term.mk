@@ -18,7 +18,7 @@ import std.sys
 // TermMark is a TermKindTest record that writes text to standard error,
 // and leaves the alternate screen there when alt.
 TermMark(text: str, alt: bool): TermSaved {
-    var r := TermSaved(kind: sys.TermKindTest, h: sys.StdHandle(2), out: sys.StdHandle(2), alt: alt, mouse: false,
+    var r := TermSaved(kind: sys.TermKindTest, h: sys.StdHandle(2), out: sys.StdHandle(2), alt, mouse: false,
         len: text.Len(), mode: [0; 64])
     b := text.AsBytes()
     for i in 0..b.Len() {
@@ -554,10 +554,10 @@ struct TermStState {
     estarted: raw.Atomic[u32]
 }
 
-var TermSt: TermStState = TermStState(round: raw.Atomic[u32].New(0), quit: raw.Atomic[u32].New(0),
-    started: raw.Atomic[u32].New(0), edone: raw.Atomic[u32].New(0), done: raw.Atomic[u32].New(0),
-    left: raw.Atomic[u32].New(0), mode: raw.Atomic[u32].New(0), nexit: raw.Atomic[u32].New(1), bad: raw.Atomic[u32].New(0),
-    slow: raw.Atomic[u32].New(0), estarted: raw.Atomic[u32].New(0))
+var TermSt: TermStState = TermStState(
+    nexit: raw.Atomic[u32].New(1),
+    ..zero
+)
 
 // The non-exit threads (three registrants, the flipper, two holders), and
 // all of them.
@@ -566,7 +566,7 @@ const TermStThreads: u32 = 9
 
 // TermStRec is a record of a kind no target restores.
 TermStRec(): TermSaved {
-    return TermSaved(kind: 99, h: 0, out: 0, alt: false, mouse: false, len: 0, mode: [0; 64])
+    return TermSaved(kind: 99, ..zero)
 }
 
 // TermStWait waits for a round other than seen; 0 once quit is set.

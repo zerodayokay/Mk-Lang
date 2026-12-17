@@ -64,27 +64,15 @@ view struct Comp {
 }
 
 MakeInst(op: Opcode): Inst {
-    return Inst(
-        op: op,
-        a: 0,
-        b: 0,
-        c: 0,
-        d: 0,
-        e: 0,
-        u: 0,
-        f1: false,
-        f2: false,
-        f3: false,
-    )
+    return Inst(op, ..zero)
 }
 
 /// CompileAst lowers a parsed Ast into an executable Prog.
 export CompileAst(a: &Arena, ast: &Ast): OutOfMemory!Prog from a {
     var comp := Comp(
-        ast: ast,
+        ast,
         insts: List[Inst].New(a),
-        num_loops: 0,
-        rev: false,
+        ..zero
     )
     if ast.root >= 0 {
         try comp.EmitNode(ast.root)

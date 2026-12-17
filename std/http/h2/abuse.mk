@@ -123,7 +123,7 @@ export struct Progress {
 
 /// An idle progress tracker. O(1); allocates nothing.
 export Progress.New(): Progress {
-    return Progress(active: false, since: none, moved: 0)
+    return Zero[Progress]()
 }
 
 /// Marks the stream as having pending data at now if it was idle; repeated
@@ -160,9 +160,7 @@ export Progress.Starved(&self, now: time.Instant, window: time.Duration, floor: 
     if !self.active || floor <= 0 {
         return false
     }
-    start := self.since else {
-        return false
-    }
+    start := self.since else return false
     elapsed := now.Since(start).Nanos()
     win := window.Nanos()
     if win <= 0 || elapsed < win {

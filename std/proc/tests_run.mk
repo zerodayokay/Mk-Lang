@@ -77,9 +77,7 @@ PtIsPattern(b: []u8): bool {
 // PtWrite writes all of b to stream h of this process (1 stdout, 2
 // stderr) through the runtime's write entry; false on a failure.
 PtWrite(io: Io, w: mut Writer, b: []u8): bool {
-    w.Bytes(b) else {
-        return false
-    }
+    w.Bytes(b) else return false
     return true
 }
 
@@ -95,7 +93,7 @@ PtSplit(sys: &System, out: mut Writer, err: mut Writer, buf: mut [4096]u8, o: in
                 k = 4096
             }
             PtPattern(mut buf[0..k], so)
-            if !PtWrite(sys.io, mut *out, buf[0..k]) {
+            if !PtWrite(sys.io, mut out, buf[0..k]) {
                 Exit(90)
             }
             so += k
@@ -106,7 +104,7 @@ PtSplit(sys: &System, out: mut Writer, err: mut Writer, buf: mut [4096]u8, o: in
                 k = 4096
             }
             PtPattern(mut buf[0..k], se)
-            if !PtWrite(sys.io, mut *err, buf[0..k]) {
+            if !PtWrite(sys.io, mut err, buf[0..k]) {
                 Exit(91)
             }
             se += k
@@ -189,7 +187,12 @@ PtChild(sys: &System): never {
     }
     if PtSame(mode, "grand") {
         var g: [4]str = [sys.args[0], sys.args[1], "nap", "6"]
-        var c := core.IoChild(stdio: [core.IoStdInherit, core.IoStdInherit, core.IoStdInherit], inherit: 0, pipes: [0; 3], pid: 0)
+        var c := core.IoChild(
+            stdio: [core.IoStdInherit, core.IoStdInherit, core.IoStdInherit],
+            inherit: 0,
+            pipes: [0; 3],
+            pid: 0,
+        )
         r := core.IoSpawn(sys.io, &g, mut c)
         if r.err != core.SysErr.None {
             Exit(95)
@@ -228,7 +231,15 @@ PtChild(sys: &System): never {
 
 // PtRun runs this program again in the mode given (up to four words): the
 // result.
-PtRun(sys: &System, mode: str, x: str, y: str, z: str, input: []u8, limit: int): Error!Output from sys {
+PtRun(
+    sys: &System,
+    mode: str,
+    x: str,
+    y: str,
+    z: str,
+    input: []u8,
+    limit: int,
+): Error!Output from sys {
     var a: [6]str = [sys.args[0], sys.args[1], mode, x, y, z]
     return try Run(sys.arena, sys.io, &a, input, limit)
 }
@@ -238,7 +249,15 @@ PtGen(sys: &System, o: int, e: int, c: int, limit: int): Error!Output from sys {
     var bo: [24]u8 = [0; 24]
     var be: [24]u8 = [0; 24]
     var bc: [24]u8 = [0; 24]
-    return try PtRun(sys, "gen", PtDigits(mut bo, o), PtDigits(mut be, e), PtDigits(mut bc, c), b"", limit)
+    return try PtRun(
+        sys,
+        "gen",
+        PtDigits(mut bo, o),
+        PtDigits(mut be, e),
+        PtDigits(mut bc, c),
+        b"",
+        limit,
+    )
 }
 
 test "Run: exit codes 0, 7 and 255 with empty output" (sys: &System) {
@@ -479,7 +498,7 @@ PtName(e: Error): str {
         NotFound { "NotFound" }
         Denied { "Denied" }
         TooLarge { "TooLarge" }
-        Os(code: _) { "Os" }
+        Os(..) { "Os" }
         Canceled { "Canceled" }
         OutOfMemory { "OutOfMemory" }
         Unsupported { "Unsupported" }
@@ -488,7 +507,17 @@ PtName(e: Error): str {
 
 // PtFailsIn: Run of this program in mode (two words) on io, with input
 // and limit, fails with want within ms milliseconds.
-PtFailsIn(sys: &System, io: Io, mode: str, x: str, y: str, input: []u8, limit: int, want: str, ms: i64): bool {
+PtFailsIn(
+    sys: &System,
+    io: Io,
+    mode: str,
+    x: str,
+    y: str,
+    input: []u8,
+    limit: int,
+    want: str,
+    ms: i64,
+): bool {
     var a: [6]str = [sys.args[0], sys.args[1], mode, x, y, "0"]
     t0 := Now(sys.io)
     var got := "ok"
@@ -578,7 +607,15 @@ test "Run: a directory as the program is Denied, a NUL byte in an argument is Os
 
 // PtRunCancelIn runs this program in mode with input; got: 1 Canceled, 2
 // anything else.
-PtRunCancelIn(io: Io, heap: &Heap, exe: str, idx: str, mode: str, input: []u8, got: &raw.Atomic[u32]) {
+PtRunCancelIn(
+    io: Io,
+    heap: &Heap,
+    exe: str,
+    idx: str,
+    mode: str,
+    input: []u8,
+    got: &raw.Atomic[u32],
+) {
     var a: [3]str = [exe, idx, mode]
     var ar := Arena.New(heap).Must()
     _ = Run(&ar, io, &a, input, 100) else e {

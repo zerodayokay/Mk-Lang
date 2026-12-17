@@ -34,7 +34,10 @@ Prng(): *u8 {
         var name: [32]u16 = [0; 32]
         _ = Wide("bcryptprimitives.dll", mut name)
         m := LoadLibraryExW(raw.Data(&name), 0, LoadLibrarySearchSystem32)
-        p := if m != 0 { GetProcAddress(m, raw.StrData("ProcessPrng\u{0}")) } else { raw.Null[u8]() }
+        p := if m != 0 { GetProcAddress(
+            m,
+            raw.StrData("ProcessPrng\u{0}"),
+        ) } else { raw.Null[u8]() }
         // A cache: every racing loader stores the same address (or 1), and
         // the DLL stays loaded (each racing LoadLibraryExW only adds a
         // reference). Edge: this seq_cst Store to the Load above in another

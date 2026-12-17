@@ -37,7 +37,15 @@ InlinePtrMut[T, const N: int](b: mut InlineBuf[T, N]): *T {
     return core.MemByteOffset[InlineBuf[T, N], T](raw.OfMut(b), AlignOf[T]())
 }
 
-SmallEnsure[T, const N: int](ptr: mut *T, n: int, cap: mut int, inline: &InlineBuf[T, N], a: &Alloc, need: int, free_old: bool): bool {
+SmallEnsure[T, const N: int](
+    ptr: mut *T,
+    n: int,
+    cap: mut int,
+    inline: &InlineBuf[T, N],
+    a: &Alloc,
+    need: int,
+    free_old: bool,
+): bool {
     if need <= *cap {
         return true
     }
@@ -162,7 +170,13 @@ impl[T, const N: int] Slice[T] for HeapSmallList[T, N] {
 /// An empty SmallList with inline capacity N that spills into a. O(1);
 /// allocates nothing until growth passes N.
 export SmallList[T, N].New(a: &Arena): SmallList[T, N] {
-    return SmallList[T, N](ptr: Dangling[T](), n: 0, cap: N, alloc: a.Alloc(), inline: InlineBuf[T, N].Empty)
+    return SmallList[T, N](
+        ptr: Dangling[T](),
+        n: 0,
+        cap: N,
+        alloc: a.Alloc(),
+        inline: InlineBuf[T, N].Empty,
+    )
 }
 
 /// Appends x to the end, spilling inline elements to the arena when growth
@@ -172,7 +186,15 @@ export SmallList[T, N].Push(mut self, x: T into self): OutOfMemory!void {
         if self.n == MaxBytes {
             fail OutOfMemory
         }
-        if !SmallEnsure(mut self.ptr, self.n, mut self.cap, &self.inline, self.alloc, self.n + 1, false) {
+        if !SmallEnsure(
+            mut self.ptr,
+            self.n,
+            mut self.cap,
+            &self.inline,
+            self.alloc,
+            self.n + 1,
+            false,
+        ) {
             fail OutOfMemory
         }
     }
@@ -227,7 +249,15 @@ export SmallList[T, N].Insert(mut self, i: int, x: T into self): OutOfMemory!voi
         if self.n == MaxBytes {
             fail OutOfMemory
         }
-        if !SmallEnsure(mut self.ptr, self.n, mut self.cap, &self.inline, self.alloc, self.n + 1, false) {
+        if !SmallEnsure(
+            mut self.ptr,
+            self.n,
+            mut self.cap,
+            &self.inline,
+            self.alloc,
+            self.n + 1,
+            false,
+        ) {
             fail OutOfMemory
         }
     }
@@ -322,7 +352,14 @@ export SmallList[T, N].Clear(mut self) {
 /// Free with another allocator panics (code 12). O(1); allocates nothing until
 /// growth passes N.
 export HeapSmallList[T, N].New(a: &Alloc): HeapSmallList[T, N] {
-    return HeapSmallList[T, N](ptr: Dangling[T](), n: 0, cap: N, owner: raw.Of(a), inline: InlineBuf[T, N].Empty, marker: [])
+    return HeapSmallList[T, N](
+        ptr: Dangling[T](),
+        n: 0,
+        cap: N,
+        owner: raw.Of(a),
+        inline: InlineBuf[T, N].Empty,
+        marker: [],
+    )
 }
 
 /// Appends x to the end, spilling or growing from a (code 12 if not owner)

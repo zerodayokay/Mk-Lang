@@ -31,13 +31,13 @@ const FileSeeks: u8 = 2
 
 // NewFile is a File over a fresh runtime handle, at position 0.
 NewFile(h: uint): File {
-    return File(cur: core.FileCursor(h: h, pos: 0), flags: 0, nosh: [])
+    return File(cur: core.FileCursor(h, pos: 0), flags: 0, nosh: [])
 }
 
 // AppendFile is a File over a handle opened under append: no position of
 // its own, every write at the end.
 AppendFile(h: uint): File {
-    return File(cur: core.FileCursor(h: h, pos: -1), flags: FileAppend, nosh: [])
+    return File(cur: core.FileCursor(h, pos: -1), flags: FileAppend, nosh: [])
 }
 
 /// Reads into buf at the file's position, moves the position past the
@@ -114,9 +114,7 @@ export File.WriteAll(mut self, io: Io, data: []u8): Error!void {
         // Nothing to write is still a cancellation point, std's
         // one check (core.SyncCancel): a check that fails with
         // anything other than Canceled is not a cancellation.
-        core.SyncCancel(io) else {
-            fail Canceled
-        }
+        core.SyncCancel(io) else fail Canceled
         return
     }
     var off := 0
@@ -141,8 +139,9 @@ export File.Sync(mut self, io: Io): Error!void {
 /// size, omitting timestamps) through to its device (fdatasync on Linux,
 /// FlushFileBuffers on Windows, F_FULLFSYNC/fsync on macOS). Under std.sim,
 /// makes written pages durable as File.Sync does and participates in sync
-/// fault injection. O(file size) in the worst case, in the OS; allocates
-/// nothing.
+/// fault injection. NoSpace when the device cannot take it, Canceled in a
+/// cancelled scope, Os for any other failure. O(file size) in the worst case,
+/// in the OS; allocates nothing.
 export File.SyncData(&self, io: Io): Error!void {
     _ = try Check(rt.FileDataSync(io, self.cur.h))
 }
@@ -175,7 +174,7 @@ export File.Reader(mut self, io: Io, buf: mut []u8): Reader from self, buf {
 /// OS's, as its fs.Error member. O(1); allocates nothing.
 export File.Close(self, io: Io): Error!void {
     _ = try Check(core.IoClose(io, self.cur.h))
-    File(cur: _, flags: _, nosh: _) := self
+    File(..) := self
 }
 
 /// Closes the file and ignores every error; it cannot be cancelled. Use it
@@ -183,7 +182,7 @@ export File.Close(self, io: Io): Error!void {
 /// allocates nothing.
 export File.Abandon(self) {
     rt.Abandon(self.cur.h)
-    File(cur: _, flags: _, nosh: _) := self
+    File(..) := self
 }
 
 // std's handle seam (core.IoHandle): std.proc's Spawn lends the file's

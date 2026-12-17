@@ -215,7 +215,14 @@ AtProducer(io: Io, data: &[4]Atomic[i64], flag: &Atomic[u32], ack: &Atomic[u32],
     }
 }
 
-AtConsumer(io: Io, data: &[4]Atomic[i64], flag: &Atomic[u32], ack: &Atomic[u32], bad: &Atomic[i64], rounds: u32) {
+AtConsumer(
+    io: Io,
+    data: &[4]Atomic[i64],
+    flag: &Atomic[u32],
+    ack: &Atomic[u32],
+    bad: &Atomic[i64],
+    rounds: u32,
+) {
     for r in 1..rounds + 1 {
         for flag.Load(Acquire) != r {
             io.Yield() else {}
@@ -256,7 +263,14 @@ AtFenceProducer(io: Io, data: &Atomic[i64], flag: &Atomic[u32], ack: &Atomic[u32
     }
 }
 
-AtFenceConsumer(io: Io, data: &Atomic[i64], flag: &Atomic[u32], ack: &Atomic[u32], bad: &Atomic[i64], rounds: u32) {
+AtFenceConsumer(
+    io: Io,
+    data: &Atomic[i64],
+    flag: &Atomic[u32],
+    ack: &Atomic[u32],
+    bad: &Atomic[i64],
+    rounds: u32,
+) {
     for r in 1..rounds + 1 {
         for flag.Load(Relaxed) != r {
             io.Yield() else {}
@@ -287,7 +301,15 @@ test "AtomicT fences make relaxed operations publish" (sys: &System) {
 // in one total order. With release stores and acquire loads x86-64 lets
 // both miss (its store buffer), so this fails if SeqCst lowers to a plain
 // mov store. Each round starts when both sides have seen start == r.
-AtDekker(io: Io, mine: &Atomic[u32], other: &Atomic[u32], start: &Atomic[u32], seen: &Atomic[u32], done: &Atomic[u32], rounds: u32) {
+AtDekker(
+    io: Io,
+    mine: &Atomic[u32],
+    other: &Atomic[u32],
+    start: &Atomic[u32],
+    seen: &Atomic[u32],
+    done: &Atomic[u32],
+    rounds: u32,
+) {
     for r in 1..rounds + 1 {
         var spins := 0
         for start.Load(Acquire) != r {

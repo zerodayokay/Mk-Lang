@@ -16,7 +16,15 @@
 // A storage block over f32[%4] with ArrayStride 4, where %4 is an `op`
 // instruction of integer type %3 (width, signed) holding the first n words of
 // val. With late_type, %3 is declared after %4.
-SpvLenBuild(a: &Arena, op: u16, width: u32, signed: u32, val: [2]u32, n: int, late_type: bool): List[u8] {
+SpvLenBuild(
+    a: &Arena,
+    op: u16,
+    width: u32,
+    signed: u32,
+    val: [2]u32,
+    n: int,
+    late_type: bool,
+): List[u8] {
     var buf := List[u8].New(a)
     SpvLimStart(a, mut buf, 200)
     SpvLimBlockDecs(a, mut buf)
@@ -73,8 +81,14 @@ test "spirv array length: a constant whose type is not declared yet is BadShader
     SpvLimTail(a, mut none_ty, 10, SpvLimStorage)
     Assert(SpvLimIs(SpvLimCheck(none_ty.Items()), Misuse.BadShader))
     // Declared in order, the same length reflects as 4,000 bytes.
-    Assert(try SpvLenSize(sys, SpvLenBuild(a, SpvOpConstant, 32, 0, [1000, 0], 1, false).Items()) == 4000)
-    Assert(try SpvLenSize(sys, SpvLenBuild(a, SpvOpSpecConstant, 32, 0, [1000, 0], 1, false).Items()) == 4000)
+    Assert(try SpvLenSize(
+        sys,
+        SpvLenBuild(a, SpvOpConstant, 32, 0, [1000, 0], 1, false).Items(),
+    ) == 4000)
+    Assert(try SpvLenSize(
+        sys,
+        SpvLenBuild(a, SpvOpSpecConstant, 32, 0, [1000, 0], 1, false).Items(),
+    ) == 4000)
 }
 
 test "spirv array length: a 64-bit length is read in full" (sys: &System) {
@@ -119,9 +133,15 @@ test "spirv array length: zero and negative lengths are BadShader" (sys: &System
     Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 32, 1, 0x80000000, 0).Items()), Misuse.BadShader))
     // A narrow signed value is sign-extended into its word.
     Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 16, 1, 0xFFFFFFFF, 0).Items()), Misuse.BadShader))
-    Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 64, 1, 0xFFFFFFFF, 0xFFFFFFFF).Items()), Misuse.BadShader))
+    Assert(SpvLimIs(
+        SpvLimCheck(SpvLenConst(a, 64, 1, 0xFFFFFFFF, 0xFFFFFFFF).Items()),
+        Misuse.BadShader,
+    ))
     Assert(SpvLimIs(SpvLimCheck(SpvLenConst(a, 64, 1, 0, 0x80000000).Items()), Misuse.BadShader))
-    Assert(SpvLimIs(SpvLimReflect(sys.heap.Alloc(), SpvLenConst(a, 32, 1, 0xFFFFFFFF, 0).Items()), Misuse.BadShader))
+    Assert(SpvLimIs(
+        SpvLimReflect(sys.heap.Alloc(), SpvLenConst(a, 32, 1, 0xFFFFFFFF, 0).Items()),
+        Misuse.BadShader,
+    ))
     // The same words read unsigned are a large, valid length.
     Assert(SpvLimIsLimit(SpvLimCheck(SpvLenConst(a, 32, 0, 0x80000000, 0).Items())))
 }

@@ -70,7 +70,7 @@ struct Aead {
 
 // Aead.Off is the protection of a direction with no keys yet.
 Aead.Off(): Aead {
-    return Aead(on: false, v12: false, suite: Suite.Aes128Gcm, gcm: none, key: [0; 32], iv: [0; 12], seq: 0)
+    return Aead(suite: Suite.Aes128Gcm, ..zero)
 }
 
 // Aead.New is the protection under the traffic key k, from sequence
@@ -82,7 +82,7 @@ Aead.New(k: &TrafficKey): Aead {
         .Aes128Gcm | .Aes256Gcm { some(crypto.AesGcm.New(k.key[0..n]).Must()) }
         .Chacha20Poly1305 { none }
     }
-    return Aead(on: true, v12: false, suite: k.suite, gcm: gcm, key: k.key, iv: k.iv, seq: 0)
+    return Aead(on: true, v12: false, suite: k.suite, gcm, key: k.key, iv: k.iv, seq: 0)
 }
 
 // Aead.Wipe clears the key, its schedule and the IV, and turns the
@@ -164,7 +164,13 @@ Aead.Seal(mut self, ty: u8, data: []u8, inner: mut []u8, out: mut []u8): int {
     if g := &self.gcm {
         _ = g.Seal(&nonce, &head, inner[0..n + 1], mut out[5..total]).Must()
     } else {
-        crypto.ChaCha20Poly1305.Seal(&self.key, &nonce, &head, inner[0..n + 1], mut out[5..total]).Must()
+        crypto.ChaCha20Poly1305.Seal(
+            &self.key,
+            &nonce,
+            &head,
+            inner[0..n + 1],
+            mut out[5..total],
+        ).Must()
     }
     self.seq += 1
     return total
@@ -178,7 +184,13 @@ Aead.Seal(mut self, ty: u8, data: []u8, inner: mut []u8, out: mut []u8): int {
 // record_overflow when the body or the inner plaintext is too long, and
 // unexpected_message when the inner plaintext is all zeros. out is at
 // least body.Len() - 16 bytes. Advances the sequence number on success.
-Aead.Open(mut self, head: []u8, body: []u8, out: mut []u8, alert: mut u8): Protocol!(ty: u8, n: int) {
+Aead.Open(
+    mut self,
+    head: []u8,
+    body: []u8,
+    out: mut []u8,
+    alert: mut u8,
+): Protocol!(ty: u8, n: int) {
     if body.Len() > MaxSealed {
         *alert = AlertRecordOverflow
         fail Protocol

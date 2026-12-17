@@ -115,7 +115,7 @@ TlsfMapping(size: u64): (fl: int, sl: int) {
         return (fl: TlsfFlMax - 1, sl: TlsfSlCount - 1)
     }
     sl := Cast[int]((size >> Cast[u64](msb - TlsfSlLog2)) & Cast[u64](TlsfSlCount - 1))
-    return (fl: fl, sl: sl)
+    return (fl, sl)
 }
 
 TlsfMappingSearch(size: u64): (fl: int, sl: int) {
@@ -140,7 +140,7 @@ AlignUpU64(v: u64, align: u64): u64 {
 
 RangeAlloc.New(a: &Alloc, total: u64): OutOfMemory!RangeAlloc {
     var ra := RangeAlloc(
-        total: total,
+        total,
         free_bytes: total,
         fl_bitmap: 0,
         sl_bitmap: [0; 36],
@@ -149,9 +149,18 @@ RangeAlloc.New(a: &Alloc, total: u64): OutOfMemory!RangeAlloc {
         free_nodes: HeapList[i32].New(a),
     )
     if total > 0 {
-        node := TlsfNode(offset: 0, size: total, prev_phys: -1, next_phys: -1, prev_free: -1, next_free: -1, used: false, alive: true)
+        node := TlsfNode(
+            offset: 0,
+            size: total,
+            prev_phys: -1,
+            next_phys: -1,
+            prev_free: -1,
+            next_free: -1,
+            used: false,
+            alive: true,
+        )
         ra.nodes.Push(a, node) else e {
-            RangeAlloc(total: _, free_bytes: _, fl_bitmap: _, sl_bitmap: _, heads: _, nodes, free_nodes) := ra
+            RangeAlloc(nodes, free_nodes, ..) := ra
             nodes.Free(a)
             free_nodes.Free(a)
             fail e
@@ -162,7 +171,7 @@ RangeAlloc.New(a: &Alloc, total: u64): OutOfMemory!RangeAlloc {
 }
 
 RangeAlloc.Free(self, a: &Alloc) {
-    RangeAlloc(total: _, free_bytes: _, fl_bitmap: _, sl_bitmap: _, heads: _, nodes, free_nodes) := self
+    RangeAlloc(nodes, free_nodes, ..) := self
     nodes.Free(a)
     free_nodes.Free(a)
 }
@@ -344,7 +353,7 @@ RangeAlloc.Alloc(mut self, a: &Alloc, size: u64, align: u64): OutOfMemory!?Range
     }
     self.nodes[int(target)].used = true
     self.free_bytes -= size
-    return some(RangeSpan(offset: aligned, size: size, id: target))
+    return some(RangeSpan(offset: aligned, size, id: target))
 }
 
 RangeAlloc.FreeSpan(mut self, a: &Alloc, id: i32) {

@@ -20,7 +20,7 @@ linear struct StRes {
 
 impl Free for StRes {
     Free(self, a: &Alloc) {
-        StRes(n: _) := self
+        StRes(..) := self
     }
 }
 
@@ -53,7 +53,7 @@ StKey(i: int): int {
 // which may allocate. A failed page is Add's OutOfMemory, or Arena.New's,
 // which the run reports with deep -2.
 StArenaAdd(a: &Alloc, at: int): CoRun {
-    var c := CoFail(inner: raw.Of(a), live: 0, reqs: 0, at: at, fails: 0)
+    var c := CoFail(inner: raw.Of(a), at, ..zero)
     unsafe "c outlives the heap made over it, freed below" {
         h := core.MakeHeap(raw.PtrCast[CoFail, u8](raw.Of(&c)), raw.Of(&CoFailTable))
         var ar := Arena.New(&h) else {
@@ -107,7 +107,7 @@ StArenaAdd(a: &Alloc, at: int): CoRun {
         Assert(it.Next().IsNone())
         ar.Free()
         Assert(CoLive(&c) == 0)
-        return CoRun(fails: CoFails(&c), oom: oom, deep: deep, reqs: reqs)
+        return CoRun(fails: CoFails(&c), oom, deep, reqs)
     }
 }
 
@@ -140,7 +140,7 @@ test "sets: BTreeSet.Add under OutOfMemory keeps the set" (sys: &System) {
 // releases the given one and allocates nothing, takes and re-adds a third,
 // and frees the set.
 StHeapAdd(a: &Alloc, at: int): CoRun {
-    var c := CoFail(inner: raw.Of(a), live: 0, reqs: 0, at: at, fails: 0)
+    var c := CoFail(inner: raw.Of(a), at, ..zero)
     unsafe "c outlives the heap made over it, freed below" {
         h := core.MakeHeap(raw.PtrCast[CoFail, u8](raw.Of(&c)), raw.Of(&CoFailTable))
         ha := h.Alloc()
@@ -201,18 +201,14 @@ StHeapAdd(a: &Alloc, at: int): CoRun {
         }
         Assert(s.Len() == CoN && CoLive(&c) == live && CoReqs(&c) == reqs)
         var seen := 0
-        var it := s.Iter()
-        for {
-            m := it.Next() else {
-                break
-            }
+        for m in s.Iter() {
             Assert(m.n >= 0 && m.n < CoN)
             seen += 1
         }
         Assert(seen == CoN)
         s.Free(ha)
         Assert(CoLive(&c) == 0)
-        return CoRun(fails: CoFails(&c), oom: oom, deep: deep, reqs: reqs)
+        return CoRun(fails: CoFails(&c), oom, deep, reqs)
     }
 }
 
@@ -248,7 +244,7 @@ linear struct StOwn {
 
 impl Free for StOwn {
     Free(self, a: &Alloc) {
-        StOwn(p, n: _) := self
+        StOwn(p, ..) := self
         core.FreeBytes(a, p, 16, 8)
     }
 }
@@ -268,7 +264,7 @@ impl Eq for StOwn {
 StOwnNew(a: &Alloc, n: int): StOwn {
     p := core.AllocBytes(a, 16, 8)
     Assert(!raw.IsNull(p))
-    return StOwn(p: p, n: n)
+    return StOwn(p, n)
 }
 
 // StFill adds n members that own memory, each twice: the second Add frees
@@ -286,7 +282,7 @@ StFill(s: mut HeapSet[StOwn], a: &Alloc, n: int) {
 }
 
 test "sets: HeapSet frees what its members own" (sys: &System) {
-    var c := CoFail(inner: raw.Of(sys.heap.Alloc()), live: 0, reqs: 0, at: -1, fails: 0)
+    var c := CoFail(inner: raw.Of(sys.heap.Alloc()), at: -1, ..zero)
     unsafe "c outlives the heap made over it, freed below" {
         h := core.MakeHeap(raw.PtrCast[CoFail, u8](raw.Of(&c)), raw.Of(&CoFailTable))
         ha := h.Alloc()
@@ -305,7 +301,7 @@ test "sets: HeapSet frees what its members own" (sys: &System) {
         for k in 0..25 {
             probe := StOwn(p: raw.Null[u8](), n: k * 2)
             got := t.Take(&probe).Must()
-            StOwn(p: _, n: _) := probe
+            StOwn(..) := probe
             Assert(got.n == k * 2)
             got.Free(ha)
         }
@@ -325,7 +321,7 @@ test "sets: HeapSet frees what its members own" (sys: &System) {
             for k in 0..10 {
                 probe := StOwn(p: raw.Null[u8](), n: k)
                 e.Take(&probe).Must().Free(ha)
-                StOwn(p: _, n: _) := probe
+                StOwn(..) := probe
             }
         }
         Assert(CoLive(&c) == 0)
@@ -404,10 +400,7 @@ StBoth[T: Hash + Ord + Eq + Plain](ar: &Arena, a: &Alloc, xs: []T): OutOfMemory!
     }
     var it := s.Iter()
     var prev := it.Next()
-    for {
-        x := it.Next() else {
-            break
-        }
+    for x := it.Next() {
         Assert(prev.Must().Less(x))
         prev = some(x)
     }
@@ -429,7 +422,12 @@ test "sets: zero-size and nested members" (sys: &System) {
     Assert(try hu.Add(a, StUnit()) && hu.Take(&StUnit()).IsSome() && hu.Len() == 0)
     hu.FreeEmpty(a)
     // Struct members of two fields, compared by both.
-    pairs := [StPair(a: 2, b: "x"), StPair(a: 1, b: "y"), StPair(a: 2, b: "a"), StPair(a: 1, b: "y")]
+    pairs := [
+        StPair(a: 2, b: "x"),
+        StPair(a: 1, b: "y"),
+        StPair(a: 2, b: "a"),
+        StPair(a: 1, b: "y"),
+    ]
     p := try StBoth(sys.arena, a, &pairs)
     Assert(p.b == 3 && p.h == 3)
     // Reference members: sets of &int order and hash the referents. The
@@ -458,11 +456,7 @@ test "sets: zero-size and nested members" (sys: &System) {
         _ = try tr.Add(i * 3)
     }
     var six := BTreeSet[int].New(sys.arena)
-    var it := ev.Intersection(&tr)
-    for {
-        x := it.Next() else {
-            break
-        }
+    for x in ev.Intersection(&tr) {
         _ = try six.Add(*x)
     }
     Assert(six.Len() == 10 && *six.First().Must() == 0 && *six.Last().Must() == 54)
@@ -491,35 +485,19 @@ StBuild(a: &Arena): OutOfMemory!int {
         }
     }
     var d := 0
-    var it := s.Iter()
-    for {
-        x := it.Next() else {
-            break
-        }
+    for x in s.Iter() {
         d = d * 31 + *x
         d = d % 1000000007
     }
     var hs := 0
-    var hi := h.Iter()
-    for {
-        x := hi.Next() else {
-            break
-        }
+    for x in h.Iter() {
         hs += *x
     }
     var n := 0
-    var u := s.Union(&o)
-    for {
-        _ = u.Next() else {
-            break
-        }
+    for _ in s.Union(&o) {
         n += 1
     }
-    var x := s.SymmetricDifference(&o)
-    for {
-        _ = x.Next() else {
-            break
-        }
+    for _ in s.SymmetricDifference(&o) {
         n += 1000
     }
     h.Free(al)

@@ -68,7 +68,12 @@ CcCheck[const upper: bool](w: int, src: []u8, d: int, want: mut []u8, got: mut [
 // every length 0 to 194, both ways, and through the dispatch also into a
 // destination one byte shorter than the text.
 CcEvery(w: int) {
-    scalars: [4][4]u8 = [[0x51, 0, 0, 0], [0xC3, 0xA9, 0, 0], [0xE2, 0xB1, 0xBE, 0], [0xF0, 0x9E, 0xA4, 0x80]]
+    scalars: [4][4]u8 = [
+        [0x51, 0, 0, 0],
+        [0xC3, 0xA9, 0, 0],
+        [0xE2, 0xB1, 0xBE, 0],
+        [0xF0, 0x9E, 0xA4, 0x80],
+    ]
     var src: [200]u8 = [0; 200]
     var want: [200]u8 = [0; 200]
     var got: [200]u8 = [0; 200]

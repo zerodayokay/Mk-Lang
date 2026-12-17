@@ -12,7 +12,6 @@
 
 import c.vulkan
 import std.build
-import std.mem
 import std.raw
 
 TrackerEnabled(): bool {
@@ -84,13 +83,25 @@ AppendInt(buf: mut []u8, pos: int, v0: int): int {
 
 MapTexStateToVk(state: u16, is_depth: bool): (layout: i32, stage: u64, access: u64) {
     if state == ResUndefined {
-        return (layout: vulkan.VkImageLayoutUndefined, stage: vulkan.VkPipelineStage2None, access: vulkan.VkAccess2None)
+        return (
+            layout: vulkan.VkImageLayoutUndefined,
+            stage: vulkan.VkPipelineStage2None,
+            access: vulkan.VkAccess2None,
+        )
     }
     if state == ResCommon {
-        return (layout: vulkan.VkImageLayoutGeneral, stage: vulkan.VkPipelineStage2AllCommandsBit, access: vulkan.VkAccess2MemoryReadBit | vulkan.VkAccess2MemoryWriteBit)
+        return (
+            layout: vulkan.VkImageLayoutGeneral,
+            stage: vulkan.VkPipelineStage2AllCommandsBit,
+            access: vulkan.VkAccess2MemoryReadBit | vulkan.VkAccess2MemoryWriteBit,
+        )
     }
     if state == ResRenderTarget {
-        return (layout: vulkan.VkImageLayoutColorAttachmentOptimal, stage: vulkan.VkPipelineStage2ColorAttachmentOutputBit, access: vulkan.VkAccess2ColorAttachmentReadBit | vulkan.VkAccess2ColorAttachmentWriteBit)
+        return (
+            layout: vulkan.VkImageLayoutColorAttachmentOptimal,
+            stage: vulkan.VkPipelineStage2ColorAttachmentOutputBit,
+            access: vulkan.VkAccess2ColorAttachmentReadBit | vulkan.VkAccess2ColorAttachmentWriteBit,
+        )
     }
     if state == ResDepthWrite {
         return (
@@ -122,20 +133,39 @@ MapTexStateToVk(state: u16, is_depth: bool): (layout: i32, stage: u64, access: u
         )
     }
     if state == ResCopySrc {
-        return (layout: vulkan.VkImageLayoutTransferSrcOptimal, stage: vulkan.VkPipelineStage2TransferBit, access: vulkan.VkAccess2TransferReadBit)
+        return (
+            layout: vulkan.VkImageLayoutTransferSrcOptimal,
+            stage: vulkan.VkPipelineStage2TransferBit,
+            access: vulkan.VkAccess2TransferReadBit,
+        )
     }
     if state == ResCopyDst {
-        return (layout: vulkan.VkImageLayoutTransferDstOptimal, stage: vulkan.VkPipelineStage2TransferBit, access: vulkan.VkAccess2TransferWriteBit)
+        return (
+            layout: vulkan.VkImageLayoutTransferDstOptimal,
+            stage: vulkan.VkPipelineStage2TransferBit,
+            access: vulkan.VkAccess2TransferWriteBit,
+        )
     }
     if state == ResPresent {
-        return (layout: vulkan.VkImageLayoutPresentSrcKhr, stage: vulkan.VkPipelineStage2None, access: vulkan.VkAccess2None)
+        return (
+            layout: vulkan.VkImageLayoutPresentSrcKhr,
+            stage: vulkan.VkPipelineStage2None,
+            access: vulkan.VkAccess2None,
+        )
     }
-    return (layout: vulkan.VkImageLayoutGeneral, stage: vulkan.VkPipelineStage2AllCommandsBit, access: vulkan.VkAccess2MemoryReadBit | vulkan.VkAccess2MemoryWriteBit)
+    return (
+        layout: vulkan.VkImageLayoutGeneral,
+        stage: vulkan.VkPipelineStage2AllCommandsBit,
+        access: vulkan.VkAccess2MemoryReadBit | vulkan.VkAccess2MemoryWriteBit,
+    )
 }
 
 MapBufStateToVk(state: u16): (stage: u64, access: u64) {
     if state == ResCommon {
-        return (stage: vulkan.VkPipelineStage2AllCommandsBit, access: vulkan.VkAccess2MemoryReadBit | vulkan.VkAccess2MemoryWriteBit)
+        return (
+            stage: vulkan.VkPipelineStage2AllCommandsBit,
+            access: vulkan.VkAccess2MemoryReadBit | vulkan.VkAccess2MemoryWriteBit,
+        )
     }
     var stage: u64 = 0
     var access: u64 = 0
@@ -170,7 +200,7 @@ MapBufStateToVk(state: u16): (stage: u64, access: u64) {
     if stage == 0 {
         stage = vulkan.VkPipelineStage2AllCommandsBit
     }
-    return (stage: stage, access: access)
+    return (stage, access)
 }
 
 AspectForBarrier(is_depth: bool, has_stencil: bool, pmask: u8): u32 {
@@ -185,7 +215,18 @@ AspectForBarrier(is_depth: bool, has_stencil: bool, pmask: u8): u32 {
     return Cast[u32](vulkan.VkImageAspectDepthBit) | Cast[u32](vulkan.VkImageAspectStencilBit)
 }
 
-TrackAssertAndSetTex(st: mut VkDeviceState, tex_id: u64, first_mip: int, mip_count: int, first_layer: int, layer_count: int, pmask: u8, old_lay: i32, new_lay: i32, op_idx: int) {
+TrackAssertAndSetTex(
+    st: mut VkDeviceState,
+    tex_id: u64,
+    first_mip: int,
+    mip_count: int,
+    first_layer: int,
+    layer_count: int,
+    pmask: u8,
+    old_lay: i32,
+    new_lay: i32,
+    op_idx: int,
+) {
     tidx := Cast[int](tex_id)
     if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive {
         return
@@ -211,7 +252,18 @@ TrackAssertAndSetTex(st: mut VkDeviceState, tex_id: u64, first_mip: int, mip_cou
     }
 }
 
-TrackCheckTexLayout(st: &VkDeviceState, tex_id: u64, first_mip: int, mip_count: int, first_layer: int, layer_count: int, pmask: u8, want_lay: i32, op_idx: int, kind: str) {
+TrackCheckTexLayout(
+    st: &VkDeviceState,
+    tex_id: u64,
+    first_mip: int,
+    mip_count: int,
+    first_layer: int,
+    layer_count: int,
+    pmask: u8,
+    want_lay: i32,
+    op_idx: int,
+    kind: str,
+) {
     if !TrackerEnabled() {
         return
     }
@@ -237,7 +289,16 @@ TrackCheckTexLayout(st: &VkDeviceState, tex_id: u64, first_mip: int, mip_count: 
     }
 }
 
-TrackSetTexLayoutDirect(st: mut VkDeviceState, tex_id: u64, first_mip: int, mip_count: int, first_layer: int, layer_count: int, pmask: u8, new_lay: i32) {
+TrackSetTexLayoutDirect(
+    st: mut VkDeviceState,
+    tex_id: u64,
+    first_mip: int,
+    mip_count: int,
+    first_layer: int,
+    layer_count: int,
+    pmask: u8,
+    new_lay: i32,
+) {
     tidx := Cast[int](tex_id)
     if tidx <= 0 || tidx >= st.textures.Len() || !st.textures[tidx].alive {
         return
@@ -262,13 +323,13 @@ EmitGlobalSubmissionBarrier(st: &VkDeviceState, cmd: vulkan.VkCommandBuffer) {
         return
     }
     unsafe "cmd and st.dev_d.vk_cmd_pipeline_barrier2 are live" {
-        var mb := mem.Zeroed[vulkan.VkMemoryBarrier2]()
+        var mb := Zero[vulkan.VkMemoryBarrier2]()
         mb.s_type = vulkan.VkStructureTypeMemoryBarrier2
         mb.src_stage_mask = vulkan.VkPipelineStage2AllCommandsBit
         mb.src_access_mask = vulkan.VkAccess2MemoryWriteBit
         mb.dst_stage_mask = vulkan.VkPipelineStage2AllCommandsBit
         mb.dst_access_mask = vulkan.VkAccess2MemoryReadBit | vulkan.VkAccess2MemoryWriteBit
-        var di := mem.Zeroed[vulkan.VkDependencyInfo]()
+        var di := Zero[vulkan.VkDependencyInfo]()
         di.s_type = vulkan.VkStructureTypeDependencyInfo
         di.memory_barrier_count = 1
         di.p_memory_barriers = raw.Of(&mb)
@@ -293,7 +354,7 @@ EmitSingleImageBarrier(
     dst_access: u64,
 ) {
     unsafe "cmd and vk_img are live" {
-        var imb := mem.Zeroed[vulkan.VkImageMemoryBarrier2]()
+        var imb := Zero[vulkan.VkImageMemoryBarrier2]()
         imb.s_type = vulkan.VkStructureTypeImageMemoryBarrier2
         imb.src_stage_mask = src_stage
         imb.src_access_mask = src_access
@@ -311,7 +372,7 @@ EmitSingleImageBarrier(
             base_array_layer: base_layer,
             layer_count: layer_cnt,
         )
-        var di := mem.Zeroed[vulkan.VkDependencyInfo]()
+        var di := Zero[vulkan.VkDependencyInfo]()
         di.s_type = vulkan.VkStructureTypeDependencyInfo
         di.image_memory_barrier_count = 1
         di.p_image_memory_barriers = raw.Of(&imb)
@@ -319,12 +380,19 @@ EmitSingleImageBarrier(
     }
 }
 
-FlushBarrierBatch(st: &VkDeviceState, cmd: vulkan.VkCommandBuffer, imgs: []vulkan.VkImageMemoryBarrier2, ic: int, bufs: []vulkan.VkBufferMemoryBarrier2, bc: int) {
+FlushBarrierBatch(
+    st: &VkDeviceState,
+    cmd: vulkan.VkCommandBuffer,
+    imgs: []vulkan.VkImageMemoryBarrier2,
+    ic: int,
+    bufs: []vulkan.VkBufferMemoryBarrier2,
+    bc: int,
+) {
     if ic == 0 && bc == 0 {
         return
     }
     unsafe "cmd and barrier slices live across vkCmdPipelineBarrier2" {
-        var di := mem.Zeroed[vulkan.VkDependencyInfo]()
+        var di := Zero[vulkan.VkDependencyInfo]()
         di.s_type = vulkan.VkStructureTypeDependencyInfo
         di.buffer_memory_barrier_count = Cast[u32](bc)
         di.p_buffer_memory_barriers = if bc > 0 { raw.Data(bufs) } else { raw.Null[vulkan.VkBufferMemoryBarrier2]() }
@@ -334,12 +402,19 @@ FlushBarrierBatch(st: &VkDeviceState, cmd: vulkan.VkCommandBuffer, imgs: []vulka
     }
 }
 
-EmitVkBarrierBatch(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer, items: []BarrierCmd, start_idx: int, count: int, op_idx: int) {
+EmitVkBarrierBatch(
+    st: mut VkDeviceState,
+    cmd: vulkan.VkCommandBuffer,
+    items: []BarrierCmd,
+    start_idx: int,
+    count: int,
+    op_idx: int,
+) {
     if count <= 0 || st.planted_bug == BugSkipPassBarrier {
         return
     }
-    var imgs: [32]vulkan.VkImageMemoryBarrier2 = [mem.Zeroed[vulkan.VkImageMemoryBarrier2](); 32]
-    var bufs: [32]vulkan.VkBufferMemoryBarrier2 = [mem.Zeroed[vulkan.VkBufferMemoryBarrier2](); 32]
+    var imgs: [32]vulkan.VkImageMemoryBarrier2 = [Zero[vulkan.VkImageMemoryBarrier2](); 32]
+    var bufs: [32]vulkan.VkBufferMemoryBarrier2 = [Zero[vulkan.VkBufferMemoryBarrier2](); 32]
     var icnt := 0
     var bcnt := 0
 
@@ -358,7 +433,18 @@ EmitVkBarrierBatch(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer, items: []
             fl := int(it.first_layer)
             lc := int(it.layer_count)
             pm := if it.all_sub && tex.has_stencil { u8(3) } else { it.plane_mask }
-            TrackAssertAndSetTex(st, it.handle, fm, mc, fl, lc, pm, old_m.layout, new_m.layout, op_idx)
+            TrackAssertAndSetTex(
+                st,
+                it.handle,
+                fm,
+                mc,
+                fl,
+                lc,
+                pm,
+                old_m.layout,
+                new_m.layout,
+                op_idx,
+            )
             if old_m.layout == new_m.layout && old_m.stage == new_m.stage && (old_m.access & vulkan.VkAccess2MemoryWriteBit) == 0 {
                 continue
             }
@@ -384,7 +470,7 @@ EmitVkBarrierBatch(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer, items: []
             )
             icnt += 1
             if icnt == 32 {
-                FlushBarrierBatch(&*st, cmd, &imgs, icnt, &bufs, bcnt)
+                FlushBarrierBatch(&st, cmd, &imgs, icnt, &bufs, bcnt)
                 icnt = 0
                 bcnt = 0
             }
@@ -411,11 +497,11 @@ EmitVkBarrierBatch(st: mut VkDeviceState, cmd: vulkan.VkCommandBuffer, items: []
             )
             bcnt += 1
             if bcnt == 32 {
-                FlushBarrierBatch(&*st, cmd, &imgs, icnt, &bufs, bcnt)
+                FlushBarrierBatch(&st, cmd, &imgs, icnt, &bufs, bcnt)
                 icnt = 0
                 bcnt = 0
             }
         }
     }
-    FlushBarrierBatch(&*st, cmd, &imgs, icnt, &bufs, bcnt)
+    FlushBarrierBatch(&st, cmd, &imgs, icnt, &bufs, bcnt)
 }

@@ -100,7 +100,12 @@ AesInvMixColumns(q: mut [8]u64) {
 AesDecrypt4(sk: []u8, nr: int, src: []u8, dst: mut []u8) {
     var q: [8]u64 = [0; 8]
     for i in 0..4 {
-        b := AesInterleaveIn(Le32(src, 16 * i), Le32(src, 16 * i + 4), Le32(src, 16 * i + 8), Le32(src, 16 * i + 12))
+        b := AesInterleaveIn(
+            Le32(src, 16 * i),
+            Le32(src, 16 * i + 4),
+            Le32(src, 16 * i + 8),
+            Le32(src, 16 * i + 12),
+        )
         q[i] = b.lo
         q[i + 4] = b.hi
     }
@@ -362,7 +367,13 @@ AesCtrInc(ctr: mut [16]u8, counter_bits: int) {
 /// BadLength when key is not 16, 24 or 32 bytes, counter_bits is outside
 /// 1..128, out.Len() != src.Len(), or src requires more than 2^counter_bits
 /// blocks. Constant time in key and data. O(n); allocates nothing.
-export AesCtr(key: []u8, counter: &[16]u8, counter_bits: int, src: []u8, out: mut []u8): BadLength!void {
+export AesCtr(
+    key: []u8,
+    counter: &[16]u8,
+    counter_bits: int,
+    src: []u8,
+    out: mut []u8,
+): BadLength!void {
     if !AesValidKeyLen(key.Len()) || counter_bits < 1 || counter_bits > AesCtrMaxBits || out.Len() != src.Len() {
         fail BadLength
     }
@@ -388,7 +399,11 @@ export AesCtr(key: []u8, counter: &[16]u8, counter_bits: int, src: []u8, out: mu
             (mut in4[AesBlockBytes * b..AesBlockBytes * b + AesBlockBytes]).CopyFrom(&ctr)
             AesCtrInc(mut ctr, counter_bits)
         }
-        if nr == Aes192Rounds || !kernel.AesEncryptBlocks(rk[0..AesBlockBytes * (nr + 1)], &in4, mut ks4) {
+        if nr == Aes192Rounds || !kernel.AesEncryptBlocks(
+            rk[0..AesBlockBytes * (nr + 1)],
+            &in4,
+            mut ks4,
+        ) {
             AesEncrypt4(&sk, nr, &in4, mut ks4)
         }
         for i in 0..AesQuadBlockBytes {

@@ -41,7 +41,19 @@ test "PageSize PageRoundTo, ThreadMapBytes and PthreadLayout follow 4, 16 and 64
         Assert(PageRoundTo(1, page) == page)
         Assert(PageRoundTo(page, page) == page)
         Assert(PageRoundTo(page + 1, page) == 2 * page)
-        for stack in [1, 16, 4095, 4096, 4097, page - 1, page, page + 1, 65536 + 16, 1 << 20, (1 << 20) + 4096] {
+        for stack in [
+            1,
+            16,
+            4095,
+            4096,
+            4097,
+            page - 1,
+            page,
+            page + 1,
+            65536 + 16,
+            1 << 20,
+            (1 << 20) + 4096,
+        ] {
             total := ThreadMapBytes(stack, page)
             // The mapping is whole pages: one guard page, then a stack of
             // at least stack bytes and less than a page more.
@@ -124,10 +136,20 @@ PsRecord(arg: *u8) {
 
 test "PageSize a joined thread's stack is whole pages above a guard page, for sizes off a page boundary" {
     ps := PageSize()
-    for stack in [1 << 16, (1 << 16) + 16, (1 << 16) + ps - 16, (1 << 16) + ps + 16, (1 << 20) + 16] {
-        var b := PsBounds(lo: 0, hi: 0, here: 0)
+    for stack in [
+        1 << 16,
+        (1 << 16) + 16,
+        (1 << 16) + ps - 16,
+        (1 << 16) + ps + 16,
+        (1 << 20) + 16,
+    ] {
+        var b := Zero[PsBounds]()
         unsafe "b outlives the thread: it is joined below" {
-            r := ThreadStartJoin(PsRecord, raw.PtrCast[PsBounds, u8](raw.OfMut(mut b)), (stack + 15) / 16 * 16)
+            r := ThreadStartJoin(
+                PsRecord,
+                raw.PtrCast[PsBounds, u8](raw.OfMut(mut b)),
+                (stack + 15) / 16 * 16,
+            )
             Assert(r.err == core.SysErr.None)
             ThreadJoin(r.value)
         }

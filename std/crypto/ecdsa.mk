@@ -87,7 +87,7 @@ DrbgMac(h: HashKind, key: []u8, a: []u8, b: []u8, c: []u8, d: []u8, out: mut []u
 // secret's and m the digest's int2octets.
 Drbg.New(h: HashKind, x: []u8, m: []u8): Drbg {
     n := HashLen(h)
-    var g := Drbg(h: h, k: [0; 64], v: [1; 64])
+    var g := Drbg(h, k: [0; 64], v: [1; 64])
     var t: [64]u8 = [0; 64]
     var sep: [1]u8 = [0]
     for _ in 0..2 {
@@ -195,9 +195,7 @@ SigEncode(format: SigFormat, r: []u8, s: []u8, out: mut []u8): Error!int {
 // and reports true, or reports false when v is not a non-negative integer
 // that fits out.
 SigInt(v: &encoding.DerValue, out: mut []u8): bool {
-    b := v.Integer() else {
-        return false
-    }
+    b := v.Integer() else return false
     if b[0] >= 0x80 {
         return false
     }
@@ -230,28 +228,16 @@ SigDecode(format: SigFormat, sig: []u8, r: mut []u8, s: mut []u8): bool {
             return true
         }
         .Der {
-            t := encoding.DerRead(sig) else {
-                return false
-            }
+            t := encoding.DerRead(sig) else return false
             if t.rest.Len() != 0 || t.value.tag != 16 || t.value.class != 0 || !t.value.constructed {
                 return false
             }
             var it := t.value.Children()
-            first := it.Next() else {
-                return false
-            }
-            rv := first else {
-                return false
-            }
-            second := it.Next() else {
-                return false
-            }
-            sv := second else {
-                return false
-            }
-            third := it.Next() else {
-                return false
-            }
+            first := it.Next() else return false
+            rv := first else return false
+            second := it.Next() else return false
+            sv := second else return false
+            third := it.Next() else return false
             if third.IsSome() {
                 return false
             }
@@ -283,9 +269,7 @@ export EcdsaSign(secret: &EcSecret, digest: []u8, format: SigFormat, out: mut []
     if digest.Len() == 0 {
         fail BadLength
     }
-    d := P256nDecode(&secret.d) else {
-        fail BadKey
-    }
+    d := P256nDecode(&secret.d) else fail BadKey
     if P256nIsZero(&d) == 1 {
         fail BadKey
     }
@@ -298,9 +282,7 @@ export EcdsaSign(secret: &EcSecret, digest: []u8, format: SigFormat, out: mut []
     var s: [4]u64 = [0; 4]
     for true {
         g.Next(mut kb)
-        k := P256nDecode(&kb) else {
-            continue
-        }
+        k := P256nDecode(&kb) else continue
         if P256nIsZero(&k) == 1 {
             continue
         }

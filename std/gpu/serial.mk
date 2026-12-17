@@ -7,8 +7,6 @@
 // How: O(1) serial tracking and O(log N) deferred-release min-heap so objects
 // closed in any order are released as soon as their last_use serial finishes.
 
-import std.mem
-
 const StreamChunkWords: int = 8192
 
 struct StreamChunk {
@@ -144,14 +142,18 @@ struct ChunkPool {
 }
 
 ChunkPool.New(a: &Alloc): ChunkPool {
-    return ChunkPool(chunks: HeapList[Box[StreamChunk]].New(a), free_ids: HeapList[int].New(a), inflight: HeapList[InflightChunk].New(a))
+    return ChunkPool(
+        chunks: HeapList[Box[StreamChunk]].New(a),
+        free_ids: HeapList[int].New(a),
+        inflight: HeapList[InflightChunk].New(a),
+    )
 }
 
 ChunkPool.AllocChunk(mut self, a: &Alloc into self): OutOfMemory!int {
     if self.free_ids.Len() > 0 {
         return self.free_ids.Pop().Must()
     }
-    b := try Box[StreamChunk].New(a, mem.Zeroed[StreamChunk]())
+    b := try Box[StreamChunk].New(a, Zero[StreamChunk]())
     idx := self.chunks.Len()
     self.chunks.Push(a, b) else e {
         b.Free(a)
@@ -165,7 +167,7 @@ ChunkPool.ReturnFree(mut self, a: &Alloc, chunk_idx: int) {
 }
 
 ChunkPool.ReturnInflight(mut self, a: &Alloc, serial: u64, chunk_idx: int) {
-    self.inflight.Push(a, InflightChunk(serial: serial, chunk_idx: chunk_idx)) else {
+    self.inflight.Push(a, InflightChunk(serial, chunk_idx)) else {
         self.ReturnFree(a, chunk_idx)
     }
 }
@@ -187,8 +189,8 @@ ChunkPool.FreeAll(self, a: &Alloc) {
     free_ids.Free(a)
     inflight.Free(a)
     var chunks := chunks0
-    for chunks.Len() > 0 {
-        chunks.Pop().Must().Free(a)
+    for ch := chunks.Pop() {
+        ch.Free(a)
     }
     chunks.FreeEmpty(a)
 }

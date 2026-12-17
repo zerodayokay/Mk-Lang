@@ -175,22 +175,16 @@ test "SIM-Tape-ExpiredWait a deadline that cuts a channel wait under a Recorder 
 // replays it; out 1 when the recording saw every deadline as armed and
 // the replay saw the same.
 TapeSimRun(io: Io, h: &Heap, out: &raw.Atomic[u32]) {
-    var a := Arena.New(h) else {
-        return
-    }
+    var a := Arena.New(h) else return
     defer a.Free()
-    var rec := Recorder.New(io) else {
-        return
-    }
+    var rec := Recorder.New(io) else return
     o1 := TapeTimed(rec.Io())
     log := rec.Log(&a) else {
         rec.Free()
         return
     }
     rec.Free()
-    var rp := Replayer.New(log) else {
-        return
-    }
+    var rp := Replayer.New(log) else return
     o2 := TapeTimed(rp.Io())
     ok := TapeTimedOk(o1) && TapeSame(o1, o2) && !rp.Diverged() && rp.Done()
     rp.Free()
@@ -333,14 +327,10 @@ TapeFs(a: &Arena, h: &Heap, io: Io, root: str): str from a {
 // TapeStat adds to s what Stat (or StatLink) of p answered.
 TapeStat(a: &Arena, io: Io, s: str, p: str, link: bool): str from a {
     if link {
-        i := fs.StatLink(io, p) else e {
-            return a.Fmt("{s} stat={e}", (s, e)).Must()
-        }
+        i := fs.StatLink(io, p) else e return a.Fmt("{s} stat={e}", (s, e)).Must()
         return TapeInfo(a, s, i)
     }
-    i := fs.Stat(io, p) else e {
-        return a.Fmt("{s} stat={e}", (s, e)).Must()
-    }
+    i := fs.Stat(io, p) else e return a.Fmt("{s} stat={e}", (s, e)).Must()
     return TapeInfo(a, s, i)
 }
 
@@ -352,7 +342,10 @@ TapeInfo(a: &Arena, s: str, i: fs.Info): str from a {
         .Link { "link" }
         _ { "other" }
     }
-    return a.Fmt("{s} stat={k},{z},{m},{t}", (s, k, z: i.size, m: i.permissions.mode, t: i.modified.UnixNanos())).Must()
+    return a.Fmt(
+        "{s} stat={k},{z},{m},{t}",
+        (s, k, z: i.size, m: i.permissions.mode, t: i.modified.UnixNanos()),
+    ).Must()
 }
 
 // TapeFile adds to s what a file's Seek, Truncate and Size answered
@@ -360,9 +353,7 @@ TapeInfo(a: &Arena, s: str, i: fs.Info): str from a {
 TapeFile(a: &Arena, io: Io, s: str, p: str): str from a {
     var o := fs.DefaultOptions
     o.write = true
-    var file := fs.OpenWith(io, p, o) else e {
-        return a.Fmt("{s} open={e}", (s, e)).Must()
-    }
+    var file := fs.OpenWith(io, p, o) else e return a.Fmt("{s} open={e}", (s, e)).Must()
     var r := s
     end := file.Seek(io, 0, fs.Whence.End) else e {
         r = a.Fmt("{r} seek={e}", (r, e)).Must()
@@ -392,14 +383,20 @@ TapeRt(a: &Arena, io: Io, p: str): str from a {
         ds := rt.FileDataSync(io, h)
         sk := rt.FileSeek(io, h, 0, 2)
         _ = core.IoClose(io, h)
-        s = a.Fmt("{s} datasync={e} seek={k},{v}", (s, e: u32(ds.err), k: u32(sk.err), v: sk.value)).Must()
+        s = a.Fmt(
+            "{s} datasync={e} seek={k},{v}",
+            (s, e: u32(ds.err), k: u32(sk.err), v: sk.value),
+        ).Must()
     } else {
         s = a.Fmt("{s} open={e}", (s, e: u32(ho.err))).Must()
     }
     it := rt.IsTerminal(io, 1)
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     ts := rt.TermSize(io, 1, mut w)
-    s = a.Fmt("{s} isterm={e},{v} termsize={f},{c},{r}", (s, e: u32(it.err), v: it.value, f: u32(ts.err), c: w.a, r: w.b)).Must()
+    s = a.Fmt(
+        "{s} isterm={e},{v} termsize={f},{c},{r}",
+        (s, e: u32(it.err), v: it.value, f: u32(ts.err), c: w.a, r: w.b),
+    ).Must()
     var tz: [432]u8 = [0; 432]
     z := rt.TimeZone(io, 0, mut tz)
     var sum: u64 = 0
@@ -417,9 +414,7 @@ TapeNet(a: &Arena, io: Io): str from a {
     var o := net.DefaultListenOptions
     o.backlog = 4
     o.no_delay = true
-    l := net.ListenWith(io, "127.0.0.1:0", o) else e {
-        return a.Fmt("listen={e}", (e)).Must()
-    }
+    l := net.ListenWith(io, "127.0.0.1:0", o) else e return a.Fmt("listen={e}", (e)).Must()
     var s := "net"
     addr := a.Fmt("127.0.0.1:{p}", (p: l.Port())).Must()
     hd := core.IoDial(io, addr)
@@ -427,7 +422,10 @@ TapeNet(a: &Arena, io: Io): str from a {
         h := Trunc[uint](hd.value)
         so := rt.SockOption(io, h, core.IoSockNoDelay, 1, 0)
         sg := rt.SockOptionGet(io, h, core.IoSockNoDelay)
-        s = a.Fmt("{s} opt={e} get={f},{v}", (s, e: u32(so.err), f: u32(sg.err), v: sg.value)).Must()
+        s = a.Fmt(
+            "{s} opt={e} get={f},{v}",
+            (s, e: u32(so.err), f: u32(sg.err), v: sg.value),
+        ).Must()
         d0 := l.Accept(io) else e {
             _ = core.IoClose(io, h)
             l.Close()
@@ -478,7 +476,10 @@ test "SIM-Tape-CallFs the file system's call ops recorded over the native Io rep
         Assert(false)
         return
     }
-    root := if Target.os == core.Os.Linux { sys.arena.Fmt("{t}/mk_tape_callfs", (t)).Must() } else { "mk_tape_callfs" }
+    root := if Target.os == core.Os.Linux { sys.arena.Fmt(
+        "{t}/mk_tape_callfs",
+        (t),
+    ).Must() } else { "mk_tape_callfs" }
     fs.RemoveAll(sys.io, root) else {
     }
     var rec := Recorder.New(sys.io) else {

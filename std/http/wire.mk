@@ -84,7 +84,13 @@ WriteAllOf(w: mut Writer, head: str, body: []u8): WriteError!void {
 
 // LineRecv reads into l.rb[l.e..]; 0 at the connection's end.
 LineRecv(l: mut Line, io: Io): Error!int {
-    return try LineConnReadFrom(&l.slot, &l.conn, mut l.fresh, io, mut LineRbMut(l.rb_ptr)[l.e..LineBuf])
+    return try LineConnReadFrom(
+        &l.slot,
+        &l.conn,
+        mut l.fresh,
+        io,
+        mut LineRbMut(l.rb_ptr)[l.e..LineBuf],
+    )
 }
 
 // ReadReplyHead reads one head from the Line, up to and with its CRLF CRLF,
@@ -135,10 +141,8 @@ ReadReplyHead(a: &Arena, io: Io, l: mut Line, limit: int, base: int): Error!Raw 
     hb := try a.Slice[u8](p.hend - p.s)
     (mut hb[..]).CopyFrom(LineRb(l.rb_ptr)[p.s..p.hend])
     l.s = p.hend
-    text := rt.StrFrom(hb[..]) else {
-        fail BadRequest(offset: base + p.skipped + Utf8Bad(hb[..]))
-    }
-    return Raw(text: text, skipped: p.skipped)
+    text := rt.StrFrom(hb[..]) else fail BadRequest(offset: base + p.skipped + Utf8Bad(hb[..]))
+    return Raw(text, skipped: p.skipped)
 }
 
 // ReadBigHead goes on with a head that filled the Line's buffer: its bytes
@@ -177,10 +181,8 @@ ReadBigHead(a: &Arena, io: Io, l: mut Line, p0: HeadPos, limit: int, base: int):
     (mut LineRbMut(l.rb_ptr)[0..rest]).CopyFrom(bb[q.hend..be])
     l.s = 0
     l.e = rest
-    text := rt.StrFrom(bb[0..q.hend]) else {
-        fail BadRequest(offset: base + q.skipped + Utf8Bad(bb[0..q.hend]))
-    }
-    return Raw(text: text, skipped: q.skipped)
+    text := rt.StrFrom(bb[0..q.hend]) else fail BadRequest(offset: base + q.skipped + Utf8Bad(bb[0..q.hend]))
+    return Raw(text, skipped: q.skipped)
 }
 
 // LineReadInto reads from the Line's connection into dst; 0 at its end.

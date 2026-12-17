@@ -18,7 +18,7 @@ struct TeState {
     id: raw.Atomic[u64]
 }
 
-var Te: TeState = TeState(done: raw.Atomic[u64].New(0), hold: raw.Atomic[u64].New(0), id: raw.Atomic[u64].New(0))
+var Te: TeState = Zero[TeState]()
 
 // TeId records the calling thread's id, then counts its run.
 TeId(arg: *u8) {

@@ -120,13 +120,34 @@ Lits(e: mut Enc, out: mut []u8, data: []u8, syms: mut []u32, from: int, to: int)
 // at least 13 bytes, with data[0..start] as history): it delegates the hot
 // matching loop to kernel.DeflateScanBlock over st and interleaved lt (cur |
 // prev << 32), flushing each filled symbol block through FlushBlock.
-Scan(e: mut Enc, out: mut []u8, data: []u8, start: int, tbase: mut int, st: mut []u32, lt: mut []u64, syms: mut []u32): int {
+Scan(
+    e: mut Enc,
+    out: mut []u8,
+    data: []u8,
+    start: int,
+    tbase: mut int,
+    st: mut []u32,
+    lt: mut []u64,
+    syms: mut []u32,
+): int {
     var s := start
     var emit := start
     var repeat := 1
     var base := *tbase
     for {
-        res := kernel.DeflateScanBlock(data, s, emit, repeat, base, st, lt, syms, e.nsym, mut e.litf, mut e.distf)
+        res := kernel.DeflateScanBlock(
+            data,
+            s,
+            emit,
+            repeat,
+            base,
+            st,
+            lt,
+            syms,
+            e.nsym,
+            mut e.litf,
+            mut e.distf,
+        )
         s = res.s
         emit = res.emit
         repeat = res.repeat
@@ -146,7 +167,7 @@ Scan(e: mut Enc, out: mut []u8, data: []u8, start: int, tbase: mut int, st: mut 
 // BlockSyms symbols.
 Compress(data: []u8, out: mut []u8, q0: int, st: mut []u32, lt: mut []u64, syms: mut []u32): int {
     n := data.Len()
-    var e := Enc(acc: 0, cnt: 0, q: q0, litf: [0; 286], distf: [0; 30], nsym: 0, bstart: 0)
+    var e := Enc(q: q0, ..zero)
     var base := 0
     r := if n >= 13 { Scan(mut e, out, data, 0, mut base, st, lt, syms) } else { 0 }
     Lits(mut e, out, data, syms, r, n)
@@ -183,8 +204,7 @@ FlushBlock(e: mut Enc, out: mut []u8, data: []u8, syms: []u32, end: int, final: 
         dyn += f * int(dlen[i])
         fixed += f * 5
     }
-    var h := HeaderPlan(llen: llen, dlen: dlen, nlit: 0, ndist: 0, rsym: [0; 316], rext: [0; 316], nr: 0,
-        plen: [0; 19], pcode: [0; 19], ncl: 0, bits: 0)
+    var h := HeaderPlan(llen, dlen, ..zero)
     Plan(mut h)
     dyn += 3 + h.bits + xbits
     fixed += 3 + xbits

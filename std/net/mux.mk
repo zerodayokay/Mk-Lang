@@ -86,7 +86,10 @@ export linear view struct Mux {
     do_abandon: fn(core.SealedBox, &Heap)
 }
 
-DoMuxOpen[T: MuxEngine + Send + Share](x: &?T, a: (io: Io, uni: bool, wait: bool, val: mut ?(id: i64, gen_: u32), err: mut ?Error)) {
+DoMuxOpen[T: MuxEngine + Send + Share](
+    x: &?T,
+    a: (io: Io, uni: bool, wait: bool, val: mut ?(id: i64, gen_: u32), err: mut ?Error),
+) {
     (io, uni, wait, val, err) := a
     if t := &*x {
         match t.Open(io, uni, wait) {
@@ -104,7 +107,10 @@ DoMuxOpen[T: MuxEngine + Send + Share](x: &?T, a: (io: Io, uni: bool, wait: bool
     Panic("net.Mux: an empty box")
 }
 
-DoMuxAccept[T: MuxEngine + Send + Share](x: &?T, a: (io: Io, uni: bool, wait: bool, val: mut ?(id: i64, gen_: u32), err: mut ?Error)) {
+DoMuxAccept[T: MuxEngine + Send + Share](
+    x: &?T,
+    a: (io: Io, uni: bool, wait: bool, val: mut ?(id: i64, gen_: u32), err: mut ?Error),
+) {
     (io, uni, wait, val, err) := a
     if t := &*x {
         match t.Accept(io, uni, wait) {
@@ -122,7 +128,10 @@ DoMuxAccept[T: MuxEngine + Send + Share](x: &?T, a: (io: Io, uni: bool, wait: bo
     Panic("net.Mux: an empty box")
 }
 
-DoMuxRead[T: MuxEngine + Send + Share](x: &?T, a: (io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool, val: mut ?int, err: mut ?Error)) {
+DoMuxRead[T: MuxEngine + Send + Share](
+    x: &?T,
+    a: (io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool, val: mut ?int, err: mut ?Error),
+) {
     (io, id, gen_, buf, wait, val, err) := a
     if t := &*x {
         match t.Read(io, id, gen_, buf, wait) {
@@ -140,7 +149,10 @@ DoMuxRead[T: MuxEngine + Send + Share](x: &?T, a: (io: Io, id: i64, gen_: u32, b
     Panic("net.Mux: an empty box")
 }
 
-DoMuxWrite[T: MuxEngine + Send + Share](x: &?T, a: (io: Io, id: i64, gen_: u32, data: []u8, fin: bool, out: mut ?Error)) {
+DoMuxWrite[T: MuxEngine + Send + Share](
+    x: &?T,
+    a: (io: Io, id: i64, gen_: u32, data: []u8, fin: bool, out: mut ?Error),
+) {
     (io, id, gen_, data, fin, out) := a
     if t := &*x {
         match t.Write(io, id, gen_, data, fin) {
@@ -161,7 +173,10 @@ DoMuxCredit[T: MuxEngine + Send + Share](x: &?T, a: (id: i64, gen_: u32, total: 
     Panic("net.Mux: an empty box")
 }
 
-DoMuxWait[T: MuxEngine + Send + Share](x: &?T, a: (io: Io, ids: []i64, incoming: bool, val: mut MuxReady, err: mut ?Error)) {
+DoMuxWait[T: MuxEngine + Send + Share](
+    x: &?T,
+    a: (io: Io, ids: []i64, incoming: bool, val: mut MuxReady, err: mut ?Error),
+) {
     (io, ids, incoming, val, err) := a
     if t := &*x {
         match t.Wait(io, ids, incoming) {
@@ -247,52 +262,96 @@ DoMuxAbandon[T: MuxEngine + Send + Share](box: Box[?T], h: &Heap) {
     }
 }
 
-MuxBoxOpen[T: MuxEngine + Send + Share](m: &Mux, io: Io, uni: bool, wait: bool): Error!?(id: i64, gen_: u32) {
+MuxBoxOpen[T: MuxEngine + Send + Share](
+    m: &Mux,
+    io: Io,
+    uni: bool,
+    wait: bool,
+): Error!?(id: i64, gen_: u32) {
     var val: ?(id: i64, gen_: u32) = none
     var err: ?Error = none
-    m.box.With[?T, (io: Io, uni: bool, wait: bool, val: mut ?(id: i64, gen_: u32), err: mut ?Error)]((io: io, uni: uni, wait: wait, val: mut val, err: mut err), DoMuxOpen[T])
+    m.box.With[
+        ?T,
+        (io: Io, uni: bool, wait: bool, val: mut ?(id: i64, gen_: u32), err: mut ?Error),
+    ]((io, uni, wait, val: mut val, err: mut err), DoMuxOpen[T])
     if e := err {
         fail e
     }
     return val
 }
 
-MuxBoxAccept[T: MuxEngine + Send + Share](m: &Mux, io: Io, uni: bool, wait: bool): Error!?(id: i64, gen_: u32) {
+MuxBoxAccept[T: MuxEngine + Send + Share](
+    m: &Mux,
+    io: Io,
+    uni: bool,
+    wait: bool,
+): Error!?(id: i64, gen_: u32) {
     var val: ?(id: i64, gen_: u32) = none
     var err: ?Error = none
-    m.box.With[?T, (io: Io, uni: bool, wait: bool, val: mut ?(id: i64, gen_: u32), err: mut ?Error)]((io: io, uni: uni, wait: wait, val: mut val, err: mut err), DoMuxAccept[T])
+    m.box.With[
+        ?T,
+        (io: Io, uni: bool, wait: bool, val: mut ?(id: i64, gen_: u32), err: mut ?Error),
+    ]((io, uni, wait, val: mut val, err: mut err), DoMuxAccept[T])
     if e := err {
         fail e
     }
     return val
 }
 
-MuxBoxRead[T: MuxEngine + Send + Share](m: &Mux, io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool): Error!?int {
+MuxBoxRead[T: MuxEngine + Send + Share](
+    m: &Mux,
+    io: Io,
+    id: i64,
+    gen_: u32,
+    buf: mut []u8,
+    wait: bool,
+): Error!?int {
     var val: ?int = none
     var err: ?Error = none
-    m.box.With[?T, (io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool, val: mut ?int, err: mut ?Error)]((io: io, id: id, gen_: gen_, buf: buf, wait: wait, val: mut val, err: mut err), DoMuxRead[T])
+    m.box.With[
+        ?T,
+        (io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool, val: mut ?int, err: mut ?Error),
+    ]((io, id, gen_, buf, wait, val: mut val, err: mut err), DoMuxRead[T])
     if e := err {
         fail e
     }
     return val
 }
 
-MuxBoxWrite[T: MuxEngine + Send + Share](m: &Mux, io: Io, id: i64, gen_: u32, data: []u8, fin: bool): Error!void {
+MuxBoxWrite[T: MuxEngine + Send + Share](
+    m: &Mux,
+    io: Io,
+    id: i64,
+    gen_: u32,
+    data: []u8,
+    fin: bool,
+): Error!void {
     var out: ?Error = none
-    m.box.With[?T, (io: Io, id: i64, gen_: u32, data: []u8, fin: bool, out: mut ?Error)]((io: io, id: id, gen_: gen_, data: data, fin: fin, out: mut out), DoMuxWrite[T])
+    m.box.With[
+        ?T,
+        (io: Io, id: i64, gen_: u32, data: []u8, fin: bool, out: mut ?Error),
+    ]((io, id, gen_, data, fin, out: mut out), DoMuxWrite[T])
     if e := out {
         fail e
     }
 }
 
 MuxBoxCredit[T: MuxEngine + Send + Share](m: &Mux, id: i64, gen_: u32, total: i64) {
-    m.box.With[?T, (id: i64, gen_: u32, total: i64)]((id: id, gen_: gen_, total: total), DoMuxCredit[T])
+    m.box.With[?T, (id: i64, gen_: u32, total: i64)]((id, gen_, total), DoMuxCredit[T])
 }
 
-MuxBoxWait[T: MuxEngine + Send + Share](m: &Mux, io: Io, ids: []i64, incoming: bool): Error!MuxReady {
+MuxBoxWait[T: MuxEngine + Send + Share](
+    m: &Mux,
+    io: Io,
+    ids: []i64,
+    incoming: bool,
+): Error!MuxReady {
     var val := MuxReady.Incoming(uni: false)
     var err: ?Error = none
-    m.box.With[?T, (io: Io, ids: []i64, incoming: bool, val: mut MuxReady, err: mut ?Error)]((io: io, ids: ids, incoming: incoming, val: mut val, err: mut err), DoMuxWait[T])
+    m.box.With[
+        ?T,
+        (io: Io, ids: []i64, incoming: bool, val: mut MuxReady, err: mut ?Error),
+    ]((io, ids, incoming, val: mut val, err: mut err), DoMuxWait[T])
     if e := err {
         fail e
     }
@@ -300,15 +359,15 @@ MuxBoxWait[T: MuxEngine + Send + Share](m: &Mux, io: Io, ids: []i64, incoming: b
 }
 
 MuxBoxReset[T: MuxEngine + Send + Share](m: &Mux, id: i64, gen_: u32, code: u64) {
-    m.box.With[?T, (id: i64, gen_: u32, code: u64)]((id: id, gen_: gen_, code: code), DoMuxReset[T])
+    m.box.With[?T, (id: i64, gen_: u32, code: u64)]((id, gen_, code), DoMuxReset[T])
 }
 
 MuxBoxStop[T: MuxEngine + Send + Share](m: &Mux, id: i64, gen_: u32, code: u64) {
-    m.box.With[?T, (id: i64, gen_: u32, code: u64)]((id: id, gen_: gen_, code: code), DoMuxStop[T])
+    m.box.With[?T, (id: i64, gen_: u32, code: u64)]((id, gen_, code), DoMuxStop[T])
 }
 
 MuxBoxRelease[T: MuxEngine + Send + Share](m: &Mux, id: i64, gen_: u32) {
-    m.box.With[?T, (id: i64, gen_: u32)]((id: id, gen_: gen_), DoMuxRelease[T])
+    m.box.With[?T, (id: i64, gen_: u32)]((id, gen_), DoMuxRelease[T])
 }
 
 MuxBoxLimits[T: MuxEngine + Send + Share](m: &Mux): MuxLimits {
@@ -319,7 +378,7 @@ MuxBoxLimits[T: MuxEngine + Send + Share](m: &Mux): MuxLimits {
 
 MuxBoxUsable[T: MuxEngine + Send + Share](m: &Mux, io: Io): bool {
     var out := false
-    m.box.With[?T, (io: Io, out: mut bool)]((io: io, out: mut out), DoMuxUsable[T])
+    m.box.With[?T, (io: Io, out: mut bool)]((io, out: mut out), DoMuxUsable[T])
     return out
 }
 
@@ -331,7 +390,7 @@ MuxBoxPeer[T: MuxEngine + Send + Share](m: &Mux): ?Addr {
 
 MuxBoxClose[T: MuxEngine + Send + Share](m: &Mux, io: Io, code: u64): Error!void {
     var out: ?Error = none
-    m.box.With[?T, (io: Io, code: u64, out: mut ?Error)]((io: io, code: code, out: mut out), DoMuxClose[T])
+    m.box.With[?T, (io: Io, code: u64, out: mut ?Error)]((io, code, out: mut out), DoMuxClose[T])
     if e := out {
         fail e
     }
@@ -374,7 +433,7 @@ export Mux.Open(&self, io: Io, uni: bool, wait: bool): Error!?MuxStream {
     match res {
         some(p) {
             (id, gen_) := p
-            return some(MuxStream(id: id, gen_: gen_))
+            return some(MuxStream(id, gen_))
         }
         none {
             return none
@@ -392,7 +451,7 @@ export Mux.Accept(&self, io: Io, uni: bool, wait: bool): Error!?MuxStream {
     match res {
         some(p) {
             (id, gen_) := p
-            return some(MuxStream(id: id, gen_: gen_))
+            return some(MuxStream(id, gen_))
         }
         none {
             return none
@@ -525,12 +584,17 @@ DoListRun[T: MuxListening + Send + Share](x: &?T, a: (io: Io, out: mut ?Error)) 
     Panic("net.MuxListener: an empty box")
 }
 
-DoListAccept[T: MuxListening + Send + Share](x: &?T, h: &Heap into out, a: (io: Io, err: mut ?Error), out: mut ?Mux) {
+DoListAccept[T: MuxListening + Send + Share](
+    x: &?T,
+    h: &Heap into out,
+    a: (io: Io, err: mut ?Error),
+    out: mut ?Mux,
+) {
     (io, err) := a
     if t := &*x {
         match t.Accept(h, io) {
             ok(m) {
-                match core.Replace(mut *out, some(m)) {
+                match core.Replace(out, some(m)) {
                     some(old) { old.Abandon() }
                     none {}
                 }
@@ -562,7 +626,7 @@ DoListAbandon[T: MuxListening + Send + Share](box: Box[?T], h: &Heap) {
 
 ListBoxRun[T: MuxListening + Send + Share](l: &MuxListener, io: Io): Error!void {
     var out: ?Error = none
-    l.box.With[?T, (io: Io, out: mut ?Error)]((io: io, out: mut out), DoListRun[T])
+    l.box.With[?T, (io: Io, out: mut ?Error)]((io, out: mut out), DoListRun[T])
     if e := out {
         fail e
     }
@@ -571,7 +635,12 @@ ListBoxRun[T: MuxListening + Send + Share](l: &MuxListener, io: Io): Error!void 
 ListBoxAccept[T: MuxListening + Send + Share](l: &MuxListener, h: &Heap, io: Io): Error!Mux from h {
     var val: ?Mux = none
     var err: ?Error = none
-    l.box.WithInto[?T, &Heap, (io: Io, err: mut ?Error), ?Mux](h, (io: io, err: mut err), mut val, DoListAccept[T])
+    l.box.WithInto[?T, &Heap, (io: Io, err: mut ?Error), ?Mux](
+        h,
+        (io, err: mut err),
+        mut val,
+        DoListAccept[T],
+    )
     if e := err {
         match val {
             some(m) { m.Abandon() }
@@ -579,9 +648,7 @@ ListBoxAccept[T: MuxListening + Send + Share](l: &MuxListener, h: &Heap, io: Io)
         }
         fail e
     }
-    return val else {
-        fail Closed
-    }
+    return val else fail Closed
 }
 
 ListBoxPort[T: MuxListening + Send + Share](l: &MuxListener): int {
@@ -596,7 +663,10 @@ ListBoxAbandon[T: MuxListening + Send + Share](box: core.SealedBox, h: &Heap) {
 
 /// The MuxListener over the listening endpoint boxed in `b` on `h`. Only std
 /// builds one. O(1); allocates nothing.
-export MuxListener.Of[T: MuxListening + Send + Share](h: &Heap, b: core.SealedBox): MuxListener from h, b {
+export MuxListener.Of[T: MuxListening + Send + Share](
+    h: &Heap,
+    b: core.SealedBox,
+): MuxListener from h, b {
     return MuxListener(
         box: b,
         heap: h,
@@ -641,9 +711,19 @@ export plain view struct MuxDialer {
     thunk: fn(&MuxDialer, h: &Heap, io: Io, to: Addr, host: str, alpn: str): Error!Mux from h
 }
 
-DialerCall[T: Share](d: &MuxDialer, h: &Heap, io: Io, to: Addr, host: str, alpn: str): Error!Mux from h {
+DialerCall[T: Share](
+    d: &MuxDialer,
+    h: &Heap,
+    io: Io,
+    to: Addr,
+    host: str,
+    alpn: str,
+): Error!Mux from h {
     f := d.call.Fn[T, fn(&T, h: &Heap, io: Io, to: Addr, host: str, alpn: str): Error!Mux from h]()
-    st := d.call.State[T, fn(&T, h: &Heap, io: Io, to: Addr, host: str, alpn: str): Error!Mux from h]()
+    st := d.call.State[
+        T,
+        fn(&T, h: &Heap, io: Io, to: Addr, host: str, alpn: str): Error!Mux from h,
+    ]()
     return try f(st, h, io, to, host, alpn)
 }
 
@@ -667,9 +747,23 @@ export plain view struct MuxServer {
     thunk: fn(s: &MuxServer, h: &Heap, io: Io, addr: str, alpn: str): Error!MuxListener from h, s
 }
 
-ServerCall[T: Share](s: &MuxServer, h: &Heap, io: Io, addr: str, alpn: str): Error!MuxListener from h, s {
-    f := s.call.Fn[T, fn(st: &T, h: &Heap, io: Io, addr: str, alpn: str): Error!MuxListener from h, st]()
-    st := s.call.State[T, fn(st: &T, h: &Heap, io: Io, addr: str, alpn: str): Error!MuxListener from h, st]()
+ServerCall[T: Share](
+    s: &MuxServer,
+    h: &Heap,
+    io: Io,
+    addr: str,
+    alpn: str,
+): Error!MuxListener from h, s {
+    f := s.call.Fn[
+        T,
+        fn(st: &T, h: &Heap, io: Io, addr: str, alpn: str): Error!MuxListener from h,
+        st,
+    ]()
+    st := s.call.State[
+        T,
+        fn(st: &T, h: &Heap, io: Io, addr: str, alpn: str): Error!MuxListener from h,
+        st,
+    ]()
     return try f(st, h, io, addr, alpn)
 }
 
@@ -682,7 +776,13 @@ export MuxServer.Of[T: Share](c: core.ErasedCall): MuxServer from c {
 /// Binds UDP on `addr` ("host:port") and returns a MuxListener. Errors:
 /// InvalidAddress, AddrInUse, Canceled, or network errors. O(1) here plus
 /// socket setup; allocates on `h`.
-export MuxServer.Listen(&self, h: &Heap, io: Io, addr: str, alpn: str): Error!MuxListener from h, self {
+export MuxServer.Listen(
+    &self,
+    h: &Heap,
+    io: Io,
+    addr: str,
+    alpn: str,
+): Error!MuxListener from h, self {
     thunk := self.thunk
     return try thunk(self, h, io, addr, alpn)
 }

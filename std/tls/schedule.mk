@@ -163,7 +163,12 @@ struct Schedule {
 Schedule.New(h: crypto.HashKind): Schedule {
     zero: [48]u8 = [0; 48]
     early := Extract(h, b"", zero[0..HashLen(h)])
-    return Schedule(kind: h, early: early, handshake: Secret(kind: h, b: [0; 48]), master: Secret(kind: h, b: [0; 48]))
+    return Schedule(
+        kind: h,
+        early,
+        handshake: Secret(kind: h, b: [0; 48]),
+        master: Secret(kind: h, b: [0; 48]),
+    )
 }
 
 // Schedule.WithPsk is the early secret under h of a handshake resuming
@@ -171,7 +176,12 @@ Schedule.New(h: crypto.HashKind): Schedule {
 // the PSK.
 Schedule.WithPsk(h: crypto.HashKind, psk: []u8): Schedule {
     early := Extract(h, b"", psk)
-    return Schedule(kind: h, early: early, handshake: Secret(kind: h, b: [0; 48]), master: Secret(kind: h, b: [0; 48]))
+    return Schedule(
+        kind: h,
+        early,
+        handshake: Secret(kind: h, b: [0; 48]),
+        master: Secret(kind: h, b: [0; 48]),
+    )
 }
 
 // ResumptionPsk is the PSK a ticket stands for (RFC 8446 4.6.1):
@@ -278,7 +288,12 @@ struct Transcript {
 
 // Transcript.New is the hash of no messages.
 Transcript.New(): Transcript {
-    return Transcript(s256: hash.Sha256State.New(), s384: hash.Sha384State.New(), known: false, kind: crypto.HashKind.Sha256)
+    return Transcript(
+        s256: hash.Sha256State.New(),
+        s384: hash.Sha384State.New(),
+        known: false,
+        kind: crypto.HashKind.Sha256,
+    )
 }
 
 // Transcript.Add absorbs one handshake message, its four-byte header

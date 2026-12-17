@@ -23,7 +23,7 @@ SetDontFragmentUdp(udp: &net.Datagram) {
 // Dials a QUIC connection to `to`, authenticating `host` and negotiating `alpn`,
 // and returns a net.Mux allocated on `h`.
 Dial(h: &Heap, io: Io, cfg: &Config, to: net.Addr, host: str, alpn: str): net.Error!net.Mux from h {
-    core.SyncCancel(io) else { fail Canceled }
+    core.SyncCancel(io) else fail Canceled
     bind_addr := if to.v6 { "[::]:0" } else { "0.0.0.0:0" }
     var udp := try net.Bind(io, bind_addr)
     udp.SetBuffers(QuicUdpRecvBuf, 0) else {}
@@ -34,9 +34,7 @@ Dial(h: &Heap, io: Io, cfg: &Config, to: net.Addr, host: str, alpn: str): net.Er
     }
     sock := udp.Share()
     onerr sock.Close()
-    var qc := QConn.NewClient(h, io, sock, to, cfg) else err {
-        fail err
-    }
+    var qc := QConn.NewClient(h, io, sock, to, cfg) else err fail err
     var empty_qc: ?QConn = none
     var b := Box[?QConn].New(h.Alloc(), empty_qc) else {
         if x := empty_qc {

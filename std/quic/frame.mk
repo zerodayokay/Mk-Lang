@@ -75,7 +75,7 @@ struct FrameIter {
 // FrameIter.New returns an iterator over decrypted payload b for the role
 // indicated by client. O(1); allocates nothing.
 FrameIter.New(b: []u8, client: bool): FrameIter from b {
-    return FrameIter(b: b, at: 0, client: client, started: false)
+    return FrameIter(b, at: 0, client, started: false)
 }
 
 // FrameIter.Left is the number of unread payload bytes. O(1).
@@ -86,9 +86,7 @@ FrameIter.Left(&self): int {
 // FrameIter.ReadVarint reads a varint field for frame ty, failing with
 // ErrFrameEncoding if the payload ends early.
 FrameIter.ReadVarint(mut self, ty: u64): Error!u64 {
-    r := ReadVarint(self.b, self.at) else {
-        fail TransportError(code: ErrFrameEncoding, frame: ty)
-    }
+    r := ReadVarint(self.b, self.at) else fail TransportError(code: ErrFrameEncoding, frame: ty)
     self.at += r.n
     return r.v
 }
@@ -127,9 +125,7 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
         return none
     }
     self.started = true
-    ft := ReadVarint(self.b, self.at) else {
-        fail TransportError(code: ErrFrameEncoding, frame: 0)
-    }
+    ft := ReadVarint(self.b, self.at) else fail TransportError(code: ErrFrameEncoding, frame: 0)
     self.at += ft.n
     ty := ft.v
     if !IsMinimalVarint(ty, ft.n) {
@@ -153,12 +149,12 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
         id := Trunc[i64](try self.ReadVarint(ty))
         code := try self.ReadVarint(ty)
         final_size := try self.ReadVarint(ty)
-        return some(QFrame.ResetStream(id: id, code: code, final_size: final_size))
+        return some(QFrame.ResetStream(id, code, final_size))
     }
     if ty == FrameStopSending {
         id := Trunc[i64](try self.ReadVarint(ty))
         code := try self.ReadVarint(ty)
-        return some(QFrame.StopSending(id: id, code: code))
+        return some(QFrame.StopSending(id, code))
     }
     if ty == FrameCrypto {
         offset := try self.ReadVarint(ty)
@@ -167,14 +163,14 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
             fail TransportError(code: ErrFrameEncoding, frame: ty)
         }
         data := try self.Take(ty, Trunc[int](len64))
-        return some(QFrame.Crypto(offset: offset, data: data))
+        return some(QFrame.Crypto(offset, data))
     }
     if ty == FrameNewToken {
         token := try self.TakeVarBytes(ty)
         if self.client && token.Len() == 0 {
             fail TransportError(code: ErrFrameEncoding, frame: ty)
         }
-        return some(QFrame.NewToken(token: token))
+        return some(QFrame.NewToken(token))
     }
     if ty >= FrameStreamBase && ty <= FrameStreamMax {
         id := Trunc[i64](try self.ReadVarint(ty))
@@ -192,39 +188,39 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
             fail TransportError(code: ErrFrameEncoding, frame: ty)
         }
         fin := (ty & 0x01) != 0
-        return some(QFrame.Stream(id: id, offset: offset, data: data, fin: fin))
+        return some(QFrame.Stream(id, offset, data, fin))
     }
     if ty == FrameMaxData {
         max := try self.ReadVarint(ty)
-        return some(QFrame.MaxData(max: max))
+        return some(QFrame.MaxData(max))
     }
     if ty == FrameMaxStreamData {
         id := Trunc[i64](try self.ReadVarint(ty))
         max := try self.ReadVarint(ty)
-        return some(QFrame.MaxStreamData(id: id, max: max))
+        return some(QFrame.MaxStreamData(id, max))
     }
     if ty == FrameMaxStreamsBidi || ty == FrameMaxStreamsUni {
         max := try self.ReadVarint(ty)
         if max > MaxStreamsLimit {
             fail TransportError(code: ErrFrameEncoding, frame: ty)
         }
-        return some(QFrame.MaxStreams(bidi: ty == FrameMaxStreamsBidi, max: max))
+        return some(QFrame.MaxStreams(bidi: ty == FrameMaxStreamsBidi, max))
     }
     if ty == FrameDataBlocked {
         max := try self.ReadVarint(ty)
-        return some(QFrame.DataBlocked(max: max))
+        return some(QFrame.DataBlocked(max))
     }
     if ty == FrameStreamDataBlocked {
         id := Trunc[i64](try self.ReadVarint(ty))
         max := try self.ReadVarint(ty)
-        return some(QFrame.StreamDataBlocked(id: id, max: max))
+        return some(QFrame.StreamDataBlocked(id, max))
     }
     if ty == FrameStreamsBlockedBidi || ty == FrameStreamsBlockedUni {
         max := try self.ReadVarint(ty)
         if max > MaxStreamsLimit {
             fail TransportError(code: ErrFrameEncoding, frame: ty)
         }
-        return some(QFrame.StreamsBlocked(bidi: ty == FrameStreamsBlockedBidi, max: max))
+        return some(QFrame.StreamsBlocked(bidi: ty == FrameStreamsBlockedBidi, max))
     }
     if ty == FrameNewConnectionId {
         seq := try self.ReadVarint(ty)
@@ -241,23 +237,23 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
         tok_bytes := try self.Take(ty, 16)
         var token: [16]u8 = [0; 16]
         (mut token[..]).CopyFrom(tok_bytes)
-        return some(QFrame.NewConnectionId(seq: seq, retire_prior: retire_prior, cid: CidFromSlice(cid_bytes), token: token))
+        return some(QFrame.NewConnectionId(seq, retire_prior, cid: CidFromSlice(cid_bytes), token))
     }
     if ty == FrameRetireConnectionId {
         seq := try self.ReadVarint(ty)
-        return some(QFrame.RetireConnectionId(seq: seq))
+        return some(QFrame.RetireConnectionId(seq))
     }
     if ty == FramePathChallenge {
         raw := try self.Take(ty, 8)
         var data: [8]u8 = [0; 8]
         (mut data[..]).CopyFrom(raw)
-        return some(QFrame.PathChallenge(data: data))
+        return some(QFrame.PathChallenge(data))
     }
     if ty == FramePathResponse {
         raw := try self.Take(ty, 8)
         var data: [8]u8 = [0; 8]
         (mut data[..]).CopyFrom(raw)
-        return some(QFrame.PathResponse(data: data))
+        return some(QFrame.PathResponse(data))
     }
     if ty == FrameConnectionClose || ty == FrameConnectionCloseApp {
         app := ty == FrameConnectionCloseApp
@@ -267,7 +263,7 @@ FrameIter.Next(mut self, ranges: mut []AckRange): Error!?QFrame from self {
             frame_type = try self.ReadVarint(ty)
         }
         reason := try self.TakeVarBytes(ty)
-        return some(QFrame.ConnectionClose(code: code, frame_type: frame_type, reason: reason, app: app))
+        return some(QFrame.ConnectionClose(code, frame_type, reason, app))
     }
     if ty == FrameHandshakeDone {
         return some(QFrame.HandshakeDone)
@@ -310,7 +306,7 @@ FrameIter.ParseAck(mut self, ty: u64, ranges: mut []AckRange): Error!QFrame {
         lo := hi - Trunc[i64](ack_len)
         prev_smallest = lo
         if kept < ranges.Len() {
-            ranges[kept] = AckRange(lo: lo, hi: hi)
+            ranges[kept] = AckRange(lo, hi)
             kept += 1
         }
         i += 1
@@ -320,5 +316,5 @@ FrameIter.ParseAck(mut self, ty: u64, ranges: mut []AckRange): Error!QFrame {
         _ = try self.ReadVarint(ty)
         _ = try self.ReadVarint(ty)
     }
-    return QFrame.Ack(largest: largest, delay: delay, ranges: kept)
+    return QFrame.Ack(largest, delay, ranges: kept)
 }

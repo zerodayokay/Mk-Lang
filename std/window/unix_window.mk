@@ -57,7 +57,10 @@ UnixOpen(addr: uint) {
         w := (*g).create_window(1280, 720, raw.Data(&title), 0, 0)
         if w == 0 {
             code := (*g).get_error(raw.Null[*u8]())
-            (*r).open_err.Store(i64(if code != 0 { code } else { GlfwPlatformError }), atomic.Release)
+            (*r).open_err.Store(
+                i64(if code != 0 { code } else { GlfwPlatformError }),
+                atomic.Release,
+            )
             (*r).open_state.Store(OpenFailed, atomic.Release)
             (*r).open_waker.Wake()
             ReleaseWindowRecRef(addr)
@@ -118,7 +121,7 @@ UnixFramebuffer(w: uint): (width: i32, height: i32) {
     unsafe "the owner supplies live GLFW window and integer out parameters" {
         (*Glfw()).get_framebuffer_size(w, raw.OfMut(mut width), raw.OfMut(mut height))
     }
-    return (width: width, height: height)
+    return (width, height)
 }
 
 UnixContentScale(w: uint): f32 {
@@ -174,7 +177,11 @@ UnixSetters(r: *WindowRec, w: uint) {
         UnixFullscreen(r, w, (*r).unix_visible && (*r).unix_fullscreen)
         if (snap.dirty & DirtySize) != 0 && !(*r).is_fullscreen && snap.width > 0 && snap.height > 0 {
             ratio := (*r).unix_pixel_scale
-            (*g).set_window_size(w, UnixLogicalSize(Cast[f64](snap.width), ratio[0]), UnixLogicalSize(Cast[f64](snap.height), ratio[1]))
+            (*g).set_window_size(
+                w,
+                UnixLogicalSize(Cast[f64](snap.width), ratio[0]),
+                UnixLogicalSize(Cast[f64](snap.height), ratio[1]),
+            )
         }
         if (snap.dirty & DirtyCursor) != 0 {
             cur := (*g).create_standard_cursor(UnixCursor(snap.cursor))
@@ -185,7 +192,11 @@ UnixSetters(r: *WindowRec, w: uint) {
             (*r).unix_cursor = cur
         }
         if (snap.dirty & DirtyCursorMode) != 0 {
-            (*g).set_input_mode(w, GlfwCursorMode, if snap.cursor_mode == CursorMode.Hidden { GlfwCursorHidden } else { GlfwCursorNormal })
+            (*g).set_input_mode(
+                w,
+                GlfwCursorMode,
+                if snap.cursor_mode == CursorMode.Hidden { GlfwCursorHidden } else { GlfwCursorNormal },
+            )
         }
         if (snap.dirty & DirtyVisible) != 0 {
             if snap.visible {
@@ -241,7 +252,15 @@ UnixFullscreen(r: *WindowRec, w: uint, enable: bool) {
         }
         mode := (*g).get_video_mode(monitor)
         if !raw.IsNull(mode) {
-            (*g).set_window_monitor(w, monitor, 0, 0, (*mode).width, (*mode).height, (*mode).refresh_rate)
+            (*g).set_window_monitor(
+                w,
+                monitor,
+                0,
+                0,
+                (*mode).width,
+                (*mode).height,
+                (*mode).refresh_rate,
+            )
             (*r).is_fullscreen = true
         }
     }
@@ -263,7 +282,12 @@ UnixMonitor(x: i32, y: i32, width: i32, height: i32): uint {
             var mx: i32 = 0
             var my: i32 = 0
             (*g).get_monitor_pos(mon, raw.OfMut(mut mx), raw.OfMut(mut my))
-            area := UnixOverlap(x, width, mx, (*mode).width) * UnixOverlap(y, height, my, (*mode).height)
+            area := UnixOverlap(x, width, mx, (*mode).width) * UnixOverlap(
+                y,
+                height,
+                my,
+                (*mode).height,
+            )
             if area > best_area {
                 best = mon
                 best_area = area

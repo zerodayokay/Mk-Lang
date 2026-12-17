@@ -32,7 +32,13 @@ UnsupportedCallJob(a: *core.IoCallArgs) {
 /// count written (which may be partial), or Unsupported on non-native Io
 /// implementations (std.sim, Recorder, Replayer) so callers fall back cleanly.
 /// Allocates nothing.
-export SockWriteVectored(io: Io, h: uint, bufs: [][]u8, start_buf: int, start_off: int): core.IoResult {
+export SockWriteVectored(
+    io: Io,
+    h: uint,
+    bufs: [][]u8,
+    start_buf: int,
+    start_off: int,
+): core.IoResult {
     if !IsNativeSocket(h) {
         return core.IoResult(value: 0, err: core.SysErr.Unsupported, os: 0)
     }

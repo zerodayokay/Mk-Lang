@@ -28,14 +28,19 @@ var UnixVulkanDone: atomic.Atomic[u32] = atomic.Atomic[u32].New(0)
 /// Unix or if the loader differs, and otherwise returns GLFW's `VkResult`
 /// and handle.
 /// O(1) besides the owner wait and native call. Allocates nothing.
-export CreateUnixVulkanSurface(io: Io, handle: uint, instance: uint, loader: uint): Unsupported!(code: i32, surface: uint) {
+export CreateUnixVulkanSurface(
+    io: Io,
+    handle: uint,
+    instance: uint,
+    loader: uint,
+): Unsupported!(code: i32, surface: uint) {
     if !UnixWindowTarget() || !core.IsNative(io) || handle == 0 || instance == 0 || loader == 0 || UnixThread.init_state.Load(atomic.Acquire) != ThreadReady {
         fail Unsupported
     }
     nc := io.NoCancel()
-    guard := UnixVulkanLock.Lock(nc) else { fail Unsupported }
+    guard := UnixVulkanLock.Lock(nc) else fail Unsupported
     defer guard.Unlock()
-    var job := UnixVulkanRequest(handle: handle, instance: instance, loader: loader, supported: false, code: 0, surface: 0)
+    var job := UnixVulkanRequest(handle, instance, loader, supported: false, code: 0, surface: 0)
     UnixVulkanDone.Store(0, atomic.Relaxed)
     unsafe "job stays on this stack until the owner publishes completion" {
         UnixVulkanJob.Store(raw.Addr(raw.OfMut(mut job)), atomic.Release)
@@ -62,9 +67,19 @@ RunUnixVulkanRequest() {
             get := raw.FnFromAddr[fn(*void, *u8): uint]((*g).get_instance_proc_address)
             // Do not pass an instance to a second loader.
             if get(raw.Null[void](), raw.StrData("vkGetInstanceProcAddr\x00")) == (*job).loader {
-                create := raw.FnFromAddr[fn(*void, *void, *void, **void): i32]((*g).create_window_surface)
+                create := raw.FnFromAddr[fn(
+                    *void,
+                    *void,
+                    *void,
+                    **void,
+                ): i32]((*g).create_window_surface)
                 var surface := raw.Null[void]()
-                (*job).code = create(raw.FromAddr[void]((*job).instance), raw.FromAddr[void]((*job).handle), raw.Null[void](), raw.OfMut(mut surface))
+                (*job).code = create(
+                    raw.FromAddr[void]((*job).instance),
+                    raw.FromAddr[void]((*job).handle),
+                    raw.Null[void](),
+                    raw.OfMut(mut surface),
+                )
                 (*job).surface = raw.Addr(surface)
                 (*job).supported = true
             }

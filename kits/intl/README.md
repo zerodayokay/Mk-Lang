@@ -1,34 +1,124 @@
-# `kits/intl`
+# intl
 
-Pure-Mk, zero-C, zero-`unsafe` internationalization kit (ICU4X zero-copy architecture) backed by deterministic offline-compiled Unicode CLDR 47.0.0 + UCA 16.0.0 binary data (`MKCLDR01`).
+Pure-Mk, zero-C, zero-`unsafe` internationalization kit (ICU4X zero-copy architecture) backed by deterministic offline-compiled Unicode CLDR 47.0.0 + UCA 16.0.0 binary data (`MKCLDR01`). Covers all 12 ECMA-402 / Unicode internationalization domains with zero startup deserialization cost across every Mk target.
 
 ## Install
 
-From a toolchain with `kits/` or `MK_KITS`, add `intl` offline:
+Add `intl` offline from the toolchain's `kits/` directory:
 
-```
+```sh
 mk install --kit intl
 ```
 
-That adds `pkg.Dep(name: "intl", kit: "intl")` to `pkg.mk`.
+Or declare it in `pkg.mk`:
+
+```mk
+const Package = pkg.Package(
+    name: "global_app",
+    mk: "0.14",
+    bins: [pkg.Bin(name: "global_app", root: "src", subsystem: "console")],
+    deps: [pkg.Dep(name: "intl", kit: "intl")],
+)
+```
+
+Import the root provider module (`import intl`) plus whichever submodules you need (`import intl.locale`, `import intl.number`, `import intl.datetime`, etc.). See the [kits guide](../../doc/kits.md) for `MK_KITS`, local `replace` overrides, and `mk vendor` offline builds.
+
+## Quick start
+
+```mk
+import intl
+import intl.collator
+import intl.datetime
+import intl.locale
+import intl.number
+import intl.segmenter
+
+export Main(sys: &System): locale.InvalidLocale|OutOfMemory|WriteError!void {
+    var arena := try Arena.New(sys.heap)
+    defer arena.Free()
+
+    // Demand-paged zero-copy CLDR 47 + UCA 16 provider (zero startup cost)
+    p := intl.BakedFull()
+
+    // Resolve requested locales
+    req := ["de-DE"]
+    de := try locale.LookupMatcher(&arena, &p, &req, "en")
+
+    // Format currency
+    var num_opts := number.NumberOptions.Default()
+    num_opts.style = number.NumberStyle.Currency
+    num_opts.currency = "EUR"
+    nf := number.NumberFormat.New(&p, &de, num_opts)
+    price := try nf.FormatF64(&arena, 1234.5)
+
+    // Format a UTC epoch timestamp in a target IANA time zone
+    var dt_opts := datetime.DateTimeOptions.Default()
+    dt_opts.date_style = datetime.DateStyle.Long
+    dt_opts.time_style = datetime.DateStyle.Short
+    dt_opts.time_zone = "Europe/Berlin"
+    dtf := try datetime.DateTimeFormat.New(&arena, &p, &de, dt_opts)
+    stamp := try dtf.FormatEpochMs(&arena, 1721068245678)
+
+    // UCA 16.0.0 collation with numeric sorting
+    var col_opts := collator.CollatorOptions.Default()
+    col_opts.numeric = true
+    col := try collator.Collator.New(&arena, &p, &de, col_opts)
+    cmp := try col.Compare(&arena, "item2", "item10")
+
+    // Zero-allocation word segmentation
+    var segs := segmenter.Segmenter.New(&p, segmenter.Granularity.Word, "Hallo, Welt! 42")
+    var words := 0
+    for seg := segs.Next() {
+        if seg.is_word_like {
+            words += 1
+        }
+    }
+
+    try sys.Print("{price} | {stamp} | cmp={cmp} | words={words}\n", (price, stamp, cmp, words))
+}
+```
+
+## Data profiles
+
+`intl` reads `MKCLDR01` binary tables directly as zero-copy slices with no startup parsing or heap allocation:
+
+| Entry point | Size | When to use |
+|---|---|---|
+| `intl.BakedFull()` | ~3.94 MiB static read-only blob | Full CLDR 47 + UCA 16.0.0 coverage; OS demand-pages only touched sections |
+| `intl.BakedMinimal()` | ~90 KiB static read-only blob | Compact binaries needing core locales with minimal binary footprint |
+| `intl.FromBytes(data)` | Caller-managed (`[]u8`) | Validates and wraps externally loaded or `mmap`'d `.mkcldr` blobs (`blob.InvalidBlob!blob.Provider`) |
 
 ## Modules
 
-- `intl` / `intl.blob`: zero-copy `Provider` (`BakedFull` ~3.94 MiB demand-paged static blob, `BakedMinimal` ~90 KiB compact profile, `FromBytes` for external/mmap'd `.mkcldr` blobs)
-- `intl.locale`: BCP-47 / UTS-35 `Locale` (`Parse`, `Canonicalize`, `Maximize`, `Minimize`, `-u-*` extensions), Locale-info (`WeekInfo`, `TextInfo`, `HourCycles`, `Calendars`, `Collations`, `NumberingSystems`, `TimeZones`), and `LookupMatcher` / `BestFitMatcher` / `SupportedLocales`
-- `intl.segmenter`: grapheme, word (UAX 29 + CJK/SE-Asian dictionary), and sentence `Segmenter` (`Next`, `Containing`)
-- `intl.plural`: compiled CLDR 47 plural bytecode VM (`PluralRules`: cardinal, ordinal, `SelectRange`)
-- `intl.number`: ECMA-402 v3 `NumberFormat` (decimal, percent, currency, unit, compact, scientific, engineering, all 9 rounding modes, rounding increment/priority, trailingZeroDisplay, all 96 CLDR numeric numbering systems, `FormatToParts`, `FormatRange`, `FormatRangeToParts`)
-- `intl.list`: `ListFormat` (conjunction, disjunction, unit; long, short, narrow; `FormatToParts`)
-- `intl.relative`: `RelativeTimeFormat` (all 8 units; auto/always; `FormatToParts`)
-- `intl.duration`: `DurationFormat` (years..nanoseconds; long, short, narrow, digital; `FormatToParts`)
-- `intl.display`: `DisplayNames` v2 (language, region, script, currency, calendar, dateTimeField)
-- `intl.calendar`: exact bidirectional conversions for all 18 ECMA-402 / Temporal calendars (`iso8601`, `gregory`, `buddhist`, `chinese`, `coptic`, `dangi`, `ethioaa`, `ethiopic`, `hebrew`, `indian`, `islamic-civil`, `islamic-tbla`, `islamic-umalqura`, `japanese`, `persian`, `roc`, `islamic`, `islamic-rgsa`)
-- `intl.datetime`: `DateTimeFormat` (`dateStyle`/`timeStyle`, component skeletons, all 6 `timeZoneName` forms, `hourCycle`, `fractionalSecondDigits`, `FormatEpochMsToParts`, `FormatRange`, `FormatRangeToParts`, reusing `std.time.tzdata`)
-- `intl.collator`: UCA 16.0.0 DUCET 3-level `Collator` with CLDR locale tailorings (including `fr-CA` backwards secondary), `usage`, `sensitivity`, `ignorePunctuation`, `numeric`, `caseFirst`, and CJK implicit weights
+| Module | Key types & entry points | Coverage |
+|---|---|---|
+| `intl` / `intl.blob` | `BakedFull`, `BakedMinimal`, `FromBytes`, `Provider`, `InvalidBlob` | Zero-copy validated `MKCLDR01` 16-section binary provider |
+| `intl.locale` | `Locale` (`Parse`, `Canonicalize`, `Maximize`, `Minimize`, `Format`, `-u-*` accessors), `WeekInfo`, `TextInfo`, `HourCycles`, `Calendars`, `Collations`, `NumberingSystems`, `TimeZones`, `LookupMatcher`, `BestFitMatcher`, `ResolveLocale`, `SupportedLocales` | BCP-47 / UTS-35 tags, likely subtags, locale info, and locale matching |
+| `intl.segmenter` | `Segmenter` (`New`, `Next`, `Containing`), `Granularity` (`Grapheme`, `Word`, `Sentence`), `Segment` | UAX 29 grapheme/word/sentence breaks plus CJK/SE-Asian word dictionary |
+| `intl.plural` | `PluralRules` (`New`, `Select`, `SelectDecimal`, `SelectI64`, `SelectF64`, `SelectRange`), `PluralType`, `PluralCategory`, `Operands` | Compiled CLDR 47 plural bytecode VM (cardinal, ordinal, and plural ranges) |
+| `intl.number` | `NumberFormat` (`New`, `FormatF64`, `FormatI64`, `FormatDecimal`, `FormatToParts`, `FormatRange`, `FormatRangeToParts`), `NumberOptions`, `DecVal`, `RoundingMode` | ECMA-402 v3 decimal/percent/currency/unit, compact/scientific/engineering, all 9 rounding modes, rounding increment/priority, `trailingZeroDisplay`, all 96 CLDR numbering systems |
+| `intl.list` | `ListFormat` (`New`, `Format`, `FormatToParts`), `ListType`, `ListStyle` | Conjunction, disjunction, and unit lists in long, short, and narrow styles |
+| `intl.relative` | `RelativeTimeFormat` (`New`, `Format`, `FormatToParts`), `RelativeUnit`, `RelativeStyle`, `NumericMode` | All 8 relative units (`year`..`second`) in `auto` and `always` numeric modes |
+| `intl.duration` | `Duration`, `DurationFormat` (`New`, `Format`, `FormatToParts`), `DurationOptions`, `DurationStyle` | Years through nanoseconds in `long`, `short`, `narrow`, and `digital` styles |
+| `intl.display` | `DisplayNames` (`New`, `Of`), `DisplayType`, `DisplayStyle`, `FallbackMode`, `LanguageDisplay` | DisplayNames v2 for language, region, script, currency, calendar, and `dateTimeField` |
+| `intl.calendar` | `CalendarId`, `IsoDate`, `CalendarDate`, `FromIso`, `ToIso`, `FromEpochDays`, `ToEpochDays`, `ToIsoFromMonthCode` | Exact bidirectional conversions for all 18 ECMA-402 / Temporal calendars: `iso8601`, `gregory`, `buddhist`, `chinese`, `coptic`, `dangi`, `ethioaa`, `ethiopic`, `hebrew`, `indian`, `islamic-civil`, `islamic-tbla`, `islamic-umalqura`, `japanese`, `persian`, `roc`, `islamic`, `islamic-rgsa` |
+| `intl.datetime` | `DateTimeFormat` (`New`, `FormatEpochMs`, `FormatEpochMsToParts`, `FormatRange`, `FormatRangeToParts`), `DateTimeOptions`, `DateStyle`, `FieldWidth`, `TimeZoneNameStyle` | `dateStyle`/`timeStyle`, component skeletons, all 6 `timeZoneName` forms, `hourCycle`, `fractionalSecondDigits`, reusing [`std.time.tzdata`](../../doc/std/time.md) |
+| `intl.collator` | `Collator` (`New`, `Compare`), `CollatorOptions`, `Usage`, `Sensitivity`, `CaseFirst` | UCA 16.0.0 3-level DUCET collation with CLDR tailorings (including `fr-CA` backwards secondary), `ignorePunctuation`, `numeric`, `caseFirst`, and CJK implicit weights |
 
-## Regenerating CLDR + UCA Data
+## Testing & regenerating data
 
+Run the full test suite from `kits/intl`:
+
+```sh
+mk test
 ```
-go run ./tools/cldrgen -cldr <path-to-cldr-json-47.0.0.tar.gz> -uca <path-to-allkeys-16.0.0.txt> -out kits/intl/data/intl_full.mkcldr -out-min kits/intl/data/intl_min.mkcldr
+
+To regenerate `kits/intl/data/intl_full.mkcldr` and `kits/intl/data/intl_min.mkcldr` from upstream CLDR JSON and UCA `allkeys.txt`:
+
+```sh
+go run ./tools/cldrgen \
+  -cldr <path-to-cldr-json-47.0.0.tar.gz> \
+  -uca <path-to-allkeys-16.0.0.txt> \
+  -out kits/intl/data/intl_full.mkcldr \
+  -out-min kits/intl/data/intl_min.mkcldr
 ```

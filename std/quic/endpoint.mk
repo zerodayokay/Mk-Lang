@@ -39,20 +39,7 @@ struct ConnSlot {
 }
 
 EmptyConnSlot(gen_: u32): ConnSlot {
-    return ConnSlot(
-        gen_: gen_,
-        alive: false,
-        closing: false,
-        ring: [0; ConnInboxQuota],
-        head: 0,
-        tail: 0,
-        len: 0,
-        close_state: CloseState.New(),
-        close_pkt: [0; 128],
-        close_len: 0,
-        cids: [Cid(b: [0; MaxCidLen], n: 0); 16],
-        cid_len: 0,
-    )
+    return ConnSlot(gen_, close_state: CloseState.New(), ..zero)
 }
 
 // Records a CID on the slot so post-abandon closing cleanup can unregister all of them.
@@ -102,28 +89,12 @@ linear struct EndpointState {
 }
 
 EndpointState.Free(self, h: &Heap) {
-    EndpointState(
-        closed: _,
-        pool,
-        demux,
-        slots,
-        free_slots,
-        accept_q: aq,
-        half_open: _,
-        reset_limiter: _,
-        retry_key: rk,
-        cfg: _,
-        alpn_buf: _,
-        alpn_len: _,
-        hs_limit: _,
-    ) := self
+    EndpointState(pool, demux, slots, free_slots, accept_q: aq, retry_key: rk, ..) := self
     var accept_q := aq
     var retry_key := rk
     a := h.Alloc()
     retry_key.Wipe()
-    for {
-        entry := accept_q.Pop() else { break }
-        AcceptEntry(conn, created_at: _) := entry
+    for AcceptEntry(conn, ..) := accept_q.Pop() {
         conn.Unpack(h).MuxAbandon()
     }
     accept_q.FreeEmpty(a)
@@ -160,7 +131,7 @@ linear struct EndpointShared {
 }
 
 EndpointShared.Free(self, h: &Heap) {
-    EndpointShared(h: _, nc: _, sock, static_key: sk, tls_cfg, notifies: _, accept_notify: _, st) := self
+    EndpointShared(sock, static_key: sk, tls_cfg, st, ..) := self
     var static_key := sk
     crypto.Wipe(mut static_key)
     tls_cfg.Free(h.Alloc())
@@ -197,7 +168,7 @@ EndpointShared.SendBatch(&self, io: Io, buf: []u8, seg: int, to: net.Addr): net.
 EndpointShared.PopInbox(&self, idx: int, gen_: u32): ?u16 {
     nc := self.nc
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     if idx < 0 || idx >= s.slots.Len() {
         g.Unlock()
         return none
@@ -218,20 +189,20 @@ EndpointShared.PopInbox(&self, idx: int, gen_: u32): ?u16 {
 EndpointShared.ReadAndFreeSlot(&self, slot_idx: u16, dst: mut []u8): (len: int, from: net.Addr) {
     nc := self.nc
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     ps := s.pool.SlotRef(slot_idx)
     n := if ps.len < dst.Len() { ps.len } else { dst.Len() }
     (mut dst[0..n]).CopyFrom(ps.data[0..n])
     from := ps.from
     s.pool.FreeSlot(slot_idx)
     g.Unlock()
-    return (len: n, from: from)
+    return (len: n, from)
 }
 
 EndpointShared.DecHalfOpen(&self) {
     nc := self.nc
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     if s.half_open > 0 {
         s.half_open -= 1
     }
@@ -241,7 +212,7 @@ EndpointShared.DecHalfOpen(&self) {
 EndpointShared.RetireHandshakeCids(&self, orig_dcid: &Cid, retry_scid: ?Cid) {
     nc := self.nc
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     s.demux.Remove(orig_dcid)
     if r := retry_scid {
         s.demux.Remove(&r)
@@ -252,7 +223,7 @@ EndpointShared.RetireHandshakeCids(&self, orig_dcid: &Cid, retry_scid: ?Cid) {
 EndpointShared.RetireLocalCid(&self, cid: &Cid) {
     nc := self.nc
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     s.demux.Remove(cid)
     g.Unlock()
 }
@@ -260,7 +231,7 @@ EndpointShared.RetireLocalCid(&self, cid: &Cid) {
 EndpointShared.UnregisterConnCids(&self, cids: &CidState, orig_dcid: &Cid, retry_scid: ?Cid) {
     nc := self.nc
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     s.demux.Remove(orig_dcid)
     if r := retry_scid {
         s.demux.Remove(&r)
@@ -277,12 +248,12 @@ EndpointShared.IssueSpareCids(&self, io: Io, e: mut Engine) {
     a := e.h.Alloc()
     cap_lim := if e.cids.peer_active_limit < OurActiveCidLimit { Cast[int](e.cids.peer_active_limit) } else { Cast[int](OurActiveCidLimit) }
     for e.cids.ActiveLocalCount() < cap_lim && e.cids.local_total_issued < MaxIssuedCids {
-        cand := RandomLocalCid(nc) else { break }
+        cand := RandomLocalCid(nc) else break
         if e.cids.HasLocalCid(&cand) {
             continue
         }
         var g := self.st.Lock(nc).Must()
-        s := mut *g.Mut()
+        s := g.Mut()
         // Never collide with any live or closing CID on this endpoint.
         if s.demux.Lookup(&cand).IsSome() {
             g.Unlock()
@@ -311,7 +282,7 @@ EndpointShared.SetClosingState(
 ) {
     nc := self.nc
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     if idx < 0 || idx >= s.slots.Len() {
         g.Unlock()
         return
@@ -341,7 +312,7 @@ EndpointShared.ReleaseConn(&self, h: &Heap, idx: int, gen_: u32) {
     _ = h
     nc := self.nc
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     if idx < 0 || idx >= s.slots.Len() {
         g.Unlock()
         return
@@ -397,7 +368,7 @@ PopExpiredAcceptLocked(s: mut EndpointState, now: time.Instant): ?QueuedConn {
     if age.Nanos() < s.hs_limit.Nanos() {
         return none
     }
-    AcceptEntry(conn, created_at: _) := s.accept_q.Remove(0)
+    AcceptEntry(conn, ..) := s.accept_q.Remove(0)
     return some(conn)
 }
 
@@ -406,10 +377,10 @@ PopExpiredAcceptLocked(s: mut EndpointState, now: time.Instant): ?QueuedConn {
 EndpointShared.ExpireAccept(&self, nc: Io, now: time.Instant) {
     for {
         var g := self.st.Lock(nc).Must()
-        s := mut *g.Mut()
+        s := g.Mut()
         expired := PopExpiredAcceptLocked(s, now)
         g.Unlock()
-        qc := expired else { return }
+        qc := expired else return
         qc.Unpack(self.h).MuxAbandon()
     }
 }
@@ -434,13 +405,13 @@ AllocConnSlotLocked(s: mut EndpointState, a: &Alloc): OutOfMemory!(idx: int, gen
         items[idx].tail = 0
         items[idx].len = 0
         items[idx].cid_len = 0
-        return (idx: idx, gen_: items[idx].gen_)
+        return (idx, gen_: items[idx].gen_)
     }
     idx := s.slots.Len()
     var slot := EmptyConnSlot(1)
     slot.alive = true
     try s.slots.Push(a, slot)
-    return (idx: idx, gen_: 1)
+    return (idx, gen_: 1)
 }
 
 // Returns a slot AllocConnSlotLocked gave out, unused, to the free list.
@@ -468,12 +439,18 @@ WritePoolSlot(ps: mut PoolSlot, dgram: []u8, from: net.Addr) {
 }
 
 // Pushes dgram into ConnSlot idx's inbox ring; returns false if pool or quota full.
-PushToSlotLocked(s: mut EndpointState, a: &Alloc into s, idx: int, dgram: []u8, from: net.Addr): bool {
+PushToSlotLocked(
+    s: mut EndpointState,
+    a: &Alloc into s,
+    idx: int,
+    dgram: []u8,
+    from: net.Addr,
+): bool {
     items := s.slots.ItemsMut()
     if items[idx].len >= ConnInboxQuota {
         return false
     }
-    pidx := s.pool.AllocSlot(a) else { return false }
+    pidx := s.pool.AllocSlot(a) else return false
     WritePoolSlot(s.pool.SlotMut(pidx), dgram, from)
     items[idx].ring[items[idx].tail] = pidx
     items[idx].tail = (items[idx].tail + 1) % ConnInboxQuota
@@ -482,24 +459,47 @@ PushToSlotLocked(s: mut EndpointState, a: &Alloc into s, idx: int, dgram: []u8, 
 }
 
 // Sends a stateless INVALID_TOKEN close packet in Initial space.
-BuildInvalidTokenClose(client_dcid: &Cid, client_scid: &Cid, out: mut []u8, now: time.Instant): int {
+BuildInvalidTokenClose(
+    client_dcid: &Cid,
+    client_scid: &Cid,
+    out: mut []u8,
+    now: time.Instant,
+): int {
     var keys := KeyRing.New(client_dcid, false)
     defer keys.Wipe()
-    scid := Cid(b: [0; MaxCidLen], n: 0)
+    scid := Zero[Cid]()
     var plain: [64]u8 = [0; 64]
-    wn := WriteConnectionClose(mut plain, ErrInvalidToken, 0, b"", false) else { return 0 }
+    wn := WriteConnectionClose(mut plain, ErrInvalidToken, 0, b"", false) else return 0
     plen := PadPlain(mut plain, wn, 1, 0)
-    hdr := WriteLongHeader(out, PktInitial, client_scid, &scid, b"", plen + 16, 0, 1) else { return 0 }
-    return keys.SealPacket(Space.Initial, 0, hdr.header_len, hdr.pn_offset, 1, plain[0..plen], out, now, time.Millis(999)) else { 0 }
+    hdr := WriteLongHeader(out, PktInitial, client_scid, &scid, b"", plen + 16, 0, 1) else return 0
+    return keys.SealPacket(
+        Space.Initial,
+        0,
+        hdr.header_len,
+        hdr.pn_offset,
+        1,
+        plain[0..plen],
+        out,
+        now,
+        time.Millis(999),
+    ) else { 0 }
 }
 
 // Dispatches one non-new-Initial datagram under EndpointShared lock. An
 // expired unaccepted connection it pops comes back for the caller to
 // abandon after the lock is released.
-EndpointShared.DispatchLocked(&self, nc: Io, now: time.Instant, parsed: &Parsed, dgram: []u8, from: net.Addr, reply_buf: mut []u8): (reply_len: int, wake_slot: int, wake_slots_n: int, expired: ?QueuedConn) {
+EndpointShared.DispatchLocked(
+    &self,
+    nc: Io,
+    now: time.Instant,
+    parsed: &Parsed,
+    dgram: []u8,
+    from: net.Addr,
+    reply_buf: mut []u8,
+): (reply_len: int, wake_slot: int, wake_slots_n: int, expired: ?QueuedConn) {
     a := self.h.Alloc()
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     if s.closed {
         g.Unlock()
         return (reply_len: 0, wake_slot: -1, wake_slots_n: 0, expired: none)
@@ -526,13 +526,16 @@ EndpointShared.DispatchLocked(&self, nc: Io, now: time.Instant, parsed: &Parsed,
                 }
             }
         }
-        .Short(hdr, packet) {
-            _ = packet
+        .Short(hdr, ..) {
             if hit := s.demux.Lookup(&hdr.dcid) {
                 items := s.slots.ItemsMut()
                 if items[hit.idx].gen_ == hit.gen_ {
                     if items[hit.idx].closing {
-                        if items[hit.idx].close_state.Answer(&from, dgram.Len(), items[hit.idx].close_len) {
+                        if items[hit.idx].close_state.Answer(
+                            &from,
+                            dgram.Len(),
+                            items[hit.idx].close_len,
+                        ) {
                             cl := items[hit.idx].close_len
                             (mut reply_buf[0..cl]).CopyFrom(items[hit.idx].close_pkt[0..cl])
                             reply_len = cl
@@ -552,8 +555,7 @@ EndpointShared.DispatchLocked(&self, nc: Io, now: time.Instant, parsed: &Parsed,
                 }
             }
         }
-        .Long(hdr, packet) {
-            _ = packet
+        .Long(hdr, ..) {
             if hit := s.demux.Lookup(&hdr.dcid) {
                 if hdr.kind == PktInitial && dgram.Len() < MinInitialDatagramLen {
                     // Server drops Initial in datagram under 1200 bytes.
@@ -562,7 +564,11 @@ EndpointShared.DispatchLocked(&self, nc: Io, now: time.Instant, parsed: &Parsed,
                     items := s.slots.ItemsMut()
                     if items[hit.idx].gen_ == hit.gen_ {
                         if items[hit.idx].closing {
-                            if items[hit.idx].close_state.Answer(&from, dgram.Len(), items[hit.idx].close_len) {
+                            if items[hit.idx].close_state.Answer(
+                                &from,
+                                dgram.Len(),
+                                items[hit.idx].close_len,
+                            ) {
                                 cl := items[hit.idx].close_len
                                 (mut reply_buf[0..cl]).CopyFrom(items[hit.idx].close_pkt[0..cl])
                                 reply_len = cl
@@ -580,9 +586,14 @@ EndpointShared.DispatchLocked(&self, nc: Io, now: time.Instant, parsed: &Parsed,
                 var invalid_tok := false
                 if hdr.token.Len() > 0 {
                     now_ns := InstantNanos(now)
-                    match VerifyRetryToken(&s.retry_key, hdr.token, &from, now_ns, RetryTokenMaxAgeNs) {
-                        .Valid(odcid) {
-                            _ = odcid
+                    match VerifyRetryToken(
+                        &s.retry_key,
+                        hdr.token,
+                        &from,
+                        now_ns,
+                        RetryTokenMaxAgeNs,
+                    ) {
+                        .Valid(..) {
                             addr_val = true
                         }
                         .InvalidRetry { invalid_tok = true }
@@ -594,13 +605,26 @@ EndpointShared.DispatchLocked(&self, nc: Io, now: time.Instant, parsed: &Parsed,
                 } else {
                     send_retry := !addr_val && ((s.cfg.retry_above <= 0) || (s.cfg.retry_above < s.cfg.half_open && s.half_open > s.cfg.retry_above))
                     if send_retry {
-                        var new_scid := RandomLocalCid(nc) else { Cid(b: [0; MaxCidLen], n: 0) }
+                        var new_scid := RandomLocalCid(nc) else { Zero[Cid]() }
                         if new_scid.n == LocalCidLen && !CidEqual(&new_scid, &hdr.dcid) {
                             var tok_buf: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
                             now_ns := InstantNanos(now)
-                            tlen := MakeRetryToken(nc, &s.retry_key, &from, &hdr.dcid, now_ns, mut tok_buf)
+                            tlen := MakeRetryToken(
+                                nc,
+                                &s.retry_key,
+                                &from,
+                                &hdr.dcid,
+                                now_ns,
+                                mut tok_buf,
+                            )
                             if tlen > 0 {
-                                reply_len = WriteRetryPacket(reply_buf, &hdr.scid, &new_scid, tok_buf[0..tlen], &hdr.dcid)
+                                reply_len = WriteRetryPacket(
+                                    reply_buf,
+                                    &hdr.scid,
+                                    &new_scid,
+                                    tok_buf[0..tlen],
+                                    &hdr.dcid,
+                                )
                             }
                         }
                     }
@@ -609,7 +633,7 @@ EndpointShared.DispatchLocked(&self, nc: Io, now: time.Instant, parsed: &Parsed,
         }
     }
     g.Unlock()
-    return (reply_len: reply_len, wake_slot: wake_slot, wake_slots_n: wake_slots_n, expired: expired)
+    return (reply_len, wake_slot, wake_slots_n, expired)
 }
 
 // Dispatches one received UDP datagram on the server endpoint.
@@ -617,7 +641,7 @@ EndpointShared.DispatchDatagram(&self, io: Io, dgram: []u8, from: net.Addr) {
     nc := io.NoCancel()
     now := time.Now(nc)
 
-    parsed := ParsePacket(dgram, LocalCidLen) else { return }
+    parsed := ParsePacket(dgram, LocalCidLen) else return
 
     var reply_buf: [MaxSendDatagram]u8 = [0; MaxSendDatagram]
     res := self.DispatchLocked(nc, now, &parsed, dgram, from, mut reply_buf)
@@ -639,7 +663,7 @@ linear view struct Endpoint {
 
 // Binds UDP on addr and creates a server Endpoint (Section 3.7).
 Endpoint.Listen(h: &Heap, io: Io, cfg: &Config, addr: str, alpn: str): net.Error!Endpoint from h {
-    core.SyncCancel(io) else { fail Canceled }
+    core.SyncCancel(io) else fail Canceled
     var udp := try net.Bind(io, addr)
     udp.SetBuffers(2 * 1024 * 1024, 0) else {}
     SetDontFragmentUdp(&udp)
@@ -681,7 +705,7 @@ Endpoint.Listen(h: &Heap, io: Io, cfg: &Config, addr: str, alpn: str): net.Error
     st := EndpointState(
         closed: false,
         pool: DgramPool.New(a),
-        demux: demux,
+        demux,
         slots: HeapList[ConnSlot].New(a),
         free_slots: HeapList[int].New(a),
         accept_q: HeapList[AcceptEntry].New(a),
@@ -689,15 +713,15 @@ Endpoint.Listen(h: &Heap, io: Io, cfg: &Config, addr: str, alpn: str): net.Error
         reset_limiter: ResetLimiter.New(),
         retry_key: rk,
         cfg: cfg.ToEngineCfg(),
-        alpn_buf: alpn_buf,
+        alpn_buf,
         alpn_len: alen,
         hs_limit: cfg.Tls().handshake,
     )
     var shared := EndpointShared(
-        h: h,
-        nc: nc,
+        h,
+        nc,
         sock: udp.Share(),
-        static_key: static_key,
+        static_key,
         tls_cfg: tls_owned,
         notifies: Notify1024(),
         accept_notify: sync.Notify.New(),
@@ -707,7 +731,7 @@ Endpoint.Listen(h: &Heap, io: Io, cfg: &Config, addr: str, alpn: str): net.Error
         shared.Free(h)
         fail OutOfMemory
     }
-    return Endpoint(h: h, core: box)
+    return Endpoint(h, core: box)
 }
 
 // Returns the bound UDP port. O(1).
@@ -720,9 +744,7 @@ Endpoint.EpRun(&self, io: Io): net.Error!void {
     ep_ref := self.core.Ref()
     var rx_buf: [PoolSlotBytes]u8 = [0; PoolSlotBytes]
     for {
-        got := ep_ref.sock.Recv(io, mut rx_buf) else e {
-            fail e
-        }
+        got := ep_ref.sock.Recv(io, mut rx_buf) else e fail e
         DispatchWithEp(&self.core, io, rx_buf[0..got.n], got.peer)
     }
 }
@@ -810,7 +832,7 @@ AdmitInitialLocked(
                 out.wake_total = s.slots.Len()
             }
         }
-        return (out: out, orphan: none)
+        return (out, orphan: none)
     }
     var addr_val := false
     var orig_dcid := hdr.dcid
@@ -825,38 +847,44 @@ AdmitInitialLocked(
             }
             .InvalidRetry {
                 out.reply_len = BuildInvalidTokenClose(&hdr.dcid, &hdr.scid, reply_buf, now)
-                return (out: out, orphan: none)
+                return (out, orphan: none)
             }
             .NotRetry {}
         }
     }
     if !addr_val && s.half_open >= s.cfg.half_open && s.cfg.retry_above >= s.cfg.half_open {
-        return (out: out, orphan: none)
+        return (out, orphan: none)
     }
     send_retry := !addr_val && ((s.cfg.retry_above <= 0) || (s.cfg.retry_above < s.cfg.half_open && s.half_open > s.cfg.retry_above))
     if send_retry {
-        new_scid := RandomLocalCid(nc) else { Cid(b: [0; MaxCidLen], n: 0) }
+        new_scid := RandomLocalCid(nc) else { Zero[Cid]() }
         if new_scid.n == LocalCidLen && !CidEqual(&new_scid, &hdr.dcid) {
             var tok_buf: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
             now_ns := InstantNanos(now)
             tlen := MakeRetryToken(nc, &s.retry_key, &from, &hdr.dcid, now_ns, mut tok_buf)
             if tlen > 0 {
-                out.reply_len = WriteRetryPacket(reply_buf, &hdr.scid, &new_scid, tok_buf[0..tlen], &hdr.dcid)
+                out.reply_len = WriteRetryPacket(
+                    reply_buf,
+                    &hdr.scid,
+                    &new_scid,
+                    tok_buf[0..tlen],
+                    &hdr.dcid,
+                )
             }
         }
-        return (out: out, orphan: none)
+        return (out, orphan: none)
     }
     if s.half_open >= s.cfg.half_open || s.accept_q.Len() >= AcceptQueueCap {
-        return (out: out, orphan: none)
+        return (out, orphan: none)
     }
-    var local_scid := RandomLocalCid(nc) else { Cid(b: [0; MaxCidLen], n: 0) }
+    var local_scid := RandomLocalCid(nc) else { Zero[Cid]() }
     var attempts := 0
     for attempts < 8 && (local_scid.n != LocalCidLen || s.demux.Lookup(&local_scid).IsSome()) {
-        local_scid = RandomLocalCid(nc) else { Cid(b: [0; MaxCidLen], n: 0) }
+        local_scid = RandomLocalCid(nc) else { Zero[Cid]() }
         attempts += 1
     }
     if local_scid.n != LocalCidLen || s.demux.Lookup(&local_scid).IsSome() {
-        return (out: out, orphan: none)
+        return (out, orphan: none)
     }
     // A Retry token opens one connection (RFC 9000 8.1.4). It is spent here,
     // after the half-open, accept-queue and CID checks, so an Initial they
@@ -867,23 +895,39 @@ AdmitInitialLocked(
             .Valid {}
             _ {
                 out.reply_len = BuildInvalidTokenClose(&hdr.dcid, &hdr.scid, reply_buf, now)
-                return (out: out, orphan: none)
+                return (out, orphan: none)
             }
         }
     }
-    slot := AllocConnSlotLocked(s, a) else { return (out: out, orphan: none) }
+    slot := AllocConnSlotLocked(s, a) else return (out, orphan: none)
     // The queue box is allocated before the connection: a connection that
     // exists cannot be dropped while st is held, so no allocation of its own
     // may fail between its creation and the queue.
     room := QueuedConnRoom.Reserve(h) else {
         FreeConnSlotLocked(s, a, slot.idx)
-        return (out: out, orphan: none)
+        return (out, orphan: none)
     }
     alpn_s := str.From(s.alpn_buf[0..s.alpn_len]).Must()
     cfg_copy := s.cfg
-    qbox := CreateServerQConnOpt(h, nc, ep_box, slot.idx, slot.gen_, &hdr.scid, &hdr.dcid, &orig_dcid, rscid, &local_scid, from, addr_val, &cfg_copy, alpn_s, room) else {
+    qbox := CreateServerQConnOpt(
+        h,
+        nc,
+        ep_box,
+        slot.idx,
+        slot.gen_,
+        &hdr.scid,
+        &hdr.dcid,
+        &orig_dcid,
+        rscid,
+        &local_scid,
+        from,
+        addr_val,
+        &cfg_copy,
+        alpn_s,
+        room,
+    ) else {
         FreeConnSlotLocked(s, a, slot.idx)
-        return (out: out, orphan: none)
+        return (out, orphan: none)
     }
     _ = s.demux.Insert(a, &local_scid, slot.idx, slot.gen_) else {}
     _ = s.demux.Insert(a, &hdr.dcid, slot.idx, slot.gen_) else {}
@@ -893,8 +937,8 @@ AdmitInitialLocked(
     pushed := PushToSlotLocked(s, a, slot.idx, dgram, from)
     var ae := AcceptEntry(conn: qbox, created_at: now)
     s.accept_q.Push(a, ae) else {
-        AcceptEntry(conn: qb, created_at: _) := ae
-        return (out: out, orphan: some(qb))
+        AcceptEntry(conn: qb, ..) := ae
+        return (out, orphan: some(qb))
     }
     s.half_open += 1
     out.wake_accept = true
@@ -902,7 +946,7 @@ AdmitInitialLocked(
         out.wake_slot = slot.idx
         out.wake_total = s.slots.Len()
     }
-    return (out: out, orphan: none)
+    return (out, orphan: none)
 }
 
 // Dispatches a datagram using the Endpoint's EpBox so newly accepted QConns
@@ -914,14 +958,13 @@ DispatchWithEp(ep_box: &EpBox[EndpointShared], io: Io, dgram: []u8, from: net.Ad
     now := time.Now(nc)
     a := h.Alloc()
 
-    parsed := ParsePacket(dgram, LocalCidLen) else { return }
+    parsed := ParsePacket(dgram, LocalCidLen) else return
 
     // Fast path for non-new-connection packets: delegate directly to DispatchDatagram,
     // except Long PktInitial with unknown DCID which creates QConn with a cloned EpBox.
     var is_new_initial := false
     match parsed {
-        .Long(hdr, packet) {
-            _ = packet
+        .Long(hdr, ..) {
             if hdr.kind == PktInitial && dgram.Len() >= MinInitialDatagramLen {
                 known: bool
                 {
@@ -944,10 +987,9 @@ DispatchWithEp(ep_box: &EpBox[EndpointShared], io: Io, dgram: []u8, from: net.Ad
     // Handle new Initial packet with potential QConn creation (requiring ep_box.Clone()).
     var reply_buf: [MaxSendDatagram]u8 = [0; MaxSendDatagram]
     match parsed {
-        .Long(hdr, packet) {
-            _ = packet
+        .Long(hdr, ..) {
             var g := ep_ref.st.Lock(nc).Must()
-            s := mut *g.Mut()
+            s := g.Mut()
             if s.closed {
                 g.Unlock()
                 return
@@ -976,16 +1018,19 @@ DispatchWithEp(ep_box: &EpBox[EndpointShared], io: Io, dgram: []u8, from: net.Ad
 // Pops the next incoming connection from accept_q under st lock. An
 // expired one comes back as expired instead, for the caller to abandon with
 // st unlocked before it asks again.
-EndpointShared.PopAcceptLocked(&self, nc: Io): (picked: ?QueuedConn, closed: bool, expired: ?QueuedConn) {
+EndpointShared.PopAcceptLocked(
+    &self,
+    nc: Io,
+): (picked: ?QueuedConn, closed: bool, expired: ?QueuedConn) {
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     if x := PopExpiredAcceptLocked(s, time.Now(nc)) {
         g.Unlock()
         return (picked: none, closed: false, expired: some(x))
     }
     var closed := false
     picked := if s.accept_q.Len() > 0 {
-        AcceptEntry(conn, created_at: _) := s.accept_q.Remove(0)
+        AcceptEntry(conn, ..) := s.accept_q.Remove(0)
         some(conn)
     } else {
         if s.closed {
@@ -994,17 +1039,17 @@ EndpointShared.PopAcceptLocked(&self, nc: Io): (picked: ?QueuedConn, closed: boo
         none
     }
     g.Unlock()
-    return (picked: picked, closed: closed, expired: none)
+    return (picked, closed, expired: none)
 }
 
 // Marks the endpoint closed and pops one queued connection under st lock,
 // for the caller to abandon with st unlocked; none once accept_q is empty.
 EndpointShared.CloseAndPopAccept(&self, nc: Io): ?QueuedConn {
     var g := self.st.Lock(nc).Must()
-    s := mut *g.Mut()
+    s := g.Mut()
     s.closed = true
     picked := if s.accept_q.Len() > 0 {
-        AcceptEntry(conn, created_at: _) := s.accept_q.Remove(0)
+        AcceptEntry(conn, ..) := s.accept_q.Remove(0)
         some(conn)
     } else {
         none
@@ -1052,8 +1097,7 @@ Endpoint.EpAbandon(self) {
     Endpoint(h, core) := self
     ep_ref := core.Ref()
     nc := ep_ref.nc
-    for {
-        qc := ep_ref.CloseAndPopAccept(nc) else { break }
+    for qc := ep_ref.CloseAndPopAccept(nc) {
         qc.Unpack(h).MuxAbandon()
     }
     ep_ref.accept_notify.NotifyAll()

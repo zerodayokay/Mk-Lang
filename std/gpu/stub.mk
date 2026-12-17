@@ -54,19 +54,15 @@ struct StubDevice {
 
 StubDevice.New(a: &Alloc): StubDevice {
     return StubDevice(
-        live_native: 0,
         next_id: 1,
         calls: HeapList[u8].New(a),
         submitted_ops: HeapList[u8].New(a),
         buf_mems: HeapList[StubBufMem].New(a),
-        fail_next_submit: none,
-        acquire_outdated: false,
-        acquire_hidden: false,
         swap_w: 800,
         swap_h: 600,
         swap_fmt: TextureFormat.Bgra8UnormSrgb,
         swap_mode: PresentMode.Fifo,
-        completed_serial: 0,
+        ..zero
     )
 }
 
@@ -95,7 +91,7 @@ StubDevice.CreateBuffer(mut self, a: &Alloc into self, size: int): OutOfMemory!u
     }
     sbm := StubBufMem(alive: true, bytes: mem)
     self.buf_mems.Push(a, sbm) else e {
-        StubBufMem(alive: _, bytes) := sbm
+        StubBufMem(bytes, ..) := sbm
         bytes.Free(a)
         self.FreeHandle(id)
         fail e
@@ -161,12 +157,17 @@ StubDevice.WaitSerial(mut self, serial: u64): Error!void {
 }
 
 StubDevice.CloseAll(self, a: &Alloc): int {
-    StubDevice(live_native, next_id: _, calls, submitted_ops, buf_mems: buf_mems0, fail_next_submit: _, acquire_outdated: _, acquire_hidden: _, swap_w: _, swap_h: _, swap_fmt: _, swap_mode: _, completed_serial: _) := self
+    StubDevice(
+        live_native,
+        calls,
+        submitted_ops,
+        buf_mems: buf_mems0,
+        ..
+    ) := self
     calls.Free(a)
     submitted_ops.Free(a)
     var buf_mems := buf_mems0
-    for buf_mems.Len() > 0 {
-        StubBufMem(alive: _, bytes) := buf_mems.Pop().Must()
+    for StubBufMem(bytes, ..) := buf_mems.Pop() {
         bytes.Free(a)
     }
     buf_mems.FreeEmpty(a)
@@ -201,16 +202,13 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
         features: o.features,
     )
     st := DeviceState(
-        info: info,
-        caps: caps,
+        info,
+        caps,
         limits: cfg.limits,
         features: o.features,
         backend: Backend.Auto,
-        debug_mode: 0,
         native: Native.Stub(s: StubDevice.New(a)),
         adapter_name_bytes: HeapList[u8].New(a),
-        sticky_err: none,
-        lost: false,
         depth_bias_clamp_ok: cfg.depth_bias_clamp_ok,
         draw_params_ok: cfg.draw_params_ok,
         standard_sample_locations: true,
@@ -219,12 +217,9 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
         chunk_pool: ChunkPool.New(a),
         stream: CommandStream.New(a),
         pre_submit: CommandStream.New(a),
-        encoder_active: false,
         pass_shadow: PassShadow.New(a),
         messages: HeapList[StoredMessage].New(a),
         msg_bytes: HeapList[u8].New(a),
-        err_count: 0,
-        warn_count: 0,
         planted_bug: PlantedBug.None,
         buffers: SlotTable[BufferEntry].New(a),
         textures: SlotTable[TextureEntry].New(a),
@@ -241,12 +236,13 @@ OpenStubWith(heap: &Heap, o: DeviceOptions, cfg: StubConfig): Error!Device from 
         dx_barriers: HeapList[dx.BarrierSpec].New(a),
         dx_passes: HeapList[dx.PassReplaySpec].New(a),
         vk_bcmds: HeapList[vk.BarrierCmd].New(a),
+        ..zero
     )
     box := Box[DeviceState].New(a, st) else e {
         _ = st.FreeAll(a)
         fail e
     }
-    return Device(heap: heap, serial: NextDeviceSerial(), state: box, cell: Cell[u8].New(0))
+    return Device(heap, serial: NextDeviceSerial(), state: box, cell: Cell[u8].New(0))
 }
 
 Native.CloseAll(self, a: &Alloc): int {
@@ -267,13 +263,13 @@ Device.NativeCreateBuffer(mut self, size: int, u: &BufferUsage, label: str): Err
         .Stub(s) { return try s.CreateBuffer(a, size) }
         .Dx(d) {
             spec := dx.BufferSpec(
-                size: size,
+                size,
                 uniform_dynamic: u.uniform_dynamic,
                 uniform: u.uniform,
                 storage: u.storage,
                 map_read: u.map_read,
                 map_write: u.map_write,
-                label: label,
+                label,
             )
             nh := d.CreateBuffer(&spec) else e {
                 SyncDxMessages(a, st)
@@ -286,7 +282,7 @@ Device.NativeCreateBuffer(mut self, size: int, u: &BufferUsage, label: str): Err
         }
         .Vk(v) {
             bd := vk.BufferDesc(
-                size: size,
+                size,
                 vertex: u.vertex,
                 index: u.index,
                 uniform: u.uniform,
@@ -296,9 +292,9 @@ Device.NativeCreateBuffer(mut self, size: int, u: &BufferUsage, label: str): Err
                 copy_dst: u.copy_dst,
                 map_read: u.map_read,
                 map_write: u.map_write,
-                label: label,
+                label,
             )
-            return v.CreateBuffer(bd) else e { fail self.RecordNativeVkError(e) }
+            return v.CreateBuffer(bd) else e fail self.RecordNativeVkError(e)
         }
     }
 }
@@ -311,14 +307,20 @@ Native.DestroyBuffer(mut self, a: &Alloc, id: u64) {
     }
 }
 
-Device.NativeCreateShader(mut self, code: ShaderCode, stage: Stage, entry: str, label: str): Error!u64 {
+Device.NativeCreateShader(
+    mut self,
+    code: ShaderCode,
+    stage: Stage,
+    entry: str,
+    label: str,
+): Error!u64 {
     _ = stage
     _ = entry
     st := self.state.Mut()
     match mut st.native {
         .Stub(s) { return s.AllocHandle() }
-        .Dx(d) { return d.CreateShader(code.dxil) else e { fail MapDxError(e) } }
-        .Vk(v) { return v.CreateShader(code.spirv, label) else e { fail self.RecordNativeVkError(e) } }
+        .Dx(d) { return d.CreateShader(code.dxil) else e fail MapDxError(e) }
+        .Vk(v) { return v.CreateShader(code.spirv, label) else e fail self.RecordNativeVkError(e) }
     }
 }
 
@@ -392,7 +394,7 @@ Device.NativeCreateTexture(mut self, td: &TextureDesc): Error!u64 {
                 view_formats: vfs[0..vcnt],
                 label: td.label,
             )
-            return v.CreateTexture(vtd) else e { fail self.RecordNativeVkError(e) }
+            return v.CreateTexture(vtd) else e fail self.RecordNativeVkError(e)
         }
     }
 }
@@ -414,7 +416,7 @@ Device.NativeCreateView(mut self, ve: &ViewEntry): Error!u64 {
         .Stub(s) { return s.AllocHandle() }
         .Dx(d) {
             spec := dx.ViewSpec(
-                tex_nh: tex_nh,
+                tex_nh,
                 dxgi_rtv_dsv: row.dxgi_rtv_dsv,
                 dxgi_srv: row.dxgi_srv,
                 dxgi_stencil_srv: row.dxgi_stencil_srv,
@@ -453,7 +455,7 @@ Device.NativeCreateView(mut self, ve: &ViewEntry): Error!u64 {
                 is_depth: IsDepthStencilFormat(ve.format),
                 has_stencil: HasStencilAspect(ve.format),
             )
-            return v.CreateView(vd) else e { fail self.RecordNativeVkError(e) }
+            return v.CreateView(vd) else e fail self.RecordNativeVkError(e)
         }
     }
 }
@@ -461,8 +463,8 @@ Device.NativeCreateView(mut self, ve: &ViewEntry): Error!u64 {
 Device.NativeCreateSwapView(mut self): Error!u64 {
     match mut self.state.Mut().native {
         .Stub(s) { return s.AllocHandle() }
-        .Dx(d: _) { fail Unsupported }
-        .Vk(v: _) { return 0 }
+        .Dx(..) { fail Unsupported }
+        .Vk(..) { return 0 }
     }
 }
 
@@ -496,7 +498,7 @@ Device.NativeCreateSampler(mut self, sd: &SamplerDesc): Error!u64 {
                 has_compare: has_cmp,
                 compare: cmp_u,
             )
-            return d.CreateSampler(&spec) else e { fail MapDxError(e) }
+            return d.CreateSampler(&spec) else e fail MapDxError(e)
         }
         .Vk(v) {
             cmp_code := match sd.compare {
@@ -516,7 +518,7 @@ Device.NativeCreateSampler(mut self, sd: &SamplerDesc): Error!u64 {
                 has_compare: sd.compare.IsSome(),
                 compare: cmp_code,
             )
-            return v.CreateSampler(vsd) else e { fail self.RecordNativeVkError(e) }
+            return v.CreateSampler(vsd) else e fail self.RecordNativeVkError(e)
         }
     }
 }
@@ -531,9 +533,9 @@ Native.DestroySampler(mut self, id: u64) {
 
 Device.NativeCreateBindGroupLayout(mut self, entries: []LayoutEntry, label: str): Error!u64 {
     match &self.state.Ref().native {
-        .Stub(s: _) {}
-        .Dx(d: _) { return 0 }
-        .Vk(v: _) { return try self.VkCreateBindGroupLayout(entries, label) }
+        .Stub(..) {}
+        .Dx(..) { return 0 }
+        .Vk(..) { return try self.VkCreateBindGroupLayout(entries, label) }
     }
     match mut self.state.Mut().native {
         .Stub(s) { return s.AllocHandle() }
@@ -544,16 +546,21 @@ Device.NativeCreateBindGroupLayout(mut self, entries: []LayoutEntry, label: str)
 Native.DestroyBindGroupLayout(mut self, id: u64) {
     match mut self {
         .Stub(s) { s.FreeHandle(id) }
-        .Dx(d: _) {}
+        .Dx(..) {}
         .Vk(v) { v.DestroyBindGroupLayout(id) }
     }
 }
 
-Device.NativeCreatePipelineLayout(mut self, groups: []&BindGroupLayout, immediates: int, label: str): Error!u64 {
+Device.NativeCreatePipelineLayout(
+    mut self,
+    groups: []&BindGroupLayout,
+    immediates: int,
+    label: str,
+): Error!u64 {
     match &self.state.Ref().native {
-        .Stub(s: _) {}
-        .Dx(d: _) { return try self.DxCreatePipelineLayout(groups, immediates, label) }
-        .Vk(v: _) { return try self.VkCreatePipelineLayout(groups, immediates, label) }
+        .Stub(..) {}
+        .Dx(..) { return try self.DxCreatePipelineLayout(groups, immediates, label) }
+        .Vk(..) { return try self.VkCreatePipelineLayout(groups, immediates, label) }
     }
     match mut self.state.Mut().native {
         .Stub(s) { return s.AllocHandle() }
@@ -569,11 +576,16 @@ Native.DestroyPipelineLayout(mut self, id: u64) {
     }
 }
 
-Device.NativeCreateBindGroup(mut self, layout_slot: u32, entries: []BindEntry, label: str): Error!u64 {
+Device.NativeCreateBindGroup(
+    mut self,
+    layout_slot: u32,
+    entries: []BindEntry,
+    label: str,
+): Error!u64 {
     match &self.state.Ref().native {
-        .Stub(s: _) {}
-        .Dx(d: _) { return try self.DxCreateBindGroup(layout_slot, entries) }
-        .Vk(v: _) { return try self.VkCreateBindGroup(layout_slot, entries, label) }
+        .Stub(..) {}
+        .Dx(..) { return try self.DxCreateBindGroup(layout_slot, entries) }
+        .Vk(..) { return try self.VkCreateBindGroup(layout_slot, entries, label) }
     }
     match mut self.state.Mut().native {
         .Stub(s) { return s.AllocHandle() }
@@ -598,9 +610,9 @@ Device.NativeCreateRenderPipeline(
     d: &RenderPipelineDesc,
 ): Error!u64 {
     match &self.state.Ref().native {
-        .Stub(s: _) {}
-        .Dx(d: _) { return try self.DxCreateRenderPipeline(io, layout_slot, vs_slot, fs_slot, d) }
-        .Vk(v: _) { return try self.VkCreateRenderPipeline(io, layout_slot, vs_slot, fs_slot, d) }
+        .Stub(..) {}
+        .Dx(..) { return try self.DxCreateRenderPipeline(io, layout_slot, vs_slot, fs_slot, d) }
+        .Vk(..) { return try self.VkCreateRenderPipeline(io, layout_slot, vs_slot, fs_slot, d) }
     }
     match mut self.state.Mut().native {
         .Stub(s) { return s.AllocHandle() }
@@ -608,11 +620,17 @@ Device.NativeCreateRenderPipeline(
     }
 }
 
-Device.NativeCreateComputePipeline(mut self, io: Io, layout_slot: u32, cs_slot: u32, label: str): Error!u64 {
+Device.NativeCreateComputePipeline(
+    mut self,
+    io: Io,
+    layout_slot: u32,
+    cs_slot: u32,
+    label: str,
+): Error!u64 {
     match &self.state.Ref().native {
-        .Stub(s: _) {}
-        .Dx(d: _) { return try self.DxCreateComputePipeline(io, layout_slot, cs_slot, label) }
-        .Vk(v: _) { return try self.VkCreateComputePipeline(io, layout_slot, cs_slot, label) }
+        .Stub(..) {}
+        .Dx(..) { return try self.DxCreateComputePipeline(io, layout_slot, cs_slot, label) }
+        .Vk(..) { return try self.VkCreateComputePipeline(io, layout_slot, cs_slot, label) }
     }
     match mut self.state.Mut().native {
         .Stub(s) { return s.AllocHandle() }
@@ -628,14 +646,21 @@ Native.DestroyPipeline(mut self, id: u64) {
     }
 }
 
-Device.NativeCreateSwapchain(mut self, o: &SwapchainOptions, w: int, h: int, window_handle: uint, window_instance: uint): Error!u64 {
+Device.NativeCreateSwapchain(
+    mut self,
+    o: &SwapchainOptions,
+    w: int,
+    h: int,
+    window_handle: uint,
+    window_instance: uint,
+): Error!u64 {
     match mut self.state.Mut().native {
         .Stub(s) { return s.AllocHandle() }
-        .Dx(d: _) { fail Unsupported }
+        .Dx(..) { fail Unsupported }
         .Vk(v) {
             sc_opts := vk.SwapchainOptions(
-                window_handle: window_handle,
-                window_instance: window_instance,
+                window_handle,
+                window_instance,
                 vk_format: RowOf(o.format).vk_format,
                 format_idx: FormatIndex(o.format),
                 mode: VkPresentModeCode(o.mode),
@@ -644,7 +669,7 @@ Device.NativeCreateSwapchain(mut self, o: &SwapchainOptions, w: int, h: int, win
                 width: w,
                 height: h,
             )
-            return v.CreateSwapchain(sc_opts) else e { fail self.RecordNativeVkError(e) }
+            return v.CreateSwapchain(sc_opts) else e fail self.RecordNativeVkError(e)
         }
     }
 }

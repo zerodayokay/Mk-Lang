@@ -19,7 +19,7 @@ TuCode(e: Error): int {
         Canceled { 1 }
         InvalidAddress { 2 }
         AddrInUse { 3 }
-        Os(code: _) { 4 }
+        Os { 4 }
         _ { 5 }
     }
 }
@@ -41,7 +41,7 @@ TuLo(v6: bool, p: int): Addr {
         ip[0] = 127
         ip[3] = 1
     }
-    return Addr(ip: ip, port: Trunc[u16](p), v6: v6)
+    return Addr(ip, port: Trunc[u16](p), v6)
 }
 
 // TuSame: equal addresses.
@@ -97,7 +97,7 @@ test "Udp echo on IPv4 and IPv6 loopback: Port, peer, a cut datagram, an empty o
         a.Send(io, &big, TuLo(v6, pb)) else {
             Assert(false)
         }
-        (n: n3, peer: _) := b.Recv(io, mut buf[0..10]) else {
+        (n: n3, ..) := b.Recv(io, mut buf[0..10]) else {
             Panic("Recv failed")
         }
         Assert(n3 == 10 && buf[9] == 9)
@@ -120,7 +120,7 @@ test "Udp echo on IPv4 and IPv6 loopback: Port, peer, a cut datagram, an empty o
             Panic("Recv failed")
         }
         Assert(n5 == 0 && TuSame(&p5, &want))
-        (n: n6, peer: _) := b.Recv(io, mut buf) else {
+        (n: n6, ..) := b.Recv(io, mut buf) else {
             Panic("Recv failed")
         }
         Assert(n6 == 2)
@@ -151,7 +151,7 @@ test "Udp: the largest IPv4 datagram, 65,507 bytes, goes whole (Windows); a larg
         a.Send(io, big[0..65_507], TuLo(false, b.Port())) else {
             Assert(false)
         }
-        (n: n, peer: _) := b.Recv(io, mut back[..]) else {
+        (n: n, ..) := b.Recv(io, mut back[..]) else {
             Panic("Recv failed")
         }
         Assert(n == 65_507 && back[0] == 0 && back[65_506] == Trunc[u8](65_506 % 251))
@@ -165,7 +165,7 @@ test "Udp: the largest IPv4 datagram, 65,507 bytes, goes whole (Windows); a larg
     a.Send(io, &msg, TuLo(false, b.Port())) else {
         Assert(false)
     }
-    (n: n2, peer: _) := b.Recv(io, mut back[..]) else {
+    (n: n2, ..) := b.Recv(io, mut back[..]) else {
         Panic("Recv failed")
     }
     Assert(n2 == 3 && back[2] == 3)
@@ -342,7 +342,7 @@ test "Udp: a Recv ends with Canceled when cancelled at entry, while waiting in t
         Assert(false)
     }
     var buf: [8]u8 = [0; 8]
-    (n: n, peer: _) := b.Recv(io, mut buf) else {
+    (n: n, ..) := b.Recv(io, mut buf) else {
         Panic("Recv failed")
     }
     Assert(n == 3 && buf[2] == 3)
@@ -352,17 +352,13 @@ test "Udp: a Recv ends with Canceled when cancelled at entry, while waiting in t
 
 // TuRecvCount is Recv's count, or -1 on an error.
 TuRecvCount(d: &Datagram, io: Io, buf: mut []u8): int {
-    (n: n, peer: _) := d.Recv(io, buf) else {
-        return -1
-    }
+    (n: n, ..) := d.Recv(io, buf) else return -1
     return n
 }
 
 // TuBindCode binds addr and closes it: 0, or TuCode of the error.
 TuBindCode(io: Io, addr: str): int {
-    x := Bind(io, addr) else e {
-        return TuCode(e)
-    }
+    x := Bind(io, addr) else e return TuCode(e)
     x.Close()
     return 0
 }
@@ -443,9 +439,7 @@ TuServe(d: Datagram, io: Io, echoed: &raw.Atomic[u32], bad: &raw.Atomic[u32]) {
 TuWatch(t: &Scope, io: Io, prog: &raw.Atomic[u32]) {
     var last := prog.Load()
     for {
-        io.Sleep(core.DurationOf(2_000_000_000)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(2_000_000_000)) else return
         now := prog.Load()
         if now == last {
             t.Cancel()
@@ -476,7 +470,15 @@ TuClient(io: Io, id: int, ps: int, rounds: int, bad: &raw.Atomic[u32]) {
 }
 
 // TuClientRounds is TuClient's loop; a Canceled (the watchdog) ends it.
-TuClientRounds(d: &Datagram, io: Io, id: int, ps: int, rounds: int, prog: &raw.Atomic[u32], bad: &raw.Atomic[u32]) {
+TuClientRounds(
+    d: &Datagram,
+    io: Io,
+    id: int,
+    ps: int,
+    rounds: int,
+    prog: &raw.Atomic[u32],
+    bad: &raw.Atomic[u32],
+) {
     var out: [3]u8 = [0; 3]
     var back: [16]u8 = [0; 16]
     to := TuLo(false, ps)
@@ -499,7 +501,10 @@ TuClientRounds(d: &Datagram, io: Io, id: int, ps: int, rounds: int, prog: &raw.A
             }
             continue
         }
-        if n != 3 || back[0] != out[0] || back[1] != out[1] || back[2] != out[2] || !TuSame(&p, &to) {
+        if n != 3 || back[0] != out[0] || back[1] != out[1] || back[2] != out[2] || !TuSame(
+            &p,
+            &to,
+        ) {
             _ = bad.Add(1)
         }
     }
@@ -527,9 +532,7 @@ test "Udp: 8 client tasks, 10,000 round trips through one server socket, every f
 
 // TuParse is ParseAddr's verdict on s: 1 parsed, 2 InvalidAddress, 5 other.
 TuParse(s: str): int {
-    _ = ParseAddr(s) else e {
-        return 1 + TuCode(e) - 1
-    }
+    _ = ParseAddr(s) else e return 1 + TuCode(e) - 1
     return 1
 }
 
@@ -642,7 +645,7 @@ TuResCode(e: Error | OutOfMemory): int {
         Canceled { 1 }
         InvalidAddress { 2 }
         AddrInUse { 3 }
-        Os(code: _) { 4 }
+        Os { 4 }
         OutOfMemory { 6 }
         _ { 5 }
     }
@@ -784,9 +787,7 @@ TuBusy(io: Io) {
 // TuNap sleeps 1 ms twenty times.
 TuNap(io: Io) {
     for _ in 0..20 {
-        io.Sleep(core.DurationOf(1_000_000)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(1_000_000)) else return
     }
 }
 
@@ -830,14 +831,22 @@ TuPeer(hi0: u8, hi1: u8, z: u32): core.IoAddr {
     ip[0] = hi0
     ip[1] = hi1
     ip[15] = 1
-    return core.IoAddr(ip: ip, port: 9, v6: true, zone: z)
+    return core.IoAddr(ip, port: 9, v6: true, zone: z)
 }
 
 test "Recv names a link-local peer only in the socket's own zone, and Send addresses a link-local peer in that zone" (sys: &System) {
     // fe80::/10 is fe80:: to febf:ffff::; fec0:: (old site-local) and
     // fe00:: are outside it.
-    for c in [(a: 0xFE, b: 0x80, ll: true), (a: 0xFE, b: 0xBF, ll: true), (a: 0xFE, b: 0xC0, ll: false),
-        (a: 0xFE, b: 0x7F, ll: false), (a: 0x20, b: 0x01, ll: false), (a: 0xFF, b: 0x02, ll: false)] {
+    for c in [(a: 0xFE, b: 0x80, ll: true), (a: 0xFE, b: 0xBF, ll: true), (
+        a: 0xFE,
+        b: 0xC0,
+        ll: false,
+    ),
+        (
+            a: 0xFE,
+            b: 0x7F,
+            ll: false,
+        ), (a: 0x20, b: 0x01, ll: false), (a: 0xFF, b: 0x02, ll: false)] {
         q := TuPeer(Trunc[u8](c.a), Trunc[u8](c.b), 0)
         Assert(IsLinkLocal(&q.ip) == c.ll)
     }
@@ -857,21 +866,41 @@ test "Recv names a link-local peer only in the socket's own zone, and Send addre
     // IPv4 socket refused.
     var dst := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 9)
     ll := Addr(ip: TuPeer(0xFE, 0x80, 0).ip, port: 7, v6: true)
-    Assert(SendDst(true, 5, &ll, mut dst) && dst.zone == 5 && dst.v6 && dst.port == 7 && dst.ip[0] == 0xFE)
+    Assert(SendDst(
+        true,
+        5,
+        &ll,
+        mut dst,
+    ) && dst.zone == 5 && dst.v6 && dst.port == 7 && dst.ip[0] == 0xFE)
     Assert(SendDst(true, 0, &ll, mut dst) && dst.zone == 0)
     gl := Addr(ip: TuPeer(0x20, 0x01, 0).ip, port: 7, v6: true)
     Assert(SendDst(true, 5, &gl, mut dst) && dst.zone == 0 && dst.ip[0] == 0x20)
     l4 := TuLo(false, 8)
-    Assert(SendDst(true, 5, &l4, mut dst) && dst.v6 && dst.zone == 0 && dst.ip[10] == 0xFF && dst.ip[11] == 0xFF &&
+    Assert(SendDst(
+        true,
+        5,
+        &l4,
+        mut dst,
+    ) && dst.v6 && dst.zone == 0 && dst.ip[10] == 0xFF && dst.ip[11] == 0xFF &&
         dst.ip[12] == 127 && dst.ip[15] == 1 && dst.port == 8)
-    Assert(SendDst(false, 0, &l4, mut dst) && !dst.v6 && dst.ip[0] == 127 && dst.ip[3] == 1 && dst.ip[10] == 0)
+    Assert(SendDst(
+        false,
+        0,
+        &l4,
+        mut dst,
+    ) && !dst.v6 && dst.ip[0] == 127 && dst.ip[3] == 1 && dst.ip[10] == 0)
     var mip: [16]u8 = [0; 16]
     mip[10] = 0xFF
     mip[11] = 0xFF
     mip[12] = 10
     mip[15] = 3
     mapped := Addr(ip: mip, port: 6, v6: true)
-    Assert(SendDst(false, 0, &mapped, mut dst) && !dst.v6 && dst.ip[0] == 10 && dst.ip[3] == 3 && dst.ip[10] == 0)
+    Assert(SendDst(
+        false,
+        0,
+        &mapped,
+        mut dst,
+    ) && !dst.v6 && dst.ip[0] == 10 && dst.ip[3] == 3 && dst.ip[10] == 0)
     Assert(!SendDst(false, 0, &gl, mut dst) && !SendDst(false, 0, &ll, mut dst))
     // A loopback peer has zone 0 on both targets, so the IPv6 echo of
     // The echo block passes this check; a socket bound with zone 0 keeps it.
@@ -946,9 +975,7 @@ struct TuGot {
 
 // TuTimer cancels s after ns nanoseconds, unless s is cancelled first.
 TuTimer(s: &Scope, io: Io, ns: i64) {
-    io.Sleep(core.DurationOf(ns)) else {
-        return
-    }
+    io.Sleep(core.DurationOf(ns)) else return
     s.Cancel()
 }
 
@@ -1028,7 +1055,10 @@ test "Udp: a Recv cancelled with its datagram in flight either returns it or lea
         // round's, never none. The first wrong round fails the block, so a
         // runtime that loses datagrams fails in 2 s, not at the timeout.
         want := TuLo(false, Trunc[int](from.Load()))
-        Assert(g.code == 0 && g.n == 2 && buf[0] == Trunc[u8](k) && buf[1] == Trunc[u8](k >> 8) && TuSame(&g.peer, &want))
+        Assert(g.code == 0 && g.n == 2 && buf[0] == Trunc[u8](k) && buf[1] == Trunc[u8](k >> 8) && TuSame(
+            &g.peer,
+            &want,
+        ))
     }
     // Both outcomes occur (measured on Windows: the Recv cancelled before
     // the send is Canceled, the one sent to first returns the datagram).

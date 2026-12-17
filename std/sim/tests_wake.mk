@@ -11,9 +11,7 @@ import std.runtime
 
 WkWaiter(io: Io, a: &atomic.Atomic[u32], seen: &atomic.Atomic[i64]) {
     for a.Load(atomic.Acquire) == 0 {
-        a.Wait(io, 0) else {
-            return
-        }
+        a.Wait(io, 0) else return
     }
     _ = seen.FetchAdd(1, atomic.Relaxed)
 }

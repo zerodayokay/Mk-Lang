@@ -2,9 +2,10 @@
 // and an add, and everything in an arena is freed at once. The same code must
 // also run inside compile-time evaluation, which has no addresses.
 //
-// What: Arena (New, NewIn, Put, Slice, SliceAligned, Dup, Fmt, Sub, Alloc,
-// Reset, Free), HeapArena, std's one Send arena, and the arena of a
-// compile-time evaluation (MakeEvalArena, EvalPageTable, Evaluating).
+// What: Arena (New, NewIn, Put, Slice, BytesUninit, SliceAligned, Dup, Fmt,
+// Sub, Alloc, Reset, Trim, Free), ArenaHeld helpers, and HeapArena, std's one
+// Send arena. ArenaMark lives in mem_arena_mark.mk and compile-time evaluation
+// arenas live in mem_eval_arena.mk.
 //
 // How: chunks come from a source allocator (a Heap's for Arena.New, any
 // &Alloc for Arena.NewIn) and double from FirstChunk up to MaxChunk. The
@@ -30,18 +31,6 @@ import std.raw
 /// or Free. Linear: it ends in Free.
 export linear mut view struct Arena {
     hdr: *ArenaHdr
-}
-
-/// A saved bump-allocation position inside an Arena, returned by Arena.Mark
-/// and restored in LIFO order by Arena.Rewind. Plain.
-export struct ArenaMark {
-    hdr: *ArenaHdr
-    chunk: *Chunk
-    used: int
-    next: int
-    top_ord: *Chunk
-    acur: *Chunk
-    acur_used: int
 }
 
 // src is the chunk source: the Alloc every chunk comes from and goes back
@@ -162,7 +151,11 @@ const MaxBytes = 9223372036854775807
 // The table behind Arena.Alloc(): alloc bumps, resize grows or shrinks the
 // last block in place only, free gives back the last block, or the newest
 // chunk when the block has it to itself (FreeOwnChunk).
-const ArenaTable = AllocTable(alloc: ArenaAllocEntry, resize: ArenaResizeEntry, free: ArenaFreeEntry)
+const ArenaTable = AllocTable(
+    alloc: ArenaAllocEntry,
+    resize: ArenaResizeEntry,
+    free: ArenaFreeEntry,
+)
 
 // A request through Alloc() comes from any std container: a negative size,
 // an alignment that is not a power of two, or one over MaxAlign is a failed
@@ -273,7 +266,10 @@ FreeOwnChunk(h: *ArenaHdr, p: *u8, size: int, align: int) {
         if raw.IsNull(c) || ChunkShift(c) != shift {
             return
         }
-        if ((*c).size & SizeMask()) != room + size || !raw.Same(p, raw.Offset(raw.PtrCast[Chunk, u8](c), room)) {
+        if ((*c).size & SizeMask()) != room + size || !raw.Same(
+            p,
+            raw.Offset(raw.PtrCast[Chunk, u8](c), room),
+        ) {
             return
         }
         if shift != 0 {
@@ -306,7 +302,10 @@ AlignedLast(h: *ArenaHdr, p: *u8, n: int): *AlignedChunk {
             return raw.Null[AlignedChunk]()
         }
         ac := raw.PtrCast[Chunk, AlignedChunk](c)
-        if n > (*ac).used || !raw.Same(raw.Offset(p, n), raw.Offset(raw.PtrCast[Chunk, u8](c), (*ac).used)) {
+        if n > (*ac).used || !raw.Same(
+            raw.Offset(p, n),
+            raw.Offset(raw.PtrCast[Chunk, u8](c), (*ac).used),
+        ) {
             return raw.Null[AlignedChunk]()
         }
         return ac
@@ -522,7 +521,10 @@ BumpAlignedSlow(h: *ArenaHdr, size: int, align: int): *u8 {
                 return raw.Null[u8]()
             }
             c := raw.PtrCast[u8, Chunk](p)
-            raw.Write(c, Chunk(prev: raw.Null[Chunk](), size: total | (Log2(align) << ShiftAt) | OwnBit))
+            raw.Write(
+                c,
+                Chunk(prev: raw.Null[Chunk](), size: total | (Log2(align) << ShiftAt) | OwnBit),
+            )
             LinkChunk(h, c)
             return raw.Offset(p, align)
         }
@@ -537,7 +539,10 @@ BumpAlignedSlow(h: *ArenaHdr, size: int, align: int): *u8 {
         if IsAlignedCur(head) {
             (*head).size = (*head).size & ~CurBit
         }
-        raw.Write(raw.PtrCast[u8, AlignedChunk](p), AlignedChunk(prev: head, size: n | (Log2(base) << ShiftAt) | CurBit, used: need))
+        raw.Write(
+            raw.PtrCast[u8, AlignedChunk](p),
+            AlignedChunk(prev: head, size: n | (Log2(base) << ShiftAt) | CurBit, used: need),
+        )
         (*h).chunks = raw.PtrCast[u8, Chunk](p)
         return raw.Offset(p, room)
     }
@@ -698,8 +703,11 @@ NewArena(a: &Alloc, line: bool): OutOfMemory!Arena from a {
         hdr := raw.PtrCast[u8, ArenaHdr](q)
         room := HdrRoom()
         raw.Write(hdr, ArenaHdr(src: raw.Of(a), own: Alloc(ctx: q, table: &ArenaTable),
-            base: raw.Offset(p, room), used: 0, size: FirstChunk - room, chunks: c, next: (FirstChunk * 2) | flag))
-        return Arena(hdr: hdr)
+            base: raw.Offset(
+                p,
+                room,
+            ), used: 0, size: FirstChunk - room, chunks: c, next: (FirstChunk * 2) | flag))
+        return Arena(hdr)
     }
 }
 
@@ -785,7 +793,10 @@ export Arena.SliceAligned[T](&self, n: int, align: int): OutOfMemory!mut []T {
         raw.Fail(8, "Arena.SliceAligned: alignment not a power of two from 1 to 65536")
     }
     if align > AlignOfT[T]() && Evaluating() {
-        raw.Fail(8, "Arena.SliceAligned: an alignment over the element type's at compile time, where static data keeps only the type's; use an align(n) element type")
+        raw.Fail(
+            8,
+            "Arena.SliceAligned: an alignment over the element type's at compile time, where static data keeps only the type's; use an align(n) element type",
+        )
     }
     size := SizeOfT[T]()
     if size > 0 && n > MaxBytes / size {
@@ -850,114 +861,6 @@ export Arena.Sub(&self): OutOfMemory!Arena {
 export Arena.Alloc(&self): &Alloc {
     unsafe "hdr is this arena's live header, alive while self is" {
         return &(*self.hdr).own
-    }
-}
-
-/// Captures the arena's current allocation position for a later LIFO Rewind.
-/// O(1) in typical use; allocates nothing.
-export Arena.Mark(&self): ArenaMark {
-    h := self.hdr
-    unsafe "hdr is this arena's live header, alive while self is" {
-        head := (*h).chunks
-        var acur := raw.Null[Chunk]()
-        var acur_used := 0
-        var top_ord := head
-        if IsAlignedCur(head) {
-            acur = head
-            acur_used = (*raw.PtrCast[Chunk, AlignedChunk](head)).used
-            top_ord = (*head).prev
-        }
-        var cur := raw.Null[Chunk]()
-        var c := top_ord
-        for !raw.IsNull(c) {
-            if ChunkShift(c) == 0 && IsCurrent(h, c) {
-                cur = c
-                break
-            }
-            c = (*c).prev
-        }
-        return ArenaMark(
-            hdr: h,
-            chunk: cur,
-            used: (*h).used,
-            next: (*h).next,
-            top_ord: top_ord,
-            acur: acur,
-            acur_used: acur_used,
-        )
-    }
-}
-
-/// Ends every loan of the arena and rewinds its bump position back to mark,
-/// returning all chunks allocated after mark to the chunk source. Marks must
-/// be rewound in LIFO order and not after Reset or Trim; passing a mark from
-/// another arena or a stale mark panics (code 8). O(chunks allocated since mark);
-/// allocates nothing.
-export Arena.Rewind(mut self, mark: ArenaMark) ends self {
-    h := self.hdr
-    unsafe "hdr is this arena's live header; nothing borrows the arena now" {
-        if !raw.Same(mark.hdr, h) {
-            raw.Fail(8, "Arena.Rewind: mark belongs to a different arena")
-        }
-        head := (*h).chunks
-        if raw.IsNull(mark.top_ord) {
-            if !raw.IsNull(head) || mark.used > (*h).used {
-                raw.Fail(8, "Arena.Rewind: stale or invalid mark")
-            }
-            (*h).used = mark.used
-            (*h).next = mark.next
-            return
-        }
-        var found_top := false
-        var found_acur := raw.IsNull(mark.acur)
-        var scan := head
-        for !raw.IsNull(scan) {
-            if !found_acur && raw.Same(scan, mark.acur) {
-                found_acur = true
-            }
-            if raw.Same(scan, mark.top_ord) {
-                found_top = true
-                break
-            }
-            scan = (*scan).prev
-        }
-        if !found_top || !found_acur {
-            raw.Fail(8, "Arena.Rewind: stale or invalid mark")
-        }
-        if !raw.IsNull(mark.chunk) && IsCurrent(h, mark.chunk) && mark.used > (*h).used {
-            raw.Fail(8, "Arena.Rewind: stale or invalid mark")
-        }
-        if !raw.IsNull(mark.acur) && raw.Same(head, mark.acur) && mark.acur_used > (*raw.PtrCast[Chunk, AlignedChunk](mark.acur)).used {
-            raw.Fail(8, "Arena.Rewind: stale or invalid mark")
-        }
-        a := &*(*h).src
-        var c := head
-        for !raw.IsNull(c) && !raw.Same(c, mark.top_ord) {
-            prev := (*c).prev
-            if raw.IsNull(mark.acur) || !raw.Same(c, mark.acur) {
-                if ChunkShift(c) != 0 {
-                    FreeAligned(a, c)
-                } else {
-                    size := (*c).size
-                    FreeBytes(a, raw.PtrCast[Chunk, u8](c), size, ChunkSrc(h))
-                }
-            }
-            c = prev
-        }
-        if !raw.IsNull(mark.acur) {
-            ac := raw.PtrCast[Chunk, AlignedChunk](mark.acur)
-            (*ac).prev = mark.top_ord
-            (*ac).size = (*ac).size | CurBit
-            (*ac).used = mark.acur_used
-            (*h).chunks = mark.acur
-        } else {
-            (*h).chunks = mark.top_ord
-        }
-        if !raw.IsNull(mark.chunk) {
-            UseChunk(h, mark.chunk)
-        }
-        (*h).used = mark.used
-        (*h).next = mark.next
     }
 }
 
@@ -1171,7 +1074,7 @@ unsafe impl Send for HeapArena {}
 /// A new arena on h, as Arena.New. O(1): one heap allocation.
 export HeapArena.New(h: &Heap): OutOfMemory!HeapArena {
     x := try Arena.New(h)
-    return HeapArena(x: x)
+    return HeapArena(x)
 }
 
 /// The arena itself, for the task that holds this value. O(1).
@@ -1183,85 +1086,4 @@ export HeapArena.Arena(&self): &Arena from self {
 export HeapArena.Free(self) {
     HeapArena(x) := self
     x.Free()
-}
-
-// EvalArena: the arena of
-// one compile-time evaluation, and the page source under it. The evaluator
-// calls MakeEvalArena (Config.EvalArena) for EvalArena() and Gen.Arena(),
-// once per evaluation, and replaces EvalPageAlloc and EvalPageFree by key
-// (Config.PageAlloc, Config.PageFree) with a fresh zero-filled evaluation
-// allocation and its release. So the arena is this file's ordinary Arena
-// code over evaluation memory, and lives until the evaluation ends: nothing
-// frees it, and its Heap record and Arena value sit in pages of their own.
-// None of the three runs natively: EvalArena() is legal only where the
-// evaluator runs (E0705), so the native bodies are a panic.
-
-// The page source's allocate: size bytes, zero-filled, aligned to
-// ChunkAlign; null when size is negative.
-EvalPageAlloc(size: int): *u8 {
-    raw.Fail(8, "EvalPageAlloc runs only at compile time")
-    return raw.Null[u8]()
-}
-
-// The page source's free of a block EvalPageAlloc gave, with its size.
-EvalPageFree(p: *u8, size: int) {
-    raw.Fail(8, "EvalPageFree runs only at compile time")
-}
-
-// The Heap table under an evaluation's arena: alloc and free are the page
-// source's, resize never grows in place (the arena does not call it).
-const EvalPageTable = AllocTable(alloc: EvalPageAllocEntry, resize: EvalPageResizeEntry, free: EvalPageFreeEntry)
-
-// Any power of two up to MaxAlign, like ArenaAllocEntry: evaluation
-// memory has no addresses, so an alignment cannot be observed there and
-// every block serves it; an aligned chunk's bytes start at an offset that is
-// a multiple of its alignment, which is all the arena relies on.
-EvalPageAllocEntry(ctx: *u8, size: int, align: int): *u8 {
-    if size < 0 || align <= 0 || align > MaxAlign || (align & (align - 1)) != 0 {
-        return raw.Null[u8]()
-    }
-    return EvalPageAlloc(size)
-}
-
-EvalPageResizeEntry(ctx: *u8, p: *u8, old: int, new: int, align: int): bool {
-    return false
-}
-
-EvalPageFreeEntry(ctx: *u8, p: *u8, size: int, align: int) {
-    if !raw.IsNull(p) {
-        EvalPageFree(p, size)
-    }
-}
-
-// Config.EvalArena: a Heap over the page source, an Arena on it, both in
-// pages of their own, and the arena's reference. An evaluation out of memory
-// stops at its step limit before a page fails, so a null page is a panic.
-MakeEvalArena(): &Arena {
-    unsafe "fresh evaluation pages, written once and never freed: they live until the evaluation ends" {
-        hp := raw.PtrCast[u8, Heap](EvalPageAlloc(SizeOf[Heap]()))
-        if raw.IsNull(hp) {
-            raw.Fail(8, "MakeEvalArena: no page")
-        }
-        raw.Write(hp, MakeHeap(raw.Null[u8](), raw.Of(&EvalPageTable)))
-        ar := Arena.New(&*hp) else {
-            raw.Fail(8, "MakeEvalArena: no page")
-        }
-        ap := raw.PtrCast[u8, Arena](EvalPageAlloc(SizeOf[Arena]()))
-        if raw.IsNull(ap) {
-            ar.Free()
-            raw.Fail(8, "MakeEvalArena: no page")
-        }
-        raw.Write(ap, ar)
-        return &*ap
-    }
-}
-
-// Evaluating reports whether a compile-time evaluation runs the caller.
-// The evaluator replaces it by key (Config.Evaluating) with true; natively it is false. Every arena an
-// evaluation reaches, MakeEvalArena's, a Sub, an Arena.NewIn over any Alloc
-// in evaluation memory, holds memory that becomes static data aligned to
-// its type only, so SliceAligned asks this and not the arena.
-// O(1).
-Evaluating(): bool {
-    return false
 }

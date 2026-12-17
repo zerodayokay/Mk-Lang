@@ -23,7 +23,13 @@ EncodeRawSection(out: mut []u8, pairs: [](name: str, value: str)): int {
 }
 
 // Helper: writes a HEADERS frame with the given QPACK pairs to a raw MuxStream.
-WriteRawHeaders(io: Io, m: &net.Mux, s: &net.MuxStream, pairs: [](name: str, value: str), fin: bool): net.Error!void {
+WriteRawHeaders(
+    io: Io,
+    m: &net.Mux,
+    s: &net.MuxStream,
+    pairs: [](name: str, value: str),
+    fin: bool,
+): net.Error!void {
     var sec: [512]u8 = [0; 512]
     slen := EncodeRawSection(mut sec[16..], pairs)
     hlen := 1 + VarintLen(Cast[u64](slen))
@@ -33,7 +39,13 @@ WriteRawHeaders(io: Io, m: &net.Mux, s: &net.MuxStream, pairs: [](name: str, val
 }
 
 // Helper: asserts RequestHead fails with Violation(want_code, want_stream).
-AssertReqViolation(ex: &Exchange, io: Io, block: mut hf.FieldBlock, want_code: u64, want_is_conn: bool) {
+AssertReqViolation(
+    ex: &Exchange,
+    io: Io,
+    block: mut hf.FieldBlock,
+    want_code: u64,
+    want_is_conn: bool,
+) {
     var code: u64 = 0
     var stream: i64 = -99
     ex.RequestHead(io, block) else e {

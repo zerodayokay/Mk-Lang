@@ -36,7 +36,10 @@ ClaimPipeState(pipe: uint): u32 {
         var name: [16]u16 = [0; 16]
         _ = Wide("ntdll.dll", mut name)
         m := GetModuleHandleW(raw.Data(&name))
-        p := if m != 0 { GetProcAddress(m, raw.StrData("NtQueryInformationFile\u{0}")) } else { raw.Null[u8]() }
+        p := if m != 0 { GetProcAddress(
+            m,
+            raw.StrData("NtQueryInformationFile\u{0}"),
+        ) } else { raw.Null[u8]() }
         if raw.IsNull(p) {
             return 0
         }
@@ -46,7 +49,13 @@ ClaimPipeState(pipe: uint): u32 {
         // ULONGs, NamedPipeState the ninth.
         var iosb: [2]u64 = [0; 2]
         var info: [10]u32 = [0; 10]
-        if f(pipe, raw.DataMut(mut iosb), raw.PtrCast[u32, u8](raw.DataMut(mut info)), 40, ClaimPipeLocalInfo) != 0 {
+        if f(
+            pipe,
+            raw.DataMut(mut iosb),
+            raw.PtrCast[u32, u8](raw.DataMut(mut info)),
+            40,
+            ClaimPipeLocalInfo,
+        ) != 0 {
             return 0
         }
         return info[8]
@@ -111,7 +120,15 @@ export WinCopyRemoteHandle(proc: uint, remote: uint): OsResult {
     }
     var out: uint = 0
     unsafe "kernel32; out is a word in this frame" {
-        if DuplicateHandle(proc, remote, GetCurrentProcess(), raw.OfMut(mut out), 0, 0, IpcDupSameAccess) == 0 {
+        if DuplicateHandle(
+            proc,
+            remote,
+            GetCurrentProcess(),
+            raw.OfMut(mut out),
+            0,
+            0,
+            IpcDupSameAccess,
+        ) == 0 {
             return LastError()
         }
     }
@@ -146,7 +163,14 @@ export WinPipePeerGone(pipe: uint, proc: uint): bool {
         var a := u64(raw.Addr(f))
         peek := raw.Read(raw.PtrCast[u64, fn(uint, *u8, u32, *u32, *u32, *u32): i32](raw.Of(&a)))
         var avail: u32 = 0
-        if peek(pipe, raw.Null[u8](), 0, raw.Null[u32](), raw.OfMut(mut avail), raw.Null[u32]()) != 0 {
+        if peek(
+            pipe,
+            raw.Null[u8](),
+            0,
+            raw.Null[u32](),
+            raw.OfMut(mut avail),
+            raw.Null[u32](),
+        ) != 0 {
             return false
         }
         e := GetLastError()

@@ -114,7 +114,16 @@ ParseTmp(nd: int, base: int, k: int, table: [][]u64, depth: u8): int {
 // ParseInto sets z to the value of the digits d in base ub; z holds any
 // number of d.Len() digits, table[i] is bb^(2^i) for every split below, and
 // tmp has ParseTmp(d.Len(), depth) words. At depth 0 it takes Horner's rule.
-ParseInto(z: mut []u64, d: []u8, base: int, ub: u64, k: int, table: [][]u64, tmp: mut []u64, depth: u8) {
+ParseInto(
+    z: mut []u64,
+    d: []u8,
+    base: int,
+    ub: u64,
+    k: int,
+    table: [][]u64,
+    tmp: mut []u64,
+    depth: u8,
+) {
     nd := d.Len()
     if nd <= ParseLeafDigits || depth == 0 {
         ParseHorner(z, d, ub, k)

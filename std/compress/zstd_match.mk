@@ -44,8 +44,32 @@ ZDfLog(n: int): int {
 }
 
 // ZDfScanBase runs ZDfScan with an explicit base offset added to table slots.
-ZDfScanBase(src: []u8, start: int, end: int, hist_floor: int, strength: int, base: int, rep: mut ZRep, long: mut []u32, short: mut []u32, lit_buf: mut []u8, seqs: mut []ZSeq): (nlit: int, nseq: int) {
-    return kernel.ZstdDfScan(src, start, end, hist_floor, strength, base, rep, long, short, lit_buf, seqs)
+ZDfScanBase(
+    src: []u8,
+    start: int,
+    end: int,
+    hist_floor: int,
+    strength: int,
+    base: int,
+    rep: mut ZRep,
+    long: mut []u32,
+    short: mut []u32,
+    lit_buf: mut []u8,
+    seqs: mut []ZSeq,
+): (nlit: int, nseq: int) {
+    return kernel.ZstdDfScan(
+        src,
+        start,
+        end,
+        hist_floor,
+        strength,
+        base,
+        rep,
+        long,
+        short,
+        lit_buf,
+        seqs,
+    )
 }
 
 // ZDfScan finds LZ77 sequences in src[start..end] with matches reaching back
@@ -53,6 +77,29 @@ ZDfScanBase(src: []u8, start: int, end: int, hist_floor: int, strength: int, bas
 // lit_buf and sequences into seqs. long and short are power-of-two tables
 // that persist across blocks of one frame. A position's skip distance
 // grows by one for every 1 << strength literals since the last match.
-ZDfScan(src: []u8, start: int, end: int, hist_floor: int, strength: int, rep: mut ZRep, long: mut []u32, short: mut []u32, lit_buf: mut []u8, seqs: mut []ZSeq): (nlit: int, nseq: int) {
-    return kernel.ZstdDfScan(src, start, end, hist_floor, strength, 1, rep, long, short, lit_buf, seqs)
+ZDfScan(
+    src: []u8,
+    start: int,
+    end: int,
+    hist_floor: int,
+    strength: int,
+    rep: mut ZRep,
+    long: mut []u32,
+    short: mut []u32,
+    lit_buf: mut []u8,
+    seqs: mut []ZSeq,
+): (nlit: int, nseq: int) {
+    return kernel.ZstdDfScan(
+        src,
+        start,
+        end,
+        hist_floor,
+        strength,
+        1,
+        rep,
+        long,
+        short,
+        lit_buf,
+        seqs,
+    )
 }

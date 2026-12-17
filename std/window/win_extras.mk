@@ -10,7 +10,6 @@
 
 import c.windows
 import std.core
-import std.mem
 import std.raw
 import std.rt
 
@@ -53,14 +52,14 @@ EmitImeCopy(r: *WindowRec, at_nanos: i64, tag: u8, buf: *u8, utf8: []u8, cstart:
             p1 = u64(Trunc[u32](ClampI32(cstart))) | (u64(Trunc[u32](ClampI32(cend))) << 32)
         }
         ev := RawEvent(
-            at_nanos: at_nanos,
-            tag: tag,
+            at_nanos,
+            tag,
             b0: 0,
             b1: 0,
             b2: 0,
             u32_0: Trunc[u32](n),
-            p0: p0,
-            p1: p1,
+            p0,
+            p1,
         )
         res := (*r).acc.RecordOwned(&(*r).ring, ev)
         if !res.pushed {
@@ -156,7 +155,7 @@ Utf16NextScalar(src: []u16, i: int): (cp: u32, step: int) {
             lo := u32(src[i + 1])
             if lo >= 0xDC00 && lo <= 0xDFFF {
                 cp := 0x10000 + ((w - 0xD800) << 10) + (lo - 0xDC00)
-                return (cp: cp, step: 2)
+                return (cp, step: 2)
             }
         }
         return (cp: 0xFFFD, step: 1)
@@ -275,16 +274,16 @@ ApplyWinImeRect(r: *WindowRec, hwnd: windows.Hwnd) {
         w := (*r).ime_w
         h := (*r).ime_h
         area := windows.Rect(left: x, top: y, right: x + w, bottom: y + h)
-        var cf := mem.Zeroed[windows.Compositionform]()
+        var cf := Zero[windows.Compositionform]()
         cf.dw_style = Trunc[u32](windows.CfsForcePosition)
-        cf.pt_current_pos = windows.Point(x: x, y: y)
+        cf.pt_current_pos = windows.Point(x, y)
         cf.rc_area = area
         _ = windows.ImmSetCompositionWindow(himc, raw.Of(&cf))
 
-        var cand := mem.Zeroed[windows.Candidateform]()
+        var cand := Zero[windows.Candidateform]()
         cand.dw_index = 0
         cand.dw_style = Trunc[u32](windows.CfsExclude)
-        cand.pt_current_pos = windows.Point(x: x, y: y + h)
+        cand.pt_current_pos = windows.Point(x, y: y + h)
         cand.rc_area = area
         _ = windows.ImmSetCandidateWindow(himc, raw.Of(&cand))
         _ = windows.ImmReleaseContext(hwnd, himc)
@@ -336,7 +335,12 @@ EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag:
             return
         }
         defer h.Alloc().FreeBytes(wptr, units * 2, AlignOf[u16]())
-        got_bytes := windows.ImmGetCompositionStringW(himc, gcs, raw.PtrCast[u8, void](wptr), Trunc[u32](units * 2))
+        got_bytes := windows.ImmGetCompositionStringW(
+            himc,
+            gcs,
+            raw.PtrCast[u8, void](wptr),
+            Trunc[u32](units * 2),
+        )
         if got_bytes <= 0 {
             return
         }
@@ -348,7 +352,12 @@ EmitWinImmField(r: *WindowRec, himc: windows.Himc, at_nanos: i64, gcs: u32, tag:
         u8_len := Utf8LengthOfUtf16(wslice, got_units)
         var cstart := 0
         if tag == TagImePreedit {
-            cpos := windows.ImmGetCompositionStringW(himc, Trunc[u32](windows.GcsCursorpos), raw.Null[void](), 0)
+            cpos := windows.ImmGetCompositionStringW(
+                himc,
+                Trunc[u32](windows.GcsCursorpos),
+                raw.Null[void](),
+                0,
+            )
             if cpos >= 0 {
                 cstart = Utf16IdxToUtf8Offset(wslice, got_units, int(cpos & 0xFFFF))
             }
@@ -454,7 +463,14 @@ WinPointerToClient(hwnd: windows.Hwnd, sx: i32, sy: i32): (x: f32, y: f32) {
     return (x: Cast[f32](pt.x), y: Cast[f32](pt.y))
 }
 
-HandleWinPointerMsg(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, msg: u32, wp: windows.Wparam, lp: windows.Lparam): bool {
+HandleWinPointerMsg(
+    r: *WindowRec,
+    hwnd: windows.Hwnd,
+    at_nanos: i64,
+    msg: u32,
+    wp: windows.Wparam,
+    lp: windows.Lparam,
+): bool {
     if Target.os != core.Os.Windows {
         return false
     }
@@ -462,7 +478,7 @@ HandleWinPointerMsg(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, msg: u32, 
     wp_u := u64(wp)
     var sx := Trunc[i32](Trunc[i16](lp & 0xFFFF))
     var sy := Trunc[i32](Trunc[i16]((lp >> 16) & 0xFFFF))
-    var pi := mem.Zeroed[windows.PointerInfo]()
+    var pi := Zero[windows.PointerInfo]()
     var has_pi := false
     unsafe "hwnd is live and GetPointerInfo queries current pointer state" {
         has_pi = windows.GetPointerInfo(pid, raw.OfMut(mut pi)) != 0
@@ -480,7 +496,19 @@ HandleWinPointerMsg(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, msg: u32, 
         }
         if msg == Trunc[u32](windows.WmPointerdown) || msg == Trunc[u32](windows.WmPointerup) {
             down := msg == Trunc[u32](windows.WmPointerdown)
-            EmitEvent(r, at_nanos, EventKind.Button(button: Button.Left, down: down, x: pos.x, y: pos.y, mods: ReadMods(), id: pid), true)
+            EmitEvent(
+                r,
+                at_nanos,
+                EventKind.Button(
+                    button: Button.Left,
+                    down,
+                    x: pos.x,
+                    y: pos.y,
+                    mods: ReadMods(),
+                    id: pid,
+                ),
+                true,
+            )
             return true
         }
         if msg == Trunc[u32](windows.WmPointerleave) {
@@ -493,7 +521,12 @@ HandleWinPointerMsg(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, msg: u32, 
         unsafe "r is owned on the Win32 thread" {
             (*r).active_touch_points += 1
         }
-        EmitEvent(r, at_nanos, EventKind.Touch(phase: TouchPhase.Begin, x: pos.x, y: pos.y, id: pid), true)
+        EmitEvent(
+            r,
+            at_nanos,
+            EventKind.Touch(phase: TouchPhase.Begin, x: pos.x, y: pos.y, id: pid),
+            true,
+        )
         return true
     }
     if msg == Trunc[u32](windows.WmPointerup) {
@@ -502,7 +535,12 @@ HandleWinPointerMsg(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, msg: u32, 
                 (*r).active_touch_points -= 1
             }
         }
-        EmitEvent(r, at_nanos, EventKind.Touch(phase: TouchPhase.End, x: pos.x, y: pos.y, id: pid), true)
+        EmitEvent(
+            r,
+            at_nanos,
+            EventKind.Touch(phase: TouchPhase.End, x: pos.x, y: pos.y, id: pid),
+            true,
+        )
         return true
     }
     if msg == 0x024C {
@@ -513,12 +551,22 @@ HandleWinPointerMsg(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, msg: u32, 
         }
         cx := if has_pi { pos.x } else { 0.0 }
         cy := if has_pi { pos.y } else { 0.0 }
-        EmitEvent(r, at_nanos, EventKind.Touch(phase: TouchPhase.Cancel, x: cx, y: cy, id: pid), true)
+        EmitEvent(
+            r,
+            at_nanos,
+            EventKind.Touch(phase: TouchPhase.Cancel, x: cx, y: cy, id: pid),
+            true,
+        )
         return true
     }
     if msg == Trunc[u32](windows.WmPointerupdate) {
         if in_contact {
-            EmitEvent(r, at_nanos, EventKind.Touch(phase: TouchPhase.Move, x: pos.x, y: pos.y, id: pid), false)
+            EmitEvent(
+                r,
+                at_nanos,
+                EventKind.Touch(phase: TouchPhase.Move, x: pos.x, y: pos.y, id: pid),
+                false,
+            )
         } else {
             EmitEvent(r, at_nanos, EventKind.Pointer(x: pos.x, y: pos.y, id: pid), false)
         }
@@ -527,7 +575,13 @@ HandleWinPointerMsg(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, msg: u32, 
     return false
 }
 
-HandleWinTouchMsg(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, wp: windows.Wparam, lp: windows.Lparam): bool {
+HandleWinTouchMsg(
+    r: *WindowRec,
+    hwnd: windows.Hwnd,
+    at_nanos: i64,
+    wp: windows.Wparam,
+    lp: windows.Lparam,
+): bool {
     if Target.os != core.Os.Windows {
         return false
     }
@@ -545,7 +599,12 @@ HandleWinTouchMsg(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, wp: windows.
         }
         defer h.Alloc().FreeBytes(buf, sz, AlignOf[windows.Touchinput]())
         tis := raw.PtrCast[u8, windows.Touchinput](buf)
-        if windows.GetTouchInputInfo(htouch, Trunc[u32](count), tis, Trunc[i32](SizeOf[windows.Touchinput]())) == 0 {
+        if windows.GetTouchInputInfo(
+            htouch,
+            Trunc[u32](count),
+            tis,
+            Trunc[i32](SizeOf[windows.Touchinput]()),
+        ) == 0 {
             return false
         }
         arr := raw.Slice(tis, count)
@@ -554,11 +613,26 @@ HandleWinTouchMsg(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, wp: windows.
             pos := WinPointerToClient(hwnd, ti.x / 100, ti.y / 100)
             fl := u64(ti.dw_flags)
             if (fl & 0x0002) != 0 {
-                EmitEvent(r, at_nanos, EventKind.Touch(phase: TouchPhase.Begin, x: pos.x, y: pos.y, id: ti.dw_id), true)
+                EmitEvent(
+                    r,
+                    at_nanos,
+                    EventKind.Touch(phase: TouchPhase.Begin, x: pos.x, y: pos.y, id: ti.dw_id),
+                    true,
+                )
             } else if (fl & 0x0004) != 0 {
-                EmitEvent(r, at_nanos, EventKind.Touch(phase: TouchPhase.End, x: pos.x, y: pos.y, id: ti.dw_id), true)
+                EmitEvent(
+                    r,
+                    at_nanos,
+                    EventKind.Touch(phase: TouchPhase.End, x: pos.x, y: pos.y, id: ti.dw_id),
+                    true,
+                )
             } else if (fl & 0x0001) != 0 {
-                EmitEvent(r, at_nanos, EventKind.Touch(phase: TouchPhase.Move, x: pos.x, y: pos.y, id: ti.dw_id), false)
+                EmitEvent(
+                    r,
+                    at_nanos,
+                    EventKind.Touch(phase: TouchPhase.Move, x: pos.x, y: pos.y, id: ti.dw_id),
+                    false,
+                )
             }
         }
         _ = windows.CloseTouchInputHandle(htouch)
@@ -654,7 +728,10 @@ ExecuteWinClipboardSet(p: *RpcPacket, hwnd: windows.Hwnd) {
             (*p).os_code = i64(windows.GetLastError())
             return
         }
-        src := if (*p).in_len > 0 && !raw.IsNull((*p).in_ptr) { raw.Slice((*p).in_ptr, (*p).in_len) } else { raw.Slice((*p).in_ptr, 0) }
+        src := if (*p).in_len > 0 && !raw.IsNull((*p).in_ptr) { raw.Slice(
+            (*p).in_ptr,
+            (*p).in_len,
+        ) } else { raw.Slice((*p).in_ptr, 0) }
         u16_count := Utf16CodeUnitCount(src) + 1
         hmem := windows.GlobalAlloc(Trunc[u32](windows.GmemMoveable), Trunc[u64](u16_count * 2))
         if raw.IsNull(hmem) {
@@ -695,14 +772,21 @@ ExecuteWinMonitorInfo(p: *RpcPacket, hwnd: windows.Hwnd) {
         var hz := 60
         mon := windows.MonitorFromWindow(hwnd, Trunc[u32](windows.MonitorDefaulttonearest))
         if !raw.IsNull(mon) {
-            var mix := mem.Zeroed[windows.Monitorinfoexw]()
+            var mix := Zero[windows.Monitorinfoexw]()
             mix.anon0.cb_size = Trunc[u32](SizeOf[windows.Monitorinfoexw]())
-            if windows.GetMonitorInfoW(mon, raw.PtrCast[windows.Monitorinfoexw, windows.Monitorinfo](raw.OfMut(mut mix))) != 0 {
+            if windows.GetMonitorInfoW(
+                mon,
+                raw.PtrCast[windows.Monitorinfoexw, windows.Monitorinfo](raw.OfMut(mut mix)),
+            ) != 0 {
                 width = int(mix.anon0.rc_monitor.right - mix.anon0.rc_monitor.left)
                 height = int(mix.anon0.rc_monitor.bottom - mix.anon0.rc_monitor.top)
-                var dm := mem.Zeroed[windows.Devmodew]()
+                var dm := Zero[windows.Devmodew]()
                 dm.dm_size = Trunc[u16](SizeOf[windows.Devmodew]())
-                if windows.EnumDisplaySettingsW(raw.Data(&mix.sz_device), Trunc[u32](windows.EnumCurrentSettings), raw.OfMut(mut dm)) != 0 {
+                if windows.EnumDisplaySettingsW(
+                    raw.Data(&mix.sz_device),
+                    Trunc[u32](windows.EnumCurrentSettings),
+                    raw.OfMut(mut dm),
+                ) != 0 {
                     if dm.dm_display_frequency > 1 {
                         hz = int(dm.dm_display_frequency)
                     }
@@ -713,7 +797,7 @@ ExecuteWinMonitorInfo(p: *RpcPacket, hwnd: windows.Hwnd) {
                 }
             }
         }
-        (*p).mon = MonitorInfo(dpi: int(dpi_u), scale: scale, refresh_hz: hz, width: width, height: height)
+        (*p).mon = MonitorInfo(dpi: int(dpi_u), scale, refresh_hz: hz, width, height)
     }
 }
 

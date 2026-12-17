@@ -35,7 +35,14 @@ BrPieceFill(s: mut BrPieceSrc, io: Io, dst: mut []u8): ReadError!int {
 
 const BrPiecePort = core.ReadPortMut[BrPieceSrc].New(BrPieceFill)
 
-BrStreamDecode(a: &Arena, io: Io, comp: []u8, in_step: int, rbuf_len: int, out_step: int): Error![]u8 from a {
+BrStreamDecode(
+    a: &Arena,
+    io: Io,
+    comp: []u8,
+    in_step: int,
+    rbuf_len: int,
+    out_step: int,
+): Error![]u8 from a {
     return try BrStreamDecodeLim(a, io, comp, in_step, rbuf_len, out_step, -1)
 }
 
@@ -232,7 +239,11 @@ test "Brotli: google/brotli reference vectors match exact lengths and CRC-32" (s
 
 test "BrotliDecoder: 1-byte streaming input and 1-byte output plus BrotliContent" (sys: &System) {
     a := sys.arena
-    for pair in [(c: BtDictXforms, want: BtDictXformsExp), (c: BtDeep15, want: BtDeep15Exp), (c: BtSimpleUnsorted3, want: BtSimpleUnsorted3Exp)] {
+    for pair in [
+        (c: BtDictXforms, want: BtDictXformsExp),
+        (c: BtDeep15, want: BtDeep15Exp),
+        (c: BtSimpleUnsorted3, want: BtSimpleUnsorted3Exp),
+    ] {
         Assert(BrEq(BrStreamDecode(a, sys.io, pair.c, 1, 1, 1).Must(), pair.want))
         Assert(BrEq(BrReaderDecode(a, sys.io, pair.c, 1, 3).Must(), pair.want))
     }
@@ -297,7 +308,14 @@ test "Brotli: limits, window_limit, truncations and corrupt errors" (sys: &Syste
     }
 
     // Corrupt vectors
-    for bad in [BtBadWbits, BtBadEmptyFill, BtBadMetaResv, BtBadMskipTop, BtBadMnibTop, BtBadDistNonpos] {
+    for bad in [
+        BtBadWbits,
+        BtBadEmptyFill,
+        BtBadMetaResv,
+        BtBadMskipTop,
+        BtBadMnibTop,
+        BtBadDistNonpos,
+    ] {
         var kc := 0
         _ = Brotli(a, bad, 4096) else e {
             kc = BrErrKind(e)
@@ -333,7 +351,15 @@ test "Brotli: limits, window_limit, truncations and corrupt errors" (sys: &Syste
     }
 }
 
-BrStreamDecodeLim(a: &Arena, io: Io, comp: []u8, in_step: int, rbuf_len: int, out_step: int, max_out: int): Error![]u8 from a {
+BrStreamDecodeLim(
+    a: &Arena,
+    io: Io,
+    comp: []u8,
+    in_step: int,
+    rbuf_len: int,
+    out_step: int,
+    max_out: int,
+): Error![]u8 from a {
     var src := BrPieceSrc(data: comp, off: 0, step: in_step)
     var rbuf := try a.Slice[u8](if rbuf_len > 0 { rbuf_len } else { 1 })
     var r := (&BrPiecePort).Reader(io, mut src, mut rbuf[..])

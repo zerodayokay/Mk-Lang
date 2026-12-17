@@ -54,7 +54,20 @@ CpSetTok(m: mut HeapMap[int, CpTok], a: &Alloc, k: int, n: int): OutOfMemory!voi
 }
 
 // CpTextKeys mixes keys kept in the slot (up to 15 bytes) with copied ones.
-const CpTextKeys = ["", "a", "short", "fifteen bytes!!", "sixteen bytes!!!", "a key long enough to be copied 1", "a key long enough to be copied 2", "k7", "a key long enough to be copied 3", "k9", "another key that the map copies", "k11"]
+const CpTextKeys = [
+    "",
+    "a",
+    "short",
+    "fifteen bytes!!",
+    "sixteen bytes!!!",
+    "a key long enough to be copied 1",
+    "a key long enough to be copied 2",
+    "k7",
+    "a key long enough to be copied 3",
+    "k9",
+    "another key that the map copies",
+    "k11",
+]
 
 test "Map.WithCapacity and Reserve hold that many new keys at one capacity, through a table of deleted slots" (sys: &System) {
     var m := try Map[int, int].WithCapacity(sys.arena, 100)
@@ -167,14 +180,10 @@ test "Map.Reserve, WithCapacity and ShrinkToFit out of memory leave the map as i
     // Fill the chunk: the fitted table's slots then have no room, and the
     // map keeps its own.
     for {
-        _ = ar.Slice[u8](64) else {
-            break
-        }
+        _ = ar.Slice[u8](64) else break
     }
     for {
-        _ = ar.Slice[u8](1) else {
-            break
-        }
+        _ = ar.Slice[u8](1) else break
     }
     m.ShrinkToFit()
     Assert(m.Cap() == 224 && m.Len() == 10)
@@ -487,9 +496,15 @@ test "TextMap.Reserve, ShrinkToFit and Clear keep or free the key copies, and th
             try m.Set(a, CpTextKeys[i], i)
         }
         // Only the copies ask the allocator.
-        Assert(f.Requests() == r0 + copies && m.Cap() == 112 && c.Bytes() == CpTableBytes(112, 24) + copied)
+        Assert(f.Requests() == r0 + copies && m.Cap() == 112 && c.Bytes() == CpTableBytes(
+            112,
+            24,
+        ) + copied)
         m.ShrinkToFit(a)
-        Assert(m.Cap() == 14 && c.Bytes() == CpTableBytes(14, 24) + copied && c.Live() == 2 + copies)
+        Assert(m.Cap() == 14 && c.Bytes() == CpTableBytes(
+            14,
+            24,
+        ) + copied && c.Live() == 2 + copies)
         for i in 0..n {
             Assert(*m.Get(CpTextKeys[i]).Must() == i)
         }
@@ -505,7 +520,10 @@ test "TextMap.Reserve, ShrinkToFit and Clear keep or free the key copies, and th
             Assert(*m.Get(CpTextKeys[i]).Must() == i)
         }
         m.Clear(a)
-        Assert(m.Len() == 0 && m.Cap() == 112 && c.Bytes() == CpTableBytes(112, 24) && c.Live() == 2)
+        Assert(m.Len() == 0 && m.Cap() == 112 && c.Bytes() == CpTableBytes(
+            112,
+            24,
+        ) && c.Live() == 2)
         Assert(m.Get("short").IsNone() && m.Get("a key long enough to be copied 1").IsNone())
         for i in 0..n {
             try m.Set(a, CpTextKeys[i], -i)

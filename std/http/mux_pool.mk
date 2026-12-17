@@ -76,7 +76,11 @@ NewMuxSlot(): MuxSlot {
         word: raw.Atomic[u64].New(0),
         conn: raw.Atomic[*Box[h2.Conn]].New(raw.Null[Box[h2.Conn]]()),
         dial_wake: sync.Notify.New(),
-        meta: Mutex[MuxSlotMeta].New(MuxSlotMeta(key: Origin(b: [0; 280], n: -1), last_active: none, draining: false)),
+        meta: Mutex[MuxSlotMeta].New(MuxSlotMeta(
+            key: Origin(b: [0; 280], n: -1),
+            last_active: none,
+            draining: false,
+        )),
     )
 }
 
@@ -104,7 +108,7 @@ MuxSlotAt(p: &Pair[Pair[Pair[Pair[MuxSlot]]]], i: int): &MuxSlot from p {
 }
 
 FreeMuxSlot(a: &Alloc, s: MuxSlot) {
-    MuxSlot(word: _, conn, dial_wake: _, meta) := s
+    MuxSlot(conn, meta, ..) := s
     _ = meta.Into()
     p := conn.Swap(raw.Null[Box[h2.Conn]]())
     if !raw.IsNull(p) {
@@ -250,7 +254,7 @@ MuxSlot.TryStartDial(&self, key: Origin, now: time.Instant): ?u64 {
         gen_ := MuxGenOf(w)
         nw := MuxPack(MuxDialing, false, 0, gen_)
         if self.word.Cas(w, nw) {
-            m := mut *mg.Mut()
+            m := mg.Mut()
             m.key = key
             m.last_active = some(now)
             m.draining = false
@@ -260,7 +264,13 @@ MuxSlot.TryStartDial(&self, key: Origin, now: time.Instant): ?u64 {
 }
 
 // MuxSlot.FinishDial installs box, sets Live with refs=1, and wakes waiters.
-MuxSlot.FinishDial(&self, a: &Alloc, gen_: u64, box: Box[h2.Conn], now: time.Instant): OutOfMemory!void {
+MuxSlot.FinishDial(
+    &self,
+    a: &Alloc,
+    gen_: u64,
+    box: Box[h2.Conn],
+    now: time.Instant,
+): OutOfMemory!void {
     nc := core.IoMasked(rt.NativeIo())
     p := try AllocMuxBox(a, box)
     {
@@ -331,7 +341,13 @@ enum MuxClaimKind {
 // ClaimMuxOrDial looks for an existing Live slot for key (excluding tried_mask),
 // coalesces behind an in-flight Dialing slot for key, or reserves a Free slot
 // to dial (evicting an idle unreferenced Live slot if all 16 are occupied).
-Client.ClaimMuxOrDial(&self, io: Io, key: Origin, start: time.Instant, tried_mask: u32): Error!MuxClaimKind {
+Client.ClaimMuxOrDial(
+    &self,
+    io: Io,
+    key: Origin,
+    start: time.Instant,
+    tried_mask: u32,
+): Error!MuxClaimKind {
     nc := io.NoCancel()
     a := self.heap.Alloc()
     if key.n < 0 {
@@ -349,7 +365,7 @@ Client.ClaimMuxOrDial(&self, io: Io, key: Origin, start: time.Instant, tried_mas
             sl := MuxSlotAt(&self.mux, i)
             if gen_ := sl.ClaimRef() {
                 var mg := sl.meta.Lock(nc).Must()
-                m := mut *mg.Mut()
+                m := mg.Mut()
                 matches := OriginEq(&m.key, &key)
                 draining := m.draining
                 // Refs beyond this claim and Drive's are streams in use: the
@@ -366,7 +382,7 @@ Client.ClaimMuxOrDial(&self, io: Io, key: Origin, start: time.Instant, tried_mas
                 }
                 if matches && !draining && idle_ok {
                     mg.Unlock()
-                    return MuxClaimKind.MuxGot(idx: i, gen_: gen_)
+                    return MuxClaimKind.MuxGot(idx: i, gen_)
                 }
                 if matches && !idle_ok && !draining {
                     m.draining = true
@@ -441,7 +457,7 @@ Client.ClaimMuxOrDial(&self, io: Io, key: Origin, start: time.Instant, tried_mas
             sl := MuxSlotAt(&self.mux, i)
             if gen_ := sl.TryStartDial(key, now) {
                 dg.Unlock()
-                return MuxClaimKind.MuxDial(idx: i, gen_: gen_)
+                return MuxClaimKind.MuxDial(idx: i, gen_)
             }
         }
         dg.Unlock()

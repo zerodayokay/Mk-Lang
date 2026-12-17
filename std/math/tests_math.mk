@@ -125,7 +125,10 @@ test "Gcd and CheckedPow at their edges" {
 }
 
 test "the rotations take the amount modulo the width" {
-    Assert(RotateLeft8(0x81, 1) == 0x03 && RotateLeft8(0x81, 9) == 0x03 && RotateLeft8(0x81, -1) == 0xC0)
+    Assert(RotateLeft8(0x81, 1) == 0x03 && RotateLeft8(0x81, 9) == 0x03 && RotateLeft8(
+        0x81,
+        -1,
+    ) == 0xC0)
     Assert(RotateRight32(1, 1) == 0x80000000 && RotateRight64(1, -1) == 2)
     Assert(LeadingZeros16(0) == 16 && TrailingZeros32(0) == 32 && OnesCount64(0xFF00) == 8)
     Assert(ReverseBits8(0x01) == 0x80 && ReverseBytes32(0x11223344) == 0x44332211)
@@ -226,7 +229,11 @@ test "ShortestDigitsInto fits any f64 in 17 bytes and agrees with ShortestDigits
     Assert(TdIs(123456789012345680.0, "12345678901234568", 17))
     Assert(TdIs(0.0, "", 0) && TdIs(-0.0, "", 0))
     Assert(TdIs(f64.FromBits(0x7FF8000000000000), "", 0))
-    Assert(TdIs(f64.FromBits(0x7FF0000000000000), "", 0) && TdIs(f64.FromBits(0xFFF0000000000000), "", 0))
+    Assert(TdIs(
+        f64.FromBits(0x7FF0000000000000),
+        "",
+        0,
+    ) && TdIs(f64.FromBits(0xFFF0000000000000), "", 0))
     var big: [40]u8 = [0; 40]
     r := ShortestDigitsInto(mut big[3..40], 2.5)
     Assert(r.len == 2 && r.exp == 0 && big[3] == 0x32 && big[4] == 0x35 && big[0] == 0)

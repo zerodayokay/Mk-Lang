@@ -56,7 +56,7 @@ export Dir.Open(io: Io, p: str): Error!Dir {
 /// A long name is read straight into that block.
 export Dir.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?Entry from a {
     var buf: [512]u8 = [0; 512]
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     r := core.IoReadDir(io, self.h, mut buf, mut st)
     if r.err == core.SysErr.NoSpace && r.value > i64(NameBuf) {
         need := Cast[int](r.value)
@@ -66,7 +66,11 @@ export Dir.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?Entry from a {
             return none
         }
         // big is already the name's block in a: wrap it, no second copy.
-        return some(Entry(name: core.PathOf(big[0..n]), is_dir: st.kind == core.IoKindDir, size: st.size))
+        return some(Entry(
+            name: core.PathOf(big[0..n]),
+            is_dir: st.kind == core.IoKindDir,
+            size: st.size,
+        ))
     }
     n := try CheckCount(r, NameBuf)
     if n == 0 {
@@ -84,7 +88,7 @@ EntryOf(a: &Arena, name: []u8, st: &core.IoStat): OutOfMemory!Entry from a {
 /// Closes the directory. It ignores every error and cannot be cancelled,
 /// so it takes no Io and cannot fail. O(1); allocates nothing.
 export Dir.Close(self) {
-    Dir(h, nosh: _) := self
+    Dir(h, ..) := self
     rt.Abandon(h)
 }
 

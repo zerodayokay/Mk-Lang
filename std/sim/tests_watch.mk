@@ -12,11 +12,11 @@ import std.fs
 import std.time
 
 SimWatchWriterTask(io: Io) {
-    io.Sleep(time.Millis(10)) else { return }
-    fs.WriteAll(io, "/w/a.txt", "one".AsBytes()) else { return }
-    fs.WriteAll(io, "/w/sub/b.txt", "two".AsBytes()) else { return }
-    fs.Rename(io, "/w/a.txt", "/w/c.txt") else { return }
-    fs.Remove(io, "/w/c.txt") else { return }
+    io.Sleep(time.Millis(10)) else return
+    fs.WriteAll(io, "/w/a.txt", "one".AsBytes()) else return
+    fs.WriteAll(io, "/w/sub/b.txt", "two".AsBytes()) else return
+    fs.Rename(io, "/w/a.txt", "/w/c.txt") else return
+    fs.Remove(io, "/w/c.txt") else return
 }
 
 test "Sim File.SyncData makes writes durable across Restart and honors Sync faults" (sys: &System) {

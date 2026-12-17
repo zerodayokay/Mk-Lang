@@ -40,7 +40,7 @@ struct ShaderEntry {
 }
 
 ShaderEntry.Free(self, a: &Alloc) {
-    ShaderEntry(stage: _, refl, entry_buf: _, entry_len: _, native_handle: _) := self
+    ShaderEntry(refl, ..) := self
     refl.Free(a)
 }
 
@@ -49,7 +49,13 @@ ShaderEntry.Free(self, a: &Alloc) {
 /// Unsupported (no DXIL on D3D12), Invalid(BadShader),
 /// Invalid(UnsignedDxil), Invalid(StageMismatch). O(blob words); Vulkan
 /// makes a VkShaderModule, D3D12 copies the DXIL into the device's heap.
-export Device.NewShader(mut self, code: ShaderCode, stage: Stage, entry: str, label: str): Error!Shader {
+export Device.NewShader(
+    mut self,
+    code: ShaderCode,
+    stage: Stage,
+    entry: str,
+    label: str,
+): Error!Shader {
     try self.CheckAlive()
     if code.spirv.Len() == 0 {
         fail Invalid(misuse: Misuse.MissingSpirv, at: -1)
@@ -80,11 +86,11 @@ export Device.NewShader(mut self, code: ShaderCode, stage: Stage, entry: str, la
     for ei in 0..elen {
         ebuf[ei] = ebs[ei]
     }
-    se := ShaderEntry(stage: stage, refl: refl, entry_buf: ebuf, entry_len: elen, native_handle: nh)
+    se := ShaderEntry(stage, refl, entry_buf: ebuf, entry_len: elen, native_handle: nh)
     st := self.state.Mut()
     match st.shaders.Alloc(a, se) {
         .Ok(slot, gen_) {
-            return Shader(slot: slot, generation: gen_, device: self.serial)
+            return Shader(slot, generation: gen_, device: self.serial)
         }
         .Oom(val) {
             val.Free(a)

@@ -10,7 +10,14 @@ import std.time
 // SpReadCount reads r until the end, or until want bytes when want is
 // above 0, adding each Read's count to n; bad counts a failed Read and,
 // when pattern, a Read whose bytes are off gen's pattern.
-SpReadCount(io: Io, r: &PipeReader, want: int, pattern: bool, n: &raw.Atomic[u32], bad: &raw.Atomic[u32]) {
+SpReadCount(
+    io: Io,
+    r: &PipeReader,
+    want: int,
+    pattern: bool,
+    n: &raw.Atomic[u32],
+    bad: &raw.Atomic[u32],
+) {
     var b: [4096]u8 = [0; 4096]
     var off := 0
     for want == 0 || off < want {
@@ -98,9 +105,7 @@ test "Pipe: lend with descriptor 0 free (Linux): the end opened again for the ch
     scope d := io.Scope() {
         d.CancelAfter(time.Seconds(10))
         for !end {
-            k := r.Read(io, mut b) else {
-                break
-            }
+            k := r.Read(io, mut b) else break
             if k == 0 {
                 end = true
             }

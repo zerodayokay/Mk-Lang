@@ -244,7 +244,7 @@ export DeadlineExpired(rec: *u8): bool {
 // (LockHeapOf), so it never reads r to find it; a wake after it goes by the
 // tasks' addresses only, never r's.
 DeadlineFire(r: *ScopeRec, h: *Carrier) {
-    var acc := CancelLists(ready: raw.Null[Task](), poll: raw.Null[Task](), interrupt: false)
+    var acc := Zero[CancelLists]()
     _ = CancelWalk(r, raw.OfMut(mut acc), true)
     unsafe "a live scope record: Join's Disarm waits for this store" {
         // Only the carrier that popped the entry (Armed to Fired) releases

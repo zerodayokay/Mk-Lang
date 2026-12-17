@@ -31,7 +31,7 @@ export CompileUnits(a: &Arena, pattern: []u16, flags: str): Error!RegExp from a 
     f := try ParseFlags(flags)
     ast := try ParsePattern(a, pattern, f)
     prog := try CompileAst(a, &ast)
-    return RegExp(prog: prog)
+    return RegExp(prog)
 }
 
 /// Flags returns the parsed Flags active on this compiled RegExp.
@@ -83,8 +83,7 @@ export RegExp.ExecWtf8WithBudget(
     budget: int,
 ): Error!?Match from a {
     units := try wtf8.ToUtf16(a, input)
-    if m := try VmExecUtf16(a, &self.prog, units, start_index, budget) {
-        var out := m
+    if var out := try VmExecUtf16(a, &self.prog, units, start_index, budget) {
         wb := input.AsBytes()
         out.byte_start = Utf16IdxToWtf8Byte(wb, out.start)
         out.byte_end = Utf16IdxToWtf8Byte(wb, out.end)
@@ -148,18 +147,14 @@ export RegExp.ExecAllWtf8(
     var out := List[Match].New(a)
     var idx := 0
     for idx <= units.Len() {
-        if m := try VmExecUtf16(a, &self.prog, units, idx, budget_per_match) {
-            var fixed := m
-            fixed.byte_start = Utf16IdxToWtf8Byte(wb, fixed.start)
-            fixed.byte_end = Utf16IdxToWtf8Byte(wb, fixed.end)
-            try out.Push(fixed)
-            if fixed.end > fixed.start {
-                idx = fixed.end
-            } else {
-                idx = AdvanceStringIndex(units, fixed.end, self.prog.flags.IsUnicode())
-            }
+        var fixed := (try VmExecUtf16(a, &self.prog, units, idx, budget_per_match)) else break
+        fixed.byte_start = Utf16IdxToWtf8Byte(wb, fixed.start)
+        fixed.byte_end = Utf16IdxToWtf8Byte(wb, fixed.end)
+        try out.Push(fixed)
+        if fixed.end > fixed.start {
+            idx = fixed.end
         } else {
-            break
+            idx = AdvanceStringIndex(units, fixed.end, self.prog.flags.IsUnicode())
         }
     }
     return out.Done()[..]

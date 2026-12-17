@@ -30,7 +30,12 @@ const PinBadHandle: u32 = 6
 const PinNoProcess: u32 = 87
 // SDDL_REVISION_1.
 const SddlRevision: u32 = 1
-extern ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl: *u16, revision: u32, sd: *uint, size: *u32): i32
+extern ConvertStringSecurityDescriptorToSecurityDescriptorW(
+    sddl: *u16,
+    revision: u32,
+    sd: *uint,
+    size: *u32,
+): i32
 
 // PinKernel32 is kernel32's entry named by name (NUL-terminated), found at
 // run time; null when it is missing.
@@ -106,7 +111,13 @@ export WinPinProcess(pid: u32, not_after: u64): OsResult {
         var exited: u64 = 0
         var kernel: u64 = 0
         var user: u64 = 0
-        if times(p, raw.OfMut(mut created), raw.OfMut(mut exited), raw.OfMut(mut kernel), raw.OfMut(mut user)) == 0 {
+        if times(
+            p,
+            raw.OfMut(mut created),
+            raw.OfMut(mut exited),
+            raw.OfMut(mut kernel),
+            raw.OfMut(mut user),
+        ) == 0 {
             r := LastError()
             _ = CloseHandle(p)
             return r
@@ -132,7 +143,15 @@ export WinPushHandle(proc: uint, handle: uint): OsResult {
     }
     var dup: uint = 0
     unsafe "kernel32; dup is a word in this frame" {
-        if DuplicateHandle(GetCurrentProcess(), handle, proc, raw.OfMut(mut dup), 0, 0, IpcDupSameAccess) == 0 {
+        if DuplicateHandle(
+            GetCurrentProcess(),
+            handle,
+            proc,
+            raw.OfMut(mut dup),
+            0,
+            0,
+            IpcDupSameAccess,
+        ) == 0 {
             return LastError()
         }
     }
@@ -155,7 +174,15 @@ export WinPullHandle(proc: uint, remote: uint): OsResult {
     }
     var out: uint = 0
     unsafe "kernel32; out is a word in this frame" {
-        if DuplicateHandle(proc, remote, GetCurrentProcess(), raw.OfMut(mut out), 0, 0, IpcDupSameAccess | IpcDupCloseSource) == 0 {
+        if DuplicateHandle(
+            proc,
+            remote,
+            GetCurrentProcess(),
+            raw.OfMut(mut out),
+            0,
+            0,
+            IpcDupSameAccess | IpcDupCloseSource,
+        ) == 0 {
             return LastError()
         }
     }
@@ -185,7 +212,15 @@ export WinStageHandle(handle: uint): OsResult {
     var out: uint = 0
     unsafe "kernel32; out is a word in this frame" {
         self_h := GetCurrentProcess()
-        if DuplicateHandle(self_h, handle, self_h, raw.OfMut(mut out), 0, 0, IpcDupSameAccess) == 0 {
+        if DuplicateHandle(
+            self_h,
+            handle,
+            self_h,
+            raw.OfMut(mut out),
+            0,
+            0,
+            IpcDupSameAccess,
+        ) == 0 {
             return LastError()
         }
     }
@@ -212,7 +247,12 @@ export WinPipeSecurity(sddl: str): OsResult {
     }
     var sd: uint = 0
     unsafe "advapi32; w is NUL-terminated in this frame, sd a word in it" {
-        if ConvertStringSecurityDescriptorToSecurityDescriptorW(raw.Data(&w), SddlRevision, raw.OfMut(mut sd), raw.Null[u32]()) == 0 {
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            raw.Data(&w),
+            SddlRevision,
+            raw.OfMut(mut sd),
+            raw.Null[u32](),
+        ) == 0 {
             return LastError()
         }
     }

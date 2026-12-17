@@ -68,7 +68,10 @@ ApplyRecoveryEvent(e: mut Engine, now: time.Instant, unblocked: bool): OutOfMemo
     try GrowFrameScratch(a, mut e.lost_frames, n)
     var lost := Replace(mut e.lost_frames, HeapList[SentFrame].New(a))
     defer Replace(mut e.lost_frames, lost).Free(a)
-    res := if unblocked { e.rec.OnDatagramReceived(now, lost.ItemsMut()) } else { e.rec.OnTimeout(now, lost.ItemsMut()) }
+    res := if unblocked { e.rec.OnDatagramReceived(
+        now,
+        lost.ItemsMut(),
+    ) } else { e.rec.OnTimeout(now, lost.ItemsMut()) }
     if res.lost > 0 {
         HandleLostFrames(e, lost.Items()[0..res.lost])
     }
@@ -92,11 +95,11 @@ QConn.DrainIncomingNonBlocking(&self, nc: Io) {
                 self.HandleRecvError(nc, &err_rx)
                 break
             }
-            item := got else { break }
+            item := got else break
             processed += 1
             now := time.Now(nc)
             var g := self.eng.Lock(nc).Must()
-            e := mut *g.Mut()
+            e := g.Mut()
             ProcessDatagram(e, nc, mut rx_buf[0..item.n], item.peer, now)
             FailOnRangeOom(e, now)
             self.WakeSatisfied(e)
@@ -104,12 +107,12 @@ QConn.DrainIncomingNonBlocking(&self, nc: Io) {
         }
     } else if ep := &self.ep {
         for processed < 64 {
-            slot := ep.Ref().PopInbox(self.ep_conn_idx, self.ep_conn_gen) else { break }
+            slot := ep.Ref().PopInbox(self.ep_conn_idx, self.ep_conn_gen) else break
             info := ep.Ref().ReadAndFreeSlot(slot, mut rx_buf)
             processed += 1
             now := time.Now(nc)
             var g := self.eng.Lock(nc).Must()
-            e := mut *g.Mut()
+            e := g.Mut()
             ProcessDatagram(e, nc, mut rx_buf[0..info.len], info.from, now)
             FailOnRangeOom(e, now)
             self.WakeSatisfied(e)
@@ -126,7 +129,7 @@ QConn.HandleRecvError(&self, nc: Io, err_rx: &net.Error) {
         _ { false }
     }
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     if is_icmp && e.hs_state >= HsComplete {
         g.Unlock()
         return
@@ -139,9 +142,13 @@ QConn.HandleRecvError(&self, nc: Io, err_rx: &net.Error) {
     g.Unlock()
 }
 
-QConn.BuildEndpointCloseState(&self, nc: Io, pkt: mut []u8): ?(len: int, until: time.Instant, val_addr: net.Addr, has_val: bool) {
+QConn.BuildEndpointCloseState(
+    &self,
+    nc: Io,
+    pkt: mut []u8,
+): ?(len: int, until: time.Instant, val_addr: net.Addr, has_val: bool) {
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     if e.close.phase != ClosePhase.Closing {
         g.Unlock()
         return none
@@ -158,7 +165,7 @@ QConn.BuildEndpointCloseState(&self, nc: Io, pkt: mut []u8): ?(len: int, until: 
     if pkt_len <= 0 {
         return none
     }
-    return some((len: pkt_len, until: until, val_addr: val_addr, has_val: has_val))
+    return some((len: pkt_len, until, val_addr, has_val))
 }
 
 // Hands a server connection's closing packet and state to Endpoint so
@@ -169,20 +176,27 @@ QConn.HandClosingToEndpoint(&self, nc: Io) {
         none { return }
     }
     var pkt: [128]u8 = [0; 128]
-    st := self.BuildEndpointCloseState(nc, mut pkt) else { return }
-    ep.Ref().SetClosingState(self.ep_conn_idx, self.ep_conn_gen, pkt[0..st.len], st.until, st.val_addr, st.has_val)
+    st := self.BuildEndpointCloseState(nc, mut pkt) else return
+    ep.Ref().SetClosingState(
+        self.ep_conn_idx,
+        self.ep_conn_gen,
+        pkt[0..st.len],
+        st.until,
+        st.val_addr,
+        st.has_val,
+    )
 }
 
 QConn.RunTimersWithLock(&self, nc: Io, now: time.Instant) {
     var g := self.eng.Lock(nc).Must()
-    RunTimersLocked(self, mut *g.Mut(), now)
+    RunTimersLocked(self, g.Mut(), now)
     g.Unlock()
 }
 
 impl lead.Driven for QConn {
     Begin(&self, nc: Io, p: int): lead.Step {
         var g := self.eng.Lock(nc).Must()
-        e := mut *g.Mut()
+        e := g.Mut()
         if e.PartyReady(p) {
             g.Unlock()
             return lead.Step.Done
@@ -292,9 +306,7 @@ impl lead.Driven for QConn {
                         }
                     }
                     none {
-                        notify.Wait(io) else {
-                            fail Canceled
-                        }
+                        notify.Wait(io) else fail Canceled
                     }
                 }
                 if slot := ep.Ref().PopInbox(self.ep_conn_idx, self.ep_conn_gen) {
@@ -311,7 +323,7 @@ impl lead.Driven for QConn {
             {
                 var g := self.eng.Lock(nc).Must()
                 defer g.Unlock()
-                e := mut *g.Mut()
+                e := g.Mut()
                 ProcessDatagram(e, nc, mut rx_buf[0..got_len], got_from, now)
                 FailOnRangeOom(e, now)
                 self.WakeSatisfied(e)
@@ -328,7 +340,10 @@ impl lead.Driven for QConn {
                 if nt := re.next_timer {
                     if nt.Since(time.Now(nc)).Nanos() <= 0 {
                         // Only sleep 1ms if no sendable stream work can progress without waiting on clock.
-                        can_prog := re.streams.HasPending() && re.rec.CanSend(MaxSendDatagram, time.Now(nc))
+                        can_prog := re.streams.HasPending() && re.rec.CanSend(
+                            MaxSendDatagram,
+                            time.Now(nc),
+                        )
                         if !can_prog {
                             stuck_dl = true
                         }
@@ -336,9 +351,7 @@ impl lead.Driven for QConn {
                 }
             }
             if stuck_dl {
-                _ = io.Sleep(time.Millis(1)) else {
-                    fail Canceled
-                }
+                _ = io.Sleep(time.Millis(1)) else fail Canceled
             }
         }
     }
@@ -351,7 +364,7 @@ impl lead.Driven for QConn {
 
     End(&self, nc: Io, p: int): int {
         var g := self.eng.Lock(nc).Must()
-        e := mut *g.Mut()
+        e := g.Mut()
         wake := e.tok.Leave(p)
         var extra_all := false
         if wake >= 0 {

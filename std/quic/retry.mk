@@ -67,8 +67,7 @@ RetryTokenKey.New(io: Io): Canceled!RetryTokenKey {
     try crypto.Random(io, mut k)
     gcm := crypto.AesGcm.New(&k).Must()
     crypto.Wipe(mut k)
-    empty := RetrySeen(nonce: [0; 12], issued_ns: 0)
-    return RetryTokenKey(gcm: gcm, seen: [empty; RetryRedeemCap], seen_n: 0, floor_ns: 0, has_floor: false)
+    return RetryTokenKey(gcm, ..zero)
 }
 
 // Wipes the underlying AES-GCM key schedule. O(1).
@@ -80,16 +79,21 @@ RetryTokenKey.Wipe(mut self) {
 // returning bytes written, or 0 if out is too short or the nonce cannot be
 // drawn from io (an undrawn nonce may repeat, and AES-GCM must never seal
 // twice under one). O(odcid.n).
-MakeRetryToken(io: Io, key: &RetryTokenKey, client: &net.Addr, odcid: &Cid, now_ns: i64, out: mut []u8): int {
+MakeRetryToken(
+    io: Io,
+    key: &RetryTokenKey,
+    client: &net.Addr,
+    odcid: &Cid,
+    now_ns: i64,
+    out: mut []u8,
+): int {
     plain_len := 1 + 16 + 2 + 1 + 8 + 1 + odcid.n
     total := 1 + 12 + plain_len + 16
     if out.Len() < total || odcid.n < 0 || odcid.n > MaxCidLen {
         return 0
     }
     var nonce: [12]u8 = [0; 12]
-    crypto.Random(io, mut nonce) else {
-        return 0
-    }
+    crypto.Random(io, mut nonce) else return 0
     var plain: [49]u8 = [0; 49]
     plain[0] = RetryTokenMarker
     (mut plain[1..17]).CopyFrom(&client.ip)
@@ -110,7 +114,13 @@ MakeRetryToken(io: Io, key: &RetryTokenKey, client: &net.Addr, odcid: &Cid, now_
 
 // Validates token against client address, key, and max_age_ns at now_ns,
 // without recording it: a token stays valid until it expires. O(token.Len()).
-VerifyRetryToken(key: &RetryTokenKey, token: []u8, client: &net.Addr, now_ns: i64, max_age_ns: i64): RetryTokenResult {
+VerifyRetryToken(
+    key: &RetryTokenKey,
+    token: []u8,
+    client: &net.Addr,
+    now_ns: i64,
+    max_age_ns: i64,
+): RetryTokenResult {
     return OpenRetryToken(key, token, client, now_ns, max_age_ns).res
 }
 
@@ -122,8 +132,14 @@ VerifyRetryToken(key: &RetryTokenKey, token: []u8, client: &net.Addr, now_ns: i6
 // no earlier than it were redeemed: a full table loses its earliest-issued
 // entry and refuses everything issued up to it. O(token.Len() +
 // RetryRedeemCap); it allocates nothing.
-RetryTokenKey.Redeem(mut self, token: []u8, client: &net.Addr, now_ns: i64, max_age_ns: i64): RetryTokenResult {
-    opened := OpenRetryToken(&*self, token, client, now_ns, max_age_ns)
+RetryTokenKey.Redeem(
+    mut self,
+    token: []u8,
+    client: &net.Addr,
+    now_ns: i64,
+    max_age_ns: i64,
+): RetryTokenResult {
+    opened := OpenRetryToken(&self, token, client, now_ns, max_age_ns)
     match opened.res {
         .Valid {}
         _ { return opened.res }
@@ -137,7 +153,7 @@ RetryTokenKey.Redeem(mut self, token: []u8, client: &net.Addr, now_ns: i64, max_
             return RetryTokenResult.InvalidRetry
         }
     }
-    var entry := RetrySeen(nonce: [0; 12], issued_ns: issued_ns)
+    var entry := RetrySeen(nonce: [0; 12], issued_ns)
     (mut entry.nonce[..]).CopyFrom(token[1..13])
     if self.seen_n < RetryRedeemCap {
         self.seen[self.seen_n] = entry
@@ -181,7 +197,13 @@ RetryNonceEqual(a: &[12]u8, b: []u8): bool {
 
 // Opens and checks token, returning its result and, when valid, its issue
 // time. O(token.Len()).
-OpenRetryToken(key: &RetryTokenKey, token: []u8, client: &net.Addr, now_ns: i64, max_age_ns: i64): (res: RetryTokenResult, issued_ns: i64) {
+OpenRetryToken(
+    key: &RetryTokenKey,
+    token: []u8,
+    client: &net.Addr,
+    now_ns: i64,
+    max_age_ns: i64,
+): (res: RetryTokenResult, issued_ns: i64) {
     if token.Len() == 0 {
         return (res: RetryTokenResult.NotRetry, issued_ns: 0)
     }
@@ -231,7 +253,7 @@ OpenRetryToken(key: &RetryTokenKey, token: []u8, client: &net.Addr, now_ns: i64,
     }
     odcid := CidFromSlice(plain[29..29 + odcid_len])
     crypto.Wipe(mut plain)
-    return (res: RetryTokenResult.Valid(odcid: odcid), issued_ns: issued_ns)
+    return (res: RetryTokenResult.Valid(odcid), issued_ns)
 }
 
 // Writes a Retry packet with its 16-byte Retry Integrity Tag into out[0..]

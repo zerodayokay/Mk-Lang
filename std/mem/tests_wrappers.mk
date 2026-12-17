@@ -20,9 +20,7 @@ TwFillList(a: &Alloc, n: int): int {
     var xs := HeapList[int].New(a)
     var held := 0
     for held < n {
-        xs.Push(a, held) else {
-            break
-        }
+        xs.Push(a, held) else break
         held += 1
     }
     Assert(xs.Len() == held)
@@ -72,7 +70,13 @@ test "Limit: a resize is charged the difference, and a refused one changes nothi
     Assert(!core.ResizeBytes(a, p, 16, 48, 8) && l.Bytes() == 16)
     // Growing by more than what is left is refused before the heap is
     // asked, and so is a negative size.
-    Assert(!core.ResizeBytes(a, p, 16, 65, 8) && !core.ResizeBytes(a, p, 16, -1, 8) && l.Bytes() == 16)
+    Assert(!core.ResizeBytes(
+        a,
+        p,
+        16,
+        65,
+        8,
+    ) && !core.ResizeBytes(a, p, 16, -1, 8) && l.Bytes() == 16)
     core.FreeBytes(a, p, 16, 8)
     Assert(l.Bytes() == 0)
 }
@@ -83,7 +87,15 @@ test "Limit: a refused request never reaches the inner allocator" (sys: &System)
     a := l.Alloc()
     p := core.AllocBytes(a, 32, 8)
     Assert(!raw.IsNull(p) && probe.Requests() == 1)
-    Assert(raw.IsNull(core.AllocBytes(a, 1, 1)) && raw.IsNull(core.AllocBytes(a, -1, 1)) && raw.IsNull(core.AllocBytes(a, 1 << 40, 8)))
+    Assert(raw.IsNull(core.AllocBytes(a, 1, 1)) && raw.IsNull(core.AllocBytes(
+        a,
+        -1,
+        1,
+    )) && raw.IsNull(core.AllocBytes(
+        a,
+        1 << 40,
+        8,
+    )))
     Assert(!core.ResizeBytes(a, p, 32, 33, 8))
     Assert(probe.Requests() == 1 && l.Bytes() == 32)
     core.FreeBytes(a, p, 32, 8)
@@ -129,9 +141,7 @@ test "Limit bounds an arena made in it" (sys: &System) {
     var xs := List[int].New(&ar)
     var held := 0
     for i in 0..1_000_000 {
-        xs.Push(i) else {
-            break
-        }
+        xs.Push(i) else break
         held += 1
     }
     Assert(held > 1_000 && held < 1_000_000 && l.Bytes() <= 200_000)
@@ -187,7 +197,13 @@ test "Failing: a resize to more bytes is a request, a resize to fewer and a free
     Assert(!raw.IsNull(p) && f.Requests() == 1)
     // Request 1 is this growth: it fails, and the inner allocator is not
     // asked.
-    Assert(!core.ResizeBytes(a, p, 8, 16, 8) && f.Requests() == 2 && f.Failed() == 1 && probe.Requests() == 1)
+    Assert(!core.ResizeBytes(
+        a,
+        p,
+        8,
+        16,
+        8,
+    ) && f.Requests() == 2 && f.Failed() == 1 && probe.Requests() == 1)
     // The same growth again is request 2, which passes.
     Assert(core.ResizeBytes(a, p, 8, 16, 8) && f.Requests() == 3)
     Assert(core.ResizeBytes(a, p, 16, 8, 8) && core.ResizeBytes(a, p, 8, 8, 8) && f.Requests() == 3)
@@ -367,7 +383,13 @@ test "Fallback: a resize stays on the side its block is on" (sys: &System) {
     Assert(!raw.IsNull(p) && c.Live() == 0)
     // The last block of the buffer grows in place to the buffer's end, and
     // is refused past it: it does not move to the heap by itself.
-    Assert(core.ResizeBytes(a, p, 32, 128, 8) && !core.ResizeBytes(a, p, 128, 129, 8) && c.Live() == 0)
+    Assert(core.ResizeBytes(a, p, 32, 128, 8) && !core.ResizeBytes(
+        a,
+        p,
+        128,
+        129,
+        8,
+    ) && c.Live() == 0)
     q := core.AllocBytes(a, 16, 8)
     Assert(!raw.IsNull(q) && c.Live() == 1 && c.Bytes() == 16)
     // The heap's block shrinks in place, through the heap.

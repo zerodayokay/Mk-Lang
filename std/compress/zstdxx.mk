@@ -33,7 +33,7 @@ struct ZxState {
 
 // ZxNew is the state over no input.
 ZxNew(): ZxState {
-    return ZxState(v1: ZxPrime1 +% ZxPrime2, v2: ZxPrime2, v3: 0, v4: 0 -% ZxPrime1, total: 0, tail: [0; 32], tn: 0)
+    return ZxState(v1: ZxPrime1 +% ZxPrime2, v2: ZxPrime2, v4: 0 -% ZxPrime1, ..zero)
 }
 
 // ZxRound is XXH64's round: rotl(acc + lane * P2, 31) * P1.
@@ -90,7 +90,10 @@ ZxUpdate(x: mut ZxState, data: []u8) {
 ZxDigest(x: &ZxState): u64 {
     var acc: u64 = 0
     if x.total >= 32 {
-        acc = raw.RotL64(x.v1, 1) +% raw.RotL64(x.v2, 7) +% raw.RotL64(x.v3, 12) +% raw.RotL64(x.v4, 18)
+        acc = raw.RotL64(x.v1, 1) +% raw.RotL64(x.v2, 7) +% raw.RotL64(
+            x.v3,
+            12,
+        ) +% raw.RotL64(x.v4, 18)
         acc = (acc ^ ZxRound(0, x.v1)) *% ZxPrime1 +% ZxPrime4
         acc = (acc ^ ZxRound(0, x.v2)) *% ZxPrime1 +% ZxPrime4
         acc = (acc ^ ZxRound(0, x.v3)) *% ZxPrime1 +% ZxPrime4

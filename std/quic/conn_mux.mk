@@ -27,7 +27,7 @@ QConn.MuxOpen(&self, io: Io, uni: bool, wait: bool): net.Error!?(id: i64, gen_: 
     var party := -1
     for {
         var g := self.eng.Lock(nc).Must()
-        e := mut *g.Mut()
+        e := g.Mut()
         if e.IsDead() {
             if party >= 0 {
                 e.FreeParty(party)
@@ -48,7 +48,7 @@ QConn.MuxOpen(&self, io: Io, uni: bool, wait: bool): net.Error!?(id: i64, gen_: 
                 e.FreeParty(party)
             }
             g.Unlock()
-            return some((id: id, gen_: 0))
+            return some((id, gen_: 0))
         }
         if !wait {
             if party >= 0 {
@@ -60,7 +60,7 @@ QConn.MuxOpen(&self, io: Io, uni: bool, wait: bool): net.Error!?(id: i64, gen_: 
             return none
         }
         if party < 0 {
-            party = e.AllocParty(PartyWant.Open(uni: uni)) else {
+            party = e.AllocParty(PartyWant.Open(uni)) else {
                 g.Unlock()
                 fail OutOfMemory
             }
@@ -82,7 +82,7 @@ QConn.MuxAccept(&self, io: Io, uni: bool, wait: bool): net.Error!?(id: i64, gen_
     var party := -1
     for {
         var g := self.eng.Lock(nc).Must()
-        e := mut *g.Mut()
+        e := g.Mut()
         if res := e.streams.Accept(uni) {
             if party >= 0 {
                 e.FreeParty(party)
@@ -106,7 +106,7 @@ QConn.MuxAccept(&self, io: Io, uni: bool, wait: bool): net.Error!?(id: i64, gen_
             return none
         }
         if party < 0 {
-            party = e.AllocParty(PartyWant.Accept(uni: uni)) else {
+            party = e.AllocParty(PartyWant.Accept(uni)) else {
                 g.Unlock()
                 fail OutOfMemory
             }
@@ -126,7 +126,7 @@ QConn.MuxRead(&self, io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool): net
     var party := -1
     for {
         var g := self.eng.Lock(nc).Must()
-        e := mut *g.Mut()
+        e := g.Mut()
         if e.streams.IsReadable(id) {
             res := e.streams.Read(e.h.Alloc(), id, buf) else err {
                 if party >= 0 {
@@ -162,7 +162,7 @@ QConn.MuxRead(&self, io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool): net
             return none
         }
         if party < 0 {
-            party = e.AllocParty(PartyWant.Read(id: id)) else {
+            party = e.AllocParty(PartyWant.Read(id)) else {
                 g.Unlock()
                 fail OutOfMemory
             }
@@ -176,9 +176,17 @@ QConn.MuxRead(&self, io: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool): net
 }
 
 // Performs one locked write or party allocation step for MuxWrite.
-QConn.TryWriteStep(&self, nc: Io, id: i64, data: []u8, off: int, fin: bool, party: int): net.Error!(step: WriteAttempt, new_off: int, party: int) {
+QConn.TryWriteStep(
+    &self,
+    nc: Io,
+    id: i64,
+    data: []u8,
+    off: int,
+    fin: bool,
+    party: int,
+): net.Error!(step: WriteAttempt, new_off: int, party: int) {
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     var p := party
     if e.IsDead() {
         if p >= 0 {
@@ -212,7 +220,7 @@ QConn.TryWriteStep(&self, nc: Io, id: i64, data: []u8, off: int, fin: bool, part
         return (step: WriteAttempt.Continue, new_off: next_off, party: p)
     }
     if p < 0 {
-        np := e.AllocParty(PartyWant.Write(id: id)) else {
+        np := e.AllocParty(PartyWant.Write(id)) else {
             g.Unlock()
             fail OutOfMemory
         }
@@ -229,9 +237,7 @@ QConn.MuxWrite(&self, io: Io, id: i64, gen_: u32, data: []u8, fin: bool): net.Er
     var off := 0
     var party := -1
     for off < data.Len() || (off == data.Len() && fin) {
-        res := self.TryWriteStep(nc, id, data, off, fin, party) else err {
-            fail err
-        }
+        res := try self.TryWriteStep(nc, id, data, off, fin, party)
         off = res.new_off
         party = res.party
         try self.FlushSend(io)
@@ -259,7 +265,7 @@ QConn.MuxCredit(&self, id: i64, gen_: u32, total: i64) {
     {
         var g := self.eng.Lock(nc).Must()
         defer g.Unlock()
-        e := mut *g.Mut()
+        e := g.Mut()
         e.streams.Credit(id, Cast[u64](total))
         need_flush = e.streams.HasPending()
     }
@@ -271,8 +277,8 @@ QConn.MuxCredit(&self, id: i64, gen_: u32, total: i64) {
 // Allocates a PartyWant.Wait slot with the monitored stream IDs.
 QConn.AllocWaitParty(&self, nc: Io, ids: []i64, incoming: bool): net.Error!int {
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
-    party := e.AllocParty(PartyWant.Wait(incoming: incoming)) else {
+    e := g.Mut()
+    party := e.AllocParty(PartyWant.Wait(incoming)) else {
         g.Unlock()
         fail OutOfMemory
     }
@@ -291,7 +297,7 @@ QConn.AllocWaitParty(&self, nc: Io, ids: []i64, incoming: bool): net.Error!int {
 // Checks whether a Wait party has become ready or the connection is dead.
 QConn.PollWaitParty(&self, nc: Io, party: int): net.Error!?net.MuxReady {
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     if e.PartyReady(party) {
         if r := e.parties[party].ready {
             e.FreeParty(party)
@@ -332,7 +338,7 @@ QConn.MuxReset(&self, id: i64, gen_: u32, code: u64) {
     {
         var g := self.eng.Lock(nc).Must()
         defer g.Unlock()
-        e := mut *g.Mut()
+        e := g.Mut()
         e.streams.Reset(id, code)
         self.WakeSatisfied(e)
     }
@@ -346,7 +352,7 @@ QConn.MuxStop(&self, id: i64, gen_: u32, code: u64) {
     {
         var g := self.eng.Lock(nc).Must()
         defer g.Unlock()
-        e := mut *g.Mut()
+        e := g.Mut()
         e.streams.Stop(id, code)
         self.WakeSatisfied(e)
     }
@@ -361,7 +367,7 @@ QConn.MuxRelease(&self, id: i64, gen_: u32) {
     {
         var g := self.eng.Lock(nc).Must()
         defer g.Unlock()
-        e := mut *g.Mut()
+        e := g.Mut()
         e.streams.Release(e.h.Alloc(), id)
         need_flush = e.streams.HasPending()
     }
@@ -374,11 +380,11 @@ QConn.MuxRelease(&self, id: i64, gen_: u32) {
 QConn.MuxLimits(&self): net.MuxLimits {
     nc := self.nc
     var g := self.eng.Lock(nc).Must()
-    e := &*g.Mut()
+    e := g.Ref()
     (bidi, uni) := e.streams.OpenLimits()
     idle := time.Nanos(e.idle_effective_ns)
     g.Unlock()
-    return net.MuxLimits(bidi: bidi, uni: uni, idle: idle)
+    return net.MuxLimits(bidi, uni, idle)
 }
 
 // Processes queued packets/timers without blocking and reports usability (MuxEngine.Usable).
@@ -411,7 +417,7 @@ QConn.MuxUsable(&self, io: Io): bool {
     {
         var g := self.eng.Lock(nc).Must()
         defer g.Unlock()
-        e := &*g.Mut()
+        e := g.Ref()
         ok = !e.IsDead() && !e.drive_stop
         if ok {
             if dl := e.idle_deadline {
@@ -440,7 +446,7 @@ QConn.MuxClose(&self, io: Io, code: u64): net.Error!void {
     {
         var g := self.eng.Lock(nc).Must()
         defer g.Unlock()
-        e := mut *g.Mut()
+        e := g.Mut()
         if !e.close.IsClosed() && !e.pn_exhausted {
             e.close.Close(code, true, 0, now, e.rec.Pto())
             e.close_first_pending = true
@@ -448,9 +454,7 @@ QConn.MuxClose(&self, io: Io, code: u64): net.Error!void {
         }
         self.WakeSatisfied(e)
     }
-    self.FlushSend(io) else err {
-        fail err
-    }
+    try self.FlushSend(io)
     // Hand server closing state to Endpoint so it rate-limits replies for 3*PTO (3.7.4).
     self.HandClosingToEndpoint(nc)
 }
@@ -468,7 +472,7 @@ QConn.ReleaseParty(&self, nc: Io, party: int) {
 // Allocates the background Drive party unless the connection has already stopped.
 QConn.EnterDriveParty(&self, nc: Io): ?int {
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     if e.IsDead() || e.drive_stop {
         g.Unlock()
         return none
@@ -487,7 +491,7 @@ QConn.ShouldStopDrive(&self, nc: Io): bool {
     {
         var g := self.eng.Lock(nc).Must()
         defer g.Unlock()
-        e := &*g.Mut()
+        e := g.Ref()
         stop = e.IsDead() || e.drive_stop
     }
     return stop
@@ -496,7 +500,7 @@ QConn.ShouldStopDrive(&self, nc: Io): bool {
 // Runs as a background driver task until the connection ends or io is cancelled.
 QConn.Drive(&self, io: Io): Canceled!void {
     nc := io.NoCancel()
-    party := self.EnterDriveParty(nc) else { return }
+    party := self.EnterDriveParty(nc) else return
     for {
         if self.ShouldStopDrive(nc) {
             break

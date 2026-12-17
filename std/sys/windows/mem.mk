@@ -37,14 +37,24 @@ export Reserve(size: int, align: int): *u8 {
             return VirtualAlloc(raw.Null[u8](), Trunc[uint](size), MemReserve, PageNoAccess)
         }
         for _ in 0..8 {
-            probe := VirtualAlloc(raw.Null[u8](), Trunc[uint](size) + Trunc[uint](align), MemReserve, PageNoAccess)
+            probe := VirtualAlloc(
+                raw.Null[u8](),
+                Trunc[uint](size) + Trunc[uint](align),
+                MemReserve,
+                PageNoAccess,
+            )
             if raw.IsNull(probe) {
                 return probe
             }
             a := raw.Addr(probe)
             aligned := (a + Trunc[uint](align) - 1) & ~(Trunc[uint](align) - 1)
             _ = VirtualFree(probe, 0, MemRelease)
-            p := VirtualAlloc(raw.FromAddr[u8](aligned), Trunc[uint](size), MemReserve, PageNoAccess)
+            p := VirtualAlloc(
+                raw.FromAddr[u8](aligned),
+                Trunc[uint](size),
+                MemReserve,
+                PageNoAccess,
+            )
             if !raw.IsNull(p) {
                 return p
             }

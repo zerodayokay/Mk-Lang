@@ -98,7 +98,7 @@ export VmShmCreate(size: int): VmShm {
             _ = lc.CloseFd(fd)
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if e != 0 { e } else { 12 })
         }
-        return VmShm(base: p, size: size, handle: Trunc[uint](fd), err: 0)
+        return VmShm(base: p, size, handle: Trunc[uint](fd), err: 0)
     }
 }
 
@@ -124,7 +124,7 @@ export VmShmAdopt(handle: uint): VmShm {
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if e != 0 { e } else { 12 })
         }
         _ = fcntl(fd, UxFSetFd, UxFdCloExec)
-        return VmShm(base: p, size: int(sz), handle: handle, err: 0)
+        return VmShm(base: p, size: int(sz), handle, err: 0)
     }
 }
 
@@ -166,7 +166,12 @@ export VmShmCreateFile(path: str, size: int): VmShm {
     }
     r := OpenPath(&c, ORdWr | OCreat | OTrunc | OCloExec, i32(0o600))
     if r.err != core.SysErr.None {
-        return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if r.os != 0 { r.os } else { 22 })
+        return VmShm(
+            base: raw.Null[u8](),
+            size: 0,
+            handle: 0,
+            err: if r.os != 0 { r.os } else { 22 },
+        )
     }
     fd := Trunc[i32](r.value)
     unsafe "libSystem ftruncate + mmap(MAP_SHARED) on open file descriptor" {
@@ -181,6 +186,6 @@ export VmShmCreateFile(path: str, size: int): VmShm {
             _ = lc.CloseFd(fd)
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if e != 0 { e } else { 12 })
         }
-        return VmShm(base: p, size: size, handle: Trunc[uint](fd), err: 0)
+        return VmShm(base: p, size, handle: Trunc[uint](fd), err: 0)
     }
 }

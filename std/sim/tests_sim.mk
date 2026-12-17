@@ -228,9 +228,7 @@ test "SIM the cookbook crash recipe holds over 1,000 seeds, and some seeds crash
             crashed += 1
         }
         io := s.Restart()
-        text := fs.ReadText(sys.arena, io, "key") else {
-            continue
-        }
+        text := fs.ReadText(sys.arena, io, "key") else continue
         Assert(text == "value" || text == "")
         if text == "value" {
             whole += 1
@@ -376,17 +374,11 @@ SimWorkload(io: Io) {
     }
     PutNoSync(io, "k2", "v2") else {
     }
-    l := net.Listen(io, "127.0.0.1:9000") else {
-        return
-    }
+    l := net.Listen(io, "127.0.0.1:9000") else return
     defer l.Close()
-    c := net.Dial(io, "127.0.0.1:9000") else {
-        return
-    }
+    c := net.Dial(io, "127.0.0.1:9000") else return
     defer c.Close()
-    srv := l.Accept(io) else {
-        return
-    }
+    srv := l.Accept(io) else return
     defer srv.Close()
     c.WriteAll(io, "ping ping ping ping".AsBytes()) else {
     }
@@ -455,7 +447,7 @@ Loop(p: int): core.IoAddr {
     var ip: [16]u8 = [0; 16]
     ip[0] = 127
     ip[3] = 1
-    return core.IoAddr(ip: ip, port: Trunc[u16](p), v6: false, zone: 0)
+    return core.IoAddr(ip, port: Trunc[u16](p), v6: false, zone: 0)
 }
 
 test "SIM datagrams arrive whole, may reorder, and a long one is cut" (sys: &System) {
@@ -537,7 +529,7 @@ test "SIM a directory lists its children once, in creation order" (sys: &System)
     d := SimOpenDir(io, "d")
     Assert(d.err == core.SysErr.None)
     h := Cast[uint](d.value)
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     var small: [2]u8 = [0; 2]
     short := SimReadDir(io, h, mut small, mut st)
     Assert(short.err == core.SysErr.NoSpace && short.value == 5)
@@ -679,9 +671,7 @@ test "SIM a recording that ran out of memory is reported by Log, cut on a record
     Post2(rec.Io(), NoMode(), OWrite, 0, FnvSeed, r, whole[0..0], huge)
     // Nothing of the record that failed was appended.
     Assert(RecLen(&rec) == whole.Len())
-    _ = rec.Log(sys.arena) else {
-        return
-    }
+    _ = rec.Log(sys.arena) else return
     Assert(false)
 }
 

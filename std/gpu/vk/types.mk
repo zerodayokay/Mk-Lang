@@ -494,7 +494,7 @@ struct VkBgLayoutRec {
 }
 
 VkBgLayoutRec.Free(self, a: &Alloc) {
-    VkBgLayoutRec(alive: _, vk_layout: _, entries, pools, free_sets) := self
+    VkBgLayoutRec(entries, pools, free_sets, ..) := self
     entries.Free(a)
     pools.Free(a)
     free_sets.Free(a)
@@ -513,7 +513,7 @@ struct VkBgRec {
 }
 
 VkBgRec.Free(self, a: &Alloc) {
-    VkBgRec(alive: _, vk_set: _, layout_id: _, tex_views) := self
+    VkBgRec(tex_views, ..) := self
     tex_views.Free(a)
 }
 
@@ -650,13 +650,7 @@ struct VkSwapchainRec {
 }
 
 VkSwapchainRec.Free(self, a: &Alloc) {
-    VkSwapchainRec(
-        alive: _, surface: _, swapchain: _, vk_format: _, format_idx: _,
-        mode: _, req_buffers: _, copy_src: _, width: _, height: _, frames_in_flight: _,
-        images, acq: _, acq_cursor: _, present_serials: _, present_cursor: _,
-        handed_out: _, handed_image: _, pending_submit_wait: _, pending_wait_sem: _,
-        pending_wait_acq_idx: _, needs_recreate: _,
-    ) := self
+    VkSwapchainRec(images, ..) := self
     images.Free(a)
 }
 
@@ -742,5 +736,5 @@ MapVkError(r: vulkan.VkResult, call: int): Error {
     if r == vulkan.VkErrorSurfaceLostKhr {
         return SurfaceLost
     }
-    return Driver(code: i64(r), call: call)
+    return Driver(code: i64(r), call)
 }

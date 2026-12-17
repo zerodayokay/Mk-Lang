@@ -16,7 +16,7 @@ struct Cursor {
 
 // Cursor.New is a cursor at the start of b.
 Cursor.New(b: []u8): Cursor {
-    return Cursor(b: b, at: 0)
+    return Cursor(b, at: 0)
 }
 
 // Cursor.Left is how many bytes remain.
@@ -121,7 +121,7 @@ struct Out {
 
 // Out.New is a writer at the start of b.
 Out.New(b: mut []u8): Out from b {
-    return Out(b: b, at: 0, full: false)
+    return Out(b, at: 0, full: false)
 }
 
 // Out.Room reports whether n more bytes fit, setting full when they do

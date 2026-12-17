@@ -60,7 +60,7 @@ PartyInfo.New(a: &Alloc): PartyInfo {
 }
 
 PartyInfo.Free(self, a: &Alloc) {
-    PartyInfo(want: _, wait_ids, ready: _) := self
+    PartyInfo(wait_ids, ..) := self
     wait_ids.Free(a)
 }
 
@@ -242,68 +242,43 @@ Engine.New(
     idle_ns := if idle_ms <= 0 { i64(0) } else { idle_ms * 1_000_000 }
 
     return Engine(
-        h: h,
+        h,
         cfg: *cfg,
-        is_server: is_server,
-        keys: keys,
-        cids: cids,
-        path: path,
-        close: close,
+        is_server,
+        keys,
+        cids,
+        path,
+        close,
         orig_dcid: *orig_dcid,
         local_scid: *local_scid,
-        retry_scid: retry_scid,
+        retry_scid,
         peer_initial_scid: peer_init_scid,
         peer_scid_locked: is_server,
         retry_received: retry_scid.IsSome(),
-        retry_token: [0; 128],
-        retry_token_len: 0,
-        any_pkt_processed: false,
         hs_state: HsInit,
-        hs_done_pending: false,
-        hs_done_acked: false,
-        hs_fault: none,
-        hs_net_err: none,
-        hs_alert_pending: false,
-        hs_alert_code: 0,
-        peer_params: none,
-        peer_params_authed: false,
-        alpn_buf: alpn_buf,
+        alpn_buf,
         alpn_len: alen,
-        addr_validated: addr_validated,
+        addr_validated,
         amp_rx_bytes: first_rx_bytes,
-        amp_tx_bytes: 0,
         acks: AckSet.New(),
-        rec: rec,
+        rec,
         ack_frames: HeapList[SentFrame].New(a),
         lost_frames: HeapList[SentFrame].New(a),
-        streams: streams,
+        streams,
         crypto: cs,
         post_hs_buf: HeapList[u8].New(a),
         ctrl_recs: HeapList[ConnCtrlRec].New(a),
         ctrl_free: HeapList[int].New(a),
         next_skip_app_pn: skip_pn,
         skip_rng: rng,
-        pn_exhausted: false,
         idle_effective_ns: idle_ns,
-        idle_deadline: none,
-        sent_ae_since_rx: false,
-        next_timer: none,
-        drive_stop: false,
-        abandoned: false,
-        close_reply_owed: false,
-        close_first_pending: false,
-        probe_owed_space: none,
-        probe_owed_count: 0,
-        tok: tok,
+        tok,
         parties: HeapList[PartyInfo].New(a),
         free_parties: HeapList[int].New(a),
-        bucket_counts: [0; NotifyBuckets],
         pending_retire_ep: HeapList[Cid].New(a),
-        ep_conn_idx: ep_conn_idx,
-        ep_conn_gen: ep_conn_gen,
-        ep_half_open_cleared: false,
-        ep_hs_cids_cleaned: false,
-        need_spare_cids: false,
+        ep_conn_idx,
+        ep_conn_gen,
+        ..zero
     )
 }
 
@@ -311,36 +286,8 @@ Engine.New(
 Engine.Free(self) {
     Engine(
         h,
-        cfg: _,
-        is_server: _,
         keys,
         cids,
-        path: _,
-        close: _,
-        orig_dcid: _,
-        local_scid: _,
-        retry_scid: _,
-        peer_initial_scid: _,
-        peer_scid_locked: _,
-        retry_received: _,
-        retry_token: _,
-        retry_token_len: _,
-        any_pkt_processed: _,
-        hs_state: _,
-        hs_done_pending: _,
-        hs_done_acked: _,
-        hs_fault: _,
-        hs_net_err: _,
-        hs_alert_pending: _,
-        hs_alert_code: _,
-        peer_params: _,
-        peer_params_authed: _,
-        alpn_buf: _,
-        alpn_len: _,
-        addr_validated: _,
-        amp_rx_bytes: _,
-        amp_tx_bytes: _,
-        acks: _,
         rec,
         ack_frames,
         lost_frames,
@@ -349,29 +296,11 @@ Engine.Free(self) {
         post_hs_buf,
         ctrl_recs,
         ctrl_free,
-        next_skip_app_pn: _,
-        skip_rng: _,
-        pn_exhausted: _,
-        idle_effective_ns: _,
-        idle_deadline: _,
-        sent_ae_since_rx: _,
-        next_timer: _,
-        drive_stop: _,
-        abandoned: _,
-        close_reply_owed: _,
-        close_first_pending: _,
-        probe_owed_space: _,
-        probe_owed_count: _,
         tok,
         parties,
         free_parties,
-        bucket_counts: _,
         pending_retire_ep,
-        ep_conn_idx: _,
-        ep_conn_gen: _,
-        ep_half_open_cleared: _,
-        ep_hs_cids_cleaned: _,
-        need_spare_cids: _,
+        ..
     ) := self
     a := h.Alloc()
     keys.Wipe()
@@ -386,10 +315,7 @@ Engine.Free(self) {
     ctrl_free.Free(a)
     tok.Free(a)
     var ps := parties
-    for {
-        p := ps.Pop() else {
-            break
-        }
+    for p := ps.Pop() {
         p.Free(a)
     }
     ps.FreeEmpty(a)
@@ -414,12 +340,10 @@ Engine.AllocCtrl(mut self, kind: ConnCtrlKind): int {
     if self.ctrl_free.Len() > 0 {
         slot = self.ctrl_free.Pop().Must()
         items := self.ctrl_recs.ItemsMut()
-        items[slot] = ConnCtrlRec(live: true, kind: kind)
+        items[slot] = ConnCtrlRec(live: true, kind)
     } else {
         slot = self.ctrl_recs.Len()
-        self.ctrl_recs.Push(a, ConnCtrlRec(live: true, kind: kind)) else {
-            return 0
-        }
+        self.ctrl_recs.Push(a, ConnCtrlRec(live: true, kind)) else return 0
     }
     return -1 - slot
 }
@@ -454,9 +378,9 @@ Engine.AllocParty(mut self, want: PartyWant): OutOfMemory!int {
     }
     p := self.parties.Len()
     try self.tok.Grow(a, p + 1)
-    var pi := PartyInfo(want: want, wait_ids: HeapList[i64].New(a), ready: none)
+    var pi := PartyInfo(want, wait_ids: HeapList[i64].New(a), ready: none)
     self.parties.Push(a, pi) else err {
-        PartyInfo(want: _, wait_ids: wl, ready: _) := pi
+        PartyInfo(wait_ids: wl, ..) := pi
         wl.Free(a)
         fail err
     }
@@ -504,7 +428,7 @@ Engine.ClosedError(&self): net.Error {
 // Records a fatal transport/crypto error and enters Closing.
 Engine.FailTransport(mut self, code: u64, frame: u64, now: time.Instant) {
     if self.hs_fault.IsNone() {
-        self.hs_fault = some(TransportError(code: code, frame: frame))
+        self.hs_fault = some(TransportError(code, frame))
     }
     if !self.close.IsClosed() && !self.pn_exhausted {
         self.close.Close(code, false, frame, now, self.rec.Pto())
@@ -555,7 +479,10 @@ Engine.RecomputeTimer(mut self, now: time.Instant) {
     }
     if d := self.rec.NextPaceDelay(MaxSendDatagram, now) {
         best = EarliestInstant(best, some(InstantAdd(now, d)))
-    } else if !self.IsDead() && !self.pn_exhausted && self.streams.HasPending() && self.rec.CanSend(MaxSendDatagram, now) {
+    } else if !self.IsDead() && !self.pn_exhausted && self.streams.HasPending() && self.rec.CanSend(
+        MaxSendDatagram,
+        now,
+    ) {
         if !self.is_server || self.addr_validated || self.RemainingAmpBudget(&self.path.Destination()) >= 64 {
             best = EarliestInstant(best, some(now))
         }
@@ -718,7 +645,13 @@ QConn.WakeSatisfied(&self, eng: mut Engine) {
 
 // Creates a new client QConn over connected net.SharedDatagram sock.
 // Consumes sock only on success.
-QConn.NewClient(h: &Heap, io: Io, sock: net.SharedDatagram, peer: net.Addr, c: &Config): net.Error!QConn from h {
+QConn.NewClient(
+    h: &Heap,
+    io: Io,
+    sock: net.SharedDatagram,
+    peer: net.Addr,
+    c: &Config,
+): net.Error!QConn from h {
     nc := io.NoCancel()
     orig_dcid := try RandomLocalCid(io)
     local_scid := try RandomLocalCid(io)
@@ -746,8 +679,8 @@ QConn.NewClient(h: &Heap, io: Io, sock: net.SharedDatagram, peer: net.Addr, c: &
     )
     send := ConnSendState.New(h.Alloc())
     return QConn(
-        h: h,
-        nc: nc,
+        h,
+        nc,
         sock: some(sock),
         ep: none,
         ep_conn_idx: 0,
@@ -801,8 +734,8 @@ QConn.NewServer(
     )
     send := ConnSendState.New(h.Alloc())
     return QConn(
-        h: h,
-        nc: nc,
+        h,
+        nc,
         sock: none,
         ep: some(ep),
         ep_conn_idx: conn_idx,
@@ -816,7 +749,7 @@ QConn.NewServer(
 
 // Releases all resources of QConn without waiting on the peer.
 QConn.MuxAbandon(self) {
-    QConn(h, nc: _, sock, ep, ep_conn_idx, ep_conn_gen, sl, eng, hs_mu, parties: _) := self
+    QConn(h, sock, ep, ep_conn_idx, ep_conn_gen, sl, eng, hs_mu, ..) := self
     var e := eng.Into()
     if !e.abandoned {
         e.abandoned = true
@@ -853,9 +786,13 @@ QConn.MuxAbandonUncounted(self) {
     self.MuxAbandon()
 }
 
-QConn.BeginHandshake(&self, nc: Io, params_buf: mut []u8): net.Error!(party: int, is_srv: bool, plen: int) {
+QConn.BeginHandshake(
+    &self,
+    nc: Io,
+    params_buf: mut []u8,
+): net.Error!(party: int, is_srv: bool, plen: int) {
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     if e.IsDead() {
         err := e.ClosedError()
         g.Unlock()
@@ -876,18 +813,25 @@ QConn.BeginHandshake(&self, nc: Io, params_buf: mut []u8): net.Error!(party: int
     }
     g.Unlock()
     plen := EncodeParams(params_buf, &p)
-    return (party: party, is_srv: is_srv, plen: plen)
+    return (party, is_srv, plen)
 }
 
 // Runs the TLS 1.3 handshake inline (client or server).
-QConn.Handshake(&self, h: &Heap, io: Io, c: &tls.Config, host: str, alpn: []str): net.Error!tls.QuicDone {
+QConn.Handshake(
+    &self,
+    h: &Heap,
+    io: Io,
+    c: &tls.Config,
+    host: str,
+    alpn: []str,
+): net.Error!tls.QuicDone {
     nc := io.NoCancel()
     var params_buf: [512]u8 = [0; 512]
     prep := try self.BeginHandshake(nc, mut params_buf)
     party := prep.party
     is_srv := prep.is_srv
     plen := prep.plen
-    var wire := HandshakeWire(conn: self, party: party, is_server: is_srv)
+    var wire := HandshakeWire(conn: self, party, is_server: is_srv)
     done := if is_srv {
         tls.QuicServer(h, io, mut wire, c, alpn, params_buf[0..plen]) else err_tls {
             self.FinishHandshakeFailure(nc, party, &err_tls)
@@ -908,7 +852,7 @@ QConn.FinishHandshakeFailure(&self, nc: Io, party: int, err_tls: &tls.Error) {
     {
         var g := self.eng.Lock(nc).Must()
         defer g.Unlock()
-        e := mut *g.Mut()
+        e := g.Mut()
         e.FreeParty(party)
         if e.hs_net_err.IsNone() {
             e.hs_net_err = some(MapTlsError(err_tls))
@@ -928,7 +872,7 @@ QConn.FinishHandshakeFailure(&self, nc: Io, party: int, err_tls: &tls.Error) {
 
 QConn.HandshakeNetError(&self, err_tls: &tls.Error, nc: Io): net.Error {
     var g := self.eng.Lock(nc).Must()
-    e := &*g.Mut()
+    e := g.Ref()
     if ne := e.hs_net_err {
         g.Unlock()
         return ne
@@ -940,7 +884,7 @@ QConn.HandshakeNetError(&self, err_tls: &tls.Error, nc: Io): net.Error {
 QConn.FinishHandshakeSuccess(&self, nc: Io, party: int): net.Error!void {
     now := time.Now(nc)
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     e.FreeParty(party)
     if e.IsDead() {
         err := e.ClosedError()
@@ -989,7 +933,7 @@ QConn.FinishHandshakeSuccess(&self, nc: Io, party: int): net.Error!void {
 
 QConn.CheckServerHsFast(&self, nc: Io): net.Error!bool {
     var g := self.eng.Lock(nc).Must()
-    e := &*g.Mut()
+    e := g.Ref()
     if !e.is_server || e.hs_state == HsComplete || e.hs_state == HsConfirmed {
         g.Unlock()
         return true
@@ -1005,7 +949,7 @@ QConn.CheckServerHsFast(&self, nc: Io): net.Error!bool {
 
 QConn.PrepareServerHs(&self, nc: Io): net.Error!?(alpn_buf: [255]u8, alpn_len: int) {
     var g := self.eng.Lock(nc).Must()
-    e := &*g.Mut()
+    e := g.Ref()
     if e.hs_state == HsComplete || e.hs_state == HsConfirmed {
         g.Unlock()
         return none
@@ -1018,7 +962,7 @@ QConn.PrepareServerHs(&self, nc: Io): net.Error!?(alpn_buf: [255]u8, alpn_len: i
     alpn_buf := e.alpn_buf
     alpn_len := e.alpn_len
     g.Unlock()
-    return some((alpn_buf: alpn_buf, alpn_len: alpn_len))
+    return some((alpn_buf, alpn_len))
 }
 
 // Runs TLS server handshake using tls_cfg from EndpointShared.
@@ -1028,7 +972,7 @@ QConn.RunServerHandshake(&self, h: &Heap, io: Io, alpn: []str): net.Error!tls.Qu
     prep := try self.BeginHandshake(nc, mut params_buf)
     party := prep.party
     plen := prep.plen
-    var wire := HandshakeWire(conn: self, party: party, is_server: true)
+    var wire := HandshakeWire(conn: self, party, is_server: true)
     ep := match &self.ep {
         some(b) { b.Ref() }
         none { fail Closed }
@@ -1050,7 +994,7 @@ QConn.EnsureHandshake(&self, io: Io): net.Error!void {
     }
     hg := try self.hs_mu.Lock(io)
     defer hg.Unlock()
-    prep := try self.PrepareServerHs(nc) else { return }
+    prep := try self.PrepareServerHs(nc) else return
     alpn_str := str.From(prep.alpn_buf[0..prep.alpn_len]).Must()
     alpns: [1]str = [alpn_str]
     _ = try self.RunServerHandshake(self.h, io, &alpns)
@@ -1058,7 +1002,7 @@ QConn.EnsureHandshake(&self, io: Io): net.Error!void {
 
 QConn.TryReadCrypto(&self, nc: Io, party: int, level: Space, buf: mut []u8): net.Error!int {
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     if e.IsDead() {
         err := e.ClosedError()
         g.Unlock()
@@ -1070,14 +1014,14 @@ QConn.TryReadCrypto(&self, nc: Io, party: int, level: Space, buf: mut []u8): net
         return n
     }
     items := e.parties.ItemsMut()
-    items[party].want = PartyWant.Handshake(level: level)
+    items[party].want = PartyWant.Handshake(level)
     g.Unlock()
     return 0
 }
 
 QConn.QueueCryptoSend(&self, nc: Io, level: Space, data: []u8): net.Error!void {
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     if e.IsDead() {
         err := e.ClosedError()
         g.Unlock()
@@ -1112,7 +1056,7 @@ QConn.HsSecret(&self, level: Space, write: bool, suite: Suite, secret: []u8): ne
     nc := self.nc
     now := time.Now(nc)
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     if e.IsDead() {
         err := e.ClosedError()
         g.Unlock()
@@ -1147,8 +1091,14 @@ QConn.HsPeerParams(&self, raw: []u8): net.Error!void {
     nc := self.nc
     now := time.Now(nc)
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
-    p := ValidatePeerParams(e.is_server, raw, &e.orig_dcid, e.retry_scid, e.peer_initial_scid) else err {
+    e := g.Mut()
+    p := ValidatePeerParams(
+        e.is_server,
+        raw,
+        &e.orig_dcid,
+        e.retry_scid,
+        e.peer_initial_scid,
+    ) else err {
         e.FailTransport(ErrTransportParameter, 0, now)
         ne := MapQuicError(&err, false)
         e.hs_net_err = some(ne)
@@ -1165,7 +1115,10 @@ QConn.HsPeerParams(&self, raw: []u8): net.Error!void {
     lim.peer_max_streams_bidi = p.initial_max_streams_bidi
     lim.peer_max_streams_uni = p.initial_max_streams_uni
     e.streams.SetPeerLimits(&lim)
-    e.acks.SetAckDelayParams(time.Millis(Cast[i64](DefaultMaxAckDelay)), Cast[int](DefaultAckDelayExponent))
+    e.acks.SetAckDelayParams(
+        time.Millis(Cast[i64](DefaultMaxAckDelay)),
+        Cast[int](DefaultAckDelayExponent),
+    )
     e.rec.SetPeerMaxAckDelay(time.Millis(Cast[i64](p.max_ack_delay)))
 
     // Compute effective idle timeout (RFC 9000 10.1).
@@ -1184,7 +1137,7 @@ QConn.HsPeerParams(&self, raw: []u8): net.Error!void {
 
 QConn.RecordHsAlert(&self, nc: Io, code: u8, now: time.Instant) {
     var g := self.eng.Lock(nc).Must()
-    e := mut *g.Mut()
+    e := g.Mut()
     qcode := ErrCryptoBase + Cast[u64](code)
     e.FailTransport(qcode, 0, now)
     e.hs_net_err = some(net.SecureFailed(why: net.SecureFailure.Handshake))

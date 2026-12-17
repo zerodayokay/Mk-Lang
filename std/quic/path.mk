@@ -92,10 +92,8 @@ PathState.New(peer: net.Addr): PathState {
         validated: peer,
         current: peer,
         largest_non_probing_pn: -1,
-        probing: none,
-        last_new_path_at: none,
         owed_resp: [zero; 4],
-        owed_resp_len: 0,
+        ..zero
     )
 }
 
@@ -218,12 +216,8 @@ PathState.OnPacket(
     // leave the state as it was, so the next non-probing packet tries again.
     var ch: [8]u8 = [0; 8]
     var old_ch: [8]u8 = [0; 8]
-    crypto.Random(io, mut ch) else {
-        return PathStep.Probe
-    }
-    crypto.Random(io, mut old_ch) else {
-        return PathStep.Probe
-    }
+    crypto.Random(io, mut ch) else return PathStep.Probe
+    crypto.Random(io, mut old_ch) else return PathStep.Probe
     self.largest_non_probing_pn = pn
     eff_pto := if pto.Nanos() > InitialPathPtoNs { pto.Nanos() } else { InitialPathPtoNs }
     deadline := InstantAdd(now, time.Nanos(3 * eff_pto))
@@ -233,14 +227,12 @@ PathState.OnPacket(
         new_addr: from,
         challenge: ch,
         challenge_pending: true,
-        needs_1200_reprobe: false,
-        last_challenge_padded: false,
         rx_bytes: i64(bytes),
-        tx_bytes: 0,
-        deadline: deadline,
+        deadline,
         old_challenge: old_ch,
         old_challenge_pending: true,
         has_old_challenge: true,
+        ..zero
     ))
     return PathStep.Migrated
 }
@@ -256,9 +248,7 @@ PathState.OnResponse(
     pto: time.Duration,
     now: time.Instant,
 ): (validated: bool, ip_changed: bool, reverted: bool) {
-    p := self.probing else {
-        return (validated: false, ip_changed: false, reverted: false)
-    }
+    p := self.probing else return (validated: false, ip_changed: false, reverted: false)
     if p.has_old_challenge && crypto.Equal(&p.old_challenge, data) {
         self.current = self.validated
         self.probing = none
@@ -272,9 +262,11 @@ PathState.OnResponse(
             // as it was, a PTO re-sends the answered challenge, and its next
             // answer tries the draw again.
             var ch2: [8]u8 = [0; 8]
-            crypto.Random(io, mut ch2) else {
-                return (validated: false, ip_changed: false, reverted: false)
-            }
+            crypto.Random(io, mut ch2) else return (
+                validated: false,
+                ip_changed: false,
+                reverted: false,
+            )
             eff_pto := if pto.Nanos() > InitialPathPtoNs { pto.Nanos() } else { InitialPathPtoNs }
             var next := p
             next.challenge = ch2
@@ -291,7 +283,7 @@ PathState.OnResponse(
         self.validated = p.new_addr
         self.current = p.new_addr
         self.probing = none
-        return (validated: true, ip_changed: ip_changed, reverted: false)
+        return (validated: true, ip_changed, reverted: false)
     }
     return (validated: false, ip_changed: false, reverted: false)
 }
@@ -299,9 +291,7 @@ PathState.OnResponse(
 // Checks whether the active path validation expired at now (3*PTO).
 // Returns true if validation failed and sending reverted to last validated addr.
 PathState.OnTimeout(mut self, now: time.Instant): bool {
-    p := self.probing else {
-        return false
-    }
+    p := self.probing else return false
     if now.Since(p.deadline).Nanos() >= 0 {
         self.current = self.validated
         self.probing = none
@@ -321,9 +311,7 @@ PathState.OnPto(mut self) {
 
 // Returns the next pending new-path challenge if one is owed, clearing its flag.
 PathState.TakeNewChallenge(mut self): ?(to: net.Addr, data: [8]u8) {
-    p := self.probing else {
-        return none
-    }
+    p := self.probing else return none
     if !p.challenge_pending {
         return none
     }
@@ -345,9 +333,7 @@ PathState.MarkNewChallengeSent(mut self, padded_1200: bool) {
 
 // Pops the pending old-path challenge if owed.
 PathState.TakeOldChallenge(mut self): ?(to: net.Addr, data: [8]u8) {
-    p := self.probing else {
-        return none
-    }
+    p := self.probing else return none
     if !p.has_old_challenge || !p.old_challenge_pending {
         return none
     }

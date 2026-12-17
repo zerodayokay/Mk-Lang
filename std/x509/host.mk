@@ -28,7 +28,7 @@ IpFrom(raw: []u8): Ip {
     } else {
         (mut b[..]).CopyFrom(raw)
     }
-    return Ip(b: b)
+    return Ip(b)
 }
 
 // Hex is the value of the hex digit x, or -1.
@@ -87,7 +87,7 @@ IpOf(s: []u8): ?Ip {
     if Ip4Of(s, mut b, 12) {
         b[10] = 0xFF
         b[11] = 0xFF
-        return some(Ip(b: b))
+        return some(Ip(b))
     }
     var n := 0
     var gap := -1
@@ -96,7 +96,7 @@ IpOf(s: []u8): ?Ip {
         gap = 0
         i = 2
         if i == s.Len() {
-            return some(Ip(b: b))
+            return some(Ip(b))
         }
     }
     for i < s.Len() {
@@ -156,7 +156,7 @@ IpOf(s: []u8): ?Ip {
         if n != 16 {
             return none
         }
-        return some(Ip(b: b))
+        return some(Ip(b))
     }
     if n == 16 {
         return none
@@ -287,9 +287,7 @@ HostMatches(c: &Certificate, host: str): bool {
     var names := Cur(der: san, pos: 0, end: san.Len())
     if want := IpOf(cand) {
         for names.More() {
-            g := names.Next() else {
-                return false
-            }
+            g := names.Next() else return false
             if g.class == 2 && !g.cons && g.tag == NameIp {
                 got := IpFrom(Content(san, &g))
                 if Same(&got.b, &want.b) {
@@ -302,9 +300,7 @@ HostMatches(c: &Certificate, host: str): bool {
     valid := ValidHostname(hb, false)
     trimmed := TrimDot(hb)
     for names.More() {
-        g := names.Next() else {
-            return false
-        }
+        g := names.Next() else return false
         if g.class != 2 || g.cons || g.tag != NameDns {
             continue
         }

@@ -51,10 +51,10 @@ SizeOk(cols: int, rows: int): Error!void {
 /// process heap.
 export Pty.Open(io: Io, cols: int, rows: int): Error!Pty {
     try SizeOk(cols, rows)
-    var p := core.IoPty(read: 0, write: 0, term: 0)
+    var p := Zero[core.IoPty]()
     // Other with no OS code is the runtime's missing record.
     _ = try SpawnCheck(rt.PtyOpen(io, cols, rows, mut p))
-    return Pty(p: p, writes: Mutex[u8].New(0))
+    return Pty(p, writes: Mutex[u8].New(0))
 }
 
 /// Sets the terminal's size. A child on it sees SIGWINCH on Linux and a
@@ -113,9 +113,7 @@ export Pty.WriteAll(&self, io: Io, data: []u8): Error!void {
             // A write cut by a cancel returns its partial count; the next
             // one must see the cancel before it blocks (as PipeWriter's,
             // core.SyncCancel).
-            core.SyncCancel(io) else {
-                fail Canceled
-            }
+            core.SyncCancel(io) else fail Canceled
         }
         n := try Check(core.IoWrite(io, self.p.write, data[off..], -1))
         if n <= 0 || n > i64(data.Len() - off) {
@@ -135,5 +133,5 @@ export Pty.WriteAll(&self, io: Io, data: []u8): Error!void {
 /// calls; only when that thread cannot start does the close wait for one.
 export Pty.Close(self) {
     _ = rt.PtyClose(core.IoMasked(rt.NativeIo()), self.p)
-    Pty(p: _, writes: _) := self
+    Pty(..) := self
 }

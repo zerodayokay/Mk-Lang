@@ -168,7 +168,7 @@ export Mutex[T].Lock(&self, io: Io): Canceled!Guard[T] {
     if (s & MutexL) != 0 || !w.Cas(s, s | MutexL) {
         try MutexLockSlow(w, io, true)
     }
-    return Guard[T](m: raw.Of(self), io: io, marker: [])
+    return Guard[T](m: raw.Of(self), io, marker: [])
 }
 
 // CancelPoint returns Canceled when io's task is in a cancelled scope that
@@ -258,8 +258,7 @@ export CancelLiveAdd(n: i64) {
 // hold time is a few steps, so 1 ms is thousands of passes, and the clock
 // reads cost 10% of a contended channel.
 MutexLockSlow(w: &raw.Atomic[u64], io: Io, clock: bool): Canceled!void {
-    var cell := MutexWaiter(next: raw.Null[MutexWaiter](), prev: raw.Null[MutexWaiter](),
-        tail: raw.Null[MutexWaiter](), state: raw.Atomic[u32].New(0), io: io, starving: false)
+    var cell := MutexWaiter(io, ..zero)
     c := MWOf(mut cell)
     // The word keeps L, K, W and S in the low 4 bits of a cell's address
     // (MutexQ), so a cell that is not 16-aligned would corrupt the queue;
@@ -509,7 +508,10 @@ MutexSetW(w: &raw.Atomic[u64]) {
 // nothing; the Cas is the release edge above.
 MutexUnlockWord(w: &raw.Atomic[u64], io: Io) {
     s := w.Load()
-    if (s & MutexK) == 0 && ((s & MutexQ) == 0 || (s & (MutexW | MutexS)) == MutexW) && w.Cas(s, s & ~MutexL) {
+    if (s & MutexK) == 0 && ((s & MutexQ) == 0 || (s & (MutexW | MutexS)) == MutexW) && w.Cas(
+        s,
+        s & ~MutexL,
+    ) {
         return
     }
     MutexUnlockSlow(w, io)
@@ -573,7 +575,7 @@ MutexUnlockSlow(w: &raw.Atomic[u64], io: Io) {
 /// borrowed, so it is unlocked and nobody waits for it. O(1); allocates
 /// nothing.
 export Mutex[T].Into(self): T {
-    Mutex(word: _, value) := self
+    Mutex(value, ..) := self
     return value
 }
 
@@ -603,7 +605,7 @@ export Guard[T].Store(mut self, x: T into self) {
 /// waiter has waited 1 ms and lost the lock once more, Unlock hands the lock
 /// to it directly. O(1); allocates nothing.
 export Guard[T].Unlock(self) {
-    Guard(m, io, marker: _) := self
+    Guard(m, io, ..) := self
     MutexUnlockWord(MutexWordAt(m), io)
 }
 

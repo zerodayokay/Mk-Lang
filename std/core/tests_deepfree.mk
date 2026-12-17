@@ -38,7 +38,7 @@ impl Hash for DfKey {
 
 impl Free for DfKey {
     Free(self, a: &Alloc) {
-        DfKey(id: _, name) := self
+        DfKey(name, ..) := self
         name.Free(a)
     }
 }
@@ -55,7 +55,7 @@ DfNewRes(a: &Alloc, s: str): OutOfMemory!DfRes from a {
 }
 
 DfNewKey(a: &Alloc, id: int): OutOfMemory!DfKey from a {
-    return DfKey(id: id, name: try DfText(a, "a key that owns memory"))
+    return DfKey(id, name: try DfText(a, "a key that owns memory"))
 }
 
 DfPushText(a: &Alloc into xs, xs: mut HeapList[HeapText], s: str): OutOfMemory!void {

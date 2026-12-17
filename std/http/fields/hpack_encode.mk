@@ -43,7 +43,7 @@ export linear view struct Encoder {
 /// caches.
 export Encoder.New(a: &Alloc, table_bytes: int, huffman: bool): OutOfMemory!Encoder {
     t := try Table.New(a, table_bytes)
-    return Encoder(table: t, huffman: huffman, pending: false, low: 0, pairs: [0; 256], names: [0; 256])
+    return Encoder(table: t, huffman, ..zero)
 }
 
 /// Releases the encoder's tables. O(1).
@@ -112,7 +112,7 @@ export Encoder.FieldBound(&self, name: []u8, value: []u8): int {
 export Encoder.Encode[F: Field](mut self, out: mut []u8, list: []F): TooSmall!int {
     need := self.Bound(list)
     if out.Len() < need {
-        fail TooSmall(need: need)
+        fail TooSmall(need)
     }
     // Bound covers the updates and every field in its longest form, so no
     // step below can find out short.
@@ -141,7 +141,7 @@ export Encoder.BlockBound(&self, b: &FieldBlock): int {
 export Encoder.EncodeBlock(mut self, out: mut []u8, b: &FieldBlock): TooSmall!int {
     need := self.BlockBound(b)
     if out.Len() < need {
-        fail TooSmall(need: need)
+        fail TooSmall(need)
     }
     // BlockBound covers every step, as Bound does for Encode.
     var o := self.Start(out).Must()
@@ -163,7 +163,7 @@ export Encoder.Start(mut self, out: mut []u8): TooSmall!int {
     two := self.low < c
     need := if two { IntLen(self.low, 5) + IntLen(c, 5) } else { IntLen(c, 5) }
     if out.Len() < need {
-        fail TooSmall(need: need)
+        fail TooSmall(need)
     }
     var o := 0
     if two {
@@ -212,7 +212,7 @@ export Encoder.Write(mut self, out: mut []u8, name: []u8, value: []u8, mode: Mod
     vc := StrCost(value, 7, self.huffman)
     need := IntLen(nidx, p) + nc.len + vc.len
     if out.Len() < need {
-        fail TooSmall(need: need)
+        fail TooSmall(need)
     }
     var o := PutInt(out, nidx, p, flags)
     if nidx == 0 {
@@ -252,7 +252,7 @@ Encoder.Index(&self, abs: int): int {
 Indexed(out: mut []u8, index: int): TooSmall!int {
     need := IntLen(index, 7)
     if out.Len() < need {
-        fail TooSmall(need: need)
+        fail TooSmall(need)
     }
     return PutInt(out, index, 7, 0x80)
 }

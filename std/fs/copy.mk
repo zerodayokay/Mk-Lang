@@ -73,7 +73,16 @@ export Copy(io: Io, src: str, dst: str): Error!i64 {
 }
 
 // CopyOut is how CopyThrough opens dst: created or truncated, for writing.
-const CopyOut: Options = Options(read: false, write: true, append: false, create: true, truncate: true, exclusive: false, permissions: Permissions(mode: 0o666), sealed: 0)
+const CopyOut: Options = Options(
+    read: false,
+    write: true,
+    append: false,
+    create: true,
+    truncate: true,
+    exclusive: false,
+    permissions: Permissions(mode: 0o666),
+    sealed: 0,
+)
 
 // CopyThrough copies src to dst by reads and writes through Files, for an
 // Io whose call entry has no copy. The same path twice is Denied before dst

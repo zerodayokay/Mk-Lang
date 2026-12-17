@@ -40,7 +40,34 @@ const PairRank: [256]u8 = PairRanks()
 
 // PairLetters is the rank of a to z: English letter frequency order
 // "etaoinshrdlcumwfgypbvkjxqz" as 250 minus 6 a place.
-const PairLetters: [26]u8 = [238, 136, 184, 196, 250, 160, 154, 208, 226, 118, 124, 190, 172, 220, 232, 142, 106, 202, 214, 244, 178, 130, 166, 112, 148, 100]
+const PairLetters: [26]u8 = [
+    238,
+    136,
+    184,
+    196,
+    250,
+    160,
+    154,
+    208,
+    226,
+    118,
+    124,
+    190,
+    172,
+    220,
+    232,
+    142,
+    106,
+    202,
+    214,
+    244,
+    178,
+    130,
+    166,
+    112,
+    148,
+    100,
+]
 
 PairRanks(): [256]u8 {
     var t: [256]u8 = [10; 256]
@@ -207,8 +234,14 @@ PairFindN[const N: int](b: []u8, p: []u8, pr: Pair, from: int): int
     var work := 0
     if N >= 32 {
         for i + 2 * N <= l {
-            m0 := ((simd.Vec[u8, N].FromSlice(w1, i) == vx) & (simd.Vec[u8, N].FromSlice(w2, i) == vy)).Bits()
-            m1 := ((simd.Vec[u8, N].FromSlice(w1, i + N) == vx) & (simd.Vec[u8, N].FromSlice(w2, i + N) == vy)).Bits()
+            m0 := ((simd.Vec[
+                u8,
+                N,
+            ].FromSlice(w1, i) == vx) & (simd.Vec[u8, N].FromSlice(w2, i) == vy)).Bits()
+            m1 := ((simd.Vec[u8, N].FromSlice(
+                w1,
+                i + N,
+            ) == vx) & (simd.Vec[u8, N].FromSlice(w2, i + N) == vy)).Bits()
             if (m0 | m1) != 0 {
                 var mm := m0
                 for mm != 0 {
@@ -239,7 +272,10 @@ PairFindN[const N: int](b: []u8, p: []u8, pr: Pair, from: int): int
         }
     }
     for i + N <= l {
-        var mask := ((simd.Vec[u8, N].FromSlice(w1, i) == vx) & (simd.Vec[u8, N].FromSlice(w2, i) == vy)).Bits()
+        var mask := ((simd.Vec[
+            u8,
+            N,
+        ].FromSlice(w1, i) == vx) & (simd.Vec[u8, N].FromSlice(w2, i) == vy)).Bits()
         for mask != 0 {
             c := i + raw.Ctz64(mask)
             if m == 2 || BytesEqual(b, c, p) {
@@ -255,7 +291,13 @@ PairFindN[const N: int](b: []u8, p: []u8, pr: Pair, from: int): int
     }
     if i < l {
         t := l - N
-        var mask := ((simd.Vec[u8, N].FromSlice(w1, t) == vx) & (simd.Vec[u8, N].FromSlice(w2, t) == vy)).Bits() >> (N - (l - i))
+        var mask := ((simd.Vec[
+            u8,
+            N,
+        ].FromSlice(
+            w1,
+            t,
+        ) == vx) & (simd.Vec[u8, N].FromSlice(w2, t) == vy)).Bits() >> (N - (l - i))
         for mask != 0 {
             c := i + raw.Ctz64(mask)
             if m == 2 || BytesEqual(b, c, p) {

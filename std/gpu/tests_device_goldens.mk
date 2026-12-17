@@ -32,11 +32,31 @@ SceneComparable(dev: &Device, idx: int): bool {
 // measured difference, then reports whether it is within budget: at most
 // budget pixels per thousand over tol, none of them isolated from a
 // within-tolerance 4-neighbour.
-CompareScene(sys: &System, name: str, how: str, want: &image.Image, got: &image.Image, tol: int, budget: int): image.Error!bool {
+CompareScene(
+    sys: &System,
+    name: str,
+    how: str,
+    want: &image.Image,
+    got: &image.Image,
+    tol: int,
+    budget: int,
+): image.Error!bool {
     d := try image.Compare(want, got, tol)
     limit := (d.pixels * budget) / 1000
     ok := d.over <= limit && d.isolated == 0
-    _ = sys.Print("golden {n} {h}: tol={t} max={m} over={o}/{l} isolated={i} {r}\n", (n: name, h: how, t: tol, m: d.max, o: d.over, l: limit, i: d.isolated, r: if ok { "ok" } else { "FAIL" })) else {}
+    _ = sys.Print(
+        "golden {n} {h}: tol={t} max={m} over={o}/{l} isolated={i} {r}\n",
+        (
+            n: name,
+            h: how,
+            t: tol,
+            m: d.max,
+            o: d.over,
+            l: limit,
+            i: d.isolated,
+            r: if ok { "ok" } else { "FAIL" },
+        ),
+    ) else {}
     return ok
 }
 
@@ -60,7 +80,10 @@ test "device goldens: 9 scenes verified against WARP baselines" (sys: &System) {
     exact := is_warp && host_ver.Eq(&GoldenWarpVersion)
     if is_warp {
         Assert(host_ver.Len() >= 7)
-        _ = sys.Print("d3d10warp.dll golden={g} host={h} mode={m}\n", (g: GoldenWarpVersion, h: host_ver, m: if exact { "exact" } else { "tolerance" })) else {}
+        _ = sys.Print(
+            "d3d10warp.dll golden={g} host={h} mode={m}\n",
+            (g: GoldenWarpVersion, h: host_ver, m: if exact { "exact" } else { "tolerance" }),
+        ) else {}
     }
 
     // Hardware renders compare with WARP rendering the same scene in this run.
@@ -79,25 +102,52 @@ test "device goldens: 9 scenes verified against WARP baselines" (sys: &System) {
     var failed := 0
     for i in 0..GoldenSceneCount {
         if !SceneComparable(&dev, i) {
-            _ = sys.Print("golden {n}: skipped, non-standard sample locations\n", (n: GoldenSceneName(i))) else {}
+            _ = sys.Print(
+                "golden {n}: skipped, non-standard sample locations\n",
+                (n: GoldenSceneName(i)),
+            ) else {}
             continue
         }
         got := try RenderGoldenScene(sys.arena, sys.io, mut dev, i)
         match mut warp_dev {
             some(w) {
                 ref_img := try RenderGoldenScene(sys.arena, sys.io, w, i)
-                if !(try CompareScene(sys, GoldenSceneName(i), "hw-vs-warp", &ref_img, &got, 2, SceneBudget(i))) {
+                if !(try CompareScene(
+                    sys,
+                    GoldenSceneName(i),
+                    "hw-vs-warp",
+                    &ref_img,
+                    &got,
+                    2,
+                    SceneBudget(i),
+                )) {
                     failed += 1
                 }
             }
             none {
                 want := try DecodeGoldenImage(sys.arena, i)
                 if exact {
-                    if !(try CompareScene(sys, GoldenSceneName(i), "warp-exact", &want, &got, 0, 0)) {
+                    if !(try CompareScene(
+                        sys,
+                        GoldenSceneName(i),
+                        "warp-exact",
+                        &want,
+                        &got,
+                        0,
+                        0,
+                    )) {
                         failed += 1
                     }
                 } else {
-                    if !(try CompareScene(sys, GoldenSceneName(i), "warp-tolerance", &want, &got, 2, SceneBudget(i))) {
+                    if !(try CompareScene(
+                        sys,
+                        GoldenSceneName(i),
+                        "warp-tolerance",
+                        &want,
+                        &got,
+                        2,
+                        SceneBudget(i),
+                    )) {
                         failed += 1
                     }
                 }
@@ -120,17 +170,38 @@ test "device cross-backend: 9 golden scenes D3D12 vs Vulkan within tolerance 2" 
     defer AssertCleanLeaks(sys, dx_dev)
     var vk_dev := try OpenDeviceForKind(sys.heap, sys.io, "vulkan", DebugMode.Validate)
     defer AssertCleanLeaks(sys, vk_dev)
-    _ = sys.Print("d3d12: {a} (vendor {av}, device {ad}); vulkan: {b} (vendor {bv}, device {bd})\n", (a: dx_dev.Info().name, av: dx_dev.Info().vendor, ad: dx_dev.Info().device, b: vk_dev.Info().name, bv: vk_dev.Info().vendor, bd: vk_dev.Info().device)) else {}
+    _ = sys.Print(
+        "d3d12: {a} (vendor {av}, device {ad}); vulkan: {b} (vendor {bv}, device {bd})\n",
+        (
+            a: dx_dev.Info().name,
+            av: dx_dev.Info().vendor,
+            ad: dx_dev.Info().device,
+            b: vk_dev.Info().name,
+            bv: vk_dev.Info().vendor,
+            bd: vk_dev.Info().device,
+        ),
+    ) else {}
 
     var failed := 0
     for i in 0..GoldenSceneCount {
         if !SceneComparable(&vk_dev, i) {
-            _ = sys.Print("golden {n}: skipped, non-standard sample locations\n", (n: GoldenSceneName(i))) else {}
+            _ = sys.Print(
+                "golden {n}: skipped, non-standard sample locations\n",
+                (n: GoldenSceneName(i)),
+            ) else {}
             continue
         }
         img_dx := try RenderGoldenScene(sys.arena, sys.io, mut dx_dev, i)
         img_vk := try RenderGoldenScene(sys.arena, sys.io, mut vk_dev, i)
-        if !(try CompareScene(sys, GoldenSceneName(i), "d3d12-vs-vulkan", &img_dx, &img_vk, 2, SceneBudget(i))) {
+        if !(try CompareScene(
+            sys,
+            GoldenSceneName(i),
+            "d3d12-vs-vulkan",
+            &img_dx,
+            &img_vk,
+            2,
+            SceneBudget(i),
+        )) {
             failed += 1
         }
     }
@@ -145,7 +216,11 @@ IsPinBlack(px: []u8): bool {
     return px[0] == 0 && px[1] == 0 && px[2] == 0 && px[3] == 255
 }
 
-VerifyPinningOnDevice(a: &Arena, io: Io, dev: mut Device): Error!(ccw: image.Image, cw: image.Image, ids: image.Image) from a {
+VerifyPinningOnDevice(
+    a: &Arena,
+    io: Io,
+    dev: mut Device,
+): Error!(ccw: image.Image, cw: image.Image, ids: image.Image) from a {
     // Framebuffer space has Y down. The left triangle runs bottom-left,
     // bottom-right, top: counter-clockwise on screen. The right triangle runs
     // bottom-left, top, bottom-right: clockwise. Back-face culling keeps the
@@ -165,7 +240,7 @@ VerifyPinningOnDevice(a: &Arena, io: Io, dev: mut Device): Error!(ccw: image.Ima
     // vertices 5..7 (base_vertex applied to the fetch).
     co := (32 * 64 + 32) * 4
     Assert(ids.data[co] <= 2 && ids.data[co + 1] == 1 && ids.data[co + 2] >= 200 && ids.data[co + 2] <= 208 && ids.data[co + 3] == 255)
-    return (ccw: ccw, cw: cw, ids: ids)
+    return (ccw, cw, ids)
 }
 
 test "device pinning: CW/CCW culling and base_vertex/first_instance IDs" (sys: &System) {
@@ -181,7 +256,10 @@ test "device pinning: CW/CCW culling and base_vertex/first_instance IDs" (sys: &
     _ = try VerifyPinningOnDevice(sys.arena, sys.io, mut dev)
 
     req := RequestedGpuAdapter()
-    if !req.Eq(&"warp") && HasNonSoftwareDx(sys.arena, sys.io) && HasVulkanAdapter(sys.arena, sys.io) {
+    if !req.Eq(&"warp") && HasNonSoftwareDx(
+        sys.arena,
+        sys.io,
+    ) && HasVulkanAdapter(sys.arena, sys.io) {
         var dx_dev := try OpenDeviceForKind(sys.heap, sys.io, "d3d12", DebugMode.Strict)
         defer AssertCleanLeaks(sys, dx_dev)
         var vk_dev := try OpenDeviceForKind(sys.heap, sys.io, "vulkan", DebugMode.Validate)

@@ -20,7 +20,16 @@ export struct WindowOptions {
 }
 
 /// No title, 1280 by 720 scaled, resizable, windowed, visible, 4,096 events.
-export const DefaultWindowOptions: WindowOptions = WindowOptions(title: "", width: 0, height: 0, resizable: true, fullscreen: Fullscreen.Windowed, visible: true, events: 4096, sealed: 0)
+export const DefaultWindowOptions: WindowOptions = WindowOptions(
+    title: "",
+    width: 0,
+    height: 0,
+    resizable: true,
+    fullscreen: Fullscreen.Windowed,
+    visible: true,
+    events: 4096,
+    sealed: 0,
+)
 
 /// Windowed or covering its monitor.
 export open enum Fullscreen {

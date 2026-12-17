@@ -23,11 +23,12 @@ struct AlRefusal {
 // offer.
 AlEe(exts: []u8, offer: []str): AlRefusal {
     suites: [1]u16 = [0x1301]
-    m := Hello(suites: &suites, random: [0; 32], sid: [0; 32], sni: "", alpn: offer, group: GroupX25519, cookie: b"")
+    m := Hello(sni: "", suites: &suites, alpn: offer, group: GroupX25519, cookie: b"", ..zero)
     var alert: u8 = 0
-    _ = CheckEncryptedExtensions(mut alert, exts, &m) else {
-        return AlRefusal(alert: int(alert), protocol: true)
-    }
+    _ = CheckEncryptedExtensions(mut alert, exts, &m) else return AlRefusal(
+        alert: int(alert),
+        protocol: true,
+    )
     return AlRefusal(alert: -1, protocol: false)
 }
 
@@ -37,9 +38,28 @@ test "EncryptedExtensions: the client takes one protocol it offered, and refuses
     // application_layer_protocol_negotiation (16), one name "h2".
     h2: [9]u8 = [0, 16, 0, 5, 0, 3, 2, 0x68, 0x32]
     h3: [9]u8 = [0, 16, 0, 5, 0, 3, 2, 0x68, 0x33]
-    two: [18]u8 = [0, 16, 0, 14, 0, 12, 2, 0x68, 0x32, 8, 0x68, 0x74, 0x74, 0x70, 0x2f, 0x31, 0x2e, 0x31]
+    two: [18]u8 = [
+        0,
+        16,
+        0,
+        14,
+        0,
+        12,
+        2,
+        0x68,
+        0x32,
+        8,
+        0x68,
+        0x74,
+        0x74,
+        0x70,
+        0x2f,
+        0x31,
+        0x2e,
+        0x31,
+    ]
     suites: [1]u16 = [0x1301]
-    m := Hello(suites: &suites, random: [0; 32], sid: [0; 32], sni: "", alpn: &offer, group: GroupX25519, cookie: b"")
+    m := Hello(sni: "", suites: &suites, alpn: &offer, group: GroupX25519, cookie: b"", ..zero)
     var alert: u8 = 0
     p := CheckEncryptedExtensions(mut alert, &h2, &m) else {
         Panic("an offered protocol was refused")
@@ -63,15 +83,16 @@ test "EncryptedExtensions: the client takes one protocol it offered, and refuses
 // extensions exts, for a client that offered offer.
 AlSh12(exts: []u8, offer: []str): (r: AlRefusal, n: int) {
     suites: [1]u16 = [0xc02b]
-    m := Hello(suites: &suites, random: [0; 32], sid: [0; 32], sni: "", alpn: offer, group: GroupX25519, cookie: b"")
+    m := Hello(sni: "", suites: &suites, alpn: offer, group: GroupX25519, cookie: b"", ..zero)
     random: [32]u8 = [0x11; 32]
     sh := ServerHello(version: WireTls12, random: &random, legacy_id: random[0..0], suite: 0xc02b, compression: 0, has_exts: true,
-        exts: exts)
+        exts)
     var chosen := Chosen(alpn: [0; 255], n: 0)
     var alert: u8 = 0
-    _ = CheckServerHello12(mut alert, &sh, &m, mut chosen) else {
-        return (r: AlRefusal(alert: int(alert), protocol: true), n: -1)
-    }
+    _ = CheckServerHello12(mut alert, &sh, &m, mut chosen) else return (
+        r: AlRefusal(alert: int(alert), protocol: true),
+        n: -1,
+    )
     return (r: AlRefusal(alert: -1, protocol: false), n: chosen.n)
 }
 
@@ -81,7 +102,30 @@ test "TLS 1.2 ServerHello: the client takes one protocol it offered, and refuses
     // extended_master_secret (23), empty, then the ALPN answer.
     h2: [13]u8 = [0, 23, 0, 0, 0, 16, 0, 5, 0, 3, 2, 0x68, 0x32]
     h3: [13]u8 = [0, 23, 0, 0, 0, 16, 0, 5, 0, 3, 2, 0x68, 0x33]
-    two: [22]u8 = [0, 23, 0, 0, 0, 16, 0, 14, 0, 12, 2, 0x68, 0x32, 8, 0x68, 0x74, 0x74, 0x70, 0x2f, 0x31, 0x2e, 0x31]
+    two: [22]u8 = [
+        0,
+        23,
+        0,
+        0,
+        0,
+        16,
+        0,
+        14,
+        0,
+        12,
+        2,
+        0x68,
+        0x32,
+        8,
+        0x68,
+        0x74,
+        0x74,
+        0x70,
+        0x2f,
+        0x31,
+        0x2e,
+        0x31,
+    ]
     ok := AlSh12(&h2, &offer)
     Assert(!ok.r.protocol && ok.n == 2)
     r := AlSh12(&h3, &offer)
@@ -98,8 +142,8 @@ test "TLS 1.2 ServerHello: the client takes one protocol it offered, and refuses
 // negative count.
 AlOffer(a: &Arena, protocols: []str, cfg: &Config, accept: []str, out: mut []u8): OutOfMemory!int {
     suites: [1]u16 = [0x1301]
-    m := Hello(suites: &suites, random: [0; 32], sid: [0; 32], sni: "", alpn: protocols, group: GroupX25519, cookie: b"")
-    var shares := Shares(x25519: [0; 32], x25519_pub: [0; 32], p256: none, p256_pub: [0; 65])
+    m := Hello(sni: "", suites: &suites, alpn: protocols, group: GroupX25519, cookie: b"", ..zero)
+    var shares := Zero[Shares]()
     defer shares.Wipe()
     var buf := try a.Slice[u8](HelloSize(&m))
     var w := Out.New(mut buf[..])
@@ -116,16 +160,14 @@ AlOffer(a: &Arena, protocols: []str, cfg: &Config, accept: []str, out: mut []u8)
     }
     n := WithOffer(cfg, accept)
     var alert: u8 = 0
-    o := ReadOffer(mut alert, &ch, &n, 0) else {
-        return -int(alert)
-    }
+    o := ReadOffer(mut alert, &ch, &n, 0) else return -int(alert)
     (mut out[0..o.alpn_len]).CopyFrom(o.alpn[0..o.alpn_len])
     return o.alpn_len
 }
 
 test "WithOffer: a server picks the first of its offer the client sent, skips an empty name, and refuses no overlap with no_application_protocol" (sys: &System) {
     seed: [32]u8 = [9; 32]
-    key := crypto.PrivateKey.Ed25519(seed: seed)
+    key := crypto.PrivateKey.Ed25519(seed)
     nochain: [0]x509.Certificate = []
     ids: [1]Identity = [Identity(chain: &nochain, key: &key)]
     var cfg := DefaultConfig

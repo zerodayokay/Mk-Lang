@@ -63,7 +63,7 @@ HolderRun(arg: *u8) {
 // NewHolders makes the holders' region, one committed page.
 NewHolders(): Holders {
     ps := sys.PageSize()
-    return Holders(code: sys.VmCodeNew(ps, ps, true), started: raw.Atomic[u32].New(0), opened: raw.Atomic[u32].New(0), refused: raw.Atomic[u32].New(0), release: raw.Atomic[u32].New(0), ended: raw.Atomic[u32].New(0))
+    return Holders(code: sys.VmCodeNew(ps, ps, true), ..zero)
 }
 
 // HoldersJit is whether h's region is arm64 macOS's MAP_JIT, whose write mode
@@ -104,9 +104,7 @@ EndHolders(h: &Holders, started: bool) {
 // EditCode is the OS code Edit of c fails with, -1 for an error that is not
 // Os, or 0 after writing `return v` at 0 and closing the window.
 EditCode(c: mut CodeRegion, v: u8): i64 {
-    var w := c.Edit() else e {
-        return OsCode(e)
-    }
+    var w := c.Edit() else e return OsCode(e)
     WriteRet(w.Bytes(), 0, v)
     w.Flush(0, RetLen())
     w.Done()
@@ -115,9 +113,7 @@ EditCode(c: mut CodeRegion, v: u8): i64 {
 
 // EditRangeCode is EditCode through EditRange over the first page.
 EditRangeCode(c: mut CodeRegion, v: u8): i64 {
-    var w := c.EditRange(0, PageSize()) else e {
-        return OsCode(e)
-    }
+    var w := c.EditRange(0, PageSize()) else e return OsCode(e)
     WriteRet(w.Bytes(), 0, v)
     w.Flush(0, RetLen())
     w.Done()
@@ -126,9 +122,7 @@ EditRangeCode(c: mut CodeRegion, v: u8): i64 {
 
 // SliceEditCode is EditCode through a CodeSlice of the first page.
 SliceEditCode(c: &CodeRegion, v: u8): i64 {
-    var s := c.Split(0, PageSize()) else e {
-        return OsCode(e)
-    }
+    var s := c.Split(0, PageSize()) else e return OsCode(e)
     var w := s.Edit() else e {
         s.Done()
         return OsCode(e)

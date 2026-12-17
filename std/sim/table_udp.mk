@@ -41,18 +41,18 @@ SimRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResul
     if g.err != core.SysErr.None {
         return g
     }
-    if !IsHolder(&*WorldOf(&e)) && !MainWaits(&*WorldOf(&e)) {
+    if !IsHolder(&WorldOf(&e)) && !MainWaits(&WorldOf(&e)) {
         // Main alone, a datagram in flight: NetRecvFrom moves the clock to
         // its arrival, so a deadline before it fires first and cuts the
         // receive there, as RecvLoop's does.
-        at := DgramInFlight(&*WorldOf(&e), h)
+        at := DgramInFlight(&WorldOf(&e), h)
         if at > 0 && MainAloneUntil(io, WorldOf(&e), at) {
             Leave(&e)
             return Fail(core.SysErr.Canceled)
         }
     }
-    var r := NetRecvFrom(WorldOf(&e), h, buf, from, IsHolder(&*WorldOf(&e)))
-    for r.err == core.SysErr.Canceled && IsHolder(&*WorldOf(&e)) {
+    var r := NetRecvFrom(WorldOf(&e), h, buf, from, IsHolder(&WorldOf(&e)))
+    for r.err == core.SysErr.Canceled && IsHolder(&WorldOf(&e)) {
         // A datagram's wait is not weighed.
         var cut: i64 = -1
         if !Await(io, mut e, r, false, mut cut) {
@@ -65,7 +65,7 @@ SimRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResul
     }
     // A waiter outside the baton (main) waits for a datagram as RecvLoop
     // waits for data, while a task of the run may still send one.
-    for r.err == core.SysErr.Canceled && !IsHolder(&*WorldOf(&e)) && MainWaits(&*WorldOf(&e)) {
+    for r.err == core.SysErr.Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, mut e, -1)
         if !e.ok {
             return Dead()

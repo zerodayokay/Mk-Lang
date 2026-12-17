@@ -43,6 +43,18 @@ func cr2EcLimbs(x *big.Int, limbs int) string {
 	return "[" + strings.Join(parts, ", ") + "]"
 }
 
+// cr2EcLimbsMultiline is x as a multiline Mk array literal of little-endian 64-bit limbs.
+func cr2EcLimbsMultiline(x *big.Int, limbs int) string {
+	var lines []string
+	m := new(big.Int).Set(x)
+	mask := new(big.Int).SetUint64(^uint64(0))
+	for range limbs {
+		lines = append(lines, fmt.Sprintf("    0x%016x,", new(big.Int).And(m, mask).Uint64()))
+		m.Rsh(m, 64)
+	}
+	return "[\n" + strings.Join(lines, "\n") + "\n]"
+}
+
 // cr2EcBytes is x as an Mk array literal of n big-endian bytes, 12 a line.
 func cr2EcBytes(x *big.Int, n int) string {
 	b := x.FillBytes(make([]byte, n))
@@ -290,7 +302,11 @@ __C__PtDouble(p: &__C__Pt): __C__Pt {
 
 // __C__PtSelect is a when c is 0 and b when c is 1, by mask.
 __C__PtSelect(c: u64, a: &__C__Pt, b: &__C__Pt): __C__Pt {
-    return __C__Pt(x: __C__Selectznz(c, &a.x, &b.x), y: __C__Selectznz(c, &a.y, &b.y), z: __C__Selectznz(c, &a.z, &b.z))
+    return __C__Pt(
+        x: __C__Selectznz(c, &a.x, &b.x),
+        y: __C__Selectznz(c, &a.y, &b.y),
+        z: __C__Selectznz(c, &a.z, &b.z),
+    )
 }
 
 // __C__PtTable is 0q, 1q, ..., 15q: 7 doublings and 7 additions.
@@ -692,7 +708,7 @@ __S__Digest(digest: []u8): [__L__]u64 {
     } else {
         (mut e[__B__ - digest.Len()..__B__]).CopyFrom(digest)
     }
-    return __S__Reduce(e[..])
+    return __S__Reduce(&e)
 }
 
 // __C__EcdsaVerify reports whether r and s (__B__ big-endian bytes each)
@@ -723,10 +739,10 @@ __C__EcdsaVerify(q: []u8, digest: []u8, r: []u8, s: []u8): bool {
     u2 := __S__Mul(&rs, &w)
     var b1: [__B__]u8 = [0; __B__]
     var b2: [__B__]u8 = [0; __B__]
-    __S__Encode(&u1, mut b1[..])
-    __S__Encode(&u2, mut b2[..])
+    __S__Encode(&u1, mut b1)
+    __S__Encode(&u2, mut b2)
     qa := __C__VtAffine(x: qp.x, y: qp.y)
-    rp := __C__VtMulAdd(b1[..], &qa, b2[..])
+    rp := __C__VtMulAdd(&b1, &qa, &b2)
     return __C__VtXIs(&rp, r)
 }
 `
@@ -748,13 +764,13 @@ func cr2EcGenerate(c cr2EcCurve) string {
 	fmt.Fprintf(&out, "// multiplication in Jacobian coordinates (the Vt functions, which only verification calls),\n")
 	fmt.Fprintf(&out, "// SEC 1 point encoding and ECDSA verification's core.\n")
 	consts := []struct{ name, doc, val string }{
-		{c.c + "One", "1 in the Montgomery domain of p (R mod p).", cr2EcLimbs(cr2EcMont(big.NewInt(1), p, l), l)},
-		{c.c + "B", "the curve's b in the Montgomery domain.", cr2EcLimbs(cr2EcMont(c.params.B, p, l), l)},
-		{c.c + "Gx", "the base point's x in the Montgomery domain.", cr2EcLimbs(cr2EcMont(c.params.Gx, p, l), l)},
-		{c.c + "Gy", "the base point's y in the Montgomery domain.", cr2EcLimbs(cr2EcMont(c.params.Gy, p, l), l)},
-		{c.c + "P", "the field's modulus p.", cr2EcLimbs(p, l)},
-		{c.s + "N", "the group's order n.", cr2EcLimbs(n, l)},
-		{c.c + "PMinusN", "p - n: verification's bound, below which r + n is below p (VtXIs).", cr2EcLimbs(new(big.Int).Sub(p, n), l)},
+		{c.c + "One", "1 in the Montgomery domain of p (R mod p).", cr2EcLimbsMultiline(cr2EcMont(big.NewInt(1), p, l), l)},
+		{c.c + "B", "the curve's b in the Montgomery domain.", cr2EcLimbsMultiline(cr2EcMont(c.params.B, p, l), l)},
+		{c.c + "Gx", "the base point's x in the Montgomery domain.", cr2EcLimbsMultiline(cr2EcMont(c.params.Gx, p, l), l)},
+		{c.c + "Gy", "the base point's y in the Montgomery domain.", cr2EcLimbsMultiline(cr2EcMont(c.params.Gy, p, l), l)},
+		{c.c + "P", "the field's modulus p.", cr2EcLimbsMultiline(p, l)},
+		{c.s + "N", "the group's order n.", cr2EcLimbsMultiline(n, l)},
+		{c.c + "PMinusN", "p - n: verification's bound, below which r + n is below p (VtXIs).", cr2EcLimbsMultiline(new(big.Int).Sub(p, n), l)},
 	}
 	for _, k := range consts {
 		fmt.Fprintf(&out, "\n// %s is %s\nconst %s: [%d]u64 = %s\n", k.name, k.doc, k.name, l, k.val)

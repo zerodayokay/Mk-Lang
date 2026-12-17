@@ -24,7 +24,16 @@ TRecFrame(i: int): SentFrame {
     return SentFrame(kind: SentKind.Control(index: i))
 }
 
-TRecSend(rec: mut Recovery, h: &Alloc, sp: Space, pn: i64, bytes: int, ae: bool, inf: bool, now: time.Instant) {
+TRecSend(
+    rec: mut Recovery,
+    h: &Alloc,
+    sp: Space,
+    pn: i64,
+    bytes: int,
+    ae: bool,
+    inf: bool,
+    now: time.Instant,
+) {
     fs := [TRecFrame(int(pn))]
     rec.OnSent(h, sp, pn, bytes, ae, inf, &fs, now) else {
         Assert(false)
@@ -65,7 +74,7 @@ test "RFC 9000 13.1: an ACK for an unsent or skipped packet number is PROTOCOL_V
     r_unsent := [AckRange(lo: 3, hi: 3)]
     _ = rec.OnAck(Space.App, &r_unsent, time.Millis(0), t1, mut acked, mut lost) else e {
         match e {
-            TransportError(code, frame: _) { Assert(code == ErrProtocolViolation) }
+            TransportError(code, ..) { Assert(code == ErrProtocolViolation) }
             _ { Assert(false) }
         }
         (acked: 0, lost: 0)
@@ -74,7 +83,7 @@ test "RFC 9000 13.1: an ACK for an unsent or skipped packet number is PROTOCOL_V
     r_skip := [AckRange(lo: 0, hi: 2)]
     _ = rec.OnAck(Space.App, &r_skip, time.Millis(0), t1, mut acked, mut lost) else e {
         match e {
-            TransportError(code, frame: _) { Assert(code == ErrProtocolViolation) }
+            TransportError(code, ..) { Assert(code == ErrProtocolViolation) }
             _ { Assert(false) }
         }
         (acked: 0, lost: 0)
@@ -85,7 +94,7 @@ test "RFC 9000 13.1: an ACK for an unsent or skipped packet number is PROTOCOL_V
     var hit_err := false
     _ = rec.OnAck(Space.App, &many, time.Millis(0), t1, mut acked, mut lost) else e {
         match e {
-            TransportError(code, frame: _) {
+            TransportError(code, ..) {
                 Assert(code == ErrProtocolViolation)
                 hit_err = true
             }

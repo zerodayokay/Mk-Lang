@@ -114,9 +114,7 @@ NoColor(): bool {
 // ColorRefused decides NoColor from NO_COLOR's value: set and not empty
 // refuses colour (no-color.org).
 ColorRefused(v: ?str): bool {
-    s := v else {
-        return false
-    }
+    s := v else return false
     return s.Len() > 0
 }
 

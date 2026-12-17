@@ -111,7 +111,7 @@ struct Out {
 }
 
 OutOf(h: uint): Out {
-    return Out(h: h, n: 0, done: h == 0, canceled: false, segs: [b""; 48], nseg: 0)
+    return Out(h, n: 0, done: h == 0, canceled: false, segs: [b""; 48], nseg: 0)
 }
 
 // NextSeg is the size of a stream's next segment: the bytes it holds so far
@@ -132,7 +132,14 @@ NextSeg(n: int, rem: int): int {
 // Stop); any other failure, or a count outside the buffer (the runtime's
 // contract, 2.3.2: Os(0), as std.net's CheckCount), stops the run with Os.
 // Every exit keeps the segment in use, so st.segs holds st.n bytes.
-Pump(s: &Scope, io: Io, x: mut core.HeapArena into st, first: mut []u8 into st, st: mut Out, c: &Ctl) {
+Pump(
+    s: &Scope,
+    io: Io,
+    x: mut core.HeapArena into st,
+    first: mut []u8 into st,
+    st: mut Out,
+    c: &Ctl,
+) {
     var cur: mut []u8 = first
     var used := 0
     for !st.done {
@@ -222,7 +229,7 @@ Feed(s: &Scope, io: Io, data: []u8, st: mut In, c: &Ctl) {
 // returned (0 for none); the caller closes it.
 WriterHandle(w: ?PipeWriter): uint {
     if p := w {
-        PipeWriter(h, lend: _, writes: _) := p
+        PipeWriter(h, ..) := p
         return h
     }
     return 0
@@ -230,7 +237,7 @@ WriterHandle(w: ?PipeWriter): uint {
 
 ReaderHandle(r: ?PipeReader): uint {
     if p := r {
-        PipeReader(h, lend: _) := p
+        PipeReader(h, ..) := p
         return h
     }
     return 0
@@ -304,7 +311,7 @@ export Run(a: &Arena, io: Io, args: []str, input: []u8, limit: int): Error!Outpu
     (child, stdin, stdout, stderr) := try Spawn(a, io, &cmd)
     // From here Run holds the handles itself: every path below closes
     // each end and reaps or waits for the child.
-    Child(h: ph, ospid: _, job: _, group: _) := child
+    Child(h: ph, ..) := child
     var si := In(h: WriterHandle(stdin), n: 0, canceled: false)
     var so := OutOf(ReaderHandle(stdout))
     var se := OutOf(ReaderHandle(stderr))
@@ -328,7 +335,13 @@ export Run(a: &Arena, io: Io, args: []str, input: []u8, limit: int): Error!Outpu
         fail e
     }
     defer ex.Free()
-    ctl := Ctl(ph: ph, limit: limit, total: raw.Atomic[int].New(0), failed: raw.Atomic[u32].New(0), os: raw.Atomic[i64].New(0))
+    ctl := Ctl(
+        ph,
+        limit,
+        total: raw.Atomic[int].New(0),
+        failed: raw.Atomic[u32].New(0),
+        os: raw.Atomic[i64].New(0),
+    )
     scope s := io.Scope() {
         if si.h != 0 {
             s.go Feed(&s, io, input, mut si, &ctl)

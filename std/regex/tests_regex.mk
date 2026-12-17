@@ -8,19 +8,13 @@
 import std.core
 
 TrBoth(a: &Arena, p: str): bool {
-    re := Compile(a, p) else {
-        return false
-    }
+    re := Compile(a, p) else return false
     return re.dfa.ok && re.rdfa.ok
 }
 
 TrRevInsts(a: &Arena, p: str): int {
-    t := ParseTree(a, p) else {
-        return -1
-    }
-    q := CompileTree(a, t, true) else {
-        return -1
-    }
+    t := ParseTree(a, p) else return -1
+    q := CompileTree(a, t, true) else return -1
     return q.insts.Len()
 }
 

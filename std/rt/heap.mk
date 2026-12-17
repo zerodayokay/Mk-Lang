@@ -275,7 +275,13 @@ FreeRemoteChain(hs: *HeapState, m: *PageMeta, head: *u8, tail: *u8) {
                     var cur := (*m).xthread_free.LoadOrd(0)
                     for {
                         // Edge: release CAS orders PushDelayedHead before WaitNotFreeing exits.
-                        (ok: ok2, value: seen2) := (*m).xthread_free.CasOrd(cur, (cur & ~DelayMask) | DelayNone, 2, 0, true)
+                        (ok: ok2, value: seen2) := (*m).xthread_free.CasOrd(
+                            cur,
+                            (cur & ~DelayMask) | DelayNone,
+                            2,
+                            0,
+                            true,
+                        )
                         if ok2 {
                             break
                         }

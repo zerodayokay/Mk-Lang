@@ -199,7 +199,11 @@ SpawnWith(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResul
         Put64(pg, RqArgv, u64(raw.Addr(argv)))
         Put64(pg, RqEnvp, u64(raw.Addr(envp)))
         Put64(pg, RqPath, u64(raw.Addr(raw.Offset(pg, PgCand))))
-        f := FindProgram(args[0], raw.Offset(pg, PgCand), raw.Slice(raw.Offset(pg, path_off), pathlen))
+        f := FindProgram(
+            args[0],
+            raw.Offset(pg, PgCand),
+            raw.Slice(raw.Offset(pg, path_off), pathlen),
+        )
         if f.err != core.SysErr.None {
             r = f
         } else {
@@ -273,7 +277,15 @@ SpawnIn(pg: *u8, top: *u8, child: mut core.IoChild, inherit: uint): OsResult {
 PidfdReady(): bool {
     var si: [16]u64 = [0; 16]
     unsafe "system call; si holds a siginfo_t" {
-        r := Syscall(Nrs().waitid, PPidfd, 0x7FFF_FFFF, raw.Addr(raw.DataMut(mut si)), WExited | WNoHang, 0, 0)
+        r := Syscall(
+            Nrs().waitid,
+            PPidfd,
+            0x7FFF_FFFF,
+            raw.Addr(raw.DataMut(mut si)),
+            WExited | WNoHang,
+            0,
+            0,
+        )
         return r != -22
     }
 }
@@ -295,7 +307,15 @@ CloneChild(pg: *u8, top: *u8, entry: fn(*u8)): OsResult {
     }
     unsafe "system calls; the request and stack are the call's pages" {
         Put32(pg, RqErr, 0)
-        b := Syscall(Nrs().rt_sigprocmask, SigSetMask, raw.Addr(raw.Of(&all)), raw.Addr(raw.OfMut(mut old)), 8, 0, 0)
+        b := Syscall(
+            Nrs().rt_sigprocmask,
+            SigSetMask,
+            raw.Addr(raw.Of(&all)),
+            raw.Addr(raw.OfMut(mut old)),
+            8,
+            0,
+            0,
+        )
         if IsErr(b) {
             return Result(b)
         }
@@ -346,9 +366,25 @@ ChildMain(rq: *u8) {
         // default, so a write to a closed pipe ends it (Rust's Command).
         for s in 1..65 {
             if s != 9 && s != 19 {
-                r := Syscall(n.rt_sigaction, Trunc[uint](s), 0, raw.Addr(raw.DataMut(mut cur)), 8, 0, 0)
+                r := Syscall(
+                    n.rt_sigaction,
+                    Trunc[uint](s),
+                    0,
+                    raw.Addr(raw.DataMut(mut cur)),
+                    8,
+                    0,
+                    0,
+                )
                 if r == 0 && (cur[0] > 1 || s == 13) {
-                    _ = Syscall(n.rt_sigaction, Trunc[uint](s), raw.Addr(raw.Data(&dfl)), 0, 8, 0, 0)
+                    _ = Syscall(
+                        n.rt_sigaction,
+                        Trunc[uint](s),
+                        raw.Addr(raw.Data(&dfl)),
+                        0,
+                        8,
+                        0,
+                        0,
+                    )
                 }
             }
         }
@@ -395,7 +431,15 @@ ChildStream(i: int, mode: u32, theirs: mut int, mine: mut int): OsResult {
             return Ok(0)
         }
         if mode == core.IoStdNull {
-            fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/dev/null\u{0}")), ORdWr | OCloExec, 0, 0, 0)
+            fd := Syscall(
+                Nrs().openat,
+                AtFdcwd,
+                raw.Addr(raw.StrData("/dev/null\u{0}")),
+                ORdWr | OCloExec,
+                0,
+                0,
+                0,
+            )
             if IsErr(fd) {
                 return Result(fd)
             }

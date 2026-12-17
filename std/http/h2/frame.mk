@@ -72,7 +72,7 @@ export ParseHeader(b: []u8): ?Header {
     }
     length := (int(b[0]) << 16) | (int(b[1]) << 8) | int(b[2])
     stream := ((u32(b[5]) & 0x7F) << 24) | (u32(b[6]) << 16) | (u32(b[7]) << 8) | u32(b[8])
-    return some(Header(length: length, kind: b[3], flags: b[4], stream: stream))
+    return some(Header(length, kind: b[3], flags: b[4], stream))
 }
 
 /// One parsed HTTP/2 frame whose slice payloads are views of the caller's read
@@ -126,9 +126,9 @@ export Parse(h: &Header, b: []u8, max_frame: int): Violation!Frame from b {
             if pad >= p.Len() {
                 fail Violation(code: ProtocolError, stream: 0)
             }
-            return Frame.Data(stream: s, data: p[1..p.Len() - pad], padded: 1 + pad, end: end)
+            return Frame.Data(stream: s, data: p[1..p.Len() - pad], padded: 1 + pad, end)
         }
-        return Frame.Data(stream: s, data: p, padded: 0, end: end)
+        return Frame.Data(stream: s, data: p, padded: 0, end)
     }
     if h.kind == TypeHeaders {
         if s == 0 {
@@ -158,7 +158,13 @@ export Parse(h: &Header, b: []u8, max_frame: int): Violation!Frame from b {
         if padded_flag && pad > p.Len() - off {
             fail Violation(code: ProtocolError, stream: 0)
         }
-        return Frame.Headers(stream: s, block: p[off..p.Len() - pad], padded: padded, end_headers: end_headers, end_stream: end_stream)
+        return Frame.Headers(
+            stream: s,
+            block: p[off..p.Len() - pad],
+            padded,
+            end_headers,
+            end_stream,
+        )
     }
     if h.kind == TypePriority {
         if s == 0 {
@@ -189,7 +195,7 @@ export Parse(h: &Header, b: []u8, max_frame: int): Violation!Frame from b {
         if !ack && p.Len() % 6 != 0 {
             fail Violation(code: FrameSizeError, stream: 0)
         }
-        return Frame.Settings(ack: ack, entries: p)
+        return Frame.Settings(ack, entries: p)
     }
     if h.kind == TypePushPromise {
         if s == 0 {
@@ -214,7 +220,7 @@ export Parse(h: &Header, b: []u8, max_frame: int): Violation!Frame from b {
         if padded_flag && pad > p.Len() - off {
             fail Violation(code: ProtocolError, stream: 0)
         }
-        return Frame.PushPromise(stream: s, promised: promised, block: p[off..p.Len() - pad], end_headers: end_headers)
+        return Frame.PushPromise(stream: s, promised, block: p[off..p.Len() - pad], end_headers)
     }
     if h.kind == TypePing {
         if s != 0 {
@@ -225,7 +231,7 @@ export Parse(h: &Header, b: []u8, max_frame: int): Violation!Frame from b {
         }
         var data: [8]u8 = [0; 8]
         (mut data[..]).CopyFrom(p)
-        return Frame.Ping(ack: (f & FlagAck) != 0, data: data)
+        return Frame.Ping(ack: (f & FlagAck) != 0, data)
     }
     if h.kind == TypeGoaway {
         if s != 0 {
@@ -236,7 +242,7 @@ export Parse(h: &Header, b: []u8, max_frame: int): Violation!Frame from b {
         }
         last := BeU32(p[0..4]) & StreamMask
         code := NormError(BeU32(p[4..8]))
-        return Frame.Goaway(last: last, code: code, debug: p[8..])
+        return Frame.Goaway(last, code, debug: p[8..])
     }
     if h.kind == TypeWindowUpdate {
         if p.Len() != 4 {

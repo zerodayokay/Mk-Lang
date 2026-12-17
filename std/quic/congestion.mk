@@ -50,13 +50,8 @@ Congestion.New(): Congestion {
     return Congestion(
         cwnd: InitialWindow,
         ssthresh: InfiniteSsthresh,
-        bytes_in_flight: 0,
-        recovery_start_ns: none,
-        ca_rem: 0,
-        app_limited: false,
-        recovery_probe_owed: false,
         pacer_tokens: PacerBurstBytes,
-        pacer_last_ns: none,
+        ..zero
     )
 }
 

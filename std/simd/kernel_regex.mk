@@ -20,23 +20,53 @@ BytesEqRaw(bp: *u8, off: int, pp: *u8, m: int): bool {
         if m >= 8 {
             var i := 0
             for m -% i > 8 {
-                if raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(ap, i))) != raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(pp, i))) {
+                if raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u64,
+                ](raw.Offset(ap, i))) != raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u64,
+                ](raw.Offset(pp, i))) {
                     return false
                 }
                 i = i +% 8
             }
             tail := m -% 8
-            return raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(ap, tail))) == raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(pp, tail)))
+            return raw.ReadUnaligned(raw.PtrCast[
+                u8,
+                u64,
+            ](raw.Offset(
+                ap,
+                tail,
+            ))) == raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(pp, tail)))
         }
         if m >= 4 {
             tail := m -% 4
-            return raw.ReadUnaligned(raw.PtrCast[u8, u32](ap)) == raw.ReadUnaligned(raw.PtrCast[u8, u32](pp)) &&
-                raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(ap, tail))) == raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(pp, tail)))
+            return raw.ReadUnaligned(raw.PtrCast[
+                u8,
+                u32,
+            ](ap)) == raw.ReadUnaligned(raw.PtrCast[u8, u32](pp)) &&
+                raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u32,
+                ](raw.Offset(
+                    ap,
+                    tail,
+                ))) == raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(pp, tail)))
         }
         if m >= 2 {
             tail := m -% 2
-            return raw.ReadUnaligned(raw.PtrCast[u8, u16](ap)) == raw.ReadUnaligned(raw.PtrCast[u8, u16](pp)) &&
-                raw.ReadUnaligned(raw.PtrCast[u8, u16](raw.Offset(ap, tail))) == raw.ReadUnaligned(raw.PtrCast[u8, u16](raw.Offset(pp, tail)))
+            return raw.ReadUnaligned(raw.PtrCast[
+                u8,
+                u16,
+            ](ap)) == raw.ReadUnaligned(raw.PtrCast[u8, u16](pp)) &&
+                raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u16,
+                ](raw.Offset(
+                    ap,
+                    tail,
+                ))) == raw.ReadUnaligned(raw.PtrCast[u8, u16](raw.Offset(pp, tail)))
         }
         return m == 0 || raw.Read(ap) == raw.Read(pp)
     }
@@ -220,7 +250,17 @@ VerifyAltTail(bp: *u8, cand: int, offs: &[8]u8, wants: &[8]u8, len: int): bool {
     return true
 }
 
-Alt2Avx512(b: []u8, from: int, l: int, a_len: int, b_len: int, a_off: [8]u8, a_want: [8]u8, b_off: [8]u8, b_want: [8]u8): int cpu "avx512bw" {
+Alt2Avx512(
+    b: []u8,
+    from: int,
+    l: int,
+    a_len: int,
+    b_len: int,
+    a_off: [8]u8,
+    a_want: [8]u8,
+    b_off: [8]u8,
+    b_want: [8]u8,
+): int cpu "avx512bw" {
     va0 := Vec[u8, 64].Splat(a_want[0])
     va1 := Vec[u8, 64].Splat(a_want[1])
     vb0 := Vec[u8, 64].Splat(b_want[0])
@@ -301,7 +341,17 @@ Alt2Avx512(b: []u8, from: int, l: int, a_len: int, b_len: int, a_off: [8]u8, a_w
     return i
 }
 
-Alt2Avx2(b: []u8, from: int, l: int, a_len: int, b_len: int, a_off: [8]u8, a_want: [8]u8, b_off: [8]u8, b_want: [8]u8): int cpu "avx2" {
+Alt2Avx2(
+    b: []u8,
+    from: int,
+    l: int,
+    a_len: int,
+    b_len: int,
+    a_off: [8]u8,
+    a_want: [8]u8,
+    b_off: [8]u8,
+    b_want: [8]u8,
+): int cpu "avx2" {
     va0 := Vec[u8, 32].Splat(a_want[0])
     va1 := Vec[u8, 32].Splat(a_want[1])
     vb0 := Vec[u8, 32].Splat(b_want[0])
@@ -382,7 +432,17 @@ Alt2Avx2(b: []u8, from: int, l: int, a_len: int, b_len: int, a_off: [8]u8, a_wan
     return i
 }
 
-Alt2Base(b: []u8, from: int, l: int, a_len: int, b_len: int, a_off: [8]u8, a_want: [8]u8, b_off: [8]u8, b_want: [8]u8): int {
+Alt2Base(
+    b: []u8,
+    from: int,
+    l: int,
+    a_len: int,
+    b_len: int,
+    a_off: [8]u8,
+    a_want: [8]u8,
+    b_off: [8]u8,
+    b_want: [8]u8,
+): int {
     va0 := Vec[u8, 16].Splat(a_want[0])
     va1 := Vec[u8, 16].Splat(a_want[1])
     vb0 := Vec[u8, 16].Splat(b_want[0])
@@ -466,7 +526,17 @@ Alt2Base(b: []u8, from: int, l: int, a_len: int, b_len: int, a_off: [8]u8, a_wan
 /// Scans b[from..] for the first position matching either of two exact
 /// fixed-offset branches (1..8 byte checks each; first 4 checked by SIMD and
 /// any remaining 4 verified in-place on candidate bits).
-export RegexFindPreAlt2(b: []u8, from: int, max_off: int, a_len: int, b_len: int, a_off: [8]u8, a_want: [8]u8, b_off: [8]u8, b_want: [8]u8): int {
+export RegexFindPreAlt2(
+    b: []u8,
+    from: int,
+    max_off: int,
+    a_len: int,
+    b_len: int,
+    a_off: [8]u8,
+    a_want: [8]u8,
+    b_off: [8]u8,
+    b_want: [8]u8,
+): int {
     if Target.os == Os.Freestanding || from < 0 || max_off < 0 || a_len < 1 || a_len > 8 || b_len < 1 || b_len > 8 || from + max_off + 16 > b.Len() {
         return from
     }
@@ -494,7 +564,17 @@ export RegexFindPreAlt2(b: []u8, from: int, max_off: int, a_len: int, b_len: int
     return i
 }
 
-AltNAvx512(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [16]u8, wants: [16]u8, folds: [16]u8): int cpu "avx512bw" {
+AltNAvx512(
+    b: []u8,
+    from: int,
+    l: int,
+    nb: int,
+    fold: bool,
+    lens: [4]u8,
+    offs: [16]u8,
+    wants: [16]u8,
+    folds: [16]u8,
+): int cpu "avx512bw" {
     var vw: [16]Vec[u8, 64] = [Vec[u8, 64].Zero(); 16]
     var vf: [16]Vec[u8, 64] = [Vec[u8, 64].Zero(); 16]
     for k in 0..16 {
@@ -510,10 +590,16 @@ AltNAvx512(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [
                 for k in 0..nb {
                     base := k << 2
                     blen := int(lens[k])
-                    var m := raw.Read(raw.PtrCast[u8, Vec[u8, 64]](raw.Offset(bp, i +% int(offs[base])))) == vw[base]
+                    var m := raw.Read(raw.PtrCast[
+                        u8,
+                        Vec[u8, 64],
+                    ](raw.Offset(bp, i +% int(offs[base])))) == vw[base]
                     for j in 1..blen {
                         idx := base +% j
-                        m = m & (raw.Read(raw.PtrCast[u8, Vec[u8, 64]](raw.Offset(bp, i +% int(offs[idx])))) == vw[idx])
+                        m = m & (raw.Read(raw.PtrCast[
+                            u8,
+                            Vec[u8, 64],
+                        ](raw.Offset(bp, i +% int(offs[idx])))) == vw[idx])
                     }
                     any = any | m
                 }
@@ -530,10 +616,16 @@ AltNAvx512(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [
             for k in 0..nb {
                 base := k << 2
                 blen := int(lens[k])
-                var m := (raw.Read(raw.PtrCast[u8, Vec[u8, 64]](raw.Offset(bp, i +% int(offs[base])))) | vf[base]) == vw[base]
+                var m := (raw.Read(raw.PtrCast[
+                    u8,
+                    Vec[u8, 64],
+                ](raw.Offset(bp, i +% int(offs[base])))) | vf[base]) == vw[base]
                 for j in 1..blen {
                     idx := base +% j
-                    m = m & ((raw.Read(raw.PtrCast[u8, Vec[u8, 64]](raw.Offset(bp, i +% int(offs[idx])))) | vf[idx]) == vw[idx])
+                    m = m & ((raw.Read(raw.PtrCast[
+                        u8,
+                        Vec[u8, 64],
+                    ](raw.Offset(bp, i +% int(offs[idx])))) | vf[idx]) == vw[idx])
                 }
                 any = any | m
             }
@@ -547,7 +639,17 @@ AltNAvx512(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [
     return i
 }
 
-AltNAvx2(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [16]u8, wants: [16]u8, folds: [16]u8): int cpu "avx2" {
+AltNAvx2(
+    b: []u8,
+    from: int,
+    l: int,
+    nb: int,
+    fold: bool,
+    lens: [4]u8,
+    offs: [16]u8,
+    wants: [16]u8,
+    folds: [16]u8,
+): int cpu "avx2" {
     var vw: [16]Vec[u8, 32] = [Vec[u8, 32].Zero(); 16]
     var vf: [16]Vec[u8, 32] = [Vec[u8, 32].Zero(); 16]
     for k in 0..16 {
@@ -563,10 +665,16 @@ AltNAvx2(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [16
                 for k in 0..nb {
                     base := k << 2
                     blen := int(lens[k])
-                    var m := raw.Read(raw.PtrCast[u8, Vec[u8, 32]](raw.Offset(bp, i +% int(offs[base])))) == vw[base]
+                    var m := raw.Read(raw.PtrCast[
+                        u8,
+                        Vec[u8, 32],
+                    ](raw.Offset(bp, i +% int(offs[base])))) == vw[base]
                     for j in 1..blen {
                         idx := base +% j
-                        m = m & (raw.Read(raw.PtrCast[u8, Vec[u8, 32]](raw.Offset(bp, i +% int(offs[idx])))) == vw[idx])
+                        m = m & (raw.Read(raw.PtrCast[
+                            u8,
+                            Vec[u8, 32],
+                        ](raw.Offset(bp, i +% int(offs[idx])))) == vw[idx])
                     }
                     any = any | m
                 }
@@ -583,10 +691,16 @@ AltNAvx2(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [16
             for k in 0..nb {
                 base := k << 2
                 blen := int(lens[k])
-                var m := (raw.Read(raw.PtrCast[u8, Vec[u8, 32]](raw.Offset(bp, i +% int(offs[base])))) | vf[base]) == vw[base]
+                var m := (raw.Read(raw.PtrCast[
+                    u8,
+                    Vec[u8, 32],
+                ](raw.Offset(bp, i +% int(offs[base])))) | vf[base]) == vw[base]
                 for j in 1..blen {
                     idx := base +% j
-                    m = m & ((raw.Read(raw.PtrCast[u8, Vec[u8, 32]](raw.Offset(bp, i +% int(offs[idx])))) | vf[idx]) == vw[idx])
+                    m = m & ((raw.Read(raw.PtrCast[
+                        u8,
+                        Vec[u8, 32],
+                    ](raw.Offset(bp, i +% int(offs[idx])))) | vf[idx]) == vw[idx])
                 }
                 any = any | m
             }
@@ -600,7 +714,17 @@ AltNAvx2(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [16
     return i
 }
 
-AltNBase(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [16]u8, wants: [16]u8, folds: [16]u8): int {
+AltNBase(
+    b: []u8,
+    from: int,
+    l: int,
+    nb: int,
+    fold: bool,
+    lens: [4]u8,
+    offs: [16]u8,
+    wants: [16]u8,
+    folds: [16]u8,
+): int {
     var vw: [16]Vec[u8, 16] = [Vec[u8, 16].Zero(); 16]
     var vf: [16]Vec[u8, 16] = [Vec[u8, 16].Zero(); 16]
     for k in 0..16 {
@@ -616,10 +740,16 @@ AltNBase(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [16
                 for k in 0..nb {
                     base := k << 2
                     blen := int(lens[k])
-                    var m := raw.Read(raw.PtrCast[u8, Vec[u8, 16]](raw.Offset(bp, i +% int(offs[base])))) == vw[base]
+                    var m := raw.Read(raw.PtrCast[
+                        u8,
+                        Vec[u8, 16],
+                    ](raw.Offset(bp, i +% int(offs[base])))) == vw[base]
                     for j in 1..blen {
                         idx := base +% j
-                        m = m & (raw.Read(raw.PtrCast[u8, Vec[u8, 16]](raw.Offset(bp, i +% int(offs[idx])))) == vw[idx])
+                        m = m & (raw.Read(raw.PtrCast[
+                            u8,
+                            Vec[u8, 16],
+                        ](raw.Offset(bp, i +% int(offs[idx])))) == vw[idx])
                     }
                     any = any | m
                 }
@@ -636,10 +766,16 @@ AltNBase(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [16
             for k in 0..nb {
                 base := k << 2
                 blen := int(lens[k])
-                var m := (raw.Read(raw.PtrCast[u8, Vec[u8, 16]](raw.Offset(bp, i +% int(offs[base])))) | vf[base]) == vw[base]
+                var m := (raw.Read(raw.PtrCast[
+                    u8,
+                    Vec[u8, 16],
+                ](raw.Offset(bp, i +% int(offs[base])))) | vf[base]) == vw[base]
                 for j in 1..blen {
                     idx := base +% j
-                    m = m & ((raw.Read(raw.PtrCast[u8, Vec[u8, 16]](raw.Offset(bp, i +% int(offs[idx])))) | vf[idx]) == vw[idx])
+                    m = m & ((raw.Read(raw.PtrCast[
+                        u8,
+                        Vec[u8, 16],
+                    ](raw.Offset(bp, i +% int(offs[idx])))) | vf[idx]) == vw[idx])
                 }
                 any = any | m
             }
@@ -656,7 +792,17 @@ AltNBase(b: []u8, from: int, l: int, nb: int, fold: bool, lens: [4]u8, offs: [16
 /// Scans b[from..] for the first position matching any of nb (1..4) branches
 /// (each 1..4 checks, exact or ASCII-folded). Returns the first matching index
 /// or the first unchecked tail index.
-export RegexFindPreAltN(b: []u8, from: int, max_off: int, nb: int, fold: bool, lens: [4]u8, offs: [16]u8, wants: [16]u8, folds: [16]u8): int {
+export RegexFindPreAltN(
+    b: []u8,
+    from: int,
+    max_off: int,
+    nb: int,
+    fold: bool,
+    lens: [4]u8,
+    offs: [16]u8,
+    wants: [16]u8,
+    folds: [16]u8,
+): int {
     if Target.os == Os.Freestanding || from < 0 || max_off < 0 || nb < 1 || nb > 4 || from + max_off + 16 > b.Len() {
         return from
     }
@@ -717,7 +863,15 @@ const DfaNextMask: u32 = 0x7FFFFFFF
 
 /// Forward DFA inner loop without prefilter, using unchecked pointer loads for
 /// b and cls and a single unsigned state range check per step.
-export RegexDfaScan(b: []u8, pos: int, cls: []u8, trans: []u32, st0: u32, eot: u32, earliest: bool): int {
+export RegexDfaScan(
+    b: []u8,
+    pos: int,
+    cls: []u8,
+    trans: []u32,
+    st0: u32,
+    eot: u32,
+    earliest: bool,
+): int {
     n := b.Len()
     tlen := trans.Len()
     if cls.Len() != 256 || pos < 0 || pos > n || tlen == 0 {

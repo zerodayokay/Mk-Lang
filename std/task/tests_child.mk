@@ -15,8 +15,15 @@ import std.sys
 
 // CSpec is a spawn request with the three modes given and nothing else.
 CSpec(i: u32, o: u32, e: u32): core.IoSpawnReq {
-    return core.IoSpawnReq(stdio: [i, o, e], src: [0; 3], env_mode: core.IoEnvInherit, group: false, pty: 0,
-        pipes: [0; 3], pid: 0, job: 0)
+    return core.IoSpawnReq(
+        stdio: [
+            i,
+            o,
+            e,
+        ],
+        env_mode: core.IoEnvInherit,
+        ..zero
+    )
 }
 
 // CSh starts the shell with win's command on Windows and lin's on Linux.
@@ -176,7 +183,16 @@ test "RT8-Child-Join stderr joined to stdout: both streams arrive on the one pip
     io := sys.io
     var noenv: [1]str = [""]
     var b: [256]u8 = [0; 256]
-    n := COut(io, "echo out& echo err 1>&2", "echo out; echo err 1>&2", noenv[0..0], core.IoEnvInherit, "", mut b, 0)
+    n := COut(
+        io,
+        "echo out& echo err 1>&2",
+        "echo out; echo err 1>&2",
+        noenv[0..0],
+        core.IoEnvInherit,
+        "",
+        mut b,
+        0,
+    )
     Assert(CHas(b[0..n], "out") && CHas(b[0..n], "err"))
 }
 
@@ -187,7 +203,14 @@ test "RT8-Child-Group a group leader's wait kills what remains of its group: a g
     s.group = true
     // The grandchild holds stdout for 100 s, longer than the harness's
     // watchdog; only the group's kill ends the stream in time.
-    r := CSh(io, "start /b ping -n 100 127.0.0.1 & exit 3", "sleep 100 & exit 3", noenv[0..0], "", mut s)
+    r := CSh(
+        io,
+        "start /b ping -n 100 127.0.0.1 & exit 3",
+        "sleep 100 & exit 3",
+        noenv[0..0],
+        "",
+        mut s,
+    )
     Assert(r.err == core.SysErr.None)
     h := Trunc[uint](r.value)
     if PWin() {
@@ -291,7 +314,7 @@ CPtyRead(io: Io, p: &core.IoPty, buf: mut []u8, want: str): int {
 test "RT8-Child-Pty a child on a pseudo-terminal: its size, a resize, its output, and the terminal's modes" (sys: &System) {
     io := sys.io
     var noenv: [1]str = [""]
-    var p := core.IoPty(read: 0, write: 0, term: 0)
+    var p := Zero[core.IoPty]()
     Assert(rt.PtyOpen(io, 0, 24, mut p).err == core.SysErr.Other)
     Assert(rt.PtyOpen(io, 80, 24, mut p).err == core.SysErr.None)
     Assert(rt.PtyResize(io, &p, 100, 30).err == core.SysErr.None)
@@ -313,13 +336,34 @@ test "RT8-Child-Pty a child on a pseudo-terminal: its size, a resize, its output
     var none8: [1]u8 = [0]
     if PWin() {
         // The pseudo-console's pipes are not consoles.
-        Assert(rt.TermMode(io, p.read, p.write, core.IoTermRaw, none8[0..0], mut old).err != core.SysErr.None)
+        Assert(rt.TermMode(
+            io,
+            p.read,
+            p.write,
+            core.IoTermRaw,
+            none8[0..0],
+            mut old,
+        ).err != core.SysErr.None)
     } else {
         // The master's mode is its terminal's: raw, then the saved mode back.
         m := rt.TermMode(io, p.read, p.write, core.IoTermRaw, none8[0..0], mut old)
         Assert(m.err == core.SysErr.None && m.value == i64(TermModeLen()))
-        Assert(rt.TermMode(io, p.read, p.write, core.IoTermSaved, old[0..TermModeLen()], mut again).err == core.SysErr.None)
-        Assert(rt.TermMode(io, p.read, p.write, core.IoTermNoEcho, none8[0..0], mut again).err == core.SysErr.None)
+        Assert(rt.TermMode(
+            io,
+            p.read,
+            p.write,
+            core.IoTermSaved,
+            old[0..TermModeLen()],
+            mut again,
+        ).err == core.SysErr.None)
+        Assert(rt.TermMode(
+            io,
+            p.read,
+            p.write,
+            core.IoTermNoEcho,
+            none8[0..0],
+            mut again,
+        ).err == core.SysErr.None)
         for i in 0..TermModeLen() {
             Assert(again[i] == old[i])
         }
@@ -327,8 +371,22 @@ test "RT8-Child-Pty a child on a pseudo-terminal: its size, a resize, its output
         // two reads agree, and differ from the mode saved first.
         var g1: [64]u8 = [0; 64]
         var g2: [64]u8 = [0; 64]
-        Assert(rt.TermMode(io, p.read, p.write, core.IoTermGet, none8[0..0], mut g1).value == i64(TermModeLen()))
-        Assert(rt.TermMode(io, p.read, p.write, core.IoTermGet, none8[0..0], mut g2).value == i64(TermModeLen()))
+        Assert(rt.TermMode(
+            io,
+            p.read,
+            p.write,
+            core.IoTermGet,
+            none8[0..0],
+            mut g1,
+        ).value == i64(TermModeLen()))
+        Assert(rt.TermMode(
+            io,
+            p.read,
+            p.write,
+            core.IoTermGet,
+            none8[0..0],
+            mut g2,
+        ).value == i64(TermModeLen()))
         var same := true
         var differs := false
         for i in 0..TermModeLen() {
@@ -336,13 +394,27 @@ test "RT8-Child-Pty a child on a pseudo-terminal: its size, a resize, its output
             differs = differs || g1[i] != old[i]
         }
         Assert(same && differs)
-        Assert(rt.TermMode(io, p.read, p.write, core.IoTermSaved, old[0..3], mut again).err == core.SysErr.Other)
+        Assert(rt.TermMode(
+            io,
+            p.read,
+            p.write,
+            core.IoTermSaved,
+            old[0..3],
+            mut again,
+        ).err == core.SysErr.Other)
     }
     Assert(rt.PtyClose(io, p).err == core.SysErr.None)
     // A pipe is not a terminal.
     var e: [2]uint = [0; 2]
     Assert(rt.PipeOpen(io, mut e).err == core.SysErr.None)
-    Assert(rt.TermMode(io, e[0], e[0], core.IoTermRaw, none8[0..0], mut old).err != core.SysErr.None)
+    Assert(rt.TermMode(
+        io,
+        e[0],
+        e[0],
+        core.IoTermRaw,
+        none8[0..0],
+        mut old,
+    ).err != core.SysErr.None)
     PClose(io, e[0])
     PClose(io, e[1])
 }
@@ -363,7 +435,14 @@ test "RT8-Child-TermOpen the controlling terminal opens, or is NotFound when the
         m := rt.TermMode(io, t[0], t[1], core.IoTermNoEcho, none8[0..0], mut old)
         if m.err == core.SysErr.None {
             k := Trunc[int](m.value)
-            Assert(rt.TermMode(io, t[0], t[1], core.IoTermSaved, old[0..k], mut cur).err == core.SysErr.None)
+            Assert(rt.TermMode(
+                io,
+                t[0],
+                t[1],
+                core.IoTermSaved,
+                old[0..k],
+                mut cur,
+            ).err == core.SysErr.None)
         }
     }
     if r.err == core.SysErr.None {
@@ -379,7 +458,7 @@ test "RT8-Child-Ready a terminal wait consumes nothing: a deadline ends it with 
     var noenv: [1]str = [""]
     if !PWin() {
         // A pty's master: no output until the child writes.
-        var p := core.IoPty(read: 0, write: 0, term: 0)
+        var p := Zero[core.IoPty]()
         Assert(rt.PtyOpen(io, 80, 24, mut p).err == core.SysErr.None)
         var s := CSpec(core.IoStdInherit, core.IoStdInherit, core.IoStdInherit)
         s.pty = p.term
@@ -511,7 +590,14 @@ CConsoleChild(io: Io) {
             seen = CKeys(rec[0..Trunc[int](r.value)], seen)
         }
     }
-    Assert(rt.TermMode(io, t[0], t[1], core.IoTermSaved, old[0..k], mut cur).err == core.SysErr.None)
+    Assert(rt.TermMode(
+        io,
+        t[0],
+        t[1],
+        core.IoTermSaved,
+        old[0..k],
+        mut cur,
+    ).err == core.SysErr.None)
     Assert(seen == 3 && waits >= 1)
     Assert(core.IoStdio(io, 0, "rt8-done\r\n".AsBytes()).err == core.SysErr.None)
 }
@@ -526,7 +612,7 @@ test "RT8-Con-Console a child on a pseudo-console: raw mode on a real console, a
         CConsoleChild(io)
         return
     }
-    var p := core.IoPty(read: 0, write: 0, term: 0)
+    var p := Zero[core.IoPty]()
     if rt.PtyOpen(io, 80, 24, mut p).err != core.SysErr.None {
         // Before Windows 10 1809: no pseudo-console.
         return
@@ -564,7 +650,7 @@ test "RT8-Con-Console a child on a pseudo-console: raw mode on a real console, a
         }
         out := str.From(b[0..n]) else { "?" }
         sys.PrintErr("console child: exit {code}, typed and done {typed}; it wrote: {out}\n",
-            (code: code, typed: typed, out: out)) else {}
+            (code, typed, out)) else {}
     }
     Assert(code == 0 && typed)
 }

@@ -143,7 +143,7 @@ Plan(b: []u8, start: int, mask: u32, compat: bool): (bytes: int, scalars: int) {
         }
         pos = sp.boundary
     }
-    return (bytes: bytes, scalars: most)
+    return (bytes, scalars: most)
 }
 
 // CopyInto copies src to out[o..] and returns the offset after it.
@@ -282,7 +282,7 @@ ChunkSize(b: []u8, pos: int, end: int, compat: bool): (bytes: int, scalars: int)
             count += 1
         }
     }
-    return (bytes: bytes, scalars: count)
+    return (bytes, scalars: count)
 }
 
 // NormChunk normalizes the chunk src into out[o..] through buf, which

@@ -17,7 +17,19 @@ export struct Sha384State {
 
 /// Returns the state of the empty message. O(1); allocates nothing.
 export Sha384State.New(): Sha384State {
-    return Sha384State(s: Sha512State(h: [0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939, 0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4], buf: [0; 128], n: 0, total: 0))
+    return Sha384State(s: Sha512State(
+        h: [
+            0xcbbb9d5dc1059ed8,
+            0x629a292a367cd507,
+            0x9159015a3070dd17,
+            0x152fecd8f70e5939,
+            0x67332667ffc00b31,
+            0x8eb44a8768581511,
+            0xdb0c2e0d64f98fa7,
+            0x47b5481dbefa4fa4,
+        ],
+        ..zero
+    ))
 }
 
 /// Absorbs data. Bytes in any split gives the same digest as Sha384 of the

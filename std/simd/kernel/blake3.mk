@@ -14,7 +14,16 @@
 import std.raw
 import std.simd
 
-const B3IV: [8]u32 = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+const B3IV: [8]u32 = [
+    0x6a09e667,
+    0xbb67ae85,
+    0x3c6ef372,
+    0xa54ff53a,
+    0x510e527f,
+    0x9b05688c,
+    0x1f83d9ab,
+    0x5be0cd19,
+]
 const B3ChunkStart: u32 = 1
 const B3ChunkEnd: u32 = 2
 
@@ -23,7 +32,15 @@ B3RotR[const W: int](x: simd.Vec[u32, W], const n: int): simd.Vec[u32, W]
     return (x >> n) | (x << (32 - n))
 }
 
-B3G[const W: int](s: mut [16]simd.Vec[u32, W], a: int, b: int, c: int, d: int, x: simd.Vec[u32, W], y: simd.Vec[u32, W])
+B3G[const W: int](
+    s: mut [16]simd.Vec[u32, W],
+    a: int,
+    b: int,
+    c: int,
+    d: int,
+    x: simd.Vec[u32, W],
+    y: simd.Vec[u32, W],
+)
     requires W == 8 || W == 16 {
     s[a] = s[a] +% s[b] +% x
     s[d] = B3RotR[W](s[d] ^ s[a], 16)
@@ -35,9 +52,24 @@ B3G[const W: int](s: mut [16]simd.Vec[u32, W], a: int, b: int, c: int, d: int, x
     s[b] = B3RotR[W](s[b] ^ s[c], 7)
 }
 
-B3Round[const W: int](s: mut [16]simd.Vec[u32, W], x0: simd.Vec[u32, W], x1: simd.Vec[u32, W], x2: simd.Vec[u32, W], x3: simd.Vec[u32, W],
-    x4: simd.Vec[u32, W], x5: simd.Vec[u32, W], x6: simd.Vec[u32, W], x7: simd.Vec[u32, W], x8: simd.Vec[u32, W], x9: simd.Vec[u32, W],
-    x10: simd.Vec[u32, W], x11: simd.Vec[u32, W], x12: simd.Vec[u32, W], x13: simd.Vec[u32, W], x14: simd.Vec[u32, W], x15: simd.Vec[u32, W])
+B3Round[const W: int](s: mut [16]simd.Vec[
+    u32,
+    W,
+], x0: simd.Vec[u32, W], x1: simd.Vec[u32, W], x2: simd.Vec[u32, W], x3: simd.Vec[u32, W],
+    x4: simd.Vec[
+        u32,
+        W,
+    ], x5: simd.Vec[
+        u32,
+        W,
+    ], x6: simd.Vec[u32, W], x7: simd.Vec[u32, W], x8: simd.Vec[u32, W], x9: simd.Vec[u32, W],
+    x10: simd.Vec[
+        u32,
+        W,
+    ], x11: simd.Vec[
+        u32,
+        W,
+    ], x12: simd.Vec[u32, W], x13: simd.Vec[u32, W], x14: simd.Vec[u32, W], x15: simd.Vec[u32, W])
     requires W == 8 || W == 16 {
     B3G[W](s, 0, 4, 8, 12, x0, x1)
     B3G[W](s, 1, 5, 9, 13, x2, x3)
@@ -56,7 +88,13 @@ B3Transpose16(dp: *u8, b: int, m: mut [16]simd.Vec[u32, 16]) cpu "avx512f" {
     off := 64 *% b
     unsafe "caller guarantees data has at least 16384 bytes and 0 <= b < 16" {
         for j in 0..16 {
-            r[j] = raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(dp, 1024 *% j +% off))).Reinterpret[u32, 16]()
+            r[j] = raw.Read(raw.PtrCast[
+                u8,
+                simd.Vec[u8, 64],
+            ](raw.Offset(dp, 1024 *% j +% off))).Reinterpret[
+                u32,
+                16,
+            ]()
         }
     }
     var t1: [16]simd.Vec[u32, 16] = [simd.Vec[u32, 16].Zero(); 16]
@@ -113,13 +151,139 @@ B3Chunks16Avx512(data: []u8, chunk: u64, out: mut [16][8]u32) cpu "avx512f" {
             }
             var s: [16]simd.Vec[u32, 16] = [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7],
                 iv0, iv1, iv2, iv3, lo, hi, v64, simd.Vec[u32, 16].Splat(flags)]
-            B3Round[16](mut s, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])
-            B3Round[16](mut s, m[2], m[6], m[3], m[10], m[7], m[0], m[4], m[13], m[1], m[11], m[12], m[5], m[9], m[14], m[15], m[8])
-            B3Round[16](mut s, m[3], m[4], m[10], m[12], m[13], m[2], m[7], m[14], m[6], m[5], m[9], m[0], m[11], m[15], m[8], m[1])
-            B3Round[16](mut s, m[10], m[7], m[12], m[9], m[14], m[3], m[13], m[15], m[4], m[0], m[11], m[2], m[5], m[8], m[1], m[6])
-            B3Round[16](mut s, m[12], m[13], m[9], m[11], m[15], m[10], m[14], m[8], m[7], m[2], m[5], m[3], m[0], m[1], m[6], m[4])
-            B3Round[16](mut s, m[9], m[14], m[11], m[5], m[8], m[12], m[15], m[1], m[13], m[3], m[0], m[10], m[2], m[6], m[4], m[7])
-            B3Round[16](mut s, m[11], m[15], m[5], m[0], m[1], m[9], m[8], m[6], m[14], m[10], m[2], m[12], m[3], m[4], m[7], m[13])
+            B3Round[16](
+                mut s,
+                m[0],
+                m[1],
+                m[2],
+                m[3],
+                m[4],
+                m[5],
+                m[6],
+                m[7],
+                m[8],
+                m[9],
+                m[10],
+                m[11],
+                m[12],
+                m[13],
+                m[14],
+                m[15],
+            )
+            B3Round[16](
+                mut s,
+                m[2],
+                m[6],
+                m[3],
+                m[10],
+                m[7],
+                m[0],
+                m[4],
+                m[13],
+                m[1],
+                m[11],
+                m[12],
+                m[5],
+                m[9],
+                m[14],
+                m[15],
+                m[8],
+            )
+            B3Round[16](
+                mut s,
+                m[3],
+                m[4],
+                m[10],
+                m[12],
+                m[13],
+                m[2],
+                m[7],
+                m[14],
+                m[6],
+                m[5],
+                m[9],
+                m[0],
+                m[11],
+                m[15],
+                m[8],
+                m[1],
+            )
+            B3Round[16](
+                mut s,
+                m[10],
+                m[7],
+                m[12],
+                m[9],
+                m[14],
+                m[3],
+                m[13],
+                m[15],
+                m[4],
+                m[0],
+                m[11],
+                m[2],
+                m[5],
+                m[8],
+                m[1],
+                m[6],
+            )
+            B3Round[16](
+                mut s,
+                m[12],
+                m[13],
+                m[9],
+                m[11],
+                m[15],
+                m[10],
+                m[14],
+                m[8],
+                m[7],
+                m[2],
+                m[5],
+                m[3],
+                m[0],
+                m[1],
+                m[6],
+                m[4],
+            )
+            B3Round[16](
+                mut s,
+                m[9],
+                m[14],
+                m[11],
+                m[5],
+                m[8],
+                m[12],
+                m[15],
+                m[1],
+                m[13],
+                m[3],
+                m[0],
+                m[10],
+                m[2],
+                m[6],
+                m[4],
+                m[7],
+            )
+            B3Round[16](
+                mut s,
+                m[11],
+                m[15],
+                m[5],
+                m[0],
+                m[1],
+                m[9],
+                m[8],
+                m[6],
+                m[14],
+                m[10],
+                m[2],
+                m[12],
+                m[3],
+                m[4],
+                m[7],
+                m[13],
+            )
             for k in 0..8 {
                 h[k] = s[k] ^ s[k + 8]
             }
@@ -140,7 +304,13 @@ B3Transpose8Half(dp: *u8, b: int, half: int, m: mut [16]simd.Vec[u32, 8]) cpu "a
     off := 64 *% b +% 32 *% half
     unsafe "caller guarantees data has at least 8192 bytes and 0 <= b < 16" {
         for j in 0..8 {
-            r[j] = raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, 1024 *% j +% off))).Reinterpret[u32, 8]()
+            r[j] = raw.Read(raw.PtrCast[
+                u8,
+                simd.Vec[u8, 32],
+            ](raw.Offset(dp, 1024 *% j +% off))).Reinterpret[
+                u32,
+                8,
+            ]()
         }
     }
     var t1: [8]simd.Vec[u32, 8] = [simd.Vec[u32, 8].Zero(); 8]
@@ -194,13 +364,139 @@ B3Chunks8Avx2(data: []u8, chunk: u64, out: mut [8][8]u32) cpu "avx2" {
             }
             var s: [16]simd.Vec[u32, 8] = [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7],
                 iv0, iv1, iv2, iv3, lo, hi, v64, simd.Vec[u32, 8].Splat(flags)]
-            B3Round[8](mut s, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])
-            B3Round[8](mut s, m[2], m[6], m[3], m[10], m[7], m[0], m[4], m[13], m[1], m[11], m[12], m[5], m[9], m[14], m[15], m[8])
-            B3Round[8](mut s, m[3], m[4], m[10], m[12], m[13], m[2], m[7], m[14], m[6], m[5], m[9], m[0], m[11], m[15], m[8], m[1])
-            B3Round[8](mut s, m[10], m[7], m[12], m[9], m[14], m[3], m[13], m[15], m[4], m[0], m[11], m[2], m[5], m[8], m[1], m[6])
-            B3Round[8](mut s, m[12], m[13], m[9], m[11], m[15], m[10], m[14], m[8], m[7], m[2], m[5], m[3], m[0], m[1], m[6], m[4])
-            B3Round[8](mut s, m[9], m[14], m[11], m[5], m[8], m[12], m[15], m[1], m[13], m[3], m[0], m[10], m[2], m[6], m[4], m[7])
-            B3Round[8](mut s, m[11], m[15], m[5], m[0], m[1], m[9], m[8], m[6], m[14], m[10], m[2], m[12], m[3], m[4], m[7], m[13])
+            B3Round[8](
+                mut s,
+                m[0],
+                m[1],
+                m[2],
+                m[3],
+                m[4],
+                m[5],
+                m[6],
+                m[7],
+                m[8],
+                m[9],
+                m[10],
+                m[11],
+                m[12],
+                m[13],
+                m[14],
+                m[15],
+            )
+            B3Round[8](
+                mut s,
+                m[2],
+                m[6],
+                m[3],
+                m[10],
+                m[7],
+                m[0],
+                m[4],
+                m[13],
+                m[1],
+                m[11],
+                m[12],
+                m[5],
+                m[9],
+                m[14],
+                m[15],
+                m[8],
+            )
+            B3Round[8](
+                mut s,
+                m[3],
+                m[4],
+                m[10],
+                m[12],
+                m[13],
+                m[2],
+                m[7],
+                m[14],
+                m[6],
+                m[5],
+                m[9],
+                m[0],
+                m[11],
+                m[15],
+                m[8],
+                m[1],
+            )
+            B3Round[8](
+                mut s,
+                m[10],
+                m[7],
+                m[12],
+                m[9],
+                m[14],
+                m[3],
+                m[13],
+                m[15],
+                m[4],
+                m[0],
+                m[11],
+                m[2],
+                m[5],
+                m[8],
+                m[1],
+                m[6],
+            )
+            B3Round[8](
+                mut s,
+                m[12],
+                m[13],
+                m[9],
+                m[11],
+                m[15],
+                m[10],
+                m[14],
+                m[8],
+                m[7],
+                m[2],
+                m[5],
+                m[3],
+                m[0],
+                m[1],
+                m[6],
+                m[4],
+            )
+            B3Round[8](
+                mut s,
+                m[9],
+                m[14],
+                m[11],
+                m[5],
+                m[8],
+                m[12],
+                m[15],
+                m[1],
+                m[13],
+                m[3],
+                m[0],
+                m[10],
+                m[2],
+                m[6],
+                m[4],
+                m[7],
+            )
+            B3Round[8](
+                mut s,
+                m[11],
+                m[15],
+                m[5],
+                m[0],
+                m[1],
+                m[9],
+                m[8],
+                m[6],
+                m[14],
+                m[10],
+                m[2],
+                m[12],
+                m[3],
+                m[4],
+                m[7],
+                m[13],
+            )
             for k in 0..8 {
                 h[k] = s[k] ^ s[k + 8]
             }
@@ -297,13 +593,139 @@ export Blake3Short64(data: []u8): [32]u8 {
     }
     var s: [16]u32 = [iv[0], iv[1], iv[2], iv[3], iv[4], iv[5], iv[6], iv[7],
         iv[0], iv[1], iv[2], iv[3], 0, 0, Trunc[u32](n), 11]
-    B3RoundScalar(mut s, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])
-    B3RoundScalar(mut s, m[2], m[6], m[3], m[10], m[7], m[0], m[4], m[13], m[1], m[11], m[12], m[5], m[9], m[14], m[15], m[8])
-    B3RoundScalar(mut s, m[3], m[4], m[10], m[12], m[13], m[2], m[7], m[14], m[6], m[5], m[9], m[0], m[11], m[15], m[8], m[1])
-    B3RoundScalar(mut s, m[10], m[7], m[12], m[9], m[14], m[3], m[13], m[15], m[4], m[0], m[11], m[2], m[5], m[8], m[1], m[6])
-    B3RoundScalar(mut s, m[12], m[13], m[9], m[11], m[15], m[10], m[14], m[8], m[7], m[2], m[5], m[3], m[0], m[1], m[6], m[4])
-    B3RoundScalar(mut s, m[9], m[14], m[11], m[5], m[8], m[12], m[15], m[1], m[13], m[3], m[0], m[10], m[2], m[6], m[4], m[7])
-    B3RoundScalar(mut s, m[11], m[15], m[5], m[0], m[1], m[9], m[8], m[6], m[14], m[10], m[2], m[12], m[3], m[4], m[7], m[13])
+    B3RoundScalar(
+        mut s,
+        m[0],
+        m[1],
+        m[2],
+        m[3],
+        m[4],
+        m[5],
+        m[6],
+        m[7],
+        m[8],
+        m[9],
+        m[10],
+        m[11],
+        m[12],
+        m[13],
+        m[14],
+        m[15],
+    )
+    B3RoundScalar(
+        mut s,
+        m[2],
+        m[6],
+        m[3],
+        m[10],
+        m[7],
+        m[0],
+        m[4],
+        m[13],
+        m[1],
+        m[11],
+        m[12],
+        m[5],
+        m[9],
+        m[14],
+        m[15],
+        m[8],
+    )
+    B3RoundScalar(
+        mut s,
+        m[3],
+        m[4],
+        m[10],
+        m[12],
+        m[13],
+        m[2],
+        m[7],
+        m[14],
+        m[6],
+        m[5],
+        m[9],
+        m[0],
+        m[11],
+        m[15],
+        m[8],
+        m[1],
+    )
+    B3RoundScalar(
+        mut s,
+        m[10],
+        m[7],
+        m[12],
+        m[9],
+        m[14],
+        m[3],
+        m[13],
+        m[15],
+        m[4],
+        m[0],
+        m[11],
+        m[2],
+        m[5],
+        m[8],
+        m[1],
+        m[6],
+    )
+    B3RoundScalar(
+        mut s,
+        m[12],
+        m[13],
+        m[9],
+        m[11],
+        m[15],
+        m[10],
+        m[14],
+        m[8],
+        m[7],
+        m[2],
+        m[5],
+        m[3],
+        m[0],
+        m[1],
+        m[6],
+        m[4],
+    )
+    B3RoundScalar(
+        mut s,
+        m[9],
+        m[14],
+        m[11],
+        m[5],
+        m[8],
+        m[12],
+        m[15],
+        m[1],
+        m[13],
+        m[3],
+        m[0],
+        m[10],
+        m[2],
+        m[6],
+        m[4],
+        m[7],
+    )
+    B3RoundScalar(
+        mut s,
+        m[11],
+        m[15],
+        m[5],
+        m[0],
+        m[1],
+        m[9],
+        m[8],
+        m[6],
+        m[14],
+        m[10],
+        m[2],
+        m[12],
+        m[3],
+        m[4],
+        m[7],
+        m[13],
+    )
     var out: [32]u8 = [0; 32]
     unsafe "out has 32 bytes" {
         op := raw.DataMut(mut out)

@@ -20,14 +20,20 @@ import std.sys
 
 // FramesRound sends one frame of k copies of v from conn to cli, takes it
 // and adopts every handle. 0 when all k arrive and map.
-FramesRound(a: &Alloc, io: Io, conn: &WinPipe, cli: mut WinPipe, v: uint, k: int, got: mut HeapList[uint]): int {
+FramesRound(
+    a: &Alloc,
+    io: Io,
+    conn: &WinPipe,
+    cli: mut WinPipe,
+    v: uint,
+    k: int,
+    got: mut HeapList[uint],
+): int {
     var hs: [64]uint = [0; 64]
     for i in 0..k {
         hs[i] = v
     }
-    conn.SendHandles(io, "k".AsBytes(), hs[0..k]) else {
-        return 1
-    }
+    conn.SendHandles(io, "k".AsBytes(), hs[0..k]) else return 1
     var b: [1]u8 = [0; 1]
     n := cli.RecvHandles(a, io, mut b, got) else { -1 }
     if n != 1 || got.Len() != k {
@@ -84,15 +90,22 @@ test "WinPipe frames of 3 and 64 handles arrive whole and leave no handle behind
 // FramesBacklog sends frames frames of k copies of v before the peer takes
 // any, more than the sender records, then takes them all. 0 when every
 // frame arrives.
-FramesBacklog(a: &Alloc, io: Io, conn: &WinPipe, cli: mut WinPipe, v: uint, frames: int, k: int, got: mut HeapList[uint]): int {
+FramesBacklog(
+    a: &Alloc,
+    io: Io,
+    conn: &WinPipe,
+    cli: mut WinPipe,
+    v: uint,
+    frames: int,
+    k: int,
+    got: mut HeapList[uint],
+): int {
     var hs: [64]uint = [0; 64]
     for i in 0..k {
         hs[i] = v
     }
     for _ in 0..frames {
-        conn.SendHandles(io, "q".AsBytes(), hs[0..k]) else {
-            return 1
-        }
+        conn.SendHandles(io, "q".AsBytes(), hs[0..k]) else return 1
     }
     for _ in 0..frames {
         var b: [1]u8 = [0; 1]
@@ -193,7 +206,14 @@ test "WinPipe sends whose staging fails part way close every copy they made" (sy
 // FramesRawPull writes, from conn, a pull frame naming the words ws (the
 // token first) and the payload "r", then lets cli receive it. It returns
 // RecvHandles' result, -1 for Reset and -2 for any other failure.
-FramesRawPull(a: &Alloc, io: Io, conn: &WinPipe, cli: mut WinPipe, ws: []uint, got: mut HeapList[uint]): int {
+FramesRawPull(
+    a: &Alloc,
+    io: Io,
+    conn: &WinPipe,
+    cli: mut WinPipe,
+    ws: []uint,
+    got: mut HeapList[uint],
+): int {
     var f: [64]u8 = [0; 64]
     PutU32LE(mut f, 0, 0x4D4B_4851)
     PutU32LE(mut f, 4, Trunc[u32](ws.Len() - 1))
@@ -203,9 +223,7 @@ FramesRawPull(a: &Alloc, io: Io, conn: &WinPipe, cli: mut WinPipe, ws: []uint, g
     }
     end := 16 + ws.Len() * 8
     f[end] = 114
-    conn.WriteAll(io, f[0..end + 1]) else {
-        return -3
-    }
+    conn.WriteAll(io, f[0..end + 1]) else return -3
     var b: [1]u8 = [0; 1]
     return cli.RecvHandles(a, io, mut b, got) else e {
         if IsReset(e) { -1 } else { -2 }

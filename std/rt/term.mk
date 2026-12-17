@@ -184,7 +184,7 @@ struct TermTable {
 }
 
 var Terms: TermTable = TermTable(state: [raw.Atomic[u32].New(0), raw.Atomic[u32].New(0), raw.Atomic[u32].New(0),
-    raw.Atomic[u32].New(0)], recs: [TermSaved(kind: 0, h: 0, out: 0, alt: false, mouse: false, len: 0, mode: [0; 64]); 4])
+    raw.Atomic[u32].New(0)], recs: [Zero[TermSaved](); 4])
 
 // TermExiting is 1 once an exit path started (TermRestoreAll's first
 // step): the Latch invariant.

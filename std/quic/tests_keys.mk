@@ -27,10 +27,24 @@ SealShortTest(
     var pbuf: [256]u8 = [0; 256]
     (mut pbuf[0..payload.Len()]).CopyFrom(payload)
     plen := PadPlain(mut pbuf, payload.Len(), pn_len, 0)
-    hdr := WriteShortHeader(pkt, dcid, sender.key_phase, pn, pn_len) else {
-        fail TransportError(code: ErrInternal, frame: 0)
-    }
-    return try sender.SealPacket(Space.App, pn, hdr.header_len, hdr.pn_offset, pn_len, pbuf[0..plen], pkt, now, pto)
+    hdr := WriteShortHeader(
+        pkt,
+        dcid,
+        sender.key_phase,
+        pn,
+        pn_len,
+    ) else fail TransportError(code: ErrInternal, frame: 0)
+    return try sender.SealPacket(
+        Space.App,
+        pn,
+        hdr.header_len,
+        hdr.pn_offset,
+        pn_len,
+        pbuf[0..plen],
+        pkt,
+        now,
+        pto,
+    )
 }
 
 // Helper constructing a Long header packet (Initial/Handshake) sealed by sender.
@@ -50,10 +64,30 @@ SealLongTest(
     var pbuf: [256]u8 = [0; 256]
     (mut pbuf[0..payload.Len()]).CopyFrom(payload)
     plen := PadPlain(mut pbuf, payload.Len(), pn_len, 0)
-    hdr := WriteLongHeader(pkt, kind, dcid, scid, b"", plen + 16, pn, pn_len) else {
-        fail TransportError(code: ErrInternal, frame: 0)
-    }
-    return try sender.SealPacket(space, pn, hdr.header_len, hdr.pn_offset, pn_len, pbuf[0..plen], pkt, now, pto)
+    hdr := WriteLongHeader(
+        pkt,
+        kind,
+        dcid,
+        scid,
+        b"",
+        plen + 16,
+        pn,
+        pn_len,
+    ) else fail TransportError(
+        code: ErrInternal,
+        frame: 0,
+    )
+    return try sender.SealPacket(
+        space,
+        pn,
+        hdr.header_len,
+        hdr.pn_offset,
+        pn_len,
+        pbuf[0..plen],
+        pkt,
+        now,
+        pto,
+    )
 }
 
 // Installs identical traffic secrets in opposite directions for client and server.
@@ -89,11 +123,27 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     // Initial seal/open works both ways before discard.
     var pkt: [256]u8 = [0; 256]
     var plain: [256]u8 = [0; 256]
-    n := SealLongTest(mut cli, Space.Initial, &dcid, &scid, 0, b"\x01ping", mut pkt, now, pto).Must()
+    n := SealLongTest(
+        mut cli,
+        Space.Initial,
+        &dcid,
+        &scid,
+        0,
+        b"\x01ping",
+        mut pkt,
+        now,
+        pto,
+    ).Must()
     parsed := ParsePacket(pkt[0..n], LocalCidLen).Must()
     match parsed {
-        .Long(hdr, packet: _) {
-            op := srv.OpenLong(Space.Initial, mut pkt[0..n], hdr.pn_offset, -1, mut plain).Must().Must()
+        .Long(hdr, ..) {
+            op := srv.OpenLong(
+                Space.Initial,
+                mut pkt[0..n],
+                hdr.pn_offset,
+                -1,
+                mut plain,
+            ).Must().Must()
             Assert(op.pn == 0 && op.plain_len >= 5)
         }
         _ { Assert(false) }
@@ -104,22 +154,44 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     cli.ReinitInitial(&rscid)
     var srv_retry := KeyRing.New(&rscid, false)
     defer srv_retry.Wipe()
-    n2 := SealLongTest(mut cli, Space.Initial, &rscid, &scid, 0, b"\x01rtry", mut pkt, now, pto).Must()
+    n2 := SealLongTest(
+        mut cli,
+        Space.Initial,
+        &rscid,
+        &scid,
+        0,
+        b"\x01rtry",
+        mut pkt,
+        now,
+        pto,
+    ).Must()
     // Old server cannot open packet protected with Retry-derived keys (OpenLong mutates buffer during Unprotect).
     var pkt_old: [256]u8 = [0; 256]
     (mut pkt_old[0..n2]).CopyFrom(pkt[0..n2])
     p_old := ParsePacket(pkt_old[0..n2], LocalCidLen).Must()
     match p_old {
-        .Long(hdr, packet: _) {
-            Assert(srv.OpenLong(Space.Initial, mut pkt_old[0..n2], hdr.pn_offset, -1, mut plain).Must().IsNone())
+        .Long(hdr, ..) {
+            Assert(srv.OpenLong(
+                Space.Initial,
+                mut pkt_old[0..n2],
+                hdr.pn_offset,
+                -1,
+                mut plain,
+            ).Must().IsNone())
         }
         _ { Assert(false) }
     }
     // New server with retry_scid opens it cleanly.
     p_new := ParsePacket(pkt[0..n2], LocalCidLen).Must()
     match p_new {
-        .Long(hdr, packet: _) {
-            op := srv_retry.OpenLong(Space.Initial, mut pkt[0..n2], hdr.pn_offset, -1, mut plain).Must().Must()
+        .Long(hdr, ..) {
+            op := srv_retry.OpenLong(
+                Space.Initial,
+                mut pkt[0..n2],
+                hdr.pn_offset,
+                -1,
+                mut plain,
+            ).Must().Must()
             Assert(op.pn == 0)
         }
         _ { Assert(false) }
@@ -128,23 +200,61 @@ test "RFC 9001 4.9: Initial discard, Handshake discard at confirmation, and Retr
     // DiscardInitial disables both Initial seal and open.
     cli.DiscardInitial()
     Assert(!cli.HasWriteKeys(Space.Initial) && !cli.HasReadKeys(Space.Initial))
-    n3 := SealLongTest(mut srv_retry, Space.Initial, &scid, &rscid, 1, b"\x01hi", mut pkt, now, pto).Must()
+    n3 := SealLongTest(
+        mut srv_retry,
+        Space.Initial,
+        &scid,
+        &rscid,
+        1,
+        b"\x01hi",
+        mut pkt,
+        now,
+        pto,
+    ).Must()
     p3 := ParsePacket(pkt[0..n3], LocalCidLen).Must()
     match p3 {
-        .Long(hdr, packet: _) {
-            Assert(cli.OpenLong(Space.Initial, mut pkt[0..n3], hdr.pn_offset, -1, mut plain).Must().IsNone())
+        .Long(hdr, ..) {
+            Assert(cli.OpenLong(
+                Space.Initial,
+                mut pkt[0..n3],
+                hdr.pn_offset,
+                -1,
+                mut plain,
+            ).Must().IsNone())
         }
         _ { Assert(false) }
     }
 
     // Handshake keys install and then discard at confirmation.
-    InstallMatchedSecrets(sys.heap.Alloc(), mut cli, mut srv_retry, Space.Handshake, Suite.Aes128Gcm)
+    InstallMatchedSecrets(
+        sys.heap.Alloc(),
+        mut cli,
+        mut srv_retry,
+        Space.Handshake,
+        Suite.Aes128Gcm,
+    )
     Assert(cli.HasWriteKeys(Space.Handshake) && srv_retry.HasReadKeys(Space.Handshake))
-    nh := SealLongTest(mut cli, Space.Handshake, &rscid, &scid, 0, b"\x01hs", mut pkt, now, pto).Must()
+    nh := SealLongTest(
+        mut cli,
+        Space.Handshake,
+        &rscid,
+        &scid,
+        0,
+        b"\x01hs",
+        mut pkt,
+        now,
+        pto,
+    ).Must()
     ph := ParsePacket(pkt[0..nh], LocalCidLen).Must()
     match ph {
-        .Long(hdr, packet: _) {
-            op := srv_retry.OpenLong(Space.Handshake, mut pkt[0..nh], hdr.pn_offset, -1, mut plain).Must().Must()
+        .Long(hdr, ..) {
+            op := srv_retry.OpenLong(
+                Space.Handshake,
+                mut pkt[0..nh],
+                hdr.pn_offset,
+                -1,
+                mut plain,
+            ).Must().Must()
             Assert(op.pn == 0)
         }
         _ { Assert(false) }
@@ -177,7 +287,7 @@ test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention,
     // Baseline 1-RTT packet pn=0 in phase false.
     n0 := SealShortTest(mut cli, &dcid, 0, b"\x01p0", mut pkt, now, pto).Must()
     match ParsePacket(pkt[0..n0], LocalCidLen).Must() {
-        .Short(hdr, packet: _) {
+        .Short(hdr, ..) {
             op := srv.OpenShort(mut pkt[0..n0], &hdr, -1, 0, now, pto, mut plain).Must().Must()
             Assert(op.pn == 0 && !op.key_updated)
         }
@@ -196,7 +306,7 @@ test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention,
     // Client seals pn=2 with phase=true; server detects flipped bit & rotates via ahead-derived keys.
     n2 := SealShortTest(mut cli, &dcid, 2, b"\x01p2", mut pkt, now, pto).Must()
     match ParsePacket(pkt[0..n2], LocalCidLen).Must() {
-        .Short(hdr, packet: _) {
+        .Short(hdr, ..) {
             op := srv.OpenShort(mut pkt[0..n2], &hdr, 0, 10, now, pto, mut plain).Must().Must()
             Assert(op.pn == 2 && op.key_updated)
         }
@@ -208,8 +318,16 @@ test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention,
     var delayed_copy: [256]u8 = [0; 256]
     (mut delayed_copy[0..ndelayed]).CopyFrom(delayed_pkt[0..ndelayed])
     match ParsePacket(delayed_copy[0..ndelayed], LocalCidLen).Must() {
-        .Short(hdr, packet: _) {
-            op := srv.OpenShort(mut delayed_copy[0..ndelayed], &hdr, 2, 10, now, pto, mut plain).Must().Must()
+        .Short(hdr, ..) {
+            op := srv.OpenShort(
+                mut delayed_copy[0..ndelayed],
+                &hdr,
+                2,
+                10,
+                now,
+                pto,
+                mut plain,
+            ).Must().Must()
             Assert(op.pn == 1 && !op.key_updated)
         }
         _ { Assert(false) }
@@ -220,7 +338,7 @@ test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention,
     nf := SealShortTest(mut cli, &dcid, 3, b"\x01p3", mut forged, now, pto).Must()
     forged[nf - 1] = forged[nf - 1] ^ 0xff
     match ParsePacket(forged[0..nf], LocalCidLen).Must() {
-        .Short(hdr, packet: _) {
+        .Short(hdr, ..) {
             res := srv.OpenShort(mut forged[0..nf], &hdr, 2, 10, now, pto, mut plain).Must()
             Assert(res.IsNone())
         }
@@ -238,8 +356,16 @@ test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention,
     // Server's prev_expire_at also expires old keys after 3*PTO.
     srv.ExpirePrev(now)
     match ParsePacket(delayed_pkt[0..ndelayed], LocalCidLen).Must() {
-        .Short(hdr, packet: _) {
-            Assert(srv.OpenShort(mut delayed_pkt[0..ndelayed], &hdr, 2, 10, now, pto, mut plain).Must().IsNone())
+        .Short(hdr, ..) {
+            Assert(srv.OpenShort(
+                mut delayed_pkt[0..ndelayed],
+                &hdr,
+                2,
+                10,
+                now,
+                pto,
+                mut plain,
+            ).Must().IsNone())
         }
         _ { Assert(false) }
     }
@@ -256,7 +382,7 @@ test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention,
     cli2.InitiateKeyUpdate(1, now, pto, false).Must()
     ns := SealShortTest(mut cli2, &dcid, 1, b"\x01k1", mut pkt, now, pto).Must()
     match ParsePacket(pkt[0..ns], LocalCidLen).Must() {
-        .Short(hdr, packet: _) {
+        .Short(hdr, ..) {
             op := srv2.OpenShort(mut pkt[0..ns], &hdr, 0, 5, now, pto, mut plain).Must().Must()
             Assert(op.key_updated)
         }
@@ -266,14 +392,20 @@ test "RFC 9001 6: bidirectional key update, ahead-derived keys, 3*PTO retention,
     // Keep a third pair where old_sender didn't update and seals pn=5 after pn=2 updated receiver.
     var old_cli := KeyRing.New(&dcid, true)
     defer old_cli.Wipe()
-    InstallMatchedSecrets(sys.heap.Alloc(), mut old_cli, mut cli2, Space.App, Suite.Chacha20Poly1305)
+    InstallMatchedSecrets(
+        sys.heap.Alloc(),
+        mut old_cli,
+        mut cli2,
+        Space.App,
+        Suite.Chacha20Poly1305,
+    )
     n_old_hi := SealShortTest(mut old_cli, &dcid, 5, b"\x01old", mut pkt, now, pto).Must()
     var got_ku_err := false
     match ParsePacket(pkt[0..n_old_hi], LocalCidLen).Must() {
-        .Short(hdr, packet: _) {
+        .Short(hdr, ..) {
             _ = srv2.OpenShort(mut pkt[0..n_old_hi], &hdr, 1, 5, now, pto, mut plain) else e {
                 match e {
-                    TransportError(code, frame: _) { got_ku_err = code == ErrKeyUpdate }
+                    TransportError(code, ..) { got_ku_err = code == ErrKeyUpdate }
                     _ {}
                 }
                 none
@@ -325,14 +457,14 @@ test "RFC 9001 5.5, 6.6: AEAD confidentiality and integrity limit hooks and defa
         bad[1 + k] = dcid.b[k]
     }
     match ParsePacket(&bad, LocalCidLen).Must() {
-        .Short(hdr, packet: _) {
+        .Short(hdr, ..) {
             Assert(gcm.OpenShort(mut bad, &hdr, 0, 2, now, pto, mut plain).Must().IsNone())
             Assert(gcm.OpenShort(mut bad, &hdr, 0, 2, now, pto, mut plain).Must().IsNone())
             Assert(gcm.OpenShort(mut bad, &hdr, 0, 2, now, pto, mut plain).Must().IsNone())
             var got_lim := false
             _ = gcm.OpenShort(mut bad, &hdr, 0, 2, now, pto, mut plain) else e {
                 match e {
-                    TransportError(code, frame: _) { got_lim = code == ErrAeadLimitReached }
+                    TransportError(code, ..) { got_lim = code == ErrAeadLimitReached }
                     _ {}
                 }
                 none

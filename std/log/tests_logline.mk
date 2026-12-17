@@ -43,7 +43,7 @@ RecFlush(r: mut Rec, io: Io): WriteError!void {
 }
 
 NewRec(fail_at: int): Rec {
-    return Rec(buf: [0; RecMax], n: 0, writes: 0, largest: 0, flushes: 0, fail_at: fail_at)
+    return Rec(fail_at, ..zero)
 }
 
 // RecText is the bytes r holds, as a str ("not UTF-8" when they are not).
@@ -53,9 +53,16 @@ RecText(r: &Rec): str from r {
 
 // LogInto logs one line at level through a Logger over r (made with
 // NewTimed through io when timed), and reports whether the call failed.
-LogInto[A: Fields[Format] + Plain](io: Io, r: mut Rec, timed: bool, level: Level, const f: str, args: A): bool {
+LogInto[A: Fields[Format] + Plain](
+    io: Io,
+    r: mut Rec,
+    timed: bool,
+    level: Level,
+    const f: str,
+    args: A,
+): bool {
     var nb: [1]u8 = [0]
-    var w := (&RecPort).Writer(io, mut *r, mut nb[0..0])
+    var w := (&RecPort).Writer(io, mut r, mut nb[0..0])
     var failed := false
     if timed {
         var l := Logger.NewTimed(io, mut w, Level.Debug)
@@ -86,9 +93,7 @@ Expected[A: Fields[Format] + Plain](a: &Arena, level: Level, const f: str, args:
 Xs(a: &Arena, n: int): str from a {
     var t := Text.New(a)
     for _ in 0..n {
-        t.Push("x") else {
-            return ""
-        }
+        t.Push("x") else return ""
     }
     return t.Done()
 }
@@ -225,12 +230,36 @@ test "Every level, field kind and spec writes the line Print writes after the le
     levels := [Level.Debug, Level.Info, Level.Warn, Level.Error]
     for lv in levels {
         var r := NewRec(0)
-        Assert(!LogInto(sys.io, mut r, false, lv, "i={i} u={u} x={x} g={g} s={s} b={b} c={c} o={o} no={no} sl={sl} p={p}", (i, u, x, g, s, b, c, o, no, sl: sl[..], p)))
-        Assert(RecText(&r) == Expected(sys.arena, lv, "i={i} u={u} x={x} g={g} s={s} b={b} c={c} o={o} no={no} sl={sl} p={p}", (i, u, x, g, s, b, c, o, no, sl: sl[..], p)))
+        Assert(!LogInto(
+            sys.io,
+            mut r,
+            false,
+            lv,
+            "i={i} u={u} x={x} g={g} s={s} b={b} c={c} o={o} no={no} sl={sl} p={p}",
+            (i, u, x, g, s, b, c, o, no, sl: sl[..], p),
+        ))
+        Assert(RecText(&r) == Expected(
+            sys.arena,
+            lv,
+            "i={i} u={u} x={x} g={g} s={s} b={b} c={c} o={o} no={no} sl={sl} p={p}",
+            (i, u, x, g, s, b, c, o, no, sl: sl[..], p),
+        ))
         Assert(r.writes == 1)
         var q := NewRec(0)
-        Assert(!LogInto(sys.io, mut q, false, lv, "{u:x} {u:X} {i:b} {i:o} {i:+} {i:06} {x:.3} {x:+08.1} {s:>9} {s:*<9} {p:^16}|{{}}", (u, i, x, s, p)))
-        Assert(RecText(&q) == Expected(sys.arena, lv, "{u:x} {u:X} {i:b} {i:o} {i:+} {i:06} {x:.3} {x:+08.1} {s:>9} {s:*<9} {p:^16}|{{}}", (u, i, x, s, p)))
+        Assert(!LogInto(
+            sys.io,
+            mut q,
+            false,
+            lv,
+            "{u:x} {u:X} {i:b} {i:o} {i:+} {i:06} {x:.3} {x:+08.1} {s:>9} {s:*<9} {p:^16}|{{}}",
+            (u, i, x, s, p),
+        ))
+        Assert(RecText(&q) == Expected(
+            sys.arena,
+            lv,
+            "{u:x} {u:X} {i:b} {i:o} {i:+} {i:06} {x:.3} {x:+08.1} {s:>9} {s:*<9} {p:^16}|{{}}",
+            (u, i, x, s, p),
+        ))
         Assert(q.writes == 1)
     }
     // through the methods, not Log
@@ -243,7 +272,7 @@ test "Every level, field kind and spec writes the line Print writes after the le
 // LogMethods logs one line through each method of a Logger over r.
 LogMethods(io: Io, r: mut Rec) {
     var nb: [1]u8 = [0]
-    var w := (&RecPort).Writer(io, mut *r, mut nb[0..0])
+    var w := (&RecPort).Writer(io, mut r, mut nb[0..0])
     var l := Logger.New(mut w, Level.Debug)
     l.Debug("d {n}", (n: 1)).Must()
     l.Info("i {n}", (n: 2)).Must()

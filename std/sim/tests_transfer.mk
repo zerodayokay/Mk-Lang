@@ -32,9 +32,7 @@ SimTrPattern(i: int): u8 {
 
 SimTrReuseAccept(io: Io, l: &net.Listener, cnt: &raw.Atomic[int]) {
     for {
-        st := l.Accept(io) else {
-            return
-        }
+        st := l.Accept(io) else return
         _ = cnt.Add(1)
         st.WriteAll(io, "ok".AsBytes()) else {}
         st.Close()
@@ -86,21 +84,15 @@ test "ListenOptions.reuse_port distributes connections across shared listeners u
 }
 
 SimTrAcceptWriteV(io: Io, l: &net.Listener, bufs: [][]u8, use_conn: bool, wrote: &raw.Atomic[int]) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     if use_conn {
         c := st.Conn()
         defer c.Abandon()
-        n := c.WriteVectored(io, bufs) else {
-            return
-        }
+        n := c.WriteVectored(io, bufs) else return
         wrote.Store(n)
     } else {
         defer st.Close()
-        n := st.WriteVectored(io, bufs) else {
-            return
-        }
+        n := st.WriteVectored(io, bufs) else return
         wrote.Store(n)
     }
 }
@@ -110,7 +102,13 @@ SimTrWriteVSuite(io: Io, a: &Arena, use_conn: bool) {
     defer l.Close()
     addr := a.Fmt("127.0.0.1:{p}", (p: l.Port())).Must()
 
-    parts: [5][]u8 = ["".AsBytes(), "hello".AsBytes(), " ".AsBytes(), "sim-vec".AsBytes(), "".AsBytes()]
+    parts: [5][]u8 = [
+        "".AsBytes(),
+        "hello".AsBytes(),
+        " ".AsBytes(),
+        "sim-vec".AsBytes(),
+        "".AsBytes(),
+    ]
     wrote := raw.Atomic[int].New(-1)
     scope s := io.Scope() {
         s.go SimTrAcceptWriteV(io, &l, &parts, use_conn, &wrote)
@@ -156,18 +154,14 @@ test "Stream.WriteVectored and Conn.WriteVectored match under std.sim" (sys: &Sy
 }
 
 SimTrDialVerify(io: Io, addr: str, want: []u8, ok: &raw.Atomic[int]) {
-    cli := net.Dial(io, addr) else {
-        return
-    }
+    cli := net.Dial(io, addr) else return
     defer cli.Close()
     var got := 0
     var buf: [8192]u8 = [0; 8192]
     for got < want.Len() {
         rem := want.Len() - got
         ask := if rem > 8192 { 8192 } else { rem }
-        n := cli.Read(io, mut buf[0..ask]) else {
-            return
-        }
+        n := cli.Read(io, mut buf[0..ask]) else return
         if n <= 0 || !SimTrBytesEq(buf[0..n], want[got..got + n]) {
             return
         }

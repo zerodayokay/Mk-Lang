@@ -314,7 +314,7 @@ LongDigits(b: []u8, start: int, end: int): ParsedDigits {
     if !saw_dot {
         dp = nd
     }
-    return ParsedDigits(mant: mant, nd_mant: nd_mant, dp: dp, trunc: trunc)
+    return ParsedDigits(mant, nd_mant, dp, trunc)
 }
 
 // IsDigits8 reports whether each byte of w is an ASCII digit: adding 0x46
@@ -359,11 +359,11 @@ export str.ParseFloatPrefix(self): (value: f64, used: int) {
     // It ends after an ASCII byte, so it is on a scalar boundary.
     v := self[0..used].ParseFloat() else {
         if b[0] == 0x2D {
-            return (value: raw.F64From(0xFFF0000000000000), used: used)
+            return (value: raw.F64From(0xFFF0000000000000), used)
         }
-        return (value: raw.F64From(0x7FF0000000000000), used: used)
+        return (value: raw.F64From(0x7FF0000000000000), used)
     }
-    return (value: v, used: used)
+    return (value: v, used)
 }
 
 // FloatPrefixLen is the length of the longest prefix of b that ParseFloat's
@@ -482,7 +482,10 @@ ParseScaled64(d: u64, p: int, sign: u64): FloatBits {
     if -e >= 0x7FF - 1075 {
         return FloatBits(bits: (m & 0x8000000000000000) | 0x7FF0000000000000, over: true)
     }
-    return FloatBits(bits: (m & ~Trunc[u64](0x10000000000000)) | (Trunc[u64](1075 - e) << 52), over: false)
+    return FloatBits(
+        bits: (m & ~Trunc[u64](0x10000000000000)) | (Trunc[u64](1075 - e) << 52),
+        over: false,
+    )
 }
 
 // A multiprecision decimal (Go's decimal.go): the value is 0.d[0..nd] *
@@ -499,7 +502,7 @@ struct Decimal {
 }
 
 Decimal.Zero(): Decimal {
-    return Decimal(d: [0; 800], nd: 0, dp: 0, neg: false, trunc: false)
+    return Zero()
 }
 
 // Read fills the decimal from b, which ParseFloat has checked against the

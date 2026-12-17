@@ -83,8 +83,7 @@ export struct Session {
 /// A session with no ticket, which is never offered: a value to fill, as
 /// from Conn.Session. O(1); allocates nothing.
 export Session.Empty(): Session {
-    return Session(suite: Suite.Aes128Gcm, psk: [0; 48], ticket: [0; MaxTicket], ticket_len: 0, age_add: 0, received: 0, until: 0,
-        host: [0; 255], host_len: 0)
+    return Session(suite: Suite.Aes128Gcm, ..zero)
 }
 
 /// Clears the session's secret and drops its ticket, so it is never
@@ -140,7 +139,7 @@ export TicketKey.New(io: Io): Canceled!TicketKey {
 /// shared cluster key or a rotated key list in Config.ticket_keys). Wipe the
 /// caller's copy when no longer needed. O(1); allocates nothing.
 export TicketKey.FromBytes(key: [32]u8): TicketKey {
-    return TicketKey(key: key)
+    return TicketKey(key)
 }
 
 /// Clears the key: tickets can no longer be sealed or opened under it.
@@ -219,30 +218,16 @@ OpenTicket(k: &TicketKey, ticket: []u8): ?TicketState {
 // TicketPlain reads a ticket's opened plaintext, none for another format.
 TicketPlain(b: []u8): ?TicketState {
     var c := Cursor.New(b)
-    v := c.U8() else {
-        return none
-    }
-    code := c.U16() else {
-        return none
-    }
-    hi := c.U32() else {
-        return none
-    }
-    lo := c.U32() else {
-        return none
-    }
-    age_add := c.U32() else {
-        return none
-    }
-    psk := c.Vec8(32, 48) else {
-        return none
-    }
+    v := c.U8() else return none
+    code := c.U16() else return none
+    hi := c.U32() else return none
+    lo := c.U32() else return none
+    age_add := c.U32() else return none
+    psk := c.Vec8(32, 48) else return none
     if v != TicketVersion || c.Left() != 0 {
         return none
     }
-    suite := SuiteOf(code) else {
-        return none
-    }
+    suite := SuiteOf(code) else return none
     kind := SuiteHash(suite)
     if psk.Len() != HashLen(kind) {
         return none
@@ -251,7 +236,7 @@ TicketPlain(b: []u8): ?TicketState {
     if issued < 0 {
         return none
     }
-    var st := TicketState(suite: suite, issued: issued, age_add: age_add, psk: Secret(kind: kind, b: [0; 48]))
+    var st := TicketState(suite, issued, age_add, psk: Secret(kind, b: [0; 48]))
     (mut st.psk.b[0..psk.Len()]).CopyFrom(psk)
     return some(st)
 }
@@ -316,7 +301,7 @@ ParsePskOffer(data: []u8): Protocol!PskOffer from data {
     for bc.Left() > 0 {
         _ = try bc.Vec8(32, 255)
     }
-    return PskOffer(ids: ids, binders: binders)
+    return PskOffer(ids, binders)
 }
 
 // PskCount is the number of entries in a checked identities (ids) or
@@ -326,16 +311,10 @@ PskCount(list: []u8, ids: bool): int {
     var n := 0
     for c.Left() > 0 {
         if ids {
-            _ = c.Vec16(1, 65535) else {
-                return n
-            }
-            _ = c.U32() else {
-                return n
-            }
+            _ = c.Vec16(1, 65535) else return n
+            _ = c.U32() else return n
         } else {
-            _ = c.Vec8(32, 255) else {
-                return n
-            }
+            _ = c.Vec8(32, 255) else return n
         }
         n += 1
     }
@@ -347,7 +326,14 @@ PskCount(list: []u8, ids: bool): int {
 // of its PSK (RFC 8446 4.2.11.2): over t, the transcript before msg, and
 // msg truncated before its binders list. A binder that does not verify is
 // decrypt_error; the comparison is constant time.
-CheckBinder(alert: mut u8, t: &Transcript, early: &Secret, msg: []u8, binders: []u8, binder: []u8): Protocol!void {
+CheckBinder(
+    alert: mut u8,
+    t: &Transcript,
+    early: &Secret,
+    msg: []u8,
+    binders: []u8,
+    binder: []u8,
+): Protocol!void {
     hl := HashLen(early.kind)
     cut := msg.Len() - 2 - binders.Len()
     var tc := *t
@@ -372,7 +358,15 @@ CheckBinder(alert: mut u8, t: &Transcript, early: &Secret, msg: []u8, binders: [
 // resumed session keeps. none when no identity qualifies: a full
 // handshake. As many binders as identities are required (illegal_parameter
 // otherwise), and a binder that does not verify is decrypt_error.
-AcceptPsk(alert: mut u8, k: &TicketKey, data: []u8, t: &Transcript, kind: crypto.HashKind, msg: []u8, now: i64): Protocol!?(psk: Secret, index: u16, issued: i64) {
+AcceptPsk(
+    alert: mut u8,
+    k: &TicketKey,
+    data: []u8,
+    t: &Transcript,
+    kind: crypto.HashKind,
+    msg: []u8,
+    now: i64,
+): Protocol!?(psk: Secret, index: u16, issued: i64) {
     offer := try ParsePskOffer(data)
     if PskCount(offer.ids, true) != PskCount(offer.binders, false) {
         try Bad(alert, AlertIllegalParameter)
@@ -385,9 +379,7 @@ AcceptPsk(alert: mut u8, k: &TicketKey, data: []u8, t: &Transcript, kind: crypto
         _ = try ic.U32()
         binder := try bc.Vec8(32, 255)
         i += 1
-        var st := OpenTicket(k, ticket) else {
-            continue
-        }
+        var st := OpenTicket(k, ticket) else continue
         if SuiteHash(st.suite) != kind || st.issued < 0 || now < st.issued {
             st.psk.Wipe()
             continue
@@ -448,8 +440,11 @@ struct Resumption {
 
 // Resumption.New is a handshake that resumed nothing and keeps nothing.
 Resumption.New(): Resumption {
-    return Resumption(resumed: false, keep: false, secret: Secret(kind: crypto.HashKind.Sha256, b: [0; 48]), suite: Suite.Aes128Gcm,
-        host: [0; 255], host_len: 0, until: 0)
+    return Resumption(
+        secret: Secret(kind: crypto.HashKind.Sha256, ..zero),
+        suite: Suite.Aes128Gcm,
+        ..zero
+    )
 }
 
 // SendTicket sends one NewSessionTicket (RFC 8446 4.6.1) over w for the
@@ -460,7 +455,14 @@ Resumption.New(): Resumption {
 // server: the ticket keeps it, so resuming never makes a session outlive
 // MaxLifetime from there, and its lifetime is what is left of that, with
 // no ticket once none is.
-SendTicket[W: Wire](io: Io, w: mut W, k: &TicketKey, suite: Suite, res: &Secret, issued: i64): Error!void {
+SendTicket[W: Wire](
+    io: Io,
+    w: mut W,
+    k: &TicketKey,
+    suite: Suite,
+    res: &Secret,
+    issued: i64,
+): Error!void {
     if TicketKeyIsZero(k) {
         return
     }
@@ -475,7 +477,7 @@ SendTicket[W: Wire](io: Io, w: mut W, k: &TicketKey, suite: Suite, res: &Secret,
     var tn: [12]u8 = [0; 12]
     try crypto.Random(io, mut tn)
     age_add := (u32(add[0]) << 24) | (u32(add[1]) << 16) | (u32(add[2]) << 8) | u32(add[3])
-    var st := TicketState(suite: suite, issued: issued, age_add: age_add, psk: ResumptionPsk(res, &nonce))
+    var st := TicketState(suite, issued, age_add, psk: ResumptionPsk(res, &nonce))
     var ticket: [TicketSealedMax]u8 = [0; TicketSealedMax]
     n := SealTicket(k, &tn, &st, mut ticket)
     st.psk.Wipe()
@@ -484,7 +486,13 @@ SendTicket[W: Wire](io: Io, w: mut W, k: &TicketKey, suite: Suite, res: &Secret,
     }
     var msg: [160]u8 = [0; 160]
     var o := Out.New(mut msg)
-    nt := NewTicket(lifetime: Trunc[u32](left), age_add: age_add, nonce: &nonce, ticket: ticket[0..n], exts: b"")
+    nt := NewTicket(
+        lifetime: Trunc[u32](left),
+        age_add,
+        nonce: &nonce,
+        ticket: ticket[0..n],
+        exts: b"",
+    )
     WriteNewTicket(mut o, &nt)
     try w.Send(io, o.b[0..o.at])
 }
@@ -611,20 +619,20 @@ SealTicketV2(k: &TicketKey, nonce: &[12]u8, st: &TicketStateV2, sni: []u8, out: 
 // TicketPlainV2 parses a format-2 ticket plaintext, returning none on malformed data.
 TicketPlainV2(b: []u8): ?TicketStateV2 {
     var c := Cursor.New(b)
-    v := c.U8() else { return none }
-    code := c.U16() else { return none }
-    hi := c.U32() else { return none }
-    lo := c.U32() else { return none }
-    age_add := c.U32() else { return none }
-    psk := c.Vec8(32, 48) else { return none }
-    peer_flag := c.U8() else { return none }
-    pu_hi := c.U32() else { return none }
-    pu_lo := c.U32() else { return none }
-    subj := c.Vec16(0, MaxSubjectBytes) else { return none }
+    v := c.U8() else return none
+    code := c.U16() else return none
+    hi := c.U32() else return none
+    lo := c.U32() else return none
+    age_add := c.U32() else return none
+    psk := c.Vec8(32, 48) else return none
+    peer_flag := c.U8() else return none
+    pu_hi := c.U32() else return none
+    pu_lo := c.U32() else return none
+    subj := c.Vec16(0, MaxSubjectBytes) else return none
     if v != TicketVersionV2 || peer_flag > 1 || c.Left() != 0 {
         return none
     }
-    suite := SuiteOf(code) else { return none }
+    suite := SuiteOf(code) else return none
     kind := SuiteHash(suite)
     if psk.Len() != HashLen(kind) {
         return none
@@ -634,8 +642,8 @@ TicketPlainV2(b: []u8): ?TicketStateV2 {
     if issued < 0 || (peer_flag == 1 && peer_until <= 0) || (peer_flag == 0 && peer_until != 0) {
         return none
     }
-    var st := TicketStateV2(suite: suite, issued: issued, age_add: age_add,
-        psk: Secret(kind: kind, b: [0; 48]), has_peer_cert: peer_flag == 1, peer_until: peer_until,
+    var st := TicketStateV2(suite, issued, age_add,
+        psk: Secret(kind, b: [0; 48]), has_peer_cert: peer_flag == 1, peer_until,
         peer_subject: [0; MaxSubjectBytes], peer_subject_len: subj.Len())
     (mut st.psk.b[0..psk.Len()]).CopyFrom(psk)
     if subj.Len() > 0 {
@@ -668,8 +676,13 @@ OpenTicketV2(k: &TicketKey, ticket: []u8, sni: []u8, allow_v1: bool): ?TicketSta
     }
     if allow_v1 {
         if v1 := OpenTicket(k, ticket) {
-            return some(TicketStateV2(suite: v1.suite, issued: v1.issued, age_add: v1.age_add, psk: v1.psk,
-                has_peer_cert: false, peer_until: 0, peer_subject: [0; MaxSubjectBytes], peer_subject_len: 0))
+            return some(TicketStateV2(
+                suite: v1.suite,
+                issued: v1.issued,
+                age_add: v1.age_add,
+                psk: v1.psk,
+                ..zero
+            ))
         }
     }
     return none
@@ -693,7 +706,24 @@ OpenTicketAny(c: &Config, ticket: []u8, sni: []u8, allow_v1: bool): ?TicketState
 // AcceptPskConfig validates a ClientHello pre_shared_key extension against all
 // configured ticket keys, SNI AAD binding, lifetime, mTLS policy, client
 // certificate NotAfter, and binder HMAC.
-AcceptPskConfig(alert: mut u8, c: &Config, data: []u8, t: &Transcript, kind: crypto.HashKind, msg: []u8, sni: []u8, now: i64): Protocol!?(psk: Secret, index: u16, issued: i64, has_peer_cert: bool, peer_until: i64, peer_subject: [MaxSubjectBytes]u8, peer_subject_len: int) {
+AcceptPskConfig(
+    alert: mut u8,
+    c: &Config,
+    data: []u8,
+    t: &Transcript,
+    kind: crypto.HashKind,
+    msg: []u8,
+    sni: []u8,
+    now: i64,
+): Protocol!?(
+    psk: Secret,
+    index: u16,
+    issued: i64,
+    has_peer_cert: bool,
+    peer_until: i64,
+    peer_subject: [MaxSubjectBytes]u8,
+    peer_subject_len: int,
+) {
     offer := try ParsePskOffer(data)
     if PskCount(offer.ids, true) != PskCount(offer.binders, false) {
         try Bad(alert, AlertIllegalParameter)
@@ -708,9 +738,7 @@ AcceptPskConfig(alert: mut u8, c: &Config, data: []u8, t: &Transcript, kind: cry
         _ = try ic.U32()
         binder := try bc.Vec8(32, 255)
         i += 1
-        var st := OpenTicketAny(c, ticket, sni, allow_v1) else {
-            continue
-        }
+        var st := OpenTicketAny(c, ticket, sni, allow_v1) else continue
         if SuiteHash(st.suite) != kind || st.issued < 0 || now < st.issued {
             st.psk.Wipe()
             continue
@@ -736,10 +764,17 @@ AcceptPskConfig(alert: mut u8, c: &Config, data: []u8, t: &Transcript, kind: cry
 // SendTicketConfig seals and sends a format-2 NewSessionTicket bound to sni
 // and peer authentication state using c's primary non-zero ticket key and
 // lifetime (clamped against backward clock skew and client cert NotAfter).
-SendTicketConfig[W: Wire](io: Io, w: mut W, c: &Config, suite: Suite, res: &Secret, issued: i64, sni: []u8, peer: &PeerInfo): Error!void {
-    key := SealKeyOf(c) else {
-        return
-    }
+SendTicketConfig[W: Wire](
+    io: Io,
+    w: mut W,
+    c: &Config,
+    suite: Suite,
+    res: &Secret,
+    issued: i64,
+    sni: []u8,
+    peer: &PeerInfo,
+): Error!void {
+    key := SealKeyOf(c) else return
     max_life := TicketLifetimeSecs(c)
     now_ms := time.Wall(io).UnixNanos() / 1_000_000
     left := TicketLeftSecs(now_ms, issued, max_life, peer.has_peer_cert, peer.peer_until)
@@ -752,7 +787,7 @@ SendTicketConfig[W: Wire](io: Io, w: mut W, c: &Config, suite: Suite, res: &Secr
     var tn: [12]u8 = [0; 12]
     try crypto.Random(io, mut tn)
     age_add := (u32(add[0]) << 24) | (u32(add[1]) << 16) | (u32(add[2]) << 8) | u32(add[3])
-    var st := TicketStateV2(suite: suite, issued: issued, age_add: age_add, psk: ResumptionPsk(res, &nonce),
+    var st := TicketStateV2(suite, issued, age_add, psk: ResumptionPsk(res, &nonce),
         has_peer_cert: peer.has_peer_cert, peer_until: peer.peer_until, peer_subject: peer.peer_subject,
         peer_subject_len: peer.peer_subject_len)
     var ticket: [TicketV2SealedMax]u8 = [0; TicketV2SealedMax]
@@ -763,7 +798,13 @@ SendTicketConfig[W: Wire](io: Io, w: mut W, c: &Config, suite: Suite, res: &Secr
     }
     var msg: [720]u8 = [0; 720]
     var o := Out.New(mut msg)
-    nt := NewTicket(lifetime: Trunc[u32](left), age_add: age_add, nonce: &nonce, ticket: ticket[0..n], exts: b"")
+    nt := NewTicket(
+        lifetime: Trunc[u32](left),
+        age_add,
+        nonce: &nonce,
+        ticket: ticket[0..n],
+        exts: b"",
+    )
     WriteNewTicket(mut o, &nt)
     try w.Send(io, o.b[0..o.at])
 }

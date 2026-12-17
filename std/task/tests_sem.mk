@@ -103,7 +103,11 @@ S9Side(io: Io, job: fn(*sys.Op), at: uint, pos: i64, ok: &raw.Atomic[u32]) {
 }
 
 test "RT-Os-Sem-Ring a token passed round four pool threads 20,000 times never waits out a lost wake" (sys: &System) {
-    var ring := S9Ring(s: [PNewSem(), PNewSem(), PNewSem(), PNewSem()], rounds: 5_000, bad: raw.Atomic[u32].New(0))
+    var ring := S9Ring(
+        s: [PNewSem(), PNewSem(), PNewSem(), PNewSem()],
+        rounds: 5_000,
+        bad: raw.Atomic[u32].New(0),
+    )
     ok := raw.Atomic[u32].New(0)
     var at: uint = 0
     unsafe "ring lives in this frame until the scope ends" {
@@ -120,7 +124,14 @@ test "RT-Os-Sem-Ring a token passed round four pool threads 20,000 times never w
 }
 
 test "RT-Os-Sem-Fan posts of 1, 2 and 3 counts wake that many of three sleepers, 3,000 rounds" (sys: &System) {
-    var fan := S9Fan(work: PNewSem(), ack: PNewSem(), rounds: 3_000, done: raw.Atomic[u32].New(0), bad: raw.Atomic[u32].New(0), taken: raw.Atomic[u32].New(0))
+    var fan := S9Fan(
+        work: PNewSem(),
+        ack: PNewSem(),
+        rounds: 3_000,
+        done: raw.Atomic[u32].New(0),
+        bad: raw.Atomic[u32].New(0),
+        taken: raw.Atomic[u32].New(0),
+    )
     ok := raw.Atomic[u32].New(0)
     var at: uint = 0
     unsafe "fan lives in this frame until the scope ends" {

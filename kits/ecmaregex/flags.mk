@@ -44,16 +44,7 @@ export Flags.IsUnicode(&self): bool {
 /// ParseFlags validates an ECMA-262 flag string ("dgimsuvy"), rejecting unknown,
 /// duplicate, or conflicting u+v flags.
 export ParseFlags(flags: str): Error!Flags {
-    var f := Flags(
-        global: false,
-        ignore_case: false,
-        multiline: false,
-        dot_all: false,
-        unicode: false,
-        unicode_sets: false,
-        sticky: false,
-        has_indices: false,
-    )
+    var f := Zero[Flags]()
     b := flags.AsBytes()
     for i, ch in b {
         if ch == b'g' {
@@ -174,7 +165,12 @@ export Match.CaptureUtf16(&self, units: []u16, index: int): ?[]u16 from units {
 
 /// CaptureWtf8 encodes capture group index from units into WTF-8, or returns none
 /// if the group did not participate in the match.
-export Match.CaptureWtf8(&self, a: &Arena, units: []u16, index: int): OutOfMemory!?wtf8.Wtf8 from a {
+export Match.CaptureWtf8(
+    &self,
+    a: &Arena,
+    units: []u16,
+    index: int,
+): OutOfMemory!?wtf8.Wtf8 from a {
     if sl := self.CaptureUtf16(units, index) {
         w := try wtf8.FromUtf16(a, sl)
         return some(w)

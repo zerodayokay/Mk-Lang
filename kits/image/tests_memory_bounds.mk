@@ -166,11 +166,14 @@ MbWebpAlph(a: &Arena, alph: []u8): OutOfMemory![]u8 from a {
 // MbPng encodes a w by h Gray8 PNG of zeros.
 MbPng(a: &Arena, w: int, h: int): image.Error![]u8 from a {
     px := try a.Slice[u8](w * h)
-    return try image.EncodePng(a, image.Image(width: w, height: h, pixels: image.Pixels.Gray8, data: px[..]))
+    return try image.EncodePng(
+        a,
+        image.Image(width: w, height: h, pixels: image.Pixels.Gray8, data: px[..]),
+    )
 }
 
 MbLimits(max_bytes: int): Limits {
-    return Limits(max_width: 16384, max_height: 16384, max_bytes: max_bytes, max_frames: 4096)
+    return Limits(max_width: 16384, max_height: 16384, max_bytes, max_frames: 4096)
 }
 
 test "GIF animation frames together stay within max_bytes" (sys: &System) {
@@ -442,8 +445,8 @@ test "PNG through Decode honours the caller's limits before allocating" (sys: &S
     Assert(cnt.Peak() <= 256 * 1024)
 
     small := MbPng(sys.arena, 16, 8).Must()
-    narrow := Limits(max_width: 8, max_height: 16384, max_bytes: 0, max_frames: 0)
-    short := Limits(max_width: 0, max_height: 4, max_bytes: 0, max_frames: 0)
+    narrow := Limits(max_width: 8, max_height: 16384, ..zero)
+    short := Limits(max_height: 4, ..zero)
     for lim in [narrow, short] {
         var dim_large := false
         _ = Decode(&ar, small, lim) else err {
@@ -452,8 +455,8 @@ test "PNG through Decode honours the caller's limits before allocating" (sys: &S
         Assert(dim_large)
     }
     max_int: int = 9223372036854775807
-    unlimited := Limits(max_width: 0, max_height: 0, max_bytes: 0, max_frames: 0)
-    huge := Limits(max_width: max_int, max_height: max_int, max_bytes: max_int, max_frames: 0)
+    unlimited := Zero[Limits]()
+    huge := Limits(max_width: max_int, max_height: max_int, max_bytes: max_int, ..zero)
     for lim in [unlimited, huge, DefaultLimits, MbLimits(16 * 8 * 4)] {
         img := Decode(&ar, small, lim).Must()
         Assert(img.width == 16 && img.height == 8 && img.pixels == image.Pixels.Gray8)

@@ -216,9 +216,7 @@ TfeCreator(io: Io, h: &Heap, dir: str, stop: &atomic.AtomicBool, made: &atomic.A
     defer a.Free()
     var i := 0
     for !stop.Load() {
-        WriteAll(io, a.Fmt("{dir}/c{i}", (dir, i)).Must(), "c".AsBytes()) else {
-            break
-        }
+        WriteAll(io, a.Fmt("{dir}/c{i}", (dir, i)).Must(), "c".AsBytes()) else break
         i += 1
         if i % 64 == 0 {
             a.Reset()
@@ -238,7 +236,10 @@ test "RemoveAll returns while another task keeps filling a directory of the tree
     // (ext4) it took 24 ms, on Windows 0.18 s (measured 2026-11-14, three
     // runs each).
     t := TempDir(sys.arena, io).Must()
-    root := if Target.os == core.Os.Linux { sys.arena.Fmt("{t}/mk_tfe_refill", (t)).Must() } else { "mk_tfe_refill" }
+    root := if Target.os == core.Os.Linux { sys.arena.Fmt(
+        "{t}/mk_tfe_refill",
+        (t),
+    ).Must() } else { "mk_tfe_refill" }
     sub := sys.arena.Fmt("{root}/sub", (root)).Must()
     RemoveAll(io, root).Must()
     MakeDirAll(io, sub).Must()

@@ -63,7 +63,10 @@ export HandleKind(h: uint): u32 {
     }
     var mode: u32 = 0
     unsafe "st is a struct stat" {
-        mode = raw.Read(raw.PtrCast[u8, u32](raw.Offset(raw.PtrCast[u64, u8](raw.Data(&st)), StatMode())))
+        mode = raw.Read(raw.PtrCast[
+            u8,
+            u32,
+        ](raw.Offset(raw.PtrCast[u64, u8](raw.Data(&st)), StatMode())))
     }
     t := mode & 0o170000
     return if t == 0o100000 {
@@ -256,7 +259,15 @@ export OpenFile(path: str, mode: u32, async: bool): OsResult {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; c is a NUL-terminated copy of the path in this frame" {
-        return Result(Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), OpenFlags(mode), OpenPerm(mode), 0, 0))
+        return Result(Syscall(
+            Nrs().openat,
+            AtFdcwd,
+            raw.Addr(raw.Data(&c)),
+            OpenFlags(mode),
+            OpenPerm(mode),
+            0,
+            0,
+        ))
     }
 }
 
@@ -418,7 +429,15 @@ export Rename(src: str, dst: str): OsResult {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; a and b are NUL-terminated copies of the paths in this frame" {
-        r := Syscall(Nrs().renameat2, AtFdcwd, raw.Addr(raw.Data(&a)), AtFdcwd, raw.Addr(raw.Data(&b)), 0, 0)
+        r := Syscall(
+            Nrs().renameat2,
+            AtFdcwd,
+            raw.Addr(raw.Data(&a)),
+            AtFdcwd,
+            raw.Addr(raw.Data(&b)),
+            0,
+            0,
+        )
         if IsErr(r) {
             return Result(r)
         }
@@ -488,7 +507,10 @@ export HandleCount(): int {
                 name := raw.Offset(b, off + 19)
                 dot := raw.Read(name) == 46
                 one := dot && raw.Read(raw.Offset(name, 1)) == 0
-                two := dot && raw.Read(raw.Offset(name, 1)) == 46 && raw.Read(raw.Offset(name, 2)) == 0
+                two := dot && raw.Read(raw.Offset(
+                    name,
+                    1,
+                )) == 46 && raw.Read(raw.Offset(name, 2)) == 0
                 if !one && !two {
                     n += 1
                 }

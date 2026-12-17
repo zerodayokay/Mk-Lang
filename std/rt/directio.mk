@@ -80,7 +80,7 @@ export struct HandleRec {
 }
 
 /// NoPeer is HandleRec.peer when no accept named the peer.
-export const NoPeer = sys.SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+export const NoPeer = Zero[sys.SockAddr]()
 
 /// KindSocket is HandleRec.kind of a socket; it is closed with
 /// sys.SocketShutdownClose (closesocket; on Linux it leaves epoll first).
@@ -110,9 +110,15 @@ export NewHandle(os: uint, async: bool): uint {
     }
     unsafe "p is a fresh block of HandleRec's size" {
         r := raw.PtrCast[u8, HandleRec](p)
-        raw.Write(r, HandleRec(os: os, kind: sys.HandleKind(os), console: sys.IsConsole(os), async: async,
-            carry: sys.NewCarry(), family: 0, released: false, abort: false, no_sendbuf: false, pos: 0,
-            wake: raw.Atomic[u32].New(0), shut: 0, parked: raw.Null[Parked](), dir: raw.Null[u8](), peer: NoPeer))
+        raw.Write(r, HandleRec(
+            os,
+            kind: sys.HandleKind(os),
+            console: sys.IsConsole(os),
+            async,
+            carry: sys.NewCarry(),
+            peer: NoPeer,
+            ..zero
+        ))
         return raw.Addr(p)
     }
 }
@@ -166,9 +172,14 @@ DirHandleWith(os: uint, blk: *u8): uint {
     }
     unsafe "p is a fresh block of HandleRec's size; blk of DirBlockBytes" {
         r := raw.PtrCast[u8, HandleRec](p)
-        raw.Write(r, HandleRec(os: os, kind: KindDir, console: false, async: false, carry: sys.NewCarry(),
-            family: 0, released: false, abort: false, no_sendbuf: false, pos: 0,
-            wake: raw.Atomic[u32].New(0), shut: 0, parked: raw.Null[Parked](), dir: blk, peer: NoPeer))
+        raw.Write(r, HandleRec(
+            os,
+            kind: KindDir,
+            carry: sys.NewCarry(),
+            dir: blk,
+            peer: NoPeer,
+            ..zero
+        ))
         return raw.Addr(p)
     }
 }
@@ -222,9 +233,15 @@ export NewSocketHandle(os: uint, family: u16): uint {
     }
     unsafe "p is a fresh block of HandleRec's size" {
         r := raw.PtrCast[u8, HandleRec](p)
-        raw.Write(r, HandleRec(os: os, kind: KindSocket, console: false, async: true, carry: sys.NewCarry(),
-            family: family, released: false, abort: false, no_sendbuf: false, pos: 0,
-            wake: raw.Atomic[u32].New(0), shut: 0, parked: raw.Null[Parked](), dir: raw.Null[u8](), peer: NoPeer))
+        raw.Write(r, HandleRec(
+            os,
+            kind: KindSocket,
+            async: true,
+            carry: sys.NewCarry(),
+            family,
+            peer: NoPeer,
+            ..zero
+        ))
         return raw.Addr(p)
     }
 }
@@ -250,9 +267,14 @@ export NewWatchHandle(state: uint, wait_h: uint): uint {
     }
     unsafe "p is a fresh block of HandleRec's size" {
         r := raw.PtrCast[u8, HandleRec](p)
-        raw.Write(r, HandleRec(os: state, kind: KindWatch, console: false, async: false, carry: sys.NewCarry(),
-            family: 0, released: false, abort: false, no_sendbuf: false, pos: Trunc[i64](wait_h),
-            wake: raw.Atomic[u32].New(0), shut: 0, parked: raw.Null[Parked](), dir: raw.Null[u8](), peer: NoPeer))
+        raw.Write(r, HandleRec(
+            os: state,
+            kind: KindWatch,
+            carry: sys.NewCarry(),
+            pos: Trunc[i64](wait_h),
+            peer: NoPeer,
+            ..zero
+        ))
         return raw.Addr(p)
     }
 }
@@ -272,9 +294,14 @@ export NewPipeHandle(os: uint): uint {
     }
     unsafe "p is a fresh block of HandleRec's size" {
         r := raw.PtrCast[u8, HandleRec](p)
-        raw.Write(r, HandleRec(os: os, kind: KindPipe, console: false, async: true, carry: sys.NewCarry(),
-            family: 0, released: false, abort: false, no_sendbuf: false, pos: 0,
-            wake: raw.Atomic[u32].New(0), shut: 0, parked: raw.Null[Parked](), dir: raw.Null[u8](), peer: NoPeer))
+        raw.Write(r, HandleRec(
+            os,
+            kind: KindPipe,
+            async: true,
+            carry: sys.NewCarry(),
+            peer: NoPeer,
+            ..zero
+        ))
         return raw.Addr(p)
     }
 }
@@ -293,9 +320,14 @@ export NewProcHandle(os: uint): uint {
     }
     unsafe "p is a fresh block of HandleRec's size" {
         r := raw.PtrCast[u8, HandleRec](p)
-        raw.Write(r, HandleRec(os: os, kind: KindProcess, console: false, async: true, carry: sys.NewCarry(),
-            family: 0, released: false, abort: false, no_sendbuf: false, pos: 0,
-            wake: raw.Atomic[u32].New(0), shut: 0, parked: raw.Null[Parked](), dir: raw.Null[u8](), peer: NoPeer))
+        raw.Write(r, HandleRec(
+            os,
+            kind: KindProcess,
+            async: true,
+            carry: sys.NewCarry(),
+            peer: NoPeer,
+            ..zero
+        ))
         return raw.Addr(p)
     }
 }

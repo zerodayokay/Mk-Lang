@@ -140,7 +140,15 @@ const XThreadItemsPerPair: int = 1024
 
 // HmXProducer allocates mixed-size blocks and hands pointers lock-free to its
 // consumer task while reusing freed slots across waves.
-HmXProducer(io: Io, pair: int, addrs: uint, sizes: uint, tags: uint, states: uint, bad: &raw.Atomic[u32]) {
+HmXProducer(
+    io: Io,
+    pair: int,
+    addrs: uint,
+    sizes: uint,
+    tags: uint,
+    states: uint,
+    bad: &raw.Atomic[u32],
+) {
     unsafe "backing arrays outlive the scope" {
         a := raw.FromAddr[uint](addrs)
         sz := raw.FromAddr[int](sizes)
@@ -180,7 +188,15 @@ HmXProducer(io: Io, pair: int, addrs: uint, sizes: uint, tags: uint, states: uin
 
 // HmXConsumer claims blocks produced on another carrier, verifies their
 // pattern, and frees them lock-free via HeapFree -> FreeRemote.
-HmXConsumer(io: Io, pair: int, addrs: uint, sizes: uint, tags: uint, states: uint, bad: &raw.Atomic[u32]) {
+HmXConsumer(
+    io: Io,
+    pair: int,
+    addrs: uint,
+    sizes: uint,
+    tags: uint,
+    states: uint,
+    bad: &raw.Atomic[u32],
+) {
     unsafe "backing arrays outlive the scope" {
         a := raw.FromAddr[uint](addrs)
         sz := raw.FromAddr[int](sizes)

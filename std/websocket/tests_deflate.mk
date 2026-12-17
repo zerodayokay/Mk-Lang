@@ -53,9 +53,7 @@ ReadCloseCode(c: &net.Conn, io: Io): u16 {
     var buf: [64]u8 = [0; 64]
     var n := 0
     for n < 4 {
-        k := c.Read(io, mut buf[n..]) else {
-            return 0
-        }
+        k := c.Read(io, mut buf[n..]) else return 0
         if k == 0 {
             break
         }
@@ -100,11 +98,16 @@ struct DeflateEchoApp {
     opts: Options
 }
 
-DeflateEchoHandler(app: &DeflateEchoApp, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
+DeflateEchoHandler(
+    app: &DeflateEchoApp,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
     _ = res
-    t := link.Takeover() else {
-        return
-    }
+    t := link.Takeover() else return
     ws := AcceptWith(app.heap, io, req, t, DefaultOptions.protocols, app.opts, AllowAll) else {
         t.Abandon()
         return
@@ -184,8 +187,18 @@ test "permessage-deflate negotiates via Dial and AcceptWith and round-trips text
 }
 
 test "permessage-deflate sets RSV1 on compressed wire frames and shrinks repetitive payloads" (sys: &System) {
-    hs := try UpgradeWithExt(sys.arena, "permessage-deflate; server_no_context_takeover; client_no_context_takeover")
-    req := http.Request(method: "GET", path: "/ws", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    hs := try UpgradeWithExt(
+        sys.arena,
+        "permessage-deflate; server_no_context_takeover; client_no_context_takeover",
+    )
+    req := http.Request(
+        method: "GET",
+        path: "/ws",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
     var sm := try sim.Sim.New(sys.arena, 102)
     defer sm.Free()
     io := sm.Io()
@@ -225,7 +238,14 @@ test "permessage-deflate sets RSV1 on compressed wire frames and shrinks repetit
 
 test "permessage-deflate reassembles fragmented compressed messages with interleaved Ping" (sys: &System) {
     hs := try UpgradeWithExt(sys.arena, "permessage-deflate; client_no_context_takeover")
-    req := http.Request(method: "GET", path: "/ws", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    req := http.Request(
+        method: "GET",
+        path: "/ws",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
     var sm := try sim.Sim.New(sys.arena, 103)
     defer sm.Free()
     io := sm.Io()
@@ -277,7 +297,14 @@ test "permessage-deflate reassembles fragmented compressed messages with interle
 
 // CheckFallback verifies an unnegotiated handshake falls back cleanly to
 // uncompressed messaging when only one side enables permessage_deflate.
-CheckFallback(sys: &System, seed: u64, addr: str, link: str, srv_deflate: bool, cli_deflate: bool): Error|url.Error!void {
+CheckFallback(
+    sys: &System,
+    seed: u64,
+    addr: str,
+    link: str,
+    srv_deflate: bool,
+    cli_deflate: bool,
+): Error|url.Error!void {
     var sm := try sim.Sim.New(sys.arena, seed)
     defer sm.Free()
     io := sm.Io()
@@ -312,10 +339,24 @@ test "permessage-deflate falls back cleanly when either peer omits the extension
 
 // CheckBadSingleFrame accepts a connection with optional deflate, sends one
 // raw frame with header byte b0 and payload, and asserts CloseProtocol (1002).
-CheckBadSingleFrame(sys: &System, seed: u64, ext: str, srv_deflate: bool, b0: u8, payload: []u8): Error!void {
+CheckBadSingleFrame(
+    sys: &System,
+    seed: u64,
+    ext: str,
+    srv_deflate: bool,
+    b0: u8,
+    payload: []u8,
+): Error!void {
     key: [4]u8 = [0xAA, 0xBB, 0xCC, 0xDD]
     hs := try UpgradeWithExt(sys.arena, ext)
-    req := http.Request(method: "GET", path: "/ws", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    req := http.Request(
+        method: "GET",
+        path: "/ws",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
     var sm := try sim.Sim.New(sys.arena, seed)
     defer sm.Free()
     io := sm.Io()
@@ -342,7 +383,14 @@ CheckBadSingleFrame(sys: &System, seed: u64, ext: str, srv_deflate: bool, b0: u8
 CheckRsv1Continuation(sys: &System, seed: u64): Error!void {
     key: [4]u8 = [0xAA, 0xBB, 0xCC, 0xDD]
     hs := try UpgradeWithExt(sys.arena, "permessage-deflate")
-    req := http.Request(method: "GET", path: "/ws", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    req := http.Request(
+        method: "GET",
+        path: "/ws",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
     var sm := try sim.Sim.New(sys.arena, seed)
     defer sm.Free()
     io := sm.Io()
@@ -371,16 +419,35 @@ test "RSV1 without negotiation, RSV1 on control/continuation frames, and corrupt
     // 1) RSV1 set when permessage-deflate was NOT negotiated -> Protocol(1002).
     try CheckBadSingleFrame(sys, 106, "", false, BitFin | BitRsv1 | OpText, "bad".AsBytes())
     // 2) RSV1 on Ping control frame even when negotiated -> Protocol(1002).
-    try CheckBadSingleFrame(sys, 107, "permessage-deflate", true, BitFin | BitRsv1 | OpPing, "p".AsBytes())
+    try CheckBadSingleFrame(
+        sys,
+        107,
+        "permessage-deflate",
+        true,
+        BitFin | BitRsv1 | OpPing,
+        "p".AsBytes(),
+    )
     // 3) RSV1 on continuation frame -> Protocol(1002).
     try CheckRsv1Continuation(sys, 108)
     // 4) Corrupt DEFLATE stream -> Protocol(1002).
     corrupt: [4]u8 = [0xFF, 0xFF, 0xFF, 0xFF]
-    try CheckBadSingleFrame(sys, 109, "permessage-deflate", true, BitFin | BitRsv1 | OpBinary, &corrupt)
+    try CheckBadSingleFrame(
+        sys,
+        109,
+        "permessage-deflate",
+        true,
+        BitFin | BitRsv1 | OpBinary,
+        &corrupt,
+    )
     // 5) Handshake reply omitting server_no_context_takeover when requested -> Handshake(101).
     bad_reply := "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Extensions: permessage-deflate\r\n\r\n"
     var bad_status := 0
-    _ = ReplyHeadExt(bad_reply.AsBytes(), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=".AsBytes(), DefaultOptions.protocols, true) else e {
+    _ = ReplyHeadExt(
+        bad_reply.AsBytes(),
+        "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=".AsBytes(),
+        DefaultOptions.protocols,
+        true,
+    ) else e {
         bad_status = match e {
             Handshake(status) { status }
         }
@@ -395,8 +462,18 @@ test "WebSocket DEFLATE zip-bomb expanding beyond message_bytes is rejected with
     opts.permessage_deflate = true
     opts.frame_bytes = 4096
     opts.message_bytes = 4096
-    hs := try UpgradeWithExt(sys.arena, "permessage-deflate; server_no_context_takeover; client_no_context_takeover")
-    req := http.Request(method: "GET", path: "/ws", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    hs := try UpgradeWithExt(
+        sys.arena,
+        "permessage-deflate; server_no_context_takeover; client_no_context_takeover",
+    )
+    req := http.Request(
+        method: "GET",
+        path: "/ws",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
     var sm := try sim.Sim.New(sys.arena, 110)
     defer sm.Free()
     io := sm.Io()
@@ -435,7 +512,14 @@ test "permessage-deflate echoes server_max_window_bits=15 when accepted and decl
 
     // 1) Client offers server_max_window_bits=15: 101 must echo server_max_window_bits=15 (RFC 7692 7.1.2.1).
     hs1 := try UpgradeWithExt(sys.arena, "permessage-deflate; server_max_window_bits=15")
-    req1 := http.Request(method: "GET", path: "/ws", query: "", headers: hs1, params: hs1[0..0], body: "".AsBytes())
+    req1 := http.Request(
+        method: "GET",
+        path: "/ws",
+        query: "",
+        headers: hs1,
+        params: hs1[0..0],
+        body: "".AsBytes(),
+    )
     var sm1 := try sim.Sim.New(sys.arena, 111)
     defer sm1.Free()
     io1 := sm1.Io()
@@ -443,7 +527,15 @@ test "permessage-deflate echoes server_max_window_bits=15 when accepted and decl
     onerr c1.Abandon()
     t1 := http.Taken(conn: s1, rest: "".AsBytes())
     {
-        sv1 := AcceptWith(sys.heap, io1, &req1, t1, DefaultOptions.protocols, opts, AllowAll) else e {
+        sv1 := AcceptWith(
+            sys.heap,
+            io1,
+            &req1,
+            t1,
+            DefaultOptions.protocols,
+            opts,
+            AllowAll,
+        ) else e {
             t1.Abandon()
             fail e
         }
@@ -456,7 +548,14 @@ test "permessage-deflate echoes server_max_window_bits=15 when accepted and decl
 
     // 2) Client offers server_max_window_bits=12: server declines extension cleanly.
     hs2 := try UpgradeWithExt(sys.arena, "permessage-deflate; server_max_window_bits=12")
-    req2 := http.Request(method: "GET", path: "/ws", query: "", headers: hs2, params: hs2[0..0], body: "".AsBytes())
+    req2 := http.Request(
+        method: "GET",
+        path: "/ws",
+        query: "",
+        headers: hs2,
+        params: hs2[0..0],
+        body: "".AsBytes(),
+    )
     var sm2 := try sim.Sim.New(sys.arena, 112)
     defer sm2.Free()
     io2 := sm2.Io()
@@ -464,7 +563,15 @@ test "permessage-deflate echoes server_max_window_bits=15 when accepted and decl
     onerr c2.Abandon()
     t2 := http.Taken(conn: s2, rest: "".AsBytes())
     {
-        sv2 := AcceptWith(sys.heap, io2, &req2, t2, DefaultOptions.protocols, opts, AllowAll) else e {
+        sv2 := AcceptWith(
+            sys.heap,
+            io2,
+            &req2,
+            t2,
+            DefaultOptions.protocols,
+            opts,
+            AllowAll,
+        ) else e {
             t2.Abandon()
             fail e
         }
@@ -481,7 +588,14 @@ test "permessage-deflate decodes RFC 7692 7.2.3.4 BFINAL=1 vector and rejects tr
 
     // 1) Official RFC 7692 7.2.3.4 "Hello" vector (BFINAL=1 + stripped empty stored block byte 0x00).
     hs := try UpgradeWithExt(sys.arena, "permessage-deflate")
-    req := http.Request(method: "GET", path: "/ws", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    req := http.Request(
+        method: "GET",
+        path: "/ws",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
     var sm := try sim.Sim.New(sys.arena, 113)
     defer sm.Free()
     io := sm.Io()
@@ -507,11 +621,25 @@ test "permessage-deflate decodes RFC 7692 7.2.3.4 BFINAL=1 vector and rejects tr
 
     // 2) Trailing non-zero garbage after BFINAL=1 -> Protocol(1002).
     bad_trail: [8]u8 = [0xF3, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x42]
-    try CheckBadSingleFrame(sys, 114, "permessage-deflate", true, BitFin | BitRsv1 | OpText, &bad_trail)
+    try CheckBadSingleFrame(
+        sys,
+        114,
+        "permessage-deflate",
+        true,
+        BitFin | BitRsv1 | OpText,
+        &bad_trail,
+    )
 
     // 3) Extra trailing bytes beyond single 0x00 -> Protocol(1002).
     extra_trail: [9]u8 = [0xF3, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x00, 0x00]
-    try CheckBadSingleFrame(sys, 115, "permessage-deflate", true, BitFin | BitRsv1 | OpText, &extra_trail)
+    try CheckBadSingleFrame(
+        sys,
+        115,
+        "permessage-deflate",
+        true,
+        BitFin | BitRsv1 | OpText,
+        &extra_trail,
+    )
 }
 
 test "Sec-WebSocket-Extensions escaped quotes and unclosed quotes cannot spoof permessage-deflate" (sys: &System) {
@@ -525,7 +653,14 @@ test "Sec-WebSocket-Extensions escaped quotes and unclosed quotes cannot spoof p
     ]
     for i in 0..spoofs.Len() {
         hs := try UpgradeWithExt(sys.arena, spoofs[i])
-        req := http.Request(method: "GET", path: "/ws", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+        req := http.Request(
+            method: "GET",
+            path: "/ws",
+            query: "",
+            headers: hs,
+            params: hs[0..0],
+            body: "".AsBytes(),
+        )
         var sm := try sim.Sim.New(sys.arena, 120 + Cast[u64](i))
         defer sm.Free()
         io := sm.Io()
@@ -533,7 +668,15 @@ test "Sec-WebSocket-Extensions escaped quotes and unclosed quotes cannot spoof p
         onerr c.Abandon()
         t := http.Taken(conn: s, rest: "".AsBytes())
         {
-            sv := AcceptWith(sys.heap, io, &req, t, DefaultOptions.protocols, opts, AllowAll) else e {
+            sv := AcceptWith(
+                sys.heap,
+                io,
+                &req,
+                t,
+                DefaultOptions.protocols,
+                opts,
+                AllowAll,
+            ) else e {
                 t.Abandon()
                 fail e
             }

@@ -84,6 +84,6 @@ export SpinGuard[T].Store(mut self, x: T into self) {
 /// holder sees every write made under the lock. The store is not SeqCst, so
 /// it orders no later load of this task. O(1); it allocates nothing.
 export SpinGuard[T].Unlock(self) {
-    SpinGuard(p, marker: _) := self
+    SpinGuard(p, ..) := self
     core.SpinUnlock(p)
 }

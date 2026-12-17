@@ -42,8 +42,7 @@ struct PollState {
     page: raw.Atomic[u64]
 }
 
-var PollShared: PollState = PollState(backend: raw.Atomic[u32].New(0), kq: raw.Atomic[u64].New(0),
-    page: raw.Atomic[u64].New(0))
+var PollShared: PollState = Zero[PollState]()
 
 // PollPage is the poller's state, in one committed page.
 struct PollPage {
@@ -293,7 +292,7 @@ DgramDone(op: *Op, r: int, trunc: bool) {
             return
         }
         if !DecodeAddr(raw.Offset(OsArea(op), OsAddr), mut (*op).addr) {
-            (*op).addr = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+            (*op).addr = Zero[SockAddr]()
         }
         if trunc || r > (*op).len {
             var n := r
@@ -430,7 +429,10 @@ RaiseFdLimit() {
         var target := lim[1]
         var max: [1]u32 = [0]
         var n: [1]uint = [4]
-        if sysctlbyname(raw.Data(&name), raw.PtrCast[u32, u8](raw.DataMut(mut max)), raw.DataMut(mut n),
+        if sysctlbyname(raw.Data(&name), raw.PtrCast[
+            u32,
+            u8,
+        ](raw.DataMut(mut max)), raw.DataMut(mut n),
             raw.Null[u8](), 0) == 0 && n[0] == 4 && max[0] != 0 && target > u64(max[0]) {
             target = u64(max[0])
         }

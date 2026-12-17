@@ -202,7 +202,14 @@ PdqSmall[T](s: mut []T, a: int, b: int, k0: int, const less: fn(&T, &T): bool) {
 
 // PdqSmallRange sorts s[a..b] (whose first k0 >= 1 elements are sorted)
 // with the sort13/sort9 networks when net is true, followed by PdqInsertFrom.
-PdqSmallRange[T](s: mut []T, a: int, b: int, k0: int, const net: bool, const less: fn(&T, &T): bool) {
+PdqSmallRange[T](
+    s: mut []T,
+    a: int,
+    b: int,
+    k0: int,
+    const net: bool,
+    const less: fn(&T, &T): bool,
+) {
     n := b - a
     if n < 2 {
         return
@@ -410,7 +417,14 @@ PdqHeapSort[T](s: mut []T, a: int, b: int, const less: fn(&T, &T): bool) {
 
 // PdqMedian orders a, b, c by less as Go's median_func does, counting the
 // swaps, and returns the middle index.
-PdqMedian[T](s: mut []T, a: int, b: int, c: int, swaps: mut int, const less: fn(&T, &T): bool): int {
+PdqMedian[T](
+    s: mut []T,
+    a: int,
+    b: int,
+    c: int,
+    swaps: mut int,
+    const less: fn(&T, &T): bool,
+): int {
     var x := a
     var y := b
     var z := c
@@ -504,7 +518,15 @@ PdqPartialInsertion[T](s: mut []T, a: int, b: int, const less: fn(&T, &T): bool)
 // sorted input). Increasing ranges and elements larger than PdqLomutoBytes
 // scan the outer prefix/suffix (detecting already-partitioned ranges) and
 // partition the interior branchlessly with PdqPartitionBlock.
-PdqPartition[T](s: mut []T, a: int, b: int, pivot: int, increasing: bool, already: mut bool, const less: fn(&T, &T): bool): int {
+PdqPartition[T](
+    s: mut []T,
+    a: int,
+    b: int,
+    pivot: int,
+    increasing: bool,
+    already: mut bool,
+    const less: fn(&T, &T): bool,
+): int {
     if SizeOf[T]() <= PdqLomutoBytes && !increasing {
         *already = false
         return PdqPartitionLomuto(s, a, b, pivot, false, less)
@@ -545,7 +567,14 @@ PdqPartition[T](s: mut []T, a: int, b: int, pivot: int, increasing: bool, alread
 // buffers), returning split in l0..=r0 such that elements before split
 // belong left and elements from split belong right. With neg false, left
 // is less(x, pivot); with neg true, left is !less(pivot, x).
-PdqPartitionBlock[T](s: mut []T, p: int, l0: int, r0: int, const neg: bool, const less: fn(&T, &T): bool): int {
+PdqPartitionBlock[T](
+    s: mut []T,
+    p: int,
+    l0: int,
+    r0: int,
+    const neg: bool,
+    const less: fn(&T, &T): bool,
+): int {
     if p < 0 || p >= s.Len() || l0 < 0 || l0 > r0 || r0 > s.Len() || (p >= l0 && p < r0) {
         raw.Fail(2, "sort: partition block range out of bounds")
     }
@@ -685,7 +714,14 @@ PdqPartitionBlock[T](s: mut []T, p: int, l0: int, r0: int, const neg: bool, cons
 // are those not greater than it: the equal partition, when no element of
 // the range is less than the pivot. Needs b - a >= 2. O(b - a) comparisons
 // and moves; allocates nothing.
-PdqPartitionLomuto[T](s: mut []T, a: int, b: int, pivot: int, const neg: bool, const less: fn(&T, &T): bool): int {
+PdqPartitionLomuto[T](
+    s: mut []T,
+    a: int,
+    b: int,
+    pivot: int,
+    const neg: bool,
+    const less: fn(&T, &T): bool,
+): int {
     SwapAt(s, a, pivot)
     if a < 0 || b > s.Len() || b - a < 2 {
         raw.Fail(2, "sort: partition range out of bounds")

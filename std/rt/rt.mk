@@ -65,9 +65,7 @@ struct RtWords {
     image_hi: raw.Atomic[u64]
 }
 
-var Rt: RtWords = RtWords(state: raw.Atomic[u64].New(0), counting: raw.Atomic[u32].New(0), lazy: raw.Atomic[u32].New(0),
-    live_count: raw.Atomic[i64].New(0), live_bytes: raw.Atomic[i64].New(0), image_lo: raw.Atomic[u64].New(0),
-    image_hi: raw.Atomic[u64].New(0))
+var Rt: RtWords = Zero[RtWords]()
 
 const StateBytes: int = 65536
 
@@ -335,7 +333,7 @@ export SysStackAt(sp: uint): (lo: uint, hi: uint) {
         if lo == 0 || sp < lo || sp >= hi || Trunc[uint]((*st).sys_lo[i].Load()) != lo {
             return (lo: 0, hi: 0)
         }
-        return (lo: lo, hi: hi)
+        return (lo, hi)
     }
 }
 

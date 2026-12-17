@@ -21,8 +21,6 @@ IdnaAsciiAllowed(domain: []u8): bool {
 // ToASCII fails.
 IdnaToAscii(a: &Arena, domain: str): Error|OutOfMemory![]u8 from a {
     r := try Uts46ToAscii(a, domain, false)
-    ascii := r else {
-        fail BadHost
-    }
+    ascii := r else fail BadHost
     return ascii.AsBytes()
 }

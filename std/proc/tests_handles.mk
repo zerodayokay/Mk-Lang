@@ -307,9 +307,7 @@ test "Command.handles: a Linux child holds its three streams and exactly the han
 // SpInheritedCode is Inherited's count, -22 for Os(22), -1 for any other
 // error.
 SpInheritedCode(sys: &System, a: &Alloc, got: mut HeapList[net.Passed]): int {
-    n := Inherited(a, sys.io, got) else e {
-        return if SpIsOs(e, 22) { -22 } else { -1 }
-    }
+    n := Inherited(a, sys.io, got) else e return if SpIsOs(e, 22) { -22 } else { -1 }
     return n
 }
 
@@ -355,9 +353,10 @@ SpForeignChild(sys: &System): never {
 // SpFd3: descriptor 3 is open in this process (Linux's /proc/self/fd,
 // Darwin's /dev/fd, where a stat of an entry is fstat of the descriptor).
 SpFd3(io: Io): bool {
-    _ = fs.Stat(io, if Target.os == core.Os.Macos { "/dev/fd/3" } else { "/proc/self/fd/3" }) else {
-        return false
-    }
+    _ = fs.Stat(
+        io,
+        if Target.os == core.Os.Macos { "/dev/fd/3" } else { "/proc/self/fd/3" },
+    ) else return false
     return true
 }
 
@@ -417,7 +416,16 @@ test "proc.Inherited: an MK_HANDLES a program that is no Mk Spawn passed on, nam
     if SpWin() {
         // cmd.exe passes on its environment and its inheritable handles
         // (the named file's copy among them) to the program it starts.
-        var same: [8]str = ["cmd.exe", "/d", "/c", "set", "MK_HANDLES=%MK_HANDLES%&&", sys.args[0], sys.args[1], "foreign"]
+        var same: [8]str = [
+            "cmd.exe",
+            "/d",
+            "/c",
+            "set",
+            "MK_HANDLES=%MK_HANDLES%&&",
+            sys.args[0],
+            sys.args[1],
+            "foreign",
+        ]
         var n := SpForeign(sys, &same, &one, mut b)
         Assert(SpText(b[0..n], "1 alive\n"))
         var twice: [8]str = ["cmd.exe", "/d", "/c", "set", "MK_HANDLES=%MK_HANDLES%,%MK_HANDLES%&&", sys.args[0], sys.args[1],
@@ -430,7 +438,16 @@ test "proc.Inherited: an MK_HANDLES a program that is no Mk Spawn passed on, nam
             "MK_HANDLES=!MK_HANDLES!,!T!&&", sys.args[0], sys.args[1], "foreign"]
         n = SpForeign(sys, &tagged, &one, mut b)
         Assert(SpText(b[0..n], "os22 alive\n"))
-        var gone: [8]str = ["cmd.exe", "/d", "/c", "set", "MK_HANDLES=16777212&&", sys.args[0], sys.args[1], "foreign"]
+        var gone: [8]str = [
+            "cmd.exe",
+            "/d",
+            "/c",
+            "set",
+            "MK_HANDLES=16777212&&",
+            sys.args[0],
+            sys.args[1],
+            "foreign",
+        ]
         n = SpForeign(sys, &gone, one[0..0], mut b)
         Assert(SpText(b[0..n], "os22 alive\n"))
     } else {
@@ -440,15 +457,33 @@ test "proc.Inherited: an MK_HANDLES a program that is no Mk Spawn passed on, nam
         var n := SpForeign(sys, &same, &one, mut b)
         // The child closed what it took; the runtime may reuse 3 after.
         Assert(SpHas(b[0..n], "1 ") && SpHas(b[0..n], " alive\n"))
-        var twice: [5]str = ["/bin/sh", "-c", "export MK_HANDLES=3,3; exec \"$0\" \"$1\" foreign", sys.args[0], sys.args[1]]
+        var twice: [5]str = [
+            "/bin/sh",
+            "-c",
+            "export MK_HANDLES=3,3; exec \"$0\" \"$1\" foreign",
+            sys.args[0],
+            sys.args[1],
+        ]
         n = SpForeign(sys, &twice, &one, mut b)
         Assert(SpText(b[0..n], "os22 fd3 alive\n"))
         // Descriptor 3 closed: whatever the runtime opens there later is
         // its own, and stays so.
-        var closed: [5]str = ["/bin/sh", "-c", "exec \"$0\" \"$1\" foreign 3<&-", sys.args[0], sys.args[1]]
+        var closed: [5]str = [
+            "/bin/sh",
+            "-c",
+            "exec \"$0\" \"$1\" foreign 3<&-",
+            sys.args[0],
+            sys.args[1],
+        ]
         n = SpForeign(sys, &closed, &one, mut b)
         Assert(SpHas(b[0..n], "os22 ") && SpHas(b[0..n], " alive\n"))
-        var low: [5]str = ["/bin/sh", "-c", "export MK_HANDLES=1; exec \"$0\" \"$1\" foreign", sys.args[0], sys.args[1]]
+        var low: [5]str = [
+            "/bin/sh",
+            "-c",
+            "export MK_HANDLES=1; exec \"$0\" \"$1\" foreign",
+            sys.args[0],
+            sys.args[1],
+        ]
         n = SpForeign(sys, &low, one[0..0], mut b)
         Assert(SpHas(b[0..n], "os22 ") && SpHas(b[0..n], " alive\n"))
     }

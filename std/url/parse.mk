@@ -125,7 +125,12 @@ export Parse(a: &Arena, input: str into a, base: ?&Url): Error|OutOfMemory!Url f
 // ParseWith is Parse, and sets read to whether the parser built the base's
 // record (a copy of the base in a): the tests' witness that an input that
 // does not need the base never copies it.
-ParseWith(a: &Arena, input: str into a, base: ?&Url, read: mut bool): Error|OutOfMemory!Url from a, input {
+ParseWith(
+    a: &Arena,
+    input: str into a,
+    base: ?&Url,
+    read: mut bool,
+): Error|OutOfMemory!Url from a, input {
     // An absolute URL in its serialized form, but for capitals in its
     // scheme and host, reads no base: one pass decides it (ParsePlain).
     if u := try ParsePlain(a, input) {
@@ -161,8 +166,7 @@ ParseWith(a: &Arena, input: str into a, base: ?&Url, read: mut bool): Error|OutO
         parser.want_base = false
         try parser.Run()
     }
-    Parser(url, base: old_base, built, ..) := parser
-    _ = old_base
+    Parser(url, built, ..) := parser
     *read = built
     // Input that is already its serialization is copied once
     // (SerializeSame); a removed tab, or a base the parser read, rules that
@@ -178,8 +182,15 @@ ParseWith(a: &Arena, input: str into a, base: ?&Url, read: mut bool): Error|OutO
 // NewParser is a parser at the start of text, the input after steps 1 to
 // 3 (raw before steps 2 and 3, lead bytes trimmed before it), in state,
 // building url, with no base.
-NewParser(a: &Arena, text: []u8, raw: []u8, lead: int, state: State, url: Record): Parser from a, text, raw, url {
-    return Parser(a: a, text: text, p: 0, buf: 0, state: state, over: none, url: url, base: Record.New(a), has_base: false, built: false, want_base: false, base_special: 0, base_file: false, at_seen: false, last_at: 0, auth: 0, brackets: false, lead: lead, raw: raw, no_run: -1)
+NewParser(
+    a: &Arena,
+    text: []u8,
+    raw: []u8,
+    lead: int,
+    state: State,
+    url: Record,
+): Parser from a, text, raw, url {
+    return Parser(a, text, state, url, base: Record.New(a), lead, raw, no_run: -1, ..zero)
 }
 
 // RemoveTabs is s without its tabs, line feeds and carriage returns: s

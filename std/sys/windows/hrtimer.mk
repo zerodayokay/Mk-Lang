@@ -151,7 +151,12 @@ HrUnassociate(s: *u8): bool {
 // HrMake makes slot s's timer and packet; false retires it.
 HrMake(s: *u8): bool {
     unsafe "the slot is this thread's; the entry is NtCreateWaitCompletionPacket(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES): NTSTATUS" {
-        t := CreateWaitableTimerExW(raw.Null[u8](), raw.Null[u16](), TimerHighResolution, TimerAllAccess)
+        t := CreateWaitableTimerExW(
+            raw.Null[u8](),
+            raw.Null[u16](),
+            TimerHighResolution,
+            TimerAllAccess,
+        )
         if t == 0 {
             Put32(s, 4, 3)
             return false
@@ -222,7 +227,14 @@ HrArm(ns: i64): (slot: int, fired: bool) {
             // the timer never fires before the timeout (Millis rounds up
             // too); ns < HrMaxNs, so ns + 99 cannot overflow.
             var due: i64 = -((ns + 99) / 100)
-            if SetWaitableTimer(Trunc[uint](Get64(s, 8)), raw.OfMut(mut due), 0, raw.Null[u8](), raw.Null[u8](), 0) ==
+            if SetWaitableTimer(
+                Trunc[uint](Get64(s, 8)),
+                raw.OfMut(mut due),
+                0,
+                raw.Null[u8](),
+                raw.Null[u8](),
+                0,
+            ) ==
                 0 {
                 // Edge: each Store(0) releases the slot to the next taker's
                 // Cas.
@@ -231,10 +243,16 @@ HrArm(ns: i64): (slot: int, fired: bool) {
             }
             pg := raw.FromAddr[u8](Trunc[uint](Hr.page.Load()))
             var w := Get64(pg, HrAssociate)
-            associate := raw.Read(raw.PtrCast[u64, fn(uint, uint, uint, uint, *u8, u32, uint, *u8): u32](
+            associate := raw.Read(raw.PtrCast[
+                u64,
+                fn(uint, uint, uint, uint, *u8, u32, uint, *u8): u32,
+            ](
                 raw.OfMut(mut w)))
             var signaled: u8 = 0
-            if associate(Trunc[uint](Get64(s, 16)), Port(), Trunc[uint](Get64(s, 8)), HrKey, raw.Null[u8](), 0, 0,
+            if associate(Trunc[uint](Get64(
+                s,
+                16,
+            )), Port(), Trunc[uint](Get64(s, 8)), HrKey, raw.Null[u8](), 0, 0,
                 raw.OfMut(mut signaled)) != StatusSuccess {
                 // Edge: the Store(0) releases the slot to the next taker's Cas.
                 (*b).Store(0)

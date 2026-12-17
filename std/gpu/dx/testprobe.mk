@@ -35,11 +35,11 @@ export WarpDllVersion(a: &Arena, io: Io): str from a {
     if Target.os != Os.Windows {
         return ""
     }
-    lib := dl.Open(io, "version.dll", dl.Search.System) else { return "" }
+    lib := dl.Open(io, "version.dll", dl.Search.System) else return ""
     defer lib.Close(io)
-    s_sz := lib.Symbol("GetFileVersionInfoSizeW") else { return "" }
-    s_get := lib.Symbol("GetFileVersionInfoW") else { return "" }
-    s_val := lib.Symbol("VerQueryValueW") else { return "" }
+    s_sz := lib.Symbol("GetFileVersionInfoSizeW") else return ""
+    s_get := lib.Symbol("GetFileVersionInfoW") else return ""
+    s_val := lib.Symbol("VerQueryValueW") else return ""
 
     path_s := "d3d10warp.dll\0"
     var path_w: [32]u16 = [0; 32]
@@ -57,13 +57,18 @@ export WarpDllVersion(a: &Arena, io: Io): str from a {
         if sz == 0 {
             return ""
         }
-        var buf := a.Slice[u8](int(sz)) else { return "" }
+        var buf := a.Slice[u8](int(sz)) else return ""
         if fn_get(raw.Data(&path_w), 0, sz, raw.DataMut(buf)) == 0 {
             return ""
         }
         var info_p: *u8 = raw.Null[u8]()
         var info_len: u32 = 0
-        if fn_val(raw.Data(buf[..]), raw.Data(&sub_w), raw.OfMut(mut info_p), raw.OfMut(mut info_len)) == 0 || raw.IsNull(info_p) || info_len < 16 {
+        if fn_val(
+            raw.Data(buf[..]),
+            raw.Data(&sub_w),
+            raw.OfMut(mut info_p),
+            raw.OfMut(mut info_len),
+        ) == 0 || raw.IsNull(info_p) || info_len < 16 {
             return ""
         }
         sig := raw.Read(raw.PtrCast[u8, u32](info_p))
@@ -72,7 +77,10 @@ export WarpDllVersion(a: &Arena, io: Io): str from a {
         }
         ms := raw.Read(raw.PtrCast[u8, u32](raw.Offset(info_p, 8)))
         ls := raw.Read(raw.PtrCast[u8, u32](raw.Offset(info_p, 12)))
-        return a.Fmt("{a}.{b}.{c}.{d}", (a: ms >> 16, b: ms & 0xFFFF, c: ls >> 16, d: ls & 0xFFFF)) else { "" }
+        return a.Fmt(
+            "{a}.{b}.{c}.{d}",
+            (a: ms >> 16, b: ms & 0xFFFF, c: ls >> 16, d: ls & 0xFFFF),
+        ) else { "" }
     }
 }
 
@@ -107,12 +115,20 @@ CountingHeapFree(ctx: *u8, p: *u8, size: int, align: int) {
     }
 }
 
-const CountingHeapTable = core.AllocTable(alloc: CountingHeapAlloc, resize: CountingHeapResize, free: CountingHeapFree)
+const CountingHeapTable = core.AllocTable(
+    alloc: CountingHeapAlloc,
+    resize: CountingHeapResize,
+    free: CountingHeapFree,
+)
 
 /// Counters at zero that forward every request to inner. No errors. O(1);
 /// allocates nothing.
 export NewCountingHeapState(inner: &core.Alloc): CountingHeapState {
-    return CountingHeapState(inner: raw.Of(inner), allocs: raw.Atomic[i64].New(0), resizes: raw.Atomic[i64].New(0))
+    return CountingHeapState(
+        inner: raw.Of(inner),
+        allocs: raw.Atomic[i64].New(0),
+        resizes: raw.Atomic[i64].New(0),
+    )
 }
 
 /// A heap that counts each call in st and passes it to st's inner
@@ -122,7 +138,10 @@ export NewCountingHeapState(inner: &core.Alloc): CountingHeapState {
 /// O(1); allocates nothing.
 export MakeCountingHeap(st: &CountingHeapState): core.Heap from st {
     unsafe "the heap's context is st, which the result borrows, so st outlives every call through the table as long as no &Alloc taken from the heap outlives it, which the caller keeps to; the entries change st only through its atomics, so a shared loan suffices; CountingHeapTable is a constant" {
-        return core.MakeHeap(raw.PtrCast[CountingHeapState, u8](raw.Of(st)), raw.Of(&CountingHeapTable))
+        return core.MakeHeap(
+            raw.PtrCast[CountingHeapState, u8](raw.Of(st)),
+            raw.Of(&CountingHeapTable),
+        )
     }
 }
 

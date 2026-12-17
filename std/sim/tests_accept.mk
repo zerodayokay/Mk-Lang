@@ -64,18 +64,12 @@ AcTask(io: Io, l: &net.Listener, r1: &raw.Atomic[u64], r2: &raw.Atomic[u64]) {
 // Canceled with its scope Expired whenever l's connection was queued after
 // the deadline, and the next accept took it.
 AcLate(sys: &System, seed: u64, mode: int): bool {
-    var s := Sim.New(sys.arena, seed) else {
-        return false
-    }
+    var s := Sim.New(sys.arena, seed) else return false
     defer s.Free()
     io := s.Io()
-    l := net.Listen(io, "127.0.0.1:7200") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7200") else return false
     defer l.Close()
-    l2 := net.Listen(io, "127.0.0.1:7201") else {
-        return false
-    }
+    l2 := net.Listen(io, "127.0.0.1:7201") else return false
     defer l2.Close()
     t0 := time.Now(io)
     r1 := raw.Atomic[u64].New(0)
@@ -142,22 +136,14 @@ AcReader(io: Io, c: &net.Conn, res: &raw.Atomic[u64]) {
 // bytes' arrival (at most 500 us after the send), with no choice between.
 // The read's code (AcReader), 0 when the run failed.
 AcRecvLate(sys: &System, seed: u64, sleep_us: i64, sent_us: u64): u64 {
-    var s := Sim.New(sys.arena, seed) else {
-        return 0
-    }
+    var s := Sim.New(sys.arena, seed) else return 0
     defer s.Free()
     io := s.Io()
-    l := net.Listen(io, "127.0.0.1:7200") else {
-        return 0
-    }
+    l := net.Listen(io, "127.0.0.1:7200") else return 0
     defer l.Close()
-    c := net.Dial(io, "127.0.0.1:7200") else {
-        return 0
-    }
+    c := net.Dial(io, "127.0.0.1:7200") else return 0
     defer c.Close()
-    srv := l.Accept(io) else {
-        return 0
-    }
+    srv := l.Accept(io) else return 0
     sc := srv.Conn()
     defer sc.Abandon()
     t0 := time.Now(io)
@@ -194,14 +180,10 @@ AcPoolTask(io: Io, l: &net.Listener, dl_us: i64, r: &raw.Atomic[u64]) {
 // connection 1 and the other's deadline cuts its wait. True when exactly
 // one accepted and the other was Canceled with its scope Expired.
 AcPool(sys: &System, seed: u64, mode: int): bool {
-    var s := Sim.New(sys.arena, seed) else {
-        return false
-    }
+    var s := Sim.New(sys.arena, seed) else return false
     defer s.Free()
     io := s.Io()
-    l := net.Listen(io, "127.0.0.1:7200") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7200") else return false
     defer l.Close()
     t0 := time.Now(io)
     r1 := raw.Atomic[u64].New(0)
@@ -268,14 +250,10 @@ AcNested(io: Io, l: &net.Listener, r: &raw.Atomic[u64]) {
 // accept, its scope reads Expired, and the connection, after it, is not
 // taken. The task's code (AcAccept).
 AcOther(sys: &System, seed: u64, mode: int): u64 {
-    var s := Sim.New(sys.arena, seed) else {
-        return 0
-    }
+    var s := Sim.New(sys.arena, seed) else return 0
     defer s.Free()
     io := s.Io()
-    l := net.Listen(io, "127.0.0.1:7200") else {
-        return 0
-    }
+    l := net.Listen(io, "127.0.0.1:7200") else return 0
     defer l.Close()
     t0 := time.Now(io)
     r := raw.Atomic[u64].New(0)
@@ -323,14 +301,10 @@ AcPlainTask(io: Io, l: &net.Listener, r: &raw.Atomic[u64]) {
 // before the cancel, so the task takes it in both modes: an explicit
 // Cancel is never weighed. The task's code.
 AcCancel(sys: &System, seed: u64, mode: int): u64 {
-    var s := Sim.New(sys.arena, seed) else {
-        return 0
-    }
+    var s := Sim.New(sys.arena, seed) else return 0
     defer s.Free()
     io := s.Io()
-    l := net.Listen(io, "127.0.0.1:7200") else {
-        return 0
-    }
+    l := net.Listen(io, "127.0.0.1:7200") else return 0
     defer l.Close()
     t0 := time.Now(io)
     r := raw.Atomic[u64].New(0)
@@ -365,12 +339,8 @@ test "SIM-Accept-Cancel a task's accept readied by a connection before its scope
 
 // AcDialLater sleeps us microseconds, then dials port.
 AcDialLater(io: Io, port: str, us: i64) {
-    io.Sleep(time.Micros(us)) else {
-        return
-    }
-    c := net.Dial(io, port) else {
-        return
-    }
+    io.Sleep(time.Micros(us)) else return
+    c := net.Dial(io, port) else return
     c.Close()
 }
 
@@ -384,14 +354,10 @@ AcDialLater(io: Io, port: str, us: i64) {
 //     [7] an accept with none.
 AcMain(sys: &System, seed: u64): [8]u64 {
     var o: [8]u64 = [0; 8]
-    var s := Sim.New(sys.arena, seed) else {
-        return o
-    }
+    var s := Sim.New(sys.arena, seed) else return o
     defer s.Free()
     io := s.Io()
-    l := net.Listen(io, "127.0.0.1:7200") else {
-        return o
-    }
+    l := net.Listen(io, "127.0.0.1:7200") else return o
     defer l.Close()
     t0 := time.Now(io)
     var b := AcUs(io, t0)
@@ -437,14 +403,10 @@ test "SIM-Accept-MainDeadline main's own accept is cut by its deadline, or an an
 // then moves the clock past the deadline with no choice between. True
 // when the task accepted the connection, as natively.
 AcEarly(sys: &System, seed: u64): bool {
-    var s := Sim.New(sys.arena, seed) else {
-        return false
-    }
+    var s := Sim.New(sys.arena, seed) else return false
     defer s.Free()
     io := s.Io()
-    l := net.Listen(io, "127.0.0.1:7200") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7200") else return false
     defer l.Close()
     r := raw.Atomic[u64].New(0)
     var ok := true
@@ -498,22 +460,14 @@ AcCountReader(io: Io, c: &net.Conn, res: &raw.Atomic[u64]) {
 // "ab" and returns it alone. True when the task read 2 bytes and main's
 // read after the join then takes "cd".
 AcRecvSplit(sys: &System, seed: u64): bool {
-    var s := Sim.New(sys.arena, seed) else {
-        return false
-    }
+    var s := Sim.New(sys.arena, seed) else return false
     defer s.Free()
     io := s.Io()
-    l := net.Listen(io, "127.0.0.1:7200") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7200") else return false
     defer l.Close()
-    c := net.Dial(io, "127.0.0.1:7200") else {
-        return false
-    }
+    c := net.Dial(io, "127.0.0.1:7200") else return false
     defer c.Close()
-    srv := l.Accept(io) else {
-        return false
-    }
+    srv := l.Accept(io) else return false
     sc := srv.Conn()
     defer sc.Abandon()
     t0 := time.Now(io)
@@ -535,9 +489,7 @@ AcRecvSplit(sys: &System, seed: u64): bool {
         return false
     }
     var b: [8]u8 = [0; 8]
-    k := sc.Read(io, mut b) else {
-        return false
-    }
+    k := sc.Read(io, mut b) else return false
     return k == 2 && b[0] == b'c' && b[1] == b'd'
 }
 
@@ -552,9 +504,7 @@ test "SIM-Recv-ByCut a task's receive readied by bytes that arrived before its d
 // 1 ns before it: true when the first takes it (a connection queued at
 // the cut came at or before the deadline) and the second does not.
 AcBorn(sys: &System, seed: u64): bool {
-    var s := Sim.New(sys.arena, seed) else {
-        return false
-    }
+    var s := Sim.New(sys.arena, seed) else return false
     defer s.Free()
     io := s.Io()
     l := core.IoListen(io, "127.0.0.1:7202")
@@ -568,14 +518,14 @@ AcBorn(sys: &System, seed: u64): bool {
         return false
     }
     w := WorldOf(&e)
-    i := FindHand(&*w, lh, HListen)
+    i := FindHand(&w, lh, HListen)
     var ok := i >= 0
     if ok {
         p := w.ports.Get(w.handles.Get(i).obj)
         ok = p.backlog.Len() == 1
         if ok {
             born := w.ends.Get(p.backlog.Get(0)).born
-            ok = !ConnCut(&*w, lh, born) && ConnCut(&*w, lh, born - 1)
+            ok = !ConnCut(&w, lh, born) && ConnCut(&w, lh, born - 1)
         }
     }
     Leave(&e)

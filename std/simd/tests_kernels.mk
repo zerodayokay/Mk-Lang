@@ -60,7 +60,24 @@ test "simd regex kernels" {
 test "simd utf16 step kernel" {
     if Target.os != Os.Freestanding {
         // "A" (0x41) + "é" (0xC3 0xA9) + "€" (0xE2 0x82 0xAC) + padding ASCII
-        b: [16]u8 = [0x41, 0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B]
+        b: [16]u8 = [
+            0x41,
+            0xC3,
+            0xA9,
+            0xE2,
+            0x82,
+            0xAC,
+            0x42,
+            0x43,
+            0x44,
+            0x45,
+            0x46,
+            0x47,
+            0x48,
+            0x49,
+            0x4A,
+            0x4B,
+        ]
         v := Vec[u8, 16].FromArray(b)
         st := Utf8To16Step(v)
         Assert(st.read >= 6 && st.wrote >= 3)

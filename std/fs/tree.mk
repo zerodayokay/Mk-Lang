@@ -245,7 +245,7 @@ export RemoveAll(io: Io, p: str): Error!void {
     var depth := 0
     for {
         off := ends[depth]
-        var st := core.IoStat(kind: 0, size: 0, modified: 0)
+        var st := Zero[core.IoStat]()
         rd := core.IoReadDir(io, hs[depth], mut names[off..], mut st)
         if rd.err == core.SysErr.NoSpace {
             RmRelease(&hs, depth)

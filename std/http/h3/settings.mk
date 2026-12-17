@@ -39,11 +39,7 @@ export struct Settings {
 
 /// Default HTTP/3 settings before the peer's SETTINGS frame arrives (RFC
 /// 9114 7.2.4.2).
-export const InitialSettings: Settings = Settings(
-    qpack_max_table_capacity: 0,
-    max_field_section_size: none,
-    qpack_blocked_streams: 0,
-)
+export const InitialSettings: Settings = Zero[Settings]()
 
 // One unknown identifier per node. The root is index zero. A missing
 // child is also zero because every child is appended after its parent.
@@ -59,7 +55,7 @@ InsertSetting(a: &Alloc, nodes: mut HeapList[SettingNode], id: u64): Violation|O
     var slot := 0
     var rest := id
     if nodes.Len() == 0 {
-        try nodes.Push(a, SettingNode(id: id, child: [0; 2]))
+        try nodes.Push(a, SettingNode(id, child: [0; 2]))
         return
     }
     for {
@@ -71,7 +67,7 @@ InsertSetting(a: &Alloc, nodes: mut HeapList[SettingNode], id: u64): Violation|O
         next := node.child[branch]
         if next == 0 {
             fresh := nodes.Len()
-            try nodes.Push(a, SettingNode(id: id, child: [0; 2]))
+            try nodes.Push(a, SettingNode(id, child: [0; 2]))
             nodes.ItemsMut()[slot].child[branch] = fresh
             return
         }
@@ -82,7 +78,13 @@ InsertSetting(a: &Alloc, nodes: mut HeapList[SettingNode], id: u64): Violation|O
 
 // Keep the common small case entirely on the stack. The first spill
 // reserves room for all 32 saved identifiers and the new identifier.
-TrackUnknown(a: &Alloc, small: mut [32]u64, n: mut int, nodes: mut HeapList[SettingNode], id: u64): Violation|OutOfMemory!void {
+TrackUnknown(
+    a: &Alloc,
+    small: mut [32]u64,
+    n: mut int,
+    nodes: mut HeapList[SettingNode],
+    id: u64,
+): Violation|OutOfMemory!void {
     if nodes.Len() == 0 {
         for i in 0..(*n) {
             if small[i] == id {
@@ -121,13 +123,9 @@ export Settings.Apply(mut self, a: &Alloc, payload: []u8): Violation|OutOfMemory
     var at := 0
     n := payload.Len()
     for at < n {
-        ri := ReadVarint(payload, at) else {
-            fail Violation(code: H3FrameError, stream: -1)
-        }
+        ri := ReadVarint(payload, at) else fail Violation(code: H3FrameError, stream: -1)
         at += ri.n
-        rv := ReadVarint(payload, at) else {
-            fail Violation(code: H3FrameError, stream: -1)
-        }
+        rv := ReadVarint(payload, at) else fail Violation(code: H3FrameError, stream: -1)
         at += rv.n
         id := ri.v
         val := rv.v
@@ -176,7 +174,13 @@ WriteSettingPair(out: mut []u8, id: u64, val: u64): int {
 /// if out is too short or any value exceeds MaxVarint (RFC 9114 7.2.4). Each
 /// setting identifier appears at most once; include_grease adds a reserved
 /// 0x21 setting (RFC 9114 7.2.4.1). O(1); allocates nothing.
-export EncodeSettings(out: mut []u8, max_field_section_size: ?u64, qpack_cap: u64, qpack_blocked: u64, include_grease: bool): int {
+export EncodeSettings(
+    out: mut []u8,
+    max_field_section_size: ?u64,
+    qpack_cap: u64,
+    qpack_blocked: u64,
+    include_grease: bool,
+): int {
     var payload: [64]u8 = [0; 64]
     var plen := 0
     if qpack_cap > 0 {

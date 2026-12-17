@@ -28,7 +28,7 @@ SwitchOut(t: *Task, kind: u32, word: *raw.Atomic[u32]) {
     Jitter(JitterPark)
     unsafe "t is the running task on carrier c" {
         c := (*t).carrier
-        (*c).after = AfterSwitch(kind: kind, word: word, task: t)
+        (*c).after = AfterSwitch(kind, word, task: t)
         st := TS()
         if kind == AfterUnlock && raw.IsNull((*c).home) && (*st).jitter_seed == 0 && !(*c).spinning {
             tick := (*c).tick +% 1
@@ -161,7 +161,11 @@ YieldNow() {
 RunAfter(c: *Carrier) {
     unsafe "the carrier's after-action, set by the task that switched out" {
         a := (*c).after
-        (*c).after = AfterSwitch(kind: AfterNone, word: raw.Null[raw.Atomic[u32]](), task: raw.Null[Task]())
+        (*c).after = AfterSwitch(
+            kind: AfterNone,
+            word: raw.Null[raw.Atomic[u32]](),
+            task: raw.Null[Task](),
+        )
         if a.kind == AfterUnlock {
             // Edge: release (order 2, as rt.Unlock) after mk_switch saved
             // the context; a waker whose Cas takes this lock then sees the

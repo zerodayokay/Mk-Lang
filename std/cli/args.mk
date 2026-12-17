@@ -109,7 +109,10 @@ export Args(g: mut Gen, t: Type) {
         }
         k := KindOf(f.Type())
         if k == Kind.Refused {
-            g.FailAt(f, "cli.Args: a field must be bool (a flag), int or str (an option), ?int or ?str (an optional option), or []str (the positionals)")
+            g.FailAt(
+                f,
+                "cli.Args: a field must be bool (a flag), int or str (an option), ?int or ?str (an optional option), or []str (the positionals)",
+            )
             return
         }
         if k == Kind.Positionals {
@@ -121,7 +124,7 @@ export Args(g: mut Gen, t: Type) {
         }
     }
     EmitParse(g, t, fs, npos == 1)
-    text := UsageText(&*g, fs)
+    text := UsageText(&g, fs)
     pub := if t.Exported() { quote { export } } else { quote {} } // export as T is
     g.Emit(quote {
         $pub $(t.Name()).Usage(w: mut Writer): WriteError!void {
@@ -197,7 +200,7 @@ EmitParse(g: mut Gen, t: Type, fs: []Field, takes_pos: bool) {
     for f in fs {
         k := KindOf(f.Type())
         x := if has_help && f.Name() == "help" && k == Kind.Flag { help } else { g.Fresh(f.Name()) }
-        name := g.Str(OptionName(&*g, f.Name()))
+        name := g.Str(OptionName(&g, f.Name()))
         if n > 0 {
             lit = lit.Then(quote { , })
         }
@@ -228,9 +231,7 @@ EmitParse(g: mut Gen, t: Type, fs: []Field, takes_pos: bool) {
             if k == Kind.IntOpt || k == Kind.MaybeInt {
                 v := g.Fresh("v")
                 take = quote {
-                    $v := $val.ParseInt() else {
-                        fail cli.Invalid(arg: $i)
-                    }
+                    $v := $val.ParseInt() else fail cli.Invalid(arg: $i)
                     $x = some(Cast[int]($v))
                 }
                 decls.Add(quote {
@@ -259,7 +260,7 @@ EmitParse(g: mut Gen, t: Type, fs: []Field, takes_pos: bool) {
             if k == Kind.MaybeInt || k == Kind.MaybeStr {
                 lit = lit.Then(quote { $(f.Name()): $x })
             } else if !has_help {
-                lit = lit.Then(quote { $(f.Name()): $x else { fail cli.Missing(field: $(n)) } })
+                lit = lit.Then(quote { $(f.Name()): $x else fail cli.Missing(field: $(n)) })
             } else {
                 zero := if k == Kind.IntOpt { quote { 0 } } else { quote { "" } }
                 lit = lit.Then(quote { $(f.Name()): $x else { if $help { $zero } else { fail cli.Missing(field: $(n)) } } })

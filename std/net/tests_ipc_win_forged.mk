@@ -50,12 +50,8 @@ ForgeOne(srv: mut WinPipeListener, io: Io, v: uint, err_out: mut int) {
 // HandleLive reports whether h names an open handle of this process: a
 // duplicate of it into this process succeeds and is closed again.
 HandleLive(h: uint): bool {
-    pid := WinCurrentPid() else {
-        return false
-    }
-    d := DuplicateHandle(h, pid) else {
-        return false
-    }
+    pid := WinCurrentPid() else return false
+    d := DuplicateHandle(h, pid) else return false
     sys.WinCloseHandle(d)
     return true
 }

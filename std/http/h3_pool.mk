@@ -37,7 +37,11 @@ struct H3Slot {
 unsafe impl Send for H3Slot {}
 
 EmptyH3Slot(): H3Slot {
-    return H3Slot(origin: Origin(b: [0; 280], n: -1), conn: raw.Null[H3Conn](), dialing: false, retired: false, driving: false, requests: 0, last: none)
+    return H3Slot(
+        origin: Origin(n: -1, ..zero),
+        conn: raw.Null[H3Conn](),
+        ..zero
+    )
 }
 
 NewH3Slots(): [16]H3Slot {
@@ -157,7 +161,7 @@ DriveH3(client: &Client, conn: &H3Conn, io: Io, idx: int) {
             sess.Serve(io) else e {
                 match e {
                     Canceled { retry = reading.Expired() }
-                    h3.Violation(code: c, stream: _) { code = c }
+                    h3.Violation(code: c, ..) { code = c }
                     _ {}
                 }
             }
@@ -191,7 +195,14 @@ DriveH3(client: &Client, conn: &H3Conn, io: Io, idx: int) {
     CloseH3(client.heap.Alloc(), closed, io.NoCancel(), client.limits.close, code)
 }
 
-DialH3Conn(h: &Heap, io: Io, lim: &ClientLimits, dialer: &net.MuxDialer, host: str, routes: &AltRoutes): Error!*H3Conn {
+DialH3Conn(
+    h: &Heap,
+    io: Io,
+    lim: &ClientLimits,
+    dialer: &net.MuxDialer,
+    host: str,
+    routes: &AltRoutes,
+): Error!*H3Conn {
     arena := try Arena.New(h)
     defer arena.Free()
     addrs := try net.Resolve(&arena, io, host)
@@ -216,12 +227,15 @@ DialH3Conn(h: &Heap, io: Io, lim: &ClientLimits, dialer: &net.MuxDialer, host: s
                 fail OutOfMemory
             }
             onerr H3Take(a, mp).Abandon()
-            session := h3.Session.Client(h, io, H3Mux(mp), lim.header_bytes) else e {
-                fail MapH3Error(e)
-            }
-            owned := H3Conn(mux: mp, session: session)
+            session := h3.Session.Client(
+                h,
+                io,
+                H3Mux(mp),
+                lim.header_bytes,
+            ) else e fail MapH3Error(e)
+            owned := H3Conn(mux: mp, session)
             return H3Store(a, owned) else {
-                H3Conn(mux: _, session: sb) := owned
+                H3Conn(session: sb, ..) := owned
                 sb.Take(a).Close(a)
                 fail OutOfMemory
             }
@@ -237,7 +251,11 @@ struct H3ClientState {
 }
 
 NewH3ClientState(): H3ClientState {
-    return H3ClientState(pool: Mutex[[16]H3Slot].New(NewH3Slots()), routes: Mutex[[64]AltOrigin].New([NoAltOrigin; 64]), epoch: raw.Atomic[u32].New(0))
+    return H3ClientState(
+        pool: Mutex[[16]H3Slot].New(NewH3Slots()),
+        routes: Mutex[[64]AltOrigin].New([NoAltOrigin; 64]),
+        epoch: raw.Atomic[u32].New(0),
+    )
 }
 
 // Keep a pool change visible to every task between checking and parking.
@@ -247,7 +265,7 @@ H3ClientState.WakeClaims(&self, io: Io) {
 }
 
 FreeH3ClientState(a: &Alloc, p: *H3ClientState) {
-    H3ClientState(pool, routes, epoch: _) := H3Take(a, p)
+    H3ClientState(pool, routes, ..) := H3Take(a, p)
     _ = routes.Into()
     slots := pool.Into()
     for sl in &slots[..] {
@@ -272,7 +290,7 @@ Client.EnsureH3State(&self): OutOfMemory!&H3ClientState from self {
     a := self.heap.Alloc()
     state := NewH3ClientState()
     p := H3Store(a, state) else {
-        H3ClientState(pool, routes, epoch: _) := state
+        H3ClientState(pool, routes, ..) := state
         _ = pool.Into()
         _ = routes.Into()
         fail OutOfMemory
@@ -291,7 +309,7 @@ struct H3Claim {
 // Returns none before sending any request if QUIC is unavailable,
 // disabled, or a dial failed. Each occupied slot is scoped to one origin.
 Client.ClaimH3(&self, io: Io, key: Origin, host: str, port: int): Error!?H3Claim {
-    dialer := self.limits.h3 else { return none }
+    dialer := self.limits.h3 else return none
     if key.n < 0 {
         return none
     }

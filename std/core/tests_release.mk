@@ -199,9 +199,7 @@ test "Chan.FreeEach releases buffered linear values, oldest first, and FreeEmpty
 
 test "Chan.FreeEmpty of a channel holding values panics [exit 101: Chan.FreeEmpty of a channel holding values]" (sys: &System) {
     a := sys.heap.Alloc()
-    c := Chan[int].New(a, 2) else {
-        return
-    }
+    c := Chan[int].New(a, 2) else return
     c.Send(sys.io, 1) else {
     }
     c.FreeEmpty(a)

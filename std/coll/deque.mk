@@ -391,9 +391,15 @@ RingAsSlices[T](r: &Ring[T]): (front: []T, back: []T) from r {
     }
     tail := r.cap - r.head
     if r.n <= tail {
-        return (front: core.MemSlice(raw.Of(SlotRef(r.ptr, r.head)), r.n), back: core.MemSlice(Dangling[T](), 0))
+        return (
+            front: core.MemSlice(raw.Of(SlotRef(r.ptr, r.head)), r.n),
+            back: core.MemSlice(Dangling[T](), 0),
+        )
     }
-    return (front: core.MemSlice(raw.Of(SlotRef(r.ptr, r.head)), tail), back: core.MemSlice(r.ptr, r.n - tail))
+    return (
+        front: core.MemSlice(raw.Of(SlotRef(r.ptr, r.head)), tail),
+        back: core.MemSlice(r.ptr, r.n - tail),
+    )
 }
 
 /// Iterates the elements from front to back. O(1); allocates nothing.
@@ -404,7 +410,13 @@ export Deque[T].Iter(&self): DequeIter[T] from self {
 /// Iterates the elements from front to back with mutable references, yielding
 /// each element once as `mut T`. O(1); allocates nothing.
 export Deque[T].IterMut(mut self): DequeIterMut[T] from self {
-    return DequeIterMut[T](ptr: self.r.ptr, pos: self.r.head, cap: self.r.cap, left: self.r.n, marker: [])
+    return DequeIterMut[T](
+        ptr: self.r.ptr,
+        pos: self.r.head,
+        cap: self.r.cap,
+        left: self.r.n,
+        marker: [],
+    )
 }
 
 /// Views the deque's elements as one or two contiguous slices from front to
@@ -535,7 +547,13 @@ export HeapDeque[T].Iter(&self): DequeIter[T] from self {
 /// Iterates the elements from front to back with mutable references, yielding
 /// each element once as `mut T`. O(1); allocates nothing.
 export HeapDeque[T].IterMut(mut self): DequeIterMut[T] from self {
-    return DequeIterMut[T](ptr: self.r.ptr, pos: self.r.head, cap: self.r.cap, left: self.r.n, marker: [])
+    return DequeIterMut[T](
+        ptr: self.r.ptr,
+        pos: self.r.head,
+        cap: self.r.cap,
+        left: self.r.n,
+        marker: [],
+    )
 }
 
 /// Views the deque's elements as one or two contiguous slices from front to
@@ -570,7 +588,7 @@ export HeapDeque[T].WithCapacity(a: &Alloc, n: int): OutOfMemory!HeapDeque[T] {
     if !RingReserve(mut r, a, true, n) {
         fail OutOfMemory
     }
-    return HeapDeque[T](r: r, owner: raw.Of(a), marker: [])
+    return HeapDeque[T](r, owner: raw.Of(a), marker: [])
 }
 
 /// The number of values the ring holds before a push must grow it, a power

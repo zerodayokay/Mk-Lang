@@ -77,5 +77,5 @@ export Compare(a: &Image, b: &Image, tolerance: int): Error!Difference {
             }
         }
     }
-    return Difference(max: max_d, over: over, isolated: isolated, pixels: w * h)
+    return Difference(max: max_d, over, isolated, pixels: w * h)
 }

@@ -67,7 +67,13 @@ ReadTlv(data: []u8, depth: int): Error!(value: DerValue, rest: []u8) from data {
         // length that fits have one encoding, which is DER (X.690 8.1.2.2,
         // 8.1.3.4), so most elements of a certificate take no more checks.
         end := 2 + int(data[1])
-        value := DerValue(tag: tag, class: id >> 6, constructed: id & 0x20 != 0, content: data[2..end], depth: depth)
+        value := DerValue(
+            tag,
+            class: id >> 6,
+            constructed: id & 0x20 != 0,
+            content: data[2..end],
+            depth,
+        )
         return (value, rest: data[end..])
     }
     var i := 1
@@ -128,7 +134,13 @@ ReadTlv(data: []u8, depth: int): Error!(value: DerValue, rest: []u8) from data {
     } else if len > n - i {
         fail BadInput(offset: n)
     }
-    value := DerValue(tag: tag, class: id >> 6, constructed: id & 0x20 != 0, content: data[i..i + len], depth: depth)
+    value := DerValue(
+        tag,
+        class: id >> 6,
+        constructed: id & 0x20 != 0,
+        content: data[i..i + len],
+        depth,
+    )
     return (value, rest: data[i + len..])
 }
 
@@ -248,7 +260,7 @@ export view struct DerWriter {
 /// New is an empty writer whose bytes live in a. O(1); allocates nothing
 /// until the first write.
 export DerWriter.New(a: &Arena): DerWriter from a {
-    return DerWriter(buf: List[u8].New(a), open: [0; 33], depth: 0, over: 0, misuse: false, big: false)
+    return DerWriter(buf: List[u8].New(a), ..zero)
 }
 
 // PutId writes the identifier octets of tag word tag.

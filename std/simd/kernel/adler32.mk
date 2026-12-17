@@ -42,7 +42,13 @@ const AdlerLaneOdd: u64 = 0x0007000500030001
 // AdlerAvx512 runs 64-byte blocks with 512-bit AVX-512BW registers.
 // Per block each u16 lane of sums <= 510, ws <= 255*(64+32) = 24,480;
 // each u32 lane of vs gains <= 1,020, vp after 1024 blocks <= 5.35e8 < 2^32.
-AdlerAvx512(s1_in: u64, s2_in: u64, data: []u8, start: int, total_blocks: int): (s1: u64, s2: u64) cpu "avx512bw" {
+AdlerAvx512(
+    s1_in: u64,
+    s2_in: u64,
+    data: []u8,
+    start: int,
+    total_blocks: int,
+): (s1: u64, s2: u64) cpu "avx512bw" {
     w64 := simd.Vec[u8, 64].FromArray(AdlerW64)
     var s1 := s1_in
     var s2 := s2_in
@@ -71,13 +77,19 @@ AdlerAvx512(s1_in: u64, s2_in: u64, data: []u8, start: int, total_blocks: int): 
             rem -= nb
         }
     }
-    return (s1: s1, s2: s2)
+    return (s1, s2)
 }
 
 // AdlerAvx2 runs 64-byte blocks with 2x32-byte AVX2 loads.
 // Per block each u16 lane of sums <= 1,020, ws <= 255*(64+48+32+16) = 40,800;
 // each u32 lane of vs gains <= 2,040, vp after 1024 blocks <= 1.07e9 < 2^32.
-AdlerAvx2(s1_in: u64, s2_in: u64, data: []u8, start: int, total_blocks: int): (s1: u64, s2: u64) cpu "avx2" {
+AdlerAvx2(
+    s1_in: u64,
+    s2_in: u64,
+    data: []u8,
+    start: int,
+    total_blocks: int,
+): (s1: u64, s2: u64) cpu "avx2" {
     w0 := simd.Vec[u8, 32].FromArray(AdlerW32Lo)
     w1 := simd.Vec[u8, 32].FromArray(AdlerW32Hi)
     var s1 := s1_in
@@ -95,8 +107,17 @@ AdlerAvx2(s1_in: u64, s2_in: u64, data: []u8, start: int, total_blocks: int): (s
                 a := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, p)))
                 b := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, p +% 32)))
                 vp = vp +% vs
-                sums := a.WidenLo[u16, 16]() +% a.WidenHi[u16, 16]() +% b.WidenLo[u16, 16]() +% b.WidenHi[u16, 16]()
-                ws := a.MulWidenLo[u16, 16](w0) +% a.MulWidenHi[u16, 16](w0) +% b.MulWidenLo[u16, 16](w1) +% b.MulWidenHi[u16, 16](w1)
+                sums := a.WidenLo[
+                    u16,
+                    16,
+                ]() +% a.WidenHi[u16, 16]() +% b.WidenLo[u16, 16]() +% b.WidenHi[u16, 16]()
+                ws := a.MulWidenLo[
+                    u16,
+                    16,
+                ](w0) +% a.MulWidenHi[
+                    u16,
+                    16,
+                ](w0) +% b.MulWidenLo[u16, 16](w1) +% b.MulWidenHi[u16, 16](w1)
                 vs = vs +% sums.WidenLo[u32, 8]() +% sums.WidenHi[u32, 8]()
                 vw = vw +% ws.WidenLo[u32, 8]() +% ws.WidenHi[u32, 8]()
                 p = p +% 64
@@ -108,7 +129,7 @@ AdlerAvx2(s1_in: u64, s2_in: u64, data: []u8, start: int, total_blocks: int): (s
             rem -= nb
         }
     }
-    return (s1: s1, s2: s2)
+    return (s1, s2)
 }
 
 // AdlerVec32 runs 32-byte blocks on the baseline 128-bit vector ISA.
@@ -130,8 +151,17 @@ AdlerVec32(s1_in: u64, s2_in: u64, data: []u8, start: int, total_blocks: int): (
                 a := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, p)))
                 b := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, p +% 16)))
                 vp = vp +% vs
-                sums := a.WidenLo[u16, 8]() +% a.WidenHi[u16, 8]() +% b.WidenLo[u16, 8]() +% b.WidenHi[u16, 8]()
-                ws := a.MulWidenLo[u16, 8](w0) +% a.MulWidenHi[u16, 8](w0) +% b.MulWidenLo[u16, 8](w1) +% b.MulWidenHi[u16, 8](w1)
+                sums := a.WidenLo[
+                    u16,
+                    8,
+                ]() +% a.WidenHi[u16, 8]() +% b.WidenLo[u16, 8]() +% b.WidenHi[u16, 8]()
+                ws := a.MulWidenLo[
+                    u16,
+                    8,
+                ](w0) +% a.MulWidenHi[
+                    u16,
+                    8,
+                ](w0) +% b.MulWidenLo[u16, 8](w1) +% b.MulWidenHi[u16, 8](w1)
                 vs = vs +% sums.WidenLo[u32, 4]() +% sums.WidenHi[u32, 4]()
                 vw = vw +% ws.WidenLo[u32, 4]() +% ws.WidenHi[u32, 4]()
                 p = p +% 32
@@ -143,7 +173,7 @@ AdlerVec32(s1_in: u64, s2_in: u64, data: []u8, start: int, total_blocks: int): (
             rem -= nb
         }
     }
-    return (s1: s1, s2: s2)
+    return (s1, s2)
 }
 
 /// Updates the Adler-32 state s (s2 << 16 | s1) over data using AVX-512BW,

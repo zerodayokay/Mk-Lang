@@ -51,7 +51,11 @@ FsCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
             return some(CallDataSync(io, (*a).h))
         }
         if op == core.IoOpRealPath {
-            return some(CallRealPath(io, raw.Slice((*a).p, (*a).pn), raw.SliceMut((*a).out, (*a).outn)))
+            return some(CallRealPath(
+                io,
+                raw.Slice((*a).p, (*a).pn),
+                raw.SliceMut((*a).out, (*a).outn),
+            ))
         }
         if op == core.IoOpWatchOpen {
             return some(CallWatchOpen(io, raw.Slice((*a).p, (*a).pn), (*a).w.a != 0))
@@ -86,7 +90,7 @@ CallLock(io: Io, h: uint, exclusive: bool): core.IoResult {
         return g
     }
     w := WorldOf(&e)
-    i := FindHand(&*w, h, HFile)
+    i := FindHand(&w, h, HFile)
     if i < 0 {
         Leave(&e)
         return Fail(core.SysErr.Closed)
@@ -151,9 +155,7 @@ CallRealPath(io: Io, p: []u8, out: mut []u8): core.IoResult {
     if p.Len() == 0 {
         return Fail(core.SysErr.NotFound)
     }
-    s := str.From(p) else {
-        return Fail(core.SysErr.Unsupported)
-    }
+    s := str.From(p) else return Fail(core.SysErr.Unsupported)
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
     if g.err != core.SysErr.None {
@@ -163,7 +165,7 @@ CallRealPath(io: Io, p: []u8, out: mut []u8): core.IoResult {
         return Dead()
     }
     w := WorldOf(&e)
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     sr := DiskStat(w, s, mut st)
     if sr.err != core.SysErr.None {
         Leave(&e)
@@ -206,7 +208,7 @@ CallUnlock(io: Io, h: uint): core.IoResult {
         return g
     }
     w := WorldOf(&e)
-    i := FindHand(&*w, h, HFile)
+    i := FindHand(&w, h, HFile)
     if i < 0 {
         Leave(&e)
         return Fail(core.SysErr.Closed)
@@ -225,9 +227,7 @@ const DirMode: i64 = 0o755
 // modification time, d the mode bits) for the path p. O(files) (the node
 // table's scan); allocates nothing.
 CallStat(io: Io, p: []u8, w: mut core.IoWords): core.IoResult {
-    s := str.From(p) else {
-        return Fail(core.SysErr.Unsupported)
-    }
+    s := str.From(p) else return Fail(core.SysErr.Unsupported)
     var e := NoEntry()
     g := Begin(io, FNone, mut e)
     if g.err != core.SysErr.None {
@@ -236,11 +236,16 @@ CallStat(io: Io, p: []u8, w: mut core.IoWords): core.IoResult {
     if !DiskWait(io, mut e) {
         return Dead()
     }
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     r := DiskStat(WorldOf(&e), s, mut st)
     Leave(&e)
     if r.err == core.SysErr.None {
-        *w = core.IoWords(a: i64(st.kind), b: st.size, c: st.modified, d: if st.kind == core.IoKindDir { DirMode } else { FileMode })
+        *w = core.IoWords(
+            a: i64(st.kind),
+            b: st.size,
+            c: st.modified,
+            d: if st.kind == core.IoKindDir { DirMode } else { FileMode },
+        )
     }
     return r
 }
@@ -251,7 +256,7 @@ CallStat(io: Io, p: []u8, w: mut core.IoWords): core.IoResult {
 // errors). A disk operation like a stat: it waits the disk latency and a
 // crash can land on it. O(path); allocates nothing.
 CallDirSync(io: Io, p: []u8): core.IoResult {
-    var words := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var words := Zero[core.IoWords]()
     r := CallStat(io, p, mut words)
     if r.err != core.SysErr.None {
         return r
@@ -299,7 +304,7 @@ AtPath(w: &World, dir: uint, name: []u8, out: mut []u8): int {
     if !AtName(name) {
         return -1
     }
-    i := FindHand(&*w, dir, HDir)
+    i := FindHand(&w, dir, HDir)
     if i < 0 {
         return -2
     }
@@ -355,7 +360,7 @@ CallDirOpenAt(io: Io, dir: uint, name: []u8): core.IoResult {
     }
     w := WorldOf(&e)
     var buf: [4096]u8 = [0; 4096]
-    k := AtPath(&*w, dir, name, mut buf)
+    k := AtPath(&w, dir, name, mut buf)
     if k < 0 {
         Leave(&e)
         return AtFail(k)
@@ -385,7 +390,7 @@ CallRemoveAt(io: Io, dir: uint, name: []u8, is_dir: bool): core.IoResult {
     }
     w := WorldOf(&e)
     var buf: [4096]u8 = [0; 4096]
-    k := AtPath(&*w, dir, name, mut buf)
+    k := AtPath(&w, dir, name, mut buf)
     if k < 0 {
         Leave(&e)
         return AtFail(k)
@@ -394,7 +399,7 @@ CallRemoveAt(io: Io, dir: uint, name: []u8, is_dir: bool): core.IoResult {
         Leave(&e)
         return Fail(core.SysErr.Unsupported)
     }
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     q := DiskStat(w, s, mut st)
     if q.err != core.SysErr.None {
         Leave(&e)

@@ -25,7 +25,13 @@ MipDim(base: int, mip: int): int {
     return v
 }
 
-ComputeCopyFootprint(format: TextureFormat, aspect: Aspect, layout: DataLayout, size: Extent, buf_size: int): Invalid!CopyFootprint {
+ComputeCopyFootprint(
+    format: TextureFormat,
+    aspect: Aspect,
+    layout: DataLayout,
+    size: Extent,
+    buf_size: int,
+): Invalid!CopyFootprint {
     if size.width <= 0 || size.height <= 0 || size.layers <= 0 {
         fail Invalid(misuse: Misuse.ExtentMismatch, at: -1)
     }
@@ -93,17 +99,26 @@ ComputeCopyFootprint(format: TextureFormat, aspect: Aspect, layout: DataLayout, 
     }
     span := ((size.layers - 1) * rows_per_layer + last) * layout.bytes_per_row + row_bytes
     return CopyFootprint(
-        block_bytes: block_bytes,
+        block_bytes,
         block_w: bw,
         block_h: bh,
-        blocks_x: blocks_x,
-        blocks_y: blocks_y,
-        row_bytes: row_bytes,
+        blocks_x,
+        blocks_y,
+        row_bytes,
         total_bytes: span,
     )
 }
 
-ValidateTexRegion(tex_fmt: TextureFormat, tex_w: int, tex_h: int, tex_layers: int, tex_mips: int, tex_samples: int, reg: TextureRegion, size: Extent): Invalid!void {
+ValidateTexRegion(
+    tex_fmt: TextureFormat,
+    tex_w: int,
+    tex_h: int,
+    tex_layers: int,
+    tex_mips: int,
+    tex_samples: int,
+    reg: TextureRegion,
+    size: Extent,
+): Invalid!void {
     if tex_samples != 1 {
         fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
     }

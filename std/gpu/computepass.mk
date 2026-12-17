@@ -136,7 +136,20 @@ export ComputePass.Dispatch(mut self, x: int, y: int, z: int) {
             if bt.tex_slot != 0 {
                 st.textures.StampUse(bt.tex_slot, serial)
                 tex := st.textures.GetMut(bt.tex_slot)
-                TransitionTexture(a, bt.tex_slot, mut tex.state, bt.first_mip, bt.mip_count, bt.first_layer, bt.layer_count, bt.plane_mask, ResShaderRead, mut st.stream.barriers, mut st.stream.undo, bug) else {
+                TransitionTexture(
+                    a,
+                    bt.tex_slot,
+                    mut tex.state,
+                    bt.first_mip,
+                    bt.mip_count,
+                    bt.first_layer,
+                    bt.layer_count,
+                    bt.plane_mask,
+                    ResShaderRead,
+                    mut st.stream.barriers,
+                    mut st.stream.undo,
+                    bug,
+                ) else {
                     st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
                     return
                 }
@@ -148,7 +161,16 @@ export ComputePass.Dispatch(mut self, x: int, y: int, z: int) {
             need := if bb.is_storage && !bb.read_only { ResShaderWrite } else if bb.is_storage { ResShaderRead } else { ResUniform }
             if !(skip_uav && need == ResShaderWrite && st.buffers.Get(bb.buf_slot).state.promoted == ResShaderWrite) {
                 buf := st.buffers.GetMut(bb.buf_slot)
-                TransitionBuffer(a, bb.buf_slot, mut buf.state, serial, need, mut st.stream.barriers, mut st.stream.undo, bug) else {
+                TransitionBuffer(
+                    a,
+                    bb.buf_slot,
+                    mut buf.state,
+                    serial,
+                    need,
+                    mut st.stream.barriers,
+                    mut st.stream.undo,
+                    bug,
+                ) else {
                     st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
                     return
                 }
@@ -157,7 +179,12 @@ export ComputePass.Dispatch(mut self, x: int, y: int, z: int) {
     }
     bcnt := st.stream.barriers.Len() - bstart
     if bcnt > 0 {
-        _ = st.stream.Write2(a, mut st.chunk_pool, PackHdr(OpBarrierRef, 2, 0, Cast[u32](bstart)), PackU32Pair(Cast[u32](bcnt), 0)) else {
+        _ = st.stream.Write2(
+            a,
+            mut st.chunk_pool,
+            PackHdr(OpBarrierRef, 2, 0, Cast[u32](bstart)),
+            PackU32Pair(Cast[u32](bcnt), 0),
+        ) else {
             st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
             return
         }
@@ -173,13 +200,13 @@ export ComputePass.Dispatch(mut self, x: int, y: int, z: int) {
     for gi in 0..sh.layout_group_count {
         if (sh.dirty & (DirtyGroup0 << Cast[u32](gi))) != 0 {
             nh := st.bind_groups.Get(sh.groups[gi]).native_handle
-            if !EmitSetGroupRecord(a, &*sh, mut st.stream, mut st.chunk_pool, gi, nh) {
+            if !EmitSetGroupRecord(a, &sh, mut st.stream, mut st.chunk_pool, gi, nh) {
                 return
             }
         }
     }
     if (sh.dirty & DirtyImmediates) != 0 {
-        if !EmitImmediatesRecord(a, &*sh, mut st.stream, mut st.chunk_pool, 1) {
+        if !EmitImmediatesRecord(a, &sh, mut st.stream, mut st.chunk_pool, 1) {
             return
         }
     }
@@ -187,7 +214,13 @@ export ComputePass.Dispatch(mut self, x: int, y: int, z: int) {
     self.dirty = 0
     sh.prev_compute_write = any_writable
 
-    _ = st.stream.Write3(a, mut st.chunk_pool, PackHdr(OpDispatch, 3, 0, Cast[u32](x)), PackU32Pair(Cast[u32](y), Cast[u32](z)), 0) else {
+    _ = st.stream.Write3(
+        a,
+        mut st.chunk_pool,
+        PackHdr(OpDispatch, 3, 0, Cast[u32](x)),
+        PackU32Pair(Cast[u32](y), Cast[u32](z)),
+        0,
+    ) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }
 }
@@ -212,7 +245,7 @@ export ComputePass.PopDebugGroup(mut self) {
 
 /// Ends the pass. O(1).
 export ComputePass.End(self) {
-    ComputePass(enc, pipeline: _, dirty: _) := self
+    ComputePass(enc, ..) := self
     st := enc.dev.state.Mut()
     if st.stream.debug_depth != st.stream.pass_debug_base {
         st.stream.RecordError(Misuse.DebugGroupUnbalanced, st.stream.cmd_count)

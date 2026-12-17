@@ -131,7 +131,13 @@ export Decoder.New(a: &Alloc, table_bytes: int, list_bytes: int): OutOfMemory!De
     onerr scratch.Free(a)
     try Zeroes(a, mut scratch, if smax < ScratchStart { smax } else { ScratchStart })
     max := t.max
-    return Decoder(table: t, lim: Limits(limit: max, need_update: false, low: max, list_bytes: lb), scratch: scratch, scratch_max: smax, broken: false)
+    return Decoder(
+        table: t,
+        lim: Limits(limit: max, need_update: false, low: max, list_bytes: lb),
+        scratch,
+        scratch_max: smax,
+        broken: false,
+    )
 }
 
 /// Releases the decoder's buffers. O(1).
@@ -182,7 +188,12 @@ export Decoder.TableLen(&self): int {
 /// prefix integer is at most 10 bytes. Allocates nothing once scratch has
 /// grown for blocks of up to about 40 KB; a longer block takes one buffer
 /// for its length and gives it back.
-export Decoder.Decode[S: Sink](mut self, a: &Alloc, sink: mut S, block: []u8): DecodeError|OutOfMemory!Outcome {
+export Decoder.Decode[S: Sink](
+    mut self,
+    a: &Alloc,
+    sink: mut S,
+    block: []u8,
+): DecodeError|OutOfMemory!Outcome {
     if self.broken {
         fail Unusable
     }
@@ -208,7 +219,15 @@ export Decoder.Decode[S: Sink](mut self, a: &Alloc, sink: mut S, block: []u8): D
 // table's size plus the Huffman bound of the block's bytes, since a field's
 // strings are a dynamic entry's (at most the table's size) or come from the
 // block.
-Run[S: Sink](t: mut Table, lim: mut Limits, sc: mut HeapList[u8], a: &Alloc, sink: mut S, block: []u8, max: int): DecodeError|OutOfMemory!Outcome {
+Run[S: Sink](
+    t: mut Table,
+    lim: mut Limits,
+    sc: mut HeapList[u8],
+    a: &Alloc,
+    sink: mut S,
+    block: []u8,
+    max: int,
+): DecodeError|OutOfMemory!Outcome {
     var budget := Budget(used: 0, limit: lim.list_bytes, over: false)
     var started := false
     var at := 0
@@ -235,8 +254,8 @@ Run[S: Sink](t: mut Table, lim: mut Limits, sc: mut HeapList[u8], a: &Alloc, sin
         if b & 0x80 != 0 {
             // Indexed header field (6.1).
             (value, next) := try GetInt(block, at, 7)
-            name := try IndexSrc(&*t, at, value, 0)
-            val := Src(kind: name.kind, i: name.i, part: 1, start: 0, end: 0, at: at)
+            name := try IndexSrc(&t, at, value, 0)
+            val := Src(kind: name.kind, i: name.i, part: 1, start: 0, end: 0, at)
             try Emit(t, sc, a, sink, block, mut budget, name, val, false, false, max)
             at = next
         } else if b & 0xC0 == 0x40 {
@@ -258,20 +277,32 @@ Run[S: Sink](t: mut Table, lim: mut Limits, sc: mut HeapList[u8], a: &Alloc, sin
 // (2.3.3). Fails with BadIndex for 0 and past the tables.
 IndexSrc(t: &Table, at: int, index: int, part: int): BadIndex!Src {
     if index >= 1 && index <= StaticLen {
-        return Src(kind: SrcStatic, i: index, part: part, start: 0, end: 0, at: at)
+        return Src(kind: SrcStatic, i: index, part, start: 0, end: 0, at)
     }
     if index <= StaticLen || index - StaticLen - 1 >= t.count {
-        fail BadIndex(offset: at, index: index)
+        fail BadIndex(offset: at, index)
     }
     abs := t.inserted - 1 - (index - StaticLen - 1)
-    return Src(kind: SrcDynamic, i: abs, part: part, start: 0, end: 0, at: at)
+    return Src(kind: SrcDynamic, i: abs, part, start: 0, end: 0, at)
 }
 
 // Literal decodes the literal field at at whose index has a p-bit prefix
 // (6.2): its name, by index or literal, then its value. index says whether
 // it is added to the dynamic table, never_index whether it is never
 // indexed. It returns the offset after the field.
-Literal[S: Sink](t: mut Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, block: []u8, budget: mut Budget, at: int, p: int, index: bool, never_index: bool, max: int): DecodeError|OutOfMemory!int {
+Literal[S: Sink](
+    t: mut Table,
+    sc: mut HeapList[u8],
+    a: &Alloc,
+    sink: mut S,
+    block: []u8,
+    budget: mut Budget,
+    at: int,
+    p: int,
+    index: bool,
+    never_index: bool,
+    max: int,
+): DecodeError|OutOfMemory!int {
     (value: ni, next) := try GetInt(block, at, p)
     var pos := next
     name := if ni == 0 {
@@ -279,10 +310,10 @@ Literal[S: Sink](t: mut Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, blo
         pos = ne
         Src(kind: if nh { SrcHuffman } else { SrcRaw }, i: 0, part: 0, start: ns, end: ne, at: next)
     } else {
-        try IndexSrc(&*t, at, ni, 0)
+        try IndexSrc(&t, at, ni, 0)
     }
     (huffman, start, end) := try StrHead(block, pos, 7)
-    val := Src(kind: if huffman { SrcHuffman } else { SrcRaw }, i: 0, part: 1, start: start, end: end, at: pos)
+    val := Src(kind: if huffman { SrcHuffman } else { SrcRaw }, i: 0, part: 1, start, end, at: pos)
     try Emit(t, sc, a, sink, block, budget, name, val, index, never_index, max)
     return end
 }
@@ -290,7 +321,19 @@ Literal[S: Sink](t: mut Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, blo
 // Emit gives the field (name, value) to sink when it fits the budget, and
 // adds it to t when index is set. Once the budget is passed it hands over
 // nothing and only Remembers the field.
-Emit[S: Sink](t: mut Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, block: []u8, budget: mut Budget, name: Src, val: Src, index: bool, never_index: bool, max: int): BadHuffman|OutOfMemory!void {
+Emit[S: Sink](
+    t: mut Table,
+    sc: mut HeapList[u8],
+    a: &Alloc,
+    sink: mut S,
+    block: []u8,
+    budget: mut Budget,
+    name: Src,
+    val: Src,
+    index: bool,
+    never_index: bool,
+    max: int,
+): BadHuffman|OutOfMemory!void {
     room := budget.limit - budget.used - EntryOverhead
     if budget.over || room < 0 {
         budget.over = true
@@ -301,20 +344,20 @@ Emit[S: Sink](t: mut Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, block:
     // a view, so a growth for the value keeps the name; no view is taken
     // until both are placed. The value's reserve is within what the name
     // left of room, so scratch never passes room.
-    rn := Need(&*t, name, room, index)
+    rn := Need(&t, name, room, index)
     try Grow(sc, a, rn, max)
-    nl := try Place(&*t, sc.ItemsMut(), block, name, 0, rn, room, index)
+    nl := try Place(&t, sc.ItemsMut(), block, name, 0, rn, room, index)
     if ln := nl {
         vroom := room - ln.len
         vat := if ln.where == InScratch { ln.start + ln.len } else { 0 }
-        rv := Need(&*t, val, vroom, false)
+        rv := Need(&t, val, vroom, false)
         try Grow(sc, a, vat + rv, max)
-        vl := try Place(&*t, sc.ItemsMut(), block, val, vat, rv, vroom, false)
+        vl := try Place(&t, sc.ItemsMut(), block, val, vat, rv, vroom, false)
         if lv := vl {
             budget.used += EntrySize(ln.len, lv.len)
-            nb := LocView(&*t, sc.Items(), block, ln)
-            vb := LocView(&*t, sc.Items(), block, lv)
-            nidx := NameIndexOf(&*t, name, nb)
+            nb := LocView(&t, sc.Items(), block, ln)
+            vb := LocView(&t, sc.Items(), block, lv)
+            nidx := NameIndexOf(&t, name, nb)
             try sink.Add(a, nb, vb, never_index, nidx)
             if index {
                 t.Insert(NoRing(sc.Items(), block, ln), NoRing(sc.Items(), block, lv), nidx)
@@ -358,7 +401,16 @@ Need(t: &Table, s: Src, room: int, force: bool): int {
 // Place places s within room, using buf from at for cap bytes (Need's
 // count): none when s is longer than room. Fails with BadHuffman for a bad
 // Huffman string.
-Place(t: &Table, buf: mut []u8, block: []u8, s: Src, at: int, cap: int, room: int, force: bool): BadHuffman!?Loc {
+Place(
+    t: &Table,
+    buf: mut []u8,
+    block: []u8,
+    s: Src,
+    at: int,
+    cap: int,
+    room: int,
+    force: bool,
+): BadHuffman!?Loc {
     match s.kind {
         SrcStatic {
             e := StaticTable[s.i - 1]
@@ -366,14 +418,14 @@ Place(t: &Table, buf: mut []u8, block: []u8, s: Src, at: int, cap: int, room: in
             if len > room {
                 return none
             }
-            return some(Loc(where: InStatic, i: s.i, part: s.part, start: 0, len: len))
+            return some(Loc(where: InStatic, i: s.i, part: s.part, start: 0, len))
         }
         SrcRaw {
             len := s.end - s.start
             if len > room {
                 return none
             }
-            return some(Loc(where: InBlock, i: 0, part: 0, start: s.start, len: len))
+            return some(Loc(where: InBlock, i: 0, part: 0, start: s.start, len))
         }
         SrcDynamic {
             len := if s.part == 0 { t.NameLen(s.i) } else { t.ValueLen(s.i) }
@@ -382,10 +434,10 @@ Place(t: &Table, buf: mut []u8, block: []u8, s: Src, at: int, cap: int, room: in
             }
             if !force && cap == 0 {
                 start := if s.part == 0 { t.NameAt(s.i) } else { t.ValueAt(s.i) }
-                return some(Loc(where: InRing, i: 0, part: 0, start: start, len: len))
+                return some(Loc(where: InRing, i: 0, part: 0, start, len))
             }
             CopyEntry(t, mut buf[at..at + len], s)
-            return some(Loc(where: InScratch, i: 0, part: 0, start: at, len: len))
+            return some(Loc(where: InScratch, i: 0, part: 0, start: at, len))
         }
         _ {
             src := block[s.start..s.end]
@@ -428,9 +480,7 @@ Length(t: &Table, block: []u8, s: Src): BadHuffman!int {
         }
         SrcRaw { s.end - s.start }
         _ {
-            HuffValid(block[s.start..s.end]) else {
-                fail BadHuffman(offset: s.at)
-            }
+            HuffValid(block[s.start..s.end]) else fail BadHuffman(offset: s.at)
         }
     }
 }
@@ -438,9 +488,18 @@ Length(t: &Table, block: []u8, s: Src): BadHuffman!int {
 // Remember handles a field past the budget: it checks its strings and,
 // when index is set, adds it to t, its bytes put together in sc; an entry
 // larger than the capacity only empties the table (4.4).
-Remember(t: mut Table, sc: mut HeapList[u8], a: &Alloc, block: []u8, name: Src, val: Src, index: bool, max: int): BadHuffman|OutOfMemory!void {
-    nl := try Length(&*t, block, name)
-    vl := try Length(&*t, block, val)
+Remember(
+    t: mut Table,
+    sc: mut HeapList[u8],
+    a: &Alloc,
+    block: []u8,
+    name: Src,
+    val: Src,
+    index: bool,
+    max: int,
+): BadHuffman|OutOfMemory!void {
+    nl := try Length(&t, block, name)
+    vl := try Length(&t, block, val)
     if !index {
         return
     }
@@ -458,8 +517,8 @@ Remember(t: mut Table, sc: mut HeapList[u8], a: &Alloc, block: []u8, name: Src, 
         _ { -1 }
     }
     buf := sc.ItemsMut()
-    Fill(&*t, mut buf[0..nl], block, name)
-    Fill(&*t, mut buf[nl..nl + vl], block, val)
+    Fill(&t, mut buf[0..nl], block, name)
+    Fill(&t, mut buf[nl..nl + vl], block, val)
     _ = t.Fit(need)
     nb := sc.Items()[0..nl]
     t.Add(nb, sc.Items()[nl..nl + vl], if nidx < 0 { StaticNameIndex(nb) } else { nidx })

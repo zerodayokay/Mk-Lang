@@ -158,9 +158,9 @@ FromEpochJapanese(epoch_days: i64): CalendarDate {
     return CalendarDate(
         cal: CalendarId.Japanese,
         year: iso.year,
-        era: era,
-        era_year: era_year,
-        era_idx: era_idx,
+        era,
+        era_year,
+        era_idx,
         month: iso.month,
         month_code: MonthCodeStr(iso.month, false),
         is_leap_month: false,
@@ -180,7 +180,7 @@ FromEpochJapanese(epoch_days: i64): CalendarDate {
 IndianNewYearEpoch(saka_year: i32): i64 {
     g_year := saka_year + 78
     day: u8 = if IsIsoLeapYear(g_year) { 21 } else { 22 }
-    return EpochDaysFromIso(IsoDate(year: g_year, month: 3, day: day))
+    return EpochDaysFromIso(IsoDate(year: g_year, month: 3, day))
 }
 
 FromEpochIndian(epoch_days: i64): CalendarDate {
@@ -220,11 +220,11 @@ FromEpochIndian(epoch_days: i64): CalendarDate {
         era: "shaka",
         era_year: sy,
         era_idx: 0,
-        month: month,
+        month,
         month_code: MonthCodeStr(month, false),
         is_leap_month: false,
         cldr_month_idx: month - 1,
-        day: day,
+        day,
         day_of_week: WeekdayFromEpochDays(epoch_days),
         day_of_year: Trunc[u16](doy0 + 1),
         days_in_month: dim,
@@ -266,7 +266,7 @@ AlexandrianFromRd(epoch_rd: i64, rd: i64): (year: i32, month: u8, day: u8, doy: 
     month := Trunc[u8](doy0 / 30 + 1)
     day := Trunc[u8](doy0 % 30 + 1)
     leap := FloorMod(y, 4) == 3
-    return (year: Trunc[i32](y), month: month, day: day, doy: Trunc[u16](doy0 + 1), leap: leap)
+    return (year: Trunc[i32](y), month, day, doy: Trunc[u16](doy0 + 1), leap)
 }
 
 FromEpochCoptic(epoch_days: i64): CalendarDate {
@@ -317,9 +317,9 @@ FromEpochEthiopic(epoch_days: i64, amete_alem: bool): CalendarDate {
     return CalendarDate(
         cal: if amete_alem { CalendarId.Ethioaa } else { CalendarId.Ethiopic },
         year: r.year,
-        era: era,
-        era_year: era_year,
-        era_idx: era_idx,
+        era,
+        era_year,
+        era_idx,
         month: r.month,
         month_code: MonthCodeStr(r.month, false),
         is_leap_month: false,
@@ -469,11 +469,11 @@ FromEpochPersian(epoch_days: i64): CalendarDate {
         era: "ap",
         era_year: py,
         era_idx: 0,
-        month: month,
+        month,
         month_code: MonthCodeStr(month, false),
         is_leap_month: false,
         cldr_month_idx: month - 1,
-        day: day,
+        day,
         day_of_week: WeekdayFromEpochDays(epoch_days),
         day_of_year: Trunc[u16](doy0 + 1),
         days_in_month: PersianDaysInMonth(py, month, leap),

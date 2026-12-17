@@ -54,9 +54,7 @@ PBlocker(io: Io, sem: uint, done: &raw.Atomic[u32]) {
 
 // PSetter sets the word w after a 1 ms sleep, from a task.
 PSetter(io: Io, w: &raw.Atomic[u32], sem: uint) {
-    io.Sleep(core.DurationOf(1_000_000)) else {
-        return
-    }
+    io.Sleep(core.DurationOf(1_000_000)) else return
     w.Store(1)
     unsafe "sem lives in the block's frame until the scope ends" {
         sys.SemPost(&(*PSem(sem)), 1)

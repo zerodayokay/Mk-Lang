@@ -1,23 +1,21 @@
-// Why: large uploads must stream chunk-by-chunk across HTTP/1.1, HTTP/2 and
-// HTTP/3 without buffering the whole payload in memory, enforcing body_bytes
-// cleanly, and high-concurrency clients must be able to pool more than 16 idle
+// Why: large uploads must stream chunk-by-chunk across HTTP/1.1 and HTTP/2
+// without buffering the whole payload in memory, enforcing body_bytes cleanly,
+// and high-concurrency clients must be able to pool more than 16 idle
 // connections with per-origin caps.
 //
 // What: tests for ServerOptions.stream_bodies + Link.ReadBody/Link.BodyReader
 // (100 MiB HTTP/1.1 Content-Length upload under 2 MiB peak heap, HTTP/1.1
-// chunked + keep-alive + early return + 413, HTTP/2 streaming upload + 413,
-// HTTP/3 streaming upload + 413) and ClientLimits.max_idle_total /
-// max_idle_per_origin (> 16 pooled idle connections and per-origin limits).
+// chunked + keep-alive + early return + 413, HTTP/2 streaming upload + 413)
+// and ClientLimits.max_idle_total / max_idle_per_origin (> 16 pooled idle
+// connections and per-origin limits). HTTP/3 streaming tests live in
+// tests_h3_stream_req.mk.
 //
-// How: pairs ServeOn / ServeH3Request over SwWithCountedHeap with live
-// loopback TCP, h2.Conn, h3.Session over pipe.MuxPair, and concurrent Client
-// requests.
+// How: pairs ServeOn over SwWithCountedHeap with live loopback TCP, h2.Conn,
+// and concurrent Client requests.
 
 import std.core
 import std.http.fields
-import std.http.h3
 import std.net
-import std.net.pipe
 import std.raw
 import std.sync
 import std.time
@@ -42,12 +40,19 @@ NewStreamReqRec(early_return: bool, use_reader: bool): StreamReqRec {
         req_body_len: raw.Atomic[int].New(-1),
         too_large: raw.Atomic[int].New(0),
         calls: raw.Atomic[int].New(0),
-        early_return: early_return,
-        use_reader: use_reader,
+        early_return,
+        use_reader,
     )
 }
 
-StreamReqHandler(rec: &StreamReqRec, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+StreamReqHandler(
+    rec: &StreamReqRec,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = a
     _ = rec.calls.Add(1)
     rec.req_body_len.Store(req.body.Len())
@@ -108,9 +113,7 @@ StreamReqHandler(rec: &StreamReqRec, a: &Arena, io: Io, req: &Request, res: mut 
 }
 
 SrWriteOk(io: Io, s: &net.Stream, data: []u8): bool {
-    s.WriteAll(io, data) else {
-        return false
-    }
+    s.WriteAll(io, data) else return false
     return true
 }
 
@@ -119,9 +122,7 @@ SrReadStatus(io: Io, s: &net.Stream, body_len: int): int {
     var n := 0
     var head_end := -1
     for n < 512 {
-        k := s.Read(io, mut buf[n..]) else {
-            break
-        }
+        k := s.Read(io, mut buf[n..]) else break
         if k == 0 {
             break
         }
@@ -207,7 +208,7 @@ test "HTTP/1.1 streaming 100 MiB upload keeps peak server heap under 2 MiB" (sys
     status := raw.Atomic[int].New(0)
     peak := raw.Atomic[i64].New(0)
     want_sum := raw.Atomic[u64].New(0)
-    ctx := SrBigCtx(io: io, l: &l, addr: addr, rec: &rec, status: &status, peak: &peak, want_sum: &want_sum)
+    ctx := SrBigCtx(io, l: &l, addr, rec: &rec, status: &status, peak: &peak, want_sum: &want_sum)
     SwWithCountedHeap(sys.heap, &ctx, SrBigBody)
     Assert(status.Load() == 200)
     Assert(rec.req_body_len.Load() == 0)
@@ -288,7 +289,16 @@ test "HTTP/1.1 streaming chunked upload via BodyReader keeps peak under 2 MiB an
     code2 := raw.Atomic[int].New(0)
     peak := raw.Atomic[i64].New(0)
     want_sum := raw.Atomic[u64].New(0)
-    ctx := SrChunkedCtx(io: io, l: &l, addr: addr, rec: &rec, code1: &code1, code2: &code2, peak: &peak, want_sum: &want_sum)
+    ctx := SrChunkedCtx(
+        io,
+        l: &l,
+        addr,
+        rec: &rec,
+        code1: &code1,
+        code2: &code2,
+        peak: &peak,
+        want_sum: &want_sum,
+    )
     SwWithCountedHeap(sys.heap, &ctx, SrChunkedBody)
     Assert(code1.Load() == 200)
     Assert(code2.Load() == 200)
@@ -318,7 +328,10 @@ test "HTTP/1.1 streaming handler returning early drains unread body for keep-ali
         var pad: [32768]u8 = [65; 32768]
         try c.WriteAll(io, &pad)
         code1 = SrReadStatus(io, &c, 8)
-        try c.WriteAll(io, "GET /after HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".AsBytes())
+        try c.WriteAll(
+            io,
+            "GET /after HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".AsBytes(),
+        )
         code2 = SrReadStatus(io, &c, 8)
         srv.Cancel()
     }
@@ -346,13 +359,19 @@ test "HTTP/1.1 streaming enforces body_bytes with 413 on Content-Length and chun
         // Case A: Content-Length larger than DrainMax & body_bytes -> immediate 413 before handler.
         c1 := try net.Dial(io, addr)
         defer c1.Close()
-        try c1.WriteAll(io, "POST /cl HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1048576\r\nConnection: close\r\n\r\n".AsBytes())
+        try c1.WriteAll(
+            io,
+            "POST /cl HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1048576\r\nConnection: close\r\n\r\n".AsBytes(),
+        )
         cl_code = SrReadStatus(io, &c1, -1)
 
         // Case B: Chunked upload crossing body_bytes while streaming -> 413 without panic.
         c2 := try net.Dial(io, addr)
         defer c2.Close()
-        try c2.WriteAll(io, "POST /ch HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".AsBytes())
+        try c2.WriteAll(
+            io,
+            "POST /ch HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".AsBytes(),
+        )
         var blk: [2048]u8 = [66; 2048]
         for _ in 0..3 {
             if !SrWriteOk(io, &c2, "800\r\n".AsBytes()) || !SrWriteOk(io, &c2, &blk) ||
@@ -401,7 +420,12 @@ SrH2Body(ctx: &SrH2Ctx, ch: &Heap, cnt: &SwCount) {
         scope cli := ctx.io.Scope() {
             cli.go H2CliDriveTask(ctx.io, c)
             cli.go H2CliWriterTask(ctx.io, c)
-            p := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/h2up")
+            p := fields.Pseudo(
+                method: "POST",
+                scheme: "http",
+                authority: "example.com",
+                path: "/h2up",
+            )
             empty: [0]H2SrvField = []
             sref_opt := c.TryOpen(ctx.io, &p, &empty, false) else {
                 cli.Cancel()
@@ -441,9 +465,7 @@ SrH2Body(ctx: &SrH2Ctx, ch: &Heap, cnt: &SwCount) {
                 ctx.status.Store(head.status)
                 var rbuf: [64]u8 = [0; 64]
                 for {
-                    n := c.Read(ctx.io, sref, mut rbuf) else {
-                        break
-                    }
+                    n := c.Read(ctx.io, sref, mut rbuf) else break
                     if n == 0 {
                         break
                     }
@@ -466,7 +488,17 @@ test "HTTP/2 streaming 4 MiB upload refills flow-control windows with peak serve
     status := raw.Atomic[int].New(0)
     peak := raw.Atomic[i64].New(0)
     want_sum := raw.Atomic[u64].New(0)
-    ctx := SrH2Ctx(io: io, l: &l, addr: addr, rec: &rec, status: &status, peak: &peak, want_sum: &want_sum, h_cli: sys.heap, arena: sys.arena)
+    ctx := SrH2Ctx(
+        io,
+        l: &l,
+        addr,
+        rec: &rec,
+        status: &status,
+        peak: &peak,
+        want_sum: &want_sum,
+        h_cli: sys.heap,
+        arena: sys.arena,
+    )
     SwWithCountedHeap(sys.heap, &ctx, SrH2Body)
     Assert(status.Load() == 200)
     Assert(rec.req_body_len.Load() == 0)
@@ -498,7 +530,12 @@ test "HTTP/2 streaming enforces body_bytes with 413 without panicking" (sys: &Sy
         scope cli := io.Scope() {
             cli.go H2CliDriveTask(io, c)
             cli.go H2CliWriterTask(io, c)
-            p := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/big")
+            p := fields.Pseudo(
+                method: "POST",
+                scheme: "http",
+                authority: "example.com",
+                path: "/big",
+            )
             empty: [0]H2SrvField = []
             sref_opt := try c.TryOpen(io, &p, &empty, false)
             sref := sref_opt else {
@@ -522,82 +559,7 @@ test "HTTP/2 streaming enforces body_bytes with 413 without panicking" (sys: &Sy
 }
 
 // ---------------------------------------------------------------------------
-// 5. HTTP/3 streaming request body (DATA frames + body_bytes 413).
-
-SrH3ServeTask(ss: &h3.Session, sex: h3.Exchange, h: &Heap, io: Io, opts: &ServerOptions, active: &sync.Semaphore, budget: &sync.Semaphore, rec: &StreamReqRec) {
-    ServeH3Request[StreamReqRec, int](ss, sex, h, h, io, opts, active, budget, rec, none, some(StreamReqHandler), none)
-}
-
-test "HTTP/3 streaming request body reads DATA incrementally and enforces body_bytes with 413" (sys: &System) {
-    h := sys.heap
-    io := sys.io
-    a := h.Alloc()
-    (client: cm, server: sm) := try pipe.MuxPair(h, 16384)
-    defer cm.Abandon()
-    defer sm.Abandon()
-    cs := try h3.Session.Client(h, io, &cm, 16384)
-    defer cs.Free(a)
-    ss := try h3.Session.Server(h, io, &sm, 16384)
-    defer ss.Free(a)
-
-    var opts := DefaultServerOptions
-    opts.stream_bodies = true
-    opts.body_bytes = 1 << 20
-    active := sync.Semaphore.New(2)
-    budget := sync.Semaphore.New(opts.body_bytes)
-    empty: [0]H2ResField = []
-
-    // Case A: Stream 512 KiB across 32 x 16 KiB DATA frames.
-    rec := NewStreamReqRec(false, false)
-    p := fields.Pseudo(method: "POST", scheme: "https", authority: "example.com", path: "/h3up")
-    cex := try h3.Exchange.Open(cs.Ref(), io, &p, &empty, false)
-    defer cex.Release(cs.Ref())
-    try active.Acquire(io, 1)
-    sex := try h3.Exchange.Accept(ss.Ref(), io)
-    var want_sum: u64 = 0
-    scope s := io.Scope() {
-        s.go SrH3ServeTask(ss.Ref(), sex, h, io, &opts, &active, &budget, &rec)
-        var blk: [16384]u8 = [0; 16384]
-        var bsum: u64 = 0
-        for i in 0..16384 {
-            v := Trunc[u8]((i * 19 + 11) & 0xFF)
-            blk[i] = v
-            bsum +%= u64(v)
-        }
-        for k in 0..32 {
-            try cex.Write(io, &blk, k == 31)
-            want_sum +%= bsum
-        }
-        head := try cex.Head(sys.arena, io)
-        Assert(head.status == 200)
-    }
-    Assert(rec.req_body_len.Load() == 0)
-    Assert(rec.total.Load() == 512 * 1024)
-    Assert(rec.sum.Load() == want_sum)
-
-    // Case B: Exceed body_bytes -> 413 cleanly.
-    var small_opts := DefaultServerOptions
-    small_opts.stream_bodies = true
-    small_opts.body_bytes = 4096
-    small_budget := sync.Semaphore.New(small_opts.body_bytes)
-    rec2 := NewStreamReqRec(false, false)
-    cex2 := try h3.Exchange.Open(cs.Ref(), io, &p, &empty, false)
-    defer cex2.Release(cs.Ref())
-    try active.Acquire(io, 1)
-    sex2 := try h3.Exchange.Accept(ss.Ref(), io)
-    scope s2 := io.Scope() {
-        s2.go SrH3ServeTask(ss.Ref(), sex2, h, io, &small_opts, &active, &small_budget, &rec2)
-        var blk: [4096]u8 = [68; 4096]
-        cex2.Write(io, &blk, false) else {}
-        cex2.Write(io, &blk, true) else {}
-        head2 := try cex2.Head(sys.arena, io)
-        Assert(head2.status == 413)
-    }
-    Assert(rec2.too_large.Load() == 1)
-}
-
-// ---------------------------------------------------------------------------
-// 6. Configurable HTTP client connection pool (> 16 idle & per-origin cap).
+// 5. Configurable HTTP client connection pool (> 16 idle & per-origin cap).
 
 struct PoolSrvState {
     accepts: raw.Atomic[int]
@@ -606,7 +568,14 @@ struct PoolSrvState {
     want_wait: bool
 }
 
-PoolHandler(st: &PoolSrvState, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+PoolHandler(
+    st: &PoolSrvState,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = a
     _ = req
     _ = link
@@ -623,9 +592,7 @@ PoolAcceptLoop(io: Io, h: &Heap, l: &net.Listener, st: &PoolSrvState) {
     opts.connections = 128
     scope cs := io.Scope() {
         for {
-            conn := l.Accept(io) else {
-                return
-            }
+            conn := l.Accept(io) else return
             _ = st.accepts.Add(1)
             cs.go PoolServeConn(conn.Conn(), h, io, &opts, st)
         }
@@ -647,7 +614,12 @@ test "HTTP client pool supports > 16 idle connections and reuses them across req
     l := try net.Listen(io, "127.0.0.1:0")
     defer l.Close()
     u := try sys.arena.Fmt("http://127.0.0.1:{p}/", (p: l.Port()))
-    st := PoolSrvState(accepts: raw.Atomic[int].New(0), in_flight: raw.Atomic[int].New(0), gate: sync.Semaphore.New(0), want_wait: true)
+    st := PoolSrvState(
+        accepts: raw.Atomic[int].New(0),
+        in_flight: raw.Atomic[int].New(0),
+        gate: sync.Semaphore.New(0),
+        want_wait: true,
+    )
 
     var lim := DefaultClientLimits
     lim.max_idle_total = 256
@@ -675,7 +647,7 @@ test "HTTP client pool supports > 16 idle connections and reuses them across req
         // Count kept idle connections directly across all active slots.
         var kept := 0
         for i in 0..c.LoadedSlotCount() {
-            g := c.PoolSlotAt(i).st.Lock(io) else { break }
+            g := c.PoolSlotAt(i).st.Lock(io) else break
             if g.Ref().conn.IsSome() {
                 kept += 1
             }
@@ -710,8 +682,18 @@ test "HTTP client pool enforces max_idle_per_origin independently per origin" (s
     u1 := try sys.arena.Fmt("http://127.0.0.1:{p}/", (p: l1.Port()))
     u2 := try sys.arena.Fmt("http://127.0.0.1:{p}/", (p: l2.Port()))
 
-    st1 := PoolSrvState(accepts: raw.Atomic[int].New(0), in_flight: raw.Atomic[int].New(0), gate: sync.Semaphore.New(0), want_wait: true)
-    st2 := PoolSrvState(accepts: raw.Atomic[int].New(0), in_flight: raw.Atomic[int].New(0), gate: sync.Semaphore.New(0), want_wait: true)
+    st1 := PoolSrvState(
+        accepts: raw.Atomic[int].New(0),
+        in_flight: raw.Atomic[int].New(0),
+        gate: sync.Semaphore.New(0),
+        want_wait: true,
+    )
+    st2 := PoolSrvState(
+        accepts: raw.Atomic[int].New(0),
+        in_flight: raw.Atomic[int].New(0),
+        gate: sync.Semaphore.New(0),
+        want_wait: true,
+    )
 
     var lim := DefaultClientLimits
     lim.max_idle_total = 64
@@ -739,7 +721,7 @@ test "HTTP client pool enforces max_idle_per_origin independently per origin" (s
         Assert(ok2.Load() == 10)
         var kept := 0
         for i in 0..c.LoadedSlotCount() {
-            g := c.PoolSlotAt(i).st.Lock(io) else { break }
+            g := c.PoolSlotAt(i).st.Lock(io) else break
             if g.Ref().conn.IsSome() {
                 kept += 1
             }
@@ -751,7 +733,14 @@ test "HTTP client pool enforces max_idle_per_origin independently per origin" (s
     }
 }
 
-StreamTakeoverHandler(rec: &StreamReqRec, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+StreamTakeoverHandler(
+    rec: &StreamReqRec,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = rec
     _ = res
     var body := List[u8].New(a)
@@ -767,9 +756,7 @@ StreamTakeoverHandler(rec: &StreamReqRec, a: &Arena, io: Io, req: &Request, res:
             }
         }
     }
-    t := link.Takeover() else {
-        fail Status(code: 500)
-    }
+    t := link.Takeover() else fail Status(code: 500)
     Taken(conn, rest) := t
     if body.Len() > 0 {
         conn.WriteAll(io, "body:".AsBytes()) else {
@@ -864,11 +851,18 @@ NewPeerCapRec(route_limit: i64): PeerCapRec {
         peer_port: raw.Atomic[int].New(0),
         read_bytes: raw.Atomic[i64].New(0),
         too_large: raw.Atomic[int].New(0),
-        route_limit: route_limit,
+        route_limit,
     )
 }
 
-PeerCapHandler(rec: &PeerCapRec, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+PeerCapHandler(
+    rec: &PeerCapRec,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = a
     if p := link.PeerAddr() {
         if !p.v6 && p.ip[0] == 127 && p.ip[1] == 0 && p.ip[2] == 0 && p.ip[3] == 1 {
@@ -910,10 +904,6 @@ PeerCapHandler(rec: &PeerCapRec, a: &Arena, io: Io, req: &Request, res: mut Resp
     try res.Body("ok".AsBytes())
 }
 
-PeerCapH3Task(ss: &h3.Session, sex: h3.Exchange, h: &Heap, io: Io, opts: &ServerOptions, active: &sync.Semaphore, budget: &sync.Semaphore, rec: &PeerCapRec) {
-    ServeH3Request[PeerCapRec, int](ss, sex, h, h, io, opts, active, budget, rec, none, some(PeerCapHandler), none)
-}
-
 test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Content-Length and chunked" (sys: &System) {
     io := sys.io
     l := try net.Listen(io, "127.0.0.1:0")
@@ -935,7 +925,11 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         c1 := try net.Dial(io, addr)
         dial_port = int(c1.LocalAddr().port)
         var payload_ok: [1024]u8 = [b'a'; 1024]
-        Assert(SrWriteOk(io, &c1, "POST /tight HTTP/1.1\r\nHost: x\r\nContent-Length: 1024\r\nConnection: close\r\n\r\n".AsBytes()))
+        Assert(SrWriteOk(
+            io,
+            &c1,
+            "POST /tight HTTP/1.1\r\nHost: x\r\nContent-Length: 1024\r\nConnection: close\r\n\r\n".AsBytes(),
+        ))
         Assert(SrWriteOk(io, &c1, &payload_ok))
         st_ok = SrReadStatus(io, &c1, 2)
         c1.Close()
@@ -948,7 +942,11 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         rec.read_bytes.Store(-1)
         c2 := try net.Dial(io, addr)
         var payload_big: [1500]u8 = [b'b'; 1500]
-        Assert(SrWriteOk(io, &c2, "POST /tight HTTP/1.1\r\nHost: x\r\nContent-Length: 1500\r\nConnection: close\r\n\r\n".AsBytes()))
+        Assert(SrWriteOk(
+            io,
+            &c2,
+            "POST /tight HTTP/1.1\r\nHost: x\r\nContent-Length: 1500\r\nConnection: close\r\n\r\n".AsBytes(),
+        ))
         _ = SrWriteOk(io, &c2, &payload_big)
         st_cl_big = SrReadStatus(io, &c2, -1)
         c2.Close()
@@ -958,7 +956,11 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         // Chunked 600 bytes <= 1024 succeeds.
         c3 := try net.Dial(io, addr)
         var ck600: [600]u8 = [b'c'; 600]
-        Assert(SrWriteOk(io, &c3, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n258\r\n".AsBytes()))
+        Assert(SrWriteOk(
+            io,
+            &c3,
+            "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n258\r\n".AsBytes(),
+        ))
         Assert(SrWriteOk(io, &c3, &ck600))
         Assert(SrWriteOk(io, &c3, "\r\n0\r\n\r\n".AsBytes()))
         st_ck_ok = SrReadStatus(io, &c3, 2)
@@ -969,7 +971,11 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         rec.too_large.Store(0)
         rec.read_bytes.Store(-1)
         c4 := try net.Dial(io, addr)
-        Assert(SrWriteOk(io, &c4, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n258\r\n".AsBytes()))
+        Assert(SrWriteOk(
+            io,
+            &c4,
+            "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n258\r\n".AsBytes(),
+        ))
         Assert(SrWriteOk(io, &c4, &ck600))
         _ = SrWriteOk(io, &c4, "\r\n258\r\n".AsBytes())
         _ = SrWriteOk(io, &c4, &ck600)
@@ -983,7 +989,11 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         rec.too_large.Store(0)
         c5 := try net.Dial(io, addr)
         var ck1500: [1500]u8 = [b'd'; 1500]
-        Assert(SrWriteOk(io, &c5, "POST /clamped HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5dc\r\n".AsBytes()))
+        Assert(SrWriteOk(
+            io,
+            &c5,
+            "POST /clamped HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5dc\r\n".AsBytes(),
+        ))
         Assert(SrWriteOk(io, &c5, &ck1500))
         _ = SrWriteOk(io, &c5, "\r\n5dc\r\n".AsBytes())
         _ = SrWriteOk(io, &c5, &ck1500)
@@ -994,7 +1004,11 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
 
         // Exact 1024-byte chunked body under SetBodyLimit(1024) must succeed (200).
         c6 := try net.Dial(io, addr)
-        Assert(SrWriteOk(io, &c6, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n400\r\n".AsBytes()))
+        Assert(SrWriteOk(
+            io,
+            &c6,
+            "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n400\r\n".AsBytes(),
+        ))
         Assert(SrWriteOk(io, &c6, &payload_ok))
         Assert(SrWriteOk(io, &c6, "\r\n0\r\n\r\n".AsBytes()))
         Assert(SrReadStatus(io, &c6, 2) == 200)
@@ -1005,7 +1019,11 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         rec.too_large.Store(0)
         c7 := try net.Dial(io, addr)
         var b1025: [1025]u8 = [b'e'; 1025]
-        Assert(SrWriteOk(io, &c7, "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n401\r\n".AsBytes()))
+        Assert(SrWriteOk(
+            io,
+            &c7,
+            "POST /tight HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n401\r\n".AsBytes(),
+        ))
         _ = SrWriteOk(io, &c7, &b1025)
         _ = SrWriteOk(io, &c7, "\r\n0\r\n\r\n".AsBytes())
         Assert(SrReadStatus(io, &c7, -1) == 413)
@@ -1014,7 +1032,11 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
 
         // Empty chunked body 0\r\n\r\n under SetBodyLimit(0) must succeed (200).
         c8 := try net.Dial(io, addr)
-        Assert(SrWriteOk(io, &c8, "POST /zero HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n".AsBytes()))
+        Assert(SrWriteOk(
+            io,
+            &c8,
+            "POST /zero HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n".AsBytes(),
+        ))
         Assert(SrReadStatus(io, &c8, 2) == 200)
         c8.Close()
         Assert(rec.read_bytes.Load() == 0)
@@ -1023,7 +1045,11 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
         rec.too_large.Store(0)
         c9 := try net.Dial(io, addr)
         var b100: [100]u8 = [b'f'; 100]
-        Assert(SrWriteOk(io, &c9, "POST /shrink-after HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\nConnection: close\r\n\r\n".AsBytes()))
+        Assert(SrWriteOk(
+            io,
+            &c9,
+            "POST /shrink-after HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\nConnection: close\r\n\r\n".AsBytes(),
+        ))
         Assert(SrWriteOk(io, &c9, &b100))
         Assert(SrReadStatus(io, &c9, -1) == 413)
         c9.Close()
@@ -1037,7 +1063,7 @@ test "Link.PeerAddr and Link.SetBodyLimit enforce per-route caps on HTTP/1.1 Con
     Assert(st_clamped == 413)
 }
 
-test "Link.PeerAddr and Link.SetBodyLimit work across HTTP/2 and HTTP/3 streaming requests" (sys: &System) {
+test "Link.PeerAddr and Link.SetBodyLimit work on HTTP/2 streaming requests" (sys: &System) {
     io := sys.io
     // HTTP/2 over loopback TCP: verify PeerAddr and per-route SetBodyLimit(1024) under 1 MiB server cap.
     l := try net.Listen(io, "127.0.0.1:0")
@@ -1064,7 +1090,12 @@ test "Link.PeerAddr and Link.SetBodyLimit work across HTTP/2 and HTTP/3 streamin
             cli.go H2CliWriterTask(io, c)
             empty: [0]H2SrvField = []
             // 1024 bytes fits the route limit.
-            p1 := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/tight")
+            p1 := fields.Pseudo(
+                method: "POST",
+                scheme: "http",
+                authority: "example.com",
+                path: "/tight",
+            )
             s1 := (try c.TryOpen(io, &p1, &empty, false)) else {
                 Assert(false)
                 cli.Cancel()
@@ -1078,7 +1109,12 @@ test "Link.PeerAddr and Link.SetBodyLimit work across HTTP/2 and HTTP/3 streamin
 
             // 2048 bytes exceeds the 1024-byte route limit -> 413.
             rec2.too_large.Store(0)
-            p2 := fields.Pseudo(method: "POST", scheme: "http", authority: "example.com", path: "/tight")
+            p2 := fields.Pseudo(
+                method: "POST",
+                scheme: "http",
+                authority: "example.com",
+                path: "/tight",
+            )
             s2 := (try c.TryOpen(io, &p2, &empty, false)) else {
                 Assert(false)
                 cli.Cancel()
@@ -1099,34 +1135,4 @@ test "Link.PeerAddr and Link.SetBodyLimit work across HTTP/2 and HTTP/3 streamin
     Assert(rec2.peer_port.Load() > 0)
     Assert(rec2.too_large.Load() == 1)
     Assert(rec2.read_bytes.Load() <= RouteLimitBytes)
-
-    // HTTP/3 over pipe.MuxPair: PeerAddr is none on in-memory pipe, SetBodyLimit(1024) enforces 413 under 1 MiB cap.
-    h := sys.heap
-    a := h.Alloc()
-    (client: cm, server: sm) := try pipe.MuxPair(h, 16384)
-    defer cm.Abandon()
-    defer sm.Abandon()
-    cs := try h3.Session.Client(h, io, &cm, 16384)
-    defer cs.Free(a)
-    ss := try h3.Session.Server(h, io, &sm, 16384)
-    defer ss.Free(a)
-    active := sync.Semaphore.New(2)
-    budget := sync.Semaphore.New(opts.body_bytes)
-    empty3: [0]H2ResField = []
-    rec3 := NewPeerCapRec(RouteLimitBytes)
-    p3 := fields.Pseudo(method: "POST", scheme: "https", authority: "example.com", path: "/tight")
-    cex := try h3.Exchange.Open(cs.Ref(), io, &p3, &empty3, false)
-    defer cex.Release(cs.Ref())
-    try active.Acquire(io, 1)
-    sex := try h3.Exchange.Accept(ss.Ref(), io)
-    scope s3 := io.Scope() {
-        s3.go PeerCapH3Task(ss.Ref(), sex, h, io, &opts, &active, &budget, &rec3)
-        var b2048: [2048]u8 = [b'z'; 2048]
-        cex.Write(io, &b2048, true) else {}
-        head3 := try cex.Head(sys.arena, io)
-        Assert(head3.status == 413)
-    }
-    Assert(rec3.peer_ok.Load() == 0)
-    Assert(rec3.too_large.Load() == 1)
-    Assert(rec3.read_bytes.Load() <= RouteLimitBytes)
 }

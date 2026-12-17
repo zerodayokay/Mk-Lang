@@ -93,7 +93,12 @@ export SharedBytes.FetchXor8(&self, off: int, v: u8): u8 {
 }
 
 /// Sequentially consistent compare-exchange on the u8 at `off`.
-export SharedBytes.CompareExchange8(&self, off: int, expected: u8, replacement: u8): (ok: bool, value: u8) {
+export SharedBytes.CompareExchange8(
+    &self,
+    off: int,
+    expected: u8,
+    replacement: u8,
+): (ok: bool, value: u8) {
     old := core.SharedBytesCas8(&self.c, off, expected, replacement)
     return (ok: old == expected, value: old)
 }
@@ -154,7 +159,12 @@ export SharedBytes.FetchXor16(&self, off: int, v: u16): u16 {
 }
 
 /// Sequentially consistent compare-exchange on the 2-byte aligned u16 at `off`.
-export SharedBytes.CompareExchange16(&self, off: int, expected: u16, replacement: u16): (ok: bool, value: u16) {
+export SharedBytes.CompareExchange16(
+    &self,
+    off: int,
+    expected: u16,
+    replacement: u16,
+): (ok: bool, value: u16) {
     old := core.SharedBytesCas16(&self.c, off, expected, replacement)
     return (ok: old == expected, value: old)
 }
@@ -215,7 +225,12 @@ export SharedBytes.FetchXor32(&self, off: int, v: u32): u32 {
 }
 
 /// Sequentially consistent compare-exchange on the 4-byte aligned u32 at `off`.
-export SharedBytes.CompareExchange32(&self, off: int, expected: u32, replacement: u32): (ok: bool, value: u32) {
+export SharedBytes.CompareExchange32(
+    &self,
+    off: int,
+    expected: u32,
+    replacement: u32,
+): (ok: bool, value: u32) {
     old := core.SharedBytesCas32(&self.c, off, expected, replacement)
     return (ok: old == expected, value: old)
 }
@@ -276,7 +291,12 @@ export SharedBytes.FetchXor64(&self, off: int, v: u64): u64 {
 }
 
 /// Sequentially consistent compare-exchange on the 8-byte aligned u64 at `off`.
-export SharedBytes.CompareExchange64(&self, off: int, expected: u64, replacement: u64): (ok: bool, value: u64) {
+export SharedBytes.CompareExchange64(
+    &self,
+    off: int,
+    expected: u64,
+    replacement: u64,
+): (ok: bool, value: u64) {
     old := core.SharedBytesCas64(&self.c, off, expected, replacement)
     return (ok: old == expected, value: old)
 }

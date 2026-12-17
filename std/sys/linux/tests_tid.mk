@@ -23,7 +23,7 @@ struct TidState {
     sink: raw.Atomic[u64]
 }
 
-var Tid: TidState = TidState(runs: raw.Atomic[u64].New(0), bad: raw.Atomic[u64].New(0), sink: raw.Atomic[u64].New(0))
+var Tid: TidState = Zero[TidState]()
 
 // Frames of the deep check and the bytes each keeps: 64 x 4 KiB spans four 64 KiB cache chunks.
 const TidDeepFrames: int = 64

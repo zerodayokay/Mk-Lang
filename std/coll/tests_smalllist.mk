@@ -14,13 +14,17 @@ linear struct SlToken {
 }
 
 SlClose(t: SlToken) {
-    SlToken(id, closed) := t
-    _ = id
+    SlToken(closed, ..) := t
     closed.Store(closed.Load() + 1)
 }
 
-SlPushMust[const N: int](l: mut HeapSmallList[SlToken, N], a: &Alloc, id: int, closed: &Cell[int]): OutOfMemory!void {
-    t := SlToken(id: id, closed: closed)
+SlPushMust[const N: int](
+    l: mut HeapSmallList[SlToken, N],
+    a: &Alloc,
+    id: int,
+    closed: &Cell[int],
+): OutOfMemory!void {
+    t := SlToken(id, closed)
     onerr SlClose(t)
     try l.Push(a, t)
 }
@@ -157,12 +161,8 @@ test "HeapSmallList keeps zero heap bytes until spill, frees outgrown buffers im
     }
     Assert(h3.IsSpilled() && c.Live() > 0)
     SlClose(h3.Remove(2))
-    for {
-        if t := h3.Pop() {
-            SlClose(t)
-        } else {
-            break
-        }
+    for t := h3.Pop() {
+        SlClose(t)
     }
     h3.FreeEmpty(a)
     Assert(closed.Load() == 10 && c.Live() == 0)

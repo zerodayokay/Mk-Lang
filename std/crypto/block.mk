@@ -42,7 +42,7 @@ export Aes.New(key: []u8): BadLength!Aes {
     var rk: [240]u8 = [0; 240]
     var sk: [240]u8 = [0; 240]
     nr := AesSchedule(key, mut rk, mut sk)
-    return Aes(nr: nr, rk: rk, sk: sk)
+    return Aes(nr, rk, sk)
 }
 
 /// Returns AES(K, block), block encrypted under the key. Fails with BadKey

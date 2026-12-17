@@ -15,7 +15,10 @@ import std.proc
 import std.raw
 
 test "Parse: kitty CSI u keys give Escape, ctrl and alt letters, Enter with ctrl, the keypad and F13 to F20" (sys: &System) {
-    got := DecodeAll(sys.arena, "\x1b[27u\x1b[97;5u\x1b[105;5u\x1b[13;5u\x1b[9;2u\x1b[127;3u\x1b[57399u\x1b[57414u\x1b[57376u\x1b[57383;5u\x1b[233u".AsBytes())
+    got := DecodeAll(
+        sys.arena,
+        "\x1b[27u\x1b[97;5u\x1b[105;5u\x1b[13;5u\x1b[9;2u\x1b[127;3u\x1b[57399u\x1b[57414u\x1b[57376u\x1b[57383;5u\x1b[233u".AsBytes(),
+    )
     Assert(got == "Escape/5 Char[a]+c/7 Char[i]+c/8 Enter+c/7 Tab+s/6 Bs+a/8 Char[0]/8 Enter/8 F13/8 F20+c/10 Char[\u{e9}]/6 ")
 }
 
@@ -25,7 +28,10 @@ test "Parse: xterm's modifyOtherKeys form CSI 27 ; m ; code tilde is the same ke
 }
 
 test "Parse: a release in any key form is dropped, a repeat is a key, and codes that name no key are dropped" (sys: &System) {
-    got := DecodeAll(sys.arena, "\x1b[97;1:3u\x1b[1;1:3A\x1b[3;1:3~\x1b[97;1:2u\x1b[57441u\x1b[55296u\x1b[1u\x1b[9999999u\x1b[u".AsBytes())
+    got := DecodeAll(
+        sys.arena,
+        "\x1b[97;1:3u\x1b[1;1:3A\x1b[3;1:3~\x1b[97;1:2u\x1b[57441u\x1b[55296u\x1b[1u\x1b[9999999u\x1b[u".AsBytes(),
+    )
     Assert(got == "-/9 -/8 -/8 Char[a]/9 -/8 -/8 -/4 -/10 -/3 ")
 }
 
@@ -51,7 +57,10 @@ test "Term on a pseudo-terminal with KittyKeys on reads kitty CSI u keys and dro
 test "a kitty key code in the private-use planes up to U+10FFFF is its key, and a code past U+10FFFF is dropped" (sys: &System) {
     a := sys.arena
     Assert(DecodeAll(a, "\x1b[1048576u".AsBytes()) == "Char[\u{100000}]/10 ")
-    Assert(DecodeAll(a, "\x1b[1000000u\x1b[1114111;5u".AsBytes()) == "Char[\u{F4240}]/10 Char[\u{10FFFF}]+c/12 ")
+    Assert(DecodeAll(
+        a,
+        "\x1b[1000000u\x1b[1114111;5u".AsBytes(),
+    ) == "Char[\u{F4240}]/10 Char[\u{10FFFF}]+c/12 ")
     Assert(DecodeAll(a, "\x1b[1114112u\x1b[99999999u".AsBytes()) == "-/10 -/11 ")
 }
 
@@ -129,9 +138,7 @@ TmDrainKitty(io: Io, p: &proc.Pty, mark: str, tokens: &raw.Atomic[u64]) {
     var have := 0
     var b: [4096]u8 = [0; 4096]
     for {
-        n := p.Read(io, mut b) else {
-            return
-        }
+        n := p.Read(io, mut b) else return
         if n == 0 {
             return
         }
@@ -256,7 +263,12 @@ TmKittySame(got: str, want: str): bool {
 // before == after shows nothing about the mode: no hold child keeps the
 // pseudo-console, which resets its modes when its last client exits
 // tests_pty.mk's hold-child blocks cover the mode's restore.
-TmKittyAfter(sys: &System, mode: str, mark: str, want: str): (before: str, after: str, code: int, tokens: str) from sys {
+TmKittyAfter(
+    sys: &System,
+    mode: str,
+    mark: str,
+    want: str,
+): (before: str, after: str, code: int, tokens: str) from sys {
     io := sys.io
     p := proc.Pty.Open(io, 80, 24).Must()
     before := TmOnPty(sys, &p, "probe")
@@ -361,7 +373,13 @@ test "KittyScan counts pushes and pops on the screen in force, across writes spl
     Assert(KittyScan(KittyZero(), false, 0, "\x1b[>1u\x1b[>1u\x1b[<1u".AsBytes(), true).main == 1)
     // Not sequences: another final, an escape inside, a byte between the
     // digits; an escape restarts the match.
-    k := KittyScan(KittyZero(), false, 0, "\x1b[>1x\x1b[>1\x1bu\x1b[>12a3u\x1b\x1b[>1u[>1u".AsBytes(), true)
+    k := KittyScan(
+        KittyZero(),
+        false,
+        0,
+        "\x1b[>1x\x1b[>1\x1bu\x1b[>12a3u\x1b\x1b[>1u[>1u".AsBytes(),
+        true,
+    )
     Assert(k.main == 1 && k.alt == 0)
     // A pop the scan does not take (the rest of a failed write) leaves the
     // count; a push there counts.

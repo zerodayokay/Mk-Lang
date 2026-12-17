@@ -34,9 +34,7 @@ struct IsState {
     late: raw.Atomic[u64]
 }
 
-var Is: IsState = IsState(xrun: raw.Atomic[u64].New(0), xend: raw.Atomic[u64].New(0), xid: raw.Atomic[u64].New(0),
-    xslot: raw.Atomic[u64].New(0), rh: raw.Atomic[u64].New(0), yid: raw.Atomic[u64].New(0), yin: raw.Atomic[u64].New(0),
-    res: raw.Atomic[u64].New(0), ran: raw.Atomic[u64].New(0), late: raw.Atomic[u64].New(0))
+var Is: IsState = Zero[IsState]()
 
 // IsNamed is the thread the interrupt names: it runs until xend is set.
 IsNamed(arg: *u8) {

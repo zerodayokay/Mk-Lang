@@ -52,7 +52,7 @@ struct TestDiscardSink {
 
 TestDiscardDeliver(st: &Mutex[TestDiscardSink], conn: &Conn, r: Request) {
     s := r.stream
-    Request(stream: _, head, body) := r
+    Request(head, body, ..) := r
     conn.Done(s, head, body)
     nc := core.IoMasked(rt.NativeIo())
     var g := st.Lock(nc).Must()
@@ -66,7 +66,7 @@ struct TestEchoSink {
 
 TestEchoDeliver(st: &Mutex[TestEchoSink], conn: &Conn, r: Request) {
     s := r.stream
-    Request(stream: _, head, body) := r
+    Request(head, body, ..) := r
     nc := core.IoMasked(rt.NativeIo())
     {
         var g := st.Lock(nc).Must()
@@ -96,7 +96,14 @@ TestDefaultLimits(): Limits {
     )
 }
 
-TestSendRawFrame(io: Io, peer: &net.Conn, kind: u8, flags: u8, stream: u32, payload: []u8): Error!void {
+TestSendRawFrame(
+    io: Io,
+    peer: &net.Conn,
+    kind: u8,
+    flags: u8,
+    stream: u32,
+    payload: []u8,
+): Error!void {
     var hdr: [9]u8 = [0; 9]
     len := payload.Len()
     hdr[0] = Trunc[u8](len >> 16)
@@ -122,7 +129,7 @@ struct TestFrame {
 }
 
 TestFrame.Free(self, a: &Alloc) {
-    TestFrame(kind: _, flags: _, stream: _, payload) := self
+    TestFrame(payload, ..) := self
     payload.Free(a)
 }
 
@@ -170,18 +177,14 @@ TestSendClientPreface(io: Io, peer: &net.Conn) {
 
 TestWaitGoaway(a: &Alloc, io: Io, peer: &net.Conn): (found: bool, code: u32, last: u32) {
     for {
-        f := TestReadFrame(a, io, peer) else {
-            return (found: false, code: 0, last: 0)
-        }
-        tf := f else {
-            return (found: false, code: 0, last: 0)
-        }
+        f := TestReadFrame(a, io, peer) else return (found: false, code: 0, last: 0)
+        tf := f else return (found: false, code: 0, last: 0)
         if tf.kind == TypeGoaway && tf.payload.Len() >= 8 {
             p := tf.payload.Items()
             last := (u32(p[0] & 0x7F) << 24) | (u32(p[1]) << 16) | (u32(p[2]) << 8) | u32(p[3])
             code := (u32(p[4]) << 24) | (u32(p[5]) << 16) | (u32(p[6]) << 8) | u32(p[7])
             tf.Free(a)
-            return (found: true, code: code, last: last)
+            return (found: true, code, last)
         }
         tf.Free(a)
     }
@@ -195,10 +198,30 @@ TestEncodeSimpleGet(a: &Alloc, path: str): HeapList[u8] from a {
         out.Push(a, 0).Must()
     }
     var off := enc.Start(out.ItemsMut()).Must()
-    off += enc.Write(mut out.ItemsMut()[off..], ":method".AsBytes(), "GET".AsBytes(), fields.Mode.Index).Must()
-    off += enc.Write(mut out.ItemsMut()[off..], ":scheme".AsBytes(), "https".AsBytes(), fields.Mode.Index).Must()
-    off += enc.Write(mut out.ItemsMut()[off..], ":authority".AsBytes(), "example.com".AsBytes(), fields.Mode.Index).Must()
-    off += enc.Write(mut out.ItemsMut()[off..], ":path".AsBytes(), path.AsBytes(), fields.Mode.Index).Must()
+    off += enc.Write(
+        mut out.ItemsMut()[off..],
+        ":method".AsBytes(),
+        "GET".AsBytes(),
+        fields.Mode.Index,
+    ).Must()
+    off += enc.Write(
+        mut out.ItemsMut()[off..],
+        ":scheme".AsBytes(),
+        "https".AsBytes(),
+        fields.Mode.Index,
+    ).Must()
+    off += enc.Write(
+        mut out.ItemsMut()[off..],
+        ":authority".AsBytes(),
+        "example.com".AsBytes(),
+        fields.Mode.Index,
+    ).Must()
+    off += enc.Write(
+        mut out.ItemsMut()[off..],
+        ":path".AsBytes(),
+        path.AsBytes(),
+        fields.Mode.Index,
+    ).Must()
     var res := HeapList[u8].New(a)
     res.Extend(a, out.Items()[0..off]).Must()
     out.Free(a)
@@ -272,9 +295,14 @@ test "H2 server half closes after a fault GOAWAY and drains pending input" (sys:
 
         scope s := io.Scope() {
             s.CancelAfter(core.DurationOf(2_000_000_000))
-            conn.FailConn(io.NoCancel(), Violation(code: FlowControlError, stream: 0), some(FlowControlError), false)
+            conn.FailConn(
+                io.NoCancel(),
+                Violation(code: FlowControlError, stream: 0),
+                some(FlowControlError),
+                false,
+            )
             s.go TestWriterTask(io, conn)
-            (found, code, last: _) := TestWaitGoaway(a, io, &peer)
+            (found, code, ..) := TestWaitGoaway(a, io, &peer)
             Assert(found && code == FlowControlError)
             var eof: [1]u8 = [0]
             Assert(peer.Read(io, mut eof).Must() == 0)
@@ -324,7 +352,7 @@ test "H2 server rejects bad preface and non-SETTINGS first frame with PROTOCOL_E
         s.go TestServerTask(sys.io, srv_box.Ref(), &sink)
         s.go TestWriterTask(sys.io, srv_box.Ref())
         cli_c.WriteAll(sys.io, "NOT HTTP/2 PREFACE AT ALL".AsBytes()).Must()
-        (found, code, last: _) := TestWaitGoaway(a, sys.io, &cli_c)
+        (found, code, ..) := TestWaitGoaway(a, sys.io, &cli_c)
         Assert(found && code == ProtocolError)
         cli_c.Abandon()
     }
@@ -342,7 +370,7 @@ test "H2 server rejects bad preface and non-SETTINGS first frame with PROTOCOL_E
         cli2.WriteAll(sys.io, &Preface).Must()
         var p8: [8]u8 = [0; 8]
         TestSendRawFrame(sys.io, &cli2, TypePing, 0, 0, &p8).Must()
-        (found: found2, code: code2, last: _) := TestWaitGoaway(a, sys.io, &cli2)
+        (found: found2, code: code2, ..) := TestWaitGoaway(a, sys.io, &cli2)
         Assert(found2 && code2 == ProtocolError)
         cli2.Abandon()
     }
@@ -368,11 +396,9 @@ test "H2 server stops CONTINUATION flood (empty non-final counts as 2)" (sys: &S
             TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x01, 1, hb.Items()).Must()
         }
         for _ in 0..17 {
-            TestSendRawFrame(sys.io, &cli_c, TypeContinuation, 0x00, 1, &empty) else {
-                break
-            }
+            TestSendRawFrame(sys.io, &cli_c, TypeContinuation, 0x00, 1, &empty) else break
         }
-        (found, code, last: _) := TestWaitGoaway(a, sys.io, &cli_c)
+        (found, code, ..) := TestWaitGoaway(a, sys.io, &cli_c)
         Assert(found && code == EnhanceYourCalm)
         cli_c.Abandon()
     }
@@ -395,11 +421,9 @@ test "H2 server stops PING flood, SETTINGS flood, and rapid-reset flood" (sys: &
         TestSendClientPreface(sys.io, &c1)
         var p8: [8]u8 = [0; 8]
         for _ in 0..(ControlBudget + 10) {
-            TestSendRawFrame(sys.io, &c1, TypePing, 0, 0, &p8) else {
-                break
-            }
+            TestSendRawFrame(sys.io, &c1, TypePing, 0, 0, &p8) else break
         }
-        (found, code, last: _) := TestWaitGoaway(a, sys.io, &c1)
+        (found, code, ..) := TestWaitGoaway(a, sys.io, &c1)
         Assert(found && code == EnhanceYourCalm)
         c1.Abandon()
     }
@@ -416,11 +440,9 @@ test "H2 server stops PING flood, SETTINGS flood, and rapid-reset flood" (sys: &
         sc2.go TestWriterTask(sys.io, b2.Ref())
         TestSendClientPreface(sys.io, &c2)
         for _ in 0..(ControlBudget + 10) {
-            TestSendRawFrame(sys.io, &c2, TypeSettings, 0, 0, &empty) else {
-                break
-            }
+            TestSendRawFrame(sys.io, &c2, TypeSettings, 0, 0, &empty) else break
         }
-        (found: found2, code: code2, last: _) := TestWaitGoaway(a, sys.io, &c2)
+        (found: found2, code: code2, ..) := TestWaitGoaway(a, sys.io, &c2)
         Assert(found2 && code2 == EnhanceYourCalm)
         c2.Abandon()
     }
@@ -439,16 +461,12 @@ test "H2 server stops PING flood, SETTINGS flood, and rapid-reset flood" (sys: &
         var hb := TestEncodeSimpleGet(a, "/rr")
         for i in 0..(ResetBudget + 10) {
             sid := Trunc[u32](1 + i * 2)
-            TestSendRawFrame(sys.io, &c3, TypeHeaders, 0x04, sid, hb.Items()) else {
-                break
-            }
+            TestSendRawFrame(sys.io, &c3, TypeHeaders, 0x04, sid, hb.Items()) else break
             var r4: [4]u8 = [0; 4]
-            TestSendRawFrame(sys.io, &c3, TypeRstStream, 0, sid, &r4) else {
-                break
-            }
+            TestSendRawFrame(sys.io, &c3, TypeRstStream, 0, sid, &r4) else break
         }
         hb.Free(a)
-        (found: found3, code: code3, last: _) := TestWaitGoaway(a, sys.io, &c3)
+        (found: found3, code: code3, ..) := TestWaitGoaway(a, sys.io, &c3)
         Assert(found3 && code3 == EnhanceYourCalm)
         c3.Abandon()
     }
@@ -469,7 +487,7 @@ test "H2 server closes idle connection with GOAWAY(NO_ERROR) after idle_limit" (
         s.go TestServerTask(sys.io, srv_box.Ref(), &sink)
         s.go TestWriterTask(sys.io, srv_box.Ref())
         TestSendClientPreface(sys.io, &cli_c)
-        (found, code, last: _) := TestWaitGoaway(a, sys.io, &cli_c)
+        (found, code, ..) := TestWaitGoaway(a, sys.io, &cli_c)
         Assert(found && code == NoError)
         cli_c.Abandon()
     }

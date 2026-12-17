@@ -16,21 +16,21 @@ const SeatbeltMaxErrBytes: int = 512
 /// MacosSandboxInit installs a compiled SBPL profile on the current macOS process.
 export MacosSandboxInit(a: &Arena, io: Io, sbpl: str): (code: i64, detail: str) from a {
     sb := sbpl.AsBytes()
-    c_sbpl := a.Slice[u8](sb.Len() + 1) else { return (code: -12, detail: "oom") }
+    c_sbpl := a.Slice[u8](sb.Len() + 1) else return (code: -12, detail: "oom")
     (mut c_sbpl[0..sb.Len()]).CopyFrom(sb)
     c_sbpl[sb.Len()] = 0
 
-    lib := dl.Open(io, "/usr/lib/libSystem.B.dylib", dl.Search.Path) else {
-        return (code: -1, detail: "dlopen libSystem failed")
-    }
+    lib := dl.Open(io, "/usr/lib/libSystem.B.dylib", dl.Search.Path) else return (
+        code: -1,
+        detail: "dlopen libSystem failed",
+    )
     defer lib.Close(io)
 
-    s_init := lib.Symbol("sandbox_init") else {
-        return (code: -1, detail: "dlsym sandbox_init failed")
-    }
-    s_free := lib.Symbol("sandbox_free_error") else {
-        return (code: -1, detail: "dlsym sandbox_free_error failed")
-    }
+    s_init := lib.Symbol("sandbox_init") else return (code: -1, detail: "dlsym sandbox_init failed")
+    s_free := lib.Symbol("sandbox_free_error") else return (
+        code: -1,
+        detail: "dlsym sandbox_free_error failed",
+    )
 
     var err_ptr := raw.Null[u8]()
     var rc: i32 = -1
@@ -59,7 +59,7 @@ export MacosSandboxInit(a: &Arena, io: Io, sbpl: str): (code: i64, detail: str) 
             fn_free(err_ptr)
         }
     }
-    return (code: i64(rc), detail: detail)
+    return (code: i64(rc), detail)
 }
 
 export LinuxGetpid(): i64 {
@@ -115,7 +115,14 @@ export LinuxCloseFd(fd: i32): i64 {
     return -1
 }
 
-export WinCreateJob(a: &Arena, io: Io, ext_info: []u8, ui_flags: u32, cpu_rate_pct: u32, name: str): (ok: bool, err: i64, handle: uint) {
+export WinCreateJob(
+    a: &Arena,
+    io: Io,
+    ext_info: []u8,
+    ui_flags: u32,
+    cpu_rate_pct: u32,
+    name: str,
+): (ok: bool, err: i64, handle: uint) {
     _ = a
     _ = io
     _ = ext_info
@@ -157,7 +164,12 @@ export WinCurrentProcess(io: Io): uint {
     return 0
 }
 
-export WinCreateRestrictedToken(io: Io, flags: u32, integrity_rid: u32, add_restricted_sid: bool): (ok: bool, err: i64, token: uint, is_restricted: bool, actual_rid: u32) {
+export WinCreateRestrictedToken(
+    io: Io,
+    flags: u32,
+    integrity_rid: u32,
+    add_restricted_sid: bool,
+): (ok: bool, err: i64, token: uint, is_restricted: bool, actual_rid: u32) {
     _ = io
     _ = flags
     _ = integrity_rid

@@ -99,26 +99,21 @@ NewH1BodyIn(
     header_limit: int,
 ): OutOfMemory!&Mutex[H1BodyState] from a {
     var st := H1BodyState(
-        rb: [0; 8192],
-        s: 0,
         e: pre.Len(),
-        chunked: chunked,
+        chunked,
         left: length,
-        read: 0,
         limit: i64(body_limit),
         server_limit: i64(body_limit),
-        used: used,
-        header_limit: header_limit,
-        ck: Chunk(state: CkSize, size: 0, digits: 0, off: 0, meta: 0),
+        used,
+        header_limit,
+        ck: Chunk(state: CkSize, ..zero),
         done: !chunked && length == 0,
-        too_large: false,
-        bad: false,
-        failed: false,
+        ..zero
     )
     if pre.Len() > 0 {
         (mut st.rb[0..pre.Len()]).CopyFrom(pre)
     }
-    return &*try a.Put(Mutex[H1BodyState].New(st))
+    return &try a.Put(Mutex[H1BodyState].New(st))
 }
 
 // H1DrainBody discards up to max_bytes of unread streaming request body so an
@@ -127,7 +122,13 @@ NewH1BodyIn(
 // trickles a byte before each read limit cannot hold the connection for
 // max_bytes reads; a body left unfinished closes the connection, with a
 // lingering close (ServeConnLoop).
-H1DrainBody(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time.Duration, max_bytes: int) {
+H1DrainBody(
+    cell: &Mutex[?net.Conn],
+    b: &Mutex[H1BodyState],
+    io: Io,
+    pace: time.Duration,
+    max_bytes: int,
+) {
     var discard: [16384]u8 = [0; 16384]
     var drained := 0
     var more := true
@@ -145,7 +146,11 @@ H1DrainBody(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time.
 
 // H1TakeoverRest copies any unread pipelined bytes left in b back into dst
 // after the handler finishes, returning their count and body outcome flags.
-H1FinishBody(b: &Mutex[H1BodyState], io: Io, dst: mut [8192]u8): (rest: int, done: bool, too_large: bool, bad: bool, failed: bool) {
+H1FinishBody(
+    b: &Mutex[H1BodyState],
+    io: Io,
+    dst: mut [8192]u8,
+): (rest: int, done: bool, too_large: bool, bad: bool, failed: bool) {
     g := b.Lock(io.NoCancel()) else {
         Panic("http: a streaming body's NoCancel lock was cancelled")
     }
@@ -164,7 +169,13 @@ H1FinishBody(b: &Mutex[H1BodyState], io: Io, dst: mut [8192]u8): (rest: int, don
 // / transport failure. Callers already inside an enclosing paced scope (such
 // as H1DrainBody) pass paced false to avoid recreating a timer scope per
 // chunk.
-ReadCellStep(cell: &Mutex[?net.Conn], io: Io, pace: time.Duration, paced: bool, dst: mut []u8): Error!int {
+ReadCellStep(
+    cell: &Mutex[?net.Conn],
+    io: Io,
+    pace: time.Duration,
+    paced: bool,
+    dst: mut []u8,
+): Error!int {
     var n := 0
     var expired := false
     if paced {
@@ -194,11 +205,24 @@ ReadCellPaced(cell: &Mutex[?net.Conn], io: Io, pace: time.Duration, dst: mut []u
     return try ReadCellStep(cell, io, pace, true, dst)
 }
 
-H1StreamRead(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time.Duration, dst: mut []u8): Error!int {
+H1StreamRead(
+    cell: &Mutex[?net.Conn],
+    b: &Mutex[H1BodyState],
+    io: Io,
+    pace: time.Duration,
+    dst: mut []u8,
+): Error!int {
     return try H1StreamReadStep(cell, b, io, pace, true, dst)
 }
 
-H1StreamReadStep(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: time.Duration, paced: bool, dst: mut []u8): Error!int {
+H1StreamReadStep(
+    cell: &Mutex[?net.Conn],
+    b: &Mutex[H1BodyState],
+    io: Io,
+    pace: time.Duration,
+    paced: bool,
+    dst: mut []u8,
+): Error!int {
     var g := try b.Lock(io)
     defer g.Unlock()
     st := g.Mut()
@@ -282,7 +306,13 @@ H1StreamReadStep(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: 
             }
             return k
         }
-        consumed := ChunkStep(mut st.ck, st.rb[st.s..st.e], ck_budget, st.used, st.header_limit) else e {
+        consumed := ChunkStep(
+            mut st.ck,
+            st.rb[st.s..st.e],
+            ck_budget,
+            st.used,
+            st.header_limit,
+        ) else e {
             match e {
                 TooLarge {
                     st.too_large = true
@@ -300,7 +330,13 @@ H1StreamReadStep(cell: &Mutex[?net.Conn], b: &Mutex[H1BodyState], io: Io, pace: 
     return 0
 }
 
-H2StreamBodyRead(t: H2FlushTarget, b: &Mutex[H2BodyState], io: Io, pace: time.Duration, dst: mut []u8): Error!int {
+H2StreamBodyRead(
+    t: H2FlushTarget,
+    b: &Mutex[H2BodyState],
+    io: Io,
+    pace: time.Duration,
+    dst: mut []u8,
+): Error!int {
     var g := try b.Lock(io)
     defer g.Unlock()
     st := g.Mut()
@@ -349,7 +385,7 @@ H2StreamBodyRead(t: H2FlushTarget, b: &Mutex[H2BodyState], io: Io, pace: time.Du
     if e := err {
         match e {
             TooLarge { st.too_large = true }
-            BadRequest(offset: _) { st.bad = true }
+            BadRequest { st.bad = true }
             _ { st.failed = true }
         }
         fail e
@@ -366,7 +402,13 @@ H2StreamBodyRead(t: H2FlushTarget, b: &Mutex[H2BodyState], io: Io, pace: time.Du
     return n
 }
 
-H3StreamBodyRead(ex: &h3.Exchange, b: &Mutex[H3BodyState], io: Io, pace: time.Duration, dst: mut []u8): Error!int {
+H3StreamBodyRead(
+    ex: &h3.Exchange,
+    b: &Mutex[H3BodyState],
+    io: Io,
+    pace: time.Duration,
+    dst: mut []u8,
+): Error!int {
     var g := try b.Lock(io)
     defer g.Unlock()
     st := g.Mut()
@@ -470,9 +512,7 @@ export Link.ReadBody(&self, io: Io, buf: mut []u8): Error!int {
 }
 
 LinkBodyFill(l: &Link, io: Io, dst: mut []u8): ReadError!int {
-    return l.ReadBody(io, dst) else {
-        fail ReadError
-    }
+    return l.ReadBody(io, dst) else fail ReadError
 }
 
 const LinkBodyReads = core.ReadPort[Link].New(LinkBodyFill)

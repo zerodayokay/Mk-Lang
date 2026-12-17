@@ -76,9 +76,7 @@ test "Wait-Sem TryAcquire and Release match a counter over 100,000 steps" (sys: 
 }
 
 WtSemTry(s: &Semaphore, io: Io, n: int): int {
-    s.Acquire(io, n) else {
-        return 1
-    }
+    s.Acquire(io, n) else return 1
     return 0
 }
 
@@ -243,7 +241,13 @@ test "Wait-Sem 16 tasks never hold more than 4 permits" (sys: &System) {
 // hold it, so a permit is nearly always free for a barger; a task that
 // wants all 4 would starve without handoff mode. It is served 20 times,
 // then stops the others. A starved request shows as the child's timeout.
-WtSemSmall(s: &Semaphore, io: Io, stop: &atomic.AtomicInt, inuse: &atomic.AtomicInt, bad: &atomic.AtomicInt) {
+WtSemSmall(
+    s: &Semaphore,
+    io: Io,
+    stop: &atomic.AtomicInt,
+    inuse: &atomic.AtomicInt,
+    bad: &atomic.AtomicInt,
+) {
     for stop.Load() == 0 {
         s.Acquire(io, 1) else {
             _ = bad.Add(1)
@@ -258,7 +262,13 @@ WtSemSmall(s: &Semaphore, io: Io, stop: &atomic.AtomicInt, inuse: &atomic.Atomic
     }
 }
 
-WtSemBig(s: &Semaphore, io: Io, stop: &atomic.AtomicInt, inuse: &atomic.AtomicInt, bad: &atomic.AtomicInt) {
+WtSemBig(
+    s: &Semaphore,
+    io: Io,
+    stop: &atomic.AtomicInt,
+    inuse: &atomic.AtomicInt,
+    bad: &atomic.AtomicInt,
+) {
     for _ in 0..20 {
         s.Acquire(io, 4) else {
             _ = bad.Add(1)
@@ -294,9 +304,7 @@ test "Wait-Sem a request for every permit is served among small ones that churn"
 WtSemChurn(s: &Semaphore, io: Io, k: int) {
     for i in 0..100000 {
         n := 1 + (k + i) % 4
-        s.Acquire(io, n) else {
-            return
-        }
+        s.Acquire(io, n) else return
         io.Yield() else {}
         s.Release(n)
     }
@@ -443,7 +451,11 @@ test "Wait-SIM Sem handoff mode is reached and nothing barges in it, seeds 1 to 
         }
     }
     var out := sys.Stdout()
-    Print(mut out, "Sem: handoff mode seen by the prober in {r} of 300 seeds\n", (r: reached)) else {}
+    Print(
+        mut out,
+        "Sem: handoff mode seen by the prober in {r} of 300 seeds\n",
+        (r: reached),
+    ) else {}
     out.Flush() else {}
     Assert(reached >= 150)
 }
@@ -543,14 +555,18 @@ test "Wait-Notify producer and consumer, 20,000 notifications" (sys: &System) {
 // this block at 2 and 8 carriers (checked with that defect planted).
 WtNotifyTaker(n: &Notify, io: Io, got: &atomic.AtomicInt) {
     for {
-        n.Wait(io) else {
-            return
-        }
+        n.Wait(io) else return
         _ = got.Add(1)
     }
 }
 
-WtNotifyGiver(n: &Notify, io: Io, got: &atomic.AtomicInt, sent: &atomic.AtomicInt, stop: &atomic.AtomicInt) {
+WtNotifyGiver(
+    n: &Notify,
+    io: Io,
+    got: &atomic.AtomicInt,
+    sent: &atomic.AtomicInt,
+    stop: &atomic.AtomicInt,
+) {
     for stop.Load() == 0 {
         if got.Load() == sent.Load() {
             // Counted before the notify, so got never passes sent.
@@ -632,7 +648,15 @@ test "Wait-SIM Notify: notify racing a wait, seeds 1 to 300" (sys: &System) {
 
 // ---- Barrier
 
-WtBarWorker(b: &Barrier, io: Io, rounds: int, arrived: &atomic.AtomicInt, leaders: &atomic.AtomicInt, bad: &atomic.AtomicInt, n: int) {
+WtBarWorker(
+    b: &Barrier,
+    io: Io,
+    rounds: int,
+    arrived: &atomic.AtomicInt,
+    leaders: &atomic.AtomicInt,
+    bad: &atomic.AtomicInt,
+    n: int,
+) {
     for r in 0..rounds {
         _ = arrived.Add(1)
         if r % 2 == 0 {
@@ -749,9 +773,7 @@ test "Wait-Barrier a cancelled Wait leaves the round needing n" (sys: &System) {
 // task would wait forever).
 WtBarChurn(b: &Barrier, io: Io, k: int) {
     for i in 0..100000 {
-        _ = b.Wait(io) else {
-            return
-        }
+        _ = b.Wait(io) else return
         if (k + i) % 3 == 0 {
             io.Yield() else {}
         }
@@ -839,9 +861,7 @@ test "Wait-Once a finished Once answers in a cancelled scope; an empty one does 
     var b := 0
     scope sc := sys.io.Scope() {
         sc.Cancel()
-        x := o.Get(sys.io, fn(): int { return 8 }) else {
-            return
-        }
+        x := o.Get(sys.io, fn(): int { return 8 }) else return
         a = *x
         _ = e.Get(sys.io, fn(): int { return 9 }) else {
             b = 1
@@ -865,9 +885,7 @@ WtOnceLong(o: &Once[i64], io: Io, calls: &atomic.AtomicInt, bad: &atomic.AtomicI
             x +%= i64(i)
         }
         return x
-    }) else {
-        return
-    }
+    }) else return
     if *v != 499999500000 {
         _ = bad.Add(1)
     }
@@ -1102,7 +1120,11 @@ test "Wait-SIM Barrier-cancel: a cancel racing the last arrival leaves the barri
         Assert(r2.Load() == 1 + 1 + 2)
     }
     var out := sys.Stdout()
-    Print(mut out, "Barrier: completed {c}, taken back {t} of 300 seeds\n", (c: completed, t: taken_back)) else {}
+    Print(
+        mut out,
+        "Barrier: completed {c}, taken back {t} of 300 seeds\n",
+        (c: completed, t: taken_back),
+    ) else {}
     out.Flush() else {}
     Assert(completed > 0 && taken_back > 0)
 }

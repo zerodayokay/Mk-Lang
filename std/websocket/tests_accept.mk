@@ -14,9 +14,7 @@ import std.url
 // answers with a 101 naming proto (no Sec-WebSocket-Protocol when proto
 // is empty), then waits for the client's close.
 ProtoServer(l: &net.Listener, io: Io, proto: str) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     c := st.Conn()
     var buf: [2048]u8 = [0; 2048]
     var n := 0
@@ -40,7 +38,10 @@ ProtoServer(l: &net.Listener, io: Io, proto: str) {
     }
     var acc: [28]u8 = [0; 28]
     AcceptOf(&key, mut acc)
-    c.WriteAll(io, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ".AsBytes()) else {}
+    c.WriteAll(
+        io,
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ".AsBytes(),
+    ) else {}
     c.WriteAll(io, &acc) else {}
     if proto.Len() > 0 {
         c.WriteAll(io, "\r\nSec-WebSocket-Protocol: ".AsBytes()) else {}
@@ -89,16 +90,30 @@ test "Conn.Protocol is the subprotocol the server chose from those Dial offered,
 Offer(a: &Arena, p1: str into a, p2: str into a): OutOfMemory![]http.Header from a {
     n1 := if p1.Len() > 0 { "Sec-WebSocket-Protocol" } else { "X-Pad" }
     n2 := if p2.Len() > 0 { "Sec-WebSocket-Protocol" } else { "X-Pad" }
-    hs := try a.Put([http.Header(name: "Host", value: "server.example.com"), http.Header(name: "Upgrade", value: "websocket"),
-        http.Header(name: "Connection", value: "Upgrade"), http.Header(name: "Sec-WebSocket-Key", value: "dGhlIHNhbXBsZSBub25jZQ=="),
-        http.Header(name: "Sec-WebSocket-Version", value: "13"), http.Header(name: n1, value: p1), http.Header(name: n2, value: p2)])
+    hs := try a.Put([http.Header(
+        name: "Host",
+        value: "server.example.com",
+    ), http.Header(name: "Upgrade", value: "websocket"),
+        http.Header(name: "Connection", value: "Upgrade"), http.Header(
+            name: "Sec-WebSocket-Key",
+            value: "dGhlIHNhbXBsZSBub25jZQ==",
+        ),
+        http.Header(
+            name: "Sec-WebSocket-Version",
+            value: "13",
+        ), http.Header(name: n1, value: p1), http.Header(name: n2, value: p2)])
     return hs[..]
 }
 
 // AcceptProto accepts req over a fresh loopback connection, supporting
 // protocols: the 101 the client read, and whether the server Conn's
 // Protocol is want (none when want is empty).
-AcceptProto(sys: &System, req: &http.Request, protocols: []str, want: str): Error!(head: str, same: bool) from sys {
+AcceptProto(
+    sys: &System,
+    req: &http.Request,
+    protocols: []str,
+    want: str,
+): Error!(head: str, same: bool) from sys {
     var sm := try sim.Sim.New(sys.arena, 24)
     defer sm.Free()
     io := sm.Io()
@@ -122,13 +137,20 @@ AcceptProto(sys: &System, req: &http.Request, protocols: []str, want: str): Erro
     }
     sv.Abandon()
     c.Abandon()
-    return (head: try sys.arena.Dup(str.From(buf[0..n]) else { "?" }), same: same)
+    return (head: try sys.arena.Dup(str.From(buf[0..n]) else { "?" }), same)
 }
 
 // OfferReq is the request of Offer(p1, p2).
 OfferReq(a: &Arena, p1: str into a, p2: str into a): OutOfMemory!http.Request from a {
     hs := try Offer(a, p1, p2)
-    return http.Request(method: "GET", path: "/chat", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    return http.Request(
+        method: "GET",
+        path: "/chat",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
 }
 
 test "Accept answers with the first subprotocol the client offered that it supports, none when they share none or it supports none, and Conn.Protocol names it" (sys: &System) {
@@ -176,9 +198,7 @@ test "Accept answers with the first subprotocol the client offered that it suppo
 // http.Request, accepts it supporting protocols, asserts that the Conn's
 // Protocol is want (none when empty), and waits for the client's Close.
 AcceptPeer(l: &net.Listener, h: &Heap, io: Io, protocols: []str, want: str) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     c := st.Conn()
     var buf: [2048]u8 = [0; 2048]
     var n := 0
@@ -201,21 +221,27 @@ AcceptPeer(l: &net.Listener, h: &Heap, io: Io, protocols: []str, want: str) {
         return
     }
     for nf < 16 {
-        end := LineEnd(hd, at) else {
-            break
-        }
+        end := LineEnd(hd, at) else break
         if end == at + 2 {
             break
         }
         line := hd[at..end - 2]
         at = end
-        colon := Colon(line) else {
-            break
-        }
-        fs[nf] = http.Header(name: str.From(line[0..colon]) else { "" }, value: str.From(TrimOws(line[colon + 1..])) else { "" })
+        colon := Colon(line) else break
+        fs[nf] = http.Header(
+            name: str.From(line[0..colon]) else { "" },
+            value: str.From(TrimOws(line[colon + 1..])) else { "" },
+        )
         nf += 1
     }
-    req := http.Request(method: "GET", path: "/chat", query: "", headers: fs[0..nf], params: fs[0..0], body: "".AsBytes())
+    req := http.Request(
+        method: "GET",
+        path: "/chat",
+        query: "",
+        headers: fs[0..nf],
+        params: fs[0..0],
+        body: "".AsBytes(),
+    )
     t := http.Taken(conn: c, rest: "".AsBytes())
     ws := Accept(h, io, &req, t, protocols, AllowAll) else {
         t.Abandon()
@@ -237,7 +263,13 @@ AcceptPeer(l: &net.Listener, h: &Heap, io: Io, protocols: []str, want: str) {
 // DialAccept dials, offering offered, a Mk server that accepts supporting
 // protocols: whether the client Conn's Protocol is want (the server
 // asserts the same of its own).
-DialAccept(sys: &System, io: Io, offered: []str, protocols: []str, want: str): Error|url.Error!bool {
+DialAccept(
+    sys: &System,
+    io: Io,
+    offered: []str,
+    protocols: []str,
+    want: str,
+): Error|url.Error!bool {
     u := try url.Parse(sys.arena, "ws://127.0.0.1:7600/chat", none)
     l := try net.Listen(io, Addr)
     defer l.Close()
@@ -286,8 +318,14 @@ DialFails(sys: &System, io: Io, u: &url.Url, o: &Options): int {
 
 // Upgrade is RFC 6455 1.3's request fields, with version v.
 Upgrade(a: &Arena, v: str into a): OutOfMemory![]http.Header from a {
-    hs := try a.Put([http.Header(name: "Host", value: "server.example.com"), http.Header(name: "Upgrade", value: "websocket"),
-        http.Header(name: "Connection", value: "Upgrade"), http.Header(name: "Sec-WebSocket-Key", value: "dGhlIHNhbXBsZSBub25jZQ=="),
+    hs := try a.Put([http.Header(
+        name: "Host",
+        value: "server.example.com",
+    ), http.Header(name: "Upgrade", value: "websocket"),
+        http.Header(name: "Connection", value: "Upgrade"), http.Header(
+            name: "Sec-WebSocket-Key",
+            value: "dGhlIHNhbXBsZSBub25jZQ==",
+        ),
         http.Header(name: "Sec-WebSocket-Version", value: v)])
     return hs[..]
 }
@@ -295,13 +333,19 @@ Upgrade(a: &Arena, v: str into a): OutOfMemory![]http.Header from a {
 // AcceptOver accepts req over a fresh loopback connection whose Taken
 // holds rest, and returns the head the raw client read and, when Accept
 // succeeded, the first message the server received ("" after a refusal).
-AcceptOver(sys: &System, seed: u64, req: &http.Request, rest: []u8, frame: []u8): Error!(head: str, msg: str) from sys {
+AcceptOver(
+    sys: &System,
+    seed: u64,
+    req: &http.Request,
+    rest: []u8,
+    frame: []u8,
+): Error!(head: str, msg: str) from sys {
     var sm := try sim.Sim.New(sys.arena, seed)
     defer sm.Free()
     io := sm.Io()
     (c, s) := try Loop(io)
     onerr c.Abandon()
-    t := http.Taken(conn: s, rest: rest)
+    t := http.Taken(conn: s, rest)
     var buf: [256]u8 = [0; 256]
     sv := Accept(sys.heap, io, req, t, DefaultOptions.protocols, AllowAll) else e {
         t.Abandon()
@@ -330,21 +374,38 @@ AcceptOver(sys: &System, seed: u64, req: &http.Request, rest: []u8, frame: []u8)
     m := try sv.Recv(sys.arena, io)
     sv.Abandon()
     c.Abandon()
-    return (head: try sys.arena.Dup(str.From(buf[0..n]) else { "?" }), msg: try sys.arena.Dup(str.From(m.data) else { "?" }))
+    return (
+        head: try sys.arena.Dup(str.From(buf[0..n]) else { "?" }),
+        msg: try sys.arena.Dup(str.From(m.data) else { "?" }),
+    )
 }
 
 test "Accept answers RFC 6455 1.3's request with its 101 and accept value, keeps the bytes read past the request, and refuses version 8 with 426 naming 13" (sys: &System) {
     hs := try Upgrade(sys.arena, "13")
-    req := http.Request(method: "GET", path: "/chat", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    req := http.Request(
+        method: "GET",
+        path: "/chat",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
     hello: [11]u8 = [0x81, 0x85, 0x37, 0xFA, 0x21, 0x3D, 0x7F, 0x9F, 0x4D, 0x51, 0x58]
     (head, msg) := try AcceptOver(sys, 30, &req, "".AsBytes(), &hello)
     Assert(head == "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n")
     Assert(msg == "Hello")
     // The client's first frame read with the request, then a second.
-    (head: _, msg: m2) := try AcceptOver(sys, 31, &req, &hello, hello[0..0])
+    (msg: m2, ..) := try AcceptOver(sys, 31, &req, &hello, hello[0..0])
     Assert(m2 == "Hello")
     old := try Upgrade(sys.arena, "8")
-    r8 := http.Request(method: "GET", path: "/chat", query: "", headers: old, params: old[0..0], body: "".AsBytes())
+    r8 := http.Request(
+        method: "GET",
+        path: "/chat",
+        query: "",
+        headers: old,
+        params: old[0..0],
+        body: "".AsBytes(),
+    )
     (head: h8, msg: m8) := try AcceptOver(sys, 32, &r8, "".AsBytes(), &hello)
     Assert(h8 == "HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
     Assert(m8 == "")
@@ -352,7 +413,14 @@ test "Accept answers RFC 6455 1.3's request with its 101 and accept value, keeps
 
 test "AcceptWith applies caller Options and rejects an oversized fragmented frame header before reading payload" (sys: &System) {
     hs := try Upgrade(sys.arena, "13")
-    req := http.Request(method: "GET", path: "/chat", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    req := http.Request(
+        method: "GET",
+        path: "/chat",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
     var sm := try sim.Sim.New(sys.arena, 33)
     defer sm.Free()
     io := sm.Io()

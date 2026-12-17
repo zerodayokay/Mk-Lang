@@ -79,7 +79,7 @@ export Client.New(h: &Heap, l: ClientLimits): Client from h, l {
 /// Exchange borrows the client, so none can be open here. Never blocks or
 /// fails. O(idle connections); allocates nothing.
 export Client.Close(self) {
-    Client(heap, limits: _, slots, extra_slots, high_water: _, pool_lock: _, mux, mux_dial: _, drive_wake: _, drive_stop: _, drive_active: _, drive_ready: _, h3_state) := self
+    Client(heap, slots, extra_slots, mux, h3_state, ..) := self
     FreeSlots(slots)
     es := extra_slots.Load()
     if !raw.IsNull(es) {
@@ -146,17 +146,11 @@ export Client.Do(&self, a: &Arena, io: Io, req: &ClientRequest): Error!Exchange 
             // caller's as it is.
             return ex
         }
-        loc := Lookup(ex.headers, "location") else {
-            return ex
-        }
+        loc := Lookup(ex.headers, "location") else return ex
         // A copy in a: url.Parse stores its input into a, and loc
         // is a view of the reply, which holds self.
-        dloc := a.Dup(loc) else {
-            return ex
-        }
-        next := url.Parse(a, dloc, some(u)) else {
-            return ex
-        }
+        dloc := a.Dup(loc) else return ex
+        next := url.Parse(a, dloc, some(u)) else return ex
         if next.Scheme() != "http" && next.Scheme() != "https" {
             return ex
         }
@@ -177,7 +171,7 @@ export Client.Do(&self, a: &Arena, io: Io, req: &ClientRequest): Error!Exchange 
         if !SameOrigin(u, &next) {
             strip = true
         }
-        u = &*try a.Put(next)
+        u = &try a.Put(next)
     }
 }
 
@@ -203,7 +197,7 @@ export Client.Fetch(&self, a: &Arena, io: Io, req: &ClientRequest): Error!Reply 
     hs := try CopyHeaders(a, ex.headers)
     body := try ReadAllBody(a, io, mut ex, self.limits.body_bytes)
     try ex.Close(io)
-    return Reply(status: status, headers: hs, body: body)
+    return Reply(status, headers: hs, body)
 }
 
 // CopyHeaders copies hs, names and values, into a.
@@ -267,9 +261,7 @@ DrainBody(ex: mut Exchange) {
     var r := ex.Body(mut none_buf)
     var total := 0
     for total < 65536 {
-        n := r.Read(mut buf) else {
-            return
-        }
+        n := r.Read(mut buf) else return
         if n == 0 {
             return
         }
@@ -289,9 +281,7 @@ SameOrigin(a: &url.Url, b: &url.Url): bool {
 
 // PortOf is u's port, 0 when it is its scheme's default.
 PortOf(u: &url.Url): int {
-    p := u.Port() else {
-        return 0
-    }
+    p := u.Port() else return 0
     return int(p)
 }
 
@@ -300,7 +290,18 @@ PortOf(u: &url.Url): int {
 // another pooled one, when the server closed it before any byte of the
 // reply), else from a new one. st is the body from a Reader, when
 // DoStreaming sends one; a retry needs that no byte was taken from it.
-Client.Send(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Header, body: []u8, strip: bool, drop_body: bool, st: mut Stream): Error!Exchange from a, self {
+Client.Send(
+    &self,
+    a: &Arena,
+    io: Io,
+    method: str,
+    u: &url.Url,
+    headers: []Header,
+    body: []u8,
+    strip: bool,
+    drop_body: bool,
+    st: mut Stream,
+): Error!Exchange from a, self {
     scheme := u.Scheme()
     https := scheme == "https"
     if !https && scheme != "http" {
@@ -322,7 +323,20 @@ Client.Send(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Heade
     key := OriginOf(scheme, host, port)
     use_h2 := (https && self.limits.h2) || (!https && self.limits.h2c && !proxied)
     if https && !proxied && self.H3Running() && self.limits.h3.IsSome() {
-        if h3 := try self.SendH3(a, io, method, u, headers, body, strip, drop_body, st, key, host, port) {
+        if h3 := try self.SendH3(
+            a,
+            io,
+            method,
+            u,
+            headers,
+            body,
+            strip,
+            drop_body,
+            st,
+            key,
+            host,
+            port,
+        ) {
             self.RememberAltSvc(io, host, key, &h3)
             return h3
         }
@@ -331,9 +345,38 @@ Client.Send(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Heade
         fail NoSecureTransport
     }
     ex := if use_h2 {
-        try self.SendH2(a, io, method, u, headers, body, strip, drop_body, st, key, host, port, https)
+        try self.SendH2(
+            a,
+            io,
+            method,
+            u,
+            headers,
+            body,
+            strip,
+            drop_body,
+            st,
+            key,
+            host,
+            port,
+            https,
+        )
     } else {
-        try self.SendH1(a, io, method, u, headers, body, strip, drop_body, st, key, host, port, https, -1)
+        try self.SendH1(
+            a,
+            io,
+            method,
+            u,
+            headers,
+            body,
+            strip,
+            drop_body,
+            st,
+            key,
+            host,
+            port,
+            https,
+            -1,
+        )
     }
     if https && !proxied {
         self.RememberAltSvc(io, host, key, &ex)
@@ -343,9 +386,37 @@ Client.Send(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Heade
 
 // SendH1 is Send over HTTP/1.1. pre is a slot ClaimIdle took for key's
 // origin, used for the first attempt, or -1 to claim one here.
-Client.SendH1(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Header, body: []u8, strip: bool, drop_body: bool, st: mut Stream, key: Origin, host: str, port: int, https: bool, pre: int): Error!Exchange from a, self {
+Client.SendH1(
+    &self,
+    a: &Arena,
+    io: Io,
+    method: str,
+    u: &url.Url,
+    headers: []Header,
+    body: []u8,
+    strip: bool,
+    drop_body: bool,
+    st: mut Stream,
+    key: Origin,
+    host: str,
+    port: int,
+    https: bool,
+    pre: int,
+): Error!Exchange from a, self {
     proxied := self.limits.proxy.IsSome()
-    head := RequestHead(a, method, u, headers, body, strip, drop_body, proxied, self.limits.decoders, st.r.IsSome(), st.len) else e {
+    head := RequestHead(
+        a,
+        method,
+        u,
+        headers,
+        body,
+        strip,
+        drop_body,
+        proxied,
+        self.limits.decoders,
+        st.r.IsSome(),
+        st.len,
+    ) else e {
         if pre >= 0 {
             self.PoolSlotAt(pre).busy.Store(0)
         }
@@ -360,7 +431,10 @@ Client.SendH1(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
     var attempt := 0
     var first := pre
     for {
-        cl := if first >= 0 { Claim(slot: first, reused: true) } else { self.Claim(io, key, attempt == 0) }
+        cl := if first >= 0 { Claim(
+            slot: first,
+            reused: true,
+        ) } else { self.Claim(io, key, attempt == 0) }
         first = -1
         if cl.slot >= 0 {
             sl := self.PoolSlotAt(cl.slot)
@@ -394,7 +468,10 @@ Client.SendH1(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
             pg.Unlock()
         }
         got := self.Exchange(a, io, lm, key, method, head, body, st) else e {
-            stale := cl.reused && Retryable(e) && Idempotent(method) && LineUntouched(lm, io) && !st.took
+            stale := cl.reused && Retryable(e) && Idempotent(method) && LineUntouched(
+                lm,
+                io,
+            ) && !st.took
             AbandonLine(lm, io)
             if stale && attempt == 0 {
                 attempt = 1
@@ -408,7 +485,14 @@ Client.SendH1(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
 
 // AttachH1ToSlot installs an ALPN "http/1.1" fallback net.Conn into a claimed
 // HTTP/1.1 pool slot and links lm to it.
-Client.AttachH1ToSlot(&self, io: Io, lm: &Mutex[Line], slot_idx: int, key: Origin, c: net.Conn into self) {
+Client.AttachH1ToSlot(
+    &self,
+    io: Io,
+    lm: &Mutex[Line],
+    slot_idx: int,
+    key: Origin,
+    c: net.Conn into self,
+) {
     sl := self.PoolSlotAt(slot_idx)
     {
         var sg := sl.st.Lock(io.NoCancel()) else {
@@ -440,7 +524,17 @@ AttachH1ToLine(io: Io, lm: &Mutex[Line], c: net.Conn into lm) {
 
 // Exchange writes the request on the Line's connection and reads the
 // reply's head into an Exchange.
-Client.Exchange(&self, a: &Arena into lm, io: Io, lm: &Mutex[Line] into a, key: Origin, method: str, head: str, body: []u8, st: mut Stream): Error!Exchange from a, self {
+Client.Exchange(
+    &self,
+    a: &Arena into lm,
+    io: Io,
+    lm: &Mutex[Line] into a,
+    key: Origin,
+    method: str,
+    head: str,
+    body: []u8,
+    st: mut Stream,
+): Error!Exchange from a, self {
     try LineWrite(lm, io, head, body, st)
     var g := try lm.Lock(io)
     l := g.Mut()
@@ -503,7 +597,7 @@ Client.Exchange(&self, a: &Arena into lm, io: Io, lm: &Mutex[Line] into a, key: 
         }
     } else if h.chunked {
         l.mode = BodyChunked
-        l.ck = Chunk(state: CkSize, size: 0, digits: 0, off: 0, meta: 0)
+        l.ck = Chunk(state: CkSize, ..zero)
     } else if h.length >= 0 {
         l.mode = BodyLength
         l.left = h.length
@@ -518,7 +612,16 @@ Client.Exchange(&self, a: &Arena into lm, io: Io, lm: &Mutex[Line] into a, key: 
     hs := if dec.IsSome() { try WithoutFraming(a, h.headers) } else { h.headers }
     ver := if h.minor == 0 { HttpVersion.Http10 } else { HttpVersion.Http11 }
     rd := try BodyReader(a, io, lm, dec)
-    return Exchange(status: h.status, headers: hs, client: self, carrier: Carrier.H1(m: lm), version: ver, reader: rd, io: io, key: key)
+    return Exchange(
+        status: h.status,
+        headers: hs,
+        client: self,
+        carrier: Carrier.H1(m: lm),
+        version: ver,
+        reader: rd,
+        io,
+        key,
+    )
 }
 
 // NewLineIn puts an empty Line (with an uninitialized LineBuf read buffer) under its Mutex in a.
@@ -534,18 +637,20 @@ NewLineIn(a: &Arena): OutOfMemory!&Mutex[Line] from a {
 
 // DropLine releases a Line's connection, if it holds one.
 DropLine(l: Line) {
-    Line(slot: _, conn, ..) := l
-    match conn {
-        some(c) {
-            c.Abandon()
-        }
-        none {}
+    Line(conn, ..) := l
+    if c := conn {
+        c.Abandon()
     }
 }
 
 // BodyReader is the body's Reader over the Line, in a: the raw Reader, and
 // dec's decoding Reader over it when the reply is encoded.
-BodyReader(a: &Arena into lm, io: Io, lm: &Mutex[Line] into a, dec: ?compress.Content): OutOfMemory!mut Reader from a {
+BodyReader(
+    a: &Arena into lm,
+    io: Io,
+    lm: &Mutex[Line] into a,
+    dec: ?compress.Content,
+): OutOfMemory!mut Reader from a {
     empty := try a.Slice[u8](0)
     raw := try a.Put((&LineReads).Reader(io, lm, empty))
     if d := dec {
@@ -620,7 +725,19 @@ WithoutFraming(a: &Arena, hs: []Header): OutOfMemory![]Header from a, hs *hs int
 // https: in the tunnel it would reach the origin), then Accept-Encoding
 // and the framing: Content-Length (body's, or slen for a streamed body),
 // or Transfer-Encoding: chunked for a streamed body of no stated length.
-RequestHead(a: &Arena, method: str, u: &url.Url, headers: []Header, body: []u8, strip: bool, drop_body: bool, proxied: bool, decoders: []compress.Content, streamed: bool, slen: ?i64): OutOfMemory!str from a {
+RequestHead(
+    a: &Arena,
+    method: str,
+    u: &url.Url,
+    headers: []Header,
+    body: []u8,
+    strip: bool,
+    drop_body: bool,
+    proxied: bool,
+    decoders: []compress.Content,
+    streamed: bool,
+    slen: ?i64,
+): OutOfMemory!str from a {
     tunnel := proxied && u.Scheme() == "https"
     var t := Text.New(a)
     try t.Push(method)
@@ -712,9 +829,7 @@ PushTarget(a: &Arena, t: mut Text, s: str, query: bool): OutOfMemory!void {
         }
     }
     // Every byte written is ASCII, so the text is UTF-8.
-    text := rt.StrFrom(out[0..n]) else {
-        fail OutOfMemory
-    }
+    text := rt.StrFrom(out[0..n]) else fail OutOfMemory
     try t.Push(text)
 }
 
@@ -739,25 +854,53 @@ UpperHex(d: int): u8 {
 
 // ClientOwned: a field the client writes itself (RFC 9112 6.1, 9.6).
 ClientOwned(name: str): bool {
-    return EqFold(name, "host") || EqFold(name, "connection") || EqFold(name, "content-length") || EqFold(name, "transfer-encoding") || EqFold(name, "keep-alive") || EqFold(name, "upgrade") || EqFold(name, "te")
+    return EqFold(name, "host") || EqFold(name, "connection") || EqFold(
+        name,
+        "content-length",
+    ) || EqFold(
+        name,
+        "transfer-encoding",
+    ) || EqFold(name, "keep-alive") || EqFold(name, "upgrade") || EqFold(name, "te")
 }
 
 // Credential: a field not sent to another origin after a redirect.
 Credential(name: str): bool {
-    return EqFold(name, "authorization") || EqFold(name, "proxy-authorization") || EqFold(name, "cookie") || EqFold(name, "cookie2") || EqFold(name, "www-authenticate") || EqFold(name, "proxy-authenticate")
+    return EqFold(name, "authorization") || EqFold(
+        name,
+        "proxy-authorization",
+    ) || EqFold(name, "cookie") || EqFold(name, "cookie2") || EqFold(
+        name,
+        "www-authenticate",
+    ) || EqFold(
+        name,
+        "proxy-authenticate",
+    )
 }
 
 // BodyHeader: a field describing the request payload, dropped when a 3xx
 // redirect drops the body (303, or 301/302 after POST).
 BodyHeader(name: str): bool {
-    return EqFold(name, "content-encoding") || EqFold(name, "content-language") || EqFold(name, "content-location") || EqFold(name, "content-type")
+    return EqFold(
+        name,
+        "content-encoding",
+    ) || EqFold(
+        name,
+        "content-language",
+    ) || EqFold(name, "content-location") || EqFold(name, "content-type")
 }
 
 // SkipOutHeader reports whether an outgoing user header must be omitted on
 // this request (framing/hop-by-hop owned by the client, sensitive auth on
 // cross-origin redirects, dropped-body headers after 303/301/302-POST, or
 // Accept-Encoding when ClientLimits.decoders manages it).
-SkipOutHeader(name: str, strip_creds: bool, strip_body: bool, tunnel: bool, has_decoders: bool, h2: bool): bool {
+SkipOutHeader(
+    name: str,
+    strip_creds: bool,
+    strip_body: bool,
+    tunnel: bool,
+    has_decoders: bool,
+    h2: bool,
+): bool {
     if h2 {
         if EqFold(name, "proxy-connection") {
             return true
@@ -765,7 +908,10 @@ SkipOutHeader(name: str, strip_creds: bool, strip_body: bool, tunnel: bool, has_
     } else if !IsToken(name) {
         return true
     }
-    return ClientOwned(name) || strip_creds && Credential(name) || strip_body && BodyHeader(name) || tunnel && EqFold(name, "proxy-authorization") || has_decoders && EqFold(name, "accept-encoding")
+    return ClientOwned(name) || strip_creds && Credential(name) || strip_body && BodyHeader(name) || tunnel && EqFold(
+        name,
+        "proxy-authorization",
+    ) || has_decoders && EqFold(name, "accept-encoding")
 }
 
 // OriginOf is the pool key of scheme://host:port, n = -1 when it does not
@@ -811,7 +957,15 @@ OriginEq(x: &Origin, y: &Origin): bool {
 
 // Connect makes a connection to host:port within the connect limit
 // (time.TimedOut past it): Open's resolve, dial and handshake.
-Connect(h: &Heap, lim: &ClientLimits, a: &Arena, io: Io, host: str, port: int, https: bool): Error!net.Conn from h {
+Connect(
+    h: &Heap,
+    lim: &ClientLimits,
+    a: &Arena,
+    io: Io,
+    host: str,
+    port: int,
+    https: bool,
+): Error!net.Conn from h {
     bare := if host.Len() > 2 && host.Byte(0) == 0x5B { host[1..host.Len() - 1] } else { host }
     var out: ?net.Conn = none
     var err: ?Error = none
@@ -846,7 +1000,15 @@ Connect(h: &Heap, lim: &ClientLimits, a: &Arena, io: Io, host: str, port: int, h
 // Open dials host:port, or the proxy and through it (Reach), and, for
 // https, hands the connection to the secure connector with host as the
 // name to check; a failed handshake releases the connection.
-Open(h: &Heap, lim: &ClientLimits, a: &Arena, io: Io, host: str, port: int, https: bool): Error!?net.Conn from h {
+Open(
+    h: &Heap,
+    lim: &ClientLimits,
+    a: &Arena,
+    io: Io,
+    host: str,
+    port: int,
+    https: bool,
+): Error!?net.Conn from h {
     c := try Reach(lim, a, io, host, port, https)
     if !https {
         return some(c)

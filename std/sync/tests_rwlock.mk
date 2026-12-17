@@ -193,17 +193,13 @@ test "Conc-RwLock a reader cancelled behind a writer" (sys: &System) {
 }
 
 RwTryRead(l: &RwLock[i64], io: Io): int {
-    r := l.LockRead(io) else {
-        return 1
-    }
+    r := l.LockRead(io) else return 1
     r.Unlock()
     return 0
 }
 
 RwTryWrite(l: &RwLock[i64], io: Io): int {
-    g := l.Lock(io) else {
-        return 1
-    }
+    g := l.Lock(io) else return 1
     g.Unlock()
     return 0
 }

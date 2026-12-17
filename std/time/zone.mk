@@ -110,7 +110,11 @@ Zone.PeriodOf(&self, i: int, u: i64): Period {
         return Period(start: self.trans[i], end: NoEnd, off: self.offs[i])
     }
     p := self.rule.At(u)
-    return Period(start: if p.start < self.trans[i] { self.trans[i] } else { p.start }, end: p.end, off: p.off)
+    return Period(
+        start: if p.start < self.trans[i] { self.trans[i] } else { p.start },
+        end: p.end,
+        off: p.off,
+    )
 }
 
 // LastAtOrBefore is the greatest i with t[i] <= u; t is sorted, non-empty
@@ -243,5 +247,5 @@ export Zone.ResolveAllSec(&self, local_sec: i64): (count: int, t0: i64, t1: i64)
         t0 = t1
         t1 = tmp
     }
-    return (count: count, t0: t0, t1: t1)
+    return (count, t0, t1)
 }

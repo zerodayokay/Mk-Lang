@@ -46,7 +46,13 @@ export ListenWith(io: Io, addr: str, backlog: int, reuse: bool): core.IoResult {
 /// Windows reuse_port is a no-op because Winsock has no kernel SO_REUSEPORT.
 /// Under std.sim, reuse_port true allows multiple listeners on the same port
 /// and distributes incoming dials deterministically across them.
-export ListenWithPort(io: Io, addr: str, backlog: int, reuse: bool, reuse_port: bool): core.IoResult {
+export ListenWithPort(
+    io: Io,
+    addr: str,
+    backlog: int,
+    reuse: bool,
+    reuse_port: bool,
+): core.IoResult {
     var a := CallOf(core.IoOpListen, core.IoRouteWhole, 0, ListenJob)
     a.p = raw.StrData(addr)
     a.pn = addr.Len()

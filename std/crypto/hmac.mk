@@ -106,7 +106,7 @@ Hmac256Key.New(key: []u8): Hmac256Key {
     var outer := hash.Sha256State.New()
     op := HmacPad(k, 64, 0x5c)
     outer.Bytes(op[0..64])
-    return Hmac256Key(inner: inner, outer: outer)
+    return Hmac256Key(inner, outer)
 }
 
 // Hmac256Key.Finish is the tag of the message absorbed into s, a copy of
@@ -139,7 +139,7 @@ Hmac384Key.New(key: []u8): Hmac384Key {
     var outer := hash.Sha384State.New()
     op := HmacPad(k, 128, 0x5c)
     outer.Bytes(&op)
-    return Hmac384Key(inner: inner, outer: outer)
+    return Hmac384Key(inner, outer)
 }
 
 // Hmac384Key.Finish is the tag of the message absorbed into s, a copy of
@@ -172,7 +172,7 @@ Hmac512Key.New(key: []u8): Hmac512Key {
     var outer := hash.Sha512State.New()
     op := HmacPad(k, 128, 0x5c)
     outer.Bytes(&op)
-    return Hmac512Key(inner: inner, outer: outer)
+    return Hmac512Key(inner, outer)
 }
 
 // Hmac512Key.Finish is the tag of the message absorbed into s, a copy of
@@ -218,7 +218,7 @@ export HmacState.New(h: HashKind, key: []u8): HmacState {
             HmacCore.S512(key: k, cur: k.inner)
         }
     }
-    return HmacState(h: h, core: c)
+    return HmacState(h, core: c)
 }
 
 /// Absorbs data into the incremental HMAC state. Any chunking produces the
@@ -229,17 +229,17 @@ export HmacState.Write(mut self, data: []u8) {
         .S256(key, cur) {
             var s := cur
             s.Bytes(data)
-            self.core = HmacCore.S256(key: key, cur: s)
+            self.core = HmacCore.S256(key, cur: s)
         }
         .S384(key, cur) {
             var s := cur
             s.Bytes(data)
-            self.core = HmacCore.S384(key: key, cur: s)
+            self.core = HmacCore.S384(key, cur: s)
         }
         .S512(key, cur) {
             var s := cur
             s.Bytes(data)
-            self.core = HmacCore.S512(key: key, cur: s)
+            self.core = HmacCore.S512(key, cur: s)
         }
     }
 }
@@ -276,14 +276,14 @@ export HmacState.Sum(&self, out: mut []u8): BadLength!int {
 /// allocates nothing.
 export HmacState.Reset(mut self) {
     match self.core {
-        .S256(key, cur: _) {
-            self.core = HmacCore.S256(key: key, cur: key.inner)
+        .S256(key, ..) {
+            self.core = HmacCore.S256(key, cur: key.inner)
         }
-        .S384(key, cur: _) {
-            self.core = HmacCore.S384(key: key, cur: key.inner)
+        .S384(key, ..) {
+            self.core = HmacCore.S384(key, cur: key.inner)
         }
-        .S512(key, cur: _) {
-            self.core = HmacCore.S512(key: key, cur: key.inner)
+        .S512(key, ..) {
+            self.core = HmacCore.S512(key, cur: key.inner)
         }
     }
 }

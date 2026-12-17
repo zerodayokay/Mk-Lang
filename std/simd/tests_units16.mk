@@ -11,7 +11,17 @@
 
 const ConstArrHit: [4]u16 = [u16(0x0041), u16(0xD83D), u16(0xDE00), u16(0xFFFF)]
 const ConstArrShort: [3]u16 = [u16(1), u16(2), u16(3)]
-const ConstArrNine: [9]u16 = [u16(10), u16(20), u16(30), u16(40), u16(50), u16(60), u16(70), u16(80), u16(90)]
+const ConstArrNine: [9]u16 = [
+    u16(10),
+    u16(20),
+    u16(30),
+    u16(40),
+    u16(50),
+    u16(60),
+    u16(70),
+    u16(80),
+    u16(90),
+]
 const ConstArrPairA: [2]u16 = [u16(10), u16(20)]
 const ConstArrPairB: [2]u16 = [u16(10), u16(21)]
 const ConstArrCnt: [9]u16 = [u16(1), u16(2), u16(1), u16(3), u16(1), u16(4), u16(1), u16(5), u16(1)]

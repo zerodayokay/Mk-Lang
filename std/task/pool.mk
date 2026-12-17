@@ -137,8 +137,7 @@ struct PoolHooks {
     inline: raw.Atomic[u32]
 }
 
-var PoolHook: PoolHooks = PoolHooks(fail_start: raw.Atomic[u32].New(0), gate: raw.Atomic[u32].New(0),
-    early: raw.Atomic[u32].New(0), early_task: raw.Atomic[u64].New(0), inline: raw.Atomic[u32].New(0))
+var PoolHook: PoolHooks = Zero[PoolHooks]()
 
 // PoolEarlyHold holds the pool thread of the named task's job when it
 // reaches the armed early gate.
@@ -265,7 +264,14 @@ export BlockingWait(job: fn(*sys.Op), op: *sys.Op, cancellable: bool): core.SysE
 
 // BlockingIn is Blocking between the task's hooks (hooks.mk); t is null off
 // a task stack.
-BlockingIn(t: *Task, job: fn(*sys.Op), op: *sys.Op, cancellable: bool, whole: bool, wait: bool): core.SysErr {
+BlockingIn(
+    t: *Task,
+    job: fn(*sys.Op),
+    op: *sys.Op,
+    cancellable: bool,
+    whole: bool,
+    wait: bool,
+): core.SysErr {
     if raw.IsNull(t) {
         job(op)
         return core.SysErr.None
@@ -273,9 +279,16 @@ BlockingIn(t: *Task, job: fn(*sys.Op), op: *sys.Op, cancellable: bool, whole: bo
     if cancellable && Cancelled(t) {
         return core.SysErr.Canceled
     }
-    var j := PoolJob(job: job, op: op, task: t, wake: raw.Atomic[u32].New(Pending), phase: JobNew, cancel: 0,
-        canceled: false, whole: whole, wait: wait, slot: 0, listed: false, next: raw.Null[PoolJob](), prev: raw.Null[PoolJob](),
-        cnext: raw.Null[PoolJob](), cprev: raw.Null[PoolJob]())
+    var j := PoolJob(
+        job,
+        op,
+        task: t,
+        wake: raw.Atomic[u32].New(Pending),
+        phase: JobNew,
+        whole,
+        wait,
+        ..zero
+    )
     jp := raw.OfMut(mut j)
     var sc := raw.Null[ScopeRec]()
     unsafe "j is in this frame until ParkUntil returns and the task is unregistered" {

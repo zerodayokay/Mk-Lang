@@ -101,7 +101,11 @@ test "StreamTable client DATA appends and drains across multiple 16 KiB pages" (
     var out: [20000]u8 = [0; 20000]
     var got := 0
     for got < 20000 {
-        n := tbl.ReadClientData(a, idx, mut out[got..got + if 20000 - got < 3333 { 20000 - got } else { 3333 }])
+        n := tbl.ReadClientData(
+            a,
+            idx,
+            mut out[got..got + if 20000 - got < 3333 { 20000 - got } else { 3333 }],
+        )
         Assert(n > 0)
         got += n
     }

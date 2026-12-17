@@ -16,9 +16,7 @@ TioMs(n: i64): Duration {
 
 // TioSleepFails is 1 when io.Sleep(d) is Canceled, else 0.
 TioSleepFails(io: Io, d: Duration): int {
-    io.Sleep(d) else {
-        return 1
-    }
+    io.Sleep(d) else return 1
     return 0
 }
 
@@ -83,9 +81,7 @@ test "Random fills the buffer, and is Canceled in a cancelled scope" (sys: &Syst
 
 TioYielder(io: Io, n: int, done: &raw.Atomic[i64]) {
     for _ in 0..n {
-        io.Yield() else {
-            return
-        }
+        io.Yield() else return
     }
     _ = done.Add(1)
 }
@@ -164,16 +160,12 @@ struct TioCtx {
 }
 
 TioWork(ctx: TioCtx, ch: &Chan[int]) {
-    ctx.io.Sleep(TioMs(10)) else {
-        return
-    }
+    ctx.io.Sleep(TioMs(10)) else return
     ch.Send(ctx.io, 42) else {}
 }
 
 TioRecv(ch: &Chan[int], io: Io): int {
-    x := ch.Recv(io) else {
-        return -1
-    }
+    x := ch.Recv(io) else return -1
     return x
 }
 
@@ -229,9 +221,7 @@ TioOrder(m: &Map[int, int]): u64 {
 
 // TioKeyFails is 1 when HashKey.New(io) is Canceled, else 0.
 TioKeyFails(io: Io): int {
-    _ = HashKey.New(io) else {
-        return 1
-    }
+    _ = HashKey.New(io) else return 1
     return 0
 }
 

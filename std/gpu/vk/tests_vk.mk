@@ -49,7 +49,17 @@ CheckAllZero(bytes: []u8) {
     }
 }
 
-SubmitClearSwapView(dev: mut Device, ser: u64, view_id: u64, w: int, h: int, r: f32, g: f32, b: f32, a: f32): Error!void {
+SubmitClearSwapView(
+    dev: mut Device,
+    ser: u64,
+    view_id: u64,
+    w: int,
+    h: int,
+    r: f32,
+    g: f32,
+    b: f32,
+    a: f32,
+): Error!void {
     words := [
         TestPackHdr(OpBeginRendering, 9, 1, Cast[u32](w)),
         TestPackU32Pair(Cast[u32](h), 0),
@@ -80,9 +90,9 @@ VkSkipReason(sys: &System): ?str {
     if !IsAvailable(sys.io) {
         return some("no vulkan loader")
     }
-    var a := Arena.New(sys.heap) else { return some("oom") }
+    var a := Arena.New(sys.heap) else return some("oom")
     defer a.Free()
-    ads := EnumAdapters(&a, sys.io) else { return some("no vulkan adapter") }
+    ads := EnumAdapters(&a, sys.io) else return some("no vulkan adapter")
     if ads.Len() == 0 {
         return some("no vulkan adapter")
     }
@@ -124,30 +134,20 @@ test "vk Open, TLSF + dedicated memory, zeroing, and Close zero leaks" (sys: &Sy
     // 1. Small host-readable zeroed buffer -> verify zero bytes.
     b_map := try d.CreateBuffer(BufferDesc(
         size: 1024,
-        vertex: false,
-        index: false,
-        uniform: false,
-        uniform_dynamic: false,
-        storage: false,
         copy_src: true,
         copy_dst: true,
         map_read: true,
-        map_write: false,
         label: "zero-map-buf",
+        ..zero
     ))
     // 2. Large buffer >= 32 MiB triggers dedicated VkDeviceMemory allocation path.
     b_ded := try d.CreateBuffer(BufferDesc(
         size: 36 * 1024 * 1024,
         vertex: true,
-        index: false,
-        uniform: false,
-        uniform_dynamic: false,
         storage: true,
-        copy_src: false,
         copy_dst: true,
-        map_read: false,
-        map_write: false,
         label: "dedicated-buf",
+        ..zero
     ))
     // 3. 16x16 RGBA8 texture -> must be zero-initialized on GPU before first use.
     tex := try d.CreateTexture(TextureDesc(
@@ -196,15 +196,9 @@ test "vk Open, TLSF + dedicated memory, zeroing, and Close zero leaks" (sys: &Sy
     b_reuse := try d.CreateBuffer(BufferDesc(
         size: 4096,
         vertex: true,
-        index: false,
-        uniform: false,
-        uniform_dynamic: false,
-        storage: false,
-        copy_src: false,
         copy_dst: true,
-        map_read: false,
-        map_write: false,
         label: "reuse-buf",
+        ..zero
     ))
     d.DestroyBuffer(b_reuse)
     d.DestroyBuffer(b_map)
@@ -247,7 +241,7 @@ test "vk waiter thread completion, retarget, and injected device loss" (sys: &Sy
     var saw_loss := false
     d.SubmitStream(2, &empty_c, &empty_b, &empty_l) else e {
         match e {
-            DeviceLost(reason: _) { saw_loss = true }
+            DeviceLost(..) { saw_loss = true }
             _ { Assert(false) }
         }
     }
@@ -294,13 +288,9 @@ test "vk Test-profile layout tracker clean pass and BugSkipGlobalBarrier" (sys: 
         vk_format: vulkan.VkFormatR8g8b8a8Unorm,
         format_idx: 11,
         dim: 1,
-        aspect: 0,
-        first_mip: 0,
         mip_count: 1,
-        first_layer: 0,
         layer_count: 1,
-        is_depth: false,
-        has_stencil: false,
+        ..zero
     ))
 
     barriers := [BarrierCmd(
@@ -409,7 +399,17 @@ test "vk swapchain 10x frames, present-no-submit, resize, 0x0 hidden, and zero l
         }
         Assert(ar.status == AcqReady && ar.view_id != 0)
         info := d.GetSwapchainInfo(sc)
-        try SubmitClearSwapView(mut d, ser, ar.view_id, info.width, info.height, 0.1 * Cast[f32](fi), 0.2, 0.4, 1.0)
+        try SubmitClearSwapView(
+            mut d,
+            ser,
+            ar.view_id,
+            info.width,
+            info.height,
+            0.1 * Cast[f32](fi),
+            0.2,
+            0.4,
+            1.0,
+        )
         ser += 1
         _ = try d.SwapchainPresent(sc, ar.image_idx, ser, ser + 1)
         ser += 2
@@ -434,7 +434,17 @@ test "vk swapchain 10x frames, present-no-submit, resize, 0x0 hidden, and zero l
         ar_r := try d.SwapchainAcquire(io, sc, rw, rh)
         if ar_r.status == AcqReady {
             info := d.GetSwapchainInfo(sc)
-            try SubmitClearSwapView(mut d, ser, ar_r.view_id, info.width, info.height, 0.0, 0.5, 0.5, 1.0)
+            try SubmitClearSwapView(
+                mut d,
+                ser,
+                ar_r.view_id,
+                info.width,
+                info.height,
+                0.0,
+                0.5,
+                0.5,
+                1.0,
+            )
             ser += 1
             _ = try d.SwapchainPresent(sc, ar_r.image_idx, ser, ser + 1)
             ser += 2
@@ -447,7 +457,17 @@ test "vk swapchain 10x frames, present-no-submit, resize, 0x0 hidden, and zero l
     ar_rec := try d.SwapchainAcquire(io, sc, 256, 256)
     if ar_rec.status == AcqReady {
         info := d.GetSwapchainInfo(sc)
-        try SubmitClearSwapView(mut d, ser, ar_rec.view_id, info.width, info.height, 1.0, 0.0, 0.0, 1.0)
+        try SubmitClearSwapView(
+            mut d,
+            ser,
+            ar_rec.view_id,
+            info.width,
+            info.height,
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+        )
         ser += 1
         _ = try d.SwapchainPresent(sc, ar_rec.image_idx, ser, ser + 1)
         ser += 2

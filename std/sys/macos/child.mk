@@ -325,7 +325,11 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
         }
         p.group = s.group
         p.join = s.stdio[2] == core.IoStdJoin
-        f := FindProgram(args[0], raw.Offset(pg, PgCand), raw.Slice(raw.Offset(pg, path_off), pathlen))
+        f := FindProgram(
+            args[0],
+            raw.Offset(pg, PgCand),
+            raw.Slice(raw.Offset(pg, path_off), pathlen),
+        )
         if f.err != core.SysErr.None {
             r = f
         } else {
@@ -342,7 +346,14 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
 // the child's dup2 onto 3 to 3 + n - 1 never meets another's source; the
 // duplicates are the plan's array. A lent stream is duplicated at 3 or
 // above, so the dup2s onto 0 to 2 never meet each other's sources.
-SpawnExIn(pg: *u8, p: mut SpawnPlan, s: mut core.IoSpawnReq, src: [3]uint, pty: uint, named: []uint): OsResult {
+SpawnExIn(
+    pg: *u8,
+    p: mut SpawnPlan,
+    s: mut core.IoSpawnReq,
+    src: [3]uint,
+    pty: uint,
+    named: []uint,
+): OsResult {
     // own: the descriptors made for the child, each closed once below.
     var own: [3]int = [-1, -1, -1]
     var mine: [3]int = [-1, -1, -1]
@@ -567,7 +578,10 @@ SizeSlot(fd: uint): *raw.Atomic[u32] {
         }
     }
     unsafe "fd < MaxFds, and the table holds MaxFds words" {
-        return raw.PtrCast[u8, raw.Atomic[u32]](raw.Offset(raw.FromAddr[u8](Trunc[uint](b)), Trunc[int](fd) * 4))
+        return raw.PtrCast[
+            u8,
+            raw.Atomic[u32],
+        ](raw.Offset(raw.FromAddr[u8](Trunc[uint](b)), Trunc[int](fd) * 4))
     }
 }
 
@@ -775,7 +789,11 @@ TermAvail(h: uint): i64 {
     var name: [16]u64 = [0; 16]
     var avail: i32 = 0
     unsafe "TIOCPTYGNAME writes at most 128 bytes into name; FIONREAD and TIOCOUTQ write one int" {
-        req := if ioctl(Trunc[i32](h), ChTiocptygname, raw.PtrCast[u64, u8](raw.DataMut(mut name))) == 0 {
+        req := if ioctl(
+            Trunc[i32](h),
+            ChTiocptygname,
+            raw.PtrCast[u64, u8](raw.DataMut(mut name)),
+        ) == 0 {
             ChTiocoutq
         } else {
             ChFionread

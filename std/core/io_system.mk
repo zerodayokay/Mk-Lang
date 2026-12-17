@@ -217,7 +217,11 @@ export FlushStdCode(p: *Process, io: Io, code: int): int {
     }
     if !out && err {
         unsafe "p is the runtime's live Process" {
-            _ = WriteHandle(IoMasked(io), (*ProcStream(p, 1)).h, "error: WriteError on stdout\n".AsBytes())
+            _ = WriteHandle(
+                IoMasked(io),
+                (*ProcStream(p, 1)).h,
+                "error: WriteError on stdout\n".AsBytes(),
+            )
         }
     }
     if code == 0 {
@@ -236,6 +240,12 @@ export TryFlushStd(p: *Process, io: Io) {
 }
 /// Builds the System the runtime hands Main. Std-internal. O(1); it
 /// allocates nothing.
-export NewSystem(args: []str, io: Io, arena: &Arena, heap: &Heap, p: *Process): System from args, arena, heap {
-    return System(args: args, io: io, arena: arena, heap: heap, proc: p)
+export NewSystem(
+    args: []str,
+    io: Io,
+    arena: &Arena,
+    heap: &Heap,
+    p: *Process,
+): System from args, arena, heap {
+    return System(args, io, arena, heap, proc: p)
 }

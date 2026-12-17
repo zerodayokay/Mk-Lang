@@ -77,7 +77,7 @@ Stream(i: int, cap: int): core.BufState {
     if h == 0 || raw.IsNull(buf) {
         rt.Fatal("cannot allocate the standard streams")
     }
-    return core.BufState(lock: raw.Atomic[u32].New(0), h: h, buf: buf, len: 0, cap: cap, start: 0)
+    return core.BufState(lock: raw.Atomic[u32].New(0), h, buf, len: 0, cap, start: 0)
 }
 
 // Boot carries Start's values to the rest of the start on carrier 0's system
@@ -98,7 +98,10 @@ struct Boot {
 TaskInit(boot: *Boot) {
     p := sys.Reserve(TaskStateBytes, 65536)
     b := sys.Reserve(BucketBytes, 65536)
-    if raw.IsNull(p) || raw.IsNull(b) || !sys.Commit(p, TaskStateBytes) || !sys.Commit(b, BucketBytes) {
+    if raw.IsNull(p) || raw.IsNull(b) || !sys.Commit(
+        p,
+        TaskStateBytes,
+    ) || !sys.Commit(b, BucketBytes) {
         rt.Fatal("cannot reserve task stacks")
     }
     unsafe "fresh zero pages for the scheduler's state" {
@@ -217,7 +220,7 @@ export Start(sp: *u8): never {
         (*p).stdin = Stream(0, 65536)
     }
     rt.SetNativeIo(NativeIo())
-    var boot := Boot(sp: sp, backend: backend, lo: 0, hi: 0, want: 0, lib: false)
+    var boot := Boot(sp, backend, lo: 0, hi: 0, want: 0, lib: false)
     if Target.os == Os.Linux || Target.os == Os.Macos || !rt.UsesTasks() {
         // An 8 MiB system stack for carrier 0, mapped as
         // sys.ThreadStart maps carrier k's (a guard page, then the stack;
@@ -250,7 +253,10 @@ export Start(sp: *u8): never {
         unsafe "base is a fresh reservation of size + 4 KiB" {
             if Target.os == Os.Windows {
                 top := raw.FromAddr[u8](boot.hi - Trunc[uint](StartCommit))
-                if !sys.Commit(top, StartCommit) || !sys.GuardPages(raw.Offset(top, -rt.WinGuardBytes), rt.WinGuardBytes) {
+                if !sys.Commit(top, StartCommit) || !sys.GuardPages(
+                    raw.Offset(top, -rt.WinGuardBytes),
+                    rt.WinGuardBytes,
+                ) {
                     rt.Fatal("cannot reserve task stacks")
                 }
             } else if !sys.CommitStack(raw.Offset(base, g), size) {
@@ -258,7 +264,12 @@ export Start(sp: *u8): never {
             }
         }
         unsafe "boot and from stay in Start's frame, which is never popped" {
-            InitContext(raw.Of(&to), raw.FromAddr[u8](boot.hi), StartOn, raw.PtrCast[Boot, u8](raw.Of(&boot)))
+            InitContext(
+                raw.Of(&to),
+                raw.FromAddr[u8](boot.hi),
+                StartOn,
+                raw.PtrCast[Boot, u8](raw.Of(&boot)),
+            )
             if Target.os == Os.Windows {
                 // StackBase, StackLimit, DeallocationStack and
                 // GuaranteedStackBytes, as Context1 sets a task's.
@@ -293,7 +304,11 @@ StartOn(p: *u8) {
             boot := raw.PtrCast[u8, Boot](p)
             (lo, hi) := sys.ThreadStackBounds()
             mapped := (*boot).hi != 0
-            rt.SetSysStack(0, if mapped { (*boot).lo } else { lo }, if mapped { (*boot).hi } else { hi })
+            rt.SetSysStack(
+                0,
+                if mapped { (*boot).lo } else { lo },
+                if mapped { (*boot).hi } else { hi },
+            )
         }
         MainEntry(raw.Null[u8]())
         rt.Fatal("scheduler: Main returned past Finish")

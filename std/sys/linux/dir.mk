@@ -89,7 +89,10 @@ StatInto(dir: uint, name: *u8, flags: uint, st: mut core.IoStat): int {
         st.kind = kind
         // A directory's or link's st_size is the file system's, not a
         // length (Windows reports 0 for both): 0 on both targets.
-        st.size = if kind == core.IoKindFile || kind == core.IoKindOther { Trunc[i64](Get64(p, 40)) } else { 0 }
+        st.size = if kind == core.IoKindFile || kind == core.IoKindOther { Trunc[i64](Get64(
+            p,
+            40,
+        )) } else { 0 }
         st.modified = StatNanos(Trunc[i64](Get64(p, 112)), i64(Get32(p, 120)))
         return 0
     }
@@ -172,7 +175,10 @@ DirKindOnly(block: mut []u8) {
 // IsDots: the n-byte name at nm is . or ..
 IsDots(nm: *u8, n: int): bool {
     unsafe "nm holds n bytes" {
-        return (n == 1 && raw.Read(nm) == 46) || (n == 2 && raw.Read(nm) == 46 && raw.Read(raw.Offset(nm, 1)) == 46)
+        return (n == 1 && raw.Read(nm) == 46) || (n == 2 && raw.Read(nm) == 46 && raw.Read(raw.Offset(
+            nm,
+            1,
+        )) == 46)
     }
 }
 
@@ -211,7 +217,15 @@ export DirFill(h: uint, block: mut []u8): OsResult {
         var fill := Trunc[int](Get64(b, 8))
         if pos >= fill {
             _ = TestPoint(12)
-            r := Syscall(Nrs().getdents64, h, raw.Addr(data), Trunc[uint](DirFacts - DirHead), 0, 0, 0)
+            r := Syscall(
+                Nrs().getdents64,
+                h,
+                raw.Addr(data),
+                Trunc[uint](DirFacts - DirHead),
+                0,
+                0,
+                0,
+            )
             if IsErr(r) {
                 return Result(r)
             }
@@ -225,7 +239,7 @@ export DirFill(h: uint, block: mut []u8): OsResult {
             pos = 0
             fill = r
         }
-        var st := core.IoStat(kind: 0, size: 0, modified: 0)
+        var st := Zero[core.IoStat]()
         kinds := Get64(b, 24) == 1
         for pos < fill {
             rec := raw.Offset(data, pos)

@@ -11,7 +11,6 @@
 // memory at Device.Close.
 
 import c.vulkan
-import std.mem
 import std.raw
 
 const VkBlockSize: u64 = 64 * 1024 * 1024
@@ -60,7 +59,7 @@ TlsfMap(size: u64): (fl: int, sl: int) {
         return (fl: TlsfFlMax - 1, sl: TlsfSlCount - 1)
     }
     sl := Cast[int]((size >> Cast[u64](msb - 4)) & 15)
-    return (fl: fl, sl: sl)
+    return (fl, sl)
 }
 
 TlsfMapSearch(size: u64): (fl: int, sl: int) {
@@ -85,7 +84,7 @@ AlignUpMem(v: u64, align: u64): u64 {
 
 VkTlsf.New(a: &Alloc, total: u64): OutOfMemory!VkTlsf {
     var t := VkTlsf(
-        total: total,
+        total,
         free_bytes: total,
         fl_bitmap: 0,
         sl_bitmap: [0; 32],
@@ -94,9 +93,18 @@ VkTlsf.New(a: &Alloc, total: u64): OutOfMemory!VkTlsf {
         free_nodes: HeapList[i32].New(a),
     )
     if total > 0 {
-        node := VkTlsfNode(offset: 0, size: total, prev_phys: -1, next_phys: -1, prev_free: -1, next_free: -1, used: false, alive: true)
+        node := VkTlsfNode(
+            offset: 0,
+            size: total,
+            prev_phys: -1,
+            next_phys: -1,
+            prev_free: -1,
+            next_free: -1,
+            used: false,
+            alive: true,
+        )
         t.nodes.Push(a, node) else e {
-            VkTlsf(total: _, free_bytes: _, fl_bitmap: _, sl_bitmap: _, heads: _, nodes, free_nodes) := t
+            VkTlsf(nodes, free_nodes, ..) := t
             nodes.Free(a)
             free_nodes.Free(a)
             fail e
@@ -107,7 +115,7 @@ VkTlsf.New(a: &Alloc, total: u64): OutOfMemory!VkTlsf {
 }
 
 VkTlsf.Free(self, a: &Alloc) {
-    VkTlsf(total: _, free_bytes: _, fl_bitmap: _, sl_bitmap: _, heads: _, nodes, free_nodes) := self
+    VkTlsf(nodes, free_nodes, ..) := self
     nodes.Free(a)
     free_nodes.Free(a)
 }
@@ -307,7 +315,12 @@ VkTlsf.FreeSpan(mut self, a: &Alloc, id: i32) {
     self.InsertFree(cur)
 }
 
-FindMemoryType(props: &vulkan.VkPhysicalDeviceMemoryProperties, type_bits: u32, req_flags: u32, pref_flags: u32): ?u32 {
+FindMemoryType(
+    props: &vulkan.VkPhysicalDeviceMemoryProperties,
+    type_bits: u32,
+    req_flags: u32,
+    pref_flags: u32,
+): ?u32 {
     cnt := int(props.memory_type_count)
     for i in 0..cnt {
         if (type_bits & (u32(1) << Cast[u32](i))) != 0 {
@@ -328,14 +341,20 @@ FindMemoryType(props: &vulkan.VkPhysicalDeviceMemoryProperties, type_bits: u32, 
     return none
 }
 
-AllocRawVkMemory(st: mut VkDeviceState, size: u64, mem_type: u32, ded_buf: u64, ded_img: u64): Error!u64 {
+AllocRawVkMemory(
+    st: mut VkDeviceState,
+    size: u64,
+    mem_type: u32,
+    ded_buf: u64,
+    ded_img: u64,
+): Error!u64 {
     unsafe "st.device and dev_d.vk_allocate_memory are live" {
         alloc_fn := st.dev_d.vk_allocate_memory.Must()
-        var ai := mem.Zeroed[vulkan.VkMemoryAllocateInfo]()
+        var ai := Zero[vulkan.VkMemoryAllocateInfo]()
         ai.s_type = vulkan.VkStructureTypeMemoryAllocateInfo
         ai.allocation_size = size
         ai.memory_type_index = mem_type
-        var dai := mem.Zeroed[vulkan.VkMemoryDedicatedAllocateInfo]()
+        var dai := Zero[vulkan.VkMemoryDedicatedAllocateInfo]()
         if ded_buf != 0 || ded_img != 0 {
             dai.s_type = vulkan.VkStructureTypeMemoryDedicatedAllocateInfo
             if ded_buf != 0 {
@@ -347,7 +366,12 @@ AllocRawVkMemory(st: mut VkDeviceState, size: u64, mem_type: u32, ded_buf: u64, 
             ai.p_next = raw.PtrCast[vulkan.VkMemoryDedicatedAllocateInfo, void](raw.Of(&dai))
         }
         var vkmem: vulkan.VkDeviceMemory = raw.Null[vulkan.VkDeviceMemoryT]()
-        r := alloc_fn(HandleFrom[vulkan.VkDeviceT](st.device), raw.Of(&ai), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut vkmem))
+        r := alloc_fn(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            raw.Of(&ai),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut vkmem),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) {
                 st.lost = true
@@ -365,7 +389,11 @@ FreeRawVkMemory(st: mut VkDeviceState, vkmem: u64) {
     }
     unsafe "st.device and dev_d.vk_free_memory are live" {
         free_fn := st.dev_d.vk_free_memory.Must()
-        free_fn(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkDeviceMemoryT](vkmem), raw.Null[vulkan.VkAllocationCallbacks]())
+        free_fn(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkDeviceMemoryT](vkmem),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+        )
         if st.live_native > 0 {
             st.live_native -= 1
         }
@@ -376,7 +404,14 @@ MapRawVkMemory(st: mut VkDeviceState, vkmem: u64, size: u64): Error!uint {
     unsafe "st.device and dev_d.vk_map_memory are live" {
         map_fn := st.dev_d.vk_map_memory.Must()
         var ptr: *void = raw.Null[void]()
-        r := map_fn(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkDeviceMemoryT](vkmem), 0, size, 0, raw.OfMut(mut ptr))
+        r := map_fn(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkDeviceMemoryT](vkmem),
+            0,
+            size,
+            0,
+            raw.OfMut(mut ptr),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) {
                 st.lost = true
@@ -392,7 +427,10 @@ UnmapRawVkMemory(st: &VkDeviceState, vkmem: u64) {
         return
     }
     unsafe "st.device and dev_d.vk_unmap_memory are live" {
-        st.dev_d.vk_unmap_memory.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkDeviceMemoryT](vkmem))
+        st.dev_d.vk_unmap_memory.Must()(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkDeviceMemoryT](vkmem),
+        )
     }
 }
 
@@ -417,7 +455,15 @@ AllocDeviceMem(
                 fail e
             }
         }
-        return VkMemAlloc(mem_type: mem_type, block_idx: -1, span_id: -1, dedicated_mem: vkmem, offset: 0, size: size, mapped_ptr: mptr)
+        return VkMemAlloc(
+            mem_type,
+            block_idx: -1,
+            span_id: -1,
+            dedicated_mem: vkmem,
+            offset: 0,
+            size,
+            mapped_ptr: mptr,
+        )
     }
 
     for bi in 0..st.mem_blocks.Len() {
@@ -429,7 +475,15 @@ AllocDeviceMem(
         match try tlsf.Alloc(a, size, align) {
             some(sp) {
                 mptr := if blk.mapped_ptr != 0 { blk.mapped_ptr + Trunc[uint](sp.offset) } else { uint(0) }
-                return VkMemAlloc(mem_type: mem_type, block_idx: bi, span_id: sp.id, dedicated_mem: 0, offset: sp.offset, size: size, mapped_ptr: mptr)
+                return VkMemAlloc(
+                    mem_type,
+                    block_idx: bi,
+                    span_id: sp.id,
+                    dedicated_mem: 0,
+                    offset: sp.offset,
+                    size,
+                    mapped_ptr: mptr,
+                )
             }
             none {}
         }
@@ -445,13 +499,13 @@ AllocDeviceMem(
         }
     }
     var tlsf := VkTlsf.New(a, blk_size) else e {
-        if mptr != 0 { UnmapRawVkMemory(&*st, vkmem) }
+        if mptr != 0 { UnmapRawVkMemory(&st, vkmem) }
         FreeRawVkMemory(st, vkmem)
         fail e
     }
     sp_opt := tlsf.Alloc(a, size, align) else e {
         tlsf.Free(a)
-        if mptr != 0 { UnmapRawVkMemory(&*st, vkmem) }
+        if mptr != 0 { UnmapRawVkMemory(&st, vkmem) }
         FreeRawVkMemory(st, vkmem)
         fail e
     }
@@ -459,28 +513,36 @@ AllocDeviceMem(
     tidx := st.tlsf_allocs.Len()
     st.tlsf_allocs.Push(a, tlsf) else e {
         tlsf.Free(a)
-        if mptr != 0 { UnmapRawVkMemory(&*st, vkmem) }
+        if mptr != 0 { UnmapRawVkMemory(&st, vkmem) }
         FreeRawVkMemory(st, vkmem)
         fail e
     }
     bidx := st.mem_blocks.Len()
     st.mem_blocks.Push(a, VkMemBlock(
-        alive: true, mem_type: mem_type, is_image_block: is_image,
+        alive: true, mem_type, is_image_block: is_image,
         memory: vkmem, size: blk_size, mapped_ptr: mptr, tlsf_idx: tidx,
     )) else e {
         _ = st.tlsf_allocs.Pop().Must().Free(a)
-        if mptr != 0 { UnmapRawVkMemory(&*st, vkmem) }
+        if mptr != 0 { UnmapRawVkMemory(&st, vkmem) }
         FreeRawVkMemory(st, vkmem)
         fail e
     }
     alloc_ptr := if mptr != 0 { mptr + Trunc[uint](sp.offset) } else { uint(0) }
-    return VkMemAlloc(mem_type: mem_type, block_idx: bidx, span_id: sp.id, dedicated_mem: 0, offset: sp.offset, size: size, mapped_ptr: alloc_ptr)
+    return VkMemAlloc(
+        mem_type,
+        block_idx: bidx,
+        span_id: sp.id,
+        dedicated_mem: 0,
+        offset: sp.offset,
+        size,
+        mapped_ptr: alloc_ptr,
+    )
 }
 
 FreeDeviceMem(a: &Alloc, st: mut VkDeviceState, al: VkMemAlloc) {
     if al.dedicated_mem != 0 {
         if al.mapped_ptr != 0 {
-            UnmapRawVkMemory(&*st, al.dedicated_mem)
+            UnmapRawVkMemory(&st, al.dedicated_mem)
         }
         FreeRawVkMemory(st, al.dedicated_mem)
         return
@@ -498,14 +560,14 @@ FreeAllDeviceMemBlocks(a: &Alloc, st: mut VkDeviceState) {
         blk := &st.mem_blocks[i]
         if blk.alive {
             if blk.mapped_ptr != 0 {
-                UnmapRawVkMemory(&*st, blk.memory)
+                UnmapRawVkMemory(&st, blk.memory)
             }
             FreeRawVkMemory(st, blk.memory)
             st.mem_blocks[i].alive = false
         }
     }
-    for st.tlsf_allocs.Len() > 0 {
-        st.tlsf_allocs.Pop().Must().Free(a)
+    for t := st.tlsf_allocs.Pop() {
+        t.Free(a)
     }
 }
 
@@ -516,16 +578,24 @@ FlushOrInvalidateHostMem(st: &VkDeviceState, al: &VkMemAlloc, invalidate: bool) 
     vkmem := if al.dedicated_mem != 0 { al.dedicated_mem } else { st.mem_blocks[al.block_idx].memory }
     atom := st.mem_props.memory_types[int(al.mem_type)].property_flags
     _ = atom
-    var rng := mem.Zeroed[vulkan.VkMappedMemoryRange]()
+    var rng := Zero[vulkan.VkMappedMemoryRange]()
     rng.s_type = vulkan.VkStructureTypeMappedMemoryRange
     unsafe "vkmem is a live mapped VkDeviceMemory" {
         rng.memory = HandleFrom[vulkan.VkDeviceMemoryT](vkmem)
         rng.offset = al.offset
         rng.size = vulkan.VkWholeSize
         if invalidate {
-            _ = st.dev_d.vk_invalidate_mapped_memory_ranges.Must()(HandleFrom[vulkan.VkDeviceT](st.device), 1, raw.Of(&rng))
+            _ = st.dev_d.vk_invalidate_mapped_memory_ranges.Must()(
+                HandleFrom[vulkan.VkDeviceT](st.device),
+                1,
+                raw.Of(&rng),
+            )
         } else {
-            _ = st.dev_d.vk_flush_mapped_memory_ranges.Must()(HandleFrom[vulkan.VkDeviceT](st.device), 1, raw.Of(&rng))
+            _ = st.dev_d.vk_flush_mapped_memory_ranges.Must()(
+                HandleFrom[vulkan.VkDeviceT](st.device),
+                1,
+                raw.Of(&rng),
+            )
         }
     }
 }

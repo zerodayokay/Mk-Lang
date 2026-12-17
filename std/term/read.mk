@@ -86,7 +86,7 @@ Term.Next(mut self, a: &Arena, io: Io, secret: bool): Error!Event from a {
                 // event.
                 self.cols = cols
                 self.rows = rows
-                return Event.Resize(cols: cols, rows: rows)
+                return Event.Resize(cols, rows)
             }
         }
         if e := try self.Decode(a, secret, false) {
@@ -232,11 +232,15 @@ Term.PasteStep(mut self, a: &Arena, secret: bool): OutOfMemory!?Event from a {
 // a, or, with secret, appended to the secret line with an empty text.
 Term.PasteText(mut self, a: &Arena, k: int, secret: bool): OutOfMemory!Event from a {
     if secret {
-        self.secret_len = AppendLossy(mut self.secret, self.secret_len, self.in_buf[self.head..self.head + k])
+        self.secret_len = AppendLossy(
+            mut self.secret,
+            self.secret_len,
+            self.in_buf[self.head..self.head + k],
+        )
         return Event.Paste(text: "")
     }
     text := try Lossy(a, self.in_buf[self.head..self.head + k])
-    return Event.Paste(text: text)
+    return Event.Paste(text)
 }
 
 // Find is the index of the first n in b, or none. O(len(b) x len(n)).
@@ -337,9 +341,7 @@ Term.Fill(mut self, io: Io, bounded: bool, left: i64): Error!bool {
                 sc.go Signalled(&sc, io, 4, &cont, &armed)
             }
             for armed.Load() < plain {
-                io.Yield() else {
-                    break
-                }
+                io.Yield() else break
             }
             before = self.Compare(io, mut sized)
         }
@@ -367,9 +369,7 @@ Term.Fill(mut self, io: Io, bounded: bool, left: i64): Error!bool {
     if r.err == core.SysErr.Canceled {
         // The caller's cancel or deadline, or this wait's own bound: std's
         // one check (core.SyncCancel) tells them apart.
-        core.SyncCancel(io) else {
-            fail Canceled
-        }
+        core.SyncCancel(io) else fail Canceled
         if expired {
             return false
         }
@@ -480,9 +480,7 @@ var SignalLate: raw.Atomic[i64] = raw.Atomic[i64].New(0)
 // the task.
 Marked(sc: &Scope, io: Io, s: u32, mark: u64, late: i64, got: &raw.Atomic[u32]) {
     if late > 0 {
-        io.Sleep(core.DurationOf(late * 1_000_000)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(late * 1_000_000)) else return
     }
     r := core.IoSignalFrom(io, s, mark)
     if r.err == core.SysErr.None {

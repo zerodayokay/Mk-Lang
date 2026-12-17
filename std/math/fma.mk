@@ -43,7 +43,7 @@ SplitParts(b: u64): Parts {
 // ShlWide shifts the 128-bit hi:lo left by n, 0 <= n < 128.
 ShlWide(hi: u64, lo: u64, n: int): (hi: u64, lo: u64) {
     if n == 0 {
-        return (hi: hi, lo: lo)
+        return (hi, lo)
     }
     if n >= 64 {
         return (hi: lo << (n - 64), lo: 0)
@@ -56,7 +56,7 @@ ShlWide(hi: u64, lo: u64, n: int): (hi: u64, lo: u64) {
 // the truncation.
 ShrSticky(hi: u64, lo: u64, n: int): (hi: u64, lo: u64) {
     if n == 0 {
-        return (hi: hi, lo: lo)
+        return (hi, lo)
     }
     if n >= 128 {
         return (hi: 0, lo: if hi | lo != 0 { 1 } else { 0 })

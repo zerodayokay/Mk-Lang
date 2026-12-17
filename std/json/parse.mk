@@ -79,7 +79,7 @@ ParseDomValue(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a
     if c == 0x22 {
         p.i = i + 1
         s := try ParseStr(a, text, p)
-        return DomValue.Text(s: s)
+        return DomValue.Text(s)
     }
     if c == 0x7B {
         return try ParseDomObject(a, text, p)
@@ -120,7 +120,7 @@ ParseDomArray(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a
     if i < n && b[i] == 0x5D {
         p.i = i + 1
         p.depth -= 1
-        return DomValue.Array(items: items)
+        return DomValue.Array(items)
     }
     for {
         p.i = i
@@ -142,7 +142,7 @@ ParseDomArray(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from a
     }
     p.i = i + 1
     p.depth -= 1
-    return DomValue.Array(items: items)
+    return DomValue.Array(items)
 }
 
 // ParseDomObject: p.i is at '{'. Members keep their order and duplicates.
@@ -158,7 +158,7 @@ ParseDomObject(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from 
     if i < n && b[i] == 0x7D {
         p.i = i + 1
         p.depth -= 1
-        return DomValue.Object(members: members)
+        return DomValue.Object(members)
     }
     for {
         if i >= n {
@@ -178,7 +178,7 @@ ParseDomObject(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from 
         }
         p.i = SkipWs(b, i + 1)
         v := try ParseDomValue(a, text, p)
-        try members.Push(DomMember(key: key, value: v))
+        try members.Push(DomMember(key, value: v))
         i = SkipWs(b, p.i)
         if i >= n {
             fail Syntax(offset: n)
@@ -195,7 +195,7 @@ ParseDomObject(a: &Arena, text: str into a, p: mut Cursor): Error!DomValue from 
     }
     p.i = i + 1
     p.depth -= 1
-    return DomValue.Object(members: members)
+    return DomValue.Object(members)
 }
 
 // ParseStr: p.i is just after the opening quote; on return it is just after
@@ -272,7 +272,13 @@ NextSpecial(s: str, i0: int): int {
 // '"', backslash or below 0x20 (unsigned): three compares of one vector.
 Special16(b: []u8, i: int): u64 {
     v := simd.Vec[u8, 16].FromSlice(b, i)
-    return ((v == simd.Vec[u8, 16].Splat(0x22)) | (v == simd.Vec[u8, 16].Splat(0x5C)) | (v < simd.Vec[u8, 16].Splat(0x20))).Bits()
+    return ((v == simd.Vec[
+        u8,
+        16,
+    ].Splat(0x22)) | (v == simd.Vec[
+        u8,
+        16,
+    ].Splat(0x5C)) | (v < simd.Vec[u8, 16].Splat(0x20))).Bits()
 }
 
 // Special marks, in bit 7 of each byte, the bytes of w (8 bytes of text,

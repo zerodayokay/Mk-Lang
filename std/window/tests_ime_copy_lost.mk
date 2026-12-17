@@ -35,7 +35,10 @@ test "Accumulator.Drop puts a pending motion event before the Dropped marker it 
     // A full ring: the pending move is lost too, and one marker, stamped
     // with the later loss, counts both once the ring has room.
     for k in 0..64 {
-        Assert(acc.Record(&ring, PackEventKind(400 + Cast[i64](k), EventKind.Text(ch: Cast[char](0x61)))))
+        Assert(acc.Record(
+            &ring,
+            PackEventKind(400 + Cast[i64](k), EventKind.Text(ch: Cast[char](0x61))),
+        ))
     }
     _ = acc.Record(&ring, PackEventKind(500, EventKind.Pointer(x: 3.0, y: 4.0, id: 0)))
     acc.Drop(&ring, 600)
@@ -87,7 +90,7 @@ test "an IME text whose copy could not be allocated is counted after older event
     p := w.Poll() else { Panic("the pointer move is missing") }
     Assert(WfNanos(p.at) == 100)
     match p.kind {
-        EventKind.Pointer(x, y, id: _) { Assert(x == 1.0 && y == 2.0) }
+        EventKind.Pointer(x, y, ..) { Assert(x == 1.0 && y == 2.0) }
         _ { Assert(false) }
     }
     d := w.Poll() else { Panic("the Dropped marker is missing") }
@@ -133,7 +136,11 @@ test "an IME text whose copy could not be allocated is counted after older event
     g := w.Poll() else { Panic("the empty preedit is missing") }
     Assert(WfNanos(g.at) == 800)
     match g.kind {
-        EventKind.ImePreedit(text, cursor_start, cursor_end) { Assert(text == "" && cursor_start == 0 && cursor_end == 0) }
+        EventKind.ImePreedit(
+            text,
+            cursor_start,
+            cursor_end,
+        ) { Assert(text == "" && cursor_start == 0 && cursor_end == 0) }
         _ { Assert(false) }
     }
     Assert(!w.Poll().IsSome())

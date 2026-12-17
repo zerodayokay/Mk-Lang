@@ -149,7 +149,7 @@ ThFill(p: *u8, n: int, fill: u8) {
 ThRun(h: &FixedHeap, seed: u64, steps: int, max_size: int): int {
     a := h.Alloc()
     var s := seed
-    var blks: [256]ThBlk = [ThBlk(p: raw.Null[u8](), size: 0, align: 1, fill: 0); 256]
+    var blks: [256]ThBlk = [ThBlk(align: 1, ..zero); 256]
     var n := 0
     lo := raw.Addr(h.base)
     hi := lo + Trunc[uint](h.last << 3)
@@ -172,7 +172,7 @@ ThRun(h: &FixedHeap, seed: u64, steps: int, max_size: int): int {
                 }
                 fill := Trunc[u8](step % 251 + 1)
                 ThFill(p, size, fill)
-                blks[n] = ThBlk(p: p, size: size, align: align, fill: fill)
+                blks[n] = ThBlk(p, size, align, fill)
                 n += 1
             }
         } else if n > 0 {
@@ -345,7 +345,15 @@ test "FixedHeap: a buffer too small for one block refuses every request" {
         h := FixedHeap.New(mut buf[0..n])
         if h.fls == 0 {
             a := h.Alloc()
-            Assert(raw.IsNull(core.AllocBytes(a, 0, 1)) && raw.IsNull(core.AllocBytes(a, 1, 8)) && raw.IsNull(core.AllocBytes(a, 8, 64)))
+            Assert(raw.IsNull(core.AllocBytes(
+                a,
+                0,
+                1,
+            )) && raw.IsNull(core.AllocBytes(a, 1, 8)) && raw.IsNull(core.AllocBytes(
+                a,
+                8,
+                64,
+            )))
             // A free or a resize of any pointer changes nothing.
             core.FreeBytes(a, h.base, 8, 8)
             Assert(!core.ResizeBytes(a, h.base, 8, 4, 8))
@@ -566,9 +574,7 @@ ThFillMap(a: &Alloc): int {
     var m := HeapMap[int, int].New(a)
     var n := 0
     for n < 100_000 {
-        m.Set(a, n, n * 3) else {
-            break
-        }
+        m.Set(a, n, n * 3) else break
         n += 1
     }
     // A refused Set leaves the map as it was.
@@ -659,9 +665,7 @@ test "FixedHeap: an arena made in it takes its chunks from the buffer and gives 
         var xs := List[int].New(&ar)
         var held := 0
         for i in 0..100_000 {
-            xs.Push(i) else {
-                break
-            }
+            xs.Push(i) else break
             held += 1
         }
         // The arena fails inside the buffer, never reaching the heap.

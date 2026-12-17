@@ -348,10 +348,7 @@ func cjkInts(sb *strings.Builder, name, typ, doc string, vals []int64) {
 	for i := 0; i < len(vals); i += 8 {
 		sb.WriteString("   ")
 		for j := i; j < i+8 && j < len(vals); j++ {
-			fmt.Fprintf(sb, " 0x%X", vals[j])
-			if j < len(vals)-1 {
-				sb.WriteString(",")
-			}
+			fmt.Fprintf(sb, " 0x%X,", vals[j])
 		}
 		sb.WriteString("\n")
 	}
@@ -531,27 +528,16 @@ import std.encoding
 	sort.Strings(keys)
 	fmt.Fprintf(&sb, "\n// LongestLabel is the length of the longest label of Labels.\nconst LongestLabel: int = %d\n", longest)
 	sb.WriteString("\n// Labels is every label of the standard's multi-byte encodings, sorted\n// by byte, and LabelIds the index of ById each names.\nconst Labels: []str = [\n")
-	for i, k := range keys {
-		sep := ","
-		if i == len(keys)-1 {
-			sep = ""
-		}
-		fmt.Fprintf(&sb, "    %q%s\n", k, sep)
+	for _, k := range keys {
+		fmt.Fprintf(&sb, "    %q,\n", k)
 	}
 	sb.WriteString("]\n\nconst LabelIds: []u8 = [\n   ")
-	for i, k := range keys {
-		fmt.Fprintf(&sb, " %d", labels[k])
-		if i < len(keys)-1 {
-			sb.WriteString(",")
-		}
+	for _, k := range keys {
+		fmt.Fprintf(&sb, " %d,", labels[k])
 	}
 	sb.WriteString("\n]\n\n// ById is each encoding, by label id; naming it links every table.\nconst ById: []encoding.Encoding = [\n")
-	for i, e := range cjkEncodings {
-		sep := ","
-		if i == len(cjkEncodings)-1 {
-			sep = ""
-		}
-		fmt.Fprintf(&sb, "    %s%s\n", e.ident, sep)
+	for _, e := range cjkEncodings {
+		fmt.Fprintf(&sb, "    %s,\n", e.ident)
 	}
 	sb.WriteString("]\n")
 	return sb.String(), nil

@@ -70,7 +70,7 @@ HrRecordingAlloc(a: &Alloc): Alloc from a {
 
 HrOptions(title: str): WindowOptions {
     return WindowOptions(
-        title: title,
+        title,
         width: 96,
         height: 64,
         resizable: true,
@@ -87,7 +87,7 @@ HrSettle(io: Io) {
         if LiveWindowRecs.Load(atomic.Acquire) == 0 {
             return
         }
-        io.Sleep(time.Millis(2)) else { return }
+        io.Sleep(time.Millis(2)) else return
     }
 }
 
@@ -246,7 +246,14 @@ test "Poll keeps each IME text intact until the next IME event and frees every o
     var seen := 0
     for i in 0..150 {
         unsafe "r is unshared; the test task stands in for the window thread" {
-            EmitImeBytes(r, 1000 + Cast[i64](i), if i % 3 == 0 { TagImePreedit } else { TagImeCommit }, HrText(i).AsBytes(), 0, 7)
+            EmitImeBytes(
+                r,
+                1000 + Cast[i64](i),
+                if i % 3 == 0 { TagImePreedit } else { TagImeCommit },
+                HrText(i).AsBytes(),
+                0,
+                7,
+            )
             if i % 4 == 0 {
                 EmitImeBytes(r, 5000 + Cast[i64](i), TagImeCommit, HrText(i + 1).AsBytes(), 0, 0)
             }

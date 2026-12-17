@@ -108,13 +108,27 @@ ListenFn(c: &Config, h: &Heap, io: Io, addr: str, alpn: str): net.Error!net.MuxL
 /// The client connector over `c`, for `http.ClientLimits.h3` or any program
 /// that wants a `net.Mux`. O(1); allocates nothing until it dials.
 export Connector(c: &Config): net.MuxDialer from c {
-    call := core.ErasedCall.Of[Config, fn(c: &Config, h: &Heap, io: Io, to: net.Addr, host: str, alpn: str): net.Error!net.Mux from h](c, DialFn)
+    call := core.ErasedCall.Of[
+        Config,
+        fn(
+            c: &Config,
+            h: &Heap,
+            io: Io,
+            to: net.Addr,
+            host: str,
+            alpn: str,
+        ): net.Error!net.Mux from h,
+    ](c, DialFn)
     return net.MuxDialer.Of[Config](call)
 }
 
 /// The server's, for `http.ServerOptions.h3`. O(1); allocates nothing
 /// until it listens.
 export Acceptor(c: &Config): net.MuxServer from c {
-    call := core.ErasedCall.Of[Config, fn(st: &Config, h: &Heap, io: Io, addr: str, alpn: str): net.Error!net.MuxListener from h, st](c, ListenFn)
+    call := core.ErasedCall.Of[
+        Config,
+        fn(st: &Config, h: &Heap, io: Io, addr: str, alpn: str): net.Error!net.MuxListener from h,
+        st,
+    ](c, ListenFn)
     return net.MuxServer.Of[Config](call)
 }

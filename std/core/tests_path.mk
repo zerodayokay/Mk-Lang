@@ -5,9 +5,7 @@
 // Go model over adversarial inputs is std/std-missing_path_test.go.
 
 PathText(p: &Path): str from p {
-    s := p.Str() else {
-        return "<not utf-8>"
-    }
+    s := p.Str() else return "<not utf-8>"
     return s
 }
 
@@ -46,9 +44,7 @@ BaseIs(a: &Arena, s: str, want: str): bool {
 
 ParentIs(a: &Arena, s: str, want: str): bool {
     p := PathFrom(a, s)
-    q := p.Parent() else {
-        return want == "<none>"
-    }
+    q := p.Parent() else return want == "<none>"
     return PathText(&q) == want
 }
 

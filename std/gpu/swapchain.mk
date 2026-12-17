@@ -36,7 +36,13 @@ export struct SwapchainOptions {
 }
 
 /// Bgra8UnormSrgb, Fifo, 3 buffers, no copy_src.
-export const DefaultSwapchainOptions: SwapchainOptions = SwapchainOptions(format: TextureFormat.Bgra8UnormSrgb, mode: PresentMode.Fifo, buffers: 3, copy_src: false, sealed: 0)
+export const DefaultSwapchainOptions: SwapchainOptions = SwapchainOptions(
+    format: TextureFormat.Bgra8UnormSrgb,
+    mode: PresentMode.Fifo,
+    buffers: 3,
+    copy_src: false,
+    sealed: 0,
+)
 
 /// The images a window shows. Linear: end it with Close.
 export linear struct Swapchain {
@@ -75,7 +81,7 @@ MapWindowErr(e: window.Error): Error {
         Closed { SurfaceLost }
         Canceled { Canceled }
         OutOfMemory { OutOfMemory }
-        window.Os(code: _) { SurfaceLost }
+        window.Os(..) { SurfaceLost }
     }
 }
 
@@ -94,7 +100,12 @@ PresentModeFromU8(m: u8): PresentMode {
 /// Makes a swapchain on w's client area at its current size. Errors:
 /// Unsupported (format), SurfaceLost (the window is closed), DeviceLost.
 /// May wait for the native window thread. Counts as a user of w's native window.
-export Device.NewSwapchain(mut self, io: Io, w: &window.Window, o: SwapchainOptions): Error!Swapchain {
+export Device.NewSwapchain(
+    mut self,
+    io: Io,
+    w: &window.Window,
+    o: SwapchainOptions,
+): Error!Swapchain {
     try self.CheckAlive()
     if !IsSwapchainFormat(o.format) {
         fail Unsupported
@@ -103,7 +114,7 @@ export Device.NewSwapchain(mut self, io: Io, w: &window.Window, o: SwapchainOpti
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
     is_stub := match &self.state.Ref().native {
-        .Stub(s: _) { true }
+        .Stub(..) { true }
         _ { false }
     }
     var window_handle: uint = 0
@@ -160,7 +171,15 @@ CloseOptSurface(surf: ?window.Surface) {
     }
 }
 
-Device.NewSwapchainFromNative(mut self, io: Io, window_handle: uint, window_instance: uint, ww: int, wh: int, o: SwapchainOptions): Error!Swapchain {
+Device.NewSwapchainFromNative(
+    mut self,
+    io: Io,
+    window_handle: uint,
+    window_instance: uint,
+    ww: int,
+    wh: int,
+    o: SwapchainOptions,
+): Error!Swapchain {
     _ = io
     try self.CheckAlive()
     if !IsSwapchainFormat(o.format) {
@@ -179,9 +198,9 @@ Device.NewSwapchainFromNative(mut self, io: Io, window_handle: uint, window_inst
     var actual_mode := o.mode
 
     (stub: is_stub, dx: is_dx) := match &self.state.Ref().native {
-        .Stub(s: _) { (stub: true, dx: false) }
-        .Dx(d: _) { (stub: false, dx: true) }
-        .Vk(v: _) { (stub: false, dx: false) }
+        .Stub(..) { (stub: true, dx: false) }
+        .Dx(..) { (stub: false, dx: true) }
+        .Vk(..) { (stub: false, dx: false) }
     }
     if is_stub {
         nh = try self.NativeCreateSwapchain(&o, sw, sh, window_handle, window_instance)
@@ -191,8 +210,8 @@ Device.NewSwapchainFromNative(mut self, io: Io, window_handle: uint, window_inst
             hwnd: window_handle,
             width: ww,
             height: wh,
-            dxgi_res: dxgi_res,
-            dxgi_rtv: dxgi_rtv,
+            dxgi_res,
+            dxgi_rtv,
             mode: PresentModeU8(o.mode),
             buffers: o.buffers,
             copy_src: o.copy_src,
@@ -230,7 +249,7 @@ Device.NewSwapchainFromNative(mut self, io: Io, window_handle: uint, window_inst
                     width: if actual_w > 0 { actual_w } else { 1 },
                     height: if actual_h > 0 { actual_h } else { 1 },
                     samples: 1,
-                    usage: usage,
+                    usage,
                     plane_mask: 1,
                     is_swapchain: true,
                     native_handle: v_nh,
@@ -242,18 +261,34 @@ Device.NewSwapchainFromNative(mut self, io: Io, window_handle: uint, window_inst
                         vslot = slot
                         vgen = gen_
                     }
-                    .Oom(val: _) {
+                    .Oom(..) {
                         st.native.DestroyView(v_nh)
                         st.native.DestroySwapchain(a, nh)
                         fail OutOfMemory
                     }
                 }
-                info := SwapchainInfo(format: o.format, mode: actual_mode, width: actual_w, height: actual_h, images: actual_imgs)
-                entry := SwapchainEntry(info: info, view_slot: vslot, view_gen: vgen, native_handle: nh, surface: none, handed_out: false)
+                info := SwapchainInfo(
+                    format: o.format,
+                    mode: actual_mode,
+                    width: actual_w,
+                    height: actual_h,
+                    images: actual_imgs,
+                )
+                entry := SwapchainEntry(
+                    info,
+                    view_slot: vslot,
+                    view_gen: vgen,
+                    native_handle: nh,
+                    surface: none,
+                    handed_out: false,
+                )
                 match st.swapchains.Alloc(a, entry) {
-                    .Ok(slot, gen_) { return Swapchain(slot: slot, generation: gen_, device: self.serial) }
+                    .Ok(
+                        slot,
+                        gen_,
+                    ) { return Swapchain(slot, generation: gen_, device: self.serial) }
                     .Oom(val) {
-                        SwapchainEntry(info: _, view_slot: _, view_gen: _, native_handle: _, surface, handed_out: _) := val
+                        SwapchainEntry(surface, ..) := val
                         CloseOptSurface(surface)
                         st.native.DestroyView(v_nh)
                         st.native.DestroySwapchain(a, nh)
@@ -286,7 +321,7 @@ Device.NewSwapchainFromNative(mut self, io: Io, window_handle: uint, window_inst
         width: sw,
         height: sh,
         samples: 1,
-        usage: usage,
+        usage,
         plane_mask: 1,
         is_swapchain: true,
         native_handle: 0,
@@ -301,12 +336,18 @@ Device.NewSwapchainFromNative(mut self, io: Io, window_handle: uint, window_inst
             vslot = slot
             vgen = gen_
         }
-        .Oom(val: _) {
+        .Oom(..) {
             fail OutOfMemory
         }
     }
 
-    var actual_info := SwapchainInfo(format: o.format, mode: o.mode, width: sw, height: sh, images: o.buffers)
+    var actual_info := SwapchainInfo(
+        format: o.format,
+        mode: o.mode,
+        width: sw,
+        height: sh,
+        images: o.buffers,
+    )
     match &self.state.Ref().native {
         .Vk(v) {
             gi := v.GetSwapchainInfo(nh)
@@ -322,11 +363,18 @@ Device.NewSwapchainFromNative(mut self, io: Io, window_handle: uint, window_inst
         }
         _ {}
     }
-    entry := SwapchainEntry(info: actual_info, view_slot: vslot, view_gen: vgen, native_handle: nh, surface: none, handed_out: false)
+    entry := SwapchainEntry(
+        info: actual_info,
+        view_slot: vslot,
+        view_gen: vgen,
+        native_handle: nh,
+        surface: none,
+        handed_out: false,
+    )
     match self.state.Mut().swapchains.Alloc(a, entry) {
-        .Ok(slot, gen_) { return Swapchain(slot: slot, generation: gen_, device: self.serial) }
+        .Ok(slot, gen_) { return Swapchain(slot, generation: gen_, device: self.serial) }
         .Oom(val) {
-            SwapchainEntry(info: _, view_slot: _, view_gen: _, native_handle: _, surface, handed_out: _) := val
+            SwapchainEntry(surface, ..) := val
             CloseOptSurface(surface)
             self.ReleaseSwapViewSlot(vslot)
             fail OutOfMemory
@@ -346,7 +394,7 @@ Device.ReleaseSwapchainSlot(mut self, slot: u32, gen_: u32): u32 {
     }
     match st.swapchains.Release(a, slot) {
         some(e) {
-            SwapchainEntry(info: _, view_slot, view_gen: _, native_handle, surface, handed_out: _) := e
+            SwapchainEntry(view_slot, native_handle, surface, ..) := e
             st.native.DestroySwapchain(a, native_handle)
             CloseOptSurface(surface)
             return view_slot
@@ -393,11 +441,23 @@ export struct SwapchainInfo {
 /// What sc was granted. O(1).
 export Device.SwapchainInfo(&self, sc: &Swapchain): SwapchainInfo {
     if sc.device != self.serial {
-        return SwapchainInfo(format: TextureFormat.Bgra8UnormSrgb, mode: PresentMode.Fifo, width: 0, height: 0, images: 0)
+        return SwapchainInfo(
+            format: TextureFormat.Bgra8UnormSrgb,
+            mode: PresentMode.Fifo,
+            width: 0,
+            height: 0,
+            images: 0,
+        )
     }
     st := self.state.Ref()
     if !st.swapchains.IsLive(sc.slot, sc.generation) {
-        return SwapchainInfo(format: TextureFormat.Bgra8UnormSrgb, mode: PresentMode.Fifo, width: 0, height: 0, images: 0)
+        return SwapchainInfo(
+            format: TextureFormat.Bgra8UnormSrgb,
+            mode: PresentMode.Fifo,
+            width: 0,
+            height: 0,
+            images: 0,
+        )
     }
     return st.swapchains.Get(sc.slot).info
 }
@@ -466,7 +526,7 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
                 return Acquired.Hidden
             }
             return Acquired.Ready(frame: SurfaceTexture(
-                sc: sc,
+                sc,
                 target: TextureView(slot: vslot, generation: vgen, device: self.serial),
                 image: 0,
                 sc_nh: 0,
@@ -495,10 +555,10 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
             }
             st.swapchains.GetMut(sc.slot).handed_out = true
             return Acquired.Ready(frame: SurfaceTexture(
-                sc: sc,
+                sc,
                 target: TextureView(slot: vslot, generation: vgen, device: self.serial),
                 image: ar.image_idx,
-                sc_nh: sc_nh,
+                sc_nh,
             ))
         }
         .Vk(v) {
@@ -525,7 +585,7 @@ export Device.Acquire(mut self, io: Io, sc: mut Swapchain): Error!Acquired from 
             st.swapchains.GetMut(sc.slot).info.width = gi.width
             st.swapchains.GetMut(sc.slot).info.height = gi.height
             return Acquired.Ready(frame: SurfaceTexture(
-                sc: sc,
+                sc,
                 target: TextureView(slot: vslot, generation: vgen, device: self.serial),
                 image: ar.image_idx,
                 sc_nh: 0,
@@ -542,8 +602,8 @@ export SurfaceTexture.View(&self): &TextureView from self {
 /// Gives the image back unpresented. The next Acquire answers Outdated and
 /// Resize recreates the swapchain. Never fails; needs no device. O(1).
 export SurfaceTexture.Abandon(self) {
-    SurfaceTexture(sc: _, target, image: _, sc_nh) := self
-    TextureView(slot: _, generation: _, device: _) := target
+    SurfaceTexture(target, sc_nh, ..) := self
+    TextureView(..) := target
     if sc_nh != 0 {
         dx.AbandonSwapchain(sc_nh)
     }
@@ -591,7 +651,7 @@ CheckAndPresent(a: &Alloc, st: mut DeviceState, sc: &Swapchain, img_idx: u32): E
             sub := v.SwapchainPresent(sc_nh, img_idx, s1, s2) else e {
                 gerr := MapVkErr(e)
                 match e {
-                    vk.DeviceLost(reason: _) {
+                    vk.DeviceLost(..) {
                         st.lost = true
                         st.sticky_err = some(gerr)
                     }
@@ -613,9 +673,9 @@ export Device.Present(mut self, io: Io, t: SurfaceTexture): Error!Presented {
     if t.sc.device != self.serial {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
-    sub := try CheckAndPresent(self.heap.Alloc(), self.state.Mut(), &*t.sc, t.image)
-    SurfaceTexture(sc: _, target, image: _, sc_nh: _) := t
-    TextureView(slot: _, generation: _, device: _) := target
+    sub := try CheckAndPresent(self.heap.Alloc(), self.state.Mut(), &t.sc, t.image)
+    SurfaceTexture(target, ..) := t
+    TextureView(..) := target
     return Presented(suboptimal: sub)
 }
 
@@ -640,7 +700,7 @@ export Device.Resize(mut self, io: Io, sc: mut Swapchain, width: int, height: in
     view_slot := st.swapchains.Get(sc.slot).view_slot
     v_nh := st.views.Get(view_slot).native_handle
     match mut st.native {
-        .Stub(s: _) {
+        .Stub(..) {
             se := st.swapchains.GetMut(sc.slot)
             se.handed_out = false
             se.info.width = width
@@ -669,7 +729,7 @@ export Device.Resize(mut self, io: Io, sc: mut Swapchain, width: int, height: in
             v.SwapchainResize(io, sc_nh, width, height) else e {
                 gerr := MapVkErr(e)
                 match e {
-                    vk.DeviceLost(reason: _) {
+                    vk.DeviceLost(..) {
                         st.lost = true
                         st.sticky_err = some(gerr)
                     }

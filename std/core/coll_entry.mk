@@ -66,7 +66,7 @@ export view struct TextMapEntry[V] {
 export Map[K, V].Entry(mut self, k: &K): MapEntry[K, V] from self, k {
     hash := TableHash(&self.t, k)
     r := TableLookup(&self.t, hash, k)
-    return MapEntry[K, V](map: mut self.t, alloc: self.alloc, key: k, hash: hash, at: r.at, free: r.free)
+    return MapEntry[K, V](map: mut self.t, alloc: self.alloc, key: k, hash, at: r.at, free: r.free)
 }
 
 /// Whether the entry's key is present. O(1).
@@ -92,7 +92,11 @@ export MapEntry[K, V].Value(mut self): ?mut V from self {
 /// k and v and the entry is unchanged. k is not hashed again: one Eq with
 /// the entry's key. Expected O(1); growth is amortized O(1) and allocates
 /// from the arena.
-export MapEntry[K, V].Insert(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self {
+export MapEntry[K, V].Insert(
+    mut self,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self {
     if self.at >= 0 {
         raw.Fail(8, "MapEntry.Insert of a present key")
     }
@@ -136,7 +140,14 @@ export Map[K, V].GetHashed(&self, hash: u64, k: &K): ?&V {
 export HeapMap[K, V].Entry(mut self, k: &K): HeapMapEntry[K, V] from self, k {
     hash := TableHash(&self.t, k)
     r := TableLookup(&self.t, hash, k)
-    return HeapMapEntry[K, V](map: mut self.t, owner: self.owner, key: k, hash: hash, at: r.at, free: r.free)
+    return HeapMapEntry[K, V](
+        map: mut self.t,
+        owner: self.owner,
+        key: k,
+        hash,
+        at: r.at,
+        free: r.free,
+    )
 }
 
 /// Whether the entry's key is present. O(1).
@@ -162,7 +173,12 @@ export HeapMapEntry[K, V].Value(mut self): ?mut V from self {
 /// unchanged. k is not hashed again: one Eq with the entry's key. Expected
 /// O(1); growth is amortized O(1), checks that a is the map's allocator
 /// (code 12) and allocates from a.
-export HeapMapEntry[K, V].Insert(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self {
+export HeapMapEntry[K, V].Insert(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self {
     if self.at >= 0 {
         raw.Fail(8, "HeapMapEntry.Insert of a present key")
     }
@@ -206,7 +222,15 @@ export HeapMap[K, V].GetHashed(&self, hash: u64, k: &K): ?&V {
 export TextMap[V].Entry(mut self, k: str): TextMapEntry[V] from self, k {
     p := TextProbe(&self.t, k)
     r := TableLookup(&self.t, p.hash, &p.key)
-    return TextMapEntry[V](map: mut self.t, owner: self.owner, key: k, probe: p.key, hash: p.hash, at: r.at, free: r.free)
+    return TextMapEntry[V](
+        map: mut self.t,
+        owner: self.owner,
+        key: k,
+        probe: p.key,
+        hash: p.hash,
+        at: r.at,
+        free: r.free,
+    )
 }
 
 /// Whether the entry's key is present. O(1).
@@ -236,7 +260,16 @@ export TextMapEntry[V].Insert(mut self, a: &Alloc, v: V into self): OutOfMemory!
     if self.at >= 0 {
         raw.Fail(8, "TextMapEntry.Insert of a present key")
     }
-    j := TextKeySlot(mut *self.map, self.owner, a, self.hash, self.free, self.key, self.probe, "TextMapEntry.Insert")
+    j := TextKeySlot(
+        mut *self.map,
+        self.owner,
+        a,
+        self.hash,
+        self.free,
+        self.key,
+        self.probe,
+        "TextMapEntry.Insert",
+    )
     if j < 0 {
         fail OutOfMemory
     }

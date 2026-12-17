@@ -103,12 +103,18 @@ export OfShared(g: mut Gen, i: Type) {
 
 EmitDyn(g: mut Gen, i: Type, shared: bool) {
     if i.Kind() != TypeKind.Interface {
-        g.FailOn(i, if shared { "dyn.OfShared: needs an interface" } else { "dyn.Of: needs an interface" })
+        g.FailOn(
+            i,
+            if shared { "dyn.OfShared: needs an interface" } else { "dyn.Of: needs an interface" },
+        )
         return
     }
     ms := i.Methods()
     if ms.Len() == 0 {
-        g.FailOn(i, if shared { "dyn.OfShared: the interface has no method to forward" } else { "dyn.Of: the interface has no method to forward" })
+        g.FailOn(
+            i,
+            if shared { "dyn.OfShared: the interface has no method to forward" } else { "dyn.Of: the interface has no method to forward" },
+        )
         return
     }
     for m in ms {
@@ -119,7 +125,7 @@ EmitDyn(g: mut Gen, i: Type, shared: bool) {
         }
     }
     suffix := if shared { "DynShared" } else { "Dyn" }
-    name := g.Ident(Join(&*g, i.Text(), suffix))
+    name := g.Ident(Join(&g, i.Text(), suffix))
     // table is the record type of the fn fields and init its value; both
     // are built as Code, one `slot: ...` per method joined by commas.
     var table := quote {}
@@ -128,16 +134,16 @@ EmitDyn(g: mut Gen, i: Type, shared: bool) {
     var forwards := g.Block()
     var first_slot := true
     for m in ms {
-        slot := g.Ident(Slot(&*g, m.Name()))
-        adapt := g.Ident(Join(&*g, "Adapt", m.Name()))
+        slot := g.Ident(Slot(&g, m.Name()))
+        adapt := g.Ident(Join(&g, "Adapt", m.Name()))
         method := g.Ident(m.Name())
         result := m.Result()
         is_void := result.Kind() == TypeKind.Void
         // o names the adapter's erased-object parameter and f the forwarding
         // method's fn local; each is a name no parameter of m folds to,
         // since both sit beside m's own parameters.
-        o := g.Ident(Local(&*g, m, "obj"))
-        f := g.Ident(Local(&*g, m, "f"))
+        o := g.Ident(Local(&g, m, "obj"))
+        f := g.Ident(Local(&g, m, "f"))
         // obj is the adapter's first parameter and recv how it recovers the
         // T; recvp is the forwarding method's receiver and pass the call's
         // arguments, its object first; slot_ty is the fn type's parameters.
@@ -196,10 +202,10 @@ EmitDyn(g: mut Gen, i: Type, shared: bool) {
     // statement ends, and the printer indents them.
     if ms.Len() > 1 {
         table = quote {
-            $table
+            $table,
         }
         init = quote {
-            $init
+            $init,
         }
     }
     var head := g.Block()
@@ -280,7 +286,15 @@ Refusal(m: Method, allow_mut: bool): str {
         return "a method declares a flow clause, which cannot be stated over the erased object"
     }
     n := m.Name()
-    if FoldMatch(n, "of", true) || FoldMatch(n, "obj", true) || FoldMatch(n, "table", true) || FoldMatch(n, "adapt", false) {
+    if FoldMatch(n, "of", true) || FoldMatch(n, "obj", true) || FoldMatch(
+        n,
+        "table",
+        true,
+    ) || FoldMatch(
+        n,
+        "adapt",
+        false,
+    ) {
         return "a method's name, ignoring case and underscores, is Of, Obj or Table or starts with Adapt, which the generated type already uses (E0206)"
     }
     for p in m.Params() {

@@ -231,9 +231,7 @@ CStr(p: *u8): ?str {
         for raw.Read(raw.Offset(p, n)) != 0 {
             n += 1
         }
-        s := str.From(raw.Slice(p, n)) else {
-            return none
-        }
+        s := str.From(raw.Slice(p, n)) else return none
         return some(s)
     }
 }
@@ -264,9 +262,7 @@ VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
         if raw.IsNull(name) {
             return CantOpen
         }
-        p := CStr(name) else {
-            return CantOpen
-        }
+        p := CStr(name) else return CantOpen
         journal := (flags & (OpenMainJournal | OpenSuperJournal)) != 0
         wal := (flags & OpenWal) != 0
         create := (flags & OpenCreate) != 0
@@ -314,9 +310,7 @@ VOpen(vfs: *Vfs, name: *u8, f: *File, flags: i32, out: *i32): i32 {
 // when sync_dir is requested on Unix or under std.sim.
 VDelete(vfs: *Vfs, name: *u8, sync_dir: i32): i32 {
     io := VfsIo()
-    p := CStr(name) else {
-        return IoErrDelete
-    }
+    p := CStr(name) else return IoErrDelete
     r := core.IoRemove(io, p)
     ForgetPathSize(io, name, p.Len())
     if r.err != core.SysErr.None && r.err != core.SysErr.NotFound {
@@ -390,7 +384,7 @@ VAccess(vfs: *Vfs, name: *u8, flags: i32, out: *i32): i32 {
             raw.Write(out, 0)
             return Ok
         }
-        var st := core.IoStat(kind: 0, size: 0, modified: 0)
+        var st := Zero[core.IoStat]()
         r := core.IoStatPath(io, p, mut st)
         if r.err == core.SysErr.None {
             raw.Write(out, 1)
@@ -441,7 +435,10 @@ CleanName(s: []u8, d: mut []u8, win: bool): int {
         return 0
     }
     sep := if win { Backslash } else { Slash }
-    if win && n >= 4 && IsSep(s[0], win) && IsSep(s[1], win) && (s[2] == Question || s[2] == Dot) && IsSep(s[3], win) {
+    if win && n >= 4 && IsSep(
+        s[0],
+        win,
+    ) && IsSep(s[1], win) && (s[2] == Question || s[2] == Dot) && IsSep(s[3], win) {
         for k in 0..n {
             d[k] = s[k]
         }
@@ -799,7 +796,11 @@ FindInode(io: Io, p: *u8, len: int): *Inode {
         var a := State.inodes.Load()
         for a != 0 {
             n := raw.FromAddr[Inode](a)
-            if (*n).world_table == wt && (*n).world_flags == wf && SameName(raw.Slice(InodeName(n), (*n).len), raw.Slice(p, len), win) {
+            if (*n).world_table == wt && (*n).world_flags == wf && SameName(
+                raw.Slice(InodeName(n), (*n).len),
+                raw.Slice(p, len),
+                win,
+            ) {
                 (*n).refs = (*n).refs + 1
                 rt.Unlock(&State.inodes_lock)
                 return n
@@ -814,21 +815,12 @@ FindInode(io: Io, p: *u8, len: int): *Inode {
         n := raw.PtrCast[u8, Inode](b)
         raw.Write(n, Inode(
             next: raw.FromAddr[Inode](State.inodes.Load()),
-            lock_word: 0,
             refs: 1,
-            shared: 0,
             level: NoLock,
             world_table: wt,
             world_flags: wf,
-            shm_refs: 0,
-            shm_count: 0,
-            shm_size: 0,
-            shm_regions: raw.Null[*u8](),
-            shm_locks: [0; ShmNLock],
-            size: 0,
-            size_gen: 0,
-            size_known: false,
-            len: len,
+            len,
+            ..zero
         ))
         raw.Copy(InodeName(n), p, len)
         State.inodes.Store(raw.Addr(n))
@@ -1045,25 +1037,18 @@ export extern sqlite3_os_init(): i32 {
             version: VfsVersion,
             sz_os_file: Trunc[i32](SizeOf[File]()),
             mx_pathname: MaxPath,
-            next: raw.Null[Vfs](),
-            name: name,
+            name,
             app_data: m,
             open: VOpen,
             delete: VDelete,
             access: VAccess,
             full_pathname: VFullPathname,
-            dl_open: none,
-            dl_error: none,
-            dl_sym: none,
-            dl_close: none,
             randomness: VRandomness,
             sleep: VSleep,
             current_time: VCurrentTime,
             get_last_error: VGetLastError,
             current_time_int64: VCurrentTimeInt64,
-            set_system_call: none,
-            get_system_call: none,
-            next_system_call: none,
+            ..zero
         ))
         State.block.Store(raw.Addr(p))
         return sqlite3.sqlite3_vfs_register(raw.PtrCast[Vfs, sqlite3.Sqlite3Vfs](v), 1)

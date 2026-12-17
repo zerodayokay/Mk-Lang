@@ -43,7 +43,7 @@ export VmShmCreate(size: int): VmShm {
             _ = CloseHandle(h)
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if e != 0 { e } else { 8 })
         }
-        return VmShm(base: p, size: size, handle: h, err: 0)
+        return VmShm(base: p, size, handle: h, err: 0)
     }
 }
 
@@ -72,7 +72,7 @@ export VmShmAdopt(handle: uint): VmShm {
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 87)
         }
         _ = SetHandleInformation(handle, ShmHandleFlagInherit, 0)
-        return VmShm(base: p, size: sz, handle: handle, err: 0)
+        return VmShm(base: p, size: sz, handle, err: 0)
     }
 }
 
@@ -115,9 +115,17 @@ export VmShmCreateFile(path: str, size: int): VmShm {
     usize := Trunc[uint](size)
     hi := Trunc[u32](u64(usize) >> 32)
     lo := Trunc[u32](u64(usize) & 0xFFFF_FFFF)
-    var res := VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: 0)
+    var res := Zero[VmShm]()
     unsafe "kernel32; wp.p is a NUL-terminated UTF-16 path live until after CreateFileW" {
-        fh := CreateFileW(wp.p, ShmFileGenericRW, ShmFileShareAll, raw.Null[u8](), ShmFileCreateAlways, ShmFileAttrNormal, 0)
+        fh := CreateFileW(
+            wp.p,
+            ShmFileGenericRW,
+            ShmFileShareAll,
+            raw.Null[u8](),
+            ShmFileCreateAlways,
+            ShmFileAttrNormal,
+            0,
+        )
         if !raw.IsNull(wp.map) {
             Release(wp.map, wp.bytes)
         }
@@ -138,7 +146,7 @@ export VmShmCreateFile(path: str, size: int): VmShm {
             _ = CloseHandle(mh)
             return VmShm(base: raw.Null[u8](), size: 0, handle: 0, err: if e != 0 { e } else { 8 })
         }
-        res = VmShm(base: p, size: size, handle: mh, err: 0)
+        res = VmShm(base: p, size, handle: mh, err: 0)
     }
     return res
 }

@@ -5,13 +5,31 @@
 // MK_CRYPTO_GEN=1 go test ./std -run TestSTDCRYPTO_GenerateTables.
 
 // D is d = -121665 / 121666 (RFC 8032 5.1).
-const D: Fe = Fe(l0: 0x34dca135978a3, l1: 0x1a8283b156ebd, l2: 0x5e7a26001c029, l3: 0x739c663a03cbb, l4: 0x52036cee2b6ff)
+const D: Fe = Fe(
+    l0: 0x34dca135978a3,
+    l1: 0x1a8283b156ebd,
+    l2: 0x5e7a26001c029,
+    l3: 0x739c663a03cbb,
+    l4: 0x52036cee2b6ff,
+)
 
 // D2 is 2d.
-const D2: Fe = Fe(l0: 0x69b9426b2f159, l1: 0x35050762add7a, l2: 0x3cf44c0038052, l3: 0x6738cc7407977, l4: 0x2406d9dc56dff)
+const D2: Fe = Fe(
+    l0: 0x69b9426b2f159,
+    l1: 0x35050762add7a,
+    l2: 0x3cf44c0038052,
+    l3: 0x6738cc7407977,
+    l4: 0x2406d9dc56dff,
+)
 
 // SqrtM1 is 2^((p - 1) / 4), a square root of -1.
-const SqrtM1: Fe = Fe(l0: 0x61b274a0ea0b0, l1: 0xd5a5fc8f189d, l2: 0x7ef5e9cbd0c60, l3: 0x78595a6804c9e, l4: 0x2b8324804fc1d)
+const SqrtM1: Fe = Fe(
+    l0: 0x61b274a0ea0b0,
+    l1: 0xd5a5fc8f189d,
+    l2: 0x7ef5e9cbd0c60,
+    l3: 0x78595a6804c9e,
+    l4: 0x2b8324804fc1d,
+)
 
 // BaseComb holds (j + 1) 16^(2i) B for row i in 0..32 and j in 0..8, as
 // affine cached points: entry (8i + j) is the 15 limbs at 15 (8i + j), the

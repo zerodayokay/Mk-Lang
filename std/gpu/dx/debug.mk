@@ -12,7 +12,6 @@
 import c.windows
 import c.d3d12
 import std.raw
-import std.mem
 import std.rt
 import std.dl
 
@@ -73,7 +72,7 @@ SetupInfoQueue(dev: *d3d12.ID3D12Device, mode: u8): *d3d12.ID3D12InfoQueue {
                 d3d12.D3d12MessageIdClearrendertargetviewMismatchingclearvalue,
                 d3d12.D3d12MessageIdCleardepthstencilviewMismatchingclearvalue,
             ]
-            var filter := mem.Zeroed[d3d12.D3d12InfoQueueFilter]()
+            var filter := Zero[d3d12.D3d12InfoQueueFilter]()
             filter.deny_list.num_i_ds = 2
             filter.deny_list.p_id_list = raw.OfMut(mut deny_ids[0])
             _ = (*iq).PushStorageFilter(raw.OfMut(mut filter))
@@ -158,7 +157,10 @@ export Device.DrainInfoQueue(mut self): bool {
                             off := self.msg_bytes.Len()
                             self.msg_bytes.Extend(a, raw_bytes[0..dlen]) else {}
                             copied := self.msg_bytes.Len() - off
-                            self.msgs.Push(a, StoredMsg(severity: sev, id: i64(msg.id), off: off, len: copied)) else {}
+                            self.msgs.Push(
+                                a,
+                                StoredMsg(severity: sev, id: i64(msg.id), off, len: copied),
+                            ) else {}
                         }
                     }
                 }

@@ -17,13 +17,9 @@ struct SchedulePlan {
 }
 
 ReadSchedule(): SchedulePlan {
-    var plan := SchedulePlan(depth: 0, next: 0, picks: [0; 64], faults: 0, crashes: 0, tasks: 0, skipped: 0, injection: 0)
-    spec := rt.Env("MK_SIM_PLAN") else {
-        return plan
-    }
-    token := rt.Env("MK_TESTING_EXPECT") else {
-        return plan
-    }
+    var plan := Zero[SchedulePlan]()
+    spec := rt.Env("MK_SIM_PLAN") else return plan
+    token := rt.Env("MK_TESTING_EXPECT") else return plan
     if token.Len() > 64 {
         return plan
     }
@@ -71,9 +67,7 @@ SchedulePlan.Inject(mut self): bool {
     }
     i := self.injection
     self.injection += 1
-    token := rt.Env("MK_TESTING_EXPECT") else {
-        return true
-    }
+    token := rt.Env("MK_TESTING_EXPECT") else return true
     ReportChoice(token, 64, self.injection)
     return (self.skipped & (u64(1) << Cast[u32](i))) == 0
 }
@@ -83,9 +77,7 @@ ReportParticipation(w: &World) {
     if w.choices.depth == 0 {
         return
     }
-    token := rt.Env("MK_TESTING_EXPECT") else {
-        return
-    }
+    token := rt.Env("MK_TESTING_EXPECT") else return
     var buf: [256]u8 = [0; 256]
     var at := rt.Put(mut buf[..], 0, "MK_PARTICIPATION ")
     at = rt.Put(mut buf[..], at, token)
@@ -98,7 +90,7 @@ ReportParticipation(w: &World) {
 }
 
 ScheduleChoice(w: mut World): int {
-    best := Best(&*w)
+    best := Best(&w)
     if best < 0 || w.choices.next >= w.choices.depth {
         return best
     }
@@ -115,9 +107,7 @@ ScheduleChoice(w: mut World): int {
     }
     if count > 1 {
         w.choices.next += 1
-        token := rt.Env("MK_TESTING_EXPECT") else {
-            return best
-        }
+        token := rt.Env("MK_TESTING_EXPECT") else return best
         ReportChoice(token, k, count)
     }
     return chosen

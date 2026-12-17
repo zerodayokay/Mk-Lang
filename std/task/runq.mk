@@ -172,7 +172,10 @@ StealHalf(c: *Carrier, v: *Carrier): *Task {
             for j in 1..Trunc[int](want) {
                 // Edge: c's deque is empty (bottom == cb), so thieves cannot read
                 // these slots until bottom.Store below; v's slots are live while top == t0.
-                (*RingSlot(c, cb + Trunc[i64](j - 1))).StoreOrd((*RingSlot(v, t0 + Trunc[i64](j))).LoadOrd(0), 0)
+                (*RingSlot(c, cb + Trunc[i64](j - 1))).StoreOrd(
+                    (*RingSlot(v, t0 + Trunc[i64](j))).LoadOrd(0),
+                    0,
+                )
             }
             Jitter(JitterSteal)
             // Edge: one Cas claims all want tasks against v's Take and other thieves.

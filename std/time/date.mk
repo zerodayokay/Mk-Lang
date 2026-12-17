@@ -80,7 +80,10 @@ export Date.Time(self): Time {
     if days < -DayLimit {
         return Time(nanos: MinNanos)
     }
-    secs := days * SecondsPerDay + FloorMod(hr, 24) * 3600 + FloorMod(mn, 60) * 60 + FloorMod(sc, 60) - Cast[i64](self.offset_seconds)
+    secs := days * SecondsPerDay + FloorMod(
+        hr,
+        24,
+    ) * 3600 + FloorMod(mn, 60) * 60 + FloorMod(sc, 60) - Cast[i64](self.offset_seconds)
     return FromUnix(secs, ns)
 }
 
@@ -107,7 +110,18 @@ DateOf(local: i64, ns: int, off: i32): Date {
     sod := Cast[int](FloorMod(local, SecondsPerDay))
     c := CivilFromDays(days)
     yday := Cast[int](days - DaysFromCivil(c.year, 1, 1)) + 1
-    return Date(year: Cast[i32](c.year), month: c.month, day: c.day, hour: sod / 3600, minute: sod / 60 % 60, second: sod % 60, nanos: ns, weekday: Weekday(days), year_day: yday, offset_seconds: off)
+    return Date(
+        year: Cast[i32](c.year),
+        month: c.month,
+        day: c.day,
+        hour: sod / 3600,
+        minute: sod / 60 % 60,
+        second: sod % 60,
+        nanos: ns,
+        weekday: Weekday(days),
+        year_day: yday,
+        offset_seconds: off,
+    )
 }
 
 // LocalLow and LocalHigh bound the local seconds FromDate resolves: two
@@ -123,7 +137,16 @@ const LocalHigh: i64 = 9_223_372_037 + 2 * 86_400
 /// transition of z skipped that local time; Repeated when one repeated it.
 /// It never wraps or panics. O(log n + k) for a zone of n transitions, k
 /// of them within two days of the local time; allocates nothing.
-export FromDate(year: i32, month: int, day: int, hour: int, minute: int, second: int, nanos: int, z: &Zone): Error!Time {
+export FromDate(
+    year: i32,
+    month: int,
+    day: int,
+    hour: int,
+    minute: int,
+    second: int,
+    nanos: int,
+    z: &Zone,
+): Error!Time {
     y := Cast[i64](year)
     if month < 1 || month > 12 || day < 1 || day > DaysIn(y, month) {
         fail OutOfRange
@@ -131,7 +154,11 @@ export FromDate(year: i32, month: int, day: int, hour: int, minute: int, second:
     if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 || nanos < 0 || nanos > 999_999_999 {
         fail OutOfRange
     }
-    local := DaysFromCivil(y, month, day) * SecondsPerDay + Cast[i64](hour * 3600 + minute * 60 + second)
+    local := DaysFromCivil(
+        y,
+        month,
+        day,
+    ) * SecondsPerDay + Cast[i64](hour * 3600 + minute * 60 + second)
     if local < LocalLow || local > LocalHigh {
         fail OutOfRange
     }

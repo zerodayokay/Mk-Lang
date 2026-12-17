@@ -93,7 +93,10 @@ NewSlot(class: u8, need: int): *rt.SlotHeader {
                         (*c).slot_free = (*h).next_free
                         (*c).slot_count -= 1
                         (*h).next_free = raw.Null[rt.SlotHeader]()
-                        if Target.os != Os.Windows || need <= int((*h).committed_pages) * 4096 || rt.GrowTop(h, need) {
+                        if Target.os != Os.Windows || need <= int((*h).committed_pages) * 4096 || rt.GrowTop(
+                            h,
+                            need,
+                        ) {
                             return h
                         }
                         rt.FreeSlot(h)
@@ -113,7 +116,10 @@ NewSlot(class: u8, need: int): *rt.SlotHeader {
                             (*c).slot_free = (*h).next_free
                             (*c).slot_count = Trunc[u32](got - 1)
                             (*h).next_free = raw.Null[rt.SlotHeader]()
-                            if Target.os != Os.Windows || need <= int((*h).committed_pages) * 4096 || rt.GrowTop(h, need) {
+                            if Target.os != Os.Windows || need <= int((*h).committed_pages) * 4096 || rt.GrowTop(
+                                h,
+                                need,
+                            ) {
                                 return h
                             }
                             rt.FreeSlot(h)

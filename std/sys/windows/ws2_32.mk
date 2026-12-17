@@ -25,8 +25,7 @@ struct WinsockState {
     noskip: raw.Atomic[u32]
 }
 
-var Winsock: WinsockState = WinsockState(state: raw.Atomic[u32].New(0), page: raw.Atomic[u64].New(0),
-    noskip: raw.Atomic[u32].New(0))
+var Winsock: WinsockState = Zero[WinsockState]()
 
 /// TestSkipOff is a test switch: every socket this process opens posts a
 /// completion packet for a synchronous success too, as on a machine with a
@@ -182,7 +181,10 @@ Extension(p: *u8, s: uint, i: int, d1: u32, d2: u16, d3: u16, d4: u64): bool {
         ioctl := raw.Read(raw.PtrCast[u8, fn(uint, u32, *u8, u32, *u8, u32, *u32, *u8, *u8): i32](
             raw.Offset(p, WsIoctl * 8)))
         if ioctl(s, SioGetExtensionFunctionPointer, raw.PtrCast[u64, u8](raw.DataMut(mut guid)), 16,
-            raw.PtrCast[u64, u8](raw.OfMut(mut f)), 8, raw.OfMut(mut got), raw.Null[u8](), raw.Null[u8]()) != 0 {
+            raw.PtrCast[
+                u64,
+                u8,
+            ](raw.OfMut(mut f)), 8, raw.OfMut(mut got), raw.Null[u8](), raw.Null[u8]()) != 0 {
             return false
         }
     }
@@ -217,20 +219,55 @@ WinsockFill(p: *u8): bool {
         if m == 0 {
             return false
         }
-        if !(Resolve(m, p, WsStartup, "WSAStartup\u{0}") && Resolve(m, p, WsSocket, "WSASocketW\u{0}")
+        if !(Resolve(
+            m,
+            p,
+            WsStartup,
+            "WSAStartup\u{0}",
+        ) && Resolve(m, p, WsSocket, "WSASocketW\u{0}")
             && Resolve(m, p, WsBind, "bind\u{0}") && Resolve(m, p, WsListen, "listen\u{0}")
-            && Resolve(m, p, WsCloseSocket, "closesocket\u{0}") && Resolve(m, p, WsShutdown, "shutdown\u{0}")
-            && Resolve(m, p, WsGetSockName, "getsockname\u{0}") && Resolve(m, p, WsSetSockOpt, "setsockopt\u{0}")
+            && Resolve(
+                m,
+                p,
+                WsCloseSocket,
+                "closesocket\u{0}",
+            ) && Resolve(m, p, WsShutdown, "shutdown\u{0}")
+            && Resolve(
+                m,
+                p,
+                WsGetSockName,
+                "getsockname\u{0}",
+            ) && Resolve(m, p, WsSetSockOpt, "setsockopt\u{0}")
             && Resolve(m, p, WsIoctl, "WSAIoctl\u{0}") && Resolve(m, p, WsRecv, "WSARecv\u{0}")
-            && Resolve(m, p, WsSend, "WSASend\u{0}") && Resolve(m, p, WsLastError, "WSAGetLastError\u{0}")
+            && Resolve(m, p, WsSend, "WSASend\u{0}") && Resolve(
+                m,
+                p,
+                WsLastError,
+                "WSAGetLastError\u{0}",
+            )
             && Resolve(m, p, WsOverlapped, "WSAGetOverlappedResult\u{0}")
             && Resolve(m, p, WsEnumProtocols, "WSAEnumProtocolsW\u{0}")
-            && Resolve(m, p, WsGetAddrInfo, "GetAddrInfoW\u{0}") && Resolve(m, p, WsFreeAddrInfo, "FreeAddrInfoW\u{0}")
-            && Resolve(m, p, WsRecvFrom, "WSARecvFrom\u{0}") && Resolve(m, p, WsSendTo, "WSASendTo\u{0}")
+            && Resolve(m, p, WsGetAddrInfo, "GetAddrInfoW\u{0}") && Resolve(
+                m,
+                p,
+                WsFreeAddrInfo,
+                "FreeAddrInfoW\u{0}",
+            )
+            && Resolve(
+                m,
+                p,
+                WsRecvFrom,
+                "WSARecvFrom\u{0}",
+            ) && Resolve(m, p, WsSendTo, "WSASendTo\u{0}")
             && Resolve(m, p, WsGetAddrInfoEx, "GetAddrInfoExW\u{0}")
             && Resolve(m, p, WsGetAddrInfoExCancel, "GetAddrInfoExCancel\u{0}")
             && Resolve(m, p, WsFreeAddrInfoEx, "FreeAddrInfoExW\u{0}")
-            && Resolve(m, p, WsGetPeerName, "getpeername\u{0}") && Resolve(m, p, WsConnect, "connect\u{0}")
+            && Resolve(
+                m,
+                p,
+                WsGetPeerName,
+                "getpeername\u{0}",
+            ) && Resolve(m, p, WsConnect, "connect\u{0}")
             && Resolve(m, p, WsGetSockOpt, "getsockopt\u{0}")) {
             return false
         }
@@ -242,8 +279,18 @@ WinsockFill(p: *u8): bool {
         }
         // The extension functions belong to the provider; any TCP socket
         // finds the Microsoft ones every TCP socket of the process uses.
-        sock := raw.Read(raw.PtrCast[u8, fn(i32, i32, i32, *u8, u32, u32): uint](raw.Offset(p, WsSocket * 8)))
-        s := sock(i32(AfInet), SockStream, IpProtoTcp, raw.Null[u8](), 0, WsaFlagOverlapped | WsaFlagNoHandleInherit)
+        sock := raw.Read(raw.PtrCast[
+            u8,
+            fn(i32, i32, i32, *u8, u32, u32): uint,
+        ](raw.Offset(p, WsSocket * 8)))
+        s := sock(
+            i32(AfInet),
+            SockStream,
+            IpProtoTcp,
+            raw.Null[u8](),
+            0,
+            WsaFlagOverlapped | WsaFlagNoHandleInherit,
+        )
         if s == InvalidSocket {
             return false
         }
@@ -271,7 +318,10 @@ WinsockFill(p: *u8): bool {
 AllProvidersIfs(p: *u8): bool {
     var need: u32 = 0
     unsafe "ws2_32 WSAEnumProtocolsW; a first call with no buffer reports the size" {
-        protocols := raw.Read(raw.PtrCast[u8, fn(*i32, *u8, *u32): i32](raw.Offset(p, WsEnumProtocols * 8)))
+        protocols := raw.Read(raw.PtrCast[
+            u8,
+            fn(*i32, *u8, *u32): i32,
+        ](raw.Offset(p, WsEnumProtocols * 8)))
         _ = protocols(raw.Null[i32](), raw.Null[u8](), raw.OfMut(mut need))
         if need == 0 {
             return false
@@ -387,7 +437,14 @@ NewSocket(af: u16): uint {
         f := raw.Read(raw.PtrCast[u64, fn(i32, i32, i32, *u8, u32, u32): uint](WsFn(WsSocket)))
         // AF_UNIX takes protocol 0 (its provider has no IPPROTO_TCP).
         proto := if af == AfUnixOs { 0 } else { IpProtoTcp }
-        return f(i32(af), SockStream, proto, raw.Null[u8](), 0, WsaFlagOverlapped | WsaFlagNoHandleInherit)
+        return f(
+            i32(af),
+            SockStream,
+            proto,
+            raw.Null[u8](),
+            0,
+            WsaFlagOverlapped | WsaFlagNoHandleInherit,
+        )
     }
 }
 
@@ -396,7 +453,14 @@ NewSocket(af: u16): uint {
 NewDgram(af: u16): uint {
     unsafe "the table is ready, so slot WSASocketW holds WSASocketW's address, called with its own signature" {
         f := raw.Read(raw.PtrCast[u64, fn(i32, i32, i32, *u8, u32, u32): uint](WsFn(WsSocket)))
-        return f(i32(af), SockDgram, IpProtoUdp, raw.Null[u8](), 0, WsaFlagOverlapped | WsaFlagNoHandleInherit)
+        return f(
+            i32(af),
+            SockDgram,
+            IpProtoUdp,
+            raw.Null[u8](),
+            0,
+            WsaFlagOverlapped | WsaFlagNoHandleInherit,
+        )
     }
 }
 

@@ -193,7 +193,14 @@ PowRun(a: &Arena, p: mut Pow, base: []u64, e: []u64, bits: int): OutOfMemory![]u
 // of bits bits, bits > 0; n words in a.
 PowOdd(a: &Arena, base: []u64, e: []u64, bits: int, m: []u64): OutOfMemory![]u64 from a {
     n := m.Len()
-    var p := Pow(m: m, k0: MontInv(m[0]), odd: true, mask: 0, t: try a.Slice[u64](2 * n), u: try a.Slice[u64](0))
+    var p := Pow(
+        m,
+        k0: MontInv(m[0]),
+        odd: true,
+        mask: 0,
+        t: try a.Slice[u64](2 * n),
+        u: try a.Slice[u64](0),
+    )
     // Into Montgomery form: base R mod m, as base * R^2 mod m times R^-1.
     rr := try RSquared(a, m)
     mb := try a.Slice[u64](n)
@@ -216,7 +223,7 @@ PowLow(a: &Arena, x: []u64, e: []u64, bits: int, k: int): OutOfMemory![]u64 from
     m := if x.Len() < n { x.Len() } else { n }
     Copy(mut base[..m], x[..m])
     base[n - 1] = base[n - 1] & mask
-    var p := Pow(m: base[..], k0: 0, odd: false, mask: mask,
+    var p := Pow(m: base[..], k0: 0, odd: false, mask,
         t: try a.Slice[u64](2 * n), u: try a.Slice[u64](MulScratch(n, n)))
     return try PowRun(a, mut p, base[..], e, bits)
 }
@@ -249,7 +256,7 @@ export Int.ModPow(&self, a: &Arena, e: &Int, m: &Int): OutOfMemory!Int from a {
     mm := m.mag
     n := mm.Len()
     if n == 1 && mm[0] == 1 {
-        return try Zero(a)
+        return try ZeroInt(a)
     }
     // base = x mod m, Euclidean, in n words.
     base := try a.Slice[u64](n)

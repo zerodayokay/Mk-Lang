@@ -57,13 +57,8 @@ struct FilterRegistry {
 }
 
 var FilterReg: FilterRegistry = FilterRegistry(
-    mu: raw.Atomic[u32].New(0),
-    cur: raw.Atomic[uint].New(0),
-    hooked: raw.Atomic[u64].New(0),
     next_id: raw.Atomic[u64].New(1),
-    retired: raw.Atomic[uint].New(0),
-    hazards: [0; 128],
-    epochs: [0; 128],
+    ..zero
 )
 
 /// Active lease on a snapshot of registered fault filters. snap is 0 when
@@ -87,7 +82,10 @@ EpochWord(k: int): &raw.Atomic[u64] {
 
 EntryPtr(snap: uint, i: int): *FilterEntry {
     unsafe "snap points to a FilterSnapHdr slab with entries following the header" {
-        return raw.PtrCast[u8, FilterEntry](raw.FromAddr[u8](snap + Trunc[uint](SnapHdrBytes + i * EntryBytes)))
+        return raw.PtrCast[
+            u8,
+            FilterEntry,
+        ](raw.FromAddr[u8](snap + Trunc[uint](SnapHdrBytes + i * EntryBytes)))
     }
 }
 
@@ -255,7 +253,7 @@ export FilterAdd(f_word: u64, hook: fn(*u8, u32, uint, uint): bool): u64 {
     id := FilterReg.next_id.Add(1)
     _ = CopyLive(old, nw, -1)
     unsafe "nw is an unpublished FilterSnapHdr slab with room for need entries" {
-        raw.Write(EntryPtr(nw, live), FilterEntry(id: id, f: f_word, dead: 0))
+        raw.Write(EntryPtr(nw, live), FilterEntry(id, f: f_word, dead: 0))
         (*raw.PtrCast[u8, FilterSnapHdr](raw.FromAddr[u8](nw))).len = need
     }
     // Edge: seq_cst; publishes the fully initialized slab to fault handlers.
@@ -367,7 +365,7 @@ export FilterLeaseBegin(): FilterLease {
             // Edge: none for EpochWord, which only this lease's thread reads;
             // the header's epoch load is seq_cst, as EntryVisible describes.
             EpochWord(slot).Store(HdrDead(snap).Load())
-            return FilterLease(snap: snap | Trunc[uint](slot), slot: slot)
+            return FilterLease(snap: snap | Trunc[uint](slot), slot)
         }
     }
 }

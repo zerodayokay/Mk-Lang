@@ -56,7 +56,13 @@ RsaCtAtLeastTwo(a: &[RsaPrivMaxLimbs]u64, l: int): u64 {
 
 // RsaCtCondSub sets out = x - n when hi != 0 or x >= n, else out = x, strictly
 // constant time with masked selection over l limbs.
-RsaCtCondSub(x: &[RsaPrivMaxLimbs]u64, hi: u64, n: &[RsaPrivMaxLimbs]u64, l: int, out: mut [RsaPrivMaxLimbs]u64) {
+RsaCtCondSub(
+    x: &[RsaPrivMaxLimbs]u64,
+    hi: u64,
+    n: &[RsaPrivMaxLimbs]u64,
+    l: int,
+    out: mut [RsaPrivMaxLimbs]u64,
+) {
     var diff: [RsaPrivMaxLimbs]u64 = [0; RsaPrivMaxLimbs]
     var borrow: u64 = 0
     for i in 0..l {
@@ -158,7 +164,7 @@ RsaMontParams(n_bytes: []u8, n: &[128]u64, l: int, rr: mut [128]u64): u64 {
     }
     var tmp: [128]u64 = [0; 128]
     for i > 0 {
-        RsaMont(&*rr, &*rr, n, n0, l, mut tmp)
+        RsaMont(&rr, &rr, n, n0, l, mut tmp)
         *rr = tmp
         i -= 1
         if (logr >> i) & 1 == 1 {
@@ -259,13 +265,20 @@ export RsaPrivate.New(modulus: []u8, exponent: u64, private_exponent: []u8): Err
     RsaFromBytes(n_arr[0..k], mut n_limbs, l)
     RsaFromBytes(d_arr[0..k], mut d_limbs, l)
     is_odd := u64(d_arr[k - 1] & 1)
-    valid := (if extra_nz == 0 { u64(1) } else { u64(0) }) & is_odd & RsaCtAtLeastTwo(&d_limbs, l) & RsaCtBelow(&d_limbs, &n_limbs, l)
+    valid := (if extra_nz == 0 { u64(1) } else { u64(0) }) & is_odd & RsaCtAtLeastTwo(
+        &d_limbs,
+        l,
+    ) & RsaCtBelow(
+        &d_limbs,
+        &n_limbs,
+        l,
+    )
     kernel.WipeVal(mut d_limbs)
     if valid == 0 {
         Wipe(mut d_arr[0..k])
         fail BadKey
     }
-    return RsaPrivate(n: n_arr, d: d_arr, e: exponent, k: k)
+    return RsaPrivate(n: n_arr, d: d_arr, e: exponent, k)
 }
 
 /// Returns the corresponding RsaPublic view borrowing self. Fails with BadKey
@@ -291,7 +304,14 @@ export RsaPrivate.Wipe(mut self) {
 /// the k-byte ciphertext into out and returning k. Fails with Canceled if
 /// Io.Random cancels, or BadLength when plain exceeds k - 2 * HashLen(h) - 2
 /// bytes or out is shorter than k. O(k^2 log e); allocates nothing.
-export RsaOaepEncrypt(io: Io, public: &RsaPublic, h: HashKind, label: []u8, plain: []u8, out: mut []u8): Canceled|Error!int {
+export RsaOaepEncrypt(
+    io: Io,
+    public: &RsaPublic,
+    h: HashKind,
+    label: []u8,
+    plain: []u8,
+    out: mut []u8,
+): Canceled|Error!int {
     k := public.n.Len()
     hl := HashLen(h)
     if k < 2 * hl + 2 || plain.Len() > k - 2 * hl - 2 || out.Len() < k {
@@ -326,7 +346,13 @@ export RsaOaepEncrypt(io: Io, public: &RsaPublic, h: HashKind, label: []u8, plai
 /// BadLength when cipher is not k bytes or out is shorter than the recovered
 /// plaintext, and BadTag on any decryption or padding failure (never
 /// distinguishing failure reasons). O(k^3) word ops; allocates nothing.
-export RsaOaepDecrypt(private: &RsaPrivate, h: HashKind, label: []u8, cipher: []u8, out: mut []u8): Error!int {
+export RsaOaepDecrypt(
+    private: &RsaPrivate,
+    h: HashKind,
+    label: []u8,
+    cipher: []u8,
+    out: mut []u8,
+): Error!int {
     k := private.k
     if k == 0 {
         fail BadKey
@@ -394,7 +420,13 @@ export RsaOaepDecrypt(private: &RsaPrivate, h: HashKind, label: []u8, cipher: []
 /// k-byte signature into out and returns k. Fails with Canceled if Io.Random
 /// cancels, BadKey after Wipe, or BadLength on invalid digest/output lengths.
 /// O(k^3) word ops; allocates nothing.
-export RsaPssSign(io: Io, private: &RsaPrivate, h: HashKind, digest: []u8, out: mut []u8): Canceled|Error!int {
+export RsaPssSign(
+    io: Io,
+    private: &RsaPrivate,
+    h: HashKind,
+    digest: []u8,
+    out: mut []u8,
+): Canceled|Error!int {
     k := private.k
     if k == 0 {
         fail BadKey

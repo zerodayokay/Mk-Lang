@@ -64,7 +64,7 @@ export Stmt.StepRow(mut self, io: Io, a: &Arena, max_bytes: int): Error!RowStep 
     unsafe "self.db is live by the loan" {
         h_addr = raw.Addr((*self.db).h)
     }
-    args := StepJobArgs(io: io, h_addr: h_addr, s_addr: raw.Addr(self.s), rc: 0)
+    args := StepJobArgs(io, h_addr, s_addr: raw.Addr(self.s), rc: 0)
     WatchArm(self.db, io)
     res := runtime.Blocking(io, args, StepJob) else e {
         WatchDisarm(self.db)
@@ -90,7 +90,7 @@ export Stmt.StepRow(mut self, io: Io, a: &Arena, max_bytes: int): Error!RowStep 
         fail OutOfMemory
     }
     g.Unlock()
-    return RowStep.Row(cols: cols, bytes: n)
+    return RowStep.Row(cols, bytes: n)
 }
 
 /// Every column of the current row, text and blobs copied into a. A row is the same as ColumnType followed by
@@ -141,9 +141,7 @@ CopyColumnText(a: &Arena, p: *u8, n: i32): OutOfMemory!str from a {
         return ""
     }
     unsafe "p holds n bytes of the current row, valid until the next Step" {
-        s := str.From(raw.Slice(p, int(n))) else {
-            return ""
-        }
+        s := str.From(raw.Slice(p, int(n))) else return ""
         return try a.Dup(s)
     }
 }

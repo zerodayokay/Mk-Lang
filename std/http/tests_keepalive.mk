@@ -22,9 +22,7 @@ HxReplyStatus(io: Io, c: &net.Stream): int {
         if n == b.Len() {
             return 0
         }
-        k := c.Read(io, mut b[n..b.Len()]) else {
-            return 0
-        }
+        k := c.Read(io, mut b[n..b.Len()]) else return 0
         if k == 0 {
             return 0
         }
@@ -39,9 +37,7 @@ HxReplyStatus(io: Io, c: &net.Stream): int {
 // HxServe serves one connection on port with keep_alive 10 s and
 // request_header 1 s, while client runs; client's result.
 HxServe(io: Io, h: &Heap, port: str, client: fn(Io, str): bool): bool {
-    l := net.Listen(io, port) else {
-        return false
-    }
+    l := net.Listen(io, port) else return false
     var o := DefaultServerOptions
     o.keep_alive = time.Seconds(10)
     o.request_header = time.Seconds(1)
@@ -58,9 +54,7 @@ HxServe(io: Io, h: &Heap, port: str, client: fn(Io, str): bool): bool {
 // HxKeepClient: a second request 2 s after the first reply, inside
 // keep_alive (10 s) but past request_header (1 s), is answered.
 HxKeepClient(io: Io, port: str): bool {
-    c := net.Dial(io, port) else {
-        return false
-    }
+    c := net.Dial(io, port) else return false
     var ok := CtSend(io, &c, HxReq) && HxReplyStatus(io, &c) == 200
     ok = ok && CtNap(io, 2000) && CtSend(io, &c, HxReq) && HxReplyStatus(io, &c) == 200
     c.Close()
@@ -81,10 +75,12 @@ test "a kept-alive connection waits keep_alive for the next request, not request
 // 5 ms apart is answered: request_header runs from its first byte, not
 // from the start of the wait.
 HxSplitClient(io: Io, port: str): bool {
-    c := net.Dial(io, port) else {
-        return false
-    }
-    ok := CtNap(io, 2000) && CtSend(io, &c, "GET / HTTP/1.1\r\n") && CtNap(io, 5) && CtSend(io, &c, "Host: x\r\n\r\n") && HxReplyStatus(io, &c) == 200
+    c := net.Dial(io, port) else return false
+    ok := CtNap(io, 2000) && CtSend(
+        io,
+        &c,
+        "GET / HTTP/1.1\r\n",
+    ) && CtNap(io, 5) && CtSend(io, &c, "Host: x\r\n\r\n") && HxReplyStatus(io, &c) == 200
     c.Close()
     return ok
 }
@@ -103,9 +99,7 @@ test "request_header runs from a request's first byte, so a head split across re
 // once request_header (1 s) passes from its first byte: no reply, and the
 // end comes between 1 s and 2 s after that byte.
 HxStallClient(io: Io, port: str): bool {
-    c := net.Dial(io, port) else {
-        return false
-    }
+    c := net.Dial(io, port) else return false
     var ok := CtNap(io, 2000) && CtSend(io, &c, "GET / HTTP/1.1\r\n")
     t0 := time.Now(io)
     ok = ok && HxReplyStatus(io, &c) == 0
@@ -129,9 +123,7 @@ test "a head left unfinished after its first byte is still closed once request_h
 // server's lingering close ends at LingerTime (30 s) all the same: the
 // client's write fails between 30 s and 32 s after the reply.
 HxLingerClient(io: Io, port: str): bool {
-    c := net.Dial(io, port) else {
-        return false
-    }
+    c := net.Dial(io, port) else return false
     var ok := SwSendHead(io, &c, 2000, false) && SwStatus(io, &c) == 431
     t0 := time.Now(io)
     var took: i64 = 0
@@ -153,9 +145,7 @@ HxLingerClient(io: Io, port: str): bool {
 }
 
 HxLinger(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7503") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7503") else return false
     var o := DefaultServerOptions
     o.header_bytes = 1024
     var ok := false
@@ -174,7 +164,14 @@ test "the lingering close after a 431 ends at LingerTime though the client sends
 
 // HxFlushTwice: the first Flush runs in a scope already cancelled and
 // fails; a second Flush in a live scope must fail too and send nothing.
-HxFlushTwice(c: &SwApp, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+HxFlushTwice(
+    c: &SwApp,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     try res.Body("abc".AsBytes())
     scope s := io.Scope() {
         s.Cancel()
@@ -188,9 +185,7 @@ HxFlushTwice(c: &SwApp, a: &Arena, io: Io, req: &Request, res: mut Response, lin
 
 // HxFlushServeOne serves one connection with HxFlushTwice.
 HxFlushServeOne(io: Io, l: &net.Listener, h: &Heap) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     app := SwApp(n: 0)
     ServeOwned(st.Conn(), h, io, &DefaultServerOptions, &app, HxFlushTwice)
 }
@@ -198,9 +193,7 @@ HxFlushServeOne(io: Io, l: &net.Listener, h: &Heap) {
 // HxFlushCase: the peer gets no byte at all, so no status line after the
 // failed Flush.
 HxFlushCase(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7504") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7504") else return false
     var got := -1
     scope top := io.Scope() {
         top.go HxFlushServeOne(io, &l, h)
@@ -213,16 +206,12 @@ HxFlushCase(io: Io, h: &Heap): bool {
 // HxDrain sends one request to port and counts the bytes that come back
 // before the connection ends; -1 when the dial fails.
 HxDrain(io: Io, port: str): int {
-    c := net.Dial(io, port) else {
-        return -1
-    }
+    c := net.Dial(io, port) else return -1
     var n := 0
     if CtSend(io, &c, HxReq) {
         var b: [256]u8 = [0; 256]
         for {
-            k := c.Read(io, mut b) else {
-                break
-            }
+            k := c.Read(io, mut b) else break
             if k == 0 {
                 break
             }

@@ -39,9 +39,7 @@ TrimSpike(sys: &System): int {
             s.go TrimTouch(sys.io, &gate, &arrived, &sum)
         }
         for int(arrived.Load()) < TrimTasks {
-            sys.io.Sleep(core.DurationOf(1_000_000)) else {
-                return peak
-            }
+            sys.io.Sleep(core.DurationOf(1_000_000)) else return peak
         }
         peak = IdleMem()
         gate.Store(1)
@@ -59,14 +57,11 @@ TrimSpike(sys: &System): int {
 // free or cold again; false after 4 s.
 TrimSettled(sys: &System): bool {
     for _ in 0..400 {
-        (free, cold, cold_pages) := rt.SlotCounts(rt.ClassDefault)
-        _ = cold_pages
+        (free, cold, ..) := rt.SlotCounts(rt.ClassDefault)
         if free <= rt.TrimKeep && free + cold >= TrimTasks {
             return true
         }
-        sys.io.Sleep(core.DurationOf(10_000_000)) else {
-            return false
-        }
+        sys.io.Sleep(core.DurationOf(10_000_000)) else return false
     }
     return false
 }
@@ -111,15 +106,11 @@ test "RT14-Trim-Slots after 1,000 tasks of 64 KiB, idle carriers give back the s
 // slot since the pass before, so it takes one to two periods.
 TrimQuiet(sys: &System): bool {
     for _ in 0..600 {
-        (free, cold, cold_pages) := rt.SlotCounts(rt.ClassDefault)
-        _ = cold
-        _ = cold_pages
+        (free, ..) := rt.SlotCounts(rt.ClassDefault)
         if free <= rt.IdleKeep {
             return true
         }
-        sys.io.Sleep(core.DurationOf(10_000_000)) else {
-            return false
-        }
+        sys.io.Sleep(core.DurationOf(10_000_000)) else return false
     }
     return false
 }
@@ -174,15 +165,16 @@ test "RT14-Trim-Heap after 60 blocks of 1 MiB are freed, idle carriers decommit 
                 settled = true
                 break
             }
-            sys.io.Sleep(core.DurationOf(10_000_000)) else {
-                return
-            }
+            sys.io.Sleep(core.DurationOf(10_000_000)) else return
         }
         Assert(settled)
         e1 := rt.HeapEmptySegments()
         m2 := IdleMem()
         if Target.os == Os.Linux {
-            FNote("trim heap resident KiB at the peak and after the trim, above the start", i64((m1 - m0) / 1024 * 1_000_000 + (m2 - m0) / 1024))
+            FNote(
+                "trim heap resident KiB at the peak and after the trim, above the start",
+                i64((m1 - m0) / 1024 * 1_000_000 + (m2 - m0) / 1024),
+            )
             FNote("trim heap empty segments before and after", i64(e0 * 1_000 + e1))
             Assert(m1 - m0 > 50 << 20)
             // Each trimmed segment held three 1 MiB blocks, all written.
@@ -217,9 +209,7 @@ RaceHold(sys: &System, n: int, arm: bool) {
             s.go RacePark(&gate, &arrived)
         }
         for int(arrived.Load()) < n {
-            sys.io.Sleep(core.DurationOf(1_000_000)) else {
-                return
-            }
+            sys.io.Sleep(core.DurationOf(1_000_000)) else return
         }
         if arm {
             rt.TrimGateSet(1)
@@ -238,8 +228,7 @@ RaceHold(sys: &System, n: int, arm: bool) {
 // release build (no cap) may make more.
 RaceSettled(sys: &System, least: int): bool {
     for _ in 0..400 {
-        (free, cold, cold_pages) := rt.SlotCounts(rt.ClassDefault)
-        _ = cold_pages
+        (free, cold, ..) := rt.SlotCounts(rt.ClassDefault)
         made := rt.SlotsMade(rt.ClassDefault)
         if rt.DevBuild() {
             Assert(made == least)
@@ -247,9 +236,7 @@ RaceSettled(sys: &System, least: int): bool {
         if free <= rt.TrimKeep && made >= least && free + cold == made {
             return true
         }
-        sys.io.Sleep(core.DurationOf(10_000_000)) else {
-            return false
-        }
+        sys.io.Sleep(core.DurationOf(10_000_000)) else return false
     }
     return false
 }
@@ -257,9 +244,7 @@ RaceSettled(sys: &System, least: int): bool {
 // RaceShort is a short task: some sleep a little, so bursts overlap.
 RaceShort(io: Io, k: int, done: &raw.Atomic[u32]) {
     if k % 3 == 0 {
-        io.Sleep(core.DurationOf(i64(k % 5) * 100_000)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(i64(k % 5) * 100_000)) else return
     }
     _ = done.Add(1)
 }
@@ -282,9 +267,7 @@ test "RT14-Trim-Race bursts beyond the slots race the idle trims at every carrie
         // A pause of 0 to 3 ms, so carriers go idle (and trim) before the
         // next burst starts, at varying points of the trims.
         if round % 4 != 0 {
-            sys.io.Sleep(core.DurationOf(i64(round % 4) * 1_000_000)) else {
-                return
-            }
+            sys.io.Sleep(core.DurationOf(i64(round % 4) * 1_000_000)) else return
         }
     }
     Assert(int(done.Load()) == total)
@@ -297,7 +280,13 @@ test "RT14-Trim-Race bursts beyond the slots race the idle trims at every carrie
 // was seen waiting while the batch was held. It then parks on gate with
 // the others, so its own end (a task end's wake) cannot be what wakes the
 // waiting spawn: only the trim's SlotFreed can.
-RaceRelease(io: Io, arrived: &raw.Atomic[u32], want: int, blocked: &raw.Atomic[u32], gate: &raw.Atomic[u32]) {
+RaceRelease(
+    io: Io,
+    arrived: &raw.Atomic[u32],
+    want: int,
+    blocked: &raw.Atomic[u32],
+    gate: &raw.Atomic[u32],
+) {
     var last := -1
     for _ in 0..1000 {
         a := int(arrived.Load())
@@ -306,9 +295,7 @@ RaceRelease(io: Io, arrived: &raw.Atomic[u32], want: int, blocked: &raw.Atomic[u
             break
         }
         last = a
-        io.Sleep(core.DurationOf(1_000_000)) else {
-            break
-        }
+        io.Sleep(core.DurationOf(1_000_000)) else break
     }
     rt.TrimGateSet(3)
     for gate.Load() == 0 {
@@ -336,9 +323,7 @@ test "RT14-Trim-RaceGate a spawn that finds no slot while a trim holds its batch
             held = true
             break
         }
-        sys.io.Sleep(core.DurationOf(1_000_000)) else {
-            return
-        }
+        sys.io.Sleep(core.DurationOf(1_000_000)) else return
     }
     Assert(held)
     // The batch is off both stacks: every other slot is free or cold. The
@@ -354,9 +339,7 @@ test "RT14-Trim-RaceGate a spawn that finds no slot while a trim holds its batch
             s.go RacePark(&gate, &arrived)
         }
         for int(arrived.Load()) < RaceSlots - 1 {
-            sys.io.Sleep(core.DurationOf(1_000_000)) else {
-                return
-            }
+            sys.io.Sleep(core.DurationOf(1_000_000)) else return
         }
         gate.Store(1)
         unsafe "gate outlives every task of the scope" {

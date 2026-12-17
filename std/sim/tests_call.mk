@@ -64,9 +64,23 @@ CallAll(io: Io, sim: bool, tape: bool): bool {
             // names no request.
             continue
         }
-        var a := core.IoCallArgs(op: Trunc[u32](op), route: core.IoRouteInline, h: 0, os: 0, p: raw.Null[u8](), pn: 0,
-            q: raw.Null[u8](), qn: 0, out: raw.Null[u8](), outn: 0, w: core.IoWords(a: 0, b: 0, c: 0, d: 0),
-            res: core.IoResult(value: 0, err: core.SysErr.None, os: 0), job: CallMark, stop: raw.Null[u32]())
+        var a := core.IoCallArgs(
+            op: Trunc[u32](op),
+            route: core.IoRouteInline,
+            w: core.IoWords(
+                a: 0,
+                b: 0,
+                c: 0,
+                d: 0,
+            ),
+            res: core.IoResult(
+                value: 0,
+                err: core.SysErr.None,
+                os: 0,
+            ),
+            job: CallMark,
+            ..zero
+        )
         var r := core.IoResult(value: 0, err: core.SysErr.None, os: 0)
         unsafe "a is in this frame until IoCall returns" {
             r = core.IoCall(io, raw.OfMut(mut a))
@@ -159,9 +173,7 @@ FsHolder(io: Io, h: uint, out: &raw.Atomic[u32]) {
     if rt.FileLock(io, h, true, true).value != 1 {
         return
     }
-    io.Sleep(time.Millis(3)) else {
-        return
-    }
+    io.Sleep(time.Millis(3)) else return
     if rt.FileUnlock(io, h).err == core.SysErr.None {
         out.Store(1)
     }
@@ -222,10 +234,15 @@ FsRun(io: Io): bool {
     ok = ok && rt.FileLock(io, h1, true, true).value == 1
     Assert(core.IoClose(io, h1).err == core.SysErr.None)
     // Stat by a path's bytes.
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     ok = ok && rt.StatEx(io, FsB("d/x"), false, mut w).err == core.SysErr.None
     ok = ok && w.a == i64(core.IoKindFile) && w.b == 3 && w.d == 0o644 && w.c > 0
-    ok = ok && rt.StatEx(io, FsB("d"), true, mut w).err == core.SysErr.None && w.a == i64(core.IoKindDir)
+    ok = ok && rt.StatEx(
+        io,
+        FsB("d"),
+        true,
+        mut w,
+    ).err == core.SysErr.None && w.a == i64(core.IoKindDir)
     ok = ok && rt.StatEx(io, FsB("d/none"), false, mut w).err == core.SysErr.NotFound
     var bad: [2]u8 = [b'd', 0xFF]
     ok = ok && rt.StatEx(io, &bad, false, mut w).err == core.SysErr.Unsupported
@@ -234,7 +251,7 @@ FsRun(io: Io): bool {
     ok = ok && dr.err == core.SysErr.None
     dh := Trunc[uint](dr.value)
     var name: [64]u8 = [0; 64]
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     var seen := 0
     for {
         r := core.IoReadDir(io, dh, mut name, mut st)
@@ -300,7 +317,11 @@ FoRun(io: Io): bool {
     h := Trunc[uint](c.value)
     ok = ok && core.IoWrite(io, h, "hello".AsBytes(), -1).value == 5
     ok = ok && core.IoClose(io, h).err == core.SysErr.None
-    ok = ok && core.IoOpen(io, "o", rw | core.IoOpenCreate | core.IoOpenExclusive).err == core.SysErr.Exists
+    ok = ok && core.IoOpen(
+        io,
+        "o",
+        rw | core.IoOpenCreate | core.IoOpenExclusive,
+    ).err == core.SysErr.Exists
     // Append: each write at the end, whatever position it names.
     a := core.IoOpen(io, "o", base | core.IoOpenAppend)
     ok = ok && a.err == core.SysErr.None
@@ -311,7 +332,12 @@ FoRun(io: Io): bool {
     r := core.IoOpen(io, "o", base | core.IoOpenRead)
     rh := Trunc[uint](r.value)
     var b: [16]u8 = [0; 16]
-    ok = ok && core.IoRead(io, rh, mut b, 0).value == 7 && b[0] == b'h' && b[5] == b'!' && b[6] == b'?'
+    ok = ok && core.IoRead(
+        io,
+        rh,
+        mut b,
+        0,
+    ).value == 7 && b[0] == b'h' && b[5] == b'!' && b[6] == b'?'
     // A read-only handle does not write.
     ok = ok && core.IoWrite(io, rh, "x".AsBytes(), -1).err == core.SysErr.Denied
     ok = ok && core.IoClose(io, rh).err == core.SysErr.None
@@ -395,7 +421,7 @@ test "SD8-Listen-Sim under a Sim rt.ListenWith is the Sim's listen, whatever the
 // answered NotFound.
 CancelEntriesTask(io: Io, out: &raw.Atomic[u32]) {
     var ok := true
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     scope s := io.Scope() {
         s.Cancel()
         c := core.SysErr.Canceled
@@ -562,7 +588,7 @@ test "under a Sim a receiver already waiting when the peer shuts its sending sid
 // MainStatUntilCut stats p on io until a stat is Canceled, at most limit
 // times: the number of stats that succeeded, or -1 when none was cut.
 MainStatUntilCut(io: Io, p: str, limit: int): int {
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     for k in 0..limit {
         r := rt.StatEx(io, p.AsBytes(), false, mut w)
         if r.err == core.SysErr.Canceled {
@@ -589,8 +615,13 @@ test "under a Sim with main alone, a scope's cancel or deadline cuts stat, readd
         c.Cancel()
         Assert(MainStatUntilCut(io, "d/f", 1) == 0)
         var name: [64]u8 = [0; 64]
-        var st := core.IoStat(kind: 0, size: 0, modified: 0)
-        Assert(core.IoReadDir(io, Trunc[uint](dh.value), mut name, mut st).err == core.SysErr.Canceled)
+        var st := Zero[core.IoStat]()
+        Assert(core.IoReadDir(
+            io,
+            Trunc[uint](dh.value),
+            mut name,
+            mut st,
+        ).err == core.SysErr.Canceled)
     }
     rt.Abandon(Trunc[uint](dh.value))
     // A 1 ms deadline: the stats run on the simulated disk's clock until
@@ -669,21 +700,21 @@ RunUdpCallOps(io: Io, a_port: u16, b_port: u16): int {
     var ip: [16]u8 = [0; 16]
     ip[0] = 127
     ip[3] = 1
-    la := core.IoAddr(ip: ip, port: a_port, v6: false, zone: 0)
-    lb := core.IoAddr(ip: ip, port: b_port, v6: false, zone: 0)
+    la := core.IoAddr(ip, port: a_port, v6: false, zone: 0)
+    lb := core.IoAddr(ip, port: b_port, v6: false, zone: 0)
     ra := core.IoUdp(io, la)
     if ra.err != core.SysErr.None {
         return -1
     }
     ha := Trunc[uint](ra.value)
-    pa := core.IoAddr(ip: ip, port: Trunc[u16](ra.os), v6: false, zone: 0)
+    pa := core.IoAddr(ip, port: Trunc[u16](ra.os), v6: false, zone: 0)
     rb := core.IoUdp(io, lb)
     if rb.err != core.SysErr.None {
         rt.Abandon(ha)
         return -2
     }
     hb := Trunc[uint](rb.value)
-    pb := core.IoAddr(ip: ip, port: Trunc[u16](rb.os), v6: false, zone: 0)
+    pb := core.IoAddr(ip, port: Trunc[u16](rb.os), v6: false, zone: 0)
 
     rc := task.NativeUdpConnect(io, ha, pb)
     if rc.err != core.SysErr.None {
@@ -692,7 +723,7 @@ RunUdpCallOps(io: Io, a_port: u16, b_port: u16): int {
         return -3
     }
     var rbuf: [16]u8 = [0; 16]
-    var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+    var from := Zero[core.IoAddr]()
     // Empty TryRecvFrom -> value -1, err None.
     rt0 := task.NativeTryRecvFrom(io, ha, mut rbuf, mut from)
     if rt0.err != core.SysErr.None || rt0.value != -1 {
@@ -709,9 +740,7 @@ RunUdpCallOps(io: Io, a_port: u16, b_port: u16): int {
             got = int(rbuf[0]) + int(rbuf[1]) + int(rbuf[2])
             break
         }
-        io.Sleep(core.DurationOf(100_000)) else {
-            break
-        }
+        io.Sleep(core.DurationOf(100_000)) else break
     }
     rt.Abandon(ha)
     rt.Abandon(hb)

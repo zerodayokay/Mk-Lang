@@ -17,7 +17,12 @@ import std.core
 import std.http.fields
 import std.time
 
-DecodeInto[S: fields.Sink](dec: mut fields.Decoder, a: &Alloc, sink: mut S, block: []u8): Error!fields.Outcome {
+DecodeInto[S: fields.Sink](
+    dec: mut fields.Decoder,
+    a: &Alloc,
+    sink: mut S,
+    block: []u8,
+): Error!fields.Outcome {
     return dec.Decode(a, sink, block) else e {
         match e {
             OutOfMemory { fail OutOfMemory }
@@ -68,7 +73,7 @@ Conn.SendInlineStatus(&self, nc: Io, stream: u32, code: int, end_stream: bool): 
     a := self.heap.Alloc()
     core_ := self.Core()
     var wg := core_.wr.Lock(nc).Must()
-    wr := mut *wg.Mut()
+    wr := wg.Mut()
     sg := core_.st.Lock(nc).Must()
     mf := sg.Ref().peer_settings.max_frame
     sg.Unlock()
@@ -88,10 +93,17 @@ Conn.SendInlineStatus(&self, nc: Io, stream: u32, code: int, end_stream: bool): 
 // 431 or 501) and resets it with NO_ERROR when the peer may still send on it.
 // The answer holds no stream slot, so the reset budget bounds it, not the
 // stream limit.
-Conn.RejectWithStatus(&self, nc: Io, stream: u32, code: int, end_stream: bool, now: time.Instant): Error!void {
+Conn.RejectWithStatus(
+    &self,
+    nc: Io,
+    stream: u32,
+    code: int,
+    end_stream: bool,
+    now: time.Instant,
+): Error!void {
     a := self.heap.Alloc()
     var sg0 := self.Core().st.Lock(nc).Must()
-    st0 := mut *sg0.Mut()
+    st0 := sg0.Mut()
     ChargeReset(st0, now) else ce {
         sg0.Unlock()
         fail ce
@@ -102,7 +114,7 @@ Conn.RejectWithStatus(&self, nc: Io, stream: u32, code: int, end_stream: bool, n
         return
     }
     var sg := self.Core().st.Lock(nc).Must()
-    st := mut *sg.Mut()
+    st := sg.Mut()
     st.reset_set.Add(stream)
     st.owed.QueueReset(a, stream, NoError) else oe {
         sg.Unlock()
@@ -117,7 +129,7 @@ Conn.RejectWithStatus(&self, nc: Io, stream: u32, code: int, end_stream: bool, n
 Conn.CountInterim(&self, nc: Io, idx: int, stream: u32, now: time.Instant): Error!void {
     a := self.heap.Alloc()
     var sg := self.Core().st.Lock(nc).Must()
-    st := mut *sg.Mut()
+    st := sg.Mut()
     slot := mut st.streams.slots.ItemsMut()[idx]
     if slot.id != stream || slot.state == StClosed {
         sg.Unlock()
@@ -137,7 +149,19 @@ Conn.CountInterim(&self, nc: Io, idx: int, stream: u32, now: time.Instant): Erro
     self.WakeStream(idx)
 }
 
-Conn.DispatchHeaderSection(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: u32, promised: u32, block: []u8, end_stream: bool, now: time.Instant, accs: mut HeapList[ServerAcc], ready: mut HeapList[int]): Error!void {
+Conn.DispatchHeaderSection(
+    &self,
+    nc: Io,
+    rp: mut ReadParser,
+    kind: u8,
+    stream: u32,
+    promised: u32,
+    block: []u8,
+    end_stream: bool,
+    now: time.Instant,
+    accs: mut HeapList[ServerAcc],
+    ready: mut HeapList[int],
+): Error!void {
     if self.is_client {
         try self.DispatchClientHeaders(nc, rp, kind, stream, promised, block, end_stream, now)
         return
@@ -145,7 +169,18 @@ Conn.DispatchHeaderSection(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     try self.DispatchServerHeaders(nc, rp, kind, stream, block, end_stream, now, accs, ready)
 }
 
-Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: u32, block: []u8, end_stream: bool, now: time.Instant, accs: mut HeapList[ServerAcc], ready: mut HeapList[int]): Error!void {
+Conn.DispatchServerHeaders(
+    &self,
+    nc: Io,
+    rp: mut ReadParser,
+    kind: u8,
+    stream: u32,
+    block: []u8,
+    end_stream: bool,
+    now: time.Instant,
+    accs: mut HeapList[ServerAcc],
+    ready: mut HeapList[int],
+): Error!void {
     a := self.heap.Alloc()
     if kind == TypePushPromise {
         fail Violation(code: ProtocolError, stream: 0)
@@ -158,7 +193,7 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     {
         var sg0 := self.Core().st.Lock(nc).Must()
         defer sg0.Unlock()
-        st0 := mut *sg0.Mut()
+        st0 := sg0.Mut()
         if st0.owed.goaway_sent && stream > st0.last_processed_id {
             mode = 1
         } else if stream <= st0.highest_peer_id {
@@ -196,7 +231,7 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     if mode == 3 {
         try DecodeDiscard(mut rp.dec, a, block)
         var sg := self.Core().st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         retained := QueueClosedHeaderReset(a, st, existing_idx, stream, now) else e {
             sg.Unlock()
             fail e
@@ -211,7 +246,7 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     if mode == 4 {
         try DecodeDiscard(mut rp.dec, a, block)
         var sg := self.Core().st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         ChargeReset(st, now) else ce {
             sg.Unlock()
             fail ce
@@ -235,7 +270,7 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
         }
         rp.scratch_block.Reset()
         var sg := self.Core().st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         var tr_gen: u32 = 0
         if ok {
             tslot := mut st.streams.slots.ItemsMut()[existing_idx]
@@ -313,7 +348,7 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     req_head := fields.CheckRequest(&head_blk) else {
         head_blk.Free(a)
         var sg := self.Core().st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         ChargeReset(st, now) else ce {
             sg.Unlock()
             fail ce
@@ -340,7 +375,7 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
         if end_stream && req_head.method != "HEAD" && cl != 0 {
             head_blk.Free(a)
             var sg := self.Core().st.Lock(nc).Must()
-            st := mut *sg.Mut()
+            st := sg.Mut()
             ChargeReset(st, now) else ce {
                 sg.Unlock()
                 fail ce
@@ -358,12 +393,18 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     cl_val := req_head.content_length
     is_head := req_head.method == "HEAD"
     var sg := self.Core().st.Lock(nc).Must()
-    st := mut *sg.Mut()
+    st := sg.Mut()
     init_recv := if st.our_settings_acked || self.lim.window >= InitialWindow { self.lim.window } else { InitialWindow }
     oidx := if st.streams.open >= self.lim.streams {
         none
     } else {
-        st.streams.AllocSlot(a, stream, st.peer_settings.initial_window, init_recv, self.lim.window) else oe {
+        st.streams.AllocSlot(
+            a,
+            stream,
+            st.peer_settings.initial_window,
+            init_recv,
+            self.lim.window,
+        ) else oe {
             sg.Unlock()
             head_blk.Free(a)
             fail oe
@@ -373,7 +414,7 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
         sg.Unlock()
         head_blk.Free(a)
         var sg2 := self.Core().st.Lock(nc).Must()
-        st2 := mut *sg2.Mut()
+        st2 := sg2.Mut()
         ChargeReset(st2, now) else ce {
             sg2.Unlock()
             fail ce
@@ -389,7 +430,19 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     (need_owed, gen_: sgen) := if self.stream_bodies {
         SetupServerSlotStreaming(st, idx, cl_val, is_head, expect_100, end_stream, now)
     } else {
-        SetupServerSlotFields(a, st, idx, stream, cl_val, is_head, expect_100, end_stream, self.lim.window, self.lim.body_bytes, now) else oe {
+        SetupServerSlotFields(
+            a,
+            st,
+            idx,
+            stream,
+            cl_val,
+            is_head,
+            expect_100,
+            end_stream,
+            self.lim.window,
+            self.lim.body_bytes,
+            now,
+        ) else oe {
             sg.Unlock()
             head_blk.Free(a)
             fail oe
@@ -434,7 +487,13 @@ Conn.DispatchServerHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
 }
 
 // HPACK decoding releases st, so the handler can retire the known closed slot.
-QueueClosedHeaderReset(a: &Alloc into st, st: mut State, idx: int, stream: u32, now: time.Instant): Error!bool {
+QueueClosedHeaderReset(
+    a: &Alloc into st,
+    st: mut State,
+    idx: int,
+    stream: u32,
+    now: time.Instant,
+): Error!bool {
     if st.reset_set.Has(stream) {
         return false
     }
@@ -448,7 +507,19 @@ QueueClosedHeaderReset(a: &Alloc into st, st: mut State, idx: int, stream: u32, 
     return false
 }
 
-SetupServerSlotFields(a: &Alloc into st, st: mut State, idx: int, stream: u32, cl_val: ?i64, is_head: bool, expect_100: bool, end_stream: bool, lim_win: int, body_bytes: int, now: time.Instant): OutOfMemory!(need_owed: bool, gen_: u32) {
+SetupServerSlotFields(
+    a: &Alloc into st,
+    st: mut State,
+    idx: int,
+    stream: u32,
+    cl_val: ?i64,
+    is_head: bool,
+    expect_100: bool,
+    end_stream: bool,
+    lim_win: int,
+    body_bytes: int,
+    now: time.Instant,
+): OutOfMemory!(need_owed: bool, gen_: u32) {
     var need_owed := false
     var admitted := false
     reserve := if cl := cl_val { int(cl) } else { body_bytes }
@@ -487,17 +558,31 @@ SetupServerSlotFields(a: &Alloc into st, st: mut State, idx: int, stream: u32, c
             }
         }
     }
-    return (need_owed: need_owed, gen_: slot.gen_)
+    return (need_owed, gen_: slot.gen_)
 }
 
-Conn.DispatchClientHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: u32, promised: u32, block: []u8, end_stream: bool, now: time.Instant): Error!void {
+Conn.DispatchClientHeaders(
+    &self,
+    nc: Io,
+    rp: mut ReadParser,
+    kind: u8,
+    stream: u32,
+    promised: u32,
+    block: []u8,
+    end_stream: bool,
+    now: time.Instant,
+): Error!void {
     a := self.heap.Alloc()
     core_ := self.Core()
     if kind == TypePushPromise {
         var sg := core_.st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         acked := st.our_settings_acked
-        assoc_ok := !IsIdleStream(&*st, true, stream) && (st.reset_set.Has(stream) || st.streams.Find(stream) >= 0)
+        assoc_ok := !IsIdleStream(
+            &st,
+            true,
+            stream,
+        ) && (st.reset_set.Has(stream) || st.streams.Find(stream) >= 0)
         prom_ok := (promised & 1) == 0 && promised > st.highest_peer_id
         valid := !acked && assoc_ok && prom_ok
         if valid {
@@ -525,7 +610,7 @@ Conn.DispatchClientHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     }
     if (stream & 1) == 0 {
         var sg := core_.st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         reserved := HasU32(&st.reserved_remote, stream)
         if reserved && end_stream {
             _ = RemoveU32(mut st.reserved_remote, stream)
@@ -543,7 +628,7 @@ Conn.DispatchClientHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     {
         sg0 := core_.st.Lock(nc).Must()
         defer sg0.Unlock()
-        st0 := &*sg0.Ref()
+        st0 := sg0.Ref()
         if IsIdleStream(st0, true, stream) {
             mode = 2
         } else if st0.reset_set.Has(stream) {
@@ -574,7 +659,7 @@ Conn.DispatchClientHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     if mode == 3 {
         try DecodeDiscard(mut rp.dec, a, block)
         var sg := core_.st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         if st.streams.slots.Items()[idx].id != stream {
             sg.Unlock()
             return
@@ -598,7 +683,7 @@ Conn.DispatchClientHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
         }
         rp.scratch_block.Reset()
         var sg := core_.st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         slot := mut st.streams.slots.ItemsMut()[idx]
         if slot.id != stream || slot.state == StClosed {
             sg.Unlock()
@@ -658,7 +743,7 @@ Conn.DispatchClientHeaders(&self, nc: Io, rp: mut ReadParser, kind: u8, stream: 
     }
     blk_bytes := blk.Bytes()
     var sg := core_.st.Lock(nc).Must()
-    st := mut *sg.Mut()
+    st := sg.Mut()
     // Decoding ran without st. Release or Reset may have closed this stream.
     slot := mut st.streams.slots.ItemsMut()[idx]
     if slot.id != stream || slot.state == StClosed {
@@ -717,7 +802,16 @@ CheckClientEndCl(st: mut State, idx: int, end_stream: bool, status: int, cl: ?i6
     return false
 }
 
-StoreClientHead(a: &Alloc into st, st: mut State, idx: int, blk_bytes: int, status: int, cl: ?i64, end_stream: bool, taken: fields.FieldBlock into st) {
+StoreClientHead(
+    a: &Alloc into st,
+    st: mut State,
+    idx: int,
+    blk_bytes: int,
+    status: int,
+    cl: ?i64,
+    end_stream: bool,
+    taken: fields.FieldBlock into st,
+) {
     st.retained_head_bytes += blk_bytes
     slot := mut st.streams.slots.ItemsMut()[idx]
     match core.Replace(mut slot.cli_head, some(taken)) {

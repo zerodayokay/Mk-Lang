@@ -25,9 +25,7 @@ SmMark(bad: &raw.Atomic[u32], k: u32, e: Error, want: str) {
 SmSpawn(a: &Arena, io: Io, args: []str): Error {
     var c := DefaultCommand
     c.args = args
-    (child, stdin, stdout, stderr) := Spawn(a, io, &c) else e {
-        return e
-    }
+    (child, stdin, stdout, stderr) := Spawn(a, io, &c) else e return e
     SpCloseEnds(stdin, stdout, stderr)
     child.Kill() else {}
     child.Detach()
@@ -36,9 +34,7 @@ SmSpawn(a: &Arena, io: Io, args: []str): Error {
 
 // SmPipe is the error Pipe on io fails with, else Os(1).
 SmPipe(io: Io): Error {
-    (r, w) := Pipe(io) else e {
-        return e
-    }
+    (r, w) := Pipe(io) else e return e
     r.Close()
     w.Close()
     return Os(code: 1)
@@ -46,18 +42,14 @@ SmPipe(io: Io): Error {
 
 // SmPty is the error Pty.Open on io fails with, else Os(1).
 SmPty(io: Io): Error {
-    p := Pty.Open(io, 80, 24) else e {
-        return e
-    }
+    p := Pty.Open(io, 80, 24) else e return e
     p.Close()
     return Os(code: 1)
 }
 
 // SmRun is the error Run of args on io fails with, else Os(1).
 SmRun(a: &Arena, io: Io, args: []str, input: []u8): Error {
-    _ = Run(a, io, args, input, 100) else e {
-        return e
-    }
+    _ = Run(a, io, args, input, 100) else e return e
     return Os(code: 1)
 }
 
@@ -125,7 +117,14 @@ SmOut(o: ?PipeReader): PipeReader {
 
 // SmCat spawns a simulated cat by args on io with stdin, stdout and
 // stderr as given.
-SmCat(a: &Arena, io: Io, args: []str, i: Stdio, o: Stdio, e: Stdio): (child: Child, stdin: ?PipeWriter, stdout: ?PipeReader, stderr: ?PipeReader) {
+SmCat(
+    a: &Arena,
+    io: Io,
+    args: []str,
+    i: Stdio,
+    o: Stdio,
+    e: Stdio,
+): (child: Child, stdin: ?PipeWriter, stdout: ?PipeReader, stderr: ?PipeReader) {
     var c := DefaultCommand
     c.args = args
     c.stdin = i
@@ -253,7 +252,14 @@ test "Sim: a child is cat: what is written to its stdin comes back on its stdout
         var s := SmNew(sys.arena, seed)
         io := s.Io()
         for args in [&by_name, &by_path] {
-            (child, stdin, stdout, stderr) := SmCat(sys.arena, io, args, Stdio.Pipe, Stdio.Pipe, Stdio.Pipe)
+            (child, stdin, stdout, stderr) := SmCat(
+                sys.arena,
+                io,
+                args,
+                Stdio.Pipe,
+                Stdio.Pipe,
+                Stdio.Pipe,
+            )
             w := SmIn(stdin)
             o := SmOut(stdout)
             e := SmOut(stderr)
@@ -270,7 +276,14 @@ test "Sim: a child is cat: what is written to its stdin comes back on its stdout
             e.Close()
         }
         // stdin Null: cat reads an empty input and ends at once.
-        (child, stdin, stdout, stderr) := SmCat(sys.arena, io, &by_name, Stdio.Null, Stdio.Pipe, Stdio.JoinStdout)
+        (child, stdin, stdout, stderr) := SmCat(
+            sys.arena,
+            io,
+            &by_name,
+            Stdio.Null,
+            Stdio.Pipe,
+            Stdio.JoinStdout,
+        )
         Assert(stdin.IsNone() && stderr.IsNone())
         SpCloseEnds(stdin, none, stderr)
         o := SmOut(stdout)
@@ -351,11 +364,11 @@ SmCutsTo(io: Io, r: &PipeReader, b: mut []u8, n: int): (got: int, cuts: int) {
     var cuts := 0
     for round in 0..4000 {
         if got == n {
-            return (got: got, cuts: cuts)
+            return (got, cuts)
         }
         k := SmCutRead(io, r, mut b[got..n], i64(round % 7))
         if k == 0 {
-            return (got: got, cuts: cuts)
+            return (got, cuts)
         }
         if k < 0 {
             cuts += 1
@@ -372,11 +385,11 @@ SmPtyCutsTo(io: Io, p: &Pty, b: mut []u8, n: int): (got: int, cuts: int) {
     var cuts := 0
     for round in 0..4000 {
         if got == n {
-            return (got: got, cuts: cuts)
+            return (got, cuts)
         }
         k := SmPtyCutRead(io, p, mut b[got..n], i64(round % 7))
         if k == 0 {
-            return (got: got, cuts: cuts)
+            return (got, cuts)
         }
         if k < 0 {
             cuts += 1
@@ -477,7 +490,12 @@ SmWaitRun(a: &Arena, seed: int): i64 {
         cuts = n
     }
     Assert(code == 0 && cuts >= 1)
-    (child: child2, stdin: stdin2, stdout: stdout2, stderr: stderr2) := SmCat(a, io, &by_name, Stdio.Pipe, Stdio.Pipe, Stdio.Null)
+    (
+        child: child2,
+        stdin: stdin2,
+        stdout: stdout2,
+        stderr: stderr2,
+    ) := SmCat(a, io, &by_name, Stdio.Pipe, Stdio.Pipe, Stdio.Null)
     SpCloseEnds(none, none, stderr2)
     (st: st2, back: back2) := SpWaitCut(io, child2, 1)
     Assert(st2.IsNone())
@@ -627,7 +645,14 @@ test "Sim: PipeWriter.WriteAll and Pty.WriteAll cut by a deadline on a full stre
         var s := SmNew(sys.arena, seed)
         io := s.Io()
         // A child's stdin, its stdout unread: cat's one stream fills.
-        (child, stdin, stdout, stderr) := SmCat(sys.arena, io, &by_name, Stdio.Pipe, Stdio.Pipe, Stdio.Null)
+        (child, stdin, stdout, stderr) := SmCat(
+            sys.arena,
+            io,
+            &by_name,
+            Stdio.Pipe,
+            Stdio.Pipe,
+            Stdio.Null,
+        )
         SpCloseEnds(none, none, stderr)
         w := SmIn(stdin)
         o := SmOut(stdout)
@@ -702,7 +727,14 @@ test "Sim: Spawn and Run in a cancelled scope under a Sim are Canceled and start
             Assert(PtSame(PtName(SmSpawn(sys.arena, io, &by_name)), "Canceled"))
             Assert(PtSame(PtName(SmRun(sys.arena, io, &by_name, b"in")), "Canceled"))
         }
-        (child, stdin, stdout, stderr) := SmCat(sys.arena, io, &by_name, Stdio.Null, Stdio.Null, Stdio.Null)
+        (child, stdin, stdout, stderr) := SmCat(
+            sys.arena,
+            io,
+            &by_name,
+            Stdio.Null,
+            Stdio.Null,
+            Stdio.Null,
+        )
         SpCloseEnds(stdin, stdout, stderr)
         Assert(SpCode(child.Wait(io).Must()) == 0)
         s.Free()

@@ -1,21 +1,111 @@
-# `kits/sqlite`
+# sqlite
 
-Embedded multi-thread WAL SQLite kit for Mk (`SQLITE_THREADSAFE=2`, `runtime.Blocking` disk execution, and 100% `Io`-routed VFS with deterministic `std.sim` ACID crash recovery).
+Embedded multi-thread WAL SQLite kit for Mk (`SQLITE_THREADSAFE=2`, `runtime.Blocking` disk execution, and 100% `Io`-routed VFS with deterministic `std.sim` ACID crash recovery). Bundles the public-domain SQLite 3.54.1 C amalgamation with FTS5 full-text search behind a safe, linear-handle API so consumer packages need zero `c_sources`, zero `c_imports`, and zero `unsafe_modules`.
 
-## Depend on it
+## Install
 
-From a toolchain with `kits/` or `MK_KITS`, add `sqlite` offline:
+Add `sqlite` offline from the toolchain's `kits/` directory:
 
 ```sh
 mk install --kit sqlite
 ```
 
-That adds `pkg.Dep(name: "sqlite", kit: "sqlite")` to `pkg.mk`. Then `import sqlite`.
+Or declare it in `pkg.mk`:
 
-Consumer packages need zero `c_sources`, zero `c_imports`, and zero `unsafe_modules`.
+```mk
+const Package = pkg.Package(
+    name: "notes",
+    mk: "0.14",
+    bins: [pkg.Bin(name: "notes", root: "src", subsystem: "console")],
+    deps: [pkg.Dep(name: "sqlite", kit: "sqlite")],
+)
+```
 
-## Capabilities
+Then `import sqlite` in any module of your package. First-party kits require no `unsafe_deps` grant in your manifest. See the [kits guide](../../doc/kits.md) for `MK_KITS`, local `replace` overrides, and `mk vendor` offline builds.
 
-- **Multi-thread WAL SQLite (`SQLITE_THREADSAFE=2`):** bundles the public-domain SQLite 3.54.1 amalgamation in `csrc/` with Mk's `sqlite3_mutex_methods`, per-connection locks, and off-carrier `runtime.Blocking` execution via `std.db.sqlite`.
-- **100% `Io`-routed version-2 VFS:** routes every file operation, directory sync, randomness draw, wall clock read, sleep, file lock, and WAL shared-memory lock through Mk's explicit `Io`, enabling deterministic `std.sim` power-loss recovery tests with zero host filesystem I/O.
-- **Complete safe API (`sqlite.mk`, zero `unsafe`):** re-exports `Db`, `Stmt`, `WalPool`, `WalConn`, `WalOptions`, `DefaultWalOptions`, `ValueKind`, `SyncMode`, `Error`, `Sqlite`, `Busy`, `Misuse`, `Open`, and `OpenWalPool`, plus error-inspection helpers (`ErrorCode`, `IsBusy`, `IsMisuse`, `IsOutOfMemory`, `IsCanceled`). See [`doc/std/sqlite.md`](../../doc/std/sqlite.md) for the full API reference.
+## Quick start
+
+### Single connection & prepared statements
+
+```mk
+import sqlite
+
+export Main(sys: &System): sqlite.Error|WriteError!void {
+    var arena := try Arena.New(sys.heap)
+    defer arena.Free()
+
+    // Db and Stmt are linear: defer Close guarantees zero leaked handles
+    db := try sqlite.Open(&arena, sys.io, ":memory:")
+    defer db.Close()
+
+    try db.Exec(sys.io, "CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT NOT NULL)")
+
+    {
+        var ins := try db.Prepare(&arena, sys.io, "INSERT INTO notes(body) VALUES (?1)")
+        defer ins.Close()
+        try ins.BindText(1, "hello from sqlite kit")
+        _ = try ins.Step(sys.io)
+    }
+
+    var q := try db.Prepare(&arena, sys.io, "SELECT id, body FROM notes")
+    defer q.Close()
+    for try q.Step(sys.io) {
+        try sys.Print("{id}: {body}\n", (id: q.Int(0), body: q.Str(1)))
+    }
+}
+```
+
+### Concurrent WAL pool
+
+```mk
+import sqlite
+
+OpenPool(sys: &System, path: str): sqlite.Error!void {
+    var arena := try Arena.New(sys.heap)
+    defer arena.Free()
+
+    opts := sqlite.DefaultWalOptions
+    pool := try sqlite.OpenWalPool(sys.heap, &arena, sys.io, path, &opts)
+    defer pool.Close()
+
+    {
+        w := try pool.Writer(sys.io)
+        defer w.Release()
+        try w.Db().Exec(sys.io, "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v INTEGER)")
+    }
+
+    r := try pool.Reader(sys.io)
+    defer r.Release()
+    var st := try r.Db().Prepare(&arena, sys.io, "SELECT count(*) FROM kv")
+    defer st.Close()
+    if try st.Step(sys.io) {
+        _ = st.Int(0)
+    }
+}
+```
+
+## Core API
+
+`kits/sqlite` re-exports the complete safe [`std.db.sqlite`](../../doc/std/sqlite.md) API plus error-inspection helpers:
+
+| Category | Exports |
+|---|---|
+| **Entry points** | `Open(a, io, path)`, `OpenReadOnly(a, io, path)`, `OpenWalPool(h, a, io, path, &opts)` |
+| **Linear handles** | `Db` (`Exec`, `Prepare`, `Begin`, `BeginImmediate`, `Commit`, `Rollback`, `EnableWal`, `SetBusyTimeout`, `Interrupt`, `SetTimeLimit`, `SetStepLimit`, `Changes`, `LastInsertRowId`, `Close`), `Stmt` (`Bind*`, `ClearBindings`, `Step`, `StepRow`, `Int`, `Float`, `Str`, `Blob`, `IsNull`, `ColumnCount`, `ColumnName`, `ColumnType`, `ReadRow`, `Reset`, `Close`), `WalConn` (`Db`, `Release`) |
+| **WAL pooling** | `WalPool` (`Writer`, `Reader`, `Close`), `WalOptions`, `DefaultWalOptions` (4 readers, `SyncMode.Normal`, 5000 ms busy timeout, `foreign_keys` enabled), `SyncMode` |
+| **Values & rows** | `ValueKind`, `ColumnValue`, `RowStep` (`Done`, `Row`, `TooLarge`) |
+| **Errors & helpers** | `Error`, `Sqlite(code)`, `Busy`, `Misuse`, `ErrorCode(e): ?i32`, `IsBusy(e)`, `IsMisuse(e)`, `IsOutOfMemory(e)`, `IsCanceled(e)` |
+
+See [`doc/std/sqlite.md`](../../doc/std/sqlite.md) for full method signatures, row byte-budget reads (`Stmt.StepRow`), cancellation and query interruption (`Db.Interrupt`, `SetTimeLimit`, `SetStepLimit`), and WAL concurrency details.
+
+## Testing & platform notes
+
+- **Bundled SQLite configuration**: compiles `csrc/sqlite3.c` (SQLite 3.54.1) with `-DSQLITE_OS_OTHER=1`, `-DSQLITE_THREADSAFE=2`, `-DSQLITE_ENABLE_FTS5`, `-DSQLITE_TEMP_STORE=3`, and Mk's `sqlite3_mutex_methods`, executing disk I/O off the task carrier via `runtime.Blocking`.
+- **Full-text search (FTS5)**: `CREATE VIRTUAL TABLE ... USING fts5(...)`, `MATCH`, and `bm25()` work out of the box with no extra flags.
+- **Deterministic `std.sim` ACID crash recovery**: every file operation, directory sync, wall-clock read, randomness draw, sleep, file lock, and WAL shared-memory lock routes through Mk's `Io` VFS. Under `std.sim`, identical seeds produce bit-identical database files and `sm.Restart()` cuts power to unsynced pages so SQLite's real WAL/journal crash-recovery path runs deterministically without touching the host disk.
+- **Locking scope**: VFS file locks and WAL shared memory are in-process per world; open a database file from one OS process at a time.
+- Supported targets: `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos`. Run the kit's test suite from `kits/sqlite`:
+
+```sh
+mk test
+```

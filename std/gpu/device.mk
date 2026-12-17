@@ -11,7 +11,6 @@
 
 import std.gpu.dx
 import std.gpu.vk
-import std.mem
 import std.raw
 import std.rt
 
@@ -112,13 +111,13 @@ MapDxError(e: dx.Error): Error {
             } else if kind == dx.ErrKind.OutOfDeviceMemory {
                 OutOfDeviceMemory
             } else if kind == dx.ErrKind.LimitExceeded {
-                Invalid(misuse: Misuse.LimitExceeded, at: at)
+                Invalid(misuse: Misuse.LimitExceeded, at)
             } else if kind == dx.ErrKind.SurfaceLost {
                 SurfaceLost
             } else if kind == dx.ErrKind.DebugLayer {
-                Invalid(misuse: Misuse.DebugLayer, at: at)
+                Invalid(misuse: Misuse.DebugLayer, at)
             } else {
-                Driver(code: code, call: MapDxCall(call))
+                Driver(code, call: MapDxCall(call))
             }
         }
     }
@@ -129,14 +128,14 @@ RecordDxFailure(st: mut DeviceState, err: Error) {
         DeviceLost(reason) {
             st.lost = true
             match st.sticky_err {
-                none { st.sticky_err = some(DeviceLost(reason: reason)) }
+                none { st.sticky_err = some(DeviceLost(reason)) }
                 some(_) {}
             }
         }
         Invalid(misuse, at) {
             if misuse == Misuse.DebugLayer {
                 match st.sticky_err {
-                    none { st.sticky_err = some(Invalid(misuse: Misuse.DebugLayer, at: at)) }
+                    none { st.sticky_err = some(Invalid(misuse: Misuse.DebugLayer, at)) }
                     some(_) {}
                 }
             }
@@ -152,9 +151,9 @@ SyncDxMessages(a: &Alloc, st: mut DeviceState) {
             st.err_count = errs
             st.warn_count = warns
             if d.HasMessages() {
-                var ar := Arena.NewIn(a) else { return }
+                var ar := Arena.NewIn(a) else return
                 defer ar.Free()
-                ms := d.TakeMessages(&ar) else { return }
+                ms := d.TakeMessages(&ar) else return
                 for i in 0..ms.Len() {
                     if st.messages.Len() >= 256 {
                         break
@@ -168,16 +167,19 @@ SyncDxMessages(a: &Alloc, st: mut DeviceState) {
                         Severity.Info
                     }
                     off := st.msg_bytes.Len()
-                    st.msg_bytes.Extend(a, m.text.AsBytes()) else { break }
+                    st.msg_bytes.Extend(a, m.text.AsBytes()) else break
                     tlen := st.msg_bytes.Len() - off
-                    st.messages.Push(a, StoredMessage(severity: sev, id: m.id, text_off: off, text_len: tlen)) else { break }
+                    st.messages.Push(
+                        a,
+                        StoredMessage(severity: sev, id: m.id, text_off: off, text_len: tlen),
+                    ) else break
                 }
             }
             if errs > 0 || (st.debug_mode == 2 && warns > 0) {
                 RecordDxFailure(st, Invalid(misuse: Misuse.DebugLayer, at: -1))
             }
         }
-        .Stub(s: _) | .Vk(v: _) {}
+        .Stub(..) | .Vk(..) {}
     }
 }
 
@@ -209,7 +211,7 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
     var out := List[AdapterInfo].New(a)
     if backend == Backend.D3d12 || backend == Backend.Auto {
         var triples: [132]u32 = [0; 132]
-        var guar: [44]dx.FormatRowCaps = [mem.Zeroed[dx.FormatRowCaps](); 44]
+        var guar: [44]dx.FormatRowCaps = [Zero[dx.FormatRowCaps](); 44]
         BuildFormatTables(mut triples, mut guar)
         dxs := dx.Adapters(a, io, &triples, &guar) else e {
             if backend == Backend.D3d12 {
@@ -228,7 +230,13 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
                 device: ad.device,
                 kind: if ad.is_software { AdapterKind.Software } else { AdapterKind.Discrete },
                 limits: lim,
-                features: Features(texture_compression_bc: true, depth_clip_control: true, float32_filterable: true, sampler_anisotropy: true, sealed: 0),
+                features: Features(
+                    texture_compression_bc: true,
+                    depth_clip_control: true,
+                    float32_filterable: true,
+                    sampler_anisotropy: true,
+                    sealed: 0,
+                ),
             ))
         }
     }
@@ -255,25 +263,20 @@ export Adapters(a: &Arena, io: Io, backend: Backend): Error!List[AdapterInfo] fr
 
 OpenVkDevice(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
     vopts := VkOpenOptsFromGpu(o)
-    vkres := vk.Open(heap, io, vopts) else e {
-        fail MapVkErr(e)
-    }
+    vkres := vk.Open(heap, io, vopts) else e fail MapVkErr(e)
     vk.VkOpenResult(dev: vdev, adapter: vad) := vkres
     a := heap.Alloc()
     info := AdapterInfoFromVk(&vad, Backend.Vulkan)
     caps := CapsFromVk(&vad.caps)
     limits := LimitsFromVk(&vad.limits)
     st := DeviceState(
-        info: info,
-        caps: caps,
-        limits: limits,
+        info,
+        caps,
+        limits,
         features: o.features,
         backend: Backend.Vulkan,
-        debug_mode: 0,
         native: Native.Vk(v: vdev),
         adapter_name_bytes: HeapList[u8].New(a),
-        sticky_err: none,
-        lost: false,
         depth_bias_clamp_ok: vad.depth_bias_clamp_ok,
         draw_params_ok: vad.draw_params_ok,
         standard_sample_locations: vad.standard_sample_locations,
@@ -282,12 +285,9 @@ OpenVkDevice(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         chunk_pool: ChunkPool.New(a),
         stream: CommandStream.New(a),
         pre_submit: CommandStream.New(a),
-        encoder_active: false,
         pass_shadow: PassShadow.New(a),
         messages: HeapList[StoredMessage].New(a),
         msg_bytes: HeapList[u8].New(a),
-        err_count: 0,
-        warn_count: 0,
         planted_bug: PlantedBug.None,
         buffers: SlotTable[BufferEntry].New(a),
         textures: SlotTable[TextureEntry].New(a),
@@ -304,13 +304,14 @@ OpenVkDevice(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         dx_barriers: HeapList[dx.BarrierSpec].New(a),
         dx_passes: HeapList[dx.PassReplaySpec].New(a),
         vk_bcmds: HeapList[vk.BarrierCmd].New(a),
+        ..zero
     )
     box := Box[DeviceState].New(a, st) else e {
         vk.FreeOpenAdapterName(heap, info.name)
         _ = st.FreeAll(a)
         fail e
     }
-    return Device(heap: heap, serial: NextDeviceSerial(), state: box, cell: Cell[u8].New(0))
+    return Device(heap, serial: NextDeviceSerial(), state: box, cell: Cell[u8].New(0))
 }
 
 enum Native {
@@ -428,7 +429,7 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
     a := heap.Alloc()
 
     var triples: [132]u32 = [0; 132]
-    var guar: [44]dx.FormatRowCaps = [mem.Zeroed[dx.FormatRowCaps](); 44]
+    var guar: [44]dx.FormatRowCaps = [Zero[dx.FormatRowCaps](); 44]
     BuildFormatTables(mut triples, mut guar)
 
     (has: has_luid, luid: target_luid) := match o.adapter {
@@ -453,8 +454,8 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
     dx_opts := dx.OpenOptions(
         power: pwr_u,
         software: o.software,
-        has_luid: has_luid,
-        target_luid: target_luid,
+        has_luid,
+        target_luid,
         debug: dbg_u,
         frames_in_flight: o.frames_in_flight,
         descriptors: o.descriptors,
@@ -463,9 +464,11 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         req_f32_filter: o.features.float32_filterable,
         req_aniso: o.features.sampler_anisotropy,
     )
-    (dev: dx_dev0, info: dx_info, caps: dx_caps) := dx.Open(heap, io, dx_opts, &triples, &guar) else e {
-        fail MapDxError(e)
-    }
+    (
+        dev: dx_dev0,
+        info: dx_info,
+        caps: dx_caps,
+    ) := dx.Open(heap, io, dx_opts, &triples, &guar) else e fail MapDxError(e)
     var dx_dev := dx_dev0
     onerr dx_dev.Close()
 
@@ -495,16 +498,14 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         features: o.features,
     )
     var st := DeviceState(
-        info: info,
-        caps: caps,
+        info,
+        caps,
         limits: lim,
         features: o.features,
         backend: Backend.D3d12,
         debug_mode: dbg_u,
         native: Native.Dx(d: dx_dev),
         adapter_name_bytes: HeapList[u8].New(a),
-        sticky_err: none,
-        lost: false,
         depth_bias_clamp_ok: true,
         draw_params_ok: true,
         standard_sample_locations: true,
@@ -513,12 +514,9 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         chunk_pool: ChunkPool.New(a),
         stream: CommandStream.New(a),
         pre_submit: CommandStream.New(a),
-        encoder_active: false,
         pass_shadow: PassShadow.New(a),
         messages: HeapList[StoredMessage].New(a),
         msg_bytes: HeapList[u8].New(a),
-        err_count: 0,
-        warn_count: 0,
         planted_bug: PlantedBug.None,
         buffers: SlotTable[BufferEntry].New(a),
         textures: SlotTable[TextureEntry].New(a),
@@ -535,6 +533,7 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         dx_barriers: HeapList[dx.BarrierSpec].New(a),
         dx_passes: HeapList[dx.PassReplaySpec].New(a),
         vk_bcmds: HeapList[vk.BarrierCmd].New(a),
+        ..zero
     )
     // Serial 1 was used during Open to zero the device zero-buffer; align SerialTracker.
     st.serials.next = 2
@@ -544,7 +543,7 @@ OpenD3d12(heap: &Heap, io: Io, o: &DeviceOptions): Error!Device from heap {
         _ = st.FreeAll(a)
         fail e
     }
-    return Device(heap: heap, serial: NextDeviceSerial(), state: box, cell: Cell[u8].New(0))
+    return Device(heap, serial: NextDeviceSerial(), state: box, cell: Cell[u8].New(0))
 }
 
 /// Makes a device by o. Errors: Unsupported (target), NoAdapter,
@@ -696,31 +695,15 @@ export struct Leaks {
 
 DeviceState.FreeAll(self, a: &Alloc): int {
     DeviceState(
-        info: _,
-        caps: _,
-        limits: _,
-        features: _,
-        backend: _,
-        debug_mode: _,
         native,
         adapter_name_bytes,
-        sticky_err: _,
-        lost: _,
-        depth_bias_clamp_ok: _,
-        draw_params_ok: _,
-        standard_sample_locations: _,
-        serials: _,
         deferred,
         chunk_pool,
         stream,
         pre_submit,
-        encoder_active: _,
         pass_shadow,
         messages,
         msg_bytes,
-        err_count: _,
-        warn_count: _,
-        planted_bug: _,
         buffers: buffers0,
         textures: textures0,
         views: views0,
@@ -736,6 +719,7 @@ DeviceState.FreeAll(self, a: &Alloc): int {
         dx_barriers,
         dx_passes,
         vk_bcmds,
+        ..
     ) := self
 
     stream.FreeAll(a)
@@ -756,7 +740,7 @@ DeviceState.FreeAll(self, a: &Alloc): int {
     for {
         match swapchains.DrainPop(a) {
             some(e) {
-                SwapchainEntry(info: _, view_slot: _, view_gen: _, native_handle, surface, handed_out: _) := e
+                SwapchainEntry(native_handle, surface, ..) := e
                 nat.DestroySwapchain(a, native_handle)
                 match surface {
                     some(surf) { surf.Close() }
@@ -890,7 +874,7 @@ WaitBeforeClose(dev: mut Device, io: Io) {
         match mut st.native {
             .Stub(s) { _ = s.WaitSerial(last) else {} }
             .Dx(d) { _ = d.WaitQueueIdle(io, mut st.serials.next) else {} }
-            .Vk(v: _) {}
+            .Vk(..) {}
         }
         st.serials.Complete(st.serials.LastSubmitted())
         SyncDxMessages(dev.heap.Alloc(), st)
@@ -904,7 +888,7 @@ export Device.Close(self, io: Io): Leaks {
     var dev := self
     _ = dev.FlushPreSubmit() else {}
     WaitBeforeClose(mut dev, io.NoCancel())
-    Device(heap, serial: _, state, cell: _) := dev
+    Device(heap, state, ..) := dev
     a := heap.Alloc()
     st := state.Take(a)
     var errs := st.err_count
@@ -948,7 +932,7 @@ Device.SetLost(mut self, reason: LossReason) {
     st := self.state.Mut()
     st.lost = true
     match st.sticky_err {
-        none { st.sticky_err = some(DeviceLost(reason: reason)) }
+        none { st.sticky_err = some(DeviceLost(reason)) }
         some(_) {}
     }
 }
@@ -958,7 +942,7 @@ Device.FlushPreSubmit(mut self): Error!void {
     has_native_pre := match &st.native {
         .Dx(d) { d.HasPendingPreSubmit() }
         .Vk(v) { v.HasPendingPreSubmit() }
-        .Stub(s: _) { false }
+        .Stub(..) { false }
     }
     if st.pre_submit.IsEmpty() && !has_native_pre {
         return
@@ -1087,12 +1071,12 @@ Device.DecRefAndQueue(mut self, kind: u8, slot: u32) {
 Device.QueueOrRelease(mut self, kind: u8, slot: u32, last_use: u64) {
     st := self.state.Mut()
     if last_use <= st.serials.completed {
-        self.ReleaseDeferredItem(DeferredItem(serial: last_use, kind: kind, slot: slot))
+        self.ReleaseDeferredItem(DeferredItem(serial: last_use, kind, slot))
         return
     }
     a := self.heap.Alloc()
     // If bookkeeping cannot grow, the device still owns the slot until Close.
-    st.deferred.Push(a, DeferredItem(serial: last_use, kind: kind, slot: slot)) else {}
+    st.deferred.Push(a, DeferredItem(serial: last_use, kind, slot)) else {}
 }
 
 Device.SetPlantedBug(mut self, bug: PlantedBug) {

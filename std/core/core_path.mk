@@ -39,9 +39,7 @@ export Path.AsBytes(&self): []u8 from self.bytes {
 /// The path as a str, or none unless its bytes are well-formed UTF-8, as
 /// str.From checks them. O(n); allocates nothing.
 export Path.Str(&self): ?str from self.bytes {
-    s := str.From(self.bytes) else {
-        return none
-    }
+    s := str.From(self.bytes) else return none
     return some(s)
 }
 

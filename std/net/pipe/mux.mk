@@ -35,19 +35,7 @@ linear view struct StreamDir {
 }
 
 StreamDir.New(a: &Alloc, cap: int): StreamDir {
-    return StreamDir(
-        buf: HeapList[u8].New(a),
-        cap: cap,
-        head: 0,
-        len: 0,
-        fin: false,
-        reset: false,
-        reset_code: 0,
-        stop: false,
-        stop_code: 0,
-        tx_off: 0,
-        rx_limit: i64(cap),
-    )
+    return StreamDir(buf: HeapList[u8].New(a), cap, rx_limit: i64(cap), ..zero)
 }
 
 StreamDir.Free(self, a: &Alloc) {
@@ -145,10 +133,7 @@ linear view struct MuxState {
 MuxState.Free(self, a: &Alloc) {
     MuxState(streams, ..) := self
     var s := streams
-    for {
-        p := s.Pop() else {
-            break
-        }
+    for p := s.Pop() {
         p.Free(a)
     }
     s.FreeEmpty(a)
@@ -164,12 +149,7 @@ linear view struct MuxShared {
 }
 
 MuxShared.Free(self, a: &Alloc) {
-    MuxShared(st, accept_bidi, accept_uni, open_bidi, open_uni, wait_ev) := self
-    _ = accept_bidi
-    _ = accept_uni
-    _ = open_bidi
-    _ = open_uni
-    _ = wait_ev
+    MuxShared(st, ..) := self
     st.Into().Free(a)
 }
 
@@ -219,15 +199,23 @@ ClosedErr(st: &MuxState, me: int): net.Error {
     return net.MuxClosed(code: st.close_code, app: true, peer: st.close_by != me)
 }
 
-PipeMuxReadStep(sh: &MuxShared, me: int, nc: Io, id: i64, gen_: u32, buf: mut []u8, wait: bool): net.Error!(done: bool, n: ?int, wake: ?sync.Shared[StreamWake]) from sh {
+PipeMuxReadStep(
+    sh: &MuxShared,
+    me: int,
+    nc: Io,
+    id: i64,
+    gen_: u32,
+    buf: mut []u8,
+    wait: bool,
+): net.Error!(done: bool, n: ?int, wake: ?sync.Shared[StreamWake]) from sh {
     var g := sh.st.Lock(nc).Must()
-    st := mut *g.Mut()
+    st := g.Mut()
     if st.closed {
-        err := ClosedErr(&*st, me)
+        err := ClosedErr(&st, me)
         g.Unlock()
         fail err
     }
-    idx := FindStream(&*st, id, gen_)
+    idx := FindStream(&st, id, gen_)
     if idx < 0 {
         g.Unlock()
         fail net.StreamReset(code: 0)
@@ -253,7 +241,7 @@ PipeMuxReadStep(sh: &MuxShared, me: int, nc: Io, id: i64, gen_: u32, buf: mut []
     if in_d.reset {
         code := in_d.reset_code
         g.Unlock()
-        fail net.StreamReset(code: code)
+        fail net.StreamReset(code)
     }
     if in_d.fin {
         g.Unlock()
@@ -268,15 +256,26 @@ PipeMuxReadStep(sh: &MuxShared, me: int, nc: Io, id: i64, gen_: u32, buf: mut []
     return (done: false, n: none, wake: some(w))
 }
 
-PipeMuxWriteStep(sh: &MuxShared, me: int, peer: int, a: &Alloc, nc: Io, id: i64, gen_: u32, data: []u8, off: int, fin: bool): net.Error!(done: bool, off: int, wake: ?sync.Shared[StreamWake]) from sh {
+PipeMuxWriteStep(
+    sh: &MuxShared,
+    me: int,
+    peer: int,
+    a: &Alloc,
+    nc: Io,
+    id: i64,
+    gen_: u32,
+    data: []u8,
+    off: int,
+    fin: bool,
+): net.Error!(done: bool, off: int, wake: ?sync.Shared[StreamWake]) from sh {
     var g := sh.st.Lock(nc).Must()
-    st := mut *g.Mut()
+    st := g.Mut()
     if st.closed {
-        err := ClosedErr(&*st, me)
+        err := ClosedErr(&st, me)
         g.Unlock()
         fail err
     }
-    idx := FindStream(&*st, id, gen_)
+    idx := FindStream(&st, id, gen_)
     if idx < 0 {
         g.Unlock()
         fail net.StreamReset(code: 0)
@@ -287,12 +286,12 @@ PipeMuxWriteStep(sh: &MuxShared, me: int, peer: int, a: &Alloc, nc: Io, id: i64,
     if out_d.stop {
         code := out_d.stop_code
         g.Unlock()
-        fail net.StreamReset(code: code)
+        fail net.StreamReset(code)
     }
     if out_d.reset {
         code := out_d.reset_code
         g.Unlock()
-        fail net.StreamReset(code: code)
+        fail net.StreamReset(code)
     }
     if off < data.Len() {
         n := out_d.Write(a, data[off..]) else {
@@ -313,7 +312,7 @@ PipeMuxWriteStep(sh: &MuxShared, me: int, peer: int, a: &Alloc, nc: Io, id: i64,
         }
         w := s.wake.Clone()
         g.Unlock()
-        return (done: false, off: off, wake: some(w))
+        return (done: false, off, wake: some(w))
     }
     if fin {
         out_d.fin = true
@@ -323,18 +322,18 @@ PipeMuxWriteStep(sh: &MuxShared, me: int, peer: int, a: &Alloc, nc: Io, id: i64,
     w.Ref().rd.NotifyOne()
     w.Free(rt.ProcessHeap())
     sh.wait_ev[peer].NotifyOne()
-    return (done: true, off: off, wake: none)
+    return (done: true, off, wake: none)
 }
 
 PipeMuxMarkClosed(sh: &MuxShared, me: int) {
     var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
-    st := mut *g.Mut()
+    st := g.Mut()
     if !st.closed {
         st.closed = true
         st.close_code = 0
         st.close_by = me
     }
-    WakeAllMux(sh, &*st)
+    WakeAllMux(sh, &st)
     g.Unlock()
 }
 
@@ -345,13 +344,11 @@ impl net.MuxEngine for PipeMux {
         peer := 1 - me
         nc := io.NoCancel()
         for {
-            core.SyncCancel(io) else {
-                fail Canceled
-            }
+            core.SyncCancel(io) else fail Canceled
             var g := sh.st.Lock(nc).Must()
-            st := mut *g.Mut()
+            st := g.Mut()
             if st.closed {
-                err := ClosedErr(&*st, me)
+                err := ClosedErr(&st, me)
                 g.Unlock()
                 fail err
             }
@@ -366,15 +363,18 @@ impl net.MuxEngine for PipeMux {
                     st.next_bidi[me] += 1
                     st.opened_bidi[me] += 1
                 }
-                sw := sync.Shared[StreamWake].New(rt.ProcessHeap(), StreamWake(rd: sync.Notify.New(), wr: sync.Notify.New())) else {
+                sw := sync.Shared[StreamWake].New(
+                    rt.ProcessHeap(),
+                    StreamWake(rd: sync.Notify.New(), wr: sync.Notify.New()),
+                ) else {
                     g.Unlock()
                     fail OutOfMemory
                 }
                 a := self.heap.Alloc()
                 ps := PipeStream(
-                    id: id,
+                    id,
                     gen_: 1,
-                    uni: uni,
+                    uni,
                     initiator: me,
                     accepted: false,
                     released: [false, false],
@@ -394,7 +394,7 @@ impl net.MuxEngine for PipeMux {
                     sh.accept_bidi[peer].NotifyOne()
                 }
                 sh.wait_ev[peer].NotifyOne()
-                return some((id: id, gen_: 1))
+                return some((id, gen_: 1))
             }
             if !wait {
                 g.Unlock()
@@ -414,13 +414,11 @@ impl net.MuxEngine for PipeMux {
         me := self.side
         nc := io.NoCancel()
         for {
-            core.SyncCancel(io) else {
-                fail Canceled
-            }
+            core.SyncCancel(io) else fail Canceled
             var g := sh.st.Lock(nc).Must()
-            st := mut *g.Mut()
+            st := g.Mut()
             if st.closed {
-                err := ClosedErr(&*st, me)
+                err := ClosedErr(&st, me)
                 g.Unlock()
                 fail err
             }
@@ -431,7 +429,7 @@ impl net.MuxEngine for PipeMux {
                     id := ss[i].id
                     gen_ := ss[i].gen_
                     g.Unlock()
-                    return some((id: id, gen_: gen_))
+                    return some((id, gen_))
                 }
             }
             if !wait {
@@ -452,9 +450,7 @@ impl net.MuxEngine for PipeMux {
         me := self.side
         nc := io.NoCancel()
         for {
-            core.SyncCancel(io) else {
-                fail Canceled
-            }
+            core.SyncCancel(io) else fail Canceled
             (done, n, wake) := try PipeMuxReadStep(sh, me, nc, id, gen_, buf, wait)
             if done {
                 match wake {
@@ -484,10 +480,19 @@ impl net.MuxEngine for PipeMux {
         a := self.heap.Alloc()
         var off := 0
         for {
-            core.SyncCancel(io) else {
-                fail Canceled
-            }
-            (done: done, off: next_off, wake: wake) := try PipeMuxWriteStep(sh, me, peer, a, nc, id, gen_, data, off, fin)
+            core.SyncCancel(io) else fail Canceled
+            (done: done, off: next_off, wake: wake) := try PipeMuxWriteStep(
+                sh,
+                me,
+                peer,
+                a,
+                nc,
+                id,
+                gen_,
+                data,
+                off,
+                fin,
+            )
             off = next_off
             if done {
                 match wake {
@@ -513,8 +518,8 @@ impl net.MuxEngine for PipeMux {
         sh := self.shared.Ref()
         me := self.side
         var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
-        st := mut *g.Mut()
-        idx := FindStream(&*st, id, gen_)
+        st := g.Mut()
+        idx := FindStream(&st, id, gen_)
         if idx >= 0 {
             ss := st.streams.ItemsMut()
             s := mut ss[idx]
@@ -536,11 +541,9 @@ impl net.MuxEngine for PipeMux {
         me := self.side
         nc := io.NoCancel()
         for {
-            core.SyncCancel(io) else {
-                fail Canceled
-            }
+            core.SyncCancel(io) else fail Canceled
             var g := sh.st.Lock(nc).Must()
-            st := &*g.Ref()
+            st := g.Ref()
             if st.closed {
                 err := ClosedErr(st, me)
                 g.Unlock()
@@ -559,7 +562,7 @@ impl net.MuxEngine for PipeMux {
                     if ss[i].initiator != me && !ss[i].accepted {
                         uni := ss[i].uni
                         g.Unlock()
-                        return net.MuxReady.Incoming(uni: uni)
+                        return net.MuxReady.Incoming(uni)
                     }
                 }
             }
@@ -573,8 +576,8 @@ impl net.MuxEngine for PipeMux {
         me := self.side
         peer := 1 - me
         var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
-        st := mut *g.Mut()
-        idx := FindStream(&*st, id, gen_)
+        st := g.Mut()
+        idx := FindStream(&st, id, gen_)
         if idx >= 0 {
             ss := st.streams.ItemsMut()
             s := mut ss[idx]
@@ -596,8 +599,8 @@ impl net.MuxEngine for PipeMux {
         sh := self.shared.Ref()
         me := self.side
         var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
-        st := mut *g.Mut()
-        idx := FindStream(&*st, id, gen_)
+        st := g.Mut()
+        idx := FindStream(&st, id, gen_)
         if idx >= 0 {
             ss := st.streams.ItemsMut()
             s := mut ss[idx]
@@ -618,10 +621,10 @@ impl net.MuxEngine for PipeMux {
         me := self.side
         peer := 1 - me
         var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
-        st := mut *g.Mut()
+        st := g.Mut()
         var repl_uni := false
         var repl_bidi := false
-        idx := FindStream(&*st, id, gen_)
+        idx := FindStream(&st, id, gen_)
         if idx >= 0 {
             ss := st.streams.ItemsMut()
             s := mut ss[idx]
@@ -651,7 +654,7 @@ impl net.MuxEngine for PipeMux {
         sh := self.shared.Ref()
         me := self.side
         var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
-        st := &*g.Ref()
+        st := g.Ref()
         var bidi := st.max_bidi[me] - st.opened_bidi[me]
         var uni := st.max_uni[me] - st.opened_uni[me]
         if bidi < 0 {
@@ -661,7 +664,7 @@ impl net.MuxEngine for PipeMux {
             uni = 0
         }
         g.Unlock()
-        return net.MuxLimits(bidi: bidi, uni: uni, idle: time.Seconds(30))
+        return net.MuxLimits(bidi, uni, idle: time.Seconds(30))
     }
 
     Usable(&self, io: Io): bool {
@@ -671,7 +674,7 @@ impl net.MuxEngine for PipeMux {
         {
             var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
             defer g.Unlock()
-            ok_ = !(&*g.Ref()).closed
+            ok_ = !g.Ref().closed
         }
         return ok_
     }
@@ -681,19 +684,17 @@ impl net.MuxEngine for PipeMux {
     }
 
     Close(&self, io: Io, code: u64): net.Error!void {
-        core.SyncCancel(io) else {
-            fail Canceled
-        }
+        core.SyncCancel(io) else fail Canceled
         sh := self.shared.Ref()
         me := self.side
         var g := sh.st.Lock(io.NoCancel()).Must()
-        st := mut *g.Mut()
+        st := g.Mut()
         if !st.closed {
             st.closed = true
             st.close_code = code
             st.close_by = me
         }
-        WakeAllMux(sh, &*st)
+        WakeAllMux(sh, &st)
         g.Unlock()
     }
 
@@ -719,7 +720,12 @@ export MuxPair(h: &Heap, cap: int): OutOfMemory!(client: net.Mux, server: net.Mu
 /// Creates a connected pair of in-memory net.Mux connections with initial
 /// stream limits (`bidi`, `uni`) and `cap` bytes buffered per stream direction
 /// on `h`. Fails with OutOfMemory. O(1); allocates shared state on `h`.
-export MuxPairWith(h: &Heap, bidi: i64, uni: i64, cap: int): OutOfMemory!(client: net.Mux, server: net.Mux) from h {
+export MuxPairWith(
+    h: &Heap,
+    bidi: i64,
+    uni: i64,
+    cap: int,
+): OutOfMemory!(client: net.Mux, server: net.Mux) from h {
     c := if cap < 1 { 1 } else { cap }
     b := if bidi < 0 { 0 } else { bidi }
     u := if uni < 0 { 0 } else { uni }
@@ -743,15 +749,9 @@ export MuxPairWith(h: &Heap, bidi: i64, uni: i64, cap: int): OutOfMemory!(client
     var mst := MuxState(
         streams: HeapList[PipeStream].New(a),
         cap: c,
-        next_bidi: [0, 0],
-        next_uni: [0, 0],
         max_bidi: [b, b],
         max_uni: [u, u],
-        opened_bidi: [0, 0],
-        opened_uni: [0, 0],
-        closed: false,
-        close_code: 0,
-        close_by: 0,
+        ..zero
     )
     onerr mst.Free(a)
     var msh := MuxShared(

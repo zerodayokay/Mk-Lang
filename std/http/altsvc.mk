@@ -43,7 +43,12 @@ struct AltOrigin {
     broken: ?time.Instant
 }
 
-const NoAltOrigin = AltOrigin(key: Origin(b: [0; 280], n: -1), routes: NoAltRoutes, received: none, broken: none)
+const NoAltOrigin = AltOrigin(
+    key: Origin(b: [0; 280], n: -1),
+    routes: NoAltRoutes,
+    received: none,
+    broken: none,
+)
 
 struct AltScanner {
     input: str
@@ -145,19 +150,19 @@ AltAuthorityPort(b: []u8, host: str): int {
             start = 1
             end -= 1
         }
-        name := str.From(b[start..end]) else { return 0 }
+        name := str.From(b[start..end]) else return 0
         if !EqFold(name, host) {
             return 0
         }
     }
-    p := AltSeconds(b[colon..]) else { return 0 }
+    p := AltSeconds(b[colon..]) else return 0
     return if p <= 65535 { int(p) } else { 0 }
 }
 
 // ParseAltSvc scans one field in O(value length), retaining at most eight
 // same-host h3 alternatives in wire order and allocating nothing.
 ParseAltSvc(input: str, host: str, age: i64): ?AltRoutes {
-    var p := AltScanner(input: input, i: 0)
+    var p := AltScanner(input, i: 0)
     var result := NoAltRoutes
     var scratch: [280]u8 = [0; 280]
     bytes := input.AsBytes()
@@ -173,29 +178,32 @@ ParseAltSvc(input: str, host: str, age: i64): ?AltRoutes {
         if t.start == t.end {
             return none
         }
-        proto := str.From(bytes[t.start..t.end]) else { return none }
+        proto := str.From(bytes[t.start..t.end]) else return none
         if proto == "clear" {
             result.clear = true
         } else {
             if !p.Take(b'=') || !p.Take(b'"') {
                 return none
             }
-            n := p.Quoted(mut scratch) else { return none }
-            port := if proto == "h3" && n <= scratch.Len() { AltAuthorityPort(scratch[0..n], host) } else { 0 }
+            n := p.Quoted(mut scratch) else return none
+            port := if proto == "h3" && n <= scratch.Len() { AltAuthorityPort(
+                scratch[0..n],
+                host,
+            ) } else { 0 }
             var ma: i64 = 86400
             for p.Take(b';') {
                 k := p.Token()
                 if k.start == k.end || !p.Take(b'=') {
                     return none
                 }
-                key := str.From(bytes[k.start..k.end]) else { return none }
+                key := str.From(bytes[k.start..k.end]) else return none
                 if p.Take(b'"') {
-                    q := p.Quoted(mut scratch) else { return none }
+                    q := p.Quoted(mut scratch) else return none
                     if EqFold(key, "ma") {
                         if q > scratch.Len() {
                             return none
                         }
-                        ma = AltSeconds(scratch[0..q]) else { return none }
+                        ma = AltSeconds(scratch[0..q]) else return none
                     }
                 } else {
                     v := p.Token()
@@ -203,12 +211,12 @@ ParseAltSvc(input: str, host: str, age: i64): ?AltRoutes {
                         return none
                     }
                     if EqFold(key, "ma") {
-                        ma = AltSeconds(bytes[v.start..v.end]) else { return none }
+                        ma = AltSeconds(bytes[v.start..v.end]) else return none
                     }
                 }
             }
             if port != 0 && ma > age && result.n < AltCount {
-                result.ports[result.n] = AltPort(port: port, age: ma - age)
+                result.ports[result.n] = AltPort(port, age: ma - age)
                 result.n += 1
             }
         }
@@ -269,7 +277,7 @@ Client.H3Routes(&self, io: Io, key: &Origin, port: int): AltRoutes {
     }
     g.Unlock()
     if self.limits.h3_direct && routes.n == 0 {
-        routes.ports[0] = AltPort(port: port, age: 0)
+        routes.ports[0] = AltPort(port, age: 0)
         routes.n = 1
     }
     return routes
@@ -326,7 +334,7 @@ Client.RememberAltSvc(&self, io: Io, host: str, key: Origin, ex: &Exchange) {
         self.H3Retire(io, &key)
     }
     if found {
-        state := self.EnsureH3State() else { return }
+        state := self.EnsureH3State() else return
         nc := io.NoCancel()
         now := time.Now(nc)
         var g := state.routes.Lock(nc).Must()

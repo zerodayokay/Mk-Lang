@@ -69,7 +69,13 @@ export struct VmCode {
 
 // VmCodeErr is a VmCode that could not be made, with the code e.
 VmCodeErr(e: i64): VmCode {
-    return VmCode(w: raw.Null[u8](), x: raw.Null[u8](), err: e, wv: raw.Null[u8](), xv: raw.Null[u8]())
+    return VmCode(
+        w: raw.Null[u8](),
+        x: raw.Null[u8](),
+        err: e,
+        wv: raw.Null[u8](),
+        xv: raw.Null[u8](),
+    )
 }
 
 /// VmCodeNew makes a code region of size bytes whose executable view starts
@@ -91,7 +97,14 @@ export VmCodeNew(size: int, align: int, commit: bool): VmCode {
     u := Trunc[u64](total)
     prot: u32 = if commit { VmPageExecuteReadWrite } else { VmPageExecuteReadWrite | VmSecReserve }
     unsafe "kernel32 on a handle this function owns and closes; the views are new and the caller's" {
-        h := CreateFileMappingW(VmPagefile, raw.Null[u8](), prot, Trunc[u32](u >> 32), Trunc[u32](u), raw.Null[u16]())
+        h := CreateFileMappingW(
+            VmPagefile,
+            raw.Null[u8](),
+            prot,
+            Trunc[u32](u >> 32),
+            Trunc[u32](u),
+            raw.Null[u16](),
+        )
         if h == 0 {
             return VmCodeErr(i64(GetLastError()))
         }
@@ -113,7 +126,13 @@ export VmCodeNew(size: int, align: int, commit: bool): VmCode {
             m := Trunc[uint](align) - 1
             d = ((raw.Addr(x) + m) & ~m) - raw.Addr(x)
         }
-        return VmCode(w: raw.FromAddr[u8](raw.Addr(w) + d), x: raw.FromAddr[u8](raw.Addr(x) + d), err: 0, wv: w, xv: x)
+        return VmCode(
+            w: raw.FromAddr[u8](raw.Addr(w) + d),
+            x: raw.FromAddr[u8](raw.Addr(x) + d),
+            err: 0,
+            wv: w,
+            xv: x,
+        )
     }
 }
 
@@ -139,7 +158,11 @@ export VmCodeCommit(c: &VmCode, offset: int, size: int): i64 {
             // MEMORY_BASIC_INFORMATION: BaseAddress, AllocationBase,
             // AllocationProtect, RegionSize, then State (the low half of
             // the fifth word).
-            if VirtualQuery(raw.FromAddr[u8](at), raw.PtrCast[u64, u8](raw.DataMut(mut mbi)), 48) == 0 {
+            if VirtualQuery(
+                raw.FromAddr[u8](at),
+                raw.PtrCast[u64, u8](raw.DataMut(mut mbi)),
+                48,
+            ) == 0 {
                 return i64(GetLastError())
             }
             var stop := Trunc[uint](mbi[0]) + Trunc[uint](mbi[3])
@@ -155,7 +178,12 @@ export VmCodeCommit(c: &VmCode, offset: int, size: int): i64 {
             }
             at = stop
         }
-        if VirtualProtect(raw.FromAddr[u8](raw.Addr(c.x) + Trunc[uint](offset)), Trunc[uint](size), VmPageExecuteRead, raw.OfMut(mut old)) == 0 {
+        if VirtualProtect(
+            raw.FromAddr[u8](raw.Addr(c.x) + Trunc[uint](offset)),
+            Trunc[uint](size),
+            VmPageExecuteRead,
+            raw.OfMut(mut old),
+        ) == 0 {
             return i64(GetLastError())
         }
         return 0
@@ -177,7 +205,12 @@ export VmCodeDecommit(c: &VmCode, offset: int, size: int): i64 {
     var old: u32 = 0
     unsafe "kernel32; [w + offset, w + offset + size) is committed and read-write in the caller's writable view, [x + offset, x + offset + size) in its executable view, and old is a local" {
         w := raw.FromAddr[u8](raw.Addr(c.w) + Trunc[uint](offset))
-        if VirtualProtect(raw.FromAddr[u8](raw.Addr(c.x) + Trunc[uint](offset)), Trunc[uint](size), PageNoAccess, raw.OfMut(mut old)) == 0 {
+        if VirtualProtect(
+            raw.FromAddr[u8](raw.Addr(c.x) + Trunc[uint](offset)),
+            Trunc[uint](size),
+            PageNoAccess,
+            raw.OfMut(mut old),
+        ) == 0 {
             return i64(GetLastError())
         }
         if raw.IsNull(VirtualAlloc(w, Trunc[uint](size), VmMemReset, PageNoAccess)) {
@@ -271,7 +304,7 @@ struct WinUnwState {
     unreg: raw.Atomic[u64]
 }
 
-var WinUnw: WinUnwState = WinUnwState(mu: raw.Atomic[u32].New(0), head: raw.Atomic[uint].New(0), unreg: raw.Atomic[u64].New(0))
+var WinUnw: WinUnwState = Zero[WinUnwState]()
 
 WinUnwLock() {
     // Edge: seq_cst acquire of WinUnw.mu; pairs with WinUnwUnlock's release
@@ -438,7 +471,7 @@ export VmQuery(addr: uint): VmPageInfo {
         n = VirtualQuery(raw.FromAddr[u8](addr), raw.PtrCast[u64, u8](raw.DataMut(mut mbi)), 48)
     }
     if n < 48 {
-        return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+        return Zero[VmPageInfo]()
     }
     // MEMORY_BASIC_INFORMATION x64 layout:
     // [0] BaseAddress, [1] AllocationBase, [2] AllocationProtect(lo u32),
@@ -461,5 +494,12 @@ export VmQuery(addr: uint): VmPageInfo {
         other = true
     }
     is_exec := is_com && (eff == VmPageExec || eff == VmPageExecRead || eff == VmPageExecRW || eff == VmPageExecWC)
-    return VmPageInfo(ok: true, reserved: is_res, committed: is_com, prot: norm, other_prot: other, executable: is_exec)
+    return VmPageInfo(
+        ok: true,
+        reserved: is_res,
+        committed: is_com,
+        prot: norm,
+        other_prot: other,
+        executable: is_exec,
+    )
 }

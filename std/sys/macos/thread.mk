@@ -83,7 +83,7 @@ Start(entry: fn(*u8), arg: *u8, stack: int, joinable: bool): OsResult {
     }
     ps := PageSize()
     size := (stack + ps - 1) / ps * ps
-    var rec := ThreadRec(entry: entry, arg: arg, tid: raw.Atomic[u32].New(0))
+    var rec := ThreadRec(entry, arg, tid: raw.Atomic[u32].New(0))
     var attr: [8]u64 = [0; 8]
     unsafe "attr is a pthread_attr_t of 64 bytes; rec stays in this frame until the thread publishes its id" {
         a := raw.PtrCast[u64, u8](raw.DataMut(mut attr))
@@ -92,11 +92,19 @@ Start(entry: fn(*u8), arg: *u8, stack: int, joinable: bool): OsResult {
         }
         var rc := pthread_attr_setstacksize(a, Trunc[uint](size))
         if rc == 0 {
-            rc = pthread_attr_setdetachstate(a, if joinable { PthreadCreateJoinable } else { PthreadCreateDetached })
+            rc = pthread_attr_setdetachstate(
+                a,
+                if joinable { PthreadCreateJoinable } else { PthreadCreateDetached },
+            )
         }
         var t: u64 = 0
         if rc == 0 {
-            rc = pthread_create(raw.OfMut(mut t), a, ThreadMain, raw.PtrCast[ThreadRec, u8](raw.OfMut(mut rec)))
+            rc = pthread_create(
+                raw.OfMut(mut t),
+                a,
+                ThreadMain,
+                raw.PtrCast[ThreadRec, u8](raw.OfMut(mut rec)),
+            )
         }
         _ = pthread_attr_destroy(a)
         if rc != 0 {
@@ -187,7 +195,10 @@ AltStackInit(): uint {
     ss[0] = u64(raw.Addr(p))
     ss[1] = u64(AltStackBytes)
     unsafe "ss is a stack_t: ss_sp, ss_size, ss_flags" {
-        if Commit(p, AltStackBytes) && sigaltstack(raw.PtrCast[u64, u8](raw.Data(&ss)), raw.Null[u8]()) == 0 {
+        if Commit(p, AltStackBytes) && sigaltstack(
+            raw.PtrCast[u64, u8](raw.Data(&ss)),
+            raw.Null[u8](),
+        ) == 0 {
             return raw.Addr(p)
         }
     }
@@ -259,6 +270,6 @@ export ThreadStackBounds(): (lo: uint, hi: uint) {
         t := pthread_self()
         hi := raw.Addr(pthread_get_stackaddr_np(t))
         size := pthread_get_stacksize_np(t)
-        return (lo: hi - size, hi: hi)
+        return (lo: hi - size, hi)
     }
 }

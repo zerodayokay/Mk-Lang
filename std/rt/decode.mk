@@ -46,7 +46,7 @@ ReadAll(sp: *u8, env: bool): ?Strings {
             e := raw.SliceMut(raw.PtrCast[u8, int](ends), nc)
             got := if env { sys.ReadEnv(sp, b, e) } else { sys.ReadArgs(sp, b, e) }
             if got.bytes <= nb && got.count <= nc {
-                return some(Strings(bytes: bytes, ends: raw.PtrCast[u8, int](ends), count: got.count))
+                return some(Strings(bytes, ends: raw.PtrCast[u8, int](ends), count: got.count))
             }
             info = got
         }
@@ -80,9 +80,7 @@ Entry(s: &Strings, i: int): str {
 /// O(n) in the bytes of the arguments; allocates from the Heap the decoded
 /// bytes, their end offsets and one array of n strs, kept until exit.
 export DecodeArgs(sp: *u8): bool {
-    s := ReadAll(sp, false) else {
-        return false
-    }
+    s := ReadAll(sp, false) else return false
     p := HeapAlloc(s.count * SizeOf[str]() + 1, 8)
     if raw.IsNull(p) {
         return false
@@ -102,9 +100,7 @@ export DecodeArgs(sp: *u8): bool {
 /// O(n) in the bytes of the environment; allocates from the Heap the decoded
 /// bytes, their end offsets and one array of EnvVars, kept until exit.
 export DecodeEnv(sp: *u8): bool {
-    s := ReadAll(sp, true) else {
-        return false
-    }
+    s := ReadAll(sp, true) else return false
     n := s.count / 2
     p := HeapAlloc(n * SizeOf[core.EnvVar]() + 1, 8)
     if raw.IsNull(p) {
@@ -113,7 +109,10 @@ export DecodeEnv(sp: *u8): bool {
     unsafe "p is a fresh heap block of n EnvVars; Init ran, so Proc() is the page it mapped, which lives until exit" {
         a := raw.PtrCast[u8, core.EnvVar](p)
         for i in 0..n {
-            raw.Write(raw.Offset(a, i), core.EnvVar(name: Entry(&s, 2 * i), value: Entry(&s, 2 * i + 1)))
+            raw.Write(
+                raw.Offset(a, i),
+                core.EnvVar(name: Entry(&s, 2 * i), value: Entry(&s, 2 * i + 1)),
+            )
         }
         (*Proc()).env = raw.Slice(a, n)
     }

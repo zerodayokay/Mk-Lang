@@ -210,7 +210,12 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         var full_w: [WinWatchSmallUnits]u16 = [0; WinWatchSmallUnits]
         var flen: u32 = 0
         unsafe "kernel32; wg.p is NUL-terminated" {
-            flen = GetFullPathNameW(wg.p, Trunc[u32](WinWatchSmallUnits), raw.DataMut(mut full_w), raw.Null[u8]())
+            flen = GetFullPathNameW(
+                wg.p,
+                Trunc[u32](WinWatchSmallUnits),
+                raw.DataMut(mut full_w),
+                raw.Null[u8](),
+            )
         }
         if flen == 0 {
             FreePath(wg)
@@ -218,7 +223,12 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         }
         if int(flen) < WinWatchSmallUnits {
             FreePath(wg)
-            pr := WinWatchOpenParent(raw.DataMut(mut full_w), int(flen), mut filter_buf, mut filter_len)
+            pr := WinWatchOpenParent(
+                raw.DataMut(mut full_w),
+                int(flen),
+                mut filter_buf,
+                mut filter_len,
+            )
             if pr.err != core.SysErr.None {
                 return pr
             }
@@ -331,7 +341,11 @@ export WatchTryNext(state: uint, out: mut []u8, w: mut core.IoWords): OsResult {
                 }
                 units := name_bytes / SizeOf[u16]()
                 var tmp: [WinWatchNarrowCap]u8 = [0; WinWatchNarrowCap]
-                n := Narrowed(raw.PtrCast[u8, u16](raw.Offset(base, WinWatchNotifyHdrBytes)), units, mut tmp)
+                n := Narrowed(
+                    raw.PtrCast[u8, u16](raw.Offset(base, WinWatchNotifyHdrBytes)),
+                    units,
+                    mut tmp,
+                )
                 // Narrowed returns tmp.Len() when the UTF-8 path does not fit;
                 // emit Overflow rather than truncated or NUL-filled bytes.
                 if n >= tmp.Len() {

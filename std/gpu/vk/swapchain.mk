@@ -11,17 +11,21 @@
 
 import c.vulkan
 import std.core
-import std.mem
 import std.raw
 import std.runtime
 import std.task
 
 CreateBinarySem(st: mut VkDeviceState): Error!u64 {
     unsafe "st.device is live" {
-        var sci := mem.Zeroed[vulkan.VkSemaphoreCreateInfo]()
+        var sci := Zero[vulkan.VkSemaphoreCreateInfo]()
         sci.s_type = vulkan.VkStructureTypeSemaphoreCreateInfo
         var sem: vulkan.VkSemaphore = raw.Null[vulkan.VkSemaphoreT]()
-        r := st.dev_d.vk_create_semaphore.Must()(HandleFrom[vulkan.VkDeviceT](st.device), raw.Of(&sci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut sem))
+        r := st.dev_d.vk_create_semaphore.Must()(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            raw.Of(&sci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut sem),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) { st.lost = true }
             fail MapVkError(r, CallCreateSemaphore)
@@ -36,25 +40,43 @@ DestroyBinarySem(st: mut VkDeviceState, sem: u64) {
         return
     }
     unsafe "st.device and sem are live" {
-        st.dev_d.vk_destroy_semaphore.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkSemaphoreT](sem), raw.Null[vulkan.VkAllocationCallbacks]())
+        st.dev_d.vk_destroy_semaphore.Must()(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkSemaphoreT](sem),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+        )
         if st.live_native > 0 {
             st.live_native -= 1
         }
     }
 }
 
-ChooseSurfaceFormat(st: &VkDeviceState, surf: vulkan.VkSurfaceKhr, want_vk_fmt: i32): Error!vulkan.VkSurfaceFormatKhr {
+ChooseSurfaceFormat(
+    st: &VkDeviceState,
+    surf: vulkan.VkSurfaceKhr,
+    want_vk_fmt: i32,
+): Error!vulkan.VkSurfaceFormatKhr {
     unsafe "pd and surf are live" {
         pd := HandleFrom[vulkan.VkPhysicalDeviceT](st.physical_device)
         var cnt: u32 = 0
-        r := st.inst_d.vk_get_physical_device_surface_formats_khr.Must()(pd, surf, raw.OfMut(mut cnt), raw.Null[vulkan.VkSurfaceFormatKhr]())
+        r := st.inst_d.vk_get_physical_device_surface_formats_khr.Must()(
+            pd,
+            surf,
+            raw.OfMut(mut cnt),
+            raw.Null[vulkan.VkSurfaceFormatKhr](),
+        )
         if r != vulkan.VkSuccess || cnt == 0 {
             fail Unsupported
         }
         n := if int(cnt) > 64 { 64 } else { int(cnt) }
-        var fmts: [64]vulkan.VkSurfaceFormatKhr = [mem.Zeroed[vulkan.VkSurfaceFormatKhr](); 64]
+        var fmts: [64]vulkan.VkSurfaceFormatKhr = [Zero[vulkan.VkSurfaceFormatKhr](); 64]
         var got: u32 = Trunc[u32](n)
-        _ = st.inst_d.vk_get_physical_device_surface_formats_khr.Must()(pd, surf, raw.OfMut(mut got), raw.DataMut(mut fmts))
+        _ = st.inst_d.vk_get_physical_device_surface_formats_khr.Must()(
+            pd,
+            surf,
+            raw.OfMut(mut got),
+            raw.DataMut(mut fmts),
+        )
         for i in 0..int(got) {
             if fmts[i].format == want_vk_fmt && fmts[i].color_space == vulkan.VkColorSpaceSrgbNonlinearKhr {
                 return fmts[i]
@@ -69,17 +91,31 @@ ChooseSurfaceFormat(st: &VkDeviceState, surf: vulkan.VkSurfaceKhr, want_vk_fmt: 
     }
 }
 
-ChoosePresentMode(st: &VkDeviceState, surf: vulkan.VkSurfaceKhr, req_mode: int): (vk_mode: vulkan.VkPresentModeKhr, actual_mode: int) {
+ChoosePresentMode(
+    st: &VkDeviceState,
+    surf: vulkan.VkSurfaceKhr,
+    req_mode: int,
+): (vk_mode: vulkan.VkPresentModeKhr, actual_mode: int) {
     var has_mailbox := false
     var has_immediate := false
     unsafe "pd and surf are live" {
         pd := HandleFrom[vulkan.VkPhysicalDeviceT](st.physical_device)
         var cnt: u32 = 0
-        if st.inst_d.vk_get_physical_device_surface_present_modes_khr.Must()(pd, surf, raw.OfMut(mut cnt), raw.Null[vulkan.VkPresentModeKhr]()) == vulkan.VkSuccess && cnt > 0 {
+        if st.inst_d.vk_get_physical_device_surface_present_modes_khr.Must()(
+            pd,
+            surf,
+            raw.OfMut(mut cnt),
+            raw.Null[vulkan.VkPresentModeKhr](),
+        ) == vulkan.VkSuccess && cnt > 0 {
             n := if int(cnt) > 16 { 16 } else { int(cnt) }
             var modes: [16]vulkan.VkPresentModeKhr = [0; 16]
             var got: u32 = Trunc[u32](n)
-            _ = st.inst_d.vk_get_physical_device_surface_present_modes_khr.Must()(pd, surf, raw.OfMut(mut got), raw.DataMut(mut modes))
+            _ = st.inst_d.vk_get_physical_device_surface_present_modes_khr.Must()(
+                pd,
+                surf,
+                raw.OfMut(mut got),
+                raw.DataMut(mut modes),
+            )
             for i in 0..int(got) {
                 if modes[i] == vulkan.VkPresentModeMailboxKhr { has_mailbox = true }
                 if modes[i] == vulkan.VkPresentModeImmediateKhr { has_immediate = true }
@@ -87,12 +123,21 @@ ChoosePresentMode(st: &VkDeviceState, surf: vulkan.VkSurfaceKhr, req_mode: int):
         }
     }
     if req_mode == ModeImmediate {
-        if has_immediate { return (vk_mode: vulkan.VkPresentModeImmediateKhr, actual_mode: ModeImmediate) }
-        if has_mailbox { return (vk_mode: vulkan.VkPresentModeMailboxKhr, actual_mode: ModeMailbox) }
+        if has_immediate { return (
+            vk_mode: vulkan.VkPresentModeImmediateKhr,
+            actual_mode: ModeImmediate,
+        ) }
+        if has_mailbox { return (
+            vk_mode: vulkan.VkPresentModeMailboxKhr,
+            actual_mode: ModeMailbox,
+        ) }
         return (vk_mode: vulkan.VkPresentModeFifoKhr, actual_mode: ModeFifo)
     }
     if req_mode == ModeMailbox {
-        if has_mailbox { return (vk_mode: vulkan.VkPresentModeMailboxKhr, actual_mode: ModeMailbox) }
+        if has_mailbox { return (
+            vk_mode: vulkan.VkPresentModeMailboxKhr,
+            actual_mode: ModeMailbox,
+        ) }
         return (vk_mode: vulkan.VkPresentModeFifoKhr, actual_mode: ModeFifo)
     }
     return (vk_mode: vulkan.VkPresentModeFifoKhr, actual_mode: ModeFifo)
@@ -110,7 +155,11 @@ DestroySwapImagesAndViews(st: mut VkDeviceState, imgs: mut HeapList[VkSwapImage]
                 }
             }
             if im.vk_view != 0 {
-                st.dev_d.vk_destroy_image_view.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkImageViewT](im.vk_view), raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_image_view.Must()(
+                    HandleFrom[vulkan.VkDeviceT](st.device),
+                    HandleFrom[vulkan.VkImageViewT](im.vk_view),
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
             }
             DestroyBinarySem(st, im.render_done_sem)
@@ -138,8 +187,12 @@ BuildVkSwapchainImages(
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
         surf := HandleFrom[vulkan.VkSurfaceKhrT](surf_h)
 
-        var caps := mem.Zeroed[vulkan.VkSurfaceCapabilitiesKhr]()
-        cr := st.inst_d.vk_get_physical_device_surface_capabilities_khr.Must()(pd, surf, raw.OfMut(mut caps))
+        var caps := Zero[vulkan.VkSurfaceCapabilitiesKhr]()
+        cr := st.inst_d.vk_get_physical_device_surface_capabilities_khr.Must()(
+            pd,
+            surf,
+            raw.OfMut(mut caps),
+        )
         if cr != vulkan.VkSuccess {
             fail MapVkError(cr, CallCreateSwapchain)
         }
@@ -158,8 +211,8 @@ BuildVkSwapchainImages(
             return (sc_h: 0, w: 0, h: 0, actual_mode: req_mode)
         }
 
-        sfmt := try ChooseSurfaceFormat(&*st, surf, vk_fmt)
-        (vk_mode, actual_mode) := ChoosePresentMode(&*st, surf, req_mode)
+        sfmt := try ChooseSurfaceFormat(&st, surf, vk_fmt)
+        (vk_mode, actual_mode) := ChoosePresentMode(&st, surf, req_mode)
 
         var img_cnt: u32 = Cast[u32](req_buffers)
         if img_cnt < caps.min_image_count {
@@ -185,7 +238,7 @@ BuildVkSwapchainImages(
             comp_alpha = vulkan.VkCompositeAlphaInheritBitKhr
         }
 
-        var sci := mem.Zeroed[vulkan.VkSwapchainCreateInfoKhr]()
+        var sci := Zero[vulkan.VkSwapchainCreateInfoKhr]()
         sci.s_type = vulkan.VkStructureTypeSwapchainCreateInfoKhr
         sci.surface = surf
         sci.min_image_count = img_cnt
@@ -202,7 +255,12 @@ BuildVkSwapchainImages(
         sci.old_swapchain = HandleFrom[vulkan.VkSwapchainKhrT](old_sc_h)
 
         var new_sc: vulkan.VkSwapchainKhr = raw.Null[vulkan.VkSwapchainKhrT]()
-        sr := st.dev_d.vk_create_swapchain_khr.Must()(dev, raw.Of(&sci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut new_sc))
+        sr := st.dev_d.vk_create_swapchain_khr.Must()(
+            dev,
+            raw.Of(&sci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut new_sc),
+        )
         if sr != vulkan.VkSuccess {
             if IsDeviceLostResult(sr) { st.lost = true }
             fail MapVkError(sr, CallCreateSwapchain)
@@ -210,14 +268,24 @@ BuildVkSwapchainImages(
         st.live_native += 1
 
         var real_cnt: u32 = 0
-        _ = st.dev_d.vk_get_swapchain_images_khr.Must()(dev, new_sc, raw.OfMut(mut real_cnt), raw.Null[vulkan.VkImage]())
+        _ = st.dev_d.vk_get_swapchain_images_khr.Must()(
+            dev,
+            new_sc,
+            raw.OfMut(mut real_cnt),
+            raw.Null[vulkan.VkImage](),
+        )
         n := if int(real_cnt) > 16 { 16 } else { int(real_cnt) }
         var vk_imgs: [16]vulkan.VkImage = [raw.Null[vulkan.VkImageT](); 16]
         var got: u32 = Trunc[u32](n)
-        _ = st.dev_d.vk_get_swapchain_images_khr.Must()(dev, new_sc, raw.OfMut(mut got), raw.DataMut(mut vk_imgs))
+        _ = st.dev_d.vk_get_swapchain_images_khr.Must()(
+            dev,
+            new_sc,
+            raw.OfMut(mut got),
+            raw.DataMut(mut vk_imgs),
+        )
 
         for i in 0..int(got) {
-            var ivci := mem.Zeroed[vulkan.VkImageViewCreateInfo]()
+            var ivci := Zero[vulkan.VkImageViewCreateInfo]()
             ivci.s_type = vulkan.VkStructureTypeImageViewCreateInfo
             ivci.image = vk_imgs[i]
             ivci.view_type = vulkan.VkImageViewType2d
@@ -230,20 +298,37 @@ BuildVkSwapchainImages(
                 layer_count: 1,
             )
             var iv: vulkan.VkImageView = raw.Null[vulkan.VkImageViewT]()
-            vr := st.dev_d.vk_create_image_view.Must()(dev, raw.Of(&ivci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut iv))
+            vr := st.dev_d.vk_create_image_view.Must()(
+                dev,
+                raw.Of(&ivci),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+                raw.OfMut(mut iv),
+            )
             if vr != vulkan.VkSuccess {
                 DestroySwapImagesAndViews(st, imgs_out)
-                st.dev_d.vk_destroy_swapchain_khr.Must()(dev, new_sc, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_swapchain_khr.Must()(
+                    dev,
+                    new_sc,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
                 fail MapVkError(vr, CallCreateSwapchain)
             }
             st.live_native += 1
 
             rsem := CreateBinarySem(st) else e {
-                st.dev_d.vk_destroy_image_view.Must()(dev, iv, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_image_view.Must()(
+                    dev,
+                    iv,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
                 DestroySwapImagesAndViews(st, imgs_out)
-                st.dev_d.vk_destroy_swapchain_khr.Must()(dev, new_sc, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_swapchain_khr.Must()(
+                    dev,
+                    new_sc,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
                 fail e
             }
@@ -251,25 +336,29 @@ BuildVkSwapchainImages(
             vrec := VkViewRec(
                 alive: true,
                 vk_view: HandleAddr(iv),
-                tex_id: 0,
                 vk_image: HandleAddr(vk_imgs[i]),
                 is_swapchain: true,
-                sc_id: sc_id,
+                sc_id,
                 sc_img_idx: Cast[u32](i),
-                first_mip: 0,
                 mip_count: 1,
-                first_layer: 0,
                 layer_count: 1,
                 plane_mask: 1,
-                is_depth: false,
-                has_stencil: false,
+                ..zero
             )
             vid := AllocViewSlot(st, a, vrec) else e {
                 DestroyBinarySem(st, rsem)
-                st.dev_d.vk_destroy_image_view.Must()(dev, iv, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_image_view.Must()(
+                    dev,
+                    iv,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
                 DestroySwapImagesAndViews(st, imgs_out)
-                st.dev_d.vk_destroy_swapchain_khr.Must()(dev, new_sc, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_swapchain_khr.Must()(
+                    dev,
+                    new_sc,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
                 fail e
             }
@@ -285,12 +374,16 @@ BuildVkSwapchainImages(
                 DestroyBinarySem(st, rsem)
                 DestroyViewRec(st, vid)
                 DestroySwapImagesAndViews(st, imgs_out)
-                st.dev_d.vk_destroy_swapchain_khr.Must()(dev, new_sc, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_swapchain_khr.Must()(
+                    dev,
+                    new_sc,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
                 fail e
             }
         }
-        return (sc_h: HandleAddr(new_sc), w: int(ew), h: int(eh), actual_mode: actual_mode)
+        return (sc_h: HandleAddr(new_sc), w: int(ew), h: int(eh), actual_mode)
     }
 }
 
@@ -303,20 +396,34 @@ export Device.CreateSwapchain(mut self, opts: SwapchainOptions): Error!u64 {
     if !st.has_surface || !st.has_swapchain {
         fail Unsupported
     }
-    surf_h := try CreateWindowSurface(st.gipa, HandleFrom[vulkan.VkInstanceT](st.instance), opts.window_handle, opts.window_instance)
+    surf_h := try CreateWindowSurface(
+        st.gipa,
+        HandleFrom[vulkan.VkInstanceT](st.instance),
+        opts.window_handle,
+        opts.window_instance,
+    )
     st.live_native += 1
 
     unsafe "st.physical_device and surf_h are live" {
         var sup: vulkan.VkBool32 = 0
-        sr := st.inst_d.vk_get_physical_device_surface_support_khr.Must()(HandleFrom[vulkan.VkPhysicalDeviceT](st.physical_device), st.queue_family, HandleFrom[vulkan.VkSurfaceKhrT](surf_h), raw.OfMut(mut sup))
+        sr := st.inst_d.vk_get_physical_device_surface_support_khr.Must()(
+            HandleFrom[vulkan.VkPhysicalDeviceT](st.physical_device),
+            st.queue_family,
+            HandleFrom[vulkan.VkSurfaceKhrT](surf_h),
+            raw.OfMut(mut sup),
+        )
         if sr != vulkan.VkSuccess || sup == 0 {
-            st.inst_d.vk_destroy_surface_khr.Must()(HandleFrom[vulkan.VkInstanceT](st.instance), HandleFrom[vulkan.VkSurfaceKhrT](surf_h), raw.Null[vulkan.VkAllocationCallbacks]())
+            st.inst_d.vk_destroy_surface_khr.Must()(
+                HandleFrom[vulkan.VkInstanceT](st.instance),
+                HandleFrom[vulkan.VkSurfaceKhrT](surf_h),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             if st.live_native > 0 { st.live_native -= 1 }
             fail Unsupported
         }
     }
 
-    var acq: [4]VkAcqSem = [mem.Zeroed[VkAcqSem](); 4]
+    var acq: [4]VkAcqSem = [Zero[VkAcqSem](); 4]
     f := st.frames_in_flight
     for ai in 0..(f + 1) {
         s := CreateBinarySem(st) else e {
@@ -324,7 +431,11 @@ export Device.CreateSwapchain(mut self, opts: SwapchainOptions): Error!u64 {
                 DestroyBinarySem(st, acq[k].sem)
             }
             unsafe "cleanup surface" {
-                st.inst_d.vk_destroy_surface_khr.Must()(HandleFrom[vulkan.VkInstanceT](st.instance), HandleFrom[vulkan.VkSurfaceKhrT](surf_h), raw.Null[vulkan.VkAllocationCallbacks]())
+                st.inst_d.vk_destroy_surface_khr.Must()(
+                    HandleFrom[vulkan.VkInstanceT](st.instance),
+                    HandleFrom[vulkan.VkSurfaceKhrT](surf_h),
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
             }
             fail e
@@ -334,19 +445,19 @@ export Device.CreateSwapchain(mut self, opts: SwapchainOptions): Error!u64 {
 
     if st.swapchains.Len() == 0 {
         s0 := VkSwapchainRec(
-            alive: false, surface: 0, swapchain: 0,
-            vk_format: 0, format_idx: 0, mode: 0, req_buffers: 0, copy_src: false,
-            width: 0, height: 0, frames_in_flight: 2,
-            images: HeapList[VkSwapImage].New(a), acq: [mem.Zeroed[VkAcqSem](); 4],
-            acq_cursor: 0, present_serials: [0; 3], present_cursor: 0,
-            handed_out: false, handed_image: 0, pending_submit_wait: false,
-            pending_wait_sem: 0, pending_wait_acq_idx: 0, needs_recreate: false,
+            frames_in_flight: 2,
+            images: HeapList[VkSwapImage].New(a),
+            ..zero
         )
         st.swapchains.Push(a, s0) else e {
             s0.Free(a)
             for k in 0..(f + 1) { DestroyBinarySem(st, acq[k].sem) }
             unsafe "cleanup surface" {
-                st.inst_d.vk_destroy_surface_khr.Must()(HandleFrom[vulkan.VkInstanceT](st.instance), HandleFrom[vulkan.VkSurfaceKhrT](surf_h), raw.Null[vulkan.VkAllocationCallbacks]())
+                st.inst_d.vk_destroy_surface_khr.Must()(
+                    HandleFrom[vulkan.VkInstanceT](st.instance),
+                    HandleFrom[vulkan.VkSurfaceKhrT](surf_h),
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
             }
             fail e
@@ -363,12 +474,29 @@ export Device.CreateSwapchain(mut self, opts: SwapchainOptions): Error!u64 {
     target_sc_id := if found > 0 { Cast[u64](found) } else { Cast[u64](st.swapchains.Len()) }
 
     var imgs := HeapList[VkSwapImage].New(a)
-    res := BuildVkSwapchainImages(a, st, target_sc_id, surf_h, 0, opts.vk_format, opts.mode, opts.buffers, opts.copy_src, opts.width, opts.height, mut imgs) else e {
+    res := BuildVkSwapchainImages(
+        a,
+        st,
+        target_sc_id,
+        surf_h,
+        0,
+        opts.vk_format,
+        opts.mode,
+        opts.buffers,
+        opts.copy_src,
+        opts.width,
+        opts.height,
+        mut imgs,
+    ) else e {
         DestroySwapImagesAndViews(st, mut imgs)
         imgs.FreeEmpty(a)
         for k in 0..(f + 1) { DestroyBinarySem(st, acq[k].sem) }
         unsafe "cleanup surface" {
-            st.inst_d.vk_destroy_surface_khr.Must()(HandleFrom[vulkan.VkInstanceT](st.instance), HandleFrom[vulkan.VkSurfaceKhrT](surf_h), raw.Null[vulkan.VkAllocationCallbacks]())
+            st.inst_d.vk_destroy_surface_khr.Must()(
+                HandleFrom[vulkan.VkInstanceT](st.instance),
+                HandleFrom[vulkan.VkSurfaceKhrT](surf_h),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             if st.live_native > 0 { st.live_native -= 1 }
         }
         fail e
@@ -416,28 +544,28 @@ export Device.CreateSwapchain(mut self, opts: SwapchainOptions): Error!u64 {
             height: res.h,
             frames_in_flight: f,
             images: imgs,
-            acq: acq,
-            acq_cursor: 0,
-            present_serials: [0; 3],
-            present_cursor: 0,
-            handed_out: false,
-            handed_image: 0,
-            pending_submit_wait: false,
-            pending_wait_sem: 0,
-            pending_wait_acq_idx: 0,
-            needs_recreate: false,
+            acq,
+            ..zero
         )
         st.swapchains.Push(a, rec) else e {
             var rec2 := rec
             DestroySwapImagesAndViews(st, mut rec2.images)
             rec2.Free(a)
             unsafe "cleanup swapchain" {
-                st.dev_d.vk_destroy_swapchain_khr.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkSwapchainKhrT](res.sc_h), raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_swapchain_khr.Must()(
+                    HandleFrom[vulkan.VkDeviceT](st.device),
+                    HandleFrom[vulkan.VkSwapchainKhrT](res.sc_h),
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
             }
             for k in 0..(f + 1) { DestroyBinarySem(st, acq[k].sem) }
             unsafe "cleanup surface" {
-                st.inst_d.vk_destroy_surface_khr.Must()(HandleFrom[vulkan.VkInstanceT](st.instance), HandleFrom[vulkan.VkSurfaceKhrT](surf_h), raw.Null[vulkan.VkAllocationCallbacks]())
+                st.inst_d.vk_destroy_surface_khr.Must()(
+                    HandleFrom[vulkan.VkInstanceT](st.instance),
+                    HandleFrom[vulkan.VkSurfaceKhrT](surf_h),
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
             }
             fail e
@@ -454,7 +582,11 @@ RetireSwapchainImages(a: &Alloc into st, st: mut VkDeviceState, idx: int) {
     if st.swapchains[idx].swapchain != 0 {
         unsafe "st.device and swapchain are live and idle" {
             dev := HandleFrom[vulkan.VkDeviceT](st.device)
-            st.dev_d.vk_destroy_swapchain_khr.Must()(dev, HandleFrom[vulkan.VkSwapchainKhrT](st.swapchains[idx].swapchain), raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_swapchain_khr.Must()(
+                dev,
+                HandleFrom[vulkan.VkSwapchainKhrT](st.swapchains[idx].swapchain),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
         }
         st.swapchains[idx].swapchain = 0
         if st.live_native > 0 { st.live_native -= 1 }
@@ -480,7 +612,11 @@ DestroySwapchainRec(a: &Alloc into st, st: mut VkDeviceState, sc_id: u64) {
             }
         }
         if st.swapchains[idx].surface != 0 {
-            st.inst_d.vk_destroy_surface_khr.Must()(HandleFrom[vulkan.VkInstanceT](st.instance), HandleFrom[vulkan.VkSurfaceKhrT](st.swapchains[idx].surface), raw.Null[vulkan.VkAllocationCallbacks]())
+            st.inst_d.vk_destroy_surface_khr.Must()(
+                HandleFrom[vulkan.VkInstanceT](st.instance),
+                HandleFrom[vulkan.VkSurfaceKhrT](st.swapchains[idx].surface),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             st.swapchains[idx].surface = 0
             if st.live_native > 0 { st.live_native -= 1 }
         }
@@ -498,10 +634,16 @@ export Device.GetSwapchainInfo(&self, sc_id: u64): SwapchainInfo {
     st := self.state.Ref()
     idx := Cast[int](sc_id)
     if idx <= 0 || idx >= st.swapchains.Len() || !st.swapchains[idx].alive {
-        return SwapchainInfo(format_idx: 0, mode: 0, width: 0, height: 0, images: 0)
+        return Zero[SwapchainInfo]()
     }
     sc := &st.swapchains[idx]
-    return SwapchainInfo(format_idx: sc.format_idx, mode: sc.mode, width: sc.width, height: sc.height, images: sc.images.Len())
+    return SwapchainInfo(
+        format_idx: sc.format_idx,
+        mode: sc.mode,
+        width: sc.width,
+        height: sc.height,
+        images: sc.images.Len(),
+    )
 }
 
 struct VkAcquireCallArg {
@@ -541,7 +683,13 @@ RunAcquireBlocking(a0: VkAcquireCallArg): VkAcquireCallArg {
 }
 
 /// Acquires the next swapchain image following §B.1 pacing and retry rules.
-export Device.SwapchainAcquire(mut self, io: Io, sc_id: u64, win_w: int, win_h: int): Error!AcquireResult {
+export Device.SwapchainAcquire(
+    mut self,
+    io: Io,
+    sc_id: u64,
+    win_w: int,
+    win_h: int,
+): Error!AcquireResult {
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
     sc_idx := Cast[int](sc_id)
@@ -575,7 +723,17 @@ export Device.SwapchainAcquire(mut self, io: Io, sc_id: u64, win_w: int, win_h: 
     var acq_addr: uint = 0
     unsafe "extracts vkAcquireNextImageKHR fn address" {
         var afn := st.dev_d.vk_acquire_next_image_khr.Must()
-        acq_addr = raw.Read(raw.PtrCast[fn(*vulkan.VkDeviceT, *vulkan.VkSwapchainKhrT, u64, *vulkan.VkSemaphoreT, *vulkan.VkFenceT, *u32): vulkan.VkResult, uint](raw.Of(&afn)))
+        acq_addr = raw.Read(raw.PtrCast[
+            fn(
+                *vulkan.VkDeviceT,
+                *vulkan.VkSwapchainKhrT,
+                u64,
+                *vulkan.VkSemaphoreT,
+                *vulkan.VkFenceT,
+                *u32,
+            ): vulkan.VkResult,
+            uint,
+        ](raw.Of(&afn)))
     }
     var arg := VkAcquireCallArg(
         acq_fn_addr: acq_addr,
@@ -591,9 +749,7 @@ export Device.SwapchainAcquire(mut self, io: Io, sc_id: u64, win_w: int, win_h: 
     }
     for arg.out_res == vulkan.VkNotReady || arg.out_res == vulkan.VkTimeout {
         arg.timeout = 100_000_000 // 100 ms finite timeout
-        arg = runtime.Blocking(io, arg, RunAcquireBlocking) else e {
-            fail e
-        }
+        arg = runtime.Blocking(io, arg, RunAcquireBlocking) else e fail e
         if arg.out_res == vulkan.VkSuccess || arg.out_res == vulkan.VkSuboptimalKhr {
             io.Sleep(core.DurationOf(0)) else e {
                 // Cancel won after this 100ms call signalled acq_sem; mark unused for recreate.
@@ -662,7 +818,7 @@ RunPresentSys(arg: *u8) {
         if sc.pending_submit_wait || prep_cmd != 0 {
             cmd := HandleFrom[vulkan.VkCommandBufferT](prep_cmd)
             if prep_cmd != 0 {
-                var bi := mem.Zeroed[vulkan.VkCommandBufferBeginInfo]()
+                var bi := Zero[vulkan.VkCommandBufferBeginInfo]()
                 bi.s_type = vulkan.VkStructureTypeCommandBufferBeginInfo
                 bi.flags = Cast[u32](vulkan.VkCommandBufferUsageOneTimeSubmitBit)
                 br := (*st).dev_d.vk_begin_command_buffer.Must()(cmd, raw.Of(&bi))
@@ -690,13 +846,18 @@ RunPresentSys(arg: *u8) {
                 semaphore: HandleFrom[vulkan.VkSemaphoreT](sc.pending_wait_sem), value: 0,
                 stage_mask: vulkan.VkPipelineStage2ColorAttachmentOutputBit | vulkan.VkPipelineStage2CopyBit, device_index: 0,
             )
-            cb_i := vulkan.VkCommandBufferSubmitInfo(s_type: vulkan.VkStructureTypeCommandBufferSubmitInfo, p_next: raw.Null[void](), command_buffer: cmd, device_mask: 0)
+            cb_i := vulkan.VkCommandBufferSubmitInfo(
+                s_type: vulkan.VkStructureTypeCommandBufferSubmitInfo,
+                p_next: raw.Null[void](),
+                command_buffer: cmd,
+                device_mask: 0,
+            )
             sig_i := vulkan.VkSemaphoreSubmitInfo(
                 s_type: vulkan.VkStructureTypeSemaphoreSubmitInfo, p_next: raw.Null[void](),
                 semaphore: HandleFrom[vulkan.VkSemaphoreT]((*st).timeline_sem), value: (*a).no_sub_serial,
                 stage_mask: vulkan.VkPipelineStage2AllCommandsBit, device_index: 0,
             )
-            var si := mem.Zeroed[vulkan.VkSubmitInfo2]()
+            var si := Zero[vulkan.VkSubmitInfo2]()
             si.s_type = vulkan.VkStructureTypeSubmitInfo2
             if sc.pending_submit_wait {
                 si.wait_semaphore_info_count = 1
@@ -708,7 +869,12 @@ RunPresentSys(arg: *u8) {
             }
             si.signal_semaphore_info_count = 1
             si.p_signal_semaphore_infos = raw.Of(&sig_i)
-            sr := (*st).dev_d.vk_queue_submit2.Must()(q, 1, raw.Of(&si), raw.Null[vulkan.VkFenceT]())
+            sr := (*st).dev_d.vk_queue_submit2.Must()(
+                q,
+                1,
+                raw.Of(&si),
+                raw.Null[vulkan.VkFenceT](),
+            )
             if sr != vulkan.VkSuccess {
                 if IsDeviceLostResult(sr) { (*st).lost = true }
                 (*a).out_err = some(MapVkError(sr, CallQueueSubmit))
@@ -739,11 +905,16 @@ RunPresentSys(arg: *u8) {
                     stage_mask: vulkan.VkPipelineStage2AllCommandsBit, device_index: 0,
                 ),
             ]
-            var si2 := mem.Zeroed[vulkan.VkSubmitInfo2]()
+            var si2 := Zero[vulkan.VkSubmitInfo2]()
             si2.s_type = vulkan.VkStructureTypeSubmitInfo2
             si2.signal_semaphore_info_count = 2
             si2.p_signal_semaphore_infos = raw.Data(&sigs)
-            sr := (*st).dev_d.vk_queue_submit2.Must()(q, 1, raw.Of(&si2), raw.Null[vulkan.VkFenceT]())
+            sr := (*st).dev_d.vk_queue_submit2.Must()(
+                q,
+                1,
+                raw.Of(&si2),
+                raw.Null[vulkan.VkFenceT](),
+            )
             if sr != vulkan.VkSuccess {
                 if IsDeviceLostResult(sr) { (*st).lost = true }
                 (*a).out_err = some(MapVkError(sr, CallQueueSubmit))
@@ -756,7 +927,7 @@ RunPresentSys(arg: *u8) {
         var wsem := HandleFrom[vulkan.VkSemaphoreT](img.render_done_sem)
         var vsc := HandleFrom[vulkan.VkSwapchainKhrT](sc.swapchain)
         var iidx := (*a).img_idx
-        var pi := mem.Zeroed[vulkan.VkPresentInfoKhr]()
+        var pi := Zero[vulkan.VkPresentInfoKhr]()
         pi.s_type = vulkan.VkStructureTypePresentInfoKhr
         pi.wait_semaphore_count = 1
         pi.p_wait_semaphores = raw.Of(&wsem)
@@ -791,7 +962,13 @@ RunPresentSys(arg: *u8) {
 }
 
 /// Presents an acquired swapchain image following §B.1.
-export Device.SwapchainPresent(mut self, sc_id: u64, img_idx: u32, no_sub_serial: u64, present_serial: u64): Error!bool {
+export Device.SwapchainPresent(
+    mut self,
+    sc_id: u64,
+    img_idx: u32,
+    no_sub_serial: u64,
+    present_serial: u64,
+): Error!bool {
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
     sc_idx := Cast[int](sc_id)
@@ -810,11 +987,11 @@ export Device.SwapchainPresent(mut self, sc_id: u64, img_idx: u32, no_sub_serial
     }
     var arg := VkPresentCallArg(
         st_ptr: raw.Addr(raw.Of(&*st)),
-        sc_idx: sc_idx,
-        img_idx: img_idx,
-        prep_cmd: prep_cmd,
-        no_sub_serial: no_sub_serial,
-        present_serial: present_serial,
+        sc_idx,
+        img_idx,
+        prep_cmd,
+        no_sub_serial,
+        present_serial,
         out_suboptimal: false,
         out_err: none,
     )
@@ -900,7 +1077,20 @@ export Device.SwapchainResize(mut self, io: Io, sc_id: u64, width: int, height: 
     }
 
     var new_imgs := HeapList[VkSwapImage].New(a)
-    res := BuildVkSwapchainImages(a, st, sc_id, surf_h, old_sc, vk_fmt, req_mode, req_bufs, copy_src, width, height, mut new_imgs) else e {
+    res := BuildVkSwapchainImages(
+        a,
+        st,
+        sc_id,
+        surf_h,
+        old_sc,
+        vk_fmt,
+        req_mode,
+        req_bufs,
+        copy_src,
+        width,
+        height,
+        mut new_imgs,
+    ) else e {
         DestroySwapImagesAndViews(st, mut new_imgs)
         new_imgs.FreeEmpty(a)
         // Creating a replacement can retire oldSwapchain even on failure.
@@ -918,7 +1108,11 @@ export Device.SwapchainResize(mut self, io: Io, sc_id: u64, width: int, height: 
         if new_acq[ai] != 0 {
             old_sem := st.swapchains[sc_idx].acq[ai].sem
             DestroyBinarySem(st, old_sem)
-            st.swapchains[sc_idx].acq[ai] = VkAcqSem(sem: new_acq[ai], waited_by: 0, signaled_unused: false)
+            st.swapchains[sc_idx].acq[ai] = VkAcqSem(
+                sem: new_acq[ai],
+                waited_by: 0,
+                signaled_unused: false,
+            )
         }
     }
 

@@ -165,7 +165,28 @@ test "ZstdCompress handles FCS/block boundaries and high-byte UTF-8 payloads" (s
     a := sys.arena
     // FCS and block-size boundaries
     base := try ZteMakeJson(a, 140000)
-    for sz in [0, 1, 2, 3, 4, 15, 16, 31, 32, 63, 255, 256, 1023, 1024, 4096, 65791, 65792, 131071, 131072, 131073] {
+    for sz in [
+        0,
+        1,
+        2,
+        3,
+        4,
+        15,
+        16,
+        31,
+        32,
+        63,
+        255,
+        256,
+        1023,
+        1024,
+        4096,
+        65791,
+        65792,
+        131071,
+        131072,
+        131073,
+    ] {
         slice := base[0..sz]
         c := try ZstdCompress(a, slice)
         d := try ZteDecode(a, c, true)

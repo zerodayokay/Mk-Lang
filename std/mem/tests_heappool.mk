@@ -11,13 +11,17 @@ linear struct HpToken {
 }
 
 HpClose(t: HpToken) {
-    HpToken(id, closed) := t
-    _ = id
+    HpToken(closed, ..) := t
     closed.Store(closed.Load() + 1)
 }
 
-HpAddMust(hp: mut HeapPool[HpToken], a: &Alloc, id: int, closed: &Cell[int]): OutOfMemory!Handle[HpToken] {
-    t := HpToken(id: id, closed: closed)
+HpAddMust(
+    hp: mut HeapPool[HpToken],
+    a: &Alloc,
+    id: int,
+    closed: &Cell[int],
+): OutOfMemory!Handle[HpToken] {
+    t := HpToken(id, closed)
     onerr HpClose(t)
     return try hp.Add(a, t)
 }
@@ -106,8 +110,7 @@ test "HeapPool supports linear T via Take, Replace, FreeWith, SweepWith, FreeEac
         pr.b.id += 200
     }
     Assert(hp.GetPair(h1, h1).IsNone())
-    for (handle: h, value: tok) in hp.IterMut() {
-        _ = h
+    for (value: tok, ..) in hp.IterMut() {
         tok.id += 1
     }
     Assert(hp.Get(h1).Must().id == 111)
@@ -366,8 +369,7 @@ test "HeapPool Sweep drops non-linear values and frees slots" (sys: &System) {
         Assert(hp.Get(hs[i]).IsSome() == (i % 2 == 0))
     }
     var sum := 0
-    for (handle: h, value: v) in hp.Iter() {
-        _ = h
+    for (value: v, ..) in hp.Iter() {
         sum += *v
     }
     hp.Free(a)

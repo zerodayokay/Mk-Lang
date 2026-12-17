@@ -28,7 +28,7 @@ export QEncoder.New(): QEncoder {
 /// A QPACK encoder with Huffman coding explicitly enabled or disabled. O(1);
 /// allocates nothing.
 export QEncoder.WithHuffman(huffman: bool): QEncoder {
-    return QEncoder(huffman: huffman)
+    return QEncoder(huffman)
 }
 
 /// The byte length of a section prefix (always 2: 0x00 0x00). O(1); allocates
@@ -82,12 +82,18 @@ export QEncoder.Start(&self, out: mut []u8): TooSmall!int {
 /// never_index = true for sensitive fields (N bit set, RFC 9204 7.1.3).
 /// Errors: TooSmall(need) when out is shorter than need, leaving out
 /// unchanged. O(name + value); allocates nothing.
-export QEncoder.Write(&self, out: mut []u8, name: []u8, value: []u8, never_index: bool): TooSmall!int {
+export QEncoder.Write(
+    &self,
+    out: mut []u8,
+    name: []u8,
+    value: []u8,
+    never_index: bool,
+): TooSmall!int {
     (index: idx, exact) := QStaticFind(name, value)
     if exact && !never_index {
         need := IntLen(idx, 6)
         if out.Len() < need {
-            fail TooSmall(need: need)
+            fail TooSmall(need)
         }
         return PutInt(out, idx, 6, 0xC0)
     }
@@ -96,7 +102,7 @@ export QEncoder.Write(&self, out: mut []u8, name: []u8, value: []u8, never_index
         flags := if never_index { u8(0x70) } else { u8(0x50) }
         need := IntLen(idx, 4) + vc.len
         if out.Len() < need {
-            fail TooSmall(need: need)
+            fail TooSmall(need)
         }
         var o := PutInt(out, idx, 4, flags)
         o += PutStr(mut out[o..], value, 7, 0, vc)
@@ -106,7 +112,7 @@ export QEncoder.Write(&self, out: mut []u8, name: []u8, value: []u8, never_index
     nc := StrCost(name, 3, self.huffman)
     need := nc.len + vc.len
     if out.Len() < need {
-        fail TooSmall(need: need)
+        fail TooSmall(need)
     }
     var o := PutStr(out, name, 3, flags, nc)
     o += PutStr(mut out[o..], value, 7, 0, vc)
@@ -120,7 +126,7 @@ export QEncoder.Write(&self, out: mut []u8, name: []u8, value: []u8, never_index
 export QEncoder.Encode[F: Field](&self, out: mut []u8, list: []F): TooSmall!int {
     need := self.Bound(list)
     if out.Len() < need {
-        fail TooSmall(need: need)
+        fail TooSmall(need)
     }
     var o := self.Start(out).Must()
     for f in &list {
@@ -136,7 +142,7 @@ export QEncoder.Encode[F: Field](&self, out: mut []u8, list: []F): TooSmall!int 
 export QEncoder.EncodeBlock(&self, out: mut []u8, b: &FieldBlock): TooSmall!int {
     need := self.BlockBound(b)
     if out.Len() < need {
-        fail TooSmall(need: need)
+        fail TooSmall(need)
     }
     var o := self.Start(out).Must()
     for f in b.Iter() {

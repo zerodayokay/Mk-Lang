@@ -13,12 +13,11 @@
 // readback staging buffers for Device.Write*/ReadTexture.
 
 import c.vulkan
-import std.mem
 import std.raw
 
 AllocBufSlot(st: mut VkDeviceState, a: &Alloc, rec: VkBufRec): OutOfMemory!u64 {
     if st.buffers.Len() == 0 {
-        try st.buffers.Push(a, mem.Zeroed[VkBufRec]())
+        try st.buffers.Push(a, Zero[VkBufRec]())
     }
     for i in 1..st.buffers.Len() {
         if !st.buffers[i].alive {
@@ -34,10 +33,10 @@ AllocBufSlot(st: mut VkDeviceState, a: &Alloc, rec: VkBufRec): OutOfMemory!u64 {
 AllocTexSlot(st: mut VkDeviceState, a: &Alloc, rec: VkTexRec): OutOfMemory!u64 {
     if st.textures.Len() == 0 {
         try st.textures.Push(a, VkTexRec(
-            alive: false, vk_image: 0, vk_format: 0, width: 0, height: 0, layers: 0,
-            mips: 0, samples: 0, is_depth: false, has_stencil: false, is_compressed: false,
-            block_w: 1, block_h: 1, block_bytes: 4, alloc: mem.Zeroed[VkMemAlloc](),
-            needs_zero: false, tracked_start: 0,
+            block_w: 1,
+            block_h: 1,
+            block_bytes: 4,
+            ..zero
         ))
     }
     for i in 1..st.textures.Len() {
@@ -53,7 +52,7 @@ AllocTexSlot(st: mut VkDeviceState, a: &Alloc, rec: VkTexRec): OutOfMemory!u64 {
 
 AllocViewSlot(st: mut VkDeviceState, a: &Alloc, rec: VkViewRec): OutOfMemory!u64 {
     if st.views.Len() == 0 {
-        try st.views.Push(a, mem.Zeroed[VkViewRec]())
+        try st.views.Push(a, Zero[VkViewRec]())
     }
     for i in 1..st.views.Len() {
         if !st.views[i].alive {
@@ -68,7 +67,7 @@ AllocViewSlot(st: mut VkDeviceState, a: &Alloc, rec: VkViewRec): OutOfMemory!u64
 
 AllocSamplerSlot(st: mut VkDeviceState, a: &Alloc, rec: VkSamplerRec): OutOfMemory!u64 {
     if st.samplers.Len() == 0 {
-        try st.samplers.Push(a, mem.Zeroed[VkSamplerRec]())
+        try st.samplers.Push(a, Zero[VkSamplerRec]())
     }
     for i in 1..st.samplers.Len() {
         if !st.samplers[i].alive {
@@ -98,25 +97,30 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
 
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var bci := mem.Zeroed[vulkan.VkBufferCreateInfo]()
+        var bci := Zero[vulkan.VkBufferCreateInfo]()
         bci.s_type = vulkan.VkStructureTypeBufferCreateInfo
         bci.size = aligned_sz
         bci.usage = usage
         bci.sharing_mode = vulkan.VkSharingModeExclusive
         var buf: vulkan.VkBuffer = raw.Null[vulkan.VkBufferT]()
-        r := st.dev_d.vk_create_buffer.Must()(dev, raw.Of(&bci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut buf))
+        r := st.dev_d.vk_create_buffer.Must()(
+            dev,
+            raw.Of(&bci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut buf),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) { st.lost = true }
             fail MapVkError(r, CallCreateBuffer)
         }
         st.live_native += 1
 
-        var ded_req := mem.Zeroed[vulkan.VkMemoryDedicatedRequirements]()
+        var ded_req := Zero[vulkan.VkMemoryDedicatedRequirements]()
         ded_req.s_type = vulkan.VkStructureTypeMemoryDedicatedRequirements
-        var req2 := mem.Zeroed[vulkan.VkMemoryRequirements2]()
+        var req2 := Zero[vulkan.VkMemoryRequirements2]()
         req2.s_type = vulkan.VkStructureTypeMemoryRequirements2
         req2.p_next = raw.PtrCast[vulkan.VkMemoryDedicatedRequirements, void](raw.Of(&ded_req))
-        var info2 := mem.Zeroed[vulkan.VkBufferMemoryRequirementsInfo2]()
+        var info2 := Zero[vulkan.VkBufferMemoryRequirementsInfo2]()
         info2.s_type = vulkan.VkStructureTypeBufferMemoryRequirementsInfo2
         info2.buffer = buf
         st.dev_d.vk_get_buffer_memory_requirements2.Must()(dev, raw.Of(&info2), raw.OfMut(mut req2))
@@ -139,7 +143,11 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
                 match FindMemoryType(&st.mem_props, req.memory_type_bits, fb, 0) {
                     some(m2) { m2 }
                     none {
-                        st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
+                        st.dev_d.vk_destroy_buffer.Must()(
+                            dev,
+                            buf,
+                            raw.Null[vulkan.VkAllocationCallbacks](),
+                        )
                         if st.live_native > 0 { st.live_native -= 1 }
                         fail OutOfDeviceMemory
                     }
@@ -148,13 +156,29 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
         }
 
         force_ded := ded_req.requires_dedicated_allocation != 0 || ded_req.prefers_dedicated_allocation != 0
-        al := AllocDeviceMem(a, st, req.size, req.alignment, mt, false, host_vis, force_ded, HandleAddr(buf), 0) else e {
+        al := AllocDeviceMem(
+            a,
+            st,
+            req.size,
+            req.alignment,
+            mt,
+            false,
+            host_vis,
+            force_ded,
+            HandleAddr(buf),
+            0,
+        ) else e {
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
             if st.live_native > 0 { st.live_native -= 1 }
             fail e
         }
         vkmem := if al.dedicated_mem != 0 { al.dedicated_mem } else { st.mem_blocks[al.block_idx].memory }
-        br := st.dev_d.vk_bind_buffer_memory.Must()(dev, buf, HandleFrom[vulkan.VkDeviceMemoryT](vkmem), al.offset)
+        br := st.dev_d.vk_bind_buffer_memory.Must()(
+            dev,
+            buf,
+            HandleFrom[vulkan.VkDeviceMemoryT](vkmem),
+            al.offset,
+        )
         if br != vulkan.VkSuccess {
             FreeDeviceMem(a, st, al)
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
@@ -164,7 +188,7 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
         }
         if host_vis && al.mapped_ptr != 0 {
             raw.Fill(raw.FromAddr[u8](al.mapped_ptr), 0, Cast[int](aligned_sz))
-            FlushOrInvalidateHostMem(&*st, &al, false)
+            FlushOrInvalidateHostMem(&st, &al, false)
         }
 
         rec := VkBufRec(
@@ -185,7 +209,7 @@ export Device.CreateBuffer(mut self, d: BufferDesc): Error!u64 {
         if !host_vis {
             st.pending_zero_bufs.Push(a, id) else {}
         }
-        SetVkObjectName(&*st, vulkan.VkObjectTypeBuffer, HandleAddr(buf), d.label)
+        SetVkObjectName(&st, vulkan.VkObjectTypeBuffer, HandleAddr(buf), d.label)
         return id
     }
 }
@@ -201,7 +225,11 @@ DestroyBufferRec(a: &Alloc, st: mut VkDeviceState, id: u64) {
         return
     }
     unsafe "st.device and rec.vk_buffer are live" {
-        st.dev_d.vk_destroy_buffer.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkBufferT](rec.vk_buffer), raw.Null[vulkan.VkAllocationCallbacks]())
+        st.dev_d.vk_destroy_buffer.Must()(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkBufferT](rec.vk_buffer),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+        )
         if st.live_native > 0 {
             st.live_native -= 1
         }
@@ -251,12 +279,12 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
 
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var fli := mem.Zeroed[vulkan.VkImageFormatListCreateInfo]()
+        var fli := Zero[vulkan.VkImageFormatListCreateInfo]()
         fli.s_type = vulkan.VkStructureTypeImageFormatListCreateInfo
         fli.view_format_count = fmt_cnt
         fli.p_view_formats = raw.Data(&fmt_list)
 
-        var ici := mem.Zeroed[vulkan.VkImageCreateInfo]()
+        var ici := Zero[vulkan.VkImageCreateInfo]()
         ici.s_type = vulkan.VkStructureTypeImageCreateInfo
         if d.view_formats.Len() > 0 {
             ici.p_next = raw.PtrCast[vulkan.VkImageFormatListCreateInfo, void](raw.Of(&fli))
@@ -264,7 +292,11 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
         ici.flags = flags
         ici.image_type = vulkan.VkImageType2d
         ici.format = vk_fmt
-        ici.extent = vulkan.VkExtent3D(width: Cast[u32](d.width), height: Cast[u32](d.height), depth: 1)
+        ici.extent = vulkan.VkExtent3D(
+            width: Cast[u32](d.width),
+            height: Cast[u32](d.height),
+            depth: 1,
+        )
         ici.mip_levels = Cast[u32](d.mips)
         ici.array_layers = Cast[u32](d.layers)
         ici.samples = if d.samples == 4 { vulkan.VkSampleCount4Bit } else { vulkan.VkSampleCount1Bit }
@@ -274,25 +306,35 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
         ici.initial_layout = vulkan.VkImageLayoutUndefined
 
         var img: vulkan.VkImage = raw.Null[vulkan.VkImageT]()
-        r := st.dev_d.vk_create_image.Must()(dev, raw.Of(&ici), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut img))
+        r := st.dev_d.vk_create_image.Must()(
+            dev,
+            raw.Of(&ici),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut img),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) { st.lost = true }
             fail MapVkError(r, CallCreateImage)
         }
         st.live_native += 1
 
-        var ded_req := mem.Zeroed[vulkan.VkMemoryDedicatedRequirements]()
+        var ded_req := Zero[vulkan.VkMemoryDedicatedRequirements]()
         ded_req.s_type = vulkan.VkStructureTypeMemoryDedicatedRequirements
-        var req2 := mem.Zeroed[vulkan.VkMemoryRequirements2]()
+        var req2 := Zero[vulkan.VkMemoryRequirements2]()
         req2.s_type = vulkan.VkStructureTypeMemoryRequirements2
         req2.p_next = raw.PtrCast[vulkan.VkMemoryDedicatedRequirements, void](raw.Of(&ded_req))
-        var info2 := mem.Zeroed[vulkan.VkImageMemoryRequirementsInfo2]()
+        var info2 := Zero[vulkan.VkImageMemoryRequirementsInfo2]()
         info2.s_type = vulkan.VkStructureTypeImageMemoryRequirementsInfo2
         info2.image = img
         st.dev_d.vk_get_image_memory_requirements2.Must()(dev, raw.Of(&info2), raw.OfMut(mut req2))
         req := &req2.memory_requirements
 
-        mt := match FindMemoryType(&st.mem_props, req.memory_type_bits, Cast[u32](vulkan.VkMemoryPropertyDeviceLocalBit), 0) {
+        mt := match FindMemoryType(
+            &st.mem_props,
+            req.memory_type_bits,
+            Cast[u32](vulkan.VkMemoryPropertyDeviceLocalBit),
+            0,
+        ) {
             some(m) { m }
             none {
                 st.dev_d.vk_destroy_image.Must()(dev, img, raw.Null[vulkan.VkAllocationCallbacks]())
@@ -301,13 +343,29 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
             }
         }
         force_ded := ded_req.requires_dedicated_allocation != 0 || ded_req.prefers_dedicated_allocation != 0
-        al := AllocDeviceMem(a, st, req.size, req.alignment, mt, true, false, force_ded, 0, HandleAddr(img)) else e {
+        al := AllocDeviceMem(
+            a,
+            st,
+            req.size,
+            req.alignment,
+            mt,
+            true,
+            false,
+            force_ded,
+            0,
+            HandleAddr(img),
+        ) else e {
             st.dev_d.vk_destroy_image.Must()(dev, img, raw.Null[vulkan.VkAllocationCallbacks]())
             if st.live_native > 0 { st.live_native -= 1 }
             fail e
         }
         vkmem := if al.dedicated_mem != 0 { al.dedicated_mem } else { st.mem_blocks[al.block_idx].memory }
-        br := st.dev_d.vk_bind_image_memory.Must()(dev, img, HandleFrom[vulkan.VkDeviceMemoryT](vkmem), al.offset)
+        br := st.dev_d.vk_bind_image_memory.Must()(
+            dev,
+            img,
+            HandleFrom[vulkan.VkDeviceMemoryT](vkmem),
+            al.offset,
+        )
         if br != vulkan.VkSuccess {
             FreeDeviceMem(a, st, al)
             st.dev_d.vk_destroy_image.Must()(dev, img, raw.Null[vulkan.VkAllocationCallbacks]())
@@ -354,7 +412,7 @@ export Device.CreateTexture(mut self, d: TextureDesc): Error!u64 {
             fail e
         }
         st.pending_zero_texs.Push(a, id) else {}
-        SetVkObjectName(&*st, vulkan.VkObjectTypeImage, HandleAddr(img), d.label)
+        SetVkObjectName(&st, vulkan.VkObjectTypeImage, HandleAddr(img), d.label)
         return id
     }
 }
@@ -367,7 +425,11 @@ DestroyTextureRec(a: &Alloc, st: mut VkDeviceState, id: u64) {
     rec := st.textures[idx]
     st.textures[idx].alive = false
     unsafe "st.device and rec.vk_image are live" {
-        st.dev_d.vk_destroy_image.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkImageT](rec.vk_image), raw.Null[vulkan.VkAllocationCallbacks]())
+        st.dev_d.vk_destroy_image.Must()(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkImageT](rec.vk_image),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+        )
         if st.live_native > 0 {
             st.live_native -= 1
         }
@@ -427,7 +489,7 @@ export Device.CreateView(mut self, d: ViewDesc): Error!u64 {
 
     unsafe "st.device and tex.vk_image are live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var ivci := mem.Zeroed[vulkan.VkImageViewCreateInfo]()
+        var ivci := Zero[vulkan.VkImageViewCreateInfo]()
         ivci.s_type = vulkan.VkStructureTypeImageViewCreateInfo
         ivci.image = HandleFrom[vulkan.VkImageT](tex.vk_image)
         ivci.view_type = vtype
@@ -440,7 +502,12 @@ export Device.CreateView(mut self, d: ViewDesc): Error!u64 {
             layer_count: Cast[u32](d.layer_count),
         )
         var iv: vulkan.VkImageView = raw.Null[vulkan.VkImageViewT]()
-        r := st.dev_d.vk_create_image_view.Must()(dev, raw.Of(&ivci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut iv))
+        r := st.dev_d.vk_create_image_view.Must()(
+            dev,
+            raw.Of(&ivci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut iv),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) { st.lost = true }
             fail MapVkError(r, CallCreateImage)
@@ -480,7 +547,11 @@ DestroyViewRec(st: mut VkDeviceState, id: u64) {
     st.views[idx].alive = false
     if rec.vk_view != 0 {
         unsafe "st.device and rec.vk_view are live" {
-            st.dev_d.vk_destroy_image_view.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkImageViewT](rec.vk_view), raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_image_view.Must()(
+                HandleFrom[vulkan.VkDeviceT](st.device),
+                HandleFrom[vulkan.VkImageViewT](rec.vk_view),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             if st.live_native > 0 {
                 st.live_native -= 1
             }
@@ -523,7 +594,7 @@ export Device.CreateSampler(mut self, d: SamplerDesc): Error!u64 {
     }
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var sci := mem.Zeroed[vulkan.VkSamplerCreateInfo]()
+        var sci := Zero[vulkan.VkSamplerCreateInfo]()
         sci.s_type = vulkan.VkStructureTypeSamplerCreateInfo
         sci.mag_filter = if d.mag_linear { vulkan.VkFilterLinear } else { vulkan.VkFilterNearest }
         sci.min_filter = if d.min_linear { vulkan.VkFilterLinear } else { vulkan.VkFilterNearest }
@@ -538,13 +609,22 @@ export Device.CreateSampler(mut self, d: SamplerDesc): Error!u64 {
         sci.min_lod = d.lod_min
         sci.max_lod = d.lod_max
         var smp: vulkan.VkSampler = raw.Null[vulkan.VkSamplerT]()
-        r := st.dev_d.vk_create_sampler.Must()(dev, raw.Of(&sci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut smp))
+        r := st.dev_d.vk_create_sampler.Must()(
+            dev,
+            raw.Of(&sci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut smp),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) { st.lost = true }
             fail MapVkError(r, CallCreateDevice)
         }
         st.live_native += 1
-        return AllocSamplerSlot(st, a, VkSamplerRec(alive: true, vk_sampler: HandleAddr(smp))) else e {
+        return AllocSamplerSlot(
+            st,
+            a,
+            VkSamplerRec(alive: true, vk_sampler: HandleAddr(smp)),
+        ) else e {
             st.dev_d.vk_destroy_sampler.Must()(dev, smp, raw.Null[vulkan.VkAllocationCallbacks]())
             if st.live_native > 0 { st.live_native -= 1 }
             fail e
@@ -560,7 +640,11 @@ DestroySamplerRec(st: mut VkDeviceState, id: u64) {
     rec := st.samplers[idx]
     st.samplers[idx].alive = false
     unsafe "st.device and rec.vk_sampler are live" {
-        st.dev_d.vk_destroy_sampler.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkSamplerT](rec.vk_sampler), raw.Null[vulkan.VkAllocationCallbacks]())
+        st.dev_d.vk_destroy_sampler.Must()(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkSamplerT](rec.vk_sampler),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+        )
         if st.live_native > 0 {
             st.live_native -= 1
         }
@@ -572,7 +656,12 @@ export Device.DestroySampler(mut self, id: u64) {
     DestroySamplerRec(self.state.Mut(), id)
 }
 
-AllocUploadRegion(a: &Alloc into st, st: mut VkDeviceState, bytes: []u8, align: int): Error!(vk_buf: u64, offset: u64) {
+AllocUploadRegion(
+    a: &Alloc into st,
+    st: mut VkDeviceState,
+    bytes: []u8,
+    align: int,
+): Error!(vk_buf: u64, offset: u64) {
     n := bytes.Len()
     sz := if n == 0 { 4 } else { n }
     completed := PollCompletedSerial(st)
@@ -592,32 +681,46 @@ AllocUploadRegion(a: &Alloc into st, st: mut VkDeviceState, bytes: []u8, align: 
                 unsafe "al.mapped_ptr is live and in bounds" {
                     dst := raw.FromAddr[u8](al.mapped_ptr + Trunc[uint](off))
                     raw.Copy(dst, raw.Data(bytes), n)
-                    FlushOrInvalidateHostMem(&*st, &al, false)
+                    FlushOrInvalidateHostMem(&st, &al, false)
                 }
             }
             st.upload_chunks[ci].used = off + sz
-            return (vk_buf: vk_buf, offset: Cast[u64](off))
+            return (vk_buf, offset: Cast[u64](off))
         }
     }
     chunk_sz := if sz > 4 * 1024 * 1024 { AlignUpInt(sz, 4096) } else { 4 * 1024 * 1024 }
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var bci := mem.Zeroed[vulkan.VkBufferCreateInfo]()
+        var bci := Zero[vulkan.VkBufferCreateInfo]()
         bci.s_type = vulkan.VkStructureTypeBufferCreateInfo
         bci.size = Cast[u64](chunk_sz)
         bci.usage = Cast[u32](vulkan.VkBufferUsageTransferSrcBit)
         bci.sharing_mode = vulkan.VkSharingModeExclusive
         var buf: vulkan.VkBuffer = raw.Null[vulkan.VkBufferT]()
-        r := st.dev_d.vk_create_buffer.Must()(dev, raw.Of(&bci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut buf))
+        r := st.dev_d.vk_create_buffer.Must()(
+            dev,
+            raw.Of(&bci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut buf),
+        )
         if r != vulkan.VkSuccess {
             fail MapVkError(r, CallCreateBuffer)
         }
-        var req := mem.Zeroed[vulkan.VkMemoryRequirements]()
+        var req := Zero[vulkan.VkMemoryRequirements]()
         st.dev_d.vk_get_buffer_memory_requirements.Must()(dev, buf, raw.OfMut(mut req))
-        mt := match FindMemoryType(&st.mem_props, req.memory_type_bits, Cast[u32](vulkan.VkMemoryPropertyHostVisibleBit) | Cast[u32](vulkan.VkMemoryPropertyHostCoherentBit), 0) {
+        mt := match FindMemoryType(
+            &st.mem_props,
+            req.memory_type_bits,
+            Cast[u32](vulkan.VkMemoryPropertyHostVisibleBit) | Cast[u32](vulkan.VkMemoryPropertyHostCoherentBit),
+            0,
+        ) {
             some(m) { m }
             none {
-                st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_buffer.Must()(
+                    dev,
+                    buf,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 fail OutOfDeviceMemory
             }
         }
@@ -626,7 +729,12 @@ AllocUploadRegion(a: &Alloc into st, st: mut VkDeviceState, bytes: []u8, align: 
             fail e
         }
         vkmem := if al.dedicated_mem != 0 { al.dedicated_mem } else { st.mem_blocks[al.block_idx].memory }
-        br := st.dev_d.vk_bind_buffer_memory.Must()(dev, buf, HandleFrom[vulkan.VkDeviceMemoryT](vkmem), al.offset)
+        br := st.dev_d.vk_bind_buffer_memory.Must()(
+            dev,
+            buf,
+            HandleFrom[vulkan.VkDeviceMemoryT](vkmem),
+            al.offset,
+        )
         if br != vulkan.VkSuccess {
             FreeDeviceMem(a, st, al)
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
@@ -634,9 +742,15 @@ AllocUploadRegion(a: &Alloc into st, st: mut VkDeviceState, bytes: []u8, align: 
         }
         if n > 0 && al.mapped_ptr != 0 {
             raw.Copy(raw.FromAddr[u8](al.mapped_ptr), raw.Data(bytes), n)
-            FlushOrInvalidateHostMem(&*st, &al, false)
+            FlushOrInvalidateHostMem(&st, &al, false)
         }
-        uc := VkUploadBuf(vk_buffer: HandleAddr(buf), alloc: al, size: chunk_sz, used: sz, serial: 0)
+        uc := VkUploadBuf(
+            vk_buffer: HandleAddr(buf),
+            alloc: al,
+            size: chunk_sz,
+            used: sz,
+            serial: 0,
+        )
         st.upload_chunks.Push(a, uc) else e {
             FreeDeviceMem(a, st, al)
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
@@ -671,8 +785,12 @@ export Device.WriteBufferPre(mut self, buf_id: u64, at: int, data: []u8): Error!
     }
     reg := try AllocUploadRegion(a, st, data, 4)
     try st.pending_copies.Push(a, VkPreCopyOp(
-        kind: 0, src_buf: reg.vk_buf, dst_handle: buf_id, src_off: reg.offset, dst_off: Cast[u64](at),
-        size: Cast[u64](data.Len()), mip: 0, layer: 0, layers: 0, x: 0, y: 0, w: 0, h: 0, bpr: 0, rpl: 0, pmask: 0,
+        src_buf: reg.vk_buf,
+        dst_handle: buf_id,
+        src_off: reg.offset,
+        dst_off: Cast[u64](at),
+        size: Cast[u64](data.Len()),
+        ..zero
     ))
 }
 
@@ -685,7 +803,19 @@ export Device.StageEncoderWrite(mut self, data: []u8): Error!(vk_buf: u64, offse
 }
 
 /// Queues a pre-submit tight-row texture write from data.
-export Device.WriteTexturePre(mut self, tex_id: u64, mip: int, layer: int, x: int, y: int, w: int, h: int, layers: int, pmask: u8, data: []u8): Error!void {
+export Device.WriteTexturePre(
+    mut self,
+    tex_id: u64,
+    mip: int,
+    layer: int,
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    layers: int,
+    pmask: u8,
+    data: []u8,
+): Error!void {
     a := self.heap.Alloc()
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
@@ -705,7 +835,7 @@ export Device.WriteTexturePre(mut self, tex_id: u64, mip: int, layer: int, x: in
         kind: 1, src_buf: reg.vk_buf, dst_handle: tex_id, src_off: reg.offset, dst_off: 0,
         size: Cast[u64](need), mip: Cast[u32](mip), layer: Cast[u32](layer), layers: Cast[u32](layers),
         x: Cast[i32](x), y: Cast[i32](y), w: Cast[u32](w), h: Cast[u32](h),
-        bpr: 0, rpl: 0, pmask: pmask,
+        bpr: 0, rpl: 0, pmask,
     ))
 }
 
@@ -738,7 +868,21 @@ export Device.FlushMapped(mut self, buf_id: u64) {
 }
 
 /// Reads a texture region synchronously via a readback staging buffer.
-export Device.ReadTexture(mut self, io: Io, serial: u64, tex_id: u64, mip: int, layer: int, x: int, y: int, w: int, h: int, layers: int, pmask: u8, dst: mut []u8): Error!void {
+export Device.ReadTexture(
+    mut self,
+    io: Io,
+    serial: u64,
+    tex_id: u64,
+    mip: int,
+    layer: int,
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    layers: int,
+    pmask: u8,
+    dst: mut []u8,
+): Error!void {
     a := self.heap.Alloc()
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
@@ -753,34 +897,64 @@ export Device.ReadTexture(mut self, io: Io, serial: u64, tex_id: u64, mip: int, 
 
     // Create temporary host-cached readback buffer.
     var stg_buf: u64 = 0
-    var stg_al := mem.Zeroed[VkMemAlloc]()
+    var stg_al := Zero[VkMemAlloc]()
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var bci := mem.Zeroed[vulkan.VkBufferCreateInfo]()
+        var bci := Zero[vulkan.VkBufferCreateInfo]()
         bci.s_type = vulkan.VkStructureTypeBufferCreateInfo
         bci.size = AlignUpMem(Cast[u64](need), 4)
         bci.usage = Cast[u32](vulkan.VkBufferUsageTransferDstBit)
         bci.sharing_mode = vulkan.VkSharingModeExclusive
         var buf: vulkan.VkBuffer = raw.Null[vulkan.VkBufferT]()
-        r := st.dev_d.vk_create_buffer.Must()(dev, raw.Of(&bci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut buf))
+        r := st.dev_d.vk_create_buffer.Must()(
+            dev,
+            raw.Of(&bci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut buf),
+        )
         if r != vulkan.VkSuccess {
             fail MapVkError(r, CallCreateBuffer)
         }
-        var req := mem.Zeroed[vulkan.VkMemoryRequirements]()
+        var req := Zero[vulkan.VkMemoryRequirements]()
         st.dev_d.vk_get_buffer_memory_requirements.Must()(dev, buf, raw.OfMut(mut req))
-        mt := match FindMemoryType(&st.mem_props, req.memory_type_bits, Cast[u32](vulkan.VkMemoryPropertyHostVisibleBit) | Cast[u32](vulkan.VkMemoryPropertyHostCoherentBit), Cast[u32](vulkan.VkMemoryPropertyHostCachedBit)) {
+        mt := match FindMemoryType(
+            &st.mem_props,
+            req.memory_type_bits,
+            Cast[u32](vulkan.VkMemoryPropertyHostVisibleBit) | Cast[u32](vulkan.VkMemoryPropertyHostCoherentBit),
+            Cast[u32](vulkan.VkMemoryPropertyHostCachedBit),
+        ) {
             some(m) { m }
             none {
-                st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_buffer.Must()(
+                    dev,
+                    buf,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 fail OutOfDeviceMemory
             }
         }
-        stg_al = AllocDeviceMem(a, st, req.size, req.alignment, mt, false, true, false, 0, 0) else e {
+        stg_al = AllocDeviceMem(
+            a,
+            st,
+            req.size,
+            req.alignment,
+            mt,
+            false,
+            true,
+            false,
+            0,
+            0,
+        ) else e {
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
             fail e
         }
         vkmem := if stg_al.dedicated_mem != 0 { stg_al.dedicated_mem } else { st.mem_blocks[stg_al.block_idx].memory }
-        br := st.dev_d.vk_bind_buffer_memory.Must()(dev, buf, HandleFrom[vulkan.VkDeviceMemoryT](vkmem), stg_al.offset)
+        br := st.dev_d.vk_bind_buffer_memory.Must()(
+            dev,
+            buf,
+            HandleFrom[vulkan.VkDeviceMemoryT](vkmem),
+            stg_al.offset,
+        )
         if br != vulkan.VkSuccess {
             FreeDeviceMem(a, st, stg_al)
             st.dev_d.vk_destroy_buffer.Must()(dev, buf, raw.Null[vulkan.VkAllocationCallbacks]())
@@ -791,12 +965,30 @@ export Device.ReadTexture(mut self, io: Io, serial: u64, tex_id: u64, mip: int, 
 
     defer {
         unsafe "stg_buf and st.device are live" {
-            st.dev_d.vk_destroy_buffer.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkBufferT](stg_buf), raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_buffer.Must()(
+                HandleFrom[vulkan.VkDeviceT](st.device),
+                HandleFrom[vulkan.VkBufferT](stg_buf),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             FreeDeviceMem(a, st, stg_al)
         }
     }
 
-    ser := try SubmitReadbackTexture(a, st, serial, tex_id, stg_buf, mip, layer, x, y, w, h, layers, pmask)
+    ser := try SubmitReadbackTexture(
+        a,
+        st,
+        serial,
+        tex_id,
+        stg_buf,
+        mip,
+        layer,
+        x,
+        y,
+        w,
+        h,
+        layers,
+        pmask,
+    )
     WaitForSerial(st, io, ser) else e {
         match e {
             Canceled { _ = WaitForSerial(st, io.NoCancel(), ser) else {} }
@@ -804,7 +996,7 @@ export Device.ReadTexture(mut self, io: Io, serial: u64, tex_id: u64, mip: int, 
         }
         fail e
     }
-    FlushOrInvalidateHostMem(&*st, &stg_al, true)
+    FlushOrInvalidateHostMem(&st, &stg_al, true)
     unsafe "stg_al.mapped_ptr holds need bytes from GPU copy" {
         raw.Copy(raw.DataMut[u8](dst), raw.FromAddr[u8](stg_al.mapped_ptr), need)
     }

@@ -86,7 +86,7 @@ TdStable(xs: []TsP16): bool {
 }
 
 test "SortStable uses stack scratch up to 4,096 bytes, takes one block of DriftScratchLen elements from its allocator beyond that, falls back to Len() / 2, and fails OutOfMemory before moving anything" (sys: &System) {
-    var c := TdCount(inner: raw.Of(sys.heap.Alloc()), allocs: 0, frees: 0, bytes: 0, align: 0, free_align: 0, refuse: false, limit: 0)
+    var c := TdCount(inner: raw.Of(sys.heap.Alloc()), ..zero)
     h := MakeHeap(TdCtx(mut c), raw.Of(&TdTable))
     a := h.Alloc()
     xs := try sys.arena.Slice[TsP16](3_000)
@@ -169,11 +169,11 @@ TdEmptyLess(a: &TdEmpty, b: &TdEmpty): bool {
 test "SortStable never uses stack scratch for over-aligned or over-4,096-byte elements, passes exact alignment, handles narrow half-slice fallback, and allocates nothing for zero-size types" (sys: &System) {
     Assert(AlignOf[TdA64]() == 64 && SizeOf[TdA64]() == 64 && DriftStackCap[TdA64]() == 0)
     Assert(DriftScratchLen[TdEmpty](100) == 0 && DriftStackCap[TdEmpty]() == 0)
-    var c := TdCount(inner: raw.Of(sys.heap.Alloc()), allocs: 0, frees: 0, bytes: 0, align: 0, free_align: 0, refuse: false, limit: 0)
+    var c := TdCount(inner: raw.Of(sys.heap.Alloc()), ..zero)
     h := MakeHeap(TdCtx(mut c), raw.Of(&TdTable))
     a := h.Alloc()
     // At n = 20, even over-aligned TdA64 allocates nothing.
-    var c20: [20]TdA64 = [TdA64(k: 0, id: 0, pad: [0; 6]); 20]
+    var c20: [20]TdA64 = Zero()
     for i in 0..20 {
         c20[i] = TdA64(k: (20 - i) % 5, id: i, pad: [0; 6])
     }
@@ -336,9 +336,7 @@ TdEvalWords(a: &Arena): u64 {
         n := 1 + TlNext(mut s) % 9
         xs[i] = TsWord(w: letters[0..n], id: i)
     }
-    xs.SortStable(a.Alloc(), TsWordLess) else {
-        return 0
-    }
+    xs.SortStable(a.Alloc(), TsWordLess) else return 0
     var h: u64 = 14695981039346656037
     for i in 0..150 {
         h = (h ^ Trunc[u64](xs[i].id * 16 + xs[i].w.Len())) *% 1099511628211
@@ -359,9 +357,7 @@ TdBigTask(h: &Heap, done: &raw.Atomic[i64]) {
     for i in 0..2_000 {
         xs[i] = Cast[u64](TlNext(mut s))
     }
-    xs.SortStable(h.Alloc(), TsLessU64) else {
-        return
-    }
+    xs.SortStable(h.Alloc(), TsLessU64) else return
     var ok := true
     for i in 1..2_000 {
         ok = ok && xs[i - 1] <= xs[i]

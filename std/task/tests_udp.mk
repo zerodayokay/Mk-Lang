@@ -19,7 +19,7 @@ ULoop(v6: bool, p: u16): core.IoAddr {
         ip[0] = 127
         ip[3] = 1
     }
-    return core.IoAddr(ip: ip, port: p, v6: v6, zone: 0)
+    return core.IoAddr(ip, port: p, v6, zone: 0)
 }
 
 // UBind is a UDP socket on loopback port 0: the handle and the port the OS

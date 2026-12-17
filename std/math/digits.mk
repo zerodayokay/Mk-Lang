@@ -52,7 +52,7 @@ export enum DigitMode {
 /// These are the digits `{x}` prints. ShortestDigitsInto with a Digits around
 /// it. O(1); allocates nothing.
 export ShortestDigits(x: f64): Digits {
-    var d := Digits(digits: [0; 768], len: 0, exp: 0, neg: false)
+    var d := Zero[Digits]()
     r := ShortestDigitsInto(mut d.digits, x)
     d.len = r.len
     d.exp = r.exp
@@ -92,7 +92,7 @@ export ExactDigits(x: f64, n: int, mode: DigitMode): Digits {
     if n < 0 {
         raw.Fail(8, "math.ExactDigits: a negative digit count")
     }
-    var d := Digits(digits: [0; 768], len: 0, exp: 0, neg: false)
+    var d := Zero[Digits]()
     // Past 1,100 digits after the point, or 768 significant ones, nothing
     // is left to round: the exact expansion ends before (2^-1074 has 1,074
     // digits after the point, 751 of them significant).

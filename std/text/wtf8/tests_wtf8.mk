@@ -22,9 +22,7 @@ MustWtf8(bytes: []u8): Wtf8 from bytes {
 }
 
 CanFromWtf8(bytes: []u8): bool {
-    _ = Wtf8.From(bytes) else {
-        return false
-    }
+    _ = Wtf8.From(bytes) else return false
     return true
 }
 
@@ -136,12 +134,18 @@ test "Concat and Join merge adjacent high+low surrogates cleanly" (sys: &System)
     js := joined.Str() else { "" }
     Assert(js == "A\u{1F600}B")
     Assert(joined.Eq(&Wtf8.FromStr("A\u{1F600}B")))
-    Assert(simd.Equal16(try ToUtf16(&ar, joined), &[u16(0x0041), u16(0xD83D), u16(0xDE00), u16(0x0042)]))
+    Assert(simd.Equal16(
+        try ToUtf16(&ar, joined),
+        &[u16(0x0041), u16(0xD83D), u16(0xDE00), u16(0x0042)],
+    ))
 
     // Non-merging Concat (low + high).
     rev := try Concat(&ar, w_lo, w_hi)
     Assert(rev.Str().IsNone())
-    Assert(simd.Equal16(try ToUtf16(&ar, rev), &[u16(0xDE00), u16(0x0042), u16(0x0041), u16(0xD83D)]))
+    Assert(simd.Equal16(
+        try ToUtf16(&ar, rev),
+        &[u16(0xDE00), u16(0x0042), u16(0x0041), u16(0xD83D)],
+    ))
 
     // Join across an empty piece with empty separator still merges.
     empty := Wtf8.FromStr("")
@@ -154,7 +158,10 @@ test "Concat and Join merge adjacent high+low surrogates cleanly" (sys: &System)
     sep_ok := Wtf8.FromStr("-")
     j_dash := try Join(&ar, &[w_hi, w_lo], sep_ok)
     Assert(j_dash.Str().IsNone())
-    Assert(simd.Equal16(try ToUtf16(&ar, j_dash), &[u16(0x0041), u16(0xD83D), u16(0x002D), u16(0xDE00), u16(0x0042)]))
+    Assert(simd.Equal16(
+        try ToUtf16(&ar, j_dash),
+        &[u16(0x0041), u16(0xD83D), u16(0x002D), u16(0xDE00), u16(0x0042)],
+    ))
 }
 
 test "NormalizeWtf8 follows ECMA-262 surrogate isolation across Nfc/Nfd/Nfkc/Nfkd" (sys: &System) {
@@ -166,21 +173,56 @@ test "NormalizeWtf8 follows ECMA-262 surrogate isolation across Nfc/Nfd/Nfkc/Nfk
     w := try FromUtf16(&ar, &in_units)
 
     w_nfc := try NormalizeWtf8(&ar, w, text.Form.Nfc)
-    Assert(simd.Equal16(try ToUtf16(&ar, w_nfc), &[u16(0x00E9), u16(0xD800), u16(0x00E9), u16(0xDC00), u16(0xFB01)]))
+    Assert(simd.Equal16(
+        try ToUtf16(&ar, w_nfc),
+        &[u16(0x00E9), u16(0xD800), u16(0x00E9), u16(0xDC00), u16(0xFB01)],
+    ))
 
     w_nfd := try NormalizeWtf8(&ar, w, text.Form.Nfd)
-    Assert(simd.Equal16(try ToUtf16(&ar, w_nfd), &[u16(0x0065), u16(0x0301), u16(0xD800), u16(0x0065), u16(0x0301), u16(0xDC00), u16(0xFB01)]))
+    Assert(simd.Equal16(
+        try ToUtf16(&ar, w_nfd),
+        &[
+            u16(0x0065),
+            u16(0x0301),
+            u16(0xD800),
+            u16(0x0065),
+            u16(0x0301),
+            u16(0xDC00),
+            u16(0xFB01),
+        ],
+    ))
 
     w_nfkc := try NormalizeWtf8(&ar, w, text.Form.Nfkc)
-    Assert(simd.Equal16(try ToUtf16(&ar, w_nfkc), &[u16(0x00E9), u16(0xD800), u16(0x00E9), u16(0xDC00), u16(0x0066), u16(0x0069)]))
+    Assert(simd.Equal16(
+        try ToUtf16(&ar, w_nfkc),
+        &[u16(0x00E9), u16(0xD800), u16(0x00E9), u16(0xDC00), u16(0x0066), u16(0x0069)],
+    ))
 
     w_nfkd := try NormalizeWtf8(&ar, w, text.Form.Nfkd)
-    Assert(simd.Equal16(try ToUtf16(&ar, w_nfkd), &[u16(0x0065), u16(0x0301), u16(0xD800), u16(0x0065), u16(0x0301), u16(0xDC00), u16(0x0066), u16(0x0069)]))
+    Assert(simd.Equal16(
+        try ToUtf16(&ar, w_nfkd),
+        &[
+            u16(0x0065),
+            u16(0x0301),
+            u16(0xD800),
+            u16(0x0065),
+            u16(0x0301),
+            u16(0xDC00),
+            u16(0x0066),
+            u16(0x0069),
+        ],
+    ))
 
     // Lone surrogate acts as a barrier preventing 'e' + U+0301 composition and Hangul L+V composition.
-    sep_acc := try FromUtf16(&ar, &[u16(0x0065), u16(0xD800), u16(0x0301), u16(0x1100), u16(0xDC00), u16(0x1161)])
+    sep_acc := try FromUtf16(
+        &ar,
+        &[u16(0x0065), u16(0xD800), u16(0x0301), u16(0x1100), u16(0xDC00), u16(0x1161)],
+    )
     sep_nfc := try NormalizeWtf8(&ar, sep_acc, text.Form.Nfc)
-    Assert(simd.Equal16(try ToUtf16(&ar, sep_nfc), &[u16(0x0065), u16(0xD800), u16(0x0301), u16(0x1100), u16(0xDC00), u16(0x1161)]))
+    Assert(simd.Equal16(
+        try ToUtf16(&ar, sep_nfc),
+        &[u16(0x0065), u16(0xD800), u16(0x0301), u16(0x1100), u16(0xDC00), u16(0x1161)],
+    ))
 
     // Fast path (valid UTF-8) matches text.Normalize exactly.
     pure := Wtf8.FromStr("e\u{0301}\u{FB01}")

@@ -45,7 +45,26 @@ X11(): *X11Api {
 var XStrInputStyle: [11]u8 = [105, 110, 112, 117, 116, 83, 116, 121, 108, 101, 0]
 var XStrClientWin: [13]u8 = [99, 108, 105, 101, 110, 116, 87, 105, 110, 100, 111, 119, 0]
 var XStrFocusWin: [12]u8 = [102, 111, 99, 117, 115, 87, 105, 110, 100, 111, 119, 0]
-var XStrPreeditAttr: [18]u8 = [112, 114, 101, 101, 100, 105, 116, 65, 116, 116, 114, 105, 98, 117, 116, 101, 115, 0]
+var XStrPreeditAttr: [18]u8 = [
+    112,
+    114,
+    101,
+    101,
+    100,
+    105,
+    116,
+    65,
+    116,
+    116,
+    114,
+    105,
+    98,
+    117,
+    116,
+    101,
+    115,
+    0,
+]
 var XStrSpotLoc: [13]u8 = [115, 112, 111, 116, 76, 111, 99, 97, 116, 105, 111, 110, 0]
 
 X11Fail(h: uint): bool {
@@ -57,7 +76,7 @@ X11Fail(h: uint): bool {
 }
 
 X11Sym(h: uint, name: str): ?uint {
-    s := GlfwSymbol(h, name) else { return none }
+    s := GlfwSymbol(h, name) else return none
     return some(s)
 }
 
@@ -76,15 +95,15 @@ EnsureX11Api(): bool {
         return X11Fail(0)
     }
     h := Trunc[uint](lib.value)
-    s_open := X11Sym(h, "XOpenIM") else { return X11Fail(h) }
-    s_close := X11Sym(h, "XCloseIM") else { return X11Fail(h) }
-    s_create := X11Sym(h, "XCreateIC") else { return X11Fail(h) }
-    s_setv := X11Sym(h, "XSetICValues") else { return X11Fail(h) }
-    s_va := X11Sym(h, "XVaCreateNestedList") else { return X11Fail(h) }
-    s_dest := X11Sym(h, "XDestroyIC") else { return X11Fail(h) }
-    s_foc := X11Sym(h, "XSetICFocus") else { return X11Fail(h) }
-    s_unfoc := X11Sym(h, "XUnsetICFocus") else { return X11Fail(h) }
-    s_free := X11Sym(h, "XFree") else { return X11Fail(h) }
+    s_open := X11Sym(h, "XOpenIM") else return X11Fail(h)
+    s_close := X11Sym(h, "XCloseIM") else return X11Fail(h)
+    s_create := X11Sym(h, "XCreateIC") else return X11Fail(h)
+    s_setv := X11Sym(h, "XSetICValues") else return X11Fail(h)
+    s_va := X11Sym(h, "XVaCreateNestedList") else return X11Fail(h)
+    s_dest := X11Sym(h, "XDestroyIC") else return X11Fail(h)
+    s_foc := X11Sym(h, "XSetICFocus") else return X11Fail(h)
+    s_unfoc := X11Sym(h, "XUnsetICFocus") else return X11Fail(h)
+    s_free := X11Sym(h, "XFree") else return X11Fail(h)
     unsafe "libX11 function addresses live for the lifetime of the process" {
         mem := rt.ProcessHeap().Alloc().Bytes(SizeOf[X11Api](), AlignOf[X11Api]())
         if raw.IsNull(mem) {
@@ -127,7 +146,16 @@ X11TryInitWindow(r: *WindowRec, w: uint) {
             return
         }
         // XIMPreeditNothing | XIMStatusNothing = 0x0008 | 0x0400 = 0x0408.
-        xic := raw.FnFromAddr[fn(uint, *u8, i32, *u8, uint, *u8, uint, uint): uint]((*x).xcreate_ic)(
+        xic := raw.FnFromAddr[fn(
+            uint,
+            *u8,
+            i32,
+            *u8,
+            uint,
+            *u8,
+            uint,
+            uint,
+        ): uint]((*x).xcreate_ic)(
             xim,
             raw.Data(&XStrInputStyle),
             0x0408,
@@ -175,9 +203,19 @@ X11UpdateImeRect(r: *WindowRec) {
         }
         x := X11()
         var pt := X11Point(x: Trunc[i16]((*r).ime_x), y: Trunc[i16]((*r).ime_y + (*r).ime_h))
-        nested := raw.FnFromAddr[fn(i32, *u8, *X11Point, uint): uint]((*x).xva_list)(0, raw.Data(&XStrSpotLoc), raw.OfMut(mut pt), 0)
+        nested := raw.FnFromAddr[fn(i32, *u8, *X11Point, uint): uint]((*x).xva_list)(
+            0,
+            raw.Data(&XStrSpotLoc),
+            raw.OfMut(mut pt),
+            0,
+        )
         if nested != 0 {
-            _ = raw.FnFromAddr[fn(uint, *u8, uint, uint): *u8]((*x).xset_ic_values)(xic, raw.Data(&XStrPreeditAttr), nested, 0)
+            _ = raw.FnFromAddr[fn(uint, *u8, uint, uint): *u8]((*x).xset_ic_values)(
+                xic,
+                raw.Data(&XStrPreeditAttr),
+                nested,
+                0,
+            )
             _ = raw.FnFromAddr[fn(uint): i32]((*x).xfree)(nested)
         }
     }

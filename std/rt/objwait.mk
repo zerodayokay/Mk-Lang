@@ -33,17 +33,29 @@ ObjWaitJob(a: *core.IoCallArgs) {
 /// non-native Io. O(1) system calls; allocates nothing.
 export ObjectWait(io: Io, h: uint, timeout_ns: i64): ObjectWaitResult {
     if Target.os != Os.Windows {
-        return ObjectWaitResult(err: core.SysErr.Unsupported, timed_out: false, fired_after_cancel: false)
+        return ObjectWaitResult(
+            err: core.SysErr.Unsupported,
+            timed_out: false,
+            fired_after_cancel: false,
+        )
     }
     var a := CallOf(core.IoOpObjectWait, core.IoRouteReady, 0, ObjWaitJob)
     a.os = h
     a.w.a = timeout_ns
     r := Run(io, mut a)
     if r.err == core.SysErr.Canceled {
-        return ObjectWaitResult(err: core.SysErr.Canceled, timed_out: false, fired_after_cancel: a.w.b != 0)
+        return ObjectWaitResult(
+            err: core.SysErr.Canceled,
+            timed_out: false,
+            fired_after_cancel: a.w.b != 0,
+        )
     }
     if r.err != core.SysErr.None {
         return ObjectWaitResult(err: r.err, timed_out: false, fired_after_cancel: false)
     }
-    return ObjectWaitResult(err: core.SysErr.None, timed_out: r.value != 0, fired_after_cancel: false)
+    return ObjectWaitResult(
+        err: core.SysErr.None,
+        timed_out: r.value != 0,
+        fired_after_cancel: false,
+    )
 }

@@ -32,7 +32,7 @@ CachedSize(n: *Inode): (known: bool, size: i64, at: u64) {
         at = (*n).size_gen
     }
     rt.Unlock(InodeLockWord(n))
-    return (known: known, size: size, at: at)
+    return (known, size, at)
 }
 
 // StoreSize records size, read from the Io, unless a change bumped n's generation since at.
@@ -89,7 +89,11 @@ ForgetPathSize(io: Io, p: *u8, len: int) {
         var a := State.inodes.Load()
         for a != 0 {
             n := raw.FromAddr[Inode](a)
-            if (*n).world_table == wt && (*n).world_flags == wf && SameName(raw.Slice(InodeName(n), (*n).len), raw.Slice(p, len), win) {
+            if (*n).world_table == wt && (*n).world_flags == wf && SameName(
+                raw.Slice(InodeName(n), (*n).len),
+                raw.Slice(p, len),
+                win,
+            ) {
                 ForgetSize(n)
                 break
             }

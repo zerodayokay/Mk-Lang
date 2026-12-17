@@ -92,10 +92,7 @@ test "Walk of an fs-mkrm-shaped tree reads each directory in one fill on Windows
     // fs.Dir keeps every entry's lstat facts: each f<k> is 1 byte.
     var d := Dir.Open(io, sys.arena.Fmt("{root}/d3/s4", (root)).Must()).Must()
     var n := 0
-    for {
-        e := d.Next(sys.arena, io).Must() else {
-            break
-        }
+    for e := d.Next(sys.arena, io).Must() {
         Assert(!e.is_dir && e.size == 1)
         n += 1
     }
@@ -213,7 +210,10 @@ test "Walk and RemoveAll inside directories whose paths are too long to keep rea
     var t := Text.New(sys.arena)
     t.Push(root).Must()
     for i in 0..levels {
-        t.Push(sys.arena.Fmt("/{i:02}ddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", (i)).Must()).Must()
+        t.Push(sys.arena.Fmt(
+            "/{i:02}ddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            (i),
+        ).Must()).Must()
     }
     deep := t.Str()
     MakeDirAll(io, deep).Must()

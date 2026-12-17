@@ -220,9 +220,7 @@ test "RT-Bench-DeepChain building and joining chains of 10,000, 20,000 and 40,00
     BenchLine(mut out, "deepchain-10k-level", k, a)
     BenchLine(mut out, "deepchain-20k-level", 2 * k, b)
     BenchLine(mut out, "deepchain-40k-level", 4 * k, c)
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
     Assert(DbLinear(k, a, c))
 }
 
@@ -232,9 +230,7 @@ DsLevel(io: Io, left: int, n: int, out: &raw.Atomic[u64]) {
     if left == 0 {
         t0 := BenchNow()
         for _ in 0..n {
-            io.Sleep(core.DurationOf(0)) else {
-                return
-            }
+            io.Sleep(core.DurationOf(0)) else return
         }
         out.Store(Trunc[u64](BenchNow() - t0))
         return
@@ -268,9 +264,7 @@ test "RT-Bench-SleepDepth 200,000 zero sleeps at depth 1 and at depth 1,000 cost
     var out := sys.Stdout()
     BenchLine(mut out, "sleep0-depth1", 200_000, a)
     BenchLine(mut out, "sleep0-depth1000", 200_000, b)
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
     Assert(b / 200_000 <= 2 * (a / 200_000) + 100)
 }
 
@@ -503,10 +497,11 @@ test "RT-MN-ReapClear a carrier that goes idle while a busy poll clears waking i
     tstart := BenchNow()
     for hits < 3 && round < 10 && BenchNow() - tstart < 5_000_000_000 {
         round += 1
-        var st := RcState(arrived: raw.Atomic[u32].New(0), n: n, done: raw.Atomic[u32].New(0),
-            proceed: raw.Atomic[u32].New(0), cell: raw.Atomic[u64].New(0), word: raw.Atomic[u32].New(Pending),
-            where: raw.Atomic[u32].New(0), ran: raw.Atomic[u32].New(0), late: raw.Atomic[u32].New(0),
-            built: raw.Atomic[u32].New(0))
+        var st := RcState(
+            n,
+            word: raw.Atomic[u32].New(Pending),
+            ..zero
+        )
         scope s := sys.io.Scope() {
             s.go MnNextTask(sys.io, &st.cell, &st.word, &st.where, &st.ran)
             t0 := BenchNow()
@@ -538,9 +533,7 @@ test "RT-MN-ReapClear a carrier that goes idle while a busy poll clears waking i
 // ---- A task end wakes one waiting spawn ----
 
 R4Nap(io: Io) {
-    io.Sleep(core.DurationOf(1_000_000)) else {
-        return
-    }
+    io.Sleep(core.DurationOf(1_000_000)) else return
 }
 
 R4Spawner(io: Io) {
@@ -842,7 +835,7 @@ BwCheck(a: *u32, b: *u32): (na: int, nb: int) {
         }
         rt.Unlock(&(*bk).lock)
     }
-    return if bad { (na: -1, nb: -1) } else { (na: na, nb: nb) }
+    return if bad { (na: -1, nb: -1) } else { (na, nb) }
 }
 
 struct BwWords {
@@ -961,9 +954,7 @@ test "RT-Bench-CancelWaiters cancelling 5,000 and 20,000 waiters of one word is 
     var out := sys.Stdout()
     BenchLine(mut out, "cancel-waiters-5k", 5_000, a)
     BenchLine(mut out, "cancel-waiters-20k", 20_000, b)
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
     // The singly linked bucket made this N^2/2 list steps (16x the time
     // for 4x the waiters); linear is 4x. Within 2x per waiter plus 2 us.
     Assert(CwLinear(a, b))
@@ -991,9 +982,7 @@ test "RT-Bench-PingPongSleeper 200,000 round trips of a turn word with one task 
     Assert(asleep.Load() == 1)
     var out := sys.Stdout()
     BenchLine(mut out, "pingpong-switch-sleeper", 800_000, ns)
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
 }
 
 // ---- Channels and the scope exit order ----
@@ -1002,9 +991,7 @@ test "RT-Bench-PingPongSleeper 200,000 round trips of a turn word with one task 
 ChSend(io: Io, c: &Chan[int], n: int, sent: &raw.Atomic[u32]) {
     var k := 0
     for k < n {
-        c.Send(io, k) else {
-            break
-        }
+        c.Send(io, k) else break
         k += 1
     }
     sent.Store(Trunc[u32](k))
@@ -1016,9 +1003,7 @@ ChSend(io: Io, c: &Chan[int], n: int, sent: &raw.Atomic[u32]) {
 ChRecv(io: Io, c: &Chan[int], n: int, got: &raw.Atomic[u32], bad: &raw.Atomic[u32]) {
     var k := 0
     for k < n {
-        x := c.Recv(io) else {
-            break
-        }
+        x := c.Recv(io) else break
         if x != k {
             _ = bad.Add(1)
         }

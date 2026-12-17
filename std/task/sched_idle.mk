@@ -57,7 +57,10 @@ Idle(c: *Carrier) {
     var purge := false
     // Edge: none needed; the token only picks one waker, and a carrier
     // that misses it waits as it did without the purge.
-    if (rt.HeapPurgePending() || rt.SlotsDeep()) && (wait < 0 || wait > rt.PurgeDelayNs) && PurgeWaiter.Cas(0, 1) {
+    if (rt.HeapPurgePending() || rt.SlotsDeep()) && (wait < 0 || wait > rt.PurgeDelayNs) && PurgeWaiter.Cas(
+        0,
+        1,
+    ) {
         wait = rt.PurgeDelayNs
         purge = true
     }

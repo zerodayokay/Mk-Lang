@@ -42,7 +42,10 @@ struct DetachedState {
     head: raw.Atomic[u64]
 }
 
-var Detached: DetachedState = DetachedState(lock: raw.Atomic[u32].New(0), head: raw.Atomic[u64].New(0))
+var Detached: DetachedState = DetachedState(
+    lock: raw.Atomic[u32].New(0),
+    head: raw.Atomic[u64].New(0),
+)
 
 // ReaperState is the reaper of detached children (Linux): one thread,
 // started at the first detach, that waits on the reaper set
@@ -65,8 +68,7 @@ const ReaperStarting: u32 = 1
 const ReaperRunning: u32 = 2
 const ReaperFailed: u32 = 3
 
-var Reaper: ReaperState = ReaperState(state: raw.Atomic[u32].New(0), set: raw.Atomic[u64].New(0),
-    live: raw.Atomic[i64].New(0))
+var Reaper: ReaperState = Zero[ReaperState]()
 
 // ReaperStack is the reaper thread's stack, the pool threads' size: its
 // own frames are ReapSetWait's 1 KiB event buffer, a close and a free, but
@@ -246,7 +248,17 @@ SpawnJob(a: *core.IoCallArgs) {
             args := raw.Slice(raw.PtrCast[u8, str]((*a).p), (*a).pn)
             env := raw.Slice(raw.PtrCast[u8, str]((*a).q), (*a).qn)
             dir := raw.Str((*a).out, (*a).outn)
-            r = sys.SpawnEx((*R()).init_sp, args, env, dir, mut *s, src, (*s).pty, nos[0..named.Len()], reopen)
+            r = sys.SpawnEx(
+                (*R()).init_sp,
+                args,
+                env,
+                dir,
+                mut *s,
+                src,
+                (*s).pty,
+                nos[0..named.Len()],
+                reopen,
+            )
         }
         for i in 0..3 {
             if (owned >> Trunc[u32](i)) & 1 != 0 {
@@ -293,7 +305,14 @@ export Spawn(io: Io, args: []str, env: []str, dir: str, s: mut core.IoSpawnReq):
 /// MK_HANDLES, as sys.SpawnEx says; the caller keeps its own, and each
 /// socket among them is marked shared (PassOn) once the child starts.
 /// Under a simulated Io named is ignored (std.sim's child runs no program).
-export SpawnNamed(io: Io, args: []str, env: []str, dir: str, s: mut core.IoSpawnReq, named: []uint): core.IoResult {
+export SpawnNamed(
+    io: Io,
+    args: []str,
+    env: []str,
+    dir: str,
+    s: mut core.IoSpawnReq,
+    named: []uint,
+): core.IoResult {
     if Target.os != Os.Windows || s.pty == 0 || !core.IsNative(io) {
         return SpawnOn(io, args, env, dir, s, named)
     }
@@ -318,7 +337,14 @@ export SpawnNamed(io: Io, args: []str, env: []str, dir: str, s: mut core.IoSpawn
 
 // SpawnOn is Spawn with s.pty the OS's own pseudo-terminal (Linux's master
 // descriptor, Windows' HPCON).
-SpawnOn(io: Io, args: []str, env: []str, dir: str, s: mut core.IoSpawnReq, named: []uint): core.IoResult {
+SpawnOn(
+    io: Io,
+    args: []str,
+    env: []str,
+    dir: str,
+    s: mut core.IoSpawnReq,
+    named: []uint,
+): core.IoResult {
     for i in 0..3 {
         if s.stdio[i] == core.IoStdHandle && s.src[i] == 0 {
             return Fail(core.SysErr.Other)
@@ -509,7 +535,7 @@ DetachJob(a: *core.IoCallArgs) {
         Lock(&Detached.lock)
         // Edge: none; head is read and written only under Detached.lock,
         // whose Lock and Unlock order every access.
-        raw.Write(n, DetachNode(h: h, next: Detached.head.Load()))
+        raw.Write(n, DetachNode(h, next: Detached.head.Load()))
         Detached.head.Store(u64(raw.Addr(p)))
         Unlock(&Detached.lock)
         Set(a, sys.OsResult(value: 0, err: core.SysErr.None, os: 0))
@@ -559,7 +585,11 @@ ReaperOn(): bool {
         if ok {
             Reaper.set.Store(Trunc[u64](o.value))
             unsafe "the reaper runs ReaperMain until the process exits; it takes no argument" {
-                ok = sys.ThreadStart(ReaperMain, raw.Null[u8](), ReaperStack).err == core.SysErr.None
+                ok = sys.ThreadStart(
+                    ReaperMain,
+                    raw.Null[u8](),
+                    ReaperStack,
+                ).err == core.SysErr.None
             }
             if !ok {
                 _ = sys.Close(Trunc[uint](o.value))
@@ -643,7 +673,11 @@ Reap() {
                 } else {
                     (*raw.FromAddr[DetachNode](Trunc[uint](prev))).next = next
                 }
-                HeapFree(raw.PtrCast[DetachNode, u8](n), SizeOf[DetachNode](), AlignOf[DetachNode]())
+                HeapFree(
+                    raw.PtrCast[DetachNode, u8](n),
+                    SizeOf[DetachNode](),
+                    AlignOf[DetachNode](),
+                )
             } else {
                 prev = cur
             }

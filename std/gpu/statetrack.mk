@@ -8,8 +8,6 @@
 // How: pure O(subresources) planner with O(1) uniform-texture fast path and an
 // undo log replayed backwards on Encoder.Abandon.
 
-import std.mem
-
 const ResCommon: u16 = 0
 const ResVertex: u16 = 1
 const ResIndex: u16 = 2
@@ -73,7 +71,7 @@ TexState.New(a: &Alloc, mips: int, layers: int, planes: int, init_state: u16): T
 }
 
 TexState.Free(self, a: &Alloc) {
-    TexState(mips: _, layers: _, planes: _, uniform: _, uni_state: _, sub_states) := self
+    TexState(sub_states, ..) := self
     sub_states.Free(a)
 }
 
@@ -138,8 +136,8 @@ struct BufState {
 
 BufState.New(fixed: bool, fixed_state: u16): BufState {
     return BufState(
-        fixed: fixed,
-        fixed_state: fixed_state,
+        fixed,
+        fixed_state,
         list_serial: 0,
         promoted: if fixed { fixed_state } else { ResCommon },
         written: false,
@@ -185,13 +183,20 @@ struct UndoOp {
     old_vk_state: u16
 }
 
-PushTexUndo(a: &Alloc, undo: mut HeapList[UndoOp], slot: u32, was_uniform: bool, sub_idx: i32, old_state: u16): OutOfMemory!void {
+PushTexUndo(
+    a: &Alloc,
+    undo: mut HeapList[UndoOp],
+    slot: u32,
+    was_uniform: bool,
+    sub_idx: i32,
+    old_state: u16,
+): OutOfMemory!void {
     try undo.Push(a, UndoOp(
         is_tex: true,
-        slot: slot,
-        was_uniform: was_uniform,
-        sub_idx: sub_idx,
-        old_state: old_state,
+        slot,
+        was_uniform,
+        sub_idx,
+        old_state,
         old_list_serial: 0,
         old_promoted: 0,
         old_written: false,
@@ -202,7 +207,7 @@ PushTexUndo(a: &Alloc, undo: mut HeapList[UndoOp], slot: u32, was_uniform: bool,
 PushBufUndo(a: &Alloc, undo: mut HeapList[UndoOp], slot: u32, st: &BufState): OutOfMemory!void {
     try undo.Push(a, UndoOp(
         is_tex: false,
-        slot: slot,
+        slot,
         was_uniform: false,
         sub_idx: -1,
         old_state: 0,
@@ -237,17 +242,17 @@ TransitionTexture(
                 try barriers.Push(a, BarrierItem(
                     is_tex: true,
                     tex: TexBarrier(
-                        slot: slot,
+                        slot,
                         all_sub: true,
                         first_mip: 0,
                         mip_count: tex.mips,
                         first_layer: 0,
                         layer_count: tex.layers,
-                        plane_mask: plane_mask,
+                        plane_mask,
                         old_state: tex.uni_state,
                         new_state: need_state,
                     ),
-                    buf: mem.Zeroed[BufBarrier](),
+                    buf: Zero[BufBarrier](),
                 ))
             }
             tex.uni_state = need_state
@@ -293,7 +298,7 @@ TransitionTexture(
                     try barriers.Push(a, BarrierItem(
                         is_tex: true,
                         tex: TexBarrier(
-                            slot: slot,
+                            slot,
                             all_sub: false,
                             first_mip: Cast[u8](m),
                             mip_count: 1,
@@ -303,7 +308,7 @@ TransitionTexture(
                             old_state: cur,
                             new_state: need_state,
                         ),
-                        buf: mem.Zeroed[BufBarrier](),
+                        buf: Zero[BufBarrier](),
                     ))
                 }
                 l = run_end
@@ -326,7 +331,7 @@ TransitionBuffer(
     if buf.fixed {
         return
     }
-    try PushBufUndo(a, undo, slot, &*buf)
+    try PushBufUndo(a, undo, slot, &buf)
     var decayed := buf.list_serial != cur_serial
     if bug == PlantedBug.SkipDecay {
         decayed = false
@@ -346,14 +351,26 @@ TransitionBuffer(
             if buf.promoted != ResCommon {
                 try barriers.Push(a, BarrierItem(
                     is_tex: false,
-                    tex: mem.Zeroed[TexBarrier](),
-                    buf: BufBarrier(slot: slot, old_state: buf.promoted, new_state: need_state, is_uav: false, for_vk_only: false),
+                    tex: Zero[TexBarrier](),
+                    buf: BufBarrier(
+                        slot,
+                        old_state: buf.promoted,
+                        new_state: need_state,
+                        is_uav: false,
+                        for_vk_only: false,
+                    ),
                 ))
             } else if vk_needs_barrier {
                 try barriers.Push(a, BarrierItem(
                     is_tex: false,
-                    tex: mem.Zeroed[TexBarrier](),
-                    buf: BufBarrier(slot: slot, old_state: old_vk, new_state: need_state, is_uav: false, for_vk_only: true),
+                    tex: Zero[TexBarrier](),
+                    buf: BufBarrier(
+                        slot,
+                        old_state: old_vk,
+                        new_state: need_state,
+                        is_uav: false,
+                        for_vk_only: true,
+                    ),
                 ))
             }
             buf.written = true
@@ -363,8 +380,14 @@ TransitionBuffer(
             if vk_needs_barrier {
                 try barriers.Push(a, BarrierItem(
                     is_tex: false,
-                    tex: mem.Zeroed[TexBarrier](),
-                    buf: BufBarrier(slot: slot, old_state: old_vk, new_state: need_state, is_uav: false, for_vk_only: true),
+                    tex: Zero[TexBarrier](),
+                    buf: BufBarrier(
+                        slot,
+                        old_state: old_vk,
+                        new_state: need_state,
+                        is_uav: false,
+                        for_vk_only: true,
+                    ),
                 ))
             }
         }
@@ -373,24 +396,42 @@ TransitionBuffer(
     if buf.promoted == ResShaderWrite && need_state == ResShaderWrite {
         try barriers.Push(a, BarrierItem(
             is_tex: false,
-            tex: mem.Zeroed[TexBarrier](),
-            buf: BufBarrier(slot: slot, old_state: ResShaderWrite, new_state: ResShaderWrite, is_uav: true, for_vk_only: false),
+            tex: Zero[TexBarrier](),
+            buf: BufBarrier(
+                slot,
+                old_state: ResShaderWrite,
+                new_state: ResShaderWrite,
+                is_uav: true,
+                for_vk_only: false,
+            ),
         ))
         return
     }
     if buf.promoted != need_state {
         try barriers.Push(a, BarrierItem(
             is_tex: false,
-            tex: mem.Zeroed[TexBarrier](),
-            buf: BufBarrier(slot: slot, old_state: buf.promoted, new_state: need_state, is_uav: false, for_vk_only: false),
+            tex: Zero[TexBarrier](),
+            buf: BufBarrier(
+                slot,
+                old_state: buf.promoted,
+                new_state: need_state,
+                is_uav: false,
+                for_vk_only: false,
+            ),
         ))
         buf.promoted = need_state
         buf.written = IsWriteState(need_state)
     } else if vk_needs_barrier {
         try barriers.Push(a, BarrierItem(
             is_tex: false,
-            tex: mem.Zeroed[TexBarrier](),
-            buf: BufBarrier(slot: slot, old_state: old_vk, new_state: need_state, is_uav: false, for_vk_only: true),
+            tex: Zero[TexBarrier](),
+            buf: BufBarrier(
+                slot,
+                old_state: old_vk,
+                new_state: need_state,
+                is_uav: false,
+                for_vk_only: true,
+            ),
         ))
     }
 }

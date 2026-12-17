@@ -13,7 +13,6 @@ import c.windows
 import c.dxgi
 import c.d3d12
 import std.raw
-import std.mem
 import std.dl
 import std.rt
 import std.runtime
@@ -107,7 +106,10 @@ Utf16ZToStr(a: &Arena, units: []windows.Wchar): OutOfMemory!str from a {
     return rt.StrFrom(out[..]) else { "" }
 }
 
-Utf16ZToHeapStr(a: &Alloc, units: []windows.Wchar): OutOfMemory!(ptr: *u8, len: int, text: str) from a {
+Utf16ZToHeapStr(
+    a: &Alloc,
+    units: []windows.Wchar,
+): OutOfMemory!(ptr: *u8, len: int, text: str) from a {
     n := Utf16ZLen(units)
     if n == 0 {
         unsafe "non-null dangling address used only for zero-length views" {
@@ -142,7 +144,7 @@ CheckD3d12BaseCaps(dev: *d3d12.ID3D12Device): bool {
         return false
     }
     unsafe "dev is a live ID3D12Device" {
-        var sm := mem.Zeroed[d3d12.D3d12FeatureDataShaderModel]()
+        var sm := Zero[d3d12.D3d12FeatureDataShaderModel]()
         sm.highest_shader_model = d3d12.D3dShaderModel60
         hr_sm := (*dev).CheckFeatureSupport(
             d3d12.D3d12FeatureShaderModel,
@@ -152,7 +154,7 @@ CheckD3d12BaseCaps(dev: *d3d12.ID3D12Device): bool {
         if hr_sm < 0 || sm.highest_shader_model < d3d12.D3dShaderModel60 {
             return false
         }
-        var opts := mem.Zeroed[d3d12.D3d12FeatureDataD3d12Options]()
+        var opts := Zero[d3d12.D3d12FeatureDataD3d12Options]()
         hr_op := (*dev).CheckFeatureSupport(
             d3d12.D3d12FeatureD3d12Options,
             raw.PtrCast[d3d12.D3d12FeatureDataD3d12Options, void](raw.OfMut(mut opts)),
@@ -172,21 +174,13 @@ QueryFormatCapsRow(
     dxgi_srv: u32,
     f32_filter: bool,
 ): FormatRowCaps {
-    var out := FormatRowCaps(
-        sampled: false,
-        filterable: false,
-        render_target: false,
-        blendable: false,
-        multisample: false,
-        resolve: false,
-        depth_stencil: false,
-    )
+    var out := Zero[FormatRowCaps]()
     if Target.os != Os.Windows || raw.IsNull(dev) {
         return out
     }
     unsafe "dev is a live ID3D12Device" {
         if dxgi_srv != 0 {
-            var fs := mem.Zeroed[d3d12.D3d12FeatureDataFormatSupport]()
+            var fs := Zero[d3d12.D3d12FeatureDataFormatSupport]()
             fs.format = Cast[dxgi.DxgiFormat](dxgi_srv)
             if (*dev).CheckFeatureSupport(
                 d3d12.D3d12FeatureFormatSupport,
@@ -203,7 +197,7 @@ QueryFormatCapsRow(
         }
         q_rt := if dxgi_rtv_dsv != 0 { dxgi_rtv_dsv } else { dxgi_res }
         if q_rt != 0 {
-            var fs := mem.Zeroed[d3d12.D3d12FeatureDataFormatSupport]()
+            var fs := Zero[d3d12.D3d12FeatureDataFormatSupport]()
             fs.format = Cast[dxgi.DxgiFormat](q_rt)
             if (*dev).CheckFeatureSupport(
                 d3d12.D3d12FeatureFormatSupport,
@@ -248,11 +242,15 @@ struct EnumAdaptersArgs {
     oom: bool
 }
 
-ProbeAdapterCandidate(ad: *dxgi.IdxgiAdapter1, format_dxgi: []u32, format_guar: []FormatRowCaps): ?RawAdapterRec {
+ProbeAdapterCandidate(
+    ad: *dxgi.IdxgiAdapter1,
+    format_dxgi: []u32,
+    format_guar: []FormatRowCaps,
+): ?RawAdapterRec {
     if Target.os != Os.Windows || raw.IsNull(ad) {
         return none
     }
-    var desc := mem.Zeroed[dxgi.DxgiAdapterDesc1]()
+    var desc := Zero[dxgi.DxgiAdapterDesc1]()
     var dev_ptr: *void = raw.Null[void]()
     unsafe "ad is a live IDXGIAdapter1" {
         if (*ad).GetDesc1(raw.OfMut(mut desc)) < 0 {
@@ -357,7 +355,10 @@ ListAdaptersJob(addr: uint): uint {
 
         // Append WARP software adapter if present.
         var warp_ptr: *void = raw.Null[void]()
-        if (*fac).EnumWarpAdapter(raw.Of(&dxgi.IidIdxgiAdapter1), raw.OfMut(mut warp_ptr)) >= 0 && !raw.IsNull(warp_ptr) {
+        if (*fac).EnumWarpAdapter(
+            raw.Of(&dxgi.IidIdxgiAdapter1),
+            raw.OfMut(mut warp_ptr),
+        ) >= 0 && !raw.IsNull(warp_ptr) {
             wad := raw.PtrCast[void, dxgi.IdxgiAdapter1](warp_ptr)
             if rec_opt := ProbeAdapterCandidate(wad, dxgi_sl, guar_sl) {
                 if (*p).rec_count < 16 {
@@ -390,7 +391,7 @@ export Adapters(
         dxgi_len: format_dxgi_triples.Len(),
         guar_ptr: raw.Data(format_guaranteed),
         guar_len: format_guaranteed.Len(),
-        recs: [mem.Zeroed[RawAdapterRec](); 16],
+        recs: [Zero[RawAdapterRec](); 16],
         rec_count: 0,
         hr: 0,
     )
@@ -404,7 +405,7 @@ export Adapters(
         name := try Utf16ZToStr(a, &r.desc_utf16)
         try out.Push(AdapterInfo(
             luid: r.luid,
-            name: name,
+            name,
             vendor: r.vendor,
             device: r.device,
             is_software: r.is_software,
@@ -450,7 +451,7 @@ TryCreateDeviceOnAdapter(
     if Target.os != Os.Windows || raw.IsNull(ad) {
         return false
     }
-    var desc := mem.Zeroed[dxgi.DxgiAdapterDesc1]()
+    var desc := Zero[dxgi.DxgiAdapterDesc1]()
     unsafe "ad is a live IDXGIAdapter1" {
         if (*ad).GetDesc1(raw.OfMut(mut desc)) < 0 {
             return false
@@ -582,16 +583,25 @@ InitZeroBuffer(p: *OpenJobState): bool {
             return false
         }
         raw.Fill(raw.PtrCast[void, u8](mp), 0, DefaultZeroBufBytes)
-        empty_r := mem.Zeroed[d3d12.D3d12Range]()
+        empty_r := Zero[d3d12.D3d12Range]()
         (*ubuf).Unmap(0, raw.Of(&empty_r))
 
         // Copy zero upload buffer -> zero_buf and transition zero_buf to COPY_SOURCE.
         _ = (*(*p).cmd_alloc).Reset()
         _ = (*(*p).cmd_list).Reset((*p).cmd_alloc, raw.Null[d3d12.ID3D12PipelineState]())
         (*(*p).cmd_list).CopyBufferRegion(zbuf, 0, ubuf, 0, Cast[u64](DefaultZeroBufBytes))
-        EmitTransition((*p).cmd_list, zbuf, D3d12AllSubresources, d3d12.D3d12ResourceStateCopyDest, d3d12.D3d12ResourceStateCopySource)
+        EmitTransition(
+            (*p).cmd_list,
+            zbuf,
+            D3d12AllSubresources,
+            d3d12.D3d12ResourceStateCopyDest,
+            d3d12.D3d12ResourceStateCopySource,
+        )
         _ = (*(*p).cmd_list).Close()
-        var lists: [1]*d3d12.ID3D12CommandList = [raw.PtrCast[d3d12.ID3D12GraphicsCommandList, d3d12.ID3D12CommandList]((*p).cmd_list)]
+        var lists: [1]*d3d12.ID3D12CommandList = [raw.PtrCast[
+            d3d12.ID3D12GraphicsCommandList,
+            d3d12.ID3D12CommandList,
+        ]((*p).cmd_list)]
         (*(*p).queue).ExecuteCommandLists(1, raw.Of(&lists[0]))
         _ = (*(*p).queue).Signal((*p).fence, 1)
         if (*(*p).fence).GetCompletedValue() < 1 {
@@ -613,7 +623,11 @@ OpenDeviceJob(addr: uint): uint {
         p := raw.FromAddr[OpenJobState](addr)
         fac_flags: windows.Uint = if (*p).opts.debug != DebugModeOff { DxgiCreateFactoryDebug } else { 0 }
         var fac_ptr: *void = raw.Null[void]()
-        var fhr := dxgi.CreateDXGIFactory2(fac_flags, raw.Of(&dxgi.IidIdxgiFactory6), raw.OfMut(mut fac_ptr))
+        var fhr := dxgi.CreateDXGIFactory2(
+            fac_flags,
+            raw.Of(&dxgi.IidIdxgiFactory6),
+            raw.OfMut(mut fac_ptr),
+        )
         if (fhr < 0 || raw.IsNull(fac_ptr)) && fac_flags != 0 {
             fhr = dxgi.CreateDXGIFactory2(0, raw.Of(&dxgi.IidIdxgiFactory6), raw.OfMut(mut fac_ptr))
         }
@@ -644,16 +658,39 @@ OpenDeviceJob(addr: uint): uint {
         if (*p).opts.has_luid {
             var ad_ptr: *void = raw.Null[void]()
             luid := UnpackLuid((*p).opts.target_luid)
-            if (*fac).EnumAdapterByLuid(luid, raw.Of(&dxgi.IidIdxgiAdapter1), raw.OfMut(mut ad_ptr)) >= 0 && !raw.IsNull(ad_ptr) {
+            if (*fac).EnumAdapterByLuid(
+                luid,
+                raw.Of(&dxgi.IidIdxgiAdapter1),
+                raw.OfMut(mut ad_ptr),
+            ) >= 0 && !raw.IsNull(ad_ptr) {
                 ad := raw.PtrCast[void, dxgi.IdxgiAdapter1](ad_ptr)
-                found = TryCreateDeviceOnAdapter(ad, &(*p).opts, dxgi_sl, guar_sl, mut chosen_dev, mut (*p).caps, mut (*p).ad_rec)
+                found = TryCreateDeviceOnAdapter(
+                    ad,
+                    &(*p).opts,
+                    dxgi_sl,
+                    guar_sl,
+                    mut chosen_dev,
+                    mut (*p).caps,
+                    mut (*p).ad_rec,
+                )
                 _ = (*ad).Release()
             }
         } else if (*p).opts.software {
             var warp_ptr: *void = raw.Null[void]()
-            if (*fac).EnumWarpAdapter(raw.Of(&dxgi.IidIdxgiAdapter1), raw.OfMut(mut warp_ptr)) >= 0 && !raw.IsNull(warp_ptr) {
+            if (*fac).EnumWarpAdapter(
+                raw.Of(&dxgi.IidIdxgiAdapter1),
+                raw.OfMut(mut warp_ptr),
+            ) >= 0 && !raw.IsNull(warp_ptr) {
                 wad := raw.PtrCast[void, dxgi.IdxgiAdapter1](warp_ptr)
-                found = TryCreateDeviceOnAdapter(wad, &(*p).opts, dxgi_sl, guar_sl, mut chosen_dev, mut (*p).caps, mut (*p).ad_rec)
+                found = TryCreateDeviceOnAdapter(
+                    wad,
+                    &(*p).opts,
+                    dxgi_sl,
+                    guar_sl,
+                    mut chosen_dev,
+                    mut (*p).caps,
+                    mut (*p).ad_rec,
+                )
                 _ = (*wad).Release()
             }
         } else {
@@ -667,14 +704,27 @@ OpenDeviceJob(addr: uint): uint {
             var idx: windows.Uint = 0
             for {
                 var ad_ptr: *void = raw.Null[void]()
-                if (*fac).EnumAdapterByGpuPreference(idx, pref, raw.Of(&dxgi.IidIdxgiAdapter1), raw.OfMut(mut ad_ptr)) < 0 || raw.IsNull(ad_ptr) {
+                if (*fac).EnumAdapterByGpuPreference(
+                    idx,
+                    pref,
+                    raw.Of(&dxgi.IidIdxgiAdapter1),
+                    raw.OfMut(mut ad_ptr),
+                ) < 0 || raw.IsNull(ad_ptr) {
                     break
                 }
                 ad := raw.PtrCast[void, dxgi.IdxgiAdapter1](ad_ptr)
-                var desc := mem.Zeroed[dxgi.DxgiAdapterDesc1]()
+                var desc := Zero[dxgi.DxgiAdapterDesc1]()
                 _ = (*ad).GetDesc1(raw.OfMut(mut desc))
                 if (desc.flags & dxgi.DxgiAdapterFlagSoftware) == 0 {
-                    if TryCreateDeviceOnAdapter(ad, &(*p).opts, dxgi_sl, guar_sl, mut chosen_dev, mut (*p).caps, mut (*p).ad_rec) {
+                    if TryCreateDeviceOnAdapter(
+                        ad,
+                        &(*p).opts,
+                        dxgi_sl,
+                        guar_sl,
+                        mut chosen_dev,
+                        mut (*p).caps,
+                        mut (*p).ad_rec,
+                    ) {
                         found = true
                         _ = (*ad).Release()
                         break
@@ -685,9 +735,20 @@ OpenDeviceJob(addr: uint): uint {
             }
             if !found {
                 var warp_ptr: *void = raw.Null[void]()
-                if (*fac).EnumWarpAdapter(raw.Of(&dxgi.IidIdxgiAdapter1), raw.OfMut(mut warp_ptr)) >= 0 && !raw.IsNull(warp_ptr) {
+                if (*fac).EnumWarpAdapter(
+                    raw.Of(&dxgi.IidIdxgiAdapter1),
+                    raw.OfMut(mut warp_ptr),
+                ) >= 0 && !raw.IsNull(warp_ptr) {
                     wad := raw.PtrCast[void, dxgi.IdxgiAdapter1](warp_ptr)
-                    found = TryCreateDeviceOnAdapter(wad, &(*p).opts, dxgi_sl, guar_sl, mut chosen_dev, mut (*p).caps, mut (*p).ad_rec)
+                    found = TryCreateDeviceOnAdapter(
+                        wad,
+                        &(*p).opts,
+                        dxgi_sl,
+                        guar_sl,
+                        mut chosen_dev,
+                        mut (*p).caps,
+                        mut (*p).ad_rec,
+                    )
                     _ = (*wad).Release()
                 }
             }
@@ -703,10 +764,14 @@ OpenDeviceJob(addr: uint): uint {
         (*p).dev = chosen_dev
         (*p).info_queue = SetupInfoQueue(chosen_dev, (*p).opts.debug)
 
-        var qdesc := mem.Zeroed[d3d12.D3d12CommandQueueDesc]()
+        var qdesc := Zero[d3d12.D3d12CommandQueueDesc]()
         qdesc.type_ = d3d12.D3d12CommandListTypeDirect
         var q_ptr: *void = raw.Null[void]()
-        qhr := (*chosen_dev).CreateCommandQueue(raw.Of(&qdesc), raw.Of(&d3d12.IidID3D12CommandQueue), raw.OfMut(mut q_ptr))
+        qhr := (*chosen_dev).CreateCommandQueue(
+            raw.Of(&qdesc),
+            raw.Of(&d3d12.IidID3D12CommandQueue),
+            raw.OfMut(mut q_ptr),
+        )
         if qhr < 0 || raw.IsNull(q_ptr) {
             CleanupOpenPartial(p)
             (*p).has_err = true
@@ -718,7 +783,11 @@ OpenDeviceJob(addr: uint): uint {
         (*p).queue = raw.PtrCast[void, d3d12.ID3D12CommandQueue](q_ptr)
 
         var ca_ptr: *void = raw.Null[void]()
-        ahr := (*chosen_dev).CreateCommandAllocator(d3d12.D3d12CommandListTypeDirect, raw.Of(&d3d12.IidID3D12CommandAllocator), raw.OfMut(mut ca_ptr))
+        ahr := (*chosen_dev).CreateCommandAllocator(
+            d3d12.D3d12CommandListTypeDirect,
+            raw.Of(&d3d12.IidID3D12CommandAllocator),
+            raw.OfMut(mut ca_ptr),
+        )
         if ahr < 0 || raw.IsNull(ca_ptr) {
             CleanupOpenPartial(p)
             (*p).has_err = true
@@ -751,7 +820,12 @@ OpenDeviceJob(addr: uint): uint {
         (*p).cmd_list = cl
 
         var fn_ptr: *void = raw.Null[void]()
-        fnhr := (*chosen_dev).CreateFence(0, d3d12.D3d12FenceFlagNone, raw.Of(&d3d12.IidID3D12Fence), raw.OfMut(mut fn_ptr))
+        fnhr := (*chosen_dev).CreateFence(
+            0,
+            d3d12.D3d12FenceFlagNone,
+            raw.Of(&d3d12.IidID3D12Fence),
+            raw.OfMut(mut fn_ptr),
+        )
         if fnhr < 0 || raw.IsNull(fn_ptr) {
             CleanupOpenPartial(p)
             (*p).has_err = true
@@ -762,7 +836,12 @@ OpenDeviceJob(addr: uint): uint {
         }
         (*p).fence = raw.PtrCast[void, d3d12.ID3D12Fence](fn_ptr)
 
-        ev := windows.CreateEventW(raw.Null[windows.SecurityAttributes](), 1, 0, raw.Null[windows.Wchar]())
+        ev := windows.CreateEventW(
+            raw.Null[windows.SecurityAttributes](),
+            1,
+            0,
+            raw.Null[windows.Wchar](),
+        )
         if raw.IsNull(ev) {
             CleanupOpenPartial(p)
             (*p).has_err = true
@@ -800,27 +879,13 @@ export Open(
     }
 
     var job := OpenJobState(
-        opts: opts,
+        opts,
         dxgi_ptr: raw.Data(format_dxgi_triples),
         dxgi_len: format_dxgi_triples.Len(),
         guar_ptr: raw.Data(format_guaranteed),
         guar_len: format_guaranteed.Len(),
-        factory: raw.Null[dxgi.IdxgiFactory6](),
-        dev: raw.Null[d3d12.ID3D12Device](),
-        queue: raw.Null[d3d12.ID3D12CommandQueue](),
-        info_queue: raw.Null[d3d12.ID3D12InfoQueue](),
-        cmd_alloc: raw.Null[d3d12.ID3D12CommandAllocator](),
-        cmd_list: raw.Null[d3d12.ID3D12GraphicsCommandList](),
-        fence: raw.Null[d3d12.ID3D12Fence](),
-        fence_event: 0,
-        zero_buf: raw.Null[d3d12.ID3D12Resource](),
-        tearing_ok: false,
-        ad_rec: mem.Zeroed[RawAdapterRec](),
-        caps: [mem.Zeroed[FormatRowCaps](); 44],
         err_kind: ErrKind.Unsupported,
-        has_err: false,
-        hr: 0,
-        call: 0,
+        ..zero
     )
     _ = runtime.Blocking(io, raw.Addr(raw.OfMut(mut job)), OpenDeviceJob) else e {
         CleanupOpenPartial(raw.OfMut(mut job))
@@ -831,22 +896,46 @@ export Open(
     }
 
     a := heap.Alloc()
-    var cbv_heap := CreateDescHeap(a, job.dev, d3d12.D3d12DescriptorHeapTypeCbvSrvUav, Cast[u64](opts.descriptors), true) else e {
+    var cbv_heap := CreateDescHeap(
+        a,
+        job.dev,
+        d3d12.D3d12DescriptorHeapTypeCbvSrvUav,
+        Cast[u64](opts.descriptors),
+        true,
+    ) else e {
         CleanupOpenPartial(raw.OfMut(mut job))
         fail e
     }
-    var smp_heap := CreateDescHeap(a, job.dev, d3d12.D3d12DescriptorHeapTypeSampler, 2048, true) else e {
+    var smp_heap := CreateDescHeap(
+        a,
+        job.dev,
+        d3d12.D3d12DescriptorHeapTypeSampler,
+        2048,
+        true,
+    ) else e {
         cbv_heap.Close(a)
         CleanupOpenPartial(raw.OfMut(mut job))
         fail e
     }
-    var rtv_heap := CreateDescHeap(a, job.dev, d3d12.D3d12DescriptorHeapTypeRtv, 1024, false) else e {
+    var rtv_heap := CreateDescHeap(
+        a,
+        job.dev,
+        d3d12.D3d12DescriptorHeapTypeRtv,
+        1024,
+        false,
+    ) else e {
         smp_heap.Close(a)
         cbv_heap.Close(a)
         CleanupOpenPartial(raw.OfMut(mut job))
         fail e
     }
-    var dsv_heap := CreateDescHeap(a, job.dev, d3d12.D3d12DescriptorHeapTypeDsv, 256, false) else e {
+    var dsv_heap := CreateDescHeap(
+        a,
+        job.dev,
+        d3d12.D3d12DescriptorHeapTypeDsv,
+        256,
+        false,
+    ) else e {
         rtv_heap.Close(a)
         smp_heap.Close(a)
         cbv_heap.Close(a)
@@ -868,7 +957,11 @@ export Open(
         fail e
     }
 
-    (ptr: name_ptr, len: name_len, text: name) := Utf16ZToHeapStr(a, &job.ad_rec.desc_utf16) else e {
+    (
+        ptr: name_ptr,
+        len: name_len,
+        text: name,
+    ) := Utf16ZToHeapStr(a, &job.ad_rec.desc_utf16) else e {
         dsv_heap.Close(a)
         rtv_heap.Close(a)
         smp_heap.Close(a)
@@ -879,27 +972,25 @@ export Open(
     }
 
     var dev := Device(
-        heap: heap,
+        heap,
         factory: job.factory,
         dev: job.dev,
         queue: job.queue,
         info_queue: job.info_queue,
         cmd_list: job.cmd_list,
-        cmd_allocs: cmd_allocs,
+        cmd_allocs,
         fence: job.fence,
         fence_event: job.fence_event,
         debug_mode: opts.debug,
         frames_in_flight: opts.frames_in_flight,
         tearing_ok: job.tearing_ok,
-        lost: false,
         loss_reason: ErrKind.DeviceLostUnknown,
         last_submitted: 1,
         completed_serial: 1,
-        present_pending: false,
         cbv_srv_uav_heap: cbv_heap,
         sampler_heap: smp_heap,
-        rtv_heap: rtv_heap,
-        dsv_heap: dsv_heap,
+        rtv_heap,
+        dsv_heap,
         sampler_cache: HeapList[SamplerCacheEntry].New(a),
         buf_heaps: HeapList[PlacedHeap].New(a),
         zero_buf: job.zero_buf,
@@ -911,24 +1002,21 @@ export Open(
         pending_uploads: HeapList[PendingUploadCopy].New(a),
         msgs: HeapList[StoredMsg].New(a),
         msg_bytes: HeapList[u8].New(a),
-        name_ptr: name_ptr,
-        name_len: name_len,
-        err_count: 0,
-        warn_count: 0,
-        total_err_count: 0,
-        total_warn_count: 0,
+        name_ptr,
+        name_len,
+        ..zero
     )
     _ = dev.DrainInfoQueue()
 
     info := AdapterInfo(
         luid: job.ad_rec.luid,
-        name: name,
+        name,
         vendor: job.ad_rec.vendor,
         device: job.ad_rec.device,
         is_software: job.ad_rec.is_software,
         max_texture_size: MaxTexDim,
     )
-    return (dev: dev, info: info, caps: job.caps)
+    return (dev, info, caps: job.caps)
 }
 
 /// Triggers ID3D12Device5::RemoveDevice on this device for device-loss tests.
@@ -938,7 +1026,10 @@ export Device.SimulateDeviceLoss(mut self) {
     }
     unsafe "QueryInterface for ID3D12Device5 on live ID3D12Device" {
         var d5_ptr: *void = raw.Null[void]()
-        if (*self.dev).QueryInterface(raw.Of(&d3d12.IidID3D12Device5), raw.OfMut(mut d5_ptr)) >= 0 && !raw.IsNull(d5_ptr) {
+        if (*self.dev).QueryInterface(
+            raw.Of(&d3d12.IidID3D12Device5),
+            raw.OfMut(mut d5_ptr),
+        ) >= 0 && !raw.IsNull(d5_ptr) {
             d5 := raw.PtrCast[void, d3d12.ID3D12Device5](d5_ptr)
             (*d5).RemoveDevice()
             _ = (*d5).Release()
@@ -993,15 +1084,11 @@ ReleaseCmdAllocSys(arg: *u8) {
 export Device.Close(self) {
     if Target.os != Os.Windows {
         Device(
-            heap, factory: _, dev: _, queue: _, info_queue: _, cmd_list: _, cmd_allocs,
-            fence: _, fence_event: _, debug_mode: _, frames_in_flight: _, tearing_ok: _,
-            lost: _, loss_reason: _, last_submitted: _, completed_serial: _, present_pending: _,
+            heap, cmd_allocs,
             cbv_srv_uav_heap, sampler_heap, rtv_heap, dsv_heap,
-            sampler_cache, buf_heaps, zero_buf: _, zero_buf_size: _,
-            upload_chunks, cur_upload_idx: _, staging_bufs,
+            sampler_cache, buf_heaps, upload_chunks, staging_bufs,
             pending_zeros, pending_uploads, msgs, msg_bytes,
-            name_ptr: _, name_len: _,
-            err_count: _, warn_count: _, total_err_count: _, total_warn_count: _,
+            ..
         ) := self
         a := heap.Alloc()
         cbv_srv_uav_heap.Close(a)
@@ -1029,14 +1116,6 @@ export Device.Close(self) {
         cmd_allocs: cmd_allocs0,
         fence,
         fence_event,
-        debug_mode: _,
-        frames_in_flight: _,
-        tearing_ok: _,
-        lost: _,
-        loss_reason: _,
-        last_submitted: _,
-        completed_serial: _,
-        present_pending: _,
         cbv_srv_uav_heap,
         sampler_heap,
         rtv_heap,
@@ -1044,9 +1123,7 @@ export Device.Close(self) {
         sampler_cache,
         buf_heaps: buf_heaps0,
         zero_buf,
-        zero_buf_size: _,
         upload_chunks: upload_chunks0,
-        cur_upload_idx: _,
         staging_bufs: staging_bufs0,
         pending_zeros,
         pending_uploads,
@@ -1054,10 +1131,7 @@ export Device.Close(self) {
         msg_bytes,
         name_ptr,
         name_len,
-        err_count: _,
-        warn_count: _,
-        total_err_count: _,
-        total_warn_count: _,
+        ..
     ) := self
 
     a := heap.Alloc()
@@ -1073,22 +1147,19 @@ export Device.Close(self) {
     sampler_cache.Free(a)
 
     var upload_chunks := upload_chunks0
-    for upload_chunks.Len() > 0 {
-        uc := upload_chunks.Pop().Must()
+    for uc := upload_chunks.Pop() {
         ReleaseResPtr(uc.res, true)
     }
     upload_chunks.FreeEmpty(a)
 
     var staging_bufs := staging_bufs0
-    for staging_bufs.Len() > 0 {
-        sb := staging_bufs.Pop().Must()
+    for sb := staging_bufs.Pop() {
         ReleaseResPtr(sb.res, true)
     }
     staging_bufs.FreeEmpty(a)
 
     var buf_heaps := buf_heaps0
-    for buf_heaps.Len() > 0 {
-        PlacedHeap(heap: hp, size: _, alloc_nh) := buf_heaps.Pop().Must()
+    for PlacedHeap(heap: hp, alloc_nh, ..) := buf_heaps.Pop() {
         salloc := FreeRec[SpanAllocator](a, alloc_nh)
         salloc.FreeAll(a)
         ReleaseHeapPtr(hp)
@@ -1096,8 +1167,7 @@ export Device.Close(self) {
     buf_heaps.FreeEmpty(a)
 
     var cmd_allocs := cmd_allocs0
-    for cmd_allocs.Len() > 0 {
-        ca := cmd_allocs.Pop().Must()
+    for ca := cmd_allocs.Pop() {
         var captr := ca.alloc
         SysRun(mut captr, ReleaseCmdAllocSys)
     }
@@ -1109,14 +1179,14 @@ export Device.Close(self) {
     dsv_heap.Close(a)
 
     var args := CloseComArgs(
-        factory: factory,
-        dev: dev,
-        queue: queue,
-        info_queue: info_queue,
-        cmd_list: cmd_list,
-        fence: fence,
-        fence_event: fence_event,
-        zero_buf: zero_buf,
+        factory,
+        dev,
+        queue,
+        info_queue,
+        cmd_list,
+        fence,
+        fence_event,
+        zero_buf,
     )
     SysRun(mut args, CloseComSys)
 }

@@ -29,7 +29,7 @@ const MaxIssuedCids: int = 64
 RandomLocalCid(io: Io): Canceled!Cid {
     var b: [MaxCidLen]u8 = [0; MaxCidLen]
     try crypto.Random(io, mut b[0..LocalCidLen])
-    return Cid(b: b, n: LocalCidLen)
+    return Cid(b, n: LocalCidLen)
 }
 
 // Derives a 16-byte stateless reset token from static_key and cid via
@@ -83,48 +83,21 @@ linear struct CidState {
 CidState.New(a: &Alloc, client: bool, first_peer: &Cid): OutOfMemory!CidState from a {
     var peer := HeapList[PeerCid].New(a)
     onerr peer.Free(a)
-    try peer.Push(a, PeerCid(
-        seq: 0,
-        cid: *first_peer,
-        token: [0; 16],
-        has_token: false,
-        used: true,
-        retired: false,
-    ))
+    try peer.Push(a, PeerCid(cid: *first_peer, used: true, ..zero))
     return CidState(
-        client: client,
+        client,
         local: HeapList[LocalCid].New(a),
-        local_next_seq: 0,
-        local_total_issued: 0,
         peer_active_limit: DefaultActiveCidLimit,
-        static_key: [0; 32],
-        has_static_key: false,
-        peer: peer,
-        current_peer_idx: 0,
-        retire_prior: 0,
+        peer,
         pending_retires: HeapList[u64].New(a),
         peer_zero_len: first_peer.n == 0,
-        hs_complete: false,
+        ..zero
     )
 }
 
 // Releases CidState buffers back to a and wipes static_key. O(1).
 CidState.Free(self, a: &Alloc) {
-    CidState(
-        client: _,
-        local,
-        local_next_seq: _,
-        local_total_issued: _,
-        peer_active_limit: _,
-        static_key,
-        has_static_key: _,
-        peer,
-        current_peer_idx: _,
-        retire_prior: _,
-        pending_retires,
-        peer_zero_len: _,
-        hs_complete: _,
-    ) := self
+    CidState(local, static_key, peer, pending_retires, ..) := self
     var sk := static_key
     crypto.Wipe(mut sk)
     local.Free(a)
@@ -140,14 +113,11 @@ CidState.SetStaticKey(mut self, key: &[32]u8) {
 
 // Records our initial handshake SCID at sequence number 0.
 CidState.AddLocalInitial(mut self, a: &Alloc, scid: &Cid): OutOfMemory!void {
-    tok := if self.has_static_key { MakeStatelessResetToken(&self.static_key, scid) } else { [0; 16] }
-    try self.local.Push(a, LocalCid(
-        seq: 0,
-        cid: *scid,
-        token: tok,
-        retired: false,
-        pending_send: false,
-    ))
+    tok := if self.has_static_key { MakeStatelessResetToken(
+        &self.static_key,
+        scid,
+    ) } else { [0; 16] }
+    try self.local.Push(a, LocalCid(cid: *scid, token: tok, ..zero))
     self.local_next_seq = 1
     self.local_total_issued = 1
 }
@@ -215,8 +185,11 @@ CidState.IssueLocal(mut self, a: &Alloc, new_cid: &Cid): OutOfMemory!?LocalCid {
         return none
     }
     seq := self.local_next_seq
-    tok := if self.has_static_key { MakeStatelessResetToken(&self.static_key, new_cid) } else { [0; 16] }
-    entry := LocalCid(seq: seq, cid: *new_cid, token: tok, retired: false, pending_send: true)
+    tok := if self.has_static_key { MakeStatelessResetToken(
+        &self.static_key,
+        new_cid,
+    ) } else { [0; 16] }
+    entry := LocalCid(seq, cid: *new_cid, token: tok, retired: false, pending_send: true)
     try self.local.Push(a, entry)
     self.local_next_seq += 1
     self.local_total_issued += 1
@@ -229,7 +202,12 @@ CidState.TakePendingNewCid(mut self): ?(seq: u64, retire_prior: u64, cid: Cid, t
     for i in 0..items.Len() {
         if items[i].pending_send && !items[i].retired {
             items[i].pending_send = false
-            return some((seq: items[i].seq, retire_prior: 0, cid: items[i].cid, token: items[i].token))
+            return some((
+                seq: items[i].seq,
+                retire_prior: 0,
+                cid: items[i].cid,
+                token: items[i].token,
+            ))
         }
     }
     return none
@@ -309,7 +287,14 @@ CidState.PickSurvivingPeerIdx(&self, avoid_seq: u64): int {
 }
 
 // Processes a NEW_CONNECTION_ID frame (RFC 9000 5.1.1, 5.1.2, 19.15). O(peer.Len()).
-CidState.OnNewCid(mut self, a: &Alloc, seq: u64, retire_prior: u64, cid: &Cid, token: &[16]u8): Error!void {
+CidState.OnNewCid(
+    mut self,
+    a: &Alloc,
+    seq: u64,
+    retire_prior: u64,
+    cid: &Cid,
+    token: &[16]u8,
+): Error!void {
     if self.peer_zero_len {
         fail TransportError(code: ErrProtocolViolation, frame: FrameNewConnectionId)
     }
@@ -373,7 +358,7 @@ CidState.OnNewCid(mut self, a: &Alloc, seq: u64, retire_prior: u64, cid: &Cid, t
     // Insert the new peer CID.
     need_switch := self.peer[self.current_peer_idx].retired
     try self.peer.Push(a, PeerCid(
-        seq: seq,
+        seq,
         cid: *cid,
         token: *token,
         has_token: true,

@@ -40,7 +40,7 @@ struct El {
 
 // Inside is a cursor over e's content.
 Inside(der: []u8, e: &El): Cur from der {
-    return Cur(der: der, pos: e.at, end: e.end)
+    return Cur(der, pos: e.at, end: e.end)
 }
 
 // More is whether an element is left.
@@ -68,7 +68,14 @@ Cur.Next(mut self): Malformed!El {
         len := self.der[self.pos + 1]
         if (id & 0x1F) != 0x1F && len < 0x80 && int(len) <= self.end - self.pos - 2 {
             at := self.pos + 2
-            el := El(tag: u32(id & 0x1F), class: id >> 6, cons: id & 0x20 != 0, start: self.pos, at: at, end: at + int(len))
+            el := El(
+                tag: u32(id & 0x1F),
+                class: id >> 6,
+                cons: id & 0x20 != 0,
+                start: self.pos,
+                at,
+                end: at + int(len),
+            )
             self.pos = at + int(len)
             return el
         }
@@ -86,12 +93,17 @@ Cur.NextDer(mut self): Malformed!El {
     if (self.der[self.pos] & 0x1F) == 0x1F {
         fail Malformed(offset: self.pos)
     }
-    got := encoding.DerRead(self.der[self.pos..self.end]) else e {
-        fail Malformed(offset: self.pos + Where(e))
-    }
+    got := encoding.DerRead(self.der[self.pos..self.end]) else e fail Malformed(offset: self.pos + Where(e))
     n := got.value.content.Len()
     at := self.end - got.rest.Len() - n
-    el := El(tag: got.value.tag, class: got.value.class, cons: got.value.constructed, start: self.pos, at: at, end: at + n)
+    el := El(
+        tag: got.value.tag,
+        class: got.value.class,
+        cons: got.value.constructed,
+        start: self.pos,
+        at,
+        end: at + n,
+    )
     self.pos = at + n
     return el
 }
@@ -111,7 +123,7 @@ Cur.Want(mut self, tag: u32, cons: bool): Malformed!El {
             if (id >> 6) != 0 || u32(id & 0x1F) != tag || (id & 0x20 != 0) != cons {
                 fail Malformed(offset: start)
             }
-            return El(tag: tag, class: 0, cons: cons, start: start, at: at, end: at + int(len))
+            return El(tag, class: 0, cons, start, at, end: at + int(len))
         }
     }
     e := try self.Next()
@@ -197,7 +209,7 @@ export Parse(a: &Arena, der: []u8): Error!Certificate from a, der {
 
 // ParseDer is Parse's body.
 ParseDer(der: []u8): Malformed!Certificate {
-    var top := Cur(der: der, pos: 0, end: der.Len())
+    var top := Cur(der, pos: 0, end: der.Len())
     whole := try top.Want(16, true)
     try top.Finish()
     var c := Inside(der, &whole)
@@ -260,7 +272,14 @@ ParseDer(der: []u8): Malformed!Certificate {
             }
         }
     }
-    var ext := Ext(flags: 0, path_len: -1, key_usage: 0, san: NoSpan, permitted: NoSpan, excluded: NoSpan)
+    var ext := Ext(
+        flags: 0,
+        path_len: -1,
+        key_usage: 0,
+        san: NoSpan,
+        permitted: NoSpan,
+        excluded: NoSpan,
+    )
     if version == 2 && t.Peek(2, 3) {
         ee := try t.Next()
         if !ee.cons {
@@ -272,7 +291,23 @@ ParseDer(der: []u8): Malformed!Certificate {
         ext = try ReadExtensions(der, &list)
     }
     try t.Finish()
-    return Certificate(data: der, tbs_span: Span(at: tbs.start, end: tbs.end), sig_span: Span(at: sig.at + 1, end: sig.end), issuer_span: Span(at: issuer.start, end: issuer.end), subject_span: Span(at: subject.start, end: subject.end), spki_span: Span(at: spki.start, end: spki.end), san_span: ext.san, permitted_span: ext.permitted, excluded_span: ext.excluded, sig_alg: code, valid_from: not_before, valid_to: not_after, flags: ext.flags, path_len: ext.path_len, key_usage: ext.key_usage)
+    return Certificate(
+        data: der,
+        tbs_span: Span(at: tbs.start, end: tbs.end),
+        sig_span: Span(at: sig.at + 1, end: sig.end),
+        issuer_span: Span(at: issuer.start, end: issuer.end),
+        subject_span: Span(at: subject.start, end: subject.end),
+        spki_span: Span(at: spki.start, end: spki.end),
+        san_span: ext.san,
+        permitted_span: ext.permitted,
+        excluded_span: ext.excluded,
+        sig_alg: code,
+        valid_from: not_before,
+        valid_to: not_after,
+        flags: ext.flags,
+        path_len: ext.path_len,
+        key_usage: ext.key_usage,
+    )
 }
 
 // CheckName checks a Name (RFC 5280 4.1.2.4): a SEQUENCE OF non-empty SETs
@@ -302,7 +337,10 @@ CheckNameCur(der: []u8, n: &El): Malformed!void {
                 fail Malformed(offset: oe.at)
             }
             ve := try parts.Next()
-            if ve.class != 0 || ve.cons || !StringTag(ve.tag) || !StringValid(ve.tag, Content(der, &ve)) {
+            if ve.class != 0 || ve.cons || !StringTag(ve.tag) || !StringValid(
+                ve.tag,
+                Content(der, &ve),
+            ) {
                 fail Malformed(offset: ve.start)
             }
             try parts.Finish()
@@ -346,7 +384,10 @@ NameShort(der: []u8, n: &El): bool {
             }
             id := der[v]
             tag := u32(id & 0x1F)
-            if (id & 0xE0) != 0 || tag == 0x1F || !StringTag(tag) || !StringValid(tag, der[v + 2..atv_end]) {
+            if (id & 0xE0) != 0 || tag == 0x1F || !StringTag(tag) || !StringValid(
+                tag,
+                der[v + 2..atv_end],
+            ) {
                 return false
             }
         }
@@ -409,10 +450,21 @@ TimeOf(der: []u8, e: &El): Malformed!time.Time {
     hour := Two(b, i + 4)
     minute := Two(b, i + 6)
     second := Two(b, i + 8)
-    if month < 1 || month > 12 || day < 1 || day > MonthDays(y, month) || hour > 23 || minute > 59 || second > 59 {
+    if month < 1 || month > 12 || day < 1 || day > MonthDays(
+        y,
+        month,
+    ) || hour > 23 || minute > 59 || second > 59 {
         fail Malformed(offset: e.at)
     }
-    d := time.Date(year: Cast[i32](y), month: month, day: day, hour: hour, minute: minute, second: second, nanos: 0, weekday: 0, year_day: 0, offset_seconds: 0)
+    d := time.Date(
+        year: Cast[i32](y),
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        ..zero
+    )
     return d.Time()
 }
 
@@ -443,7 +495,24 @@ StringTag(tag: u32): bool {
 // PrintableBits is PrintableString's set (X.680 41.4: letters, digits,
 // space and ' ( ) + , - . / : = ?) with '*' and '&', which Go also takes,
 // as a bitmap of the 128 ASCII bytes: byte x is bit x & 7 of entry x >> 3.
-const PrintableBits: [16]u8 = [0x00, 0x00, 0x00, 0x00, 0xC1, 0xFF, 0xFF, 0xA7, 0xFE, 0xFF, 0xFF, 0x07, 0xFE, 0xFF, 0xFF, 0x07]
+const PrintableBits: [16]u8 = [
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0xC1,
+    0xFF,
+    0xFF,
+    0xA7,
+    0xFE,
+    0xFF,
+    0xFF,
+    0x07,
+    0xFE,
+    0xFF,
+    0xFF,
+    0x07,
+]
 
 // StringValid is Go's parseASN1String's check of a value of type tag:
 // UTF-8 for UTF8String, digits and space for NumericString, the printable
@@ -452,9 +521,7 @@ const PrintableBits: [16]u8 = [0x00, 0x00, 0x00, 0x00, 0xC1, 0xFF, 0xFF, 0xA7, 0
 // T61String.
 StringValid(tag: u32, b: []u8): bool {
     if tag == 12 {
-        _ = str.From(b) else {
-            return false
-        }
+        _ = str.From(b) else return false
         return true
     }
     if tag == 30 {

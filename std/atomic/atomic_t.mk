@@ -85,7 +85,13 @@ export Atomic[T].Swap(&self, x: T, const o: Order): T
 /// written, and the read is a load of order failure, which may be stronger
 /// than success (as C++20 allows) but cannot release. Strong: ok is false
 /// only when value != old. O(1); it allocates nothing.
-export Atomic[T].CompareExchange(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T)
+export Atomic[T].CompareExchange(
+    &self,
+    old: T,
+    new: T,
+    const success: Order,
+    const failure: Order,
+): (ok: bool, value: T)
     requires success.CanModify()
     requires failure.CanLoad() && failure.CanModify() {
     // Edge: the caller's orders, success on the read-modify-write and
@@ -98,7 +104,13 @@ export Atomic[T].CompareExchange(&self, old: T, new: T, const success: Order, co
 /// a load-linked and store-conditional pair it saves an inner loop; on
 /// x86-64 it is the same instruction as CompareExchange. O(1); it
 /// allocates nothing.
-export Atomic[T].CompareExchangeWeak(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T)
+export Atomic[T].CompareExchangeWeak(
+    &self,
+    old: T,
+    new: T,
+    const success: Order,
+    const failure: Order,
+): (ok: bool, value: T)
     requires success.CanModify()
     requires failure.CanLoad() && failure.CanModify() {
     // Edge: as CompareExchange's.

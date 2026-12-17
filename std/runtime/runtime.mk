@@ -50,7 +50,7 @@ export StackBounds(): (lo: uint, hi: uint) {
             hi := raw.Addr(slot)
             top := hi + Trunc[uint](rt.HeaderBytes)
             lo := rt.SlotBase(top) + Trunc[uint](rt.GuardBytes()) + task.SlotGuarantee()
-            return (lo: lo, hi: hi)
+            return (lo, hi)
         }
         ext := rt.ExternalStackAt(slot, sp)
         if ext.active {
@@ -128,7 +128,7 @@ export Blocking[T: Send](io: Io, state: T, f: fn(T): T): Canceled!T {
         return f(state)
     }
     var op := sys.NewOp(0, 0)
-    var rec := BlockingRec[T](state: raw.Null[T](), f: f)
+    var rec := BlockingRec[T](state: raw.Null[T](), f)
     unsafe "rec and state outlive the job: BlockingWhole parks this task until the job has returned, or takes it out of the queue unrun; when not canceled state holds f's moved result and state's original parameter bits are forgotten" {
         rec.state = raw.Of(&state)
         op.buf = raw.PtrCast[BlockingRec[T], u8](raw.OfMut(mut rec))
@@ -189,16 +189,14 @@ export BlockingStop[T: Send](io: Io, f: fn(&Stop): T): Canceled!T from io {
     }
     var op := sys.NewOp(0, 0)
     var out: ?T = none
-    var rec := StopRec[T](out: raw.Null[?T](), f: f)
+    var rec := StopRec[T](out: raw.Null[?T](), f)
     unsafe "rec and out outlive the job: task.Blocking parks this task until the job returns or takes it out unrun" {
         rec.out = raw.OfMut(mut out)
         op.buf = raw.PtrCast[StopRec[T], u8](raw.OfMut(mut rec))
         // Task.Blocking returns Canceled only when StopJob never ran, leaving out == none.
         _ = task.Blocking(StopJob[T], raw.OfMut(mut op), task.Cancellable(io))
     }
-    res := out else {
-        fail Canceled
-    }
+    res := out else fail Canceled
     return res
 }
 
@@ -408,10 +406,15 @@ export EnterExternalStack(lo: uint, hi: uint): ExternalStack {
     }
     slot := rt.CurrentSlot()
     if raw.IsNull(slot) {
-        return ExternalStack(slot: 0, prev_lo: 0, prev_hi: 0, prev_active: false)
+        return ExternalStack(..zero)
     }
     prev := rt.PushExternalStack(slot, lo, hi)
-    return ExternalStack(slot: raw.Addr(slot), prev_lo: prev.lo, prev_hi: prev.hi, prev_active: prev.active)
+    return ExternalStack(
+        slot: raw.Addr(slot),
+        prev_lo: prev.lo,
+        prev_hi: prev.hi,
+        prev_active: prev.active,
+    )
 }
 
 /// Ends this external stack registration and restores any enclosing
@@ -473,7 +476,11 @@ export WithForeignThread[T: Share, C: Plain](
     var box := ForeignThreadBox[T](entry: foreign_entry, arg: raw.Of(arg))
     var h: i64 = 0
     unsafe "box lives on this frame until sys.ThreadJoin returns" {
-        r := sys.ThreadStartJoin(ForeignThreadTrampoline[T], raw.PtrCast[ForeignThreadBox[T], u8](raw.OfMut(mut box)), 1_048_576)
+        r := sys.ThreadStartJoin(
+            ForeignThreadTrampoline[T],
+            raw.PtrCast[ForeignThreadBox[T], u8](raw.OfMut(mut box)),
+            1_048_576,
+        )
         if r.err != core.SysErr.None {
             _ = ctx
             return false

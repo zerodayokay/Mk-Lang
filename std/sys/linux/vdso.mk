@@ -148,7 +148,7 @@ struct VdsoTables {
 
 // VdsoRefused is the tables of an image VdsoParse refused.
 VdsoRefused(): VdsoTables {
-    return VdsoTables(span: 0, vaddr: 0, dyn: 0, sym: 0, count: 0, strs: 0, strsz: 0, versym: 0, verdef: 0)
+    return Zero[VdsoTables]()
 }
 
 // VdsoIn reports whether size bytes at off lie in b, without overflow.
@@ -303,7 +303,7 @@ VdsoParse(img: []u8, machine: u16): VdsoTables {
     if vs < 0 || vd < 0 || (vs > 0 && !VdsoIn(b, Cast[u64](vs), Cast[u64](count) * ElfHalfBytes)) {
         return VdsoRefused()
     }
-    return VdsoTables(span: span, vaddr: vaddr, dyn: Trunc[int](dyn), sym: sym, count: count, strs: strs,
+    return VdsoTables(span, vaddr, dyn: Trunc[int](dyn), sym, count, strs,
         strsz: Trunc[int](strsz), versym: vs, verdef: vd)
 }
 
@@ -387,7 +387,10 @@ VdsoVersionIs(b: []u8, t: &VdsoTables, i: int, version: str): bool {
         if !VdsoIn(b, d, ElfVerdefBytes) {
             return false
         }
-        if (VdsoU16(b, d + VdFlags) & VerFlgBase) == 0 && (VdsoU16(b, d + VdNdx) & VersymIndex) == ver {
+        if (VdsoU16(
+            b,
+            d + VdFlags,
+        ) & VerFlgBase) == 0 && (VdsoU16(b, d + VdNdx) & VersymIndex) == ver {
             aux := d + VdsoU32(b, d + VdAux)
             return VdsoIn(b, aux, ElfVerdauxBytes) && VdsoStrIs(b, t, VdsoU32(b, aux), version)
         }
@@ -417,7 +420,11 @@ VdsoIndex(img: []u8, t: &VdsoTables, name: str, version: str): int {
             continue
         }
         shndx := VdsoU16(b, s + SymShndx)
-        if shndx == ShnUndef || shndx >= ShnLoReserve || VdsoAt(VdsoU64(b, s + SymValue), t.vaddr, t.span) < 0 {
+        if shndx == ShnUndef || shndx >= ShnLoReserve || VdsoAt(
+            VdsoU64(b, s + SymValue),
+            t.vaddr,
+            t.span,
+        ) < 0 {
             continue
         }
         if VdsoStrIs(b, t, VdsoU32(b, s), name) && VdsoVersionIs(b, t, i, version) {

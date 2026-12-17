@@ -62,10 +62,10 @@ export DisplayNames.New(
     return DisplayNames(
         prov: p,
         locale_idx: res.locale_idx,
-        kind: kind,
-        style: style,
-        fallback: fallback,
-        lang_display: lang_display,
+        kind,
+        style,
+        fallback,
+        lang_display,
     )
 }
 
@@ -98,8 +98,17 @@ export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
     }
     match self.kind {
         .Language {
-            loc := locale.Locale.Parse(a, self.prov, code) else {
-                return if self.fallback == FallbackMode.Code { some(try a.Dup(code)) } else { none }
+            loc := locale.Locale.Parse(a, self.prov, code) else e {
+                match e {
+                    locale.InvalidLocale {
+                        return if self.fallback == FallbackMode.Code {
+                            some(try a.Dup(code))
+                        } else {
+                            none
+                        }
+                    }
+                    OutOfMemory { fail OutOfMemory }
+                }
             }
             base := try loc.BaseName(a)
             if self.lang_display == LanguageDisplay.Dialect {
@@ -108,7 +117,12 @@ export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
                 }
             }
             // Compose: base language + optional (Script, Region).
-            lang_name := LookupDispSlot(self.prov, self.locale_idx, 0, loc.language.AsBytes()) else { "" }
+            lang_name := LookupDispSlot(
+                self.prov,
+                self.locale_idx,
+                0,
+                loc.language.AsBytes(),
+            ) else { "" }
             if lang_name.Len() == 0 {
                 return if self.fallback == FallbackMode.Code { some(try a.Dup(base)) } else { none }
             }
@@ -120,7 +134,12 @@ export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
             try t.Push(" (")
             var need_comma := false
             if loc.script.Len() > 0 {
-                sn := LookupDispSlot(self.prov, self.locale_idx, 1, loc.script.AsBytes()) else { loc.script }
+                sn := LookupDispSlot(
+                    self.prov,
+                    self.locale_idx,
+                    1,
+                    loc.script.AsBytes(),
+                ) else { loc.script }
                 try t.Push(sn)
                 need_comma = true
             }
@@ -128,7 +147,12 @@ export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
                 if need_comma {
                     try t.Push(", ")
                 }
-                rn := LookupDispSlot(self.prov, self.locale_idx, 2, loc.region.AsBytes()) else { loc.region }
+                rn := LookupDispSlot(
+                    self.prov,
+                    self.locale_idx,
+                    2,
+                    loc.region.AsBytes(),
+                ) else { loc.region }
                 try t.Push(rn)
             }
             try t.Push(")")

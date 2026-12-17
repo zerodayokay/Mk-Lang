@@ -90,7 +90,7 @@ AllocExtraSlots(a: &Alloc, count: int): OutOfMemory!*SlotSlab {
             raw.Write(raw.Offset(slots, i), NewSlot())
         }
         hdr := raw.PtrCast[u8, SlotSlab](raw_hdr)
-        raw.Write(hdr, SlotSlab(slots: slots, len: count))
+        raw.Write(hdr, SlotSlab(slots, len: count))
         return hdr
     }
 }

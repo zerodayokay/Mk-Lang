@@ -82,7 +82,15 @@ export Atomic128.Swap(&self, lo: u64, hi: u64, const o: Order): (lo: u64, hi: u6
 /// written, and the read is a load of order failure, which may be stronger
 /// than success but cannot release. Strong: ok is false only when (lo, hi)
 /// differs from the old pair. O(1) on x86-64; it allocates nothing.
-export Atomic128.CompareExchange(&self, old_lo: u64, old_hi: u64, new_lo: u64, new_hi: u64, const success: Order, const failure: Order): (ok: bool, lo: u64, hi: u64)
+export Atomic128.CompareExchange(
+    &self,
+    old_lo: u64,
+    old_hi: u64,
+    new_lo: u64,
+    new_hi: u64,
+    const success: Order,
+    const failure: Order,
+): (ok: bool, lo: u64, hi: u64)
     requires success.CanModify()
     requires failure.CanLoad() && failure.CanModify() {
     // Edge: the caller's orders or stronger, success on the

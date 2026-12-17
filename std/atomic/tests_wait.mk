@@ -10,9 +10,7 @@
 // since Wait may return early; counts itself into seen.
 WaitFor(io: Io, a: &Atomic[u32], seen: &Atomic[i64]) {
     for a.Load(Acquire) == 0 {
-        a.Wait(io, 0) else {
-            return
-        }
+        a.Wait(io, 0) else return
     }
     _ = seen.FetchAdd(1, Relaxed)
 }
@@ -68,9 +66,7 @@ test "Wait returns at once when the word does not hold expected" (sys: &System) 
 // An i32 word compares bits: -1 is 0xFFFFFFFF.
 WaitNeg(io: Io, a: &Atomic[i32], seen: &Atomic[i64]) {
     for a.Load(Acquire) == -1 {
-        a.Wait(io, -1) else {
-            return
-        }
+        a.Wait(io, -1) else return
     }
     _ = seen.FetchAdd(1, Relaxed)
 }

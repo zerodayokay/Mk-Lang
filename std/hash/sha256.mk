@@ -35,7 +35,19 @@ export struct Sha256State {
 
 /// Returns the state of the empty message. O(1); allocates nothing.
 export Sha256State.New(): Sha256State {
-    return Sha256State(h: [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], buf: [0; 64], n: 0, total: 0)
+    return Sha256State(
+        h: [
+            0x6a09e667,
+            0xbb67ae85,
+            0x3c6ef372,
+            0xa54ff53a,
+            0x510e527f,
+            0x9b05688c,
+            0x1f83d9ab,
+            0x5be0cd19,
+        ],
+        ..zero
+    )
 }
 
 // Sha256Round is one round on the working variables, written for the

@@ -29,43 +29,43 @@ StreamDec(g: mut Gen, ty: Type, not_null: bool): (code: Code, x: Code) {
         if s == "str" {
             return (code: quote {
                 $x := try d.ReadStr(a)
-            }, x: x)
+            }, x)
         }
         if s == "bool" {
             return (code: quote {
                 $x := try d.ReadBool()
-            }, x: x)
+            }, x)
         }
         if s == "f64" {
             return (code: quote {
                 $x := try d.ReadF64()
-            }, x: x)
+            }, x)
         }
         if s == "f32" {
             return (code: quote {
                 $x := try d.ReadF32()
-            }, x: x)
+            }, x)
         }
         um := UnsignedMax(s)
         if um.ok {
             return (code: quote {
                 $x := Cast[$(ty.Name())](try d.ReadUintRange($(um.hi)))
-            }, x: x)
+            }, x)
         }
         r := SignedRange(s)
         if r.ok {
             return (code: quote {
                 $x := Cast[$(ty.Name())](try d.ReadIntRange($(r.lo), $(r.hi)))
-            }, x: x)
+            }, x)
         }
         if s == "i64" {
             return (code: quote {
                 $x := try d.ReadI64()
-            }, x: x)
+            }, x)
         }
         return (code: quote {
             $x := Cast[$(ty.Name())](try d.ReadI64())
-        }, x: x)
+        }, x)
     }
     if k == TypeKind.Optional {
         d := StreamDec(g, ty.Elem(), false)
@@ -73,7 +73,7 @@ StreamDec(g: mut Gen, ty: Type, not_null: bool): (code: Code, x: Code) {
             return (code: quote {
                 $(d.code)
                 $x: $(ty.Name()) = some($(d.x))
-            }, x: x)
+            }, x)
         }
         null := g.Fresh("null")
         return (code: quote {
@@ -83,7 +83,7 @@ StreamDec(g: mut Gen, ty: Type, not_null: bool): (code: Code, x: Code) {
                 $(d.code)
                 $x = some($(d.x))
             }
-        }, x: x)
+        }, x)
     }
     if k == TypeKind.Slice || IsList(ty) {
         l := g.Fresh("l")
@@ -118,11 +118,11 @@ StreamDec(g: mut Gen, ty: Type, not_null: bool): (code: Code, x: Code) {
                 try $l.Push($(d.x))
             }
             $done
-        }, x: x)
+        }, x)
     }
     return (code: quote {
         $x := try $(ty.Name()).DecodeJson(a, d)
-    }, x: x)
+    }, x)
 }
 
 // StreamFields reads the object at d into the fields fs and returns
@@ -186,7 +186,7 @@ StreamFields(g: mut Gen, fs: []Field, make: Code): Code {
             })
             v := g.Fresh(f.Name())
             checks.Add(quote {
-                $v := $x else { fail json.Mismatch(offset: $o.Open()) }
+                $v := $x else fail json.Mismatch(offset: $o.Open())
             })
             args = args.Then(quote { $(f.Name()): $v })
         }
@@ -195,10 +195,7 @@ StreamFields(g: mut Gen, fs: []Field, make: Code): Code {
     if active == 0 {
         return quote {
             var $o := try d.BeginObject(a)
-            for {
-                $key := try d.NextKey(a, mut $o) else {
-                    break
-                }
+            for $key := try d.NextKey(a, mut $o) {
                 try d.SkipUnknown(a, mut $o, $key)
             }
             return $make($args)
@@ -207,10 +204,7 @@ StreamFields(g: mut Gen, fs: []Field, make: Code): Code {
     return quote {
         $decls
         var $o := try d.BeginObject(a)
-        for {
-            $key := try d.NextKey(a, mut $o) else {
-                break
-            }
+        for $key := try d.NextKey(a, mut $o) {
             match $key {
                 $arms
                 _ {
@@ -254,9 +248,7 @@ StreamEnum(g: mut Gen, payload: Block, units: Block, any_unit: bool, any_payload
         arms.Add(quote {
             .Object {
                 var $o := try d.BeginObject(a)
-                $tag := try d.NextKey(a, mut $o) else {
-                    fail json.Mismatch(offset: $at)
-                }
+                $tag := try d.NextKey(a, mut $o) else fail json.Mismatch(offset: $at)
                 $v := match $tag {
                     $payload
                     _ {

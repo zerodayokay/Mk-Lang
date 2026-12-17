@@ -38,27 +38,22 @@ ValidatePeerParams(
     peer_init_scid: ?Cid,
 ): Error!Params {
     p := try DecodeParams(raw, is_server)
-    iscid := p.initial_scid else {
-        fail TransportError(code: ErrTransportParameter, frame: 0)
-    }
-    exp_iscid := peer_init_scid else {
-        fail TransportError(code: ErrTransportParameter, frame: 0)
-    }
+    iscid := p.initial_scid else fail TransportError(code: ErrTransportParameter, frame: 0)
+    exp_iscid := peer_init_scid else fail TransportError(code: ErrTransportParameter, frame: 0)
     if !CidEqual(&iscid, &exp_iscid) {
         fail TransportError(code: ErrTransportParameter, frame: 0)
     }
     if !is_server {
-        odcid := p.original_dcid else {
-            fail TransportError(code: ErrTransportParameter, frame: 0)
-        }
+        odcid := p.original_dcid else fail TransportError(code: ErrTransportParameter, frame: 0)
         if !CidEqual(&odcid, orig_dcid) {
             fail TransportError(code: ErrTransportParameter, frame: 0)
         }
         match retry_scid {
             some(exp_r) {
-                got_r := p.retry_scid else {
-                    fail TransportError(code: ErrTransportParameter, frame: 0)
-                }
+                got_r := p.retry_scid else fail TransportError(
+                    code: ErrTransportParameter,
+                    frame: 0,
+                )
                 if !CidEqual(&got_r, &exp_r) {
                     fail TransportError(code: ErrTransportParameter, frame: 0)
                 }
@@ -76,10 +71,10 @@ ValidatePeerParams(
 // Maps an internal QUIC Error to net.Error for external callers. O(1).
 MapQuicError(e: &Error, peer: bool): net.Error {
     return match *e {
-        TransportError(code, frame: _) { net.MuxClosed(code: code, app: false, peer: peer) }
+        TransportError(code, ..) { net.MuxClosed(code, app: false, peer) }
         OutOfMemory { OutOfMemory }
         Closed { Closed }
-        net.StreamReset(code) { net.StreamReset(code: code) }
+        net.StreamReset(code) { net.StreamReset(code) }
         _ { net.SecureFailed(why: net.SecureFailure.Protocol) }
     }
 }
@@ -100,14 +95,14 @@ MapTlsError(e: &tls.Error): net.Error {
         net.AddrInUse { net.AddrInUse }
         net.Unreachable { net.Unreachable }
         net.InvalidAddress { net.InvalidAddress }
-        net.Os(code) { net.Os(code: code) }
+        net.Os(code) { net.Os(code) }
         Canceled { Canceled }
         Closed { Closed }
         time.TimedOut { time.TimedOut }
         net.Unsupported { net.Unsupported }
-        net.SecureFailed(why) { net.SecureFailed(why: why) }
-        net.StreamReset(code) { net.StreamReset(code: code) }
-        net.MuxClosed(code, app, peer) { net.MuxClosed(code: code, app: app, peer: peer) }
+        net.SecureFailed(why) { net.SecureFailed(why) }
+        net.StreamReset(code) { net.StreamReset(code) }
+        net.MuxClosed(code, app, peer) { net.MuxClosed(code, app, peer) }
     }
 }
 
@@ -129,7 +124,13 @@ impl tls.QuicTransport for HandshakeWire {
         try self.conn.HsSend(io, sp, data)
     }
 
-    Secret(mut self, level: tls.QuicLevel, write: bool, suite: tls.QuicSuite, secret: []u8): tls.Error!void {
+    Secret(
+        mut self,
+        level: tls.QuicLevel,
+        write: bool,
+        suite: tls.QuicSuite,
+        secret: []u8,
+    ): tls.Error!void {
         sp := SpaceOfQuicLevel(level)
         try self.conn.HsSecret(sp, write, KeySuiteOf(suite), secret)
     }
@@ -174,7 +175,11 @@ OwnedTlsCfg.New(a: &Alloc, src: &tls.Config): OutOfMemory!OwnedTlsCfg from a {
     var cspans: [MaxOwnedCerts]CertSpan = [CertSpan(at: 0, len: 0); MaxOwnedCerts]
     var ccount := 0
     dummy_k := crypto.PrivateKey.Ed25519(seed: [0; 32])
-    var ispans: [MaxOwnedIdentities]IdSpan = [IdSpan(cert_start: 0, cert_count: 0, key: dummy_k); MaxOwnedIdentities]
+    var ispans: [MaxOwnedIdentities]IdSpan = [IdSpan(
+        cert_start: 0,
+        cert_count: 0,
+        key: dummy_k,
+    ); MaxOwnedIdentities]
     var icount := 0
     for i in 0..src.identities.Len() {
         if icount >= MaxOwnedIdentities {
@@ -190,7 +195,7 @@ OwnedTlsCfg.New(a: &Alloc, src: &tls.Config): OutOfMemory!OwnedTlsCfg from a {
             der := id.chain[j].data
             at := bytes.Len()
             try bytes.Extend(a, der)
-            cspans[ccount] = CertSpan(at: at, len: der.Len())
+            cspans[ccount] = CertSpan(at, len: der.Len())
             ccount += 1
             cnt += 1
         }
@@ -238,7 +243,10 @@ OwnedTlsCfg.RunQuicServer(
         sp := self.cert_spans[i]
         certs[i] = try x509.Parse(&scratch, all_b[sp.at..sp.at + sp.len])
     }
-    var ids: [MaxOwnedIdentities]tls.Identity = [tls.Identity(chain: certs[0..0], key: &self.id_spans[0].key); MaxOwnedIdentities]
+    var ids: [MaxOwnedIdentities]tls.Identity = [tls.Identity(
+        chain: certs[0..0],
+        key: &self.id_spans[0].key,
+    ); MaxOwnedIdentities]
     for i in 0..self.id_count {
         isp := &self.id_spans[i]
         ids[i] = tls.Identity(

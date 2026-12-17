@@ -60,7 +60,10 @@ CPath(s: str, buf: mut []u8): bool {
 StatFd(h: uint, st: mut [18]u64): i32 {
     unsafe "st holds 144 bytes, a struct stat" {
         p := raw.PtrCast[u64, u8](raw.DataMut(st))
-        return if Target.arch == Arch.Arm64 { fstat(Trunc[i32](h), p) } else { fstat64(Trunc[i32](h), p) }
+        return if Target.arch == Arch.Arm64 { fstat(
+            Trunc[i32](h),
+            p,
+        ) } else { fstat64(Trunc[i32](h), p) }
     }
 }
 
@@ -140,14 +143,24 @@ IoFail(h: uint, kind: u32, errno: i64): OsResult {
 // ReadCall is one read (pos < 0) or pread of at most n bytes into p.
 ReadCall(h: uint, p: *u8, n: int, pos: i64): int {
     unsafe "p holds n bytes of the caller's buffer" {
-        return if pos < 0 { read(Trunc[i32](h), p, Trunc[uint](n)) } else { pread(Trunc[i32](h), p, Trunc[uint](n), pos) }
+        return if pos < 0 { read(Trunc[i32](h), p, Trunc[uint](n)) } else { pread(
+            Trunc[i32](h),
+            p,
+            Trunc[uint](n),
+            pos,
+        ) }
     }
 }
 
 // WriteCall is one write (pos < 0) or pwrite of n bytes at p.
 WriteCall(h: uint, p: *u8, n: int, pos: i64): int {
     unsafe "p holds n bytes of the caller's data" {
-        return if pos < 0 { write(Trunc[i32](h), p, Trunc[uint](n)) } else { pwrite(Trunc[i32](h), p, Trunc[uint](n), pos) }
+        return if pos < 0 { write(Trunc[i32](h), p, Trunc[uint](n)) } else { pwrite(
+            Trunc[i32](h),
+            p,
+            Trunc[uint](n),
+            pos,
+        ) }
     }
 }
 
@@ -187,7 +200,12 @@ export WriteSync(h: uint, data: []u8, pos: i64): OsResult {
         }
         var r := 0
         unsafe "data holds off + n bytes" {
-            r = WriteCall(h, raw.Offset(raw.Data(data), off), n, if pos < 0 { -1 } else { pos + i64(off) })
+            r = WriteCall(
+                h,
+                raw.Offset(raw.Data(data), off),
+                n,
+                if pos < 0 { -1 } else { pos + i64(off) },
+            )
         }
         if r < 0 {
             e := Errno()

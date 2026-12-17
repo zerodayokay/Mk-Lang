@@ -65,8 +65,8 @@ Make(z: []u64, neg: bool): Int from z {
     return Int(mag: m, negative: neg && m.Len() > 0)
 }
 
-// Zero is the Int zero, with an empty magnitude in a.
-Zero(a: &Arena): OutOfMemory!Int from a {
+// ZeroInt is the Int zero, with an empty magnitude in a.
+ZeroInt(a: &Arena): OutOfMemory!Int from a {
     z := try a.Slice[u64](0)
     return Int(mag: z[..], negative: false)
 }
@@ -82,7 +82,7 @@ Dup(a: &Arena, x: []u64, neg: bool): OutOfMemory!Int from a {
 /// word. O(1); allocates one word in a (none for zero).
 export FromI64(a: &Arena, x: i64): OutOfMemory!Int from a {
     if x == 0 {
-        return try Zero(a)
+        return try ZeroInt(a)
     }
     z := try a.Slice[u64](1)
     z[0] = if x < 0 { 0 -% Trunc[u64](x) } else { Trunc[u64](x) }

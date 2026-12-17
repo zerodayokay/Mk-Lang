@@ -121,7 +121,12 @@ Wide(s: str, buf: mut []u16): int {
         } else if x >= 0xF0 && x <= 0xF4 {
             lo: u8 = if x == 0xF0 { 0x90 } else { 0x80 }
             hi: u8 = if x == 0xF4 { 0x8F } else { 0xBF }
-            if !Cont(b, i + 1, lo, hi) || !Cont(b, i + 2, 0x80, 0xBF) || !Cont(b, i + 3, 0x80, 0xBF) {
+            if !Cont(b, i + 1, lo, hi) || !Cont(
+                b,
+                i + 2,
+                0x80,
+                0xBF,
+            ) || !Cont(b, i + 3, 0x80, 0xBF) {
                 return WideBad
             }
             c = ((x & 0x07) << 18) | ((u32(b[i + 1]) & 0x3F) << 12) | ((u32(b[i + 2]) & 0x3F) << 6) | (u32(b[i + 3]) & 0x3F)
@@ -254,7 +259,7 @@ export ReadArgs(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
             EndArg(ends, count, n)
             count += 1
         }
-        return ArgsInfo(count: count, bytes: n)
+        return ArgsInfo(count, bytes: n)
     }
 }
 
@@ -297,7 +302,7 @@ export ReadEnv(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
             i += 1
         }
         _ = FreeEnvironmentStringsW(block)
-        return ArgsInfo(count: count, bytes: n)
+        return ArgsInfo(count, bytes: n)
     }
 }
 

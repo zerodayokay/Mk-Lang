@@ -84,14 +84,13 @@ export Encoder.New(a: &Arena, framing: Framing, level: int): OutOfMemory!Encoder
     tn := if level == 0 { 1 } else { TSize }
     sn := if level == 0 { 1 } else { BlockSyms }
     s := try a.Slice[EncState](1)
-    s[0] = EncState(framing: framing, level: level, hn: 0, done: 0, tbase: 0, e: NewEnc(), started: false,
-        failed: false, crc: hash.Crc32State.New(), adl: 1, size: 0)
+    s[0] = EncState(framing, level, crc: hash.Crc32State.New(), adl: 1, ..zero)
     hist := try a.Slice[u8](HistCap)
     out := try a.Slice[u8](OutCap)
     st := try a.Slice[u32](tn)
     lt := try a.Slice[u64](tn)
     syms := try a.Slice[u32](sn)
-    return Encoder(s: s, hist: hist, out: out, st: st, lt: lt, syms: syms)
+    return Encoder(s, hist, out, st, lt, syms)
 }
 
 /// Compresses data into the stream. Each 64 KiB of input is compressed and
@@ -117,7 +116,15 @@ export Encoder.Write(mut self, w: mut Writer, data: []u8): WriteError!void {
         s.hn = hn + k
         p += k
         if k == room {
-            EncodeChunk(s, self.hist[..], mut self.out[..], mut self.st[..], mut self.lt[..], mut self.syms[..], false)
+            EncodeChunk(
+                s,
+                self.hist[..],
+                mut self.out[..],
+                mut self.st[..],
+                mut self.lt[..],
+                mut self.syms[..],
+                false,
+            )
             try SendOut(s, self.out[..], w)
             Slide(s, mut self.hist[..])
         }
@@ -136,7 +143,15 @@ export Encoder.Flush(mut self, w: mut Writer): WriteError!void {
         fail WriteError
     }
     if s.done < s.hn {
-        EncodeChunk(s, self.hist[..], mut self.out[..], mut self.st[..], mut self.lt[..], mut self.syms[..], false)
+        EncodeChunk(
+            s,
+            self.hist[..],
+            mut self.out[..],
+            mut self.st[..],
+            mut self.lt[..],
+            mut self.syms[..],
+            false,
+        )
     }
     WriteStored(mut s.e, mut self.out[..], self.hist[0..0], false)
     try SendOut(s, self.out[..], w)
@@ -159,7 +174,15 @@ export Encoder.Finish(self, w: mut Writer): WriteError!void {
     if s.failed {
         fail WriteError
     }
-    EncodeChunk(s, self.hist[..], mut self.out[..], mut self.st[..], mut self.lt[..], mut self.syms[..], true)
+    EncodeChunk(
+        s,
+        self.hist[..],
+        mut self.out[..],
+        mut self.st[..],
+        mut self.lt[..],
+        mut self.syms[..],
+        true,
+    )
     ByteAlign(mut s.e, mut self.out[..])
     q := s.e.q
     match s.framing {
@@ -175,14 +198,14 @@ export Encoder.Finish(self, w: mut Writer): WriteError!void {
         }
     }
     try SendOut(s, self.out[..], w)
-    Encoder(s: _, hist: _, out: _, st: _, lt: _, syms: _) := self
+    Encoder(..) := self
 }
 
 /// Ends the Encoder without finishing the stream, and writes nothing. Use
 /// it on an error path and for an Encoder whose Write, Flush or Finish
 /// failed. O(1); frees nothing, since the memory is its arena's.
 export Encoder.Abandon(self) {
-    Encoder(s: _, hist: _, out: _, st: _, lt: _, syms: _) := self
+    Encoder(..) := self
 }
 
 // IntMin is the smaller of x and y.
@@ -192,7 +215,7 @@ IntMin(x: int, y: int): int {
 
 // NewEnc is a bit writer with no bits held and an empty first block.
 NewEnc(): Enc {
-    return Enc(acc: 0, cnt: 0, q: 0, litf: [0; 286], distf: [0; 30], nsym: 0, bstart: 0)
+    return Zero()
 }
 
 // Sum adds data to the trailer's checksum and length.
@@ -212,7 +235,15 @@ Sum(s: mut EncState, data: []u8) {
 // EncodeChunk compresses hist[done..hn] into out as blocks that end at hn,
 // the last one final when final is set (an empty final block when nothing
 // is pending), with hist[0..done] as history.
-EncodeChunk(s: mut EncState, hist: []u8, out: mut []u8, st: mut []u32, lt: mut []u64, syms: mut []u32, final: bool) {
+EncodeChunk(
+    s: mut EncState,
+    hist: []u8,
+    out: mut []u8,
+    st: mut []u32,
+    lt: mut []u64,
+    syms: mut []u32,
+    final: bool,
+) {
     start := s.done
     n := s.hn
     data := hist[0..n]
@@ -221,7 +252,16 @@ EncodeChunk(s: mut EncState, hist: []u8, out: mut []u8, st: mut []u32, lt: mut [
             WriteStored(mut s.e, out, data[start..n], final)
         }
     } else {
-        r := if n - start >= 13 { Scan(mut s.e, out, data, start, mut s.tbase, st, lt, syms) } else { start }
+        r := if n - start >= 13 { Scan(
+            mut s.e,
+            out,
+            data,
+            start,
+            mut s.tbase,
+            st,
+            lt,
+            syms,
+        ) } else { start }
         Lits(mut s.e, out, data, syms, r, n)
         if s.e.nsym > 0 || final {
             FlushBlock(mut s.e, out, data, syms[..], n, final)
@@ -238,7 +278,7 @@ SendOut(s: mut EncState, out: []u8, w: mut Writer): WriteError!void {
         s.failed = true
     }
     if !s.started {
-        try WriteFraming(&*s, w)
+        try WriteFraming(&s, w)
         s.started = true
     }
     try w.Bytes(out[0..s.e.q])

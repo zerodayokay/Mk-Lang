@@ -121,7 +121,7 @@ P1Double(p: &P2): P1 {
     s := FeSquare(FeAdd(p.x, p.y))
     y := FeAdd(yy, xx)
     z := FeSub(yy, xx)
-    return P1(x: FeSub(s, y), y: y, z: z, t: FeSub(zz2, z))
+    return P1(x: FeSub(s, y), y, z, t: FeSub(zz2, z))
 }
 
 PtNeg(p: &Pt): Pt {
@@ -152,11 +152,15 @@ PtFromBytes(b: &[32]u8): ?Pt {
         return none
     }
     x := FeSelect(FeNeg(r.r), r.r, 0 -% (u64(b[31]) >> 7))
-    return some(Pt(x: x, y: y, z: FeOne, t: FeMul(x, y)))
+    return some(Pt(x, y, z: FeOne, t: FeMul(x, y)))
 }
 
 AffineSelect(a: &Affine, b: &Affine, m: u64): Affine {
-    return Affine(ypx: FeSelect(a.ypx, b.ypx, m), ymx: FeSelect(a.ymx, b.ymx, m), t2d: FeSelect(a.t2d, b.t2d, m))
+    return Affine(
+        ypx: FeSelect(a.ypx, b.ypx, m),
+        ymx: FeSelect(a.ymx, b.ymx, m),
+        t2d: FeSelect(a.t2d, b.t2d, m),
+    )
 }
 
 // CombEntry is entry k of BaseComb (tables.mk), NafEntry entry k of
@@ -165,23 +169,77 @@ AffineSelect(a: &Affine, b: &Affine, m: u64): Affine {
 // table.
 CombEntry(k: int): Affine {
     i := 15 * k
-    return Affine(ypx: Fe(l0: BaseComb[i], l1: BaseComb[i + 1], l2: BaseComb[i + 2], l3: BaseComb[i + 3], l4: BaseComb[i + 4]),
-        ymx: Fe(l0: BaseComb[i + 5], l1: BaseComb[i + 6], l2: BaseComb[i + 7], l3: BaseComb[i + 8], l4: BaseComb[i + 9]),
-        t2d: Fe(l0: BaseComb[i + 10], l1: BaseComb[i + 11], l2: BaseComb[i + 12], l3: BaseComb[i + 13], l4: BaseComb[i + 14]))
+    return Affine(ypx: Fe(
+        l0: BaseComb[i],
+        l1: BaseComb[i + 1],
+        l2: BaseComb[i + 2],
+        l3: BaseComb[i + 3],
+        l4: BaseComb[i + 4],
+    ),
+        ymx: Fe(
+            l0: BaseComb[i + 5],
+            l1: BaseComb[i + 6],
+            l2: BaseComb[i + 7],
+            l3: BaseComb[i + 8],
+            l4: BaseComb[i + 9],
+        ),
+        t2d: Fe(
+            l0: BaseComb[i + 10],
+            l1: BaseComb[i + 11],
+            l2: BaseComb[i + 12],
+            l3: BaseComb[i + 13],
+            l4: BaseComb[i + 14],
+    ))
 }
 
 NafEntry(k: int): Affine {
     i := 15 * k
-    return Affine(ypx: Fe(l0: BaseNaf[i], l1: BaseNaf[i + 1], l2: BaseNaf[i + 2], l3: BaseNaf[i + 3], l4: BaseNaf[i + 4]),
-        ymx: Fe(l0: BaseNaf[i + 5], l1: BaseNaf[i + 6], l2: BaseNaf[i + 7], l3: BaseNaf[i + 8], l4: BaseNaf[i + 9]),
-        t2d: Fe(l0: BaseNaf[i + 10], l1: BaseNaf[i + 11], l2: BaseNaf[i + 12], l3: BaseNaf[i + 13], l4: BaseNaf[i + 14]))
+    return Affine(ypx: Fe(
+        l0: BaseNaf[i],
+        l1: BaseNaf[i + 1],
+        l2: BaseNaf[i + 2],
+        l3: BaseNaf[i + 3],
+        l4: BaseNaf[i + 4],
+    ),
+        ymx: Fe(
+            l0: BaseNaf[i + 5],
+            l1: BaseNaf[i + 6],
+            l2: BaseNaf[i + 7],
+            l3: BaseNaf[i + 8],
+            l4: BaseNaf[i + 9],
+        ),
+        t2d: Fe(
+            l0: BaseNaf[i + 10],
+            l1: BaseNaf[i + 11],
+            l2: BaseNaf[i + 12],
+            l3: BaseNaf[i + 13],
+            l4: BaseNaf[i + 14],
+    ))
 }
 
 Naf128Entry(k: int): Affine {
     i := 15 * k
-    return Affine(ypx: Fe(l0: BaseNaf128[i], l1: BaseNaf128[i + 1], l2: BaseNaf128[i + 2], l3: BaseNaf128[i + 3], l4: BaseNaf128[i + 4]),
-        ymx: Fe(l0: BaseNaf128[i + 5], l1: BaseNaf128[i + 6], l2: BaseNaf128[i + 7], l3: BaseNaf128[i + 8], l4: BaseNaf128[i + 9]),
-        t2d: Fe(l0: BaseNaf128[i + 10], l1: BaseNaf128[i + 11], l2: BaseNaf128[i + 12], l3: BaseNaf128[i + 13], l4: BaseNaf128[i + 14]))
+    return Affine(ypx: Fe(
+        l0: BaseNaf128[i],
+        l1: BaseNaf128[i + 1],
+        l2: BaseNaf128[i + 2],
+        l3: BaseNaf128[i + 3],
+        l4: BaseNaf128[i + 4],
+    ),
+        ymx: Fe(
+            l0: BaseNaf128[i + 5],
+            l1: BaseNaf128[i + 6],
+            l2: BaseNaf128[i + 7],
+            l3: BaseNaf128[i + 8],
+            l4: BaseNaf128[i + 9],
+        ),
+        t2d: Fe(
+            l0: BaseNaf128[i + 10],
+            l1: BaseNaf128[i + 11],
+            l2: BaseNaf128[i + 12],
+            l3: BaseNaf128[i + 13],
+            l4: BaseNaf128[i + 14],
+    ))
 }
 
 // CombAt is d 16^(2 row) B for d in [-8, 8], read in constant time: all
@@ -198,7 +256,11 @@ CombAt(row: int, d: i64): Affine {
         r = AffineSelect(&e, &r, m)
     }
     mn := 0 -% neg
-    return Affine(ypx: FeSelect(r.ymx, r.ypx, mn), ymx: FeSelect(r.ypx, r.ymx, mn), t2d: FeSelect(FeNeg(r.t2d), r.t2d, mn))
+    return Affine(
+        ypx: FeSelect(r.ymx, r.ypx, mn),
+        ymx: FeSelect(r.ypx, r.ymx, mn),
+        t2d: FeSelect(FeNeg(r.t2d), r.t2d, mn),
+    )
 }
 
 // PtBaseMult is [s]B for s < 2^255 (a clamped or a reduced scalar): s in

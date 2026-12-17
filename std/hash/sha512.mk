@@ -53,7 +53,19 @@ export struct Sha512State {
 
 /// Returns the state of the empty message. O(1); allocates nothing.
 export Sha512State.New(): Sha512State {
-    return Sha512State(h: [0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1, 0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179], buf: [0; 128], n: 0, total: 0)
+    return Sha512State(
+        h: [
+            0x6a09e667f3bcc908,
+            0xbb67ae8584caa73b,
+            0x3c6ef372fe94f82b,
+            0xa54ff53a5f1d36f1,
+            0x510e527fade682d1,
+            0x9b05688c2b3e6c1f,
+            0x1f83d9abfb41bd6b,
+            0x5be0cd19137e2179,
+        ],
+        ..zero
+    )
 }
 
 // Sha512Round is one round on the working variables, written for the

@@ -8,9 +8,7 @@
 // TdirList lists p and returns the entries, the sum of their sizes and
 // the number that are directories, as count * 1e12 + dirs * 1e9 + sizes.
 TdirList(a: &Arena, io: Io, p: str): i64 {
-    var d := Dir.Open(io, p) else {
-        return -1
-    }
+    var d := Dir.Open(io, p) else return -1
     var n: i64 = 0
     var dirs: i64 = 0
     var size: i64 = 0
@@ -19,9 +17,7 @@ TdirList(a: &Arena, io: Io, p: str): i64 {
             d.Close()
             return -2
         }
-        x := e else {
-            break
-        }
+        x := e else break
         n += 1
         if x.is_dir {
             dirs += 1

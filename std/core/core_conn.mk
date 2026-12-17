@@ -41,7 +41,7 @@ export ErasedBox.Of[T: Send + Share](b: Box[T]): ErasedBox from b {
     Box(ptr, owner, marker) := b
     unsafe "a zero-length marker holds no value; a pointer cast of the box's own address" {
         raw.Forget(marker)
-        return ErasedBox(ptr: raw.PtrCast[T, u8](ptr), owner: owner, key: erased.Key[T]())
+        return ErasedBox(ptr: raw.PtrCast[T, u8](ptr), owner, key: erased.Key[T]())
     }
 }
 
@@ -60,7 +60,7 @@ export ErasedBox.Fill[T: Send + Share](b: Box[?T], x: T): ErasedBox from b, x {
         }
         raw.Write(ptr, some(x))
         raw.Forget(marker)
-        return ErasedBox(ptr: raw.PtrCast[?T, u8](ptr), owner: owner, key: erased.Key[?T]())
+        return ErasedBox(ptr: raw.PtrCast[?T, u8](ptr), owner, key: erased.Key[?T]())
     }
 }
 
@@ -85,7 +85,7 @@ export ErasedBox.Take[T: Send + Share](self): Box[T] from self {
         ErasedMismatch()
     }
     unsafe "Of took ptr and owner apart from a Box[T], and the key says the type is T: this puts the same Box back together" {
-        return Box[T](ptr: raw.PtrCast[u8, T](ptr), owner: owner, marker: [])
+        return Box[T](ptr: raw.PtrCast[u8, T](ptr), owner, marker: [])
     }
 }
 
@@ -117,7 +117,7 @@ export SealedBox.Fill[T: Send + Share](b: Box[?T], x: T): SealedBox from b, x {
         }
         raw.Write(ptr, some(x))
         raw.Forget(marker)
-        return SealedBox(ptr: raw.PtrCast[?T, u8](ptr), owner: owner, key: erased.Key[?T]())
+        return SealedBox(ptr: raw.PtrCast[?T, u8](ptr), owner, key: erased.Key[?T]())
     }
 }
 
@@ -138,7 +138,13 @@ export SealedBox.With[T: Send + Share, A](&self, a: A, f: fn(&T, A): void) {
 /// f may store into *out), argument a and mutable destination out. Returns
 /// void so no loan of self or a escapes. Panics (code 8) when T mismatches.
 /// O(1).
-export SealedBox.WithInto[T: Send + Share, H, A, R](&self, h: H into out, a: A, out: mut R, f: fn(&T, h: H into out, a: A, out: mut R): void) {
+export SealedBox.WithInto[T: Send + Share, H, A, R](
+    &self,
+    h: H into out,
+    a: A,
+    out: mut R,
+    f: fn(&T, h: H into out, a: A, out: mut R): void,
+) {
     if self.key != erased.Key[T]() {
         ErasedMismatch()
     }
@@ -158,7 +164,7 @@ export SealedBox.TakeWith[T: Send + Share, A](self, a: A, f: fn(Box[T], A): void
         ErasedMismatch()
     }
     unsafe "Fill took ptr and owner apart from a Box[T], and the key says the type is T: this puts the same Box back together and hands it to f" {
-        f(Box[T](ptr: raw.PtrCast[u8, T](ptr), owner: owner, marker: []), a)
+        f(Box[T](ptr: raw.PtrCast[u8, T](ptr), owner, marker: []), a)
     }
 }
 
@@ -198,7 +204,12 @@ export ErasedCall.Of[T: Share, F: Plain + Send + Share](state: &T, f: F): Erased
     // alignment, so of that size: it fills the word, with no padding.
     unsafe "F is plain, one word in size and aligned as uint is (checked above), so &f is aligned for a uint load and every byte of it is F's: a copy of its bits" {
         code := raw.Read(raw.PtrCast[F, uint](raw.Of(&f)))
-        return ErasedCall(anchor: &NoBytes, addr: raw.Addr(raw.Of(state)), code: code, key: erased.Key[CallKey[T, F]]())
+        return ErasedCall(
+            anchor: &NoBytes,
+            addr: raw.Addr(raw.Of(state)),
+            code,
+            key: erased.Key[CallKey[T, F]](),
+        )
     }
 }
 

@@ -61,9 +61,7 @@ const GrowMax = 1 << 20
 // GrowText is GrowBytes's answer as a str, Utf8Error when it is not UTF-8.
 GrowText(a: &Arena, io: Io, op: int, p: []u8): Error|OutOfMemory!str from a {
     b := try GrowBytes(a, io, op, p)
-    return rt.StrFrom(b[..]) else {
-        fail Utf8Error
-    }
+    return rt.StrFrom(b[..]) else fail Utf8Error
 }
 
 // GrowBytes runs the rt call op on p into a frame buffer, then into arena

@@ -130,30 +130,18 @@ Expect(s: []u8, i: int, c: u8): bool {
 /// the instant is outside Time's range. O(n); allocates nothing.
 export ParseRfc3339(s: str): ParseError!Time {
     b := s.AsBytes()
-    y := Digits(b, 0, 4) else {
-        fail ParseError
-    }
+    y := Digits(b, 0, 4) else fail ParseError
     if !Expect(b, 4, b'-') || !Expect(b, 7, b'-') || !Expect(b, 13, b':') || !Expect(b, 16, b':') {
         fail ParseError
     }
     if !Expect(b, 10, b'T') && !Expect(b, 10, b't') {
         fail ParseError
     }
-    mo := Digits(b, 5, 2) else {
-        fail ParseError
-    }
-    d := Digits(b, 8, 2) else {
-        fail ParseError
-    }
-    h := Digits(b, 11, 2) else {
-        fail ParseError
-    }
-    mi := Digits(b, 14, 2) else {
-        fail ParseError
-    }
-    se := Digits(b, 17, 2) else {
-        fail ParseError
-    }
+    mo := Digits(b, 5, 2) else fail ParseError
+    d := Digits(b, 8, 2) else fail ParseError
+    h := Digits(b, 11, 2) else fail ParseError
+    mi := Digits(b, 14, 2) else fail ParseError
+    se := Digits(b, 17, 2) else fail ParseError
     if mo < 1 || mo > 12 || d < 1 || d > DaysIn(Cast[i64](y), mo) || h > 23 || mi > 59 || se > 59 {
         fail ParseError
     }
@@ -181,15 +169,11 @@ export ParseRfc3339(s: str): ParseError!Time {
         i += 1
     } else if Expect(b, i, b'+') || Expect(b, i, b'-') {
         neg := b[i] == b'-'
-        oh := Digits(b, i + 1, 2) else {
-            fail ParseError
-        }
+        oh := Digits(b, i + 1, 2) else fail ParseError
         if !Expect(b, i + 3, b':') {
             fail ParseError
         }
-        om := Digits(b, i + 4, 2) else {
-            fail ParseError
-        }
+        om := Digits(b, i + 4, 2) else fail ParseError
         if oh > 23 || om > 59 {
             fail ParseError
         }
@@ -204,10 +188,12 @@ export ParseRfc3339(s: str): ParseError!Time {
     if i != b.Len() {
         fail ParseError
     }
-    secs := DaysFromCivil(Cast[i64](y), mo, d) * SecondsPerDay + Cast[i64](h * 3600 + mi * 60 + se - off)
-    return InRange(secs, ns) else {
-        fail ParseError
-    }
+    secs := DaysFromCivil(
+        Cast[i64](y),
+        mo,
+        d,
+    ) * SecondsPerDay + Cast[i64](h * 3600 + mi * 60 + se - off)
+    return InRange(secs, ns) else fail ParseError
 }
 
 // InRange is the Time of secs and ns (0..10^9), none outside Time's range.

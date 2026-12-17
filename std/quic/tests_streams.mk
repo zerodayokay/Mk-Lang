@@ -36,7 +36,7 @@ T3PeerLimits(): StreamLimits {
 
 T3Code(e: Error): u64 {
     return match e {
-        TransportError(code, frame: _) { code }
+        TransportError(code, ..) { code }
         _ { 9999 }
     }
 }

@@ -346,7 +346,7 @@ export Chan[T].New(a: &Alloc, capacity: int): OutOfMemory!Chan[T] {
     if raw.IsNull(st) {
         fail OutOfMemory
     }
-    return Chan[T](st: st, marker: [])
+    return Chan[T](st, marker: [])
 }
 
 /// Sends x, waiting while there is no receiver and no room. Closed when the
@@ -405,8 +405,7 @@ export Chan[T].Send(&self, io: Io, x: T into self): Canceled|Closed!void {
         }
         return
     }
-    var cell := ChanWaiter[T](next: raw.Null[ChanWaiter[T]](), prev: raw.Null[ChanWaiter[T]](),
-        state: raw.Atomic[u32].New(0), io: io, elem: ElemOf(&x), value: none)
+    var cell := ChanWaiter[T](io, elem: ElemOf(&x), value: none, ..zero)
     w := WaiterOf(mut cell)
     QPush(mut m.sq, w)
     if ChanWatched(st) {
@@ -414,7 +413,7 @@ export Chan[T].Send(&self, io: Io, x: T into self): Canceled|Closed!void {
     }
     ChanUnlock(st, io)
     state := ParkCell(st, w, io, false)
-    ChanWaiter(next: _, prev: _, state: _, io: _, elem: _, value) := cell
+    ChanWaiter(value, ..) := cell
     Discard(value) // a sender's cell never holds a value
     if state == ParkCanceled {
         fail Canceled
@@ -533,13 +532,12 @@ export Chan[T].Recv(&self, io: Io): Canceled|Closed!T {
         ChanUnlock(st, io)
         fail Closed
     }
-    var cell := ChanWaiter[T](next: raw.Null[ChanWaiter[T]](), prev: raw.Null[ChanWaiter[T]](),
-        state: raw.Atomic[u32].New(0), io: io, elem: raw.Null[T](), value: none)
+    var cell := ChanWaiter[T](io, value: none, ..zero)
     w := WaiterOf(mut cell)
     QPush(mut m.rq, w)
     ChanUnlock(st, io)
     state := ParkCell(st, w, io, true)
-    ChanWaiter(next: _, prev: _, state: _, io: _, elem: _, value) := cell
+    ChanWaiter(value, ..) := cell
     x := value else {
         // No sender filled the cell: a sender fills it before it stores 1,
         // so state 1 never reaches here.
@@ -734,7 +732,10 @@ export Chan[T].FreeEach(self, a: &Alloc, const release: fn(T)) {
 // SelQPush links c, cell at of park p, at the tail of q; SelQRemove unlinks
 // a linked c (queued false after). The channel's lock is held. O(1) each.
 SelQPush(q: mut SelQ, c: *SelCell, p: *SelPark, at: int) {
-    SelCellPut(c, SelCell(next: raw.Null[SelCell](), prev: q.tail, park: p, queued: true, at: Trunc[u32](at)))
+    SelCellPut(
+        c,
+        SelCell(next: raw.Null[SelCell](), prev: q.tail, park: p, queued: true, at: Trunc[u32](at)),
+    )
     if raw.IsNull(q.tail) {
         q.head = c
     } else {

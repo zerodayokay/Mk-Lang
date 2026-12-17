@@ -602,7 +602,18 @@ var Coop: CoopWords = CoopWords(base0: raw.Atomic[u64].New(0), size0: raw.Atomic
 /// Registers the task-stack regions and carrier field offsets needed by
 /// cooperative channel yield checks. Called once by std.task before any task runs.
 /// O(1); allocates nothing.
-export CoopInit(b0: u64, s0: u64, sh0: u64, b1: u64, s1: u64, sh1: u64, task: u64, carrier: u64, budget: u64, yield_off: u64) {
+export CoopInit(
+    b0: u64,
+    s0: u64,
+    sh0: u64,
+    b1: u64,
+    s1: u64,
+    sh1: u64,
+    task: u64,
+    carrier: u64,
+    budget: u64,
+    yield_off: u64,
+) {
     Coop.task.Store(task)
     Coop.carrier.Store(carrier)
     Coop.budget.Store(budget)

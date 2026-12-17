@@ -12,7 +12,6 @@ import c.windows
 import c.dxgi
 import c.d3d12
 import std.raw
-import std.mem
 import std.runtime
 
 /// Copies DXIL bytecode into a device-owned shader handle.
@@ -209,7 +208,7 @@ export Device.CreateRenderPipeline(mut self, io: Io, spec: &RenderPipeSpec): Err
         }
     }
 
-    var desc := mem.Zeroed[d3d12.D3d12GraphicsPipelineStateDesc]()
+    var desc := Zero[d3d12.D3d12GraphicsPipelineStateDesc]()
     unsafe "rs_ptr and vs_ptr point to live records with valid DXIL slices" {
         desc.p_root_signature = (*rs_ptr).sig
         desc.vs = d3d12.D3d12ShaderBytecode(
@@ -225,7 +224,7 @@ export Device.CreateRenderPipeline(mut self, io: Io, spec: &RenderPipeSpec): Err
     }
 
     // Input layout: max 16 attributes.
-    var elems: [16]d3d12.D3d12InputElementDesc = [mem.Zeroed[d3d12.D3d12InputElementDesc](); 16]
+    var elems: [16]d3d12.D3d12InputElementDesc = [Zero[d3d12.D3d12InputElementDesc](); 16]
     acnt := spec.attrs.Len()
     sem := "LOC\0"
     for i in 0..acnt {
@@ -259,7 +258,7 @@ export Device.CreateRenderPipeline(mut self, io: Io, spec: &RenderPipeSpec): Err
         if i < tcnt {
             t := &spec.targets[i]
             desc.rtv_formats[i] = Cast[dxgi.DxgiFormat](t.dxgi_format)
-            var rt := mem.Zeroed[d3d12.D3d12RenderTargetBlendDesc]()
+            var rt := Zero[d3d12.D3d12RenderTargetBlendDesc]()
             rt.blend_enable = if t.blend_enable { 1 } else { 0 }
             if t.blend_enable {
                 rt.src_blend = MapBlendFactor(t.color.src, false)
@@ -280,7 +279,7 @@ export Device.CreateRenderPipeline(mut self, io: Io, spec: &RenderPipeSpec): Err
             desc.blend_state.render_target[i] = rt
         } else {
             desc.rtv_formats[i] = dxgi.DxgiFormatUnknown
-            var rt := mem.Zeroed[d3d12.D3d12RenderTargetBlendDesc]()
+            var rt := Zero[d3d12.D3d12RenderTargetBlendDesc]()
             rt.src_blend = d3d12.D3d12BlendOne
             rt.dest_blend = d3d12.D3d12BlendZero
             rt.blend_op = d3d12.D3d12BlendOpAdd
@@ -342,7 +341,7 @@ export Device.CreateRenderPipeline(mut self, io: Io, spec: &RenderPipeSpec): Err
 
     var args := CreateRenderPsoArgs(
         dev: self.dev,
-        desc: desc,
+        desc,
         out_pso: raw.Null[d3d12.ID3D12PipelineState](),
         hr: 0,
     )
@@ -365,7 +364,13 @@ export Device.CreateRenderPipeline(mut self, io: Io, spec: &RenderPipeSpec): Err
 }
 
 /// Compiles a D3D12 compute PSO on runtime.Blocking and returns its handle.
-export Device.CreateComputePipeline(mut self, io: Io, root_sig_nh: u64, cs_nh: u64, label: str): Error!u64 {
+export Device.CreateComputePipeline(
+    mut self,
+    io: Io,
+    root_sig_nh: u64,
+    cs_nh: u64,
+    label: str,
+): Error!u64 {
     if Target.os != Os.Windows {
         fail Unsupported
     }
@@ -375,7 +380,7 @@ export Device.CreateComputePipeline(mut self, io: Io, root_sig_nh: u64, cs_nh: u
 
     var rs_ptr := raw.Null[DxRootSig]()
     var cs_ptr := raw.Null[DxShader]()
-    var desc := mem.Zeroed[d3d12.D3d12ComputePipelineStateDesc]()
+    var desc := Zero[d3d12.D3d12ComputePipelineStateDesc]()
     unsafe "root_sig_nh and cs_nh are live DxRootSig and DxShader records" {
         rs_ptr = raw.FromAddr[DxRootSig](Trunc[uint](root_sig_nh))
         cs_ptr = raw.FromAddr[DxShader](Trunc[uint](cs_nh))
@@ -388,7 +393,7 @@ export Device.CreateComputePipeline(mut self, io: Io, root_sig_nh: u64, cs_nh: u
 
     var args := CreateComputePsoArgs(
         dev: self.dev,
-        desc: desc,
+        desc,
         out_pso: raw.Null[d3d12.ID3D12PipelineState](),
         hr: 0,
     )

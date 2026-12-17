@@ -22,7 +22,15 @@ export SyncDir(p: []u8): OsResult {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system calls; c is NUL-terminated, fd the descriptor openat returned" {
-        fd := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&c)), ORdOnly | ODirectory() | OCloExec, 0, 0, 0)
+        fd := Syscall(
+            Nrs().openat,
+            AtFdcwd,
+            raw.Addr(raw.Data(&c)),
+            ORdOnly | ODirectory() | OCloExec,
+            0,
+            0,
+            0,
+        )
         if IsErr(fd) {
             return Result(fd)
         }

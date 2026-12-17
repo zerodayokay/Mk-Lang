@@ -160,7 +160,14 @@ FmtFloatBits(w: mut Writer, b: u64, wide: bool, spec: u32): WriteError!void {
 // FmtFixed writes mant * 2^(exp - mant_bits) with prec digits after the
 // point (Go's ftoa 'f' path): at most 18 significant digits through one
 // scaling, else the exact Decimal, rounded half to even.
-FmtFixed(w: mut Writer, neg: bool, mant: u64, exp: int, mant_bits: int, prec: int): WriteError!void {
+FmtFixed(
+    w: mut Writer,
+    neg: bool,
+    mant: u64,
+    exp: int,
+    mant_bits: int,
+    prec: int,
+): WriteError!void {
     digits := if exp >= 0 {
         1 + FpLog10Pow2(1 + exp) + prec
     } else {
@@ -377,5 +384,5 @@ FloatDigitsPut(out: mut []u8, d: u64, p: int): (nd: int, dp: int) {
     for nd > 1 && out[nd - 1] == 0x30 {
         nd -= 1
     }
-    return (nd: nd, dp: nd0 + p)
+    return (nd, dp: nd0 + p)
 }

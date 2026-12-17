@@ -31,11 +31,27 @@ import std.time
 const MaxHeadRoom = 1073741824
 
 // DirectFn is the handler of ServeWith and ServeOn.
-type DirectFn[C] = fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void
+type DirectFn[C] = fn(
+    c: &C,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void
 
 // RelayFn is ServeChan's handler, which also takes the server's heap and
 // the channel, and may store the heap into it.
-type RelayFn[C, T] = fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void
+type RelayFn[C, T] = fn(
+    c: &C,
+    h: &Heap into ch,
+    ch: &Chan[T],
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void
 
 /// Listens on addr and serves every connection in a task of its own until
 /// the caller's scope is cancelled, as Serve does, with o's settings and a
@@ -57,7 +73,13 @@ type RelayFn[C, T] = fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io
 /// Fails with Listen's error, or with Accept's Closed or InvalidAddress;
 /// other Accept errors wait and try again as Serve's do. ServeWith is
 /// net.Listen, then ServeOn over the listener, then its Close.
-export ServeWith[C: Share](sys: &System, addr: str, o: &ServerOptions, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void {
+export ServeWith[C: Share](
+    sys: &System,
+    addr: str,
+    o: &ServerOptions,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+): Error!void {
     l := try net.Listen(sys.io, addr)
     defer l.Close()
     try ServeOn(sys.heap, sys.io, &l, o, c, handle)
@@ -80,7 +102,14 @@ export ServeWith[C: Share](sys: &System, addr: str, o: &ServerOptions, c: &C, ha
 /// Closed, and a Sim's listener served with the machine's Io waits and
 /// tries again until the cancel. Fails with Accept's Closed or
 /// InvalidAddress; other Accept errors wait and try again as Serve's do.
-export ServeOn[C: Share](h: &Heap, io: Io, l: &net.Listener, o: &ServerOptions, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void {
+export ServeOn[C: Share](
+    h: &Heap,
+    io: Io,
+    l: &net.Listener,
+    o: &ServerOptions,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+): Error!void {
     try AcceptLoop[C, u8](io, h, h, l, o, c, none, some(handle), none)
 }
 
@@ -107,7 +136,24 @@ export ServeOn[C: Share](h: &Heap, io: Io, l: &net.Listener, o: &ServerOptions, 
 /// caller empties and frees ch before h goes. ch is reached from every
 /// connection's task, so T is Send. Fails with Accept's Closed or
 /// InvalidAddress; other Accept errors wait and try again as Serve's do.
-export ServeChan[C: Share, T: Send](h: &Heap into ch, io: Io, l: &net.Listener, o: &ServerOptions, c: &C, ch: &Chan[T], handle: fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void {
+export ServeChan[C: Share, T: Send](
+    h: &Heap into ch,
+    io: Io,
+    l: &net.Listener,
+    o: &ServerOptions,
+    c: &C,
+    ch: &Chan[T],
+    handle: fn(
+        c: &C,
+        h: &Heap into ch,
+        ch: &Chan[T],
+        a: &Arena,
+        io: Io,
+        req: &Request,
+        res: mut Response,
+        link: &Link,
+    ): Error!void,
+): Error!void {
     try AcceptLoop[C, T](io, h, h, l, o, c, some(ch), none, some(handle))
 }
 
@@ -116,7 +162,17 @@ export ServeChan[C: Share, T: Send](h: &Heap into ch, io: Io, l: &net.Listener, 
 // cancel. Connections' arenas come from h; rh is the heap the relay
 // handler gets, which may go into ch (ServeChan passes its h as both).
 // Exactly one of plain and relay is some, and ch is some with relay.
-AcceptLoop[C: Share, T: Send](io: Io, h: &Heap, rh: &Heap into ch, l: &net.Listener, o: &ServerOptions, c: &C, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T]): Error!void {
+AcceptLoop[C: Share, T: Send](
+    io: Io,
+    h: &Heap,
+    rh: &Heap into ch,
+    l: &net.Listener,
+    o: &ServerOptions,
+    c: &C,
+    ch: ?&Chan[T],
+    plain: ?DirectFn[C],
+    relay: ?RelayFn[C, T],
+): Error!void {
     permits := if o.connections < 1 { 1 } else { o.connections }
     sem := sync.Semaphore.New(permits)
     if h3_server := o.h3 {
@@ -146,12 +202,24 @@ AcceptLoop[C: Share, T: Send](io: Io, h: &Heap, rh: &Heap into ch, l: &net.Liste
     try AcceptTcp(io, h, rh, l, o, &sem, c, ch, plain, relay, false)
 }
 
-AcceptTcp[C: Share, T: Send](io: Io, h: &Heap, rh: &Heap into ch, l: &net.Listener, o: &ServerOptions, sem: &sync.Semaphore, c: &C, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T], mixed: bool): Error!void {
+AcceptTcp[C: Share, T: Send](
+    io: Io,
+    h: &Heap,
+    rh: &Heap into ch,
+    l: &net.Listener,
+    o: &ServerOptions,
+    sem: &sync.Semaphore,
+    c: &C,
+    ch: ?&Chan[T],
+    plain: ?DirectFn[C],
+    relay: ?RelayFn[C, T],
+    mixed: bool,
+): Error!void {
     var delay := 0
     scope s := io.Scope() {
         for {
             if !mixed {
-                sem.Acquire(io, 1) else { return }
+                sem.Acquire(io, 1) else return
             }
             st := l.Accept(io) else e {
                 if !mixed {
@@ -169,9 +237,7 @@ AcceptTcp[C: Share, T: Send](io: Io, h: &Heap, rh: &Heap into ch, l: &net.Listen
                     }
                     _ {
                         delay = Backoff(delay)
-                        io.Sleep(core.DurationOf(i64(delay))) else {
-                            return
-                        }
+                        io.Sleep(core.DurationOf(i64(delay))) else return
                         continue
                     }
                 }
@@ -193,13 +259,32 @@ AcceptTcp[C: Share, T: Send](io: Io, h: &Heap, rh: &Heap into ch, l: &net.Listen
 
 // ServeConn serves one accepted connection, through the acceptor when o
 // has one, then releases it and its permit.
-ServeConn[C: Share](conn: net.Conn, heap: &Heap into conn, io: Io, o: &ServerOptions, sem: &sync.Semaphore, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void) {
+ServeConn[C: Share](
+    conn: net.Conn,
+    heap: &Heap into conn,
+    io: Io,
+    o: &ServerOptions,
+    sem: &sync.Semaphore,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+) {
     ServeRelayConn[C, u8](conn, heap, io, o, sem, c, heap, none, some(handle), none)
 }
 
 // ServeRelayConn is ServeConn with either handler (AcceptLoop's rh, ch,
 // plain and relay).
-ServeRelayConn[C: Share, T: Send](conn: net.Conn, heap: &Heap into conn, io: Io, o: &ServerOptions, sem: &sync.Semaphore, c: &C, rh: &Heap into ch, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T]) {
+ServeRelayConn[C: Share, T: Send](
+    conn: net.Conn,
+    heap: &Heap into conn,
+    io: Io,
+    o: &ServerOptions,
+    sem: &sync.Semaphore,
+    c: &C,
+    rh: &Heap into ch,
+    ch: ?&Chan[T],
+    plain: ?DirectFn[C],
+    relay: ?RelayFn[C, T],
+) {
     defer sem.Release(1)
     if sec := o.secure {
         if o.h2 {
@@ -243,12 +328,30 @@ ServeRelayConn[C: Share, T: Send](conn: net.Conn, heap: &Heap into conn, io: Io,
 
 // ServeOwned serves conn through a cell (link.mk) and closes it, unless a
 // handler took it.
-ServeOwned[C: Share](conn: net.Conn, heap: &Heap, io: Io, o: &ServerOptions, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void) {
+ServeOwned[C: Share](
+    conn: net.Conn,
+    heap: &Heap,
+    io: Io,
+    o: &ServerOptions,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+) {
     ServeRelayOwned[C, u8](conn, heap, io, o, c, heap, none, some(handle), none, false)
 }
 
 // ServeRelayOwned is ServeOwned with either handler.
-ServeRelayOwned[C: Share, T: Send](conn: net.Conn, heap: &Heap, io: Io, o: &ServerOptions, c: &C, rh: &Heap into ch, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T], secure: bool) {
+ServeRelayOwned[C: Share, T: Send](
+    conn: net.Conn,
+    heap: &Heap,
+    io: Io,
+    o: &ServerOptions,
+    c: &C,
+    rh: &Heap into ch,
+    ch: ?&Chan[T],
+    plain: ?DirectFn[C],
+    relay: ?RelayFn[C, T],
+    secure: bool,
+) {
     cell := Mutex[?net.Conn].New(some(conn))
     var empty_pre: [0]u8 = []
     ServeConnLoop(&cell, heap, io, o, c, rh, ch, plain, relay, &empty_pre, secure)
@@ -258,7 +361,18 @@ ServeRelayOwned[C: Share, T: Send](conn: net.Conn, heap: &Heap, io: Io, o: &Serv
 // CallHandler calls the loop's handler for one request: plain with c, or
 // relay with c, rh and the channel. With neither it fails with 500, which
 // no entry point lets happen.
-CallHandler[C: Share, T: Send](c: &C, rh: &Heap into ch, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+CallHandler[C: Share, T: Send](
+    c: &C,
+    rh: &Heap into ch,
+    ch: ?&Chan[T],
+    plain: ?DirectFn[C],
+    relay: ?RelayFn[C, T],
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     if f := plain {
         try f(c, a, io, req, res, link)
         return
@@ -294,7 +408,13 @@ CloseConn(conn: net.Conn, io: Io) {
 // byte (started, set here when the read that brought it returns, so the
 // idle wait before it never counts against request_header). 0 when the
 // peer closed, a limit passed or the read failed.
-HeadRead(conn: &Mutex[?net.Conn], io: Io, buf: mut []u8, o: &ServerOptions, started: mut ?time.Instant): int {
+HeadRead(
+    conn: &Mutex[?net.Conn],
+    io: Io,
+    buf: mut []u8,
+    o: &ServerOptions,
+    started: mut ?time.Instant,
+): int {
     var wait := o.keep_alive
     if t := *started {
         left := o.request_header.Nanos() - time.Now(io).Since(t).Nanos()
@@ -329,7 +449,14 @@ BodyRead(conn: &Mutex[?net.Conn], io: Io, buf: mut []u8, o: &ServerOptions): int
 
 // ConnErrorReply answers code with an empty body and Connection: close
 // over a net.Conn, as ErrorReply does over a stream.
-ConnErrorReply(conn: &Mutex[?net.Conn], io: Io, wb: mut [4096]u8, a: &Arena, pace: time.Duration, code: int) {
+ConnErrorReply(
+    conn: &Mutex[?net.Conn],
+    io: Io,
+    wb: mut [4096]u8,
+    a: &Arena,
+    pace: time.Duration,
+    code: int,
+) {
     var res := Response.New(a)
     res.code = code
     res.close = true
@@ -350,9 +477,7 @@ CellLinger(cell: &Mutex[?net.Conn], io: Io) {
 // LingerConn shuts conn's write side, then reads and drops what comes, as
 // ErrorReply does.
 LingerConn(conn: &net.Conn, io: Io) {
-    conn.Shutdown(io, net.Shutdown.Write) else {
-        return
-    }
+    conn.Shutdown(io, net.Shutdown.Write) else return
     var buf: [4096]u8 = [0; 4096]
     var total := 0
     t0 := time.Now(io)
@@ -384,11 +509,21 @@ LingerConn(conn: &net.Conn, io: Io) {
 // closes, a request asks to close, an error ends it or the scope is
 // cancelled; a response write that fails ends it, so a connection whose
 // write was cut off is never reused.
-ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o: &ServerOptions, c: &C, rh: &Heap into ch, ch: ?&Chan[T], plain: ?DirectFn[C], relay: ?RelayFn[C, T], pre: []u8, secure: bool) {
+ServeConnLoop[C: Share, T: Send](
+    conn: &Mutex[?net.Conn],
+    heap: &Heap,
+    io: Io,
+    o: &ServerOptions,
+    c: &C,
+    rh: &Heap into ch,
+    ch: ?&Chan[T],
+    plain: ?DirectFn[C],
+    relay: ?RelayFn[C, T],
+    pre: []u8,
+    secure: bool,
+) {
     limit := o.header_bytes
-    var arena := Arena.New(heap) else {
-        return
-    }
+    var arena := Arena.New(heap) else return
     defer arena.Free()
     var rb: [8192]u8 = [0; 8192]
     var wb: [4096]u8 = [0; 4096]
@@ -406,7 +541,7 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
         // Find the head in rb: skip empty lines before it (RFC 9112 2.2),
         // refuse a bare LF, stop after CRLF CRLF. A head that does not fit
         // rb goes on in the arena (the large-header path below).
-        var p := HeadPos(s: s, scan: s, skipped: 0, hend: -1, bad: -1)
+        var p := HeadPos(s, scan: s, skipped: 0, hend: -1, bad: -1)
         var big := false
         for p.hend < 0 && p.bad < 0 {
             p = HeadScan(&rb, p, e)
@@ -597,7 +732,15 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
         var h1_body: ?&Mutex[H1BodyState] = none
         if o.stream_bodies && (h.chunked || length > 0) {
             pre_n := if !h.chunked && e - s > length { length } else { e - s }
-            hb_state := NewH1BodyIn(&arena, rb[s..s + pre_n], h.chunked, length, o.body_bytes, used, o.header_bytes) else {
+            hb_state := NewH1BodyIn(
+                &arena,
+                rb[s..s + pre_n],
+                h.chunked,
+                length,
+                o.body_bytes,
+                used,
+                o.header_bytes,
+            ) else {
                 ConnErrorReply(conn, io, mut wb, &arena, o.request_header, 500)
                 return
             }
@@ -608,7 +751,7 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
                 e = 0
             }
         } else if !o.stream_bodies && h.chunked {
-            var st := Chunk(state: CkSize, size: 0, digits: 0, off: 0, meta: 0)
+            var st := Chunk(state: CkSize, ..zero)
             budget := o.body_bytes
             var fault := 0
             for st.state != CkDone && fault == 0 {
@@ -694,20 +837,36 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
                 bn += n
             }
         }
-        req := Request(method: h.method, path: h.path, query: h.query, headers: h.headers, params: List[Header].New(&arena).Done()[..], body: body[0..bn])
+        req := Request(
+            method: h.method,
+            path: h.path,
+            query: h.query,
+            headers: h.headers,
+            params: List[Header].New(&arena).Done()[..],
+            body: body[0..bn],
+        )
         req_ver := if h.minor == 0 { HttpVersion.Http10 } else { HttpVersion.Http11 }
         var res := Response.New(&arena)
         res.head = h.method == "HEAD"
         res.close = h.close
         res.version = req_ver
         res.secure = secure
-        link := Link(version: req_ver, peer: peer, cell: some(conn), h2: none, h3: none, h1_body: h1_body, h2_body: none, h3_body: none, arena: some(&arena), h3_port: o.h3_port, io: io, rest: rb[s..e], pace: o.request_header)
+        link := Link(
+            version: req_ver,
+            peer,
+            cell: some(conn),
+            h1_body,
+            arena: some(&arena),
+            h3_port: o.h3_port,
+            io,
+            rest: rb[s..e],
+            pace: o.request_header,
+            ..zero
+        )
         if h.minor == 0 && !h.close {
             // An HTTP/1.0 client keeps the connection only when the reply
             // says so (RFC 9112 9.3, appendix C.2.2).
-            res.Header("Connection", "keep-alive") else {
-                return
-            }
+            res.Header("Connection", "keep-alive") else return
         }
         // Set before the handler, for Flush, and again after it, so a
         // handler's own Response.New cannot clear it: an HTTP/1.0 client
@@ -738,7 +897,7 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
                         err_status = 413
                     }
                 }
-                BadRequest(offset: _) {
+                BadRequest {
                     if !o.stream_bodies || res.fl.head {
                         failed = true
                     } else {
@@ -765,7 +924,13 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
             if !res.close && !failed && err_status == 0 {
                 H1DrainBody(conn, hb_st, io, o.request_header, DrainMax)
             }
-            (rest: rem, done: bdone, too_large: b413, bad: b400, failed: bfail) := H1FinishBody(hb_st, io, mut rb)
+            (
+                rest: rem,
+                done: bdone,
+                too_large: b413,
+                bad: b400,
+                failed: bfail,
+            ) := H1FinishBody(hb_st, io, mut rb)
             if rem > 0 {
                 s = 0
                 e = rem
@@ -807,7 +972,7 @@ ServeConnLoop[C: Share, T: Send](conn: &Mutex[?net.Conn], heap: &Heap, io: Io, o
             // connection.
             res.Clear(500)
         }
-        res.AdvertiseH3(o.h3_port) else { return }
+        res.AdvertiseH3(o.h3_port) else return
         if !res.close {
             // A handler's Connection: close ends the connection after this
             // reply (RFC 9112 9.6): no later request on it is served.

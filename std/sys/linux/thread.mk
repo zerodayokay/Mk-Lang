@@ -102,7 +102,7 @@ export ThreadStart(entry: fn(*u8), arg: *u8, stack: int): OsResult {
         _ = StackTable()
         top := raw.Offset(base, total - 64)
         rec := raw.PtrCast[u8, ThreadRec](top)
-        raw.Write(rec, ThreadRec(entry: entry, arg: arg, tid: 0, ctid: 1, lo: raw.Addr(base) + Trunc[uint](ps),
+        raw.Write(rec, ThreadRec(entry, arg, tid: 0, ctid: 1, lo: raw.Addr(base) + Trunc[uint](ps),
             hi: raw.Addr(base) + Trunc[uint](total), detached: 1))
         r := Clone(CloneThread, top, raw.Of(&(*rec).tid), raw.Of(&(*rec).ctid), 0, ThreadMain, top)
         if IsErr(r) {
@@ -283,6 +283,7 @@ StackClaim(lo: uint, hi: uint): int {
 
 // RaiseStackHigh raises Stacks.high to at least n.
 RaiseStackHigh(n: u64) {
+    // Edge: monotonic high-water mark published after StackPublish; SlowThreadId acquires it.
     for {
         cur := Stacks.high.Load()
         if cur >= n || Stacks.high.Cas(cur, n) {
@@ -328,7 +329,10 @@ AltStackInit(): uint {
     ss[0] = u64(raw.Addr(p))
     ss[2] = u64(AltStackBytes)
     unsafe "system call; ss is a stack_t" {
-        if Commit(p, AltStackBytes) && !IsErr(Syscall(Nrs().sigaltstack, raw.Addr(raw.Data(&ss)), 0, 0, 0, 0, 0)) {
+        if Commit(
+            p,
+            AltStackBytes,
+        ) && !IsErr(Syscall(Nrs().sigaltstack, raw.Addr(raw.Data(&ss)), 0, 0, 0, 0, 0)) {
             return raw.Addr(p)
         }
     }
@@ -416,7 +420,10 @@ export ThreadStackBounds(): (lo: uint, hi: uint) {
         tid := Trunc[u32](ThreadId())
         for i in 0..StackSlots {
             if (*StackTid(t, i)).Load() == tid {
-                return (lo: Trunc[uint](Get64(t, i * 32 + 8)), hi: Trunc[uint](Get64(t, i * 32 + 16)))
+                return (
+                    lo: Trunc[uint](Get64(t, i * 32 + 8)),
+                    hi: Trunc[uint](Get64(t, i * 32 + 16)),
+                )
             }
         }
     }

@@ -114,7 +114,10 @@ KtTrusted(a: &Arena, recs: []u8): []Certificate from a {
 KtNames(a: &Arena, pool: []Certificate): str from a {
     var s := ""
     for c in pool {
-        s = if Same(c.data, KtDer(a, b'r')) { a.Fmt("{s}r", (s,)).Must() } else { a.Fmt("{s}l", (s,)).Must() }
+        s = if Same(
+            c.data,
+            KtDer(a, b'r'),
+        ) { a.Fmt("{s}r", (s)).Must() } else { a.Fmt("{s}l", (s)).Must() }
     }
     return s
 }
@@ -208,7 +211,11 @@ test "Keychain-Native KeychainRoots is Unsupported off macOS; on macOS it names 
     var small: [8]u8 = [0xAA; 8]
     // On a blocking-pool thread, as KcLoad asks: the frameworks need its
     // stack.
-    r := runtime.Blocking(sys.io, KcJob(out: mut small, value: 0, err: core.SysErr.None), KcRun).Must()
+    r := runtime.Blocking(
+        sys.io,
+        KcJob(out: mut small, value: 0, err: core.SysErr.None),
+        KcRun,
+    ).Must()
     if Target.os != core.Os.Macos {
         Assert(r.err == core.SysErr.Unsupported)
         var out := List[Certificate].New(sys.arena)
@@ -266,9 +273,7 @@ test "Keychain-Native on macOS the records hold Apple's roots, and SystemRoots i
 }
 
 test "Keychain-Env [env SSL_CERT_FILE=/mk-x509-no-such-file SSL_CERT_DIR=/mk-x509-no-such-dir] the variables name the roots, so the Keychain is not read" (sys: &System) {
-    file := sys.Env("SSL_CERT_FILE") else {
-        return
-    }
+    file := sys.Env("SSL_CERT_FILE") else return
     if file != "/mk-x509-no-such-file" {
         return
     }

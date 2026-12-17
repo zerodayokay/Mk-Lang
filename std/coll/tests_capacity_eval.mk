@@ -47,9 +47,7 @@ CpFnv(h: u64, x: int): u64 {
 // the step that failed.
 CpEvalHeap(a: &Alloc): u64 {
     var h: u64 = 14695981039346656037
-    var l := HeapList[int].WithCapacity(a, 10) else {
-        return 1
-    }
+    var l := HeapList[int].WithCapacity(a, 10) else return 1
     for i in 0..10 {
         l.Push(a, i * 7) else {
             l.Free(a)
@@ -67,9 +65,7 @@ CpEvalHeap(a: &Alloc): u64 {
         h = CpFnv(h, l[i])
     }
     l.Free(a)
-    var m := HeapMap[int, int].WithCapacity(a, 50) else {
-        return 4
-    }
+    var m := HeapMap[int, int].WithCapacity(a, 50) else return 4
     for i in 0..50 {
         m.Set(a, i * 7919 % 1009, i) else {
             m.Free(a)
@@ -93,9 +89,7 @@ CpEvalHeap(a: &Alloc): u64 {
     m.Clear()
     h = CpFnv(CpFnv(h, m.Cap()), m.Len())
     m.Free(a)
-    var t := TextMap[int].WithCapacity(a, 20) else {
-        return 7
-    }
+    var t := TextMap[int].WithCapacity(a, 20) else return 7
     keys := ["a", "fifteen bytes!!", "sixteen bytes!!!", "a key long enough to be copied", "k"]
     for i in 0..keys.Len() {
         t.Set(a, keys[i], i) else {
@@ -111,9 +105,7 @@ CpEvalHeap(a: &Alloc): u64 {
     t.Clear(a)
     h = CpFnv(CpFnv(h, t.Cap()), t.Len())
     t.Free(a)
-    var d := HeapDeque[int].WithCapacity(a, 8) else {
-        return 9
-    }
+    var d := HeapDeque[int].WithCapacity(a, 8) else return 9
     for i in 0..5 {
         d.PushFront(a, -1 - i) else {
             d.Free(a)
@@ -145,26 +137,16 @@ CpEvalHeap(a: &Alloc): u64 {
 // are the step that failed.
 CpEvalArena(ar: &Arena): u64 {
     var h: u64 = 14695981039346656037
-    var l := List[int].WithCapacity(ar, 6) else {
-        return 1
-    }
+    var l := List[int].WithCapacity(ar, 6) else return 1
     for i in 0..4 {
-        l.Push(i) else {
-            return 2
-        }
+        l.Push(i) else return 2
     }
-    l.Reserve(10) else {
-        return 3
-    }
+    l.Reserve(10) else return 3
     l.ShrinkToFit()
     h = CpFnv(CpFnv(h, l.Cap()), l.Len())
-    var m := Map[int, int].WithCapacity(ar, 20) else {
-        return 4
-    }
+    var m := Map[int, int].WithCapacity(ar, 20) else return 4
     for i in 0..20 {
-        m.Set(i * 31, i) else {
-            return 5
-        }
+        m.Set(i * 31, i) else return 5
     }
     for i in 0..15 {
         k := i * 31
@@ -177,24 +159,14 @@ CpEvalArena(ar: &Arena): u64 {
     }
     m.Clear()
     h = CpFnv(h, m.Len())
-    var s := Set[int].WithCapacity(ar, 9) else {
-        return 6
-    }
-    s.Reserve(30) else {
-        return 7
-    }
+    var s := Set[int].WithCapacity(ar, 9) else return 6
+    s.Reserve(30) else return 7
     h = CpFnv(h, s.Cap())
-    var d := Deque[int].WithCapacity(ar, 4) else {
-        return 8
-    }
+    var d := Deque[int].WithCapacity(ar, 4) else return 8
     for i in 0..3 {
-        d.PushFront(i) else {
-            return 9
-        }
+        d.PushFront(i) else return 9
     }
-    d.Reserve(9) else {
-        return 10
-    }
+    d.Reserve(9) else return 10
     h = CpFnv(h, d.Cap())
     for i in 0..d.Len() {
         h = CpFnv(h, *d.Get(i).Must())
@@ -208,9 +180,7 @@ CpEvalDigest(): u64 {
     unsafe "a heap over mem, which outlives every use below" {
         heap := core.MakeHeap(raw.DataMut(mut mem), raw.Of(&CpEvalTable))
         hd := CpEvalHeap(heap.Alloc())
-        var ar := Arena.New(&heap) else {
-            return 13
-        }
+        var ar := Arena.New(&heap) else return 13
         ad := CpEvalArena(&ar)
         ar.Free()
         if hd <= 64 {

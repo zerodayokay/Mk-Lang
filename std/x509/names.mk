@@ -52,9 +52,7 @@ SanNames(a: &Arena, san: []u8 into a): OutOfMemory!List[str] from a, san {
     var out := List[str].New(a)
     var c := Cur(der: san, pos: 0, end: san.Len())
     for c.More() {
-        g := c.Next() else {
-            break
-        }
+        g := c.Next() else break
         if g.class != 2 || g.cons {
             continue
         }
@@ -92,17 +90,13 @@ AttrName(o: []u8): str {
 NameText(a: &Arena, name: []u8): OutOfMemory!str from a {
     var t := Text.New(a)
     var top := Cur(der: name, pos: 0, end: name.Len())
-    whole := top.Next() else {
-        return ""
-    }
+    whole := top.Next() else return ""
     // The RDNs are written last first: their elements are kept in a, then
     // visited backwards, so the walk is O(name).
     var rdns := List[El].New(a)
     var rc := Inside(name, &whole)
     for rc.More() {
-        e := rc.Next() else {
-            break
-        }
+        e := rc.Next() else break
         try rdns.Push(e)
     }
     count := rdns.Len()
@@ -114,20 +108,14 @@ NameText(a: &Arena, name: []u8): OutOfMemory!str from a {
         var atvs := Inside(name, &rdn)
         var first := true
         for atvs.More() {
-            atv := atvs.Next() else {
-                break
-            }
+            atv := atvs.Next() else break
             if !first {
                 try t.Push("+")
             }
             first = false
             var parts := Inside(name, &atv)
-            oe := parts.Next() else {
-                break
-            }
-            ve := parts.Next() else {
-                break
-            }
+            oe := parts.Next() else break
+            ve := parts.Next() else break
             try AttrText(a, mut t, name, &oe, &ve)
         }
     }

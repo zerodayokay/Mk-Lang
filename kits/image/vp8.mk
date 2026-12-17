@@ -26,8 +26,8 @@ NewVp8Bool(data: []u8): image.Error!Vp8Bool from data {
     b1 := if data.Len() > 1 { u32(data[1]) } else { 0 }
     pos := if data.Len() > 1 { 2 } else { 1 }
     return Vp8Bool(
-        data: data,
-        pos: pos,
+        data,
+        pos,
         range: 255,
         value: (b0 << 8) | b1,
         bit_count: 8,
@@ -207,7 +207,7 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
     if b0.ReadBit(128) != 0 { uv_dc_d = b0.ReadSigned(4) }
     if b0.ReadBit(128) != 0 { uv_ac_d = b0.ReadSigned(4) }
 
-    var dequants: [4]Vp8Dequant = [Vp8Dequant(y1_dc: 0, y1_ac: 0, y2_dc: 0, y2_ac: 0, uv_dc: 0, uv_ac: 0); 4]
+    var dequants: [4]Vp8Dequant = Zero()
     for s in 0..4 {
         qi := if !use_seg {
             y_ac_qi
@@ -327,7 +327,16 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                 if y_mode != 4 {
                     var wht_in: [16]i32 = [0; 16]
                     ctx0 := Cast[int](top_nz_y2[mx]) + Cast[int](left_nz_y2)
-                    nz2 := DecodeVp8Block(mut td, &cprobs, 1, 0, ctx0, dq.y2_dc, dq.y2_ac, mut wht_in)
+                    nz2 := DecodeVp8Block(
+                        mut td,
+                        &cprobs,
+                        1,
+                        0,
+                        ctx0,
+                        dq.y2_dc,
+                        dq.y2_ac,
+                        mut wht_in,
+                    )
                     top_nz_y2[mx] = nz2
                     left_nz_y2 = nz2
                     Wht4x4(&wht_in, mut y2_dc)
@@ -339,7 +348,16 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                         bi := by * 4 + bx
                         ctx := Cast[int](top_nz_y[mx * 4 + bx]) + Cast[int](left_nz_y[by])
                         var blk: [16]i32 = [0; 16]
-                        nz := DecodeVp8Block(mut td, &cprobs, y_plane_type, first_y_k, ctx, dq.y1_dc, dq.y1_ac, mut blk)
+                        nz := DecodeVp8Block(
+                            mut td,
+                            &cprobs,
+                            y_plane_type,
+                            first_y_k,
+                            ctx,
+                            dq.y1_dc,
+                            dq.y1_ac,
+                            mut blk,
+                        )
                         if y_mode != 4 {
                             blk[0] = y2_dc[bi]
                         }
@@ -356,7 +374,16 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                         bi := cy * 2 + cx
                         ctx := Cast[int](top_nz_u[mx * 2 + cx]) + Cast[int](left_nz_u[cy])
                         var blk: [16]i32 = [0; 16]
-                        nz := DecodeVp8Block(mut td, &cprobs, 2, 0, ctx, dq.uv_dc, dq.uv_ac, mut blk)
+                        nz := DecodeVp8Block(
+                            mut td,
+                            &cprobs,
+                            2,
+                            0,
+                            ctx,
+                            dq.uv_dc,
+                            dq.uv_ac,
+                            mut blk,
+                        )
                         top_nz_u[mx * 2 + cx] = nz
                         left_nz_u[cy] = nz
                         bo := bi * 16
@@ -370,7 +397,16 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                         bi := cy * 2 + cx
                         ctx := Cast[int](top_nz_v[mx * 2 + cx]) + Cast[int](left_nz_v[cy])
                         var blk: [16]i32 = [0; 16]
-                        nz := DecodeVp8Block(mut td, &cprobs, 2, 0, ctx, dq.uv_dc, dq.uv_ac, mut blk)
+                        nz := DecodeVp8Block(
+                            mut td,
+                            &cprobs,
+                            2,
+                            0,
+                            ctx,
+                            dq.uv_dc,
+                            dq.uv_ac,
+                            mut blk,
+                        )
                         top_nz_v[mx * 2 + cx] = nz
                         left_nz_v[cy] = nz
                         bo := bi * 16
@@ -403,16 +439,35 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
                 for by in 0..4 {
                     for bx in 0..4 {
                         bo := (by * 4 + bx) * 16
-                        AddIdct4x4(y_coeffs[bo..bo + 16], y_plane, yw, mx * 16 + bx * 4, my * 16 + by * 4)
+                        AddIdct4x4(
+                            y_coeffs[bo..bo + 16],
+                            y_plane,
+                            yw,
+                            mx * 16 + bx * 4,
+                            my * 16 + by * 4,
+                        )
                     }
                 }
             } else {
                 for by in 0..4 {
                     for bx in 0..4 {
                         bi := by * 4 + bx
-                        PredictBlock4(y_plane, yw, mx * 16 + bx * 4, my * 16 + by * 4, bx == 3 && by > 0, b_modes[bi])
+                        PredictBlock4(
+                            y_plane,
+                            yw,
+                            mx * 16 + bx * 4,
+                            my * 16 + by * 4,
+                            bx == 3 && by > 0,
+                            b_modes[bi],
+                        )
                         bo := bi * 16
-                        AddIdct4x4(y_coeffs[bo..bo + 16], y_plane, yw, mx * 16 + bx * 4, my * 16 + by * 4)
+                        AddIdct4x4(
+                            y_coeffs[bo..bo + 16],
+                            y_plane,
+                            yw,
+                            mx * 16 + bx * 4,
+                            my * 16 + by * 4,
+                        )
                     }
                 }
             }

@@ -48,14 +48,14 @@ const GroupMsb: u64 = 0x8080808080808080
 // EmptyTable is a table of capacity 0 whose every hash is the fold hash
 // (New's tables); it allocates nothing.
 EmptyTable[K, V](): Table[K, V] {
-    return Table[K, V](ctrl: raw.Null[u8](), slots: raw.Null[Slot[K, V]](), used: 0, cap: 0, growth: 0, k0: 0, k1: 0, keyed: false)
+    return Zero()
 }
 
 // EmptyTableKeyed is a table of capacity 0 whose every hash is SipHash-1-3
 // under key (NewKeyed's tables), whatever the key; it allocates
 // nothing.
 EmptyTableKeyed[K, V](key: HashKey): Table[K, V] {
-    return Table[K, V](ctrl: raw.Null[u8](), slots: raw.Null[Slot[K, V]](), used: 0, cap: 0, growth: 0, k0: key.k0, k1: key.k1, keyed: true)
+    return Table[K, V](k0: key.k0, k1: key.k1, keyed: true, ..zero)
 }
 
 Table[K, V].Count(&self): int {
@@ -143,7 +143,7 @@ HashOf[K: Hash](k: &K): u64 {
         }
         return FoldU64K[K](0)
     }
-    var h := Hasher(v0: FoldF0, v1: 0, v2: FoldF4, v3: 0, tail: 0, ntail: 0, total: 0, sip: false, half: false)
+    var h := Hasher(v0: FoldF0, v2: FoldF4, ..zero)
     k.Hash(mut h)
     return FoldFinishK[K](&h)
 }
@@ -431,7 +431,7 @@ TableLookup[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, free:
             }
         }
         if (EmptyMask(lo) | EmptyMask(hi)) != 0 {
-            return (at: -1, free: free)
+            return (at: -1, free)
         }
         stride = stride +% TableGroupWidth
         pos = (pos +% stride) & mask
@@ -463,7 +463,7 @@ TableLookupSimd[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, f
             }
         }
         if (g == vemp).Bits() != 0 {
-            return (at: -1, free: free)
+            return (at: -1, free)
         }
         stride = stride +% TableGroupWidth
         pos = (pos +% stride) & mask
@@ -566,9 +566,15 @@ TableErase[K, V](t: mut Table[K, V], i: int) {
         TableEraseShortSimd(t.ctrl, i, before)
     } else {
         lo_a := EmptyMask(GroupAt(t.ctrl, i))
-        after := if lo_a != 0 { raw.Ctz64(lo_a) >> 3 } else { 8 +% (raw.Ctz64(EmptyMask(GroupAt(t.ctrl, i +% 8))) >> 3) }
+        after := if lo_a != 0 { raw.Ctz64(lo_a) >> 3 } else { 8 +% (raw.Ctz64(EmptyMask(GroupAt(
+            t.ctrl,
+            i +% 8,
+        ))) >> 3) }
         hi_b := EmptyMask(GroupAt(t.ctrl, before +% 8))
-        prior := if hi_b != 0 { raw.Clz64(hi_b) >> 3 } else { 8 +% (raw.Clz64(EmptyMask(GroupAt(t.ctrl, before))) >> 3) }
+        prior := if hi_b != 0 { raw.Clz64(hi_b) >> 3 } else { 8 +% (raw.Clz64(EmptyMask(GroupAt(
+            t.ctrl,
+            before,
+        ))) >> 3) }
         after +% prior < TableGroupWidth
     }
     if empty {
@@ -610,7 +616,16 @@ TableResize[K: Hash + Eq, V](t: mut Table[K, V], a: &Alloc, free: bool, newcap: 
         }
         slots = BytesAs[Slot[K, V]](p)
     }
-    var nt := Table[K, V](ctrl: ctrl, slots: slots, used: t.used, cap: newcap, growth: newcap * 7 / 8 - t.used, k0: t.k0, k1: t.k1, keyed: t.keyed)
+    var nt := Table[K, V](
+        ctrl,
+        slots,
+        used: t.used,
+        cap: newcap,
+        growth: newcap * 7 / 8 - t.used,
+        k0: t.k0,
+        k1: t.k1,
+        keyed: t.keyed,
+    )
     for i in 0..t.cap {
         if CtrlAt(t.ctrl, i) < CtrlDeleted {
             hash := TableHash(&*t, SlotRef(KeyAt(t.slots, i), 0))

@@ -118,14 +118,26 @@ DriftOnStack[T](s: mut []T, cap: int, const less: fn(&T, &T): bool) {
     }
     var words: [512]u64 = [0; 512]
     unsafe "words is 4,096 bytes aligned to 8, and DriftStackCap is at least cap only for a T of 1 to 4,096 bytes aligned to at most 8: cap slots of T, each aligned, lie in words, and hold no value until a move puts one there" {
-        DriftSort(s, raw.PtrCast[[512]u64, T](raw.OfMut(mut words)), cap, s.Len() <= 2 * DriftSmall, less)
+        DriftSort(
+            s,
+            raw.PtrCast[[512]u64, T](raw.OfMut(mut words)),
+            cap,
+            s.Len() <= 2 * DriftSmall,
+            less,
+        )
     }
 }
 
 DriftOnStack64[T](s: mut []T, cap: int, const less: fn(&T, &T): bool) {
     var small: [64]u64 = [0; 64]
     unsafe "small is 512 bytes aligned to 8, and DriftStackCap / 8 is at least cap only for a T of 1 to 512 bytes aligned to at most 8: cap slots of T, each aligned, lie in small, and hold no value until a move puts one there" {
-        DriftSort(s, raw.PtrCast[[64]u64, T](raw.OfMut(mut small)), cap, s.Len() <= 2 * DriftSmall, less)
+        DriftSort(
+            s,
+            raw.PtrCast[[64]u64, T](raw.OfMut(mut small)),
+            cap,
+            s.Len() <= 2 * DriftSmall,
+            less,
+        )
     }
 }
 
@@ -228,7 +240,15 @@ DriftLimit(n: int): int {
 // DriftCreateRun is the run at s[at..]: a found run of at least good
 // elements, reversed when strictly descending; else, eager, the next
 // DriftSmall (or fewer) sorted; else the next good (or fewer), unsorted.
-DriftCreateRun[T](s: mut []T, at: int, buf: *T, cap: int, good: int, eager: bool, const less: fn(&T, &T): bool): int {
+DriftCreateRun[T](
+    s: mut []T,
+    at: int,
+    buf: *T,
+    cap: int,
+    good: int,
+    eager: bool,
+    const less: fn(&T, &T): bool,
+): int {
     len := s.Len() - at
     if len >= good && len >= 2 {
         var k := 2
@@ -260,7 +280,16 @@ DriftCreateRun[T](s: mut []T, at: int, buf: *T, cap: int, good: int, eager: bool
 // DriftLogicalMerge merges the runs left and right that lie in s[a..b]:
 // two unsorted ones that fit the scratch together make one unsorted run;
 // otherwise the unsorted one (or both) is quicksorted and the two merged.
-DriftLogicalMerge[T](s: mut []T, a: int, b: int, buf: *T, cap: int, left: int, right: int, const less: fn(&T, &T): bool): int {
+DriftLogicalMerge[T](
+    s: mut []T,
+    a: int,
+    b: int,
+    buf: *T,
+    cap: int,
+    left: int,
+    right: int,
+    const less: fn(&T, &T): bool,
+): int {
     len := b - a
     if len > cap || DriftSorted(left) || DriftSorted(right) {
         m := a + DriftRunLen(left)
@@ -285,7 +314,16 @@ DriftLogicalMerge[T](s: mut []T, a: int, b: int, buf: *T, cap: int, left: int, r
 // greater than it, or that leaves nothing less than it, is a repeat of the
 // range's least value, so the range splits into its equals, which are done,
 // and the rest. After limit bad pivots an eager DriftSort sorts the range.
-DriftQuick[T](s: mut []T, a0: int, b0: int, buf: *T, cap: int, limit0: int, anc0: int, const less: fn(&T, &T): bool) {
+DriftQuick[T](
+    s: mut []T,
+    a0: int,
+    b0: int,
+    buf: *T,
+    cap: int,
+    limit0: int,
+    anc0: int,
+    const less: fn(&T, &T): bool,
+) {
     var a := a0
     var b := b0
     var limit := limit0
@@ -544,7 +582,18 @@ DriftPivot[T](s: mut []T, a: int, b: int, const less: fn(&T, &T): bool): int {
 // comparison picks the destination. at, an index of s, becomes the index
 // its element moves to (unchanged when it is outside a..b), and pat the
 // index the pivot moves to.
-DriftPartition[T](s: mut []T, a: int, b: int, pivot: int, const left: bool, buf: *T, cap: int, at: mut int, pat: mut int, const less: fn(&T, &T): bool): int {
+DriftPartition[T](
+    s: mut []T,
+    a: int,
+    b: int,
+    pivot: int,
+    const left: bool,
+    buf: *T,
+    cap: int,
+    at: mut int,
+    pat: mut int,
+    const less: fn(&T, &T): bool,
+): int {
     len := b - a
     if a < 0 || b > s.Len() || len > cap || pivot < a || pivot >= b {
         raw.Fail(2, "sort: partition range out of bounds")
@@ -605,7 +654,16 @@ DriftPartition[T](s: mut []T, a: int, b: int, pivot: int, const left: bool, buf:
 // one, s[i] moves to buf[nl] when it goes left, else to buf[r + nl], and nl
 // counts it when it goes left. It returns the slot it moved to. The caller
 // vouches i holds a value and both slots are free and in buf.
-DriftStep[T](p: *T, i: int, pv: &T, const left: bool, buf: *T, nl: mut int, r: mut int, const less: fn(&T, &T): bool): int {
+DriftStep[T](
+    p: *T,
+    i: int,
+    pv: &T,
+    const left: bool,
+    buf: *T,
+    nl: mut int,
+    r: mut int,
+    const less: fn(&T, &T): bool,
+): int {
     *r -= 1
     x := if left { !less(pv, SlotRef(p, i)) } else { less(SlotRef(p, i), pv) }
     o := if x { 0 } else { *r }
@@ -618,7 +676,17 @@ DriftStep[T](p: *T, i: int, pv: &T, const left: bool, buf: *T, nl: mut int, r: m
 // DriftSpan is DriftStep for each i of i0..i1, none of them the pivot. The
 // counts stay in 0..len (DriftPartition's invariant), so their arithmetic
 // wraps, which it never does, with no overflow check.
-DriftSpan[T](p: *T, i0: int, i1: int, pv: &T, const left: bool, buf: *T, nl0: mut int, r0: mut int, const less: fn(&T, &T): bool) {
+DriftSpan[T](
+    p: *T,
+    i0: int,
+    i1: int,
+    pv: &T,
+    const left: bool,
+    buf: *T,
+    nl0: mut int,
+    r0: mut int,
+    const less: fn(&T, &T): bool,
+) {
     var nl := *nl0
     var r := *r0
     var i := i0
@@ -640,7 +708,16 @@ DriftSpan[T](p: *T, i0: int, i1: int, pv: &T, const left: bool, buf: *T, nl0: mu
 }
 
 // DriftSpanStep is DriftStep with wrapping arithmetic and no result.
-DriftSpanStep[T](p: *T, i: int, pv: &T, const left: bool, buf: *T, nl: mut int, r: mut int, const less: fn(&T, &T): bool) {
+DriftSpanStep[T](
+    p: *T,
+    i: int,
+    pv: &T,
+    const left: bool,
+    buf: *T,
+    nl: mut int,
+    r: mut int,
+    const less: fn(&T, &T): bool,
+) {
     *r = *r -% 1
     x := if left { !less(pv, SlotRef(p, i)) } else { less(SlotRef(p, i), pv) }
     base := if x { buf } else { SlotAt(buf, *r) }

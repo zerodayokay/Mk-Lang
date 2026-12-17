@@ -124,7 +124,8 @@ SendFileSock(io: Io, sock_h: uint, file_h: uint, offset: i64, len: i64): Error!i
 /// Linux/macOS, WSASend on Windows), looping over partial writes and empty
 /// slices, and returns the total byte count sent. Under std.sim or a Recorder
 /// it sends each slice through io's send entry. On Canceled an unknown prefix
-/// was sent: close the stream. Allocates nothing.
+/// was sent: close the stream. O(bytes) plus one runtime call per write;
+/// allocates nothing.
 export Stream.WriteVectored(&self, io: Io, bufs: [][]u8): Error!int {
     return try SendVectored(io, self.h, bufs)
 }
@@ -133,7 +134,7 @@ export Stream.WriteVectored(&self, io: Io, bufs: [][]u8): Error!int {
 /// one, using OS vectored writes for socket-backed connections and sequential
 /// transport WriteAll calls for boxed transports (such as TLS), and returns
 /// the total byte count sent. On Canceled an unknown prefix was sent: close
-/// the connection. Allocates nothing.
+/// the connection. O(bytes); allocates nothing.
 export Conn.WriteVectored(&self, io: Io, bufs: [][]u8): Error!int {
     g := try self.writes.Lock(io)
     defer g.Unlock()
@@ -162,7 +163,7 @@ export Conn.WriteVectored(&self, io: Io, bufs: [][]u8): Error!int {
 /// returning the number of bytes sent. Uses Linux sendfile(2) when available
 /// and a zero-allocation stack-buffered read/write loop on Windows, macOS,
 /// and std.sim. Errors: Reset, Canceled, Closed, Os (code 22 for negative
-/// offset or len). Allocates no heap memory.
+/// offset or len). O(len); allocates no heap memory.
 export Stream.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): Error!i64 {
     return try SendFileSock(io, self.h, file.IoHandle(), offset, len)
 }
@@ -172,8 +173,9 @@ export Stream.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): Er
 /// position, stopping early at end of file and returning the number of bytes
 /// sent. Uses Linux sendfile(2) for socket-backed connections when available,
 /// and a zero-allocation 32 KiB stack-buffered read/write loop on Windows,
-/// macOS, boxed transports (such as TLS), and std.sim. Allocates no heap
-/// memory.
+/// macOS, boxed transports (such as TLS), and std.sim. Errors: Reset,
+/// Canceled, Closed, Os (code 22 for negative offset or len). O(len);
+/// allocates no heap memory.
 export Conn.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): Error!i64 {
     g := try self.writes.Lock(io)
     defer g.Unlock()

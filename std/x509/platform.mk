@@ -68,7 +68,12 @@ Platform(a: &Arena, io: Io, chain: []Certificate, now: time.Time, cached: bool):
         at += 4 + k
     }
     nanos := now.UnixNanos()
-    r := if cached { rt.CertVerifyCached(io, req[..], "", nanos) } else { rt.CertVerify(io, req[..], "", nanos) }
+    r := if cached { rt.CertVerifyCached(
+        io,
+        req[..],
+        "",
+        nanos,
+    ) } else { rt.CertVerify(io, req[..], "", nanos) }
     if r.err == core.SysErr.Canceled {
         fail Canceled
     }

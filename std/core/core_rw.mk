@@ -478,7 +478,14 @@ Reader.UntilSlow(mut self, delim: u8, buf: mut []u8, got0: int): ReadError!int {
 export NewWriter(io: Io, t: *WriterTable, ctx: uint, buf: mut []u8): Writer from buf {
     cap := buf.Len()
     unsafe "t points at a global table; buf outlives the Writer; ctx is a handle, never dereferenced" {
-        return Writer(io: io, table: &*t, ctx: raw.FromAddr[u8](ctx), buf: raw.DataMut(buf), used: 0, cap: cap)
+        return Writer(
+            io,
+            table: &*t,
+            ctx: raw.FromAddr[u8](ctx),
+            buf: raw.DataMut(buf),
+            used: 0,
+            cap,
+        )
     }
 }
 
@@ -490,7 +497,15 @@ export NewWriter(io: Io, t: *WriterTable, ctx: uint, buf: mut []u8): Writer from
 export NewReader(io: Io, t: *ReaderTable, ctx: uint, buf: mut []u8): Reader from buf {
     cap := buf.Len()
     unsafe "t points at a global table; buf outlives the Reader; ctx is a handle, never dereferenced" {
-        return Reader(io: io, table: &*t, ctx: raw.FromAddr[u8](ctx), buf: raw.DataMut(buf), start: 0, end: 0, cap: cap)
+        return Reader(
+            io,
+            table: &*t,
+            ctx: raw.FromAddr[u8](ctx),
+            buf: raw.DataMut(buf),
+            start: 0,
+            end: 0,
+            cap,
+        )
     }
 }
 
@@ -498,12 +513,12 @@ export NewReader(io: Io, t: *ReaderTable, ctx: uint, buf: mut []u8): Reader from
 // and its context ctx: every write is one table call (a process stream, a
 // Text). t is a const table, so the loan is static.
 WriterOver(io: Io, t: &WriterTable, ctx: *u8): Writer from t {
-    return Writer(io: io, table: t, ctx: ctx, buf: ctx, used: 0, cap: 0)
+    return Writer(io, table: t, ctx, buf: ctx, used: 0, cap: 0)
 }
 
 // ReaderOver is WriterOver for a Reader.
 ReaderOver(io: Io, t: &ReaderTable, ctx: *u8): Reader from t {
-    return Reader(io: io, table: t, ctx: ctx, buf: ctx, start: 0, end: 0, cap: 0)
+    return Reader(io, table: t, ctx, buf: ctx, ..zero)
 }
 
 /// Returns a Reader over the bytes of b, from the first. Read copies them
@@ -519,7 +534,15 @@ export Reader.Of(b: []u8): Reader from b {
     // whose signature takes an Io, and this one runs at compile
     // time.
     unsafe "b's data pointer, kept as the Reader's buf under b's shared loan, which the Reader holds; with cap 0 no std path writes through it" {
-        return Reader(io: InertIoValue(), table: &BytesReadTable, ctx: raw.Data(b), buf: raw.Data(b), start: 0, end: b.Len(), cap: 0)
+        return Reader(
+            io: InertIoValue(),
+            table: &BytesReadTable,
+            ctx: raw.Data(b),
+            buf: raw.Data(b),
+            start: 0,
+            end: b.Len(),
+            cap: 0,
+        )
     }
 }
 
@@ -572,7 +595,7 @@ export struct ReadPort[S] {
 /// state into dst and returns how many, 0 at end of input. O(1); allocates
 /// nothing; runs at compile time, so a const holds it.
 export ReadPort[S].New(fill: fn(&S, Io, mut []u8): ReadError!int): ReadPort[S] {
-    return ReadPort[S](table: ReaderTable(read: PortRead[S], line: ReadLineBytewise), fill: fill)
+    return ReadPort[S](table: ReaderTable(read: PortRead[S], line: ReadLineBytewise), fill)
 }
 
 /// Returns a Reader over s that reads through self's fill, with buf as its
@@ -583,7 +606,15 @@ export ReadPort[S].New(fill: fn(&S, Io, mut []u8): ReadError!int): ReadPort[S] {
 export ReadPort[S].Reader(&self, io: Io, s: &S, buf: mut []u8): Reader from self, s, buf {
     cap := buf.Len()
     unsafe "a pointer cast of s's address, kept as the Reader's ctx under s's loan, which the Reader holds" {
-        return Reader(io: io, table: &self.table, ctx: raw.PtrCast[S, u8](raw.Of(s)), buf: raw.DataMut(buf), start: 0, end: 0, cap: cap)
+        return Reader(
+            io,
+            table: &self.table,
+            ctx: raw.PtrCast[S, u8](raw.Of(s)),
+            buf: raw.DataMut(buf),
+            start: 0,
+            end: 0,
+            cap,
+        )
     }
 }
 
@@ -610,7 +641,7 @@ export struct ReadPortMut[S] {
 /// Returns a port over fill, as ReadPort.New does. O(1); allocates nothing;
 /// runs at compile time.
 export ReadPortMut[S].New(fill: fn(mut S, Io, mut []u8): ReadError!int): ReadPortMut[S] {
-    return ReadPortMut[S](table: ReaderTable(read: PortReadMut[S], line: ReadLineBytewise), fill: fill)
+    return ReadPortMut[S](table: ReaderTable(read: PortReadMut[S], line: ReadLineBytewise), fill)
 }
 
 /// Returns a Reader over s, which it holds exclusively, as ReadPort.Reader
@@ -619,7 +650,15 @@ export ReadPortMut[S].New(fill: fn(mut S, Io, mut []u8): ReadError!int): ReadPor
 export ReadPortMut[S].Reader(&self, io: Io, s: mut S, buf: mut []u8): Reader from self, s, buf {
     cap := buf.Len()
     unsafe "a pointer cast of s's address, kept as the Reader's ctx under s's exclusive loan, which the Reader holds" {
-        return Reader(io: io, table: &self.table, ctx: raw.PtrCast[S, u8](raw.OfMut(s)), buf: raw.DataMut(buf), start: 0, end: 0, cap: cap)
+        return Reader(
+            io,
+            table: &self.table,
+            ctx: raw.PtrCast[S, u8](raw.OfMut(s)),
+            buf: raw.DataMut(buf),
+            start: 0,
+            end: 0,
+            cap,
+        )
     }
 }
 
@@ -644,8 +683,11 @@ export struct WritePort[S] {
 
 /// Returns a port over write and flush. O(1); allocates nothing; runs at
 /// compile time.
-export WritePort[S].New(write: fn(&S, Io, []u8): WriteError!void, flush: fn(&S, Io): WriteError!void): WritePort[S] {
-    return WritePort[S](table: WriterTable(write: PortWrite[S], flush: PortFlush[S]), write: write, flush: flush)
+export WritePort[S].New(
+    write: fn(&S, Io, []u8): WriteError!void,
+    flush: fn(&S, Io): WriteError!void,
+): WritePort[S] {
+    return WritePort[S](table: WriterTable(write: PortWrite[S], flush: PortFlush[S]), write, flush)
 }
 
 /// Returns a Writer over s that writes through self's write and flush, with
@@ -654,7 +696,14 @@ export WritePort[S].New(write: fn(&S, Io, []u8): WriteError!void, flush: fn(&S, 
 export WritePort[S].Writer(&self, io: Io, s: &S, buf: mut []u8): Writer from self, s, buf {
     cap := buf.Len()
     unsafe "a pointer cast of s's address, kept as the Writer's ctx under s's loan, which the Writer holds" {
-        return Writer(io: io, table: &self.table, ctx: raw.PtrCast[S, u8](raw.Of(s)), buf: raw.DataMut(buf), used: 0, cap: cap)
+        return Writer(
+            io,
+            table: &self.table,
+            ctx: raw.PtrCast[S, u8](raw.Of(s)),
+            buf: raw.DataMut(buf),
+            used: 0,
+            cap,
+        )
     }
 }
 
@@ -688,8 +737,15 @@ export struct WritePortMut[S] {
 
 /// Returns a port over write and flush. O(1); allocates nothing; runs at
 /// compile time.
-export WritePortMut[S].New(write: fn(mut S, Io, []u8): WriteError!void, flush: fn(mut S, Io): WriteError!void): WritePortMut[S] {
-    return WritePortMut[S](table: WriterTable(write: PortWriteMut[S], flush: PortFlushMut[S]), write: write, flush: flush)
+export WritePortMut[S].New(
+    write: fn(mut S, Io, []u8): WriteError!void,
+    flush: fn(mut S, Io): WriteError!void,
+): WritePortMut[S] {
+    return WritePortMut[S](
+        table: WriterTable(write: PortWriteMut[S], flush: PortFlushMut[S]),
+        write,
+        flush,
+    )
 }
 
 /// Returns a Writer over s, which it holds exclusively, as WritePort.Writer
@@ -697,7 +753,14 @@ export WritePortMut[S].New(write: fn(mut S, Io, []u8): WriteError!void, flush: f
 export WritePortMut[S].Writer(&self, io: Io, s: mut S, buf: mut []u8): Writer from self, s, buf {
     cap := buf.Len()
     unsafe "a pointer cast of s's address, kept as the Writer's ctx under s's exclusive loan, which the Writer holds" {
-        return Writer(io: io, table: &self.table, ctx: raw.PtrCast[S, u8](raw.OfMut(s)), buf: raw.DataMut(buf), used: 0, cap: cap)
+        return Writer(
+            io,
+            table: &self.table,
+            ctx: raw.PtrCast[S, u8](raw.OfMut(s)),
+            buf: raw.DataMut(buf),
+            used: 0,
+            cap,
+        )
     }
 }
 
@@ -755,8 +818,7 @@ export Filtered[D].Mut(mut self): mut D from self {
 
 /// Ends the holder and returns the state. O(1).
 export Filtered[D].Into(self): D {
-    Filtered(src, state) := self
-    _ = src
+    Filtered(state, ..) := self
     return state
 }
 
@@ -770,18 +832,31 @@ export struct FilterPort[D] {
 
 /// Returns a port over fill. O(1); allocates nothing; runs at compile time.
 export FilterPort[D].New(fill: fn(mut D, mut Reader, mut []u8): ReadError!int): FilterPort[D] {
-    return FilterPort[D](table: ReaderTable(read: FilterRead[D], line: ReadLineBytewise), fill: fill)
+    return FilterPort[D](table: ReaderTable(read: FilterRead[D], line: ReadLineBytewise), fill)
 }
 
 /// Returns a Reader of f's output over src, with buf as its inline buffer
 /// (an empty buf makes Line and Until prefix, as for ReadPort.Reader). Its
 /// Io is src's. O(1); allocates nothing.
-export FilterPort[D].Reader(&self, f: mut Filtered[D], src: mut Reader, buf: mut []u8): Reader from self, f, src, buf {
+export FilterPort[D].Reader(
+    &self,
+    f: mut Filtered[D],
+    src: mut Reader,
+    buf: mut []u8,
+): Reader from self, f, src, buf {
     cap := buf.Len()
     io := src.io
     f.src = raw.OfMut(src)
     unsafe "a pointer cast of f's address, kept as the Reader's ctx under f's exclusive loan, which the Reader holds with src's" {
-        return Reader(io: io, table: &self.table, ctx: raw.PtrCast[Filtered[D], u8](raw.OfMut(f)), buf: raw.DataMut(buf), start: 0, end: 0, cap: cap)
+        return Reader(
+            io,
+            table: &self.table,
+            ctx: raw.PtrCast[Filtered[D], u8](raw.OfMut(f)),
+            buf: raw.DataMut(buf),
+            start: 0,
+            end: 0,
+            cap,
+        )
     }
 }
 
@@ -809,19 +884,37 @@ export struct FilterPortGrow[D] {
 }
 
 /// Returns a port over fill. O(1); allocates nothing; runs at compile time.
-export FilterPortGrow[D].New(fill: fn(d: mut D, src: mut Reader, dst: mut []u8): ReadError!int *d into d): FilterPortGrow[D] {
-    return FilterPortGrow[D](table: ReaderTable(read: FilterReadGrow[D], line: ReadLineBytewise), fill: fill)
+export FilterPortGrow[D].New(
+    fill: fn(d: mut D, src: mut Reader, dst: mut []u8): ReadError!int *d into d,
+): FilterPortGrow[D] {
+    return FilterPortGrow[D](
+        table: ReaderTable(read: FilterReadGrow[D], line: ReadLineBytewise),
+        fill,
+    )
 }
 
 /// Returns a Reader of f's output over src, as FilterPort.Reader does, whose
 /// reads may store into f what f already holds (`*f into f`, the fill's
 /// clause). O(1); allocates nothing; a read allocates what fill allocates.
-export FilterPortGrow[D].Reader(&self, f: mut Filtered[D], src: mut Reader, buf: mut []u8): Reader from self, f, src, buf *f into f {
+export FilterPortGrow[D].Reader(
+    &self,
+    f: mut Filtered[D],
+    src: mut Reader,
+    buf: mut []u8,
+): Reader from self, f, src, buf *f into f {
     cap := buf.Len()
     io := src.io
     f.src = raw.OfMut(src)
     unsafe "a pointer cast of f's address, kept as the Reader's ctx under f's exclusive loan, which the Reader holds with src's; the store fill may make into f is the `*f into f` this function declares" {
-        return Reader(io: io, table: &self.table, ctx: raw.PtrCast[Filtered[D], u8](raw.OfMut(f)), buf: raw.DataMut(buf), start: 0, end: 0, cap: cap)
+        return Reader(
+            io,
+            table: &self.table,
+            ctx: raw.PtrCast[Filtered[D], u8](raw.OfMut(f)),
+            buf: raw.DataMut(buf),
+            start: 0,
+            end: 0,
+            cap,
+        )
     }
 }
 
@@ -863,7 +956,7 @@ export Capped.New(buf: mut []u8): Capped from buf {
 export Capped.Writer(mut self): Writer from self {
     unsafe "a pointer cast of self's address, kept as the Writer's ctx under self's exclusive loan, which the Writer holds" {
         ctx := raw.PtrCast[Capped, u8](raw.OfMut(self))
-        return Writer(io: InertIoValue(), table: &CappedTable, ctx: ctx, buf: ctx, used: 0, cap: 0)
+        return Writer(io: InertIoValue(), table: &CappedTable, ctx, buf: ctx, used: 0, cap: 0)
     }
 }
 
@@ -932,7 +1025,7 @@ export struct Sink[S] {
 /// time, so a const holds it, and (&C).Writer(s, buf) makes a Writer over
 /// the const C.
 export Sink[S].New(write: fn(mut S, []u8): WriteError!void): Sink[S] {
-    return Sink[S](table: WriterTable(write: SinkWrite[S], flush: SinkFlush[S]), write: write)
+    return Sink[S](table: WriterTable(write: SinkWrite[S], flush: SinkFlush[S]), write)
 }
 
 /// Returns a Writer over s, which it holds exclusively, that writes through
@@ -947,7 +1040,14 @@ export Sink[S].New(write: fn(mut S, []u8): WriteError!void): Sink[S] {
 export Sink[S].Writer(&self, s: mut S, buf: mut []u8): Writer from self, s, buf {
     cap := buf.Len()
     unsafe "a pointer cast of s's address, kept as the Writer's ctx under s's exclusive loan, which the Writer holds" {
-        return Writer(io: InertIoValue(), table: &self.table, ctx: raw.PtrCast[S, u8](raw.OfMut(s)), buf: raw.DataMut(buf), used: 0, cap: cap)
+        return Writer(
+            io: InertIoValue(),
+            table: &self.table,
+            ctx: raw.PtrCast[S, u8](raw.OfMut(s)),
+            buf: raw.DataMut(buf),
+            used: 0,
+            cap,
+        )
     }
 }
 

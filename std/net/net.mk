@@ -55,7 +55,7 @@ const StreamUnix: u8 = 1
 const StreamForeign: u8 = 2
 
 // ZeroAddr is the address a stream reports when it has none to report.
-const ZeroAddr = Addr(ip: [0; 16], port: 0, v6: false)
+const ZeroAddr = Zero[Addr]()
 
 // NewStream wraps the TCP handle h, which io made, reading its peer's
 // address through io's call entry. Natively that is inline: for a socket
@@ -70,19 +70,19 @@ const ZeroAddr = Addr(ip: [0; 16], port: 0, v6: false)
 // the peer none.
 NewStream(io: Io, h: uint): Stream {
     if !rt.IsNativeSocket(h) {
-        return Stream(h: h, peer: none, kind: StreamForeign, nosh: [])
+        return Stream(h, peer: none, kind: StreamForeign, nosh: [])
     }
     var ip: [16]u8 = [0; 16]
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     r := rt.SockAddress(io, h, true, mut ip, mut w)
     if r.err == core.SysErr.Unsupported {
-        return Stream(h: h, peer: none, kind: StreamForeign, nosh: [])
+        return Stream(h, peer: none, kind: StreamForeign, nosh: [])
     }
     if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 {
-        return Stream(h: h, peer: none, kind: StreamTcp, nosh: [])
+        return Stream(h, peer: none, kind: StreamTcp, nosh: [])
     }
-    peer := Unmapped(Addr(ip: ip, port: Trunc[u16](w.a), v6: w.b == 1))
-    return Stream(h: h, peer: some(peer), kind: StreamTcp, nosh: [])
+    peer := Unmapped(Addr(ip, port: Trunc[u16](w.a), v6: w.b == 1))
+    return Stream(h, peer: some(peer), kind: StreamTcp, nosh: [])
 }
 
 // Check is r's value, or the net.Error its SysErr maps to:
@@ -146,12 +146,12 @@ export Listen(io: Io, addr: str): Error!Listener {
 // NewListener records the bind IP and the port reported by IoListen, including
 // the allocated port when the caller requested 0.
 NewListener(h: uint, port: int, addr: str, no_delay: bool): Listener {
-    var a := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+    var a := Zero[core.IoAddr]()
     var local := ZeroAddr
     if port >= 0 && port <= 65535 && ParseBindAddr(addr.AsBytes(), mut a) {
         local = Unmapped(Addr(ip: a.ip, port: Trunc[u16](port), v6: a.v6))
     }
-    return Listener(h: h, bound: port, local: local, kind: StreamTcp, no_delay: no_delay)
+    return Listener(h, bound: port, local, kind: StreamTcp, no_delay)
 }
 
 // Inherit is Listen's and ListenWith's step after their cancellation
@@ -192,7 +192,13 @@ InheritSettle(io: Io, want: int, i: core.IoResult): ?Listener {
     if i.err == core.SysErr.None {
         if want == 0 || Trunc[int](i.os) == want {
             InheritDone()
-            return some(Listener(h: Trunc[uint](i.value), bound: Trunc[int](i.os), local: ZeroAddr, kind: StreamTcp, no_delay: false))
+            return some(Listener(
+                h: Trunc[uint](i.value),
+                bound: Trunc[int](i.os),
+                local: ZeroAddr,
+                kind: StreamTcp,
+                no_delay: false,
+            ))
         }
         Stash(Cast[u64](i.value), Cast[u64](i.os))
         InheritDone()
@@ -209,14 +215,12 @@ InheritSettle(io: Io, want: int, i: core.IoResult): ?Listener {
         // did its Add before that Cas, so it is counted until it stashed.
         busy := Inherited.asking.Load() != 0
         if TakeStash(want, mut h, mut bound) {
-            return some(Listener(h: h, bound: bound, local: ZeroAddr, kind: StreamTcp, no_delay: false))
+            return some(Listener(h, bound, local: ZeroAddr, kind: StreamTcp, no_delay: false))
         }
         if !busy {
             return none
         }
-        io.Yield() else {
-            return none
-        }
+        io.Yield() else return none
     }
 }
 
@@ -344,7 +348,7 @@ impl core.IoHandle for Listener {
 export Listener.Accept(&self, io: Io): Error!Stream {
     h := Trunc[uint](try Check(core.IoAccept(io, self.h)))
     if self.kind == StreamUnix {
-        return Stream(h: h, peer: none, kind: StreamUnix, nosh: [])
+        return Stream(h, peer: none, kind: StreamUnix, nosh: [])
     }
     if self.no_delay {
         _ = rt.SockOption(io, h, core.IoSockNoDelay, 1, 0)
@@ -368,12 +372,12 @@ export Listener.Addr(&self): Addr {
         return self.local
     }
     var ip: [16]u8 = [0; 16]
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     r := rt.SockAddress(rt.NativeIo(), self.h, false, mut ip, mut w)
     if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 {
         return self.local
     }
-    return Unmapped(Addr(ip: ip, port: Trunc[u16](w.a), v6: w.b == 1))
+    return Unmapped(Addr(ip, port: Trunc[u16](w.a), v6: w.b == 1))
 }
 
 /// Closes the listener. Infallible and not cancellable: the OS's answer
@@ -383,7 +387,7 @@ export Listener.Addr(&self): Addr {
 /// fs.Remove before listening at that path again.
 export Listener.Close(self) {
     rt.Abandon(self.h)
-    Listener(h: _, bound: _, local: _, kind: _, no_delay: _) := self
+    Listener(..) := self
 }
 
 /// Reads once: at most buf.Len() bytes, the count read, 0 at the end of
@@ -452,9 +456,7 @@ SendAll(io: Io, h: uint, data: []u8): Error!void {
 // its own runtime call answers, or its result when it makes none. Not
 // Io.Sleep(0), which reads every failure as Canceled.
 CancelPoint(io: Io): Error!void {
-    core.SyncCancel(io) else {
-        fail Canceled
-    }
+    core.SyncCancel(io) else fail Canceled
 }
 
 /// A buffered Reader over this stream, using buf as its buffer. Each fill
@@ -477,7 +479,7 @@ export Stream.Writer(&self, io: Io, buf: mut []u8): Writer from self, buf {
 /// nothing.
 export Stream.Close(self) {
     rt.Abandon(self.h)
-    Stream(h: _, peer: _, kind: _, nosh: _) := self
+    Stream(..) := self
 }
 
 const StreamReadTable = core.ReaderTable(read: SockRead, line: core.ReadLineBytewise)
@@ -489,7 +491,7 @@ SockRead(r: mut Reader, buf: mut []u8): ReadError!int {
     if buf.Len() == 0 {
         return 0
     }
-    res := core.IoRecv(core.ReaderIo(&*r), core.ReaderCtx(&*r), buf)
+    res := core.IoRecv(core.ReaderIo(&r), core.ReaderCtx(&r), buf)
     if res.err != core.SysErr.None || res.value < 0 || res.value > i64(buf.Len()) {
         fail ReadError
     }
@@ -499,8 +501,8 @@ SockRead(r: mut Reader, buf: mut []u8): ReadError!int {
 // A stream writer's write entry: every byte of b, looping over partial
 // sends; any failure or a send with no progress is WriteError.
 SockWrite(w: mut Writer, b: []u8): WriteError!void {
-    io := core.WriterIo(&*w)
-    h := core.WriterCtx(&*w)
+    io := core.WriterIo(&w)
+    h := core.WriterCtx(&w)
     var off := 0
     for off < b.Len() {
         r := core.IoSend(io, h, b[off..])

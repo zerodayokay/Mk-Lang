@@ -252,7 +252,10 @@ HoldSet(t: *Task, r: *ScopeRec, gate: bool) {
         if gate {
             (*t).flags = (*t).flags | GateBit
         }
-        if ((*t).flags & HookBit) == 0 && core.IoHooked((*r).io) && !SameIo(raw.Of(&(*t).io), raw.Of(&(*r).io)) {
+        if ((*t).flags & HookBit) == 0 && core.IoHooked((*r).io) && !SameIo(
+            raw.Of(&(*t).io),
+            raw.Of(&(*r).io),
+        ) {
             OweNote(t, (*r).io)
         }
     }

@@ -350,9 +350,7 @@ TmChild(sys: &System): never {
                     proc.Exit(73)
                 })
             }
-            e := got else {
-                continue
-            }
+            e := got else continue
             if TmIsStartSize(e) {
                 // A pseudo-console may report its first size late.
                 continue
@@ -539,9 +537,7 @@ TmDrain(io: Io, p: &proc.Pty, ready: &raw.Atomic[u32]) {
     var tail: [16]u8 = [0; 16]
     var keep := 0
     for {
-        n := p.Read(io, mut b) else {
-            return
-        }
+        n := p.Read(io, mut b) else return
         if n == 0 {
             return
         }
@@ -703,7 +699,7 @@ TmModeAfter(sys: &System, mode: str): (before: str, after: str, code: int) from 
     TmCloseEnds(hin, hout, herr)
     io.Sleep(TmMs(300)).Must()
     before := TmOnPty(sys, &p, "probe")
-    (code, text: _) := TmOnPtyCode(sys, &p, mode)
+    (code, ..) := TmOnPtyCode(sys, &p, mode)
     after := TmOnPty(sys, &p, "probe")
     hold.Kill().Must()
     _ = hold.Wait(io).Must()
@@ -715,7 +711,10 @@ TmModeAfter(sys: &System, mode: str): (before: str, after: str, code: int) from 
 TmOnPty(sys: &System, p: &proc.Pty, mode: str): str from sys {
     (code, text) := TmOnPtyCode(sys, p, mode)
     if code != 0 {
-        Panic(sys.arena.Fmt("mode {mode} ended with code {code}, transcript: {text}", (mode, code, text)).Must())
+        Panic(sys.arena.Fmt(
+            "mode {mode} ended with code {code}, transcript: {text}",
+            (mode, code, text),
+        ).Must())
     }
     return text
 }
@@ -773,9 +772,7 @@ TmDrainOff(io: Io, p: &proc.Pty, mark: str, seen: &raw.Atomic[u32]) {
     var tail: [32]u8 = [0; 32]
     var keep := 0
     for {
-        n := p.Read(io, mut b) else {
-            return
-        }
+        n := p.Read(io, mut b) else return
         if n == 0 {
             return
         }
@@ -817,7 +814,12 @@ TmDrainOff(io: Io, p: &proc.Pty, mark: str, seen: &raw.Atomic[u32]) {
 // TmMouseAfter runs mode on a new pseudo-terminal between two probes, as
 // TmModeAfter does, and also returns TmDrainOff's bits for its run; it
 // waits up to 2 s after the child ended for the bits in want.
-TmMouseAfter(sys: &System, mode: str, mark: str, want: u32): (before: str, after: str, code: int, seen: u32) from sys {
+TmMouseAfter(
+    sys: &System,
+    mode: str,
+    mark: str,
+    want: u32,
+): (before: str, after: str, code: int, seen: u32) from sys {
     io := sys.io
     p := proc.Pty.Open(io, 80, 24).Must()
     before := TmOnPty(sys, &p, "probe")
@@ -858,10 +860,23 @@ test "Term on a pseudo-terminal: keys, a cursor key, a paste, non-ASCII keys wit
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    var keys: [8]str = ["a", "\x03", "\x1b", "\x1b[A", "\x1b[200~xyz\x1b[201~", "\u{e9}", "\u{1F600}", "q"]
+    var keys: [8]str = [
+        "a",
+        "\x03",
+        "\x1b",
+        "\x1b[A",
+        "\x1b[200~xyz\x1b[201~",
+        "\u{e9}",
+        "\u{1F600}",
+        "q",
+    ]
     (code, text) := TmRun(sys, "keys", &keys, 7)
     Assert(code == 0)
-    Assert(TmSame(sys, text, "key Char a\nkey Char c+c\nkey Escape\nkey Up\npaste xyz\nkey Char \u{e9}\nkey Char \u{1F600}\nresize 100 30\nkey Char q\n"))
+    Assert(TmSame(
+        sys,
+        text,
+        "key Char a\nkey Char c+c\nkey Escape\nkey Up\npaste xyz\nkey Char \u{e9}\nkey Char \u{1F600}\nresize 100 30\nkey Char q\n",
+    ))
 }
 
 test "Term.Close on the alternate screen in raw mode puts the terminal's mode back" (sys: &System) {
@@ -880,7 +895,11 @@ test "Term.Read cut again and again by a 3 ms deadline loses no key, no sequence
     var keys: [5]str = ["a", "\x1b[1;5C", "\x1b[200~p\u{e9}\x1b[201~", "\x1b", "q"]
     (code, text) := TmRun(sys, "cancel", &keys, -1)
     Assert(code == 0)
-    Assert(TmSame(sys, text, "key Char a\nkey Right+c\npaste p\u{e9}\nkey Escape\nkey Char q\ncancels true\n"))
+    Assert(TmSame(
+        sys,
+        text,
+        "key Char a\nkey Right+c\npaste p\u{e9}\nkey Escape\nkey Char q\ncancels true\n",
+    ))
 }
 
 test "Term.ReadSecret reads a line with Backspace and a paste, echoes nothing, and keeps raw mode it found" (sys: &System) {
@@ -932,7 +951,12 @@ test "A panic with mouse capture on, in raw mode on the alternate screen, turns 
     if sys.args.Len() > 2 {
         TmChild(sys)
     }
-    (before, after, code, seen) := TmMouseAfter(sys, "mpanic", "ready", TmSeenReady | TmSeenOff | TmSeenLeave)
+    (before, after, code, seen) := TmMouseAfter(
+        sys,
+        "mpanic",
+        "ready",
+        TmSeenReady | TmSeenOff | TmSeenLeave,
+    )
     Assert(code == 101)
     Assert(before.Len() > 0 && before == after)
     Assert(seen == TmSeenReady | TmSeenOff | TmSeenLeave)

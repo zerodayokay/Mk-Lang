@@ -77,7 +77,14 @@ const HintUnsupported: int = 4
 /// signature check, 2^20 units of name-constraint work, or a chain over 16
 /// certificates on the platform's path), Canceled (only before the
 /// platform's check starts) and OutOfMemory.
-export Verify(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time, host: str): Error!void {
+export Verify(
+    a: &Arena,
+    io: Io,
+    chain: []Certificate,
+    roots: &Pool,
+    now: time.Time,
+    host: str,
+): Error!void {
     try VerifyWith(a, io, chain, roots, now, host, false)
 }
 
@@ -90,19 +97,42 @@ export Verify(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.T
 ///
 /// Fails with BadUsage, Expired, BadSignature, Unsupported, UnknownAuthority,
 /// TooComplex, Canceled or OutOfMemory.
-export VerifyClient(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time): Error!void {
+export VerifyClient(
+    a: &Arena,
+    io: Io,
+    chain: []Certificate,
+    roots: &Pool,
+    now: time.Time,
+): Error!void {
     try VerifyChain(a, io, chain, roots, now, "", false, true)
 }
 
 // VerifyWith is Verify; cached (tests only) asks the platform's path for
 // retrieval from the local cache only.
-VerifyWith(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time, host: str, cached: bool): Error!void {
+VerifyWith(
+    a: &Arena,
+    io: Io,
+    chain: []Certificate,
+    roots: &Pool,
+    now: time.Time,
+    host: str,
+    cached: bool,
+): Error!void {
     try VerifyChain(a, io, chain, roots, now, host, cached, false)
 }
 
 // VerifyChain validates a server (client_auth=false) or client
 // (client_auth=true) certificate chain against roots.
-VerifyChain(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time, host: str, cached: bool, client_auth: bool): Error!void {
+VerifyChain(
+    a: &Arena,
+    io: Io,
+    chain: []Certificate,
+    roots: &Pool,
+    now: time.Time,
+    host: str,
+    cached: bool,
+    client_auth: bool,
+): Error!void {
     if chain.Len() == 0 {
         fail UnknownAuthority
     }
@@ -198,11 +228,20 @@ IssuerHint(y: &Certificate, root: bool, depth: int, now: time.Time, client_auth:
 // Twin is whether a and b are the same certificate for path building:
 // the same subject, key and subjectAltName, as Go's alreadyInChain.
 Twin(a: &Certificate, b: &Certificate): bool {
-    return Same(a.SubjectDer(), b.SubjectDer()) && Same(a.Spki(), b.Spki()) && Same(a.San(), b.San())
+    return Same(
+        a.SubjectDer(),
+        b.SubjectDer(),
+    ) && Same(a.Spki(), b.Spki()) && Same(a.San(), b.San())
 }
 
 // BuildPath searches for a path from chain[0] to a certificate of pool.
-BuildPath(a: &Arena, chain: []Certificate, pool: []Certificate, now: time.Time, client_auth: bool): Error!void {
+BuildPath(
+    a: &Arena,
+    chain: []Certificate,
+    pool: []Certificate,
+    now: time.Time,
+    client_auth: bool,
+): Error!void {
     var path: [101]int = [0; 101]
     var next: [101]int = [0; 101]
     var depth := 0

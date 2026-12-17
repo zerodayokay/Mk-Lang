@@ -28,14 +28,30 @@ TestFrameBuild(a: &Arena, kind: u8, flags: u8, stream: u32, p: []u8): OutOfMemor
 }
 
 // TestFrameParse builds and parses one frame with max_frame.
-TestFrameParse(a: &Arena, kind: u8, flags: u8, stream: u32, p: []u8, max_frame: int): Violation|OutOfMemory!Frame from a {
+TestFrameParse(
+    a: &Arena,
+    kind: u8,
+    flags: u8,
+    stream: u32,
+    p: []u8,
+    max_frame: int,
+): Violation|OutOfMemory!Frame from a {
     raw := try TestFrameBuild(a, kind, flags, stream, p)
     h := ParseHeader(raw).Must()
     return try Parse(&h, raw, max_frame)
 }
 
 // TestExpectViolation checks that Parse fails with Violation(code, stream).
-TestExpectViolation(a: &Arena, kind: u8, flags: u8, stream: u32, p: []u8, max_frame: int, want_code: u32, want_stream: u32): OutOfMemory!void {
+TestExpectViolation(
+    a: &Arena,
+    kind: u8,
+    flags: u8,
+    stream: u32,
+    p: []u8,
+    max_frame: int,
+    want_code: u32,
+    want_stream: u32,
+): OutOfMemory!void {
     raw := try TestFrameBuild(a, kind, flags, stream, p)
     h := ParseHeader(raw).Must()
     match Parse(&h, raw, max_frame) {
@@ -216,7 +232,11 @@ test "RFC 9113 6.2: HEADERS with PRIORITY and PADDED parses its fragment" (sys: 
     match f {
         .Headers(stream, block, padded, end_headers, end_stream) {
             want: [3]u8 = [0x82, 0x86, 0x84]
-            Assert(stream == 7 && core.BytesEqual(block, 0, &want) && padded == 3 && end_headers && end_stream)
+            Assert(stream == 7 && core.BytesEqual(
+                block,
+                0,
+                &want,
+            ) && padded == 3 && end_headers && end_stream)
         }
         _ { Assert(false) }
     }
@@ -257,7 +277,11 @@ test "RFC 9113 6.8: GOAWAY debug data is parsed and dropped" (sys: &System) {
     f := try TestFrameParse(a, TypeGoaway, 0, 0, &p, 16384)
     match f {
         .Goaway(last, code, debug) {
-            Assert(last == 13 && code == ProtocolError && core.BytesEqual(debug, 0, "secret".AsBytes()))
+            Assert(last == 13 && code == ProtocolError && core.BytesEqual(
+                debug,
+                0,
+                "secret".AsBytes(),
+            ))
         }
         _ { Assert(false) }
     }
@@ -275,7 +299,11 @@ test "RFC 9113 7: an unknown error code reads as INTERNAL_ERROR" (sys: &System) 
     goa: [8]u8 = [0, 0, 0, 5, 0, 0, 0, 0x0E]
     fg := try TestFrameParse(a, TypeGoaway, 0, 0, &goa, 16384)
     match fg {
-        .Goaway(last, code, debug) { Assert(last == 5 && code == InternalError && debug.Len() == 0) }
+        .Goaway(
+            last,
+            code,
+            debug,
+        ) { Assert(last == 5 && code == InternalError && debug.Len() == 0) }
         _ { Assert(false) }
     }
 }
@@ -334,7 +362,11 @@ test "frame writers round-trip and fail with TooSmall without mutating out" {
     ng := try WriteGoaway(mut buf, 11, EnhanceYourCalm)
     hg := ParseHeader(buf[0..ng]).Must()
     match try Parse(&hg, buf[0..ng], 16384) {
-        .Goaway(last, code, debug) { Assert(last == 11 && code == EnhanceYourCalm && debug.Len() == 0) }
+        .Goaway(
+            last,
+            code,
+            debug,
+        ) { Assert(last == 11 && code == EnhanceYourCalm && debug.Len() == 0) }
         _ { Assert(false) }
     }
     nw := try WriteWindowUpdate(mut buf, 0, 65536)

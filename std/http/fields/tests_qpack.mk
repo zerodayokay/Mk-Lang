@@ -47,7 +47,10 @@ test "RFC 9204 Appendix B.1-B.5: encoder/decoder streams, dynamic table, cancell
     Assert(dec.Owed(mut owed) == 0)
 
     // B.2: Set capacity 220, insert :authority=www.example.com and :path=/sample/path.
-    enc_b2 := try Unhex(a, "3fbd01 c00f 7777 772e 6578 616d 706c 652e 636f 6d c10c 2f73 616d 706c 652f 7061 7468")
+    enc_b2 := try Unhex(
+        a,
+        "3fbd01 c00f 7777 772e 6578 616d 706c 652e 636f 6d c10c 2f73 616d 706c 652f 7061 7468",
+    )
     Assert(try dec.Instructions(h, enc_b2) == enc_b2.Len())
     Assert(TableIs(&dec.table, &[":path: /sample/path", ":authority: www.example.com"], 106))
     fb.Reset()
@@ -61,7 +64,11 @@ test "RFC 9204 Appendix B.1-B.5: encoder/decoder streams, dynamic table, cancell
     // B.3: Speculative insert custom-key=custom-value -> Insert Count Increment (1).
     enc_b3 := try Unhex(a, "4a63 7573 746f 6d2d 6b65 790c 6375 7374 6f6d 2d76 616c 7565")
     Assert(try dec.Instructions(h, enc_b3) == enc_b3.Len())
-    Assert(TableIs(&dec.table, &["custom-key: custom-value", ":path: /sample/path", ":authority: www.example.com"], 160))
+    Assert(TableIs(
+        &dec.table,
+        &["custom-key: custom-value", ":path: /sample/path", ":authority: www.example.com"],
+        160,
+    ))
     n_b3 := dec.Owed(mut owed)
     want_inc_b3 := try Unhex(a, "01")
     Assert(BytesEq(owed[0..n_b3], want_inc_b3))
@@ -76,7 +83,16 @@ test "RFC 9204 Appendix B.1-B.5: encoder/decoder streams, dynamic table, cancell
     Assert(BytesEq(owed[0..n_b4c], want_cancel_b4))
     enc_b4 := try Unhex(a, "02")
     Assert(try dec.Instructions(h, enc_b4) == enc_b4.Len())
-    Assert(TableIs(&dec.table, &[":authority: www.example.com", "custom-key: custom-value", ":path: /sample/path", ":authority: www.example.com"], 217))
+    Assert(TableIs(
+        &dec.table,
+        &[
+            ":authority: www.example.com",
+            "custom-key: custom-value",
+            ":path: /sample/path",
+            ":authority: www.example.com",
+        ],
+        217,
+    ))
     Assert(try dec.Decode(h, mut fb, 8, sec_b4) == QOutcome.Fits)
     Assert(PairsAre(&fb, &[":authority: www.example.com", ":path: /", "custom-key: custom-value"]))
     _ = dec.Owed(mut owed)
@@ -84,7 +100,16 @@ test "RFC 9204 Appendix B.1-B.5: encoder/decoder streams, dynamic table, cancell
     // B.5: Insert with dynamic name ref (rel=1 -> custom-key) = custom-value2 evicts abs 0 (:authority=www.example.com).
     enc_b5 := try Unhex(a, "810d 6375 7374 6f6d 2d76 616c 7565 32")
     Assert(try dec.Instructions(h, enc_b5) == enc_b5.Len())
-    Assert(TableIs(&dec.table, &["custom-key: custom-value2", ":authority: www.example.com", "custom-key: custom-value", ":path: /sample/path"], 215))
+    Assert(TableIs(
+        &dec.table,
+        &[
+            "custom-key: custom-value2",
+            ":authority: www.example.com",
+            "custom-key: custom-value",
+            ":path: /sample/path",
+        ],
+        215,
+    ))
 }
 
 test "RFC 9204 2.1: the encoder keeps the field order" (sys: &System) {
@@ -100,7 +125,10 @@ test "RFC 9204 2.1: the encoder keeps the field order" (sys: &System) {
     var fb := FieldBlock.New(h)
     defer fb.Free(h)
     Assert(try dec.Decode(h, mut fb, 0, out[0..n]) == QOutcome.Fits)
-    Assert(PairsAre(&fb, &[":method: GET", ":scheme: https", ":path: /", "x-one: alpha", "x-two: beta"]))
+    Assert(PairsAre(
+        &fb,
+        &[":method: GET", ":scheme: https", ":path: /", "x-one: alpha", "x-two: beta"],
+    ))
 }
 
 test "RFC 9204 2.2: the decoder hands fields to the sink in section order" (sys: &System) {
@@ -129,7 +157,7 @@ test "RFC 9204 3.1: a static index past 98 in a field line is QPACK_DECOMPRESSIO
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadIndex(offset: _, index) { Assert(index == 99) }
+                BadIndex(index, ..) { Assert(index == 99) }
                 _ { Assert(false) }
             }
         }
@@ -140,7 +168,7 @@ test "RFC 9204 3.1: a static index past 98 in a field line is QPACK_DECOMPRESSIO
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadIndex(offset: _, index) { Assert(index == 99) }
+                BadIndex(index, ..) { Assert(index == 99) }
                 _ { Assert(false) }
             }
         }
@@ -158,7 +186,7 @@ test "RFC 9204 3.1: a static index past 98 on the encoder stream is QPACK_ENCODE
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadIndex(offset: _, index) { Assert(index == 99) }
+                BadIndex(index, ..) { Assert(index == 99) }
                 _ { Assert(false) }
             }
         }
@@ -186,7 +214,7 @@ test "RFC 9204 3.2.2: an insert before any Set Dynamic Table Capacity is QPACK_E
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                CapacityExceeded(size: _) {}
+                CapacityExceeded {}
                 _ { Assert(false) }
             }
         }
@@ -218,7 +246,10 @@ test "RFC 9204 3.2.2: an insert whose name entry it evicts keeps its name" (sys:
     defer dec.Free(h)
     // Capacity 64 (0x3f 0x21). Insert "longname" (8) + "val1" (4) -> 44 bytes (abs 0).
     // Then Insert Name Ref T=0 rel=0 (0x80) with "val222222222222" (15) -> 8+15+32=55 <= 64, evicts abs 0!
-    ins := try Unhex(a, "3f21 48 6c6f6e676e616d65 04 76616c31  80 0f 76616c323232323232323232323232")
+    ins := try Unhex(
+        a,
+        "3f21 48 6c6f6e676e616d65 04 76616c31  80 0f 76616c323232323232323232323232",
+    )
     Assert(try dec.Instructions(h, ins) == ins.Len())
     Assert(TableIs(&dec.table, &["longname: val222222222222"], 55))
 }
@@ -289,7 +320,7 @@ test "RFC 9204 2.2.3: an encoder instruction naming an evicted entry is QPACK_EN
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadIndex(offset: _, index) { Assert(index == 1) }
+                BadIndex(index, ..) { Assert(index == 1) }
                 _ { Assert(false) }
             }
         }
@@ -320,7 +351,7 @@ test "RFC 9204 4.1.2: bad Huffman padding in a field line is QPACK_DECOMPRESSION
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadHuffman(offset: _) {}
+                BadHuffman {}
                 _ { Assert(false) }
             }
         }
@@ -331,7 +362,7 @@ test "RFC 9204 4.1.2: bad Huffman padding in a field line is QPACK_DECOMPRESSION
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadHuffman(offset: _) {}
+                BadHuffman {}
                 _ { Assert(false) }
             }
         }
@@ -351,7 +382,7 @@ test "RFC 9204 7.4: an integer too large on a request stream is a stream QPACK_D
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadInteger(offset: _) {}
+                BadInteger {}
                 _ { Assert(false) }
             }
         }
@@ -370,7 +401,7 @@ test "RFC 9204 4.5.1: a section cut inside its prefix is QPACK_DECOMPRESSION_FAI
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                Truncated(offset: _) {}
+                Truncated {}
                 _ { Assert(false) }
             }
         }
@@ -380,7 +411,7 @@ test "RFC 9204 4.5.1: a section cut inside its prefix is QPACK_DECOMPRESSION_FAI
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                Truncated(offset: _) {}
+                Truncated {}
                 _ { Assert(false) }
             }
         }
@@ -411,7 +442,7 @@ test "RFC 9204 4.5.1: our sections start with 00 00 and reference only the stati
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadInstruction(offset: _) {}
+                BadInstruction {}
                 _ { Assert(false) }
             }
         }
@@ -421,7 +452,7 @@ test "RFC 9204 4.5.1: our sections start with 00 00 and reference only the stati
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadInstruction(offset: _) {}
+                BadInstruction {}
                 _ { Assert(false) }
             }
         }
@@ -440,7 +471,7 @@ test "RFC 9204 4.5.1.1: a non-zero Required Insert Count at capacity 0 is QPACK_
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadRequiredInsertCount(offset: _) {}
+                BadRequiredInsertCount {}
                 _ { Assert(false) }
             }
         }
@@ -460,7 +491,7 @@ test "RFC 9204 4.5.1.1: an encoded insert count above FullRange is QPACK_DECOMPR
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadRequiredInsertCount(offset: _) {}
+                BadRequiredInsertCount {}
                 _ { Assert(false) }
             }
         }
@@ -491,7 +522,7 @@ test "RFC 9204 4.5.1.1: a non-zero encoding that decodes to 0 is QPACK_DECOMPRES
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadRequiredInsertCount(offset: _) {}
+                BadRequiredInsertCount {}
             }
         }
     }
@@ -510,7 +541,7 @@ test "RFC 9204 4.5.1.2: a negative Base is QPACK_DECOMPRESSION_FAILED" (sys: &Sy
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadBase(offset: _) {}
+                BadBase {}
                 _ { Assert(false) }
             }
         }
@@ -570,7 +601,7 @@ test "RFC 9204 2.2.3: a reference at or past the Required Insert Count is QPACK_
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadIndex(offset: _, index: _) {}
+                BadIndex {}
                 _ { Assert(false) }
             }
         }
@@ -593,7 +624,7 @@ test "RFC 9204 2.2.3: a reference to an evicted entry is QPACK_DECOMPRESSION_FAI
         ok(_) { Assert(false) }
         err(e) {
             match e {
-                BadIndex(offset: _, index: _) {}
+                BadIndex {}
                 _ { Assert(false) }
             }
         }
@@ -629,7 +660,10 @@ test "RFC 9204 4.5.2-4.5.6: all five field-line representations, post-Base and s
     //    001_1_1_100 (0x3c -> len=12: 7 + 5 -> 0x3f 0x05) + f1e3c2e5f23a6ba0ab90f4ff + 0x01 + "z"
     sec := try Unhex(a, "0a82 d1 81 11 70 01 68 0a 02 7638 3f05 f1e3c2e5f23a6ba0ab90f4ff 01 7a")
     Assert(try dec.Decode(h, mut fb, 4, sec) == QOutcome.Fits)
-    Assert(PairsAre(&fb, &[":method: GET", "x: 4", "x: 7", ":authority: h", "x: v8", "www.example.com: z"]))
+    Assert(PairsAre(
+        &fb,
+        &[":method: GET", "x: 4", "x: 7", ":authority: h", "x: v8", "www.example.com: z"],
+    ))
     Assert(!fb.Get(0).sensitive && !fb.Get(1).sensitive && !fb.Get(2).sensitive)
     Assert(fb.Get(3).sensitive && fb.Get(4).sensitive && fb.Get(5).sensitive)
 
@@ -647,7 +681,10 @@ test "RFC 9204 4.5.2-4.5.6: all five field-line representations, post-Base and s
     var fb2 := FieldBlock.New(h)
     defer fb2.Free(h)
     Assert(try dec2.Decode(h, mut fb2, 0, buf[0..m]) == QOutcome.Fits)
-    Assert(PairsAre(&fb2, &[":method: GET", "x: 4", "x: 7", ":authority: h", "x: v8", "www.example.com: z"]))
+    Assert(PairsAre(
+        &fb2,
+        &[":method: GET", "x: 4", "x: 7", ":authority: h", "x: v8", "www.example.com: z"],
+    ))
     Assert(!fb2.Get(0).sensitive && fb2.Get(3).sensitive && fb2.Get(4).sensitive && fb2.Get(5).sensitive)
 }
 

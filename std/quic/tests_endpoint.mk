@@ -158,9 +158,29 @@ test "Section 3.7, 3.11: DefaultConfig transport defaults and half-open limit" (
     defer k2.Wipe()
 
     var d1: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = SealLongTest(mut k1, Space.Initial, &odcid1, &scid1, 0, b"\x06\x00\x04test", mut d1, time.Now(io), time.Millis(10)).Must()
+    _ = SealLongTest(
+        mut k1,
+        Space.Initial,
+        &odcid1,
+        &scid1,
+        0,
+        b"\x06\x00\x04test",
+        mut d1,
+        time.Now(io),
+        time.Millis(10),
+    ).Must()
     var d2: [MinInitialDatagramLen]u8 = [0; MinInitialDatagramLen]
-    _ = SealLongTest(mut k2, Space.Initial, &odcid2, &scid2, 0, b"\x06\x00\x04test", mut d2, time.Now(io), time.Millis(10)).Must()
+    _ = SealLongTest(
+        mut k2,
+        Space.Initial,
+        &odcid2,
+        &scid2,
+        0,
+        b"\x06\x00\x04test",
+        mut d2,
+        time.Now(io),
+        time.Millis(10),
+    ).Must()
 
     DispatchWithEp(&ep.core, io, &d1, peer1)
     DispatchWithEp(&ep.core, io, &d2, peer2)
@@ -174,13 +194,13 @@ test "Section 3.7, 3.11: DefaultConfig transport defaults and half-open limit" (
     // Drain any queued connection cleanly before abandoning ep (unlock before MuxAbandon to avoid re-locking ep).
     for {
         var g2 := ep.core.Ref().st.Lock(io.NoCancel()).Must()
-        sm := mut *g2.Mut()
+        sm := g2.Mut()
         item := sm.accept_q.Pop()
         g2.Unlock()
         match item {
             none { break }
             some(entry) {
-                AcceptEntry(conn: c, created_at: _) := entry
+                AcceptEntry(conn: c, ..) := entry
                 var qc := c.Unpack(h)
                 qc.MuxAbandon()
             }

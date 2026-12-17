@@ -31,7 +31,16 @@ type At = (i: int, o: int, bad: int, done: bool)
 // Utf8Units decodes the units of b that start in from..lim one at a time,
 // writing at out[at] (or only counting); with strict it stops before the
 // first malformed unit, and the run ends.
-Utf8Units(b: []u8, from: int, lim: int, last: bool, out: mut []u8, at: int, write: bool, strict: bool): At {
+Utf8Units(
+    b: []u8,
+    from: int,
+    lim: int,
+    last: bool,
+    out: mut []u8,
+    at: int,
+    write: bool,
+    strict: bool,
+): At {
     var i := from
     var o := at
     var bad := -1

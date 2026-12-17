@@ -31,10 +31,7 @@ export struct Duration {
 
 /// Returns an all-zero `Duration`.
 export Duration.Zero(): Duration {
-    return Duration(
-        years: 0, months: 0, weeks: 0, days: 0, hours: 0,
-        minutes: 0, seconds: 0, milliseconds: 0, microseconds: 0, nanoseconds: 0,
-    )
+    return Zero[Duration]()
 }
 
 /// Top-level `Intl.DurationFormat` `style`.
@@ -95,16 +92,7 @@ export DurationOptions.Default(): DurationOptions {
         style: DurationStyle.Short,
         numbering_system: "",
         fractional_digits: -1,
-        years: FieldStyle.Default, years_display: DisplayMode.Default,
-        months: FieldStyle.Default, months_display: DisplayMode.Default,
-        weeks: FieldStyle.Default, weeks_display: DisplayMode.Default,
-        days: FieldStyle.Default, days_display: DisplayMode.Default,
-        hours: FieldStyle.Default, hours_display: DisplayMode.Default,
-        minutes: FieldStyle.Default, minutes_display: DisplayMode.Default,
-        seconds: FieldStyle.Default, seconds_display: DisplayMode.Default,
-        milliseconds: FieldStyle.Default, milliseconds_display: DisplayMode.Default,
-        microseconds: FieldStyle.Default, microseconds_display: DisplayMode.Default,
-        nanoseconds: FieldStyle.Default, nanoseconds_display: DisplayMode.Default,
+        ..zero
     )
 }
 
@@ -143,9 +131,13 @@ LookupDigitalSep(p: &blob.Provider, start_idx: int): str from p {
 }
 
 /// Constructs a `DurationFormat` for `res` and `opts`.
-export DurationFormat.New(p: &blob.Provider, res: &locale.ResolvedLocale, opts: DurationOptions): DurationFormat from p, res, opts {
+export DurationFormat.New(
+    p: &blob.Provider,
+    res: &locale.ResolvedLocale,
+    opts: DurationOptions,
+): DurationFormat from p, res, opts {
     sep := LookupDigitalSep(p, res.locale_idx)
-    return DurationFormat(prov: p, res: *res, opts: opts, digital_sep: sep)
+    return DurationFormat(prov: p, res: *res, opts, digital_sep: sep)
 }
 
 ResolveFieldStyle(base: DurationStyle, fs: FieldStyle, is_hms: bool, is_subsec: bool): FieldStyle {
@@ -246,7 +238,11 @@ FormatNumericFieldParts(
 }
 
 /// Formats `dur` into structured `DurationPart` tokens (`formatToParts`).
-export DurationFormat.FormatToParts(&self, a: &Arena into a, dur: Duration): OutOfMemory![]DurationPart from a {
+export DurationFormat.FormatToParts(
+    &self,
+    a: &Arena into a,
+    dur: Duration,
+): OutOfMemory![]DurationPart from a {
     // Detect overall sign: ECMA-402 prints a single leading minus sign on the first displayed field.
     is_neg := dur.years < 0 || dur.months < 0 || dur.weeks < 0 || dur.days < 0 ||
         dur.hours < 0 || dur.minutes < 0 || dur.seconds < 0 ||
@@ -314,9 +310,22 @@ export DurationFormat.FormatToParts(&self, a: &Arena into a, dur: Duration): Out
                 min_f := if self.opts.fractional_digits >= 0 { self.opts.fractional_digits } else { 0 }
                 max_f := if self.opts.fractional_digits >= 0 { self.opts.fractional_digits } else { 9 }
                 two_d := fs == FieldStyle.TwoDigit || (in_digital && self.opts.style == DurationStyle.Digital)
-                sec_parts := try FormatNumericFieldParts(self, a, dec, "second", two_d, false, min_f, max_f)
+                sec_parts := try FormatNumericFieldParts(
+                    self,
+                    a,
+                    dec,
+                    "second",
+                    two_d,
+                    false,
+                    min_f,
+                    max_f,
+                )
                 if in_digital {
-                    try digital_buf.Push(DurationPart(kind: number.PartKind.Literal, value: try a.Dup(self.digital_sep), unit: ""))
+                    try digital_buf.Push(DurationPart(
+                        kind: number.PartKind.Literal,
+                        value: try a.Dup(self.digital_sep),
+                        unit: "",
+                    ))
                     for p in sec_parts {
                         try digital_buf.Push(p)
                     }
@@ -349,9 +358,22 @@ export DurationFormat.FormatToParts(&self, a: &Arena into a, dur: Duration): Out
                 sign_emitted = true
             }
             two_d := fs == FieldStyle.TwoDigit || (in_digital && (i == 5 || i == 6))
-            parts := try FormatNumericFieldParts(self, a, number.DecVal.FromI64(sv), names[i], two_d, false, 0, 0)
+            parts := try FormatNumericFieldParts(
+                self,
+                a,
+                number.DecVal.FromI64(sv),
+                names[i],
+                two_d,
+                false,
+                0,
+                0,
+            )
             if in_digital {
-                try digital_buf.Push(DurationPart(kind: number.PartKind.Literal, value: try a.Dup(self.digital_sep), unit: ""))
+                try digital_buf.Push(DurationPart(
+                    kind: number.PartKind.Literal,
+                    value: try a.Dup(self.digital_sep),
+                    unit: "",
+                ))
             }
             for p in parts {
                 try digital_buf.Push(p)
@@ -416,7 +438,11 @@ export DurationFormat.FormatToParts(&self, a: &Arena into a, dur: Duration): Out
                 gidx += 1
             }
         } else {
-            try final_parts.Push(DurationPart(kind: number.PartKind.Literal, value: lp.value, unit: ""))
+            try final_parts.Push(DurationPart(
+                kind: number.PartKind.Literal,
+                value: lp.value,
+                unit: "",
+            ))
         }
     }
     return final_parts.Done()[..]

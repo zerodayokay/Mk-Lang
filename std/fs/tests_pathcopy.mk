@@ -33,7 +33,7 @@ test "Absolute of a relative path of 1,023, 1,024 and 1,200 units is the working
         got := Absolute(sys.arena, io, Tm9Rep(sys.arena, n, 47)).Must()
         // Cleaned: no trailing separator, and each '/' the target's.
         m := if n % 6 == 0 { n - 1 } else { n }
-        want := sys.arena.Fmt("{wd}{sep}{r}", (wd: wd, sep: sep, r: Tm9Rep(sys.arena, m, Tm9Sep()))).Must()
+        want := sys.arena.Fmt("{wd}{sep}{r}", (wd, sep, r: Tm9Rep(sys.arena, m, Tm9Sep()))).Must()
         Assert(got == want)
     }
 }
@@ -47,11 +47,11 @@ test "Symlink takes a link past 1,024 units and a relative directory target past
     // path argument), so there rel is 1,000 bytes and d 1,012.
     reln := if Target.os == core.Os.Macos { 1000 } else { 1199 }
     rel := Tm9Rep(sys.arena, reln, 47)
-    d := sys.arena.Fmt("{root}/{rel}", (root: root, rel: rel)).Must()
+    d := sys.arena.Fmt("{root}/{rel}", (root, rel)).Must()
     MakeDirAll(io, d).Must()
-    WriteAll(io, sys.arena.Fmt("{d}/mark", (d: d)).Must(), "m".AsBytes()).Must()
+    WriteAll(io, sys.arena.Fmt("{d}/mark", (d)).Must(), "m".AsBytes()).Must()
     // A long link to a short relative target: d's parent.
-    l1 := sys.arena.Fmt("{d}/l1", (d: d)).Must()
+    l1 := sys.arena.Fmt("{d}/l1", (d)).Must()
     Symlink(io, "..", l1) else e {
         // Windows without the privilege to make links.
         Assert(TfsName(sys.arena, e) == "Unsupported" && Target.os == core.Os.Windows)
@@ -71,7 +71,7 @@ test "Symlink takes a link past 1,024 units and a relative directory target past
     Assert(ReadText(sys.arena, io, "mk_tm9_link/l2/mark").Must() == "m")
     // RemoveAll removes the links, never what they name, then the tree.
     RemoveAll(io, l2).Must()
-    Assert(Stat(io, sys.arena.Fmt("{d}/mark", (d: d)).Must()).Must().size == 1)
+    Assert(Stat(io, sys.arena.Fmt("{d}/mark", (d)).Must()).Must().size == 1)
     RemoveAll(io, root).Must()
     _ = Stat(io, root) else e {
         Assert(TfsName(sys.arena, e) == "NotFound")
@@ -112,7 +112,10 @@ test "Symlink answers ok only when the link exists, and fails for a target the r
         Assert(failed || n != 5000)
     }
     for n in [4087, 4088, 4500] {
-        t := sys.arena.Fmt("{wd}{sep}{r}", (wd: wd, sep: sep, r: Tm9Rep(sys.arena, n - wd.Len() - 1, 47))).Must()
+        t := sys.arena.Fmt(
+            "{wd}{sep}{r}",
+            (wd, sep, r: Tm9Rep(sys.arena, n - wd.Len() - 1, 47)),
+        ).Must()
         failed := Tm9LinkAgrees(sys.arena, io, t, "mk_tm9_lgabs")
         Assert(failed || n != 4500)
     }
@@ -136,7 +139,7 @@ test "Symlink takes a drive-relative target of 5, 198 and 300 units and stores t
     drive := wd[0..2]
     p := "mk_tm9_lkdrv"
     for n in [5, 198, 300] {
-        t := sys.arena.Fmt("{drive}{r}", (drive: drive, r: Tm9Rep(sys.arena, n - 2, 47))).Must()
+        t := sys.arena.Fmt("{drive}{r}", (drive, r: Tm9Rep(sys.arena, n - 2, 47))).Must()
         Remove(io, p) else {}
         var made := "ok"
         Symlink(io, t, p) else e {
@@ -154,9 +157,7 @@ test "Symlink takes a drive-relative target of 5, 198 and 300 units and stores t
 
 // Tm9Err is the name of Absolute's error for p under io, or "ok".
 Tm9Err(a: &Arena, io: Io, p: str): str from a {
-    _ = Absolute(a, io, p) else e {
-        return TfsName(a, e)
-    }
+    _ = Absolute(a, io, p) else e return TfsName(a, e)
     return "ok"
 }
 
@@ -265,9 +266,7 @@ test "a copy that fails once dst is open leaves none of dst's earlier bytes: abs
 
 // Tm9Look is the name of Stat's error for p, or "ok".
 Tm9Look(a: &Arena, io: Io, p: str): str from a {
-    _ = Stat(io, p) else e {
-        return TfsName(a, e)
-    }
+    _ = Stat(io, p) else e return TfsName(a, e)
     return "ok"
 }
 
@@ -337,7 +336,14 @@ Tm9Unlinker(io: Io, h: &Heap, root: str, out: &atomic.AtomicInt) {
         var ps := [root, "", "", "", "", ""]
         if i < 20 {
             d := a.Fmt("{root}/d{i}", (root, i)).Must()
-            ps = [a.Fmt("{d}/sub", (d)).Must(), a.Fmt("{d}/f0", (d)).Must(), a.Fmt("{d}/f1", (d)).Must(), a.Fmt("{d}/f2", (d)).Must(), a.Fmt("{d}/f3", (d)).Must(), d]
+            ps = [
+                a.Fmt("{d}/sub", (d)).Must(),
+                a.Fmt("{d}/f0", (d)).Must(),
+                a.Fmt("{d}/f1", (d)).Must(),
+                a.Fmt("{d}/f2", (d)).Must(),
+                a.Fmt("{d}/f3", (d)).Must(),
+                d,
+            ]
         }
         for k in 0..6 {
             p := ps[k]
@@ -391,7 +397,10 @@ test "a RemoveAll raced by a task removing the tree with Remove can see Denied o
         _ = Stat(io, root) else e {
             Assert(TfsName(sys.arena, e) == "NotFound")
             MakeDir(io, root) else e2 {
-                Panic(sys.arena.Fmt("round {round}: MakeDir of the removed root: {e2}", (round, e2)).Must())
+                Panic(sys.arena.Fmt(
+                    "round {round}: MakeDir of the removed root: {e2}",
+                    (round, e2),
+                ).Must())
             }
             Remove(io, root).Must()
             continue

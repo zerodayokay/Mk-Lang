@@ -35,7 +35,7 @@ WriteState.New(a: &Alloc): OutOfMemory!WriteState {
     onerr enc.Free(a)
     return WriteState(
         cur: HeapList[u8].New(a),
-        enc: enc,
+        enc,
         hbuf: HeapList[u8].New(a),
         lower: HeapList[u8].New(a),
     )
@@ -57,13 +57,27 @@ EnsureLen(a: &Alloc, buf: mut HeapList[u8], need: int): OutOfMemory!void {
     }
 }
 
-AppendFrameHead(a: &Alloc, dst: mut HeapList[u8], length: int, kind: u8, flags: u8, stream: u32): OutOfMemory!void {
+AppendFrameHead(
+    a: &Alloc,
+    dst: mut HeapList[u8],
+    length: int,
+    kind: u8,
+    flags: u8,
+    stream: u32,
+): OutOfMemory!void {
     off := dst.Len()
     try EnsureLen(a, dst, off + 9)
     PutFrameHead(mut dst.ItemsMut()[off..off + 9], length, kind, flags, stream)
 }
 
-AppendHeadersFrames(a: &Alloc, dst: mut HeapList[u8], stream: u32, block: []u8, max_frame: int, end_stream: bool): OutOfMemory!void {
+AppendHeadersFrames(
+    a: &Alloc,
+    dst: mut HeapList[u8],
+    stream: u32,
+    block: []u8,
+    max_frame: int,
+    end_stream: bool,
+): OutOfMemory!void {
     mf := if max_frame < 16384 { 16384 } else { max_frame }
     if block.Len() <= mf {
         var flags: u8 = FlagEndHeaders
@@ -126,7 +140,10 @@ AppendFixedGoaway(a: &Alloc, dst: mut HeapList[u8], last: u32, code: u32): OutOf
 }
 
 IsSensitiveName(lower_name: []u8): bool {
-    return CoreBytesEq(lower_name, "authorization".AsBytes()) || CoreBytesEq(lower_name, "cookie".AsBytes())
+    return CoreBytesEq(
+        lower_name,
+        "authorization".AsBytes(),
+    ) || CoreBytesEq(lower_name, "cookie".AsBytes())
 }
 
 CoreBytesEq(a: []u8, b: []u8): bool {
@@ -143,13 +160,24 @@ EncodeStatusBlock(a: &Alloc, wr: mut WriteState, code: int): OutOfMemory!int {
     need := wr.enc.StartBound() + wr.enc.FieldBound(":status".AsBytes(), &status_bytes)
     try EnsureLen(a, mut wr.hbuf, need)
     var o := wr.enc.Start(wr.hbuf.ItemsMut()).Must()
-    o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ":status".AsBytes(), &status_bytes, fields.Mode.Index).Must()
+    o += wr.enc.Write(
+        mut wr.hbuf.ItemsMut()[o..],
+        ":status".AsBytes(),
+        &status_bytes,
+        fields.Mode.Index,
+    ).Must()
     return o
 }
 
 // ValidateAndBoundResponse validates response fields, lowers names, checks
 // decoded size <= max_list, and returns the exact HPACK upper bound.
-ValidateResponseFields[F: fields.Field](a: &Alloc, wr: mut WriteState, status: int, list: []F, max_list: ?int): Error!int {
+ValidateResponseFields[F: fields.Field](
+    a: &Alloc,
+    wr: mut WriteState,
+    status: int,
+    list: []F,
+    max_list: ?int,
+): Error!int {
     if status < 100 || status > 999 || status == 101 {
         fail BadField
     }
@@ -182,12 +210,23 @@ ValidateResponseFields[F: fields.Field](a: &Alloc, wr: mut WriteState, status: i
 
 // ValidateRequestFields validates request pseudo-headers and fields before
 // allocating a stream id or mutating HPACK state.
-ValidateRequestFields[F: fields.Field](a: &Alloc, wr: mut WriteState, pseudo: &fields.Pseudo, list: []F, max_list: ?int): Error!int {
+ValidateRequestFields[F: fields.Field](
+    a: &Alloc,
+    wr: mut WriteState,
+    pseudo: &fields.Pseudo,
+    list: []F,
+    max_list: ?int,
+): Error!int {
     if pseudo.method.Len() == 0 || pseudo.scheme.Len() == 0 || pseudo.path.Len() == 0 {
         fail BadField
     }
     var tmp_name: [1]u8 = [0]
-    for x in [pseudo.method.AsBytes(), pseudo.scheme.AsBytes(), pseudo.authority.AsBytes(), pseudo.path.AsBytes()] {
+    for x in [
+        pseudo.method.AsBytes(),
+        pseudo.scheme.AsBytes(),
+        pseudo.authority.AsBytes(),
+        pseudo.path.AsBytes(),
+    ] {
         if !fields.LowerName("a".AsBytes(), x, mut tmp_name) {
             fail BadField
         }
@@ -237,7 +276,13 @@ ValidateRequestFields[F: fields.Field](a: &Alloc, wr: mut WriteState, pseudo: &f
 }
 
 // EncodeResponseBlock writes validated response headers into wr.hbuf.
-EncodeResponseBlock[F: fields.Field](a: &Alloc, wr: mut WriteState, status: int, list: []F, bound: int): OutOfMemory!int {
+EncodeResponseBlock[F: fields.Field](
+    a: &Alloc,
+    wr: mut WriteState,
+    status: int,
+    list: []F,
+    bound: int,
+): OutOfMemory!int {
     try EnsureLen(a, mut wr.hbuf, bound)
     status_bytes: [3]u8 = [
         Trunc[u8](0x30 + (status / 100) % 10),
@@ -245,7 +290,12 @@ EncodeResponseBlock[F: fields.Field](a: &Alloc, wr: mut WriteState, status: int,
         Trunc[u8](0x30 + status % 10),
     ]
     var o := wr.enc.Start(wr.hbuf.ItemsMut()).Must()
-    o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ":status".AsBytes(), &status_bytes, fields.Mode.Index).Must()
+    o += wr.enc.Write(
+        mut wr.hbuf.ItemsMut()[o..],
+        ":status".AsBytes(),
+        &status_bytes,
+        fields.Mode.Index,
+    ).Must()
     for f in &list {
         n := f.Name()
         v := f.Value()
@@ -261,14 +311,40 @@ EncodeResponseBlock[F: fields.Field](a: &Alloc, wr: mut WriteState, status: int,
 }
 
 // EncodeRequestBlock writes validated request headers into wr.hbuf.
-EncodeRequestBlock[F: fields.Field](a: &Alloc, wr: mut WriteState, pseudo: &fields.Pseudo, list: []F, bound: int): OutOfMemory!int {
+EncodeRequestBlock[F: fields.Field](
+    a: &Alloc,
+    wr: mut WriteState,
+    pseudo: &fields.Pseudo,
+    list: []F,
+    bound: int,
+): OutOfMemory!int {
     try EnsureLen(a, mut wr.hbuf, bound)
     var o := wr.enc.Start(wr.hbuf.ItemsMut()).Must()
-    o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ":method".AsBytes(), pseudo.method.AsBytes(), fields.Mode.Index).Must()
-    o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ":scheme".AsBytes(), pseudo.scheme.AsBytes(), fields.Mode.Index).Must()
-    o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ":path".AsBytes(), pseudo.path.AsBytes(), fields.Mode.Index).Must()
+    o += wr.enc.Write(
+        mut wr.hbuf.ItemsMut()[o..],
+        ":method".AsBytes(),
+        pseudo.method.AsBytes(),
+        fields.Mode.Index,
+    ).Must()
+    o += wr.enc.Write(
+        mut wr.hbuf.ItemsMut()[o..],
+        ":scheme".AsBytes(),
+        pseudo.scheme.AsBytes(),
+        fields.Mode.Index,
+    ).Must()
+    o += wr.enc.Write(
+        mut wr.hbuf.ItemsMut()[o..],
+        ":path".AsBytes(),
+        pseudo.path.AsBytes(),
+        fields.Mode.Index,
+    ).Must()
     if pseudo.authority.Len() > 0 {
-        o += wr.enc.Write(mut wr.hbuf.ItemsMut()[o..], ":authority".AsBytes(), pseudo.authority.AsBytes(), fields.Mode.Index).Must()
+        o += wr.enc.Write(
+            mut wr.hbuf.ItemsMut()[o..],
+            ":authority".AsBytes(),
+            pseudo.authority.AsBytes(),
+            fields.Mode.Index,
+        ).Must()
     }
     for f in &list {
         n := f.Name()
@@ -285,12 +361,14 @@ EncodeRequestBlock[F: fields.Field](a: &Alloc, wr: mut WriteState, pseudo: &fiel
 }
 
 // EmitOwed combines queued frames and protocol replies in wire order.
-EmitOwed(a: &Alloc into st, wr: mut WriteState, st: mut State, wout: mut HeapList[u8]): OutOfMemory!void {
+EmitOwed(
+    a: &Alloc into st,
+    wr: mut WriteState,
+    st: mut State,
+    wout: mut HeapList[u8],
+): OutOfMemory!void {
     wout.Clear()
-    for {
-        p := st.owed.PopPing() else {
-            break
-        }
+    for p := st.owed.PopPing() {
         try AppendFixedPing(a, wout, &p, true)
     }
     for st.owed.conn_credit > 0 {
@@ -319,7 +397,7 @@ EmitOwed(a: &Alloc into st, wr: mut WriteState, st: mut State, wout: mut HeapLis
             }
             if code := rst {
                 if sid != 0 {
-                    try deferred_rst.Push(a, (sid: sid, code: code))
+                    try deferred_rst.Push(a, (sid, code))
                 }
             }
             if recycle {
@@ -334,10 +412,7 @@ EmitOwed(a: &Alloc into st, wr: mut WriteState, st: mut State, wout: mut HeapLis
         // the peer the new settings are in force (RFC 9113 6.5.3), and frames in
         // wr.cur were built under the old ones (a client's HEADERS opened under
         // the old MAX_CONCURRENT_STREAMS, blocks encoded at the old table size).
-        for {
-            sz := st.owed.PopSettingsAck() else {
-                break
-            }
+        for sz := st.owed.PopSettingsAck() {
             try AppendFixedSettingsAck(a, wout)
             wr.enc.SetMaxTableSize(sz)
         }
@@ -356,7 +431,10 @@ EmitOwed(a: &Alloc into st, wr: mut WriteState, st: mut State, wout: mut HeapLis
     }
 }
 
-PopOwedStreamItem(st: mut State, idx: int): (sid: u32, do_100: bool, credit: int, rst: ?u32, recycle: bool) {
+PopOwedStreamItem(
+    st: mut State,
+    idx: int,
+): (sid: u32, do_100: bool, credit: int, rst: ?u32, recycle: bool) {
     slot := mut st.streams.slots.ItemsMut()[idx]
     nx := slot.owed_next
     slot.owed_next = -1
@@ -379,7 +457,7 @@ PopOwedStreamItem(st: mut State, idx: int): (sid: u32, do_100: bool, credit: int
     } else {
         st.owed.stream_tail = -1
     }
-    return (sid: sid, do_100: do_100, credit: credit, rst: rst, recycle: recycle)
+    return (sid, do_100, credit, rst, recycle)
 }
 
 // WriteTurnLocked drains st.owed and wr.cur into wout while caller holds wl,
@@ -391,11 +469,11 @@ Conn.WriteTurnLocked(&self, io: Io, close_mode: bool): Error!bool {
     var limit := self.lim.write_limit
     var should_shutdown := false
     var wog := core_.wout.Lock(nc).Must()
-    wout := mut *wog.Mut()
+    wout := wog.Mut()
     var wg := core_.wr.Lock(nc).Must()
-    wr := mut *wg.Mut()
+    wr := wg.Mut()
     var sg := core_.st.Lock(nc).Must()
-    st := mut *sg.Mut()
+    st := sg.Mut()
     var linger_fault := false
     if g := st.owed.goaway {
         linger_fault = !close_mode && !self.is_client && st.fault.IsSome() && g.code != NoError
@@ -410,7 +488,7 @@ Conn.WriteTurnLocked(&self, io: Io, close_mode: bool): Error!bool {
         fail e
     }
     if !self.is_client && was_full {
-        self.WakeBlockedWriters(&*st, BlockWriteBuf)
+        self.WakeBlockedWriters(&st, BlockWriteBuf)
     }
     if wout.Len() == 0 {
         should_shutdown = st.fault.IsSome()
@@ -470,11 +548,11 @@ Conn.LingerAfterGoaway(&self, io: Io) {
     var buf: [4096]u8 = [0; 4096]
     scope s := io.Scope() {
         s.CancelAfter(limit)
-        conn.Shutdown(io, net.Shutdown.Write) else { return }
+        conn.Shutdown(io, net.Shutdown.Write) else return
         var remaining := FaultLingerBytes
         for remaining > 0 {
             want := if remaining < buf.Len() { remaining } else { buf.Len() }
-            n := conn.Read(io, mut buf[0..want]) else { return }
+            n := conn.Read(io, mut buf[0..want]) else return
             if n == 0 {
                 return
             }

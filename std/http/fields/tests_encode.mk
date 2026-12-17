@@ -104,7 +104,10 @@ test "a sensitive field is never indexed, and the decoder says so" (sys: &System
     defer enc.Free(h)
     var dec := try Decoder.New(h, DefaultTableBytes, 1 << 16)
     defer dec.Free(h)
-    fs := [TField(name: "authorization", value: "secret", sensitive: true), TField(name: ":method", value: "GET", sensitive: true)]
+    fs := [
+        TField(name: "authorization", value: "secret", sensitive: true),
+        TField(name: ":method", value: "GET", sensitive: true),
+    ]
     var out: [64]u8 = [0; 64]
     for _ in 0..2 {
         n := try enc.Encode(mut out, &fs)
@@ -115,7 +118,10 @@ test "a sensitive field is never indexed, and the decoder says so" (sys: &System
         defer got.Free(h)
         try Fits(h, mut dec, mut got, out[0..n])
         Assert(got.Len() == 2 && got.Get(0).sensitive && got.Get(1).sensitive)
-        Assert(Same(got.Get(1).value, "GET") && got.Get(1).name_index == 2 && got.Get(0).name_index == 23)
+        Assert(Same(
+            got.Get(1).value,
+            "GET",
+        ) && got.Get(1).name_index == 2 && got.Get(0).name_index == 23)
     }
     Assert(enc.TableLen() == 0 && dec.TableLen() == 0)
 }

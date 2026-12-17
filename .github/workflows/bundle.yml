@@ -295,8 +295,8 @@ jobs:
             cd smoke
             "$mk" new kitapp
             cd kitapp
-            "$mk" install --offline --kit web
-            grep -q 'kit: "web"' pkg.mk || { echo "::error::mk install --kit web did not write a kit dependency"; exit 1; }
+            "$mk" install --offline --kit image
+            grep -q 'kit: "image"' pkg.mk || { echo "::error::mk install --kit image did not write a kit dependency"; exit 1; }
             "$mk" check --offline
           )
           "$mk" test -j 2 --test-jobs 1 "smoke/$top/kits/sandbox"

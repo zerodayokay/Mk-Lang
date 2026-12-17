@@ -134,7 +134,7 @@ TmContReadChild(sys: &System, t: Term, path: str): never {
 // target (std.term does not import std.sys).
 TmFillRegistry() {
     for _ in 0..4 {
-        rec := rt.TermSaved(kind: 3, h: 2, out: 2, alt: false, mouse: false, len: 0, mode: [0; 64])
+        rec := rt.TermSaved(kind: 3, h: 2, out: 2, ..zero)
         if rt.TermRegister(rec) < 0 {
             proc.Exit(89)
         }

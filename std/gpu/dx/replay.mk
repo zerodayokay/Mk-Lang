@@ -15,7 +15,6 @@ import c.windows
 import c.dxgi
 import c.d3d12
 import std.raw
-import std.mem
 
 const StreamOpNop: u8 = 0
 const StreamOpBarrierRef: u8 = 1
@@ -119,13 +118,19 @@ ReplayBeginPass(
     if Target.os != Os.Windows {
         return
     }
-    var rtvs: [8]d3d12.D3d12CpuDescriptorHandle = [mem.Zeroed[d3d12.D3d12CpuDescriptorHandle](); 8]
+    var rtvs: [8]d3d12.D3d12CpuDescriptorHandle = [Zero[d3d12.D3d12CpuDescriptorHandle](); 8]
     for ci in 0..ps.color_count {
         c := &ps.colors[ci]
         if c.is_swapchain && c.res_ptr != 0 {
             unsafe "c.res_ptr is a live swapchain back-buffer ID3D12Resource" {
                 res := raw.FromAddr[d3d12.ID3D12Resource](Trunc[uint](c.res_ptr))
-                EmitTransition(cmd, res, 0, d3d12.D3d12ResourceStatePresent, d3d12.D3d12ResourceStateRenderTarget)
+                EmitTransition(
+                    cmd,
+                    res,
+                    0,
+                    d3d12.D3d12ResourceStatePresent,
+                    d3d12.D3d12ResourceStateRenderTarget,
+                )
             }
         }
         rtvs[ci] = d3d12.D3d12CpuDescriptorHandle(ptr: c.rtv_ptr)
@@ -139,7 +144,12 @@ ReplayBeginPass(
             c := &ps.colors[ci]
             if c.load_op == 0 {
                 var rgba: [4]windows.Float = [c.clear_r, c.clear_g, c.clear_b, c.clear_a]
-                (*cmd).ClearRenderTargetView(rtvs[ci], raw.Of(&rgba[0]), 0, raw.Null[d3d12.D3d12Rect]())
+                (*cmd).ClearRenderTargetView(
+                    rtvs[ci],
+                    raw.Of(&rgba[0]),
+                    0,
+                    raw.Null[d3d12.D3d12Rect](),
+                )
             }
         }
         if ps.depth.has_depth {
@@ -151,7 +161,14 @@ ReplayBeginPass(
                 cflags |= d3d12.D3d12ClearFlagStencil
             }
             if cflags != 0 {
-                (*cmd).ClearDepthStencilView(dsv, cflags, ps.depth.depth_clear, ps.depth.stencil_clear, 0, raw.Null[d3d12.D3d12Rect]())
+                (*cmd).ClearDepthStencilView(
+                    dsv,
+                    cflags,
+                    ps.depth.depth_clear,
+                    ps.depth.stencil_clear,
+                    0,
+                    raw.Null[d3d12.D3d12Rect](),
+                )
             }
         }
         var vp := d3d12.D3d12Viewport(
@@ -190,17 +207,53 @@ ReplayEndPass(
             unsafe "src and resolve resources are live ID3D12Resources" {
                 src_res := raw.FromAddr[d3d12.ID3D12Resource](Trunc[uint](c.res_ptr))
                 dst_res := raw.FromAddr[d3d12.ID3D12Resource](Trunc[uint](c.resolve_res_ptr))
-                EmitTransition(cmd, src_res, c.src_sub, d3d12.D3d12ResourceStateRenderTarget, d3d12.D3d12ResourceStateResolveSource)
-                EmitTransition(cmd, dst_res, c.resolve_sub, d3d12.D3d12ResourceStateRenderTarget, d3d12.D3d12ResourceStateResolveDest)
-                (*cmd).ResolveSubresource(dst_res, c.resolve_sub, src_res, c.src_sub, Cast[dxgi.DxgiFormat](c.dxgi_format))
-                EmitTransition(cmd, src_res, c.src_sub, d3d12.D3d12ResourceStateResolveSource, d3d12.D3d12ResourceStateRenderTarget)
-                EmitTransition(cmd, dst_res, c.resolve_sub, d3d12.D3d12ResourceStateResolveDest, d3d12.D3d12ResourceStateRenderTarget)
+                EmitTransition(
+                    cmd,
+                    src_res,
+                    c.src_sub,
+                    d3d12.D3d12ResourceStateRenderTarget,
+                    d3d12.D3d12ResourceStateResolveSource,
+                )
+                EmitTransition(
+                    cmd,
+                    dst_res,
+                    c.resolve_sub,
+                    d3d12.D3d12ResourceStateRenderTarget,
+                    d3d12.D3d12ResourceStateResolveDest,
+                )
+                (*cmd).ResolveSubresource(
+                    dst_res,
+                    c.resolve_sub,
+                    src_res,
+                    c.src_sub,
+                    Cast[dxgi.DxgiFormat](c.dxgi_format),
+                )
+                EmitTransition(
+                    cmd,
+                    src_res,
+                    c.src_sub,
+                    d3d12.D3d12ResourceStateResolveSource,
+                    d3d12.D3d12ResourceStateRenderTarget,
+                )
+                EmitTransition(
+                    cmd,
+                    dst_res,
+                    c.resolve_sub,
+                    d3d12.D3d12ResourceStateResolveDest,
+                    d3d12.D3d12ResourceStateRenderTarget,
+                )
             }
         }
         if c.is_swapchain && c.res_ptr != 0 && !skip_pass_barrier {
             unsafe "c.res_ptr is a live swapchain back-buffer ID3D12Resource" {
                 res := raw.FromAddr[d3d12.ID3D12Resource](Trunc[uint](c.res_ptr))
-                EmitTransition(cmd, res, 0, d3d12.D3d12ResourceStateRenderTarget, d3d12.D3d12ResourceStatePresent)
+                EmitTransition(
+                    cmd,
+                    res,
+                    0,
+                    d3d12.D3d12ResourceStateRenderTarget,
+                    d3d12.D3d12ResourceStatePresent,
+                )
             }
         }
     }
@@ -371,9 +424,19 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                     if !raw.IsNull(cur_rs) && (*cur_rs).has_imm && num_vals > 0 {
                         data_ptr := raw.PtrCast[u64, void](raw.Of(&words[wi + 1]))
                         if is_comp {
-                            (*cmd).SetComputeRoot32BitConstants((*cur_rs).imm_param, num_vals, data_ptr, 0)
+                            (*cmd).SetComputeRoot32BitConstants(
+                                (*cur_rs).imm_param,
+                                num_vals,
+                                data_ptr,
+                                0,
+                            )
                         } else {
-                            (*cmd).SetGraphicsRoot32BitConstants((*cur_rs).imm_param, num_vals, data_ptr, 0)
+                            (*cmd).SetGraphicsRoot32BitConstants(
+                                (*cur_rs).imm_param,
+                                num_vals,
+                                data_ptr,
+                                0,
+                            )
                         }
                     }
                 } else if op == StreamOpDraw {
@@ -400,7 +463,13 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                         (*raw.FromAddr[DxBuffer](Trunc[uint](words[wi + 1]))).res
                     }
                     dst_bp := raw.FromAddr[DxBuffer](Trunc[uint](words[wi + 2]))
-                    (*cmd).CopyBufferRegion((*dst_bp).res, words[wi + 4], src_res, words[wi + 3], nbytes)
+                    (*cmd).CopyBufferRegion(
+                        (*dst_bp).res,
+                        words[wi + 4],
+                        src_res,
+                        words[wi + 3],
+                        nbytes,
+                    )
                 } else if op == StreamOpCopyBufferToTexture {
                     pmask := HdrFlags(w0)
                     mip := Cast[int](HdrArg(w0))
@@ -423,11 +492,11 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                     slice_bytes := u64(bpr) * Cast[u64](rows_p)
                     for li in 0..layer_count {
                         sub := Cast[windows.Uint](mip + (first_layer + li) * (*tp).mips + plane * (*tp).mips * (*tp).layers)
-                        var dst_loc := mem.Zeroed[d3d12.D3d12TextureCopyLocation]()
+                        var dst_loc := Zero[d3d12.D3d12TextureCopyLocation]()
                         dst_loc.p_resource = (*tp).res
                         dst_loc.type_ = d3d12.D3d12TextureCopyTypeSubresourceIndex
                         dst_loc.anon0.SetSubresourceIndex(sub)
-                        var src_loc := mem.Zeroed[d3d12.D3d12TextureCopyLocation]()
+                        var src_loc := Zero[d3d12.D3d12TextureCopyLocation]()
                         src_loc.p_resource = (*bp).res
                         src_loc.type_ = d3d12.D3d12TextureCopyTypePlacedFootprint
                         src_loc.anon0.SetPlacedFootprint(d3d12.D3d12PlacedSubresourceFootprint(
@@ -440,8 +509,22 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                                 row_pitch: bpr,
                             ),
                         ))
-                        var bx_src := d3d12.D3d12Box(left: 0, top: 0, front: 0, right: Cast[windows.Uint](aw), bottom: Cast[windows.Uint](ah), back: 1)
-                        (*cmd).CopyTextureRegion(raw.Of(&dst_loc), dx, dy, 0, raw.Of(&src_loc), raw.Of(&bx_src))
+                        var bx_src := d3d12.D3d12Box(
+                            left: 0,
+                            top: 0,
+                            front: 0,
+                            right: Cast[windows.Uint](aw),
+                            bottom: Cast[windows.Uint](ah),
+                            back: 1,
+                        )
+                        (*cmd).CopyTextureRegion(
+                            raw.Of(&dst_loc),
+                            dx,
+                            dy,
+                            0,
+                            raw.Of(&src_loc),
+                            raw.Of(&bx_src),
+                        )
                     }
                 } else if op == StreamOpCopyTextureToBuffer {
                     pmask := HdrFlags(w0)
@@ -465,7 +548,7 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                     slice_bytes := u64(bpr) * Cast[u64](rows_p)
                     for li in 0..layer_count {
                         sub := Cast[windows.Uint](mip + (first_layer + li) * (*tp).mips + plane * (*tp).mips * (*tp).layers)
-                        var dst_loc := mem.Zeroed[d3d12.D3d12TextureCopyLocation]()
+                        var dst_loc := Zero[d3d12.D3d12TextureCopyLocation]()
                         dst_loc.p_resource = (*bp).res
                         dst_loc.type_ = d3d12.D3d12TextureCopyTypePlacedFootprint
                         dst_loc.anon0.SetPlacedFootprint(d3d12.D3d12PlacedSubresourceFootprint(
@@ -478,12 +561,26 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                                 row_pitch: bpr,
                             ),
                         ))
-                        var src_loc := mem.Zeroed[d3d12.D3d12TextureCopyLocation]()
+                        var src_loc := Zero[d3d12.D3d12TextureCopyLocation]()
                         src_loc.p_resource = (*tp).res
                         src_loc.type_ = d3d12.D3d12TextureCopyTypeSubresourceIndex
                         src_loc.anon0.SetSubresourceIndex(sub)
-                        var bx_src := d3d12.D3d12Box(left: sx, top: sy, front: 0, right: sx + Cast[windows.Uint](aw), bottom: sy + Cast[windows.Uint](ah), back: 1)
-                        (*cmd).CopyTextureRegion(raw.Of(&dst_loc), 0, 0, 0, raw.Of(&src_loc), raw.Of(&bx_src))
+                        var bx_src := d3d12.D3d12Box(
+                            left: sx,
+                            top: sy,
+                            front: 0,
+                            right: sx + Cast[windows.Uint](aw),
+                            bottom: sy + Cast[windows.Uint](ah),
+                            back: 1,
+                        )
+                        (*cmd).CopyTextureRegion(
+                            raw.Of(&dst_loc),
+                            0,
+                            0,
+                            0,
+                            raw.Of(&src_loc),
+                            raw.Of(&bx_src),
+                        )
                     }
                 } else if op == StreamOpCopyTexture {
                     pmask := HdrFlags(w0)
@@ -507,16 +604,30 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                         for li in 0..layer_count {
                             ssub := Cast[windows.Uint](smip + (slayer + li) * (*stp).mips + plane * (*stp).mips * (*stp).layers)
                             dsub := Cast[windows.Uint](dmip + (dlayer + li) * (*dtp).mips + plane * (*dtp).mips * (*dtp).layers)
-                            var dst_loc := mem.Zeroed[d3d12.D3d12TextureCopyLocation]()
+                            var dst_loc := Zero[d3d12.D3d12TextureCopyLocation]()
                             dst_loc.p_resource = (*dtp).res
                             dst_loc.type_ = d3d12.D3d12TextureCopyTypeSubresourceIndex
                             dst_loc.anon0.SetSubresourceIndex(dsub)
-                            var src_loc := mem.Zeroed[d3d12.D3d12TextureCopyLocation]()
+                            var src_loc := Zero[d3d12.D3d12TextureCopyLocation]()
                             src_loc.p_resource = (*stp).res
                             src_loc.type_ = d3d12.D3d12TextureCopyTypeSubresourceIndex
                             src_loc.anon0.SetSubresourceIndex(ssub)
-                            var bx_src := d3d12.D3d12Box(left: sx, top: sy, front: 0, right: sx + cw, bottom: sy + ch, back: 1)
-                            (*cmd).CopyTextureRegion(raw.Of(&dst_loc), dx, dy, 0, raw.Of(&src_loc), raw.Of(&bx_src))
+                            var bx_src := d3d12.D3d12Box(
+                                left: sx,
+                                top: sy,
+                                front: 0,
+                                right: sx + cw,
+                                bottom: sy + ch,
+                                back: 1,
+                            )
+                            (*cmd).CopyTextureRegion(
+                                raw.Of(&dst_loc),
+                                dx,
+                                dy,
+                                0,
+                                raw.Of(&src_loc),
+                                raw.Of(&bx_src),
+                            )
                         }
                     }
                 } else if op == StreamOpClearBuffer {
@@ -541,7 +652,11 @@ ReplayRecord(p: *ReplayArgs, cmd: *d3d12.ID3D12GraphicsCommandList) {
                             tmp[k] = labels[off + k]
                         }
                         tmp[c] = 0
-                        (*cmd).BeginEvent(1, raw.PtrCast[u8, void](raw.Of(&tmp[0])), Cast[windows.Uint](c + 1))
+                        (*cmd).BeginEvent(
+                            1,
+                            raw.PtrCast[u8, void](raw.Of(&tmp[0])),
+                            Cast[windows.Uint](c + 1),
+                        )
                     }
                 } else if op == StreamOpPopDebugGroup {
                     (*cmd).EndEvent()
@@ -572,7 +687,10 @@ ReplaySys(arg: *u8) {
             (*p).step = 0
             return
         }
-        var heaps: [2]*d3d12.ID3D12DescriptorHeap = [(*d).cbv_srv_uav_heap.heap, (*d).sampler_heap.heap]
+        var heaps: [2]*d3d12.ID3D12DescriptorHeap = [
+            (*d).cbv_srv_uav_heap.heap,
+            (*d).sampler_heap.heap,
+        ]
         (*cmd).SetDescriptorHeaps(2, raw.Of(&heaps[0]))
         ReplayRecord(p, cmd)
         hr3 := (*cmd).Close()
@@ -581,7 +699,10 @@ ReplaySys(arg: *u8) {
             (*p).step = 1
             return
         }
-        var lists: [1]*d3d12.ID3D12CommandList = [raw.PtrCast[d3d12.ID3D12GraphicsCommandList, d3d12.ID3D12CommandList](cmd)]
+        var lists: [1]*d3d12.ID3D12CommandList = [raw.PtrCast[
+            d3d12.ID3D12GraphicsCommandList,
+            d3d12.ID3D12CommandList,
+        ](cmd)]
         (*(*d).queue).ExecuteCommandLists(1, raw.Of(&lists[0]))
         hr4 := (*(*d).queue).Signal((*d).fence, (*p).serial)
         (*p).hr = hr4
@@ -623,8 +744,8 @@ export Device.ReplayAndSubmit(
         label_count: labels.Len(),
         passes_ptr: if passes.Len() > 0 { raw.Data(passes) } else { raw.Null[PassReplaySpec]() },
         pass_count: passes.Len(),
-        skip_pass_barrier: skip_pass_barrier,
-        serial: serial,
+        skip_pass_barrier,
+        serial,
         hr: 0,
         step: 0,
     )

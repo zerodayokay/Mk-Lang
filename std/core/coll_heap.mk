@@ -318,7 +318,7 @@ export HeapList[T].FreeEmpty(self, a: &Alloc) {
     if self.n > 0 {
         raw.Fail(11, "HeapList.FreeEmpty of a non-empty list")
     }
-    HeapList(ptr, n: _, cap, owner, marker) := self
+    HeapList(ptr, cap, owner, marker, ..) := self
     OwnerCheck(a, owner, "HeapList.FreeEmpty")
     Discard(marker)
     FreeSlots(a, ptr, cap)
@@ -434,7 +434,12 @@ export HeapMap[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self
 /// present the given k and v are released with a; a call is E0701 when K or
 /// V is linear and not Free. OutOfMemory as Set. Expected O(1); growth
 /// allocates from a.
-export HeapMap[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self {
+export HeapMap[K, V].Ensure(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self {
     hash := TableHash(&self.t, &k)
     r := TableLookup(&self.t, hash, &k)
     if r.at >= 0 {
@@ -644,7 +649,15 @@ export TextMap[V].Ensure(mut self, a: &Alloc, k: str, v: V into self): OutOfMemo
 }
 
 // KeySlot is TextKeySlot on the map's table.
-TextMap[V].KeySlot(mut self, a: &Alloc, hash: u64, slot: int, k: str, probe: TextKey, op: str): int {
+TextMap[V].KeySlot(
+    mut self,
+    a: &Alloc,
+    hash: u64,
+    slot: int,
+    k: str,
+    probe: TextKey,
+    op: str,
+): int {
     return TextKeySlot(mut self.t, self.owner, a, hash, slot, k, probe, op)
 }
 
@@ -656,7 +669,16 @@ TextMap[V].KeySlot(mut self, a: &Alloc, hash: u64, slot: int, k: str, probe: Tex
 // owning it; -1 when a is out of memory, with nothing changed. The owner
 // check is made for every nonempty key, inline or not, and for growth, so
 // a call with another allocator panics as it does for a copied key.
-TextKeySlot[V](t: mut Table[TextKey, V], owner: *Alloc, a: &Alloc, hash: u64, slot: int, k: str, probe: TextKey, op: str): int {
+TextKeySlot[V](
+    t: mut Table[TextKey, V],
+    owner: *Alloc,
+    a: &Alloc,
+    hash: u64,
+    slot: int,
+    k: str,
+    probe: TextKey,
+    op: str,
+): int {
     n := k.Len()
     if n > 0 || TablePlaceKind(&*t, slot) == PlaceGrow {
         OwnerCheck(a, owner, op)
@@ -669,7 +691,7 @@ TextKeySlot[V](t: mut Table[TextKey, V], owner: *Alloc, a: &Alloc, hash: u64, sl
             return -1
         }
         CopyBytes(p, raw.StrData(k), n)
-        key = TextKey(p: p, n: Trunc[u64](n))
+        key = TextKey(p, n: Trunc[u64](n))
     }
     j := TablePlace(t, a, true, hash, slot)
     if j < 0 {
@@ -738,7 +760,10 @@ export TextMapIter[V].Next(mut self): ?(key: str, value: &V) from self.map {
         return none
     }
     self.i = i + 1
-    return some((key: TextKeyStr[V](SlotRef(KeyAt(self.map.slots, i), 0)), value: SlotRef(ValueAt(self.map.slots, i), 0)))
+    return some((
+        key: TextKeyStr[V](SlotRef(KeyAt(self.map.slots, i), 0)),
+        value: SlotRef(ValueAt(self.map.slots, i), 0),
+    ))
 }
 
 /// The next entry with key and mutable value, or none after the last;
@@ -753,7 +778,10 @@ export TextMapIterMut[V].Next(mut self): ?(key: str, value: mut V) from self.map
         return none
     }
     self.i = r.idx + 1
-    return some((key: TextKeyStr[V](SlotRef(KeyAt(r.slots, r.idx), 0)), value: SlotMut(ValueAt(r.slots, r.idx), 0)))
+    return some((
+        key: TextKeyStr[V](SlotRef(KeyAt(r.slots, r.idx), 0)),
+        value: SlotMut(ValueAt(r.slots, r.idx), 0),
+    ))
 }
 
 /// Frees every key copy and releases every value with a, then frees the
@@ -895,9 +923,9 @@ TextKeyEq[K](a: &TextKey, b: &TextKey): bool {
 TextProbe[V](t: &Table[TextKey, V], k: str): (hash: u64, key: TextKey) {
     key := TextKeyOf[V](k)
     if t.keyed {
-        return (hash: SipStrKeyed(t.k0, t.k1, k), key: key)
+        return (hash: SipStrKeyed(t.k0, t.k1, k), key)
     }
-    return (hash: TextKeyFold[V](&key), key: key)
+    return (hash: TextKeyFold[V](&key), key)
 }
 
 // TextKeyFold is FoldStr of k's text. A copied key takes FoldStr itself;
@@ -1008,7 +1036,7 @@ export HeapText.Str(&self): str {
 
 impl Free for HeapText {
     Free(self, a: &Alloc) {
-        HeapText(ptr, used: _, cap, owner) := self
+        HeapText(ptr, cap, owner, ..) := self
         OwnerCheck(a, owner, "HeapText.Free")
         if cap > 0 {
             FreeBytes(a, ptr, cap, 1)

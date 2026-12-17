@@ -11,7 +11,6 @@
 import c.windows
 import c.d3d12
 import std.raw
-import std.mem
 
 const D3d12AllSubresources: windows.Uint = 0xFFFFFFFF
 
@@ -69,12 +68,12 @@ MakeTransitionBarrier(
     before: d3d12.D3d12ResourceStates,
     after: d3d12.D3d12ResourceStates,
 ): d3d12.D3d12ResourceBarrier {
-    var b := mem.Zeroed[d3d12.D3d12ResourceBarrier]()
+    var b := Zero[d3d12.D3d12ResourceBarrier]()
     b.type_ = d3d12.D3d12ResourceBarrierTypeTransition
     b.flags = d3d12.D3d12ResourceBarrierFlagNone
     b.anon0.SetTransition(d3d12.D3d12ResourceTransitionBarrier(
         p_resource: res,
-        subresource: subresource,
+        subresource,
         state_before: before,
         state_after: after,
     ))
@@ -82,14 +81,18 @@ MakeTransitionBarrier(
 }
 
 MakeUavBarrier(res: *d3d12.ID3D12Resource): d3d12.D3d12ResourceBarrier {
-    var b := mem.Zeroed[d3d12.D3d12ResourceBarrier]()
+    var b := Zero[d3d12.D3d12ResourceBarrier]()
     b.type_ = d3d12.D3d12ResourceBarrierTypeUav
     b.flags = d3d12.D3d12ResourceBarrierFlagNone
     b.anon0.SetUav(d3d12.D3d12ResourceUavBarrier(p_resource: res))
     return b
 }
 
-FlushBarrierBuf(cmd: *d3d12.ID3D12GraphicsCommandList, buf: &[64]d3d12.D3d12ResourceBarrier, count: mut int) {
+FlushBarrierBuf(
+    cmd: *d3d12.ID3D12GraphicsCommandList,
+    buf: &[64]d3d12.D3d12ResourceBarrier,
+    count: mut int,
+) {
     if Target.os != Os.Windows || *count <= 0 {
         *count = 0
         return
@@ -109,7 +112,7 @@ PushBarrier(
     buf[*count] = b
     *count += 1
     if *count >= 64 {
-        FlushBarrierBuf(cmd, &*buf, count)
+        FlushBarrierBuf(cmd, &buf, count)
     }
 }
 
@@ -133,7 +136,7 @@ EmitBarrierBatch(cmd: *d3d12.ID3D12GraphicsCommandList, items: []BarrierSpec) {
     if Target.os != Os.Windows || items.Len() == 0 {
         return
     }
-    var buf: [64]d3d12.D3d12ResourceBarrier = [mem.Zeroed[d3d12.D3d12ResourceBarrier](); 64]
+    var buf: [64]d3d12.D3d12ResourceBarrier = [Zero[d3d12.D3d12ResourceBarrier](); 64]
     var count := 0
     for i in 0..items.Len() {
         it := &items[i]
@@ -149,7 +152,12 @@ EmitBarrierBatch(cmd: *d3d12.ID3D12GraphicsCommandList, items: []BarrierSpec) {
                     before := MapResState(it.old_state)
                     after := MapResState(it.new_state)
                     if before != after {
-                        PushBarrier(cmd, mut buf, mut count, MakeTransitionBarrier((*bp).res, D3d12AllSubresources, before, after))
+                        PushBarrier(
+                            cmd,
+                            mut buf,
+                            mut count,
+                            MakeTransitionBarrier((*bp).res, D3d12AllSubresources, before, after),
+                        )
                     }
                 }
             }
@@ -163,7 +171,12 @@ EmitBarrierBatch(cmd: *d3d12.ID3D12GraphicsCommandList, items: []BarrierSpec) {
         unsafe "it.nh is a live DxTexture pointer" {
             tp := raw.FromAddr[DxTexture](Trunc[uint](it.nh))
             if it.all_sub {
-                PushBarrier(cmd, mut buf, mut count, MakeTransitionBarrier((*tp).res, D3d12AllSubresources, before, after))
+                PushBarrier(
+                    cmd,
+                    mut buf,
+                    mut count,
+                    MakeTransitionBarrier((*tp).res, D3d12AllSubresources, before, after),
+                )
             } else {
                 total_mips := (*tp).mips
                 total_layers := (*tp).layers
@@ -178,7 +191,12 @@ EmitBarrierBatch(cmd: *d3d12.ID3D12GraphicsCommandList, items: []BarrierSpec) {
                     for m in fm..(fm + mc) {
                         for l in fl..(fl + lc) {
                             sub := Cast[windows.Uint](m + (l * total_mips) + (plane * total_mips * total_layers))
-                            PushBarrier(cmd, mut buf, mut count, MakeTransitionBarrier((*tp).res, sub, before, after))
+                            PushBarrier(
+                                cmd,
+                                mut buf,
+                                mut count,
+                                MakeTransitionBarrier((*tp).res, sub, before, after),
+                            )
                         }
                     }
                 }

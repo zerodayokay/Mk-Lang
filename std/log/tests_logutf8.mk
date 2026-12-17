@@ -28,15 +28,9 @@ IntoText[A: Fields[Format] + Plain](io: Io, t: mut Text, timed: bool, const f: s
 // Cat is a, then b, then c, in ar.
 Cat(ar: &Arena, a: str, b: str, c: str): str from ar {
     var t := Text.New(ar)
-    t.Push(a) else {
-        return ""
-    }
-    t.Push(b) else {
-        return ""
-    }
-    t.Push(c) else {
-        return ""
-    }
+    t.Push(a) else return ""
+    t.Push(b) else return ""
+    t.Push(c) else return ""
     return t.Done()
 }
 
@@ -44,9 +38,7 @@ Cat(ar: &Arena, a: str, b: str, c: str): str from ar {
 Reps(ar: &Arena, s: str, n: int): str from ar {
     var t := Text.New(ar)
     for _ in 0..n {
-        t.Push(s) else {
-            return ""
-        }
+        t.Push(s) else return ""
     }
     return t.Done()
 }

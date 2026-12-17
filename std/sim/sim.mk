@@ -85,13 +85,9 @@ export struct NetFaults {
 /// Today's model: no loss, no duplication, 20 to 500 us, unlimited,
 /// unbounded.
 export const DefaultNetFaults: NetFaults = NetFaults(
-    drop: 0,
-    duplicate: 0,
     latency_lo: core.DurationOf(LatLo),
     latency_hi: core.DurationOf(LatHi),
-    rate: 0,
-    stream_buffer: 0,
-    sealed: 0,
+    ..zero
 )
 
 /// A simulated world behind an Io: a seeded scheduler, a simulated clock,
@@ -129,7 +125,7 @@ struct Registry {
     s: [64]SlotWords
 }
 
-var Sims: Registry = Registry(next: 1, s: [SlotWords(lock: 0, token: 0, world: 0, tape: false); 64])
+var Sims: Registry = Registry(next: 1, s: [Zero[SlotWords](); 64])
 
 // LockWord is slot i's lock word as an atomic.
 LockWord(i: int): &raw.Atomic[u32] {
@@ -358,7 +354,12 @@ const Gold: u64 = 0x9E3779B97F4A7C15
 // SeedRng fills the xoshiro256** state from seed through splitmix64; the
 // state is never all zero (splitmix64 is a bijection of distinct inputs).
 SeedRng(seed: u64): [4]u64 {
-    return [Mix(seed +% Gold), Mix(seed +% Gold *% 2), Mix(seed +% Gold *% 3), Mix(seed +% Gold *% 4)]
+    return [
+        Mix(seed +% Gold),
+        Mix(seed +% Gold *% 2),
+        Mix(seed +% Gold *% 3),
+        Mix(seed +% Gold *% 4),
+    ]
 }
 
 // Next is xoshiro256** (Blackman and Vigna 2018): 256 bits of state,
@@ -444,7 +445,12 @@ const FAccept: int = 4
 const FConnect: int = 5
 const FNone: int = -1
 
-const ErrCodes: [4]core.SysErr = [core.SysErr.NoSpace, core.SysErr.Denied, core.SysErr.Reset, core.SysErr.Refused]
+const ErrCodes: [4]core.SysErr = [
+    core.SysErr.NoSpace,
+    core.SysErr.Denied,
+    core.SysErr.Reset,
+    core.SysErr.Refused,
+]
 
 // Gate runs before every counted entry: a crashed run answers Canceled;
 // a crash point reached ends the run here; an armed fault for kind fk is
@@ -498,13 +504,13 @@ Enter(io: Io): Entry {
     t := u64((f >> 1) & uint(TokenMask))
     ticket := SlotTicket(slot: i, generation: t)
     if !ticket.Lock(false) {
-        return Entry(slot: 0, w: raw.Null[World](), ok: false)
+        return Zero[Entry]()
     }
     var w := raw.Null[World]()
     unsafe "the slot's world word holds the address of its live World while the token matches" {
         w = raw.FromAddr[World](uint(SlotWorld(i)))
     }
-    return Entry(slot: i, w: w, ok: true)
+    return Entry(slot: i, w, ok: true)
 }
 
 Leave(e: &Entry) {
@@ -541,14 +547,33 @@ export Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a {
     var w := raw.Null[World]()
     unsafe "p is a fresh block of World's size" {
         w = raw.PtrCast[u8, World](p)
-        raw.Write(w, World(choices: ReadSchedule(), rng: SeedRng(seed), clock: ClockStart, epoch: 1, ops: 0, crash: -1, dead: false,
-            fault: [0; 6], next_port: 49152, seq: 0, nodes: Vec[Node].Empty(), handles: Vec[Hand].Empty(),
-            ends: Vec[End].Empty(), ports: Vec[Port].Empty(), dgrams: Vec[Dgram].Empty(), slot: 0, token: 0,
-            closing: 0, tasks: Vec[TRec].Empty(), holder: 0, run: 0, hooked: false, low: -1, events: 0,
-            pend: Vec[uint].Empty(), ranks: 0, sseed: 0, cps: [0; 2], cpend: 0, steps: 0, handoff: false, bseq: 0, mwait: 0, mains: Vec[MainRec].Empty(), dlk: 0, mturn: false,
-            joins: Vec[JoinRec].Empty(), dls: Vec[SimDl].Empty(), kids: Vec[Kid].Empty(), ptys: Vec[SimPty].Empty(), term: FreshEnd(0), tmode: 0,
-            net_faults: DefaultNetFaults, blackholes: Vec[int].Empty(), watches: Vec[SimWatch].Empty(),
-            watch_woke: false, user: user))
+        raw.Write(w, World(
+            choices: ReadSchedule(),
+            rng: SeedRng(seed),
+            clock: ClockStart,
+            epoch: 1,
+            crash: -1,
+            next_port: 49152,
+            nodes: Vec[Node].Empty(),
+            handles: Vec[Hand].Empty(),
+            ends: Vec[End].Empty(),
+            ports: Vec[Port].Empty(),
+            dgrams: Vec[Dgram].Empty(),
+            tasks: Vec[TRec].Empty(),
+            low: -1,
+            pend: Vec[uint].Empty(),
+            mains: Vec[MainRec].Empty(),
+            joins: Vec[JoinRec].Empty(),
+            dls: Vec[SimDl].Empty(),
+            kids: Vec[Kid].Empty(),
+            ptys: Vec[SimPty].Empty(),
+            term: FreshEnd(0),
+            net_faults: DefaultNetFaults,
+            blackholes: Vec[int].Empty(),
+            watches: Vec[SimWatch].Empty(),
+            user,
+            ..zero
+        ))
         SchedInit(mut *w, seed)
     }
     t := NewToken()
@@ -577,7 +602,7 @@ export Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a {
     FanSet()
     // A wake with no Io reaches this Sim's parked tasks.
     ListenWake()
-    return Sim(slot: slot, w: w)
+    return Sim(slot, w)
 }
 
 /// The Io of the current run, to pass to the code under test. Like any Io
@@ -608,7 +633,7 @@ export Sim.Advance(mut self, d: time.Duration) {
     LockSlot(self.slot)
     w := self.World()
     if n > 0 {
-        w.clock = ClockAfter(&*w, n)
+        w.clock = ClockAfter(&w, n)
         MainAloneFire(w)
     }
     UnlockSlot(self.slot)
@@ -621,7 +646,7 @@ export Sim.Advance(mut self, d: time.Duration) {
 export Sim.Run(mut self) {
     LockSlot(self.slot)
     w := self.World()
-    last := LastArrival(&*w)
+    last := LastArrival(&w)
     if last > w.clock {
         w.clock = last
         MainAloneFire(w)

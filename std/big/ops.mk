@@ -70,7 +70,7 @@ export Int.Shl(&self, a: &Arena, n: int): OutOfMemory!Int from a {
     }
     x := self.mag
     if x.Len() == 0 {
-        return try Zero(a)
+        return try ZeroInt(a)
     }
     w := n >> 6
     s := n & 63
@@ -97,7 +97,7 @@ export Int.Shr(&self, a: &Arena, n: int): OutOfMemory!Int from a {
         if self.negative {
             return try FromI64(a, -1)
         }
-        return try Zero(a)
+        return try ZeroInt(a)
     }
     // A negative value whose shifted-out bits are not all zero rounds one
     // further from zero.

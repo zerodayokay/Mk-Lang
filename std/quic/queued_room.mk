@@ -34,13 +34,13 @@ QueuedConnRoom.Fill(self, q: QConn): QueuedConn {
     unsafe "ptr is a block Reserve allocated, sized and aligned for one QConn, holding none" {
         p := raw.PtrCast[u8, QConn](ptr)
         raw.Write(p, q)
-        return QueuedConn(ptr: p, owner: owner)
+        return QueuedConn(ptr: p, owner)
     }
 }
 
 // Frees the room, which holds no QConn, back to h. O(1).
 QueuedConnRoom.Release(self, h: &Heap) {
-    QueuedConnRoom(ptr, owner: _) := self
+    QueuedConnRoom(ptr, ..) := self
     unsafe "ptr is a block Reserve allocated on h, holding no value" {
         core.FreeBytes(h.Alloc(), ptr, core.SizeOfT[QConn](), core.AlignOfT[QConn]())
     }

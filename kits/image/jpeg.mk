@@ -31,15 +31,7 @@ struct HuffTable {
 }
 
 EmptyHuffTable(): HuffTable {
-    return HuffTable(
-        defined: false,
-        lut_sym: [0; 256],
-        lut_len: [0; 256],
-        mincode: [0; 17],
-        maxcode: [-1; 17],
-        valptr: [0; 17],
-        vals: [0; 256],
-    )
+    return HuffTable(maxcode: [-1; 17], ..zero)
 }
 
 BuildHuffTable(counts: []u8, symbols: []u8): HuffTable {
@@ -92,7 +84,7 @@ view struct JpegBits {
 }
 
 NewJpegBits(data: []u8, pos: int): JpegBits from data {
-    return JpegBits(data: data, pos: pos, buf: 0, nbits: 0, marker: 0, eof: false)
+    return JpegBits(data, pos, ..zero)
 }
 
 JpegBits.Fill(mut self, need: int) {
@@ -244,26 +236,16 @@ struct JpegFrame {
 }
 
 NewJpegFrame(): JpegFrame {
-    zero_c := JpegComp(id: 0, h: 1, v: 1, qt: 0, bx: 0, by: 0, off: 0, dc_pred: 0)
+    zero_c := JpegComp(h: 1, v: 1, ..zero)
     zero_h := EmptyHuffTable()
     return JpegFrame(
-        width: 0,
-        height: 0,
-        ncomp: 0,
-        is_prog: false,
-        has_sof: false,
         max_h: 1,
         max_v: 1,
-        mcu_cols: 0,
-        mcu_rows: 0,
-        restart_interval: 0,
         adobe_transform: -1,
-        has_adobe: false,
-        qts: [[0; 64]; 4],
-        qt_defined: [false; 4],
         dc_huff: [zero_h; 4],
         ac_huff: [zero_h; 4],
         comps: [zero_c; 4],
+        ..zero
     )
 }
 
@@ -500,8 +482,7 @@ DecodeScan(
     if ns <= 0 || ns > fr.ncomp || ns > 4 || seg.Len() != 4 + ns * 2 {
         fail image.Invalid(why: image.Why.BadHeader)
     }
-    zero_sc := ScanCompSpec(comp_idx: 0, dc_tab: 0, ac_tab: 0)
-    var specs: [4]ScanCompSpec = [zero_sc; 4]
+    var specs: [4]ScanCompSpec = Zero()
     for i in 0..ns {
         cid := seg[1 + i * 2]
         tabs := seg[2 + i * 2]
@@ -552,7 +533,17 @@ DecodeScan(
         for by in 0..nby {
             for bx in 0..nbx {
                 boff := comp.off + (by * comp.bx + bx) * 64
-                try DecodeBlock(mut bits, fr, sp, ss, se, ah, al, mut coeffs[boff..boff + 64], eob_run)
+                try DecodeBlock(
+                    mut bits,
+                    fr,
+                    sp,
+                    ss,
+                    se,
+                    ah,
+                    al,
+                    mut coeffs[boff..boff + 64],
+                    eob_run,
+                )
                 mcu_done += 1
                 if ri > 0 && mcu_done % ri == 0 && mcu_done < total_mcus {
                     try SyncRestart(mut bits, fr, eob_run)
@@ -571,7 +562,17 @@ DecodeScan(
                             bx := mx * c.h + hx
                             by := my * c.v + vy
                             boff := c.off + (by * c.bx + bx) * 64
-                            try DecodeBlock(mut bits, fr, sp, ss, se, ah, al, mut coeffs[boff..boff + 64], eob_run)
+                            try DecodeBlock(
+                                mut bits,
+                                fr,
+                                sp,
+                                ss,
+                                se,
+                                ah,
+                                al,
+                                mut coeffs[boff..boff + 64],
+                                eob_run,
+                            )
                         }
                     }
                 }
@@ -774,7 +775,12 @@ DecodeAcRefine(
     }
 }
 
-RenderJpeg(a: &Arena, fr: &JpegFrame, coeffs: []i16, limits: Limits): image.Error!image.Image from a {
+RenderJpeg(
+    a: &Arena,
+    fr: &JpegFrame,
+    coeffs: []i16,
+    limits: Limits,
+): image.Error!image.Image from a {
     w := fr.width
     h := fr.height
     nc := fr.ncomp

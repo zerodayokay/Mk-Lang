@@ -32,7 +32,14 @@ struct ClRec {
     calls: raw.Atomic[int]
 }
 
-ClRejectHandler(rec: &ClRec, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+ClRejectHandler(
+    rec: &ClRec,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = a
     _ = io
     _ = req
@@ -48,11 +55,13 @@ ClServeTask(io: Io, h: &Heap, l: &net.Listener, o: &ServerOptions, rec: &ClRec) 
 // One Connection: close request whose 3-byte body follows the head after a
 // pause, so it arrives after the reply; the client reads the reply after it.
 ClCloseRound(io: Io, addr: str): int {
-    c := net.Dial(io, addr) else {
-        return -1
-    }
+    c := net.Dial(io, addr) else return -1
     defer c.Close()
-    if !SrWriteOk(io, &c, "POST /reject HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\nConnection: close\r\n\r\n".AsBytes()) {
+    if !SrWriteOk(
+        io,
+        &c,
+        "POST /reject HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\nConnection: close\r\n\r\n".AsBytes(),
+    ) {
         return -1
     }
     io.Sleep(time.Millis(ClBodyGapMs)) else {}
@@ -100,7 +109,10 @@ test "keep-alive drain of a trickled body ends at request_header" (sys: &System)
         srv.go ClServeTask(io, sys.heap, &l, &opts, &rec)
         c := try net.Dial(io, addr)
         defer c.Close()
-        head := try sys.arena.Fmt("POST /reject HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n", (n: ClTrickleBytes))
+        head := try sys.arena.Fmt(
+            "POST /reject HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n",
+            (n: ClTrickleBytes),
+        )
         try c.WriteAll(io, head.AsBytes())
         t0 := time.Now(io)
         // One body byte per gap, each followed by a read bounded by that gap:

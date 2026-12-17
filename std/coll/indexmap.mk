@@ -94,7 +94,12 @@ export view struct IndexMapIterMut[K, V] {
 }
 
 IxEmpty[K, V](): IxTable[K, V] {
-    return IxTable[K, V](hashes: Dangling[u64](), slots: Dangling[IxSlot[K, V]](), idx: Dangling[u32](), n: 0, live: 0, first: 0, cap: 0)
+    return IxTable[K, V](
+        hashes: Dangling[u64](),
+        slots: Dangling[IxSlot[K, V]](),
+        idx: Dangling[u32](),
+        ..zero
+    )
 }
 
 // IxHash is k's hash under the fixed fold hasher (core.NewHasher), with
@@ -379,7 +384,11 @@ export IndexMap[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMe
 /// The value for k, writable, inserting v last first when k is absent. When
 /// k is present the given k and v are dropped. A linear K or V panics (code
 /// 8). OutOfMemory as Set. Expected O(1); growth as Set.
-export IndexMap[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self {
+export IndexMap[K, V].Ensure(
+    mut self,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self {
     IxNoLinear[K, V]("IndexMap.Ensure of a linear key or value")
     h := IxHash(&k)
     r := IxLookup(&self.t, h, &k)
@@ -425,7 +434,14 @@ export IndexMap[K, V].Iter(&self): IndexMapIter[K, V] {
 /// `(key: &K, value: mut V)` for each entry once. O(1); a full walk as
 /// Iter's.
 export IndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self {
-    return IndexMapIterMut[K, V](hashes: self.t.hashes, slots: self.t.slots, i: self.t.first, n: self.t.n, mk: [], mv: [])
+    return IndexMapIterMut[K, V](
+        hashes: self.t.hashes,
+        slots: self.t.slots,
+        i: self.t.first,
+        n: self.t.n,
+        mk: [],
+        mv: [],
+    )
 }
 
 /// The next entry in insertion order, or none after the last; allocates
@@ -437,7 +453,10 @@ export IndexMapIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.t {
         return none
     }
     self.i = p + 1
-    return some((key: SlotRef(IxKeyAt(self.t.slots, p), 0), value: SlotRef(IxValAt(self.t.slots, p), 0)))
+    return some((
+        key: SlotRef(IxKeyAt(self.t.slots, p), 0),
+        value: SlotRef(IxValAt(self.t.slots, p), 0),
+    ))
 }
 
 /// The next entry in insertion order with a mutable value, or none after
@@ -448,7 +467,10 @@ export IndexMapIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.
         p := self.i
         self.i = p + 1
         if *SlotRef(self.hashes, p) != 0 {
-            return some((key: SlotRef(IxKeyAt(self.slots, p), 0), value: SlotMut(IxValAt(self.slots, p), 0)))
+            return some((
+                key: SlotRef(IxKeyAt(self.slots, p), 0),
+                value: SlotMut(IxValAt(self.slots, p), 0),
+            ))
         }
     }
     return none
@@ -500,7 +522,12 @@ HeapIndexMap[K, V].Room(mut self, a: &Alloc, h: u64, slot: int, op: str): int {
 /// the caller still owns k and v. Expected O(1); growth is amortized O(1),
 /// checks that a is the map's allocator, allocates from a and frees the old
 /// arrays.
-export HeapIndexMap[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!void {
+export HeapIndexMap[K, V].Set(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!void {
     h := IxHash(&k)
     r := IxLookup(&self.t, h, &k)
     if r.at >= 0 {
@@ -518,7 +545,12 @@ export HeapIndexMap[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into sel
 /// Sets k's value to v and returns the old value, or none when k was
 /// absent; k's place is as Set gives it. A present k is released with a, as
 /// Set releases it. OutOfMemory as Set. Expected O(1); growth as Set.
-export HeapIndexMap[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!?V {
+export HeapIndexMap[K, V].Replace(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!?V {
     h := IxHash(&k)
     r := IxLookup(&self.t, h, &k)
     if r.at >= 0 {
@@ -537,7 +569,12 @@ export HeapIndexMap[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into
 /// The value for k, writable, inserting v last first when k is absent. When
 /// k is present the given k and v are released with a, as Set releases
 /// them. OutOfMemory as Set. Expected O(1); growth as Set.
-export HeapIndexMap[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self {
+export HeapIndexMap[K, V].Ensure(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self {
     h := IxHash(&k)
     r := IxLookup(&self.t, h, &k)
     if r.at >= 0 {
@@ -584,7 +621,14 @@ export HeapIndexMap[K, V].Iter(&self): IndexMapIter[K, V] {
 /// `(key: &K, value: mut V)` for each entry once. O(1); a full walk as
 /// IndexMap.Iter's.
 export HeapIndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self {
-    return IndexMapIterMut[K, V](hashes: self.t.hashes, slots: self.t.slots, i: self.t.first, n: self.t.n, mk: [], mv: [])
+    return IndexMapIterMut[K, V](
+        hashes: self.t.hashes,
+        slots: self.t.slots,
+        i: self.t.first,
+        n: self.t.n,
+        mk: [],
+        mv: [],
+    )
 }
 
 /// Releases every key and value with a, in insertion order (their Free, or

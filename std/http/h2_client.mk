@@ -60,40 +60,35 @@ struct H2Stream {
 NewH2StreamIn(a: &Arena): OutOfMemory!&Mutex[H2Stream] from a {
     m := Mutex[H2Stream].New(H2Stream(
         slot: raw.Atomic[*MuxSlot].New(raw.Null[MuxSlot]()),
-        slot_gen: 0,
         direct: raw.Atomic[*Box[h2.Conn]].New(raw.Null[Box[h2.Conn]]()),
-        sref: none,
-        eof: false,
-        failed: false,
-        coded: false,
-        content_length: none,
+        ..zero
     ))
     p := a.Put(m) else {
         _ = m.Into()
         fail OutOfMemory
     }
-    return &*p
+    return &p
 }
 
 MapH2Error(e: h2.Error): Error {
     match e {
-        h2.Violation(code, stream: _) { return Protocol(code: u64(code)) }
+        h2.Violation(code, ..) { return Protocol(code: u64(code)) }
         h2.BadField { return BadRequest(offset: 0) }
         h2.TooLarge { return TooLarge }
         OutOfMemory { return OutOfMemory }
         Canceled { return Canceled }
         Closed { return Closed }
         time.TimedOut { return time.TimedOut }
-        net.StreamReset(code) { return net.StreamReset(code: code) }
-        net.MuxClosed(code, app, peer) { return net.MuxClosed(code: code, app: app, peer: peer) }
+        net.StreamReset(code) { return net.StreamReset(code) }
+        net.MuxClosed(code, app, peer) { return net.MuxClosed(code, app, peer) }
         net.Reset { return net.Reset }
         net.Refused { return net.Refused }
         net.AddrInUse { return net.AddrInUse }
         net.InvalidAddress { return net.InvalidAddress }
         net.Unreachable { return net.Unreachable }
         net.Unsupported { return net.Unsupported }
-        net.SecureFailed(why) { return net.SecureFailed(why: why) }
-        net.Os(code) { return net.Os(code: code) }
+        net.SecureFailed(why) { return net.SecureFailed(why) }
+        net.Os(code) { return net.Os(code) }
         _ { return BadRequest(offset: 0) }
     }
 }
@@ -160,7 +155,7 @@ H2StreamRead(m: &Mutex[H2Stream], io: Io, dst: mut []u8): ReadError!int {
     var g := m.Lock(io.NoCancel()) else {
         Panic("http.Exchange: a NoCancel lock was cancelled")
     }
-    hs := mut *g.Mut()
+    hs := g.Mut()
     if hs.failed {
         g.Unlock()
         fail ReadError
@@ -174,7 +169,7 @@ H2StreamRead(m: &Mutex[H2Stream], io: Io, dst: mut []u8): ReadError!int {
         g.Unlock()
         fail ReadError
     }
-    conn := H2StreamConn(&*hs) else {
+    conn := H2StreamConn(&hs) else {
         hs.failed = true
         g.Unlock()
         fail ReadError
@@ -221,7 +216,12 @@ SettleH2(m: &Mutex[H2Stream], io: Io): ReadError!void {
     }
 }
 
-H2BodyReader(a: &Arena into hs, io: Io, hs: &Mutex[H2Stream] into a, dec: ?compress.Content): OutOfMemory!mut Reader from a {
+H2BodyReader(
+    a: &Arena into hs,
+    io: Io,
+    hs: &Mutex[H2Stream] into a,
+    dec: ?compress.Content,
+): OutOfMemory!mut Reader from a {
     empty := try a.Slice[u8](0)
     raw_r := try a.Put((&H2Reads).Reader(io, hs, empty))
     if d := dec {
@@ -237,7 +237,7 @@ CloseH2Exchange(client: &Client, m: &Mutex[H2Stream], close_io: Io, ex_io: Io): 
     var g := m.Lock(nc) else {
         Panic("http.Exchange: a NoCancel lock was cancelled")
     }
-    hs := mut *g.Mut()
+    hs := g.Mut()
     failed := hs.failed
     need_reset := !hs.eof || failed
     sr := core.Replace(mut hs.sref, none)
@@ -303,7 +303,7 @@ AbandonH2Exchange(client: &Client, m: &Mutex[H2Stream], ex_io: Io) {
     var g := m.Lock(nc) else {
         Panic("http.Exchange: a NoCancel lock was cancelled")
     }
-    hs := mut *g.Mut()
+    hs := g.Mut()
     sr := core.Replace(mut hs.sref, none)
     sp := hs.slot.Swap(raw.Null[MuxSlot]())
     dp := hs.direct.Swap(raw.Null[Box[h2.Conn]]())
@@ -339,7 +339,7 @@ ClientH2Limits(lim: &ClientLimits): h2.Limits {
     wlim := if lim.response_header.Nanos() > 0 { lim.response_header } else { time.Seconds(30) }
     clim := if lim.close.Nanos() > 0 { lim.close } else { time.Seconds(5) }
     return h2.Limits(
-        streams: streams,
+        streams,
         window: win,
         header_bytes: lim.header_bytes,
         body_bytes: int(lim.body_bytes),
@@ -355,7 +355,16 @@ DropOptH2Box(r: ?Box[h2.Conn], a: &Alloc) {
     }
 }
 
-OpenAlpnH2OrH1(h: &Heap, lim: &ClientLimits, a: &Arena, io: Io, host: str, port: int, https: bool, h1_out: mut ?net.Conn): Error!?Box[h2.Conn] from h {
+OpenAlpnH2OrH1(
+    h: &Heap,
+    lim: &ClientLimits,
+    a: &Arena,
+    io: Io,
+    host: str,
+    port: int,
+    https: bool,
+    h1_out: mut ?net.Conn,
+): Error!?Box[h2.Conn] from h {
     c := try Reach(lim, a, io, host, port, https)
     if !https {
         box := h2.Conn.Client(h, io, c, ClientH2Limits(lim)) else e {
@@ -380,18 +389,36 @@ OpenAlpnH2OrH1(h: &Heap, lim: &ClientLimits, a: &Arena, io: Io, host: str, port:
         }
         return some(box)
     }
-    DropConn(Replace(mut *h1_out, some(sc)))
+    DropConn(Replace(h1_out, some(sc)))
     return none
 }
 
-ConnectH2OrH1(h: &Heap, lim: &ClientLimits, a: &Arena, io: Io, host: str, port: int, https: bool, h1_out: mut ?net.Conn): Error!?Box[h2.Conn] from h {
+ConnectH2OrH1(
+    h: &Heap,
+    lim: &ClientLimits,
+    a: &Arena,
+    io: Io,
+    host: str,
+    port: int,
+    https: bool,
+    h1_out: mut ?net.Conn,
+): Error!?Box[h2.Conn] from h {
     bare := if host.Len() > 2 && host.Byte(0) == 0x5B { host[1..host.Len() - 1] } else { host }
     var err: ?Error = none
     var expired := false
     var h2_out: ?Box[h2.Conn] = none
     scope s := io.Scope() {
         s.CancelAfter(lim.connect)
-        DropOptH2Box(Replace(mut h2_out, OpenAlpnH2OrH1(h, lim, a, io, bare, port, https, h1_out) else e {
+        DropOptH2Box(Replace(mut h2_out, OpenAlpnH2OrH1(
+            h,
+            lim,
+            a,
+            io,
+            bare,
+            port,
+            https,
+            h1_out,
+        ) else e {
             err = some(e)
             canceled := match e {
                 Canceled { true }
@@ -416,7 +443,18 @@ ConnectH2OrH1(h: &Heap, lim: &ClientLimits, a: &Arena, io: Io, host: str, port: 
     fail Canceled
 }
 
-BuildH2RequestFields(a: &Arena, method: str, u: &url.Url, headers: []Header, body: []u8, strip: bool, drop_body: bool, decoders: []compress.Content, streamed: bool, slen: ?i64): Error!(pseudo: fields.Pseudo, list: []H2ReqField) from a {
+BuildH2RequestFields(
+    a: &Arena,
+    method: str,
+    u: &url.Url,
+    headers: []Header,
+    body: []u8,
+    strip: bool,
+    drop_body: bool,
+    decoders: []compress.Content,
+    streamed: bool,
+    slen: ?i64,
+): Error!(pseudo: fields.Pseudo, list: []H2ReqField) from a {
     var auth_t := Text.New(a)
     try auth_t.Push(u.Hostname())
     if p := u.Port() {
@@ -464,8 +502,13 @@ BuildH2RequestFields(a: &Arena, method: str, u: &url.Url, headers: []Header, bod
     } else if body.Len() > 0 || method == "POST" || method == "PUT" || method == "PATCH" {
         try out.Push(H2ReqField(name: "content-length", value: try a.Fmt("{n}", (n: body.Len()))))
     }
-    pseudo := fields.Pseudo(method: try a.Dup(method), scheme: try a.Dup(u.Scheme()), authority: auth, path: path_str)
-    return (pseudo: pseudo, list: out.Done()[..])
+    pseudo := fields.Pseudo(
+        method: try a.Dup(method),
+        scheme: try a.Dup(u.Scheme()),
+        authority: auth,
+        path: path_str,
+    )
+    return (pseudo, list: out.Done()[..])
 }
 
 // MaxUnprocessed bounds the retries of a request the server did not
@@ -514,7 +557,12 @@ H2Retries.Again(mut self, e: &Error, method: str, took: bool): bool {
     return false
 }
 
-TryH2Head(a: &Arena, io: Io, conn: &h2.Conn, sref: h2.StreamRef): h2.Error!?(status: int, list: []fields.FieldView, content_length: ?i64) from a {
+TryH2Head(
+    a: &Arena,
+    io: Io,
+    conn: &h2.Conn,
+    sref: h2.StreamRef,
+): h2.Error!?(status: int, list: []fields.FieldView, content_length: ?i64) from a {
     return some(try conn.Head(a, io, sref))
 }
 
@@ -538,15 +586,11 @@ SendH2Body(io: Io, conn: &h2.Conn, sref: h2.StreamRef, body: []u8, st: mut Strea
                     }
                     st.took = true
                     sent += i64(k)
-                    conn.Send(io, sref, buf[0..k], sent == expect) else e {
-                        fail MapH2Error(e)
-                    }
+                    conn.Send(io, sref, buf[0..k], sent == expect) else e fail MapH2Error(e)
                 }
                 if expect == 0 {
                     empty: [0]u8 = []
-                    conn.Send(io, sref, &empty, true) else e {
-                        fail MapH2Error(e)
-                    }
+                    conn.Send(io, sref, &empty, true) else e fail MapH2Error(e)
                 }
             } else {
                 for {
@@ -556,23 +600,17 @@ SendH2Body(io: Io, conn: &h2.Conn, sref: h2.StreamRef, body: []u8, st: mut Strea
                     }
                     if k == 0 {
                         empty: [0]u8 = []
-                        conn.Send(io, sref, &empty, true) else e {
-                            fail MapH2Error(e)
-                        }
+                        conn.Send(io, sref, &empty, true) else e fail MapH2Error(e)
                         break
                     }
                     st.took = true
-                    conn.Send(io, sref, buf[0..k], false) else e {
-                        fail MapH2Error(e)
-                    }
+                    conn.Send(io, sref, buf[0..k], false) else e fail MapH2Error(e)
                 }
             }
         }
         none {
             if body.Len() > 0 {
-                conn.Send(io, sref, body, true) else e {
-                    fail MapH2Error(e)
-                }
+                conn.Send(io, sref, body, true) else e fail MapH2Error(e)
             }
         }
     }
@@ -583,7 +621,18 @@ SendH2Body(io: Io, conn: &h2.Conn, sref: h2.StreamRef, body: []u8, st: mut Strea
 // the stream (RFC 9113 8.1 allows RST_STREAM(NO_ERROR) after a complete
 // response), so a reset while sending still reads the head: a complete reply
 // is delivered, and otherwise the head read fails with the reset.
-Client.FinishH2Exchange(&self, a: &Arena, io: Io, hm: &Mutex[H2Stream] into a, conn: &h2.Conn, sref: h2.StreamRef, method: str, body: []u8, st: mut Stream, key: Origin): Error!Exchange from a, self {
+Client.FinishH2Exchange(
+    &self,
+    a: &Arena,
+    io: Io,
+    hm: &Mutex[H2Stream] into a,
+    conn: &h2.Conn,
+    sref: h2.StreamRef,
+    method: str,
+    body: []u8,
+    st: mut Stream,
+    key: Origin,
+): Error!Exchange from a, self {
     SendH2Body(io, conn, sref, body, st) else e {
         match e {
             net.StreamReset {}
@@ -641,11 +690,46 @@ Client.FinishH2Exchange(&self, a: &Arena, io: Io, hm: &Mutex[H2Stream] into a, c
 
     final_hs := if dec.IsSome() { try WithoutFraming(a, raw_list) } else { raw_list }
     rd := try H2BodyReader(a, io, hm, dec)
-    return Exchange(status: status, headers: final_hs, client: self, carrier: Carrier.H2(m: hm), version: HttpVersion.Http2, reader: rd, io: io, key: key)
+    return Exchange(
+        status,
+        headers: final_hs,
+        client: self,
+        carrier: Carrier.H2(m: hm),
+        version: HttpVersion.Http2,
+        reader: rd,
+        io,
+        key,
+    )
 }
 
-Client.SendH2(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Header, body: []u8, strip: bool, drop_body: bool, st: mut Stream, key: Origin, host: str, port: int, https: bool): Error!Exchange from a, self {
-    reqf := try BuildH2RequestFields(a, method, u, headers, body, strip, drop_body, self.limits.decoders, st.r.IsSome(), st.len)
+Client.SendH2(
+    &self,
+    a: &Arena,
+    io: Io,
+    method: str,
+    u: &url.Url,
+    headers: []Header,
+    body: []u8,
+    strip: bool,
+    drop_body: bool,
+    st: mut Stream,
+    key: Origin,
+    host: str,
+    port: int,
+    https: bool,
+): Error!Exchange from a, self {
+    reqf := try BuildH2RequestFields(
+        a,
+        method,
+        u,
+        headers,
+        body,
+        strip,
+        drop_body,
+        self.limits.decoders,
+        st.r.IsSome(),
+        st.len,
+    )
     start := time.Now(io.NoCancel())
     var retries := H2Retries(unprocessed: 0, replayed: 0)
     var tried_mask: u32 = 0
@@ -663,7 +747,22 @@ Client.SendH2(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
                 MuxClaimKind.MuxDial(idx, gen_) { MuxSlotAt(&self.mux, idx).AbortDial(gen_) }
                 _ {}
             }
-            return try self.SendH1(a, io, method, u, headers, body, strip, drop_body, st, key, host, port, https, idle)
+            return try self.SendH1(
+                a,
+                io,
+                method,
+                u,
+                headers,
+                body,
+                strip,
+                drop_body,
+                st,
+                key,
+                host,
+                port,
+                https,
+                idle,
+            )
         }
         var slot_idx := -1
         var slot_gen: u64 = 0
@@ -677,7 +776,16 @@ Client.SendH2(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
             }
             MuxClaimKind.MuxDial(idx, gen_) {
                 sl := MuxSlotAt(&self.mux, idx)
-                obox := ConnectH2OrH1(self.heap, &self.limits, a, io, host, port, https, mut h1_fallback) else e {
+                obox := ConnectH2OrH1(
+                    self.heap,
+                    &self.limits,
+                    a,
+                    io,
+                    host,
+                    port,
+                    https,
+                    mut h1_fallback,
+                ) else e {
                     DropConn(h1_fallback)
                     sl.AbortDial(gen_)
                     fail e
@@ -703,7 +811,16 @@ Client.SendH2(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
                 }
             }
             MuxClaimKind.MuxFull {
-                obox := ConnectH2OrH1(self.heap, &self.limits, a, io, host, port, https, mut h1_fallback) else e {
+                obox := ConnectH2OrH1(
+                    self.heap,
+                    &self.limits,
+                    a,
+                    io,
+                    host,
+                    port,
+                    https,
+                    mut h1_fallback,
+                ) else e {
                     DropConn(h1_fallback)
                     fail e
                 }
@@ -723,7 +840,19 @@ Client.SendH2(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
             }
         }
         if h1_conn := h1_fallback {
-            head := RequestHead(a, method, u, headers, body, strip, drop_body, self.limits.proxy.IsSome(), self.limits.decoders, st.r.IsSome(), st.len) else oe {
+            head := RequestHead(
+                a,
+                method,
+                u,
+                headers,
+                body,
+                strip,
+                drop_body,
+                self.limits.proxy.IsSome(),
+                self.limits.decoders,
+                st.r.IsSome(),
+                st.len,
+            ) else oe {
                 h1_conn.Abandon()
                 fail oe
             }
@@ -762,7 +891,12 @@ Client.SendH2(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
                     CloseMuxBox(self.heap.Alloc(), box, io, self.limits.close)
                 }
             } else {
-                CloseMuxBox(self.heap.Alloc(), TakeMuxBox(self.heap.Alloc(), direct_ptr), io, self.limits.close)
+                CloseMuxBox(
+                    self.heap.Alloc(),
+                    TakeMuxBox(self.heap.Alloc(), direct_ptr),
+                    io,
+                    self.limits.close,
+                )
             }
             if retries.Again(&mapped, method, st.took) {
                 tried_mask = 0
@@ -786,7 +920,12 @@ Client.SendH2(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
                 }
                 tried_mask |= Trunc[u32](1) << Trunc[u32](slot_idx)
             } else {
-                CloseMuxBox(self.heap.Alloc(), TakeMuxBox(self.heap.Alloc(), direct_ptr), io, self.limits.close)
+                CloseMuxBox(
+                    self.heap.Alloc(),
+                    TakeMuxBox(self.heap.Alloc(), direct_ptr),
+                    io,
+                    self.limits.close,
+                )
                 tried_mask = u32(0xffff)
             }
             if fresh {
@@ -806,7 +945,12 @@ Client.SendH2(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
                     CloseMuxBox(self.heap.Alloc(), box, io, self.limits.close)
                 }
             } else {
-                CloseMuxBox(self.heap.Alloc(), TakeMuxBox(self.heap.Alloc(), direct_ptr), io, self.limits.close)
+                CloseMuxBox(
+                    self.heap.Alloc(),
+                    TakeMuxBox(self.heap.Alloc(), direct_ptr),
+                    io,
+                    self.limits.close,
+                )
             }
             fail oe
         }

@@ -29,7 +29,7 @@ StrictCode(d: &Db, sys: &System, sql: str): i32 {
         if IsMisuse(e) {
             return StrictMisuse
         }
-        return if c := ErrorCode(e) { c } else { StrictUnknown }
+        return ErrorCode(e) else { StrictUnknown }
     }
     st.Close()
     return StrictOk
@@ -38,7 +38,8 @@ StrictCode(d: &Db, sys: &System, sql: str): i32 {
 // ExecCode returns StrictOk when Exec runs sql, else sqlite's primary code.
 ExecCode(d: &Db, sys: &System, sql: str): i32 {
     d.Exec(sys.io, sql) else e {
-        return if c := ErrorCode(e) { c & SqlitePrimaryMask } else { StrictUnknown }
+        c := ErrorCode(e) else return StrictUnknown
+        return c & SqlitePrimaryMask
     }
     return StrictOk
 }
@@ -57,7 +58,11 @@ test "kit Db.Harden alone refuses ATTACH, VACUUM and VACUUM INTO through plain E
     Assert(ExecCode(&d, sys, "VACUUM") == SqliteErrorCode)
     Assert(ExecCode(&d, sys, "VACUUM INTO ':memory:'") == SqliteErrorCode)
     // Defensive mode: SQL cannot open the schema for writing.
-    Assert(ExecCode(&d, sys, "PRAGMA writable_schema=ON; UPDATE sqlite_schema SET sql = 'x'") != StrictOk)
+    Assert(ExecCode(
+        &d,
+        sys,
+        "PRAGMA writable_schema=ON; UPDATE sqlite_schema SET sql = 'x'",
+    ) != StrictOk)
     // Ordinary work goes on.
     Assert(ExecCode(&d, sys, "INSERT INTO t VALUES (1)") == StrictOk)
 }

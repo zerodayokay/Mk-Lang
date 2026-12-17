@@ -26,17 +26,11 @@ DfCount(a: &Arena, seed: u64, call: int, cap: int): int {
     var n := 0
     for n < cap {
         if call == 0 {
-            f.Unlock(io) else {
-                break
-            }
+            f.Unlock(io) else break
         } else if call == 1 {
-            _ = f.TryLock(io, fs.LockMode.Exclusive) else {
-                break
-            }
+            _ = f.TryLock(io, fs.LockMode.Exclusive) else break
         } else {
-            f.Lock(io, fs.LockMode.Exclusive) else {
-                break
-            }
+            f.Lock(io, fs.LockMode.Exclusive) else break
         }
         n += 1
     }

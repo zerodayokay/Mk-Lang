@@ -45,7 +45,7 @@ struct BrBitW {
 }
 
 BrBitWNew(): BrBitW {
-    return BrBitW(acc: 0, cnt: 0, pos: 0, full: false)
+    return Zero()
 }
 
 BrBitWAdd(bw: mut BrBitW, out: mut []u8, val: u64, nbits: u64) {
@@ -153,7 +153,12 @@ BrIacSymbol(ins_code: int, copy_code: int, zero_dist: bool): u16 {
 
 // BrEncodeDist encodes backward distance dist using ring-buffer short codes or
 // general distance coding (NPOSTFIX=0, NDIRECT=0) and updates ds when pushed.
-BrEncodeDist(ds: mut BrDistState, dist: int, ins_code: int, copy_code: int): (zero_dist: bool, dcode: u8, dextra: u32, dnb: u8) {
+BrEncodeDist(
+    ds: mut BrDistState,
+    dist: int,
+    ins_code: int,
+    copy_code: int,
+): (zero_dist: bool, dcode: u8, dextra: u32, dnb: u8) {
     last := ds.rb[(ds.idx - 1) & 3]
     if dist == last {
         if ins_code < 8 && copy_code < 16 {
@@ -188,11 +193,20 @@ BrEncodeDist(ds: mut BrDistState, dist: int, ins_code: int, copy_code: int): (ze
     dextra := Trunc[u32](x - (Trunc[u64](2 + half) << nb_u))
     ds.rb[ds.idx & 3] = dist
     ds.idx = (ds.idx + 1) & 3
-    return (zero_dist: false, dcode: Trunc[u8](dcode), dextra: dextra, dnb: Trunc[u8](nb))
+    return (zero_dist: false, dcode: Trunc[u8](dcode), dextra, dnb: Trunc[u8](nb))
 }
 
 // BrBestMatch finds the best backward match at pos within [min_pos, end).
-BrBestMatch(src: []u8, pos: int, min_pos: int, end: int, ds: &BrDistState, head: []u32, chain: []u32, max_probes: int): (ml: int, dist: int) {
+BrBestMatch(
+    src: []u8,
+    pos: int,
+    min_pos: int,
+    end: int,
+    ds: &BrDistState,
+    head: []u32,
+    chain: []u32,
+    max_probes: int,
+): (ml: int, dist: int) {
     var best_ml := 0
     var best_dist := 0
     // Check recent ring-buffer distances first (3-byte matches are profitable here).
@@ -248,7 +262,18 @@ BrBestMatch(src: []u8, pos: int, min_pos: int, end: int, ds: &BrDistState, head:
 }
 
 // BrScanMetaBlock scans src[start..end] into insert-and-copy commands and literals.
-BrScanMetaBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, ds: mut BrDistState, head: mut []u32, chain: mut []u32, lit_buf: mut []u8, cmds: mut []BrCmd): (nlit: int, ncmd: int) {
+BrScanMetaBlock(
+    src: []u8,
+    start: int,
+    end: int,
+    hist_floor: int,
+    level: int,
+    ds: mut BrDistState,
+    head: mut []u32,
+    chain: mut []u32,
+    lit_buf: mut []u8,
+    cmds: mut []BrCmd,
+): (nlit: int, ncmd: int) {
     max_probes := if level <= 1 { 1 } else if level == 2 { 4 } else if level == 3 { 8 } else { 16 }
     lazy := level >= 3
     var p := start
@@ -258,7 +283,7 @@ BrScanMetaBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, ds
     limit := end - BrEncMinMatch
     for p <= limit {
         min_pos := if p - BrEncWin > hist_floor { p - BrEncWin } else { hist_floor }
-        m := BrBestMatch(src, p, min_pos, end, &*ds, head[..], chain[..], max_probes)
+        m := BrBestMatch(src, p, min_pos, end, &ds, head[..], chain[..], max_probes)
         BrInsertHash(src, p, head, chain)
         if m.ml < 3 {
             p += 1
@@ -268,7 +293,7 @@ BrScanMetaBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, ds
         var best_dist := m.dist
         if lazy && p + 1 <= limit && best_ml < 64 {
             min_next := if p + 1 - BrEncWin > hist_floor { p + 1 - BrEncWin } else { hist_floor }
-            m2 := BrBestMatch(src, p + 1, min_next, end, &*ds, head[..], chain[..], max_probes)
+            m2 := BrBestMatch(src, p + 1, min_next, end, &ds, head[..], chain[..], max_probes)
             if m2.ml >= best_ml + 2 {
                 p += 1
                 BrInsertHash(src, p, head, chain)
@@ -285,7 +310,7 @@ BrScanMetaBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, ds
         cc := BrCopyCode(best_ml)
         dc := BrEncodeDist(ds, best_dist, ic.code, cc.code)
         iac := BrIacSymbol(ic.code, cc.code, dc.zero_dist)
-        cmds[ncmd] = BrCmd(iac: iac, ins_len: Trunc[u32](ins_len), ins_extra: ic.extra, ins_nb: ic.nb,
+        cmds[ncmd] = BrCmd(iac, ins_len: Trunc[u32](ins_len), ins_extra: ic.extra, ins_nb: ic.nb,
             copy_extra: cc.extra, copy_nb: cc.nb, dcode: dc.dcode, has_dist: !dc.zero_dist, dextra: dc.dextra, dnb: dc.dnb)
         ncmd += 1
         step_end := p + best_ml
@@ -307,11 +332,16 @@ BrScanMetaBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, ds
         ic := BrInsCode(rem)
         // Dummy copy code 0 (copy length 2): decoder finishes immediately after rem literals.
         iac := BrIacSymbol(ic.code, 0, ic.code < 8)
-        cmds[ncmd] = BrCmd(iac: iac, ins_len: Trunc[u32](rem), ins_extra: ic.extra, ins_nb: ic.nb,
-            copy_extra: 0, copy_nb: 0, dcode: 0, has_dist: false, dextra: 0, dnb: 0)
+        cmds[ncmd] = BrCmd(
+            iac,
+            ins_len: Trunc[u32](rem),
+            ins_extra: ic.extra,
+            ins_nb: ic.nb,
+            ..zero
+        )
         ncmd += 1
     }
-    return (nlit: nlit, ncmd: ncmd)
+    return (nlit, ncmd)
 }
 
 // BrLengths computes length-limited optimal Huffman code lengths (<= limit)
@@ -417,7 +447,14 @@ BrEmitRepeatRun(sym: u8, run: int, rsym: mut [768]u8, rext: mut [768]u8, nr: mut
 
 // BrWritePrefixTree writes an RFC 7932 simple or complex prefix code for
 // freq[0..alpha] into bw/out and fills lens[0..alpha] and codes[0..alpha].
-BrWritePrefixTree(bw: mut BrBitW, out: mut []u8, freq: []int, alpha: int, lens: mut []u8, codes: mut []u16) {
+BrWritePrefixTree(
+    bw: mut BrBitW,
+    out: mut []u8,
+    freq: []int,
+    alpha: int,
+    lens: mut []u8,
+    codes: mut []u16,
+) {
     for s in 0..alpha {
         lens[s] = 0
         codes[s] = 0
@@ -627,7 +664,22 @@ BrWriteEmptyMetaSync(bw: mut BrBitW, out: mut []u8) {
 
 // BrEmitMetaBlock compresses src[start..end] (at most BrEncBlockMax bytes) into
 // bw/out, falling back to an uncompressed meta-block if compression does not shrink it.
-BrEmitMetaBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, is_last: bool, ds: mut BrDistState, head: mut []u32, chain: mut []u32, lit_buf: mut []u8, scratch: mut []u8, cmds: mut []BrCmd, bw: mut BrBitW, out: mut []u8) {
+BrEmitMetaBlock(
+    src: []u8,
+    start: int,
+    end: int,
+    hist_floor: int,
+    level: int,
+    is_last: bool,
+    ds: mut BrDistState,
+    head: mut []u32,
+    chain: mut []u32,
+    lit_buf: mut []u8,
+    scratch: mut []u8,
+    cmds: mut []BrCmd,
+    bw: mut BrBitW,
+    out: mut []u8,
+) {
     blen := end - start
     if blen == 0 {
         if is_last {
@@ -646,7 +698,7 @@ BrEmitMetaBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, is
     sc := BrScanMetaBlock(src, start, end, hist_floor, level, ds, head, chain, lit_buf, cmds)
     // Encode into scratch starting at current sub-byte bit offset so size is exact.
     var tbw := BrBitW(acc: bw.acc, cnt: bw.cnt, pos: 0, full: false)
-    // Meta-block header: ISLAST, optional ISLASTEMPTY=0, MNIBBLES=4, MLEN-1, optional ISUNCOMP=0.
+    // Meta-block header: ISLAST, optional ISLASTEMPTY=0, MNIBBLES=4, meta-block length minus one, optional ISUNCOMP=0.
     BrBitWAdd(mut tbw, mut scratch[0..blen], if is_last { 1 } else { 0 }, 1)
     if is_last {
         BrBitWAdd(mut tbw, mut scratch[0..blen], 0, 1) // ISLASTEMPTY = 0
@@ -684,7 +736,14 @@ BrEmitMetaBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, is
     var dist_codes: [64]u16 = [0; 64]
     BrWritePrefixTree(mut tbw, mut scratch[0..blen], &lit_freq, 256, mut lit_lens, mut lit_codes)
     BrWritePrefixTree(mut tbw, mut scratch[0..blen], &iac_freq, 704, mut iac_lens, mut iac_codes)
-    BrWritePrefixTree(mut tbw, mut scratch[0..blen], &dist_freq, BrEncDistAlpha, mut dist_lens, mut dist_codes)
+    BrWritePrefixTree(
+        mut tbw,
+        mut scratch[0..blen],
+        &dist_freq,
+        BrEncDistAlpha,
+        mut dist_lens,
+        mut dist_codes,
+    )
     // Emit commands and literals.
     var lp := 0
     for i in 0..sc.ncmd {
@@ -762,7 +821,22 @@ export BrotliCompressLevel(a: &Arena, data: []u8, level: int): OutOfMemory![]u8 
     for pos < n {
         end := if n - pos > BrEncBlockMax { pos + BrEncBlockMax } else { n }
         is_last := end == n
-        BrEmitMetaBlock(data, pos, end, 0, level, is_last, mut ds, head, chain, lit_buf, scratch, cmds, mut bw, out)
+        BrEmitMetaBlock(
+            data,
+            pos,
+            end,
+            0,
+            level,
+            is_last,
+            mut ds,
+            head,
+            chain,
+            lit_buf,
+            scratch,
+            cmds,
+            mut bw,
+            out,
+        )
         pos = end
     }
     BrBitWAlign(mut bw, out)

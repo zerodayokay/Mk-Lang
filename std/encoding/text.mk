@@ -58,22 +58,57 @@ NoBack(): []u32 {
 }
 
 /// Utf8 is the WHATWG UTF-8 encoding.
-export const Utf8: Encoding = Encoding(id: 0, table: NoTable, back: NoBack, run: RunUtf8, put: PutUtf8, codec: NoCodec)
+export const Utf8: Encoding = Encoding(
+    id: 0,
+    table: NoTable,
+    back: NoBack,
+    run: RunUtf8,
+    put: PutUtf8,
+    codec: NoCodec,
+)
 
 /// Utf16Le is the WHATWG UTF-16LE encoding.
-export const Utf16Le: Encoding = Encoding(id: 1, table: NoTable, back: NoBack, run: RunUtf16Le, put: PutUtf16Le, codec: NoCodec)
+export const Utf16Le: Encoding = Encoding(
+    id: 1,
+    table: NoTable,
+    back: NoBack,
+    run: RunUtf16Le,
+    put: PutUtf16Le,
+    codec: NoCodec,
+)
 
 /// Utf16Be is the WHATWG UTF-16BE encoding.
-export const Utf16Be: Encoding = Encoding(id: 2, table: NoTable, back: NoBack, run: RunUtf16Be, put: PutUtf16Be, codec: NoCodec)
+export const Utf16Be: Encoding = Encoding(
+    id: 2,
+    table: NoTable,
+    back: NoBack,
+    run: RunUtf16Be,
+    put: PutUtf16Be,
+    codec: NoCodec,
+)
 
 /// Replacement is the WHATWG replacement encoding, which the labels of
 /// ISO-2022-KR, ISO-2022-CN and the HZ encoding name: any non-empty input
 /// decodes to one U+FFFD, and nothing encodes.
-export const Replacement: Encoding = Encoding(id: 3, table: NoTable, back: NoBack, run: RunNone, put: PutNone, codec: NoCodec)
+export const Replacement: Encoding = Encoding(
+    id: 3,
+    table: NoTable,
+    back: NoBack,
+    run: RunNone,
+    put: PutNone,
+    codec: NoCodec,
+)
 
 /// XUserDefined is the WHATWG x-user-defined encoding: bytes 0x80 to 0xFF
 /// are U+F780 to U+F7FF.
-export const XUserDefined: Encoding = Encoding(id: 4, table: NoTable, back: NoBack, run: RunUserDefined, put: PutUserDefined, codec: NoCodec)
+export const XUserDefined: Encoding = Encoding(
+    id: 4,
+    table: NoTable,
+    back: NoBack,
+    run: RunUserDefined,
+    put: PutUserDefined,
+    codec: NoCodec,
+)
 
 const IdUtf8: u8 = 0
 const IdUtf16Le: u8 = 1
@@ -294,7 +329,16 @@ type Ran = (read: int, wrote: int, bad: int)
 // which only a multi-byte encoding's decoder changes. The replacement
 // encoding is the caller's. It calls through e's run field or codec, so a
 // program links the decoders of the encodings it names only.
-Run(e: Encoding, b: []u8, stop: int, last: bool, state: u8, out: mut []u8, write: bool, strict: bool): Pass {
+Run(
+    e: Encoding,
+    b: []u8,
+    stop: int,
+    last: bool,
+    state: u8,
+    out: mut []u8,
+    write: bool,
+    strict: bool,
+): Pass {
     if e.id == IdMulti {
         return MultiRun(e.codec, b, stop, last, state, out, write, strict)
     }
@@ -308,11 +352,27 @@ RunUtf8(t: []u16, b: []u8, stop: int, last: bool, out: mut []u8, write: bool, st
     return Utf8Run(b, stop, last, out, write, strict)
 }
 
-RunUtf16Le(t: []u16, b: []u8, stop: int, last: bool, out: mut []u8, write: bool, strict: bool): Ran {
+RunUtf16Le(
+    t: []u16,
+    b: []u8,
+    stop: int,
+    last: bool,
+    out: mut []u8,
+    write: bool,
+    strict: bool,
+): Ran {
     return Utf16Run(b, stop, last, false, out, write, strict)
 }
 
-RunUtf16Be(t: []u16, b: []u8, stop: int, last: bool, out: mut []u8, write: bool, strict: bool): Ran {
+RunUtf16Be(
+    t: []u16,
+    b: []u8,
+    stop: int,
+    last: bool,
+    out: mut []u8,
+    write: bool,
+    strict: bool,
+): Ran {
     return Utf16Run(b, stop, last, true, out, write, strict)
 }
 
@@ -322,7 +382,15 @@ RunSingle(t: []u16, b: []u8, stop: int, last: bool, out: mut []u8, write: bool, 
 
 // RunUserDefined is x-user-defined: one byte is one unit, 0x80 to 0xFF
 // onto U+F780 to U+F7FF.
-RunUserDefined(t: []u16, b: []u8, stop: int, last: bool, out: mut []u8, write: bool, strict: bool): Ran {
+RunUserDefined(
+    t: []u16,
+    b: []u8,
+    stop: int,
+    last: bool,
+    out: mut []u8,
+    write: bool,
+    strict: bool,
+): Ran {
     var o := 0
     for x in b[0..stop] {
         c := if x >= 0x80 { 0xF700 + u32(x) } else { u32(x) }
@@ -379,7 +447,7 @@ export struct Decoder {
 /// Decoder is a decoder of a new stream in this encoding. O(1); allocates
 /// nothing.
 export Encoding.Decoder(self): Decoder {
-    return Decoder(enc: self, pend: [0; 4], npend: 0, started: false, sent: false, state: 0)
+    return Decoder(enc: self, ..zero)
 }
 
 /// Decode is bytes decoded to text, each malformed unit replaced by
@@ -429,7 +497,10 @@ export Encoding.DecodeStrict(self, a: &Arena, bytes: []u8): BadInput|OutOfMemory
         return ""
     }
     bom := Bom(self)
-    skip := if bom.Len() > 0 && bytes.Len() >= bom.Len() && simd.Equal(bytes[0..bom.Len()], bom) { bom.Len() } else { 0 }
+    skip := if bom.Len() > 0 && bytes.Len() >= bom.Len() && simd.Equal(
+        bytes[0..bom.Len()],
+        bom,
+    ) { bom.Len() } else { 0 }
     b := bytes[skip..]
     var none0: [1]u8 = [0; 1]
     count := Run(self, b, b.Len(), true, 0, mut none0[0..0], false, true)
@@ -556,9 +627,15 @@ ScalarAt(b: []u8, i: int): Step {
         return (c: ((lead & 0x1F) << 6) | (u32(b[i + 1]) & 0x3F), n: 2)
     }
     if lead < 0xF0 {
-        return (c: ((lead & 0x0F) << 12) | ((u32(b[i + 1]) & 0x3F) << 6) | (u32(b[i + 2]) & 0x3F), n: 3)
+        return (
+            c: ((lead & 0x0F) << 12) | ((u32(b[i + 1]) & 0x3F) << 6) | (u32(b[i + 2]) & 0x3F),
+            n: 3,
+        )
     }
-    return (c: ((lead & 0x07) << 18) | ((u32(b[i + 1]) & 0x3F) << 12) | ((u32(b[i + 2]) & 0x3F) << 6) | (u32(b[i + 3]) & 0x3F), n: 4)
+    return (
+        c: ((lead & 0x07) << 18) | ((u32(b[i + 1]) & 0x3F) << 12) | ((u32(b[i + 2]) & 0x3F) << 6) | (u32(b[i + 3]) & 0x3F),
+        n: 4,
+    )
 }
 
 // ByteIn is the byte a single-byte encoding writes for scalar c (U+0080
@@ -616,9 +693,7 @@ PutSingle(rev: []u32, b: []u8, out: mut []u8, write: bool): int {
         sc := ScalarAt(b, i)
         var x := Trunc[u8](sc.c)
         if sc.c >= 0x80 {
-            x = ByteIn(rev, sc.c) else {
-                return -1 - i
-            }
+            x = ByteIn(rev, sc.c) else return -1 - i
         }
         if write {
             out[o] = x

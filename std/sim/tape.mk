@@ -94,7 +94,7 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         UnlockSlot(e.slot)
         return ReplayDeadlineConcurrent(io, a, rec, nanos)
     }
-    i := FindDl(&*t, a)
+    i := FindDl(&t, a)
     num := if i >= 0 {
         t.dls.Get(i).num
     } else if t.concurrent {
@@ -121,13 +121,13 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         }
         if r.value >= 0 {
             fire := r.os == 1
-            if i < 0 && !t.dls.Push(DlRec(rec: a, num: num, at: r.value, fired: fire, arming: false)) {
+            if i < 0 && !t.dls.Push(DlRec(rec: a, num, at: r.value, fired: fire, arming: false)) {
                 UnlockSlot(e.slot)
                 rt.Fatal("std.sim: cannot grow a replayer's deadline list")
             }
             if i >= 0 {
                 x := t.dls.Get(i)
-                t.dls.Set(i, DlRec(rec: a, num: num, at: r.value, fired: x.fired || fire, arming: false))
+                t.dls.Set(i, DlRec(rec: a, num, at: r.value, fired: x.fired || fire, arming: false))
             }
             _ = task.DeadlineSet(rec, r.value)
             if fire {
@@ -158,13 +158,13 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         if !t.concurrent {
             t.arms = num
         }
-        if !t.dls.Push(DlRec(rec: a, num: num, at: -1, fired: false, arming: true)) {
+        if !t.dls.Push(DlRec(rec: a, num, at: -1, fired: false, arming: true)) {
             UnlockSlot(e.slot)
             rt.Fatal("std.sim: cannot grow a recorder's deadline list")
         }
     } else {
         x := t.dls.Get(i)
-        t.dls.Set(i, DlRec(rec: a, num: num, at: x.at, fired: x.fired, arming: true))
+        t.dls.Set(i, DlRec(rec: a, num, at: x.at, fired: x.fired, arming: true))
     }
     inner := core.IoMaskAs(t.inner, io)
     UnlockSlot(e.slot)
@@ -183,11 +183,11 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         // A fire inside the arm was skipped by LogFires (arming), so it
         // is this record's.
         var now := false
-        j := FindDl(&*t2, a)
+        j := FindDl(&t2, a)
         if j >= 0 {
             x := t2.dls.Get(j)
             now = expired && !x.fired
-            t2.dls.Set(j, DlRec(rec: a, num: num, at: value, fired: x.fired || now, arming: false))
+            t2.dls.Set(j, DlRec(rec: a, num, at: value, fired: x.fired || now, arming: false))
         }
         LogFires(t2, false)
         var empty: [0]u8 = [0; 0]
@@ -195,7 +195,10 @@ TDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         if t2.concurrent {
             t2.next_complete_seq += 1
             UpdateTaskLastOp(t2, dl_op_id)
-            AppendConcurrent(t2, ODeadline, FnvU64(d, 0), value, r.err, osv, dl_op_id, dl_tkey, dl_pop, dl_sseq,
+            AppendConcurrent(t2, ODeadline, FnvU64(
+                d,
+                0,
+            ), value, r.err, osv, dl_op_id, dl_tkey, dl_pop, dl_sseq,
                 t2.next_complete_seq, &empty, &empty)
         } else {
             Append(t2, ODeadline, FnvU64(d, 0), value, r.err, osv, &empty, &empty)
@@ -221,14 +224,14 @@ TapeDrop(io: Io, a: uint, disarm: bool) {
     }
     t := TapeOf(&e)
     var had := false
-    i := FindDl(&*t, a)
+    i := FindDl(&t, a)
     if i >= 0 {
         _ = t.dls.RemoveAt(i)
         had = true
     }
     inner := t.inner
     replay := t.replay
-    gone := had && TapeGone(&*t)
+    gone := had && TapeGone(&t)
     if gone {
         SetSlot(e.slot, 0, 0)
     }
@@ -282,7 +285,13 @@ PutWords(out: mut []u8, w: core.IoWords) {
 }
 
 GetWords(b: []u8): core.IoWords {
-    return core.IoWords(a: Trunc[i64](GetU64(b, 0)), b: Trunc[i64](GetU64(b, 8)), c: Trunc[i64](GetU64(b, 16)),
+    return core.IoWords(a: Trunc[i64](GetU64(
+        b,
+        0,
+    )), b: Trunc[i64](GetU64(b, 8)), c: Trunc[i64](GetU64(
+        b,
+        16,
+    )),
         d: Trunc[i64](GetU64(b, 24)))
 }
 
@@ -319,7 +328,7 @@ TCall(io: Io, a: *core.IoCallArgs): core.IoResult {
     }
     var empty: [0]u8 = [0; 0]
     var h: uint = 0
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     var d := FnvU64(FnvSeed, u64(op))
     var outn := 0
     unsafe "a is the caller's record, live until this returns; p, q and out are its slices" {
@@ -335,7 +344,11 @@ TCall(io: Io, a: *core.IoCallArgs): core.IoResult {
     hfx := if op == core.IoOpDirOpenAt || op == core.IoOpListen { HNew } else { HNone }
     var wb: [32]u8 = [0; 32]
     if m.replay {
-        bd := if CountOp(op) { Bound(max: i64(outn), hdr: WordsSize, unit: 1) } else { Bound(max: -1, hdr: 0, unit: 0) }
+        bd := if CountOp(op) { Bound(
+            max: i64(outn),
+            hdr: WordsSize,
+            unit: 1,
+        ) } else { Bound(max: -1, hdr: 0, unit: 0) }
         var n := 0
         var r := Fail(core.SysErr.Canceled)
         unsafe "out and outn are the caller's slice, live until this returns" {
@@ -591,7 +604,15 @@ TNow(io: Io): core.IoResult {
     if m.replay {
         // A reading outside 0..TapeMaxInstant is a log no clock wrote
         // (Remaining would overflow on it): it diverges.
-        return TakeV(io, ONow, 0, FnvSeed, mut nil, HNone, Bound(max: TapeMaxInstant, hdr: 0, unit: 0))
+        return TakeV(
+            io,
+            ONow,
+            0,
+            FnvSeed,
+            mut nil,
+            HNone,
+            Bound(max: TapeMaxInstant, hdr: 0, unit: 0),
+        )
     }
     r := core.IoNow(m.inner)
     Post(io, m, ONow, 0, FnvSeed, r, &nil)
@@ -659,7 +680,17 @@ TakeCheck(io: Io, d: u64): core.IoResult {
         var nil1 := NoOut()
         var nil2 := NoOut()
         var got := 0
-        r := TakeConcurrent(io, OSleep, 0, d, mut nil1, mut nil2, HNone, Bound(max: -1, hdr: 0, unit: 0), mut got)
+        r := TakeConcurrent(
+            io,
+            OSleep,
+            0,
+            d,
+            mut nil1,
+            mut nil2,
+            HNone,
+            Bound(max: -1, hdr: 0, unit: 0),
+            mut got,
+        )
         e2 := EnterTape(io)
         var div := false
         if e2.ok {
@@ -884,7 +915,15 @@ TReadDir(io: Io, h: uint, name: mut []u8, st: mut core.IoStat): core.IoResult {
     if m.replay {
         // The payload is the stat record, then the name.
         var buf: [4116]u8 = [0; 4116]
-        r := TakeV(io, OReadDir, h, d, mut buf, HNone, Bound(max: i64(name.Len()), hdr: StatSize, unit: 1))
+        r := TakeV(
+            io,
+            OReadDir,
+            h,
+            d,
+            mut buf,
+            HNone,
+            Bound(max: i64(name.Len()), hdr: StatSize, unit: 1),
+        )
         if r.err == core.SysErr.None && r.value > 0 {
             *st = GetStat(&buf, 0)
             n := Cast[int](r.value)
@@ -901,190 +940,6 @@ TReadDir(io: Io, h: uint, name: mut []u8, st: mut core.IoStat): core.IoResult {
         Post2(io, m, OReadDir, h, d, r, sb[0..StatSize], name[0..Cast[int](r.value)])
     } else {
         Post(io, m, OReadDir, h, d, r, out[0..0])
-    }
-    return r
-}
-
-TUdp(io: Io, addr: core.IoAddr): core.IoResult {
-    d := FnvAddr(FnvSeed, addr)
-    m := ModeOf(io)
-    var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return Take(io, OUdp, 0, d, mut nil, HNew)
-    }
-    r := core.IoUdp(m.inner, addr)
-    Post(io, m, OUdp, 0, d, r, &nil)
-    return r
-}
-
-TSendTo(io: Io, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
-    d := FnvAddr(Digest(FnvSeed, data), to)
-    m := ModeOf(io)
-    var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        return TakeV(io, OSendTo, h, d, mut nil, HNone, Bound(max: i64(data.Len()), hdr: 0, unit: 0))
-    }
-    r := core.IoSendTo(m.inner, h, data, to)
-    Post(io, m, OSendTo, h, d, r, &nil)
-    return r
-}
-
-TUdpConnect(io: Io, a: *core.IoCallArgs): core.IoResult {
-    var h: uint = 0
-    var to := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
-    var has_addr := false
-    unsafe "a is the caller's record, live until this returns" {
-        h = (*a).h
-        if (*a).pn >= SizeOf[core.IoAddr]() {
-            to = raw.Read(raw.PtrCast[u8, core.IoAddr]((*a).p))
-            has_addr = true
-        }
-    }
-    d := if has_addr { FnvAddr(FnvSeed, to) } else { FnvSeed }
-    m := ModeOf(io)
-    var nil := NoOut()
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        r := Take(io, OUdpConnect, h, d, mut nil, HNone)
-        unsafe "a is the caller's record, live until this returns" {
-            (*a).res = r
-        }
-        return r
-    }
-    r := core.IoCall(m.inner, a)
-    Post(io, m, OUdpConnect, h, d, r, &nil)
-    return r
-}
-
-TTryRecvFrom(io: Io, a: *core.IoCallArgs): core.IoResult {
-    var h: uint = 0
-    var outn := 0
-    unsafe "a is the caller's record, live until this returns" {
-        h = (*a).h
-        outn = (*a).outn
-    }
-    d := FnvI(FnvSeed, i64(outn))
-    m := ModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        var tmp: [65560]u8 = [0; 65560]
-        var empty: [0]u8 = [0; 0]
-        var got := 0
-        r := TakeV2(io, OTryRecvFrom, h, d, mut tmp, mut empty, HNone, Bound(max: -1, hdr: 0, unit: 0), mut got)
-        if r.err == core.SysErr.None && r.value >= 0 {
-            if r.value > i64(outn) || i64(AddrSize) + r.value > i64(got) {
-                e := EnterTape(io)
-                if e.ok {
-                    TapeOf(&e).diverged = true
-                    UnlockSlot(e.slot)
-                }
-                return Fail(core.SysErr.Canceled)
-            }
-            from := GetAddr(&tmp, 0)
-            n := Cast[int](r.value)
-            unsafe "TakeV2 and the check above bound n <= outn and AddrSize + n <= got" {
-                if (*a).qn >= SizeOf[core.IoAddr]() {
-                    raw.Write(raw.PtrCast[u8, core.IoAddr]((*a).q), from)
-                }
-                if n > 0 {
-                    raw.Copy((*a).out, raw.Data(tmp[AddrSize..AddrSize + n]), n)
-                }
-                (*a).res = r
-            }
-        } else {
-            unsafe "a is the caller's record, live until this returns" {
-                (*a).res = r
-            }
-        }
-        return r
-    }
-    r := core.IoCall(m.inner, a)
-    var ab: [24]u8 = [0; 24]
-    if r.err == core.SysErr.None && r.value >= 0 && r.value <= 65535 && r.value <= i64(outn) {
-        unsafe "a is the caller's record, out holds outn bytes, q holds IoAddr" {
-            var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
-            if (*a).qn >= SizeOf[core.IoAddr]() {
-                from = raw.Read(raw.PtrCast[u8, core.IoAddr]((*a).q))
-            }
-            PutAddr(mut ab, 0, from)
-            Post2(io, m, OTryRecvFrom, h, d, r, ab[0..AddrSize], raw.Slice((*a).out, Cast[int](r.value)))
-        }
-    } else {
-        Post(io, m, OTryRecvFrom, h, d, r, ab[0..0])
-    }
-    return r
-}
-
-// The payload is the sender's address, then the datagram's bytes.
-TRecvFrom(io: Io, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResult {
-    d := FnvI(FnvSeed, i64(buf.Len()))
-    m := ModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
-    if m.replay {
-        var tmp: [65560]u8 = [0; 65560]
-        r := TakeV(io, ORecvFrom, h, d, mut tmp, HNone, Bound(max: i64(buf.Len()), hdr: AddrSize, unit: 1))
-        if r.err == core.SysErr.None {
-            *from = GetAddr(&tmp, 0)
-            n := Cast[int](r.value)
-            if n > 0 {
-                unsafe "TakeV bounds n by buf.Len() and the payload by AddrSize + n <= tmp.Len()" {
-                    raw.Copy(raw.DataMut(mut buf[0..n]), raw.Data(tmp[AddrSize..AddrSize + n]), n)
-                }
-            }
-        }
-        return r
-    }
-    r := core.IoRecvFrom(m.inner, h, buf, from)
-    // The address and the bytes go into the record as two parts: no 64 KiB
-    // temporary on the recording path.
-    var ab: [24]u8 = [0; 24]
-    if r.err == core.SysErr.None && r.value >= 0 && r.value <= 65535 && Cast[int](r.value) <= buf.Len() {
-        PutAddr(mut ab, 0, *from)
-        Post2(io, m, ORecvFrom, h, d, r, ab[0..AddrSize], buf[0..Cast[int](r.value)])
-    } else {
-        Post(io, m, ORecvFrom, h, d, r, ab[0..0])
-    }
-    return r
-}
-
-TResolve(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
-    d := FnvI(Digest(FnvSeed, host.AsBytes()), i64(out.Len()))
-    m := ModeOf(io)
-    if !m.ok {
-        return Dead()
-    }
-    var tmp: [736]u8 = [0; 736]
-    if m.replay {
-        r := TakeV(io, OResolve, 0, d, mut tmp, HNone, Bound(max: i64(out.Len()), hdr: 0, unit: AddrSize))
-        if r.err == core.SysErr.None {
-            n := Cast[int](r.value)
-            for k in 0..n {
-                out[k] = GetAddr(&tmp, k * AddrSize)
-            }
-        }
-        return r
-    }
-    r := core.IoResolve(m.inner, host, out)
-    if r.err == core.SysErr.None && r.value >= 0 && r.value <= 32 && Cast[int](r.value) <= out.Len() {
-        n := Cast[int](r.value)
-        for k in 0..n {
-            PutAddr(mut tmp, k * AddrSize, out[k])
-        }
-        Post(io, m, OResolve, 0, d, r, tmp[0..n * AddrSize])
-    } else {
-        Post(io, m, OResolve, 0, d, r, tmp[0..0])
     }
     return r
 }

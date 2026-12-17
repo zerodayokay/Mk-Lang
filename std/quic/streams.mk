@@ -51,12 +51,10 @@ CtrlTable.Emit(mut self, a: &Alloc, kind: CtrlKind, frames: mut []SentFrame, fn_
     if self.free.Len() > 0 {
         idx = self.free.Pop().Must()
         items := self.recs.ItemsMut()
-        items[idx] = CtrlRec(live: true, kind: kind)
+        items[idx] = CtrlRec(live: true, kind)
     } else {
         idx = self.recs.Len()
-        self.recs.Push(a, CtrlRec(live: true, kind: kind)) else {
-            return fn_cnt
-        }
+        self.recs.Push(a, CtrlRec(live: true, kind)) else return fn_cnt
     }
     frames[fn_cnt] = SentFrame(kind: SentKind.Control(index: idx))
     return fn_cnt + 1
@@ -88,7 +86,7 @@ linear struct StreamEntry {
 
 impl Free for StreamEntry {
     Free(self, a: &Alloc) {
-        StreamEntry(id: _, is_local: _, is_bidi: _, has_send: _, has_recv: _, send, recv, released: _) := self
+        StreamEntry(send, recv, ..) := self
         send.Free(a)
         recv.Free(a)
     }
@@ -136,61 +134,23 @@ linear view struct Streams {
 // O(1); allocates nothing until streams open.
 Streams.New(a: &Alloc, client: bool, limits: &StreamLimits): OutOfMemory!Streams from a {
     return Streams(
-        client: client,
+        client,
         limits: *limits,
         conn_flow: ConnFlow.New(limits.max_data, limits.peer_max_data),
         map: HeapMap[i64, StreamEntry].New(a),
         active_ids: HeapList[i64].New(a),
         accept_bidi: HeapList[i64].New(a),
         accept_uni: HeapList[i64].New(a),
-        next_local_bidi_seq: 0,
-        next_local_uni_seq: 0,
-        next_peer_bidi_seq: 0,
-        next_peer_uni_seq: 0,
         local_max_streams_bidi: limits.max_streams_bidi,
         local_max_streams_uni: limits.max_streams_uni,
-        max_streams_bidi_seq: 0,
-        max_streams_uni_seq: 0,
-        max_streams_bidi_pending: false,
-        max_streams_uni_pending: false,
-        streams_blocked_bidi_at: none,
-        streams_blocked_uni_at: none,
-        streams_blocked_bidi_pending: false,
-        streams_blocked_uni_pending: false,
         ctrl: CtrlTable.New(a),
-        rr_cursor: 0,
-        range_oom: false,
+        ..zero
     )
 }
 
 // Releases all streams and tables back to a. O(open_streams).
 Streams.Free(self, a: &Alloc) {
-    Streams(
-        client: _,
-        limits: _,
-        conn_flow: _,
-        map,
-        active_ids,
-        accept_bidi,
-        accept_uni,
-        next_local_bidi_seq: _,
-        next_local_uni_seq: _,
-        next_peer_bidi_seq: _,
-        next_peer_uni_seq: _,
-        local_max_streams_bidi: _,
-        local_max_streams_uni: _,
-        max_streams_bidi_seq: _,
-        max_streams_uni_seq: _,
-        max_streams_bidi_pending: _,
-        max_streams_uni_pending: _,
-        streams_blocked_bidi_at: _,
-        streams_blocked_uni_at: _,
-        streams_blocked_bidi_pending: _,
-        streams_blocked_uni_pending: _,
-        ctrl,
-        rr_cursor: _,
-        range_oom: _,
-    ) := self
+    Streams(map, active_ids, accept_bidi, accept_uni, ctrl, ..) := self
     map.Free(a)
     active_ids.Free(a)
     accept_bidi.Free(a)
@@ -218,7 +178,7 @@ Streams.Classify(&self, id: i64): (valid: bool, is_local: bool, is_bidi: bool, s
     initiator_server := (uid & 0x01) != 0
     is_uni := (uid & 0x02) != 0
     is_local := initiator_server != self.client
-    return (valid: true, is_local: is_local, is_bidi: !is_uni, seq: uid >> 2)
+    return (valid: true, is_local, is_bidi: !is_uni, seq: uid >> 2)
 }
 
 // Computes the stream ID for (is_local, is_bidi, seq) per RFC 9000 2.1.
@@ -229,7 +189,13 @@ Streams.MakeId(&self, is_local: bool, is_bidi: bool, seq: u64): i64 {
 }
 
 // Allocates a StreamEntry with initial windows matching its type and role.
-Streams.CreateEntry(mut self, a: &Alloc into self, id: i64, is_local: bool, is_bidi: bool): OutOfMemory!void {
+Streams.CreateEntry(
+    mut self,
+    a: &Alloc into self,
+    id: i64,
+    is_local: bool,
+    is_bidi: bool,
+): OutOfMemory!void {
     has_send := is_bidi || is_local
     has_recv := is_bidi || !is_local
     peer_tx := if !is_bidi {
@@ -249,11 +215,11 @@ Streams.CreateEntry(mut self, a: &Alloc into self, id: i64, is_local: bool, is_b
     // Server peer-initiated bidi streams grant additional credit only via Credit (3.4.3).
     auto_credit := self.client || !is_bidi || is_local
     var entry := StreamEntry(
-        id: id,
-        is_local: is_local,
-        is_bidi: is_bidi,
-        has_send: has_send,
-        has_recv: has_recv,
+        id,
+        is_local,
+        is_bidi,
+        has_send,
+        has_recv,
         send: StreamSend.New(a, peer_tx),
         recv: StreamRecv.New(a, local_rx, auto_credit),
         released: false,
@@ -265,7 +231,13 @@ Streams.CreateEntry(mut self, a: &Alloc into self, id: i64, is_local: bool, is_b
 
 // Opens all peer-initiated streams of type is_bidi up through seq (RFC 9000 3.2).
 // Enforces local_max_streams_* (RFC 9000 4.6).
-Streams.EnsurePeerStream(mut self, a: &Alloc into self, id: i64, is_bidi: bool, seq: u64): Error!bool {
+Streams.EnsurePeerStream(
+    mut self,
+    a: &Alloc into self,
+    id: i64,
+    is_bidi: bool,
+    seq: u64,
+): Error!bool {
     limit := if is_bidi { self.local_max_streams_bidi } else { self.local_max_streams_uni }
     if seq >= limit {
         fail TransportError(code: ErrStreamLimit, frame: 0)
@@ -379,7 +351,14 @@ Streams.Accept(mut self, uni: bool): ?i64 {
 }
 
 // Processes a received STREAM frame (RFC 9000 3.2, 4.1, 4.5, 4.6, 19.8).
-Streams.OnStream(mut self, a: &Alloc into self, id: i64, offset: u64, data: []u8, fin: bool): Error!void {
+Streams.OnStream(
+    mut self,
+    a: &Alloc into self,
+    id: i64,
+    offset: u64,
+    data: []u8,
+    fin: bool,
+): Error!void {
     c := self.Classify(id)
     if !c.valid {
         fail TransportError(code: ErrFrameEncoding, frame: FrameStreamBase)
@@ -542,45 +521,34 @@ Streams.OnStreamsBlocked(mut self, bidi: bool, limit: u64) {
 
 // Aborts reading on stream id, queuing STOP_SENDING with code (RFC 9000 3.5).
 Streams.Stop(mut self, id: i64, code: u64) {
-    match self.map.GetMut(&id) {
-        some(entry) {
-            if entry.has_recv {
-                entry.recv.Stop(code)
-            }
+    if entry := self.map.GetMut(&id) {
+        if entry.has_recv {
+            entry.recv.Stop(code)
         }
-        none {}
     }
 }
 
 // Raises stream id's receive limit to at least total from stream start (3.4.3).
 Streams.Credit(mut self, id: i64, total: u64) {
-    match self.map.GetMut(&id) {
-        some(entry) {
-            if entry.has_recv && entry.recv.CanSendMaxStreamData() {
-                entry.recv.credit.Admit(total)
-            }
+    if entry := self.map.GetMut(&id) {
+        if entry.has_recv && entry.recv.CanSendMaxStreamData() {
+            entry.recv.credit.Admit(total)
         }
-        none {}
     }
 }
 
 // Releases the application's handle to stream id; frees and returns MAX_STREAMS
 // credit once both halves are terminal.
 Streams.Release(mut self, a: &Alloc, id: i64) {
-    match self.map.GetMut(&id) {
-        some(entry) {
-            entry.released = true
-            self.MaybeReap(a, id)
-        }
-        none {}
+    if entry := self.map.GetMut(&id) {
+        entry.released = true
+        self.MaybeReap(a, id)
     }
 }
 
 // Reads bytes from stream id's receive half.
 Streams.Read(mut self, a: &Alloc, id: i64, buf: mut []u8): Error!?int {
-    entry := self.map.GetMut(&id) else {
-        fail Closed
-    }
+    entry := self.map.GetMut(&id) else fail Closed
     if !entry.has_recv {
         fail TransportError(code: ErrStreamState, frame: 0)
     }
@@ -594,9 +562,7 @@ Streams.Read(mut self, a: &Alloc, id: i64, buf: mut []u8): Error!?int {
 
 // Writes data (and optional fin) to stream id's send half.
 Streams.Write(mut self, a: &Alloc, id: i64, data: []u8, fin: bool): Error!int {
-    entry := self.map.GetMut(&id) else {
-        fail Closed
-    }
+    entry := self.map.GetMut(&id) else fail Closed
     if !entry.has_send {
         fail TransportError(code: ErrStreamState, frame: 0)
     }
@@ -605,41 +571,46 @@ Streams.Write(mut self, a: &Alloc, id: i64, data: []u8, fin: bool): Error!int {
 
 // Resets the send half of stream id with code (RFC 9000 3.3).
 Streams.Reset(mut self, id: i64, code: u64) {
-    match self.map.GetMut(&id) {
-        some(entry) {
-            if entry.has_send {
-                entry.send.Reset(code)
-            }
+    if entry := self.map.GetMut(&id) {
+        if entry.has_send {
+            entry.send.Reset(code)
         }
-        none {}
     }
 }
 
 // Emits stream control and STREAM frames into out[0..max] and records their
 // SentFrames into frames, returning bytes written and frame count.
-Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFrame): (n: int, frames: int) {
+Streams.Next(
+    mut self,
+    a: &Alloc,
+    out: mut []u8,
+    max: int,
+    frames: mut []SentFrame,
+): (n: int, frames: int) {
     limit := if max < out.Len() { max } else { out.Len() }
     var off := 0
     var fn_cnt := 0
 
     // 1. Connection-level MAX_DATA.
     if fn_cnt < frames.Len() {
-        match self.conn_flow.rx_credit.Owed() {
-            some(peek) {
-                need := 1 + VarintLen(peek)
-                if off + need <= limit {
-                    v := self.conn_flow.rx_credit.TakeOwed().Must()
-                    w := WriteMaxData(mut out[off..limit], v) else { 0 }
-                    if w > 0 {
-                        prev := fn_cnt
-                        fn_cnt = self.ctrl.Emit(a, CtrlKind.MaxData(seq: self.conn_flow.rx_credit.tx_seq), frames, fn_cnt)
-                        if fn_cnt > prev {
-                            off += w
-                        }
+        if peek := self.conn_flow.rx_credit.Owed() {
+            need := 1 + VarintLen(peek)
+            if off + need <= limit {
+                v := self.conn_flow.rx_credit.TakeOwed().Must()
+                w := WriteMaxData(mut out[off..limit], v) else { 0 }
+                if w > 0 {
+                    prev := fn_cnt
+                    fn_cnt = self.ctrl.Emit(
+                        a,
+                        CtrlKind.MaxData(seq: self.conn_flow.rx_credit.tx_seq),
+                        frames,
+                        fn_cnt,
+                    )
+                    if fn_cnt > prev {
+                        off += w
                     }
                 }
             }
-            none {}
         }
     }
 
@@ -650,7 +621,12 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
             self.max_streams_bidi_pending = false
             self.max_streams_bidi_seq += 1
             prev := fn_cnt
-            fn_cnt = self.ctrl.Emit(a, CtrlKind.MaxStreams(bidi: true, seq: self.max_streams_bidi_seq), frames, fn_cnt)
+            fn_cnt = self.ctrl.Emit(
+                a,
+                CtrlKind.MaxStreams(bidi: true, seq: self.max_streams_bidi_seq),
+                frames,
+                fn_cnt,
+            )
             if fn_cnt > prev {
                 off += w
             }
@@ -662,7 +638,12 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
             self.max_streams_uni_pending = false
             self.max_streams_uni_seq += 1
             prev := fn_cnt
-            fn_cnt = self.ctrl.Emit(a, CtrlKind.MaxStreams(bidi: false, seq: self.max_streams_uni_seq), frames, fn_cnt)
+            fn_cnt = self.ctrl.Emit(
+                a,
+                CtrlKind.MaxStreams(bidi: false, seq: self.max_streams_uni_seq),
+                frames,
+                fn_cnt,
+            )
             if fn_cnt > prev {
                 off += w
             }
@@ -677,11 +658,16 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
         id := self.active_ids[i]
         entry := self.map.GetMut(&id).Must()
         if entry.has_send && entry.send.reset_pending {
-            w := WriteResetStream(mut out[off..limit], id, entry.send.reset_code, entry.send.reset_final_size) else { 0 }
+            w := WriteResetStream(
+                mut out[off..limit],
+                id,
+                entry.send.reset_code,
+                entry.send.reset_final_size,
+            ) else { 0 }
             if w > 0 {
                 entry.send.reset_pending = false
                 prev := fn_cnt
-                fn_cnt = self.ctrl.Emit(a, CtrlKind.ResetStream(id: id), frames, fn_cnt)
+                fn_cnt = self.ctrl.Emit(a, CtrlKind.ResetStream(id), frames, fn_cnt)
                 if fn_cnt > prev {
                     off += w
                 }
@@ -695,7 +681,7 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
             if w > 0 {
                 entry.recv.stop_pending = false
                 prev := fn_cnt
-                fn_cnt = self.ctrl.Emit(a, CtrlKind.StopSending(id: id), frames, fn_cnt)
+                fn_cnt = self.ctrl.Emit(a, CtrlKind.StopSending(id), frames, fn_cnt)
                 if fn_cnt > prev {
                     off += w
                 }
@@ -705,22 +691,24 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
             break
         }
         if entry.has_recv && entry.recv.CanSendMaxStreamData() {
-            match entry.recv.credit.Owed() {
-                some(peek) {
-                    need := 1 + VarintLen(Cast[u64](id)) + VarintLen(peek)
-                    if off + need <= limit {
-                        v := entry.recv.credit.TakeOwed().Must()
-                        w := WriteMaxStreamData(mut out[off..limit], id, v) else { 0 }
-                        if w > 0 {
-                            prev := fn_cnt
-                            fn_cnt = self.ctrl.Emit(a, CtrlKind.MaxStreamData(id: id, seq: entry.recv.credit.tx_seq), frames, fn_cnt)
-                            if fn_cnt > prev {
-                                off += w
-                            }
+            if peek := entry.recv.credit.Owed() {
+                need := 1 + VarintLen(Cast[u64](id)) + VarintLen(peek)
+                if off + need <= limit {
+                    v := entry.recv.credit.TakeOwed().Must()
+                    w := WriteMaxStreamData(mut out[off..limit], id, v) else { 0 }
+                    if w > 0 {
+                        prev := fn_cnt
+                        fn_cnt = self.ctrl.Emit(
+                            a,
+                            CtrlKind.MaxStreamData(id, seq: entry.recv.credit.tx_seq),
+                            frames,
+                            fn_cnt,
+                        )
+                        if fn_cnt > prev {
+                            off += w
                         }
                     }
                 }
-                none {}
             }
         }
     }
@@ -732,7 +720,12 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
         if w > 0 {
             self.streams_blocked_bidi_pending = false
             prev := fn_cnt
-            fn_cnt = self.ctrl.Emit(a, CtrlKind.StreamsBlocked(bidi: true, limit: lim), frames, fn_cnt)
+            fn_cnt = self.ctrl.Emit(
+                a,
+                CtrlKind.StreamsBlocked(bidi: true, limit: lim),
+                frames,
+                fn_cnt,
+            )
             if fn_cnt > prev {
                 off += w
             }
@@ -744,7 +737,12 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
         if w > 0 {
             self.streams_blocked_uni_pending = false
             prev := fn_cnt
-            fn_cnt = self.ctrl.Emit(a, CtrlKind.StreamsBlocked(bidi: false, limit: lim), frames, fn_cnt)
+            fn_cnt = self.ctrl.Emit(
+                a,
+                CtrlKind.StreamsBlocked(bidi: false, limit: lim),
+                frames,
+                fn_cnt,
+            )
             if fn_cnt > prev {
                 off += w
             }
@@ -782,12 +780,24 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
                 t := if take < 1500 { take } else { 1500 }
                 entry.send.ring.CopyAt(rel, mut scratch[0..t])
                 is_fin := entry.send.fin_set && (lr.lo + Cast[u64](t) == entry.send.write_offset)
-                w := WriteStream(mut out[off..limit], id, lr.lo, scratch[0..t], is_fin, true) else { 0 }
+                w := WriteStream(
+                    mut out[off..limit],
+                    id,
+                    lr.lo,
+                    scratch[0..t],
+                    is_fin,
+                    true,
+                ) else { 0 }
                 if w == 0 {
                     break
                 }
                 off += w
-                frames[fn_cnt] = SentFrame(kind: SentKind.Stream(id: id, offset: lr.lo, len: t, fin: is_fin))
+                frames[fn_cnt] = SentFrame(kind: SentKind.Stream(
+                    id,
+                    offset: lr.lo,
+                    len: t,
+                    fin: is_fin,
+                ))
                 fn_cnt += 1
                 if is_fin {
                     entry.send.fin_lost = false
@@ -801,11 +811,23 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
             }
             // Lost empty FIN.
             if entry.send.fin_lost && fn_cnt < frames.Len() && off < limit {
-                w := WriteStream(mut out[off..limit], id, entry.send.write_offset, "".AsBytes(), true, true) else { 0 }
+                w := WriteStream(
+                    mut out[off..limit],
+                    id,
+                    entry.send.write_offset,
+                    "".AsBytes(),
+                    true,
+                    true,
+                ) else { 0 }
                 if w > 0 {
                     entry.send.fin_lost = false
                     off += w
-                    frames[fn_cnt] = SentFrame(kind: SentKind.Stream(id: id, offset: entry.send.write_offset, len: 0, fin: true))
+                    frames[fn_cnt] = SentFrame(kind: SentKind.Stream(
+                        id,
+                        offset: entry.send.write_offset,
+                        len: 0,
+                        fin: true,
+                    ))
                     fn_cnt += 1
                 }
             }
@@ -821,11 +843,23 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
                         if s_avail == 0 {
                             entry.send.NoteBlocked()
                             if entry.send.blocked_pending {
-                                w := WriteStreamDataBlocked(mut out[off..limit], id, entry.send.tx_max_stream_data) else { 0 }
+                                w := WriteStreamDataBlocked(
+                                    mut out[off..limit],
+                                    id,
+                                    entry.send.tx_max_stream_data,
+                                ) else { 0 }
                                 if w > 0 {
                                     entry.send.blocked_pending = false
                                     prev := fn_cnt
-                                    fn_cnt = self.ctrl.Emit(a, CtrlKind.StreamDataBlocked(id: id, limit: entry.send.tx_max_stream_data), frames, fn_cnt)
+                                    fn_cnt = self.ctrl.Emit(
+                                        a,
+                                        CtrlKind.StreamDataBlocked(
+                                            id,
+                                            limit: entry.send.tx_max_stream_data,
+                                        ),
+                                        frames,
+                                        fn_cnt,
+                                    )
                                     if fn_cnt > prev {
                                         off += w
                                     }
@@ -850,7 +884,14 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
                                     entry.send.ring.CopyAt(rel, mut scratch[0..take])
                                 }
                                 is_fin := need_fin && (entry.send.send_offset + Cast[u64](take) == entry.send.write_offset)
-                                w := WriteStream(mut out[off..limit], id, entry.send.send_offset, scratch[0..take], is_fin, true) else { 0 }
+                                w := WriteStream(
+                                    mut out[off..limit],
+                                    id,
+                                    entry.send.send_offset,
+                                    scratch[0..take],
+                                    is_fin,
+                                    true,
+                                ) else { 0 }
                                 if w > 0 {
                                     send_off := entry.send.send_offset
                                     entry.send.send_offset += Cast[u64](take)
@@ -862,7 +903,12 @@ Streams.Next(mut self, a: &Alloc, out: mut []u8, max: int, frames: mut []SentFra
                                         entry.send.state = SendState.Send
                                     }
                                     off += w
-                                    frames[fn_cnt] = SentFrame(kind: SentKind.Stream(id: id, offset: send_off, len: take, fin: is_fin))
+                                    frames[fn_cnt] = SentFrame(kind: SentKind.Stream(
+                                        id,
+                                        offset: send_off,
+                                        len: take,
+                                        fin: is_fin,
+                                    ))
                                     fn_cnt += 1
                                 }
                             }
@@ -1021,9 +1067,7 @@ Streams.OnLost(mut self, a: &Alloc, f: &SentFrame) {
 // Reports whether Read on stream id will make progress without waiting
 // (queued data, EOF, reset, or missing stream). O(1).
 Streams.IsReadable(&self, id: i64): bool {
-    entry := self.map.Get(&id) else {
-        return true
-    }
+    entry := self.map.Get(&id) else return true
     if !entry.has_recv {
         return true
     }
@@ -1044,9 +1088,7 @@ Streams.HasAccept(&self, uni: bool): bool {
 
 // Reports whether stream id can accept a buffered write or would immediately fail. O(1).
 Streams.CanWriteNow(&self, id: i64, max_buf: u64): bool {
-    entry := self.map.Get(&id) else {
-        return true
-    }
+    entry := self.map.Get(&id) else return true
     if !entry.has_send {
         return true
     }

@@ -44,7 +44,10 @@ PointerAll(a: &Arena, b: []u8): str from a {
 }
 
 test "Parse: SGR mouse reports give the button, a release, the wheel, a drag, row and col from 0, and the modifiers" (sys: &System) {
-    got := PointerAll(sys.arena, "\x1b[<0;10;5M\x1b[<2;1;1m\x1b[<64;3;4M\x1b[<65;3;4M\x1b[<32;7;8M\x1b[<20;300;200M\x1b[<9;1;1M".AsBytes())
+    got := PointerAll(
+        sys.arena,
+        "\x1b[<0;10;5M\x1b[<2;1;1m\x1b[<64;3;4M\x1b[<65;3;4M\x1b[<32;7;8M\x1b[<20;300;200M\x1b[<9;1;1M".AsBytes(),
+    )
     Assert(got == "M0@4,9/10 M3@0,0/9 M64@3,2/10 M65@3,2/10 M32@7,6/10 M0@199,299+s+c/14 M1@0,0+a/9 ")
 }
 
@@ -87,7 +90,11 @@ test "Term on a pseudo-terminal with MouseCapture: a press, its release, the whe
     var keys: [6]str = ["\x1b[<0;10;5M", "\x1b[<0;10;5m", "\x1b[<81;1;2M", "\x1b[I", "\x1b[O", "q"]
     (code, text) := TmRun(sys, "mouse", &keys, -1)
     Assert(code == 0)
-    Assert(TmSame(sys, text, "mouse 0 4 9\nmouse 3 4 9\nmouse 65 1 0+c\nfocus true\nfocus false\nkey Char q\n"))
+    Assert(TmSame(
+        sys,
+        text,
+        "mouse 0 4 9\nmouse 3 4 9\nmouse 65 1 0+c\nfocus true\nfocus false\nkey Char q\n",
+    ))
 }
 
 test "The Writer's watch follows MouseCapture's on and off sequences across writes split anywhere" (sys: &System) {
@@ -99,10 +106,10 @@ test "The Writer's watch follows MouseCapture's on and off sequences across writ
         (on: m2, at: a2) := DecScan(w, m1, a1, on[cut..])
         Assert(m2)
         (on: m3, at: a3) := DecScan(w, m2, a2, off[0..cut])
-        (on: m4, at: _) := DecScan(w, m3, a3, off[cut..])
+        (on: m4, ..) := DecScan(w, m3, a3, off[cut..])
         Assert(!m4)
     }
     // 1049 and 1002 are not 1000.
-    (on: alt, at: _) := DecScan(w, false, 0, "\x1b[?1049h\x1b[?1002h\x1b[?10000h".AsBytes())
+    (on: alt, ..) := DecScan(w, false, 0, "\x1b[?1049h\x1b[?1002h\x1b[?10000h".AsBytes())
     Assert(!alt)
 }

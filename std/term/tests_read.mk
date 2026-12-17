@@ -13,10 +13,7 @@
 // Bare is a Term with no handles, tail bytes of 'x' held, a pending high
 // surrogate high (0 none) and pasting as given.
 Bare(tail: int, high: u32, pasting: bool): Term {
-    var t := Term(input: 0, out: 0, is_raw: false, saved_len: 0, saved: [0; 64], alt: false, alt_at: 0,
-        in_buf: [0; 4096], head: 0, tail: tail, holding: false, held_at: 0, pasting: pasting, high: high, resized: false, empties: 0, cols: 0,
-        rows: 0, reg: -1, mouse: false, mouse_at: 0, skip: 0, scan: 0, secret: [0; 1024], secret_len: 0,
-        secret_raw: false, kitty: KittyZero())
+    var t := Term(tail, pasting, high, reg: -1, kitty: KittyZero(), ..zero)
     for i in 0..tail {
         t.in_buf[i] = b'x'
     }
@@ -25,9 +22,7 @@ Bare(tail: int, high: u32, pasting: bool): Term {
 
 // Drop takes a Bare Term apart.
 Drop(t: Term) {
-    Term(input: _, out: _, is_raw: _, saved_len: _, saved: _, alt: _, alt_at: _, in_buf: _, head: _, tail: _, holding: _, held_at: _, pasting: _,
-        high: _, resized: _, empties: _, cols: _, rows: _, reg: _, mouse: _, mouse_at: _, skip: _, scan: _, secret: _, secret_len: _,
-        secret_raw: _, kitty: _) := t
+    Term(..) := t
 }
 
 // KeyRecord is a KEY_EVENT key-down INPUT_RECORD carrying the UTF-16 unit u.
@@ -48,9 +43,7 @@ Quiet(t: mut Term, a: &Arena): bool {
 // PasteLen is the length of the Paste Decode finds next, -1 for no event
 // or another one.
 PasteLen(t: mut Term, a: &Arena, secret: bool): int {
-    e := t.Decode(a, secret, false).Must() else {
-        return -1
-    }
+    e := t.Decode(a, secret, false).Must() else return -1
     return match e {
         .Paste(text) { text.Len() }
         _ { -1 }
@@ -69,8 +62,18 @@ Feed(t: mut Term, b: []u8) {
 
 // Units are the record patterns RecordsFor must hold against: the euro
 // sign after a lone high (6 bytes), highs alone, pairs, lows alone.
-const Units: [6][4]u32 = [[0x20AC, 0x20AC, 0x20AC, 0x20AC], [0xD800, 0xD800, 0xD800, 0xD800], [0x20AC, 0xD800, 0x20AC, 0xD800],
-    [0xD800, 0x20AC, 0xD800, 0x20AC], [0xDC00, 0xDC00, 0xDC00, 0xDC00], [0xD83D, 0xDE00, 0xD83D, 0xDE00]]
+const Units: [6][4]u32 = [[
+    0x20AC,
+    0x20AC,
+    0x20AC,
+    0x20AC,
+], [0xD800, 0xD800, 0xD800, 0xD800], [0x20AC, 0xD800, 0x20AC, 0xD800],
+    [
+        0xD800,
+        0x20AC,
+        0xD800,
+        0x20AC,
+    ], [0xDC00, 0xDC00, 0xDC00, 0xDC00], [0xD83D, 0xDE00, 0xD83D, 0xDE00]]
 
 const Highs: [2]u32 = [0, 0xD800]
 

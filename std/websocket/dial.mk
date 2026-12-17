@@ -88,7 +88,7 @@ export Dial(h: &Heap, a: &Arena, io: Io, u: &url.Url, o: &Options): Error!Conn f
             fail e
         }
     }
-    return Conn(conn: conn, heap: h, box: st2)
+    return Conn(conn, heap: h, box: st2)
 }
 
 // CheckOptions refuses, with Handshake(0), a field of o whose name is not
@@ -188,7 +188,15 @@ Connect(a: &Arena, io: Io, host: str, port: int): Error!net.Conn from io {
 // bytes past the head stay there as the first frames' (conn.mk's rule
 // Repeatable Recv): the index in offered of the subprotocol the server chose,
 // -1 for none.
-Opening(hv: &State, conn: &net.Conn, io: Io, head: []u8, want: []u8, offered: []str, offer_deflate: bool): Error!(chosen: int, deflate: bool) {
+Opening(
+    hv: &State,
+    conn: &net.Conn,
+    io: Io,
+    head: []u8,
+    want: []u8,
+    offered: []str,
+    offer_deflate: bool,
+): Error!(chosen: int, deflate: bool) {
     try conn.WriteAll(io, head)
     var g := try hv.rd.Lock(io)
     res := ReadReply(g.Mut(), conn, io, want, offered, offer_deflate) else e {
@@ -202,7 +210,14 @@ Opening(hv: &State, conn: &net.Conn, io: Io, head: []u8, want: []u8, offered: []
 // ReadReply reads until the read-ahead holds the reply's head (TooLarge
 // past HeadMax, Handshake(0) when the server closes first), checks it,
 // and drops it from the read-ahead. Each byte is scanned once.
-ReadReply(r: mut ReadHalf, conn: &net.Conn, io: Io, want: []u8, offered: []str, offer_deflate: bool): Error!(chosen: int, deflate: bool) {
+ReadReply(
+    r: mut ReadHalf,
+    conn: &net.Conn,
+    io: Io,
+    want: []u8,
+    offered: []str,
+    offer_deflate: bool,
+): Error!(chosen: int, deflate: bool) {
     var scanned := 0
     for {
         if end := HeadEnd(r.buf[0..r.have], scanned) {

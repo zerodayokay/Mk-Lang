@@ -136,7 +136,7 @@ DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
                         fail json.Mismatch(offset: -1)
                     }
                 }
-            }, x: x)
+            }, x)
         }
         if s == "bool" {
             return (code: quote {
@@ -148,17 +148,17 @@ DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
                         fail json.Mismatch(offset: -1)
                     }
                 }
-            }, x: x)
+            }, x)
         }
         if s == "f64" {
             return (code: quote {
-                $x := $src.Float() else { fail json.Mismatch(offset: -1) }
-            }, x: x)
+                $x := $src.Float() else fail json.Mismatch(offset: -1)
+            }, x)
         }
         if s == "f32" {
             return (code: quote {
-                $x := $src.F32() else { fail json.Mismatch(offset: -1) }
-            }, x: x)
+                $x := $src.F32() else fail json.Mismatch(offset: -1)
+            }, x)
         }
         n := g.Fresh("n")
         um := UnsignedMax(s)
@@ -199,7 +199,7 @@ DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
                     fail json.Mismatch(offset: -1)
                 }
                 $x := Cast[$(ty.Name())]($n)
-            }, x: x)
+            }, x)
         }
         r := SignedRange(s)
         check := if r.ok {
@@ -208,12 +208,12 @@ DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
             quote { false }
         }
         return (code: quote {
-            $n := $src.Int() else { fail json.Mismatch(offset: -1) }
+            $n := $src.Int() else fail json.Mismatch(offset: -1)
             if $check {
                 fail json.Mismatch(offset: -1)
             }
             $x := Cast[$(ty.Name())]($n)
-        }, x: x)
+        }, x)
     }
     if k == TypeKind.Optional {
         d := DomDec(g, ty.Elem(), src, false)
@@ -221,7 +221,7 @@ DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
             return (code: quote {
                 $(d.code)
                 $x: $(ty.Name()) = some($(d.x))
-            }, x: x)
+            }, x)
         }
         return (code: quote {
             $x: $(ty.Name()) = match $src {
@@ -231,7 +231,7 @@ DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
                     some($(d.x))
                 }
             }
-        }, x: x)
+        }, x)
     }
     if k == TypeKind.Slice || IsList(ty) {
         l := g.Fresh("l")
@@ -271,9 +271,9 @@ DomDec(g: mut Gen, ty: Type, src: Code, not_null: bool): (code: Code, x: Code) {
                 }
             }
             $done
-        }, x: x)
+        }, x)
     }
     return (code: quote {
         $x := try $(ty.Name()).FromDom(a, $src)
-    }, x: x)
+    }, x)
 }

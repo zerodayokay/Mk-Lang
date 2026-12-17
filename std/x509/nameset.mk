@@ -317,18 +317,14 @@ struct Counts {
 // element walked and every sort is charged to budget, which the caller
 // checks.
 BuildSide(a: &Arena, list: []u8, excluded: bool, budget: mut int): OutOfMemory!Side from a {
-    var f := Forms(dns_any: false, dns_all: false, ip_any: false, mail_any: false, mail_all: false, uri_any: false, uri_all: false)
-    var n := Counts(dns: 0, ip: 0, mdom: 0, uri: 0, box: 0, box_bytes: 0)
+    var f := Zero[Forms]()
+    var n := Zero[Counts]()
     var c := Cur(der: list, pos: 0, end: list.Len())
     for c.More() {
-        st := c.Next() else {
-            break
-        }
+        st := c.Next() else break
         *budget -= 1
         var sc := Inside(list, &st)
-        g := sc.Next() else {
-            break
-        }
+        g := sc.Next() else break
         if g.class != 2 || g.cons {
             continue
         }
@@ -368,17 +364,13 @@ BuildSide(a: &Arena, list: []u8, excluded: bool, budget: mut int): OutOfMemory!S
     uri := try a.Slice[Span](n.uri)
     box := try a.Slice[Span](n.box)
     norm := try a.Slice[u8](n.box_bytes)
-    var m := Counts(dns: 0, ip: 0, mdom: 0, uri: 0, box: 0, box_bytes: 0)
+    var m := Zero[Counts]()
     c = Cur(der: list, pos: 0, end: list.Len())
     for c.More() {
-        st := c.Next() else {
-            break
-        }
+        st := c.Next() else break
         *budget -= 1
         var sc := Inside(list, &st)
-        g := sc.Next() else {
-            break
-        }
+        g := sc.Next() else break
         if g.class != 2 || g.cons || g.end == g.at {
             continue
         }
@@ -402,10 +394,8 @@ BuildSide(a: &Arena, list: []u8, excluded: bool, budget: mut int): OutOfMemory!S
             } else if m.box < n.box {
                 at := m.box_bytes
                 // Parse refused a constraint that is not a mailbox.
-                bx := Mailbox2821(b, mut norm[at..at + b.Len()]) else {
-                    continue
-                }
-                box[m.box] = Span(at: at, end: at + bx.n)
+                bx := Mailbox2821(b, mut norm[at..at + b.Len()]) else continue
+                box[m.box] = Span(at, end: at + bx.n)
                 m.box += 1
                 m.box_bytes += b.Len()
             }
@@ -429,7 +419,22 @@ BuildSide(a: &Arena, list: []u8, excluded: bool, budget: mut int): OutOfMemory!S
         }
     }
     np = SortPrune(list, mut par[0..np], OrderFold, budget)
-    return Side(dns_any: f.dns_any, dns_all: f.dns_all, ip_any: f.ip_any, mail_any: f.mail_any, mail_all: f.mail_all, uri_any: f.uri_any, uri_all: f.uri_all, dns: dns[0..nd], par: par[0..np], ip: ip[0..ni], mdom: mdom[0..nm], uri: uri[0..nu], box: box[0..nb], norm: norm[..])
+    return Side(
+        dns_any: f.dns_any,
+        dns_all: f.dns_all,
+        ip_any: f.ip_any,
+        mail_any: f.mail_any,
+        mail_all: f.mail_all,
+        uri_any: f.uri_any,
+        uri_all: f.uri_all,
+        dns: dns[0..nd],
+        par: par[0..np],
+        ip: ip[0..ni],
+        mdom: mdom[0..nm],
+        uri: uri[0..nu],
+        box: box[0..nb],
+        norm: norm[..],
+    )
 }
 
 // DnsHeld is whether side s holds DNS name d: an empty base, a base d is
@@ -438,7 +443,13 @@ DnsHeld(list: []u8, s: &Side, d: []u8, excluded: bool, budget: mut int): bool {
     if s.dns_all || Holds(list, s.dns, OrderDns, d, budget) {
         return true
     }
-    return excluded && d.Len() > 0 && d[0] == b'*' && Holds(list, s.par, OrderFold, Parent(d), budget)
+    return excluded && d.Len() > 0 && d[0] == b'*' && Holds(
+        list,
+        s.par,
+        OrderFold,
+        Parent(d),
+        budget,
+    )
 }
 
 // MailHeld is whether side s holds the mailbox whose key is key and whose

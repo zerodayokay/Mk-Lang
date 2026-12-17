@@ -216,12 +216,8 @@ TziRule(b: []u8, year: i64): Rule {
         return r
     }
     r.std = Cast[i32](-(bias + Cast[i64](Le32(b, 84))) * 60)
-    start := SystemDate(b, 152, year) else {
-        return r
-    }
-    end := SystemDate(b, 68, year) else {
-        return r
-    }
+    start := SystemDate(b, 152, year) else return r
+    end := SystemDate(b, 68, year) else return r
     r.kind = RuleDst
     r.dst = Cast[i32](-(bias + Cast[i64](Le32(b, 168))) * 60)
     r.start = start
@@ -247,7 +243,13 @@ SystemDate(b: []u8, i: int, year: i64): ?RuleDate {
             return none
         }
         doy := DaysFromCivil(year, month, day) - DaysFromCivil(year, 1, 1)
-        return some(RuleDate(form: DateZero, day: Cast[int](doy), month: month, week: 1, secs: secs))
+        return some(RuleDate(form: DateZero, day: Cast[int](doy), month, week: 1, secs))
     }
-    return some(RuleDate(form: DateMonth, day: wd, month: month, week: if day > 5 { 5 } else { day }, secs: secs))
+    return some(RuleDate(
+        form: DateMonth,
+        day: wd,
+        month,
+        week: if day > 5 { 5 } else { day },
+        secs,
+    ))
 }

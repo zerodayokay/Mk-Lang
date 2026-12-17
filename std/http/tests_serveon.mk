@@ -46,9 +46,7 @@ SoRound(io: Io, h: &Heap, l: &net.Listener, addr: str, k: int): int {
 // rounds over the one listener: two connections, then one more after the
 // first ServeOn returned.
 SoPortZero(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:0") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:0") else return false
     port := l.Port()
     var ab: [64]u8 = [0; 64]
     addr := ThAddr(mut ab, "127.0.0.1:", port)

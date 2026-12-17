@@ -35,9 +35,7 @@ FwParkWait(io: Io, addr: *u32, expected: u32): core.IoResult {
         }
     }
     for c.woke.Swap(0, atomic.AcqRel) == 0 {
-        c.native.Yield() else {
-            return core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
-        }
+        c.native.Yield() else return core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
     }
     return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
 }
@@ -51,9 +49,7 @@ FwParkWake(io: Io, addr: *u32, all: bool) {
 
 FwWaiter(fio: Io, a: &atomic.Atomic[u32], done: &atomic.Atomic[i64]) {
     for a.Load(atomic.Acquire) == 0 {
-        a.Wait(fio, 0) else {
-            return
-        }
+        a.Wait(fio, 0) else return
     }
     _ = done.FetchAdd(1, atomic.Relaxed)
 }
@@ -105,9 +101,14 @@ test "Foreign an Atomic.Wake reaches a parking table's wake entry at the default
 FwNativeWait(io: Io, addr: *u32, expected: u32): core.IoResult {
     c := FwOf(io)
     unsafe "addr is the waited word, a 4-byte atomic" {
-        (*raw.PtrCast[u32, atomic.Atomic[u32]](addr)).Wait(c.native, expected) else {
-            return core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
-        }
+        (*raw.PtrCast[u32, atomic.Atomic[u32]](addr)).Wait(
+            c.native,
+            expected,
+        ) else return core.IoResult(
+            value: 0,
+            err: core.SysErr.Canceled,
+            os: 0,
+        )
     }
     return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
 }
@@ -142,9 +143,11 @@ FwPairOne(io: Io) {
 // FrSleep is a sleep entry that delegates to the native Io: it parks its
 // task for the time asked.
 FrSleep(io: Io, ns: i64): core.IoResult {
-    FwOf(io).native.Sleep(time.Millis(ns / 1_000_000)) else {
-        return core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
-    }
+    FwOf(io).native.Sleep(time.Millis(ns / 1_000_000)) else return core.IoResult(
+        value: 0,
+        err: core.SysErr.Canceled,
+        os: 0,
+    )
     return core.IoResult(value: 0, err: core.SysErr.None, os: 0)
 }
 
@@ -165,7 +168,11 @@ FrReleaser(io: Io, fg: Foreign, released: &atomic.Atomic[i64]) {
 // of its Foreign is parked on the same carrier, waits by yielding that task,
 // so the parked entry runs to its end (an earlier version hung here).
 test "Foreign Release waits for a parked entry on the same carrier without holding it [env MK_CARRIERS=1]" (sys: &System) {
-    var c := FwCtx(native: sys.io, woke: atomic.Atomic[u32].New(0), wakes: atomic.Atomic[u64].New(0))
+    var c := FwCtx(
+        native: sys.io,
+        woke: atomic.Atomic[u32].New(0),
+        wakes: atomic.Atomic[u64].New(0),
+    )
     var t := core.InertIo
     t.sleep = FrSleep
     slept := atomic.Atomic[i64].New(0)
@@ -253,7 +260,7 @@ RelReleaser(io: Io, fg: Foreign, c: &RelCtx) {
 }
 
 test "Foreign a wake entry in flight keeps its ctx while another task releases its Foreign" (env: &System) {
-    var c := RelCtx(seen: atomic.Atomic[u64].New(0), entered: atomic.Atomic[u32].New(0), slot: 0, token: 0)
+    var c := Zero[RelCtx]()
     var t := core.InertIo
     t.wake = RelWake
     word := atomic.Atomic[u32].New(0)
@@ -261,7 +268,11 @@ test "Foreign a wake entry in flight keeps its ctx while another task releases i
         fg := ForeignIo(raw.PtrCast[RelCtx, u8](raw.OfMut(mut c)), &t)
         c.slot = fg.slot
         c.token = fg.token
-        r := sys.ThreadStartJoin(RelWaker, raw.PtrCast[atomic.Atomic[u32], u8](raw.Of(&word)), 1 << 16)
+        r := sys.ThreadStartJoin(
+            RelWaker,
+            raw.PtrCast[atomic.Atomic[u32], u8](raw.Of(&word)),
+            1 << 16,
+        )
         Assert(r.err == core.SysErr.None)
         scope s := env.io.Scope() {
             s.go RelReleaser(env.io, fg, &c)
@@ -325,7 +336,14 @@ test "Foreign up to 256 live Foreigns use only static chunk 0 without allocating
     t.wake = DynWake
     var ctxs := HeapList[DynCtx].New(sys.heap.Alloc())
     for i in 0..256 {
-        ctxs.Push(sys.heap.Alloc(), DynCtx(tag: Trunc[u8](i & 0xFF), calls: atomic.Atomic[u64].New(0), wakes: atomic.Atomic[u64].New(0))) else {
+        ctxs.Push(
+            sys.heap.Alloc(),
+            DynCtx(
+                tag: Trunc[u8](i & 0xFF),
+                calls: atomic.Atomic[u64].New(0),
+                wakes: atomic.Atomic[u64].New(0),
+            ),
+        ) else {
             Panic("oom")
         }
     }
@@ -361,7 +379,7 @@ test "Foreign up to 256 live Foreigns use only static chunk 0 without allocating
             Assert(b[0] == Trunc[u8](i & 0xFF))
         }
         for fs.Len() > 0 {
-            fg := fs.Pop() else { break }
+            fg := fs.Pop() else break
             fg.Release()
         }
     }
@@ -380,7 +398,14 @@ test "Foreign more than 256 live Foreigns resolve distinct ctx, execute ops, rec
     t.wake = DynWake
     var ctxs := HeapList[DynCtx].New(sys.heap.Alloc())
     for i in 0..600 {
-        ctxs.Push(sys.heap.Alloc(), DynCtx(tag: Trunc[u8]((i * 7 + 3) & 0xFF), calls: atomic.Atomic[u64].New(0), wakes: atomic.Atomic[u64].New(0))) else {
+        ctxs.Push(
+            sys.heap.Alloc(),
+            DynCtx(
+                tag: Trunc[u8]((i * 7 + 3) & 0xFF),
+                calls: atomic.Atomic[u64].New(0),
+                wakes: atomic.Atomic[u64].New(0),
+            ),
+        ) else {
             Panic("oom")
         }
     }
@@ -433,7 +458,7 @@ test "Foreign more than 256 live Foreigns resolve distinct ctx, execute ops, rec
                 Assert(ctxs[i].wakes.Load(atomic.SeqCst) >= Cast[u64](wave + 1))
             }
             for fs.Len() > 0 {
-                fg := fs.Pop() else { break }
+                fg := fs.Pop() else break
                 fg.Release()
             }
             // Released Ios from chunks 0, 1 and 2 all resolve to null and Canceled.
@@ -454,13 +479,27 @@ test "Foreign more than 256 live Foreigns resolve distinct ctx, execute ops, rec
     ctxs.Free(sys.heap.Alloc())
 }
 
-DynConcWorker(io: Io, h: &Heap, tid: int, word: &atomic.Atomic[u32], ready: &atomic.Atomic[u32], done: &atomic.Atomic[u32]) {
+DynConcWorker(
+    io: Io,
+    h: &Heap,
+    tid: int,
+    word: &atomic.Atomic[u32],
+    ready: &atomic.Atomic[u32],
+    done: &atomic.Atomic[u32],
+) {
     var t := core.InertIo
     t.random = DynRandom
     t.wake = DynWake
     var ctxs := HeapList[DynCtx].New(h.Alloc())
     for i in 0..64 {
-        ctxs.Push(h.Alloc(), DynCtx(tag: Trunc[u8](((tid * 64 + i) * 13 + 1) & 0xFF), calls: atomic.Atomic[u64].New(0), wakes: atomic.Atomic[u64].New(0))) else {
+        ctxs.Push(
+            h.Alloc(),
+            DynCtx(
+                tag: Trunc[u8](((tid * 64 + i) * 13 + 1) & 0xFF),
+                calls: atomic.Atomic[u64].New(0),
+                wakes: atomic.Atomic[u64].New(0),
+            ),
+        ) else {
             Panic("oom")
         }
     }
@@ -491,7 +530,7 @@ DynConcWorker(io: Io, h: &Heap, tid: int, word: &atomic.Atomic[u32], ready: &ato
             }
             word.Wake(true)
             for fs.Len() > 0 {
-                fg := fs.Pop() else { break }
+                fg := fs.Pop() else break
                 fg.Release()
             }
         }

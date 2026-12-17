@@ -92,7 +92,7 @@ ParseServerKeyExchange(body: []u8): Protocol!ServerKeyExchange from body {
     scheme := try c.U16()
     signature := try c.Vec16(0, 65535)
     try c.Done()
-    return ServerKeyExchange(curve: curve, point: point, params: params, scheme: scheme, signature: signature)
+    return ServerKeyExchange(curve, point, params, scheme, signature)
 }
 
 // WriteServerKeyExchange writes m as a whole handshake message.
@@ -126,7 +126,7 @@ ParseCertificateRequest12(body: []u8): Protocol!CertificateRequest12 from body {
     }
     authorities := try c.Vec16(0, 65535)
     try c.Done()
-    return CertificateRequest12(types: types, schemes: schemes, authorities: authorities)
+    return CertificateRequest12(types, schemes, authorities)
 }
 
 // WriteCertificateRequest12 writes m as a whole handshake message.

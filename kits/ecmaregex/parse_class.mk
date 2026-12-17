@@ -43,7 +43,13 @@ Parser.ParseCharClass(mut self, ast: mut Ast, cur_i: bool): Error!int {
     return try ast.AddNode(nd)
 }
 
-Parser.ParseLegacyOrUClassBody(mut self, ast: mut Ast, negated: bool, cur_i: bool, start_pos: int): Error!int {
+Parser.ParseLegacyOrUClassBody(
+    mut self,
+    ast: mut Ast,
+    negated: bool,
+    cur_i: bool,
+    start_pos: int,
+): Error!int {
     a := ast.arena
     var ranges := List[Range].New(a)
     var preds := List[int].New(a)
@@ -69,7 +75,10 @@ Parser.ParseLegacyOrUClassBody(mut self, ast: mut Ast, negated: bool, cur_i: boo
             right := try self.ReadClassItem(ast, false, cur_i)
             if pend_is_char && right.is_char {
                 if right.cp < pend_cp {
-                    fail InvalidPattern(reason: "range out of order in character class", at: dash_pos)
+                    fail InvalidPattern(
+                        reason: "range out of order in character class",
+                        at: dash_pos,
+                    )
                 }
                 try ranges.Push(Range(lo: pend_cp, hi: right.cp))
                 has_pending = false
@@ -132,7 +141,13 @@ FlushClassAtom(
 }
 
 // ParseVClassBody parses an ES2024 unicodeSets ClassSetExpression inside '[' ... ']'.
-Parser.ParseVClassBody(mut self, ast: mut Ast, negated: bool, cur_i: bool, start_pos: int): Error!ClassAtom {
+Parser.ParseVClassBody(
+    mut self,
+    ast: mut Ast,
+    negated: bool,
+    cur_i: bool,
+    start_pos: int,
+): Error!ClassAtom {
     if self.depth >= MaxPatternDepth {
         fail InvalidPattern(reason: "character class nesting too deep", at: start_pos)
     }
@@ -142,7 +157,13 @@ Parser.ParseVClassBody(mut self, ast: mut Ast, negated: bool, cur_i: bool, start
     return res
 }
 
-Parser.ParseVClassExpr(mut self, ast: mut Ast, negated: bool, cur_i: bool, start_pos: int): Error!ClassAtom {
+Parser.ParseVClassExpr(
+    mut self,
+    ast: mut Ast,
+    negated: bool,
+    cur_i: bool,
+    start_pos: int,
+): Error!ClassAtom {
     var mode := 0 // 0=unset, 1=union, 2=inter (&&), 3=diff (--)
     var pred_acc := try ast.AddPred(MakePred(PredKind.Empty, 0, 0, false))
     var str_acc := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
@@ -161,7 +182,10 @@ Parser.ParseVClassExpr(mut self, ast: mut Ast, negated: bool, cur_i: bool, start
         }
         if !first && (mode == 0 || mode == 2) && self.MatchDouble(u16(b'&')) {
             if self.pos >= self.units.Len() || self.units[self.pos] == u16(b']') {
-                fail InvalidPattern(reason: "expected operand after '&&' in character class", at: self.pos)
+                fail InvalidPattern(
+                    reason: "expected operand after '&&' in character class",
+                    at: self.pos,
+                )
             }
             mode = 2
             rhs := try self.ReadVTerm(ast, cur_i)
@@ -173,7 +197,10 @@ Parser.ParseVClassExpr(mut self, ast: mut Ast, negated: bool, cur_i: bool, start
         }
         if !first && (mode == 0 || mode == 3) && self.MatchDouble(u16(b'-')) {
             if self.pos >= self.units.Len() || self.units[self.pos] == u16(b']') {
-                fail InvalidPattern(reason: "expected operand after '--' in character class", at: self.pos)
+                fail InvalidPattern(
+                    reason: "expected operand after '--' in character class",
+                    at: self.pos,
+                )
             }
             mode = 3
             rhs := try self.ReadVTerm(ast, cur_i)
@@ -182,13 +209,22 @@ Parser.ParseVClassExpr(mut self, ast: mut Ast, negated: bool, cur_i: bool, start
             continue
         }
         if !first && self.MatchDouble(u16(b'&')) {
-            fail InvalidPattern(reason: "cannot mix '&&' and '--' in character class without brackets", at: self.pos - 2)
+            fail InvalidPattern(
+                reason: "cannot mix '&&' and '--' in character class without brackets",
+                at: self.pos - 2,
+            )
         }
         if !first && self.MatchDouble(u16(b'-')) {
-            fail InvalidPattern(reason: "cannot mix '&&' and '--' in character class without brackets", at: self.pos - 2)
+            fail InvalidPattern(
+                reason: "cannot mix '&&' and '--' in character class without brackets",
+                at: self.pos - 2,
+            )
         }
         if !first && mode >= 2 {
-            fail InvalidPattern(reason: "unexpected operand in set-operation character class", at: self.pos)
+            fail InvalidPattern(
+                reason: "unexpected operand in set-operation character class",
+                at: self.pos,
+            )
         }
         if !first {
             mode = 1
@@ -212,19 +248,21 @@ Parser.ParseVClassExpr(mut self, ast: mut Ast, negated: bool, cur_i: bool, start
 
     if negated {
         if may_contain_strings {
-            fail InvalidPattern(reason: "negated character class cannot contain strings", at: start_pos)
+            fail InvalidPattern(
+                reason: "negated character class cannot contain strings",
+                at: start_pos,
+            )
         }
         pred_acc = try ast.AddPred(MakePred(PredKind.Not, pred_acc, 0, false))
         has_strings = false
         may_contain_strings = false
     }
     return ClassAtom(
-        is_char: false,
-        cp: 0,
         pred_id: pred_acc,
         str_id: str_acc,
-        has_strings: has_strings,
-        may_contain_strings: may_contain_strings,
+        has_strings,
+        may_contain_strings,
+        ..zero
     )
 }
 
@@ -266,7 +304,10 @@ Parser.ReadVUnionItem(mut self, ast: mut Ast, cur_i: bool): Error!ClassAtom {
         return try self.ParseVClassBody(ast, neg, cur_i, sp)
     }
     if self.IsReservedDoublePunct(self.pos) {
-        fail InvalidPattern(reason: "reserved double punctuator in v-mode character class", at: self.pos)
+        fail InvalidPattern(
+            reason: "reserved double punctuator in v-mode character class",
+            at: self.pos,
+        )
     }
     if ch == u16(b'\\') && self.pos + 1 < self.units.Len() && self.units[self.pos + 1] == u16(b'q') {
         return try self.ParseStringDisjunction(ast, cur_i)
@@ -294,7 +335,7 @@ Parser.ReadVUnionItem(mut self, ast: mut Ast, cur_i: bool): Error!ClassAtom {
             p = try ast.AddPred(MakePred(PredKind.Fold, p, 0, true))
         }
         empty_str := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
-        return ClassAtom(is_char: false, cp: 0, pred_id: p, str_id: empty_str, has_strings: false, may_contain_strings: false)
+        return ClassAtom(pred_id: p, str_id: empty_str, ..zero)
     }
     if left.is_char {
         return try self.WrapVScalar(ast, left.cp, cur_i)
@@ -309,7 +350,7 @@ Parser.WrapVScalar(mut self, ast: mut Ast, cp: u32, cur_i: bool): Error!ClassAto
         p = try ast.AddPred(MakePred(PredKind.Fold, p, 0, true))
     }
     empty_str := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
-    return ClassAtom(is_char: false, cp: 0, pred_id: p, str_id: empty_str, has_strings: false, may_contain_strings: false)
+    return ClassAtom(pred_id: p, str_id: empty_str, ..zero)
 }
 
 Parser.IsReservedDoublePunct(&self, i: int): bool {
@@ -383,12 +424,11 @@ Parser.ParseStringDisjunction(mut self, ast: mut Ast, cur_i: bool): Error!ClassA
         str_id = try ast.AddStrPred(MakeStrPred(StrKind.Literals, span_start, span_cnt, false))
     }
     return ClassAtom(
-        is_char: false,
-        cp: 0,
-        pred_id: pred_id,
-        str_id: str_id,
+        pred_id,
+        str_id,
         has_strings: span_cnt > 0,
         may_contain_strings: may_str,
+        ..zero
     )
 }
 
@@ -412,12 +452,15 @@ IsVSyntaxChar(u: u16): bool {
 Parser.ReadClassItem(mut self, ast: mut Ast, v_mode: bool, cur_i: bool): Error!ClassAtom {
     u := self.units[self.pos]
     if v_mode && IsVSyntaxChar(u) && u != u16(b'\\') {
-        fail InvalidPattern(reason: "unescaped syntax character in v-mode character class", at: self.pos)
+        fail InvalidPattern(
+            reason: "unescaped syntax character in v-mode character class",
+            at: self.pos,
+        )
     }
     if u != u16(b'\\') {
         r := ReadScalarFwd(self.units, self.pos, self.flags.IsUnicode())
         self.pos = r.next
-        return ClassAtom(is_char: true, cp: r.cp, pred_id: -1, str_id: -1, has_strings: false, may_contain_strings: false)
+        return ClassAtom(is_char: true, cp: r.cp, pred_id: -1, str_id: -1, ..zero)
     }
     if self.pos + 1 >= self.units.Len() {
         fail InvalidPattern(reason: "trailing backslash in character class", at: self.pos)
@@ -427,13 +470,13 @@ Parser.ReadClassItem(mut self, ast: mut Ast, v_mode: bool, cur_i: bool): Error!C
         self.pos += 2
         p := try BuildBuiltinClassPred(ast, esc, cur_i, self.flags.IsUnicode())
         estr := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
-        return ClassAtom(is_char: false, cp: 0, pred_id: p, str_id: estr, has_strings: false, may_contain_strings: false)
+        return ClassAtom(pred_id: p, str_id: estr, ..zero)
     }
     if (esc == u16(b'p') || esc == u16(b'P')) && self.flags.IsUnicode() {
         return try self.ParsePropEscapeAtom(ast, esc == u16(b'P'), v_mode, cur_i)
     }
     cp := try self.ReadClassEscapeOrUnit(v_mode)
-    return ClassAtom(is_char: true, cp: cp, pred_id: -1, str_id: -1, has_strings: false, may_contain_strings: false)
+    return ClassAtom(is_char: true, cp, pred_id: -1, str_id: -1, ..zero)
 }
 
 BuildBuiltinClassPred(ast: mut Ast, esc: u16, cur_i: bool, unicode_mode: bool): Error!int {
@@ -460,7 +503,13 @@ BuildBuiltinClassPred(ast: mut Ast, esc: u16, cur_i: bool, unicode_mode: bool): 
     return p
 }
 
-Parser.ParsePropEscapeAtom(mut self, ast: mut Ast, negate: bool, v_mode: bool, cur_i: bool): Error!ClassAtom {
+Parser.ParsePropEscapeAtom(
+    mut self,
+    ast: mut Ast,
+    negate: bool,
+    v_mode: bool,
+    cur_i: bool,
+): Error!ClassAtom {
     ppos := self.pos
     self.pos += 2
     if self.pos >= self.units.Len() || self.units[self.pos] != u16(b'{') {
@@ -487,7 +536,10 @@ Parser.ParsePropEscapeAtom(mut self, ast: mut Ast, negate: bool, v_mode: bool, c
     }
     if parsed.prop.kind == PropKind.StringProp {
         if negate {
-            fail InvalidPattern(reason: "Unicode property of strings cannot be negated with \\P", at: ppos)
+            fail InvalidPattern(
+                reason: "Unicode property of strings cannot be negated with \\P",
+                at: ppos,
+            )
         }
         var sp := MakeStrPred(StrKind.Prop, 0, 0, false)
         sp.str_prop = parsed.prop.str_kind
@@ -497,20 +549,18 @@ Parser.ParsePropEscapeAtom(mut self, ast: mut Ast, negate: bool, v_mode: bool, c
             var cp := MakePred(PredKind.Prop, 0, 0, false)
             cp.prop = UnicodeProp(
                 kind: PropKind.Binary,
-                mask: 0,
                 bin: text.Property.EmojiPresentation,
                 script: text.Script.Unknown,
-                str_kind: StrPropKind.None,
+                ..zero
             )
             pred_id = try ast.AddPred(cp)
         }
         return ClassAtom(
-            is_char: false,
-            cp: 0,
-            pred_id: pred_id,
-            str_id: str_id,
+            pred_id,
+            str_id,
             has_strings: true,
             may_contain_strings: true,
+            ..zero
         )
     }
     var cp := MakePred(PredKind.Prop, 0, 0, false)
@@ -527,7 +577,7 @@ Parser.ParsePropEscapeAtom(mut self, ast: mut Ast, negate: bool, v_mode: bool, c
         pred_id = try ast.AddPred(MakePred(PredKind.Not, pred_id, 0, false))
     }
     empty_str := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
-    return ClassAtom(is_char: false, cp: 0, pred_id: pred_id, str_id: empty_str, has_strings: false, may_contain_strings: false)
+    return ClassAtom(pred_id, str_id: empty_str, ..zero)
 }
 
 Utf16AsciiStr(a: &Arena, units: []u16): OutOfMemory!str from a {
@@ -608,7 +658,10 @@ Parser.ReadClassEscapeOrUnit(mut self, v_mode: bool): Error!u32 {
             return 0
         }
         if self.flags.IsUnicode() {
-            fail InvalidPattern(reason: "invalid decimal escape inside character class", at: esc_pos)
+            fail InvalidPattern(
+                reason: "invalid decimal escape inside character class",
+                at: esc_pos,
+            )
         }
         var val := u32(e - u16(b'0'))
         if e <= u16(b'7') {

@@ -212,7 +212,15 @@ UringInit(): bool {
         ep8 := raw.PtrCast[u64, u8](raw.DataMut(mut e))
         Put32(ep8, 0, EpollIn)
         Put64(ep8, EvData(), Trunc[u64](MaxUringRings))
-        if IsErr(Syscall(Nrs().epoll_ctl, Trunc[uint](ep), EpollCtlAdd, Trunc[uint](ev), raw.Addr(ep8), 0, 0)) {
+        if IsErr(Syscall(
+            Nrs().epoll_ctl,
+            Trunc[uint](ep),
+            EpollCtlAdd,
+            Trunc[uint](ev),
+            raw.Addr(ep8),
+            0,
+            0,
+        )) {
             _ = Syscall(Nrs().close, Trunc[uint](ev), 0, 0, 0, 0, 0)
             _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
             return false
@@ -238,9 +246,9 @@ UringInit(): bool {
             _ = Syscall(Nrs().close, Trunc[uint](ep), 0, 0, 0, 0, 0)
             return false
         }
+        // Edge: published before PollInit returns (see PollInit's edge).
         (*pp).ring_max.Store(1)
         (*r0).state.Store(UringStateReady)
-        // Published before PollInit returns (see PollInit's edge).
         Poll.evfd.Store(Trunc[u64](ev))
     }
     return true
@@ -258,6 +266,7 @@ RingFor(carrier: int): *UringRing {
     pp := PP()
     r := RingAt(idx)
     unsafe "UringInit committed the ring table; state publishes initialization" {
+        // Edge: acquires InitRing's stores when state reaches Ready.
         st := (*r).state.Load()
         if st == UringStateReady {
             return r
@@ -265,6 +274,7 @@ RingFor(carrier: int): *UringRing {
         if st == UringStateFailed {
             return RingAt(0)
         }
+        // Edge: single-winner claim (Empty -> Init) and monotonic ring_max/ring_extra updates.
         if st == UringStateEmpty && (*r).state.Cas(UringStateEmpty, UringStateInit) {
             if InitRing(r, idx, 256, 1024) {
                 _ = (*pp).ring_extra.Add(1)
@@ -295,6 +305,7 @@ RingOf(op: *Op): *UringRing {
     }
     r := RingAt(idx)
     unsafe "UringInit committed the ring table" {
+        // Edge: acquires RingFor's Ready publication before returning r.
         if (*r).state.Load() != UringStateReady {
             return RingAt(0)
         }
@@ -318,7 +329,14 @@ RingStore(p: *u8, v: u32) {
 }
 
 // EnterRing is io_uring_enter on ring r, with EINTR retried.
-EnterRing(r: *UringRing, to_submit: u32, min_complete: u32, flags: uint, arg: uint, argsz: uint): int {
+EnterRing(
+    r: *UringRing,
+    to_submit: u32,
+    min_complete: u32,
+    flags: uint,
+    arg: uint,
+    argsz: uint,
+): int {
     unsafe "system call; r is a ready ring and arg lives for the call" {
         for {
             res := Syscall(Nrs().io_uring_enter, (*r).ring_fd, uint(to_submit), uint(min_complete), flags, arg,
@@ -602,12 +620,28 @@ TrySend(op: *Op): bool {
         for {
             var r := 0
             if k == OpSend {
-                r = Syscall(Nrs().sendto, fd, raw.Addr((*op).buf), Clip((*op).len), MsgNoSignal | MsgDontWait, 0, 0)
+                r = Syscall(
+                    Nrs().sendto,
+                    fd,
+                    raw.Addr((*op).buf),
+                    Clip((*op).len),
+                    MsgNoSignal | MsgDontWait,
+                    0,
+                    0,
+                )
             } else {
                 var m: [7]u64 = [0; 7]
                 m[2] = u64(raw.Addr((*op).buf))
                 m[3] = Trunc[u64]((*op).len)
-                r = Syscall(Nrs().sendmsg, fd, raw.Addr(raw.Data(&m)), MsgNoSignal | MsgDontWait, 0, 0, 0)
+                r = Syscall(
+                    Nrs().sendmsg,
+                    fd,
+                    raw.Addr(raw.Data(&m)),
+                    MsgNoSignal | MsgDontWait,
+                    0,
+                    0,
+                    0,
+                )
             }
             if r == Eintr4 {
                 continue
@@ -842,11 +876,15 @@ UringFinish(op: *Op, res: i32): bool {
         if res >= 0 {
             if k == OpAccept {
                 if !DecodeAddr(raw.Offset(OsArea(op), OsAddr), mut (*op).addr) {
-                    (*op).addr = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+                    (*op).addr = Zero[SockAddr]()
                 }
             }
             if k == OpRecvFrom {
-                DgramDone(op, int(res), (Get32(raw.Offset(OsArea(op), OsMsg), 48) & Trunc[u32](MsgTrunc)) != 0)
+                DgramDone(
+                    op,
+                    int(res),
+                    (Get32(raw.Offset(OsArea(op), OsMsg), 48) & Trunc[u32](MsgTrunc)) != 0,
+                )
                 return true
             }
             if k == OpReady {
@@ -1008,6 +1046,7 @@ UringReapOn(carrier: int, out: mut []*Op, k: int, block: bool): int {
     me := RingFor(carrier)
     n = UringReapRing(me, out, n, block)
     unsafe "UringInit committed the ring table; ring_max bounds active entries" {
+        // Edge: acquires RingFor's ring_max raise and Ready store before touching *r.
         hi := int((*pp).ring_max.Load())
         my_idx := int((*me).index)
         for i in 0..hi {
@@ -1031,6 +1070,7 @@ UringReapOn(carrier: int, out: mut []*Op, k: int, block: bool): int {
 UringFlushAll() {
     pp := PP()
     unsafe "UringInit committed the ring table; ring_max bounds active entries" {
+        // Edge: acquires RingFor's ring_max raise and Ready store before touching *r.
         hi := int((*pp).ring_max.Load())
         for i in 0..hi {
             r := RingAt(i)
@@ -1073,10 +1113,19 @@ UringWaitOn(carrier: int, timeout_ns: i64, out: mut []*Op): int {
                     woke = true
                     var drain: u64 = 0
                     // Edge: PollInit stored evfd before any wait.
-                    _ = Syscall(Nrs().read, Trunc[uint](Poll.evfd.Load()), raw.Addr(raw.OfMut(mut drain)), 8, 0, 0, 0)
+                    _ = Syscall(
+                        Nrs().read,
+                        Trunc[uint](Poll.evfd.Load()),
+                        raw.Addr(raw.OfMut(mut drain)),
+                        8,
+                        0,
+                        0,
+                        0,
+                    )
                     continue
                 }
                 r := RingAt(Trunc[int](d))
+                // Edge: acquires RingFor's Ready publication before reaping *r.
                 if (*r).state.Load() == UringStateReady {
                     n = UringReapRing(r, out, n, true)
                 }

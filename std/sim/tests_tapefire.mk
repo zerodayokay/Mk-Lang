@@ -270,9 +270,7 @@ TfNth(log: []u8, op: u8): int {
 // dl (unless dl is 0) and its first ONow record's reading set to now:
 // true when the replay diverged.
 TfEdited(sys: &System, log: []u8, dl: u64, now: u64): bool {
-    b := sys.arena.Slice[u8](log.Len()) else {
-        return false
-    }
+    b := sys.arena.Slice[u8](log.Len()) else return false
     for i in 0..log.Len() {
         b[i] = log[i]
     }
@@ -285,9 +283,7 @@ TfEdited(sys: &System, log: []u8, dl: u64, now: u64): bool {
         PutAt(mut b[..], d + 9, dl)
     }
     PutAt(mut b[..], w + 9, now)
-    var rp := Replayer.New(b[..]) else {
-        return false
-    }
+    var rp := Replayer.New(b[..]) else return false
     _ = TfRemaining(rp.Io())
     dv := rp.Diverged()
     rp.Free()
@@ -383,9 +379,7 @@ TfSimCase(sys: &System, which: int): (r: i64, same: bool) {
     }
     rec.Free()
     sm.Free()
-    var rp := Replayer.New(log) else {
-        return (r: -3, same: false)
-    }
+    var rp := Replayer.New(log) else return (r: -3, same: false)
     r2 := if which == 1 { TfSimTie(rp.Io()) } else { TfSimEarlier(rp.Io()) }
     ok := r2 == r1 && !rp.Diverged() && rp.Done()
     rp.Free()

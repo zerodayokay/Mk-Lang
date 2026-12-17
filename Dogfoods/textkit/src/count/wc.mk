@@ -73,7 +73,7 @@ export Wc(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str): 
     size := input.Size(s, "wc", "--buffer", opts.buffer, input.BufferSize, 1) else {
         return input.Usage
     }
-    var st := WcState(show: show, size: size, total: Zero(), inputs: 0)
+    var st := WcState(show: show, size: size, total: ZeroCounts(), inputs: 0)
     status := input.ForEach(c, s, stdin, opts.files, st.size, mut st, fn(ctx: &input.Ctx, state: mut WcState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try CountInput(ctx, state, streams, reader, name_of) })
     if st.inputs > 1 {
         Row(mut s.out, &st.show, &st.total, "total") else {
@@ -83,7 +83,7 @@ export Wc(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str): 
     return status
 }
 
-Zero(): Counts {
+ZeroCounts(): Counts {
     return Counts(lines: 0, words: 0, chars: 0, bytes: 0, clusters: 0, width: 0)
 }
 
@@ -92,7 +92,7 @@ CountInput(c: &input.Ctx, st: mut WcState, s: mut input.Streams, r: mut Reader, 
     var scratch := try Arena.New(c.heap)
     defer scratch.Free()
     var lines := try input.LineSource.New(c.arena, r, st.size)
-    var n := Zero()
+    var n := ZeroCounts()
     for {
         line := try lines.Next(&scratch) else { break }
         for _ in line.Words() {

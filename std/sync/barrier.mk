@@ -60,7 +60,7 @@ export Barrier.New(n: int): Barrier {
     if n < 1 {
         raw.Fail(8, "Barrier.New: n below 1")
     }
-    return Barrier(n: n, word: raw.Atomic[u32].New(0), q: core.SpinNew(BarState(count: 0, round: 0)))
+    return Barrier(n, word: Zero(), q: core.SpinNew(Zero()))
 }
 
 /// Waits until n tasks have called Wait in this round, and returns true in

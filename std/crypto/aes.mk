@@ -379,7 +379,12 @@ AesSchedule(key: []u8, rk: mut [240]u8, sk: mut [240]u8): int {
 AesEncrypt4(sk: []u8, nr: int, src: []u8, dst: mut []u8) {
     var q: [8]u64 = [0; 8]
     for i in 0..4 {
-        b := AesInterleaveIn(Le32(src, 16 * i), Le32(src, 16 * i + 4), Le32(src, 16 * i + 8), Le32(src, 16 * i + 12))
+        b := AesInterleaveIn(
+            Le32(src, 16 * i),
+            Le32(src, 16 * i + 4),
+            Le32(src, 16 * i + 8),
+            Le32(src, 16 * i + 12),
+        )
         q[i] = b.lo
         q[i + 4] = b.hi
     }

@@ -80,8 +80,7 @@ test "rangealloc 100000 seeded alloc and free steps" (sys: &System) {
         }
         Assert(ra.free_bytes + used_bytes == total)
     }
-    for active.Len() > 0 {
-        sp := active.Pop().Must()
+    for sp := active.Pop() {
         ra.FreeSpan(a, sp.id)
     }
     Assert(ra.free_bytes == total)

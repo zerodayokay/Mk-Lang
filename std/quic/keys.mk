@@ -77,27 +77,11 @@ linear struct AppKeyState {
 }
 
 AppKeyState.New(): AppKeyState {
-    return AppKeyState(
-        app_suite: Suite.Aes128Gcm,
-        app_read_installed: false,
-        app_write_installed: false,
-        app_secret_len: 0,
-        app_read_secret: [0; 48],
-        app_write_secret: [0; 48],
-        app_read_cur: none,
-        app_read_next: none,
-        app_read_prev: none,
-        app_write_cur: none,
-        app_write_next: none,
-    )
+    return AppKeyState(app_suite: Suite.Aes128Gcm, ..zero)
 }
 
 AppKeyState.Wipe(self) {
     AppKeyState(
-        app_suite: _,
-        app_read_installed: _,
-        app_write_installed: _,
-        app_secret_len: _,
         app_read_secret,
         app_write_secret,
         app_read_cur,
@@ -105,6 +89,7 @@ AppKeyState.Wipe(self) {
         app_read_prev,
         app_write_cur,
         app_write_next,
+        ..
     ) := self
     var arc := app_read_cur
     var arn := app_read_next
@@ -150,54 +135,12 @@ linear struct KeyRing {
 // Creates a KeyRing with Initial keys derived from dcid (RFC 9001 5.2). O(1).
 KeyRing.New(dcid: &Cid, is_client: bool): KeyRing {
     (read: ir, write: iw) := InitialKeys(dcid, is_client)
-    return KeyRing(
-        is_client: is_client,
-        init_read: some(ir),
-        init_write: some(iw),
-        init_discarded: false,
-        hs_read: none,
-        hs_write: none,
-        hs_discarded: false,
-        app: none,
-        key_phase: false,
-        updates_initiated: 0,
-        write_phase_min_pn: 0,
-        write_phase_acked: false,
-        last_update_acked_at: none,
-        min_pn_cur_read: none,
-        prev_expire_at: none,
-        handshake_confirmed: false,
-        sealed_in_phase: 0,
-        failed_decrypts: 0,
-        conf_limit_override: none,
-        integ_limit_override: none,
-    )
+    return KeyRing(is_client, init_read: some(ir), init_write: some(iw), ..zero)
 }
 
 // Wipes all keys and traffic secrets and consumes the KeyRing. O(1).
 KeyRing.Wipe(self) {
-    KeyRing(
-        is_client: _,
-        init_read,
-        init_write,
-        init_discarded: _,
-        hs_read,
-        hs_write,
-        hs_discarded: _,
-        app,
-        key_phase: _,
-        updates_initiated: _,
-        write_phase_min_pn: _,
-        write_phase_acked: _,
-        last_update_acked_at: _,
-        min_pn_cur_read: _,
-        prev_expire_at: _,
-        handshake_confirmed: _,
-        sealed_in_phase: _,
-        failed_decrypts: _,
-        conf_limit_override: _,
-        integ_limit_override: _,
-    ) := self
+    KeyRing(init_read, init_write, hs_read, hs_write, app, ..) := self
     var ir := init_read
     var iw := init_write
     var hr := hs_read
@@ -338,7 +281,14 @@ KeyRing.EnsureApp(mut self, a: &Alloc): Error!mut AppKeyState from self {
 
 // Installs TLS traffic secrets for Handshake or App in one direction, pre-deriving
 // next-generation 1-RTT receive and send keys in advance (RFC 9001 5.1, 6.3, 9.5).
-KeyRing.InstallSecret(mut self, a: &Alloc, level: Space, write: bool, suite: Suite, secret: []u8): Error!void {
+KeyRing.InstallSecret(
+    mut self,
+    a: &Alloc,
+    level: Space,
+    write: bool,
+    suite: Suite,
+    secret: []u8,
+): Error!void {
     k := try KeysFrom(suite, secret)
     match level {
         .Initial {
@@ -380,7 +330,11 @@ KeyRing.InstallSecret(mut self, a: &Alloc, level: Space, write: bool, suite: Sui
                 (mut st.app_write_secret[0..slen]).CopyFrom(secret)
                 orig_hp := k.hp
                 st.app_write_cur = some(k)
-                st.app_write_next = some(try DeriveNextKeepingHp(suite, mut st.app_write_secret[0..slen], &orig_hp))
+                st.app_write_next = some(try DeriveNextKeepingHp(
+                    suite,
+                    mut st.app_write_secret[0..slen],
+                    &orig_hp,
+                ))
                 st.app_write_installed = true
                 self.sealed_in_phase = 0
             } else {
@@ -390,7 +344,11 @@ KeyRing.InstallSecret(mut self, a: &Alloc, level: Space, write: bool, suite: Sui
                 (mut st.app_read_secret[0..slen]).CopyFrom(secret)
                 orig_hp := k.hp
                 st.app_read_cur = some(k)
-                st.app_read_next = some(try DeriveNextKeepingHp(suite, mut st.app_read_secret[0..slen], &orig_hp))
+                st.app_read_next = some(try DeriveNextKeepingHp(
+                    suite,
+                    mut st.app_read_secret[0..slen],
+                    &orig_hp,
+                ))
                 st.app_read_installed = true
             }
         }
@@ -428,7 +386,13 @@ KeyRing.CanInitiateUpdate(&self, now: time.Instant, pto: time.Duration, for_limi
 // keys to the pre-derived next generation, keeps old read keys in app_read_prev
 // until a new-phase packet opens + 3*PTO, and records next_write_pn as the lowest
 // packet number of the new write phase. O(1).
-KeyRing.InitiateKeyUpdate(mut self, next_write_pn: i64, now: time.Instant, pto: time.Duration, for_limit: bool): Error!void {
+KeyRing.InitiateKeyUpdate(
+    mut self,
+    next_write_pn: i64,
+    now: time.Instant,
+    pto: time.Duration,
+    for_limit: bool,
+): Error!void {
     if !self.CanInitiateUpdate(now, pto, for_limit) {
         fail TransportError(code: ErrKeyUpdate, frame: 0)
     }
@@ -443,24 +407,28 @@ KeyRing.RotateKeys(mut self, next_write_pn: i64, local_initiated: bool): Error!v
         none { fail TransportError(code: ErrInternal, frame: 0) }
     }
     slen := st.app_secret_len
-    w_next := st.app_write_next else {
-        fail TransportError(code: ErrInternal, frame: 0)
-    }
-    r_next := st.app_read_next else {
-        fail TransportError(code: ErrInternal, frame: 0)
-    }
+    w_next := st.app_write_next else fail TransportError(code: ErrInternal, frame: 0)
+    r_next := st.app_read_next else fail TransportError(code: ErrInternal, frame: 0)
     WipeOptKeys(mut st.app_write_cur)
     st.app_write_cur = some(w_next)
     st.app_write_next = none
     w_hp := w_next.hp
-    st.app_write_next = some(try DeriveNextKeepingHp(st.app_suite, mut st.app_write_secret[0..slen], &w_hp))
+    st.app_write_next = some(try DeriveNextKeepingHp(
+        st.app_suite,
+        mut st.app_write_secret[0..slen],
+        &w_hp,
+    ))
 
     WipeOptKeys(mut st.app_read_prev)
     st.app_read_prev = st.app_read_cur
     st.app_read_cur = some(r_next)
     st.app_read_next = none
     r_hp := r_next.hp
-    st.app_read_next = some(try DeriveNextKeepingHp(st.app_suite, mut st.app_read_secret[0..slen], &r_hp))
+    st.app_read_next = some(try DeriveNextKeepingHp(
+        st.app_suite,
+        mut st.app_read_secret[0..slen],
+        &r_hp,
+    ))
 
     self.key_phase = !self.key_phase
     self.sealed_in_phase = 0
@@ -549,22 +517,16 @@ KeyRing.SealPacket(
     }
     k := match space {
         .Initial {
-            self.init_write else {
-                fail TransportError(code: ErrInternal, frame: 0)
-            }
+            self.init_write else fail TransportError(code: ErrInternal, frame: 0)
         }
         .Handshake {
-            self.hs_write else {
-                fail TransportError(code: ErrInternal, frame: 0)
-            }
+            self.hs_write else fail TransportError(code: ErrInternal, frame: 0)
         }
         .App {
             match &self.app {
                 none { fail TransportError(code: ErrInternal, frame: 0) }
                 some(ab) {
-                    ab.Ref().app_write_cur else {
-                        fail TransportError(code: ErrInternal, frame: 0)
-                    }
+                    ab.Ref().app_write_cur else fail TransportError(code: ErrInternal, frame: 0)
                 }
             }
         }
@@ -603,17 +565,13 @@ KeyRing.OpenLong(
             if self.init_discarded {
                 return none
             }
-            self.init_read else {
-                return none
-            }
+            self.init_read else return none
         }
         .Handshake {
             if self.hs_discarded {
                 return none
             }
-            self.hs_read else {
-                return none
-            }
+            self.hs_read else return none
         }
         .App {
             return none
@@ -635,7 +593,7 @@ KeyRing.OpenLong(
         return none
     }
     try CheckReservedBits(pkt[0], true)
-    return some((pn: pn, plain_len: n))
+    return some((pn, plain_len: n))
 }
 
 // Removes header and packet protection on a 1-RTT short-header packet in pkt,
@@ -663,9 +621,7 @@ KeyRing.OpenShort(
     cur := match &self.app {
         none { return none }
         some(ab) {
-            ab.Ref().app_read_cur else {
-                return none
-            }
+            ab.Ref().app_read_cur else return none
         }
     }
     has_prev := match &self.app {
@@ -704,7 +660,7 @@ KeyRing.OpenShort(
                 }
             }
         }
-        return some((pn: pn, plain_len: n, key_updated: false))
+        return some((pn, plain_len: n, key_updated: false))
     }
 
     // Key phase differs from current phase.
@@ -723,7 +679,7 @@ KeyRing.OpenShort(
                 return none
             }
             try CheckReservedBits(pkt[0], false)
-            return some((pn: pn, plain_len: n, key_updated: false))
+            return some((pn, plain_len: n, key_updated: false))
         }
         try self.NoteDecryptFailure()
         return none
@@ -745,7 +701,7 @@ KeyRing.OpenShort(
             try self.RotateKeys(next_write_pn, false)
             self.min_pn_cur_read = some(pn)
             self.prev_expire_at = some(InstantAdd(now, time.Nanos(3 * pto.Nanos())))
-            return some((pn: pn, plain_len: n, key_updated: true))
+            return some((pn, plain_len: n, key_updated: true))
         }
     }
 

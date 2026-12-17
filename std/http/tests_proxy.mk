@@ -43,8 +43,19 @@ struct PxState {
 
 // PxNew is a proxy state with nothing counted.
 PxNew(mode: int, want: str, fwd: str, inner: str): PxState from want, fwd, inner {
-    return PxState(mode: mode, want: want, fwd: fwd, inner: inner, reply: "", keep: false, fwd_reply: "", fwd2: "", accepts: raw.Atomic[u32].New(0), connects: raw.Atomic[u32].New(0),
-        bad: raw.Atomic[u32].New(0))
+    return PxState(
+        mode,
+        want,
+        fwd,
+        inner,
+        reply: "",
+        keep: false,
+        fwd_reply: "",
+        fwd2: "",
+        accepts: raw.Atomic[u32].New(0),
+        connects: raw.Atomic[u32].New(0),
+        bad: raw.Atomic[u32].New(0),
+    )
 }
 
 // PxSec is the tests' connector: the origin name it accepts, and the
@@ -54,11 +65,23 @@ struct PxSec {
     calls: raw.Atomic[u32]
 }
 
-type PxSecType = fn(&PxSec, h: &Heap into conn, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn
+type PxSecType = fn(
+    &PxSec,
+    h: &Heap into conn,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn
 
 // PxHandshake counts a handshake and gives conn back, or refuses a name
 // other than s.host (the connection staying the caller's).
-PxHandshake(s: &PxSec, h: &Heap, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn {
+PxHandshake(
+    s: &PxSec,
+    h: &Heap,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn {
     // Edge: none needed; the count is read after the client's calls return.
     _ = s.calls.Add(1)
     if host != s.host {
@@ -107,7 +130,11 @@ PxConnect(io: Io, c: &net.Stream, st: &PxState, h: []u8): bool {
         return CtSend(io, c, "HTTP/1.1 200 Connection established\r\n\r\n")
     }
     if m == PxRefuse {
-        _ = CtSend(io, c, "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"p\"\r\nContent-Length: 0\r\n\r\n")
+        _ = CtSend(
+            io,
+            c,
+            "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"p\"\r\nContent-Length: 0\r\n\r\n",
+        )
         return false
     }
     if m == PxSlow {
@@ -119,9 +146,7 @@ PxConnect(io: Io, c: &net.Stream, st: &PxState, h: []u8): bool {
         }
         var xs: [1000]u8 = [120; 1000]
         for _ in 0..2 {
-            c.WriteAll(io, &xs) else {
-                return false
-            }
+            c.WriteAll(io, &xs) else return false
         }
         _ = CtSend(io, c, "\r\n\r\n")
         return false
@@ -209,9 +234,7 @@ PxConn(io: Io, c: net.Stream, st: &PxState) {
 PxServe(io: Io, l: &net.Listener, st: &PxState) {
     scope cs := io.Scope() {
         for {
-            c := l.Accept(io) else {
-                return
-            }
+            c := l.Accept(io) else return
             // Edge: none needed; the count is read after the scope's join.
             _ = st.accepts.Add(1)
             cs.go PxConn(io, c, st)
@@ -248,18 +271,15 @@ PxCode(e: Error): int {
 // reply's status when its body is "ok", -2 when it differs, PxCode of the
 // error otherwise.
 PxGet(c: &Client, h: &Heap, io: Io, u: str): int {
-    var ar := Arena.New(h) else {
-        return -100
-    }
+    var ar := Arena.New(h) else return -100
     defer ar.Free()
-    pu := url.Parse(&ar, u, none) else {
-        return -101
-    }
-    hs := [Header(name: "X-A", value: "1"), Header(name: "Proxy-Authorization", value: "Basic eDp5")]
+    pu := url.Parse(&ar, u, none) else return -101
+    hs := [
+        Header(name: "X-A", value: "1"),
+        Header(name: "Proxy-Authorization", value: "Basic eDp5"),
+    ]
     req := ClientRequest(method: "GET", url: &pu, headers: &hs, body: "".AsBytes())
-    r := c.Fetch(&ar, io, &req) else e {
-        return PxCode(e)
-    }
+    r := c.Fetch(&ar, io, &req) else e return PxCode(e)
     if !CtSame(r.body, "ok") {
         return -2
     }
@@ -275,9 +295,7 @@ const PxFwd = "GET http://origin.invalid:8080/ok HTTP/1.1\r\nHost: origin.invali
 // http://origin.invalid:8080/ok are answered over one connection to the
 // proxy at listen, and no CONNECT is sent.
 PxPlain(io: Io, h: &Heap, listen: str, addr: str): bool {
-    l := net.Listen(io, listen) else {
-        return false
-    }
+    l := net.Listen(io, listen) else return false
     st := PxNew(PxOk, "", PxFwd, "")
     var ar := Arena.New(h) else {
         l.Close()
@@ -323,11 +341,9 @@ test "With a proxy, an http request goes to it in absolute form with Host and th
 // one CONNECT tunnel, asked for with the head want, after one handshake
 // with the name host, the requests inside it being inner.
 PxTunnel(io: Io, h: &Heap, listen: str, u: str, want: str, inner: str, host: str): bool {
-    l := net.Listen(io, listen) else {
-        return false
-    }
+    l := net.Listen(io, listen) else return false
     st := PxNew(PxOk, want, "", inner)
-    sec := PxSec(host: host, calls: raw.Atomic[u32].New(0))
+    sec := PxSec(host, calls: raw.Atomic[u32].New(0))
     var ar := Arena.New(h) else {
         l.Close()
         return false
@@ -395,9 +411,7 @@ const PxInner = "GET /ok HTTP/1.1\r\nHost: origin.invalid\r\nX-A: 1\r\n\r\n"
 // the connection, or when tunnel is true and the request was not answered
 // inside one CONNECT tunnel after one handshake.
 PxFaultOn(io: Io, h: &Heap, listen: str, st: &PxState, ms: i64, hb: int, tunnel: bool): int {
-    l := net.Listen(io, listen) else {
-        return -998
-    }
+    l := net.Listen(io, listen) else return -998
     sec := PxSec(host: "origin.invalid", calls: raw.Atomic[u32].New(0))
     var ar := Arena.New(h) else {
         l.Close()
@@ -460,9 +474,7 @@ PxAnswerWith(io: Io, h: &Heap, listen: str, reply: str, hb: int, tunnel: bool): 
 // PxPad is a 2xx reply head of total bytes, total >= 28: the status line,
 // one X-Pad field and the blank line.
 PxPad(a: &Arena, total: int): str from a {
-    var b := a.Slice[u8](total) else {
-        return ""
-    }
+    var b := a.Slice[u8](total) else return ""
     pre := "HTTP/1.1 200 OK\r\nX-Pad: ".AsBytes()
     for i in 0..pre.Len() {
         b[i] = pre[i]
@@ -483,11 +495,25 @@ PxRefusedCase(io: Io, h: &Heap): bool {
     page := PxFault(io, h, "127.0.0.1:7507", PxPage, 1000, 1024)
     // The statuses just outside 2xx are refusals, and 299 makes the tunnel.
     low := PxAnswerWith(io, h, "127.0.0.1:7520", "HTTP/1.1 199 Odd\r\n\r\n", 1024, false)
-    high := PxAnswerWith(io, h, "127.0.0.1:7521", "HTTP/1.1 300 Multiple Choices\r\nContent-Length: 0\r\n\r\n", 1024, false)
+    high := PxAnswerWith(
+        io,
+        h,
+        "127.0.0.1:7521",
+        "HTTP/1.1 300 Multiple Choices\r\nContent-Length: 0\r\n\r\n",
+        1024,
+        false,
+    )
     top := PxAnswerWith(io, h, "127.0.0.1:7522", "HTTP/1.1 299 Odd\r\n\r\n", 1024, true)
     // An interim 1xx before the 2xx is a refusal too, as Go's Transport has
     // it: the first head is the reply.
-    interim := PxAnswerWith(io, h, "127.0.0.1:7523", "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n\r\n", 1024, false)
+    interim := PxAnswerWith(
+        io,
+        h,
+        "127.0.0.1:7523",
+        "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n\r\n",
+        1024,
+        false,
+    )
     return bare == -1407 && page == -1403 && low == -1199 && high == -1300 && top == 200 && interim == -1100
 }
 
@@ -498,9 +524,7 @@ test "A CONNECT the proxy answers with a status outside 2xx, 199 and 300 include
 }
 
 PxFaultCases(io: Io, h: &Heap): bool {
-    var ar := Arena.New(h) else {
-        return false
-    }
+    var ar := Arena.New(h) else return false
     defer ar.Free()
     // An answer after the connect limit.
     slow := PxFault(io, h, "127.0.0.1:7510", PxSlow, 30, 1024)
@@ -523,7 +547,14 @@ PxFaultCases(io: Io, h: &Heap): bool {
     // A head of exactly header_bytes makes the tunnel.
     exact := PxAnswerWith(io, h, "127.0.0.1:7518", PxPad(&ar, 200), 200, true)
     // A 2xx head is framed as any reply's: both framing fields, offset 36.
-    both := PxAnswerWith(io, h, "127.0.0.1:7524", "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n", 1024, false)
+    both := PxAnswerWith(
+        io,
+        h,
+        "127.0.0.1:7524",
+        "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n",
+        1024,
+        false,
+    )
     // The same slow answer inside the limit makes the tunnel.
     sl := PxNew(PxSlow, PxWant, "", PxInner)
     inside := PxFaultOn(io, h, "127.0.0.1:7515", &sl, 1000, 1024, true)
@@ -545,9 +576,7 @@ PxOnly7504(a: &net.Addr): bool {
 // through a proxy there reaches the origin, and one through a proxy at
 // 127.0.0.1:7505 is Refused with no connection made.
 PxAllowed(io: Io, h: &Heap): bool {
-    la := net.Listen(io, "127.0.0.1:7504") else {
-        return false
-    }
+    la := net.Listen(io, "127.0.0.1:7504") else return false
     lb := net.Listen(io, "127.0.0.1:7505") else {
         la.Close()
         return false
@@ -602,27 +631,26 @@ test "With a proxy, allow is asked about the proxy's address, and the origin's n
 // https://origin.invalid/ok through the proxy p, with a connector, are
 // both BadUrl.
 PxBadOne(io: Io, h: &Heap, p: str): bool {
-    var ar := Arena.New(h) else {
-        return false
-    }
+    var ar := Arena.New(h) else return false
     defer ar.Free()
-    pu := url.Parse(&ar, p, none) else {
-        return false
-    }
+    pu := url.Parse(&ar, p, none) else return false
     sec := PxSec(host: "origin.invalid", calls: raw.Atomic[u32].New(0))
     var lim := DefaultClientLimits
     lim.proxy = some(&pu)
     lim.secure = some(PxSecure(&sec))
     var c := Client.New(h, lim)
-    ok := PxGet(&c, h, io, "http://origin.invalid:8080/ok") == -20 && PxGet(&c, h, io, "https://origin.invalid/ok") == -20
+    ok := PxGet(
+        &c,
+        h,
+        io,
+        "http://origin.invalid:8080/ok",
+    ) == -20 && PxGet(&c, h, io, "https://origin.invalid/ok") == -20
     c.Close()
     return ok && sec.calls.Load() == 0
 }
 
 PxBadCases(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7506") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7506") else return false
     st := PxNew(PxOk, "", PxFwd, "")
     var ok := true
     scope srv := io.Scope() {
@@ -653,14 +681,22 @@ const PxRedir = "GET http://origin.invalid:8080/redir HTTP/1.1\r\nHost: origin.i
 // same proxy, the next hop being the absolute-form head fwd2, or a CONNECT
 // want with inner inside it after a handshake with host. True when it ends
 // in 200 "ok" with tunnels CONNECTs and handshakes and no head differing.
-PxRedirect(io: Io, h: &Heap, listen: str, moved: str, want: str, fwd2: str, inner: str, host: str, tunnels: u32): bool {
-    l := net.Listen(io, listen) else {
-        return false
-    }
+PxRedirect(
+    io: Io,
+    h: &Heap,
+    listen: str,
+    moved: str,
+    want: str,
+    fwd2: str,
+    inner: str,
+    host: str,
+    tunnels: u32,
+): bool {
+    l := net.Listen(io, listen) else return false
     var st := PxNew(PxOk, want, PxRedir, inner)
     st.fwd_reply = moved
     st.fwd2 = fwd2
-    sec := PxSec(host: host, calls: raw.Atomic[u32].New(0))
+    sec := PxSec(host, calls: raw.Atomic[u32].New(0))
     var ar := Arena.New(h) else {
         l.Close()
         return false

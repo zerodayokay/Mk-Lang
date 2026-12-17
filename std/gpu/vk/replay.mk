@@ -9,7 +9,6 @@
 // copies in Test/Checked profile, and transitions active swapchain targets.
 
 import c.vulkan
-import std.mem
 import std.raw
 
 struct ReplayState {
@@ -81,12 +80,30 @@ CheckBoundGroupsLayouts(st: &VkDeviceState, rs: &ReplayState, op_idx: int) {
             }
             v := &st.views[vidx]
             want := if v.is_depth { vulkan.VkImageLayoutDepthStencilReadOnlyOptimal } else { vulkan.VkImageLayoutShaderReadOnlyOptimal }
-            TrackCheckTexLayout(st, v.tex_id, v.first_mip, v.mip_count, v.first_layer, v.layer_count, v.plane_mask, want, op_idx, "descriptor")
+            TrackCheckTexLayout(
+                st,
+                v.tex_id,
+                v.first_mip,
+                v.mip_count,
+                v.first_layer,
+                v.layer_count,
+                v.plane_mask,
+                want,
+                op_idx,
+                "descriptor",
+            )
         }
     }
 }
 
-ReplayBeginRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkCommandBuffer, words: []u64, wi: int, op_idx: int) {
+ReplayBeginRendering(
+    st: mut VkDeviceState,
+    rs: mut ReplayState,
+    cmd: vulkan.VkCommandBuffer,
+    words: []u64,
+    wi: int,
+    op_idx: int,
+) {
     w0 := words[wi]
     w1 := words[wi + 1]
     flags := UnpackOpFlags(w0)
@@ -97,7 +114,7 @@ ReplayBeginRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkC
     has_depth := (flags & 0x10) != 0
 
     rs.active_swap_cnt = 0
-    var color_atts: [8]vulkan.VkRenderingAttachmentInfo = [mem.Zeroed[vulkan.VkRenderingAttachmentInfo](); 8]
+    var color_atts: [8]vulkan.VkRenderingAttachmentInfo = [Zero[vulkan.VkRenderingAttachmentInfo](); 8]
     var cur := wi + 2
 
     unsafe "cmd and views live during replay" {
@@ -125,7 +142,7 @@ ReplayBeginRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkC
                 }
                 src_st := if st.planted_bug == BugWrongAcqStage { vulkan.VkPipelineStage2TopOfPipeBit } else { vulkan.VkPipelineStage2ColorAttachmentOutputBit }
                 EmitSingleImageBarrier(
-                    &*st, cmd, HandleFrom[vulkan.VkImageT](vk_img), Cast[u32](vulkan.VkImageAspectColorBit),
+                    &st, cmd, HandleFrom[vulkan.VkImageT](vk_img), Cast[u32](vulkan.VkImageAspectColorBit),
                     0, 1, 0, 1,
                     old_lay, vulkan.VkImageLayoutColorAttachmentOptimal,
                     src_st, 0,
@@ -135,11 +152,22 @@ ReplayBeginRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkC
                 rs.active_swap_views[rs.active_swap_cnt] = view_id
                 rs.active_swap_cnt += 1
             } else {
-                TrackCheckTexLayout(&*st, vrec.tex_id, vrec.first_mip, vrec.mip_count, vrec.first_layer, vrec.layer_count, vrec.plane_mask, vulkan.VkImageLayoutColorAttachmentOptimal, op_idx, "color_attachment")
+                TrackCheckTexLayout(
+                    &st,
+                    vrec.tex_id,
+                    vrec.first_mip,
+                    vrec.mip_count,
+                    vrec.first_layer,
+                    vrec.layer_count,
+                    vrec.plane_mask,
+                    vulkan.VkImageLayoutColorAttachmentOptimal,
+                    op_idx,
+                    "color_attachment",
+                )
             }
 
-            var cv := mem.Zeroed[vulkan.VkClearValue]()
-            var ccv := mem.Zeroed[vulkan.VkClearColorValue]()
+            var cv := Zero[vulkan.VkClearValue]()
+            var ccv := Zero[vulkan.VkClearColorValue]()
             if num_kind == 1 {
                 (mut ccv).SetUint32([Cast[u32](cr), Cast[u32](cg), Cast[u32](cb), Cast[u32](ca)])
             } else if num_kind == 2 {
@@ -157,15 +185,26 @@ ReplayBeginRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkC
             color_atts[ci].clear_value = cv
             if res_id != 0 {
                 rrec := st.views[Cast[int](res_id)]
-                TrackCheckTexLayout(&*st, rrec.tex_id, rrec.first_mip, rrec.mip_count, rrec.first_layer, rrec.layer_count, rrec.plane_mask, vulkan.VkImageLayoutColorAttachmentOptimal, op_idx, "resolve_attachment")
+                TrackCheckTexLayout(
+                    &st,
+                    rrec.tex_id,
+                    rrec.first_mip,
+                    rrec.mip_count,
+                    rrec.first_layer,
+                    rrec.layer_count,
+                    rrec.plane_mask,
+                    vulkan.VkImageLayoutColorAttachmentOptimal,
+                    op_idx,
+                    "resolve_attachment",
+                )
                 color_atts[ci].resolve_mode = vulkan.VkResolveModeAverageBit
                 color_atts[ci].resolve_image_view = HandleFrom[vulkan.VkImageViewT](rrec.vk_view)
                 color_atts[ci].resolve_image_layout = vulkan.VkImageLayoutColorAttachmentOptimal
             }
         }
 
-        var depth_att := mem.Zeroed[vulkan.VkRenderingAttachmentInfo]()
-        var stencil_att := mem.Zeroed[vulkan.VkRenderingAttachmentInfo]()
+        var depth_att := Zero[vulkan.VkRenderingAttachmentInfo]()
+        var stencil_att := Zero[vulkan.VkRenderingAttachmentInfo]()
         var has_stencil := false
         if has_depth {
             dview_id := words[cur]
@@ -180,10 +219,24 @@ ReplayBeginRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkC
 
             dv := st.views[Cast[int](dview_id)]
             dlay := if read_only { vulkan.VkImageLayoutDepthStencilReadOnlyOptimal } else { vulkan.VkImageLayoutDepthStencilAttachmentOptimal }
-            TrackCheckTexLayout(&*st, dv.tex_id, dv.first_mip, dv.mip_count, dv.first_layer, dv.layer_count, dv.plane_mask, dlay, op_idx, "depth_attachment")
+            TrackCheckTexLayout(
+                &st,
+                dv.tex_id,
+                dv.first_mip,
+                dv.mip_count,
+                dv.first_layer,
+                dv.layer_count,
+                dv.plane_mask,
+                dlay,
+                op_idx,
+                "depth_attachment",
+            )
 
-            var dcv := mem.Zeroed[vulkan.VkClearValue]()
-            (mut dcv).SetDepthStencil(vulkan.VkClearDepthStencilValue(depth: f32.FromBits(dclear_u), stencil: sclear_u))
+            var dcv := Zero[vulkan.VkClearValue]()
+            (mut dcv).SetDepthStencil(vulkan.VkClearDepthStencilValue(
+                depth: f32.FromBits(dclear_u),
+                stencil: sclear_u,
+            ))
 
             depth_att.s_type = vulkan.VkStructureTypeRenderingAttachmentInfo
             depth_att.image_view = HandleFrom[vulkan.VkImageViewT](dv.vk_view)
@@ -201,9 +254,12 @@ ReplayBeginRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkC
             }
         }
 
-        var ri := mem.Zeroed[vulkan.VkRenderingInfo]()
+        var ri := Zero[vulkan.VkRenderingInfo]()
         ri.s_type = vulkan.VkStructureTypeRenderingInfo
-        ri.render_area = vulkan.VkRect2D(offset: vulkan.VkOffset2D(x: 0, y: 0), extent: vulkan.VkExtent2D(width: w, height: h))
+        ri.render_area = vulkan.VkRect2D(
+            offset: vulkan.VkOffset2D(x: 0, y: 0),
+            extent: vulkan.VkExtent2D(width: w, height: h),
+        )
         ri.layer_count = 1
         ri.color_attachment_count = Cast[u32](color_cnt)
         ri.p_color_attachments = if color_cnt > 0 { raw.Data(&color_atts) } else { raw.Null[vulkan.VkRenderingAttachmentInfo]() }
@@ -215,9 +271,19 @@ ReplayBeginRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkC
         }
         st.dev_d.vk_cmd_begin_rendering.Must()(cmd, raw.Of(&ri))
         // Default viewport (Y-flipped to match D3D12 clip space) and full-extent scissor.
-        var vp := vulkan.VkViewport(x: 0.0, y: Cast[f32](h), width: Cast[f32](w), height: -Cast[f32](h), min_depth: 0.0, max_depth: 1.0)
+        var vp := vulkan.VkViewport(
+            x: 0.0,
+            y: Cast[f32](h),
+            width: Cast[f32](w),
+            height: -Cast[f32](h),
+            min_depth: 0.0,
+            max_depth: 1.0,
+        )
         st.dev_d.vk_cmd_set_viewport.Must()(cmd, 0, 1, raw.Of(&vp))
-        var rc := vulkan.VkRect2D(offset: vulkan.VkOffset2D(x: 0, y: 0), extent: vulkan.VkExtent2D(width: w, height: h))
+        var rc := vulkan.VkRect2D(
+            offset: vulkan.VkOffset2D(x: 0, y: 0),
+            extent: vulkan.VkExtent2D(width: w, height: h),
+        )
         st.dev_d.vk_cmd_set_scissor.Must()(cmd, 0, 1, raw.Of(&rc))
     }
 }
@@ -229,7 +295,7 @@ ReplayEndRendering(st: mut VkDeviceState, rs: mut ReplayState, cmd: vulkan.VkCom
             vrec := st.views[Cast[int](rs.active_swap_views[si])]
             vk_img := st.swapchains[Cast[int](vrec.sc_id)].images[int(vrec.sc_img_idx)].vk_image
             EmitSingleImageBarrier(
-                &*st, cmd, HandleFrom[vulkan.VkImageT](vk_img), Cast[u32](vulkan.VkImageAspectColorBit),
+                &st, cmd, HandleFrom[vulkan.VkImageT](vk_img), Cast[u32](vulkan.VkImageAspectColorBit),
                 0, 1, 0, 1,
                 vulkan.VkImageLayoutColorAttachmentOptimal, vulkan.VkImageLayoutPresentSrcKhr,
                 vulkan.VkPipelineStage2ColorAttachmentOutputBit, vulkan.VkAccess2ColorAttachmentWriteBit,
@@ -250,7 +316,7 @@ ReplayStreamChunks(
     barriers: []BarrierCmd,
     labels: []u8,
 ) {
-    var rs := ReplayState(cur_pipe_is_compute: false, cur_layout_id: 0, bound_bgs: [0; 4], active_swap_views: [0; 8], active_swap_cnt: 0)
+    var rs := Zero[ReplayState]()
     var op_idx := 0
     unsafe "cmd and all chunk word slices are valid during replay on the system stack" {
         for ci in 0..chunk_ptrs.Len() {
@@ -286,7 +352,11 @@ ReplayStreamChunks(
                         bp := if is_comp { vulkan.VkPipelineBindPointCompute } else { vulkan.VkPipelineBindPointGraphics }
                         rs.cur_pipe_is_compute = is_comp
                         rs.cur_layout_id = prec.layout_id
-                        st.dev_d.vk_cmd_bind_pipeline.Must()(cmd, bp, HandleFrom[vulkan.VkPipelineT](prec.vk_pipe))
+                        st.dev_d.vk_cmd_bind_pipeline.Must()(
+                            cmd,
+                            bp,
+                            HandleFrom[vulkan.VkPipelineT](prec.vk_pipe),
+                        )
                     }
                     OpSetGroup {
                         gi := Cast[u32](UnpackOpFlags(w0))
@@ -298,7 +368,18 @@ ReplayStreamChunks(
                             for vi in 0..bg.tex_views.Len() {
                                 v := &st.views[Cast[int](bg.tex_views[vi])]
                                 want := if v.is_depth { vulkan.VkImageLayoutDepthStencilReadOnlyOptimal } else { vulkan.VkImageLayoutShaderReadOnlyOptimal }
-                                TrackCheckTexLayout(&*st, v.tex_id, v.first_mip, v.mip_count, v.first_layer, v.layer_count, v.plane_mask, want, op_idx, "descriptor")
+                                TrackCheckTexLayout(
+                                    &st,
+                                    v.tex_id,
+                                    v.first_mip,
+                                    v.mip_count,
+                                    v.first_layer,
+                                    v.layer_count,
+                                    v.plane_mask,
+                                    want,
+                                    op_idx,
+                                    "descriptor",
+                                )
                             }
                         }
                         var dyns: [4]u32 = [0; 4]
@@ -313,20 +394,40 @@ ReplayStreamChunks(
                         bp := if rs.cur_pipe_is_compute { vulkan.VkPipelineBindPointCompute } else { vulkan.VkPipelineBindPointGraphics }
                         vkl := HandleFrom[vulkan.VkPipelineLayoutT](st.pipe_layouts[Cast[int](rs.cur_layout_id)].vk_layout)
                         var dset := HandleFrom[vulkan.VkDescriptorSetT](bg.vk_set)
-                        st.dev_d.vk_cmd_bind_descriptor_sets.Must()(cmd, bp, vkl, gi, 1, raw.Of(&dset), Cast[u32](dc), if dc > 0 { raw.Data(&dyns) } else { raw.Null[u32]() })
+                        st.dev_d.vk_cmd_bind_descriptor_sets.Must()(
+                            cmd,
+                            bp,
+                            vkl,
+                            gi,
+                            1,
+                            raw.Of(&dset),
+                            Cast[u32](dc),
+                            if dc > 0 { raw.Data(&dyns) } else { raw.Null[u32]() },
+                        )
                     }
                     OpSetVertexBuffers {
                         slot := Cast[u32](UnpackOpFlags(w0))
                         bid := words[wi + 1]
                         off := u64(UnpackLo32(words[wi + 2]))
                         var buf := HandleFrom[vulkan.VkBufferT](st.buffers[Cast[int](bid)].vk_buffer)
-                        st.dev_d.vk_cmd_bind_vertex_buffers.Must()(cmd, slot, 1, raw.Of(&buf), raw.Of(&off))
+                        st.dev_d.vk_cmd_bind_vertex_buffers.Must()(
+                            cmd,
+                            slot,
+                            1,
+                            raw.Of(&buf),
+                            raw.Of(&off),
+                        )
                     }
                     OpSetIndexBuffer {
                         itype := if UnpackOpFlags(w0) == 1 { vulkan.VkIndexTypeUint32 } else { vulkan.VkIndexTypeUint16 }
                         bid := words[wi + 1]
                         off := words[wi + 2]
-                        st.dev_d.vk_cmd_bind_index_buffer.Must()(cmd, HandleFrom[vulkan.VkBufferT](st.buffers[Cast[int](bid)].vk_buffer), off, itype)
+                        st.dev_d.vk_cmd_bind_index_buffer.Must()(
+                            cmd,
+                            HandleFrom[vulkan.VkBufferT](st.buffers[Cast[int](bid)].vk_buffer),
+                            off,
+                            itype,
+                        )
                     }
                     OpSetViewport {
                         x := f32.FromBits(UnpackLo32(words[wi + 1]))
@@ -336,7 +437,14 @@ ReplayStreamChunks(
                         zmin := f32.FromBits(UnpackLo32(words[wi + 3]))
                         zmax := f32.FromBits(UnpackHi32(words[wi + 3]))
                         // Negative height flips Y to match D3D12 clip space.
-                        var vp := vulkan.VkViewport(x: x, y: y + h, width: w, height: -h, min_depth: zmin, max_depth: zmax)
+                        var vp := vulkan.VkViewport(
+                            x,
+                            y: y + h,
+                            width: w,
+                            height: -h,
+                            min_depth: zmin,
+                            max_depth: zmax,
+                        )
                         st.dev_d.vk_cmd_set_viewport.Must()(cmd, 0, 1, raw.Of(&vp))
                     }
                     OpSetScissor {
@@ -344,7 +452,10 @@ ReplayStreamChunks(
                         sy := Cast[i32](UnpackHi32(words[wi + 1]))
                         sw := UnpackLo32(words[wi + 2])
                         sh := UnpackHi32(words[wi + 2])
-                        var rc := vulkan.VkRect2D(offset: vulkan.VkOffset2D(x: sx, y: sy), extent: vulkan.VkExtent2D(width: sw, height: sh))
+                        var rc := vulkan.VkRect2D(
+                            offset: vulkan.VkOffset2D(x: sx, y: sy),
+                            extent: vulkan.VkExtent2D(width: sw, height: sh),
+                        )
                         st.dev_d.vk_cmd_set_scissor.Must()(cmd, 0, 1, raw.Of(&rc))
                     }
                     OpSetBlendConst {
@@ -358,16 +469,27 @@ ReplayStreamChunks(
                     }
                     OpSetStencilRef {
                         sref := UnpackOpArg(w0)
-                        st.dev_d.vk_cmd_set_stencil_reference.Must()(cmd, Cast[u32](vulkan.VkStencilFaceFrontAndBack), sref)
+                        st.dev_d.vk_cmd_set_stencil_reference.Must()(
+                            cmd,
+                            Cast[u32](vulkan.VkStencilFaceFrontAndBack),
+                            sref,
+                        )
                     }
                     OpSetImmediates {
                         sz := UnpackOpArg(w0)
                         vkl := HandleFrom[vulkan.VkPipelineLayoutT](st.pipe_layouts[Cast[int](rs.cur_layout_id)].vk_layout)
                         stages := Cast[u32](vulkan.VkShaderStageVertexBit) | Cast[u32](vulkan.VkShaderStageFragmentBit) | Cast[u32](vulkan.VkShaderStageComputeBit)
-                        st.dev_d.vk_cmd_push_constants.Must()(cmd, vkl, stages, 0, sz, raw.PtrCast[u64, void](raw.Of(&words[wi + 1])))
+                        st.dev_d.vk_cmd_push_constants.Must()(
+                            cmd,
+                            vkl,
+                            stages,
+                            0,
+                            sz,
+                            raw.PtrCast[u64, void](raw.Of(&words[wi + 1])),
+                        )
                     }
                     OpDraw {
-                        CheckBoundGroupsLayouts(&*st, &rs, op_idx)
+                        CheckBoundGroupsLayouts(&st, &rs, op_idx)
                         verts := UnpackOpArg(w0)
                         insts := UnpackLo32(words[wi + 1])
                         fv := UnpackHi32(words[wi + 1])
@@ -375,7 +497,7 @@ ReplayStreamChunks(
                         st.dev_d.vk_cmd_draw.Must()(cmd, verts, insts, fv, fi)
                     }
                     OpDrawIndexed {
-                        CheckBoundGroupsLayouts(&*st, &rs, op_idx)
+                        CheckBoundGroupsLayouts(&st, &rs, op_idx)
                         inds := UnpackOpArg(w0)
                         insts := UnpackLo32(words[wi + 1])
                         find := UnpackHi32(words[wi + 1])
@@ -384,7 +506,7 @@ ReplayStreamChunks(
                         st.dev_d.vk_cmd_draw_indexed.Must()(cmd, inds, insts, find, bv, fi)
                     }
                     OpDispatch {
-                        CheckBoundGroupsLayouts(&*st, &rs, op_idx)
+                        CheckBoundGroupsLayouts(&st, &rs, op_idx)
                         gx := UnpackOpArg(w0)
                         gy := UnpackLo32(words[wi + 1])
                         gz := UnpackHi32(words[wi + 1])
@@ -397,7 +519,11 @@ ReplayStreamChunks(
                             src_buf := if UnpackOpFlags(w0) == 1 { src_ref } else { st.buffers[Cast[int](src_ref)].vk_buffer }
                             src := HandleFrom[vulkan.VkBufferT](src_buf)
                             dst := HandleFrom[vulkan.VkBufferT](st.buffers[Cast[int](words[wi + 2])].vk_buffer)
-                            var reg := vulkan.VkBufferCopy(src_offset: words[wi + 3], dst_offset: words[wi + 4], size: n)
+                            var reg := vulkan.VkBufferCopy(
+                                src_offset: words[wi + 3],
+                                dst_offset: words[wi + 4],
+                                size: n,
+                            )
                             st.dev_d.vk_cmd_copy_buffer.Must()(cmd, src, dst, 1, raw.Of(&reg))
                         }
                     }
@@ -416,7 +542,18 @@ ReplayStreamChunks(
                         sh := UnpackHi32(words[wi + 6])
                         dlay := UnpackLo32(words[wi + 7])
                         slays := UnpackHi32(words[wi + 7])
-                        TrackCheckTexLayout(&*st, tid, int(mip), 1, int(dlay), int(slays), pmask, vulkan.VkImageLayoutTransferDstOptimal, op_idx, "copy_b2t")
+                        TrackCheckTexLayout(
+                            &st,
+                            tid,
+                            int(mip),
+                            1,
+                            int(dlay),
+                            int(slays),
+                            pmask,
+                            vulkan.VkImageLayoutTransferDstOptimal,
+                            op_idx,
+                            "copy_b2t",
+                        )
                         row_texels := Cast[u32]((bpr / tex.block_bytes) * tex.block_w)
                         img_h := Cast[u32](rpl * tex.block_h)
                         var reg := vulkan.VkBufferImageCopy(
@@ -432,7 +569,14 @@ ReplayStreamChunks(
                             image_offset: vulkan.VkOffset3D(x: dx, y: dy, z: 0),
                             image_extent: vulkan.VkExtent3D(width: sw, height: sh, depth: 1),
                         )
-                        st.dev_d.vk_cmd_copy_buffer_to_image.Must()(cmd, src, HandleFrom[vulkan.VkImageT](tex.vk_image), vulkan.VkImageLayoutTransferDstOptimal, 1, raw.Of(&reg))
+                        st.dev_d.vk_cmd_copy_buffer_to_image.Must()(
+                            cmd,
+                            src,
+                            HandleFrom[vulkan.VkImageT](tex.vk_image),
+                            vulkan.VkImageLayoutTransferDstOptimal,
+                            1,
+                            raw.Of(&reg),
+                        )
                     }
                     OpCopyTextureToBuffer {
                         pmask := Trunc[u8](UnpackOpFlags(w0))
@@ -449,7 +593,18 @@ ReplayStreamChunks(
                         sh := UnpackHi32(words[wi + 6])
                         slay := UnpackLo32(words[wi + 7])
                         slays := UnpackHi32(words[wi + 7])
-                        TrackCheckTexLayout(&*st, tid, int(mip), 1, int(slay), int(slays), pmask, vulkan.VkImageLayoutTransferSrcOptimal, op_idx, "copy_t2b")
+                        TrackCheckTexLayout(
+                            &st,
+                            tid,
+                            int(mip),
+                            1,
+                            int(slay),
+                            int(slays),
+                            pmask,
+                            vulkan.VkImageLayoutTransferSrcOptimal,
+                            op_idx,
+                            "copy_t2b",
+                        )
                         row_texels := Cast[u32]((bpr / tex.block_bytes) * tex.block_w)
                         img_h := Cast[u32](rpl * tex.block_h)
                         var reg := vulkan.VkBufferImageCopy(
@@ -465,7 +620,14 @@ ReplayStreamChunks(
                             image_offset: vulkan.VkOffset3D(x: sx, y: sy, z: 0),
                             image_extent: vulkan.VkExtent3D(width: sw, height: sh, depth: 1),
                         )
-                        st.dev_d.vk_cmd_copy_image_to_buffer.Must()(cmd, HandleFrom[vulkan.VkImageT](tex.vk_image), vulkan.VkImageLayoutTransferSrcOptimal, dst, 1, raw.Of(&reg))
+                        st.dev_d.vk_cmd_copy_image_to_buffer.Must()(
+                            cmd,
+                            HandleFrom[vulkan.VkImageT](tex.vk_image),
+                            vulkan.VkImageLayoutTransferSrcOptimal,
+                            dst,
+                            1,
+                            raw.Of(&reg),
+                        )
                     }
                     OpCopyTexture {
                         pmask := Trunc[u8](UnpackOpFlags(w0))
@@ -484,17 +646,57 @@ ReplayStreamChunks(
                         dy := Cast[i32](UnpackHi32(words[wi + 6]))
                         slay := UnpackLo32(words[wi + 7])
                         dlay := UnpackHi32(words[wi + 7])
-                        TrackCheckTexLayout(&*st, stid, int(smip), 1, int(slay), int(layers), pmask, vulkan.VkImageLayoutTransferSrcOptimal, op_idx, "copy_tex_src")
-                        TrackCheckTexLayout(&*st, dtid, int(dmip), 1, int(dlay), int(layers), pmask, vulkan.VkImageLayoutTransferDstOptimal, op_idx, "copy_tex_dst")
+                        TrackCheckTexLayout(
+                            &st,
+                            stid,
+                            int(smip),
+                            1,
+                            int(slay),
+                            int(layers),
+                            pmask,
+                            vulkan.VkImageLayoutTransferSrcOptimal,
+                            op_idx,
+                            "copy_tex_src",
+                        )
+                        TrackCheckTexLayout(
+                            &st,
+                            dtid,
+                            int(dmip),
+                            1,
+                            int(dlay),
+                            int(layers),
+                            pmask,
+                            vulkan.VkImageLayoutTransferDstOptimal,
+                            op_idx,
+                            "copy_tex_dst",
+                        )
                         asp := AspectForBarrier(stex.is_depth, stex.has_stencil, pmask)
                         var reg := vulkan.VkImageCopy(
-                            src_subresource: vulkan.VkImageSubresourceLayers(aspect_mask: asp, mip_level: smip, base_array_layer: slay, layer_count: layers),
+                            src_subresource: vulkan.VkImageSubresourceLayers(
+                                aspect_mask: asp,
+                                mip_level: smip,
+                                base_array_layer: slay,
+                                layer_count: layers,
+                            ),
                             src_offset: vulkan.VkOffset3D(x: sx, y: sy, z: 0),
-                            dst_subresource: vulkan.VkImageSubresourceLayers(aspect_mask: asp, mip_level: dmip, base_array_layer: dlay, layer_count: layers),
+                            dst_subresource: vulkan.VkImageSubresourceLayers(
+                                aspect_mask: asp,
+                                mip_level: dmip,
+                                base_array_layer: dlay,
+                                layer_count: layers,
+                            ),
                             dst_offset: vulkan.VkOffset3D(x: dx, y: dy, z: 0),
                             extent: vulkan.VkExtent3D(width: sw, height: sh, depth: 1),
                         )
-                        st.dev_d.vk_cmd_copy_image.Must()(cmd, HandleFrom[vulkan.VkImageT](stex.vk_image), vulkan.VkImageLayoutTransferSrcOptimal, HandleFrom[vulkan.VkImageT](dtex.vk_image), vulkan.VkImageLayoutTransferDstOptimal, 1, raw.Of(&reg))
+                        st.dev_d.vk_cmd_copy_image.Must()(
+                            cmd,
+                            HandleFrom[vulkan.VkImageT](stex.vk_image),
+                            vulkan.VkImageLayoutTransferSrcOptimal,
+                            HandleFrom[vulkan.VkImageT](dtex.vk_image),
+                            vulkan.VkImageLayoutTransferDstOptimal,
+                            1,
+                            raw.Of(&reg),
+                        )
                     }
                     OpClearBuffer {
                         n := u64(UnpackOpArg(w0))
@@ -515,7 +717,7 @@ ReplayStreamChunks(
                                     for k in 0..cn {
                                         lbuf[k] = labels[off + k]
                                     }
-                                    var li := mem.Zeroed[vulkan.VkDebugUtilsLabelExt]()
+                                    var li := Zero[vulkan.VkDebugUtilsLabelExt]()
                                     li.s_type = vulkan.VkStructureTypeDebugUtilsLabelExt
                                     li.p_label_name = raw.Data(&lbuf)
                                     bfn(cmd, raw.Of(&li))

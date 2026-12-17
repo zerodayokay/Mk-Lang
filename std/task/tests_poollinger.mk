@@ -90,7 +90,12 @@ test "RT-Os-PoolLinger-Rule a carrier lingers for a pool park for at most PoolLi
 // PlMany runs n quick jobs (PQuick) and counts the wrong results in bad.
 PlMany(io: Io, base: i64, n: int, bad: &raw.Atomic[u32]) {
     for k in 0..n {
-        if PRun(PQuick, raw.Null[sys.Sem](), base + Trunc[i64](k), false) != (base + Trunc[i64](k)) * 3 {
+        if PRun(
+            PQuick,
+            raw.Null[sys.Sem](),
+            base + Trunc[i64](k),
+            false,
+        ) != (base + Trunc[i64](k)) * 3 {
             _ = bad.Add(1)
         }
     }

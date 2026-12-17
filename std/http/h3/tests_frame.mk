@@ -39,7 +39,19 @@ test "RFC 9114 8.1: error codes 0x0100 to 0x0110 have their registered values" {
 
 test "HTTP/3 varint codec and GREASE helpers" {
     var buf: [16]u8 = [0; 16]
-    for v in [u64(0), u64(37), u64(63), u64(64), u64(15293), u64(16383), u64(16384), u64(494878333), u64(1073741823), u64(1073741824), MaxVarint] {
+    for v in [
+        u64(0),
+        u64(37),
+        u64(63),
+        u64(64),
+        u64(15293),
+        u64(16383),
+        u64(16384),
+        u64(494878333),
+        u64(1073741823),
+        u64(1073741824),
+        MaxVarint,
+    ] {
         n := WriteVarint(mut buf, v)
         Assert(n == VarintLen(v) && n > 0)
         dec := ReadVarint(buf[0..n], 0).Must()

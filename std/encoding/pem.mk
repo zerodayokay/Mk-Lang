@@ -122,9 +122,7 @@ export ParsePem(a: &Arena, text: str into a): Error|OutOfMemory!List[PemBlock] f
             bl := LineAt(b, j)
             line := Trimmed(text, j, bl.end)
             if line.StartsWith(PemEnd) {
-                named := Boundary(line, PemEnd) else {
-                    fail BadInput(offset: j)
-                }
+                named := Boundary(line, PemEnd) else fail BadInput(offset: j)
                 if named != label {
                     fail BadInput(offset: j)
                 }
@@ -155,10 +153,8 @@ export ParsePem(a: &Arena, text: str into a): Error|OutOfMemory!List[PemBlock] f
         }
         shape := StrictShape(chars[..], true)
         der := try a.Slice[u8](shape.out)
-        StrictTo(mut der[..], chars[..], shape, Base64) else {
-            fail BadInput(offset: begin)
-        }
-        try blocks.Push(PemBlock(label: label, der: der[..]))
+        StrictTo(mut der[..], chars[..], shape, Base64) else fail BadInput(offset: begin)
+        try blocks.Push(PemBlock(label, der: der[..]))
         i = after
     }
     return blocks

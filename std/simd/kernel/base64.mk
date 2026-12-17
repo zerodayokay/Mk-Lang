@@ -145,7 +145,13 @@ B64EncAvx512(dst: mut []u8, data: []u8, url: bool): (read: int, wrote: int) cpu 
     return (read: i, wrote: o)
 }
 
-B64EncAvx2(dst: mut []u8, data: []u8, url: bool, i0: int, o0: int): (read: int, wrote: int) cpu "avx2" {
+B64EncAvx2(
+    dst: mut []u8,
+    data: []u8,
+    url: bool,
+    i0: int,
+    o0: int,
+): (read: int, wrote: int) cpu "avx2" {
     shift := simd.Vec[u8, 16].FromArray(if url { B64UrlShift } else { B64StdShift })
     keep_hi := simd.Vec[u32, 8].Splat(0x0FC0FC00)
     keep_lo := simd.Vec[u32, 8].Splat(0x003F03F0)
@@ -256,7 +262,13 @@ export Base64EncodeKernel(dst: mut []u8, data: []u8, url: bool): (read: int, wro
 
 /// Encodes all of data into dst (which must have length >= total) and returns
 /// dst[0..total] directly as a valid ASCII str without re-scanning UTF-8.
-export Base64EncodeStrKernel(dst: mut []u8, data: []u8, url: bool, pad: bool, total: int): str from dst {
+export Base64EncodeStrKernel(
+    dst: mut []u8,
+    data: []u8,
+    url: bool,
+    pad: bool,
+    total: int,
+): str from dst {
     if total < 0 || dst.Len() < total {
         raw.Fail(2, "Base64EncodeStrKernel: dst too short")
     }
@@ -353,7 +365,13 @@ B64DecAvx512(dst: mut []u8, b: []u8, url: bool): (read: int, wrote: int) cpu "av
     return (read: i, wrote: o)
 }
 
-B64DecAvx2(dst: mut []u8, b: []u8, url: bool, i0: int, o0: int): (read: int, wrote: int) cpu "avx2" {
+B64DecAvx2(
+    dst: mut []u8,
+    b: []u8,
+    url: bool,
+    i0: int,
+    o0: int,
+): (read: int, wrote: int) cpu "avx2" {
     lo_table := simd.Vec[u8, 16].FromArray(if url { B64UrlLo } else { B64StdLo })
     hi_table := simd.Vec[u8, 16].FromArray(if url { B64UrlHi } else { B64StdHi })
     roll := simd.Vec[u8, 16].FromArray(if url { B64UrlRoll } else { B64StdRoll })

@@ -73,7 +73,12 @@ test "tasks share a Decoder by reference, and an Encoder moves into a task" (sys
     defer dec.Free(h)
     var fb := FieldBlock.New(h)
     defer fb.Free(h)
-    try Fits(h, mut dec, mut fb, try Unhex(sys.arena, "400a 6375 7374 6f6d 2d6b 6579 0d63 7573 746f 6d2d 6865 6164 6572"))
+    try Fits(
+        h,
+        mut dec,
+        mut fb,
+        try Unhex(sys.arena, "400a 6375 7374 6f6d 2d6b 6579 0d63 7573 746f 6d2d 6865 6164 6572"),
+    )
     var x := 0
     var y := 0
     scope s := sys.io.Scope() {

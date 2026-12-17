@@ -48,7 +48,7 @@ export view struct Breaks {
 /// mandatory only when s ends with a line break character. "" yields none.
 /// O(1); allocates nothing.
 export LineBreaks(s: str): Breaks {
-    return Breaks(text: s, pos: 0, done: false, raw: LbAL, p: LbSot, pp: LbSot, ctx: 0, num: NumNone, ri: false)
+    return Breaks(text: s, raw: LbAL, p: LbSot, pp: LbSot, num: NumNone, ..zero)
 }
 
 /// The next opportunity: its byte offset, and whether the line must end
@@ -349,7 +349,10 @@ Breaks.Rule(&self, b: []u8, k: int, qr: u8, qe: u8): u8 {
             return LineJoin
         }
     }
-    if LbHas(LbQuAll, p) && (qe & LbEastAsian == 0 || self.pp == LbSot || self.pp & LbEastAsian == 0) {
+    if LbHas(
+        LbQuAll,
+        p,
+    ) && (qe & LbEastAsian == 0 || self.pp == LbSot || self.pp & LbEastAsian == 0) {
         return LineJoin
     }
     // LB20

@@ -12,7 +12,24 @@
 import std.raw
 import std.simd
 
-const HexDigitArr: [16]u8 = [0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66]
+const HexDigitArr: [16]u8 = [
+    0x30,
+    0x31,
+    0x32,
+    0x33,
+    0x34,
+    0x35,
+    0x36,
+    0x37,
+    0x38,
+    0x39,
+    0x61,
+    0x62,
+    0x63,
+    0x64,
+    0x65,
+    0x66,
+]
 
 HexEncAvx512(dst: mut []u8, data: []u8): int cpu "avx512bw" {
     digits := simd.Vec[u8, 16].FromArray(HexDigitArr)
@@ -26,8 +43,14 @@ HexEncAvx512(dst: mut []u8, data: []u8): int cpu "avx512bw" {
             v := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(dp, i)))
             hi := simd.Lookup16[64](v >> 4, digits)
             lo := simd.Lookup16[64](v & nibble, digits)
-            raw.Write(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(op, 2 *% i)), hi.InterleaveLo(lo))
-            raw.Write(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(op, 2 *% i +% 64)), hi.InterleaveHi(lo))
+            raw.Write(
+                raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(op, 2 *% i)),
+                hi.InterleaveLo(lo),
+            )
+            raw.Write(
+                raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(op, 2 *% i +% 64)),
+                hi.InterleaveHi(lo),
+            )
             i = i +% 64
         }
     }
@@ -46,8 +69,14 @@ HexEncAvx2(dst: mut []u8, data: []u8, i0: int): int cpu "avx2" {
             v := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, i)))
             hi := simd.Lookup16[32](v >> 4, digits)
             lo := simd.Lookup16[32](v & nibble, digits)
-            raw.Write(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(op, 2 *% i)), hi.InterleaveLo(lo))
-            raw.Write(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(op, 2 *% i +% 32)), hi.InterleaveHi(lo))
+            raw.Write(
+                raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(op, 2 *% i)),
+                hi.InterleaveLo(lo),
+            )
+            raw.Write(
+                raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(op, 2 *% i +% 32)),
+                hi.InterleaveHi(lo),
+            )
             i = i +% 32
         }
     }
@@ -66,8 +95,14 @@ HexEncBase(dst: mut []u8, data: []u8, i0: int): int {
             v := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, i)))
             hi := simd.Lookup16[16](v >> 4, digits)
             lo := simd.Lookup16[16](v & nibble, digits)
-            raw.Write(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(op, 2 *% i)), hi.InterleaveLo(lo))
-            raw.Write(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(op, 2 *% i +% 16)), hi.InterleaveHi(lo))
+            raw.Write(
+                raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(op, 2 *% i)),
+                hi.InterleaveLo(lo),
+            )
+            raw.Write(
+                raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(op, 2 *% i +% 16)),
+                hi.InterleaveHi(lo),
+            )
             i = i +% 16
         }
     }

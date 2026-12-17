@@ -23,7 +23,10 @@ import std.simd
 // intrinsics' lane order, W[t] in lane 3: one reversal of the 16 bytes.
 Sha1Words(data: []u8, i: int): [4]u32 {
     v := simd.Vec[u8, 16].FromSlice(data, i)
-    return v.Shuffle(v, [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]).Reinterpret[u32, 4]().ToArray()
+    return v.Shuffle(
+        v,
+        [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+    ).Reinterpret[u32, 4]().ToArray()
 }
 
 // Sha1Add is a + b lanewise, wrapping.

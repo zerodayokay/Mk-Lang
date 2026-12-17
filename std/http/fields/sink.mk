@@ -33,7 +33,14 @@ export const DefaultTableBytes = 4096
 /// self and returns: the decoder must read the block to its end, or its
 /// table goes out of sync with the peer's.
 export interface Sink {
-    Add(mut self, a: &Alloc, name: []u8, value: []u8, never_index: bool, name_index: int): OutOfMemory!void
+    Add(
+        mut self,
+        a: &Alloc,
+        name: []u8,
+        value: []u8,
+        never_index: bool,
+        name_index: int,
+    ): OutOfMemory!void
 }
 /// A field an encoder reads: its name and value bytes, and whether it is
 /// sensitive. A sensitive field is sent never indexed (RFC 7541 6.2.3,

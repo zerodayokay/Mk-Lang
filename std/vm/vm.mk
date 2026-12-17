@@ -110,7 +110,7 @@ export Reserve(size: int, align: int): Error!Region {
             sys.Release(p, size)
             fail OutOfMemory
         }
-        return Region(at: raw.Addr(p), n: size, bits: raw.Addr(b), bitn: bitn, bdir: 0, dirn: 0)
+        return Region(at: raw.Addr(p), n: size, bits: raw.Addr(b), bitn, bdir: 0, dirn: 0)
     }
     b := sys.Reserve(bitn, ps)
     if raw.IsNull(b) {
@@ -124,7 +124,7 @@ export Reserve(size: int, align: int): Error!Region {
         sys.Release(p, size)
         fail OutOfMemory
     }
-    return Region(at: raw.Addr(p), n: size, bits: raw.Addr(b), bitn: bitn, bdir: raw.Addr(d), dirn: dirn)
+    return Region(at: raw.Addr(p), n: size, bits: raw.Addr(b), bitn, bdir: raw.Addr(d), dirn)
 }
 
 // DirBytes is the committed byte size of the two-level sparse bitmap directory
@@ -473,7 +473,10 @@ export Region.AsSharedBytes(&self, offset: int, len: int): atomic.SharedBytes fr
         BadRange("Region.AsSharedBytes: range out of bounds")
     }
     unsafe "offset..offset+len lies inside self's live reservation kept alive by from self; SharedBytes performs only atomic byte/word accesses" {
-        bytes := raw.Slice[atomic.Atomic[u8]](raw.FromAddr[atomic.Atomic[u8]](self.at + Trunc[uint](offset)), len)
+        bytes := raw.Slice[atomic.Atomic[u8]](
+            raw.FromAddr[atomic.Atomic[u8]](self.at + Trunc[uint](offset)),
+            len,
+        )
         return atomic.SharedBytes.FromAtomic(bytes)
     }
 }
@@ -483,7 +486,7 @@ export Region.AsSharedBytes(&self, offset: int, len: int): atomic.SharedBytes fr
 /// or the target does not support page queries.
 export Region.QueryPage(&self, offset: int): PageInfo {
     if offset < 0 || offset >= self.n {
-        return PageInfo(ok: false, reserved: false, committed: false, prot: Prot.None, other_prot: false, executable: false)
+        return Zero()
     }
     return QueryPage(self.at + Trunc[uint](offset))
 }
@@ -698,7 +701,7 @@ CodeMake(n: int, align: int, commit: bool): Error!CodeRegion {
     if commit {
         MarkPages(raw.Addr(b), 0, n / sys.PageSize(), true)
     }
-    return CodeRegion(c: c, n: n, bits: raw.Addr(b), bitn: bitn)
+    return CodeRegion(c, n, bits: raw.Addr(b), bitn)
 }
 
 // CodeSize is size rounded up to whole pages: Misaligned for a size that is
@@ -886,7 +889,7 @@ CodeOpen(c: sys.VmCode, bits: uint, offset: int, len: int): Error!CodeWriter {
             fail err
         }
     }
-    return CodeWriter(c: c, bits: bits, off: offset, len: len, ranged: false)
+    return CodeWriter(c, bits, off: offset, len, ranged: false)
 }
 
 // CodeOpenRange opens a window over [offset, offset + len), whole pages of
@@ -894,7 +897,7 @@ CodeOpen(c: sys.VmCode, bits: uint, offset: int, len: int): Error!CodeWriter {
 // that touches nothing.
 CodeOpenRange(c: sys.VmCode, bits: uint, offset: int, len: int): Error!CodeWriter {
     if len == 0 {
-        return CodeWriter(c: c, bits: bits, off: offset, len: 0, ranged: true)
+        return CodeWriter(c, bits, off: offset, len: 0, ranged: true)
     }
     ps := sys.PageSize()
     if !AllCommitted(bits, offset / ps, len / ps) {
@@ -911,7 +914,7 @@ CodeOpenRange(c: sys.VmCode, bits: uint, offset: int, len: int): Error!CodeWrite
             fail Os(code: ep)
         }
     }
-    return CodeWriter(c: c, bits: bits, off: offset, len: len, ranged: true)
+    return CodeWriter(c, bits, off: offset, len, ranged: true)
 }
 
 // CodeProtect sets each run of committed pages in [offset, offset + len) of

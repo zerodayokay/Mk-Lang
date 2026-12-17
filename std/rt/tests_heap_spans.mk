@@ -103,12 +103,12 @@ HsScan(hs: *HeapState, k: int): (s: *SegHeader, i: int, visits: int) {
             visits += 1
             i := RunScan((*s).free_pages, k)
             if i >= 0 {
-                return (s: s, i: i, visits: visits)
+                return (s, i, visits)
             }
             s = (*s).next
         }
     }
-    return (s: raw.Null[SegHeader](), i: -1, visits: visits)
+    return (s: raw.Null[SegHeader](), i: -1, visits)
 }
 
 // HsCheck asserts that the private cache hs is consistent and returns its
@@ -199,7 +199,7 @@ struct HsSpan {
 
 test "RT-HeapSpans-Model seeded span allocations and frees keep the queues exact, and a new segment comes only when no segment has the run" {
     var hs := MtCache()
-    var live: [48]HsSpan = [HsSpan(s: raw.Null[SegHeader](), i: 0, k: 0); 48]
+    var live: [48]HsSpan = [Zero[HsSpan](); 48]
     var nlive := 0
     var x: u64 = 0x9E37_79B9_7F4A_7C15
     for _ in 0..1_500 {
@@ -240,7 +240,7 @@ test "RT-HeapSpans-Model seeded span allocations and frees keep the queues exact
                 }
             }
             Assert(TakePages(raw.OfMut(mut hs), s, i, k))
-            live[nlive] = HsSpan(s: s, i: i, k: k)
+            live[nlive] = HsSpan(s, i, k)
             nlive += 1
         }
         _ = HsCheck(raw.OfMut(mut hs))

@@ -91,7 +91,10 @@ StdIn(row: *Site, d: str): bool {
 // Significant is whether a frame's row names code outside the start of
 // Main and of tasks: a site that is not std.task's, std.rt's or std.sys's.
 Significant(row: *Site): bool {
-    return !raw.IsNull(row) && !(StdIn(row, "std/task/") || StdIn(row, "std/rt/") || StdIn(row, "std/sys/"))
+    return !raw.IsNull(row) && !(StdIn(
+        row,
+        "std/task/",
+    ) || StdIn(row, "std/rt/") || StdIn(row, "std/sys/"))
 }
 
 // InImage is whether pc lies in the executable image Init recorded.
@@ -304,7 +307,7 @@ export StackRangeAt(sp: uint): (lo: uint, hi: uint) {
         slot := SlotOf(raw.FromAddr[u8](sp))
         if !raw.IsNull(slot) {
             hi := raw.Addr(slot)
-            return (lo: SlotBase(hi + Trunc[uint](HeaderBytes)), hi: hi)
+            return (lo: SlotBase(hi + Trunc[uint](HeaderBytes)), hi)
         }
     }
     cur := CurrentSlot()

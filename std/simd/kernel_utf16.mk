@@ -30,8 +30,17 @@ export Utf8To16Step(v: Vec[u8, 16]): (read: int, wrote: int, units: Vec[u16, 8])
         u = (w & Vec[u16, 8].Splat(0x7F)) | ((w & Vec[u16, 8].Splat(0x1F00)) >> 2)
     } else {
         w := p.Reinterpret[u32, 4]()
-        d := (w & Vec[u32, 4].Splat(0x7F)) | ((w & Vec[u32, 4].Splat(0x3F00)) >> 2) | ((w & Vec[u32, 4].Splat(0x0F0000)) >> 4)
-        u = d.Reinterpret[u8, 16]().Shuffle(Vec[u8, 16].Zero(), [0, 1, 4, 5, 8, 9, 12, 13, 16, 16, 16, 16, 16, 16, 16, 16]).Reinterpret[u16, 8]()
+        d := (w & Vec[
+            u32,
+            4,
+        ].Splat(0x7F)) | ((w & Vec[
+            u32,
+            4,
+        ].Splat(0x3F00)) >> 2) | ((w & Vec[u32, 4].Splat(0x0F0000)) >> 4)
+        u = d.Reinterpret[u8, 16]().Shuffle(
+            Vec[u8, 16].Zero(),
+            [0, 1, 4, 5, 8, 9, 12, 13, 16, 16, 16, 16, 16, 16, 16, 16],
+        ).Reinterpret[u16, 8]()
     }
     return (read: Cast[int]((e >> 10) & 0xF), wrote: Cast[int](e >> 14), units: u)
 }

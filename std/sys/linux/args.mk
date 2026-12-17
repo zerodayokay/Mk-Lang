@@ -155,7 +155,7 @@ export ReadEnv(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
         }
         i += 1
     }
-    return ArgsInfo(count: count, bytes: n)
+    return ArgsInfo(count, bytes: n)
 }
 
 /// GetEnvRaw scans envp from sp as ReadEnv does; the value's length,
@@ -281,5 +281,5 @@ export ImageBounds(sp: *u8): (lo: uint, hi: uint) {
     // (ThreadMade).
     // Edge: as the bounds above.
     Faults.main_tid.Store(Trunc[u32](ThreadId()))
-    return (lo: lo, hi: hi)
+    return (lo, hi)
 }

@@ -37,7 +37,7 @@ export struct Pool {
 
 /// A pool of certs, as a view of them. O(1); allocates nothing.
 export Pool.New(certs: []Certificate): Pool from certs {
-    return Pool(certs: certs, system: false)
+    return Pool(certs, system: false)
 }
 
 // BundleFiles are the usual bundle paths, in Go's order.
@@ -165,9 +165,7 @@ AddFile(a: &Arena into out, io: Io, p: str, out: mut List[Certificate]): Cancele
     var scratch := try a.Sub()
     defer scratch.Free()
     got := try ReadCapped(&scratch, io, p, MaxBundle)
-    raw := got else {
-        return false
-    }
+    raw := got else return false
     text := try Ascii(&scratch, raw)
     PemCertificates(a, text, false, out) else e {
         match e {
@@ -278,9 +276,7 @@ AddDir(a: &Arena into out, io: Io, d: str, out: mut List[Certificate]): Canceled
     var scratch := try a.Sub()
     defer scratch.Free()
     got := try ListDir(&scratch, io, d)
-    names := got else {
-        return
-    }
+    names := got else return
     for name in names {
         p := try scratch.Fmt("{d}/{name}", (d, name))
         if try SameDirLink(&scratch, io, p) {
@@ -316,15 +312,11 @@ ListDir(a: &Arena, io: Io, d: str): Canceled|OutOfMemory!?[]str from a {
                 }
             }
         }
-        entry := got else {
-            break
-        }
+        entry := got else break
         if entry.is_dir {
             continue
         }
-        name := entry.name.Str() else {
-            continue
-        }
+        name := entry.name.Str() else continue
         try list.Push(name)
     }
     names := list.Done()
@@ -365,9 +357,7 @@ EnvOf(a: &Arena, io: Io, name: str): OutOfMemory!str from a {
         return ""
     }
     sys := core.NewSystem(rt.Args(), rt.NativeIo(), a, rt.ProcessHeap(), rt.Proc())
-    v := sys.Env(name) else {
-        return ""
-    }
+    v := sys.Env(name) else return ""
     return try a.Dup(v)
 }
 

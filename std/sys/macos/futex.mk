@@ -143,13 +143,22 @@ export SemPost(s: &Sem, n: u32) {
 // ends it), for ThreadJoin and ThreadStart's handshake.
 WaitWord(w: *raw.Atomic[u32], v: u32) {
     unsafe "w is a live word the waker writes and then wakes" {
-        _ = __ulock_wait(UlCompareAndWait | UlfNoErrno, raw.PtrCast[raw.Atomic[u32], u8](w), u64(v), 0)
+        _ = __ulock_wait(
+            UlCompareAndWait | UlfNoErrno,
+            raw.PtrCast[raw.Atomic[u32], u8](w),
+            u64(v),
+            0,
+        )
     }
 }
 
 // WakeWord wakes every waiter on the u32 at w.
 WakeWord(w: *raw.Atomic[u32]) {
     unsafe "w is a live word its waiters compare" {
-        _ = __ulock_wake(UlCompareAndWait | UlfNoErrno | UlfWakeAll, raw.PtrCast[raw.Atomic[u32], u8](w), 0)
+        _ = __ulock_wake(
+            UlCompareAndWait | UlfNoErrno | UlfWakeAll,
+            raw.PtrCast[raw.Atomic[u32], u8](w),
+            0,
+        )
     }
 }

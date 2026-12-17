@@ -19,17 +19,11 @@ import std.time
 // the order they arrive in is the interleaving.
 SimWorker(io: Io, ch: &Chan[int], i: int) {
     for j in 0..10 {
-        ch.Send(io, i * 100 + j) else {
-            return
-        }
+        ch.Send(io, i * 100 + j) else return
         if (i + j) % 3 == 0 {
-            io.Sleep(core.DurationOf(Cast[i64](10 * (i + 1)) * 1000)) else {
-                return
-            }
+            io.Sleep(core.DurationOf(Cast[i64](10 * (i + 1)) * 1000)) else return
         } else {
-            io.Yield() else {
-                return
-            }
+            io.Yield() else return
         }
     }
 }
@@ -42,9 +36,7 @@ SimRoot(io: Io, ch: &Chan[int], out: &raw.Atomic[u64]) {
             s.go SimWorker(io, ch, i)
         }
         for _ in 0..40 {
-            v := ch.Recv(io) else {
-                break
-            }
+            v := ch.Recv(io) else break
             d = FnvU64(d, Cast[u64](v))
             n += 1
         }
@@ -55,9 +47,7 @@ SimRoot(io: Io, ch: &Chan[int], out: &raw.Atomic[u64]) {
 }
 
 SimInterleave(a: &Arena, seed: u64): u64 {
-    ch := Chan[int].New(a.Alloc(), 2) else {
-        return 0
-    }
+    ch := Chan[int].New(a.Alloc(), 2) else return 0
     var s := Sim.New(a, seed) else {
         ch.Free(a.Alloc())
         return 0
@@ -95,9 +85,7 @@ test "SIM: one seed gives one interleaving of several tasks, another seed anothe
 // for the client (the baton passes), and the client's Stream.Close ends
 // the server's stream.
 SimSrv(io: Io, out: &raw.Atomic[u64]) {
-    l := net.Listen(io, "127.0.0.1:7100") else {
-        return
-    }
+    l := net.Listen(io, "127.0.0.1:7100") else return
     c := l.Accept(io) else {
         l.Close()
         return
@@ -105,9 +93,7 @@ SimSrv(io: Io, out: &raw.Atomic[u64]) {
     var buf: [64]u8 = [0; 64]
     var sum: u64 = 0
     for {
-        k := c.Read(io, mut buf) else {
-            break
-        }
+        k := c.Read(io, mut buf) else break
         if k == 0 {
             break
         }
@@ -124,9 +110,7 @@ SimCli(io: Io, tries: &raw.Atomic[u64]) {
     for _ in 0..100 {
         _ = tries.Add(1)
         c := net.Dial(io, "127.0.0.1:7100") else {
-            io.Sleep(core.DurationOf(1_000_000)) else {
-                return
-            }
+            io.Sleep(core.DurationOf(1_000_000)) else return
             continue
         }
         var msg: [300]u8 = [3; 300]
@@ -288,9 +272,7 @@ SimCollect(io: Io, ch: &Chan[int], out: &raw.Atomic[u64]) {
     var d: u64 = FnvSeed
     var n := 0
     for _ in 0..40 {
-        v := ch.Recv(io) else {
-            break
-        }
+        v := ch.Recv(io) else break
         d = FnvU64(d, Cast[u64](v))
         n += 1
     }
@@ -300,9 +282,7 @@ SimCollect(io: Io, ch: &Chan[int], out: &raw.Atomic[u64]) {
 }
 
 SimDirect(a: &Arena, seed: u64): u64 {
-    ch := Chan[int].New(a.Alloc(), 2) else {
-        return 0
-    }
+    ch := Chan[int].New(a.Alloc(), 2) else return 0
     var s := Sim.New(a, seed) else {
         ch.Free(a.Alloc())
         return 0
@@ -364,9 +344,7 @@ test "SIM a deadlock with a joining task is called at once, not after a grace wa
 // The overdue tasks: a sleeper whose deadline the clock has passed runs
 // at the next choice, ahead of a demoted spinner.
 OverdueSleeper(io: Io, ch: &Chan[int]) {
-    io.Sleep(time.Millis(1)) else {
-        return
-    }
+    io.Sleep(time.Millis(1)) else return
     ch.Send(io, 1) else {
     }
 }
@@ -374,9 +352,7 @@ OverdueSleeper(io: Io, ch: &Chan[int]) {
 OverdueSpinner(io: Io, ch: &Chan[int]) {
     start := time.Now(io)
     for time.Now(io).Since(start).Nanos() < 5_000_000 {
-        io.Yield() else {
-            return
-        }
+        io.Yield() else return
     }
     ch.Send(io, 2) else {
     }
@@ -386,29 +362,21 @@ OverdueRoot(io: Io, ch: &Chan[int], first: &raw.Atomic[u64]) {
     scope s := io.Scope() {
         s.go OverdueSleeper(io, ch)
         s.go OverdueSpinner(io, ch)
-        v := ch.Recv(io) else {
-            return
-        }
+        v := ch.Recv(io) else return
         first.Store(Cast[u64](v))
-        _ = ch.Recv(io) else {
-            return
-        }
+        _ = ch.Recv(io) else return
     }
 }
 
 OverdueFlag(io: Io, flag: &raw.Atomic[u64]) {
-    io.Sleep(time.Millis(1)) else {
-        return
-    }
+    io.Sleep(time.Millis(1)) else return
     flag.Store(1)
 }
 
 OverdueWait(io: Io, flag: &raw.Atomic[u64], seen: &raw.Atomic[u64]) {
     var k: u64 = 0
     for k < 1_000_000 && flag.Load() == 0 {
-        io.Yield() else {
-            return
-        }
+        io.Yield() else return
         k += 1
     }
     if flag.Load() == 1 {
@@ -453,9 +421,7 @@ test "SIM an overdue sleeper runs at the next choice, so a yield loop waiting fo
 // sleep beside a network exchange takes 1 ms of simulated time, and the
 // sleep may end first.
 NapServer(io: Io, port: str) {
-    l := net.Listen(io, port) else {
-        return
-    }
+    l := net.Listen(io, port) else return
     c := l.Accept(io) else {
         l.Close()
         return
@@ -470,9 +436,7 @@ NapServer(io: Io, port: str) {
 NapClient(io: Io, port: str, order: &raw.Atomic[u64], got: &raw.Atomic[u64]) {
     for _ in 0..50 {
         c := net.Dial(io, port) else {
-            io.Sleep(time.Millis(1)) else {
-                return
-            }
+            io.Sleep(time.Millis(1)) else return
             continue
         }
         var buf: [1]u8 = [0]
@@ -490,9 +454,7 @@ NapClient(io: Io, port: str, order: &raw.Atomic[u64], got: &raw.Atomic[u64]) {
 
 Napper(io: Io, order: &raw.Atomic[u64], nap: &raw.Atomic[u64], at: &raw.Atomic[u64]) {
     t0 := time.Now(io)
-    io.Sleep(time.Millis(1)) else {
-        return
-    }
+    io.Sleep(time.Millis(1)) else return
     nap.Store(Cast[u64](time.Now(io).Since(t0).Nanos()))
     at.Store(order.Add(1) + 1)
 }
@@ -530,9 +492,7 @@ test "SIM a sleep beside network I/O fires on time, and may fire before the repl
 // every time.
 RaceIncr(io: Io) {
     var b: [1]u8 = [0]
-    var f := fs.Open(io, "c") else {
-        return
-    }
+    var f := fs.Open(io, "c") else return
     n := f.ReadAt(io, 0, mut b) else {
         f.Abandon()
         return
@@ -549,9 +509,7 @@ RaceIncr(io: Io) {
 }
 
 RaceRun(a: &Arena, seed: u64): int {
-    var s := Sim.New(a, seed) else {
-        return -1
-    }
+    var s := Sim.New(a, seed) else return -1
     io := s.Io()
     var z: [1]u8 = [0]
     fs.WriteAll(io, "c", &z) else {
@@ -597,9 +555,7 @@ test "SIM a race between Io calls that do not park is reachable, one result per 
 // FedWorker receives one value: main feeds it over a channel after Io
 // calls of its own, and the worker's receive is not a deadlock.
 FedWorker(io: Io, ch: &Chan[int], res: &raw.Atomic[u64]) {
-    v := ch.Recv(io) else {
-        return
-    }
+    v := ch.Recv(io) else return
     res.Store(Cast[u64](v))
 }
 
@@ -635,9 +591,7 @@ test "SIM main writing files and then sending to its worker is not a deadlock" (
 // the watcher, for most seeds.
 ChangeCounter(io: Io, cnt: &raw.Atomic[u64]) {
     for k in 0..600 {
-        l := net.Listen(io, "127.0.0.1:0") else {
-            return
-        }
+        l := net.Listen(io, "127.0.0.1:0") else return
         l.Close()
         cnt.Store(Cast[u64](k + 1))
     }
@@ -652,26 +606,20 @@ ChangeWatcher(io: Io, cnt: &raw.Atomic[u64], mid: &raw.Atomic[u64]) {
         if c == 600 {
             return
         }
-        io.Yield() else {
-            return
-        }
+        io.Yield() else return
     }
 }
 
 // ChangeMid: the watcher saw the counter part way, in the run after `before` main operations and
 // `restarts` Restarts.
 ChangeMid(a: &Arena, seed: u64, before: int, restarts: int): bool {
-    var s := Sim.New(a, seed) else {
-        return false
-    }
+    var s := Sim.New(a, seed) else return false
     var io := s.Io()
     for _ in 0..restarts {
         io = s.Restart()
     }
     for _ in 0..before {
-        l := net.Listen(io, "127.0.0.1:0") else {
-            break
-        }
+        l := net.Listen(io, "127.0.0.1:0") else break
         l.Close()
     }
     cnt := raw.Atomic[u64].New(0)
@@ -715,9 +663,7 @@ SendSeven(io: Io, ch: &Chan[int]) {
 // TapeRecv: main spawns SendSeven under io and receives its value; -1 when
 // none came.
 TapeRecv(a: &Alloc, io: Io): int {
-    ch := Chan[int].New(a, 1) else {
-        return -1
-    }
+    ch := Chan[int].New(a, 1) else return -1
     var got := -1
     scope sc := io.Scope() {
         sc.go SendSeven(io, &ch)
@@ -734,13 +680,9 @@ TapeRecv(a: &Alloc, io: Io): int {
 PingPong(io: Io, inp: &Chan[int], out: &Chan[int], n: int, sum: &raw.Atomic[u64]) {
     var t: u64 = 0
     for _ in 0..n {
-        v := inp.Recv(io) else {
-            return
-        }
+        v := inp.Recv(io) else return
         t += Cast[u64](v)
-        out.Send(io, v + 1) else {
-            return
-        }
+        out.Send(io, v + 1) else return
     }
     sum.Store(t)
 }
@@ -748,9 +690,7 @@ PingPong(io: Io, inp: &Chan[int], out: &Chan[int], n: int, sum: &raw.Atomic[u64]
 // TapePing plays 500 rounds of ping-pong between main and a task under io:
 // true when main ends with 500 and the task's sum is 0 + 1 + ... + 499.
 TapePing(a: &Alloc, io: Io): bool {
-    ping := Chan[int].New(a, 1) else {
-        return false
-    }
+    ping := Chan[int].New(a, 1) else return false
     pong := Chan[int].New(a, 1) else {
         ping.Free(a)
         return false
@@ -760,12 +700,8 @@ TapePing(a: &Alloc, io: Io): bool {
     scope sc := io.Scope() {
         sc.go PingPong(io, &ping, &pong, 500, &sum)
         for _ in 0..500 {
-            ping.Send(io, v) else {
-                break
-            }
-            v = pong.Recv(io) else {
-                break
-            }
+            ping.Send(io, v) else break
+            v = pong.Recv(io) else break
         }
     }
     pong.Free(a)

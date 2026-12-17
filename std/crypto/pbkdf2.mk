@@ -14,8 +14,14 @@ const Pbkdf2Sha512Len: int = 64
 const Pbkdf2CounterBytes: int = 4
 const Pbkdf2MaxBlocks: int = 0xFFFFFFFF
 
-// Pbkdf2Block256 computes one 32-byte PBKDF2-HMAC-SHA256 block T_i into t.
-Pbkdf2Block256(k: &Hmac256Key, salt: []u8, block_idx: u32, iterations: int, t: mut [Pbkdf2Sha256Len]u8) {
+// Pbkdf2Block256 computes one 32-byte PBKDF2 with HMAC and SHA-256 block T_i into t.
+Pbkdf2Block256(
+    k: &Hmac256Key,
+    salt: []u8,
+    block_idx: u32,
+    iterations: int,
+    t: mut [Pbkdf2Sha256Len]u8,
+) {
     var ctr: [Pbkdf2CounterBytes]u8 = [0; Pbkdf2CounterBytes]
     PutBe32(mut ctr, 0, block_idx)
     var s := k.inner
@@ -34,8 +40,14 @@ Pbkdf2Block256(k: &Hmac256Key, salt: []u8, block_idx: u32, iterations: int, t: m
     Wipe(mut u)
 }
 
-// Pbkdf2Block384 computes one 48-byte PBKDF2-HMAC-SHA384 block T_i into t.
-Pbkdf2Block384(k: &Hmac384Key, salt: []u8, block_idx: u32, iterations: int, t: mut [Pbkdf2Sha384Len]u8) {
+// Pbkdf2Block384 computes one 48-byte PBKDF2 with HMAC and SHA-384 block T_i into t.
+Pbkdf2Block384(
+    k: &Hmac384Key,
+    salt: []u8,
+    block_idx: u32,
+    iterations: int,
+    t: mut [Pbkdf2Sha384Len]u8,
+) {
     var ctr: [Pbkdf2CounterBytes]u8 = [0; Pbkdf2CounterBytes]
     PutBe32(mut ctr, 0, block_idx)
     var s := k.inner
@@ -54,8 +66,14 @@ Pbkdf2Block384(k: &Hmac384Key, salt: []u8, block_idx: u32, iterations: int, t: m
     Wipe(mut u)
 }
 
-// Pbkdf2Block512 computes one 64-byte PBKDF2-HMAC-SHA512 block T_i into t.
-Pbkdf2Block512(k: &Hmac512Key, salt: []u8, block_idx: u32, iterations: int, t: mut [Pbkdf2Sha512Len]u8) {
+// Pbkdf2Block512 computes one 64-byte PBKDF2 with HMAC and SHA-512 block T_i into t.
+Pbkdf2Block512(
+    k: &Hmac512Key,
+    salt: []u8,
+    block_idx: u32,
+    iterations: int,
+    t: mut [Pbkdf2Sha512Len]u8,
+) {
     var ctr: [Pbkdf2CounterBytes]u8 = [0; Pbkdf2CounterBytes]
     PutBe32(mut ctr, 0, block_idx)
     var s := k.inner
@@ -80,7 +98,13 @@ Pbkdf2Block512(k: &Hmac512Key, salt: []u8, block_idx: u32, iterations: int, t: m
 /// exceeds (2^32 - 1) * HashLen(h) bytes. Constant time in password and
 /// derived key (depends only on public lengths and iterations). O(blocks *
 /// iterations); allocates nothing.
-export Pbkdf2(h: HashKind, password: []u8, salt: []u8, iterations: int, out: mut []u8): BadLength|BadCost!void {
+export Pbkdf2(
+    h: HashKind,
+    password: []u8,
+    salt: []u8,
+    iterations: int,
+    out: mut []u8,
+): BadLength|BadCost!void {
     if iterations < 1 {
         fail BadCost
     }

@@ -48,7 +48,7 @@ PutSetting(out: mut []u8, id: u16, val: u32) {
 export WriteData(out: mut []u8, stream: u32, data: []u8, end: bool): fields.TooSmall!int {
     need := 9 + data.Len()
     if out.Len() < need {
-        fail fields.TooSmall(need: need)
+        fail fields.TooSmall(need)
     }
     flags := if end { FlagEndStream } else { u8(0) }
     PutFrameHead(out, data.Len(), TypeData, flags, stream)
@@ -60,7 +60,13 @@ export WriteData(out: mut []u8, stream: u32, data: []u8, end: bool): fields.TooS
 /// 6.2) for a payload of length bytes into out from out[0] and returns 9.
 /// Errors: fields.TooSmall(9) when out is shorter than 9 bytes. O(1); allocates
 /// nothing.
-export WriteHeadersHead(out: mut []u8, stream: u32, length: int, end_headers: bool, end_stream: bool): fields.TooSmall!int {
+export WriteHeadersHead(
+    out: mut []u8,
+    stream: u32,
+    length: int,
+    end_headers: bool,
+    end_stream: bool,
+): fields.TooSmall!int {
     if out.Len() < 9 {
         fail fields.TooSmall(need: 9)
     }
@@ -78,7 +84,12 @@ export WriteHeadersHead(out: mut []u8, stream: u32, length: int, end_headers: bo
 /// Writes a 9-octet CONTINUATION frame header (RFC 9113 6.10) for a payload of
 /// length bytes into out from out[0] and returns 9. Errors: fields.TooSmall(9)
 /// when out is shorter than 9 bytes. O(1); allocates nothing.
-export WriteContinuationHead(out: mut []u8, stream: u32, length: int, end_headers: bool): fields.TooSmall!int {
+export WriteContinuationHead(
+    out: mut []u8,
+    stream: u32,
+    length: int,
+    end_headers: bool,
+): fields.TooSmall!int {
     if out.Len() < 9 {
         fail fields.TooSmall(need: 9)
     }
@@ -127,7 +138,7 @@ export WriteSettings(out: mut []u8, s: &Settings): fields.TooSmall!int {
     plen := count * 6
     need := 9 + plen
     if out.Len() < need {
-        fail fields.TooSmall(need: need)
+        fail fields.TooSmall(need)
     }
     PutFrameHead(out, plen, TypeSettings, 0, 0)
     var o := 9

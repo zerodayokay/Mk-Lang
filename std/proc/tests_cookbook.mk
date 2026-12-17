@@ -33,12 +33,8 @@ CbFeed(io: Io, w: PipeWriter, input: []u8) {
 
 CbForward(io: Io, child: &Child) {
     for {
-        WaitSignal(io, Signal.Interrupt) else {
-            return
-        }
-        child.Signal(Signal.Interrupt) else {
-            return
-        }
+        WaitSignal(io, Signal.Interrupt) else return
+        child.Signal(Signal.Interrupt) else return
     }
 }
 

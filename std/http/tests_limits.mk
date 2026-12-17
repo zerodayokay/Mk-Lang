@@ -14,9 +14,7 @@ import std.url
 // LmIdleCase fetches /ok twice from a client whose idle limit is 50 ms,
 // nap ms apart: the scripted peer's accepts.
 LmIdleCase(io: Io, h: &Heap, port: str, url: str, nap: i64): int {
-    l := net.Listen(io, port) else {
-        return -1
-    }
+    l := net.Listen(io, port) else return -1
     n := raw.Atomic[u32].New(0)
     var lim := DefaultClientLimits
     lim.idle = time.Millis(50)
@@ -73,7 +71,7 @@ impl net.Transport for SlowClose {
         try self.inner.Shutdown(io, net.Shutdown.Both)
     }
     Abandon(self) {
-        SlowClose(inner, delay: _) := self
+        SlowClose(inner, ..) := self
         inner.Abandon()
     }
 }
@@ -83,10 +81,22 @@ struct SlowSec {
     delay: i64
 }
 
-type SlowType = fn(&SlowSec, h: &Heap into conn, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn
+type SlowType = fn(
+    &SlowSec,
+    h: &Heap into conn,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn
 
 // SlowConnect wraps conn in a SlowClose (no handshake).
-SlowConnect(s: &SlowSec, h: &Heap, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn {
+SlowConnect(
+    s: &SlowSec,
+    h: &Heap,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn {
     // The box first, so a failure leaves conn with the caller.
     slot := try net.ReserveConn[SlowClose](h)
     return slot.Fill(SlowClose(inner: conn, delay: s.delay))
@@ -102,11 +112,9 @@ SlowSecure(s: &SlowSec): net.Secure from s {
 // is 20 ms, through connections whose Close takes delay ms: CtGet's code,
 // and -50 when a slot stays busy or a connection stays kept.
 LmCloseCase(io: Io, h: &Heap, port: str, delay: i64): int {
-    l := net.Listen(io, port) else {
-        return -60
-    }
+    l := net.Listen(io, port) else return -60
     n := raw.Atomic[u32].New(0)
-    sec := SlowSec(delay: delay)
+    sec := SlowSec(delay)
     var lim := DefaultClientLimits
     lim.close = time.Millis(20)
     lim.secure = some(SlowSecure(&sec))
@@ -155,9 +163,7 @@ test "Exchange.Close of a connection whose close outlasts ClientLimits.close is 
 // is Canceled, the connection released (no slot busy, none kept), and the
 // Exchange the caller's to Abandon.
 LmCancelClose(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7524") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7524") else return false
     n := raw.Atomic[u32].New(0)
     sec := SlowSec(delay: 50)
     var lim := DefaultClientLimits
@@ -175,19 +181,13 @@ LmCancelClose(io: Io, h: &Heap): bool {
 }
 
 LmCancelOnce(c: &Client, h: &Heap, io: Io): bool {
-    var ar := Arena.New(h) else {
-        return false
-    }
+    var ar := Arena.New(h) else return false
     defer ar.Free()
     var ub: [64]u8 = [0; 64]
-    pu := url.Parse(&ar, LmUrl(mut ub, "127.0.0.1:7524", "/close"), none) else {
-        return false
-    }
+    pu := url.Parse(&ar, LmUrl(mut ub, "127.0.0.1:7524", "/close"), none) else return false
     hs := List[Header].New(&ar).Done()
     req := ClientRequest(method: "GET", url: &pu, headers: hs[..], body: "".AsBytes())
-    var ex := c.Do(&ar, io, &req) else {
-        return false
-    }
+    var ex := c.Do(&ar, io, &req) else return false
     var buf: [16]u8 = [0; 16]
     got := CnReadAll(mut ex, mut buf)
     var code := 0
@@ -209,9 +209,7 @@ test "Exchange.Close under a cancelled scope is Canceled and releases the connec
 // allow from ServeWith: the client escapes them, so the server answers
 // 200, not 400.
 LmTarget(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7525") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7525") else return false
     var o := DefaultServerOptions
     var c := Client.New(h, DefaultClientLimits)
     var code := 0
@@ -243,9 +241,7 @@ test "the pool's claim protocol over a hundred schedules: shared clients, overfl
 // each 1 us of it and no choice, so no deadline fires meanwhile, then
 // cancels o, the scope the client's request runs in, and closes.
 LmLateServe(io: Io, l: &net.Listener, o: &Scope, nanos: i64) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     var rb: [4096]u8 = [0; 4096]
     var e := 0
     for CtHeadEnd(rb[0..e]) < 0 {
@@ -280,9 +276,7 @@ LmLateServe(io: Io, l: &net.Listener, o: &Scope, nanos: i64) {
 // while LmLateServe cancels the request's scope nanos after the client
 // waits for the head: CtGet's code.
 LmLateCase(io: Io, h: &Heap, port: str, u: str, nanos: i64): int {
-    l := net.Listen(io, port) else {
-        return -60
-    }
+    l := net.Listen(io, port) else return -60
     var lim := DefaultClientLimits
     lim.response_header = time.Millis(20)
     var c := Client.New(h, lim)

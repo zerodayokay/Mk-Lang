@@ -53,9 +53,7 @@ export const DefaultWalOptions: WalOptions = WalOptions(
     sync: SyncMode.Normal,
     busy_timeout_ms: DefaultBusyTimeoutMs,
     foreign_keys: true,
-    hardened: false,
-    cache_size_kib: 0,
-    sealed: 0,
+    ..zero
 )
 
 // WalPoolState lives in a Box on the caller's Heap so &WalPool is Share across
@@ -75,10 +73,7 @@ CloseDb(db: Db) {
 
 // WalPoolState.Drop closes every pooled connection and frees the reader list.
 WalPoolState.Drop(self, h: &Heap) {
-    WalPoolState(writer_gate, writer, reader_sem, avail, readers) := self
-    _ = writer_gate
-    _ = reader_sem
-    _ = avail
+    WalPoolState(writer, readers, ..) := self
     readers.FreeEach(h.Alloc(), CloseDb)
     writer.Close()
 }
@@ -182,16 +177,16 @@ export WalPool.Open(h: &Heap, a: &Arena, io: Io, path: str, o: &WalOptions): Err
     }
     st := WalPoolState(
         writer_gate: sync.Semaphore.New(1),
-        writer: writer,
+        writer,
         reader_sem: sync.Semaphore.New(count),
         avail: atomic.Atomic[u64].New(AvailMask(count)),
-        readers: readers,
+        readers,
     )
     box := Box[WalPoolState].New(h.Alloc(), st) else e {
         st.Drop(h)
         fail e
     }
-    return WalPool(heap: h, box: box)
+    return WalPool(heap: h, box)
 }
 
 /// Acquires the dedicated writer connection, parking the calling task if
@@ -218,7 +213,7 @@ export WalPool.Reader(&self, io: Io): Error!WalConn from self {
             break
         }
     }
-    return WalConn(pool: self, slot: slot)
+    return WalConn(pool: self, slot)
 }
 
 /// Closes all reader and writer connections and releases the pool's heap

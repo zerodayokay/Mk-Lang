@@ -29,7 +29,12 @@ export struct DecodeLimits {
 }
 
 /// 16,384 by 16,384, 256 MiB.
-export const DefaultDecodeLimits: DecodeLimits = DecodeLimits(max_width: 16384, max_height: 16384, max_bytes: 268435456, sealed: 0)
+export const DefaultDecodeLimits: DecodeLimits = DecodeLimits(
+    max_width: 16384,
+    max_height: 16384,
+    max_bytes: 268435456,
+    sealed: 0,
+)
 
 // BytesPerPixel returns the channel byte count for p, or 0 for an unknown variant.
 BytesPerPixel(p: Pixels): int {

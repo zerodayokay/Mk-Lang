@@ -69,7 +69,12 @@ export linear view struct QDecoder {
 /// Values below 0 are clamped to 0; max_capacity and list_bytes are held to
 /// 2^32 - 1. Errors: OutOfMemory. O(max_capacity + max_blocked); allocates
 /// from a once.
-export QDecoder.New(a: &Alloc, max_capacity: int, max_blocked: int, list_bytes: int): OutOfMemory!QDecoder {
+export QDecoder.New(
+    a: &Alloc,
+    max_capacity: int,
+    max_blocked: int,
+    list_bytes: int,
+): OutOfMemory!QDecoder {
     var t := try Table.New(a, max_capacity)
     onerr t.Free(a)
     // RFC 9204 3.2.2: initial dynamic table capacity is zero.
@@ -97,12 +102,10 @@ export QDecoder.New(a: &Alloc, max_capacity: int, max_blocked: int, list_bytes: 
         scratch_max: smax,
         max_blocked: mb,
         list_bytes: lb,
-        known_received: 0,
         blocked: blk,
-        acks: acks,
-        cancels: cancels,
-        cancel_head: 0,
-        cancel_count: 0,
+        acks,
+        cancels,
+        ..zero
     )
 }
 
@@ -139,7 +142,13 @@ export QDecoder.InsertCount(&self): int {
 /// QOutcome.Blocked. Errors: QpackError (BadInteger maps to a stream error
 /// on a request stream per RFC 9204 7.4; all others are connection errors),
 /// OutOfMemory. O(section + decoded bytes); allocates nothing once warm.
-export QDecoder.Decode[S: Sink](mut self, a: &Alloc, sink: mut S, stream: i64, section: []u8): QpackError|OutOfMemory!QOutcome {
+export QDecoder.Decode[S: Sink](
+    mut self,
+    a: &Alloc,
+    sink: mut S,
+    stream: i64,
+    section: []u8,
+): QpackError|OutOfMemory!QOutcome {
     if section.Len() == 0 {
         fail Truncated(offset: 0)
     }
@@ -165,29 +174,51 @@ export QDecoder.Decode[S: Sink](mut self, a: &Alloc, sink: mut S, stream: i64, s
         // Section is blocked waiting for encoder-stream inserts.
         for i in 0..self.blocked.Len() {
             if self.blocked[i].stream == stream {
-                self.blocked[i] = QBlocked(stream: stream, ric: ric)
+                self.blocked[i] = QBlocked(stream, ric)
                 return QOutcome.Blocked
             }
         }
         if self.blocked.Len() >= self.max_blocked {
             fail BlockedLimit
         }
-        try self.blocked.Push(a, QBlocked(stream: stream, ric: ric))
+        try self.blocked.Push(a, QBlocked(stream, ric))
         return QOutcome.Blocked
     }
     need := self.table.max + HuffMaxOut(section.Len())
     bound := if need < self.scratch_max { need } else { self.scratch_max }
     over := if bound <= self.table.max + ScratchKeep {
-        try QRun(&self.table, mut self.scratch, a, sink, section, pos, ric, base, self.list_bytes, bound)
+        try QRun(
+            &self.table,
+            mut self.scratch,
+            a,
+            sink,
+            section,
+            pos,
+            ric,
+            base,
+            self.list_bytes,
+            bound,
+        )
     } else {
         var big := HeapList[u8].New(a)
         onerr big.Free(a)
-        r := try QRun(&self.table, mut big, a, sink, section, pos, ric, base, self.list_bytes, bound)
+        r := try QRun(
+            &self.table,
+            mut big,
+            a,
+            sink,
+            section,
+            pos,
+            ric,
+            base,
+            self.list_bytes,
+            bound,
+        )
         big.Free(a)
         r
     }
     if ric > 0 {
-        try self.acks.Push(a, QAck(stream: stream, ric: ric))
+        try self.acks.Push(a, QAck(stream, ric))
     }
     return if over { QOutcome.TooLarge } else { QOutcome.Fits }
 }
@@ -294,7 +325,7 @@ QStaticSrc(at: int, idx: int, part: int): BadIndex!Src {
     if idx < 0 || idx >= QStaticLen {
         fail BadIndex(offset: at, index: idx)
     }
-    return Src(kind: SrcStatic, i: idx, part: part, start: 0, end: 0, at: at)
+    return Src(kind: SrcStatic, i: idx, part, start: 0, end: 0, at)
 }
 
 // QDynamicSrc builds a Src pointing to dynamic entry abs, checking
@@ -303,11 +334,22 @@ QDynamicSrc(t: &Table, at: int, idx: int, abs: int, ric: int, part: int): BadInd
     if abs < 0 || abs >= ric || !t.Has(abs) {
         fail BadIndex(offset: at, index: idx)
     }
-    return Src(kind: SrcDynamic, i: abs, part: part, start: 0, end: 0, at: at)
+    return Src(kind: SrcDynamic, i: abs, part, start: 0, end: 0, at)
 }
 
 // QRun decodes all field line representations in section[pos..] against t.
-QRun[S: Sink](t: &Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, section: []u8, pos: int, ric: int, base: int, list_bytes: int, max: int): QpackError|OutOfMemory!bool {
+QRun[S: Sink](
+    t: &Table,
+    sc: mut HeapList[u8],
+    a: &Alloc,
+    sink: mut S,
+    section: []u8,
+    pos: int,
+    ric: int,
+    base: int,
+    list_bytes: int,
+    max: int,
+): QpackError|OutOfMemory!bool {
     var budget := Budget(used: 0, limit: list_bytes, over: false)
     var at := pos
     n := section.Len()
@@ -325,7 +367,7 @@ QRun[S: Sink](t: &Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, section: 
                 }
                 try QDynamicSrc(t, at, idx, base - 1 - idx, ric, 0)
             }
-            val := Src(kind: name.kind, i: name.i, part: 1, start: 0, end: 0, at: at)
+            val := Src(kind: name.kind, i: name.i, part: 1, start: 0, end: 0, at)
             try QEmit(t, sc, a, sink, section, mut budget, name, val, false, max)
             at = next
         } else if b & 0xC0 == 0x40 {
@@ -342,16 +384,37 @@ QRun[S: Sink](t: &Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, section: 
                 try QDynamicSrc(t, at, idx, base - 1 - idx, ric, 0)
             }
             (huffman, start, end) := try QStrHead(section, next, 7)
-            val := Src(kind: if huffman { SrcHuffman } else { SrcRaw }, i: 0, part: 1, start: start, end: end, at: next)
+            val := Src(
+                kind: if huffman { SrcHuffman } else { SrcRaw },
+                i: 0,
+                part: 1,
+                start,
+                end,
+                at: next,
+            )
             try QEmit(t, sc, a, sink, section, mut budget, name, val, never_index, max)
             at = end
         } else if b & 0xE0 == 0x20 {
             // 4.5.6: Literal Field Line with Literal Name ('001' N H + 3-bit length).
             never_index := (b & 0x10) != 0
             (huffman: nh, start: ns, end: ne) := try QStrHead(section, at, 3)
-            name := Src(kind: if nh { SrcHuffman } else { SrcRaw }, i: 0, part: 0, start: ns, end: ne, at: at)
+            name := Src(
+                kind: if nh { SrcHuffman } else { SrcRaw },
+                i: 0,
+                part: 0,
+                start: ns,
+                end: ne,
+                at,
+            )
             (huffman: vh, start: vs, end: ve) := try QStrHead(section, ne, 7)
-            val := Src(kind: if vh { SrcHuffman } else { SrcRaw }, i: 0, part: 1, start: vs, end: ve, at: ne)
+            val := Src(
+                kind: if vh { SrcHuffman } else { SrcRaw },
+                i: 0,
+                part: 1,
+                start: vs,
+                end: ve,
+                at: ne,
+            )
             try QEmit(t, sc, a, sink, section, mut budget, name, val, never_index, max)
             at = ve
         } else if b & 0xF0 == 0x10 {
@@ -361,7 +424,7 @@ QRun[S: Sink](t: &Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, section: 
                 fail BadIndex(offset: at, index: idx)
             }
             name := try QDynamicSrc(t, at, idx, base + idx, ric, 0)
-            val := Src(kind: SrcDynamic, i: name.i, part: 1, start: 0, end: 0, at: at)
+            val := Src(kind: SrcDynamic, i: name.i, part: 1, start: 0, end: 0, at)
             try QEmit(t, sc, a, sink, section, mut budget, name, val, false, max)
             at = next
         } else {
@@ -373,7 +436,14 @@ QRun[S: Sink](t: &Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, section: 
             }
             name := try QDynamicSrc(t, at, idx, base + idx, ric, 0)
             (huffman, start, end) := try QStrHead(section, next, 7)
-            val := Src(kind: if huffman { SrcHuffman } else { SrcRaw }, i: 0, part: 1, start: start, end: end, at: next)
+            val := Src(
+                kind: if huffman { SrcHuffman } else { SrcRaw },
+                i: 0,
+                part: 1,
+                start,
+                end,
+                at: next,
+            )
             try QEmit(t, sc, a, sink, section, mut budget, name, val, never_index, max)
             at = end
         }
@@ -383,7 +453,18 @@ QRun[S: Sink](t: &Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, section: 
 
 // QEmit places (name, val) within budget and hands views to sink; past the
 // budget it validates any Huffman strings without writing to sink.
-QEmit[S: Sink](t: &Table, sc: mut HeapList[u8], a: &Alloc, sink: mut S, section: []u8, budget: mut Budget, name: Src, val: Src, never_index: bool, max: int): BadHuffman|OutOfMemory!void {
+QEmit[S: Sink](
+    t: &Table,
+    sc: mut HeapList[u8],
+    a: &Alloc,
+    sink: mut S,
+    section: []u8,
+    budget: mut Budget,
+    name: Src,
+    val: Src,
+    never_index: bool,
+    max: int,
+): BadHuffman|OutOfMemory!void {
     room := budget.limit - budget.used - EntryOverhead
     if budget.over || room < 0 {
         budget.over = true
@@ -424,14 +505,22 @@ QNameIndexOf(t: &Table, s: Src, b: []u8): int {
 }
 
 // QPlace places a QPACK string s within room.
-QPlace(t: &Table, buf: mut []u8, section: []u8, s: Src, at: int, cap: int, room: int): BadHuffman!?Loc {
+QPlace(
+    t: &Table,
+    buf: mut []u8,
+    section: []u8,
+    s: Src,
+    at: int,
+    cap: int,
+    room: int,
+): BadHuffman!?Loc {
     if s.kind == SrcStatic {
         e := QStaticTable[s.i]
         len := if s.part == 0 { e.name.Len() } else { e.value.Len() }
         if len > room {
             return none
         }
-        return some(Loc(where: InStatic, i: s.i, part: s.part, start: 0, len: len))
+        return some(Loc(where: InStatic, i: s.i, part: s.part, start: 0, len))
     }
     return try Place(t, buf, section, s, at, cap, room, false)
 }

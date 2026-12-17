@@ -78,7 +78,12 @@ ClientWriterReady(st: &State, idx: int, now: time.Instant, write_lim: time.Durat
     return false
 }
 
-MinClientTimeout(st: &State, now: time.Instant, write_lim: time.Duration, include_due_dribble: bool): ?time.Duration {
+MinClientTimeout(
+    st: &State,
+    now: time.Instant,
+    write_lim: time.Duration,
+    include_due_dribble: bool,
+): ?time.Duration {
     var best: ?i64 = none
     if !st.drive_stop && st.streams.active == 0 && st.drive_idle_limit.Nanos() > 0 {
         if since := st.drive_idle_since {
@@ -149,7 +154,7 @@ Conn.CheckClientTimers(&self, st: mut State, now: time.Instant, write_lim: time.
             EnqueueOwedStream(st, i)
             self.WakeStream(i)
             wake_writer = true
-        } else if slot.blocked_on == BlockWindow && ClientWriterReady(&*st, i, now, write_lim) {
+        } else if slot.blocked_on == BlockWindow && ClientWriterReady(&st, i, now, write_lim) {
             self.WriterNotify(i).NotifyOne()
         }
     }
@@ -176,7 +181,7 @@ impl lead.Driven for Conn {
         core_ := self.Core()
         now := time.Now(nc)
         var sg := core_.st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         if p == PartyDrive {
             if st.fault.IsSome() || st.drive_stop || (st.goaway_recvd && st.streams.active == 0) {
                 sg.Unlock()
@@ -193,13 +198,13 @@ impl lead.Driven for Conn {
             }
         } else if (p & 1) == 1 {
             idx := (p - 1) / 2
-            if ClientReaderReady(&*st, idx) {
+            if ClientReaderReady(&st, idx) {
                 sg.Unlock()
                 return lead.Step.Done
             }
         } else {
             idx := (p - 2) / 2
-            if ClientWriterReady(&*st, idx, now, self.lim.write_limit) {
+            if ClientWriterReady(&st, idx, now, self.lim.write_limit) {
                 sg.Unlock()
                 return lead.Step.Done
             }
@@ -285,7 +290,7 @@ impl lead.Driven for Conn {
         {
             var sg := core_.st.Lock(nc).Must()
             defer sg.Unlock()
-            st := mut *sg.Mut()
+            st := sg.Mut()
             wake_writer = self.CheckClientTimers(st, now, self.lim.write_limit)
         }
         if wake_writer {
@@ -323,7 +328,7 @@ export Conn.Drive(&self, io: Io, idle: time.Duration): Canceled!void {
     core_ := self.Core()
     now := time.Now(nc)
     var sg := core_.st.Lock(nc).Must()
-    st := mut *sg.Mut()
+    st := sg.Mut()
     st.drive_idle_limit = idle
     if st.streams.active == 0 && st.drive_idle_since.IsNone() {
         st.drive_idle_since = some(now)
@@ -345,7 +350,7 @@ export Conn.Drive(&self, io: Io, idle: time.Duration): Canceled!void {
 // Flushes control frames queued by nonblocking callers while Drive reads.
 DriveControlWrites(io: Io, conn: &Conn) {
     for {
-        conn.Core().client_wr_wake.Wait(io) else { return }
-        conn.FlushWrites(io) else { return }
+        conn.Core().client_wr_wake.Wait(io) else return
+        conn.FlushWrites(io) else return
     }
 }

@@ -31,7 +31,7 @@ RingBuf.New(a: &Alloc, cap: int): OutOfMemory!RingBuf {
     for _ in 0..cap {
         try b.Push(a, 0)
     }
-    return RingBuf(buf: b, cap: cap, head: 0, len: 0, rshut: false, wshut: false)
+    return RingBuf(buf: b, cap, ..zero)
 }
 
 RingBuf.Free(self, a: &Alloc) {
@@ -97,9 +97,7 @@ linear view struct ConnShared {
 }
 
 ConnShared.Free(self, a: &Alloc) {
-    ConnShared(st, rd_wake, wr_wake) := self
-    _ = rd_wake
-    _ = wr_wake
+    ConnShared(st, ..) := self
     st.Into().Free(a)
 }
 
@@ -119,7 +117,7 @@ PipeEndMarkClosed(sh: &ConnShared, side: int) {
     {
         var g := sh.st.Lock(core.IoMasked(rt.NativeIo())).Must()
         defer g.Unlock()
-        st := mut *g.Mut()
+        st := g.Mut()
         st.closed[side] = true
     }
     WakeSignal(&sh.rd_wake[side])
@@ -131,9 +129,7 @@ PipeEndMarkClosed(sh: &ConnShared, side: int) {
 impl net.Transport for PipeEnd {
     Read(&self, io: Io, buf: mut []u8): net.Error!int {
         if buf.Len() == 0 {
-            core.SyncCancel(io) else {
-                fail Canceled
-            }
+            core.SyncCancel(io) else fail Canceled
             return 0
         }
         sh := self.shared.Ref()
@@ -141,11 +137,9 @@ impl net.Transport for PipeEnd {
         peer := 1 - me
         nc := io.NoCancel()
         for {
-            core.SyncCancel(io) else {
-                fail Canceled
-            }
+            core.SyncCancel(io) else fail Canceled
             var g := sh.st.Lock(nc).Must()
-            st := mut *g.Mut()
+            st := g.Mut()
             p_closed := st.closed[peer]
             ring := if me == 0 { mut st.b_to_a } else { mut st.a_to_b }
             if ring.rshut {
@@ -168,9 +162,7 @@ impl net.Transport for PipeEnd {
     }
 
     WriteAll(&self, io: Io, data: []u8): net.Error!void {
-        core.SyncCancel(io) else {
-            fail Canceled
-        }
+        core.SyncCancel(io) else fail Canceled
         sh := self.shared.Ref()
         me := self.side
         peer := 1 - me
@@ -180,7 +172,7 @@ impl net.Transport for PipeEnd {
             {
                 var g := sh.st.Lock(nc).Must()
                 defer g.Unlock()
-                st := &*g.Ref()
+                st := g.Ref()
                 p_closed := st.closed[peer]
                 ring := if me == 0 { &st.a_to_b } else { &st.b_to_a }
                 reset = ring.wshut || ring.rshut || p_closed
@@ -192,11 +184,9 @@ impl net.Transport for PipeEnd {
         }
         var off := 0
         for off < data.Len() {
-            core.SyncCancel(io) else {
-                fail Canceled
-            }
+            core.SyncCancel(io) else fail Canceled
             var g := sh.st.Lock(nc).Must()
-            st := mut *g.Mut()
+            st := g.Mut()
             p_closed := st.closed[peer]
             ring := if me == 0 { mut st.a_to_b } else { mut st.b_to_a }
             var wrote := 0
@@ -220,9 +210,7 @@ impl net.Transport for PipeEnd {
     }
 
     Shutdown(&self, io: Io, how: net.Shutdown): net.Error!void {
-        core.SyncCancel(io) else {
-            fail Canceled
-        }
+        core.SyncCancel(io) else fail Canceled
         sh := self.shared.Ref()
         me := self.side
         peer := 1 - me
@@ -231,7 +219,7 @@ impl net.Transport for PipeEnd {
         {
             var g := sh.st.Lock(io.NoCancel()).Must()
             defer g.Unlock()
-            st := mut *g.Mut()
+            st := g.Mut()
             match how {
                 net.Shutdown.Read {
                     if me == 0 {
@@ -283,7 +271,7 @@ impl net.Transport for PipeEnd {
         {
             var g := sh.st.Lock(io.NoCancel()).Must()
             defer g.Unlock()
-            st := mut *g.Mut()
+            st := g.Mut()
             st.closed[me] = true
         }
         WakeSignal(&sh.rd_wake[me])

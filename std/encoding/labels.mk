@@ -237,7 +237,7 @@ const Labels: []str = [
     "x-sjis",
     "x-unicode20utf8",
     "x-user-defined",
-    "x-x-big5"
+    "x-x-big5",
 ]
 
 const LabelIds: []u8 = [
@@ -259,7 +259,7 @@ const LabelIds: []u8 = [
     255, 255, 11, 22, 1, 1, 0, 0, 0, 1, 2, 25,
     1, 2, 1, 0, 0, 12, 23, 24, 25, 26, 27, 28,
     29, 30, 31, 255, 22, 255, 23, 24, 25, 26, 27, 28,
-    29, 30, 31, 255, 255, 32, 21, 32, 255, 0, 4, 255
+    29, 30, 31, 255, 255, 32, 21, 32, 255, 0, 4, 255,
 ]
 
 // Names is the WHATWG name of each encoding, by id.
@@ -296,7 +296,7 @@ const Names: []str = [
     "windows-1256",
     "windows-1257",
     "windows-1258",
-    "x-mac-cyrillic"
+    "x-mac-cyrillic",
 ]
 
 // ById is each encoding, by id; naming it links every table.
@@ -333,5 +333,5 @@ const ById: []Encoding = [
     Windows1256,
     Windows1257,
     Windows1258,
-    XMacCyrillic
+    XMacCyrillic,
 ]

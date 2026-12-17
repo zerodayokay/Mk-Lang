@@ -89,11 +89,7 @@ NodeMatch(t: mut Text, a: &Arena, m: &Match, groups: int, names: str): OutOfMemo
         try NodeSpan(t, a, m.Group(i))
     }
     if names.Len() > 0 {
-        var it := names.Split(",")
-        for {
-            name := it.Next() else {
-                break
-            }
+        for name in names.Split(",") {
             try t.Push("|")
             try t.Push(name)
             try t.Push("=")
@@ -142,9 +138,7 @@ NodeResult(
             _ { return "budget" }
         }
     }
-    m := r else {
-        return "null"
-    }
+    m := r else return "null"
     try NodeMatch(mut t, a, &m, re.CaptureCount(), names)
     return t.Done()
 }
@@ -166,7 +160,11 @@ test "every golden case gives the result Node gave" (sys: &System) {
         got := try NodeRun(&a, &c)
         if got != c.want {
             bad += 1
-            try Print(mut out, "case {i}: /{p}/{f} on [{s}] from {l} all={all}: got {got}, Node {want}\n", (i: i, p: c.pat, f: c.flags, s: c.subject, l: c.last, all: c.all, got: got, want: c.want))
+            try Print(
+                mut out,
+                "case {i}: /{p}/{f} on [{s}] from {l} all={all}: got {got}, Node {want}\n",
+                (i, p: c.pat, f: c.flags, s: c.subject, l: c.last, all: c.all, got, want: c.want),
+            )
         }
         a.Reset()
     }
@@ -214,7 +212,26 @@ test "every entry point starts a u or v search from inside a pair at the pair" (
 // NodeFlagSets, NodePatTokens and NodeSubjectTokens are what NodeFuzz builds
 // a case from: a pattern from regex tokens (lone surrogates and astral
 // scalars among them), a subject from UTF-16 unit groups.
-const NodeFlagSets = ["", "g", "i", "u", "v", "y", "gi", "iu", "iv", "gu", "gv", "yu", "iy", "m", "s", "su", "msu", "giu"]
+const NodeFlagSets = [
+    "",
+    "g",
+    "i",
+    "u",
+    "v",
+    "y",
+    "gi",
+    "iu",
+    "iv",
+    "gu",
+    "gv",
+    "yu",
+    "iy",
+    "m",
+    "s",
+    "su",
+    "msu",
+    "giu",
+]
 const NodePatTokens = [
     "a",
     "A",
@@ -371,13 +388,14 @@ NodeFuzz(sys: &System, data: []u8) {
     NodeJsonUnits(mut js, a, pat) else { Panic("out of memory") }
     js.Push(",\"s\":") else { Panic("out of memory") }
     NodeJsonUnits(mut js, a, subject) else { Panic("out of memory") }
-    tail := a.Fmt(",\"f\":\"{f}\",\"last\":{l},\"all\":{all}", (f: flags, l: last, all: all)) else { Panic("out of memory") }
+    tail := a.Fmt(
+        ",\"f\":\"{f}\",\"last\":{l},\"all\":{all}",
+        (f: flags, l: last, all),
+    ) else { Panic("out of memory") }
     js.Push(tail) else { Panic("out of memory") }
     js.Push("}]") else { Panic("out of memory") }
     args := ["node", "-e", NodeOracleJs]
-    r := proc.Run(a, sys.io, &args, js.Done().AsBytes(), 1 << 16) else {
-        return
-    }
+    r := proc.Run(a, sys.io, &args, js.Done().AsBytes(), 1 << 16) else return
     if r.code != 0 {
         return
     }
@@ -394,7 +412,10 @@ NodeFuzz(sys: &System, data: []u8) {
         return
     }
     if got != want {
-        sys.Print("pattern {p}\nflags {f} start {l} all {all}\nsubject [{s}]\nengine {got}\nnode {want}\n", (p: ptext, f: flags, l: last, all: all, s: stext, got: got, want: want)) else {}
+        sys.Print(
+            "pattern {p}\nflags {f} start {l} all {all}\nsubject [{s}]\nengine {got}\nnode {want}\n",
+            (p: ptext, f: flags, l: last, all, s: stext, got, want),
+        ) else {}
     }
     Assert(got == want)
 }

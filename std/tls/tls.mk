@@ -152,16 +152,30 @@ export struct Config {
     /// sends CertificateRequest for mutual TLS. none answers with an empty
     /// Certificate message.
     export client_identity: ?CertIdentity
+    /// A client: when true, skip certificate chain and hostname verification
+    /// (for opt-in modes such as database self-signed certificates). Defaults
+    /// to false.
+    export insecure_skip_verify: bool
+    /// A client: when true, verify the certificate chain against roots or the
+    /// system pool without checking the server hostname (such as PostgreSQL
+    /// verify-ca). Defaults to false.
+    export insecure_skip_hostname: bool
     sealed: u8
 }
 
 /// The default settings: trust the system's roots (roots is none), offer
 /// no application protocol, TLS 1.3 only, a 10-second handshake limit and
 /// a 5-second close limit, no server identities, no resumption and no mTLS.
-export const DefaultConfig: Config = Config(roots: none, identities: [], cert_identities: [], select_cert: none, alpn: [],
-    min_version: Version.Tls13, handshake: time.Seconds(10), close: time.Seconds(5), resume: false, session: none,
-    tickets: none, ticket_keys: [], ticket_lifetime: time.Seconds(0), client_cas: none, require_client_cert: false,
-    client_identity: none, sealed: 0)
+export const DefaultConfig: Config = Config(
+    alpn: [],
+    min_version: Version.Tls13,
+    handshake: time.Seconds(10),
+    close: time.Seconds(5),
+    identities: [],
+    cert_identities: [],
+    ticket_keys: [],
+    ..zero
+)
 
 // SystemPoolOf is the pool a client with roots none verifies against:
 // x509.SystemPool's, kept for the process in one block of h, or, where it

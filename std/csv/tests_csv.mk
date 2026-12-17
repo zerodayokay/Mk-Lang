@@ -90,7 +90,7 @@ Sticky(rs: mut Records): bool {
             err(Quote(line, column)) {
                 if line < 0 || column < 0 { "bad" } else { "quote" }
             }
-            err(TooLarge(line: _)) { "large" }
+            err(TooLarge(..)) { "large" }
             err(_) { "read" }
         }
         if k == 0 {
@@ -150,7 +150,13 @@ test "Records fails with TooLarge past each limit and the buffer" (sys: &System)
     // 64 bytes: two field slots of the index, 48 bytes of data.
     Assert(Digest(a, "a,b\nc\n", 64, &DefaultOptions, 0) == "a|b;c;.")
     Assert(Digest(a, "a,b,c\n", 64, &DefaultOptions, 0) == "L 1")
-    Assert(Digest(a, "x\n0123456789012345678901234567890123456789012345678\n", 64, &DefaultOptions, 0) == "x;L 2")
+    Assert(Digest(
+        a,
+        "x\n0123456789012345678901234567890123456789012345678\n",
+        64,
+        &DefaultOptions,
+        0,
+    ) == "x;L 2")
 }
 
 test "Records refills mid-record without changing a record" (sys: &System) {
@@ -239,7 +245,11 @@ Written(a: &Arena, values: []str, o: &Options): str from a {
 test "WriteRecord quotes only where RFC 4180 needs it" (sys: &System) {
     a := sys.arena
     Assert(Written(a, &["a", "b c", " lead", "\\."], &DefaultOptions) == "a,b c, lead,\\.\r\n")
-    Assert(Written(a, &["a,b", "say \"hi\"", "x\ny", "cr\r"], &DefaultOptions) == "\"a,b\",\"say \"\"hi\"\"\",\"x\ny\",\"cr\r\"\r\n")
+    Assert(Written(
+        a,
+        &["a,b", "say \"hi\"", "x\ny", "cr\r"],
+        &DefaultOptions,
+    ) == "\"a,b\",\"say \"\"hi\"\"\",\"x\ny\",\"cr\r\"\r\n")
     Assert(Written(a, &[""], &DefaultOptions) == "\"\"\r\n")
     Assert(Written(a, &["", ""], &DefaultOptions) == ",\r\n")
     Assert(Written(a, &["\""], &DefaultOptions) == "\"\"\"\"\r\n")
@@ -260,13 +270,22 @@ test "csv-1: field_bytes of the largest int reads fields that end the bytes read
     for _ in 0..30 {
         body.Push("0123456789").Must()
     }
-    Assert(Digest(a, a.Fmt("{b},z", (b: body.Str())).Must(), 4096, &o, 0) == a.Fmt("{b}|z;.", (b: body.Str())).Must())
+    Assert(Digest(
+        a,
+        a.Fmt("{b},z", (b: body.Str())).Must(),
+        4096,
+        &o,
+        0,
+    ) == a.Fmt("{b}|z;.", (b: body.Str())).Must())
 }
 
 test "csv-3: a CR LF inside a quoted field reads back as WriteRecord wrote it" (sys: &System) {
     a := sys.arena
     Assert(Reads(a, Written(a, &["a\r\nb"], &DefaultOptions)) == "a\r\nb;.")
-    Assert(Reads(a, Written(a, &["x", "\r\n", "\"\r\n\"", "\r", "\n\r"], &DefaultOptions)) == "x|\r\n|\"\r\n\"|\r|\n\r;.")
+    Assert(Reads(
+        a,
+        Written(a, &["x", "\r\n", "\"\r\n\"", "\r", "\n\r"], &DefaultOptions),
+    ) == "x|\r\n|\"\r\n\"|\r|\n\r;.")
     // Across refills too: a 96-byte buffer and the 16-byte file reader.
     var t := Text.New(a)
     for _ in 0..12 {
@@ -297,14 +316,32 @@ test "csv-12: a last record with no line break may fill the data area" (sys: &Sy
     want.Push(";.").Must()
     Assert(Digest(a, x48.Str(), 64, &DefaultOptions, 0) == want.Str())
     // A record with its line break holds at most 48 bytes.
-    Assert(Digest(a, a.Fmt("{x}\n", (x: x47.Str())).Must(), 64, &DefaultOptions, 0) == a.Fmt("{x};.", (x: x47.Str())).Must())
+    Assert(Digest(
+        a,
+        a.Fmt("{x}\n", (x: x47.Str())).Must(),
+        64,
+        &DefaultOptions,
+        0,
+    ) == a.Fmt("{x};.", (x: x47.Str())).Must())
     Assert(Digest(a, a.Fmt("{x}\n", (x: x48.Str())).Must(), 64, &DefaultOptions, 0) == "L 1")
     Assert(Digest(a, a.Fmt("{x}y", (x: x48.Str())).Must(), 64, &DefaultOptions, 0) == "L 1")
     // A final CR at the 48th byte is dropped; a quoted field that fills
     // the area and the input ends inside is Quote, as encoding/csv says.
-    Assert(Digest(a, a.Fmt("{x}\r", (x: x47.Str())).Must(), 64, &DefaultOptions, 0) == a.Fmt("{x};.", (x: x47.Str())).Must())
+    Assert(Digest(
+        a,
+        a.Fmt("{x}\r", (x: x47.Str())).Must(),
+        64,
+        &DefaultOptions,
+        0,
+    ) == a.Fmt("{x};.", (x: x47.Str())).Must())
     Assert(Digest(a, a.Fmt("\"{x}", (x: x47.Str())).Must(), 64, &DefaultOptions, 0) == "Q 1 49")
-    Assert(Digest(a, a.Fmt("\"{x}\"", (x: x46.Str())).Must(), 64, &DefaultOptions, 0) == a.Fmt("{x};.", (x: x46.Str())).Must())
+    Assert(Digest(
+        a,
+        a.Fmt("\"{x}\"", (x: x46.Str())).Must(),
+        64,
+        &DefaultOptions,
+        0,
+    ) == a.Fmt("{x};.", (x: x46.Str())).Must())
 }
 
 // The test that Records.Next is repeatable across a cancel:
@@ -336,9 +373,7 @@ const CsvCancelPort: core.ReadPortMut[CsvSrc] = core.ReadPortMut[CsvSrc].New(Csv
 CsvCancelFill(s: mut CsvSrc, io: Io, buf: mut []u8): ReadError!int {
     s.n += 1
     if s.n != s.k {
-        return s.c.Read(io, buf) else {
-            fail ReadError
-        }
+        return s.c.Read(io, buf) else fail ReadError
     }
     var got := -1
     scope sc := io.Scope() {
@@ -397,10 +432,10 @@ CsvReadAll(io: Io, src: mut CsvSrc): u64 {
             ok(none) {
                 return if n == 28 { h } else { 0 }
             }
-            err(Quote(line: _, column: _)) {
+            err(Quote(..)) {
                 return 0
             }
-            err(TooLarge(line: _)) {
+            err(TooLarge(..)) {
                 return 0
             }
             err(_) {
@@ -416,15 +451,19 @@ CsvReadAll(io: Io, src: mut CsvSrc): u64 {
 // CsvCancelReader serves one connection: it reads it as CsvReadAll does,
 // interrupting fill k, and stores the digest, the fills and the
 // interrupted fills.
-CsvCancelReader(io: Io, k: int, out: &raw.Atomic[u64], fills: &raw.Atomic[u64], hits: &raw.Atomic[u64]) {
-    l := net.Listen(io, "127.0.0.1:7300") else {
-        return
-    }
+CsvCancelReader(
+    io: Io,
+    k: int,
+    out: &raw.Atomic[u64],
+    fills: &raw.Atomic[u64],
+    hits: &raw.Atomic[u64],
+) {
+    l := net.Listen(io, "127.0.0.1:7300") else return
     c := l.Accept(io) else {
         l.Close()
         return
     }
-    var src := CsvSrc(c: &c, n: 0, k: k, hits: 0)
+    var src := CsvSrc(c: &c, n: 0, k, hits: 0)
     out.Store(CsvReadAll(io, mut src))
     fills.Store(Cast[u64](src.n))
     hits.Store(Cast[u64](src.hits))
@@ -437,9 +476,7 @@ CsvCancelReader(io: Io, k: int, out: &raw.Atomic[u64], fills: &raw.Atomic[u64], 
 CsvCancelWriter(io: Io) {
     for _ in 0..1000 {
         c := net.Dial(io, "127.0.0.1:7300") else {
-            io.Yield() else {
-                return
-            }
+            io.Yield() else return
             continue
         }
         b := CsvCancelText.AsBytes()
@@ -505,12 +542,30 @@ test "a buffer of 32 bytes per field and four thirds of a record's bytes holds t
     Assert(Digest(a, "a,b,c\n", 80, &DefaultOptions, 0) == "L 1")
     Assert(Digest(a, "a,b,c\n", 96, &DefaultOptions, 0) == "a|b|c;.")
     // 2 fields of 34 bytes in 64: 2 slots, 48 bytes of data.
-    Assert(Digest(a, "0123456789abcdef,0123456789abcdef\n", 64, &DefaultOptions, 0) == "0123456789abcdef|0123456789abcdef;.")
+    Assert(Digest(
+        a,
+        "0123456789abcdef,0123456789abcdef\n",
+        64,
+        &DefaultOptions,
+        0,
+    ) == "0123456789abcdef|0123456789abcdef;.")
     // The rule's bound: 32 * 2 = 64 and 4 * 48 / 3 = 64, so a record of 2
     // fields and 48 bytes, its line break included, fits in 64 bytes; one
     // of 50 does not (48 bytes of data).
-    Assert(Digest(a, "0123456789012345678901,012345678901234567890123\n", 64, &DefaultOptions, 0) == "0123456789012345678901|012345678901234567890123;.")
-    Assert(Digest(a, "0123456789012345678901,01234567890123456789012345\n", 64, &DefaultOptions, 0) == "L 1")
+    Assert(Digest(
+        a,
+        "0123456789012345678901,012345678901234567890123\n",
+        64,
+        &DefaultOptions,
+        0,
+    ) == "0123456789012345678901|012345678901234567890123;.")
+    Assert(Digest(
+        a,
+        "0123456789012345678901,01234567890123456789012345\n",
+        64,
+        &DefaultOptions,
+        0,
+    ) == "L 1")
 }
 
 test "record field budget fails before a later malformed quote at every refill" (sys: &System) {
@@ -520,7 +575,13 @@ test "record field budget fails before a later malformed quote at every refill" 
     // excess data and an escaped quote past the budget are too late to
     // change the first error.
     for n in 32..70 {
-        Assert(Digest(sys.arena, "hi\nok\nok\nok\nok\nok\nok\nabc\"d\n", n, &opts, 0) == "hi;ok;ok;ok;ok;ok;ok;L 8")
+        Assert(Digest(
+            sys.arena,
+            "hi\nok\nok\nok\nok\nok\nok\nabc\"d\n",
+            n,
+            &opts,
+            0,
+        ) == "hi;ok;ok;ok;ok;ok;ok;L 8")
         Assert(Digest(sys.arena, "hi\n\"ab\"\"", n, &opts, 0) == "hi;L 2")
     }
     Assert(Digest(sys.arena, "ab\"d\n", 64, &opts, 0) == "Q 1 3")

@@ -71,12 +71,8 @@ export struct FrameHeader {
 /// returns none when b ends before both varints complete (RFC 9114 7.1). O(1);
 /// allocates nothing.
 export ParseFrameHeader(b: []u8): ?FrameHeader {
-    t := ReadVarint(b, 0) else {
-        return none
-    }
-    l := ReadVarint(b, t.n) else {
-        return none
-    }
+    t := ReadVarint(b, 0) else return none
+    l := ReadVarint(b, t.n) else return none
     return some(FrameHeader(kind: t.v, length: l.v, header_len: t.n + l.n))
 }
 
@@ -99,9 +95,7 @@ export WriteFrameHeader(out: mut []u8, kind: u64, length: u64): int {
 /// failing with Violation(H3FrameError, -1) if p is empty, truncated or has
 /// trailing bytes (RFC 9114 7.1, 10.8). O(1); allocates nothing.
 export ParseSingleIdPayload(p: []u8): Violation!u64 {
-    r := ReadVarint(p, 0) else {
-        fail Violation(code: H3FrameError, stream: -1)
-    }
+    r := ReadVarint(p, 0) else fail Violation(code: H3FrameError, stream: -1)
     if r.n != p.Len() {
         fail Violation(code: H3FrameError, stream: -1)
     }
@@ -129,8 +123,6 @@ export WriteSingleIdFrame(out: mut []u8, kind: u64, id: u64): int {
 /// Errors: Violation(H3FrameError, -1) when p ends before Push ID completes.
 /// O(1); allocates nothing.
 export ParsePushPromisePrefix(p: []u8): Violation!(push_id: u64, header_off: int) {
-    r := ReadVarint(p, 0) else {
-        fail Violation(code: H3FrameError, stream: -1)
-    }
+    r := ReadVarint(p, 0) else fail Violation(code: H3FrameError, stream: -1)
     return (push_id: r.v, header_off: r.n)
 }

@@ -24,7 +24,7 @@ TRoSnap(list: &HeapList[ByteRange]): (rs: [32]ByteRange, n: int) {
     for i in 0..list.Len() {
         rs[i] = list[i]
     }
-    return (rs: rs, n: list.Len())
+    return (rs, n: list.Len())
 }
 
 // Reports whether list holds exactly the ranges of snap.
@@ -125,15 +125,15 @@ TRoPat(off: int): u8 {
 // recorded, and whether the peer ended up acknowledging every byte and FIN.
 TRoStreamCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     lim := T3PeerLimits()
-    var cli := Streams.New(a, true, &lim) else { return (ran: false, oom: false, complete: false) }
+    var cli := Streams.New(a, true, &lim) else return (ran: false, oom: false, complete: false)
     defer cli.Free(a)
-    opened := cli.Open(a, false) else { return (ran: false, oom: false, complete: false) }
+    opened := cli.Open(a, false) else return (ran: false, oom: false, complete: false)
     id := opened.Must()
     var data: [3000]u8 = [0; 3000]
     for i in 0..3000 {
         data[i] = TRoPat(i)
     }
-    _ = cli.Write(a, id, &data, true) else { return (ran: false, oom: false, complete: false) }
+    _ = cli.Write(a, id, &data, true) else return (ran: false, oom: false, complete: false)
     var fs: [64]SentFrame = [T3DummyFrame(); 64]
     var nf := 0
     for nf < 60 {
@@ -186,7 +186,7 @@ TRoStreamCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
         some(entry) { entry.send.state == SendState.DataRecvd }
         none { false }
     }
-    return (ran: true, oom: oom, complete: complete)
+    return (ran: true, oom, complete)
 }
 
 // The same cycle on the Initial CRYPTO stream.
@@ -197,7 +197,7 @@ TRoCryptoCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     for i in 0..3000 {
         data[i] = TRoPat(i)
     }
-    cs.Queue(a, Space.Initial, &data) else { return (ran: false, oom: false, complete: false) }
+    cs.Queue(a, Space.Initial, &data) else return (ran: false, oom: false, complete: false)
     var fs: [64]SentFrame = [T3DummyFrame(); 64]
     var nf := 0
     for nf < 60 {
@@ -246,13 +246,17 @@ TRoCryptoCycle(a: &Alloc): (ran: bool, oom: bool, complete: bool) {
     }
     li := SpaceIndex(Space.Initial)
     complete := !cs.HasPending(Space.Initial) && cs.levels[li].tx_base == cs.levels[li].tx_write
-    return (ran: true, oom: oom, complete: complete)
+    return (ran: true, oom, complete)
 }
 
 // Runs the cycle of kind (0 STREAM, 1 CRYPTO) with request number at failing.
 // Returns the cycle's report, the requests that failed and the bytes left
 // allocated afterwards.
-TRoRun(sys: &System, kind: int, at: int): (ran: bool, oom: bool, complete: bool, failed: int, live: int) {
+TRoRun(
+    sys: &System,
+    kind: int,
+    at: int,
+): (ran: bool, oom: bool, complete: bool, failed: int, live: int) {
     lim := mem.Limit.New(sys.heap.Alloc(), 1 << 20)
     f := mem.Failing.New(lim.Alloc(), at)
     r := if kind == 0 { TRoStreamCycle(f.Alloc()) } else { TRoCryptoCycle(f.Alloc()) }
@@ -306,7 +310,24 @@ test "a CRYPTO or STREAM range that could not be recorded fails the connection w
     var no_cid: ?Cid = none
     var no_sk: ?&[32]u8 = none
     for which in 0..3 {
-        var e := try Engine.New(h, io, false, &ecfg, &odcid, &odcid, &scid, no_cid, no_cid, peer, true, 0, "h3", no_sk, 0, 0)
+        var e := try Engine.New(
+            h,
+            io,
+            false,
+            &ecfg,
+            &odcid,
+            &odcid,
+            &scid,
+            no_cid,
+            no_cid,
+            peer,
+            true,
+            0,
+            "h3",
+            no_sk,
+            0,
+            0,
+        )
         defer e.Free()
         // Nothing reported: the connection stays open.
         FailOnRangeOom(mut e, now)
@@ -322,7 +343,7 @@ test "a CRYPTO or STREAM range that could not be recorded fails the connection w
         FailOnRangeOom(mut e, now)
         Assert(e.close.phase == ClosePhase.Closing)
         match e.hs_fault {
-            some(TransportError(code, frame: _)) { Assert(code == ErrInternal) }
+            some(TransportError(code, ..)) { Assert(code == ErrInternal) }
             _ { Assert(false) }
         }
         // Both reports are taken.
@@ -330,7 +351,24 @@ test "a CRYPTO or STREAM range that could not be recorded fails the connection w
     }
     // A recovery event checks for a report after it handles lost frames.
     for which in 0..2 {
-        var e := try Engine.New(h, io, false, &ecfg, &odcid, &odcid, &scid, no_cid, no_cid, peer, true, 0, "h3", no_sk, 0, 0)
+        var e := try Engine.New(
+            h,
+            io,
+            false,
+            &ecfg,
+            &odcid,
+            &odcid,
+            &scid,
+            no_cid,
+            no_cid,
+            peer,
+            true,
+            0,
+            "h3",
+            no_sk,
+            0,
+            0,
+        )
         defer e.Free()
         if which == 0 {
             e.crypto.range_oom = true
@@ -377,20 +415,54 @@ TRoOverlap(x: &HeapList[ByteRange], y: &HeapList[ByteRange]): bool {
 TRoSplitScript(order: int): [6](op: int, i: int, j: int) {
     end := (op: -1, i: 0, j: 0)
     if order == 0 {
-        return [(op: 0, i: 1, j: 4), (op: 1, i: 2, j: 0), (op: 1, i: 0, j: 0), (op: 1, i: 1, j: 0), end, end]
+        return [
+            (op: 0, i: 1, j: 4),
+            (op: 1, i: 2, j: 0),
+            (op: 1, i: 0, j: 0),
+            (op: 1, i: 1, j: 0),
+            end,
+            end,
+        ]
     } else if order == 1 {
-        return [(op: 1, i: 2, j: 0), (op: 0, i: 1, j: 4), (op: 1, i: 0, j: 0), (op: 1, i: 1, j: 0), end, end]
+        return [
+            (op: 1, i: 2, j: 0),
+            (op: 0, i: 1, j: 4),
+            (op: 1, i: 0, j: 0),
+            (op: 1, i: 1, j: 0),
+            end,
+            end,
+        ]
     } else if order == 2 {
-        return [(op: 0, i: 1, j: 4), (op: 1, i: 2, j: 0), (op: 1, i: 1, j: 0), (op: 1, i: 0, j: 0), end, end]
+        return [
+            (op: 0, i: 1, j: 4),
+            (op: 1, i: 2, j: 0),
+            (op: 1, i: 1, j: 0),
+            (op: 1, i: 0, j: 0),
+            end,
+            end,
+        ]
     }
-    return [(op: 0, i: 1, j: 6), (op: 1, i: 2, j: 0), (op: 1, i: 4, j: 0), (op: 1, i: 0, j: 0), (op: 1, i: 1, j: 0), (op: 1, i: 3, j: 0)]
+    return [
+        (op: 0, i: 1, j: 6),
+        (op: 1, i: 2, j: 0),
+        (op: 1, i: 4, j: 0),
+        (op: 1, i: 0, j: 0),
+        (op: 1, i: 1, j: 0),
+        (op: 1, i: 3, j: 0),
+    ]
 }
 
 // Applies the loss (lose) or the ack of f to stream id of cli, takes the
 // range report, and checks that the lost ranges stay sorted and at or above
 // the send base. Returns the report and whether a byte is both acknowledged
 // and lost.
-TRoStreamEvent(cli: mut Streams, a: &Alloc, id: i64, f: &SentFrame, lose: bool): (oom: bool, overlap: bool) {
+TRoStreamEvent(
+    cli: mut Streams,
+    a: &Alloc,
+    id: i64,
+    f: &SentFrame,
+    lose: bool,
+): (oom: bool, overlap: bool) {
     if lose {
         cli.OnLost(a, f)
     } else {
@@ -400,16 +472,25 @@ TRoStreamEvent(cli: mut Streams, a: &Alloc, id: i64, f: &SentFrame, lose: bool):
     var overlap := false
     match cli.map.Get(&id) {
         some(entry) {
-            Assert(TRoLostValid(&entry.send.lost_ranges, entry.send.base_offset, entry.send.write_offset))
+            Assert(TRoLostValid(
+                &entry.send.lost_ranges,
+                entry.send.base_offset,
+                entry.send.write_offset,
+            ))
             overlap = TRoOverlap(&entry.send.acked_ranges, &entry.send.lost_ranges)
         }
         none { Assert(false) }
     }
-    return (oom: oom, overlap: overlap)
+    return (oom, overlap)
 }
 
 // The same event on the Initial CRYPTO stream of cs.
-TRoCryptoEvent(cs: mut CryptoStreams, a: &Alloc, f: &SentFrame, lose: bool): (oom: bool, overlap: bool) {
+TRoCryptoEvent(
+    cs: mut CryptoStreams,
+    a: &Alloc,
+    f: &SentFrame,
+    lose: bool,
+): (oom: bool, overlap: bool) {
     if lose {
         cs.OnLost(a, f)
     } else {
@@ -418,7 +499,7 @@ TRoCryptoEvent(cs: mut CryptoStreams, a: &Alloc, f: &SentFrame, lose: bool): (oo
     oom := cs.TakeRangeOom()
     li := SpaceIndex(Space.Initial)
     Assert(TRoLostValid(&cs.levels[li].tx_lost, cs.levels[li].tx_base, cs.levels[li].tx_write))
-    return (oom: oom, overlap: TRoOverlap(&cs.levels[li].tx_acked, &cs.levels[li].tx_lost))
+    return (oom, overlap: TRoOverlap(&cs.levels[li].tx_acked, &cs.levels[li].tx_lost))
 }
 
 // Sends a 6,000-byte stream in 128-byte packets, loses k alternate frames
@@ -428,18 +509,22 @@ TRoCryptoEvent(cs: mut CryptoStreams, a: &Alloc, f: &SentFrame, lose: bool): (oo
 // finished, whether a range could not be recorded, whether a byte was ever
 // both acknowledged and lost, and whether the peer ended up acknowledging
 // every byte and FIN.
-TRoStreamSplit(a: &Alloc, order: int, k: int): (ran: bool, oom: bool, overlap: bool, complete: bool) {
+TRoStreamSplit(
+    a: &Alloc,
+    order: int,
+    k: int,
+): (ran: bool, oom: bool, overlap: bool, complete: bool) {
     no := (ran: false, oom: false, overlap: false, complete: false)
     lim := T3PeerLimits()
-    var cli := Streams.New(a, true, &lim) else { return no }
+    var cli := Streams.New(a, true, &lim) else return no
     defer cli.Free(a)
-    opened := cli.Open(a, false) else { return no }
+    opened := cli.Open(a, false) else return no
     id := opened.Must()
     var data: [6000]u8 = [0; 6000]
     for i in 0..6000 {
         data[i] = TRoPat(i)
     }
-    _ = cli.Write(a, id, &data, true) else { return no }
+    _ = cli.Write(a, id, &data, true) else return no
     var fs: [64]SentFrame = [T3DummyFrame(); 64]
     var nf := 0
     for nf < 64 {
@@ -500,18 +585,26 @@ TRoStreamSplit(a: &Alloc, order: int, k: int): (ran: bool, oom: bool, overlap: b
         some(entry) { entry.send.state == SendState.DataRecvd }
         none { false }
     }
-    return (ran: true, oom: oom, overlap: overlap, complete: complete)
+    return (ran: true, oom, overlap, complete)
 }
 
 // The same run on the Initial CRYPTO stream.
-TRoCryptoSplit(a: &Alloc, order: int, k: int): (ran: bool, oom: bool, overlap: bool, complete: bool) {
+TRoCryptoSplit(
+    a: &Alloc,
+    order: int,
+    k: int,
+): (ran: bool, oom: bool, overlap: bool, complete: bool) {
     var cs := CryptoStreams.New(a)
     defer cs.Free(a)
     var data: [6000]u8 = [0; 6000]
     for i in 0..6000 {
         data[i] = TRoPat(i)
     }
-    cs.Queue(a, Space.Initial, &data) else { return (ran: false, oom: false, overlap: false, complete: false) }
+    cs.Queue(
+        a,
+        Space.Initial,
+        &data,
+    ) else return (ran: false, oom: false, overlap: false, complete: false)
     var fs: [64]SentFrame = [T3DummyFrame(); 64]
     var nf := 0
     for nf < 64 {
@@ -570,7 +663,7 @@ TRoCryptoSplit(a: &Alloc, order: int, k: int): (ran: bool, oom: bool, overlap: b
     }
     li := SpaceIndex(Space.Initial)
     complete := !cs.HasPending(Space.Initial) && cs.levels[li].tx_base == cs.levels[li].tx_write
-    return (ran: true, oom: oom, overlap: overlap, complete: complete)
+    return (ran: true, oom, overlap, complete)
 }
 
 // Sweeps every request number of the split run of kind (0 STREAM, 1 CRYPTO)
@@ -586,7 +679,11 @@ TRoSplitSweep(sys: &System, kind: int): int {
             for {
                 lim := mem.Limit.New(sys.heap.Alloc(), 1 << 20)
                 f := mem.Failing.New(lim.Alloc(), at)
-                r := if kind == 0 { TRoStreamSplit(f.Alloc(), order, k) } else { TRoCryptoSplit(f.Alloc(), order, k) }
+                r := if kind == 0 { TRoStreamSplit(
+                    f.Alloc(),
+                    order,
+                    k,
+                ) } else { TRoCryptoSplit(f.Alloc(), order, k) }
                 Assert(lim.Bytes() == 0)
                 if r.oom {
                     Assert(f.Failed() > 0)

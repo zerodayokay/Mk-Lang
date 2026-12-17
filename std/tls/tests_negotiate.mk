@@ -38,16 +38,22 @@ NgCode(e: &net.Error): int {
 
 // NgSame reports whether b holds exactly s.
 NgSame(b: []u8, s: str): bool {
-    t := str.From(b) else {
-        return false
-    }
+    t := str.From(b) else return false
     return t == s
 }
 
 // NgServe accepts one connection, negotiates accept through sec, then
 // echoes four bytes: report is the chosen index or NgCode's, and echoed
 // whether the four bytes went back.
-NgServe(h: &Heap, io: Io, l: &net.Listener, sec: &net.Secure, accept: []str, report: mut int, echoed: mut bool) {
+NgServe(
+    h: &Heap,
+    io: Io,
+    l: &net.Listener,
+    sec: &net.Secure,
+    accept: []str,
+    report: mut int,
+    echoed: mut bool,
+) {
     st := l.Accept(io) else {
         *report = NgOther
         return
@@ -62,9 +68,7 @@ NgServe(h: &Heap, io: Io, l: &net.Listener, sec: &net.Secure, accept: []str, rep
     var buf: [4]u8 = [0; 4]
     var got := 0
     for got < 4 {
-        k := c.Read(io, mut buf[got..]) else {
-            break
-        }
+        k := c.Read(io, mut buf[got..]) else break
         if k == 0 {
             break
         }
@@ -91,7 +95,12 @@ struct NgResult {
 
 // NgCase runs a client negotiating offer against a server negotiating
 // accept, over loopback; own is the client Config's own alpn list.
-NgCase(sys: &System, offer: []str, accept: []str, own: []str): x509.Error|encoding.Error|crypto.Error|Error!NgResult {
+NgCase(
+    sys: &System,
+    offer: []str,
+    accept: []str,
+    own: []str,
+): x509.Error|encoding.Error|crypto.Error|Error!NgResult {
     io := sys.io
     a := sys.arena
     certs := try x509.ParsePem(a, NgLeafPem)
@@ -130,10 +139,16 @@ NgCase(sys: &System, offer: []str, accept: []str, own: []str): x509.Error|encodi
 // NgClient dials addr, negotiates offer through sec, sends "ping" and
 // reads it back: report is the chosen index or NgCode's, and echoed
 // whether "ping" came back. It returns false when the dial failed.
-NgClient(h: &Heap, io: Io, sec: &net.Secure, addr: str, offer: []str, report: mut int, echoed: mut bool): bool {
-    stream := net.Dial(io, addr) else {
-        return false
-    }
+NgClient(
+    h: &Heap,
+    io: Io,
+    sec: &net.Secure,
+    addr: str,
+    offer: []str,
+    report: mut int,
+    echoed: mut bool,
+): bool {
+    stream := net.Dial(io, addr) else return false
     conn := stream.Conn()
     (conn: c, chosen) := sec.Negotiate(h, io, conn, "localhost", offer) else e {
         conn.Abandon()
@@ -148,9 +163,7 @@ NgClient(h: &Heap, io: Io, sec: &net.Secure, addr: str, offer: []str, report: mu
     var back: [4]u8 = [0; 4]
     var got := 0
     for got < 4 {
-        k := c.Read(io, mut back[got..]) else {
-            break
-        }
+        k := c.Read(io, mut back[got..]) else break
         if k == 0 {
             break
         }
@@ -231,9 +244,7 @@ NgCount(io: Io, l: &net.Listener, got: mut int) {
     }
     var buf: [512]u8 = [0; 512]
     for {
-        k := st.Read(io, mut buf) else {
-            break
-        }
+        k := st.Read(io, mut buf) else break
         if k == 0 {
             break
         }
@@ -245,9 +256,7 @@ NgCount(io: Io, l: &net.Listener, got: mut int) {
 // NgUnsent dials addr and runs tls.Client with c: whether it failed with
 // Unsupported. The connection is abandoned either way.
 NgUnsent(h: &Heap, io: Io, addr: str, c: &Config): bool {
-    stream := net.Dial(io, addr) else {
-        return false
-    }
+    stream := net.Dial(io, addr) else return false
     conn := stream.Conn()
     t := Client(h, io, conn, c, "localhost") else e {
         conn.Abandon()
@@ -276,7 +285,7 @@ NgSilent(sys: &System, bad: []str): Error!(refused: bool, got: int) {
         s.go NgCount(io, &l, mut got)
         refused = NgUnsent(sys.heap, io, addr, &n)
     }
-    return (refused: refused, got: got)
+    return (refused, got)
 }
 
 test "An offer the client cannot send fails tls.Client with Unsupported before any I/O: the server reads nothing" (sys: &System) {

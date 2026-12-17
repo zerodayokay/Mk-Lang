@@ -272,7 +272,7 @@ export Locale.NumberingSystems(&self, a: &Arena, p: &blob.Provider): OutOfMemory
         try out.Push(try a.Dup(nu))
         return out.Done()[..]
     }
-    loc_idx := ResolveLocaleIndex(a, p, self)
+    loc_idx := try ResolveLocaleIndex(a, p, self)
     var cur := loc_idx
     if p.numf.Len() >= 8 {
         loc_off_base := blob.SubOff(p.numf, 1)

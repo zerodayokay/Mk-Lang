@@ -43,7 +43,10 @@ export FoldCase(a: &Arena, s: str): OutOfMemory!str from a {
                 // not wait on this one's mask.
                 v := simd.Vec[u8, 16].FromSlice(b, i)
                 hi := (v >= simd.Vec[u8, 16].Splat(0x80)).Bits()
-                up := ((v >= simd.Vec[u8, 16].Splat(0x41)) & (v <= simd.Vec[u8, 16].Splat(0x5A))).Bits()
+                up := ((v >= simd.Vec[
+                    u8,
+                    16,
+                ].Splat(0x41)) & (v <= simd.Vec[u8, 16].Splat(0x5A))).Bits()
                 if hi == 0 {
                     if up != 0 {
                         changed = true

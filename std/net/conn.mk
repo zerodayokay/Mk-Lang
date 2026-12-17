@@ -128,16 +128,26 @@ export ReserveConn[T: Transport + Send + Share](h: &Heap): OutOfMemory!ConnSlot[
 /// transport that borrows a local. Cannot fail; O(1); allocates nothing.
 export ConnSlot[T].Fill(self, t: T): Conn from self, t {
     ConnSlot(box, heap) := self
-    return Conn(box: some(core.SealedBox.Fill[T](box, t)), sock: 0, stream_foreign: false, peer: none, heap: heap, reads: Mutex[u8].New(0),
+    return Conn(box: some(core.SealedBox.Fill[T](
+        box,
+        t,
+    )), sock: 0, stream_foreign: false, peer: none, heap, reads: Mutex[u8].New(0),
         writes: Mutex[u8].New(0), do_read: BoxRead[T], do_write: BoxWrite[T], do_shutdown: BoxShutdown[T],
         do_peer: BoxPeer[T], do_close: BoxClose[T], do_set_buffers: UnsupportedSetBuffers, do_abandon: BoxAbandon[T])
 }
 
 /// Moves a BufferedTransport `t` into `slot` and makes a Conn whose SetBuffers
-/// forwards to `t.SetBuffers`. Provisional, as Transport is.
-export FillBufferedConn[T: Transport + BufferedTransport + Send + Share](slot: ConnSlot[T], t: T): Conn from slot, t {
+/// forwards to `t.SetBuffers`. Provisional, as Transport is. Cannot fail;
+/// O(1); allocates nothing.
+export FillBufferedConn[T: Transport + BufferedTransport + Send + Share](
+    slot: ConnSlot[T],
+    t: T,
+): Conn from slot, t {
     ConnSlot(box, heap) := slot
-    return Conn(box: some(core.SealedBox.Fill[T](box, t)), sock: 0, stream_foreign: false, peer: none, heap: heap, reads: Mutex[u8].New(0),
+    return Conn(box: some(core.SealedBox.Fill[T](
+        box,
+        t,
+    )), sock: 0, stream_foreign: false, peer: none, heap, reads: Mutex[u8].New(0),
         writes: Mutex[u8].New(0), do_read: BoxRead[T], do_write: BoxWrite[T], do_shutdown: BoxShutdown[T],
         do_peer: BoxPeer[T], do_close: BoxClose[T], do_set_buffers: BoxSetBuffers[T], do_abandon: BoxAbandon[T])
 }
@@ -148,7 +158,7 @@ export FillBufferedConn[T: Transport + BufferedTransport + Send + Share](slot: C
 /// free, and it allocates nothing.
 impl[T: Transport + Send + Share] Free for ConnSlot[T] {
     Free(self, a: &Alloc) {
-        ConnSlot(box, heap: _) := self
+        ConnSlot(box, ..) := self
         Vacant(box.Take(a))
     }
 }
@@ -170,8 +180,8 @@ Vacant[T: Transport](x: ?T) {
 /// fail and is not cancellable. O(1); allocates nothing: the handle is
 /// stored where a transport's box would be.
 export Stream.Conn(self): Conn {
-    Stream(h, peer, kind, nosh: _) := self
-    return Conn(box: none, sock: h, stream_foreign: kind == StreamForeign, peer: peer, heap: rt.ProcessHeap(), reads: Mutex[u8].New(0), writes: Mutex[u8].New(0),
+    Stream(h, peer, kind, ..) := self
+    return Conn(box: none, sock: h, stream_foreign: kind == StreamForeign, peer, heap: rt.ProcessHeap(), reads: Mutex[u8].New(0), writes: Mutex[u8].New(0),
         do_read: SockConnRead, do_write: SockConnWrite, do_shutdown: SockConnShutdown, do_peer: SockConnPeer,
         do_close: SockConnClose, do_set_buffers: SockConnSetBuffers, do_abandon: NoBox)
 }
@@ -260,15 +270,11 @@ export Conn.Abandon(self) {
 // The reads of a Conn's Reader and the writes of its Writer: a Conn's
 // error is the Reader's ReadError or the Writer's WriteError.
 ConnFill(c: &Conn, io: Io, dst: mut []u8): ReadError!int {
-    return c.Read(io, dst) else {
-        fail ReadError
-    }
+    return c.Read(io, dst) else fail ReadError
 }
 
 ConnSend(c: &Conn, io: Io, b: []u8): WriteError!void {
-    c.WriteAll(io, b) else {
-        fail WriteError
-    }
+    c.WriteAll(io, b) else fail WriteError
 }
 
 // A Conn has no flush of its own: WriteAll has sent every byte.
@@ -299,11 +305,14 @@ export Conn.Writer(&self, io: Io, buf: mut []u8): Writer from self, buf {
 // reference escapes the box and Conn stays read-only for loans. The box is
 // some(t) for every Conn these are stored in (Fill); anything else here is a
 // bug of this file.
-DoBoxRead[T: Transport + Send + Share](x: &?T, a: (io: Io, buf: mut []u8, out: mut (n: int, err: ?Error))) {
+DoBoxRead[T: Transport + Send + Share](
+    x: &?T,
+    a: (io: Io, buf: mut []u8, out: mut (n: int, err: ?Error)),
+) {
     (io, buf, out) := a
     if t := &*x {
         match t.Read(io, buf) {
-            ok(n) { *out = (n: n, err: none) }
+            ok(n) { *out = (n, err: none) }
             err(e) { *out = (n: 0, err: some(e)) }
         }
         return
@@ -358,7 +367,10 @@ DoBoxClose[T: Transport + Send + Share](x: &?T, a: (io: Io, err: mut ?Error)) {
 BoxRead[T: Transport + Send + Share](c: &Conn, io: Io, buf: mut []u8): Error!int {
     if b := &c.box {
         var out: (n: int, err: ?Error) = (n: 0, err: none)
-        b.With[?T, (io: Io, buf: mut []u8, out: mut (n: int, err: ?Error))]((io: io, buf: buf, out: mut out), DoBoxRead[T])
+        b.With[
+            ?T,
+            (io: Io, buf: mut []u8, out: mut (n: int, err: ?Error)),
+        ]((io, buf, out: mut out), DoBoxRead[T])
         if e := out.err {
             fail e
         }
@@ -370,7 +382,7 @@ BoxRead[T: Transport + Send + Share](c: &Conn, io: Io, buf: mut []u8): Error!int
 BoxWrite[T: Transport + Send + Share](c: &Conn, io: Io, data: []u8): Error!void {
     if b := &c.box {
         var err: ?Error = none
-        b.With[?T, (io: Io, data: []u8, err: mut ?Error)]((io: io, data: data, err: mut err), DoBoxWrite[T])
+        b.With[?T, (io: Io, data: []u8, err: mut ?Error)]((io, data, err: mut err), DoBoxWrite[T])
         if e := err {
             fail e
         }
@@ -382,7 +394,10 @@ BoxWrite[T: Transport + Send + Share](c: &Conn, io: Io, data: []u8): Error!void 
 BoxShutdown[T: Transport + Send + Share](c: &Conn, io: Io, how: Shutdown): Error!void {
     if b := &c.box {
         var err: ?Error = none
-        b.With[?T, (io: Io, how: Shutdown, err: mut ?Error)]((io: io, how: how, err: mut err), DoBoxShutdown[T])
+        b.With[
+            ?T,
+            (io: Io, how: Shutdown, err: mut ?Error),
+        ]((io, how, err: mut err), DoBoxShutdown[T])
         if e := err {
             fail e
         }
@@ -405,7 +420,7 @@ BoxPeer[T: Transport + Send + Share](c: &Conn): ?Addr {
 BoxClose[T: Transport + Send + Share](c: &Conn, io: Io): Error!void {
     if b := &c.box {
         var err: ?Error = none
-        b.With[?T, (io: Io, err: mut ?Error)]((io: io, err: mut err), DoBoxClose[T])
+        b.With[?T, (io: Io, err: mut ?Error)]((io, err: mut err), DoBoxClose[T])
         if e := err {
             fail e
         }
@@ -432,7 +447,10 @@ UnsupportedSetBuffers(c: &Conn, recv: int, send: int): Error!void {
     fail Unsupported
 }
 
-DoBoxSetBuffers[T: Transport + BufferedTransport + Send + Share](x: &?T, a: (recv: int, send: int, err: mut ?Error)) {
+DoBoxSetBuffers[T: Transport + BufferedTransport + Send + Share](
+    x: &?T,
+    a: (recv: int, send: int, err: mut ?Error),
+) {
     (recv, send, err) := a
     if t := &*x {
         match t.SetBuffers(recv, send) {
@@ -444,10 +462,17 @@ DoBoxSetBuffers[T: Transport + BufferedTransport + Send + Share](x: &?T, a: (rec
     Panic("net.Conn: a boxed operation on an empty box")
 }
 
-BoxSetBuffers[T: Transport + BufferedTransport + Send + Share](c: &Conn, recv: int, send: int): Error!void {
+BoxSetBuffers[T: Transport + BufferedTransport + Send + Share](
+    c: &Conn,
+    recv: int,
+    send: int,
+): Error!void {
     if b := &c.box {
         var err: ?Error = none
-        b.With[?T, (recv: int, send: int, err: mut ?Error)]((recv: recv, send: send, err: mut err), DoBoxSetBuffers[T])
+        b.With[?T, (recv: int, send: int, err: mut ?Error)](
+            (recv, send, err: mut err),
+            DoBoxSetBuffers[T],
+        )
         if e := err {
             fail e
         }

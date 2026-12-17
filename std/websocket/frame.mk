@@ -140,7 +140,7 @@ ParseHeadExt(b: []u8, masked: bool, allow_rsv1: bool, limit: int): Protocol|TooL
             key[i] = b[at + i]
         }
     }
-    return some(Head(fin: fin, rsv1: rsv1, op: op, masked: m, key: key, len: len, size: size))
+    return some(Head(fin, rsv1, op, masked: m, key, len, size))
 }
 
 // PutHead writes a final frame's header for a payload of len bytes into
@@ -190,7 +190,10 @@ Mask(b: mut []u8, key: [4]u8, phase: int): int {
         i += 1
     }
     if n - i >= 16 {
-        k := simd.Vec[u8, 16].FromArray([key[0], key[1], key[2], key[3], key[0], key[1], key[2], key[3], key[0], key[1],
+        k := simd.Vec[
+            u8,
+            16,
+        ].FromArray([key[0], key[1], key[2], key[3], key[0], key[1], key[2], key[3], key[0], key[1],
             key[2], key[3], key[0], key[1], key[2], key[3]])
         for n - i >= 16 {
             v := simd.Vec[u8, 16].FromSlice(b[..], i) ^ k

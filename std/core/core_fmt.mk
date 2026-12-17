@@ -137,7 +137,12 @@ export FmtSpecValue[T: Format](p: *u8, spec: u32, w: mut Writer): WriteError!voi
             return
         }
         if T is f32 {
-            try FmtFloatSpec(w, u64(raw.Read(raw.PtrCast[T, u32](raw.PtrCast[u8, T](p)))), false, spec)
+            try FmtFloatSpec(
+                w,
+                u64(raw.Read(raw.PtrCast[T, u32](raw.PtrCast[u8, T](p)))),
+                false,
+                spec,
+            )
             return
         }
     }
@@ -285,7 +290,12 @@ FmtFloatLen(w: mut Writer, b: u64, wide: bool, spec: u32): WriteError!int {
 }
 
 // FmtMeasure is the byte count f writes for the value at p and spec.
-FmtMeasure(w: mut Writer, f: fn(*u8, u32, mut Writer): WriteError!void, p: *u8, spec: u32): WriteError!int {
+FmtMeasure(
+    w: mut Writer,
+    f: fn(*u8, u32, mut Writer): WriteError!void,
+    p: *u8,
+    spec: u32,
+): WriteError!int {
     var n := 0
     var cw := CountWriter(w, mut n)
     try f(p, spec, mut cw)
@@ -301,7 +311,7 @@ const CountWriteTable = WriterTable(write: CountWrite, flush: CountFlush)
 CountWriter(w: mut Writer, n: mut int): Writer from n {
     unsafe "a pointer cast; CountWrite dereferences it while n's loan, which the Writer holds, keeps it alive" {
         ctx := raw.PtrCast[int, u8](raw.OfMut(n))
-        return Writer(io: w.io, table: &CountWriteTable, ctx: ctx, buf: ctx, used: 0, cap: 0)
+        return Writer(io: w.io, table: &CountWriteTable, ctx, buf: ctx, used: 0, cap: 0)
     }
 }
 
@@ -643,7 +653,7 @@ FpShortest(m: u64, e: int, mant_bits: int, min_exp: int): FpDigits {
     dmax := FpFloor(FpUscale(hi, pre) -% odd)
     d := dmax / 10
     if d * 10 >= dmin {
-        return FpDigits(d: d, p: -(p - 1))
+        return FpDigits(d, p: -(p - 1))
     }
     if dmin < dmax {
         return FpDigits(d: FpRound(FpUscale(m, pre)), p: -p)

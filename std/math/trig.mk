@@ -96,7 +96,7 @@ RemPio2(x: f64): Reduced {
         }
     }
     y1 := (r - y0) - w
-    return Reduced(quadrant: n & 3, y0: y0, y1: y1)
+    return Reduced(quadrant: n & 3, y0, y1)
 }
 
 // KSin is sin(x + y) for |x + y| <= pi/4, y the tail of x; iy 0 when y is

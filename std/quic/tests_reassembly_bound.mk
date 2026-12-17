@@ -84,9 +84,7 @@ TRbCrypto(cs: mut CryptoStreams, a: &Alloc, level: Space, off: u64, n: int): Err
 TRbDrainStream(r: mut StreamRecv, at: u64): Error!int {
     var buf: [4096]u8 = [0; 4096]
     var total := 0
-    for {
-        got := try r.Read(mut buf)
-        n := got else { break }
+    for n := try r.Read(mut buf) {
         if n == 0 {
             break
         }
@@ -359,7 +357,13 @@ TRbResumeRun(inner: &Alloc, kind: int, at: int): (got: int, failed: int) {
     defer cs.Free(a)
     if kind == 0 {
         for k in 0..3 {
-            TRbStream(mut r, a, mut cf, Cast[u64](100 + 2000 * k), 2000) else { return (got: -1, failed: f.Failed()) }
+            TRbStream(
+                mut r,
+                a,
+                mut cf,
+                Cast[u64](100 + 2000 * k),
+                2000,
+            ) else return (got: -1, failed: f.Failed())
         }
         TRbStream(mut r, a, mut cf, 0, 100) else {
             TRbStream(mut r, a, mut cf, 0, 100) else {
@@ -367,10 +371,16 @@ TRbResumeRun(inner: &Alloc, kind: int, at: int): (got: int, failed: int) {
             }
         }
         got := TRbDrainStream(mut r, 0) else { -2 }
-        return (got: got, failed: f.Failed())
+        return (got, failed: f.Failed())
     }
     for k in 0..3 {
-        TRbCrypto(mut cs, a, Space.Handshake, Cast[u64](100 + 2000 * k), 2000) else { return (got: -1, failed: f.Failed()) }
+        TRbCrypto(
+            mut cs,
+            a,
+            Space.Handshake,
+            Cast[u64](100 + 2000 * k),
+            2000,
+        ) else return (got: -1, failed: f.Failed())
     }
     TRbCrypto(mut cs, a, Space.Handshake, 0, 100) else {
         TRbCrypto(mut cs, a, Space.Handshake, 0, 100) else {
@@ -432,7 +442,12 @@ TRbRingRun(inner: &Alloc, at: int, pop: int, big: int): (ok: bool, failed: int, 
     var ring := ByteRing.New(a)
     defer ring.Free(a)
     for k in 0..2 {
-        TRbRingPush(mut ring, a, 1500 * k, 1500) else { return (ok: true, failed: f.Failed(), big_failed: false) }
+        TRbRingPush(
+            mut ring,
+            a,
+            1500 * k,
+            1500,
+        ) else return (ok: true, failed: f.Failed(), big_failed: false)
     }
     var sink: [32768]u8 = [0; 32768]
     Assert(ring.PopInto(mut sink[0..pop]) == pop)
@@ -445,7 +460,7 @@ TRbRingRun(inner: &Alloc, at: int, pop: int, big: int): (ok: bool, failed: int, 
             ok = false
         }
     }
-    return (ok: ok, failed: f.Failed(), big_failed: big_failed)
+    return (ok, failed: f.Failed(), big_failed)
 }
 
 test "a ring growth that cannot allocate leaves the buffered bytes intact" (sys: &System) {

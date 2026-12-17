@@ -17,8 +17,8 @@ import (
 func TestRwData_OrOnlyInSimdIntrinsics(t *testing.T) {
 	t.Parallel()
 	allowed := map[string]bool{
-		"simd/vec.mk: Vec[T, N].Or(self, b: Vec[T, N]): Vec[T, N]":    true,
-		"simd/vec.mk: Mask[T, N].Or(self, b: Mask[T, N]): Mask[T, N]": true,
+		"simd/vec.mk: Vec[T, N].Or(":  true,
+		"simd/vec.mk: Mask[T, N].Or(": true,
 	}
 	seen := 0
 	for _, m := range []string{"json", "regex", "text", "compress", "hash", "crypto", "simd", "math"} {

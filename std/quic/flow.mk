@@ -57,12 +57,7 @@ StreamLimits.Default(client: bool): StreamLimits {
         max_stream_data_uni: UniStreamWindow,
         max_streams_bidi: DefaultMaxStreamsBidi,
         max_streams_uni: DefaultMaxStreamsUni,
-        peer_max_data: 0,
-        peer_max_stream_data_bidi_local: 0,
-        peer_max_stream_data_bidi_remote: 0,
-        peer_max_stream_data_uni: 0,
-        peer_max_streams_bidi: 0,
-        peer_max_streams_uni: 0,
+        ..zero
     )
 }
 
@@ -82,15 +77,7 @@ struct Credit {
 // Creates a Credit starting with initial_window already advertised to the peer. O(1).
 Credit.New(initial_window: u64): Credit {
     capped := if initial_window > MaxOffset { MaxOffset } else { initial_window }
-    return Credit(
-        window: capped,
-        max_sent: capped,
-        min_limit: capped,
-        consumed: 0,
-        force_send: false,
-        pending_resend: false,
-        tx_seq: 0,
-    )
+    return Credit(window: capped, max_sent: capped, min_limit: capped, ..zero)
 }
 
 // Advances connection-level accounted bytes upon buffering or final-size reset
@@ -142,9 +129,7 @@ Credit.Owed(&self): ?u64 {
 
 // Claims any owed update, advancing max_sent and tx_seq. O(1).
 Credit.TakeOwed(mut self): ?u64 {
-    v := self.Owed() else {
-        return none
-    }
+    v := self.Owed() else return none
     if v > self.max_sent {
         self.max_sent = v
     }
@@ -176,11 +161,8 @@ struct ConnFlow {
 ConnFlow.New(local_max_data: u64, peer_max_data: u64): ConnFlow {
     return ConnFlow(
         rx_credit: Credit.New(local_max_data),
-        rx_total: 0,
         tx_max_data: peer_max_data,
-        tx_sent: 0,
-        blocked_sent_at: none,
-        blocked_pending: false,
+        ..zero
     )
 }
 

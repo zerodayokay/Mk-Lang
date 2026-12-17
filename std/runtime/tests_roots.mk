@@ -125,20 +125,21 @@ ExtStackTarget(arg: uint) {
     }
 }
 
-RunExtProbeWith(expected_lo: uint, expected_hi: uint, top: uint, expect_on_mk: bool, do_yield: bool) {
+RunExtProbeWith(
+    expected_lo: uint,
+    expected_hi: uint,
+    top: uint,
+    expect_on_mk: bool,
+    do_yield: bool,
+) {
     slot_addr := raw.Addr(rt.CurrentSlot())
     tid := sys.ThreadId()
     var probe := ExtProbeState(
-        do_yield: do_yield,
-        got_slot: 0,
+        do_yield,
         got_lo: 1,
         got_hi: 1,
-        got_rem: 0,
         got_from_c: true,
-        got_on_mk: false,
-        got_has_io: false,
-        got_tid: 0,
-        got_root: 0,
+        ..zero
     )
     var f: fn(uint) = ExtStackTarget
     var fn_addr: uint = 0

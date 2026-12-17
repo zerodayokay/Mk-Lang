@@ -56,7 +56,10 @@ ReOpenAny(h: uint): OsResult {
         var name: [16]u16 = [0; 16]
         _ = Wide("ntdll.dll", mut name)
         m := GetModuleHandleW(raw.Data(&name))
-        p := if m != 0 { GetProcAddress(m, raw.StrData("NtQueryObject\u{0}")) } else { raw.Null[u8]() }
+        p := if m != 0 { GetProcAddress(
+            m,
+            raw.StrData("NtQueryObject\u{0}"),
+        ) } else { raw.Null[u8]() }
         if raw.IsNull(p) {
             return FailWith(core.SysErr.Other)
         }
@@ -66,7 +69,13 @@ ReOpenAny(h: uint): OsResult {
         // counts and reserved words, 56 bytes.
         var info: [14]u32 = [0; 14]
         var ret: u32 = 0
-        if f(h, ObjectBasicInformation, raw.PtrCast[u32, u8](raw.DataMut(mut info)), 56, raw.OfMut(mut ret)) != 0 {
+        if f(
+            h,
+            ObjectBasicInformation,
+            raw.PtrCast[u32, u8](raw.DataMut(mut info)),
+            56,
+            raw.OfMut(mut ret),
+        ) != 0 {
             return FailWith(core.SysErr.Other)
         }
         granted = info[1]
@@ -400,7 +409,10 @@ export SpawnEx(sp: *u8, args: []str, env: []str, dir: str, s: mut core.IoSpawnRe
             var bsz := 0
             r = Line(pg, args, cmd_off, mut cmd, mut bm, mut bsz)
             if r.err == core.SysErr.None {
-                r = HandlesEx(pg, cmd, raw.PtrCast[u8, u16](raw.Offset(pg, env_off)), wdir, s, src, pty, named,
+                r = HandlesEx(pg, cmd, raw.PtrCast[
+                    u8,
+                    u16,
+                ](raw.Offset(pg, env_off)), wdir, s, src, pty, named,
                     reopen)
             }
             if bsz > 0 {
@@ -467,7 +479,10 @@ HandlesEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, s: mut core.IoSpawnReq, src:
                         }
                     }
                 } else {
-                    r = ChildStream(i, mode, sa, raw.PtrCast[u8, u16](raw.Offset(pg, PgName)), mut theirs[i],
+                    r = ChildStream(i, mode, sa, raw.PtrCast[
+                        u8,
+                        u16,
+                    ](raw.Offset(pg, PgName)), mut theirs[i],
                         mut mine[i])
                 }
                 if r.err != core.SysErr.None {
@@ -516,7 +531,16 @@ HandlesEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, s: mut core.IoSpawnReq, src:
 // CreateEx fills the attribute list (the non-zero handles of theirs and
 // kids, the job, the pseudo-console) and calls CreateProcessW; value the
 // process handle (the thread's is closed at once), os the process id.
-CreateEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, theirs: [3]uint, job: uint, pty: uint, kids: []uint): OsResult {
+CreateEx(
+    pg: *u8,
+    cmd: *u16,
+    env: *u16,
+    dir: *u16,
+    theirs: [3]uint,
+    job: uint,
+    pty: uint,
+    kids: []uint,
+): OsResult {
     unsafe "pg is the call's committed pages, laid out for si, pi and the lists" {
         app := raw.PtrCast[u8, u16](raw.Offset(pg, PgApp))
         si := raw.Offset(pg, PgSi)
@@ -569,7 +593,15 @@ CreateEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, theirs: [3]uint, job: uint, p
                     raw.Null[uint]()) != 0
             }
             if ok && job != 0 {
-                ok = UpdateProcThreadAttribute(attr, 0, AttrJobList, jl, 8, raw.Null[u8](), raw.Null[uint]()) != 0
+                ok = UpdateProcThreadAttribute(
+                    attr,
+                    0,
+                    AttrJobList,
+                    jl,
+                    8,
+                    raw.Null[u8](),
+                    raw.Null[uint](),
+                ) != 0
             }
             if ok && pty != 0 {
                 ok = UpdateProcThreadAttribute(attr, 0, AttrPseudoConsole, raw.FromAddr[u8](pty), 8, raw.Null[u8](),
@@ -593,7 +625,11 @@ CreateEx(pg: *u8, cmd: *u16, env: *u16, dir: *u16, theirs: [3]uint, job: uint, p
             return r
         }
         _ = CloseHandle(Trunc[uint](Get64(pi, 8)))
-        return OsResult(value: Trunc[i64](Get64(pi, 0)), err: core.SysErr.None, os: i64(Get32(pi, 16)))
+        return OsResult(
+            value: Trunc[i64](Get64(pi, 0)),
+            err: core.SysErr.None,
+            os: i64(Get32(pi, 16)),
+        )
     }
 }
 
@@ -707,7 +743,10 @@ export PtyOpen(cols: int, rows: int, w: mut core.IoWords): OsResult {
             return r
         }
         var fw := u64(raw.Addr(f))
-        create := raw.Read(raw.PtrCast[u64, fn(u32, uint, uint, u32, *uint): i32](raw.OfMut(mut fw)))
+        create := raw.Read(raw.PtrCast[
+            u64,
+            fn(u32, uint, uint, u32, *uint): i32,
+        ](raw.OfMut(mut fw)))
         var hpc: uint = 0
         hr := create(Trunc[u32](c), in_r, out_w, 0, raw.OfMut(mut hpc))
         _ = CloseHandle(in_r)
@@ -810,7 +849,10 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
     var mi: u32 = 0
     var mo: u32 = 0
     unsafe "kernel32; mi and mo are this frame's" {
-        if GetConsoleMode(h, raw.OfMut(mut mi)) == 0 || GetConsoleMode(out, raw.OfMut(mut mo)) == 0 {
+        if GetConsoleMode(h, raw.OfMut(mut mi)) == 0 || GetConsoleMode(
+            out,
+            raw.OfMut(mut mo),
+        ) == 0 {
             return LastCall()
         }
         for k in 0..4 {
@@ -833,12 +875,20 @@ export TermMode(h: uint, out: uint, mode: i64, saved: []u8, old: mut []u8): OsRe
         }
         if SetConsoleMode(h, ni) == 0 {
             e := GetLastError()
-            return if e == 87 { OsResult(value: 0, err: core.SysErr.Unsupported, os: 87) } else { Fail(e) }
+            return if e == 87 { OsResult(
+                value: 0,
+                err: core.SysErr.Unsupported,
+                os: 87,
+            ) } else { Fail(e) }
         }
         if no != mo && SetConsoleMode(out, no) == 0 {
             e := GetLastError()
             _ = SetConsoleMode(h, mi)
-            return if e == 87 { OsResult(value: 0, err: core.SysErr.Unsupported, os: 87) } else { Fail(e) }
+            return if e == 87 { OsResult(
+                value: 0,
+                err: core.SysErr.Unsupported,
+                os: 87,
+            ) } else { Fail(e) }
         }
     }
     return Ok(i64(ConModeBytes))

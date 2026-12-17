@@ -109,7 +109,7 @@ ValidNumber(s: str): bool {
     if b.Len() == 0 {
         return false
     }
-    end := ScanNumber(b, 0) else { return false }
+    end := ScanNumber(b, 0) else return false
     return end == b.Len()
 }
 

@@ -47,9 +47,7 @@ PairsAre(got: &FieldBlock, want: []str): bool {
         return false
     }
     for i, w in want {
-        (after, before) := w.SplitOnce(": ") else {
-            return false
-        }
+        (after, before) := w.SplitOnce(": ") else return false
         f := got.Get(i)
         if !Same(f.name, before) || !Same(f.value, after) {
             return false
@@ -66,9 +64,7 @@ TableIs(t: &Table, want: []str, size: int): bool {
     }
     var buf: [256]u8 = [0; 256]
     for i, w in want {
-        (after, before) := w.SplitOnce(": ") else {
-            return false
-        }
+        (after, before) := w.SplitOnce(": ") else return false
         abs := t.inserted - 1 - i
         if !t.NameIs(abs, before.AsBytes()) || !t.ValueIs(abs, after.AsBytes()) {
             return false
@@ -125,10 +121,20 @@ Fits(h: &Alloc, dec: mut Decoder, got: mut FieldBlock, block: []u8): DecodeError
 // hex decodes with dec to list and leaves dec's table as table (newest
 // first) of size size, and list encodes with enc to exactly hex and leaves
 // enc's table the same.
-RfcBlock(a: &Arena, h: &Alloc, dec: mut Decoder, enc: mut Encoder, got: mut FieldBlock, hex: str, list: []str, table: []str, size: int): DecodeError|OutOfMemory|TooSmall!void *list into a {
+RfcBlock(
+    a: &Arena,
+    h: &Alloc,
+    dec: mut Decoder,
+    enc: mut Encoder,
+    got: mut FieldBlock,
+    hex: str,
+    list: []str,
+    table: []str,
+    size: int,
+): DecodeError|OutOfMemory|TooSmall!void *list into a {
     wire := try Unhex(a, hex)
     try Fits(h, dec, got, wire)
-    Assert(PairsAre(&*got, list))
+    Assert(PairsAre(&got, list))
     Assert(TableIs(&dec.table, table, size))
     fs := try ToFields(a, list)
     out := try a.Slice[u8](enc.Bound(fs))

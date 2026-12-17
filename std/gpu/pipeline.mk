@@ -92,7 +92,10 @@ export struct Blend {
 }
 
 /// Premultiplied-alpha "over".
-export const BlendOver: Blend = Blend(color: BlendComponent(src: BlendFactor.One, dst: BlendFactor.OneMinusSrcAlpha, op: BlendOp.Add), alpha: BlendComponent(src: BlendFactor.One, dst: BlendFactor.OneMinusSrcAlpha, op: BlendOp.Add))
+export const BlendOver: Blend = Blend(
+    color: BlendComponent(src: BlendFactor.One, dst: BlendFactor.OneMinusSrcAlpha, op: BlendOp.Add),
+    alpha: BlendComponent(src: BlendFactor.One, dst: BlendFactor.OneMinusSrcAlpha, op: BlendOp.Add),
+)
 
 /// Channels a target writes.
 export struct ColorWrites {
@@ -115,7 +118,7 @@ export struct ColorTarget {
 
 /// A target of format with no blending, writing every channel. O(1).
 export ColorOf(format: TextureFormat): ColorTarget {
-    return ColorTarget(format: format, blend: none, write: WriteAll, sealed: 0)
+    return ColorTarget(format, blend: none, write: WriteAll, sealed: 0)
 }
 
 /// A stencil operation.
@@ -167,7 +170,14 @@ export struct DepthStencil {
 
 /// Depth testing with compare, writing depth, no stencil, no bias. O(1).
 export DepthOf(format: TextureFormat, compare: Compare): DepthStencil {
-    return DepthStencil(format: format, write: true, compare: compare, stencil: none, bias: DepthBias(constant: 0, slope: 0.0, clamp: 0.0), sealed: 0)
+    return DepthStencil(
+        format,
+        write: true,
+        compare,
+        stencil: none,
+        bias: Zero[DepthBias](),
+        sealed: 0,
+    )
 }
 
 /// Everything a render pipeline fixes besides its shaders and layout.
@@ -190,7 +200,19 @@ export struct RenderPipelineDesc {
 
 /// Triangle lists, no culling, counter-clockwise front, no targets, no
 /// depth, one sample.
-export const DefaultRenderPipeline: RenderPipelineDesc = RenderPipelineDesc(vertex_layouts: [], topology: Topology.TriangleList, strip_index_format: none, cull: Cull.None, front: FrontFace.Ccw, targets: [], depth: none, samples: 1, alpha_to_coverage: false, label: "", sealed: 0)
+export const DefaultRenderPipeline: RenderPipelineDesc = RenderPipelineDesc(
+    vertex_layouts: [],
+    topology: Topology.TriangleList,
+    strip_index_format: none,
+    cull: Cull.None,
+    front: FrontFace.Ccw,
+    targets: [],
+    depth: none,
+    samples: 1,
+    alpha_to_coverage: false,
+    label: "",
+    sealed: 0,
+)
 
 /// A compiled render pipeline.
 export linear struct RenderPipeline {
@@ -220,7 +242,12 @@ RenderPipelineEntry.Free(self, a: &Alloc) {
     _ = a
 }
 
-CheckShaderVsLayout(st: &DeviceState, refl: &SpirvReflection, pl: &PipelineLayoutEntry, stage: Stage): Invalid!void {
+CheckShaderVsLayout(
+    st: &DeviceState,
+    refl: &SpirvReflection,
+    pl: &PipelineLayoutEntry,
+    stage: Stage,
+): Invalid!void {
     if refl.push_size > pl.immediates {
         fail Invalid(misuse: Misuse.ImmediatesRange, at: -1)
     }
@@ -257,7 +284,7 @@ CheckShaderVsLayout(st: &DeviceState, refl: &SpirvReflection, pl: &PipelineLayou
                         fail Invalid(misuse: Misuse.ShaderMismatch, at: le.binding)
                     }
                 }
-                .Storage(read_only: _, min_size, stride: _) {
+                .Storage(min_size, ..) {
                     if sb.kind != SpvBindStorage {
                         fail Invalid(misuse: Misuse.ShaderMismatch, at: le.binding)
                     }
@@ -278,7 +305,7 @@ CheckShaderVsLayout(st: &DeviceState, refl: &SpirvReflection, pl: &PipelineLayou
                         fail Invalid(misuse: Misuse.ShaderMismatch, at: le.binding)
                     }
                 }
-                .Sampler(comparison: _) {
+                .Sampler(..) {
                     if sb.kind != SpvBindSampler {
                         fail Invalid(misuse: Misuse.ShaderMismatch, at: le.binding)
                     }
@@ -442,7 +469,7 @@ ValidateRenderPipelineDesc(
         group_fps: pl.group_fps,
         immediates: pl.immediates,
         vs_slot: vs.slot,
-        fs_slot: fs_slot,
+        fs_slot,
         vertex_slot_count: d.vertex_layouts.Len(),
         vertex_strides: strides,
         target_count: d.targets.Len(),
@@ -453,7 +480,20 @@ ValidateRenderPipelineDesc(
     )
 }
 
-ResolveRenderPipeHandles(st: &DeviceState, lslot: u32, vs_slot: u32, fs_slot: u32): (pl_nh: u64, vs_nh: u64, fs_nh: u64, vs_ebuf: [128]u8, vs_elen: int, fs_ebuf: [128]u8, fs_elen: int) {
+ResolveRenderPipeHandles(
+    st: &DeviceState,
+    lslot: u32,
+    vs_slot: u32,
+    fs_slot: u32,
+): (
+    pl_nh: u64,
+    vs_nh: u64,
+    fs_nh: u64,
+    vs_ebuf: [128]u8,
+    vs_elen: int,
+    fs_ebuf: [128]u8,
+    fs_elen: int,
+) {
     pl_nh := st.pipe_layouts.Get(lslot).native_handle
     vse := st.shaders.Get(vs_slot)
     var fs_nh: u64 = 0
@@ -465,7 +505,15 @@ ResolveRenderPipeHandles(st: &DeviceState, lslot: u32, vs_slot: u32, fs_slot: u3
         fs_ebuf = fse.entry_buf
         fs_elen = fse.entry_len
     }
-    return (pl_nh: pl_nh, vs_nh: vse.native_handle, fs_nh: fs_nh, vs_ebuf: vse.entry_buf, vs_elen: vse.entry_len, fs_ebuf: fs_ebuf, fs_elen: fs_elen)
+    return (
+        pl_nh,
+        vs_nh: vse.native_handle,
+        fs_nh,
+        vs_ebuf: vse.entry_buf,
+        vs_elen: vse.entry_len,
+        fs_ebuf,
+        fs_elen,
+    )
 }
 
 /// Makes a render pipeline; layout lives while it does. fs none: depth
@@ -473,7 +521,14 @@ ResolveRenderPipeHandles(st: &DeviceState, lslot: u32, vs_slot: u32, fs_slot: u3
 /// d. Errors: Invalid (ShaderMismatch, BlockTooLarge, StageMismatch,
 /// FormatCapability, ...), OutOfDeviceMemory, DeviceLost, Canceled (only
 /// while queued). The driver compiles through runtime.Blocking.
-export Device.NewRenderPipeline(mut self, io: Io, layout: &PipelineLayout, vs: &Shader, fs: ?&Shader, d: RenderPipelineDesc): Error!RenderPipeline {
+export Device.NewRenderPipeline(
+    mut self,
+    io: Io,
+    layout: &PipelineLayout,
+    vs: &Shader,
+    fs: ?&Shader,
+    d: RenderPipelineDesc,
+): Error!RenderPipeline {
     try self.CheckAlive()
     if layout.device != self.serial || vs.device != self.serial {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
@@ -482,7 +537,15 @@ export Device.NewRenderPipeline(mut self, io: Io, layout: &PipelineLayout, vs: &
         some(f) { f.slot }
         none { u32(0) }
     }
-    var entry := try ValidateRenderPipelineDesc(self.state.Ref(), self.serial, layout, vs, fs, fs_slot, &d)
+    var entry := try ValidateRenderPipelineDesc(
+        self.state.Ref(),
+        self.serial,
+        layout,
+        vs,
+        fs,
+        fs_slot,
+        &d,
+    )
     nh := try self.NativeCreateRenderPipeline(io, layout.slot, vs.slot, fs_slot, &d)
     entry.native_handle = nh
     a := self.heap.Alloc()
@@ -494,9 +557,9 @@ export Device.NewRenderPipeline(mut self, io: Io, layout: &PipelineLayout, vs: &
             if fs_slot != 0 {
                 st.shaders.IncRef(fs_slot)
             }
-            return RenderPipeline(slot: slot, generation: gen_, device: self.serial)
+            return RenderPipeline(slot, generation: gen_, device: self.serial)
         }
-        .Oom(val: _) {
+        .Oom(..) {
             self.state.Mut().native.DestroyPipeline(nh)
             fail OutOfMemory
         }
@@ -561,9 +624,16 @@ ComputePipelineEntry.Free(self, a: &Alloc) {
     _ = a
 }
 
-ValidateComputePipelineDesc(st: &DeviceState, layout: &PipelineLayout, cs: &Shader): Error!ComputePipelineEntry {
+ValidateComputePipelineDesc(
+    st: &DeviceState,
+    layout: &PipelineLayout,
+    cs: &Shader,
+): Error!ComputePipelineEntry {
     lim := st.limits
-    if !st.pipe_layouts.IsLive(layout.slot, layout.generation) || !st.shaders.IsLive(cs.slot, cs.generation) {
+    if !st.pipe_layouts.IsLive(
+        layout.slot,
+        layout.generation,
+    ) || !st.shaders.IsLive(cs.slot, cs.generation) {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     cse := st.shaders.Get(cs.slot)
@@ -592,14 +662,29 @@ ValidateComputePipelineDesc(st: &DeviceState, layout: &PipelineLayout, cs: &Shad
     )
 }
 
-ResolveComputePipeHandles(st: &DeviceState, lslot: u32, cs_slot: u32): (pl_nh: u64, cs_nh: u64, cs_ebuf: [128]u8, cs_elen: int) {
+ResolveComputePipeHandles(
+    st: &DeviceState,
+    lslot: u32,
+    cs_slot: u32,
+): (pl_nh: u64, cs_nh: u64, cs_ebuf: [128]u8, cs_elen: int) {
     cse := st.shaders.Get(cs_slot)
-    return (pl_nh: st.pipe_layouts.Get(lslot).native_handle, cs_nh: cse.native_handle, cs_ebuf: cse.entry_buf, cs_elen: cse.entry_len)
+    return (
+        pl_nh: st.pipe_layouts.Get(lslot).native_handle,
+        cs_nh: cse.native_handle,
+        cs_ebuf: cse.entry_buf,
+        cs_elen: cse.entry_len,
+    )
 }
 
 /// Makes a compute pipeline, as NewRenderPipeline. Also checks the
 /// workgroup size against the limits.
-export Device.NewComputePipeline(mut self, io: Io, layout: &PipelineLayout, cs: &Shader, label: str): Error!ComputePipeline {
+export Device.NewComputePipeline(
+    mut self,
+    io: Io,
+    layout: &PipelineLayout,
+    cs: &Shader,
+    label: str,
+): Error!ComputePipeline {
     try self.CheckAlive()
     if layout.device != self.serial || cs.device != self.serial {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
@@ -613,9 +698,9 @@ export Device.NewComputePipeline(mut self, io: Io, layout: &PipelineLayout, cs: 
             st := self.state.Mut()
             st.pipe_layouts.IncRef(layout.slot)
             st.shaders.IncRef(cs.slot)
-            return ComputePipeline(slot: slot, generation: gen_, device: self.serial)
+            return ComputePipeline(slot, generation: gen_, device: self.serial)
         }
-        .Oom(val: _) {
+        .Oom(..) {
             self.state.Mut().native.DestroyPipeline(nh)
             fail OutOfMemory
         }

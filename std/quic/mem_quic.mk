@@ -74,7 +74,12 @@ EpBox[T].Release(self, h: &Heap): ?T {
     }
     unsafe "last handle: count is zero (release-acquire ordered via Add(-1)), no other reader exists, and value moves into val before freeing the slot" {
         val := raw.Read(raw.Of(EpVal(ptr)))
-        core.FreeBytes(h.Alloc(), EpBytes(ptr), core.SizeOfT[EpSlot[T]](), core.AlignOfT[EpSlot[T]]())
+        core.FreeBytes(
+            h.Alloc(),
+            EpBytes(ptr),
+            core.SizeOfT[EpSlot[T]](),
+            core.AlignOfT[EpSlot[T]](),
+        )
         return some(val)
     }
 }
@@ -137,7 +142,12 @@ QueuedConn.Unpack(self, h: &Heap): QConn from h {
     }
     unsafe "ptr is a live QConn allocated on a" {
         val := raw.Read(ptr)
-        core.FreeBytes(a, raw.PtrCast[QConn, u8](ptr), core.SizeOfT[QConn](), core.AlignOfT[QConn]())
+        core.FreeBytes(
+            a,
+            raw.PtrCast[QConn, u8](ptr),
+            core.SizeOfT[QConn](),
+            core.AlignOfT[QConn](),
+        )
         return val
     }
 }
@@ -165,7 +175,12 @@ PoolChunkBox.NewZero(a: &Alloc): OutOfMemory!PoolChunkBox {
 PoolChunkBox.Free(self, a: &Alloc) {
     PoolChunkBox(ptr) := self
     unsafe "ptr was allocated by PoolChunkBox.NewZero on a" {
-        core.FreeBytes(a, raw.PtrCast[PoolChunk, u8](ptr), core.SizeOfT[PoolChunk](), core.AlignOfT[PoolChunk]())
+        core.FreeBytes(
+            a,
+            raw.PtrCast[PoolChunk, u8](ptr),
+            core.SizeOfT[PoolChunk](),
+            core.AlignOfT[PoolChunk](),
+        )
     }
 }
 

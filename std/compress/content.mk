@@ -25,7 +25,11 @@ export struct Content {
     export name: str
     /// Makes a Reader of the decoded body over src, with buf as its inline
     /// buffer and the decoder's state in a.
-    export wrap: (fn(a: &Arena, src: mut Reader, buf: mut []u8): OutOfMemory!Reader from a, src, buf)
+    export wrap: (fn(
+        a: &Arena,
+        src: mut Reader,
+        buf: mut []u8,
+    ): OutOfMemory!Reader from a, src, buf)
 }
 
 /// The gzip content coding (RFC 9110): gzip members back to back, read by

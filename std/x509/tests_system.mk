@@ -17,9 +17,9 @@ const SpRoot: str = "-----BEGIN CERTIFICATE-----\nMIIBYzCCAQmgAwIBAgIBATAKBggqhk
 
 // The test cells: one per block, so the blocks do not see each other's
 // pools when a runner runs them in one process.
-var SpManyCell: Mutex[PoolCell] = Mutex[PoolCell].New(PoolCell(pool: none, empty: none, loads: 0))
-var SpEmptyCell: Mutex[PoolCell] = Mutex[PoolCell].New(PoolCell(pool: none, empty: none, loads: 0))
-var SpCancelCell: Mutex[PoolCell] = Mutex[PoolCell].New(PoolCell(pool: none, empty: none, loads: 0))
+var SpManyCell: Mutex[PoolCell] = Mutex[PoolCell].New(Zero[PoolCell]())
+var SpEmptyCell: Mutex[PoolCell] = Mutex[PoolCell].New(Zero[PoolCell]())
+var SpCancelCell: Mutex[PoolCell] = Mutex[PoolCell].New(Zero[PoolCell]())
 
 // SpLoads is how many loads cell began.
 SpLoads(cell: &Mutex[PoolCell], io: Io): int {
@@ -32,9 +32,7 @@ SpLoads(cell: &Mutex[PoolCell], io: Io): int {
 // SpAsk adds 1 to ok when cell's pool from p holds one certificate whose
 // DER is der.
 SpAsk(cell: &Mutex[PoolCell], h: &Heap, io: Io, p: str, der: []u8, ok: &raw.Atomic[u64]) {
-    pool := CellPool(cell, h, h.Alloc(), io, p) else {
-        return
-    }
+    pool := CellPool(cell, h, h.Alloc(), io, p) else return
     if pool.certs.Len() == 1 && Same(pool.certs[0].data, der) {
         // Edge: the scope's join orders this Add before the block's Load.
         _ = ok.Add(1)
@@ -45,14 +43,10 @@ SpAsk(cell: &Mutex[PoolCell], h: &Heap, io: Io, p: str, der: []u8, ok: &raw.Atom
 // is SystemCell) fails with the error named want.
 SpFails(cell: &Mutex[PoolCell], h: &Heap, io: Io, p: str, want: str): bool {
     if raw.Same(raw.Of(cell), raw.Of(&SystemCell)) {
-        _ = SystemPool(h, io) else e {
-            return SpIs(e, want)
-        }
+        _ = SystemPool(h, io) else e return SpIs(e, want)
         return false
     }
-    _ = CellPool(cell, h, h.Alloc(), io, p) else e {
-        return SpIs(e, want)
-    }
+    _ = CellPool(cell, h, h.Alloc(), io, p) else e return SpIs(e, want)
     return false
 }
 
@@ -208,16 +202,14 @@ test "SystemPool-Cell a copy its allocator refuses leaves nothing allocated" (sy
 // SpOom is whether cell's pool from p, copied into keep, fails with
 // OutOfMemory.
 SpOom(cell: &Mutex[PoolCell], h: &Heap, keep: &Alloc, io: Io, p: str): bool {
-    _ = CellPool(cell, h, keep, io, p) else e {
-        return SpIs(e, "OutOfMemory")
-    }
+    _ = CellPool(cell, h, keep, io, p) else e return SpIs(e, "OutOfMemory")
     return false
 }
 
 // SpChain is two certificates: the Mk bench leaf (localhost) and SpRoot.
 const SpChain: str = "-----BEGIN CERTIFICATE-----\nMIIBfDCCASGgAwIBAgIBAjAKBggqhkjOPQQDAjAYMRYwFAYDVQQDEw1NayBiZW5j\naCByb290MCAXDTAwMDEwMTAwMDAwMFoYDzIyMDAwMTAxMDAwMDAwWjAUMRIwEAYD\nVQQDEwlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARYWAiT0sIB\nPFPoIQColXkYt09CRdmx6LjiHDj75/IQjS3AYB3CWa+ymGXqR2ucu2cguSiCoiNK\nqIH+y9bVqzPco14wXDAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUH\nAwEwHwYDVR0jBBgwFoAUJFRJG8q4njDrib1e2WaLjryUxnkwFAYDVR0RBA0wC4IJ\nbG9jYWxob3N0MAoGCCqGSM49BAMCA0kAMEYCIQD4NROoBKH8KfhkQ/zOMONC60gR\ncRjTYRvpycsxggV3OgIhAKjdsY7ozxVLBHMGzKcJDmUfhRo7ejfd4qjWiC3mdn+n\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBYzCCAQmgAwIBAgIBATAKBggqhkjOPQQDAjAYMRYwFAYDVQQDEw1NayBiZW5j\naCByb290MCAXDTAwMDEwMTAwMDAwMFoYDzIyMDAwMTAxMDAwMDAwWjAYMRYwFAYD\nVQQDEw1NayBiZW5jaCByb290MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEyTx+\nYlmJmAU6O4dZ0UQ3l5NkWBp3YM0DnNEBOBQ4TupVoFHlQRki7kyY6p+VX9Qrr6Hn\nz8thWyiM/gt642/2dqNCMEAwDgYDVR0PAQH/BAQDAgIEMA8GA1UdEwEB/wQFMAMB\nAf8wHQYDVR0OBBYEFCRUSRvKuJ4w64m9Xtlmi468lMZ5MAoGCCqGSM49BAMCA0gA\nMEUCIQCGfzbV5b0fQ7vvXGWBDlwaBxou4hsIMFapz+zbFYiqbQIgIH6Cu3lYtLDM\n5NakQ34Pul2rlQOLEFZvP0CmTMKU1NE=\n-----END CERTIFICATE-----\n"
 
-var SpOomCell: Mutex[PoolCell] = Mutex[PoolCell].New(PoolCell(pool: none, empty: none, loads: 0))
+var SpOomCell: Mutex[PoolCell] = Mutex[PoolCell].New(Zero[PoolCell]())
 
 test "SystemPool-Cell CellPool's refused copy fails OutOfMemory, frees the arena, unlocks and keeps nothing; the next call keeps" (sys: &System) {
     io := sys.io
@@ -265,7 +257,7 @@ SpChurn(h: &Heap, depth: int, n: int) {
     x.Free()
 }
 
-var SpKeptCell: Mutex[PoolCell] = Mutex[PoolCell].New(PoolCell(pool: none, empty: none, loads: 0))
+var SpKeptCell: Mutex[PoolCell] = Mutex[PoolCell].New(Zero[PoolCell]())
 
 test "SystemPool-Cell a kept pool's references all lie in its block, and survive the load's arena freed and overwritten" (sys: &System) {
     io := sys.io
@@ -300,8 +292,8 @@ test "SystemPool-Cell a kept pool's references all lie in its block, and survive
 // Concurrency blocks: waiters parked behind a holder whose load
 // keeps nothing, cancelled waiters, then one load.
 
-var RvCell: Mutex[PoolCell] = Mutex[PoolCell].New(PoolCell(pool: none, empty: none, loads: 0))
-var RvCell2: Mutex[PoolCell] = Mutex[PoolCell].New(PoolCell(pool: none, empty: none, loads: 0))
+var RvCell: Mutex[PoolCell] = Mutex[PoolCell].New(Zero[PoolCell]())
+var RvCell2: Mutex[PoolCell] = Mutex[PoolCell].New(Zero[PoolCell]())
 
 // RvCancelled adds 1 to n when cell's pool from p fails with Canceled.
 RvCancelled(cell: &Mutex[PoolCell], h: &Heap, io: Io, p: str, n: &raw.Atomic[u64]) {

@@ -55,13 +55,20 @@ NoStream(): Stream {
 /// server sends before the whole body is sent is read only after it. A
 /// pooled connection the server closed is retried on a new one only when
 /// no byte was read from body. Otherwise it fails as Do does.
-export Client.DoStreaming(&self, a: &Arena, io: Io, req: &ClientRequest, body: mut Reader, len: ?i64): Error!Exchange from a, self {
+export Client.DoStreaming(
+    &self,
+    a: &Arena,
+    io: Io,
+    req: &ClientRequest,
+    body: mut Reader,
+    len: ?i64,
+): Error!Exchange from a, self {
     if n := len {
         if n < 0 {
             fail BadUrl
         }
     }
-    var st := Stream(r: some(body), len: len, took: false)
+    var st := Stream(r: some(body), len, took: false)
     var none_st := NoStream()
     var u := req.url
     var method := req.method
@@ -73,24 +80,28 @@ export Client.DoStreaming(&self, a: &Arena, io: Io, req: &ClientRequest, body: m
         var ex := if streamed {
             try self.Send(a, io, method, u, req.headers, "".AsBytes(), strip, drop_body, mut st)
         } else {
-            try self.Send(a, io, method, u, req.headers, "".AsBytes(), strip, drop_body, mut none_st)
+            try self.Send(
+                a,
+                io,
+                method,
+                u,
+                req.headers,
+                "".AsBytes(),
+                strip,
+                drop_body,
+                mut none_st,
+            )
         }
         if !IsRedirect(ex.status) || self.limits.redirects <= 0 {
             // A redirects limit of 0 follows none: the 3xx reply is the
             // caller's as it is.
             return ex
         }
-        loc := Lookup(ex.headers, "location") else {
-            return ex
-        }
+        loc := Lookup(ex.headers, "location") else return ex
         // A copy in a: url.Parse stores its input into a, and loc
         // is a view of the reply, which holds self.
-        dloc := a.Dup(loc) else {
-            return ex
-        }
-        next := url.Parse(a, dloc, some(u)) else {
-            return ex
-        }
+        dloc := a.Dup(loc) else return ex
+        next := url.Parse(a, dloc, some(u)) else return ex
         if next.Scheme() != "http" && next.Scheme() != "https" {
             return ex
         }
@@ -117,7 +128,7 @@ export Client.DoStreaming(&self, a: &Arena, io: Io, req: &ClientRequest, body: m
         if !SameOrigin(u, &next) {
             strip = true
         }
-        u = &*try a.Put(next)
+        u = &try a.Put(next)
     }
 }
 
@@ -136,9 +147,7 @@ StreamOut(w: mut Writer, io: Io, st: mut Stream): Error!void {
                 for left > 0 {
                     top := if left > i64(StreamPiece) { StreamPiece } else { int(left) }
                     st.took = true
-                    k := (*r).Read(mut buf[0..top]) else {
-                        fail ReadError
-                    }
+                    k := (*r).Read(mut buf[0..top]) else fail ReadError
                     if k == 0 {
                         fail ReadError
                     }
@@ -148,9 +157,7 @@ StreamOut(w: mut Writer, io: Io, st: mut Stream): Error!void {
             } else {
                 for {
                     st.took = true
-                    k := (*r).Read(mut buf[SizeRoom..SizeRoom + StreamPiece]) else {
-                        fail ReadError
-                    }
+                    k := (*r).Read(mut buf[SizeRoom..SizeRoom + StreamPiece]) else fail ReadError
                     if k == 0 {
                         break
                     }

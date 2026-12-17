@@ -124,7 +124,7 @@ export StatPath(p: str, st: mut core.IoStat): OsResult {
     }
     var r := Ok(0)
     if AttributesStep(p.AsBytes()) {
-        var words := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+        var words := Zero[core.IoWords]()
         if a := StatExAttributes(w.p, mut words) {
             if a.err == core.SysErr.None {
                 st.kind = Trunc[u32](words.a)
@@ -136,7 +136,15 @@ export StatPath(p: str, st: mut core.IoStat): OsResult {
         }
     }
     unsafe "kernel32; w.p is NUL-terminated" {
-        h := CreateFileW(w.p, FileReadAttributes, ShareAll, raw.Null[u8](), OpenExisting, FlagBackupSemantics, 0)
+        h := CreateFileW(
+            w.p,
+            FileReadAttributes,
+            ShareAll,
+            raw.Null[u8](),
+            OpenExisting,
+            FlagBackupSemantics,
+            0,
+        )
         if h == InvalidHandle {
             r = LastError()
         } else {
@@ -189,7 +197,15 @@ export DirOpen(p: str): OsResult {
     }
     var r := Ok(0)
     unsafe "kernel32; w.p is NUL-terminated" {
-        h := CreateFileW(w.p, FileListDirectory, ShareAll, raw.Null[u8](), OpenExisting, FlagBackupSemantics, 0)
+        h := CreateFileW(
+            w.p,
+            FileListDirectory,
+            ShareAll,
+            raw.Null[u8](),
+            OpenExisting,
+            FlagBackupSemantics,
+            0,
+        )
         if h == InvalidHandle {
             r = LastError()
         } else if !IsDirHandle(h) {
@@ -347,7 +363,12 @@ DirMore(h: uint, b: *u8, cap: int) {
             if end > cap || cap - off < DirRecMax {
                 return
             }
-            if GetFileInformationByHandleEx(h, FileFullDirectoryInfo, raw.Offset(data, off), Trunc[u32](cap - off)) == 0 {
+            if GetFileInformationByHandleEx(
+                h,
+                FileFullDirectoryInfo,
+                raw.Offset(data, off),
+                Trunc[u32](cap - off),
+            ) == 0 {
                 if GetLastError() == 18 {
                     Put64(b, 24, 1)
                 }

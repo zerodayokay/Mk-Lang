@@ -85,7 +85,7 @@ const NoCodec: Codec = Codec(name: NoName, decode: NoDecode, encode: NoEncode)
 /// bytes, as in every encoding of the standard. Encode calls codec.encode
 /// twice for each scalar. Provisional, as Codec is.
 export Encoding.Of(codec: Codec): Encoding {
-    return Encoding(id: IdMulti, table: NoTable, back: NoBack, run: RunNone, put: PutNone, codec: codec)
+    return Encoding(id: IdMulti, table: NoTable, back: NoBack, run: RunNone, put: PutNone, codec)
 }
 
 // Pass is one pass of a decoder from a state: what Ran says, and the
@@ -99,7 +99,16 @@ IsScalar(c: u32): bool {
 
 // MultiRun is Run for an encoding Encoding.Of made: codec's decoder over
 // the units of b that start before stop, from state.
-MultiRun(codec: Codec, b: []u8, stop: int, last: bool, state: u8, out: mut []u8, write: bool, strict: bool): Pass {
+MultiRun(
+    codec: Codec,
+    b: []u8,
+    stop: int,
+    last: bool,
+    state: u8,
+    out: mut []u8,
+    write: bool,
+    strict: bool,
+): Pass {
     var i := 0
     var o := 0
     var s := state

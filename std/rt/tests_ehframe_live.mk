@@ -16,7 +16,32 @@ import std.core
 import std.raw
 import std.sys
 
-const EhLiveCieBytes: [24]u8 = [20, 0, 0, 0, 0, 0, 0, 0, 1, 122, 82, 0, 1, 0x78, 16, 1, 0x1B, 0x0C, 7, 8, 0x90, 1, 0, 0]
+const EhLiveCieBytes: [24]u8 = [
+    20,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    122,
+    82,
+    0,
+    1,
+    0x78,
+    16,
+    1,
+    0x1B,
+    0x0C,
+    7,
+    8,
+    0x90,
+    1,
+    0,
+    0,
+]
 
 // EhLiveCie writes a 24-byte zR CIE at base (pcrel|sdata4 FDE pointers,
 // DW_CFA_def_cfa rsp+8, DW_CFA_offset rip,-8) and returns its size.
@@ -36,7 +61,10 @@ EhLiveFde(p: uint, cie: uint, code: uint): uint {
     unsafe "p..p+28 lies inside a committed table page the caller owns" {
         raw.WriteUnaligned(raw.FromAddr[u32](p), 24)
         raw.WriteUnaligned(raw.FromAddr[u32](p + 4), Trunc[u32](p + 4 - cie))
-        raw.WriteUnaligned(raw.FromAddr[i32](p + 8), Trunc[i32](Trunc[i64](code) - Trunc[i64](p + 8)))
+        raw.WriteUnaligned(
+            raw.FromAddr[i32](p + 8),
+            Trunc[i32](Trunc[i64](code) - Trunc[i64](p + 8)),
+        )
         raw.WriteUnaligned(raw.FromAddr[u32](p + 12), 0x30)
         for i in 16..28 {
             raw.Write(raw.FromAddr[u8](p + Trunc[uint](i)), 0)

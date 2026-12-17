@@ -200,7 +200,7 @@ LogReduce(x: f64): (m: f64, k: int) {
     i := (f + 0x95F64) & 0x100000
     k += i >> 20
     m := f64.FromBits(Trunc[u64](f | (i ^ 0x3FF00000)) << 32 | b & 0xFFFFFFFF)
-    return (m: m, k: k)
+    return (m, k)
 }
 
 // LogSpecial is the result for an x Log, Log2 and Log10 do not reduce: a

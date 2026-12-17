@@ -73,7 +73,7 @@ ExtChanStackNew(): ExtChanStack {
     unsafe "f is a non-capturing function pointer" {
         fn_addr = raw.Read(raw.PtrCast[fn(uint), uint](raw.Of(&f)))
     }
-    return ExtChanStack(mem: mem, lo: lo, hi: hi, top: hi & ~Trunc[uint](15), fn_addr: fn_addr)
+    return ExtChanStack(mem, lo, hi, top: hi & ~Trunc[uint](15), fn_addr)
 }
 
 ExtChanStackFree(s: ExtChanStack) {
@@ -84,7 +84,7 @@ ExtChanStackFree(s: ExtChanStack) {
 // true, else on the caller's own; false when its TrySend found the channel
 // closed.
 ExtChanCall(s: &ExtChanStack, c: &OffChan, close: bool, onext: bool): bool {
-    var arg := ExtChanArg(c: raw.Of(c), close: close, open: false)
+    var arg := ExtChanArg(c: raw.Of(c), close, open: false)
     a := raw.Addr(raw.Of(&arg))
     if onext {
         CallOnCustomStack(s.top, s.fn_addr, a)
@@ -109,9 +109,21 @@ ExtChanTask(io: Io, c: &OffChan, rounds: int, close: bool, onext: bool) {
 
 // ExtChanRun is OffChanRun with one more task, ExtChanTask; every value sent
 // is received.
-ExtChanRun(env: &System, cap: int, tasks: int, threads: int, rounds: int, ext_rounds: int, close: bool, onext: bool) {
+ExtChanRun(
+    env: &System,
+    cap: int,
+    tasks: int,
+    threads: int,
+    rounds: int,
+    ext_rounds: int,
+    close: bool,
+    onext: bool,
+) {
     a := env.heap.Alloc()
-    var c := OffChan(ch: core.Chan[OffBig].New(a, cap).Must(), rounds: rounds, sent: atomic.Atomic[i64].New(0),
+    var c := OffChan(ch: core.Chan[OffBig].New(
+        a,
+        cap,
+    ).Must(), rounds, sent: atomic.Atomic[i64].New(0),
         got: atomic.Atomic[i64].New(0))
     var hs: [4]i64 = [0; 4]
     unsafe "c outlives every thread: each is joined below, before c goes" {
@@ -136,14 +148,12 @@ ExtChanRun(env: &System, cap: int, tasks: int, threads: int, rounds: int, ext_ro
         }
     }
     for {
-        _ = c.ch.Recv(env.io) else {
-            break
-        }
+        _ = c.ch.Recv(env.io) else break
         _ = c.got.FetchAdd(1, atomic.SeqCst)
     }
     Assert(c.sent.Load(atomic.SeqCst) == c.got.Load(atomic.SeqCst))
     Assert(c.got.Load(atomic.SeqCst) > 0)
-    OffChan(ch, rounds: _, sent: _, got: _) := c
+    OffChan(ch, ..) := c
     ch.Free(a)
 }
 
@@ -179,9 +189,7 @@ test "Chan lock taken from a task on its own stack, rendezvous, against tasks an
 // ExtChanRecvN receives n values, or fewer when the channel closes.
 ExtChanRecvN(io: Io, c: &OffChan, n: int) {
     for _ in 0..n {
-        v := c.ch.Recv(io) else {
-            return
-        }
+        v := c.ch.Recv(io) else return
         Assert(v.w[0] == 1 && v.w[255] == 1)
         _ = c.got.FetchAdd(1, atomic.SeqCst)
     }
@@ -194,7 +202,10 @@ test "Chan lock taken by Main in no scope from an external stack, against two th
     a := env.heap.Alloc()
     // The threads' rounds never run out: they send until Main closes the
     // channel, so they contend for its lock through all of Main's calls.
-    var c := OffChan(ch: core.Chan[OffBig].New(a, 2).Must(), rounds: 1_000_000_000_000, sent: atomic.Atomic[i64].New(0),
+    var c := OffChan(ch: core.Chan[OffBig].New(
+        a,
+        2,
+    ).Must(), rounds: 1_000_000_000_000, sent: atomic.Atomic[i64].New(0),
         got: atomic.Atomic[i64].New(0))
     var hs: [4]i64 = [0; 4]
     unsafe "c outlives every thread: each is joined below, before c goes" {
@@ -243,13 +254,11 @@ test "Chan lock taken by Main in no scope from an external stack, against two th
         }
     }
     for {
-        _ = c.ch.Recv(env.io) else {
-            break
-        }
+        _ = c.ch.Recv(env.io) else break
         _ = c.got.FetchAdd(1, atomic.SeqCst)
     }
     Assert(c.sent.Load(atomic.SeqCst) == c.got.Load(atomic.SeqCst))
     Assert(c.got.Load(atomic.SeqCst) > 0)
-    OffChan(ch, rounds: _, sent: _, got: _) := c
+    OffChan(ch, ..) := c
     ch.Free(a)
 }

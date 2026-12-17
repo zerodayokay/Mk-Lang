@@ -344,7 +344,10 @@ export GrowTop(h: *SlotHeader, need: int): bool {
         if guard > WinGuardBytes {
             guard = WinGuardBytes
         }
-        if !sys.Commit(lo, want - have) || (guard > 0 && !sys.GuardPages(raw.Offset(lo, -guard), guard)) {
+        if !sys.Commit(
+            lo,
+            want - have,
+        ) || (guard > 0 && !sys.GuardPages(raw.Offset(lo, -guard), guard)) {
             return false
         }
         (*h).committed_pages = Trunc[u16](want / 4096)
@@ -720,7 +723,10 @@ TrimLo(h: *SlotHeader, slot: int): *u8 {
 // a real slot), and refuses while the hook is armed, as a kernel's ENOMEM
 // would. Linux only: a Windows trim never refuses.
 ReadyCold(h: *SlotHeader, slot: int): bool {
-    return if TrimHookRefuses() { false } else { sys.CommitStack(TrimLo(h, slot), slot - GuardBytes() - 4096) }
+    return if TrimHookRefuses() { false } else { sys.CommitStack(
+        TrimLo(h, slot),
+        slot - GuardBytes() - 4096,
+    ) }
 }
 
 // TrimHookRefuses counts the test hook down and is true while it is armed.

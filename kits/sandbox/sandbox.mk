@@ -60,7 +60,14 @@ export SeccompFilter.AllowRuntimeBase(mut self): Error!void {
     } else {
         fail InvalidRule(reason: "unsupported seccomp audit architecture")
     }
-    try self.AddArgRule(clone_nr, 0, ArgCmpOp.MaskedEq, CloneThreadFlag, CloneThreadFlag, SeccompRetAllow)
+    try self.AddArgRule(
+        clone_nr,
+        0,
+        ArgCmpOp.MaskedEq,
+        CloneThreadFlag,
+        CloneThreadFlag,
+        SeccompRetAllow,
+    )
     try self.AddSelfArgRule(tgkill_nr, 0, SeccompRetAllow)
     try self.DenyErrno(Clone3Nr, Enosys)
 }

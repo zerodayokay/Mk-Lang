@@ -86,28 +86,18 @@ KeyAlgorithm(v: &encoding.DerValue): Error!(kind: int, curve: int) {
         fail BadEncoding
     }
     var it := v.Children()
-    n1 := it.Next() else {
-        fail BadEncoding
-    }
-    oid := n1 else {
-        fail BadEncoding
-    }
+    n1 := it.Next() else fail BadEncoding
+    oid := n1 else fail BadEncoding
     if !KeyIs(&oid, 6) {
         fail BadEncoding
     }
-    n2 := it.Next() else {
-        fail BadEncoding
-    }
-    n3 := it.Next() else {
-        fail BadEncoding
-    }
+    n2 := it.Next() else fail BadEncoding
+    n3 := it.Next() else fail BadEncoding
     if n3.IsSome() {
         fail BadEncoding
     }
     if KeySame(oid.content, &OidEcPublicKey) {
-        p := n2 else {
-            fail BadKey
-        }
+        p := n2 else fail BadKey
         if !KeyIs(&p, 6) {
             fail BadKey
         }
@@ -120,9 +110,7 @@ KeyAlgorithm(v: &encoding.DerValue): Error!(kind: int, curve: int) {
         fail BadKey
     }
     if KeySame(oid.content, &OidRsa) {
-        p := n2 else {
-            fail BadKey
-        }
+        p := n2 else fail BadKey
         if !KeyIs(&p, 5) || p.content.Len() != 0 {
             fail BadKey
         }
@@ -144,9 +132,7 @@ KeyUint(v: &encoding.DerValue): Error![]u8 from v.content {
     if !KeyIs(v, 2) {
         fail BadEncoding
     }
-    b := v.Integer() else {
-        fail BadEncoding
-    }
+    b := v.Integer() else fail BadEncoding
     if b[0] >= 0x80 {
         fail BadEncoding
     }
@@ -162,21 +148,11 @@ KeyRsa(v: &encoding.DerValue): Error!RsaPublic from v.content {
         fail BadEncoding
     }
     var it := v.Children()
-    n1 := it.Next() else {
-        fail BadEncoding
-    }
-    nv := n1 else {
-        fail BadEncoding
-    }
-    n2 := it.Next() else {
-        fail BadEncoding
-    }
-    ev := n2 else {
-        fail BadEncoding
-    }
-    n3 := it.Next() else {
-        fail BadEncoding
-    }
+    n1 := it.Next() else fail BadEncoding
+    nv := n1 else fail BadEncoding
+    n2 := it.Next() else fail BadEncoding
+    ev := n2 else fail BadEncoding
+    n3 := it.Next() else fail BadEncoding
     if n3.IsSome() {
         fail BadEncoding
     }
@@ -209,31 +185,19 @@ KeyBits(v: &encoding.DerValue): Error![]u8 from v.content {
 /// uncompressed, or an RSA key RsaPublic.New refuses. Never panics on
 /// input. O(der) plus one point check; allocates nothing.
 export ParsePublicKey(der: []u8): Error!PublicKey from der {
-    t := encoding.DerRead(der) else {
-        fail BadEncoding
-    }
+    t := encoding.DerRead(der) else fail BadEncoding
     if t.rest.Len() != 0 || !KeyIs(&t.value, 16) {
         fail BadEncoding
     }
     var it := t.value.Children()
-    n1 := it.Next() else {
-        fail BadEncoding
-    }
-    first := n1 else {
-        fail BadEncoding
-    }
+    n1 := it.Next() else fail BadEncoding
+    first := n1 else fail BadEncoding
     if KeyIs(&first, 2) {
         return PublicKey.Rsa(key: try KeyRsa(&t.value))
     }
-    n2 := it.Next() else {
-        fail BadEncoding
-    }
-    bits := n2 else {
-        fail BadEncoding
-    }
-    n3 := it.Next() else {
-        fail BadEncoding
-    }
+    n2 := it.Next() else fail BadEncoding
+    bits := n2 else fail BadEncoding
+    n3 := it.Next() else fail BadEncoding
     if n3.IsSome() {
         fail BadEncoding
     }
@@ -252,9 +216,7 @@ export ParsePublicKey(der: []u8): Error!PublicKey from der {
         return PublicKey.Ec(curve: Curve.P384, point: key)
     }
     if alg.kind == 1 {
-        r := encoding.DerRead(key) else {
-            fail BadEncoding
-        }
+        r := encoding.DerRead(key) else fail BadEncoding
         if r.rest.Len() != 0 {
             fail BadEncoding
         }
@@ -282,22 +244,14 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
         fail BadEncoding
     }
     var it := v.Children()
-    n1 := it.Next() else {
-        fail BadEncoding
-    }
-    ver := n1 else {
-        fail BadEncoding
-    }
+    n1 := it.Next() else fail BadEncoding
+    ver := n1 else fail BadEncoding
     vb := try KeyUint(&ver)
     if vb.Len() != 1 || vb[0] != 1 {
         fail BadEncoding
     }
-    n2 := it.Next() else {
-        fail BadEncoding
-    }
-    oct := n2 else {
-        fail BadEncoding
-    }
+    n2 := it.Next() else fail BadEncoding
+    oct := n2 else fail BadEncoding
     if !KeyIs(&oct, 4) {
         fail BadEncoding
     }
@@ -305,9 +259,7 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
     var last: u32 = 0
     var more := true
     for more {
-        n := it.Next() else {
-            fail BadEncoding
-        }
+        n := it.Next() else fail BadEncoding
         x := n else {
             more = false
             continue
@@ -318,19 +270,16 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
         last = x.tag + 1
         if x.tag == 0 {
             var pi := x.Children()
-            pn := pi.Next() else {
-                fail BadEncoding
-            }
-            p := pn else {
-                fail BadEncoding
-            }
-            pr := pi.Next() else {
-                fail BadEncoding
-            }
+            pn := pi.Next() else fail BadEncoding
+            p := pn else fail BadEncoding
+            pr := pi.Next() else fail BadEncoding
             if pr.IsSome() || !KeyIs(&p, 6) {
                 fail BadEncoding
             }
-            named := if KeySame(p.content, &OidP256) { 0 } else if KeySame(p.content, &OidP384) { 1 } else { 2 }
+            named := if KeySame(
+                p.content,
+                &OidP256,
+            ) { 0 } else if KeySame(p.content, &OidP384) { 1 } else { 2 }
             if named == 2 || (c >= 0 && c != named) {
                 fail BadKey
             }
@@ -339,15 +288,9 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
             // [1] holds the public key's BIT STRING, read for its form only:
             // the public key is recomputed from the scalar, as Go does.
             var ki := x.Children()
-            kn := ki.Next() else {
-                fail BadEncoding
-            }
-            k := kn else {
-                fail BadEncoding
-            }
-            kr := ki.Next() else {
-                fail BadEncoding
-            }
+            kn := ki.Next() else fail BadEncoding
+            k := kn else fail BadEncoding
+            kr := ki.Next() else fail BadEncoding
             if kr.IsSome() {
                 fail BadEncoding
             }
@@ -393,25 +336,15 @@ KeyEc(v: &encoding.DerValue, curve: int): Error!EcSecret {
 /// a scalar outside [1, n - 1]. The secret is copied out of der, so der may
 /// be wiped after. Never panics on input. O(der); allocates nothing.
 export ParsePrivateKey(der: []u8): Error!PrivateKey {
-    t := encoding.DerRead(der) else {
-        fail BadEncoding
-    }
+    t := encoding.DerRead(der) else fail BadEncoding
     if t.rest.Len() != 0 || !KeyIs(&t.value, 16) {
         fail BadEncoding
     }
     var it := t.value.Children()
-    n1 := it.Next() else {
-        fail BadEncoding
-    }
-    first := n1 else {
-        fail BadEncoding
-    }
-    n2 := it.Next() else {
-        fail BadEncoding
-    }
-    second := n2 else {
-        fail BadEncoding
-    }
+    n1 := it.Next() else fail BadEncoding
+    first := n1 else fail BadEncoding
+    n2 := it.Next() else fail BadEncoding
+    second := n2 else fail BadEncoding
     // EncryptedPrivateKeyInfo (RFC 5208 6): SEQUENCE { algorithm, OCTET
     // STRING }.
     if KeyIs(&first, 16) && KeyIs(&second, 4) {
@@ -425,12 +358,8 @@ export ParsePrivateKey(der: []u8): Error!PrivateKey {
     if ver.Len() != 1 || ver[0] > 1 {
         fail BadEncoding
     }
-    n3 := it.Next() else {
-        fail BadEncoding
-    }
-    inner := n3 else {
-        fail BadEncoding
-    }
+    n3 := it.Next() else fail BadEncoding
+    inner := n3 else fail BadEncoding
     if !KeyIs(&inner, 4) {
         fail BadEncoding
     }
@@ -438,9 +367,7 @@ export ParsePrivateKey(der: []u8): Error!PrivateKey {
     var last: u32 = 0
     var more := true
     for more {
-        n := it.Next() else {
-            fail BadEncoding
-        }
+        n := it.Next() else fail BadEncoding
         x := n else {
             more = false
             continue
@@ -458,9 +385,7 @@ export ParsePrivateKey(der: []u8): Error!PrivateKey {
     if alg.kind == 1 {
         fail BadKey
     }
-    r := encoding.DerRead(inner.content) else {
-        fail BadEncoding
-    }
+    r := encoding.DerRead(inner.content) else fail BadEncoding
     if r.rest.Len() != 0 {
         fail BadEncoding
     }
@@ -473,5 +398,5 @@ export ParsePrivateKey(der: []u8): Error!PrivateKey {
     }
     var seed: [32]u8 = [0; 32]
     (mut seed[..]).CopyFrom(r.value.content)
-    return PrivateKey.Ed25519(seed: seed)
+    return PrivateKey.Ed25519(seed)
 }

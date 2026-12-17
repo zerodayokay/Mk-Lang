@@ -182,9 +182,21 @@ export const Inet6: u16 = 6
 /// fields its kind reads.
 /// O(1); allocates nothing.
 export NewOp(kind: u32, h: uint): Op {
-    return Op(kind: kind, h: h, buf: raw.Null[u8](), len: 0, pos: -1,
-        addr: SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0), res: Ok(0), waiter: raw.Null[u8](),
-        state: raw.Atomic[u32].New(0), cancel: raw.Atomic[u32].New(0), path: "", path2: "", os: [0; 160])
+    return Op(
+        kind,
+        h,
+        pos: -1,
+        addr: SockAddr(
+            family: 0,
+            port: 0,
+            addr: [0; 16],
+            scope_id: 0,
+        ),
+        res: Ok(0),
+        path: "",
+        path2: "",
+        ..zero
+    )
 }
 
 /// PageSize is the OS page size in bytes: the kernel's AT_PAGESZ, 4,096 on
@@ -259,12 +271,28 @@ PageFind(): int {
     var buf: [128]u64 = [0; 128]
     var got := 0
     unsafe "system calls; buf is this frame's, and reads stay inside it" {
-        r := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/proc/self/auxv\u{0}")), ORdOnly | OCloExec, 0, 0, 0)
+        r := Syscall(
+            Nrs().openat,
+            AtFdcwd,
+            raw.Addr(raw.StrData("/proc/self/auxv\u{0}")),
+            ORdOnly | OCloExec,
+            0,
+            0,
+            0,
+        )
         if !IsErr(r) {
             fd := Trunc[uint](r)
             p := raw.PtrCast[u64, u8](raw.DataMut(mut buf))
             for got < 128 * 8 {
-                n := Syscall(Nrs().read, fd, raw.Addr(raw.Offset(p, got)), Trunc[uint](128 * 8 - got), 0, 0, 0)
+                n := Syscall(
+                    Nrs().read,
+                    fd,
+                    raw.Addr(raw.Offset(p, got)),
+                    Trunc[uint](128 * 8 - got),
+                    0,
+                    0,
+                    0,
+                )
                 if n == -4 {
                     continue
                 }
@@ -295,7 +323,15 @@ PageProbe(): int {
     var s := 4096
     for found == 0 && s <= PageMax {
         unsafe "system call; [p + s, p + 2s) lies in the mapping just made, which holds nothing" {
-            if !IsErr(Syscall(Nrs().mprotect, raw.Addr(raw.Offset(p, s)), Trunc[uint](s), ProtNone, 0, 0, 0)) {
+            if !IsErr(Syscall(
+                Nrs().mprotect,
+                raw.Addr(raw.Offset(p, s)),
+                Trunc[uint](s),
+                ProtNone,
+                0,
+                0,
+                0,
+            )) {
                 found = s
             }
         }
@@ -410,7 +446,11 @@ MapError(errno: i64): core.SysErr {
 
 // SockFail is Fail for a socket operation: EPIPE there is the peer's reset.
 SockFail(errno: i64): OsResult {
-    return if errno == 32 { OsResult(value: 0, err: core.SysErr.Reset, os: errno) } else { Fail(errno) }
+    return if errno == 32 { OsResult(
+        value: 0,
+        err: core.SysErr.Reset,
+        os: errno,
+    ) } else { Fail(errno) }
 }
 
 // IoFail maps errno from an operation of kind on handle h, the one mapping
@@ -446,7 +486,7 @@ const AtFdcwd: uint = 0xFFFF_FFFF_FFFF_FF9C
 /// private; SemInit still runs before it is used.
 /// O(1); allocates nothing.
 export NewSem(): Sem {
-    return Sem(word: raw.Atomic[u32].New(0), sleepers: raw.Atomic[u32].New(0), h: 0)
+    return Zero[Sem]()
 }
 
 /// NewCarry is the empty ConsoleCarry.

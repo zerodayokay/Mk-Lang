@@ -14,9 +14,7 @@ import std.raw
 // NcLock is 1 when a Lock of the free mutex m through io goes on, 0 when
 // it is Canceled.
 NcLock(m: &Mutex[int], io: Io): int {
-    var g := m.Lock(io) else {
-        return 0
-    }
+    var g := m.Lock(io) else return 0
     g.Unlock()
     return 1
 }
@@ -24,9 +22,7 @@ NcLock(m: &Mutex[int], io: Io): int {
 // NcCheck is 1 when core's check (SyncCancel) through io goes on, 0 when it
 // is Canceled.
 NcCheck(io: Io): int {
-    core.SyncCancel(io) else {
-        return 0
-    }
+    core.SyncCancel(io) else return 0
     return 1
 }
 
@@ -190,9 +186,7 @@ test "a Replayer answers the logged checks as recorded" (sys: &System) {
 // NcSleep is 1 when a sleep of 1 ms through io goes on, 0 when it is
 // Canceled: a real wait, not the check.
 NcSleep(io: Io): int {
-    io.Sleep(core.DurationOf(1_000_000)) else {
-        return 0
-    }
+    io.Sleep(core.DurationOf(1_000_000)) else return 0
     return 1
 }
 

@@ -49,9 +49,7 @@ BEnsurePool(s: mut BState, need: int): ReadError!void {
     for cap < s.pool_used + need {
         cap = cap * 2
     }
-    next := s.arena.Slice[u32](cap) else {
-        fail BSetErr(s, BBOom)
-    }
+    next := s.arena.Slice[u32](cap) else fail BSetErr(s, BBOom)
     if old := &s.pool {
         if s.pool_used > 0 {
             (mut next[0..s.pool_used]).CopyFrom(old[0..s.pool_used])
@@ -154,7 +152,7 @@ BBuildTable(s: mut BState, alpha: int, is_cl: bool): ReadError!BTree {
         }
         s.ts_cl_root_bits = root_bits
         s.ts_cl_single = 0
-        return BTree(off: 0, root_bits: root_bits, single: 0)
+        return BTree(off: 0, root_bits, single: 0)
     }
     root_off := s.pool_used
     try BEnsurePool(s, root_size)
@@ -171,7 +169,7 @@ BBuildTable(s: mut BState, alpha: int, is_cl: bool): ReadError!BTree {
             }
             sym += 1
         }
-        return BTree(off: root_off, root_bits: root_bits, single: 0)
+        return BTree(off: root_off, root_bits, single: 0)
     }
     var sub_bits: [256]int = [0; 256]
     sym = 0
@@ -210,7 +208,7 @@ BBuildTable(s: mut BState, alpha: int, is_cl: bool): ReadError!BTree {
         if l > 8 {
             c := int(s.ts_codes[sym])
             root_idx := BBitReverse(c >> (l - 8), 8)
-            link := BPoolGet(&*s, root_off + root_idx)
+            link := BPoolGet(&s, root_off + root_idx)
             sb := Trunc[int](link & 0xFF) - 15
             sub_off := root_off + Trunc[int](link >> 8)
             rem := l - 8
@@ -232,13 +230,20 @@ BLookupEntry(s: &BState, from_cl: bool, idx: int): u32 {
 }
 
 // BDecodeTable decodes one symbol from the pool tree (from_cl=false) or CL table.
-BDecodeTable(s: mut BState, r: mut Reader, from_cl: bool, off: int, root_bits: int, single: int): ReadError!int {
+BDecodeTable(
+    s: mut BState,
+    r: mut Reader,
+    from_cl: bool,
+    off: int,
+    root_bits: int,
+    single: int,
+): ReadError!int {
     if root_bits == 0 {
         return single
     }
     try BFillMin(s, r, 15)
     mask := (u64(1) << root_bits) - 1
-    entry := BLookupEntry(&*s, from_cl, off + Trunc[int](s.bb & mask))
+    entry := BLookupEntry(&s, from_cl, off + Trunc[int](s.bb & mask))
     op := Trunc[int](entry & 0xFF)
     if op == 0 {
         fail BSetErr(s, BBCorrupt)
@@ -257,7 +262,7 @@ BDecodeTable(s: mut BState, r: mut Reader, from_cl: bool, off: int, root_bits: i
         fail BSetErr(s, BBTruncated)
     }
     sub_mask := (u64(1) << sub_bits) - 1
-    se := BLookupEntry(&*s, from_cl, sub_off + Trunc[int]((s.bb >> 8) & sub_mask))
+    se := BLookupEntry(&s, from_cl, sub_off + Trunc[int]((s.bb >> 8) & sub_mask))
     sop := Trunc[int](se & 0xFF)
     if sop == 0 {
         fail BSetErr(s, BBCorrupt)

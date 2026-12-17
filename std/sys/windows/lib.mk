@@ -30,8 +30,7 @@ struct LibFaultState {
     own_set: raw.Atomic[u32]
 }
 
-var LibFaults: LibFaultState = LibFaultState(on: raw.Atomic[u32].New(0), veh: raw.Atomic[u64].New(0), dll: raw.Atomic[u32].New(0),
-    own: raw.Atomic[u64].New(0), own_set: raw.Atomic[u32].New(0))
+var LibFaults: LibFaultState = Zero[LibFaultState]()
 
 // ImageFileDll is IMAGE_FILE_DLL, the PE file header's DLL characteristic.
 const ImageFileDll: u16 = 0x2000
@@ -52,7 +51,10 @@ export LibraryImage(): (lo: uint, hi: uint) {
         size := raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(b, int(nt) + 0x50)))
         // The file header's Characteristics, at 4 + 18: a static
         // library's __ImageBase is the host executable's.
-        dll = (raw.ReadUnaligned(raw.PtrCast[u8, u16](raw.Offset(b, int(nt) + 0x16))) & ImageFileDll) != 0
+        dll = (raw.ReadUnaligned(raw.PtrCast[
+            u8,
+            u16,
+        ](raw.Offset(b, int(nt) + 0x16))) & ImageFileDll) != 0
         lo = base
         hi = base + uint(size)
     }
@@ -64,7 +66,7 @@ export LibraryImage(): (lo: uint, hi: uint) {
     LibFaults.dll.Store(if dll { 1 } else { 0 })
     // Edge: as image_lo's; FaultHook reads it after this store.
     LibFaults.on.Store(1)
-    return (lo: lo, hi: hi)
+    return (lo, hi)
 }
 
 /// FaultUnhook removes a library's vectored handler at its stop; outside a

@@ -71,10 +71,10 @@ BindTaggedTaskForOp(t: mut Tape, ti: int, op: u8, full_digest: u64, max_out: int
         if ev.consumed || ev.op == OFire || ev.op == OTaskEnd {
             continue
         }
-        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&*t, ev.task_key, ti) {
+        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&t, ev.task_key, ti) {
             continue
         }
-        if FindNextTaskEvent(&*t, ev.task_key) != i {
+        if FindNextTaskEvent(&t, ev.task_key) != i {
             continue
         }
         if ev.op == op && ev.digest == full_digest && ev.n <= max_out {
@@ -97,10 +97,10 @@ BindTaggedTaskForDeadline(t: mut Tape, ti: int, nanos: i64): u64 {
         if ev.consumed || ev.op != ODeadline {
             continue
         }
-        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&*t, ev.task_key, ti) {
+        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&t, ev.task_key, ti) {
             continue
         }
-        if FindNextTaskEvent(&*t, ev.task_key) != i {
+        if FindNextTaskEvent(&t, ev.task_key) != i {
             continue
         }
         cand_num := FnvU64(FnvU64(ArmKeySeed, ev.task_key), 1)
@@ -126,10 +126,10 @@ BindTaggedTaskOnExit(t: mut Tape, ti: int) {
         if ev.consumed || ev.op != OTaskEnd {
             continue
         }
-        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&*t, ev.task_key, ti) {
+        if (ev.task_key & TaggedGroupMask) != base || IsKeyBound(&t, ev.task_key, ti) {
             continue
         }
-        if FindNextTaskEvent(&*t, ev.task_key) < 0 {
+        if FindNextTaskEvent(&t, ev.task_key) < 0 {
             rec := t.task_map.Mut(ti)
             rec.key = ev.task_key
             rec.tag_bound = true
@@ -152,7 +152,7 @@ FindTaskRec(t: &Tape, rt_id: u64): int {
 // Main (rt_id <= 1) maps to RootTaskKey; any other unregistered task gets a
 // deterministic external fallback key.
 EnsureTaskRec(t: mut Tape, rt_id: u64): int {
-    i := FindTaskRec(&*t, rt_id)
+    i := FindTaskRec(&t, rt_id)
     if i >= 0 {
         return i
     }
@@ -161,8 +161,13 @@ EnsureTaskRec(t: mut Tape, rt_id: u64): int {
         t.ext_task_seq += 1
         key = ExternalKeyBase + t.ext_task_seq
     }
-    if !t.task_map.Push(TaskRec(rt_id: rt_id, key: key, tag_base: 0, tag_bound: true, child_seq: 0, arm_seq: 0,
-        last_op_id: 0, exited: false, waiting: false, wait_idx: -1)) {
+    if !t.task_map.Push(TaskRec(
+        rt_id,
+        key,
+        tag_bound: true,
+        wait_idx: -1,
+        ..zero
+    )) {
         t.diverged = true
         return -1
     }
@@ -185,7 +190,7 @@ RegisterBornTask(t: mut Tape, child_rt_id: u64) {
         child_seq = sp.child_seq
     }
     child_key := DeriveTaskKey(parent_key, child_seq)
-    ci := FindTaskRec(&*t, child_rt_id)
+    ci := FindTaskRec(&t, child_rt_id)
     if ci >= 0 {
         rec := t.task_map.Mut(ci)
         rec.key = child_key
@@ -199,8 +204,14 @@ RegisterBornTask(t: mut Tape, child_rt_id: u64) {
         rec.wait_idx = -1
         return
     }
-    if !t.task_map.Push(TaskRec(rt_id: child_rt_id, key: child_key, tag_base: 0, tag_bound: true, child_seq: 0,
-        arm_seq: 0, last_op_id: parent_op, exited: false, waiting: false, wait_idx: -1)) {
+    if !t.task_map.Push(TaskRec(
+        rt_id: child_rt_id,
+        key: child_key,
+        tag_bound: true,
+        last_op_id: parent_op,
+        wait_idx: -1,
+        ..zero
+    )) {
         t.diverged = true
     }
 }
@@ -209,7 +220,7 @@ RegisterBornTask(t: mut Tape, child_rt_id: u64) {
 // Recorder appends an OTaskEnd marker; a concurrent Replayer marks the task
 // exited, advances any ready OTaskEnd events and wakes barrier waiters.
 RecordTaskEnd(t: mut Tape, slot: int, ended_rt_id: u64) {
-    ti := FindTaskRec(&*t, ended_rt_id)
+    ti := FindTaskRec(&t, ended_rt_id)
     if ti < 0 {
         return
     }
@@ -247,12 +258,12 @@ export TagTask(io: Io, label: str) {
     if t.concurrent {
         rt_id := CurrentRuntimeTaskId()
         base := TaggedTaskKey(label)
-        ti := FindTaskRec(&*t, rt_id)
+        ti := FindTaskRec(&t, rt_id)
         if ti >= 0 && t.task_map.Get(ti).tag_base == base {
             UnlockSlot(e.slot)
             return
         }
-        key := NextUniqueTagKey(&*t, rt_id, base)
+        key := NextUniqueTagKey(&t, rt_id, base)
         bound := !t.replay
         if ti >= 0 {
             rec := t.task_map.Mut(ti)
@@ -262,8 +273,14 @@ export TagTask(io: Io, label: str) {
             rec.child_seq = 0
             rec.arm_seq = 0
         } else {
-            if !t.task_map.Push(TaskRec(rt_id: rt_id, key: key, tag_base: base, tag_bound: bound, child_seq: 0,
-                arm_seq: 0, last_op_id: 0, exited: false, waiting: false, wait_idx: -1)) {
+            if !t.task_map.Push(TaskRec(
+                rt_id,
+                key,
+                tag_base: base,
+                tag_bound: bound,
+                wait_idx: -1,
+                ..zero
+            )) {
                 t.diverged = true
             }
         }

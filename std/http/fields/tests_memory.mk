@@ -65,9 +65,7 @@ test "an OutOfMemory at any allocation leaves the decoder Unusable, and never a 
         fa := f.Alloc()
         at += 1
         {
-            var dec := Decoder.New(fa, 256, 1 << 16) else {
-                continue
-            }
+            var dec := Decoder.New(fa, 256, 1 << 16) else continue
             defer dec.Free(fa)
             var got := FieldBlock.New(fa)
             var broken := false

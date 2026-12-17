@@ -83,7 +83,15 @@ export SocketSendNow(h: uint, buf: *u8, len: int): OsResult {
     n := if len < 0 { 0 } else if len > NetMaxTransfer { NetMaxTransfer } else { len }
     unsafe "buf holds n bytes; non-blocking sendto with MSG_NOSIGNAL | MSG_DONTWAIT" {
         for {
-            r := Syscall(Nrs().sendto, h, raw.Addr(buf), Trunc[uint](n), MsgNoSignal | MsgDontWait, 0, 0)
+            r := Syscall(
+                Nrs().sendto,
+                h,
+                raw.Addr(buf),
+                Trunc[uint](n),
+                MsgNoSignal | MsgDontWait,
+                0,
+                0,
+            )
             if r == NetEintr {
                 continue
             }
@@ -115,7 +123,15 @@ export SocketSendVNow(h: uint, iov: *u8, count: int): OsResult {
         m[2] = u64(raw.Addr(iov))
         m[3] = Trunc[u64](c)
         for {
-            r := Syscall(Nrs().sendmsg, h, raw.Addr(raw.Data(&m)), MsgNoSignal | MsgDontWait, 0, 0, 0)
+            r := Syscall(
+                Nrs().sendmsg,
+                h,
+                raw.Addr(raw.Data(&m)),
+                MsgNoSignal | MsgDontWait,
+                0,
+                0,
+                0,
+            )
             if r == NetEintr {
                 continue
             }
@@ -172,7 +188,7 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
                 raw.Addr(raw.DataMut(mut sa)), raw.Addr(raw.DataMut(mut sa_len)))
             if !IsErr(r) {
                 if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), from) {
-                    *from = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+                    *from = Zero[SockAddr]()
                 }
                 return Ok(i64(r))
             }
@@ -232,7 +248,15 @@ SocketMake(family: u16, kind: uint, async: bool): OsResult {
         // 1), so it is set, never left to the default.
         if family == Inet6 {
             var zero: [1]u32 = [0]
-            r6 := Syscall(Nrs().setsockopt, s, IpProtoIpv6, Ipv6V6Only, raw.Addr(raw.Data(&zero)), 4, 0)
+            r6 := Syscall(
+                Nrs().setsockopt,
+                s,
+                IpProtoIpv6,
+                Ipv6V6Only,
+                raw.Addr(raw.Data(&zero)),
+                4,
+                0,
+            )
             if IsErr(r6) {
                 _ = Syscall(Nrs().close, s, 0, 0, 0, 0, 0)
                 return SockFail(i64(-r6))
@@ -264,7 +288,13 @@ export SocketListenWith(h: uint, a: &SockAddr, backlog: int, reuse: bool): OsRes
 /// SocketListenEx is SocketListenWith with reuse_port: sets SO_REUSEADDR when
 /// reuse is true and SO_REUSEPORT (15) when reuse_port is true, both before
 /// bind. O(1) system calls; allocates nothing.
-export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_port: bool): OsResult {
+export SocketListenEx(
+    h: uint,
+    a: &SockAddr,
+    backlog: int,
+    reuse: bool,
+    reuse_port: bool,
+): OsResult {
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
@@ -277,13 +307,29 @@ export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_po
     var one: [1]u32 = [1]
     unsafe "system call; sa is the encoded address" {
         if reuse {
-            r := Syscall(Nrs().setsockopt, h, SolSocket, SoReuseAddr, raw.Addr(raw.Data(&one)), 4, 0)
+            r := Syscall(
+                Nrs().setsockopt,
+                h,
+                SolSocket,
+                SoReuseAddr,
+                raw.Addr(raw.Data(&one)),
+                4,
+                0,
+            )
             if IsErr(r) {
                 return SockFail(i64(-r))
             }
         }
         if reuse_port {
-            rp := Syscall(Nrs().setsockopt, h, SolSocket, SoReusePort, raw.Addr(raw.Data(&one)), 4, 0)
+            rp := Syscall(
+                Nrs().setsockopt,
+                h,
+                SolSocket,
+                SoReusePort,
+                raw.Addr(raw.Data(&one)),
+                4,
+                0,
+            )
             if IsErr(rp) {
                 return SockFail(i64(-rp))
             }
@@ -351,7 +397,15 @@ export SocketSendFile(sock: uint, file: uint, off: i64, len: i64, stop: *u32): O
             if rem > 2 * 1024 * 1024 {
                 rem = 2 * 1024 * 1024
             }
-            r := Syscall(Nrs().sendfile, sock, file, raw.Addr(raw.OfMut(mut cur)), Trunc[uint](rem), 0, 0)
+            r := Syscall(
+                Nrs().sendfile,
+                sock,
+                file,
+                raw.Addr(raw.OfMut(mut cur)),
+                Trunc[uint](rem),
+                0,
+                0,
+            )
             if r == -4 {
                 if !raw.IsNull(stop) && (*raw.PtrCast[u32, raw.Atomic[u32]](stop)).Load() != 0 {
                     return FailWith(core.SysErr.Canceled)
@@ -379,7 +433,15 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n: [1]u32 = [32]
     unsafe "system call; sa holds 32 bytes" {
-        r := Syscall(Nrs().getsockname, h, raw.Addr(raw.DataMut(mut sa)), raw.Addr(raw.DataMut(mut n)), 0, 0, 0)
+        r := Syscall(
+            Nrs().getsockname,
+            h,
+            raw.Addr(raw.DataMut(mut sa)),
+            raw.Addr(raw.DataMut(mut n)),
+            0,
+            0,
+            0,
+        )
         if IsErr(r) {
             return SockFail(i64(-r))
         }

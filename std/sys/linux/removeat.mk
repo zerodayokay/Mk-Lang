@@ -61,7 +61,15 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
     }
     base := if dir == 0 { AtFdcwd } else { dir }
     unsafe "system call; c is NUL-terminated" {
-        r := Syscall(Nrs().openat, base, raw.Addr(raw.Data(&c)), ORdOnly | ODirectory() | ONoFollowAt() | OCloExec, 0, 0, 0)
+        r := Syscall(
+            Nrs().openat,
+            base,
+            raw.Addr(raw.Data(&c)),
+            ORdOnly | ODirectory() | ONoFollowAt() | OCloExec,
+            0,
+            0,
+            0,
+        )
         if r == -40 || r == -20 {
             return OsResult(value: 0, err: core.SysErr.NotDirectory, os: i64(-r))
         }

@@ -127,11 +127,19 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
             if rem < 4 || rem % 4 != 0 {
                 return none
             }
-            return some(Parsed.VersionNeg(dcid: dcid_raw, scid: scid_raw, versions: b[pos..b.Len()]))
+            return some(Parsed.VersionNeg(
+                dcid: dcid_raw,
+                scid: scid_raw,
+                versions: b[pos..b.Len()],
+            ))
         }
         if version != Version1 {
             // Unsupported version: keep full 8-bit CID slices for Version Negotiation (RFC 9000 17.2.1).
-            return some(Parsed.UnknownVersion(hdr: UnknownHeader(version: version, dcid: dcid_raw, scid: scid_raw)))
+            return some(Parsed.UnknownVersion(hdr: UnknownHeader(
+                version,
+                dcid: dcid_raw,
+                scid: scid_raw,
+            )))
         }
         if (first & 0x40) == 0 {
             return none
@@ -149,15 +157,13 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
             split := b.Len() - 16
             var tag: [16]u8 = [0; 16]
             (mut tag[..]).CopyFrom(b[split..b.Len()])
-            return some(Parsed.Retry(version: version, dcid: dcid, scid: scid, token: b[pos..split], tag: tag,
+            return some(Parsed.Retry(version, dcid, scid, token: b[pos..split], tag,
                 packet: b[0..split]))
         }
         var token := b[0..0]
         var cur := pos
         if kind == PktInitial {
-            tok := ReadVarint(b, cur) else {
-                return none
-            }
+            tok := ReadVarint(b, cur) else return none
             cur += tok.n
             if tok.v > Trunc[u64](b.Len() - cur) {
                 return none
@@ -165,16 +171,14 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
             token = b[cur..cur + Trunc[int](tok.v)]
             cur += Trunc[int](tok.v)
         }
-        lp := ReadVarint(b, cur) else {
-            return none
-        }
+        lp := ReadVarint(b, cur) else return none
         pn_offset := cur + lp.n
         if lp.v > Trunc[u64](b.Len() - pn_offset) {
             return none
         }
         length := Trunc[int](lp.v)
-        return some(Parsed.Long(hdr: LongHeader(kind: kind, version: version, dcid: dcid, scid: scid, token: token,
-            length: length, pn_offset: pn_offset), packet: b[0..pn_offset + length]))
+        return some(Parsed.Long(hdr: LongHeader(kind, version, dcid, scid, token,
+            length, pn_offset), packet: b[0..pn_offset + length]))
     }
     // Short header (1-RTT): Fixed Bit must be 1 (RFC 9000 17.3.1), minimum 21 bytes (10.3),
     // and long enough for a 4-byte skipped PN + 16-byte sample (RFC 9001 5.4.2).
@@ -193,7 +197,7 @@ ParsePacket(b: []u8, short_cid_len: int): ?Parsed from b {
     }
     dcid := CidFromSlice(b[1..1 + short_cid_len])
     spin := (first & 0x20) != 0
-    return some(Parsed.Short(hdr: ShortHeader(dcid: dcid, spin: spin, pn_offset: pn_offset), packet: b[..]))
+    return some(Parsed.Short(hdr: ShortHeader(dcid, spin, pn_offset), packet: b[..]))
 }
 
 // CheckReservedBits checks that the header-protected reserved bits are zero
@@ -346,14 +350,20 @@ WriteLongHeader(out: mut []u8, kind: u8, dcid: &Cid, scid: &Cid, token: []u8, bo
     }
     pos += WriteVarint(mut out[pos..], length_val)
     WritePn(out, pos, pn, pn_len)
-    return some((header_len: header_len, pn_offset: pn_offset))
+    return some((header_len, pn_offset))
 }
 
 // WriteShortHeader writes an unprotected 1-RTT short header with Fixed Bit 1,
 // Spin Bit 0 (RFC 9000 17.4), Reserved Bits 0, Key Phase key_phase and pn_len
 // bytes of pn into out. Returns (header_len, pn_offset) or none when out is
 // too short. O(1); allocates nothing.
-WriteShortHeader(out: mut []u8, dcid: &Cid, key_phase: bool, pn: i64, pn_len: int): ?(header_len: int, pn_offset: int) {
+WriteShortHeader(
+    out: mut []u8,
+    dcid: &Cid,
+    key_phase: bool,
+    pn: i64,
+    pn_len: int,
+): ?(header_len: int, pn_offset: int) {
     if dcid.n > MaxCidLen || pn_len < 1 || pn_len > 4 {
         return none
     }
@@ -366,5 +376,5 @@ WriteShortHeader(out: mut []u8, dcid: &Cid, key_phase: bool, pn: i64, pn_len: in
     out[0] = 0x40 | kp | Trunc[u8](pn_len - 1)
     (mut out[1..1 + dcid.n]).CopyFrom(dcid.b[0..dcid.n])
     WritePn(out, pn_offset, pn, pn_len)
-    return some((header_len: header_len, pn_offset: pn_offset))
+    return some((header_len, pn_offset))
 }

@@ -45,10 +45,10 @@ SetButtonBit(buttons: u8, b: int, down: bool): u8 {
 /// Applies one event; Focus(false) clears everything held. O(1).
 export InputState.Apply(mut self, e: &Event) {
     match e.kind {
-        EventKind.Key(key, layout: _, scancode: _, down, repeat: _, mods: _) {
+        EventKind.Key(key, down, ..) {
             SetKeyBit(mut self.keys, KeyCode(key), down)
         }
-        EventKind.Button(button, down, x: _, y: _, mods: _, id: _) {
+        EventKind.Button(button, down, ..) {
             self.buttons = SetButtonBit(self.buttons, ButtonCode(button), down)
         }
         EventKind.Focus(on) {

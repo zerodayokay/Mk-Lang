@@ -45,7 +45,13 @@ export IsGuardPage(a: uint): bool {
 FaultSite(pc: uint, sp: uint): *Site {
     // Edge: Init's stores, made before any task or fault handler runs; 0 and 0
     // before Init (the site is then not bounded).
-    return SiteIn(FuncTable(), Trunc[uint](Rt.image_lo.Load()), Trunc[uint](Rt.image_hi.Load()), pc, sp)
+    return SiteIn(
+        FuncTable(),
+        Trunc[uint](Rt.image_lo.Load()),
+        Trunc[uint](Rt.image_hi.Load()),
+        pc,
+        sp,
+    )
 }
 
 /// GiveFuncTable gives std.sys the function table (sys.FuncRowHook), with
@@ -142,6 +148,11 @@ export OnFault(f: &sys.FaultInfo): never {
     Hex16(mut text, n, if kind == 3 { f.pc } else { f.addr })
     n += 16
     unsafe "text holds n bytes of ASCII" {
-        Reporting(site, if kind == 3 { "illegal instruction at " } else { "invalid memory access at " }, raw.Str(raw.Data(&text), n), "")
+        Reporting(
+            site,
+            if kind == 3 { "illegal instruction at " } else { "invalid memory access at " },
+            raw.Str(raw.Data(&text), n),
+            "",
+        )
     }
 }

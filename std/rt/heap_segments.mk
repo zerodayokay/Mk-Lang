@@ -138,7 +138,7 @@ SpanFind(hs: *HeapState, k: int): (s: *SegHeader, i: int) {
             return (s: raw.Null[SegHeader](), i: -1)
         }
         s := (*root).queues[k + raw.Ctz64(m)]
-        return (s: s, i: RunIn((*s).free_pages, k))
+        return (s, i: RunIn((*s).free_pages, k))
     }
 }
 
@@ -167,7 +167,7 @@ CommitPages(s: *SegHeader, i: int, k: int): bool {
 FindRun(hs: *HeapState, k: int): (s: *SegHeader, i: int) {
     (s, i) := SpanFind(hs, k)
     if !raw.IsNull(s) {
-        return (s: s, i: i)
+        return (s, i)
     }
     unsafe "the cache, under its lock" {
         // Edge: quick relaxed check sweeps remotely freed unowned pages before NewSegment.

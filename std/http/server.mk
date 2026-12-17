@@ -29,7 +29,7 @@ export Server.Listen(sys: &System, addr: str): Error!Server from sys.heap {
 /// it. O(1) runtime call; allocates nothing. Fails with net.Listen's error.
 export Server.ListenIn(h: &Heap, io: Io, addr: str): Error!Server from h {
     l := try net.Listen(io, addr)
-    return Server(h: h, io: io, l: l)
+    return Server(h, io, l)
 }
 
 /// The listener's bound address (useful when bound to port 0). O(1);
@@ -48,7 +48,12 @@ export Server.Port(&self): int {
 /// cancelled. O(bytes served) per connection; each connection allocates one
 /// arena from self's heap, reset after each response. Fails with Accept's
 /// Closed or InvalidAddress; other Accept errors wait and try again.
-export Server.Serve[C: Share](&self, o: &ServerOptions, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void {
+export Server.Serve[C: Share](
+    &self,
+    o: &ServerOptions,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+): Error!void {
     try ServeOn(self.h, self.io, &self.l, o, c, handle)
 }
 
@@ -56,13 +61,29 @@ export Server.Serve[C: Share](&self, o: &ServerOptions, c: &C, handle: fn(c: &C,
 /// channel until cancelled. O(bytes served) per connection; each connection
 /// allocates one arena from rh, reset after each response. Fails with
 /// Accept's Closed or InvalidAddress; other Accept errors wait and try again.
-export Server.ServeChan[C: Share, T: Send](&self, rh: &Heap into ch, ch: &Chan[T], o: &ServerOptions, c: &C, handle: fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void {
+export Server.ServeChan[C: Share, T: Send](
+    &self,
+    rh: &Heap into ch,
+    ch: &Chan[T],
+    o: &ServerOptions,
+    c: &C,
+    handle: fn(
+        c: &C,
+        h: &Heap into ch,
+        ch: &Chan[T],
+        a: &Arena,
+        io: Io,
+        req: &Request,
+        res: mut Response,
+        link: &Link,
+    ): Error!void,
+): Error!void {
     try ServeChan(rh, self.io, &self.l, o, c, ch, handle)
 }
 
 /// Closes the server's listener. O(1) runtime call; allocates nothing.
 export Server.Close(self) {
-    Server(h: _, io: _, l) := self
+    Server(l, ..) := self
     l.Close()
 }
 
@@ -72,7 +93,15 @@ export Server.Close(self) {
 /// task. O(bytes served) per connection; each connection allocates one arena
 /// from h, reset after each response. Fails with net.Listen's error, bound's
 /// Closed or Canceled on Send, or Accept's Closed or InvalidAddress.
-export ServeWithAddr[C: Share](h: &Heap, io: Io, addr: str, o: &ServerOptions, bound: &Chan[net.Addr], c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void {
+export ServeWithAddr[C: Share](
+    h: &Heap,
+    io: Io,
+    addr: str,
+    o: &ServerOptions,
+    bound: &Chan[net.Addr],
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+): Error!void {
     l := net.Listen(io, addr) else e {
         bound.Close()
         fail e

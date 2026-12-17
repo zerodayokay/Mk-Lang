@@ -11,7 +11,6 @@
 import c.windows
 import c.d3d12
 import std.raw
-import std.mem
 
 struct CreateRootSigArgs {
     dev: *d3d12.ID3D12Device
@@ -29,9 +28,9 @@ CreateRootSigSys(arg: *u8) {
     }
     unsafe "arg points to live CreateRootSigArgs and params_ptr array on caller frame" {
         p := raw.PtrCast[u8, CreateRootSigArgs](arg)
-        var rdesc := mem.Zeroed[d3d12.D3d12VersionedRootSignatureDesc]()
+        var rdesc := Zero[d3d12.D3d12VersionedRootSignatureDesc]()
         rdesc.version = d3d12.D3dRootSignatureVersion11
-        var d11 := mem.Zeroed[d3d12.D3d12RootSignatureDesc1]()
+        var d11 := Zero[d3d12.D3d12RootSignatureDesc1]()
         d11.num_parameters = (*p).param_count
         d11.p_parameters = (*p).params_ptr
         d11.num_static_samplers = 0
@@ -114,13 +113,13 @@ export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
         fail DxFail(kind: self.loss_reason, code: 0, call: CallCreateRootSignature, at: -1)
     }
     // Max parameters: 1 immediates + 4 * (1 cbv/srv/uav table + 1 sampler table + 4 dyn cbvs) = 25.
-    var params: [25]d3d12.D3d12RootParameter1 = [mem.Zeroed[d3d12.D3d12RootParameter1](); 25]
+    var params: [25]d3d12.D3d12RootParameter1 = [Zero[d3d12.D3d12RootParameter1](); 25]
     // Max descriptor ranges: 4 groups * 16 entries = 64.
-    var ranges: [64]d3d12.D3d12DescriptorRange1 = [mem.Zeroed[d3d12.D3d12DescriptorRange1](); 64]
+    var ranges: [64]d3d12.D3d12DescriptorRange1 = [Zero[d3d12.D3d12DescriptorRange1](); 64]
     var pcount: u32 = 0
     var rcount: int = 0
 
-    var slots: [4]GroupRootSlots = [mem.Zeroed[GroupRootSlots](); 4]
+    var slots: [4]GroupRootSlots = [Zero[GroupRootSlots](); 4]
     var has_imm := false
     var imm_param: u32 = 0
     var imm_words: u32 = 0
@@ -129,7 +128,7 @@ export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
         has_imm = true
         imm_param = pcount
         imm_words = Cast[u32](spec.immediates / 4)
-        var rp := mem.Zeroed[d3d12.D3d12RootParameter1]()
+        var rp := Zero[d3d12.D3d12RootParameter1]()
         rp.parameter_type = d3d12.D3d12RootParameterType32bitConstants
         rp.shader_visibility = d3d12.D3d12ShaderVisibilityAll
         rp.anon0.SetConstants(d3d12.D3d12RootConstants(
@@ -178,7 +177,7 @@ export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
         if tbl_len > 0 {
             slots[gi].has_table = true
             slots[gi].table_param = pcount
-            var rp := mem.Zeroed[d3d12.D3d12RootParameter1]()
+            var rp := Zero[d3d12.D3d12RootParameter1]()
             rp.parameter_type = d3d12.D3d12RootParameterTypeDescriptorTable
             rp.shader_visibility = VisFromFlags(tbl_v, tbl_f, tbl_c)
             rp.anon0.SetDescriptorTable(d3d12.D3d12RootDescriptorTable1(
@@ -216,7 +215,7 @@ export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
         if smp_len > 0 {
             slots[gi].has_samplers = true
             slots[gi].sampler_param = pcount
-            var rp := mem.Zeroed[d3d12.D3d12RootParameter1]()
+            var rp := Zero[d3d12.D3d12RootParameter1]()
             rp.parameter_type = d3d12.D3d12RootParameterTypeDescriptorTable
             rp.shader_visibility = VisFromFlags(smp_v, smp_f, smp_c)
             rp.anon0.SetDescriptorTable(d3d12.D3d12RootDescriptorTable1(
@@ -236,7 +235,7 @@ export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
             dc := slots[gi].dyn_count
             slots[gi].dyn_params[int(dc)] = pcount
             slots[gi].dyn_count = dc + 1
-            var rp := mem.Zeroed[d3d12.D3d12RootParameter1]()
+            var rp := Zero[d3d12.D3d12RootParameter1]()
             rp.parameter_type = d3d12.D3d12RootParameterTypeCbv
             rp.shader_visibility = VisFromFlags(e.vis_vertex, e.vis_fragment, e.vis_compute)
             rp.anon0.SetDescriptor(d3d12.D3d12RootDescriptor1(
@@ -272,9 +271,9 @@ export Device.CreateRootSignature(mut self, spec: &PipeLayoutSpec): Error!u64 {
     a := self.heap.Alloc()
     rec := DxRootSig(
         sig: args.out_sig,
-        has_imm: has_imm,
-        imm_param: imm_param,
-        imm_words: imm_words,
+        has_imm,
+        imm_param,
+        imm_words,
         group_count: gcount,
         groups: slots,
     )

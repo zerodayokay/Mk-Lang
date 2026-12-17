@@ -109,7 +109,11 @@ export mut view struct Fixed {
     used: Cell[int]
 }
 
-const FixedTable = core.AllocTable(alloc: FixedAllocEntry, resize: FixedResizeEntry, free: FixedFreeEntry)
+const FixedTable = core.AllocTable(
+    alloc: FixedAllocEntry,
+    resize: FixedResizeEntry,
+    free: FixedFreeEntry,
+)
 
 /// A Fixed over buf, which stays borrowed (mut) for as long as the Fixed
 /// and anything allocated from it lives. Up to 7 bytes in front of buf's
@@ -128,7 +132,16 @@ export Fixed.New(buf: mut []u8): Fixed {
         }
     }
     skew := Trunc[int](raw.Addr(p) & Trunc[uint](MaxAlign - 1))
-    return Fixed(own: Own(ctx: Cell[*u8].New(raw.Null[u8]()), table: Cell[*core.AllocTable].New(raw.Of(&FixedTable))), base: p, size: size, skew: skew, used: Cell[int].New(0))
+    return Fixed(
+        own: Own(
+            ctx: Cell[*u8].New(raw.Null[u8]()),
+            table: Cell[*core.AllocTable].New(raw.Of(&FixedTable)),
+        ),
+        base: p,
+        size,
+        skew,
+        used: Cell[int].New(0),
+    )
 }
 
 /// The allocator that hands out self's buffer; a request it cannot fit
@@ -303,7 +316,11 @@ FixedFreeEntry(ctx: *u8, p: *u8, size: int, align: int) {
 // Null: an allocator on which every request fails. A code path given
 // mem.Null() and run proves it allocates nothing on that run.
 
-const NullTable = core.AllocTable(alloc: NullAllocEntry, resize: NullResizeEntry, free: NullFreeEntry)
+const NullTable = core.AllocTable(
+    alloc: NullAllocEntry,
+    resize: NullResizeEntry,
+    free: NullFreeEntry,
+)
 
 // NullRepr is Alloc's layout too, in a form a const may hold: no Cell and
 // no raw pointer (E1002). ctx is the integer 0, which has a null pointer's

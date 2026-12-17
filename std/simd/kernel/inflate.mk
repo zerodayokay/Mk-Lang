@@ -32,7 +32,18 @@ const HuffMasks: [16]u64 = [
 /// and 280 output bytes remain. Returns 0 (SOk) near buffer edges, 5 (SEnd) on
 /// end-of-block, or 4 (SBad) with *eoff set on corrupt data. O(symbols);
 /// allocates nothing.
-export HuffFastKernel(lit: &[2342]u32, dist: &[402]u32, bb_ref: mut u64, nb_ref: mut u64, ip_ref: mut int, op_ref: mut int, wbase: int, eoff_ref: mut int, src: []u8, out: mut []u8): int {
+export HuffFastKernel(
+    lit: &[2342]u32,
+    dist: &[402]u32,
+    bb_ref: mut u64,
+    nb_ref: mut u64,
+    ip_ref: mut int,
+    op_ref: mut int,
+    wbase: int,
+    eoff_ref: mut int,
+    src: []u8,
+    out: mut []u8,
+): int {
     n := src.Len()
     m := out.Len()
     var ip := *ip_ref
@@ -95,7 +106,10 @@ export HuffFastKernel(lit: &[2342]u32, dist: &[402]u32, bb_ref: mut u64, nb_ref:
                     }
                 }
                 if nb < 48 {
-                    bb = bb | (raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(srcp, ip))) << (nb & 63))
+                    bb = bb | (raw.ReadUnaligned(raw.PtrCast[
+                        u8,
+                        u64,
+                    ](raw.Offset(srcp, ip))) << (nb & 63))
                     ip = ip +% Trunc[int]((63 -% (nb & 63)) >> 3)
                     nb = nb | 56
                 }

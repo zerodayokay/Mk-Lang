@@ -43,7 +43,11 @@ AllocMuxBox(a: &Alloc, b: Box[h2.Conn]): OutOfMemory!*Box[h2.Conn] {
 TakeMuxBox(a: &Alloc, p: *Box[h2.Conn]): Box[h2.Conn] {
     unsafe "p was created by AllocMuxBox on a and exclusively taken out by atomic Swap to null" {
         b := raw.Read(p)
-        a.FreeBytes(raw.PtrCast[Box[h2.Conn], u8](p), SizeOf[Box[h2.Conn]](), AlignOf[Box[h2.Conn]]())
+        a.FreeBytes(
+            raw.PtrCast[Box[h2.Conn], u8](p),
+            SizeOf[Box[h2.Conn]](),
+            AlignOf[Box[h2.Conn]](),
+        )
         return b
     }
 }

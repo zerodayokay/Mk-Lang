@@ -62,9 +62,7 @@ export Absolute(a: &Arena, io: Io, p: str): Error|OutOfMemory!str from a {
         try Joined(a, wd[..], p)
     }
     n := Clean(b, win)
-    return rt.StrFrom(b[0..n]) else {
-        fail Utf8Error
-    }
+    return rt.StrFrom(b[0..n]) else fail Utf8Error
 }
 
 // Joined is dir, a `/` and p in a fresh block of a; p alone when dir is
@@ -149,7 +147,10 @@ Clean(b: mut []u8, win: bool): int {
             r += 1
         } else if b[r] == 0x2E && (r + 1 == n || IsSep(b[r + 1], win)) {
             r += 1
-        } else if b[r] == 0x2E && r + 1 < n && b[r + 1] == 0x2E && (r + 2 == n || IsSep(b[r + 2], win)) {
+        } else if b[r] == 0x2E && r + 1 < n && b[r + 1] == 0x2E && (r + 2 == n || IsSep(
+            b[r + 2],
+            win,
+        )) {
             r += 2
             if w > dotdot {
                 w -= 1

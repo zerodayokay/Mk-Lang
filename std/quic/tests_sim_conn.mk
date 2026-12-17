@@ -28,11 +28,16 @@ BuildSimTlsConfigs(
     leaf_pem: str,
     key_pem: str into a,
     root_pem: str,
-): ?(key: crypto.PrivateKey, roots: x509.Pool, chain_buf: [10]x509.Certificate, chain_len: int) from a, leaf_pem, key_pem, root_pem {
-    leaves := (x509.ParsePem(a, leaf_pem) else { return none }).Done()
-    blocks := encoding.ParsePem(a, key_pem) else { return none }
-    key := crypto.ParsePrivateKey(blocks[0].der) else { return none }
-    roots_c := (x509.ParsePem(a, root_pem) else { return none }).Done()
+): ?(
+    key: crypto.PrivateKey,
+    roots: x509.Pool,
+    chain_buf: [10]x509.Certificate,
+    chain_len: int,
+) from a, leaf_pem, key_pem, root_pem {
+    leaves := (x509.ParsePem(a, leaf_pem) else return none).Done()
+    blocks := encoding.ParsePem(a, key_pem) else return none
+    key := crypto.ParsePrivateKey(blocks[0].der) else return none
+    roots_c := (x509.ParsePem(a, root_pem) else return none).Done()
     roots := x509.Pool.New(roots_c[..])
     var chain: [10]x509.Certificate = [leaves[0]; 10]
     var n := 1
@@ -42,7 +47,7 @@ BuildSimTlsConfigs(
         }
         n = 10
     }
-    return some((key: key, roots: roots, chain_buf: chain, chain_len: n))
+    return some((key, roots, chain_buf: chain, chain_len: n))
 }
 
 SimRunListenerTask(l: &net.MuxListener, io: Io) {
@@ -113,7 +118,14 @@ SimServeEchoTask(l: &net.MuxListener, io: Io, failed: &raw.Atomic[u32], done: &r
     }
 }
 
-SimClientEchoRun(h: &Heap, io: Io, ccfg: &Config, sa: net.Addr, failed: &raw.Atomic[u32], done: &raw.Atomic[u32]) {
+SimClientEchoRun(
+    h: &Heap,
+    io: Io,
+    ccfg: &Config,
+    sa: net.Addr,
+    failed: &raw.Atomic[u32],
+    done: &raw.Atomic[u32],
+) {
     var cn := Connector(ccfg)
     var cm := cn.Dial(h, io, sa, "localhost", "h3") else err_dial {
         code := match err_dial {
@@ -191,7 +203,7 @@ SimClientEchoRun(h: &Heap, io: Io, ccfg: &Config, sa: net.Addr, failed: &raw.Ato
 
 // Runs one full client <-> server QUIC handshake + stream echo under Sim(seed) with drop_ppm.
 RunSimSeedHandshakeEcho(h: &Heap, a: &Arena, seed: u64, drop_ppm: u32, large_chain: bool): bool {
-    var s := sim.Sim.New(a, seed) else { return false }
+    var s := sim.Sim.New(a, seed) else return false
     defer s.Free()
     if drop_ppm > 0 {
         var nf := sim.DefaultNetFaults
@@ -203,7 +215,7 @@ RunSimSeedHandshakeEcho(h: &Heap, a: &Arena, seed: u64, drop_ppm: u32, large_cha
     }
     io := s.Io()
 
-    mat := BuildSimTlsConfigs(a, large_chain, QtLeafPem, QtKeyPem, QtRootPem) else { return false }
+    mat := BuildSimTlsConfigs(a, large_chain, QtLeafPem, QtKeyPem, QtRootPem) else return false
     var roots := mat.roots
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
@@ -218,9 +230,13 @@ RunSimSeedHandshakeEcho(h: &Heap, a: &Arena, seed: u64, drop_ppm: u32, large_cha
     ccfg.tls = some(&tls_cli)
 
     var ac := Acceptor(&scfg)
-    var l := ac.Listen(h, io, "127.0.0.1:0", "h3") else { return false }
+    var l := ac.Listen(h, io, "127.0.0.1:0", "h3") else return false
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
 
     failed := raw.Atomic[u32].New(0)
     done := raw.Atomic[u32].New(0)
@@ -235,7 +251,7 @@ RunSimSeedHandshakeEcho(h: &Heap, a: &Arena, seed: u64, drop_ppm: u32, large_cha
 }
 
 RunSimSeedCode(h: &Heap, a: &Arena, seed: u64, drop_ppm: u32, large_chain: bool): u32 {
-    var s := sim.Sim.New(a, seed) else { return 99 }
+    var s := sim.Sim.New(a, seed) else return 99
     defer s.Free()
     if drop_ppm > 0 {
         var nf := sim.DefaultNetFaults
@@ -246,7 +262,7 @@ RunSimSeedCode(h: &Heap, a: &Arena, seed: u64, drop_ppm: u32, large_chain: bool)
         s.SetNetFaults(nf)
     }
     io := s.Io()
-    mat := BuildSimTlsConfigs(a, large_chain, QtLeafPem, QtKeyPem, QtRootPem) else { return 98 }
+    mat := BuildSimTlsConfigs(a, large_chain, QtLeafPem, QtKeyPem, QtRootPem) else return 98
     var roots := mat.roots
     var key := mat.key
     ids: [1]tls.Identity = [tls.Identity(chain: mat.chain_buf[0..mat.chain_len], key: &key)]
@@ -259,9 +275,13 @@ RunSimSeedCode(h: &Heap, a: &Arena, seed: u64, drop_ppm: u32, large_chain: bool)
     var ccfg := DefaultConfig
     ccfg.tls = some(&tls_cli)
     var ac := Acceptor(&scfg)
-    var l := ac.Listen(h, io, "127.0.0.1:0", "h3") else { return 97 }
+    var l := ac.Listen(h, io, "127.0.0.1:0", "h3") else return 97
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
     failed := raw.Atomic[u32].New(0)
     done := raw.Atomic[u32].New(0)
     scope sc := io.Scope() {
@@ -332,7 +352,11 @@ test "SIM-Conn lost first datagram while another task leads (T5 PTO/2)" (sys: &S
     var ac := Acceptor(&scfg)
     var l := try ac.Listen(h, io, "127.0.0.1:0", "h3")
     defer l.Close()
-    sa := net.Addr(ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: Trunc[u16](l.Port()), v6: false)
+    sa := net.Addr(
+        ip: [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port: Trunc[u16](l.Port()),
+        v6: false,
+    )
     // Blackhole server port so client's very first Initial datagram is dropped while server tasks lead.
     s.Blackhole(l.Port(), true)
 
@@ -346,7 +370,7 @@ test "SIM-Conn lost first datagram while another task leads (T5 PTO/2)" (sys: &S
         _ = io.Sleep(time.Millis(160)) else {}
         s.Blackhole(l.Port(), false)
         for done.Load() == 0 {
-            _ = io.Sleep(time.Millis(10)) else { break }
+            _ = io.Sleep(time.Millis(10)) else break
         }
         sc.Cancel()
     }

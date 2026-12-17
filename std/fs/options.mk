@@ -42,21 +42,48 @@ export struct Options {
 
 /// The defaults: read an existing file, create nothing. permissions is
 /// 0o666, the mode a created file gets once create is set.
-export const DefaultOptions: Options = Options(read: true, write: false, append: false, create: false, truncate: false, exclusive: false, permissions: Permissions(mode: 0o666), sealed: 0)
+export const DefaultOptions: Options = Options(
+    read: true,
+    permissions: Permissions(mode: 0o666),
+    ..zero
+)
 
 /// Read an existing file; the same as DefaultOptions.
 export const ReadOnly: Options = DefaultOptions
 
 /// Read and write an existing file, without truncating it.
-export const ReadWrite: Options = Options(read: true, write: true, append: false, create: false, truncate: false, exclusive: false, permissions: Permissions(mode: 0o666), sealed: 0)
+export const ReadWrite: Options = Options(
+    read: true,
+    write: true,
+    permissions: Permissions(mode: 0o666),
+    ..zero
+)
 
 /// Create a new file for reading and writing; Exists when a file is
 /// already there.
-export const CreateNew: Options = Options(read: true, write: true, append: false, create: true, truncate: false, exclusive: true, permissions: Permissions(mode: 0o666), sealed: 0)
+export const CreateNew: Options = Options(
+    read: true,
+    write: true,
+    append: false,
+    create: true,
+    truncate: false,
+    exclusive: true,
+    permissions: Permissions(mode: 0o666),
+    sealed: 0,
+)
 
 /// Write a log: write only, every write at the end of the file, and the
 /// file created when it is missing.
-export const Append: Options = Options(read: false, write: true, append: true, create: true, truncate: false, exclusive: false, permissions: Permissions(mode: 0o666), sealed: 0)
+export const Append: Options = Options(
+    read: false,
+    write: true,
+    append: true,
+    create: true,
+    truncate: false,
+    exclusive: false,
+    permissions: Permissions(mode: 0o666),
+    sealed: 0,
+)
 
 /// Opens the file at p as o says. The position starts at 0, except under
 /// append, where every write lands at the end of the file and Read, Write

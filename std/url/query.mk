@@ -97,9 +97,7 @@ FormDecode(out: mut []u8, o: int, s: []u8): int {
 // (std.encoding's DecodeKeepBom). O(n); allocates nothing for
 // valid UTF-8, else the decoding.
 FormText(a: &Arena, bytes: []u8): OutOfMemory!str from a, bytes {
-    text := rt.StrFrom(bytes) else {
-        return try encoding.Utf8.DecodeKeepBom(a, bytes)
-    }
+    text := rt.StrFrom(bytes) else return try encoding.Utf8.DecodeKeepBom(a, bytes)
     return text
 }
 

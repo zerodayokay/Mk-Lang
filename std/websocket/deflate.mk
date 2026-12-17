@@ -423,22 +423,24 @@ InflateMessage(h: &Heap, a: &Arena, payload: []u8, limit: int): Error!?[]u8 from
             _ { fail Protocol(code: CloseProtocol) }
         }
     }
-    dst2 := a.Slice[u8](out2.Len()) else {
-        return none
-    }
+    dst2 := a.Slice[u8](out2.Len()) else return none
     dst2.CopyFrom(out2)
     return some(dst2[..])
 }
 
 // DeliverPayload returns the finalized message bytes in a (decompressing if
 // compressed, copying otherwise), or none when a runs out of memory.
-DeliverPayload(h: &Heap, a: &Arena, raw_bytes: []u8, compressed: bool, limit: int): Error!?[]u8 from a {
+DeliverPayload(
+    h: &Heap,
+    a: &Arena,
+    raw_bytes: []u8,
+    compressed: bool,
+    limit: int,
+): Error!?[]u8 from a {
     if compressed {
         return try InflateMessage(h, a, raw_bytes, limit)
     }
-    buf := a.Slice[u8](raw_bytes.Len()) else {
-        return none
-    }
+    buf := a.Slice[u8](raw_bytes.Len()) else return none
     buf.CopyFrom(raw_bytes)
     return some(buf[..])
 }

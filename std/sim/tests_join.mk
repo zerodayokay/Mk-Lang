@@ -148,15 +148,13 @@ JnRun(io: Io, mode: int): net.Error!(k: int, got: int, code: int) {
             c.Abandon()
         }
     }
-    return (k: k, got: got, code: code)
+    return (k, got, code)
 }
 
 // JnSim is JnRun in a fresh Sim of seed: the server's (got, code) packed
 // as got * 16 + code, and k, or -100 when the run failed.
 JnSim(a: &Arena, seed: u64, mode: int): (k: int, v: int) {
-    var sm := Sim.New(a, seed) else {
-        return (k: -100, v: -100)
-    }
+    var sm := Sim.New(a, seed) else return (k: -100, v: -100)
     r := JnRun(sm.Io(), mode) else {
         sm.Free()
         return (k: -100, v: -100)
@@ -168,9 +166,7 @@ JnSim(a: &Arena, seed: u64, mode: int): (k: int, v: int) {
 // JnRec is JnSim with the program on a Recorder's Io over the Sim, whose
 // scopes are another Io of the run (the Recorder forwards its hooks).
 JnRec(a: &Arena, seed: u64, mode: int): (k: int, v: int) {
-    var sm := Sim.New(a, seed) else {
-        return (k: -100, v: -100)
-    }
+    var sm := Sim.New(a, seed) else return (k: -100, v: -100)
     var rec := Recorder.New(sm.Io()) else {
         sm.Free()
         return (k: -100, v: -100)

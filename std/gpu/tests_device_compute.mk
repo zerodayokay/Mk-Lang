@@ -30,7 +30,11 @@ U32Less(a: &u32, b: &u32): bool {
 }
 
 StorageEntry(binding: int, read_only: bool, min_size: int): LayoutEntry {
-    return LayoutEntry(binding: binding, visibility: Visibility(vertex: false, fragment: false, compute: true), kind: BindingKind.Storage(read_only: read_only, min_size: min_size, stride: 4))
+    return LayoutEntry(
+        binding,
+        visibility: Visibility(vertex: false, fragment: false, compute: true),
+        kind: BindingKind.Storage(read_only, min_size, stride: 4),
+    )
 }
 
 NewStorageBuffer(dev: mut Device, size: int, label: str): Error!Buffer {
@@ -68,9 +72,20 @@ test "device compute: 64-bin histogram of 4096 keys matches the CPU" (sys: &Syst
     }
     defer AssertCleanLeaks(sys, dev)
 
-    cs := try LoadShaderPair(sys.arena, mut dev, HistogramCsSpirvZ, HistogramCsDxilZ, Stage.Compute, "CsMain", "hist_cs")
+    cs := try LoadShaderPair(
+        sys.arena,
+        mut dev,
+        HistogramCsSpirvZ,
+        HistogramCsDxilZ,
+        Stage.Compute,
+        "CsMain",
+        "hist_cs",
+    )
     defer cs.Close(mut dev)
-    bgl := try dev.NewBindGroupLayout(&[StorageEntry(0, true, ComputeKeys * 4), StorageEntry(1, false, HistogramBins * 4)], "hist_bgl")
+    bgl := try dev.NewBindGroupLayout(
+        &[StorageEntry(0, true, ComputeKeys * 4), StorageEntry(1, false, HistogramBins * 4)],
+        "hist_bgl",
+    )
     defer bgl.Close(mut dev)
     pl := try dev.NewPipelineLayout(&[&bgl], 0, "hist_pl")
     defer pl.Close(mut dev)
@@ -129,7 +144,15 @@ test "device compute: 4096-key bitonic sort in 78 dispatches matches the CPU" (s
     }
     defer AssertCleanLeaks(sys, dev)
 
-    cs := try LoadShaderPair(sys.arena, mut dev, BitonicSortCsSpirvZ, BitonicSortCsDxilZ, Stage.Compute, "CsMain", "sort_cs")
+    cs := try LoadShaderPair(
+        sys.arena,
+        mut dev,
+        BitonicSortCsSpirvZ,
+        BitonicSortCsDxilZ,
+        Stage.Compute,
+        "CsMain",
+        "sort_cs",
+    )
     defer cs.Close(mut dev)
     bgl := try dev.NewBindGroupLayout(&[StorageEntry(0, false, ComputeKeys * 4)], "sort_bgl")
     defer bgl.Close(mut dev)
@@ -145,7 +168,11 @@ test "device compute: 4096-key bitonic sort in 78 dispatches matches the CPU" (s
     var kb := try sys.arena.Slice[u8](ComputeKeys * 4)
     ComputeKeyBytes(mut kb[..], 11)
     try dev.WriteBuffer(&keys, 0, kb[..])
-    bg := try dev.NewBindGroup(&bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &keys, offset: 0, size: ComputeKeys * 4))], "sort_bg")
+    bg := try dev.NewBindGroup(
+        &bgl,
+        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &keys, offset: 0, size: ComputeKeys * 4))],
+        "sort_bg",
+    )
     defer bg.Close(mut dev)
 
     // Each (k, j) step reads what the previous dispatch wrote, so every
@@ -197,7 +224,15 @@ test "device compute: 4096-element per-group prefix sum matches the CPU" (sys: &
     }
     defer AssertCleanLeaks(sys, dev)
 
-    cs := try LoadShaderPair(sys.arena, mut dev, PrefixSumCsSpirvZ, PrefixSumCsDxilZ, Stage.Compute, "CsMain", "scan_cs")
+    cs := try LoadShaderPair(
+        sys.arena,
+        mut dev,
+        PrefixSumCsSpirvZ,
+        PrefixSumCsDxilZ,
+        Stage.Compute,
+        "CsMain",
+        "scan_cs",
+    )
     defer cs.Close(mut dev)
     bgl := try dev.NewBindGroupLayout(&[StorageEntry(0, false, ComputeKeys * 4)], "scan_bgl")
     defer bgl.Close(mut dev)
@@ -217,7 +252,11 @@ test "device compute: 4096-element per-group prefix sum matches the CPU" (sys: &
         WriteLeU32(mut vb[..], i, ReadLeU32(vb[..], i) & 0xFFFF)
     }
     try dev.WriteBuffer(&data, 0, vb[..])
-    bg := try dev.NewBindGroup(&bgl, &[BindEntry(binding: 0, bound: Bound.Buffer(b: &data, offset: 0, size: ComputeKeys * 4))], "scan_bg")
+    bg := try dev.NewBindGroup(
+        &bgl,
+        &[BindEntry(binding: 0, bound: Bound.Buffer(b: &data, offset: 0, size: ComputeKeys * 4))],
+        "scan_bg",
+    )
     defer bg.Close(mut dev)
 
     var no_dyn: [0]u32 = []

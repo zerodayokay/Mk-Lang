@@ -118,7 +118,7 @@ OnceSlow[T](o: &Once[T], io: Io, const init: fn(): T): Canceled!&T from o {
 /// The value, or none if no Get made it. It takes the Once by value, so no
 /// init can be running. O(1); allocates nothing.
 export Once[T].Into(self): ?T {
-    Once(state: _, v) := self
+    Once(v, ..) := self
     return v
 }
 

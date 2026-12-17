@@ -18,9 +18,7 @@ import std.time
 // mixing the clock at each into d.
 DlTicker(io: Io, n: &raw.Atomic[u64], d: &raw.Atomic[u64]) {
     for {
-        io.Sleep(time.Millis(1)) else {
-            return
-        }
+        io.Sleep(time.Millis(1)) else return
         _ = n.Add(1)
         _ = d.Add(n.Load() *% 2654435761)
     }
@@ -31,9 +29,7 @@ DlTicker(io: Io, n: &raw.Atomic[u64], d: &raw.Atomic[u64]) {
 // counts, the body's Canceled and Expired, and the simulated time the
 // scope took; 0 when the deadline did not cancel the body.
 DlFireOnce(a: &Arena, seed: u64): u64 {
-    var s := Sim.New(a, seed) else {
-        return 0
-    }
+    var s := Sim.New(a, seed) else return 0
     io := s.Io()
     n := raw.Atomic[u64].New(0)
     d := raw.Atomic[u64].New(0)
@@ -103,9 +99,7 @@ DlCancelAt(io: Io, sc: &Scope, us: i64) {
 // microseconds of the simulated clock, just before, at or just after it;
 // 1 when Expired, 2 when not, 0 on a failure.
 DlRaceRun(a: &Arena, seed: u64, us: i64): int {
-    var s := Sim.New(a, seed) else {
-        return 0
-    }
+    var s := Sim.New(a, seed) else return 0
     io := s.Io()
     var e1 := false
     var e2 := false
@@ -164,28 +158,20 @@ test "SIM: the simulated wall clock starts at 2026-01-01T00:00:00Z and moves wit
 
 // DlSendLater sleeps ms milliseconds, then sends v.
 DlSendLater(io: Io, c: &Chan[int], ms: i64, v: int) {
-    io.Sleep(time.Millis(ms)) else {
-        return
-    }
+    io.Sleep(time.Millis(ms)) else return
     c.Send(io, v) else {}
 }
 
 // DlRecvLater sleeps ms milliseconds, then receives one value into out.
 DlRecvLater(io: Io, c: &Chan[int], ms: i64, out: &raw.Atomic[u64]) {
-    io.Sleep(time.Millis(ms)) else {
-        return
-    }
-    v := c.Recv(io) else {
-        return
-    }
+    io.Sleep(time.Millis(ms)) else return
+    v := c.Recv(io) else return
     out.Store(Cast[u64](v))
 }
 
 // DlUnlockLater holds m for ms milliseconds.
 DlUnlockLater(io: Io, m: &Mutex[int], held: &raw.Atomic[u32], ms: i64) {
-    var g := m.Lock(io) else {
-        return
-    }
+    var g := m.Lock(io) else return
     held.Store(1)
     io.Sleep(time.Millis(ms)) else {}
     g.Unlock()
@@ -193,17 +179,13 @@ DlUnlockLater(io: Io, m: &Mutex[int], held: &raw.Atomic[u32], ms: i64) {
 
 // DlTryRecv receives one value: some(v), or none when Canceled.
 DlTryRecv(io: Io, c: &Chan[int]): ?int {
-    v := c.Recv(io) else {
-        return none
-    }
+    v := c.Recv(io) else return none
     return some(v)
 }
 
 // DlTryLock locks and unlocks m: false when the lock was Canceled.
 DlTryLock(io: Io, m: &Mutex[int]): bool {
-    var g := m.Lock(io) else {
-        return false
-    }
+    var g := m.Lock(io) else return false
     g.Unlock()
     return true
 }
@@ -211,18 +193,14 @@ DlTryLock(io: Io, m: &Mutex[int]): bool {
 // DlTryAccept accepts one connection and closes it: false when Canceled
 // or failed.
 DlTryAccept(io: Io, l: &net.Listener): bool {
-    c := l.Accept(io) else {
-        return false
-    }
+    c := l.Accept(io) else return false
     c.Close()
     return true
 }
 
 // DlTryRead reads once into buf: the count, or -1 when the read failed.
 DlTryRead(io: Io, c: &net.Stream, buf: mut []u8): int {
-    k := c.Read(io, buf) else {
-        return -1
-    }
+    k := c.Read(io, buf) else return -1
     return k
 }
 
@@ -233,9 +211,7 @@ DlTryRead(io: Io, c: &net.Stream, buf: mut []u8): int {
 // result mixes what the second calls delivered; 0 when a first call was not
 // Canceled, or a second call failed.
 DlRepeatRun(a: &Arena, seed: u64): u64 {
-    var s := Sim.New(a, seed) else {
-        return 0
-    }
+    var s := Sim.New(a, seed) else return 0
     io := s.Io()
     c := Chan[int].New(a.Alloc(), 1) else {
         s.Free()
@@ -329,7 +305,7 @@ test "SIM: the repeatable lines interrupted by a deadline and called again deliv
     for seed in 0..20 {
         r := DlRepeatRun(sys.arena, Cast[u64](seed))
         if r != want {
-            sys.PrintErr("seed {seed} got {r}\n", (seed: seed, r: r)) else {}
+            sys.PrintErr("seed {seed} got {r}\n", (seed, r)) else {}
         }
         Assert(r == want)
     }
@@ -337,9 +313,7 @@ test "SIM: the repeatable lines interrupted by a deadline and called again deliv
 
 // DlServe accepts one connection and writes "hi" after ms milliseconds.
 DlServe(io: Io, l: &net.Listener, ms: i64) {
-    c := l.Accept(io) else {
-        return
-    }
+    c := l.Accept(io) else return
     io.Sleep(time.Millis(ms)) else {}
     c.WriteAll(io, "hi".AsBytes()) else {}
     c.Close()
@@ -347,12 +321,8 @@ DlServe(io: Io, l: &net.Listener, ms: i64) {
 
 // DlDialLater dials port after ms milliseconds and closes at once.
 DlDialLater(io: Io, port: str, ms: i64) {
-    io.Sleep(time.Millis(ms)) else {
-        return
-    }
-    c := net.Dial(io, port) else {
-        return
-    }
+    io.Sleep(time.Millis(ms)) else return
+    c := net.Dial(io, port) else return
     c.Close()
 }
 
@@ -377,9 +347,7 @@ DlNetAccept(io: Io, l: &net.Listener): bool {
 // DlReadSide dials, has its first read interrupted by a 1 ms deadline, then
 // reads the server's "hi" (written at 5 ms).
 DlReadSide(io: Io): bool {
-    c := net.Dial(io, "127.0.0.1:7200") else {
-        return false
-    }
+    c := net.Dial(io, "127.0.0.1:7200") else return false
     var ok := true
     var buf: [8]u8 = [0; 8]
     scope d := io.Scope() {
@@ -402,9 +370,7 @@ DlReadSide(io: Io): bool {
 }
 
 DlNetRun(io: Io): bool {
-    l := net.Listen(io, "127.0.0.1:7200") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7200") else return false
     var ok := DlNetAccept(io, &l)
     scope top := io.Scope() {
         top.go DlServe(io, &l, 5)
@@ -439,9 +405,7 @@ DlNetTask(io: Io, out: &raw.Atomic[u32]) {
 // DlUdpLater binds 127.0.0.1:7301 and sends "hi" from it to the address to
 // after ms milliseconds (a Datagram is not Share: the task owns its own).
 DlUdpLater(io: Io, to: net.Addr, ms: i64) {
-    d := net.Bind(io, "127.0.0.1:7301") else {
-        return
-    }
+    d := net.Bind(io, "127.0.0.1:7301") else return
     io.Sleep(time.Millis(ms)) else {}
     d.Send(io, "hi".AsBytes(), to) else {}
     d.Close()
@@ -449,18 +413,14 @@ DlUdpLater(io: Io, to: net.Addr, ms: i64) {
 
 // DlTryRecvFrom is one Datagram.Recv: the bytes, or -1 on an error.
 DlTryRecvFrom(io: Io, d: &net.Datagram, buf: mut []u8): int {
-    got := d.Recv(io, buf) else {
-        return -1
-    }
+    got := d.Recv(io, buf) else return -1
     return got.n
 }
 
 // DlUdpRun: the datagram comes at 5 ms; a 1 ms deadline interrupts the
 // first Recv, and the second gets the datagram whole.
 DlUdpRun(io: Io): bool {
-    a := net.Bind(io, "127.0.0.1:7300") else {
-        return false
-    }
+    a := net.Bind(io, "127.0.0.1:7300") else return false
     to := net.ParseAddr("127.0.0.1:7300") else {
         a.Close()
         return false
@@ -520,9 +480,7 @@ DlStdioTask(io: Io, acc: &raw.Atomic[u64], k: u64) {
 // DlStdioRun runs four DlStdioTasks in a Sim of seed: the order they ran
 // in, mixed.
 DlStdioRun(a: &Arena, seed: u64): u64 {
-    var s := Sim.New(a, seed) else {
-        return 0
-    }
+    var s := Sim.New(a, seed) else return 0
     io := s.Io()
     acc := raw.Atomic[u64].New(0)
     scope sc := io.Scope() {
@@ -552,9 +510,7 @@ DlStreamHog(io: Io, stop: &raw.Atomic[u32]) {
     line[2047] = 10
     for stop.Load() == 0 {
         _ = core.IoStdio(io, 1, &line)
-        io.Yield() else {
-            return
-        }
+        io.Yield() else return
     }
 }
 
@@ -593,9 +549,7 @@ DlNativeWriter(io: Io, acc: &raw.Atomic[u64]) {
 // DlMixedRun runs two DlStdioTasks and two DlNativeWriters in a Sim of
 // seed: the order they ran in, mixed.
 DlMixedRun(a: &Arena, seed: u64): u64 {
-    var s := Sim.New(a, seed) else {
-        return 0
-    }
+    var s := Sim.New(a, seed) else return 0
     io := s.Io()
     acc := raw.Atomic[u64].New(0)
     scope sc := io.Scope() {
@@ -630,9 +584,7 @@ DlRandomTask(io: Io, out: &raw.Atomic[u64]) {
             cut = true
         }
     }
-    io.Random(mut b) else {
-        return
-    }
+    io.Random(mut b) else return
     var x: u64 = 0
     for i in 0..8 {
         x = (x << 8) | u64(b[i])
@@ -696,18 +648,14 @@ MnSleeper(io: Io) {
 
 // MnTryAccept is one Listener.Accept: the stream, or none on an error.
 MnTryAccept(io: Io, l: &net.Listener): ?net.Stream {
-    a := l.Accept(io) else {
-        return none
-    }
+    a := l.Accept(io) else return none
     return some(a)
 }
 
 // MnDialer dials addr at 2 ms and closes the stream.
 MnDialer(io: Io, addr: str) {
     io.Sleep(time.Millis(2)) else {}
-    c := net.Dial(io, addr) else {
-        return
-    }
+    c := net.Dial(io, addr) else return
     c.Close()
 }
 
@@ -717,9 +665,7 @@ MnDialer(io: Io, addr: str) {
 // clock at each cut, mixed: 0 when an operation was not Canceled, or the
 // Read took the late bytes.
 MnRun(sys: &System, seed: u64): i64 {
-    var w := Sim.New(sys.arena, seed) else {
-        return 0
-    }
+    var w := Sim.New(sys.arena, seed) else return 0
     io := w.Io()
     var mix: i64 = 0
     var ok := true
@@ -878,9 +824,7 @@ test "SIM-Tape-Deadline a Recorder over the native Io arms deadlines on the inne
 // TapeSimTask runs TapeCut under a Recorder over the Sim's io; out 1 when
 // the Sim's clock fired the deadline.
 TapeSimTask(io: Io, out: &raw.Atomic[u32]) {
-    var rec := Recorder.New(io) else {
-        return
-    }
+    var rec := Recorder.New(io) else return
     if TapeCut(rec.Io()) == 1 {
         out.Store(1)
     }

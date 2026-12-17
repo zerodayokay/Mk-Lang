@@ -96,11 +96,102 @@ Mac(): *MacApi {
     }
 }
 
-var MacStrLib: [25]u8 = [47, 117, 115, 114, 47, 108, 105, 98, 47, 108, 105, 98, 111, 98, 106, 99, 46, 65, 46, 100, 121, 108, 105, 98, 0]
+var MacStrLib: [25]u8 = [
+    47,
+    117,
+    115,
+    114,
+    47,
+    108,
+    105,
+    98,
+    47,
+    108,
+    105,
+    98,
+    111,
+    98,
+    106,
+    99,
+    46,
+    65,
+    46,
+    100,
+    121,
+    108,
+    105,
+    98,
+    0,
+]
 var MacSelScreen: [7]u8 = [115, 99, 114, 101, 101, 110, 0]
-var MacSelScale: [19]u8 = [98, 97, 99, 107, 105, 110, 103, 83, 99, 97, 108, 101, 70, 97, 99, 116, 111, 114, 0]
-var MacSelFps: [23]u8 = [109, 97, 120, 105, 109, 117, 109, 70, 114, 97, 109, 101, 115, 80, 101, 114, 83, 101, 99, 111, 110, 100, 0]
-var MacSelResponds: [20]u8 = [114, 101, 115, 112, 111, 110, 100, 115, 84, 111, 83, 101, 108, 101, 99, 116, 111, 114, 58, 0]
+var MacSelScale: [19]u8 = [
+    98,
+    97,
+    99,
+    107,
+    105,
+    110,
+    103,
+    83,
+    99,
+    97,
+    108,
+    101,
+    70,
+    97,
+    99,
+    116,
+    111,
+    114,
+    0,
+]
+var MacSelFps: [23]u8 = [
+    109,
+    97,
+    120,
+    105,
+    109,
+    117,
+    109,
+    70,
+    114,
+    97,
+    109,
+    101,
+    115,
+    80,
+    101,
+    114,
+    83,
+    101,
+    99,
+    111,
+    110,
+    100,
+    0,
+]
+var MacSelResponds: [20]u8 = [
+    114,
+    101,
+    115,
+    112,
+    111,
+    110,
+    100,
+    115,
+    84,
+    111,
+    83,
+    101,
+    108,
+    101,
+    99,
+    116,
+    111,
+    114,
+    58,
+    0,
+]
 var MacSelContentView: [12]u8 = [99, 111, 110, 116, 101, 110, 116, 86, 105, 101, 119, 0]
 var MacSelWindow: [7]u8 = [119, 105, 110, 100, 111, 119, 0]
 var MacSelString: [7]u8 = [115, 116, 114, 105, 110, 103, 0]
@@ -111,24 +202,340 @@ var MacSelAllObjs: [11]u8 = [97, 108, 108, 79, 98, 106, 101, 99, 116, 115, 0]
 var MacSelCount: [6]u8 = [99, 111, 117, 110, 116, 0]
 var MacSelObjAt: [15]u8 = [111, 98, 106, 101, 99, 116, 65, 116, 73, 110, 100, 101, 120, 58, 0]
 var MacSelIdentity: [9]u8 = [105, 100, 101, 110, 116, 105, 116, 121, 0]
-var MacSelLocInView: [16]u8 = [108, 111, 99, 97, 116, 105, 111, 110, 73, 110, 86, 105, 101, 119, 58, 0]
+var MacSelLocInView: [16]u8 = [
+    108,
+    111,
+    99,
+    97,
+    116,
+    105,
+    111,
+    110,
+    73,
+    110,
+    86,
+    105,
+    101,
+    119,
+    58,
+    0,
+]
 var MacClsView: [16]u8 = [71, 76, 70, 87, 67, 111, 110, 116, 101, 110, 116, 86, 105, 101, 119, 0]
 var MacSelUnmark: [11]u8 = [117, 110, 109, 97, 114, 107, 84, 101, 120, 116, 0]
-var MacSelInsert: [29]u8 = [105, 110, 115, 101, 114, 116, 84, 101, 120, 116, 58, 114, 101, 112, 108, 97, 99, 101, 109, 101, 110, 116, 82, 97, 110, 103, 101, 58, 0]
-var MacSelTouchBegan: [23]u8 = [116, 111, 117, 99, 104, 101, 115, 66, 101, 103, 97, 110, 87, 105, 116, 104, 69, 118, 101, 110, 116, 58, 0]
-var MacSelTouchMoved: [23]u8 = [116, 111, 117, 99, 104, 101, 115, 77, 111, 118, 101, 100, 87, 105, 116, 104, 69, 118, 101, 110, 116, 58, 0]
-var MacSelTouchEnded: [23]u8 = [116, 111, 117, 99, 104, 101, 115, 69, 110, 100, 101, 100, 87, 105, 116, 104, 69, 118, 101, 110, 116, 58, 0]
-var MacSelTouchCancelled: [27]u8 = [116, 111, 117, 99, 104, 101, 115, 67, 97, 110, 99, 101, 108, 108, 101, 100, 87, 105, 116, 104, 69, 118, 101, 110, 116, 58, 0]
+var MacSelInsert: [29]u8 = [
+    105,
+    110,
+    115,
+    101,
+    114,
+    116,
+    84,
+    101,
+    120,
+    116,
+    58,
+    114,
+    101,
+    112,
+    108,
+    97,
+    99,
+    101,
+    109,
+    101,
+    110,
+    116,
+    82,
+    97,
+    110,
+    103,
+    101,
+    58,
+    0,
+]
+var MacSelTouchBegan: [23]u8 = [
+    116,
+    111,
+    117,
+    99,
+    104,
+    101,
+    115,
+    66,
+    101,
+    103,
+    97,
+    110,
+    87,
+    105,
+    116,
+    104,
+    69,
+    118,
+    101,
+    110,
+    116,
+    58,
+    0,
+]
+var MacSelTouchMoved: [23]u8 = [
+    116,
+    111,
+    117,
+    99,
+    104,
+    101,
+    115,
+    77,
+    111,
+    118,
+    101,
+    100,
+    87,
+    105,
+    116,
+    104,
+    69,
+    118,
+    101,
+    110,
+    116,
+    58,
+    0,
+]
+var MacSelTouchEnded: [23]u8 = [
+    116,
+    111,
+    117,
+    99,
+    104,
+    101,
+    115,
+    69,
+    110,
+    100,
+    101,
+    100,
+    87,
+    105,
+    116,
+    104,
+    69,
+    118,
+    101,
+    110,
+    116,
+    58,
+    0,
+]
+var MacSelTouchCancelled: [27]u8 = [
+    116,
+    111,
+    117,
+    99,
+    104,
+    101,
+    115,
+    67,
+    97,
+    110,
+    99,
+    101,
+    108,
+    108,
+    101,
+    100,
+    87,
+    105,
+    116,
+    104,
+    69,
+    118,
+    101,
+    110,
+    116,
+    58,
+    0,
+]
 
-var MacStrLenEncZ: [28]u8 = [108, 101, 110, 103, 116, 104, 79, 102, 66, 121, 116, 101, 115, 85, 115, 105, 110, 103, 69, 110, 99, 111, 100, 105, 110, 103, 58, 0]
-var MacStrConvScreenZ: [21]u8 = [99, 111, 110, 118, 101, 114, 116, 82, 101, 99, 116, 84, 111, 83, 99, 114, 101, 101, 110, 58, 0]
-var MacStrTouchesPhaseZ: [29]u8 = [116, 111, 117, 99, 104, 101, 115, 77, 97, 116, 99, 104, 105, 110, 103, 80, 104, 97, 115, 101, 58, 105, 110, 86, 105, 101, 119, 58, 0]
-var MacStrSetMarkedZ: [46]u8 = [115, 101, 116, 77, 97, 114, 107, 101, 100, 84, 101, 120, 116, 58, 115, 101, 108, 101, 99, 116, 101, 100, 82, 97, 110, 103, 101, 58, 114, 101, 112, 108, 97, 99, 101, 109, 101, 110, 116, 82, 97, 110, 103, 101, 58, 0]
-var MacStrFirstRectZ: [40]u8 = [102, 105, 114, 115, 116, 82, 101, 99, 116, 70, 111, 114, 67, 104, 97, 114, 97, 99, 116, 101, 114, 82, 97, 110, 103, 101, 58, 97, 99, 116, 117, 97, 108, 82, 97, 110, 103, 101, 58, 0]
+var MacStrLenEncZ: [28]u8 = [
+    108,
+    101,
+    110,
+    103,
+    116,
+    104,
+    79,
+    102,
+    66,
+    121,
+    116,
+    101,
+    115,
+    85,
+    115,
+    105,
+    110,
+    103,
+    69,
+    110,
+    99,
+    111,
+    100,
+    105,
+    110,
+    103,
+    58,
+    0,
+]
+var MacStrConvScreenZ: [21]u8 = [
+    99,
+    111,
+    110,
+    118,
+    101,
+    114,
+    116,
+    82,
+    101,
+    99,
+    116,
+    84,
+    111,
+    83,
+    99,
+    114,
+    101,
+    101,
+    110,
+    58,
+    0,
+]
+var MacStrTouchesPhaseZ: [29]u8 = [
+    116,
+    111,
+    117,
+    99,
+    104,
+    101,
+    115,
+    77,
+    97,
+    116,
+    99,
+    104,
+    105,
+    110,
+    103,
+    80,
+    104,
+    97,
+    115,
+    101,
+    58,
+    105,
+    110,
+    86,
+    105,
+    101,
+    119,
+    58,
+    0,
+]
+var MacStrSetMarkedZ: [46]u8 = [
+    115,
+    101,
+    116,
+    77,
+    97,
+    114,
+    107,
+    101,
+    100,
+    84,
+    101,
+    120,
+    116,
+    58,
+    115,
+    101,
+    108,
+    101,
+    99,
+    116,
+    101,
+    100,
+    82,
+    97,
+    110,
+    103,
+    101,
+    58,
+    114,
+    101,
+    112,
+    108,
+    97,
+    99,
+    101,
+    109,
+    101,
+    110,
+    116,
+    82,
+    97,
+    110,
+    103,
+    101,
+    58,
+    0,
+]
+var MacStrFirstRectZ: [40]u8 = [
+    102,
+    105,
+    114,
+    115,
+    116,
+    82,
+    101,
+    99,
+    116,
+    70,
+    111,
+    114,
+    67,
+    104,
+    97,
+    114,
+    97,
+    99,
+    116,
+    101,
+    114,
+    82,
+    97,
+    110,
+    103,
+    101,
+    58,
+    97,
+    99,
+    116,
+    117,
+    97,
+    108,
+    82,
+    97,
+    110,
+    103,
+    101,
+    58,
+    0,
+]
 var MacStrTypeVoidEvent: [8]u8 = [118, 64, 58, 64, 0, 0, 0, 0]
 
 MacSym(h: uint, name: str): ?uint {
-    s := GlfwSymbol(h, name) else { return none }
+    s := GlfwSymbol(h, name) else return none
     return some(s)
 }
 
@@ -152,13 +559,13 @@ EnsureMacApi(): bool {
         return MacFail()
     }
     h := Trunc[uint](lib.value)
-    s_send := MacSym(h, "objc_msgSend") else { return MacFail() }
-    s_cls := MacSym(h, "objc_getClass") else { return MacFail() }
-    s_sel := MacSym(h, "sel_registerName") else { return MacFail() }
-    s_gm := MacSym(h, "class_getInstanceMethod") else { return MacFail() }
-    s_mi := MacSym(h, "method_getImplementation") else { return MacFail() }
-    s_msi := MacSym(h, "method_setImplementation") else { return MacFail() }
-    s_cam := MacSym(h, "class_addMethod") else { return MacFail() }
+    s_send := MacSym(h, "objc_msgSend") else return MacFail()
+    s_cls := MacSym(h, "objc_getClass") else return MacFail()
+    s_sel := MacSym(h, "sel_registerName") else return MacFail()
+    s_gm := MacSym(h, "class_getInstanceMethod") else return MacFail()
+    s_mi := MacSym(h, "method_getImplementation") else return MacFail()
+    s_msi := MacSym(h, "method_setImplementation") else return MacFail()
+    s_cam := MacSym(h, "class_addMethod") else return MacFail()
     s_stret := GlfwSymbol(h, "objc_msgSend_stret") else { 0 }
     unsafe "libobjc symbols stay loaded in the process" {
         mem := rt.ProcessHeap().Alloc().Bytes(SizeOf[MacApi](), AlignOf[MacApi]())
@@ -241,7 +648,11 @@ MacExtractUtf8(obj: uint): (ptr: *u8, len: int) {
     unsafe "obj is an Objective-C NSString or NSAttributedString" {
         mc := Mac()
         var ns_str := obj
-        has_string := raw.FnFromAddr[fn(uint, uint, uint): u8]((*mc).msg_send)(obj, (*mc).sel_responds, (*mc).sel_string)
+        has_string := raw.FnFromAddr[fn(uint, uint, uint): u8]((*mc).msg_send)(
+            obj,
+            (*mc).sel_responds,
+            (*mc).sel_string,
+        )
         if has_string != 0 {
             ns_str = raw.FnFromAddr[fn(uint, uint): uint]((*mc).msg_send)(obj, (*mc).sel_string)
         }
@@ -296,7 +707,13 @@ MacCountScalars(bytes: []u8): int {
     return count
 }
 
-MacOnSetMarkedText(self_view: uint, sel: uint, str_obj: uint, sel_range: NsRange, rep_range: NsRange) {
+MacOnSetMarkedText(
+    self_view: uint,
+    sel: uint,
+    str_obj: uint,
+    sel_range: NsRange,
+    rep_range: NsRange,
+) {
     unsafe "called by Cocoa AppKit on carrier zero with GLFWContentView self_view" {
         r := MacFindRecByView(self_view)
         if !raw.IsNull(r) {
@@ -317,7 +734,13 @@ MacOnSetMarkedText(self_view: uint, sel: uint, str_obj: uint, sel_range: NsRange
         }
         mc := Mac()
         if (*mc).orig_set_marked != 0 {
-            raw.FnFromAddr[fn(uint, uint, uint, NsRange, NsRange)]((*mc).orig_set_marked)(self_view, sel, str_obj, sel_range, rep_range)
+            raw.FnFromAddr[fn(uint, uint, uint, NsRange, NsRange)]((*mc).orig_set_marked)(
+                self_view,
+                sel,
+                str_obj,
+                sel_range,
+                rep_range,
+            )
         }
     }
 }
@@ -357,7 +780,12 @@ MacOnInsertText(self_view: uint, sel: uint, str_obj: uint, rep_range: NsRange) {
         }
         mc := Mac()
         if (*mc).orig_insert_text != 0 {
-            raw.FnFromAddr[fn(uint, uint, uint, NsRange)]((*mc).orig_insert_text)(self_view, sel, str_obj, rep_range)
+            raw.FnFromAddr[fn(uint, uint, uint, NsRange)]((*mc).orig_insert_text)(
+                self_view,
+                sel,
+                str_obj,
+                rep_range,
+            )
         }
     }
 }
@@ -376,9 +804,17 @@ MacConvRectToScreen(win: uint, rect: NsRect): NsRect {
     unsafe "Mac() msg_send / msg_send_stret matches target C ABI for NsRect" {
         mc := Mac()
         if Target.arch == core.Arch.Arm64 {
-            return raw.FnFromAddr[fn(uint, uint, NsRect): NsRect]((*mc).msg_send)(win, (*mc).sel_conv_to_screen, rect)
+            return raw.FnFromAddr[fn(uint, uint, NsRect): NsRect]((*mc).msg_send)(
+                win,
+                (*mc).sel_conv_to_screen,
+                rect,
+            )
         }
-        return raw.FnFromAddr[fn(uint, uint, NsRect): NsRect]((*mc).msg_send_stret)(win, (*mc).sel_conv_to_screen, rect)
+        return raw.FnFromAddr[fn(uint, uint, NsRect): NsRect]((*mc).msg_send_stret)(
+            win,
+            (*mc).sel_conv_to_screen,
+            rect,
+        )
     }
 }
 
@@ -394,7 +830,10 @@ MacOnFirstRect(self_view: uint, sel: uint, range: NsRange, actual: *NsRange): Ns
             lw := Cast[f64]((*r).ime_w) / sx
             lh := Cast[f64]((*r).ime_h) / sy
             bounds := MacMsgRect(self_view, (*mc).sel_bounds)
-            flipped := raw.FnFromAddr[fn(uint, uint): u8]((*mc).msg_send)(self_view, (*mc).sel_is_flipped) != 0
+            flipped := raw.FnFromAddr[fn(uint, uint): u8]((*mc).msg_send)(
+                self_view,
+                (*mc).sel_is_flipped,
+            ) != 0
             cy := if flipped { ly } else { bounds.size.height - (ly + lh) }
             local_rc := NsRect(origin: NsPoint(x: lx, y: cy), size: NsSize(width: lw, height: lh))
             if !raw.IsNull(actual) {
@@ -403,7 +842,12 @@ MacOnFirstRect(self_view: uint, sel: uint, range: NsRange, actual: *NsRange): Ns
             return MacConvRectToScreen((*r).unix_ime_ctx, local_rc)
         }
         if (*mc).orig_first_rect != 0 {
-            return raw.FnFromAddr[fn(uint, uint, NsRange, *NsRange): NsRect]((*mc).orig_first_rect)(self_view, sel, range, actual)
+            return raw.FnFromAddr[fn(uint, uint, NsRange, *NsRange): NsRect]((*mc).orig_first_rect)(
+                self_view,
+                sel,
+                range,
+                actual,
+            )
         }
         return NsRect(origin: NsPoint(x: 0.0, y: 0.0), size: NsSize(width: 0.0, height: 0.0))
     }
@@ -431,7 +875,7 @@ MacMapTouchId(ts: *MacTouchState, identity: uint, phase: TouchPhase): u32 {
                 match phase {
                     TouchPhase.End | TouchPhase.Cancel { return tid }
                     _ {
-                        (*ts).slots[i] = MacTouchSlot(used: true, identity: identity, id: tid)
+                        (*ts).slots[i] = MacTouchSlot(used: true, identity, id: tid)
                         return tid
                     }
                 }
@@ -449,7 +893,12 @@ MacDispatchTouchEvent(self_view: uint, ns_event: uint, phase: TouchPhase, ns_pha
         }
         mc := Mac()
         ts := raw.FromAddr[MacTouchState]((*r).unix_touch_aux)
-        set_obj := raw.FnFromAddr[fn(uint, uint, u64, uint): uint]((*mc).msg_send)(ns_event, (*mc).sel_touches_phase, ns_phase_mask, self_view)
+        set_obj := raw.FnFromAddr[fn(uint, uint, u64, uint): uint]((*mc).msg_send)(
+            ns_event,
+            (*mc).sel_touches_phase,
+            ns_phase_mask,
+            self_view,
+        )
         if set_obj == 0 {
             return
         }
@@ -459,24 +908,38 @@ MacDispatchTouchEvent(self_view: uint, ns_event: uint, phase: TouchPhase, ns_pha
         }
         cnt := raw.FnFromAddr[fn(uint, uint): uint]((*mc).msg_send)(arr, (*mc).sel_count)
         bounds := MacMsgRect(self_view, (*mc).sel_bounds)
-        flipped := raw.FnFromAddr[fn(uint, uint): u8]((*mc).msg_send)(self_view, (*mc).sel_is_flipped) != 0
+        flipped := raw.FnFromAddr[fn(uint, uint): u8]((*mc).msg_send)(
+            self_view,
+            (*mc).sel_is_flipped,
+        ) != 0
         at := sys.Now()
         immediate := match phase {
             TouchPhase.Move { false }
             _ { true }
         }
         for i in 0..Cast[int](cnt) {
-            touch_obj := raw.FnFromAddr[fn(uint, uint, uint): uint]((*mc).msg_send)(arr, (*mc).sel_obj_at, Cast[uint](i))
+            touch_obj := raw.FnFromAddr[fn(uint, uint, uint): uint]((*mc).msg_send)(
+                arr,
+                (*mc).sel_obj_at,
+                Cast[uint](i),
+            )
             if touch_obj == 0 {
                 continue
             }
-            ident := raw.FnFromAddr[fn(uint, uint): uint]((*mc).msg_send)(touch_obj, (*mc).sel_identity)
-            pt := raw.FnFromAddr[fn(uint, uint, uint): NsPoint]((*mc).msg_send)(touch_obj, (*mc).sel_loc_in_view, self_view)
+            ident := raw.FnFromAddr[fn(uint, uint): uint]((*mc).msg_send)(
+                touch_obj,
+                (*mc).sel_identity,
+            )
+            pt := raw.FnFromAddr[fn(uint, uint, uint): NsPoint]((*mc).msg_send)(
+                touch_obj,
+                (*mc).sel_loc_in_view,
+                self_view,
+            )
             ly := if flipped { pt.y } else { bounds.size.height - pt.y }
             px := Cast[f32](pt.x * (*r).unix_pixel_scale[0])
             py := Cast[f32](ly * (*r).unix_pixel_scale[1])
             tid := MacMapTouchId(ts, ident, phase)
-            EmitEvent(r, at, EventKind.Touch(phase: phase, x: px, y: py, id: tid), immediate)
+            EmitEvent(r, at, EventKind.Touch(phase, x: px, y: py, id: tid), immediate)
         }
     }
 }
@@ -526,9 +989,17 @@ MacSwizzleMethod(mc: *MacApi, cls: uint, sel_name: *u8, new_imp: uint, orig_out:
         sel := raw.FnFromAddr[fn(*u8): uint]((*mc).sel_reg)(sel_name)
         m := raw.FnFromAddr[fn(uint, uint): uint]((*mc).get_method)(cls, sel)
         if m != 0 {
-            raw.Write(orig_out, raw.FnFromAddr[fn(uint, uint): uint]((*mc).method_set_imp)(m, new_imp))
+            raw.Write(
+                orig_out,
+                raw.FnFromAddr[fn(uint, uint): uint]((*mc).method_set_imp)(m, new_imp),
+            )
         } else {
-            _ = raw.FnFromAddr[fn(uint, uint, uint, *u8): u8]((*mc).class_add_method)(cls, sel, new_imp, raw.Data(&MacStrTypeVoidEvent))
+            _ = raw.FnFromAddr[fn(uint, uint, uint, *u8): u8]((*mc).class_add_method)(
+                cls,
+                sel,
+                new_imp,
+                raw.Data(&MacStrTypeVoidEvent),
+            )
         }
     }
 }
@@ -547,14 +1018,62 @@ MacInstallSwizzles() {
         if cls == 0 {
             return
         }
-        MacSwizzleMethod(mc, cls, raw.Data(&MacStrSetMarkedZ), FnToUint(MacOnSetMarkedText), raw.OfMut(mut (*mc).orig_set_marked))
-        MacSwizzleMethod(mc, cls, raw.Data(&MacSelUnmark), FnToUint(MacOnUnmarkText), raw.OfMut(mut (*mc).orig_unmark))
-        MacSwizzleMethod(mc, cls, raw.Data(&MacSelInsert), FnToUint(MacOnInsertText), raw.OfMut(mut (*mc).orig_insert_text))
-        MacSwizzleMethod(mc, cls, raw.Data(&MacStrFirstRectZ), FnToUint(MacOnFirstRect), raw.OfMut(mut (*mc).orig_first_rect))
-        MacSwizzleMethod(mc, cls, raw.Data(&MacSelTouchBegan), FnToUint(MacOnTouchesBegan), raw.OfMut(mut (*mc).orig_touches_began))
-        MacSwizzleMethod(mc, cls, raw.Data(&MacSelTouchMoved), FnToUint(MacOnTouchesMoved), raw.OfMut(mut (*mc).orig_touches_moved))
-        MacSwizzleMethod(mc, cls, raw.Data(&MacSelTouchEnded), FnToUint(MacOnTouchesEnded), raw.OfMut(mut (*mc).orig_touches_ended))
-        MacSwizzleMethod(mc, cls, raw.Data(&MacSelTouchCancelled), FnToUint(MacOnTouchesCancelled), raw.OfMut(mut (*mc).orig_touches_cancelled))
+        MacSwizzleMethod(
+            mc,
+            cls,
+            raw.Data(&MacStrSetMarkedZ),
+            FnToUint(MacOnSetMarkedText),
+            raw.OfMut(mut (*mc).orig_set_marked),
+        )
+        MacSwizzleMethod(
+            mc,
+            cls,
+            raw.Data(&MacSelUnmark),
+            FnToUint(MacOnUnmarkText),
+            raw.OfMut(mut (*mc).orig_unmark),
+        )
+        MacSwizzleMethod(
+            mc,
+            cls,
+            raw.Data(&MacSelInsert),
+            FnToUint(MacOnInsertText),
+            raw.OfMut(mut (*mc).orig_insert_text),
+        )
+        MacSwizzleMethod(
+            mc,
+            cls,
+            raw.Data(&MacStrFirstRectZ),
+            FnToUint(MacOnFirstRect),
+            raw.OfMut(mut (*mc).orig_first_rect),
+        )
+        MacSwizzleMethod(
+            mc,
+            cls,
+            raw.Data(&MacSelTouchBegan),
+            FnToUint(MacOnTouchesBegan),
+            raw.OfMut(mut (*mc).orig_touches_began),
+        )
+        MacSwizzleMethod(
+            mc,
+            cls,
+            raw.Data(&MacSelTouchMoved),
+            FnToUint(MacOnTouchesMoved),
+            raw.OfMut(mut (*mc).orig_touches_moved),
+        )
+        MacSwizzleMethod(
+            mc,
+            cls,
+            raw.Data(&MacSelTouchEnded),
+            FnToUint(MacOnTouchesEnded),
+            raw.OfMut(mut (*mc).orig_touches_ended),
+        )
+        MacSwizzleMethod(
+            mc,
+            cls,
+            raw.Data(&MacSelTouchCancelled),
+            FnToUint(MacOnTouchesCancelled),
+            raw.OfMut(mut (*mc).orig_touches_cancelled),
+        )
     }
 }
 
@@ -576,7 +1095,13 @@ MacInitWindow(r: *WindowRec, w: uint) {
         ts_ptr := rt.ProcessHeap().Alloc().Bytes(SizeOf[MacTouchState](), AlignOf[MacTouchState]())
         if !raw.IsNull(ts_ptr) {
             ts := raw.PtrCast[u8, MacTouchState](ts_ptr)
-            raw.Write(ts, MacTouchState(next_id: 0, slots: [MacTouchSlot(used: false, identity: 0, id: 0); 32]))
+            raw.Write(
+                ts,
+                MacTouchState(
+                    next_id: 0,
+                    slots: [Zero[MacTouchSlot](); 32],
+                ),
+            )
             (*r).unix_touch_aux = raw.Addr(ts)
         }
     }
@@ -586,7 +1111,11 @@ MacCleanupWindow(r: *WindowRec) {
     unsafe "r owns unix_touch_aux on macOS" {
         (*r).unix_ime_ctx = 0
         if (*r).unix_touch_aux != 0 {
-            rt.ProcessHeap().Alloc().FreeBytes(raw.FromAddr[u8]((*r).unix_touch_aux), SizeOf[MacTouchState](), AlignOf[MacTouchState]())
+            rt.ProcessHeap().Alloc().FreeBytes(
+                raw.FromAddr[u8]((*r).unix_touch_aux),
+                SizeOf[MacTouchState](),
+                AlignOf[MacTouchState](),
+            )
             (*r).unix_touch_aux = 0
         }
     }
@@ -618,7 +1147,11 @@ MacRefineMonitorInfo(w: uint, scale: mut f32, hz: mut int, mw: mut int, mh: mut 
                 *mh = Cast[int](Cast[f64](*mh) * bs + 0.5)
             }
         }
-        if raw.FnFromAddr[fn(uint, uint, uint): u8]((*mc).msg_send)(scr, (*mc).sel_responds, (*mc).sel_max_fps) != 0 {
+        if raw.FnFromAddr[fn(uint, uint, uint): u8]((*mc).msg_send)(
+            scr,
+            (*mc).sel_responds,
+            (*mc).sel_max_fps,
+        ) != 0 {
             fps := raw.FnFromAddr[fn(uint, uint): i64]((*mc).msg_send)(scr, (*mc).sel_max_fps)
             if fps > 0 {
                 *hz = int(fps)

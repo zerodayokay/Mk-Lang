@@ -67,7 +67,13 @@ export List[T].ShrinkToFit(mut self) {
         return
     }
     size := SizeOfT[T]()
-    if size > 0 && !ResizeBytes(self.alloc, AsBytes(self.ptr), self.cap * size, self.n * size, AlignOfT[T]()) {
+    if size > 0 && !ResizeBytes(
+        self.alloc,
+        AsBytes(self.ptr),
+        self.cap * size,
+        self.n * size,
+        AlignOfT[T](),
+    ) {
         return
     }
     if self.n == 0 {
@@ -273,7 +279,7 @@ export HeapMap[K, V].WithCapacity(a: &Alloc, n: int): OutOfMemory!HeapMap[K, V] 
     if !TableReserveFor(mut t, a, true, n) {
         fail OutOfMemory
     }
-    return HeapMap[K, V](t: t, owner: raw.Of(a), mk: [], mv: [])
+    return HeapMap[K, V](t, owner: raw.Of(a), mk: [], mv: [])
 }
 
 /// The number of entries the table holds before an insert must grow it, as
@@ -340,7 +346,7 @@ export TextMap[V].WithCapacity(a: &Alloc, n: int): OutOfMemory!TextMap[V] {
     if !TableReserveFor(mut t, a, true, n) {
         fail OutOfMemory
     }
-    return TextMap[V](t: t, owner: raw.Of(a), marker: [])
+    return TextMap[V](t, owner: raw.Of(a), marker: [])
 }
 
 /// The number of entries the table holds before an insert must grow it, as

@@ -9,12 +9,16 @@
 import c.vulkan
 import c.windows
 import std.core
-import std.mem
 import std.raw
 import std.rt
 import std.window
 
-CreateWindowSurface(gipa: vulkan.PfnVkGetInstanceProcAddr, inst: vulkan.VkInstance, window_handle: uint, window_instance: uint): Error!u64 {
+CreateWindowSurface(
+    gipa: vulkan.PfnVkGetInstanceProcAddr,
+    inst: vulkan.VkInstance,
+    window_handle: uint,
+    window_instance: uint,
+): Error!u64 {
     if Target.os == core.Os.Windows {
         return try CreateWin32Surface(gipa, inst, window_instance, window_handle)
     }
@@ -26,13 +30,26 @@ CreateWindowSurface(gipa: vulkan.PfnVkGetInstanceProcAddr, inst: vulkan.VkInstan
 
 // GLFW's Vulkan bridge handles Xlib, XCB, Wayland and Cocoa window surfaces.
 // The window module keeps its GLFWwindow alive while the swapchain uses it.
-CreateGlfwSurface(gipa: vulkan.PfnVkGetInstanceProcAddr, inst: vulkan.VkInstance, window_handle: uint): Error!u64 {
+CreateGlfwSurface(
+    gipa: vulkan.PfnVkGetInstanceProcAddr,
+    inst: vulkan.VkInstance,
+    window_handle: uint,
+): Error!u64 {
     if window_handle == 0 {
         fail SurfaceLost
     }
-    loader := LoadInstanceProcAddr(gipa, raw.Null[vulkan.VkInstanceT](), "vkGetInstanceProcAddr\x00")
+    loader := LoadInstanceProcAddr(
+        gipa,
+        raw.Null[vulkan.VkInstanceT](),
+        "vkGetInstanceProcAddr\x00",
+    )
     unsafe "the caller's Surface keeps the GLFW window live, and inst and its loader remain live until the owner returns" {
-        (code, surface) := window.CreateUnixVulkanSurface(rt.NativeIo(), window_handle, raw.Addr(inst), loader) else { fail Unsupported }
+        (code, surface) := window.CreateUnixVulkanSurface(
+            rt.NativeIo(),
+            window_handle,
+            raw.Addr(inst),
+            loader,
+        ) else fail Unsupported
         if code != vulkan.VkSuccess {
             fail MapVkError(code, CallCreateSwapchain)
         }
@@ -40,7 +57,12 @@ CreateGlfwSurface(gipa: vulkan.PfnVkGetInstanceProcAddr, inst: vulkan.VkInstance
     }
 }
 
-CreateWin32Surface(gipa: vulkan.PfnVkGetInstanceProcAddr, inst: vulkan.VkInstance, hinstance: uint, hwnd: uint): Error!u64 {
+CreateWin32Surface(
+    gipa: vulkan.PfnVkGetInstanceProcAddr,
+    inst: vulkan.VkInstance,
+    hinstance: uint,
+    hwnd: uint,
+): Error!u64 {
     if Target.os != core.Os.Windows {
         fail Unsupported
     }
@@ -48,7 +70,11 @@ CreateWin32Surface(gipa: vulkan.PfnVkGetInstanceProcAddr, inst: vulkan.VkInstanc
         fail SurfaceLost
     }
     unsafe "Target.os is Windows; vkCreateWin32SurfaceKHR is loaded from a live VkInstance" {
-        pfn := raw.FnFromAddr[vulkan.PfnVkCreateWin32SurfaceKhr](LoadInstanceProcAddr(gipa, inst, "vkCreateWin32SurfaceKHR\x00"))
+        pfn := raw.FnFromAddr[vulkan.PfnVkCreateWin32SurfaceKhr](LoadInstanceProcAddr(
+            gipa,
+            inst,
+            "vkCreateWin32SurfaceKHR\x00",
+        ))
         match pfn {
             none { fail Unsupported }
             some(create_fn) {
@@ -56,12 +82,17 @@ CreateWin32Surface(gipa: vulkan.PfnVkGetInstanceProcAddr, inst: vulkan.VkInstanc
                 if hinst == 0 {
                     hinst = raw.Addr(windows.GetModuleHandleW(raw.Null[u16]()))
                 }
-                var ci := mem.Zeroed[vulkan.VkWin32SurfaceCreateInfoKhr]()
+                var ci := Zero[vulkan.VkWin32SurfaceCreateInfoKhr]()
                 ci.s_type = vulkan.VkStructureTypeWin32SurfaceCreateInfoKhr
                 ci.hinstance = raw.FromAddr[windows.HinstanceStruct](hinst)
                 ci.hwnd = raw.FromAddr[windows.HwndStruct](hwnd)
                 var surf: vulkan.VkSurfaceKhr = raw.Null[vulkan.VkSurfaceKhrT]()
-                r := create_fn(inst, raw.Of(&ci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut surf))
+                r := create_fn(
+                    inst,
+                    raw.Of(&ci),
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                    raw.OfMut(mut surf),
+                )
                 if r != vulkan.VkSuccess {
                     fail MapVkError(r, CallCreateSwapchain)
                 }
@@ -76,7 +107,7 @@ GetWindowClientSize(hwnd: uint): (width: int, height: int) {
         return (width: 0, height: 0)
     }
     unsafe "Target.os is Windows and hwnd is a live window handle" {
-        var rc := mem.Zeroed[windows.Rect]()
+        var rc := Zero[windows.Rect]()
         if windows.GetClientRect(raw.FromAddr[windows.HwndStruct](hwnd), raw.OfMut(mut rc)) == 0 {
             return (width: 0, height: 0)
         }

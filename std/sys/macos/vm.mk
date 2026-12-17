@@ -58,7 +58,7 @@ struct JitChunk {
     depth: [64]u32
 }
 
-var JitWrites: JitChunk = JitChunk(next: 0, tid: [0; 64], depth: [0; 64])
+var JitWrites: JitChunk = Zero[JitChunk]()
 
 // JitGrowFault, while 1, refuses each page the JitWrites table would grow
 // by, as an mmap that finds no memory does (VmCodeTestGrowFault).
@@ -486,7 +486,7 @@ struct MacUnwState {
     dereg_fn: raw.Atomic[u64]
 }
 
-var MacUnw: MacUnwState = MacUnwState(mu: raw.Atomic[u32].New(0), head: raw.Atomic[uint].New(0), unreg: raw.Atomic[u64].New(0), dereg_fn: raw.Atomic[u64].New(0))
+var MacUnw: MacUnwState = Zero[MacUnwState]()
 
 MacUnwLock() {
     for !MacUnw.mu.Cas(0, 1) {
@@ -580,7 +580,13 @@ MacUnwAddEntry(x_base: uint, fde: u64, df: u64): bool {
         }
     }
     unsafe "free_chunk is a committed MacUnwChunk slab" {
-        (*raw.PtrCast[u8, MacUnwChunk](raw.FromAddr[u8](free_chunk))).entries[free_idx] = MacUnwEntry(base: u64(x_base), fde: fde)
+        (*raw.PtrCast[
+            u8,
+            MacUnwChunk,
+        ](raw.FromAddr[u8](free_chunk))).entries[free_idx] = MacUnwEntry(
+            base: u64(x_base),
+            fde,
+        )
     }
     return true
 }
@@ -669,5 +675,5 @@ export VmQuerySupported(): bool {
 /// Page query stub on macOS (returns ok: false).
 export VmQuery(addr: uint): VmPageInfo {
     _ = addr
-    return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+    return Zero[VmPageInfo]()
 }

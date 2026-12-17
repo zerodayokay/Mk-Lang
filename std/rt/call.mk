@@ -35,9 +35,15 @@ const LockPollMax: i64 = 64_000_000
 
 // CallOf is a fresh record for op on runtime handle h (0 none), run by job.
 CallOf(op: u32, route: u32, h: uint, job: fn(*core.IoCallArgs)): core.IoCallArgs {
-    return core.IoCallArgs(op: op, route: route, h: h, os: 0, p: raw.Null[u8](), pn: 0, q: raw.Null[u8](), qn: 0,
-        out: raw.Null[u8](), outn: 0, w: core.IoWords(a: 0, b: 0, c: 0, d: 0),
-        res: core.IoResult(value: 0, err: core.SysErr.None, os: 0), job: job, stop: raw.Null[u32]())
+    return core.IoCallArgs(
+        op,
+        route,
+        h,
+        w: core.IoWords(a: 0, b: 0, c: 0, d: 0),
+        res: core.IoResult(value: 0, err: core.SysErr.None, os: 0),
+        job,
+        ..zero
+    )
 }
 
 // Run passes a to io's call entry; a stays in the caller's frame until it
@@ -205,9 +211,11 @@ export FileLock(io: Io, h: uint, exclusive: bool, once: bool): core.IoResult {
         if r.err != core.SysErr.None || r.value == 1 || once {
             return r
         }
-        io.Sleep(core.DurationOf(wait)) else {
-            return core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
-        }
+        io.Sleep(core.DurationOf(wait)) else return core.IoResult(
+            value: 0,
+            err: core.SysErr.Canceled,
+            os: 0,
+        )
         wait = if wait >= LockPollMax / 2 { LockPollMax } else { wait * 2 }
     }
 }
@@ -519,7 +527,12 @@ ShutdownJob(a: *core.IoCallArgs) {
 /// with no system call; any other address is getsockname's or
 /// getpeername's. Inline; O(1); allocates nothing.
 export SockAddress(io: Io, h: uint, peer: bool, out: mut []u8, w: mut core.IoWords): core.IoResult {
-    var a := CallOf(if peer { core.IoOpPeerAddr } else { core.IoOpLocalAddr }, core.IoRouteInline, h, AddrJob)
+    var a := CallOf(
+        if peer { core.IoOpPeerAddr } else { core.IoOpLocalAddr },
+        core.IoRouteInline,
+        h,
+        AddrJob,
+    )
     a.out = raw.DataMut(out)
     a.outn = out.Len()
     r := Run(io, mut a)
@@ -533,7 +546,7 @@ AddrJob(a: *core.IoCallArgs) {
         Set(a, sys.OsResult(value: 0, err: core.SysErr.Other, os: 0))
         return
     }
-    var s := sys.SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+    var s := Zero[sys.SockAddr]()
     unsafe "a is the call's live record" {
         // A Unix-domain socket's address is a path (unix.mk).
         if IsUnix((*a).h) {
@@ -547,7 +560,10 @@ AddrJob(a: *core.IoCallArgs) {
         if (*a).op == core.IoOpPeerAddr && p.family != 0 {
             s = p
         } else {
-            r := if (*a).op == core.IoOpLocalAddr { sys.SocketName((*a).os, mut s) } else { sys.SocketPeer((*a).os, mut s) }
+            r := if (*a).op == core.IoOpLocalAddr { sys.SocketName(
+                (*a).os,
+                mut s,
+            ) } else { sys.SocketPeer((*a).os, mut s) }
             if r.err != core.SysErr.None {
                 Set(a, r)
                 return

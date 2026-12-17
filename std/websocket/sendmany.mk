@@ -40,9 +40,7 @@ const KeyBytes: int = 4
 // half filled.
 WriteHalf.NextKey(mut self, io: Io): net.Error![4]u8 {
     if self.used == KeyPool {
-        io.NoCancel().Random(mut self.keys) else {
-            fail Canceled
-        }
+        io.NoCancel().Random(mut self.keys) else fail Canceled
         self.used = 0
     }
     u := self.used
@@ -190,11 +188,17 @@ Batch.Source(mut self, src: &Source): net.Error!void {
 // SourceLocked is State.WriteSource under wr: a torn half writes nothing
 // and fails with Closed; a failed write tears it (rule Failed), as
 // WriteLocked does.
-SourceLocked(w: mut WriteHalf, client: bool, conn: &net.Conn, io: Io, src: &Source): net.Error!void {
+SourceLocked(
+    w: mut WriteHalf,
+    client: bool,
+    conn: &net.Conn,
+    io: Io,
+    src: &Source,
+): net.Error!void {
     if w.torn {
         fail Closed
     }
-    var b := Batch(w: w, fill: 0, client: client, conn: conn, io: io, err: none)
+    var b := Batch(w, fill: 0, client, conn, io, err: none)
     b.Source(src) else e {
         b.w.torn = true
         fail e
@@ -204,9 +208,7 @@ SourceLocked(w: mut WriteHalf, client: bool, conn: &net.Conn, io: Io, src: &Sour
 // State.WriteSource writes src's frames, the caller holding wl, under one
 // hold of wr, as State.WriteFrame writes one frame.
 State.WriteSource(&self, conn: &net.Conn, io: Io, src: &Source): net.Error!void {
-    var g := self.wr.Lock(io.NoCancel()) else e {
-        fail e
-    }
+    var g := self.wr.Lock(io.NoCancel()) else e fail e
     SourceLocked(g.Mut(), self.client, conn, io, src) else e {
         g.Unlock()
         fail e
@@ -276,7 +278,7 @@ export Conn.SendMany(&self, io: Io, kind: Kind, msgs: [][]u8): Error!void {
     }
     op := OpOf(kind)
     if !hv.deflate {
-        try hv.WriteMany(&self.conn, io, &Source(op: op, msgs: msgs, frames: none))
+        try hv.WriteMany(&self.conn, io, &Source(op, msgs, frames: none))
         return
     }
     var scratch := try Arena.New(self.heap)
@@ -336,9 +338,9 @@ BuildFrame(a: &Arena, s: mut FrameSeed): OutOfMemory!FrameBytes from a {
 // EncodeFrame is a first handle on a new box holding a final unmasked
 // frame of op over data, on h.
 EncodeFrame(h: &Heap, op: u8, data: []u8): OutOfMemory!ServerFrame {
-    var seed := FrameSeed(op: op, data: data, size: 0, head_len: 0)
+    var seed := FrameSeed(op, data, size: 0, head_len: 0)
     box := try mem.FrozenArena[FrameBytes].New[FrameSeed, OutOfMemory](h, mut seed, BuildFrame)
-    return ServerFrame(box: box, len: seed.size, head_len: seed.head_len, deflated: (op & BitRsv1) != 0)
+    return ServerFrame(box, len: seed.size, head_len: seed.head_len, deflated: (op & BitRsv1) != 0)
 }
 
 /// A ServerFrame holding data as one message of kind, uncompressed, valid
@@ -360,7 +362,12 @@ export FrameServer(h: &Heap, kind: Kind, data: []u8): Protocol|OutOfMemory!Serve
 /// such a connection. io only drives the compressor, which does no I/O.
 /// Errors as FrameServer's. O(data); allocates as FrameServer, and the
 /// compressor's scratch on h, freed before it returns.
-export FrameServerDeflated(h: &Heap, io: Io, kind: Kind, data: []u8): Protocol|OutOfMemory!ServerFrame {
+export FrameServerDeflated(
+    h: &Heap,
+    io: Io,
+    kind: Kind,
+    data: []u8,
+): Protocol|OutOfMemory!ServerFrame {
     if kind == Kind.Text && !simd.ValidUtf8(data) {
         fail Protocol(code: CloseBadData)
     }
@@ -374,7 +381,12 @@ export FrameServerDeflated(h: &Heap, io: Io, kind: Kind, data: []u8): Protocol|O
 /// task. The count's overflow panics with code 1. O(1); allocates
 /// nothing.
 export ServerFrame.Clone(&self): ServerFrame {
-    return ServerFrame(box: self.box.Clone(), len: self.len, head_len: self.head_len, deflated: self.deflated)
+    return ServerFrame(
+        box: self.box.Clone(),
+        len: self.len,
+        head_len: self.head_len,
+        deflated: self.deflated,
+    )
 }
 
 /// Ends this handle; the last one frees the frame's box and arena. O(1),

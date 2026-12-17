@@ -675,9 +675,7 @@ test "RT-Bench-File 20,000 cached 4 KiB reads on this backend's file route and o
     var out := sys.Stdout()
     BenchLine(mut out, "file-read-route", 20_000, poller)
     BenchLine(mut out, "file-read-pool", 20_000, pool)
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
 }
 
 // FlDevice is the null device's name on this target (iocp is Windows).

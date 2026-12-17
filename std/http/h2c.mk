@@ -17,7 +17,12 @@ import std.time
 // placing all read bytes into out[0..n]. Returns is_h2=true with n=24 when
 // the full 24-byte preface matches, or is_h2=false on EOF, timeout, or the
 // first differing byte without waiting for additional bytes.
-SniffH2c(conn: &Mutex[?net.Conn], io: Io, o: &ServerOptions, out: mut [24]u8): (is_h2: bool, n: int) {
+SniffH2c(
+    conn: &Mutex[?net.Conn],
+    io: Io,
+    o: &ServerOptions,
+    out: mut [24]u8,
+): (is_h2: bool, n: int) {
     var started: ?time.Instant = none
     var off := 0
     for off < 24 {

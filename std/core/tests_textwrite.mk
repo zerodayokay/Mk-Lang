@@ -10,9 +10,7 @@
 // WriteError with the text unchanged.
 TwCase(sys: &System, b: []u8): bool {
     var t := Text.New(sys.arena)
-    t.Push("<") else {
-        return false
-    }
+    t.Push("<") else return false
     var w := t.Writer()
     var failed := false
     w.Bytes(b) else {
@@ -84,7 +82,18 @@ test "Text's Writer judges a byte that is not ASCII at every position of a run o
 
 test "Text's Writer takes a whole sequence at every position and refuses one cut at the end of a run" (sys: &System) {
     // é, €, U+FFFF's neighbour U+FFFD, 😀, and the edges of each length
-    seqs := ["é", "€", "\u{FFFD}", "😀", "\u{80}", "\u{7FF}", "\u{800}", "\u{FFFF}", "\u{10000}", "\u{10FFFF}"]
+    seqs := [
+        "é",
+        "€",
+        "\u{FFFD}",
+        "😀",
+        "\u{80}",
+        "\u{7FF}",
+        "\u{800}",
+        "\u{FFFF}",
+        "\u{10000}",
+        "\u{10FFFF}",
+    ]
     var buf: [48]u8 = [0; 48]
     for s in seqs {
         q := s.AsBytes()
@@ -116,7 +125,12 @@ test "Text's Writer takes a whole sequence at every position and refuses one cut
 test "Text's Writer refuses surrogates, overlong forms and values past U+10FFFF in short runs" (sys: &System) {
     // ED A0 80 (U+D800), E0 80 80 and C0 80 (overlong), F4 90 80 80 (past
     // U+10FFFF), each alone and after 3 and 9 ASCII bytes
-    bad: [4][4]u8 = [[0xED, 0xA0, 0x80, 0x41], [0xE0, 0x80, 0x80, 0x41], [0xC0, 0x80, 0x41, 0x41], [0xF4, 0x90, 0x80, 0x80]]
+    bad: [4][4]u8 = [
+        [0xED, 0xA0, 0x80, 0x41],
+        [0xE0, 0x80, 0x80, 0x41],
+        [0xC0, 0x80, 0x41, 0x41],
+        [0xF4, 0x90, 0x80, 0x80],
+    ]
     var buf: [16]u8 = [0; 16]
     for b in bad {
         for pre in [0, 3, 9] {

@@ -77,7 +77,7 @@ WaitCode(io: Io, h: uint, job: uint): Error!i64 {
 export Child.Wait(self, io: Io): Error!Status {
     v := try WaitCode(io, self.h, self.job)
     rt.Abandon(self.h)
-    Child(h: _, ospid: _, job: _, group: _) := self
+    Child(..) := self
     return StatusOf(v)
 }
 
@@ -136,5 +136,5 @@ export Child.Pid(&self): i64 {
 /// remains once the child's handles are closed.
 export Child.Detach(self) {
     _ = rt.ChildDetach(core.IoMasked(rt.NativeIo()), self.h, self.job)
-    Child(h: _, ospid: _, job: _, group: _) := self
+    Child(..) := self
 }

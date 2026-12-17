@@ -43,11 +43,11 @@ struct PollState {
     hr_sem_addr: raw.Atomic[u64]
 }
 
-var Poll: PollState = PollState(port: raw.Atomic[u64].New(0), hr_active: raw.Atomic[i32].New(0),
-    hr_sleepers: raw.Atomic[i32].New(0), hr_sem_addr: raw.Atomic[u64].New(0))
+var Poll: PollState = Zero[PollState]()
 
 HrSem(): *Sem {
     unsafe "PollInit committed Poll.hr_sem_addr before any PollWait call" {
+        // Edge: acquires PollInit's Store of hr_sem_addr before any PollWait runs.
         return raw.FromAddr[Sem](Trunc[uint](Poll.hr_sem_addr.Load()))
     }
 }
@@ -88,7 +88,10 @@ AcceptSlot(op: *Op): u32 {
 // (it lives until the op completes: Await returns only after that).
 AcceptArea(op: *Op, o: *u8): *u8 {
     unsafe "op is the caller's pending operation" {
-        return if (*op).addr.family == Unix && (*op).len >= AcceptUnixArea { (*op).buf } else { raw.Offset(o, OsAddrs) }
+        return if (*op).addr.family == Unix && (*op).len >= AcceptUnixArea { (*op).buf } else { raw.Offset(
+            o,
+            OsAddrs,
+        ) }
     }
 }
 
@@ -131,10 +134,10 @@ export PollInit(force_epoll: bool): u32 {
             _ = CloseHandle(p)
             return 0
         }
-        Poll.hr_sem_addr.Store(u64(raw.Addr(pg)))
         // Published once, before any other poll call (Start step 4, on the
-        // only thread): the store and every later Load are sequentially
-        // consistent, the publication edge for the port handle.
+        // only thread): the stores and every later Load are sequentially
+        // consistent, the publication edge for hr_sem_addr and the port handle.
+        Poll.hr_sem_addr.Store(u64(raw.Addr(pg)))
         Poll.port.Store(u64(p))
     }
     HrInit()
@@ -309,10 +312,24 @@ SubmitStream(op: *Op, o: *u8): bool {
         count := raw.PtrCast[u8, u32](raw.Offset(o, OsCount))
         var r: i32 = 0
         if (*op).kind == OpRecv {
-            f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, u32, *u32, *u32, *u8, *u8): i32](WsFn(WsRecv)))
-            r = f((*op).h, bufs, 1, count, raw.PtrCast[u8, u32](raw.Offset(o, OsFlags)), o, raw.Null[u8]())
+            f := raw.Read(raw.PtrCast[
+                u64,
+                fn(uint, *u8, u32, *u32, *u32, *u8, *u8): i32,
+            ](WsFn(WsRecv)))
+            r = f(
+                (*op).h,
+                bufs,
+                1,
+                count,
+                raw.PtrCast[u8, u32](raw.Offset(o, OsFlags)),
+                o,
+                raw.Null[u8](),
+            )
         } else {
-            f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, u32, *u32, u32, *u8, *u8): i32](WsFn(WsSend)))
+            f := raw.Read(raw.PtrCast[
+                u64,
+                fn(uint, *u8, u32, *u32, u32, *u8, *u8): i32,
+            ](WsFn(WsSend)))
             r = f((*op).h, bufs, 1, count, 0, o, raw.Null[u8]())
         }
         if r == 0 {
@@ -360,7 +377,10 @@ SubmitDgram(op: *Op, o: *u8): bool {
         var r: i32 = 0
         if (*op).kind == OpRecvFrom {
             Put32(o, OsDgramLen, 32)
-            f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, u32, *u32, *u32, *u8, *i32, *u8, *u8): i32](WsFn(WsRecvFrom)))
+            f := raw.Read(raw.PtrCast[
+                u64,
+                fn(uint, *u8, u32, *u32, *u32, *u8, *i32, *u8, *u8): i32,
+            ](WsFn(WsRecvFrom)))
             r = f((*op).h, bufs, 1, count, raw.PtrCast[u8, u32](raw.Offset(o, OsFlags)), sa,
                 raw.PtrCast[u8, i32](raw.Offset(o, OsDgramLen)), o, raw.Null[u8]())
         } else {
@@ -369,7 +389,10 @@ SubmitDgram(op: *Op, o: *u8): bool {
                 (*op).res = FailWith(core.SysErr.InvalidAddress)
                 return false
             }
-            f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, u32, *u32, u32, *u8, i32, *u8, *u8): i32](WsFn(WsSendTo)))
+            f := raw.Read(raw.PtrCast[
+                u64,
+                fn(uint, *u8, u32, *u32, u32, *u8, i32, *u8, *u8): i32,
+            ](WsFn(WsSendTo)))
             r = f((*op).h, bufs, 1, count, 0, sa, Trunc[i32](alen), o, raw.Null[u8]())
         }
         if r == 0 {
@@ -407,7 +430,7 @@ DgramDone(op: *Op, o: *u8, bytes: u32, cut: bool) {
     unsafe "op is this thread's until it is handed out" {
         if (*op).kind == OpRecvFrom {
             if !DecodeAddr(raw.Offset(o, OsAddrs), mut (*op).addr) {
-                (*op).addr = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+                (*op).addr = Zero[SockAddr]()
             }
             if cut {
                 (*op).res = OsResult(value: i64(bytes), err: core.SysErr.None, os: 1)
@@ -428,7 +451,7 @@ SubmitAccept(op: *Op, o: *u8): bool {
             return false
         }
         if (*op).addr.family == 0 {
-            var a := SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+            var a := Zero[SockAddr]()
             r := SocketName((*op).h, mut a)
             if r.err != core.SysErr.None {
                 (*op).res = r
@@ -441,7 +464,10 @@ SubmitAccept(op: *Op, o: *u8): bool {
             (*op).res = FailWith(core.SysErr.InvalidAddress)
             return false
         }
-        accept := raw.Read(raw.PtrCast[u64, fn(uint, uint, *u8, u32, u32, u32, *u32, *u8): i32](WsFn(WsAcceptEx)))
+        accept := raw.Read(raw.PtrCast[
+            u64,
+            fn(uint, uint, *u8, u32, u32, u32, *u32, *u8): i32,
+        ](WsFn(WsAcceptEx)))
         shared := (*op).pos == SharedPort
         for {
             s := NewSocket(af)
@@ -500,7 +526,13 @@ AcceptDone(op: *Op, o: *u8) {
     unsafe "op's accept completed; the address buffer holds both addresses" {
         s := Trunc[uint](Get64(o, OsSock))
         var l: u64 = u64((*op).h)
-        if SetSockOpt(s, SolSocket, SoUpdateAcceptContext, raw.PtrCast[u64, u8](raw.OfMut(mut l)), 8) != 0 {
+        if SetSockOpt(
+            s,
+            SolSocket,
+            SoUpdateAcceptContext,
+            raw.PtrCast[u64, u8](raw.OfMut(mut l)),
+            8,
+        ) != 0 {
             r := WsaFail()
             _ = CloseSocketRaw(s)
             (*op).res = r
@@ -516,11 +548,17 @@ AcceptDone(op: *Op, o: *u8) {
         var remote := raw.Null[u8]()
         var llen: i32 = 0
         var rlen: i32 = 0
-        addrs := raw.Read(raw.PtrCast[u64, fn(*u8, u32, u32, u32, **u8, *i32, **u8, *i32)](WsFn(WsAcceptAddrs)))
-        addrs(AcceptArea(op, o), 0, AcceptSlot(op), AcceptSlot(op), raw.OfMut(mut local), raw.OfMut(mut llen),
+        addrs := raw.Read(raw.PtrCast[
+            u64,
+            fn(*u8, u32, u32, u32, **u8, *i32, **u8, *i32),
+        ](WsFn(WsAcceptAddrs)))
+        addrs(AcceptArea(
+            op,
+            o,
+        ), 0, AcceptSlot(op), AcceptSlot(op), raw.OfMut(mut local), raw.OfMut(mut llen),
             raw.OfMut(mut remote), raw.OfMut(mut rlen))
         if raw.IsNull(remote) || !DecodeAddr(remote, mut (*op).addr) {
-            (*op).addr = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+            (*op).addr = Zero[SockAddr]()
         }
         (*op).res = Ok(Trunc[i64](s))
     }
@@ -550,7 +588,10 @@ SubmitConnect(op: *Op, o: *u8): bool {
             }
         }
         n := EncodeAddr(&(*op).addr, raw.Offset(o, OsAddrs))
-        connect := raw.Read(raw.PtrCast[u64, fn(uint, *u8, i32, *u8, u32, *u32, *u8): i32](WsFn(WsConnectEx)))
+        connect := raw.Read(raw.PtrCast[
+            u64,
+            fn(uint, *u8, i32, *u8, u32, *u32, *u8): i32,
+        ](WsFn(WsConnectEx)))
         if connect((*op).h, raw.Offset(o, OsAddrs), Trunc[i32](n), raw.Null[u8](), 0,
             raw.PtrCast[u8, u32](raw.Offset(o, OsCount)), o) != 0 {
             if SkipSockets() {
@@ -599,216 +640,6 @@ export PollCancel(op: *Op) {
     }
 }
 
-// A child wait (OpProcWait) or object wait (OpReady) keeps the registered wait
-// at OsWait and its state word at OsProcState: 0 idle (before the submission,
-// or after a failed one), 1 armed, 2 the object signalled / process ended
-// (ProcFired posted the packet), 3 cancelled (ProcCancel posted it), 4 fired
-// after cancel (ProcFired saw ProcCancelled after the signal was consumed),
-// 5 timed out (ProcFired with timed != 0 posted the packet). The one packet
-// comes from whichever of the two Cas(1, ..) wins, so exactly one completion
-// arrives, and a cancel before the submission or after the completion finds
-// no 1 and does nothing. The callback reads only the state word and the port;
-// the registered wait lives until the task's PollRelease, whose blocking
-// UnregisterWaitEx waits out a callback still running, so the os area (in
-// the task's frame) outlives every callback. This is the child wait of
-// libuv's uv_process (RegisterWaitForSingleObject, WT_EXECUTEINWAITTHREAD,
-// WT_EXECUTEONLYONCE) and of tokio's Windows child: a waiting child holds
-// no thread of this process (the system's wait thread serves 63 waits).
-const OsWait: int = 40
-const OsProcState: int = 64
-const ProcArmed: u32 = 1
-const ProcEnded: u32 = 2
-const ProcCancelled: u32 = 3
-const ProcCancelledFired: u32 = 4
-const ProcTimedOut: u32 = 5
-const WtExecuteInWaitThread: u32 = 4
-const WtExecuteOnlyOnce: u32 = 8
-const Infinite: u32 = 0xFFFF_FFFF
-const WaitFailed: u32 = 0xFFFF_FFFF
-
-ProcState(o: *u8): *raw.Atomic[u32] {
-    unsafe "the state word of op's os area, 4-byte aligned" {
-        return raw.PtrCast[u8, raw.Atomic[u32]](raw.Offset(o, OsProcState))
-    }
-}
-
-// SubmitProcWait: a process that has ended or an object already signalled
-// finishes at once; else a one-shot registered wait posts op's packet when
-// it fires or times out. OpReady uses op.pos as timeout_ns (negative: forever).
-SubmitProcWait(op: *Op, o: *u8): bool {
-    unsafe "kernel32; op is the caller's pending operation" {
-        h := (*op).h
-        wf := WaitForSingleObject(h, 0)
-        if wf == 0 {
-            (*op).res = if (*op).kind == OpReady { Ok(0) } else { ProcExit(h) }
-            return false
-        }
-        if (*op).kind == OpReady && (*op).pos == 0 {
-            if wf == WaitTimeout {
-                (*op).res = Ok(1)
-                return false
-            }
-            if wf == WaitFailed {
-                (*op).res = LastError()
-                return false
-            }
-        }
-        ms: u32 = if (*op).kind == OpReady && (*op).pos >= 0 { Millis((*op).pos) } else { Infinite }
-        // Armed before the wait exists, so its callback finds 1. Edge: the
-        // Store is sequentially consistent with the callback's and the
-        // cancel's Cas (every atomic here is SC).
-        (*ProcState(o)).Store(ProcArmed)
-        if RegisterWaitForSingleObject(raw.PtrCast[u8, uint](raw.Offset(o, OsWait)), h, ProcFired, o, ms,
-            WtExecuteInWaitThread | WtExecuteOnlyOnce) == 0 {
-            r := LastError()
-            // A cancel that ran meanwhile already posted the packet: that
-            // is op's completion, so op is pending after all.
-            if !(*ProcState(o)).Cas(ProcArmed, 0) {
-                return true
-            }
-            (*op).res = r
-            return false
-        }
-        return true
-    }
-}
-
-// ProcFired is the registered wait's callback, on the system's wait thread
-// (a foreign thread: atomics and one system call only). Edge: its Cas from
-// armed is the one-completion rule's; when a signal arrived after ProcCancel
-// won (timed == 0), Cas(ProcCancelled, ProcCancelledFired) records it for
-// PollRelease after UnregisterWaitEx waits out this callback.
-ProcFired(o: *u8, timed: u8) {
-    unsafe "o is the os area of a pending op, alive until PollRelease" {
-        if timed != 0 {
-            if (*ProcState(o)).Cas(ProcArmed, ProcTimedOut) {
-                _ = PostQueuedCompletionStatus(Port(), 0, 0, o)
-            }
-            return
-        }
-        if (*ProcState(o)).Cas(ProcArmed, ProcEnded) {
-            _ = PostQueuedCompletionStatus(Port(), 0, 0, o)
-            return
-        }
-        _ = (*ProcState(o)).Cas(ProcCancelled, ProcCancelledFired)
-    }
-}
-
-// ProcCancel posts the Canceled packet of a pending child wait (above).
-ProcCancel(o: *u8) {
-    unsafe "o is the os area of a pending op" {
-        if (*ProcState(o)).Cas(ProcArmed, ProcCancelled) {
-            // The status (STATUS_CANCELLED, hrtimer.mk's) is written before
-            // the post; the dequeuer reads it after (the port's edge).
-            Put64(o, 0, u64(StatusCancelled))
-            _ = PostQueuedCompletionStatus(Port(), 0, 0, o)
-        }
-    }
-}
-
-// ProcExit is the exit code of the ended process h (a u32, as Windows
-// keeps it).
-ProcExit(h: uint): OsResult {
-    var code: u32 = 0
-    unsafe "kernel32; code is a u32 in this frame" {
-        if GetExitCodeProcess(h, raw.OfMut(mut code)) == 0 {
-            return LastError()
-        }
-    }
-    return Ok(i64(code))
-}
-
-/// PollRelease releases what a submission of op keeps past its completion,
-/// once its Await is over (the task calls it after a child wait and after an
-/// accept on a shared-port listener, whatever the answer): the registered
-/// wait (at OsWait for a child wait, at OsShareWait for a shared accept) and
-/// a shared accept's event. The blocking form of UnregisterWaitEx
-/// (INVALID_HANDLE_VALUE) returns after a callback still running has
-/// returned, and no callback starts after it, so op's frame may go. A wait
-/// that never registered (a finish at once, a cancel before the submission)
-/// is 0. Any other op holds nothing.
-/// O(1) system calls (UnregisterWaitEx blocks while a callback still runs);
-/// allocates nothing.
-export PollRelease(op: *Op) {
-    o := OsArea(op)
-    unsafe "kernel32; op's Await is over, so op is this thread's" {
-        var at := OsWait
-        if (*op).kind == OpAccept {
-            if (*op).pos != SharedPort {
-                return
-            }
-            at = OsShareWait
-        } else if (*op).kind != OpProcWait && (*op).kind != OpReady {
-            return
-        }
-        w := Trunc[uint](Get64(o, at))
-        if w != 0 {
-            _ = UnregisterWaitEx(w, InvalidHandle)
-            Put64(o, at, 0)
-        }
-        if (*op).kind == OpReady && (*ProcState(o)).Load() == ProcCancelledFired {
-            (*op).len = 1
-        }
-        if (*op).kind == OpAccept {
-            ShareEventClose(o)
-        }
-    }
-}
-
-/// A shared-port listener (Supervise's child): a socket inherited
-/// from another process stays associated with that process's completion
-/// port (the association belongs to the file object, and a second
-/// CreateIoCompletionPort fails), so an AcceptEx on it would post its packet
-/// to the parent's port. Its accepts (op.pos SharedPort) are issued with an
-/// event whose low bit is set, which queues no packet anywhere, and a
-/// one-shot registered wait on the event posts the op's OVERLAPPED to this
-/// process's port (libuv's UV_HANDLE_EMULATE_IOCP). The accepted socket is a
-/// new file object and is attached here as usual. The event is at OVERLAPPED
-/// offset 24 (hEvent, low bit set), the registered wait at OsShareWait (after
-/// the two address slots).
-export const SharedPort: i64 = 1
-const OsShareWait: int = 152
-
-// ShareEventClose closes a shared accept's event, if it has one.
-ShareEventClose(o: *u8) {
-    ev := Get64(o, 24) & 0xFFFF_FFFF_FFFF_FFFE
-    if ev != 0 {
-        unsafe "kernel32; the event is this op's" {
-            _ = CloseHandle(Trunc[uint](ev))
-        }
-        Put64(o, 24, 0)
-    }
-}
-
-// ShareFired is a shared accept's callback on the system's wait thread (a
-// foreign thread: one system call). The kernel wrote the OVERLAPPED's
-// status before it set the event; the post hands op to a dequeuer here.
-ShareFired(o: *u8, timed: u8) {
-    unsafe "kernel32; o is the os area of a pending accept, alive until PollRelease" {
-        _ = PostQueuedCompletionStatus(Port(), 0, 0, o)
-    }
-}
-
-// ShareArm registers the wait of a pending shared accept. When it cannot,
-// the accept is cancelled and waited for here (CancelIoEx, then the event),
-// so nothing is left pending, and op fails at once.
-ShareArm(op: *Op, o: *u8): bool {
-    unsafe "kernel32; op's accept is pending" {
-        ev := Trunc[uint](Get64(o, 24) & 0xFFFF_FFFF_FFFF_FFFE)
-        if RegisterWaitForSingleObject(raw.PtrCast[u8, uint](raw.Offset(o, OsShareWait)), ev, ShareFired, o, Infinite,
-            WtExecuteInWaitThread | WtExecuteOnlyOnce) != 0 {
-            return true
-        }
-        r := LastError()
-        _ = CancelIoEx((*op).h, o)
-        _ = WaitForSingleObject(ev, Infinite)
-        ShareEventClose(o)
-        _ = CloseSocketRaw(Trunc[uint](Get64(o, OsSock)))
-        (*op).res = r
-        return false
-    }
-}
-
 // IsSocketKind: the kinds whose errors come through Winsock.
 IsSocketKind(k: u32): bool {
     return k == OpAccept || k == OpConnect || k == OpRecv || k == OpSend || k == OpSendV || k == OpSendTo || k == OpRecvFrom
@@ -838,7 +669,10 @@ Finish(op: *Op, o: *u8, status: u64, bytes: u32): bool {
         if status != 0 {
             var flags: u32 = 0
             if IsSocketKind(k) {
-                f := raw.Read(raw.PtrCast[u64, fn(uint, *u8, *u32, i32, *u32): i32](WsFn(WsOverlapped)))
+                f := raw.Read(raw.PtrCast[
+                    u64,
+                    fn(uint, *u8, *u32, i32, *u32): i32,
+                ](WsFn(WsOverlapped)))
                 if f((*op).h, o, raw.OfMut(mut n), 0, raw.OfMut(mut flags)) == 0 {
                     e = WsaError()
                 }
@@ -1012,18 +846,22 @@ export PollWait(timeout_ns: i64, out: mut []*Op): int {
         return 0
     }
     if timeout_ns < 0 {
+        // Edge: seq_cst Dekker pair on hr_active and hr_sleepers ensures
+        // infinite waiters either park on HrSem or observe hr_active == 0.
         for Poll.hr_active.Load() > 0 {
             _ = Poll.hr_sleepers.Add(1)
             if Poll.hr_active.Load() > 0 {
                 unsafe "HrSem lives until exit" {
                     _ = SemWait(&*HrSem(), -1)
                 }
+                // Edge: unwind sleeper count after SemWait wake (paired with hr_active check).
                 _ = Poll.hr_sleepers.Add(-1)
                 return 0
             }
             _ = Poll.hr_sleepers.Add(-1)
         }
         r := Dequeue(timeout_ns, out, max)
+        // Edge: re-post wake if a timed waiter is still active (see Dekker pair above).
         if r.saw_hr && Poll.hr_active.Load() > 0 {
             PollWake()
         }
@@ -1066,6 +904,7 @@ export PollWait(timeout_ns: i64, out: mut []*Op): int {
             _ = PostQueuedCompletionStatus(Port(), 0, HrKey, raw.Null[u8]())
         }
     }
+    // Edge: seq_cst Dekker increment paired with hr_sleepers check in PollWait.
     _ = Poll.hr_active.Add(1)
     var out_k := 0
     for {
@@ -1090,6 +929,7 @@ export PollWait(timeout_ns: i64, out: mut []*Op): int {
         }
         left = deadline - now
     }
+    // Edge: seq_cst Dekker decrement; when last timed waiter exits, wake any hr_sleepers.
     if Poll.hr_active.Add(-1) == 1 {
         sl := Poll.hr_sleepers.Load()
         if sl > 0 {
@@ -1108,7 +948,10 @@ Dequeue(timeout_ns: i64, out: mut []*Op, max: int): (k: int, woke: bool, saw_hr:
     var entries: [256]u64 = [0; 256]
     var got: u32 = 0
     unsafe "kernel32; entries holds 64 OVERLAPPED_ENTRY records" {
-        if GetQueuedCompletionStatusEx(Port(), raw.PtrCast[u64, u8](raw.DataMut(mut entries)), Trunc[u32](max),
+        if GetQueuedCompletionStatusEx(Port(), raw.PtrCast[
+            u64,
+            u8,
+        ](raw.DataMut(mut entries)), Trunc[u32](max),
             raw.OfMut(mut got), Millis(timeout_ns), 0) == 0 {
             return (k: 0, woke: false, saw_hr: false)
         }
@@ -1138,7 +981,7 @@ Dequeue(timeout_ns: i64, out: mut []*Op, max: int): (k: int, woke: bool, saw_hr:
                 k += 1
             }
         }
-        return (k: k, woke: woke, saw_hr: saw_hr)
+        return (k, woke, saw_hr)
     }
 }
 

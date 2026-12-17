@@ -35,7 +35,7 @@ export FreeBytes(a: &Alloc, p: *u8, size: int, align: int) {
 /// O(1).
 export MakeHeap(ctx: *u8, t: *AllocTable): Heap {
     unsafe "t points at a global table, which lives as long as the process" {
-        return Heap(own: Alloc(ctx: ctx, table: &*t))
+        return Heap(own: Alloc(ctx, table: &*t))
     }
 }
 

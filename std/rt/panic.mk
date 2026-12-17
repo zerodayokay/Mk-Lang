@@ -34,8 +34,16 @@ struct PanicWords {
 }
 
 var Panics: PanicWords = PanicWords(panicking: raw.Atomic[u64].New(0), stage: raw.Atomic[u32].New(0),
-    site: raw.Atomic[u64].New(0), ptr: [raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0)],
-    len: [raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0)], code: raw.Atomic[u32].New(0))
+    site: raw.Atomic[u64].New(0), ptr: [
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+    ],
+    len: [
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+    ], code: raw.Atomic[u32].New(0))
 
 /// PanicText is the message of a PanicCode: exactly types.PanicCode.String()
 /// (the test RT-F8-PanicTextIsCodeName compares them).
@@ -123,7 +131,10 @@ Keep(site: *Site, a: str, b: str, c: str) {
 Kept(i: int): str {
     unsafe "the pieces Keep stored; their frames never resume" {
         // Edge: Keep's stores, before the stage store this reader saw.
-        return raw.Str(raw.FromAddr[u8](Trunc[uint](Panics.ptr[i].Load())), Trunc[int](Panics.len[i].Load()))
+        return raw.Str(
+            raw.FromAddr[u8](Trunc[uint](Panics.ptr[i].Load())),
+            Trunc[int](Panics.len[i].Load()),
+        )
     }
 }
 
@@ -161,7 +172,12 @@ export Reporting(site: *Site, a: str, b: str, c: str): never {
             if st == 1 {
                 Panics.stage.Store(2)
                 unsafe "the first report's site, or null" {
-                    WriteReport(raw.FromAddr[Site](Trunc[uint](Panics.site.Load())), Kept(0), Kept(1), Kept(2))
+                    WriteReport(
+                        raw.FromAddr[Site](Trunc[uint](Panics.site.Load())),
+                        Kept(0),
+                        Kept(1),
+                        Kept(2),
+                    )
                 }
             } else if st == 2 {
                 Panics.stage.Store(3)

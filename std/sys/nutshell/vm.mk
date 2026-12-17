@@ -118,5 +118,5 @@ export VmQuerySupported(): bool {
 /// VmQuery placeholder on Nutshell.
 export VmQuery(addr: uint): VmPageInfo {
     _ = addr
-    return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+    return Zero[VmPageInfo]()
 }

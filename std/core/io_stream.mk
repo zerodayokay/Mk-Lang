@@ -310,7 +310,10 @@ StreamTake(r: mut Reader, buf: mut []u8, nl: bool): ReadError!int {
             var i := 0
             var hit := -1
             for hit < 0 && i + 8 <= n {
-                x := raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(at, i))) ^ 0x0A0A_0A0A_0A0A_0A0A
+                x := raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u64,
+                ](raw.Offset(at, i))) ^ 0x0A0A_0A0A_0A0A_0A0A
                 m := (x -% 0x0101_0101_0101_0101) & ~x & 0x8080_8080_8080_8080
                 if m != 0 {
                     hit = i + raw.Ctz64(m) / 8

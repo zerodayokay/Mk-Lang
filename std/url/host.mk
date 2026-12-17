@@ -34,10 +34,8 @@ ParseHost(a: &Arena, input: []u8, opaque: bool): Error|OutOfMemory!HostValue fro
         if n < 2 || input[n - 1] != b']' {
             fail BadHost
         }
-        pieces := ParseIpv6(input[1..n - 1]) else {
-            fail BadHost
-        }
-        return HostValue.Ipv6(pieces: pieces)
+        pieces := ParseIpv6(input[1..n - 1]) else fail BadHost
+        return HostValue.Ipv6(pieces)
     }
     // Step 2: a non-special URL's host is opaque; an empty one is the
     // empty host.
@@ -64,10 +62,8 @@ ParseHost(a: &Arena, input: []u8, opaque: bool): Error|OutOfMemory!HostValue fro
     }
     // Step 8: a domain ending in a number is an IPv4 address or nothing.
     if EndsInNumber(ascii) {
-        addr := ParseIpv4(ascii) else {
-            fail BadHost
-        }
-        return HostValue.Ipv4(addr: addr)
+        addr := ParseIpv4(ascii) else fail BadHost
+        return HostValue.Ipv4(addr)
     }
     // Step 9.
     return HostValue.Domain(name: ascii)
@@ -120,9 +116,7 @@ ParseDomain(a: &Arena, domain: []u8): Error|OutOfMemory![]u8 from a, domain {
         }
         result = try LowerAscii(a, domain)
     } else {
-        text := str.From(domain) else {
-            fail BadHost
-        }
+        text := str.From(domain) else fail BadHost
         result = try IdnaToAscii(a, text)
     }
     if result.Len() == 0 {
@@ -294,9 +288,7 @@ ParseIpv4(s: []u8): ?u32 {
         if k < text.Len() && text[k] != b'.' {
             continue
         }
-        n := ParseIpv4Number(text[start..k]) else {
-            return none
-        }
+        n := ParseIpv4Number(text[start..k]) else return none
         start = k + 1
         index += 1
         if index < count {

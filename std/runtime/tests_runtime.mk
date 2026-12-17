@@ -88,9 +88,7 @@ test "Runtime Blocking runs f off the carriers and returns its state" (sys: &Sys
 }
 
 BlockingTask(io: Io, got: &atomic.Atomic[i64]) {
-    v := Blocking(io, 41, Bump) else {
-        return
-    }
+    v := Blocking(io, 41, Bump) else return
     _ = got.FetchAdd(i64(v), atomic.Relaxed)
 }
 
@@ -155,7 +153,13 @@ test "Runtime a Waker is woken from a foreign thread" (env: &System) {
 }
 
 test "Runtime PanicInfo is a plain record of C ABI fields" {
-    p := PanicInfo(code: 16, message: "suspended in an extern call", file: "a.mk", line: 3, column: 7)
+    p := PanicInfo(
+        code: 16,
+        message: "suspended in an extern call",
+        file: "a.mk",
+        line: 3,
+        column: 7,
+    )
     Assert(p.code == 16 && p.line == 3 && p.column == 7 && p.file == "a.mk")
 }
 
@@ -847,9 +851,7 @@ CoopTicker(io: Io, done: &atomic.Atomic[u32]) {
 // YieldSpinTask loops calling YieldIfNeeded until done becomes 1.
 YieldSpinTask(io: Io, done: &atomic.Atomic[u32], yields: &atomic.Atomic[i64]) {
     for done.Load(atomic.SeqCst) == 0 {
-        YieldIfNeeded(io) else {
-            return
-        }
+        YieldIfNeeded(io) else return
         _ = yields.FetchAdd(1, atomic.Relaxed)
     }
 }
@@ -890,12 +892,8 @@ ChanHog(io: Io, h: &Heap, stop: &atomic.Atomic[u32], iters: &atomic.Atomic[i64])
         return
     }
     for stop.Load(atomic.SeqCst) == 0 {
-        ch.Send(io, 1) else {
-            break
-        }
-        _ = ch.Recv(io) else {
-            break
-        }
+        ch.Send(io, 1) else break
+        _ = ch.Recv(io) else break
         _ = iters.FetchAdd(1, atomic.Relaxed)
     }
     ch.Close()
@@ -944,12 +942,8 @@ PoolDeepStop(stop: &Stop): int {
 }
 
 PoolDeepTask(io: Io, ok: &atomic.Atomic[u32]) {
-    b := Blocking(io, 7, PoolDeepBlocking) else {
-        return
-    }
-    s := BlockingStop(io, PoolDeepStop) else {
-        return
-    }
+    b := Blocking(io, 7, PoolDeepBlocking) else return
+    s := BlockingStop(io, PoolDeepStop) else return
     if b == 8 && s == 1 {
         ok.Store(1, atomic.SeqCst)
     }
@@ -986,16 +980,14 @@ StopBeforeEntry(io: Io, deadline: bool): bool {
         } else {
             sc.Cancel()
         }
-        _ = BlockingStop(io, StopWaitBody) else {
-            return sc.Expired() == deadline
-        }
+        _ = BlockingStop(io, StopWaitBody) else return sc.Expired() == deadline
     }
     return false
 }
 
 StopAfterStart(sc: &Scope, io: Io, deadline: bool) {
     for StopStarted.Load(atomic.SeqCst) == 0 {
-        StopStarted.Wait(io, 0) else { return }
+        StopStarted.Wait(io, 0) else return
     }
     if deadline {
         sc.CancelAfter(core.DurationOf(1_000_000))
@@ -1041,7 +1033,7 @@ test "Runtime Ready waits on readiness on Linux/macOS and fails Unsupported on W
             match e {
                 Unsupported { unsup = true }
                 Canceled {}
-                OsError(code: _) {}
+                OsError(..) {}
             }
         }
         Assert(unsup)
@@ -1068,7 +1060,7 @@ test "Runtime Ready waits on readiness on Linux/macOS and fails Unsupported on W
             match e {
                 Canceled { canceled = true }
                 Unsupported {}
-                OsError(code: _) {}
+                OsError(..) {}
             }
         }
     }
@@ -1092,7 +1084,7 @@ test "Runtime Ready waits on readiness on Linux/macOS and fails Unsupported on W
     var oserr := false
     _ = Ready(env.io, 999_999, ReadyRead) else e {
         match e {
-            OsError(code: _) { oserr = true }
+            OsError(..) { oserr = true }
             Canceled {}
             Unsupported {}
         }

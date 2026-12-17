@@ -50,7 +50,6 @@ export Segmenter.New(p: &blob.Provider, gran: Granularity, input: str): Segmente
         prov: p,
         granularity: gran,
         text: input,
-        pos: 0,
         graphemes: text.Graphemes(input),
         bounds: match gran {
             .Word { text.WordBounds(input) }
@@ -58,8 +57,7 @@ export Segmenter.New(p: &blob.Provider, gran: Granularity, input: str): Segmente
             .Grapheme { text.WordBounds("") }
         },
         prev_bound: -1,
-        dict_pos: 0,
-        dict_end: 0,
+        ..zero
     )
 }
 
@@ -75,30 +73,30 @@ DecodeUtf8(b: []u8, i: int): (cp: u32, width: int) {
     }
     if (b0 & 0xE0) == 0xC0 && i + 1 < n {
         cp := ((u32(b0) & 0x1F) << 6) | (u32(b[i + 1]) & 0x3F)
-        return (cp: cp, width: 2)
+        return (cp, width: 2)
     }
     if (b0 & 0xF0) == 0xE0 && i + 2 < n {
         cp := ((u32(b0) & 0x0F) << 12) | ((u32(b[i + 1]) & 0x3F) << 6) | (u32(b[i + 2]) & 0x3F)
-        return (cp: cp, width: 3)
+        return (cp, width: 3)
     }
     if (b0 & 0xF8) == 0xF0 && i + 3 < n {
         cp := ((u32(b0) & 0x07) << 18) | ((u32(b[i + 1]) & 0x3F) << 12) | ((u32(b[i + 2]) & 0x3F) << 6) | (u32(b[i + 3]) & 0x3F)
-        return (cp: cp, width: 4)
+        return (cp, width: 4)
     }
     return (cp: 0xFFFD, width: 1)
 }
 
 IsCjkOrSeAsian(cp: u32): bool {
     return (cp >= 0x0E00 && cp <= 0x0E7F) || // Thai
-        (cp >= 0x0E80 && cp <= 0x0EFF) ||    // Lao
-        (cp >= 0x1000 && cp <= 0x109F) ||    // Myanmar
-        (cp >= 0x1780 && cp <= 0x17FF) ||    // Khmer
-        (cp >= 0x3040 && cp <= 0x309F) ||    // Hiragana
-        (cp >= 0x30A0 && cp <= 0x30FF) ||    // Katakana
-        (cp >= 0x3400 && cp <= 0x4DBF) ||    // CJK Ext A
-        (cp >= 0x4E00 && cp <= 0x9FFF) ||    // CJK Unified
-        (cp >= 0xF900 && cp <= 0xFAFF) ||    // CJK Compat
-        (cp >= 0x20000 && cp <= 0x2FA1F)     // CJK Ext B..F
+        (cp >= 0x0E80 && cp <= 0x0EFF) || // Lao
+        (cp >= 0x1000 && cp <= 0x109F) || // Myanmar
+        (cp >= 0x1780 && cp <= 0x17FF) || // Khmer
+        (cp >= 0x3040 && cp <= 0x309F) || // Hiragana
+        (cp >= 0x30A0 && cp <= 0x30FF) || // Katakana
+        (cp >= 0x3400 && cp <= 0x4DBF) || // CJK Ext A
+        (cp >= 0x4E00 && cp <= 0x9FFF) || // CJK Unified
+        (cp >= 0xF900 && cp <= 0xFAFF) || // CJK Compat
+        (cp >= 0x20000 && cp <= 0x2FA1F)  // CJK Ext B..F
 }
 
 IsWordLikeCodePoint(cp: u32): bool {
@@ -178,21 +176,26 @@ DictNextEnd(p: &blob.Provider, s: str, pos: int, limit: int): int {
 export Segmenter.Next(mut self): ?Segment from self.text {
     match self.granularity {
         .Grapheme {
-            cl := self.graphemes.Next() else { return none }
+            cl := self.graphemes.Next() else return none
             start := self.pos
             end := start + cl.Len()
             self.pos = end
-            return some(Segment(index: start, end: end, segment: cl, is_word_like: false))
+            return some(Segment(index: start, end, segment: cl, is_word_like: false))
         }
         .Sentence {
             if self.prev_bound < 0 {
-                b0 := self.bounds.Next() else { return none }
+                b0 := self.bounds.Next() else return none
                 self.prev_bound = b0
             }
-            b1 := self.bounds.Next() else { return none }
+            b1 := self.bounds.Next() else return none
             start := self.prev_bound
             self.prev_bound = b1
-            return some(Segment(index: start, end: b1, segment: self.text[start..b1], is_word_like: false))
+            return some(Segment(
+                index: start,
+                end: b1,
+                segment: self.text[start..b1],
+                is_word_like: false,
+            ))
         }
         .Word {
             if self.dict_pos < self.dict_end {
@@ -200,13 +203,18 @@ export Segmenter.Next(mut self): ?Segment from self.text {
                 e := DictNextEnd(self.prov, self.text, s, self.dict_end)
                 self.dict_pos = e
                 seg := self.text[s..e]
-                return some(Segment(index: s, end: e, segment: seg, is_word_like: SegmentIsWordLike(seg)))
+                return some(Segment(
+                    index: s,
+                    end: e,
+                    segment: seg,
+                    is_word_like: SegmentIsWordLike(seg),
+                ))
             }
             if self.prev_bound < 0 {
-                b0 := self.bounds.Next() else { return none }
+                b0 := self.bounds.Next() else return none
                 self.prev_bound = b0
             }
-            b1 := self.bounds.Next() else { return none }
+            b1 := self.bounds.Next() else return none
             start := self.prev_bound
             var run_end := b1
             b := self.text.AsBytes()
@@ -219,7 +227,7 @@ export Segmenter.Next(mut self): ?Segment from self.text {
                     if dn.width == 0 || !IsCjkOrSeAsian(dn.cp) {
                         break
                     }
-                    bnext := self.bounds.Next() else { break }
+                    bnext := self.bounds.Next() else break
                     run_end = bnext
                 }
                 self.prev_bound = run_end
@@ -228,29 +236,54 @@ export Segmenter.Next(mut self): ?Segment from self.text {
                     self.dict_pos = e
                     self.dict_end = run_end
                     seg := self.text[start..e]
-                    return some(Segment(index: start, end: e, segment: seg, is_word_like: SegmentIsWordLike(seg)))
+                    return some(Segment(
+                        index: start,
+                        end: e,
+                        segment: seg,
+                        is_word_like: SegmentIsWordLike(seg),
+                    ))
                 }
                 seg := self.text[start..run_end]
-                return some(Segment(index: start, end: run_end, segment: seg, is_word_like: SegmentIsWordLike(seg)))
+                return some(Segment(
+                    index: start,
+                    end: run_end,
+                    segment: seg,
+                    is_word_like: SegmentIsWordLike(seg),
+                ))
             }
             self.prev_bound = b1
             seg := self.text[start..b1]
-            return some(Segment(index: start, end: b1, segment: seg, is_word_like: SegmentIsWordLike(seg)))
+            return some(Segment(
+                index: start,
+                end: b1,
+                segment: seg,
+                is_word_like: SegmentIsWordLike(seg),
+            ))
         }
     }
 }
 
 /// Returns the `Segment` containing UTF-8 byte offset `byte_index`, or `none`
 /// when `byte_index` is outside `0..input.Len()`.
-export Segmenter.Containing(p: &blob.Provider, gran: Granularity, input: str, byte_index: int): ?Segment from input {
+export Segmenter.Containing(
+    p: &blob.Provider,
+    gran: Granularity,
+    input: str,
+    byte_index: int,
+): ?Segment from input {
     if byte_index < 0 || byte_index >= input.Len() {
         return none
     }
     var it := Segmenter.New(p, gran, input)
-    for {
-        seg := it.Next() else { return none }
+    for seg := it.Next() {
         if byte_index >= seg.index && byte_index < seg.end {
-            return some(Segment(index: seg.index, end: seg.end, segment: input[seg.index..seg.end], is_word_like: seg.is_word_like))
+            return some(Segment(
+                index: seg.index,
+                end: seg.end,
+                segment: input[seg.index..seg.end],
+                is_word_like: seg.is_word_like,
+            ))
         }
     }
+    return none
 }

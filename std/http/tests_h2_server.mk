@@ -21,10 +21,29 @@ struct H2SrvFakeAlpn {
     choose_h2: bool
 }
 
-type H2SrvConnectFn = fn(&H2SrvFakeAlpn, h: &Heap into conn, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn
-type H2SrvNegotiateFn = fn(&H2SrvFakeAlpn, h: &Heap into conn, io: Io, conn: net.Conn, host: str, offer: []str): net.Error!(conn: net.Conn, chosen: int) from h, conn
+type H2SrvConnectFn = fn(
+    &H2SrvFakeAlpn,
+    h: &Heap into conn,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn
+type H2SrvNegotiateFn = fn(
+    &H2SrvFakeAlpn,
+    h: &Heap into conn,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+    offer: []str,
+): net.Error!(conn: net.Conn, chosen: int) from h, conn
 
-H2SrvFakeConnect(s: &H2SrvFakeAlpn, h: &Heap, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn {
+H2SrvFakeConnect(
+    s: &H2SrvFakeAlpn,
+    h: &Heap,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn {
     _ = s
     _ = h
     _ = io
@@ -32,24 +51,31 @@ H2SrvFakeConnect(s: &H2SrvFakeAlpn, h: &Heap, io: Io, conn: net.Conn, host: str)
     return conn
 }
 
-H2SrvFakeNegotiate(s: &H2SrvFakeAlpn, h: &Heap, io: Io, conn: net.Conn, host: str, offer: []str): net.Error!(conn: net.Conn, chosen: int) from h, conn {
+H2SrvFakeNegotiate(
+    s: &H2SrvFakeAlpn,
+    h: &Heap,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+    offer: []str,
+): net.Error!(conn: net.Conn, chosen: int) from h, conn {
     _ = h
     _ = io
     _ = host
     if !s.choose_h2 {
         for i in 0..offer.Len() {
             if offer[i] == "http/1.1" {
-                return (conn: conn, chosen: i)
+                return (conn, chosen: i)
             }
         }
-        return (conn: conn, chosen: -1)
+        return (conn, chosen: -1)
     }
     for i in 0..offer.Len() {
         if offer[i] == "h2" {
-            return (conn: conn, chosen: i)
+            return (conn, chosen: i)
         }
     }
-    return (conn: conn, chosen: -1)
+    return (conn, chosen: -1)
 }
 
 H2SrvFakeSecure(s: &H2SrvFakeAlpn): net.Secure from s {
@@ -107,14 +133,21 @@ VerCode(v: HttpVersion): int {
     }
 }
 
-H2SrvBasicHandler(rec: &H2SrvRec, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+H2SrvBasicHandler(
+    rec: &H2SrvRec,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = a
     _ = io
     rec.seen_ver.Store(VerCode(res.Version()))
     rec.seen_sec.Store(if res.Secure() { 1 } else { 0 })
     rec.link_ver.Store(VerCode(link.Version()))
     if taken := link.Takeover() {
-        Taken(conn: tconn, rest: _) := taken
+        Taken(conn: tconn, ..) := taken
         tconn.Abandon()
     } else {
         rec.takeover_nil.Store(1)
@@ -138,7 +171,14 @@ H2SrvBasicHandler(rec: &H2SrvRec, a: &Arena, io: Io, req: &Request, res: mut Res
     try res.Body("hello-h2".AsBytes())
 }
 
-H2SrvServeTask[C: Share](io: Io, h: &Heap, l: &net.Listener, o: &ServerOptions, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void) {
+H2SrvServeTask[C: Share](
+    io: Io,
+    h: &Heap,
+    l: &net.Listener,
+    o: &ServerOptions,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+) {
     ServeOn(h, io, l, o, c, handle) else {}
 }
 
@@ -170,7 +210,7 @@ H2CloseBox(h: &Heap, io: Io, box: Box[h2.Conn]) {
 }
 
 H2DialClient(h: &Heap, io: Io, addr: str): ?Box[h2.Conn] from h {
-    s := net.Dial(io, addr) else { return none }
+    s := net.Dial(io, addr) else return none
     conn := s.Conn()
     return some(h2.Conn.Client(h, io, conn, H2TestLim()) else {
         conn.Abandon()
@@ -197,7 +237,12 @@ test "ServeOn with TLS ALPN h2 serves HTTP/2, lowercases headers, joins cookies,
         scope cs := sys.io.Scope() {
             cs.go H2CliDriveTask(sys.io, cli_box.Ref())
             cs.go H2CliWriterTask(sys.io, cli_box.Ref())
-            p := fields.Pseudo(method: "GET", scheme: "https", authority: "example.com", path: "/ok")
+            p := fields.Pseudo(
+                method: "GET",
+                scheme: "https",
+                authority: "example.com",
+                path: "/ok",
+            )
             var hs: [3]H2SrvField = [
                 H2SrvField(name: "host", value: "EXAMPLE.COM:443"),
                 H2SrvField(name: "cookie", value: "a=1"),
@@ -249,7 +294,14 @@ test "ServeOn with TLS ALPN h2 serves HTTP/2, lowercases headers, joins cookies,
     Assert(rec.host_ok.Load() == 1)
 }
 
-H2SrvH1Handler(rec: &H2SrvRec, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+H2SrvH1Handler(
+    rec: &H2SrvRec,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = a
     _ = io
     _ = req
@@ -283,7 +335,7 @@ test "ServeOn with h2=true falls back to HTTP/1.1 when ALPN chooses http/1.1" (s
         var buf: [256]u8 = [0; 256]
         var total := 0
         for {
-            n := c.Read(sys.io, mut buf[total..]) else { break }
+            n := c.Read(sys.io, mut buf[total..]) else break
             if n == 0 { break }
             total += n
         }
@@ -321,7 +373,7 @@ test "ServeOn with h2c=true handles cleartext HTTP/2 and answers 18-byte HTTP/1.
         var buf1: [256]u8 = [0; 256]
         var tot1 := 0
         for {
-            n := c1.Read(sys.io, mut buf1[tot1..]) else { break }
+            n := c1.Read(sys.io, mut buf1[tot1..]) else break
             if n == 0 { break }
             tot1 += n
         }
@@ -360,7 +412,14 @@ test "ServeOn with h2c=true handles cleartext HTTP/2 and answers 18-byte HTTP/1.
     }
 }
 
-H2SrvFlushAndErrorHandler(mode: &raw.Atomic[int], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+H2SrvFlushAndErrorHandler(
+    mode: &raw.Atomic[int],
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = a
     m := mode.Load()
     if req.path == "/flush" {
@@ -368,9 +427,9 @@ H2SrvFlushAndErrorHandler(mode: &raw.Atomic[int], a: &Arena, io: Io, req: &Reque
         try res.Body("part1-".AsBytes())
         try res.Flush(io, link)
         try res.Body("part2-".AsBytes())
-        res.Writer().Str("part3") else { fail WriteError }
+        res.Writer().Str("part3") else fail WriteError
         try res.Flush(io, link)
-        res.Writer().Str("-end") else { fail WriteError }
+        res.Writer().Str("-end") else fail WriteError
         return
     }
     if req.path == "/badstatus" {
@@ -425,7 +484,12 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
             defer a.Free()
 
             // 1) Multi-chunk Flush + Writer remainder.
-            p1 := fields.Pseudo(method: "GET", scheme: "http", authority: "localhost", path: "/flush")
+            p1 := fields.Pseudo(
+                method: "GET",
+                scheme: "http",
+                authority: "localhost",
+                path: "/flush",
+            )
             s1 := cli_box.Ref().TryOpen(sys.io, &p1, &empty, true).Must().Must()
             r1 := cli_box.Ref().Head(&a, sys.io, s1).Must()
             Assert(r1.status == 200)
@@ -447,14 +511,24 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
             Assert(r2.status == 500)
             cli_box.Ref().Release(s2)
 
-            p2b := fields.Pseudo(method: "GET", scheme: "http", authority: "localhost", path: "/badcode")
+            p2b := fields.Pseudo(
+                method: "GET",
+                scheme: "http",
+                authority: "localhost",
+                path: "/badcode",
+            )
             s2b := cli_box.Ref().TryOpen(sys.io, &p2b, &empty, true).Must().Must()
             a.Reset()
             r2b := cli_box.Ref().Head(&a, sys.io, s2b).Must()
             Assert(r2b.status == 500)
             cli_box.Ref().Release(s2b)
 
-            p2c := fields.Pseudo(method: "GET", scheme: "http", authority: "localhost", path: "/badstatus")
+            p2c := fields.Pseudo(
+                method: "GET",
+                scheme: "http",
+                authority: "localhost",
+                path: "/badstatus",
+            )
             s2c := cli_box.Ref().TryOpen(sys.io, &p2c, &empty, true).Must().Must()
             a.Reset()
             _ = cli_box.Ref().Head(&a, sys.io, s2c) else {}
@@ -490,7 +564,12 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
             cli_box.Ref().Release(s3)
 
             // 4) Expect: 100-continue + POST body.
-            p5 := fields.Pseudo(method: "POST", scheme: "http", authority: "localhost", path: "/100")
+            p5 := fields.Pseudo(
+                method: "POST",
+                scheme: "http",
+                authority: "localhost",
+                path: "/100",
+            )
             var h5: [1]H2SrvField = [H2SrvField(name: "expect", value: "100-continue")]
             s5 := cli_box.Ref().TryOpen(sys.io, &p5, &h5, false).Must().Must()
             cli_box.Ref().Send(sys.io, s5, "payload".AsBytes(), true).Must()
@@ -520,8 +599,18 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
         defer enc.Free(sys.heap.Alloc())
         var hp_buf: [128]u8 = [0; 128]
         var ho := enc.Start(mut hp_buf).Must()
-        ho += enc.Write(mut hp_buf[ho..], ":method".AsBytes(), "CONNECT".AsBytes(), fields.Mode.NoIndex).Must()
-        ho += enc.Write(mut hp_buf[ho..], ":authority".AsBytes(), "example.com:443".AsBytes(), fields.Mode.NoIndex).Must()
+        ho += enc.Write(
+            mut hp_buf[ho..],
+            ":method".AsBytes(),
+            "CONNECT".AsBytes(),
+            fields.Mode.NoIndex,
+        ).Must()
+        ho += enc.Write(
+            mut hp_buf[ho..],
+            ":authority".AsBytes(),
+            "example.com:443".AsBytes(),
+            fields.Mode.NoIndex,
+        ).Must()
         var wire: [256]u8 = [0; 256]
         (mut wire[0..24]).CopyFrom(&h2.Preface)
         wire[27] = 4 // SETTINGS len=0
@@ -537,7 +626,7 @@ test "ServeOn H2 supports Flush streaming, 500 error fallback, post-flush error 
         var rn := 0
         var found_501 := false
         for !found_501 && rn < reply.Len() {
-            n := rc_conn.Read(sys.io, mut reply[rn..]) else { break }
+            n := rc_conn.Read(sys.io, mut reply[rn..]) else break
             if n == 0 { break }
             rn += n
             var pos := 0
@@ -632,7 +721,7 @@ test "ServeOn holds 1000 idle HTTP/2 connections under 128 KiB each and exits cl
                 if failed.Load() > 0 || n >= target {
                     break
                 }
-                sys.io.Sleep(time.Millis(2)) else { break }
+                sys.io.Sleep(time.Millis(2)) else break
             }
             if failed.Load() > 0 {
                 break

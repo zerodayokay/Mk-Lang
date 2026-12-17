@@ -79,7 +79,12 @@ MapStencilFaceSpec(f: &StencilFace): dx.StencilFaceSpec {
     )
 }
 
-Device.DxCreatePipelineLayout(mut self, groups: []&BindGroupLayout, immediates: int, label: str): Error!u64 {
+Device.DxCreatePipelineLayout(
+    mut self,
+    groups: []&BindGroupLayout,
+    immediates: int,
+    label: str,
+): Error!u64 {
     a := self.heap.Alloc()
     var ar := try Arena.New(self.heap)
     defer ar.Free()
@@ -91,10 +96,10 @@ Device.DxCreatePipelineLayout(mut self, groups: []&BindGroupLayout, immediates: 
         for ei in 0..bgl.entries.Len() {
             le := &bgl.entries[ei]
             (kind: kind_u, dyn: dyn_b, ro: ro_b) := match le.kind {
-                .Uniform(dynamic, min_size: _) { (kind: u8(0), dyn: dynamic, ro: true) }
-                .Storage(read_only, min_size: _, stride: _) { (kind: u8(1), dyn: false, ro: read_only) }
-                .Texture(sample: _, dimension: _, multisampled: _) { (kind: u8(2), dyn: false, ro: true) }
-                .Sampler(comparison: _) { (kind: u8(3), dyn: false, ro: true) }
+                .Uniform(dynamic, ..) { (kind: u8(0), dyn: dynamic, ro: true) }
+                .Storage(read_only, ..) { (kind: u8(1), dyn: false, ro: read_only) }
+                .Texture(..) { (kind: u8(2), dyn: false, ro: true) }
+                .Sampler(..) { (kind: u8(3), dyn: false, ro: true) }
             }
             es[ei] = dx.LayoutEntrySpec(
                 binding: le.binding,
@@ -108,7 +113,7 @@ Device.DxCreatePipelineLayout(mut self, groups: []&BindGroupLayout, immediates: 
         }
         try grp_specs.Push(es[..])
     }
-    spec := dx.PipeLayoutSpec(groups: grp_specs.Items(), immediates: immediates, label: label)
+    spec := dx.PipeLayoutSpec(groups: grp_specs.Items(), immediates, label)
     match mut st.native {
         .Dx(d) {
             nh := d.CreateRootSignature(&spec) else e {
@@ -142,7 +147,7 @@ Device.DxCreateBindGroup(mut self, layout_slot: u32, entries: []BindEntry): Erro
         }
         be := &entries[found_idx]
         match le.kind {
-            .Uniform(dynamic, min_size: _) {
+            .Uniform(dynamic, ..) {
                 match be.bound {
                     .Buffer(b, offset, size) {
                         bnh := st.buffers.Get(b.slot).native_handle
@@ -150,15 +155,15 @@ Device.DxCreateBindGroup(mut self, layout_slot: u32, entries: []BindEntry): Erro
                             binding: le.binding,
                             kind: if dynamic { u8(5) } else { u8(0) },
                             res_nh: bnh,
-                            offset: offset,
-                            size: size,
+                            offset,
+                            size,
                             stride: 0,
                         )
                     }
                     _ {}
                 }
             }
-            .Storage(read_only, min_size: _, stride) {
+            .Storage(read_only, stride, ..) {
                 match be.bound {
                     .Buffer(b, offset, size) {
                         bnh := st.buffers.Get(b.slot).native_handle
@@ -166,15 +171,15 @@ Device.DxCreateBindGroup(mut self, layout_slot: u32, entries: []BindEntry): Erro
                             binding: le.binding,
                             kind: if read_only { u8(1) } else { u8(2) },
                             res_nh: bnh,
-                            offset: offset,
-                            size: size,
-                            stride: stride,
+                            offset,
+                            size,
+                            stride,
                         )
                     }
                     _ {}
                 }
             }
-            .Texture(sample: _, dimension: _, multisampled: _) {
+            .Texture(..) {
                 match be.bound {
                     .View(v) {
                         vnh := st.views.Get(v.slot).native_handle
@@ -190,7 +195,7 @@ Device.DxCreateBindGroup(mut self, layout_slot: u32, entries: []BindEntry): Erro
                     _ {}
                 }
             }
-            .Sampler(comparison: _) {
+            .Sampler(..) {
                 match be.bound {
                     .Sampler(s) {
                         snh := st.samplers.Get(s.slot).native_handle
@@ -268,8 +273,16 @@ Device.DxCreateRenderPipeline(
             some(b) {
                 (
                     en: true,
-                    col: dx.BlendCompSpec(src: MapBlendFactorU(b.color.src), dst: MapBlendFactorU(b.color.dst), op: MapBlendOpU(b.color.op)),
-                    alp: dx.BlendCompSpec(src: MapBlendFactorU(b.alpha.src), dst: MapBlendFactorU(b.alpha.dst), op: MapBlendOpU(b.alpha.op)),
+                    col: dx.BlendCompSpec(
+                        src: MapBlendFactorU(b.color.src),
+                        dst: MapBlendFactorU(b.color.dst),
+                        op: MapBlendOpU(b.color.op),
+                    ),
+                    alp: dx.BlendCompSpec(
+                        src: MapBlendFactorU(b.alpha.src),
+                        dst: MapBlendFactorU(b.alpha.dst),
+                        op: MapBlendOpU(b.alpha.op),
+                    ),
                 )
             }
             none {
@@ -342,9 +355,9 @@ Device.DxCreateRenderPipeline(
     }
     spec := dx.RenderPipeSpec(
         root_sig_nh: rs_nh,
-        vs_nh: vs_nh,
-        has_fs: has_fs,
-        fs_nh: fs_nh,
+        vs_nh,
+        has_fs,
+        fs_nh,
         attrs: attrs[..],
         topology: topo_u,
         has_strip_cut: has_sc,
@@ -384,7 +397,13 @@ Device.DxCreateRenderPipeline(
     }
 }
 
-Device.DxCreateComputePipeline(mut self, io: Io, layout_slot: u32, cs_slot: u32, label: str): Error!u64 {
+Device.DxCreateComputePipeline(
+    mut self,
+    io: Io,
+    layout_slot: u32,
+    cs_slot: u32,
+    label: str,
+): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
     rs_nh := st.pipe_layouts.Get(layout_slot).native_handle

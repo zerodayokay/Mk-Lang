@@ -693,10 +693,10 @@ MapHrError(dev: mut Device, hr: windows.Hresult, call: u8): Error {
         kind := LossKindFromHr(reason)
         dev.lost = true
         dev.loss_reason = kind
-        return DxFail(kind: kind, code: i64(reason), call: call, at: -1)
+        return DxFail(kind, code: i64(reason), call, at: -1)
     }
     if hr == HresultOutOfMemory {
-        return DxFail(kind: ErrKind.OutOfDeviceMemory, code: i64(hr), call: call, at: -1)
+        return DxFail(kind: ErrKind.OutOfDeviceMemory, code: i64(hr), call, at: -1)
     }
     if !raw.IsNull(dev.dev) {
         unsafe "dev.dev is a live ID3D12Device" {
@@ -705,9 +705,9 @@ MapHrError(dev: mut Device, hr: windows.Hresult, call: u8): Error {
                 kind := LossKindFromHr(rem)
                 dev.lost = true
                 dev.loss_reason = kind
-                return DxFail(kind: kind, code: i64(rem), call: call, at: -1)
+                return DxFail(kind, code: i64(rem), call, at: -1)
             }
         }
     }
-    return DxFail(kind: ErrKind.Driver, code: i64(hr), call: call, at: -1)
+    return DxFail(kind: ErrKind.Driver, code: i64(hr), call, at: -1)
 }

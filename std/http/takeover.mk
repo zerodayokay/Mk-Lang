@@ -17,25 +17,19 @@
 /// returns. The Taken holds the link's loans, so it lives inside the
 /// handler.
 export Link.Takeover(&self): ?Taken {
-    cell := self.cell else {
-        return none
-    }
-    c := CellTake(cell, self.io) else {
-        return none
-    }
+    cell := self.cell else return none
+    c := CellTake(cell, self.io) else return none
     var rest := self.rest
     if hb := self.h1_body {
         if a := self.arena {
-            var g := hb.Lock(self.io.NoCancel()) else {
-                return some(Taken(conn: c, rest: rest))
-            }
+            var g := hb.Lock(self.io.NoCancel()) else return some(Taken(conn: c, rest))
             st := g.Mut()
             unread := st.e - st.s
             if unread > 0 {
                 total := unread + rest.Len()
                 buf := a.Slice[u8](total) else {
                     g.Unlock()
-                    return some(Taken(conn: c, rest: rest))
+                    return some(Taken(conn: c, rest))
                 }
                 (mut buf[0..unread]).CopyFrom(st.rb[st.s..st.e])
                 if rest.Len() > 0 {
@@ -48,5 +42,5 @@ export Link.Takeover(&self): ?Taken {
             g.Unlock()
         }
     }
-    return some(Taken(conn: c, rest: rest))
+    return some(Taken(conn: c, rest))
 }

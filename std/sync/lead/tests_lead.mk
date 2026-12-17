@@ -128,22 +128,9 @@ struct FakeConn {
 
 FakeConn.New(a: &Alloc, conn: net.Conn): OutOfMemory!FakeConn from a, conn {
     tok := try Token.New(a, MaxParties)
-    st := FakeState(
-        tok: tok,
-        cond: [false; 8],
-        gen_: [0; 8],
-        val: [0; 8],
-        fault: false,
-        next_timer: none,
-        timer_runs: 0,
-        reads: 0,
-        bytes_read: 0,
-        spurious: false,
-        rd_buf: [0; 64],
-        rd_len: 0,
-    )
+    st := FakeState(tok, ..zero)
     return FakeConn(
-        conn: conn,
+        conn,
         st: Mutex[FakeState].New(st),
         parties: [
             sync.Notify.New(), sync.Notify.New(), sync.Notify.New(), sync.Notify.New(),
@@ -153,7 +140,7 @@ FakeConn.New(a: &Alloc, conn: net.Conn): OutOfMemory!FakeConn from a, conn {
 }
 
 FakeConn.Free(self, io: Io, a: &Alloc) {
-    FakeConn(conn, st, parties: _) := self
+    FakeConn(conn, st, ..) := self
     _ = io
     conn.Abandon()
     FakeState(tok, ..) := st.Into()

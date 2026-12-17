@@ -61,27 +61,22 @@ InstantNanos(t: time.Instant): i64 {
 }
 
 // Zero placeholder network address used in uninitialized slots/buffers.
-const QuicZeroAddr = net.Addr(ip: [0; 16], port: 0, v6: false)
+const QuicZeroAddr = Zero[net.Addr]()
 
 // Creates an open CloseState. O(1).
 CloseState.New(): CloseState {
-    return CloseState(
-        phase: ClosePhase.Open,
-        code: 0,
-        app: false,
-        frame_type: 0,
-        until: none,
-        rx_count: 0,
-        rx_bytes: 0,
-        tx_bytes: 0,
-        keyless: false,
-        validated_addr: QuicZeroAddr,
-        has_validated: false,
-    )
+    return CloseState(phase: ClosePhase.Open, ..zero)
 }
 
 // Enters the Closing state for 3*PTO (RFC 9000 10.2.1). O(1).
-CloseState.Close(mut self, code: u64, app: bool, frame_type: u64, now: time.Instant, pto: time.Duration) {
+CloseState.Close(
+    mut self,
+    code: u64,
+    app: bool,
+    frame_type: u64,
+    now: time.Instant,
+    pto: time.Duration,
+) {
     if self.phase != ClosePhase.Open {
         return
     }
@@ -220,9 +215,7 @@ WriteStatelessReset(io: Io, out: mut []u8, token: &[16]u8, trigger_len: int): in
         return 0
     }
     prefix := n - 16
-    crypto.Random(io, mut out[0..prefix]) else {
-        return 0
-    }
+    crypto.Random(io, mut out[0..prefix]) else return 0
     // Short-header shape: bit 0x80 = 0 (short), bit 0x40 = 1 (fixed bit).
     out[0] = (out[0] & 0x3f) | 0x40
     (mut out[prefix..n]).CopyFrom(token)

@@ -28,8 +28,7 @@ struct PollState {
     page: raw.Atomic[u64]
 }
 
-var Poll: PollState = PollState(backend: raw.Atomic[u32].New(0), evfd: raw.Atomic[u64].New(0),
-    page: raw.Atomic[u64].New(0))
+var Poll: PollState = Zero[PollState]()
 
 // MaxUringRings bounds the per-carrier io_uring ring table; carrier indices
 // past it fold modulo MaxUringRings.
@@ -206,7 +205,7 @@ DgramDone(op: *Op, r: int, trunc: bool) {
             return
         }
         if !DecodeAddr(raw.Offset(OsArea(op), OsAddr), mut (*op).addr) {
-            (*op).addr = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+            (*op).addr = Zero[SockAddr]()
         }
         if trunc || r > (*op).len {
             var n := r
@@ -428,6 +427,7 @@ export PollHandles(): int {
         return 0
     }
     unsafe "PollInit mapped PP() before any extra ring was created" {
+        // Edge: none; seq_cst counter of extra rings for leak accounting.
         return int((*pp).ring_extra.Load())
     }
 }
@@ -623,7 +623,11 @@ ReapOn(carrier: int, out: mut []*Op, k: int): int {
 
 // BlockingWaitOn is the token holder's wait in the kernel.
 BlockingWaitOn(carrier: int, timeout_ns: i64, out: mut []*Op): int {
-    return if IsUring() { UringWaitOn(carrier, timeout_ns, out) } else { EpollReap(timeout_ns, out, 0) }
+    return if IsUring() { UringWaitOn(
+        carrier,
+        timeout_ns,
+        out,
+    ) } else { EpollReap(timeout_ns, out, 0) }
 }
 
 /// PollWake makes one blocked PollWait return: the eventfd write wakes the

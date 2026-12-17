@@ -109,10 +109,10 @@ UnixOnKey(w: uint, code: i32, scancode: i32, action: i32, mods: i32) {
     down := action != 0
     SetHeldKey(r, key, down)
     EmitEvent(r, sys.Now(), EventKind.Key(
-        key: key,
-        layout: layout,
+        key,
+        layout,
         scancode: if scancode >= 0 { Trunc[u32](scancode) } else { 0 },
-        down: down,
+        down,
         repeat: action == 2,
         mods: UnixMods(mods),
     ), true)
@@ -140,7 +140,19 @@ UnixOnButton(w: uint, button: i32, action: i32, mods: i32) {
         y *= (*r).unix_pixel_scale[1]
     }
     SetHeldButton(r, b, down)
-    EmitEvent(r, sys.Now(), EventKind.Button(button: b, down: down, x: Cast[f32](x), y: Cast[f32](y), mods: UnixMods(mods), id: 0), true)
+    EmitEvent(
+        r,
+        sys.Now(),
+        EventKind.Button(
+            button: b,
+            down,
+            x: Cast[f32](x),
+            y: Cast[f32](y),
+            mods: UnixMods(mods),
+            id: 0,
+        ),
+        true,
+    )
 }
 
 UnixOnPointer(w: uint, x: f64, y: f64) {
@@ -155,7 +167,12 @@ UnixOnPointer(w: uint, x: f64, y: f64) {
 }
 
 UnixOnScroll(w: uint, x: f64, y: f64) {
-    EmitEvent(UnixCallbackRec(w), sys.Now(), EventKind.Wheel(dx: Cast[f32](x), dy: Cast[f32](y)), false)
+    EmitEvent(
+        UnixCallbackRec(w),
+        sys.Now(),
+        EventKind.Wheel(dx: Cast[f32](x), dy: Cast[f32](y)),
+        false,
+    )
 }
 
 UnixOnHover(w: uint, inside: i32) {

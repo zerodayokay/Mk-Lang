@@ -142,6 +142,25 @@ const (
 	rtioLeaks  = 200
 )
 
+// appendUnsafeModule appends mod to pkg.mk's unsafe_modules array whether
+// or not the array carries a trailing comma.
+func appendUnsafeModule(t *testing.T, text, mod string) string {
+	t.Helper()
+	at := strings.Index(text, "unsafe_modules: [")
+	end := -1
+	if at >= 0 {
+		end = strings.Index(text[at:], "]")
+	}
+	if end < 0 {
+		t.Fatal("pkg.mk: no unsafe_modules list")
+	}
+	before := strings.TrimRight(text[:at+end], " \t\r\n")
+	if strings.HasSuffix(before, ",") || strings.HasSuffix(before, "[") {
+		return text[:at+end] + `"` + mod + `", ` + text[at+end:]
+	}
+	return text[:at+end] + `, "` + mod + `"` + text[at+end:]
+}
+
 // buildRTIOProbe builds the probe for target (empty: the host) and returns
 // the executable's path.
 func buildRTIOProbe(t *testing.T, target string) string {
@@ -156,16 +175,7 @@ func buildRTIOProbe(t *testing.T, target string) string {
 	}
 	// The probe uses unsafe: append it to unsafe_modules, whatever the list
 	// holds.
-	text := string(manifest)
-	at := strings.Index(text, "unsafe_modules: [")
-	end := -1
-	if at >= 0 {
-		end = strings.Index(text[at:], "]")
-	}
-	if end < 0 {
-		t.Fatal("pkg.mk: no unsafe_modules list")
-	}
-	m := text[:at+end] + `, "rtioprobe"` + text[at+end:]
+	m := appendUnsafeModule(t, string(manifest), "rtioprobe")
 	root := t.TempDir()
 	fixtures := map[string]string{"pkg.mk": m, "rtioprobe/probe.mk": rtioProbe, "rtioprobe/probe2.mk": rtioProbe2, "rtioprobe/probe3.mk": rtioProbe3}
 	if err := os.MkdirAll(filepath.Join(root, "std", "rtioprobe"), 0o755); err != nil {

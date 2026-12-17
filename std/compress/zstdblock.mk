@@ -2,8 +2,8 @@
 // hostile input attacks; it lives apart from the frame and stream logic.
 //
 // What: ZBlock, which decodes one compressed block of RFC 8878 (section
-// 3.1.1.3) for ZstdDecoder (zstd.mk), with ZLiterals, ZSequences, ZHuff,
-// ZNorm, ZBuild and ZBits, the backward bit reader.
+// 3.1.1.3) for ZstdDecoder (zstd.mk), with ZTabs, ZHuff, ZLiterals, ZSetTable,
+// ZCopy and ZSequences (over the bitstream and FSE primitives in zstd_bits.mk).
 //
 // How: the literals section (raw, RLE, or Huffman coded in one or four
 // streams, with a new or the previous table), the sequences section
@@ -19,354 +19,6 @@
 // decoder took at construction. Part of the zstd decoder (zstd*.mk).
 
 import std.raw
-
-// ZBits reads a stream backward (RFC 8878 section 4.1: the stream's last
-// byte holds a 1 bit above its last bit, and bits are read from there
-// down). c holds the 8 bytes src[p..p + 8] little-endian, of which the top
-// used bits are consumed; s is the stream's first byte. The stream is
-// read exactly when p == s and used == 64; used above 64 is an overrun.
-struct ZBits {
-    c: u64
-    used: u64
-    p: int
-    s: int
-}
-
-// ZBitsInit starts b on the stream src[s..e]: false when it is empty or
-// its last byte holds no marker bit.
-ZBitsInit(b: mut ZBits, src: []u8, s: int, e: int): bool {
-    if e <= s {
-        return false
-    }
-    last := src[e - 1]
-    if last == 0 {
-        return false
-    }
-    hb := Trunc[u64](63 - raw.Clz64(u64(last)))
-    b.s = s
-    if e - s >= 8 {
-        b.p = e - 8
-        b.c = Le64(src, e - 8)
-        b.used = 8 - hb
-        return true
-    }
-    var c: u64 = 0
-    for j in 0..e - s {
-        c = c | (u64(src[s + j]) << Trunc[u64](8 * j))
-    }
-    b.p = s
-    b.c = c
-    b.used = Trunc[u64](8 - (e - s)) * 8 + 8 - hb
-    return true
-}
-
-// ZLook is the next n bits (0 to 56) without consuming them: the bits
-// past the stream's first bit read as 0, and after an overrun the value
-// is garbage of n bits, which ZReload and ZDone then refuse.
-ZLook(b: &ZBits, n: u64): u64 {
-    return ((b.c << (b.used & 63)) >> 1) >> ((63 - n) & 63)
-}
-
-// ZRead consumes and returns the next n bits (0 to 56).
-ZRead(b: mut ZBits, n: u64): u64 {
-    v := ZLook(&*b, n)
-    b.used += n
-    return v
-}
-
-// ZReload refills c so that at least 57 bits are held, or every bit left
-// when fewer remain; false after an overrun.
-ZReload(b: mut ZBits, src: []u8): bool {
-    if b.used > 64 {
-        return false
-    }
-    if b.p >= b.s + 8 {
-        b.p -= Trunc[int](b.used >> 3)
-        b.used = b.used & 7
-        b.c = Le64(src, b.p)
-        return true
-    }
-    if b.p == b.s {
-        return true
-    }
-    var nb := Trunc[int](b.used >> 3)
-    if b.p - nb < b.s {
-        nb = b.p - b.s
-    }
-    b.p -= nb
-    b.used -= Trunc[u64](nb) * 8
-    b.c = Le64(src, b.p)
-    return true
-}
-
-// ZLeft is the number of bits not yet consumed (used at most 64).
-ZLeft(b: &ZBits): int {
-    return (b.p - b.s) * 8 + 64 - Trunc[int](b.used)
-}
-
-// ZDone is whether the stream was read exactly to its first bit.
-ZDone(b: &ZBits): bool {
-    return b.p == b.s && b.used == 64
-}
-
-// ZFwd is the k bits (0 to 32) of src[0..end] that start at bit pos,
-// least significant first, the bits at and past end reading as 0.
-ZFwd(src: []u8, end: int, pos: int, k: int): int {
-    i := pos >> 3
-    var v: u64 = 0
-    var j := 0
-    for j < 6 && i + j < end {
-        v = v | (u64(src[i + j]) << Trunc[u64](8 * j))
-        j += 1
-    }
-    v = v >> Trunc[u64](pos & 7)
-    return Trunc[int](v & ((u64(1) << Trunc[u64](k)) - 1))
-}
-
-// ZNorm reads an FSE table description (RFC 8878 section 4.1.1) from
-// src[off..end] for the symbols 0 to max_sym with an accuracy log of at
-// most max_log: the normalized counts into norm (-1 for "less than 1"),
-// the log into lg. Returns the bytes it took, or -1 when the description
-// is corrupt. O(max_sym + bytes); allocates nothing. As the reference's
-// FSE_readNCount and Go's readFSE.
-ZNorm(src: []u8, off: int, end: int, max_sym: int, max_log: int, norm: mut [256]int, lg: mut int): int {
-    limit := end * 8
-    var pos := off * 8
-    if pos + 4 > limit {
-        return -1
-    }
-    log := ZFwd(src, end, pos, 4) + 5
-    pos += 4
-    if log > max_log {
-        return -1
-    }
-    var remaining := (1 << log) + 1
-    var threshold := 1 << log
-    var nbits := log + 1
-    var sym := 0
-    var prev0 := false
-    for remaining > 1 && sym <= max_sym {
-        if prev0 {
-            var z := sym
-            for {
-                if pos + 2 > limit {
-                    return -1
-                }
-                r := ZFwd(src, end, pos, 2)
-                pos += 2
-                z += r
-                if r != 3 {
-                    break
-                }
-            }
-            if z > max_sym {
-                return -1
-            }
-            for sym < z {
-                norm[sym] = 0
-                sym += 1
-            }
-            prev0 = false
-            continue
-        }
-        max := 2 * threshold - 1 - remaining
-        v := ZFwd(src, end, pos, nbits)
-        var count := 0
-        if v & (threshold - 1) < max {
-            count = v & (threshold - 1)
-            pos += nbits - 1
-        } else {
-            count = v & (2 * threshold - 1)
-            if count >= threshold {
-                count -= max
-            }
-            pos += nbits
-        }
-        if pos > limit {
-            return -1
-        }
-        count -= 1
-        remaining -= if count >= 0 { count } else { 1 }
-        norm[sym] = count
-        sym += 1
-        prev0 = count == 0
-        if remaining < 1 {
-            return -1
-        }
-        for remaining < threshold {
-            nbits -= 1
-            threshold = threshold >> 1
-        }
-    }
-    if remaining != 1 {
-        return -1
-    }
-    for sym <= max_sym {
-        norm[sym] = 0
-        sym += 1
-    }
-    *lg = log
-    return (pos + 7) / 8 - off
-}
-
-// ZBuild builds the FSE decoding table of the normalized counts
-// norm[0..n] with log lg into t[0..1 << lg]: each entry is its symbol, its
-// bit count << 8 and its next state's base << 16 (RFC 8878 section
-// 4.1.1, the reference's FSE_buildDTable). False when the spread does not
-// come back to 0, which counts that sum to the table size always do.
-ZBuild(norm: &[256]int, n: int, lg: int, t: mut []u32): bool {
-    size := 1 << lg
-    var high := size - 1
-    var next: [256]int = [0; 256]
-    for s in 0..n {
-        if norm[s] == -1 {
-            t[high] = Trunc[u32](s)
-            high -= 1
-            next[s] = 1
-        } else {
-            next[s] = norm[s]
-        }
-    }
-    step := (size >> 1) + (size >> 3) + 3
-    mask := size - 1
-    var pos := 0
-    for s in 0..n {
-        var c := norm[s]
-        for c > 0 {
-            c -= 1
-            t[pos] = Trunc[u32](s)
-            pos = (pos + step) & mask
-            for pos > high {
-                pos = (pos + step) & mask
-            }
-        }
-    }
-    if pos != 0 {
-        return false
-    }
-    for u in 0..size {
-        s := Trunc[int](t[u] & 0xFF)
-        ns := next[s]
-        next[s] = ns + 1
-        if ns < 1 {
-            return false
-        }
-        nb := lg - (63 - raw.Clz64(Trunc[u64](ns)))
-        base := (ns << nb) - size
-        t[u] = Trunc[u32](s | (nb << 8) | (base << 16))
-    }
-    return true
-}
-
-// Literal length codes 16 to 35 and match length codes 32 to 52: their
-// baselines and extra bits (RFC 8878 section 3.1.1.3.2.1.1).
-const ZLlBase: [20]u64 = [16, 18, 20, 22, 24, 28, 32, 40, 48, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
-const ZLlBits: [20]u64 = [1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-const ZMlBase: [21]u64 = [35, 37, 39, 41, 43, 47, 51, 59, 67, 83, 99, 131, 259, 515, 1027, 2051, 4099, 8195, 16387, 32771, 65539]
-const ZMlBits: [21]u64 = [1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-
-// The predefined distributions (RFC 8878 section 3.1.1.3.2.2).
-const ZLlNorm: [36]int = [4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1, -1, -1, -1, -1]
-const ZMlNorm: [53]int = [1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1]
-const ZOfNorm: [29]int = [1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1]
-
-// Sequence code kinds, and each one's largest symbol and accuracy log.
-const ZKLl = 0
-const ZKOf = 1
-const ZKMl = 2
-
-// ZSeqEntry is a sequence decoding table entry: the code's baseline in
-// bits 0 to 31, its extra bits in 32 to 39, the state's bit count in 40
-// to 47 and the next state's base in 48 to 63.
-ZSeqEntry(kind: int, sym: int, nb: int, next: int): u64 {
-    var base: u64 = 0
-    var add: u64 = 0
-    s := Trunc[u64](sym)
-    if kind == ZKLl {
-        if sym < 16 {
-            base = s
-        } else {
-            base = ZLlBase[sym - 16]
-            add = ZLlBits[sym - 16]
-        }
-    } else if kind == ZKMl {
-        if sym < 32 {
-            base = s + 3
-        } else {
-            base = ZMlBase[sym - 32]
-            add = ZMlBits[sym - 32]
-        }
-    } else {
-        base = u64(1) << s
-        add = s
-    }
-    return base | (add << 32) | (Trunc[u64](nb) << 40) | (Trunc[u64](next) << 48)
-}
-
-// ZSeqTable turns the FSE table t[0..1 << lg] of sequence codes of kind
-// into the sequence decoding table out.
-ZSeqTable(kind: int, t: []u32, lg: int, out: mut [512]u64) {
-    for u in 0..1 << lg {
-        e := t[u]
-        out[u] = ZSeqEntry(kind, Trunc[int](e & 0xFF), Trunc[int]((e >> 8) & 0xFF), Trunc[int](e >> 16))
-    }
-}
-
-// ZDefSeq is the decoding table of kind's predefined distribution,
-// computed at compile time.
-ZDefSeq(kind: int): [512]u64 {
-    var norm: [256]int = [0; 256]
-    var n := 0
-    var lg := 0
-    if kind == ZKLl {
-        n = 36
-        lg = 6
-        for i in 0..n {
-            norm[i] = ZLlNorm[i]
-        }
-    } else if kind == ZKMl {
-        n = 53
-        lg = 6
-        for i in 0..n {
-            norm[i] = ZMlNorm[i]
-        }
-    } else {
-        n = 29
-        lg = 5
-        for i in 0..n {
-            norm[i] = ZOfNorm[i]
-        }
-    }
-    var t: [512]u32 = [0; 512]
-    _ = ZBuild(&norm, n, lg, mut t)
-    var out: [512]u64 = [0; 512]
-    ZSeqTable(kind, &t, lg, mut out)
-    return out
-}
-
-// ZDef64 and ZDef32 keep the used part of a predefined table (2^6 or
-// 2^5 entries), so the binary holds 1,280 bytes of them, not 12 KiB.
-ZDef64(kind: int): [64]u64 {
-    full := ZDefSeq(kind)
-    var o: [64]u64 = [0; 64]
-    for u in 0..64 {
-        o[u] = full[u]
-    }
-    return o
-}
-
-ZDef32(kind: int): [32]u64 {
-    full := ZDefSeq(kind)
-    var o: [32]u64 = [0; 32]
-    for u in 0..32 {
-        o[u] = full[u]
-    }
-    return o
-}
-
-const ZLlDef: [64]u64 = ZDef64(ZKLl)
-const ZOfDef: [32]u64 = ZDef32(ZKOf)
-const ZMlDef: [64]u64 = ZDef64(ZKMl)
 
 // ZTabs is what a frame's blocks share: the Huffman table (hlog 0 before
 // the frame's first one), the three sequence tables with their logs (-1
@@ -389,8 +41,7 @@ struct ZTabs {
 // ZNewTabs is the state at a frame's start (RFC 8878 section 3.1.2.5: the
 // repeat offsets start at 1, 4 and 8).
 ZNewTabs(): ZTabs {
-    return ZTabs(ht: [0; 2048], hlog: 0, ll: [0; 512], of: [0; 512], ml: [0; 512], lll: -1, ofl: -1, mll: -1,
-        rep1: 1, rep2: 4, rep3: 8)
+    return ZTabs(lll: -1, ofl: -1, mll: -1, rep1: 1, rep2: 4, rep3: 8, ..zero)
 }
 
 // ZResetTabs puts z back to a frame's start without rebuilding the arrays.
@@ -431,7 +82,7 @@ ZHuff(z: mut ZTabs, src: []u8, off: int, end: int): int {
         if !ZBuild(&norm, 256, lg, mut t) {
             return -1
         }
-        var b := ZBits(c: 0, used: 0, p: 0, s: 0)
+        var b := Zero[ZBits]()
         if !ZBitsInit(mut b, src, i + k, i + hdr) {
             return -1
         }
@@ -552,7 +203,7 @@ ZHuff(z: mut ZTabs, src: []u8, off: int, end: int): int {
 // the table ht of log hlog. False unless the stream holds exactly
 // out.Len() symbols.
 ZHuffStream(ht: &[2048]u16, hlog: int, src: []u8, s: int, e: int, out: mut []u8): bool {
-    var b := ZBits(c: 0, used: 0, p: 0, s: 0)
+    var b := Zero[ZBits]()
     if !ZBitsInit(mut b, src, s, e) {
         return false
     }
@@ -569,13 +220,13 @@ ZHuffRun(b: mut ZBits, ht: &[2048]u16, lg: u64, src: []u8, out: mut []u8, i0: in
         if !ZReload(b, src) {
             return false
         }
-        v0 := ht[Trunc[int](ZLook(&*b, lg))]
+        v0 := ht[Trunc[int](ZLook(&b, lg))]
         b.used += u64(v0 & 0xFF)
-        v1 := ht[Trunc[int](ZLook(&*b, lg))]
+        v1 := ht[Trunc[int](ZLook(&b, lg))]
         b.used += u64(v1 & 0xFF)
-        v2 := ht[Trunc[int](ZLook(&*b, lg))]
+        v2 := ht[Trunc[int](ZLook(&b, lg))]
         b.used += u64(v2 & 0xFF)
-        v3 := ht[Trunc[int](ZLook(&*b, lg))]
+        v3 := ht[Trunc[int](ZLook(&b, lg))]
         b.used += u64(v3 & 0xFF)
         o := mut out[i..i + 4]
         o[0] = Trunc[u8](v0 >> 8)
@@ -588,12 +239,12 @@ ZHuffRun(b: mut ZBits, ht: &[2048]u16, lg: u64, src: []u8, out: mut []u8, i0: in
         if !ZReload(b, src) {
             return false
         }
-        v := ht[Trunc[int](ZLook(&*b, lg))]
+        v := ht[Trunc[int](ZLook(&b, lg))]
         b.used += u64(v & 0xFF)
         out[i] = Trunc[u8](v >> 8)
         i += 1
     }
-    return ZReload(b, src) && ZDone(&*b)
+    return ZReload(b, src) && ZDone(&b)
 }
 
 // ZHuff4Step decodes the next four symbols of b into o (refilled first);
@@ -602,13 +253,13 @@ ZHuff4Step(b: mut ZBits, ht: &[2048]u16, lg: u64, src: []u8, o: mut []u8): bool 
     if !ZReload(b, src) {
         return false
     }
-    v0 := ht[Trunc[int](ZLook(&*b, lg))]
+    v0 := ht[Trunc[int](ZLook(&b, lg))]
     b.used += u64(v0 & 0xFF)
-    v1 := ht[Trunc[int](ZLook(&*b, lg))]
+    v1 := ht[Trunc[int](ZLook(&b, lg))]
     b.used += u64(v1 & 0xFF)
-    v2 := ht[Trunc[int](ZLook(&*b, lg))]
+    v2 := ht[Trunc[int](ZLook(&b, lg))]
     b.used += u64(v2 & 0xFF)
-    v3 := ht[Trunc[int](ZLook(&*b, lg))]
+    v3 := ht[Trunc[int](ZLook(&b, lg))]
     b.used += u64(v3 & 0xFF)
     o[0] = Trunc[u8](v0 >> 8)
     o[1] = Trunc[u8](v1 >> 8)
@@ -627,12 +278,34 @@ ZHuff4Step(b: mut ZBits, ht: &[2048]u16, lg: u64, src: []u8, o: mut []u8): bool 
 // stream takes exactly the steps ZHuffStream would, so the output and the
 // verdict are the same; false unless every stream holds exactly its
 // symbols.
-ZHuff4(ht: &[2048]u16, hlog: int, src: []u8, a: int, e1: int, e2: int, e3: int, end: int, lit: mut []u8, seg: int, regen: int): bool {
-    var b0 := ZBits(c: 0, used: 0, p: 0, s: 0)
-    var b1 := ZBits(c: 0, used: 0, p: 0, s: 0)
-    var b2 := ZBits(c: 0, used: 0, p: 0, s: 0)
-    var b3 := ZBits(c: 0, used: 0, p: 0, s: 0)
-    if !ZBitsInit(mut b0, src, a, e1) || !ZBitsInit(mut b1, src, e1, e2) || !ZBitsInit(mut b2, src, e2, e3) || !ZBitsInit(mut b3, src, e3, end) {
+ZHuff4(
+    ht: &[2048]u16,
+    hlog: int,
+    src: []u8,
+    a: int,
+    e1: int,
+    e2: int,
+    e3: int,
+    end: int,
+    lit: mut []u8,
+    seg: int,
+    regen: int,
+): bool {
+    var b0 := Zero[ZBits]()
+    var b1 := Zero[ZBits]()
+    var b2 := Zero[ZBits]()
+    var b3 := Zero[ZBits]()
+    if !ZBitsInit(mut b0, src, a, e1) || !ZBitsInit(
+        mut b1,
+        src,
+        e1,
+        e2,
+    ) || !ZBitsInit(mut b2, src, e2, e3) || !ZBitsInit(
+        mut b3,
+        src,
+        e3,
+        end,
+    ) {
         return false
     }
     lg := Trunc[u64](hlog)
@@ -641,12 +314,38 @@ ZHuff4(ht: &[2048]u16, hlog: int, src: []u8, a: int, e1: int, e2: int, e3: int, 
     s3 := 3 * seg
     var i := 0
     for n3 - i >= 4 {
-        if !ZHuff4Step(mut b0, ht, lg, src, mut lit[i..i + 4]) || !ZHuff4Step(mut b1, ht, lg, src, mut lit[seg + i..seg + i + 4]) || !ZHuff4Step(mut b2, ht, lg, src, mut lit[s2 + i..s2 + i + 4]) || !ZHuff4Step(mut b3, ht, lg, src, mut lit[s3 + i..s3 + i + 4]) {
+        if !ZHuff4Step(mut b0, ht, lg, src, mut lit[i..i + 4]) || !ZHuff4Step(
+            mut b1,
+            ht,
+            lg,
+            src,
+            mut lit[seg + i..seg + i + 4],
+        ) || !ZHuff4Step(
+            mut b2,
+            ht,
+            lg,
+            src,
+            mut lit[s2 + i..s2 + i + 4],
+        ) || !ZHuff4Step(mut b3, ht, lg, src, mut lit[s3 + i..s3 + i + 4]) {
             return false
         }
         i += 4
     }
-    return ZHuffRun(mut b0, ht, lg, src, mut lit[0..seg], i) && ZHuffRun(mut b1, ht, lg, src, mut lit[seg..s2], i) && ZHuffRun(mut b2, ht, lg, src, mut lit[s2..s3], i) && ZHuffRun(mut b3, ht, lg, src, mut lit[s3..regen], i)
+    return ZHuffRun(mut b0, ht, lg, src, mut lit[0..seg], i) && ZHuffRun(
+        mut b1,
+        ht,
+        lg,
+        src,
+        mut lit[seg..s2],
+        i,
+    ) && ZHuffRun(mut b2, ht, lg, src, mut lit[s2..s3], i) && ZHuffRun(
+        mut b3,
+        ht,
+        lg,
+        src,
+        mut lit[s3..regen],
+        i,
+    )
 }
 
 // ZLiterals decodes the literals section at src[i..e] into lit and
@@ -847,7 +546,18 @@ ZCopy(w: mut []u8, from: int, to: int, n: int) {
 // of the window's previous segment when it has wrapped (0 when not), bmax
 // the block's largest output. lit is scratch of at least bmax bytes.
 // O(e - s + output); allocates nothing.
-ZBlock(z: mut ZTabs, src: []u8, s: int, e: int, lit: mut []u8, w: mut []u8, op: int, hist: int, old: int, bmax: int): int {
+ZBlock(
+    z: mut ZTabs,
+    src: []u8,
+    s: int,
+    e: int,
+    lit: mut []u8,
+    w: mut []u8,
+    op: int,
+    hist: int,
+    old: int,
+    bmax: int,
+): int {
     var nlit := 0
     var i := ZLiterals(z, src, s, e, lit, bmax, mut nlit)
     if i < 0 || i >= e {
@@ -907,8 +617,20 @@ ZBlock(z: mut ZTabs, src: []u8, s: int, e: int, lit: mut []u8, w: mut []u8, op: 
 // src[i..e] with z's tables, copying literals from lit and matches from w
 // (reaching into its old segment, which ends at old, when the window has
 // wrapped), and then the literals left; returns the output's end, or -1.
-ZSequences(z: mut ZTabs, src: []u8, i: int, e: int, nseq: int, lit: []u8, w: mut []u8, op: int, hist: int, old: int, bmax: int): int {
-    var b := ZBits(c: 0, used: 0, p: 0, s: 0)
+ZSequences(
+    z: mut ZTabs,
+    src: []u8,
+    i: int,
+    e: int,
+    nseq: int,
+    lit: []u8,
+    w: mut []u8,
+    op: int,
+    hist: int,
+    old: int,
+    bmax: int,
+): int {
+    var b := Zero[ZBits]()
     if !ZBitsInit(mut b, src, i, e) {
         return -1
     }

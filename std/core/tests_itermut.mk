@@ -68,12 +68,12 @@ test "Slice.IterMut works on linear elements inside HeapList" (sys: &System) {
     a := sys.heap.Alloc()
     var hl := HeapList[TiRes].New(a)
     onerr hl.FreeEach(a, fn(r: TiRes) {
-        TiRes(id: _) := r
+        TiRes(..) := r
     })
     for i in 1..5 {
         t := TiRes(id: i)
         onerr {
-            TiRes(id: _) := t
+            TiRes(..) := t
         }
         try hl.Push(a, t)
     }
@@ -81,13 +81,8 @@ test "Slice.IterMut works on linear elements inside HeapList" (sys: &System) {
         r.id *= 10
     }
     var sum := 0
-    for {
-        if x := hl.Pop() {
-            TiRes(id) := x
-            sum += id
-        } else {
-            break
-        }
+    for TiRes(id) := hl.Pop() {
+        sum += id
     }
     hl.FreeEmpty(a)
     Assert(sum == 100)

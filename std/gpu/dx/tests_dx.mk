@@ -11,7 +11,6 @@
 import c.windows
 import std.compress
 import std.encoding
-import std.mem
 import std.raw
 import std.rt
 import std.task
@@ -51,7 +50,7 @@ MakeRgba8GuarTable(triples: mut [132]u32, guar: mut [44]FormatRowCaps) {
         triples[i * 3] = 28 // DXGI_FORMAT_R8G8B8A8_UNORM
         triples[i * 3 + 1] = 28
         triples[i * 3 + 2] = 28
-        guar[i] = mem.Zeroed[FormatRowCaps]()
+        guar[i] = Zero[FormatRowCaps]()
     }
     // Index 4 is Bgra8UnormSrgb (guaranteed sampled/rt/blendable in portable table).
     triples[4 * 3] = 87
@@ -70,7 +69,7 @@ MakeRgba8GuarTable(triples: mut [132]u32, guar: mut [44]FormatRowCaps) {
 
 OpenTestDxDevice(heap: &Heap, io: Io): (dev: Device, is_sw: bool) {
     var triples: [132]u32 = [0; 132]
-    var guar: [44]FormatRowCaps = [mem.Zeroed[FormatRowCaps](); 44]
+    var guar: [44]FormatRowCaps = [Zero[FormatRowCaps](); 44]
     MakeRgba8GuarTable(mut triples, mut guar)
     sw := TestUseSoftware()
     opts := OpenOptions(
@@ -86,13 +85,13 @@ OpenTestDxDevice(heap: &Heap, io: Io): (dev: Device, is_sw: bool) {
         req_f32_filter: true,
         req_aniso: true,
     )
-    (dev, info, caps: _) := Open(heap, io, opts, &triples, &guar).Must()
+    (dev, info, ..) := Open(heap, io, opts, &triples, &guar).Must()
     if sw {
         Assert(info.is_software)
     } else {
         Assert(!info.is_software)
     }
-    return (dev: dev, is_sw: sw)
+    return (dev, is_sw: sw)
 }
 
 CreateHiddenHwndSys(arg: *u8) {
@@ -190,9 +189,9 @@ DxSkipReason(a: &Arena, io: Io): ?str {
         none {}
     }
     var triples: [132]u32 = [0; 132]
-    var guar: [44]FormatRowCaps = [mem.Zeroed[FormatRowCaps](); 44]
+    var guar: [44]FormatRowCaps = [Zero[FormatRowCaps](); 44]
     MakeRgba8GuarTable(mut triples, mut guar)
-    ads := Adapters(a, io, &triples, &guar) else { return some("no d3d12 adapter") }
+    ads := Adapters(a, io, &triples, &guar) else return some("no d3d12 adapter")
     for i in 0..ads.Len() {
         if !ads[i].is_software {
             return none
@@ -208,7 +207,7 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
     }
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
-    (dev: dev0, is_sw: _) := OpenTestDxDevice(sys.heap, sys.io)
+    (dev: dev0, ..) := OpenTestDxDevice(sys.heap, sys.io)
     var dev := dev0
     onerr dev.Close()
 
@@ -216,16 +215,60 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
     sb_dxil := DecodeTestBlob(&ar, TestPostInvertCsDxilZ)
     sb_cs := dev.CreateShader(sb_dxil).Must()
     sb_entries := [
-        LayoutEntrySpec(binding: 0, vis_vertex: false, vis_fragment: false, vis_compute: true, kind: 1, dynamic: false, read_only: true),
-        LayoutEntrySpec(binding: 1, vis_vertex: false, vis_fragment: false, vis_compute: true, kind: 1, dynamic: false, read_only: false),
+        LayoutEntrySpec(
+            binding: 0,
+            vis_vertex: false,
+            vis_fragment: false,
+            vis_compute: true,
+            kind: 1,
+            dynamic: false,
+            read_only: true,
+        ),
+        LayoutEntrySpec(
+            binding: 1,
+            vis_vertex: false,
+            vis_fragment: false,
+            vis_compute: true,
+            kind: 1,
+            dynamic: false,
+            read_only: false,
+        ),
     ]
     sb_grps := [sb_entries[..]]
-    sb_rs := dev.CreateRootSignature(&PipeLayoutSpec(groups: &sb_grps, immediates: 0, label: "sb_oob_rs")).Must()
+    sb_rs := dev.CreateRootSignature(&PipeLayoutSpec(
+        groups: &sb_grps,
+        immediates: 0,
+        label: "sb_oob_rs",
+    )).Must()
     sb_pso := dev.CreateComputePipeline(sys.io, sb_rs, sb_cs, "sb_oob_pso").Must()
 
-    buf_src := dev.CreateBuffer(&BufferSpec(size: 256, uniform: false, uniform_dynamic: false, storage: true, map_read: false, map_write: false, label: "src")).Must()
-    buf_dst := dev.CreateBuffer(&BufferSpec(size: 256, uniform: false, uniform_dynamic: false, storage: true, map_read: false, map_write: false, label: "dst")).Must()
-    buf_rb := dev.CreateBuffer(&BufferSpec(size: 256, uniform: false, uniform_dynamic: false, storage: false, map_read: true, map_write: false, label: "rb")).Must()
+    buf_src := dev.CreateBuffer(&BufferSpec(
+        size: 256,
+        uniform: false,
+        uniform_dynamic: false,
+        storage: true,
+        map_read: false,
+        map_write: false,
+        label: "src",
+    )).Must()
+    buf_dst := dev.CreateBuffer(&BufferSpec(
+        size: 256,
+        uniform: false,
+        uniform_dynamic: false,
+        storage: true,
+        map_read: false,
+        map_write: false,
+        label: "dst",
+    )).Must()
+    buf_rb := dev.CreateBuffer(&BufferSpec(
+        size: 256,
+        uniform: false,
+        uniform_dynamic: false,
+        storage: false,
+        map_read: true,
+        map_write: false,
+        label: "rb",
+    )).Must()
 
     var init_src := try ar.Slice[u8](256)
     var init_dst := try ar.Slice[u8](256)
@@ -244,9 +287,37 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
 
     dev.FlushPreSubmit(2).Must()
     sb_bars := [
-        BarrierSpec(is_tex: false, nh: buf_src, all_sub: true, first_mip: 0, mip_count: 1, first_layer: 0, layer_count: 1, plane_mask: 1, old_state: 0, new_state: 8, is_uav: false),
-        BarrierSpec(is_tex: false, nh: buf_dst, all_sub: true, first_mip: 0, mip_count: 1, first_layer: 0, layer_count: 1, plane_mask: 1, old_state: 0, new_state: 16, is_uav: false),
-        BarrierSpec(is_tex: false, nh: buf_dst, all_sub: true, first_mip: 0, mip_count: 1, first_layer: 0, layer_count: 1, plane_mask: 1, old_state: 16, new_state: 256, is_uav: false),
+        BarrierSpec(
+            nh: buf_src,
+            all_sub: true,
+            mip_count: 1,
+            layer_count: 1,
+            plane_mask: 1,
+            new_state: 8,
+            ..zero
+        ),
+        BarrierSpec(
+            nh: buf_dst,
+            all_sub: true,
+            mip_count: 1,
+            layer_count: 1,
+            plane_mask: 1,
+            new_state: 16,
+            ..zero
+        ),
+        BarrierSpec(
+            is_tex: false,
+            nh: buf_dst,
+            all_sub: true,
+            first_mip: 0,
+            mip_count: 1,
+            first_layer: 0,
+            layer_count: 1,
+            plane_mask: 1,
+            old_state: 16,
+            new_state: 256,
+            is_uav: false,
+        ),
     ]
     sb_words := [
         TestPackHdr(1, 2, 0, 0), u64(2),
@@ -272,16 +343,56 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
     cb_dxbc := DecodeTestBlob(&ar, TestCbvOobCsDxbcZ)
     cb_cs := dev.CreateShader(cb_dxbc).Must()
     cb_entries := [
-        LayoutEntrySpec(binding: 0, vis_vertex: false, vis_fragment: false, vis_compute: true, kind: 0, dynamic: false, read_only: true),
-        LayoutEntrySpec(binding: 1, vis_vertex: false, vis_fragment: false, vis_compute: true, kind: 1, dynamic: false, read_only: false),
+        LayoutEntrySpec(
+            vis_compute: true,
+            read_only: true,
+            ..zero
+        ),
+        LayoutEntrySpec(
+            binding: 1,
+            vis_vertex: false,
+            vis_fragment: false,
+            vis_compute: true,
+            kind: 1,
+            dynamic: false,
+            read_only: false,
+        ),
     ]
     cb_grps := [cb_entries[..]]
-    cb_rs := dev.CreateRootSignature(&PipeLayoutSpec(groups: &cb_grps, immediates: 0, label: "cb_oob_rs")).Must()
+    cb_rs := dev.CreateRootSignature(&PipeLayoutSpec(
+        groups: &cb_grps,
+        immediates: 0,
+        label: "cb_oob_rs",
+    )).Must()
     cb_pso := dev.CreateComputePipeline(sys.io, cb_rs, cb_cs, "cb_oob_pso").Must()
 
-    cb_buf := dev.CreateBuffer(&BufferSpec(size: 512, uniform: true, uniform_dynamic: false, storage: false, map_read: false, map_write: false, label: "cb")).Must()
-    cb_dst := dev.CreateBuffer(&BufferSpec(size: 256, uniform: false, uniform_dynamic: false, storage: true, map_read: false, map_write: false, label: "cb_dst")).Must()
-    cb_rb := dev.CreateBuffer(&BufferSpec(size: 256, uniform: false, uniform_dynamic: false, storage: false, map_read: true, map_write: false, label: "cb_rb")).Must()
+    cb_buf := dev.CreateBuffer(&BufferSpec(
+        size: 512,
+        uniform: true,
+        uniform_dynamic: false,
+        storage: false,
+        map_read: false,
+        map_write: false,
+        label: "cb",
+    )).Must()
+    cb_dst := dev.CreateBuffer(&BufferSpec(
+        size: 256,
+        uniform: false,
+        uniform_dynamic: false,
+        storage: true,
+        map_read: false,
+        map_write: false,
+        label: "cb_dst",
+    )).Must()
+    cb_rb := dev.CreateBuffer(&BufferSpec(
+        size: 256,
+        uniform: false,
+        uniform_dynamic: false,
+        storage: false,
+        map_read: true,
+        map_write: false,
+        label: "cb_rb",
+    )).Must()
 
     var cb_init := try ar.Slice[u8](512)
     for k in 0..64 {
@@ -301,8 +412,28 @@ test "dx bounds check: DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS on Struct
 
     dev.FlushPreSubmit(4).Must()
     cb_bars := [
-        BarrierSpec(is_tex: false, nh: cb_dst, all_sub: true, first_mip: 0, mip_count: 1, first_layer: 0, layer_count: 1, plane_mask: 1, old_state: 0, new_state: 16, is_uav: false),
-        BarrierSpec(is_tex: false, nh: cb_dst, all_sub: true, first_mip: 0, mip_count: 1, first_layer: 0, layer_count: 1, plane_mask: 1, old_state: 16, new_state: 256, is_uav: false),
+        BarrierSpec(
+            nh: cb_dst,
+            all_sub: true,
+            mip_count: 1,
+            layer_count: 1,
+            plane_mask: 1,
+            new_state: 16,
+            ..zero
+        ),
+        BarrierSpec(
+            is_tex: false,
+            nh: cb_dst,
+            all_sub: true,
+            first_mip: 0,
+            mip_count: 1,
+            first_layer: 0,
+            layer_count: 1,
+            plane_mask: 1,
+            old_state: 16,
+            new_state: 256,
+            is_uav: false,
+        ),
     ]
     cb_words := [
         TestPackHdr(1, 2, 0, 0), u64(1),
@@ -353,14 +484,18 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
     Assert(hwnd != 0)
     defer DestroyHiddenTestHwnd(hwnd)
 
-    (dev: dev0, is_sw: _) := OpenTestDxDevice(sys.heap, sys.io)
+    (dev: dev0, ..) := OpenTestDxDevice(sys.heap, sys.io)
     var dev := dev0
     onerr dev.Close()
 
     vs := dev.CreateShader(DecodeTestBlob(&ar, TestTriVsDxilZ)).Must()
     ps := dev.CreateShader(DecodeTestBlob(&ar, TestTriPsDxilZ)).Must()
     var empty_grps: [0][]LayoutEntrySpec = []
-    rs := dev.CreateRootSignature(&PipeLayoutSpec(groups: &empty_grps, immediates: 0, label: "sc_rs")).Must()
+    rs := dev.CreateRootSignature(&PipeLayoutSpec(
+        groups: &empty_grps,
+        immediates: 0,
+        label: "sc_rs",
+    )).Must()
     targets := [ColorTargetSpec(
         dxgi_format: 91,
         blend_enable: false,
@@ -376,31 +511,17 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
         fs_nh: ps,
         attrs: &empty_attrs,
         topology: 3,
-        has_strip_cut: false,
-        strip_cut_u32: false,
-        cull: 0,
-        front_ccw: false,
-        depth_clip_disable: false,
         targets: &targets,
-        has_depth: false,
-        depth_dxgi: 0,
-        depth_write: false,
         depth_compare: 7,
-        stencil_enable: false,
-        stencil_read_mask: 0,
-        stencil_write_mask: 0,
         stencil_front: StencilFaceSpec(compare: 7, on_fail: 0, on_depth_fail: 0, on_pass: 0),
         stencil_back: StencilFaceSpec(compare: 7, on_fail: 0, on_depth_fail: 0, on_pass: 0),
-        bias_constant: 0,
-        bias_slope: 0.0,
-        bias_clamp: 0.0,
         samples: 1,
-        alpha_to_coverage: false,
         label: "sc_pso",
+        ..zero
     )).Must()
 
     sc_spec := SwapchainSpec(
-        hwnd: hwnd,
+        hwnd,
         width: 64,
         height: 64,
         dxgi_res: 87,
@@ -423,28 +544,24 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
     for _ in 0..4 {
         aq := dev.AcquireSwapchain(sys.io, sc, sc_view, 64, 64).Must()
         Assert(aq.status == 0)
-        var cols: [8]PassColorSpec = [mem.Zeroed[PassColorSpec](); 8]
+        var cols: [8]PassColorSpec = [Zero[PassColorSpec](); 8]
         cols[0] = PassColorSpec(
             is_swapchain: true,
             res_ptr: aq.res_ptr,
             rtv_ptr: aq.rtv_ptr,
-            has_resolve: false,
-            resolve_res_ptr: 0,
-            resolve_sub: 0,
-            src_sub: 0,
             dxgi_format: 91,
-            load_op: 0,
             clear_r: 0.1,
             clear_g: 0.2,
             clear_b: 0.3,
             clear_a: 1.0,
+            ..zero
         )
         passes := [PassReplaySpec(
             width: 64,
             height: 64,
             color_count: 1,
             colors: cols,
-            depth: mem.Zeroed[PassDepthSpec](),
+            depth: Zero[PassDepthSpec](),
         )]
         words := [
             TestPackHdr(2, 1, 0, 0),
@@ -473,23 +590,23 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
     dev.ResizeSwapchain(sys.io, sc, sc_view, 128, 96, mut ser).Must()
     aq_r := dev.AcquireSwapchain(sys.io, sc, sc_view, 128, 96).Must()
     Assert(aq_r.status == 0)
-    var rcols: [8]PassColorSpec = [mem.Zeroed[PassColorSpec](); 8]
+    var rcols: [8]PassColorSpec = [Zero[PassColorSpec](); 8]
     rcols[0] = PassColorSpec(
         is_swapchain: true,
         res_ptr: aq_r.res_ptr,
         rtv_ptr: aq_r.rtv_ptr,
-        has_resolve: false,
-        resolve_res_ptr: 0,
-        resolve_sub: 0,
-        src_sub: 0,
         dxgi_format: 91,
-        load_op: 0,
         clear_r: 0.5,
-        clear_g: 0.0,
-        clear_b: 0.0,
         clear_a: 1.0,
+        ..zero
     )
-    rpasses := [PassReplaySpec(width: 128, height: 96, color_count: 1, colors: rcols, depth: mem.Zeroed[PassDepthSpec]())]
+    rpasses := [PassReplaySpec(
+        width: 128,
+        height: 96,
+        color_count: 1,
+        colors: rcols,
+        depth: Zero[PassDepthSpec](),
+    )]
     rwords := [TestPackHdr(2, 1, 0, 0), TestPackHdr(3, 1, 0, 0)]
     rspans := [MakeChunkSpan(&rwords)]
     dev.ReplayAndSubmit(&rspans, &empty_bars, "".AsBytes(), &rpasses, false, ser).Must()
@@ -509,23 +626,23 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
     dev.ResizeSwapchain(sys.io, sc, sc_view, 64, 64, mut ser).Must()
     aq_ok := dev.AcquireSwapchain(sys.io, sc, sc_view, 64, 64).Must()
     Assert(aq_ok.status == 0)
-    var ok_cols: [8]PassColorSpec = [mem.Zeroed[PassColorSpec](); 8]
+    var ok_cols: [8]PassColorSpec = [Zero[PassColorSpec](); 8]
     ok_cols[0] = PassColorSpec(
         is_swapchain: true,
         res_ptr: aq_ok.res_ptr,
         rtv_ptr: aq_ok.rtv_ptr,
-        has_resolve: false,
-        resolve_res_ptr: 0,
-        resolve_sub: 0,
-        src_sub: 0,
         dxgi_format: 91,
-        load_op: 0,
-        clear_r: 0.0,
         clear_g: 0.5,
-        clear_b: 0.0,
         clear_a: 1.0,
+        ..zero
     )
-    ok_passes := [PassReplaySpec(width: 64, height: 64, color_count: 1, colors: ok_cols, depth: mem.Zeroed[PassDepthSpec]())]
+    ok_passes := [PassReplaySpec(
+        width: 64,
+        height: 64,
+        color_count: 1,
+        colors: ok_cols,
+        depth: Zero[PassDepthSpec](),
+    )]
     dev.ReplayAndSubmit(&rspans, &empty_bars, "".AsBytes(), &ok_passes, false, ser).Must()
     _ = dev.PresentSwapchain(sc, ser).Must()
     ser += 1
@@ -540,7 +657,7 @@ test "dx swapchain: acquire, render, present, resize, hidden, abandon, waitable 
     var saw_loss := false
     _ = dev.WaitSerial(sys.io, ser) else e {
         match e {
-            DxFail(kind, code: _, call: _, at: _) {
+            DxFail(kind, ..) {
                 if kind == ErrKind.DeviceLostRemoved || kind == ErrKind.DeviceLostHung || kind == ErrKind.DeviceLostUnknown {
                     saw_loss = true
                 }
@@ -570,12 +687,12 @@ test "dx planted bug: SkipPassBarrier fails Strict debug layer on swapchain Pres
     Assert(hwnd != 0)
     defer DestroyHiddenTestHwnd(hwnd)
 
-    (dev: dev0, is_sw: _) := OpenTestDxDevice(sys.heap, sys.io)
+    (dev: dev0, ..) := OpenTestDxDevice(sys.heap, sys.io)
     var dev := dev0
     onerr dev.Close()
 
     sc_spec := SwapchainSpec(
-        hwnd: hwnd,
+        hwnd,
         width: 64,
         height: 64,
         dxgi_res: 87,
@@ -589,23 +706,22 @@ test "dx planted bug: SkipPassBarrier fails Strict debug layer on swapchain Pres
     sc_view := sc_r.view_nh
     aq := dev.AcquireSwapchain(sys.io, sc, sc_view, 64, 64).Must()
     Assert(aq.status == 0)
-    var cols: [8]PassColorSpec = [mem.Zeroed[PassColorSpec](); 8]
+    var cols: [8]PassColorSpec = [Zero[PassColorSpec](); 8]
     cols[0] = PassColorSpec(
         is_swapchain: true,
         res_ptr: aq.res_ptr,
         rtv_ptr: aq.rtv_ptr,
-        has_resolve: false,
-        resolve_res_ptr: 0,
-        resolve_sub: 0,
-        src_sub: 0,
         dxgi_format: 91,
-        load_op: 0,
-        clear_r: 0.0,
-        clear_g: 0.0,
-        clear_b: 0.0,
         clear_a: 1.0,
+        ..zero
     )
-    passes := [PassReplaySpec(width: 64, height: 64, color_count: 1, colors: cols, depth: mem.Zeroed[PassDepthSpec]())]
+    passes := [PassReplaySpec(
+        width: 64,
+        height: 64,
+        color_count: 1,
+        colors: cols,
+        depth: Zero[PassDepthSpec](),
+    )]
     words := [TestPackHdr(2, 1, 0, 0), TestPackHdr(3, 1, 0, 0)]
     spans := [MakeChunkSpan(&words)]
     var empty_bars: [0]BarrierSpec = []

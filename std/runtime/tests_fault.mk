@@ -100,9 +100,7 @@ test "Filter one that passes leaves Mk's report unchanged [exit 101: panic: inva
     ps := PageSizeOf()
     unsafe "AddFaultFilter is unsafe only; vm's functions too" {
         _ = AddFaultFilter(PassAll)
-        r := vm.Reserve(ps, ps) else {
-            return
-        }
+        r := vm.Reserve(ps, ps) else return
         r.Commit(0, ps) else {}
         r.Protect(0, ps, vm.Prot.None) else {}
         FaultKindSeen.Store(ProtectedRead(r.Base()))
@@ -112,7 +110,22 @@ test "Filter one that passes leaves Mk's report unchanged [exit 101: panic: inva
 
 // The x86_64 code `mov rax, [0x10]` (8 bytes, an access fault at a code
 // region's pc), then `mov eax, 42; ret`.
-const LoadNull: []u8 = [0x48, 0x8B, 0x04, 0x25, 0x10, 0x00, 0x00, 0x00, 0xB8, 0x2A, 0x00, 0x00, 0x00, 0xC3]
+const LoadNull: []u8 = [
+    0x48,
+    0x8B,
+    0x04,
+    0x25,
+    0x10,
+    0x00,
+    0x00,
+    0x00,
+    0xB8,
+    0x2A,
+    0x00,
+    0x00,
+    0x00,
+    0xC3,
+]
 
 // The aarch64 code that loads from 0x10 (the load at byte 4, an access
 // fault at a code region's pc), then returns 42.
@@ -120,7 +133,7 @@ const LoadNullArm64: []u8 = [
     0x00, 0x02, 0x80, 0xD2, // movz x0, #0x10
     0x00, 0x00, 0x40, 0xF9, // ldr x0, [x0]
     0x40, 0x05, 0x80, 0x52, // movz w0, #42
-    0xC0, 0x03, 0x5F, 0xD6  // ret
+    0xC0, 0x03, 0x5F, 0xD6, // ret
 ]
 
 // LoadCode is the target's LoadNull.
@@ -140,9 +153,7 @@ LoadLen(): uint {
 // PutCode writes code at offset o of c through an Edit window and flushes it.
 PutCode(c: mut vm.CodeRegion, o: int, code: []u8): bool {
     unsafe "vm's functions are unsafe only" {
-        var w := c.Edit() else {
-            return false
-        }
+        var w := c.Edit() else return false
         defer w.Done()
         var b := w.Bytes()
         for i in 0..code.Len() {
@@ -276,9 +287,7 @@ CodeFault(filter: bool) {
         if filter {
             _ = AddFaultFilter(PassAll)
         }
-        var c := vm.CodeRegion.New(64) else {
-            return
-        }
+        var c := vm.CodeRegion.New(64) else return
         defer c.Release()
         _ = PutCode(mut c, 0, LoadCode())
         FaultKindSeen.Store(u64(CallCode(c.Entry(0))))
@@ -300,14 +309,12 @@ const CallSelf: []u8 = [0xE8, 0xFB, 0xFF, 0xFF, 0xFF]
 // a function's prologue does, and calls its own start again.
 const CallSelfArm64: []u8 = [
     0xFD, 0x7B, 0xBF, 0xA9, // 1: stp x29, x30, [sp, #-16]!
-    0xFF, 0xFF, 0xFF, 0x97  // bl 1b
+    0xFF, 0xFF, 0xFF, 0x97, // bl 1b
 ]
 
 OverflowInRegion() {
     unsafe "vm's functions are unsafe only; the code is CallSelf's" {
-        var c := vm.CodeRegion.New(4096) else {
-            return
-        }
+        var c := vm.CodeRegion.New(4096) else return
         defer c.Release()
         _ = PutCode(mut c, 0, if Target.arch == Arch.Arm64 { CallSelfArm64 } else { CallSelf })
         FaultKindSeen.Store(u64(CallCode(c.Entry(0))))
@@ -343,9 +350,7 @@ FaultingFilter(c: &FaultContext): FaultAction {
 test "Filter a fault inside a filter is reported as one, not filtered again [exit 101: fault in a fault filter]" {
     ps := PageSizeOf()
     unsafe "AddFaultFilter is unsafe only; vm's functions too" {
-        r := vm.Reserve(2 * ps, ps) else {
-            return
-        }
+        r := vm.Reserve(2 * ps, ps) else return
         r.Commit(0, 2 * ps) else {}
         r.Protect(0, 2 * ps, vm.Prot.None) else {}
         FaultPage.Store(u64(r.Base()) + Cast[u64](ps))
@@ -376,18 +381,14 @@ ProtectedRead(addr: uint): u64 {
 HoldThen(n: int): int {
     unsafe "vm's functions are unsafe only; the code is LoadCode's" {
         if n == 0 {
-            var c := vm.CodeRegion.New(4096) else {
-                return 5
-            }
+            var c := vm.CodeRegion.New(4096) else return 5
             defer c.Release()
             if !PutCode(mut c, 0, LoadCode()) {
                 return 4
             }
             return int(CallCode(c.Entry(0)))
         }
-        h := vm.CodeRegion.New(4096) else {
-            return 3
-        }
+        h := vm.CodeRegion.New(4096) else return 3
         r := HoldThen(n - 1)
         h.Release()
         return r
@@ -627,7 +628,10 @@ KindTask(ok: &raw.Atomic[u64]) {
     base := rt.SlotBase(rt.SlotTop(a))
     ps := PageSizeOf()
     guard := Cast[uint](if ps > 4096 { ps } else { 4096 })
-    if base != 0 && KindOf(2, base + 16) == FaultKind.Stack && KindOf(2, base + 2 * guard) == FaultKind.Access && KindOf(2, base + guard - 1) == FaultKind.Stack {
+    if base != 0 && KindOf(2, base + 16) == FaultKind.Stack && KindOf(
+        2,
+        base + 2 * guard,
+    ) == FaultKind.Access && KindOf(2, base + guard - 1) == FaultKind.Stack {
         ok.Store(1)
     }
 }
@@ -638,7 +642,10 @@ test "Filter KindOf: a task slot's guard page is Stack, other addresses Access" 
         s.go KindTask(&ok)
     }
     Assert(ok.Load() == 1)
-    Assert(KindOf(1, 0) == FaultKind.Stack && KindOf(3, 0) == FaultKind.Illegal && KindOf(2, 16) == FaultKind.Access)
+    Assert(KindOf(1, 0) == FaultKind.Stack && KindOf(3, 0) == FaultKind.Illegal && KindOf(
+        2,
+        16,
+    ) == FaultKind.Access)
 }
 
 // FaultContext numbers the registers as the target encodes them, on the
@@ -708,7 +715,7 @@ const RegCodeArm64: []u8 = [
     0xFB, 0x73, 0x44, 0xA9, // 172: ldp x27, x28, [sp, #64]
     0xFD, 0x7B, 0x45, 0xA9, // 176: ldp x29, x30, [sp, #80]
     0xFF, 0x83, 0x01, 0x91, // 180: add sp, sp, #96
-    0xC0, 0x03, 0x5F, 0xD6  // 184: ret
+    0xC0, 0x03, 0x5F, 0xD6, // 184: ret
 ]
 const RegLoadAtArm64: int = 148
 
@@ -823,7 +830,7 @@ const Ud2: []u8 = [0x0F, 0x0B, 0xB8, 0x2A, 0x00, 0x00, 0x00, 0xC3]
 const UdfArm64: []u8 = [
     0x00, 0x00, 0x00, 0x00, // udf #0
     0x40, 0x05, 0x80, 0x52, // movz w0, #42
-    0xC0, 0x03, 0x5F, 0xD6  // ret
+    0xC0, 0x03, 0x5F, 0xD6, // ret
 ]
 
 // SkipUd2 resumes past an Illegal fault at a code region's ud2 or udf (2
@@ -902,7 +909,7 @@ test "Filter Linux and macOS take a fault as Mk's by its pc, its thread or its s
 // first word.
 const RetArm64: [8]u8 = [
     0x00, 0x00, 0x80, 0x52, // movz w0, #0
-    0xC0, 0x03, 0x5F, 0xD6  // ret
+    0xC0, 0x03, 0x5F, 0xD6, // ret
 ]
 
 // RetLen is the length of the code WriteRetAt writes.
@@ -1055,9 +1062,7 @@ test "Filter a page a reserved code region commits is sealed until Edit" {
 test "Filter a call into an uncommitted page of a reserved code region is a fault in one [exit 101: fault in a code region]" {
     ps := PageSizeOf()
     unsafe "vm's functions are unsafe only" {
-        var c := vm.CodeRegion.Reserve(2 * ps) else {
-            return
-        }
+        var c := vm.CodeRegion.Reserve(2 * ps) else return
         defer c.Release()
         c.Commit(0, ps) else {}
         FaultKindSeen.Store(u64(CallCode(c.Entry(ps))))

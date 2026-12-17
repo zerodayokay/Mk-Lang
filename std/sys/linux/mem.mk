@@ -23,7 +23,15 @@ const MapNoReserve: uint = 0x4000
 // Map is mmap with no file; null on failure.
 Map(p: *u8, size: int, prot: uint, flags: uint): *u8 {
     unsafe "system call; p is a hint, or under MapFixed a range the caller reserved that holds nothing live" {
-        r := Syscall(Nrs().mmap, raw.Addr(p), Trunc[uint](size), prot, flags, 0xFFFF_FFFF_FFFF_FFFF, 0)
+        r := Syscall(
+            Nrs().mmap,
+            raw.Addr(p),
+            Trunc[uint](size),
+            prot,
+            flags,
+            0xFFFF_FFFF_FFFF_FFFF,
+            0,
+        )
         return if IsErr(r) { raw.Null[u8]() } else { raw.FromAddr[u8](Trunc[uint](r)) }
     }
 }
@@ -170,7 +178,15 @@ export Release(p: *u8, size: int) {
 /// O(1): one system call; allocates nothing.
 export GuardPage(p: *u8): bool {
     unsafe "system call; p is a page of a reservation the caller owns, holding nothing live" {
-        return !IsErr(Syscall(Nrs().mprotect, raw.Addr(p), Trunc[uint](PageSize()), ProtNone, 0, 0, 0))
+        return !IsErr(Syscall(
+            Nrs().mprotect,
+            raw.Addr(p),
+            Trunc[uint](PageSize()),
+            ProtNone,
+            0,
+            0,
+            0,
+        ))
     }
 }
 
@@ -199,7 +215,15 @@ const MadvGuardInstall: uint = 102
 export GuardStack(p: *u8): bool {
     unsafe "system call; p is the unused lowest page of a stack slot the caller owns" {
         for {
-            r := Syscall(Nrs().madvise, raw.Addr(p), Trunc[uint](PageSize()), MadvGuardInstall, 0, 0, 0)
+            r := Syscall(
+                Nrs().madvise,
+                raw.Addr(p),
+                Trunc[uint](PageSize()),
+                MadvGuardInstall,
+                0,
+                0,
+                0,
+            )
             if r != -4 {
                 return !IsErr(r)
             }

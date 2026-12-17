@@ -71,7 +71,14 @@ ReadExtensions(der: []u8, list: &El): Malformed!Ext {
 // in place when short_form is true and they are in the short form, else always
 // with the cursor: the test's two walks.
 ReadExtensionsBy(der: []u8, list: &El, short_form: bool): Malformed!Ext {
-    var out := Ext(flags: 0, path_len: -1, key_usage: 0, san: NoSpan, permitted: NoSpan, excluded: NoSpan)
+    var out := Ext(
+        flags: 0,
+        path_len: -1,
+        key_usage: 0,
+        san: NoSpan,
+        permitted: NoSpan,
+        excluded: NoSpan,
+    )
     var seen_at: [64]int = [0; 64]
     var seen_end: [64]int = [0; 64]
     var n := 0
@@ -85,7 +92,7 @@ ReadExtensionsBy(der: []u8, list: &El, short_form: bool): Malformed!Ext {
         var oid_at := 0
         var oid_end := 0
         var critical := false
-        var ve := El(tag: 4, class: 0, cons: false, start: 0, at: 0, end: 0)
+        var ve := El(tag: 4, ..zero)
         var short := false
         if short_form && start + 1 < c.end && der[start] == 0x30 && der[start + 1] < 0x80 && int(der[start + 1]) <= c.end - start - 2 {
             end := start + 2 + int(der[start + 1])
@@ -107,7 +114,7 @@ ReadExtensionsBy(der: []u8, list: &El, short_form: bool): Malformed!Ext {
                 if ok && r + 1 < end && der[r] == 0x04 && der[r + 1] < 0x80 && int(der[r + 1]) == end - r - 2 {
                     oid_at = at
                     oid_end = oend
-                    ve = El(tag: 4, class: 0, cons: false, start: r, at: r + 2, end: end)
+                    ve = El(tag: 4, class: 0, cons: false, start: r, at: r + 2, end)
                     c.pos = end
                     short = true
                 }

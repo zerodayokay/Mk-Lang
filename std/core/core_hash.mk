@@ -56,7 +56,7 @@ HashKeyOf(b: []u8): HashKey {
 /// for keys from untrusted input use HashKey.New(io). O(1); allocates
 /// nothing and cannot fail.
 export HashKey.Of(k0: u64, k1: u64): HashKey {
-    return HashKey(k0: k0, k1: k1)
+    return HashKey(k0, k1)
 }
 
 /// The SipHash words (k0, k1) of key, for std.hash.Sip13. Only std's own
@@ -289,21 +289,26 @@ Hasher.Round(mut self) {
 /// can give them one probe sequence and make each map operation O(n), so
 /// keys from untrusted input belong in a map made with NewKeyed. O(1).
 export NewHasher(): Hasher {
-    return Hasher(v0: FoldF0, v1: 0, v2: FoldF4, v3: 0, tail: 0, ntail: 0, total: 0, sip: false, half: false)
+    return Hasher(v0: FoldF0, v2: FoldF4, ..zero)
 }
 
 // NewHasherKeyed is the initial SipHash-1-3 state under the key (k0, k1),
 // the hasher of NewKeyed's tables.
 NewHasherKeyed(k0: u64, k1: u64): Hasher {
-    return Hasher(v0: 0x736f6d6570736575 ^ k0, v1: 0x646f72616e646f6d ^ k1,
-        v2: 0x6c7967656e657261 ^ k0, v3: 0x7465646279746573 ^ k1,
-        tail: 0, ntail: 0, total: 0, sip: true, half: false)
+    return Hasher(
+        v0: 0x736f6d6570736575 ^ k0,
+        v1: 0x646f72616e646f6d ^ k1,
+        v2: 0x6c7967656e657261 ^ k0,
+        v3: 0x7465646279746573 ^ k1,
+        sip: true,
+        ..zero
+    )
 }
 
 /// Finishes h and returns the 64-bit hash. O(1).
 export HashFinish(h: mut Hasher): u64 {
     if !h.sip {
-        return FoldFinish(&*h)
+        return FoldFinish(&h)
     }
     b := ((Trunc[u64](h.total) & 0xFF) << 56) | h.tail
     h.Compress(b)
@@ -370,7 +375,10 @@ FoldStr[K](s: str): u64 {
             } else if n > 0 {
                 m := n >> 1
                 e := n -% 1
-                t = u64(raw.Read(p)) | (u64(raw.Read(raw.Offset(p, m))) << ((8 *% m) & 63)) | (u64(raw.Read(raw.Offset(p, e))) << ((8 *% e) & 63))
+                t = u64(raw.Read(p)) | (u64(raw.Read(raw.Offset(
+                    p,
+                    m,
+                ))) << ((8 *% m) & 63)) | (u64(raw.Read(raw.Offset(p, e))) << ((8 *% e) & 63))
             }
             t = t | (Trunc[u64](0xFF) << ((8 *% n) & 63))
             return FoldEnd(t ^ FoldF0, FoldF2 ^ Trunc[u64](n +% 1))
@@ -405,7 +413,10 @@ FoldStr[K](s: str): u64 {
         r := n -% i
         var t: u64 = 0
         if r > 0 {
-            t = raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(p, n -% 8))) >> ((64 -% 8 *% r) & 63)
+            t = raw.ReadUnaligned(raw.PtrCast[
+                u8,
+                u64,
+            ](raw.Offset(p, n -% 8))) >> ((64 -% 8 *% r) & 63)
         }
         t = t | (Trunc[u64](0xFF) << ((8 *% r) & 63))
         if r == 7 {
@@ -458,7 +469,7 @@ SipRound(s: Sip): Sip {
     v1 = raw.RotL64(v1, 17)
     v1 = v1 ^ v2
     v2 = raw.RotL64(v2, 32)
-    return Sip(v0: v0, v1: v1, v2: v2, v3: v3)
+    return Sip(v0, v1, v2, v3)
 }
 
 // SipCompress is Hasher.Compress on a value (c = 1).
@@ -491,7 +502,12 @@ export SipStr(s: str): u64 {
 SipStrKeyed(k0: u64, k1: u64, s: str): u64 {
     n := s.Len()
     p := raw.StrData(s)
-    var st := Sip(v0: 0x736f6d6570736575 ^ k0, v1: 0x646f72616e646f6d ^ k1, v2: 0x6c7967656e657261 ^ k0, v3: 0x7465646279746573 ^ k1)
+    var st := Sip(
+        v0: 0x736f6d6570736575 ^ k0,
+        v1: 0x646f72616e646f6d ^ k1,
+        v2: 0x6c7967656e657261 ^ k0,
+        v3: 0x7465646279746573 ^ k1,
+    )
     unsafe "0 <= i <= n and every read stays inside s[0..n]" {
         var i := 0
         for n -% i >= 8 {
@@ -502,7 +518,10 @@ SipStrKeyed(k0: u64, k1: u64, s: str): u64 {
         var t: u64 = 0
         if n >= 8 {
             if r > 0 {
-                t = raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(p, n -% 8))) >> ((64 -% 8 *% r) & 63)
+                t = raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u64,
+                ](raw.Offset(p, n -% 8))) >> ((64 -% 8 *% r) & 63)
             }
         } else if r >= 4 {
             j := r -% 4
@@ -512,7 +531,10 @@ SipStrKeyed(k0: u64, k1: u64, s: str): u64 {
         } else if r > 0 {
             m := r >> 1
             e := r -% 1
-            t = u64(raw.Read(p)) | (u64(raw.Read(raw.Offset(p, m))) << ((8 *% m) & 63)) | (u64(raw.Read(raw.Offset(p, e))) << ((8 *% e) & 63))
+            t = u64(raw.Read(p)) | (u64(raw.Read(raw.Offset(
+                p,
+                m,
+            ))) << ((8 *% m) & 63)) | (u64(raw.Read(raw.Offset(p, e))) << ((8 *% e) & 63))
         }
         t = t | (Trunc[u64](0xFF) << ((8 *% r) & 63))
         if r == 7 {

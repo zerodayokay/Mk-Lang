@@ -13,21 +13,20 @@
 import c.windows
 import std.atomic
 import std.core
-import std.mem
 import std.raw
 import std.sys
 
 // ReadMods snapshots modifier key state via GetKeyState on the window thread.
 ReadMods(): Mods {
     if Target.os != core.Os.Windows {
-        return Mods(shift: false, ctrl: false, alt: false, meta: false)
+        return Zero[Mods]()
     }
     unsafe "GetKeyState reads thread message key state without pointers" {
         shift := windows.GetKeyState(windows.VkShift) < 0
         ctrl := windows.GetKeyState(windows.VkControl) < 0
         alt := windows.GetKeyState(windows.VkMenu) < 0
         meta := windows.GetKeyState(windows.VkLwin) < 0 || windows.GetKeyState(windows.VkRwin) < 0
-        return Mods(shift: shift, ctrl: ctrl, alt: alt, meta: meta)
+        return Mods(shift, ctrl, alt, meta)
     }
 }
 
@@ -125,7 +124,12 @@ HandleKeyMessage(r: *WindowRec, at_nanos: i64, msg: u32, wp: windows.Wparam, lp:
     }
     layout := KeyFromVk(layout_vk)
     SetHeldKey(r, phys, down)
-    EmitEvent(r, at_nanos, EventKind.Key(key: phys, layout: layout, scancode: sc_ex, down: down, repeat: repeat, mods: ReadMods()), true)
+    EmitEvent(
+        r,
+        at_nanos,
+        EventKind.Key(key: phys, layout, scancode: sc_ex, down, repeat, mods: ReadMods()),
+        true,
+    )
 }
 
 // HandleCharMessage decodes UTF-16 WM_CHAR code units including surrogate pairs.
@@ -156,7 +160,14 @@ HandleCharMessage(r: *WindowRec, at_nanos: i64, wp: windows.Wparam) {
 }
 
 // HandleMouseButton updates capture, held bitmap and emits EventKind.Button.
-HandleMouseButton(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, b: Button, down: bool, lp: windows.Lparam) {
+HandleMouseButton(
+    r: *WindowRec,
+    hwnd: windows.Hwnd,
+    at_nanos: i64,
+    b: Button,
+    down: bool,
+    lp: windows.Lparam,
+) {
     if Target.os != core.Os.Windows {
         return
     }
@@ -181,7 +192,7 @@ HandleMouseButton(r: *WindowRec, hwnd: windows.Hwnd, at_nanos: i64, b: Button, d
         }
     }
     SetHeldButton(r, b, down)
-    EmitEvent(r, at_nanos, EventKind.Button(button: b, down: down, x: x, y: y, mods: ReadMods(), id: 0), true)
+    EmitEvent(r, at_nanos, EventKind.Button(button: b, down, x, y, mods: ReadMods(), id: 0), true)
 }
 
 // AppWndProc handles all Win32 messages for windows owned by std.window.
@@ -238,7 +249,7 @@ AppWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam)
             if (*r).open_ready {
                 x := int(Trunc[i16](lp & 0xFFFF))
                 y := int(Trunc[i16]((lp >> 16) & 0xFFFF))
-                EmitEvent(r, at_nanos, EventKind.Moved(x: x, y: y), false)
+                EmitEvent(r, at_nanos, EventKind.Moved(x, y), false)
             }
             return 0
         }
@@ -248,7 +259,7 @@ AppWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam)
                 scale := Cast[f32](dpi) / 96.0
                 (*r).scale_bits.Store(scale.Bits(), atomic.Release)
                 if (*r).open_ready {
-                    EmitEvent(r, at_nanos, EventKind.ScaleChanged(scale: scale), false)
+                    EmitEvent(r, at_nanos, EventKind.ScaleChanged(scale), false)
                 }
             }
             if lp != 0 {
@@ -324,7 +335,7 @@ AppWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam)
             }
             if !(*r).hovering {
                 (*r).hovering = true
-                var tme := mem.Zeroed[windows.TagTrackmouseevent]()
+                var tme := Zero[windows.TagTrackmouseevent]()
                 tme.cb_size = Trunc[u32](SizeOf[windows.TagTrackmouseevent]())
                 tme.dw_flags = Trunc[u32](windows.TmeLeave)
                 tme.hwnd_track = hwnd
@@ -333,7 +344,7 @@ AppWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam)
             }
             x := Cast[f32](int(Trunc[i16](lp & 0xFFFF)))
             y := Cast[f32](int(Trunc[i16]((lp >> 16) & 0xFFFF)))
-            EmitEvent(r, at_nanos, EventKind.Pointer(x: x, y: y, id: 0), false)
+            EmitEvent(r, at_nanos, EventKind.Pointer(x, y, id: 0), false)
             return 0
         }
         if msg == Trunc[u32](windows.WmMouseleave) {
@@ -404,13 +415,13 @@ AppWndProc(hwnd: windows.Hwnd, msg: u32, wp: windows.Wparam, lp: windows.Lparam)
         if msg == Trunc[u32](windows.WmMousewheel) {
             delta := int(Trunc[i16]((wp >> 16) & 0xFFFF))
             dy := Cast[f32](delta) / Cast[f32](windows.WheelDelta)
-            EmitEvent(r, at_nanos, EventKind.Wheel(dx: 0.0, dy: dy), false)
+            EmitEvent(r, at_nanos, EventKind.Wheel(dx: 0.0, dy), false)
             return 0
         }
         if msg == Trunc[u32](windows.WmMousehwheel) {
             delta := int(Trunc[i16]((wp >> 16) & 0xFFFF))
             dx := Cast[f32](delta) / Cast[f32](windows.WheelDelta)
-            EmitEvent(r, at_nanos, EventKind.Wheel(dx: dx, dy: 0.0), false)
+            EmitEvent(r, at_nanos, EventKind.Wheel(dx, dy: 0.0), false)
             return 0
         }
         if msg == Trunc[u32](windows.WmEntersizemove) {

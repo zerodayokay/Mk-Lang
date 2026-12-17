@@ -116,9 +116,7 @@ TmSh(sys: &System, cmd: str): bool {
     c.stdin = proc.Stdio.Null
     c.stdout = proc.Stdio.Null
     c.stderr = proc.Stdio.Null
-    (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, sys.io, &c) else {
-        return false
-    }
+    (child, stdin, stdout, stderr) := proc.Spawn(sys.arena, sys.io, &c) else return false
     TmCloseEnds(stdin, stdout, stderr)
     st := child.Wait(sys.io).Must()
     code := st.code else { -1 }
@@ -367,7 +365,14 @@ TmSecretCooked(sys: &System, term: Term, path: str): never {
     }
     back := TmModeOf(a, io, t.input, t.out) == start
     many := cuts >= 2
-    fs.WriteAll(io, path, a.Fmt("secret {line} cuts {many} kept {kept} back {back}\n", (line, many, kept, back)).Must().AsBytes()) else {
+    fs.WriteAll(
+        io,
+        path,
+        a.Fmt(
+            "secret {line} cuts {many} kept {kept} back {back}\n",
+            (line, many, kept, back),
+        ).Must().AsBytes(),
+    ) else {
         proc.Exit(74)
     }
     t.Close(io)

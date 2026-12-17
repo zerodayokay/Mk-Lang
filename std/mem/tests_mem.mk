@@ -156,9 +156,7 @@ test "Null refuses every allocation, and nothing leaks" {
     }
     Assert(failed == 10 && xs.Len() == 0)
     xs.Free(Null())
-    b := Box[int].New(Null(), 5) else {
-        return
-    }
+    b := Box[int].New(Null(), 5) else return
     b.Free(Null())
     Assert(false)
 }
@@ -322,9 +320,7 @@ TmFillMap(a: &Alloc): int {
     var m := HeapMap[int, int].New(a)
     var n := 0
     for n < 100_000 {
-        m.Set(a, n, n * 3) else {
-            break
-        }
+        m.Set(a, n, n * 3) else break
         n += 1
     }
     // A refused Set leaves the map as it was.
@@ -366,9 +362,7 @@ TmFillList(a: &Alloc): int {
     var xs := HeapList[u8].New(a)
     var n := 0
     for n < 100_000 {
-        xs.Push(a, 1) else {
-            break
-        }
+        xs.Push(a, 1) else break
         n += 1
     }
     xs.Free(a)

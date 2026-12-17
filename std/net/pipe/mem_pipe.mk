@@ -71,7 +71,12 @@ PipeBox[T].Release(self, h: &Heap): ?T {
     }
     unsafe "last handle: count is zero (release-acquire ordered via Add(-1)), no other reader exists, and value moves into val before freeing the slot" {
         val := raw.Read(raw.Of(PipeVal(ptr)))
-        core.FreeBytes(h.Alloc(), PipeBytes(ptr), core.SizeOfT[PipeSlot[T]](), core.AlignOfT[PipeSlot[T]]())
+        core.FreeBytes(
+            h.Alloc(),
+            PipeBytes(ptr),
+            core.SizeOfT[PipeSlot[T]](),
+            core.AlignOfT[PipeSlot[T]](),
+        )
         return some(val)
     }
 }

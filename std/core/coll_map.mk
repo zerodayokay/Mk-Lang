@@ -205,7 +205,10 @@ export MapIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.map {
         return none
     }
     self.i = i + 1
-    return some((key: SlotRef(KeyAt(self.map.slots, i), 0), value: SlotRef(ValueAt(self.map.slots, i), 0)))
+    return some((
+        key: SlotRef(KeyAt(self.map.slots, i), 0),
+        value: SlotRef(ValueAt(self.map.slots, i), 0),
+    ))
 }
 
 /// The next entry with a shared key and mutable value, or none after the
@@ -220,7 +223,10 @@ export MapIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.map {
         return none
     }
     self.i = r.idx + 1
-    return some((key: SlotRef(KeyAt(r.slots, r.idx), 0), value: SlotMut(ValueAt(r.slots, r.idx), 0)))
+    return some((
+        key: SlotRef(KeyAt(r.slots, r.idx), 0),
+        value: SlotMut(ValueAt(r.slots, r.idx), 0),
+    ))
 }
 
 /// An empty set in a. It hashes with a fixed function, so its order is the

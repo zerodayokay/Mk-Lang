@@ -146,7 +146,19 @@ export Records.New(r: mut Reader, buf: mut []u8, o: &Options): Records from r, b
     if lim > 0xFFFF_FFFF {
         lim = 0xFFFF_FFFF
     }
-    return Records(r: r, buf: buf, delim: o.delimiter, qb: o.quote_byte, field_bytes: o.field_bytes, mask: 0, mpos: 0, mlim: 0, slots: slots, lim: lim, end: 0, rec: 0, pos: 0, nf: 0, fs: 0, shift: 0, state: Scan.Line, line: 1, line_start: 0, prev_len: 0, rec_line: 1, eof: false, bad: 0, bad_line: 0, bad_column: 0)
+    return Records(
+        r,
+        buf,
+        delim: o.delimiter,
+        qb: o.quote_byte,
+        field_bytes: o.field_bytes,
+        slots,
+        lim,
+        state: Scan.Line,
+        line: 1,
+        rec_line: 1,
+        ..zero
+    )
 }
 
 /// The next record, or none at the end of input. After Quote or TooLarge,
@@ -576,7 +588,13 @@ Records.Done(mut self): Record from self {
     // validator), so a field of it costs two byte tests and a slice. Bytes
     // a quoted field's unquoting left behind may fail it when the field
     // is not ASCII; Field then checks each field alone.
-    return Record(data: data, text: TextOf(data), index: self.buf[self.lim..self.lim + 8 * n], n: n, first: line)
+    return Record(
+        data,
+        text: TextOf(data),
+        index: self.buf[self.lim..self.lim + 8 * n],
+        n,
+        first: line,
+    )
 }
 
 // Fail records the error (kind 1 Quote, 2 TooLarge) so that every later
@@ -625,17 +643,13 @@ export Record.Field(&self, i: int): ?str from self {
         }
         return some(t[s..e])
     }
-    v := str.From(self.data[s..e]) else {
-        return none
-    }
+    v := str.From(self.data[s..e]) else return none
     return some(v)
 }
 
 // TextOf is b as a str when it is UTF-8, else none.
 TextOf(b: []u8): ?str {
-    t := rt.StrFrom(b) else {
-        return none
-    }
+    t := rt.StrFrom(b) else return none
     return some(t)
 }
 

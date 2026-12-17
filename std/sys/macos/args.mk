@@ -177,7 +177,7 @@ export ReadEnv(sp: *u8, bytes: mut []u8, ends: mut []int): ArgsInfo {
         }
         i += 1
     }
-    return ArgsInfo(count: count, bytes: n)
+    return ArgsInfo(count, bytes: n)
 }
 
 /// GetEnvRaw scans envp from sp as ReadEnv does; the value's length,
@@ -292,5 +292,5 @@ export ImageBounds(sp: *u8): (lo: uint, hi: uint) {
     // starts.
     Faults.img_hi.Store(u64(hi))
     Faults.img_lo.Store(u64(lo))
-    return (lo: lo, hi: hi)
+    return (lo, hi)
 }

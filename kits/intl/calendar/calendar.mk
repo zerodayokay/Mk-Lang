@@ -273,9 +273,9 @@ export ParseMonthCode(mc: str): ?(num: u8, leap: bool) {
         if b[3] != b'L' {
             return none
         }
-        return some((num: num, leap: true))
+        return some((num, leap: true))
     }
-    return some((num: num, leap: false))
+    return some((num, leap: false))
 }
 
 /// Converts Unix epoch days into a `CalendarDate` in any of the 18 ECMA-402 calendars.
@@ -310,11 +310,11 @@ export FromIso(cal: CalendarId, iso: IsoDate): CalendarDate {
 /// Converts `(year, ordinal_month, day)` in `cal` to Unix epoch days.
 export ToEpochDays(cal: CalendarId, year: i32, month: u8, day: u8): i64 {
     return match cal {
-        .Iso8601 { EpochDaysFromIso(IsoDate(year: year, month: month, day: day)) }
-        .Gregory { EpochDaysFromIso(IsoDate(year: year, month: month, day: day)) }
-        .Buddhist { EpochDaysFromIso(IsoDate(year: year - 543, month: month, day: day)) }
-        .Roc { EpochDaysFromIso(IsoDate(year: year + 1911, month: month, day: day)) }
-        .Japanese { EpochDaysFromIso(IsoDate(year: year, month: month, day: day)) }
+        .Iso8601 { EpochDaysFromIso(IsoDate(year, month, day)) }
+        .Gregory { EpochDaysFromIso(IsoDate(year, month, day)) }
+        .Buddhist { EpochDaysFromIso(IsoDate(year: year - 543, month, day)) }
+        .Roc { EpochDaysFromIso(IsoDate(year: year + 1911, month, day)) }
+        .Japanese { EpochDaysFromIso(IsoDate(year, month, day)) }
         .Indian { ToEpochIndian(year, month, day) }
         .Coptic { ToEpochCoptic(year, month, day) }
         .Ethiopic { ToEpochEthiopic(year, month, day, false) }
@@ -339,7 +339,7 @@ export ToIso(cal: CalendarId, year: i32, month: u8, day: u8): IsoDate {
 /// Converts `(year, month_code, day)` in `cal` to an `IsoDate`, resolving leap
 /// month codes (`"M05L"` in Hebrew, `"M01L"`..`"M12L"` in Chinese/Dangi).
 export ToIsoFromMonthCode(cal: CalendarId, year: i32, month_code: str, day: u8): ?IsoDate {
-    mc := ParseMonthCode(month_code) else { return none }
+    mc := ParseMonthCode(month_code) else return none
     return match cal {
         .Hebrew {
             leap := IsHebrewLeapYear(year)
@@ -353,11 +353,11 @@ export ToIsoFromMonthCode(cal: CalendarId, year: i32, month_code: str, day: u8):
             return some(IsoFromEpochDays(ToEpochHebrew(year, ord, day)))
         }
         .Chinese {
-            ord := EastAsianMonthFromCode(year, mc.num, mc.leap, false) else { return none }
+            ord := EastAsianMonthFromCode(year, mc.num, mc.leap, false) else return none
             return some(IsoFromEpochDays(ToEpochEastAsian(year, ord, day, false)))
         }
         .Dangi {
-            ord := EastAsianMonthFromCode(year, mc.num, mc.leap, true) else { return none }
+            ord := EastAsianMonthFromCode(year, mc.num, mc.leap, true) else return none
             return some(IsoFromEpochDays(ToEpochEastAsian(year, ord, day, true)))
         }
         _ {

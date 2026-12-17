@@ -77,7 +77,7 @@ LehmerSim(a: []u64, b: []u64): Cos {
         v2 = v3
         even = !even
     }
-    return Cos(u0: u0, u1: u1, v0: v0, v1: v1, even: even)
+    return Cos(u0, u1, v0, v1, even)
 }
 
 // LinDiff sets z = p x - q y over z.Len() words, the result known to lie in
@@ -101,7 +101,12 @@ LinSum(z: mut []u64, x: []u64, p: u64, y: []u64, q: u64) {
 // magnitude t of the cofactor of x's remainder sequence start, in the
 // sense t x' = g (mod x) for x' = y's initial value, and whether t is
 // negative. Its buffers are in a.
-Lehmer(a: &Arena, x: []u64, y: []u64, ext: bool): OutOfMemory!(g: []u64, t: []u64, neg: bool) from a {
+Lehmer(
+    a: &Arena,
+    x: []u64,
+    y: []u64,
+    ext: bool,
+): OutOfMemory!(g: []u64, t: []u64, neg: bool) from a {
     n := x.Len()
     var ra := try a.Slice[u64](n + 1)
     var rb := try a.Slice[u64](n + 1)
@@ -237,7 +242,7 @@ export Int.Gcd(&self, a: &Arena, y: &Int): OutOfMemory!Int from a {
         return Make(try GcdMag(a, y.mag, self.mag), false)
     }
     if self.mag.Len() == 0 {
-        return try Zero(a)
+        return try ZeroInt(a)
     }
     return Make(try GcdMag(a, self.mag, y.mag), false)
 }
@@ -251,10 +256,10 @@ export Int.Gcd(&self, a: &Arena, y: &Int): OutOfMemory!Int from a {
 GcdMag(a: &Arena, x: []u64, y: []u64): OutOfMemory![]u64 from a {
     if y.Len() > 0 && x.Len() > y.Len() + 1 {
         r := try RemMag(a, x, y)
-        (g, t: _, neg: _) := try Lehmer(a, y, r, false)
+        (g, ..) := try Lehmer(a, y, r, false)
         return g
     }
-    (g, t: _, neg: _) := try Lehmer(a, x, y, false)
+    (g, ..) := try Lehmer(a, x, y, false)
     return g
 }
 
@@ -274,7 +279,7 @@ export Int.ModInverse(&self, a: &Arena, m: &Int): OutOfMemory!?Int from a {
     mm := m.mag
     n := mm.Len()
     if n == 1 && mm[0] == 1 {
-        return some(try Zero(a))
+        return some(try ZeroInt(a))
     }
     // r1 = x mod |m|, made non-negative.
     xr := try RemMag(a, self.mag, mm)

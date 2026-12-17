@@ -42,7 +42,7 @@ ByteRing.New(a: &Alloc): ByteRing {
 
 // Releases the backing buffer back to a. O(1).
 ByteRing.Free(self, a: &Alloc) {
-    ByteRing(buf, head: _, len: _) := self
+    ByteRing(buf, ..) := self
     buf.Free(a)
 }
 
@@ -267,45 +267,16 @@ StreamSend.New(a: &Alloc, peer_max_data: u64): StreamSend {
     return StreamSend(
         state: SendState.Ready,
         ring: ByteRing.New(a),
-        base_offset: 0,
-        send_offset: 0,
-        write_offset: 0,
-        fin_set: false,
-        fin_sent: false,
-        fin_lost: false,
-        fin_acked: false,
         acked_ranges: HeapList[ByteRange].New(a),
         lost_ranges: HeapList[ByteRange].New(a),
         tx_max_stream_data: peer_max_data,
-        blocked_sent_at: none,
-        blocked_pending: false,
-        reset_code: 0,
-        reset_final_size: 0,
-        reset_pending: false,
+        ..zero
     )
 }
 
 // Releases all send buffers back to a. O(1).
 StreamSend.Free(self, a: &Alloc) {
-    StreamSend(
-        state: _,
-        ring,
-        base_offset: _,
-        send_offset: _,
-        write_offset: _,
-        fin_set: _,
-        fin_sent: _,
-        fin_lost: _,
-        fin_acked: _,
-        acked_ranges,
-        lost_ranges,
-        tx_max_stream_data: _,
-        blocked_sent_at: _,
-        blocked_pending: _,
-        reset_code: _,
-        reset_final_size: _,
-        reset_pending: _,
-    ) := self
+    StreamSend(ring, acked_ranges, lost_ranges, ..) := self
     ring.Free(a)
     acked_ranges.Free(a)
     lost_ranges.Free(a)

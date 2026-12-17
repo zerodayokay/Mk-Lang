@@ -100,9 +100,9 @@ export RelativeTimeFormat.New(
         prov: p,
         locale_idx: res.locale_idx,
         lang: res.requested.language,
-        style: style,
-        numeric: numeric,
-        nf: nf,
+        style,
+        numeric,
+        nf,
     )
 }
 
@@ -127,7 +127,13 @@ StyleIndex(s: RelativeStyle): int {
     }
 }
 
-LookupRelSlot(p: &blob.Provider, start_idx: int, unit: RelativeUnit, style: RelativeStyle, field_idx: int): str from p {
+LookupRelSlot(
+    p: &blob.Provider,
+    start_idx: int,
+    unit: RelativeUnit,
+    style: RelativeStyle,
+    field_idx: int,
+): str from p {
     if p.relt.Len() < p.LocaleCount() * 4 {
         return ""
     }
@@ -157,7 +163,12 @@ LookupRelSlot(p: &blob.Provider, start_idx: int, unit: RelativeUnit, style: Rela
 }
 
 /// Formats relative offset `value` in `unit` into structured `RelativePart` tokens.
-export RelativeTimeFormat.FormatToParts(&self, a: &Arena into a, value: f64, unit: RelativeUnit): OutOfMemory![]RelativePart from a {
+export RelativeTimeFormat.FormatToParts(
+    &self,
+    a: &Arena into a,
+    value: f64,
+    unit: RelativeUnit,
+): OutOfMemory![]RelativePart from a {
     var out := List[RelativePart].New(a)
     // Check `numeric: "auto"` special relative words (-2, -1, 0, +1, +2).
     if self.numeric == NumericMode.Auto {
@@ -176,7 +187,11 @@ export RelativeTimeFormat.FormatToParts(&self, a: &Arena into a, value: f64, uni
         if auto_field >= 0 {
             word := LookupRelSlot(self.prov, self.locale_idx, unit, self.style, auto_field)
             if word.Len() > 0 {
-                try out.Push(RelativePart(kind: number.PartKind.Literal, value: try a.Dup(word), unit: ""))
+                try out.Push(RelativePart(
+                    kind: number.PartKind.Literal,
+                    value: try a.Dup(word),
+                    unit: "",
+                ))
                 return out.Done()[..]
             }
         }
@@ -185,13 +200,30 @@ export RelativeTimeFormat.FormatToParts(&self, a: &Arena into a, value: f64, uni
     is_past := (value.Bits() >> 63) != 0
     abs_val := if value < 0.0 { -value } else { value }
     dec := number.DecVal.FromF64(abs_val)
-    rounded := dec.ApplyRounding(true, 0, 3, false, 1, 21, 1, number.RoundingMode.HalfExpand, number.RoundingPriority.Auto, number.TrailingZeroDisplay.Auto)
+    rounded := dec.ApplyRounding(
+        true,
+        0,
+        3,
+        false,
+        1,
+        21,
+        1,
+        number.RoundingMode.HalfExpand,
+        number.RoundingPriority.Auto,
+        number.TrailingZeroDisplay.Auto,
+    )
     raw_dec := try rounded.RawDecimalStr(a, 1)
     pr := plural.PluralRules.New(self.prov, self.lang, plural.PluralType.Cardinal)
     cat := pr.SelectDecimal(raw_dec)
 
     base_slot := if is_past { 12 } else { 6 }
-    var pat := LookupRelSlot(self.prov, self.locale_idx, unit, self.style, base_slot + int(cat.Code()))
+    var pat := LookupRelSlot(
+        self.prov,
+        self.locale_idx,
+        unit,
+        self.style,
+        base_slot + int(cat.Code()),
+    )
     if pat.Len() == 0 {
         pat = LookupRelSlot(self.prov, self.locale_idx, unit, self.style, base_slot + 5)
     }
@@ -213,19 +245,32 @@ export RelativeTimeFormat.FormatToParts(&self, a: &Arena into a, value: f64, uni
         return out.Done()[..]
     }
     if ph > 0 {
-        try out.Push(RelativePart(kind: number.PartKind.Literal, value: try a.Dup(pat[0..ph]), unit: ""))
+        try out.Push(RelativePart(
+            kind: number.PartKind.Literal,
+            value: try a.Dup(pat[0..ph]),
+            unit: "",
+        ))
     }
     for p in num_parts {
         try out.Push(RelativePart(kind: p.kind, value: p.value, unit: uname))
     }
     if ph + 3 < pb.Len() {
-        try out.Push(RelativePart(kind: number.PartKind.Literal, value: try a.Dup(pat[ph + 3..pb.Len()]), unit: ""))
+        try out.Push(RelativePart(
+            kind: number.PartKind.Literal,
+            value: try a.Dup(pat[ph + 3..pb.Len()]),
+            unit: "",
+        ))
     }
     return out.Done()[..]
 }
 
 /// Formats relative offset `value` in `unit` into a localized string.
-export RelativeTimeFormat.Format(&self, a: &Arena into a, value: f64, unit: RelativeUnit): OutOfMemory!str from a {
+export RelativeTimeFormat.Format(
+    &self,
+    a: &Arena into a,
+    value: f64,
+    unit: RelativeUnit,
+): OutOfMemory!str from a {
     parts := try self.FormatToParts(a, value, unit)
     var t := Text.New(a)
     for p in parts {

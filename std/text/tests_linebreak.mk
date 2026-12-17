@@ -137,9 +137,7 @@ test "Next stays none after the last opportunity" (sys: &System) {
     var it := LineBreaks("one two")
     var n := 0
     for {
-        _ = it.Next() else {
-            break
-        }
+        _ = it.Next() else break
         n += 1
     }
     Assert(n == 2)

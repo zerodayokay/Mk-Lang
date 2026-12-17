@@ -295,8 +295,8 @@ test "under std.sim: a Conn.WriteAll cancelled while it waits for the write lock
         try StreamRun(&ar, Cast[u64](seed))
     }
 }
-// Zero reports whether a is the zero Addr.
-Zero(a: net.Addr): bool {
+// IsZeroAddr reports whether a is the zero Addr.
+IsZeroAddr(a: net.Addr): bool {
     if a.port != 0 || a.v6 {
         return false
     }
@@ -311,7 +311,7 @@ Zero(a: net.Addr): bool {
 // Foreign checks that s is another Io's stream: zero addresses and
 // Unsupported options, with no system call behind them.
 Foreign(s: &net.Stream) {
-    Assert(Zero(s.PeerAddr()) && Zero(s.LocalAddr()))
+    Assert(IsZeroAddr(s.PeerAddr()) && IsZeroAddr(s.LocalAddr()))
     var why := 0
     s.SetNoDelay(true) else e {
         why = match e {

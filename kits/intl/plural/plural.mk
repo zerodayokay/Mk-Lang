@@ -143,7 +143,7 @@ export Operands.FromDecimal(s: str): Operands {
             pos += 1
         }
     }
-    return Operands(i: int_val, v: v, w: w, f: f, t: t, c: c, has_frac: t != 0)
+    return Operands(i: int_val, v, w, f, t, c, has_frac: t != 0)
 }
 
 /// Extracts UTS-35 plural operands from a signed 64-bit integer.
@@ -153,7 +153,7 @@ export Operands.FromI64(n: i64): Operands {
     } else {
         Trunc[u64](n)
     }
-    return Operands(i: mag, v: 0, w: 0, f: 0, t: 0, c: 0, has_frac: false)
+    return Operands(i: mag, ..zero)
 }
 
 /// Extracts UTS-35 plural operands from an IEEE-754 `f64` using its shortest decimal form.
@@ -161,11 +161,11 @@ export Operands.FromF64(x: f64): Operands {
     bits := x.Bits()
     exp_bits := (bits >> 52) & 0x7FF
     if exp_bits == 0x7FF {
-        return Operands(i: 0, v: 0, w: 0, f: 0, t: 0, c: 0, has_frac: false)
+        return Zero[Operands]()
     }
     sd := math.ShortestDigits(x)
     if sd.len == 0 {
-        return Operands(i: 0, v: 0, w: 0, f: 0, t: 0, c: 0, has_frac: false)
+        return Zero[Operands]()
     }
     // Value is sd.digits[0..sd.len] with decimal point after dp = sd.exp + 1 digits.
     dp := sd.exp + 1
@@ -204,7 +204,7 @@ export Operands.FromF64(x: f64): Operands {
             }
         }
     }
-    return Operands(i: int_val, v: v, w: v, f: f_val, t: f_val, c: 0, has_frac: f_val != 0)
+    return Operands(i: int_val, v, w: v, f: f_val, t: f_val, c: 0, has_frac: f_val != 0)
 }
 
 /// Compiled CLDR plural rule evaluator bound to one locale and rule type.
@@ -230,7 +230,10 @@ FindRuleEntry(p: &blob.Provider, table_off: int, key: []u8): ?(off: int, len: in
         ksid := blob.U32(p.plrl, eoff)
         c := blob.CompareBytes(p.StrBytes(ksid), key)
         if c == 0 {
-            return some((off: int(blob.U32(p.plrl, eoff + 4)), len: int(blob.U32(p.plrl, eoff + 8))))
+            return some((
+                off: int(blob.U32(p.plrl, eoff + 4)),
+                len: int(blob.U32(p.plrl, eoff + 8)),
+            ))
         }
         if c < 0 {
             lo = mid + 1
@@ -320,7 +323,7 @@ export PluralRules.New(p: &blob.Provider, lang: str, kind: PluralType): PluralRu
             }
         }
     }
-    return PluralRules(prov: p, kind: kind, code_off: code_off, code_len: code_len, range_off: range_off)
+    return PluralRules(prov: p, kind, code_off, code_len, range_off)
 }
 
 /// Evaluates the CLDR plural rule bytecode against `ops`.

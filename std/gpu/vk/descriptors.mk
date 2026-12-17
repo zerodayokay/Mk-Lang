@@ -9,7 +9,6 @@
 // TextureView IDs on each BindGroup for replay-time layout verification.
 
 import c.vulkan
-import std.mem
 import std.raw
 
 MapStageFlags(vs: bool, fs: bool, cs: bool): u32 {
@@ -31,7 +30,7 @@ MapDescriptorType(kind: int, dynamic: bool): vulkan.VkDescriptorType {
 
 AllocPipeLayoutSlot(st: mut VkDeviceState, a: &Alloc, rec: VkPipeLayoutRec): OutOfMemory!u64 {
     if st.pipe_layouts.Len() == 0 {
-        try st.pipe_layouts.Push(a, mem.Zeroed[VkPipeLayoutRec]())
+        try st.pipe_layouts.Push(a, Zero[VkPipeLayoutRec]())
     }
     for i in 1..st.pipe_layouts.Len() {
         if !st.pipe_layouts[i].alive {
@@ -50,7 +49,7 @@ export Device.CreateBindGroupLayout(mut self, entries: []BgLayoutEntry, label: s
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
 
-    var bindings: [16]vulkan.VkDescriptorSetLayoutBinding = [mem.Zeroed[vulkan.VkDescriptorSetLayoutBinding](); 16]
+    var bindings: [16]vulkan.VkDescriptorSetLayoutBinding = [Zero[vulkan.VkDescriptorSetLayoutBinding](); 16]
     cnt := entries.Len()
     for i in 0..cnt {
         e := &entries[i]
@@ -65,12 +64,17 @@ export Device.CreateBindGroupLayout(mut self, entries: []BgLayoutEntry, label: s
 
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var ci := mem.Zeroed[vulkan.VkDescriptorSetLayoutCreateInfo]()
+        var ci := Zero[vulkan.VkDescriptorSetLayoutCreateInfo]()
         ci.s_type = vulkan.VkStructureTypeDescriptorSetLayoutCreateInfo
         ci.binding_count = Cast[u32](cnt)
         ci.p_bindings = if cnt > 0 { raw.Data(&bindings) } else { raw.Null[vulkan.VkDescriptorSetLayoutBinding]() }
         var dsl: vulkan.VkDescriptorSetLayout = raw.Null[vulkan.VkDescriptorSetLayoutT]()
-        r := st.dev_d.vk_create_descriptor_set_layout.Must()(dev, raw.Of(&ci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut dsl))
+        r := st.dev_d.vk_create_descriptor_set_layout.Must()(
+            dev,
+            raw.Of(&ci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut dsl),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) { st.lost = true }
             fail MapVkError(r, CallCreateDevice)
@@ -78,10 +82,20 @@ export Device.CreateBindGroupLayout(mut self, entries: []BgLayoutEntry, label: s
         st.live_native += 1
 
         if st.bg_layouts.Len() == 0 {
-            d0 := VkBgLayoutRec(alive: false, vk_layout: 0, entries: HeapList[BgLayoutEntry].New(a), pools: HeapList[u64].New(a), free_sets: HeapList[u64].New(a))
+            d0 := VkBgLayoutRec(
+                alive: false,
+                vk_layout: 0,
+                entries: HeapList[BgLayoutEntry].New(a),
+                pools: HeapList[u64].New(a),
+                free_sets: HeapList[u64].New(a),
+            )
             st.bg_layouts.Push(a, d0) else e {
                 d0.Free(a)
-                st.dev_d.vk_destroy_descriptor_set_layout.Must()(dev, dsl, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_descriptor_set_layout.Must()(
+                    dev,
+                    dsl,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
                 fail e
             }
@@ -101,7 +115,11 @@ export Device.CreateBindGroupLayout(mut self, entries: []BgLayoutEntry, label: s
             for si in 0..cnt {
                 st.bg_layouts[found].entries.Push(a, entries[si]) else e {
                     st.bg_layouts[found].entries.Clear()
-                    st.dev_d.vk_destroy_descriptor_set_layout.Must()(dev, dsl, raw.Null[vulkan.VkAllocationCallbacks]())
+                    st.dev_d.vk_destroy_descriptor_set_layout.Must()(
+                        dev,
+                        dsl,
+                        raw.Null[vulkan.VkAllocationCallbacks](),
+                    )
                     if st.live_native > 0 { st.live_native -= 1 }
                     fail e
                 }
@@ -114,7 +132,11 @@ export Device.CreateBindGroupLayout(mut self, entries: []BgLayoutEntry, label: s
             for si in 0..cnt {
                 new_entries.Push(a, entries[si]) else e {
                     new_entries.Free(a)
-                    st.dev_d.vk_destroy_descriptor_set_layout.Must()(dev, dsl, raw.Null[vulkan.VkAllocationCallbacks]())
+                    st.dev_d.vk_destroy_descriptor_set_layout.Must()(
+                        dev,
+                        dsl,
+                        raw.Null[vulkan.VkAllocationCallbacks](),
+                    )
                     if st.live_native > 0 { st.live_native -= 1 }
                     fail e
                 }
@@ -129,12 +151,16 @@ export Device.CreateBindGroupLayout(mut self, entries: []BgLayoutEntry, label: s
             )
             st.bg_layouts.Push(a, rec) else e {
                 rec.Free(a)
-                st.dev_d.vk_destroy_descriptor_set_layout.Must()(dev, dsl, raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_descriptor_set_layout.Must()(
+                    dev,
+                    dsl,
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
                 if st.live_native > 0 { st.live_native -= 1 }
                 fail e
             }
         }
-        SetVkObjectName(&*st, vulkan.VkObjectTypeDescriptorSetLayout, HandleAddr(dsl), label)
+        SetVkObjectName(&st, vulkan.VkObjectTypeDescriptorSetLayout, HandleAddr(dsl), label)
         return id
     }
 }
@@ -150,14 +176,22 @@ DestroyBgLayoutRec(a: &Alloc, st: mut VkDeviceState, id: u64) {
         pools := &st.bg_layouts[idx].pools
         for pi in 0..pools.Len() {
             if (*pools)[pi] != 0 {
-                st.dev_d.vk_destroy_descriptor_pool.Must()(dev, HandleFrom[vulkan.VkDescriptorPoolT]((*pools)[pi]), raw.Null[vulkan.VkAllocationCallbacks]())
+                st.dev_d.vk_destroy_descriptor_pool.Must()(
+                    dev,
+                    HandleFrom[vulkan.VkDescriptorPoolT]((*pools)[pi]),
+                    raw.Null[vulkan.VkAllocationCallbacks](),
+                )
             }
         }
         st.bg_layouts[idx].pools.Clear()
         st.bg_layouts[idx].free_sets.Clear()
         st.bg_layouts[idx].entries.Clear()
         if st.bg_layouts[idx].vk_layout != 0 {
-            st.dev_d.vk_destroy_descriptor_set_layout.Must()(dev, HandleFrom[vulkan.VkDescriptorSetLayoutT](st.bg_layouts[idx].vk_layout), raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_descriptor_set_layout.Must()(
+                dev,
+                HandleFrom[vulkan.VkDescriptorSetLayoutT](st.bg_layouts[idx].vk_layout),
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             st.bg_layouts[idx].vk_layout = 0
             if st.live_native > 0 {
                 st.live_native -= 1
@@ -174,7 +208,12 @@ export Device.DestroyBindGroupLayout(mut self, id: u64) {
 }
 
 /// Creates a Vulkan pipeline layout and returns its backend ID.
-export Device.CreatePipelineLayout(mut self, bg_layout_ids: []u64, immediates: int, label: str): Error!u64 {
+export Device.CreatePipelineLayout(
+    mut self,
+    bg_layout_ids: []u64,
+    immediates: int,
+    label: str,
+): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
@@ -194,7 +233,7 @@ export Device.CreatePipelineLayout(mut self, bg_layout_ids: []u64, immediates: i
     )
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var plci := mem.Zeroed[vulkan.VkPipelineLayoutCreateInfo]()
+        var plci := Zero[vulkan.VkPipelineLayoutCreateInfo]()
         plci.s_type = vulkan.VkStructureTypePipelineLayoutCreateInfo
         plci.set_layout_count = Cast[u32](cnt)
         plci.p_set_layouts = if cnt > 0 { raw.Data(&dsls) } else { raw.Null[vulkan.VkDescriptorSetLayout]() }
@@ -203,18 +242,31 @@ export Device.CreatePipelineLayout(mut self, bg_layout_ids: []u64, immediates: i
             plci.p_push_constant_ranges = raw.Of(&pcr)
         }
         var pl: vulkan.VkPipelineLayout = raw.Null[vulkan.VkPipelineLayoutT]()
-        r := st.dev_d.vk_create_pipeline_layout.Must()(dev, raw.Of(&plci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut pl))
+        r := st.dev_d.vk_create_pipeline_layout.Must()(
+            dev,
+            raw.Of(&plci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut pl),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) { st.lost = true }
             fail MapVkError(r, CallCreatePipeline)
         }
         st.live_native += 1
-        id := AllocPipeLayoutSlot(st, a, VkPipeLayoutRec(alive: true, vk_layout: HandleAddr(pl))) else e {
-            st.dev_d.vk_destroy_pipeline_layout.Must()(dev, pl, raw.Null[vulkan.VkAllocationCallbacks]())
+        id := AllocPipeLayoutSlot(
+            st,
+            a,
+            VkPipeLayoutRec(alive: true, vk_layout: HandleAddr(pl)),
+        ) else e {
+            st.dev_d.vk_destroy_pipeline_layout.Must()(
+                dev,
+                pl,
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             if st.live_native > 0 { st.live_native -= 1 }
             fail e
         }
-        SetVkObjectName(&*st, vulkan.VkObjectTypePipelineLayout, HandleAddr(pl), label)
+        SetVkObjectName(&st, vulkan.VkObjectTypePipelineLayout, HandleAddr(pl), label)
         return id
     }
 }
@@ -227,7 +279,11 @@ DestroyPipeLayoutRec(st: mut VkDeviceState, id: u64) {
     rec := st.pipe_layouts[idx]
     st.pipe_layouts[idx].alive = false
     unsafe "st.device and rec.vk_layout are live" {
-        st.dev_d.vk_destroy_pipeline_layout.Must()(HandleFrom[vulkan.VkDeviceT](st.device), HandleFrom[vulkan.VkPipelineLayoutT](rec.vk_layout), raw.Null[vulkan.VkAllocationCallbacks]())
+        st.dev_d.vk_destroy_pipeline_layout.Must()(
+            HandleFrom[vulkan.VkDeviceT](st.device),
+            HandleFrom[vulkan.VkPipelineLayoutT](rec.vk_layout),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+        )
         if st.live_native > 0 {
             st.live_native -= 1
         }
@@ -258,54 +314,81 @@ AllocDescriptorSetFromLayout(a: &Alloc, st: mut VkDeviceState, lidx: int): Error
             _ { cnt_smp += 64 }
         }
     }
-    var psizes: [5]vulkan.VkDescriptorPoolSize = [mem.Zeroed[vulkan.VkDescriptorPoolSize](); 5]
+    var psizes: [5]vulkan.VkDescriptorPoolSize = [Zero[vulkan.VkDescriptorPoolSize](); 5]
     var pcnt: u32 = 0
     if cnt_ubo > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(type_: vulkan.VkDescriptorTypeUniformBuffer, descriptor_count: cnt_ubo)
+        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+            type_: vulkan.VkDescriptorTypeUniformBuffer,
+            descriptor_count: cnt_ubo,
+        )
         pcnt += 1
     }
     if cnt_dyn > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(type_: vulkan.VkDescriptorTypeUniformBufferDynamic, descriptor_count: cnt_dyn)
+        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+            type_: vulkan.VkDescriptorTypeUniformBufferDynamic,
+            descriptor_count: cnt_dyn,
+        )
         pcnt += 1
     }
     if cnt_sto > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(type_: vulkan.VkDescriptorTypeStorageBuffer, descriptor_count: cnt_sto)
+        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+            type_: vulkan.VkDescriptorTypeStorageBuffer,
+            descriptor_count: cnt_sto,
+        )
         pcnt += 1
     }
     if cnt_img > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(type_: vulkan.VkDescriptorTypeSampledImage, descriptor_count: cnt_img)
+        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+            type_: vulkan.VkDescriptorTypeSampledImage,
+            descriptor_count: cnt_img,
+        )
         pcnt += 1
     }
     if cnt_smp > 0 {
-        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(type_: vulkan.VkDescriptorTypeSampler, descriptor_count: cnt_smp)
+        psizes[int(pcnt)] = vulkan.VkDescriptorPoolSize(
+            type_: vulkan.VkDescriptorTypeSampler,
+            descriptor_count: cnt_smp,
+        )
         pcnt += 1
     }
     if pcnt == 0 {
-        psizes[0] = vulkan.VkDescriptorPoolSize(type_: vulkan.VkDescriptorTypeUniformBuffer, descriptor_count: 64)
+        psizes[0] = vulkan.VkDescriptorPoolSize(
+            type_: vulkan.VkDescriptorTypeUniformBuffer,
+            descriptor_count: 64,
+        )
         pcnt = 1
     }
 
     unsafe "st.device is live" {
         dev := HandleFrom[vulkan.VkDeviceT](st.device)
-        var dpci := mem.Zeroed[vulkan.VkDescriptorPoolCreateInfo]()
+        var dpci := Zero[vulkan.VkDescriptorPoolCreateInfo]()
         dpci.s_type = vulkan.VkStructureTypeDescriptorPoolCreateInfo
         dpci.max_sets = 64
         dpci.pool_size_count = pcnt
         dpci.p_pool_sizes = raw.Data(&psizes)
         var pool: vulkan.VkDescriptorPool = raw.Null[vulkan.VkDescriptorPoolT]()
-        r := st.dev_d.vk_create_descriptor_pool.Must()(dev, raw.Of(&dpci), raw.Null[vulkan.VkAllocationCallbacks](), raw.OfMut(mut pool))
+        r := st.dev_d.vk_create_descriptor_pool.Must()(
+            dev,
+            raw.Of(&dpci),
+            raw.Null[vulkan.VkAllocationCallbacks](),
+            raw.OfMut(mut pool),
+        )
         if r != vulkan.VkSuccess {
             if IsDeviceLostResult(r) { st.lost = true }
             fail MapVkError(r, CallCreateDescriptorPool)
         }
         st.bg_layouts[lidx].pools.Push(a, HandleAddr(pool)) else e {
-            st.dev_d.vk_destroy_descriptor_pool.Must()(dev, pool, raw.Null[vulkan.VkAllocationCallbacks]())
+            st.dev_d.vk_destroy_descriptor_pool.Must()(
+                dev,
+                pool,
+                raw.Null[vulkan.VkAllocationCallbacks](),
+            )
             fail e
         }
 
         var layouts: [64]vulkan.VkDescriptorSetLayout = [HandleFrom[vulkan.VkDescriptorSetLayoutT](st.bg_layouts[lidx].vk_layout); 64]
         var sets: [64]vulkan.VkDescriptorSet = [raw.Null[vulkan.VkDescriptorSetT](); 64]
-        var ai := mem.Zeroed[vulkan.VkDescriptorSetAllocateInfo]()
+        var ai := Zero[vulkan.VkDescriptorSetAllocateInfo]()
         ai.s_type = vulkan.VkStructureTypeDescriptorSetAllocateInfo
         ai.descriptor_pool = pool
         ai.descriptor_set_count = 64
@@ -326,7 +409,12 @@ AllocDescriptorSetFromLayout(a: &Alloc, st: mut VkDeviceState, lidx: int): Error
 }
 
 /// Allocates and populates a VkDescriptorSet from layout_id's pools.
-export Device.CreateBindGroup(mut self, layout_id: u64, entries: []BgBindEntry, label: str): Error!u64 {
+export Device.CreateBindGroup(
+    mut self,
+    layout_id: u64,
+    entries: []BgBindEntry,
+    label: str,
+): Error!u64 {
     a := self.heap.Alloc()
     st := self.state.Mut()
     if st.lost { fail DeviceLost(reason: st.loss_reason) }
@@ -339,9 +427,9 @@ export Device.CreateBindGroup(mut self, layout_id: u64, entries: []BgBindEntry, 
     var tv_buf: [16]u64 = [0; 16]
     var tv_cnt := 0
 
-    var writes: [16]vulkan.VkWriteDescriptorSet = [mem.Zeroed[vulkan.VkWriteDescriptorSet](); 16]
-    var buf_infos: [16]vulkan.VkDescriptorBufferInfo = [mem.Zeroed[vulkan.VkDescriptorBufferInfo](); 16]
-    var img_infos: [16]vulkan.VkDescriptorImageInfo = [mem.Zeroed[vulkan.VkDescriptorImageInfo](); 16]
+    var writes: [16]vulkan.VkWriteDescriptorSet = [Zero[vulkan.VkWriteDescriptorSet](); 16]
+    var buf_infos: [16]vulkan.VkDescriptorBufferInfo = [Zero[vulkan.VkDescriptorBufferInfo](); 16]
+    var img_infos: [16]vulkan.VkDescriptorImageInfo = [Zero[vulkan.VkDescriptorImageInfo](); 16]
     var wcnt := 0
 
     bgl_entries := &st.bg_layouts[lidx].entries
@@ -401,7 +489,13 @@ export Device.CreateBindGroup(mut self, layout_id: u64, entries: []BgBindEntry, 
 
     if wcnt > 0 {
         unsafe "st.device and writes/infos are live" {
-            st.dev_d.vk_update_descriptor_sets.Must()(HandleFrom[vulkan.VkDeviceT](st.device), Cast[u32](wcnt), raw.Data(&writes), 0, raw.Null[vulkan.VkCopyDescriptorSet]())
+            st.dev_d.vk_update_descriptor_sets.Must()(
+                HandleFrom[vulkan.VkDeviceT](st.device),
+                Cast[u32](wcnt),
+                raw.Data(&writes),
+                0,
+                raw.Null[vulkan.VkCopyDescriptorSet](),
+            )
         }
     }
 
@@ -448,7 +542,7 @@ export Device.CreateBindGroup(mut self, layout_id: u64, entries: []BgBindEntry, 
             }
         }
         id = Cast[u64](st.bind_groups.Len())
-        rec := VkBgRec(alive: true, vk_set: set_h, layout_id: layout_id, tex_views: tex_views)
+        rec := VkBgRec(alive: true, vk_set: set_h, layout_id, tex_views)
         st.bind_groups.Push(a, rec) else e {
             rec.Free(a)
             st.bg_layouts[lidx].free_sets.Push(a, set_h) else {}
@@ -456,7 +550,7 @@ export Device.CreateBindGroup(mut self, layout_id: u64, entries: []BgBindEntry, 
             fail e
         }
     }
-    SetVkObjectName(&*st, vulkan.VkObjectTypeDescriptorSet, set_h, label)
+    SetVkObjectName(&st, vulkan.VkObjectTypeDescriptorSet, set_h, label)
     return id
 }
 

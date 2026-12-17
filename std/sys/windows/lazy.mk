@@ -116,7 +116,12 @@ LazyBind(d: *u8): bool {
     }
     lib := LazyPtr(d, LazyLibAt)
     handle := LazyWord(lib)
-    var job := LazyJob(lib: lib, name: LazyPtr(d, LazyNameAt), module: Trunc[uint](handle.Load()), addr: 0)
+    var job := LazyJob(
+        lib,
+        name: LazyPtr(d, LazyNameAt),
+        module: Trunc[uint](handle.Load()),
+        addr: 0,
+    )
     unsafe "job lives across the call, which neither suspends nor keeps p" {
         MkSystemRun(LazyRun, raw.PtrCast[LazyJob, u8](raw.OfMut(mut job)))
     }
@@ -172,7 +177,10 @@ LazyFail(d: *u8): never {
 // field at and the length field len.
 LazyText(p: *u8, at: int, len: int): str {
     unsafe "the build's names: ASCII, as long as their length fields say, static" {
-        return raw.Str(raw.FromAddr[u8](Trunc[uint](LazyField(p, at))), Trunc[int](LazyField(p, len)))
+        return raw.Str(
+            raw.FromAddr[u8](Trunc[uint](LazyField(p, at))),
+            Trunc[int](LazyField(p, len)),
+        )
     }
 }
 

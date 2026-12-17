@@ -71,8 +71,7 @@ struct Dec {
 // NewDec is a decoder at the start of a stream whose input starts at ip
 // and whose output (and window) starts at op.
 NewDec(ip: int, op: int): Dec {
-    return Dec(lit: [0; 2342], dist: [0; 402], c: Cur(bb: 0, nb: 0, ip: ip, op: op, wbase: op, eoff: 0, need: 0),
-        phase: PHead, final: false, fixed: false, stored: 0, eob: 0)
+    return Dec(c: Cur(ip, op, wbase: op, ..zero), phase: PHead, ..zero)
 }
 
 // Le64 is the 8 bytes of b at i as a little-endian word: one sub-slice of
@@ -361,7 +360,18 @@ Stored(d: mut Dec, src: []u8, out: mut []u8): int {
 // and ip as pure registers with no address-taken spills. Returns SOk when
 // either buffer nears its end, SEnd at end-of-block, or SBad on bad data.
 HuffFast(lit: &[2342]u32, dist: &[402]u32, c: mut Cur, src: []u8, out: mut []u8): int {
-    return kernel.HuffFastKernel(lit, dist, mut c.bb, mut c.nb, mut c.ip, mut c.op, c.wbase, mut c.eoff, src, out)
+    return kernel.HuffFastKernel(
+        lit,
+        dist,
+        mut c.bb,
+        mut c.nb,
+        mut c.ip,
+        mut c.op,
+        c.wbase,
+        mut c.eoff,
+        src,
+        out,
+    )
 }
 
 // HuffLoop decodes the symbols of a Huffman block with the tables lit and
@@ -447,7 +457,18 @@ HuffLoop(lit: &[2342]u32, dist: &[402]u32, eob: u64, c: mut Cur, src: []u8, out:
 // the distance code and its extra bits, every one checked, then the copy
 // into out at op, byte by byte. On SOk it sets c.need to the length
 // copied; on SRoom to the length wanted.
-SlowMatch(dist: &[402]u32, bb: mut u64, nb: mut u64, ip: mut int, op: int, wbase: int, e: u32, c: mut Cur, src: []u8, out: mut []u8): int {
+SlowMatch(
+    dist: &[402]u32,
+    bb: mut u64,
+    nb: mut u64,
+    ip: mut int,
+    op: int,
+    wbase: int,
+    e: u32,
+    c: mut Cur,
+    src: []u8,
+    out: mut []u8,
+): int {
     n := src.Len()
     l := u64(e & 15)
     x := u64((e >> 4) & 15)

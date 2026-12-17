@@ -179,7 +179,15 @@ test "NewHasher gives the fold hash" (sys: &System) {
         b[i] = Trunc[u8](i)
     }
     ns: [7]int = [0, 1, 7, 8, 15, 16, 63]
-    want: [7]u64 = [12733740897008279252, 10099875023774034710, 2310436164859541822, 2141061075543806254, 1690340452080105924, 14185856542041807614, 807221478985217149]
+    want: [7]u64 = [
+        12733740897008279252,
+        10099875023774034710,
+        2310436164859541822,
+        2141061075543806254,
+        1690340452080105924,
+        14185856542041807614,
+        807221478985217149,
+    ]
     for i in 0..7 {
         var h := NewHasher()
         h.Bytes(b[0..ns[i]])
@@ -204,7 +212,15 @@ test "a HashKey keys the hash: SipHash-1-3 under bytes 0x10 to 0x1f" (sys: &Syst
     key := HashKeyOf(&kb)
     Assert(key.k0 == 0x1716151413121110 && key.k1 == 0x1f1e1d1c1b1a1918)
     ns: [7]int = [0, 1, 7, 8, 15, 16, 63]
-    want: [7]u64 = [4580954256181079065, 1627160963267044202, 14024929062309346122, 16677471005018694999, 11460469200492838601, 11320645357696366651, 16654075477394341694]
+    want: [7]u64 = [
+        4580954256181079065,
+        1627160963267044202,
+        14024929062309346122,
+        16677471005018694999,
+        11460469200492838601,
+        11320645357696366651,
+        16654075477394341694,
+    ]
     for i in 0..7 {
         var h := NewHasherKeyed(key.k0, key.k1)
         h.Bytes(b[0..ns[i]])
@@ -245,7 +261,21 @@ test "a HashKey keys the hash: SipHash-1-3 under bytes 0x10 to 0x1f" (sys: &Syst
 // lengths of TmRustLens, as std/std-hashmod_zerokey_test.go's
 // hmSip13RustZero records them.
 const TmRustLens: [13]int = [0, 1, 7, 8, 9, 15, 16, 63, 64, 65, 255, 256, 300]
-const TmRustZero: [13]u64 = [0xd1fba762150c532c, 0x486b06067755d7c9, 0x8a715eaaf55549aa, 0x36c186f0aa4cdbeb, 0x5176191e3d24cbff, 0x19ed3f1b38f7e4e2, 0xd1c94d62751d7b7b, 0x42ed5c087e0bfe5d, 0x65134a36595a21fb, 0xbbb33b0725b183dd, 0x621951539b5066e6, 0x9e352535fdf272ea, 0x37ba751da8b682e3]
+const TmRustZero: [13]u64 = [
+    0xd1fba762150c532c,
+    0x486b06067755d7c9,
+    0x8a715eaaf55549aa,
+    0x36c186f0aa4cdbeb,
+    0x5176191e3d24cbff,
+    0x19ed3f1b38f7e4e2,
+    0xd1c94d62751d7b7b,
+    0x42ed5c087e0bfe5d,
+    0x65134a36595a21fb,
+    0xbbb33b0725b183dd,
+    0x621951539b5066e6,
+    0x9e352535fdf272ea,
+    0x37ba751da8b682e3,
+]
 
 test "HashKey.Of makes the key from chosen words: Of(0, 0) is Rust's DefaultHasher key and a zero-filled HashKey's" (sys: &System) {
     msg := try sys.arena.Slice[u8](300)
@@ -625,29 +655,53 @@ test "the integer hash paths equal the Hash impls for every key type" (sys: &Sys
         i16s: [3]i16 = [-1, -32768, 32767]
         for x in i16s {
             w := int(x)
-            Assert(HashKeyed(k0, k1, &x) == TmViaImpl(k0, k1, &x) && HashKeyed(k0, k1, &x) == HashKeyed(k0, k1, &w))
+            Assert(HashKeyed(
+                k0,
+                k1,
+                &x,
+            ) == TmViaImpl(k0, k1, &x) && HashKeyed(k0, k1, &x) == HashKeyed(k0, k1, &w))
         }
         i8s: [3]i8 = [-1, -128, 127]
         for x in i8s {
             w := int(x)
-            Assert(HashKeyed(k0, k1, &x) == TmViaImpl(k0, k1, &x) && HashKeyed(k0, k1, &x) == HashKeyed(k0, k1, &w))
+            Assert(HashKeyed(
+                k0,
+                k1,
+                &x,
+            ) == TmViaImpl(k0, k1, &x) && HashKeyed(k0, k1, &x) == HashKeyed(k0, k1, &w))
         }
         u16s: [2]u16 = [0x8000, 0xFFFF]
         for x in u16s {
             w := u64(x)
-            Assert(HashKeyed(k0, k1, &x) == TmViaImpl(k0, k1, &x) && HashKeyed(k0, k1, &x) == HashKeyed(k0, k1, &w))
+            Assert(HashKeyed(
+                k0,
+                k1,
+                &x,
+            ) == TmViaImpl(k0, k1, &x) && HashKeyed(k0, k1, &x) == HashKeyed(k0, k1, &w))
         }
         u8s: [2]u8 = [0x80, 0xFF]
         for x in u8s {
             w := u64(x)
-            Assert(HashKeyed(k0, k1, &x) == TmViaImpl(k0, k1, &x) && HashKeyed(k0, k1, &x) == HashKeyed(k0, k1, &w))
+            Assert(HashKeyed(
+                k0,
+                k1,
+                &x,
+            ) == TmViaImpl(k0, k1, &x) && HashKeyed(k0, k1, &x) == HashKeyed(k0, k1, &w))
         }
         c := 'q'
         cw := u64(u32(c))
-        Assert(HashKeyed(k0, k1, &c) == TmViaImpl(k0, k1, &c) && HashKeyed(k0, k1, &c) == HashKeyed(k0, k1, &cw))
+        Assert(HashKeyed(k0, k1, &c) == TmViaImpl(k0, k1, &c) && HashKeyed(k0, k1, &c) == HashKeyed(
+            k0,
+            k1,
+            &cw,
+        ))
         bt := true
         bf := false
-        Assert(HashKeyed(k0, k1, &bt) == TmViaImpl(k0, k1, &bt) && HashKeyed(k0, k1, &bf) == TmViaImpl(k0, k1, &bf))
+        Assert(HashKeyed(
+            k0,
+            k1,
+            &bt,
+        ) == TmViaImpl(k0, k1, &bt) && HashKeyed(k0, k1, &bf) == TmViaImpl(k0, k1, &bf))
     }
     // The table path of each integer key type, keyed and not.
     var kb: [16]u8 = [0; 16]
@@ -828,7 +882,13 @@ TmTextKeys(ar: &Arena): OutOfMemory!List[str] from ar {
 // through t and through h, a HeapMap[str, int] over the same keys: each
 // result must agree, then every lookup, then the iteration order, entry by
 // entry. h's keys are views of keys; t keeps its own.
-TmTextRun(t: mut TextMap[int], h: mut HeapMap[str, int], a: &Alloc, keys: &List[str], seed: u64): OutOfMemory!void *keys into h {
+TmTextRun(
+    t: mut TextMap[int],
+    h: mut HeapMap[str, int],
+    a: &Alloc,
+    keys: &List[str],
+    seed: u64,
+): OutOfMemory!void *keys into h {
     var rng := seed
     for s in 0..12_000 {
         i := TmNext(mut rng) % keys.Len()
@@ -902,8 +962,14 @@ test "TextKeyOf is inline up to 15 bytes, its text the key's, and keys that diff
         s := try str.From(b[0..n])
         k := TextKeyOf[int](s)
         Assert(TextKeyIsInline(&k) == (n <= 15) && TextKeyStr[int](&k) == s)
-        Assert(TextProbe(&et, s).hash == HashOf(&s) && HashOf(&k) == HashOf(&s) && TextKeyFold[int](&k) == HashOf(&s))
-        Assert(TextProbe(&ek, s).hash == HashKeyed(3, 4, &s) && TextKeyEq[int](&TextProbe(&ek, s).key, &k))
+        Assert(TextProbe(
+            &et,
+            s,
+        ).hash == HashOf(&s) && HashOf(&k) == HashOf(&s) && TextKeyFold[int](&k) == HashOf(&s))
+        Assert(TextProbe(&ek, s).hash == HashKeyed(3, 4, &s) && TextKeyEq[int](
+            &TextProbe(&ek, s).key,
+            &k,
+        ))
         Assert(HashKeyed(3, 4, &k) == HashKeyed(3, 4, &s) && TmViaFold(&k) == HashOf(&s))
         if n > 0 {
             p := TextKeyOf[int](try str.From(b[0..n - 1]))
@@ -913,7 +979,10 @@ test "TextKeyOf is inline up to 15 bytes, its text the key's, and keys that diff
         // equals and hashes as the native form, and differs from another
         // key of either form.
         c := TextKey(p: raw.StrData(s), n: Trunc[u64](n))
-        Assert(!TextKeyIsInline(&c) && TextKeyEq[int](&c, &k) && TextKeyEq[int](&k, &c) && TextKeyFold[int](&c) == HashOf(&s))
+        Assert(!TextKeyIsInline(&c) && TextKeyEq[int](
+            &c,
+            &k,
+        ) && TextKeyEq[int](&k, &c) && TextKeyFold[int](&c) == HashOf(&s))
         if n > 0 {
             p := TextKeyOf[int](try str.From(b[1..n]))
             Assert(!TextKeyEq[int](&c, &p) && !TextKeyEq[int](&p, &c))

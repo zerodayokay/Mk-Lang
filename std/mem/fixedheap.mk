@@ -109,7 +109,11 @@ export mut view struct FixedHeap {
     max: int
 }
 
-const FixedHeapTable = core.AllocTable(alloc: FixedHeapAllocEntry, resize: FixedHeapResizeEntry, free: FixedHeapFreeEntry)
+const FixedHeapTable = core.AllocTable(
+    alloc: FixedHeapAllocEntry,
+    resize: FixedHeapResizeEntry,
+    free: FixedHeapFreeEntry,
+)
 
 /// A FixedHeap over buf, which stays borrowed (mut) for as long as the
 /// FixedHeap and anything allocated from it lives. Up to 7 bytes in front
@@ -144,7 +148,18 @@ export FixedHeap.New(buf: mut []u8): FixedHeap {
         last = first + span
         max = 8 * span - 8
     }
-    h := FixedHeap(own: Own(ctx: Cell[*u8].New(raw.Null[u8]()), table: Cell[*core.AllocTable].New(raw.Of(&FixedHeapTable))), base: p, fls: fls, heads: heads, first: first, last: last, max: max)
+    h := FixedHeap(
+        own: Own(
+            ctx: Cell[*u8].New(raw.Null[u8]()),
+            table: Cell[*core.AllocTable].New(raw.Of(&FixedHeapTable)),
+        ),
+        base: p,
+        fls,
+        heads,
+        first,
+        last,
+        max,
+    )
     FhFormat(&h)
     return h
 }
@@ -161,7 +176,7 @@ export FixedHeap.Alloc(&self): &Alloc from self {
 /// Makes the whole buffer free again. It ends self, so nothing allocated
 /// from self can be used after it. O(1) besides clearing the bookkeeping.
 export FixedHeap.Reset(mut self) ends self {
-    FhFormat(&*self)
+    FhFormat(&self)
 }
 
 // FixedHeapOf is the FixedHeap whose Alloc.ctx is ctx.
@@ -244,7 +259,7 @@ FhShape(g: int): (fls: int, span: int) {
             span = n
         }
     }
-    return (fls: best, span: span)
+    return (fls: best, span)
 }
 
 // FhFormat writes an empty heap into the buffer: zeroed control words, one

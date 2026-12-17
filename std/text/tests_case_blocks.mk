@@ -22,7 +22,32 @@ test "case blocks: a scalar of 1 to 4 bytes at every offset of texts about 1 to 
     defer a.Free()
     var buf: [264]u8 = [0; 264]
     text := "The Quick Brown Fox Jumps Over The Lazy Dog, 0123456789 @[`{~ "
-    lens := [15, 16, 17, 31, 32, 33, 47, 48, 49, 63, 64, 65, 95, 96, 97, 127, 128, 129, 191, 192, 193, 255, 256, 257]
+    lens := [
+        15,
+        16,
+        17,
+        31,
+        32,
+        33,
+        47,
+        48,
+        49,
+        63,
+        64,
+        65,
+        95,
+        96,
+        97,
+        127,
+        128,
+        129,
+        191,
+        192,
+        193,
+        255,
+        256,
+        257,
+    ]
     for n in lens {
         for sc in TcBkScalars {
             sb := sc.AsBytes()

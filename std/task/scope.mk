@@ -225,7 +225,11 @@ export Enter(s: *u8, io: Io, limit: int, stack: StackSize, err_size: int, site: 
                 // reserved on first use (rt's ClassForBytes).
                 c := rt.ClassForBytes(n)
                 if c == 255 {
-                    rt.PanicMsg(rt.PanicExplicit, site, "StackSize.Bytes is above 512 MiB, or its slot region cannot be reserved")
+                    rt.PanicMsg(
+                        rt.PanicExplicit,
+                        site,
+                        "StackSize.Bytes is above 512 MiB, or its slot region cannot be reserved",
+                    )
                 }
                 (*r).class = c
             }
@@ -314,7 +318,7 @@ RootFor(io: Io): (on: bool, inner: *ScopeRec) {
     unsafe "t is the running task; only it reads or writes its inner scope here" {
         inner := (*t).inner
         (*t).inner = raw.Null[ScopeRec]()
-        return (on: true, inner: inner)
+        return (on: true, inner)
     }
 }
 
@@ -411,7 +415,10 @@ export Join(s: &Scope, cancel: bool) {
         t := (*r).owner
         (*t).inner = parent
         if !cancel && (*r).err_size > 0 && rt.Traced() {
-            code := raw.Read(raw.PtrCast[u8, u32](raw.Offset(raw.PtrCast[ScopeRec, u8](r), ErrOffset)))
+            code := raw.Read(raw.PtrCast[
+                u8,
+                u32,
+            ](raw.Offset(raw.PtrCast[ScopeRec, u8](r), ErrOffset)))
             if code != 0 {
                 rt.TraceReset(HeaderOf(t), (*r).site)
             }
@@ -557,7 +564,7 @@ CancelRec(r: *ScopeRec) {
     // is a system call (CancelIoEx, an io_uring submission, or epoll's
     // cancel and its completion's Ready), so none runs under a scope lock
     // either (no system call under a spin lock).
-    var acc := CancelLists(ready: raw.Null[Task](), poll: raw.Null[Task](), interrupt: false)
+    var acc := Zero[CancelLists]()
     _ = CancelWalk(r, raw.OfMut(mut acc), false)
     CancelFinish(acc)
 }
@@ -754,7 +761,7 @@ LockScope(t: *Task): (sc: *ScopeRec, cancelled: bool) {
     unsafe "the running task's inner scope outlives its wait" {
         sc := (*t).inner
         if raw.IsNull(sc) {
-            return (sc: sc, cancelled: false)
+            return (sc, cancelled: false)
         }
         // The window the no-missed-wait invariant closes: a cancel may land between
         // the caller's first check and this lock.
@@ -766,7 +773,7 @@ LockScope(t: *Task): (sc: *ScopeRec, cancelled: bool) {
             rt.Unlock(&(*sc).lock)
             return (sc: raw.Null[ScopeRec](), cancelled: true)
         }
-        return (sc: sc, cancelled: false)
+        return (sc, cancelled: false)
     }
 }
 

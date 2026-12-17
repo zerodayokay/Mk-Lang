@@ -73,7 +73,10 @@ export Pipe(io: Io): Error!(r: PipeReader, w: PipeWriter) {
     // The runtime answers Other with no OS code only when its record
     // cannot be had, as for a spawn.
     _ = try SpawnCheck(rt.PipeOpen(io, mut e))
-    return (r: PipeReader(h: e[0], lend: true), w: PipeWriter(h: e[1], lend: true, writes: Mutex[u8].New(0)))
+    return (
+        r: PipeReader(h: e[0], lend: true),
+        w: PipeWriter(h: e[1], lend: true, writes: Mutex[u8].New(0)),
+    )
 }
 
 /// Reads what the pipe holds into buf, waiting until there is something,
@@ -112,15 +115,11 @@ const PipeWrites = core.WritePort[PipeWriter].New(PipeSend, PipeFlush)
 // The Reader's fill and the Writer's write: any proc.Error is the
 // Reader's ReadError or the Writer's WriteError.
 PipeFill(p: &PipeReader, io: Io, dst: mut []u8): ReadError!int {
-    return p.Read(io, dst) else {
-        fail ReadError
-    }
+    return p.Read(io, dst) else fail ReadError
 }
 
 PipeSend(p: &PipeWriter, io: Io, b: []u8): WriteError!void {
-    p.WriteAll(io, b) else {
-        fail WriteError
-    }
+    p.WriteAll(io, b) else fail WriteError
 }
 
 // A pipe has nothing of its own to flush: WriteAll has written every byte.
@@ -139,7 +138,7 @@ export PipeReader.Reader(&self, io: Io, buf: mut []u8): Reader from self, buf {
 /// fails. Infallible and not cancellable. O(1); allocates nothing.
 export PipeReader.Close(self) {
     rt.Abandon(self.h)
-    PipeReader(h: _, lend: _) := self
+    PipeReader(..) := self
 }
 
 /// Writes every byte of data, waiting while the pipe is full. It holds the
@@ -164,9 +163,7 @@ export PipeWriter.WriteAll(&self, io: Io, data: []u8): Error!void {
             // the next one must see the cancel before it blocks on a full
             // pipe (Linux's pool starts it otherwise). std's one check
             // (core.SyncCancel): only Canceled is a cancellation.
-            core.SyncCancel(io) else {
-                fail Canceled
-            }
+            core.SyncCancel(io) else fail Canceled
         }
         r := core.IoWrite(io, self.h, data[off..], -1)
         if r.err == core.SysErr.Closed {
@@ -192,5 +189,5 @@ export PipeWriter.Writer(&self, io: Io, buf: mut []u8): Writer from self, buf {
 /// returns 0. Infallible and not cancellable. O(1); allocates nothing.
 export PipeWriter.Close(self) {
     rt.Abandon(self.h)
-    PipeWriter(h: _, lend: _, writes: _) := self
+    PipeWriter(..) := self
 }

@@ -44,7 +44,7 @@ test "SD8-Sim-Term-Open term.Open's calls under a Sim: two foreign handles, 80 b
     var t: [2]uint = [0; 2]
     Assert(TmOpen(io, mut t))
     Assert(rt.IsForeign(t[0]) && rt.IsForeign(t[1]) && t[0] != t[1])
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     Assert(rt.TermSizeOf(io, t[0], t[1], mut w).err == core.SysErr.None && w.a == 80 && w.b == 24)
     // The standard streams are no terminal under a Sim.
     Assert(rt.IsTerminal(io, 0).err == core.SysErr.Unsupported)
@@ -64,7 +64,14 @@ test "SD8-Sim-Term-Open term.Open's calls under a Sim: two foreign handles, 80 b
     }
     m3 := rt.TermMode(io, t[0], t[1], core.IoTermSaved, old[0..ModeBytes()], mut old2)
     Assert(m3.err == core.SysErr.None && old2[0] == 2)
-    Assert(rt.TermMode(io, t[0], t[1], core.IoTermSaved, old[0..3], mut old2).err == core.SysErr.Other)
+    Assert(rt.TermMode(
+        io,
+        t[0],
+        t[1],
+        core.IoTermSaved,
+        old[0..3],
+        mut old2,
+    ).err == core.SysErr.Other)
     Assert(rt.TermMode(io, t[1], t[0], core.IoTermRaw, &empty, mut old2).err == core.SysErr.Closed)
     // The runtime's restore registry takes no simulated terminal.
     Assert(rt.TermRegisterOpen(t[0], t[1], old[0..ModeBytes()], true) == -1)
@@ -79,7 +86,11 @@ test "SD8-Sim-Term-Open term.Open's calls under a Sim: two foreign handles, 80 b
     Assert(rt.TermWait(io, t[0]).err == core.SysErr.None)
     var r: [40]u8 = [0; 40]
     n := rt.TermRead(io, t[0], mut r)
-    Assert(n.err == core.SysErr.None && TmKeys(Trunc[int](n.value)) == 1 && TmUnit(&r, 0, Target.os == core.Os.Windows) == u32(b'x'))
+    Assert(n.err == core.SysErr.None && TmKeys(Trunc[int](n.value)) == 1 && TmUnit(
+        &r,
+        0,
+        Target.os == core.Os.Windows,
+    ) == u32(b'x'))
     Assert(rt.TermRead(io, t[0], mut r).value == 0)
     rt.Abandon(t[0])
     rt.Abandon(t[1])
@@ -130,7 +141,11 @@ test "SD8-Sim-Term-Deadline main alone: a wait for input due at 100 ms under a 1
         Assert(took >= 100_000_000 && took < 100_010_000)
         var b: [40]u8 = [0; 40]
         n := rt.TermRead(io, t[0], mut b)
-        Assert(TmKeys(Trunc[int](n.value)) == 1 && TmUnit(&b, 0, Target.os == core.Os.Windows) == u32(b'k'))
+        Assert(TmKeys(Trunc[int](n.value)) == 1 && TmUnit(
+            &b,
+            0,
+            Target.os == core.Os.Windows,
+        ) == u32(b'k'))
         // Nothing queued: a deadlock, cut at the deadline.
         scope sc2 := io.Scope() {
             sc2.CancelAfter(time.Millis(3))
@@ -187,18 +202,14 @@ TmReader(io: Io, h: uint, want: int, log: &raw.Atomic[u64], out: mut TmLog) {
 // interleave with the reader's.
 TmTicker(io: Io) {
     for _ in 0..40 {
-        io.Sleep(time.Micros(700)) else {
-            return
-        }
+        io.Sleep(time.Micros(700)) else return
     }
 }
 
 // TmRun runs one seed: keys queued at 0, 3, 3, 9 and 20 ms, read by a task
 // whose every wait a 1 ms deadline cuts, beside a ticker.
 TmRun(sys: &System, seed: u64, out: mut TmLog): bool {
-    var s := Sim.New(sys.arena, seed) else {
-        return false
-    }
+    var s := Sim.New(sys.arena, seed) else return false
     io := s.Io()
     var t: [2]uint = [0; 2]
     if !TmOpen(io, mut t) {
@@ -235,8 +246,8 @@ TmRun(sys: &System, seed: u64, out: mut TmLog): bool {
 test "SD8-Sim-Term-Replay a task's waits for keys, each cut by a 1 ms deadline, lose no key, and each seed's run is the same twice (seeds 0 to 7)" (sys: &System) {
     keys := "abcdefgh".AsBytes()
     for seed in 0..8 {
-        var a := TmLog(events: [0; 256], nev: 0, units: [0; 64], nunit: 0)
-        var b := TmLog(events: [0; 256], nev: 0, units: [0; 64], nunit: 0)
+        var a := Zero[TmLog]()
+        var b := Zero[TmLog]()
         Assert(TmRun(sys, Cast[u64](seed), mut a))
         Assert(TmRun(sys, Cast[u64](seed), mut b))
         Assert(a.nunit == 8 && a.nev == b.nev)

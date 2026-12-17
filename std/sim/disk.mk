@@ -143,7 +143,7 @@ NewHand(w: mut World, kind: u32, obj: int, write: bool): core.IoResult {
             break
         }
     }
-    ent := Hand(h: h, epoch: w.epoch, kind: kind, obj: obj, pos: 0, read: false, write: write, lock: 0, append: false)
+    ent := Hand(h, epoch: w.epoch, kind, obj, pos: 0, read: false, write, lock: 0, append: false)
     if idx < 0 {
         if !w.handles.Push(ent) {
             // Foreign with no ops: freed with no OS call and no callback.
@@ -191,7 +191,7 @@ FindHand(w: &World, h: uint, kind: u32): int {
 // HandKind is the kind of h's entry in this run, or 0.
 HandKind(w: &World, h: uint): u32 {
     for k in 1..9 {
-        if FindHand(&*w, h, Trunc[u32](k)) >= 0 {
+        if FindHand(&w, h, Trunc[u32](k)) >= 0 {
             return Trunc[u32](k)
         }
     }
@@ -203,7 +203,10 @@ HandKind(w: &World, h: uint): u32 {
 // already (w.closing, SimForeignClose): then rt frees it after the call.
 DropHand(w: mut World, i: int) {
     h := w.handles.Get(i).h
-    w.handles.Set(i, Hand(h: 0, epoch: 0, kind: 0, obj: 0, pos: 0, read: false, write: false, lock: 0, append: false))
+    w.handles.Set(
+        i,
+        Zero[Hand](),
+    )
     if h == w.closing {
         return
     }
@@ -246,7 +249,7 @@ SimForeignClose(h: uint) {
             wm.closing = 0
             WakeNet(wm)
         }
-        var e := Entry(slot: slot, w: w, ok: true)
+        var e := Entry(slot, w, ok: true)
         Settle(IoFor(slot, tok), mut e)
         if !e.ok {
             return
@@ -280,7 +283,7 @@ ParentKind(w: &World, p: []u8): u32 {
     if IsRoot(parent) {
         return NDir
     }
-    i := FindNode(&*w, parent)
+    i := FindNode(&w, parent)
     if i < 0 {
         return 0
     }
@@ -289,7 +292,7 @@ ParentKind(w: &World, p: []u8): u32 {
 
 // ParentErr is the error of a create under p's parent, or None.
 ParentErr(w: &World, p: []u8): core.SysErr {
-    k := ParentKind(&*w, p)
+    k := ParentKind(&w, p)
     if k == NDir {
         return core.SysErr.None
     }
@@ -317,7 +320,7 @@ NewNode(w: mut World, p: []u8, kind: u32): int {
     if !AppendBytes(mut path, p) {
         return -1
     }
-    node := Node(path: path, kind: kind, linked: true, size: 0, pages: Vec[PageEnt].Empty(), dsize: 0,
+    node := Node(path, kind, linked: true, size: 0, pages: Vec[PageEnt].Empty(), dsize: 0,
         dirty: Vec[i64].Empty(), alldirty: false, opens: 0, modified: w.clock)
     for i in 0..w.nodes.Len() {
         if w.nodes.Get(i).kind == 0 {
@@ -445,7 +448,7 @@ ReadNode(n: &Node, pos: i64, buf: mut []u8): int {
         return 0
     }
     want := if i64(buf.Len()) > n.size - pos { int(n.size - pos) } else { buf.Len() }
-    var j := FindPage(&*n, pos / i64(PageSize))
+    var j := FindPage(&n, pos / i64(PageSize))
     var done := 0
     for done < want {
         at := pos + i64(done)
@@ -476,7 +479,7 @@ ReadNode(n: &Node, pos: i64, buf: mut []u8): int {
 // entries + bytes) for writes at the end or over existing pages, plus
 // O(entries) per new page inserted in the middle.
 WriteNode(n: mut Node, pos: i64, data: []u8): int {
-    var j := FindPage(&*n, pos / i64(PageSize))
+    var j := FindPage(&n, pos / i64(PageSize))
     var done := 0
     for done < data.Len() {
         at := pos + i64(done)
@@ -561,7 +564,7 @@ SyncNode(n: mut Node): bool {
     } else {
         for d in 0..n.dirty.Len() {
             pi := n.dirty.Get(d)
-            j := FindPage(&*n, pi)
+            j := FindPage(&n, pi)
             if j < n.pages.Len() && n.pages.Get(j).at == pi && SyncEnt(n, j) {
                 empty = true
             }
@@ -589,7 +592,7 @@ RevertNode(n: mut Node) {
     } else {
         for d in 0..n.dirty.Len() {
             pi := n.dirty.Get(d)
-            j := FindPage(&*n, pi)
+            j := FindPage(&n, pi)
             if j < n.pages.Len() && n.pages.Get(j).at == pi && RevertEnt(n, j) {
                 empty = true
             }
@@ -648,7 +651,7 @@ DiskOpen(w: mut World, p: str, mode: u32): core.IoResult {
     if IsRoot(cp) {
         return Fail(core.SysErr.IsDirectory)
     }
-    var i := FindNode(&*w, cp)
+    var i := FindNode(&w, cp)
     if i >= 0 && w.nodes.Get(i).kind == NDir {
         return Fail(core.SysErr.IsDirectory)
     }
@@ -660,7 +663,7 @@ DiskOpen(w: mut World, p: str, mode: u32): core.IoResult {
         if !create {
             return Fail(core.SysErr.NotFound)
         }
-        e := ParentErr(&*w, cp)
+        e := ParentErr(&w, cp)
         if e != core.SysErr.None {
             return Fail(e)
         }
@@ -677,7 +680,7 @@ DiskOpen(w: mut World, p: str, mode: u32): core.IoResult {
         }
         return r
     }
-    hi := FindHand(&*w, Trunc[uint](r.value), HFile)
+    hi := FindHand(&w, Trunc[uint](r.value), HFile)
     w.handles.Mut(hi).read = read
     w.handles.Mut(hi).append = app
     n := w.nodes.Mut(i)
@@ -696,9 +699,9 @@ DiskOpen(w: mut World, p: str, mode: u32): core.IoResult {
 }
 
 DiskRead(w: mut World, h: uint, buf: mut []u8, pos: i64): core.IoResult {
-    i := FindHand(&*w, h, HFile)
+    i := FindHand(&w, h, HFile)
     if i < 0 {
-        if FindHand(&*w, h, HDir) >= 0 {
+        if FindHand(&w, h, HDir) >= 0 {
             return Fail(core.SysErr.IsDirectory)
         }
         return Fail(core.SysErr.Closed)
@@ -716,7 +719,7 @@ DiskRead(w: mut World, h: uint, buf: mut []u8, pos: i64): core.IoResult {
 }
 
 DiskWrite(w: mut World, h: uint, data: []u8, pos: i64): core.IoResult {
-    i := FindHand(&*w, h, HFile)
+    i := FindHand(&w, h, HFile)
     if i < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -761,7 +764,7 @@ DiskWrite(w: mut World, h: uint, data: []u8, pos: i64): core.IoResult {
 
 // DiskTruncate is CallTruncate's work on the world (fscall.mk).
 DiskTruncate(w: mut World, h: uint, size: i64): core.IoResult {
-    i := FindHand(&*w, h, HFile)
+    i := FindHand(&w, h, HFile)
     if i < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -809,7 +812,7 @@ TruncNode(n: mut Node, size: i64): bool {
         // The tail of a hole is already zero. Only a live page needs
         // clearing and possibly a copy of the durable page.
         pi := size / i64(PageSize)
-        j := FindPage(&*n, pi)
+        j := FindPage(&n, pi)
         if j < n.pages.Len() && n.pages.Get(j).at == pi && !raw.IsNull(n.pages.Get(j).live) {
             zero: [4096]u8 = [0; 4096]
             tail := PageSize - off
@@ -820,7 +823,7 @@ TruncNode(n: mut Node, size: i64): bool {
     }
     first := (size + i64(PageSize) - 1) / i64(PageSize)
     var dropped := false
-    for j in FindPage(&*n, first)..n.pages.Len() {
+    for j in FindPage(&n, first)..n.pages.Len() {
         e := n.pages.Get(j)
         if e.at >= first && !raw.IsNull(e.live) {
             if !raw.Same(e.live, e.dur) {
@@ -843,7 +846,7 @@ TruncNode(n: mut Node, size: i64): bool {
 }
 
 DiskSize(w: mut World, h: uint): core.IoResult {
-    i := FindHand(&*w, h, HFile)
+    i := FindHand(&w, h, HFile)
     if i < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -851,7 +854,7 @@ DiskSize(w: mut World, h: uint): core.IoResult {
 }
 
 DiskSync(w: mut World, h: uint): core.IoResult {
-    i := FindHand(&*w, h, HFile)
+    i := FindHand(&w, h, HFile)
     if i < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -863,7 +866,7 @@ DiskSync(w: mut World, h: uint): core.IoResult {
 
 // DiskClose closes a file or directory handle; false when h is neither.
 DiskClose(w: mut World, h: uint): bool {
-    var i := FindHand(&*w, h, HFile)
+    var i := FindHand(&w, h, HFile)
     if i >= 0 {
         ni := w.handles.Get(i).obj
         DropHand(w, i)
@@ -874,7 +877,7 @@ DiskClose(w: mut World, h: uint): bool {
         }
         return true
     }
-    i = FindHand(&*w, h, HDir)
+    i = FindHand(&w, h, HDir)
     if i >= 0 {
         di := w.handles.Get(i).obj
         DropHand(w, i)
@@ -921,14 +924,14 @@ DiskRename(w: mut World, src: str, dst: str): core.IoResult {
     }
     sp := sb[0..sl]
     dp := db[0..dl]
-    si := FindNode(&*w, sp)
+    si := FindNode(&w, sp)
     if si < 0 {
         return Fail(core.SysErr.NotFound)
     }
     if IsRoot(dp) {
         return Fail(core.SysErr.Denied)
     }
-    e := ParentErr(&*w, dp)
+    e := ParentErr(&w, dp)
     if e != core.SysErr.None {
         return Fail(e)
     }
@@ -936,7 +939,7 @@ DiskRename(w: mut World, src: str, dst: str): core.IoResult {
         return Ok(0)
     }
     skind := w.nodes.Get(si).kind
-    di := FindNode(&*w, dp)
+    di := FindNode(&w, dp)
     if di >= 0 {
         dkind := w.nodes.Get(di).kind
         if dkind == NDir && skind == NFile {
@@ -945,7 +948,7 @@ DiskRename(w: mut World, src: str, dst: str): core.IoResult {
         if dkind == NFile && skind == NDir {
             return Fail(core.SysErr.NotDirectory)
         }
-        if dkind == NDir && HasChild(&*w, dp) {
+        if dkind == NDir && HasChild(&w, dp) {
             return FailOs(39)
         }
     }
@@ -1020,14 +1023,14 @@ DiskRemove(w: mut World, p: str): core.IoResult {
         return Fail(core.SysErr.InvalidPath)
     }
     cp := buf[0..pl]
-    i := FindNode(&*w, cp)
+    i := FindNode(&w, cp)
     if i < 0 {
         if IsRoot(cp) {
             return Fail(core.SysErr.Denied)
         }
         return Fail(core.SysErr.NotFound)
     }
-    if w.nodes.Get(i).kind == NDir && HasChild(&*w, cp) {
+    if w.nodes.Get(i).kind == NDir && HasChild(&w, cp) {
         return FailOs(39)
     }
     Unlink(w, i)
@@ -1042,10 +1045,10 @@ DiskMkdir(w: mut World, p: str): core.IoResult {
         return Fail(core.SysErr.InvalidPath)
     }
     cp := buf[0..pl]
-    if IsRoot(cp) || FindNode(&*w, cp) >= 0 {
+    if IsRoot(cp) || FindNode(&w, cp) >= 0 {
         return Fail(core.SysErr.Exists)
     }
-    e := ParentErr(&*w, cp)
+    e := ParentErr(&w, cp)
     if e != core.SysErr.None {
         return Fail(e)
     }
@@ -1063,7 +1066,7 @@ StatOf(n: &Node): core.IoStat {
         kind = core.IoKindDir
         size = 0
     }
-    return core.IoStat(kind: kind, size: size, modified: n.modified)
+    return core.IoStat(kind, size, modified: n.modified)
 }
 
 DiskStat(w: mut World, p: str, st: mut core.IoStat): core.IoResult {
@@ -1077,7 +1080,7 @@ DiskStat(w: mut World, p: str, st: mut core.IoStat): core.IoResult {
         *st = core.IoStat(kind: core.IoKindDir, size: 0, modified: ClockStart)
         return Ok(0)
     }
-    i := FindNode(&*w, cp)
+    i := FindNode(&w, cp)
     if i < 0 {
         return Fail(core.SysErr.NotFound)
     }
@@ -1100,7 +1103,7 @@ DiskOpenDir(w: mut World, p: str): core.IoResult {
             obj = -2
         }
     } else {
-        i := FindNode(&*w, cp)
+        i := FindNode(&w, cp)
         if i < 0 {
             return Fail(core.SysErr.NotFound)
         }
@@ -1120,7 +1123,7 @@ DiskOpenDir(w: mut World, p: str): core.IoResult {
 }
 
 DiskReadDir(w: mut World, h: uint, name: mut []u8, st: mut core.IoStat): core.IoResult {
-    i := FindHand(&*w, h, HDir)
+    i := FindHand(&w, h, HDir)
     if i < 0 {
         return Fail(core.SysErr.Closed)
     }

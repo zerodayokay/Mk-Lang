@@ -61,19 +61,11 @@ struct SetterData {
 
 SetterDataNew(): SetterData {
     return SetterData(
-        dirty: 0,
-        title_buf: [0; 255],
-        title_len: 0,
-        width: 0,
-        height: 0,
         fullscreen: Fullscreen.Windowed,
         cursor: Cursor.Arrow,
         cursor_mode: CursorMode.Normal,
         visible: true,
-        ime_x: 0,
-        ime_y: 0,
-        ime_w: 0,
-        ime_h: 0,
+        ..zero
     )
 }
 
@@ -205,7 +197,7 @@ SpinQueueNew(a: &Arena, cap: int): OutOfMemory!SpinQueue from a {
     c := if cap < 8 { 8 } else { cap }
     buf := try a.Slice[u64](c)
     return SpinQueue(
-        lock: atomic.Spin[SpinQueueBuf].New(SpinQueueBuf(buf: buf, head: 0, len: 0)),
+        lock: atomic.Spin[SpinQueueBuf].New(SpinQueueBuf(buf, head: 0, len: 0)),
         bell: DoorbellNew(),
     )
 }

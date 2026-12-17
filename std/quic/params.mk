@@ -77,20 +77,21 @@ struct Params {
 // DefaultParams returns the local transport parameters advertised by this
 // implementation for the given role (RFC 9000 18.2, 5.2.3). O(1).
 DefaultParams(client: bool): Params {
-    return Params(client: client, original_dcid: none, max_idle_timeout: 0, stateless_reset_token: none,
-        max_udp_payload_size: SendMaxUdpPayloadSize, initial_max_data: 0, initial_max_stream_data_bidi_local: 0,
-        initial_max_stream_data_bidi_remote: 0, initial_max_stream_data_uni: 0, initial_max_streams_bidi: 0,
-        initial_max_streams_uni: 0, ack_delay_exponent: DefaultAckDelayExponent, max_ack_delay: DefaultMaxAckDelay,
-        disable_active_migration: !client, preferred_address: none, active_connection_id_limit: SendActiveCidLimit,
-        initial_scid: none, retry_scid: none)
+    return Params(
+        client,
+        max_udp_payload_size: SendMaxUdpPayloadSize,
+        ack_delay_exponent: DefaultAckDelayExponent,
+        max_ack_delay: DefaultMaxAckDelay,
+        disable_active_migration: !client,
+        active_connection_id_limit: SendActiveCidLimit,
+        ..zero
+    )
 }
 
 // ReadParamInt decodes a varint parameter value that must consume every byte
 // of val (RFC 9000 7.4, 18.2).
 ReadParamInt(val: []u8): Error!u64 {
-    r := ReadVarint(val, 0) else {
-        fail TransportError(code: ErrTransportParameter, frame: 0)
-    }
+    r := ReadVarint(val, 0) else fail TransportError(code: ErrTransportParameter, frame: 0)
     if r.n != val.Len() {
         fail TransportError(code: ErrTransportParameter, frame: 0)
     }
@@ -117,7 +118,7 @@ DecodePreferredAddress(val: []u8): Error!PreferredAddress {
     cid := CidFromSlice(val[25..25 + cid_len])
     var tok: [16]u8 = [0; 16]
     (mut tok[..]).CopyFrom(val[25 + cid_len..41 + cid_len])
-    return PreferredAddress(ipv4: ipv4, ipv4_port: ipv4_port, ipv6: ipv6, ipv6_port: ipv6_port, cid: cid,
+    return PreferredAddress(ipv4, ipv4_port, ipv6, ipv6_port, cid,
         reset_token: tok)
 }
 
@@ -127,24 +128,22 @@ DecodePreferredAddress(val: []u8): Error!PreferredAddress {
 // duplicates, out-of-range limits or server-only parameters from a client.
 // O(b.Len()); allocates nothing.
 DecodeParams(b: []u8, from_client: bool): Error!Params {
-    var p := Params(client: from_client, original_dcid: none, max_idle_timeout: 0, stateless_reset_token: none,
-        max_udp_payload_size: DefaultMaxUdpPayloadSize, initial_max_data: 0, initial_max_stream_data_bidi_local: 0,
-        initial_max_stream_data_bidi_remote: 0, initial_max_stream_data_uni: 0, initial_max_streams_bidi: 0,
-        initial_max_streams_uni: 0, ack_delay_exponent: DefaultAckDelayExponent, max_ack_delay: DefaultMaxAckDelay,
-        disable_active_migration: false, preferred_address: none, active_connection_id_limit: DefaultActiveCidLimit,
-        initial_scid: none, retry_scid: none)
+    var p := Params(
+        client: from_client,
+        max_udp_payload_size: DefaultMaxUdpPayloadSize,
+        ack_delay_exponent: DefaultAckDelayExponent,
+        max_ack_delay: DefaultMaxAckDelay,
+        active_connection_id_limit: DefaultActiveCidLimit,
+        ..zero
+    )
     var seen: u32 = 0
     var unk: [32]u64 = [0; 32]
     var unk_n := 0
     var at := 0
     for at < b.Len() {
-        idr := ReadVarint(b, at) else {
-            fail TransportError(code: ErrTransportParameter, frame: 0)
-        }
+        idr := ReadVarint(b, at) else fail TransportError(code: ErrTransportParameter, frame: 0)
         at += idr.n
-        lr := ReadVarint(b, at) else {
-            fail TransportError(code: ErrTransportParameter, frame: 0)
-        }
+        lr := ReadVarint(b, at) else fail TransportError(code: ErrTransportParameter, frame: 0)
         at += lr.n
         if lr.v > Trunc[u64](b.Len() - at) {
             fail TransportError(code: ErrTransportParameter, frame: 0)
@@ -351,17 +350,32 @@ EncodeParams(out: mut []u8, p: &Params): int {
         }
     }
     if p.initial_max_stream_data_bidi_local > 0 {
-        if !WriteParamInt(out, mut pos, ParamInitialMaxStreamDataBidiLocal, p.initial_max_stream_data_bidi_local) {
+        if !WriteParamInt(
+            out,
+            mut pos,
+            ParamInitialMaxStreamDataBidiLocal,
+            p.initial_max_stream_data_bidi_local,
+        ) {
             return 0
         }
     }
     if p.initial_max_stream_data_bidi_remote > 0 {
-        if !WriteParamInt(out, mut pos, ParamInitialMaxStreamDataBidiRemote, p.initial_max_stream_data_bidi_remote) {
+        if !WriteParamInt(
+            out,
+            mut pos,
+            ParamInitialMaxStreamDataBidiRemote,
+            p.initial_max_stream_data_bidi_remote,
+        ) {
             return 0
         }
     }
     if p.initial_max_stream_data_uni > 0 {
-        if !WriteParamInt(out, mut pos, ParamInitialMaxStreamDataUni, p.initial_max_stream_data_uni) {
+        if !WriteParamInt(
+            out,
+            mut pos,
+            ParamInitialMaxStreamDataUni,
+            p.initial_max_stream_data_uni,
+        ) {
             return 0
         }
     }

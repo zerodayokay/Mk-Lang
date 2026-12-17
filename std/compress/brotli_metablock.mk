@@ -70,9 +70,7 @@ BEnsureWin(s: mut BState, need_add: int): ReadError!void {
     if nc > s.win_max {
         nc = s.win_max
     }
-    next := s.arena.Slice[u8](nc) else {
-        fail BSetErr(s, BBOom)
-    }
+    next := s.arena.Slice[u8](nc) else fail BSetErr(s, BBOom)
     if old := &s.win {
         if s.total_written > 0 {
             (mut next[0..s.total_written]).CopyFrom(old[0..s.total_written])
@@ -148,9 +146,7 @@ BEnsureCmapCap(s: mut BState, is_dist: bool, need: int): ReadError!void {
         return
     }
     cap := BGrowCap(have, need, if is_dist { 4 * 256 } else { 64 * 256 })
-    next := s.arena.Slice[u8](cap) else {
-        fail BSetErr(s, BBOom)
-    }
+    next := s.arena.Slice[u8](cap) else fail BSetErr(s, BBOom)
     if is_dist {
         s.cmap_d = some(next)
         s.cmap_d_cap = cap
@@ -169,9 +165,7 @@ BEnsureTreeCap(s: mut BState, need: int): ReadError!void {
         return
     }
     cap := BGrowCap(s.trees_cap, need, BMaxTrees)
-    next := s.arena.Slice[BTree](cap) else {
-        fail BSetErr(s, BBOom)
-    }
+    next := s.arena.Slice[BTree](cap) else fail BSetErr(s, BBOom)
     s.trees = some(next)
     s.trees_cap = cap
 }
@@ -526,14 +520,14 @@ BPrepareCopy(s: mut BState, push_dist: bool): ReadError!void {
 BStepCommand(s: mut BState, r: mut Reader, dst: mut []u8, dp: mut int): ReadError!bool {
     dcap := dst.Len()
     if s.phase == BPDataIaC {
-        if BSwitchDue(&*s, 1) {
+        if BSwitchDue(&s, 1) {
             BStartSwitch(s, 1)
         }
         if s.sw_active {
             try BStepSwitch(s, r)
         }
         s.blen[1] -= 1
-        iac := try BDecodeSym(s, r, BTreeGet(&*s, s.ntrees_l + s.btype[1]))
+        iac := try BDecodeSym(s, r, BTreeGet(&s, s.ntrees_l + s.btype[1]))
         cell := iac >> 6
         s.ins_code = int(BrIacInsOff[cell]) + ((iac >> 3) & 7)
         s.copy_code = int(BrIacCopyOff[cell]) + (iac & 7)
@@ -561,15 +555,15 @@ BStepCommand(s: mut BState, r: mut Reader, dst: mut []u8, dp: mut int): ReadErro
             if *dp == dcap {
                 return true
             }
-            if BSwitchDue(&*s, 0) {
+            if BSwitchDue(&s, 0) {
                 BStartSwitch(s, 0)
             }
             if s.sw_active {
                 try BStepSwitch(s, r)
             }
             cid := BContextIdL(s.cmode[s.btype[0]], s.p1, s.p2)
-            tid := int(BCmapGet(&*s, false, 64 * s.btype[0] + cid))
-            lit := try BDecodeSym(s, r, BTreeGet(&*s, tid))
+            tid := int(BCmapGet(&s, false, 64 * s.btype[0] + cid))
+            lit := try BDecodeSym(s, r, BTreeGet(&s, tid))
             s.blen[0] -= 1
             s.rem_lit -= 1
             try BEnsureWin(s, 1)
@@ -589,7 +583,7 @@ BStepCommand(s: mut BState, r: mut Reader, dst: mut []u8, dp: mut int): ReadErro
         return false
     }
     if s.phase == BPDataDistSym {
-        if BSwitchDue(&*s, 2) {
+        if BSwitchDue(&s, 2) {
             BStartSwitch(s, 2)
         }
         if s.sw_active {
@@ -597,8 +591,8 @@ BStepCommand(s: mut BState, r: mut Reader, dst: mut []u8, dp: mut int): ReadErro
         }
         s.blen[2] -= 1
         cid_d := if s.clen > 4 { 3 } else { s.clen - 2 }
-        tid := int(BCmapGet(&*s, true, 4 * s.btype[2] + cid_d))
-        dcode := try BDecodeSym(s, r, BTreeGet(&*s, s.ntrees_l + s.nbltypes[1] + tid))
+        tid := int(BCmapGet(&s, true, 4 * s.btype[2] + cid_d))
+        dcode := try BDecodeSym(s, r, BTreeGet(&s, s.ntrees_l + s.nbltypes[1] + tid))
         if dcode < 16 {
             if dcode < 4 {
                 s.dist = s.dist_rb[(s.rb_idx - 1 - dcode) & 3]
@@ -642,7 +636,7 @@ BStepCommand(s: mut BState, r: mut Reader, dst: mut []u8, dp: mut int): ReadErro
             mask := s.win_cap - 1
             var j := 0
             for j < take {
-                b := BWinGet(&*s, (s.total_written - s.copy_dist) & mask)
+                b := BWinGet(&s, (s.total_written - s.copy_dist) & mask)
                 BEmitByte(s, b, dst, *dp)
                 *dp += 1
                 j += 1

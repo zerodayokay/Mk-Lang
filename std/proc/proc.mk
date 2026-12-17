@@ -94,7 +94,7 @@ export WaitSignal(io: Io, s: Signal): Canceled!void {
 /// as they are. O(handles) plus a scan of the environment; allocates a
 /// runtime record per handle and what into's Push takes from a.
 export Inherited(a: &Alloc, io: Io, into: mut HeapList[net.Passed]): Error!int {
-    var ps: [64]rt.Passed = [rt.Passed(h: 0, kind: 0, family: 0, port: 0); 64]
+    var ps: [64]rt.Passed = [Zero[rt.Passed](); 64]
     r := rt.InheritedFds(io, mut ps)
     if r.err == core.SysErr.Unsupported {
         fail Unsupported
@@ -172,7 +172,5 @@ ExeIn(x: &Arena): Error!str from x {
     if k <= 0 {
         fail Os(code: 0)
     }
-    return str.From(buf[0..k]) else {
-        fail Os(code: 0)
-    }
+    return str.From(buf[0..k]) else fail Os(code: 0)
 }

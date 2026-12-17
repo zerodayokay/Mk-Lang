@@ -58,7 +58,18 @@ struct Line {
 
 // NewLine is an empty Line, on no slot (mem_slot.mk), its connection none.
 NewLine(rb_ptr: *u8): Line {
-    return Line(slot: raw.Atomic[*Slot].New(raw.Null[Slot]()), conn: none, rb_ptr: rb_ptr, s: 0, e: 0, mode: BodyNone, left: 0, ck: Chunk(state: CkSize, size: 0, digits: 0, off: 0, meta: 0), meta: MetaMax, done: true, failed: false, reuse: true, fresh: true, coded: false)
+    return Line(
+        slot: raw.Atomic[*Slot].New(raw.Null[Slot]()),
+        conn: none,
+        rb_ptr,
+        mode: BodyNone,
+        ck: Chunk(state: CkSize, ..zero),
+        meta: MetaMax,
+        done: true,
+        reuse: true,
+        fresh: true,
+        ..zero
+    )
 }
 
 enum Carrier {
@@ -196,7 +207,7 @@ export Exchange.Close(self, io: Io): Error!void {
             }
         }
     }
-    Exchange(status: _, headers: _, client: _, carrier: _, version: _, reader: _, io: _, key: _) := self
+    Exchange(..) := self
 }
 
 ExchangeOver(x: &Exchange, io: Io, limit: i64): bool {
@@ -251,7 +262,7 @@ export Exchange.Abandon(self) {
             _ = self.client.ReleaseH3(m, self.io, true)
         }
     }
-    Exchange(status: _, headers: _, client: _, carrier: _, version: _, reader: _, io: _, key: _) := self
+    Exchange(..) := self
 }
 
 // TakeConn ends the Line's hold on its connection. A pooled connection stays in
@@ -300,7 +311,13 @@ TakeConnKeep(client: &Client, m: &Mutex[Line], io: Io): ?net.Conn {
 // 0 at its end. A byte read marks the Line touched. Taking the disjoint
 // fields instead of mut Line keeps dst (which may slice l.rb) disjoint from
 // the other arguments under R5.
-LineConnReadFrom(slot: &raw.Atomic[*Slot], conn: &?net.Conn, fresh: mut bool, io: Io, dst: mut []u8): Error!int {
+LineConnReadFrom(
+    slot: &raw.Atomic[*Slot],
+    conn: &?net.Conn,
+    fresh: mut bool,
+    io: Io,
+    dst: mut []u8,
+): Error!int {
     var n := 0
     sp := slot.Load()
     if !raw.IsNull(sp) {

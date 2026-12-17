@@ -28,7 +28,10 @@ HtSpans(seed: u64, n: int, bad: &raw.Atomic[u32]) {
         i := Trunc[int](x % Trunc[u64](HtLive))
         if !raw.IsNull(live[i]) {
             unsafe "live[i] is a block of HtSpan bytes this task wrote" {
-                if raw.Read(live[i]) != tag[i] || raw.Read(raw.Offset(live[i], HtSpan - 1)) != tag[i] ^ 0xFF {
+                if raw.Read(live[i]) != tag[i] || raw.Read(raw.Offset(
+                    live[i],
+                    HtSpan - 1,
+                )) != tag[i] ^ 0xFF {
                     _ = bad.Add(1)
                 }
             }
@@ -100,5 +103,8 @@ test "RT-HeapTrimRace-Spans spans and small blocks churn on several tasks while 
     // Small blocks still in the carriers' magazines keep a few pages, and
     // so their segments, in use.
     Assert(rt.HeapSegments() <= s0 + 8 + 1 + 4)
-    FNote("trim race segments at the start and the end, and the trims that released one", i64(s0 * 1_000_000 + rt.HeapSegments() * 1_000) + i64(trims.Load()))
+    FNote(
+        "trim race segments at the start and the end, and the trims that released one",
+        i64(s0 * 1_000_000 + rt.HeapSegments() * 1_000) + i64(trims.Load()),
+    )
 }

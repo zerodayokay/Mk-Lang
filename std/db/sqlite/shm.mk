@@ -116,7 +116,11 @@ FShmMap(f: *File, pg: i32, pgsz: i32, is_write: i32, out: **u8): i32 {
                 return NoMem
             }
             if !raw.IsNull((*n).shm_regions) {
-                rt.HeapFree(raw.PtrCast[*u8, u8]((*n).shm_regions), old_cnt * SizeOf[*u8](), PtrAlign)
+                rt.HeapFree(
+                    raw.PtrCast[*u8, u8]((*n).shm_regions),
+                    old_cnt * SizeOf[*u8](),
+                    PtrAlign,
+                )
             }
             (*n).shm_regions = arr
             (*n).shm_count = Trunc[i32](want)

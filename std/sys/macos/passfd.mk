@@ -246,7 +246,13 @@ export PassKind(fd: uint): OsResult {
     var sa: [16]u64 = [0; 16]
     var n: [1]u32 = [4]
     unsafe "getsockopt and getsockname write into ty, acc, sa and n, this frame's, of the sizes n gives" {
-        if getsockopt(h, UxSolSocket, PassSoType, raw.PtrCast[i32, u8](raw.DataMut(mut ty)), raw.DataMut(mut n)) != 0 {
+        if getsockopt(
+            h,
+            UxSolSocket,
+            PassSoType,
+            raw.PtrCast[i32, u8](raw.DataMut(mut ty)),
+            raw.DataMut(mut n),
+        ) != 0 {
             return SockFail(Errno())
         }
         if ty[0] != UxSockStream {
@@ -262,7 +268,13 @@ export PassKind(fd: uint): OsResult {
         family: u8 = raw.Read(raw.Offset(p, 1))
         n[0] = 4
         var listening := false
-        if getsockopt(h, UxSolSocket, PassSoAcceptConn, raw.PtrCast[i32, u8](raw.DataMut(mut acc)), raw.DataMut(mut n)) == 0 {
+        if getsockopt(
+            h,
+            UxSolSocket,
+            PassSoAcceptConn,
+            raw.PtrCast[i32, u8](raw.DataMut(mut acc)),
+            raw.DataMut(mut n),
+        ) == 0 {
             listening = acc[0] != 0
         } else {
             e := Errno()
@@ -310,7 +322,10 @@ PassListening(h: i32, family: u8): i64 {
             e := Errno()
             return if e == 0 { -PassEinval } else { -e }
         }
-        if r < 190 || UxGet32(b, 176) != Trunc[u32](UxSockStream) || UxGet32(b, 184) != u32(family) {
+        if r < 190 || UxGet32(
+            b,
+            176,
+        ) != Trunc[u32](UxSockStream) || UxGet32(b, 184) != u32(family) {
             return -PassEinval
         }
         opts := u32(raw.Read(raw.Offset(b, 188))) | (u32(raw.Read(raw.Offset(b, 189))) << 8)

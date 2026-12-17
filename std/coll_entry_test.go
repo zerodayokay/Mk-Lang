@@ -339,7 +339,7 @@ Boxes(h: &Alloc, w: mut Writer): OutOfMemory|WriteError!void {
     try Print(w, "boxes {sum}\n", (sum))
 }
 
-Zero(h: &Alloc, w: mut Writer): OutOfMemory|WriteError!void {
+ZeroSized(h: &Alloc, w: mut Writer): OutOfMemory|WriteError!void {
     var m := HeapMap[int, [0]u8].New(h)
     defer m.Free(h)
     for i in 0..40 {
@@ -358,7 +358,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     var out := sys.Stdout()
     try Oom(sys.heap.Alloc(), mut out)
     try Boxes(sys.heap.Alloc(), mut out)
-    try Zero(sys.heap.Alloc(), mut out)
+    try ZeroSized(sys.heap.Alloc(), mut out)
     try out.Flush()
 }
 `

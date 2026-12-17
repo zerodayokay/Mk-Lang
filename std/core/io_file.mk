@@ -167,7 +167,13 @@ const SpillMax = 62
 /// first bytes) when a could neither grow it nor give it back. Each byte is
 /// copied at most once, nothing is zero-filled, and the peak is at most
 /// 3n + first bytes (n in a, the segments at most 2n).
-export ReadToEnd(a: &Arena, io: Io, h: uint, first: int, bad: mut IoResult): OutOfMemory|ReadError![]u8 from a {
+export ReadToEnd(
+    a: &Arena,
+    io: Io,
+    h: uint,
+    first: int,
+    bad: mut IoResult,
+): OutOfMemory|ReadError![]u8 from a {
     al := a.Alloc()
     p := AllocBytes(al, first, 1)
     if raw.IsNull(p) {

@@ -117,9 +117,15 @@ test "Parse: a lone escape asks for more bytes until final, then is Escape" (sys
 }
 
 test "Parse: UTF-8 keys, and U+FFFD for each maximal ill-formed subpart" (sys: &System) {
-    Assert(DecodeAll(sys.arena, "\u{e9}\u{20ac}\u{1F600}".AsBytes()) == "Char[\u{e9}]/2 Char[\u{20ac}]/3 Char[\u{1F600}]/4 ")
+    Assert(DecodeAll(
+        sys.arena,
+        "\u{e9}\u{20ac}\u{1F600}".AsBytes(),
+    ) == "Char[\u{e9}]/2 Char[\u{20ac}]/3 Char[\u{1F600}]/4 ")
     var bad: [5]u8 = [0xE2, 0x82, 0x41, 0xC0, 0xF5]
-    Assert(DecodeAll(sys.arena, &bad) == "Char[\u{FFFD}]/2 Char[A]/1 Char[\u{FFFD}]/1 Char[\u{FFFD}]/1 ")
+    Assert(DecodeAll(
+        sys.arena,
+        &bad,
+    ) == "Char[\u{FFFD}]/2 Char[A]/1 Char[\u{FFFD}]/1 Char[\u{FFFD}]/1 ")
     var cut: [2]u8 = [0xF0, 0x9F]
     Assert(Parse(&cut, false).n == 0)
 }
@@ -257,7 +263,10 @@ IsEscape(k: Key): bool {
 test "a string opener followed by keys and then an escape that starts something else is the key typed with alt, and the keys after it are kept" (sys: &System) {
     a := sys.arena
     Assert(DecodeAll(a, "\x1bXab\x1b[A".AsBytes()) == "Char[X]+a/2 Char[a]/1 Char[b]/1 Up/3 ")
-    Assert(DecodeAll(a, "\x1b]2;t\x1b[A".AsBytes()) == "Char[]]+a/2 Char[2]/1 Char[;]/1 Char[t]/1 Up/3 ")
+    Assert(DecodeAll(
+        a,
+        "\x1b]2;t\x1b[A".AsBytes(),
+    ) == "Char[]]+a/2 Char[2]/1 Char[;]/1 Char[t]/1 Up/3 ")
     // Alt+] typed twice in one read: two keys, not a string.
     Assert(DecodeAll(a, "\x1b]\x1b]".AsBytes()) == "Char[]]+a/2 Char[]]+a/2 ")
     Assert(Parse("\x1b]\x1b]".AsBytes(), false).n == 2)
@@ -266,7 +275,10 @@ test "a string opener followed by keys and then an escape that starts something 
     Assert(DecodeAll(a, "\x1bPab\x1b".AsBytes()) == "Char[P]+a/2 Char[a]/1 Char[b]/1 Escape/1 ")
     // A string the terminal sends ends in ST or BEL, and CAN aborts it:
     // still dropped whole.
-    Assert(DecodeAll(a, "\x1b]2;t\x1b\\\x1b]2;t\x07\x1b]2;t\x18z".AsBytes()) == "-/7 -/6 -/6 Char[z]/1 ")
+    Assert(DecodeAll(
+        a,
+        "\x1b]2;t\x1b\\\x1b]2;t\x07\x1b]2;t\x18z".AsBytes(),
+    ) == "-/7 -/6 -/6 Char[z]/1 ")
 }
 
 test "a CSI with a private marker after its first parameter byte is dropped whole, never read as keys" (sys: &System) {

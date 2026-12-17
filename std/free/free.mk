@@ -67,7 +67,7 @@ Text(code: u32): str {
 
 // Hook calls MkPanicHook with the report of code at site.
 Hook(code: u32, site: &Site, message: str): never {
-    info := PanicInfo(code: code, message: message, file: site.file, line: int(site.line), column: int(site.col))
+    info := PanicInfo(code, message, file: site.file, line: int(site.line), column: int(site.col))
     unsafe "the program's hook, or the weak trap; it never returns" {
         MkPanicHook(&info)
     }

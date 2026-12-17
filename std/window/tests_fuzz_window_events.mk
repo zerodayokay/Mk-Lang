@@ -94,17 +94,17 @@ WfSee(m: mut WfModel, ev: &Event) {
             Assert(m.kind[k] == WfCommit)
             Assert(text == WfTexts[int(m.text[k])])
         }
-        EventKind.Key(key, layout: _, scancode, down, repeat: _, mods: _) {
+        EventKind.Key(key, scancode, down, ..) {
             Assert(m.kind[k] == WfKey)
             Assert(KeyCode(key) == KeyCode(Key.KeyA) && scancode == Trunc[u32](k) && down)
         }
         EventKind.Text(ch) {
             Assert(m.kind[k] == WfChar && ch == Cast[char](0xE9))
         }
-        EventKind.Pointer(x, y: _, id) {
+        EventKind.Pointer(x, id, ..) {
             Assert(m.kind[k] == WfPointer && x == Cast[f32](k) && id == 0)
         }
-        EventKind.Wheel(dx: _, dy: _) {
+        EventKind.Wheel(..) {
             Assert(m.kind[k] == WfWheel)
         }
         _ { Assert(false) }
@@ -124,14 +124,26 @@ WfEmit(r: *WindowRec, m: mut WfModel, kind: u8, text: int, cs: int, ce: int): bo
     m.cs[k] = Trunc[i32](cs)
     m.ce[k] = Trunc[i32](ce)
     at := WfBase + Cast[i64](k)
-    mods := Mods(shift: false, ctrl: false, alt: false, meta: false)
+    mods := Zero[Mods]()
     if kind == WfPreedit || kind == WfCommit {
         tag := if kind == WfPreedit { TagImePreedit } else { TagImeCommit }
         unsafe "r is unshared; the test task stands in for the window thread" {
             EmitImeBytes(r, at, tag, WfTexts[text].AsBytes(), cs, ce)
         }
     } else if kind == WfKey {
-        EmitEvent(r, at, EventKind.Key(key: Key.KeyA, layout: Key.KeyA, scancode: Trunc[u32](k), down: true, repeat: false, mods: mods), true)
+        EmitEvent(
+            r,
+            at,
+            EventKind.Key(
+                key: Key.KeyA,
+                layout: Key.KeyA,
+                scancode: Trunc[u32](k),
+                down: true,
+                repeat: false,
+                mods,
+            ),
+            true,
+        )
     } else if kind == WfChar {
         EmitEvent(r, at, EventKind.Text(ch: Cast[char](0xE9)), true)
     } else if kind == WfPointer {
@@ -173,17 +185,7 @@ WfRun(io: Io, ops: []u8) {
     tbuf: [255]u8 = [0; 255]
     r := AllocWindowRec(o, tbuf, 0, 1) else { Panic("out of memory") }
     var w := Window(rec: Cell[uint].New(raw.Addr(r)))
-    var m := WfModel(
-        kind: [0; 2048],
-        text: [0; 2048],
-        cs: [0; 2048],
-        ce: [0; 2048],
-        seen: [false; 2048],
-        n: 0,
-        last_at: 0,
-        dropped: 0,
-        arrived: 0,
-    )
+    var m := Zero[WfModel]()
     nt := WfTexts.Len()
     for d in ops {
         op := int(d % 16)
@@ -231,14 +233,21 @@ WfRun(io: Io, ops: []u8) {
                 }
                 k := int(WfNanos(ev.at) - WfBase)
                 match ev.kind {
-                    EventKind.ImePreedit(text, cursor_start: _, cursor_end: _) { Assert(text == WfTexts[int(m.text[k])]) }
+                    EventKind.ImePreedit(text, ..) { Assert(text == WfTexts[int(m.text[k])]) }
                     EventKind.ImeCommit(text) { Assert(text == WfTexts[int(m.text[k])]) }
                     _ {}
                 }
             }
         } else {
             for j in 0..64 + arg {
-                _ = WfEmit(r, mut m, if j % 2 == 0 { WfCommit } else { WfPreedit }, (j + arg) % nt, j % 4, j % 6)
+                _ = WfEmit(
+                    r,
+                    mut m,
+                    if j % 2 == 0 { WfCommit } else { WfPreedit },
+                    (j + arg) % nt,
+                    j % 4,
+                    j % 6,
+                )
             }
         }
         WfBounded(base)

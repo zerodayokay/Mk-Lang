@@ -36,7 +36,7 @@ struct Flushed {
 
 // NotFlushed is the state of a response nothing of which was sent.
 NotFlushed(): Flushed {
-    return Flushed(head: false, failed: false, mode: FlushChunked, dsent: 0, tsent: 0)
+    return Flushed(mode: FlushChunked, ..zero)
 }
 
 /// Sends what the response holds so far, before the handler returns: for
@@ -89,13 +89,11 @@ export Response.Flush(mut self, io: Io, link: &Link): Error!void {
         }
         return
     }
-    cell := link.cell else {
-        return
-    }
+    cell := link.cell else return
     g := CellLock(cell, io)
     if conn := &*g.Ref() {
         var wb: [4096]u8 = [0; 4096]
-        p := Paced(conn: conn, limit: link.pace)
+        p := Paced(conn, limit: link.pace)
         var w := (&PacedWrites).Writer(io, &p, mut wb)
         self.FlushTo(io, mut w) else e {
             self.fl.failed = true
@@ -114,10 +112,10 @@ Response.FlushH2(mut self, io: Io, target: H2FlushTarget): Error!void {
     if !self.fl.head {
         code := self.code
         if code < 200 || code > 999 {
-            fail Status(code: code)
+            fail Status(code)
         }
         bodyless := code == 204 || code == 304 || self.head
-        hs := try BuildH2OutHeaders(self.arena, &*self, true, 0)
+        hs := try BuildH2OutHeaders(self.arena, &self, true, 0)
         target.conn.Respond(io, target.stream, code, hs, bodyless) else e {
             match e {
                 Canceled { fail Canceled }
@@ -164,7 +162,7 @@ Response.FlushTo(mut self, io: Io, w: mut Writer): Error!void {
     if !self.fl.head {
         code := self.code
         if code < 200 || code > 999 {
-            fail Status(code: code)
+            fail Status(code)
         }
         bodyless := code == 204 || code == 304 || self.head
         self.fl.mode = if code == 204 || code == 304 { FlushNoBody } else if self.old { FlushClose } else { FlushChunked }
@@ -189,7 +187,10 @@ Response.FlushHead(&self, w: mut Writer): WriteError!void {
     code := self.code
     try Print(w, "HTTP/1.1 {code} {reason}\r\n", (code, reason: Reason(code)))
     for h in self.headers.Items() {
-        if !IsToken(h.name) || EqFold(h.name, "content-length") || EqFold(h.name, "transfer-encoding") {
+        if !IsToken(h.name) || EqFold(h.name, "content-length") || EqFold(
+            h.name,
+            "transfer-encoding",
+        ) {
             continue
         }
         if EqFold(h.name, "connection") && self.close {

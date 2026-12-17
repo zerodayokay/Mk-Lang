@@ -16,14 +16,24 @@ struct FakeSec {
 }
 
 // FakeType is the type of FakeConnect, the connector's function.
-type FakeType = fn(&FakeSec, h: &Heap into conn, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn
+type FakeType = fn(
+    &FakeSec,
+    h: &Heap into conn,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn
 
 // FakeConnect sleeps s.delay ms, then returns conn (or refuses it, the
 // connection staying the caller's).
-FakeConnect(s: &FakeSec, h: &Heap, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn {
-    io.Sleep(time.Millis(s.delay)) else {
-        fail Canceled
-    }
+FakeConnect(
+    s: &FakeSec,
+    h: &Heap,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn {
+    io.Sleep(time.Millis(s.delay)) else fail Canceled
     if s.refuse {
         fail net.Refused
     }
@@ -38,11 +48,9 @@ FakeSecure(s: &FakeSec): net.Secure from s {
 // ScFetch fetches https://127.0.0.1:port/ok with connect ms and a fake
 // connector of delay ms: CtGet's code.
 ScFetch(io: Io, h: &Heap, port: str, connect: i64, delay: i64): int {
-    l := net.Listen(io, port) else {
-        return -60
-    }
+    l := net.Listen(io, port) else return -60
     n := raw.Atomic[u32].New(0)
-    sec := FakeSec(delay: delay, refuse: false)
+    sec := FakeSec(delay, refuse: false)
     var lim := DefaultClientLimits
     lim.connect = time.Millis(connect)
     lim.secure = some(FakeSecure(&sec))
@@ -97,9 +105,7 @@ test "The connect limit bounds the secure handshake: inside it the request is an
 // ScServeOne accepts one connection and serves it through ServeConn with
 // the fake acceptor.
 ScServeOne(io: Io, l: &net.Listener, h: &Heap, o: &ServerOptions) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     sem := sync.Semaphore.New(1)
     sem.Acquire(io, 1) else {
         st.Close()
@@ -112,10 +118,8 @@ ScServeOne(io: Io, l: &net.Listener, h: &Heap, o: &ServerOptions) {
 // ScServe serves one connection whose acceptor fails or not, and sends a
 // request: the reply's status, 0 when the connection ends first.
 ScServe(io: Io, h: &Heap, port: str, refuse: bool): int {
-    l := net.Listen(io, port) else {
-        return -1
-    }
-    sec := FakeSec(delay: 2, refuse: refuse)
+    l := net.Listen(io, port) else return -1
+    sec := FakeSec(delay: 2, refuse)
     var o := DefaultServerOptions
     o.secure = some(FakeSecure(&sec))
     var code := -1
@@ -129,9 +133,7 @@ ScServe(io: Io, h: &Heap, port: str, refuse: bool): int {
 }
 
 ScClient(io: Io, port: str): int {
-    c := net.Dial(io, port) else {
-        return -1
-    }
+    c := net.Dial(io, port) else return -1
     var code := 0
     if CtSend(io, &c, "GET / HTTP/1.1\r\nHost: x\r\n\r\n") {
         code = SwStatus(io, &c)

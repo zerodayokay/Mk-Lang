@@ -159,13 +159,20 @@ DotOf[T: Lane](a: []T, b: []T, h: int): T {
         } else {
             z := Vec[f32, 16].Zero()
             top := Mask[f32, 16].FromBits(((Cast[u64](1) << h) - 1) << (16 - h))
-            var acc := z + top.Select(Rot16[f32](Vec[f32, 16].FromSlice(a, 0) * Vec[f32, 16].FromSlice(b, 0), h), z)
+            var acc := z + top.Select(
+                Rot16[f32](Vec[f32, 16].FromSlice(a, 0) * Vec[f32, 16].FromSlice(b, 0), h),
+                z,
+            )
             i = h
             for i + 16 <= q {
                 acc = acc + Vec[f32, 16].FromSlice(a, i) * Vec[f32, 16].FromSlice(b, i)
                 i += 16
             }
-            acc = acc + Vec[f32, 16].FromSliceOr(a[0..q], i, z) * Vec[f32, 16].FromSliceOr(b[0..q], i, z)
+            acc = acc + Vec[f32, 16].FromSliceOr(
+                a[0..q],
+                i,
+                z,
+            ) * Vec[f32, 16].FromSliceOr(b[0..q], i, z)
             r = acc.ReduceSum()
             i = q
         }
@@ -190,13 +197,20 @@ DotOf[T: Lane](a: []T, b: []T, h: int): T {
         } else {
             z := Vec[f64, 16].Zero()
             top := Mask[f64, 16].FromBits(((Cast[u64](1) << h) - 1) << (16 - h))
-            var acc := z + top.Select(Rot16[f64](Vec[f64, 16].FromSlice(a, 0) * Vec[f64, 16].FromSlice(b, 0), h), z)
+            var acc := z + top.Select(
+                Rot16[f64](Vec[f64, 16].FromSlice(a, 0) * Vec[f64, 16].FromSlice(b, 0), h),
+                z,
+            )
             i = h
             for i + 16 <= q {
                 acc = acc + Vec[f64, 16].FromSlice(a, i) * Vec[f64, 16].FromSlice(b, i)
                 i += 16
             }
-            acc = acc + Vec[f64, 16].FromSliceOr(a[0..q], i, z) * Vec[f64, 16].FromSliceOr(b[0..q], i, z)
+            acc = acc + Vec[f64, 16].FromSliceOr(
+                a[0..q],
+                i,
+                z,
+            ) * Vec[f64, 16].FromSliceOr(b[0..q], i, z)
             r = acc.ReduceSum()
             i = q
         }

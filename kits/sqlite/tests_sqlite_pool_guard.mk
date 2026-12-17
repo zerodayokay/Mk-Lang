@@ -54,7 +54,10 @@ test "kit WalPool reader refuses writes even after PRAGMA query_only=OFF" (sys: 
     pool := OpenWalPool(sys.heap, sys.arena, sys.io, path, &opts).Must()
     defer pool.Close()
     w := pool.Writer(sys.io).Must()
-    w.Db().Exec(sys.io, "CREATE TABLE t(id INTEGER PRIMARY KEY); INSERT INTO t DEFAULT VALUES; INSERT INTO t DEFAULT VALUES; INSERT INTO t DEFAULT VALUES;").Must()
+    w.Db().Exec(
+        sys.io,
+        "CREATE TABLE t(id INTEGER PRIMARY KEY); INSERT INTO t DEFAULT VALUES; INSERT INTO t DEFAULT VALUES; INSERT INTO t DEFAULT VALUES;",
+    ).Must()
     w.Release()
 
     r := pool.Reader(sys.io).Must()
@@ -77,7 +80,10 @@ test "kit WalPool writer released inside a transaction comes back in autocommit 
     pool := OpenWalPool(sys.heap, sys.arena, sys.io, path, &opts).Must()
     defer pool.Close()
     w := pool.Writer(sys.io).Must()
-    w.Db().Exec(sys.io, "CREATE TABLE t(id INTEGER PRIMARY KEY); INSERT INTO t DEFAULT VALUES; INSERT INTO t DEFAULT VALUES; INSERT INTO t DEFAULT VALUES;").Must()
+    w.Db().Exec(
+        sys.io,
+        "CREATE TABLE t(id INTEGER PRIMARY KEY); INSERT INTO t DEFAULT VALUES; INSERT INTO t DEFAULT VALUES; INSERT INTO t DEFAULT VALUES;",
+    ).Must()
     w.Release()
 
     // The holder begins, writes, and gives the writer back without COMMIT or ROLLBACK.
@@ -108,7 +114,11 @@ const SizeSeedRows: i64 = 10
 ReaderDbBytes(pool: &WalPool, sys: &System): i64 {
     rc := pool.Reader(sys.io).Must()
     defer rc.Release()
-    var q := rc.Db().Prepare(sys.arena, sys.io, "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()").Must()
+    var q := rc.Db().Prepare(
+        sys.arena,
+        sys.io,
+        "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
+    ).Must()
     defer q.Close()
     Assert(q.Step(sys.io).Must())
     return q.Int(0)
@@ -132,7 +142,13 @@ test "kit WalPool readers see the database file grow and shrink through checkpoi
     defer pool.Close()
     w := pool.Writer(sys.io).Must()
     w.Db().Exec(sys.io, "CREATE TABLE t(id INTEGER PRIMARY KEY, pad BLOB)").Must()
-    w.Db().Exec(sys.io, sys.arena.Fmt("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {k}) INSERT INTO t(pad) SELECT zeroblob({b}) FROM n", (k: SizeSeedRows, b: SizePadBytes)).Must()).Must()
+    w.Db().Exec(
+        sys.io,
+        sys.arena.Fmt(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {k}) INSERT INTO t(pad) SELECT zeroblob({b}) FROM n",
+            (k: SizeSeedRows, b: SizePadBytes),
+        ).Must(),
+    ).Must()
     w.Release()
     CheckpointEmpty(&pool, sys)
     Assert(CountRows(&pool, sys) == SizeSeedRows)
@@ -141,7 +157,13 @@ test "kit WalPool readers see the database file grow and shrink through checkpoi
 
     // The checkpoint writes the new pages past the old end of the file.
     w2 := pool.Writer(sys.io).Must()
-    w2.Db().Exec(sys.io, sys.arena.Fmt("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {k}) INSERT INTO t(pad) SELECT zeroblob({b}) FROM n", (k: SizeGrowRows, b: SizePadBytes)).Must()).Must()
+    w2.Db().Exec(
+        sys.io,
+        sys.arena.Fmt(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {k}) INSERT INTO t(pad) SELECT zeroblob({b}) FROM n",
+            (k: SizeGrowRows, b: SizePadBytes),
+        ).Must(),
+    ).Must()
     w2.Release()
     CheckpointEmpty(&pool, sys)
     Assert(CountRows(&pool, sys) == SizeSeedRows + SizeGrowRows)
@@ -151,7 +173,10 @@ test "kit WalPool readers see the database file grow and shrink through checkpoi
 
     // VACUUM rewrites the database smaller; the checkpoint truncates the file.
     w3 := pool.Writer(sys.io).Must()
-    w3.Db().Exec(sys.io, sys.arena.Fmt("DELETE FROM t WHERE id > {k}", (k: SizeSeedRows)).Must()).Must()
+    w3.Db().Exec(
+        sys.io,
+        sys.arena.Fmt("DELETE FROM t WHERE id > {k}", (k: SizeSeedRows)).Must(),
+    ).Must()
     w3.Db().Exec(sys.io, "VACUUM").Must()
     w3.Release()
     CheckpointEmpty(&pool, sys)
@@ -168,7 +193,11 @@ const JournalModes: [3]str = ["DELETE", "TRUNCATE", "PERSIST"]
 
 // FileDbBytes is the database's size as a connection sees it: page_count times page_size.
 FileDbBytes(d: &Db, sys: &System): i64 {
-    var q := d.Prepare(sys.arena, sys.io, "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()").Must()
+    var q := d.Prepare(
+        sys.arena,
+        sys.io,
+        "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
+    ).Must()
     defer q.Close()
     Assert(q.Step(sys.io).Must())
     return q.Int(0)
@@ -189,8 +218,17 @@ test "kit rollback journals: commits, rollbacks and a second connection see the 
         fs.Remove(sys.io, sys.arena.Fmt("{p}-journal", (p: path)).Must()) else {}
         a := Open(sys.arena, sys.io, path).Must()
         b := Open(sys.arena, sys.io, path).Must()
-        a.Exec(sys.io, sys.arena.Fmt("PRAGMA journal_mode={m}; CREATE TABLE t(id INTEGER PRIMARY KEY, pad BLOB)", (m: mode)).Must()).Must()
-        fill := sys.arena.Fmt("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {k}) INSERT INTO t(pad) SELECT zeroblob({b}) FROM n", (k: JournalRows, b: SizePadBytes)).Must()
+        a.Exec(
+            sys.io,
+            sys.arena.Fmt(
+                "PRAGMA journal_mode={m}; CREATE TABLE t(id INTEGER PRIMARY KEY, pad BLOB)",
+                (m: mode),
+            ).Must(),
+        ).Must()
+        fill := sys.arena.Fmt(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {k}) INSERT INTO t(pad) SELECT zeroblob({b}) FROM n",
+            (k: JournalRows, b: SizePadBytes),
+        ).Must()
         for round in 0..2 {
             // Committed: the journal is written, then deleted, truncated or kept.
             a.Exec(sys.io, fill).Must()
@@ -234,8 +272,17 @@ test "kit a second connection sees VACUUM shrink the file when only the file siz
     fs.Remove(sys.io, sys.arena.Fmt("{p}-journal", (p: path)).Must()) else {}
     a := Open(sys.arena, sys.io, path).Must()
     b := Open(sys.arena, sys.io, path).Must()
-    a.Exec(sys.io, "PRAGMA journal_mode=DELETE; CREATE TABLE t(id INTEGER PRIMARY KEY, pad BLOB)").Must()
-    a.Exec(sys.io, sys.arena.Fmt("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {k}) INSERT INTO t(pad) SELECT zeroblob({b}) FROM n", (k: JournalRows, b: SizePadBytes)).Must()).Must()
+    a.Exec(
+        sys.io,
+        "PRAGMA journal_mode=DELETE; CREATE TABLE t(id INTEGER PRIMARY KEY, pad BLOB)",
+    ).Must()
+    a.Exec(
+        sys.io,
+        sys.arena.Fmt(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {k}) INSERT INTO t(pad) SELECT zeroblob({b}) FROM n",
+            (k: JournalRows, b: SizePadBytes),
+        ).Must(),
+    ).Must()
     // b reads, and the VFS keeps, the grown size.
     grown := fs.Stat(sys.io, path).Must().size
     Assert(FileDbBytes(&b, sys) == grown)

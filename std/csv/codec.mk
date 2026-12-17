@@ -81,11 +81,17 @@ export Codec(g: mut Gen, t: Type) {
     var floats := false
     for f in fs {
         if !f.Exported() {
-            g.FailAt(f, "csv.Codec: FromCsv builds T from its exported fields, so every field must be exported")
+            g.FailAt(
+                f,
+                "csv.Codec: FromCsv builds T from its exported fields, so every field must be exported",
+            )
             return
         }
         if !Supported(f.Type()) {
-            g.FailAt(f, "csv.Codec: this field's type has no CSV form (str, bool, the integers, f32, f64, or ?T of one)")
+            g.FailAt(
+                f,
+                "csv.Codec: this field's type has no CSV form (str, bool, the integers, f32, f64, or ?T of one)",
+            )
             return
         }
         if IsNumber(Base(f.Type())) {
@@ -221,13 +227,13 @@ Read(g: mut Gen, ty: Type, s: Code, pf: Code): (code: Code, x: Code) {
                 $(inner.code)
                 some($(inner.x))
             }
-        }, x: x)
+        }, x)
     }
     t := ty.Text()
     if t == "str" {
         return (code: quote {
             $x := try a.Dup($s)
-        }, x: x)
+        }, x)
     }
     if t == "bool" {
         return (code: quote {
@@ -236,21 +242,19 @@ Read(g: mut Gen, ty: Type, s: Code, pf: Code): (code: Code, x: Code) {
                 "false" { false }
                 _ { fail ParseError }
             }
-        }, x: x)
+        }, x)
     }
     if t == "f64" {
         return (code: quote {
             $x := try $s.ParseFloat()
-        }, x: x)
+        }, x)
     }
     if t == "f32" {
         // The text's correctly rounded f32 (EmitF32), not Cast[f32] of
         // the f64, which would round twice (csv-11).
         return (code: quote {
-            $x := $pf($s) else {
-                fail ParseError
-            }
-        }, x: x)
+            $x := $pf($s) else fail ParseError
+        }, x)
     }
     if t == "u8" || t == "u16" || t == "u32" || t == "u64" || t == "uint" {
         // Decimal digits only, no sign, at most 2^64 - 1, as
@@ -290,7 +294,7 @@ Read(g: mut Gen, ty: Type, s: Code, pf: Code): (code: Code, x: Code) {
                 fail ParseError
             }
             $x := Cast[$(ty.Name())]($n)
-        }, x: x)
+        }, x)
     }
     // A signed type: through i64, then range-checked.
     n := g.Fresh("n")
@@ -309,7 +313,7 @@ Read(g: mut Gen, ty: Type, s: Code, pf: Code): (code: Code, x: Code) {
             fail ParseError
         }
         $x := Cast[$(ty.Name())]($n)
-    }, x: x)
+    }, x)
 }
 
 // EmitField emits, once per gen line, the private field writer
@@ -397,9 +401,7 @@ EmitF32(g: mut Gen): Code {
     c := g.Fresh("CsvF32Cmp")
     g.Emit(quote {
         $(f)(t: str): ?f32 {
-            d := t.ParseFloat() else {
-                return none
-            }
+            d := t.ParseFloat() else return none
             neg := d < 0.0
             ad := if neg { -d } else { d }
             // inf, -inf and nan, which WriteCsv writes for an f32 that

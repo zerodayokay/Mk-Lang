@@ -81,19 +81,15 @@ NewRpcPacket(rec_addr: uint, op: u32, in_text: str): OutOfMemory!uint {
         r := raw.FromAddr[WindowRec](rec_addr)
         _ = (*r).refs.FetchAdd(1, atomic.AcqRel)
         raw.Write(p, RpcPacket(
-            next: 0,
             refs: atomic.Atomic[u32].New(2),
-            rec_addr: rec_addr,
-            op: op,
-            done: atomic.Atomic[u32].New(0),
+            rec_addr,
+            op,
             done_waker: runtime.Waker.New(),
             err_kind: RpcErrNone,
-            os_code: 0,
-            in_ptr: in_ptr,
-            in_len: in_len,
-            out_ptr: raw.Null[u8](),
-            out_len: 0,
+            in_ptr,
+            in_len,
             mon: MonitorInfo(dpi: 96, scale: 1.0, refresh_hz: 60, width: 0, height: 0),
+            ..zero
         ))
         return raw.Addr(p)
     }
@@ -114,7 +110,11 @@ ReleaseRpcPacket(addr: uint) {
             if !raw.IsNull((*p).out_ptr) && (*p).out_len > 0 {
                 h.Alloc().FreeBytes((*p).out_ptr, (*p).out_len, 1)
             }
-            h.Alloc().FreeBytes(raw.PtrCast[RpcPacket, u8](p), SizeOf[RpcPacket](), AlignOf[RpcPacket]())
+            h.Alloc().FreeBytes(
+                raw.PtrCast[RpcPacket, u8](p),
+                SizeOf[RpcPacket](),
+                AlignOf[RpcPacket](),
+            )
         }
     }
 }

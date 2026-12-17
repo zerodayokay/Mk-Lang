@@ -48,8 +48,24 @@ const StrongSignNoEndCheck: u32 = 1
 // the store provider as uint).
 extern CertCreateCertificateContext(enc: u32, data: *u8, n: u32): uint
 extern CertOpenStore(provider: uint, enc: u32, prov: uint, flags: u32, para: uint): uint
-extern CertAddEncodedCertificateToStore(store: uint, enc: u32, data: *u8, n: u32, disposition: u32, out: uint): i32
-extern CertGetCertificateChain(engine: uint, cert: uint, time: *u8, store: uint, para: *u8, flags: u32, reserved: uint, ctx: *uint): i32
+extern CertAddEncodedCertificateToStore(
+    store: uint,
+    enc: u32,
+    data: *u8,
+    n: u32,
+    disposition: u32,
+    out: uint,
+): i32
+extern CertGetCertificateChain(
+    engine: uint,
+    cert: uint,
+    time: *u8,
+    store: uint,
+    para: *u8,
+    flags: u32,
+    reserved: uint,
+    ctx: *uint,
+): i32
 extern CertVerifyCertificateChainPolicy(policy: uint, chain: uint, para: *u8, status: *u8): i32
 extern CertFreeCertificateChain(chain: uint)
 extern CertFreeCertificateContext(cert: uint): i32
@@ -140,7 +156,11 @@ CertVerifyWith(chain: []u8, host: []u8, now: i64, flags: u32): OsResult {
     }
     unsafe "crypt32's entries, present and declared with their documented signatures; chain's records are checked by CertRecords" {
         k0 := int(chain[0]) | (int(chain[1]) << 8) | (int(chain[2]) << 16) | (int(chain[3]) << 24)
-        leaf := CertCreateCertificateContext(CertEncoding, raw.Offset(raw.Data(chain), 4), Trunc[u32](k0))
+        leaf := CertCreateCertificateContext(
+            CertEncoding,
+            raw.Offset(raw.Data(chain), 4),
+            Trunc[u32](k0),
+        )
         if leaf == 0 {
             return LastError()
         }
@@ -153,7 +173,14 @@ CertVerifyWith(chain: []u8, host: []u8, now: i64, flags: u32): OsResult {
         var at := 4 + k0
         for _ in 1..n {
             k := int(chain[at]) | (int(chain[at + 1]) << 8) | (int(chain[at + 2]) << 16) | (int(chain[at + 3]) << 24)
-            if CertAddEncodedCertificateToStore(store, CertEncoding, raw.Offset(raw.Data(chain), at + 4), Trunc[u32](k), AddAlways, 0) == 0 {
+            if CertAddEncodedCertificateToStore(
+                store,
+                CertEncoding,
+                raw.Offset(raw.Data(chain), at + 4),
+                Trunc[u32](k),
+                AddAlways,
+                0,
+            ) == 0 {
                 r := LastError()
                 _ = CertCloseStore(store, 0)
                 _ = CertFreeCertificateContext(leaf)
@@ -194,7 +221,16 @@ CertVerifyWith(chain: []u8, host: []u8, now: i64, flags: u32): OsResult {
         // FILETIME of now; now / 100 cannot overflow the sum.
         var ft: [1]i64 = [now / 100 + CertEpoch]
         var ctx: uint = 0
-        if CertGetCertificateChain(0, leaf, raw.PtrCast[i64, u8](raw.DataMut(mut ft)), store, pp, flags, 0, raw.OfMut(mut ctx)) == 0 {
+        if CertGetCertificateChain(
+            0,
+            leaf,
+            raw.PtrCast[i64, u8](raw.DataMut(mut ft)),
+            store,
+            pp,
+            flags,
+            0,
+            raw.OfMut(mut ctx),
+        ) == 0 {
             r := LastError()
             _ = CertCloseStore(store, 0)
             _ = CertFreeCertificateContext(leaf)

@@ -12,12 +12,8 @@ import std.sys
 
 // RtR1Sleeper sleeps 1 ms, then sets the flag.
 RtR1Sleeper(io: Io, flag: &Mutex[bool]) {
-    io.Sleep(core.DurationOf(1_000_000)) else {
-        return
-    }
-    var g := flag.Lock(io) else {
-        return
-    }
+    io.Sleep(core.DurationOf(1_000_000)) else return
+    var g := flag.Lock(io) else return
     g.Store(true)
     g.Unlock()
 }
@@ -25,22 +21,16 @@ RtR1Sleeper(io: Io, flag: &Mutex[bool]) {
 // RtR1Spinner yields until it sees the flag, at most 5,000,000 times.
 RtR1Spinner(io: Io, flag: &Mutex[bool], seen: &Mutex[bool]) {
     for _ in 0..5_000_000 {
-        var g := flag.Lock(io) else {
-            return
-        }
+        var g := flag.Lock(io) else return
         set := *g.Ref()
         g.Unlock()
         if set {
-            var h := seen.Lock(io) else {
-                return
-            }
+            var h := seen.Lock(io) else return
             defer h.Unlock()
             h.Store(true)
             return
         }
-        io.Yield() else {
-            return
-        }
+        io.Yield() else return
     }
 }
 
@@ -58,30 +48,22 @@ test "RT-R1 a timer fires while another task stays runnable" (sys: &System) {
 // 100,000 times; it records whether it met the peer.
 RtR4Meet(io: Io, mine: &Mutex[bool], peer: &Mutex[bool], met: &Mutex[int]) {
     {
-        var g := mine.Lock(io) else {
-            return
-        }
+        var g := mine.Lock(io) else return
         defer g.Unlock()
         g.Store(true)
     }
     for _ in 0..100_000 {
-        var p := peer.Lock(io) else {
-            return
-        }
+        var p := peer.Lock(io) else return
         there := *p.Ref()
         p.Unlock()
         if there {
-            var m := met.Lock(io) else {
-                return
-            }
+            var m := met.Lock(io) else return
             defer m.Unlock()
             n := *m.Ref()
             m.Store(n + 1)
             return
         }
-        io.Yield() else {
-            return
-        }
+        io.Yield() else return
     }
 }
 
@@ -109,9 +91,7 @@ test "RT-Sleep-Zero Sleep(0) in a cancelled scope is Canceled" (sys: &System) {
 
 // RtMark sets the flag.
 RtMark(io: Io, flag: &Mutex[bool]) {
-    var g := flag.Lock(io.NoCancel()) else {
-        return
-    }
+    var g := flag.Lock(io.NoCancel()) else return
     g.Store(true)
     g.Unlock()
 }
@@ -128,16 +108,12 @@ test "RT-R17-TaskAlwaysStarts a task spawned into a cancelled scope runs" (sys: 
 // RtLateSpawner sleeps 1 ms, so the body is in its join, then spawns into
 // the scope it was given.
 RtLateSpawner(s: &Scope, io: Io, flag: &Mutex[bool] into s) {
-    io.Sleep(core.DurationOf(1_000_000)) else {
-        return
-    }
+    io.Sleep(core.DurationOf(1_000_000)) else return
     s.go RtLateMark(io, flag)
 }
 
 RtLateMark(io: Io, flag: &Mutex[bool]) {
-    io.Sleep(core.DurationOf(1_000_000)) else {
-        return
-    }
+    io.Sleep(core.DurationOf(1_000_000)) else return
     RtMark(io, flag)
 }
 

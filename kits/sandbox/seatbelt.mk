@@ -34,12 +34,11 @@ export view struct SeatbeltProfile {
 /// NewSeatbeltProfile creates an empty deny-default Seatbelt profile in arena a.
 export NewSeatbeltProfile(a: &Arena): SeatbeltProfile from a {
     return SeatbeltProfile(
-        allow_proc: false,
         read_paths: List[str].New(a),
         write_paths: List[str].New(a),
         net_connect_ports: List[u16].New(a),
-        net_connect_any_port: false,
         net_bind_ports: List[u16].New(a),
+        ..zero
     )
 }
 
@@ -169,7 +168,10 @@ export SeatbeltProfile.RenderSbpl(&self, a: &Arena): Error!str from a {
     try AppendSbplStr(mut out, "(allow sysctl-read)\n")
     try AppendSbplStr(mut out, "(allow signal (target self))\n")
     try AppendSbplStr(mut out, "(allow file-read-metadata)\n")
-    try AppendSbplStr(mut out, "(allow file-read-data (literal \"/dev/null\") (literal \"/dev/random\") (literal \"/dev/urandom\"))\n")
+    try AppendSbplStr(
+        mut out,
+        "(allow file-read-data (literal \"/dev/null\") (literal \"/dev/random\") (literal \"/dev/urandom\"))\n",
+    )
     try AppendSbplStr(mut out, "(allow file-write-data (literal \"/dev/null\"))\n")
 
     for p in self.read_paths.Items() {
@@ -182,7 +184,10 @@ export SeatbeltProfile.RenderSbpl(&self, a: &Arena): Error!str from a {
     if self.allow_proc {
         try AppendSbplStr(mut out, "(allow process-fork)\n")
         try AppendSbplStr(mut out, "(allow process-exec*)\n")
-        try AppendSbplStr(mut out, "(allow file-read-data (subpath \"/usr/lib\") (subpath \"/System/Library\") (subpath \"/bin\") (subpath \"/usr/bin\"))\n")
+        try AppendSbplStr(
+            mut out,
+            "(allow file-read-data (subpath \"/usr/lib\") (subpath \"/System/Library\") (subpath \"/bin\") (subpath \"/usr/bin\"))\n",
+        )
     } else {
         try AppendSbplStr(mut out, "(deny process-fork)\n")
         try AppendSbplStr(mut out, "(deny process-exec*)\n")
@@ -202,9 +207,7 @@ export SeatbeltProfile.RenderSbpl(&self, a: &Arena): Error!str from a {
     }
 
     done := out.Done()
-    s := str.From(done[..]) else {
-        fail InvalidRule(reason: "rendered SBPL policy is not valid UTF-8")
-    }
+    s := str.From(done[..]) else fail InvalidRule(reason: "rendered SBPL policy is not valid UTF-8")
     return s
 }
 

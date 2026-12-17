@@ -9,8 +9,35 @@
 // every one-byte sub of the alphabet and a few longer ones, against a naive
 // search.
 
-const TtrAlpha: [13]str = ["a", ",", " ", "\t", "\n", "\r", "\u{85}", "\u{A0}", "\u{2028}", "\u{3000}", "\u{E9}", "\u{200B}", "/"]
-const TtrSubs: [12]str = ["a", ",", " ", "\t", "\n", "/", ".", "\u{E9}", "a,", " a", "\u{A0}", "a\u{3000}"]
+const TtrAlpha: [13]str = [
+    "a",
+    ",",
+    " ",
+    "\t",
+    "\n",
+    "\r",
+    "\u{85}",
+    "\u{A0}",
+    "\u{2028}",
+    "\u{3000}",
+    "\u{E9}",
+    "\u{200B}",
+    "/",
+]
+const TtrSubs: [12]str = [
+    "a",
+    ",",
+    " ",
+    "\t",
+    "\n",
+    "/",
+    ".",
+    "\u{E9}",
+    "a,",
+    " a",
+    "\u{A0}",
+    "a\u{3000}",
+]
 
 // TtrOldTrim is Trim's general loop: the start and end of the trimmed view.
 TtrOldTrim(s: str): (start: int, end: int) {
@@ -30,7 +57,7 @@ TtrOldTrim(s: str): (start: int, end: int) {
         }
         end -= n
     }
-    return (start: start, end: end)
+    return (start, end)
 }
 
 // TtrNaive is the first offset of sub in s, trying every start, or -1.

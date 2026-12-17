@@ -29,7 +29,10 @@ const CacheTrustedVersion: i64 = 4
 // CacheNames creates t(id, name) with ids 1..3 named a, b, c.
 CacheNames(sys: &System): Db {
     d := Open(sys.arena, sys.io, ":memory:").Must()
-    d.Exec(sys.io, "CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT); INSERT INTO t VALUES (1, 'a'), (2, 'b'), (3, 'c')").Must()
+    d.Exec(
+        sys.io,
+        "CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT); INSERT INTO t VALUES (1, 'a'), (2, 'b'), (3, 'c')",
+    ).Must()
     return d
 }
 
@@ -146,7 +149,7 @@ CacheHold(d: &Db, sys: &System, i: int, n: int) {
     if i == n {
         return
     }
-    q := sys.arena.Fmt("SELECT {i} * 2", (i: i)).Must()
+    q := sys.arena.Fmt("SELECT {i} * 2", (i)).Must()
     var st := d.PrepareCached(sys.arena, sys.io, q).Must()
     CacheHold(d, sys, i + 1, n)
     Assert(st.Step(sys.io).Must())
@@ -159,7 +162,7 @@ test "kit more texts than the cache keeps, and more statements out than it has e
     defer d.Close()
     for round in 0..2 {
         for i in 0..CacheOverSlots {
-            q := sys.arena.Fmt("SELECT {i} + {r}", (i: i, r: round)).Must()
+            q := sys.arena.Fmt("SELECT {i} + {r}", (i, r: round)).Must()
             var st := d.PrepareCached(sys.arena, sys.io, q).Must()
             Assert(st.Step(sys.io).Must())
             Assert(st.Int(0) == i64(i + round))
@@ -171,7 +174,7 @@ test "kit more texts than the cache keeps, and more statements out than it has e
 
 // CacheStrictOther compiles and runs a strict text of its own for round i: a cache miss, so a strict compile.
 CacheStrictOther(d: &Db, sys: &System, i: int) {
-    q := sys.arena.Fmt("SELECT id + {i} FROM t WHERE id = 1", (i: i)).Must()
+    q := sys.arena.Fmt("SELECT id + {i} FROM t WHERE id = 1", (i)).Must()
     var st := d.PrepareStrictCached(sys.arena, sys.io, q).Must()
     Assert(st.Step(sys.io).Must())
     Assert(st.Int(0) == i64(i + 1))
@@ -207,8 +210,15 @@ test "kit a kept strict statement is not recompiled by strict compiles of other 
 test "kit Stmt.ReadRow and Stmt.RowBytes read a whole row that outlives the next Step" (sys: &System) {
     d := Open(sys.arena, sys.io, ":memory:").Must()
     defer d.Close()
-    d.Exec(sys.io, "CREATE TABLE r(i, f, t, b, n); INSERT INTO r VALUES (42, 1.5, 'hello', X'0102', NULL), (7, 0.25, CAST(X'FF' AS TEXT), X'', NULL)").Must()
-    var st := d.PrepareCached(sys.arena, sys.io, "SELECT i, f, t, b, n FROM r ORDER BY rowid").Must()
+    d.Exec(
+        sys.io,
+        "CREATE TABLE r(i, f, t, b, n); INSERT INTO r VALUES (42, 1.5, 'hello', X'0102', NULL), (7, 0.25, CAST(X'FF' AS TEXT), X'', NULL)",
+    ).Must()
+    var st := d.PrepareCached(
+        sys.arena,
+        sys.io,
+        "SELECT i, f, t, b, n FROM r ORDER BY rowid",
+    ).Must()
     Assert(st.Step(sys.io).Must())
     // 'hello' and two blob bytes.
     Assert(st.RowBytes() == 7)
@@ -232,12 +242,18 @@ test "kit Stmt.ReadRow and Stmt.RowBytes read a whole row that outlives the next
 test "kit Stmt.StepRow steps and reads each row under one lock, stops at a row past its bound and ends with Done" (sys: &System) {
     d := Open(sys.arena, sys.io, ":memory:").Must()
     defer d.Close()
-    d.Exec(sys.io, "CREATE TABLE r(i, t); INSERT INTO r VALUES (1, 'ab'), (2, 'abcdef'), (3, NULL)").Must()
+    d.Exec(
+        sys.io,
+        "CREATE TABLE r(i, t); INSERT INTO r VALUES (1, 'ab'), (2, 'abcdef'), (3, NULL)",
+    ).Must()
     var st := d.PrepareCached(sys.arena, sys.io, "SELECT i, t FROM r ORDER BY i").Must()
     // A row read whole: its columns and its text bytes.
     first := st.StepRow(sys.io, sys.arena, 4).Must()
     var ok := match first {
-        RowStep.Row(cols: c, bytes: n) { n == 2 && c.Len() == 2 && CacheIntIs(&c[0], 1) && CacheTextIs(&c[1], "ab") }
+        RowStep.Row(
+            cols: c,
+            bytes: n,
+        ) { n == 2 && c.Len() == 2 && CacheIntIs(&c[0], 1) && CacheTextIs(&c[1], "ab") }
         _ { false }
     }
     Assert(ok)

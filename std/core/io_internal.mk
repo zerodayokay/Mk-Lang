@@ -19,7 +19,7 @@ import std.raw
 /// Makes an Io over the table t with the flags word flags. t must point at a
 /// global table, because an Io holds no loan. O(1); it allocates nothing.
 export MakeIo(t: *IoTable, flags: uint): Io {
-    return Io(table: t, flags: flags)
+    return Io(table: t, flags)
 }
 
 /// Returns io's flags word; bit 0 is set on a NoCancel Io. O(1); it allocates
@@ -825,7 +825,11 @@ struct WakeListenerSet {
 NoWakeListener(addr: *u32, all: bool) {
 }
 
-var Listeners: WakeListenerSet = WakeListenerSet(claimed: raw.Atomic[u32].New(0), ready: raw.Atomic[u32].New(0), f: [NoWakeListener; 8])
+var Listeners: WakeListenerSet = WakeListenerSet(
+    claimed: raw.Atomic[u32].New(0),
+    ready: raw.Atomic[u32].New(0),
+    f: [NoWakeListener; 8],
+)
 
 /// Registers f, which every IoWakeWord then calls with the word's address and
 /// all, after the native wake. A table that parks tasks on words its own way
@@ -839,7 +843,13 @@ export WakeListen(f: fn(*u32, bool)): bool {
         return false
     }
     unsafe "slot i is this caller's alone (the claim), and no reader calls it before ready passes it" {
-        raw.Write(raw.Offset(raw.PtrCast[[8]fn(*u32, bool), fn(*u32, bool)](raw.Of(&Listeners.f)), int(i)), f)
+        raw.Write(
+            raw.Offset(
+                raw.PtrCast[[8]fn(*u32, bool), fn(*u32, bool)](raw.Of(&Listeners.f)),
+                int(i),
+            ),
+            f,
+        )
     }
     // Edge: release, after the slot's write; an earlier claimant publishes
     // first, so ready only grows over written slots.

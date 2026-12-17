@@ -32,26 +32,18 @@ PctPeerSender(io: Io, srv: &net.Conn, seed: int) {
     // both queued waiters and an active leader.
     for i in 0..5 {
         if ((seed + i) % 2) == 0 {
-            io.Sleep(time.Millis(Cast[i64](1 + ((seed + i) % 3)))) else {
-                return
-            }
+            io.Sleep(time.Millis(Cast[i64](1 + ((seed + i) % 3)))) else return
         } else {
-            io.Yield() else {
-                return
-            }
+            io.Yield() else return
         }
         var msg: [2]u8 = [Trunc[u8](i), Trunc[u8](30 + i * 10 + (seed % 50))]
-        srv.WriteAll(io, &msg) else {
-            return
-        }
+        srv.WriteAll(io, &msg) else return
     }
 }
 
 PctCutAt(s: &Scope, io: Io, delay_ms: i64) {
     if delay_ms > 0 {
-        io.Sleep(time.Millis(delay_ms)) else {
-            return
-        }
+        io.Sleep(time.Millis(delay_ms)) else return
     }
     s.Cancel()
 }

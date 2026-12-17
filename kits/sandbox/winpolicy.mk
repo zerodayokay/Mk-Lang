@@ -95,12 +95,10 @@ export DefaultWorkerJobLimits(): WinJobLimits {
         active_process_limit: 1,
         per_process_mem_bytes: 256 * 1024 * 1024,
         job_mem_bytes: 512 * 1024 * 1024,
-        per_process_user_time_100ns: 0,
-        per_job_user_time_100ns: 0,
-        cpu_rate_percent_x100: 0,
         ui_restrict_flags: JobUiLimitAll,
         kill_on_job_close: true,
         die_on_unhandled_exception: true,
+        ..zero
     )
 }
 
@@ -147,15 +145,26 @@ export DecodeJobExtLimits(buf: []u8): Error!WinJobLimits {
     }
     flags := ReadU32LEBuf(buf, 16)
     return WinJobLimits(
-        active_process_limit: if (flags & JobLimitActiveProcess) != 0 { ReadU32LEBuf(buf, 40) } else { 0 },
-        per_process_mem_bytes: if (flags & JobLimitProcessMemory) != 0 { ReadU64LEBuf(buf, 112) } else { 0 },
+        active_process_limit: if (flags & JobLimitActiveProcess) != 0 { ReadU32LEBuf(
+            buf,
+            40,
+        ) } else { 0 },
+        per_process_mem_bytes: if (flags & JobLimitProcessMemory) != 0 { ReadU64LEBuf(
+            buf,
+            112,
+        ) } else { 0 },
         job_mem_bytes: if (flags & JobLimitJobMemory) != 0 { ReadU64LEBuf(buf, 120) } else { 0 },
-        per_process_user_time_100ns: if (flags & JobLimitProcessTime) != 0 { Trunc[i64](ReadU64LEBuf(buf, 0)) } else { 0 },
-        per_job_user_time_100ns: if (flags & JobLimitJobTime) != 0 { Trunc[i64](ReadU64LEBuf(buf, 8)) } else { 0 },
-        cpu_rate_percent_x100: 0,
-        ui_restrict_flags: 0,
+        per_process_user_time_100ns: if (flags & JobLimitProcessTime) != 0 { Trunc[i64](ReadU64LEBuf(
+            buf,
+            0,
+        )) } else { 0 },
+        per_job_user_time_100ns: if (flags & JobLimitJobTime) != 0 { Trunc[i64](ReadU64LEBuf(
+            buf,
+            8,
+        )) } else { 0 },
         kill_on_job_close: (flags & JobLimitKillOnClose) != 0,
         die_on_unhandled_exception: (flags & JobLimitDieOnUnhandledException) != 0,
+        ..zero
     )
 }
 
@@ -244,7 +253,12 @@ export linear struct WinRestrictedToken {
 /// CreateRestrictedToken derives a restricted token from the current process token
 /// with flags (e.g. TokenDisableMaxPrivilege | TokenLua), mandatory integrity_rid,
 /// and optional SECURITY_RESTRICTED_CODE_RID (S-1-5-12) in SidsToRestrict.
-export CreateRestrictedToken(io: Io, flags: u32, integrity_rid: u32, add_restricted_sid: bool): Error!WinRestrictedToken {
+export CreateRestrictedToken(
+    io: Io,
+    flags: u32,
+    integrity_rid: u32,
+    add_restricted_sid: bool,
+): Error!WinRestrictedToken {
     if Target.os != Os.Windows {
         fail UnsupportedTarget
     }
@@ -262,9 +276,7 @@ export CreateRestrictedToken(io: Io, flags: u32, integrity_rid: u32, add_restric
 /// Close consumes the WinRestrictedToken and closes its token handle; false when
 /// CloseHandle fails or the target is not Windows.
 export WinRestrictedToken.Close(self, io: Io): bool {
-    WinRestrictedToken(handle, is_restricted, integrity_rid) := self
-    _ = is_restricted
-    _ = integrity_rid
+    WinRestrictedToken(handle, ..) := self
     if Target.os != Os.Windows || handle == 0 {
         return false
     }

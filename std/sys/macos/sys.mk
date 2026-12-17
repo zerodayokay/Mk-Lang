@@ -180,9 +180,21 @@ export const Inet6: u16 = 6
 /// NewOp is an idle operation of kind on handle h.
 /// O(1); allocates nothing.
 export NewOp(kind: u32, h: uint): Op {
-    return Op(kind: kind, h: h, buf: raw.Null[u8](), len: 0, pos: -1,
-        addr: SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0), res: Ok(0), waiter: raw.Null[u8](),
-        state: raw.Atomic[u32].New(0), cancel: raw.Atomic[u32].New(0), path: "", path2: "", os: [0; 160])
+    return Op(
+        kind,
+        h,
+        pos: -1,
+        addr: SockAddr(
+            family: 0,
+            port: 0,
+            addr: [0; 16],
+            scope_id: 0,
+        ),
+        res: Ok(0),
+        path: "",
+        path2: "",
+        ..zero
+    )
 }
 
 /// PageSize is the OS page size in bytes: 16,384 on arm64 macOS, 4,096 on
@@ -294,7 +306,11 @@ MapError(errno: i64): core.SysErr {
 
 // SockFail is Fail for a socket operation: EPIPE there is the peer's reset.
 SockFail(errno: i64): OsResult {
-    return if errno == 32 { OsResult(value: 0, err: core.SysErr.Reset, os: errno) } else { Fail(errno) }
+    return if errno == 32 { OsResult(
+        value: 0,
+        err: core.SysErr.Reset,
+        os: errno,
+    ) } else { Fail(errno) }
 }
 
 // Unsupported is the OsResult of an operation with no macOS meaning
@@ -313,7 +329,7 @@ NotBuilt(): OsResult {
 /// private; SemInit still runs before it is used.
 /// O(1); allocates nothing.
 export NewSem(): Sem {
-    return Sem(word: raw.Atomic[u32].New(0), sleepers: raw.Atomic[u32].New(0), h: 0)
+    return Zero[Sem]()
 }
 
 /// NewCarry is the empty ConsoleCarry.

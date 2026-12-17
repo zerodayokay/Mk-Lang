@@ -50,7 +50,7 @@ SetupServerSlotStreaming(
             need_owed = true
         }
     }
-    return (need_owed: need_owed, gen_: slot.gen_)
+    return (need_owed, gen_: slot.gen_)
 }
 
 // HandleServerStreamData processes one DATA frame on a streaming server
@@ -70,9 +70,7 @@ HandleServerStreamData(
     if slot.state != StOpen && slot.state != StHalfLocal {
         return (rc: 2, wake_writer: false)
     }
-    slot.recv_win.Take(wire_len) else {
-        return (rc: 3, wake_writer: false)
-    }
+    slot.recv_win.Take(wire_len) else return (rc: 3, wake_writer: false)
     if slot.srv_too_large {
         if end {
             slot.cli_eof = true
@@ -119,13 +117,19 @@ HandleServerStreamData(
         slot3.progress.Idle()
         st.streams.EndRemote(idx)
     }
-    return (rc: 0, wake_writer: wake_writer)
+    return (rc: 0, wake_writer)
 }
 
 /// A streaming server connection: delivers each Request to Serve / ServeInto
 /// as soon as its HEADERS arrive (with an empty body) so handlers can stream
 /// request DATA via ReadRequest under bounded per-stream flow control.
-export Conn.ServerStreaming(h: &Heap, io: Io, conn: net.Conn into h, l: Limits, pre: []u8): Error!Box[Conn] from h, conn {
+export Conn.ServerStreaming(
+    h: &Heap,
+    io: Io,
+    conn: net.Conn into h,
+    l: Limits,
+    pre: []u8,
+): Error!Box[Conn] from h, conn {
     return try InitServerConn(h, io, conn, l, pre, true)
 }
 
@@ -136,9 +140,7 @@ export Conn.ServerStreaming(h: &Heap, io: Io, conn: net.Conn into h, l: Limits, 
 /// or malformed trailers, net.StreamReset, net.Error, Canceled.
 export Conn.ReadRequest(&self, io: Io, s: StreamRef, buf: mut []u8): Error!int {
     if buf.Len() == 0 {
-        core.SyncCancel(io) else {
-            fail Canceled
-        }
+        core.SyncCancel(io) else fail Canceled
         return 0
     }
     nc := io.NoCancel()
@@ -146,7 +148,7 @@ export Conn.ReadRequest(&self, io: Io, s: StreamRef, buf: mut []u8): Error!int {
     core_ := self.Core()
     for {
         var sg := core_.st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         if s.index < 0 || s.index >= st.streams.slots.Len() {
             f := st.fault
             sg.Unlock()

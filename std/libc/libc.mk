@@ -36,7 +36,10 @@ Bits16(p: uint, v: simd.Vec[u8, 16]): u64 {
 // Bits64 is the mask of the bytes of the 64-byte line at the 64-aligned
 // address p equal to v's, byte i at bit i.
 Bits64(p: uint, v: simd.Vec[u8, 16]): u64 {
-    return Bits16(p, v) | (Bits16(p + 16, v) << 16) | (Bits16(p + 32, v) << 32) | (Bits16(p + 48, v) << 48)
+    return Bits16(
+        p,
+        v,
+    ) | (Bits16(p + 16, v) << 16) | (Bits16(p + 32, v) << 32) | (Bits16(p + 48, v) << 48)
 }
 
 // It reads only blocks whose first byte is among those n and before a

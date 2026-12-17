@@ -117,9 +117,7 @@ export UnixListen(path: []u8, backlog: int): OsResult {
 /// bind there: the file is then this process's. A path that is not UTF-8
 /// removes nothing. O(1) system calls; allocates nothing past Remove's.
 export UnixUnbind(path: []u8) {
-    p := str.From(path) else {
-        return
-    }
+    p := str.From(path) else return
     _ = Remove(p)
 }
 

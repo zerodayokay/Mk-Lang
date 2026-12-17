@@ -66,7 +66,15 @@ export struct Argon2Cost {
 /// running the calling task for the whole hash. O(m * t) block compressions
 /// for memory m and passes t; allocates c.memory KiB from h, rounded down
 /// to a multiple of 4 * c.lanes, and frees them before it returns.
-export Argon2id(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): BadLength|BadCost|OutOfMemory!void {
+export Argon2id(
+    h: &Heap,
+    c: Argon2Cost,
+    password: []u8,
+    salt: []u8,
+    secret: []u8,
+    ad: []u8,
+    out: mut []u8,
+): BadLength|BadCost|OutOfMemory!void {
     try A2Check(c, password, salt, secret, ad, out.Len())
     var ar := try Arena.New(h)
     defer ar.Free()
@@ -82,7 +90,15 @@ export Argon2id(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u
 /// 2^32 - 1 bytes included; a wrong password is false, never an error. O(m
 /// * t) block compressions; allocates as Argon2id does, plus tag.Len()
 /// bytes, all freed before it returns.
-export Argon2idVerify(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): BadLength|BadCost|OutOfMemory!bool {
+export Argon2idVerify(
+    h: &Heap,
+    c: Argon2Cost,
+    password: []u8,
+    salt: []u8,
+    secret: []u8,
+    ad: []u8,
+    tag: []u8,
+): BadLength|BadCost|OutOfMemory!bool {
     try A2Check(c, password, salt, secret, ad, tag.Len())
     var ar := try Arena.New(h)
     defer ar.Free()
@@ -111,21 +127,21 @@ struct A2Job {
 }
 
 A2JobRun(j: A2Job): A2Job {
-    A2Job(h, c, password, salt, secret, ad, out, verify, tag, matched: _, oom: _) := j
+    A2Job(h, c, password, salt, secret, ad, out, verify, tag, ..) := j
     var matched := false
     var ar := Arena.New(h) else {
-        return A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
-            out: out, verify: verify, tag: tag, matched: false, oom: true)
+        return A2Job(h, c, password, salt, secret, ad,
+            out, verify, tag, matched: false, oom: true)
     }
     defer ar.Free()
     mem := ar.Slice[u8](1024 * A2Blocks(c)) else {
-        return A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
-            out: out, verify: verify, tag: tag, matched: false, oom: true)
+        return A2Job(h, c, password, salt, secret, ad,
+            out, verify, tag, matched: false, oom: true)
     }
     if verify {
         got := ar.Slice[u8](tag.Len()) else {
-            return A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
-                out: out, verify: verify, tag: tag, matched: false, oom: true)
+            return A2Job(h, c, password, salt, secret, ad,
+                out, verify, tag, matched: false, oom: true)
         }
         A2Hash(mut mem[..], c, password, salt, secret, ad, mut got[..])
         matched = Equal(got[..], tag)
@@ -134,8 +150,8 @@ A2JobRun(j: A2Job): A2Job {
         A2Hash(mut mem[..], c, password, salt, secret, ad, mut out[..])
     }
     Wipe(mut mem[..])
-    return A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
-        out: out, verify: verify, tag: tag, matched: matched, oom: false)
+    return A2Job(h, c, password, salt, secret, ad,
+        out, verify, tag, matched, oom: false)
 }
 
 /// Computes the Argon2id tag of password and salt under c, secret and ad into
@@ -145,11 +161,23 @@ A2JobRun(j: A2Job): A2Job {
 /// scope is cancelled before work starts on a pool thread, or OutOfMemory when
 /// h refuses the working memory. On non-native Ios (such as std.sim) or off a
 /// task stack, runs on the calling thread. O(m * t) block compressions.
-export Argon2idAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): Canceled|BadLength|BadCost|OutOfMemory!void {
+export Argon2idAsync(
+    h: &Heap,
+    io: Io,
+    c: Argon2Cost,
+    password: []u8,
+    salt: []u8,
+    secret: []u8,
+    ad: []u8,
+    out: mut []u8,
+): Canceled|BadLength|BadCost|OutOfMemory!void {
     try A2Check(c, password, salt, secret, ad, out.Len())
     var empty: [0]u8 = [0; 0]
-    res := try runtime.Blocking(io, A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
-        out: mut out[..], verify: false, tag: &empty, matched: false, oom: false), A2JobRun)
+    res := try runtime.Blocking(
+        io,
+        A2Job(h, c, password, salt, secret, ad, out: mut out[..], tag: &empty, ..zero),
+        A2JobRun,
+    )
     if res.oom {
         fail OutOfMemory
     }
@@ -159,11 +187,20 @@ export Argon2idAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8
 /// runtime's blocking pool via runtime.Blocking, so password verification
 /// never stalls scheduler carriers. Fails as Argon2idAsync does; a wrong
 /// password returns false, never an error. O(m * t) block compressions.
-export Argon2idVerifyAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): Canceled|BadLength|BadCost|OutOfMemory!bool {
+export Argon2idVerifyAsync(
+    h: &Heap,
+    io: Io,
+    c: Argon2Cost,
+    password: []u8,
+    salt: []u8,
+    secret: []u8,
+    ad: []u8,
+    tag: []u8,
+): Canceled|BadLength|BadCost|OutOfMemory!bool {
     try A2Check(c, password, salt, secret, ad, tag.Len())
     var empty: [0]u8 = [0; 0]
-    res := try runtime.Blocking(io, A2Job(h: h, c: c, password: password, salt: salt, secret: secret, ad: ad,
-        out: mut empty, verify: true, tag: tag, matched: false, oom: false), A2JobRun)
+    res := try runtime.Blocking(io, A2Job(h, c, password, salt, secret, ad,
+        out: mut empty, verify: true, tag, matched: false, oom: false), A2JobRun)
     if res.oom {
         fail OutOfMemory
     }
@@ -175,7 +212,14 @@ const A2Max: int = 0xFFFFFFFF
 
 // A2Check refuses a cost or a length outside RFC 9106 section 3.1's
 // limits; tlen is the tag's length.
-A2Check(c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tlen: int): BadLength|BadCost!void {
+A2Check(
+    c: Argon2Cost,
+    password: []u8,
+    salt: []u8,
+    secret: []u8,
+    ad: []u8,
+    tlen: int,
+): BadLength|BadCost!void {
     if c.lanes < 1 || c.lanes > 0xFFFFFF || c.passes < 1 || c.passes > A2Max || c.memory < 8 * c.lanes || c.memory > A2Max {
         fail BadCost
     }
@@ -191,7 +235,15 @@ A2Blocks(c: Argon2Cost): int {
 
 // A2Hash computes the tag into out over mem, A2Blocks(c) blocks, after
 // A2Check accepted every argument: RFC 9106 section 3.2's steps 1 to 8.
-A2Hash(mem: mut []u8, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8) {
+A2Hash(
+    mem: mut []u8,
+    c: Argon2Cost,
+    password: []u8,
+    salt: []u8,
+    secret: []u8,
+    ad: []u8,
+    out: mut []u8,
+) {
     var h0: [72]u8 = [0; 72]
     A2H0(mut h0, c, password, salt, secret, ad, out.Len())
     A2Start(mut mem[..], c, mut h0)

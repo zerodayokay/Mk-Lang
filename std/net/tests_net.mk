@@ -462,11 +462,17 @@ test "A Read and an Accept end with Canceled when cancelled at entry, while wait
         k := round % 3
         r := TnReadRound(sys.io, k)
         if r != 1 {
-            Panic(sys.arena.Fmt("TnReadRound round {round} kind {k}: got {r}, want 1", (round, k, r)).Must())
+            Panic(sys.arena.Fmt(
+                "TnReadRound round {round} kind {k}: got {r}, want 1",
+                (round, k, r),
+            ).Must())
         }
         a := TnAcceptRound(sys.io, k)
         if a != 1 {
-            Panic(sys.arena.Fmt("TnAcceptRound round {round} kind {k}: got {a}, want 1", (round, k, a)).Must())
+            Panic(sys.arena.Fmt(
+                "TnAcceptRound round {round} kind {k}: got {a}, want 1",
+                (round, k, a),
+            ).Must())
         }
     }
 }
@@ -576,9 +582,7 @@ test "IPv6 loopback listens on port 0, dials and echoes" (sys: &System) {
         var back: [7]u8 = [0; 7]
         var got := 0
         for got < 7 {
-            n := c.Read(io, mut back[got..]) else {
-                break
-            }
+            n := c.Read(io, mut back[got..]) else break
             if n == 0 {
                 break
             }
@@ -604,17 +608,11 @@ TnCanc(e: Error): int {
 TnEmpty(c: &Stream, io: Io, k: int): int {
     var empty: [0]u8 = []
     if k == 0 {
-        _ = c.Read(io, mut empty) else e {
-            return TnCanc(e)
-        }
+        _ = c.Read(io, mut empty) else e return TnCanc(e)
     } else if k == 1 {
-        _ = c.Write(io, &empty) else e {
-            return TnCanc(e)
-        }
+        _ = c.Write(io, &empty) else e return TnCanc(e)
     } else {
-        c.WriteAll(io, &empty) else e {
-            return TnCanc(e)
-        }
+        c.WriteAll(io, &empty) else e return TnCanc(e)
     }
     return 0
 }
@@ -770,7 +768,7 @@ test "Listener.Addr reports bound IPv4 and IPv6 loopback addresses and Stream.Se
     var bad := false
     c.SetBuffers(-1, 1024) else err {
         match err {
-            Os(code: _) { bad = true }
+            Os { bad = true }
             _ {}
         }
     }

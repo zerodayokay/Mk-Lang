@@ -42,7 +42,13 @@ IpcTestPipeName(buf: mut [96]u8, tag: str): str from buf {
     return str.From(buf[0..idx]).Must()
 }
 
-WinPipeServeOne(srv: mut WinPipeListener, io: Io, handle_to_send: uint, expected_pid: u32, err_out: mut int) {
+WinPipeServeOne(
+    srv: mut WinPipeListener,
+    io: Io,
+    handle_to_send: uint,
+    expected_pid: u32,
+    err_out: mut int,
+) {
     var conn := srv.Accept(io) else {
         *err_out = 1
         return

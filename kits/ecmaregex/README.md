@@ -1,22 +1,92 @@
-# `kits/ecmaregex`
+# ecmaregex
 
-Pure-Mk ECMA-262 backtracking bytecode regular expression engine over `std.text.wtf8` (`Wtf8`) and `[]u16` code units.
+Pure-Mk ECMA-262 backtracking bytecode regular expression engine over [`std.text.wtf8`](../../doc/std/text.md) (`Wtf8`) and `[]u16` code units. It contains zero `unsafe` blocks, enforces configurable backtracking step budgets to prevent catastrophic hangs, and runs identically on all Mk targets.
 
-## Depend on it
+## Install
 
-From a toolchain with `kits/` or `MK_KITS`, add `ecmaregex` offline:
+Add `ecmaregex` offline from the toolchain's `kits/` directory:
 
 ```sh
 mk install --kit ecmaregex
 ```
 
-That adds `pkg.Dep(name: "ecmaregex", kit: "ecmaregex")` to `pkg.mk`. Then `import ecmaregex`.
+Or declare it in `pkg.mk`:
 
-## Features
-- Flags: `g` (global), `i` (ignoreCase, Unicode simple fold & legacy BMP), `m` (multiline), `s` (dotAll), `u` (unicode), `v` (unicodeSets), `y` (sticky), `d` (indices).
-- Literals, anchors (`^`, `$`, `\b`, `\B`), character classes (`[...]`, `[^...]`, `\d`/`\D`, `\w`/`\W`, `\s`/`\S`, `\p{...}`/`\P{...}`).
-- ES2024 `v` (`unicodeSets`): nested classes, `&&` intersection, `--` subtraction, `\q{...}` string disjunctions, Unicode string properties (`Basic_Emoji`, `Emoji_Keycap_Sequence`, `RGI_Emoji_*`, `RGI_Emoji`).
-- Quantifiers (`*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}`, lazy `*?`, `+?`, `??`, `{n,m}?`) with exact empty-iteration termination and per-iteration capture clearing.
-- Capturing groups, named captures (`(?<name>...)` including duplicate names across separate alternatives), inline modifiers (`(?ims-ims:...)`), numbered & named backreferences (`\1`, `\k<name>`), lookahead (`(?=...)`, `(?!...)`), and full right-to-left lookbehind (`(?<=...)`, `(?<!...)`).
-- Results in UTF-16 units: `Match.start`/`end` and capture `Span`s are authoritative. `Match.SliceWtf8(a, input)` returns the matched WTF-8 text: a view of `input` when the span is scalar-aligned, built in `a` when a non-unicode match starts or ends between the two surrogates of a pair.
-- Configurable backtracking `step_budget` preventing catastrophic backtracking hangs (`StepBudgetExceeded`).
+```mk
+const Package = pkg.Package(
+    name: "parser",
+    mk: "0.14",
+    bins: [pkg.Bin(name: "parser", root: "src", subsystem: "console")],
+    deps: [pkg.Dep(name: "ecmaregex", kit: "ecmaregex")],
+)
+```
+
+Then `import ecmaregex` in any module of your package. See the [kits guide](../../doc/kits.md) for `MK_KITS`, local `replace` overrides, and `mk vendor` offline builds.
+
+## Quick start
+
+```mk
+import ecmaregex
+import std.text.wtf8
+
+export Main(sys: &System): ecmaregex.Error|WriteError!void {
+    var arena := try Arena.New(sys.heap)
+    defer arena.Free()
+
+    // ES2024 `v` (unicodeSets) + ES2025 branch-scoped duplicate named captures
+    re := try ecmaregex.Compile(
+        &arena,
+        "(?<year>\\d{4})-(?<month>\\d{2})|(?<month>\\d{2})/(?<year>\\d{4})",
+        "v",
+    )
+
+    input := wtf8.Wtf8.FromStr("released 2026-12 and 03/2025")
+    units := try wtf8.ToUtf16(&arena, input)
+    matches := try re.ExecAllWtf8(&arena, input, ecmaregex.DefaultStepBudget)
+
+    for m in matches {
+        full_w := try m.SliceWtf8(&arena, input)
+        year_w := (try m.NamedWtf8(&arena, units, "year")) else continue
+        month_w := (try m.NamedWtf8(&arena, units, "month")) else continue
+        full := full_w.Str() else continue
+        year := year_w.Str() else continue
+        month := month_w.Str() else continue
+        try sys.Print("{full} => year={year}, month={month}\n", (full, year, month))
+    }
+}
+```
+
+## Core API
+
+| Symbol | Signature / Fields | Purpose |
+|---|---|---|
+| `Compile` | `Compile(a: &Arena, pattern: str, flags: str): Error!RegExp from a` | Compiles a UTF-8 pattern and ECMA-262 flag string (`"dgimsuvy"`) |
+| `CompileWtf8` | `CompileWtf8(a: &Arena, pattern: wtf8.Wtf8, flags: str): Error!RegExp from a` | Compiles a WTF-8 pattern (may contain unpaired surrogates) |
+| `CompileUnits` | `CompileUnits(a: &Arena, pattern: []u16, flags: str): Error!RegExp from a` | Compiles raw UTF-16 code units |
+| `RegExp.Exec` / `ExecWithBudget` | `(&self, a, input: str, start_index: int[, budget]): Error!?Match from a` | Matches UTF-8 text from UTF-16 code unit index `start_index` |
+| `RegExp.ExecWtf8` / `ExecWtf8WithBudget` | `(&self, a, input: wtf8.Wtf8, start_index: int[, budget]): Error!?Match from a` | Matches WTF-8 text and populates `byte_start` / `byte_end` |
+| `RegExp.ExecUtf16` / `ExecUtf16WithBudget` | `(&self, a, units: []u16, start_index: int[, budget]): Error!?Match from a` | Matches raw `[]u16` code units |
+| `RegExp.ExecAllWtf8` | `(&self, a, input: wtf8.Wtf8, budget_per_match: int): Error![]Match from a` | Collects all non-overlapping matches using ECMA-262 `AdvanceStringIndex` |
+| `RegExp.Test` / `TestWtf8` / `TestUtf16` | Returns `Error!bool` | Boolean match check |
+| `RegExp.Flags` / `CaptureCount` | Returns `Flags` / `int` | Inspects parsed flags and numbered capturing group count (excluding group 0) |
+| `ParseFlags` / `Flags` | `global`, `ignore_case`, `multiline`, `dot_all`, `unicode`, `unicode_sets`, `sticky`, `has_indices`, `IsUnicode()` | Validates flags and rejects unknown, duplicate, or conflicting `u`+`v` combinations |
+| `Match` | `start`, `end`, `byte_start`, `byte_end`, `next_index`, `steps_used`, `captures: []Span`, `groups: []NamedSpan` | UTF-16 match spans and capture metadata (`Group`, `Named`, `CaptureUtf16`, `CaptureWtf8`, `NamedWtf8`, `SliceWtf8`) |
+| `Error` | `InvalidPattern(reason: str, at: int) \| StepBudgetExceeded \| OutOfMemory` | Compilation and execution errors (`DefaultStepBudget = 1_000_000`) |
+
+## Language & Unicode features
+
+- **Flags**: `g` (global), `i` (ignoreCase: Unicode simple fold under `u`/`v`, legacy BMP otherwise), `m` (multiline), `s` (dotAll), `u` (unicode), `v` (unicodeSets), `y` (sticky), `d` (indices).
+- **ES2024 `v` (`unicodeSets`)**: nested character classes, `&&` set intersection, `--` set subtraction, `\q{...}` string disjunctions, and Unicode string properties (`Basic_Emoji`, `Emoji_Keycap_Sequence`, `RGI_Emoji_*`, `RGI_Emoji`).
+- **Captures & assertions**: numbered and named captures (`(?<name>...)`, including ES2025 duplicate group names across distinct alternatives), inline modifiers (`(?ims-ims:...)`), numbered and named backreferences (`\1`, `\k<name>`), lookahead (`(?=...)`, `(?!...)`), and full right-to-left lookbehind (`(?<=...)`, `(?<!...)`).
+- **Quantifiers**: `*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}` and lazy forms with exact empty-iteration termination and per-iteration capture clearing.
+
+## UTF-16 / WTF-8 semantics & testing
+
+- `Match.start`, `Match.end`, and every `Span` are authoritative **UTF-16 code unit** indices.
+- `Match.SliceWtf8(a, input)` returns a zero-copy view of `input` when both ends align on Unicode scalar boundaries, and allocates in `a` with lone surrogates when a non-unicode match starts or ends inside a surrogate pair.
+- Under `u` or `v`, starting on the second unit of a surrogate pair backs up to the pair's leading unit per ECMA-262.
+- Run the kit's tests (including golden Node.js parity tests) from `kits/ecmaregex`:
+
+```sh
+mk test
+```

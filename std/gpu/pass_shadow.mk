@@ -6,8 +6,6 @@
 // How: allocated inside DeviceState and reset at each BeginRenderPass; merges
 // compatible read-only texture uses inside the pass.
 
-import std.mem
-
 const DirtyPipeline: u32 = 1 << 0
 const DirtyGroup0: u32 = 1 << 1
 const DirtyGroup1: u32 = 1 << 2
@@ -100,52 +98,13 @@ struct PassShadow {
 PassShadow.New(a: &Alloc): PassShadow {
     return PassShadow(
         barrier_loc: StreamLoc(chunk_idx: -1, word_idx: -1),
-        pass_idx: 0,
-        extent_w: 0,
-        extent_h: 0,
-        color_count: 0,
         color_formats: [TextureFormat.Rgba8Unorm; 8],
-        depth_format: none,
         samples: 1,
-        attaches: [mem.Zeroed[PassAttachRec](); 9],
-        attach_count: 0,
         tex_uses: HeapList[PassTexUse].New(a),
         buf_uses: HeapList[PassBufUse].New(a),
-        pipeline_slot: 0,
-        layout_slot: 0,
-        layout_group_count: 0,
-        layout_group_fps: [0; 4],
-        layout_immediates: 0,
-        dirty: 0,
-        groups: [0; 4],
-        dyn_counts: [0; 4],
-        dyn_offsets: [0; 16],
-        immediates: [0; 128],
-        vb_slots: [0; 16],
-        vb_offsets: [0; 16],
-        vb_sizes: [0; 16],
-        pipe_vb_count: 0,
-        pipe_vb_strides: [0; 16],
-        ib_slot: 0,
-        ib_offset: 0,
-        ib_size: 0,
         ib_fmt: IndexFormat.Uint16,
-        vp_x: 0.0,
-        vp_y: 0.0,
-        vp_w: 0.0,
-        vp_h: 0.0,
-        vp_min: 0.0,
         vp_max: 1.0,
-        sc_x: 0,
-        sc_y: 0,
-        sc_w: 0,
-        sc_h: 0,
-        blend_r: 0.0,
-        blend_g: 0.0,
-        blend_b: 0.0,
-        blend_a: 0.0,
-        stencil_ref: 0,
-        prev_compute_write: false,
+        ..zero
     )
 }
 
@@ -196,14 +155,7 @@ PassShadow.Reset(mut self, w: int, h: int) {
 }
 
 PassShadow.FreeAll(self, a: &Alloc) {
-    PassShadow(
-        barrier_loc: _, pass_idx: _, extent_w: _, extent_h: _, color_count: _, color_formats: _, depth_format: _, samples: _, attaches: _, attach_count: _,
-        tex_uses,
-        buf_uses,
-        pipeline_slot: _, layout_slot: _, layout_group_count: _, layout_group_fps: _, layout_immediates: _, dirty: _, groups: _, dyn_counts: _, dyn_offsets: _, immediates: _,
-        vb_slots: _, vb_offsets: _, vb_sizes: _, pipe_vb_count: _, pipe_vb_strides: _, ib_slot: _, ib_offset: _, ib_size: _, ib_fmt: _,
-        vp_x: _, vp_y: _, vp_w: _, vp_h: _, vp_min: _, vp_max: _, sc_x: _, sc_y: _, sc_w: _, sc_h: _, blend_r: _, blend_g: _, blend_b: _, blend_a: _, stencil_ref: _, prev_compute_write: _,
-    ) := self
+    PassShadow(tex_uses, buf_uses, ..) := self
     tex_uses.Free(a)
     buf_uses.Free(a)
 }
@@ -218,9 +170,10 @@ PassShadow.RecordBufUse(mut self, a: &Alloc, slot: u32, state: u16): Invalid!voi
             return
         }
     }
-    self.buf_uses.Push(a, PassBufUse(buf_slot: slot, state: state)) else {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    self.buf_uses.Push(
+        a,
+        PassBufUse(buf_slot: slot, state),
+    ) else fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
 }
 
 RangesOverlap(a0: int, ac: int, b0: int, bc: int): bool {
@@ -234,7 +187,12 @@ PassTexUseOverlaps(a: &PassAttachRec, b: &BoundTexRec): bool {
     if (a.plane_mask & b.plane_mask) == 0 {
         return false
     }
-    return RangesOverlap(a.first_mip, a.mip_count, b.first_mip, b.mip_count) && RangesOverlap(a.first_layer, a.layer_count, b.first_layer, b.layer_count)
+    return RangesOverlap(a.first_mip, a.mip_count, b.first_mip, b.mip_count) && RangesOverlap(
+        a.first_layer,
+        a.layer_count,
+        b.first_layer,
+        b.layer_count,
+    )
 }
 
 PassShadow.RecordTexUse(mut self, a: &Alloc, u: PassTexUse): Invalid!void {
@@ -252,7 +210,5 @@ PassShadow.RecordTexUse(mut self, a: &Alloc, u: PassTexUse): Invalid!void {
             }
         }
     }
-    self.tex_uses.Push(a, u) else {
-        fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
-    }
+    self.tex_uses.Push(a, u) else fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
 }

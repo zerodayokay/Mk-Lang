@@ -30,12 +30,15 @@ export ParsePem(a: &Arena, pem: str): Error!List[Certificate] from a {
 // PemCertificates appends the certificates of text's CERTIFICATE blocks
 // to out. Strict, a block that does not read fails the call; otherwise it
 // is skipped, as the system's bundle is read.
-PemCertificates(a: &Arena into out, text: str, strict: bool, out: mut List[Certificate]): Malformed|OutOfMemory!void {
+PemCertificates(
+    a: &Arena into out,
+    text: str,
+    strict: bool,
+    out: mut List[Certificate],
+): Malformed|OutOfMemory!void {
     var at := 0
     for at < text.Len() {
-        b := text[at..].Find(PemBegin) else {
-            return
-        }
+        b := text[at..].Find(PemBegin) else return
         start := at + b
         e := text[start..].Find(PemEnd) else {
             if strict {

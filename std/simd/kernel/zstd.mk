@@ -163,7 +163,19 @@ EncodeOff(rep: mut ZstdRep, ll: int, off: int): u32 {
 /// position + base in the power-of-two tables long and short so callers can
 /// reuse tables across blocks or frames by advancing base.
 /// O(end - start); allocates nothing.
-export ZstdDfScan(src: []u8, start: int, end: int, hist_floor: int, strength: int, base: int, rep: mut ZstdRep, long: mut []u32, short: mut []u32, lit_buf: mut []u8, seqs: mut []ZstdSeq): (nlit: int, nseq: int) {
+export ZstdDfScan(
+    src: []u8,
+    start: int,
+    end: int,
+    hist_floor: int,
+    strength: int,
+    base: int,
+    rep: mut ZstdRep,
+    long: mut []u32,
+    short: mut []u32,
+    lit_buf: mut []u8,
+    seqs: mut []ZstdSeq,
+): (nlit: int, nseq: int) {
     if start < 0 || end < start || end > src.Len() || hist_floor < 0 || hist_floor > start {
         return (nlit: 0, nseq: 0)
     }
@@ -211,7 +223,10 @@ export ZstdDfScan(src: []u8, start: int, end: int, hist_floor: int, strength: in
             var cand := 0
             var ml := 0
             r1 := rep.r1
-            if p +% 1 -% r1 >= hist_floor && ReadU32(sp, p +% 1 -% r1) == Trunc[u32](w >> ZstByteBits) {
+            if p +% 1 -% r1 >= hist_floor && ReadU32(
+                sp,
+                p +% 1 -% r1,
+            ) == Trunc[u32](w >> ZstByteBits) {
                 ms = p +% 1
                 cand = ms -% r1
                 ml = MatchLenRaw(sp, cand +% ZstMinMatch, ms +% ZstMinMatch, end) +% ZstMinMatch
@@ -228,16 +243,32 @@ export ZstdDfScan(src: []u8, start: int, end: int, hist_floor: int, strength: in
                     if c1 >= low1 && c1 <= p && ReadU64(sp, c1) == w1 {
                         ms = p +% 1
                         cand = c1
-                        ml = MatchLenRaw(sp, c1 +% ZstWordBytes, ms +% ZstWordBytes, end) +% ZstWordBytes
+                        ml = MatchLenRaw(
+                            sp,
+                            c1 +% ZstWordBytes,
+                            ms +% ZstWordBytes,
+                            end,
+                        ) +% ZstWordBytes
                     } else {
                         cand = cs
-                        ml = MatchLenRaw(sp, cs +% ZstMinMatch, p +% ZstMinMatch, end) +% ZstMinMatch
+                        ml = MatchLenRaw(
+                            sp,
+                            cs +% ZstMinMatch,
+                            p +% ZstMinMatch,
+                            end,
+                        ) +% ZstMinMatch
                     }
                 } else {
                     p = p +% ((p -% anchor) >> strength) +% 1
                     continue
                 }
-                for ms > anchor && cand > hist_floor && raw.Read(raw.Offset(sp, ms -% 1)) == raw.Read(raw.Offset(sp, cand -% 1)) {
+                for ms > anchor && cand > hist_floor && raw.Read(raw.Offset(
+                    sp,
+                    ms -% 1,
+                )) == raw.Read(raw.Offset(
+                    sp,
+                    cand -% 1,
+                )) {
                     ms = ms -% 1
                     cand = cand -% 1
                     ml = ml +% 1
@@ -258,7 +289,14 @@ export ZstdDfScan(src: []u8, start: int, end: int, hist_floor: int, strength: in
                 }
                 nlit = nlit +% ll
             }
-            raw.Write(raw.Offset(seqp, nseq), ZstdSeq(ll: Trunc[u32](ll), ofv: EncodeOff(rep, ll, ms -% cand), ml: Trunc[u32](ml)))
+            raw.Write(
+                raw.Offset(seqp, nseq),
+                ZstdSeq(
+                    ll: Trunc[u32](ll),
+                    ofv: EncodeOff(rep, ll, ms -% cand),
+                    ml: Trunc[u32](ml),
+                ),
+            )
             nseq = nseq +% 1
             var next := ms +% ml
             anchor = next
@@ -268,18 +306,29 @@ export ZstdDfScan(src: []u8, start: int, end: int, hist_floor: int, strength: in
                 raw.Write(raw.Offset(stp, HashS(wa, ssh) & smask), cur +% 2)
                 wb := ReadU64(sp, next -% 2)
                 raw.Write(raw.Offset(ltp, HashL(wb, lsh) & lmask), Trunc[u32](next +% base -% 2))
-                raw.Write(raw.Offset(stp, HashS(wb >> ZstByteBits, ssh) & smask), Trunc[u32](next +% base -% 1))
+                raw.Write(
+                    raw.Offset(stp, HashS(wb >> ZstByteBits, ssh) & smask),
+                    Trunc[u32](next +% base -% 1),
+                )
                 for next <= ilimit {
                     r2 := rep.r2
                     wq := ReadU64(sp, next)
                     if next -% r2 < hist_floor || ReadU32(sp, next -% r2) != Trunc[u32](wq) {
                         break
                     }
-                    rl := MatchLenRaw(sp, next -% r2 +% ZstMinMatch, next +% ZstMinMatch, end) +% ZstMinMatch
+                    rl := MatchLenRaw(
+                        sp,
+                        next -% r2 +% ZstMinMatch,
+                        next +% ZstMinMatch,
+                        end,
+                    ) +% ZstMinMatch
                     vq := Trunc[u32](next +% base)
                     raw.Write(raw.Offset(ltp, HashL(wq, lsh) & lmask), vq)
                     raw.Write(raw.Offset(stp, HashS(wq, ssh) & smask), vq)
-                    raw.Write(raw.Offset(seqp, nseq), ZstdSeq(ll: 0, ofv: EncodeOff(rep, 0, r2), ml: Trunc[u32](rl)))
+                    raw.Write(
+                        raw.Offset(seqp, nseq),
+                        ZstdSeq(ll: 0, ofv: EncodeOff(rep, 0, r2), ml: Trunc[u32](rl)),
+                    )
                     nseq = nseq +% 1
                     next = next +% rl
                 }
@@ -293,7 +342,7 @@ export ZstdDfScan(src: []u8, start: int, end: int, hist_floor: int, strength: in
             nlit = nlit +% rem
         }
     }
-    return (nlit: nlit, nseq: nseq)
+    return (nlit, nseq)
 }
 
 /// Encodes lits[0..n] backward into out using canonical 256-entry Huffman
@@ -423,7 +472,32 @@ export ZstdEncodeHuffStream(lits: []u8, codes: &[256]u16, clens: &[256]u8, out: 
 /// Writes the sequence mode byte and backward FSE bitstream for seqs into
 /// out[p..], returning the new output offset or -1 when out is too small.
 /// O(seqs.Len()); allocates nothing.
-export ZstdEmitSeqBits(seqs: []ZstdSeq, out: mut []u8, scratch: []u8, p: int, mp: int, cl_mode: int, co_mode: int, cm_mode: int, ll_base: &[ZstFseSyms]u32, ll_bits: &[ZstFseSyms]u8, ml_base: &[ZstFseSyms]u32, ml_bits: &[ZstFseSyms]u8, tl_st: &[512]u16, tl_dnb: &[ZstFseSyms]int, tl_dfs: &[ZstFseSyms]int, tl_lg: int, to_st: &[512]u16, to_dnb: &[ZstFseSyms]int, to_dfs: &[ZstFseSyms]int, to_lg: int, tm_st: &[512]u16, tm_dnb: &[ZstFseSyms]int, tm_dfs: &[ZstFseSyms]int, tm_lg: int): int {
+export ZstdEmitSeqBits(
+    seqs: []ZstdSeq,
+    out: mut []u8,
+    scratch: []u8,
+    p: int,
+    mp: int,
+    cl_mode: int,
+    co_mode: int,
+    cm_mode: int,
+    ll_base: &[ZstFseSyms]u32,
+    ll_bits: &[ZstFseSyms]u8,
+    ml_base: &[ZstFseSyms]u32,
+    ml_bits: &[ZstFseSyms]u8,
+    tl_st: &[512]u16,
+    tl_dnb: &[ZstFseSyms]int,
+    tl_dfs: &[ZstFseSyms]int,
+    tl_lg: int,
+    to_st: &[512]u16,
+    to_dnb: &[ZstFseSyms]int,
+    to_dfs: &[ZstFseSyms]int,
+    to_lg: int,
+    tm_st: &[512]u16,
+    tm_dnb: &[ZstFseSyms]int,
+    tm_dfs: &[ZstFseSyms]int,
+    tm_lg: int,
+): int {
     nseq := seqs.Len()
     if nseq <= 0 || mp < 0 || p <= mp || p + ZstWordBytes > out.Len() || scratch.Len() < nseq * 3 {
         return -1
@@ -466,19 +540,28 @@ export ZstdEmitSeqBits(seqs: []ZstdSeq, out: mut []u8, scratch: []u8, p: int, mp
             d0 := raw.Read(raw.Offset(p_tldnb, lc0))
             nb0 := (d0 + 32768) >> ZstFseNbShift
             v0 := (nb0 << ZstFseNbShift) - d0
-            int(raw.Read(raw.Offset(p_tlst, ((v0 >> nb0) + raw.Read(raw.Offset(p_tldfs, lc0))) & ZstFseStateMask)))
+            int(raw.Read(raw.Offset(
+                p_tlst,
+                ((v0 >> nb0) + raw.Read(raw.Offset(p_tldfs, lc0))) & ZstFseStateMask,
+            )))
         }
         var so := if orle { 0 } else {
             d0 := raw.Read(raw.Offset(p_todnb, oc0))
             nb0 := (d0 + 32768) >> ZstFseNbShift
             v0 := (nb0 << ZstFseNbShift) - d0
-            int(raw.Read(raw.Offset(p_tost, ((v0 >> nb0) + raw.Read(raw.Offset(p_todfs, oc0))) & ZstFseStateMask)))
+            int(raw.Read(raw.Offset(
+                p_tost,
+                ((v0 >> nb0) + raw.Read(raw.Offset(p_todfs, oc0))) & ZstFseStateMask,
+            )))
         }
         var sm := if mrle { 0 } else {
             d0 := raw.Read(raw.Offset(p_tmdnb, mc0))
             nb0 := (d0 + 32768) >> ZstFseNbShift
             v0 := (nb0 << ZstFseNbShift) - d0
-            int(raw.Read(raw.Offset(p_tmst, ((v0 >> nb0) + raw.Read(raw.Offset(p_tmdfs, mc0))) & ZstFseStateMask)))
+            int(raw.Read(raw.Offset(
+                p_tmst,
+                ((v0 >> nb0) + raw.Read(raw.Offset(p_tmdfs, mc0))) & ZstFseStateMask,
+            )))
         }
         sq0 := raw.Read(raw.Offset(sp, last))
         acc = u64(sq0.ll - raw.Read(raw.Offset(p_llb, lc0)))
@@ -511,15 +594,24 @@ export ZstdEmitSeqBits(seqs: []ZstdSeq, out: mut []u8, scratch: []u8, p: int, mp
                 onb := (so +% raw.Read(raw.Offset(p_todnb, oc))) >> ZstFseNbShift
                 acc = acc | (Trunc[u64](so & ((1 << onb) - 1)) << cnt)
                 cnt = cnt +% Trunc[u64](onb)
-                so = int(raw.Read(raw.Offset(p_tost, ((so >> onb) +% raw.Read(raw.Offset(p_todfs, oc))) & ZstFseStateMask)))
+                so = int(raw.Read(raw.Offset(
+                    p_tost,
+                    ((so >> onb) +% raw.Read(raw.Offset(p_todfs, oc))) & ZstFseStateMask,
+                )))
                 mnb := (sm +% raw.Read(raw.Offset(p_tmdnb, mc))) >> ZstFseNbShift
                 acc = acc | (Trunc[u64](sm & ((1 << mnb) - 1)) << cnt)
                 cnt = cnt +% Trunc[u64](mnb)
-                sm = int(raw.Read(raw.Offset(p_tmst, ((sm >> mnb) +% raw.Read(raw.Offset(p_tmdfs, mc))) & ZstFseStateMask)))
+                sm = int(raw.Read(raw.Offset(
+                    p_tmst,
+                    ((sm >> mnb) +% raw.Read(raw.Offset(p_tmdfs, mc))) & ZstFseStateMask,
+                )))
                 lnb := (sl +% raw.Read(raw.Offset(p_tldnb, lc))) >> ZstFseNbShift
                 acc = acc | (Trunc[u64](sl & ((1 << lnb) - 1)) << cnt)
                 cnt = cnt +% Trunc[u64](lnb)
-                sl = int(raw.Read(raw.Offset(p_tlst, ((sl >> lnb) +% raw.Read(raw.Offset(p_tldfs, lc))) & ZstFseStateMask)))
+                sl = int(raw.Read(raw.Offset(
+                    p_tlst,
+                    ((sl >> lnb) +% raw.Read(raw.Offset(p_tldfs, lc))) & ZstFseStateMask,
+                )))
                 ll_b1 := u64(raw.Read(raw.Offset(p_llbits, lc)))
                 if cnt + ll_b1 > ZstFlushMaxBits {
                     WriteU64(op, pos, acc)
@@ -563,19 +655,28 @@ export ZstdEmitSeqBits(seqs: []ZstdSeq, out: mut []u8, scratch: []u8, p: int, mp
                     nb := (so +% raw.Read(raw.Offset(p_todnb, oc))) >> ZstFseNbShift
                     acc = acc | (Trunc[u64](so & ((1 << nb) - 1)) << cnt)
                     cnt = cnt +% Trunc[u64](nb)
-                    so = int(raw.Read(raw.Offset(p_tost, ((so >> nb) +% raw.Read(raw.Offset(p_todfs, oc))) & ZstFseStateMask)))
+                    so = int(raw.Read(raw.Offset(
+                        p_tost,
+                        ((so >> nb) +% raw.Read(raw.Offset(p_todfs, oc))) & ZstFseStateMask,
+                    )))
                 }
                 if !mrle {
                     nb := (sm +% raw.Read(raw.Offset(p_tmdnb, mc))) >> ZstFseNbShift
                     acc = acc | (Trunc[u64](sm & ((1 << nb) - 1)) << cnt)
                     cnt = cnt +% Trunc[u64](nb)
-                    sm = int(raw.Read(raw.Offset(p_tmst, ((sm >> nb) +% raw.Read(raw.Offset(p_tmdfs, mc))) & ZstFseStateMask)))
+                    sm = int(raw.Read(raw.Offset(
+                        p_tmst,
+                        ((sm >> nb) +% raw.Read(raw.Offset(p_tmdfs, mc))) & ZstFseStateMask,
+                    )))
                 }
                 if !lrle {
                     nb := (sl +% raw.Read(raw.Offset(p_tldnb, lc))) >> ZstFseNbShift
                     acc = acc | (Trunc[u64](sl & ((1 << nb) - 1)) << cnt)
                     cnt = cnt +% Trunc[u64](nb)
-                    sl = int(raw.Read(raw.Offset(p_tlst, ((sl >> nb) +% raw.Read(raw.Offset(p_tldfs, lc))) & ZstFseStateMask)))
+                    sl = int(raw.Read(raw.Offset(
+                        p_tlst,
+                        ((sl >> nb) +% raw.Read(raw.Offset(p_tldfs, lc))) & ZstFseStateMask,
+                    )))
                 }
                 ll_b2 := u64(raw.Read(raw.Offset(p_llbits, lc)))
                 if cnt + ll_b2 > ZstFlushMaxBits {
@@ -727,21 +828,35 @@ export ZstdCountBytes(src: []u8, freq: mut []int): (distinct: int, max_sym: int)
         var distinct := 0
         var max_sym := 0
         for s in 0..ZstByteHistLen {
-            c := int(raw.Read(raw.Offset(p0, s)) +% raw.Read(raw.Offset(p1, s)) +% raw.Read(raw.Offset(p2, s)) +% raw.Read(raw.Offset(p3, s)))
+            c := int(raw.Read(raw.Offset(
+                p0,
+                s,
+            )) +% raw.Read(raw.Offset(
+                p1,
+                s,
+            )) +% raw.Read(raw.Offset(p2, s)) +% raw.Read(raw.Offset(p3, s)))
             raw.Write(raw.Offset(fp, s), c)
             if c > 0 {
                 distinct = distinct +% 1
                 max_sym = s
             }
         }
-        return (distinct: distinct, max_sym: max_sym)
+        return (distinct, max_sym)
     }
 }
 
 /// Maps seqs[0..n] to (ll, of, ml) FSE codes packed in scratch[0..3*n] and
 /// accumulates their counts into lcount, ocount, mcount, returning max codes.
 /// O(seqs.Len()); allocates nothing.
-export ZstdHistSeqs(seqs: []ZstdSeq, scratch: mut []u8, lcount: mut []int, ocount: mut []int, mcount: mut []int, ll_codes: &[ZstLlDirect]u8, ml_codes: &[ZstMlDirect]u8): (lmax: int, omax: int, mmax: int) {
+export ZstdHistSeqs(
+    seqs: []ZstdSeq,
+    scratch: mut []u8,
+    lcount: mut []int,
+    ocount: mut []int,
+    mcount: mut []int,
+    ll_codes: &[ZstLlDirect]u8,
+    ml_codes: &[ZstMlDirect]u8,
+): (lmax: int, omax: int, mmax: int) {
     nseq := seqs.Len()
     if nseq <= 0 || scratch.Len() < nseq * 3 || lcount.Len() < ZstFseSyms || ocount.Len() < ZstFseSyms || mcount.Len() < ZstFseSyms {
         return (lmax: 0, omax: 0, mmax: 0)
@@ -761,10 +876,16 @@ export ZstdHistSeqs(seqs: []ZstdSeq, scratch: mut []u8, lcount: mut []int, ocoun
         for i in 0..nseq {
             sq := raw.Read(raw.Offset(sp, i))
             ll := int(sq.ll)
-            lc := if ll < ZstLlDirect { int(raw.Read(raw.Offset(pllc, ll))) } else { (63 - raw.Clz64(Trunc[u64](ll))) + ZstLlDeltaCode }
+            lc := if ll < ZstLlDirect { int(raw.Read(raw.Offset(
+                pllc,
+                ll,
+            ))) } else { (63 - raw.Clz64(Trunc[u64](ll))) + ZstLlDeltaCode }
             mb_raw := int(sq.ml) -% ZstMlBias
             mb := if mb_raw < 0 { 0 } else { mb_raw }
-            mc := if mb < ZstMlDirect { int(raw.Read(raw.Offset(pmlc, mb))) } else { (63 - raw.Clz64(Trunc[u64](mb))) + ZstMlDeltaCode }
+            mc := if mb < ZstMlDirect { int(raw.Read(raw.Offset(
+                pmlc,
+                mb,
+            ))) } else { (63 - raw.Clz64(Trunc[u64](mb))) + ZstMlDeltaCode }
             oc := if sq.ofv == 0 { 0 } else { 63 - raw.Clz64(u64(sq.ofv)) }
             raw.Write(raw.Offset(scp, base), Trunc[u8](lc))
             raw.Write(raw.Offset(scp, base +% 1), Trunc[u8](oc))
@@ -787,7 +908,7 @@ export ZstdHistSeqs(seqs: []ZstdSeq, scratch: mut []u8, lcount: mut []int, ocoun
             }
         }
     }
-    return (lmax: lmax, omax: omax, mmax: mmax)
+    return (lmax, omax, mmax)
 }
 
 /// Absorbs all whole 32-byte XXH64 stripes from data into lanes v1..v4 and
@@ -807,9 +928,18 @@ export ZstdXxh64Stripes(data: []u8, v1: mut u64, v2: mut u64, v3: mut u64, v4: m
         var i := 0
         for i < limit {
             a1 = raw.RotL64(a1 +% ReadU64(dp, i) *% ZstXxPrime2, ZstXxRot) *% ZstXxPrime1
-            a2 = raw.RotL64(a2 +% ReadU64(dp, i +% ZstWordBytes) *% ZstXxPrime2, ZstXxRot) *% ZstXxPrime1
-            a3 = raw.RotL64(a3 +% ReadU64(dp, i +% (ZstWordBytes * 2)) *% ZstXxPrime2, ZstXxRot) *% ZstXxPrime1
-            a4 = raw.RotL64(a4 +% ReadU64(dp, i +% (ZstWordBytes * 3)) *% ZstXxPrime2, ZstXxRot) *% ZstXxPrime1
+            a2 = raw.RotL64(
+                a2 +% ReadU64(dp, i +% ZstWordBytes) *% ZstXxPrime2,
+                ZstXxRot,
+            ) *% ZstXxPrime1
+            a3 = raw.RotL64(
+                a3 +% ReadU64(dp, i +% (ZstWordBytes * 2)) *% ZstXxPrime2,
+                ZstXxRot,
+            ) *% ZstXxPrime1
+            a4 = raw.RotL64(
+                a4 +% ReadU64(dp, i +% (ZstWordBytes * 3)) *% ZstXxPrime2,
+                ZstXxRot,
+            ) *% ZstXxPrime1
             i = i +% ZstXxStripe
         }
     }

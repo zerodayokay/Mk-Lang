@@ -176,7 +176,7 @@ DUdpServer(io: Io, u: uint, drops: &DCounts) {
     var q: [512]u8 = [0; 512]
     var m: [512]u8 = [0; 512]
     for {
-        var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+        var from := Zero[core.IoAddr]()
         r := NativeRecvFrom(io, u, mut q, mut from)
         if r.err != core.SysErr.None {
             return
@@ -324,8 +324,8 @@ DIp4(a: core.IoAddr, b0: u8, b1: u8, b2: u8, b3: u8): bool {
 
 test "RT-Os-Dns the stub resolver against a fake nameserver on loopback" (sys: &System) {
     (u: uh, l: lh) := DUp(sys.io)
-    drops := DCounts(drops: raw.Atomic[u32].New(0), six: raw.Atomic[u32].New(0), seen: raw.Atomic[u32].New(0))
-    var out: [8]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 8]
+    drops := Zero[DCounts]()
+    var out: [8]core.IoAddr = [Zero[core.IoAddr](); 8]
     scope s := sys.io.Scope() {
         s.go DUdpServer(sys.io, uh, &drops)
         s.go DTcpServer(sys.io, lh, &drops)
@@ -336,8 +336,12 @@ test "RT-Os-Dns the stub resolver against a fake nameserver on loopback" (sys: &
         Assert(out[2].v6 && out[2].ip[0] == 0x20 && out[2].ip[15] == 1)
         Assert(DLook(sys.io, "A.Test.", mut out).value == 3)
         // A shorter out takes the first answers.
-        var two: [2]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 2]
-        Assert(DnsLookup(sys.io, "a.test".AsBytes(), mut two).value == 2 && DIp4(two[1], 10, 0, 0, 2))
+        var two: [2]core.IoAddr = [Zero[core.IoAddr](); 2]
+        Assert(DnsLookup(
+            sys.io,
+            "a.test".AsBytes(),
+            mut two,
+        ).value == 2 && DIp4(two[1], 10, 0, 0, 2))
         // The CNAME chain, through compression pointers.
         r2 := DLook(sys.io, "c.test", mut out)
         Assert(r2.err == core.SysErr.None && r2.value == 1 && DIp4(out[0], 10, 0, 0, 9))
@@ -451,12 +455,27 @@ test "RT-Os-Dns-Parse crafted messages: loops, pointers out of bounds, truncatio
     // The configuration: three servers at most, numeric only, options
     // clamped, the last search line wins.
     var c := NewDnsConf()
-    DnsParseConf("nameserver 10.0.0.1\nnameserver ::1 # c\nnameserver host.name\nnameserver 10.0.0.3\nnameserver 10.0.0.4\nsearch a.b c\ndomain d.e\noptions timeout:99 attempts:0 ndots:3\n".AsBytes(), mut c)
-    Assert(c.nservers == 3 && DIp4(c.servers[0], 10, 0, 0, 1) && c.servers[1].v6 && DIp4(c.servers[2], 10, 0, 0, 3))
+    DnsParseConf(
+        "nameserver 10.0.0.1\nnameserver ::1 # c\nnameserver host.name\nnameserver 10.0.0.3\nnameserver 10.0.0.4\nsearch a.b c\ndomain d.e\noptions timeout:99 attempts:0 ndots:3\n".AsBytes(),
+        mut c,
+    )
+    Assert(c.nservers == 3 && DIp4(
+        c.servers[0],
+        10,
+        0,
+        0,
+        1,
+    ) && c.servers[1].v6 && DIp4(c.servers[2], 10, 0, 0, 3))
     Assert(c.nsearch == 1 && c.timeout_ns == 30_000_000_000 && c.attempts == 2 && c.ndots == 3)
     var e2 := NewDnsConf()
     DnsParseConf("".AsBytes(), mut e2)
-    Assert(e2.nservers == 1 && DIp4(e2.servers[0], 127, 0, 0, 1) && e2.ndots == 1 && e2.attempts == 2)
+    Assert(e2.nservers == 1 && DIp4(
+        e2.servers[0],
+        127,
+        0,
+        0,
+        1,
+    ) && e2.ndots == 1 && e2.attempts == 2)
 }
 
 // DUp starts the fake nameserver's sockets on loopback and points the
@@ -506,8 +525,8 @@ DDown(io: Io, u: uint, l: uint) {
 
 test "RT-Os-Dns-Families a family that fails or is silent never hides the other's addresses" (sys: &System) {
     (u: u, l: l) := DUp(sys.io)
-    cs := DCounts(drops: raw.Atomic[u32].New(0), six: raw.Atomic[u32].New(0), seen: raw.Atomic[u32].New(0))
-    var out: [8]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 8]
+    cs := Zero[DCounts]()
+    var out: [8]core.IoAddr = [Zero[core.IoAddr](); 8]
     scope s := sys.io.Scope() {
         s.go DUdpServer(sys.io, u, &cs)
         s.go DTcpServer(sys.io, l, &cs)
@@ -534,8 +553,8 @@ test "RT-Os-Dns-Families a family that fails or is silent never hides the other'
 
 test "RT-Os-Dns-TcpMax a TCP answer of the largest length, and a prefix past the body" (sys: &System) {
     (u: u, l: l) := DUp(sys.io)
-    cs := DCounts(drops: raw.Atomic[u32].New(0), six: raw.Atomic[u32].New(0), seen: raw.Atomic[u32].New(0))
-    var out: [8]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 8]
+    cs := Zero[DCounts]()
+    var out: [8]core.IoAddr = [Zero[core.IoAddr](); 8]
     scope s := sys.io.Scope() {
         s.go DUdpServer(sys.io, u, &cs)
         s.go DTcpServer(sys.io, l, &cs)
@@ -553,8 +572,8 @@ test "RT-Os-Dns-TcpMax a TCP answer of the largest length, and a prefix past the
 
 test "RT-Os-Dns-NoCancel a NoCancel lookup ends at its timeout, answers at once, and answers in a cancelled scope" (sys: &System) {
     (u: u, l: l) := DUp(sys.io)
-    cs := DCounts(drops: raw.Atomic[u32].New(0), six: raw.Atomic[u32].New(0), seen: raw.Atomic[u32].New(0))
-    var out: [8]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 8]
+    cs := Zero[DCounts]()
+    var out: [8]core.IoAddr = [Zero[core.IoAddr](); 8]
     nc := sys.io.NoCancel()
     scope s := sys.io.Scope() {
         s.go DUdpServer(sys.io, u, &cs)
@@ -595,7 +614,7 @@ test "RT-Os-Dns-NoCancel a NoCancel lookup ends at its timeout, answers at once,
 // DLookCancel resolves dropall.test (every query dropped) and records the
 // result: 1 Canceled, 2 anything else; took the nanoseconds it took.
 DLookCancel(io: Io, got: &raw.Atomic[u32], took: &raw.Atomic[u64]) {
-    var out: [8]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 8]
+    var out: [8]core.IoAddr = [Zero[core.IoAddr](); 8]
     t0 := NativeNow(io).value
     r := DnsLookup(io, "dropall.test".AsBytes(), mut out)
     took.Store(Trunc[u64](NativeNow(io).value - t0))
@@ -608,7 +627,7 @@ DLookCancel(io: Io, got: &raw.Atomic[u32], took: &raw.Atomic[u64]) {
 
 test "RT-Os-Dns-Cancel a cancel at each point of a lookup ends it as Canceled, at once" (sys: &System) {
     (u: u, l: l) := DUp(sys.io)
-    cs := DCounts(drops: raw.Atomic[u32].New(0), six: raw.Atomic[u32].New(0), seen: raw.Atomic[u32].New(0))
+    cs := Zero[DCounts]()
     scope srv := sys.io.Scope() {
         srv.go DUdpServer(sys.io, u, &cs)
         srv.go DTcpServer(sys.io, l, &cs)
@@ -686,7 +705,7 @@ DHostsFile(io: Io, name: str) {
 test "RT-Os-Hosts-Big a hosts file past one block is read to its end" (sys: &System) {
     name := "mkx-hosts-big.txt"
     DHostsFile(sys.io, name)
-    var out: [8]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 8]
+    var out: [8]core.IoAddr = [Zero[core.IoAddr](); 8]
     r := HostsLookup(sys.io, name, "far.example".AsBytes(), mut out)
     Assert(r.err == core.SysErr.None && r.value == 1 && DIp4(out[0], 10, 1, 2, 3))
     r2 := HostsLookup(sys.io, name, "AFTER.long".AsBytes(), mut out)
@@ -701,7 +720,7 @@ test "RT-Os-Hosts-Big a hosts file past one block is read to its end" (sys: &Sys
     if !PWin() {
         // Linux: resolve reads the switch's file, and no query is sent.
         (u: u, l: l) := DUp(sys.io)
-        cs := DCounts(drops: raw.Atomic[u32].New(0), six: raw.Atomic[u32].New(0), seen: raw.Atomic[u32].New(0))
+        cs := Zero[DCounts]()
         unsafe "name is static text" {
             HostsTest.path_at.Store(u64(raw.Addr(raw.StrData(name))))
         }

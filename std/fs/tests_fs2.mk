@@ -313,10 +313,7 @@ test "Walk reports the root, then every entry once, a parent before its children
     var n := 0
     var dirs := 0
     var max_depth := 0
-    for {
-        e := w.Next(sys.arena, io).Must() else {
-            break
-        }
+    for e := w.Next(sys.arena, io).Must() {
         if n == 0 {
             Assert(e.depth == 0 && e.kind == Kind.Dir && e.path.Str().Must() == root)
         }
@@ -339,10 +336,7 @@ test "Walk reports the root, then every entry once, a parent before its children
     // SkipDir after each d: only the root and its 4 d's.
     var s := Walk(sys.heap, io, root).Must()
     var m := 0
-    for {
-        e := s.Next(sys.arena, io).Must() else {
-            break
-        }
+    for e := s.Next(sys.arena, io).Must() {
         m += 1
         if e.depth == 1 {
             s.SkipDir()
@@ -404,10 +398,7 @@ test "Walk and RemoveAll take a deep tree, every entry reopened through OpenPath
     var w := Walk(sys.heap, io, root).Must()
     var n := 0
     var files := 0
-    for {
-        e := w.Next(sys.arena, io).Must() else {
-            break
-        }
+    for e := w.Next(sys.arena, io).Must() {
         n += 1
         if e.kind == Kind.File {
             files += 1
@@ -488,7 +479,7 @@ test "CreateTemp makes distinct new files with the prefix, TempDir names a direc
     t := TempDir(sys.arena, io).Must()
     Assert(t.Len() > 0)
     Assert(Stat(io, t).Must().kind == Kind.Dir)
-    (file: bad, path: _) := CreateTemp(sys.arena, io, d, "a/b") else e {
+    (file: bad, ..) := CreateTemp(sys.arena, io, d, "a/b") else e {
         Assert(TfsName(sys.arena, e) == "InvalidPath")
         return
     }
@@ -503,7 +494,11 @@ test "Cwd and Absolute: a relative path joins the working directory, cleaned" (s
     Assert(Absolute(sys.arena, io, "").Must() == wd)
     Assert(Absolute(sys.arena, io, ".").Must() == wd)
     sep := if Target.os == core.Os.Windows { "\\" } else { "/" }
-    Assert(Absolute(sys.arena, io, "a/./b/../c//").Must() == sys.arena.Fmt("{wd}{sep}a{sep}c", (wd, sep)).Must())
+    Assert(Absolute(
+        sys.arena,
+        io,
+        "a/./b/../c//",
+    ).Must() == sys.arena.Fmt("{wd}{sep}a{sep}c", (wd, sep)).Must())
     if Target.os != core.Os.Windows {
         Assert(Absolute(sys.arena, io, "/x/../../y/.").Must() == "/y")
         Assert(Absolute(sys.arena, io, "//").Must() == "/")

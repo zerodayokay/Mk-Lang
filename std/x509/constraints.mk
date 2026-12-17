@@ -98,14 +98,20 @@ HostIn(c: []u8, host: []u8): bool {
 // an IP address; under an issuer with no URI constraint, only a URI with
 // no host or an IP host, as Go), or NameTooMany when the budget ran out. O(names x log k);
 // allocates one buffer of the SAN's length in a for the mailboxes' keys.
-Constrained(a: &Arena, x: &Certificate, p: &Side, plist: []u8, e: &Side, elist: []u8, budget: mut int): OutOfMemory!int {
+Constrained(
+    a: &Arena,
+    x: &Certificate,
+    p: &Side,
+    plist: []u8,
+    e: &Side,
+    elist: []u8,
+    budget: mut int,
+): OutOfMemory!int {
     san := x.San()
     key := try a.Slice[u8](san.Len())
     var c := Cur(der: san, pos: 0, end: san.Len())
     for c.More() {
-        g := c.Next() else {
-            return NameBad
-        }
+        g := c.Next() else return NameBad
         *budget -= 1
         if *budget < 0 {
             return NameTooMany
@@ -119,25 +125,44 @@ Constrained(a: &Arena, x: &Certificate, p: &Side, plist: []u8, e: &Side, elist: 
             if !DomainValid(b, false) {
                 return NameBad
             }
-            bad = (p.dns_any && !DnsHeld(plist, p, b, false, budget)) || (e.dns_any && DnsHeld(elist, e, b, true, budget))
+            bad = (p.dns_any && !DnsHeld(
+                plist,
+                p,
+                b,
+                false,
+                budget,
+            )) || (e.dns_any && DnsHeld(elist, e, b, true, budget))
         } else if g.tag == NameIp {
-            bad = (p.ip_any && !Holds(plist, p.ip, OrderIp, b, budget)) || (e.ip_any && Holds(elist, e.ip, OrderIp, b, budget))
+            bad = (p.ip_any && !Holds(
+                plist,
+                p.ip,
+                OrderIp,
+                b,
+                budget,
+            )) || (e.ip_any && Holds(elist, e.ip, OrderIp, b, budget))
         } else if g.tag == NameEmail {
-            bx := Mailbox2821(b, mut key[0..b.Len()]) else {
-                return NameBad
-            }
+            bx := Mailbox2821(b, mut key[0..b.Len()]) else return NameBad
             k := key[0..bx.n]
             d := b[bx.at..]
-            bad = (p.mail_any && !MailHeld(plist, p, k, d, budget)) || (e.mail_any && MailHeld(elist, e, k, d, budget))
+            bad = (p.mail_any && !MailHeld(
+                plist,
+                p,
+                k,
+                d,
+                budget,
+            )) || (e.mail_any && MailHeld(elist, e, k, d, budget))
         } else if g.tag == NameUri {
             if p.uri_any || e.uri_any {
-                h := UriHost(b) else {
-                    return NameBad
-                }
+                h := UriHost(b) else return NameBad
                 if IpOf(h).IsSome() || !DomainValid(h, false) {
                     return NameBad
                 }
-                bad = (p.uri_any && !UriHeld(plist, p, h, budget)) || (e.uri_any && UriHeld(elist, e, h, budget))
+                bad = (p.uri_any && !UriHeld(
+                    plist,
+                    p,
+                    h,
+                    budget,
+                )) || (e.uri_any && UriHeld(elist, e, h, budget))
             } else if !UriNamed(b) {
                 // Go's parseURIs: under any constraint, a URI with no
                 // host or an IP host cannot be matched.
@@ -157,7 +182,14 @@ Constrained(a: &Arena, x: &Certificate, p: &Side, plist: []u8, e: &Side, elist: 
 // IssuerNames checks the constraints of path[i] against the certificates
 // below it in path (ids into chain and pool, the leaf first), in a
 // sub-arena of a freed on return. O((k + names) log k).
-IssuerNames(a: &Arena, chain: []Certificate, pool: []Certificate, path: []int, i: int, budget: mut int): OutOfMemory!int {
+IssuerNames(
+    a: &Arena,
+    chain: []Certificate,
+    pool: []Certificate,
+    path: []int,
+    i: int,
+    budget: mut int,
+): OutOfMemory!int {
     ca := Node(chain, pool, path[i])
     var s := try a.Sub()
     defer s.Free()
@@ -186,7 +218,13 @@ IssuerNames(a: &Arena, chain: []Certificate, pool: []Certificate, path: []int, i
 // PathNames checks every issuer's name constraints over a complete path
 // (ids into chain and pool, the leaf first and the root last): NameOk,
 // NameBad or NameTooMany.
-PathNames(a: &Arena, chain: []Certificate, pool: []Certificate, path: []int, budget: mut int): OutOfMemory!int {
+PathNames(
+    a: &Arena,
+    chain: []Certificate,
+    pool: []Certificate,
+    path: []int,
+    budget: mut int,
+): OutOfMemory!int {
     for i in 1..path.Len() {
         if Node(chain, pool, path[i]).Has(FlagConstraints) {
             r := try IssuerNames(a, chain, pool, path, i, budget)

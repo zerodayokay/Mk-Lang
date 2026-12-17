@@ -305,9 +305,15 @@ FindT(w: &World, id: u64): int {
 AddT(w: mut World, id: u64, st: u32): int {
     w.ranks += 1
     prio := Cast[i64](Mix(w.sseed +% w.ranks *% Gold) >> 2)
-    if !w.tasks.Push(TRec(id: id, state: st, kind: 0, prio: prio, key: 0, until: -1, seq: 0, canceled: false,
-        home: 0, here: false, hold: 0, limit: 0, pw: Cast[int]((w.ranks - 1) % Cast[u64](ParkPer)), nt: 0, wio: none,
-        weigh: false, cut: -1)) {
+    if !w.tasks.Push(TRec(
+        id,
+        state: st,
+        prio,
+        until: -1,
+        pw: Cast[int]((w.ranks - 1) % Cast[u64](ParkPer)),
+        cut: -1,
+        ..zero
+    )) {
         return -1
     }
     w.choices.tasks += 1
@@ -336,7 +342,7 @@ FindPend(w: &World, a: uint): int {
 }
 
 AddPend(w: mut World, a: uint) {
-    if FindPend(&*w, a) < 0 {
+    if FindPend(&w, a) < 0 {
         // Out of memory: the spawner is not waited for (runs may then
         // differ).
         _ = w.pend.Push(a)
@@ -344,7 +350,7 @@ AddPend(w: mut World, a: uint) {
 }
 
 DropPend(w: mut World, a: uint) {
-    i := FindPend(&*w, a)
+    i := FindPend(&w, a)
     if i >= 0 {
         _ = w.pend.RemoveAt(i)
     }
@@ -373,7 +379,7 @@ Resolve(w: mut World) {
         if t.state != TJoin {
             continue
         }
-        if Satisfied(&*w, t.hold, t.limit) {
+        if Satisfied(&w, t.hold, t.limit) {
             if t.here {
                 w.tasks.Mut(i).state = TReady
             } else {
@@ -387,7 +393,7 @@ Resolve(w: mut World) {
 // Satisfied: a wait for scope hold with limit (0 for a Join) ends once
 // the run's tasks of hold are counted out.
 Satisfied(w: &World, hold: uint, limit: u32): bool {
-    n := Members(&*w, hold)
+    n := Members(&w, hold)
     return (limit == 0 && n == 0) || (limit > 0 && n < Cast[int](limit))
 }
 
@@ -403,7 +409,7 @@ ResolveJoins(w: mut World): bool {
     var any := false
     for i in 0..w.joins.Len() {
         j := w.joins.Get(i)
-        s := Satisfied(&*w, j.hold, j.limit)
+        s := Satisfied(&w, j.hold, j.limit)
         if s != j.done {
             w.joins.Mut(i).done = s
             w.events += 1
@@ -527,7 +533,7 @@ Demote(w: mut World, i: int) {
 // outside the baton, before any task exists or while tasks run, never
 // use up a change point. True when the holder was demoted.
 ChangePoint(w: mut World): bool {
-    if !IsHolder(&*w) {
+    if !IsHolder(&w) {
         return false
     }
     w.steps += 1
@@ -537,7 +543,7 @@ ChangePoint(w: mut World): bool {
     if w.steps != w.cps[0] && w.steps != w.cps[1] {
         return false
     }
-    i := FindT(&*w, w.holder)
+    i := FindT(&w, w.holder)
     if i < 0 {
         return false
     }
@@ -673,11 +679,11 @@ Decide(e: &Entry) {
         return
     }
     MainCancels(w)
-    if w.pend.Len() > 0 || AnyState(&*w, TNew) {
+    if w.pend.Len() > 0 || AnyState(&w, TNew) {
         return
     }
     Resolve(w)
-    if ResolveJoins(w) || AnyState(&*w, TBack) {
+    if ResolveJoins(w) || AnyState(&w, TBack) {
         return
     }
     for {
@@ -707,15 +713,15 @@ Decide(e: &Entry) {
         // run is not deadlocked while one sleeps.
         // A scope deadline is an event too; on a tie with a sleeper
         // it fires first (FireDeadlines runs before Overdue).
-        dl := NextDeadline(&*w)
-        if dl >= 0 && (Timed(&*w) < 0 || dl <= w.tasks.Get(Timed(&*w)).until) && (MainNext(&*w) < 0 || dl <= MainNext(&*w)) {
+        dl := NextDeadline(&w)
+        if dl >= 0 && (Timed(&w) < 0 || dl <= w.tasks.Get(Timed(&w)).until) && (MainNext(&w) < 0 || dl <= MainNext(&w)) {
             if dl > w.clock {
                 w.clock = dl
             }
             continue
         }
-        t := Timed(&*w)
-        md := MainNext(&*w)
+        t := Timed(&w)
+        md := MainNext(&w)
         if t >= 0 && (md < 0 || w.tasks.Get(t).until <= md) {
             if w.tasks.Get(t).until > w.clock {
                 w.clock = w.tasks.Get(t).until
@@ -729,7 +735,7 @@ Decide(e: &Entry) {
             }
             continue
         }
-        if AnyState(&*w, TAway) || !AnyState(&*w, TBlocked) {
+        if AnyState(&w, TAway) || !AnyState(&w, TBlocked) {
             return
         }
         Deadlock(w)
@@ -756,14 +762,14 @@ IsHolder(w: &World): bool {
 // rule's verdict.
 Block(io: Io, e: mut Entry): bool {
     slot := e.slot
-    w := WorldOf(&*e)
-    i := FindT(&*w, w.holder)
+    w := WorldOf(&e)
+    i := FindT(&w, w.holder)
     pw := if i >= 0 { w.tasks.Get(i).pw } else { 0 }
     // Loaded under the slot's lock, before Leave releases it: a Bump after
     // this load runs under that lock too, so it changes the word before
     // WaitWord's compare and the wait returns (Bump's no-lost-wake edge).
     cur := ParkAtomic(slot, pw).Load()
-    Leave(&*e)
+    Leave(&e)
     _ = task.WaitWord(ParkWord(slot, pw), cur, false)
     *e = Enter(io)
     return e.ok
@@ -772,8 +778,8 @@ Block(io: Io, e: mut Entry): bool {
 // BlockAs marks the holder blocked on kind (key, until) and parks it;
 // Canceled when the Sim died or the run deadlocked, else None.
 BlockAs(io: Io, e: mut Entry, kind: u32, key: uint, until: i64): core.SysErr {
-    w := WorldOf(&*e)
-    i := FindT(&*w, w.holder)
+    w := WorldOf(&e)
+    i := FindT(&w, w.holder)
     if i < 0 {
         return core.SysErr.Canceled
     }
@@ -797,8 +803,8 @@ BlockAs(io: Io, e: mut Entry, kind: u32, key: uint, until: i64): core.SysErr {
     if !Block(io, e) {
         return core.SysErr.Canceled
     }
-    w2 := WorldOf(&*e)
-    j := FindT(&*w2, w2.holder)
+    w2 := WorldOf(&e)
+    j := FindT(&w2, w2.holder)
     if j < 0 {
         return core.SysErr.Canceled
     }
@@ -900,9 +906,9 @@ WakeAddr(w: mut World, addr: uint, all: bool) {
 // Settle chooses when an entry outside a hook made a task runnable while
 // the baton was free (main woke one, or closed a stream).
 Settle(io: Io, e: mut Entry) {
-    w := WorldOf(&*e)
+    w := WorldOf(&e)
     if w.hooked && w.holder == 0 {
-        Decide(&*e)
+        Decide(&e)
     }
 }
 
@@ -915,7 +921,7 @@ SimEnter(io: Io, id: u64) {
         return
     }
     var w := WorldOf(&e)
-    var i := FindT(&*w, id)
+    var i := FindT(&w, id)
     if i < 0 {
         // A task whose birth found no memory for its record.
         i = AddT(w, id, TReady)
@@ -950,7 +956,7 @@ SimEnter(io: Io, id: u64) {
                 continue
             }
         }
-        pw := w.tasks.Get(FindT(&*w, id)).pw
+        pw := w.tasks.Get(FindT(&w, id)).pw
         // Under the slot's lock, as in Block: Bump's no-lost-wake edge.
         cur := ParkAtomic(e.slot, pw).Load()
         slot := e.slot
@@ -961,7 +967,7 @@ SimEnter(io: Io, id: u64) {
             return
         }
         w = WorldOf(&e)
-        if FindT(&*w, id) < 0 {
+        if FindT(&w, id) < 0 {
             // The run was reset under the same token: nothing to wait for.
             Leave(&e)
             return
@@ -972,13 +978,13 @@ SimEnter(io: Io, id: u64) {
 // SimBorn registers a task reserved under this run (on its spawner's
 // stack); a spawner outside the baton owes a note before any choice.
 SimBorn(w: mut World, id: u64) {
-    if FindT(&*w, id) < 0 {
+    if FindT(&w, id) < 0 {
         _ = AddT(w, id, TNew)
     }
     w.hooked = true
     w.events += 1
     sp := task.Current()
-    if !raw.IsNull(sp) && !IsHolder(&*w) {
+    if !raw.IsNull(sp) && !IsHolder(&w) {
         AddPend(w, raw.Addr(sp))
     }
 }
@@ -986,7 +992,7 @@ SimBorn(w: mut World, id: u64) {
 // SimEnd removes a task whose function returned (on its own stack); the
 // baton, if it held it, is free.
 SimEnd(w: mut World, id: u64) {
-    i := FindT(&*w, id)
+    i := FindT(&w, id)
     if i >= 0 {
         _ = w.tasks.RemoveAt(i)
     }
@@ -1033,7 +1039,7 @@ SimLeave(io: Io, x: u64) {
         cur := task.Current()
         a := raw.Addr(cur)
         hold := task.HookHold(cur)
-        if hold != 0 && FindT(&*w, id) < 0 {
+        if hold != 0 && FindT(&w, id) < 0 {
             // A native task (main) is about to wait in a Join or a
             // limit gate of hold, a wait the Sim does not see. When hold
             // is a scope of this run it owes another note (on its own
@@ -1053,14 +1059,14 @@ SimLeave(io: Io, x: u64) {
                 return
             }
             w2 := WorldOf(&e)
-            if !owed && FindPend(&*w2, a) < 0 && FindJoin(&*w2, a) < 0 {
+            if !owed && FindPend(&w2, a) < 0 && FindJoin(&w2, a) < 0 {
                 // Nothing of this run waits for the task: a note of
                 // another run's through the fan.
                 Leave(&e)
                 return
             }
             DropPend(w2, a)
-            var k := FindJoin(&*w2, a)
+            var k := FindJoin(&w2, a)
             if k >= 0 && (!owed || w2.joins.Get(k).hold != hold || w2.joins.Get(k).limit != lim) {
                 _ = w2.joins.RemoveAt(k)
                 k = -1
@@ -1068,7 +1074,7 @@ SimLeave(io: Io, x: u64) {
             if owed && k < 0 {
                 // Out of memory: the joiner is not waited for (a deadlock
                 // may then be called while it returns).
-                _ = w2.joins.Push(JoinRec(a: a, hold: hold, limit: lim, done: false))
+                _ = w2.joins.Push(JoinRec(a, hold, limit: lim, done: false))
             }
             if w2.holder == 0 {
                 Decide(&e)
@@ -1076,7 +1082,7 @@ SimLeave(io: Io, x: u64) {
             Leave(&e)
             return
         }
-        if FindPend(&*w, a) < 0 && FindJoin(&*w, a) < 0 {
+        if FindPend(&w, a) < 0 && FindJoin(&w, a) < 0 {
             // Nothing of this run waits for the task: a note of another
             // run's through the fan, or a task of the run's own.
             Leave(&e)
@@ -1098,7 +1104,7 @@ SimLeave(io: Io, x: u64) {
         Leave(&e)
         return
     }
-    i := FindT(&*w, id)
+    i := FindT(&w, id)
     if i >= 0 {
         w.tasks.Mut(i).here = false
     }

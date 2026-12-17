@@ -258,7 +258,7 @@ NMakePair(io: Io, l: core.IoResult): NPair {
         c = Trunc[uint](d.value)
     }
     Assert(acc.Load() != 0)
-    return NPair(c: c, a: Trunc[uint](acc.Load()))
+    return NPair(c, a: Trunc[uint](acc.Load()))
 }
 
 test "RT-Io-CancelInFlight a pending recv and a pending accept end with Canceled, and the sockets still work" (sys: &System) {
@@ -370,9 +370,7 @@ NAbort(io: Io, h: uint) {
 // NNap sleeps 1 ms twenty times.
 NNap(io: Io) {
     for _ in 0..20 {
-        io.Sleep(core.DurationOf(1_000_000)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(1_000_000)) else return
     }
 }
 
@@ -429,7 +427,7 @@ NLeakRound(io: Io, refuse: bool) {
 // NParse is ParseAddr's verdict, family, port and first and last address
 // bytes, for the table below.
 NParse(s: str, listen: bool, ok: bool, v6: bool, port: u16, first: u8, last: u8) {
-    var a := sys.SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+    var a := Zero[sys.SockAddr]()
     got := rt.ParseAddr(s, listen, mut a)
     Assert(got == ok)
     if ok {
@@ -579,7 +577,7 @@ test "RT-15-DialAll on Linux a dial by name tries each answer of the resolve ent
 // NAddrOf is SockAddress of h (peer or local) as a sys.SockAddr.
 NAddrOf(io: Io, h: uint, peer: bool): sys.SockAddr {
     var ip: [16]u8 = [0; 16]
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     r := rt.SockAddress(io, h, peer, mut ip, mut w)
     Assert(r.err == core.SysErr.None)
     return sys.SockAddr(family: if w.b == 1 { sys.Inet6 } else { sys.Inet4 }, port: Trunc[u16](w.a), addr: ip,
@@ -633,7 +631,22 @@ NPeerKept(io: Io) {
     // An op that wrote no address keeps no peer: NativeAccept presets the
     // listener's family, so only the port tells it from an answer.
     Assert(NSameAddr(AcceptedPeer(local), local))
-    Assert(AcceptedPeer(sys.SockAddr(family: sys.Inet4, port: 0, addr: [0; 16], scope_id: 0)).family == 0)
-    Assert(AcceptedPeer(sys.SockAddr(family: sys.Inet6, port: 0, addr: [0; 16], scope_id: 0)).family == 0)
-    Assert(AcceptedPeer(sys.SockAddr(family: sys.Unix, port: 9, addr: [0; 16], scope_id: 0)).family == 0)
+    Assert(AcceptedPeer(sys.SockAddr(
+        family: sys.Inet4,
+        port: 0,
+        addr: [0; 16],
+        scope_id: 0,
+    )).family == 0)
+    Assert(AcceptedPeer(sys.SockAddr(
+        family: sys.Inet6,
+        port: 0,
+        addr: [0; 16],
+        scope_id: 0,
+    )).family == 0)
+    Assert(AcceptedPeer(sys.SockAddr(
+        family: sys.Unix,
+        port: 9,
+        addr: [0; 16],
+        scope_id: 0,
+    )).family == 0)
 }

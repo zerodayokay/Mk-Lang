@@ -27,7 +27,14 @@ export struct Xx64State {
 /// Returns the state of the empty message under seed. O(1); allocates
 /// nothing.
 export Xx64State.New(seed: u64): Xx64State {
-    return Xx64State(v1: seed +% XxPrime1 +% XxPrime2, v2: seed +% XxPrime2, v3: seed, v4: seed -% XxPrime1, seed: seed, total: 0, tail: [0; 32], tn: 0)
+    return Xx64State(
+        v1: seed +% XxPrime1 +% XxPrime2,
+        v2: seed +% XxPrime2,
+        v3: seed,
+        v4: seed -% XxPrime1,
+        seed,
+        ..zero
+    )
 }
 
 /// Absorbs data. Bytes in any split gives the same value as Xx64 of the

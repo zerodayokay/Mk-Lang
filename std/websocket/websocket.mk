@@ -100,5 +100,12 @@ export struct Options {
 /// Frames and messages up to 16 MiB, 16 owed pongs, a 5-second close
 /// limit, no subprotocol, no extra field, no secure connector and
 /// permessage-deflate disabled. Accept uses these limits.
-export const DefaultOptions: Options = Options(headers: [], protocols: [], secure: none, frame_bytes: 1 << 24,
-    message_bytes: 1 << 24, pending_pongs: 16, close: time.Seconds(5), permessage_deflate: false, sealed: 0)
+export const DefaultOptions: Options = Options(
+    frame_bytes: 1 << 24,
+    message_bytes: 1 << 24,
+    pending_pongs: 16,
+    close: time.Seconds(5),
+    protocols: [],
+    headers: [],
+    ..zero
+)

@@ -12,7 +12,6 @@
 import c.windows
 import c.d3d12
 import std.raw
-import std.mem
 
 SpanAllocator.New(a: &Alloc, total: u64): OutOfMemory!SpanAllocator {
     var fl := HeapList[Span].New(a)
@@ -22,11 +21,11 @@ SpanAllocator.New(a: &Alloc, total: u64): OutOfMemory!SpanAllocator {
             fail e
         }
     }
-    return SpanAllocator(total: total, free_list: fl)
+    return SpanAllocator(total, free_list: fl)
 }
 
 SpanAllocator.FreeAll(self, a: &Alloc) {
-    SpanAllocator(total: _, free_list) := self
+    SpanAllocator(free_list, ..) := self
     free_list.Free(a)
 }
 
@@ -114,7 +113,7 @@ CreateDescHeapSys(arg: *u8) {
     }
     unsafe "arg points to live CreateDescHeapArgs on caller frame" {
         p := raw.PtrCast[u8, CreateDescHeapArgs](arg)
-        var desc := mem.Zeroed[d3d12.D3d12DescriptorHeapDesc]()
+        var desc := Zero[d3d12.D3d12DescriptorHeapDesc]()
         desc.type_ = (*p).typ
         desc.num_descriptors = Cast[windows.Uint]((*p).count)
         desc.flags = if (*p).shader_visible {
@@ -123,17 +122,21 @@ CreateDescHeapSys(arg: *u8) {
             d3d12.D3d12DescriptorHeapFlagNone
         }
         var hp_ptr: *void = raw.Null[void]()
-        hr := (*(*p).dev).CreateDescriptorHeap(raw.Of(&desc), raw.Of(&d3d12.IidID3D12DescriptorHeap), raw.OfMut(mut hp_ptr))
+        hr := (*(*p).dev).CreateDescriptorHeap(
+            raw.Of(&desc),
+            raw.Of(&d3d12.IidID3D12DescriptorHeap),
+            raw.OfMut(mut hp_ptr),
+        )
         (*p).hr = hr
         if hr >= 0 && !raw.IsNull(hp_ptr) {
             hp := raw.PtrCast[void, d3d12.ID3D12DescriptorHeap](hp_ptr)
             (*p).out_heap = hp
             (*p).inc_size = u64((*(*p).dev).GetDescriptorHandleIncrementSize((*p).typ))
-            var cpu := mem.Zeroed[d3d12.D3d12CpuDescriptorHandle]()
+            var cpu := Zero[d3d12.D3d12CpuDescriptorHandle]()
             _ = (*hp).GetCpuDescriptorHandleForHeapStart(raw.OfMut(mut cpu))
             (*p).cpu_start = cpu.ptr
             if (*p).shader_visible {
-                var gpu := mem.Zeroed[d3d12.D3d12GpuDescriptorHandle]()
+                var gpu := Zero[d3d12.D3d12GpuDescriptorHandle]()
                 _ = (*hp).GetGpuDescriptorHandleForHeapStart(raw.OfMut(mut gpu))
                 (*p).gpu_start = gpu.ptr
             }
@@ -141,25 +144,32 @@ CreateDescHeapSys(arg: *u8) {
     }
 }
 
-CreateDescHeap(a: &Alloc, dev: *d3d12.ID3D12Device, typ: d3d12.D3d12DescriptorHeapType, count: u64, shader_visible: bool): Error!DescHeap {
+CreateDescHeap(
+    a: &Alloc,
+    dev: *d3d12.ID3D12Device,
+    typ: d3d12.D3d12DescriptorHeapType,
+    count: u64,
+    shader_visible: bool,
+): Error!DescHeap {
     if Target.os != Os.Windows {
         fail Unsupported
     }
     var args := CreateDescHeapArgs(
-        dev: dev,
-        typ: typ,
-        count: count,
-        shader_visible: shader_visible,
-        out_heap: raw.Null[d3d12.ID3D12DescriptorHeap](),
-        cpu_start: 0,
-        gpu_start: 0,
-        inc_size: 0,
-        hr: 0,
+        dev,
+        typ,
+        count,
+        shader_visible,
+        ..zero
     )
     SysRun(mut args, CreateDescHeapSys)
     if args.hr < 0 || raw.IsNull(args.out_heap) {
         if args.hr == HresultOutOfMemory {
-            fail DxFail(kind: ErrKind.OutOfDeviceMemory, code: i64(args.hr), call: CallCreateHeap, at: -1)
+            fail DxFail(
+                kind: ErrKind.OutOfDeviceMemory,
+                code: i64(args.hr),
+                call: CallCreateHeap,
+                at: -1,
+            )
         }
         fail DxFail(kind: ErrKind.Driver, code: i64(args.hr), call: CallCreateHeap, at: -1)
     }
@@ -173,7 +183,7 @@ CreateDescHeap(a: &Alloc, dev: *d3d12.ID3D12Device, typ: d3d12.D3d12DescriptorHe
         gpu_start: args.gpu_start,
         inc_size: args.inc_size,
         capacity: count,
-        alloc: alloc,
+        alloc,
     )
 }
 
@@ -199,7 +209,7 @@ ReleaseDescHeapPtr(hp: *d3d12.ID3D12DescriptorHeap) {
 }
 
 DescHeap.Close(self, a: &Alloc) {
-    DescHeap(heap, cpu_start: _, gpu_start: _, inc_size: _, capacity: _, alloc) := self
+    DescHeap(heap, alloc, ..) := self
     ReleaseDescHeapPtr(heap)
     alloc.FreeAll(a)
 }
@@ -277,9 +287,12 @@ Device.AcquireSamplerRange(mut self, sampler_nhs: []u64): Error!(cache_idx: int,
         return (cache_idx: found_idx, gpu_ptr: gpu)
     }
     a := self.heap.Alloc()
-    off := self.sampler_heap.AllocRange(a, Cast[u64](n)) else {
-        fail DxFail(kind: ErrKind.LimitExceeded, code: 0, call: CallCreateHeap, at: -1)
-    }
+    off := self.sampler_heap.AllocRange(a, Cast[u64](n)) else fail DxFail(
+        kind: ErrKind.LimitExceeded,
+        code: 0,
+        call: CallCreateHeap,
+        at: -1,
+    )
     var arr: [16]u64 = [0; 16]
     for k in 0..n {
         arr[k] = sampler_nhs[k]

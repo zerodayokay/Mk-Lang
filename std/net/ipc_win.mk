@@ -170,7 +170,7 @@ export ListenWinPipeWith(io: Io, name: str, sddl: str): Error!WinPipeListener {
     }
     var buf: [260]u8 = [0; 260]
     (mut buf[0..nb.Len()]).CopyFrom(nb)
-    return WinPipeListener(next: Trunc[uint](r.value), sd: sd, name_len: nb.Len(), name: buf, nosh: [])
+    return WinPipeListener(next: Trunc[uint](r.value), sd, name_len: nb.Len(), name: buf, nosh: [])
 }
 
 // PinPeer holds the process at the other end of the connected pipe end h
@@ -203,7 +203,16 @@ PinPeer(h: uint, server: bool, at: u64): Error!WinPipe {
         sys.WinCloseHandle(h)
         fail OutOfMemory
     }
-    return WinPipe(h: rh, os: h, peer_pid: Trunc[u32](pid.value), peer: peer, peer_dup: peer != 0 && pin.os == 1, take_pushed: false, rem_data: 0, sent: Cell[WinSent].New(SentNew()), nosh: [])
+    return WinPipe(
+        h: rh,
+        os: h,
+        peer_pid: Trunc[u32](pid.value),
+        peer,
+        peer_dup: peer != 0 && pin.os == 1,
+        sent: Cell[WinSent].New(SentNew()),
+        nosh: [],
+        ..zero
+    )
 }
 
 /// Waits for and accepts one client connection on `self`, returning a connected
@@ -222,9 +231,7 @@ export WinPipeListener.Accept(mut self, io: Io): Error!WinPipe {
     if !core.IsNative(io) {
         fail Unsupported
     }
-    pname := str.From(self.name[0..self.name_len]) else {
-        fail InvalidAddress
-    }
+    pname := str.From(self.name[0..self.name_len]) else fail InvalidAddress
     var inst := self.next
     self.next = 0
     if inst == 0 {
@@ -269,7 +276,7 @@ export WinPipeListener.Accept(mut self, io: Io): Error!WinPipe {
 /// Closes the listening pipe and any standby instance. Never fails. O(1) OS
 /// calls; allocates nothing.
 export WinPipeListener.Close(self) {
-    WinPipeListener(next, sd, name_len: _, name: _, nosh: _) := self
+    WinPipeListener(next, sd, ..) := self
     if next != 0 {
         sys.WinCloseHandle(next)
     }
@@ -298,9 +305,7 @@ export DialWinPipe(io: Io, name: str): Error!WinPipe {
             return try PinPeer(Trunc[uint](r.value), false, sys.WinFileTimeNow())
         }
         if r.err == core.SysErr.Other && r.os == 231 {
-            io.Sleep(core.DurationOf(5_000_000)) else {
-                fail Canceled
-            }
+            io.Sleep(core.DurationOf(5_000_000)) else fail Canceled
             continue
         }
         _ = try CheckSys(r)
@@ -363,7 +368,15 @@ PipeWriteSome(io: Io, h: uint, data: []u8, wrote: mut bool): Error!void {
 // FrameWrite writes a frame of magic whose header counts count handles,
 // then the words of ws (a pull frame's token first), then data; wrote is
 // set once any byte of the frame has left.
-FrameWrite(io: Io, h: uint, magic: u32, count: int, ws: []uint, data: []u8, wrote: mut bool): Error!void {
+FrameWrite(
+    io: Io,
+    h: uint,
+    magic: u32,
+    count: int,
+    ws: []uint,
+    data: []u8,
+    wrote: mut bool,
+): Error!void {
     var frame: [536]u8 = [0; 536]
     PutU32LE(mut frame, 0, magic)
     PutU32LE(mut frame, 4, Trunc[u32](count))
@@ -512,7 +525,13 @@ export WinPipe.TrustPushedHandles(mut self) {
 /// frame named is then closed), and `OutOfMemory` when `into` cannot grow
 /// (the received handles are closed). O(buf.Len() + handles received) across
 /// runtime calls; allocates only when growing `into` on `a`.
-export WinPipe.RecvHandles(mut self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[uint]): Error!int {
+export WinPipe.RecvHandles(
+    mut self,
+    a: &Alloc,
+    io: Io,
+    buf: mut []u8,
+    into: mut HeapList[uint],
+): Error!int {
     if buf.Len() == 0 {
         fail Os(code: 0)
     }
@@ -598,7 +617,7 @@ export WinPipe.RecvHandles(mut self, a: &Alloc, io: Io, buf: mut []u8, into: mut
 /// has hung up or exited; while it is still connected they stay for it to
 /// take. Never fails. O(unclaimed frames) OS calls; allocates nothing.
 export WinPipe.Close(self) {
-    WinPipe(h, os, peer_pid: _, peer, peer_dup: _, take_pushed: _, rem_data: _, sent, nosh: _) := self
+    WinPipe(h, os, peer, sent, ..) := self
     var s := sent.Load()
     SentSweep(mut s)
     gone := s.n > 0 && sys.WinPipePeerGone(os, peer)

@@ -57,7 +57,7 @@ TcFzScalar(b: []u8, i: int): (v: u32, n: int) {
     if v < least || v > 0x10FFFF || (v >= 0xD800 && v <= 0xDFFF) {
         return (v: 0, n: 0)
     }
-    return (v: v, n: need + 1)
+    return (v, n: need + 1)
 }
 
 // TcFzMap maps s in a: mode 0 is ToLower, 1 ToUpper, 2 FoldCase.

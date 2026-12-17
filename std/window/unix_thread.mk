@@ -55,10 +55,15 @@ EnsureUnixWindowThread(io: Io): Error!void {
             if code == 0 {
                 fail Unsupported
             }
-            fail Os(code: code)
+            fail Os(code)
         }
         if st == ThreadUnstarted {
-            ce := UnixThread.init_state.CompareExchange(ThreadUnstarted, ThreadStarting, atomic.AcqRel, atomic.Acquire)
+            ce := UnixThread.init_state.CompareExchange(
+                ThreadUnstarted,
+                ThreadStarting,
+                atomic.AcqRel,
+                atomic.Acquire,
+            )
             if ce.ok {
                 if Target.os == core.Os.Macos {
                     if !task.MainThreadService(UnixMacPump) {

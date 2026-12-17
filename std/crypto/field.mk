@@ -34,8 +34,8 @@ struct Fe {
     l4: u64
 }
 
-const FeZero: Fe = Fe(l0: 0, l1: 0, l2: 0, l3: 0, l4: 0)
-const FeOne: Fe = Fe(l0: 1, l1: 0, l2: 0, l3: 0, l4: 0)
+const FeZero: Fe = Zero()
+const FeOne: Fe = Fe(l0: 1, ..zero)
 
 // Col is one column of a product, a sum of 128-bit products as one 128-bit
 // value hi 2^64 + lo (Go's fe_generic.go uint128), each product added by
@@ -101,7 +101,13 @@ FeCarry(a: Fe): Fe {
 }
 
 FeAdd(a: Fe, b: Fe): Fe {
-    return FeCarry(Fe(l0: a.l0 +% b.l0, l1: a.l1 +% b.l1, l2: a.l2 +% b.l2, l3: a.l3 +% b.l3, l4: a.l4 +% b.l4))
+    return FeCarry(Fe(
+        l0: a.l0 +% b.l0,
+        l1: a.l1 +% b.l1,
+        l2: a.l2 +% b.l2,
+        l3: a.l3 +% b.l3,
+        l4: a.l4 +% b.l4,
+    ))
 }
 
 // FeSub is a - b, computed as a + 2p - b so no limb goes below zero (b's
@@ -122,11 +128,31 @@ FeMul(a: Fe, b: Fe): Fe {
     a2 := a.l2 *% 19
     a3 := a.l3 *% 19
     a4 := a.l4 *% 19
-    r0 := AddMulC(AddMulC(AddMulC(AddMulC(MulC(a.l0, b.l0), a1, b.l4), a2, b.l3), a3, b.l2), a4, b.l1)
-    r1 := AddMulC(AddMulC(AddMulC(AddMulC(MulC(a.l0, b.l1), a.l1, b.l0), a2, b.l4), a3, b.l3), a4, b.l2)
-    r2 := AddMulC(AddMulC(AddMulC(AddMulC(MulC(a.l0, b.l2), a.l1, b.l1), a.l2, b.l0), a3, b.l4), a4, b.l3)
-    r3 := AddMulC(AddMulC(AddMulC(AddMulC(MulC(a.l0, b.l3), a.l1, b.l2), a.l2, b.l1), a.l3, b.l0), a4, b.l4)
-    r4 := AddMulC(AddMulC(AddMulC(AddMulC(MulC(a.l0, b.l4), a.l1, b.l3), a.l2, b.l2), a.l3, b.l1), a.l4, b.l0)
+    r0 := AddMulC(
+        AddMulC(AddMulC(AddMulC(MulC(a.l0, b.l0), a1, b.l4), a2, b.l3), a3, b.l2),
+        a4,
+        b.l1,
+    )
+    r1 := AddMulC(
+        AddMulC(AddMulC(AddMulC(MulC(a.l0, b.l1), a.l1, b.l0), a2, b.l4), a3, b.l3),
+        a4,
+        b.l2,
+    )
+    r2 := AddMulC(
+        AddMulC(AddMulC(AddMulC(MulC(a.l0, b.l2), a.l1, b.l1), a.l2, b.l0), a3, b.l4),
+        a4,
+        b.l3,
+    )
+    r3 := AddMulC(
+        AddMulC(AddMulC(AddMulC(MulC(a.l0, b.l3), a.l1, b.l2), a.l2, b.l1), a.l3, b.l0),
+        a4,
+        b.l4,
+    )
+    r4 := AddMulC(
+        AddMulC(AddMulC(AddMulC(MulC(a.l0, b.l4), a.l1, b.l3), a.l2, b.l2), a.l3, b.l1),
+        a.l4,
+        b.l0,
+    )
     return FeWideCarry(r0, r1, r2, r3, r4)
 }
 
@@ -257,7 +283,10 @@ FeBytes(a: Fe): [32]u8 {
 // section 5). A value from p to 2^255 - 1 is accepted and reduced by the
 // arithmetic (as RFC 7748 and Go's SetBytes).
 FeFromBytes(b: &[32]u8): Fe {
-    return Fe(l0: Le64(b, 0) & Mask51, l1: (Le64(b, 6) >> 3) & Mask51, l2: (Le64(b, 12) >> 6) & Mask51,
+    return Fe(l0: Le64(
+        b,
+        0,
+    ) & Mask51, l1: (Le64(b, 6) >> 3) & Mask51, l2: (Le64(b, 12) >> 6) & Mask51,
         l3: (Le64(b, 19) >> 1) & Mask51, l4: (Le64(b, 24) >> 12) & Mask51)
 }
 

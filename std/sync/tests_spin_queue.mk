@@ -44,9 +44,7 @@ test "SpinQueue FIFO, wraparound, and CloseEach" (sys: &System) {
 
 SpinQueueProducer(q: &SpinQueue[int]) {
     for i in 1..201 {
-        q.Push(i) else {
-            return
-        }
+        q.Push(i) else return
     }
 }
 

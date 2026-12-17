@@ -14,30 +14,22 @@ import std.time
 // block asserts on the name, so a call that should fail and does not is
 // caught).
 WriteAllErr(io: Io, p: str, data: str): str from p, data {
-    fs.WriteAll(io, p, data.AsBytes()) else e {
-        return SfName(e)
-    }
+    fs.WriteAll(io, p, data.AsBytes()) else e return SfName(e)
     return ""
 }
 
 ReadErr(a: &Arena, io: Io, p: str): str from a, p {
-    _ = fs.ReadText(a, io, p) else e {
-        return SfName(e)
-    }
+    _ = fs.ReadText(a, io, p) else e return SfName(e)
     return ""
 }
 
 RemoveErr(io: Io, p: str): str {
-    fs.Remove(io, p) else e {
-        return SfName(e)
-    }
+    fs.Remove(io, p) else e return SfName(e)
     return ""
 }
 
 PutErr(io: Io, key: str, value: str): str from key, value {
-    Put(io, key, value) else e {
-        return SfName(e)
-    }
+    Put(io, key, value) else e return SfName(e)
     return ""
 }
 
@@ -184,28 +176,20 @@ test "SIM FailNext fails each Op with each Fault once, changing nothing" (sys: &
 // overflow.
 SparseFar(io: Io, f: &fs.File): bool {
     far: i64 = 1 << 40
-    n := f.WriteAt(io, far, "x".AsBytes()) else {
-        return false
-    }
+    n := f.WriteAt(io, far, "x".AsBytes()) else return false
     var b: [2]u8 = [0; 2]
-    m := f.ReadAt(io, far, mut b) else {
-        return false
-    }
+    m := f.ReadAt(io, far, mut b) else return false
     if n != 1 || m != 1 || b[0] != b'x' {
         return false
     }
-    k := f.ReadAt(io, far - 1, mut b) else {
-        return false
-    }
+    k := f.ReadAt(io, far - 1, mut b) else return false
     return k == 2 && b[0] == 0 && b[1] == b'x'
 }
 
 // SparseEdge is the error name of an 8-byte write at pos, or its count.
 SparseEdge(io: Io, f: &fs.File, pos: i64): str {
     var eight: [8]u8 = [1; 8]
-    n := f.WriteAt(io, pos, &eight) else e {
-        return SfName(e)
-    }
+    n := f.WriteAt(io, pos, &eight) else e return SfName(e)
     if n == 2 {
         return "2"
     }
@@ -238,9 +222,7 @@ test "SIM a write at 1 TiB is sparse, and one past the largest file is EFBIG" (s
 
 // EmptyAt is the count of a write of no bytes at pos, or the error's name.
 EmptyAt(io: Io, f: &fs.File, pos: i64): str {
-    n := f.WriteAt(io, pos, "".AsBytes()) else e {
-        return SfName(e)
-    }
+    n := f.WriteAt(io, pos, "".AsBytes()) else e return SfName(e)
     return if n == 0 { "0" } else { "another count" }
 }
 
@@ -248,12 +230,8 @@ EmptyAt(io: Io, f: &fs.File, pos: i64): str {
 // back and syncs.
 EmptyKeeps(io: Io, f: mut fs.File): bool {
     var b: [4]u8 = [0; 4]
-    n := f.ReadAt(io, 0, mut b) else {
-        return false
-    }
-    f.Sync(io) else {
-        return false
-    }
+    n := f.ReadAt(io, 0, mut b) else return false
+    f.Sync(io) else return false
     return n == 2 && b[0] == b'a' && b[1] == b'b'
 }
 
@@ -302,9 +280,7 @@ struct FileModel {
 // ModelCheck reads the file whole and compares it with the model's live bytes.
 ModelCheck(io: Io, m: &FileModel): bool {
     var got: [20000]u8 = [0; 20000]
-    var f := fs.Open(io, "m") else {
-        return false
-    }
+    var f := fs.Open(io, "m") else return false
     n := f.ReadAt(io, 0, mut got) else {
         f.Abandon()
         return false
@@ -332,9 +308,7 @@ ModelStep(io: Io, g: &fs.File, m: mut FileModel, step: int): bool {
         for k in 0..n {
             data[k] = Trunc[u8](step + k + 1)
         }
-        c := g.WriteAt(io, i64(at), data[0..n]) else {
-            return false
-        }
+        c := g.WriteAt(io, i64(at), data[0..n]) else return false
         if c != n {
             return false
         }
@@ -346,9 +320,7 @@ ModelStep(io: Io, g: &fs.File, m: mut FileModel, step: int): bool {
         }
     } else if r < 14 {
         // A sync through a second handle (fs.File.Sync takes mut self).
-        var t := fs.Open(io, "m") else {
-            return false
-        }
+        var t := fs.Open(io, "m") else return false
         t.Sync(io) else {
             t.Abandon()
             return false
@@ -360,24 +332,20 @@ ModelStep(io: Io, g: &fs.File, m: mut FileModel, step: int): bool {
         m.dsize = m.lsize
     } else {
         // A second Create truncates the file under g.
-        t := fs.Create(io, "m") else {
-            return false
-        }
+        t := fs.Create(io, "m") else return false
         t.Abandon()
         for k in 0..m.lsize {
             m.live[k] = 0
         }
         m.lsize = 0
     }
-    return ModelCheck(io, &*m)
+    return ModelCheck(io, &m)
 }
 
 // ModelLife is one run: Create (a truncation), the durable bytes written back
 // and synced, then steps until the generator ends the run.
 ModelLife(io: Io, m: mut FileModel, steps: mut int): bool {
-    var g := fs.Create(io, "m") else {
-        return false
-    }
+    var g := fs.Create(io, "m") else return false
     if m.dsize > 0 {
         _ = g.WriteAt(io, 0, m.dur[0..m.dsize]) else {
             g.Abandon()
@@ -459,9 +427,7 @@ CrashLife(io: Io, sync_from: int, acked: mut int): fs.Error!void {
 
 // CrashLost: some put that returned is missing after the crash and restart.
 CrashLost(a: &Arena, seed: u64, sync_from: int): bool {
-    var s := Sim.New(a, seed) else {
-        return false
-    }
+    var s := Sim.New(a, seed) else return false
     s.CrashAfterRandomOps()
     var acked := 0
     CrashLife(s.Io(), sync_from, mut acked) else {

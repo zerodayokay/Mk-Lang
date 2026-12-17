@@ -24,18 +24,22 @@ TgOff(a: &Arena, text: str into a): int {
 // TgPath is the path and query ParseHead reads from a request head, as
 // "path|query", or "!" when it does not parse.
 TgPath(a: &Arena, text: str into a): OutOfMemory!str from a {
-    h := ParseHead(a, text, false, 0) else {
-        return "!"
-    }
+    h := ParseHead(a, text, false, 0) else return "!"
     return try a.Fmt("{p}|{q}", (p: h.path, q: h.query))
 }
 
 test "origin-form keeps the bytes received, neither decoded nor normalised" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
-    Assert(try TgPath(&ar, "GET /a/../b%2F?x=%41&y=/? HTTP/1.1\r\nHost: h\r\n\r\n") == "/a/../b%2F|x=%41&y=/?")
+    Assert(try TgPath(
+        &ar,
+        "GET /a/../b%2F?x=%41&y=/? HTTP/1.1\r\nHost: h\r\n\r\n",
+    ) == "/a/../b%2F|x=%41&y=/?")
     Assert(try TgPath(&ar, "GET //x HTTP/1.1\r\nHost: h\r\n\r\n") == "//x|")
-    Assert(try TgPath(&ar, "GET /;p=1:@!$&'()*+,~ HTTP/1.1\r\nHost: h\r\n\r\n") == "/;p=1:@!$&'()*+,~|")
+    Assert(try TgPath(
+        &ar,
+        "GET /;p=1:@!$&'()*+,~ HTTP/1.1\r\nHost: h\r\n\r\n",
+    ) == "/;p=1:@!$&'()*+,~|")
 }
 
 test "a target byte outside RFC 3986's path and query sets is BadRequest at that byte" (sys: &System) {
@@ -128,20 +132,41 @@ test "The strict framing corpus: each smuggling shape is refused at the head" (s
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     // both Transfer-Encoding and Content-Length, in either order
-    Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n") >= 0)
-    Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n") >= 0)
+    Assert(TgOff(
+        &ar,
+        "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n",
+    ) >= 0)
+    Assert(TgOff(
+        &ar,
+        "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n",
+    ) >= 0)
     // a Content-Length that is not one run of digits, and two that differ
     Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: +3\r\n\r\n") >= 0)
     Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3, 3\r\n\r\n") >= 0)
     Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 0x3\r\n\r\n") >= 0)
     Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nContent-Length:\r\n\r\n") >= 0)
-    Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nContent-Length: 4\r\n\r\n") >= 0)
-    Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\n") == -1)
+    Assert(TgOff(
+        &ar,
+        "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nContent-Length: 4\r\n\r\n",
+    ) >= 0)
+    Assert(TgOff(
+        &ar,
+        "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\n",
+    ) == -1)
     // a coding other than a final chunked, two, and any on HTTP/1.0
-    Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: gzip, chunked\r\n\r\n") >= 0)
-    Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked, gzip\r\n\r\n") >= 0)
+    Assert(TgOff(
+        &ar,
+        "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: gzip, chunked\r\n\r\n",
+    ) >= 0)
+    Assert(TgOff(
+        &ar,
+        "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked, gzip\r\n\r\n",
+    ) >= 0)
     Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: xchunked\r\n\r\n") >= 0)
-    Assert(TgOff(&ar, "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n") >= 0)
+    Assert(TgOff(
+        &ar,
+        "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n",
+    ) >= 0)
     Assert(TgOff(&ar, "POST / HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n") >= 0)
     // obsolete line folding, whitespace before the first field, whitespace
     // before a colon, a name byte that is not a token byte
@@ -155,9 +180,12 @@ test "The strict framing corpus: each smuggling shape is refused at the head" (s
     Assert(TgOff(&ar, "GET / HTTP/1.1\r\nHost: h\r\nX: a\rb\r\n\r\n") >= 0)
     Assert(TgOff(&ar, "GET / HTTP/1.1\nHost: h\r\n\r\n") >= 0)
     // the same rules on a reply's head
-    _ = ParseHead(&ar, "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n", true, 0) else {
-        return
-    }
+    _ = ParseHead(
+        &ar,
+        "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n",
+        true,
+        0,
+    ) else return
     Assert(false)
 }
 

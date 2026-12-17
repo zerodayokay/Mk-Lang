@@ -42,14 +42,14 @@ linear struct OooBuf {
 
 OooBuf.New(a: &Alloc): OooBuf {
     return OooBuf(
-        segs: [OooSeg(offset: 0, start: 0, len: 0); 32],
+        segs: [Zero[OooSeg](); 32],
         count: 0,
         buf: HeapList[u8].New(a),
     )
 }
 
 OooBuf.Free(self, a: &Alloc) {
-    OooBuf(segs: _, count: _, buf) := self
+    OooBuf(buf, ..) := self
     buf.Free(a)
 }
 
@@ -174,7 +174,7 @@ OooBuf.Insert(mut self, a: &Alloc, ins_lo: u64, payload: []u8): OutOfMemory!void
             self.segs[j] = self.segs[j - 1]
             j -= 1
         }
-        self.segs[first] = OooSeg(offset: ins_lo, start: start, len: payload.Len())
+        self.segs[first] = OooSeg(offset: ins_lo, start, len: payload.Len())
         self.count += 1
         return
     }
@@ -279,36 +279,15 @@ StreamRecv.New(a: &Alloc, initial_window: u64, auto_credit: bool): StreamRecv {
         state: RecvState.Recv,
         contig: ByteRing.New(a),
         ooo: OooBuf.New(a),
-        read_offset: 0,
-        contig_offset: 0,
-        largest_rcvd: 0,
-        final_size: none,
         credit: Credit.New(initial_window),
-        auto_credit: auto_credit,
-        reset_code: 0,
-        stop_sent: false,
-        stop_pending: false,
-        stop_code: 0,
+        auto_credit,
+        ..zero
     )
 }
 
 // Releases all reassembly buffers back to a. O(1).
 StreamRecv.Free(self, a: &Alloc) {
-    StreamRecv(
-        state: _,
-        contig,
-        ooo,
-        read_offset: _,
-        contig_offset: _,
-        largest_rcvd: _,
-        final_size: _,
-        credit: _,
-        auto_credit: _,
-        reset_code: _,
-        stop_sent: _,
-        stop_pending: _,
-        stop_code: _,
-    ) := self
+    StreamRecv(contig, ooo, ..) := self
     contig.Free(a)
     ooo.Free(a)
 }
@@ -322,7 +301,14 @@ StreamRecv.IsFinished(&self): bool {
 // Processes a received STREAM frame (RFC 9000 3.2, 4.1, 4.5).
 // Checks final-size consistency, stream and connection flow control, and the
 // 32-gap cap before mutating stream or connection flow state.
-StreamRecv.OnStream(mut self, a: &Alloc, conn_flow: mut ConnFlow, offset: u64, data: []u8, fin: bool): Error!void {
+StreamRecv.OnStream(
+    mut self,
+    a: &Alloc,
+    conn_flow: mut ConnFlow,
+    offset: u64,
+    data: []u8,
+    fin: bool,
+): Error!void {
     dlen := Cast[u64](data.Len())
     if dlen > MaxOffset - offset {
         fail TransportError(code: ErrFrameEncoding, frame: FrameStreamBase)

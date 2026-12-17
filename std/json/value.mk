@@ -120,7 +120,7 @@ export DomValue.Get(&self, key: str): ?&DomValue {
 export DomValue.Int(&self): ?i64 {
     return match self {
         .Number(text) {
-            n := text.ParseInt() else { return none }
+            n := text.ParseInt() else return none
             some(n)
         }
         _ { none }
@@ -133,7 +133,7 @@ export DomValue.Int(&self): ?i64 {
 export DomValue.Float(&self): ?f64 {
     return match self {
         .Number(text) {
-            x := text.ParseFloat() else { return none }
+            x := text.ParseFloat() else return none
             some(x)
         }
         _ { none }

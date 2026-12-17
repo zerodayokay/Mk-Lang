@@ -95,8 +95,7 @@ struct GzPos {
 // first unless the stream is raw.
 GzInit(mode: int): GzPos {
     ph := if mode == MRaw { GBody } else { GHead }
-    return GzPos(mode: mode, ph: ph, hs: 0, flg: 0, skip: 0, lo: 0, hoff: 0, members: 0,
-        hcrc: hash.Crc32State.New(), ocrc: hash.Crc32State.New(), size: 0, adl: 1)
+    return GzPos(mode, ph, hcrc: hash.Crc32State.New(), ocrc: hash.Crc32State.New(), adl: 1, ..zero)
 }
 
 // IState is everything an Inflater holds. oom says the last Read could not
@@ -118,8 +117,7 @@ view struct IState {
 // its window and input buffer taken from a when a can give both (else
 // neither, and oom set, so the first Read tries again).
 NewState(a: &Arena, mode: int): IState from a {
-    var s := IState(a: a, win: none, inb: none, d: NewDec(0, 0), p: IPos(ilen: 0, base: 0, rpos: 0, bad: 0, boff: 0),
-        g: GzInit(mode), oom: false, ended: false)
+    var s := IState(a, d: NewDec(0, 0), g: GzInit(mode), ..zero)
     TakeBuffers(mut s)
     return s
 }
@@ -131,12 +129,8 @@ NewState(a: &Arena, mode: int): IState from a {
 TakeBuffers(s: mut IState) {
     s.oom = true
     a := s.a
-    w := a.Slice[u8](WinCap) else {
-        return
-    }
-    ib := a.Slice[u8](InCap) else {
-        return
-    }
+    w := a.Slice[u8](WinCap) else return
+    ib := a.Slice[u8](InCap) else return
     s.oom = false
     s.win = some(w)
     s.inb = some(ib)
@@ -272,7 +266,15 @@ StateRead(s: mut IState, r: mut Reader, buf: mut []u8): Error|ReadError!int {
 // Pump is Read over the window w and the input buffer ib. In the header
 // and trailer phases the decoder's bit buffer is empty and d.c.ip is the
 // next input byte, so one refill serves every phase.
-Pump(d: mut Dec, p: mut IPos, g: mut GzPos, w: mut []u8, ib: mut []u8, r: mut Reader, buf: mut []u8): Error|ReadError!int {
+Pump(
+    d: mut Dec,
+    p: mut IPos,
+    g: mut GzPos,
+    w: mut []u8,
+    ib: mut []u8,
+    r: mut Reader,
+    buf: mut []u8,
+): Error|ReadError!int {
     for {
         op := d.c.op
         if p.rpos < op {
@@ -298,12 +300,17 @@ Pump(d: mut Dec, p: mut IPos, g: mut GzPos, w: mut []u8, ib: mut []u8, r: mut Re
             return 0
         }
         if g.ph == GHead {
-            hr := if g.mode == MZlib { ZlibHead(g, mut d.c, ib[0..p.ilen], p.base) } else { GzHead(g, mut d.c, ib[0..p.ilen], p.base) }
+            hr := if g.mode == MZlib { ZlibHead(
+                g,
+                mut d.c,
+                ib[0..p.ilen],
+                p.base,
+            ) } else { GzHead(g, mut d.c, ib[0..p.ilen], p.base) }
             if hr == GDone {
                 // The member's deflate stream starts here; its window starts
                 // at op, so no distance reaches the previous member.
                 ip := d.c.ip
-                d.c = Cur(bb: 0, nb: 0, ip: ip, op: op, wbase: op, eoff: 0, need: 0)
+                d.c = Cur(ip, op, wbase: op, ..zero)
                 d.phase = PHead
                 d.final = false
                 d.fixed = false
@@ -317,7 +324,12 @@ Pump(d: mut Dec, p: mut IPos, g: mut GzPos, w: mut []u8, ib: mut []u8, r: mut Re
                 continue
             }
         } else if g.ph == GTrail {
-            tr := if g.mode == MZlib { ZlibTrail(g, mut d.c, ib[0..p.ilen], p.base) } else { GzTrail(g, mut d.c, ib[0..p.ilen], p.base) }
+            tr := if g.mode == MZlib { ZlibTrail(
+                g,
+                mut d.c,
+                ib[0..p.ilen],
+                p.base,
+            ) } else { GzTrail(g, mut d.c, ib[0..p.ilen], p.base) }
             if tr == GDone && g.mode == MZlib {
                 // A zlib stream is one stream: it ends at its trailer.
                 p.bad = 3

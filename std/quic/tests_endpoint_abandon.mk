@@ -133,7 +133,17 @@ QaInitial(tag: u8, out: mut []u8, now: time.Instant) {
     b[0] = 0xc0
     scid := CidFromSlice(&b)
     var k := KeyRing.New(&odcid, true)
-    _ = SealLongTest(mut k, Space.Initial, &odcid, &scid, 0, b"\x06\x00\x04test", out, now, time.Millis(10)).Must()
+    _ = SealLongTest(
+        mut k,
+        Space.Initial,
+        &odcid,
+        &scid,
+        0,
+        b"\x06\x00\x04test",
+        out,
+        now,
+        time.Millis(10),
+    ).Must()
     k.Wipe()
 }
 
@@ -190,7 +200,7 @@ QaNewInitialRun(h: &Heap, c: &QaFail, io: Io, scfg: &Config, k: int, pre: int): 
 // QaAcceptOne accepts the queued connection, checks it still counts as half
 // open, then abandons it. False when Accept failed.
 QaAcceptOne(ep: &Endpoint, h: &Heap, c: &QaFail, io: Io): bool {
-    var m := ep.EpAccept(h, io) else { return false }
+    var m := ep.EpAccept(h, io) else return false
     QaArm(c, -1)
     n := QaCounts(ep, io)
     Assert(n.queued == 0)
@@ -269,7 +279,7 @@ QaSweep(sys: &System, seed: u64, mode: int, oom: bool) {
     var scfg := DefaultConfig
     scfg.tls = some(&tls_srv)
 
-    var c := QaFail(inner: raw.Of(sys.heap.Alloc()), live: 0, reqs: 0, at: 0, last: -1, fails: 0)
+    var c := QaFail(inner: raw.Of(sys.heap.Alloc()), last: -1, ..zero)
     h := QaHeap(&c)
     if !oom {
         Assert(QaStep(&h, &c, io, &scfg, -1, mode) == 0)

@@ -46,7 +46,43 @@ const K512: [20][4]u64 = [
 // BeWords4 is the four big-endian words of data from i.
 BeWords4(data: []u8, i: int): simd.Vec[u64, 4] {
     v := simd.Vec[u8, 32].FromSlice(data, i)
-    return v.Shuffle(v, [7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8, 23, 22, 21, 20, 19, 18, 17, 16, 31, 30, 29, 28, 27, 26, 25, 24]).Reinterpret[u64, 4]()
+    return v.Shuffle(
+        v,
+        [
+            7,
+            6,
+            5,
+            4,
+            3,
+            2,
+            1,
+            0,
+            15,
+            14,
+            13,
+            12,
+            11,
+            10,
+            9,
+            8,
+            23,
+            22,
+            21,
+            20,
+            19,
+            18,
+            17,
+            16,
+            31,
+            30,
+            29,
+            28,
+            27,
+            26,
+            25,
+            24,
+        ],
+    ).Reinterpret[u64, 4]()
 }
 
 // Ror4 rotates each lane of x right by k, 0 < k < 64.
@@ -66,7 +102,12 @@ Sigma1(x: simd.Vec[u64, 4]): simd.Vec[u64, 4] {
 
 // Schedule4 is W[t] .. W[t+3] from w0 = W[t-16] .. W[t-13], w1, w2 and
 // w3 = W[t-4] .. W[t-1].
-Schedule4(w0: simd.Vec[u64, 4], w1: simd.Vec[u64, 4], w2: simd.Vec[u64, 4], w3: simd.Vec[u64, 4]): simd.Vec[u64, 4] {
+Schedule4(
+    w0: simd.Vec[u64, 4],
+    w1: simd.Vec[u64, 4],
+    w2: simd.Vec[u64, 4],
+    w3: simd.Vec[u64, 4],
+): simd.Vec[u64, 4] {
     z := simd.Vec[u64, 4].Zero()
     // W[t-15] .. W[t-12] and W[t-7] .. W[t-4].
     p := w0 +% Sigma0(w1.Slide(w0, 3)) +% w3.Slide(w2, 3)

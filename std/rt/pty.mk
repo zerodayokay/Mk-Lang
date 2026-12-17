@@ -101,7 +101,11 @@ ConsoleCloser(p: *u8) {
 // thread can be had, and the caller closes it on the pool.
 CloseOnThread(hpc: uint): bool {
     unsafe "hpc is an open HPCON this call hands to the closing thread" {
-        return sys.ThreadStart(ConsoleCloser, raw.FromAddr[u8](hpc), CloserStack).err == core.SysErr.None
+        return sys.ThreadStart(
+            ConsoleCloser,
+            raw.FromAddr[u8](hpc),
+            CloserStack,
+        ).err == core.SysErr.None
     }
 }
 
@@ -131,7 +135,7 @@ ConsoleSpawnBegin(c: *Console): sys.OsResult {
         Lock(&(*c).lock)
         var r := sys.OsResult(value: 0, err: core.SysErr.None, os: 0)
         if (*c).closed {
-            var ends := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+            var ends := Zero[core.IoWords]()
             r = sys.PtyOpen((*c).cols, (*c).rows, mut ends)
             if r.err == core.SysErr.None {
                 (*c).ruses = ConsoleSwap(c, (*c).read, Trunc[uint](ends.a), (*c).ruses)
@@ -170,7 +174,7 @@ ConsoleSwap(c: *Console, h: uint, os: uint, uses: int): int {
             return 0
         }
         n := raw.PtrCast[u8, Retired](p)
-        raw.Write(n, Retired(os: old, uses: uses, next: (*c).retired))
+        raw.Write(n, Retired(os: old, uses, next: (*c).retired))
         (*c).retired = n
         return 0
     }
@@ -281,7 +285,7 @@ ConsoleChildEnded(c: *Console) {
 PtyOpenJob(a: *core.IoCallArgs) {
     unsafe "a is the call's live record" {
         w := (*a).w
-        var ends := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+        var ends := Zero[core.IoWords]()
         r := sys.PtyOpen(Trunc[int](w.a), Trunc[int](w.b), mut ends)
         (*a).w = ends
         Set(a, r)
@@ -342,9 +346,18 @@ export PtyOpen(io: Io, cols: int, rows: int, p: mut core.IoPty): core.IoResult {
     }
     if Target.os == Os.Windows {
         unsafe "con is a fresh block of Console's size" {
-            raw.Write(raw.PtrCast[u8, Console](con), Console(lock: raw.Atomic[u32].New(0), hpc: term, read: hr,
-                write: hw, ruses: 0, wuses: 0, retired: raw.Null[Retired](), cols: cols, rows: rows, live: 0,
-                busy: 0, waited: false, closed: false, refs: raw.Atomic[i64].New(1)))
+            raw.Write(raw.PtrCast[
+                u8,
+                Console,
+            ](con), Console(
+                hpc: term,
+                read: hr,
+                write: hw,
+                cols,
+                rows,
+                refs: raw.Atomic[i64].New(1),
+                ..zero
+            ))
             // The ends' reads and writes take their OS handles from the
             // Console (PtyUseBegin), which a reopen replaces.
             (*Rec(hr)).kind = KindPty

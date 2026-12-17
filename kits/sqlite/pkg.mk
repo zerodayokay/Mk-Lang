@@ -9,7 +9,7 @@
 
 const Package = pkg.Package(
     name: "sqlite",
-    mk: "0.9",
+    mk: "0.14",
     c_sources: [
         pkg.CSource(
             path: "csrc/sqlite3.c",
@@ -27,7 +27,6 @@ const Package = pkg.Package(
         ),
     ],
     c_imports: [
-        pkg.CImport(name: "sqlite3", headers: ["csrc/sqlite3.h"], defines: [], macros: [], vendor: true),
+        pkg.CImport(name: "sqlite3", headers: ["csrc/sqlite3.h"], vendor: true),
     ],
-    unsafe_modules: [],
 )

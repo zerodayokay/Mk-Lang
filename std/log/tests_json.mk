@@ -15,9 +15,7 @@ import std.sim
 import std.time
 
 JsonBool(v: &json.DomValue, key: str): bool {
-    g := v.Get(key) else {
-        return false
-    }
+    g := v.Get(key) else return false
     return match g {
         .Bool(b) { *b }
         _ { false }
@@ -25,9 +23,7 @@ JsonBool(v: &json.DomValue, key: str): bool {
 }
 
 JsonIsNull(v: &json.DomValue, key: str): bool {
-    g := v.Get(key) else {
-        return false
-    }
+    g := v.Get(key) else return false
     return match g {
         .Null { true }
         _ { false }

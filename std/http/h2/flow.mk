@@ -184,7 +184,7 @@ export Admission.Ask(mut self, a: &Alloc, stream: u32, reserve: int): OutOfMemor
         self.used += r
         return true
     }
-    try self.queue.Push(a, AdmitWait(stream: stream, reserve: r))
+    try self.queue.Push(a, AdmitWait(stream, reserve: r))
     return false
 }
 

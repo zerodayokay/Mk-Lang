@@ -43,9 +43,7 @@ EnvLive(name: str): bool {
     if n < 0 {
         return got.IsNone()
     }
-    v := got else {
-        return false
-    }
+    v := got else return false
     if v.Len() != n {
         return false
     }
@@ -62,12 +60,8 @@ EnvLive(name: str): bool {
 
 // EnvSame is whether two lookups gave the same answer.
 EnvSame(a: ?str, b: ?str): bool {
-    x := a else {
-        return b.IsNone()
-    }
-    y := b else {
-        return false
-    }
+    x := a else return b.IsNone()
+    y := b else return false
     return x == y
 }
 
@@ -91,7 +85,16 @@ EnvSwap(name: str, buf: mut []u8): int {
 }
 
 test "RT-Env-Snapshot [env MK_ENV_ONE=one MK_ENV_EMPTY=] rt.Env answers each variable as the OS block holds it, an empty value as some empty text, and folds ASCII case only on Windows" {
-    for name in ["MK_ENV_ONE", "MK_ENV_EMPTY", "mk_env_one", "Mk_Env_Empty", "MK_ENV_NEVER_SET_725", "PATH", "Path", "path"] {
+    for name in [
+        "MK_ENV_ONE",
+        "MK_ENV_EMPTY",
+        "mk_env_one",
+        "Mk_Env_Empty",
+        "MK_ENV_NEVER_SET_725",
+        "PATH",
+        "Path",
+        "path",
+    ] {
         Assert(EnvLive(name))
     }
     Assert(Env("MK_ENV_NEVER_SET_725").IsNone())

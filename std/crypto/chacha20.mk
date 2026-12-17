@@ -29,7 +29,7 @@ ChaKeyOf(key: &[32]u8, nonce: &[12]u8): ChaKey {
     for i in 0..8 {
         k[i] = Le32(key, 4 * i)
     }
-    return ChaKey(k: k, n: [Le32(nonce, 0), Le32(nonce, 4), Le32(nonce, 8)])
+    return ChaKey(k, n: [Le32(nonce, 0), Le32(nonce, 4), Le32(nonce, 8)])
 }
 
 RotL32(x: u32, n: int): u32 {
@@ -126,7 +126,12 @@ RotV(x: simd.Vec[u32, 4], const n: int): simd.Vec[u32, 4] {
 }
 
 // QrV is Qr on four blocks at once, one lane each.
-QrV(a: mut simd.Vec[u32, 4], b: mut simd.Vec[u32, 4], c: mut simd.Vec[u32, 4], d: mut simd.Vec[u32, 4]) {
+QrV(
+    a: mut simd.Vec[u32, 4],
+    b: mut simd.Vec[u32, 4],
+    c: mut simd.Vec[u32, 4],
+    d: mut simd.Vec[u32, 4],
+) {
     *a = *a +% *b
     *d = RotV(*d ^ *a, 16)
     *c = *c +% *d
@@ -190,7 +195,15 @@ ChaXor4(key: &ChaKey, ctr: u32, src: []u8, dst: mut []u8) {
 // ChaOut4 transposes four state words of four blocks (a holds word 4q of
 // blocks 0 to 3, b word 4q + 1, and so on) into each block's 16 bytes at
 // offset off of its 64, and XORs them with src into dst.
-ChaOut4(a: simd.Vec[u32, 4], b: simd.Vec[u32, 4], c: simd.Vec[u32, 4], d: simd.Vec[u32, 4], src: []u8, dst: mut []u8, off: int) {
+ChaOut4(
+    a: simd.Vec[u32, 4],
+    b: simd.Vec[u32, 4],
+    c: simd.Vec[u32, 4],
+    d: simd.Vec[u32, 4],
+    src: []u8,
+    dst: mut []u8,
+    off: int,
+) {
     t0 := a.InterleaveLo(b)
     t1 := c.InterleaveLo(d)
     t2 := a.InterleaveHi(b)

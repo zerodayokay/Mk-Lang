@@ -54,7 +54,7 @@ export struct Features {
 }
 
 /// No optional feature.
-export const NoFeatures: Features = Features(texture_compression_bc: false, depth_clip_control: false, float32_filterable: false, sampler_anisotropy: false, sealed: 0)
+export const NoFeatures: Features = Zero[Features]()
 
 /// Names one adapter across runs while it is present: its backend and its
 /// LUID (DXGI's AdapterLuid, Vulkan's deviceLUID).
@@ -85,4 +85,14 @@ export struct DeviceOptions {
 
 /// Auto backend, default power, no software, DebugMode.Off, two frames in
 /// flight, no optional features, 65,536 descriptors.
-export const DefaultDeviceOptions: DeviceOptions = DeviceOptions(backend: Backend.Auto, power: Power.Default, software: false, adapter: none, debug: DebugMode.Off, frames_in_flight: 2, features: NoFeatures, descriptors: 65536, sealed: 0)
+export const DefaultDeviceOptions: DeviceOptions = DeviceOptions(
+    backend: Backend.Auto,
+    power: Power.Default,
+    software: false,
+    adapter: none,
+    debug: DebugMode.Off,
+    frames_in_flight: 2,
+    features: NoFeatures,
+    descriptors: 65536,
+    sealed: 0,
+)

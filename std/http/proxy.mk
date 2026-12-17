@@ -44,10 +44,15 @@ ProxyPort(p: &url.Url): int {
 // Reach is the connection a request to host:port goes on before any
 // secure handshake: a direct dial with no proxy; else the proxy's, and for
 // https a tunnel through it to host:port. host has no brackets.
-Reach(lim: &ClientLimits, a: &Arena, io: Io, host: str, port: int, https: bool): Error!net.Conn from io {
-    p := lim.proxy else {
-        return try Dial(lim, a, io, host, port)
-    }
+Reach(
+    lim: &ClientLimits,
+    a: &Arena,
+    io: Io,
+    host: str,
+    port: int,
+    https: bool,
+): Error!net.Conn from io {
+    p := lim.proxy else return try Dial(lim, a, io, host, port)
     c := try Dial(lim, a, io, ProxyHost(p), ProxyPort(p))
     if !https {
         return c
@@ -69,12 +74,15 @@ Reach(lim: &ClientLimits, a: &Arena, io: Io, host: str, port: int, https: bool):
 // secure handshake's to judge. The head is read into a buffer in a that
 // grows by doubling (GrowBytes).
 Tunnel(a: &Arena, io: Io, c: &net.Conn, host: str, port: int, limit: int): Error!void {
-    t := if host.Has(":") { try a.Fmt("[{host}]:{port}", (host, port)) } else { try a.Fmt("{host}:{port}", (host, port)) }
+    t := if host.Has(":") { try a.Fmt(
+        "[{host}]:{port}",
+        (host, port),
+    ) } else { try a.Fmt("{host}:{port}", (host, port)) }
     req := try a.Fmt("CONNECT {t} HTTP/1.1\r\nHost: {t}\r\n\r\n", (t))
     try c.WriteAll(io, req.AsBytes())
     var b := try a.Slice[u8](256)
     var e := 0
-    var p := HeadPos(s: 0, scan: 0, skipped: 0, hend: -1, bad: -1)
+    var p := HeadPos(hend: -1, bad: -1, ..zero)
     for {
         p = HeadScan(b[..], p, e)
         if p.bad >= 0 {
@@ -101,9 +109,7 @@ Tunnel(a: &Arena, io: Io, c: &net.Conn, host: str, port: int, limit: int): Error
     if p.hend > limit {
         fail TooLarge
     }
-    text := rt.StrFrom(b[p.s..p.hend]) else {
-        fail BadRequest(offset: p.skipped + Utf8Bad(b[p.s..p.hend]))
-    }
+    text := rt.StrFrom(b[p.s..p.hend]) else fail BadRequest(offset: p.skipped + Utf8Bad(b[p.s..p.hend]))
     h := try ParseHead(a, text, true, p.skipped)
     if h.status < 200 || h.status > 299 {
         // A refusal may carry a body (an error page): the status decides,

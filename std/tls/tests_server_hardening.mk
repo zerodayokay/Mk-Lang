@@ -89,7 +89,17 @@ impl Wire for ShCaptureWire {
 
     Write(mut self, suite: Suite, secret: &Secret, app: bool): Error!void {}
 
-    Tls12(mut self, h: &Heap, a: &Arena, io: Io, c: &Config, hs: mut Hs, m: &Hello, n: int, name: str): Error!Chosen {
+    Tls12(
+        mut self,
+        h: &Heap,
+        a: &Arena,
+        io: Io,
+        c: &Config,
+        hs: mut Hs,
+        m: &Hello,
+        n: int,
+        name: str,
+    ): Error!Chosen {
         fail Unsupported
     }
 
@@ -302,7 +312,10 @@ test "Expired mTLS client certificate cannot resume past its NotAfter" (sys: &Sy
     var ccfg := DefaultConfig
     ccfg.roots = some(&p.server_roots)
     ccfg.resume = true
-    ccfg.client_identity = some(CertIdentity(chain: short_chain, key: SigningKey.Standard(key: &short_key)))
+    ccfg.client_identity = some(CertIdentity(
+        chain: short_chain,
+        key: SigningKey.Standard(key: &short_key),
+    ))
 
     // t = 0s: initial full mTLS handshake succeeds and yields a session ticket.
     r0 := SeRunOnce(h, io, &l, &scfg, &ccfg, "api.example.test")
@@ -340,10 +353,15 @@ test "Expired mTLS client certificate cannot resume past its NotAfter" (sys: &Sy
 ShRejectsSni(ch: &ClientHello, scfg: &Config): (rejected: bool, alert: u8) {
     var alert: u8 = 0
     var no_alert := false
-    _ = ReadOfferWith(mut alert, mut no_alert, ch, scfg, 0, false) else {
-        return (rejected: true, alert: alert)
-    }
-    return (rejected: false, alert: alert)
+    _ = ReadOfferWith(
+        mut alert,
+        mut no_alert,
+        ch,
+        scfg,
+        0,
+        false,
+    ) else return (rejected: true, alert)
+    return (rejected: false, alert)
 }
 
 test "Hostile SNI bytes are rejected and unknown SNI name_type does not set o.sni" (sys: &System) {
@@ -358,7 +376,25 @@ test "Hostile SNI bytes are rejected and unknown SNI name_type does not set o.sn
     bad_crlf: [10]u8 = [b'a', b'p', b'i', b'.', b't', b'e', b's', b't', 13, 10]
     bad_space: [9]u8 = [b'a', b'p', b'i', b' ', b'.', b't', b'e', b's', b't']
     bad_nonascii: [9]u8 = [b'a', b'p', b'i', b'.', 0xC3, 0xA9, b'.', b'c', b'o']
-    bad_dot: [17]u8 = [b'a', b'p', b'i', b'.', b'e', b'x', b'a', b'm', b'p', b'l', b'e', b'.', b't', b'e', b's', b't', b'.']
+    bad_dot: [17]u8 = [
+        b'a',
+        b'p',
+        b'i',
+        b'.',
+        b'e',
+        b'x',
+        b'a',
+        b'm',
+        b'p',
+        b'l',
+        b'e',
+        b'.',
+        b't',
+        b'e',
+        b's',
+        b't',
+        b'.',
+    ]
     bad_long: [256]u8 = [b'a'; 256]
 
     bad_cases: [6][]u8 = [&bad_nul, &bad_crlf, &bad_space, &bad_nonascii, &bad_dot, &bad_long]
@@ -428,7 +464,16 @@ test "Backward clock skew clamps ticket lifetime and negative issued rejects cle
     now_ms := time.Wall(io).UnixNanos() / 1_000_000
     skewed_issued := now_ms + 3_600_000
     var cw := ShCaptureWire(buf: [0; 1024], len: 0)
-    try SendTicketConfig(io, mut cw, &scfg, Suite.Aes128Gcm, &res, skewed_issued, b"api.example.test", &peer)
+    try SendTicketConfig(
+        io,
+        mut cw,
+        &scfg,
+        Suite.Aes128Gcm,
+        &res,
+        skewed_issued,
+        b"api.example.test",
+        &peer,
+    )
     Assert(cw.len > 4)
     nt := try ParseNewTicket(cw.buf[4..cw.len])
     Assert(nt.lifetime <= 60 && nt.lifetime > 0)
@@ -445,4 +490,59 @@ test "Backward clock skew clamps ticket lifetime and negative issued rejects cle
     Assert(TicketLeftSecs(now_ms, now_ms, 3600, true, now_ms + 120_000) == 120)
     Assert(TicketLeftSecs(now_ms + 120_000, now_ms, 3600, true, now_ms + 120_000) == 0)
     Assert(TicketLeftSecs(now_ms + 130_000, now_ms, 3600, true, now_ms + 120_000) == 0)
+}
+
+test "TLS 1.3 resumption neither keeps nor offers tickets when insecure_skip_verify or insecure_skip_hostname is set" (sys: &System) {
+    a := sys.arena
+    p := try SeLoadPki(a)
+    var sm := try sim.Sim.New(a, 607)
+    defer sm.Free()
+    io := sm.Io()
+
+    var tk := TicketKey.FromBytes([0x5A; 32])
+    defer tk.Wipe()
+    tkeys: [1]TicketKey = [tk]
+    std_ids: [1]Identity = [Identity(chain: p.api_chain, key: &p.api_key)]
+    var scfg := DefaultConfig
+    scfg.identities = &std_ids
+    scfg.ticket_keys = &tkeys
+
+    l := try net.Listen(io, SeAddr)
+    defer l.Close()
+
+    // 1. Control: verified handshake with resume=true keeps a ticket and resumes.
+    var verified_cfg := DefaultConfig
+    verified_cfg.roots = some(&p.server_roots)
+    verified_cfg.resume = true
+    r1 := SeRunOnce(sys.heap, io, &l, &scfg, &verified_cfg, "api.example.test")
+    Assert(r1.client.echoed && r1.server.echoed && !r1.client.resumed)
+    var valid_sess := r1.session.Must()
+    defer valid_sess.Wipe()
+
+    verified_cfg.session = some(&valid_sess)
+    r2 := SeRunOnce(sys.heap, io, &l, &scfg, &verified_cfg, "api.example.test")
+    Assert(r2.client.echoed && r2.server.echoed && r2.client.resumed && r2.server.resumed)
+
+    // 2. insecure_skip_verify=true: must neither keep a ticket nor offer valid_sess.
+    var skip_v := DefaultConfig
+    skip_v.resume = true
+    skip_v.insecure_skip_verify = true
+    r3 := SeRunOnce(sys.heap, io, &l, &scfg, &skip_v, "api.example.test")
+    Assert(r3.client.echoed && r3.server.echoed && !r3.client.resumed && r3.session.IsNone())
+
+    skip_v.session = some(&valid_sess)
+    r4 := SeRunOnce(sys.heap, io, &l, &scfg, &skip_v, "api.example.test")
+    Assert(r4.client.echoed && r4.server.echoed && !r4.client.resumed && !r4.server.resumed && r4.session.IsNone())
+
+    // 3. insecure_skip_hostname=true: must neither keep a ticket nor offer valid_sess.
+    var skip_h := DefaultConfig
+    skip_h.roots = some(&p.server_roots)
+    skip_h.resume = true
+    skip_h.insecure_skip_hostname = true
+    r5 := SeRunOnce(sys.heap, io, &l, &scfg, &skip_h, "api.example.test")
+    Assert(r5.client.echoed && r5.server.echoed && !r5.client.resumed && r5.session.IsNone())
+
+    skip_h.session = some(&valid_sess)
+    r6 := SeRunOnce(sys.heap, io, &l, &scfg, &skip_h, "api.example.test")
+    Assert(r6.client.echoed && r6.server.echoed && !r6.client.resumed && !r6.server.resumed && r6.session.IsNone())
 }

@@ -47,18 +47,7 @@ CtrlReader.New(a: &Alloc, s: net.MuxStream): OutOfMemory!CtrlReader {
     for _ in 0..4096 {
         try b.Push(a, 0)
     }
-    return CtrlReader(
-        stream: s,
-        buf: b,
-        pos: 0,
-        end: 0,
-        seen_settings: false,
-        in_frame: false,
-        have_hdr: false,
-        frame_kind: 0,
-        frame_len: 0,
-        fin: false,
-    )
+    return CtrlReader(stream: s, buf: b, ..zero)
 }
 
 CtrlReader.Free(self, a: &Alloc, m: &net.Mux) {
@@ -112,11 +101,7 @@ PollState.Free(self, a: &Alloc, m: &net.Mux) {
         none {}
     }
     var pu := pending_uni
-    for {
-        p := pu.Pop() else {
-            break
-        }
-        PendingUni(stream, ..) := p
+    for PendingUni(stream, ..) := pu.Pop() {
         m.Release(stream)
     }
     pu.FreeEmpty(a)
@@ -143,10 +128,7 @@ linear view struct SessionInner {
 SessionInner.Free(self, a: &Alloc, m: &net.Mux) {
     SessionInner(accept_q, qdec, ..) := self
     var aq := accept_q
-    for {
-        s := aq.Pop() else {
-            break
-        }
+    for s := aq.Pop() {
         m.Release(s)
     }
     aq.FreeEmpty(a)
@@ -175,10 +157,7 @@ export linear mut view struct Session {
 /// allocates nothing.
 impl Free for Session {
     Free(self, a: &Alloc) {
-        Session(m, heap, poll_mu, ctrl_wr_mu, qdec_wr_mu, state_mu, accept_ev, qpack_epoch, ..) := self
-        _ = heap
-        _ = accept_ev
-        _ = qpack_epoch
+        Session(m, poll_mu, ctrl_wr_mu, qdec_wr_mu, state_mu, ..) := self
         poll_mu.Into().Free(a, m)
         ReleaseOptStream(m, ctrl_wr_mu.Into())
         ReleaseOptStream(m, qdec_wr_mu.Into())
@@ -191,7 +170,7 @@ NormMuxErr(e: net.Error): Error {
     return match e {
         net.StreamReset(code) { net.StreamReset(code: NormError(code)) }
         net.MuxClosed(code, app, peer) {
-            net.MuxClosed(code: if app { NormError(code) } else { code }, app: app, peer: peer)
+            net.MuxClosed(code: if app { NormError(code) } else { code }, app, peer)
         }
         _ { e }
     }
@@ -206,11 +185,11 @@ ReleaseOptStream(m: &net.Mux, opt: ?net.MuxStream) {
 // RecordFatal stores the first connection-level Violation and wakes waiters.
 Session.RecordFatal(&self, io: Io, code: u64): Violation {
     var g := self.state_mu.Lock(io.NoCancel()).Must()
-    st := mut *g.Mut()
+    st := g.Mut()
     v := if prev := st.fatal_err {
         prev
     } else {
-        nv := Violation(code: code, stream: -1)
+        nv := Violation(code, stream: -1)
         st.fatal_err = some(nv)
         nv
     }
@@ -223,7 +202,7 @@ Session.RecordFatal(&self, io: Io, code: u64): Violation {
 // CheckFatal returns an error if the session has already failed fatally.
 Session.CheckFatal(&self, io: Io): Error!void {
     var g := self.state_mu.Lock(io.NoCancel()).Must()
-    st := &*g.Ref()
+    st := g.Ref()
     fe := st.fatal_err
     cl := st.closed
     g.Unlock()
@@ -237,24 +216,26 @@ Session.CheckFatal(&self, io: Io): Error!void {
 
 // OpenQpackDecoderStream opens the QPACK decoder stream (0x03) when qc > 0.
 OpenQpackDecoderStream(io: Io, m: &net.Mux): Error!net.MuxStream {
-    qd := (m.Open(io, true, true) else e {
-        fail NormMuxErr(e)
-    }) else {
-        fail Closed
-    }
+    qd := (m.Open(io, true, true) else e fail NormMuxErr(e)) else fail Closed
     onerr m.Release(qd)
     var qbuf: [8]u8 = [0; 8]
     qn := WriteVarint(mut qbuf, StreamQpackDecoder)
-    m.Write(io, &qd, qbuf[0..qn], false) else e {
-        fail NormMuxErr(e)
-    }
+    m.Write(io, &qd, qbuf[0..qn], false) else e fail NormMuxErr(e)
     return qd
 }
 
 // NewSession creates a client or server HTTP/3 Session, opens its control
 // stream (and QPACK decoder stream if qpack_cap > 0) and sends SETTINGS
 // immediately without waiting for peer data (RFC 9114 6.2.1, 7.2.4.2).
-NewSession(h: &Heap, io: Io, m: &net.Mux, header_bytes: int, is_server: bool, qpack_cap: int, qpack_blocked: int): Error!Box[Session] from h, m {
+NewSession(
+    h: &Heap,
+    io: Io,
+    m: &net.Mux,
+    header_bytes: int,
+    is_server: bool,
+    qpack_cap: int,
+    qpack_blocked: int,
+): Error!Box[Session] from h, m {
     hb := if header_bytes < 0 { 0 } else { header_bytes }
     qc := if qpack_cap < 0 { 0 } else { qpack_cap }
     qb := if qpack_blocked < 0 { 0 } else { qpack_blocked }
@@ -263,22 +244,22 @@ NewSession(h: &Heap, io: Io, m: &net.Mux, header_bytes: int, is_server: bool, qp
     var qdec := try fields.QDecoder.New(a, qc, qb, hb)
     onerr qdec.Free(a)
 
-    ctrl := (m.Open(io, true, true) else e {
-        fail NormMuxErr(e)
-    }) else {
-        fail Closed
-    }
+    ctrl := (m.Open(io, true, true) else e fail NormMuxErr(e)) else fail Closed
     onerr m.Release(ctrl)
 
     var sbuf: [128]u8 = [0; 128]
     tlen := WriteVarint(mut sbuf, StreamControl)
-    slen := EncodeSettings(mut sbuf[tlen..], some(Cast[u64](hb)), Cast[u64](qc), Cast[u64](qb), true)
+    slen := EncodeSettings(
+        mut sbuf[tlen..],
+        some(Cast[u64](hb)),
+        Cast[u64](qc),
+        Cast[u64](qb),
+        true,
+    )
     if tlen == 0 || slen == 0 {
         fail Violation(code: H3InternalError, stream: -1)
     }
-    m.Write(io, &ctrl, sbuf[0..tlen + slen], false) else e {
-        fail NormMuxErr(e)
-    }
+    m.Write(io, &ctrl, sbuf[0..tlen + slen], false) else e fail NormMuxErr(e)
 
     qdec_out: ?net.MuxStream = if qc > 0 {
         some(try OpenQpackDecoderStream(io, m))
@@ -295,23 +276,16 @@ NewSession(h: &Heap, io: Io, m: &net.Mux, header_bytes: int, is_server: bool, qp
     inner := SessionInner(
         accept_q: HeapList[net.MuxStream].New(a),
         peer_settings: InitialSettings,
-        peer_settings_received: false,
-        goaway_recv: none,
-        goaway_sent: none,
-        max_push_id_recv: none,
-        fatal_err: none,
-        closed: false,
-        serving: false,
-        reader_done: false,
         has_qdec_out: qc > 0,
-        qdec: qdec,
+        qdec,
         qenc: fields.QEncoder.New(),
         frames: NewFrameBucket(time.Now(io)),
+        ..zero
     )
     sess := Session(
-        m: m,
+        m,
         heap: h,
-        is_server: is_server,
+        is_server,
         header_bytes: hb,
         qpack_cap: qc,
         qpack_blocked: qb,
@@ -331,28 +305,52 @@ NewSession(h: &Heap, io: Io, m: &net.Mux, header_bytes: int, is_server: bool, qp
 /// Creates a client HTTP/3 Session over m, immediately sending the control
 /// stream and SETTINGS with MAX_FIELD_SECTION_SIZE = header_bytes (RFC 9114
 /// 6.2.1, 7.2.4.2). O(1) besides stream open; allocates on h.
-export Session.Client(h: &Heap, io: Io, m: &net.Mux, header_bytes: int): Error!Box[Session] from h, m {
+export Session.Client(
+    h: &Heap,
+    io: Io,
+    m: &net.Mux,
+    header_bytes: int,
+): Error!Box[Session] from h, m {
     return try NewSession(h, io, m, header_bytes, false, 0, 0)
 }
 
 /// Creates a server HTTP/3 Session over m, immediately sending the control
 /// stream and SETTINGS with MAX_FIELD_SECTION_SIZE = header_bytes (RFC 9114
 /// 6.2.1, 7.2.4.2). O(1) besides stream open; allocates on h.
-export Session.Server(h: &Heap, io: Io, m: &net.Mux, header_bytes: int): Error!Box[Session] from h, m {
+export Session.Server(
+    h: &Heap,
+    io: Io,
+    m: &net.Mux,
+    header_bytes: int,
+): Error!Box[Session] from h, m {
     return try NewSession(h, io, m, header_bytes, true, 0, 0)
 }
 
 /// Creates a client HTTP/3 Session with explicit QPACK dynamic table limits
 /// (qpack_cap, qpack_blocked) advertised in SETTINGS. O(qpack_cap); allocates
 /// on h.
-export Session.ClientWithQpack(h: &Heap, io: Io, m: &net.Mux, header_bytes: int, qpack_cap: int, qpack_blocked: int): Error!Box[Session] from h, m {
+export Session.ClientWithQpack(
+    h: &Heap,
+    io: Io,
+    m: &net.Mux,
+    header_bytes: int,
+    qpack_cap: int,
+    qpack_blocked: int,
+): Error!Box[Session] from h, m {
     return try NewSession(h, io, m, header_bytes, false, qpack_cap, qpack_blocked)
 }
 
 /// Creates a server HTTP/3 Session with explicit QPACK dynamic table limits
 /// (qpack_cap, qpack_blocked) advertised in SETTINGS. O(qpack_cap); allocates
 /// on h.
-export Session.ServerWithQpack(h: &Heap, io: Io, m: &net.Mux, header_bytes: int, qpack_cap: int, qpack_blocked: int): Error!Box[Session] from h, m {
+export Session.ServerWithQpack(
+    h: &Heap,
+    io: Io,
+    m: &net.Mux,
+    header_bytes: int,
+    qpack_cap: int,
+    qpack_blocked: int,
+): Error!Box[Session] from h, m {
     return try NewSession(h, io, m, header_bytes, true, qpack_cap, qpack_blocked)
 }
 
@@ -366,7 +364,7 @@ export Session.PeerAddr(&self): ?net.Addr {
 /// arrived (RFC 9114 7.2.6). O(1); allocates nothing.
 export Session.Goaway(&self): ?i64 {
     var g := self.state_mu.Lock(core.IoMasked(rt.NativeIo())).Must()
-    v := (&*g.Ref()).goaway_recv
+    v := g.Ref().goaway_recv
     g.Unlock()
     return v
 }
@@ -375,7 +373,7 @@ export Session.Goaway(&self): ?i64 {
 /// arrives, RFC 9114 7.2.4.2). O(1); allocates nothing.
 export Session.PeerSettings(&self): Settings {
     var g := self.state_mu.Lock(core.IoMasked(rt.NativeIo())).Must()
-    v := (&*g.Ref()).peer_settings
+    v := g.Ref().peer_settings
     g.Unlock()
     return v
 }
@@ -394,7 +392,7 @@ export Session.SendGoaway(&self, io: Io, id: i64): Error!void {
     defer cw.Unlock()
 
     var g := self.state_mu.Lock(io.NoCancel()).Must()
-    st := mut *g.Mut()
+    st := g.Mut()
     if v := st.fatal_err {
         g.Unlock()
         fail v
@@ -418,9 +416,7 @@ export Session.SendGoaway(&self, io: Io, id: i64): Error!void {
         fail Violation(code: H3IdError, stream: -1)
     }
     if ctrl := &*cw.Ref() {
-        self.m.Write(io, ctrl, buf[0..n], false) else e {
-            fail NormMuxErr(e)
-        }
+        self.m.Write(io, ctrl, buf[0..n], false) else e fail NormMuxErr(e)
     } else {
         fail Closed
     }
@@ -436,7 +432,7 @@ export Session.KeepAlive(&self, io: Io): Error!void {
     if ctrl := &*cw.Ref() {
         var buf: [16]u8 = [0; 16]
         n := WriteFrameHeader(mut buf, GreaseId(0), 0)
-        self.m.Write(io, ctrl, buf[0..n], false) else e { fail NormMuxErr(e) }
+        self.m.Write(io, ctrl, buf[0..n], false) else e fail NormMuxErr(e)
         return
     }
     fail Closed
@@ -457,16 +453,14 @@ Session.FlushQpackDecoder(&self, io: Io): Error!void {
     var buf: [256]u8 = [0; 256]
     for {
         var g := self.state_mu.Lock(io.NoCancel()).Must()
-        st := mut *g.Mut()
+        st := g.Mut()
         n := st.qdec.Owed(mut buf)
         g.Unlock()
         if n == 0 {
             return
         }
         if qout := &*qw.Ref() {
-            self.m.Write(io, qout, buf[0..n], false) else e {
-                fail NormMuxErr(e)
-            }
+            self.m.Write(io, qout, buf[0..n], false) else e fail NormMuxErr(e)
         } else {
             return
         }
@@ -480,7 +474,7 @@ Session.FlushOwedQpack(&self, io: Io): Error!void {
     {
         var g := self.state_mu.Lock(io.NoCancel()).Must()
         defer g.Unlock()
-        has_qout = (&*g.Ref()).has_qdec_out
+        has_qout = g.Ref().has_qdec_out
     }
     if has_qout {
         try self.FlushQpackDecoder(io)
@@ -504,26 +498,24 @@ Session.ApplyControlFrame(&self, io: Io, kind: u64, payload: []u8): Error!void {
         var next := InitialSettings
         next.Apply(a, payload) else e {
             match e {
-                Violation(code, stream: _) { fail self.RecordFatal(io, code) }
+                Violation(code, ..) { fail self.RecordFatal(io, code) }
                 OutOfMemory { fail OutOfMemory }
             }
         }
         var g := self.state_mu.Lock(io.NoCancel()).Must()
         defer g.Unlock()
-        st := mut *g.Mut()
+        st := g.Mut()
         st.peer_settings = next
         st.peer_settings_received = true
         return
     }
     if kind == FrameGoaway {
-        id := ParseSingleIdPayload(payload) else e {
-            fail self.RecordFatal(io, e.code)
-        }
+        id := ParseSingleIdPayload(payload) else e fail self.RecordFatal(io, e.code)
         if !self.is_server && id % 4 != 0 {
             fail self.RecordFatal(io, H3IdError)
         }
         var g := self.state_mu.Lock(io.NoCancel()).Must()
-        st := mut *g.Mut()
+        st := g.Mut()
         if prev := st.goaway_recv {
             if Cast[i64](id) > prev {
                 g.Unlock()
@@ -535,17 +527,13 @@ Session.ApplyControlFrame(&self, io: Io, kind: u64, payload: []u8): Error!void {
         return
     }
     if kind == FrameCancelPush {
-        _ = ParseSingleIdPayload(payload) else e {
-            fail self.RecordFatal(io, e.code)
-        }
+        _ = ParseSingleIdPayload(payload) else e fail self.RecordFatal(io, e.code)
         fail self.RecordFatal(io, H3IdError)
     }
     if kind == FrameMaxPushId {
-        push_id := ParseSingleIdPayload(payload) else e {
-            fail self.RecordFatal(io, e.code)
-        }
+        push_id := ParseSingleIdPayload(payload) else e fail self.RecordFatal(io, e.code)
         var g := self.state_mu.Lock(io.NoCancel()).Must()
-        st := mut *g.Mut()
+        st := g.Mut()
         if prev := st.max_push_id_recv {
             if push_id < prev {
                 g.Unlock()
@@ -583,9 +571,7 @@ Session.DrainControl(&self, io: Io, cr: mut CtrlReader): Error!void {
                 if avail == 0 {
                     break
                 }
-                hdr := ParseFrameHeader(cr.buf.Items()[cr.pos..cr.end]) else {
-                    break
-                }
+                hdr := ParseFrameHeader(cr.buf.Items()[cr.pos..cr.end]) else break
                 cr.pos += hdr.header_len
                 cr.in_frame = true
                 if !cr.seen_settings {
@@ -626,12 +612,10 @@ Session.DrainControl(&self, io: Io, cr: mut CtrlReader): Error!void {
         }
         got := (self.m.Read(io, &cr.stream, mut cr.buf.ItemsMut()[cr.end..], false) else e {
             match e {
-                net.StreamReset(code: _) { fail self.RecordFatal(io, H3ClosedCriticalStream) }
+                net.StreamReset { fail self.RecordFatal(io, H3ClosedCriticalStream) }
                 _ { fail NormMuxErr(e) }
             }
-        }) else {
-            return
-        }
+        }) else return
         if got == 0 {
             if cr.in_frame || cr.have_hdr || cr.end > cr.pos {
                 fail self.RecordFatal(io, H3FrameError)
@@ -657,19 +641,17 @@ Session.DrainQpackEnc(&self, io: Io, qs: mut UniBufStream): Error!void {
         }
         got := (self.m.Read(io, &qs.stream, mut qs.buf.ItemsMut()[qs.len..], false) else e {
             match e {
-                net.StreamReset(code: _) { fail self.RecordFatal(io, H3ClosedCriticalStream) }
+                net.StreamReset { fail self.RecordFatal(io, H3ClosedCriticalStream) }
                 _ { fail NormMuxErr(e) }
             }
-        }) else {
-            return
-        }
+        }) else return
         if got == 0 {
             fail self.RecordFatal(io, H3ClosedCriticalStream)
         }
         qs.len += got
 
         var g := self.state_mu.Lock(io.NoCancel()).Must()
-        st := mut *g.Mut()
+        st := g.Mut()
         cons := st.qdec.Instructions(a, qs.buf.Items()[0..qs.len]) else e {
             g.Unlock()
             match e {
@@ -710,19 +692,17 @@ Session.DrainQpackDec(&self, io: Io, qs: mut UniBufStream): Error!void {
     for {
         got := (self.m.Read(io, &qs.stream, mut qs.buf.ItemsMut()[qs.len..], false) else e {
             match e {
-                net.StreamReset(code: _) { fail self.RecordFatal(io, H3ClosedCriticalStream) }
+                net.StreamReset { fail self.RecordFatal(io, H3ClosedCriticalStream) }
                 _ { fail NormMuxErr(e) }
             }
-        }) else {
-            return
-        }
+        }) else return
         if got == 0 {
             fail self.RecordFatal(io, H3ClosedCriticalStream)
         }
         qs.len += got
 
         var g := self.state_mu.Lock(io.NoCancel()).Must()
-        st := &*g.Ref()
+        st := g.Ref()
         cons := st.qenc.PeerInstructions(qs.buf.Items()[0..qs.len]) else {
             g.Unlock()
             fail self.RecordFatal(io, QpackDecoderStreamError)
@@ -748,12 +728,10 @@ Session.StepPendingUni(&self, io: Io, p: mut PendingUni): Error!(done: bool, sty
     if p.len == 0 {
         got := (self.m.Read(io, &p.stream, mut p.buf[0..1], false) else e {
             match e {
-                net.StreamReset(code: _) { return (done: true, stype: u64(0xFFFF)) }
+                net.StreamReset { return (done: true, stype: u64(0xFFFF)) }
                 _ { fail NormMuxErr(e) }
             }
-        }) else {
-            return (done: false, stype: 0)
-        }
+        }) else return (done: false, stype: 0)
         if got == 0 {
             return (done: true, stype: u64(0xFFFF))
         }
@@ -763,12 +741,10 @@ Session.StepPendingUni(&self, io: Io, p: mut PendingUni): Error!(done: bool, sty
     for p.len < need {
         got := (self.m.Read(io, &p.stream, mut p.buf[p.len..need], false) else e {
             match e {
-                net.StreamReset(code: _) { return (done: true, stype: u64(0xFFFF)) }
+                net.StreamReset { return (done: true, stype: u64(0xFFFF)) }
                 _ { fail NormMuxErr(e) }
             }
-        }) else {
-            return (done: false, stype: 0)
-        }
+        }) else return (done: false, stype: 0)
         if got == 0 {
             return (done: true, stype: u64(0xFFFF))
         }
@@ -847,9 +823,7 @@ Session.DispatchUniStream(&self, io: Io, ps: mut PollState, s: net.MuxStream, st
     // Unknown or GREASE stream type -> STOP_SENDING(H3_STREAM_CREATION_ERROR) and discard.
     self.m.Stop(&s, H3StreamCreationError)
     self.m.Release(s)
-    self.ChargeFrame(io) else e {
-        return some(e)
-    }
+    self.ChargeFrame(io) else e return some(e)
     return none
 }
 
@@ -869,38 +843,30 @@ Session.PollStreams(&self, io: Io, accept_bidi: bool): Error!void {
     var pg := try self.poll_mu.Lock(io)
     defer pg.Unlock()
     try self.CheckFatal(io)
-    ps := mut *pg.Mut()
+    ps := pg.Mut()
     a := self.heap.Alloc()
 
     // 1. Accept any newly opened peer bidirectional streams.
-    for accept_bidi {
-        bs := (self.m.Accept(io, false, false) else e {
-            fail NormMuxErr(e)
-        }) else {
-            break
-        }
-        if !self.is_server {
-            self.m.Release(bs)
-            fail self.RecordFatal(io, H3StreamCreationError)
-        }
-        var g := self.state_mu.Lock(io.NoCancel()).Must()
-        st := mut *g.Mut()
-        st.accept_q.Push(a, bs) else {
+    if accept_bidi {
+        for bs := (self.m.Accept(io, false, false) else e fail NormMuxErr(e)) {
+            if !self.is_server {
+                self.m.Release(bs)
+                fail self.RecordFatal(io, H3StreamCreationError)
+            }
+            var g := self.state_mu.Lock(io.NoCancel()).Must()
+            st := g.Mut()
+            st.accept_q.Push(a, bs) else {
+                g.Unlock()
+                self.m.Release(bs)
+                fail OutOfMemory
+            }
             g.Unlock()
-            self.m.Release(bs)
-            fail OutOfMemory
+            self.accept_ev.NotifyOne()
         }
-        g.Unlock()
-        self.accept_ev.NotifyOne()
     }
 
     // 2. Accept any newly opened peer unidirectional streams.
-    for {
-        us := (self.m.Accept(io, true, false) else e {
-            fail NormMuxErr(e)
-        }) else {
-            break
-        }
+    for us := (self.m.Accept(io, true, false) else e fail NormMuxErr(e)) {
         var pu := PendingUni(stream: us, buf: [0; 8], len: 0)
         res := self.StepPendingUni(io, mut pu) else e {
             PendingUni(stream: strm, ..) := pu
@@ -962,7 +928,7 @@ Session.PollStreams(&self, io: Io, accept_bidi: bool): Error!void {
 // CollectUniIds fills ids_buf with up to 16 active peer uni stream ids.
 Session.CollectUniIds(&self, io: Io, ids_buf: mut [16]i64): int {
     var pg := self.poll_mu.Lock(io.NoCancel()).Must()
-    ps := &*pg.Ref()
+    ps := pg.Ref()
     var n := 0
     if pc := &ps.peer_ctrl {
         ids_buf[n] = pc.stream.Id()
@@ -992,9 +958,7 @@ Session.CollectUniIds(&self, io: Io, ids_buf: mut [16]i64): int {
 Session.WaitStep(&self, io: Io, incoming: bool): Error!void {
     var ids_buf: [16]i64 = [0; 16]
     n := self.CollectUniIds(io, mut ids_buf)
-    _ = self.m.Wait(io, ids_buf[0..n], incoming) else e {
-        fail NormMuxErr(e)
-    }
+    _ = self.m.Wait(io, ids_buf[0..n], incoming) else e fail NormMuxErr(e)
 }
 
 // Updating the generation before waking preserves inserts that land

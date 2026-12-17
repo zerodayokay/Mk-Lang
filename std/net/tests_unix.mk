@@ -65,9 +65,7 @@ HexLow(d: u8): u8 {
 UxReadExact(c: &Stream, io: Io, dst: mut []u8): bool {
     var n := 0
     for n < dst.Len() {
-        k := c.Read(io, mut dst[n..]) else {
-            return false
-        }
+        k := c.Read(io, mut dst[n..]) else return false
         if k == 0 {
             return false
         }
@@ -80,9 +78,7 @@ UxReadExact(c: &Stream, io: Io, dst: mut []u8): bool {
 UxReadExactConn(c: &Conn, io: Io, dst: mut []u8): bool {
     var n := 0
     for n < dst.Len() {
-        k := c.Read(io, mut dst[n..]) else {
-            return false
-        }
+        k := c.Read(io, mut dst[n..]) else return false
         if k == 0 {
             return false
         }
@@ -231,7 +227,7 @@ UxPair(io: Io, l: &Listener, path: str): (tx: Stream, rx: Stream) {
         tx.Close()
         Panic("Accept failed on a Unix listener")
     }
-    return (tx: tx, rx: rx)
+    return (tx, rx)
 }
 
 // UxOs is e's OS code when e is Os, else -1.
@@ -276,9 +272,7 @@ UxFile(p: Passed): fs.File {
 
 // UxAcceptOne accepts one connection on l and closes it; *n counts it.
 UxAcceptOne(l: &Listener, io: Io, n: mut int) {
-    c := l.Accept(io) else {
-        return
-    }
+    c := l.Accept(io) else return
     *n += 1
     c.Close()
 }
@@ -306,9 +300,7 @@ UxDrainUntil(io: Io, rx: Stream, h: &Heap, n: mut int, z: mut bool, y: mut bool)
     var got := HeapList[Passed].New(a)
     var b: [4096]u8 = [0; 4096]
     for !*y {
-        k := rx.RecvHandles(a, io, mut b, mut got) else {
-            break
-        }
+        k := rx.RecvHandles(a, io, mut b, mut got) else break
         if k == 0 {
             break
         }
@@ -333,7 +325,10 @@ UxDrainUntil(io: Io, rx: Stream, h: &Heap, n: mut int, z: mut bool, y: mut bool)
 // the listing's own included: /proc/self/fd on Linux, /dev/fd on macOS
 // (which has no /proc).
 UxFds(sys: &System): int {
-    var d := fs.Dir.Open(sys.io, if Target.os == core.Os.Macos { "/dev/fd" } else { "/proc/self/fd" }).Must()
+    var d := fs.Dir.Open(
+        sys.io,
+        if Target.os == core.Os.Macos { "/dev/fd" } else { "/proc/self/fd" },
+    ).Must()
     var n := 0
     for {
         e := d.Next(sys.arena, sys.io).Must()
@@ -624,18 +619,20 @@ UxTimerFlag(io: Io, stop: &atomic.Atomic[u32]) {
     stop.Store(1, atomic.SeqCst)
 }
 
-UxReadySocketLoop(io: Io, a: Stream, b: Stream, stop: &atomic.Atomic[u32], count: &atomic.Atomic[i64]) {
+UxReadySocketLoop(
+    io: Io,
+    a: Stream,
+    b: Stream,
+    stop: &atomic.Atomic[u32],
+    count: &atomic.Atomic[i64],
+) {
     defer a.Close()
     defer b.Close()
     var msg: [4]u8 = [1, 2, 3, 4]
     var buf: [4]u8 = [0; 4]
     for stop.Load(atomic.SeqCst) == 0 {
-        a.WriteAll(io, &msg) else {
-            break
-        }
-        try_n := b.Read(io, mut buf) else {
-            break
-        }
+        a.WriteAll(io, &msg) else break
+        try_n := b.Read(io, mut buf) else break
         if try_n == 0 {
             break
         }

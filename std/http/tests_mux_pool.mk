@@ -125,7 +125,14 @@ test "MuxSlot 16-task Claim/Release contention with concurrent MarkDead tears do
     FreeMuxSlot(a, s)
 }
 
-MuxGateHandler(cnt: &raw.Atomic[int], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+MuxGateHandler(
+    cnt: &raw.Atomic[int],
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = a
     _ = req
     _ = link
@@ -141,9 +148,7 @@ MuxFetchOne(io: Io, h: &Heap, cli: &Client, url_str: str, ok: &raw.Atomic[int]) 
     pu := url.Parse(&ar, url_str, none).Must()
     hs := List[Header].New(&ar).Done()
     req := ClientRequest(method: "GET", url: &pu, headers: hs[..], body: "".AsBytes())
-    r := cli.Fetch(&ar, io, &req) else {
-        return
-    }
+    r := cli.Fetch(&ar, io, &req) else return
     for header in r.headers {
         Assert(header.name != ":status")
     }
@@ -152,13 +157,32 @@ MuxFetchOne(io: Io, h: &Heap, cli: &Client, url_str: str, ok: &raw.Atomic[int]) 
     }
 }
 
-MuxAcceptLoop(io: Io, h: &Heap, l: &net.Listener, o: &ServerOptions, accepted: &raw.Atomic[int], cnt: &raw.Atomic[int]) {
+MuxAcceptLoop(
+    io: Io,
+    h: &Heap,
+    l: &net.Listener,
+    o: &ServerOptions,
+    accepted: &raw.Atomic[int],
+    cnt: &raw.Atomic[int],
+) {
     var empty: [0]u8 = []
     scope cs := io.Scope() {
         for {
-            c := l.Accept(io) else { break }
+            c := l.Accept(io) else break
             _ = accepted.Add(1)
-            cs.go ServeH2[raw.Atomic[int], int](c.Conn(), h, io, o, cnt, h, none, some(MuxGateHandler), none, &empty, false)
+            cs.go ServeH2[raw.Atomic[int], int](
+                c.Conn(),
+                h,
+                io,
+                o,
+                cnt,
+                h,
+                none,
+                some(MuxGateHandler),
+                none,
+                &empty,
+                false,
+            )
         }
     }
 }
@@ -245,24 +269,55 @@ test "H2 client overflows h2_streams=2 across multiple MuxSlots" (sys: &System) 
     Assert(accepted.Load() >= 2)
 }
 
-MuxGoawayAcceptOne(io: Io, h: &Heap, l: &net.Listener, o: &ServerOptions, accepted: &raw.Atomic[int], cnt: &raw.Atomic[int]) {
+MuxGoawayAcceptOne(
+    io: Io,
+    h: &Heap,
+    l: &net.Listener,
+    o: &ServerOptions,
+    accepted: &raw.Atomic[int],
+    cnt: &raw.Atomic[int],
+) {
     var empty: [0]u8 = []
     // Connection 1 is served in a scope cancelled after its first request,
     // which ends it with GOAWAY(NO_ERROR); connection 2 is served until the
     // test's scope ends.
     scope s1 := io.Scope() {
-        c1 := l.Accept(io) else { return }
+        c1 := l.Accept(io) else return
         _ = accepted.Add(1)
-        s1.go ServeH2[raw.Atomic[int], int](c1.Conn(), h, io, o, cnt, h, none, some(MuxGateHandler), none, &empty, false)
+        s1.go ServeH2[raw.Atomic[int], int](
+            c1.Conn(),
+            h,
+            io,
+            o,
+            cnt,
+            h,
+            none,
+            some(MuxGateHandler),
+            none,
+            &empty,
+            false,
+        )
         for cnt.Load() < 1 {
-            io.Sleep(time.Millis(2)) else { break }
+            io.Sleep(time.Millis(2)) else break
         }
         s1.Cancel()
     }
     scope s2 := io.Scope() {
-        c2 := l.Accept(io) else { return }
+        c2 := l.Accept(io) else return
         _ = accepted.Add(1)
-        s2.go ServeH2[raw.Atomic[int], int](c2.Conn(), h, io, o, cnt, h, none, some(MuxGateHandler), none, &empty, false)
+        s2.go ServeH2[raw.Atomic[int], int](
+            c2.Conn(),
+            h,
+            io,
+            o,
+            cnt,
+            h,
+            none,
+            some(MuxGateHandler),
+            none,
+            &empty,
+            false,
+        )
     }
 }
 
@@ -322,9 +377,7 @@ MuxWaitDriven(io: Io, c: &Client, i: int, want: bool): bool {
         if MuxDrivenOf(MuxSlotAt(&c.mux, i).word.Load()) == want {
             return true
         }
-        io.Sleep(time.Millis(2)) else {
-            return false
-        }
+        io.Sleep(time.Millis(2)) else return false
     }
     return false
 }

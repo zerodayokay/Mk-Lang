@@ -45,9 +45,7 @@ LcCreditStream(io: Io, peer: &net.Conn, sid: u32, got: int, per: int, extra: int
     var inc: [4]u8 = [0; 4]
     LcPutU32(mut inc, Trunc[u32](got / per))
     for _ in 0..per + extra {
-        TestSendRawFrame(io, peer, TypeWindowUpdate, 0, sid, &inc) else {
-            return false
-        }
+        TestSendRawFrame(io, peer, TypeWindowUpdate, 0, sid, &inc) else return false
     }
     return true
 }
@@ -57,12 +55,8 @@ LcCreditStream(io: Io, peer: &net.Conn, sid: u32, got: int, per: int, extra: int
 LcReadEcho(a: &Alloc, io: Io, peer: &net.Conn, sid: u32): int {
     var got := 0
     for {
-        rf := TestReadFrame(a, io, peer) else {
-            return -2
-        }
-        tf := rf else {
-            return -2
-        }
+        rf := TestReadFrame(a, io, peer) else return -2
+        tf := rf else return -2
         if tf.kind == TypeGoaway && tf.payload.Len() >= 8 {
             calm := TestBeU32(tf.payload.Items()[4..8]) == EnhanceYourCalm
             tf.Free(a)
@@ -149,12 +143,8 @@ LcRun(sys: &System, n: int, per: int, extra: int, batch: int): (calm: bool, fini
             var p8: [8]u8 = [7; 8]
             TestSendRawFrame(sys.io, &cli_c, TypePing, 0, 0, &p8).Must()
             for {
-                rf := TestReadFrame(a, sys.io, &cli_c) else {
-                    break
-                }
-                tf := rf else {
-                    break
-                }
+                rf := TestReadFrame(a, sys.io, &cli_c) else break
+                tf := rf else break
                 pong := tf.kind == TypePing && (tf.flags & FlagAck) != 0
                 if tf.kind == TypeGoaway && tf.payload.Len() >= 8 {
                     calm = TestBeU32(tf.payload.Items()[4..8]) == EnhanceYourCalm
@@ -171,7 +161,7 @@ LcRun(sys: &System, n: int, per: int, extra: int, batch: int): (calm: bool, fini
     cli_c.Abandon()
     srv_box.Take(a).Abandon()
     _ = sink.Into()
-    return (calm: calm, finished: finished)
+    return (calm, finished)
 }
 
 test "RFC 9113 6.9: an H2 server keeps a client that credits each finished stream in 4 KiB updates for the DATA it received" (sys: &System) {

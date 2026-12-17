@@ -22,7 +22,7 @@ PtSupName(e: PtStop | Error): str {
         NotFound { "NotFound" }
         Denied { "Denied" }
         TooLarge { "TooLarge" }
-        Os(code: _) { "Os" }
+        Os(..) { "Os" }
         Canceled { "Canceled" }
         OutOfMemory { "OutOfMemory" }
         Unsupported { "Unsupported" }
@@ -157,11 +157,11 @@ PtQuery(io: Io, s: uint, cmd: u8, bad: mut PtBad): i64 {
 // these blocks, and four runs at once used up Windows' 16,384 dynamic
 // ports.
 PtAsk(io: Io, port: i64, cmd: u8, bad: mut PtBad): i64 {
-    s := PtDial(io, port, mut *bad)
+    s := PtDial(io, port, mut bad)
     if s == 0 {
         return 0
     }
-    v := PtQuery(io, s, cmd, mut *bad)
+    v := PtQuery(io, s, cmd, mut bad)
     if v != 0 {
         var sink: [16]u8 = [0; 16]
         for {
@@ -223,9 +223,7 @@ PtServe(io: Io, l: uint, id: [8]u8) {
 // itself with 4.
 PtWorker(sys: &System, l: &PtListener): PtStop!void {
     var id: [8]u8 = [0; 8]
-    sys.io.Random(mut id) else {
-        fail PtStop
-    }
+    sys.io.Random(mut id) else fail PtStop
     id[6] = id[6] | 1
     scope s := sys.io.Scope() {
         s.go PtServe(sys.io, l.h, id)
@@ -289,10 +287,10 @@ PtHas(ids: &[8]i64, n: int, x: i64): bool {
 // PtRelease.
 PtHold3(io: Io, port: i64, ids: mut [8]i64, ss: mut [3]uint, bad: mut PtBad) {
     for i in 0..3 {
-        ss[i] = PtDial(io, port, mut *bad)
+        ss[i] = PtDial(io, port, mut bad)
         ids[i] = 0
         if ss[i] != 0 {
-            ids[i] = PtQuery(io, ss[i], 104, mut *bad)
+            ids[i] = PtQuery(io, ss[i], 104, mut bad)
         }
     }
 }
@@ -362,7 +360,10 @@ test "Supervise: a worker's panic restarts that worker while the others keep ser
         }
         Exit(7)
     }
-    var r := PtSeen(before: [0; 8], after: [0; 8], panicked: 0, asks: 0, stale: 0, bad: PtBad(canceled: 0, dial: 0, short: 0, os: 0))
+    var r := PtSeen(
+        bad: PtBad(canceled: 0, dial: 0, short: 0, os: 0),
+        ..zero
+    )
     var got := ""
     t0 := Now(sys.io)
     scope s := sys.io.Scope() {
@@ -378,7 +379,11 @@ test "Supervise: a worker's panic restarts that worker while the others keep ser
     bc := r.bad.canceled
     bo := r.bad.os
     st := r.stale
-    _ = Print(mut out, "new {nw} dial {bd} short {bs} canceled {bc} os {bo} stale {st}\n", (nw, bd, bs, bc, bo, st)) else {
+    _ = Print(
+        mut out,
+        "new {nw} dial {bd} short {bs} canceled {bc} os {bo} stale {st}\n",
+        (nw, bd, bs, bc, bo, st),
+    ) else {
     }
     _ = out.Flush() else {
     }
@@ -402,7 +407,7 @@ PtTimer(s: &Scope, io: Io, d: i64) {
 // PtCount asks port until canceled or, during startup, the first reply.
 PtCount(io: Io, port: i64, n: mut int, first: bool) {
     for {
-        var bad := PtBad(canceled: 0, dial: 0, short: 0, os: 0)
+        var bad := Zero[PtBad]()
         v := PtAsk(io, port, 105, mut bad)
         if bad.canceled > 0 {
             return
@@ -415,9 +420,7 @@ PtCount(io: Io, port: i64, n: mut int, first: bool) {
         }
         // 1 ms between asks: the block needs one served ask, and an
         // unpaced loop made thousands of connections a round.
-        io.Sleep(core.DurationOf(1_000_000)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(1_000_000)) else return
     }
 }
 
@@ -427,14 +430,14 @@ PtCount(io: Io, port: i64, n: mut int, first: bool) {
 PtServing(s: &Scope, io: Io, port: i64, d: i64, n: mut int) {
     scope startup := io.Scope() {
         startup.CancelAfter(core.DurationOf(20_000_000_000))
-        PtCount(io, port, mut *n, true)
+        PtCount(io, port, mut n, true)
     }
     if *n == 0 {
         s.Cancel()
         return
     }
     s.CancelAfter(core.DurationOf(d))
-    PtCount(io, port, mut *n, false)
+    PtCount(io, port, mut n, false)
 }
 
 // The worker serves one ask and exits. The block reads Slot's trace
@@ -453,7 +456,7 @@ test "Supervise: a worker that keeps exiting is restarted three times at once, t
         return
     }
     var n := 0
-    var bad := PtBad(canceled: 0, dial: 0, short: 0, os: 0)
+    var bad := Zero[PtBad]()
     var got := ""
     // Edge: stored before SuperviseOn starts the slot's task, so the slot
     // logs from its first start (SlotTraced).
@@ -483,7 +486,11 @@ test "Supervise: a worker that keeps exiting is restarted three times at once, t
     var out := sys.Stdout()
     bd := bad.dial
     bs := bad.short
-    _ = Print(mut out, "asks {n} dial {bd} short {bs} took {took} trace{rep}\n", (n, bd, bs, took, rep)) else {
+    _ = Print(
+        mut out,
+        "asks {n} dial {bd} short {bs} took {took} trace{rep}\n",
+        (n, bd, bs, took, rep),
+    ) else {
     }
     _ = out.Flush() else {
     }
@@ -495,7 +502,10 @@ test "Supervise: a worker that keeps exiting is restarted three times at once, t
     // life (PtDialWait's AddrInUse after its 40 waits, on a machine whose
     // dynamic ports TIME_WAIT holds), and PtLives asks again.
     if n != 6 || bad.short != 0 {
-        Panic(sys.arena.Fmt("asks {n} short {bs}, want 6 0 (dial {bd}); trace{rep}", (n, bs, bd, rep)).Must())
+        Panic(sys.arena.Fmt(
+            "asks {n} short {bs}, want 6 0 (dial {bd}); trace{rep}",
+            (n, bs, bd, rep),
+        ).Must())
     }
     why := PtBackoffCheck(sys.arena, &k, &at, &arg, m)
     if why != "" {
@@ -518,30 +528,32 @@ const PtLivesEvents: i64 = 18
 // watchdog's) ends it early. Asks keep 1 ms apart, as PtCount's.
 PtLives(s: &Scope, io: Io, port: i64, want: int, events: i64, n: mut int, bad: mut PtBad) {
     for *n < want {
-        v := PtAsk(io, port, 105, mut *bad)
+        v := PtAsk(io, port, 105, mut bad)
         if bad.canceled > 0 {
             return
         }
         if v > 0 {
             *n += 1
         }
-        io.Sleep(core.DurationOf(1_000_000)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(1_000_000)) else return
     }
     // Edge: the slot's store of n follows its stores of the event's
     // fields; this load only decides when to cancel.
     for SlotTrace.n.Load() < events {
-        io.Sleep(core.DurationOf(1_000_000)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(1_000_000)) else return
     }
     s.Cancel()
 }
 
 // PtTraceText is the trace as " kind@us:arg" per event, us the
 // microseconds since the first event, for the block's report.
-PtTraceText(a: &Arena, k: &[SlotTraceMax]i64, at: &[SlotTraceMax]i64, arg: &[SlotTraceMax]i64, m: int): str from a {
+PtTraceText(
+    a: &Arena,
+    k: &[SlotTraceMax]i64,
+    at: &[SlotTraceMax]i64,
+    arg: &[SlotTraceMax]i64,
+    m: int,
+): str from a {
     var t := a.Fmt(" ({m} events)", (m)).Must()
     for i in 0..m {
         kind := k[i]
@@ -578,7 +590,13 @@ PtTraceText(a: &Arena, k: &[SlotTraceMax]i64, at: &[SlotTraceMax]i64, arg: &[Slo
 // there could tell it from a slow wait under load. Nor is a delayed
 // restart's start bounded above (a Slot that oversleeps its backoff
 // passes).
-PtBackoffCheck(a: &Arena, k: &[SlotTraceMax]i64, at: &[SlotTraceMax]i64, arg: &[SlotTraceMax]i64, m: int): str from a {
+PtBackoffCheck(
+    a: &Arena,
+    k: &[SlotTraceMax]i64,
+    at: &[SlotTraceMax]i64,
+    arg: &[SlotTraceMax]i64,
+    m: int,
+): str from a {
     if m < 18 {
         return a.Fmt("{m} events, want at least 18", (m)).Must()
     }
@@ -597,7 +615,10 @@ PtBackoffCheck(a: &Arena, k: &[SlotTraceMax]i64, at: &[SlotTraceMax]i64, arg: &[
         late := at[i] - at[i - 1]
         if late >= BackoffFirst / 2 {
             r := j + 1
-            return a.Fmt("restart {r} was decided {late} ns after the exit before it", (r, late)).Must()
+            return a.Fmt(
+                "restart {r} was decided {late} ns after the exit before it",
+                (r, late),
+            ).Must()
         }
         if j == 5 {
             break
@@ -609,11 +630,17 @@ PtBackoffCheck(a: &Arena, k: &[SlotTraceMax]i64, at: &[SlotTraceMax]i64, arg: &[
         gap := at[i + 1] - at[i]
         if arg[i] == 0 && gap >= BackoffFirst / 2 {
             r := j + 1
-            return a.Fmt("restart {r} is at once but started {gap} ns after its decision", (r, gap)).Must()
+            return a.Fmt(
+                "restart {r} is at once but started {gap} ns after its decision",
+                (r, gap),
+            ).Must()
         }
         if arg[i] > 0 && gap < arg[i] {
             r := j + 1
-            return a.Fmt("restart {r} started {gap} ns after its decision, before its delay", (r, gap)).Must()
+            return a.Fmt(
+                "restart {r} started {gap} ns after its decision, before its delay",
+                (r, gap),
+            ).Must()
         }
     }
     return ""
@@ -655,7 +682,7 @@ test "Supervise: a failed first start of a worker is SuperviseOn's error, and no
     d := core.IoOpenDir(sys.io, ".")
     Assert(d.err == core.SysErr.None && d.value != 0)
     h := Trunc[uint](d.value)
-    l := PtListener(h: h)
+    l := PtListener(h)
     var got := ""
     t0 := Now(sys.io)
     SuperviseOn[PtStop, PtListener](sys, 3, h, &l, PtWorker) else e {
@@ -711,9 +738,7 @@ PrWorker(sys: &System, l: &net.Listener): net.Error!void {
 // is the port, 0 otherwise.
 PrAsk(io: Io, port: int, cmd: u8): int {
     var ab: [32]u8 = [0; 32]
-    c := PrDial(io, PrDec(mut ab, "127.0.0.1:", port)) else {
-        return 0
-    }
+    c := PrDial(io, PrDec(mut ab, "127.0.0.1:", port)) else return 0
     var q: [1]u8 = [cmd]
     c.WriteAll(io, &q) else {
         c.Close()
@@ -722,9 +747,7 @@ PrAsk(io: Io, port: int, cmd: u8): int {
     var got: [32]u8 = [0; 32]
     var n := 0
     for n < 32 {
-        k := c.Read(io, mut got[n..]) else {
-            break
-        }
+        k := c.Read(io, mut got[n..]) else break
         if k == 0 {
             break
         }
@@ -821,7 +844,7 @@ test "Supervise: the exported function over net.Listen restarts a worker that pa
 test "Supervise: three restarts at once, then 1 s doubling to 30 s; a slow restart is at once; a 60 s run resets" (sys: &System) {
     ms := i64(1_000_000)
     sec := i64(1_000_000_000)
-    var b := Backoff(at: [0; 3], n: 0, delay: 0)
+    var b := Zero[Backoff]()
     var t: i64 = 0
     // At the 30 s cap the restart three back is 60 s old every third
     // time, so that restart is at once: at most RestartBurst restarts in
@@ -839,7 +862,7 @@ test "Supervise: three restarts at once, then 1 s doubling to 30 s; a slow resta
     Assert(b.Next(t) == 0 && b.delay == 30 * sec)
     // A run of 60 s resets the delay: the next burst is three at once,
     // then 1 s again.
-    var c := Backoff(at: [0; 3], n: 0, delay: 0)
+    var c := Zero[Backoff]()
     t = 0
     for _ in 0..6 {
         t = t + c.Next(t) + ms
@@ -854,7 +877,7 @@ test "Supervise: three restarts at once, then 1 s doubling to 30 s; a slow resta
         t = t + d + ms
     }
     // A run just short of the period keeps it: the next backoff doubles.
-    var e := Backoff(at: [0; 3], n: 0, delay: 0)
+    var e := Zero[Backoff]()
     t = 0
     for _ in 0..6 {
         t = t + e.Next(t) + ms
@@ -875,7 +898,22 @@ test "Supervise: three restarts at once, then 1 s doubling to 30 s; a slow resta
 // Slot calls, checked for every error.
 test "Supervise: only Canceled ends a slot whose wait failed" (sys: &System) {
     Assert(WaitEnds(core.SysErr.Canceled))
-    var others: [14]core.SysErr = [core.SysErr.NotFound, core.SysErr.Exists, core.SysErr.Denied, core.SysErr.IsDirectory, core.SysErr.NotDirectory, core.SysErr.NoSpace, core.SysErr.InvalidPath, core.SysErr.Closed, core.SysErr.Refused, core.SysErr.Reset, core.SysErr.AddrInUse, core.SysErr.Unreachable, core.SysErr.InvalidAddress, core.SysErr.Other]
+    var others: [14]core.SysErr = [
+        core.SysErr.NotFound,
+        core.SysErr.Exists,
+        core.SysErr.Denied,
+        core.SysErr.IsDirectory,
+        core.SysErr.NotDirectory,
+        core.SysErr.NoSpace,
+        core.SysErr.InvalidPath,
+        core.SysErr.Closed,
+        core.SysErr.Refused,
+        core.SysErr.Reset,
+        core.SysErr.AddrInUse,
+        core.SysErr.Unreachable,
+        core.SysErr.InvalidAddress,
+        core.SysErr.Other,
+    ]
     for x in others {
         Assert(!WaitEnds(x))
     }

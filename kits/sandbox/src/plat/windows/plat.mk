@@ -67,7 +67,7 @@ export LinuxCloseFd(fd: i32): i64 {
 }
 
 WinLastError(k32: &dl.Library): i64 {
-    sym := k32.Symbol("GetLastError") else { return -1 }
+    sym := k32.Symbol("GetLastError") else return -1
     unsafe "GetLastError has signature fn(): u32 in kernel32.dll" {
         f := raw.FnFromAddr[fn(): u32](raw.Addr(sym))
         return i64(f())
@@ -87,18 +87,18 @@ export WinCreateJob(
     if ext_info.Len() < 144 {
         return (ok: false, err: 87, handle: 0)
     }
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else { return no }
+    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return no
     defer k32.Close(io)
 
-    s_create := k32.Symbol("CreateJobObjectW") else { return no }
-    s_set := k32.Symbol("SetInformationJobObject") else { return no }
-    s_close := k32.Symbol("CloseHandle") else { return no }
+    s_create := k32.Symbol("CreateJobObjectW") else return no
+    s_set := k32.Symbol("SetInformationJobObject") else return no
+    s_close := k32.Symbol("CloseHandle") else return no
 
     var name_ptr := raw.Null[u16]()
-    var wbuf := a.Slice[u16](0) else { return no }
+    var wbuf := a.Slice[u16](0) else return no
     if name.Len() > 0 {
-        w := text.ToUtf16(a, name) else { return no }
-        wbuf = a.Slice[u16](w.Len() + 1) else { return no }
+        w := text.ToUtf16(a, name) else return no
+        wbuf = a.Slice[u16](w.Len() + 1) else return no
         (mut wbuf[0..w.Len()]).CopyFrom(w)
         wbuf[w.Len()] = 0
         unsafe "wbuf is NUL-terminated UTF-16 valid until CreateJobObjectW returns" {
@@ -143,9 +143,9 @@ export WinCreateJob(
 
 /// WinAssignJob assigns proc_handle to Windows Job Object job.
 export WinAssignJob(io: Io, job: uint, proc_handle: uint): i64 {
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else { return 1 }
+    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return 1
     defer k32.Close(io)
-    s_assign := k32.Symbol("AssignProcessToJobObject") else { return 127 }
+    s_assign := k32.Symbol("AssignProcessToJobObject") else return 127
     unsafe "AssignProcessToJobObject(HANDLE, HANDLE): BOOL" {
         fn_assign := raw.FnFromAddr[fn(uint, uint): i32](raw.Addr(s_assign))
         if fn_assign(job, proc_handle) == 0 {
@@ -157,10 +157,18 @@ export WinAssignJob(io: Io, job: uint, proc_handle: uint): i64 {
 
 /// WinQueryJob reads JOBOBJECT_EXTENDED_LIMIT_INFORMATION back from job.
 export WinQueryJob(a: &Arena, io: Io, job: uint): (ok: bool, err: i64, out_ext_info: []u8) from a {
-    buf := a.Slice[u8](144) else { return (ok: false, err: 8, out_ext_info: "".AsBytes()) }
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else { return (ok: false, err: 1, out_ext_info: buf[..]) }
+    buf := a.Slice[u8](144) else return (ok: false, err: 8, out_ext_info: "".AsBytes())
+    k32 := dl.Open(
+        io,
+        "kernel32.dll",
+        dl.Search.System,
+    ) else return (ok: false, err: 1, out_ext_info: buf[..])
     defer k32.Close(io)
-    s_query := k32.Symbol("QueryInformationJobObject") else { return (ok: false, err: 127, out_ext_info: buf[..]) }
+    s_query := k32.Symbol("QueryInformationJobObject") else return (
+        ok: false,
+        err: 127,
+        out_ext_info: buf[..],
+    )
     unsafe "QueryInformationJobObject writes 144 bytes into buf" {
         fn_q := raw.FnFromAddr[fn(uint, i32, *u8, u32, *u32): i32](raw.Addr(s_query))
         var ret_len: u32 = 0
@@ -173,9 +181,9 @@ export WinQueryJob(a: &Arena, io: Io, job: uint): (ok: bool, err: i64, out_ext_i
 
 /// WinTerminateJob terminates all processes in job with exit_code.
 export WinTerminateJob(io: Io, job: uint, exit_code: u32): i64 {
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else { return 1 }
+    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return 1
     defer k32.Close(io)
-    s_term := k32.Symbol("TerminateJobObject") else { return 127 }
+    s_term := k32.Symbol("TerminateJobObject") else return 127
     unsafe "TerminateJobObject(HANDLE, UINT): BOOL" {
         fn_term := raw.FnFromAddr[fn(uint, u32): i32](raw.Addr(s_term))
         if fn_term(job, exit_code) == 0 {
@@ -187,9 +195,9 @@ export WinTerminateJob(io: Io, job: uint, exit_code: u32): i64 {
 
 /// WinCloseHandle closes a Win32 kernel handle.
 export WinCloseHandle(io: Io, handle: uint): bool {
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else { return false }
+    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return false
     defer k32.Close(io)
-    s_close := k32.Symbol("CloseHandle") else { return false }
+    s_close := k32.Symbol("CloseHandle") else return false
     unsafe "CloseHandle(HANDLE): BOOL" {
         fn_close := raw.FnFromAddr[fn(uint): i32](raw.Addr(s_close))
         return fn_close(handle) != 0
@@ -198,9 +206,9 @@ export WinCloseHandle(io: Io, handle: uint): bool {
 
 /// WinCurrentProcess returns GetCurrentProcess().
 export WinCurrentProcess(io: Io): uint {
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else { return 0 }
+    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return 0
     defer k32.Close(io)
-    s_cur := k32.Symbol("GetCurrentProcess") else { return 0 }
+    s_cur := k32.Symbol("GetCurrentProcess") else return 0
     unsafe "GetCurrentProcess(): HANDLE" {
         fn_cur := raw.FnFromAddr[fn(): uint](raw.Addr(s_cur))
         return fn_cur()
@@ -216,30 +224,52 @@ export WinCreateRestrictedToken(
     add_restricted_sid: bool,
 ): (ok: bool, err: i64, token: uint, is_restricted: bool, actual_rid: u32) {
     no := (ok: false, err: i64(1), token: uint(0), is_restricted: false, actual_rid: u32(0))
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else { return no }
+    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return no
     defer k32.Close(io)
-    adv := dl.Open(io, "advapi32.dll", dl.Search.System) else { return no }
+    adv := dl.Open(io, "advapi32.dll", dl.Search.System) else return no
     defer adv.Close(io)
 
-    s_cur := k32.Symbol("GetCurrentProcess") else { return no }
-    s_close := k32.Symbol("CloseHandle") else { return no }
-    s_open_tok := adv.Symbol("OpenProcessToken") else { return no }
-    s_restr := adv.Symbol("CreateRestrictedToken") else { return no }
-    s_is_r := adv.Symbol("IsTokenRestricted") else { return no }
-    s_alloc_sid := adv.Symbol("AllocateAndInitializeSid") else { return no }
-    s_free_sid := adv.Symbol("FreeSid") else { return no }
-    s_len_sid := adv.Symbol("GetLengthSid") else { return no }
-    s_set_tok := adv.Symbol("SetTokenInformation") else { return no }
-    s_get_tok := adv.Symbol("GetTokenInformation") else { return no }
-    s_sub_auth := adv.Symbol("GetSidSubAuthority") else { return no }
+    s_cur := k32.Symbol("GetCurrentProcess") else return no
+    s_close := k32.Symbol("CloseHandle") else return no
+    s_open_tok := adv.Symbol("OpenProcessToken") else return no
+    s_restr := adv.Symbol("CreateRestrictedToken") else return no
+    s_is_r := adv.Symbol("IsTokenRestricted") else return no
+    s_alloc_sid := adv.Symbol("AllocateAndInitializeSid") else return no
+    s_free_sid := adv.Symbol("FreeSid") else return no
+    s_len_sid := adv.Symbol("GetLengthSid") else return no
+    s_set_tok := adv.Symbol("SetTokenInformation") else return no
+    s_get_tok := adv.Symbol("GetTokenInformation") else return no
+    s_sub_auth := adv.Symbol("GetSidSubAuthority") else return no
 
     unsafe "advapi32.dll and kernel32.dll prototypes operate over stack buffers and owned token handles" {
         fn_cur := raw.FnFromAddr[fn(): uint](raw.Addr(s_cur))
         fn_close := raw.FnFromAddr[fn(uint): i32](raw.Addr(s_close))
         fn_open_tok := raw.FnFromAddr[fn(uint, u32, *uint): i32](raw.Addr(s_open_tok))
-        fn_restr := raw.FnFromAddr[fn(uint, u32, u32, *u8, u32, *u8, u32, *u8, *uint): i32](raw.Addr(s_restr))
+        fn_restr := raw.FnFromAddr[fn(
+            uint,
+            u32,
+            u32,
+            *u8,
+            u32,
+            *u8,
+            u32,
+            *u8,
+            *uint,
+        ): i32](raw.Addr(s_restr))
         fn_is_r := raw.FnFromAddr[fn(uint): i32](raw.Addr(s_is_r))
-        fn_alloc_sid := raw.FnFromAddr[fn(*u8, u8, u32, u32, u32, u32, u32, u32, u32, u32, **u8): i32](raw.Addr(s_alloc_sid))
+        fn_alloc_sid := raw.FnFromAddr[fn(
+            *u8,
+            u8,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            **u8,
+        ): i32](raw.Addr(s_alloc_sid))
         fn_free_sid := raw.FnFromAddr[fn(*u8): *u8](raw.Addr(s_free_sid))
         fn_len_sid := raw.FnFromAddr[fn(*u8): u32](raw.Addr(s_len_sid))
         fn_set_tok := raw.FnFromAddr[fn(uint, i32, *u8, u32): i32](raw.Addr(s_set_tok))
@@ -249,7 +279,13 @@ export WinCreateRestrictedToken(
         var cur_tok: uint = 0
         // MAXIMUM_ALLOWED (0x02000000).
         if fn_open_tok(fn_cur(), 0x02000000, raw.OfMut(mut cur_tok)) == 0 {
-            return (ok: false, err: WinLastError(&k32), token: 0, is_restricted: false, actual_rid: 0)
+            return (
+                ok: false,
+                err: WinLastError(&k32),
+                token: 0,
+                is_restricted: false,
+                actual_rid: 0,
+            )
         }
         defer { _ = fn_close(cur_tok) }
 
@@ -258,26 +294,78 @@ export WinCreateRestrictedToken(
         if add_restricted_sid {
             var restr_auth: [6]u8 = [0, 0, 0, 0, 0, 5]
             var restr_sid := raw.Null[u8]()
-            if fn_alloc_sid(raw.Data(&restr_auth), 1, 12, 0, 0, 0, 0, 0, 0, 0, raw.OfMut(mut restr_sid)) == 0 {
-                return (ok: false, err: WinLastError(&k32), token: 0, is_restricted: false, actual_rid: 0)
+            if fn_alloc_sid(
+                raw.Data(&restr_auth),
+                1,
+                12,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                raw.OfMut(mut restr_sid),
+            ) == 0 {
+                return (
+                    ok: false,
+                    err: WinLastError(&k32),
+                    token: 0,
+                    is_restricted: false,
+                    actual_rid: 0,
+                )
             }
             var saa: [16]u8 = [0; 16]
             WriteAddr64(mut saa, 0, raw.Addr(restr_sid))
-            ok_restr := fn_restr(cur_tok, flags, 0, n, 0, n, 1, raw.Data(&saa), raw.OfMut(mut new_tok))
+            ok_restr := fn_restr(
+                cur_tok,
+                flags,
+                0,
+                n,
+                0,
+                n,
+                1,
+                raw.Data(&saa),
+                raw.OfMut(mut new_tok),
+            )
             _ = fn_free_sid(restr_sid)
             if ok_restr == 0 {
-                return (ok: false, err: WinLastError(&k32), token: 0, is_restricted: false, actual_rid: 0)
+                return (
+                    ok: false,
+                    err: WinLastError(&k32),
+                    token: 0,
+                    is_restricted: false,
+                    actual_rid: 0,
+                )
             }
         } else {
             if fn_restr(cur_tok, flags, 0, n, 0, n, 0, n, raw.OfMut(mut new_tok)) == 0 {
-                return (ok: false, err: WinLastError(&k32), token: 0, is_restricted: false, actual_rid: 0)
+                return (
+                    ok: false,
+                    err: WinLastError(&k32),
+                    token: 0,
+                    is_restricted: false,
+                    actual_rid: 0,
+                )
             }
         }
 
         if integrity_rid != 0xFFFFFFFF {
             var auth: [6]u8 = [0, 0, 0, 0, 0, 16]
             var sid := raw.Null[u8]()
-            if fn_alloc_sid(raw.Data(&auth), 1, integrity_rid, 0, 0, 0, 0, 0, 0, 0, raw.OfMut(mut sid)) == 0 {
+            if fn_alloc_sid(
+                raw.Data(&auth),
+                1,
+                integrity_rid,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                raw.OfMut(mut sid),
+            ) == 0 {
                 e := WinLastError(&k32)
                 _ = fn_close(new_tok)
                 return (ok: false, err: e, token: 0, is_restricted: false, actual_rid: 0)
@@ -315,7 +403,7 @@ export WinCreateRestrictedToken(
                 }
             }
         }
-        return (ok: true, err: 0, token: new_tok, is_restricted: is_r, actual_rid: actual_rid)
+        return (ok: true, err: 0, token: new_tok, is_restricted: is_r, actual_rid)
     }
 }
 
@@ -324,9 +412,9 @@ export WinSetMitigationPolicy(io: Io, policy: i32, flags: u64, sz: int): (ok: bo
     if sz != 4 && sz != 8 {
         return (ok: false, err: 87)
     }
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else { return (ok: false, err: 1) }
+    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return (ok: false, err: 1)
     defer k32.Close(io)
-    s_set := k32.Symbol("SetProcessMitigationPolicy") else { return (ok: false, err: 127) }
+    s_set := k32.Symbol("SetProcessMitigationPolicy") else return (ok: false, err: 127)
     unsafe "SetProcessMitigationPolicy(i32, *u8, uint): BOOL" {
         fn_set := raw.FnFromAddr[fn(i32, *u8, uint): i32](raw.Addr(s_set))
         var val := flags
@@ -342,15 +430,20 @@ export WinGetMitigationPolicy(io: Io, policy: i32, sz: int): (ok: bool, err: i64
     if sz != 4 && sz != 8 {
         return (ok: false, err: 87, flags: 0)
     }
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else { return (ok: false, err: 1, flags: 0) }
+    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return (ok: false, err: 1, flags: 0)
     defer k32.Close(io)
-    s_cur := k32.Symbol("GetCurrentProcess") else { return (ok: false, err: 127, flags: 0) }
-    s_get := k32.Symbol("GetProcessMitigationPolicy") else { return (ok: false, err: 127, flags: 0) }
+    s_cur := k32.Symbol("GetCurrentProcess") else return (ok: false, err: 127, flags: 0)
+    s_get := k32.Symbol("GetProcessMitigationPolicy") else return (ok: false, err: 127, flags: 0)
     unsafe "GetProcessMitigationPolicy(HANDLE, i32, *u8, uint): BOOL" {
         fn_cur := raw.FnFromAddr[fn(): uint](raw.Addr(s_cur))
         fn_get := raw.FnFromAddr[fn(uint, i32, *u8, uint): i32](raw.Addr(s_get))
         var val: u64 = 0
-        if fn_get(fn_cur(), policy, raw.PtrCast[u64, u8](raw.OfMut(mut val)), Trunc[uint](sz)) == 0 {
+        if fn_get(
+            fn_cur(),
+            policy,
+            raw.PtrCast[u64, u8](raw.OfMut(mut val)),
+            Trunc[uint](sz),
+        ) == 0 {
             return (ok: false, err: WinLastError(&k32), flags: 0)
         }
         return (ok: true, err: 0, flags: val)

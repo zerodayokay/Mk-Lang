@@ -79,7 +79,15 @@ export VmCodeNew(size: int, align: int, commit: bool): VmCode {
     wp: uint = if commit { ProtRW } else { ProtNone }
     xp: uint = if commit { VmProtRead | VmProtExec } else { ProtNone }
     unsafe "system calls on an fd this function owns and closes; the mappings are new and the caller's" {
-        var fd := Syscall(Nrs().memfd_create, raw.Addr(raw.StrData(VmName)), MfdCloexec | MfdExec, 0, 0, 0, 0)
+        var fd := Syscall(
+            Nrs().memfd_create,
+            raw.Addr(raw.StrData(VmName)),
+            MfdCloexec | MfdExec,
+            0,
+            0,
+            0,
+            0,
+        )
         if fd == VmEinval {
             fd = Syscall(Nrs().memfd_create, raw.Addr(raw.StrData(VmName)), MfdCloexec, 0, 0, 0, 0)
         }
@@ -103,7 +111,11 @@ export VmCodeNew(size: int, align: int, commit: bool): VmCode {
             _ = Syscall(Nrs().munmap, Trunc[uint](w), Trunc[uint](size), 0, 0, 0, 0)
             return VmCode(w: raw.Null[u8](), x: raw.Null[u8](), err: VmErrno(x))
         }
-        return VmCode(w: raw.FromAddr[u8](Trunc[uint](w)), x: raw.FromAddr[u8](Trunc[uint](x)), err: 0)
+        return VmCode(
+            w: raw.FromAddr[u8](Trunc[uint](w)),
+            x: raw.FromAddr[u8](Trunc[uint](x)),
+            err: 0,
+        )
     }
 }
 
@@ -118,7 +130,15 @@ VmMapAligned(fd: uint, size: int, align: int, prot: uint): int {
             return Syscall(Nrs().mmap, 0, n, prot, VmMapShared, fd, 0)
         }
         a := Trunc[uint](align)
-        r := Syscall(Nrs().mmap, 0, n + a, ProtNone, MapPrivate | MapAnonymous | MapNoReserve, 0xFFFF_FFFF_FFFF_FFFF, 0)
+        r := Syscall(
+            Nrs().mmap,
+            0,
+            n + a,
+            ProtNone,
+            MapPrivate | MapAnonymous | MapNoReserve,
+            0xFFFF_FFFF_FFFF_FFFF,
+            0,
+        )
         if IsErr(r) {
             return r
         }
@@ -218,7 +238,15 @@ export VmCodeTestGrowFault(on: bool): bool {
 export VmCodeProtect(c: &VmCode, offset: int, size: int, writable: bool): i64 {
     pr: uint = if writable { ProtRW } else { VmProtRead }
     unsafe "system call; [w + offset, w + offset + size) lies in the caller's writable view" {
-        return VmErrno(Syscall(Nrs().mprotect, raw.Addr(c.w) + Trunc[uint](offset), Trunc[uint](size), pr, 0, 0, 0))
+        return VmErrno(Syscall(
+            Nrs().mprotect,
+            raw.Addr(c.w) + Trunc[uint](offset),
+            Trunc[uint](size),
+            pr,
+            0,
+            0,
+            0,
+        ))
     }
 }
 
@@ -289,7 +317,7 @@ struct LinUnwState {
     dereg_fn: raw.Atomic[u64]
 }
 
-var LinUnw: LinUnwState = LinUnwState(mu: raw.Atomic[u32].New(0), head: raw.Atomic[uint].New(0), unreg: raw.Atomic[u64].New(0), dereg_fn: raw.Atomic[u64].New(0))
+var LinUnw: LinUnwState = Zero[LinUnwState]()
 
 LinUnwLock() {
     // Edge: seq_cst acquire of LinUnw.mu; pairs with LinUnwUnlock's release
@@ -427,7 +455,13 @@ export VmCodeRegisterUnwind(x_base: uint, x_total: int, offset: int, len: int): 
         var rf_w := u64(raw.Addr(rf))
         reg := raw.Read(raw.PtrCast[u64, fn(*u8)](raw.OfMut(mut rf_w)))
         reg(raw.FromAddr[u8](tbl_addr))
-        (*raw.PtrCast[u8, LinUnwChunk](raw.FromAddr[u8](free_chunk))).entries[free_idx] = LinUnwEntry(base: u64(x_base), table: u64(tbl_addr))
+        (*raw.PtrCast[
+            u8,
+            LinUnwChunk,
+        ](raw.FromAddr[u8](free_chunk))).entries[free_idx] = LinUnwEntry(
+            base: u64(x_base),
+            table: u64(tbl_addr),
+        )
     }
     return 0
 }
@@ -485,14 +519,14 @@ VmParseMapsLine(line: []u8, addr: uint): VmPageInfo {
             break
         }
         if sd >= 16 {
-            return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+            return Zero[VmPageInfo]()
         }
         start = (start << 4) | Cast[u64](d)
         sd += 1
         i += 1
     }
     if sd == 0 || i >= n || line[i] != 45 {
-        return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+        return Zero[VmPageInfo]()
     }
     i += 1
     var end: u64 = 0
@@ -503,24 +537,31 @@ VmParseMapsLine(line: []u8, addr: uint): VmPageInfo {
             break
         }
         if ed >= 16 {
-            return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+            return Zero[VmPageInfo]()
         }
         end = (end << 4) | Cast[u64](d)
         ed += 1
         i += 1
     }
     if ed == 0 || i + 4 >= n || line[i] != 32 {
-        return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+        return Zero[VmPageInfo]()
     }
     uaddr := u64(addr)
     if uaddr < start || uaddr >= end {
-        return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+        return Zero[VmPageInfo]()
     }
     r := line[i + 1] == b'r'
     w := line[i + 2] == b'w'
     x := line[i + 3] == b'x'
     if !r && !w && !x {
-        return VmPageInfo(ok: true, reserved: true, committed: false, prot: 0, other_prot: false, executable: false)
+        return VmPageInfo(
+            ok: true,
+            reserved: true,
+            committed: false,
+            prot: 0,
+            other_prot: false,
+            executable: false,
+        )
     }
     var norm: u32 = 0
     var other := false
@@ -533,24 +574,39 @@ VmParseMapsLine(line: []u8, addr: uint): VmPageInfo {
     } else {
         other = true
     }
-    return VmPageInfo(ok: true, reserved: false, committed: true, prot: norm, other_prot: other, executable: x)
+    return VmPageInfo(
+        ok: true,
+        reserved: false,
+        committed: true,
+        prot: norm,
+        other_prot: other,
+        executable: x,
+    )
 }
 
 /// Queries OS page reservation/commit state and protection at `addr` via `/proc/self/maps`.
 export VmQuery(addr: uint): VmPageInfo {
     var fd: int = -1
     unsafe "Linux openat(/proc/self/maps, O_RDONLY|O_CLOEXEC)" {
-        fd = Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/proc/self/maps\u{0}")), ORdOnly | OCloExec, 0, 0, 0)
+        fd = Syscall(
+            Nrs().openat,
+            AtFdcwd,
+            raw.Addr(raw.StrData("/proc/self/maps\u{0}")),
+            ORdOnly | OCloExec,
+            0,
+            0,
+            0,
+        )
     }
     if IsErr(fd) {
-        return VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+        return Zero[VmPageInfo]()
     }
     ufd := Trunc[uint](fd)
     var buf: [4096]u8 = [0; 4096]
     var line: [256]u8 = [0; 256]
     var llen := 0
     var trunc := false
-    var res := VmPageInfo(ok: false, reserved: false, committed: false, prot: 0, other_prot: false, executable: false)
+    var res := Zero[VmPageInfo]()
     for !res.ok {
         var got: int = 0
         unsafe "Linux read on local /proc/self/maps fd into local buf" {

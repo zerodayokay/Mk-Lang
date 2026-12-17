@@ -14,7 +14,7 @@ import std.url
 
 MapH3Error(e: h3.Error): Error {
     match e {
-        h3.Violation(code, stream: _) { return Protocol(code: code) }
+        h3.Violation(code, ..) { return Protocol(code) }
         h3.TooLarge { return TooLarge }
         h3.SendTooLarge { return TooLarge }
         Canceled { return Canceled }
@@ -23,12 +23,12 @@ MapH3Error(e: h3.Error): Error {
         time.TimedOut { return time.TimedOut }
         net.AddrInUse { return net.AddrInUse }
         net.InvalidAddress { return net.InvalidAddress }
-        net.MuxClosed(code, app, peer) { return net.MuxClosed(code: code, app: app, peer: peer) }
-        net.Os(code) { return net.Os(code: code) }
+        net.MuxClosed(code, app, peer) { return net.MuxClosed(code, app, peer) }
+        net.Os(code) { return net.Os(code) }
         net.Refused { return net.Refused }
         net.Reset { return net.Reset }
-        net.SecureFailed(why) { return net.SecureFailed(why: why) }
-        net.StreamReset(code) { return net.StreamReset(code: code) }
+        net.SecureFailed(why) { return net.SecureFailed(why) }
+        net.StreamReset(code) { return net.StreamReset(code) }
         net.Unreachable { return net.Unreachable }
         net.Unsupported { return net.Unsupported }
         _ { return Closed }
@@ -118,7 +118,12 @@ Client.ReleaseH3(&self, m: &Mutex[H3Body], io: Io, abandon: bool): bool {
     return failed
 }
 
-H3ReadPort(a: &Arena into m, io: Io, m: &Mutex[H3Body] into a, dec: ?compress.Content): OutOfMemory!mut Reader from a {
+H3ReadPort(
+    a: &Arena into m,
+    io: Io,
+    m: &Mutex[H3Body] into a,
+    dec: ?compress.Content,
+): OutOfMemory!mut Reader from a {
     b := try a.Slice[u8](0)
     r := try a.Put((&H3Reads).Reader(io, m, b))
     if coding := dec {
@@ -140,7 +145,7 @@ H3Upload(ex: &h3.Exchange, io: Io, body: []u8, st: mut Stream): Error!void {
             if n := st.len {
                 left := n - sent
                 if left == 0 {
-                    ex.Write(io, buf[0..0], true) else e { fail MapH3Error(e) }
+                    ex.Write(io, buf[0..0], true) else e fail MapH3Error(e)
                     return
                 }
                 if left < i64(want) {
@@ -160,18 +165,26 @@ H3Upload(ex: &h3.Exchange, io: Io, body: []u8, st: mut Stream): Error!void {
             if st.len.IsSome() {
                 sent += i64(n)
             }
-            ex.Write(io, buf[0..n], n == 0) else e { fail MapH3Error(e) }
+            ex.Write(io, buf[0..n], n == 0) else e fail MapH3Error(e)
             if n == 0 {
                 return
             }
         }
     }
     if body.Len() > 0 {
-        ex.Write(io, body, true) else e { fail MapH3Error(e) }
+        ex.Write(io, body, true) else e fail MapH3Error(e)
     }
 }
 
-Client.H3Head(&self, a: &Arena, io: Io, ex: &h3.Exchange, method: str, body: []u8, st: mut Stream): Error!(status: int, headers: []Header, length: ?i64, coding: ?compress.Content) from a, self {
+Client.H3Head(
+    &self,
+    a: &Arena,
+    io: Io,
+    ex: &h3.Exchange,
+    method: str,
+    body: []u8,
+    st: mut Stream,
+): Error!(status: int, headers: []Header, length: ?i64, coding: ?compress.Content) from a, self {
     H3Upload(ex, io, body, st) else e {
         match e {
             net.StreamReset {}
@@ -190,7 +203,10 @@ Client.H3Head(&self, a: &Arena, io: Io, ex: &h3.Exchange, method: str, body: []u
                 Canceled { true }
                 _ { false }
             }
-            err = some(if task.LimitHit(&reading, canceled) { time.TimedOut } else { MapH3Error(e) })
+            err = some(if task.LimitHit(
+                &reading,
+                canceled,
+            ) { time.TimedOut } else { MapH3Error(e) })
             (status: 0, headers: empty_h3_fields[..], content_length: none)
         }
         status = head.status
@@ -207,9 +223,12 @@ Client.H3Head(&self, a: &Arena, io: Io, ex: &h3.Exchange, method: str, body: []u
     }
     list := headers.Done()[..]
     empty_len := if l := len { l == 0 } else { false }
-    dec := if method == "HEAD" || status == 204 || status == 304 || empty_len { none } else { Decoder(self.limits.decoders, list) }
+    dec := if method == "HEAD" || status == 204 || status == 304 || empty_len { none } else { Decoder(
+        self.limits.decoders,
+        list,
+    ) }
     final := if dec.IsSome() { try WithoutFraming(a, list) } else { list }
-    return (status: status, headers: final, length: len, coding: dec)
+    return (status, headers: final, length: len, coding: dec)
 }
 
 LowerH3Name(a: &Arena, name: str, value: str): Error!str from a {
@@ -217,29 +236,67 @@ LowerH3Name(a: &Arena, name: str, value: str): Error!str from a {
     if !fields.LowerName(name.AsBytes(), value.AsBytes(), mut b[..]) {
         fail BadRequest(offset: 0)
     }
-    return str.From(b[..]) else { fail BadRequest(offset: 0) }
+    return str.From(b[..]) else fail BadRequest(offset: 0)
 }
 
-BuildH3Request(a: &Arena, method: str, u: &url.Url, headers: []Header, body: []u8, strip: bool, drop_body: bool, decoders: []compress.Content, st: &Stream): Error!(pseudo: fields.Pseudo, list: []H2ReqField) from a {
-    rq := try BuildH2RequestFields(a, method, u, headers, body, strip, drop_body, decoders, st.r.IsSome(), st.len)
+BuildH3Request(
+    a: &Arena,
+    method: str,
+    u: &url.Url,
+    headers: []Header,
+    body: []u8,
+    strip: bool,
+    drop_body: bool,
+    decoders: []compress.Content,
+    st: &Stream,
+): Error!(pseudo: fields.Pseudo, list: []H2ReqField) from a {
+    rq := try BuildH2RequestFields(
+        a,
+        method,
+        u,
+        headers,
+        body,
+        strip,
+        drop_body,
+        decoders,
+        st.r.IsSome(),
+        st.len,
+    )
     var list := List[H2ReqField].New(a)
     for f in rq.list {
         if fields.Sendable(f.name.AsBytes()) {
             name := try LowerH3Name(a, f.name, f.value)
-            try list.Push(H2ReqField(name: name, value: f.value))
+            try list.Push(H2ReqField(name, value: f.value))
         }
     }
     var pseudo := rq.pseudo
     host := u.Hostname()
     if host.Has(":") {
-        pseudo.authority = if p := u.Port() { try a.Fmt("[{host}]:{p}", (host, p)) } else { try a.Fmt("[{host}]", (host)) }
+        pseudo.authority = if p := u.Port() { try a.Fmt(
+            "[{host}]:{p}",
+            (host, p),
+        ) } else { try a.Fmt("[{host}]", (host)) }
     }
-    return (pseudo: pseudo, list: list.Done()[..])
+    return (pseudo, list: list.Done()[..])
 }
 
-Client.SendH3(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Header, body: []u8, strip: bool, drop_body: bool, st: mut Stream, key: Origin, host: str, port: int): Error!?Exchange from a, self {
+Client.SendH3(
+    &self,
+    a: &Arena,
+    io: Io,
+    method: str,
+    u: &url.Url,
+    headers: []Header,
+    body: []u8,
+    strip: bool,
+    drop_body: bool,
+    st: mut Stream,
+    key: Origin,
+    host: str,
+    port: int,
+): Error!?Exchange from a, self {
     for attempt in 0..2 {
-        slot := (try self.ClaimH3(io, key, host, port)) else { return none }
+        slot := (try self.ClaimH3(io, key, host, port)) else return none
         conn := H3ConnRef(slot.conn)
         sess := conn.session.Ref()
         var transferred := false
@@ -250,8 +307,24 @@ Client.SendH3(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
                 CloseH3(self.heap.Alloc(), p, io.NoCancel(), self.limits.close, h3.H3NoError)
             }
         }
-        rq := try BuildH3Request(a, method, u, headers, body, strip, drop_body, self.limits.decoders, &*st)
-        stream := h3.Exchange.Open(sess, io, &rq.pseudo, rq.list, body.Len() == 0 && st.r.IsNone()) else e {
+        rq := try BuildH3Request(
+            a,
+            method,
+            u,
+            headers,
+            body,
+            strip,
+            drop_body,
+            self.limits.decoders,
+            &st,
+        )
+        stream := h3.Exchange.Open(
+            sess,
+            io,
+            &rq.pseudo,
+            rq.list,
+            body.Len() == 0 && st.r.IsNone(),
+        ) else e {
             match e {
                 net.StreamReset(code) {
                     if code == h3.H3RequestRejected && attempt == 0 {
@@ -259,7 +332,7 @@ Client.SendH3(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
                         continue
                     }
                 }
-                h3.Violation(code: _, stream: id) { retire = id < 0 }
+                h3.Violation(stream: id, ..) { retire = id < 0 }
                 Closed { retire = true }
                 net.MuxClosed { retire = true }
                 _ {}
@@ -289,9 +362,15 @@ Client.SendH3(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
             }
             fail e
         }
-        state := Mutex[H3Body].New(H3Body(stream: none, index: slot.index, eof: false, failed: false, content_length: head.length, coded: head.coding.IsSome()))
+        state := Mutex[H3Body].New(H3Body(
+            stream: none,
+            index: slot.index,
+            content_length: head.length,
+            coded: head.coding.IsSome(),
+            ..zero
+        ))
         m := PutH3Body(a, state) else {
-            H3Body(stream: old, index: _, eof: _, failed: _, content_length: _, coded: _) := state.Into()
+            H3Body(stream: old, ..) := state.Into()
             if orphan := old {
                 orphan.Release(sess)
             }
@@ -305,7 +384,16 @@ Client.SendH3(&self, a: &Arena, io: Io, method: str, u: &url.Url, headers: []Hea
             orphan.Release(sess)
         }
         transferred = true
-        return some(Exchange(status: head.status, headers: head.headers, client: self, carrier: Carrier.H3(m: m), version: HttpVersion.Http3, reader: rd, io: io, key: key))
+        return some(Exchange(
+            status: head.status,
+            headers: head.headers,
+            client: self,
+            carrier: Carrier.H3(m),
+            version: HttpVersion.Http3,
+            reader: rd,
+            io,
+            key,
+        ))
     }
     return none
 }

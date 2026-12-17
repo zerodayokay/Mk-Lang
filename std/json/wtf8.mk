@@ -138,7 +138,7 @@ export DomValueWtf8.Get(&self, key: str): ?&DomValueWtf8 {
 export DomValueWtf8.Int(&self): ?i64 {
     return match self {
         .Number(text) {
-            n := text.ParseInt() else { return none }
+            n := text.ParseInt() else return none
             some(n)
         }
         _ { none }
@@ -150,7 +150,7 @@ export DomValueWtf8.Int(&self): ?i64 {
 export DomValueWtf8.Float(&self): ?f64 {
     return match self {
         .Number(text) {
-            x := text.ParseFloat() else { return none }
+            x := text.ParseFloat() else return none
             some(x)
         }
         _ { none }
@@ -208,7 +208,7 @@ ParseDomWtf8Value(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf
     if c == 0x22 {
         p.i = i + 1
         s := try Wtf8ParseStr(a, text, p)
-        return DomValueWtf8.Text(s: s)
+        return DomValueWtf8.Text(s)
     }
     if c == 0x7B {
         return try ParseDomWtf8Object(a, text, p)
@@ -249,7 +249,7 @@ ParseDomWtf8Array(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf
     if i < n && b[i] == 0x5D {
         p.i = i + 1
         p.depth -= 1
-        return DomValueWtf8.Array(items: items)
+        return DomValueWtf8.Array(items)
     }
     for {
         p.i = i
@@ -271,7 +271,7 @@ ParseDomWtf8Array(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWtf
     }
     p.i = i + 1
     p.depth -= 1
-    return DomValueWtf8.Array(items: items)
+    return DomValueWtf8.Array(items)
 }
 
 // ParseDomWtf8Object: p.i is at '{'. Members keep their order and duplicates.
@@ -287,7 +287,7 @@ ParseDomWtf8Object(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWt
     if i < n && b[i] == 0x7D {
         p.i = i + 1
         p.depth -= 1
-        return DomValueWtf8.Object(members: members)
+        return DomValueWtf8.Object(members)
     }
     for {
         if i >= n {
@@ -307,7 +307,7 @@ ParseDomWtf8Object(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWt
         }
         p.i = SkipWs(b, i + 1)
         v := try ParseDomWtf8Value(a, text, p)
-        try members.Push(DomMemberWtf8(key: key, value: v))
+        try members.Push(DomMemberWtf8(key, value: v))
         i = SkipWs(b, p.i)
         if i >= n {
             fail Syntax(offset: n)
@@ -324,7 +324,7 @@ ParseDomWtf8Object(a: &Arena, text: str into a, p: mut Cursor): Error!DomValueWt
     }
     p.i = i + 1
     p.depth -= 1
-    return DomValueWtf8.Object(members: members)
+    return DomValueWtf8.Object(members)
 }
 
 // Wtf8ParseStr: p.i is just after the opening quote; on return it is just
@@ -355,7 +355,13 @@ Wtf8ParseStr(a: &Arena, text: str, p: mut Cursor): Error!wtf8.Wtf8 from a, text 
 // string is decoded as ParseDom decodes it (kernel.JsonUnescapeStr); with one,
 // Wtf8Decode writes it, into one exact allocation of at most the raw
 // length, since every escape is longer than what it decodes to.
-Wtf8Unescape(a: &Arena, text: str, start: int, first: int, p: mut Cursor): Error!wtf8.Wtf8 from a, text {
+Wtf8Unescape(
+    a: &Arena,
+    text: str,
+    start: int,
+    first: int,
+    p: mut Cursor,
+): Error!wtf8.Wtf8 from a, text {
     b := text.AsBytes()
     n := b.Len()
     var end := first
@@ -389,9 +395,7 @@ Wtf8Unescape(a: &Arena, text: str, start: int, first: int, p: mut Cursor): Error
     // The first pass checked every escape and Wtf8Decode joins every high
     // escape right before a low one, so the bytes are well-formed WTF-8;
     // this check cannot fire.
-    s := wtf8.Wtf8.From(out[0..k]) else {
-        fail Syntax(offset: start - 1)
-    }
+    s := wtf8.Wtf8.From(out[0..k]) else fail Syntax(offset: start - 1)
     p.i = end + 1
     return s
 }
@@ -589,7 +593,14 @@ PutRaw(o: mut Out, w: mut Writer, bytes: []u8): WriteError!void {
 // surrogate whose 3-byte form (ED A0..BF 80..BF) starts at b[i].
 SurrogateEscape(b: []u8, i: int): [6]u8 {
     cp := ((Cast[int](b[i + 1]) & 0x3F) << 6) | (Cast[int](b[i + 2]) & 0x3F)
-    return [0x5C, 0x75, 0x64, HexDigit(Trunc[u8](cp >> 8)), HexDigit(Trunc[u8]((cp >> 4) & 0xF)), HexDigit(Trunc[u8](cp & 0xF))]
+    return [
+        0x5C,
+        0x75,
+        0x64,
+        HexDigit(Trunc[u8](cp >> 8)),
+        HexDigit(Trunc[u8]((cp >> 4) & 0xF)),
+        HexDigit(Trunc[u8](cp & 0xF)),
+    ]
 }
 
 // Wtf8NextSpecial is the index of the first byte of the WTF-8 bytes b at or
@@ -602,7 +613,16 @@ Wtf8NextSpecial(b: []u8, i0: int): int {
     var i := i0
     for i +% 16 <= n {
         v := simd.Vec[u8, 16].FromSlice(b, i)
-        var m := ((v == simd.Vec[u8, 16].Splat(0x22)) | (v == simd.Vec[u8, 16].Splat(0x5C)) | (v < simd.Vec[u8, 16].Splat(0x20)) | (v == simd.Vec[u8, 16].Splat(0xED))).Bits()
+        var m := ((v == simd.Vec[
+            u8,
+            16,
+        ].Splat(0x22)) | (v == simd.Vec[
+            u8,
+            16,
+        ].Splat(0x5C)) | (v < simd.Vec[
+            u8,
+            16,
+        ].Splat(0x20)) | (v == simd.Vec[u8, 16].Splat(0xED))).Bits()
         for m != 0 {
             j := i +% raw.Ctz64(m)
             if b[j] != 0xED || b[j +% 1] >= 0xA0 {

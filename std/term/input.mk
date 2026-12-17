@@ -112,7 +112,7 @@ const CsiMax: int = 64
 const ParamCount: int = 8
 const ParamMax: int = 0x11_0000
 
-const NoMods: Mods = Mods(shift: false, alt: false, ctrl: false)
+const NoMods: Mods = Zero()
 
 // Parsed is one step of the decoder: n bytes used (0: the bytes are the
 // start of something longer, and more are needed), and what they were:
@@ -141,13 +141,13 @@ struct Params {
 
 // KeyOf is a key step of n bytes.
 KeyOf(n: int, key: Key, ch: char, mods: Mods): Parsed {
-    return Parsed(n: n, kind: PKey, key: key, ch: ch, mods: mods, a: 0, b: 0, c: 0)
+    return Parsed(n, kind: PKey, key, ch, mods, ..zero)
 }
 
 // Dropped is a step that used n bytes and found no event; Dropped(0) asks
 // for more bytes.
 Dropped(n: int): Parsed {
-    return Parsed(n: n, kind: PNone, key: Key.Char, ch: '\0', mods: NoMods, a: 0, b: 0, c: 0)
+    return Parsed(n, kind: PNone, key: Key.Char, ..zero)
 }
 
 // Step is one step of the decoder over b (not empty) in the state skip (0,
@@ -211,7 +211,7 @@ Skip(b: []u8, state: u8, final: bool): Parsed {
 
 // Skipping is a step that drops n bytes of a sequence that goes on.
 Skipping(n: int, kind: u8): Parsed {
-    return Parsed(n: n, kind: kind, key: Key.Char, ch: '\0', mods: NoMods, a: 0, b: 0, c: 0)
+    return Parsed(n, kind, key: Key.Char, ..zero)
 }
 
 // IsStringStart is whether c after an escape opens a control string: OSC
@@ -399,7 +399,7 @@ Ss3(b: []u8, final: bool): Parsed {
 // CsiMax is dropped whole: its first CsiMax bytes here (PSkipCsi), the rest
 // by Skip.
 Csi(b: []u8, final: bool): Parsed {
-    var p := Params(v: [0; 8], count: 0, second: -1, private: 0)
+    var p := Params(second: -1, ..zero)
     var i := 2
     if i < b.Len() && b[i] >= 0x3C && b[i] <= 0x3F {
         p.private = b[i]
@@ -525,11 +525,9 @@ CsiFinal(b: []u8, n: int, p: &Params, f: u8): Parsed {
         b'Z' { return KeyOf(n, Key.Tab, '\0', Mods(shift: true, alt: false, ctrl: false)) }
         b'~' {
             if p.v[0] == 200 {
-                return Parsed(n: n, kind: PPaste, key: Key.Char, ch: '\0', mods: NoMods, a: 0, b: 0, c: 0)
+                return Parsed(n, kind: PPaste, key: Key.Char, ..zero)
             }
-            Tilde(p.v[0]) else {
-                return Dropped(n)
-            }
+            Tilde(p.v[0]) else return Dropped(n)
         }
         _ { return Dropped(n) }
     }

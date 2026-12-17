@@ -43,11 +43,43 @@ TxFeMul(a: Fe, b: Fe): Fe {
     a2 := a.l2 *% 19
     a3 := a.l3 *% 19
     a4 := a.l4 *% 19
-    r0 := TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeMulC(a.l0, b.l0), a1, b.l4), a2, b.l3), a3, b.l2), a4, b.l1)
-    r1 := TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeMulC(a.l0, b.l1), a.l1, b.l0), a2, b.l4), a3, b.l3), a4, b.l2)
-    r2 := TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeMulC(a.l0, b.l2), a.l1, b.l1), a.l2, b.l0), a3, b.l4), a4, b.l3)
-    r3 := TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeMulC(a.l0, b.l3), a.l1, b.l2), a.l2, b.l1), a.l3, b.l0), a4, b.l4)
-    r4 := TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeMulC(a.l0, b.l4), a.l1, b.l3), a.l2, b.l2), a.l3, b.l1), a.l4, b.l0)
+    r0 := TxFeAddMulC(
+        TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeMulC(a.l0, b.l0), a1, b.l4), a2, b.l3), a3, b.l2),
+        a4,
+        b.l1,
+    )
+    r1 := TxFeAddMulC(
+        TxFeAddMulC(TxFeAddMulC(TxFeAddMulC(TxFeMulC(a.l0, b.l1), a.l1, b.l0), a2, b.l4), a3, b.l3),
+        a4,
+        b.l2,
+    )
+    r2 := TxFeAddMulC(
+        TxFeAddMulC(
+            TxFeAddMulC(TxFeAddMulC(TxFeMulC(a.l0, b.l2), a.l1, b.l1), a.l2, b.l0),
+            a3,
+            b.l4,
+        ),
+        a4,
+        b.l3,
+    )
+    r3 := TxFeAddMulC(
+        TxFeAddMulC(
+            TxFeAddMulC(TxFeAddMulC(TxFeMulC(a.l0, b.l3), a.l1, b.l2), a.l2, b.l1),
+            a.l3,
+            b.l0,
+        ),
+        a4,
+        b.l4,
+    )
+    r4 := TxFeAddMulC(
+        TxFeAddMulC(
+            TxFeAddMulC(TxFeAddMulC(TxFeMulC(a.l0, b.l4), a.l1, b.l3), a.l2, b.l2),
+            a.l3,
+            b.l1,
+        ),
+        a.l4,
+        b.l0,
+    )
     return TxFeWide(r0, r1, r2, r3, r4)
 }
 
@@ -68,7 +100,13 @@ TxFeSquare(a: Fe): Fe {
 }
 
 TxFeMulSmall(a: Fe, k: u64): Fe {
-    return TxFeWide(TxFeMulC(a.l0, k), TxFeMulC(a.l1, k), TxFeMulC(a.l2, k), TxFeMulC(a.l3, k), TxFeMulC(a.l4, k))
+    return TxFeWide(
+        TxFeMulC(a.l0, k),
+        TxFeMulC(a.l1, k),
+        TxFeMulC(a.l2, k),
+        TxFeMulC(a.l3, k),
+        TxFeMulC(a.l4, k),
+    )
 }
 
 // TxFeSame reports whether a and b have the same limbs.
@@ -80,7 +118,10 @@ TxFeSame(a: Fe, b: Fe): bool {
 // a * b, a^2, a * 121665 and a * (2^32 - 1).
 TxFeOne(a: Fe, b: Fe): bool {
     return TxFeSame(FeMul(a, b), TxFeMul(a, b)) && TxFeSame(FeSquare(a), TxFeSquare(a)) &&
-        TxFeSame(FeMulSmall(a, 121665), TxFeMulSmall(a, 121665)) && TxFeSame(FeMulSmall(a, 0xFFFFFFFF), TxFeMulSmall(a, 0xFFFFFFFF))
+        TxFeSame(FeMulSmall(a, 121665), TxFeMulSmall(a, 121665)) && TxFeSame(
+            FeMulSmall(a, 0xFFFFFFFF),
+            TxFeMulSmall(a, 0xFFFFFFFF),
+        )
 }
 
 // TxFeEdges are the boundary limbs: 0, 1, 2^51 - 1, 2^51, 2^51 + 2^18

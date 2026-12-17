@@ -242,22 +242,55 @@ test "ReplyHead accepts RFC 6455 1.3's reply and refuses each way a reply breaks
     none_ := empty[..]
     chat: [2]str = ["chat", "superchat"]
     Assert(ReplyStatus(good, none_) == -1)
-    Assert(ReplyStatus("HTTP/1.1 101 OK\r\nupgrade: WebSocket\r\nconnection: keep-alive, upgrade\r\nsec-websocket-accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n", none_) == -1)
-    Assert(ReplyStatus("HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: chat\r\n\r\n", &chat) == -1)
+    Assert(ReplyStatus(
+        "HTTP/1.1 101 OK\r\nupgrade: WebSocket\r\nconnection: keep-alive, upgrade\r\nsec-websocket-accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n",
+        none_,
+    ) == -1)
+    Assert(ReplyStatus(
+        "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: chat\r\n\r\n",
+        &chat,
+    ) == -1)
     // The index of the subprotocol chosen, -1 for none; a second one, or
     // one not offered, is refused.
     Assert(ReplyChosen(good, &chat) == -1)
-    Assert(ReplyChosen("HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: superchat\r\n\r\n", &chat) == 1)
-    Assert(ReplyChosen("HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: chat\r\nSec-WebSocket-Protocol: chat\r\n\r\n", &chat) == -2)
-    Assert(ReplyChosen("HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: Chat\r\n\r\n", &chat) == -2)
+    Assert(ReplyChosen(
+        "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: superchat\r\n\r\n",
+        &chat,
+    ) == 1)
+    Assert(ReplyChosen(
+        "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: chat\r\nSec-WebSocket-Protocol: chat\r\n\r\n",
+        &chat,
+    ) == -2)
+    Assert(ReplyChosen(
+        "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: Chat\r\n\r\n",
+        &chat,
+    ) == -2)
     Assert(ReplyStatus("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n", none_) == 403)
     Assert(ReplyStatus("HTTP/1.1 200 OK\r\n\r\n", none_) == 200)
-    Assert(ReplyStatus("HTTP/1.1 101 OK\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n", none_) == 101)
-    Assert(ReplyStatus("HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n", none_) == 101)
-    Assert(ReplyStatus("HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo\r\n\r\n", none_) == 101)
-    Assert(ReplyStatus("HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Extensions: permessage-deflate\r\n\r\n", none_) == 101)
-    Assert(ReplyStatus("HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: chat\r\n\r\n", none_) == 101)
-    Assert(ReplyStatus("HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n", none_) == 101)
+    Assert(ReplyStatus(
+        "HTTP/1.1 101 OK\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n",
+        none_,
+    ) == 101)
+    Assert(ReplyStatus(
+        "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n",
+        none_,
+    ) == 101)
+    Assert(ReplyStatus(
+        "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo\r\n\r\n",
+        none_,
+    ) == 101)
+    Assert(ReplyStatus(
+        "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Extensions: permessage-deflate\r\n\r\n",
+        none_,
+    ) == 101)
+    Assert(ReplyStatus(
+        "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: chat\r\n\r\n",
+        none_,
+    ) == 101)
+    Assert(ReplyStatus(
+        "HTTP/1.1 101 OK\r\nUpgrade: websocket\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n",
+        none_,
+    ) == 101)
     Assert(ReplyStatus("HTTP/1.1 101 OK\nUpgrade: websocket\r\n\r\n", none_) == 0)
     Assert(ReplyStatus("HTTP/1.1 101 OK\r\n Upgrade: websocket\r\n\r\n", none_) == 0)
     Assert(ReplyStatus("HTTP/1.1 101 OK\r\nUpgrade : websocket\r\n\r\n", none_) == 0)
@@ -275,7 +308,14 @@ test "HeadEnd finds the empty line, scanning each byte once across calls" {
 
 // Req is a request with fields hs.
 Req(method: str, hs: []http.Header): http.Request from method, hs {
-    return http.Request(method: method, path: "/chat", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    return http.Request(
+        method,
+        path: "/chat",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
 }
 
 AllowAll(origin: str): bool {
@@ -382,9 +422,7 @@ test "A 101 naming a ProtocolMax-byte subprotocol fills the write buffer exactly
 }
 // OptsOk reports whether CheckOptions accepts o.
 OptsOk(o: &Options): bool {
-    CheckOptions(o) else {
-        return false
-    }
+    CheckOptions(o) else return false
     return true
 }
 
@@ -393,7 +431,10 @@ test "Reserved names the fields the handshake writes; CheckOptions refuses them,
     Assert(!Reserved(Bytes("Origin")) && !Reserved(Bytes("Sec-Fetch-Mode")))
     var o := DefaultOptions
     CheckOptions(&o).Must()
-    ext: [1]http.Header = [http.Header(name: "Sec-WebSocket-Extensions", value: "permessage-deflate")]
+    ext: [1]http.Header = [http.Header(
+        name: "Sec-WebSocket-Extensions",
+        value: "permessage-deflate",
+    )]
     o.headers = &ext
     Assert(!OptsOk(&o))
     crlf: [1]http.Header = [http.Header(name: "X-Token", value: "a\r\nInjected: 1")]

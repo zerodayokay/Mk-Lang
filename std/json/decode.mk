@@ -69,7 +69,7 @@ export struct DecodeOptions {
 /// The default options: max_depth MaxDepth, no key limit, duplicate and
 /// unknown keys allowed. O(1).
 export nosuspend noalloc DecodeOptions.Default(): DecodeOptions {
-    return DecodeOptions(max_depth: MaxDepth, max_keys: 0, reject_duplicate_keys: false, reject_unknown_keys: false)
+    return DecodeOptions(max_depth: MaxDepth, ..zero)
 }
 
 /// The kind of a JSON value, by its first byte (Peek).
@@ -145,16 +145,12 @@ export nosuspend noalloc Decoder.With(text: str, opts: DecodeOptions): Decoder f
     md := if opts.max_depth > MaxDepth { MaxDepth } else if opts.max_depth < 0 { 0 } else { opts.max_depth }
     mk := if opts.max_keys < 0 { 0 } else { opts.max_keys }
     return Decoder(
-        text: text,
-        i: 0,
-        depth: 0,
+        text,
         max_depth: md,
         max_keys: mk,
         reject_dup: opts.reject_duplicate_keys,
         reject_unknown: opts.reject_unknown_keys,
-        nspans: 0,
-        spans: [KeySpan(start: 0, end: 0); InlineKeys],
-        escaped: 0,
+        ..zero
     )
 }
 
@@ -220,9 +216,7 @@ export Decoder.Mismatched(mut self): Error {
     b := self.text.AsBytes()
     at := SkipWs(b, self.i)
     self.i = at
-    self.SkipFast() else err {
-        return err
-    }
+    self.SkipFast() else err return err
     if self.KeysChecked() {
         self.i = at
     }
@@ -337,7 +331,10 @@ export Decoder.ReadUintRange(mut self, hi: u64): Error!u64 {
 
 /// Reads an i64 exactly, as ReadIntRange over all of i64. O(digits).
 export Decoder.ReadI64(mut self): Error!i64 {
-    return try self.ReadIntRange(Cast[i64](0) - Cast[i64](I64MinMagnitude - 1) - 1, Cast[i64](I64MinMagnitude - 1))
+    return try self.ReadIntRange(
+        Cast[i64](0) - Cast[i64](I64MinMagnitude - 1) - 1,
+        Cast[i64](I64MinMagnitude - 1),
+    )
 }
 
 /// Reads a u64 exactly, as ReadUintRange over all of u64. O(digits).
@@ -370,9 +367,7 @@ export Decoder.ReadF64(mut self): Error!f64 {
     self.i = i
     if i < b.Len() && (b[i] == 0x2D || (b[i] -% 0x30) < 10) {
         e := try ScanNumber(b, i)
-        x := self.text[i..e].ParseFloat() else {
-            fail self.NumberMismatch(i, e)
-        }
+        x := self.text[i..e].ParseFloat() else fail self.NumberMismatch(i, e)
         self.i = e
         return x
     }
@@ -390,9 +385,7 @@ export Decoder.ReadF32(mut self): Error!f32 {
     self.i = i
     if i < b.Len() && (b[i] == 0x2D || (b[i] -% 0x30) < 10) {
         e := try ScanNumber(b, i)
-        x := NearestF32(self.text[i..e]) else {
-            fail self.NumberMismatch(i, e)
-        }
+        x := NearestF32(self.text[i..e]) else fail self.NumberMismatch(i, e)
         self.i = e
         return x
     }
@@ -474,7 +467,15 @@ export Decoder.BeginObject(mut self, a: &Arena): Error!ObjectCursor from a {
         }
         self.depth += 1
         self.i = i + 1
-        return ObjectCursor(open: i, count: 0, base: self.nspans, key: i, key_end: i, spilled: false, spill: coll.BTreeSet[str].New(a))
+        return ObjectCursor(
+            open: i,
+            count: 0,
+            base: self.nspans,
+            key: i,
+            key_end: i,
+            spilled: false,
+            spill: coll.BTreeSet[str].New(a),
+        )
     }
     fail self.Mismatched()
 }

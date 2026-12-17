@@ -32,7 +32,7 @@ SendWinMsg(hwnd: uint, msg: i32, wp: u64, lp: i64) {
 
 GetHwnd(surf: &Surface): uint {
     match surf.Native() {
-        Native.Win32(hwnd, hinstance: _) { return hwnd }
+        Native.Win32(hwnd, ..) { return hwnd }
         _ { return 0 }
     }
 }
@@ -105,7 +105,7 @@ test "Synthesised Win32 messages deliver in order with monotonic stamps, surroga
         prev_at = ev.at
         if seen == 0 {
             match ev.kind {
-                EventKind.Key(key, layout: _, scancode, down, repeat, mods: _) {
+                EventKind.Key(key, scancode, down, repeat, ..) {
                     Assert(KeyCode(key) == KeyCode(Key.F1) && scancode == 0x3B && down && !repeat)
                 }
                 _ { Assert(false) }
@@ -125,21 +125,21 @@ test "Synthesised Win32 messages deliver in order with monotonic stamps, surroga
             }
         } else if seen == 3 {
             match ev.kind {
-                EventKind.Key(key, layout: _, scancode: _, down, repeat: _, mods: _) {
+                EventKind.Key(key, down, ..) {
                     Assert(KeyCode(key) == KeyCode(Key.F1) && !down)
                 }
                 _ { Assert(false) }
             }
         } else if seen == 4 {
             match ev.kind {
-                EventKind.Button(button, down, x, y, mods: _, id) {
+                EventKind.Button(button, down, x, y, id, ..) {
                     Assert(ButtonCode(button) == ButtonCode(Button.Left) && down && x == 10.0 && y == 20.0 && id == 0)
                 }
                 _ { Assert(false) }
             }
         } else if seen == 5 {
             match ev.kind {
-                EventKind.Button(button, down, x, y, mods: _, id) {
+                EventKind.Button(button, down, x, y, id, ..) {
                     Assert(ButtonCode(button) == ButtonCode(Button.Left) && !down && x == 12.0 && y == 22.0 && id == 0)
                 }
                 _ { Assert(false) }
@@ -209,7 +209,7 @@ test "Full ring never drops key-up in 25 percent reserve and Held bitmap stays a
     PostWinMsg(hwnd, windows.WmKeydown, 0x41, i64(0x1E) << 16)
     ev0 := try WaitNextMsg(sys.io, mut w, 2000)
     match ev0.kind {
-        EventKind.Key(key, layout: _, scancode: _, down, repeat: _, mods: _) {
+        EventKind.Key(key, down, ..) {
             Assert(KeyCode(key) == KeyCode(Key.KeyA) && down)
         }
         _ { Assert(false) }
@@ -246,21 +246,17 @@ test "Full ring never drops key-up in 25 percent reserve and Held bitmap stays a
     // Drain ring and verify KeyUp(KeyA) and KeyDown(KeyB) were both delivered.
     var saw_a_up := false
     var saw_b_down := false
-    for {
-        if ev := w.Poll() {
-            match ev.kind {
-                EventKind.Key(key, layout: _, scancode: _, down, repeat: _, mods: _) {
-                    if KeyCode(key) == KeyCode(Key.KeyA) && !down {
-                        saw_a_up = true
-                    }
-                    if KeyCode(key) == KeyCode(Key.KeyB) && down {
-                        saw_b_down = true
-                    }
+    for ev := w.Poll() {
+        match ev.kind {
+            EventKind.Key(key, down, ..) {
+                if KeyCode(key) == KeyCode(Key.KeyA) && !down {
+                    saw_a_up = true
                 }
-                _ {}
+                if KeyCode(key) == KeyCode(Key.KeyB) && down {
+                    saw_b_down = true
+                }
             }
-        } else {
-            break
+            _ {}
         }
     }
     Assert(saw_a_up && saw_b_down)
@@ -280,13 +276,9 @@ test "Full ring never drops key-up in 25 percent reserve and Held bitmap stays a
     Assert(!w.Held().IsDown(Key.KeyB))
 
     var drained := 0
-    for {
-        if ev := w.Poll() {
-            _ = ev
-            drained += 1
-        } else {
-            break
-        }
+    for ev := w.Poll() {
+        _ = ev
+        drained += 1
     }
     Assert(drained == 64)
 
@@ -336,12 +328,8 @@ test "Modal SC_MOVE loop delivers Resized via doorbell during the loop without s
 
     // Drain any initial focus/move events.
     sys.io.Sleep(time.Millis(20)) else {}
-    for {
-        if ev := w.Poll() {
-            _ = ev
-        } else {
-            break
-        }
+    for ev := w.Poll() {
+        _ = ev
     }
 
     // Enter Win32 modal move loop via WM_SYSCOMMAND(SC_MOVE).
@@ -355,7 +343,7 @@ test "Modal SC_MOVE loop delivers Resized via doorbell during the loop without s
                 entered = true
                 break
             }
-            sys.io.Sleep(time.Millis(10)) else { break }
+            sys.io.Sleep(time.Millis(10)) else break
         }
     }
     if !entered {
@@ -369,7 +357,7 @@ test "Modal SC_MOVE loop delivers Resized via doorbell during the loop without s
 
     var got_resized_in_loop := false
     for _ in 0..30 {
-        ev := WaitNextMsg(sys.io, mut w, 2000) else { break }
+        ev := WaitNextMsg(sys.io, mut w, 2000) else break
         match ev.kind {
             EventKind.Resized(width, height) {
                 if width == 240 && height == 180 {
@@ -397,7 +385,7 @@ test "Modal SC_MOVE loop delivers Resized via doorbell during the loop without s
                 exited = true
                 break
             }
-            sys.io.Sleep(time.Millis(10)) else { break }
+            sys.io.Sleep(time.Millis(10)) else break
         }
     }
     Assert(got_resized_in_loop)
@@ -455,14 +443,14 @@ test "Synthesised Win32 WM_POINTER events preserve pointer and touch IDs and WM_
         if saw_mouse_ptr && saw_mouse_btn {
             break
         }
-        ev := WaitNextMsg(sys.io, mut w, 2000) else { break }
+        ev := WaitNextMsg(sys.io, mut w, 2000) else break
         match ev.kind {
             EventKind.Pointer(x, y, id) {
                 if id == 0 && x == 25.0 && y == 40.0 {
                     saw_mouse_ptr = true
                 }
             }
-            EventKind.Button(button, down, x, y, mods: _, id) {
+            EventKind.Button(button, down, x, y, id, ..) {
                 if button == Button.Left && down && id == 0 && x == 25.0 && y == 40.0 {
                     saw_mouse_btn = true
                 }
@@ -480,7 +468,14 @@ test "Synthesised Win32 WM_POINTER events preserve pointer and touch IDs and WM_
     defer ReleaseWindowRecRef(r_addr)
     unsafe "r is an unshared test WindowRec and hwnd is a live Win32 HWND" {
         hw := raw.FromAddr[windows.HwndStruct](hwnd)
-        Assert(HandleWinPointerMsg(r, hw, 100, Trunc[u32](windows.WmPointerupdate), wp_hover, lp_pt))
+        Assert(HandleWinPointerMsg(
+            r,
+            hw,
+            100,
+            Trunc[u32](windows.WmPointerupdate),
+            wp_hover,
+            lp_pt,
+        ))
         Assert(HandleWinPointerMsg(r, hw, 101, Trunc[u32](windows.WmPointerdown), wp_down, lp_pt))
         Assert(HandleWinPointerMsg(r, hw, 102, Trunc[u32](windows.WmPointerupdate), wp_move, lp_pt))
         Assert(HandleWinPointerMsg(r, hw, 103, Trunc[u32](windows.WmPointerup), wp_up, lp_pt))
@@ -537,7 +532,7 @@ test "IME heap payloads retire on the next IME event and WM_POINTERCAPTURECHANGE
             _ = (*r).acc.Flush(&(*r).ring)
             cancel_ev := (*r).ring.RingPop() else { Panic("missing Touch.Cancel") }
             match UnpackWindowEvent(r, cancel_ev) {
-                EventKind.Touch(phase, x: _, y: _, id) {
+                EventKind.Touch(phase, id, ..) {
                     match phase {
                         TouchPhase.Cancel { Assert(id == 43) }
                         _ { Assert(false) }

@@ -32,13 +32,18 @@ export linear struct Request {
 
 impl Free for Request {
     Free(self, a: &Alloc) {
-        Request(stream: _, head, body) := self
+        Request(head, body, ..) := self
         head.Free(a)
         body.Free(a)
     }
 }
 
-CheckSlotStarved(st: &State, idx: int, now: time.Instant, lim: time.Duration): (starved: bool, pleft: i64) {
+CheckSlotStarved(
+    st: &State,
+    idx: int,
+    now: time.Instant,
+    lim: time.Duration,
+): (starved: bool, pleft: i64) {
     slot := &st.streams.slots.Items()[idx]
     var starved := false
     var pleft: i64 = -1
@@ -49,12 +54,17 @@ CheckSlotStarved(st: &State, idx: int, now: time.Instant, lim: time.Duration): (
             pleft = slot.progress.NextCheck(now, lim)
         }
     }
-    return (starved: starved, pleft: pleft)
+    return (starved, pleft)
 }
 
 // CheckServerTimeouts checks header-block and progress-floor deadlines on active
 // streams and computes the next read deadline for Serve.
-Conn.ServerReadDeadline(&self, nc: Io, preface_start: time.Instant, cont_start: mut ?time.Instant): Error!?time.Duration {
+Conn.ServerReadDeadline(
+    &self,
+    nc: Io,
+    preface_start: time.Instant,
+    cont_start: mut ?time.Instant,
+): Error!?time.Duration {
     a := self.heap.Alloc()
     core_ := self.Core()
     now := time.Now(nc)
@@ -88,14 +98,14 @@ Conn.ServerReadDeadline(&self, nc: Io, preface_start: time.Instant, cont_start: 
     }
     var wake_writer := false
     var sg := core_.st.Lock(nc).Must()
-    st := mut *sg.Mut()
+    st := sg.Mut()
     if f := st.fault {
         sg.Unlock()
         fail f
     }
     active := st.streams.active
     for i in 0..st.streams.slots.Len() {
-        (starved, pleft) := CheckSlotStarved(&*st, i, now, self.lim.write_limit)
+        (starved, pleft) := CheckSlotStarved(&st, i, now, self.lim.write_limit)
         if starved {
             MarkStreamError(a, st, i, Cancel, now) else e {
                 sg.Unlock()
@@ -147,12 +157,19 @@ Conn.EndServe(&self, io: Io) {
 }
 
 // ServeReadBatch runs one ServerReadDeadline + ReadAndDispatch step for Serve/ServeInto.
-Conn.ServeReadBatch(&self, io: Io, preface_start: time.Instant, cont_start: mut ?time.Instant, accs: mut HeapList[ServerAcc], ready: mut HeapList[int]): Error!bool {
+Conn.ServeReadBatch(
+    &self,
+    io: Io,
+    preface_start: time.Instant,
+    cont_start: mut ?time.Instant,
+    accs: mut HeapList[ServerAcc],
+    ready: mut HeapList[int],
+): Error!bool {
     nc := io.NoCancel()
     core_ := self.Core()
     dl := self.ServerReadDeadline(nc, preface_start, cont_start) else e {
         match e {
-            Violation(code, stream: _) { self.FailConn(nc, e, some(code), false) }
+            Violation(code, ..) { self.FailConn(nc, e, some(code), false) }
             time.TimedOut { self.FailConn(nc, e, some(NoError), false) }
             _ { self.FailConn(nc, e, none, true) }
         }
@@ -172,7 +189,7 @@ Conn.ServeReadBatch(&self, io: Io, preface_start: time.Instant, cont_start: mut 
                 {
                     var sg := core_.st.Lock(nc).Must()
                     defer sg.Unlock()
-                    st := mut *sg.Mut()
+                    st := sg.Mut()
                     if st.fault.IsNone() {
                         st.owed.QueueGoaway(st.last_processed_id, NoError)
                     }
@@ -194,7 +211,12 @@ Conn.ServeReadBatch(&self, io: Io, preface_start: time.Instant, cont_start: mut 
 /// The server reader loop: reads frames until the connection ends, admitting
 /// request bodies and passing each complete Request to deliver (which must
 /// not wait). Errors: net.Error, Violation, OutOfMemory.
-export Conn.Serve[C: Share](&self, io: Io, c: &C, deliver: fn(c: &C, conn: &Conn, r: Request): void): Error!void {
+export Conn.Serve[C: Share](
+    &self,
+    io: Io,
+    c: &C,
+    deliver: fn(c: &C, conn: &Conn, r: Request): void,
+): Error!void {
     nc := io.NoCancel()
     a := self.heap.Alloc()
     preface_start := time.Now(nc)
@@ -218,7 +240,15 @@ export Conn.Serve[C: Share](&self, io: Io, c: &C, deliver: fn(c: &C, conn: &Conn
                     some(b) { b }
                     none { HeapList[u8].New(a) }
                 }
-                deliver(c, self, Request(stream: StreamRef(index: idx, gen_: acc.gen_), head: rhead, body: rbody))
+                deliver(
+                    c,
+                    self,
+                    Request(
+                        stream: StreamRef(index: idx, gen_: acc.gen_),
+                        head: rhead,
+                        body: rbody,
+                    ),
+                )
             }
         }
         ready.Clear()
@@ -230,7 +260,12 @@ export Conn.Serve[C: Share](&self, io: Io, c: &C, deliver: fn(c: &C, conn: &Conn
 
 /// Like Conn.Serve, allowing deliver to store each received Request into c
 /// (such as a Chan[Request] referenced by c). Errors: net.Error, Violation, OutOfMemory.
-export Conn.ServeInto[C: Share](&self, io: Io, c: &C, deliver: fn(c: &C, conn: &Conn, r: Request into c): void): Error!void {
+export Conn.ServeInto[C: Share](
+    &self,
+    io: Io,
+    c: &C,
+    deliver: fn(c: &C, conn: &Conn, r: Request into c): void,
+): Error!void {
     nc := io.NoCancel()
     a := self.heap.Alloc()
     preface_start := time.Now(nc)
@@ -254,7 +289,15 @@ export Conn.ServeInto[C: Share](&self, io: Io, c: &C, deliver: fn(c: &C, conn: &
                     some(b) { b }
                     none { HeapList[u8].New(a) }
                 }
-                deliver(c, self, Request(stream: StreamRef(index: idx, gen_: acc.gen_), head: rhead, body: rbody))
+                deliver(
+                    c,
+                    self,
+                    Request(
+                        stream: StreamRef(index: idx, gen_: acc.gen_),
+                        head: rhead,
+                        body: rbody,
+                    ),
+                )
             }
         }
         ready.Clear()
@@ -275,7 +318,7 @@ Conn.CheckAndQueueIdleGoaway(&self, nc: Io): bool {
     {
         var sg := core_.st.Lock(nc).Must()
         defer sg.Unlock()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         is_idle = p_done && !c_open && st.streams.active == 0
         if is_idle {
             st.owed.QueueGoaway(st.last_processed_id, NoError)
@@ -307,7 +350,7 @@ export Conn.Writer(&self, io: Io): Error!void {
             var wg := core_.wr.Lock(nc).Must()
             defer wg.Unlock()
             var sg := core_.st.Lock(nc).Must()
-            st := &*sg.Ref()
+            st := sg.Ref()
             empty := wg.Ref().cur.Len() == 0 && st.owed.Empty()
             done = empty && (st.reader_done || st.fault.IsSome())
             sg.Unlock()
@@ -329,7 +372,14 @@ export Conn.Writer(&self, io: Io): Error!void {
 /// Writes a response head (names lower-cased, connection-specific fields
 /// dropped) and, when end is true, END_STREAM. Waits if the write buffer is
 /// full. Errors: BadField, TooLarge, net.StreamReset, net.Error, Canceled.
-export Conn.Respond[F: fields.Field](&self, io: Io, s: StreamRef, status: int, list: []F, end: bool): Error!void {
+export Conn.Respond[F: fields.Field](
+    &self,
+    io: Io,
+    s: StreamRef,
+    status: int,
+    list: []F,
+    end: bool,
+): Error!void {
     for {
         if try self.TryRespond(io.NoCancel(), s, status, list, end) {
             return
@@ -338,13 +388,20 @@ export Conn.Respond[F: fields.Field](&self, io: Io, s: StreamRef, status: int, l
     }
 }
 
-Conn.TryRespond[F: fields.Field](&self, nc: Io, s: StreamRef, status: int, list: []F, end: bool): Error!bool {
+Conn.TryRespond[F: fields.Field](
+    &self,
+    nc: Io,
+    s: StreamRef,
+    status: int,
+    list: []F,
+    end: bool,
+): Error!bool {
     a := self.heap.Alloc()
     core_ := self.Core()
     var wg := core_.wr.Lock(nc).Must()
-    wr := mut *wg.Mut()
+    wr := wg.Mut()
     var sg := core_.st.Lock(nc).Must()
-    st := mut *sg.Mut()
+    st := sg.Mut()
     if f := st.fault {
         sg.Unlock()
         wg.Unlock()
@@ -428,9 +485,9 @@ Conn.SendDataStream(&self, io: Io, s: StreamRef, data: []u8, end: bool): Error!v
         var send_empty_end := false
         var wait_ns: i64 = -1
         var wg := core_.wr.Lock(nc).Must()
-        wr := mut *wg.Mut()
+        wr := wg.Mut()
         var sg := core_.st.Lock(nc).Must()
-        st := mut *sg.Mut()
+        st := sg.Mut()
         if f := st.fault {
             sg.Unlock()
             wg.Unlock()
@@ -636,11 +693,25 @@ DoneSlotUpdate(
     gen_: u32,
 ): (matched: bool, sid: u32, admit_reserve: int, admitted: bool, was_open: bool, release: bool) {
     if idx < 0 || idx >= st.streams.slots.Len() {
-        return (matched: false, sid: 0, admit_reserve: 0, admitted: false, was_open: false, release: false)
+        return (
+            matched: false,
+            sid: 0,
+            admit_reserve: 0,
+            admitted: false,
+            was_open: false,
+            release: false,
+        )
     }
     slot := mut st.streams.slots.ItemsMut()[idx]
     if slot.gen_ != gen_ || slot.state == StIdle {
-        return (matched: false, sid: 0, admit_reserve: 0, admitted: false, was_open: false, release: false)
+        return (
+            matched: false,
+            sid: 0,
+            admit_reserve: 0,
+            admitted: false,
+            was_open: false,
+            release: false,
+        )
     }
     sid := slot.id
     reserve := slot.admit_reserve
@@ -658,7 +729,7 @@ DoneSlotUpdate(
     }
     slot2 := &st.streams.slots.Items()[idx]
     release := slot2.state == StClosed && slot2.refs == 0 && !slot2.in_owed
-    return (matched: true, sid: sid, admit_reserve: reserve, admitted: admitted, was_open: was_open, release: release)
+    return (matched: true, sid, admit_reserve: reserve, admitted, was_open, release)
 }
 
 /// Releases the request buffers, the handler's hold on the stream, and the
@@ -671,8 +742,15 @@ export Conn.Done(&self, s: StreamRef, var head: fields.FieldBlock, var body: Hea
     body.Free(a)
     var wake_writer := false
     var sg := core_.st.Lock(nc).Must()
-    st := mut *sg.Mut()
-    (matched, sid, admit_reserve: reserve, admitted, was_open, release) := DoneSlotUpdate(st, s.index, s.gen_)
+    st := sg.Mut()
+    (
+        matched,
+        sid,
+        admit_reserve: reserve,
+        admitted,
+        was_open,
+        release,
+    ) := DoneSlotUpdate(st, s.index, s.gen_)
     if matched {
         if reserve > 0 {
             if admitted {

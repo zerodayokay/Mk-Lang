@@ -112,7 +112,13 @@ Try(op: *Op): bool {
             if k == OpRecv {
                 // recvmsg, closing any descriptors a Unix peer attached
                 // (passfd.mk's RecvClosingFds).
-                r = RecvClosingFds(s, (*op).buf, Clip((*op).len), raw.Offset(o, OsMsg), raw.Offset(o, OsIov))
+                r = RecvClosingFds(
+                    s,
+                    (*op).buf,
+                    Clip((*op).len),
+                    raw.Offset(o, OsMsg),
+                    raw.Offset(o, OsIov),
+                )
             } else if k == OpSend {
                 // SocketOpen's and accepted sockets have SO_NOSIGPIPE, and
                 // the process ignores SIGPIPE (fault.mk): a closed peer is
@@ -131,7 +137,11 @@ Try(op: *Op): bool {
                 r = WriteCall(fd, (*op).buf, Trunc[int](Clip((*op).len)), (*op).pos)
             } else if k == OpAccept {
                 Put32(o, OsAddrN, 32)
-                r = int(accept(s, raw.Offset(o, OsAddr), raw.PtrCast[u8, u32](raw.Offset(o, OsAddrN))))
+                r = int(accept(
+                    s,
+                    raw.Offset(o, OsAddr),
+                    raw.PtrCast[u8, u32](raw.Offset(o, OsAddrN)),
+                ))
                 if r >= 0 {
                     if AcceptDone(op, Trunc[uint](r)) {
                         return true
@@ -254,7 +264,7 @@ AcceptDone(op: *Op, s: uint): bool {
         }
         o := OsArea(op)
         if Get32(o, OsAddrN) == 0 || !DecodeAddr(raw.Offset(o, OsAddr), mut (*op).addr) {
-            (*op).addr = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+            (*op).addr = Zero[SockAddr]()
         }
         (*op).res = Ok(Trunc[i64](s))
         return true
@@ -270,7 +280,13 @@ ConnectCheck(op: *Op): bool {
         s := Trunc[i32]((*op).h)
         var err: [1]u32 = [0]
         var n: [1]u32 = [4]
-        if getsockopt(s, SolSocket, SoError, raw.PtrCast[u32, u8](raw.DataMut(mut err)), raw.DataMut(mut n)) ==
+        if getsockopt(
+            s,
+            SolSocket,
+            SoError,
+            raw.PtrCast[u32, u8](raw.DataMut(mut err)),
+            raw.DataMut(mut n),
+        ) ==
             -1 {
             (*op).res = SockFail(Errno())
             return true
@@ -506,7 +522,14 @@ KqTempAdd(op: *Op): bool {
                     (*op).res = FailWith(core.SysErr.Unsupported)
                     return false
                 }
-                for off in [DHeadRead, DHeadRead + 8, DHeadWrite, DHeadWrite + 8, DHeadBoth, DHeadBoth + 8] {
+                for off in [
+                    DHeadRead,
+                    DHeadRead + 8,
+                    DHeadWrite,
+                    DHeadWrite + 8,
+                    DHeadBoth,
+                    DHeadBoth + 8,
+                ] {
                     ListPut(d, off, 0)
                 }
             }
@@ -535,7 +558,14 @@ KqRelease(op: *Op) {
         if (att >> 16) > 0 {
             next_att := att - (1 << 16)
             if (next_att >> 16) == 0 && (next_att & DPerm) == 0 {
-                for off in [DHeadRead, DHeadRead + 8, DHeadWrite, DHeadWrite + 8, DHeadBoth, DHeadBoth + 8] {
+                for off in [
+                    DHeadRead,
+                    DHeadRead + 8,
+                    DHeadWrite,
+                    DHeadWrite + 8,
+                    DHeadBoth,
+                    DHeadBoth + 8,
+                ] {
                     ListPut(d, off, 0)
                 }
                 Put32(d, DAttach, 0)

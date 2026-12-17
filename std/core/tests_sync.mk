@@ -70,9 +70,7 @@ test "Mutex: Lock, Mut, Ref, Store, Unlock and Into" (sys: &System) {
 SyncLocker(m: &Mutex[int], io: Io, seed: int) {
     var x: u64 = Cast[u64](seed * 7919 + 1)
     for _ in 0..2000 {
-        var g := m.Lock(io) else {
-            return
-        }
+        var g := m.Lock(io) else return
         v := *g.Ref()
         x = SyncRand(x)
         if x % 4 == 0 {
@@ -96,9 +94,7 @@ test "Mutex under 8 tasks counts every critical section once" (sys: &System) {
 }
 
 SyncLockOr(m: &Mutex[int], io: Io): int {
-    var g := m.Lock(io) else {
-        return -1
-    }
+    var g := m.Lock(io) else return -1
     *g.Mut() += 1
     v := *g.Ref()
     g.Unlock()
@@ -122,9 +118,7 @@ test "Lock in a cancelled scope is Canceled even when free; NoCancel takes it" (
 // SyncCancelOr is 1 when SyncCancel (Mutex.Lock's cancellation point) is
 // Canceled, else 0.
 SyncCancelOr(io: Io): int {
-    SyncCancel(io) else {
-        return 1
-    }
+    SyncCancel(io) else return 1
     return 0
 }
 
@@ -223,9 +217,7 @@ test "capacity 3: FIFO, then Close drains the buffer, then Closed" (sys: &System
     var sum := 0
     var n := 0
     for {
-        y := c.Recv(sys.io) else {
-            break
-        }
+        y := c.Recv(sys.io) else break
         sum += y
         n += 1
     }
@@ -250,9 +242,7 @@ test "capacity 3: FIFO, then Close drains the buffer, then Closed" (sys: &System
 
 SyncSendRange(c: &Chan[int], io: Io, n: int) {
     for i in 1..n + 1 {
-        c.Send(io, i) else {
-            return
-        }
+        c.Send(io, i) else return
     }
 }
 
@@ -280,9 +270,7 @@ test "capacity 0 hands every value from task to task" (sys: &System) {
 SyncLateReceiver(c: &Chan[int], io: Io, flag: &raw.Atomic[u32], got: &raw.Atomic[i64]) {
     io.Sleep(SyncMs(10)) else {}
     flag.Store(1)
-    x := c.Recv(io) else {
-        return
-    }
+    x := c.Recv(io) else return
     got.Store(i64(x))
 }
 
@@ -413,7 +401,7 @@ struct SyncCount {
 SyncSender(c: &Chan[SyncTok], io: Io, id: int, seed: int, m: int, k: &SyncCount) {
     var x: u64 = Cast[u64](seed * 7919 + id + 1)
     for q in 0..m {
-        t := SyncTok(s: id, q: q)
+        t := SyncTok(s: id, q)
         c.Send(io, t) else {
             _ = k.kept_sum.Add(i64(SyncTake(t)))
             _ = k.kept.Add(1)
@@ -433,9 +421,7 @@ SyncSender(c: &Chan[SyncTok], io: Io, id: int, seed: int, m: int, k: &SyncCount)
 SyncReceiver(c: &Chan[SyncTok], io: Io, seed: int, k: &SyncCount) {
     var x: u64 = Cast[u64](seed + 77)
     for {
-        t := c.Recv(io) else {
-            return
-        }
+        t := c.Recv(io) else return
         _ = k.sum.Add(i64(SyncTake(t)))
         _ = k.n.Add(1)
         x = SyncRand(x)
@@ -499,9 +485,7 @@ SyncZeroNow(io: Io): IoResult {
 }
 
 SyncHolder(m: &Mutex[int], io: Io) {
-    var g := m.Lock(io) else {
-        return
-    }
+    var g := m.Lock(io) else return
     for _ in 0..20 {
         io.Yield() else {}
     }
@@ -570,8 +554,7 @@ test "Send at capacity MaxInt computes the tail slot without overflow" (sys: &Sy
 // waiter (Q4). The cells are never parked on, so the wakes find nobody
 // (wake never fails), and the test plays each cell's owner after.
 SyncCell(io: Io, starving: bool): MutexWaiter {
-    return MutexWaiter(next: raw.Null[MutexWaiter](), prev: raw.Null[MutexWaiter](),
-        tail: raw.Null[MutexWaiter](), state: raw.Atomic[u32].New(0), io: io, starving: starving)
+    return MutexWaiter(io, starving, ..zero)
 }
 
 test "a starving head behind a woken waiter is handed the lock by the next unlock" (sys: &System) {
@@ -761,9 +744,7 @@ test "a linear T under a Guard is replaced through Mut, which gives the old valu
 // SyncTryTok sends t without waiting and gives back what the channel left
 // the caller: 0 when sent, else the token's SyncTake (full or Closed).
 SyncTryTok(c: &Chan[SyncTok], t: SyncTok): int {
-    r := c.TrySend(t) else {
-        return SyncTake(t)
-    }
+    r := c.TrySend(t) else return SyncTake(t)
     match r {
         some(back) {
             return SyncTake(back)
@@ -775,9 +756,7 @@ SyncTryTok(c: &Chan[SyncTok], t: SyncTok): int {
 }
 
 SyncRecvTok(c: &Chan[SyncTok], io: Io): int {
-    t := c.Recv(io) else {
-        return -1
-    }
+    t := c.Recv(io) else return -1
     return SyncTake(t)
 }
 
@@ -817,9 +796,7 @@ test "TrySend: room takes x, a full ring gives x back, Closed keeps x" (sys: &Sy
 }
 
 SyncRecvOne(c: &Chan[int], io: Io, got: &raw.Atomic[i64]) {
-    x := c.Recv(io) else {
-        return
-    }
+    x := c.Recv(io) else return
     got.Store(i64(x))
 }
 
@@ -860,9 +837,7 @@ test "TrySend at capacity 0: no receiver gives x back; a parked receiver takes i
 
 SyncTryFlood(c: &Chan[int], n: int, sent: &raw.Atomic[i64], back: &raw.Atomic[i64]) {
     for i in 1..n + 1 {
-        r := c.TrySend(i) else {
-            return
-        }
+        r := c.TrySend(i) else return
         match r {
             some(x) {
                 _ = back.Add(i64(x))
@@ -876,9 +851,7 @@ SyncTryFlood(c: &Chan[int], n: int, sent: &raw.Atomic[i64], back: &raw.Atomic[i6
 
 SyncDrain(c: &Chan[int], io: Io, got: &raw.Atomic[i64]) {
     for {
-        x := c.Recv(io) else {
-            return
-        }
+        x := c.Recv(io) else return
         _ = got.Add(i64(x))
     }
 }

@@ -30,7 +30,7 @@ struct Vec[T: Plain] {
 const MaxVecBytes: int = 0x1000_0000_0000
 
 Vec[T].Empty(): Vec[T] {
-    return Vec[T](p: raw.Null[T](), n: 0, cap: 0)
+    return Zero[Vec[T]]()
 }
 
 Vec[T].Len(&self): int {

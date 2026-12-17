@@ -61,9 +61,19 @@ test "render pass redundancy removal and BarrierRef patching via stub" (sys: &Sy
 
     vs_blob := try DecodeShader(sys.arena, TriVsSpirvZ)
     ps_blob := try DecodeShader(sys.arena, TriPsSpirvZ)
-    vs := try dev.NewShader(ShaderCode(spirv: vs_blob, dxil: "".AsBytes()), Stage.Vertex, "VsMain", "vs")
+    vs := try dev.NewShader(
+        ShaderCode(spirv: vs_blob, dxil: "".AsBytes()),
+        Stage.Vertex,
+        "VsMain",
+        "vs",
+    )
     defer vs.Close(mut dev)
-    ps := try dev.NewShader(ShaderCode(spirv: ps_blob, dxil: "".AsBytes()), Stage.Fragment, "PsMain", "ps")
+    ps := try dev.NewShader(
+        ShaderCode(spirv: ps_blob, dxil: "".AsBytes()),
+        Stage.Fragment,
+        "PsMain",
+        "ps",
+    )
     defer ps.Close(mut dev)
     var no_groups: [0]&BindGroupLayout = []
     pl := try dev.NewPipelineLayout(&no_groups, 0, "empty")
@@ -85,7 +95,12 @@ test "render pass redundancy removal and BarrierRef patching via stub" (sys: &Sy
 
     var enc := try dev.Encoder("frame")
     onerr enc.Abandon()
-    colors := [ColorAttachment(target: &view_, resolve: none, load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: Store.Store)]
+    colors := [ColorAttachment(
+        target: &view_,
+        resolve: none,
+        load: Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: Store.Store,
+    )]
     desc := PassDesc(colors: &colors, depth: none, label: "p")
     var pass := enc.RenderPass(&desc)
     pass.SetPipeline(&pipe)

@@ -420,9 +420,7 @@ DlMaskedLate(q: Io, out: &raw.Atomic[u32]) {
 
 // DlMaskedFrom receives a masked Io on c and runs DlMaskedLate with it.
 DlMaskedFrom(io: Io, c: &Chan[Io], out: &raw.Atomic[u32]) {
-    q := c.Recv(io) else {
-        return
-    }
+    q := c.Recv(io) else return
     DlMaskedLate(q, out)
 }
 

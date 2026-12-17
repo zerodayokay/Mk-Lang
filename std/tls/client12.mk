@@ -259,7 +259,14 @@ Keys12.Wipe(mut self) {
 // fits the key: in TLS 1.2 an ECDSA scheme names the hash only, not the
 // curve, and RSA may sign with PKCS#1 v1.5 or PSS. A mismatch is
 // illegal_parameter, a signature that does not verify decrypt_error.
-VerifySignature12(alert: mut u8, key: &crypto.PublicKey, ecdsa: bool, scheme: u16, sig: []u8, content: []u8): Protocol!void {
+VerifySignature12(
+    alert: mut u8,
+    key: &crypto.PublicKey,
+    ecdsa: bool,
+    scheme: u16,
+    sig: []u8,
+    content: []u8,
+): Protocol!void {
     var offered := false
     for x in ClientSchemes {
         if x == scheme {
@@ -390,7 +397,7 @@ Hs.Ccs12(mut self, rd: mut ReadHalf, conn: &net.Conn, io: Io): Error!void {
     if ty == TypeAlert {
         code := try AlertOf(rd.buf[at + 5..at + 5 + n], mut self.alert)
         rd.Consume(5 + n)
-        fail Alert(code: code)
+        fail Alert(code)
     }
     if ty != TypeChangeCipherSpec || n != 1 || rd.buf[at + 5] != 1 {
         try Bad(mut self.alert, AlertUnexpectedMessage)
@@ -403,7 +410,19 @@ Hs.Ccs12(mut self, rd: mut ReadHalf, conn: &net.Conn, io: Io): Error!void {
 // locked halves rd and wr, the server's chain checked for name; returns
 // the chosen protocol. Both directions end on the TLS 1.2 record
 // protection of the suite (Aead.New12).
-ClientFlights12(h: &Heap, a: &Arena, io: Io, conn: &net.Conn, c: &Config, hs: mut Hs, m: &Hello, n: int, name: str, rd: mut ReadHalf, wr: mut WriteHalf): Error!Chosen {
+ClientFlights12(
+    h: &Heap,
+    a: &Arena,
+    io: Io,
+    conn: &net.Conn,
+    c: &Config,
+    hs: mut Hs,
+    m: &Hello,
+    n: int,
+    name: str,
+    rd: mut ReadHalf,
+    wr: mut WriteHalf,
+): Error!Chosen {
     var chosen := Chosen(alpn: [0; 255], n: 0)
     var server_random: [32]u8 = [0; 32]
     sh := try ParseServerHello(hs.buf[4..n])
@@ -432,13 +451,16 @@ ClientFlights12(h: &Heap, a: &Arena, io: Io, conn: &net.Conn, c: &Config, hs: mu
     hs.transcript.Add(hs.buf[0..n1])
     hs.Drop(n1)
     certs := chain.Done()
-    var pool := x509.Pool.New(certs[0..0])
-    if r := c.roots {
-        pool = *r
-    } else {
-        pool = try SystemPoolOf(h, a, io)
+    if !c.insecure_skip_verify {
+        var pool := x509.Pool.New(certs[0..0])
+        if r := c.roots {
+            pool = *r
+        } else {
+            pool = try SystemPoolOf(h, a, io)
+        }
+        verify_host := if c.insecure_skip_hostname { "" } else { name }
+        try x509.Verify(a, io, certs[..], &pool, time.Wall(io), verify_host)
     }
-    try x509.Verify(a, io, certs[..], &pool, time.Wall(io), name)
     leaf_key := certs[0].PublicKey() else {
         try Bad(mut hs.alert, AlertUnsupportedCertificate)
         fail Protocol
@@ -458,7 +480,14 @@ ClientFlights12(h: &Heap, a: &Arena, io: Io, conn: &net.Conn, c: &Config, hs: mu
     (mut content[32..64]).CopyFrom(&server_random)
     pl := ske.params.Len()
     (mut content[64..64 + pl]).CopyFrom(ske.params)
-    try VerifySignature12(mut hs.alert, &leaf_key, s.ecdsa, ske.scheme, ske.signature, content[0..64 + pl])
+    try VerifySignature12(
+        mut hs.alert,
+        &leaf_key,
+        s.ecdsa,
+        ske.scheme,
+        ske.signature,
+        content[0..64 + pl],
+    )
     var peer: [65]u8 = [0; 65]
     peer_len := ske.point.Len()
     (mut peer[0..peer_len]).CopyFrom(ske.point)
@@ -487,9 +516,9 @@ ClientFlights12(h: &Heap, a: &Arena, io: Io, conn: &net.Conn, c: &Config, hs: mu
     // The client's ephemeral key on the server's curve and the pre-master
     // secret (RFC 8422 5.10: X25519's output, refused when all zero, or
     // P-256's x coordinate).
-    var keys := Keys12(pre: [0; 32], master: [0; 48], block: [0; 88])
+    var keys := Zero[Keys12]()
     defer keys.Wipe()
-    var shares := Shares(x25519: [0; 32], x25519_pub: [0; 32], p256: none, p256_pub: [0; 65])
+    var shares := Zero[Shares]()
     defer shares.Wipe()
     var mine_len := 32
     if x25519 {

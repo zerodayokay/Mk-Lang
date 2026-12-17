@@ -111,9 +111,7 @@ Join(buf: mut []u8, dir: []u8, name: str): int {
 // no file system (Spawn never searches under an Io that is not the OS's);
 // any other failure of the stat is "no".
 IsProgram(io: Io, p: []u8): Error!bool {
-    s := str.From(p) else {
-        return false
-    }
+    s := str.From(p) else return false
     info := fs.Stat(io, s) else e {
         match e {
             Canceled { fail Canceled }
@@ -190,9 +188,7 @@ CandLen(pb: []u8, name: str, exts: str): int {
 // plus 2).
 FindWindows(x: &Arena, io: Io, name: str): Error!str from x {
     sys := core.NewSystem(rt.Args(), rt.NativeIo(), x, rt.ProcessHeap(), rt.Proc())
-    path := sys.Env("PATH") else {
-        fail NotFound
-    }
+    path := sys.Env("PATH") else fail NotFound
     var exts := sys.Env("PATHEXT") else { "" }
     if exts.Len() == 0 {
         exts = ".com;.exe;.bat;.cmd"
@@ -209,7 +205,7 @@ FindWindows(x: &Arena, io: Io, name: str): Error!str from x {
             continue
         }
         if asis && try IsProgram(io, buf[0..n]) {
-            return str.From(buf[0..n]) else { fail NotFound }
+            return str.From(buf[0..n]) else fail NotFound
         }
         for e in exts.Split(";") {
             if e.Len() == 0 {
@@ -220,7 +216,7 @@ FindWindows(x: &Arena, io: Io, name: str): Error!str from x {
                 continue
             }
             if try IsProgram(io, buf[0..k]) {
-                return str.From(buf[0..k]) else { fail NotFound }
+                return str.From(buf[0..k]) else fail NotFound
             }
         }
     }
@@ -230,7 +226,15 @@ FindWindows(x: &Arena, io: Io, name: str): Error!str from x {
 // SpawnSearched is rt.Spawn of args with args[0] replaced by the path
 // FindWindows finds for it, built in a sub-arena of a freed before it
 // returns.
-SpawnSearched(a: &Arena, io: Io, args: []str, vars: []str, dir: str, s: mut core.IoSpawnReq, named: []uint): Error!core.IoResult {
+SpawnSearched(
+    a: &Arena,
+    io: Io,
+    args: []str,
+    vars: []str,
+    dir: str,
+    s: mut core.IoSpawnReq,
+    named: []uint,
+): Error!core.IoResult {
     var x := try a.Sub()
     defer x.Free()
     found := try FindWindows(&x, io, args[0])
@@ -318,7 +322,15 @@ CwdDrive(x: &Arena, io: Io): Error!u8 {
 // sub-arena of a freed before it returns. args[0] as it is when JoinDir
 // leaves it. A drive-relative args[0] (C:rest) beside a dir with no drive
 // reads the current directory's drive first (CwdDrive).
-SpawnJoined(a: &Arena, io: Io, args: []str, vars: []str, dir: str, s: mut core.IoSpawnReq, named: []uint): Error!core.IoResult {
+SpawnJoined(
+    a: &Arena,
+    io: Io,
+    args: []str,
+    vars: []str,
+    dir: str,
+    s: mut core.IoSpawnReq,
+    named: []uint,
+): Error!core.IoResult {
     var x := try a.Sub()
     defer x.Free()
     b := args[0].AsBytes()
@@ -332,7 +344,7 @@ SpawnJoined(a: &Arena, io: Io, args: []str, vars: []str, dir: str, s: mut core.I
     if n < 0 {
         return rt.SpawnNamed(io, args, vars, dir, s, named)
     }
-    joined := str.From(buf[0..n]) else { fail Os(code: 0) }
+    joined := str.From(buf[0..n]) else fail Os(code: 0)
     var l := List[str].New(&x)
     try l.Push(joined)
     for w in args[1..] {

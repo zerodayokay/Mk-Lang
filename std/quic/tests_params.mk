@@ -11,7 +11,7 @@ AssertParamsErr(b: []u8, from_client: bool) {
     var got := false
     _ = DecodeParams(b, from_client) else e {
         match e {
-            TransportError(code, frame: _) {
+            TransportError(code, ..) {
                 Assert(code == ErrTransportParameter)
                 got = true
             }

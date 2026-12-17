@@ -13,9 +13,7 @@ import std.raw
 
 // TrwFails is 1 when w.Bytes(b) is WriteError, else 0.
 TrwFails(w: mut Writer, b: []u8): int {
-    w.Bytes(b) else {
-        return 1
-    }
+    w.Bytes(b) else return 1
     return 0
 }
 
@@ -230,7 +228,7 @@ TrwReRead(r: mut Reader, dst: mut []u8): ReadError!int {
     var ret := 0
     var nl := -1
     unsafe "a TrwReTable reader's ctx is the live TrwRe of its block" {
-        p := raw.FromAddr[TrwRe](ReaderCtx(&*r))
+        p := raw.FromAddr[TrwRe](ReaderCtx(&r))
         (*p).calls += 1
         first = (*p).calls == 1
         ret = (*p).ret
@@ -375,7 +373,7 @@ TrwMvRead(r: mut Reader, dst: mut []u8): ReadError!int {
     var calls := 0
     var probe := false
     unsafe "a TrwMvTable reader's ctx is the live TrwMv of its block" {
-        p := raw.FromAddr[TrwMv](ReaderCtx(&*r))
+        p := raw.FromAddr[TrwMv](ReaderCtx(&r))
         (*p).calls += 1
         calls = (*p).calls
         probe = (*p).probe
@@ -476,7 +474,7 @@ TrwEndRead(r: mut Reader, dst: mut []u8): ReadError!int {
     var mode := 0
     var ap := raw.Null[Arena]()
     unsafe "a TrwEndTable reader's ctx is the live TrwEnd of its block" {
-        p := raw.FromAddr[TrwEnd](ReaderCtx(&*r))
+        p := raw.FromAddr[TrwEnd](ReaderCtx(&r))
         (*p).calls += 1
         calls = (*p).calls
         mode = (*p).mode
@@ -516,9 +514,7 @@ TrwEndRead(r: mut Reader, dst: mut []u8): ReadError!int {
 
 // TrwEndLine is r.Line's result as text: the line, "<none>" or "<err>".
 TrwEndLine(r: mut Reader, a: &Arena): str from a {
-    l := r.Line(a) else {
-        return "<err>"
-    }
+    l := r.Line(a) else return "<err>"
     if v := l {
         return v
     }
@@ -680,15 +676,11 @@ TrwOfSum(b: []u8): int {
     var d: [4]u8 = [0; 4]
     var sum := 0
     for k in 1..4 {
-        n := r.Until(0x2C, mut d) else {
-            return -1
-        }
+        n := r.Until(0x2C, mut d) else return -1
         sum += n * k
     }
     for {
-        n := r.Read(mut d[0..3]) else {
-            return -1
-        }
+        n := r.Read(mut d[0..3]) else return -1
         if n == 0 {
             break
         }
@@ -756,7 +748,15 @@ TrwOfCount(r: mut Reader, dst: mut []u8): ReadError!int {
 
 TrwOfReader(c: mut TrwOfCalls, data: []u8): Reader from c, data {
     unsafe "c and data outlive the Reader under the loans it holds; cap is 0, so nothing writes data" {
-        return Reader(io: InertIoValue(), table: &TrwOfCountTable, ctx: raw.PtrCast[TrwOfCalls, u8](raw.OfMut(c)), buf: raw.Data(data), start: 0, end: data.Len(), cap: 0)
+        return Reader(
+            io: InertIoValue(),
+            table: &TrwOfCountTable,
+            ctx: raw.PtrCast[TrwOfCalls, u8](raw.OfMut(c)),
+            buf: raw.Data(data),
+            start: 0,
+            end: data.Len(),
+            cap: 0,
+        )
     }
 }
 
@@ -942,7 +942,7 @@ const TrwUsPort = ReadPortMut[TrwUs].New(TrwUsFill)
 // TrwUsSource is source kind's TrwUs over text: 0 whole fills, 1 short
 // fills, 2 the one that fails, 3 the one that lies.
 TrwUsSource(text: int, kind: int): TrwUs {
-    var s := TrwUs(text: text, next: 0, chunk: 1000, fail_at: -1, failed: false, lie: 0, fills: 0)
+    var s := TrwUs(text, chunk: 1000, fail_at: -1, ..zero)
     if kind == 1 {
         s.chunk = 2
     }

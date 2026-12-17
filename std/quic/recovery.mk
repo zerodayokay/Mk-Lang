@@ -67,61 +67,17 @@ Recovery.New(a: &Alloc): OutOfMemory!Recovery {
     return Recovery(
         spaces: [SentSpace.New(a), SentSpace.New(a), SentSpace.New(a)],
         cc: Congestion.New(),
-        epoch: none,
-        latest_rtt: 0,
         smoothed_rtt: InitialRttNs,
         rttvar: InitialRttNs / 2,
-        min_rtt: 0,
-        has_rtt_sample: false,
-        first_rtt_sample_ns: 0,
         peer_max_ack_delay: DefaultMaxAckDelayNs,
-        pto_count: 0,
-        is_server: false,
-        has_handshake_keys: false,
-        handshake_confirmed: false,
-        received_handshake_ack: false,
-        server_amp_blocked: false,
-        timer_ns: none,
-        last_now_ns: 0,
-        acked_times_ns: [0; 128],
-        acked_times_head: 0,
-        acked_times_len: 0,
-        last_acked_pkts: 0,
-        last_lost_pkts: 0,
         pto_space: Space.Initial,
-        anti_deadlock: false,
+        ..zero
     )
 }
 
 // Releases all sent-packet rings back to a. O(1).
 Recovery.Free(self, a: &Alloc) {
-    Recovery(
-        spaces,
-        cc: _,
-        epoch: _,
-        latest_rtt: _,
-        smoothed_rtt: _,
-        rttvar: _,
-        min_rtt: _,
-        has_rtt_sample: _,
-        first_rtt_sample_ns: _,
-        peer_max_ack_delay: _,
-        pto_count: _,
-        is_server: _,
-        has_handshake_keys: _,
-        handshake_confirmed: _,
-        received_handshake_ack: _,
-        server_amp_blocked: _,
-        timer_ns: _,
-        last_now_ns: _,
-        acked_times_ns: _,
-        acked_times_head: _,
-        acked_times_len: _,
-        last_acked_pkts: _,
-        last_lost_pkts: _,
-        pto_space: _,
-        anti_deadlock: _,
-    ) := self
+    Recovery(spaces, ..) := self
     [s0, s1, s2] := spaces
     s0.Free(a)
     s1.Free(a)
@@ -331,7 +287,17 @@ Recovery.SetLossDetectionTimer(mut self, now_ns: i64) {
 
 // Records a newly sent packet (RFC 9002 A.5, B.4).
 // Amortized O(frames.Len()).
-Recovery.OnSent(mut self, a: &Alloc, space: Space, pn: i64, bytes: int, ack_eliciting: bool, in_flight: bool, frames: []SentFrame, now: time.Instant): OutOfMemory!void {
+Recovery.OnSent(
+    mut self,
+    a: &Alloc,
+    space: Space,
+    pn: i64,
+    bytes: int,
+    ack_eliciting: bool,
+    in_flight: bool,
+    frames: []SentFrame,
+    now: time.Instant,
+): OutOfMemory!void {
     now_ns := self.Ns(now)
     self.last_now_ns = now_ns
     si := SpaceIndex(space)
@@ -346,7 +312,15 @@ Recovery.OnSent(mut self, a: &Alloc, space: Space, pn: i64, bytes: int, ack_elic
 
 // Records a PTO or anti-deadlock probe packet (RFC 9002 7.5: never blocked by
 // cwnd, counts in bytes_in_flight). Amortized O(frames.Len()).
-Recovery.OnProbeSent(mut self, a: &Alloc, space: Space, pn: i64, bytes: int, frames: []SentFrame, now: time.Instant): OutOfMemory!void {
+Recovery.OnProbeSent(
+    mut self,
+    a: &Alloc,
+    space: Space,
+    pn: i64,
+    bytes: int,
+    frames: []SentFrame,
+    now: time.Instant,
+): OutOfMemory!void {
     try self.OnSent(a, space, pn, bytes, true, true, frames, now)
 }
 
@@ -421,7 +395,12 @@ Recovery.PersistentCongestionDurationNs(&self): i64 {
 // Detects and removes lost packets in space per RFC 9002 A.10 and applies
 // NewReno + persistent congestion per Appendix B.8. Returns (lost_frames, pc_triggered).
 // O(active packets in space).
-Recovery.DetectLost(mut self, space: Space, now_ns: i64, lost_out: mut []SentFrame): (lost: int, pc: bool) {
+Recovery.DetectLost(
+    mut self,
+    space: Space,
+    now_ns: i64,
+    lost_out: mut []SentFrame,
+): (lost: int, pc: bool) {
     si := SpaceIndex(space)
     largest_acked := self.spaces[si].largest_acked
     if largest_acked < 0 {
@@ -644,7 +623,11 @@ Recovery.OnTimeout(mut self, now: time.Instant, lost: mut []SentFrame): (lost: i
 
 // Unblocks an amplification-limited server when a datagram arrives from the
 // client (RFC 9002 6.2.2.1, A.6) and runs an overdue PTO immediately.
-Recovery.OnDatagramReceived(mut self, now: time.Instant, lost: mut []SentFrame): (lost: int, probes: int) {
+Recovery.OnDatagramReceived(
+    mut self,
+    now: time.Instant,
+    lost: mut []SentFrame,
+): (lost: int, probes: int) {
     now_ns := self.Ns(now)
     self.last_now_ns = now_ns
     if self.is_server && self.server_amp_blocked {

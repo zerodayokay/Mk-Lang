@@ -73,7 +73,7 @@ CoverField(b: []u8, at: int): (v: uint, end: int) {
     for i < b.Len() && b[i] == 32 {
         i += 1
     }
-    return (v: v, end: i)
+    return (v, end: i)
 }
 
 /// CoverStart reads MK_COVER and, when it names a counter section, records
@@ -82,9 +82,7 @@ CoverField(b: []u8, at: int): (v: uint, end: int) {
 /// first; without MK_COVER (no --cover, no fuzz guidance) it does nothing.
 /// O(1) besides one thread start; allocates nothing on the heap.
 export CoverStart() {
-    spec := Env("MK_COVER") else {
-        return
-    }
+    spec := Env("MK_COVER") else return
     b := spec.AsBytes()
     a := CoverField(b, 0)
     size := CoverField(b, a.end)
@@ -247,9 +245,7 @@ export CoverCmpWidthAt(i: int): u8 {
 // CoverFile is MK_COVER's last field, the counts file's path; "" when
 // unset or "-".
 CoverFile(): str {
-    spec := Env("MK_COVER") else {
-        return ""
-    }
+    spec := Env("MK_COVER") else return ""
     b := spec.AsBytes()
     a := CoverField(b, 0)
     size := CoverField(b, a.end)
@@ -307,7 +303,14 @@ export CoverFlush() {
         }
         h := Trunc[uint](f.value)
         // Edge: CoverOn's Load of 1 above, after CoverStart's stores.
-        _ = sys.WriteSync(h, raw.Slice(raw.FromAddr[u8](Trunc[uint](CoverBase.Load())), Trunc[int](CoverCount.Load()) * 8), 0)
+        _ = sys.WriteSync(
+            h,
+            raw.Slice(
+                raw.FromAddr[u8](Trunc[uint](CoverBase.Load())),
+                Trunc[int](CoverCount.Load()) * 8,
+            ),
+            0,
+        )
         _ = sys.Close(h)
     }
 }

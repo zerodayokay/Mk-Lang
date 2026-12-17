@@ -32,7 +32,7 @@ export TermRegisterOpen(input: uint, out: uint, mode: []u8, alt: bool): int {
         return -1
     }
     kind := if Target.os == Os.Windows { sys.TermKindConsole } else { sys.TermKindTermios }
-    var rec := TermSaved(kind: kind, h: 0, out: 0, alt: alt, mouse: false, len: mode.Len(), mode: [0; 64])
+    var rec := TermSaved(kind, h: 0, out: 0, alt, mouse: false, len: mode.Len(), mode: [0; 64])
     for i in 0..mode.Len() {
         rec.mode[i] = mode[i]
     }

@@ -148,7 +148,7 @@ DialAll(io: Io, addr: str): core.IoResult {
     if colon < 0 {
         return ErrOf(core.SysErr.InvalidAddress)
     }
-    var out: [MaxAnswers]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); MaxAnswers]
+    var out: [MaxAnswers]core.IoAddr = [Zero[core.IoAddr](); MaxAnswers]
     r := NativeResolveAll(io, str.From(addr.AsBytes()[0..colon]).Must(), mut out)
     if r.err != core.SysErr.None {
         return r
@@ -202,7 +202,13 @@ NativeRecv(io: Io, h: uint, buf: mut []u8): core.IoResult {
     if Stop(io) {
         return ErrOf(core.SysErr.Canceled)
     }
-    return if buf.Len() == 0 { NoErr(0) } else { Transfer(io, sys.OpRecv, h, raw.DataMut(buf), buf.Len()) }
+    return if buf.Len() == 0 { NoErr(0) } else { Transfer(
+        io,
+        sys.OpRecv,
+        h,
+        raw.DataMut(buf),
+        buf.Len(),
+    ) }
 }
 
 // NativeSend writes at most data.Len() bytes (at most MaxChunk) and returns
@@ -354,7 +360,7 @@ Resolve(io: Io, addr: str, a: mut sys.SockAddr): core.SysErr {
         // Windows: the lookup on the port, so a cancel ends it at once; the
         // first IPv4 answer, else the first IPv6 one, as
         // ResolveHost picks.
-        var all: [16]sys.SockAddr = [sys.SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0); 16]
+        var all: [16]sys.SockAddr = [Zero[sys.SockAddr](); 16]
         var rop := sys.NewOp(sys.OpResolve, 0)
         rop.path = host
         rop.len = 16

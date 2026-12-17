@@ -55,7 +55,13 @@ AeadTag(key: &ChaKey, aad: []u8, ct: []u8): [16]u8 {
 /// twice under one key: Seal cannot detect it, and a repeat reveals the XOR
 /// of the two plaintexts and lets an attacker forge messages. O(plain +
 /// aad); allocates nothing.
-export ChaCha20Poly1305.Seal(key: &[32]u8, nonce: &[12]u8, aad: []u8, plain: []u8, out: mut []u8): Error!void {
+export ChaCha20Poly1305.Seal(
+    key: &[32]u8,
+    nonce: &[12]u8,
+    aad: []u8,
+    plain: []u8,
+    out: mut []u8,
+): Error!void {
     n := plain.Len()
     if !AeadLenOk(n) || out.Len() != n + 16 {
         fail BadLength
@@ -72,7 +78,13 @@ export ChaCha20Poly1305.Seal(key: &[32]u8, nonce: &[12]u8, aad: []u8, plain: []u
 /// match is BadTag, found before any byte of out is written, so out is
 /// unchanged. The tag comparison is constant time. O(sealed + aad);
 /// allocates nothing.
-export ChaCha20Poly1305.Open(key: &[32]u8, nonce: &[12]u8, aad: []u8, sealed: []u8, out: mut []u8): Error!void {
+export ChaCha20Poly1305.Open(
+    key: &[32]u8,
+    nonce: &[12]u8,
+    aad: []u8,
+    sealed: []u8,
+    out: mut []u8,
+): Error!void {
     if sealed.Len() < 16 {
         fail BadLength
     }

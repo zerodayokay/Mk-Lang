@@ -105,19 +105,37 @@ ParseTree(a: &Arena, pattern: str): Error!Tree from a {
     // The pattern is copied into a first, so the tree and the names in it
     // hold loans of a alone.
     pat := try a.Dup(pattern)
-    var p := Parser(b: pat.AsBytes(), pat: pat, pos: 0, flags: 0, depth: 0, groups: 0, nodes: List[Node].New(a), kids: List[int].New(a), stack: List[int].New(a), ranges: List[Rr].New(a), tmp: List[Rr].New(a), names: List[str].New(a), arena: a)
+    var p := Parser(
+        b: pat.AsBytes(),
+        pat,
+        nodes: List[Node].New(a),
+        kids: List[int].New(a),
+        stack: List[int].New(a),
+        ranges: List[Rr].New(a),
+        tmp: List[Rr].New(a),
+        names: List[str].New(a),
+        arena: a,
+        ..zero
+    )
     try p.names.Push("")
     root := try p.Alt()
     if p.pos < p.b.Len() {
         // Only an unmatched ) stops Alt early at depth 0.
         fail Syntax(offset: p.pos)
     }
-    Parser(nodes, kids, ranges, names, groups, stack: _, tmp: _, ..) := p
-    return Tree(nodes: nodes.Done()[..], kids: kids.Done()[..], ranges: ranges.Done()[..], names: names.Done()[..], root: root, groups: groups)
+    Parser(nodes, kids, ranges, names, groups, ..) := p
+    return Tree(
+        nodes: nodes.Done()[..],
+        kids: kids.Done()[..],
+        ranges: ranges.Done()[..],
+        names: names.Done()[..],
+        root,
+        groups,
+    )
 }
 
 Parser.Node(mut self, kind: u8, flags: u8, a: int, b: int, c: int): OutOfMemory!int {
-    try self.nodes.Push(Node(kind: kind, flags: flags, a: a, b: b, c: c))
+    try self.nodes.Push(Node(kind, flags, a, b, c))
     return self.nodes.Len() - 1
 }
 
@@ -239,7 +257,7 @@ Int(b: []u8, i: int): (n: int, end: int) {
         }
         j += 1
     }
-    return (n: n, end: j)
+    return (n, end: j)
 }
 
 // Repeat applies the operator at pos to the last item: min and max come
@@ -281,7 +299,12 @@ Parser.Repeat(mut self, base: int, repeated: bool, cmin: int, cmax: int): Error!
     // The stack holds more than base items: the check above failed otherwise.
     sub := self.stack.Pop().Must()
     n := try self.Node(KRep, flags, sub, min, max)
-    if flags & NBrace != 0 && (min >= 2 || max >= 2) && !RepeatValid(self.nodes[..], self.kids[..], n, MaxRepeat) {
+    if flags & NBrace != 0 && (min >= 2 || max >= 2) && !RepeatValid(
+        self.nodes[..],
+        self.kids[..],
+        n,
+        MaxRepeat,
+    ) {
         fail Syntax(offset: start)
     }
     try self.stack.Push(n)
@@ -591,9 +614,15 @@ Decode(b: []u8, i: int): (c: u32, n: int) {
         return (c: Cast[u32](c & 0x1F) << 6 | Cast[u32](b[i + 1] & 0x3F), n: 2)
     }
     if c < 0xF0 {
-        return (c: Cast[u32](c & 0x0F) << 12 | Cast[u32](b[i + 1] & 0x3F) << 6 | Cast[u32](b[i + 2] & 0x3F), n: 3)
+        return (
+            c: Cast[u32](c & 0x0F) << 12 | Cast[u32](b[i + 1] & 0x3F) << 6 | Cast[u32](b[i + 2] & 0x3F),
+            n: 3,
+        )
     }
-    return (c: Cast[u32](c & 0x07) << 18 | Cast[u32](b[i + 1] & 0x3F) << 12 | Cast[u32](b[i + 2] & 0x3F) << 6 | Cast[u32](b[i + 3] & 0x3F), n: 4)
+    return (
+        c: Cast[u32](c & 0x07) << 18 | Cast[u32](b[i + 1] & 0x3F) << 12 | Cast[u32](b[i + 2] & 0x3F) << 6 | Cast[u32](b[i + 3] & 0x3F),
+        n: 4,
+    )
 }
 
 // Group parses ( ... ) at pos: a capture, a named capture, a flag group
@@ -748,7 +777,7 @@ Parser.Class(mut self): Error!void {
             }
         }
         k := self.tmp.Len()
-        try self.tmp.Push(Rr(lo: lo, hi: hi))
+        try self.tmp.Push(Rr(lo, hi))
         if self.flags & FFold != 0 {
             try self.FoldTmp(k)
         }

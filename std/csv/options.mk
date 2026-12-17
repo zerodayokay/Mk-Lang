@@ -41,7 +41,13 @@ export struct Options {
 
 /// The RFC 4180 defaults: comma, double quote, fields up to 1 MiB, records
 /// up to 4,096 fields.
-export const DefaultOptions: Options = Options(delimiter: 0x2C, quote_byte: 0x22, field_bytes: 1 << 20, record_fields: 4096, sealed: 0)
+export const DefaultOptions: Options = Options(
+    delimiter: 0x2C,
+    quote_byte: 0x22,
+    field_bytes: 1 << 20,
+    record_fields: 4096,
+    sealed: 0,
+)
 
 // CheckOptions panics on options no reader or writer can use: a delimiter
 // or quote that is CR or LF, the two equal, or a limit below its least

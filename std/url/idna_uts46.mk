@@ -58,9 +58,7 @@ export DomainToAscii(a: &Arena, domain: str, strict: bool): Error|OutOfMemory!st
     // does not report.)
     if strict {
         r := try Uts46ToAscii(a, domain, true)
-        return r else {
-            fail BadHost
-        }
+        return r else fail BadHost
     }
     // Step 5: an ASCII domain is lower-cased, whatever ToASCII says (web
     // compatibility). Step 6: anything else through ToASCII.
@@ -69,9 +67,7 @@ export DomainToAscii(a: &Arena, domain: str, strict: bool): Error|OutOfMemory!st
         result = try LowerAsciiCopy(a, domain)
     } else {
         r := try Uts46ToAscii(a, domain, false)
-        result = r else {
-            fail BadHost
-        }
+        result = r else fail BadHost
     }
     // Step 7.
     if result.Len() == 0 {
@@ -123,9 +119,7 @@ Uts46ToAscii(a: &Arena, domain: str, strict: bool): OutOfMemory!?str from a {
             try out.Push(label)
         } else {
             r := try PunycodeEncode(a, label)
-            encoded := r else {
-                return none
-            }
+            encoded := r else return none
             try out.Push("xn--")
             try out.Push(encoded)
             n = 4 + encoded.Len()
@@ -162,7 +156,11 @@ Uts46(a: &Arena, domain: str, strict: bool): OutOfMemory!(text: str, ok: bool) f
 // Uts46Labels is section 4's processing of domain: its labels after steps
 // 1 to 4, a Punycode label replaced by its decoding, and whether no error
 // was recorded.
-Uts46Labels(a: &Arena, domain: str, strict: bool): OutOfMemory!(labels: List[str], ok: bool) from a {
+Uts46Labels(
+    a: &Arena,
+    domain: str,
+    strict: bool,
+): OutOfMemory!(labels: List[str], ok: bool) from a {
     // Step 1, Map.
     mapped := try IdnaMap(a, domain)
     // Step 2, Normalize.
@@ -210,7 +208,7 @@ Uts46Labels(a: &Arena, domain: str, strict: bool): OutOfMemory!(labels: List[str
     }
     if !ok {
         // The text is the same whatever the validity criteria say.
-        return (labels: labels, ok: false)
+        return (labels, ok: false)
     }
     // Steps 4.1.4 and 4.2.1: the validity criteria. CheckBidi applies to
     // every label once one label of the converted domain is right-to-left.
@@ -226,14 +224,14 @@ Uts46Labels(a: &Arena, domain: str, strict: bool): OutOfMemory!(labels: List[str
         if decoded[i] {
             nfc := try text.Normalize(a, label, text.Form.Nfc)
             if nfc != label {
-                return (labels: labels, ok: false)
+                return (labels, ok: false)
             }
         }
         if !IsValidLabel(label, strict, bidi, scalars) {
-            return (labels: labels, ok: false)
+            return (labels, ok: false)
         }
     }
-    return (labels: labels, ok: true)
+    return (labels, ok: true)
 }
 
 // IsValidLabel is section 4.1's criteria 2 to 9 for a non-empty label,

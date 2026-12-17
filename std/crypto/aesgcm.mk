@@ -60,7 +60,7 @@ export AesGcm.New(key: []u8): Error!AesGcm {
     (mut h[..]).CopyFrom(e[0..16])
     var powers: [64]u8 = [0; 64]
     ghni := kernel.GhashKey(&h, mut powers)
-    return AesGcm(nr: nr, rk: rk, sk: sk, h: h, powers: powers, ghni: ghni)
+    return AesGcm(nr, rk, sk, h, powers, ghni)
 }
 
 /// Encrypts plain under nonce and writes the ciphertext, then a 16-byte tag

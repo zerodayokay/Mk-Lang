@@ -59,7 +59,28 @@ test "ZstdCompressLevel round-trips edge sizes and block boundaries at levels 0 
     a := sys.arena
     base := try ZteMakeJson(a, 270000)
     for lvl in [0, 1, 2, 3, 4] {
-        for sz in [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 63, 64, 65, 300, 4095, 131071, 131072, 131073, 262144, 262150] {
+        for sz in [
+            0,
+            1,
+            2,
+            3,
+            7,
+            8,
+            9,
+            15,
+            16,
+            17,
+            63,
+            64,
+            65,
+            300,
+            4095,
+            131071,
+            131072,
+            131073,
+            262144,
+            262150,
+        ] {
             _ = try ZtfRound(a, base[0..sz], lvl)
         }
     }
@@ -80,7 +101,11 @@ test "ZstdCompressLevel: raw, RLE and two-byte inputs, and a short text" (sys: &
         two[i] = if i % 2 == 0 { b'a' } else { b'b' }
     }
     Assert(try ZtfRound(a, two[..], 3) < 64)
-    _ = try ZtfRound(a, b"The quick brown fox jumps over the lazy dog; the lazy dog sleeps, the quick fox runs. The quick brown fox.", 3)
+    _ = try ZtfRound(
+        a,
+        b"The quick brown fox jumps over the lazy dog; the lazy dog sleeps, the quick fox runs. The quick brown fox.",
+        3,
+    )
 }
 
 test "ZstdCompressLevel: a 100 KiB match at exactly the window, long literal runs, and past the window" (sys: &System) {
@@ -157,7 +182,11 @@ test "ZWriteSequences picks RLE, predefined and fitted tables" (sys: &System) {
     Assert(n1 > 0 && out[0] == 1)
     Assert(int(out[1]) == (ZModeRle << 6) | (ZModeRle << 4) | (ZModeRle << 2))
     // Three different sequences: a table description costs more than it saves.
-    three: [3]ZSeq = [ZSeq(ll: 1, ofv: 4, ml: 5), ZSeq(ll: 20, ofv: 1, ml: 40), ZSeq(ll: 0, ofv: 2, ml: 4)]
+    three: [3]ZSeq = [
+        ZSeq(ll: 1, ofv: 4, ml: 5),
+        ZSeq(ll: 20, ofv: 1, ml: 40),
+        ZSeq(ll: 0, ofv: 2, ml: 4),
+    ]
     n3 := ZWriteSequences(&three, out, scratch)
     Assert(n3 > 0 && out[0] == 3 && out[1] == 0)
     // Many skewed sequences: fitted tables for all three streams.
@@ -166,7 +195,11 @@ test "ZWriteSequences picks RLE, predefined and fitted tables" (sys: &System) {
     for i in 0..many.Len() {
         st = st *% 6364136223846793005 +% 1442695040888963407
         r := Trunc[int](st >> 33)
-        many[i] = ZSeq(ll: Trunc[u32](r % 3), ofv: Trunc[u32](if r % 7 == 0 { 300 + r % 50 } else { 1 }), ml: Trunc[u32](4 + r % 5))
+        many[i] = ZSeq(
+            ll: Trunc[u32](r % 3),
+            ofv: Trunc[u32](if r % 7 == 0 { 300 + r % 50 } else { 1 }),
+            ml: Trunc[u32](4 + r % 5),
+        )
     }
     nm := ZWriteSequences(many[..], out, scratch)
     Assert(nm > 0)
@@ -228,7 +261,7 @@ test "FSE pieces: fallback normalization, descriptions and coding agree with the
             Assert(back[s] == nrm[s])
         }
         // Symbols coded with ZBuildCTab decode through ZBuild's table.
-        var ct := ZCTab(st: [0; ZFseStates], dnb: [0; ZFseSyms], dfs: [0; ZFseSyms], lg: 0)
+        var ct := Zero[ZCTab]()
         ZBuildCTab(nrm[..], nsym, lg, mut ct)
         var dt: [ZFseStates]u32 = [0; ZFseStates]
         Assert(ZBuild(&back, nsym, lg, mut dt))
@@ -258,7 +291,7 @@ test "FSE pieces: fallback normalization, descriptions and coding agree with the
         ZBfAdd(mut bw, Trunc[u64](state - (1 << lg)), Trunc[u64](lg))
         n := ZBfClose(mut bw, mut buf)
         Assert(n > 0)
-        var b := ZBits(c: 0, used: 0, p: 0, s: 0)
+        var b := Zero[ZBits]()
         Assert(ZBitsInit(mut b, &buf, 0, n))
         var ds := Trunc[int](ZRead(mut b, Trunc[u64](lg)))
         for q in 0..syms.Len() {

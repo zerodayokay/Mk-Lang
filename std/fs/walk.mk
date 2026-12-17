@@ -87,7 +87,16 @@ export Walk(h: &Heap, io: Io, root: str): Error|OutOfMemory!Walker from h {
             fail OutOfMemory
         }
     }
-    return Walker(heap: h, levels: HeapList[WalkLevel].New(h.Alloc()), buf: buf, plen: root.Len(), state: RootNext, root_kind: info.kind, pending: info.kind, nosh: [])
+    return Walker(
+        heap: h,
+        levels: HeapList[WalkLevel].New(h.Alloc()),
+        buf,
+        plen: root.Len(),
+        state: RootNext,
+        root_kind: info.kind,
+        pending: info.kind,
+        nosh: [],
+    )
 }
 
 /// The next entry of the walk, its path copied into a; none after the
@@ -107,7 +116,7 @@ export Walker.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?WalkEntry fr
     if self.state == RootNext {
         path := try Path.New(a, self.buf[0..self.plen])
         self.state = if self.root_kind == Kind.Dir { DirNext } else { Listing }
-        return some(WalkEntry(path: path, kind: self.root_kind, depth: 0))
+        return some(WalkEntry(path, kind: self.root_kind, depth: 0))
     }
     if self.state == Pending {
         return some(try self.Deliver(a))
@@ -118,7 +127,7 @@ export Walker.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!?WalkEntry fr
     for self.levels.Len() > 0 {
         top := self.levels[self.levels.Len() - 1]
         start := try self.NameStart(top.plen, PathWin(io))
-        var st := core.IoStat(kind: 0, size: 0, modified: 0)
+        var st := Zero[core.IoStat]()
         r := core.IoReadDir(io, top.h, mut self.buf[start..start + NameRoom], mut st)
         long := r.err == core.SysErr.NoSpace && r.value > i64(NameRoom)
         if !long && r.err != core.SysErr.None && r.err != core.SysErr.Canceled {
@@ -149,7 +158,7 @@ Walker.Deliver(mut self, a: &Arena): OutOfMemory!WalkEntry from a {
     k := self.pending
     path := try Path.New(a, self.buf[0..self.plen])
     self.state = if k == Kind.Dir { DirNext } else { Listing }
-    return WalkEntry(path: path, kind: k, depth: self.levels.Len())
+    return WalkEntry(path, kind: k, depth: self.levels.Len())
 }
 
 // Enter opens the directory last returned and pushes it. On Canceled or
@@ -214,16 +223,21 @@ Walker.Room(mut self, n: int): OutOfMemory!void {
 
 // ReadLong reads a name longer than NameRoom, need bytes, after the buffer
 // grows to hold it.
-Walker.ReadLong(mut self, io: Io, h: uint, start: int, need: int, st: mut core.IoStat): Error|OutOfMemory!int {
+Walker.ReadLong(
+    mut self,
+    io: Io,
+    h: uint,
+    start: int,
+    need: int,
+    st: mut core.IoStat,
+): Error|OutOfMemory!int {
     try self.Room(start + need)
     return try CheckCount(core.IoReadDir(io, h, mut self.buf[start..start + need], st), need)
 }
 
 // Leave closes the deepest open directory and pops it.
 Walker.Leave(mut self) {
-    l := self.levels.Pop() else {
-        return
-    }
+    l := self.levels.Pop() else return
     rt.Abandon(l.h)
 }
 
@@ -238,12 +252,9 @@ export Walker.SkipDir(mut self) {
 /// Ends the walk: closes every directory it holds and frees its buffers.
 /// It cannot be cancelled and cannot fail. O(depth); allocates nothing.
 export Walker.Close(self) {
-    Walker(heap, levels, buf, plen: _, state: _, root_kind: _, pending: _, nosh: _) := self
+    Walker(heap, levels, buf, ..) := self
     var ls := levels
-    for {
-        l := ls.Pop() else {
-            break
-        }
+    for l := ls.Pop() {
         rt.Abandon(l.h)
     }
     ls.Free(heap.Alloc())

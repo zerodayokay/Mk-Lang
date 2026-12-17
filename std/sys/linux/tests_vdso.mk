@@ -44,14 +44,30 @@ VdsoProcEhdr(): uint {
     var buf: [VdsoAuxvWords]u64 = [0; VdsoAuxvWords]
     var got := 0
     unsafe "system calls; buf is this frame's, and reads stay inside it" {
-        r := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/proc/self/auxv\u{0}")), ORdOnly | OCloExec, 0, 0, 0)
+        r := Syscall(
+            Nrs().openat,
+            AtFdcwd,
+            raw.Addr(raw.StrData("/proc/self/auxv\u{0}")),
+            ORdOnly | OCloExec,
+            0,
+            0,
+            0,
+        )
         if IsErr(r) {
             return 0
         }
         fd := Trunc[uint](r)
         p := raw.PtrCast[u64, u8](raw.DataMut(mut buf))
         for got < VdsoAuxvWords * 8 {
-            n := Syscall(Nrs().read, fd, raw.Addr(raw.Offset(p, got)), Trunc[uint](VdsoAuxvWords * 8 - got), 0, 0, 0)
+            n := Syscall(
+                Nrs().read,
+                fd,
+                raw.Addr(raw.Offset(p, got)),
+                Trunc[uint](VdsoAuxvWords * 8 - got),
+                0,
+                0,
+                0,
+            )
             if n == -4 {
                 continue
             }
@@ -76,7 +92,15 @@ VdsoProcEhdr(): uint {
 VdsoSysClock(id: i32): i64 {
     var ts: [2]i64 = [0; 2]
     unsafe "system call; ts is a timespec" {
-        _ = Syscall(Nrs().clock_gettime, Trunc[uint](i64(id)), raw.Addr(raw.DataMut(mut ts)), 0, 0, 0, 0)
+        _ = Syscall(
+            Nrs().clock_gettime,
+            Trunc[uint](i64(id)),
+            raw.Addr(raw.DataMut(mut ts)),
+            0,
+            0,
+            0,
+            0,
+        )
     }
     return ts[0] * NanosPerSecond + ts[1]
 }
@@ -251,7 +275,14 @@ test "Vdso a copy of the live image with one field broken, or cut short, resolve
     Assert(VdsoBroken(mut buf, span, ehdr, Trunc[int](EhPhoff), 8, 0xFFFF_FFFF_FFFF_FFF0) == 0)
     // The segment: longer than the image or VdsoMaxBytes, shorter than its
     // headers, not executable; PT_DYNAMIC outside it or empty.
-    Assert(VdsoBroken(mut buf, span, ehdr, load + Trunc[int](PhFilesz), 8, Cast[u64](span + 1)) == 0)
+    Assert(VdsoBroken(
+        mut buf,
+        span,
+        ehdr,
+        load + Trunc[int](PhFilesz),
+        8,
+        Cast[u64](span + 1),
+    ) == 0)
     Assert(VdsoBroken(mut buf, span, ehdr, load + Trunc[int](PhFilesz), 8, 1 << 40) == 0)
     Assert(VdsoBroken(mut buf, span, ehdr, load + Trunc[int](PhFilesz), 8, ElfHeaderBytes) == 0)
     Assert(VdsoBroken(mut buf, span, ehdr, load + Trunc[int](PhFlags), 4, VdsoPfR) == 0)
@@ -259,22 +290,75 @@ test "Vdso a copy of the live image with one field broken, or cut short, resolve
     Assert(VdsoBroken(mut buf, span, ehdr, dyn + Trunc[int](PhFilesz), 8, 0) == 0)
     // The dynamic entries: tables outside the segment, a string table past
     // its end, another symbol size, a symbol count past the table.
-    Assert(VdsoBroken(mut buf, span, ehdr, VdsoDynEntry(buf[..span], &t, DtSymtab) + 8, 8, edge) == 0)
-    Assert(VdsoBroken(mut buf, span, ehdr, VdsoDynEntry(buf[..span], &t, DtStrtab) + 8, 8, edge) == 0)
-    Assert(VdsoBroken(mut buf, span, ehdr, VdsoDynEntry(buf[..span], &t, DtStrsz) + 8, 8, 1 << 32) == 0)
+    Assert(VdsoBroken(
+        mut buf,
+        span,
+        ehdr,
+        VdsoDynEntry(buf[..span], &t, DtSymtab) + 8,
+        8,
+        edge,
+    ) == 0)
+    Assert(VdsoBroken(
+        mut buf,
+        span,
+        ehdr,
+        VdsoDynEntry(buf[..span], &t, DtStrtab) + 8,
+        8,
+        edge,
+    ) == 0)
+    Assert(VdsoBroken(
+        mut buf,
+        span,
+        ehdr,
+        VdsoDynEntry(buf[..span], &t, DtStrsz) + 8,
+        8,
+        1 << 32,
+    ) == 0)
     Assert(VdsoBroken(mut buf, span, ehdr, VdsoDynEntry(buf[..span], &t, DtSyment) + 8, 8, 16) == 0)
-    Assert(VdsoBroken(mut buf, span, ehdr, VdsoDynEntry(buf[..span], &t, DtVersym) + 8, 8, edge) == 0)
-    Assert(VdsoBroken(mut buf, span, ehdr, VdsoDynEntry(buf[..span], &t, DtVerdef) + 8, 8, edge) == 0)
+    Assert(VdsoBroken(
+        mut buf,
+        span,
+        ehdr,
+        VdsoDynEntry(buf[..span], &t, DtVersym) + 8,
+        8,
+        edge,
+    ) == 0)
+    Assert(VdsoBroken(
+        mut buf,
+        span,
+        ehdr,
+        VdsoDynEntry(buf[..span], &t, DtVerdef) + 8,
+        8,
+        edge,
+    ) == 0)
     h := VdsoDynEntry(buf[..span], &t, DtHash)
     if h >= 0 {
-        nchain := VdsoAt(VdsoU64(buf[..span], Cast[u64](h) + DynVal), t.vaddr, span) + Trunc[int](HashNchain)
+        nchain := VdsoAt(
+            VdsoU64(buf[..span], Cast[u64](h) + DynVal),
+            t.vaddr,
+            span,
+        ) + Trunc[int](HashNchain)
         Assert(VdsoBroken(mut buf, span, ehdr, nchain, 4, 1 << 30) == 0)
     }
     // The symbol: an object, a local, undefined, absolute, its value outside
     // the segment, its name outside the string table, a version the image
     // does not define.
-    Assert(VdsoBroken(mut buf, span, ehdr, s + Trunc[int](SymInfo), 1, (StbGlobal << SymBindShift) | VdsoSttObject) == 0)
-    Assert(VdsoBroken(mut buf, span, ehdr, s + Trunc[int](SymInfo), 1, (VdsoStbLocal << SymBindShift) | SttFunc) == 0)
+    Assert(VdsoBroken(
+        mut buf,
+        span,
+        ehdr,
+        s + Trunc[int](SymInfo),
+        1,
+        (StbGlobal << SymBindShift) | VdsoSttObject,
+    ) == 0)
+    Assert(VdsoBroken(
+        mut buf,
+        span,
+        ehdr,
+        s + Trunc[int](SymInfo),
+        1,
+        (VdsoStbLocal << SymBindShift) | SttFunc,
+    ) == 0)
     Assert(VdsoBroken(mut buf, span, ehdr, s + Trunc[int](SymShndx), 2, ShnUndef) == 0)
     Assert(VdsoBroken(mut buf, span, ehdr, s + Trunc[int](SymShndx), 2, VdsoShnAbs) == 0)
     Assert(VdsoBroken(mut buf, span, ehdr, s + Trunc[int](SymValue), 8, edge) == 0)
@@ -372,7 +456,19 @@ test "Vdso the DT_GNU_HASH count ends at the last chain's end bit, and DT_HASH's
 test "Vdso StackAuxv reads an entry of the start stack's vector, and 0 when it is missing" {
     // argc 1, argv[0], NULL, envp[0], NULL, (AT_PAGESZ, 4096),
     // (AT_SYSINFO_EHDR, 0x7000_0000), AT_NULL.
-    var has: [11]u64 = [1, 0x1000, 0, 0x2000, 0, AtPagesz, 4096, u64(AtSysinfoEhdr), 0x7000_0000, 0, 0]
+    var has: [11]u64 = [
+        1,
+        0x1000,
+        0,
+        0x2000,
+        0,
+        AtPagesz,
+        4096,
+        u64(AtSysinfoEhdr),
+        0x7000_0000,
+        0,
+        0,
+    ]
     // argc 0, NULL, NULL, (AT_PAGESZ, 4096), AT_NULL.
     var lacks: [7]u64 = [0, 0, 0, AtPagesz, 4096, 0, 0]
     unsafe "has and lacks are this frame's, laid out as start stacks" {

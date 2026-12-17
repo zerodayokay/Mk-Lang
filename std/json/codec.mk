@@ -165,7 +165,7 @@ StructEnc(g: mut Gen, fs: []Field): Block {
             place := quote { (&self.$(f.Name())) }
             e := Enc(g, f.Type(), place)
             enc.Add(quote {
-                try w.Str($(g.Str(KeyText(&*g, head, FieldJsonKey(g.Arena(), f)))))
+                try w.Str($(g.Str(KeyText(&g, head, FieldJsonKey(g.Arena(), f)))))
                 $e
             })
             n += 1
@@ -196,7 +196,7 @@ StructEnc(g: mut Gen, fs: []Field): Block {
                             try w.Str(",")
                         }
                         $comma = true
-                        try w.Str($(g.Str(KeyText(&*g, "", FieldJsonKey(g.Arena(), f)))))
+                        try w.Str($(g.Str(KeyText(&g, "", FieldJsonKey(g.Arena(), f)))))
                         $inner
                     }
                     none {}
@@ -210,7 +210,7 @@ StructEnc(g: mut Gen, fs: []Field): Block {
                     try w.Str(",")
                 }
                 $comma = true
-                try w.Str($(g.Str(KeyText(&*g, "", FieldJsonKey(g.Arena(), f)))))
+                try w.Str($(g.Str(KeyText(&g, "", FieldJsonKey(g.Arena(), f)))))
                 $e
             })
         }
@@ -312,7 +312,7 @@ VariantEnc(g: mut Gen, v: Variant): Code {
     if fs.Len() == 0 {
         return quote {
             .$(v.Name()) {
-                try w.Str($(g.Str(Quoted(&*g, VariantJsonKey(g.Arena(), v)))))
+                try w.Str($(g.Str(Quoted(&g, VariantJsonKey(g.Arena(), v)))))
             }
         }
     }
@@ -338,7 +338,7 @@ VariantEnc(g: mut Gen, v: Variant): Code {
                 binds = binds.Then(quote { $(fs[i].Name()): _ })
             }
             body.Add(quote {
-                try w.Str($(g.Str(OpenTagKey(&*g, VariantJsonKey(g.Arena(), v)))))
+                try w.Str($(g.Str(OpenTagKey(&g, VariantJsonKey(g.Arena(), v)))))
             })
         } else {
             var n := 0
@@ -357,12 +357,12 @@ VariantEnc(g: mut Gen, v: Variant): Code {
                 e := Enc(g, f.Type(), b)
                 if n == 0 {
                     body.Add(quote {
-                        try w.Str($(g.Str(TagKey(&*g, VariantJsonKey(g.Arena(), v), FieldJsonKey(g.Arena(), f)))))
+                        try w.Str($(g.Str(TagKey(&g, VariantJsonKey(g.Arena(), v), FieldJsonKey(g.Arena(), f)))))
                         $e
                     })
                 } else {
                     body.Add(quote {
-                        try w.Str($(g.Str(KeyText(&*g, ",", FieldJsonKey(g.Arena(), f)))))
+                        try w.Str($(g.Str(KeyText(&g, ",", FieldJsonKey(g.Arena(), f)))))
                         $e
                     })
                 }
@@ -372,7 +372,7 @@ VariantEnc(g: mut Gen, v: Variant): Code {
     } else {
         comma := g.Fresh("comma")
         body.Add(quote {
-            try w.Str($(g.Str(OpenTagKey(&*g, VariantJsonKey(g.Arena(), v)))))
+            try w.Str($(g.Str(OpenTagKey(&g, VariantJsonKey(g.Arena(), v)))))
             var $comma := false
         })
         for i in 0..fs.Len() {
@@ -397,7 +397,7 @@ VariantEnc(g: mut Gen, v: Variant): Code {
                                 try w.Str(",")
                             }
                             $comma = true
-                            try w.Str($(g.Str(KeyText(&*g, "", FieldJsonKey(g.Arena(), f)))))
+                            try w.Str($(g.Str(KeyText(&g, "", FieldJsonKey(g.Arena(), f)))))
                             $inner
                         }
                         none {}
@@ -410,7 +410,7 @@ VariantEnc(g: mut Gen, v: Variant): Code {
                         try w.Str(",")
                     }
                     $comma = true
-                    try w.Str($(g.Str(KeyText(&*g, "", FieldJsonKey(g.Arena(), f)))))
+                    try w.Str($(g.Str(KeyText(&g, "", FieldJsonKey(g.Arena(), f)))))
                     $e
                 })
             }
@@ -552,7 +552,7 @@ DomFields(g: mut Gen, fs: []Field, src: Code, make: Code): Code {
             })
             v := g.Fresh(f.Name())
             checks.Add(quote {
-                $v := $x else { fail json.Mismatch(offset: -1) }
+                $v := $x else fail json.Mismatch(offset: -1)
             })
             args = args.Then(quote { $(f.Name()): $v })
         }
@@ -561,7 +561,7 @@ DomFields(g: mut Gen, fs: []Field, src: Code, make: Code): Code {
     if active == 0 {
         return quote {
             match $src {
-                .Object(members: _) {}
+                .Object(..) {}
                 _ {
                     fail json.Mismatch(offset: -1)
                 }

@@ -75,7 +75,7 @@ const KittyMax: int = 1_000_000
 
 // KittyZero is a KittyCount with nothing pushed and nothing scanned.
 KittyZero(): KittyCount {
-    return KittyCount(main: 0, alt: 0, at: 0, n: -1)
+    return KittyCount(n: -1, ..zero)
 }
 
 // KittyScan follows b for the protocol's pushes and pops, from k before

@@ -15,7 +15,6 @@
 import c.windows
 import std.atomic
 import std.core
-import std.mem
 import std.raw
 import std.rt
 import std.runtime
@@ -187,15 +186,15 @@ ReleaseWindowRecRef(addr: uint) {
                 h.Alloc().FreeBytes(raw.FromAddr[u8](s.ptr), s.len, 1)
             }
             ring := raw.Read[Ring](raw.Of(&(*r).ring))
-            for {
-                if ev := ring.RingPop() {
-                    FreeImePayload(h, ev)
-                } else {
-                    break
-                }
+            for ev := ring.RingPop() {
+                FreeImePayload(h, ev)
             }
             ring.RingClose(h)
-            h.Alloc().FreeBytes(raw.PtrCast[WindowRec, u8](r), SizeOf[WindowRec](), AlignOf[WindowRec]())
+            h.Alloc().FreeBytes(
+                raw.PtrCast[WindowRec, u8](r),
+                SizeOf[WindowRec](),
+                AlignOf[WindowRec](),
+            )
             _ = LiveWindowRecs.FetchSub(1, atomic.AcqRel)
         }
     }
@@ -211,7 +210,12 @@ WakeWindowThread() {
         mh := WinThread.msg_hwnd.Load(atomic.Acquire)
         if mh != 0 {
             unsafe "mh is the live HWND_MESSAGE doorbell window" {
-                _ = windows.PostMessageW(raw.FromAddr[windows.HwndStruct](mh), Trunc[u32](windows.WmApp), 0, 0)
+                _ = windows.PostMessageW(
+                    raw.FromAddr[windows.HwndStruct](mh),
+                    Trunc[u32](windows.WmApp),
+                    0,
+                    0,
+                )
             }
         }
     }
@@ -254,7 +258,12 @@ EnqueueReq(rec_addr: uint, bit: u32) {
         mh := WinThread.msg_hwnd.Load(atomic.Acquire)
         if mh != 0 {
             unsafe "mh is the live HWND_MESSAGE doorbell window" {
-                _ = windows.PostMessageW(raw.FromAddr[windows.HwndStruct](mh), Trunc[u32](windows.WmApp), 0, 0)
+                _ = windows.PostMessageW(
+                    raw.FromAddr[windows.HwndStruct](mh),
+                    Trunc[u32](windows.WmApp),
+                    0,
+                    0,
+                )
             }
         }
     }
@@ -283,7 +292,7 @@ PopReq(): (addr: uint, bits: u32) {
         (*r).req_pending = 0
     }
     g.Unlock()
-    return (addr: addr, bits: bits)
+    return (addr, bits)
 }
 
 // EnsureWindowThread starts the singleton Win32 window thread on first call.
@@ -300,7 +309,12 @@ EnsureWindowThread(io: Io): Error!void {
             fail Os(code: WinThread.init_err.Load(atomic.Acquire))
         }
         if st == ThreadUnstarted {
-            ce := WinThread.init_state.CompareExchange(ThreadUnstarted, ThreadStarting, atomic.AcqRel, atomic.Acquire)
+            ce := WinThread.init_state.CompareExchange(
+                ThreadUnstarted,
+                ThreadStarting,
+                atomic.AcqRel,
+                atomic.Acquire,
+            )
             if ce.ok {
                 res := sys.ThreadStart(WinThreadEntry, raw.Null[u8](), 1 << 20)
                 if res.err != core.SysErr.None {
@@ -337,29 +351,11 @@ AllocWindowRec(o: WindowOptions, tbuf: [255]u8, tlen: int, refs_init: u32): OutO
             refs: atomic.Atomic[u32].New(refs_init),
             alive_claims: atomic.Atomic[u32].New(1),
             open_state: atomic.Atomic[u32].New(OpenPending),
-            open_err: atomic.Atomic[i64].New(0),
             open_waker: runtime.Waker.New(),
             event_waker: runtime.Waker.New(),
-            width: atomic.Atomic[int].New(0),
-            height: atomic.Atomic[int].New(0),
             scale_bits: atomic.Atomic[u32].New(f32(1.0).Bits()),
-            close_requested: atomic.Atomic[u8].New(0),
-            native_handle: atomic.Atomic[uint].New(0),
-            hinst_val: atomic.Atomic[uint].New(0),
-            held_keys: [
-                atomic.Atomic[u64].New(0),
-                atomic.Atomic[u64].New(0),
-                atomic.Atomic[u64].New(0),
-                atomic.Atomic[u64].New(0),
-            ],
-            held_buttons: atomic.Atomic[u8].New(0),
-            in_sizemove_flag: atomic.Atomic[u8].New(0),
-            ring: ring,
+            ring,
             setters: SetterStateNew(),
-            ime_retired: ImeSlot(ptr: 0, len: 0),
-            req_next: 0,
-            req_pending: 0,
-            req_queued: false,
             init_title: tbuf,
             init_title_len: Trunc[u8](tlen),
             init_w: o.width,
@@ -367,40 +363,11 @@ AllocWindowRec(o: WindowOptions, tbuf: [255]u8, tlen: int, refs_init: u32): OutO
             init_resizable: o.resizable,
             init_fullscreen: o.fullscreen,
             init_visible: o.visible,
-            hwnd: raw.Null[windows.HwndStruct](),
-            win_next: 0,
             acc: AccumulatorNew(),
-            open_ready: false,
-            minimized: false,
-            last_w: 0,
-            last_h: 0,
-            hovering: false,
-            timer_active: false,
-            high_surrogate: 0,
-            buttons_down_mask: 0,
             cursor_shape: Cursor.Arrow,
             cursor_mode: CursorMode.Normal,
-            hcursor: raw.Null[windows.HiconStruct](),
-            ime_x: 0,
-            ime_y: 0,
-            ime_w: 0,
-            ime_h: 0,
-            ime_composing: false,
-            ime_has_preedit: false,
-            active_touch_points: 0,
-            unix_visible: false,
-            unix_fullscreen: false,
-            unix_cursor: 0,
-            unix_saved: [0; 4],
             unix_pixel_scale: [1.0; 2],
-            unix_ime_ctx: 0,
-            unix_ime_aux: 0,
-            unix_touch_aux: 0,
-            unix_marked: false,
-            is_fullscreen: false,
-            saved_style: 0,
-            saved_ex_style: 0,
-            saved_placement: mem.Zeroed[windows.Windowplacement](),
+            ..zero
         ))
         return rec_ptr
     }
@@ -504,7 +471,25 @@ WinThreadEntry(arg: *u8) {
         return
     }
     // Class names: "MkWindowDoorbell" and "MkWindow".
-    doorbell_cls: [17]u16 = [77, 107, 87, 105, 110, 100, 111, 119, 68, 111, 111, 114, 98, 101, 108, 108, 0]
+    doorbell_cls: [17]u16 = [
+        77,
+        107,
+        87,
+        105,
+        110,
+        100,
+        111,
+        119,
+        68,
+        111,
+        111,
+        114,
+        98,
+        101,
+        108,
+        108,
+        0,
+    ]
     win_cls: [9]u16 = [77, 107, 87, 105, 110, 100, 111, 119, 0]
 
     unsafe "sets Per-Monitor v2 DPI awareness, registers Win32 classes and creates HWND_MESSAGE" {
@@ -512,7 +497,7 @@ WinThreadEntry(arg: *u8) {
         hinst := windows.GetModuleHandleW(raw.Null[u16]())
         WinThread.hinstance.Store(raw.Addr(hinst), atomic.Release)
 
-        var wc_msg := mem.Zeroed[windows.Wndclassexw]()
+        var wc_msg := Zero[windows.Wndclassexw]()
         wc_msg.cb_size = Trunc[u32](SizeOf[windows.Wndclassexw]())
         wc_msg.lpfn_wnd_proc = some(MsgWndProc)
         wc_msg.h_instance = hinst
@@ -524,12 +509,15 @@ WinThreadEntry(arg: *u8) {
             return
         }
 
-        var wc_app := mem.Zeroed[windows.Wndclassexw]()
+        var wc_app := Zero[windows.Wndclassexw]()
         wc_app.cb_size = Trunc[u32](SizeOf[windows.Wndclassexw]())
         wc_app.style = Trunc[u32](windows.CsOwndc)
         wc_app.lpfn_wnd_proc = some(AppWndProc)
         wc_app.h_instance = hinst
-        wc_app.h_cursor = windows.LoadCursorW(raw.Null[windows.HinstanceStruct](), raw.FromAddr[u16](windows.IdcArrow))
+        wc_app.h_cursor = windows.LoadCursorW(
+            raw.Null[windows.HinstanceStruct](),
+            raw.FromAddr[u16](windows.IdcArrow),
+        )
         wc_app.lpsz_class_name = raw.Data(&win_cls)
         if windows.RegisterClassExW(raw.Of(&wc_app)) == 0 {
             WinThread.init_err.Store(i64(windows.GetLastError()), atomic.Release)
@@ -563,11 +551,17 @@ WinThreadEntry(arg: *u8) {
         WinThread.init_state.Store(ThreadReady, atomic.Release)
         WinThread.init_state.Wake(true)
 
-        var msg := mem.Zeroed[windows.Msg]()
+        var msg := Zero[windows.Msg]()
         for windows.GetMessageW(raw.OfMut(mut msg), raw.Null[windows.HwndStruct](), 0, 0) > 0 {
             _ = windows.TranslateMessage(raw.Of(&msg))
             _ = windows.DispatchMessageW(raw.Of(&msg))
-            for windows.PeekMessageW(raw.OfMut(mut msg), raw.Null[windows.HwndStruct](), 0, 0, Trunc[u32](windows.PmRemove)) != 0 {
+            for windows.PeekMessageW(
+                raw.OfMut(mut msg),
+                raw.Null[windows.HwndStruct](),
+                0,
+                0,
+                Trunc[u32](windows.PmRemove),
+            ) != 0 {
                 if msg.message == Trunc[u32](windows.WmQuit) {
                     return
                 }
@@ -740,13 +734,13 @@ ApplyBorderlessFullscreen(r: *WindowRec, enable: bool) {
         if enable {
             (*r).saved_style = cur_style
             (*r).saved_ex_style = windows.GetWindowLongPtrW(hwnd, windows.GwlExstyle)
-            var wp := mem.Zeroed[windows.Windowplacement]()
+            var wp := Zero[windows.Windowplacement]()
             wp.length = Trunc[u32](SizeOf[windows.Windowplacement]())
             _ = windows.GetWindowPlacement(hwnd, raw.OfMut(mut wp))
             (*r).saved_placement = wp
 
             mon := windows.MonitorFromWindow(hwnd, Trunc[u32](windows.MonitorDefaulttonearest))
-            var mi := mem.Zeroed[windows.Monitorinfo]()
+            var mi := Zero[windows.Monitorinfo]()
             mi.cb_size = Trunc[u32](SizeOf[windows.Monitorinfo]())
             if windows.GetMonitorInfoW(mon, raw.OfMut(mut mi)) != 0 {
                 pop_style := (cur_style & (i64(windows.WsOverlappedwindow) ^ -1)) | i64(windows.WsPopup) | vis_bit
@@ -832,17 +826,30 @@ ProcessReqOpen(addr: uint) {
         target_w := if (*r).init_w > 0 { (*r).init_w } else { int((1280 * i64(dpi) + 48) / 96) }
         target_h := if (*r).init_h > 0 { (*r).init_h } else { int((720 * i64(dpi) + 48) / 96) }
 
-        var rect := windows.Rect(left: 0, top: 0, right: Trunc[i32](target_w), bottom: Trunc[i32](target_h))
+        var rect := windows.Rect(
+            left: 0,
+            top: 0,
+            right: Trunc[i32](target_w),
+            bottom: Trunc[i32](target_h),
+        )
         _ = windows.AdjustWindowRectExForDpi(raw.OfMut(mut rect), style, 0, 0, dpi)
         flags := Trunc[u32](windows.SwpNomove | windows.SwpNozorder | windows.SwpNoactivate)
-        _ = windows.SetWindowPos(hwnd, raw.Null[windows.HwndStruct](), 0, 0, rect.right - rect.left, rect.bottom - rect.top, flags)
+        _ = windows.SetWindowPos(
+            hwnd,
+            raw.Null[windows.HwndStruct](),
+            0,
+            0,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            flags,
+        )
 
         match (*r).init_fullscreen {
             Fullscreen.Borderless { ApplyBorderlessFullscreen(r, true) }
             _ {}
         }
 
-        var cr := mem.Zeroed[windows.Rect]()
+        var cr := Zero[windows.Rect]()
         _ = windows.GetClientRect(hwnd, raw.OfMut(mut cr))
         cw := int(cr.right - cr.left)
         ch := int(cr.bottom - cr.top)
@@ -902,10 +909,23 @@ ProcessReqSetters(addr: uint) {
             }
             style := Trunc[u32](windows.GetWindowLongPtrW(hwnd, windows.GwlStyle))
             ex_style := Trunc[u32](windows.GetWindowLongPtrW(hwnd, windows.GwlExstyle))
-            var rect := windows.Rect(left: 0, top: 0, right: Trunc[i32](snap.width), bottom: Trunc[i32](snap.height))
+            var rect := windows.Rect(
+                left: 0,
+                top: 0,
+                right: Trunc[i32](snap.width),
+                bottom: Trunc[i32](snap.height),
+            )
             _ = windows.AdjustWindowRectExForDpi(raw.OfMut(mut rect), style, 0, ex_style, dpi)
             flags := Trunc[u32](windows.SwpNomove | windows.SwpNozorder | windows.SwpNoactivate)
-            _ = windows.SetWindowPos(hwnd, raw.Null[windows.HwndStruct](), 0, 0, rect.right - rect.left, rect.bottom - rect.top, flags)
+            _ = windows.SetWindowPos(
+                hwnd,
+                raw.Null[windows.HwndStruct](),
+                0,
+                0,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+                flags,
+            )
         }
         if (snap.dirty & DirtyCursor) != 0 {
             (*r).cursor_shape = snap.cursor

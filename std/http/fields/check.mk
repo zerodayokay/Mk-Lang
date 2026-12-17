@@ -242,15 +242,13 @@ SplitHostPort(s: str, default_port: int): ?(host: []u8, port: int) {
         }
         host := b[0..close + 1]
         if close + 1 == n {
-            return some((host: host, port: default_port))
+            return some((host, port: default_port))
         }
         if b[close + 1] != b':' {
             return none
         }
-        port := ParsePort(b[close + 2..], default_port) else {
-            return none
-        }
-        return some((host: host, port: port))
+        port := ParsePort(b[close + 2..], default_port) else return none
+        return some((host, port))
     }
     var colon := -1
     for i in 0..n {
@@ -264,28 +262,28 @@ SplitHostPort(s: str, default_port: int): ?(host: []u8, port: int) {
     if colon < 0 {
         return some((host: b, port: default_port))
     }
-    port := ParsePort(b[colon + 1..], default_port) else {
-        return none
-    }
-    return some((host: b[0..colon], port: port))
+    port := ParsePort(b[colon + 1..], default_port) else return none
+    return some((host: b[0..colon], port))
 }
 
 // SameAuthority compares :authority against Host after scheme-based
 // normalisation (RFC 9113 8.3.1, RFC 3986 6.2.3).
 SameAuthority(authority: str, host: str, scheme: str): bool {
     def := if scheme == "http" { 80 } else if scheme == "https" { 443 } else { -1 }
-    a := SplitHostPort(authority, def) else {
-        return false
-    }
-    h := SplitHostPort(host, def) else {
-        return false
-    }
+    a := SplitHostPort(authority, def) else return false
+    h := SplitHostPort(host, def) else return false
     return AsciiLowerEq(a.host, h.host) && a.port == h.port
 }
 
 // CheckFieldCommon validates byte rules, UTF-8, connection-specific headers,
 // te, and content-length for one field, updating cl.
-CheckFieldCommon(b: &FieldBlock, i: int, role: Role, saw_regular: mut bool, cl: mut ?i64): MalformedField!(name: str, value: str, pseudo: bool) from b {
+CheckFieldCommon(
+    b: &FieldBlock,
+    i: int,
+    role: Role,
+    saw_regular: mut bool,
+    cl: mut ?i64,
+): MalformedField!(name: str, value: str, pseudo: bool) from b {
     raw := b.Get(i)
     if !ValidNameBytes(raw.name) {
         fail MalformedField(why: Malformed.NameByte)
@@ -293,9 +291,7 @@ CheckFieldCommon(b: &FieldBlock, i: int, role: Role, saw_regular: mut bool, cl: 
     if !ValidValueBytes(raw.value) {
         fail MalformedField(why: Malformed.ValueByte)
     }
-    t := b.Text(i) else {
-        fail MalformedField(why: Malformed.NotText)
-    }
+    t := b.Text(i) else fail MalformedField(why: Malformed.NotText)
     if raw.name[0] == b':' {
         if *saw_regular {
             fail MalformedField(why: Malformed.PseudoAfter)
@@ -313,9 +309,7 @@ CheckFieldCommon(b: &FieldBlock, i: int, role: Role, saw_regular: mut bool, cl: 
         fail MalformedField(why: Malformed.Te)
     }
     if t.name == "content-length" {
-        v := ParseContentLength(t.value) else {
-            fail MalformedField(why: Malformed.ContentLength)
-        }
+        v := ParseContentLength(t.value) else fail MalformedField(why: Malformed.ContentLength)
         if prev := *cl {
             if prev != v {
                 fail MalformedField(why: Malformed.ContentLength)
@@ -406,7 +400,14 @@ export CheckRequest(b: &FieldBlock): MalformedField!RequestHead from b {
                 fail MalformedField(why: Malformed.HostMismatch)
             }
         }
-        return RequestHead(method: method, scheme: "", authority: authority, path: "", content_length: cl, connect: true)
+        return RequestHead(
+            method,
+            scheme: "",
+            authority,
+            path: "",
+            content_length: cl,
+            connect: true,
+        )
     }
     if !seen_scheme || !seen_path {
         fail MalformedField(why: Malformed.PseudoMissing)
@@ -434,7 +435,7 @@ export CheckRequest(b: &FieldBlock): MalformedField!RequestHead from b {
             }
         }
     }
-    return RequestHead(method: method, scheme: scheme, authority: authority, path: path, content_length: cl, connect: false)
+    return RequestHead(method, scheme, authority, path, content_length: cl, connect: false)
 }
 
 /// Validates every field of b as a decoded HTTP/2 or HTTP/3 response section
@@ -453,9 +454,7 @@ export CheckResponse(b: &FieldBlock): MalformedField!(status: int, content_lengt
                     fail MalformedField(why: Malformed.PseudoRepeated)
                 }
                 seen_status = true
-                status = ParseStatus(f.value) else {
-                    fail MalformedField(why: Malformed.Status)
-                }
+                status = ParseStatus(f.value) else fail MalformedField(why: Malformed.Status)
             } else {
                 fail MalformedField(why: Malformed.PseudoUnknown)
             }
@@ -464,7 +463,7 @@ export CheckResponse(b: &FieldBlock): MalformedField!(status: int, content_lengt
     if !seen_status {
         fail MalformedField(why: Malformed.PseudoMissing)
     }
-    return (status: status, content_length: cl)
+    return (status, content_length: cl)
 }
 
 /// Validates every field of b as a decoded HTTP/2 or HTTP/3 trailer section
@@ -519,7 +518,16 @@ export JoinCookies(b: &FieldBlock, out: mut []u8): ?int {
 /// proxy-connection, keep-alive, transfer-encoding, upgrade, te, and host.
 /// O(name); allocates nothing.
 export Sendable(name: []u8): bool {
-    return !AsciiLowerEq(name, "connection".AsBytes()) && !AsciiLowerEq(name, "proxy-connection".AsBytes()) && !AsciiLowerEq(name, "keep-alive".AsBytes()) && !AsciiLowerEq(name, "transfer-encoding".AsBytes()) && !AsciiLowerEq(name, "upgrade".AsBytes()) && !AsciiLowerEq(name, "te".AsBytes()) && !AsciiLowerEq(name, "host".AsBytes())
+    return !AsciiLowerEq(name, "connection".AsBytes()) && !AsciiLowerEq(
+        name,
+        "proxy-connection".AsBytes(),
+    ) && !AsciiLowerEq(name, "keep-alive".AsBytes()) && !AsciiLowerEq(
+        name,
+        "transfer-encoding".AsBytes(),
+    ) && !AsciiLowerEq(
+        name,
+        "upgrade".AsBytes(),
+    ) && !AsciiLowerEq(name, "te".AsBytes()) && !AsciiLowerEq(name, "host".AsBytes())
 }
 
 /// Copies name lower-cased into out[0..name.Len()] (RFC 9113 8.2) and checks

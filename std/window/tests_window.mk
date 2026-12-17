@@ -33,7 +33,7 @@ WaitWindowsFreed(io: Io) {
         if LiveWindowRecs.Load(atomic.Acquire) == 0 {
             return
         }
-        io.Sleep(time.Millis(5)) else { return }
+        io.Sleep(time.Millis(5)) else return
     }
 }
 
@@ -77,7 +77,7 @@ test "Hidden window opens, applies setters, resizes and closes cleanly" (sys: &S
 
     var got_resize := false
     for _ in 0..8 {
-        ev := WaitEventBounded(sys.io, mut w, 2000) else { break }
+        ev := WaitEventBounded(sys.io, mut w, 2000) else break
         match ev.kind {
             EventKind.Resized(width, height) {
                 if width == 400 && height == 300 {
@@ -104,13 +104,9 @@ test "Default size scales 1280x720 and Surface keeps HWND alive past Window.Clos
     }
     opts := WindowOptions(
         title: "mk-w2-surface",
-        width: 0,
-        height: 0,
-        resizable: false,
         fullscreen: Fullscreen.Windowed,
-        visible: false,
         events: 64,
-        sealed: 0,
+        ..zero
     )
     w := try Open(sys.io, opts)
     sz := w.Size()
@@ -165,7 +161,7 @@ test "Default size scales 1280x720 and Surface keeps HWND alive past Window.Clos
             destroyed = true
             break
         }
-        sys.io.Sleep(time.Millis(10)) else { break }
+        sys.io.Sleep(time.Millis(10)) else break
     }
     Assert(destroyed)
     WaitWindowsFreed(sys.io)
@@ -228,7 +224,7 @@ test "Window and Surface are Send across tasks and Open cancellation is safe" (s
 }
 
 WindowReceiverTask(io: Io, ch: &Chan[Window], done: &atomic.Atomic[u32]) {
-    w := ch.Recv(io) else { return }
+    w := ch.Recv(io) else return
     sz := w.Size()
     Assert(sz.width == 200 && sz.height == 150)
     w.Close()
@@ -337,10 +333,10 @@ ClipboardRead(w: &Window, a: &Alloc, io: Io): Error!?str from a {
 }
 
 ClipboardTestHwnd(w: &Window): uint {
-    surface := w.Surface() else { return 0 }
+    surface := w.Surface() else return 0
     defer surface.Close()
     return match surface.Native() {
-        .Win32(hwnd, hinstance: _) { hwnd }
+        .Win32(hwnd, ..) { hwnd }
         _ { 0 }
     }
 }

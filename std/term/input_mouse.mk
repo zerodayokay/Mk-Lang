@@ -66,7 +66,16 @@ Pointer(b: []u8, n: int, p: &Params, f: u8, final: bool): ?Parsed {
     }
     if f == b'I' || f == b'O' {
         on := if f == b'I' { 1 } else { 0 }
-        return some(Parsed(n: n, kind: PFocus, key: Key.Char, ch: '\0', mods: NoMods, a: on, b: 0, c: 0))
+        return some(Parsed(
+            n,
+            kind: PFocus,
+            key: Key.Char,
+            ch: '\0',
+            mods: NoMods,
+            a: on,
+            b: 0,
+            c: 0,
+        ))
     }
     if f != b'M' || n != 3 {
         return none
@@ -89,5 +98,5 @@ MouseOf(n: int, button: int, cb: int, row: int, col: int): Parsed {
     mods := Mods(shift: cb & 4 != 0, alt: cb & 8 != 0, ctrl: cb & 16 != 0)
     r := if row < 0 { 0 } else { row }
     c := if col < 0 { 0 } else { col }
-    return Parsed(n: n, kind: PMouse, key: Key.Char, ch: '\0', mods: mods, a: button, b: r, c: c)
+    return Parsed(n, kind: PMouse, key: Key.Char, ch: '\0', mods, a: button, b: r, c)
 }

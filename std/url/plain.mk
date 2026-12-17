@@ -99,9 +99,7 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
     var addr: u32 = 0
     if EndsInNumber(host) {
         // Only an address written as the IPv4 serializer writes it.
-        v := ParseIpv4(host) else {
-            return none
-        }
+        v := ParseIpv4(host) else return none
         var text: [48]u8 = [0; 48]
         hv := HostValue.Ipv4(addr: v)
         k := IpText(&hv, mut text)
@@ -167,15 +165,44 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
             o += 1
         }
     }
-    href := if upper { try LowerCopy(a, s, scheme_end, host_start, host_end) } else { try a.Dup(input) }
-    value := if ip { Host.Ipv4(addr: addr) } else { Host.Domain(name: href[host_start..host_end]) }
-    return some(Url(serial: href, scheme_end: scheme_end, user_start: host_start, user_end: host_start, pass_start: host_start, pass_end: host_start, host_start: host_start, host_end: host_end, host_value: some(value), port_value: port, path_start: path_start, path_end: path_end, query_start: query_start, query_end: query_end, frag_start: frag_start, opaque: false))
+    href := if upper { try LowerCopy(
+        a,
+        s,
+        scheme_end,
+        host_start,
+        host_end,
+    ) } else { try a.Dup(input) }
+    value := if ip { Host.Ipv4(addr) } else { Host.Domain(name: href[host_start..host_end]) }
+    return some(Url(
+        serial: href,
+        scheme_end,
+        user_start: host_start,
+        user_end: host_start,
+        pass_start: host_start,
+        pass_end: host_start,
+        host_start,
+        host_end,
+        host_value: some(value),
+        port_value: port,
+        path_start,
+        path_end,
+        query_start,
+        query_end,
+        frag_start,
+        opaque: false,
+    ))
 }
 
 // LowerCopy is s, ASCII, as a str in a with the capitals of
 // s[0..scheme_end] and s[host_start..host_end] lower-cased. O(n); allocates
 // n bytes.
-LowerCopy(a: &Arena, s: []u8, scheme_end: int, host_start: int, host_end: int): OutOfMemory!str from a {
+LowerCopy(
+    a: &Arena,
+    s: []u8,
+    scheme_end: int,
+    host_start: int,
+    host_end: int,
+): OutOfMemory!str from a {
     out := try a.Slice[u8](s.Len())
     (mut out[..]).CopyFrom(s)
     for k in 0..scheme_end {

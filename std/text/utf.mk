@@ -425,7 +425,10 @@ Utf8Lanes(u: simd.Vec[u32, 4]): simd.Vec[u8, 16] {
     mid := (((u >> 6) & x3f) | x80)
     two := ((u >> 6) | simd.Vec[u32, 4].Splat(0xC0)) | (lo << 8)
     three := ((u >> 12) | simd.Vec[u32, 4].Splat(0xE0)) | (mid << 8) | (lo << 16)
-    w := (u > simd.Vec[u32, 4].Splat(0x7FF)).Select(three, (u > simd.Vec[u32, 4].Splat(0x7F)).Select(two, u))
+    w := (u > simd.Vec[u32, 4].Splat(0x7FF)).Select(
+        three,
+        (u > simd.Vec[u32, 4].Splat(0x7F)).Select(two, u),
+    )
     return w.Reinterpret[u8, 16]()
 }
 
@@ -492,7 +495,10 @@ Utf16ToUtf8Vec(out: mut []u8, units: []u16): (i: int, o: int) {
             simd.Lookup16[16](row0, Utf8Lanes(va.WidenLo[u32, 4]())).CopyTo(out, o)
             o += k0 + raw.Popcount64(m1 & 15) + raw.Popcount64(m2 & 15)
             if k > 4 {
-                row1 := simd.Vec[u8, 16].FromArray(pack[Cast[int](((all1 >> 4) & 15) | (((all2 >> 4) & 15) << 4))])
+                row1 := simd.Vec[
+                    u8,
+                    16,
+                ].FromArray(pack[Cast[int](((all1 >> 4) & 15) | (((all2 >> 4) & 15) << 4))])
                 simd.Lookup16[16](row1, Utf8Lanes(va.WidenHi[u32, 4]())).CopyTo(out, o)
                 o += k - 4 + raw.Popcount64(m1 >> 4) + raw.Popcount64(m2 >> 4)
             }
@@ -510,5 +516,5 @@ Utf16ToUtf8Vec(out: mut []u8, units: []u16): (i: int, o: int) {
             i += 2
         }
     }
-    return (i: i, o: o)
+    return (i, o)
 }

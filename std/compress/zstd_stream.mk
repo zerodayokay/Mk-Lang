@@ -41,7 +41,7 @@ export linear view struct ZstdEncoder {
 /// Fails only with OutOfMemory.
 export ZstdEncoder.New(a: &Arena, level: int): OutOfMemory!ZstdEncoder from a {
     s := try a.Slice[ZEncState](1)
-    s[0] = ZEncState(level: level, hn: 0, done: 0, tbase: 1, started: false, failed: false, rep: ZRepInit(), xx: ZxNew())
+    s[0] = ZEncState(level, tbase: 1, rep: ZRepInit(), xx: ZxNew(), ..zero)
     hist := try a.BytesUninit(ZEncHistCap)
     out := try a.BytesUninit(ZEncOutCap)
     dfast := level > 0 && level <= ZDfMaxLevel
@@ -51,7 +51,7 @@ export ZstdEncoder.New(a: &Arena, level: int): OutOfMemory!ZstdEncoder from a {
     lit_buf := try a.BytesUninit(if level <= 0 { 1 } else { ZBlockMax })
     scratch := try a.BytesUninit(if level <= 0 { 1 } else { ZBlockMax + 1024 })
     seqs := try a.Slice[ZSeq](if level <= 0 { 1 } else if dfast { ZBlockMax / ZDfMinMatch + 1 } else { ZEncMaxSeqs })
-    return ZstdEncoder(s: s, hist: hist, out: out, head: head, chain: chain, lit_buf: lit_buf, scratch: scratch, seqs: seqs)
+    return ZstdEncoder(s, hist, out, head, chain, lit_buf, scratch, seqs)
 }
 
 ZEncWriteHeader(s: mut ZEncState, w: mut Writer): WriteError!void {
@@ -170,7 +170,7 @@ export ZstdEncoder.Finish(self, w: mut Writer): WriteError!void {
         s.failed = true
         fail WriteError
     }
-    ZstdEncoder(s: _, hist: _, out: _, head: _, chain: _, lit_buf: _, scratch: _, seqs: _) := self
+    ZstdEncoder(..) := self
 }
 
 /// Emits the final block and 4-byte XXH64 content checksum, then resets the
@@ -213,5 +213,5 @@ export ZstdEncoder.FinishReuse(mut self, w: mut Writer): WriteError!void {
 
 /// Ends the ZstdEncoder without finishing the frame and writes nothing.
 export ZstdEncoder.Abandon(self) {
-    ZstdEncoder(s: _, hist: _, out: _, head: _, chain: _, lit_buf: _, scratch: _, seqs: _) := self
+    ZstdEncoder(..) := self
 }

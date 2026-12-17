@@ -375,11 +375,21 @@ WriteFrame(out: mut []u8, f: &QFrame, ranges: []AckRange): ?int {
         .DataBlocked(max) { WriteDataBlocked(out, *max) }
         .StreamDataBlocked(id, max) { WriteStreamDataBlocked(out, *id, *max) }
         .StreamsBlocked(bidi, max) { WriteStreamsBlocked(out, *bidi, *max) }
-        .NewConnectionId(seq, retire_prior, cid, token) { WriteNewConnectionId(out, *seq, *retire_prior, cid, token) }
+        .NewConnectionId(
+            seq,
+            retire_prior,
+            cid,
+            token,
+        ) { WriteNewConnectionId(out, *seq, *retire_prior, cid, token) }
         .RetireConnectionId(seq) { WriteRetireConnectionId(out, *seq) }
         .PathChallenge(data) { WritePathChallenge(out, data) }
         .PathResponse(data) { WritePathResponse(out, data) }
-        .ConnectionClose(code, frame_type, reason, app) { WriteConnectionClose(out, *code, *frame_type, *reason, *app) }
+        .ConnectionClose(
+            code,
+            frame_type,
+            reason,
+            app,
+        ) { WriteConnectionClose(out, *code, *frame_type, *reason, *app) }
         .HandshakeDone { WriteHandshakeDone(out) }
     }
 }

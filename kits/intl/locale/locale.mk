@@ -232,7 +232,11 @@ CanonicalizeUValue(key: str, val: str): str {
 
 /// Parses and canonicalizes a BCP-47 / UTS-35 locale identifier string using
 /// CLDR 47 alias tables from `p`.
-export Locale.Parse(a: &Arena, p: &blob.Provider, tag: str): InvalidLocale|OutOfMemory!Locale from a {
+export Locale.Parse(
+    a: &Arena,
+    p: &blob.Provider,
+    tag: str,
+): InvalidLocale|OutOfMemory!Locale from a {
     effective := MapGrandfathered(tag) else { tag }
     parts := try SplitSubtags(a, effective)
     n := parts.Len()
@@ -425,12 +429,12 @@ export Locale.Parse(a: &Arena, p: &blob.Provider, tag: str): InvalidLocale|OutOf
 
     var loc := Locale(
         language: lang,
-        script: script,
-        region: region,
-        variants: variants,
-        u_exts: u_exts,
-        u_attrs: u_attrs,
-        transform: transform,
+        script,
+        region,
+        variants,
+        u_exts,
+        u_attrs,
+        transform,
         private_use: priv,
     )
     return try loc.Canonicalize(a, p)
@@ -567,10 +571,16 @@ SplitTriple(s: str): (lang: str, script: str, region: str) from s {
             start = i + 1
         }
     }
-    return (lang: lang, script: script, region: region)
+    return (lang, script, region)
 }
 
-LookupLikely(a: &Arena, p: &blob.Provider, lang: str, script: str, region: str): ?str from p {
+LookupLikely(
+    a: &Arena,
+    p: &blob.Provider,
+    lang: str,
+    script: str,
+    region: str,
+): OutOfMemory!?str from p {
     if p.lksb.Len() < 4 {
         return none
     }
@@ -580,29 +590,29 @@ LookupLikely(a: &Arena, p: &blob.Provider, lang: str, script: str, region: str):
     if lang.Len() > 0 && lang != "und" {
         if script.Len() > 0 && region.Len() > 0 {
             key.Clear()
-            key.Push(lang) else {}
-            key.Push("-") else {}
-            key.Push(script) else {}
-            key.Push("-") else {}
-            key.Push(region) else {}
+            try key.Push(lang)
+            try key.Push("-")
+            try key.Push(script)
+            try key.Push("-")
+            try key.Push(region)
             if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
                 return some(p.Str(sid))
             }
         }
         if region.Len() > 0 {
             key.Clear()
-            key.Push(lang) else {}
-            key.Push("-") else {}
-            key.Push(region) else {}
+            try key.Push(lang)
+            try key.Push("-")
+            try key.Push(region)
             if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
                 return some(p.Str(sid))
             }
         }
         if script.Len() > 0 {
             key.Clear()
-            key.Push(lang) else {}
-            key.Push("-") else {}
-            key.Push(script) else {}
+            try key.Push(lang)
+            try key.Push("-")
+            try key.Push(script)
             if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
                 return some(p.Str(sid))
             }
@@ -613,26 +623,26 @@ LookupLikely(a: &Arena, p: &blob.Provider, lang: str, script: str, region: str):
     }
     if script.Len() > 0 && region.Len() > 0 {
         key.Clear()
-        key.Push("und-") else {}
-        key.Push(script) else {}
-        key.Push("-") else {}
-        key.Push(region) else {}
+        try key.Push("und-")
+        try key.Push(script)
+        try key.Push("-")
+        try key.Push(region)
         if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
             return some(p.Str(sid))
         }
     }
     if script.Len() > 0 {
         key.Clear()
-        key.Push("und-") else {}
-        key.Push(script) else {}
+        try key.Push("und-")
+        try key.Push(script)
         if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
             return some(p.Str(sid))
         }
     }
     if region.Len() > 0 {
         key.Clear()
-        key.Push("und-") else {}
-        key.Push(region) else {}
+        try key.Push("und-")
+        try key.Push(region)
         if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
             return some(p.Str(sid))
         }
@@ -661,7 +671,7 @@ export Locale.Maximize(&self, a: &Arena, p: &blob.Provider): OutOfMemory!Locale 
     var lang := self.language
     var script := self.script
     var region := self.region
-    if match_str := LookupLikely(a, p, lang, script, region) {
+    if match_str := try LookupLikely(a, p, lang, script, region) {
         tr := SplitTriple(match_str)
         if lang.Len() == 0 || lang == "und" {
             lang = try a.Dup(tr.lang)
@@ -685,8 +695,8 @@ export Locale.Maximize(&self, a: &Arena, p: &blob.Provider): OutOfMemory!Locale 
     }
     return Locale(
         language: lang,
-        script: script,
-        region: region,
+        script,
+        region,
         variants: try CloneStrSlice(a, self.variants),
         u_exts: try CloneExtSlice(a, self.u_exts),
         u_attrs: try a.Dup(self.u_attrs),
@@ -700,19 +710,46 @@ export Locale.Maximize(&self, a: &Arena, p: &blob.Provider): OutOfMemory!Locale 
 export Locale.Minimize(&self, a: &Arena, p: &blob.Provider): OutOfMemory!Locale from a {
     maxed := try self.Maximize(a, p)
     // Candidate 1: lang only
-    c1 := Locale(language: maxed.language, script: "", region: "", variants: maxed.variants, u_exts: maxed.u_exts, u_attrs: maxed.u_attrs, transform: maxed.transform, private_use: maxed.private_use)
+    c1 := Locale(
+        language: maxed.language,
+        script: "",
+        region: "",
+        variants: maxed.variants,
+        u_exts: maxed.u_exts,
+        u_attrs: maxed.u_attrs,
+        transform: maxed.transform,
+        private_use: maxed.private_use,
+    )
     m1 := try c1.Maximize(a, p)
     if m1.language == maxed.language && m1.script == maxed.script && m1.region == maxed.region {
         return c1
     }
     // Candidate 2: lang-region
-    c2 := Locale(language: maxed.language, script: "", region: maxed.region, variants: maxed.variants, u_exts: maxed.u_exts, u_attrs: maxed.u_attrs, transform: maxed.transform, private_use: maxed.private_use)
+    c2 := Locale(
+        language: maxed.language,
+        script: "",
+        region: maxed.region,
+        variants: maxed.variants,
+        u_exts: maxed.u_exts,
+        u_attrs: maxed.u_attrs,
+        transform: maxed.transform,
+        private_use: maxed.private_use,
+    )
     m2 := try c2.Maximize(a, p)
     if m2.language == maxed.language && m2.script == maxed.script && m2.region == maxed.region {
         return c2
     }
     // Candidate 3: lang-script
-    c3 := Locale(language: maxed.language, script: maxed.script, region: "", variants: maxed.variants, u_exts: maxed.u_exts, u_attrs: maxed.u_attrs, transform: maxed.transform, private_use: maxed.private_use)
+    c3 := Locale(
+        language: maxed.language,
+        script: maxed.script,
+        region: "",
+        variants: maxed.variants,
+        u_exts: maxed.u_exts,
+        u_attrs: maxed.u_attrs,
+        transform: maxed.transform,
+        private_use: maxed.private_use,
+    )
     m3 := try c3.Maximize(a, p)
     if m3.language == maxed.language && m3.script == maxed.script && m3.region == maxed.region {
         return c3

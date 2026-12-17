@@ -22,7 +22,20 @@ test "statetrack uniform collapse, split, mip chain, and sampled-after-render" (
     defer tex.Free(a)
 
     // Pass 1 renders mip 0 -> RT, then Pass 2 renders mip 1 sampling mip 0.
-    try TransitionTexture(a, 1, mut tex, 0, 1, 0, 1, 1, ResRenderTarget, mut barriers, mut undo, PlantedBug.None)
+    try TransitionTexture(
+        a,
+        1,
+        mut tex,
+        0,
+        1,
+        0,
+        1,
+        1,
+        ResRenderTarget,
+        mut barriers,
+        mut undo,
+        PlantedBug.None,
+    )
     Assert(!tex.uniform)
     Assert(barriers.Len() == 1)
     Assert(barriers[0].tex.old_state == ResCommon && barriers[0].tex.new_state == ResRenderTarget)
@@ -30,22 +43,74 @@ test "statetrack uniform collapse, split, mip chain, and sampled-after-render" (
 
     barriers.Clear()
     // Pass 2: mip 0 -> SRV, mip 1 -> RT.
-    try TransitionTexture(a, 1, mut tex, 0, 1, 0, 1, 1, ResShaderRead, mut barriers, mut undo, PlantedBug.None)
-    try TransitionTexture(a, 1, mut tex, 1, 1, 0, 1, 1, ResRenderTarget, mut barriers, mut undo, PlantedBug.None)
+    try TransitionTexture(
+        a,
+        1,
+        mut tex,
+        0,
+        1,
+        0,
+        1,
+        1,
+        ResShaderRead,
+        mut barriers,
+        mut undo,
+        PlantedBug.None,
+    )
+    try TransitionTexture(
+        a,
+        1,
+        mut tex,
+        1,
+        1,
+        0,
+        1,
+        1,
+        ResRenderTarget,
+        mut barriers,
+        mut undo,
+        PlantedBug.None,
+    )
     Assert(barriers.Len() == 2)
     Assert(barriers[0].tex.first_mip == 0 && barriers[0].tex.old_state == ResRenderTarget && barriers[0].tex.new_state == ResShaderRead)
     Assert(barriers[1].tex.first_mip == 1 && barriers[1].tex.old_state == ResCommon && barriers[1].tex.new_state == ResRenderTarget)
 
     // Uniform full-texture transition merges back to uniform when all subresources agree.
     barriers.Clear()
-    try TransitionTexture(a, 1, mut tex, 0, 4, 0, 1, 1, ResShaderRead, mut barriers, mut undo, PlantedBug.None)
+    try TransitionTexture(
+        a,
+        1,
+        mut tex,
+        0,
+        4,
+        0,
+        1,
+        1,
+        ResShaderRead,
+        mut barriers,
+        mut undo,
+        PlantedBug.None,
+    )
     Assert(tex.uniform && tex.uni_state == ResShaderRead)
     // Only mip 1, 2, 3 differed (mip 0 was already ResShaderRead): 3 barriers emitted.
     Assert(barriers.Len() == 3)
 
     // Next uniform transition across whole texture uses all_sub = true fast path.
     barriers.Clear()
-    try TransitionTexture(a, 1, mut tex, 0, 4, 0, 1, 1, ResCopySrc, mut barriers, mut undo, PlantedBug.None)
+    try TransitionTexture(
+        a,
+        1,
+        mut tex,
+        0,
+        4,
+        0,
+        1,
+        1,
+        ResCopySrc,
+        mut barriers,
+        mut undo,
+        PlantedBug.None,
+    )
     Assert(barriers.Len() == 1 && barriers[0].tex.all_sub)
     Assert(barriers[0].tex.old_state == ResShaderRead && barriers[0].tex.new_state == ResCopySrc)
 }
@@ -70,8 +135,34 @@ test "statetrack read-only depth combined state and undo log on Abandon" (sys: &
     var tex := TexState.New(a, 2, 2, 1, ResCommon)
     defer tex.Free(a)
 
-    try TransitionTexture(a, 1, mut tex, 0, 1, 0, 1, 1, ResRenderTarget, mut barriers, mut undo, PlantedBug.None)
-    try TransitionTexture(a, 1, mut tex, 1, 1, 1, 1, 1, ResShaderRead, mut barriers, mut undo, PlantedBug.None)
+    try TransitionTexture(
+        a,
+        1,
+        mut tex,
+        0,
+        1,
+        0,
+        1,
+        1,
+        ResRenderTarget,
+        mut barriers,
+        mut undo,
+        PlantedBug.None,
+    )
+    try TransitionTexture(
+        a,
+        1,
+        mut tex,
+        1,
+        1,
+        1,
+        1,
+        1,
+        ResShaderRead,
+        mut barriers,
+        mut undo,
+        PlantedBug.None,
+    )
     Assert(!tex.uniform)
     Assert(tex.StateAt(0, 0, 0) == ResRenderTarget)
     Assert(tex.StateAt(0, 1, 1) == ResShaderRead)

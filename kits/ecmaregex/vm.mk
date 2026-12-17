@@ -202,8 +202,8 @@ RollbackState(st: mut VmState, cap_undo_len: int, loop_undo_len: int) {
 
 PushChoice(st: mut VmState, pc: int, pos: int): OutOfMemory!void {
     try st.choices.Push(Choice(
-        pc: pc,
-        pos: pos,
+        pc,
+        pos,
         cap_undo_len: st.cap_undo.Len(),
         loop_undo_len: st.loop_undo.Len(),
     ))
@@ -214,7 +214,7 @@ SaveCapSlot(st: mut VmState, slot: int, is_end: int, pos: int): OutOfMemory!void
         return
     }
     prev := st.caps[slot]
-    try st.cap_undo.Push(CapUndo(slot: slot, prev: prev))
+    try st.cap_undo.Push(CapUndo(slot, prev))
     if is_end == 0 {
         if prev.end >= 0 && !prev.valid {
             st.caps[slot] = Span(start: pos, end: prev.end, valid: true)
@@ -247,7 +247,7 @@ ResetCapSlots(st: mut VmState, start_slot: int, count: int): OutOfMemory!void {
 }
 
 UpdateLoopFrame(st: mut VmState, id: int, next: LoopFrame): OutOfMemory!void {
-    try st.loop_undo.Push(LoopUndo(id: id, prev: st.loops[id]))
+    try st.loop_undo.Push(LoopUndo(id, prev: st.loops[id]))
     st.loops[id] = next
 }
 

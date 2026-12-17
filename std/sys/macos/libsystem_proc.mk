@@ -21,7 +21,13 @@ extern posix_spawn(pid: *i32, path: *u8, actions: *u8, attr: *u8, argv: *u8, env
 extern posix_spawn_file_actions_addchdir_np(actions: *u8, path: *u8): i32
 extern posix_spawn_file_actions_adddup2(actions: *u8, fd: i32, to: i32): i32
 extern posix_spawn_file_actions_addinherit_np(actions: *u8, fd: i32): i32
-extern posix_spawn_file_actions_addopen(actions: *u8, fd: i32, path: *u8, flags: i32, mode: i32): i32
+extern posix_spawn_file_actions_addopen(
+    actions: *u8,
+    fd: i32,
+    path: *u8,
+    flags: i32,
+    mode: i32,
+): i32
 extern posix_spawn_file_actions_destroy(actions: *u8): i32
 extern posix_spawn_file_actions_init(actions: *u8): i32
 extern posix_spawnattr_destroy(attr: *u8): i32

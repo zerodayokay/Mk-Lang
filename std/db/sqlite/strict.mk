@@ -91,7 +91,11 @@ StrictGateEnsure(db: *Db): uint {
         }
         gate := raw.PtrCast[u8, StrictGate](p)
         raw.Write(gate, StrictGate(armed: raw.Atomic[u64].New(StrictDisarmed)))
-        _ = sqlite3.sqlite3_set_authorizer((*db).h, some(StrictAuthorizer), raw.PtrCast[StrictGate, void](gate))
+        _ = sqlite3.sqlite3_set_authorizer(
+            (*db).h,
+            some(StrictAuthorizer),
+            raw.PtrCast[StrictGate, void](gate),
+        )
         (*db).strict = gate
         return raw.Addr(gate)
     }
@@ -120,7 +124,12 @@ export Db.Harden(&self, io: Io): Error!void {
     g := try self.Lock(io)
     var rc: i32 = 0
     unsafe "self.h is open and under the connection lock" {
-        rc = sqlite3.sqlite3_db_config(self.h, sqlite3.SqliteDbconfigDefensive, DbConfigOn, raw.Null[i32]())
+        rc = sqlite3.sqlite3_db_config(
+            self.h,
+            sqlite3.SqliteDbconfigDefensive,
+            DbConfigOn,
+            raw.Null[i32](),
+        )
         if rc == sqlite3.SqliteOk {
             _ = sqlite3.sqlite3_limit(self.h, sqlite3.SqliteLimitAttached, NoAttachedDatabases)
         }
@@ -178,7 +187,14 @@ export Db.PrepareStrict(&self, a: &Arena, io: Io, sql: str): Error!Stmt from sel
     unsafe "sql bytes stay live in PrepareStrict's frame until Blocking returns" {
         sql_addr = raw.Addr(raw.StrData(sql))
     }
-    args := PrepareJobArgs(io: io, h_addr: raw.Addr(self.h), sql_addr: sql_addr, sql_len: Trunc[i32](sql.Len()), gate_addr: gate_addr, stmt_addr: 0, rc: 0)
+    args := PrepareJobArgs(
+        io,
+        h_addr: raw.Addr(self.h),
+        sql_addr,
+        sql_len: Trunc[i32](sql.Len()),
+        gate_addr,
+        ..zero
+    )
     res := runtime.Blocking(io, args, StrictPrepareJob) else e {
         g.Unlock()
         fail e
@@ -191,7 +207,12 @@ export Db.PrepareStrict(&self, a: &Arena, io: Io, sql: str): Error!Stmt from sel
         fail Misuse
     }
     unsafe "res.stmt_addr is a live sqlite3_stmt prepared by StrictPrepareJob" {
-        return Stmt(s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr), db: raw.Of(self), io: io, cached: 0)
+        return Stmt(
+            s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr),
+            db: raw.Of(self),
+            io,
+            cached: 0,
+        )
     }
 }
 
@@ -210,7 +231,13 @@ StrictPrepareJob(var args: PrepareJobArgs): PrepareJobArgs {
         total := int(args.sql_len)
         (*gate).armed.Store(StrictArmed)
         var tail := raw.Null[u8]()
-        rc = sqlite3.sqlite3_prepare_v2(h, base, args.sql_len, raw.OfMut(mut s), raw.OfMut(mut tail))
+        rc = sqlite3.sqlite3_prepare_v2(
+            h,
+            base,
+            args.sql_len,
+            raw.OfMut(mut s),
+            raw.OfMut(mut tail),
+        )
         if rc != sqlite3.SqliteOk {
             rc = sqlite3.sqlite3_extended_errcode(h)
         } else if !raw.IsNull(s) {
@@ -218,7 +245,13 @@ StrictPrepareJob(var args: PrepareJobArgs): PrepareJobArgs {
             for off < total {
                 var extra := raw.Null[sqlite3.Sqlite3Stmt]()
                 var next := raw.Null[u8]()
-                trc := sqlite3.sqlite3_prepare_v2(h, raw.Offset(base, off), Trunc[i32](total - off), raw.OfMut(mut extra), raw.OfMut(mut next))
+                trc := sqlite3.sqlite3_prepare_v2(
+                    h,
+                    raw.Offset(base, off),
+                    Trunc[i32](total - off),
+                    raw.OfMut(mut extra),
+                    raw.OfMut(mut next),
+                )
                 if trc != sqlite3.SqliteOk || !raw.IsNull(extra) {
                     if !raw.IsNull(extra) {
                         _ = sqlite3.sqlite3_finalize(extra)
@@ -271,9 +304,7 @@ StrictAuthorizer(user: *void, action: i32, arg1: *u8, arg2: *u8, db_name: *u8, t
     if raw.IsNull(arg1) {
         return sqlite3.SqliteDeny
     }
-    name := CStr(arg1) else {
-        return sqlite3.SqliteDeny
-    }
+    name := CStr(arg1) else return sqlite3.SqliteDeny
     if PragmaIn(name, &IntrospectPragmas) {
         return sqlite3.SqliteOk
     }

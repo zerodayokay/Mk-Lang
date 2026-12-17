@@ -24,7 +24,7 @@ linear view struct Tally {
 
 NewTally(overlaps: &raw.Atomic[u32]): Tally from overlaps {
     return Tally(total: Mutex[int].New(0), in_read: raw.Atomic[u32].New(0), in_write: raw.Atomic[u32].New(0),
-        overlaps: overlaps)
+        overlaps)
 }
 
 // Enter marks one call of a kind inside; a second is an overlap.
@@ -38,9 +38,7 @@ impl Transport for Tally {
     Read(&self, io: Io, buf: mut []u8): Error!int {
         Enter(&self.in_read, self.overlaps)
         defer self.in_read.Store(0)
-        io.Yield() else {
-            fail Canceled
-        }
+        io.Yield() else fail Canceled
         g := try self.total.Lock(io)
         n := *g.Ref()
         g.Unlock()
@@ -52,9 +50,7 @@ impl Transport for Tally {
     WriteAll(&self, io: Io, data: []u8): Error!void {
         Enter(&self.in_write, self.overlaps)
         defer self.in_write.Store(0)
-        io.Yield() else {
-            fail Canceled
-        }
+        io.Yield() else fail Canceled
         var g := try self.total.Lock(io)
         *g.Mut() += data.Len()
         g.Unlock()
@@ -67,7 +63,7 @@ impl Transport for Tally {
     Close(&self, io: Io): Error!void {
     }
     Abandon(self) {
-        Tally(total, in_read: _, in_write: _, overlaps: _) := self
+        Tally(total, ..) := self
         _ = total.Into()
     }
 }
@@ -186,9 +182,7 @@ impl Transport for Polite {
                     acked = true
                     break
                 }
-                io.Sleep(core.DurationOf(1_000_000)) else {
-                    break
-                }
+                io.Sleep(core.DurationOf(1_000_000)) else break
             }
             expired = s.Expired()
         }
@@ -201,7 +195,7 @@ impl Transport for Polite {
         fail Canceled
     }
     Abandon(self) {
-        Polite(acked: _, limit: _) := self
+        Polite(..) := self
     }
 }
 
@@ -330,7 +324,7 @@ test "A function that takes a Conn wraps it through ReserveConn and Fill, or fai
     w := Layer(sys.heap, sys.io, conn, true) else e {
         onerr conn.Abandon()
         Assert(match e {
-            SecureFailed(why: _) { true }
+            SecureFailed { true }
             _ { false }
         })
         try conn.WriteAll(sys.io, "x".AsBytes())

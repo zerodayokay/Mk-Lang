@@ -140,9 +140,7 @@ type CErr = CErrA | CErrB | CErrC
 // CFail sleeps d, then fails with its error; a cancelled sleep returns
 // without failing.
 CFail(io: Io, d: i64, which: u32, tries: &raw.Atomic[u32]): CErr!void {
-    io.Sleep(core.DurationOf(d)) else {
-        return
-    }
+    io.Sleep(core.DurationOf(d)) else return
     _ = tries.Add(1)
     if which == 0 {
         fail CErrA
@@ -229,9 +227,7 @@ test "RT-R17-LargeStack a StackSize.Large task recurses past 1 MiB and finishes"
 // CNap loops on 1 ns sleeps until stop is set.
 CNap(io: Io, stop: &raw.Atomic[u32], naps: &raw.Atomic[u32]) {
     for stop.Load() == 0 {
-        io.Sleep(core.DurationOf(1)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(1)) else return
         _ = naps.Add(1)
     }
 }
@@ -425,9 +421,7 @@ CAtPoint(io: Io, i: int, m: &Mutex[bool], src: uint): u32 {
 // CAtLock is CAtPoint for point 2, with the mutex held around it.
 CAtLock(io: Io, src: uint): u32 {
     m := Mutex[bool].New(false)
-    var g := m.Lock(io) else {
-        return 0xFFFF
-    }
+    var g := m.Lock(io) else return 0xFFFF
     got := CAtPoint(io, 2, &m, src)
     g.Unlock()
     return got
@@ -489,9 +483,7 @@ RFast(io: Io, m: &Mutex[int], c: &Chan[int], out: &raw.Atomic[u32]) {
     }
     var later := true
     for _ in 0..3 {
-        var g := m.Lock(io) else {
-            continue
-        }
+        var g := m.Lock(io) else continue
         g.Unlock()
         later = false
     }

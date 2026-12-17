@@ -88,7 +88,7 @@ struct ForeignRegistry {
     chunks: [256]uint
 }
 
-var Foreigns: ForeignRegistry = ForeignRegistry(next: 0, s: [0; 1280], chunks: [0; 256])
+var Foreigns: ForeignRegistry = Zero[ForeignRegistry]()
 
 // ForeignLive counts the live Foreigns, so the word-wake listener costs one
 // load while there are none; ForeignListen is the listener's
@@ -452,7 +452,15 @@ Begin(io: Io): Guard {
             _ = WordIn(base, j, SlotActive).Add(1)
             if WordIn(base, j, SlotToken).Load() == t {
                 unsafe "the token matched after the active count was raised, so the slot's table lives until End" {
-                    return Guard(ok: true, slot: i, t: &*raw.FromAddr[core.IoTable](Trunc[uint](WordIn(base, j, SlotTable).Load())))
+                    return Guard(
+                        ok: true,
+                        slot: i,
+                        t: &*raw.FromAddr[core.IoTable](Trunc[uint](WordIn(
+                            base,
+                            j,
+                            SlotTable,
+                        ).Load())),
+                    )
                 }
             }
             _ = WordIn(base, j, SlotActive).Add(0xFFFF_FFFF_FFFF_FFFF)
@@ -879,7 +887,45 @@ FCall(io: Io, a0: *core.IoCallArgs): core.IoResult {
     return r
 }
 
-const ForeignTable = core.IoTable(open: FOpen, read: FRead, write: FWrite, size: FSize, sync: FSync, close: FClose, rename: FRename, remove: FRemove, listen: FListen, accept: FAccept, dial: FDial, recv: FRecv, send: FSend, now: FNow, sleep: FSleep, random: FRandom, yield: FYield, signal: FSignal, wait: FWait, wake: FWake, mkdir: FMkdir, stat: FStat, opendir: FOpendir, readdir: FReaddir, udp: FUdp, sendto: FSendto, recvfrom: FRecvfrom, resolve: FResolve, spawn: FSpawn, procwait: FProcwait, prockill: FProckill, inherited: FInherited, enter: FEnter, leave: FLeave, deadline: FDeadline, stdio: FStdio, call: FCall)
+const ForeignTable = core.IoTable(
+    open: FOpen,
+    read: FRead,
+    write: FWrite,
+    size: FSize,
+    sync: FSync,
+    close: FClose,
+    rename: FRename,
+    remove: FRemove,
+    listen: FListen,
+    accept: FAccept,
+    dial: FDial,
+    recv: FRecv,
+    send: FSend,
+    now: FNow,
+    sleep: FSleep,
+    random: FRandom,
+    yield: FYield,
+    signal: FSignal,
+    wait: FWait,
+    wake: FWake,
+    mkdir: FMkdir,
+    stat: FStat,
+    opendir: FOpendir,
+    readdir: FReaddir,
+    udp: FUdp,
+    sendto: FSendto,
+    recvfrom: FRecvfrom,
+    resolve: FResolve,
+    spawn: FSpawn,
+    procwait: FProcwait,
+    prockill: FProckill,
+    inherited: FInherited,
+    enter: FEnter,
+    leave: FLeave,
+    deadline: FDeadline,
+    stdio: FStdio,
+    call: FCall,
+)
 
 // ForeignIoOf is the Io of slot i with token t over ForeignTable. Every
 // Foreign Io is made here, so each names the one address this function

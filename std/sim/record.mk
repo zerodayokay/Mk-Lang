@@ -52,7 +52,6 @@
 // call that blocks (accept, receive) blocks no other task of the recorder.
 
 import std.core
-import std.hash
 import std.raw
 import std.rt
 import std.task
@@ -195,120 +194,6 @@ export linear struct Replayer {
 }
 
 // ---------------------------------------------------------------------------
-// The digest.
-
-const FnvSeed: u64 = 0xCBF29CE484222325
-const FnvPrime: u64 = 0x100000001B3
-
-FnvBytes(d: u64, b: []u8): u64 {
-    var h := d
-    for i in 0..b.Len() {
-        h = (h ^ u64(b[i])) *% FnvPrime
-    }
-    return h
-}
-
-// Digest is the recorder's digest of a call's bulk input (written and
-// sent bytes): XXH64 seeded by the digest so far (std.hash's
-// Xx64, about an order of magnitude faster than a byte-at-a-time FNV-1a,
-// whose serial multiply chain bounds it near 1 GB/s). FNV-1a stays for the
-// few fixed-size fields (FnvU64, FnvI).
-Digest(d: u64, b: []u8): u64 {
-    return hash.Xx64(b, d)
-}
-
-FnvU64(d: u64, x: u64): u64 {
-    var h := d
-    for k in 0..8 {
-        h = (h ^ ((x >> Trunc[u64](k * 8)) & 0xFF)) *% FnvPrime
-    }
-    return h
-}
-
-FnvI(d: u64, x: i64): u64 {
-    return FnvU64(d, Trunc[u64](x))
-}
-
-FnvAddr(d: u64, a: core.IoAddr): u64 {
-    var h := FnvBytes(d, &a.ip)
-    h = FnvU64(h, u64(a.port))
-    if a.v6 {
-        h = FnvU64(h, 1)
-    }
-    return FnvU64(h, u64(a.zone))
-}
-
-// ---------------------------------------------------------------------------
-// Encoding.
-
-PutU64(v: mut Vec[u8], x: u64): bool {
-    var b: [8]u8 = [0; 8]
-    for k in 0..8 {
-        b[k] = Trunc[u8](x >> Trunc[u64](k * 8))
-    }
-    return AppendBytes(v, &b)
-}
-
-GetU64(b: []u8, at: int): u64 {
-    var x: u64 = 0
-    for k in 0..8 {
-        x = x | (u64(b[at + k]) << Trunc[u64](k * 8))
-    }
-    return x
-}
-
-// AddrBytes and StatBytes are the payload layouts of an IoAddr (23 bytes)
-// and an IoStat (20 bytes).
-const AddrSize: int = 23
-const StatSize: int = 20
-
-PutAddr(out: mut []u8, at: int, a: core.IoAddr) {
-    for k in 0..16 {
-        out[at + k] = a.ip[k]
-    }
-    out[at + 16] = Trunc[u8](a.port)
-    out[at + 17] = Trunc[u8](a.port >> 8)
-    var v6: u8 = 0
-    if a.v6 {
-        v6 = 1
-    }
-    out[at + 18] = v6
-    for k in 0..4 {
-        out[at + 19 + k] = Trunc[u8](a.zone >> Trunc[u32](k * 8))
-    }
-}
-
-GetAddr(b: []u8, at: int): core.IoAddr {
-    var ip: [16]u8 = [0; 16]
-    for k in 0..16 {
-        ip[k] = b[at + k]
-    }
-    var zone: u32 = 0
-    for k in 0..4 {
-        zone = zone | (u32(b[at + 19 + k]) << Trunc[u32](k * 8))
-    }
-    return core.IoAddr(ip: ip, port: u16(b[at + 16]) | (u16(b[at + 17]) << 8), v6: b[at + 18] == 1, zone: zone)
-}
-
-PutStat(out: mut []u8, at: int, s: core.IoStat) {
-    for k in 0..4 {
-        out[at + k] = Trunc[u8](s.kind >> Trunc[u32](k * 8))
-    }
-    for k in 0..8 {
-        out[at + 4 + k] = Trunc[u8](Trunc[u64](s.size) >> Trunc[u64](k * 8))
-        out[at + 12 + k] = Trunc[u8](Trunc[u64](s.modified) >> Trunc[u64](k * 8))
-    }
-}
-
-GetStat(b: []u8, at: int): core.IoStat {
-    var kind: u32 = 0
-    for k in 0..4 {
-        kind = kind | (u32(b[at + k]) << Trunc[u32](k * 8))
-    }
-    return core.IoStat(kind: kind, size: Trunc[i64](GetU64(b, at + 4)), modified: Trunc[i64](GetU64(b, at + 12)))
-}
-
-// ---------------------------------------------------------------------------
 // The registry hold.
 
 struct TEntry {
@@ -323,7 +208,7 @@ EnterTape(io: Io): TEntry {
         // A freed Recorder kept only for its tasks' hooks: no call reaches
         // its log, and every entry answers Canceled.
         UnlockSlot(e.slot)
-        return TEntry(slot: 0, t: raw.Null[Tape](), ok: false)
+        return Zero[TEntry]()
     }
     return e
 }
@@ -336,13 +221,13 @@ EnterSlot(io: Io): TEntry {
     tok := u64((f >> 1) & uint(TokenMask))
     ticket := SlotTicket(slot: i, generation: tok)
     if !ticket.Lock(true) {
-        return TEntry(slot: 0, t: raw.Null[Tape](), ok: false)
+        return Zero[TEntry]()
     }
     var t := raw.Null[Tape]()
     unsafe "a tape table's Io names a slot whose word holds its live Tape while the token matches" {
         t = raw.FromAddr[Tape](uint(SlotWorld(i)))
     }
-    return TEntry(slot: i, t: t, ok: true)
+    return TEntry(slot: i, t, ok: true)
 }
 
 TapeOf(e: &TEntry): mut Tape {
@@ -366,8 +251,10 @@ struct Mode {
 }
 
 NoMode(): Mode {
-    return Mode(ok: false, replay: false, concurrent: false, op_id: 0, task_key: 0, parent_op_id: 0, start_seq: 0,
-        inner: core.MakeIo(raw.Of(&core.InertIo), 0))
+    return Mode(
+        inner: core.MakeIo(raw.Of(&core.InertIo), 0),
+        ..zero
+    )
 }
 
 ModeOf(io: Io): Mode {
@@ -390,8 +277,8 @@ ModeOf(io: Io): Mode {
     // The caller's mask as it is (core.IoMaskAs), not a new NoCancel at
     // this call's depth, so a boundary opened from the tape's Io is past
     // the inner Io's mask as it is past the caller's.
-    m := Mode(ok: true, replay: t.replay, concurrent: t.concurrent, op_id: op_id, task_key: task_key,
-        parent_op_id: parent_op_id, start_seq: start_seq, inner: core.IoMaskAs(t.inner, io))
+    m := Mode(ok: true, replay: t.replay, concurrent: t.concurrent, op_id, task_key,
+        parent_op_id, start_seq, inner: core.IoMaskAs(t.inner, io))
     UnlockSlot(e.slot)
     return m
 }
@@ -468,9 +355,13 @@ LeaveMode(io: Io, x: u64): Mode {
         }
         t.tasks -= 1
     }
-    m := Mode(ok: true, replay: false, concurrent: t.concurrent, op_id: 0, task_key: 0, parent_op_id: 0,
-        start_seq: 0, inner: t.inner)
-    gone := TapeGone(&*t)
+    m := Mode(
+        ok: true,
+        concurrent: t.concurrent,
+        inner: t.inner,
+        ..zero
+    )
+    gone := TapeGone(&t)
     if gone {
         SetSlot(e.slot, 0, 0)
     }
@@ -502,7 +393,7 @@ Post2(io: Io, m: Mode, op: u8, h: uint, d: u64, r: core.IoResult, a: []u8, b: []
     // A handle is logged as its number in the recording (1 for the first
     // it made), never as the runtime's record address, so one run's log is
     // the same bytes in every process (a replay maps either form).
-    hn := LogHandle(&*t, h)
+    hn := LogHandle(&t, h)
     var value := r.value
     if r.err == core.SysErr.None && MakesHandle(op) {
         t.made += 1
@@ -510,7 +401,7 @@ Post2(io: Io, m: Mode, op: u8, h: uint, d: u64, r: core.IoResult, a: []u8, b: []
         // A handle abandoned without a Close through this Io left its
         // pair; the runtime may reuse its record for this one.
         DropHandle(t, live)
-        if t.hmap.Push(HPair(rec: Trunc[uint](t.made), live: live)) {
+        if t.hmap.Push(HPair(rec: Trunc[uint](t.made), live)) {
             value = Cast[i64](t.made)
         }
     }
@@ -521,7 +412,10 @@ Post2(io: Io, m: Mode, op: u8, h: uint, d: u64, r: core.IoResult, a: []u8, b: []
     if t.concurrent {
         t.next_complete_seq += 1
         UpdateTaskLastOp(t, m.op_id)
-        AppendConcurrent(t, op, FnvU64(d, u64(hn)), value, r.err, r.os, m.op_id, m.task_key, m.parent_op_id,
+        AppendConcurrent(t, op, FnvU64(
+            d,
+            u64(hn),
+        ), value, r.err, r.os, m.op_id, m.task_key, m.parent_op_id,
             m.start_seq, t.next_complete_seq, a, b)
     } else {
         Append(t, op, FnvU64(d, u64(hn)), value, r.err, r.os, a, b)
@@ -656,8 +550,11 @@ ReplayFires(t: mut Tape, wait: bool) {
             return
         }
         num := GetU64(b, at + 9)
-        i := FindNum(&*t, num)
-        if GetU64(b, at + 1) != FireDigest || GetU64(b, at + 33) != 0 || os > 1 || i < 0 || t.dls.Get(i).fired {
+        i := FindNum(&t, num)
+        if GetU64(b, at + 1) != FireDigest || GetU64(
+            b,
+            at + 33,
+        ) != 0 || os > 1 || i < 0 || t.dls.Get(i).fired {
             t.diverged = true
             return
         }
@@ -763,7 +660,17 @@ TakeV(io: Io, op: u8, h: uint, d: u64, out: mut []u8, hfx: int, b: Bound): core.
 // out, the rest into out2; n gets the payload's length (0 when the call
 // diverged). The deadline fires the log holds before the record are
 // replayed first (ReplayFires).
-TakeV2(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, hfx: int, b: Bound, n: mut int): core.IoResult {
+TakeV2(
+    io: Io,
+    op: u8,
+    h: uint,
+    d: u64,
+    out: mut []u8,
+    out2: mut []u8,
+    hfx: int,
+    b: Bound,
+    n: mut int,
+): core.IoResult {
     e := EnterTape(io)
     if !e.ok {
         return Fail(core.SysErr.Canceled)
@@ -779,13 +686,31 @@ TakeV2(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, hfx: int,
     return r
 }
 
-TakeLocked(t: mut Tape, op: u8, h: uint, d: u64, out: mut []u8, hfx: int, bd: Bound): core.IoResult {
+TakeLocked(
+    t: mut Tape,
+    op: u8,
+    h: uint,
+    d: u64,
+    out: mut []u8,
+    hfx: int,
+    bd: Bound,
+): core.IoResult {
     var empty: [0]u8 = [0; 0]
     var n := 0
     return TakeLocked2(t, op, h, d, out, mut empty, hfx, bd, mut n)
 }
 
-TakeLocked2(t: mut Tape, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, hfx: int, bd: Bound, got: mut int): core.IoResult {
+TakeLocked2(
+    t: mut Tape,
+    op: u8,
+    h: uint,
+    d: u64,
+    out: mut []u8,
+    out2: mut []u8,
+    hfx: int,
+    bd: Bound,
+    got: mut int,
+): core.IoResult {
     *got = 0
     if t.diverged {
         return Fail(core.SysErr.Canceled)
@@ -796,7 +721,7 @@ TakeLocked2(t: mut Tape, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8,
         t.diverged = true
         return Fail(core.SysErr.Canceled)
     }
-    rec := RecOf(&*t, h)
+    rec := RecOf(&t, h)
     n := Cast[int](GetU64(b, at + 33) & 0xFFFF_FFFF)
     if b[at] != op || GetU64(b, at + 1) != FnvU64(d, u64(rec)) || at + RecordHeader + n > b.Len() {
         t.diverged = true
@@ -837,13 +762,13 @@ TakeLocked2(t: mut Tape, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8,
             err = ErrOf(c)
         }
     }
-    var r := core.IoResult(value: value, err: err, os: os)
+    var r := core.IoResult(value, err, os)
     if err == core.SysErr.None && hfx == HNew {
         live := rt.NewSocketHandle(0, 0)
         // A replay handle abandoned without a Close through this Io left
         // its pair; the runtime may reuse its record for this one.
         DropHandle(t, live)
-        if live == 0 || !t.hmap.Push(HPair(rec: Trunc[uint](Cast[u64](value)), live: live)) {
+        if live == 0 || !t.hmap.Push(HPair(rec: Trunc[uint](Cast[u64](value)), live)) {
             if live != 0 {
                 MarkForeign(live, raw.Null[u8](), 0, 0)
                 rt.Abandon(live)
@@ -852,7 +777,7 @@ TakeLocked2(t: mut Tape, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8,
         }
         // Foreign with no ops: rt frees it with no OS call.
         MarkForeign(live, raw.Null[u8](), 0, 0)
-        r = core.IoResult(value: Cast[i64](live), err: err, os: os)
+        r = core.IoResult(value: Cast[i64](live), err, os)
     }
     if err == core.SysErr.None && hfx == HClose {
         for j in 0..t.hmap.Len() {
@@ -895,7 +820,15 @@ NewTape(inner: Io, replay: bool, log: []u8, slot: mut int): OutOfMemory!*Tape {
     return try NewTapeEx(inner, replay, log, conc, true, DefaultBarrierTimeoutNs, slot)
 }
 
-NewTapeEx(inner: Io, replay: bool, log: []u8, concurrent: bool, ordered: bool, timeout_ns: i64, slot: mut int): OutOfMemory!*Tape {
+NewTapeEx(
+    inner: Io,
+    replay: bool,
+    log: []u8,
+    concurrent: bool,
+    ordered: bool,
+    timeout_ns: i64,
+    slot: mut int,
+): OutOfMemory!*Tape {
     p := rt.HeapAlloc(SizeOf[Tape](), AlignOf[Tape]())
     if raw.IsNull(p) {
         fail OutOfMemory
@@ -903,11 +836,19 @@ NewTapeEx(inner: Io, replay: bool, log: []u8, concurrent: bool, ordered: bool, t
     var t := raw.Null[Tape]()
     unsafe "p is a fresh block of Tape's size" {
         t = raw.PtrCast[u8, Tape](p)
-        raw.Write(t, Tape(inner: inner, replay: replay, log: Vec[u8].Empty(), pos: 0, diverged: false,
-            hmap: Vec[HPair].Empty(), made: 0, tasks: 0, dls: Vec[DlRec].Empty(), arms: 0, freed: false,
-            concurrent: concurrent, ordered: ordered, barrier_timeout_ns: timeout_ns, next_op_id: 0, next_start_seq: 0,
-            next_complete_seq: 0, ext_task_seq: 0, task_map: Vec[TaskRec].Empty(), events: Vec[EventRec].Empty(),
-            next_idx: 0, waiters: 0))
+        raw.Write(t, Tape(
+            inner,
+            replay,
+            log: Vec[u8].Empty(),
+            hmap: Vec[HPair].Empty(),
+            dls: Vec[DlRec].Empty(),
+            concurrent,
+            ordered,
+            barrier_timeout_ns: timeout_ns,
+            task_map: Vec[TaskRec].Empty(),
+            events: Vec[EventRec].Empty(),
+            ..zero
+        ))
     }
     var ok := true
     unsafe "t was written above and is not registered" {
@@ -931,9 +872,7 @@ NewTapeEx(inner: Io, replay: bool, log: []u8, concurrent: bool, ordered: bool, t
 }
 
 ClaimTape(t: *Tape, tok: u64): int {
-    reservation := ReserveSlot() else {
-        return -1
-    }
+    reservation := ReserveSlot() else return -1
     slot := reservation.Publish(tok, u64(raw.Addr(t)), true) else {
         reservation.Abort()
         return -1
@@ -983,7 +922,7 @@ export Recorder.New(inner: Io): OutOfMemory!Recorder {
     var slot := 0
     var empty: [0]u8 = [0; 0]
     t := try NewTape(inner, false, &empty, mut slot)
-    return Recorder(slot: slot, t: t)
+    return Recorder(slot, t)
 }
 
 /// The recording Io. Every call through it is forwarded to the inner Io
@@ -1040,7 +979,7 @@ export Recorder.Free(self) {
     if e.ok {
         tp := TapeOf(&e)
         tp.freed = true
-        keep = !TapeGone(&*tp)
+        keep = !TapeGone(&tp)
         if keep {
             // The log and the handle map go now; the block stays, named by
             // the slot, for the hooks and the disarms (LeaveMode or
@@ -1069,7 +1008,7 @@ export Recorder.Free(self) {
 export Replayer.New(log: []u8): OutOfMemory!Replayer {
     var slot := 0
     t := try NewTape(core.MakeIo(raw.Of(&core.InertIo), 0), true, log, mut slot)
-    return Replayer(slot: slot, t: t)
+    return Replayer(slot, t)
 }
 
 /// The replaying Io: every call through it is answered from the log. A

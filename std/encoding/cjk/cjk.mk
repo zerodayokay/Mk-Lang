@@ -24,30 +24,58 @@ import std.simd
 /// Gbk is the WHATWG GBK encoding: gb18030's decoder, and gb18030's encoder
 /// limited to GBK, so U+20AC is the byte 0x80 and a code point with no
 /// two-byte form has no bytes.
-export const Gbk: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(name: GbkName, decode: Gb18030Decode, encode: GbkEncode))
+export const Gbk: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(
+    name: GbkName,
+    decode: Gb18030Decode,
+    encode: GbkEncode,
+))
 
 /// Gb18030 is the WHATWG gb18030 encoding: one, two or four bytes, every
 /// scalar but U+E5E5 encodable.
-export const Gb18030: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(name: Gb18030Name, decode: Gb18030Decode, encode: Gb18030Encode))
+export const Gb18030: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(
+    name: Gb18030Name,
+    decode: Gb18030Decode,
+    encode: Gb18030Encode,
+))
 
 /// Big5 is the WHATWG Big5 encoding, with the Hong Kong Supplementary
 /// Character Set.
-export const Big5: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(name: Big5Name, decode: Big5Decode, encode: Big5Encode))
+export const Big5: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(
+    name: Big5Name,
+    decode: Big5Decode,
+    encode: Big5Encode,
+))
 
 /// EucJp is the WHATWG EUC-JP encoding; JIS X 0212 decodes and does not
 /// encode.
-export const EucJp: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(name: EucJpName, decode: EucJpDecode, encode: EucJpEncode))
+export const EucJp: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(
+    name: EucJpName,
+    decode: EucJpDecode,
+    encode: EucJpEncode,
+))
 
 /// Iso2022Jp is the WHATWG ISO-2022-JP encoding: a stateful encoding whose
 /// Decoder keeps its mode between chunks, and whose Encode ends in ASCII.
-export const Iso2022Jp: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(name: Iso2022JpName, decode: Iso2022JpDecode, encode: Iso2022JpEncode))
+export const Iso2022Jp: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(
+    name: Iso2022JpName,
+    decode: Iso2022JpDecode,
+    encode: Iso2022JpEncode,
+))
 
 /// ShiftJis is the WHATWG Shift_JIS encoding, with Windows' EUDC range
 /// decoding to the Private Use Area.
-export const ShiftJis: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(name: ShiftJisName, decode: ShiftJisDecode, encode: ShiftJisEncode))
+export const ShiftJis: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(
+    name: ShiftJisName,
+    decode: ShiftJisDecode,
+    encode: ShiftJisEncode,
+))
 
 /// EucKr is the WHATWG EUC-KR encoding (Windows code page 949).
-export const EucKr: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(name: EucKrName, decode: EucKrDecode, encode: EucKrEncode))
+export const EucKr: encoding.Encoding = encoding.Encoding.Of(encoding.Codec(
+    name: EucKrName,
+    decode: EucKrDecode,
+    encode: EucKrEncode,
+))
 
 GbkName(): str {
     return "GBK"
@@ -86,9 +114,7 @@ EucKrName(): str {
 /// every table of std.encoding and of this module.
 export Lookup(label: str): encoding.UnknownLabel!encoding.Encoding {
     e := encoding.Lookup(label) else {
-        ByLabel(label) else {
-            fail encoding.UnknownLabel
-        }
+        ByLabel(label) else fail encoding.UnknownLabel
     }
     return e
 }

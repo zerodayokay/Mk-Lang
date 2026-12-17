@@ -12,8 +12,29 @@
 
 // ShortDays and ShortMonths are RFC 9110's day-name and month.
 const ShortDays: [7]str = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-const LongDays: [7]str = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-const ShortMonths: [12]str = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const LongDays: [7]str = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+]
+const ShortMonths: [12]str = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+]
 
 /// t as an IMF-fixdate in GMT, "Sun, 06 Nov 1994 08:49:37 GMT", the form
 /// RFC 9110 section 5.6.7 says a sender generates. OutOfMemory when a
@@ -81,15 +102,9 @@ Same(a: []u8, b: []u8): bool {
 // Clock reads "hh:mm:ss" at s[i..] as seconds of the day; none when
 // malformed or out of range (second 60 included).
 Clock(s: []u8, i: int): ?int {
-    h := Digits(s, i, 2) else {
-        return none
-    }
-    m := Digits(s, i + 3, 2) else {
-        return none
-    }
-    sec := Digits(s, i + 6, 2) else {
-        return none
-    }
+    h := Digits(s, i, 2) else return none
+    m := Digits(s, i + 3, 2) else return none
+    sec := Digits(s, i + 6, 2) else return none
     if !Expect(s, i + 2, b':') || !Expect(s, i + 5, b':') || h > 23 || m > 59 || sec > 59 {
         return none
     }
@@ -113,69 +128,57 @@ export ParseHttpDate(s: str): ParseError!Time {
     b := s.AsBytes()
     // IMF-fixdate: day-name "," SP 2DIGIT SP month SP 4DIGIT SP time " GMT".
     if b.Len() == 29 && Expect(b, 3, b',') {
-        _ = NameAt(b, 0, &ShortDays) else {
+        _ = NameAt(b, 0, &ShortDays) else fail ParseError
+        if !Expect(b, 4, b' ') || !Expect(b, 7, b' ') || !Expect(
+            b,
+            11,
+            b' ',
+        ) || !Expect(b, 16, b' ') || !Same(
+            b[25..29],
+            " GMT".AsBytes(),
+        ) {
             fail ParseError
         }
-        if !Expect(b, 4, b' ') || !Expect(b, 7, b' ') || !Expect(b, 11, b' ') || !Expect(b, 16, b' ') || !Same(b[25..29], " GMT".AsBytes()) {
-            fail ParseError
-        }
-        d := Digits(b, 5, 2) else {
-            fail ParseError
-        }
-        m := NameAt(b, 8, &ShortMonths) else {
-            fail ParseError
-        }
-        y := Digits(b, 12, 4) else {
-            fail ParseError
-        }
-        c := Clock(b, 17) else {
-            fail ParseError
-        }
+        d := Digits(b, 5, 2) else fail ParseError
+        m := NameAt(b, 8, &ShortMonths) else fail ParseError
+        y := Digits(b, 12, 4) else fail ParseError
+        c := Clock(b, 17) else fail ParseError
         return try HttpTime(Cast[i64](y), m + 1, d, c)
     }
     // asctime: day-name SP month SP (2DIGIT / SP 1DIGIT) SP time SP 4DIGIT.
     if b.Len() == 24 && Expect(b, 3, b' ') {
-        _ = NameAt(b, 0, &ShortDays) else {
-            fail ParseError
-        }
-        m := NameAt(b, 4, &ShortMonths) else {
-            fail ParseError
-        }
+        _ = NameAt(b, 0, &ShortDays) else fail ParseError
+        m := NameAt(b, 4, &ShortMonths) else fail ParseError
         if !Expect(b, 7, b' ') || !Expect(b, 10, b' ') || !Expect(b, 19, b' ') {
             fail ParseError
         }
         day := if Expect(b, 8, b' ') { Digits(b, 9, 1) } else { Digits(b, 8, 2) }
-        d := day else {
-            fail ParseError
-        }
-        c := Clock(b, 11) else {
-            fail ParseError
-        }
-        y := Digits(b, 20, 4) else {
-            fail ParseError
-        }
+        d := day else fail ParseError
+        c := Clock(b, 11) else fail ParseError
+        y := Digits(b, 20, 4) else fail ParseError
         return try HttpTime(Cast[i64](y), m + 1, d, c)
     }
     // RFC 850: day-name-l "," SP 2DIGIT "-" month "-" 2DIGIT SP time " GMT".
-    w := NameAt(b, 0, &LongDays) else {
-        fail ParseError
-    }
+    w := NameAt(b, 0, &LongDays) else fail ParseError
     i := LongDays[w].Len()
-    if b.Len() != i + 24 || !Expect(b, i, b',') || !Expect(b, i + 1, b' ') || !Expect(b, i + 4, b'-') || !Expect(b, i + 8, b'-') || !Expect(b, i + 11, b' ') || !Same(b[i + 20..i + 24], " GMT".AsBytes()) {
+    if b.Len() != i + 24 || !Expect(b, i, b',') || !Expect(
+        b,
+        i + 1,
+        b' ',
+    ) || !Expect(b, i + 4, b'-') || !Expect(b, i + 8, b'-') || !Expect(
+        b,
+        i + 11,
+        b' ',
+    ) || !Same(
+        b[i + 20..i + 24],
+        " GMT".AsBytes(),
+    ) {
         fail ParseError
     }
-    d := Digits(b, i + 2, 2) else {
-        fail ParseError
-    }
-    m := NameAt(b, i + 5, &ShortMonths) else {
-        fail ParseError
-    }
-    yy := Digits(b, i + 9, 2) else {
-        fail ParseError
-    }
-    c := Clock(b, i + 12) else {
-        fail ParseError
-    }
+    d := Digits(b, i + 2, 2) else fail ParseError
+    m := NameAt(b, i + 5, &ShortMonths) else fail ParseError
+    yy := Digits(b, i + 9, 2) else fail ParseError
+    c := Clock(b, i + 12) else fail ParseError
     return try HttpTime(Cast[i64](if yy >= 69 { 1900 + yy } else { 2000 + yy }), m + 1, d, c)
 }
 
@@ -184,7 +187,8 @@ HttpTime(y: i64, m: int, d: int, clock: int): ParseError!Time {
     if d < 1 || d > DaysIn(y, m) {
         fail ParseError
     }
-    return InRange(DaysFromCivil(y, m, d) * SecondsPerDay + Cast[i64](clock), 0) else {
-        fail ParseError
-    }
+    return InRange(
+        DaysFromCivil(y, m, d) * SecondsPerDay + Cast[i64](clock),
+        0,
+    ) else fail ParseError
 }

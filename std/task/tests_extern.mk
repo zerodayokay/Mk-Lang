@@ -43,11 +43,16 @@ var ExternHook: raw.Atomic[u64] = raw.Atomic[u64].New(0)
 
 /// SetExternProbe registers extern wrappers declared outside std (harness only;
 /// the slot lives for the process). Called once by Main before any block runs.
-export SetExternProbe(f: fn(uint, uint, uint): i64, deep: fn(i64): i64, block: fn(i64): i64, block_set: fn(i64)) {
+export SetExternProbe(
+    f: fn(uint, uint, uint): i64,
+    deep: fn(i64): i64,
+    block: fn(i64): i64,
+    block_set: fn(i64),
+) {
     p := rt.HeapAlloc(SizeOf[ExternSlot](), 8)
     Assert(!raw.IsNull(p))
     unsafe "p is a fresh block of one ExternSlot that is never freed" {
-        raw.Write(raw.PtrCast[u8, ExternSlot](p), ExternSlot(f: f, deep: deep, block: block, block_set: block_set))
+        raw.Write(raw.PtrCast[u8, ExternSlot](p), ExternSlot(f, deep, block, block_set))
         // Edge: the slot's write precedes this store in S; ExternOf's load
         // that reads the address follows it, so it sees the slot.
         ExternHook.Store(Trunc[u64](raw.Addr(p)))

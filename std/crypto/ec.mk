@@ -40,9 +40,7 @@ export struct EcSecret {
 // EcP256Valid reports whether b (32 big-endian bytes) is a scalar in
 // [1, n - 1].
 EcP256Valid(b: []u8): bool {
-    d := P256nDecode(b) else {
-        return false
-    }
+    d := P256nDecode(b) else return false
     return P256nIsZero(&d) == 0
 }
 
@@ -90,7 +88,7 @@ export EcSecret.FromBytes(curve: Curve, b: []u8): Error!EcSecret {
     }
     var d: [32]u8 = [0; 32]
     (mut d[..]).CopyFrom(b)
-    return EcSecret(curve: Curve.P256, d: d)
+    return EcSecret(curve: Curve.P256, d)
 }
 
 /// Writes the public key d G, an uncompressed SEC 1 point (65 bytes for
@@ -140,9 +138,7 @@ export EcdhShared(curve: Curve, secret: &EcSecret, peer: []u8, out: mut []u8): E
     if out.Len() != 32 {
         fail BadLength
     }
-    q := P256PtFromBytes(peer) else {
-        fail BadKey
-    }
+    q := P256PtFromBytes(peer) else fail BadKey
     if !EcP256Valid(&secret.d) {
         fail BadKey
     }

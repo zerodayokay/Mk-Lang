@@ -181,7 +181,7 @@ export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
     if PathStat(&c, nofollow, mut sb) != 0 {
         return FsFailCall(Errno())
     }
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var st := Zero[core.IoStat]()
     FsStatInto(&sb, mut st)
     w.a = i64(st.kind)
     w.b = st.size
@@ -383,7 +383,11 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
     kind := StatMode(&ss) & 0o170000
     if kind != 0o100000 {
         _ = Close(from)
-        return if kind == 0o040000 { OsResult(value: 0, err: core.SysErr.IsDirectory, os: 21) } else { OsResult(value: 0, err: core.SysErr.Other, os: 22) }
+        return if kind == 0o040000 { OsResult(
+            value: 0,
+            err: core.SysErr.IsDirectory,
+            os: 21,
+        ) } else { OsResult(value: 0, err: core.SysErr.Other, os: 22) }
     }
     r2 := FsOpenStop(&b, OWrOnly | OCreat | OCloExec, 0o666, stop)
     if r2.err != core.SysErr.None {
@@ -542,12 +546,21 @@ export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
         size = 8
     }
     unsafe "v holds size bytes" {
-        if setsockopt(Trunc[i32](h), o.level, o.name, raw.PtrCast[i32, u8](raw.DataMut(mut v)), size) != 0 {
+        if setsockopt(
+            Trunc[i32](h),
+            o.level,
+            o.name,
+            raw.PtrCast[i32, u8](raw.DataMut(mut v)),
+            size,
+        ) != 0 {
             return FsFailCall(Errno())
         }
         if opt == core.IoSockKeepAlive && b == 1 && c > 0 {
             var idle: [1]i32 = [Trunc[i32](c)]
-            if setsockopt(Trunc[i32](h), FsIpProtoTcp, FsTcpKeepAlive, raw.PtrCast[i32, u8](raw.DataMut(mut idle)),
+            if setsockopt(Trunc[i32](h), FsIpProtoTcp, FsTcpKeepAlive, raw.PtrCast[
+                i32,
+                u8,
+            ](raw.DataMut(mut idle)),
                 4) != 0 {
                 return FsFailCall(Errno())
             }
@@ -570,23 +583,36 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
     var v: [2]i32 = [0, 0]
     var n: u32 = 8
     unsafe "v holds 8 bytes and n their count" {
-        if getsockopt(Trunc[i32](h), o.level, o.name, raw.PtrCast[i32, u8](raw.DataMut(mut v)), raw.OfMut(mut n)) != 0 {
+        if getsockopt(
+            Trunc[i32](h),
+            o.level,
+            o.name,
+            raw.PtrCast[i32, u8](raw.DataMut(mut v)),
+            raw.OfMut(mut n),
+        ) != 0 {
             return FsFailCall(Errno())
         }
         if opt == core.IoSockLinger {
-            return OsResult(value: if v[0] != 0 { 1 } else { 0 }, err: core.SysErr.None, os: i64(v[1]))
+            return OsResult(
+                value: if v[0] != 0 { 1 } else { 0 },
+                err: core.SysErr.None,
+                os: i64(v[1]),
+            )
         }
         value: i64 = if opt == core.IoSockRecvBuffer || opt == core.IoSockSendBuffer { i64(v[0]) } else if v[0] != 0 { 1 } else { 0 }
         var idle: i64 = 0
         if opt == core.IoSockKeepAlive {
             var w: i32 = 0
             var m: u32 = 4
-            if getsockopt(Trunc[i32](h), FsIpProtoTcp, FsTcpKeepAlive, raw.PtrCast[i32, u8](raw.OfMut(mut w)),
+            if getsockopt(Trunc[i32](h), FsIpProtoTcp, FsTcpKeepAlive, raw.PtrCast[
+                i32,
+                u8,
+            ](raw.OfMut(mut w)),
                 raw.OfMut(mut m)) == 0 {
                 idle = i64(w)
             }
         }
-        return OsResult(value: value, err: core.SysErr.None, os: idle)
+        return OsResult(value, err: core.SysErr.None, os: idle)
     }
 }
 

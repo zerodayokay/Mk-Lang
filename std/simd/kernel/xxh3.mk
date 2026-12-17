@@ -69,12 +69,24 @@ XxLongAvx512(data: []u8): u64 cpu "avx512f" {
     unsafe "n > 240 so all 64-byte stripe reads and 192-byte secret reads are strictly in bounds" {
         dp := raw.Data(data)
         sp := raw.Data(sec)
-        k_scr := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(sp, 128))).Reinterpret[u64, 8]()
+        k_scr := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(sp, 128))).Reinterpret[
+            u64,
+            8,
+        ]()
         var pos := 0
         for _ in 0..blocks {
             for j in 0..16 {
-                v := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(dp, pos))).Reinterpret[u64, 8]()
-                k := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(sp, 8 *% j))).Reinterpret[u64, 8]()
+                v := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(dp, pos))).Reinterpret[
+                    u64,
+                    8,
+                ]()
+                k := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 64],
+                ](raw.Offset(sp, 8 *% j))).Reinterpret[
+                    u64,
+                    8,
+                ]()
                 x := v ^ k
                 sw := v.Shuffle(v, [1, 0, 3, 2, 5, 4, 7, 6])
                 acc = acc +% sw +% ((x & mask32) *% (x >> 32))
@@ -86,15 +98,27 @@ XxLongAvx512(data: []u8): u64 cpu "avx512f" {
         }
         stripes := (n - 1 - 1024 * blocks) / 64
         for j in 0..stripes {
-            v := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(dp, pos))).Reinterpret[u64, 8]()
-            k := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(sp, 8 *% j))).Reinterpret[u64, 8]()
+            v := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(dp, pos))).Reinterpret[
+                u64,
+                8,
+            ]()
+            k := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(sp, 8 *% j))).Reinterpret[
+                u64,
+                8,
+            ]()
             x := v ^ k
             sw := v.Shuffle(v, [1, 0, 3, 2, 5, 4, 7, 6])
             acc = acc +% sw +% ((x & mask32) *% (x >> 32))
             pos = pos +% 64
         }
-        vlast := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(dp, n -% 64))).Reinterpret[u64, 8]()
-        klast := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(sp, 121))).Reinterpret[u64, 8]()
+        vlast := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(dp, n -% 64))).Reinterpret[
+            u64,
+            8,
+        ]()
+        klast := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 64]](raw.Offset(sp, 121))).Reinterpret[
+            u64,
+            8,
+        ]()
         xlast := vlast ^ klast
         swlast := vlast.Shuffle(vlast, [1, 0, 3, 2, 5, 4, 7, 6])
         acc = acc +% swlast +% ((xlast & mask32) *% (xlast >> 32))
@@ -114,15 +138,42 @@ XxLongAvx2(data: []u8): u64 cpu "avx2" {
     unsafe "n > 240 so all 32-byte stripe reads and 192-byte secret reads are strictly in bounds" {
         dp := raw.Data(data)
         sp := raw.Data(sec)
-        ks0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 128))).Reinterpret[u64, 4]()
-        ks1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 160))).Reinterpret[u64, 4]()
+        ks0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 128))).Reinterpret[
+            u64,
+            4,
+        ]()
+        ks1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 160))).Reinterpret[
+            u64,
+            4,
+        ]()
         var pos := 0
         for _ in 0..blocks {
             for j in 0..16 {
-                v0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, pos))).Reinterpret[u64, 4]()
-                v1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, pos +% 32))).Reinterpret[u64, 4]()
-                k0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 8 *% j))).Reinterpret[u64, 4]()
-                k1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 8 *% j +% 32))).Reinterpret[u64, 4]()
+                v0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, pos))).Reinterpret[
+                    u64,
+                    4,
+                ]()
+                v1 := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 32],
+                ](raw.Offset(dp, pos +% 32))).Reinterpret[
+                    u64,
+                    4,
+                ]()
+                k0 := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 32],
+                ](raw.Offset(sp, 8 *% j))).Reinterpret[
+                    u64,
+                    4,
+                ]()
+                k1 := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 32],
+                ](raw.Offset(sp, 8 *% j +% 32))).Reinterpret[
+                    u64,
+                    4,
+                ]()
                 x0 := v0 ^ k0
                 x1 := v1 ^ k1
                 a0 = a0 +% v0.Shuffle(v0, [1, 0, 3, 2]) +% ((x0 & mask32) *% (x0 >> 32))
@@ -136,20 +187,50 @@ XxLongAvx2(data: []u8): u64 cpu "avx2" {
         }
         stripes := (n - 1 - 1024 * blocks) / 64
         for j in 0..stripes {
-            v0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, pos))).Reinterpret[u64, 4]()
-            v1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, pos +% 32))).Reinterpret[u64, 4]()
-            k0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 8 *% j))).Reinterpret[u64, 4]()
-            k1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 8 *% j +% 32))).Reinterpret[u64, 4]()
+            v0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, pos))).Reinterpret[
+                u64,
+                4,
+            ]()
+            v1 := raw.Read(raw.PtrCast[
+                u8,
+                simd.Vec[u8, 32],
+            ](raw.Offset(dp, pos +% 32))).Reinterpret[
+                u64,
+                4,
+            ]()
+            k0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 8 *% j))).Reinterpret[
+                u64,
+                4,
+            ]()
+            k1 := raw.Read(raw.PtrCast[
+                u8,
+                simd.Vec[u8, 32],
+            ](raw.Offset(sp, 8 *% j +% 32))).Reinterpret[
+                u64,
+                4,
+            ]()
             x0 := v0 ^ k0
             x1 := v1 ^ k1
             a0 = a0 +% v0.Shuffle(v0, [1, 0, 3, 2]) +% ((x0 & mask32) *% (x0 >> 32))
             a1 = a1 +% v1.Shuffle(v1, [1, 0, 3, 2]) +% ((x1 & mask32) *% (x1 >> 32))
             pos = pos +% 64
         }
-        vl0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, n -% 64))).Reinterpret[u64, 4]()
-        vl1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, n -% 32))).Reinterpret[u64, 4]()
-        kl0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 121))).Reinterpret[u64, 4]()
-        kl1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 153))).Reinterpret[u64, 4]()
+        vl0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, n -% 64))).Reinterpret[
+            u64,
+            4,
+        ]()
+        vl1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(dp, n -% 32))).Reinterpret[
+            u64,
+            4,
+        ]()
+        kl0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 121))).Reinterpret[
+            u64,
+            4,
+        ]()
+        kl1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 32]](raw.Offset(sp, 153))).Reinterpret[
+            u64,
+            4,
+        ]()
         xl0 := vl0 ^ kl0
         xl1 := vl1 ^ kl1
         a0 = a0 +% vl0.Shuffle(vl0, [1, 0, 3, 2]) +% ((xl0 & mask32) *% (xl0 >> 32))
@@ -174,21 +255,78 @@ XxLongBase(data: []u8): u64 {
     unsafe "n > 240 so all 16-byte stripe reads and 192-byte secret reads are strictly in bounds" {
         dp := raw.Data(data)
         sp := raw.Data(sec)
-        ks0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 128))).Reinterpret[u64, 2]()
-        ks1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 144))).Reinterpret[u64, 2]()
-        ks2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 160))).Reinterpret[u64, 2]()
-        ks3 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 176))).Reinterpret[u64, 2]()
+        ks0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 128))).Reinterpret[
+            u64,
+            2,
+        ]()
+        ks1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 144))).Reinterpret[
+            u64,
+            2,
+        ]()
+        ks2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 160))).Reinterpret[
+            u64,
+            2,
+        ]()
+        ks3 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 176))).Reinterpret[
+            u64,
+            2,
+        ]()
         var pos := 0
         for _ in 0..blocks {
             for j in 0..16 {
-                v0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, pos))).Reinterpret[u64, 2]()
-                v1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, pos +% 16))).Reinterpret[u64, 2]()
-                v2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, pos +% 32))).Reinterpret[u64, 2]()
-                v3 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, pos +% 48))).Reinterpret[u64, 2]()
-                k0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 8 *% j))).Reinterpret[u64, 2]()
-                k1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 8 *% j +% 16))).Reinterpret[u64, 2]()
-                k2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 8 *% j +% 32))).Reinterpret[u64, 2]()
-                k3 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 8 *% j +% 48))).Reinterpret[u64, 2]()
+                v0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, pos))).Reinterpret[
+                    u64,
+                    2,
+                ]()
+                v1 := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 16],
+                ](raw.Offset(dp, pos +% 16))).Reinterpret[
+                    u64,
+                    2,
+                ]()
+                v2 := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 16],
+                ](raw.Offset(dp, pos +% 32))).Reinterpret[
+                    u64,
+                    2,
+                ]()
+                v3 := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 16],
+                ](raw.Offset(dp, pos +% 48))).Reinterpret[
+                    u64,
+                    2,
+                ]()
+                k0 := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 16],
+                ](raw.Offset(sp, 8 *% j))).Reinterpret[
+                    u64,
+                    2,
+                ]()
+                k1 := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 16],
+                ](raw.Offset(sp, 8 *% j +% 16))).Reinterpret[
+                    u64,
+                    2,
+                ]()
+                k2 := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 16],
+                ](raw.Offset(sp, 8 *% j +% 32))).Reinterpret[
+                    u64,
+                    2,
+                ]()
+                k3 := raw.Read(raw.PtrCast[
+                    u8,
+                    simd.Vec[u8, 16],
+                ](raw.Offset(sp, 8 *% j +% 48))).Reinterpret[
+                    u64,
+                    2,
+                ]()
                 x0 := v0 ^ k0
                 x1 := v1 ^ k1
                 x2 := v2 ^ k2
@@ -210,14 +348,56 @@ XxLongBase(data: []u8): u64 {
         }
         stripes := (n - 1 - 1024 * blocks) / 64
         for j in 0..stripes {
-            v0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, pos))).Reinterpret[u64, 2]()
-            v1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, pos +% 16))).Reinterpret[u64, 2]()
-            v2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, pos +% 32))).Reinterpret[u64, 2]()
-            v3 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, pos +% 48))).Reinterpret[u64, 2]()
-            k0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 8 *% j))).Reinterpret[u64, 2]()
-            k1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 8 *% j +% 16))).Reinterpret[u64, 2]()
-            k2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 8 *% j +% 32))).Reinterpret[u64, 2]()
-            k3 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 8 *% j +% 48))).Reinterpret[u64, 2]()
+            v0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, pos))).Reinterpret[
+                u64,
+                2,
+            ]()
+            v1 := raw.Read(raw.PtrCast[
+                u8,
+                simd.Vec[u8, 16],
+            ](raw.Offset(dp, pos +% 16))).Reinterpret[
+                u64,
+                2,
+            ]()
+            v2 := raw.Read(raw.PtrCast[
+                u8,
+                simd.Vec[u8, 16],
+            ](raw.Offset(dp, pos +% 32))).Reinterpret[
+                u64,
+                2,
+            ]()
+            v3 := raw.Read(raw.PtrCast[
+                u8,
+                simd.Vec[u8, 16],
+            ](raw.Offset(dp, pos +% 48))).Reinterpret[
+                u64,
+                2,
+            ]()
+            k0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 8 *% j))).Reinterpret[
+                u64,
+                2,
+            ]()
+            k1 := raw.Read(raw.PtrCast[
+                u8,
+                simd.Vec[u8, 16],
+            ](raw.Offset(sp, 8 *% j +% 16))).Reinterpret[
+                u64,
+                2,
+            ]()
+            k2 := raw.Read(raw.PtrCast[
+                u8,
+                simd.Vec[u8, 16],
+            ](raw.Offset(sp, 8 *% j +% 32))).Reinterpret[
+                u64,
+                2,
+            ]()
+            k3 := raw.Read(raw.PtrCast[
+                u8,
+                simd.Vec[u8, 16],
+            ](raw.Offset(sp, 8 *% j +% 48))).Reinterpret[
+                u64,
+                2,
+            ]()
             x0 := v0 ^ k0
             x1 := v1 ^ k1
             x2 := v2 ^ k2
@@ -228,14 +408,38 @@ XxLongBase(data: []u8): u64 {
             a3 = a3 +% v3.Shuffle(v3, [1, 0]) +% ((x3 & mask32) *% (x3 >> 32))
             pos = pos +% 64
         }
-        vl0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, n -% 64))).Reinterpret[u64, 2]()
-        vl1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, n -% 48))).Reinterpret[u64, 2]()
-        vl2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, n -% 32))).Reinterpret[u64, 2]()
-        vl3 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, n -% 16))).Reinterpret[u64, 2]()
-        kl0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 121))).Reinterpret[u64, 2]()
-        kl1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 137))).Reinterpret[u64, 2]()
-        kl2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 153))).Reinterpret[u64, 2]()
-        kl3 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 169))).Reinterpret[u64, 2]()
+        vl0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, n -% 64))).Reinterpret[
+            u64,
+            2,
+        ]()
+        vl1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, n -% 48))).Reinterpret[
+            u64,
+            2,
+        ]()
+        vl2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, n -% 32))).Reinterpret[
+            u64,
+            2,
+        ]()
+        vl3 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(dp, n -% 16))).Reinterpret[
+            u64,
+            2,
+        ]()
+        kl0 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 121))).Reinterpret[
+            u64,
+            2,
+        ]()
+        kl1 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 137))).Reinterpret[
+            u64,
+            2,
+        ]()
+        kl2 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 153))).Reinterpret[
+            u64,
+            2,
+        ]()
+        kl3 := raw.Read(raw.PtrCast[u8, simd.Vec[u8, 16]](raw.Offset(sp, 169))).Reinterpret[
+            u64,
+            2,
+        ]()
         xl0 := vl0 ^ kl0
         xl1 := vl1 ^ kl1
         xl2 := vl2 ^ kl2

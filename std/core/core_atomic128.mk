@@ -51,7 +51,16 @@ Atomic128Block(wlo: &raw.Atomic[u64], whi: &raw.Atomic[u64]): *raw.Atomic[u64] {
 /// 16-aligned and whi the word after it (panics with code 1 otherwise).
 /// O(1) on x86-64; on aarch64 it retries while another core takes the
 /// block's exclusive monitor.
-export Atomic128Cas(wlo: &raw.Atomic[u64], whi: &raw.Atomic[u64], olo: u64, ohi: u64, nlo: u64, nhi: u64, const o: u8, const f: u8): (lo: u64, hi: u64) {
+export Atomic128Cas(
+    wlo: &raw.Atomic[u64],
+    whi: &raw.Atomic[u64],
+    olo: u64,
+    ohi: u64,
+    nlo: u64,
+    nhi: u64,
+    const o: u8,
+    const f: u8,
+): (lo: u64, hi: u64) {
     p := Atomic128Block(wlo, whi)
     var lo := olo
     var hi := ohi
@@ -77,14 +86,18 @@ export Atomic128Cas(wlo: &raw.Atomic[u64], whi: &raw.Atomic[u64], olo: u64, ohi:
     unsafe "lock cmpxchg16b reads and writes only the 16 aligned bytes of the block Atomic128Block checked, two raw.Atomic words and so shared-mutable, and rbx is restored before the asm ends" {
         asm("xchg {t}, rbx\nlock cmpxchg16b xmmword ptr [rsi]\nxchg {t}, rbx", t: inout(reg) t, inout("rax") lo, inout("rdx") hi, in("rcx") nhi, in("rsi") p, options(nostack))
     }
-    return (lo: lo, hi: hi)
+    return (lo, hi)
 }
 
 /// The pair the block (wlo, whi) holds, read as one atomic step, at least
 /// as strong as order o (0, 1, 4 or 5). The read writes the same pair
 /// back, so the block must be in writable memory, as for any write to a
 /// raw.Atomic. O(1) on x86-64.
-export Atomic128Load(wlo: &raw.Atomic[u64], whi: &raw.Atomic[u64], const o: u8): (lo: u64, hi: u64) {
+export Atomic128Load(
+    wlo: &raw.Atomic[u64],
+    whi: &raw.Atomic[u64],
+    const o: u8,
+): (lo: u64, hi: u64) {
     // A compare of (0, 0) that succeeds writes (0, 0) over (0, 0); one that
     // fails returns what the block holds. Either way it is unchanged.
     if o == 0 || o == 5 {
@@ -96,7 +109,13 @@ export Atomic128Load(wlo: &raw.Atomic[u64], whi: &raw.Atomic[u64], const o: u8):
 /// Sets the block (wlo, whi) to (lo, hi) and returns what it held, as one
 /// atomic step at least as strong as order o (0 to 4). Lock-free: it
 /// retries only when another task changed the block in between.
-export Atomic128Swap(wlo: &raw.Atomic[u64], whi: &raw.Atomic[u64], lo: u64, hi: u64, const o: u8): (lo: u64, hi: u64) {
+export Atomic128Swap(
+    wlo: &raw.Atomic[u64],
+    whi: &raw.Atomic[u64],
+    lo: u64,
+    hi: u64,
+    const o: u8,
+): (lo: u64, hi: u64) {
     var cur := Atomic128Load(wlo, whi, 0)
     for {
         r := Atomic128Cas(wlo, whi, cur.lo, cur.hi, lo, hi, o, 0)

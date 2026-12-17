@@ -113,7 +113,7 @@ export SocketRecvFromNow(h: uint, buf: *u8, len: int, from: mut SockAddr): OsRes
                 raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.DataMut(mut sa_len))
             if r >= 0 {
                 if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), from) {
-                    *from = SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+                    *from = Zero[SockAddr]()
                 }
                 return Ok(i64(r))
             }
@@ -177,7 +177,13 @@ SocketMake(family: u16, kind: i32, async: bool): OsResult {
         // the default.
         if family == Inet6 {
             var zero: [1]u32 = [0]
-            if setsockopt(s, IpProtoIpv6, Ipv6V6Only, raw.PtrCast[u32, u8](raw.Data(&zero)), 4) == -1 {
+            if setsockopt(
+                s,
+                IpProtoIpv6,
+                Ipv6V6Only,
+                raw.PtrCast[u32, u8](raw.Data(&zero)),
+                4,
+            ) == -1 {
                 e6 := Errno()
                 _ = lc.CloseFd(s)
                 return SockFail(e6)
@@ -210,7 +216,13 @@ export SocketListenWith(h: uint, a: &SockAddr, backlog: int, reuse: bool): OsRes
 /// SocketListenEx is SocketListenWith with reuse_port: sets SO_REUSEADDR when
 /// reuse is true and SO_REUSEPORT (0x0200) when reuse_port is true, both before
 /// bind. O(1) system calls; allocates nothing.
-export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_port: bool): OsResult {
+export SocketListenEx(
+    h: uint,
+    a: &SockAddr,
+    backlog: int,
+    reuse: bool,
+    reuse_port: bool,
+): OsResult {
     var sa: [4]u64 = [0; 4]
     var n := 0
     unsafe "sa holds 32 bytes" {
@@ -223,10 +235,22 @@ export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_po
     s := Trunc[i32](h)
     var one: [1]u32 = [1]
     unsafe "sa is the encoded address; one is a 4-byte option value" {
-        if reuse && setsockopt(s, SolSocket, SoReuseAddr, raw.PtrCast[u32, u8](raw.Data(&one)), 4) == -1 {
+        if reuse && setsockopt(
+            s,
+            SolSocket,
+            SoReuseAddr,
+            raw.PtrCast[u32, u8](raw.Data(&one)),
+            4,
+        ) == -1 {
             return SockFail(Errno())
         }
-        if reuse_port && setsockopt(s, SolSocket, SoReusePort, raw.PtrCast[u32, u8](raw.Data(&one)), 4) == -1 {
+        if reuse_port && setsockopt(
+            s,
+            SolSocket,
+            SoReusePort,
+            raw.PtrCast[u32, u8](raw.Data(&one)),
+            4,
+        ) == -1 {
             return SockFail(Errno())
         }
         if bind(s, raw.PtrCast[u64, u8](raw.Data(&sa)), Trunc[u32](n)) == -1 {
@@ -245,7 +269,11 @@ export SocketName(h: uint, a: mut SockAddr): OsResult {
     var sa: [4]u64 = [0; 4]
     var n: [1]u32 = [32]
     unsafe "sa holds 32 bytes" {
-        if getsockname(Trunc[i32](h), raw.PtrCast[u64, u8](raw.DataMut(mut sa)), raw.DataMut(mut n)) == -1 {
+        if getsockname(
+            Trunc[i32](h),
+            raw.PtrCast[u64, u8](raw.DataMut(mut sa)),
+            raw.DataMut(mut n),
+        ) == -1 {
             return SockFail(Errno())
         }
         if !DecodeAddr(raw.PtrCast[u64, u8](raw.Data(&sa)), a) {

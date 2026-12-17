@@ -44,7 +44,7 @@ export HkdfExtract(salt: []u8, ikm: []u8, h: HashKind): Prk {
             (mut key[..]).CopyFrom(&t)
         }
     }
-    return Prk(kind: h, key: key, live: true)
+    return Prk(kind: h, key, live: true)
 }
 
 /// Makes a Prk from key, a pseudorandom key that HkdfExtract did not make,

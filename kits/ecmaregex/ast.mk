@@ -127,7 +127,7 @@ export NewAst(a: &Arena, flags: Flags): Ast from a {
     return Ast(
         arena: a,
         root: -1,
-        flags: flags,
+        flags,
         cap_count: 0,
         nodes: List[AstNode].New(a),
         kids: List[int].New(a),
@@ -151,16 +151,7 @@ export Ast.AddNode(mut self, n: AstNode): OutOfMemory!int {
 
 /// MakeNode creates a node with common fields set cleanly.
 export MakeNode(kind: NodeKind): AstNode {
-    return AstNode(
-        kind: kind,
-        a: 0,
-        b: 0,
-        c: 0,
-        d: 0,
-        u: 0,
-        flag: false,
-        flag2: false,
-    )
+    return AstNode(kind, ..zero)
 }
 
 /// AddPred appends a CharPred and returns its index.
@@ -173,10 +164,10 @@ export Ast.AddPred(mut self, p: CharPred): OutOfMemory!int {
 /// MakePred builds a CharPred node with default metadata.
 export MakePred(kind: PredKind, a: int, b: int, flag: bool): CharPred {
     return CharPred(
-        kind: kind,
-        a: a,
-        b: b,
-        flag: flag,
+        kind,
+        a,
+        b,
+        flag,
         prop: EmptyProp(),
     )
 }
@@ -230,20 +221,14 @@ export Ast.AddStrPred(mut self, p: StrPred): OutOfMemory!int {
 
 /// MakeStrPred builds a StrPred node with default metadata.
 export MakeStrPred(kind: StrKind, a: int, b: int, flag: bool): StrPred {
-    return StrPred(
-        kind: kind,
-        a: a,
-        b: b,
-        flag: flag,
-        str_prop: StrPropKind.None,
-    )
+    return StrPred(kind, a, b, flag, ..zero)
 }
 
 /// AddStrSpan appends units into Ast.str_units and records its span in Ast.str_spans.
 export Ast.AddLiteralStr(mut self, s: []u16): OutOfMemory!StrSpan {
     off := self.str_units.Len()
     try self.str_units.Extend(s)
-    sp := StrSpan(off: off, len: s.Len())
+    sp := StrSpan(off, len: s.Len())
     return sp
 }
 
@@ -419,7 +404,17 @@ export CollectStrMatchesAt(
     if id < 0 || id >= spreds.Len() {
         return
     }
-    try CollectRawStrCandidates(spreds, spans, str_units, id, units, pos, ignore_case, rev, out_lens)
+    try CollectRawStrCandidates(
+        spreds,
+        spans,
+        str_units,
+        id,
+        units,
+        pos,
+        ignore_case,
+        rev,
+        out_lens,
+    )
     // Filter Inter/Diff predicates and sort longest-first, deduplicating lengths.
     var w := 0
     for r in 0..out_lens.Len() {
@@ -479,11 +474,21 @@ CollectRawStrCandidates(
             s := spans[i]
             lit := str_units[s.off..s.off + s.len]
             if rev {
-                if pos >= lit.Len() && UnitsEqualFold(lit, units[pos - lit.Len()..pos], ignore_case, true) {
+                if pos >= lit.Len() && UnitsEqualFold(
+                    lit,
+                    units[pos - lit.Len()..pos],
+                    ignore_case,
+                    true,
+                ) {
                     try out_lens.Push(lit.Len())
                 }
             } else {
-                if pos + lit.Len() <= units.Len() && UnitsEqualFold(lit, units[pos..pos + lit.Len()], ignore_case, true) {
+                if pos + lit.Len() <= units.Len() && UnitsEqualFold(
+                    lit,
+                    units[pos..pos + lit.Len()],
+                    ignore_case,
+                    true,
+                ) {
                     try out_lens.Push(lit.Len())
                 }
             }
@@ -518,12 +523,42 @@ CollectRawStrCandidates(
         return
     }
     if sp.kind == StrKind.Union || sp.kind == StrKind.Inter {
-        try CollectRawStrCandidates(spreds, spans, str_units, sp.a, units, pos, ignore_case, rev, out_lens)
-        try CollectRawStrCandidates(spreds, spans, str_units, sp.b, units, pos, ignore_case, rev, out_lens)
+        try CollectRawStrCandidates(
+            spreds,
+            spans,
+            str_units,
+            sp.a,
+            units,
+            pos,
+            ignore_case,
+            rev,
+            out_lens,
+        )
+        try CollectRawStrCandidates(
+            spreds,
+            spans,
+            str_units,
+            sp.b,
+            units,
+            pos,
+            ignore_case,
+            rev,
+            out_lens,
+        )
         return
     }
     // StrKind.Diff: candidates come solely from left branch sp.a
-    try CollectRawStrCandidates(spreds, spans, str_units, sp.a, units, pos, ignore_case, rev, out_lens)
+    try CollectRawStrCandidates(
+        spreds,
+        spans,
+        str_units,
+        sp.a,
+        units,
+        pos,
+        ignore_case,
+        rev,
+        out_lens,
+    )
 }
 
 /// UnitsEqualFold compares two UTF-16 slices according to ignore_case and unicode_mode.

@@ -86,7 +86,13 @@ export open enum Passed {
 export Passed.Adopt(p: rt.Passed): Passed {
     if p.kind == rt.PassListener {
         k := if p.family == sys.Unix { StreamUnix } else { StreamTcp }
-        return Passed.Listener(l: Listener(h: p.h, bound: p.port, local: ZeroAddr, kind: k, no_delay: false))
+        return Passed.Listener(l: Listener(
+            h: p.h,
+            bound: p.port,
+            local: ZeroAddr,
+            kind: k,
+            no_delay: false,
+        ))
     }
     if p.kind == rt.PassStream {
         if p.family == sys.Unix {
@@ -176,11 +182,17 @@ export Stream.SendHandles(&self, io: Io, data: []u8, handles: []Pass): Error!voi
 /// into); Canceled; Reset for a peer gone; Os for any other failure. O(1)
 /// system calls per try; allocates a runtime record per handle and what
 /// into's Push takes from a.
-export Stream.RecvHandles(&self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[Passed]): Error!int {
+export Stream.RecvHandles(
+    &self,
+    a: &Alloc,
+    io: Io,
+    buf: mut []u8,
+    into: mut HeapList[Passed],
+): Error!int {
     if buf.Len() == 0 {
         fail Os(code: 0)
     }
-    var ps: [64]rt.Passed = [rt.Passed(h: 0, kind: 0, family: 0, port: 0); 64]
+    var ps: [64]rt.Passed = [Zero[rt.Passed](); 64]
     r := rt.RecvFds(io, self.h, buf, mut ps)
     if r.err == core.SysErr.Other && r.os == 0 {
         fail OutOfMemory

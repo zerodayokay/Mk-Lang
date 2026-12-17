@@ -97,12 +97,8 @@ export Request.Param(&self, name: str): ?str from self {
 /// absent or not a number. O(parameters plus the value's length); allocates
 /// nothing.
 export Request.ParamInt(&self, name: str): ?i64 {
-    p := self.Param(name) else {
-        return none
-    }
-    v := p.ParseInt() else {
-        return none
-    }
+    p := self.Param(name) else return none
+    v := p.ParseInt() else return none
     return some(v)
 }
 

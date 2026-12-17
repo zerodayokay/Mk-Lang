@@ -16,7 +16,7 @@ Square(x: f64): (hi: f64, lo: f64) {
     xh := x - c + c
     xl := x - xh
     hi := x * x
-    return (hi: hi, lo: xh * xh - hi + 2.0 * xh * xl + xl * xl)
+    return (hi, lo: xh * xh - hi + 2.0 * xh * xl + xl * xl)
 }
 
 /// Hypot is sqrt(x^2 + y^2), without overflow or underflow on the way: inf when

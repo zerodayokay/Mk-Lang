@@ -113,7 +113,7 @@ SpinQueueReadSlot[T](r: mut SpinQueueRing): T {
 export SpinQueue[T].New(h: &Heap): OutOfMemory!SpinQueue[T] {
     return SpinQueue[T](
         heap: h,
-        inner: atomic.Spin[SpinQueueRing].New(SpinQueueRing(buf_addr: 0, head: 0, len: 0, cap: 0)),
+        inner: atomic.Spin[SpinQueueRing].New(Zero()),
     )
 }
 

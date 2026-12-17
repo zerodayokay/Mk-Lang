@@ -15,7 +15,16 @@ import std.raw
 import std.simd.kernel
 
 // Blake3IV is BLAKE3's IV (SHA-256's).
-const Blake3IV: [8]u32 = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+const Blake3IV: [8]u32 = [
+    0x6a09e667,
+    0xbb67ae85,
+    0x3c6ef372,
+    0xa54ff53a,
+    0x510e527f,
+    0x9b05688c,
+    0x1f83d9ab,
+    0x5be0cd19,
+]
 
 const Blake3ChunkStart: u32 = 1
 const Blake3ChunkEnd: u32 = 2
@@ -60,13 +69,139 @@ Blake3Compress(cv: &[8]u32, m: &[16]u32, counter: u64, blen: u32, flags: u32): [
     var s: [16]u32 = [cv[0], cv[1], cv[2], cv[3], cv[4], cv[5], cv[6], cv[7],
         iv[0], iv[1], iv[2], iv[3],
         Trunc[u32](counter), Trunc[u32](counter >> 32), blen, flags]
-    Blake3Round(mut s, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])
-    Blake3Round(mut s, m[2], m[6], m[3], m[10], m[7], m[0], m[4], m[13], m[1], m[11], m[12], m[5], m[9], m[14], m[15], m[8])
-    Blake3Round(mut s, m[3], m[4], m[10], m[12], m[13], m[2], m[7], m[14], m[6], m[5], m[9], m[0], m[11], m[15], m[8], m[1])
-    Blake3Round(mut s, m[10], m[7], m[12], m[9], m[14], m[3], m[13], m[15], m[4], m[0], m[11], m[2], m[5], m[8], m[1], m[6])
-    Blake3Round(mut s, m[12], m[13], m[9], m[11], m[15], m[10], m[14], m[8], m[7], m[2], m[5], m[3], m[0], m[1], m[6], m[4])
-    Blake3Round(mut s, m[9], m[14], m[11], m[5], m[8], m[12], m[15], m[1], m[13], m[3], m[0], m[10], m[2], m[6], m[4], m[7])
-    Blake3Round(mut s, m[11], m[15], m[5], m[0], m[1], m[9], m[8], m[6], m[14], m[10], m[2], m[12], m[3], m[4], m[7], m[13])
+    Blake3Round(
+        mut s,
+        m[0],
+        m[1],
+        m[2],
+        m[3],
+        m[4],
+        m[5],
+        m[6],
+        m[7],
+        m[8],
+        m[9],
+        m[10],
+        m[11],
+        m[12],
+        m[13],
+        m[14],
+        m[15],
+    )
+    Blake3Round(
+        mut s,
+        m[2],
+        m[6],
+        m[3],
+        m[10],
+        m[7],
+        m[0],
+        m[4],
+        m[13],
+        m[1],
+        m[11],
+        m[12],
+        m[5],
+        m[9],
+        m[14],
+        m[15],
+        m[8],
+    )
+    Blake3Round(
+        mut s,
+        m[3],
+        m[4],
+        m[10],
+        m[12],
+        m[13],
+        m[2],
+        m[7],
+        m[14],
+        m[6],
+        m[5],
+        m[9],
+        m[0],
+        m[11],
+        m[15],
+        m[8],
+        m[1],
+    )
+    Blake3Round(
+        mut s,
+        m[10],
+        m[7],
+        m[12],
+        m[9],
+        m[14],
+        m[3],
+        m[13],
+        m[15],
+        m[4],
+        m[0],
+        m[11],
+        m[2],
+        m[5],
+        m[8],
+        m[1],
+        m[6],
+    )
+    Blake3Round(
+        mut s,
+        m[12],
+        m[13],
+        m[9],
+        m[11],
+        m[15],
+        m[10],
+        m[14],
+        m[8],
+        m[7],
+        m[2],
+        m[5],
+        m[3],
+        m[0],
+        m[1],
+        m[6],
+        m[4],
+    )
+    Blake3Round(
+        mut s,
+        m[9],
+        m[14],
+        m[11],
+        m[5],
+        m[8],
+        m[12],
+        m[15],
+        m[1],
+        m[13],
+        m[3],
+        m[0],
+        m[10],
+        m[2],
+        m[6],
+        m[4],
+        m[7],
+    )
+    Blake3Round(
+        mut s,
+        m[11],
+        m[15],
+        m[5],
+        m[0],
+        m[1],
+        m[9],
+        m[8],
+        m[6],
+        m[14],
+        m[10],
+        m[2],
+        m[12],
+        m[3],
+        m[4],
+        m[7],
+        m[13],
+    )
     for i in 0..8 {
         s[i] = s[i] ^ s[i + 8]
         s[i + 8] = s[i + 8] ^ cv[i]
@@ -93,7 +228,24 @@ Blake3Cv(cv: &[8]u32, m: &[16]u32, counter: u64, blen: u32, flags: u32): [8]u32 
 // Blake3ParentWords is the block of a parent node: the left and right
 // children's chaining values.
 Blake3ParentWords(l: &[8]u32, r: &[8]u32): [16]u32 {
-    return [l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]]
+    return [
+        l[0],
+        l[1],
+        l[2],
+        l[3],
+        l[4],
+        l[5],
+        l[6],
+        l[7],
+        r[0],
+        r[1],
+        r[2],
+        r[3],
+        r[4],
+        r[5],
+        r[6],
+        r[7],
+    ]
 }
 
 /// Blake3State is a BLAKE3 hash in progress. It is not zero-valid: a
@@ -114,7 +266,7 @@ export struct Blake3State {
 
 /// Returns the state of the empty input. O(1); allocates nothing.
 export Blake3State.New(): Blake3State {
-    return Blake3State(cv: Blake3IV, block: [0; 64], blen: 0, blocks: 0, chunk: 0, stack: [[0; 8]; 54], depth: 0)
+    return Blake3State(cv: Blake3IV, ..zero)
 }
 
 // Blake3StartFlag is CHUNK_START when no block of the chunk is compressed.
@@ -127,7 +279,13 @@ Blake3StartFlag(blocks: int): u32 {
 // trailing zero bit of the new chunk count), and a fresh chunk starts.
 Blake3State.EndChunk(mut self) {
     m := Blake3Words(&self.block)
-    self.PushCv(Blake3Cv(&self.cv, &m, self.chunk, 64, Blake3StartFlag(self.blocks) | Blake3ChunkEnd))
+    self.PushCv(Blake3Cv(
+        &self.cv,
+        &m,
+        self.chunk,
+        64,
+        Blake3StartFlag(self.blocks) | Blake3ChunkEnd,
+    ))
     self.cv = Blake3IV
     self.blen = 0
     self.blocks = 0
@@ -175,7 +333,11 @@ export Blake3State.Bytes(mut self, data: []u8) {
         if Target.os != Os.Freestanding && self.blen == 0 && self.blocks == 0 {
             if n - i > 16384 {
                 var cvs16: [16][8]u32 = [[0; 8]; 16]
-                for n - i > 16384 && kernel.Blake3Chunks16(data[i..i + 16384], self.chunk, mut cvs16) {
+                for n - i > 16384 && kernel.Blake3Chunks16(
+                    data[i..i + 16384],
+                    self.chunk,
+                    mut cvs16,
+                ) {
                     for j in 0..16 {
                         self.PushCv(cvs16[j])
                     }

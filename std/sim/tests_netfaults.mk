@@ -65,7 +65,7 @@ NetWorkload(io: Io): net.Error!i64 {
     var p: [4]u8 = [20, 21, 22, 23]
     var none_a: ?net.Addr = none
     try sd.Send(io, &p, none_a)
-    (n: dn, peer: _) := try srv.Recv(io, mut buf)
+    (n: dn, ..) := try srv.Recv(io, mut buf)
     for i in 0..dn {
         acc += i64(buf[i])
     }
@@ -129,7 +129,7 @@ DropTrial(a: &Arena, seed: u64): net.Error!bool {
     s.Run()
     var rbuf: [8]u8 = [0; 8]
     if got := try ssrv.TryRecv(io, mut rbuf) {
-        (n: n, peer: _) := got
+        (n: n, ..) := got
         Assert(n == 4)
         dt := time.Now(io).Since(t0).Nanos()
         Assert(dt >= 2_000_000 && dt <= 5_000_000)
@@ -166,13 +166,9 @@ DupCheck(a: &Arena): net.Error!void {
     sd.Run()
     var dup_count := 0
     var drbuf: [8]u8 = [0; 8]
-    for {
-        if got := try dss.TryRecv(dio, mut drbuf) {
-            _ = got
-            dup_count += 1
-        } else {
-            break
-        }
+    for got := try dss.TryRecv(dio, mut drbuf) {
+        _ = got
+        dup_count += 1
     }
     Assert(dup_count > 30)
 }
@@ -200,7 +196,7 @@ RateCheck(a: &Arena): net.Error!void {
     rt0 := time.Now(rio)
     try rcli.Send(rio, &big, rsa)
     var rbig: [512]u8 = [0; 512]
-    (n: rn, peer: _) := try rsrv.Recv(rio, mut rbig)
+    (n: rn, ..) := try rsrv.Recv(rio, mut rbig)
     Assert(rn == 512)
     Assert(time.Now(rio).Since(rt0).Nanos() >= 500_000_000)
 }
@@ -245,7 +241,7 @@ test "SIM-NetFaults Blackhole drops while enabled and delivers once cleared" (sy
     s.Run()
     got := try ss.TryRecv(io, mut rbuf)
     Assert(got.IsSome())
-    (n: n, peer: _) := got.Must()
+    (n: n, ..) := got.Must()
     Assert(n == 3 && rbuf[0] == 4 && rbuf[2] == 6)
 }
 
@@ -254,9 +250,7 @@ StreamBufferWriter(c: &net.Conn, io: Io, done: &raw.Atomic[u32]) {
     for i in 0..256 {
         payload[i] = Trunc[u8](i)
     }
-    c.WriteAll(io, &payload) else {
-        return
-    }
+    c.WriteAll(io, &payload) else return
     done.Store(1)
 }
 

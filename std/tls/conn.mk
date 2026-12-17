@@ -127,10 +127,13 @@ struct Halves {
 
 // ReadHalf.New is a receiving direction with no keys.
 ReadHalf.New(): ReadHalf {
-    return ReadHalf(aead: Aead.Off(), secret: Secret(kind: crypto.HashKind.Sha256, b: [0; 48]), buf: [0; RecordMax], start: 0,
-        have: 0, plain: [0; MaxSealed], at: 0, end: 0, head: [0; 4], head_n: 0, skip: 0, useless: 0,
-        eof: false, server: false, keep: false, resume: Secret(kind: crypto.HashKind.Sha256, b: [0; 48]), host: [0; 255],
-        host_len: 0, until: 0, take: 0, nst: [0; MaxTicketMsg], nst_n: 0, has_session: false, session: Session.Empty())
+    return ReadHalf(
+        aead: Aead.Off(),
+        secret: Secret(kind: crypto.HashKind.Sha256, ..zero),
+        resume: Secret(kind: crypto.HashKind.Sha256, ..zero),
+        session: Session.Empty(),
+        ..zero
+    )
 }
 
 // ReadHalf.Keep makes a client's read half keep the tickets of the session
@@ -148,17 +151,23 @@ ReadHalf.Keep(mut self, r: &Resumption) {
 
 // WriteHalf.New is a sending direction with no keys.
 WriteHalf.New(): WriteHalf {
-    return WriteHalf(aead: Aead.Off(), secret: Secret(kind: crypto.HashKind.Sha256, b: [0; 48]), inner: [0; 16385],
+    return WriteHalf(aead: Aead.Off(), secret: Secret(
+        kind: crypto.HashKind.Sha256,
+        b: [0; 48],
+    ), inner: [0; 16385],
         buf: [0; RecordMax])
 }
 
 // Halves.New is the state of a connection being made, closing within
 // close_limit.
 Halves.New(close_limit: time.Duration): Halves {
-    return Halves(rd: Mutex[ReadHalf].New(ReadHalf.New()), wr: Mutex[WriteHalf].New(WriteHalf.New()),
-        sh: Mutex[Shared].New(Shared(fault: none, owe: false, notified: false, rshut: false, wshut: false, down: false,
-            writing: false)), alpn: [0; 255], alpn_len: 0, sni: [0; 255], sni_len: 0, peer_subject: [0; 512],
-        peer_subject_len: 0, resumed: false, close_limit: close_limit)
+    return Halves(
+        rd: Mutex[ReadHalf].New(ReadHalf.New()),
+        wr: Mutex[WriteHalf].New(WriteHalf.New()),
+        sh: Mutex[Shared].New(Zero[Shared]()),
+        close_limit,
+        ..zero
+    )
 }
 
 // FreeHalves wipes every key and secret of the state in b and frees it.
@@ -198,9 +207,7 @@ export linear view struct Conn {
 // taken with the cancellation masked, and a cancel is found at the half's
 // lock, where the call's own class applies.
 Halves.Check(&self, io: Io): Error!void {
-    var g := self.sh.Lock(io.NoCancel()) else e {
-        fail e
-    }
+    var g := self.sh.Lock(io.NoCancel()) else e fail e
     if f := g.Ref().fault {
         g.Unlock()
         fail f
@@ -237,9 +244,7 @@ Halves.Fail(&self, io: Io, conn: &net.Conn, e: Error, code: u8): Error {
 Halves.AlertWithin(&self, conn: &net.Conn, q: Io, code: u8) {
     scope s := q.Scope() {
         s.CancelAfter(self.close_limit)
-        var w := self.wr.Lock(q) else {
-            return
-        }
+        var w := self.wr.Lock(q) else return
         SendAlert(w.Mut(), conn, q, code) else {}
         w.Unlock()
     }
@@ -461,7 +466,14 @@ ReadHalf.NoData(mut self, alert: mut u8): Protocol!void {
 // ReadHalf.Data gives out application data: the rest of the opened
 // record, else the next records, opened, until one carries data, the
 // peer's close_notify (0, and every later Read 0), or a failure.
-ReadHalf.Data(mut self, conn: &net.Conn, sh: &Mutex[Shared], io: Io, buf: mut []u8, alert: mut u8): Error!int {
+ReadHalf.Data(
+    mut self,
+    conn: &net.Conn,
+    sh: &Mutex[Shared],
+    io: Io,
+    buf: mut []u8,
+    alert: mut u8,
+): Error!int {
     for {
         if self.at < self.end {
             k := if buf.Len() < self.end - self.at { buf.Len() } else { self.end - self.at }
@@ -513,7 +525,7 @@ ReadHalf.Data(mut self, conn: &net.Conn, sh: &Mutex[Shared], io: Io, buf: mut []
                 self.eof = true
                 return 0
             }
-            fail Alert(code: code)
+            fail Alert(code)
         } else {
             *alert = AlertUnexpectedMessage
             fail Protocol
@@ -667,9 +679,7 @@ export Conn.Read(&self, io: Io, buf: mut []u8): Error!int {
 Halves.ReadShut(&self, io: Io): bool {
     r: bool
     {
-        var g := self.sh.Lock(io.NoCancel()) else {
-            return false
-        }
+        var g := self.sh.Lock(io.NoCancel()) else return false
         defer g.Unlock()
         r = g.Ref().rshut
     }
@@ -688,9 +698,7 @@ Halves.ReadShut(&self, io: Io): bool {
 export Conn.WriteAll(&self, io: Io, data: []u8): Error!void {
     hv := self.box.Ref()
     try hv.Check(io)
-    var g := hv.wr.Lock(io) else e {
-        fail hv.Fail(io, &self.conn, e, 0)
-    }
+    var g := hv.wr.Lock(io) else e fail hv.Fail(io, &self.conn, e, 0)
     // After close_notify or a shutdown the write direction is closed, not
     // failed: a half-close leaves Read working (RFC 8446 6.1), so Closed
     // is reported and nothing is stored.
@@ -716,9 +724,7 @@ export Conn.WriteAll(&self, io: Io, data: []u8): Error!void {
 // sending, in the same sh section in which Shutdown reads the mark (L6).
 // The lock is taken with the cancellation masked.
 Halves.Begin(&self, io: Io): bool {
-    var g := self.sh.Lock(io.NoCancel()) else {
-        return false
-    }
+    var g := self.sh.Lock(io.NoCancel()) else return false
     s := g.Ref()
     if s.notified || s.wshut {
         g.Unlock()
@@ -734,9 +740,7 @@ Halves.Begin(&self, io: Io): bool {
 Halves.End(&self, io: Io): bool {
     shut: bool
     {
-        var g := self.sh.Lock(io.NoCancel()) else {
-            return false
-        }
+        var g := self.sh.Lock(io.NoCancel()) else return false
         defer g.Unlock()
         g.Mut().writing = false
         shut = g.Ref().wshut
@@ -750,9 +754,7 @@ Halves.End(&self, io: Io): bool {
 Halves.Mark(&self, io: Io, read: bool, write: bool): bool {
     busy: bool
     {
-        var g := self.sh.Lock(io.NoCancel()) else {
-            return false
-        }
+        var g := self.sh.Lock(io.NoCancel()) else return false
         defer g.Unlock()
         if read {
             g.Mut().rshut = true
@@ -768,9 +770,7 @@ Halves.Mark(&self, io: Io, read: bool, write: bool): bool {
 // Halves.Down records that the transport's write side is about to be
 // shut: a later Notify has nothing to send (L6).
 Halves.Down(&self, io: Io) {
-    var g := self.sh.Lock(io.NoCancel()) else {
-        return
-    }
+    var g := self.sh.Lock(io.NoCancel()) else return
     g.Mut().down = true
     g.Unlock()
 }
@@ -813,15 +813,11 @@ WriteData(w: mut WriteHalf, conn: &net.Conn, sh: &Mutex[Shared], io: Io, data: [
 // ConnFill and ConnSend are a Reader's fills and a Writer's writes: any
 // error is ReadError or WriteError.
 ConnFill(c: &Conn, io: Io, dst: mut []u8): ReadError!int {
-    return c.Read(io, dst) else {
-        fail ReadError
-    }
+    return c.Read(io, dst) else fail ReadError
 }
 
 ConnSend(c: &Conn, io: Io, b: []u8): WriteError!void {
-    c.WriteAll(io, b) else {
-        fail WriteError
-    }
+    c.WriteAll(io, b) else fail WriteError
 }
 
 // A Conn has no flush of its own: WriteAll has sent every byte.
@@ -880,9 +876,7 @@ export Conn.Alpn(&self): ?str from self {
     if hv.alpn_len == 0 {
         return none
     }
-    s := str.From(hv.alpn[0..hv.alpn_len]) else {
-        return none
-    }
+    s := str.From(hv.alpn[0..hv.alpn_len]) else return none
     return some(s)
 }
 

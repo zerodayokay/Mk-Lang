@@ -66,7 +66,10 @@ WatchRelPath(root: []u8, is_file: bool, recursive: bool, changed: []u8, out: mut
             rel_start = 0
         }
     } else {
-        if changed.Len() <= root.Len() + 1 || !BytesEq(changed[0..root.Len()], root) || changed[root.Len()] != b'/' {
+        if changed.Len() <= root.Len() + 1 || !BytesEq(
+            changed[0..root.Len()],
+            root,
+        ) || changed[root.Len()] != b'/' {
             return -1
         }
         rel_start = root.Len() + 1
@@ -112,7 +115,7 @@ WatchEmit(w: mut World, kind: u32, p: []u8) {
         } else {
             var pv := Vec[u8].Empty()
             if n == 0 || AppendBytes(mut pv, rel[0..n]) {
-                if !sw.events.Push(SimWatchEv(kind: kind, path: pv)) {
+                if !sw.events.Push(SimWatchEv(kind, path: pv)) {
                     pv.Free()
                 }
             } else {
@@ -150,7 +153,7 @@ FreeWatches(w: mut World) {
 
 // WatchCloseHand closes a foreign HWatch handle; returns true if h was one.
 WatchCloseHand(w: mut World, h: uint): bool {
-    i := FindHand(&*w, h, HWatch)
+    i := FindHand(&w, h, HWatch)
     if i < 0 {
         return false
     }
@@ -164,9 +167,7 @@ WatchCloseHand(w: mut World, h: uint): bool {
 
 // CallWatchOpen opens a simulated watcher on path p.
 CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
-    s := str.From(p) else {
-        return Fail(core.SysErr.Unsupported)
-    }
+    s := str.From(p) else return Fail(core.SysErr.Unsupported)
     var e := NoEntry()
     g := Begin(io, FOpen, mut e)
     if g.err != core.SysErr.None {
@@ -185,7 +186,7 @@ CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
     cp := buf[0..pl]
     var is_file := false
     if !IsRoot(cp) {
-        ni := FindNode(&*w, cp)
+        ni := FindNode(&w, cp)
         if ni < 0 {
             Leave(&e)
             return Fail(core.SysErr.NotFound)
@@ -205,7 +206,7 @@ CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
             break
         }
     }
-    sw := SimWatch(alive: true, root: root, is_file: is_file, recursive: recursive && !is_file,
+    sw := SimWatch(alive: true, root, is_file, recursive: recursive && !is_file,
         events: Vec[SimWatchEv].Empty())
     if idx < 0 {
         if !w.watches.Push(sw) {
@@ -229,7 +230,7 @@ CallWatchOpen(io: Io, p: []u8, recursive: bool): core.IoResult {
 // err None with w.b == 0: event popped; w.b == 1: out too small (value = needed);
 // err Canceled: queue empty (caller waits).
 PopWatchEvent(w: mut World, h: uint, out: mut []u8, words: mut core.IoWords): core.IoResult {
-    hi := FindHand(&*w, h, HWatch)
+    hi := FindHand(&w, h, HWatch)
     if hi < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -269,7 +270,7 @@ CallWatchNext(io: Io, h: uint, out: mut []u8, words: mut core.IoWords): core.IoR
         return g
     }
     var r := PopWatchEvent(WorldOf(&e), h, out, words)
-    for r.err == core.SysErr.Canceled && IsHolder(&*WorldOf(&e)) {
+    for r.err == core.SysErr.Canceled && IsHolder(&WorldOf(&e)) {
         var cut: i64 = -1
         if NetBlock(io, mut e, false, -1, mut cut) != core.SysErr.None {
             if e.ok {
@@ -283,7 +284,7 @@ CallWatchNext(io: Io, h: uint, out: mut []u8, words: mut core.IoWords): core.IoR
         }
         r = PopWatchEvent(WorldOf(&e), h, out, words)
     }
-    for r.err == core.SysErr.Canceled && !IsHolder(&*WorldOf(&e)) && MainWaits(&*WorldOf(&e)) {
+    for r.err == core.SysErr.Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, mut e, -1)
         if !e.ok {
             return Dead()
@@ -306,7 +307,7 @@ CallWatchNext(io: Io, h: uint, out: mut []u8, words: mut core.IoWords): core.IoR
 
 // WatchSettle settles the simulated scheduler if a disk mutation woke a watch.
 WatchSettle(io: Io, e: mut Entry) {
-    w := WorldOf(&*e)
+    w := WorldOf(&e)
     if w.watch_woke {
         w.watch_woke = false
         Settle(io, e)

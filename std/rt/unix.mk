@@ -68,9 +68,11 @@ export UnixDial(io: Io, path: []u8): core.IoResult {
         if r.err != core.SysErr.None || r.value >= 0 {
             return UnixWrap(r)
         }
-        io.Sleep(core.DurationOf(wait)) else {
-            return core.IoResult(value: 0, err: core.SysErr.Canceled, os: 0)
-        }
+        io.Sleep(core.DurationOf(wait)) else return core.IoResult(
+            value: 0,
+            err: core.SysErr.Canceled,
+            os: 0,
+        )
         wait = if wait >= LockMaxWait / 2 { LockMaxWait } else { wait * 2 }
     }
 }

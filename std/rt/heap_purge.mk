@@ -92,9 +92,7 @@ export HeapPurgePending(): bool {
 // of the lock (PurgeHold). O(s) page tests per hold for the s segments,
 // and one system call per run of pages it gives back.
 PurgeOn(hs: *HeapState, now: i64): bool {
-    cur := PurgeBegin(hs, now) else {
-        return false
-    }
+    cur := PurgeBegin(hs, now) else return false
     var did := false
     var runs := 0
     for runs < PurgeBatch {

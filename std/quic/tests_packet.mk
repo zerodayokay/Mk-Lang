@@ -74,7 +74,7 @@ test "RFC 9000 17.3.1: non-zero reserved bits after decryption are PROTOCOL_VIOL
         var got := false
         CheckReservedBits(bad, false) else e {
             match e {
-                TransportError(code, frame: _) {
+                TransportError(code, ..) {
                     Assert(code == ErrProtocolViolation)
                     got = true
                 }
@@ -89,7 +89,7 @@ test "RFC 9000 17.3.1: non-zero reserved bits after decryption are PROTOCOL_VIOL
         var got := false
         CheckReservedBits(bad, true) else e {
             match e {
-                TransportError(code, frame: _) {
+                TransportError(code, ..) {
                     Assert(code == ErrProtocolViolation)
                     got = true
                 }
@@ -140,7 +140,7 @@ test "RFC 9000 17.4: the spin bit is sent as 0 and ignored on receipt" (sys: &Sy
     pkt[0] = pkt[0] | 0x20
     p := ParsePacket(&pkt, 8).Must()
     match p {
-        .Short(hdr, packet: _) { Assert(hdr.spin && CidEqual(&hdr.dcid, &dcid)) }
+        .Short(hdr, ..) { Assert(hdr.spin && CidEqual(&hdr.dcid, &dcid)) }
         _ { Panic("expected Short") }
     }
 }
@@ -187,7 +187,7 @@ test "RFC 9000 17.2.1: an unknown version with 255-byte connection ids still get
             Assert(n > 0)
             vp := ParsePacket(vn[0..n], 8).Must()
             match vp {
-                .VersionNeg(dcid: vd, scid: vs, versions: _) {
+                .VersionNeg(dcid: vd, scid: vs, ..) {
                     Assert(vd.Len() == 255 && vd[0] == 255 && vs.Len() == 255 && vs[0] == 0)
                 }
                 _ { Panic("expected VersionNeg") }
@@ -218,14 +218,14 @@ test "RFC 9000 17.2.2: server Initials have no token and a client drops one that
     h0 := WriteLongHeader(mut buf, PktInitial, &dcid, &scid, b"", 20, 1, 1).Must()
     p0 := ParsePacket(buf[0..h0.header_len + 20], 8).Must()
     match p0 {
-        .Long(hdr, packet: _) { Assert(hdr.kind == PktInitial && hdr.token.Len() == 0) }
+        .Long(hdr, ..) { Assert(hdr.kind == PktInitial && hdr.token.Len() == 0) }
         _ { Panic("expected Long") }
     }
     // Initial with non-zero token parses its token slice so a client drops it.
     h1 := WriteLongHeader(mut buf, PktInitial, &dcid, &scid, b"tok", 20, 1, 1).Must()
     p1 := ParsePacket(buf[0..h1.header_len + 20], 8).Must()
     match p1 {
-        .Long(hdr, packet: _) { Assert(hdr.kind == PktInitial && hdr.token.Len() == 3) }
+        .Long(hdr, ..) { Assert(hdr.kind == PktInitial && hdr.token.Len() == 3) }
         _ { Panic("expected Long") }
     }
 }
@@ -263,7 +263,7 @@ test "RFC 9000 17.2.5: Retry Unused bits are ignored" (sys: &System) {
         pkt[0] = 0xf0 | unused
         p := ParsePacket(pkt[0..36], 8).Must()
         match p {
-            .Retry(version, dcid, scid, token, tag: _, packet: _) {
+            .Retry(version, dcid, scid, token, ..) {
                 Assert(version == Version1 && dcid.n == 4 && scid.n == 4 && token.Len() == 5)
             }
             _ { Panic("expected Retry") }

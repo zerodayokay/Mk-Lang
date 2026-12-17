@@ -16,21 +16,13 @@ import std.net
 // zero Addr and the Conn's PeerAddr is none, 3 for anything else, 4 when a
 // call failed.
 PeerRun(a: &Arena, io: Io): int {
-    l := net.Listen(io, "127.0.0.1:0") else {
-        return 4
-    }
+    l := net.Listen(io, "127.0.0.1:0") else return 4
     defer l.Close()
-    addr := a.Fmt("127.0.0.1:{p}", (p: l.Port())) else {
-        return 4
-    }
-    c := net.Dial(io, addr) else {
-        return 4
-    }
+    addr := a.Fmt("127.0.0.1:{p}", (p: l.Port())) else return 4
+    c := net.Dial(io, addr) else return 4
     local := c.LocalAddr()
     c.Close()
-    s := l.Accept(io) else {
-        return 4
-    }
+    s := l.Accept(io) else return 4
     peer := s.PeerAddr()
     conn := s.Conn()
     defer conn.Abandon()

@@ -42,20 +42,20 @@ export struct Sink {
 /// A sink that writes records at level or above to standard error, in
 /// order with System.PrintErr's bytes. O(1); allocates nothing.
 export Stderr(level: Level): Sink {
-    return Sink(file: none, stream: 1, least: level, emit: EmitStream, format: LogFormat.Text, timed: false, start: 0)
+    return Sink(stream: 1, least: level, emit: EmitStream, format: LogFormat.Text, ..zero)
 }
 
 /// A sink that writes records at level or above to standard output, after
 /// the bytes System.Stdout's writers have buffered. O(1); allocates nothing.
 export Stdout(level: Level): Sink {
-    return Sink(file: none, stream: 0, least: level, emit: EmitStream, format: LogFormat.Text, timed: false, start: 0)
+    return Sink(stream: 0, least: level, emit: EmitStream, format: LogFormat.Text, ..zero)
 }
 
 /// A sink that writes records at level or above to the file f guards. The
 /// program owns the file and closes it after the tasks that log to it have
 /// joined. O(1); allocates nothing.
 export ToFile(f: &Mutex[fs.File], level: Level): Sink from f {
-    return Sink(file: some(f), stream: 0, least: level, emit: EmitFile, format: LogFormat.Text, timed: false, start: 0)
+    return Sink(file: some(f), least: level, emit: EmitFile, format: LogFormat.Text, ..zero)
 }
 
 /// Writes one record, `LEVEL message` and a newline (or a compact RFC 8259
@@ -72,7 +72,13 @@ export ToFile(f: &Mutex[fs.File], level: Level): Sink from f {
 /// Fails with WriteError when the write fails, on an Io that reaches no
 /// process or file, and when a field's Format fails, in which case nothing
 /// is written. O(record bytes): one 4 KiB stack buffer; no allocation.
-export Sink.Log[A: Fields[Format] + Plain](&self, io: Io, level: Level, const f: str, args: A): WriteError!void {
+export Sink.Log[A: Fields[Format] + Plain](
+    &self,
+    io: Io,
+    level: Level,
+    const f: str,
+    args: A,
+): WriteError!void {
     if Rank(level) < Rank(self.least) {
         return
     }
@@ -97,7 +103,12 @@ export Sink.Log[A: Fields[Format] + Plain](&self, io: Io, level: Level, const f:
 
 /// Log at Debug: dropped unless the sink's level is Debug. Fails as Log.
 /// O(record bytes); no allocation.
-export Sink.Debug[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void {
+export Sink.Debug[A: Fields[Format] + Plain](
+    &self,
+    io: Io,
+    const f: str,
+    args: A,
+): WriteError!void {
     try self.Log(io, Level.Debug, f, args)
 }
 
@@ -115,7 +126,12 @@ export Sink.Warn[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A
 
 /// Log at Error, which no sink drops. Fails as Log. O(record bytes); no
 /// allocation.
-export Sink.Error[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void {
+export Sink.Error[A: Fields[Format] + Plain](
+    &self,
+    io: Io,
+    const f: str,
+    args: A,
+): WriteError!void {
     try self.Log(io, Level.Error, f, args)
 }
 
@@ -204,13 +220,9 @@ EmitStream(s: &Sink, io: Io, rec: []u8): WriteError!void {
 // that and a failed write are WriteError. The mutex is
 // unlocked on every path.
 EmitFile(s: &Sink, io: Io, rec: []u8): WriteError!void {
-    m := s.file else {
-        fail WriteError
-    }
+    m := s.file else fail WriteError
     q := io.NoCancel()
-    var g := m.Lock(q) else {
-        fail WriteError
-    }
+    var g := m.Lock(q) else fail WriteError
     g.Mut().WriteAll(q, rec) else {
         g.Unlock()
         fail WriteError

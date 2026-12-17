@@ -34,7 +34,7 @@ extern MkPanicHook(info: *HookInfo)
 /// fit 1,024 bytes. O(message); allocates nothing (1 KiB of stack). Only Reporting calls it,
 /// once, on the thread that won the panicking flag.
 export CallPanicHook(code: u32, site: *Site, a: str, b: str, c: str) {
-    var info := HookInfo(code: code, message: a, file: "", line: 0, column: 0)
+    var info := HookInfo(code, message: a, file: "", line: 0, column: 0)
     // The message lives in this frame, which outlives the hook's call.
     var text: [1024]u8 = [0; 1024]
     if a.Len() + b.Len() + c.Len() <= 1024 && b.Len() + c.Len() > 0 {

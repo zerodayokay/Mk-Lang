@@ -130,11 +130,11 @@ export Present[F](io: Io, f: F): bool
 /// cancelled. O(1) plus the loader's work; allocates nothing.
 export Library.Close(self, io: Io) {
     sys.DlClose(self.h)
-    Library(h: _) := self
+    Library(..) := self
 }
 
 /// Ends the handle and keeps the library loaded for the life of the
 /// process, so addresses from Symbol stay valid. O(1); allocates nothing.
 export Library.Detach(self) {
-    Library(h: _) := self
+    Library(..) := self
 }

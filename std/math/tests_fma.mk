@@ -55,7 +55,7 @@ FmaNearTie(a: u64, b: u64, c: u64, d: u64, s1: int, s2: int): (x: f64, y: f64, z
     if (c >> 3) & 1 == 1 {
         x = -x
     }
-    return (x: x, y: y, z: z)
+    return (x, y, z)
 }
 
 // FmaCase is input kind 0 to 8 from the random words a, b, c and d.
@@ -68,7 +68,7 @@ FmaCase(kind: int, a: u64, b: u64, c: u64, d: u64): (x: f64, y: f64, z: f64) {
         x := FmaF64(a, -60, 60)
         y := FmaF64(b, -60, 60)
         p := x * y
-        return (x: x, y: y, z: f64.FromBits((-p).Bits() +% (d & 7) -% 3))
+        return (x, y, z: f64.FromBits((-p).Bits() +% (d & 7) -% 3))
     }
     if kind == 2 {
         // Short mantissas: exact ties are frequent.
@@ -78,7 +78,7 @@ FmaCase(kind: int, a: u64, b: u64, c: u64, d: u64): (x: f64, y: f64, z: f64) {
         if d & 0x10000 != 0 {
             z = -z
         }
-        return (x: x, y: y, z: z)
+        return (x, y, z)
     }
     if kind == 3 {
         // The window's edges and just outside.
@@ -86,7 +86,11 @@ FmaCase(kind: int, a: u64, b: u64, c: u64, d: u64): (x: f64, y: f64, z: f64) {
     }
     if kind == 4 {
         // Tiny products beside a tiny or subnormal z.
-        return (x: FmaF64(a, -256, -240), y: FmaF64(b, -256, -240), z: f64.FromBits(c & 0x801FFFFFFFFFFFFF))
+        return (
+            x: FmaF64(a, -256, -240),
+            y: FmaF64(b, -256, -240),
+            z: f64.FromBits(c & 0x801FFFFFFFFFFFFF),
+        )
     }
     if kind == 5 {
         return (x: FmaF64(a, -1022, 1023), y: FmaF64(b, -1022, 1023), z: FmaF64(c, -1022, 1023))
@@ -113,7 +117,11 @@ FmaCase(kind: int, a: u64, b: u64, c: u64, d: u64): (x: f64, y: f64, z: f64) {
         }
         q := Cast[int]((ub >> 52) & 0x7FF) - 1023 - 52 + tz
         zsign := (c >> 63) << 63
-        return (x: x, y: y, z: f64.FromBits(zsign | (Cast[u64](q + 1 + 52 + 1023) << 52) | (c & 0x000FFFFFFFFFFFFF)))
+        return (
+            x,
+            y,
+            z: f64.FromBits(zsign | (Cast[u64](q + 1 + 52 + 1023) << 52) | (c & 0x000FFFFFFFFFFFFF)),
+        )
     }
     return FmaNearTie(a, b, c, d, Cast[int]((a >> 20) & 63) - 32, Cast[int]((a >> 30) & 63) - 32)
 }
@@ -135,7 +143,11 @@ FmaHwBits(x: f64, y: f64, z: f64): u64 {
 // give FmaInt's bits.
 FmaAgrees(x: f64, y: f64, z: f64): bool {
     want := FmaInt(x, y, z).Bits()
-    return FmaSoft(x, y, z).Bits() == want && FmaHwBits(x, y, z) == want && Fma(x, y, z).Bits() == want
+    return FmaSoft(
+        x,
+        y,
+        z,
+    ).Bits() == want && FmaHwBits(x, y, z) == want && Fma(x, y, z).Bits() == want
 }
 
 test "Fma's paths give FmaInt's bits on every input kind" {
@@ -171,9 +183,17 @@ test "Fma's paths give FmaInt's bits at the edges of the fast path's window" {
                 x := FmaF64(a, exps[i], exps[i])
                 y := FmaF64(b, exps[j], exps[j])
                 p := x * y
-                zs: [12]f64 = [0.0, -0.0, f64.FromBits(1), f64.FromBits(0x800FFFFFFFFFFFFF), FmaF64(c, 998, 998),
+                zs: [12]f64 = [0.0, -0.0, f64.FromBits(1), f64.FromBits(0x800FFFFFFFFFFFFF), FmaF64(
+                    c,
+                    998,
+                    998,
+                ),
                     FmaF64(c, 999, 999), FmaF64(c, 1000, 1000), FmaF64(c, -1022, -1022), -p,
-                    f64.FromBits((-p).Bits() +% 1), f64.FromBits(p.Bits() -% 1), FmaF64(c, -60, 60) * p]
+                    f64.FromBits((-p).Bits() +% 1), f64.FromBits(p.Bits() -% 1), FmaF64(
+                        c,
+                        -60,
+                        60,
+                    ) * p]
                 Assert(FmaAgrees(x, y, zs[k]))
                 Assert(FmaAgrees(x, y, -zs[k]))
             }
@@ -191,7 +211,14 @@ test "Fma's paths give FmaInt's bits at the edges of the fast path's window" {
         d := FmaMix(st)
         e1 := exps[2 + Trunc[int](a >> 61) % 4]
         e2 := exps[2 + Trunc[int](b >> 61) % 4]
-        g := FmaNearTie(a, b, c, d, if i % 2 == 0 { e1 } else { Cast[int]((a >> 20) & 63) - 32 }, e2)
+        g := FmaNearTie(
+            a,
+            b,
+            c,
+            d,
+            if i % 2 == 0 { e1 } else { Cast[int]((a >> 20) & 63) - 32 },
+            e2,
+        )
         Assert(FmaAgrees(g.x, g.y, g.z))
     }
 }

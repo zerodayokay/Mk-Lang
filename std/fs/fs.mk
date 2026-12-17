@@ -96,9 +96,7 @@ export ReadBytes(a: &Arena, io: Io, p: str): Error|OutOfMemory![]u8 from a {
 /// has it.
 export ReadText(a: &Arena, io: Io, p: str): Error|OutOfMemory!str from a {
     b := try ReadBytes(a, io, p)
-    return rt.StrFrom(b) else {
-        fail Utf8Error
-    }
+    return rt.StrFrom(b) else fail Utf8Error
 }
 
 /// Writes data to the file at p, creating it or truncating it first, then
@@ -152,25 +150,17 @@ AtomicParent(a: &Arena, path: str, win: bool): Error|OutOfMemory!str from a, pat
             buf[0] = b[0]
             buf[1] = 0x3A
             buf[2] = 0x2E
-            return rt.StrFrom(buf[..]) else {
-                fail InvalidPath
-            }
+            return rt.StrFrom(buf[..]) else fail InvalidPath
         }
         return "."
     }
     if cut == 0 {
-        return rt.StrFrom(b[0..1]) else {
-            fail InvalidPath
-        }
+        return rt.StrFrom(b[0..1]) else fail InvalidPath
     }
     if win && cut == 2 && b[1] == 0x3A {
-        return rt.StrFrom(b[0..3]) else {
-            fail InvalidPath
-        }
+        return rt.StrFrom(b[0..3]) else fail InvalidPath
     }
-    return rt.StrFrom(b[0..cut]) else {
-        fail InvalidPath
-    }
+    return rt.StrFrom(b[0..cut]) else fail InvalidPath
 }
 
 /// Atomically writes data to path by creating a unique temporary file in the

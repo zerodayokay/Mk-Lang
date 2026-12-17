@@ -49,7 +49,13 @@ export struct Sip13State {
 /// nothing.
 export Sip13State.New(key: HashKey): Sip13State {
     w := core.HashKeyWords(&key)
-    return Sip13State(v0: 0x736f6d6570736575 ^ w.k0, v1: 0x646f72616e646f6d ^ w.k1, v2: 0x6c7967656e657261 ^ w.k0, v3: 0x7465646279746573 ^ w.k1, tail: 0, tn: 0, total: 0)
+    return Sip13State(
+        v0: 0x736f6d6570736575 ^ w.k0,
+        v1: 0x646f72616e646f6d ^ w.k1,
+        v2: 0x6c7967656e657261 ^ w.k0,
+        v3: 0x7465646279746573 ^ w.k1,
+        ..zero
+    )
 }
 
 /// Absorbs data. Bytes in any split gives the same value as Sip13 of the

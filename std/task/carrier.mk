@@ -518,7 +518,10 @@ PinClaim(kind: u32): *Carrier {
         lo := (i * size) / 4096 * 4096
         hi := ((i + 1) * size + 4095) / 4096 * 4096
         base := raw.PtrCast[Carrier, u8]((*st).carriers)
-        ok := if Target.os == Os.Linux { sys.CommitStack(raw.Offset(base, lo), hi - lo) } else { sys.Commit(raw.Offset(base, lo), hi - lo) }
+        ok := if Target.os == Os.Linux { sys.CommitStack(
+            raw.Offset(base, lo),
+            hi - lo,
+        ) } else { sys.Commit(raw.Offset(base, lo), hi - lo) }
         if !ok {
             rt.Lock(&(*st).pinlock)
             (*st).pinused[i / 64] &= ~(u64(1) << Trunc[u64](i % 64))
@@ -790,7 +793,10 @@ PinFind(c: *Carrier, d: *PinRec): *Task {
             // Edge: the close (header): only this thread lowers live, and a
             // spawn's Cas from a nonzero count, or from 0 before this Cas,
             // keeps the carrier open.
-            if (*d).kind.Load() == PinKindThread && (*d).live.Load() == 0 && (*d).live.Cas(0, PinClosed) {
+            if (*d).kind.Load() == PinKindThread && (*d).live.Load() == 0 && (*d).live.Cas(
+                0,
+                PinClosed,
+            ) {
                 return raw.Null[Task]()
             }
         }
@@ -830,7 +836,11 @@ PinIdle(c: *Carrier, d: *PinRec) {
 PinAfter(c: *Carrier, d: *PinRec) {
     unsafe "the carrier's after-action, set by the task that switched out" {
         a := (*c).after
-        (*c).after = AfterSwitch(kind: AfterNone, word: raw.Null[raw.Atomic[u32]](), task: raw.Null[Task]())
+        (*c).after = AfterSwitch(
+            kind: AfterNone,
+            word: raw.Null[raw.Atomic[u32]](),
+            task: raw.Null[Task](),
+        )
         if a.kind == AfterUnlock || a.kind == AfterUnlockKick {
             // Edge: release, as RunAfter's AfterUnlock.
             (*a.word).StoreOrd(0, 2)
@@ -923,7 +933,11 @@ export PinDedicated(io: Io): Io {
     }
     var ok := false
     unsafe "c is the claimed record, made ready for its thread" {
-        ok = sys.ThreadStart(PinMain, raw.PtrCast[Carrier, u8](c), SystemStackSize).err == core.SysErr.None
+        ok = sys.ThreadStart(
+            PinMain,
+            raw.PtrCast[Carrier, u8](c),
+            SystemStackSize,
+        ).err == core.SysErr.None
     }
     if !ok {
         PinRelease(c)

@@ -61,12 +61,8 @@ FloodBlock(a: &Alloc, pairs: [](name: str, val: str)): HeapList[u8] from a {
 // of the connection or on an error.
 FloodSawCalm(a: &Alloc, io: Io, peer: &net.Conn): bool {
     for {
-        rf := TestReadFrame(a, io, peer) else {
-            return false
-        }
-        tf := rf else {
-            return false
-        }
+        rf := TestReadFrame(a, io, peer) else return false
+        tf := rf else return false
         var calm := false
         if tf.kind == TypeGoaway && tf.payload.Len() >= 8 {
             calm = TestBeU32(tf.payload.Items()[4..8]) == EnhanceYourCalm
@@ -80,9 +76,7 @@ FloodSawCalm(a: &Alloc, io: Io, peer: &net.Conn): bool {
 
 FloodRepeat(io: Io, peer: &net.Conn, n: int, kind: u8, flags: u8, stream: u32, payload: []u8) {
     for _ in 0..n {
-        TestSendRawFrame(io, peer, kind, flags, stream, payload) else {
-            return
-        }
+        TestSendRawFrame(io, peer, kind, flags, stream, payload) else return
     }
 }
 
@@ -92,13 +86,9 @@ FloodRequests(io: Io, peer: &net.Conn, n: int, block: []u8, end: bool, body: []u
     flags := if end { FlagEndHeaders | FlagEndStream } else { FlagEndHeaders }
     for i in 0..n {
         sid := Trunc[u32](1 + i * 2)
-        TestSendRawFrame(io, peer, TypeHeaders, flags, sid, block) else {
-            return
-        }
+        TestSendRawFrame(io, peer, TypeHeaders, flags, sid, block) else return
         if body.Len() > 0 {
-            TestSendRawFrame(io, peer, TypeData, 0, sid, body) else {
-                return
-            }
+            TestSendRawFrame(io, peer, TypeData, 0, sid, body) else return
         }
     }
 }
@@ -126,9 +116,14 @@ FloodBigHeads(a: &Alloc, io: Io, peer: &net.Conn, n: int, end: bool) {
     for i in 0..n {
         var blk := FloodBigHead(a, mut enc)
         defer blk.Free(a)
-        TestSendRawFrame(io, peer, TypeHeaders, flags, Trunc[u32](1 + i * 2), blk.Items()) else {
-            return
-        }
+        TestSendRawFrame(
+            io,
+            peer,
+            TypeHeaders,
+            flags,
+            Trunc[u32](1 + i * 2),
+            blk.Items(),
+        ) else return
     }
 }
 
@@ -139,9 +134,7 @@ FloodOpenAndReset(a: &Alloc, io: Io, peer: &net.Conn): bool {
     defer enc.Free(a)
     var blk := FloodBigHead(a, mut enc)
     defer blk.Free(a)
-    TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders, 1, blk.Items()) else {
-        return false
-    }
+    TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders, 1, blk.Items()) else return false
     return true
 }
 
@@ -159,19 +152,11 @@ FloodPaced413(a: &Alloc, io: Io, peer: &net.Conn): bool {
     var over: [17]u8 = [0x41; 17]
     for i in 0..FloodResetCount() {
         sid := Trunc[u32](1 + i * 2)
-        TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders, sid, blk.Items()) else {
-            return false
-        }
-        TestSendRawFrame(io, peer, TypeData, 0, sid, &over) else {
-            return false
-        }
+        TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders, sid, blk.Items()) else return false
+        TestSendRawFrame(io, peer, TypeData, 0, sid, &over) else return false
         for {
-            rf := TestReadFrame(a, io, peer) else {
-                return false
-            }
-            tf := rf else {
-                return false
-            }
+            rf := TestReadFrame(a, io, peer) else return false
+            tf := rf else return false
             is_rst := tf.kind == TypeRstStream && tf.stream == sid
             is_goaway := tf.kind == TypeGoaway && tf.payload.Len() >= 8
             calm := is_goaway && TestBeU32(tf.payload.Items()[4..8]) == EnhanceYourCalm
@@ -236,7 +221,15 @@ FloodServerPeer(io: Io, h: &Heap, peer: &net.Conn, kind: int) {
             var pairs: [1](name: str, val: str) = [(name: "x-trailer", val: "1")]
             var blk := FloodBlock(a, &pairs)
             defer blk.Free(a)
-            FloodRepeat(io, peer, controls, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, blk.Items())
+            FloodRepeat(
+                io,
+                peer,
+                controls,
+                TypeHeaders,
+                FlagEndHeaders | FlagEndStream,
+                1,
+                blk.Items(),
+            )
         }
     } else if kind == SrvFloodEmptyDataReset {
         if FloodOpenAndReset(a, io, peer) {
@@ -254,7 +247,14 @@ FloodFinishOneRequest(a: &Alloc, io: Io, peer: &net.Conn) {
     {
         var blk := TestEncodeSimpleGet(a, "/done")
         defer blk.Free(a)
-        TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, 1, blk.Items()).Must()
+        TestSendRawFrame(
+            io,
+            peer,
+            TypeHeaders,
+            FlagEndHeaders | FlagEndStream,
+            1,
+            blk.Items(),
+        ).Must()
     }
     for {
         tf := TestReadFrame(a, io, peer).Must().Must()
@@ -367,12 +367,8 @@ FloodAwaitClient(a: &Alloc, io: Io, peer: &net.Conn, kind: int): bool {
     var saw3 := kind != CliFloodHeadersReset
     var saw_rst := kind != CliFloodHeadersReset
     for !saw1 || !saw3 || !saw_rst {
-        rf := TestReadFrame(a, io, peer) else {
-            return false
-        }
-        tf := rf else {
-            return false
-        }
+        rf := TestReadFrame(a, io, peer) else return false
+        tf := rf else return false
         if tf.kind == TypeHeaders && tf.stream == 1 {
             saw1 = true
         } else if tf.kind == TypeHeaders && tf.stream == 3 {
@@ -391,18 +387,12 @@ FloodClientPeer(io: Io, h: &Heap, peer: &net.Conn, kind: int, calm: &Mutex[bool]
     if kind == CliFloodPushPromise {
         // No SETTINGS ACK: a PUSH_PROMISE stays valid until one arrives.
         var pref: [24]u8 = [0; 24]
-        ok := TestReadExact(io, peer, mut pref) else {
-            return
-        }
+        ok := TestReadExact(io, peer, mut pref) else return
         if !ok {
             return
         }
-        rf := TestReadFrame(a, io, peer) else {
-            return
-        }
-        f0 := rf else {
-            return
-        }
+        rf := TestReadFrame(a, io, peer) else return
+        f0 := rf else return
         f0.Free(a)
         TestSendPeerSettings(io, peer, 65535, 16)
     } else {
@@ -426,9 +416,7 @@ FloodClientPeer(io: Io, h: &Heap, peer: &net.Conn, kind: int, calm: &Mutex[bool]
         for i in 0..FloodResetCount() {
             var pp: [5]u8 = [0, 0, 0, 0, 0x82]
             PutBeU32(mut pp[0..4], Trunc[u32](2 + i * 2))
-            TestSendRawFrame(io, peer, TypePushPromise, FlagEndHeaders, 1, &pp) else {
-                break
-            }
+            TestSendRawFrame(io, peer, TypePushPromise, FlagEndHeaders, 1, &pp) else break
         }
     } else if kind == CliFloodHeadersReset {
         var pairs: [1](name: str, val: str) = [(name: ":status", val: "200")]
@@ -511,12 +499,8 @@ InterimPeer(io: Io, h: &Heap, peer: &net.Conn, first: int, second: int) {
     defer enc.Free(a)
     var served := 0
     for {
-        rf := TestReadFrame(a, io, peer) else {
-            return
-        }
-        tf := rf else {
-            return
-        }
+        rf := TestReadFrame(a, io, peer) else return
+        tf := rf else return
         sid := tf.stream
         is_hdr := tf.kind == TypeHeaders
         tf.Free(a)
@@ -534,7 +518,14 @@ InterimPeer(io: Io, h: &Heap, peer: &net.Conn, first: int, second: int) {
             }
             var p200: [1](name: str, val: str) = [(name: ":status", val: "200")]
             b200 := TestEncodeHeaders(a, mut enc, &p200)
-            TestSendRawFrame(io, peer, TypeHeaders, FlagEndHeaders | FlagEndStream, sid, b200.Items()) else {
+            TestSendRawFrame(
+                io,
+                peer,
+                TypeHeaders,
+                FlagEndHeaders | FlagEndStream,
+                sid,
+                b200.Items(),
+            ) else {
                 b200.Free(a)
                 return
             }

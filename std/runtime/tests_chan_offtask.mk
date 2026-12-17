@@ -69,18 +69,14 @@ OffChanThread(arg: *u8) {
 
 OffChanSend(io: Io, c: &OffChan) {
     for {
-        c.ch.Send(io, OffBigOf(1)) else {
-            return
-        }
+        c.ch.Send(io, OffBigOf(1)) else return
         _ = c.sent.FetchAdd(1, atomic.SeqCst)
     }
 }
 
 OffChanRecv(io: Io, c: &OffChan) {
     for {
-        v := c.ch.Recv(io) else {
-            return
-        }
+        v := c.ch.Recv(io) else return
         Assert(v.w[0] == 1 && v.w[255] == 1)
         _ = c.got.FetchAdd(1, atomic.SeqCst)
     }
@@ -99,7 +95,10 @@ OffChanJoin(h: i64): i64 {
 // received.
 OffChanRun(env: &System, cap: int, tasks: int, threads: int, rounds: int) {
     a := env.heap.Alloc()
-    var c := OffChan(ch: core.Chan[OffBig].New(a, cap).Must(), rounds: rounds, sent: atomic.Atomic[i64].New(0),
+    var c := OffChan(ch: core.Chan[OffBig].New(
+        a,
+        cap,
+    ).Must(), rounds, sent: atomic.Atomic[i64].New(0),
         got: atomic.Atomic[i64].New(0))
     var hs: [4]i64 = [0; 4]
     unsafe "c outlives every thread: each is joined below, before c goes" {
@@ -123,14 +122,12 @@ OffChanRun(env: &System, cap: int, tasks: int, threads: int, rounds: int) {
         }
     }
     for {
-        _ = c.ch.Recv(env.io) else {
-            break
-        }
+        _ = c.ch.Recv(env.io) else break
         _ = c.got.FetchAdd(1, atomic.SeqCst)
     }
     Assert(c.sent.Load(atomic.SeqCst) == c.got.Load(atomic.SeqCst))
     Assert(c.got.Load(atomic.SeqCst) > 0)
-    OffChan(ch, rounds: _, sent: _, got: _) := c
+    OffChan(ch, ..) := c
     ch.Free(a)
 }
 

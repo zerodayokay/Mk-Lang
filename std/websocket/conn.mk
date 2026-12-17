@@ -135,19 +135,29 @@ struct State {
 // o's limits, whose read-ahead starts with rest (the bytes a server read
 // past the request, at most ReadAhead).
 State.New(h: &Heap, client: bool, o: &Options, rest: []u8): State from h {
-    var r := ReadHalf(buf: [0; ReadAhead], start: 0, have: rest.Len(), in_frame: false,
-        head: Head(fin: false, rsv1: false, op: 0, masked: false, key: [0; 4], len: 0, size: 0), left: 0, phase: 0,
-        msg_op: 0, msg_compressed: false, msg: HeapList[u8].New(h.Alloc()), ready: false, ctl: [0; MaxControl],
-        ctl_n: 0)
+    var r := ReadHalf(
+        have: rest.Len(),
+        head: Zero[Head](),
+        msg: HeapList[u8].New(h.Alloc()),
+        ..zero
+    )
     (mut r.buf[0..rest.Len()]).CopyFrom(rest)
-    return State(rd: Mutex[ReadHalf].New(r), wl: sync.Semaphore.New(1),
-        wr: Mutex[WriteHalf].New(WriteHalf(buf: [0; MaxHead + WriteChunk], keys: [0; KeyPool], used: KeyPool, torn: false)),
-        sh: Mutex[Shared].New(Shared(fault: none, close_sent: false, owed: 0, pong: [0; MaxControl], pong_n: 0)),
-        protocol: HeapList[u8].New(h.Alloc()), pongs: atomic.Atomic[u64].New(0),
-        failed: atomic.Atomic[u32].New(0), owed_flag: atomic.Atomic[u32].New(0),
-        client: client, deflate: false,
-        message_bytes: o.message_bytes, frame_bytes: o.frame_bytes, pending_pongs: o.pending_pongs,
-        close_limit: o.close)
+    return State(
+        rd: Mutex[ReadHalf].New(r),
+        wl: sync.Semaphore.New(1),
+        wr: Mutex[WriteHalf].New(WriteHalf(used: KeyPool, ..zero)),
+        sh: Mutex[Shared].New(Zero[Shared]()),
+        protocol: HeapList[u8].New(h.Alloc()),
+        pongs: atomic.Atomic[u64].New(0),
+        failed: atomic.Atomic[u32].New(0),
+        owed_flag: atomic.Atomic[u32].New(0),
+        client,
+        deflate: false,
+        message_bytes: o.message_bytes,
+        frame_bytes: o.frame_bytes,
+        pending_pongs: o.pending_pongs,
+        close_limit: o.close,
+    )
 }
 
 // FreeState frees the state in b and the message buffer it holds.
@@ -157,11 +167,7 @@ FreeState(b: Box[State], h: &Heap) {
 
 // State.Drop frees the message buffer of a state not in a box.
 State.Drop(self, h: &Heap) {
-    State(rd, wl, wr, sh, protocol, pongs, failed, owed_flag, ..) := self
-    _ = wl
-    _ = pongs
-    _ = failed
-    _ = owed_flag
+    State(rd, wr, sh, protocol, ..) := self
     _ = sh.Into()
     _ = wr.Into()
     protocol.Free(h.Alloc())
@@ -186,13 +192,19 @@ export linear mut view struct Conn {
 // the client side or not, with o's limits; rest is what was read past the
 // handshake (at most ReadAhead bytes). OutOfMemory leaves conn the
 // caller's. O(rest); allocates the state on h.
-Wrap(h: &Heap, conn: net.Conn, client: bool, o: &Options, rest: []u8): OutOfMemory!Conn from h, conn {
+Wrap(
+    h: &Heap,
+    conn: net.Conn,
+    client: bool,
+    o: &Options,
+    rest: []u8,
+): OutOfMemory!Conn from h, conn {
     st := State.New(h, client, o, rest)
     b := Box[State].New(h.Alloc(), st) else e {
         st.Drop(h)
         fail e
     }
-    return Conn(conn: conn, heap: h, box: b)
+    return Conn(conn, heap: h, box: b)
 }
 
 // State.Check fails with the stored failure once the connection failed
@@ -202,9 +214,7 @@ State.Check(&self, io: Io): Error!void {
     if self.failed.Load(atomic.Acquire) == 0 {
         return
     }
-    g := self.sh.Lock(io.NoCancel()) else e {
-        fail e
-    }
+    g := self.sh.Lock(io.NoCancel()) else e fail e
     if f := g.Ref().fault {
         g.Unlock()
         fail f
@@ -245,9 +255,7 @@ State.FailLocked(&self, io: Io, conn: &net.Conn, e: Error): Error {
 // the stored failure, and the close status this side is to send for it (0
 // for none: CodeFor's 0, or a Close frame already sent or decided).
 State.Store(&self, io: Io, e: Error): (f: Error, code: u16) {
-    var g := self.sh.Lock(io.NoCancel()) else {
-        return (f: e, code: 0)
-    }
+    var g := self.sh.Lock(io.NoCancel()) else return (f: e, code: 0)
     if g.Ref().fault.IsNone() {
         g.Mut().fault = some(e)
         self.failed.Store(1, atomic.Release)
@@ -259,7 +267,7 @@ State.Store(&self, io: Io, e: Error): (f: Error, code: u16) {
         g.Mut().close_sent = true
     }
     g.Unlock()
-    return (f: f, code: if send { code } else { 0 })
+    return (f, code: if send { code } else { 0 })
 }
 
 // State.Finish sends a Close frame with code (none for 0) within the close
@@ -316,9 +324,7 @@ State.WriteWithin(&self, conn: &net.Conn, io: Io, op: u8, data: []u8): net.Error
 // torn, and the caller fails the connection, rule Failed). A torn half writes
 // nothing and fails with Closed.
 State.WriteFrame(&self, conn: &net.Conn, io: Io, op: u8, data: []u8): net.Error!void {
-    var g := self.wr.Lock(io.NoCancel()) else e {
-        fail e
-    }
+    var g := self.wr.Lock(io.NoCancel()) else e fail e
     WriteLocked(g.Mut(), self.client, conn, io, op, data) else e {
         g.Unlock()
         fail e
@@ -327,7 +333,14 @@ State.WriteFrame(&self, conn: &net.Conn, io: Io, op: u8, data: []u8): net.Error!
 }
 
 // WriteLocked is WriteFrame under wr.
-WriteLocked(w: mut WriteHalf, client: bool, conn: &net.Conn, io: Io, op: u8, data: []u8): net.Error!void {
+WriteLocked(
+    w: mut WriteHalf,
+    client: bool,
+    conn: &net.Conn,
+    io: Io,
+    op: u8,
+    data: []u8,
+): net.Error!void {
     if w.torn {
         fail Closed
     }
@@ -341,7 +354,14 @@ WriteLocked(w: mut WriteHalf, client: bool, conn: &net.Conn, io: Io, op: u8, dat
 }
 
 // WriteBytes is WriteLocked's frame, its half not torn.
-WriteBytes(w: mut WriteHalf, client: bool, conn: &net.Conn, io: Io, op: u8, data: []u8): net.Error!void {
+WriteBytes(
+    w: mut WriteHalf,
+    client: bool,
+    conn: &net.Conn,
+    io: Io,
+    op: u8,
+    data: []u8,
+): net.Error!void {
     n := data.Len()
     if !client {
         hn := PutHead(mut w.buf, op, n, false, [0; 4])
@@ -407,9 +427,7 @@ State.Owes(&self, io: Io): bool {
     }
     o: bool
     {
-        g := self.sh.Lock(io.NoCancel()) else {
-            return false
-        }
+        g := self.sh.Lock(io.NoCancel()) else return false
         defer g.Unlock()
         o = g.Ref().owed > 0
     }
@@ -499,13 +517,11 @@ State.Echo(&self, conn: &net.Conn, io: Io, code: u16) {
     q := io.NoCancel()
     sent: bool
     {
-        var g := self.sh.Lock(q) else {
-            return
-        }
+        var g := self.sh.Lock(q) else return
         defer g.Unlock()
         sent = g.Ref().close_sent || g.Ref().fault.IsSome()
         if g.Ref().fault.IsNone() {
-            g.Mut().fault = some(PeerClosed(code: code))
+            g.Mut().fault = some(PeerClosed(code))
             self.failed.Store(1, atomic.Release)
         }
         g.Mut().close_sent = true
@@ -517,9 +533,7 @@ State.Echo(&self, conn: &net.Conn, io: Io, code: u16) {
     n := if code == CloseNoStatus { 0 } else { 2 }
     scope s := q.Scope() {
         s.CancelAfter(self.close_limit)
-        self.wl.Acquire(q, 1) else {
-            return
-        }
+        self.wl.Acquire(q, 1) else return
         self.WriteFrame(conn, q, OpClose, body[0..n]) else {}
         self.wl.Release(1)
     }
@@ -560,7 +574,12 @@ ReadHalf.Fill(mut self, conn: &net.Conn, io: Io): Error!void {
 // payload byte is read.
 ReadHalf.NextHead(mut self, hv: &State, conn: &net.Conn, io: Io): Error!void {
     for {
-        if x := try ParseHeadExt(self.buf[self.start..self.have], !hv.client, hv.deflate, hv.frame_bytes) {
+        if x := try ParseHeadExt(
+            self.buf[self.start..self.have],
+            !hv.client,
+            hv.deflate,
+            hv.frame_bytes,
+        ) {
             if !IsControl(x.op) {
                 if (x.op == OpContinue) != (self.msg_op != 0) {
                     fail Protocol(code: CloseProtocol)
@@ -616,7 +635,7 @@ ReadHalf.Control(mut self, hv: &State, conn: &net.Conn, io: Io): Error!void {
     } else if op == OpClose {
         code := try CloseBody(self.ctl[0..n])
         hv.Echo(conn, io, code)
-        fail PeerClosed(code: code)
+        fail PeerClosed(code)
     }
 }
 
@@ -672,9 +691,7 @@ ReadHalf.Skip(mut self, conn: &net.Conn, io: Io): Error!void {
 ReadHalf.Deliver(mut self, h: &Heap, a: &Arena, limit: int): Error!?Message from a {
     n := self.msg.Len()
     dec := try DeliverPayload(h, a, self.msg.Items(), self.msg_compressed, limit)
-    out := dec else {
-        return none
-    }
+    out := dec else return none
     kind := KindOf(self.msg_op)
     self.msg_op = 0
     self.msg_compressed = false
@@ -687,7 +704,7 @@ ReadHalf.Deliver(mut self, h: &Heap, a: &Arena, limit: int): Error!?Message from
     if kind == Kind.Text && !simd.ValidUtf8(out) {
         fail Protocol(code: CloseBadData)
     }
-    return some(Message(kind: kind, data: out))
+    return some(Message(kind, data: out))
 }
 
 // FirstRoom is the most of a long payload Whole reserves before its bytes
@@ -706,9 +723,7 @@ const FirstRoom: int = 65536
 ReadHalf.Whole(mut self, h: &Heap, conn: &net.Conn, a: &Arena, io: Io): Error!?Message from a {
     n := self.left
     var room := if n < FirstRoom { n } else { FirstRoom }
-    var out := a.BytesUninit(room) else {
-        return none
-    }
+    var out := a.BytesUninit(room) else return none
     var got := if self.have - self.start < room { self.have - self.start } else { room }
     (mut out[0..got]).CopyFrom(self.buf[self.start..self.start + got])
     self.Consume(got)
@@ -756,7 +771,7 @@ ReadHalf.Whole(mut self, h: &Heap, conn: &net.Conn, a: &Arena, io: Io): Error!?M
     if kind == Kind.Text && !simd.ValidUtf8(out[..]) {
         fail Protocol(code: CloseBadData)
     }
-    return some(Message(kind: kind, data: out[..]))
+    return some(Message(kind, data: out[..]))
 }
 
 // ReadHalf.Keep moves the got bytes of an interrupted one-frame message
@@ -772,7 +787,14 @@ ReadHalf.Keep(mut self, h: &Heap, got: []u8): OutOfMemory!void {
 // ReadHalf.Next reads frames until a data message is whole and gives it in
 // a, answering control frames on the way; none when a cannot hold it
 // (NoRoom, repeatable Recv: the message stays for the next call).
-ReadHalf.Next(mut self, hv: &State, h: &Heap, conn: &net.Conn, a: &Arena, io: Io): Error!?Message from a {
+ReadHalf.Next(
+    mut self,
+    hv: &State,
+    h: &Heap,
+    conn: &net.Conn,
+    a: &Arena,
+    io: Io,
+): Error!?Message from a {
     for {
         if self.ready {
             return try self.Deliver(h, a, hv.message_bytes)
@@ -860,9 +882,7 @@ export Conn.Recv(&self, a: &Arena, io: Io): Error!Message from a {
         }
     }
     g.Unlock()
-    msg := m else {
-        fail OutOfMemory
-    }
+    msg := m else fail OutOfMemory
     return msg
 }
 
@@ -898,9 +918,7 @@ export Conn.Protocol(&self): ?str from self {
         return none
     }
     // A token (ReplyHead or Choose checked it), so it is ASCII.
-    name := str.From(p) else {
-        return none
-    }
+    name := str.From(p) else return none
     return some(name)
 }
 
@@ -972,7 +990,7 @@ CloseHandshake(hv: &State, conn: &net.Conn, io: Io, body: []u8): Error!void {
 /// `try c.Close(io, code, reason)`). Frees the state; allocates nothing.
 export Conn.Close(self, io: Io, code: u16, reason: str): Error!void {
     if !SentCode(code) || (code == 0 && reason.Len() > 0) {
-        fail Protocol(code: code)
+        fail Protocol(code)
     }
     if reason.Len() > MaxControl - 2 {
         fail TooLarge
@@ -1020,9 +1038,7 @@ export Conn.Close(self, io: Io, code: u16, reason: str): Error!void {
 
 // State.Fault is the stored failure, none while the connection works.
 State.Fault(&self, io: Io): ?Error {
-    g := self.sh.Lock(io.NoCancel()) else {
-        return none
-    }
+    g := self.sh.Lock(io.NoCancel()) else return none
     f := g.Ref().fault
     g.Unlock()
     return f

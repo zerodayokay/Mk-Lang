@@ -232,9 +232,9 @@ SeLoadPki(a: &Arena): x509.Error|encoding.Error|crypto.Error|OutOfMemory!SePki f
         www_chain: try SeParseChain(a, SeWwwCertPem),
         www_key: try SeParseKey(a, SeWwwKeyPem),
         p384_chain: try SeParseChain(a, SeP384CertPem),
-        p384_key: p384_key,
+        p384_key,
         rsa_chain: try SeParseChain(a, SeRsaCertPem),
-        rsa_key: rsa_key,
+        rsa_key,
         client_chain: try SeParseChain(a, SeClientCertPem),
         client_key: try SeParseKey(a, SeClientKeyPem),
         wrong_eku_chain: try SeParseChain(a, SeWrongEkuCertPem),
@@ -275,7 +275,7 @@ struct SeEnd {
 }
 
 SeEnd.New(): SeEnd {
-    return SeEnd(err: SeOk, resumed: false, echoed: false, sni: [0; 255], sni_len: 0, subj: [0; MaxSubjectBytes], subj_len: 0)
+    return SeEnd(err: SeOk, ..zero)
 }
 
 SeCopyStr(dst: mut []u8, s: str): int {
@@ -288,9 +288,7 @@ SeCopyStr(dst: mut []u8, s: str): int {
 }
 
 SeStrEq(buf: []u8, n: int, want: str): bool {
-    got := str.From(buf[0..n]) else {
-        return false
-    }
+    got := str.From(buf[0..n]) else return false
     return got == want
 }
 
@@ -313,9 +311,7 @@ SeServeOne(h: &Heap, io: Io, l: &net.Listener, cfg: &Config, out: mut SeEnd) {
     var buf: [4]u8 = [0; 4]
     var got := 0
     for got < 4 {
-        k := c.Read(io, mut buf[got..]) else {
-            break
-        }
+        k := c.Read(io, mut buf[got..]) else break
         if k == 0 {
             break
         }
@@ -500,10 +496,7 @@ test "TLS 1.3 session tickets support FromBytes, key rotation, custom lifetime e
         issued: 1_767_225_600_000,
         age_add: 7,
         psk: secret,
-        has_peer_cert: false,
-        peer_until: 0,
-        peer_subject: [0; MaxSubjectBytes],
-        peer_subject_len: 0,
+        ..zero
     )
     var tbuf: [TicketV2SealedMax]u8 = [0; TicketV2SealedMax]
     tlen := SealTicketV2(&k1, &nonce, &st, b"api.example.test", mut tbuf)
@@ -592,7 +585,10 @@ test "mTLS verifies clientAuth chains, rejects missing/untrusted/wrong-EKU certs
     var ccfg := DefaultConfig
     ccfg.roots = some(&p.server_roots)
     ccfg.resume = true
-    ccfg.client_identity = some(CertIdentity(chain: p.client_chain, key: SigningKey.Standard(key: &p.client_key)))
+    ccfg.client_identity = some(CertIdentity(
+        chain: p.client_chain,
+        key: SigningKey.Standard(key: &p.client_key),
+    ))
 
     // 1. Valid clientAuth certificate succeeds and exposes PeerCertSubject.
     r1 := SeRunOnce(h, io, &l, &scfg, &ccfg, "api.example.test")
@@ -641,7 +637,10 @@ test "mTLS verifies clientAuth chains, rejects missing/untrusted/wrong-EKU certs
     // 5. Untrusted client CA fails with UnknownAuthority (server) / unknown_ca alert (48).
     var ccfg_rogue := DefaultConfig
     ccfg_rogue.roots = some(&p.server_roots)
-    ccfg_rogue.client_identity = some(CertIdentity(chain: p.untrusted_chain, key: SigningKey.Standard(key: &p.untrusted_key)))
+    ccfg_rogue.client_identity = some(CertIdentity(
+        chain: p.untrusted_chain,
+        key: SigningKey.Standard(key: &p.untrusted_key),
+    ))
     r5 := SeRunOnce(h, io, &l, &scfg, &ccfg_rogue, "api.example.test")
     Assert(r5.server.err == SeErrUnknownCa)
     Assert(r5.client.err == SeErrAlertBase + int(AlertUnknownCa))
@@ -649,7 +648,10 @@ test "mTLS verifies clientAuth chains, rejects missing/untrusted/wrong-EKU certs
     // 6. Wrong EKU (serverAuth-only) client cert fails with BadUsage / bad_certificate alert (42).
     var ccfg_eku := DefaultConfig
     ccfg_eku.roots = some(&p.server_roots)
-    ccfg_eku.client_identity = some(CertIdentity(chain: p.wrong_eku_chain, key: SigningKey.Standard(key: &p.wrong_eku_key)))
+    ccfg_eku.client_identity = some(CertIdentity(
+        chain: p.wrong_eku_chain,
+        key: SigningKey.Standard(key: &p.wrong_eku_key),
+    ))
     r6 := SeRunOnce(h, io, &l, &scfg, &ccfg_eku, "api.example.test")
     Assert(r6.server.err == SeErrBadUsage)
     Assert(r6.client.err == SeErrAlertBase + int(AlertBadCertificate))

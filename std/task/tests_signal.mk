@@ -92,8 +92,7 @@ test "RT-Signal-Bad a signal outside the five is Other, Resize and Continue are 
 }
 
 test "RT-MN-SignalLockstep every waiter parked before a raise is released by it, 300 rounds of 16" (sys: &System) {
-    relay := SigRelay(req: raw.Atomic[u32].New(0), done: raw.Atomic[u32].New(0), stop: raw.Atomic[u32].New(0),
-        left: raw.Atomic[u32].New(0))
+    relay := Zero[SigRelay]()
     Assert(SigRelayStart(&relay))
     var total: u32 = 0
     for round in 1..301 {
@@ -198,8 +197,7 @@ SigWaitThenStop(io: Io, stop: &raw.Atomic[u32], ok: &raw.Atomic[u32]) {
 }
 
 test "RT-Signal-Busy a delivery reaches its waiter while every carrier is busy (the timer tick's SignalPoll)" (sys: &System) {
-    relay := SigRelay(req: raw.Atomic[u32].New(0), done: raw.Atomic[u32].New(0), stop: raw.Atomic[u32].New(0),
-        left: raw.Atomic[u32].New(0))
+    relay := Zero[SigRelay]()
     Assert(SigRelayStart(&relay))
     stop := raw.Atomic[u32].New(0)
     late := raw.Atomic[u32].New(0)
@@ -254,8 +252,7 @@ test "RT-MN-SignalRace a raise that lands anywhere after the baseline ends the w
     // SignalWaitFrom the raise and its SignalPoll advance land in (a lost
     // wakeup is the watchdog). Without the count read after the gen load,
     // the advance can fall between the two.
-    relay := SigRelay(req: raw.Atomic[u32].New(0), done: raw.Atomic[u32].New(0), stop: raw.Atomic[u32].New(0),
-        left: raw.Atomic[u32].New(0))
+    relay := Zero[SigRelay]()
     Assert(SigRaceStart(&relay))
     // Watched, so SignalPoll publishes (the table entry does this first).
     Assert(SignalWatchOn(2))
@@ -295,9 +292,7 @@ test "RT-Bench-Signal 20,000 deliveries, raise to the waiter's return" (sys: &Sy
     ns := BenchNow() - t0
     var out := sys.Stdout()
     BenchLine(mut out, "signal-delivery", 20_000, ns)
-    out.Flush() else {
-        return
-    }
+    out.Flush() else return
 }
 
 test "RT-Signal-ResizeContinue Linux delivers SIGWINCH as 3 and SIGCONT as 4 to a waiting task" (sys: &System) {

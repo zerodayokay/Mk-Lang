@@ -24,7 +24,14 @@ export struct Secure {
     // The call std negotiates an application protocol through, none for a
     // connector made by Of.
     nego: ?core.ErasedCall
-    negotiate: fn(&Secure, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): Error!(conn: Conn, chosen: int) from h, conn
+    negotiate: fn(
+        &Secure,
+        h: &Heap into conn,
+        io: Io,
+        conn: Conn,
+        host: str,
+        offer: []str,
+    ): Error!(conn: Conn, chosen: int) from h, conn
 }
 
 /// The connector over c, which std made with core.ErasedCall.Of[T, F] from
@@ -48,33 +55,104 @@ export Secure.Of[T: Share](c: core.ErasedCall): Secure from c {
 /// time. Only std calls this: no program can build a core.TypedCall.
 /// Provisional. O(1); allocates nothing. Never fails (the wrapped handshake
 /// calls report Error on failure).
-export Secure.OfAlpn[T: Share](c: core.TypedCall[fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str): Error!Conn from h, conn], n: core.TypedCall[fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): Error!(conn: Conn, chosen: int) from h, conn]): Secure from c, n {
-    return Secure(call: c.call, thunk: SecureCall[T], nego: some(n.call), negotiate: NegotiateCall[T])
+export Secure.OfAlpn[T: Share](
+    c: core.TypedCall[
+        fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str): Error!Conn from h,
+        conn,
+    ],
+    n: core.TypedCall[
+        fn(
+            &T,
+            h: &Heap into conn,
+            io: Io,
+            conn: Conn,
+            host: str,
+            offer: []str,
+        ): Error!(conn: Conn, chosen: int) from h,
+        conn,
+    ],
+): Secure from c, n {
+    return Secure(
+        call: c.call,
+        thunk: SecureCall[T],
+        nego: some(n.call),
+        negotiate: NegotiateCall[T],
+    )
 }
 
 // SecureCall recovers the state and the function as the types Of was
 // given; ErasedCall checks them (a mismatch panics with code 8).
-SecureCall[T: Share](s: &Secure, h: &Heap into conn, io: Io, conn: Conn, host: str): Error!Conn from h, conn {
-    f := s.call.Fn[T, fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str): Error!Conn from h, conn]()
-    st := s.call.State[T, fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str): Error!Conn from h, conn]()
+SecureCall[T: Share](
+    s: &Secure,
+    h: &Heap into conn,
+    io: Io,
+    conn: Conn,
+    host: str,
+): Error!Conn from h, conn {
+    f := s.call.Fn[
+        T,
+        fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str): Error!Conn from h,
+        conn,
+    ]()
+    st := s.call.State[
+        T,
+        fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str): Error!Conn from h,
+        conn,
+    ]()
     return try f(st, h, io, conn, host)
 }
 
 // NegotiateCall recovers the negotiation call's state and function as the
 // types OfAlpn was given, and calls it with offer.
-NegotiateCall[T: Share](s: &Secure, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): Error!(conn: Conn, chosen: int) from h, conn {
+NegotiateCall[T: Share](
+    s: &Secure,
+    h: &Heap into conn,
+    io: Io,
+    conn: Conn,
+    host: str,
+    offer: []str,
+): Error!(conn: Conn, chosen: int) from h, conn {
     n := s.nego else {
         // OfAlpn sets nego with this thunk, so this is not reached.
         return try Unnegotiated(s, h, io, conn, host, offer)
     }
-    f := n.Fn[T, fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): Error!(conn: Conn, chosen: int) from h, conn]()
-    st := n.State[T, fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): Error!(conn: Conn, chosen: int) from h, conn]()
+    f := n.Fn[
+        T,
+        fn(
+            &T,
+            h: &Heap into conn,
+            io: Io,
+            conn: Conn,
+            host: str,
+            offer: []str,
+        ): Error!(conn: Conn, chosen: int) from h,
+        conn,
+    ]()
+    st := n.State[
+        T,
+        fn(
+            &T,
+            h: &Heap into conn,
+            io: Io,
+            conn: Conn,
+            host: str,
+            offer: []str,
+        ): Error!(conn: Conn, chosen: int) from h,
+        conn,
+    ]()
     return try f(st, h, io, conn, host, offer)
 }
 
 // Unnegotiated is the Negotiate of a connector made by Of: its Connect,
 // offer unused, and chosen -1.
-Unnegotiated(s: &Secure, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): Error!(conn: Conn, chosen: int) from h, conn {
+Unnegotiated(
+    s: &Secure,
+    h: &Heap into conn,
+    io: Io,
+    conn: Conn,
+    host: str,
+    offer: []str,
+): Error!(conn: Conn, chosen: int) from h, conn {
     thunk := s.thunk
     c := try thunk(s, h, io, conn, host)
     return (conn: c, chosen: -1)
@@ -89,7 +167,13 @@ Unnegotiated(s: &Secure, h: &Heap into conn, io: Io, conn: Conn, host: str, offe
 /// handshake may have been sent. It allocates on h what the connector's
 /// state needs. The connection is boxed on h and holds conn, so h's loan
 /// may reach what conn reaches (`h: &Heap into conn`).
-export Secure.Connect(&self, h: &Heap into conn, io: Io, conn: Conn, host: str): Error!Conn from h, conn {
+export Secure.Connect(
+    &self,
+    h: &Heap into conn,
+    io: Io,
+    conn: Conn,
+    host: str,
+): Error!Conn from h, conn {
     thunk := self.thunk
     return try thunk(self, h, io, conn, host)
 }
@@ -110,7 +194,14 @@ export Secure.Connect(&self, h: &Heap into conn, io: Io, conn: Conn, host: str):
 /// no_application_protocol alert, and both sides fail with
 /// SecureFailed(why: Handshake). O(1) here plus the handshake's cost,
 /// which reads the names; allocates what Connect does.
-export Secure.Negotiate(&self, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): Error!(conn: Conn, chosen: int) from h, conn {
+export Secure.Negotiate(
+    &self,
+    h: &Heap into conn,
+    io: Io,
+    conn: Conn,
+    host: str,
+    offer: []str,
+): Error!(conn: Conn, chosen: int) from h, conn {
     negotiate := self.negotiate
     return try negotiate(self, h, io, conn, host, offer)
 }

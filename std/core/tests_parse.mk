@@ -7,30 +7,22 @@ import std.raw
 
 // ParseIntIs reports whether s parses to want.
 ParseIntIs(s: str, want: i64): bool {
-    v := s.ParseInt() else {
-        return false
-    }
+    v := s.ParseInt() else return false
     return v == want
 }
 
 ParseIntFails(s: str): bool {
-    _ = s.ParseInt() else {
-        return true
-    }
+    _ = s.ParseInt() else return true
     return false
 }
 
 ParseFloatBits(s: str, want: u64): bool {
-    v := s.ParseFloat() else {
-        return false
-    }
+    v := s.ParseFloat() else return false
     return raw.F64Bits(v) == want
 }
 
 ParseFloatFails(s: str): bool {
-    _ = s.ParseFloat() else {
-        return true
-    }
+    _ = s.ParseFloat() else return true
     return false
 }
 

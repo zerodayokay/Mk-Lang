@@ -92,7 +92,7 @@ export SharedDatagram.Recv(&self, io: Io, buf: mut []u8): Error!(n: int, peer: A
 export SharedDatagram.TryRecv(&self, io: Io, buf: mut []u8): Error!?(n: int, peer: Addr) {
     g := try self.reads.Lock(io)
     defer g.Unlock()
-    var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+    var from := Zero[core.IoAddr]()
     r := task.NativeTryRecvFrom(io, self.h, buf, mut from)
     if r.err == core.SysErr.None && r.value == -1 {
         return none
@@ -101,7 +101,7 @@ export SharedDatagram.TryRecv(&self, io: Io, buf: mut []u8): Error!?(n: int, pee
     if !PeerZoneOk(&from, self.zone) {
         fail InvalidAddress
     }
-    return some((n: n, peer: Unmapped(Addr(ip: from.ip, port: from.port, v6: from.v6))))
+    return some((n, peer: Unmapped(Addr(ip: from.ip, port: from.port, v6: from.v6))))
 }
 
 /// The port the socket is bound to. O(1); allocates nothing.
@@ -117,7 +117,7 @@ export SharedDatagram.LocalAddr(&self): Addr {
 
 /// Closes the socket. Infallible and not cancellable. O(1); allocates nothing.
 export SharedDatagram.Close(self) {
-    SharedDatagram(h, bound: _, v6: _, zone: _, peer: _, reads, writes) := self
+    SharedDatagram(h, reads, writes, ..) := self
     _ = reads.Into()
     _ = writes.Into()
     rt.Abandon(h)

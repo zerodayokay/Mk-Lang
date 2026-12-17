@@ -34,7 +34,7 @@ export struct Addr {
 /// InvalidAddress, since an Addr has none and a zone dropped in silence
 /// would address the wrong link. Host names are Resolve's.
 export ParseAddr(s: str): Error!Addr {
-    var a := Addr(ip: [0; 16], port: 0, v6: false)
+    var a := Zero[Addr]()
     if !ParseAddrInto(s.AsBytes(), mut a) {
         fail InvalidAddress
     }
@@ -244,7 +244,7 @@ Unmapped(a: Addr): Addr {
     ip[1] = a.ip[13]
     ip[2] = a.ip[14]
     ip[3] = a.ip[15]
-    return Addr(ip: ip, port: a.port, v6: false)
+    return Addr(ip, port: a.port, v6: false)
 }
 
 /// Writes "a.b.c.d:port" or "[v6]:port". An IPv6 address is in RFC 5952's
@@ -263,7 +263,14 @@ impl Format for Addr {
 // FormatAddr writes a's text into buf (at most 53 bytes) and returns its
 // length.
 FormatAddr(a: &Addr, buf: mut [64]u8): int {
-    n := if a.v6 { PutBracketed(buf, &a.ip) } else { PutIp4(buf, 0, a.ip[0], a.ip[1], a.ip[2], a.ip[3]) }
+    n := if a.v6 { PutBracketed(buf, &a.ip) } else { PutIp4(
+        buf,
+        0,
+        a.ip[0],
+        a.ip[1],
+        a.ip[2],
+        a.ip[3],
+    ) }
     buf[n] = 58
     return PutDec(buf, n + 1, int(a.port))
 }
@@ -390,7 +397,7 @@ const MaxAnswers: int = 32
 /// (GetAddrInfoW); on Linux std reads /etc/hosts, then asks the
 /// nameservers of /etc/resolv.conf.
 export Resolve(a: &Arena, io: Io, host: str): Error|OutOfMemory!List[Addr] from a {
-    var out: [32]core.IoAddr = [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 32]
+    var out: [32]core.IoAddr = [Zero[core.IoAddr](); 32]
     r := core.IoResolve(io, host, mut out)
     if r.err == core.SysErr.NotFound {
         // An unknown name: InvalidAddress (no member of net.Error says

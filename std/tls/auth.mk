@@ -23,7 +23,14 @@ const MaxSubjectBytes: int = 512
 
 // CertReqSchemes are the signature schemes a server advertises in
 // CertificateRequest (RFC 8446 4.3.2), matching VerifySignature.
-const CertReqSchemes: [6]u16 = [SchemeEcdsaP256, SchemeEd25519, SchemePssSha256, SchemeEcdsaP384, SchemePssSha384, SchemePssSha512]
+const CertReqSchemes: [6]u16 = [
+    SchemeEcdsaP256,
+    SchemeEd25519,
+    SchemePssSha256,
+    SchemeEcdsaP384,
+    SchemePssSha384,
+    SchemePssSha512,
+]
 
 // PeerInfo carries the negotiated SNI hostname and verified peer certificate
 // metadata out of a handshake into Conn's Halves and resumption tickets.
@@ -37,8 +44,7 @@ struct PeerInfo {
 }
 
 PeerInfo.New(): PeerInfo {
-    return PeerInfo(sni: [0; 255], sni_len: 0, peer_subject: [0; MaxSubjectBytes], peer_subject_len: 0, has_peer_cert: false,
-        peer_until: 0)
+    return Zero[PeerInfo]()
 }
 
 // CopySubject copies s into dst (at most MaxSubjectBytes), stopping on a
@@ -80,10 +86,10 @@ SchemeForKey(key: &SigningKey, schemes: []u8): u16 {
             s := SchemeOf(*k)
             if s != 0 && HasU16(schemes, s) { s } else { 0 }
         }
-        .EcP384(secret: _) {
+        .EcP384 {
             if HasU16(schemes, SchemeEcdsaP384) { SchemeEcdsaP384 } else { 0 }
         }
-        .Rsa(key: _) {
+        .Rsa {
             if HasU16(schemes, SchemePssSha256) {
                 SchemePssSha256
             } else if HasU16(schemes, SchemePssSha384) {
@@ -100,7 +106,12 @@ SchemeForKey(key: &SigningKey, schemes: []u8): u16 {
 // SelectIdentity chooses the server's identity index and signature scheme for
 // the client's SNI and offered signature_algorithms. When c.select_cert is
 // set, returning none or an out-of-range index fails with unrecognized_name.
-SelectIdentity(alert: mut u8, c: &Config, sni: str, schemes: []u8): Error!(ident: int, scheme: u16) {
+SelectIdentity(
+    alert: mut u8,
+    c: &Config,
+    sni: str,
+    schemes: []u8,
+): Error!(ident: int, scheme: u16) {
     total := IdentCount(c)
     if sel := c.select_cert {
         idx := sel(sni) else {
@@ -132,7 +143,14 @@ SelectIdentity(alert: mut u8, c: &Config, sni: str, schemes: []u8): Error!(ident
 
 // SignKey writes a TLS 1.3 CertificateVerify signature over content under key
 // and scheme into out (at least MaxSigBytes bytes) and returns its length.
-SignKey(io: Io, alert: mut u8, key: &SigningKey, scheme: u16, content: []u8, out: mut []u8): Error!int {
+SignKey(
+    io: Io,
+    alert: mut u8,
+    key: &SigningKey,
+    scheme: u16,
+    content: []u8,
+    out: mut []u8,
+): Error!int {
     return match key {
         .Standard(key: k) {
             try Sign(alert, *k, content, out)
@@ -189,7 +207,16 @@ WriteClientCertRequest(w: mut Out) {
 // ReadClientCert reads and verifies the client's Certificate and optional
 // CertificateVerify messages (RFC 8446 4.4.2, 4.4.3) against cas using
 // x509.VerifyClient, adding both messages to hs.transcript.
-ReadClientCert[W: Wire](a: &Arena, io: Io, w: mut W, hs: mut Hs, cas: &x509.Pool, require: bool, kind: crypto.HashKind, peer: mut PeerInfo): Error!void {
+ReadClientCert[W: Wire](
+    a: &Arena,
+    io: Io,
+    w: mut W,
+    hs: mut Hs,
+    cas: &x509.Pool,
+    require: bool,
+    kind: crypto.HashKind,
+    peer: mut PeerInfo,
+): Error!void {
     hs.big = true
     nc := try hs.Expect(w, io, HsCertificate)
     cert := try ParseCertificate(hs.buf[4..nc])
@@ -249,7 +276,18 @@ ReadClientCert[W: Wire](a: &Arena, io: Io, w: mut W, hs: mut Hs, cas: &x509.Pool
 // WriteClientAuthFlight builds the client's second handshake flight in a
 // (optional Certificate and CertificateVerify when requested, plus Finished)
 // and updates transcript through the client's Finished.
-WriteClientAuthFlight(a: &Arena, io: Io, alert: mut u8, c: &Config, requested: bool, cr_schemes: []u8, context: []u8, kind: crypto.HashKind, c_hs: &Secret, transcript: mut Transcript): Error![]u8 from a {
+WriteClientAuthFlight(
+    a: &Arena,
+    io: Io,
+    alert: mut u8,
+    c: &Config,
+    requested: bool,
+    cr_schemes: []u8,
+    context: []u8,
+    kind: crypto.HashKind,
+    c_hs: &Secret,
+    transcript: mut Transcript,
+): Error![]u8 from a {
     hl := HashLen(kind)
     var scheme: u16 = 0
     var use_cert := false
@@ -291,7 +329,7 @@ WriteClientAuthFlight(a: &Arena, io: Io, alert: mut u8, c: &Config, requested: b
                 cl := SignedContent("TLS 1.3, client CertificateVerify", th[0..hl], mut content)
                 var sig: [MaxSigBytes]u8 = [0; MaxSigBytes]
                 sl := try SignKey(io, alert, &cid.key, scheme, content[0..cl], mut sig)
-                cv := CertificateVerify(scheme: scheme, signature: sig[0..sl])
+                cv := CertificateVerify(scheme, signature: sig[0..sl])
                 WriteCertificateVerify(mut fw, &cv)
                 if fw.full {
                     try Bad(alert, AlertInternalError)

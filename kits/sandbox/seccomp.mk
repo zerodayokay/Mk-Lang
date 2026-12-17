@@ -73,12 +73,12 @@ export struct SockFilter {
 
 /// BpfStmt encodes a non-branching classic BPF instruction.
 export BpfStmt(code: u16, k: u32): SockFilter {
-    return SockFilter(code: code, jt: 0, jf: 0, k: k)
+    return SockFilter(code, k, ..zero)
 }
 
 /// BpfJump encodes a conditional or unconditional classic BPF jump instruction.
 export BpfJump(code: u16, k: u32, jt: u8, jf: u8): SockFilter {
-    return SockFilter(code: code, jt: jt, jf: jf, k: k)
+    return SockFilter(code, jt, jf, k)
 }
 
 /// HostAuditArch returns the seccomp audit architecture constant for Target.arch.
@@ -125,8 +125,8 @@ export view struct SeccompFilter {
 /// NewSeccompFilter creates a filter validating audit_arch and falling back to default_action.
 export NewSeccompFilter(a: &Arena, audit_arch: u32, default_action: u32): SeccompFilter from a {
     return SeccompFilter(
-        audit_arch: audit_arch,
-        default_action: default_action,
+        audit_arch,
+        default_action,
         rules: List[SeccompRule].New(a),
     )
 }
@@ -157,16 +157,7 @@ export SeccompFilter.Log(mut self, nr: u32): Error!void {
 }
 
 SeccompFilter.AddSimple(mut self, nr: u32, action: u32): Error!void {
-    try self.rules.Push(SeccompRule(
-        nr: nr,
-        has_arg: false,
-        arg_idx: 0,
-        arg_op: ArgCmpOp.None,
-        mask_or_val: 0,
-        masked_eq_val: 0,
-        action: action,
-        self_pid: false,
-    ))
+    try self.rules.Push(SeccompRule(nr, action, ..zero))
 }
 
 /// AddArgRule adds a rule matching syscall nr when args[arg_idx] satisfies (op, val1, val2).
@@ -186,13 +177,13 @@ export SeccompFilter.AddArgRule(
         fail InvalidRule(reason: "AddArgRule requires a non-None ArgCmpOp")
     }
     try self.rules.Push(SeccompRule(
-        nr: nr,
+        nr,
         has_arg: true,
-        arg_idx: arg_idx,
+        arg_idx,
         arg_op: op,
         mask_or_val: val1,
         masked_eq_val: val2,
-        action: action,
+        action,
         self_pid: false,
     ))
 }
@@ -206,14 +197,13 @@ export SeccompFilter.AddSelfArgRule(mut self, nr: u32, arg_idx: int, action: u32
         fail InvalidRule(reason: "seccomp syscall argument index must be 0..5")
     }
     try self.rules.Push(SeccompRule(
-        nr: nr,
+        nr,
         has_arg: true,
-        arg_idx: arg_idx,
+        arg_idx,
         arg_op: ArgCmpOp.Eq,
-        mask_or_val: 0,
-        masked_eq_val: 0,
-        action: action,
+        action,
         self_pid: true,
+        ..zero
     ))
 }
 
@@ -416,6 +406,9 @@ export InstallSeccomp(a: &Arena, filter: &SeccompFilter): Error!void {
         fail OsFailed(code: -rc, op: "seccomp(SECCOMP_SET_MODE_FILTER, TSYNC)")
     }
     if rc > 0 {
-        fail OsFailed(code: rc, op: "seccomp(SECCOMP_SET_MODE_FILTER, TSYNC): a thread could not take the filter")
+        fail OsFailed(
+            code: rc,
+            op: "seccomp(SECCOMP_SET_MODE_FILTER, TSYNC): a thread could not take the filter",
+        )
     }
 }

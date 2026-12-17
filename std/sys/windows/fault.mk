@@ -40,10 +40,7 @@ struct FaultState {
     main_tid: raw.Atomic[u32]
 }
 
-var Faults: FaultState = FaultState(hook: raw.Atomic[u64].New(0), set: raw.Atomic[u32].New(0),
-    image_lo: raw.Atomic[u64].New(0), image_hi: raw.Atomic[u64].New(0), in_extern: raw.Atomic[u64].New(0),
-    extern_set: raw.Atomic[u32].New(0), rows: raw.Atomic[u64].New(0), nrows: raw.Atomic[u64].New(0),
-    own: raw.Atomic[u64].New(0), own_set: raw.Atomic[u32].New(0), main_tid: raw.Atomic[u32].New(0))
+var Faults: FaultState = Zero[FaultState]()
 
 const ExceptionStackOverflow: u32 = 0xC000_00FD
 const ExceptionAccessViolation: u32 = 0xC000_0005
@@ -92,7 +89,10 @@ export FaultHook(h: fn(&FaultInfo): never) {
             if LibFaults.on.Load() != 0 {
                 // A library (lib.mk): its own bounds, its handler kept for
                 // the stop, and the host's unhandled-exception filter left.
-                LibFaults.veh.Store(u64(raw.Addr(AddVectoredExceptionHandler(1, MkVectoredHandler))))
+                LibFaults.veh.Store(u64(raw.Addr(AddVectoredExceptionHandler(
+                    1,
+                    MkVectoredHandler,
+                ))))
                 return
             }
             (lo, hi) := ImageBounds(raw.Null[u8]())
@@ -180,7 +180,10 @@ TrapResume(p: *u8): bool {
         }
         if raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.FromAddr[u8](pc))) != 0x40B9_0F67 ||
             raw.Read(raw.FromAddr[u8](pc +% 4)) != TrapCall ||
-            raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.FromAddr[u8](pc -% 7))) & 0xFF_FFFF != 0x05_180F {
+            raw.ReadUnaligned(raw.PtrCast[
+                u8,
+                u32,
+            ](raw.FromAddr[u8](pc -% 7))) & 0xFF_FFFF != 0x05_180F {
             return false
         }
         // The prefetch's rel32, relative to its end (the trap's address),
@@ -196,7 +199,10 @@ TrapResume(p: *u8): bool {
         var found := false
         for k in 0..n {
             row := raw.Offset(rows, k *% RowBytes)
-            if raw.Read(raw.PtrCast[u8, uint](row)) == callee && raw.Read(raw.PtrCast[u8, u32](raw.Offset(row, RowKind))) == 0 {
+            if raw.Read(raw.PtrCast[
+                u8,
+                uint,
+            ](row)) == callee && raw.Read(raw.PtrCast[u8, u32](raw.Offset(row, RowKind))) == 0 {
                 found = true
             }
         }
@@ -278,7 +284,7 @@ Words(p: *u8): (code: u32, pc: uint, sp: uint, addr: uint) {
         } else {
             0
         }
-        return (code: code, pc: pc, sp: sp, addr: addr)
+        return (code, pc, sp, addr)
     }
 }
 
@@ -329,7 +335,7 @@ MkVectoredHandler(p: *u8): i32 {
                 at = o
             }
         }
-        Report(FaultInfo(kind: 1, addr: sp, pc: at, sp: sp))
+        Report(FaultInfo(kind: 1, addr: sp, pc: at, sp))
     }
     top := ExternTop(sp)
     if top != 0 {
@@ -346,7 +352,7 @@ MkVectoredHandler(p: *u8): i32 {
             if Filter(p, kind, addr, pc) {
                 return ExceptionContinueExecution
             }
-            Report(FaultInfo(kind: 4, addr: addr, pc: pc, sp: sp))
+            Report(FaultInfo(kind: 4, addr, pc, sp))
         }
         if InImage(pc) {
             at := FaultOwner(p, top)
@@ -354,7 +360,7 @@ MkVectoredHandler(p: *u8): i32 {
                 if Filter(p, kind, addr, pc) {
                     return ExceptionContinueExecution
                 }
-                Report(FaultInfo(kind: kind, addr: addr, pc: at, sp: sp))
+                Report(FaultInfo(kind, addr, pc: at, sp))
             }
         }
         // A fault Mk does not report (C code outside the image, or with
@@ -436,7 +442,10 @@ FaultOwner(p: *u8, top: uint): uint {
             }
             var base: uint = 0
             e := RtlLookupFunctionEntry(at, raw.OfMut(mut base), raw.Null[u8]())
-            start := if raw.IsNull(e) { at } else { base +% uint(raw.Read(raw.PtrCast[u8, u32](e))) }
+            start := if raw.IsNull(e) { at } else { base +% uint(raw.Read(raw.PtrCast[
+                u8,
+                u32,
+            ](e))) }
             var pass := false
             for k in 0..n {
                 row := raw.Offset(rows, k *% RowBytes)
@@ -462,7 +471,10 @@ FaultOwner(p: *u8, top: uint): uint {
                 near = false
                 var data: u64 = 0
                 var frame: uint = 0
-                h := RtlVirtualUnwind(UnwFlagEHandler, base, at, e, c, raw.PtrCast[u64, u8](raw.OfMut(mut data)),
+                h := RtlVirtualUnwind(UnwFlagEHandler, base, at, e, c, raw.PtrCast[
+                    u64,
+                    u8,
+                ](raw.OfMut(mut data)),
                     raw.OfMut(mut frame), raw.Null[u8]())
                 if !raw.IsNull(h) {
                     return 0
@@ -498,7 +510,7 @@ CoverStackLimit() {
 MkUnhandledFilter(p: *u8): i32 {
     w := Words(p)
     kind: u32 = if w.code == ExceptionStackOverflow { 1 } else { 2 }
-    Report(FaultInfo(kind: kind, addr: w.addr, pc: 0, sp: w.sp))
+    Report(FaultInfo(kind, addr: w.addr, pc: 0, sp: w.sp))
 }
 
 /// FatalWrite writes data to standard error, synchronously and unbuffered.

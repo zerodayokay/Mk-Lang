@@ -44,7 +44,7 @@ const ExceptionContinueExecution: i32 = -1
 var Filters: FilterState = FilterState(
     hook: raw.Atomic[u64].New(0),
     set: raw.Atomic[u32].New(0),
-    head: CodeChunk(next: 0, st: [0; 64], lo: [0; 64], hi: [0; 64]),
+    head: Zero[CodeChunk](),
 )
 
 /// FaultFilterHook installs f, called on a fault as f(context, kind, addr,
@@ -54,7 +54,10 @@ var Filters: FilterState = FilterState(
 /// O(1); allocates nothing.
 export FaultFilterHook(f: fn(*u8, u32, uint, uint): bool) {
     unsafe "the hook word is an atomic's memory" {
-        raw.Write(raw.PtrCast[raw.Atomic[u64], fn(*u8, u32, uint, uint): bool](raw.Of(&Filters.hook)), f)
+        raw.Write(
+            raw.PtrCast[raw.Atomic[u64], fn(*u8, u32, uint, uint): bool](raw.Of(&Filters.hook)),
+            f,
+        )
     }
     // Edge: the Store publishes the hook's bytes, written above, to the
     // handler's Load.
@@ -141,7 +144,11 @@ export CodeRegionRemove(lo: uint) {
             // word whose lo is this one stays live until the Cas below, and a
             // reader that read the slot before the Cas sees st change after.
             s := ChunkWord(cur, 2, k).Load()
-            if s & 3 == 2 && ChunkWord(cur, 0, k).Load() == u64(lo) && ChunkWord(cur, 2, k).Cas(s, s + 1) {
+            if s & 3 == 2 && ChunkWord(
+                cur,
+                0,
+                k,
+            ).Load() == u64(lo) && ChunkWord(cur, 2, k).Cas(s, s + 1) {
                 ChunkWord(cur, 0, k).Store(0)
                 ChunkWord(cur, 1, k).Store(0)
                 ChunkWord(cur, 2, k).Store(s + 2)
@@ -187,7 +194,10 @@ Filter(p: *u8, kind: u32, addr: uint, pc: uint): bool {
     }
     unsafe "p is the EXCEPTION_POINTERS the system passed; its ContextRecord is at 8; the hook's bytes were written before set" {
         c := raw.Read(raw.PtrCast[u8, *u8](raw.Offset(p, 8)))
-        f := raw.Read(raw.PtrCast[raw.Atomic[u64], fn(*u8, u32, uint, uint): bool](raw.Of(&Filters.hook)))
+        f := raw.Read(raw.PtrCast[
+            raw.Atomic[u64],
+            fn(*u8, u32, uint, uint): bool,
+        ](raw.Of(&Filters.hook)))
         return f(c, kind, addr, pc)
     }
 }

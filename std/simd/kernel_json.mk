@@ -179,7 +179,13 @@ JsonPutUtf8Raw(op: *u8, k: int, cp: int): int {
 /// Decodes a JSON string with escapes from text[start..end] (first '\' at first)
 /// into out (must hold at least end - start bytes) and returns the decoded str
 /// directly without a second UTF-8 validation pass.
-export JsonUnescapeStr(out: mut []u8, text: str, start: int, first: int, end: int): (ok: bool, err_off: int, s: str) from out {
+export JsonUnescapeStr(
+    out: mut []u8,
+    text: str,
+    start: int,
+    first: int,
+    end: int,
+): (ok: bool, err_off: int, s: str) from out {
     b := StrBytes(text)
     n := b.Len()
     if start < 1 || first < start || end < first || end >= n || b[start - 1] != 0x22 || b[end] != 0x22 || out.Len() < end - start {
@@ -232,7 +238,10 @@ export JsonUnescapeStr(out: mut []u8, text: str, start: int, first: int, end: in
                 }
                 var step := 6
                 if cp >= 0xD800 && cp <= 0xDBFF {
-                    if j +% 12 > end || raw.Read(raw.Offset(bp, j +% 6)) != 0x5C || raw.Read(raw.Offset(bp, j +% 7)) != 0x75 {
+                    if j +% 12 > end || raw.Read(raw.Offset(
+                        bp,
+                        j +% 6,
+                    )) != 0x5C || raw.Read(raw.Offset(bp, j +% 7)) != 0x75 {
                         return (ok: false, err_off: j, s: "")
                     }
                     lo := JsonHex4Raw(bp, j +% 8, end)

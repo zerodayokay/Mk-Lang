@@ -23,7 +23,15 @@ Blake3RotRV(x: simd.Vec[u32, 4], const n: int): simd.Vec[u32, 4] {
 }
 
 // Blake3GV is Blake3G on four chunks at once, one lane each.
-Blake3GV(s: mut [16]simd.Vec[u32, 4], a: int, b: int, c: int, d: int, x: simd.Vec[u32, 4], y: simd.Vec[u32, 4]) {
+Blake3GV(
+    s: mut [16]simd.Vec[u32, 4],
+    a: int,
+    b: int,
+    c: int,
+    d: int,
+    x: simd.Vec[u32, 4],
+    y: simd.Vec[u32, 4],
+) {
     s[a] = s[a] +% s[b] +% x
     s[d] = Blake3RotRV(s[d] ^ s[a], 16)
     s[c] = s[c] +% s[d]
@@ -36,9 +44,24 @@ Blake3GV(s: mut [16]simd.Vec[u32, 4], a: int, b: int, c: int, d: int, x: simd.Ve
 
 // Blake3RoundV is Blake3Round on four chunks at once, on the message
 // vectors x0 to x15 in their order for this round.
-Blake3RoundV(s: mut [16]simd.Vec[u32, 4], x0: simd.Vec[u32, 4], x1: simd.Vec[u32, 4], x2: simd.Vec[u32, 4], x3: simd.Vec[u32, 4],
-    x4: simd.Vec[u32, 4], x5: simd.Vec[u32, 4], x6: simd.Vec[u32, 4], x7: simd.Vec[u32, 4], x8: simd.Vec[u32, 4], x9: simd.Vec[u32, 4],
-    x10: simd.Vec[u32, 4], x11: simd.Vec[u32, 4], x12: simd.Vec[u32, 4], x13: simd.Vec[u32, 4], x14: simd.Vec[u32, 4], x15: simd.Vec[u32, 4]) {
+Blake3RoundV(s: mut [16]simd.Vec[
+    u32,
+    4,
+], x0: simd.Vec[u32, 4], x1: simd.Vec[u32, 4], x2: simd.Vec[u32, 4], x3: simd.Vec[u32, 4],
+    x4: simd.Vec[
+        u32,
+        4,
+    ], x5: simd.Vec[
+        u32,
+        4,
+    ], x6: simd.Vec[u32, 4], x7: simd.Vec[u32, 4], x8: simd.Vec[u32, 4], x9: simd.Vec[u32, 4],
+    x10: simd.Vec[
+        u32,
+        4,
+    ], x11: simd.Vec[
+        u32,
+        4,
+    ], x12: simd.Vec[u32, 4], x13: simd.Vec[u32, 4], x14: simd.Vec[u32, 4], x15: simd.Vec[u32, 4]) {
     Blake3GV(s, 0, 4, 8, 12, x0, x1)
     Blake3GV(s, 1, 5, 9, 13, x2, x3)
     Blake3GV(s, 2, 6, 10, 14, x4, x5)
@@ -79,8 +102,19 @@ Blake3Chunks4(data: []u8, chunk: u64): [4][8]u32 {
     c1 := chunk +% 1
     c2 := chunk +% 2
     c3 := chunk +% 3
-    lo := simd.Vec[u32, 4].FromArray([Trunc[u32](c0), Trunc[u32](c1), Trunc[u32](c2), Trunc[u32](c3)])
-    hi := simd.Vec[u32, 4].FromArray([Trunc[u32](c0 >> 32), Trunc[u32](c1 >> 32), Trunc[u32](c2 >> 32), Trunc[u32](c3 >> 32)])
+    lo := simd.Vec[
+        u32,
+        4,
+    ].FromArray([Trunc[u32](c0), Trunc[u32](c1), Trunc[u32](c2), Trunc[u32](c3)])
+    hi := simd.Vec[
+        u32,
+        4,
+    ].FromArray([
+        Trunc[u32](c0 >> 32),
+        Trunc[u32](c1 >> 32),
+        Trunc[u32](c2 >> 32),
+        Trunc[u32](c3 >> 32),
+    ])
     var h: [8]simd.Vec[u32, 4] = [simd.Vec[u32, 4].Zero(); 8]
     for k in 0..8 {
         h[k] = simd.Vec[u32, 4].Splat(Blake3IV[k])
@@ -102,13 +136,139 @@ Blake3Chunks4(data: []u8, chunk: u64): [4][8]u32 {
             simd.Vec[u32, 4].Splat(Blake3IV[0]), simd.Vec[u32, 4].Splat(Blake3IV[1]),
             simd.Vec[u32, 4].Splat(Blake3IV[2]), simd.Vec[u32, 4].Splat(Blake3IV[3]),
             lo, hi, simd.Vec[u32, 4].Splat(64), simd.Vec[u32, 4].Splat(flags)]
-        Blake3RoundV(mut s, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])
-        Blake3RoundV(mut s, m[2], m[6], m[3], m[10], m[7], m[0], m[4], m[13], m[1], m[11], m[12], m[5], m[9], m[14], m[15], m[8])
-        Blake3RoundV(mut s, m[3], m[4], m[10], m[12], m[13], m[2], m[7], m[14], m[6], m[5], m[9], m[0], m[11], m[15], m[8], m[1])
-        Blake3RoundV(mut s, m[10], m[7], m[12], m[9], m[14], m[3], m[13], m[15], m[4], m[0], m[11], m[2], m[5], m[8], m[1], m[6])
-        Blake3RoundV(mut s, m[12], m[13], m[9], m[11], m[15], m[10], m[14], m[8], m[7], m[2], m[5], m[3], m[0], m[1], m[6], m[4])
-        Blake3RoundV(mut s, m[9], m[14], m[11], m[5], m[8], m[12], m[15], m[1], m[13], m[3], m[0], m[10], m[2], m[6], m[4], m[7])
-        Blake3RoundV(mut s, m[11], m[15], m[5], m[0], m[1], m[9], m[8], m[6], m[14], m[10], m[2], m[12], m[3], m[4], m[7], m[13])
+        Blake3RoundV(
+            mut s,
+            m[0],
+            m[1],
+            m[2],
+            m[3],
+            m[4],
+            m[5],
+            m[6],
+            m[7],
+            m[8],
+            m[9],
+            m[10],
+            m[11],
+            m[12],
+            m[13],
+            m[14],
+            m[15],
+        )
+        Blake3RoundV(
+            mut s,
+            m[2],
+            m[6],
+            m[3],
+            m[10],
+            m[7],
+            m[0],
+            m[4],
+            m[13],
+            m[1],
+            m[11],
+            m[12],
+            m[5],
+            m[9],
+            m[14],
+            m[15],
+            m[8],
+        )
+        Blake3RoundV(
+            mut s,
+            m[3],
+            m[4],
+            m[10],
+            m[12],
+            m[13],
+            m[2],
+            m[7],
+            m[14],
+            m[6],
+            m[5],
+            m[9],
+            m[0],
+            m[11],
+            m[15],
+            m[8],
+            m[1],
+        )
+        Blake3RoundV(
+            mut s,
+            m[10],
+            m[7],
+            m[12],
+            m[9],
+            m[14],
+            m[3],
+            m[13],
+            m[15],
+            m[4],
+            m[0],
+            m[11],
+            m[2],
+            m[5],
+            m[8],
+            m[1],
+            m[6],
+        )
+        Blake3RoundV(
+            mut s,
+            m[12],
+            m[13],
+            m[9],
+            m[11],
+            m[15],
+            m[10],
+            m[14],
+            m[8],
+            m[7],
+            m[2],
+            m[5],
+            m[3],
+            m[0],
+            m[1],
+            m[6],
+            m[4],
+        )
+        Blake3RoundV(
+            mut s,
+            m[9],
+            m[14],
+            m[11],
+            m[5],
+            m[8],
+            m[12],
+            m[15],
+            m[1],
+            m[13],
+            m[3],
+            m[0],
+            m[10],
+            m[2],
+            m[6],
+            m[4],
+            m[7],
+        )
+        Blake3RoundV(
+            mut s,
+            m[11],
+            m[15],
+            m[5],
+            m[0],
+            m[1],
+            m[9],
+            m[8],
+            m[6],
+            m[14],
+            m[10],
+            m[2],
+            m[12],
+            m[3],
+            m[4],
+            m[7],
+            m[13],
+        )
         for k in 0..8 {
             h[k] = s[k] ^ s[k + 8]
         }

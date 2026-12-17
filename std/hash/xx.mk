@@ -261,7 +261,16 @@ XxAcc(acc: mut [8]u64, b: []u8, i: int, key: &[24]u64, m: int) {
 // XxLong is XXH3-64 for lengths over 240.
 XxLong(data: []u8): u64 {
     n := data.Len()
-    var acc: [8]u64 = [XxPrime32C, XxPrime1, XxPrime2, XxPrime3, XxPrime4, XxPrime32B, XxPrime5, XxPrime32A]
+    var acc: [8]u64 = [
+        XxPrime32C,
+        XxPrime1,
+        XxPrime2,
+        XxPrime3,
+        XxPrime4,
+        XxPrime32B,
+        XxPrime5,
+        XxPrime32A,
+    ]
     blocks := (n - 1) / 1024
     for k in 0..blocks {
         blk := data[1024 * k..n][0..1024]

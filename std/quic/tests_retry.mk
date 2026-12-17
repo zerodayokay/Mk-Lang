@@ -50,17 +50,41 @@ test "RFC 9000 8.1: Retry token seal, verify, address binding, expiry, tampering
     // Wrong IP or wrong port -> InvalidRetry.
     bad_ip := TestV4(192, 0, 2, 11, 12345)
     bad_port := TestV4(192, 0, 2, 10, 12346)
-    Assert(IsInvalidRetryRes(VerifyRetryToken(&key, tok[0..tlen], &bad_ip, now_ns, RetryTokenMaxAgeNs)))
-    Assert(IsInvalidRetryRes(VerifyRetryToken(&key, tok[0..tlen], &bad_port, now_ns, RetryTokenMaxAgeNs)))
+    Assert(IsInvalidRetryRes(VerifyRetryToken(
+        &key,
+        tok[0..tlen],
+        &bad_ip,
+        now_ns,
+        RetryTokenMaxAgeNs,
+    )))
+    Assert(IsInvalidRetryRes(VerifyRetryToken(
+        &key,
+        tok[0..tlen],
+        &bad_port,
+        now_ns,
+        RetryTokenMaxAgeNs,
+    )))
 
     // Expired token (> 10s) -> InvalidRetry.
-    Assert(IsInvalidRetryRes(VerifyRetryToken(&key, tok[0..tlen], &cli, now_ns + RetryTokenMaxAgeNs + 1, RetryTokenMaxAgeNs)))
+    Assert(IsInvalidRetryRes(VerifyRetryToken(
+        &key,
+        tok[0..tlen],
+        &cli,
+        now_ns + RetryTokenMaxAgeNs + 1,
+        RetryTokenMaxAgeNs,
+    )))
 
     // Tampered ciphertext -> InvalidRetry.
     var bad_tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
     (mut bad_tok[0..tlen]).CopyFrom(tok[0..tlen])
     bad_tok[tlen - 1] = bad_tok[tlen - 1] ^ 0x01
-    Assert(IsInvalidRetryRes(VerifyRetryToken(&key, bad_tok[0..tlen], &cli, now_ns, RetryTokenMaxAgeNs)))
+    Assert(IsInvalidRetryRes(VerifyRetryToken(
+        &key,
+        bad_tok[0..tlen],
+        &cli,
+        now_ns,
+        RetryTokenMaxAgeNs,
+    )))
 
     // Non-Retry marker prefix -> NotRetry.
     var unk: [16]u8 = [0x01; 16]

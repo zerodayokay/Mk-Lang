@@ -890,7 +890,13 @@ StepPtr(base: *u8, byte_off: int): *u8 {
     }
 }
 
-export SharedBytesCopy8(dst: &SharedBytesCore, dst_off: int, src: &SharedBytesCore, src_off: int, count: int) {
+export SharedBytesCopy8(
+    dst: &SharedBytesCore,
+    dst_off: int,
+    src: &SharedBytesCore,
+    src_off: int,
+    count: int,
+) {
     d := SpanPtr(dst, dst_off, 1, count)
     s := SpanPtr(src, src_off, 1, count)
     if count == 0 {
@@ -916,7 +922,13 @@ export SharedBytesFill8(dst: &SharedBytesCore, dst_off: int, v: u8, count: int) 
     }
 }
 
-export SharedBytesCopy16(dst: &SharedBytesCore, dst_off: int, src: &SharedBytesCore, src_off: int, count: int) {
+export SharedBytesCopy16(
+    dst: &SharedBytesCore,
+    dst_off: int,
+    src: &SharedBytesCore,
+    src_off: int,
+    count: int,
+) {
     d := SpanPtr(dst, dst_off, 2, count)
     s := SpanPtr(src, src_off, 2, count)
     if count == 0 {
@@ -942,7 +954,13 @@ export SharedBytesFill16(dst: &SharedBytesCore, dst_off: int, v: u16, count: int
     }
 }
 
-export SharedBytesCopy32(dst: &SharedBytesCore, dst_off: int, src: &SharedBytesCore, src_off: int, count: int) {
+export SharedBytesCopy32(
+    dst: &SharedBytesCore,
+    dst_off: int,
+    src: &SharedBytesCore,
+    src_off: int,
+    count: int,
+) {
     d := SpanPtr(dst, dst_off, 4, count)
     s := SpanPtr(src, src_off, 4, count)
     if count == 0 {
@@ -968,7 +986,13 @@ export SharedBytesFill32(dst: &SharedBytesCore, dst_off: int, v: u32, count: int
     }
 }
 
-export SharedBytesCopy64(dst: &SharedBytesCore, dst_off: int, src: &SharedBytesCore, src_off: int, count: int) {
+export SharedBytesCopy64(
+    dst: &SharedBytesCore,
+    dst_off: int,
+    src: &SharedBytesCore,
+    src_off: int,
+    count: int,
+) {
     d := SpanPtr(dst, dst_off, 8, count)
     s := SpanPtr(src, src_off, 8, count)
     if count == 0 {

@@ -124,22 +124,18 @@ CommandStream.New(a: &Alloc): CommandStream {
     return CommandStream(
         chunk_ids: HeapList[int].New(a),
         cur_chunk: -1,
-        cur_word: 0,
-        cmd_count: 0,
-        first_error: none,
         barriers: HeapList[BarrierItem].New(a),
         passes: HeapList[PassStreamRec].New(a),
         labels: HeapList[u8].New(a),
         undo: HeapList[UndoOp].New(a),
         touched_slots: HeapList[u64].New(a),
-        debug_depth: 0,
-        pass_debug_base: 0,
+        ..zero
     )
 }
 
 CommandStream.RecordError(mut self, misuse: Misuse, at: int) {
     match self.first_error {
-        none { self.first_error = some(Invalid(misuse: misuse, at: at)) }
+        none { self.first_error = some(Invalid(misuse, at)) }
         some(_) {}
     }
 }
@@ -148,7 +144,12 @@ CommandStream.HasError(&self): bool {
     return self.first_error.IsSome()
 }
 
-CommandStream.EnsureSpace(mut self, a: &Alloc into pool, pool: mut ChunkPool, words: int): OutOfMemory!bool {
+CommandStream.EnsureSpace(
+    mut self,
+    a: &Alloc into pool,
+    pool: mut ChunkPool,
+    words: int,
+): OutOfMemory!bool {
     if self.cmd_count >= MaxStreamCommands {
         self.RecordError(Misuse.TooManyCommands, self.cmd_count)
         return false
@@ -165,7 +166,12 @@ CommandStream.EnsureSpace(mut self, a: &Alloc into pool, pool: mut ChunkPool, wo
     return true
 }
 
-CommandStream.Write1(mut self, a: &Alloc into pool, pool: mut ChunkPool, w0: u64): OutOfMemory!void {
+CommandStream.Write1(
+    mut self,
+    a: &Alloc into pool,
+    pool: mut ChunkPool,
+    w0: u64,
+): OutOfMemory!void {
     if !try self.EnsureSpace(a, pool, 1) {
         return
     }
@@ -176,7 +182,13 @@ CommandStream.Write1(mut self, a: &Alloc into pool, pool: mut ChunkPool, w0: u64
     self.cmd_count += 1
 }
 
-CommandStream.Write2(mut self, a: &Alloc into pool, pool: mut ChunkPool, w0: u64, w1: u64): OutOfMemory!StreamLoc {
+CommandStream.Write2(
+    mut self,
+    a: &Alloc into pool,
+    pool: mut ChunkPool,
+    w0: u64,
+    w1: u64,
+): OutOfMemory!StreamLoc {
     if !try self.EnsureSpace(a, pool, 2) {
         return StreamLoc(chunk_idx: -1, word_idx: -1)
     }
@@ -190,7 +202,14 @@ CommandStream.Write2(mut self, a: &Alloc into pool, pool: mut ChunkPool, w0: u64
     return StreamLoc(chunk_idx: ci, word_idx: wi)
 }
 
-CommandStream.Write3(mut self, a: &Alloc into pool, pool: mut ChunkPool, w0: u64, w1: u64, w2: u64): OutOfMemory!void {
+CommandStream.Write3(
+    mut self,
+    a: &Alloc into pool,
+    pool: mut ChunkPool,
+    w0: u64,
+    w1: u64,
+    w2: u64,
+): OutOfMemory!void {
     if !try self.EnsureSpace(a, pool, 3) {
         return
     }
@@ -203,7 +222,15 @@ CommandStream.Write3(mut self, a: &Alloc into pool, pool: mut ChunkPool, w0: u64
     self.cmd_count += 1
 }
 
-CommandStream.Write4(mut self, a: &Alloc into pool, pool: mut ChunkPool, w0: u64, w1: u64, w2: u64, w3: u64): OutOfMemory!void {
+CommandStream.Write4(
+    mut self,
+    a: &Alloc into pool,
+    pool: mut ChunkPool,
+    w0: u64,
+    w1: u64,
+    w2: u64,
+    w3: u64,
+): OutOfMemory!void {
     if !try self.EnsureSpace(a, pool, 4) {
         return
     }
@@ -217,7 +244,12 @@ CommandStream.Write4(mut self, a: &Alloc into pool, pool: mut ChunkPool, w0: u64
     self.cmd_count += 1
 }
 
-CommandStream.WriteSlice(mut self, a: &Alloc into pool, pool: mut ChunkPool, words: []u64): OutOfMemory!StreamLoc {
+CommandStream.WriteSlice(
+    mut self,
+    a: &Alloc into pool,
+    pool: mut ChunkPool,
+    words: []u64,
+): OutOfMemory!StreamLoc {
     n := words.Len()
     if !try self.EnsureSpace(a, pool, n) {
         return StreamLoc(chunk_idx: -1, word_idx: -1)
@@ -233,7 +265,14 @@ CommandStream.WriteSlice(mut self, a: &Alloc into pool, pool: mut ChunkPool, wor
     return StreamLoc(chunk_idx: ci, word_idx: wi)
 }
 
-CommandStream.PatchBarrierRef(mut self, pool: mut ChunkPool, loc: StreamLoc, start: u32, count: u32, flags: u16) {
+CommandStream.PatchBarrierRef(
+    mut self,
+    pool: mut ChunkPool,
+    loc: StreamLoc,
+    start: u32,
+    count: u32,
+    flags: u16,
+) {
     if loc.chunk_idx < 0 || loc.chunk_idx >= self.chunk_ids.Len() {
         return
     }
@@ -264,8 +303,7 @@ CommandStream.ResetKeepChunks(mut self) {
 }
 
 CommandStream.RecycleToPool(mut self, a: &Alloc, pool: mut ChunkPool, serial: u64, free_now: bool) {
-    for self.chunk_ids.Len() > 0 {
-        cid := self.chunk_ids.Pop().Must()
+    for cid := self.chunk_ids.Pop() {
         if free_now {
             pool.ReturnFree(a, cid)
         } else {
@@ -276,7 +314,15 @@ CommandStream.RecycleToPool(mut self, a: &Alloc, pool: mut ChunkPool, serial: u6
 }
 
 CommandStream.FreeAll(self, a: &Alloc) {
-    CommandStream(chunk_ids, cur_chunk: _, cur_word: _, cmd_count: _, first_error: _, barriers, passes, labels, undo, touched_slots, debug_depth: _, pass_debug_base: _) := self
+    CommandStream(
+        chunk_ids,
+        barriers,
+        passes,
+        labels,
+        undo,
+        touched_slots,
+        ..
+    ) := self
     chunk_ids.Free(a)
     barriers.Free(a)
     passes.Free(a)

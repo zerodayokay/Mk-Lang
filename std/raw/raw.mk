@@ -167,7 +167,14 @@ export Atomic[T].XorOrd(&self, x: T, const o: u8): T
 /// failure. ok reports whether it wrote, and value is what the word held.
 /// A weak CasOrd may fail even when the word holds old, so call it in a
 /// loop.
-export Atomic[T].CasOrd(&self, old: T, new: T, const s: u8, const f: u8, const weak: bool): (ok: bool, value: T)
+export Atomic[T].CasOrd(
+    &self,
+    old: T,
+    new: T,
+    const s: u8,
+    const f: u8,
+    const weak: bool,
+): (ok: bool, value: T)
     requires s <= 4
     requires f == 0 || f == 1 || f == 4
 /// FenceOrd is a fence with order o: acquire, release, acquire-release or

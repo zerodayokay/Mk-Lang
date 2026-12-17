@@ -13,7 +13,7 @@ AssertFrameErr(payload: []u8, client: bool, want_code: u64, ranges: mut []AckRan
     for {
         f := it.Next(ranges) else e {
             match e {
-                TransportError(code, frame: _) {
+                TransportError(code, ..) {
                     Assert(code == want_code)
                     return
                 }
@@ -348,10 +348,7 @@ test "frame_write.mk: all 20 frame types round-trip and return none when out is 
     var out_r: [4]AckRange = [AckRange(lo: 0, hi: 0); 4]
     var it := FrameIter.New(buf[0..pos], true)
     var count := 0
-    for {
-        f := it.Next(mut out_r).Must() else {
-            break
-        }
+    for f := it.Next(mut out_r).Must() {
         _ = f
         count += 1
     }

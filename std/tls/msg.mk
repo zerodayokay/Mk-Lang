@@ -87,7 +87,7 @@ ParseClientHello(body: []u8): Protocol!ClientHello from body {
     exts := try c.Vec16(8, 65535)
     try c.Done()
     try ExtCheck(exts)
-    return ClientHello(version: version, random: random, legacy_id: legacy_id, suites: suites, compression: compression, exts: exts)
+    return ClientHello(version, random, legacy_id, suites, compression, exts)
 }
 
 // WriteClientHello writes m as a whole handshake message.
@@ -135,8 +135,8 @@ ParseServerHello(body: []u8): Protocol!ServerHello from body {
     }
     try c.Done()
     try ExtCheck(exts)
-    return ServerHello(version: version, random: random, legacy_id: legacy_id, suite: suite, compression: compression,
-        has_exts: has_exts, exts: exts)
+    return ServerHello(version, random, legacy_id, suite, compression,
+        has_exts, exts)
 }
 
 // ServerHello.IsRetry reports whether the message is a
@@ -196,7 +196,7 @@ ParseCertificateRequest(body: []u8): Protocol!CertificateRequest from body {
     exts := try c.Vec16(2, 65535)
     try c.Done()
     try ExtCheck(exts)
-    return CertificateRequest(context: context, exts: exts)
+    return CertificateRequest(context, exts)
 }
 
 // WriteCertificateRequest writes m as a whole handshake message.
@@ -227,7 +227,7 @@ ParseCertificate(body: []u8): Protocol!Certificate from body {
     for x := try e.Next() {
         try ExtCheck(x.exts)
     }
-    return Certificate(context: context, list: list)
+    return Certificate(context, list)
 }
 
 // CertEntries reads a certificate_list's entries in order.
@@ -286,7 +286,7 @@ ParseCertificateVerify(body: []u8): Protocol!CertificateVerify from body {
     scheme := try c.U16()
     signature := try c.Vec16(0, 65535)
     try c.Done()
-    return CertificateVerify(scheme: scheme, signature: signature)
+    return CertificateVerify(scheme, signature)
 }
 
 // WriteCertificateVerify writes m as a whole handshake message.
@@ -336,7 +336,7 @@ ParseNewTicket(body: []u8): Protocol!NewTicket from body {
     exts := try c.Vec16(0, 65534)
     try c.Done()
     try ExtCheck(exts)
-    return NewTicket(lifetime: lifetime, age_add: age_add, nonce: nonce, ticket: ticket, exts: exts)
+    return NewTicket(lifetime, age_add, nonce, ticket, exts)
 }
 
 // WriteNewTicket writes m as a whole handshake message.

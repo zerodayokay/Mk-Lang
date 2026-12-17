@@ -31,9 +31,7 @@ CnFetchIn(c: &Client, h: &Heap, io: Io, u: str, want: str, d: i64): int {
 CnFetchSweep(io: Io, h: &Heap, port: int, path: str, want: str): bool {
     var ab: [64]u8 = [0; 64]
     addr := CnAddr(mut ab, "127.0.0.1:", port, "")
-    l := net.Listen(io, addr) else {
-        return false
-    }
+    l := net.Listen(io, addr) else return false
     n := raw.Atomic[u32].New(0)
     var ok := true
     var c := Client.New(h, DefaultClientLimits)
@@ -118,9 +116,7 @@ CnReadAll(ex: mut Exchange, buf: mut []u8): int {
     var r := ex.Body(mut none_buf)
     var n := 0
     for n < buf.Len() {
-        k := r.Read(mut buf[n..buf.Len()]) else {
-            return -1
-        }
+        k := r.Read(mut buf[n..buf.Len()]) else return -1
         if k == 0 {
             return n
         }
@@ -133,9 +129,7 @@ CnReadAll(ex: mut Exchange, buf: mut []u8): int {
 CnReadOnce(ex: mut Exchange, buf: mut []u8): int {
     var none_buf: [0]u8 = []
     var r := ex.Body(mut none_buf)
-    k := r.Read(buf) else {
-        return -1
-    }
+    k := r.Read(buf) else return -1
     return k
 }
 
@@ -144,18 +138,12 @@ CnReadOnce(ex: mut Exchange, buf: mut []u8): int {
 // the read failed, a later read with no deadline failed too, and Close
 // left the pool empty; 0 otherwise.
 CnBodyOnce(c: &Client, h: &Heap, io: Io, u: str, d: i64): int {
-    var ar := Arena.New(h) else {
-        return 0
-    }
+    var ar := Arena.New(h) else return 0
     defer ar.Free()
-    pu := url.Parse(&ar, u, none) else {
-        return 0
-    }
+    pu := url.Parse(&ar, u, none) else return 0
     hs := List[Header].New(&ar).Done()
     req := ClientRequest(method: "GET", url: &pu, headers: hs[..], body: "".AsBytes())
-    var ex := c.Do(&ar, io, &req) else {
-        return 0
-    }
+    var ex := c.Do(&ar, io, &req) else return 0
     var buf: [16]u8 = [0; 16]
     var got := 0
     scope s := io.Scope() {
@@ -187,9 +175,7 @@ CnBodyOnce(c: &Client, h: &Heap, io: Io, u: str, d: i64): int {
 // CnBodySweep: the body read of /slowbody under each deadline from 0 to
 // CnSpan ms is whole or Failed, and both happen.
 CnBodySweep(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7453") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7453") else return false
     n := raw.Atomic[u32].New(0)
     var ok := true
     var c := Client.New(h, DefaultClientLimits)
@@ -224,9 +210,7 @@ test "an Exchange's body read interrupted at each await point fails every later 
 // CnCancelledRead: a body read in a scope already cancelled, with no byte
 // buffered, fails, and so does the next read in a live scope.
 CnCancelledRead(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7454") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7454") else return false
     n := raw.Atomic[u32].New(0)
     var ok := false
     var c := Client.New(h, DefaultClientLimits)
@@ -241,18 +225,12 @@ CnCancelledRead(io: Io, h: &Heap): bool {
 }
 
 CnCancelledOnce(c: &Client, h: &Heap, io: Io): bool {
-    var ar := Arena.New(h) else {
-        return false
-    }
+    var ar := Arena.New(h) else return false
     defer ar.Free()
-    pu := url.Parse(&ar, "http://127.0.0.1:7454/slowbody", none) else {
-        return false
-    }
+    pu := url.Parse(&ar, "http://127.0.0.1:7454/slowbody", none) else return false
     hs := List[Header].New(&ar).Done()
     req := ClientRequest(method: "GET", url: &pu, headers: hs[..], body: "".AsBytes())
-    var ex := c.Do(&ar, io, &req) else {
-        return false
-    }
+    var ex := c.Do(&ar, io, &req) else return false
     var buf: [16]u8 = [0; 16]
     // "ab" came with the head; read it, so the next read must wait.
     first := CnReadOnce(mut ex, mut buf[0..2])
@@ -289,9 +267,7 @@ CnLate(c: &CnApp, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Li
 
 // CnServeOne accepts one connection and serves it with ServeConnLoop.
 CnServeOne(io: Io, l: &net.Listener, h: &Heap) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     conn := st.Conn()
     app := CnApp(n: 0)
     ServeOwned(conn, h, io, &DefaultServerOptions, &app, CnLate)
@@ -299,9 +275,7 @@ CnServeOne(io: Io, l: &net.Listener, h: &Heap) {
 
 // CnCancelAt cancels s after ms milliseconds.
 CnCancelAt(s: &Scope, io: Io, ms: i64) {
-    io.Sleep(time.Millis(ms)) else {
-        return
-    }
+    io.Sleep(time.Millis(ms)) else return
     s.Cancel()
 }
 
@@ -318,9 +292,7 @@ CnServer(io: Io, l: &net.Listener, h: &Heap) {
 // The client reads the connection's end with no byte of either reply:
 // the connection was closed, and the second request never served.
 CnWriteCut(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7455") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7455") else return false
     var total := -1
     scope top := io.Scope() {
         top.go CnServer(io, &l, h)
@@ -333,10 +305,11 @@ CnWriteCut(io: Io, h: &Heap): bool {
 // CnPipelined dials, sends two requests at once and counts the bytes read
 // until the connection's end; -1 on an error.
 CnPipelined(io: Io): int {
-    c := net.Dial(io, "127.0.0.1:7455") else {
-        return -1
-    }
-    c.WriteAll(io, "GET /a HTTP/1.1\r\nHost: x\r\n\r\nGET /b HTTP/1.1\r\nHost: x\r\n\r\n".AsBytes()) else {
+    c := net.Dial(io, "127.0.0.1:7455") else return -1
+    c.WriteAll(
+        io,
+        "GET /a HTTP/1.1\r\nHost: x\r\n\r\nGET /b HTTP/1.1\r\nHost: x\r\n\r\n".AsBytes(),
+    ) else {
         c.Close()
         return -1
     }

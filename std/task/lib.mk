@@ -47,9 +47,7 @@ struct LibWords {
     nmade: raw.Atomic[u32]
 }
 
-var Lib: LibWords = LibWords(state: raw.Atomic[u32].New(0), calls: raw.Atomic[u32].New(0), carriers: raw.Atomic[u32].New(0),
-    stack: raw.Atomic[u64].New(0), c0: raw.Atomic[u64].New(0), semlock: raw.Atomic[u32].New(0), sems: raw.Atomic[u64].New(0),
-    nfree: raw.Atomic[u32].New(0), nmade: raw.Atomic[u32].New(0))
+var Lib: LibWords = Zero[LibWords]()
 
 // SemPool is the semaphores RunFromC's callers wait on, made once each and
 // reused (a Windows semaphore is a handle): free holds the indices of the
@@ -192,7 +190,7 @@ StartLibrary(carriers: u32, stack_reserve: u64) {
     LibStack.bytes.Store(Trunc[u64](stack))
     // boot.sp is the environment's start stack: TaskInit reads MK_CARRIERS
     // and the test settings from it, as an executable's from its own.
-    var boot := Boot(sp: env, backend: backend, lo: 0, hi: 0, want: int(carriers), lib: true)
+    var boot := Boot(sp: env, backend, lo: 0, hi: 0, want: int(carriers), lib: true)
     unsafe "boot lives in this frame until carrier 0 published the TaskState page, after its last read" {
         r := sys.ThreadStartJoin(LibCarrier0, raw.PtrCast[Boot, u8](raw.Of(&boot)), stack)
         if r.err != core.SysErr.None {
@@ -309,7 +307,12 @@ export FromCNeeded(): bool {
     if s != LibRunning && (s == LibStopped || MkLibStart(0, 0) == 2) {
         // Edge: the count given back; the process ends in the report.
         _ = Lib.calls.Add(0xFFFF_FFFF)
-        rt.Report(rt.PanicSuspendInCallback, raw.Null[rt.Site](), rt.PanicText(rt.PanicSuspendInCallback), "a call after the library's stop")
+        rt.Report(
+            rt.PanicSuspendInCallback,
+            raw.Null[rt.Site](),
+            rt.PanicText(rt.PanicSuspendInCallback),
+            "a call after the library's stop",
+        )
     }
     if rt.SysStackOf(rt.StackPointer()) >= 0 || !raw.IsNull(rt.ActiveCarrierSlot()) {
         // Edge: uncounted at once; this call is direct.
@@ -335,7 +338,7 @@ struct FromCReq {
 /// ready from a foreign thread (the global queue and a carrier's wake)
 /// and a semaphore post and wait.
 export RunFromC(entry: fn(*u8), frame: *u8) {
-    var req := FromCReq(entry: entry, frame: frame, sem: TakeSem())
+    var req := FromCReq(entry, frame, sem: TakeSem())
     need := TopBytes + FrameReserve
     var h := rt.TakeSlot(rt.ClassDefault)
     if raw.IsNull(h) || !rt.GrowTop(h, need) {

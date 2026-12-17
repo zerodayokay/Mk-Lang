@@ -86,7 +86,7 @@ ScanInt(b: []u8, i0: int): Syntax!IntScan {
         mag = mag * 10 + d
         i = i +% 1
     }
-    return IntScan(end: end, neg: neg, mag: mag, fits: fits)
+    return IntScan(end, neg, mag, fits)
 }
 
 // SignedOf is the i64 of a scan that fits, or none past i64's range.
@@ -110,9 +110,7 @@ SignedOf(s: &IntScan): ?i64 {
 // f32's range, as Go's strconv.ParseFloat(t, 32). The text is a JSON number
 // (or a Number made by hand, which ParseFloat may refuse: none).
 NearestF32(t: str): ?f32 {
-    d := t.ParseFloat() else {
-        return none
-    }
+    d := t.ParseFloat() else return none
     neg := d < 0.0
     ad := if neg { -d } else { d }
     var r: f32 = 0.0

@@ -127,12 +127,8 @@ export KeychainRoots(out: mut []u8): OsResult {
 
 // KcRead is KeychainRoots with both frameworks open.
 KcRead(sec: uint, cf: uint, out: mut []u8): OsResult {
-    e := KcFind(sec, cf) else {
-        return NotBuilt()
-    }
-    k := KcMakeKeys(&e) else {
-        return OsResult(value: 0, err: core.SysErr.Other, os: 0)
-    }
+    e := KcFind(sec, cf) else return NotBuilt()
+    k := KcMakeKeys(&e) else return OsResult(value: 0, err: core.SysErr.Other, os: 0)
     var at := 0
     for domain in [KcUser, KcAdmin, KcSystem] {
         (st, arr) := KcCopyCerts(&e, domain)
@@ -211,9 +207,7 @@ KcVerdict(e: &KcEntries, k: &KcKeys, cert: uint, domain: u32): u8 {
             verdict = KcTrustRoot
             break
         }
-        v := KcNumber(e, r) else {
-            continue
-        }
+        v := KcNumber(e, r) else continue
         if v == i32(KcTrustRoot) || v == i32(KcTrustAsRoot) || v == i32(KcDeny) {
             verdict = Trunc[u8](v)
             break
@@ -243,11 +237,20 @@ KcForSsl(e: &KcEntries, k: &KcKeys, d: uint): bool {
 // KcFind is every entry's address, or none when one is missing.
 KcFind(sec: uint, cf: uint): ?KcEntries {
     e := KcEntries(copy_certs: KcSym(sec, "SecTrustSettingsCopyCertificates"),
-        copy_settings: KcSym(sec, "SecTrustSettingsCopyTrustSettings"), cert_data: KcSym(sec, "SecCertificateCopyData"),
+        copy_settings: KcSym(
+            sec,
+            "SecTrustSettingsCopyTrustSettings",
+        ), cert_data: KcSym(sec, "SecCertificateCopyData"),
         policy_props: KcSym(sec, "SecPolicyCopyProperties"), count: KcSym(cf, "CFArrayGetCount"),
-        at: KcSym(cf, "CFArrayGetValueAtIndex"), data_len: KcSym(cf, "CFDataGetLength"), data_ptr: KcSym(cf, "CFDataGetBytePtr"),
+        at: KcSym(
+            cf,
+            "CFArrayGetValueAtIndex",
+        ), data_len: KcSym(cf, "CFDataGetLength"), data_ptr: KcSym(cf, "CFDataGetBytePtr"),
         dict_get: KcSym(cf, "CFDictionaryGetValue"), num_get: KcSym(cf, "CFNumberGetValue"),
-        str_make: KcSym(cf, "CFStringCreateWithBytes"), equal: KcSym(cf, "CFEqual"), release: KcSym(cf, "CFRelease"))
+        str_make: KcSym(
+            cf,
+            "CFStringCreateWithBytes",
+        ), equal: KcSym(cf, "CFEqual"), release: KcSym(cf, "CFRelease"))
     for x in [e.copy_certs, e.copy_settings, e.cert_data, e.policy_props, e.count, e.at, e.data_len, e.data_ptr, e.dict_get,
         e.num_get, e.str_make, e.equal, e.release] {
         if x == 0 {
@@ -259,17 +262,21 @@ KcFind(sec: uint, cf: uint): ?KcEntries {
 
 // KcSym is the address of name in the library h, 0 when it has none.
 KcSym(h: uint, name: str): uint {
-    p := DlSymbol(h, name) else {
-        return 0
-    }
+    p := DlSymbol(h, name) else return 0
     return raw.Addr(p)
 }
 
 // KcMakeKeys creates the keys, or none (with none left) when one cannot
 // be made.
 KcMakeKeys(e: &KcEntries): ?KcKeys {
-    var k := KcKeys(policy: KcString(e, "kSecTrustSettingsPolicy"), policy_string: KcString(e, "kSecTrustSettingsPolicyString"),
-        result: KcString(e, "kSecTrustSettingsResult"), oid: KcString(e, "SecPolicyOid"), ssl: KcString(e, "1.2.840.113635.100.1.3"))
+    var k := KcKeys(policy: KcString(e, "kSecTrustSettingsPolicy"), policy_string: KcString(
+        e,
+        "kSecTrustSettingsPolicyString",
+    ),
+        result: KcString(
+            e,
+            "kSecTrustSettingsResult",
+        ), oid: KcString(e, "SecPolicyOid"), ssl: KcString(e, "1.2.840.113635.100.1.3"))
     if k.policy == 0 || k.policy_string == 0 || k.result == 0 || k.oid == 0 || k.ssl == 0 {
         KcFreeKeys(e, &k)
         return none
@@ -299,7 +306,7 @@ KcCopyCerts(e: &KcEntries, domain: u32): (st: i32, arr: uint) {
         f := raw.FnFromAddr[fn(u32, *uint): i32](e.copy_certs)
         st = f(domain, raw.OfMut(mut arr))
     }
-    return (st: st, arr: arr)
+    return (st, arr)
 }
 
 // KcCopySettings is SecTrustSettingsCopyTrustSettings(cert, domain,
@@ -311,7 +318,7 @@ KcCopySettings(e: &KcEntries, cert: uint, domain: u32): (st: i32, arr: uint) {
         f := raw.FnFromAddr[fn(uint, u32, *uint): i32](e.copy_settings)
         st = f(cert, domain, raw.OfMut(mut arr))
     }
-    return (st: st, arr: arr)
+    return (st, arr)
 }
 
 // KcCertData is SecCertificateCopyData(cert), 0 when it fails.

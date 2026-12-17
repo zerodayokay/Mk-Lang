@@ -237,23 +237,36 @@ MacCloseFileFd(st: *MacWatch, ent: *MacSnapEnt) {
 }
 
 // MacScanDir snapshots all entries of path_c into a freshly mapped MacSnapEnt
-// array (growing up to MacSnapHardMax); sets overflow on cap/name overflow.
-MacScanDir(path_c: *u8): (ptr: *MacSnapEnt, count: int, cap: int, bytes: int, overflow: bool) {
+// array (growing up to MacSnapHardMax); sets overflow on cap/name overflow, or
+// returns none if the initial mapping fails.
+MacScanDir(path_c: *u8): ?(ptr: *MacSnapEnt, count: int, cap: int, bytes: int, overflow: bool) {
     unsafe "path_c is NUL-terminated" {
         var cap := MacSnapInitCap
         var bytes := MacPageRound(cap * SizeOf[MacSnapEnt]())
         var mem := Map(raw.Null[u8](), bytes, ProtRW, 0)
         if raw.IsNull(mem) {
-            return (ptr: raw.Null[MacSnapEnt](), count: 0, cap: 0, bytes: 0, overflow: true)
+            return none
         }
         dfd := open(path_c, ORdOnly | ODirectory | OCloExec, 0)
         if dfd < 0 {
-            return (ptr: raw.PtrCast[u8, MacSnapEnt](mem), count: 0, cap: cap, bytes: bytes, overflow: false)
+            return some((
+                ptr: raw.PtrCast[u8, MacSnapEnt](mem),
+                count: 0,
+                cap,
+                bytes,
+                overflow: false,
+            ))
         }
         dir := fdopendir(dfd)
         if raw.IsNull(dir) {
             _ = lc.CloseFd(dfd)
-            return (ptr: raw.PtrCast[u8, MacSnapEnt](mem), count: 0, cap: cap, bytes: bytes, overflow: false)
+            return some((
+                ptr: raw.PtrCast[u8, MacSnapEnt](mem),
+                count: 0,
+                cap,
+                bytes,
+                overflow: false,
+            ))
         }
         var count := 0
         var overflow := false
@@ -306,7 +319,7 @@ MacScanDir(path_c: *u8): (ptr: *MacSnapEnt, count: int, cap: int, bytes: int, ov
                 bytes = new_bytes
             }
             var cst: [MacStatWords]u64 = [0; MacStatWords]
-            var io_st := core.IoStat(kind: 0, size: 0, modified: 0)
+            var io_st := Zero[core.IoStat]()
             var ino: u64 = 0
             if FsStatAt(dfd, nm, FsAtSymlinkNoFollow, mut cst) == 0 {
                 FsStatInto(&cst, mut io_st)
@@ -325,7 +338,7 @@ MacScanDir(path_c: *u8): (ptr: *MacSnapEnt, count: int, cap: int, bytes: int, ov
             count += 1
         }
         _ = closedir(dir)
-        return (ptr: raw.PtrCast[u8, MacSnapEnt](mem), count: count, cap: cap, bytes: bytes, overflow: overflow)
+        return some((ptr: raw.PtrCast[u8, MacSnapEnt](mem), count, cap, bytes, overflow))
     }
 }
 
@@ -355,8 +368,7 @@ MacAddDir(st: *MacWatch, full_path: []u8, prefix: []u8): OsResult {
             _ = lc.CloseFd(dfd)
             return err
         }
-        scan := MacScanDir(raw.Data(&c))
-        if raw.IsNull(scan.ptr) {
+        scan := MacScanDir(raw.Data(&c)) else {
             _ = lc.CloseFd(dfd)
             return FailWith(core.SysErr.NoSpace)
         }
@@ -438,8 +450,7 @@ MacScanSubdirs(st: *MacWatch, start_idx: int) {
 
 MacDiffOneDir(st: *MacWatch, d: *MacDirEntry) {
     unsafe "st and d are live" {
-        scan := MacScanDir(raw.Data(&(*d).path))
-        if raw.IsNull(scan.ptr) {
+        scan := MacScanDir(raw.Data(&(*d).path)) else {
             var empty: [0]u8 = [0; 0]
             MacPushEv(st, core.IoWatchOverflow, &empty)
             return
@@ -543,7 +554,11 @@ MacDiffOneDir(st: *MacWatch, d: *MacDirEntry) {
                     }
                     if fn_len > 0 && pn_len > 0 {
                         before := (*st).dirs_len
-                        if MacAddDir(st, sub_full[0..fn_len], sub_pref[0..pn_len]).err == core.SysErr.None &&
+                        if MacAddDir(
+                            st,
+                            sub_full[0..fn_len],
+                            sub_pref[0..pn_len],
+                        ).err == core.SysErr.None &&
                             (*st).dirs_len > before {
                             MacScanSubdirs(st, before)
                         }
@@ -654,7 +669,7 @@ export WatchOpen(p: []u8, recursive: bool): OsResult {
         return FailWith(core.SysErr.InvalidPath)
     }
     var st_raw: [MacStatWords]u64 = [0; MacStatWords]
-    var io_st := core.IoStat(kind: 0, size: 0, modified: 0)
+    var io_st := Zero[core.IoStat]()
     unsafe "c is NUL-terminated" {
         if FsStatAt(FsAtFdcwd, raw.Data(&c), 0, mut st_raw) != 0 {
             return FsFailCall(Errno())

@@ -28,11 +28,15 @@ import std.tls
 import std.x509
 
 RrV4(d: u8, port: u16): net.Addr {
-    return net.Addr(ip: [198, 51, 100, d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: port, v6: false)
+    return net.Addr(ip: [198, 51, 100, d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port, v6: false)
 }
 
 RrV6(d: u8, port: u16): net.Addr {
-    return net.Addr(ip: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, d], port: port, v6: true)
+    return net.Addr(
+        ip: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, d],
+        port,
+        v6: true,
+    )
 }
 
 RrValid(r: RetryTokenResult): bool {
@@ -103,7 +107,12 @@ test "a Retry token that fails its check is not spent" (sys: &System) {
     Assert(RrInvalid(key.Redeem(tok[0..n], &other_ip, base, RetryTokenMaxAgeNs)))
     Assert(RrInvalid(key.Redeem(tok[0..n], &other_port, base, RetryTokenMaxAgeNs)))
     Assert(RrInvalid(key.Redeem(tok[0..n], &other_fam, base, RetryTokenMaxAgeNs)))
-    Assert(RrInvalid(key.Redeem(tok[0..n], &cli, base + RetryTokenMaxAgeNs + 1, RetryTokenMaxAgeNs)))
+    Assert(RrInvalid(key.Redeem(
+        tok[0..n],
+        &cli,
+        base + RetryTokenMaxAgeNs + 1,
+        RetryTokenMaxAgeNs,
+    )))
     Assert(RrInvalid(key.Redeem(tok[0..n], &cli, base - 1, RetryTokenMaxAgeNs)))
     Assert(RrInvalid(key.Redeem(bad[0..n], &cli, base, RetryTokenMaxAgeNs)))
     var unk: [16]u8 = [0x01; 16]
@@ -218,7 +227,17 @@ RrInitial(dcid: &Cid, scid: &Cid, token: []u8, out: mut []u8, now: time.Instant)
     (mut pbuf[0..msg.Len()]).CopyFrom(msg)
     plen := PadPlain(mut pbuf, msg.Len(), pn_len, 0)
     hdr := WriteLongHeader(out, PktInitial, dcid, scid, token, plen + 16, 0, pn_len).Must()
-    _ = k.SealPacket(Space.Initial, 0, hdr.header_len, hdr.pn_offset, pn_len, pbuf[0..plen], out, now, time.Millis(10)).Must()
+    _ = k.SealPacket(
+        Space.Initial,
+        0,
+        hdr.header_len,
+        hdr.pn_offset,
+        pn_len,
+        pbuf[0..plen],
+        out,
+        now,
+        time.Millis(10),
+    ).Must()
     k.Wipe()
 }
 
@@ -233,7 +252,11 @@ RrMint(ep: &Endpoint, io: Io, client: &net.Addr, odcid: &Cid, out: mut []u8): in
 
 // RrCounts reads ep's half_open, accept queue length and live connection
 // slots, and whether cid routes to a connection.
-RrCounts(ep: &Endpoint, io: Io, cid: &Cid): (half_open: int, queued: int, alive: int, routed: bool) {
+RrCounts(
+    ep: &Endpoint,
+    io: Io,
+    cid: &Cid,
+): (half_open: int, queued: int, alive: int, routed: bool) {
     var g := ep.core.Ref().st.Lock(io.NoCancel()).Must()
     s := g.Ref()
     var alive := 0
@@ -246,7 +269,7 @@ RrCounts(ep: &Endpoint, io: Io, cid: &Cid): (half_open: int, queued: int, alive:
     ho := s.half_open
     q := s.accept_q.Len()
     g.Unlock()
-    return (half_open: ho, queued: q, alive: alive, routed: routed)
+    return (half_open: ho, queued: q, alive, routed)
 }
 
 // RrInvalidTokenClose reports whether pkt is a server Initial to cid, opened
@@ -256,7 +279,7 @@ RrInvalidTokenClose(pkt: mut []u8, dcid: &Cid, cid: &Cid): bool {
     var to := Cid(b: [0; MaxCidLen], n: 0)
     if parsed := ParsePacket(pkt[..], LocalCidLen) {
         match parsed {
-            .Long(hdr, packet: _) {
+            .Long(hdr, ..) {
                 if hdr.kind == PktInitial {
                     pn_off = hdr.pn_offset
                     to = hdr.dcid
@@ -271,15 +294,15 @@ RrInvalidTokenClose(pkt: mut []u8, dcid: &Cid, cid: &Cid): bool {
     var k := KeyRing.New(dcid, true)
     defer k.Wipe()
     var plain: [256]u8 = [0; 256]
-    op := k.OpenLong(Space.Initial, pkt, pn_off, -1, mut plain) else { return false }
-    opened := op else { return false }
+    op := k.OpenLong(Space.Initial, pkt, pn_off, -1, mut plain) else return false
+    opened := op else return false
     var ranges: [4]AckRange = [AckRange(lo: 0, hi: 0); 4]
     var it := FrameIter.New(plain[0..opened.plain_len], true)
     for {
-        f := it.Next(mut ranges) else { return false }
-        fr := f else { return false }
+        f := it.Next(mut ranges) else return false
+        fr := f else return false
         match fr {
-            .ConnectionClose(code, frame_type: _, reason: _, app) { return code == ErrInvalidToken && !app }
+            .ConnectionClose(code, app, ..) { return code == ErrInvalidToken && !app }
             .Padding {}
             _ { return false }
         }
@@ -401,7 +424,7 @@ test "a Retry token whose Initial the endpoint dropped at its half-open limit st
     g.Unlock()
 
     // Once the place is free, the client's retransmission opens it.
-    AcceptEntry(conn: packed, created_at: _) := item.Must()
+    AcceptEntry(conn: packed, ..) := item.Must()
     packed.Unpack(h).MuxAbandon()
     c2 := RrCounts(&ep, io, &rscid)
     Assert(c2.half_open == 0 && c2.queued == 0 && !c2.routed)

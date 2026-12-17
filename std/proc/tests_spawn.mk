@@ -190,9 +190,7 @@ SpDrainStdin(sys: &System) {
     var inp := sys.Stdin()
     var b: [256]u8 = [0; 256]
     for {
-        k := inp.Read(mut b) else {
-            return
-        }
+        k := inp.Read(mut b) else return
         if k == 0 {
             return
         }
@@ -204,9 +202,7 @@ SpDrainLine(sys: &System) {
     var inp := sys.Stdin()
     var b: [1]u8 = [0]
     for {
-        k := inp.Read(mut b) else {
-            return
-        }
+        k := inp.Read(mut b) else return
         if k == 0 || b[0] == 10 || b[0] == 13 {
             return
         }
@@ -238,9 +234,7 @@ SpFeed(io: Io, w: PipeWriter, data: []u8) {
 // SpDrain reads r into buf until the end (or buf is full); *n the bytes.
 SpDrain(io: Io, r: &PipeReader, buf: mut []u8, n: mut int) {
     for *n < buf.Len() {
-        k := r.Read(io, mut buf[*n..]) else {
-            return
-        }
+        k := r.Read(io, mut buf[*n..]) else return
         if k == 0 {
             return
         }
@@ -264,9 +258,7 @@ SpIsOs(e: Error, code: i64): bool {
 // SpErr is the error Spawn of c fails with; a child it starts instead is
 // killed, detached, and the block fails.
 SpErr(sys: &System, c: &Command): Error {
-    (child, stdin, stdout, stderr) := Spawn(sys.arena, sys.io, c) else e {
-        return e
-    }
+    (child, stdin, stdout, stderr) := Spawn(sys.arena, sys.io, c) else e return e
     SpCloseEnds(stdin, stdout, stderr)
     child.Kill() else {}
     child.Detach()
@@ -442,7 +434,19 @@ test "Spawn: arguments with spaces, quotes, backslashes, tabs, an empty one and 
     if sys.args.Len() > 2 {
         SpChild(sys)
     }
-    var a: [11]str = [sys.args[0], sys.args[1], "echoargs", "a b", "\"q\"", "back\\\\", "", "tab\tx", "\\\"x\\", "\u{fc}n\u{ef}", "end\\"]
+    var a: [11]str = [
+        sys.args[0],
+        sys.args[1],
+        "echoargs",
+        "a b",
+        "\"q\"",
+        "back\\\\",
+        "",
+        "tab\tx",
+        "\\\"x\\",
+        "\u{fc}n\u{ef}",
+        "end\\",
+    ]
     var c := DefaultCommand
     c.args = &a
     c.stdout = Stdio.Pipe
@@ -554,7 +558,7 @@ SpGenTo(sys: &System, n: str, f: &fs.File) {
     var a: [6]str = [sys.args[0], sys.args[1], "gen", n, "0", "0"]
     var c := DefaultCommand
     c.args = &a
-    c.stdout = Stdio.File(f: f)
+    c.stdout = Stdio.File(f)
     (child, stdin, stdout, stderr) := Spawn(sys.arena, sys.io, &c).Must()
     Assert(stdin.IsNone() && stdout.IsNone() && stderr.IsNone())
     SpCloseEnds(stdin, stdout, stderr)
@@ -585,7 +589,11 @@ test "Spawn: a file lent as stdout gets the child's bytes from its start, one op
     d.stdin = Stdio.File(f: &inp)
     d.stdout = Stdio.Pipe
     back := sys.arena.Slice[u8](71001).Must()
-    Assert(SpOut(sys, &d, mut back[..]) == 71000 && PtIsPattern(back[0..70000]) && PtIsPattern(back[70000..71000]))
+    Assert(SpOut(
+        sys,
+        &d,
+        mut back[..],
+    ) == 71000 && PtIsPattern(back[0..70000]) && PtIsPattern(back[70000..71000]))
     inp.Close(io).Must()
     fs.Remove(io, p).Must()
 }
@@ -598,9 +606,7 @@ SpPump(io: Io, w: PipeWriter, n: int) {
     for off < n {
         k := if n - off < 7000 { n - off } else { 7000 }
         PtPattern(mut b[0..k], off)
-        w.WriteAll(io, b[0..k]) else {
-            break
-        }
+        w.WriteAll(io, b[0..k]) else break
         off += k
     }
     w.Close()
@@ -828,9 +834,7 @@ SpDrainWithin(io: Io, r: &PipeReader, ms: i64): bool {
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(ms))
         for {
-            k := r.Read(io, mut b) else {
-                return false
-            }
+            k := r.Read(io, mut b) else return false
             if k == 0 {
                 return true
             }
@@ -961,9 +965,7 @@ SpPtyAll(io: Io, p: &Pty, buf: mut []u8, wants: []str): bool {
     scope s := io.Scope() {
         s.CancelAfter(time.Millis(10000))
         for n < buf.Len() {
-            k := p.Read(io, mut buf[n..]) else {
-                return false
-            }
+            k := p.Read(io, mut buf[n..]) else return false
             if k == 0 {
                 return false
             }
@@ -985,9 +987,7 @@ SpPtyAll(io: Io, p: &Pty, buf: mut []u8, wants: []str): bool {
 // SpPtyErr is the error Pty.Open of cols by rows fails with; a terminal it
 // opens instead is closed, and the block fails.
 SpPtyErr(io: Io, cols: int, rows: int): Error {
-    p := Pty.Open(io, cols, rows) else e {
-        return e
-    }
+    p := Pty.Open(io, cols, rows) else e return e
     p.Close()
     Panic("Pty.Open succeeded where it should have failed")
 }
@@ -997,9 +997,7 @@ SpPtyErr(io: Io, cols: int, rows: int): Error {
 SpPtyUntil(io: Io, p: &Pty, buf: mut []u8, want: str): bool {
     var n := 0
     for n < buf.Len() {
-        k := p.Read(io, mut buf[n..]) else {
-            return false
-        }
+        k := p.Read(io, mut buf[n..]) else return false
         if k == 0 {
             return false
         }
@@ -1016,9 +1014,7 @@ SpPtyUntil(io: Io, p: &Pty, buf: mut []u8, want: str): bool {
 SpPtyDrain(io: Io, p: &Pty) {
     var b: [4096]u8 = [0; 4096]
     for {
-        k := p.Read(io, mut b) else {
-            return
-        }
+        k := p.Read(io, mut b) else return
         if k == 0 {
             return
         }

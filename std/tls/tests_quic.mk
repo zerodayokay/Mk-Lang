@@ -33,7 +33,7 @@ struct MemQueue {
 
 MemQueue.New(a: &Alloc): OutOfMemory!MemQueue {
     return MemQueue(
-        mu: Mutex[QkBuf].New(QkBuf(data: [0; 16384], start: 0, have: 0, closed: false)),
+        mu: Mutex[QkBuf].New(Zero[QkBuf]()),
         wake: try Chan[u8].New(a, 64),
     )
 }
@@ -133,22 +133,8 @@ struct MemEnd {
 }
 
 MemEnd.New(rd: [3]&MemQueue, wr: [3]&MemQueue): MemEnd from rd, wr {
-    empty := QkSecret(set: false, suite: QuicSuite.Aes128Gcm, len: 0, bytes: [0; 48])
-    return MemEnd(
-        rd: rd,
-        wr: wr,
-        rsec: [empty, empty, empty],
-        wsec: [empty, empty, empty],
-        peer_params: [0; 256],
-        peer_params_len: 0,
-        got_params: false,
-        alert_sent: false,
-        alert_code: 0,
-        sent_hs: [0; 16384],
-        sent_hs_len: 0,
-        sent_init: [0; 4096],
-        sent_init_len: 0,
-    )
+    empty := QkSecret(suite: QuicSuite.Aes128Gcm, ..zero)
+    return MemEnd(rd, wr, rsec: [empty, empty, empty], wsec: [empty, empty, empty], ..zero)
 }
 
 impl QuicTransport for MemEnd {
@@ -171,7 +157,7 @@ impl QuicTransport for MemEnd {
 
     Secret(mut self, level: QuicLevel, write: bool, suite: QuicSuite, secret: []u8): Error!void {
         idx := QkLevelIdx(level)
-        var rec := QkSecret(set: true, suite: suite, len: secret.Len(), bytes: [0; 48])
+        var rec := QkSecret(set: true, suite, len: secret.Len(), bytes: [0; 48])
         (mut rec.bytes[0..secret.Len()]).CopyFrom(secret)
         if write {
             self.wsec[idx] = rec
@@ -212,21 +198,8 @@ struct ScriptQuic {
 }
 
 ScriptQuic.New(): ScriptQuic {
-    empty := QkSecret(set: false, suite: QuicSuite.Aes128Gcm, len: 0, bytes: [0; 48])
-    return ScriptQuic(
-        in_buf: [[0; 4096], [0; 4096], [0; 4096]],
-        in_at: [0, 0, 0],
-        in_len: [0, 0, 0],
-        out_buf: [[0; 4096], [0; 4096], [0; 4096]],
-        out_len: [0, 0, 0],
-        rsec: [empty, empty, empty],
-        wsec: [empty, empty, empty],
-        alert_sent: false,
-        alert_code: 0,
-        peer_params_called: false,
-        fail_on_secret: false,
-        sleep_recv: false,
-    )
+    empty := QkSecret(suite: QuicSuite.Aes128Gcm, ..zero)
+    return ScriptQuic(rsec: [empty, empty, empty], wsec: [empty, empty, empty], ..zero)
 }
 
 ScriptQuic.Feed(mut self, level: QuicLevel, data: []u8) {
@@ -267,7 +240,7 @@ impl QuicTransport for ScriptQuic {
             fail Protocol
         }
         idx := QkLevelIdx(level)
-        var rec := QkSecret(set: true, suite: suite, len: secret.Len(), bytes: [0; 48])
+        var rec := QkSecret(set: true, suite, len: secret.Len(), bytes: [0; 48])
         (mut rec.bytes[0..secret.Len()]).CopyFrom(secret)
         if write {
             self.wsec[idx] = rec
@@ -288,7 +261,16 @@ impl QuicTransport for ScriptQuic {
 
 // QkBuildHello builds a raw ClientHello handshake message for negative
 // server tests.
-QkBuildHello(a: &Arena, sid: []u8, suites: []u16, alpn: []str, include_tls13: bool, include_0x39: bool, include_early: bool, quic_params: []u8): OutOfMemory![]u8 from a {
+QkBuildHello(
+    a: &Arena,
+    sid: []u8,
+    suites: []u16,
+    alpn: []str,
+    include_tls13: bool,
+    include_0x39: bool,
+    include_early: bool,
+    quic_params: []u8,
+): OutOfMemory![]u8 from a {
     buf := try a.Slice[u8](2048)
     var w := Out.New(buf)
     at := OpenMessage(mut w, HsClientHello)
@@ -362,7 +344,16 @@ QkSameSecret(a: &QkSecret, b: &QkSecret): bool {
 }
 
 // QkServerTask runs QuicServer in a scoped task.
-QkServerTask(h: &Heap, io: Io, t: mut MemEnd, cfg: &Config, alpn: []str, params: []u8, out: mut ?QuicDone, failed: mut bool) {
+QkServerTask(
+    h: &Heap,
+    io: Io,
+    t: mut MemEnd,
+    cfg: &Config,
+    alpn: []str,
+    params: []u8,
+    out: mut ?QuicDone,
+    failed: mut bool,
+) {
     d := QuicServer(h, io, t, cfg, alpn, params) else {
         *failed = true
         return
@@ -413,7 +404,15 @@ test "QUIC: full Mk QuicClient against Mk QuicServer handshake installs matching
     var c_done: ?QuicDone = none
     scope sc := io.Scope() {
         sc.go QkServerTask(h, io, mut server_t, &scfg, &s_alpn, &s_params, mut s_done, mut s_fail)
-        c_done = some(QuicClient(h, io, mut client_t, &ccfg, "localhost", &c_alpn, &c_params) else e {
+        c_done = some(QuicClient(
+            h,
+            io,
+            mut client_t,
+            &ccfg,
+            "localhost",
+            &c_alpn,
+            &c_params,
+        ) else e {
             c2s0.Close(io)
             c2s1.Close(io)
             c2s2.Close(io)
@@ -439,7 +438,10 @@ test "QUIC: full Mk QuicClient against Mk QuicServer handshake installs matching
     Assert(!client_t.alert_sent && !server_t.alert_sent)
     // Inspect the ClientHello sent at Initial: empty legacy_id,
     // TLS 1.3 only, no early_data, and both ALPN and QUIC transport parameters.
-    ch_msg := (ParseHandshake(client_t.sent_init[0..client_t.sent_init_len], 0xFFFFFF) else { Panic("bad CH") }) else {
+    ch_msg := (ParseHandshake(
+        client_t.sent_init[0..client_t.sent_init_len],
+        0xFFFFFF,
+    ) else { Panic("bad CH") }) else {
         Panic("short CH")
     }
     Assert(ch_msg.m.ty == HsClientHello)
@@ -454,7 +456,10 @@ test "QUIC: full Mk QuicClient against Mk QuicServer handshake installs matching
     // CertificateRequest, no EndOfEarlyData, no KeyUpdate
     var off := 0
     for off < server_t.sent_hs_len {
-        m := (ParseHandshake(server_t.sent_hs[off..server_t.sent_hs_len], 0xFFFFFF) else { Panic("bad server HS") }) else {
+        m := (ParseHandshake(
+            server_t.sent_hs[off..server_t.sent_hs_len],
+            0xFFFFFF,
+        ) else { Panic("bad server HS") }) else {
             Panic("short server HS")
         }
         Assert(m.m.ty != HsCertificateRequest && m.m.ty != HsKeyUpdate)
@@ -462,7 +467,10 @@ test "QUIC: full Mk QuicClient against Mk QuicServer handshake installs matching
     }
     var coff := 0
     for coff < client_t.sent_hs_len {
-        m := (ParseHandshake(client_t.sent_hs[coff..client_t.sent_hs_len], 0xFFFFFF) else { Panic("bad client HS") }) else {
+        m := (ParseHandshake(
+            client_t.sent_hs[coff..client_t.sent_hs_len],
+            0xFFFFFF,
+        ) else { Panic("bad client HS") }) else {
             Panic("short client HS")
         }
         Assert(m.m.ty == HsFinished)
@@ -475,11 +483,20 @@ test "QUIC: RFC 9001 A.1 Initial secrets and key, iv, hp derive identically thro
     salt := encoding.HexDecode(a, "38762cf7f55934b34d179ae6a4c80cadccbb7f0a").Must()
     dcid := encoding.HexDecode(a, "8394c8f03e515708").Must()
     init := Extract(crypto.HashKind.Sha256, salt, dcid)
-    Assert(encoding.HexEncode(a, init.Bytes()).Must() == "7db5df06e7a69e432496adedb00851923595221596ae2ae9fb8115c1e9ed0a44")
+    Assert(encoding.HexEncode(
+        a,
+        init.Bytes(),
+    ).Must() == "7db5df06e7a69e432496adedb00851923595221596ae2ae9fb8115c1e9ed0a44")
     c_in := DeriveSecret(&init, "client in", b"")
     s_in := DeriveSecret(&init, "server in", b"")
-    Assert(encoding.HexEncode(a, c_in.Bytes()).Must() == "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea")
-    Assert(encoding.HexEncode(a, s_in.Bytes()).Must() == "3c199828fd139efd216c155ad844cc81fb82fa8d7446fa7d78be803acdda951b")
+    Assert(encoding.HexEncode(
+        a,
+        c_in.Bytes(),
+    ).Must() == "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea")
+    Assert(encoding.HexEncode(
+        a,
+        s_in.Bytes(),
+    ).Must() == "3c199828fd139efd216c155ad844cc81fb82fa8d7446fa7d78be803acdda951b")
     var c_key: [16]u8 = [0; 16]
     var c_iv: [12]u8 = [0; 12]
     var c_hp: [16]u8 = [0; 16]
@@ -580,8 +597,14 @@ test "QUIC: RFC 9001 4.2: a QUIC ClientHello offers only TLS 1.3" (sys: &System)
     var sh_buf: [128]u8 = [0; 128]
     var swo := Out.New(mut sh_buf)
     rand2: [32]u8 = [2; 32]
-    sh := ServerHello(version: WireTls12, random: &rand2, legacy_id: b"", suite: 0xc02f, compression: 0, has_exts: false,
-        exts: b"")
+    sh := ServerHello(
+        version: WireTls12,
+        random: &rand2,
+        legacy_id: b"",
+        suite: 0xc02f,
+        exts: b"",
+        ..zero
+    )
     WriteServerHello(mut swo, &sh)
     st.Feed(QuicLevel.Initial, swo.b[0..swo.at])
     var got_unsup := false
@@ -596,8 +619,14 @@ test "QUIC: RFC 9001 4.2: a QUIC ClientHello offers only TLS 1.3" (sys: &System)
         Panic("short CH")
     }
     ch := ParseClientHello(m.m.body) else { Panic("parse CH") }
-    Assert(!Offers12(&Hello(suites: &ClientSuites, random: [0; 32], sid: [0; 32], sni: "", alpn: &alpn, group: GroupX25519,
-        cookie: b"")))
+    Assert(!Offers12(&Hello(
+        sni: "",
+        suites: &ClientSuites,
+        alpn: &alpn,
+        group: GroupX25519,
+        cookie: b"",
+        ..zero
+    )))
     sv := ParseVersionsClient(FindExt(ch.exts, ExtSupportedVersions).Must().Must()).Must()
     Assert(sv.Len() == 2 && U16At(sv, 0) == WireTls13)
 }
@@ -863,7 +892,7 @@ test "QUIC: RFC 9001 4.6.2, 8.1, 8.2, 8.4: mandatory ALPN (0x0178), mandatory 0x
     Assert(c0_unsup && st_c0.out_len[0] == 0)
 
     // Client EncryptedExtensions checks:
-    m := Hello(suites: &suites, random: [0; 32], sid: [0; 32], sni: "", alpn: &alpn, group: GroupX25519, cookie: b"")
+    m := Hello(sni: "", suites: &suites, alpn: &alpn, group: GroupX25519, cookie: b"", ..zero)
     var alert: u8 = 0
     // Missing 0x39 in EE -> AlertMissingExtension (0x016d).
     ee_no39: [9]u8 = [0, 16, 0, 5, 0, 3, 2, 0x68, 0x33]
@@ -889,7 +918,10 @@ test "QUIC: RFC 9001 4.6.2, 8.1, 8.2, 8.4: mandatory ALPN (0x0178), mandatory 0x
     var st_ed := ScriptQuic.New()
     st_ed.Feed(QuicLevel.Initial, ch_ed)
     _ = QuicServer(h, io, mut st_ed, &scfg, &alpn, b"") else {}
-    ee_msg := (ParseHandshake(st_ed.out_buf[1][0..st_ed.out_len[1]], 0xFFFFFF) else { Panic("bad EE") }) else {
+    ee_msg := (ParseHandshake(
+        st_ed.out_buf[1][0..st_ed.out_len[1]],
+        0xFFFFFF,
+    ) else { Panic("bad EE") }) else {
         Panic("short EE")
     }
     Assert(ee_msg.m.ty == HsEncryptedExtensions)
@@ -922,7 +954,7 @@ test "QUIC: RFC 9001 8.2: quic_transport_parameters is refused over TCP with uns
     Assert(tcp_s_err && alert == AlertUnsupportedExtension)
 
     // Client over TCP receiving 0x39 in EncryptedExtensions -> AlertUnsupportedExtension.
-    m := Hello(suites: &suites, random: [0; 32], sid: [0; 32], sni: "", alpn: &alpn, group: GroupX25519, cookie: b"")
+    m := Hello(sni: "", suites: &suites, alpn: &alpn, group: GroupX25519, cookie: b"", ..zero)
     alert = 0
     ee_39: [4]u8 = [0, 57, 0, 0]
     var tcp_c_err := false

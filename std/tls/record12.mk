@@ -20,7 +20,7 @@ import std.crypto
 // number 0. For AES-GCM the IV is held as salt || 8 zero bytes, so
 // Nonce's IV XOR sequence number is RFC 5288's salt || explicit nonce.
 Aead.New12(suite: Suite, key: []u8, iv: []u8): Aead {
-    var k := TrafficKey(suite: suite, key: [0; 32], iv: [0; 12])
+    var k := TrafficKey(suite, key: [0; 32], iv: [0; 12])
     (mut k.key[0..key.Len()]).CopyFrom(key)
     (mut k.iv[0..iv.Len()]).CopyFrom(iv)
     var x := Aead.New(&k)
@@ -169,7 +169,7 @@ ReadHalf.Take12(mut self, n: int, alert: mut u8): Error!void {
             try self.NoData(alert)
             return
         }
-        fail Alert(code: code)
+        fail Alert(code)
     }
     if ty == TypeHandshake {
         *alert = AlertNoRenegotiation

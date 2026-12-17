@@ -46,7 +46,24 @@ const InitialSalt: [20]u8 = [0x38, 0x76, 0x2c, 0xf7, 0xf5, 0x59, 0x34, 0xb3, 0x4
     0xad, 0xcc, 0xbb, 0x7f, 0x0a]
 
 // RFC 9001 5.8 Retry Integrity Tag fixed key and nonce.
-const RetryKey: [16]u8 = [0xbe, 0x0c, 0x69, 0x0b, 0x9f, 0x66, 0x57, 0x5a, 0x1d, 0x76, 0x6b, 0x54, 0xe3, 0x68, 0xc8, 0x4e]
+const RetryKey: [16]u8 = [
+    0xbe,
+    0x0c,
+    0x69,
+    0x0b,
+    0x9f,
+    0x66,
+    0x57,
+    0x5a,
+    0x1d,
+    0x76,
+    0x6b,
+    0x54,
+    0xe3,
+    0x68,
+    0xc8,
+    0x4e,
+]
 const RetryNonce: [12]u8 = [0x46, 0x15, 0x99, 0xd3, 0x5d, 0x63, 0x2b, 0xf2, 0x23, 0x98, 0x25, 0xbb]
 
 // SuiteHashKind returns the HKDF hash algorithm for s.
@@ -149,7 +166,7 @@ KeysFrom(suite: Suite, secret: []u8): Error!Keys {
                 crypto.Wipe(mut hp)
                 fail e
             }
-            Aead.Aes(g: g)
+            Aead.Aes(g)
         }
     }
     var hkey: HeaderKey = match suite {
@@ -165,12 +182,12 @@ KeysFrom(suite: Suite, secret: []u8): Error!Keys {
                 crypto.Wipe(mut hp)
                 fail e
             }
-            HeaderKey.Aes(a: a)
+            HeaderKey.Aes(a)
         }
     }
     crypto.Wipe(mut key)
     crypto.Wipe(mut hp)
-    return Keys(suite: suite, aead: aead, iv: iv, hp: hkey)
+    return Keys(suite, aead, iv, hp: hkey)
 }
 
 // NextKeys updates secret in place via HKDF-Expand-Label(secret, "quic ku",
@@ -217,14 +234,16 @@ Seal(k: &Keys, pn: i64, header: []u8, plain: []u8, out: mut []u8): int {
     total := n + 16
     match &k.aead {
         .Aes(g) {
-            _ = g.Seal(&nonce, header, plain, mut out[0..total]) else {
-                return 0
-            }
+            _ = g.Seal(&nonce, header, plain, mut out[0..total]) else return 0
         }
         .ChaCha(k: key) {
-            crypto.ChaCha20Poly1305.Seal(key, &nonce, header, plain, mut out[0..total]) else {
-                return 0
-            }
+            crypto.ChaCha20Poly1305.Seal(
+                key,
+                &nonce,
+                header,
+                plain,
+                mut out[0..total],
+            ) else return 0
         }
     }
     return total

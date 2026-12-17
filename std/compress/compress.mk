@@ -200,7 +200,10 @@ export Gunzip(a: &Arena, data: []u8, limit: int): Error![]u8 from a {
     n := data.Len()
     // The last member's ISIZE sizes the buffer exactly for one member.
     isize := if n >= 18 { int(Le32(data, n - 4)) } else { -1 }
-    cap := if isize >= 0 && isize <= lim && isize / MaxRatio <= n { isize } else { FirstCap(n, lim) }
+    cap := if isize >= 0 && isize <= lim && isize / MaxRatio <= n { isize } else { FirstCap(
+        n,
+        lim,
+    ) }
     var out := try a.Slice[u8](cap)
     var p := 0
     var op := 0

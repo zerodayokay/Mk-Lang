@@ -31,34 +31,15 @@ CryptoLevel.New(a: &Alloc): CryptoLevel {
     return CryptoLevel(
         rx_contig: ByteRing.New(a),
         rx_ooo: OooBuf.New(a),
-        read_offset: 0,
-        contig_offset: 0,
-        max_offset: 0,
         tx_ring: ByteRing.New(a),
-        tx_base: 0,
-        tx_send: 0,
-        tx_write: 0,
         tx_acked: HeapList[ByteRange].New(a),
         tx_lost: HeapList[ByteRange].New(a),
-        discarded: false,
+        ..zero
     )
 }
 
 CryptoLevel.Free(self, a: &Alloc) {
-    CryptoLevel(
-        rx_contig,
-        rx_ooo,
-        read_offset: _,
-        contig_offset: _,
-        max_offset: _,
-        tx_ring,
-        tx_base: _,
-        tx_send: _,
-        tx_write: _,
-        tx_acked,
-        tx_lost,
-        discarded: _,
-    ) := self
+    CryptoLevel(rx_contig, rx_ooo, tx_ring, tx_acked, tx_lost, ..) := self
     rx_contig.Free(a)
     rx_ooo.Free(a)
     tx_ring.Free(a)
@@ -82,12 +63,15 @@ linear struct CryptoStreams {
 
 // Initializes all three encryption levels' CRYPTO streams starting at offset 0. O(1).
 CryptoStreams.New(a: &Alloc): CryptoStreams {
-    return CryptoStreams(levels: [CryptoLevel.New(a), CryptoLevel.New(a), CryptoLevel.New(a)], range_oom: false)
+    return CryptoStreams(
+        levels: [CryptoLevel.New(a), CryptoLevel.New(a), CryptoLevel.New(a)],
+        range_oom: false,
+    )
 }
 
 // Releases all CRYPTO buffers back to a. O(1).
 CryptoStreams.Free(self, a: &Alloc) {
-    CryptoStreams(levels, range_oom: _) := self
+    CryptoStreams(levels, ..) := self
     [l0, l1, l2] := levels
     l0.Free(a)
     l1.Free(a)
@@ -129,7 +113,11 @@ CryptoStreams.OnCrypto(mut self, a: &Alloc, level: Space, offset: u64, data: []u
         self.levels[li].contig_offset = end
     }
     // Also resumes a drain an earlier OutOfMemory cut short.
-    try self.levels[li].rx_ooo.DrainContig(a, mut self.levels[li].rx_contig, mut self.levels[li].contig_offset)
+    try self.levels[li].rx_ooo.DrainContig(
+        a,
+        mut self.levels[li].rx_contig,
+        mut self.levels[li].contig_offset,
+    )
 }
 
 // Reads contiguous CRYPTO bytes at level into buf and advances read_offset. O(n).
@@ -153,7 +141,13 @@ CryptoStreams.Queue(mut self, a: &Alloc, level: Space, data: []u8): OutOfMemory!
 
 // Emits CRYPTO frames (lost retransmissions first, then unsent bytes) at level
 // into out[0..max] and records SentKind.Crypto frames.
-CryptoStreams.Next(mut self, level: Space, out: mut []u8, max: int, frames: mut []SentFrame): (n: int, frames: int) {
+CryptoStreams.Next(
+    mut self,
+    level: Space,
+    out: mut []u8,
+    max: int,
+    frames: mut []SentFrame,
+): (n: int, frames: int) {
     li := SpaceIndex(level)
     if self.levels[li].discarded {
         return (n: 0, frames: 0)
@@ -185,7 +179,7 @@ CryptoStreams.Next(mut self, level: Space, out: mut []u8, max: int, frames: mut 
             break
         }
         off += w
-        frames[fn_cnt] = SentFrame(kind: SentKind.Crypto(level: level, offset: lr.lo, len: take))
+        frames[fn_cnt] = SentFrame(kind: SentKind.Crypto(level, offset: lr.lo, len: take))
         fn_cnt += 1
         if lr.lo + Cast[u64](take) == lr.hi {
             _ = self.levels[li].tx_lost.Remove(0)
@@ -208,12 +202,20 @@ CryptoStreams.Next(mut self, level: Space, out: mut []u8, max: int, frames: mut 
                 rel := Cast[int](self.levels[li].tx_send - self.levels[li].tx_base)
                 var scratch: [1500]u8 = [0; 1500]
                 self.levels[li].tx_ring.CopyAt(rel, mut scratch[0..take])
-                w := WriteCrypto(mut out[off..limit], self.levels[li].tx_send, scratch[0..take]) else { 0 }
+                w := WriteCrypto(
+                    mut out[off..limit],
+                    self.levels[li].tx_send,
+                    scratch[0..take],
+                ) else { 0 }
                 if w > 0 {
                     send_off := self.levels[li].tx_send
                     self.levels[li].tx_send += Cast[u64](take)
                     off += w
-                    frames[fn_cnt] = SentFrame(kind: SentKind.Crypto(level: level, offset: send_off, len: take))
+                    frames[fn_cnt] = SentFrame(kind: SentKind.Crypto(
+                        level,
+                        offset: send_off,
+                        len: take,
+                    ))
                     fn_cnt += 1
                 }
             }

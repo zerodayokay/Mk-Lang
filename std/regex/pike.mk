@@ -79,10 +79,17 @@ Pike(re: &Regex, s: []u8, start: int, anchored: bool, k: int, earliest: bool): ?
     return PikeRun[4096, 4096](re, s, start, anchored, k, false)
 }
 
-PikeRun[const N: int, const M: int](re: &Regex, s: []u8, start: int, anchored: bool, k: int, earliest: bool): ?Hit {
-    var a := Queue[N, M](sparse: [0; N], pcs: [0; N], c0: [0; M], c1: [0; M], n: 0)
-    var b := Queue[N, M](sparse: [0; N], pcs: [0; N], c0: [0; M], c1: [0; M], n: 0)
-    var st := Pend[N, M](pcs: [0; N], c0: [0; M], c1: [0; M], n: 0)
+PikeRun[const N: int, const M: int](
+    re: &Regex,
+    s: []u8,
+    start: int,
+    anchored: bool,
+    k: int,
+    earliest: bool,
+): ?Hit {
+    var a := Zero[Queue[N, M]]()
+    var b := Zero[Queue[N, M]]()
+    var st := Zero[Pend[N, M]]()
     var run := Run(matched: false, best: Hit(lo: -1, hi: -1, g0: -1, g1: -1))
     var pos := start
     var even := true
@@ -106,7 +113,19 @@ PikeRun[const N: int, const M: int](re: &Regex, s: []u8, start: int, anchored: b
 
 // Round runs the threads of cur on the byte at pos into nxt; true when the
 // run is over.
-Round[const N: int, const M: int](re: &Regex, s: []u8, cur: mut Queue[N, M], nxt: mut Queue[N, M], st: mut Pend[N, M], run: mut Run, pos: int, start: int, anchored: bool, k: int, earliest: bool): bool {
+Round[const N: int, const M: int](
+    re: &Regex,
+    s: []u8,
+    cur: mut Queue[N, M],
+    nxt: mut Queue[N, M],
+    st: mut Pend[N, M],
+    run: mut Run,
+    pos: int,
+    start: int,
+    anchored: bool,
+    k: int,
+    earliest: bool,
+): bool {
     if cur.n == 0 {
         if run.matched || anchored && pos > start || re.anchor && pos > 0 {
             return true
@@ -132,7 +151,7 @@ Round[const N: int, const M: int](re: &Regex, s: []u8, cur: mut Queue[N, M], nxt
         if ins.op == OpMatch {
             run.matched = true
             lo := if k == 0 { c0 } else { start }
-            run.best = Hit(lo: lo, hi: pos, g0: c0, g1: c1)
+            run.best = Hit(lo, hi: pos, g0: c0, g1: c1)
             if earliest {
                 cur.n = 0
                 return true
@@ -168,7 +187,17 @@ Round[const N: int, const M: int](re: &Regex, s: []u8, cur: mut Queue[N, M], nxt
 // Add puts pc and the epsilon closure of it into q, in priority order,
 // at pos: splits in order, saves updating the tracked slots of group k,
 // assertions tested against s at pos.
-Add[const N: int, const M: int](re: &Regex, s: []u8, q: mut Queue[N, M], st: mut Pend[N, M], pc0: u32, pos: int, c00: int, c10: int, k: int) {
+Add[const N: int, const M: int](
+    re: &Regex,
+    s: []u8,
+    q: mut Queue[N, M],
+    st: mut Pend[N, M],
+    pc0: u32,
+    pos: int,
+    c00: int,
+    c10: int,
+    k: int,
+) {
     insts := re.insts
     st.n = 0
     Defer[N, M](st, pc0, c00, c10)

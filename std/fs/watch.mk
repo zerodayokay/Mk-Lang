@@ -96,7 +96,7 @@ export Watch(a: &Arena, io: Io, path: str, opts: WatchOptions): Error!Watcher {
 /// the event path in a.
 export Watcher.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!WatchEvent from a {
     var small: [WatchSmallBufBytes]u8 = [0; WatchSmallBufBytes]
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     r := rt.WatchNext(io, self.h, mut small, mut w)
     n := try Check(r)
     if w.b == WatchStatusReady {
@@ -111,9 +111,7 @@ export Watcher.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!WatchEvent f
         for i in 0..len {
             out[i] = small[i]
         }
-        s := rt.StrFrom(out[..]) else {
-            fail Utf8Error
-        }
+        s := rt.StrFrom(out[..]) else fail Utf8Error
         return WatchEvent(kind: WatchKindOf(w.a), path: s)
     }
     // Path exceeded small buffer: allocate exact length reported in n and retry.
@@ -122,20 +120,19 @@ export Watcher.Next(mut self, a: &Arena, io: Io): Error|OutOfMemory!WatchEvent f
     }
     need := int(n)
     big := try a.Slice[u8](need)
-    w = core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    w = Zero[core.IoWords]()
     m := try Check(rt.WatchNext(io, self.h, big, mut w))
     if w.b != WatchStatusReady || m < 0 || m > i64(need) {
         fail Os(code: 0)
     }
-    s := rt.StrFrom(big[0..int(m)]) else {
-        fail Utf8Error
-    }
+    s := rt.StrFrom(big[0..int(m)]) else fail Utf8Error
     return WatchEvent(kind: WatchKindOf(w.a), path: s)
 }
 
 /// Closes the watcher and releases all OS handles and internal state. Never
-/// fails and is not a cancellation point. O(1); frees watch resources.
+/// fails and is not a cancellation point. O(1); allocates nothing and frees
+/// watch resources.
 export Watcher.Close(self, io: Io) {
     rt.WatchClose(io, self.h)
-    Watcher(h: _, nosh: _) := self
+    Watcher(..) := self
 }

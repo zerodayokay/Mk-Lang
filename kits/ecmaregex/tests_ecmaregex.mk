@@ -12,7 +12,7 @@ import std.text.wtf8
 CheckInvalid(a: &Arena, pat: str, flags: str): bool {
     _ = Compile(a, pat, flags) else err {
         match err {
-            InvalidPattern(reason: _, at: _) { return true }
+            InvalidPattern(..) { return true }
             _ { return false }
         }
     }
@@ -20,31 +20,17 @@ CheckInvalid(a: &Arena, pat: str, flags: str): bool {
 }
 
 CheckMatchStr(a: &Arena, pat: str, flags: str, input: str, want: str): bool {
-    re := Compile(a, pat, flags) else {
-        return false
-    }
+    re := Compile(a, pat, flags) else return false
     w := wtf8.Wtf8.FromStr(input)
-    m := (re.ExecWtf8(a, w, 0) else {
-        return false
-    }) else {
-        return false
-    }
-    sl := m.SliceWtf8(a, w) else {
-        return false
-    }
-    got := sl.Str() else {
-        return false
-    }
+    m := (re.ExecWtf8(a, w, 0) else return false) else return false
+    sl := m.SliceWtf8(a, w) else return false
+    got := sl.Str() else return false
     return got == want
 }
 
 CheckNoMatch(a: &Arena, pat: str, flags: str, input: str): bool {
-    re := Compile(a, pat, flags) else {
-        return false
-    }
-    res := re.Test(a, input) else {
-        return false
-    }
+    re := Compile(a, pat, flags) else return false
+    res := re.Test(a, input) else return false
     return !res
 }
 
@@ -227,7 +213,13 @@ test "Unicode property escapes and ES2024 v unicodeSets mode" (sys: &System) {
     Assert(CheckMatchStr(a, "\\P{Ll}", "iu", "a", "a"))
 
     // ES2024 string properties (Basic_Emoji, Emoji_Keycap_Sequence, Flag, ZWJ).
-    Assert(CheckMatchStr(a, "\\p{Emoji_Keycap_Sequence}", "v", "x1\u{FE0F}\u{20E3}y", "1\u{FE0F}\u{20E3}"))
+    Assert(CheckMatchStr(
+        a,
+        "\\p{Emoji_Keycap_Sequence}",
+        "v",
+        "x1\u{FE0F}\u{20E3}y",
+        "1\u{FE0F}\u{20E3}",
+    ))
     Assert(CheckMatchStr(a, "\\p{Basic_Emoji}", "v", "hi 😀!", "😀"))
     Assert(CheckInvalid(a, "[^\\p{Basic_Emoji}]", "v"))
 }

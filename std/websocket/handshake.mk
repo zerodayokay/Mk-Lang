@@ -40,9 +40,7 @@ KeyOk(key: str): bool {
         return false
     }
     var raw: [18]u8 = [0; 18]
-    n := encoding.Base64DecodeTo(mut raw, key, encoding.Base64) else {
-        return false
-    }
+    n := encoding.Base64DecodeTo(mut raw, key, encoding.Base64) else return false
     return n == 16
 }
 
@@ -184,7 +182,12 @@ ReplyHead(h: []u8, want: []u8, offered: []str): Handshake!int {
 // with the accept value want, the subprotocols offered, and whether
 // permessage-deflate was offered. Returns the chosen subprotocol index (-1
 // for none) and whether permessage-deflate was negotiated.
-ReplyHeadExt(h: []u8, want: []u8, offered: []str, offer_deflate: bool): Handshake!(chosen: int, deflate: bool) {
+ReplyHeadExt(
+    h: []u8,
+    want: []u8,
+    offered: []str,
+    offer_deflate: bool,
+): Handshake!(chosen: int, deflate: bool) {
     // "HTTP/1.1 101" and at least the line's CR LF.
     if h.Len() < 14 || !SameBytes(h[0..9], "HTTP/1.1 ".AsBytes()) {
         fail Handshake(status: 0)
@@ -201,8 +204,7 @@ ReplyHeadExt(h: []u8, want: []u8, offered: []str, offer_deflate: bool): Handshak
         fail Handshake(status: 0)
     }
     var at := try LineEnd(h, 12)
-    var r := Reply(upgrade: false, connection: false, accept: false, protocol: 0, chosen: -1, extensions: 0,
-        deflate: false)
+    var r := Reply(chosen: -1, ..zero)
     for {
         end := try LineEnd(h, at)
         if end == at + 2 {
@@ -210,9 +212,7 @@ ReplyHeadExt(h: []u8, want: []u8, offered: []str, offer_deflate: bool): Handshak
         }
         line := h[at..end - 2]
         at = end
-        colon := Colon(line) else {
-            fail Handshake(status: 0)
-        }
+        colon := Colon(line) else fail Handshake(status: 0)
         name := line[0..colon]
         value := TrimOws(line[colon + 1..])
         if !IsToken(name) || !ValueOk(value) {
@@ -224,7 +224,7 @@ ReplyHeadExt(h: []u8, want: []u8, offered: []str, offer_deflate: bool): Handshak
         try r.Field(name, value, want, offered, offer_deflate)
     }
     if status != 101 {
-        fail Handshake(status: status)
+        fail Handshake(status)
     }
     if !r.upgrade || !r.connection || !r.accept {
         fail Handshake(status: 101)
@@ -233,7 +233,14 @@ ReplyHeadExt(h: []u8, want: []u8, offered: []str, offer_deflate: bool): Handshak
 }
 
 // Reply.Field checks one field of a 101 reply against RFC 6455 4.1 and RFC 7692.
-Reply.Field(mut self, name: []u8, value: []u8, want: []u8, offered: []str, offer_deflate: bool): Handshake!void {
+Reply.Field(
+    mut self,
+    name: []u8,
+    value: []u8,
+    want: []u8,
+    offered: []str,
+    offer_deflate: bool,
+): Handshake!void {
     if SameFold(name, "upgrade".AsBytes()) {
         if self.upgrade || !SameFold(value, "websocket".AsBytes()) {
             fail Handshake(status: 101)
@@ -362,15 +369,11 @@ CheckRequest(req: &http.Request, const allow: fn(origin: str): bool): Refusal!st
     if !upgrade || !connection || keys != 1 {
         fail Refusal(status: 400)
     }
-    k := key else {
-        fail Refusal(status: 400)
-    }
+    k := key else fail Refusal(status: 400)
     if !KeyOk(k) {
         fail Refusal(status: 400)
     }
-    v := version else {
-        fail Refusal(status: 426)
-    }
+    v := version else fail Refusal(status: 426)
     if versions != 1 || v != "13" {
         fail Refusal(status: 426)
     }

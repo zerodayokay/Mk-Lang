@@ -89,7 +89,7 @@ ParseTarget(text: str, method: str, ts: int, te: int, base: int): Error!ReqTarge
     // RFC 9110 4.2.3).
     path := if q == ps { "/" } else { text[ps..q] }
     query := if q < te { text[q + 1..te] } else { "" }
-    return ReqTarget(path: path, query: query, authority: auth, absolute: absolute)
+    return ReqTarget(path, query, authority: auth, absolute)
 }
 
 // CheckEscape refuses a "%" at b[i] not followed by two hex digits before e

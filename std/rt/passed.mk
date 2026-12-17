@@ -131,9 +131,7 @@ export SendFds(io: Io, h: uint, data: []u8, hs: []uint): core.IoResult {
     if data.Len() == 0 || hs.Len() == 0 || hs.Len() > sys.PassMax {
         return Fail(core.SysErr.Other)
     }
-    core.SyncCancel(io) else {
-        return Fail(core.SysErr.Canceled)
-    }
+    core.SyncCancel(io) else return Fail(core.SysErr.Canceled)
     var fds: [64]uint = [0; 64]
     for i, x in hs {
         if !PassNative(x) {
@@ -185,9 +183,7 @@ export RecvFds(io: Io, h: uint, buf: mut []u8, out: mut []Passed): core.IoResult
     if buf.Len() == 0 || out.Len() < sys.PassMax {
         return Fail(core.SysErr.Other)
     }
-    core.SyncCancel(io) else {
-        return Fail(core.SysErr.Canceled)
-    }
+    core.SyncCancel(io) else return Fail(core.SysErr.Canceled)
     var os: uint = 0
     unsafe "h is the caller's live handle" {
         os = (*Rec(h)).os
@@ -289,7 +285,7 @@ Adopt(os: uint, p: mut Passed): (r: sys.OsResult, typed: bool) {
     if sock {
         PassShared(h)
     }
-    *p = Passed(h: h, kind: kind, family: if sock { family } else { 0 }, port: Trunc[int](k.os >> 16))
+    *p = Passed(h, kind, family: if sock { family } else { 0 }, port: Trunc[int](k.os >> 16))
     return (r: sys.OsResult(value: 0, err: core.SysErr.None, os: 0), typed: true)
 }
 

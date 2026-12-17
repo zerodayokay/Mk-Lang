@@ -39,7 +39,14 @@ test "x86_64 filters kill x32 system call numbers before any rule" (sys: &System
     empty := NewSeccompFilter(a, AuditArchX8664, SeccompRetAllow)
     empty_insns := empty.Build(a).Must()
 
-    x32_nrs: [6]u32 = [X32Bit | 59, X32Bit | 41, X32Bit | 0, X32Bit | 1, X32Bit | 0x3FFFFFFF, 0xFFFFFFFF]
+    x32_nrs: [6]u32 = [
+        X32Bit | 59,
+        X32Bit | 41,
+        X32Bit | 0,
+        X32Bit | 1,
+        X32Bit | 0x3FFFFFFF,
+        0xFFFFFFFF,
+    ]
     for nr in x32_nrs {
         Assert(EvalSeccompBpf(deny_insns, AuditArchX8664, nr, args) == SeccompRetKillProcess)
         Assert(EvalSeccompBpf(allow_insns, AuditArchX8664, nr, args) == SeccompRetKillProcess)
@@ -117,7 +124,12 @@ test "the runtime base is exact on x86_64 and aarch64 under any default" (sys: &
             g.AllowRuntimeBase().Must()
             g.Allow(ArchNr(arch, 59, 221)).Must()
             g_insns := g.Build(a).Must()
-            Assert(EvalSeccompBpf(g_insns, arch, ArchNr(arch, 59, 221), NoArgs()) == SeccompRetAllow)
+            Assert(EvalSeccompBpf(
+                g_insns,
+                arch,
+                ArchNr(arch, 59, 221),
+                NoArgs(),
+            ) == SeccompRetAllow)
             Assert(EvalSeccompBpf(g_insns, arch, ArchNr(arch, 257, 56), NoArgs()) == d)
         }
     }
@@ -192,7 +204,12 @@ CheckRuntimeBase(insns: []SockFilter, arch: u32, deny: u32, pid: u32) {
     own_result := if pid == 0 { deny } else { SeccompRetAllow }
     Assert(EvalSeccompBpf(insns, arch, tgkill, SignalArgs(own, own + 1, 23)) == own_result)
     Assert(EvalSeccompBpf(insns, arch, tgkill, SignalArgs(own + 1, own + 1, 23)) == deny)
-    Assert(EvalSeccompBpf(insns, arch, tgkill, SignalArgs(1, 1, 9)) == if pid == 1 { own_result } else { deny })
+    Assert(EvalSeccompBpf(
+        insns,
+        arch,
+        tgkill,
+        SignalArgs(1, 1, 9),
+    ) == if pid == 1 { own_result } else { deny })
     Assert(EvalSeccompBpf(insns, arch, Clone3Nr, args) == RetErrno(38))
 
     denied: [11]u32 = [
@@ -274,7 +291,13 @@ test "clone3 fails with ENOSYS under the runtime base so libc falls back to clon
     a := sys.arena
     // glibc's thread creation retries with clone only when clone3 fails with ENOSYS.
     archs: [2]u32 = [AuditArchX8664, AuditArchAarch64]
-    defaults: [5]u32 = [RetErrno(1), RetErrno(95), SeccompRetKillProcess, SeccompRetTrap, SeccompRetAllow]
+    defaults: [5]u32 = [
+        RetErrno(1),
+        RetErrno(95),
+        SeccompRetKillProcess,
+        SeccompRetTrap,
+        SeccompRetAllow,
+    ]
     var size_args := NoArgs()
     size_args[1] = 88 // sizeof(struct clone_args)
     for arch in archs {
@@ -309,7 +332,12 @@ test "the runtime base lets tgkill name only the process it is built for" (sys: 
                 // Any of its own threads, any signal.
                 for off in tids_off {
                     for sig in sigs {
-                        Assert(EvalSeccompBpf(insns, arch, tgkill, SignalArgs(own, own + off, sig)) == SeccompRetAllow)
+                        Assert(EvalSeccompBpf(
+                            insns,
+                            arch,
+                            tgkill,
+                            SignalArgs(own, own + off, sig),
+                        ) == SeccompRetAllow)
                     }
                 }
                 // Another process, no process, or its own id with high bits set.
@@ -431,7 +459,7 @@ test "InstallSeccomp is Linux only, and getpid reports no process elsewhere" (sy
 
 IsOsFailedCode(err: Error, want: i64): bool {
     match err {
-        OsFailed(code: c, op: _) { return c == want }
+        OsFailed(code: c, ..) { return c == want }
         _ { return false }
     }
 }
@@ -463,7 +491,12 @@ test "a restricted token closed once leaves the handle that reuses its slot alon
     lim := DefaultWorkerJobLimits()
     j := CreateJob(a, io, "", lim).Must()
     _ = j.QueryLimits(a, io).Must()
-    t2 := CreateRestrictedToken(io, TokenDisableMaxPrivilege | TokenLua, IntegrityUntrusted, true).Must()
+    t2 := CreateRestrictedToken(
+        io,
+        TokenDisableMaxPrivilege | TokenLua,
+        IntegrityUntrusted,
+        true,
+    ).Must()
     Assert(t2.is_restricted && t2.integrity_rid == IntegrityUntrusted)
     _ = j.QueryLimits(a, io).Must()
     Assert(t2.Close(io))
@@ -473,7 +506,11 @@ test "a restricted token closed once leaves the handle that reuses its slot alon
 test "Close of a handle-less WinJob or WinRestrictedToken consumes it and reports false" (sys: &System) {
     io := sys.io
     Assert(!WinJob(handle: 0).Close(io))
-    Assert(!WinRestrictedToken(handle: 0, is_restricted: true, integrity_rid: IntegrityLow).Close(io))
+    Assert(!WinRestrictedToken(
+        handle: 0,
+        is_restricted: true,
+        integrity_rid: IntegrityLow,
+    ).Close(io))
 }
 test "Win32 failures report the failing call's own error code" (sys: &System) {
     a := sys.arena

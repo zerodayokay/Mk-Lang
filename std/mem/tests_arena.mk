@@ -66,9 +66,7 @@ TaFill(f: &Fixed): OutOfMemory!int {
     defer a.Free()
     var n := 0
     for n < 1000 {
-        _ = a.Slice[u8](1000) else {
-            break
-        }
+        _ = a.Slice[u8](1000) else break
         n += 1
     }
     return n
@@ -88,9 +86,7 @@ test "Arena.NewIn over a Fixed fails cleanly at the budget, and an arena of ordi
 }
 
 test "Arena.NewIn refuses an allocator that refuses the first chunk" {
-    var a := Arena.NewIn(Null()) else {
-        return
-    }
+    var a := Arena.NewIn(Null()) else return
     a.Free()
     Assert(false)
 }
@@ -98,9 +94,7 @@ test "Arena.NewIn refuses an allocator that refuses the first chunk" {
 test "Arena.NewIn refuses a Fixed smaller than the first chunk" {
     var small: [4000]u8 = [0; 4000]
     f := Fixed.New(mut small)
-    var a := Arena.NewIn(f.Alloc()) else {
-        return
-    }
+    var a := Arena.NewIn(f.Alloc()) else return
     a.Free()
     Assert(false)
 }
@@ -176,9 +170,7 @@ TaLarge(f: &Fixed, size: int): OutOfMemory!int {
     defer a.Free()
     var n := 0
     for n < 100 {
-        s := a.Slice[u8](size) else {
-            break
-        }
+        s := a.Slice[u8](size) else break
         Assert(s[size - 1] == 0)
         n += 1
     }

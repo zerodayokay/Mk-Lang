@@ -23,9 +23,7 @@ SwEcho(c: &SwApp, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Li
 
 // SwServeOne accepts one connection and serves it with o.
 SwServeOne(io: Io, l: &net.Listener, h: &Heap, o: &ServerOptions) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     conn := st.Conn()
     app := SwApp(n: 0)
     ServeOwned(conn, h, io, o, &app, SwEcho)
@@ -35,21 +33,15 @@ SwServeOne(io: Io, l: &net.Listener, h: &Heap, o: &ServerOptions) {
 // the bytes of body; false on a write error.
 SwSendHead(io: Io, c: &net.Stream, n: int, chunked: bool): bool {
     pre := if chunked { "POST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nX-Big: " } else { "GET / HTTP/1.1\r\nHost: x\r\nX-Big: " }
-    c.WriteAll(io, pre.AsBytes()) else {
-        return false
-    }
+    c.WriteAll(io, pre.AsBytes()) else return false
     var xs: [1000]u8 = [120; 1000]
     var left := n
     for left > 0 {
         k := if left > 1000 { 1000 } else { left }
-        c.WriteAll(io, xs[0..k]) else {
-            return false
-        }
+        c.WriteAll(io, xs[0..k]) else return false
         left -= k
     }
-    c.WriteAll(io, "\r\n\r\n".AsBytes()) else {
-        return false
-    }
+    c.WriteAll(io, "\r\n\r\n".AsBytes()) else return false
     return true
 }
 
@@ -59,9 +51,7 @@ SwStatus(io: Io, c: &net.Stream): int {
     var b: [16]u8 = [0; 16]
     var n := 0
     for n < 12 {
-        k := c.Read(io, mut b[n..16]) else {
-            return 0
-        }
+        k := c.Read(io, mut b[n..16]) else return 0
         if k == 0 {
             return 0
         }
@@ -73,9 +63,7 @@ SwStatus(io: Io, c: &net.Stream): int {
 // SwHeadCase serves one connection with header_bytes limit and sends a
 // head with an X-Big field of n bytes: the reply's status.
 SwHeadCase(io: Io, h: &Heap, port: str, limit: int, n: int): int {
-    l := net.Listen(io, port) else {
-        return -1
-    }
+    l := net.Listen(io, port) else return -1
     var o := DefaultServerOptions
     o.header_bytes = limit
     var code := -1
@@ -91,9 +79,7 @@ SwHeadCase(io: Io, h: &Heap, port: str, limit: int, n: int): int {
 // SwHeadClient dials port, sends a head with an X-Big field of n bytes and
 // reads the reply's status; -1 when the dial fails.
 SwHeadClient(io: Io, port: str, n: int): int {
-    c := net.Dial(io, port) else {
-        return -1
-    }
+    c := net.Dial(io, port) else return -1
     var code := 0
     if SwSendHead(io, &c, n, false) {
         code = SwStatus(io, &c)
@@ -117,9 +103,7 @@ test "ServeWith reads a head past 8 KiB and past 32 KiB up to header_bytes, and 
 // SwChunkCase sends a chunked body of k chunks of four bytes to a server
 // whose body_bytes is limit: the reply's status.
 SwChunkCase(io: Io, h: &Heap, port: str, limit: int, k: int): int {
-    l := net.Listen(io, port) else {
-        return -1
-    }
+    l := net.Listen(io, port) else return -1
     var o := DefaultServerOptions
     o.body_bytes = limit
     var code := -1
@@ -135,9 +119,7 @@ SwChunkCase(io: Io, h: &Heap, port: str, limit: int, k: int): int {
 // SwChunkClient dials port and sends a chunked body of k chunks of four
 // bytes: the reply's status, -1 when the dial fails.
 SwChunkClient(io: Io, port: str, k: int): int {
-    c := net.Dial(io, port) else {
-        return -1
-    }
+    c := net.Dial(io, port) else return -1
     var ok := SwSendHead(io, &c, 1, true)
     for _ in 0..k {
         if ok {
@@ -224,9 +206,7 @@ SwPlain(c: &SwApp, a: &Arena, io: Io, req: &Request, res: mut Response): Error!v
 
 // SwConnOne accepts one connection and serves it with Conn (Serve's loop).
 SwConnOne(io: Io, l: &net.Listener, h: &Heap) {
-    st := l.Accept(io) else {
-        return
-    }
+    st := l.Accept(io) else return
     app := SwApp(n: 0)
     Conn(st, h, io, 1 << 20, &app, SwPlain)
 }
@@ -237,9 +217,7 @@ const SwBytes = 1000
 // SwByteClient dials port and sends a chunked body of k chunks of one
 // byte, SwBytes chunks a write: the reply's status, -1 when the dial fails.
 SwByteClient(io: Io, port: str, k: int): int {
-    c := net.Dial(io, port) else {
-        return -1
-    }
+    c := net.Dial(io, port) else return -1
     var ok := SwSendHead(io, &c, 1, true)
     var buf: [6 * SwBytes]u8 = [0; 6 * SwBytes]
     one := "1\r\nx\r\n".AsBytes()
@@ -266,7 +244,11 @@ SwByteClient(io: Io, port: str, k: int): int {
 // SwWithCountedHeap runs body with a thread-safe counting Heap over h and
 // passes its SwCount so tests can assert peak heap bytes with zero extra unsafe.
 SwWithCountedHeap[C](h: &Heap, c: &C, body: fn(&C, &Heap, &SwCount)) {
-    var cnt := SwCount(inner: raw.Of(h.Alloc()), live: raw.Atomic[i64].New(0), peak: raw.Atomic[i64].New(0))
+    var cnt := SwCount(
+        inner: raw.Of(h.Alloc()),
+        live: raw.Atomic[i64].New(0),
+        peak: raw.Atomic[i64].New(0),
+    )
     unsafe "cnt outlives the heap made over it: body finishes before cnt leaves scope" {
         ch := core.MakeHeap(raw.PtrCast[SwCount, u8](raw.OfMut(mut cnt)), raw.Of(&SwCountTable))
         body(c, &ch, &cnt)
@@ -301,12 +283,10 @@ SwGrowBody(ctx: &SwGrowCtx, ch: &Heap, cnt: &SwCount) {
 // heap that counts the server's bytes, and sends k 1-byte chunks: the
 // peak of the server's live heap bytes, -1 when the reply is not 200.
 SwGrowCase(io: Io, h: &Heap, port: str, with: bool, k: int): int {
-    l := net.Listen(io, port) else {
-        return -1
-    }
+    l := net.Listen(io, port) else return -1
     code := raw.Atomic[int].New(-1)
     peak := raw.Atomic[i64].New(0)
-    ctx := SwGrowCtx(io: io, l: &l, port: port, with: with, k: k, code: &code, peak: &peak)
+    ctx := SwGrowCtx(io, l: &l, port, with, k, code: &code, peak: &peak)
     SwWithCountedHeap(h, &ctx, SwGrowBody)
     l.Close()
     return if code.Load() == 200 { Trunc[int](peak.Load()) } else { -1 }
@@ -331,10 +311,11 @@ test "ServeWith and Serve read a chunked body of many 1-byte chunks with heap us
 // error (a deadlock under the Sim answers Canceled), -1 when the dial
 // fails.
 SwStallClient(io: Io, port: str): int {
-    c := net.Dial(io, port) else {
-        return -1
-    }
-    c.WriteAll(io, "POST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\nT: v\r\n".AsBytes()) else {
+    c := net.Dial(io, port) else return -1
+    c.WriteAll(
+        io,
+        "POST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\nT: v\r\n".AsBytes(),
+    ) else {
         c.Close()
         return -2
     }
@@ -355,9 +336,7 @@ SwStallClient(io: Io, port: str): int {
 // the connection once request_header passes with no byte, at 1 s on the
 // Sim's clock.
 SwStall(io: Io, h: &Heap): bool {
-    l := net.Listen(io, "127.0.0.1:7466") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:7466") else return false
     var o := DefaultServerOptions
     o.request_header = time.Millis(1000)
     var code := -1
@@ -376,7 +355,14 @@ test "ServeWith closes a connection whose body stops arriving once request_heade
     Assert(CtSim(sys, 8, SwStall))
 }
 
-SwAddrHandler(c: &SwApp, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+SwAddrHandler(
+    c: &SwApp,
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     _ = c
     _ = io
     _ = req
@@ -401,20 +387,20 @@ SwBadAddrTask(h: &Heap, io: Io, bound: &Chan[net.Addr], c: &SwApp) {
 }
 
 SwCheckEphemeralGet(h: &Heap, io: Io, port: int): bool {
-    var ar := Arena.New(h) else { return false }
+    var ar := Arena.New(h) else return false
     defer ar.Free()
-    u_s := ar.Fmt("http://127.0.0.1:{port}/ok", (port)) else { return false }
-    pu := url.Parse(&ar, u_s, none) else { return false }
+    u_s := ar.Fmt("http://127.0.0.1:{port}/ok", (port)) else return false
+    pu := url.Parse(&ar, u_s, none) else return false
     var no_hs: [0]Header = []
     req := ClientRequest(method: "GET", url: &pu, headers: &no_hs, body: "".AsBytes())
     var c := Client.New(h, DefaultClientLimits)
     defer c.Close()
-    rep := c.Fetch(&ar, io, &req) else { return false }
+    rep := c.Fetch(&ar, io, &req) else return false
     return rep.status == 200 && CtSame(rep.body, "ephemeral-ok")
 }
 
 SwServerEphemeralSim(io: Io, h: &Heap): bool {
-    var srv := Server.ListenIn(h, io, "127.0.0.1:0") else { return false }
+    var srv := Server.ListenIn(h, io, "127.0.0.1:0") else return false
     defer srv.Close()
     addr := srv.Addr()
     p := srv.Port()
@@ -442,7 +428,11 @@ SwServeWithAddrSim(io: Io, h: &Heap): bool {
             sc.Cancel()
             return false
         }
-        ok = addr.port > 0 && addr.ip[0] == 127 && addr.ip[3] == 1 && SwCheckEphemeralGet(h, io, int(addr.port))
+        ok = addr.port > 0 && addr.ip[0] == 127 && addr.ip[3] == 1 && SwCheckEphemeralGet(
+            h,
+            io,
+            int(addr.port),
+        )
         sc.Cancel()
     }
     var bad_ch := Chan[net.Addr].New(h.Alloc(), 1).Must()
@@ -491,40 +481,29 @@ const SwBigSizes: [8]int = [0, 1, 3900, 4096, 35219, 65000, 65536, 70000]
 // answers with the same body: true when the reply's head carries
 // Content-Length n and exactly n body bytes follow, each the one sent.
 SwBigClient(io: Io, a: &Arena, port: str, n: int): bool {
-    c := net.Dial(io, port) else {
-        return false
-    }
+    c := net.Dial(io, port) else return false
     defer c.Close()
-    head := a.Fmt("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n", (n)) else {
-        return false
-    }
-    var body := a.Slice[u8](n) else {
-        return false
-    }
+    head := a.Fmt(
+        "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n",
+        (n),
+    ) else return false
+    var body := a.Slice[u8](n) else return false
     for i in 0..n {
         body[i] = Trunc[u8](i % 251)
     }
     if !CtSend(io, &c, head) {
         return false
     }
-    c.WriteAll(io, body[..]) else {
-        return false
-    }
-    want := a.Fmt("Content-Length: {n}\r\n", (n)) else {
-        return false
-    }
-    var got := a.Slice[u8](n + 4096) else {
-        return false
-    }
+    c.WriteAll(io, body[..]) else return false
+    want := a.Fmt("Content-Length: {n}\r\n", (n)) else return false
+    var got := a.Slice[u8](n + 4096) else return false
     var k := 0
     var hend := -1
     for hend < 0 || k < hend + n {
         if k == got.Len() {
             return false
         }
-        r := c.Read(io, mut got[k..got.Len()]) else {
-            return false
-        }
+        r := c.Read(io, mut got[k..got.Len()]) else return false
         if r == 0 {
             return false
         }
@@ -533,9 +512,7 @@ SwBigClient(io: Io, a: &Arena, port: str, n: int): bool {
             hend = CtHeadEnd(got[0..k])
         }
     }
-    hs := str.From(got[0..hend]) else {
-        return false
-    }
+    hs := str.From(got[0..hend]) else return false
     if k != hend + n || hs.Find(want).IsNone() {
         return false
     }
@@ -556,13 +533,9 @@ SwBig(io: Io, h: &Heap): bool {
 // SwBigOn is SwBig on listen address at: port 0 takes the port the OS
 // picks, so a native run needs no fixed port.
 SwBigOn(io: Io, h: &Heap, at: str): bool {
-    var a := Arena.New(h) else {
-        return false
-    }
+    var a := Arena.New(h) else return false
     defer a.Free()
-    l := net.Listen(io, at) else {
-        return false
-    }
+    l := net.Listen(io, at) else return false
     port := a.Fmt("127.0.0.1:{p}", (p: l.Port())) else {
         l.Close()
         return false

@@ -14,9 +14,7 @@ import std.url
 // DsFetchRestarted: Fetch with the Io of a Sim's earlier run (after Restart):
 // the status, or CtCode of the error.
 DsFetchRestarted(sys: &System): int {
-    var s := sim.Sim.New(sys.arena, 5) else {
-        return -1000
-    }
+    var s := sim.Sim.New(sys.arena, 5) else return -1000
     old := s.Io()
     _ = s.Restart()
     var c := Client.New(sys.heap, DefaultClientLimits)
@@ -28,22 +26,14 @@ DsFetchRestarted(sys: &System): int {
 
 // DsDoThenAbandon: Do, then the run restarts, then the Exchange is abandoned.
 DsDoThenAbandon(c: &Client, h: &Heap, io: Io, s: mut sim.Sim): int {
-    var ar := Arena.New(h) else {
-        return -100
-    }
+    var ar := Arena.New(h) else return -100
     defer ar.Free()
-    pu := url.Parse(&ar, "http://127.0.0.1:7496/ok", none) else {
-        return -101
-    }
+    pu := url.Parse(&ar, "http://127.0.0.1:7496/ok", none) else return -101
     hs := List[Header].New(&ar).Done()
     req := ClientRequest(method: "GET", url: &pu, headers: hs[..], body: "".AsBytes())
-    var sub := ar.Sub() else {
-        return -102
-    }
+    var sub := ar.Sub() else return -102
     defer sub.Free()
-    ex := c.Do(&sub, io, &req) else e {
-        return CtCode(e)
-    }
+    ex := c.Do(&sub, io, &req) else e return CtCode(e)
     _ = s.Restart()
     ex.Abandon()
     return 1
@@ -51,9 +41,7 @@ DsDoThenAbandon(c: &Client, h: &Heap, io: Io, s: mut sim.Sim): int {
 
 // DsAbandonRestarted: DsDoThenAbandon against a server in the same Sim.
 DsAbandonRestarted(sys: &System): int {
-    var s := sim.Sim.New(sys.arena, 9) else {
-        return -1000
-    }
+    var s := sim.Sim.New(sys.arena, 9) else return -1000
     io := s.Io()
     l := net.Listen(io, "127.0.0.1:7496") else {
         s.Free()
@@ -77,9 +65,7 @@ DsAbandonRestarted(sys: &System): int {
 // seeded op. i * 1000 - last code: the fetches that passed and the failing
 // code.
 DsFetchUntilFail(io: Io, h: &Heap): int {
-    l := net.Listen(io, "127.0.0.1:7497") else {
-        return -3000
-    }
+    l := net.Listen(io, "127.0.0.1:7497") else return -3000
     n := raw.Atomic[u32].New(0)
     var c := Client.New(h, DefaultClientLimits)
     var last := 0
@@ -108,9 +94,7 @@ DsFetchUntilFailTask(io: Io, h: &Heap, out: &raw.Atomic[i64]) {
 // DsCrashSweep: DsFetchUntilFail in a Sim of the given seed that crashes
 // after a random number of operations.
 DsCrashSweep(sys: &System, seed: u64): int {
-    var s := sim.Sim.New(sys.arena, seed) else {
-        return -1000
-    }
+    var s := sim.Sim.New(sys.arena, seed) else return -1000
     s.CrashAfterRandomOps()
     io := s.Io()
     out := raw.Atomic[i64].New(-2000)

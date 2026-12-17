@@ -60,7 +60,13 @@ export PassKind(fd: uint): OsResult {
     var acc: [1]u32 = [0]
     var sz: i32 = 4
     unsafe "Winsock; ty, acc and sz are this frame's, 4 bytes each" {
-        if GetSockOpt(fd, SolSocket, SoTypeWin, raw.PtrCast[u32, u8](raw.DataMut(mut ty)), raw.OfMut(mut sz)) != 0 {
+        if GetSockOpt(
+            fd,
+            SolSocket,
+            SoTypeWin,
+            raw.PtrCast[u32, u8](raw.DataMut(mut ty)),
+            raw.OfMut(mut sz),
+        ) != 0 {
             return WsaFail()
         }
         sz = 4
@@ -72,7 +78,7 @@ export PassKind(fd: uint): OsResult {
     if ty[0] != 1 || (acc[0] & 0xFF) == 0 {
         return Ok(3)
     }
-    var a := SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+    var a := Zero[SockAddr]()
     n := SocketName(fd, mut a)
     if n.err != core.SysErr.None {
         return n

@@ -19,9 +19,7 @@ TestJoinPath(a: &Arena, dir: str, name: str): OutOfMemory!str from a {
 TestMakeTempDir(a: &Arena, io: Io, prefix: str): Error|OutOfMemory!str from a {
     tmp := try TempDir(a, io)
     var r: [8]u8 = [0; 8]
-    io.Random(mut r) else {
-        fail Canceled
-    }
+    io.Random(mut r) else fail Canceled
     var hex: [16]u8 = [0; 16]
     for i in 0..8 {
         hex[2 * i] = HexDigit(r[i] >> 4)
@@ -61,10 +59,7 @@ test "fs.WriteAtomic creates, replaces and leaves no temporary files behind" (sy
     var d := Dir.Open(sys.io, dir).Must()
     defer d.Close()
     var count := 0
-    for {
-        e := d.Next(&ar, sys.io).Must() else {
-            break
-        }
+    for e := d.Next(&ar, sys.io).Must() {
         Assert(e.name.Str().Must() == "config.txt")
         count += 1
     }
@@ -132,14 +127,14 @@ test "fs.RealPath resolves dot segments and symlinks to canonical absolute path"
 }
 
 WatchMutateTask(io: Io, p1: str, p2: str) {
-    io.Sleep(time.Millis(15)) else { return }
-    WriteAll(io, p1, "first".AsBytes()) else { return }
-    io.Sleep(time.Millis(15)) else { return }
-    WriteAll(io, p1, "second update".AsBytes()) else { return }
-    io.Sleep(time.Millis(15)) else { return }
-    Rename(io, p1, p2) else { return }
-    io.Sleep(time.Millis(15)) else { return }
-    Remove(io, p2) else { return }
+    io.Sleep(time.Millis(15)) else return
+    WriteAll(io, p1, "first".AsBytes()) else return
+    io.Sleep(time.Millis(15)) else return
+    WriteAll(io, p1, "second update".AsBytes()) else return
+    io.Sleep(time.Millis(15)) else return
+    Rename(io, p1, p2) else return
+    io.Sleep(time.Millis(15)) else return
+    Remove(io, p2) else return
 }
 
 test "fs.Watch reports directory create, modify, rename and remove events" (sys: &System) {
@@ -160,9 +155,7 @@ test "fs.Watch reports directory create, modify, rename and remove events" (sys:
         scope ev_sc := sys.io.Scope() {
             ev_sc.CancelAfter(time.Seconds(5))
             for _ in 0..32 {
-                ev := w.Next(&ar, sys.io) else {
-                    break
-                }
+                ev := w.Next(&ar, sys.io) else break
                 match ev.kind {
                     .Create {
                         if ev.path == "a.txt" {
@@ -262,7 +255,7 @@ test "fs.Watch supports single-file and recursive directory watching" (sys: &Sys
     scope sc2 := sys.io.Scope() {
         sc2.CancelAfter(time.Seconds(3))
         for _ in 0..8 {
-            rev := rw.Next(&ar, sys.io) else { break }
+            rev := rw.Next(&ar, sys.io) else break
             if rev.path.Has("leaf.txt") {
                 saw_leaf = true
                 break

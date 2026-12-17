@@ -98,9 +98,9 @@ export Walker.Next(mut self, a: &Arena, r: mut Reader): Error!?Entry from a {
         try self.Skip(r)
         at := self.offset
         try self.Header(r)
-        if Zero(self.block[..]) {
+        if AllZero(self.block[..]) {
             try self.Header(r)
-            if !Zero(self.block[..]) {
+            if !AllZero(self.block[..]) {
                 fail BadHeader(offset: at)
             }
             return none
@@ -226,7 +226,7 @@ Walker.Header(mut self, r: mut Reader): Cut|ReadError!void {
 }
 
 /// Whether every byte of `b` is zero.
-Zero(b: []u8): bool {
+AllZero(b: []u8): bool {
     for x in b {
         if x != 0 {
             return false

@@ -266,17 +266,8 @@ func buildRTIO55(t *testing.T, target string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(manifest)
-	at := strings.Index(text, "unsafe_modules: [")
-	end := -1
-	if at >= 0 {
-		end = strings.Index(text[at:], "]")
-	}
-	if end < 0 {
-		t.Fatal("pkg.mk: no unsafe_modules list")
-	}
 	fixtures := map[string]string{
-		"pkg.mk":              text[:at+end] + `, "rtioprobe"` + text[at+end:],
+		"pkg.mk":              appendUnsafeModule(t, string(manifest), "rtioprobe"),
 		"rtioprobe/probe.mk":  rtioProbe,
 		"rtioprobe/probe2.mk": rtioProbe2,
 		"rtioprobe/probe3.mk": rtioProbe3,

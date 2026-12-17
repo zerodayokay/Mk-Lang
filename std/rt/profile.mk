@@ -380,7 +380,7 @@ export WriteProfile() {
             ProfFailed(p)
             return
         }
-        var w := ProfOut(h: Trunc[uint](f.value), buf: buf, n: 0, at: 0, ok: true)
+        var w := ProfOut(h: Trunc[uint](f.value), buf, n: 0, at: 0, ok: true)
         ProfPut(mut w, ProfMagic.AsBytes())
         ProfLe(mut w, Trunc[u64](table.Len()), 8)
         for i in 0..table.Len() {

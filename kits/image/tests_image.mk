@@ -18,7 +18,7 @@ IsErrTooLarge(err: image.Error): bool {
 
 IsErrInvalid(err: image.Error): bool {
     match err {
-        image.Invalid(why: _) { return true }
+        image.Invalid(..) { return true }
         _ { return false }
     }
 }

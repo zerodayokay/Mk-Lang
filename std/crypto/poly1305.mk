@@ -43,8 +43,8 @@ Sub64(x: u64, y: u64, b: u64): (b: u64, d: u64) {
 // PolyNew starts a computation under the 32-byte one-time key r || s
 // (RFC 8439 2.5: r clamped with 0x0ffffffc0ffffffc0ffffffc0fffffff).
 PolyNew(key: []u8): Poly {
-    return Poly(h0: 0, h1: 0, h2: 0, r0: Le64(key, 0) & 0x0FFFFFFC0FFFFFFF, r1: Le64(key, 8) & 0x0FFFFFFC0FFFFFFC,
-        s0: Le64(key, 16), s1: Le64(key, 24))
+    return Poly(r0: Le64(key, 0) & 0x0FFFFFFC0FFFFFFF, r1: Le64(key, 8) & 0x0FFFFFFC0FFFFFFC,
+        s0: Le64(key, 16), s1: Le64(key, 24), ..zero)
 }
 
 // PolyBlocks absorbs every whole 16-byte block of data, each with hibit

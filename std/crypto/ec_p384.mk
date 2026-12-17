@@ -6,25 +6,74 @@
 // SEC 1 point encoding and ECDSA verification's core.
 
 // P384One is 1 in the Montgomery domain of p (R mod p).
-const P384One: [6]u64 = [0xffffffff00000001, 0x00000000ffffffff, 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
+const P384One: [6]u64 = [
+    0xffffffff00000001,
+    0x00000000ffffffff,
+    0x0000000000000001,
+    0x0000000000000000,
+    0x0000000000000000,
+    0x0000000000000000,
+]
 
 // P384B is the curve's b in the Montgomery domain.
-const P384B: [6]u64 = [0x081188719d412dcc, 0xf729add87a4c32ec, 0x77f2209b1920022e, 0xe3374bee94938ae2, 0xb62b21f41f022094, 0xcd08114b604fbff9]
+const P384B: [6]u64 = [
+    0x081188719d412dcc,
+    0xf729add87a4c32ec,
+    0x77f2209b1920022e,
+    0xe3374bee94938ae2,
+    0xb62b21f41f022094,
+    0xcd08114b604fbff9,
+]
 
 // P384Gx is the base point's x in the Montgomery domain.
-const P384Gx: [6]u64 = [0x3dd0756649c0b528, 0x20e378e2a0d6ce38, 0x879c3afc541b4d6e, 0x6454868459a30eff, 0x812ff723614ede2b, 0x4d3aadc2299e1513]
+const P384Gx: [6]u64 = [
+    0x3dd0756649c0b528,
+    0x20e378e2a0d6ce38,
+    0x879c3afc541b4d6e,
+    0x6454868459a30eff,
+    0x812ff723614ede2b,
+    0x4d3aadc2299e1513,
+]
 
 // P384Gy is the base point's y in the Montgomery domain.
-const P384Gy: [6]u64 = [0x23043dad4b03a4fe, 0xa1bfa8bf7bb4a9ac, 0x8bade7562e83b050, 0xc6c3521968f4ffd9, 0xdd8002263969a840, 0x2b78abc25a15c5e9]
+const P384Gy: [6]u64 = [
+    0x23043dad4b03a4fe,
+    0xa1bfa8bf7bb4a9ac,
+    0x8bade7562e83b050,
+    0xc6c3521968f4ffd9,
+    0xdd8002263969a840,
+    0x2b78abc25a15c5e9,
+]
 
 // P384P is the field's modulus p.
-const P384P: [6]u64 = [0x00000000ffffffff, 0xffffffff00000000, 0xfffffffffffffffe, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff]
+const P384P: [6]u64 = [
+    0x00000000ffffffff,
+    0xffffffff00000000,
+    0xfffffffffffffffe,
+    0xffffffffffffffff,
+    0xffffffffffffffff,
+    0xffffffffffffffff,
+]
 
 // P384nN is the group's order n.
-const P384nN: [6]u64 = [0xecec196accc52973, 0x581a0db248b0a77a, 0xc7634d81f4372ddf, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff]
+const P384nN: [6]u64 = [
+    0xecec196accc52973,
+    0x581a0db248b0a77a,
+    0xc7634d81f4372ddf,
+    0xffffffffffffffff,
+    0xffffffffffffffff,
+    0xffffffffffffffff,
+]
 
 // P384PMinusN is p - n: verification's bound, below which r + n is below p (VtXIs).
-const P384PMinusN: [6]u64 = [0x1313e696333ad68c, 0xa7e5f24cb74f5885, 0x389cb27e0bc8d21f, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]
+const P384PMinusN: [6]u64 = [
+    0x1313e696333ad68c,
+    0xa7e5f24cb74f5885,
+    0x389cb27e0bc8d21f,
+    0x0000000000000000,
+    0x0000000000000000,
+    0x0000000000000000,
+]
 
 // P384InvExp is p - 2, big-endian: Fermat's exponent of inversion.
 const P384InvExp: [48]u8 = [
@@ -325,7 +374,11 @@ P384PtDouble(p: &P384Pt): P384Pt {
 
 // P384PtSelect is a when c is 0 and b when c is 1, by mask.
 P384PtSelect(c: u64, a: &P384Pt, b: &P384Pt): P384Pt {
-    return P384Pt(x: P384Selectznz(c, &a.x, &b.x), y: P384Selectznz(c, &a.y, &b.y), z: P384Selectznz(c, &a.z, &b.z))
+    return P384Pt(
+        x: P384Selectznz(c, &a.x, &b.x),
+        y: P384Selectznz(c, &a.y, &b.y),
+        z: P384Selectznz(c, &a.z, &b.z),
+    )
 }
 
 // P384PtTable is 0q, 1q, ..., 15q: 7 doublings and 7 additions.

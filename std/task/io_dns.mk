@@ -40,8 +40,7 @@ struct DnsTestState {
     hold: raw.Atomic[u32]
 }
 
-var DnsTest: DnsTestState = DnsTestState(port: raw.Atomic[u32].New(0), conf_at: raw.Atomic[u64].New(0),
-    conf_len: raw.Atomic[u64].New(0), hold: raw.Atomic[u32].New(0))
+var DnsTest: DnsTestState = Zero[DnsTestState]()
 
 // JobDnsHold is the hold switch's pool job: it announces itself (2) and
 // waits for the test to release it (0).
@@ -83,7 +82,7 @@ struct DnsConf {
 }
 
 NewDnsConf(): DnsConf {
-    return DnsConf(servers: [core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0); 3], nservers: 0, sbuf: [0; 256],
+    return DnsConf(servers: [Zero[core.IoAddr](); 3], nservers: 0, sbuf: [0; 256],
         soff: [0; 7], nsearch: 0, timeout_ns: 5_000_000_000, attempts: 2, ndots: 1)
 }
 
@@ -150,7 +149,7 @@ DnsParseConf(t: []u8, c: mut DnsConf) {
             for g < line.Len() && line[g] != 32 && line[g] != 9 {
                 g += 1
             }
-            var a := sys.SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+            var a := Zero[sys.SockAddr]()
             if c.nservers < DnsMaxServers && g > f && ParseHostIp(line[f..g], mut a) {
                 c.servers[c.nservers] = FromSock(&a)
                 c.nservers += 1
@@ -309,7 +308,7 @@ DnsName(m: []u8, at: int, out: mut [256]u8): (next: int, n: int) {
             if next < 0 {
                 next = p + 1
             }
-            return (next: next, n: n)
+            return (next, n)
         }
         if (l & 0xC0) == 0xC0 {
             if p + 1 >= m.Len() {
@@ -360,8 +359,7 @@ struct DnsReply {
 }
 
 NewDnsReply(): DnsReply {
-    return DnsReply(ok: false, tc: false, rcode: 0, n: 0, addrs: [core.IoAddr(ip: [0; 16], port: 0, v6: false,
-        zone: 0); 32])
+    return DnsReply(ok: false, tc: false, rcode: 0, n: 0, addrs: [Zero[core.IoAddr](); 32])
 }
 
 // DnsParse checks that m answers the query (id, name, qtype) and collects
@@ -383,7 +381,10 @@ DnsParse(m: []u8, id: u16, name: []u8, qtype: u16, r: mut DnsReply) {
     }
     var nb: [256]u8 = [0; 256]
     q := DnsName(m, 12, mut nb)
-    if q.next < 0 || q.next + 4 > m.Len() || !SameName(nb[0..q.n], name) || Get16At(m, q.next) != qtype ||
+    if q.next < 0 || q.next + 4 > m.Len() || !SameName(
+        nb[0..q.n],
+        name,
+    ) || Get16At(m, q.next) != qtype ||
         Get16At(m, q.next + 2) != 1 {
         return
     }
@@ -420,7 +421,7 @@ DnsParse(m: []u8, id: u16, name: []u8, qtype: u16, r: mut DnsReply) {
                 for k in 0..rl {
                     ip[k] = m[d + k]
                 }
-                r.addrs[r.n] = core.IoAddr(ip: ip, port: 0, v6: t == TypeAAAA, zone: 0)
+                r.addrs[r.n] = core.IoAddr(ip, port: 0, v6: t == TypeAAAA, zone: 0)
                 r.n += 1
             } else if t == TypeCname {
                 var tb: [256]u8 = [0; 256]
@@ -481,7 +482,7 @@ struct DnsXchg {
 DnsRecv(s: &Scope, io: Io, x: mut DnsXchg) {
     var m: [1232]u8 = [0; 1232]
     for x.done < x.need {
-        var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+        var from := Zero[core.IoAddr]()
         r := NativeRecvFrom(io, x.sock, mut m, mut from)
         if r.err != core.SysErr.None {
             return
@@ -592,7 +593,14 @@ DnsTcp(io: Io, server: core.IoAddr, name: []u8, qtype: u16, ns: i64, r: mut DnsR
         unsafe "buf holds DnsTcpBytes until the HeapFree below; ab is this frame's" {
             scope s := qi.Scope() {
                 s.go DnsTimer(&s, qi, ns)
-                s.go DnsTcpAsk(&s, qi, raw.Str(raw.Data(&ab), an), q[0..n + 2], raw.SliceMut(buf, DnsTcpBytes), mut t)
+                s.go DnsTcpAsk(
+                    &s,
+                    qi,
+                    raw.Str(raw.Data(&ab), an),
+                    q[0..n + 2],
+                    raw.SliceMut(buf, DnsTcpBytes),
+                    mut t,
+                )
             }
             EndRoot(on, inner)
             if t.ok {
@@ -851,7 +859,11 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
         }
         unsafe "the test's text lives for the test" {
             // Edge: conf_len's load above (the test stored conf_at first).
-            raw.Copy(raw.DataMut(mut text), raw.FromAddr[u8](Trunc[uint](DnsTest.conf_at.Load())), tn)
+            raw.Copy(
+                raw.DataMut(mut text),
+                raw.FromAddr[u8](Trunc[uint](DnsTest.conf_at.Load())),
+                tn,
+            )
         }
     } else {
         var op := sys.NewOp(sys.OpOpen, 0)
@@ -873,8 +885,17 @@ DnsLookup(io: Io, host: []u8, out: mut []core.IoAddr): core.IoResult {
         port = Trunc[u16](tp)
     }
     var answered := false
-    var x := DnsXchg(sock: 0, server: c.servers[0], name: [0; 256], nlen: 0, ids: [0, 0], want: [true, true],
-        got: [false, false], replies: [NewDnsReply(), NewDnsReply()], need: 0, done: 0)
+    var x := DnsXchg(
+        server: c.servers[0],
+        ids: [0, 0],
+        want: [
+            true,
+            true,
+        ],
+        got: [false, false],
+        replies: [NewDnsReply(), NewDnsReply()],
+        ..zero
+    )
     var res: [2]DnsReply = [NewDnsReply(), NewDnsReply()]
     var cand: [256]u8 = [0; 256]
     for i in 0..DnsMaxSearch + 2 {

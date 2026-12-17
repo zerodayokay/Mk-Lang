@@ -170,8 +170,7 @@ MnForeign(p: *u8) {
 // for each answer, then stops the thread; false when the thread could not
 // be started.
 MnRelayRun(n: int): bool {
-    var relay := MnRelay(req: raw.Atomic[u32].New(0), resp: raw.Atomic[u32].New(0), stop: raw.Atomic[u32].New(0),
-        left: raw.Atomic[u32].New(0))
+    var relay := Zero[MnRelay]()
     unsafe "the relay outlives the thread's loop: this function waits for left" {
         r := sys.ThreadStart(MnForeign, raw.PtrCast[MnRelay, u8](raw.OfMut(mut relay)), 1 << 20)
         if r.err != core.SysErr.None {
@@ -196,7 +195,13 @@ test "RT-MN-ForeignReady a foreign thread readies a waiting task 20,000 times" (
 // MnSpinner keeps two tasks readying each other through runnext (each wakes
 // the other and waits), until the flag is set or the round limit is
 // reached; it reports the rounds it needed.
-MnSpinner(io: Io, turn: &raw.Atomic[u32], me: u32, flag: &raw.Atomic[u32], rounds: &raw.Atomic[u32]) {
+MnSpinner(
+    io: Io,
+    turn: &raw.Atomic[u32],
+    me: u32,
+    flag: &raw.Atomic[u32],
+    rounds: &raw.Atomic[u32],
+) {
     for i in 0..2_000_000 {
         if flag.Load() != 0 {
             _ = rounds.Add(Trunc[u32](i))
@@ -244,9 +249,7 @@ test "RT-MN-Fair a task queued behind a runnext ping-pong still runs" (sys: &Sys
 
 // MnChild yields once, then counts itself.
 MnChild(io: Io, count: &raw.Atomic[u32]) {
-    io.Yield() else {
-        return
-    }
+    io.Yield() else return
     _ = count.Add(1)
 }
 
@@ -274,9 +277,7 @@ test "RT-MN-SpawnMany 16 spawners of 1,000 yielding children each" (sys: &System
 // that far (a timer never fires early), then counts itself.
 MnSleeper(io: Io, d: i64, early: &raw.Atomic[u32], count: &raw.Atomic[u32]) {
     t0 := sys.Now()
-    io.Sleep(core.DurationOf(d)) else {
-        return
-    }
+    io.Sleep(core.DurationOf(d)) else return
     if sys.Now() - t0 < d {
         _ = early.Add(1)
     }
@@ -298,9 +299,7 @@ test "RT-MN-Sleepers 2,000 sleepers of 0 to 3 ms on every carrier" (sys: &System
 // MnAdder adds 1 to the counter under the mutex n times.
 MnAdder(io: Io, m: &Mutex[int], n: int) {
     for _ in 0..n {
-        var g := m.Lock(io) else {
-            return
-        }
+        var g := m.Lock(io) else return
         v := *g.Ref()
         g.Store(v + 1)
         g.Unlock()
@@ -319,9 +318,7 @@ test "RT-Mutex-Contention 16 tasks add 5,000 each under one Mutex" (sys: &System
 
 // MnTimed sleeps 2 ms and records that it woke.
 MnTimed(io: Io, woke: &raw.Atomic[u32]) {
-    io.Sleep(core.DurationOf(2_000_000)) else {
-        return
-    }
+    io.Sleep(core.DurationOf(2_000_000)) else return
     woke.Store(1)
 }
 
@@ -486,7 +483,13 @@ test "RT-Spread one task spawns as many non-suspending tasks as there are carrie
 // MnNextTask publishes the running task in cell and parks on word (the
 // handshake, Pending) until the round's driver completes it; then it records
 // the carrier it resumed on (index + 1) and sets ran.
-MnNextTask(io: Io, cell: &raw.Atomic[u64], word: &raw.Atomic[u32], where: &raw.Atomic[u32], ran: &raw.Atomic[u32]) {
+MnNextTask(
+    io: Io,
+    cell: &raw.Atomic[u64],
+    word: &raw.Atomic[u32],
+    where: &raw.Atomic[u32],
+    ran: &raw.Atomic[u32],
+) {
     unsafe "the running task; an atomic is its own address" {
         cell.Store(AddrOf(MustCurrent()))
         ParkUntil(raw.Of(word))
@@ -498,7 +501,16 @@ MnNextTask(io: Io, cell: &raw.Atomic[u64], word: &raw.Atomic[u32], where: &raw.A
 // MnNextHold is the task the fairness step runs ahead of runnext: it parks
 // like MnNextTask, then computes without suspending until ran is set or 2 s
 // pass (late), then completes the driver's handshake word.
-MnNextHold(io: Io, cell: &raw.Atomic[u64], word: &raw.Atomic[u32], where: &raw.Atomic[u32], ran: &raw.Atomic[u32], late: &raw.Atomic[u32], driver: &raw.Atomic[u64], dword: &raw.Atomic[u32]) {
+MnNextHold(
+    io: Io,
+    cell: &raw.Atomic[u64],
+    word: &raw.Atomic[u32],
+    where: &raw.Atomic[u32],
+    ran: &raw.Atomic[u32],
+    late: &raw.Atomic[u32],
+    driver: &raw.Atomic[u64],
+    dword: &raw.Atomic[u32],
+) {
     unsafe "the running task; an atomic is its own address" {
         cell.Store(AddrOf(MustCurrent()))
         ParkUntil(raw.Of(word))

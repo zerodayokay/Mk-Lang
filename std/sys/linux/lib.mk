@@ -26,7 +26,27 @@ struct LibFaultState {
     old: [16]raw.Atomic[u64]
 }
 
-var LibFaults: LibFaultState = LibFaultState(on: raw.Atomic[u32].New(0), old: [raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0), raw.Atomic[u64].New(0)])
+var LibFaults: LibFaultState = LibFaultState(
+    on: raw.Atomic[u32].New(0),
+    old: [
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+        raw.Atomic[u64].New(0),
+    ],
+)
 
 // LibSigs are the signals a library's FaultHook replaces, in old's order.
 LibSigIndex(sig: uint): int {
@@ -58,8 +78,14 @@ export LibraryImage(): (lo: uint, hi: uint) {
         var bias: uint = base
         for j in 0..phnum {
             p := raw.Offset(b, Trunc[int](phoff) + j * 56)
-            if raw.ReadUnaligned(raw.PtrCast[u8, u32](p)) == 1 && raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(p, 8))) == 0 {
-                bias = base - Trunc[uint](raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(p, 16))))
+            if raw.ReadUnaligned(raw.PtrCast[
+                u8,
+                u32,
+            ](p)) == 1 && raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(p, 8))) == 0 {
+                bias = base - Trunc[uint](raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u64,
+                ](raw.Offset(p, 16))))
                 break
             }
         }
@@ -70,7 +96,10 @@ export LibraryImage(): (lo: uint, hi: uint) {
                 // PT_DYNAMIC: a DT_SONAME (14) says the image is the
                 // library's own shared object (its link names one); a host
                 // executable that linked a static library has none.
-                var d := raw.FromAddr[u8](Trunc[uint](raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(p, 16)))) + bias)
+                var d := raw.FromAddr[u8](Trunc[uint](raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u64,
+                ](raw.Offset(p, 16)))) + bias)
                 for {
                     tag := raw.ReadUnaligned(raw.PtrCast[u8, u64](d))
                     if tag == 0 {
@@ -110,7 +139,7 @@ export LibraryImage(): (lo: uint, hi: uint) {
     Faults.main_tid.Store(0)
     // Edge: before FaultHook, which saves the old handlers once it reads 1.
     LibFaults.on.Store(1)
-    return (lo: lo, hi: hi)
+    return (lo, hi)
 }
 
 // ActionSave is Action that keeps the sigaction it replaces in old's slot
@@ -123,7 +152,15 @@ ActionSave(sig: uint, handler: u64, flags: u64): bool {
     i := LibSigIndex(sig)
     unsafe "system call; act and prev are kernel sigactions" {
         act[2] = u64(raw.Addr(Restorer()))
-        ok := !IsErr(Syscall(Nrs().rt_sigaction, sig, raw.Addr(raw.Data(&act)), raw.Addr(raw.Data(&prev)), 8, 0, 0))
+        ok := !IsErr(Syscall(
+            Nrs().rt_sigaction,
+            sig,
+            raw.Addr(raw.Data(&act)),
+            raw.Addr(raw.Data(&prev)),
+            8,
+            0,
+            0,
+        ))
         if ok && i >= 0 {
             for k in 0..4 {
                 // Edge: stored before any fault the new handler takes reads
@@ -194,10 +231,26 @@ export FaultUnhook() {
             act[k] = LibFaults.old[i * 4 + k].Load()
         }
         unsafe "system calls; cur and act are kernel sigactions" {
-            if !IsErr(Syscall(Nrs().rt_sigaction, Trunc[uint](sig), 0, raw.Addr(raw.DataMut(mut cur)), 8, 0, 0)) {
+            if !IsErr(Syscall(
+                Nrs().rt_sigaction,
+                Trunc[uint](sig),
+                0,
+                raw.Addr(raw.DataMut(mut cur)),
+                8,
+                0,
+                0,
+            )) {
                 ours := if sig == 13 { cur[0] == 1 } else { cur[0] == mine }
                 if ours {
-                    _ = Syscall(Nrs().rt_sigaction, Trunc[uint](sig), raw.Addr(raw.Data(&act)), 0, 8, 0, 0)
+                    _ = Syscall(
+                        Nrs().rt_sigaction,
+                        Trunc[uint](sig),
+                        raw.Addr(raw.Data(&act)),
+                        0,
+                        8,
+                        0,
+                        0,
+                    )
                 }
             }
         }
@@ -223,7 +276,15 @@ export LibraryEnv(): *u8 {
     var last: u8 = 0
     unsafe "system calls; buf is this frame's" {
         // With no procfs the block is empty: no environment.
-        r := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/proc/self/environ\u{0}")), ORdOnly | OCloExec, 0, 0, 0)
+        r := Syscall(
+            Nrs().openat,
+            AtFdcwd,
+            raw.Addr(raw.StrData("/proc/self/environ\u{0}")),
+            ORdOnly | OCloExec,
+            0,
+            0,
+            0,
+        )
         if !IsErr(r) {
             fd := Trunc[uint](r)
             for {
@@ -256,11 +317,27 @@ export LibraryEnv(): *u8 {
     var got := 0
     unsafe "system calls into the fresh mapping, at most total bytes past its words" {
         data := raw.Offset(p, words * 8)
-        r := Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.StrData("/proc/self/environ\u{0}")), ORdOnly | OCloExec, 0, 0, 0)
+        r := Syscall(
+            Nrs().openat,
+            AtFdcwd,
+            raw.Addr(raw.StrData("/proc/self/environ\u{0}")),
+            ORdOnly | OCloExec,
+            0,
+            0,
+            0,
+        )
         if !IsErr(r) {
             fd := Trunc[uint](r)
             for got < total {
-                n := Syscall(Nrs().read, fd, raw.Addr(raw.Offset(data, got)), Trunc[uint](total - got), 0, 0, 0)
+                n := Syscall(
+                    Nrs().read,
+                    fd,
+                    raw.Addr(raw.Offset(data, got)),
+                    Trunc[uint](total - got),
+                    0,
+                    0,
+                    0,
+                )
                 if IsErr(n) || n == 0 {
                     break
                 }

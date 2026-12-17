@@ -42,22 +42,31 @@ CheckSig(child: &Certificate, issuer: &Certificate): Unsupported|BadSignature!vo
     if code == AlgWeak || code == AlgUnknown {
         fail Unsupported
     }
-    key := crypto.ParsePublicKey(issuer.Spki()) else {
-        fail Unsupported
-    }
+    key := crypto.ParsePublicKey(issuer.Spki()) else fail Unsupported
     var ok := false
     match key {
         .Rsa(key: rsa) {
             if code >= AlgRsaSha256 && code <= AlgPssSha512 {
                 h := AlgHash(code)
                 d := Digest(h, child.Tbs())
-                ok = if code <= AlgRsaSha512 { crypto.RsaVerifyPkcs1(&rsa, h, d.sum[..d.n], child.Signature()) } else { crypto.RsaVerifyPss(&rsa, h, d.sum[..d.n], child.Signature()) }
+                ok = if code <= AlgRsaSha512 { crypto.RsaVerifyPkcs1(
+                    &rsa,
+                    h,
+                    d.sum[..d.n],
+                    child.Signature(),
+                ) } else { crypto.RsaVerifyPss(&rsa, h, d.sum[..d.n], child.Signature()) }
             }
         }
         .Ec(curve, point) {
             if code >= AlgEcdsaSha256 && code <= AlgEcdsaSha512 {
                 d := Digest(AlgHash(code), child.Tbs())
-                ok = crypto.EcdsaVerify(point, curve, d.sum[..d.n], crypto.SigFormat.Der, child.Signature())
+                ok = crypto.EcdsaVerify(
+                    point,
+                    curve,
+                    d.sum[..d.n],
+                    crypto.SigFormat.Der,
+                    child.Signature(),
+                )
             }
         }
         .Ed25519(key: ed) {

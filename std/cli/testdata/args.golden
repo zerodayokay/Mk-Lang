@@ -65,9 +65,7 @@ Opts.Parse(a: &Arena, args: []str): cli.Error!Opts from a, args {
                     i_g0_1 += 1
                     val_g0_4 = args[i_g0_1]
                 }
-                v_g0_18 := val_g0_4.ParseInt() else {
-                    fail cli.Invalid(arg: i_g0_1)
-                }
+                v_g0_18 := val_g0_4.ParseInt() else fail cli.Invalid(arg: i_g0_1)
                 count_g0_17 = some(Cast[int](v_g0_18))
             }
             "name" {
@@ -97,9 +95,7 @@ Opts.Parse(a: &Arena, args: []str): cli.Error!Opts from a, args {
                     i_g0_1 += 1
                     val_g0_4 = args[i_g0_1]
                 }
-                v_g0_22 := val_g0_4.ParseInt() else {
-                    fail cli.Invalid(arg: i_g0_1)
-                }
+                v_g0_22 := val_g0_4.ParseInt() else fail cli.Invalid(arg: i_g0_1)
                 limit_g0_21 = some(Cast[int](v_g0_22))
             }
             "label" {
@@ -123,7 +119,7 @@ Opts.Parse(a: &Arena, args: []str): cli.Error!Opts from a, args {
         done_g0_14 := pl_g0_10.Done()
         pos_g0_12 = done_g0_14[..]
     }
-    return Opts(verbose: verbose_g0_16, count: count_g0_17 else { fail cli.Missing(field: 1) }, name: name_g0_19, dry_run: dry_run_g0_20, limit: limit_g0_21, label: label_g0_23 else { fail cli.Missing(field: 5) }, files: pos_g0_12)
+    return Opts(verbose: verbose_g0_16, count: count_g0_17 else fail cli.Missing(field: 1), name: name_g0_19, dry_run: dry_run_g0_20, limit: limit_g0_21, label: label_g0_23 else fail cli.Missing(field: 5), files: pos_g0_12)
 }
 
 Opts.Usage(w: mut Writer): WriteError!void {

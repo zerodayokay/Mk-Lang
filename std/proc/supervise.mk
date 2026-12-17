@@ -113,7 +113,11 @@ const SlotExited: i64 = 3
 const SlotDecided: i64 = 4
 
 var SlotTrace: SlotTraceWords = SlotTraceWords(armed: raw.Atomic[u32].New(0), n: raw.Atomic[i64].New(0),
-    log: Mutex[SlotLog].New(SlotLog(kind: [0; SlotTraceMax], at: [0; SlotTraceMax], arg: [0; SlotTraceMax])))
+    log: Mutex[SlotLog].New(SlotLog(
+        kind: [0; SlotTraceMax],
+        at: [0; SlotTraceMax],
+        arg: [0; SlotTraceMax],
+)))
 
 // SlotTraced: the trace is armed.
 SlotTraced(): bool {
@@ -130,9 +134,7 @@ SlotNote(io: Io, kind: i64, at: i64, arg: i64) {
     }
     // A NoCancel lock on a native Io does not fail; if one did, the event
     // would be missing, and the block that reads the trace fails.
-    var g := SlotTrace.log.Lock(io.NoCancel()) else {
-        return
-    }
+    var g := SlotTrace.log.Lock(io.NoCancel()) else return
     // Edge: n is stored only under the lock; its load here is ordered by
     // the lock, and the waiting reader's load needs no more than its value.
     i := Trunc[int](SlotTrace.n.Load())
@@ -160,7 +162,7 @@ WaitEnds(e: core.SysErr): bool {
 // killed and reaped before the slot returns Canceled, so Supervise's join
 // waits for every child to be gone.
 Slot(io: Io, args: []str, h: uint): Error!void {
-    var b := Backoff(at: [0; 3], n: 0, delay: 0)
+    var b := Zero[Backoff]()
     var first := true
     for {
         if !first {
@@ -174,7 +176,12 @@ Slot(io: Io, args: []str, h: uint): Error!void {
         if SlotTraced() {
             SlotNote(io, SlotStart, Now(io), 0)
         }
-        var c := core.IoChild(stdio: [core.IoStdInherit, core.IoStdInherit, core.IoStdInherit], inherit: h, pipes: [0; 3], pid: 0)
+        var c := core.IoChild(
+            stdio: [core.IoStdInherit, core.IoStdInherit, core.IoStdInherit],
+            inherit: h,
+            pipes: [0; 3],
+            pid: 0,
+        )
         r := core.IoSpawn(io, args, mut c)
         if r.err != core.SysErr.None {
             if SlotTraced() {
@@ -234,7 +241,13 @@ export IsWorker(sys: &System): bool {
 // In a child it runs worker once and returns its result; in the parent it
 // keeps workers children running until it is cancelled, then returns
 // Canceled once every child exited.
-SuperviseOn[E, L](sys: &System, workers: int, h: uint, l: &L, const worker: fn(&System, &L): E!void): E|Error!void {
+SuperviseOn[E, L](
+    sys: &System,
+    workers: int,
+    h: uint,
+    l: &L,
+    const worker: fn(&System, &L): E!void,
+): E|Error!void {
     if workers < 1 {
         raw.Fail(8, "proc.Supervise: workers is less than 1")
     }
@@ -287,6 +300,11 @@ SupShare(io: Io, h: uint, on: bool) {
 /// The parent's cost is O(workers) runtime calls per round of restarts,
 /// plus the backoff's sleeps; it allocates its argument list in
 /// sys.arena.
-export Supervise[E](sys: &System, workers: int, l: &net.Listener, const worker: fn(&System, &net.Listener): E!void): E|Error!void {
+export Supervise[E](
+    sys: &System,
+    workers: int,
+    l: &net.Listener,
+    const worker: fn(&System, &net.Listener): E!void,
+): E|Error!void {
     try SuperviseOn[E, net.Listener](sys, workers, l.IoHandle(), l, worker)
 }

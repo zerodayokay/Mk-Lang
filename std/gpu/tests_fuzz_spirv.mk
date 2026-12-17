@@ -32,7 +32,11 @@ struct SpvFzRes {
     push: int
 }
 
-const SpvFzOk = SpvFzRes(ok: true, oom: false, misuse: Misuse.BadShader, at: 0, nbind: 0, ninput: 0, push: 0)
+const SpvFzOk = SpvFzRes(
+    ok: true,
+    misuse: Misuse.BadShader,
+    ..zero
+)
 
 SpvFzSame(x: SpvFzRes, y: SpvFzRes): bool {
     return x.ok == y.ok && x.oom == y.oom && x.misuse == y.misuse && x.at == y.at && x.nbind == y.nbind && x.ninput == y.ninput && x.push == y.push
@@ -56,20 +60,30 @@ SpvFzOf(e: Error): SpvFzRes {
     match e {
         Invalid(misuse, at) {
             Assert(misuse == Misuse.BadShader || misuse == Misuse.LimitExceeded || misuse == Misuse.ShaderMismatch || misuse == Misuse.StageMismatch)
-            return SpvFzRes(ok: false, oom: false, misuse: misuse, at: at, nbind: 0, ninput: 0, push: 0)
+            return SpvFzRes(misuse, at, ..zero)
         }
-        OutOfMemory { return SpvFzRes(ok: false, oom: true, misuse: Misuse.BadShader, at: 0, nbind: 0, ninput: 0, push: 0) }
+        OutOfMemory { return SpvFzRes(
+            oom: true,
+            misuse: Misuse.BadShader,
+            ..zero
+        ) }
         _ { Panic("the SPIR-V reader failed with an error it does not document") }
     }
 }
 
 // SpvFzReflect reads b with ReflectSpirv from al and frees the reflection.
 SpvFzReflect(al: &Alloc, b: []u8, st: Stage, en: str): SpvFzRes {
-    r := ReflectSpirv(al, b, st, en) else e {
-        return SpvFzOf(e)
-    }
+    r := ReflectSpirv(al, b, st, en) else e return SpvFzOf(e)
     Assert(r.bindings.Len() <= 64 && r.inputs.Len() <= 64)
-    res := SpvFzRes(ok: true, oom: false, misuse: Misuse.BadShader, at: 0, nbind: r.bindings.Len(), ninput: r.inputs.Len(), push: r.push_size)
+    res := SpvFzRes(
+        ok: true,
+        oom: false,
+        misuse: Misuse.BadShader,
+        at: 0,
+        nbind: r.bindings.Len(),
+        ninput: r.inputs.Len(),
+        push: r.push_size,
+    )
     r.Free(al)
     return res
 }
@@ -191,7 +205,12 @@ test "FuzzSpirvMem passes on its seeds" (sys: &System) {
     big.wrap_n = 2
     big.len = 0x80000000
     big.levels = 2
-    for sh in [SpvLimShapeOf(16, 4, 1, SpvLimStorage), SpvLimShapeOf(0, 4, 2, SpvLimUniform), push, big] {
+    for sh in [
+        SpvLimShapeOf(16, 4, 1, SpvLimStorage),
+        SpvLimShapeOf(0, 4, 2, SpvLimUniform),
+        push,
+        big,
+    ] {
         FuzzSpirvMem(sys, try SpvFzSeed(a, SpvFzComputeMain, SpvLimBuild(a, sh).Items()))
     }
     for n in [1, 64, 65] {

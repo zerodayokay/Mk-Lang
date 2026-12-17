@@ -39,18 +39,10 @@ linear view struct Owed {
 
 Owed.New(a: &Alloc): Owed {
     return Owed(
-        pings: [[0; 8]; 32],
-        ping_head: 0,
-        ping_count: 0,
-        ack_sizes: [0; 32],
-        ack_head: 0,
-        settings_acks: 0,
-        conn_credit: 0,
         stream_head: -1,
         stream_tail: -1,
         resets: HeapList[OwedReset].New(a),
-        goaway: none,
-        goaway_sent: false,
+        ..zero
     )
 }
 
@@ -102,7 +94,7 @@ Owed.PopSettingsAck(mut self): ?int {
 }
 
 Owed.QueueReset(mut self, a: &Alloc, stream: u32, code: u32): OutOfMemory!void {
-    try self.resets.Push(a, OwedReset(stream: stream, code: code))
+    try self.resets.Push(a, OwedReset(stream, code))
 }
 
 Owed.QueueGoaway(mut self, last: u32, code: u32) {
@@ -111,11 +103,11 @@ Owed.QueueGoaway(mut self, last: u32, code: u32) {
     }
     if cur := self.goaway {
         if last < cur.last {
-            self.goaway = some(OwedGoaway(last: last, code: code))
+            self.goaway = some(OwedGoaway(last, code))
         }
         return
     }
-    self.goaway = some(OwedGoaway(last: last, code: code))
+    self.goaway = some(OwedGoaway(last, code))
 }
 
 Owed.AddConnCredit(mut self, n: int) {

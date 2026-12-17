@@ -34,14 +34,20 @@ export linear struct Datagram {
 /// InvalidAddress for any other form, AddrInUse when the port is taken,
 /// Canceled. One runtime call; allocates nothing.
 export Bind(io: Io, addr: str): Error!Datagram {
-    var a := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+    var a := Zero[core.IoAddr]()
     if !ParseBindAddr(addr.AsBytes(), mut a) {
         try CancelPoint(io)
         fail InvalidAddress
     }
     r := core.IoUdp(io, a)
     h := try Check(r)
-    return Datagram(h: Trunc[uint](h), bound: Trunc[int](r.os), v6: a.v6, zone: a.zone, peer: Cell[?Addr].New(none))
+    return Datagram(
+        h: Trunc[uint](h),
+        bound: Trunc[int](r.os),
+        v6: a.v6,
+        zone: a.zone,
+        peer: Cell[?Addr].New(none),
+    )
 }
 
 // ParseBindAddr reads Bind's forms into a, exactly Listen's (std.task's
@@ -168,7 +174,7 @@ SendDst(v6: bool, zone: u32, to: &Addr, dst: mut core.IoAddr): bool {
         ip[13] = to.ip[1]
         ip[14] = to.ip[2]
         ip[15] = to.ip[3]
-        *dst = core.IoAddr(ip: ip, port: to.port, v6: true, zone: 0)
+        *dst = core.IoAddr(ip, port: to.port, v6: true, zone: 0)
         return true
     }
     if !v6 && to.v6 {
@@ -205,13 +211,13 @@ export Datagram.Recv(&self, io: Io, buf: mut []u8): Error!(n: int, peer: Addr) {
 
 // UdpRecv waits for one datagram on socket h into buf.
 UdpRecv(h: uint, zone: u32, io: Io, buf: mut []u8): Error!(n: int, peer: Addr) {
-    var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+    var from := Zero[core.IoAddr]()
     max := buf.Len()
     n := try CheckCount(core.IoRecvFrom(io, h, buf, mut from), max)
     if !PeerZoneOk(&from, zone) {
         fail InvalidAddress
     }
-    return (n: n, peer: Unmapped(Addr(ip: from.ip, port: from.port, v6: from.v6)))
+    return (n, peer: Unmapped(Addr(ip: from.ip, port: from.port, v6: from.v6)))
 }
 
 // UdpLocalAddr returns the bound address of UDP socket h, or ZeroAddr.
@@ -220,12 +226,12 @@ UdpLocalAddr(h: uint): Addr {
         return ZeroAddr
     }
     var ip: [16]u8 = [0; 16]
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     r := rt.SockAddress(rt.NativeIo(), h, false, mut ip, mut w)
     if r.err != core.SysErr.None || w.a < 0 || w.a > 65535 {
         return ZeroAddr
     }
-    return Unmapped(Addr(ip: ip, port: Trunc[u16](w.a), v6: w.b == 1))
+    return Unmapped(Addr(ip, port: Trunc[u16](w.a), v6: w.b == 1))
 }
 
 /// Connects the socket to `to`: only `to`'s datagrams are received. A
@@ -293,10 +299,10 @@ export Datagram.DontFragment(&self): Error!bool {
 export Datagram.Share(self): SharedDatagram {
     Datagram(h, bound, v6, zone, peer) := self
     return SharedDatagram(
-        h: h,
-        bound: bound,
-        v6: v6,
-        zone: zone,
+        h,
+        bound,
+        v6,
+        zone,
         peer: peer.Load(),
         reads: Mutex[u8].New(0),
         writes: Mutex[u8].New(0),
@@ -324,5 +330,5 @@ export Datagram.Port(&self): int {
 /// the close is ignored. O(1); allocates nothing.
 export Datagram.Close(self) {
     rt.Abandon(self.h)
-    Datagram(h: _, bound: _, v6: _, zone: _, peer: _) := self
+    Datagram(..) := self
 }

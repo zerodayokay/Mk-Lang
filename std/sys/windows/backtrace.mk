@@ -96,7 +96,10 @@ export UnwindFrames(pcs: mut []uint): int {
             }
             var base: uint = 0
             e := RtlLookupFunctionEntry(at, raw.OfMut(mut base), raw.Null[u8]())
-            resumed := trap != 0 && !raw.IsNull(e) && base +% uint(raw.Read(raw.PtrCast[u8, u32](e))) == trap
+            resumed := trap != 0 && !raw.IsNull(e) && base +% uint(raw.Read(raw.PtrCast[
+                u8,
+                u32,
+            ](e))) == trap
             if !resumed {
                 pcs[n] = at
                 n += 1
@@ -113,7 +116,16 @@ export UnwindFrames(pcs: mut []uint): int {
             leaf = resumed
             var data: u64 = 0
             var frame: uint = 0
-            _ = RtlVirtualUnwind(0, base, at, e, c, raw.PtrCast[u64, u8](raw.OfMut(mut data)), raw.OfMut(mut frame), raw.Null[u8]())
+            _ = RtlVirtualUnwind(
+                0,
+                base,
+                at,
+                e,
+                c,
+                raw.PtrCast[u64, u8](raw.OfMut(mut data)),
+                raw.OfMut(mut frame),
+                raw.Null[u8](),
+            )
         }
     }
     return n

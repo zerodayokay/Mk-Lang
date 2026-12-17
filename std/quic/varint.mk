@@ -92,7 +92,7 @@ ReadVarint(b: []u8, at: int): ?(v: u64, n: int) {
     for i in 1..n {
         v = (v << 8) | u64(b[at + i])
     }
-    return some((v: v, n: n))
+    return some((v, n))
 }
 
 // IsMinimalVarint reports whether an n-byte varint encoding of v used the

@@ -21,7 +21,7 @@ ClipboardBusyError(w: &Window, a: &Alloc, io: Io, read: bool): Error!?Error {
             if code == 5 {
                 return none
             }
-            fail Os(code: code)
+            fail Os(code)
         }
     }
     defer ClipboardCloseHeld()
@@ -29,10 +29,10 @@ ClipboardBusyError(w: &Window, a: &Alloc, io: Io, read: bool): Error!?Error {
         if ClipboardReplaced(w) {
             return none
         }
-        _ = w.GetClipboard(a, io) else err { return try ClipboardStillHeld(w, err) }
+        _ = w.GetClipboard(a, io) else err return try ClipboardStillHeld(w, err)
         Panic("clipboard read succeeded through another thread's lock")
     }
-    w.SetClipboard(io, "mk-retry") else err { return try ClipboardStillHeld(w, err) }
+    w.SetClipboard(io, "mk-retry") else err return try ClipboardStillHeld(w, err)
     Panic("clipboard write succeeded through another thread's lock")
 }
 
@@ -46,7 +46,7 @@ ClipboardStillHeld(w: &Window, e: Error): Error!?Error {
 }
 
 ClipboardRetryFails(w: &Window, code: i64, retried: bool): bool {
-    _ = ClipboardRetry(w, Os(code: code), retried) else e {
+    _ = ClipboardRetry(w, Os(code), retried) else e {
         return match e {
             Os(code: got) { got == code }
             _ { false }
@@ -64,7 +64,7 @@ CheckReleasedClipboard(heap: &Heap, io: Io, read: bool, ran: mut bool): Error!vo
     if !(try ClipboardWrite(&w, io, "mk-retry")) {
         return
     }
-    e := (try ClipboardBusyError(&w, a.Alloc(), io, read)) else { return }
+    e := (try ClipboardBusyError(&w, a.Alloc(), io, read)) else return
     if ClipboardHeld(&w, e) {
         return
     }
@@ -75,7 +75,7 @@ CheckReleasedClipboard(heap: &Heap, io: Io, read: bool, ran: mut bool): Error!vo
     Assert(ClipboardRetryFails(&w, 5, true))
     Assert(ClipboardRetryFails(&w, 6, false))
     if read {
-        got := (try ClipboardRead(&w, a.Alloc(), io)) else { return }
+        got := (try ClipboardRead(&w, a.Alloc(), io)) else return
         if got != "mk-retry" && ClipboardReplaced(&w) {
             return
         }

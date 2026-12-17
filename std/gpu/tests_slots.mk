@@ -21,7 +21,7 @@ test "slots alloc, multi-chunk growth, generation bump, and ref-counts" (sys: &S
                 s = slot
                 g = gen_
             }
-            .Oom(val: _) { fail OutOfMemory }
+            .Oom(..) { fail OutOfMemory }
         }
         Assert(s != 0 && g >= 1)
         slots[i] = s
@@ -48,7 +48,7 @@ test "slots alloc, multi-chunk growth, generation bump, and ref-counts" (sys: &S
             rs = slot
             rg = gen_
         }
-        .Oom(val: _) { fail OutOfMemory }
+        .Oom(..) { fail OutOfMemory }
     }
     Assert(rs == slots[5])
     Assert(rg == gens[5] + 1)

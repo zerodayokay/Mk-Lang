@@ -35,7 +35,7 @@ export SpinNew[T](x: T): SpinCore[T] {
 /// The value out of a SpinCore taken by value. Nothing borrows the core, so
 /// it is unlocked. O(1).
 export SpinInto[T](c: SpinCore[T]): T {
-    SpinCore(word: _, value) := c
+    SpinCore(value, ..) := c
     return value
 }
 

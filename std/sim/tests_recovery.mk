@@ -82,7 +82,14 @@ test "Sim recovery rejects a subtree rename that would lose access to a descenda
 }
 
 RecoveryNode(): Node {
-    return Node(path: Vec[u8].Empty(), kind: NFile, linked: true, size: 0, pages: Vec[PageEnt].Empty(), dsize: 0, dirty: Vec[i64].Empty(), alldirty: false, opens: 0, modified: 0)
+    return Node(
+        path: Vec[u8].Empty(),
+        kind: NFile,
+        linked: true,
+        pages: Vec[PageEnt].Empty(),
+        dirty: Vec[i64].Empty(),
+        ..zero
+    )
 }
 
 test "Sim recovery truncating a sparse hole preserves the hole" {

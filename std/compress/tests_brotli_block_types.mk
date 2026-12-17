@@ -96,7 +96,13 @@ BrOneTypeNew(iac_types: int): BrOneTypeSrc {
     BrOneTypeHeader(mut w, iac_types)
     mark := w.pos + BrOneTypeCmds * BrOneTypeCmdBits + 8
     bits := w.pos + (BrOneTypeCmds + 1) * BrOneTypeCmdBits
-    return BrOneTypeSrc(head: w.buf, head_len: (w.pos + 7) >> 3, mark: mark, total: (bits + 7) >> 3, off: 0)
+    return BrOneTypeSrc(
+        head: w.buf,
+        head_len: (w.pos + 7) >> 3,
+        mark,
+        total: (bits + 7) >> 3,
+        off: 0,
+    )
 }
 
 // BrOneTypeByte returns byte k of the stream.
@@ -121,7 +127,7 @@ BrOneTypeFill(s: mut BrOneTypeSrc, io: Io, dst: mut []u8): ReadError!int {
         take = dst.Len()
     }
     for i in 0..take {
-        dst[i] = BrOneTypeByte(&*s, s.off + i)
+        dst[i] = BrOneTypeByte(&s, s.off + i)
     }
     s.off += take
     return take

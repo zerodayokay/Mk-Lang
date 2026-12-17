@@ -9,9 +9,7 @@ TuShareRecvTask(d: &SharedDatagram, io: Io, count: int, out_sum: &raw.Atomic[i64
     var buf: [64]u8 = [0; 64]
     var sum: i64 = 0
     for _ in 0..count {
-        (n, peer: _) := d.Recv(io, mut buf) else {
-            return
-        }
+        (n, ..) := d.Recv(io, mut buf) else return
         if n > 0 {
             sum += i64(buf[0])
         }
@@ -22,9 +20,7 @@ TuShareRecvTask(d: &SharedDatagram, io: Io, count: int, out_sum: &raw.Atomic[i64
 TuShareSendTask(d: &SharedDatagram, io: Io, to: Addr, count: int) {
     for i in 0..count {
         var b: [4]u8 = [Trunc[u8](i + 1), 0xAB, 0, 1]
-        d.Send(io, &b, some(to)) else {
-            return
-        }
+        d.Send(io, &b, some(to)) else return
     }
 }
 
@@ -45,7 +41,7 @@ test "Datagram.LocalAddr, Connect, SetBuffers and connected SharedDatagram.Send(
     var bad_buf := false
     a.SetBuffers(-1, 1024) else err {
         match err {
-            Os(code: _) { bad_buf = true }
+            Os { bad_buf = true }
             _ {}
         }
     }
@@ -120,7 +116,7 @@ test "Datagram.Share: SharedDatagram TryRecv, SendBatch and concurrent Send + Re
     var got_big := false
     for _ in 0..500 {
         if r := try sd.TryRecv(io, mut buf) {
-            (n: n1, peer: _) := r
+            (n: n1, ..) := r
             Assert(n1 == 8 && buf[0] == 1 && buf[7] == 8)
             got_big = true
             break
@@ -133,11 +129,11 @@ test "Datagram.Share: SharedDatagram TryRecv, SendBatch and concurrent Send + Re
     var batch: [10]u8 = [10, 11, 12, 13, 20, 21, 22, 23, 30, 31]
     try sd.SendBatch(io, &batch, 4, some(srv.LocalAddr()))
     var sbuf: [16]u8 = [0; 16]
-    (n: b0, peer: _) := try srv.Recv(io, mut sbuf)
+    (n: b0, ..) := try srv.Recv(io, mut sbuf)
     Assert(b0 == 4 && sbuf[0] == 10)
-    (n: b1, peer: _) := try srv.Recv(io, mut sbuf)
+    (n: b1, ..) := try srv.Recv(io, mut sbuf)
     Assert(b1 == 4 && sbuf[0] == 20)
-    (n: b2, peer: _) := try srv.Recv(io, mut sbuf)
+    (n: b2, ..) := try srv.Recv(io, mut sbuf)
     Assert(b2 == 2 && sbuf[0] == 30 && sbuf[1] == 31)
 
     // Concurrent Send and Recv on the same SharedDatagram in two tasks.

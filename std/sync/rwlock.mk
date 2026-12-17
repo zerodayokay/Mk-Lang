@@ -165,13 +165,13 @@ export RwLock[T].LockRead(&self, io: Io): Canceled!ReadGuard[T] {
     if core.CancelClear(io) {
         old := self.rs.Add(1)
         if (old & (RwW | RwCount)) < RwCount {
-            return ReadGuard[T](l: raw.Of(self), io: io)
+            return ReadGuard[T](l: raw.Of(self), io)
         }
         try RwReadSlow(self, io, old, true)
     } else {
         try RwReadSlow(self, io, 0, false)
     }
-    return ReadGuard[T](l: raw.Of(self), io: io)
+    return ReadGuard[T](l: raw.Of(self), io)
 }
 
 // RwReadSlow is LockRead past its fast path, out of line so that the fast
@@ -224,7 +224,7 @@ RwReadSlow[T](l: &RwLock[T], io: Io, old0: u32, added: bool): Canceled!void {
 /// The value. It takes the RwLock by value, so no guard can be holding it.
 /// O(1); allocates nothing.
 export RwLock[T].Into(self): T {
-    RwLock(m, rs: _) := self
+    RwLock(m, ..) := self
     return m.Into()
 }
 

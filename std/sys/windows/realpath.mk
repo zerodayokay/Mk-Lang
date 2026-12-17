@@ -37,23 +37,49 @@ const FinalPathNormalizedDos: u32 = 0
 // preserving device/volume GUID paths (\\?\Volume{...}) intact.
 StripFinalPrefix(p: *u16, units: int, out: mut []u8): int {
     unsafe "p holds at least units UTF-16 code units" {
-        if units >= WinExtPrefixUnits && raw.Read(p) == Utf16Backslash && raw.Read(raw.Offset(p, 1)) == Utf16Backslash &&
-            raw.Read(raw.Offset(p, 2)) == Utf16Question && raw.Read(raw.Offset(p, 3)) == Utf16Backslash {
-            if units >= WinUncPrefixUnits && raw.Read(raw.Offset(p, 4)) == Utf16UpperU && raw.Read(raw.Offset(p, 5)) == Utf16UpperN &&
-                raw.Read(raw.Offset(p, 6)) == Utf16UpperC && raw.Read(raw.Offset(p, 7)) == Utf16Backslash {
+        if units >= WinExtPrefixUnits && raw.Read(p) == Utf16Backslash && raw.Read(raw.Offset(
+            p,
+            1,
+        )) == Utf16Backslash &&
+            raw.Read(raw.Offset(
+                p,
+                2,
+            )) == Utf16Question && raw.Read(raw.Offset(p, 3)) == Utf16Backslash {
+            if units >= WinUncPrefixUnits && raw.Read(raw.Offset(
+                p,
+                4,
+            )) == Utf16UpperU && raw.Read(raw.Offset(p, 5)) == Utf16UpperN &&
+                raw.Read(raw.Offset(
+                    p,
+                    6,
+                )) == Utf16UpperC && raw.Read(raw.Offset(p, 7)) == Utf16Backslash {
                 if out.Len() <= WinUncOutPrefixBytes {
                     return out.Len()
                 }
                 out[0] = b'\\'
                 out[1] = b'\\'
-                rest := Narrowed(raw.Offset(p, WinUncPrefixUnits), units - WinUncPrefixUnits, mut out[WinUncOutPrefixBytes..])
+                rest := Narrowed(
+                    raw.Offset(p, WinUncPrefixUnits),
+                    units - WinUncPrefixUnits,
+                    mut out[WinUncOutPrefixBytes..],
+                )
                 return if WinUncOutPrefixBytes + rest >= out.Len() { out.Len() } else { WinUncOutPrefixBytes + rest }
             }
             if units >= WinDriveMinUnits {
                 drv := raw.Read(raw.Offset(p, WinExtPrefixUnits))
                 is_alpha := (drv >= Utf16UpperA && drv <= Utf16UpperZ) || (drv >= Utf16LowerA && drv <= Utf16LowerZ)
-                if is_alpha && raw.Read(raw.Offset(p, WinExtPrefixUnits + 1)) == Utf16Colon && raw.Read(raw.Offset(p, WinExtPrefixUnits + 2)) == Utf16Backslash {
-                    return Narrowed(raw.Offset(p, WinExtPrefixUnits), units - WinExtPrefixUnits, out)
+                if is_alpha && raw.Read(raw.Offset(
+                    p,
+                    WinExtPrefixUnits + 1,
+                )) == Utf16Colon && raw.Read(raw.Offset(
+                    p,
+                    WinExtPrefixUnits + 2,
+                )) == Utf16Backslash {
+                    return Narrowed(
+                        raw.Offset(p, WinExtPrefixUnits),
+                        units - WinExtPrefixUnits,
+                        out,
+                    )
                 }
             }
         }
@@ -78,7 +104,15 @@ export RealPath(p: []u8, out: mut []u8): OsResult {
     }
     var h: uint = InvalidHandle
     unsafe "kernel32; wp.p is NUL-terminated" {
-        h = CreateFileW(wp.p, FileReadAttributes, ShareAll, raw.Null[u8](), OpenExisting, FlagBackupSemantics, 0)
+        h = CreateFileW(
+            wp.p,
+            FileReadAttributes,
+            ShareAll,
+            raw.Null[u8](),
+            OpenExisting,
+            FlagBackupSemantics,
+            0,
+        )
         if h == InvalidHandle {
             h = CreateFileW(wp.p, 0, ShareAll, raw.Null[u8](), OpenExisting, FlagBackupSemantics, 0)
         }
@@ -91,7 +125,12 @@ export RealPath(p: []u8, out: mut []u8): OsResult {
     FreePath(wp)
     var wbuf: [WinSmallPathUnits]u16 = [0; WinSmallPathUnits]
     unsafe "kernel32; h is open and closed on every path" {
-        n := GetFinalPathNameByHandleW(h, raw.DataMut(mut wbuf), Trunc[u32](WinSmallPathUnits), FinalPathNormalizedDos)
+        n := GetFinalPathNameByHandleW(
+            h,
+            raw.DataMut(mut wbuf),
+            Trunc[u32](WinSmallPathUnits),
+            FinalPathNormalizedDos,
+        )
         if n == 0 {
             err := LastCall()
             _ = CloseHandle(h)

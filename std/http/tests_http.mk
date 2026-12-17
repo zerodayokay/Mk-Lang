@@ -87,7 +87,11 @@ test "Send writes the empty body's length over a handler's Content-Length" (sys:
     try res.Header("Content-Length", "5")
     try res.Header("X-Kept", "1")
     res.Status(404)
-    Assert(try ThSend(&ar, sys.io, &res) == "HTTP/1.1 404 Not Found\r\nX-Kept: 1\r\nContent-Length: 0\r\n\r\n")
+    Assert(try ThSend(
+        &ar,
+        sys.io,
+        &res,
+    ) == "HTTP/1.1 404 Not Found\r\nX-Kept: 1\r\nContent-Length: 0\r\n\r\n")
 }
 
 test "Send replaces a Content-Length that disagrees with the body" (sys: &System) {
@@ -96,7 +100,11 @@ test "Send replaces a Content-Length that disagrees with the body" (sys: &System
     var res := Response.New(&ar)
     try res.Header("Content-Length", "3")
     try res.Body(b"0123456789")
-    Assert(try ThSend(&ar, sys.io, &res) == "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n0123456789")
+    Assert(try ThSend(
+        &ar,
+        sys.io,
+        &res,
+    ) == "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n0123456789")
 }
 
 test "Send drops a Transfer-Encoding other than chunked" (sys: &System) {
@@ -116,7 +124,11 @@ test "Send gives a chunked reply no Content-Length and one Transfer-Encoding" (s
     try res.Header("Transfer-Encoding", "chunked")
     try res.Header("Transfer-Encoding", "chunked")
     try res.Body(b"abc")
-    Assert(try ThSend(&ar, sys.io, &res) == "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n")
+    Assert(try ThSend(
+        &ar,
+        sys.io,
+        &res,
+    ) == "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n")
 }
 
 test "Send gives a reply to an HTTP/1.0 request no Transfer-Encoding: the handler's chunked becomes a Content-Length" (sys: &System) {
@@ -132,9 +144,7 @@ test "Send gives a reply to an HTTP/1.0 request no Transfer-Encoding: the handle
 // ThClose is ParseHead's close verdict for a request head: 1 close, 2
 // keep, 0 when the head does not parse.
 ThClose(a: &Arena, text: str into a): int {
-    h := ParseHead(a, text, false, 0) else {
-        return 0
-    }
+    h := ParseHead(a, text, false, 0) else return 0
     return if h.close { 1 } else { 2 }
 }
 
@@ -247,7 +257,7 @@ test "ReadRequest's arena use for a chunked body of many small chunks is linear 
     c := mem.Counting.New(sys.heap.Alloc())
     var ar := try Arena.NewIn(c.Alloc())
     defer ar.Free()
-    src := ThChunks(n: n, pos: raw.Atomic[i64].New(0))
+    src := ThChunks(n, pos: raw.Atomic[i64].New(0))
     var rb: [256]u8 = [0; 256]
     var r := (&ThChunksReads).Reader(sys.io, &src, mut rb)
     req := try ReadRequest(&ar, sys.io, mut r, 1 << 20)
@@ -271,9 +281,7 @@ ThHello(c: &ThApp, a: &Arena, io: Io, req: &Request, res: mut Response): Error!v
 
 // ThServeOne accepts one connection on l and serves it with Conn.
 ThServeOne(l: &net.Listener, heap: &Heap, io: Io, c: &ThApp) {
-    conn := l.Accept(io) else {
-        return
-    }
+    conn := l.Accept(io) else return
     Conn(conn, heap, io, 65536, c, ThHello)
 }
 
@@ -421,7 +429,14 @@ const ThRoutes: []Route[ThApp] = [
 ThRoute(a: &Arena, io: Io, method: str, path: str): Error!str from a {
     var res := Response.New(a)
     empty := List[Header].New(a).Done()
-    req := Request(method: method, path: path, query: "", headers: empty[..], params: empty[..], body: "".AsBytes())
+    req := Request(
+        method,
+        path,
+        query: "",
+        headers: empty[..],
+        params: empty[..],
+        body: "".AsBytes(),
+    )
     app := ThApp(n: 0)
     Dispatch(a, io, ThRoutes, &app, &req, mut res) else err {
         match err {
@@ -466,20 +481,43 @@ test "only the method differs: 405 with Allow, sorted, HEAD beside GET; else 404
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
     io := sys.io
-    Assert(try ThRoute(&ar, io, "DELETE", "/p") == "HTTP/1.1 405 Method Not Allowed\r\nAllow: POST, PUT\r\nContent-Length: 0\r\n\r\n")
-    Assert(try ThRoute(&ar, io, "POST", "/g") == "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\n\r\n")
-    Assert(try ThRoute(&ar, io, "POST", "/h") == "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\n\r\n")
-    Assert(try ThRoute(&ar, io, "GET", "/nothing") == "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
-    Assert(try ThRoute(&ar, io, "GET", "/p/q") == "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+    Assert(try ThRoute(
+        &ar,
+        io,
+        "DELETE",
+        "/p",
+    ) == "HTTP/1.1 405 Method Not Allowed\r\nAllow: POST, PUT\r\nContent-Length: 0\r\n\r\n")
+    Assert(try ThRoute(
+        &ar,
+        io,
+        "POST",
+        "/g",
+    ) == "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\n\r\n")
+    Assert(try ThRoute(
+        &ar,
+        io,
+        "POST",
+        "/h",
+    ) == "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\n\r\n")
+    Assert(try ThRoute(
+        &ar,
+        io,
+        "GET",
+        "/nothing",
+    ) == "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+    Assert(try ThRoute(
+        &ar,
+        io,
+        "GET",
+        "/p/q",
+    ) == "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
 }
 
 // ThServeN accepts n connections on l, one after another, and serves each
 // with Conn.
 ThServeN(l: &net.Listener, heap: &Heap, io: Io, c: &ThApp, n: int) {
     for _ in 0..n {
-        conn := l.Accept(io) else {
-            return
-        }
+        conn := l.Accept(io) else return
         Conn(conn, heap, io, 65536, c, ThHello)
     }
 }

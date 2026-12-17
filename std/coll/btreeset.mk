@@ -142,7 +142,7 @@ SetRange[T: Ord](t: &Tree[T, [0]u8], lo: &T, hi: &T): BTreeSetIter[T] from t {
 SetOps[T: Ord](a: &Tree[T, [0]u8], b: &Tree[T, [0]u8], op: int): BTreeSetOpIter[T] from a, b {
     sa := TreeFirst(a)
     sb := TreeFirst(b)
-    return BTreeSetOpIter[T](a: a, b: b, an: sa.node, ai: 0, bn: sb.node, bi: 0, op: op)
+    return BTreeSetOpIter[T](a, b, an: sa.node, ai: 0, bn: sb.node, bi: 0, op)
 }
 
 // SetStep is the place after p, null past the last member.
@@ -235,9 +235,7 @@ export BTreeSet[T].Has(&self, x: &T): bool {
 /// dropped, so a call with a linear T is E0701. O(log n); it allocates
 /// nothing, and a node it empties is kept for the next split.
 export BTreeSet[T].Remove(mut self, x: &T): bool {
-    m := SetTake(mut self.t, x) else {
-        return false
-    }
+    m := SetTake(mut self.t, x) else return false
     Drop(m)
     return true
 }
@@ -309,7 +307,10 @@ export BTreeSet[T].Difference(&self, other: &BTreeSet[T]): BTreeSetOpIter[T] fro
 
 /// The members of exactly one of self and other, in ascending order. Lazy,
 /// as Union.
-export BTreeSet[T].SymmetricDifference(&self, other: &BTreeSet[T]): BTreeSetOpIter[T] from self, other {
+export BTreeSet[T].SymmetricDifference(
+    &self,
+    other: &BTreeSet[T],
+): BTreeSetOpIter[T] from self, other {
     return SetOps(&self.t, &other.t, BsSymmetric)
 }
 

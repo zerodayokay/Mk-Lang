@@ -19,7 +19,45 @@ const Digits: str = "0123456789abcdefghijklmnopqrstuvwxyz"
 // Log2Base is ceil(log2(b) * 1024) for each base b from 0 to 36 (0 and 1
 // unused): Parse's words for n digits are at most n * Log2Base[b] / 65536
 // + 1 (rounded up).
-const Log2Base: [37]int = [0, 0, 1024, 1624, 2048, 2378, 2648, 2875, 3072, 3247, 3402, 3543, 3672, 3790, 3899, 4001, 4096, 4186, 4271, 4350, 4426, 4498, 4567, 4633, 4696, 4756, 4814, 4870, 4923, 4975, 5025, 5074, 5120, 5166, 5210, 5253, 5295]
+const Log2Base: [37]int = [
+    0,
+    0,
+    1024,
+    1624,
+    2048,
+    2378,
+    2648,
+    2875,
+    3072,
+    3247,
+    3402,
+    3543,
+    3672,
+    3790,
+    3899,
+    4001,
+    4096,
+    4186,
+    4271,
+    4350,
+    4426,
+    4498,
+    4567,
+    4633,
+    4696,
+    4756,
+    4814,
+    4870,
+    4923,
+    4975,
+    5025,
+    5074,
+    5120,
+    5166,
+    5210,
+    5253,
+    5295,
+]
 
 // FormatWords bounds the values Format writes in decimal: its scratch is
 // on the stack, two arrays of this many words.
@@ -100,7 +138,7 @@ export Parse(a: &Arena, s: str, base: int, max_digits: int): Error!Int from a {
     } else if nd > ParseLeafDigits {
         try ParseLarge(a, mut z[..], d, base, ub)
     } else {
-        (k, bb: _) := Chunk(ub)
+        (k, ..) := Chunk(ub)
         ParseHorner(mut z[..], d, ub, k)
     }
     return Make(z[..], neg)

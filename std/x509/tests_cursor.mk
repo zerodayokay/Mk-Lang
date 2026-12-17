@@ -18,26 +18,18 @@
 // Want by NextDer (CurRefWant), with tag and cons.
 CurStep(c: mut Cur, kind: int, tag: u32, cons: bool): [7]int {
     if kind == 0 {
-        el := c.Next() else e {
-            return [1, e.offset, 0, 0, 0, 0, 0]
-        }
+        el := c.Next() else e return [1, e.offset, 0, 0, 0, 0, 0]
         return CurFields(&el)
     }
     if kind == 1 {
-        el := c.NextDer() else e {
-            return [1, e.offset, 0, 0, 0, 0, 0]
-        }
+        el := c.NextDer() else e return [1, e.offset, 0, 0, 0, 0, 0]
         return CurFields(&el)
     }
     if kind == 2 {
-        el := c.Want(tag, cons) else e {
-            return [1, e.offset, 0, 0, 0, 0, 0]
-        }
+        el := c.Want(tag, cons) else e return [1, e.offset, 0, 0, 0, 0, 0]
         return CurFields(&el)
     }
-    el := CurRefWant(c, tag, cons) else e {
-        return [1, e.offset, 0, 0, 0, 0, 0]
-    }
+    el := CurRefWant(c, tag, cons) else e return [1, e.offset, 0, 0, 0, 0, 0]
     return CurFields(&el)
 }
 
@@ -70,7 +62,24 @@ CurRefWant(c: mut Cur, tag: u32, cons: bool): Malformed!El {
 CurByte(st: mut u64): u8 {
     *st = *st *% 6364136223846793005 +% 1442695040888963407
     x := *st >> 33
-    picks: [16]u8 = [0x30, 0x31, 0x02, 0x06, 0x1F, 0x3F, 0xA0, 0xA3, 0x80, 0x81, 0x82, 0x83, 0x00, 0x01, 0x7F, 0x05]
+    picks: [16]u8 = [
+        0x30,
+        0x31,
+        0x02,
+        0x06,
+        0x1F,
+        0x3F,
+        0xA0,
+        0xA3,
+        0x80,
+        0x81,
+        0x82,
+        0x83,
+        0x00,
+        0x01,
+        0x7F,
+        0x05,
+    ]
     if x % 3 == 0 {
         return Trunc[u8](x >> 8)
     }
@@ -94,15 +103,18 @@ test "Cur.Next and Cur.Want give NextDer's answers" (sys: &System) {
         der := buf[0..n]
         for pos in 0..n + 1 {
             for end in pos..n + 1 {
-                var x := Cur(der: der, pos: pos, end: end)
-                var y := Cur(der: der, pos: pos, end: end)
+                var x := Cur(der, pos, end)
+                var y := Cur(der, pos, end)
                 Assert(CurSame(CurStep(mut x, 0, 0, false), CurStep(mut y, 1, 0, false)))
                 Assert(x.pos == y.pos)
                 for k in 0..4 {
                     for c in 0..2 {
-                        var p := Cur(der: der, pos: pos, end: end)
-                        var q := Cur(der: der, pos: pos, end: end)
-                        Assert(CurSame(CurStep(mut p, 2, wants[k], c == 1), CurStep(mut q, 3, wants[k], c == 1)))
+                        var p := Cur(der, pos, end)
+                        var q := Cur(der, pos, end)
+                        Assert(CurSame(
+                            CurStep(mut p, 2, wants[k], c == 1),
+                            CurStep(mut q, 3, wants[k], c == 1),
+                        ))
                         Assert(p.pos == q.pos)
                     }
                 }
@@ -115,21 +127,61 @@ test "Cur.Next and Cur.Want give NextDer's answers" (sys: &System) {
 // answer on n: -1 for ok, else the failure's offset.
 NameResult(der: []u8, n: &El, cur: bool): int {
     if cur {
-        CheckNameCur(der, n) else e {
-            return e.offset
-        }
+        CheckNameCur(der, n) else e return e.offset
         return -1
     }
-    CheckName(der, n) else e {
-        return e.offset
-    }
+    CheckName(der, n) else e return e.offset
     return -1
 }
 
 test "CheckName gives CheckNameCur's answers" (sys: &System) {
     _ = sys
     // A Name of two RDNs (O=Mk test, CN=Mk Test Root), as in the bench chain.
-    name: [43]u8 = [0x30, 0x29, 0x31, 0x10, 0x30, 0x0e, 0x06, 0x03, 0x55, 0x04, 0x0a, 0x13, 0x07, 0x4d, 0x6b, 0x20, 0x74, 0x65, 0x73, 0x74, 0x31, 0x15, 0x30, 0x13, 0x06, 0x03, 0x55, 0x04, 0x03, 0x13, 0x0c, 0x4d, 0x6b, 0x20, 0x54, 0x65, 0x73, 0x74, 0x20, 0x52, 0x6f, 0x6f, 0x74]
+    name: [43]u8 = [
+        0x30,
+        0x29,
+        0x31,
+        0x10,
+        0x30,
+        0x0e,
+        0x06,
+        0x03,
+        0x55,
+        0x04,
+        0x0a,
+        0x13,
+        0x07,
+        0x4d,
+        0x6b,
+        0x20,
+        0x74,
+        0x65,
+        0x73,
+        0x74,
+        0x31,
+        0x15,
+        0x30,
+        0x13,
+        0x06,
+        0x03,
+        0x55,
+        0x04,
+        0x03,
+        0x13,
+        0x0c,
+        0x4d,
+        0x6b,
+        0x20,
+        0x54,
+        0x65,
+        0x73,
+        0x74,
+        0x20,
+        0x52,
+        0x6f,
+        0x6f,
+        0x74,
+    ]
     var m: [43]u8 = [0; 43]
     var plain := 0
     values: [12]u8 = [0x00, 0x01, 0x06, 0x0c, 0x13, 0x16, 0x1e, 0x1f, 0x30, 0x31, 0x80, 0x81]
@@ -145,10 +197,8 @@ test "CheckName gives CheckNameCur's answers" (sys: &System) {
             }
             for end in 2..44 {
                 der := m[0..end]
-                var top := Cur(der: der, pos: 0, end: end)
-                el := top.Next() else {
-                    continue
-                }
+                var top := Cur(der, pos: 0, end)
+                el := top.Next() else continue
                 Assert(NameResult(der, &el, false) == NameResult(der, &el, true))
                 if NameShort(der, &el) {
                     plain += 1
@@ -243,10 +293,8 @@ test "CheckName gives CheckNameCur's answers on generated Names" (sys: &System) 
         g.n = 0
         g.Name()
         der := g.buf[0..g.n]
-        var top := Cur(der: der, pos: 0, end: g.n)
-        el := top.Next() else {
-            continue
-        }
+        var top := Cur(der, pos: 0, end: g.n)
+        el := top.Next() else continue
         Assert(NameResult(der, &el, false) == NameResult(der, &el, true))
         if NameShort(der, &el) {
             plain += 1
@@ -258,10 +306,19 @@ test "CheckName gives CheckNameCur's answers on generated Names" (sys: &System) 
 // ExtCode is ReadExtensionsBy's answer on list as one line of ints: the
 // failure's offset, or -1 and the Ext's fields.
 ExtCode(der: []u8, list: &El, short_form: bool): [10]int {
-    x := ReadExtensionsBy(der, list, short_form) else e {
-        return [e.offset, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    }
-    return [-1, int(x.flags), x.path_len, int(x.key_usage), x.san.at, x.san.end, x.permitted.at, x.permitted.end, x.excluded.at, x.excluded.end]
+    x := ReadExtensionsBy(der, list, short_form) else e return [e.offset, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    return [
+        -1,
+        int(x.flags),
+        x.path_len,
+        int(x.key_usage),
+        x.san.at,
+        x.san.end,
+        x.permitted.at,
+        x.permitted.end,
+        x.excluded.at,
+        x.excluded.end,
+    ]
 }
 
 // ExtSame is whether two ExtCode answers are the same.
@@ -288,10 +345,25 @@ test "ReadExtensions in place gives the cursor's answers" (sys: &System) {
         0x1d, 0x11, 0x04, 0x35, 0x30, 0x33, 0x82, 0x0c, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65,
         0x2e, 0x74, 0x65, 0x73, 0x74, 0x82, 0x0b, 0x2a, 0x2e, 0x77, 0x69, 0x6c, 0x64, 0x2e, 0x74,
         0x65, 0x73, 0x74, 0x87, 0x04, 0x7f, 0x00, 0x00, 0x01, 0x87, 0x10, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
     ]
     var m: [135]u8 = [0; 135]
-    values: [14]u8 = [0x00, 0x01, 0x02, 0x03, 0x04, 0x06, 0x0a, 0x21, 0x30, 0x7f, 0x80, 0x81, 0xfe, 0xff]
+    values: [14]u8 = [
+        0x00,
+        0x01,
+        0x02,
+        0x03,
+        0x04,
+        0x06,
+        0x0a,
+        0x21,
+        0x30,
+        0x7f,
+        0x80,
+        0x81,
+        0xfe,
+        0xff,
+    ]
     var same := 0
     for p in 0..132 {
         for k in 0..15 {
@@ -304,7 +376,7 @@ test "ReadExtensions in place gives the cursor's answers" (sys: &System) {
             m[3 + p] = if k < 14 { values[k] } else { exts[p] ^ 0x01 }
             for end in 3..136 {
                 der := m[0..end]
-                list := El(tag: 16, class: 0, cons: true, start: 0, at: 3, end: end)
+                list := El(tag: 16, class: 0, cons: true, start: 0, at: 3, end)
                 x := ExtCode(der, &list, true)
                 Assert(ExtSame(x, ExtCode(der, &list, false)))
                 if x[0] == -1 {

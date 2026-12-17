@@ -25,7 +25,15 @@ import std.sys
 /// suspension, so a call that blocks blocks the carrier thread under it.
 /// Run such a call through runtime.Blocking, which takes it off the
 /// carriers. O(1) besides the call; allocates nothing.
-export Syscall(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): (r: uint, errno: int) {
+export Syscall(
+    nr: uint,
+    a0: uint,
+    a1: uint,
+    a2: uint,
+    a3: uint,
+    a4: uint,
+    a5: uint,
+): (r: uint, errno: int) {
     v := sys.RawSyscall(nr, a0, a1, a2, a3, a4, a5)
     e: int = if v < 0 && v >= -4095 { -v } else { 0 }
     return (r: Trunc[uint](v), errno: e)

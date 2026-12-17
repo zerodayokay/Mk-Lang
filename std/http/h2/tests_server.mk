@@ -28,7 +28,7 @@ struct SrvHold {
 
 TestHoldDeliver(st: &Mutex[SrvCapture], conn: &Conn, r: Request) {
     s := r.stream
-    Request(stream: _, head, body) := r
+    Request(head, body, ..) := r
     nc := core.IoMasked(rt.NativeIo())
     {
         var g := st.Lock(nc).Must()
@@ -62,14 +62,23 @@ TestServerCapTask(io: Io, conn: &Conn, st: &Mutex[SrvCapture]) {
     conn.Serve(io, st, TestHoldDeliver) else {}
 }
 
-TestEncodeHeaders(a: &Alloc, enc: mut fields.Encoder, pairs: [](name: str, val: str)): HeapList[u8] from a {
+TestEncodeHeaders(
+    a: &Alloc,
+    enc: mut fields.Encoder,
+    pairs: [](name: str, val: str),
+): HeapList[u8] from a {
     var tmp := HeapList[u8].New(a)
     for _ in 0..4096 {
         tmp.Push(a, 0).Must()
     }
     var off := enc.Start(tmp.ItemsMut()).Must()
     for p in pairs {
-        off += enc.Write(mut tmp.ItemsMut()[off..], p.name.AsBytes(), p.val.AsBytes(), fields.Mode.Index).Must()
+        off += enc.Write(
+            mut tmp.ItemsMut()[off..],
+            p.name.AsBytes(),
+            p.val.AsBytes(),
+            fields.Mode.Index,
+        ).Must()
     }
     var out := HeapList[u8].New(a)
     out.Extend(a, tmp.Items()[0..off]).Must()
@@ -77,7 +86,13 @@ TestEncodeHeaders(a: &Alloc, enc: mut fields.Encoder, pairs: [](name: str, val: 
     return out
 }
 
-TestDecodeStatusAndBody(a: &Alloc, io: Io, peer: &net.Conn, dec: mut fields.Decoder, target_stream: u32): (status: int, body_len: int) {
+TestDecodeStatusAndBody(
+    a: &Alloc,
+    io: Io,
+    peer: &net.Conn,
+    dec: mut fields.Decoder,
+    target_stream: u32,
+): (status: int, body_len: int) {
     var status := 0
     var body_len := 0
     for {
@@ -97,13 +112,13 @@ TestDecodeStatusAndBody(a: &Alloc, io: Io, peer: &net.Conn, dec: mut fields.Deco
             }
             if (tf.flags & 0x01) != 0 && status >= 200 {
                 tf.Free(a)
-                return (status: status, body_len: body_len)
+                return (status, body_len)
             }
         } else if tf.stream == target_stream && tf.kind == TypeData {
             body_len += tf.payload.Len()
             if (tf.flags & 0x01) != 0 {
                 tf.Free(a)
-                return (status: status, body_len: body_len)
+                return (status, body_len)
             }
         }
         tf.Free(a)
@@ -115,7 +130,7 @@ test "H2 server handles POST + trailers and strips hop-by-hop headers over 4 KiB
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 4096).Must()
     var empty: [0]u8 = []
     srv_box := Conn.Server(sys.heap, sys.io, srv_c, TestDefaultLimits(), &empty).Must()
-    cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
+    cap := Mutex[SrvCapture].New(Zero[SrvCapture]())
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
         s.go TestServerCapTask(sys.io, srv_box.Ref(), &cap)
@@ -162,7 +177,7 @@ test "H2 server returns inline 501 CONNECT, 431 (preserving HPACK), 413, and 100
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 16384).Must()
     var empty: [0]u8 = []
     srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, &empty).Must()
-    cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
+    cap := Mutex[SrvCapture].New(Zero[SrvCapture]())
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
         s.go TestServerCapTask(sys.io, srv_box.Ref(), &cap)
@@ -286,7 +301,7 @@ test "H2 server admits 4 concurrent POSTs FIFO over bounded 4 KiB pipe without d
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 4096).Must()
     var empty: [0]u8 = []
     srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, &empty).Must()
-    cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
+    cap := Mutex[SrvCapture].New(Zero[SrvCapture]())
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(10_000_000_000))
         s.go TestServerCapTask(sys.io, srv_box.Ref(), &cap)
@@ -315,7 +330,10 @@ test "H2 server admits 4 concurrent POSTs FIFO over bounded 4 KiB pipe without d
         for i in 0..4 {
             sid := Trunc[u32](1 + i * 2)
             TestSendRawFrame(sys.io, &cli_c, TypeData, 0x01, sid, &payload).Must()
-            (status: st_code, body_len: b_len) := TestDecodeStatusAndBody(a, sys.io, &cli_c, mut dec, sid)
+            (
+                status: st_code,
+                body_len: b_len,
+            ) := TestDecodeStatusAndBody(a, sys.io, &cli_c, mut dec, sid)
             Assert(st_code == 200 && b_len == 1200)
         }
         cli_c.Close(sys.io) else { cli_c.Abandon() }
@@ -331,7 +349,7 @@ test "H2 server resets 1-byte dribble stream on ProgressFloor timeout" (sys: &Sy
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 16384).Must()
     var empty: [0]u8 = []
     srv_box := Conn.Server(sys.heap, sys.io, srv_c, lim, &empty).Must()
-    cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
+    cap := Mutex[SrvCapture].New(Zero[SrvCapture]())
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
         s.go TestServerCapTask(sys.io, srv_box.Ref(), &cap)
@@ -383,7 +401,14 @@ test "H2 Respond rejects BadField without queuing frame" (sys: &System) {
     srv_box.Take(a).Abandon()
 }
 
-TestAppendRawFrame(a: &Alloc, dst: mut HeapList[u8], kind: u8, flags: u8, stream: u32, payload: []u8) {
+TestAppendRawFrame(
+    a: &Alloc,
+    dst: mut HeapList[u8],
+    kind: u8,
+    flags: u8,
+    stream: u32,
+    payload: []u8,
+) {
     var hdr: [9]u8 = [0; 9]
     len := payload.Len()
     hdr[0] = Trunc[u8](len >> 16)
@@ -408,7 +433,7 @@ test "H2 streaming server recycles slots on HEADERS plus malformed trailers in o
     (a: srv_c, b: cli_c) := pipe.ConnPair(sys.heap, 16384).Must()
     var empty: [0]u8 = []
     srv_box := Conn.ServerStreaming(sys.heap, sys.io, srv_c, lim, &empty).Must()
-    cap := Mutex[SrvCapture].New(SrvCapture(count: 0, last_method: [0; 16], last_method_len: 0, last_body_len: 0))
+    cap := Mutex[SrvCapture].New(Zero[SrvCapture]())
     scope s := sys.io.Scope() {
         s.CancelAfter(core.DurationOf(5_000_000_000))
         s.go TestServerCapTask(sys.io, srv_box.Ref(), &cap)
@@ -472,7 +497,7 @@ test "H2 streaming server recycles slots on HEADERS plus malformed trailers in o
             defer ok_hb.Free(a)
             TestSendRawFrame(sys.io, &cli_c, TypeHeaders, 0x05, 91, ok_hb.Items()).Must()
         }
-        (status: st_code, body_len: _) := TestDecodeStatusAndBody(a, sys.io, &cli_c, mut dec, 91)
+        (status: st_code, ..) := TestDecodeStatusAndBody(a, sys.io, &cli_c, mut dec, 91)
         Assert(st_code == 200)
         cli_c.Close(sys.io) else { cli_c.Abandon() }
     }

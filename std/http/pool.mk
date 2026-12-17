@@ -50,7 +50,16 @@ struct Pair[T] {
 }
 
 NewSlot(): Slot {
-    return Slot(busy: raw.Atomic[u32].New(0), has_conn: raw.Atomic[u32].New(0), key_hash: raw.Atomic[u64].New(0), st: Mutex[SlotState].New(SlotState(conn: none, key: Origin(b: [0; 280], n: -1), since: none)))
+    return Slot(
+        busy: raw.Atomic[u32].New(0),
+        has_conn: raw.Atomic[u32].New(0),
+        key_hash: raw.Atomic[u64].New(0),
+        st: Mutex[SlotState].New(SlotState(
+            conn: none,
+            key: Origin(b: [0; 280], n: -1),
+            since: none,
+        )),
+    )
 }
 
 NewSlots2(): Pair[Slot] {
@@ -80,8 +89,8 @@ SlotAt(p: &Pair[Pair[Pair[Pair[Slot]]]], i: int): &Slot from p {
 
 // FreeSlot releases a slot's connection without speaking to the peer.
 FreeSlot(s: Slot) {
-    Slot(busy: _, has_conn: _, key_hash: _, st) := s
-    SlotState(conn, key: _, since: _) := st.Into()
+    Slot(st, ..) := s
+    SlotState(conn, ..) := st.Into()
     DropConn(conn)
 }
 
@@ -160,9 +169,7 @@ Client.ActiveSlotCount(&self): int {
     var es := self.extra_slots.Load()
     if raw.IsNull(es) {
         want := total - MaxSlots
-        slab := AllocExtraSlots(self.heap.Alloc(), want) else {
-            return MaxSlots
-        }
+        slab := AllocExtraSlots(self.heap.Alloc(), want) else return MaxSlots
         if self.extra_slots.Cas(raw.Null[SlotSlab](), slab) {
             es = slab
         } else {
@@ -393,7 +400,10 @@ ReleaseTo(c: &Client, s: &Slot, io: Io, keep: bool): ?net.Conn {
             var same_idle := 0
             for i in 0..scan {
                 sj := c.PoolSlotAt(i)
-                if raw.Same(raw.Of(sj), raw.Of(s)) || sj.busy.Load() != 0 || sj.has_conn.Load() == 0 || sj.key_hash.Load() != kh {
+                if raw.Same(
+                    raw.Of(sj),
+                    raw.Of(s),
+                ) || sj.busy.Load() != 0 || sj.has_conn.Load() == 0 || sj.key_hash.Load() != kh {
                     continue
                 }
                 var gj := sj.st.Lock(io.NoCancel()) else {

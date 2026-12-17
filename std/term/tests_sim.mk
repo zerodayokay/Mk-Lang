@@ -148,7 +148,7 @@ TsRun(a: &Arena, seed: u64, cut: i64): (events: str, run: str, cuts: int) from a
 test "Under std.sim: a recorded key stream read with Term.Read cut by deadlines of 1 to 26 ms gives the uncut run's events at the uncut run's times, and each seed's run is the same twice (seeds 0 to 3)" (sys: &System) {
     a := sys.arena
     for seed in 0..4 {
-        (events: whole, run: _, cuts: uncut) := TsRun(a, Cast[u64](seed), 0)
+        (events: whole, cuts: uncut, ..) := TsRun(a, Cast[u64](seed), 0)
         Assert(whole == TsEvents && uncut == 0)
         for cut in [1, 2, 3, 5, 8, 13, 26] {
             (events, run, cuts) := TsRun(a, Cast[u64](seed), Cast[i64](cut))
@@ -159,7 +159,7 @@ test "Under std.sim: a recorded key stream read with Term.Read cut by deadlines 
             Assert(cuts > 0)
             Assert(cut != 1 || cuts == 81)
             Assert(cut != 5 || run == TsCut5)
-            (events: _, run: again, cuts: _) := TsRun(a, Cast[u64](seed), Cast[i64](cut))
+            (run: again, ..) := TsRun(a, Cast[u64](seed), Cast[i64](cut))
             Assert(run == again)
         }
     }

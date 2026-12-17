@@ -24,9 +24,7 @@ linear view struct Cut {
 
 // Tick adds one call to count: the call's number, from 1.
 Tick(count: &Mutex[int], io: Io): int {
-    var g := count.Lock(io.NoCancel()) else {
-        return 0
-    }
+    var g := count.Lock(io.NoCancel()) else return 0
     *g.Mut() += 1
     n := *g.Ref()
     g.Unlock()
@@ -35,9 +33,7 @@ Tick(count: &Mutex[int], io: Io): int {
 
 // Seen is the calls count holds.
 Seen(count: &Mutex[int], io: Io): int {
-    g := count.Lock(io.NoCancel()) else {
-        return 0
-    }
+    g := count.Lock(io.NoCancel()) else return 0
     n := *g.Ref()
     g.Unlock()
     return n
@@ -77,7 +73,7 @@ impl net.Transport for Cut {
     Close(&self, io: Io): net.Error!void {
     }
     Abandon(self) {
-        Cut(inner, count: _, at: _) := self
+        Cut(inner, ..) := self
         match inner {
             some(c) {
                 c.Abandon()
@@ -90,23 +86,26 @@ impl net.Transport for Cut {
 // SinkConn is a net.Conn over a Cut sink on h.
 SinkConn(h: &Heap, count: &Mutex[int], at: int): OutOfMemory!net.Conn from h, count {
     slot := try net.ReserveConn[Cut](h)
-    return slot.Fill(Cut(inner: none, count: count, at: at))
+    return slot.Fill(Cut(inner: none, count, at))
 }
 
 // CutOver is a net.Conn over a Cut over inner on h; on failure inner stays
 // the caller's.
-CutOver(h: &Heap, inner: net.Conn, count: &Mutex[int], at: int): OutOfMemory!net.Conn from h, inner, count {
+CutOver(
+    h: &Heap,
+    inner: net.Conn,
+    count: &Mutex[int],
+    at: int,
+): OutOfMemory!net.Conn from h, inner, count {
     slot := try net.ReserveConn[Cut](h)
-    return slot.Fill(Cut(inner: some(inner), count: count, at: at))
+    return slot.Fill(Cut(inner: some(inner), count, at))
 }
 
 // CutAt cancels s once count reaches at, looking every 50 us of the Sim's
 // time.
 CutAt(s: &Scope, io: Io, count: &Mutex[int], at: int) {
     for {
-        io.Sleep(core.DurationOf(50_000)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(50_000)) else return
         if Seen(count, io) >= at {
             s.Cancel()
             return
@@ -118,7 +117,13 @@ CutAt(s: &Scope, io: Io, count: &Mutex[int], at: int) {
 // or not: CodeOf the Send's error (-1 when it returned), CodeOf the next
 // Recv's error after a failure (-1 otherwise), and the calls the transport
 // saw.
-SendAt(sys: &System, io: Io, client: bool, data: []u8, at: int): Error!(code: int, later: int, calls: int) {
+SendAt(
+    sys: &System,
+    io: Io,
+    client: bool,
+    data: []u8,
+    at: int,
+): Error!(code: int, later: int, calls: int) {
     count := Mutex[int].New(0)
     o := DefaultOptions
     c := try SinkConn(sys.heap, &count, at)
@@ -137,7 +142,7 @@ SendAt(sys: &System, io: Io, client: bool, data: []u8, at: int): Error!(code: in
     calls := Seen(&count, io)
     later := if code == -1 { -1 } else { RecvCode(&ws, sys.arena, io) }
     ws.Abandon()
-    return (code: code, later: later, calls: calls)
+    return (code, later, calls)
 }
 
 test "Send interrupted at each write it makes fails with Canceled and leaves the connection failed: 3 chunk writes for 40,000 bytes from a client, header and data for a server, one write for 100 bytes" (sys: &System) {
@@ -278,7 +283,7 @@ RecvAt(sys: &System, b: []u8, at: int): Error!(got: int, cut: bool, calls: int) 
     calls := Seen(&count, io)
     sv.Abandon()
     c.Abandon()
-    return (got: got, cut: cut, calls: calls)
+    return (got, cut, calls)
 }
 
 test "Recv is repeatable at each read it makes: cut at every one, one frame or three, short, past the direct-read size or past the first 64 KiB reservation, the next Recv delivers the message whole" (sys: &System) {
@@ -292,7 +297,7 @@ test "Recv is repeatable at each read it makes: cut at every one, one frame or t
             (got: full, cut: none_cut, calls: reads) := try RecvAt(sys, b, 1 << 30)
             Assert(full == size && !none_cut && reads >= 1)
             for at in 1..reads + 1 {
-                (got, cut, calls: _) := try RecvAt(sys, b, at)
+                (got, cut, ..) := try RecvAt(sys, b, at)
                 Assert(cut && got == size)
             }
         }
@@ -343,18 +348,14 @@ test "A second Recv waits for the first; a cancel of the waiter loses nothing, a
 // its length in got when it is Pattern's (-2 when it is not; got keeps
 // -1 on an error).
 FirstRecv(c: &Conn, h: &Heap, io: Io, got: &Mutex[int]) {
-    var a := Arena.New(h) else {
-        return
-    }
+    var a := Arena.New(h) else return
     m := c.Recv(&a, io) else {
         a.Free()
         return
     }
     n := if IsPattern(m.data) { m.data.Len() } else { -2 }
     a.Free()
-    var g := got.Lock(io.NoCancel()) else {
-        return
-    }
+    var g := got.Lock(io.NoCancel()) else return
     *g.Mut() = n
     g.Unlock()
 }
@@ -392,7 +393,7 @@ impl net.Transport for Trip {
     Close(&self, io: Io): net.Error!void {
     }
     Abandon(self) {
-        Trip(inner, calls, at: _) := self
+        Trip(inner, calls, ..) := self
         _ = calls.Into()
         inner.Abandon()
     }
@@ -404,11 +405,23 @@ struct TripSec {
     at: int
 }
 
-type TripType = fn(&TripSec, h: &Heap into conn, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn
+type TripType = fn(
+    &TripSec,
+    h: &Heap into conn,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn
 
 // TripConnect fails with Canceled when at is 1, the connection staying
 // the caller's, and otherwise wraps it in a Trip.
-TripConnect(s: &TripSec, h: &Heap, io: Io, conn: net.Conn, host: str): net.Error!net.Conn from h, conn {
+TripConnect(
+    s: &TripSec,
+    h: &Heap,
+    io: Io,
+    conn: net.Conn,
+    host: str,
+): net.Error!net.Conn from h, conn {
     if s.at == 1 {
         fail Canceled
     }
@@ -419,9 +432,12 @@ TripConnect(s: &TripSec, h: &Heap, io: Io, conn: net.Conn, host: str): net.Error
 // DialAt dials wss://127.0.0.1:7600/ through a TripSec cut at at against
 // a RawServer: CodeOf Dial's error, -1 when Dial returned a Conn.
 DialAt(sys: &System, io: Io, at: int): Error|url.Error!int {
-    sec := TripSec(at: at)
+    sec := TripSec(at)
     var o := DefaultOptions
-    o.secure = some(net.Secure.Of[TripSec](core.ErasedCall.Of[TripSec, TripType](&sec, TripConnect)))
+    o.secure = some(net.Secure.Of[TripSec](core.ErasedCall.Of[
+        TripSec,
+        TripType,
+    ](&sec, TripConnect)))
     u := try url.Parse(sys.arena, "wss://127.0.0.1:7600/chat", none)
     l := try net.Listen(io, Addr)
     defer l.Close()
@@ -511,9 +527,23 @@ test "Accept interrupted in its one write, or under a scope cancelled before it,
     defer sm.Free()
     io := sm.Io()
     hs := try Upgrade(sys.arena, "13")
-    req := http.Request(method: "GET", path: "/chat", query: "", headers: hs, params: hs[0..0], body: "".AsBytes())
+    req := http.Request(
+        method: "GET",
+        path: "/chat",
+        query: "",
+        headers: hs,
+        params: hs[0..0],
+        body: "".AsBytes(),
+    )
     old := try Upgrade(sys.arena, "8")
-    r8 := http.Request(method: "GET", path: "/chat", query: "", headers: old, params: old[0..0], body: "".AsBytes())
+    r8 := http.Request(
+        method: "GET",
+        path: "/chat",
+        query: "",
+        headers: old,
+        params: old[0..0],
+        body: "".AsBytes(),
+    )
     for early in [false, true] {
         Assert(try AcceptAt(sys, io, &req, early) == 3)
         Assert(try AcceptAt(sys, io, &r8, early) == 426)

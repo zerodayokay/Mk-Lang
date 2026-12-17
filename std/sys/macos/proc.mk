@@ -126,9 +126,19 @@ struct SpawnPlan {
 // every stream the parent's own, nothing else.
 NewPlan(pg: *u8, envp: *u8): SpawnPlan {
     unsafe "offsets in the call's pages" {
-        return SpawnPlan(path: raw.Offset(pg, PgCand), argv: raw.Offset(pg, PgArgv), envp: envp,
-            dir: raw.Null[u8](), tty: raw.Null[u8](), fds: [PxFdOwn, PxFdOwn, PxFdOwn, PxFdOwn], join: false,
-            group: false, named: raw.Offset(pg, PgNamed), nnamed: 0)
+        return SpawnPlan(
+            path: raw.Offset(pg, PgCand),
+            argv: raw.Offset(pg, PgArgv),
+            envp,
+            fds: [
+                PxFdOwn,
+                PxFdOwn,
+                PxFdOwn,
+                PxFdOwn,
+            ],
+            named: raw.Offset(pg, PgNamed),
+            ..zero
+        )
     }
 }
 
@@ -275,7 +285,11 @@ SpawnWith(sp: *u8, args: []str, child: mut core.IoChild, inherit: uint): OsResul
         if pathlen > 0 {
             _ = GetEnvRaw(sp, "PATH", raw.SliceMut(raw.Offset(pg, path_off), pathlen))
         }
-        f := FindProgram(args[0], raw.Offset(pg, PgCand), raw.Slice(raw.Offset(pg, path_off), pathlen))
+        f := FindProgram(
+            args[0],
+            raw.Offset(pg, PgCand),
+            raw.Slice(raw.Offset(pg, path_off), pathlen),
+        )
         if f.err != core.SysErr.None {
             r = f
         } else {
@@ -423,7 +437,13 @@ SpawnSetup(p: &SpawnPlan, fa: *u8, at: *u8): i32 {
                 if s >= 0 {
                     rc = posix_spawn_file_actions_adddup2(fa, s, Trunc[i32](t))
                 } else if s == PxFdNull {
-                    rc = posix_spawn_file_actions_addopen(fa, Trunc[i32](t), raw.StrData("/dev/null\u{0}"), ORdWr, 0)
+                    rc = posix_spawn_file_actions_addopen(
+                        fa,
+                        Trunc[i32](t),
+                        raw.StrData("/dev/null\u{0}"),
+                        ORdWr,
+                        0,
+                    )
                 } else if fcntl(Trunc[i32](t), FGetFd) != -1 {
                     rc = posix_spawn_file_actions_addinherit_np(fa, Trunc[i32](t))
                 }
@@ -440,7 +460,11 @@ SpawnSetup(p: &SpawnPlan, fa: *u8, at: *u8): i32 {
         }
         for i in 0..p.nnamed {
             if rc == 0 {
-                rc = posix_spawn_file_actions_adddup2(fa, PxGet32(p.named, i * 4), Trunc[i32](3 + i))
+                rc = posix_spawn_file_actions_adddup2(
+                    fa,
+                    PxGet32(p.named, i * 4),
+                    Trunc[i32](3 + i),
+                )
             }
         }
         return rc

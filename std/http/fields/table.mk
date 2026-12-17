@@ -70,12 +70,18 @@ EntrySize(name: int, value: int): int {
 // O(max); allocates about max + max / 32 × 16 bytes.
 Table.New(a: &Alloc, max: int): OutOfMemory!Table {
     m := if max < 0 { 0 } else if max > MaxTableBytes { MaxTableBytes } else { max }
-    var t := Table(bytes: HeapList[u8].New(a), ents: HeapList[Ent].New(a), max: m, cap: m, size: 0, first: 0, count: 0, head: 0, inserted: 0)
+    var t := Table(
+        bytes: HeapList[u8].New(a),
+        ents: HeapList[Ent].New(a),
+        max: m,
+        cap: m,
+        ..zero
+    )
     onerr t.Free(a)
     try Zeroes(a, mut t.bytes, m)
     slots := m / EntryOverhead
     for t.ents.Len() < slots {
-        try t.ents.Push(a, Ent(at: 0, name: 0, value: 0, index: 0))
+        try t.ents.Push(a, Zero[Ent]())
     }
     return t
 }
@@ -165,7 +171,12 @@ Table.Fit(mut self, need: int): bool {
 Table.Add(mut self, name: []u8, value: []u8, index: int) {
     need := EntrySize(name.Len(), value.Len())
     slot := (self.first + self.count) % self.ents.Len()
-    self.ents[slot] = Ent(at: Trunc[u32](self.head), name: Trunc[u32](name.Len()), value: Trunc[u32](value.Len()), index: Trunc[u8](index))
+    self.ents[slot] = Ent(
+        at: Trunc[u32](self.head),
+        name: Trunc[u32](name.Len()),
+        value: Trunc[u32](value.Len()),
+        index: Trunc[u8](index),
+    )
     self.head = self.Put(self.head, name)
     self.head = self.Put(self.head, value)
     self.count += 1

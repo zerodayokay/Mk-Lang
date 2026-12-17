@@ -16,7 +16,6 @@ import c.dxgi
 import c.d3d12
 import std.core
 import std.raw
-import std.mem
 import std.rt
 
 const LatencyTimeoutNs: i64 = 100000000 // 100 ms
@@ -94,11 +93,15 @@ CreateScSys(arg: *u8) {
             }
             res := raw.PtrCast[void, d3d12.ID3D12Resource](buf_ptr)
             (*p).back_res[int(i)] = res
-            var rtv := mem.Zeroed[d3d12.D3d12RenderTargetViewDesc]()
+            var rtv := Zero[d3d12.D3d12RenderTargetViewDesc]()
             rtv.format = (*p).dxgi_rtv
             rtv.view_dimension = d3d12.D3d12RtvDimensionTexture2d
             rtv.anon0.SetTexture2D(d3d12.D3d12Tex2dRtv(mip_slice: 0, plane_slice: 0))
-            (*(*p).dev).CreateRenderTargetView(res, raw.Of(&rtv), d3d12.D3d12CpuDescriptorHandle(ptr: (*p).rtv_ptrs[int(i)]))
+            (*(*p).dev).CreateRenderTargetView(
+                res,
+                raw.Of(&rtv),
+                d3d12.D3d12CpuDescriptorHandle(ptr: (*p).rtv_ptrs[int(i)]),
+            )
             i += 1
         }
     }
@@ -195,11 +198,11 @@ export Device.CreateSwapchain(
         dxgi_swap: Cast[dxgi.DxgiFormat](spec.dxgi_res),
         dxgi_rtv: Cast[dxgi.DxgiFormat](spec.dxgi_rtv),
         buffers: Cast[windows.Uint](spec.buffers),
-        flags: flags,
+        flags,
         out_sc: raw.Null[dxgi.IdxgiSwapChain3](),
         waitable: 0,
         back_res: [raw.Null[d3d12.ID3D12Resource](); 3],
-        rtv_ptrs: rtv_ptrs,
+        rtv_ptrs,
         hr: 0,
     )
     SysRun(mut cargs, CreateScSys)
@@ -216,39 +219,39 @@ export Device.CreateSwapchain(
             self.rtv_heap.FreeRange(a, rtv_slots[i], 1)
         }
         if cargs.hr == -2005270494 { // DXGI_ERROR_INVALID_CALL
-            fail DxFail(kind: ErrKind.SurfaceLost, code: i64(cargs.hr), call: CallCreateSwapchain, at: -1)
+            fail DxFail(
+                kind: ErrKind.SurfaceLost,
+                code: i64(cargs.hr),
+                call: CallCreateSwapchain,
+                at: -1,
+            )
         }
         fail MapHrError(self, cargs.hr, CallCreateSwapchain)
     }
 
-    var lat_args := SetMaxLatArgs(sc: cargs.out_sc, latency: Cast[windows.Uint](self.frames_in_flight))
+    var lat_args := SetMaxLatArgs(
+        sc: cargs.out_sc,
+        latency: Cast[windows.Uint](self.frames_in_flight),
+    )
     SysRun(mut lat_args, SetMaxLatSys)
 
     vrec := DxView(
-        tex_res: raw.Null[d3d12.ID3D12Resource](),
-        dxgi_srv: 0,
-        dxgi_stencil_srv: 0,
-        dim: 0,
-        aspect: 0,
-        first_mip: 0,
         mip_count: 1,
-        first_layer: 0,
         layer_count: 1,
         samples: 1,
-        is_depth: false,
         has_rtv: true,
-        rtv_slot: 0,
         rtv_ptr: rtv_ptrs[0],
-        has_dsv: false,
-        dsv_rw_slot: 0,
-        dsv_rw_ptr: 0,
-        dsv_ro_slot: 0,
-        dsv_ro_ptr: 0,
         is_swapchain: true,
         swap_res: cargs.back_res[0],
+        ..zero
     )
     view_nh := AllocRec(a, vrec) else e {
-        var rargs := ReleaseScArgs(sc: cargs.out_sc, waitable: cargs.waitable, buffers: spec.buffers, back_res: cargs.back_res)
+        var rargs := ReleaseScArgs(
+            sc: cargs.out_sc,
+            waitable: cargs.waitable,
+            buffers: spec.buffers,
+            back_res: cargs.back_res,
+        )
         SysRun(mut rargs, ReleaseScSys)
         for i in 0..spec.buffers {
             self.rtv_heap.FreeRange(a, rtv_slots[i], 1)
@@ -267,10 +270,10 @@ export Device.CreateSwapchain(
         copy_src: spec.copy_src,
         width: spec.width,
         height: spec.height,
-        flags: flags,
+        flags,
         back_res: cargs.back_res,
-        rtv_slots: rtv_slots,
-        rtv_ptrs: rtv_ptrs,
+        rtv_slots,
+        rtv_ptrs,
         present_serials: [0; 3],
         frame_idx: 0,
         needs_recreate: spec.width == 0 || spec.height == 0,
@@ -279,7 +282,12 @@ export Device.CreateSwapchain(
     )
     sc_nh := AllocRec(a, srec) else e {
         _ = FreeRec[DxView](a, view_nh)
-        var rargs := ReleaseScArgs(sc: cargs.out_sc, waitable: cargs.waitable, buffers: spec.buffers, back_res: cargs.back_res)
+        var rargs := ReleaseScArgs(
+            sc: cargs.out_sc,
+            waitable: cargs.waitable,
+            buffers: spec.buffers,
+            back_res: cargs.back_res,
+        )
         SysRun(mut rargs, ReleaseScSys)
         for i in 0..spec.buffers {
             self.rtv_heap.FreeRange(a, rtv_slots[i], 1)
@@ -287,7 +295,14 @@ export Device.CreateSwapchain(
         fail e
     }
 
-    return (sc_nh: sc_nh, view_nh: view_nh, width: spec.width, height: spec.height, images: spec.buffers, mode: actual_mode)
+    return (
+        sc_nh,
+        view_nh,
+        width: spec.width,
+        height: spec.height,
+        images: spec.buffers,
+        mode: actual_mode,
+    )
 }
 
 /// Releases a D3D12 swapchain and its back-buffer references and RTV slots.
@@ -393,7 +408,7 @@ export Device.AcquireSwapchain(
         res_ptr = Trunc[u64](raw.Addr(res))
         rtv_ptr = rtv
     }
-    return AcquireResult(status: 0, image_idx: idx, res_ptr: res_ptr, rtv_ptr: rtv_ptr)
+    return AcquireResult(status: 0, image_idx: idx, res_ptr, rtv_ptr)
 }
 
 /// Marks a swapchain as abandoned so the next Acquire returns Outdated and Resize recreates it.
@@ -505,11 +520,15 @@ ResizeSys(arg: *u8) {
             }
             res := raw.PtrCast[void, d3d12.ID3D12Resource](buf_ptr)
             (*p).back_res[int(i)] = res
-            var rtv := mem.Zeroed[d3d12.D3d12RenderTargetViewDesc]()
+            var rtv := Zero[d3d12.D3d12RenderTargetViewDesc]()
             rtv.format = (*p).dxgi_rtv
             rtv.view_dimension = d3d12.D3d12RtvDimensionTexture2d
             rtv.anon0.SetTexture2D(d3d12.D3d12Tex2dRtv(mip_slice: 0, plane_slice: 0))
-            (*(*p).dev).CreateRenderTargetView(res, raw.Of(&rtv), d3d12.D3d12CpuDescriptorHandle(ptr: (*p).rtv_ptrs[int(i)]))
+            (*(*p).dev).CreateRenderTargetView(
+                res,
+                raw.Of(&rtv),
+                d3d12.D3d12CpuDescriptorHandle(ptr: (*p).rtv_ptrs[int(i)]),
+            )
             i += 1
         }
     }
@@ -569,29 +588,39 @@ export Device.ResizeSwapchain(
     }
 
     if was_abandoned {
-        var rel := ReleaseScArgs(sc: old_sc, waitable: old_waitable, buffers: Cast[int](buffers), back_res: back_res)
+        var rel := ReleaseScArgs(
+            sc: old_sc,
+            waitable: old_waitable,
+            buffers: Cast[int](buffers),
+            back_res,
+        )
         SysRun(mut rel, ReleaseScSys)
         var cargs := CreateScArgs(
             factory: self.factory,
             queue: self.queue,
             dev: self.dev,
-            hwnd: hwnd,
+            hwnd,
             w: Cast[windows.Uint](w),
             h: Cast[windows.Uint](h),
             dxgi_swap: Cast[dxgi.DxgiFormat](dxgi_res),
             dxgi_rtv: Cast[dxgi.DxgiFormat](dxgi_rtv),
-            buffers: buffers,
-            flags: flags,
+            buffers,
+            flags,
             out_sc: raw.Null[dxgi.IdxgiSwapChain3](),
             waitable: 0,
             back_res: [raw.Null[d3d12.ID3D12Resource](); 3],
-            rtv_ptrs: rtv_ptrs,
+            rtv_ptrs,
             hr: 0,
         )
         SysRun(mut cargs, CreateScSys)
         _ = self.DrainInfoQueue()
         if cargs.hr < 0 || raw.IsNull(cargs.out_sc) {
-            var rel2 := ReleaseScArgs(sc: cargs.out_sc, waitable: cargs.waitable, buffers: Cast[int](buffers), back_res: cargs.back_res)
+            var rel2 := ReleaseScArgs(
+                sc: cargs.out_sc,
+                waitable: cargs.waitable,
+                buffers: Cast[int](buffers),
+                back_res: cargs.back_res,
+            )
             SysRun(mut rel2, ReleaseScSys)
             unsafe "clear dead pointers on scp" {
                 scp := raw.FromAddr[DxSwapchain](Trunc[uint](sc_nh))
@@ -602,7 +631,10 @@ export Device.ResizeSwapchain(
             }
             fail MapHrError(self, cargs.hr, CallCreateSwapchain)
         }
-        var lat := SetMaxLatArgs(sc: cargs.out_sc, latency: Cast[windows.Uint](self.frames_in_flight))
+        var lat := SetMaxLatArgs(
+            sc: cargs.out_sc,
+            latency: Cast[windows.Uint](self.frames_in_flight),
+        )
         SysRun(mut lat, SetMaxLatSys)
         unsafe "update scp and view_nh" {
             scp := raw.FromAddr[DxSwapchain](Trunc[uint](sc_nh))
@@ -629,10 +661,10 @@ export Device.ResizeSwapchain(
         w: Cast[windows.Uint](w),
         h: Cast[windows.Uint](h),
         dxgi_rtv: Cast[dxgi.DxgiFormat](dxgi_rtv),
-        buffers: buffers,
-        flags: flags,
-        back_res: back_res,
-        rtv_ptrs: rtv_ptrs,
+        buffers,
+        flags,
+        back_res,
+        rtv_ptrs,
         hr: 0,
     )
     SysRun(mut rargs, ResizeSys)

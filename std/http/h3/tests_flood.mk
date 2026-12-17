@@ -300,9 +300,7 @@ H3FillDecoder(s: &Session, io: Io, peer: &net.Mux, qenc: &net.MuxStream, cap: in
 
 // Marks rescued, then drains qdec once, unless cancelled first.
 H3RescueDecoder(io: Io, peer: &net.Mux, qdec: &net.MuxStream, rescued: &Mutex[bool]) {
-    io.Sleep(time.Millis(2000)) else {
-        return
-    }
+    io.Sleep(time.Millis(2000)) else return
     {
         var g := rescued.Lock(io.NoCancel()).Must()
         defer g.Unlock()
@@ -320,9 +318,7 @@ H3DrainIncrements(io: Io, peer: &net.Mux, qdec: &net.MuxStream): Error!int {
     var sum := 0
     var buf: [64]u8 = [0; 64]
     for {
-        n := (try peer.Read(io, qdec, mut buf, false)) else {
-            return sum
-        }
+        n := (try peer.Read(io, qdec, mut buf, false)) else return sum
         if n == 0 {
             return sum
         }
@@ -342,7 +338,14 @@ const CancelByRelease = 3
 
 // Runs one cancelling call on ex with its session's decoder stream full and
 // an instruction owed; returns whether it needed the watchdog to return.
-H3CancelBlocked(s: &Session, io: Io, peer: &net.Mux, qdec: &net.MuxStream, ex: Exchange, how: int): bool {
+H3CancelBlocked(
+    s: &Session,
+    io: Io,
+    peer: &net.Mux,
+    qdec: &net.MuxStream,
+    ex: Exchange,
+    how: int,
+): bool {
     rescued := Mutex[bool].New(false)
     var waited := false
     scope w := io.Scope() {

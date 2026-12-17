@@ -127,21 +127,37 @@ export LinuxLandlockCreateRuleset(attr_bytes: []u8): i64 {
         return -22
     }
     unsafe "attr_bytes remains valid for the synchronous landlock_create_ruleset syscall" {
-        return Syscall6(444, Cast[i64](raw.Addr(raw.Data(attr_bytes))), Cast[i64](attr_bytes.Len()), 0, 0, 0, 0)
+        return Syscall6(
+            444,
+            Cast[i64](raw.Addr(raw.Data(attr_bytes))),
+            Cast[i64](attr_bytes.Len()),
+            0,
+            0,
+            0,
+            0,
+        )
     }
 }
 
 /// LinuxLandlockAddPathRule opens path with O_PATH|O_CLOEXEC and attaches a PATH_BENEATH rule.
 export LinuxLandlockAddPathRule(a: &Arena, ruleset_fd: i32, path: str, access_fs: u64): i64 {
     pb := path.AsBytes()
-    cpath := a.Slice[u8](pb.Len() + 1) else { return -12 }
+    cpath := a.Slice[u8](pb.Len() + 1) else return -12
     (mut cpath[0..pb.Len()]).CopyFrom(pb)
     cpath[pb.Len()] = 0
 
     // AT_FDCWD (-100), O_PATH | O_CLOEXEC (0x00280000 on both x86_64 and aarch64).
     var fd: i64 = -1
     unsafe "cpath is a NUL-terminated buffer live across openat" {
-        fd = Syscall6(NrOpenAt(), -100, Cast[i64](raw.Addr(raw.Data(cpath[..]))), 0x00280000, 0, 0, 0)
+        fd = Syscall6(
+            NrOpenAt(),
+            -100,
+            Cast[i64](raw.Addr(raw.Data(cpath[..]))),
+            0x00280000,
+            0,
+            0,
+            0,
+        )
     }
     if fd < 0 {
         return fd
@@ -188,7 +204,15 @@ export LinuxReadProcSelfStat(buf: mut []u8): i64 {
     for got < buf.Len() {
         var n: i64 = 0
         unsafe "buf[got..] is writable for the synchronous read" {
-            n = Syscall6(NrRead(), fd, Cast[i64](raw.Addr(raw.DataMut(mut buf[got..]))), Cast[i64](buf.Len() - got), 0, 0, 0)
+            n = Syscall6(
+                NrRead(),
+                fd,
+                Cast[i64](raw.Addr(raw.DataMut(mut buf[got..]))),
+                Cast[i64](buf.Len() - got),
+                0,
+                0,
+                0,
+            )
         }
         if n == -4 {
             continue // EINTR
@@ -209,7 +233,14 @@ export LinuxCloseFd(fd: i32): i64 {
     return Syscall6(NrClose(), i64(fd), 0, 0, 0, 0, 0)
 }
 
-export WinCreateJob(a: &Arena, io: Io, ext_info: []u8, ui_flags: u32, cpu_rate_pct: u32, name: str): (ok: bool, err: i64, handle: uint) {
+export WinCreateJob(
+    a: &Arena,
+    io: Io,
+    ext_info: []u8,
+    ui_flags: u32,
+    cpu_rate_pct: u32,
+    name: str,
+): (ok: bool, err: i64, handle: uint) {
     _ = a
     _ = io
     _ = ext_info
@@ -251,7 +282,12 @@ export WinCurrentProcess(io: Io): uint {
     return 0
 }
 
-export WinCreateRestrictedToken(io: Io, flags: u32, integrity_rid: u32, add_restricted_sid: bool): (ok: bool, err: i64, token: uint, is_restricted: bool, actual_rid: u32) {
+export WinCreateRestrictedToken(
+    io: Io,
+    flags: u32,
+    integrity_rid: u32,
+    add_restricted_sid: bool,
+): (ok: bool, err: i64, token: uint, is_restricted: bool, actual_rid: u32) {
     _ = io
     _ = flags
     _ = integrity_rid

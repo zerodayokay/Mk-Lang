@@ -78,7 +78,10 @@ export struct RecordOptions {
 }
 
 /// Legacy single-stream recording, matching Recorder.New.
-export const DefaultRecordOptions: RecordOptions = RecordOptions(ordered_concurrent: false, sealed: 0)
+export const DefaultRecordOptions: RecordOptions = RecordOptions(
+    ordered_concurrent: false,
+    sealed: 0,
+)
 
 /// Options for Replayer.NewWith. Start from DefaultReplayOptions.
 export struct ReplayOptions {
@@ -237,14 +240,28 @@ UpdateTaskLastOp(t: mut Tape, op_id: u64) {
         return
     }
     rt_id := CurrentRuntimeTaskId()
-    ti := FindTaskRec(&*t, rt_id)
+    ti := FindTaskRec(&t, rt_id)
     if ti >= 0 {
         t.task_map.Mut(ti).last_op_id = op_id
     }
 }
 
 // AppendConcurrent writes one v2 concurrent trace record under the tape lock.
-AppendConcurrent(t: mut Tape, op: u8, dg: u64, value: i64, err: core.SysErr, os: i64, op_id: u64, task_key: u64, parent_op_id: u64, start_seq: u64, complete_seq: u64, a: []u8, b: []u8) {
+AppendConcurrent(
+    t: mut Tape,
+    op: u8,
+    dg: u64,
+    value: i64,
+    err: core.SysErr,
+    os: i64,
+    op_id: u64,
+    task_key: u64,
+    parent_op_id: u64,
+    start_seq: u64,
+    complete_seq: u64,
+    a: []u8,
+    b: []u8,
+) {
     if t.diverged {
         return
     }
@@ -310,7 +327,7 @@ ParseConcurrentLog(t: mut Tape): bool {
             return true
         }
         prev_cseq = cseq
-        if !t.events.Push(EventRec(offset: at, op: op, digest: dg, value: val, errw: errw, os: os, n: n, op_id: op_id,
+        if !t.events.Push(EventRec(offset: at, op, digest: dg, value: val, errw, os, n, op_id,
             task_key: tkey, parent_op_id: pop, start_seq: sseq, complete_seq: cseq, consumed: false)) {
             return false
         }
@@ -362,7 +379,7 @@ AdvanceInstantEvents(t: mut Tape, slot: int) {
             continue
         }
         if ev.op == OTaskEnd {
-            if TaskHasExited(&*t, ev.task_key) {
+            if TaskHasExited(&t, ev.task_key) {
                 t.events.Mut(t.next_idx).consumed = true
                 t.next_idx += 1
                 continue
@@ -371,7 +388,7 @@ AdvanceInstantEvents(t: mut Tape, slot: int) {
         }
         if ev.op == OFire {
             num := Trunc[u64](ev.value)
-            di := FindNum(&*t, num)
+            di := FindNum(&t, num)
             if ev.digest != FireDigest || ev.n != 0 || ev.os < 0 || ev.os > 1 || di < 0 || t.dls.Get(di).fired {
                 t.diverged = true
                 return
@@ -410,10 +427,10 @@ CannotEverComplete(t: &Tape, need: EventRec, my_key: u64): bool {
     is_tagged := (need.task_key & TaggedKeyMask) != 0
     // Every task key (including disambiguated TagTask keys) is unique for the
     // tape's lifetime and can never be assigned to a second task once exited.
-    if need.op != OTaskEnd && TaskHasExited(&*t, need.task_key) {
+    if need.op != OTaskEnd && TaskHasExited(&t, need.task_key) {
         return true
     }
-    if TaskIsWaitingElsewhere(&*t, need.task_key) {
+    if TaskIsWaitingElsewhere(&t, need.task_key) {
         return true
     }
     // Only apply closed-world task counts when every task belongs to this tape's
@@ -454,7 +471,15 @@ DecodeSysErr(errw: u32): core.SysErr {
 
 // CompleteConcurrentEvent fulfills t.events[idx] under the tape lock, copying
 // its payload and applying handle creation/close mapping.
-CompleteConcurrentEvent(t: mut Tape, idx: int, h: uint, out: mut []u8, out2: mut []u8, hfx: int, got: mut int): core.IoResult {
+CompleteConcurrentEvent(
+    t: mut Tape,
+    idx: int,
+    h: uint,
+    out: mut []u8,
+    out2: mut []u8,
+    hfx: int,
+    got: mut int,
+): core.IoResult {
     ev := t.events.Get(idx)
     b := t.log.View()
     n := ev.n
@@ -473,7 +498,7 @@ CompleteConcurrentEvent(t: mut Tape, idx: int, h: uint, out: mut []u8, out2: mut
     *got = n
     t.events.Mut(idx).consumed = true
     err := DecodeSysErr(ev.errw)
-    var r := core.IoResult(value: ev.value, err: err, os: ev.os)
+    var r := core.IoResult(value: ev.value, err, os: ev.os)
     if err == core.SysErr.None && hfx == HNew {
         if ev.value < 0 {
             t.diverged = true
@@ -481,7 +506,7 @@ CompleteConcurrentEvent(t: mut Tape, idx: int, h: uint, out: mut []u8, out2: mut
         }
         live := rt.NewSocketHandle(0, 0)
         DropHandle(t, live)
-        if live == 0 || !t.hmap.Push(HPair(rec: Trunc[uint](ev.value), live: live)) {
+        if live == 0 || !t.hmap.Push(HPair(rec: Trunc[uint](ev.value), live)) {
             if live != 0 {
                 MarkForeign(live, raw.Null[u8](), 0, 0)
                 rt.Abandon(live)
@@ -489,7 +514,7 @@ CompleteConcurrentEvent(t: mut Tape, idx: int, h: uint, out: mut []u8, out2: mut
             return Fail(core.SysErr.NoSpace)
         }
         MarkForeign(live, raw.Null[u8](), 0, 0)
-        r = core.IoResult(value: Cast[i64](live), err: err, os: ev.os)
+        r = core.IoResult(value: Cast[i64](live), err, os: ev.os)
     }
     if err == core.SysErr.None && hfx == HClose {
         for j in 0..t.hmap.Len() {
@@ -522,7 +547,17 @@ WaitOnBarrier(slot: int, epoch: u32, timeout_ns: i64): bool {
 // TakeConcurrent matches the calling task's next recorded event in a concurrent
 // trace, waits at the completion barrier until prior complete_seq events finish,
 // and returns the recorded answer or fails fast on divergence.
-TakeConcurrent(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, hfx: int, bd: Bound, got: mut int): core.IoResult {
+TakeConcurrent(
+    io: Io,
+    op: u8,
+    h: uint,
+    d: u64,
+    out: mut []u8,
+    out2: mut []u8,
+    hfx: int,
+    bd: Bound,
+    got: mut int,
+): core.IoResult {
     *got = 0
     rt_id := CurrentRuntimeTaskId()
     for {
@@ -547,7 +582,7 @@ TakeConcurrent(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, h
             UnlockSlot(e.slot)
             return Fail(core.SysErr.Canceled)
         }
-        rec := RecOf(&*t, h)
+        rec := RecOf(&t, h)
         full_d := FnvU64(d, u64(rec))
         var my_key := t.task_map.Get(ti).key
         if !t.task_map.Get(ti).tag_bound && t.task_map.Get(ti).tag_base != 0 {
@@ -559,7 +594,7 @@ TakeConcurrent(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, h
                 return Fail(core.SysErr.Canceled)
             }
         }
-        idx := FindNextTaskEvent(&*t, my_key)
+        idx := FindNextTaskEvent(&t, my_key)
         if idx < 0 {
             t.diverged = true
             WakeBarrier(e.slot)
@@ -591,7 +626,7 @@ TakeConcurrent(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, h
             return r
         }
         need := t.events.Get(t.next_idx)
-        if CannotEverComplete(&*t, need, my_key) {
+        if CannotEverComplete(&t, need, my_key) {
             t.diverged = true
             WakeBarrier(e.slot)
             UnlockSlot(e.slot)
@@ -612,7 +647,7 @@ TakeConcurrent(io: Io, op: u8, h: uint, d: u64, out: mut []u8, out2: mut []u8, h
             return Fail(core.SysErr.Canceled)
         }
         t2 := TapeOf(&e2)
-        ti2 := FindTaskRec(&*t2, rt_id)
+        ti2 := FindTaskRec(&t2, rt_id)
         if ti2 >= 0 {
             t2.task_map.Mut(ti2).waiting = false
             t2.task_map.Mut(ti2).wait_idx = -1
@@ -635,7 +670,7 @@ ReplayDeadlineConcurrent(io: Io, a: uint, rec: *u8, nanos: i64): core.IoResult {
         return Dead()
     }
     t := TapeOf(&e)
-    i := FindDl(&*t, a)
+    i := FindDl(&t, a)
     var num: u64 = 0
     if i >= 0 {
         num = t.dls.Get(i).num
@@ -652,7 +687,17 @@ ReplayDeadlineConcurrent(io: Io, a: uint, rec: *u8, nanos: i64): core.IoResult {
     var nil1 := NoOut()
     var nil2 := NoOut()
     var got := 0
-    r := TakeConcurrent(io, ODeadline, 0, d, mut nil1, mut nil2, HNone, Bound(max: -1, hdr: 0, unit: 0), mut got)
+    r := TakeConcurrent(
+        io,
+        ODeadline,
+        0,
+        d,
+        mut nil1,
+        mut nil2,
+        HNone,
+        Bound(max: -1, hdr: 0, unit: 0),
+        mut got,
+    )
     e2 := EnterTape(io)
     if !e2.ok {
         return Dead()
@@ -670,14 +715,14 @@ ReplayDeadlineConcurrent(io: Io, a: uint, rec: *u8, nanos: i64): core.IoResult {
     }
     if r.value >= 0 {
         fire := r.os == 1
-        j := FindDl(&*t2, a)
-        if j < 0 && !t2.dls.Push(DlRec(rec: a, num: num, at: r.value, fired: fire, arming: false)) {
+        j := FindDl(&t2, a)
+        if j < 0 && !t2.dls.Push(DlRec(rec: a, num, at: r.value, fired: fire, arming: false)) {
             UnlockSlot(e2.slot)
             rt.Fatal("std.sim: cannot grow a replayer's deadline list")
         }
         if j >= 0 {
             x := t2.dls.Get(j)
-            t2.dls.Set(j, DlRec(rec: a, num: num, at: r.value, fired: x.fired || fire, arming: false))
+            t2.dls.Set(j, DlRec(rec: a, num, at: r.value, fired: x.fired || fire, arming: false))
         }
         _ = task.DeadlineSet(rec, r.value)
         if fire {
@@ -703,25 +748,39 @@ ReplayDeadlineConcurrent(io: Io, a: uint, rec: *u8, nanos: i64): core.IoResult {
 export Recorder.NewWith(inner: Io, opts: RecordOptions): OutOfMemory!Recorder {
     var slot := 0
     var empty: [0]u8 = [0; 0]
-    t := try NewTapeEx(inner, false, &empty, opts.ordered_concurrent, false, DefaultBarrierTimeoutNs, mut slot)
-    return Recorder(slot: slot, t: t)
+    t := try NewTapeEx(
+        inner,
+        false,
+        &empty,
+        opts.ordered_concurrent,
+        false,
+        DefaultBarrierTimeoutNs,
+        mut slot,
+    )
+    return Recorder(slot, t)
 }
 
 /// A Replayer configured by opts. Legacy logs replay as in Replayer.New;
 /// concurrent logs match each task's operations by logical task identity and
 /// enforce recorded completion order when opts.ordered_concurrent is true,
 /// failing with ReplayDiverged when stalled past opts.barrier_timeout.
-/// Fails with OutOfMemory as Replayer.New does. O(n) in log.Len().
+/// Fails with OutOfMemory as Replayer.New does. O(n) in log.Len(); allocates
+/// the tape state on the process heap.
 export Replayer.NewWith(log: []u8, opts: ReplayOptions): OutOfMemory!Replayer {
     var slot := 0
     conc := IsConcurrentLog(log)
-    t := try NewTapeEx(core.MakeIo(raw.Of(&core.InertIo), 0), true, log, conc, opts.ordered_concurrent,
+    t := try NewTapeEx(core.MakeIo(
+        raw.Of(&core.InertIo),
+        0,
+    ), true, log, conc, opts.ordered_concurrent,
         opts.barrier_timeout.Nanos(), mut slot)
-    return Replayer(slot: slot, t: t)
+    return Replayer(slot, t)
 }
 
 /// A Replayer with ordered concurrent replay enabled using DefaultReplayOptions.
-/// Equivalent to Replayer.NewWith(log, DefaultReplayOptions). O(n) in log.Len().
+/// Equivalent to Replayer.NewWith(log, DefaultReplayOptions). Fails with
+/// OutOfMemory if the tape state cannot be allocated. O(n) in log.Len();
+/// allocates the tape state on the process heap.
 export Replayer.WithOrderedReplay(log: []u8): OutOfMemory!Replayer {
     return try Replayer.NewWith(log, DefaultReplayOptions)
 }
@@ -736,7 +795,8 @@ export Replayer.Check(&self): ReplayDiverged!void {
 
 /// Copies the recorded I/O operation events of a concurrent trace into a, in
 /// recorded completion order (internal task-exit markers omitted). Returns an
-/// empty slice for legacy non-concurrent logs. O(events); allocates in a.
+/// empty slice for legacy non-concurrent logs. Fails with OutOfMemory if a
+/// cannot hold the event slice. O(events); allocates in a.
 export Replayer.Events(&self, a: &Arena): OutOfMemory![]OpEvent from a {
     LockSlot(self.slot)
     var count := 0

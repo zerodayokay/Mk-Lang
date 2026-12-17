@@ -114,9 +114,7 @@ IsMisaligned(e: Error): bool {
 
 // ReserveMisaligned is whether Reserve(size, align) fails with Misaligned.
 ReserveMisaligned(size: int, align: int): bool {
-    r := Reserve(size, align) else e {
-        return IsMisaligned(e)
-    }
+    r := Reserve(size, align) else e return IsMisaligned(e)
     r.Release()
     return false
 }
@@ -126,7 +124,7 @@ ReserveMisaligned(size: int, align: int): bool {
 // `mov eax, v; ret`, with the value it returns.
 const RetArm64: [8]u8 = [
     0x00, 0x00, 0x80, 0x52, // movz w0, #0
-    0xC0, 0x03, 0x5F, 0xD6  // ret
+    0xC0, 0x03, 0x5F, 0xD6, // ret
 ]
 
 // RetLen is the length of the target's `return v` code.
@@ -203,9 +201,7 @@ test "VM a code region runs code written through Edit" {
 
 // TaskEmit writes `return v` at 0 of a region another task made.
 TaskEmit(c: mut CodeRegion, v: u8, ok: mut bool) {
-    EmitRet(c, 0, v) else {
-        return
-    }
+    EmitRet(c, 0, v) else return
     *ok = true
 }
 
@@ -285,17 +281,13 @@ test "VM Protect of an uncommitted page is Os(487) on every target" {
 
 test "VM Decommit of a range that is not whole pages panics [exit 101: Region.Decommit: not whole pages inside the region]" {
     ps := PageSize()
-    r := Reserve(2 * ps, ps) else {
-        return
-    }
+    r := Reserve(2 * ps, ps) else return
     r.Decommit(1, ps)
     r.Release()
 }
 
 test "VM CodeRegion.Entry outside the region panics [exit 101: CodeRegion.Entry: offset outside the region]" {
-    c := CodeRegion.New(64) else {
-        return
-    }
+    c := CodeRegion.New(64) else return
     _ = c.Entry(c.Size())
     c.Release()
 }
@@ -565,14 +557,10 @@ test "VM CodeRegion.Commit outside whole pages of the region is Misaligned" {
 }
 
 test "VM a write to a page a reserved code region has not committed faults [exit 101: panic: invalid memory access at]" {
-    var c := CodeRegion.Reserve(2 * PageSize()) else {
-        return
-    }
+    var c := CodeRegion.Reserve(2 * PageSize()) else return
     defer c.Release()
     c.Commit(0, PageSize()) else {}
-    var w := c.Edit() else {
-        return
-    }
+    var w := c.Edit() else return
     defer w.Done()
     w.Bytes()[PageSize() + 8] = 1
 }
@@ -581,9 +569,7 @@ test "VM a write to a page a reserved code region has not committed faults [exit
 // of it faults (a committed page would read 0, so this tells the two apart,
 // where a call into a zero page faults in either case).
 test "VM a read through the executable view of a page a reserved code region has not committed faults [exit 101: panic: invalid memory access at]" {
-    var c := CodeRegion.Reserve(2 * PageSize()) else {
-        return
-    }
+    var c := CodeRegion.Reserve(2 * PageSize()) else return
     c.Commit(0, PageSize()) else {}
     unsafe "the page is reserved, not committed: the read is meant to fault" {
         Assert(raw.Read(raw.FromAddr[u8](c.Entry(PageSize()))) == 0)
@@ -593,9 +579,7 @@ test "VM a read through the executable view of a page a reserved code region has
 
 // EditRangeErr tries EditRange and returns its error, or none after closing the writer.
 EditRangeErr(r: mut CodeRegion, offset: int, len: int): ?Error {
-    var w := r.EditRange(offset, len) else e {
-        return some(e)
-    }
+    var w := r.EditRange(offset, len) else e return some(e)
     w.Done()
     return none
 }
@@ -698,25 +682,15 @@ test "VM CodeRegion.EditRange edits page 0 and page 1 independently" {
 // release cleanly, then allocate again.
 HoldMoreCodeRegions(n: int, v: u8): bool {
     if n == 0 {
-        var c := CodeRegion.New(PageSize()) else {
-            return false
-        }
+        var c := CodeRegion.New(PageSize()) else return false
         defer c.Release()
-        EmitRet(mut c, 0, v) else {
-            return false
-        }
+        EmitRet(mut c, 0, v) else return false
         return CallAt(c.Entry(0)) == u32(v)
     }
-    var c := CodeRegion.Reserve(PageSize()) else {
-        return false
-    }
+    var c := CodeRegion.Reserve(PageSize()) else return false
     defer c.Release()
-    c.Commit(0, PageSize()) else {
-        return false
-    }
-    EmitRet(mut c, 0, v) else {
-        return false
-    }
+    c.Commit(0, PageSize()) else return false
+    EmitRet(mut c, 0, v) else return false
     if CallAt(c.Entry(0)) != u32(v) {
         return false
     }
@@ -750,9 +724,7 @@ test "VM dual-view repeated Edit, EditRange, and Done updates executable code cl
 }
 
 CheckRegisterUnwindErr(r: mut CodeRegion, off: int, len: int): ?Error {
-    r.RegisterUnwind(off, len) else e {
-        return some(e)
-    }
+    r.RegisterUnwind(off, len) else e return some(e)
     return none
 }
 

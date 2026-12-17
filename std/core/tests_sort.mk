@@ -280,7 +280,7 @@ TsSortBy[T: TsElem](s: mut []T, h: &Alloc, way: int, rel: int): OutOfMemory!void
             try s.SortStable(h, TsCoin[T])
         }
     } else if way == 2 {
-        var c := TdCount(inner: raw.Of(h), allocs: 0, frees: 0, bytes: 0, align: 0, free_align: 0, refuse: false, limit: (s.Len() / 2) * SizeOfT[T]())
+        var c := TdCount(inner: raw.Of(h), limit: (s.Len() / 2) * SizeOfT[T](), ..zero)
         lim := MakeHeap(TdCtx(mut c), raw.Of(&TdTable))
         if rel == 0 {
             try s.SortStable(lim.Alloc(), TsOrd[T])
@@ -334,7 +334,16 @@ TsKeyAt(pat: int, i: int, n: int, s: mut u64, kmax: int): int {
 // and, under the order, the keys in order and, for a stable way, equal keys
 // in input order; under always false a stable way changes nothing. buf
 // holds at least n + 8 elements.
-TsRun[T: TsElem](a: &Arena, h: &Alloc, buf: mut []T, n: int, pat: int, way: int, rel: int, kmax: int): OutOfMemory!void {
+TsRun[T: TsElem](
+    a: &Arena,
+    h: &Alloc,
+    buf: mut []T,
+    n: int,
+    pat: int,
+    way: int,
+    rel: int,
+    kmax: int,
+): OutOfMemory!void {
     xs := mut buf[0..n + 8]
     for j in 0..4 {
         xs[j].TsSetSent(j)
@@ -602,7 +611,7 @@ TsOwn8New(a: &Alloc, id: int): OutOfMemory!TsOwn8 {
         fail OutOfMemory
     }
     SlotWrite(p, 0, id)
-    return TsOwn8(p: p)
+    return TsOwn8(p)
 }
 
 impl TsOwned for TsOwn8 {
@@ -700,7 +709,7 @@ TsOSortBy[T: TsOwned](s: mut []T, h: &Alloc, way: int, rel: int): OutOfMemory!vo
             try s.SortStable(h, TsOCoin[T])
         }
     } else if way == 2 {
-        var c := TdCount(inner: raw.Of(h), allocs: 0, frees: 0, bytes: 0, align: 0, free_align: 0, refuse: false, limit: (s.Len() / 2) * SizeOfT[T]())
+        var c := TdCount(inner: raw.Of(h), limit: (s.Len() / 2) * SizeOfT[T](), ..zero)
         lim := MakeHeap(TdCtx(mut c), raw.Of(&TdTable))
         if rel == 0 {
             try s.SortStable(lim.Alloc(), TsOOrd[T])
@@ -727,7 +736,14 @@ TsOSortBy[T: TsOwned](s: mut []T, h: &Alloc, way: int, rel: int): OutOfMemory!vo
 // TsOCheck sorts l, n owned elements with ids 0 to n - 1, by way and rel,
 // checks every id once (and the keys in order under the order), then frees
 // every element.
-TsOCheck[T: TsOwned](a: &Arena, h: &Alloc, l: mut HeapList[T], n: int, way: int, rel: int): OutOfMemory!void {
+TsOCheck[T: TsOwned](
+    a: &Arena,
+    h: &Alloc,
+    l: mut HeapList[T],
+    n: int,
+    way: int,
+    rel: int,
+): OutOfMemory!void {
     try TsOSortBy(l.ItemsMut(), h, way, rel)
     var ids := List[int].New(a)
     for i in 0..l.Len() {

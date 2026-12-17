@@ -134,7 +134,7 @@ ConnHand(w: mut World, i: int, write: bool): uint {
 
 // DropConn drops the connection handle h this file just made.
 DropConn(w: mut World, h: uint) {
-    hi := FindHand(&*w, h, HConn)
+    hi := FindHand(&w, h, HConn)
     DropHand(w, hi)
 }
 
@@ -395,7 +395,7 @@ KillCode(sig: u32): i64 {
 // Unsupported); a child already ended is success; Closed when h is not a
 // child of this run. Wakes the network's waiters.
 KidSignal(w: mut World, h: uint, sig: u32): core.IoResult {
-    hi := FindHand(&*w, h, HProc)
+    hi := FindHand(&w, h, HProc)
     if hi < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -455,7 +455,7 @@ SimForeignSignal(h: uint, sig: u32): core.IoResult {
 // child already ended is forgotten; a running one runs on with its
 // pipes. False when h is no child of this run.
 KidClose(w: mut World, h: uint): bool {
-    hi := FindHand(&*w, h, HProc)
+    hi := FindHand(&w, h, HProc)
     if hi < 0 {
         return false
     }
@@ -473,7 +473,7 @@ KidClose(w: mut World, h: uint): bool {
 // child ended, Canceled while it runs, Closed when h is no child of this
 // run.
 KidTry(w: &World, h: uint): core.IoResult {
-    hi := FindHand(&*w, h, HProc)
+    hi := FindHand(&w, h, HProc)
     if hi < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -495,17 +495,17 @@ ProcWait(io: Io, h: uint): core.IoResult {
     if g.err != core.SysErr.None {
         return g
     }
-    var r := KidTry(&*WorldOf(&e), h)
-    for r.err == core.SysErr.Canceled && IsHolder(&*WorldOf(&e)) {
+    var r := KidTry(&WorldOf(&e), h)
+    for r.err == core.SysErr.Canceled && IsHolder(&WorldOf(&e)) {
         if BlockAs(io, mut e, BNet, 0, -1) != core.SysErr.None {
             if e.ok {
                 Leave(&e)
             }
             return Dead()
         }
-        r = KidTry(&*WorldOf(&e), h)
+        r = KidTry(&WorldOf(&e), h)
     }
-    for r.err == core.SysErr.Canceled && !IsHolder(&*WorldOf(&e)) && MainWaits(&*WorldOf(&e)) {
+    for r.err == core.SysErr.Canceled && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, mut e, -1)
         if !e.ok {
             return Dead()
@@ -514,7 +514,7 @@ ProcWait(io: Io, h: uint): core.IoResult {
             Leave(&e)
             return Fail(core.SysErr.Canceled)
         }
-        r = KidTry(&*WorldOf(&e), h)
+        r = KidTry(&WorldOf(&e), h)
         if st != core.SysErr.None {
             break
         }
@@ -554,26 +554,26 @@ IsFull(r: core.IoResult): bool {
 // a deadline ends the wait with Canceled and nothing written. It
 // releases e.
 PipeSendLoop(io: Io, e: mut Entry, h: uint, data: []u8): core.IoResult {
-    var r := NetSend(WorldOf(&*e), h, data)
-    for IsFull(r) && IsHolder(&*WorldOf(&*e)) {
+    var r := NetSend(WorldOf(&e), h, data)
+    for IsFull(r) && IsHolder(&WorldOf(&e)) {
         if BlockAs(io, e, BNet, 0, -1) != core.SysErr.None {
             if e.ok {
-                Leave(&*e)
+                Leave(&e)
             }
             return Dead()
         }
-        r = NetSend(WorldOf(&*e), h, data)
+        r = NetSend(WorldOf(&e), h, data)
     }
-    for IsFull(r) && !IsHolder(&*WorldOf(&*e)) && MainWaits(&*WorldOf(&*e)) {
+    for IsFull(r) && !IsHolder(&WorldOf(&e)) && MainWaits(&WorldOf(&e)) {
         st := MainWait(io, e, -1)
         if !e.ok {
             return Dead()
         }
         if Halted(io) {
-            Leave(&*e)
+            Leave(&e)
             return Fail(core.SysErr.Canceled)
         }
-        r = NetSend(WorldOf(&*e), h, data)
+        r = NetSend(WorldOf(&e), h, data)
         if st != core.SysErr.None {
             break
         }
@@ -581,18 +581,18 @@ PipeSendLoop(io: Io, e: mut Entry, h: uint, data: []u8): core.IoResult {
     if IsFull(r) {
         // Nothing can drain the pipe: a deadlock of a one-task run.
         r = Fail(core.SysErr.Canceled)
-        MainAloneCut(WorldOf(&*e))
+        MainAloneCut(WorldOf(&e))
     }
-    w := WorldOf(&*e)
+    w := WorldOf(&e)
     WakeNet(w)
     Settle(io, e)
-    Leave(&*e)
+    Leave(&e)
     return r
 }
 
 // IsPipeHand: h is a connection handle of this run on a pipe's end.
 IsPipeHand(w: &World, h: uint): bool {
-    hi := FindHand(&*w, h, HConn)
+    hi := FindHand(&w, h, HConn)
     return hi >= 0 && w.ends.Get(w.handles.Get(hi).obj).pipe
 }
 

@@ -37,7 +37,7 @@ export Wtf8.From(bytes: []u8): Utf8Error!Wtf8 from bytes {
     if !simd.ValidWtf8(bytes) {
         fail Utf8Error
     }
-    return Wtf8(bytes: bytes)
+    return Wtf8(bytes)
 }
 
 /// Wraps a valid `str` as a `Wtf8` view in O(1) with zero copying or validation,
@@ -64,9 +64,7 @@ export nosuspend noalloc Wtf8.IsEmpty(&self): bool {
 /// Returns a zero-copy `str` if `self` contains no unpaired surrogates (valid
 /// UTF-8), or `none` if at least one lone surrogate is present. O(self.Len()).
 export Wtf8.Str(&self): ?str from self.bytes {
-    s := str.From(self.bytes) else {
-        return none
-    }
+    s := str.From(self.bytes) else return none
     return some(s)
 }
 

@@ -6,25 +6,60 @@
 // SEC 1 point encoding and ECDSA verification's core.
 
 // P256One is 1 in the Montgomery domain of p (R mod p).
-const P256One: [4]u64 = [0x0000000000000001, 0xffffffff00000000, 0xffffffffffffffff, 0x00000000fffffffe]
+const P256One: [4]u64 = [
+    0x0000000000000001,
+    0xffffffff00000000,
+    0xffffffffffffffff,
+    0x00000000fffffffe,
+]
 
 // P256B is the curve's b in the Montgomery domain.
-const P256B: [4]u64 = [0xd89cdf6229c4bddf, 0xacf005cd78843090, 0xe5a220abf7212ed6, 0xdc30061d04874834]
+const P256B: [4]u64 = [
+    0xd89cdf6229c4bddf,
+    0xacf005cd78843090,
+    0xe5a220abf7212ed6,
+    0xdc30061d04874834,
+]
 
 // P256Gx is the base point's x in the Montgomery domain.
-const P256Gx: [4]u64 = [0x79e730d418a9143c, 0x75ba95fc5fedb601, 0x79fb732b77622510, 0x18905f76a53755c6]
+const P256Gx: [4]u64 = [
+    0x79e730d418a9143c,
+    0x75ba95fc5fedb601,
+    0x79fb732b77622510,
+    0x18905f76a53755c6,
+]
 
 // P256Gy is the base point's y in the Montgomery domain.
-const P256Gy: [4]u64 = [0xddf25357ce95560a, 0x8b4ab8e4ba19e45c, 0xd2e88688dd21f325, 0x8571ff1825885d85]
+const P256Gy: [4]u64 = [
+    0xddf25357ce95560a,
+    0x8b4ab8e4ba19e45c,
+    0xd2e88688dd21f325,
+    0x8571ff1825885d85,
+]
 
 // P256P is the field's modulus p.
-const P256P: [4]u64 = [0xffffffffffffffff, 0x00000000ffffffff, 0x0000000000000000, 0xffffffff00000001]
+const P256P: [4]u64 = [
+    0xffffffffffffffff,
+    0x00000000ffffffff,
+    0x0000000000000000,
+    0xffffffff00000001,
+]
 
 // P256nN is the group's order n.
-const P256nN: [4]u64 = [0xf3b9cac2fc632551, 0xbce6faada7179e84, 0xffffffffffffffff, 0xffffffff00000000]
+const P256nN: [4]u64 = [
+    0xf3b9cac2fc632551,
+    0xbce6faada7179e84,
+    0xffffffffffffffff,
+    0xffffffff00000000,
+]
 
 // P256PMinusN is p - n: verification's bound, below which r + n is below p (VtXIs).
-const P256PMinusN: [4]u64 = [0x0c46353d039cdaae, 0x4319055358e8617b, 0x0000000000000000, 0x0000000000000000]
+const P256PMinusN: [4]u64 = [
+    0x0c46353d039cdaae,
+    0x4319055358e8617b,
+    0x0000000000000000,
+    0x0000000000000000,
+]
 
 // P256InvExp is p - 2, big-endian: Fermat's exponent of inversion.
 const P256InvExp: [32]u8 = [
@@ -319,7 +354,11 @@ P256PtDouble(p: &P256Pt): P256Pt {
 
 // P256PtSelect is a when c is 0 and b when c is 1, by mask.
 P256PtSelect(c: u64, a: &P256Pt, b: &P256Pt): P256Pt {
-    return P256Pt(x: P256Selectznz(c, &a.x, &b.x), y: P256Selectznz(c, &a.y, &b.y), z: P256Selectznz(c, &a.z, &b.z))
+    return P256Pt(
+        x: P256Selectznz(c, &a.x, &b.x),
+        y: P256Selectznz(c, &a.y, &b.y),
+        z: P256Selectznz(c, &a.z, &b.z),
+    )
 }
 
 // P256PtTable is 0q, 1q, ..., 15q: 7 doublings and 7 additions.

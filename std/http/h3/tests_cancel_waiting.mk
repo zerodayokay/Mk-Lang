@@ -29,9 +29,7 @@ const GiveStop = 2
 // Blocks in the read wait names on ex until data comes or the scope ends.
 CwWaiter(io: Io, h: &Heap, ex: &Exchange, wait: int) {
     if wait == WaitClientHead {
-        var ar := Arena.New(h) else {
-            return
-        }
+        var ar := Arena.New(h) else return
         match ex.Head(&ar, io) {
             ok(_) {}
             err(_) {}
@@ -51,9 +49,7 @@ CwWaiter(io: Io, h: &Heap, ex: &Exchange, wait: int) {
 
 // After two seconds marks rescued and sends what the waiter waits for.
 CwRescue(io: Io, peer: &net.Mux, s: &net.MuxStream, wait: int, rescued: &Mutex[bool]) {
-    io.Sleep(time.Millis(2000)) else {
-        return
-    }
+    io.Sleep(time.Millis(2000)) else return
     {
         var g := rescued.Lock(io.NoCancel()).Must()
         defer g.Unlock()
@@ -70,7 +66,15 @@ CwRescue(io: Io, peer: &net.Mux, s: &net.MuxStream, wait: int, rescued: &Mutex[b
 
 // Gives up ex while a second task waits in wait on it, and returns whether
 // giving up needed the watchdog: true means the call blocked.
-CwGiveUpWhileWaiting(h: &Heap, io: Io, ex: &Exchange, peer: &net.Mux, ps: &net.MuxStream, wait: int, give: int): bool {
+CwGiveUpWhileWaiting(
+    h: &Heap,
+    io: Io,
+    ex: &Exchange,
+    peer: &net.Mux,
+    ps: &net.MuxStream,
+    wait: int,
+    give: int,
+): bool {
     rescued := Mutex[bool].New(false)
     var waited := false
     scope w := io.Scope() {
@@ -100,7 +104,7 @@ CwPeerWriteStopped(io: Io, peer: &net.Mux, ps: &net.MuxStream): bool {
     var d: [3]u8 = [0x00, 0x01, 0x79]
     peer.Write(io, ps, &d, false) else e {
         match e {
-            net.StreamReset(code: _) { return true }
+            net.StreamReset { return true }
             _ { return false }
         }
     }
@@ -113,12 +117,10 @@ CwPeerReadReset(io: Io, peer: &net.Mux, ps: &net.MuxStream): bool {
     for {
         n := (peer.Read(io, ps, mut buf, true) else e {
             match e {
-                net.StreamReset(code: _) { return true }
+                net.StreamReset { return true }
                 _ { return false }
             }
-        }) else {
-            return false
-        }
+        }) else return false
         if n == 0 {
             return false
         }

@@ -44,12 +44,17 @@ test "Sanitize replaces C0 controls but LF and tab, DEL and C1 controls, and kee
 test "Style.Format writes a reset then each attribute, in the 16-colour, 256-colour and direct forms" (sys: &System) {
     var t := Text.New(sys.arena)
     var w := t.Writer()
-    plain := Style(fg: none, bg: none, bold: false, underline: false, reverse: false)
+    plain := Zero[Style]()
     plain.Format(mut w).Must()
-    s1 := Style(fg: some(Color.Ansi(n: 1)), bg: some(Color.Ansi(n: 12)), bold: true, underline: true, reverse: true)
+    s1 := Style(
+        fg: some(Color.Ansi(n: 1)),
+        bg: some(Color.Ansi(n: 12)),
+        bold: true,
+        underline: true,
+        reverse: true,
+    )
     s1.Format(mut w).Must()
-    s2 := Style(fg: some(Color.Ansi(n: 208)), bg: some(Color.Rgb(r: 255, g: 0, b: 7)), bold: false, underline: false,
-        reverse: false)
+    s2 := Style(fg: some(Color.Ansi(n: 208)), bg: some(Color.Rgb(r: 255, g: 0, b: 7)), ..zero)
     s2.Format(mut w).Must()
     w.Flush().Must()
     Assert(t.Str() == "\x1b[0m\x1b[0;1;4;7;31;104m\x1b[0;38;5;208;48;2;255;0;7m")
@@ -128,7 +133,17 @@ test "Sanitize agrees with the model on long texts across its 512-byte block, an
     for _ in 0..40 {
         long.Push("0123456789abcdef").Must()
     }
-    pieces := ["a", "\n", "\x1b", "\x07", "\u{9b}", "\u{e9}", "\u{1F600}", "0123456789abcdef", long.Str()]
+    pieces := [
+        "a",
+        "\n",
+        "\x1b",
+        "\x07",
+        "\u{9b}",
+        "\u{e9}",
+        "\u{1F600}",
+        "0123456789abcdef",
+        long.Str(),
+    ]
     var st: u64 = 11
     for _ in 0..200 {
         var src := Text.New(sys.arena)

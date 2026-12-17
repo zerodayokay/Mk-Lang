@@ -23,7 +23,7 @@ struct Tape {
 
 // NewTape is an empty Tape in a Mutex.
 NewTape(): Mutex[Tape] {
-    return Mutex[Tape].New(Tape(writes: 0, frames: 0, after_close: 0, closed: false, closes: 0))
+    return Mutex[Tape].New(Zero[Tape]())
 }
 
 // Tap is a transport over inner that records each WriteAll in tape by
@@ -97,43 +97,49 @@ impl net.Transport for Tap {
         }
     }
     Abandon(self) {
-        Tap(inner, tape: _, cut: _, no_pong: _, gather: _, stall: _) := self
+        Tap(inner, ..) := self
         inner.Abandon()
     }
 }
 
 // TapPair is a WebSocket connection over a Tap, client side or not, and
 // the raw peer that speaks to it.
-TapPair(h: &Heap, io: Io, client: bool, o: &Options, tape: &Mutex[Tape], cut: bool, no_pong: bool, gather: int, stall: bool): Error!(ws: Conn, raw: net.Conn) from h, io, tape {
+TapPair(
+    h: &Heap,
+    io: Io,
+    client: bool,
+    o: &Options,
+    tape: &Mutex[Tape],
+    cut: bool,
+    no_pong: bool,
+    gather: int,
+    stall: bool,
+): Error!(ws: Conn, raw: net.Conn) from h, io, tape {
     (c, s) := try Loop(io)
     slot := net.ReserveConn[Tap](h) else e {
         c.Abandon()
         s.Abandon()
         fail e
     }
-    t := slot.Fill(Tap(inner: c, tape: tape, cut: cut, no_pong: no_pong, gather: gather, stall: stall))
+    t := slot.Fill(Tap(inner: c, tape, cut, no_pong, gather, stall))
     ws := Wrap(h, t, client, o, "".AsBytes()) else e {
         t.Abandon()
         s.Abandon()
         fail e
     }
-    return (ws: ws, raw: s)
+    return (ws, raw: s)
 }
 
 // Note stores v in out.
 Note(out: &Mutex[int], io: Io, v: int) {
-    var g := out.Lock(io.NoCancel()) else {
-        return
-    }
+    var g := out.Lock(io.NoCancel()) else return
     *g.Mut() = v
     g.Unlock()
 }
 
 // Noted is the value in out.
 Noted(out: &Mutex[int], io: Io): int {
-    g := out.Lock(io.NoCancel()) else {
-        return -9
-    }
+    g := out.Lock(io.NoCancel()) else return -9
     v := *g.Ref()
     g.Unlock()
     return v
@@ -148,9 +154,7 @@ Since(io: Io, start: time.Instant): int {
 // error (-1 when it returned) and in at when it returned (Since start).
 SendNote(c: &Conn, io: Io, nap: i64, start: time.Instant, code: &Mutex[int], at: &Mutex[int]) {
     if nap > 0 {
-        io.Sleep(core.DurationOf(nap)) else {
-            return
-        }
+        io.Sleep(core.DurationOf(nap)) else return
     }
     var got := -1
     c.Send(io, Kind.Binary, "x".AsBytes()) else e {
@@ -163,9 +167,7 @@ SendNote(c: &Conn, io: Io, nap: i64, start: time.Instant, code: &Mutex[int], at:
 // RecvNote receives on c into an arena of its own, then notes in code
 // RecvCode's result and in at when Recv returned (Since start).
 RecvNote(c: &Conn, h: &Heap, io: Io, start: time.Instant, code: &Mutex[int], at: &Mutex[int]) {
-    var a := Arena.New(h) else {
-        return
-    }
+    var a := Arena.New(h) else return
     got := RecvCode(c, &a, io)
     a.Free()
     Note(code, io, got)
@@ -326,9 +328,7 @@ test "failed class across tasks: a Send cut inside its write fails the connectio
 // from c, and answers with its own.
 EchoClose(c: &net.Conn, io: Io) {
     var f: [8]u8 = [0; 8]
-    ReadN(c, io, mut f, 8) else {
-        return
-    }
+    ReadN(c, io, mut f, 8) else return
     reply: [4]u8 = [0x88, 0x02, 0x03, 0xE8]
     c.WriteAll(io, &reply) else {}
 }

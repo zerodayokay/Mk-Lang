@@ -111,15 +111,31 @@ export struct ClientLimits {
 /// reply's head, 90 s idle, 5 s to close, a 1 MiB head, a 64 MiB body for
 /// Client.Fetch, 10 redirects, 16 kept connections, no decoders, every
 /// address allowed, no https and no proxy.
-export const DefaultClientLimits: ClientLimits = ClientLimits(connect: time.Seconds(30), response_header: time.Seconds(30),
-    idle: time.Seconds(90), close: time.Seconds(5), header_bytes: 1048576, body_bytes: 67108864, redirects: 10,
-    idle_connections: 16, max_idle_total: 0, max_idle_per_origin: 0, decoders: [], allow: none, secure: none,
-    proxy: none, h2: false, h2c: false, h2_streams: 100, h2_window: 1048576, h3: none, h3_direct: false,
-    h3_connect: time.Seconds(3), alt_svc: true, sealed: 0)
+export const DefaultClientLimits: ClientLimits = ClientLimits(
+    connect: time.Seconds(30),
+    response_header: time.Seconds(30),
+    idle: time.Seconds(90),
+    close: time.Seconds(5),
+    header_bytes: 1048576,
+    body_bytes: 67108864,
+    redirects: 10,
+    idle_connections: 16,
+    decoders: [],
+    h2_streams: 100,
+    h2_window: 1048576,
+    h3_connect: time.Seconds(3),
+    alt_svc: true,
+    ..zero
+)
 
 /// All content codings std.http decodes out of the box (gzip, deflate,
 /// zstd, br) for ClientLimits.decoders, in preference order.
-export const DefaultDecoders: []compress.Content = [compress.GzipContent, compress.DeflateContent, compress.ZstdContent, compress.BrotliContent]
+export const DefaultDecoders: []compress.Content = [
+    compress.GzipContent,
+    compress.DeflateContent,
+    compress.ZstdContent,
+    compress.BrotliContent,
+]
 
 /// The settings of ServeWith, ServeOn and ServeChan: the connections served
 /// at once, the bytes of a request's head and body, the time a request may
@@ -177,7 +193,13 @@ export struct ServerOptions {
 /// The server's default settings: 10,000 connections, a 32 KiB head, an
 /// 8 MiB body, 30 s for a request's head and 75 s between requests, and
 /// plain TCP.
-export const DefaultServerOptions: ServerOptions = ServerOptions(connections: 10000, header_bytes: 32768, body_bytes: 8388608,
-    request_header: time.Seconds(30), keep_alive: time.Seconds(75), secure: none, h2: false, h2c: false,
-    h2_streams: 100, h3: none, alt_svc: true, stream_bodies: false, socket_recv_buf_bytes: 0,
-    socket_send_buf_bytes: 0, h3_ready: none, h3_port: 0, sealed: 0)
+export const DefaultServerOptions: ServerOptions = ServerOptions(
+    connections: 10000,
+    header_bytes: 32768,
+    body_bytes: 8388608,
+    request_header: time.Seconds(30),
+    keep_alive: time.Seconds(75),
+    h2_streams: 100,
+    alt_svc: true,
+    ..zero
+)

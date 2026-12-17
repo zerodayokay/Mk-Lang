@@ -46,7 +46,7 @@ PcRun(): int {
     var hpc: [8]uint = [0; 8]
     var opened := 0
     for i in 0..PcConsoles {
-        var ends := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+        var ends := Zero[core.IoWords]()
         r := sys.PtyOpen(80, 25, mut ends)
         if r.err == core.SysErr.Unsupported {
             break

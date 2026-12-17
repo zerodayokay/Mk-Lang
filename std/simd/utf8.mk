@@ -104,17 +104,26 @@ Utf8LookupN[const N: int](s: []u8, const wtf: bool): bool
     requires N == 16 || N == 32 || N == 64 {
     n := s.Len()
     e: u8 = if wtf { TooShort | Overlong3 } else { TooShort | Overlong3 | Surrogate }
-    t1 := Vec[u8, 16].FromArray([TooLong, TooLong, TooLong, TooLong, TooLong, TooLong, TooLong, TooLong,
+    t1 := Vec[
+        u8,
+        16,
+    ].FromArray([TooLong, TooLong, TooLong, TooLong, TooLong, TooLong, TooLong, TooLong,
         TwoConts, TwoConts, TwoConts, TwoConts,
         TooShort | Overlong2, TooShort, e,
         TooShort | TooLarge | TooLarge1000 | Overlong4])
-    t2 := Vec[u8, 16].FromArray([Carry | Overlong3 | Overlong2 | Overlong4, Carry | Overlong2, Carry, Carry,
+    t2 := Vec[
+        u8,
+        16,
+    ].FromArray([Carry | Overlong3 | Overlong2 | Overlong4, Carry | Overlong2, Carry, Carry,
         Carry | TooLarge, Carry | TooLarge | TooLarge1000, Carry | TooLarge | TooLarge1000,
         Carry | TooLarge | TooLarge1000, Carry | TooLarge | TooLarge1000, Carry | TooLarge | TooLarge1000,
         Carry | TooLarge | TooLarge1000, Carry | TooLarge | TooLarge1000, Carry | TooLarge | TooLarge1000,
         Carry | TooLarge | TooLarge1000 | Surrogate, Carry | TooLarge | TooLarge1000,
         Carry | TooLarge | TooLarge1000])
-    t3 := Vec[u8, 16].FromArray([TooShort, TooShort, TooShort, TooShort, TooShort, TooShort, TooShort, TooShort,
+    t3 := Vec[
+        u8,
+        16,
+    ].FromArray([TooShort, TooShort, TooShort, TooShort, TooShort, TooShort, TooShort, TooShort,
         TooLong | Overlong2 | TwoConts | Overlong3 | TooLarge1000 | Overlong4,
         TooLong | Overlong2 | TwoConts | Overlong3 | TooLarge,
         TooLong | Overlong2 | TwoConts | Surrogate | TooLarge,
@@ -139,7 +148,10 @@ Utf8LookupN[const N: int](s: []u8, const wtf: bool): bool
             err = err | Utf8Check[N](v0, prev, t1, t2, t3) | Utf8Check[N](v1, v0, t1, t2, t3) |
                 Utf8Check[N](v2, v1, t1, t2, t3) | Utf8Check[N](v3, v2, t1, t2, t3)
             if wtf {
-                err = err | Wtf8Pair[N](v0, prev) | Wtf8Pair[N](v1, v0) | Wtf8Pair[N](v2, v1) | Wtf8Pair[N](v3, v2)
+                err = err | Wtf8Pair[N](
+                    v0,
+                    prev,
+                ) | Wtf8Pair[N](v1, v0) | Wtf8Pair[N](v2, v1) | Wtf8Pair[N](v3, v2)
             }
             pending = v3.SubSat(end_max)
         } else {
@@ -191,11 +203,20 @@ Utf8LookupN[const N: int](s: []u8, const wtf: bool): bool
 
 // Utf8Check is the error vector of v given the vector before it: nonzero in
 // a lane whose byte, with the bytes before it, breaks table 3-7.
-Utf8Check[const N: int](v: Vec[u8, N], prev: Vec[u8, N], t1: Vec[u8, 16], t2: Vec[u8, 16], t3: Vec[u8, 16]): Vec[u8, N]
+Utf8Check[const N: int](
+    v: Vec[u8, N],
+    prev: Vec[u8, N],
+    t1: Vec[u8, 16],
+    t2: Vec[u8, 16],
+    t3: Vec[u8, 16],
+): Vec[u8, N]
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
     requires N == 16 || N == 32 || N == 64 {
     p1 := v.Slide(prev, 1)
-    special := Lookup16[N](p1 >> 4, t1) & Lookup16[N](p1 & Vec[u8, N].Splat(15), t2) & Lookup16[N](v >> 4, t3)
+    special := Lookup16[N](p1 >> 4, t1) & Lookup16[N](
+        p1 & Vec[u8, N].Splat(15),
+        t2,
+    ) & Lookup16[N](v >> 4, t3)
     third := v.Slide(prev, 2).SubSat(Vec[u8, N].Splat(0xE0 - 0x80))
     fourth := v.Slide(prev, 3).SubSat(Vec[u8, N].Splat(0xF0 - 0x80))
     must := (third | fourth) & Vec[u8, N].Splat(0x80)

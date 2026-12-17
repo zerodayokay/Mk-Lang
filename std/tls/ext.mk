@@ -238,9 +238,7 @@ AlpnNames.Next(mut self): ?[]u8 from self.c.b {
     if self.c.Left() == 0 {
         return none
     }
-    v := self.c.Vec8(1, 255) else {
-        return none
-    }
+    v := self.c.Vec8(1, 255) else return none
     return some(v)
 }
 
@@ -315,9 +313,7 @@ ParseKeySharesClient(data: []u8): Protocol![]u8 from data {
     for e := try s.Next() {
         var t := KeyShares(c: Cursor.New(list))
         for _ in 0..count {
-            prev := try t.Next() else {
-                fail Protocol
-            }
+            prev := try t.Next() else fail Protocol
             if prev.group == e.group {
                 fail Protocol
             }

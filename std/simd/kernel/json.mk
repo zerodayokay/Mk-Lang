@@ -17,6 +17,12 @@ export JsonNextSpecial(b: []u8, from: int): int {
 /// Decodes a JSON string with escapes from text[start..end] (first '\' at first)
 /// into out (must hold at least end - start bytes) and returns the decoded str
 /// directly without a second UTF-8 validation pass.
-export JsonUnescapeStr(out: mut []u8, text: str, start: int, first: int, end: int): (ok: bool, err_off: int, s: str) from out {
+export JsonUnescapeStr(
+    out: mut []u8,
+    text: str,
+    start: int,
+    first: int,
+    end: int,
+): (ok: bool, err_off: int, s: str) from out {
     return simd.JsonUnescapeStr(out, text, start, first, end)
 }

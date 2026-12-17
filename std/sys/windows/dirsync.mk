@@ -32,7 +32,15 @@ export SyncDir(p: []u8): OsResult {
         } else if (a & AttributeDirectory) == 0 {
             r = FailWith(core.SysErr.NotDirectory)
         } else {
-            h := CreateFileW(wp.p, GenericWrite, ShareAll, raw.Null[u8](), OpenExisting, FlagBackupSemantics, 0)
+            h := CreateFileW(
+                wp.p,
+                GenericWrite,
+                ShareAll,
+                raw.Null[u8](),
+                OpenExisting,
+                FlagBackupSemantics,
+                0,
+            )
             if h == InvalidHandle {
                 r = LastCall()
             } else {

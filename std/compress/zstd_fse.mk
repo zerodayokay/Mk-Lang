@@ -199,7 +199,7 @@ ZBuildCTab(norm: []int, n: int, lg: int, t: mut ZCTab) {
 }
 
 ZPreCTab(norm: []int, lg: int): ZCTab {
-    var t := ZCTab(st: [0; ZFseStates], dnb: [0; ZFseSyms], dfs: [0; ZFseSyms], lg: 0)
+    var t := Zero[ZCTab]()
     ZBuildCTab(norm, norm.Len(), lg, mut t)
     return t
 }
@@ -241,7 +241,14 @@ ZFseLog(max_log: int, total: int, max_sym: int): int {
 // ZNormalize scales count[0..n] (total coded symbols, two or more distinct)
 // to sum to 1 << lg, as the reference's FSE_normalizeCount; rare symbols
 // get low (-1 or 1). False when the rounding overshoots too far.
-ZNormalize(count: &[ZFseSyms]int, n: int, total: int, lg: int, low: int, norm: mut [ZFseSyms]int): bool {
+ZNormalize(
+    count: &[ZFseSyms]int,
+    n: int,
+    total: int,
+    lg: int,
+    low: int,
+    norm: mut [ZFseSyms]int,
+): bool {
     scale := ZNormScale - Trunc[u64](lg)
     step := (u64(1) << ZNormScale) / Trunc[u64](total)
     vstep := u64(1) << (scale - ZNormRestShift)
@@ -426,7 +433,17 @@ ZCost(count: &[ZFseSyms]int, norm: []int, n: int, lg: int): int {
 // cheaper of the predefined table pre and a fitted one. Writes the table
 // description into out and, when ZModeComp is chosen, writes the normalized
 // counts into norm; len is -1 when out has no room.
-ZChoose(count: mut [ZFseSyms]int, max_sym: int, nseq: int, last: int, max_log: int, pre: &ZCTab, pre_norm: []int, out: mut []u8, norm: mut [ZFseSyms]int): (mode: int, len: int, lg: int) {
+ZChoose(
+    count: mut [ZFseSyms]int,
+    max_sym: int,
+    nseq: int,
+    last: int,
+    max_log: int,
+    pre: &ZCTab,
+    pre_norm: []int,
+    out: mut []u8,
+    norm: mut [ZFseSyms]int,
+): (mode: int, len: int, lg: int) {
     if count[last] == nseq {
         if out.Len() < 1 {
             return (mode: ZModeRle, len: -1, lg: 0)
@@ -441,17 +458,17 @@ ZChoose(count: mut [ZFseSyms]int, max_sym: int, nseq: int, last: int, max_log: i
         count[last] -= 1
         total -= 1
     }
-    pre_cost := ZCost(&*count, pre_norm, n, pre.lg)
+    pre_cost := ZCost(&count, pre_norm, n, pre.lg)
     lg := ZFseLog(max_log, total, max_sym)
     low := if nseq >= ZLowProbSeqs { -1 } else { 1 }
-    if !ZNormalize(&*count, n, total, lg, low, norm) {
-        ZNormalizeSafe(&*count, n, total, lg, norm)
+    if !ZNormalize(&count, n, total, lg, low, norm) {
+        ZNormalizeSafe(&count, n, total, lg, norm)
     }
-    dlen := ZWriteNCount(&*norm, n, lg, out)
+    dlen := ZWriteNCount(&norm, n, lg, out)
     if dlen > 0 {
-        cost := ZCost(&*count, norm[..], n, lg) + dlen * 8
+        cost := ZCost(&count, norm[..], n, lg) + dlen * 8
         if pre_cost < 0 || cost < pre_cost {
-            return (mode: ZModeComp, len: dlen, lg: lg)
+            return (mode: ZModeComp, len: dlen, lg)
         }
     }
     if pre_cost < 0 {
@@ -470,7 +487,7 @@ struct ZBitF {
 }
 
 ZBitFNew(): ZBitF {
-    return ZBitF(acc: 0, cnt: 0, pos: 0, ok: true)
+    return ZBitF(ok: true, ..zero)
 }
 
 // ZBfAdd appends the low nb bits of v; v must have no higher bits set.
@@ -529,52 +546,173 @@ ZWriteSeqCount(out: mut []u8, nseq: int): int {
 
 // ZSeqStepO picks the offset FSE table, only allocating a ZCTab frame when
 // ZModeComp is chosen.
-ZSeqStepO(seqs: []ZSeq, out: mut []u8, scratch: mut []u8, p: int, mp: int, ocount: mut [ZFseSyms]int, omax: int, mcount: mut [ZFseSyms]int, mmax: int, cl_mode: int, tl_ref: &ZCTab): int {
+ZSeqStepO(
+    seqs: []ZSeq,
+    out: mut []u8,
+    scratch: mut []u8,
+    p: int,
+    mp: int,
+    ocount: mut [ZFseSyms]int,
+    omax: int,
+    mcount: mut [ZFseSyms]int,
+    mmax: int,
+    cl_mode: int,
+    tl_ref: &ZCTab,
+): int {
     nseq := seqs.Len()
     last_base := (nseq - 1) * 3
     var onorm: [ZFseSyms]int = [0; ZFseSyms]
-    co := ZChoose(ocount, omax, nseq, int(scratch[last_base + 1]), ZOfMaxLog, &ZOfPre, ZOfNorm[..], mut out[p..out.Len()], mut onorm)
+    co := ZChoose(
+        ocount,
+        omax,
+        nseq,
+        int(scratch[last_base + 1]),
+        ZOfMaxLog,
+        &ZOfPre,
+        ZOfNorm[..],
+        mut out[p..out.Len()],
+        mut onorm,
+    )
     if co.len < 0 {
         return -1
     }
     np := p + co.len
     if co.mode == ZModeComp {
-        return ZSeqStepOComp(seqs, out, scratch, np, mp, &onorm, omax, co.lg, mcount, mmax, cl_mode, tl_ref)
+        return ZSeqStepOComp(
+            seqs,
+            out,
+            scratch,
+            np,
+            mp,
+            &onorm,
+            omax,
+            co.lg,
+            mcount,
+            mmax,
+            cl_mode,
+            tl_ref,
+        )
     }
     return ZSeqStepM(seqs, out, scratch, np, mp, mcount, mmax, cl_mode, co.mode, tl_ref, &ZOfPre)
 }
 
-ZSeqStepOComp(seqs: []ZSeq, out: mut []u8, scratch: mut []u8, p: int, mp: int, onorm: &[ZFseSyms]int, omax: int, olg: int, mcount: mut [ZFseSyms]int, mmax: int, cl_mode: int, tl_ref: &ZCTab): int {
-    var to := ZCTab(st: [0; ZFseStates], dnb: [0; ZFseSyms], dfs: [0; ZFseSyms], lg: 0)
+ZSeqStepOComp(
+    seqs: []ZSeq,
+    out: mut []u8,
+    scratch: mut []u8,
+    p: int,
+    mp: int,
+    onorm: &[ZFseSyms]int,
+    omax: int,
+    olg: int,
+    mcount: mut [ZFseSyms]int,
+    mmax: int,
+    cl_mode: int,
+    tl_ref: &ZCTab,
+): int {
+    var to := Zero[ZCTab]()
     ZBuildCTab((*onorm)[..], omax + 1, olg, mut to)
     return ZSeqStepM(seqs, out, scratch, p, mp, mcount, mmax, cl_mode, ZModeComp, tl_ref, &to)
 }
 
 // ZSeqStepM picks the match-length FSE table, only allocating a ZCTab frame
 // when ZModeComp is chosen.
-ZSeqStepM(seqs: []ZSeq, out: mut []u8, scratch: mut []u8, p: int, mp: int, mcount: mut [ZFseSyms]int, mmax: int, cl_mode: int, co_mode: int, tl_ref: &ZCTab, to_ref: &ZCTab): int {
+ZSeqStepM(
+    seqs: []ZSeq,
+    out: mut []u8,
+    scratch: mut []u8,
+    p: int,
+    mp: int,
+    mcount: mut [ZFseSyms]int,
+    mmax: int,
+    cl_mode: int,
+    co_mode: int,
+    tl_ref: &ZCTab,
+    to_ref: &ZCTab,
+): int {
     nseq := seqs.Len()
     last_base := (nseq - 1) * 3
     var mnorm: [ZFseSyms]int = [0; ZFseSyms]
-    cm := ZChoose(mcount, mmax, nseq, int(scratch[last_base + 2]), ZMlMaxLog, &ZMlPre, ZMlNorm[..], mut out[p..out.Len()], mut mnorm)
+    cm := ZChoose(
+        mcount,
+        mmax,
+        nseq,
+        int(scratch[last_base + 2]),
+        ZMlMaxLog,
+        &ZMlPre,
+        ZMlNorm[..],
+        mut out[p..out.Len()],
+        mut mnorm,
+    )
     if cm.len < 0 {
         return -1
     }
     np := p + cm.len
     if cm.mode == ZModeComp {
-        return ZSeqStepMComp(seqs, out, scratch, np, mp, &mnorm, mmax, cm.lg, cl_mode, co_mode, tl_ref, to_ref)
+        return ZSeqStepMComp(
+            seqs,
+            out,
+            scratch,
+            np,
+            mp,
+            &mnorm,
+            mmax,
+            cm.lg,
+            cl_mode,
+            co_mode,
+            tl_ref,
+            to_ref,
+        )
     }
-    return ZEmitSeqBits(seqs, out, scratch, np, mp, cl_mode, co_mode, cm.mode, tl_ref, to_ref, &ZMlPre)
+    return ZEmitSeqBits(
+        seqs,
+        out,
+        scratch,
+        np,
+        mp,
+        cl_mode,
+        co_mode,
+        cm.mode,
+        tl_ref,
+        to_ref,
+        &ZMlPre,
+    )
 }
 
-ZSeqStepMComp(seqs: []ZSeq, out: mut []u8, scratch: mut []u8, p: int, mp: int, mnorm: &[ZFseSyms]int, mmax: int, mlg: int, cl_mode: int, co_mode: int, tl_ref: &ZCTab, to_ref: &ZCTab): int {
-    var tm := ZCTab(st: [0; ZFseStates], dnb: [0; ZFseSyms], dfs: [0; ZFseSyms], lg: 0)
+ZSeqStepMComp(
+    seqs: []ZSeq,
+    out: mut []u8,
+    scratch: mut []u8,
+    p: int,
+    mp: int,
+    mnorm: &[ZFseSyms]int,
+    mmax: int,
+    mlg: int,
+    cl_mode: int,
+    co_mode: int,
+    tl_ref: &ZCTab,
+    to_ref: &ZCTab,
+): int {
+    var tm := Zero[ZCTab]()
     ZBuildCTab((*mnorm)[..], mmax + 1, mlg, mut tm)
     return ZEmitSeqBits(seqs, out, scratch, p, mp, cl_mode, co_mode, ZModeComp, tl_ref, to_ref, &tm)
 }
 
-ZSeqStepLComp(seqs: []ZSeq, out: mut []u8, scratch: mut []u8, p: int, mp: int, lnorm: &[ZFseSyms]int, lmax: int, llg: int, ocount: mut [ZFseSyms]int, omax: int, mcount: mut [ZFseSyms]int, mmax: int): int {
-    var tl := ZCTab(st: [0; ZFseStates], dnb: [0; ZFseSyms], dfs: [0; ZFseSyms], lg: 0)
+ZSeqStepLComp(
+    seqs: []ZSeq,
+    out: mut []u8,
+    scratch: mut []u8,
+    p: int,
+    mp: int,
+    lnorm: &[ZFseSyms]int,
+    lmax: int,
+    llg: int,
+    ocount: mut [ZFseSyms]int,
+    omax: int,
+    mcount: mut [ZFseSyms]int,
+    mmax: int,
+): int {
+    var tl := Zero[ZCTab]()
     ZBuildCTab((*lnorm)[..], lmax + 1, llg, mut tl)
     return ZSeqStepO(seqs, out, scratch, p, mp, ocount, omax, mcount, mmax, ZModeComp, &tl)
 }
@@ -598,24 +736,79 @@ ZWriteSequences(seqs: []ZSeq, out: mut []u8, scratch: mut []u8): int {
     var lcount: [ZFseSyms]int = [0; ZFseSyms]
     var ocount: [ZFseSyms]int = [0; ZFseSyms]
     var mcount: [ZFseSyms]int = [0; ZFseSyms]
-    (lmax, omax, mmax) := kernel.ZstdHistSeqs(seqs, scratch, mut lcount[..], mut ocount[..], mut mcount[..], &ZLlCodes, &ZMlCodes)
+    (lmax, omax, mmax) := kernel.ZstdHistSeqs(
+        seqs,
+        scratch,
+        mut lcount[..],
+        mut ocount[..],
+        mut mcount[..],
+        &ZLlCodes,
+        &ZMlCodes,
+    )
     last_base := (nseq - 1) * 3
     mp := p
     p += 1
     var lnorm: [ZFseSyms]int = [0; ZFseSyms]
-    cl := ZChoose(mut lcount, lmax, nseq, int(scratch[last_base]), ZLlMaxLog, &ZLlPre, ZLlNorm[..], mut out[p..out.Len()], mut lnorm)
+    cl := ZChoose(
+        mut lcount,
+        lmax,
+        nseq,
+        int(scratch[last_base]),
+        ZLlMaxLog,
+        &ZLlPre,
+        ZLlNorm[..],
+        mut out[p..out.Len()],
+        mut lnorm,
+    )
     if cl.len < 0 {
         return -1
     }
     p += cl.len
     if cl.mode == ZModeComp {
-        return ZSeqStepLComp(seqs, out, scratch, p, mp, &lnorm, lmax, cl.lg, mut ocount, omax, mut mcount, mmax)
+        return ZSeqStepLComp(
+            seqs,
+            out,
+            scratch,
+            p,
+            mp,
+            &lnorm,
+            lmax,
+            cl.lg,
+            mut ocount,
+            omax,
+            mut mcount,
+            mmax,
+        )
     }
-    return ZSeqStepO(seqs, out, scratch, p, mp, mut ocount, omax, mut mcount, mmax, cl.mode, &ZLlPre)
+    return ZSeqStepO(
+        seqs,
+        out,
+        scratch,
+        p,
+        mp,
+        mut ocount,
+        omax,
+        mut mcount,
+        mmax,
+        cl.mode,
+        &ZLlPre,
+    )
 }
 
 // ZEmitSeqBits writes the mode byte and backward FSE bitstream for seqs.
-ZEmitSeqBits(seqs: []ZSeq, out: mut []u8, scratch: mut []u8, p: int, mp: int, cl_mode: int, co_mode: int, cm_mode: int, tl_ref: &ZCTab, to_ref: &ZCTab, tm_ref: &ZCTab): int {
+ZEmitSeqBits(
+    seqs: []ZSeq,
+    out: mut []u8,
+    scratch: mut []u8,
+    p: int,
+    mp: int,
+    cl_mode: int,
+    co_mode: int,
+    cm_mode: int,
+    tl_ref: &ZCTab,
+    to_ref: &ZCTab,
+    tm_ref: &ZCTab,
+): int {
     return kernel.ZstdEmitSeqBits(seqs, out, scratch[..], p, mp, cl_mode, co_mode, cm_mode,
         &ZLlTab.base, &ZLlTab.bits, &ZMlTab.base, &ZMlTab.bits,
         &tl_ref.st, &tl_ref.dnb, &tl_ref.dfs, tl_ref.lg,

@@ -62,7 +62,7 @@ export struct DecVal {
 
 /// Constructs an exact `DecVal` from a signed 64-bit integer.
 export DecVal.FromI64(n: i64): DecVal {
-    var d := DecVal(kind: DecKind.Finite, neg: n < 0, digits: [0; 800], len: 0, dec_pos: 0, frac_digits: 0)
+    var d := DecVal(neg: n < 0, ..zero)
     if n == 0 {
         return d
     }
@@ -91,15 +91,15 @@ export DecVal.FromF64(x: f64): DecVal {
     mant := bits & 0xFFFFFFFFFFFFF
     if exp_bits == 0x7FF {
         if mant != 0 {
-            return DecVal(kind: DecKind.NaN, neg: false, digits: [0; 800], len: 0, dec_pos: 0, frac_digits: 0)
+            return DecVal(kind: DecKind.NaN, ..zero)
         }
-        return DecVal(kind: DecKind.Infinity, neg: neg, digits: [0; 800], len: 0, dec_pos: 0, frac_digits: 0)
+        return DecVal(kind: DecKind.Infinity, neg, ..zero)
     }
     if exp_bits == 0 && mant == 0 {
-        return DecVal(kind: DecKind.Finite, neg: neg, digits: [0; 800], len: 0, dec_pos: 0, frac_digits: 0)
+        return DecVal(neg, ..zero)
     }
     ed := math.ExactDigits(x, 768, math.DigitMode.Significant)
-    var d := DecVal(kind: DecKind.Finite, neg: neg, digits: [0; 800], len: ed.len, dec_pos: ed.exp + 1, frac_digits: 0)
+    var d := DecVal(neg, len: ed.len, dec_pos: ed.exp + 1, ..zero)
     for i in 0..ed.len {
         d.digits[i] = ed.digits[i] - b'0'
     }
@@ -123,12 +123,12 @@ export DecVal.FromStr(s: str): DecVal {
         i += 1
     }
     if i < n && (b[i] == b'N' || b[i] == b'n') {
-        return DecVal(kind: DecKind.NaN, neg: false, digits: [0; 800], len: 0, dec_pos: 0, frac_digits: 0)
+        return DecVal(kind: DecKind.NaN, ..zero)
     }
     if i < n && (b[i] == b'I' || b[i] == b'i') {
-        return DecVal(kind: DecKind.Infinity, neg: neg, digits: [0; 800], len: 0, dec_pos: 0, frac_digits: 0)
+        return DecVal(kind: DecKind.Infinity, neg, ..zero)
     }
-    var d := DecVal(kind: DecKind.Finite, neg: neg, digits: [0; 800], len: 0, dec_pos: 0, frac_digits: 0)
+    var d := DecVal(neg, ..zero)
     var seen_dot := false
     var dp := 0
     var leading := true
@@ -228,7 +228,13 @@ DigitAt(d: &DecVal, pos: int): u8 {
 // - `rem_cmp`: comparison of remainder against half step (-1 = < half, 0 = == half, 1 = > half)
 // - `nonzero_rem`: true if remainder != 0
 // - `last_odd`: true if the kept unit digit (or increment quotient) is odd
-ShouldRoundUp(neg: bool, mode: RoundingMode, rem_cmp: int, nonzero_rem: bool, last_odd: bool): bool {
+ShouldRoundUp(
+    neg: bool,
+    mode: RoundingMode,
+    rem_cmp: int,
+    nonzero_rem: bool,
+    last_odd: bool,
+): bool {
     if !nonzero_rem {
         return false
     }

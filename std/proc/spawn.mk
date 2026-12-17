@@ -346,7 +346,11 @@ Mode(d: &Stdio, i: int, s: mut core.IoSpawnReq): Error!void {
 /// arguments, environment, directory and handles are ignored, except that
 /// a program named "missing" is NotFound; an empty args[0] starts the
 /// simulated child too, and goes to any Io but the OS's as it is.
-export Spawn(a: &Arena, io: Io, c: &Command): Error!(child: Child, stdin: ?PipeWriter, stdout: ?PipeReader, stderr: ?PipeReader) {
+export Spawn(
+    a: &Arena,
+    io: Io,
+    c: &Command,
+): Error!(child: Child, stdin: ?PipeWriter, stdout: ?PipeReader, stderr: ?PipeReader) {
     if c.args.Len() == 0 {
         fail NotFound
     }
@@ -355,8 +359,12 @@ export Spawn(a: &Arena, io: Io, c: &Command): Error!(child: Child, stdin: ?PipeW
     if HasNul(c.args[0]) {
         fail Os(code: 0)
     }
-    var s := core.IoSpawnReq(stdio: [core.IoStdInherit; 3], src: [0; 3], env_mode: core.IoEnvInherit, group: c.group, pty: 0,
-        pipes: [0; 3], pid: 0, job: 0)
+    var s := core.IoSpawnReq(
+        stdio: [core.IoStdInherit; 3],
+        env_mode: core.IoEnvInherit,
+        group: c.group,
+        ..zero
+    )
     try Mode(&c.stdin, 0, mut s)
     try Mode(&c.stdout, 1, mut s)
     try Mode(&c.stderr, 2, mut s)
@@ -418,16 +426,22 @@ export Spawn(a: &Arena, io: Io, c: &Command): Error!(child: Child, stdin: ?PipeW
     } else {
         rt.SpawnNamed(io, c.args, vars, dir, mut s, named)
     }
-    v := SpawnCheck(r) else e {
-        fail DirFailure(io, dir, e)
-    }
+    v := SpawnCheck(r) else e fail DirFailure(io, dir, e)
     return Started(v, &s, c.group)
 }
 
 // SpawnSelf is rt.Spawn of args with the empty args[0] replaced by this
 // program's own path (ExeIn), which is absolute, so neither searched nor
 // taken in dir; built in a sub-arena of a freed before it returns.
-SpawnSelf(a: &Arena, io: Io, args: []str, vars: []str, dir: str, s: mut core.IoSpawnReq, named: []uint): Error!core.IoResult {
+SpawnSelf(
+    a: &Arena,
+    io: Io,
+    args: []str,
+    vars: []str,
+    dir: str,
+    s: mut core.IoSpawnReq,
+    named: []uint,
+): Error!core.IoResult {
     var x := try a.Sub()
     defer x.Free()
     exe := try ExeIn(&x)
@@ -441,10 +455,24 @@ SpawnSelf(a: &Arena, io: Io, args: []str, vars: []str, dir: str, s: mut core.IoS
 
 // Started is Spawn's answer for the child whose runtime handle is v, as s
 // and group describe it. O(1); allocates nothing.
-Started(v: i64, s: &core.IoSpawnReq, group: bool): (child: Child, stdin: ?PipeWriter, stdout: ?PipeReader, stderr: ?PipeReader) {
-    child := Child(h: Trunc[uint](v), ospid: s.pid, job: s.job, group: group)
-    stdin: ?PipeWriter = if s.pipes[0] != 0 { some(PipeWriter(h: s.pipes[0], lend: false, writes: Mutex[u8].New(0))) } else { none }
-    stdout: ?PipeReader = if s.pipes[1] != 0 { some(PipeReader(h: s.pipes[1], lend: false)) } else { none }
-    stderr: ?PipeReader = if s.pipes[2] != 0 { some(PipeReader(h: s.pipes[2], lend: false)) } else { none }
-    return (child: child, stdin: stdin, stdout: stdout, stderr: stderr)
+Started(
+    v: i64,
+    s: &core.IoSpawnReq,
+    group: bool,
+): (child: Child, stdin: ?PipeWriter, stdout: ?PipeReader, stderr: ?PipeReader) {
+    child := Child(h: Trunc[uint](v), ospid: s.pid, job: s.job, group)
+    stdin: ?PipeWriter = if s.pipes[0] != 0 { some(PipeWriter(
+        h: s.pipes[0],
+        lend: false,
+        writes: Mutex[u8].New(0),
+    )) } else { none }
+    stdout: ?PipeReader = if s.pipes[1] != 0 { some(PipeReader(
+        h: s.pipes[1],
+        lend: false,
+    )) } else { none }
+    stderr: ?PipeReader = if s.pipes[2] != 0 { some(PipeReader(
+        h: s.pipes[2],
+        lend: false,
+    )) } else { none }
+    return (child, stdin, stdout, stderr)
 }

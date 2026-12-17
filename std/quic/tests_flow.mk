@@ -14,7 +14,7 @@ TFlDummy(): SentFrame {
 
 TFlCode(e: Error): u64 {
     return match e {
-        TransportError(code, frame: _) { code }
+        TransportError(code, ..) { code }
         _ { 9999 }
     }
 }

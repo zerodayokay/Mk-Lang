@@ -107,11 +107,36 @@ A128Cas(x: &Atomic128, n: u64, const s: Order, const f: Order): bool
 
 test "Atomic128 compare-exchange takes every pair of orders" {
     x := Atomic128.New(0, 0)
-    Assert(A128Cas(&x, 1, Relaxed, Relaxed) && A128Cas(&x, 2, Relaxed, Acquire) && A128Cas(&x, 3, Relaxed, SeqCst))
-    Assert(A128Cas(&x, 4, Acquire, Relaxed) && A128Cas(&x, 5, Acquire, Acquire) && A128Cas(&x, 6, Acquire, SeqCst))
-    Assert(A128Cas(&x, 7, Release, Relaxed) && A128Cas(&x, 8, Release, Acquire) && A128Cas(&x, 9, Release, SeqCst))
-    Assert(A128Cas(&x, 10, AcqRel, Relaxed) && A128Cas(&x, 11, AcqRel, Acquire) && A128Cas(&x, 12, AcqRel, SeqCst))
-    Assert(A128Cas(&x, 13, SeqCst, Relaxed) && A128Cas(&x, 14, SeqCst, Acquire) && A128Cas(&x, 15, SeqCst, SeqCst))
+    Assert(A128Cas(
+        &x,
+        1,
+        Relaxed,
+        Relaxed,
+    ) && A128Cas(&x, 2, Relaxed, Acquire) && A128Cas(&x, 3, Relaxed, SeqCst))
+    Assert(A128Cas(
+        &x,
+        4,
+        Acquire,
+        Relaxed,
+    ) && A128Cas(&x, 5, Acquire, Acquire) && A128Cas(&x, 6, Acquire, SeqCst))
+    Assert(A128Cas(
+        &x,
+        7,
+        Release,
+        Relaxed,
+    ) && A128Cas(&x, 8, Release, Acquire) && A128Cas(&x, 9, Release, SeqCst))
+    Assert(A128Cas(
+        &x,
+        10,
+        AcqRel,
+        Relaxed,
+    ) && A128Cas(&x, 11, AcqRel, Acquire) && A128Cas(&x, 12, AcqRel, SeqCst))
+    Assert(A128Cas(
+        &x,
+        13,
+        SeqCst,
+        Relaxed,
+    ) && A128Cas(&x, 14, SeqCst, Acquire) && A128Cas(&x, 15, SeqCst, SeqCst))
 }
 
 // A128Holder puts a byte before the word, which must still start on a
@@ -176,7 +201,15 @@ test "Atomic128 in a Box on an arena and on the heap, and in an arena list, stay
 // halves start at k << 32. A pair a swap or a compare-exchange returns was
 // read whole, so it must be consistent too. It starts once the 4 readers
 // have, so every write races a read.
-A128Writer(io: Io, x: &Atomic128, bad: &Atomic[i64], ready: &Atomic[i64], done: &Atomic[i64], k: u64, rounds: u64) {
+A128Writer(
+    io: Io,
+    x: &Atomic128,
+    bad: &Atomic[i64],
+    ready: &Atomic[i64],
+    done: &Atomic[i64],
+    k: u64,
+    rounds: u64,
+) {
     for ready.Load(Acquire) != 4 {
         io.Yield() else {}
     }
@@ -206,7 +239,15 @@ A128Writer(io: Io, x: &Atomic128, bad: &Atomic[i64], ready: &Atomic[i64], done: 
 // A128Reader loads the word until every writer is done, counting the
 // values whose halves do not belong together, after counting itself into
 // ready. A compare-exchange that cannot succeed is a read too.
-A128Reader(io: Io, x: &Atomic128, bad: &Atomic[i64], reads: &Atomic[i64], ready: &Atomic[i64], done: &Atomic[i64], writers: i64) {
+A128Reader(
+    io: Io,
+    x: &Atomic128,
+    bad: &Atomic[i64],
+    reads: &Atomic[i64],
+    ready: &Atomic[i64],
+    done: &Atomic[i64],
+    writers: i64,
+) {
     _ = ready.FetchAdd(1, Release)
     var n: i64 = 0
     for done.Load(Acquire) != writers {

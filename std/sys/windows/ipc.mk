@@ -57,7 +57,15 @@ export WinDuplicateHandle(handle: uint, target_pid: u32): OsResult {
         if dst == 0 {
             return LastError()
         }
-        ok := DuplicateHandle(GetCurrentProcess(), handle, dst, raw.OfMut(mut dup), 0, 0, IpcDupSameAccess)
+        ok := DuplicateHandle(
+            GetCurrentProcess(),
+            handle,
+            dst,
+            raw.OfMut(mut dup),
+            0,
+            0,
+            IpcDupSameAccess,
+        )
         e := if ok == 0 { GetLastError() } else { 0 }
         _ = CloseHandle(dst)
         if ok == 0 {
@@ -192,7 +200,15 @@ export WinPipeDialOnce(name: str): OsResult {
         return FailWith(core.SysErr.InvalidAddress)
     }
     unsafe "w is a valid NUL-terminated UTF-16 pipe name on the stack" {
-        h := CreateFileW(raw.Data(&w), IpcGenericRW, 0, raw.Null[u8](), IpcOpenExisting, FlagOverlapped, 0)
+        h := CreateFileW(
+            raw.Data(&w),
+            IpcGenericRW,
+            0,
+            raw.Null[u8](),
+            IpcOpenExisting,
+            FlagOverlapped,
+            0,
+        )
         if h == InvalidHandle {
             e := GetLastError()
             if e == IpcErrFileNotFound {

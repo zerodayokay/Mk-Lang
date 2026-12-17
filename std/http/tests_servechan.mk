@@ -15,9 +15,7 @@ struct BcHub {
 // BcPut is a chat server's Hub.Put: a frame of c's value from h, sent into
 // ch; false when it could not be made or sent (then it is freed).
 BcPut(c: &BcHub, h: &Heap into ch, ch: &Chan[sync.Shared[int]], io: Io): bool {
-    m := sync.Shared[int].New(h, c.v) else {
-        return false
-    }
+    m := sync.Shared[int].New(h, c.v) else return false
     ch.Send(io, m) else {
         m.Free(h)
         return false
@@ -27,7 +25,16 @@ BcPut(c: &BcHub, h: &Heap into ch, ch: &Chan[sync.Shared[int]], io: Io): bool {
 
 // BcHandle is a chat server's handler: one frame per request, 204 when it was
 // sent, 503 when it was not.
-BcHandle(c: &BcHub, h: &Heap into ch, ch: &Chan[sync.Shared[int]], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void {
+BcHandle(
+    c: &BcHub,
+    h: &Heap into ch,
+    ch: &Chan[sync.Shared[int]],
+    a: &Arena,
+    io: Io,
+    req: &Request,
+    res: mut Response,
+    link: &Link,
+): Error!void {
     if BcPut(c, h, ch, io) {
         res.Status(204)
     } else {
@@ -37,7 +44,15 @@ BcHandle(c: &BcHub, h: &Heap into ch, ch: &Chan[sync.Shared[int]], a: &Arena, io
 
 // BcServe runs ServeChan over l in a task of the caller: out becomes 1
 // when it returned with no error (at the scope's cancel), 2 when it failed.
-BcServe(io: Io, h: &Heap into ch, l: &net.Listener, o: &ServerOptions, c: &BcHub, ch: &Chan[sync.Shared[int]], out: &raw.Atomic[u32]) {
+BcServe(
+    io: Io,
+    h: &Heap into ch,
+    l: &net.Listener,
+    o: &ServerOptions,
+    c: &BcHub,
+    ch: &Chan[sync.Shared[int]],
+    out: &raw.Atomic[u32],
+) {
     ServeChan(h, io, l, o, c, ch, BcHandle) else {
         out.Store(2)
         return
@@ -49,9 +64,7 @@ BcServe(io: Io, h: &Heap into ch, l: &net.Listener, o: &ServerOptions, c: &BcHub
 // their values into sum, and frees each with h.
 BcDrain(io: Io, h: &Heap, ch: &Chan[sync.Shared[int]], sum: &raw.Atomic[u32]) {
     for {
-        m := ch.Recv(io) else {
-            return
-        }
+        m := ch.Recv(io) else return
         _ = sum.Add(Cast[u32](*m.Ref()))
         m.Free(h)
     }
@@ -64,9 +77,7 @@ BcDrain(io: Io, h: &Heap, ch: &Chan[sync.Shared[int]], sum: &raw.Atomic[u32]) {
 // cancel.
 BcBroadcast(io: Io, h: &Heap): bool {
     k := 3
-    l := net.Listen(io, "127.0.0.1:0") else {
-        return false
-    }
+    l := net.Listen(io, "127.0.0.1:0") else return false
     var ab: [64]u8 = [0; 64]
     addr := ThAddr(mut ab, "127.0.0.1:", l.Port())
     ch := Chan[sync.Shared[int]].New(h.Alloc(), 4) else {

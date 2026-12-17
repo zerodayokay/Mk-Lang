@@ -51,12 +51,7 @@ struct RingSlot {
 }
 
 RingSlotNew(): RingSlot {
-    return RingSlot(
-        w0: atomic.Atomic[u64].New(0),
-        w1: atomic.Atomic[u64].New(0),
-        w2: atomic.Atomic[u64].New(0),
-        w3: atomic.Atomic[u64].New(0),
-    )
+    return Zero[RingSlot]()
 }
 
 PackWord1(tag: u8, b0: u8, b1: u8, b2: u8, u32_0: u32): u64 {
@@ -100,62 +95,184 @@ UnpackMods(flags: u8): Mods {
 PackEventKind(at_nanos: i64, k: EventKind): RawEvent {
     match k {
         EventKind.CloseRequested {
-            return RawEvent(at_nanos: at_nanos, tag: TagCloseRequested, b0: 0, b1: 0, b2: 0, u32_0: 0, p0: 0, p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagCloseRequested,
+                ..zero
+            )
         }
         EventKind.Resized(width, height) {
-            return RawEvent(at_nanos: at_nanos, tag: TagResized, b0: 0, b1: 0, b2: 0, u32_0: 0, p0: Trunc[u64](Cast[i64](width)), p1: Trunc[u64](Cast[i64](height)))
+            return RawEvent(
+                at_nanos,
+                tag: TagResized,
+                b0: 0,
+                b1: 0,
+                b2: 0,
+                u32_0: 0,
+                p0: Trunc[u64](Cast[i64](width)),
+                p1: Trunc[u64](Cast[i64](height)),
+            )
         }
         EventKind.Moved(x, y) {
-            return RawEvent(at_nanos: at_nanos, tag: TagMoved, b0: 0, b1: 0, b2: 0, u32_0: 0, p0: Trunc[u64](Cast[i64](x)), p1: Trunc[u64](Cast[i64](y)))
+            return RawEvent(
+                at_nanos,
+                tag: TagMoved,
+                b0: 0,
+                b1: 0,
+                b2: 0,
+                u32_0: 0,
+                p0: Trunc[u64](Cast[i64](x)),
+                p1: Trunc[u64](Cast[i64](y)),
+            )
         }
         EventKind.ScaleChanged(scale) {
-            return RawEvent(at_nanos: at_nanos, tag: TagScaleChanged, b0: 0, b1: 0, b2: 0, u32_0: scale.Bits(), p0: 0, p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagScaleChanged,
+                u32_0: scale.Bits(),
+                ..zero
+            )
         }
         EventKind.Minimized {
-            return RawEvent(at_nanos: at_nanos, tag: TagMinimized, b0: 0, b1: 0, b2: 0, u32_0: 0, p0: 0, p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagMinimized,
+                ..zero
+            )
         }
         EventKind.Restored {
-            return RawEvent(at_nanos: at_nanos, tag: TagRestored, b0: 0, b1: 0, b2: 0, u32_0: 0, p0: 0, p1: 0)
+            return RawEvent(at_nanos, tag: TagRestored, ..zero)
         }
         EventKind.Focus(on) {
-            return RawEvent(at_nanos: at_nanos, tag: TagFocus, b0: if on { 1 } else { 0 }, b1: 0, b2: 0, u32_0: 0, p0: 0, p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagFocus,
+                b0: if on { 1 } else { 0 },
+                b1: 0,
+                b2: 0,
+                u32_0: 0,
+                p0: 0,
+                p1: 0,
+            )
         }
         EventKind.Key(key, layout, scancode, down, repeat, mods) {
-            return RawEvent(at_nanos: at_nanos, tag: TagKey, b0: Trunc[u8](KeyCode(key)), b1: Trunc[u8](KeyCode(layout)), b2: PackMods(mods, down, repeat), u32_0: scancode, p0: 0, p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagKey,
+                b0: Trunc[u8](KeyCode(key)),
+                b1: Trunc[u8](KeyCode(layout)),
+                b2: PackMods(mods, down, repeat),
+                u32_0: scancode,
+                p0: 0,
+                p1: 0,
+            )
         }
         EventKind.Text(ch) {
-            return RawEvent(at_nanos: at_nanos, tag: TagText, b0: 0, b1: 0, b2: 0, u32_0: Cast[u32](ch), p0: 0, p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagText,
+                u32_0: Cast[u32](ch),
+                ..zero
+            )
         }
         EventKind.Pointer(x, y, id) {
-            return RawEvent(at_nanos: at_nanos, tag: TagPointer, b0: 0, b1: 0, b2: 0, u32_0: id, p0: u64(x.Bits()) | (u64(y.Bits()) << 32), p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagPointer,
+                b0: 0,
+                b1: 0,
+                b2: 0,
+                u32_0: id,
+                p0: u64(x.Bits()) | (u64(y.Bits()) << 32),
+                p1: 0,
+            )
         }
         EventKind.Button(button, down, x, y, mods, id) {
-            return RawEvent(at_nanos: at_nanos, tag: TagButton, b0: Trunc[u8](ButtonCode(button)), b1: PackMods(mods, down, false), b2: 0, u32_0: id, p0: u64(x.Bits()) | (u64(y.Bits()) << 32), p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagButton,
+                b0: Trunc[u8](ButtonCode(button)),
+                b1: PackMods(mods, down, false),
+                b2: 0,
+                u32_0: id,
+                p0: u64(x.Bits()) | (u64(y.Bits()) << 32),
+                p1: 0,
+            )
         }
         EventKind.Touch(phase, x, y, id) {
-            return RawEvent(at_nanos: at_nanos, tag: TagTouch, b0: TouchPhaseCode(phase), b1: 0, b2: 0, u32_0: id, p0: u64(x.Bits()) | (u64(y.Bits()) << 32), p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagTouch,
+                b0: TouchPhaseCode(phase),
+                b1: 0,
+                b2: 0,
+                u32_0: id,
+                p0: u64(x.Bits()) | (u64(y.Bits()) << 32),
+                p1: 0,
+            )
         }
         EventKind.ImePreedit(text, cursor_start, cursor_end) {
             b := text.AsBytes()
             unsafe "text UTF-8 bytes outlive unit-test raw roundtrip or are replaced by heap buffer" {
                 p1 := u64(Trunc[u32](ClampI32(cursor_start))) | (u64(Trunc[u32](ClampI32(cursor_end))) << 32)
-                return RawEvent(at_nanos: at_nanos, tag: TagImePreedit, b0: 0, b1: 0, b2: 0, u32_0: Trunc[u32](b.Len()), p0: Trunc[u64](raw.Addr(raw.Data(b))), p1: p1)
+                return RawEvent(
+                    at_nanos,
+                    tag: TagImePreedit,
+                    b0: 0,
+                    b1: 0,
+                    b2: 0,
+                    u32_0: Trunc[u32](b.Len()),
+                    p0: Trunc[u64](raw.Addr(raw.Data(b))),
+                    p1,
+                )
             }
         }
         EventKind.ImeCommit(text) {
             b := text.AsBytes()
             unsafe "text UTF-8 bytes outlive unit-test raw roundtrip or are replaced by heap buffer" {
-                return RawEvent(at_nanos: at_nanos, tag: TagImeCommit, b0: 0, b1: 0, b2: 0, u32_0: Trunc[u32](b.Len()), p0: Trunc[u64](raw.Addr(raw.Data(b))), p1: 0)
+                return RawEvent(
+                    at_nanos,
+                    tag: TagImeCommit,
+                    b0: 0,
+                    b1: 0,
+                    b2: 0,
+                    u32_0: Trunc[u32](b.Len()),
+                    p0: Trunc[u64](raw.Addr(raw.Data(b))),
+                    p1: 0,
+                )
             }
         }
         EventKind.Wheel(dx, dy) {
-            return RawEvent(at_nanos: at_nanos, tag: TagWheel, b0: 0, b1: 0, b2: 0, u32_0: dx.Bits(), p0: u64(dy.Bits()), p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagWheel,
+                b0: 0,
+                b1: 0,
+                b2: 0,
+                u32_0: dx.Bits(),
+                p0: u64(dy.Bits()),
+                p1: 0,
+            )
         }
         EventKind.Hover(inside) {
-            return RawEvent(at_nanos: at_nanos, tag: TagHover, b0: if inside { 1 } else { 0 }, b1: 0, b2: 0, u32_0: 0, p0: 0, p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagHover,
+                b0: if inside { 1 } else { 0 },
+                b1: 0,
+                b2: 0,
+                u32_0: 0,
+                p0: 0,
+                p1: 0,
+            )
         }
         EventKind.Dropped(count) {
-            return RawEvent(at_nanos: at_nanos, tag: TagDropped, b0: 0, b1: 0, b2: 0, u32_0: 0, p0: Trunc[u64](Cast[i64](count)), p1: 0)
+            return RawEvent(
+                at_nanos,
+                tag: TagDropped,
+                p0: Trunc[u64](Cast[i64](count)),
+                ..zero
+            )
         }
     }
 }
@@ -174,8 +291,14 @@ UnpackImeStr(p0: uint, len_u32: u32): str {
 // UnpackEventKind decodes r back into an EventKind.
 UnpackEventKind(r: RawEvent): EventKind {
     if r.tag == TagCloseRequested { return EventKind.CloseRequested }
-    if r.tag == TagResized { return EventKind.Resized(width: int(Trunc[i64](r.p0)), height: int(Trunc[i64](r.p1))) }
-    if r.tag == TagMoved { return EventKind.Moved(x: int(Trunc[i64](r.p0)), y: int(Trunc[i64](r.p1))) }
+    if r.tag == TagResized { return EventKind.Resized(
+        width: int(Trunc[i64](r.p0)),
+        height: int(Trunc[i64](r.p1)),
+    ) }
+    if r.tag == TagMoved { return EventKind.Moved(
+        x: int(Trunc[i64](r.p0)),
+        y: int(Trunc[i64](r.p1)),
+    ) }
     if r.tag == TagScaleChanged { return EventKind.ScaleChanged(scale: f32.FromBits(r.u32_0)) }
     if r.tag == TagMinimized { return EventKind.Minimized }
     if r.tag == TagRestored { return EventKind.Restored }
@@ -197,7 +320,7 @@ UnpackEventKind(r: RawEvent): EventKind {
     if r.tag == TagPointer {
         x := f32.FromBits(Trunc[u32](r.p0 & 0xFFFFFFFF))
         y := f32.FromBits(Trunc[u32](r.p0 >> 32))
-        return EventKind.Pointer(x: x, y: y, id: r.u32_0)
+        return EventKind.Pointer(x, y, id: r.u32_0)
     }
     if r.tag == TagButton {
         x := f32.FromBits(Trunc[u32](r.p0 & 0xFFFFFFFF))
@@ -205,8 +328,8 @@ UnpackEventKind(r: RawEvent): EventKind {
         return EventKind.Button(
             button: ButtonFromCode(int(r.b0)),
             down: (r.b1 & 1) != 0,
-            x: x,
-            y: y,
+            x,
+            y,
             mods: UnpackMods(r.b1),
             id: r.u32_0,
         )
@@ -216,15 +339,19 @@ UnpackEventKind(r: RawEvent): EventKind {
         y := f32.FromBits(Trunc[u32](r.p0 >> 32))
         return EventKind.Touch(
             phase: TouchPhaseFromCode(r.b0),
-            x: x,
-            y: y,
+            x,
+            y,
             id: r.u32_0,
         )
     }
     if r.tag == TagImePreedit {
         cs := int(Trunc[i32](Trunc[u32](r.p1 & 0xFFFFFFFF)))
         ce := int(Trunc[i32](Trunc[u32](r.p1 >> 32)))
-        return EventKind.ImePreedit(text: UnpackImeStr(Trunc[uint](r.p0), r.u32_0), cursor_start: cs, cursor_end: ce)
+        return EventKind.ImePreedit(
+            text: UnpackImeStr(Trunc[uint](r.p0), r.u32_0),
+            cursor_start: cs,
+            cursor_end: ce,
+        )
     }
     if r.tag == TagImeCommit {
         return EventKind.ImeCommit(text: UnpackImeStr(Trunc[uint](r.p0), r.u32_0))
@@ -318,7 +445,7 @@ RingNew(h: &Heap, cap: int): OutOfMemory!Ring {
         try slots.Push(a, RingSlotNew())
     }
     return Ring(
-        slots: slots,
+        slots,
         cap: c,
         mask: Cast[u64](c - 1),
         reserve_at: (c * 3) / 4,
@@ -329,7 +456,7 @@ RingNew(h: &Heap, cap: int): OutOfMemory!Ring {
 
 // RingClose releases the ring's backing buffer into h.
 Ring.RingClose(self, h: &Heap) {
-    Ring(slots, cap: _, mask: _, reserve_at: _, head: _, tail: _) := self
+    Ring(slots, ..) := self
     slots.Free(h.Alloc())
 }
 
@@ -392,12 +519,7 @@ struct Accumulator {
 }
 
 AccumulatorNew(): Accumulator {
-    return Accumulator(
-        has_pending: false,
-        pending: RawEvent(at_nanos: 0, tag: 0, b0: 0, b1: 0, b2: 0, u32_0: 0, p0: 0, p1: 0),
-        dropped: 0,
-        dropped_at: 0,
-    )
+    return Zero()
 }
 
 // FlushDropped attempts to write a Dropped(count) marker before any new event.
@@ -405,7 +527,12 @@ Accumulator.FlushDropped(mut self, r: &Ring): bool {
     if self.dropped == 0 {
         return true
     }
-    d := RawEvent(at_nanos: self.dropped_at, tag: TagDropped, b0: 0, b1: 0, b2: 0, u32_0: 0, p0: Trunc[u64](Cast[i64](self.dropped)), p1: 0)
+    d := RawEvent(
+        at_nanos: self.dropped_at,
+        tag: TagDropped,
+        p0: Trunc[u64](Cast[i64](self.dropped)),
+        ..zero
+    )
     if r.RingPush(d) {
         self.dropped = 0
         return true
@@ -466,7 +593,7 @@ Accumulator.RecordOwned(mut self, r: &Ring, ev: RawEvent): (pushed: bool, wrote:
         }
         self.pending = ev
         self.has_pending = true
-        return (pushed: true, wrote: wrote)
+        return (pushed: true, wrote)
     }
     // Non-coalescable (or immediate) event: flush pending first so order holds.
     var wrote := false
@@ -483,14 +610,14 @@ Accumulator.RecordOwned(mut self, r: &Ring, ev: RawEvent): (pushed: bool, wrote:
             wrote = true
         } else {
             self.Count(ev.at_nanos)
-            return (pushed: false, wrote: wrote)
+            return (pushed: false, wrote)
         }
     }
     if r.RingPush(ev) {
         return (pushed: true, wrote: true)
     }
     self.Count(ev.at_nanos)
-    return (pushed: false, wrote: wrote)
+    return (pushed: false, wrote)
 }
 
 // Drop counts an event stamped at_nanos that never reached the accumulator;

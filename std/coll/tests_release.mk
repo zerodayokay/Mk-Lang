@@ -14,7 +14,7 @@ linear struct CrRes {
 
 impl Free for CrRes {
     Free(self, a: &Alloc) {
-        CrRes(id: _, name) := self
+        CrRes(name, ..) := self
         name.Free(a)
     }
 }
@@ -33,7 +33,7 @@ impl Ord for CrKey {
 
 impl Free for CrKey {
     Free(self, a: &Alloc) {
-        CrKey(id: _, name) := self
+        CrKey(name, ..) := self
         name.Free(a)
     }
 }
@@ -61,11 +61,11 @@ CrText(a: &Alloc, n: int): OutOfMemory!HeapText from a {
 }
 
 CrNewRes(a: &Alloc, id: int): OutOfMemory!CrRes from a {
-    return CrRes(id: id, name: try CrText(a, id))
+    return CrRes(id, name: try CrText(a, id))
 }
 
 CrNewKey(a: &Alloc, id: int): OutOfMemory!CrKey from a {
-    return CrKey(id: id, name: try CrText(a, id + 7))
+    return CrKey(id, name: try CrText(a, id + 7))
 }
 
 // CrLog records what FreeEach hands over: the count, whether the order

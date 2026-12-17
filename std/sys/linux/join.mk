@@ -41,7 +41,7 @@ export ThreadStartJoin(entry: fn(*u8), arg: *u8, stack: int): OsResult {
         _ = StackTable()
         top := raw.Offset(base, total - 64)
         rec := raw.PtrCast[u8, ThreadRec](top)
-        raw.Write(rec, ThreadRec(entry: entry, arg: arg, tid: 0, ctid: 1, lo: raw.Addr(base) + Trunc[uint](ps),
+        raw.Write(rec, ThreadRec(entry, arg, tid: 0, ctid: 1, lo: raw.Addr(base) + Trunc[uint](ps),
             hi: raw.Addr(base) + Trunc[uint](total), detached: 0))
         r := Clone(CloneThread, top, raw.Of(&(*rec).tid), raw.Of(&(*rec).ctid), 0, ThreadMain, top)
         if IsErr(r) {

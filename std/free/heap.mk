@@ -20,7 +20,10 @@ struct Slot {
     state: raw.Atomic[u32]
 }
 
-var HeapSlot: Slot = Slot(words: [raw.Atomic[u64].New(0), raw.Atomic[u64].New(0)], state: raw.Atomic[u32].New(0))
+var HeapSlot: Slot = Slot(
+    words: [raw.Atomic[u64].New(0), raw.Atomic[u64].New(0)],
+    state: raw.Atomic[u32].New(0),
+)
 
 /// The one Heap of a freestanding program, in static memory, since there
 /// is no System to hand one out. Each allocation is one call of the
@@ -40,7 +43,10 @@ export Heap(): &core.Heap {
     if HeapSlot.state.Cas(0, 1) {
         h := core.MakeHeap(raw.Null[u8](), raw.Of(&sys.PageTable))
         unsafe "the Cas made this call the only writer, and nobody reads the words before state is 2" {
-            raw.Write[core.Heap](raw.PtrCast[raw.Atomic[u64], core.Heap](raw.Of(&HeapSlot.words[0])), h)
+            raw.Write[core.Heap](
+                raw.PtrCast[raw.Atomic[u64], core.Heap](raw.Of(&HeapSlot.words[0])),
+                h,
+            )
         }
         // Edge: the Store of 2 publishes the heap's words, written above, to
         // every Load of 2.

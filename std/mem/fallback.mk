@@ -36,7 +36,11 @@ export mut view struct Fallback {
     lim: uint
 }
 
-const FallbackTable = core.AllocTable(alloc: FallbackAllocEntry, resize: FallbackResizeEntry, free: FallbackFreeEntry)
+const FallbackTable = core.AllocTable(
+    alloc: FallbackAllocEntry,
+    resize: FallbackResizeEntry,
+    free: FallbackFreeEntry,
+)
 
 /// A Fallback that serves from buf first, then from inner. inner stays
 /// borrowed, and buf borrowed (mut), for as long as the Fallback and
@@ -49,7 +53,15 @@ export Fallback.New(inner: &Alloc, buf: mut []u8): Fallback from inner, buf {
     if f.size > 0 {
         lim = Trunc[uint](f.size)
     }
-    return Fallback(own: Own(ctx: Cell[*u8].New(raw.Null[u8]()), table: Cell[*core.AllocTable].New(raw.Of(&FallbackTable))), fixed: f, inner: inner, lim: lim)
+    return Fallback(
+        own: Own(
+            ctx: Cell[*u8].New(raw.Null[u8]()),
+            table: Cell[*core.AllocTable].New(raw.Of(&FallbackTable)),
+        ),
+        fixed: f,
+        inner,
+        lim,
+    )
 }
 
 /// The allocator that tries the buffer first and inner second; it fails

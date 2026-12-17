@@ -90,7 +90,13 @@ Wl(): *WlApi {
 
 WlMarshalCtorVer(proxy: uint, opcode: u32, args: *u64, iface: uint, ver: u32): uint {
     unsafe "Wl() holds resolved libwayland-client function pointers" {
-        return raw.FnFromAddr[fn(uint, u32, *u64, uint, u32): uint]((*Wl()).marshal_ctor_ver)(proxy, opcode, args, iface, ver)
+        return raw.FnFromAddr[fn(uint, u32, *u64, uint, u32): uint]((*Wl()).marshal_ctor_ver)(
+            proxy,
+            opcode,
+            args,
+            iface,
+            ver,
+        )
     }
 }
 
@@ -118,24 +124,180 @@ WlRoundtrip(dpy: uint): i32 {
     }
 }
 
-var WlStrTiMgrName: [26]u8 = [122, 119, 112, 95, 116, 101, 120, 116, 95, 105, 110, 112, 117, 116, 95, 109, 97, 110, 97, 103, 101, 114, 95, 118, 51, 0]
-var WlStrTiName: [18]u8 = [122, 119, 112, 95, 116, 101, 120, 116, 95, 105, 110, 112, 117, 116, 95, 118, 51, 0]
+var WlStrTiMgrName: [26]u8 = [
+    122,
+    119,
+    112,
+    95,
+    116,
+    101,
+    120,
+    116,
+    95,
+    105,
+    110,
+    112,
+    117,
+    116,
+    95,
+    109,
+    97,
+    110,
+    97,
+    103,
+    101,
+    114,
+    95,
+    118,
+    51,
+    0,
+]
+var WlStrTiName: [18]u8 = [
+    122,
+    119,
+    112,
+    95,
+    116,
+    101,
+    120,
+    116,
+    95,
+    105,
+    110,
+    112,
+    117,
+    116,
+    95,
+    118,
+    51,
+    0,
+]
 var WlStrSeatName: [8]u8 = [119, 108, 95, 115, 101, 97, 116, 0]
 
 var WlStrDestroy: [8]u8 = [100, 101, 115, 116, 114, 111, 121, 0]
 var WlStrGetTi: [15]u8 = [103, 101, 116, 95, 116, 101, 120, 116, 95, 105, 110, 112, 117, 116, 0]
 var WlStrEnable: [7]u8 = [101, 110, 97, 98, 108, 101, 0]
 var WlStrDisable: [8]u8 = [100, 105, 115, 97, 98, 108, 101, 0]
-var WlStrSetSurr: [21]u8 = [115, 101, 116, 95, 115, 117, 114, 114, 111, 117, 110, 100, 105, 110, 103, 95, 116, 101, 120, 116, 0]
-var WlStrSetCause: [22]u8 = [115, 101, 116, 95, 116, 101, 120, 116, 95, 99, 104, 97, 110, 103, 101, 95, 99, 97, 117, 115, 101, 0]
-var WlStrSetContent: [17]u8 = [115, 101, 116, 95, 99, 111, 110, 116, 101, 110, 116, 95, 116, 121, 112, 101, 0]
-var WlStrSetCursor: [21]u8 = [115, 101, 116, 95, 99, 117, 114, 115, 111, 114, 95, 114, 101, 99, 116, 97, 110, 103, 108, 101, 0]
+var WlStrSetSurr: [21]u8 = [
+    115,
+    101,
+    116,
+    95,
+    115,
+    117,
+    114,
+    114,
+    111,
+    117,
+    110,
+    100,
+    105,
+    110,
+    103,
+    95,
+    116,
+    101,
+    120,
+    116,
+    0,
+]
+var WlStrSetCause: [22]u8 = [
+    115,
+    101,
+    116,
+    95,
+    116,
+    101,
+    120,
+    116,
+    95,
+    99,
+    104,
+    97,
+    110,
+    103,
+    101,
+    95,
+    99,
+    97,
+    117,
+    115,
+    101,
+    0,
+]
+var WlStrSetContent: [17]u8 = [
+    115,
+    101,
+    116,
+    95,
+    99,
+    111,
+    110,
+    116,
+    101,
+    110,
+    116,
+    95,
+    116,
+    121,
+    112,
+    101,
+    0,
+]
+var WlStrSetCursor: [21]u8 = [
+    115,
+    101,
+    116,
+    95,
+    99,
+    117,
+    114,
+    115,
+    111,
+    114,
+    95,
+    114,
+    101,
+    99,
+    116,
+    97,
+    110,
+    103,
+    108,
+    101,
+    0,
+]
 var WlStrCommit: [7]u8 = [99, 111, 109, 109, 105, 116, 0]
 var WlStrEnter: [6]u8 = [101, 110, 116, 101, 114, 0]
 var WlStrLeave: [6]u8 = [108, 101, 97, 118, 101, 0]
 var WlStrPreedit: [15]u8 = [112, 114, 101, 101, 100, 105, 116, 95, 115, 116, 114, 105, 110, 103, 0]
 var WlStrCommitStr: [14]u8 = [99, 111, 109, 109, 105, 116, 95, 115, 116, 114, 105, 110, 103, 0]
-var WlStrDelSurr: [24]u8 = [100, 101, 108, 101, 116, 101, 95, 115, 117, 114, 114, 111, 117, 110, 100, 105, 110, 103, 95, 116, 101, 120, 116, 0]
+var WlStrDelSurr: [24]u8 = [
+    100,
+    101,
+    108,
+    101,
+    116,
+    101,
+    95,
+    115,
+    117,
+    114,
+    114,
+    111,
+    117,
+    110,
+    100,
+    105,
+    110,
+    103,
+    95,
+    116,
+    101,
+    120,
+    116,
+    0,
+]
 var WlStrDone: [5]u8 = [100, 111, 110, 101, 0]
 
 var WlSigEmpty: [1]u8 = [0]
@@ -177,7 +339,7 @@ WlFail(h: uint): bool {
 }
 
 WlSym(h: uint, name: str): ?uint {
-    s := GlfwSymbol(h, name) else { return none }
+    s := GlfwSymbol(h, name) else return none
     return some(s)
 }
 
@@ -196,15 +358,15 @@ EnsureWlApi(): bool {
         return WlFail(0)
     }
     h := Trunc[uint](lib.value)
-    ctor := WlSym(h, "wl_proxy_marshal_array_constructor_versioned") else { return WlFail(h) }
-    marr := WlSym(h, "wl_proxy_marshal_array") else { return WlFail(h) }
-    addl := WlSym(h, "wl_proxy_add_listener") else { return WlFail(h) }
-    pdest := WlSym(h, "wl_proxy_destroy") else { return WlFail(h) }
-    rtrip := WlSym(h, "wl_display_roundtrip") else { return WlFail(h) }
-    reg_if := WlSym(h, "wl_registry_interface") else { return WlFail(h) }
-    seat_if := WlSym(h, "wl_seat_interface") else { return WlFail(h) }
-    touch_if := WlSym(h, "wl_touch_interface") else { return WlFail(h) }
-    surf_if := WlSym(h, "wl_surface_interface") else { return WlFail(h) }
+    ctor := WlSym(h, "wl_proxy_marshal_array_constructor_versioned") else return WlFail(h)
+    marr := WlSym(h, "wl_proxy_marshal_array") else return WlFail(h)
+    addl := WlSym(h, "wl_proxy_add_listener") else return WlFail(h)
+    pdest := WlSym(h, "wl_proxy_destroy") else return WlFail(h)
+    rtrip := WlSym(h, "wl_display_roundtrip") else return WlFail(h)
+    reg_if := WlSym(h, "wl_registry_interface") else return WlFail(h)
+    seat_if := WlSym(h, "wl_seat_interface") else return WlFail(h)
+    touch_if := WlSym(h, "wl_touch_interface") else return WlFail(h)
+    surf_if := WlSym(h, "wl_surface_interface") else return WlFail(h)
     unsafe "libwayland-client symbols and static interface descriptors are pinned for the process" {
         mem := rt.ProcessHeap().Alloc().Bytes(SizeOf[WlApi](), AlignOf[WlApi]())
         if raw.IsNull(mem) {
@@ -245,19 +407,41 @@ EnsureWlApi(): bool {
             null_types: [0; 4],
             mgr_get_types: [0, seat_if],
             surf_types: [surf_if],
-            mgr_methods: [WlMessage(name: 0, signature: 0, types: 0); 2],
-            ti_methods: [WlMessage(name: 0, signature: 0, types: 0); 8],
-            ti_events: [WlMessage(name: 0, signature: 0, types: 0); 6],
-            ti_mgr_iface_data: WlInterface(name: 0, version: 1, method_count: 2, methods: 0, event_count: 0, events: 0),
-            ti_iface_data: WlInterface(name: 0, version: 1, method_count: 8, methods: 0, event_count: 6, events: 0),
+            mgr_methods: [Zero[WlMessage](); 2],
+            ti_methods: [Zero[WlMessage](); 8],
+            ti_events: [Zero[WlMessage](); 6],
+            ti_mgr_iface_data: WlInterface(
+                name: 0,
+                version: 1,
+                method_count: 2,
+                methods: 0,
+                event_count: 0,
+                events: 0,
+            ),
+            ti_iface_data: WlInterface(
+                name: 0,
+                version: 1,
+                method_count: 8,
+                methods: 0,
+                event_count: 6,
+                events: 0,
+            ),
         ))
         (*wla).ti_iface = raw.Addr(raw.Of(&(*wla).ti_iface_data))
         (*wla).ti_mgr_iface = raw.Addr(raw.Of(&(*wla).ti_mgr_iface_data))
         (*wla).mgr_get_types[0] = (*wla).ti_iface
 
         null_t := raw.Addr(raw.Data(&(*wla).null_types))
-        (*wla).mgr_methods[0] = WlMessage(name: raw.Addr(raw.Data(&WlStrDestroy)), signature: raw.Addr(raw.Data(&WlSigEmpty)), types: 0)
-        (*wla).mgr_methods[1] = WlMessage(name: raw.Addr(raw.Data(&WlStrGetTi)), signature: raw.Addr(raw.Data(&WlSigNo)), types: raw.Addr(raw.Data(&(*wla).mgr_get_types)))
+        (*wla).mgr_methods[0] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrDestroy)),
+            signature: raw.Addr(raw.Data(&WlSigEmpty)),
+            types: 0,
+        )
+        (*wla).mgr_methods[1] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrGetTi)),
+            signature: raw.Addr(raw.Data(&WlSigNo)),
+            types: raw.Addr(raw.Data(&(*wla).mgr_get_types)),
+        )
         (*wla).ti_mgr_iface_data = WlInterface(
             name: raw.Addr(raw.Data(&WlStrTiMgrName)),
             version: 1,
@@ -267,22 +451,78 @@ EnsureWlApi(): bool {
             events: 0,
         )
 
-        (*wla).ti_methods[0] = WlMessage(name: raw.Addr(raw.Data(&WlStrDestroy)), signature: raw.Addr(raw.Data(&WlSigEmpty)), types: 0)
-        (*wla).ti_methods[1] = WlMessage(name: raw.Addr(raw.Data(&WlStrEnable)), signature: raw.Addr(raw.Data(&WlSigEmpty)), types: 0)
-        (*wla).ti_methods[2] = WlMessage(name: raw.Addr(raw.Data(&WlStrDisable)), signature: raw.Addr(raw.Data(&WlSigEmpty)), types: 0)
-        (*wla).ti_methods[3] = WlMessage(name: raw.Addr(raw.Data(&WlStrSetSurr)), signature: raw.Addr(raw.Data(&WlSigSii)), types: null_t)
-        (*wla).ti_methods[4] = WlMessage(name: raw.Addr(raw.Data(&WlStrSetCause)), signature: raw.Addr(raw.Data(&WlSigU)), types: null_t)
-        (*wla).ti_methods[5] = WlMessage(name: raw.Addr(raw.Data(&WlStrSetContent)), signature: raw.Addr(raw.Data(&WlSigUu)), types: null_t)
-        (*wla).ti_methods[6] = WlMessage(name: raw.Addr(raw.Data(&WlStrSetCursor)), signature: raw.Addr(raw.Data(&WlSigIiii)), types: null_t)
-        (*wla).ti_methods[7] = WlMessage(name: raw.Addr(raw.Data(&WlStrCommit)), signature: raw.Addr(raw.Data(&WlSigEmpty)), types: 0)
+        (*wla).ti_methods[0] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrDestroy)),
+            signature: raw.Addr(raw.Data(&WlSigEmpty)),
+            types: 0,
+        )
+        (*wla).ti_methods[1] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrEnable)),
+            signature: raw.Addr(raw.Data(&WlSigEmpty)),
+            types: 0,
+        )
+        (*wla).ti_methods[2] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrDisable)),
+            signature: raw.Addr(raw.Data(&WlSigEmpty)),
+            types: 0,
+        )
+        (*wla).ti_methods[3] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrSetSurr)),
+            signature: raw.Addr(raw.Data(&WlSigSii)),
+            types: null_t,
+        )
+        (*wla).ti_methods[4] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrSetCause)),
+            signature: raw.Addr(raw.Data(&WlSigU)),
+            types: null_t,
+        )
+        (*wla).ti_methods[5] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrSetContent)),
+            signature: raw.Addr(raw.Data(&WlSigUu)),
+            types: null_t,
+        )
+        (*wla).ti_methods[6] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrSetCursor)),
+            signature: raw.Addr(raw.Data(&WlSigIiii)),
+            types: null_t,
+        )
+        (*wla).ti_methods[7] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrCommit)),
+            signature: raw.Addr(raw.Data(&WlSigEmpty)),
+            types: 0,
+        )
 
         surf_t := raw.Addr(raw.Data(&(*wla).surf_types))
-        (*wla).ti_events[0] = WlMessage(name: raw.Addr(raw.Data(&WlStrEnter)), signature: raw.Addr(raw.Data(&WlSigO)), types: surf_t)
-        (*wla).ti_events[1] = WlMessage(name: raw.Addr(raw.Data(&WlStrLeave)), signature: raw.Addr(raw.Data(&WlSigO)), types: surf_t)
-        (*wla).ti_events[2] = WlMessage(name: raw.Addr(raw.Data(&WlStrPreedit)), signature: raw.Addr(raw.Data(&WlSigQsi)), types: null_t)
-        (*wla).ti_events[3] = WlMessage(name: raw.Addr(raw.Data(&WlStrCommitStr)), signature: raw.Addr(raw.Data(&WlSigQs)), types: null_t)
-        (*wla).ti_events[4] = WlMessage(name: raw.Addr(raw.Data(&WlStrDelSurr)), signature: raw.Addr(raw.Data(&WlSigUu)), types: null_t)
-        (*wla).ti_events[5] = WlMessage(name: raw.Addr(raw.Data(&WlStrDone)), signature: raw.Addr(raw.Data(&WlSigU)), types: null_t)
+        (*wla).ti_events[0] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrEnter)),
+            signature: raw.Addr(raw.Data(&WlSigO)),
+            types: surf_t,
+        )
+        (*wla).ti_events[1] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrLeave)),
+            signature: raw.Addr(raw.Data(&WlSigO)),
+            types: surf_t,
+        )
+        (*wla).ti_events[2] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrPreedit)),
+            signature: raw.Addr(raw.Data(&WlSigQsi)),
+            types: null_t,
+        )
+        (*wla).ti_events[3] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrCommitStr)),
+            signature: raw.Addr(raw.Data(&WlSigQs)),
+            types: null_t,
+        )
+        (*wla).ti_events[4] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrDelSurr)),
+            signature: raw.Addr(raw.Data(&WlSigUu)),
+            types: null_t,
+        )
+        (*wla).ti_events[5] = WlMessage(
+            name: raw.Addr(raw.Data(&WlStrDone)),
+            signature: raw.Addr(raw.Data(&WlSigU)),
+            types: null_t,
+        )
         (*wla).ti_iface_data = WlInterface(
             name: raw.Addr(raw.Data(&WlStrTiName)),
             version: 1,
@@ -320,7 +560,12 @@ WlOnRegGlobal(data: uint, reg: uint, name: u32, iface: *u8, ver: u32) {
         wla := Wl()
         if (*st).seat == 0 && CStrEq(iface, raw.Data(&WlStrSeatName)) {
             bind_ver := if ver < 7 { ver } else { 7 }
-            var args: [4]u64 = [u64(name), Trunc[u64]((*raw.FromAddr[WlInterface]((*wla).wl_seat_iface)).name), u64(bind_ver), 0]
+            var args: [4]u64 = [
+                u64(name),
+                Trunc[u64]((*raw.FromAddr[WlInterface]((*wla).wl_seat_iface)).name),
+                u64(bind_ver),
+                0,
+            ]
             seat := WlMarshalCtorVer(reg, 0, raw.Data(&args), (*wla).wl_seat_iface, bind_ver)
             if seat != 0 {
                 (*st).seat = seat
@@ -407,7 +652,16 @@ WlFindTouchSlot(st: *WlState, id: i32, alloc_if_missing: bool): int {
     }
 }
 
-WlOnTouchDown(data: uint, touch: uint, serial: u32, time_ms: u32, surface: uint, id: i32, x: i32, y: i32) {
+WlOnTouchDown(
+    data: uint,
+    touch: uint,
+    serial: u32,
+    time_ms: u32,
+    surface: uint,
+    id: i32,
+    x: i32,
+    y: i32,
+) {
     _ = touch
     _ = serial
     _ = time_ms
@@ -424,7 +678,17 @@ WlOnTouchDown(data: uint, touch: uint, serial: u32, time_ms: u32, surface: uint,
         }
         r := raw.FromAddr[WindowRec]((*st).rec)
         tid := 1 + Trunc[u32](id)
-        EmitEvent(r, sys.Now(), EventKind.Touch(phase: TouchPhase.Begin, x: WlFixedToClientX(r, x), y: WlFixedToClientY(r, y), id: tid), true)
+        EmitEvent(
+            r,
+            sys.Now(),
+            EventKind.Touch(
+                phase: TouchPhase.Begin,
+                x: WlFixedToClientX(r, x),
+                y: WlFixedToClientY(r, y),
+                id: tid,
+            ),
+            true,
+        )
     }
 }
 
@@ -443,7 +707,12 @@ WlOnTouchUp(data: uint, touch: uint, serial: u32, time_ms: u32, id: i32) {
         }
         (*st).touch_used[slot] = false
         r := raw.FromAddr[WindowRec]((*st).rec)
-        EmitEvent(r, sys.Now(), EventKind.Touch(phase: TouchPhase.End, x: 0.0, y: 0.0, id: 1 + Trunc[u32](id)), true)
+        EmitEvent(
+            r,
+            sys.Now(),
+            EventKind.Touch(phase: TouchPhase.End, x: 0.0, y: 0.0, id: 1 + Trunc[u32](id)),
+            true,
+        )
     }
 }
 
@@ -459,7 +728,17 @@ WlOnTouchMotion(data: uint, touch: uint, time_ms: u32, id: i32, x: i32, y: i32) 
             return
         }
         r := raw.FromAddr[WindowRec]((*st).rec)
-        EmitEvent(r, sys.Now(), EventKind.Touch(phase: TouchPhase.Move, x: WlFixedToClientX(r, x), y: WlFixedToClientY(r, y), id: 1 + Trunc[u32](id)), false)
+        EmitEvent(
+            r,
+            sys.Now(),
+            EventKind.Touch(
+                phase: TouchPhase.Move,
+                x: WlFixedToClientX(r, x),
+                y: WlFixedToClientY(r, y),
+                id: 1 + Trunc[u32](id),
+            ),
+            false,
+        )
     }
 }
 
@@ -483,7 +762,17 @@ WlOnTouchCancel(data: uint, touch: uint) {
         for i in 0..32 {
             if (*st).touch_used[i] {
                 (*st).touch_used[i] = false
-                EmitEvent(r, at, EventKind.Touch(phase: TouchPhase.Cancel, x: 0.0, y: 0.0, id: 1 + Trunc[u32]((*st).touch_ids[i])), true)
+                EmitEvent(
+                    r,
+                    at,
+                    EventKind.Touch(
+                        phase: TouchPhase.Cancel,
+                        x: 0.0,
+                        y: 0.0,
+                        id: 1 + Trunc[u32]((*st).touch_ids[i]),
+                    ),
+                    true,
+                )
             }
         }
     }
@@ -515,7 +804,12 @@ WlSendCursorRect(st: *WlState, r: *WindowRec) {
         ly := Cast[i32](Cast[f64]((*r).ime_y) / sy + 0.5)
         lw := Cast[i32](Cast[f64]((*r).ime_w) / sx + 0.5)
         lh := Cast[i32](Cast[f64]((*r).ime_h) / sy + 0.5)
-        var rargs: [4]u64 = [u64(Trunc[u32](lx)), u64(Trunc[u32](ly)), u64(Trunc[u32](lw)), u64(Trunc[u32](lh))]
+        var rargs: [4]u64 = [
+            u64(Trunc[u32](lx)),
+            u64(Trunc[u32](ly)),
+            u64(Trunc[u32](lw)),
+            u64(Trunc[u32](lh)),
+        ]
         WlMarshalArray((*st).ti, 6, raw.Data(&rargs))
         var cargs: [1]u64 = [0]
         WlMarshalArray((*st).ti, 7, raw.Data(&cargs))
@@ -658,7 +952,14 @@ WlOnTiDone(data: uint, ti: uint, serial: u32) {
                     raw.Slice(raw.Null[u8](), 0)
                 }
                 (*r).unix_marked = (*st).pending_preedit_len > 0
-                EmitImeBytes(r, at, TagImePreedit, pslice, int((*st).pending_cs), int((*st).pending_ce))
+                EmitImeBytes(
+                    r,
+                    at,
+                    TagImePreedit,
+                    pslice,
+                    int((*st).pending_cs),
+                    int((*st).pending_ce),
+                )
             } else if (*r).unix_marked && !(*st).has_commit {
                 (*r).unix_marked = false
                 empty: [0]u8 = []
@@ -695,22 +996,7 @@ WlTryInitWindow(r: *WindowRec, w: uint): bool {
             rec: raw.Addr(r),
             display: dpy,
             surface: surf,
-            registry: 0,
-            seat: 0,
-            touch: 0,
-            ti_mgr: 0,
-            ti: 0,
-            ti_active: false,
-            touch_ids: [0; 32],
-            touch_used: [false; 32],
-            pending_preedit: raw.Null[u8](),
-            pending_preedit_len: 0,
-            pending_cs: 0,
-            pending_ce: 0,
-            has_preedit: false,
-            pending_commit: raw.Null[u8](),
-            pending_commit_len: 0,
-            has_commit: false,
+            ..zero
         ))
         wla := Wl()
         var args: [1]u64 = [0]
@@ -765,6 +1051,10 @@ WlCleanupWindow(r: *WindowRec) {
         if (*st).registry != 0 {
             WlProxyDestroy((*st).registry)
         }
-        rt.ProcessHeap().Alloc().FreeBytes(raw.PtrCast[WlState, u8](st), SizeOf[WlState](), AlignOf[WlState]())
+        rt.ProcessHeap().Alloc().FreeBytes(
+            raw.PtrCast[WlState, u8](st),
+            SizeOf[WlState](),
+            AlignOf[WlState](),
+        )
     }
 }

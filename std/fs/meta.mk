@@ -86,16 +86,14 @@ export StatPath(io: Io, p: &Path): Error!Info {
 // table whose call entry has no stat (std.sim's, the direct table's) is
 // asked through the stat entry, which follows links and has no mode bits.
 StatBytes(io: Io, p: []u8, nofollow: bool): Error!Info {
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     r := rt.StatEx(io, p, nofollow, mut w)
     if r.err != core.SysErr.Unsupported {
         _ = try Check(r)
         return InfoOf(Trunc[u32](w.a), w.b, w.c, Trunc[u32](w.d))
     }
-    s := str.From(p) else {
-        fail InvalidPath
-    }
-    var st := core.IoStat(kind: 0, size: 0, modified: 0)
+    s := str.From(p) else fail InvalidPath
+    var st := Zero[core.IoStat]()
     _ = try Check(core.IoStatPath(io, s, mut st))
     return InfoOf(st.kind, st.size, st.modified, 0)
 }
@@ -107,7 +105,12 @@ InfoOf(kind: u32, size: i64, nanos: i64, mode: u32): Info {
     // Windows' 0o111 stands for a directory; a link to one is a link, so
     // it has none (Go's Lstat gives such a link 0o666 too).
     x: u32 = if k == Kind.Link && Target.os == core.Os.Windows { 0o111 } else { 0 }
-    return Info(size: size, modified: time.FromUnix(0, nanos), kind: k, permissions: Permissions(mode: mode & 0o7777 & ~x))
+    return Info(
+        size,
+        modified: time.FromUnix(0, nanos),
+        kind: k,
+        permissions: Permissions(mode: mode & 0o7777 & ~x),
+    )
 }
 
 // KindOf is the Kind of a core.IoKind constant.

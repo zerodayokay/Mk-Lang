@@ -208,7 +208,10 @@ export FrExp(x: f64): (frac: f64, exp: int) {
         s := raw.Clz64(b & FracMask64) - 11
         b = b & SignBit64 | (b & FracMask64) << s
         e = 1 - s
-        return (frac: f64.FromBits(b & SignBit64 | 0x3FE0000000000000 | b & FracMask64), exp: e - 1022)
+        return (
+            frac: f64.FromBits(b & SignBit64 | 0x3FE0000000000000 | b & FracMask64),
+            exp: e - 1022,
+        )
     }
     return (frac: f64.FromBits(b & ~ExpMask64 | 0x3FE0000000000000), exp: e - 1022)
 }

@@ -183,7 +183,15 @@ export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
     flags := if nofollow { AtSymlinkNoFollowCall | AtNoAutomountCall } else { AtNoAutomountCall }
     unsafe "system call; b holds 256 bytes, c is NUL-terminated" {
         q := raw.PtrCast[u64, u8](raw.DataMut(mut b))
-        r := Syscall(Nrs().statx, AtFdcwd, raw.Addr(raw.Data(&c)), flags, StatxModeMask, raw.Addr(q), 0)
+        r := Syscall(
+            Nrs().statx,
+            AtFdcwd,
+            raw.Addr(raw.Data(&c)),
+            flags,
+            StatxModeMask,
+            raw.Addr(q),
+            0,
+        )
         if IsErr(r) {
             return FailCall(i64(-r))
         }
@@ -199,7 +207,10 @@ export StatEx(p: []u8, nofollow: bool, w: mut core.IoWords): OsResult {
             core.IoKindOther
         }
         w.a = i64(kind)
-        w.b = if kind == core.IoKindFile || kind == core.IoKindOther { Trunc[i64](Get64(q, 40)) } else { 0 }
+        w.b = if kind == core.IoKindFile || kind == core.IoKindOther { Trunc[i64](Get64(
+            q,
+            40,
+        )) } else { 0 }
         w.c = StatNanos(Trunc[i64](Get64(q, 112)), i64(Get32(q, 120)))
         w.d = i64(m & 0o7777)
     }
@@ -237,7 +248,15 @@ export SetMode(p: []u8, mode: u32): OsResult {
         return FailWith(core.SysErr.InvalidPath)
     }
     unsafe "system call; c is NUL-terminated" {
-        return ResultCall(Syscall(Nrs().fchmodat, AtFdcwd, raw.Addr(raw.Data(&c)), uint(mode & 0o7777), 0, 0, 0))
+        return ResultCall(Syscall(
+            Nrs().fchmodat,
+            AtFdcwd,
+            raw.Addr(raw.Data(&c)),
+            uint(mode & 0o7777),
+            0,
+            0,
+            0,
+        ))
     }
 }
 
@@ -376,7 +395,11 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
         kind := Get32(raw.PtrCast[u64, u8](raw.Data(&ss)), StatMode()) & 0o170000
         if kind != 0o100000 {
             _ = Close(from)
-            return if kind == 0o040000 { OsResult(value: 0, err: core.SysErr.IsDirectory, os: 21) } else { OsResult(value: 0, err: core.SysErr.Other, os: 22) }
+            return if kind == 0o040000 { OsResult(
+                value: 0,
+                err: core.SysErr.IsDirectory,
+                os: 21,
+            ) } else { OsResult(value: 0, err: core.SysErr.Other, os: 22) }
         }
         var r2 := 0
         for {
@@ -384,7 +407,15 @@ export CopyFile(src: []u8, dst: []u8, stop: *u32): OsResult {
                 _ = Close(from)
                 return FailWith(core.SysErr.Canceled)
             }
-            r2 = Syscall(Nrs().openat, AtFdcwd, raw.Addr(raw.Data(&b)), OWrCreate | OCloExec, 0o666, 0, 0)
+            r2 = Syscall(
+                Nrs().openat,
+                AtFdcwd,
+                raw.Addr(raw.Data(&b)),
+                OWrCreate | OCloExec,
+                0o666,
+                0,
+                0,
+            )
             if r2 != -4 {
                 break
             }
@@ -484,7 +515,15 @@ CopyFds(from: uint, to: uint, stop: *u32): OsResult {
         }
         var n := 0
         unsafe "system call; buf holds CopyBuffer bytes" {
-            n = Syscall(Nrs().read, from, raw.Addr(raw.DataMut(mut buf)), Trunc[uint](CopyBuffer), 0, 0, 0)
+            n = Syscall(
+                Nrs().read,
+                from,
+                raw.Addr(raw.DataMut(mut buf)),
+                Trunc[uint](CopyBuffer),
+                0,
+                0,
+                0,
+            )
         }
         if n == -4 {
             continue
@@ -499,7 +538,15 @@ CopyFds(from: uint, to: uint, stop: *u32): OsResult {
         for done < n {
             var m := 0
             unsafe "system call; buf[done..n] is filled" {
-                m = Syscall(Nrs().write, to, raw.Addr(raw.Offset(raw.Data(&buf), done)), Trunc[uint](n - done), 0, 0, 0)
+                m = Syscall(
+                    Nrs().write,
+                    to,
+                    raw.Addr(raw.Offset(raw.Data(&buf), done)),
+                    Trunc[uint](n - done),
+                    0,
+                    0,
+                    0,
+                )
             }
             if m == -4 {
                 continue
@@ -561,7 +608,15 @@ export SocketOption(h: uint, opt: i64, b: i64, c: i64): OsResult {
         }
         if opt == core.IoSockKeepAlive && b == 1 && c > 0 {
             var idle: [1]i32 = [Trunc[i32](c)]
-            r2 := Syscall(Nrs().setsockopt, h, IpProtoTcp, TcpKeepIdle, raw.Addr(raw.DataMut(mut idle)), 4, 0)
+            r2 := Syscall(
+                Nrs().setsockopt,
+                h,
+                IpProtoTcp,
+                TcpKeepIdle,
+                raw.Addr(raw.DataMut(mut idle)),
+                4,
+                0,
+            )
             if IsErr(r2) {
                 return FailCall(i64(-r2))
             }
@@ -610,7 +665,11 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
             return FailCall(i64(-r))
         }
         if opt == core.IoSockLinger {
-            return OsResult(value: if v[0] != 0 { 1 } else { 0 }, err: core.SysErr.None, os: i64(v[1]))
+            return OsResult(
+                value: if v[0] != 0 { 1 } else { 0 },
+                err: core.SysErr.None,
+                os: i64(v[1]),
+            )
         }
         value: i64 = if opt == core.IoSockRecvBuffer || opt == core.IoSockSendBuffer { i64(v[0]) } else if v[0] != 0 { 1 } else { 0 }
         var idle: i64 = 0
@@ -623,7 +682,7 @@ export SocketOptionGet(h: uint, opt: i64): OsResult {
                 idle = i64(w[0])
             }
         }
-        return OsResult(value: value, err: core.SysErr.None, os: idle)
+        return OsResult(value, err: core.SysErr.None, os: idle)
     }
 }
 

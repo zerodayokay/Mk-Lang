@@ -267,7 +267,10 @@ SetMask[const N: int](v: Vec[u8, N], tlo: Vec[u8, 16], thi: Vec[u8, 16]): Mask[u
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
     requires N == 16 || N == 32 || N == 64 {
     nib := v & Vec[u8, N].Splat(15)
-    bit := Lookup16[N](v >> 4, Vec[u8, 16].FromArray([1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128]))
+    bit := Lookup16[N](
+        v >> 4,
+        Vec[u8, 16].FromArray([1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128]),
+    )
     row := (v >= Vec[u8, N].Splat(0x80)).Select(Lookup16[N](nib, thi), Lookup16[N](nib, tlo))
     return (row & bit) != Vec[u8, N].Zero()
 }
@@ -332,7 +335,10 @@ CountAvx2(s: []u8, b: u8): int cpu "avx2" {
 CountAligned[const N: int](s: []u8, b: u8): int
     requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 {
     h := AlignHead(s, N)
-    head := if h != 0 { raw.Popcount64((Vec[u8, N].FromSlice(s, 0) == Vec[u8, N].Splat(b)).Bits() & LowBits(h)) } else { 0 }
+    head := if h != 0 { raw.Popcount64((Vec[
+        u8,
+        N,
+    ].FromSlice(s, 0) == Vec[u8, N].Splat(b)).Bits() & LowBits(h)) } else { 0 }
     return head + CountN[N](s[h..], b)
 }
 
@@ -540,7 +546,10 @@ CompareN[const N: int](a: []u8, b: []u8): int
         i += N
     }
     if i < m {
-        d := (Vec[u8, N].FromSlice(a, m - N) != Vec[u8, N].FromSlice(b, m - N)).Bits() >> (N - (m - i))
+        d := (Vec[u8, N].FromSlice(
+            a,
+            m - N,
+        ) != Vec[u8, N].FromSlice(b, m - N)).Bits() >> (N - (m - i))
         if d != 0 {
             return ByteOrder(a, b, i + raw.Ctz64(d))
         }

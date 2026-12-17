@@ -125,7 +125,17 @@ ZEncodeOff(rep: mut ZRep, ll: int, off: int): u32 {
 }
 
 // ZBestMatch searches repeat offsets and the 4-byte hash chain at pos.
-ZBestMatch(src: []u8, pos: int, min_pos: int, end: int, rep: &ZRep, lit_len: int, head: []u32, chain: []u32, max_probes: int): (ml: int, off: int) {
+ZBestMatch(
+    src: []u8,
+    pos: int,
+    min_pos: int,
+    end: int,
+    rep: &ZRep,
+    lit_len: int,
+    head: []u32,
+    chain: []u32,
+    max_probes: int,
+): (ml: int, off: int) {
     var best_ml := 0
     var best_off := 0
     // Check repeat offsets first; length 3 is profitable for repeat codes.
@@ -191,7 +201,18 @@ ZInsertHash(src: []u8, p: int, head: mut []u32, chain: mut []u32) {
 
 // ZScanBlock finds LZ77 sequences in src[start..end] using history down to
 // hist_floor, writing literals into lit_buf and sequences into seqs.
-ZScanBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, rep: mut ZRep, head: mut []u32, chain: mut []u32, lit_buf: mut []u8, seqs: mut []ZSeq): (nlit: int, nseq: int) {
+ZScanBlock(
+    src: []u8,
+    start: int,
+    end: int,
+    hist_floor: int,
+    level: int,
+    rep: mut ZRep,
+    head: mut []u32,
+    chain: mut []u32,
+    lit_buf: mut []u8,
+    seqs: mut []ZSeq,
+): (nlit: int, nseq: int) {
     max_probes := if level <= 1 { 1 } else if level == 2 { 4 } else { 12 }
     lazy := level >= 3
     var p := start
@@ -202,7 +223,7 @@ ZScanBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, rep: mu
     for p <= limit {
         min_pos := if p - ZEncWin > hist_floor { p - ZEncWin } else { hist_floor }
         ll_now := p - anchor
-        m := ZBestMatch(src, p, min_pos, end, &*rep, ll_now, head[..], chain[..], max_probes)
+        m := ZBestMatch(src, p, min_pos, end, &rep, ll_now, head[..], chain[..], max_probes)
         ZInsertHash(src, p, head, chain)
         if m.ml < 3 || (m.ml == 3 && m.off != rep.r1 && m.off != rep.r2 && m.off != rep.r3 && m.off != rep.r1 - 1) {
             p += 1
@@ -212,7 +233,17 @@ ZScanBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, rep: mu
         var best_off := m.off
         if lazy && p + 1 <= limit && best_ml < 64 {
             min_next := if p + 1 - ZEncWin > hist_floor { p + 1 - ZEncWin } else { hist_floor }
-            m2 := ZBestMatch(src, p + 1, min_next, end, &*rep, ll_now + 1, head[..], chain[..], max_probes)
+            m2 := ZBestMatch(
+                src,
+                p + 1,
+                min_next,
+                end,
+                &rep,
+                ll_now + 1,
+                head[..],
+                chain[..],
+                max_probes,
+            )
             if m2.ml >= best_ml + 2 {
                 p += 1
                 ZInsertHash(src, p, head, chain)
@@ -226,7 +257,7 @@ ZScanBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, rep: mu
             nlit += ll
         }
         ofv := ZEncodeOff(rep, ll, best_off)
-        seqs[nseq] = ZSeq(ll: Trunc[u32](ll), ofv: ofv, ml: Trunc[u32](best_ml))
+        seqs[nseq] = ZSeq(ll: Trunc[u32](ll), ofv, ml: Trunc[u32](best_ml))
         nseq += 1
         // Index intermediate positions for stronger chains on levels >= 2.
         step_end := p + best_ml
@@ -246,7 +277,7 @@ ZScanBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, rep: mu
         (mut lit_buf[nlit..nlit + rem]).CopyFrom(src[anchor..end])
         nlit += rem
     }
-    return (nlit: nlit, nseq: nseq)
+    return (nlit, nseq)
 }
 
 // ZWriteRawRleLitHeader writes a Raw (kind=0) or RLE (kind=1) literals header.
@@ -351,7 +382,12 @@ ZWriteLiterals(lit_buf: []u8, out: mut []u8, scratch: mut []u8): int {
                 }
                 var comp_size := -1
                 if !four_stream {
-                    s0 := ZEncodeHuffStream(lit_buf, &codes, &clens, mut out[hdr_len + tree_len..max_out])
+                    s0 := ZEncodeHuffStream(
+                        lit_buf,
+                        &codes,
+                        &clens,
+                        mut out[hdr_len + tree_len..max_out],
+                    )
                     if s0 > 0 {
                         comp_size = tree_len + s0
                     }
@@ -360,13 +396,33 @@ ZWriteLiterals(lit_buf: []u8, out: mut []u8, scratch: mut []u8): int {
                     jbase := hdr_len + tree_len
                     base := jbase + 6
                     if base < max_out {
-                        l1 := ZEncodeHuffStream(lit_buf[0..seg], &codes, &clens, mut out[base..max_out])
+                        l1 := ZEncodeHuffStream(
+                            lit_buf[0..seg],
+                            &codes,
+                            &clens,
+                            mut out[base..max_out],
+                        )
                         if l1 > 0 && l1 <= 65535 {
-                            l2 := ZEncodeHuffStream(lit_buf[seg..2 * seg], &codes, &clens, mut out[base + l1..max_out])
+                            l2 := ZEncodeHuffStream(
+                                lit_buf[seg..2 * seg],
+                                &codes,
+                                &clens,
+                                mut out[base + l1..max_out],
+                            )
                             if l2 > 0 && l2 <= 65535 {
-                                l3 := ZEncodeHuffStream(lit_buf[2 * seg..3 * seg], &codes, &clens, mut out[base + l1 + l2..max_out])
+                                l3 := ZEncodeHuffStream(
+                                    lit_buf[2 * seg..3 * seg],
+                                    &codes,
+                                    &clens,
+                                    mut out[base + l1 + l2..max_out],
+                                )
                                 if l3 > 0 && l3 <= 65535 {
-                                    l4 := ZEncodeHuffStream(lit_buf[3 * seg..nlit], &codes, &clens, mut out[base + l1 + l2 + l3..max_out])
+                                    l4 := ZEncodeHuffStream(
+                                        lit_buf[3 * seg..nlit],
+                                        &codes,
+                                        &clens,
+                                        mut out[base + l1 + l2 + l3..max_out],
+                                    )
                                     if l4 > 0 {
                                         out[jbase] = Trunc[u8](l1)
                                         out[jbase + 1] = Trunc[u8](l1 >> 8)
@@ -448,7 +504,23 @@ ZWriteBlockHeader(out: mut []u8, at: int, last: bool, btype: int, bsize: int) {
 // ZEmitBlockBase compresses src[start..end] into out[at..] with table base
 // tbase and returns the new offset. Falls back to RLE_Block or Raw_Block so
 // compressed output never exceeds raw size.
-ZEmitBlockBase(src: []u8, start: int, end: int, hist_floor: int, level: int, last: bool, tbase: int, rep: mut ZRep, head: mut []u32, chain: mut []u32, lit_buf: mut []u8, scratch: mut []u8, seqs: mut []ZSeq, out: mut []u8, at: int): int {
+ZEmitBlockBase(
+    src: []u8,
+    start: int,
+    end: int,
+    hist_floor: int,
+    level: int,
+    last: bool,
+    tbase: int,
+    rep: mut ZRep,
+    head: mut []u32,
+    chain: mut []u32,
+    lit_buf: mut []u8,
+    scratch: mut []u8,
+    seqs: mut []ZSeq,
+    out: mut []u8,
+    at: int,
+): int {
     blen := end - start
     if blen == 0 {
         ZWriteBlockHeader(out, at, last, ZBlkRaw, 0)
@@ -466,7 +538,19 @@ ZEmitBlockBase(src: []u8, start: int, end: int, hist_floor: int, level: int, las
     }
     saved_rep := *rep
     sc := if level <= ZDfMaxLevel {
-        ZDfScanBase(src, start, end, hist_floor, ZDfStrength + level, tbase, rep, head, chain, lit_buf, seqs)
+        ZDfScanBase(
+            src,
+            start,
+            end,
+            hist_floor,
+            ZDfStrength + level,
+            tbase,
+            rep,
+            head,
+            chain,
+            lit_buf,
+            seqs,
+        )
     } else {
         ZScanBlock(src, start, end, hist_floor, level, rep, head, chain, lit_buf, seqs)
     }
@@ -487,8 +571,39 @@ ZEmitBlockBase(src: []u8, start: int, end: int, hist_floor: int, level: int, las
     return at + 3 + blen
 }
 
-ZEmitBlock(src: []u8, start: int, end: int, hist_floor: int, level: int, last: bool, rep: mut ZRep, head: mut []u32, chain: mut []u32, lit_buf: mut []u8, scratch: mut []u8, seqs: mut []ZSeq, out: mut []u8, at: int): int {
-    return ZEmitBlockBase(src, start, end, hist_floor, level, last, 1, rep, head, chain, lit_buf, scratch, seqs, out, at)
+ZEmitBlock(
+    src: []u8,
+    start: int,
+    end: int,
+    hist_floor: int,
+    level: int,
+    last: bool,
+    rep: mut ZRep,
+    head: mut []u32,
+    chain: mut []u32,
+    lit_buf: mut []u8,
+    scratch: mut []u8,
+    seqs: mut []ZSeq,
+    out: mut []u8,
+    at: int,
+): int {
+    return ZEmitBlockBase(
+        src,
+        start,
+        end,
+        hist_floor,
+        level,
+        last,
+        1,
+        rep,
+        head,
+        chain,
+        lit_buf,
+        scratch,
+        seqs,
+        out,
+        at,
+    )
 }
 
 // ZWriteOneShotHeader writes the Zstandard magic and frame header for a known
@@ -554,13 +669,43 @@ export ZstdCompressLevel(a: &Arena, data: []u8, level: int): OutOfMemory![]u8 fr
     seqs := try s.Slice[ZSeq](span / (if dfast { ZDfMinMatch } else { ZMlBias }) + 1)
     var rep := ZRepInit()
     if n == 0 {
-        at = ZEmitBlock(data, 0, 0, 0, level, true, mut rep, head, chain, lit_buf, scratch, seqs, out, at)
+        at = ZEmitBlock(
+            data,
+            0,
+            0,
+            0,
+            level,
+            true,
+            mut rep,
+            head,
+            chain,
+            lit_buf,
+            scratch,
+            seqs,
+            out,
+            at,
+        )
     } else {
         var pos := 0
         for pos < n {
             end := if n - pos > ZBlockMax { pos + ZBlockMax } else { n }
             last := end == n
-            at = ZEmitBlock(data, pos, end, 0, level, last, mut rep, head, chain, lit_buf, scratch, seqs, out, at)
+            at = ZEmitBlock(
+                data,
+                pos,
+                end,
+                0,
+                level,
+                last,
+                mut rep,
+                head,
+                chain,
+                lit_buf,
+                scratch,
+                seqs,
+                out,
+                at,
+            )
             pos = end
         }
     }
@@ -592,7 +737,7 @@ export mut view struct ZstdScratch {
 /// Fails only with OutOfMemory.
 export ZstdScratch.New(a: &Arena, level: int): OutOfMemory!ZstdScratch from a {
     st := try a.Slice[ZScratchState](1)
-    st[0] = ZScratchState(level: level, base: 1)
+    st[0] = ZScratchState(level, base: 1)
     span := if level <= 0 { 1 } else { ZBlockMax }
     dfast := level > 0 && level <= ZDfMaxLevel
     tabs := if dfast { 1 << ZDfLog(span) } else { 1 }
@@ -601,12 +746,16 @@ export ZstdScratch.New(a: &Arena, level: int): OutOfMemory!ZstdScratch from a {
     lit_buf := try a.BytesUninit(span)
     scratch := try a.BytesUninit(span + ZEncScratchPad)
     seqs := try a.Slice[ZSeq](span / (if dfast { ZDfMinMatch } else { ZMlBias }) + 1)
-    return ZstdScratch(st: st, head: head, chain: chain, lit_buf: lit_buf, scratch: scratch, seqs: seqs)
+    return ZstdScratch(st, head, chain, lit_buf, scratch, seqs)
 }
 
 /// Compresses data into out_arena using self's persistent match tables and
 /// scratch buffers. Fails only with OutOfMemory.
-export ZstdScratch.Compress(mut self, out_arena: &Arena, data: []u8): OutOfMemory![]u8 from out_arena {
+export ZstdScratch.Compress(
+    mut self,
+    out_arena: &Arena,
+    data: []u8,
+): OutOfMemory![]u8 from out_arena {
     level := self.st[0].level
     n := data.Len()
     if level > 0 && level <= ZDfMaxLevel && n > ZDfRebaseLimit - 1 {

@@ -17,9 +17,7 @@ import std.raw
 ImOrder(it: IndexMapIter[int, int], want: []int): bool {
     var i := it
     for k in want {
-        e := i.Next() else {
-            return false
-        }
+        e := i.Next() else return false
         if *e.key != k || *e.value != 10 * k {
             return false
         }
@@ -130,7 +128,7 @@ test "growth keeps the order: removed thirds, re-inserted after" (sys: &System) 
 const ImW = 100
 
 test "churn packs in place: a sliding window allocates nothing after warm-up" (sys: &System) {
-    var c := CoFail(inner: raw.Of(sys.heap.Alloc()), live: 0, reqs: 0, at: -1, fails: 0)
+    var c := CoFail(inner: raw.Of(sys.heap.Alloc()), at: -1, ..zero)
     unsafe "c outlives the heap made over it, freed below" {
         h := core.MakeHeap(raw.PtrCast[CoFail, u8](raw.Of(&c)), raw.Of(&CoFailTable))
         a := h.Alloc()
@@ -191,10 +189,7 @@ test "churn of one key in an arena map does not grow the arena" (sys: &System) {
 ImDigest(it: IndexMapIter[int, CoRes]): int {
     var i := it
     var d := 17
-    for {
-        e := i.Next() else {
-            break
-        }
+    for e := i.Next() {
         d = d *% 31 +% *e.key
         d = d *% 31 +% e.value.n
     }
@@ -205,10 +200,7 @@ ImDigest(it: IndexMapIter[int, CoRes]): int {
 ImIntDigest(it: IndexMapIter[int, int]): int {
     var i := it
     var d := 17
-    for {
-        e := i.Next() else {
-            break
-        }
+    for e := i.Next() {
         d = d *% 31 +% *e.key
         d = d *% 31 +% *e.value
     }
@@ -218,9 +210,7 @@ ImIntDigest(it: IndexMapIter[int, int]): int {
 // ImEnsure is HeapIndexMap.Ensure of a new key, with v handed back when it
 // fails.
 ImEnsure(t: mut HeapIndexMap[int, CoRes], a: &Alloc, k: int, v: CoRes): ?CoRes {
-    x := t.Ensure(a, k, v) else {
-        return some(v)
-    }
+    x := t.Ensure(a, k, v) else return some(v)
     Assert(x.n >= 0)
     return none
 }
@@ -231,7 +221,7 @@ ImEnsure(t: mut HeapIndexMap[int, CoRes], a: &Alloc, k: int, v: CoRes): ?CoRes {
 // meets growth. Each failed call must hand k and v back and keep the
 // length, the order, the contents and the live bytes; the retry succeeds.
 ImHeapRun(a: &Alloc, at: int): CoRun {
-    var c := CoFail(inner: raw.Of(a), live: 0, reqs: 0, at: at, fails: 0)
+    var c := CoFail(inner: raw.Of(a), at, ..zero)
     unsafe "c outlives the heap made over it, freed below" {
         h := core.MakeHeap(raw.PtrCast[CoFail, u8](raw.Of(&c)), raw.Of(&CoFailTable))
         ha := h.Alloc()
@@ -290,7 +280,7 @@ ImHeapRun(a: &Alloc, at: int): CoRun {
         reqs := CoReqs(&c)
         t.Free(ha)
         Assert(CoLive(&c) == 0)
-        return CoRun(fails: CoFails(&c), oom: oom, deep: deep, reqs: reqs)
+        return CoRun(fails: CoFails(&c), oom, deep, reqs)
     }
 }
 
@@ -320,7 +310,7 @@ test "HeapIndexMap under OutOfMemory keeps the map and hands back k and v" (sys:
 // its pages from the failing heap; a failed page is the call's
 // OutOfMemory, or Arena.New's, which the run reports with deep -2.
 ImArenaRun(a: &Alloc, at: int): CoRun {
-    var c := CoFail(inner: raw.Of(a), live: 0, reqs: 0, at: at, fails: 0)
+    var c := CoFail(inner: raw.Of(a), at, ..zero)
     unsafe "c outlives the heap made over it, freed below" {
         h := core.MakeHeap(raw.PtrCast[CoFail, u8](raw.Of(&c)), raw.Of(&CoFailTable))
         var ar := Arena.New(&h) else {
@@ -351,7 +341,7 @@ ImArenaRun(a: &Alloc, at: int): CoRun {
         reqs := CoReqs(&c)
         ar.Free()
         Assert(CoLive(&c) == 0)
-        return CoRun(fails: CoFails(&c), oom: oom, deep: deep, reqs: reqs)
+        return CoRun(fails: CoFails(&c), oom, deep, reqs)
     }
 }
 
@@ -397,13 +387,13 @@ impl Eq for ImKey {
 
 impl Free for ImKey {
     Free(self, a: &Alloc) {
-        ImKey(id: _, name) := self
+        ImKey(name, ..) := self
         name.Free(a)
     }
 }
 
 ImNewKey(a: &Alloc, id: int): OutOfMemory!ImKey from a {
-    return ImKey(id: id, name: try CrText(a, id + 9))
+    return ImKey(id, name: try CrText(a, id + 9))
 }
 
 test "HeapIndexMap releases displaced keys and values and frees the rest" (sys: &System) {
@@ -521,20 +511,12 @@ test "IterMut writes each value once, in insertion order, both maps" (sys: &Syst
     _ = m.Remove(&4).Must()
     _ = r.Remove(&15).Must()
     var step := 0
-    var i := m.IterMut()
-    for {
-        e := i.Next() else {
-            break
-        }
+    for e in m.IterMut() {
         *e.value = 10 * *e.key + step - step
         step += 1
     }
     Assert(step == 5 && ImOrder(m.Iter(), &[8, 15, 16, 23, 42]))
-    var j := r.IterMut()
-    for {
-        e := j.Next() else {
-            break
-        }
+    for e in r.IterMut() {
         *e.value *= 10
     }
     Assert(ImOrder(r.Iter(), &[4, 8, 16, 23, 42]))

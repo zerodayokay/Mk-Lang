@@ -93,7 +93,7 @@ struct BTree {
 }
 
 BEmptyTree(): BTree {
-    return BTree(off: 0, root_bits: 0, single: 0)
+    return Zero()
 }
 
 // BState holds all mutable streaming state for Brotli decompression.
@@ -218,9 +218,7 @@ struct BState {
 }
 
 BAllocIn(a: &Arena): ?mut []u8 {
-    s := a.Slice[u8](BInBufCap) else {
-        return none
-    }
+    s := a.Slice[u8](BInBufCap) else return none
     return some(s)
 }
 
@@ -250,106 +248,17 @@ NewBState(a: &Arena, window_limit: int): BState {
         arena: a,
         win_limit: Lim(window_limit),
         phase: BPWbits0,
-        bad: bad,
-        eoff: 0,
-        in_buf: in_buf,
-        ip: 0,
-        ilen: 0,
-        in_total: 0,
-        in_eof: false,
-        bb: 0,
-        nb: 0,
-        win: none,
-        win_cap: 0,
-        win_max: 0,
-        wsize: 0,
-        total_written: 0,
-        p1: 0,
-        p2: 0,
+        bad,
+        in_buf,
         dist_rb: [16, 15, 11, 4],
-        rb_idx: 0,
-        is_last: false,
-        mnibbles: 0,
-        mskip_bytes: 0,
-        mskip_len: 0,
-        mlen: 0,
-        mb_written: 0,
-        hdr_cat: 0,
-        hdr_sub: 0,
         nbltypes: [1, 1, 1],
-        btype: [0, 0, 0],
         bprev: [1, 1, 1],
-        blen: [0, 0, 0],
-        btype_trees: [BEmptyTree(), BEmptyTree(), BEmptyTree()],
-        blen_trees: [BEmptyTree(), BEmptyTree(), BEmptyTree()],
-        npostfix: 0,
-        ndirect: 0,
-        dist_alpha: 0,
-        cmode: [0; 256],
-        cmode_i: 0,
         ntrees_l: 1,
         ntrees_d: 1,
-        cmap_l: none,
-        cmap_l_cap: 0,
-        cmap_d: none,
-        cmap_d_cap: 0,
-        trees: none,
-        trees_cap: 0,
-        tree_idx: 0,
-        tree_total: 0,
-        pool: none,
-        pool_cap: 0,
-        pool_used: 0,
-        ins_code: 0,
-        copy_code: 0,
-        zero_dist: false,
-        rem_lit: 0,
-        clen: 0,
-        dist: 0,
-        dist_hcode: 0,
-        dist_lcode: 0,
-        ndistbits: 0,
-        rem_copy: 0,
-        copy_dist: 0,
-        xform_buf: [0; 40],
-        xform_len: 0,
-        xform_off: 0,
-        sw_active: false,
-        sw_step: 0,
-        sw_cat: 0,
-        sw_sym: 0,
-        vlc_step: 0,
-        vlc_k: 0,
         ts_state: BTsIdle,
-        ts_alpha: 0,
-        ts_nsym: 0,
-        ts_sym_i: 0,
-        ts_alpha_bits: 0,
-        ts_syms: [0; 4],
-        ts_cl_lens: [0; 18],
-        ts_cl_idx: 0,
-        ts_cl_space: 0,
-        ts_cl_nz: 0,
-        ts_cl_last: 0,
-        ts_cl_table: [0; 32],
-        ts_cl_root_bits: 0,
-        ts_cl_single: 0,
-        ts_lens: [0; 704],
-        ts_codes: [0; 704],
-        ts_sym: 0,
         ts_prev_len: 8,
-        ts_rep: 0,
-        ts_rep_code: 0,
-        ts_space: 0,
-        ts_nz: 0,
-        ts_pending: 0,
         cm_state: BCmIdle,
-        cm_size: 0,
-        cm_ntrees: 0,
-        cm_rle_max: 0,
-        cm_idx: 0,
-        cm_sym: 0,
-        cm_tree: BEmptyTree(),
+        ..zero
     )
 }
 
@@ -432,14 +341,14 @@ export BrotliDecoder.Read(mut self, r: mut Reader, buf: mut []u8): Error|ReadErr
     if buf.Len() > 0 {
         BTakeIn(s)
     }
-    if err := BCause(&*s) {
+    if err := BCause(&s) {
         fail err
     }
     if buf.Len() == 0 {
         return 0
     }
     n := BrotliFill(s, r, buf) else e {
-        if err := BCause(&*s) {
+        if err := BCause(&s) {
             fail err
         }
         fail e

@@ -27,7 +27,7 @@ CStringLen(p: *u8): int {
 }
 
 IsValidUtf8Slice(raw_s: []u8): bool {
-    _ = str.From(raw_s) else { return false }
+    _ = str.From(raw_s) else return false
     return true
 }
 
@@ -134,7 +134,11 @@ ExecuteUnixRpc(r: *WindowRec, p: *RpcPacket) {
             if (*g).get_monitor_content_scale != 0 {
                 var sx: f32 = 0.0
                 var sy: f32 = 0.0
-                raw.FnFromAddr[fn(uint, *f32, *f32)]((*g).get_monitor_content_scale)(mon, raw.OfMut(mut sx), raw.OfMut(mut sy))
+                raw.FnFromAddr[fn(uint, *f32, *f32)]((*g).get_monitor_content_scale)(
+                    mon,
+                    raw.OfMut(mut sx),
+                    raw.OfMut(mut sy),
+                )
                 if sx > 0.0 {
                     scale = sx
                 }
@@ -154,7 +158,7 @@ ExecuteUnixRpc(r: *WindowRec, p: *RpcPacket) {
                 MacRefineMonitorInfo(w, mut scale, mut hz, mut mw, mut mh)
             }
             dpi := Cast[int](Cast[f64](scale) * 96.0 + 0.5)
-            (*p).mon = MonitorInfo(dpi: dpi, scale: scale, refresh_hz: hz, width: mw, height: mh)
+            (*p).mon = MonitorInfo(dpi, scale, refresh_hz: hz, width: mw, height: mh)
             return
         }
         (*p).err_kind = RpcErrUnsupported

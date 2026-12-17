@@ -93,7 +93,12 @@ AtPath(dir: uint, held: []u8, name: []u8, small: mut []u16): WPath {
             b := raw.Data(held)
             n := int(Get32(b, 16))
             if n > 0 {
-                return AtKept(raw.PtrCast[u8, u16](raw.Offset(b, int(Get32(b, 20)))), n, name, small)
+                return AtKept(
+                    raw.PtrCast[u8, u16](raw.Offset(b, int(Get32(b, 20)))),
+                    n,
+                    name,
+                    small,
+                )
             }
         }
     }
@@ -129,7 +134,12 @@ AtPath(dir: uint, held: []u8, name: []u8, small: mut []u16): WPath {
             if n == 0 || n + 2 + name.Len() > cap {
                 e := GetLastError()
                 FreeMap(map, bytes)
-                return if n == 0 { FailPath(e) } else { WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: core.SysErr.Other) }
+                return if n == 0 { FailPath(e) } else { WPath(
+                    p: raw.Null[u16](),
+                    map: raw.Null[u8](),
+                    bytes: 0,
+                    err: core.SysErr.Other,
+                ) }
             }
         }
         // A volume root's final path ends with its separator.
@@ -140,7 +150,12 @@ AtPath(dir: uint, held: []u8, name: []u8, small: mut []u16): WPath {
         k := Wide(PathOf(name), raw.SliceMut(raw.Offset(buf, n), cap - n))
         if k <= 0 {
             FreeMap(r.map, r.bytes)
-            return WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: core.SysErr.InvalidPath)
+            return WPath(
+                p: raw.Null[u16](),
+                map: raw.Null[u8](),
+                bytes: 0,
+                err: core.SysErr.InvalidPath,
+            )
         }
         r.p = buf
         r.err = core.SysErr.None
@@ -175,7 +190,12 @@ AtKept(kept: *u16, n: int, name: []u8, small: mut []u16): WPath {
         k := Wide(PathOf(name), raw.SliceMut(raw.Offset(buf, n), cap - n))
         if k <= 0 {
             FreeMap(r.map, r.bytes)
-            return WPath(p: raw.Null[u16](), map: raw.Null[u8](), bytes: 0, err: core.SysErr.InvalidPath)
+            return WPath(
+                p: raw.Null[u16](),
+                map: raw.Null[u8](),
+                bytes: 0,
+                err: core.SysErr.InvalidPath,
+            )
         }
         r.p = buf
         r.err = core.SysErr.None
@@ -299,7 +319,11 @@ export DirOpenAt(dir: uint, held: []u8, name: []u8, fresh: mut []u8): OsResult {
                 r = Ok(Trunc[i64](h))
             } else {
                 _ = CloseHandle(h)
-                r = if k == 0 { FailWith(core.SysErr.Other) } else { OsResult(value: 0, err: core.SysErr.NotDirectory, os: 267) }
+                r = if k == 0 { FailWith(core.SysErr.Other) } else { OsResult(
+                    value: 0,
+                    err: core.SysErr.NotDirectory,
+                    os: 267,
+                ) }
             }
         }
     }
@@ -352,7 +376,12 @@ DeleteHandle(h: uint, p: *u16, is_dir: bool): OsResult {
     }
     var flags: u32 = DispositionFlags
     unsafe "kernel32; flags is the 4-byte FILE_DISPOSITION_INFO_EX" {
-        if SetFileInformationByHandle(h, InfoDispositionEx, raw.PtrCast[u32, u8](raw.OfMut(mut flags)), 4) != 0 {
+        if SetFileInformationByHandle(
+            h,
+            InfoDispositionEx,
+            raw.PtrCast[u32, u8](raw.OfMut(mut flags)),
+            4,
+        ) != 0 {
             return Ok(0)
         }
         e := GetLastError()

@@ -195,7 +195,7 @@ func encGenerate(dir string) (string, string, error) {
 				fmt.Fprintf(&tb, "0x%04X", t[k])
 				if k < i+7 {
 					tb.WriteString(", ")
-				} else if k < 127 {
+				} else {
 					tb.WriteString(",")
 				}
 			}
@@ -209,7 +209,7 @@ func encGenerate(dir string) (string, string, error) {
 				fmt.Fprintf(&tb, "0x%06X", rev[k])
 				if k < i+5 && k < len(rev)-1 {
 					tb.WriteString(", ")
-				} else if k < len(rev)-1 {
+				} else {
 					tb.WriteString(",")
 				}
 			}
@@ -224,7 +224,7 @@ func encGenerate(dir string) (string, string, error) {
 			continue
 		}
 		base := encTableName(s.index)
-		fmt.Fprintf(&tb, "\n/// %s is the WHATWG %s encoding.\nexport const %s: Encoding = Encoding(id: %d, table: %sTable, back: %sBack, run: RunSingle, put: PutSingle, codec: NoCodec)\n", s.ident, s.name, s.ident, s.id, base, base)
+		fmt.Fprintf(&tb, "\n/// %s is the WHATWG %s encoding.\nexport const %s: Encoding = Encoding(\n    id: %d,\n    table: %sTable,\n    back: %sBack,\n    run: RunSingle,\n    put: PutSingle,\n    codec: NoCodec,\n)\n", s.ident, s.name, s.ident, s.id, base, base)
 	}
 
 	labels, err := encLabels(dir)
@@ -249,12 +249,8 @@ func encGenerate(dir string) (string, string, error) {
 `)
 	fmt.Fprintf(&lb, "\n// LongestLabel is the length of the longest label.\nconst LongestLabel: int = %d\n", longest)
 	lb.WriteString("\nconst Labels: []str = [\n")
-	for i, k := range keys {
-		sep := ","
-		if i == len(keys)-1 {
-			sep = ""
-		}
-		fmt.Fprintf(&lb, "    %q%s\n", k, sep)
+	for _, k := range keys {
+		fmt.Fprintf(&lb, "    %q,\n", k)
 	}
 	lb.WriteString("]\n\nconst LabelIds: []u8 = [\n")
 	for i := 0; i < len(keys); i += 12 {
@@ -263,27 +259,19 @@ func encGenerate(dir string) (string, string, error) {
 			fmt.Fprintf(&lb, "%d", labels[keys[k]])
 			if k < i+11 && k < len(keys)-1 {
 				lb.WriteString(", ")
-			} else if k < len(keys)-1 {
+			} else {
 				lb.WriteString(",")
 			}
 		}
 		lb.WriteString("\n")
 	}
 	lb.WriteString("]\n\n// Names is the WHATWG name of each encoding, by id.\nconst Names: []str = [\n")
-	for i, s := range encSpecs {
-		sep := ","
-		if i == len(encSpecs)-1 {
-			sep = ""
-		}
-		fmt.Fprintf(&lb, "    %q%s\n", s.name, sep)
+	for _, s := range encSpecs {
+		fmt.Fprintf(&lb, "    %q,\n", s.name)
 	}
 	lb.WriteString("]\n\n// ById is each encoding, by id; naming it links every table.\nconst ById: []Encoding = [\n")
-	for i, s := range encSpecs {
-		sep := ","
-		if i == len(encSpecs)-1 {
-			sep = ""
-		}
-		fmt.Fprintf(&lb, "    %s%s\n", s.ident, sep)
+	for _, s := range encSpecs {
+		fmt.Fprintf(&lb, "    %s,\n", s.ident)
 	}
 	lb.WriteString("]\n")
 	return tb.String(), lb.String(), nil

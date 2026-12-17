@@ -55,7 +55,7 @@ struct PoolCell {
 }
 
 // SystemCell is the system's pool for the process.
-var SystemCell: Mutex[PoolCell] = Mutex[PoolCell].New(PoolCell(pool: none, empty: none, loads: 0))
+var SystemCell: Mutex[PoolCell] = Mutex[PoolCell].New(Zero[PoolCell]())
 
 /// The system's trusted roots, loaded once for the process: the pool
 /// SystemRoots gives, read by the first call that finds a certificate and
@@ -175,7 +175,7 @@ CopyLayout(n: int, bytes: int): (certs: int, der: int, size: int) {
     ca := AlignOf[Certificate]()
     certs := (SizeOf[Pool]() + ca - 1) / ca * ca
     der := certs + n * SizeOf[Certificate]()
-    return (certs: certs, der: der, size: der + bytes)
+    return (certs, der, size: der + bytes)
 }
 
 // MakeCopy is pool copied into one block of keep, none when keep refuses
@@ -281,7 +281,7 @@ LoadPool(a: &Arena, io: Io, src: str): Error!Pool from a {
 // Moved is c with data as its DER: c's other fields are offsets into its
 // DER and plain values, so the copy reads data as c read its own.
 Moved(c: &Certificate, data: []u8): Certificate from data {
-    return Certificate(data: data, tbs_span: c.tbs_span, sig_span: c.sig_span, issuer_span: c.issuer_span,
+    return Certificate(data, tbs_span: c.tbs_span, sig_span: c.sig_span, issuer_span: c.issuer_span,
         subject_span: c.subject_span, spki_span: c.spki_span, san_span: c.san_span, permitted_span: c.permitted_span,
         excluded_span: c.excluded_span, sig_alg: c.sig_alg, valid_from: c.valid_from, valid_to: c.valid_to, flags: c.flags,
         path_len: c.path_len, key_usage: c.key_usage)

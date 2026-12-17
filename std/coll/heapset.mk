@@ -216,8 +216,7 @@ HsNext[T](t: &HsTable[T], i0: int): int {
 
 /// An empty set on a. O(1); allocates nothing until the first Add.
 export HeapSet[T].New(a: &Alloc): HeapSet[T] {
-    z := HsTable[T](hashes: raw.Null[u64](), slots: raw.Null[T](), cap: 0, n: 0)
-    return HeapSet[T](t: z, owner: raw.Of(a), mk: [])
+    return HeapSet[T](t: Zero(), owner: raw.Of(a), mk: [])
 }
 
 /// Adds x and returns true when it was not a member. When it was, the
@@ -292,7 +291,11 @@ export HeapSet[T].Iter(&self): HeapSetIter[T] {
 // HsAllIn is whether every member of a is one of b.
 HsAllIn[T: Hash + Eq](a: &HsTable[T], b: &HsTable[T]): bool {
     for i in 0..a.cap {
-        if SlotRead(a.hashes, i) != HsEmpty && HsLookup(b, SlotRead(a.hashes, i), SlotRef(a.slots, i)).at < 0 {
+        if SlotRead(a.hashes, i) != HsEmpty && HsLookup(
+            b,
+            SlotRead(a.hashes, i),
+            SlotRef(a.slots, i),
+        ).at < 0 {
             return false
         }
     }
@@ -302,7 +305,11 @@ HsAllIn[T: Hash + Eq](a: &HsTable[T], b: &HsTable[T]): bool {
 // HsNoneIn is whether no member of a is one of b.
 HsNoneIn[T: Hash + Eq](a: &HsTable[T], b: &HsTable[T]): bool {
     for i in 0..a.cap {
-        if SlotRead(a.hashes, i) != HsEmpty && HsLookup(b, SlotRead(a.hashes, i), SlotRef(a.slots, i)).at >= 0 {
+        if SlotRead(a.hashes, i) != HsEmpty && HsLookup(
+            b,
+            SlotRead(a.hashes, i),
+            SlotRef(a.slots, i),
+        ).at >= 0 {
             return false
         }
     }
@@ -329,7 +336,7 @@ export HeapSet[T].IsDisjoint(&self, other: &HeapSet[T]): bool {
 }
 
 HsOps[T: Hash + Eq](a: &HsTable[T], b: &HsTable[T], op: int): HeapSetOpIter[T] from a, b {
-    return HeapSetOpIter[T](a: a, b: b, i: 0, j: 0, op: op)
+    return HeapSetOpIter[T](a, b, i: 0, j: 0, op)
 }
 
 /// The members of self or other, each once: every member of self, then the
@@ -353,7 +360,10 @@ export HeapSet[T].Difference(&self, other: &HeapSet[T]): HeapSetOpIter[T] from s
 
 /// The members of exactly one of self and other: those of self that other
 /// lacks, then those of other that self lacks. Lazy, as Union.
-export HeapSet[T].SymmetricDifference(&self, other: &HeapSet[T]): HeapSetOpIter[T] from self, other {
+export HeapSet[T].SymmetricDifference(
+    &self,
+    other: &HeapSet[T],
+): HeapSetOpIter[T] from self, other {
     return HsOps(&self.t, &other.t, BsSymmetric)
 }
 

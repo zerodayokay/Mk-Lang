@@ -55,7 +55,7 @@ test "Rng Float is in [0, 1)" {
         Assert(f >= 0.0 && f < 1.0)
     }
     // The all-zero state draws 0 for ever, the bottom of the range.
-    var s := Rng(s0: 0, s1: 0, s2: 0, s3: 0)
+    var s := Zero[Rng]()
     Assert(s.Float() == 0.0)
 }
 
@@ -120,7 +120,7 @@ struct RngDraws {
 
 RngDrawsOf(seed: u64): RngDraws {
     var r := Rng.New(seed)
-    var d := RngDraws(u: [0; 16], b: [0; 5], f: [0.0; 8], fill: [0; 21])
+    var d := Zero[RngDraws]()
     for i in 0..16 {
         d.u[i] = r.U64()
     }
@@ -184,9 +184,7 @@ test "Rng gives the same U64, Below, Float and Fill draws at compile time and ru
 // FromIo is a cancellation point: Canceled in a cancelled
 // scope, and nothing is drawn.
 RngFromIoCanceled(io: Io): bool {
-    _ = Rng.FromIo(io) else {
-        return true
-    }
+    _ = Rng.FromIo(io) else return true
     return false
 }
 

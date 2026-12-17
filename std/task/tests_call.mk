@@ -72,7 +72,7 @@ test "RT8-Call-Meta Truncate, StatEx, SetModified and SetMode, and their errors"
     Assert(rt.FileTruncate(io, h, 120).err == core.SysErr.None)
     Assert(rt.FileTruncate(io, h, -1).err == core.SysErr.Other)
     Assert(NativeClose(io, h).err == core.SysErr.None)
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     Assert(rt.StatEx(io, CaBytes(name), false, mut w).err == core.SysErr.None)
     Assert(w.a == i64(core.IoKindFile) && w.b == 120)
     // A time Windows keeps exactly (100 ns ticks): 2020-09-13T12:26:40.1234567Z.
@@ -213,8 +213,7 @@ struct CaGate {
     waited: raw.Atomic[i64]
 }
 
-var CaGated: CaGate = CaGate(entered: raw.Atomic[u32].New(0), saw: raw.Atomic[u32].New(0),
-    waited: raw.Atomic[i64].New(0))
+var CaGated: CaGate = Zero[CaGate]()
 
 // CaHold carries the call's own job from CaGateCall to CaGateJob.
 struct CaHold {
@@ -337,7 +336,7 @@ test "RT8-Call-CopyCancel a deadline ends a CopyFile in its call with Canceled, 
     Assert(CaGated.saw.Load() == 1)
     Assert(gerr.Load() == 1 && gval.Load() == 0)
     Assert(took < DlBound)
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     Assert(rt.StatEx(io, CaBytes(dst), false, mut w).err == core.SysErr.NotFound)
     sys.PrintErr("RT8-Call-CopyCancel gated: the deadline reached the copy after {wu} us, Canceled after {tu} us\n",
         (wu: CaGated.waited.Load() / 1000, tu: took / 1000)) else {}
@@ -408,7 +407,7 @@ test "RT8-Call-CopyFifo Linux: a CopyFile from a FIFO with no writer waits in it
     Assert(m.err == core.SysErr.None)
     Assert(rt.ChildWait(io, Trunc[uint](m.value), cs.job).value == 0)
     PClose(io, Trunc[uint](m.value))
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     // The open waits for a writer: the copy returns no earlier than the
     // clock read before this task's writer open, 30 ms after the copying
     // task started. Opened for reading and writing, as a writer, the FIFO
@@ -455,7 +454,7 @@ test "RT8-Call-Map a read-only mapping at an unaligned offset reads the file's b
     name := FlName(mut nb, "map", 0)
     CaWrite(io, name, 4000)
     h := Trunc[uint](NativeOpen(io, name, 0).value)
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     m := rt.FileMap(io, h, 1234, 2000, mut w)
     Assert(m.err == core.SysErr.None && w.c != 0 && w.d >= 2000 && m.value - w.c >= 0)
     unsafe "the mapping is live until FileUnmap; 2000 bytes from m.value" {
@@ -481,7 +480,7 @@ test "RT8-Call-Paths CopyFile, Cwd, Absolute, Symlink and ReadLink" (sys: &Syste
     link := FlName(mut lb, "pathl", 0)
     CaWrite(io, name, 3000)
     Assert(rt.CopyFile(io, CaBytes(name), CaBytes(copy)).value == 3000)
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     Assert(rt.StatEx(io, CaBytes(copy), false, mut w).err == core.SysErr.None && w.b == 3000)
     h := Trunc[uint](NativeOpen(io, copy, 0).value)
     var b: [3000]u8 = [0; 3000]
@@ -507,8 +506,18 @@ test "RT8-Call-Paths CopyFile, Cwd, Absolute, Symlink and ReadLink" (sys: &Syste
     // A link: on Windows without the privilege, Unsupported.
     s := rt.Symlink(io, CaBytes(name), CaBytes(link))
     if s.err == core.SysErr.None {
-        Assert(rt.StatEx(io, CaBytes(link), true, mut w).err == core.SysErr.None && w.a == i64(core.IoKindLink))
-        Assert(rt.StatEx(io, CaBytes(link), false, mut w).err == core.SysErr.None && w.a == i64(core.IoKindFile))
+        Assert(rt.StatEx(
+            io,
+            CaBytes(link),
+            true,
+            mut w,
+        ).err == core.SysErr.None && w.a == i64(core.IoKindLink))
+        Assert(rt.StatEx(
+            io,
+            CaBytes(link),
+            false,
+            mut w,
+        ).err == core.SysErr.None && w.a == i64(core.IoKindFile))
         var tb: [256]u8 = [0; 256]
         t := rt.ReadLink(io, CaBytes(link), mut tb)
         Assert(t.err == core.SysErr.None && t.value == i64(name.Len()))
@@ -547,7 +556,7 @@ test "RT8-Call-Sock socket options, addresses and a write shutdown on loopback" 
     Assert(rt.SockOption(io, c, 99, 1, 0).err == core.SysErr.Other)
     Assert(rt.SockOption(io, c, core.IoSockNoDelay, -1, 0).err == core.SysErr.Other)
     var out: [16]u8 = [0; 16]
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     Assert(rt.SockAddress(io, lh, false, mut out, mut w).err == core.SysErr.None)
     Assert(w.a == l.os && w.b == 0)
     Assert(rt.SockAddress(io, c, true, mut out, mut w).err == core.SysErr.None)
@@ -575,7 +584,7 @@ test "RT8-Call-Term IsTerminal, TermSize and TimeZone answer, and refuse a bad s
     for s in 0..3 {
         r := rt.IsTerminal(io, Trunc[u32](s))
         Assert(r.err == core.SysErr.None && (r.value == 0 || r.value == 1))
-        var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+        var w := Zero[core.IoWords]()
         z := rt.TermSize(io, Trunc[u32](s), mut w)
         Assert(r.value == 0 || s == 0 || (z.err == core.SysErr.None && w.a > 0 && w.b > 0))
     }
@@ -603,7 +612,10 @@ test "RT8-Call-Open the options form: exclusive create, append, truncate and a c
         FlRoute(pool == 1)
         var nb: [256]u8 = [0; 256]
         name := FlName(mut nb, "open", pool)
-        excl := CaMode(core.IoOpenRead | core.IoOpenWrite | core.IoOpenCreate | core.IoOpenExclusive, 0o644)
+        excl := CaMode(
+            core.IoOpenRead | core.IoOpenWrite | core.IoOpenCreate | core.IoOpenExclusive,
+            0o644,
+        )
         o := NativeOpen(io, name, excl)
         Assert(o.err == core.SysErr.None)
         h := Trunc[uint](o.value)
@@ -623,18 +635,35 @@ test "RT8-Call-Open the options form: exclusive create, append, truncate and a c
         Assert(NativeClose(io, r).err == core.SysErr.None)
         // Truncate without create: the file is empty; a missing one is
         // NotFound.
-        t := Trunc[uint](NativeOpen(io, name, CaMode(core.IoOpenWrite | core.IoOpenTruncate, 0)).value)
+        t := Trunc[uint](NativeOpen(
+            io,
+            name,
+            CaMode(core.IoOpenWrite | core.IoOpenTruncate, 0),
+        ).value)
         Assert(NativeSize(io, t).value == 0)
         Assert(NativeClose(io, t).err == core.SysErr.None)
         Assert(NativeRemove(io, name).err == core.SysErr.None)
-        Assert(NativeOpen(io, name, CaMode(core.IoOpenWrite | core.IoOpenTruncate, 0)).err == core.SysErr.NotFound)
+        Assert(NativeOpen(
+            io,
+            name,
+            CaMode(core.IoOpenWrite | core.IoOpenTruncate, 0),
+        ).err == core.SysErr.NotFound)
         // A created file's permissions: 0o600 on Linux; on Windows the
         // owner's write bit clear makes it read-only.
         perm: u32 = if Target.os == Os.Windows { 0o444 } else { 0o600 }
-        c := Trunc[uint](NativeOpen(io, name, CaMode(core.IoOpenWrite | core.IoOpenCreate, perm)).value)
+        c := Trunc[uint](NativeOpen(
+            io,
+            name,
+            CaMode(core.IoOpenWrite | core.IoOpenCreate, perm),
+        ).value)
         Assert(NativeClose(io, c).err == core.SysErr.None)
-        var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
-        Assert(rt.StatEx(io, CaBytes(name), false, mut w).err == core.SysErr.None && w.d == i64(perm))
+        var w := Zero[core.IoWords]()
+        Assert(rt.StatEx(
+            io,
+            CaBytes(name),
+            false,
+            mut w,
+        ).err == core.SysErr.None && w.d == i64(perm))
         Assert(rt.SetMode(io, CaBytes(name), 0o644).err == core.SysErr.None)
         Assert(NativeRemove(io, name).err == core.SysErr.None)
     }
@@ -754,7 +783,7 @@ test "RT8-Call-CopySelf CopyFile of a file onto itself, by its path or a link to
     big := FlName(mut bb, "cselfb", 0)
     CaWrite(io, name, 3000)
     Assert(rt.CopyFile(io, CaBytes(name), CaBytes(name)).err == core.SysErr.Denied)
-    var w := core.IoWords(a: 0, b: 0, c: 0, d: 0)
+    var w := Zero[core.IoWords]()
     Assert(rt.StatEx(io, CaBytes(name), false, mut w).err == core.SysErr.None && w.b == 3000)
     s := rt.Symlink(io, CaBytes(name), CaBytes(link))
     if s.err == core.SysErr.None {

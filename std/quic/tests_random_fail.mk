@@ -46,7 +46,7 @@ RfSameNonce(a: []u8, b: []u8): bool {
 }
 
 RfV4(d: u8, port: u16): net.Addr {
-    return net.Addr(ip: [192, 0, 2, d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: port, v6: false)
+    return net.Addr(ip: [192, 0, 2, d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port, v6: false)
 }
 
 RfInert(): Io {

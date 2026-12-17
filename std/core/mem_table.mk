@@ -117,7 +117,10 @@ TextKeyInlineRead[V](k: str): TextKey {
         if n >= 8 {
             w0 = raw.ReadUnaligned(raw.PtrCast[u8, u64](p))
             if n > 8 {
-                w1 = raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(p, n -% 8))) >> ((8 *% (16 -% n)) & 63)
+                w1 = raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u64,
+                ](raw.Offset(p, n -% 8))) >> ((8 *% (16 -% n)) & 63)
             }
         } else if n >= 4 {
             j := n -% 4
@@ -127,7 +130,10 @@ TextKeyInlineRead[V](k: str): TextKey {
         } else if n > 0 {
             m := n >> 1
             e := n -% 1
-            w0 = u64(raw.Read(p)) | (u64(raw.Read(raw.Offset(p, m))) << ((8 *% m) & 63)) | (u64(raw.Read(raw.Offset(p, e))) << ((8 *% e) & 63))
+            w0 = u64(raw.Read(p)) | (u64(raw.Read(raw.Offset(
+                p,
+                m,
+            ))) << ((8 *% m) & 63)) | (u64(raw.Read(raw.Offset(p, e))) << ((8 *% e) & 63))
         }
     }
     return TextKeyInlineOf[V](w0, w1 | ((0x80 | Trunc[u64](n)) << 56))
@@ -149,23 +155,50 @@ StrEqFast[K](a: str, b: str): bool {
             }
             var i := 0
             for n -% i > 8 {
-                if raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(pa, i))) != raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(pb, i))) {
+                if raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u64,
+                ](raw.Offset(pa, i))) != raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u64,
+                ](raw.Offset(pb, i))) {
                     return false
                 }
                 i = i +% 8
             }
             off := n -% 8
-            return raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(pa, off))) == raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(pb, off)))
+            return raw.ReadUnaligned(raw.PtrCast[
+                u8,
+                u64,
+            ](raw.Offset(pa, off))) == raw.ReadUnaligned(raw.PtrCast[u8, u64](raw.Offset(pb, off)))
         }
         if n >= 4 {
             off := n -% 4
-            return raw.ReadUnaligned(raw.PtrCast[u8, u32](pa)) == raw.ReadUnaligned(raw.PtrCast[u8, u32](pb)) &&
-                raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(pa, off))) == raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(pb, off)))
+            return raw.ReadUnaligned(raw.PtrCast[
+                u8,
+                u32,
+            ](pa)) == raw.ReadUnaligned(raw.PtrCast[u8, u32](pb)) &&
+                raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u32,
+                ](raw.Offset(
+                    pa,
+                    off,
+                ))) == raw.ReadUnaligned(raw.PtrCast[u8, u32](raw.Offset(pb, off)))
         }
         if n >= 2 {
             off := n -% 2
-            return raw.ReadUnaligned(raw.PtrCast[u8, u16](pa)) == raw.ReadUnaligned(raw.PtrCast[u8, u16](pb)) &&
-                raw.ReadUnaligned(raw.PtrCast[u8, u16](raw.Offset(pa, off))) == raw.ReadUnaligned(raw.PtrCast[u8, u16](raw.Offset(pb, off)))
+            return raw.ReadUnaligned(raw.PtrCast[
+                u8,
+                u16,
+            ](pa)) == raw.ReadUnaligned(raw.PtrCast[u8, u16](pb)) &&
+                raw.ReadUnaligned(raw.PtrCast[
+                    u8,
+                    u16,
+                ](raw.Offset(
+                    pa,
+                    off,
+                ))) == raw.ReadUnaligned(raw.PtrCast[u8, u16](raw.Offset(pb, off)))
         }
         return n == 0 || raw.Read(pa) == raw.Read(pb)
     }
@@ -186,15 +219,15 @@ TableNextPtr[K, V](t: *Table[K, V], i: int): (idx: int, cap: int, slots: *Slot[K
     for cap - j >= 8 {
         full := ~GroupAt(ctrl, j) & GroupMsb
         if full != 0 {
-            return (idx: j +% (raw.Ctz64(full) >> 3), cap: cap, slots: slots)
+            return (idx: j +% (raw.Ctz64(full) >> 3), cap, slots)
         }
         j = j +% 8
     }
     for j < cap {
         if CtrlAt(ctrl, j) < CtrlDeleted {
-            return (idx: j, cap: cap, slots: slots)
+            return (idx: j, cap, slots)
         }
         j = j +% 1
     }
-    return (idx: -1, cap: cap, slots: slots)
+    return (idx: -1, cap, slots)
 }

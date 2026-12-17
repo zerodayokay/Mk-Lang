@@ -205,9 +205,7 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
             if interlace != 0 || depth != 8 {
                 fail Unsupported
             }
-            px = PixelsForColor(color_type) else {
-                fail Unsupported
-            }
+            px = PixelsForColor(color_type) else fail Unsupported
             bpp = BytesPerPixel(px)
             if limits.max_width <= 0 || limits.max_height <= 0 || limits.max_bytes <= 0 {
                 fail TooLarge
@@ -293,5 +291,5 @@ export DecodePng(a: &Arena, bytes: []u8, limits: DecodeLimits): Error!Image from
     }
     out := try a.Slice[u8](pixel_bytes)
     UnfilterScanlines(raw, out, height, row_bytes, bpp)
-    return Image(width: width, height: height, pixels: px, data: out[..])
+    return Image(width, height, pixels: px, data: out[..])
 }

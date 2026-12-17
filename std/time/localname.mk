@@ -48,24 +48,14 @@ export LocalName(a: &Arena, io: Io): ?str from a {
             key[n] = Trunc[u8](c)
             n += 1
         }
-        k := str.From(key[0..n]) else {
-            return none
-        }
-        z := IanaOf(k) else {
-            return none
-        }
-        d := a.Dup(z) else {
-            return none
-        }
+        k := str.From(key[0..n]) else return none
+        z := IanaOf(k) else return none
+        d := a.Dup(z) else return none
         return some(d)
     }
-    var tmp := Arena.Sub(a) else {
-        return none
-    }
+    var tmp := Arena.Sub(a) else return none
     defer tmp.Free()
-    tzv := EnvValue(&tmp, io, "TZ") else {
-        return none
-    }
+    tzv := EnvValue(&tmp, io, "TZ") else return none
     match tzv {
         some(tz) {
             return TzName(a, &tmp, io, tz)
@@ -77,19 +67,13 @@ export LocalName(a: &Arena, io: Io): ?str from a {
     if l.err != core.SysErr.None || l.value <= 0 || l.value >= 4096 {
         return none
     }
-    target := str.From(link[0..Cast[int](l.value)]) else {
-        return none
-    }
-    at := target.Find("zoneinfo/") else {
-        return none
-    }
+    target := str.From(link[0..Cast[int](l.value)]) else return none
+    at := target.Find("zoneinfo/") else return none
     name := target[at + 9..]
     if !ValidName(name) {
         return none
     }
-    d := a.Dup(name) else {
-        return none
-    }
+    d := a.Dup(name) else return none
     return some(d)
 }
 
@@ -102,18 +86,12 @@ TzName(a: &Arena, tmp: &Arena, io: Io, tz: str): ?str from a {
     if !ValidName(s) {
         return none
     }
-    r := FindZoneFile(tmp, io, s) else {
-        return none
-    }
+    r := FindZoneFile(tmp, io, s) else return none
     if r.how != Found {
         return none
     }
-    _ = Zone.FromTzif(tmp, s, r.data) else {
-        return none
-    }
-    d := a.Dup(s) else {
-        return none
-    }
+    _ = Zone.FromTzif(tmp, s, r.data) else return none
+    d := a.Dup(s) else return none
     return some(d)
 }
 

@@ -114,7 +114,14 @@ DivExact3(z: mut []u64) {
 // words, x2 of at most k), and returns whether em1 and em2 were negative;
 // em1 and em2 are left as their magnitudes. |em1| < 2^(64 k) and
 // -2^(64 k + 1) < em2 < 5 2^(64 k), so each fits with its sign.
-ToomEval(e1: mut []u64, em1: mut []u64, em2: mut []u64, x0: []u64, x1: []u64, x2: []u64): (n1: bool, n2: bool) {
+ToomEval(
+    e1: mut []u64,
+    em1: mut []u64,
+    em2: mut []u64,
+    x0: []u64,
+    x1: []u64,
+    x2: []u64,
+): (n1: bool, n2: bool) {
     k := x0.Len()
     e1[k] = AddPad(mut e1[..k], x0, x2)
     b := SubVV(mut em1[..k], e1[..k], x1)
@@ -133,7 +140,7 @@ ToomEval(e1: mut []u64, em1: mut []u64, em2: mut []u64, x0: []u64, x1: []u64, x2
     if n2 {
         NegTC(mut em2[..])
     }
-    return (n1: n1, n2: n2)
+    return (n1, n2)
 }
 
 // Toom3 sets z = x * y for x.Len() = y.Len() = n >= ToomWords and z.Len()

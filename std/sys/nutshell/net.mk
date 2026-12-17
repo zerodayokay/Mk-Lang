@@ -81,7 +81,13 @@ export SocketListenWith(h: uint, a: &SockAddr, backlog: int, reuse: bool): OsRes
 
 /// SocketListenEx has std/sys/linux's contract; this placeholder answers
 /// Unsupported. O(1); allocates nothing.
-export SocketListenEx(h: uint, a: &SockAddr, backlog: int, reuse: bool, reuse_port: bool): OsResult {
+export SocketListenEx(
+    h: uint,
+    a: &SockAddr,
+    backlog: int,
+    reuse: bool,
+    reuse_port: bool,
+): OsResult {
     return Unsupported()
 }
 

@@ -193,7 +193,7 @@ Fail(code: i32): Error {
         CodeMisuse { Misuse }
         CodeNoMem { OutOfMemory }
         CodeInterrupt { Interrupted }
-        _ { Sqlite(code: code) }
+        _ { Sqlite(code) }
     }
 }
 
@@ -238,7 +238,12 @@ OpenJob(var args: OpenJobArgs): OpenJobArgs {
     slot := PushCallIo(args.io)
     var h := raw.Null[sqlite3.Sqlite3]()
     unsafe "path_addr points to a NUL-terminated path buffer live in Open's frame" {
-        rc = sqlite3.sqlite3_open_v2(raw.FromAddr[u8](args.path_addr), raw.OfMut(mut h), args.flags, raw.Null[u8]())
+        rc = sqlite3.sqlite3_open_v2(
+            raw.FromAddr[u8](args.path_addr),
+            raw.OfMut(mut h),
+            args.flags,
+            raw.Null[u8](),
+        )
         if rc != sqlite3.SqliteOk {
             if !raw.IsNull(h) {
                 rc = sqlite3.sqlite3_extended_errcode(h)
@@ -270,7 +275,13 @@ PrepareJob(var args: PrepareJobArgs): PrepareJobArgs {
     var rc: i32 = 0
     unsafe "h_addr is an open sqlite3 handle under its connection lock; sql_addr holds sql_len bytes" {
         h := raw.FromAddr[sqlite3.Sqlite3](args.h_addr)
-        rc = sqlite3.sqlite3_prepare_v2(h, raw.FromAddr[u8](args.sql_addr), args.sql_len, raw.OfMut(mut s), raw.Null[*u8]())
+        rc = sqlite3.sqlite3_prepare_v2(
+            h,
+            raw.FromAddr[u8](args.sql_addr),
+            args.sql_len,
+            raw.OfMut(mut s),
+            raw.Null[*u8](),
+        )
         if rc != sqlite3.SqliteOk {
             rc = sqlite3.sqlite3_extended_errcode(h)
         }
@@ -301,7 +312,13 @@ ExecJob(var args: ExecJobArgs): ExecJobArgs {
         var s := raw.Null[sqlite3.Sqlite3Stmt]()
         var tail := raw.Null[u8]()
         p := raw.Offset(base, args.off)
-        rc = sqlite3.sqlite3_prepare_v2(h, p, Trunc[i32](args.sql_len - args.off), raw.OfMut(mut s), raw.OfMut(mut tail))
+        rc = sqlite3.sqlite3_prepare_v2(
+            h,
+            p,
+            Trunc[i32](args.sql_len - args.off),
+            raw.OfMut(mut s),
+            raw.OfMut(mut tail),
+        )
         if rc == sqlite3.SqliteOk {
             if raw.IsNull(s) {
                 next_off = args.sql_len
@@ -410,7 +427,7 @@ OpenWith(a: &Arena, io: Io, path: str, flags: i32): Error!Db {
     if raw.IsNull(w) {
         fail OutOfMemory
     }
-    args := OpenJobArgs(io: io, path_addr: path_addr, flags: flags, h_addr: 0, rc: 0)
+    args := OpenJobArgs(io, path_addr, flags, h_addr: 0, rc: 0)
     var res := args
     if SingleThreadMode() {
         g := LockMutex(&Big, io) else e {
@@ -436,7 +453,14 @@ OpenWith(a: &Arena, io: Io, path: str, flags: i32): Error!Db {
     unsafe "res.h_addr is a live sqlite3 handle opened by OpenJob, not yet shared" {
         h := raw.FromAddr[sqlite3.Sqlite3](res.h_addr)
         WatchInstall(h, w)
-        return Db(h: h, mu: Mutex[u8].New(0), io: io, cache: raw.Null[StmtCache](), strict: raw.Null[StrictGate](), watch: w)
+        return Db(
+            h,
+            mu: Mutex[u8].New(0),
+            io,
+            cache: raw.Null[StmtCache](),
+            strict: raw.Null[StrictGate](),
+            watch: w,
+        )
     }
 }
 
@@ -454,7 +478,13 @@ export Db.Prepare(&self, a: &Arena, io: Io, sql: str): Error!Stmt from self, a {
     unsafe "sql bytes stay live in Prepare's frame until Blocking returns" {
         sql_addr = raw.Addr(raw.StrData(sql))
     }
-    args := PrepareJobArgs(io: io, h_addr: raw.Addr(self.h), sql_addr: sql_addr, sql_len: Trunc[i32](sql.Len()), gate_addr: 0, stmt_addr: 0, rc: 0)
+    args := PrepareJobArgs(
+        io,
+        h_addr: raw.Addr(self.h),
+        sql_addr,
+        sql_len: Trunc[i32](sql.Len()),
+        ..zero
+    )
     res := runtime.Blocking(io, args, PrepareJob) else e {
         g.Unlock()
         fail e
@@ -467,7 +497,12 @@ export Db.Prepare(&self, a: &Arena, io: Io, sql: str): Error!Stmt from self, a {
         fail Misuse
     }
     unsafe "res.stmt_addr is a live sqlite3_stmt prepared by PrepareJob" {
-        return Stmt(s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr), db: raw.Of(self), io: io, cached: 0)
+        return Stmt(
+            s: raw.FromAddr[sqlite3.Sqlite3Stmt](res.stmt_addr),
+            db: raw.Of(self),
+            io,
+            cached: 0,
+        )
     }
 }
 
@@ -488,7 +523,15 @@ export Db.Exec(&self, io: Io, sql: str): Error!void {
     var off := 0
     for off < sql.Len() {
         g := try self.Lock(io)
-        args := ExecJobArgs(io: io, h_addr: raw.Addr(self.h), sql_addr: sql_addr, sql_len: sql.Len(), off: off, next_off: sql.Len(), rc: 0)
+        args := ExecJobArgs(
+            io,
+            h_addr: raw.Addr(self.h),
+            sql_addr,
+            sql_len: sql.Len(),
+            off,
+            next_off: sql.Len(),
+            rc: 0,
+        )
         WatchArm(raw.Of(self), io)
         res := runtime.Blocking(io, args, ExecJob) else e {
             WatchDisarm(raw.Of(self))
@@ -592,7 +635,7 @@ export Db.Close(self) {
     g := self.Hold(io)
     // Kept statements first: sqlite3_close_v2 would only defer the close while they live.
     CacheFree(raw.Of(&self), io)
-    args := CloseJobArgs(io: io.NoCancel(), h_addr: h_addr)
+    args := CloseJobArgs(io: io.NoCancel(), h_addr)
     if core.IsNative(io) {
         _ = runtime.Blocking(io.NoCancel(), args, CloseJob) else {
             CloseJob(args)
@@ -704,7 +747,16 @@ export Stmt.BindText(mut self, i: int, s: str): Error!void {
     g := self.HoldDb()
     unsafe "self.db is live by the loan; sqlite copies s before it returns" {
         ptr := if s.Len() == 0 { raw.Of(&empty) } else { raw.StrData(s) }
-        rc = Code(self.db, sqlite3_bind_text(self.s, Trunc[i32](i), ptr, Trunc[i32](s.Len()), raw.FromAddr[u8](TransientAddr)))
+        rc = Code(
+            self.db,
+            sqlite3_bind_text(
+                self.s,
+                Trunc[i32](i),
+                ptr,
+                Trunc[i32](s.Len()),
+                raw.FromAddr[u8](TransientAddr),
+            ),
+        )
     }
     g.Unlock()
     if rc != sqlite3.SqliteOk {
@@ -728,7 +780,16 @@ export Stmt.BindBlob(mut self, i: int, data: []u8): Error!void {
     g := self.HoldDb()
     unsafe "self.db is live by the loan; sqlite copies data before it returns" {
         ptr := if data.Len() == 0 { raw.Of(&empty) } else { raw.Data(data) }
-        rc = Code(self.db, sqlite3_bind_blob(self.s, Trunc[i32](i), ptr, Trunc[i32](data.Len()), raw.FromAddr[u8](TransientAddr)))
+        rc = Code(
+            self.db,
+            sqlite3_bind_blob(
+                self.s,
+                Trunc[i32](i),
+                ptr,
+                Trunc[i32](data.Len()),
+                raw.FromAddr[u8](TransientAddr),
+            ),
+        )
     }
     g.Unlock()
     if rc != sqlite3.SqliteOk {
@@ -758,7 +819,7 @@ export Stmt.Step(mut self, io: Io): Error!bool {
     unsafe "self.db is live by the loan" {
         h_addr = raw.Addr((*self.db).h)
     }
-    args := StepJobArgs(io: io, h_addr: h_addr, s_addr: raw.Addr(self.s), rc: 0)
+    args := StepJobArgs(io, h_addr, s_addr: raw.Addr(self.s), rc: 0)
     WatchArm(self.db, io)
     res := runtime.Blocking(io, args, StepJob) else e {
         WatchDisarm(self.db)
@@ -898,7 +959,7 @@ Stmt.ColumnRawBytes(&self, col: int): (p: *u8, n: i32) {
         }
     }
     g.Unlock()
-    return (p: p, n: n)
+    return (p, n)
 }
 
 /// Column col (from 0) of the current row as text. The bytes are sqlite's
@@ -908,14 +969,12 @@ Stmt.ColumnRawBytes(&self, col: int): (p: *u8, n: i32) {
 /// longer. A NULL, a column past the end, no row, or text that is not
 /// UTF-8 gives "". O(len).
 export Stmt.Str(&self, col: int): str from self {
-    (p: p, n: n) := self.ColumnRawBytes(col)
+    (p, n) := self.ColumnRawBytes(col)
     if raw.IsNull(p) || n <= 0 {
         return ""
     }
     unsafe "p holds n bytes until the next Step, Reset or Close, all of which take self mut" {
-        return str.From(raw.Slice(p, int(n))) else {
-            return ""
-        }
+        return str.From(raw.Slice(p, int(n))) else return ""
     }
 }
 
@@ -925,7 +984,7 @@ export Stmt.Str(&self, col: int): str from self {
 /// gives an empty slice (use IsNull or ColumnType to distinguish NULL from an
 /// empty blob). O(1) after SQLite materializes the column.
 export Stmt.Blob(&self, col: int): []u8 from self {
-    (p: p, n: n) := self.ColumnRawBytes(col)
+    (p, n) := self.ColumnRawBytes(col)
     if raw.IsNull(p) || n <= 0 {
         return "".AsBytes()
     }

@@ -83,11 +83,17 @@ TlSortBy(s: mut []TlPair, h: &Alloc, way: int, rel: int, seed: &u64): OutOfMemor
         } else if way == 2 {
             try s.SortStable(h, TlChaos)
         } else if way == 3 {
-            try s.SortStable(h, fn(a: &TlPair, b: &TlPair): bool { return TlCoin(a.id, b.id, *seed) })
+            try s.SortStable(
+                h,
+                fn(a: &TlPair, b: &TlPair): bool { return TlCoin(a.id, b.id, *seed) },
+            )
         } else if way == 4 {
             s.SortStableInPlace(TlChaos)
         } else {
-            s.SortStableInPlace(fn(a: &TlPair, b: &TlPair): bool { return TlCoin(a.id, b.id, *seed) })
+            s.SortStableInPlace(fn(
+                a: &TlPair,
+                b: &TlPair,
+            ): bool { return TlCoin(a.id, b.id, *seed) })
         }
     } else if rel == 1 {
         if way == 0 {
@@ -311,8 +317,8 @@ test "SortStable and SortStableInPlace keep equal elements in their order, from 
         var l2 := List[TlPair].New(sys.arena)
         for i in 0..n {
             k := TlNext(mut s) % 10
-            try l.Push(TlPair(k: k, id: i))
-            try l2.Push(TlPair(k: k, id: i))
+            try l.Push(TlPair(k, id: i))
+            try l2.Push(TlPair(k, id: i))
         }
         try l.SortStable(sys.heap.Alloc(), TlByK)
         l2.SortStableInPlace(TlByK)
@@ -324,7 +330,10 @@ test "SortStable and SortStableInPlace keep equal elements in their order, from 
         }
         // A second key, stably, with scratch from the arena vs in place.
         m := 3
-        try l.SortStable(sys.arena.Alloc(), fn(a: &TlPair, b: &TlPair): bool { return a.k % m < b.k % m })
+        try l.SortStable(
+            sys.arena.Alloc(),
+            fn(a: &TlPair, b: &TlPair): bool { return a.k % m < b.k % m },
+        )
         l2.SortStableInPlace(fn(a: &TlPair, b: &TlPair): bool { return a.k % m < b.k % m })
         for i in 0..n {
             Assert(l[i].id == l2[i].id)
@@ -436,8 +445,16 @@ test "Search returns the insertion point" (sys: &System) {
     e: [0]int = []
     Assert(e.Search(&1, TlLess) == 0)
     // A key of another type than the element.
-    ps: [4]TlPair = [TlPair(k: 2, id: 0), TlPair(k: 4, id: 1), TlPair(k: 4, id: 2), TlPair(k: 6, id: 3)]
-    Assert(ps.Search(&4, TlKeyLess) == 1 && ps.Search(&5, TlKeyLess) == 3 && ps.Search(&7, TlKeyLess) == 4)
+    ps: [4]TlPair = [
+        TlPair(k: 2, id: 0),
+        TlPair(k: 4, id: 1),
+        TlPair(k: 4, id: 2),
+        TlPair(k: 6, id: 3),
+    ]
+    Assert(ps.Search(
+        &4,
+        TlKeyLess,
+    ) == 1 && ps.Search(&5, TlKeyLess) == 3 && ps.Search(&7, TlKeyLess) == 4)
     // Against a linear scan, over a sorted list of 2,000 seeded keys.
     var s: u64 = 5
     var l := List[int].New(sys.arena)
@@ -488,7 +505,31 @@ test "every sort under a less that is no order ends with a permutation and touch
     seed: u64 = 0x5DEECE66D
     // 31 to 33 and 63 to 65 cross the stable sorts' first merge levels; 256,
     // 1_000 and 5_000 reach both internal buffers of the block merge.
-    for n in [0, 1, 2, 3, 12, 13, 19, 20, 21, 31, 32, 33, 40, 49, 50, 51, 63, 64, 65, 200, 256, 1_000, 5_000] {
+    for n in [
+        0,
+        1,
+        2,
+        3,
+        12,
+        13,
+        19,
+        20,
+        21,
+        31,
+        32,
+        33,
+        40,
+        49,
+        50,
+        51,
+        63,
+        64,
+        65,
+        200,
+        256,
+        1_000,
+        5_000,
+    ] {
         for form in 0..18 {
             way := form % 6
             rel := form / 6
@@ -615,7 +656,11 @@ test "HeapList.Extend of bytes, of an empty slice and of a plain struct, mixed w
     Assert(b.Len() == 70012 && b[12] == 0 && b[70011] == Cast[u8](69999 % 251))
     var s := HeapList[TlExtendPair].New(a)
     defer s.Free(a)
-    ps: [3]TlExtendPair = [TlExtendPair(k: "a", v: 1), TlExtendPair(k: "bc", v: 2), TlExtendPair(k: "", v: 65535)]
+    ps: [3]TlExtendPair = [
+        TlExtendPair(k: "a", v: 1),
+        TlExtendPair(k: "bc", v: 2),
+        TlExtendPair(k: "", v: 65535),
+    ]
     try s.Extend(a, &ps)
     try s.Extend(a, ps[1..3])
     Assert(s.Len() == 5 && s[0].k == "a" && s[3].k == "bc" && s[4].v == 65535)
@@ -733,7 +778,11 @@ test "List.Extend of an empty slice, in place, into a new buffer, and equal to a
     try b.Extend("o, world".AsBytes())
     Assert((str.From(b.Items()) else { "" }) == "Hello, world")
     var s := List[TlExtendPair].New(&ar)
-    ps: [3]TlExtendPair = [TlExtendPair(k: "a", v: 1), TlExtendPair(k: "bc", v: 2), TlExtendPair(k: "", v: 65535)]
+    ps: [3]TlExtendPair = [
+        TlExtendPair(k: "a", v: 1),
+        TlExtendPair(k: "bc", v: 2),
+        TlExtendPair(k: "", v: 65535),
+    ]
     try s.Extend(&ps)
     try s.Extend(ps[1..3])
     Assert(s.Len() == 5 && s[0].k == "a" && s[3].k == "bc" && s[4].v == 65535)

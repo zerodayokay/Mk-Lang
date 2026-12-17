@@ -97,7 +97,11 @@ unsafe impl[Root: Share] Share for FrozenArena[Root] {}
 /// brackets: `New[Seed, OutOfMemory](h, mut seed, Build)`. A linear Root
 /// panics with code 8. O(1) plus build; allocates one box in h, the
 /// arena's chunks, and what build puts in the arena.
-export FrozenArena[Root].New[C, E](h: &Heap, ctx: mut C, const build: fn(a: &Arena into a, ctx: mut C): E!Root from a): E|OutOfMemory!FrozenArena[Root] {
+export FrozenArena[Root].New[C, E](
+    h: &Heap,
+    ctx: mut C,
+    const build: fn(a: &Arena into a, ctx: mut C): E!Root from a,
+): E|OutOfMemory!FrozenArena[Root] {
     p := try NewArenaBox[Root](h)
     x := build(ArenaAt(p), ctx) else e {
         DropArenaBox(p)
@@ -117,7 +121,11 @@ export FrozenArena[Root].New[C, E](h: &Heap, ctx: mut C, const build: fn(a: &Are
 /// own error E (a change the value refuses), and then nothing is made.
 /// This handle is unchanged. Failures and costs are New's; write C and E
 /// in brackets.
-export FrozenArena[Root].Next[C, E](&self, ctx: mut C, const build: fn(a: &Arena into a, v: &Root, ctx: mut C): E!Root from a): E|OutOfMemory!FrozenArena[Root] {
+export FrozenArena[Root].Next[C, E](
+    &self,
+    ctx: mut C,
+    const build: fn(a: &Arena into a, v: &Root, ctx: mut C): E!Root from a,
+): E|OutOfMemory!FrozenArena[Root] {
     p := try NewArenaBox[Root](ArenaHeapAt(self.ptr))
     x := build(ArenaAt(p), ArenaValueAt(self.ptr), ctx) else e {
         DropArenaBox(p)
@@ -154,7 +162,12 @@ export FrozenArena[Root].Clone(&self): FrozenArena[Root] {
 /// handle's value), which wrapping ctx would make look stored into ctx.
 /// The handle stays borrowed while f runs. O(1) besides f; allocates
 /// nothing.
-export FrozenArena[Root].With[S, C](&self, side: S, ctx: mut C, const f: fn(v: &Root, side: S, ctx: mut C) *ctx into ctx) *ctx into ctx {
+export FrozenArena[Root].With[S, C](
+    &self,
+    side: S,
+    ctx: mut C,
+    const f: fn(v: &Root, side: S, ctx: mut C) *ctx into ctx,
+) *ctx into ctx {
     f(ArenaValueAt(self.ptr), side, ctx)
 }
 
@@ -169,7 +182,15 @@ export FrozenArena[Root].With[S, C](&self, side: S, ctx: mut C, const f: fn(v: &
 /// callback would have to call the wrapper's const f, and a literal may
 /// neither read a const fn parameter nor be given one as a value (E0705).
 /// O(1) besides make and f; allocates nothing.
-export FrozenArena[Root].WithView[A, U: Plain, S, C](&self, arg: A, const make: fn(v: &Root, arg: A): U from v, arg, side: S, ctx: mut C, const f: fn(u: &U, side: S, ctx: mut C) *ctx into ctx) *ctx into ctx {
+export FrozenArena[Root].WithView[A, U: Plain, S, C](
+    &self,
+    arg: A,
+    const make: fn(v: &Root, arg: A): U from v,
+    arg,
+    side: S,
+    ctx: mut C,
+    const f: fn(u: &U, side: S, ctx: mut C) *ctx into ctx,
+) *ctx into ctx {
     u := make(ArenaValueAt(self.ptr), arg)
     f(&u, side, ctx)
 }
@@ -210,7 +231,10 @@ export FrozenArena[Root].Free(self): bool {
 /// allocates nothing.
 export FrozenArena[Root].HeldBy(&self, block: fn(int, int): int): int {
     p := self.ptr
-    return block(core.SizeOfT[ArenaBox[Root]](), core.AlignOfT[ArenaBox[Root]]()) + core.ArenaHeldBy(ArenaFrozenAt(p), block)
+    return block(
+        core.SizeOfT[ArenaBox[Root]](),
+        core.AlignOfT[ArenaBox[Root]](),
+    ) + core.ArenaHeldBy(ArenaFrozenAt(p), block)
 }
 
 /// What HeldBy(block) gives, computed before anything is allocated, for a
@@ -220,7 +244,10 @@ export FrozenArena[Root].HeldBy(&self, block: fn(int, int): int): int {
 /// takes. For a bound checked before the value is built. O(1); allocates
 /// nothing.
 export FrozenArena[Root].HeldForSlice(n: int, block: fn(int, int): int): int {
-    return block(core.SizeOfT[ArenaBox[Root]](), core.AlignOfT[ArenaBox[Root]]()) + core.ArenaHeldForSlice(n, block)
+    return block(
+        core.SizeOfT[ArenaBox[Root]](),
+        core.AlignOfT[ArenaBox[Root]](),
+    ) + core.ArenaHeldForSlice(n, block)
 }
 
 // MaxArenaCount is the largest count; Clone of a box at it would wrap.
@@ -239,7 +266,12 @@ NewArenaBox[Root](h: &Heap): OutOfMemory!*ArenaBox[Root] {
     }
     p := ArenaBoxAt[Root](q)
     arena := core.HeapArena.New(h) else {
-        core.FreeBytes(h.Alloc(), q, core.SizeOfT[ArenaBox[Root]](), core.AlignOfT[ArenaBox[Root]]())
+        core.FreeBytes(
+            h.Alloc(),
+            q,
+            core.SizeOfT[ArenaBox[Root]](),
+            core.AlignOfT[ArenaBox[Root]](),
+        )
         fail OutOfMemory
     }
     // The count starts at 1 for the handle New or Next returns; nothing
@@ -261,7 +293,12 @@ DropArenaBox[Root](p: *ArenaBox[Root]) {
         a := raw.Read(raw.Of(&(*p).arena))
         a.Free()
     }
-    core.FreeBytes(h.Alloc(), ArenaBoxBytes(p), core.SizeOfT[ArenaBox[Root]](), core.AlignOfT[ArenaBox[Root]]())
+    core.FreeBytes(
+        h.Alloc(),
+        ArenaBoxBytes(p),
+        core.SizeOfT[ArenaBox[Root]](),
+        core.AlignOfT[ArenaBox[Root]](),
+    )
 }
 
 // ArenaBoxAt and ArenaBoxBytes are pointer casts; nothing is dereferenced.

@@ -40,7 +40,7 @@ TnPair(io: Io, l: &Listener): Error!(c: Stream, s: Stream) {
         c.Close()
         fail e
     }
-    return (c: c, s: s)
+    return (c, s)
 }
 
 test "A stream knows both ends' addresses, and its Conn keeps the peer's" (sys: &System) {
@@ -260,9 +260,7 @@ test "ListenWith with reuse_addr false refuses a port still in TIME_WAIT on Linu
 ConnReader(io: Io, c: &Conn, n: int, sum: mut int, got: mut int) {
     var buf: [700]u8 = [0; 700]
     for *got < n {
-        k := c.Read(io, mut buf) else {
-            return
-        }
+        k := c.Read(io, mut buf) else return
         if k == 0 {
             return
         }
@@ -326,9 +324,7 @@ test "One task reads a stream's Conn while another writes it, through an echo" (
 
 // CancelLater cancels s after nap ns.
 CancelLater(s: &Scope, io: Io, nap: i64) {
-    io.Sleep(core.DurationOf(nap)) else {
-        return
-    }
+    io.Sleep(core.DurationOf(nap)) else return
     s.Cancel()
 }
 
@@ -684,7 +680,7 @@ WriteCut(sys: &System, c: Stream, s: &Stream) {
     }
     var o := sys.Stdout()
     _ = Print(mut o, "writes {w}, counted {c}, the peer read {k} (the cut Write's share {x}), end {e}, bad {b}\n",
-        (w: writes, c: sent, k: k, x: k - sent, e: end, b: bad)) else {
+        (w: writes, c: sent, k, x: k - sent, e: end, b: bad)) else {
     }
     _ = o.Flush() else {
     }

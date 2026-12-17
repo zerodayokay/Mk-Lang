@@ -88,14 +88,14 @@ SpvLimBuild(a: &Arena, sh: SpvLimShape): List[u8] {
 }
 
 SpvLimShapeOf(stride: u32, len: u32, levels: int, tail: int): SpvLimShape {
-    return SpvLimShape(stride: stride, len: len, levels: levels, wrap: 0, wrap_n: 0, off: 0, tail: tail)
+    return SpvLimShape(stride, len, levels, wrap: 0, wrap_n: 0, off: 0, tail)
 }
 
 // The Misuse CheckSpirv reports for b, or none when it accepts b.
 SpvLimCheck(b: []u8): ?Misuse {
     CheckSpirv(b, Stage.Compute, "main") else e {
         match e {
-            Invalid(misuse, at: _) { return some(misuse) }
+            Invalid(misuse, ..) { return some(misuse) }
             _ { Panic("CheckSpirv failed with a non-Invalid error") }
         }
     }
@@ -106,7 +106,7 @@ SpvLimCheck(b: []u8): ?Misuse {
 SpvLimReflect(a: &Alloc, b: []u8): ?Misuse {
     r := ReflectSpirv(a, b, Stage.Compute, "main") else e {
         match e {
-            Invalid(misuse, at: _) { return some(misuse) }
+            Invalid(misuse, ..) { return some(misuse) }
             _ { Panic("ReflectSpirv failed with a non-Invalid error") }
         }
     }
@@ -182,11 +182,23 @@ test "spirv type size: ReflectSpirv reports an overflowing block as LimitExceede
 test "spirv type size: the 4 GiB boundary and ordinary sizes" (sys: &System) {
     a := sys.arena
     // Exactly 2^32 - 1 bytes is the largest size a type may have.
-    Assert(SpvLimCheck(SpvLimBuild(a, SpvLimShapeOf(0xFFFFFFFF, 1, 1, SpvLimUniform)).Items()).IsNone())
-    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimBuild(a, SpvLimShapeOf(0x80000000, 2, 1, SpvLimUniform)).Items())))
-    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimBuild(a, SpvLimShapeOf(0x80000000, 2, 1, SpvLimStorage)).Items())))
+    Assert(SpvLimCheck(SpvLimBuild(
+        a,
+        SpvLimShapeOf(0xFFFFFFFF, 1, 1, SpvLimUniform),
+    ).Items()).IsNone())
+    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimBuild(
+        a,
+        SpvLimShapeOf(0x80000000, 2, 1, SpvLimUniform),
+    ).Items())))
+    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimBuild(
+        a,
+        SpvLimShapeOf(0x80000000, 2, 1, SpvLimStorage),
+    ).Items())))
     // Implicit strides: f32[65536][65536] is 2^34 bytes.
-    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimBuild(a, SpvLimShapeOf(0, 65536, 2, SpvLimUniform)).Items())))
+    Assert(SpvLimIsLimit(SpvLimCheck(SpvLimBuild(
+        a,
+        SpvLimShapeOf(0, 65536, 2, SpvLimUniform),
+    ).Items())))
     Assert(SpvLimCheck(SpvLimBuild(a, SpvLimShapeOf(0, 4, 2, SpvLimUniform)).Items()).IsNone())
     // A member offset that ends exactly at 2^32 - 1 is accepted, one byte more is not.
     var at_cap := SpvLimShapeOf(4, 1, 1, SpvLimStorage)
@@ -346,7 +358,14 @@ test "spirv type size: a doubling struct chain is sized in linear time" (sys: &S
     PushOp(a, mut buf, SpvOpTypeStruct, 2)
     PushWord(a, mut buf, 200)
     for k in 1..61 {
-        PushOp3(a, mut buf, SpvOpTypeStruct, Cast[u32](200 + k), Cast[u32](199 + k), Cast[u32](199 + k))
+        PushOp3(
+            a,
+            mut buf,
+            SpvOpTypeStruct,
+            Cast[u32](200 + k),
+            Cast[u32](199 + k),
+            Cast[u32](199 + k),
+        )
     }
     SpvLimTail(a, mut buf, 260, SpvLimStorage)
     Assert(SpvLimCheck(buf.Items()).IsNone())
@@ -358,7 +377,14 @@ test "spirv type size: a doubling struct chain is sized in linear time" (sys: &S
     PushOp2(a, mut big, SpvOpTypeFloat, 2, 32)
     PushOp2(a, mut big, SpvOpTypeStruct, 200, 2)
     for k in 1..61 {
-        PushOp3(a, mut big, SpvOpTypeStruct, Cast[u32](200 + k), Cast[u32](199 + k), Cast[u32](199 + k))
+        PushOp3(
+            a,
+            mut big,
+            SpvOpTypeStruct,
+            Cast[u32](200 + k),
+            Cast[u32](199 + k),
+            Cast[u32](199 + k),
+        )
     }
     SpvLimTail(a, mut big, 260, SpvLimStorage)
     Assert(SpvLimIsLimit(SpvLimCheck(big.Items())))

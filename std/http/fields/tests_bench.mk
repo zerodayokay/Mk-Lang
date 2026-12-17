@@ -11,8 +11,16 @@
 import std.testing
 
 // The C.4 and C.6 blocks, as the RFC prints them.
-const C4 = ["8286 8441 8cf1 e3c2 e5f2 3a6b a0ab 90f4 ff", "8286 84be 5886 a8eb 1064 9cbf", "8287 85bf 4088 25a8 49e9 5ba9 7d7f 8925 a849 e95b b8e8 b4bf"]
-const C6 = ["4882 6402 5885 aec3 771a 4b61 96d0 7abe 9410 54d4 44a8 2005 9504 0b81 66e0 82a6 2d1b ff6e 919d 29ad 1718 63c7 8f0b 97c8 e9ae 82ae 43d3", "4883 640e ffc1 c0bf", "88c1 6196 d07a be94 1054 d444 a820 0595 040b 8166 e084 a62d 1bff c05a 839b d9ab 77ad 94e7 821d d7f2 e6c7 b335 dfdf cd5b 3960 d5af 2708 7f36 72c1 ab27 0fb5 291f 9587 3160 65c0 03ed 4ee5 b106 3d50 07"]
+const C4 = [
+    "8286 8441 8cf1 e3c2 e5f2 3a6b a0ab 90f4 ff",
+    "8286 84be 5886 a8eb 1064 9cbf",
+    "8287 85bf 4088 25a8 49e9 5ba9 7d7f 8925 a849 e95b b8e8 b4bf",
+]
+const C6 = [
+    "4882 6402 5885 aec3 771a 4b61 96d0 7abe 9410 54d4 44a8 2005 9504 0b81 66e0 82a6 2d1b ff6e 919d 29ad 1718 63c7 8f0b 97c8 e9ae 82ae 43d3",
+    "4883 640e ffc1 c0bf",
+    "88c1 6196 d07a be94 1054 d444 a820 0595 040b 8166 e084 a62d 1bff c05a 839b d9ab 77ad 94e7 821d d7f2 e6c7 b335 dfdf cd5b 3960 d5af 2708 7f36 72c1 ab27 0fb5 291f 9587 3160 65c0 03ed 4ee5 b106 3d50 07",
+]
 
 // DecodeSeq decodes the blocks of hex n times, each time from an empty
 // table of size size; it returns the fields decoded.
@@ -43,7 +51,13 @@ DecodeSeq(sys: &System, hex: []str, size: int, n: int): DecodeError|OutOfMemory!
 
 // EncodeSeq encodes the field lists of the RFC sequence lists n times, each
 // time from an empty table; it returns the bytes written.
-EncodeSeq(sys: &System, lists: [][]str, size: int, huffman: bool, n: int): TooSmall|OutOfMemory!int {
+EncodeSeq(
+    sys: &System,
+    lists: [][]str,
+    size: int,
+    huffman: bool,
+    n: int,
+): TooSmall|OutOfMemory!int {
     h := sys.heap.Alloc()
     var enc := try Encoder.New(h, size, huffman)
     defer enc.Free(h)
@@ -68,13 +82,42 @@ EncodeSeq(sys: &System, lists: [][]str, size: int, huffman: bool, n: int): TooSm
 // The C.4 and C.6 header lists, block by block.
 const L4: [3][]str = [
     [":method: GET", ":scheme: http", ":path: /", ":authority: www.example.com"],
-    [":method: GET", ":scheme: http", ":path: /", ":authority: www.example.com", "cache-control: no-cache"],
-    [":method: GET", ":scheme: https", ":path: /index.html", ":authority: www.example.com", "custom-key: custom-value"],
+    [
+        ":method: GET",
+        ":scheme: http",
+        ":path: /",
+        ":authority: www.example.com",
+        "cache-control: no-cache",
+    ],
+    [
+        ":method: GET",
+        ":scheme: https",
+        ":path: /index.html",
+        ":authority: www.example.com",
+        "custom-key: custom-value",
+    ],
 ]
 const L6: [3][]str = [
-    [":status: 302", "cache-control: private", "date: Mon, 21 Oct 2013 20:13:21 GMT", "location: https://www.example.com"],
-    [":status: 307", "cache-control: private", "date: Mon, 21 Oct 2013 20:13:21 GMT", "location: https://www.example.com"],
-    [":status: 200", "cache-control: private", "date: Mon, 21 Oct 2013 20:13:22 GMT", "location: https://www.example.com", "content-encoding: gzip", "set-cookie: foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1"],
+    [
+        ":status: 302",
+        "cache-control: private",
+        "date: Mon, 21 Oct 2013 20:13:21 GMT",
+        "location: https://www.example.com",
+    ],
+    [
+        ":status: 307",
+        "cache-control: private",
+        "date: Mon, 21 Oct 2013 20:13:21 GMT",
+        "location: https://www.example.com",
+    ],
+    [
+        ":status: 200",
+        "cache-control: private",
+        "date: Mon, 21 Oct 2013 20:13:22 GMT",
+        "location: https://www.example.com",
+        "content-encoding: gzip",
+        "set-cookie: foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1",
+    ],
 ]
 
 test "bench: decode the C.4 requests (14 fields per run)" (sys: &System) {

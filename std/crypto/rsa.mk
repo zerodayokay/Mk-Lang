@@ -59,7 +59,7 @@ export RsaPublic.New(modulus: []u8, exponent: u64): Error!RsaPublic from modulus
     if exponent & 1 == 0 || exponent < 3 || exponent > 0xFFFFFFFF {
         fail BadKey
     }
-    return RsaPublic(n: n, e: exponent)
+    return RsaPublic(n, e: exponent)
 }
 
 // RsaBits is the modulus's length in bits.
@@ -170,7 +170,7 @@ RsaMont(a: &[128]u64, b: &[128]u64, n: &[128]u64, n0: u64, l: int, out: mut [128
         ts[l] = ts[l + 1] +% RsaBit(s2 < c)
     }
     (mut out[..l]).CopyFrom(ts[..l])
-    if RsaGeq(&*out, ts[l], n, l) {
+    if RsaGeq(&out, ts[l], n, l) {
         RsaSubN(out, n, l)
     }
 }
@@ -184,7 +184,7 @@ RsaDouble(x: mut [128]u64, n: &[128]u64, l: int) {
         xs[i] = (w << 1) | c
         c = w >> 63
     }
-    if RsaGeq(&*x, c, n, l) {
+    if RsaGeq(&x, c, n, l) {
         RsaSubN(x, n, l)
     }
 }
@@ -270,9 +270,69 @@ RsaPublicOp(key: &RsaPublic, sig: []u8, out: mut []u8): bool {
 // note 1).
 RsaPrefix(h: HashKind): [19]u8 {
     return match h {
-        .Sha256 { [0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20] }
-        .Sha384 { [0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02, 0x05, 0x00, 0x04, 0x30] }
-        .Sha512 { [0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03, 0x05, 0x00, 0x04, 0x40] }
+        .Sha256 { [
+            0x30,
+            0x31,
+            0x30,
+            0x0d,
+            0x06,
+            0x09,
+            0x60,
+            0x86,
+            0x48,
+            0x01,
+            0x65,
+            0x03,
+            0x04,
+            0x02,
+            0x01,
+            0x05,
+            0x00,
+            0x04,
+            0x20,
+        ] }
+        .Sha384 { [
+            0x30,
+            0x41,
+            0x30,
+            0x0d,
+            0x06,
+            0x09,
+            0x60,
+            0x86,
+            0x48,
+            0x01,
+            0x65,
+            0x03,
+            0x04,
+            0x02,
+            0x02,
+            0x05,
+            0x00,
+            0x04,
+            0x30,
+        ] }
+        .Sha512 { [
+            0x30,
+            0x51,
+            0x30,
+            0x0d,
+            0x06,
+            0x09,
+            0x60,
+            0x86,
+            0x48,
+            0x01,
+            0x65,
+            0x03,
+            0x04,
+            0x02,
+            0x03,
+            0x05,
+            0x00,
+            0x04,
+            0x40,
+        ] }
     }
 }
 

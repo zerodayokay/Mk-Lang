@@ -19,7 +19,7 @@ SdLoop(port: i64): core.IoAddr {
     var ip: [16]u8 = [0; 16]
     ip[0] = 127
     ip[3] = 1
-    return core.IoAddr(ip: ip, port: Trunc[u16](port), v6: false, zone: 0)
+    return core.IoAddr(ip, port: Trunc[u16](port), v6: false, zone: 0)
 }
 
 test "main alone in a Sim: a datagram receive with nothing sent ends Canceled at its scope's 20 ms deadline, and the scope is Expired" (sys: &System) {
@@ -101,9 +101,7 @@ SdHugeSleep(io: Io): u32 {
 // SdTicks sleeps 1 ms n times.
 SdTicks(io: Io, n: int) {
     for _ in 0..n {
-        io.Sleep(time.Millis(1)) else {
-            return
-        }
+        io.Sleep(time.Millis(1)) else return
     }
 }
 
@@ -155,9 +153,7 @@ test "under a Sim a sleep of the largest Duration does not overflow the clock: m
 SdYields(io: Io, cap: int): int {
     var n := 0
     for n < cap {
-        io.Yield() else {
-            return n
-        }
+        io.Yield() else return n
         n += 1
     }
     return n

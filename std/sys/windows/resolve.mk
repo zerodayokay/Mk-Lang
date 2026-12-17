@@ -77,10 +77,16 @@ SubmitResolve(op: *Op, o: *u8): bool {
         // Armed before the call: the routine may run before it returns.
         // Edge: SC with the routine's and the cancel's Cas.
         (*ProcState(o)).Store(ProcArmed)
-        get := raw.Read(raw.PtrCast[u64, fn(*u16, *u16, u32, *u8, *u8, *u8, *u8, *u8, fn(u32, u32, *u8), *u8): i32](
+        get := raw.Read(raw.PtrCast[
+            u64,
+            fn(*u16, *u16, u32, *u8, *u8, *u8, *u8, *u8, fn(u32, u32, *u8), *u8): i32,
+        ](
             WsFn(WsGetAddrInfoEx)))
         e := Trunc[u32](i64(get(name, raw.Null[u16](), NameNamespaceAll, raw.Null[u8](), hints,
-            raw.Offset(o, OsResolveList), raw.Null[u8](), o, ResolveDone, raw.Offset(o, OsResolveCancel))))
+            raw.Offset(o, OsResolveList), raw.Null[u8](), o, ResolveDone, raw.Offset(
+                o,
+                OsResolveCancel,
+        ))))
         if e == WsaIoPending {
             // From here op is the routine's and the dequeuer's: o is not
             // touched again on this path.

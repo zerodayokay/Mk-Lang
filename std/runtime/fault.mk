@@ -179,7 +179,7 @@ export AddFaultFilter(f: fn(&FaultContext): FaultAction): FilterId {
     if id == 0 {
         raw.Fail(8, "runtime.AddFaultFilter: out of memory")
     }
-    return FilterId(id: id)
+    return FilterId(id)
 }
 
 /// Removes the filter registration id so future faults no longer call it,

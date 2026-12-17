@@ -30,7 +30,10 @@ export struct Sha1State {
 
 /// Returns the state of the empty message. O(1); allocates nothing.
 export Sha1State.New(): Sha1State {
-    return Sha1State(h: [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0], buf: [0; 64], n: 0, total: 0)
+    return Sha1State(
+        h: [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0],
+        ..zero
+    )
 }
 
 // Sha1Ch is one round with FIPS 180-4's Ch (rounds 0 to 19), written for

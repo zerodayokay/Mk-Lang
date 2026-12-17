@@ -7,23 +7,17 @@
 // RefusesRfc3339, RefusesHttpDate and RefusesDuration are whether the parser
 // refuses s.
 RefusesRfc3339(s: str): bool {
-    _ = ParseRfc3339(s) else {
-        return true
-    }
+    _ = ParseRfc3339(s) else return true
     return false
 }
 
 RefusesHttpDate(s: str): bool {
-    _ = ParseHttpDate(s) else {
-        return true
-    }
+    _ = ParseHttpDate(s) else return true
     return false
 }
 
 RefusesDuration(s: str): bool {
-    _ = ParseDuration(s) else {
-        return true
-    }
+    _ = ParseDuration(s) else return true
     return false
 }
 
@@ -54,9 +48,7 @@ CodeOf(e: Error | OutOfMemory): int {
 // FromDateCode is CodeOf of FromDate's error at the local time given, 0
 // when it succeeds.
 FromDateCode(y: i32, mo: int, d: int, h: int, mi: int, z: &Zone): int {
-    _ = FromDate(y, mo, d, h, mi, 0, 0, z) else e {
-        return CodeOf(e)
-    }
+    _ = FromDate(y, mo, d, h, mi, 0, 0, z) else e return CodeOf(e)
     return 0
 }
 
@@ -99,7 +91,11 @@ test "RFC 3339's examples parse and Time formats them back" (sys: &System) {
 
 test "HTTP dates in their three forms" (sys: &System) {
     want: i64 = 784_111_777
-    for s in ["Sun, 06 Nov 1994 08:49:37 GMT", "Sunday, 06-Nov-94 08:49:37 GMT", "Sun Nov  6 08:49:37 1994"] {
+    for s in [
+        "Sun, 06 Nov 1994 08:49:37 GMT",
+        "Sunday, 06-Nov-94 08:49:37 GMT",
+        "Sun Nov  6 08:49:37 1994",
+    ] {
         t := ParseHttpDate(s) else {
             Assert(false)
             return
@@ -127,9 +123,7 @@ test "RFC 850's two-digit year reads 69 to 99 as the 1900s and 00 to 68 as the 2
 
 // HttpYear is the UTC year of the HTTP date s, 0 when it is refused.
 HttpYear(s: str): i32 {
-    t := ParseHttpDate(s) else {
-        return 0
-    }
+    t := ParseHttpDate(s) else return 0
     utc := Zone.Utc()
     return t.In(&utc).year
 }
@@ -142,9 +136,9 @@ test "Add, Sub and FromUnix saturate; Date.Time never panics" {
     Assert(max.Sub(min).Nanos() == 9_223_372_036_854_775_807)
     Assert(FromUnix(9_223_372_037, 0).Eq(&max))
     Assert(FromUnix(-9_223_372_037_000, 0).Eq(&min))
-    d := Date(year: 2024, month: 9_223_372_036_854_775_807, day: 1, hour: 0, minute: 0, second: 0, nanos: 0, weekday: 0, year_day: 0, offset_seconds: 0)
+    d := Date(year: 2024, month: 9_223_372_036_854_775_807, day: 1, ..zero)
     Assert(d.Time().Eq(&max))
-    e := Date(year: 2024, month: 14, day: 0, hour: -1, minute: 60, second: 0, nanos: 0, weekday: 0, year_day: 0, offset_seconds: 3600)
+    e := Date(year: 2024, month: 14, hour: -1, minute: 60, offset_seconds: 3600, ..zero)
     // February 0 of 2025 is January 31; -1 h + 60 min is midnight; less
     // the offset of one hour.
     Assert(e.Time().Unix() == DaysFromCivil(2025, 1, 31) * 86_400 - 3600)
@@ -293,18 +287,12 @@ TdgDelete(dst: mut []u8, b: []u8, p: int): int {
 // TdgParsed is the Unix seconds the parser named by http (ParseHttpDate,
 // else ParseRfc3339) reads from b, none when it refuses b.
 TdgParsed(http: bool, b: []u8): ?i64 {
-    s := str.From(b) else {
-        return none
-    }
+    s := str.From(b) else return none
     if http {
-        t := ParseHttpDate(s) else {
-            return none
-        }
+        t := ParseHttpDate(s) else return none
         return some(t.Unix())
     }
-    t := ParseRfc3339(s) else {
-        return none
-    }
+    t := ParseRfc3339(s) else return none
     return some(t.Unix())
 }
 
@@ -363,7 +351,10 @@ TdgRfcMatches(f: [8]int): bool {
         Put2(mut b, TdgRfcAt[j], f[j])
     }
     got := TdgParsed(false, &b)
-    ok := f[0] >= 1677 && f[0] <= 2261 && f[1] >= 1 && f[1] <= 12 && f[2] >= 1 && f[2] <= DaysIn(Cast[i64](f[0]), f[1]) && f[3] <= 23 && f[4] <= 59 && f[5] <= 59 && f[6] <= 23 && f[7] <= 59
+    ok := f[0] >= 1677 && f[0] <= 2261 && f[1] >= 1 && f[1] <= 12 && f[2] >= 1 && f[2] <= DaysIn(
+        Cast[i64](f[0]),
+        f[1],
+    ) && f[3] <= 23 && f[4] <= 59 && f[5] <= 59 && f[6] <= 23 && f[7] <= 59
     if !ok {
         return got.IsNone()
     }
@@ -407,8 +398,18 @@ test "ParseRfc3339 refuses a non-digit or short field and reads every value of e
 // The HTTP date forms: IMF-fixdate, RFC 850's and asctime's with a
 // two-digit day and with a one-digit day after a space; TdgHttpAt is each
 // form's day, year, hour, minute and second positions.
-const TdgHttpText: [4]str = ["Sun, 06 Nov 1994 08:49:37 GMT", "Sunday, 06-Nov-94 08:49:37 GMT", "Sun Nov 06 08:49:37 1994", "Sun Nov  6 08:49:37 1994"]
-const TdgHttpAt: [4][5]int = [[5, 12, 17, 20, 23], [8, 15, 18, 21, 24], [8, 20, 11, 14, 17], [9, 20, 11, 14, 17]]
+const TdgHttpText: [4]str = [
+    "Sun, 06 Nov 1994 08:49:37 GMT",
+    "Sunday, 06-Nov-94 08:49:37 GMT",
+    "Sun Nov 06 08:49:37 1994",
+    "Sun Nov  6 08:49:37 1994",
+]
+const TdgHttpAt: [4][5]int = [
+    [5, 12, 17, 20, 23],
+    [8, 15, 18, 21, 24],
+    [8, 20, 11, 14, 17],
+    [9, 20, 11, 14, 17],
+]
 
 // TdgHttpMatches writes the fields f (day, year, hour, minute, second)
 // into form's text and is whether ParseHttpDate gives the instant they

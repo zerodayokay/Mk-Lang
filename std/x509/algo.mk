@@ -96,7 +96,10 @@ SigAlgOf(der: []u8, ai: &El): Malformed!u8 {
         // getSignatureAlgorithmFromAI makes any other form unknown.
         return if has { AlgUnknown } else { AlgEd25519 }
     }
-    if Same(o, &OidRsaSha1) || Same(o, &OidRsaMd5) || Same(o, &OidRsaMd2) || Same(o, &OidEcdsaSha1) {
+    if Same(o, &OidRsaSha1) || Same(o, &OidRsaMd5) || Same(o, &OidRsaMd2) || Same(
+        o,
+        &OidEcdsaSha1,
+    ) {
         return AlgWeak
     }
     if Same(o, &OidRsaPss) && has {
@@ -126,13 +129,9 @@ HashAi(der: []u8, e: &El): int {
         return 0
     }
     var c := Inside(der, e)
-    oe := c.Want(6, false) else {
-        return 0
-    }
+    oe := c.Want(6, false) else return 0
     if c.More() {
-        p := c.Next() else {
-            return 0
-        }
+        p := c.Next() else return 0
         if p.class != 0 || p.tag != 5 || p.cons || p.end != p.at {
             return 0
         }

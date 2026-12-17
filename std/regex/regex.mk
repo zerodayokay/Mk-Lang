@@ -93,7 +93,20 @@ CompileIn(a: &Arena, pattern: str, max: int): Error!Regex from a {
     edges := try a.Slice[Edge](p.edges.Len())
     edges.CopyFrom(p.edges)
     fl := FixedLen(&t, t.root)
-    return Regex(insts: insts[..], edges: edges[..], names: try KeptNames(a, t.names), groups: t.groups, start: p.start, anchor: anchor, dfa: try KeptDfa(a, d), rdfa: try KeptDfa(a, r), prefix: pre, pair: PairOf(pre), alt: alts[..], fixed_len: if fl > 0 { fl } else { 0 })
+    return Regex(
+        insts: insts[..],
+        edges: edges[..],
+        names: try KeptNames(a, t.names),
+        groups: t.groups,
+        start: p.start,
+        anchor,
+        dfa: try KeptDfa(a, d),
+        rdfa: try KeptDfa(a, r),
+        prefix: pre,
+        pair: PairOf(pre),
+        alt: alts[..],
+        fixed_len: if fl > 0 { fl } else { 0 },
+    )
 }
 
 // FixedLen returns the exact byte length of every match of node i, or -1 if
@@ -181,7 +194,15 @@ KeptDfa(a: &Arena, d: Dfa): OutOfMemory!Dfa from a {
         cls.CopyFrom(d.cls)
         trans.CopyFrom(d.trans)
     }
-    return Dfa(ok: d.ok, cls: cls[..], trans: trans[..], starts: d.starts, eot: d.eot, stride: d.stride, top: d.top)
+    return Dfa(
+        ok: d.ok,
+        cls: cls[..],
+        trans: trans[..],
+        starts: d.starts,
+        eot: d.eot,
+        stride: d.stride,
+        top: d.top,
+    )
 }
 
 // RevDfa is the reverse DFA of t, or off when the reversed program is
@@ -189,8 +210,7 @@ KeptDfa(a: &Arena, d: Dfa): OutOfMemory!Dfa from a {
 RevDfa(a: &Arena, t: Tree, off: Dfa, max: int): OutOfMemory!Dfa from a, t, off {
     q := CompileTree(a, t, true) else e {
         match e {
-            Syntax(offset) {
-                _ = offset
+            Syntax(..) {
                 return off
             }
             TooLarge {
@@ -347,7 +367,7 @@ ExtractBranch(t: &Tree, raw_id: int, brs: mut [4]PreBranch, out: mut int): bool 
             if *out + 2 > 4 {
                 return false
             }
-            var list0: [16]PreCheck = [PreCheck(off: 0, want: 0, fold: 0); 16]
+            var list0: [16]PreCheck = Zero()
             var n0 := 0
             var off0 := 0
             for k in nd.a + 1..nd.a + nd.b {
@@ -355,7 +375,7 @@ ExtractBranch(t: &Tree, raw_id: int, brs: mut [4]PreBranch, out: mut int): bool 
                     break
                 }
             }
-            var list1: [16]PreCheck = [PreCheck(off: 0, want: 0, fold: 0); 16]
+            var list1: [16]PreCheck = Zero()
             var n1 := 0
             var off1 := 0
             if CollectChecks(t, first.a, mut off1, mut list1, mut n1) {
@@ -377,7 +397,7 @@ ExtractBranch(t: &Tree, raw_id: int, brs: mut [4]PreBranch, out: mut int): bool 
     if *out >= 4 {
         return false
     }
-    var list: [16]PreCheck = [PreCheck(off: 0, want: 0, fold: 0); 16]
+    var list: [16]PreCheck = Zero()
     var n := 0
     var off := 0
     _ = CollectChecks(t, id, mut off, mut list, mut n)
@@ -463,8 +483,7 @@ CollectChecks(t: &Tree, id: int, off: mut int, list: mut [16]PreCheck, n: mut in
 // so checks 0..3 drive the SIMD prefilter and checks 4..len-1 verify candidates
 // in place.
 PickChecks(list: &[16]PreCheck, n: int): PreBranch {
-    z := PreCheck(off: 0, want: 0, fold: 0)
-    var br := PreBranch(len: 0, c: [z; 8])
+    var br := Zero[PreBranch]()
     take := if n < 8 { n } else { 8 }
     var used: [16]bool = [false; 16]
     for j in 0..take {
@@ -498,8 +517,13 @@ Regex.Next(&self, s: str, pos: int): ?Hit {
             if e < 0 {
                 return none
             }
-            lo := if self.fixed_len > 0 { e - self.fixed_len } else { ScanRev(&self.rdfa, b, pos, e) }
-            return some(Hit(lo: lo, hi: e, g0: -1, g1: -1))
+            lo := if self.fixed_len > 0 { e - self.fixed_len } else { ScanRev(
+                &self.rdfa,
+                b,
+                pos,
+                e,
+            ) }
+            return some(Hit(lo, hi: e, g0: -1, g1: -1))
         }
         if Scan(&self.dfa, s, pos, true, self.prefix, self.pair, self.alt) < 0 {
             return none
@@ -535,9 +559,7 @@ export Regex.IsMatch(&self, s: str): bool {
 /// Find gives the leftmost-first match, or none. O(n) with the DFAs, O(n x
 /// program) with the Pike VM; allocates nothing.
 export Regex.Find(&self, s: str): ?Match {
-    h := self.Next(s, 0) else {
-        return none
-    }
+    h := self.Next(s, 0) else return none
     return some(Match(lo: h.lo, hi: h.hi))
 }
 
@@ -553,9 +575,7 @@ export Regex.FindAll(&self, a: &Arena, s: str): OutOfMemory!List[Match] from a {
     var pos := 0
     var prev := -1
     for pos <= n {
-        h := self.Next(s, pos) else {
-            break
-        }
+        h := self.Next(s, pos) else break
         accept := h.hi != pos || h.lo != prev
         pos = if h.hi == pos { NextScalar(b, pos) } else { h.hi }
         prev = h.hi
@@ -572,9 +592,7 @@ export Regex.FindAll(&self, a: &Arena, s: str): OutOfMemory!List[Match] from a {
 /// no part, for an i that names no group, or for an m outside s. One
 /// anchored run over the match; allocates nothing.
 export Regex.Group(&self, s: str, m: Match, i: int): ?str from s {
-    g := self.Span(s.AsBytes(), m, i) else {
-        return none
-    }
+    g := self.Span(s.AsBytes(), m, i) else return none
     return some(s[g.lo..g.hi])
 }
 
@@ -601,9 +619,7 @@ Regex.Span(&self, b: []u8, m: Match, i: int): ?Match {
         }
         return some(Match(lo: bt.g0, hi: bt.g1))
     }
-    h := Pike(self, b, m.lo, true, i, false) else {
-        return none
-    }
+    h := Pike(self, b, m.lo, true, i, false) else return none
     if h.hi != m.hi || h.g0 < 0 || h.g1 < 0 {
         return none
     }
@@ -659,9 +675,7 @@ export Regex.Replace(&self, a: &Arena, s: str, with: str): OutOfMemory!str from 
         var last := 0
         var pos := 0
         for pos <= n {
-            h := self.Next(s, pos) else {
-                break
-            }
+            h := self.Next(s, pos) else break
             if h.lo > last {
                 try out.Push(s[last..h.lo])
             }
@@ -688,12 +702,14 @@ export Regex.Replace(&self, a: &Arena, s: str, with: str): OutOfMemory!str from 
     var last := 0
     var pos := 0
     for pos <= n {
-        h := self.Next(s, pos) else {
-            break
-        }
+        h := self.Next(s, pos) else break
         try parts.Push(Piece(src: 0, lo: last, hi: h.lo))
         if h.hi > last || h.lo == 0 {
-            ok := if caps.w > 0 { try caps.Run(self, b, h.lo) && caps.best[1] == h.hi } else { false }
+            ok := if caps.w > 0 { try caps.Run(
+                self,
+                b,
+                h.lo,
+            ) && caps.best[1] == h.hi } else { false }
             try self.Expand(mut parts, b, with.AsBytes(), Match(lo: h.lo, hi: h.hi), &caps, ok)
         }
         last = h.hi
@@ -740,7 +756,15 @@ Regex.Ref(&self, b: []u8, m: Match, k: int, caps: &Caps, ok: bool): ?Match {
 }
 
 // Expand adds the pieces of template w for match m of b, as Go's expand.
-Regex.Expand(&self, parts: mut List[Piece], b: []u8, w: []u8, m: Match, caps: &Caps, ok: bool): OutOfMemory!void {
+Regex.Expand(
+    &self,
+    parts: mut List[Piece],
+    b: []u8,
+    w: []u8,
+    m: Match,
+    caps: &Caps,
+    ok: bool,
+): OutOfMemory!void {
     var lit := 0
     var i := 0
     for i < w.Len() {
@@ -838,5 +862,5 @@ Extract(w: []u8, i: int): (ok: bool, lo: int, hi: int, num: int, rest: int) {
     if w[lo] == b'0' && hi - lo > 1 {
         num = -1
     }
-    return (ok: true, lo: lo, hi: hi, num: num, rest: j)
+    return (ok: true, lo, hi, num, rest: j)
 }

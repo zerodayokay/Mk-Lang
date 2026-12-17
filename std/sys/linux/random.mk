@@ -22,7 +22,15 @@ export Random(buf: mut []u8): bool {
         }
         var r := 0
         unsafe "system call; buf holds off + n bytes" {
-            r = Syscall(Nrs().getrandom, raw.Addr(raw.Offset(raw.DataMut(buf), off)), Trunc[uint](n), 0, 0, 0, 0)
+            r = Syscall(
+                Nrs().getrandom,
+                raw.Addr(raw.Offset(raw.DataMut(buf), off)),
+                Trunc[uint](n),
+                0,
+                0,
+                0,
+                0,
+            )
         }
         if r == -4 || r == -11 {
             continue

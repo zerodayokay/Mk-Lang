@@ -58,7 +58,7 @@ linear struct CpTok {
 }
 
 CpOpen(n: int): CpTok {
-    return CpTok(n: n)
+    return CpTok(n)
 }
 
 CpClose(t: CpTok): int {
@@ -67,7 +67,7 @@ CpClose(t: CpTok): int {
 }
 
 CpDrop(t: CpTok) {
-    CpTok(n: _) := t
+    CpTok(..) := t
 }
 
 // CpZ is a zero-size element.

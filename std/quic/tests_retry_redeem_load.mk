@@ -19,11 +19,19 @@ import std.net
 import std.sim
 
 RlV4(d: u16, port: u16): net.Addr {
-    return net.Addr(ip: [192, 0, Trunc[u8](d >> 8), Trunc[u8](d), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], port: port, v6: false)
+    return net.Addr(
+        ip: [192, 0, Trunc[u8](d >> 8), Trunc[u8](d), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        port,
+        v6: false,
+    )
 }
 
 RlV6(d: u16, port: u16): net.Addr {
-    return net.Addr(ip: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Trunc[u8](d >> 8), Trunc[u8](d)], port: port, v6: true)
+    return net.Addr(
+        ip: [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Trunc[u8](d >> 8), Trunc[u8](d)],
+        port,
+        v6: true,
+    )
 }
 
 RlValid(r: RetryTokenResult): bool {
@@ -44,7 +52,7 @@ RlInvalid(r: RetryTokenResult): bool {
 // it is valid once and refused when presented again.
 RlRedeemOnce(io: Io, key: mut RetryTokenKey, cli: &net.Addr, odcid: &Cid, at_ns: i64, use_ns: i64) {
     var tok: [MaxRetryTokenLen]u8 = [0; MaxRetryTokenLen]
-    n := MakeRetryToken(io, &*key, cli, odcid, at_ns, mut tok)
+    n := MakeRetryToken(io, &key, cli, odcid, at_ns, mut tok)
     Assert(n > 0)
     Assert(RlValid(key.Redeem(tok[0..n], cli, use_ns, RetryTokenMaxAgeNs)))
     Assert(RlInvalid(key.Redeem(tok[0..n], cli, use_ns, RetryTokenMaxAgeNs)))
@@ -72,7 +80,10 @@ test "a slow client's Retry token survives fast redemptions during its round tri
             slow_n := MakeRetryToken(io, &key, &slow_cli, &odcid, base, mut slow)
             Assert(slow_n > 0)
             for i in 1..rtts[r] {
-                fast_cli := if v == 0 { RlV4(Trunc[u16](2 + i), 2222) } else { RlV6(Trunc[u16](2 + i), 2222) }
+                fast_cli := if v == 0 { RlV4(
+                    Trunc[u16](2 + i),
+                    2222,
+                ) } else { RlV6(Trunc[u16](2 + i), 2222) }
                 at := base + i64(i) * ms
                 RlRedeemOnce(io, mut key, &fast_cli, &odcid, at, at + 20 * ms)
             }
@@ -149,13 +160,26 @@ test "slow clients' Retry tokens stay valid under 1,000 redemptions a second pas
         // The slow token issued 300 ms ago comes back now.
         if i >= 300 && (i - 300) % 100 == 0 {
             s := ((i - 300) / 100) % 4
-            Assert(RlValid(key.Redeem(slow[s][0..slow_n[s]], &slow_cli[s], now, RetryTokenMaxAgeNs)))
-            Assert(RlInvalid(key.Redeem(slow[s][0..slow_n[s]], &slow_cli[s], now, RetryTokenMaxAgeNs)))
+            Assert(RlValid(key.Redeem(
+                slow[s][0..slow_n[s]],
+                &slow_cli[s],
+                now,
+                RetryTokenMaxAgeNs,
+            )))
+            Assert(RlInvalid(key.Redeem(
+                slow[s][0..slow_n[s]],
+                &slow_cli[s],
+                now,
+                RetryTokenMaxAgeNs,
+            )))
             slow_ok += 1
         }
         if i % 100 == 0 {
             s := (i / 100) % 4
-            slow_cli[s] = if (i / 100) % 2 == 0 { RlV4(Trunc[u16](i / 100), 5555) } else { RlV6(Trunc[u16](i / 100), 5555) }
+            slow_cli[s] = if (i / 100) % 2 == 0 { RlV4(
+                Trunc[u16](i / 100),
+                5555,
+            ) } else { RlV6(Trunc[u16](i / 100), 5555) }
             slow_n[s] = MakeRetryToken(io, &key, &slow_cli[s], &odcid, now, mut slow[s])
             Assert(slow_n[s] > 0)
         }
@@ -210,7 +234,12 @@ test "every Retry token replay is refused after the redeemed-token table turns o
     Assert(key.seen_n == RetryRedeemCap)
     end := base + i64(total) * ms + 40 * ms
     for j in 0..64 {
-        Assert(RlInvalid(key.Redeem(first[j][0..first_n[j]], &first_cli[j], end, RetryTokenMaxAgeNs)))
+        Assert(RlInvalid(key.Redeem(
+            first[j][0..first_n[j]],
+            &first_cli[j],
+            end,
+            RetryTokenMaxAgeNs,
+        )))
         Assert(RlInvalid(key.Redeem(last[j][0..last_n[j]], &last_cli[j], end, RetryTokenMaxAgeNs)))
     }
     Assert(key.seen_n == RetryRedeemCap)

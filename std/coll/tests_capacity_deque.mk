@@ -35,7 +35,20 @@ CpFit(n: int): int {
 }
 
 // CpRings are the layouts: (cap, k, b, r), r the count reserved.
-const CpRings: [12][4]int = [[8, 1, 5, 3], [8, 1, 5, 20], [8, 5, 1, 3], [8, 5, 1, 20], [8, 4, 4, 1], [8, 4, 4, 9], [8, 0, 6, 2], [8, 0, 6, 3], [8, 3, 0, 40], [4, 0, 0, 3], [0, 0, 0, 5], [16, 9, 6, 17]]
+const CpRings: [12][4]int = [
+    [8, 1, 5, 3],
+    [8, 1, 5, 20],
+    [8, 5, 1, 3],
+    [8, 5, 1, 20],
+    [8, 4, 4, 1],
+    [8, 4, 4, 9],
+    [8, 0, 6, 2],
+    [8, 0, 6, 3],
+    [8, 3, 0, 40],
+    [4, 0, 0, 3],
+    [0, 0, 0, 5],
+    [16, 9, 6, 17],
+]
 
 // CpSameFrom checks that front and back, read in order, are the values
 // from -k up.
@@ -110,7 +123,14 @@ CpDequeShrink(ar: &Arena, cap: int, k: int, b: int, p: int, last: bool): OutOfMe
 
 // CpHeapDequeReserve is CpDequeReserve on an allocator whose live bytes c
 // counts, and then shrinks the deque back to fit.
-CpHeapDequeReserve(c: &mem.Counting, a: &Alloc, cap: int, k: int, b: int, r: int): OutOfMemory!void {
+CpHeapDequeReserve(
+    c: &mem.Counting,
+    a: &Alloc,
+    cap: int,
+    k: int,
+    b: int,
+    r: int,
+): OutOfMemory!void {
     var d := try HeapDeque[int].WithCapacity(a, cap)
     onerr d.Free(a)
     Assert(d.Cap() == cap && c.Bytes() == cap * 8)

@@ -60,7 +60,10 @@ test "sRGB and linear twins match symmetrically" {
 }
 
 test "guaranteed capabilities and vertex formats" {
-    Assert(CapsSatisfyGuaranteed(RowOf(TextureFormat.Rgba8Unorm).guaranteed, RowOf(TextureFormat.Rgba8Unorm).guaranteed))
+    Assert(CapsSatisfyGuaranteed(
+        RowOf(TextureFormat.Rgba8Unorm).guaranteed,
+        RowOf(TextureFormat.Rgba8Unorm).guaranteed,
+    ))
     var weak := RowOf(TextureFormat.Rgba8Unorm).guaranteed
     weak.blendable = false
     Assert(!CapsSatisfyGuaranteed(weak, RowOf(TextureFormat.Rgba8Unorm).guaranteed))

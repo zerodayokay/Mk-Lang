@@ -54,7 +54,12 @@ export plain view struct ListFormat {
 }
 
 /// Constructs a `ListFormat` for `res`, `kind`, and `style`.
-export ListFormat.New(p: &blob.Provider, res: &locale.ResolvedLocale, kind: ListType, style: ListStyle): ListFormat from p {
+export ListFormat.New(
+    p: &blob.Provider,
+    res: &locale.ResolvedLocale,
+    kind: ListType,
+    style: ListStyle,
+): ListFormat from p {
     tidx := match kind {
         .Conjunction { 0 }
         .Disjunction { 3 }
@@ -91,7 +96,7 @@ export ListFormat.New(p: &blob.Provider, res: &locale.ResolvedLocale, kind: List
             cur = p.ParentOf(cur)
         }
     }
-    return ListFormat(start_pat: start_pat, mid_pat: mid_pat, end_pat: end_pat, pair_pat: pair_pat)
+    return ListFormat(start_pat, mid_pat, end_pat, pair_pat)
 }
 
 // Finds byte offsets of "{0}" and "{1}" in a binary list pattern and extracts

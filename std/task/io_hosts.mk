@@ -29,7 +29,10 @@ struct HostsTestState {
     path_len: raw.Atomic[u64]
 }
 
-var HostsTest: HostsTestState = HostsTestState(path_at: raw.Atomic[u64].New(0), path_len: raw.Atomic[u64].New(0))
+var HostsTest: HostsTestState = HostsTestState(
+    path_at: raw.Atomic[u64].New(0),
+    path_len: raw.Atomic[u64].New(0),
+)
 
 // HostsArgs is a hosts job's frame record (op.buf points at it): the block,
 // the name, and the caller's out with the count found.
@@ -217,7 +220,7 @@ HostsScan(t: []u8, name: []u8, out: mut []core.IoAddr): int {
         // Fields of t[i..line_end], split on spaces and tabs.
         var f := i
         var first := true
-        var addr := sys.SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+        var addr := Zero[sys.SockAddr]()
         var ok := false
         for f < line_end {
             for f < line_end && (t[f] == 32 || t[f] == 9 || t[f] == 13) {
@@ -257,7 +260,7 @@ NativeResolveAll(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
     if b.Len() == 0 || b.Len() > 253 {
         return ErrOf(core.SysErr.InvalidAddress)
     }
-    var one := sys.SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0)
+    var one := Zero[sys.SockAddr]()
     if ParseHostIp(b, mut one) {
         if out.Len() == 0 {
             return NoErr(0)
@@ -284,7 +287,10 @@ NativeResolveAll(io: Io, host: str, out: mut []core.IoAddr): core.IoResult {
     }
     var op := sys.NewOp(sys.OpOpen, 0)
     if PollBackend() == 1 {
-        var a := ResolveArgs(addrs: [sys.SockAddr(family: 0, port: 0, addr: [0; 16], scope_id: 0); MaxAnswers], n: 0)
+        var a := ResolveArgs(
+            addrs: [Zero[sys.SockAddr](); MaxAnswers],
+            n: 0,
+        )
         a.n = out.Len()
         if a.n > MaxAnswers {
             a.n = MaxAnswers

@@ -95,7 +95,14 @@ GrowFrameScratch(a: &Alloc, out: mut HeapList[SentFrame], n: int): OutOfMemory!v
     }
 }
 
-ApplyAck(e: mut Engine, space: Space, ranges: []AckRange, delay: time.Duration, largest: i64, now: time.Instant): Error!void {
+ApplyAck(
+    e: mut Engine,
+    space: Space,
+    ranges: []AckRange,
+    delay: time.Duration,
+    largest: i64,
+    now: time.Instant,
+): Error!void {
     a := e.h.Alloc()
     n := e.rec.spaces[SpaceIndex(space)].frm_len
     try GrowFrameScratch(a, mut e.ack_frames, n)
@@ -122,7 +129,7 @@ ApplyAck(e: mut Engine, space: Space, ranges: []AckRange, delay: time.Duration, 
 IsAllowedHandshakeFrame(f: &QFrame): (ok: bool, frame_type: u64) {
     return match f {
         .Padding | .Ping | .Ack | .Crypto { (ok: true, frame_type: 0) }
-        .ConnectionClose(code: _, frame_type: _, reason: _, app) {
+        .ConnectionClose(app, ..) {
             if *app {
                 (ok: false, frame_type: FrameConnectionCloseApp)
             } else {
@@ -135,10 +142,16 @@ IsAllowedHandshakeFrame(f: &QFrame): (ok: bool, frame_type: u64) {
         .Stream { (ok: false, frame_type: FrameStreamBase) }
         .MaxData { (ok: false, frame_type: FrameMaxData) }
         .MaxStreamData { (ok: false, frame_type: FrameMaxStreamData) }
-        .MaxStreams(bidi, max: _) { (ok: false, frame_type: if *bidi { FrameMaxStreamsBidi } else { FrameMaxStreamsUni }) }
+        .MaxStreams(
+            bidi,
+            ..
+        ) { (ok: false, frame_type: if *bidi { FrameMaxStreamsBidi } else { FrameMaxStreamsUni }) }
         .DataBlocked { (ok: false, frame_type: FrameDataBlocked) }
         .StreamDataBlocked { (ok: false, frame_type: FrameStreamDataBlocked) }
-        .StreamsBlocked(bidi, max: _) { (ok: false, frame_type: if *bidi { FrameStreamsBlockedBidi } else { FrameStreamsBlockedUni }) }
+        .StreamsBlocked(bidi, ..) { (
+            ok: false,
+            frame_type: if *bidi { FrameStreamsBlockedBidi } else { FrameStreamsBlockedUni },
+        ) }
         .NewConnectionId { (ok: false, frame_type: FrameNewConnectionId) }
         .RetireConnectionId { (ok: false, frame_type: FrameRetireConnectionId) }
         .PathChallenge { (ok: false, frame_type: FramePathChallenge) }
@@ -204,21 +217,15 @@ ApplyFrames(
     now: time.Instant,
 ): Error!(ack_eliciting: bool, non_probing: bool) {
     _ = pn
-    var ranges: [256]AckRange = [AckRange(lo: 0, hi: 0); 256]
+    var ranges: [256]AckRange = [Zero[AckRange](); 256]
     // Pre-validate Initial and Handshake payloads before any mutation so
     // an invalid later frame leaves no partial state.
     if space != Space.App {
         var vit := FrameIter.New(payload, !e.is_server)
-        for {
-            f := try vit.Next(mut ranges)
-            match f {
-                none { break }
-                some(frame) {
-                    leg := IsAllowedHandshakeFrame(&frame)
-                    if !leg.ok {
-                        fail TransportError(code: ErrProtocolViolation, frame: leg.frame_type)
-                    }
-                }
+        for frame := try vit.Next(mut ranges) {
+            leg := IsAllowedHandshakeFrame(&frame)
+            if !leg.ok {
+                fail TransportError(code: ErrProtocolViolation, frame: leg.frame_type)
             }
         }
     }
@@ -232,11 +239,7 @@ ApplyFrames(
         none { DefaultAckDelayExponent }
     }
 
-    for {
-        f := try it.Next(mut ranges)
-        frame := f else {
-            break
-        }
+    for frame := try it.Next(mut ranges) {
         if space != Space.App {
             leg := IsAllowedHandshakeFrame(&frame)
             if !leg.ok {
@@ -250,7 +253,14 @@ ApplyFrames(
                 non_probing = true
             }
             .Ack(largest, delay, ranges: rcount) {
-                try ApplyAck(e, space, ranges[0..rcount], ScaleAckDelay(delay, peer_exp), largest, now)
+                try ApplyAck(
+                    e,
+                    space,
+                    ranges[0..rcount],
+                    ScaleAckDelay(delay, peer_exp),
+                    largest,
+                    now,
+                )
                 non_probing = true
             }
             .Crypto(offset, data) {
@@ -272,11 +282,9 @@ ApplyFrames(
                     try ProcessPostHandshakeCrypto(e)
                 }
             }
-            .ConnectionClose(code, frame_type, reason, app) {
-                _ = frame_type
-                _ = reason
+            .ConnectionClose(code, app, ..) {
                 e.close.OnPeerClose(code, app, now, e.rec.Pto())
-                e.hs_net_err = some(net.MuxClosed(code: code, app: app, peer: true))
+                e.hs_net_err = some(net.MuxClosed(code, app, peer: true))
                 e.RecomputeTimer(now)
                 non_probing = true
             }
@@ -374,7 +382,7 @@ ApplyFrames(
             }
         }
     }
-    return (ack_eliciting: ack_eliciting, non_probing: non_probing)
+    return (ack_eliciting, non_probing)
 }
 
 // Checks trailing 16 bytes of an unassociated/undecryptable datagram against
@@ -446,7 +454,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
 
     var pos := 0
     var first_pkt := true
-    var first_dcid := Cid(b: [0; MaxCidLen], n: 0)
+    var first_dcid := Zero[Cid]()
     var plain: [1500]u8 = [0; 1500]
 
     for pos < dgram.Len() {
@@ -476,12 +484,14 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                 e.RecomputeTimer(now)
                 break
             }
-            .Retry(version, dcid, scid, token, tag, packet) {
-                _ = version
+            .Retry(dcid, scid, token, tag, packet, ..) {
                 if e.is_server || !was_first || e.retry_received || e.any_pkt_processed {
                     break
                 }
-                if token.Len() == 0 || CidEqual(&scid, &e.orig_dcid) || !CidEqual(&dcid, &e.local_scid) {
+                if token.Len() == 0 || CidEqual(&scid, &e.orig_dcid) || !CidEqual(
+                    &dcid,
+                    &e.local_scid,
+                ) {
                     break
                 }
                 if !VerifyRetryTag(&e.orig_dcid, packet, &tag) {
@@ -550,9 +560,15 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                 pn_off := hdr.pn_offset
                 hdr_dcid := hdr.dcid
                 hdr_scid := hdr.scid
-                opened := e.keys.OpenLong(space, mut dgram[pos..pos + pkt_len], pn_off, largest_rx, mut plain) else err_open {
+                opened := e.keys.OpenLong(
+                    space,
+                    mut dgram[pos..pos + pkt_len],
+                    pn_off,
+                    largest_rx,
+                    mut plain,
+                ) else err_open {
                     code := match err_open {
-                        TransportError(code: c, frame: _) { c }
+                        TransportError(code: c, ..) { c }
                         _ { ErrProtocolViolation }
                     }
                     e.FailTransport(code, 0, now)
@@ -587,7 +603,16 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                             e.rec.SetServerAmpBlocked(false, now)
                             e.close.SetValidatedAddr(from)
                         }
-                        res := ApplyFrames(e, io, space, op.pn, &hdr_dcid, plain[0..op.plain_len], from, now) else err_f {
+                        res := ApplyFrames(
+                            e,
+                            io,
+                            space,
+                            op.pn,
+                            &hdr_dcid,
+                            plain[0..op.plain_len],
+                            from,
+                            now,
+                        ) else err_f {
                             match err_f {
                                 GapLimit {
                                     pos += pkt_len
@@ -610,8 +635,7 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                 }
                 pos += pkt_len
             }
-            .Short(hdr, packet) {
-                _ = packet
+            .Short(hdr, ..) {
                 if !e.is_server && !e.cids.HasLocalCid(&hdr.dcid) {
                     if was_first {
                         _ = CheckStatelessReset(e, dgram[..], now)
@@ -624,9 +648,17 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                 }
                 largest_rx := e.acks.Largest(Space.App) else { -1 }
                 next_w_pn := e.rec.PeekPn(Space.App)
-                opened := e.keys.OpenShort(mut dgram[pos..], &hdr, largest_rx, next_w_pn, now, e.rec.Pto(), mut plain) else err_open {
+                opened := e.keys.OpenShort(
+                    mut dgram[pos..],
+                    &hdr,
+                    largest_rx,
+                    next_w_pn,
+                    now,
+                    e.rec.Pto(),
+                    mut plain,
+                ) else err_open {
                     code := match err_open {
-                        TransportError(code: c, frame: _) { c }
+                        TransportError(code: c, ..) { c }
                         _ { ErrProtocolViolation }
                     }
                     e.FailTransport(code, 0, now)
@@ -643,7 +675,16 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                         if e.acks.IsDuplicate(Space.App, op.pn) {
                             break
                         }
-                        res := ApplyFrames(e, io, Space.App, op.pn, &hdr.dcid, plain[0..op.plain_len], from, now) else err_f {
+                        res := ApplyFrames(
+                            e,
+                            io,
+                            Space.App,
+                            op.pn,
+                            &hdr.dcid,
+                            plain[0..op.plain_len],
+                            from,
+                            now,
+                        ) else err_f {
                             match err_f {
                                 GapLimit { break }
                                 TransportError(code, frame) {
@@ -658,7 +699,15 @@ ProcessDatagram(e: mut Engine, io: Io, dgram: mut []u8, from: net.Addr, now: tim
                         }
                         _ = e.acks.Add(Space.App, op.pn, res.ack_eliciting, now)
                         if e.is_server {
-                            _ = e.path.OnPacket(io, from, dgram.Len(), op.pn, res.non_probing, e.rec.Pto(), now)
+                            _ = e.path.OnPacket(
+                                io,
+                                from,
+                                dgram.Len(),
+                                op.pn,
+                                res.non_probing,
+                                e.rec.Pto(),
+                                now,
+                            )
                         }
                         e.any_pkt_processed = true
                         e.RestartIdleOnRx(now)

@@ -300,5 +300,8 @@ LnPrecise(v: f64): (hi: f64, lo: f64) {
     a := TwoSum(kf * ExpL1, f64.FromBits(LogTable[row + 1]))
     c := TwoSum(a.hi, kf * ExpL2)
     d := TwoSum(c.hi, l1.hi)
-    return FastTwoSum(d.hi, a.lo + c.lo + d.lo + ((kf * ExpL3 + f64.FromBits(LogTable[row + 2])) + l1.lo))
+    return FastTwoSum(
+        d.hi,
+        a.lo + c.lo + d.lo + ((kf * ExpL3 + f64.FromBits(LogTable[row + 2])) + l1.lo),
+    )
 }

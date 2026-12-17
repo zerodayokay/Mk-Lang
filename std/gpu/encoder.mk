@@ -8,7 +8,6 @@
 // the device's active CommandStream, records the first misuse for Submit to
 // report, and rolls back resource states via the undo log on Abandon.
 
-import std.mem
 import std.gpu.dx
 import std.gpu.vk
 
@@ -70,19 +69,50 @@ Encoder.TransitionBuf(mut self, slot: u32, need: u16) {
     bug := st.planted_bug
     st.buffers.StampUse(slot, serial)
     buf := st.buffers.GetMut(slot)
-    TransitionBuffer(a, slot, mut buf.state, serial, need, mut st.stream.barriers, mut st.stream.undo, bug) else {
+    TransitionBuffer(
+        a,
+        slot,
+        mut buf.state,
+        serial,
+        need,
+        mut st.stream.barriers,
+        mut st.stream.undo,
+        bug,
+    ) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }
 }
 
-Encoder.TransitionTex(mut self, slot: u32, first_mip: int, mip_count: int, first_layer: int, layer_count: int, plane_mask: u8, need: u16) {
+Encoder.TransitionTex(
+    mut self,
+    slot: u32,
+    first_mip: int,
+    mip_count: int,
+    first_layer: int,
+    layer_count: int,
+    plane_mask: u8,
+    need: u16,
+) {
     a := self.dev.heap.Alloc()
     st := self.dev.state.Mut()
     serial := st.serials.next
     bug := st.planted_bug
     st.textures.StampUse(slot, serial)
     tex := st.textures.GetMut(slot)
-    TransitionTexture(a, slot, mut tex.state, first_mip, mip_count, first_layer, layer_count, plane_mask, need, mut st.stream.barriers, mut st.stream.undo, bug) else {
+    TransitionTexture(
+        a,
+        slot,
+        mut tex.state,
+        first_mip,
+        mip_count,
+        first_layer,
+        layer_count,
+        plane_mask,
+        need,
+        mut st.stream.barriers,
+        mut st.stream.undo,
+        bug,
+    ) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }
 }
@@ -94,13 +124,29 @@ Encoder.EmitBarriers(mut self, start_idx: int) {
         return
     }
     a := self.dev.heap.Alloc()
-    _ = st.stream.Write2(a, mut st.chunk_pool, PackHdr(OpBarrierRef, 2, 0, Cast[u32](start_idx)), PackU32Pair(Cast[u32](cnt), 0)) else {
+    _ = st.stream.Write2(
+        a,
+        mut st.chunk_pool,
+        PackHdr(OpBarrierRef, 2, 0, Cast[u32](start_idx)),
+        PackU32Pair(Cast[u32](cnt), 0),
+    ) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }
 }
 
-CheckCopyBuffer(st: &DeviceState, serial: u32, src: &Buffer, src_at: int, dst: &Buffer, dst_at: int, n: int): Invalid!(src_nh: u64, dst_nh: u64) {
-    if src.device != serial || dst.device != serial || !st.buffers.IsLive(src.slot, src.generation) || !st.buffers.IsLive(dst.slot, dst.generation) {
+CheckCopyBuffer(
+    st: &DeviceState,
+    serial: u32,
+    src: &Buffer,
+    src_at: int,
+    dst: &Buffer,
+    dst_at: int,
+    n: int,
+): Invalid!(src_nh: u64, dst_nh: u64) {
+    if src.device != serial || dst.device != serial || !st.buffers.IsLive(
+        src.slot,
+        src.generation,
+    ) || !st.buffers.IsLive(dst.slot, dst.generation) {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     sb := st.buffers.Get(src.slot)
@@ -122,7 +168,15 @@ export Encoder.CopyBuffer(mut self, src: &Buffer, src_at: int, dst: &Buffer, dst
     if self.dev.state.Ref().stream.HasError() {
         return
     }
-    (src_nh, dst_nh) := CheckCopyBuffer(self.dev.state.Ref(), self.dev.serial, src, src_at, dst, dst_at, n) else e {
+    (src_nh, dst_nh) := CheckCopyBuffer(
+        self.dev.state.Ref(),
+        self.dev.serial,
+        src,
+        src_at,
+        dst,
+        dst_at,
+        n,
+    ) else e {
         self.RecordMisuse(e.misuse)
         return
     }
@@ -144,8 +198,21 @@ export Encoder.CopyBuffer(mut self, src: &Buffer, src_at: int, dst: &Buffer, dst
     }
 }
 
-CheckCopyBufToTex(st: &DeviceState, serial: u32, src: &Buffer, layout: DataLayout, dst: TextureRegion, size: Extent): Invalid!(src_nh: u64, dst_nh: u64, pmask: u8) {
-    if src.device != serial || dst.texture.device != serial || !st.buffers.IsLive(src.slot, src.generation) || !st.textures.IsLive(dst.texture.slot, dst.texture.generation) {
+CheckCopyBufToTex(
+    st: &DeviceState,
+    serial: u32,
+    src: &Buffer,
+    layout: DataLayout,
+    dst: TextureRegion,
+    size: Extent,
+): Invalid!(src_nh: u64, dst_nh: u64, pmask: u8) {
+    if src.device != serial || dst.texture.device != serial || !st.buffers.IsLive(
+        src.slot,
+        src.generation,
+    ) || !st.textures.IsLive(
+        dst.texture.slot,
+        dst.texture.generation,
+    ) {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     sb := st.buffers.Get(src.slot)
@@ -156,15 +223,28 @@ CheckCopyBufToTex(st: &DeviceState, serial: u32, src: &Buffer, layout: DataLayou
     try ValidateTexRegion(dt.format, dt.width, dt.height, dt.layers, dt.mips, dt.samples, dst, size)
     _ = try ComputeCopyFootprint(dt.format, dst.aspect, layout, size, sb.size)
     pmask := try AspectMaskFor(dt.format, dst.aspect)
-    return (src_nh: sb.native_handle, dst_nh: dt.native_handle, pmask: pmask)
+    return (src_nh: sb.native_handle, dst_nh: dt.native_handle, pmask)
 }
 
 /// Copies buffer rows into a texture region. O(1).
-export Encoder.CopyBufferToTexture(mut self, src: &Buffer, layout: DataLayout, dst: TextureRegion, size: Extent) {
+export Encoder.CopyBufferToTexture(
+    mut self,
+    src: &Buffer,
+    layout: DataLayout,
+    dst: TextureRegion,
+    size: Extent,
+) {
     if self.dev.state.Ref().stream.HasError() {
         return
     }
-    (src_nh, dst_nh, pmask) := CheckCopyBufToTex(self.dev.state.Ref(), self.dev.serial, src, layout, dst, size) else e {
+    (src_nh, dst_nh, pmask) := CheckCopyBufToTex(
+        self.dev.state.Ref(),
+        self.dev.serial,
+        src,
+        layout,
+        dst,
+        size,
+    ) else e {
         self.RecordMisuse(e.misuse)
         return
     }
@@ -189,8 +269,18 @@ export Encoder.CopyBufferToTexture(mut self, src: &Buffer, layout: DataLayout, d
     }
 }
 
-CheckCopyTexToBuf(st: &DeviceState, serial: u32, src: TextureRegion, dst: &Buffer, layout: DataLayout, size: Extent): Invalid!(src_nh: u64, dst_nh: u64, pmask: u8) {
-    if src.texture.device != serial || dst.device != serial || !st.textures.IsLive(src.texture.slot, src.texture.generation) || !st.buffers.IsLive(dst.slot, dst.generation) {
+CheckCopyTexToBuf(
+    st: &DeviceState,
+    serial: u32,
+    src: TextureRegion,
+    dst: &Buffer,
+    layout: DataLayout,
+    size: Extent,
+): Invalid!(src_nh: u64, dst_nh: u64, pmask: u8) {
+    if src.texture.device != serial || dst.device != serial || !st.textures.IsLive(
+        src.texture.slot,
+        src.texture.generation,
+    ) || !st.buffers.IsLive(dst.slot, dst.generation) {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     srct := st.textures.Get(src.texture.slot)
@@ -198,18 +288,40 @@ CheckCopyTexToBuf(st: &DeviceState, serial: u32, src: TextureRegion, dst: &Buffe
     if !srct.usage.copy_src || !db.usage.copy_dst {
         fail Invalid(misuse: Misuse.BadUsage, at: -1)
     }
-    try ValidateTexRegion(srct.format, srct.width, srct.height, srct.layers, srct.mips, srct.samples, src, size)
+    try ValidateTexRegion(
+        srct.format,
+        srct.width,
+        srct.height,
+        srct.layers,
+        srct.mips,
+        srct.samples,
+        src,
+        size,
+    )
     _ = try ComputeCopyFootprint(srct.format, src.aspect, layout, size, db.size)
     pmask := try AspectMaskFor(srct.format, src.aspect)
-    return (src_nh: srct.native_handle, dst_nh: db.native_handle, pmask: pmask)
+    return (src_nh: srct.native_handle, dst_nh: db.native_handle, pmask)
 }
 
 /// Copies a texture region into buffer rows. O(1).
-export Encoder.CopyTextureToBuffer(mut self, src: TextureRegion, dst: &Buffer, layout: DataLayout, size: Extent) {
+export Encoder.CopyTextureToBuffer(
+    mut self,
+    src: TextureRegion,
+    dst: &Buffer,
+    layout: DataLayout,
+    size: Extent,
+) {
     if self.dev.state.Ref().stream.HasError() {
         return
     }
-    (src_nh, dst_nh, pmask) := CheckCopyTexToBuf(self.dev.state.Ref(), self.dev.serial, src, dst, layout, size) else e {
+    (src_nh, dst_nh, pmask) := CheckCopyTexToBuf(
+        self.dev.state.Ref(),
+        self.dev.serial,
+        src,
+        dst,
+        layout,
+        size,
+    ) else e {
         self.RecordMisuse(e.misuse)
         return
     }
@@ -234,8 +346,17 @@ export Encoder.CopyTextureToBuffer(mut self, src: TextureRegion, dst: &Buffer, l
     }
 }
 
-CheckCopyTex(st: &DeviceState, serial: u32, src: TextureRegion, dst: TextureRegion, size: Extent): Invalid!(src_nh: u64, dst_nh: u64, pmask: u8) {
-    if src.texture.device != serial || dst.texture.device != serial || !st.textures.IsLive(src.texture.slot, src.texture.generation) || !st.textures.IsLive(dst.texture.slot, dst.texture.generation) {
+CheckCopyTex(
+    st: &DeviceState,
+    serial: u32,
+    src: TextureRegion,
+    dst: TextureRegion,
+    size: Extent,
+): Invalid!(src_nh: u64, dst_nh: u64, pmask: u8) {
+    if src.texture.device != serial || dst.texture.device != serial || !st.textures.IsLive(
+        src.texture.slot,
+        src.texture.generation,
+    ) || !st.textures.IsLive(dst.texture.slot, dst.texture.generation) {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     srct := st.textures.Get(src.texture.slot)
@@ -249,8 +370,26 @@ CheckCopyTex(st: &DeviceState, serial: u32, src: TextureRegion, dst: TextureRegi
     if srct.samples != dstt.samples {
         fail Invalid(misuse: Misuse.SamplesMismatch, at: -1)
     }
-    try ValidateTexRegion(srct.format, srct.width, srct.height, srct.layers, srct.mips, 1, src, size)
-    try ValidateTexRegion(dstt.format, dstt.width, dstt.height, dstt.layers, dstt.mips, 1, dst, size)
+    try ValidateTexRegion(
+        srct.format,
+        srct.width,
+        srct.height,
+        srct.layers,
+        srct.mips,
+        1,
+        src,
+        size,
+    )
+    try ValidateTexRegion(
+        dstt.format,
+        dstt.width,
+        dstt.height,
+        dstt.layers,
+        dstt.mips,
+        1,
+        dst,
+        size,
+    )
     spmask := try AspectMaskFor(srct.format, src.aspect)
     dpmask := try AspectMaskFor(dstt.format, dst.aspect)
     if spmask != dpmask {
@@ -264,7 +403,13 @@ export Encoder.CopyTexture(mut self, src: TextureRegion, dst: TextureRegion, siz
     if self.dev.state.Ref().stream.HasError() {
         return
     }
-    (src_nh, dst_nh, pmask) := CheckCopyTex(self.dev.state.Ref(), self.dev.serial, src, dst, size) else e {
+    (src_nh, dst_nh, pmask) := CheckCopyTex(
+        self.dev.state.Ref(),
+        self.dev.serial,
+        src,
+        dst,
+        size,
+    ) else e {
         self.RecordMisuse(e.misuse)
         return
     }
@@ -320,7 +465,13 @@ export Encoder.WriteBuffer(mut self, dst: &Buffer, at: int, data: []u8): Error!v
                 (mut dst_slice[at..(at + data.Len())]).CopyFrom(data)
             }
             a := self.dev.heap.Alloc()
-            try st.stream.Write3(a, mut st.chunk_pool, PackHdr(OpCopyBuffer, 3, 0, Cast[u32](data.Len())), nh, Cast[u64](at))
+            try st.stream.Write3(
+                a,
+                mut st.chunk_pool,
+                PackHdr(OpCopyBuffer, 3, 0, Cast[u32](data.Len())),
+                nh,
+                Cast[u64](at),
+            )
         }
         .Dx(d) {
             if data.Len() > 0 {
@@ -341,7 +492,7 @@ export Encoder.WriteBuffer(mut self, dst: &Buffer, at: int, data: []u8): Error!v
         }
         .Vk(v) {
             if data.Len() > 0 {
-                stg := v.StageEncoderWrite(data) else e { fail MapVkErr(e) }
+                stg := v.StageEncoderWrite(data) else e fail MapVkErr(e)
                 a := self.dev.heap.Alloc()
                 words := [
                     PackHdr(OpCopyBuffer, 5, 1, Cast[u32](data.Len())),
@@ -365,7 +516,10 @@ CheckClearBuf(st: &DeviceState, serial: u32, b: &Buffer, at: int, n: int): Inval
         fail Invalid(misuse: Misuse.BadUsage, at: -1)
     }
     if at < 0 || n < 0 || at % 4 != 0 || n % 4 != 0 || i64(at) + i64(n) > i64(be.size) {
-        fail Invalid(misuse: if at % 4 != 0 || n % 4 != 0 { Misuse.AlignmentOffset } else { Misuse.RangeOutOfBounds }, at: -1)
+        fail Invalid(
+            misuse: if at % 4 != 0 || n % 4 != 0 { Misuse.AlignmentOffset } else { Misuse.RangeOutOfBounds },
+            at: -1,
+        )
     }
     return be.native_handle
 }
@@ -384,7 +538,13 @@ export Encoder.ClearBuffer(mut self, b: &Buffer, at: int, n: int) {
     self.EmitBarriers(bstart)
     a := self.dev.heap.Alloc()
     st := self.dev.state.Mut()
-    _ = st.stream.Write3(a, mut st.chunk_pool, PackHdr(OpClearBuffer, 3, 0, Cast[u32](n)), nh, Cast[u64](at)) else {
+    _ = st.stream.Write3(
+        a,
+        mut st.chunk_pool,
+        PackHdr(OpClearBuffer, 3, 0, Cast[u32](n)),
+        nh,
+        Cast[u64](at),
+    ) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }
 }
@@ -401,7 +561,12 @@ export Encoder.PushDebugGroup(mut self, label: str) {
         return
     }
     st.stream.debug_depth += 1
-    _ = st.stream.Write2(a, mut st.chunk_pool, PackHdr(OpPushDebugGroup, 2, 0, off), PackU32Pair(lbl_len, 0)) else {
+    _ = st.stream.Write2(
+        a,
+        mut st.chunk_pool,
+        PackHdr(OpPushDebugGroup, 2, 0, off),
+        PackU32Pair(lbl_len, 0),
+    ) else {
         st.stream.RecordError(Misuse.LimitExceeded, st.stream.cmd_count)
     }
 }
@@ -446,9 +611,9 @@ export Encoder.Submit(self): Error!void {
     try self.dev.FlushPreSubmit()
     var is_dx := false
     match &self.dev.state.Ref().native {
-        .Dx(d: _) { is_dx = true }
-        .Vk(v: _) {}
-        .Stub(s: _) {}
+        .Dx(..) { is_dx = true }
+        .Vk(..) {}
+        .Stub(..) {}
     }
     a := self.dev.heap.Alloc()
     st := self.dev.state.Mut()
@@ -484,7 +649,7 @@ export Encoder.Submit(self): Error!void {
                     is_uav: false,
                 )
             } else if b.buf.for_vk_only {
-                mem.Zeroed[dx.BarrierSpec]()
+                Zero[dx.BarrierSpec]()
             } else {
                 dx.BarrierSpec(
                     is_tex: false,
@@ -510,7 +675,7 @@ export Encoder.Submit(self): Error!void {
         st.dx_passes.Clear()
         for pi in 0..st.stream.passes.Len() {
             ps := &st.stream.passes[pi]
-            var cols: [8]dx.PassColorSpec = [mem.Zeroed[dx.PassColorSpec](); 8]
+            var cols: [8]dx.PassColorSpec = [Zero[dx.PassColorSpec](); 8]
             for ci in 0..ps.color_count {
                 c := &ps.colors[ci]
                 rtv := dx.ViewRtvInfo(c.view_nh)
@@ -531,10 +696,13 @@ export Encoder.Submit(self): Error!void {
                     clear_a: c.clear_a,
                 )
             }
-            dsv_ptr := if ps.depth.has_depth { dx.ViewDsvInfo(ps.depth.view_nh, ps.depth.read_only) } else { 0 }
+            dsv_ptr := if ps.depth.has_depth { dx.ViewDsvInfo(
+                ps.depth.view_nh,
+                ps.depth.read_only,
+            ) } else { 0 }
             dp := dx.PassDepthSpec(
                 has_depth: ps.depth.has_depth,
-                dsv_ptr: dsv_ptr,
+                dsv_ptr,
                 read_only: ps.depth.read_only,
                 depth_load: ps.depth.depth_load,
                 stencil_load: ps.depth.stencil_load,
@@ -605,17 +773,11 @@ export Encoder.Submit(self): Error!void {
                 } else {
                     bb := &it.buf
                     try st.vk_bcmds.Push(a, vk.BarrierCmd(
-                        is_tex: false,
                         handle: st.buffers.Get(bb.slot).native_handle,
-                        all_sub: false,
-                        first_mip: 0,
-                        mip_count: 0,
-                        first_layer: 0,
-                        layer_count: 0,
-                        plane_mask: 0,
                         old_state: bb.old_state,
                         new_state: bb.new_state,
                         is_uav: bb.is_uav,
+                        ..zero
                     ))
                 }
             }
@@ -635,7 +797,12 @@ export Encoder.Submit(self): Error!void {
                 }
             }
             chunks := if cc <= InlineVkChunks { inline[0..cc] } else { spill.Items() }
-            v.SubmitStream(submit_serial, chunks, st.vk_bcmds.Items(), st.stream.labels.Items()) else e {
+            v.SubmitStream(
+                submit_serial,
+                chunks,
+                st.vk_bcmds.Items(),
+                st.stream.labels.Items(),
+            ) else e {
                 gerr := MapVkErr(e)
                 st.lost = true
                 st.sticky_err = some(gerr)
@@ -650,14 +817,14 @@ export Encoder.Submit(self): Error!void {
             fail e
         }
         none {
-            Encoder(dev: _, stream: _) := self
+            Encoder(..) := self
         }
     }
 }
 
 /// Drops what was recorded and recycles the stream. Never fails. O(1).
 export Encoder.Abandon(self) {
-    Encoder(dev, stream: _) := self
+    Encoder(dev, ..) := self
     a := dev.heap.Alloc()
     st := dev.state.Mut()
     var i := st.stream.undo.Len() - 1
@@ -690,7 +857,13 @@ export Device.WriteBuffer(mut self, b: &Buffer, at: int, data: []u8): Error!void
                 dst_slice := s.buf_mems[idx].bytes.ItemsMut()
                 (mut dst_slice[at..(at + data.Len())]).CopyFrom(data)
             }
-            try st.pre_submit.Write3(a, mut st.chunk_pool, PackHdr(OpCopyBuffer, 3, 0, Cast[u32](data.Len())), nh, Cast[u64](at))
+            try st.pre_submit.Write3(
+                a,
+                mut st.chunk_pool,
+                PackHdr(OpCopyBuffer, 3, 0, Cast[u32](data.Len())),
+                nh,
+                Cast[u64](at),
+            )
         }
         .Dx(d) {
             d.QueueWriteBuffer(nh, at, data) else e {
@@ -700,13 +873,22 @@ export Device.WriteBuffer(mut self, b: &Buffer, at: int, data: []u8): Error!void
             }
         }
         .Vk(v) {
-            v.WriteBufferPre(nh, at, data) else e { fail MapVkErr(e) }
+            v.WriteBufferPre(nh, at, data) else e fail MapVkErr(e)
         }
     }
 }
 
-PrepDeviceWriteTex(st: &DeviceState, serial: u32, dst: TextureRegion, data_len: int, size: Extent): Invalid!(nh: u64, pmask: u8) {
-    if dst.texture.device != serial || !st.textures.IsLive(dst.texture.slot, dst.texture.generation) {
+PrepDeviceWriteTex(
+    st: &DeviceState,
+    serial: u32,
+    dst: TextureRegion,
+    data_len: int,
+    size: Extent,
+): Invalid!(nh: u64, pmask: u8) {
+    if dst.texture.device != serial || !st.textures.IsLive(
+        dst.texture.slot,
+        dst.texture.generation,
+    ) {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     dt := st.textures.Get(dst.texture.slot)
@@ -722,10 +904,15 @@ PrepDeviceWriteTex(st: &DeviceState, serial: u32, dst: TextureRegion, data_len: 
     if i64(data_len) < need {
         fail Invalid(misuse: Misuse.RangeOutOfBounds, at: -1)
     }
-    return (nh: dt.native_handle, pmask: pmask)
+    return (nh: dt.native_handle, pmask)
 }
 
-CopyLayerStates(tex: &TextureEntry, region: TextureRegion, layers: int, plane: int): [MaxTextureLayers]u16 {
+CopyLayerStates(
+    tex: &TextureEntry,
+    region: TextureRegion,
+    layers: int,
+    plane: int,
+): [MaxTextureLayers]u16 {
     var states: [MaxTextureLayers]u16 = [0; MaxTextureLayers]
     for li in 0..layers {
         states[li] = tex.state.StateAt(plane, region.mip, region.layer + li)
@@ -742,8 +929,14 @@ export Device.WriteTexture(mut self, dst: TextureRegion, data: []u8, size: Exten
     st := self.state.Mut()
     st.textures.StampUse(dst.texture.slot, st.serials.next)
     match mut st.native {
-        .Stub(s: _) {
-            try st.pre_submit.Write3(a, mut st.chunk_pool, PackHdr(OpCopyBufferToTexture, 3, u16(pmask), Cast[u32](dst.mip)), nh, PackU32Pair(Cast[u32](size.width), Cast[u32](size.height)))
+        .Stub(..) {
+            try st.pre_submit.Write3(
+                a,
+                mut st.chunk_pool,
+                PackHdr(OpCopyBufferToTexture, 3, u16(pmask), Cast[u32](dst.mip)),
+                nh,
+                PackU32Pair(Cast[u32](size.width), Cast[u32](size.height)),
+            )
         }
         .Dx(d) {
             asp := match dst.aspect {
@@ -753,27 +946,66 @@ export Device.WriteTexture(mut self, dst: TextureRegion, data: []u8, size: Exten
             }
             plane := if asp == 2 { 1 } else { 0 }
             states := CopyLayerStates(st.textures.Get(dst.texture.slot), dst, size.layers, plane)
-            d.QueueWriteTexture(nh, dst.mip, dst.layer, dst.x, dst.y, size.width, size.height, asp, states[0..size.layers], data) else e {
+            d.QueueWriteTexture(
+                nh,
+                dst.mip,
+                dst.layer,
+                dst.x,
+                dst.y,
+                size.width,
+                size.height,
+                asp,
+                states[0..size.layers],
+                data,
+            ) else e {
                 ge := MapDxError(e)
                 RecordDxFailure(st, ge)
                 fail ge
             }
         }
         .Vk(v) {
-            v.WriteTexturePre(nh, dst.mip, dst.layer, dst.x, dst.y, size.width, size.height, size.layers, pmask, data) else e { fail MapVkErr(e) }
+            v.WriteTexturePre(
+                nh,
+                dst.mip,
+                dst.layer,
+                dst.x,
+                dst.y,
+                size.width,
+                size.height,
+                size.layers,
+                pmask,
+                data,
+            ) else e fail MapVkErr(e)
         }
     }
 }
 
-PrepDeviceReadTex(st: &DeviceState, serial: u32, src: TextureRegion, size: Extent): Invalid!(need: int, last_use: u64) {
-    if src.texture.device != serial || !st.textures.IsLive(src.texture.slot, src.texture.generation) {
+PrepDeviceReadTex(
+    st: &DeviceState,
+    serial: u32,
+    src: TextureRegion,
+    size: Extent,
+): Invalid!(need: int, last_use: u64) {
+    if src.texture.device != serial || !st.textures.IsLive(
+        src.texture.slot,
+        src.texture.generation,
+    ) {
         fail Invalid(misuse: Misuse.StaleHandle, at: -1)
     }
     srct := st.textures.Get(src.texture.slot)
     if !srct.usage.copy_src {
         fail Invalid(misuse: Misuse.BadUsage, at: -1)
     }
-    try ValidateTexRegion(srct.format, srct.width, srct.height, srct.layers, srct.mips, srct.samples, src, size)
+    try ValidateTexRegion(
+        srct.format,
+        srct.width,
+        srct.height,
+        srct.layers,
+        srct.mips,
+        srct.samples,
+        src,
+        size,
+    )
     _ = try AspectMaskFor(srct.format, src.aspect)
     if FormatIndex(srct.format) == FormatIndex(TextureFormat.Depth24PlusStencil8) && src.aspect != Aspect.Stencil {
         fail Invalid(misuse: Misuse.BadCopyAspect, at: -1)
@@ -788,7 +1020,13 @@ PrepDeviceReadTex(st: &DeviceState, serial: u32, src: TextureRegion, size: Exten
 /// Reads a texture region into a, tight rows: a staging buffer, one
 /// submission and a wait. For tests and screenshots. Errors: Invalid,
 /// DeviceLost, Canceled (repeatable). O(bytes); allocates the result in a.
-export Device.ReadTexture(mut self, a: &Arena, io: Io, src: TextureRegion, size: Extent): Error![]u8 from a {
+export Device.ReadTexture(
+    mut self,
+    a: &Arena,
+    io: Io,
+    src: TextureRegion,
+    size: Extent,
+): Error![]u8 from a {
     try self.CheckAlive()
     (need, last_use) := try PrepDeviceReadTex(self.state.Ref(), self.serial, src, size)
     try self.FlushPreSubmit()
@@ -811,7 +1049,21 @@ export Device.ReadTexture(mut self, a: &Arena, io: Io, src: TextureRegion, size:
             src_nh := st.textures.Get(src.texture.slot).native_handle
             states := CopyLayerStates(st.textures.Get(src.texture.slot), src, size.layers, plane)
             read_serial := st.serials.Advance()
-            out := d.ReadTextureSync(a, io, src_nh, src.mip, src.layer, src.x, src.y, size.width, size.height, asp, states[0..size.layers], need, read_serial) else e {
+            out := d.ReadTextureSync(
+                a,
+                io,
+                src_nh,
+                src.mip,
+                src.layer,
+                src.x,
+                src.y,
+                size.width,
+                size.height,
+                asp,
+                states[0..size.layers],
+                need,
+                read_serial,
+            ) else e {
                 SyncDxMessages(self.heap.Alloc(), st)
                 ge := MapDxError(e)
                 RecordDxFailure(st, ge)
@@ -826,7 +1078,20 @@ export Device.ReadTexture(mut self, a: &Arena, io: Io, src: TextureRegion, size:
             pmask := AspectMaskFor(st.textures.Get(src.texture.slot).format, src.aspect) else { 1 }
             r_ser := st.serials.Advance()
             var out := try a.Slice[u8](need)
-            v.ReadTexture(io, r_ser, src_nh, src.mip, src.layer, src.x, src.y, size.width, size.height, size.layers, pmask, mut out[..]) else e {
+            v.ReadTexture(
+                io,
+                r_ser,
+                src_nh,
+                src.mip,
+                src.layer,
+                src.x,
+                src.y,
+                size.width,
+                size.height,
+                size.layers,
+                pmask,
+                mut out[..],
+            ) else e {
                 match e {
                     vk.DeviceLost(reason: r) {
                         st.lost = true
@@ -847,5 +1112,9 @@ Encoder.InspectBarrierRef(&self): (barriers: int, w0: u64, w1: u64) {
     bl := st.pass_shadow.barrier_loc
     cid := st.stream.chunk_ids[bl.chunk_idx]
     ch := st.chunk_pool.chunks[cid].Ref()
-    return (barriers: st.stream.barriers.Len(), w0: ch.words[bl.word_idx], w1: ch.words[bl.word_idx + 1])
+    return (
+        barriers: st.stream.barriers.Len(),
+        w0: ch.words[bl.word_idx],
+        w1: ch.words[bl.word_idx + 1],
+    )
 }

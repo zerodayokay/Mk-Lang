@@ -91,7 +91,12 @@ SsRelease(s: &Sem) {
 }
 
 test "SemSteal a timed-out waiter a post covered gives its release up to a later waiter instead of waiting past its deadline" {
-    var st := SsState(s: NewSem(), a: raw.Atomic[u64].New(SsNone), b: raw.Atomic[u64].New(SsNone), bin: raw.Atomic[u64].New(0))
+    var st := SsState(
+        s: NewSem(),
+        a: raw.Atomic[u64].New(SsNone),
+        b: raw.Atomic[u64].New(SsNone),
+        bin: raw.Atomic[u64].New(0),
+    )
     Assert(SemInit(mut st.s))
     var arg := raw.Null[u8]()
     unsafe "st lives in this frame until both waiters are joined" {

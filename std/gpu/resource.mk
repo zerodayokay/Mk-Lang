@@ -29,7 +29,7 @@ export struct BufferUsage {
 }
 
 /// No usage at all.
-export const NoBufferUsage: BufferUsage = BufferUsage(vertex: false, index: false, uniform: false, uniform_dynamic: false, storage: false, copy_src: false, copy_dst: false, map_read: false, map_write: false, sealed: 0)
+export const NoBufferUsage: BufferUsage = Zero[BufferUsage]()
 
 /// A GPU buffer its device owns. Linear: end it with Close.
 export linear struct Buffer {
@@ -77,7 +77,7 @@ export Device.NewBuffer(mut self, size: int, usage: BufferUsage, label: str): Er
     onerr self.state.Mut().native.DestroyBuffer(a, nh)
     fixed := usage.map_read || usage.map_write
     fixed_st := if usage.map_read { ResCopyDst } else if usage.map_write { ResCopySrc } else { ResCommon }
-    entry := BufferEntry(size: size, usage: usage, state: BufState.New(fixed, fixed_st), native_handle: nh)
+    entry := BufferEntry(size, usage, state: BufState.New(fixed, fixed_st), native_handle: nh)
     match self.state.Mut().buffers.Alloc(a, entry) {
         .Ok(slot, gen_) {
             st := self.state.Mut()
@@ -89,9 +89,9 @@ export Device.NewBuffer(mut self, size: int, usage: BufferUsage, label: str): Er
                 }
                 _ {}
             }
-            return Buffer(slot: slot, generation: gen_, device: self.serial)
+            return Buffer(slot, generation: gen_, device: self.serial)
         }
-        .Oom(val: _) {
+        .Oom(..) {
             self.state.Mut().native.DestroyBuffer(a, nh)
             fail OutOfMemory
         }
@@ -148,7 +148,7 @@ export struct TextureUsage {
 }
 
 /// No usage at all.
-export const NoTextureUsage: TextureUsage = TextureUsage(copy_src: false, copy_dst: false, sampled: false, render_target: false, sealed: 0)
+export const NoTextureUsage: TextureUsage = Zero[TextureUsage]()
 
 /// A two-dimensional texture, an array of them, or a cube. Start from
 /// DefaultTextureDesc.
@@ -170,7 +170,24 @@ export struct TextureDesc {
 
 /// A 1 by 1 Rgba8Unorm texture, one layer, one mip, one sample, sampled
 /// and copy_dst.
-export const DefaultTextureDesc: TextureDesc = TextureDesc(format: TextureFormat.Rgba8Unorm, width: 1, height: 1, layers: 1, mips: 1, samples: 1, usage: TextureUsage(copy_src: false, copy_dst: true, sampled: true, render_target: false, sealed: 0), view_formats: [], label: "", sealed: 0)
+export const DefaultTextureDesc: TextureDesc = TextureDesc(
+    format: TextureFormat.Rgba8Unorm,
+    width: 1,
+    height: 1,
+    layers: 1,
+    mips: 1,
+    samples: 1,
+    usage: TextureUsage(
+        copy_src: false,
+        copy_dst: true,
+        sampled: true,
+        render_target: false,
+        sealed: 0,
+    ),
+    view_formats: [],
+    label: "",
+    sealed: 0,
+)
 
 /// A texture its device owns. Linear: end it with Close.
 export linear struct Texture {
@@ -193,7 +210,7 @@ struct TextureEntry {
 }
 
 TextureEntry.Free(self, a: &Alloc) {
-    TextureEntry(format: _, width: _, height: _, layers: _, mips: _, samples: _, usage: _, view_formats, state, native_handle: _) := self
+    TextureEntry(view_formats, state, ..) := self
     view_formats.Free(a)
     state.Free(a)
 }
@@ -217,7 +234,10 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
     if d.width <= 0 || d.height <= 0 || d.layers <= 0 || d.mips <= 0 {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
-    if d.width > lim.max_texture_size || d.height > lim.max_texture_size || d.layers > lim.max_texture_layers || d.mips > 15 || d.mips > MaxMipsFor(d.width, d.height) {
+    if d.width > lim.max_texture_size || d.height > lim.max_texture_size || d.layers > lim.max_texture_layers || d.mips > 15 || d.mips > MaxMipsFor(
+        d.width,
+        d.height,
+    ) {
         fail Invalid(misuse: Misuse.LimitExceeded, at: -1)
     }
     if d.samples != 1 && d.samples != 4 {
@@ -296,7 +316,7 @@ export Device.NewTexture(mut self, d: TextureDesc): Error!Texture {
                 }
                 _ {}
             }
-            return Texture(slot: slot, generation: gen_, device: self.serial)
+            return Texture(slot, generation: gen_, device: self.serial)
         }
         .Oom(val) {
             val.Free(a)
@@ -370,7 +390,10 @@ export struct ViewDesc {
 }
 
 /// The whole texture in its own format.
-export const DefaultViewDesc: ViewDesc = ViewDesc(format: none, dimension: none, aspect: Aspect.All, first_mip: 0, mips: none, first_layer: 0, layers: none, sealed: 0)
+export const DefaultViewDesc: ViewDesc = ViewDesc(
+    aspect: Aspect.All,
+    ..zero
+)
 
 /// A view of a texture. The texture lives while the view does.
 export linear struct TextureView {
@@ -488,17 +511,17 @@ ValidateViewDesc(st: &DeviceState, t: &Texture, d: &ViewDesc): Invalid!ViewEntry
     return ViewEntry(
         tex_slot: t.slot,
         format: view_fmt,
-        dim: dim,
+        dim,
         aspect: d.aspect,
         first_mip: d.first_mip,
-        mip_count: mip_count,
+        mip_count,
         first_layer: d.first_layer,
-        layer_count: layer_count,
+        layer_count,
         width: MipDim(tex.width, d.first_mip),
         height: MipDim(tex.height, d.first_mip),
         samples: tex.samples,
         usage: tex.usage,
-        plane_mask: plane_mask,
+        plane_mask,
         is_swapchain: false,
         native_handle: 0,
     )
@@ -518,9 +541,9 @@ export Device.NewView(mut self, t: &Texture, d: ViewDesc): Error!TextureView {
     match self.state.Mut().views.Alloc(a, entry) {
         .Ok(slot, gen_) {
             self.state.Mut().textures.IncRef(t.slot)
-            return TextureView(slot: slot, generation: gen_, device: self.serial)
+            return TextureView(slot, generation: gen_, device: self.serial)
         }
-        .Oom(val: _) {
+        .Oom(..) {
             self.state.Mut().native.DestroyView(nh)
             fail OutOfMemory
         }
@@ -559,9 +582,9 @@ Device.ReleaseViewRef(mut self, slot: u32): u32 {
 
 Native.DestroyViewEntry(mut self, e: &ViewEntry) {
     if e.is_swapchain {
-        match &*self {
+        match self {
             // Vulkan's swapchain owns its image views. The portable slot only aliases them.
-            .Vk(v: _) { return }
+            .Vk(..) { return }
             _ {}
         }
     }
@@ -622,7 +645,19 @@ export struct SamplerDesc {
 }
 
 /// Linear filtering, clamp to edge, every mip, no anisotropy, no compare.
-export const DefaultSamplerDesc: SamplerDesc = SamplerDesc(min: Filter.Linear, mag: Filter.Linear, mip: Filter.Linear, address_u: Address.ClampToEdge, address_v: Address.ClampToEdge, address_w: Address.ClampToEdge, lod_min: 0.0, lod_max: 32.0, anisotropy: 1, compare: none, sealed: 0)
+export const DefaultSamplerDesc: SamplerDesc = SamplerDesc(
+    min: Filter.Linear,
+    mag: Filter.Linear,
+    mip: Filter.Linear,
+    address_u: Address.ClampToEdge,
+    address_v: Address.ClampToEdge,
+    address_w: Address.ClampToEdge,
+    lod_min: 0.0,
+    lod_max: 32.0,
+    anisotropy: 1,
+    compare: none,
+    sealed: 0,
+)
 
 /// A sampler its device owns.
 export linear struct Sampler {
@@ -656,9 +691,12 @@ export Device.NewSampler(mut self, d: SamplerDesc): Error!Sampler {
     }
     nh := try self.NativeCreateSampler(&d)
     a := self.heap.Alloc()
-    match self.state.Mut().samplers.Alloc(a, SamplerEntry(comparison: d.compare.IsSome(), native_handle: nh)) {
-        .Ok(slot, gen_) { return Sampler(slot: slot, generation: gen_, device: self.serial) }
-        .Oom(val: _) {
+    match self.state.Mut().samplers.Alloc(
+        a,
+        SamplerEntry(comparison: d.compare.IsSome(), native_handle: nh),
+    ) {
+        .Ok(slot, gen_) { return Sampler(slot, generation: gen_, device: self.serial) }
+        .Oom(..) {
             self.state.Mut().native.DestroySampler(nh)
             fail OutOfMemory
         }

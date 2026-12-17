@@ -325,12 +325,8 @@ test "Reset returns aligned chunks and the arena stays usable" (sys: &System) {
 // has no addresses, so the alignment cannot be observed there; a page
 // source that refused it would make the evaluation return 0.
 TaBuildAligned(ar: &Arena): u64 {
-    s := ar.Slice[TaLine](3) else {
-        return 0
-    }
-    q := ar.Put(TaLine(a: 5)) else {
-        return 0
-    }
+    s := ar.Slice[TaLine](3) else return 0
+    q := ar.Put(TaLine(a: 5)) else return 0
     s[2].a = 2
     return s[1].a + s[2].a + q.a
 }
@@ -427,7 +423,13 @@ test "aligned requests bump in a chunk that Reset keeps" (sys: &System) {
     // The last aligned block grows and shrinks in place, and a LIFO free
     // gives its bytes back.
     p := AllocBytes(ar.Alloc(), 64, 64)
-    Assert(!raw.IsNull(p) && ResizeBytes(ar.Alloc(), p, 64, 256, 64) && ResizeBytes(ar.Alloc(), p, 256, 32, 64))
+    Assert(!raw.IsNull(p) && ResizeBytes(
+        ar.Alloc(),
+        p,
+        64,
+        256,
+        64,
+    ) && ResizeBytes(ar.Alloc(), p, 256, 32, 64))
     FreeBytes(ar.Alloc(), p, 32, 64)
     p2 := AllocBytes(ar.Alloc(), 64, 64)
     Assert(raw.Same(p, p2))
@@ -528,15 +530,9 @@ test "SliceAligned starts at its alignment and is zero-filled" (sys: &System) {
 // type's alignment; TaLine, an align(64) type, is how a static table is
 // aligned.
 TaBuildAlignedSlice(ar: &Arena): u64 {
-    s := ar.SliceAligned[u64](4, 8) else {
-        return 0
-    }
-    t := ar.SliceAligned[u8](3, 1) else {
-        return 0
-    }
-    l := ar.SliceAligned[TaLine](2, 16) else {
-        return 0
-    }
+    s := ar.SliceAligned[u64](4, 8) else return 0
+    t := ar.SliceAligned[u8](3, 1) else return 0
+    l := ar.SliceAligned[TaLine](2, 16) else return 0
     s[3] = 5
     t[2] = 2
     return s[0] + s[3] + u64(t[2]) + u64(t[0]) + l[1].a
@@ -677,8 +673,14 @@ test "a Slice of 4 KiB or more starts on 64 bytes, a smaller one bumps right aft
         e := try ar.Slice[u8](LargeSlice)
         _ = try ar.Put(u8(3))
         h := try ar.Slice[u8](3_000_000)
-        Assert(TaOff(raw.Data(x[..]), 64) == 0 && TaOff(raw.Data(y[..]), 64) == 0 && TaOff(raw.Data(b[..]), 64) == 0)
-        Assert(TaOff(raw.Data(o[..]), 64) == 0 && TaOff(raw.Data(e[..]), 64) == 0 && TaOff(raw.Data(h[..]), 64) == 0)
+        Assert(TaOff(
+            raw.Data(x[..]),
+            64,
+        ) == 0 && TaOff(raw.Data(y[..]), 64) == 0 && TaOff(raw.Data(b[..]), 64) == 0)
+        Assert(TaOff(
+            raw.Data(o[..]),
+            64,
+        ) == 0 && TaOff(raw.Data(e[..]), 64) == 0 && TaOff(raw.Data(h[..]), 64) == 0)
         Assert(x[0] == 0.0 && x[2047] == 0.0 && y[0] == 0.0 && y[2047] == 0.0 && b[16383] == 0)
         Assert(o[LargeSlice] == 0 && e[0] == 0 && e[LargeSlice - 1] == 0 && h[0] == 0 && h[2_999_999] == 0)
         x[2047] = 1.0
@@ -1007,14 +1009,10 @@ test "frames of align(65536) values give their own chunks back to the root" (sys
 // lived, over what it held before, or -1 when Free left it holding more.
 // One warm-up frame first, so the frame's first chunk has its place.
 TaFrameHeld(ar: &Arena): int {
-    var w := Arena.NewIn(ar.Alloc()) else {
-        return -2
-    }
+    var w := Arena.NewIn(ar.Alloc()) else return -2
     w.Free()
     before := ArenaHeld(ar)
-    var f := Arena.NewIn(ar.Alloc()) else {
-        return -3
-    }
+    var f := Arena.NewIn(ar.Alloc()) else return -3
     s := f.Slice[u8](600_000) else {
         f.Free()
         return -4

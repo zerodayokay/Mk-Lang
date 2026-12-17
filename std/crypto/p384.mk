@@ -24,9 +24,7 @@ export struct EcP384Secret {
 // EcP384Valid reports whether b (48 big-endian bytes) is a P-384 scalar in
 // [1, n - 1].
 EcP384Valid(b: []u8): bool {
-    d := P384nDecode(b) else {
-        return false
-    }
+    d := P384nDecode(b) else return false
     return P384nIsZero(&d) == 0
 }
 
@@ -58,7 +56,7 @@ export EcP384Secret.FromBytes(b: []u8): Error!EcP384Secret {
     }
     var d: [P384ScalarBytes]u8 = [0; P384ScalarBytes]
     (mut d[..]).CopyFrom(b)
-    return EcP384Secret(d: d)
+    return EcP384Secret(d)
 }
 
 /// Writes the public key d G as an uncompressed SEC 1 point (97 bytes: 0x04 ||
@@ -96,9 +94,7 @@ export EcdhP384(secret: &EcP384Secret, peer: []u8, out: mut []u8): Error!void {
     if out.Len() != P384ScalarBytes {
         fail BadLength
     }
-    q := P384PtFromBytes(peer) else {
-        fail BadKey
-    }
+    q := P384PtFromBytes(peer) else fail BadKey
     if !EcP384Valid(&secret.d) {
         fail BadKey
     }
@@ -139,13 +135,16 @@ DrbgNext48(g: mut Drbg, out: mut [48]u8) {
 /// otherwise). Fails with BadLength for an empty digest or short out, and with
 /// BadKey for a wiped secret. Constant time in secret and nonce; allocates
 /// nothing.
-export EcdsaP384Sign(secret: &EcP384Secret, digest: []u8, format: SigFormat, out: mut []u8): Error!int {
+export EcdsaP384Sign(
+    secret: &EcP384Secret,
+    digest: []u8,
+    format: SigFormat,
+    out: mut []u8,
+): Error!int {
     if digest.Len() == 0 {
         fail BadLength
     }
-    d := P384nDecode(&secret.d) else {
-        fail BadKey
-    }
+    d := P384nDecode(&secret.d) else fail BadKey
     if P384nIsZero(&d) == 1 {
         fail BadKey
     }
@@ -159,9 +158,7 @@ export EcdsaP384Sign(secret: &EcP384Secret, digest: []u8, format: SigFormat, out
     base := P384Generator
     for true {
         DrbgNext48(mut g, mut kb)
-        k := P384nDecode(&kb) else {
-            continue
-        }
+        k := P384nDecode(&kb) else continue
         if P384nIsZero(&k) == 1 {
             continue
         }

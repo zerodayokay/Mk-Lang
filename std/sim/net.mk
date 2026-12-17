@@ -173,16 +173,16 @@ ResolveHost(h: []u8, out: mut core.IoAddr): bool {
     if h.Len() == 0 || StrEq(h, "localhost") {
         ip[0] = 127
         ip[3] = 1
-        *out = core.IoAddr(ip: ip, port: 0, v6: false, zone: 0)
+        *out = core.IoAddr(ip, port: 0, v6: false, zone: 0)
         return true
     }
     if StrEq(h, "::1") || StrEq(h, "::") {
         ip[15] = 1
-        *out = core.IoAddr(ip: ip, port: 0, v6: true, zone: 0)
+        *out = core.IoAddr(ip, port: 0, v6: true, zone: 0)
         return true
     }
     if ParseV4(h, mut ip) {
-        *out = core.IoAddr(ip: ip, port: 0, v6: false, zone: 0)
+        *out = core.IoAddr(ip, port: 0, v6: false, zone: 0)
         return true
     }
     return false
@@ -215,7 +215,7 @@ BindWith(w: mut World, num: int, udp: bool, reuse_port: bool, e: mut core.SysErr
     if n == 0 {
         for k in 0..16384 {
             cand := 49152 + (w.next_port - 49152 + k) % 16384
-            if FindPort(&*w, cand, udp) < 0 {
+            if FindPort(&w, cand, udp) < 0 {
                 n = cand
                 w.next_port = 49152 + (cand - 49152 + 1) % 16384
                 break
@@ -239,12 +239,12 @@ BindWith(w: mut World, num: int, udp: bool, reuse_port: bool, e: mut core.SysErr
     port := Port(
         used: true,
         num: n,
-        udp: udp,
+        udp,
         reuse_port: !udp && reuse_port,
         backlog: Vec[int].Empty(),
         busy_until: 0,
         connected: false,
-        peer: core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0),
+        peer: Zero[core.IoAddr](),
     )
     for i in 0..w.ports.Len() {
         if !w.ports.Get(i).used {
@@ -269,8 +269,14 @@ FreePort(w: mut World, i: int) {
 // Connections.
 
 FreshEnd(port: int): End {
-    return End(used: true, pipe: false, open: true, reset: false, wshut: false, rshut: false, data: Vec[u8].Empty(), head: 0,
-        marks: Vec[Mark].Empty(), last: 0, port: port, born: 0)
+    return End(
+        used: true,
+        open: true,
+        data: Vec[u8].Empty(),
+        marks: Vec[Mark].Empty(),
+        port,
+        ..zero
+    )
 }
 
 FreeEnd(e: mut End) {
@@ -370,7 +376,7 @@ NetListen(w: mut World, addr: str): core.IoResult {
 
 NetListenWith(w: mut World, addr: str, reuse_port: bool): core.IoResult {
     num := ParsePort(addr)
-    var a := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+    var a := Zero[core.IoAddr]()
     if num < 0 || !ResolveHost(HostOf(addr), mut a) {
         return Fail(core.SysErr.InvalidAddress)
     }
@@ -388,7 +394,7 @@ NetListenWith(w: mut World, addr: str, reuse_port: bool): core.IoResult {
 }
 
 NetAccept(w: mut World, h: uint): core.IoResult {
-    i := FindHand(&*w, h, HListen)
+    i := FindHand(&w, h, HListen)
     if i < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -447,14 +453,14 @@ IsBlackholed(w: &World, port: int): bool {
 }
 
 NetRebind(w: mut World, port: int) {
-    pi := FindPort(&*w, port, true)
+    pi := FindPort(&w, port, true)
     if pi < 0 {
         return
     }
     var n := 0
     for k in 0..16384 {
         cand := 49152 + (w.next_port - 49152 + k) % 16384
-        if cand != port && FindPort(&*w, cand, true) < 0 {
+        if cand != port && FindPort(&w, cand, true) < 0 {
             n = cand
             w.next_port = 49152 + (cand - 49152 + 1) % 16384
             break
@@ -483,7 +489,7 @@ NetDial(w: mut World, addr: str, rtt: mut i64): core.IoResult {
     if num <= 0 {
         return Fail(core.SysErr.InvalidAddress)
     }
-    var a := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+    var a := Zero[core.IoAddr]()
     if !ResolveHost(HostOf(addr), mut a) {
         return Fail(core.SysErr.NotFound)
     }
@@ -553,7 +559,7 @@ NetDial(w: mut World, addr: str, rtt: mut i64): core.IoResult {
 // taken, as natively it was before the deadline. False for a
 // handle that is no listener, which the retry answers. O(1).
 ConnCut(w: &World, h: uint, cut: i64): bool {
-    i := FindHand(&*w, h, HListen)
+    i := FindHand(&w, h, HListen)
     if i < 0 {
         return false
     }
@@ -566,7 +572,7 @@ ConnCut(w: &World, h: uint, cut: i64): bool {
 // not ended. A reset, a shut receiving side and the stream's end carry no
 // instant, so they are taken as before. O(marks).
 DataCut(w: &World, h: uint, cut: i64): bool {
-    hi := FindHand(&*w, h, HConn)
+    hi := FindHand(&w, h, HConn)
     if hi < 0 {
         return false
     }
@@ -587,7 +593,7 @@ DataCut(w: &World, h: uint, cut: i64): bool {
 // unread bytes had arrived by then; 0 for a handle that is no connection.
 // A weighed receive reads no more than these. O(marks).
 ArrivedBy(w: &World, h: uint, at: i64): int {
-    hi := FindHand(&*w, h, HConn)
+    hi := FindHand(&w, h, HConn)
     if hi < 0 {
         return 0
     }
@@ -604,7 +610,7 @@ ResetConn(w: mut World, i: int) {
 // has arrived but some are in flight: the first one's arrival; else 0
 // (bytes arrived, nothing in flight, or h no connection of this run).
 InFlight(w: &World, h: uint): i64 {
-    hi := FindHand(&*w, h, HConn)
+    hi := FindHand(&w, h, HConn)
     if hi < 0 {
         return 0
     }
@@ -620,7 +626,7 @@ InFlight(w: &World, h: uint): i64 {
 // else 0 (one arrived, none in flight, or h no datagram socket of this
 // run). O(datagrams in flight).
 DgramInFlight(w: &World, h: uint): i64 {
-    hi := FindHand(&*w, h, HUdp)
+    hi := FindHand(&w, h, HUdp)
     if hi < 0 {
         return 0
     }
@@ -644,7 +650,7 @@ DgramInFlight(w: &World, h: uint): i64 {
 // hold: the caller holds the baton, so bytes still in flight answer
 // NotYet with their arrival time instead of moving the clock.
 NetRecv(w: mut World, h: uint, buf: mut []u8, hold: bool): core.IoResult {
-    hi := FindHand(&*w, h, HConn)
+    hi := FindHand(&w, h, HConn)
     if hi < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -680,9 +686,9 @@ NetRecv(w: mut World, h: uint, buf: mut []u8, hold: bool): core.IoResult {
 }
 
 NetSend(w: mut World, h: uint, data: []u8): core.IoResult {
-    hi := FindHand(&*w, h, HConn)
+    hi := FindHand(&w, h, HConn)
     if hi < 0 {
-        uh := FindHand(&*w, h, HUdp)
+        uh := FindHand(&w, h, HUdp)
         if uh >= 0 {
             pi := w.handles.Get(uh).obj
             if w.ports.Get(pi).connected {
@@ -736,7 +742,7 @@ Deliver(w: mut World, p: int, data: []u8): core.IoResult {
         return Fail(core.SysErr.NoSpace)
     }
     at := if clock + lat1 < e.last { e.last } else { clock + lat1 }
-    _ = e.marks.Push(Mark(end: base + cut, at: at))
+    _ = e.marks.Push(Mark(end: base + cut, at))
     e.last = at
     if cut < data.Len() {
         at2 := if clock + lat2 < e.last { e.last } else { clock + lat2 }
@@ -767,7 +773,7 @@ NetShutdown(w: mut World, h: uint, how: i64): core.IoResult {
     if how < 0 || how > 2 {
         return Fail(core.SysErr.Other)
     }
-    hi := FindHand(&*w, h, HConn)
+    hi := FindHand(&w, h, HConn)
     if hi < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -800,7 +806,7 @@ NetUdp(w: mut World, addr: core.IoAddr): core.IoResult {
 }
 
 NetUdpConnect(w: mut World, h: uint, to: core.IoAddr): core.IoResult {
-    hi := FindHand(&*w, h, HUdp)
+    hi := FindHand(&w, h, HUdp)
     if hi < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -822,7 +828,7 @@ PushDgram(w: mut World, dst: int, from_addr: core.IoAddr, data: []u8, at: i64, s
     if !AppendBytes(mut body, data) {
         return false
     }
-    d := Dgram(used: true, to: dst, from: from_addr, data: body, at: at, seq: seq)
+    d := Dgram(used: true, to: dst, from: from_addr, data: body, at, seq)
     for k in 0..w.dgrams.Len() {
         if !w.dgrams.Get(k).used {
             w.dgrams.Set(k, d)
@@ -850,15 +856,15 @@ DgramArrival(w: mut World, dst: int, lat: i64, nbytes: int): i64 {
 }
 
 NetSendTo(w: mut World, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
-    hi := FindHand(&*w, h, HUdp)
+    hi := FindHand(&w, h, HUdp)
     if hi < 0 {
         return Fail(core.SysErr.Closed)
     }
     from := w.ports.Get(w.handles.Get(hi).obj).num
     lat := NetLatency(w)
     seq := w.NextSeq()
-    dst := FindPort(&*w, int(to.port), true)
-    if dst < 0 || IsBlackholed(&*w, int(to.port)) {
+    dst := FindPort(&w, int(to.port), true)
+    if dst < 0 || IsBlackholed(&w, int(to.port)) {
         return Ok(i64(data.Len()))
     }
     if w.net_faults.drop > 0 && w.Below(1_000_000) < u64(w.net_faults.drop) {
@@ -871,7 +877,7 @@ NetSendTo(w: mut World, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
         ip[0] = 127
         ip[3] = 1
     }
-    from_addr := core.IoAddr(ip: ip, port: Trunc[u16](from), v6: to.v6, zone: 0)
+    from_addr := core.IoAddr(ip, port: Trunc[u16](from), v6: to.v6, zone: 0)
     if w.ports.Get(dst).connected && !DgramMatchesPeer(from_addr, w.ports.Get(dst).peer) {
         return Ok(i64(data.Len()))
     }
@@ -890,8 +896,14 @@ NetSendTo(w: mut World, h: uint, data: []u8, to: core.IoAddr): core.IoResult {
     return Ok(i64(data.Len()))
 }
 
-NetRecvFrom(w: mut World, h: uint, buf: mut []u8, from: mut core.IoAddr, hold: bool): core.IoResult {
-    hi := FindHand(&*w, h, HUdp)
+NetRecvFrom(
+    w: mut World,
+    h: uint,
+    buf: mut []u8,
+    from: mut core.IoAddr,
+    hold: bool,
+): core.IoResult {
+    hi := FindHand(&w, h, HUdp)
     if hi < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -937,7 +949,7 @@ NetRecvFrom(w: mut World, h: uint, buf: mut []u8, from: mut core.IoAddr, hold: b
 }
 
 NetTryRecvFrom(w: mut World, h: uint, buf: mut []u8, from: mut core.IoAddr): core.IoResult {
-    hi := FindHand(&*w, h, HUdp)
+    hi := FindHand(&w, h, HUdp)
     if hi < 0 {
         return Fail(core.SysErr.Closed)
     }
@@ -946,7 +958,10 @@ NetTryRecvFrom(w: mut World, h: uint, buf: mut []u8, from: mut core.IoAddr): cor
     var best := -1
     for k in 0..w.dgrams.Len() {
         d := w.dgrams.Get(k)
-        if d.used && d.to == pi && d.at <= w.clock && (!p.connected || DgramMatchesPeer(d.from, p.peer)) {
+        if d.used && d.to == pi && d.at <= w.clock && (!p.connected || DgramMatchesPeer(
+            d.from,
+            p.peer,
+        )) {
             if best < 0 {
                 best = k
             } else {
@@ -977,7 +992,7 @@ NetTryRecvFrom(w: mut World, h: uint, buf: mut []u8, from: mut core.IoAddr): cor
 }
 
 NetResolve(w: mut World, host: str, out: mut []core.IoAddr): core.IoResult {
-    var a := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+    var a := Zero[core.IoAddr]()
     if !ResolveHost(host.AsBytes(), mut a) {
         return Fail(core.SysErr.NotFound)
     }
@@ -991,14 +1006,14 @@ NetResolve(w: mut World, host: str, out: mut []core.IoAddr): core.IoResult {
 // NetClose closes a listener, a connection end or a UDP socket; false when
 // h is none of them. A listener's unaccepted server ends close with it.
 NetClose(w: mut World, h: uint): bool {
-    var i := FindHand(&*w, h, HConn)
+    var i := FindHand(&w, h, HConn)
     if i >= 0 {
         e := w.handles.Get(i).obj
         DropHand(w, i)
         CloseEnd(w, e)
         return true
     }
-    i = FindHand(&*w, h, HListen)
+    i = FindHand(&w, h, HListen)
     if i >= 0 {
         pi := w.handles.Get(i).obj
         DropHand(w, i)
@@ -1010,7 +1025,7 @@ NetClose(w: mut World, h: uint): bool {
         FreePort(w, pi)
         return true
     }
-    i = FindHand(&*w, h, HUdp)
+    i = FindHand(&w, h, HUdp)
     if i >= 0 {
         pi := w.handles.Get(i).obj
         DropHand(w, i)

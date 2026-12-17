@@ -49,7 +49,10 @@ BtEdgeOff[K, V](): int {
 }
 
 BtInnerBytes[K, V](): int {
-    return BtAlignUp(BtEdgeOff[K, V]() + (BtCap[K, V]() + 1) * SizeOf[*BtNode[K, V]](), BtAlign[K, V]())
+    return BtAlignUp(
+        BtEdgeOff[K, V]() + (BtCap[K, V]() + 1) * SizeOf[*BtNode[K, V]](),
+        BtAlign[K, V](),
+    )
 }
 
 BtRegion[K, V](n: *BtNode[K, V], off: int): *u8 {
@@ -125,7 +128,7 @@ BtAllocNode[K, V](a: &Alloc, leaf: bool): *BtNode[K, V] {
     }
     unsafe "a pointer cast; a allocated p for a node of this layout" {
         n := raw.PtrCast[u8, BtNode[K, V]](p)
-        raw.Write(n, BtNode[K, V](parent: raw.Null[BtNode[K, V]](), pidx: 0, len: 0, leaf: leaf))
+        raw.Write(n, BtNode[K, V](parent: raw.Null[BtNode[K, V]](), pidx: 0, len: 0, leaf))
         return n
     }
 }

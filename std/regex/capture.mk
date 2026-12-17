@@ -39,7 +39,15 @@ struct Caps {
 
 // NewCaps is the scratch for re in a, empty when need is false.
 NewCaps(a: &Arena, re: &Regex, need: bool): OutOfMemory!Caps from a {
-    var c := Caps(m: 0, w: 0, sparse: List[u32].New(a), dense: List[u32].New(a), slots: List[int].New(a), n0: 0, n1: 0, stack: List[Frame].New(a), cur: List[int].New(a), best: List[int].New(a))
+    var c := Caps(
+        sparse: List[u32].New(a),
+        dense: List[u32].New(a),
+        slots: List[int].New(a),
+        stack: List[Frame].New(a),
+        cur: List[int].New(a),
+        best: List[int].New(a),
+        ..zero
+    )
     if !need {
         return c
     }
@@ -177,7 +185,7 @@ Caps.Close(mut self, re: &Regex, s: []u8, q: int, pc0: u32, pos: int): OutOfMemo
             if op == OpSave {
                 slot := Cast[int](ins.y)
                 if slot < w {
-                    try self.stack.Push(Frame(pc: 0, slot: slot, val: self.cur[slot]))
+                    try self.stack.Push(Frame(pc: 0, slot, val: self.cur[slot]))
                     self.cur[slot] = pos
                 }
                 pc = Cast[int](ins.x)
@@ -215,5 +223,5 @@ Caps.Got(&self, k: int): ?Match {
     if lo < 0 || hi < 0 {
         return none
     }
-    return some(Match(lo: lo, hi: hi))
+    return some(Match(lo, hi))
 }

@@ -103,12 +103,8 @@ export Ed25519.Sign(secret: &[64]u8, msg: []u8): [64]u8 {
 /// verify many signatures under one key, decode it once with
 /// Ed25519Public.New.
 export Ed25519.Verify(public: &[32]u8, msg: []u8, sig: &[64]u8): bool {
-    sv := EdSigS(sig) else {
-        return false
-    }
-    pa := PtFromBytes(public) else {
-        return false
-    }
+    sv := EdSigS(sig) else return false
+    pa := PtFromBytes(public) else return false
     k := EdChallenge(public, msg, sig)
     na := PtNeg(&pa)
     rp := PtDoubleMult(&k, &na, &sv)
@@ -166,9 +162,7 @@ export struct Ed25519Public {
 /// refuses every signature. Variable time, since the key is public: less
 /// work than one Ed25519.Verify; allocates nothing.
 export Ed25519Public.New(public: &[32]u8): BadKey!Ed25519Public {
-    pa := PtFromBytes(public) else {
-        fail BadKey
-    }
+    pa := PtFromBytes(public) else fail BadKey
     na := PtNeg(&pa)
     na128 := PtTimes2e128(&na)
     return Ed25519Public(a: *public, at: HalfTable(&na), at128: HalfTable(&na128))
@@ -182,9 +176,7 @@ export Ed25519Public.New(public: &[32]u8): BadKey!Ed25519Public {
 /// scalars' 128-bit halves, about half the doublings of Ed25519.Verify's;
 /// allocates nothing.
 export Ed25519Public.Verify(&self, msg: []u8, sig: &[64]u8): bool {
-    sv := EdSigS(sig) else {
-        return false
-    }
+    sv := EdSigS(sig) else return false
     k := EdChallenge(&self.a, msg, sig)
     rp := PtDoubleMultHalves(&k, &self.at, &self.at128, &sv)
     return EdMatchesR(&rp, sig)

@@ -57,7 +57,15 @@ ClockRead(id: i32): i64 {
         }
     }
     unsafe "system call; ts is a timespec" {
-        _ = Syscall(Nrs().clock_gettime, Trunc[uint](i64(id)), raw.Addr(raw.DataMut(mut ts)), 0, 0, 0, 0)
+        _ = Syscall(
+            Nrs().clock_gettime,
+            Trunc[uint](i64(id)),
+            raw.Addr(raw.DataMut(mut ts)),
+            0,
+            0,
+            0,
+            0,
+        )
     }
     return ts[0] * NanosPerSecond + ts[1]
 }
@@ -90,7 +98,15 @@ export SleepNanos(ns: i64) {
     var rem: [2]i64 = [0; 2]
     unsafe "system call; req and rem are timespecs" {
         for {
-            r := Syscall(Nrs().nanosleep, raw.Addr(raw.Data(&req)), raw.Addr(raw.DataMut(mut rem)), 0, 0, 0, 0)
+            r := Syscall(
+                Nrs().nanosleep,
+                raw.Addr(raw.Data(&req)),
+                raw.Addr(raw.DataMut(mut rem)),
+                0,
+                0,
+                0,
+                0,
+            )
             if r != -4 {
                 return
             }

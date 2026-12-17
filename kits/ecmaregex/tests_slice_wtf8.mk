@@ -49,26 +49,16 @@ SliceHoldsSpan(a: &Arena, m: &Match, w: wtf8.Wtf8, units: []u16): bool {
     if m.start < 0 || m.end > units.Len() || m.start > m.end {
         return false
     }
-    got := m.SliceWtf8(a, w) else {
-        return false
-    }
-    want := wtf8.FromUtf16(a, units[m.start..m.end]) else {
-        return false
-    }
+    got := m.SliceWtf8(a, w) else return false
+    want := wtf8.FromUtf16(a, units[m.start..m.end]) else return false
     return got.Eq(&want)
 }
 
 // SliceIsUnits reports whether m's WTF-8 slice of w encodes exactly the hex units want.
 SliceIsUnits(a: &Arena, m: &Match, w: wtf8.Wtf8, want: str): bool {
-    wu := HexUnits(a, want) else {
-        return false
-    }
-    ww := wtf8.FromUtf16(a, wu) else {
-        return false
-    }
-    got := m.SliceWtf8(a, w) else {
-        return false
-    }
+    wu := HexUnits(a, want) else return false
+    ww := wtf8.FromUtf16(a, wu) else return false
+    got := m.SliceWtf8(a, w) else return false
     return got.Eq(&ww)
 }
 
@@ -86,22 +76,67 @@ SliceCases(): [14]SliceCase {
         // The match starts between them.
         SliceCase(pat: "\\uDE00", flags: "", input: "D83D DE00", want: "DE00"),
         // Both ends split, in adjacent scalars, with nothing between.
-        SliceCase(pat: "\\uDE00\\uD83D", flags: "", input: "D83D DE00 D83D DE00", want: "DE00 D83D"),
+        SliceCase(
+            pat: "\\uDE00\\uD83D",
+            flags: "",
+            input: "D83D DE00 D83D DE00",
+            want: "DE00 D83D",
+        ),
         // Both ends split, in scalars apart.
-        SliceCase(pat: "\\uDE00x\\uD83D", flags: "", input: "D83D DE00 0078 D83D DE00", want: "DE00 0078 D83D"),
+        SliceCase(
+            pat: "\\uDE00x\\uD83D",
+            flags: "",
+            input: "D83D DE00 0078 D83D DE00",
+            want: "DE00 0078 D83D",
+        ),
         // 2- and 3-byte characters before and inside the match.
-        SliceCase(pat: "\\u00E9\\uD83D", flags: "", input: "20AC 00E9 D83D DE00", want: "00E9 D83D"),
-        SliceCase(pat: "\\uDE00\\u20AC\\u00E9", flags: "", input: "0061 D83D DE00 20AC 00E9 0062", want: "DE00 20AC 00E9"),
+        SliceCase(
+            pat: "\\u00E9\\uD83D",
+            flags: "",
+            input: "20AC 00E9 D83D DE00",
+            want: "00E9 D83D",
+        ),
+        SliceCase(
+            pat: "\\uDE00\\u20AC\\u00E9",
+            flags: "",
+            input: "0061 D83D DE00 20AC 00E9 0062",
+            want: "DE00 20AC 00E9",
+        ),
         // An empty match between the two surrogates.
         SliceCase(pat: "(?<=\\uD83D)", flags: "", input: "D83D DE00", want: ""),
         // Lone surrogates next to a supplementary scalar.
-        SliceCase(pat: "\\uDC00\\uD83D", flags: "", input: "DC00 D83D DE00 D800", want: "DC00 D83D"),
-        SliceCase(pat: "\\uDE00\\uD800", flags: "", input: "DC00 D83D DE00 D800", want: "DE00 D800"),
-        SliceCase(pat: "\\uD800\\uDBFF", flags: "", input: "0061 D800 DBFF DFFF 0062", want: "D800 DBFF"),
-        SliceCase(pat: "\\uDFFF[\\s\\S]", flags: "", input: "0061 D800 DBFF DFFF 0062", want: "DFFF 0062"),
+        SliceCase(
+            pat: "\\uDC00\\uD83D",
+            flags: "",
+            input: "DC00 D83D DE00 D800",
+            want: "DC00 D83D",
+        ),
+        SliceCase(
+            pat: "\\uDE00\\uD800",
+            flags: "",
+            input: "DC00 D83D DE00 D800",
+            want: "DE00 D800",
+        ),
+        SliceCase(
+            pat: "\\uD800\\uDBFF",
+            flags: "",
+            input: "0061 D800 DBFF DFFF 0062",
+            want: "D800 DBFF",
+        ),
+        SliceCase(
+            pat: "\\uDFFF[\\s\\S]",
+            flags: "",
+            input: "0061 D800 DBFF DFFF 0062",
+            want: "DFFF 0062",
+        ),
         // Under u a pair is one character and every span is aligned.
         SliceCase(pat: ".", flags: "u", input: "D83D DE00", want: "D83D DE00"),
-        SliceCase(pat: "\\p{Surrogate}.", flags: "u", input: "0061 DC00 D83D DE00", want: "DC00 D83D DE00"),
+        SliceCase(
+            pat: "\\p{Surrogate}.",
+            flags: "u",
+            input: "0061 DC00 D83D DE00",
+            want: "DC00 D83D DE00",
+        ),
         SliceCase(pat: "b+", flags: "", input: "00E9 0062 0062 20AC", want: "0062 0062"),
     ]
 }
@@ -159,7 +194,15 @@ test "SliceWtf8 over every global match from ExecAllWtf8" (sys: &System) {
         "D800 0061 DFFF",
         "",
     ]
-    pats := [".", "[\\s\\S]{2}", "[\\s\\S]{3}", "\\uDE00[\\s\\S]?", "", "(?:)|\\uD83D", "[\\uDC00-\\uDFFF]"]
+    pats := [
+        ".",
+        "[\\s\\S]{2}",
+        "[\\s\\S]{3}",
+        "\\uDE00[\\s\\S]?",
+        "",
+        "(?:)|\\uD83D",
+        "[\\uDC00-\\uDFFF]",
+    ]
     flag_sets := ["g", "gu"]
     var checked := 0
     var split := 0
@@ -207,21 +250,22 @@ test "byte_start and byte_end of a match that splits a pair" (sys: &System) {
 
 // SliceOverFullArena slices m of w in an arena that cannot take another byte, and
 // reports whether the slice succeeded and, when it did, holds want.
-SliceOverFullArena(sys: &System, m: &Match, w: wtf8.Wtf8, want: str): OutOfMemory!(ok: bool, same: bool) {
+SliceOverFullArena(
+    sys: &System,
+    m: &Match,
+    w: wtf8.Wtf8,
+    want: str,
+): OutOfMemory!(ok: bool, same: bool) {
     f := mem.Failing.NewFrom(sys.heap.Alloc(), 1)
     var ar := try Arena.NewIn(f.Alloc())
     defer ar.Free()
     var n := 0
     for n < 1000 {
-        _ = ar.Slice[u8](64) else {
-            break
-        }
+        _ = ar.Slice[u8](64) else break
         n += 1
     }
     Assert(n < 1000 && f.Failed() == 1)
-    got := m.SliceWtf8(&ar, w) else {
-        return (ok: false, same: false)
-    }
+    got := m.SliceWtf8(&ar, w) else return (ok: false, same: false)
     return (ok: true, same: got.Eq(&wtf8.Wtf8.FromStr(want)))
 }
 
@@ -230,7 +274,12 @@ test "SliceWtf8 allocates nothing for an aligned span and fails cleanly for a sp
     s := "\u{1F600}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u{1F600}"
     w := wtf8.Wtf8.FromStr(s)
     m_al := Compile(a, "a+", "").Must().ExecWtf8(a, w, 0).Must().Must()
-    r_al := SliceOverFullArena(sys, &m_al, w, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").Must()
+    r_al := SliceOverFullArena(
+        sys,
+        &m_al,
+        w,
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ).Must()
     Assert(r_al.ok && r_al.same)
     m_sp := Compile(a, "\\uDE00a+\\uD83D", "").Must().ExecWtf8(a, w, 0).Must().Must()
     Assert(m_sp.start == 1 && m_sp.end == 103)

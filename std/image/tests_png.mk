@@ -9,7 +9,19 @@ import std.compress
 
 // BuildTestPng constructs a PNG with the given IHDR fields, optional raw
 // chunks, and IDAT payload(s).
-BuildTestPng(a: &Arena, w: u32, h: u32, depth: u8, ctype: u8, comp: u8, filt: u8, inter: u8, idat_parts: [][]u8, extra_tag: u32, extra_data: []u8): OutOfMemory![]u8 from a {
+BuildTestPng(
+    a: &Arena,
+    w: u32,
+    h: u32,
+    depth: u8,
+    ctype: u8,
+    comp: u8,
+    filt: u8,
+    inter: u8,
+    idat_parts: [][]u8,
+    extra_tag: u32,
+    extra_data: []u8,
+): OutOfMemory![]u8 from a {
     var total := 8 + 25 + 12
     for i in 0..idat_parts.Len() {
         total += 12 + idat_parts[i].Len()
@@ -190,7 +202,19 @@ test "DecodePng refuses malformed and unsupported PNG inputs" (sys: &System) {
     p0 := [z0]
     var no_extra: [0]u8 = []
     for bad_pair in [[8, 0, 1], [16, 0, 0], [8, 3, 0], [8, 4, 0]] {
-        u := try BuildTestPng(&ar, 1, 1, Trunc[u8](bad_pair[0]), Trunc[u8](bad_pair[1]), 0, 0, Trunc[u8](bad_pair[2]), &p0, 0, &no_extra)
+        u := try BuildTestPng(
+            &ar,
+            1,
+            1,
+            Trunc[u8](bad_pair[0]),
+            Trunc[u8](bad_pair[1]),
+            0,
+            0,
+            Trunc[u8](bad_pair[2]),
+            &p0,
+            0,
+            &no_extra,
+        )
         _ = DecodePng(&ar, u, DefaultDecodeLimits) else e {
             match e {
                 Unsupported { continue }
@@ -202,7 +226,19 @@ test "DecodePng refuses malformed and unsupported PNG inputs" (sys: &System) {
 
     // Bad header: zero dimensions, invalid bit depth.
     for hdr in [[0, 1, 8, 6], [1, 0, 8, 6], [1, 1, 3, 6]] {
-        bh := try BuildTestPng(&ar, Trunc[u32](hdr[0]), Trunc[u32](hdr[1]), Trunc[u8](hdr[2]), Trunc[u8](hdr[3]), 0, 0, 0, &p0, 0, &no_extra)
+        bh := try BuildTestPng(
+            &ar,
+            Trunc[u32](hdr[0]),
+            Trunc[u32](hdr[1]),
+            Trunc[u8](hdr[2]),
+            Trunc[u8](hdr[3]),
+            0,
+            0,
+            0,
+            &p0,
+            0,
+            &no_extra,
+        )
         AssertInvalidWhy(&ar, bh, DefaultDecodeLimits, Why.BadHeader)
     }
 

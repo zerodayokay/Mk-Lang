@@ -59,9 +59,7 @@ FinishOf(a: &Arena, text: str): str from a {
     kept := if b.Len() < RecordMax - 1 { b.Len() } else { RecordMax - 1 }
     (mut buf[..kept]).CopyFrom(b[..kept])
     n := Finish(mut buf, kept, b.Len() - kept)
-    s := str.From(buf[..n]) else {
-        return "not UTF-8"
-    }
+    s := str.From(buf[..n]) else return "not UTF-8"
     return a.Dup(s) else { "" }
 }
 
@@ -69,9 +67,7 @@ FinishOf(a: &Arena, text: str): str from a {
 Repeat(a: &Arena, s: str, n: int): str from a {
     var t := Text.New(a)
     for _ in 0..n {
-        t.Push(s) else {
-            return ""
-        }
+        t.Push(s) else return ""
     }
     return t.Done()
 }

@@ -186,12 +186,16 @@ JsonFieldFlags(a: &Arena, f: Field): FieldFlags {
         some(dir) {
             parsed := ParseDirectiveTokens(a, dir)
             if parsed.ok {
-                return FieldFlags(skip: parsed.skip, omit_none: parsed.omit_none || parsed.not_null, not_null: parsed.not_null)
+                return FieldFlags(
+                    skip: parsed.skip,
+                    omit_none: parsed.omit_none || parsed.not_null,
+                    not_null: parsed.not_null,
+                )
             }
         }
         none {}
     }
-    return FieldFlags(skip: false, omit_none: false, not_null: false)
+    return Zero()
 }
 
 // FieldJsonKey is f's JSON key: the directive's name, else f's own.
@@ -239,7 +243,10 @@ ValidateJsonField(g: mut Gen, f: Field): bool {
             omit_none = parsed.omit_none
             not_null = parsed.not_null
             if parsed.unknown {
-                g.FailAt(f, "json.Codec: unknown `json:` directive option (expected a quoted name, `optional`, `not_null`, or `skip`)")
+                g.FailAt(
+                    f,
+                    "json.Codec: unknown `json:` directive option (expected a quoted name, `optional`, `not_null`, or `skip`)",
+                )
                 return false
             }
         }
@@ -253,7 +260,10 @@ ValidateJsonField(g: mut Gen, f: Field): bool {
         return true
     }
     if !f.Exported() {
-        g.FailAt(f, "json.Codec: a codec builds T from its exported fields, so every field must be exported")
+        g.FailAt(
+            f,
+            "json.Codec: a codec builds T from its exported fields, so every field must be exported",
+        )
         return false
     }
     if !Supported(f.Type()) {
@@ -289,7 +299,7 @@ ValidateJsonVariant(g: mut Gen, v: Variant): bool {
 
 // BadDirective is the parse of a malformed directive.
 BadDirective(): Directive {
-    return Directive(has_key: false, key: "", skip: false, omit_none: false, not_null: false, unknown: false, ok: false)
+    return Directive(key: "", ..zero)
 }
 
 // ParseDirectiveTokens reads a `json:` directive's comma-separated tokens:
@@ -382,11 +392,11 @@ ParseDirectiveTokens(a: &Arena, dir: str): Directive from a {
             } else if tok == "not_null" {
                 not_null = true
             } else if tok.Len() > 0 {
-                return Directive(has_key: false, key: "", skip: false, omit_none: false, not_null: false, unknown: true, ok: true)
+                return Directive(key: "", unknown: true, ok: true, ..zero)
             }
         }
     }
-    return Directive(has_key: has_key, key: key, skip: skip, omit_none: omit_none, not_null: not_null, unknown: false, ok: true)
+    return Directive(has_key, key, skip, omit_none, not_null, unknown: false, ok: true)
 }
 
 // JsonDefault is the value a skipped field of type ty takes, and whether

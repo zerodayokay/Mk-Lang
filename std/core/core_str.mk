@@ -105,7 +105,7 @@ export str.Split(self, sep: str): Split from self, sep {
     if sep.Len() == 0 {
         raw.Fail(8, "str.Split: empty separator")
     }
-    return Split(text: self, sep: sep, pos: 0, done: false)
+    return Split(text: self, sep, pos: 0, done: false)
 }
 
 /// The text before and after the first occurrence of sep, or none if absent.
@@ -116,10 +116,11 @@ export str.SplitOnce(self, sep: str): ?(before: str, after: str) from self {
     if sep.Len() == 0 {
         raw.Fail(8, "str.SplitOnce: empty separator")
     }
-    i := self.Find(sep) else {
-        return none
-    }
-    return some((before: SubStrTrusted(self, 0, i), after: SubStrTrusted(self, i + sep.Len(), self.Len())))
+    i := self.Find(sep) else return none
+    return some((
+        before: SubStrTrusted(self, 0, i),
+        after: SubStrTrusted(self, i + sep.Len(), self.Len()),
+    ))
 }
 
 /// An iterator over the lines, each without its \n or \r\n; a final newline
@@ -277,7 +278,7 @@ MaxSuffix(p: []u8, greater: bool): Suffix {
             period = 1
         }
     }
-    return Suffix(left: left, period: period)
+    return Suffix(left, period)
 }
 
 /// Whether b holds the bytes of p at offset at. The caller keeps at +

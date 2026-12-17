@@ -59,7 +59,7 @@ SimDeadline(io: Io, rec: *u8, nanos: i64, op: u32): core.IoResult {
         // The earliest counts (DeadlineSet said this one is): a scope has
         // at most one entry.
         DropDeadline(w, a)
-        if !w.dls.Push(SimDl(rec: a, at: at)) {
+        if !w.dls.Push(SimDl(rec: a, at)) {
             Leave(&e)
             rt.Fatal("std.sim: cannot grow the deadline list")
         }
@@ -128,7 +128,7 @@ FireDeadlines(w: mut World) {
 // choice will fire them); with tasks, or for the holder, the next
 // choice fires them (Decide), so a replay fires each at the same point.
 MainAloneFire(w: mut World) {
-    if !IsHolder(&*w) && !MainWaits(&*w) {
+    if !IsHolder(&w) && !MainWaits(&w) {
         FireDeadlines(w)
     }
 }
@@ -139,10 +139,10 @@ MainAloneFire(w: mut World) {
 // wait cut by its deadline does; with none armed nothing changes. The
 // wait's answer stays Canceled.
 MainAloneCut(w: mut World) {
-    if MainWaits(&*w) || IsHolder(&*w) {
+    if MainWaits(&w) || IsHolder(&w) {
         return
     }
-    nd := NextDeadline(&*w)
+    nd := NextDeadline(&w)
     if nd < 0 {
         return
     }
@@ -159,7 +159,7 @@ MainAloneCut(w: mut World) {
 // wait ends Canceled there, as natively; false with the deadlines before
 // at fired and the clock not past them, the caller then moving it to at.
 MainAloneUntil(io: Io, w: mut World, at: i64): bool {
-    var nd := NextDeadline(&*w)
+    var nd := NextDeadline(&w)
     for nd >= 0 && nd <= at {
         if nd > w.clock {
             w.clock = nd
@@ -168,7 +168,7 @@ MainAloneUntil(io: Io, w: mut World, at: i64): bool {
         if Halted(io) {
             return true
         }
-        nd = NextDeadline(&*w)
+        nd = NextDeadline(&w)
     }
     return false
 }
@@ -263,7 +263,7 @@ SimCall(io: Io, a: *core.IoCallArgs): core.IoResult {
         }
         if (*a).op == core.IoOpTryRecvFrom {
             var empty: [0]u8 = [0; 0]
-            var from := core.IoAddr(ip: [0; 16], port: 0, v6: false, zone: 0)
+            var from := Zero[core.IoAddr]()
             buf := if (*a).outn > 0 { raw.SliceMut((*a).out, (*a).outn) } else { mut empty[..] }
             r := SimTryRecvFrom(io, (*a).h, buf, mut from)
             if r.err == core.SysErr.None && r.value >= 0 && (*a).qn >= SizeOf[core.IoAddr]() {

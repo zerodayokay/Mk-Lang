@@ -90,7 +90,12 @@ export MakeDir(p: str): OsResult {
 FsStatAt(dir: i32, name: *u8, flags: i32, st: mut [18]u64): i32 {
     unsafe "name is NUL-terminated and st holds 144 bytes" {
         p := raw.PtrCast[u64, u8](raw.DataMut(st))
-        return if Target.arch == Arch.Arm64 { fstatat(dir, name, p, flags) } else { fstatat64(dir, name, p, flags) }
+        return if Target.arch == Arch.Arm64 { fstatat(
+            dir,
+            name,
+            p,
+            flags,
+        ) } else { fstatat64(dir, name, p, flags) }
     }
 }
 
@@ -241,7 +246,7 @@ export DirFill(h: uint, block: mut []u8): OsResult {
         var idx: u64 = 0
         var n := 0
         var res := Ok(1)
-        var st := core.IoStat(kind: 0, size: 0, modified: 0)
+        var st := Zero[core.IoStat]()
         var sb: [18]u64 = [0; 18]
         for {
             raw.Write(__error(), 0)
@@ -274,7 +279,10 @@ export DirFill(h: uint, block: mut []u8): OsResult {
                 len = int(raw.Read(raw.Offset(e, 7)))
                 t = raw.Read(raw.Offset(e, 6))
             }
-            dots := (len == 1 && raw.Read(nm) == 46) || (len == 2 && raw.Read(nm) == 46 && raw.Read(raw.Offset(nm, 1)) == 46)
+            dots := (len == 1 && raw.Read(nm) == 46) || (len == 2 && raw.Read(nm) == 46 && raw.Read(raw.Offset(
+                nm,
+                1,
+            )) == 46)
             need := FsRecHead + ((len + 7) / 8) * 8
             if dots || len == 0 || need > DirBlockBytes - FsDirHead {
                 idx += 1

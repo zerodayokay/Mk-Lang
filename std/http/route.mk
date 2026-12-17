@@ -48,7 +48,14 @@
 /// cleaned. When routes match the path with other methods only, it is
 /// Status(405) with res's Allow field naming them; when none matches, it
 /// is Status(404).
-export Dispatch[C](a: &Arena, io: Io, routes: []Route[C], c: &C, req: &Request, res: mut Response): Error!void *routes into a {
+export Dispatch[C](
+    a: &Arena,
+    io: Io,
+    routes: []Route[C],
+    c: &C,
+    req: &Request,
+    res: mut Response,
+): Error!void *routes into a {
     if HasDotSegment(req.path) {
         fail Status(code: 400)
     }
@@ -113,7 +120,14 @@ export Dispatch[C](a: &Arena, io: Io, routes: []Route[C], c: &C, req: &Request, 
         i = pe + 1
         j = qe + 1
     }
-    r := Request(method: req.method, path: req.path, query: req.query, headers: req.headers, params: ps.Done()[..], body: req.body)
+    r := Request(
+        method: req.method,
+        path: req.path,
+        query: req.query,
+        headers: req.headers,
+        params: ps.Done()[..],
+        body: req.body,
+    )
     h := routes[best].handler
     try h(c, a, io, &r, res)
 }
@@ -301,9 +315,7 @@ Unescape(a: &Arena, s: str): Error!str from a {
         }
         o += 1
     }
-    v := str.From(out[..]) else {
-        fail Status(code: 400)
-    }
+    v := str.From(out[..]) else fail Status(code: 400)
     return v
 }
 

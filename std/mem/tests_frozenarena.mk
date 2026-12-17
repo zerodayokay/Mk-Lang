@@ -59,19 +59,23 @@ struct Probe {
 // Has records whether name i is want, how many names there are, and the epoch.
 Has(v: &Names, side: int, p: mut Probe) *p into p {
     _ = side
-    p.out = Seen(ok: p.i < v.names.Len() && v.names[p.i] == p.want, n: v.names.Len(), epoch: v.epoch)
+    p.out = Seen(
+        ok: p.i < v.names.Len() && v.names[p.i] == p.want,
+        n: v.names.Len(),
+        epoch: v.epoch,
+    )
 }
 
 // Look runs Has on p's value.
 Look(p: &FrozenArena[Names], i: int, want: str): Seen {
-    var pr := Probe(i: i, want: want, out: Seen(ok: false, n: 0, epoch: 0))
+    var pr := Probe(i, want, out: Zero())
     p.With(0, mut pr, Has)
     return pr.out
 }
 
 // Fresh makes a first handle holding prev and extra at epoch.
 Fresh(h: &Heap, epoch: u64, prev: []str, extra: str): OutOfMemory!FrozenArena[Names] {
-    var seed := Seed(epoch: epoch, prev: prev, extra: extra)
+    var seed := Seed(epoch, prev, extra)
     return try FrozenArena[Names].New[Seed, OutOfMemory](h, mut seed, BuildNames)
 }
 
@@ -192,7 +196,11 @@ struct Picker {
     at: int
 }
 
-Picker.With[C](&self, ctx: mut C, const f: fn(p: &NamePick, side: int, ctx: mut C) *ctx into ctx) *ctx into ctx {
+Picker.With[C](
+    &self,
+    ctx: mut C,
+    const f: fn(p: &NamePick, side: int, ctx: mut C) *ctx into ctx,
+) *ctx into ctx {
     self.h.WithView(self.at, PickAt, 0, ctx, f)
 }
 
@@ -208,7 +216,7 @@ test "FrozenArena: a wrapper's const callback through WithView takes the caller'
         }
     })
     Assert(hits == 1)
-    Picker(h, at: _) := w
+    Picker(h, ..) := w
     Assert(h.Free())
 }
 
@@ -227,7 +235,7 @@ Current.Pin(&self): FrozenArena[Names] {
 
 Current.Swap(&self, x: FrozenArena[Names]) {
     var g := self.cur.Lock()
-    old := Replace(mut *g.Mut(), x)
+    old := Replace(g.Mut(), x)
     g.Unlock()
     _ = old.Free()
 }

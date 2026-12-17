@@ -53,7 +53,7 @@ export Token.New(a: &Alloc, parties: int): OutOfMemory!Token {
     for _ in 0..n {
         try slots.Push(a, PartySlot(state: StateIdle, prev: -1, next: -1))
     }
-    return Token(reading: false, leader: -1, q_head: -1, q_tail: -1, waiting: 0, slots: slots)
+    return Token(reading: false, leader: -1, q_head: -1, q_tail: -1, waiting: 0, slots)
 }
 
 /// Grows the token's party table to at least `parties` entries from `a`. Does
