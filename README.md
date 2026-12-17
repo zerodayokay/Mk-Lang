@@ -2,68 +2,104 @@
 
 <p align="center">
   <a href="https://zerodayokay.github.io/Mk-Lang/"><b>Documentation</b></a>　·　
-  <a href="https://zerodayokay.github.io/Mk-Lang/guide/installation">Install Mk</a>　·　
+  <a href="https://zerodayokay.github.io/Mk-Lang/guide/installation">Install</a>　·　
   <a href="https://zerodayokay.github.io/Mk-Lang/guide/quick-start">Quick start</a>　·　
-  <a href="https://zerodayokay.github.io/Mk-Lang/reference/">Language reference</a>　·　
+  <a href="https://zerodayokay.github.io/Mk-Lang/reference/">Reference</a>　·　
   <a href="https://zerodayokay.github.io/Mk-Lang/reference/std/">Standard library</a>　·　
+  <a href="https://zerodayokay.github.io/Mk-Lang/reference/kits/">Kits</a>　·　
   <a href="https://zerodayokay.github.io/Mk-Lang/guide/agent-workflow">Agent workflow</a>
 </p>
 
-**Mk is a systems programming language for people and AI agents.** It compiles to native code, checks ownership and borrowing, and needs no garbage collector. The same `mk` command builds your program, answers questions about it and replays a failing test.
+**Mk is a native systems programming language built for both humans and coding agents.** It compiles straight to machine code with no garbage collector, checks ownership and borrowing directly from function signatures, and keeps memory, errors, and side effects explicit.
 
-## A race you can replay
+## A taste of Mk
 
-Two tasks send a message each. A test expects the first task to win. It passes once. Is it right?
+```mk
+import std.json
 
-[Save the example as `race.mk`](https://zerodayokay.github.io/Mk-Lang/guide/replay#run-the-test-once) and ask Mk to explore other ways to schedule the tasks.
+struct User {
+    export name: str
+    export role: ?str
+    export visits: u32
+}
 
-```sh
-mk test --explore-schedules 16 --explore-depth 4 race.mk
+gen json.Codec(User)
+
+Welcome(a: &Arena, raw: str): json.Error!str from a {
+    user := try User.ParseJson(a, raw)
+    role := user.role else { "guest" }
+    return try a.Fmt(
+        "hello {name} ({role}), visit #{n}",
+        (name: user.name, role, n: user.visits + 1),
+    )
+}
+
+export Main(sys: &System): json.Error|WriteError!void {
+    msg := try Welcome(sys.arena, "{\"name\":\"Ada\",\"role\":\"admin\",\"visits\":41}")
+    try sys.Print("{msg}\n", (msg))
+}
 ```
 
-The second run fails. Mk reports three scheduling choices. Give those choices to a teammate, a coding agent or your future self.
+Save as `welcome.mk` and run `mk run welcome.mk`:
 
-```sh
-mk test --replay-schedule '0,0,1' race.mk
+```text
+hello Ada (admin), visit #42
 ```
 
-Same inputs, same simulated world, same failing assertion. [Fix the ordering assumption and rerun all six schedules.](https://zerodayokay.github.io/Mk-Lang/guide/replay)
+In twenty lines, you can read the entire contract: `gen json.Codec(User)` generates a streaming, zero-tree JSON parser and formatter at compile time; `from a` states that the returned `str` borrows `a` (not `raw`); `json.Error|WriteError!void` declares every failure mode; and nothing allocates or performs I/O without taking an arena or `&System`.
 
-## What can the compiler tell you?
+## Why Mk
 
-| Question | Where to look |
-| --- | --- |
-| Which input does a returned reference borrow? | [Read the signature and follow the borrow](https://zerodayokay.github.io/Mk-Lang/guide/memory) |
-| Did this edit introduce an allocation or a suspension? | [Require an effect check in a script](https://zerodayokay.github.io/Mk-Lang/guide/agent-workflow) |
-| Where did this method come from? | [Inspect code generated at compile time](https://zerodayokay.github.io/Mk-Lang/guide/compile-time) |
-| What did the checker reuse after an edit? | [Inspect the compiler cache](https://zerodayokay.github.io/Mk-Lang/guide/agent-workflow#trace-a-build-decision) |
+- **Borrowing you can read in the signature** — No lifetime parameters like `'a`. Functions state `from a` when a return value borrows an input and `into dst` when a reference is stored. `Linear` types cannot be silently dropped, and `defer` handles cleanup in scope order. ([Memory model](https://zerodayokay.github.io/Mk-Lang/guide/memory))
+- **Explicit memory and effects** — No hidden global allocator and no ambient I/O. Functions take `&Arena`, `&Alloc`, or `Io` when they need them, and `noalloc` / `nosuspend` guarantees are enforced by the compiler.
+- **Honest control flow** — Typed error unions (`Error!T`), explicit `try`, local `else` recovery (`val := map.Get(k) else return none`), checked `Zero()` / `..zero` initialization, and linear-safe `..` destructuring. No exceptions, no implicit conversions, no hidden destructors.
+- **Inspectable compile-time generation** — `gen` emits plain Mk code instead of opaque macros. Run `mk gen` at any time to read the exact code generated for your types. ([Compile-time code](https://zerodayokay.github.io/Mk-Lang/guide/compile-time))
+- **Batteries included** — The standard library covers networking, HTTP/1.1–2, QUIC, TLS, WebSockets, JSON, crypto, compression, GPU/windowing, and freestanding x86-64. First-party offline [Kits](https://zerodayokay.github.io/Mk-Lang/reference/kits/) add PostgreSQL, SQL Server, Redis, SQLite, Regex, Image, Intl, and Sandboxing.
+- **Built to be queried and verified** — One `mk` binary compiles (LLVM 21 or native x86-64 dev backend), formats, auto-fixes, runs an LSP server, answers structured compiler queries (`mk query --json`), and [deterministically explores and replays concurrent task schedules](https://zerodayokay.github.io/Mk-Lang/guide/replay).
 
-## Getting started
+## Install
 
 <a id="install"></a>
 <a id="building-from-source"></a>
 <a id="platforms"></a>
 
-[Install a release or build from source](https://zerodayokay.github.io/Mk-Lang/guide/installation) and [check supported platforms](https://zerodayokay.github.io/Mk-Lang/guide/installation#platforms). The release bundle includes the toolchain.
+Signed release bundles include `mk`, LLVM 21, kits, and offline docs.
 
-### Hello world
+**Linux and macOS (Apple silicon):**
 
-Save this as `hello.mk` and run `mk run hello.mk`.
-
-```mk
-export Main(sys: &System): WriteError!void {
-    try sys.Print("hello, world\n")
-}
+```sh
+curl -fsSL https://github.com/zerodayokay/Mk-Lang/releases/latest/download/install.sh | sh
 ```
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://github.com/zerodayokay/Mk-Lang/releases/latest/download/install.ps1 | iex
+```
+
+Supports Windows (x86-64), Linux (x86-64, AArch64), macOS (Apple silicon; Intel Macs [build from source](https://zerodayokay.github.io/Mk-Lang/guide/installation#building-from-source)), and freestanding x86-64. See [Installation](https://zerodayokay.github.io/Mk-Lang/guide/installation) for manual builds (`Go 1.27+`, `LLVM 21+`) and platform notes.
+
+## One toolchain
+
+<a id="editor-support"></a>
+
+| Command | What it does |
+| --- | --- |
+| `mk run file.mk` | Compile and run a file or package |
+| `mk build --release` | Build an optimized native binary (with ThinLTO and optional PGO) |
+| `mk test` | Run unit tests, property tests, fuzzing, or deterministic schedule exploration |
+| `mk fmt` / `mk fix` | Format code canonically and apply compiler-proven fixes |
+| `mk query` | Ask the compiler about types, effects, borrows, or generated code (`--json` for agents) |
+| `mk lsp` | Built-in language server for [VS Code, Neovim, Helix, Emacs, and more](https://zerodayokay.github.io/Mk-Lang/tools/editors) |
 
 ## Documentation
 
-The [Mk documentation site](https://zerodayokay.github.io/Mk-Lang/) brings together the guide, language rules, library APIs, examples and compiler commands. Each guide and reference page has a Markdown edition you can copy into an agent session.
-
-- [Learn Mk](https://zerodayokay.github.io/Mk-Lang/guide/) or [read complete programs](https://zerodayokay.github.io/Mk-Lang/examples/programs).
-- <a id="editor-support"></a>[Set up the language server and your editor](https://zerodayokay.github.io/Mk-Lang/tools/editors).
-- [Give an agent the Markdown index](https://zerodayokay.github.io/Mk-Lang/llms.txt) or [start with the essentials](https://zerodayokay.github.io/Mk-Lang/guide/agents).
+- [Quick start](https://zerodayokay.github.io/Mk-Lang/guide/quick-start) and [Language guide](https://zerodayokay.github.io/Mk-Lang/guide/)
+- [Language reference](https://zerodayokay.github.io/Mk-Lang/reference/) and [Standard library](https://zerodayokay.github.io/Mk-Lang/reference/std/)
+- [First-party Kits](https://zerodayokay.github.io/Mk-Lang/reference/kits/) (PostgreSQL, SQL Server, Redis, SQLite, Regex, Image, Intl, Sandbox)
+- [Complete programs](https://zerodayokay.github.io/Mk-Lang/examples/programs) and [24 dogfood applications](Dogfoods/README.md)
+- [Agent workflow](https://zerodayokay.github.io/Mk-Lang/guide/agent-workflow) and [`llms.txt`](https://zerodayokay.github.io/Mk-Lang/llms.txt) (Markdown editions for coding agents)
 
 ## Contributing
 
-[Build and test the compiler](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [MIT license](LICENSE)
+[Build and test the compiler](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md) · [MIT license](LICENSE)
