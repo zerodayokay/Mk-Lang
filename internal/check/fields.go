@@ -250,16 +250,17 @@ func (u *unit) fieldsConcrete(s *ast.ForStmt, h *ast.InHead, names []string, fty
 	}
 	u.unrolled += size * len(names)
 	saved := struct {
-		types    []types.TypeID
-		uses     []Use
-		adjust   []Adjust
-		consts   []types.ConstID
-		bind     []LocalID
-		diverges Bits
-		diags    []*diag.Diagnostic
-		win      window
-		parent   int32
-	}{u.b.Types, u.b.Uses, u.b.Adjust, u.b.Consts, u.b.Bind, u.b.Diverges, u.b.Diags, u.b.win, u.copyAt}
+		types     []types.TypeID
+		uses      []Use
+		adjust    []Adjust
+		consts    []types.ConstID
+		bind      []LocalID
+		diverges  Bits
+		reborrows []ReborrowKind
+		diags     []*diag.Diagnostic
+		win       window
+		parent    int32
+	}{u.b.Types, u.b.Uses, u.b.Adjust, u.b.Consts, u.b.Bind, u.b.Diverges, u.b.Reborrows, u.b.Diags, u.b.win, u.copyAt}
 	type seenKey struct {
 		code  diag.Code
 		start uint32
@@ -295,7 +296,7 @@ func (u *unit) fieldsConcrete(s *ast.ForStmt, h *ast.InHead, names []string, fty
 	var out []*diag.Diagnostic
 	for k := range names {
 		u.b.Types, u.b.Uses, u.b.Adjust, u.b.Consts = sc.types, sc.uses, sc.adjust, sc.consts
-		u.b.Bind, u.b.Diverges, u.b.Diags = sc.bind, sc.diverges, nil
+		u.b.Bind, u.b.Diverges, u.b.Reborrows, u.b.Diags = sc.bind, sc.diverges, sc.reborrows, nil
 		u.b.win = window{lo: from, hi: to}
 		for _, d := range decls {
 			src := u.b.Locals[d.rid]
@@ -318,7 +319,7 @@ func (u *unit) fieldsConcrete(s *ast.ForStmt, h *ast.InHead, names []string, fty
 		u.block(s.Body)
 		u.loops = u.loops[:len(u.loops)-1]
 		// Tables a copy allocated on first use stay in the scratch.
-		sc.uses, sc.adjust, sc.consts = u.b.Uses, u.b.Adjust, u.b.Consts
+		sc.uses, sc.adjust, sc.consts, sc.reborrows = u.b.Uses, u.b.Adjust, u.b.Consts, u.b.Reborrows
 		c := &u.b.Unrolled[idx]
 		c.Types = slices.Clone(sc.types[from:to])
 		c.Bind = slices.Clone(sc.bind[from:to])
@@ -330,6 +331,9 @@ func (u *unit) fieldsConcrete(s *ast.ForStmt, h *ast.InHead, names []string, fty
 		}
 		if sc.consts != nil {
 			c.Consts = slices.Clone(sc.consts[from:to])
+		}
+		if sc.reborrows != nil {
+			c.Reborrows = slices.Clone(sc.reborrows[from:to])
 		}
 		c.Diverges = newBits(to - from)
 		for id := lo; id <= hi; id++ {
@@ -364,7 +368,7 @@ func (u *unit) fieldsConcrete(s *ast.ForStmt, h *ast.InHead, names []string, fty
 		u.remap = nil
 	}
 	u.b.Types, u.b.Uses, u.b.Adjust, u.b.Consts = saved.types, saved.uses, saved.adjust, saved.consts
-	u.b.Bind, u.b.Diverges, u.b.win = saved.bind, saved.diverges, saved.win
+	u.b.Bind, u.b.Diverges, u.b.Reborrows, u.b.win = saved.bind, saved.diverges, saved.reborrows, saved.win
 	u.b.Diags = append(saved.diags, out...)
 	u.copyAt = saved.parent
 }
@@ -380,12 +384,13 @@ type window struct {
 // scratch is one nesting depth's tables for checking fields-loop copies,
 // sized to the unit and all zero between copies.
 type scratch struct {
-	types    []types.TypeID
-	uses     []Use
-	adjust   []Adjust
-	consts   []types.ConstID
-	bind     []LocalID
-	diverges Bits
+	types     []types.TypeID
+	uses      []Use
+	adjust    []Adjust
+	consts    []types.ConstID
+	bind      []LocalID
+	diverges  Bits
+	reborrows []ReborrowKind
 }
 
 // scratchAt is the scratch of the current copy depth over n slots.
@@ -414,6 +419,9 @@ func (sc *scratch) reset(from, to int, extra []int) {
 	if sc.consts != nil {
 		clear(sc.consts[from:to])
 	}
+	if sc.reborrows != nil {
+		clear(sc.reborrows[from:to])
+	}
 	for i := from; i < to; i++ {
 		sc.diverges.unset(i)
 	}
@@ -427,6 +435,9 @@ func (sc *scratch) reset(from, to int, extra []int) {
 		}
 		if sc.consts != nil {
 			sc.consts[i] = types.NoConst
+		}
+		if sc.reborrows != nil {
+			sc.reborrows[i] = ReborrowNone
 		}
 		sc.diverges.unset(i)
 	}

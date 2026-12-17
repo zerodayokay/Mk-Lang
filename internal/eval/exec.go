@@ -134,6 +134,18 @@ func (m *Machine) assign(f *frame, p mir.Place, r *mir.Rvalue) {
 		default:
 			source.ICEf(f.curSpan(), "eval: const parameter in an instance body")
 		}
+	case mir.RvZero:
+		n := dst.ti.size
+		if m.tg != nil && n == 0 {
+			m.tgWriteZero(dst)
+		}
+		if n == 0 {
+			return
+		}
+		if m.tg != nil {
+			m.tacc(dst.a, dst.off, n, dst.tag, accWrite)
+		}
+		m.mem.access(dst.a, dst.off, n, true).fill(dst.off, uint32(n), 0)
 	case mir.RvTypeIs, mir.RvFieldName:
 		source.ICEf(f.curSpan(), "eval: %s in an instance body", r.Kind)
 	default:

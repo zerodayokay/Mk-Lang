@@ -22,6 +22,9 @@ func (s *Server) typeDefinition(p textDocumentPositionParams) (any, *rpcError) {
 	if e != nil || !ok || keywords[c.name] {
 		return nil, e
 	}
+	if locs, ok := s.compilerTypeDef(s.rootOfPath(c.f.path), c.f, c.ct[c.i].Start); ok && len(locs) > 0 {
+		return locs, nil
+	}
 	text := c.f.text.s
 	t := ""
 	if c.qual == "" {
@@ -153,6 +156,9 @@ func (s *Server) implementation(p textDocumentPositionParams) (any, *rpcError) {
 		return nil, e
 	}
 	r := s.rootOfPath(c.f.path)
+	if locs, ok := s.compilerImplementations(r, c.f, c.ct[c.i].Start); ok && len(locs) > 0 {
+		return locs, nil
+	}
 	all := func(pred func(decl) bool) []hit {
 		return append(s.search(r, pred), s.searchStd("", pred)...)
 	}

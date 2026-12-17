@@ -30,6 +30,11 @@ func (u *unit) becomeStmt(s *ast.BecomeStmt) {
 	if u.inDefer() {
 		u.cleanupExit(s.Span(), "become")
 	}
+	if u.inContract {
+		u.contractForm(s.Span(), "`become`")
+		u.expr(s.Call, types.NoType)
+		return
+	}
 	call := s.Call
 	n0 := len(u.b.Diags)
 	got := u.expr(call, types.NoType)

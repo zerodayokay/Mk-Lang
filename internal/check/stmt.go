@@ -332,7 +332,26 @@ func (u *unit) returnStmt(s *ast.ReturnStmt) {
 	if u.inDefer() {
 		u.cleanupExit(s.Span(), "return")
 	}
+	if u.inContract {
+		u.contractForm(s.Span(), "`return`")
+		if s.Value != nil {
+			u.expr(s.Value, types.NoType)
+		}
+		return
+	}
 	if u.sig == nil {
+		if _, isTest := u.b.Node.(*ast.TestItem); isTest {
+			if s.Value != nil {
+				t := u.expr(s.Value, types.NoType)
+				if t != types.Poison && t != types.Never {
+					u.err(diag.E0301, s.Value.Span(), "a test returns nothing").Text("expected", "void").Text("found", u.str(t)).Text("result", "void")
+				}
+			}
+			return
+		}
+		if !u.inDefer() {
+			u.err(diag.E0806, s.Span(), "`return` is only allowed inside a function or test").Text("token", "return")
+		}
 		if s.Value != nil {
 			u.expr(s.Value, types.NoType)
 		}
@@ -584,8 +603,9 @@ func (u *unit) elseArm(s *ast.IfStmt, v *valueCtx) bool {
 	return false
 }
 
-// bindCond is `x := e`, `x := &e`, `x := mut e` in an if or for head: e must
-// be ?T (E0307 otherwise, E!T included); x is T, &T or mut T.
+// bindCond is `[var] (Name | RecordPat) := e`, `x := &e`, `x := mut e` in an
+// if or for head: e must be ?T (E0307 otherwise, E!T included); x is T, &T or
+// mut T. A destructuring condition binds by value only (E0306 on &e or mut e).
 func (u *unit) bindCond(c *ast.BindCond) {
 	var mode ast.TokenKind
 	v := c.Value
@@ -601,15 +621,25 @@ func (u *unit) bindCond(c *ast.BindCond) {
 	case t == types.Poison:
 	case u.tab.Kind(t) == types.KOptional:
 		elem = u.tab.Get(t).Elem
-		switch mode {
-		case ast.TokAmp:
-			elem = u.tab.Ref(elem)
-		case ast.TokMut:
-			u.constMutation(v, "borrowed mut")
-			elem = u.tab.Mut(elem)
+		if c.Pat != nil && mode != 0 {
+			u.err(diag.E0306, c.Value.Span(), "a destructuring condition binds by value").
+				Text("reason", "ref-destructure")
+			elem = types.Poison
+		} else {
+			switch mode {
+			case ast.TokAmp:
+				elem = u.tab.Ref(elem)
+			case ast.TokMut:
+				u.constMutation(v, "borrowed mut")
+				elem = u.tab.Mut(elem)
+			}
 		}
 	default:
 		u.err(diag.E0307, v.Span(), "a binding condition needs an optional, found `"+u.str(t)+"`").Text("found", u.str(t))
+	}
+	if c.Pat != nil {
+		u.recordPat(c.Pat, elem)
+		return
 	}
 	u.bindName(c.Name, elem)
 }

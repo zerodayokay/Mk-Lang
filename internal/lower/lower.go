@@ -186,9 +186,13 @@ func (bl *builder) lowerBody() {
 	bl.finishSharedCleanups(0, closeBrace(blk))
 }
 
-// closeBrace is the span of a block's closing brace.
+// closeBrace is the span of a block's closing brace, or a zero-length span at
+// the end of a bare single-statement block (which has no closing brace).
 func closeBrace(b *ast.Block) source.Span {
 	sp := b.Span()
+	if b.Bare {
+		return source.Span{File: sp.File, Start: sp.End, End: sp.End}
+	}
 	if sp.End > sp.Start {
 		return source.Span{File: sp.File, Start: sp.End - 1, End: sp.End}
 	}

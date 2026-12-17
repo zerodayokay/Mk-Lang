@@ -200,6 +200,9 @@ func (e *Evaluator) flatStmt(cd *compiled, st *mir.Statement) instr {
 		}
 		in.kind, in.cast = iCast, r.Cast
 		in.a, ok = e.flatOp(cd, &r.A)
+	case mir.RvZero:
+		in.kind = iMove
+		in.a, ok = fop{imm: true, bits: 0, ti: dti}, true
 	}
 	if !ok {
 		return instr{}

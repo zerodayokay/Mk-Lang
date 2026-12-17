@@ -35,21 +35,27 @@ func TestE0305_FieldNames(t *testing.T) {
 	runBodyCases(t, []bodyCase{
 		{"accepts", pointSrc + "F(): Point {\n\treturn Point(y: 2, x: 1)\n}\n", ""},
 		{"Short", pointSrc + "Short(): Point {\n\treturn Point(x: 1)\n}\n", "E0305@7:9"},
-		{"positional", pointSrc + "F(x: int, y: int): Point {\n\treturn Point(x, y)\n}\n", "E0305@7:9"},
+		{"shorthand", pointSrc + "F(x: int, y: int): Point {\n\treturn Point(x, y)\n}\n", ""},
+		{"shorthand mixed", pointSrc + "F(x: int): Point {\n\treturn Point(x, y: 2)\n}\n", ""},
+		{"shorthand unknown", pointSrc + "F(a: int, y: int): Point {\n\treturn Point(a, y)\n}\n", "E0305@7:9"},
+		{"shorthand repeated", pointSrc + "F(x: int, y: int): Point {\n\treturn Point(x, x: 1, y)\n}\n", "E0305@7:9"},
+		{"positional literal", pointSrc + "F(): Point {\n\treturn Point(1, 2)\n}\n", "E0305@7:9"},
+		{"positional paren", pointSrc + "F(x: int, y: int): Point {\n\treturn Point((x), y)\n}\n", "E0305@7:9"},
 		{"unknown", pointSrc + "F(): Point {\n\treturn Point(x: 1, y: 2, z: 3)\n}\n", "E0305@7:9"},
 		{"repeated", pointSrc + "F(): Point {\n\treturn Point(x: 1, x: 2, y: 3)\n}\n", "E0305@7:9"},
 		{"payload-free error", "error Denied\n\nF(): Denied {\n\treturn Denied()\n}\n", "E0305@4:9"},
 		{"bare error", "error Denied\n\nF(): Denied {\n\treturn Denied\n}\n", ""},
 		{"variant", "enum Shape {\n\tCircle(r: f64)\n\tEmpty\n}\n\nF(): Shape {\n\treturn Shape.Circle(r: 1.0)\n}\n\nG(): Shape {\n\treturn Shape.Empty\n}\n", ""},
+		{"variant shorthand", "enum Shape {\n\tCircle(r: f64)\n\tEmpty\n}\n\nF(r: f64): Shape {\n\treturn Shape.Circle(r)\n}\n", ""},
 		{"variant positional", "enum Shape {\n\tCircle(r: f64)\n\tEmpty\n}\n\nF(): Shape {\n\treturn Shape.Circle(1.0)\n}\n", "E0305@7:9"},
 		{"field type", pointSrc + "F(): Point {\n\treturn Point(x: 1, y: true)\n}\n", "E0301@7:24"},
 	})
-	t.Run("proven fix for positional", func(t *testing.T) {
+	t.Run("positional reason on non-ident arg", func(t *testing.T) {
 		w := newWorld(t, true)
-		b := checkBody(t, w, "E0305@7:9", pointSrc+"F(x: int, y: int): Point {\n\treturn Point(x, y)\n}\n")
+		b := checkBody(t, w, "E0305@7:9", pointSrc+"F(x: int): Point {\n\treturn Point(x + 1, 2)\n}\n")
 		d := b.bodyDiags(t)[0]
-		if len(d.Fixes) != 1 || d.Fixes[0].Class != diag.Proven || len(d.Fixes[0].Edits) != 2 {
-			t.Errorf("fixes %+v", d.Fixes)
+		if fact(d, "reason") != "positional" {
+			t.Errorf("expected positional reason, got %s", dump(w, []*diag.Diagnostic{d}))
 		}
 	})
 }

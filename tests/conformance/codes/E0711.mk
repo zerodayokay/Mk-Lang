@@ -1,8 +1,8 @@
 // verdict: reject E0711
-Zero[T: Plain](): int {
+Blank[T: Plain](): int {
     return 0
 }
 
 Run(): int {
-    return Zero() // <- E0711
+    return Blank() // <- E0711
 }

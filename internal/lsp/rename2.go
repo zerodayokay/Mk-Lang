@@ -44,6 +44,19 @@ func (s *Server) pathDepRoot(r *root, uri string) (*root, bool) {
 			return s.rootFor(key), true
 		}
 	}
+	// Also recognize kit: and collection: editable dependencies from materializeDeps.
+	depsCache := s.depsDirOf(r)
+	for _, depDir := range r.depDirs {
+		if depDir == "" || within(depDir, filepath.Join(r.dir, "vendor")) {
+			continue
+		}
+		if depsCache != "" && within(depDir, depsCache) {
+			continue
+		}
+		if pathKey(depDir) == pathKey(dir) {
+			return s.rootFor(key), true
+		}
+	}
 	return nil, false
 }
 
@@ -90,9 +103,25 @@ func (s *Server) dependants(owner *root) []dependant {
 		if k == pathKey(owner.dir) {
 			continue
 		}
+		matched := map[string]bool{}
 		for name, rel := range s.manifestDeps(&root{dir: dir}) {
 			if rel != "" && !vendors(dir, name) && pathKey(filepath.Join(dir, filepath.FromSlash(rel))) == pathKey(owner.dir) {
 				out = append(out, dependant{dir: dir, name: name})
+				matched[name] = true
+			}
+		}
+		if or := s.roots[foldKey("pkg:"+dir)]; or != nil {
+			depsCache := s.depsDirOf(or)
+			for name, depDir := range or.depDirs {
+				if matched[name] || depDir == "" || within(depDir, filepath.Join(dir, "vendor")) {
+					continue
+				}
+				if depsCache != "" && within(depDir, depsCache) {
+					continue
+				}
+				if pathKey(depDir) == pathKey(owner.dir) {
+					out = append(out, dependant{dir: dir, name: name})
+				}
 			}
 		}
 	}

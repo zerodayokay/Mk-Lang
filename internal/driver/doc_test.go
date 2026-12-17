@@ -390,3 +390,84 @@ func TestDocStdCoreTypes(t *testing.T) {
 		t.Errorf("std.sync Selectable:\n%s", sel)
 	}
 }
+
+// TestDocMultilineWrappedSignature verifies that docWrittenHead and
+// docWrittenErrorSet preserve complete multi-line wrapped signatures (with
+// trailing commas, return error sets, requires clauses, and >12 lines).
+func TestDocMultilineWrappedSignature(t *testing.T) {
+	t.Parallel()
+	src := `export error BadInput(code: i64)
+export error Overflow
+export type CalcError = BadInput | Overflow
+
+/// Multi-line wrapped signature with trailing comma, named error set, and requires clauses.
+export Compute(
+    alpha: int,
+    beta: int,
+    gamma: int,
+    delta: int,
+    epsilon: int,
+    zeta: int,
+    eta: int,
+    theta: int,
+    iota: int,
+    kappa: int,
+    lambda: int,
+    mu: int,
+): CalcError!int
+    requires alpha >= 0
+    requires beta >= 0
+{
+    if alpha + beta < 0 {
+        fail Overflow
+    }
+    if gamma < 0 {
+        fail BadInput(code: 1)
+    }
+    return alpha + beta + gamma + delta + epsilon + zeta + eta + theta + iota + kappa + lambda + mu
+}
+
+export Main() {
+}
+`
+	root := testPkg(t, map[string]string{"main.mk": src})
+	s, err := NewSession(Config{Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dp, res, err := s.Doc(DocOptions{})
+	if err != nil || dp == nil {
+		t.Fatalf("doc: %v\n%s", err, res.Report.Text(res.Sources))
+	}
+	var got *DocItem
+	for i := range dp.Modules[0].Items {
+		if dp.Modules[0].Items[i].Name == "Compute" {
+			got = &dp.Modules[0].Items[i]
+			break
+		}
+	}
+	if got == nil {
+		t.Fatalf("Compute not found in %+v", dp.Modules[0].Items)
+	}
+	decl := strings.Join(got.Decl, "\n")
+	for _, want := range []string{
+		"export Compute(",
+		"    mu: int,",
+		"): CalcError!int",
+		"    requires alpha >= 0",
+		"    requires beta >= 0",
+	} {
+		if !strings.Contains(decl, want) {
+			t.Errorf("Compute decl missing %q:\n%s", want, decl)
+		}
+	}
+	if strings.Contains(decl, "fail Overflow") || strings.Contains(decl, "{") {
+		t.Errorf("Compute decl leaked body:\n%s", decl)
+	}
+	if got.ErrorSet != "CalcError" {
+		t.Errorf("Compute ErrorSet = %q, want %q", got.ErrorSet, "CalcError")
+	}
+	if strings.Join(got.Errors, ", ") != "BadInput(code: i64), Overflow" {
+		t.Errorf("Compute Errors = %q, want BadInput(code: i64), Overflow", got.Errors)
+	}
+}

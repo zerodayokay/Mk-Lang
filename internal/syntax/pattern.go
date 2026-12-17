@@ -54,7 +54,7 @@ func (p *parser) parseAlt() ast.Pattern {
 		n.Name = p.parseName("a variant name")
 		if p.at(ast.TokLParen) {
 			n.HasFields = true
-			n.Fields = p.parsePatFields()
+			n.Fields, n.Rest = p.parsePatFields()
 		}
 		p.finish(n, &n.Base)
 		return n
@@ -257,7 +257,7 @@ func (p *parser) identPattern() ast.Pattern {
 		}
 		if p.at(ast.TokLParen) {
 			n.HasFields = true
-			n.Fields = p.parsePatFields()
+			n.Fields, n.Rest = p.parsePatFields()
 		}
 		p.finish(n, &n.Base)
 		return n
@@ -286,15 +286,35 @@ func (p *parser) skipBalanced() {
 	}
 }
 
-// parsePatFields reads "(" PatField { "," PatField } [ "," ] ")".
-func (p *parser) parsePatFields() []*ast.PatField {
+// parsePatFields reads "(" [ PatField { "," PatField } [ "," ] ] [ ".." [ "," ] ] ")".
+func (p *parser) parsePatFields() ([]*ast.PatField, bool) {
 	p.next()
 	var out []*ast.PatField
+	rest := false
+fields:
 	for !p.at(ast.TokRParen) && !p.at(ast.TokEOF) {
 		switch {
 		case p.at(ast.TokDotDot):
-			p.errHere("`..` is only for a destructure")
+			dd := p.curSpan()
+			rest = true
+			if p.peekWord(1, "zero") {
+				zt := p.peek(1)
+				p.syntaxErr(p.span(dd.Start, zt.End()), "use `..` in patterns, `..zero` in construction")
+				p.next()
+				p.next()
+				p.accept(ast.TokComma)
+				if !p.at(ast.TokRParen) && !p.at(ast.TokEOF) {
+					p.skipRestArgs()
+				}
+				break fields
+			}
 			p.next()
+			p.accept(ast.TokComma)
+			if !p.at(ast.TokRParen) && !p.at(ast.TokEOF) {
+				p.syntaxErr(dd, "`..` must be last")
+				p.skipRestArgs()
+			}
+			break fields
 		case p.at(ast.TokIdent) || p.kind().IsKeyword():
 			out = append(out, p.parsePatField())
 		default:
@@ -312,7 +332,7 @@ func (p *parser) parsePatFields() []*ast.PatField {
 		p.skip(stopList)
 		p.accept(ast.TokRParen)
 	}
-	return out
+	return out, rest
 }
 
 // parsePatField reads Name [ ":" Pattern ].
@@ -351,6 +371,9 @@ func (p *parser) recordPatOf(x ast.Expr) *ast.RecordPat {
 	switch y := x.(type) {
 	case *ast.CallExpr:
 		id = y.NID
+		if y.RestZero {
+			p.syntaxErr(y.RestZeroSpan, "use `..` in patterns, `..zero` in construction")
+		}
 		switch f := y.Fun.(type) {
 		case *ast.Ident:
 			rp.Path = p.pathOf([]*ast.Ident{f}, f.Sp)
@@ -405,10 +428,12 @@ func (p *parser) recordPatOf(x ast.Expr) *ast.RecordPat {
 	}
 	if p.coverRests[id] {
 		rp.Rest = true
+		delete(p.coverRests, id)
 	}
-	// A struct with no fields is taken apart by `T() := e`, which names
-	// every field; any other pattern binds at least one.
-	if len(rp.Fields) == 0 && (rp.Path == nil || rp.Rest) {
+	// A struct pattern may name zero fields (`T() := e` for an empty struct,
+	// `T(..) := e` to assert the type and ignore all fields); unnamed patterns
+	// `() := e`, `(..) := e` and `[] := e` bind nothing.
+	if len(rp.Fields) == 0 && rp.Path == nil {
 		p.syntaxErr(sp, "nothing to bind")
 	}
 	p.adopt(rp, &rp.Base, sp)
@@ -485,7 +510,11 @@ func (p *parser) patternOf(x ast.Expr, owner ast.NodeID) ast.Pattern {
 			return n
 		}
 	case *ast.CallExpr:
-		if id, ok := y.Fun.(*ast.Ident); ok && len(y.Args) == 1 && y.Args[0].Name == nil {
+		if y.RestZero {
+			p.syntaxErr(y.RestZeroSpan, "use `..` in patterns, `..zero` in construction")
+		}
+		hasRest := p.coverRests[y.NID]
+		if id, ok := y.Fun.(*ast.Ident); ok && !hasRest && !y.RestZero && len(y.Args) == 1 && y.Args[0].Name == nil {
 			switch p.in.Str(id.Name) {
 			case "some":
 				n := &ast.SomePattern{Pat: p.patternOf(y.Args[0].Value, y.Args[0].NID)}
@@ -510,6 +539,10 @@ func (p *parser) patternOf(x ast.Expr, owner ast.NodeID) ast.Pattern {
 		}
 		if names != nil {
 			n := &ast.PathPattern{Path: p.pathOf(names, y.Fun.Span()), HasFields: true}
+			if hasRest {
+				n.Rest = true
+				delete(p.coverRests, y.NID)
+			}
 			for _, a := range y.Args {
 				if f := p.patFieldOfArg(a.Name, a.Value, a.NID, a.Sp); f != nil {
 					n.Fields = append(n.Fields, f)

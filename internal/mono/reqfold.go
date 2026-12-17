@@ -444,6 +444,11 @@ func (bl *builder) foldRvalue(rv *mir.Rvalue, dst types.TypeID, read func(mir.Op
 			return predVal{}, false
 		}
 		return bl.foldBinary(rv.Bin, a, b, dst)
+	case mir.RvZero:
+		switch bl.tab.Kind(dst) {
+		case types.KInt, types.KIntPtr, types.KBool, types.KChar:
+			return predVal{t: dst, bits: 0}, true
+		}
 	}
 	return predVal{}, false
 }

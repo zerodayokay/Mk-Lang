@@ -21,7 +21,7 @@ import (
 
 // TestBuildRealBundle builds the real release bundle end to end on this
 // host: `build` from an mk built from this tree with -trimpath, the host's
-// LLVM release directory, the seed (kits/web at a synthetic tag served by
+// LLVM release directory, the seed (kits/image at a synthetic tag served by
 // the test's git server), and doc/ with the std documentation the
 // archive's own mk writes; twice, to the same bytes. The licences are
 // synthetic. The version is the one the mk reports (no test names the
@@ -90,9 +90,9 @@ func TestBuildRealBundle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The seed: kits/web at v0.1.0 of the synthetic repository.
+	// The seed: kits/image at v0.1.0 of the synthetic repository.
 	kits := filepath.Join(repo, "kits")
-	tree, err := kitTree(filepath.Join(kits, "web"))
+	tree, err := kitTree(filepath.Join(kits, "image"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,8 +101,8 @@ func TestBuildRealBundle(t *testing.T) {
 		files[f.Path] = string(f.Data)
 	}
 	gs := newGitServer(t)
-	gs.tag("mk-test/web", "0.1.0", files)
-	list := writeList(t, "web "+gs.source("mk-test/web")+" v0.1.0\n")
+	gs.tag("mk-test/image", "0.1.0", files)
+	list := writeList(t, "image "+gs.source("mk-test/image")+" v0.1.0\n")
 	seed := filepath.Join(root, "seed")
 	t.Cleanup(func() { makeWritable(seed) })
 	if _, err := buildSeed(seedJob{Kits: kits, List: list, Out: seed, Fetcher: seedFetcher(gs)}); err != nil {
@@ -143,7 +143,7 @@ func TestBuildRealBundle(t *testing.T) {
 	if err := release.Extract(p, dest, release.TopDir(version, host), release.Limits{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"bin/mk" + exe, "llvm/bin/clang" + exe, "llvm/bin/lld" + exe, "seed/first-party.txt", "kits/web/pkg.mk",
+	for _, want := range []string{"bin/mk" + exe, "llvm/bin/clang" + exe, "llvm/bin/lld" + exe, "seed/first-party.txt", "kits/image/pkg.mk",
 		"doc/reference.md", "doc/std-api.md", "CHANGELOG.md", "LICENSE", "LICENSE-LLVM.txt", "RELEASE.txt"} {
 		if _, err := os.Stat(filepath.Join(dest, filepath.FromSlash(want))); err != nil {
 			t.Errorf("the bundle lacks %s", want)

@@ -14,8 +14,6 @@
 package syntax
 
 import (
-	"strings"
-
 	"mk/internal/ast"
 	"mk/internal/diag"
 )
@@ -41,24 +39,44 @@ func (p *parser) operandConstruct() ast.Expr {
 	return p.parseMatch().(*ast.MatchStmt)
 }
 
-// loopPatAhead is true at a destructured loop variable: "(" … ")" "in", or a
-// path head Name "(" … ")" "in" (refused by parseLoopPat).
+// loopPatAhead is true at a destructured loop variable: "(" … ")" "in",
+// Path "(" … ")" "in", or "[" … "]" "in" (or followed by "," before "in",
+// which parseInHead reports as a misplaced loop pattern).
 func (p *parser) loopPatAhead(i int) bool {
-	if p.peekKind(i) == ast.TokIdent && p.peekKind(i+1) == ast.TokLParen {
+	if p.peekKind(i) == ast.TokIdent {
+		for (p.peekKind(i+1) == ast.TokDot || p.peekKind(i+1) == ast.TokColonColon) && p.peekKind(i+2) == ast.TokIdent {
+			i += 2
+		}
+		if p.peekKind(i+1) != ast.TokLParen {
+			return false
+		}
 		i++
 	}
-	if p.peekKind(i) != ast.TokLParen {
+	var open, close ast.TokenKind
+	switch p.peekKind(i) {
+	case ast.TokLParen:
+		open, close = ast.TokLParen, ast.TokRParen
+	case ast.TokLBracket:
+		open, close = ast.TokLBracket, ast.TokRBracket
+	default:
 		return false
 	}
 	depth := 0
 	for ; ; i++ {
 		switch p.peekKind(i) {
-		case ast.TokLParen:
+		case open:
 			depth++
-		case ast.TokRParen:
+		case close:
 			depth--
 			if depth == 0 {
-				return p.peekKind(i+1) == ast.TokIn || p.peekKind(i+1) == ast.TokComma && i > 1
+				next := p.peekKind(i + 1)
+				if next == ast.TokIn {
+					return true
+				}
+				if next == ast.TokComma {
+					return p.inAhead(i + 2)
+				}
+				return false
 			}
 		case ast.TokEOF, ast.TokLBrace, ast.TokTerm:
 			return false
@@ -66,28 +84,38 @@ func (p *parser) loopPatAhead(i int) bool {
 	}
 }
 
-// parseLoopPat reads a destructured loop variable through the RecordPat
-// cover, refusing a type name and a `..`.
-func (p *parser) parseLoopPat() *ast.RecordPat {
-	start := p.curStart()
-	savedMarks := p.coverMarks
-	p.coverMarks = nil
-	p.coverOK = true
-	x := p.parseOperand(true)
-	x = p.parsePostfix(x, start, true)
-	p.coverOK = false
-	marks := p.coverMarks
-	p.coverMarks = savedMarks
-	rp := p.recordPatOf(x)
-	if rp.Path != nil {
-		p.syntaxErr(rp.Path.Sp, "a loop variable destructures a record; no type name")
-	}
-	for _, m := range marks {
-		if strings.HasPrefix(m.msg, "`..`") {
-			p.syntaxErr(m.span, "a loop pattern names every field it binds")
+// inAhead reports whether "in" appears at bracket depth zero before "{",
+// a Term or EOF.
+func (p *parser) inAhead(i int) bool {
+	depth := 0
+	for ; ; i++ {
+		switch p.peekKind(i) {
+		case ast.TokLParen, ast.TokLBracket:
+			depth++
+		case ast.TokRParen, ast.TokRBracket:
+			depth--
+			if depth < 0 {
+				return false
+			}
+		case ast.TokIn:
+			if depth == 0 {
+				return true
+			}
+		case ast.TokEOF, ast.TokLBrace, ast.TokTerm:
+			return false
 		}
 	}
-	return rp
+}
+
+// parseLoopPat reads a destructured loop variable through the RecordPat cover.
+func (p *parser) parseLoopPat() *ast.RecordPat {
+	start := p.curStart()
+	savedMarks, savedCover := p.coverMarks, p.coverOK
+	p.coverMarks, p.coverOK = nil, false
+	x := p.parseOperand(true)
+	x = p.parsePostfix(x, start, true)
+	p.coverMarks, p.coverOK = savedMarks, savedCover
+	return p.recordPatOf(x)
 }
 
 // loopPatSource refuses a destructured loop variable over a source that is

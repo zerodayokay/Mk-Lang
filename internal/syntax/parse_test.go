@@ -505,7 +505,8 @@ func TestDestructureRest(t *testing.T) {
 	t.Parallel()
 	runCases(t, []pcase{
 		{name: "rest", src: "F(p: P) {\n    Point(x, ..) := p\n}\n", tree: []string{"RecordPat rest"}},
-		{name: "nothing", src: "F(p: P) {\n    Point(..) := p\n}\n", codes: "E0101", msg: "nothing to bind"},
+		{name: "struct all rest", src: "F(p: P) {\n    Point(..) := p\n}\n", tree: []string{"RecordPat rest\n          Path\n            Ident Point"}},
+		{name: "unnamed all rest", src: "F(p: P) {\n    (..) := p\n}\n", codes: "E0101", msg: "nothing to bind"},
 		{name: "rest without bind", src: "F(p: P) {\n    Point(x, ..)\n}\n", codes: "E0101"},
 	})
 }

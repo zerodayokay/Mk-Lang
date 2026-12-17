@@ -4,6 +4,7 @@
     "codeActionKinds": [
       "quickfix",
       "refactor.extract",
+      "refactor.rewrite",
       "source.organizeImports"
     ]
   },

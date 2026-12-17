@@ -50,7 +50,7 @@ func TestLSPCompressProbes(t *testing.T) {
 		// compress.mk:82 `cap := out.Len()`.
 		{"cap := out.Len()", "cap", 0, []string{"(local) cap: int"}, "compress/compress.mk|cap := out.Len()"},
 		{"cap := out.Len()", "out", 0, []string{"(local) out: mut []u8", "Holds a loan from `buf`"}, "compress/compress.mk|var out := buf"},
-		{"cap := out.Len()", "Len", 0, []string{"Len(&self): int", "Here on `out: mut []u8`", "module std.core", lenLine[0]}, "core/core_slice.mk|export nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int"},
+		{"cap := out.Len()", "Len", 0, []string{"Len(&self): int", "Here on `out: mut []u8`", "*module* `std.core`", lenLine[0]}, "core/core_slice.mk|export nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int"},
 	} {
 		line, col := lineOf(t, text, p.line)
 		col += strings.Index(p.line, p.at) + p.off

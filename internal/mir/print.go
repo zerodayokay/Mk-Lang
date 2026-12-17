@@ -243,6 +243,8 @@ func (p *Printer) rvalue(b *Body, r *Rvalue) string {
 		return "FieldName(" + strconv.Itoa(int(r.Field.Index)) + ")"
 	case RvConstArg:
 		return "ConstArg[" + p.ty(r.Type) + "](" + p.Types.ConstArgString(r.Len, nil) + ")"
+	case RvZero:
+		return "Zero[" + p.ty(r.Type) + "]"
 	}
 	return "?"
 }

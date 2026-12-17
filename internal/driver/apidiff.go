@@ -382,7 +382,7 @@ func (qx *queryIndex) implFacts(mods []*modNode, std bool) map[string][]apiFact 
 			if ty := qx.w.tab.Get(im.For); ty.Kind == types.KNamed && private(ty.Item) {
 				continue
 			}
-			if im.Bound.Kind != types.BoundPlain && im.Bound.Kind != types.BoundSend && im.Bound.Kind != types.BoundShare && im.Bound.Kind != types.BoundFreeze && private(im.Bound.Item) {
+			if im.Bound.Kind != types.BoundPlain && im.Bound.Kind != types.BoundSend && im.Bound.Kind != types.BoundShare && im.Bound.Kind != types.BoundFreeze && im.Bound.Kind != types.BoundZero && private(im.Bound.Item) {
 				continue
 			}
 			what := qx.boundString(im.Bound, im.Generics) + " for " + qx.w.tab.TypeString(im.For, im.Generics)

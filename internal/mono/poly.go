@@ -343,6 +343,9 @@ func (c *collector) buildPolyPlan(id types.ItemID) *itemPolyPlan {
 		blk := &gb.Blocks[bi]
 		for si := range blk.Stmts {
 			rv := &blk.Stmts[si].Rvalue
+			if rv.Kind == mir.RvZero {
+				checkType(rv.Type, false)
+			}
 			if rv.Kind == mir.RvRepeat || rv.Kind == mir.RvConstArg {
 				checkConst(rv.Len)
 			}

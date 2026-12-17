@@ -1,14 +1,14 @@
-// verdict: reject E0101
+// verdict: ok
 // rule: D-420
-// note: a destructured loop variable takes no struct path
-struct Point {
+// note: a destructured loop variable accepts a struct path
+struct Vec2 {
     x: int
     y: int
 }
 
-Sum(ps: []Point): int {
+Sum(ps: []Vec2): int {
     var s := 0
-    for Point(x, y) in ps { // <- E0101
+    for Vec2(x, y) in ps {
         s += x + y
     }
     return s

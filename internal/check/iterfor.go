@@ -183,7 +183,5 @@ func (u *unit) loopVar(h *ast.InHead, t types.TypeID, indexed bool) {
 		u.bindName(h.Key, types.Int)
 	}
 	u.setType(h.Pat, t) // lower reads an implementer's element type here
-	u.loopPat = true    // E0305 without `..`, which a for head refuses
 	u.recordPat(h.Pat, t)
-	u.loopPat = false
 }

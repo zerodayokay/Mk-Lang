@@ -22,18 +22,53 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"mk/internal/driver"
 	"mk/internal/source"
 )
 
+const stdCopySentinel = ".mk-std-complete"
+
 // stdDisk is the directory holding std's files on disk: --std when given,
-// else the materialised copy ("" until the first check that loaded std).
+// else the materialised copy of the embedded std (materialised once per mk
+// build ID under <cache>/lsp/std-<buildID[:16]>/).
 func (s *Server) stdDisk() string {
 	if s.opt.StdDir != "" {
 		return s.opt.StdDir
 	}
+	if s.stdCopy == "" {
+		s.ensureStdMaterialized("")
+	}
 	return s.stdCopy
+}
+
+// ensureStdMaterialized writes the complete embedded standard library once per
+// mk build ID into <cache>/lsp/std-<buildID[:16]>/ when --std and MK_STD are
+// not set. Safe to call repeatedly (no-op once populated).
+func (s *Server) ensureStdMaterialized(cacheDir string) {
+	if s.opt.StdDir != "" || os.Getenv("MK_STD") != "" {
+		return
+	}
+	if s.stdCopy != "" {
+		return
+	}
+	cache := cacheDir
+	if cache == "" {
+		cache = s.stdCacheDir()
+	}
+	if cache == "" {
+		return
+	}
+	bid := driver.BuildID().String()
+	if len(bid) > 16 {
+		bid = bid[:16]
+	}
+	dir := filepath.Join(cache, "lsp", "std-"+bid)
+	if err := driver.MaterializeAllStd(dir); err == nil {
+		s.stdCopy = dir
+		s.stdList = nil
+	}
 }
 
 // cacheDirOf is the cache directory a root's checks use.
@@ -60,6 +95,12 @@ func (s *Server) cacheDirOf(r *root) string {
 func (s *Server) materializeStd(r *root, sm *source.SourceMap) {
 	if s.opt.StdDir != "" || sm == nil || s.isStdRoot(r) {
 		return
+	}
+	if os.Getenv("MK_STD") == "" {
+		s.ensureStdMaterialized(s.cacheDirOf(r))
+		if s.stdCopy != "" {
+			return
+		}
 	}
 	changed := false
 	for _, f := range sm.Files() {
@@ -95,17 +136,18 @@ func (s *Server) materializeStd(r *root, sm *source.SourceMap) {
 		h.Write([]byte{0})
 	}
 	dir := filepath.Join(cache, "lsp", "std-"+hex.EncodeToString(h.Sum(nil))[:16])
-	if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+	if _, err := os.Stat(filepath.Join(dir, stdCopySentinel)); err == nil {
 		s.stdCopy = dir
 		s.stdList = nil
 		return
 	}
 	// Write a temporary sibling and rename it, so a second server sharing
 	// the cache never sees half a tree.
-	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+	parent := filepath.Dir(dir)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return
 	}
-	tmp, err := os.MkdirTemp(filepath.Dir(dir), "std-tmp-")
+	tmp, err := os.MkdirTemp(parent, "std-tmp-")
 	if err != nil {
 		return
 	}
@@ -117,14 +159,50 @@ func (s *Server) materializeStd(r *root, sm *source.SourceMap) {
 			return
 		}
 	}
+	if os.WriteFile(filepath.Join(tmp, stdCopySentinel), []byte("ok\n"), 0o444) != nil {
+		removeTree(tmp)
+		return
+	}
+	// Remove an incomplete target lacking the sentinel before renaming.
+	if _, err := os.Stat(dir); err == nil {
+		if _, serr := os.Stat(filepath.Join(dir, stdCopySentinel)); serr == nil {
+			removeTree(tmp)
+			s.stdCopy = dir
+			s.stdList = nil
+			return
+		}
+		removeTree(dir)
+	}
 	if err := os.Rename(tmp, dir); err != nil {
 		removeTree(tmp)
-		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		if _, serr := os.Stat(filepath.Join(dir, stdCopySentinel)); serr != nil {
 			return
 		}
 	}
+	pruneStaleStdTrees(parent, filepath.Base(dir))
 	s.stdCopy = dir
 	s.stdList = nil
+}
+
+func pruneStaleStdTrees(parent, keepName string) {
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || name == keepName || !strings.HasPrefix(name, "std-") {
+			continue
+		}
+		isTemp := strings.HasPrefix(name, "std-all-tmp-") || strings.HasPrefix(name, "std-tmp-")
+		if isTemp {
+			info, err := e.Info()
+			if err != nil || time.Since(info.ModTime()) < 5*time.Minute {
+				continue
+			}
+		}
+		removeTree(filepath.Join(parent, name))
+	}
 }
 
 // removeTree removes a tree whose files are read-only.

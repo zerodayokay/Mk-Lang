@@ -623,6 +623,9 @@ func (w *walker) foldedCandidates(spell string, p pos, local []candidate) []cand
 			add(candidate{name: n, ref: Ref{Kind: RefUniverse, Segs: 1, A: uint32(s)}, typ: bound})
 		}
 	}
+	if n := w.m.str(source.SymZero); Fold(n) == f {
+		add(candidate{name: n, ref: Ref{Kind: RefUniverse, Segs: 1, A: uint32(source.SymZero)}, typ: true})
+	}
 	if len(out) == 0 && !p.isType() {
 		for _, s := range []source.Symbol{source.SymOk, source.SymErr} {
 			if n := w.m.str(s); Fold(n) == f {

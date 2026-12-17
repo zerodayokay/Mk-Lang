@@ -77,6 +77,9 @@ type Input interface {
 	// IsValue reports whether an IfStmt, MatchStmt or ElseExpr node is a
 	// value construct (check's Body.Values).
 	IsValue(ast.NodeID) bool
+	// Reborrow reports whether a unary &e or mut e is an expected-type-directed
+	// reborrow rather than taking the address of a reference.
+	Reborrow(ast.NodeID) check.ReborrowKind
 	// ErrorFormat is the plan of a BodyErrorFormat body, nil otherwise.
 	ErrorFormat() *check.ErrorFormat
 	// EnvRef is a capturing literal body's hidden environment parameter
@@ -217,6 +220,7 @@ const (
 	BOk                // ok(x), when check types it
 	BErr               // err(x)
 	BTarget            // Target
+	BZero              // Zero[T]() or Zero()
 )
 
 // Call is a resolved call.

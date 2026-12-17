@@ -382,6 +382,8 @@ func (c *checker) unionRvalue(f *unionFlow, rv *mir.Rvalue, s *unionState) {
 		for _, o := range c.body.Operands[rv.Ops.Start:rv.Ops.End()] {
 			c.unionOperand(f, o, s)
 		}
+	case mir.RvZero:
+		// Reads no places.
 	}
 }
 
@@ -443,6 +445,8 @@ func (c *checker) unionRefs(f *unionFlow, rv *mir.Rvalue, s *unionState) setID {
 			refs = c.sets.unite(refs, unionOperandRefs(o, s))
 		}
 		return refs
+	case mir.RvZero:
+		return emptySet
 	}
 	return emptySet
 }

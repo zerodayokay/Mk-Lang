@@ -433,10 +433,13 @@ func generateDispatch(xmlPath string) ([]byte, error) {
 	b.WriteString("// How: each field uses c.vulkan's PFN_vk* type; required core entries\n")
 	b.WriteString("// fail loading when null, while extension entries depend on flags.\n\n")
 	b.WriteString("import c.vulkan\n")
-	b.WriteString("import std.mem\n")
 	b.WriteString("import std.raw\n\n")
 
-	b.WriteString("LoadInstanceProcAddr(get_addr: vulkan.PfnVkGetInstanceProcAddr, inst: vulkan.VkInstance, name: str): uint {\n")
+	b.WriteString("LoadInstanceProcAddr(\n")
+	b.WriteString("    get_addr: vulkan.PfnVkGetInstanceProcAddr,\n")
+	b.WriteString("    inst: vulkan.VkInstance,\n")
+	b.WriteString("    name: str,\n")
+	b.WriteString("): uint {\n")
 	b.WriteString("    match get_addr {\n")
 	b.WriteString("        some(g) {\n")
 	b.WriteString("            unsafe \"vkGetInstanceProcAddr resolves a NUL-terminated Vulkan entry point\" {\n")
@@ -473,9 +476,17 @@ func generateDispatch(xmlPath string) ([]byte, error) {
 	b.WriteString("}\n\n")
 
 	writeStruct := func(name string, cmds []cmdInfo) {
+		maxLen := 0
+		for _, c := range cmds {
+			if n := len(c.field) + 2 + len(c.pfnType); n > maxLen {
+				maxLen = n
+			}
+		}
 		fmt.Fprintf(&b, "struct %s {\n", name)
 		for _, c := range cmds {
-			fmt.Fprintf(&b, "    %s: %s // %s\n", c.field, c.pfnType, c.source)
+			decl := c.field + ": " + c.pfnType
+			pad := strings.Repeat(" ", maxLen-len(decl)+1)
+			fmt.Fprintf(&b, "    %s%s// %s\n", decl, pad, c.source)
 		}
 		b.WriteString("}\n\n")
 	}
@@ -485,11 +496,15 @@ func generateDispatch(xmlPath string) ([]byte, error) {
 	writeStruct("DeviceDispatch", devices)
 
 	b.WriteString("LoadGlobalDispatch(get_addr: vulkan.PfnVkGetInstanceProcAddr): ?GlobalDispatch {\n")
-	b.WriteString("    var g := mem.Zeroed[GlobalDispatch]()\n")
+	b.WriteString("    var g := Zero[GlobalDispatch]()\n")
 	b.WriteString("    null_inst := raw.Null[vulkan.VkInstanceT]()\n")
 	b.WriteString("    unsafe \"vkGetInstanceProcAddr addresses match c.vulkan PFN_vk* signatures\" {\n")
 	for _, c := range globals {
-		fmt.Fprintf(&b, "        g.%s = raw.FnFromAddr[%s](LoadInstanceProcAddr(get_addr, null_inst, \"%s\\x00\"))\n", c.field, c.pfnType, c.name)
+		fmt.Fprintf(&b, "        g.%s = raw.FnFromAddr[%s](LoadInstanceProcAddr(\n", c.field, c.pfnType)
+		b.WriteString("            get_addr,\n")
+		b.WriteString("            null_inst,\n")
+		fmt.Fprintf(&b, "            \"%s\\x00\",\n", c.name)
+		b.WriteString("        ))\n")
 		if c.name == "vkCreateInstance" {
 			fmt.Fprintf(&b, "        if g.%s.IsNone() { return none }\n", c.field)
 		}
@@ -498,8 +513,13 @@ func generateDispatch(xmlPath string) ([]byte, error) {
 	b.WriteString("    return some(g)\n")
 	b.WriteString("}\n\n")
 
-	b.WriteString("LoadInstanceDispatch(get_addr: vulkan.PfnVkGetInstanceProcAddr, inst: vulkan.VkInstance, has_surface: bool, has_debug: bool): ?InstanceDispatch {\n")
-	b.WriteString("    var d := mem.Zeroed[InstanceDispatch]()\n")
+	b.WriteString("LoadInstanceDispatch(\n")
+	b.WriteString("    get_addr: vulkan.PfnVkGetInstanceProcAddr,\n")
+	b.WriteString("    inst: vulkan.VkInstance,\n")
+	b.WriteString("    has_surface: bool,\n")
+	b.WriteString("    has_debug: bool,\n")
+	b.WriteString("): ?InstanceDispatch {\n")
+	b.WriteString("    var d := Zero[InstanceDispatch]()\n")
 	b.WriteString("    unsafe \"vkGetInstanceProcAddr addresses match c.vulkan PFN_vk* signatures\" {\n")
 	for _, c := range instances {
 		cond := ""
@@ -514,24 +534,42 @@ func generateDispatch(xmlPath string) ([]byte, error) {
 		}
 		if cond != "" {
 			fmt.Fprintf(&b, "        %s {\n", cond)
-			fmt.Fprintf(&b, "            d.%s = raw.FnFromAddr[%s](LoadInstanceProcAddr(get_addr, inst, \"%s\\x00\"))\n", c.field, c.pfnType, c.name)
+			fmt.Fprintf(&b, "            d.%s = raw.FnFromAddr[%s](LoadInstanceProcAddr(\n", c.field, c.pfnType)
+			b.WriteString("                get_addr,\n")
+			b.WriteString("                inst,\n")
+			fmt.Fprintf(&b, "                \"%s\\x00\",\n", c.name)
+			b.WriteString("            ))\n")
 			if reqCheck {
 				fmt.Fprintf(&b, "            if d.%s.IsNone() { return none }\n", c.field)
 			}
 			b.WriteString("        }\n")
 		} else {
-			fmt.Fprintf(&b, "        d.%s = raw.FnFromAddr[%s](LoadInstanceProcAddr(get_addr, inst, \"%s\\x00\"))\n", c.field, c.pfnType, c.name)
-			fmt.Fprintf(&b, "            if d.%s.IsNone() { return none }\n", c.field)
+			fmt.Fprintf(&b, "        d.%s = raw.FnFromAddr[%s](LoadInstanceProcAddr(\n", c.field, c.pfnType)
+			b.WriteString("            get_addr,\n")
+			b.WriteString("            inst,\n")
+			fmt.Fprintf(&b, "            \"%s\\x00\",\n", c.name)
+			b.WriteString("        ))\n")
+			fmt.Fprintf(&b, "        if d.%s.IsNone() { return none }\n", c.field)
 		}
 	}
 	b.WriteString("    }\n")
 	b.WriteString("    return some(d)\n")
 	b.WriteString("}\n\n")
 
-	b.WriteString("LoadDeviceDispatch(get_addr: vulkan.PfnVkGetInstanceProcAddr, inst: vulkan.VkInstance, dev: vulkan.VkDevice, has_swapchain: bool, has_debug: bool): ?DeviceDispatch {\n")
-	b.WriteString("    var d := mem.Zeroed[DeviceDispatch]()\n")
+	b.WriteString("LoadDeviceDispatch(\n")
+	b.WriteString("    get_addr: vulkan.PfnVkGetInstanceProcAddr,\n")
+	b.WriteString("    inst: vulkan.VkInstance,\n")
+	b.WriteString("    dev: vulkan.VkDevice,\n")
+	b.WriteString("    has_swapchain: bool,\n")
+	b.WriteString("    has_debug: bool,\n")
+	b.WriteString("): ?DeviceDispatch {\n")
+	b.WriteString("    var d := Zero[DeviceDispatch]()\n")
 	b.WriteString("    unsafe \"vkGetDeviceProcAddr addresses match c.vulkan PFN_vk* signatures\" {\n")
-	b.WriteString("        d.vk_get_device_proc_addr = raw.FnFromAddr[vulkan.PfnVkGetDeviceProcAddr](LoadInstanceProcAddr(get_addr, inst, \"vkGetDeviceProcAddr\\x00\"))\n")
+	b.WriteString("        d.vk_get_device_proc_addr = raw.FnFromAddr[vulkan.PfnVkGetDeviceProcAddr](LoadInstanceProcAddr(\n")
+	b.WriteString("            get_addr,\n")
+	b.WriteString("            inst,\n")
+	b.WriteString("            \"vkGetDeviceProcAddr\\x00\",\n")
+	b.WriteString("        ))\n")
 	b.WriteString("        if d.vk_get_device_proc_addr.IsNone() { return none }\n")
 	b.WriteString("        gd := d.vk_get_device_proc_addr\n")
 	for _, c := range devices {
@@ -550,13 +588,21 @@ func generateDispatch(xmlPath string) ([]byte, error) {
 		}
 		if cond != "" {
 			fmt.Fprintf(&b, "        %s {\n", cond)
-			fmt.Fprintf(&b, "            d.%s = raw.FnFromAddr[%s](LoadDeviceProcAddr(gd, dev, \"%s\\x00\"))\n", c.field, c.pfnType, c.name)
+			fmt.Fprintf(&b, "            d.%s = raw.FnFromAddr[%s](LoadDeviceProcAddr(\n", c.field, c.pfnType)
+			b.WriteString("                gd,\n")
+			b.WriteString("                dev,\n")
+			fmt.Fprintf(&b, "                \"%s\\x00\",\n", c.name)
+			b.WriteString("            ))\n")
 			if reqCheck {
 				fmt.Fprintf(&b, "            if d.%s.IsNone() { return none }\n", c.field)
 			}
 			b.WriteString("        }\n")
 		} else {
-			fmt.Fprintf(&b, "        d.%s = raw.FnFromAddr[%s](LoadDeviceProcAddr(gd, dev, \"%s\\x00\"))\n", c.field, c.pfnType, c.name)
+			fmt.Fprintf(&b, "        d.%s = raw.FnFromAddr[%s](LoadDeviceProcAddr(\n", c.field, c.pfnType)
+			b.WriteString("            gd,\n")
+			b.WriteString("            dev,\n")
+			fmt.Fprintf(&b, "            \"%s\\x00\",\n", c.name)
+			b.WriteString("        ))\n")
 			fmt.Fprintf(&b, "        if d.%s.IsNone() { return none }\n", c.field)
 		}
 	}

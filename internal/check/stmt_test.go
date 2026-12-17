@@ -44,7 +44,8 @@ func TestE0309_RecordNames(t *testing.T) {
 		{"rest", "F(r: (a: int, b: bool)): int {\n\t(a, ..) := r\n\treturn a\n}\n", ""},
 		{"struct", pointSrc + "F(p: Point): int {\n\tPoint(x, ..) := p\n\treturn x\n}\n", ""},
 		{"wrong struct", pointSrc + "struct Q {\n\tx: int\n}\n\nF(p: Point): int {\n\tQ(x) := p\n\treturn x\n}\n", "E0301@11:2"},
-		{"rest over a non-plain field", "struct H {\n\tx: int\n\tc: Cell[int]\n}\n\nF(h: H): int {\n\tH(x, ..) := h\n\treturn x\n}\n", "E0408@7:2"},
+		{"rest over a unique field allowed", "struct H {\n\tx: int\n\tc: Cell[int]\n}\n\nF(h: H): int {\n\tH(x, ..) := h\n\treturn x\n}\n", ""},
+		{"rest over a linear field", "linear struct L {\n\tn: int\n}\n\nstruct H {\n\tx: int\n\tl: L\n}\n\nF(h: H): int {\n\tH(x, ..) := h\n\treturn x\n}\n", "E0408@11:2"},
 		{"refutable", "F(r: (a: ?int, b: bool)): bool {\n\t(a: none, b) := r\n\treturn b\n}\n", "E0306@2:6"},
 	})
 	t.Run("proven rename", func(t *testing.T) {

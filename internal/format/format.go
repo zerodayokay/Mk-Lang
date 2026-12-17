@@ -12,16 +12,18 @@
 // no holes. guard re-lexes the output and Source re-parses it before anything
 // is returned.
 
-// Package format is mk fmt's formatter. The output is a function of three
-// things only: the significant tokens (with the newline rule's terminators),
-// the comment texts, and for each gap between two of them whether it holds a
-// line break and whether it holds a blank line. No other byte of the input's
-// whitespace reaches the output, so formatting the output again gives the
-// output (idempotence by construction; TestFormatIdempotent* and FuzzFormat
-// check it). Line breaks are never added or removed, only blank lines, so the
-// terminators are unchanged; a guard re-lexes the output and refuses to
-// return text whose tokens differ, and Source re-parses it, since the parser
-// also reads adjacency.
+// Package format is mk fmt's formatter. The output is a function of the
+// significant tokens (with the newline rule's terminators), the comment texts,
+// and for each gap between two of them whether it holds a line break and
+// whether it holds a blank line. No other byte of the input's whitespace
+// reaches the output, so formatting the output again gives the output
+// (idempotence by construction; TestFormatIdempotent* and FuzzFormat check it).
+// Line breaks are added only inside balanced `(...)` and `[...]` lists that
+// exceed MaxLineWidth (where newlines never alter statement terminators), and
+// trailing commas inside those lists are normalized (added on multi-line lists,
+// stripped on single-line lists and after `..zero`). guardEdits re-lexes the
+// output accounting for those exact edits and refuses to return text whose
+// tokens differ, and Source re-parses it, since the parser also reads adjacency.
 package format
 
 import (
@@ -70,7 +72,7 @@ func Source(path string, raw []byte) ([]byte, error) {
 		line, col := lineCol(text, ds[0].At.Start)
 		return nil, &SyntaxError{Count: len(ds), First: fmt.Sprintf("%d:%d: %s", line, col, ds[0].Message)}
 	}
-	out, err := tokens(text, file.Tokens, flowParens(file))
+	out, err := tokens(text, file.Tokens, flowParens(file), true)
 	if err != nil {
 		return nil, err
 	}
@@ -87,21 +89,22 @@ func Source(path string, raw []byte) ([]byte, error) {
 // Tokens formats text from its token list (syntax.Lex's or an ast.File's,
 // trivia included). It does not check that the text parses.
 func Tokens(text string, toks []ast.Token) ([]byte, error) {
-	return tokens(text, toks, nil)
+	return tokens(text, toks, nil, false)
 }
 
 // tokens is Tokens with the token indexes of the "(" that opens a per-field
 // clause, which the parse decided: `from (a: x)` keeps its space,
 // where a call `from(a: x)` has none.
-func tokens(text string, toks []ast.Token, flowParen map[int]bool) ([]byte, error) {
-	items, removed := scan(text, toks)
-	for i := range items {
-		if flowParen[items[i].tok] {
-			items[i].flowParen = true
-		}
-	}
+func tokens(text string, toks []ast.Token, flowParen map[int]bool, hasAST bool) ([]byte, error) {
+	items := scanItems(text, toks, flowParen)
+	classify(items)
+	removed := map[int]bool{}
+	stripSingleLineCommas(&items, removed, hasAST)
+	dropEmptyRecords(&items, removed)
+	classify(items)
+	addedAfter := normalizeAndWrap(&items, hasAST)
 	out := layout(items)
-	if err := guard(text, toks, out, removed); err != nil {
+	if err := guardEdits(text, toks, out, removed, addedAfter); err != nil {
 		return nil, err
 	}
 	return []byte(out), nil
@@ -173,9 +176,8 @@ type item struct {
 
 func isComment(k ast.TokenKind) bool { return k == ast.TokComment || k == ast.TokDocComment }
 
-// scan builds the item list and applies dropEmptyRecords. removed holds the
-// token indexes it dropped.
-func scan(text string, toks []ast.Token) ([]item, map[int]bool) {
+// scanItems builds the item list from toks and marks per-field flow parens.
+func scanItems(text string, toks []ast.Token, flowParen map[int]bool) []item {
 	items := make([]item, 0, len(toks)) // one allocation: at most one item per token
 	nl, term, termSinceSig := 0, false, false
 	for i, t := range toks {
@@ -191,7 +193,7 @@ func scan(text string, toks []ast.Token) ([]item, map[int]bool) {
 			term, termSinceSig = true, true
 			continue
 		}
-		it := item{kind: t.Kind, text: text[t.Start : t.Start+t.Len], tok: i, nl: min(nl, 2)}
+		it := item{kind: t.Kind, text: text[t.Start : t.Start+t.Len], tok: i, nl: min(nl, 2), flowParen: flowParen[i]}
 		if it.kind == ast.TokFields { // the parser's retag of the word fields
 			it.kind = ast.TokIdent
 		}
@@ -206,9 +208,7 @@ func scan(text string, toks []ast.Token) ([]item, map[int]bool) {
 		nl = 0
 		items = append(items, it)
 	}
-	removed := dropEmptyRecords(&items)
-	classify(items)
-	return items, removed
+	return items
 }
 
 // operandEnd reports whether a token of kind k (already classified) ends an
@@ -240,6 +240,7 @@ func classify(items []item) {
 	asmDepth := 0 // paren depth inside asm(...), 0 outside
 	for i := range items {
 		it := &items[i]
+		it.unary, it.typeClose, it.tight, it.asm = false, false, false, false
 		if isComment(it.kind) {
 			continue
 		}
@@ -327,11 +328,10 @@ func flowStar(items []item, i int) bool {
 // depth 0, a binding, a parameter) keeps every record. A .Fmt selector is
 // never rewritten: only Arena.Fmt takes the short form, and the receiver's
 // type is not in the tokens.
-func dropEmptyRecords(items *[]item) map[int]bool {
+func dropEmptyRecords(items *[]item, removed map[int]bool) {
 	in := *items
-	removed := map[int]bool{}
 	if printHidden(in) {
-		return removed
+		return
 	}
 	var keep []item
 	skip := map[int]bool{}
@@ -352,11 +352,13 @@ func dropEmptyRecords(items *[]item) map[int]bool {
 		}
 		for _, k := range []int{j - 3, j - 2, j - 1} {
 			skip[k] = true
-			removed[in[k].tok] = true
+			if in[k].tok >= 0 {
+				removed[in[k].tok] = true
+			}
 		}
 	}
 	if len(skip) == 0 {
-		return removed
+		return
 	}
 	for i, it := range in {
 		if skip[i] {
@@ -365,7 +367,6 @@ func dropEmptyRecords(items *[]item) map[int]bool {
 		keep = append(keep, it)
 	}
 	*items = keep
-	return removed
 }
 
 func isCallee(in []item, i int) bool {
@@ -679,8 +680,8 @@ func continues(items []item, i int, lastSig *item, topLevel bool) bool {
 			return true
 		}
 	case ast.TokIdent:
-		// A signature's cpu clause on its own line, as requires is.
-		if it.text == "cpu" && topLevel && i+1 < len(items) && items[i+1].nl == 0 && items[i+1].kind == ast.TokStr {
+		// A signature's cpu, section, valid_until or invalidates clause on its own line, as requires is.
+		if topLevel && sigClause(items, i) {
 			return true
 		}
 		if (it.text == "from" || it.text == "ends") && i+1 < len(items) && items[i+1].nl == 0 {
@@ -708,13 +709,19 @@ func continues(items []item, i int, lastSig *item, topLevel bool) bool {
 }
 
 // sigClause reports whether items[j] starts a signature's requires,
-// ensures or cpu line.
+// ensures, cpu, section, valid_until or invalidates line.
 func sigClause(items []item, j int) bool {
 	switch it := &items[j]; it.kind {
 	case ast.TokRequires, ast.TokEnsures:
 		return true
 	case ast.TokIdent:
-		return it.text == "cpu" && j+1 < len(items) && items[j+1].nl == 0 && items[j+1].kind == ast.TokStr
+		if (it.text == "cpu" || it.text == "section") && j+1 < len(items) && items[j+1].nl == 0 &&
+			(items[j+1].kind == ast.TokStr || items[j+1].kind == ast.TokRawStr) {
+			return true
+		}
+		if (it.text == "valid_until" || it.text == "invalidates") && j+1 < len(items) && items[j+1].nl == 0 && items[j+1].kind == ast.TokIdent {
+			return true
+		}
 	}
 	return false
 }
@@ -920,14 +927,21 @@ func writeLine(b *strings.Builder, l line, width int) {
 }
 
 // guard re-lexes out and compares its significant tokens, terminators and
-// comment texts with the input's, less the tokens dropEmptyRecords removed.
+// comment texts with the input's, less the tokens removed.
 func guard(text string, toks []ast.Token, out string, removed map[int]bool) error {
+	return guardEdits(text, toks, out, removed, nil)
+}
+
+// guardEdits re-lexes out and compares its significant tokens, terminators and
+// comment texts with the input's, accounting for removed tokens and trailing
+// commas inserted after the token indexes in addedAfter.
+func guardEdits(text string, toks []ast.Token, out string, removed, addedAfter map[int]bool) error {
 	outToks, ds := syntax.Lex(source.NoFile, out)
 	if len(ds) > 0 {
 		return &GuardError{Msg: "the formatted text does not lex: " + ds[0].Message}
 	}
-	want := sig(text, toks, removed)
-	got := sig(out, outToks, nil)
+	want := sig(text, toks, removed, addedAfter)
+	got := sig(out, outToks, nil, nil)
 	if len(want) != len(got) {
 		return &GuardError{Msg: fmt.Sprintf("token count %d, formatted %d", len(want), len(got))}
 	}
@@ -951,8 +965,8 @@ func (t sigTok) String() string { return t.kind.String() + " " + t.text }
 
 // sig spells the tokens the guard compares: significant ones by kind and
 // text, terminators by kind, comments by their text without trailing blanks.
-func sig(text string, toks []ast.Token, removed map[int]bool) []sigTok {
-	out := make([]sigTok, 0, len(toks))
+func sig(text string, toks []ast.Token, removed, addedAfter map[int]bool) []sigTok {
+	out := make([]sigTok, 0, len(toks)+len(addedAfter))
 	for i, t := range toks {
 		if removed[i] {
 			continue
@@ -973,6 +987,9 @@ func sig(text string, toks []ast.Token, removed map[int]bool) []sigTok {
 			s = strings.TrimRight(s, " \t")
 		}
 		out = append(out, sigTok{k, s})
+		if addedAfter[i] {
+			out = append(out, sigTok{ast.TokComma, ","})
+		}
 	}
 	return out
 }

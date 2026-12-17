@@ -32,6 +32,28 @@ func (s *Server) completion(p textDocumentPositionParams) (any, *rpcError) {
 	if rest, ok := strings.CutPrefix(strings.TrimLeft(before, " \t"), "import "); ok && isPathPrefix(rest) {
 		return s.moduleItems(r), nil
 	}
+	// Compiler-backed completion with single-buffer cursor-shadow recovery first.
+	if list, ok := s.compilerCompletion(r, f, off, ""); ok {
+		if !isCompilerOnlyDot(text, off) {
+			k := len(before)
+			for k > 0 && isIdentByte(before[k-1]) {
+				k--
+			}
+			lineEmpty := strings.TrimSpace(before[:k]) == ""
+			list.Items = withSnippets(list.Items, contextItems(text, f.code(), off, lineEmpty))
+			// Add importable std module bindings not already imported.
+			have := map[string]bool{}
+			for _, it := range list.Items {
+				have[it.Label] = true
+			}
+			for _, im := range s.importItems(r, f) {
+				if !have[im.Label] {
+					list.Items = append(list.Items, im)
+				}
+			}
+		}
+		return list, nil
+	}
 	// The receiver: the identifier just before a `.` ending the text before
 	// the cursor's partial word.
 	k := len(before)

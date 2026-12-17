@@ -61,6 +61,9 @@ vim.fn.writefile({
   [[letter := b'\n']],
   'numbers := [1_000, 0x_FF, 0o17, 0b101]',
   'ratio := 1.5e-9',
+  'p := Point(x: 1, ..zero)',
+  'z := Zero[Point]()',
+  'zero := 0',
 }, dir .. '/standalone.mk')
 open(dir .. '/standalone.mk', 'make')
 vim.cmd('set ft=mk')
@@ -74,6 +77,9 @@ for _, n in ipairs({ '1_000', '0x_FF', '0o17', '0b101' }) do
   expect('numbers :=', n, 'mkNumber')
 end
 expect('ratio :=', '1.5e-9', 'mkFloat')
+expect('p := Point', '..zero', 'mkKeyword')
+expect('z := Zero', 'Zero', 'mkBuiltin')
+expect('zero := 0', 'zero', '')
 
 vim.fn.writefile({ 'export const Package = pkg.Package(name: "example")' }, dir .. '/pkg.mk')
 open(dir .. '/new.mk', 'mk')

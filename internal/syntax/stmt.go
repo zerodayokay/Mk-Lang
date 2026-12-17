@@ -121,12 +121,7 @@ func (p *parser) parseStmtInner() ast.Stmt {
 	case ast.TokReturn:
 		return p.parseReturn()
 	case ast.TokFail:
-		n := &ast.FailStmt{}
-		p.begin(&n.Base)
-		p.next()
-		n.Value = p.parseExpr()
-		p.finish(n, &n.Base)
-		return n
+		return p.parseFail()
 	case ast.TokBreak, ast.TokContinue:
 		return p.parseBreak()
 	case ast.TokDefer, ast.TokOnerr:
@@ -308,56 +303,63 @@ func (p *parser) parseIf() ast.Stmt {
 	return n
 }
 
-// parseCond reads Cond = Name ":=" Expr | Name "is" Type | Expr.
+// parseCond reads Cond = [ "var" ] ( Name | RecordPat ) ":=" Expr | Name "is" Type | Expr.
 func (p *parser) parseCond(forHead bool) ast.Node {
-	if p.at(ast.TokLParen) && p.condDestructure() {
-		s0 := p.p
-		p.errHere("`if` binds one name")
-		p.skipToBrace()
-		return p.badExprFrom(s0)
+	start := p.curStart()
+	isVar := false
+	if p.at(ast.TokVar) && p.peekKind(1) != ast.TokColonEq {
+		isVar = true
+		p.next()
 	}
-	if p.at(ast.TokIdent) || p.kind().IsKeyword() && p.peekKind(1) == ast.TokColonEq {
-		switch p.peekKind(1) {
-		case ast.TokColonEq:
-			n := &ast.BindCond{}
-			p.begin(&n.Base)
-			n.Name = p.parseDeclName(declLocal)
-			p.next()
-			n.Value = p.parseExpr()
-			p.finish(n, &n.Base)
-			return n
-		case ast.TokIs:
-			if forHead {
-				p.errHere("a type test cannot change between iterations")
-			}
-			n := &ast.IsCond{}
-			p.begin(&n.Base)
-			n.Name = p.ident()
-			p.next()
-			n.Type = p.parseType()
-			p.finish(n, &n.Base)
-			return n
+	if !isVar && p.at(ast.TokIdent) && p.peekKind(1) == ast.TokIs {
+		if forHead {
+			p.errHere("a type test cannot change between iterations")
 		}
+		n := &ast.IsCond{}
+		p.begin(&n.Base)
+		n.Name = p.ident()
+		p.next()
+		n.Type = p.parseType()
+		p.finish(n, &n.Base)
+		return n
 	}
-	return p.parseExpr()
-}
-
-// condDestructure is true at "(" … ")" ":=" in a condition.
-func (p *parser) condDestructure() bool {
-	depth := 0
-	for i := 0; ; i++ {
-		switch p.peekKind(i) {
-		case ast.TokLParen:
-			depth++
-		case ast.TokRParen:
-			depth--
-			if depth == 0 {
-				return p.peekKind(i+1) == ast.TokColonEq
-			}
-		case ast.TokEOF, ast.TokLBrace, ast.TokTerm:
-			return false
+	if (p.at(ast.TokIdent) || p.kind().IsKeyword()) && p.peekKind(1) == ast.TokColonEq {
+		n := &ast.BindCond{Var: isVar}
+		p.beginAt(&n.Base, start)
+		n.Name = p.parseDeclName(declLocal)
+		p.next()
+		n.Value = p.parseExpr()
+		p.finish(n, &n.Base)
+		return n
+	}
+	savedMarks := p.coverMarks
+	p.coverMarks = nil
+	p.coverOK = true
+	lhs := p.parseExpr()
+	p.coverOK = false
+	marks := p.coverMarks
+	p.coverMarks = savedMarks
+	if p.at(ast.TokColonEq) {
+		n := &ast.BindCond{Var: isVar}
+		p.beginAt(&n.Base, start)
+		if id, ok := lhs.(*ast.Ident); ok {
+			p.checkDeclared(id, declLocal)
+			n.Name = id
+		} else {
+			n.Pat = p.recordPatOf(lhs)
 		}
+		p.next()
+		n.Value = p.parseExpr()
+		p.finish(n, &n.Base)
+		return n
 	}
+	for _, m := range marks {
+		p.syntaxErr(m.span, m.msg)
+	}
+	if isVar {
+		p.syntaxErr(p.span(start, p.lastEnd), "expected `:=` after `var` in condition")
+	}
+	return lhs
 }
 
 // skipToBrace skips to the '{' that opens the block of a head.
@@ -395,7 +397,7 @@ func (p *parser) parseFor(label *ast.Ident) ast.Stmt {
 	case (p.at(ast.TokIdent) || p.at(ast.TokUnderscore) || p.kind().IsKeyword()) && (p.peekKind(1) == ast.TokComma || p.peekKind(1) == ast.TokIn),
 		p.loopPatAhead(0):
 		// A keyword loop name is E0102 and read as a name. A
-		// destructured loop variable starts at "(".
+		// destructured loop variable starts at `(`, `[` or `Path(`.
 		n.Head = p.parseInHead()
 	default:
 		n.Head = p.parseCond(true)
@@ -655,6 +657,44 @@ func (p *parser) parseReturn() ast.Stmt {
 	return n
 }
 
+// parseElseReturn reads "return" [ Value ] inside an unbraced `else` branch.
+// Beyond the statement terminators, delimiters that close an enclosing
+// construct leave the return bare so it does not consume `,`, `)`, `]`, `{`
+// or `else`.
+func (p *parser) parseElseReturn() ast.Stmt {
+	n := &ast.ReturnStmt{}
+	p.begin(&n.Base)
+	p.next()
+	if !p.elseReturnBare() {
+		n.Value = p.parseValue()
+	}
+	p.finish(n, &n.Base)
+	return n
+}
+
+func (p *parser) elseReturnBare() bool {
+	if p.softTerm && p.lineEnd() {
+		return true
+	}
+	switch p.kind() {
+	case ast.TokTerm, ast.TokRBrace, ast.TokEOF,
+		ast.TokComma, ast.TokRParen, ast.TokRBracket, ast.TokLBrace,
+		ast.TokElse, ast.TokDotDot, ast.TokSemi:
+		return true
+	}
+	return false
+}
+
+// parseFail reads "fail" Expr.
+func (p *parser) parseFail() ast.Stmt {
+	n := &ast.FailStmt{}
+	p.begin(&n.Base)
+	p.next()
+	n.Value = p.parseExpr()
+	p.finish(n, &n.Base)
+	return n
+}
+
 // parseBecome reads "become" Postfix, a guaranteed tail call. The Postfix
 // must end in a call suffix; any other operand is E0101 and the statement
 // a BadStmt, so a BecomeStmt's Call is never nil.
@@ -684,7 +724,7 @@ func (p *parser) parseBreak() ast.Stmt {
 	p.begin(&b)
 	p.next()
 	var label *ast.Ident
-	if p.at(ast.TokIdent) {
+	if p.at(ast.TokIdent) && !p.lineEnd() {
 		label = p.ident()
 	}
 	if p.fn == nil || p.fn.loops == 0 {

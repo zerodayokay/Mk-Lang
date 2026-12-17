@@ -236,10 +236,10 @@ func (r *reader) readBounds(d *Decoder) []types.Bound {
 func (r *reader) readBound(d *Decoder) types.Bound {
 	b := types.Bound{Kind: types.BoundKind(d.U8()), Item: r.item(d), Args: r.readGenericArgs(d, 0)}
 	b.Inner = types.BoundKind(d.U8())
-	if b.Kind > types.BoundFreeze {
+	if b.Kind > types.BoundZero {
 		d.Failf("bound kind %d", b.Kind)
 	}
-	if b.Inner > types.BoundFreeze || b.Inner == types.BoundFields {
+	if b.Inner > types.BoundZero || b.Inner == types.BoundFields {
 		d.Failf("inner bound kind %d", b.Inner)
 	}
 	return b

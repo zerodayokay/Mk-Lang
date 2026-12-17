@@ -128,6 +128,15 @@ func (v capView) adjustOf(id ast.NodeID) Adjust {
 	return Adjust{}
 }
 
+func (v capView) reborrowOf(id ast.NodeID) ReborrowKind {
+	if v.copy != nil {
+		if i := int(id) - int(v.copy.Base); i >= 0 && i < len(v.copy.Reborrows) {
+			return v.copy.Reborrows[i]
+		}
+	}
+	return v.u.b.Reborrow(id)
+}
+
 // judgeCaptureUses walks a capturing literal's unit after its statements are
 // typed: every maximal place path rooted at a capture (and every nested
 // literal's LitEnv) is judged by its parent context. Valid mutations choose
@@ -361,6 +370,9 @@ climb:
 	case *ast.UnaryExpr:
 		switch x.Op {
 		case ast.TokMut:
+			if rb := v.reborrowOf(x.ID()); rb == ReborrowMut || rb == ReborrowMutSlice {
+				crossedMut = true
+			}
 			recordMut("mut-borrow")
 			return
 		case ast.TokAmp:

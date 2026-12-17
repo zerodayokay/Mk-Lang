@@ -636,6 +636,8 @@ func (p *rangePass) zRvalue(st []ival, r *mir.Rvalue, in intInfo, depth int) (zt
 				return zConst(l.lo)
 			}
 		}
+	case mir.RvZero:
+		return zterm{}, true
 	}
 	return zterm{}, false
 }

@@ -300,7 +300,8 @@ func EachChild(n Node, f func(Node)) {
 		f(n.Then)
 		optNode(f, n.Else)
 	case *BindCond:
-		f(n.Name)
+		opt(f, n.Name)
+		opt(f, n.Pat)
 		f(n.Value)
 	case *IsCond:
 		f(n.Name)

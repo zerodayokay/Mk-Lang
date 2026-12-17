@@ -23,7 +23,7 @@ type renameParams struct {
 
 // universeNames may not be declared (E0102): renaming to one
 // would change meaning.
-var universeNames = setOf("true false some none fields Assert Panic Cast Trunc SizeOf AlignOf Target Plain Send Share Freeze Fields EvalArena " +
+var universeNames = setOf("true false some none fields Assert Panic Cast Trunc SizeOf AlignOf Target Plain Send Share Freeze Fields EvalArena Zero " +
 	"int uint i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 bool char str void never Self self result")
 
 // renameTarget is what a rename at a position would change.
@@ -198,6 +198,14 @@ func (s *Server) inRoot(r *root, uri string) bool {
 // prepareRename answers the range of the name and a placeholder, or an
 // error saying why the name cannot be renamed.
 func (s *Server) prepareRename(p textDocumentPositionParams) (any, *rpcError) {
+	if c, ok, e := s.cursorAt(p.TextDocument.URI, p.Position); e == nil && ok && !keywords[c.name] && !universeNames[c.name] {
+		if res, handled, err := s.compilerPrepareRename(s.rootOfPath(c.f.path), c); handled {
+			if err != nil {
+				return nil, &rpcError{Code: codeRequestFailed, Message: err.Error()}
+			}
+			return res, nil
+		}
+	}
 	t, err := s.renameAt(p)
 	if err != nil {
 		return nil, &rpcError{Code: codeRequestFailed, Message: err.Error()}
@@ -216,6 +224,18 @@ func (s *Server) rename(p renameParams) (any, *rpcError) {
 	}
 	if keywords[nn] || flowWords[nn] || universeNames[nn] {
 		return fail("cannot rename to " + nn + ": it is a keyword or a universe name")
+	}
+	if c, ok, e := s.cursorAt(p.TextDocument.URI, p.Position); e == nil && ok && !keywords[c.name] && !universeNames[c.name] {
+		if nn == c.name {
+			return workspaceEdit{Changes: map[string][]textEdit{}}, nil
+		}
+		r := s.rootOfPath(c.f.path)
+		if we, handled, err := s.compilerRenameChecked(r, c, nn); handled {
+			if err != nil {
+				return fail(err.Error())
+			}
+			return we, nil
+		}
 	}
 	t, err := s.renameAt(p.textDocumentPositionParams)
 	if err != nil {

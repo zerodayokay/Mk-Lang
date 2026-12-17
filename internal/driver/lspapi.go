@@ -55,14 +55,16 @@ type ItemInfo struct {
 
 // lspMemo is what the answers computed over one world (one Check).
 type lspMemo struct {
-	lifetimes map[types.ItemID]*LifetimeReport
-	useIdx    *useIndex
-	w         *world
-	qx        *queryIndex
-	nodes     map[*ast.File][]ast.Node
-	bodies    map[types.ItemID]*checker.Body
-	early     map[types.ItemID]*checker.Body
-	uses      map[types.ItemID][]source.Position
+	lifetimes  map[types.ItemID]*LifetimeReport
+	useIdx     *useIndex
+	w          *world
+	qx         *queryIndex
+	nodes      map[*ast.File][]ast.Node
+	bodies     map[types.ItemID]*checker.Body
+	early      map[types.ItemID]*checker.Body
+	uses       map[types.ItemID][]source.Position
+	shadowKey  string
+	shadowSess *Session
 
 	// onUseSpanVisit observes recursive span lookup, when set in a test.
 	onUseSpanVisit func()

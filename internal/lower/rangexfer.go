@@ -163,6 +163,8 @@ func (p *rangePass) rvalueOK(st []ival, r *mir.Rvalue, in intInfo) (ival, bool) 
 			l = wi{l.lo.sub(wInt(1)), l.hi.sub(wInt(1))}
 		}
 		return in.store(l), true
+	case mir.RvZero:
+		return in.store(one(wInt(0))), true
 	}
 	return ival{}, false
 }
@@ -292,7 +294,7 @@ func (p *rangePass) contents(addressed []bool) {
 				}
 				r := &s.Rvalue
 				switch r.Kind {
-				case mir.RvLen:
+				case mir.RvLen, mir.RvZero:
 				case mir.RvRef, mir.RvSlice, mir.RvDiscriminant:
 					kill(r.Place.Local)
 				case mir.RvUse:
@@ -398,6 +400,8 @@ func (p *rangePass) initOf(l mir.LocalID, blk mir.BlockID, stmt int) (wi, bool) 
 		if r.A.Kind == mir.OpImm {
 			return one(ein.immValue(r.A.Bits)), true
 		}
+	case mir.RvZero:
+		return wi{wInt(0), wInt(0)}, true
 	case mir.RvAggregate:
 		if r.Agg != mir.AggArray {
 			return wi{}, false

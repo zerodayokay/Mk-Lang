@@ -46,7 +46,7 @@ func (w *walker) stmt(s ast.Stmt) {
 		w.declare(s.Name, LocalBind, s.Var, s)
 	case *ast.DestructureStmt:
 		w.expr(s.Value)
-		w.recordPat(s.Pat, s.Var, s)
+		w.recordPat(s.Pat, LocalDestr, s.Var, s)
 	case *ast.DiscardStmt:
 		w.expr(s.Value)
 	case *ast.AssignStmt:
@@ -138,7 +138,11 @@ func (w *walker) cond(c ast.Node, kind LocalKind) {
 	case nil:
 	case *ast.BindCond:
 		w.expr(c.Value)
-		w.declare(c.Name, kind, false, nil)
+		if c.Name != nil {
+			w.declare(c.Name, kind, c.Var, nil)
+		} else if c.Pat != nil {
+			w.recordPat(c.Pat, kind, c.Var, nil)
+		}
 	case *ast.IsCond:
 		w.isSubject(c.Name)
 		w.typ(c.Type)
@@ -219,21 +223,7 @@ func (w *walker) forStmt(s *ast.ForStmt) {
 		if h.Pat != nil {
 			// Each name a destructured loop variable binds is a loop
 			// local of the body's scope, as Key and Value are.
-			for _, f := range h.Pat.Fields {
-				if f == nil {
-					continue
-				}
-				if f.Pat == nil {
-					w.declare(f.Name, LocalLoop, false, nil)
-				} else {
-					// A loop head cannot fail: its sub-patterns bind as
-					// a destructure's do.
-					outer := w.destr
-					w.destr = &destrCtx{kind: LocalLoop}
-					w.pattern(f.Pat, false)
-					w.destr = outer
-				}
-			}
+			w.recordPat(h.Pat, LocalLoop, false, nil)
 		}
 	default:
 		w.cond(s.Head, LocalLoop)
@@ -265,9 +255,9 @@ func (w *walker) labelUse(id *ast.Ident) {
 	w.fs.setRef(id.ID(), poisonRef)
 }
 
-// recordPat walks the left side of a destructuring bind: its path in type
-// position, then its fields (a field with no pattern declares a local).
-func (w *walker) recordPat(p *ast.RecordPat, isVar bool, s ast.Stmt) {
+// recordPat walks a destructuring pattern: its path in type position, then
+// its fields (a field with no pattern declares a local of kind).
+func (w *walker) recordPat(p *ast.RecordPat, kind LocalKind, isVar bool, s ast.Stmt) {
 	if p == nil {
 		return
 	}
@@ -279,12 +269,12 @@ func (w *walker) recordPat(p *ast.RecordPat, isVar bool, s ast.Stmt) {
 			continue
 		}
 		if f.Pat == nil {
-			w.declare(f.Name, LocalDestr, isVar, s)
+			w.declare(f.Name, kind, isVar, s)
 		} else {
 			// A labeled field's sub-pattern binds, and `var` sets Var on
-			// every binding of the statement, nested ones included.
+			// every binding of the destructure, nested ones included.
 			outer := w.destr
-			w.destr = &destrCtx{isVar: isVar, stmt: s, kind: LocalDestr}
+			w.destr = &destrCtx{isVar: isVar, stmt: s, kind: kind}
 			w.pattern(f.Pat, false)
 			w.destr = outer
 		}

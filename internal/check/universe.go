@@ -14,6 +14,7 @@ package check
 
 import (
 	"mk/internal/ast"
+	"mk/internal/diag"
 	"mk/internal/resolve"
 	"mk/internal/source"
 	"mk/internal/types"
@@ -76,4 +77,58 @@ func (u *unit) someCall(e *ast.CallExpr, want types.TypeID) types.TypeID {
 		return types.Poison
 	}
 	return u.tab.Optional(t)
+}
+
+// zeroCall types `Zero[T]()` and `Zero()`: zero-initialized value of a
+// zero-valid type T (explicit in brackets, or inferred from want). Takes no
+// value arguments and never produces a top-level error union.
+func (u *unit) zeroCall(e *ast.CallExpr, idx *ast.IndexExpr, want types.TypeID) types.TypeID {
+	if e.RestZero {
+		u.err(diag.E0305, e.RestZeroSpan, "`..zero` is only for struct, variant or error construction").
+			Text("reason", "rest-zero")
+	}
+	if len(e.Args) > 0 {
+		u.walkArgs(e)
+		u.err(diag.E0305, e.Span(), "`Zero` takes no arguments").
+			Text("signature", "Zero[T](): T").Int("expected", 0).Int("found", int64(len(e.Args)))
+	}
+	var target types.TypeID
+	if idx != nil {
+		u.setType(idx, types.Poison)
+		if len(idx.Args) != 1 {
+			u.err(diag.E0304, idx.Span(), "wrong number of type arguments").Text("reason", "type-arguments").
+				Text("signature", "Zero[T](): T").Int("expected", 1).Int("found", int64(len(idx.Args)))
+			return types.Poison
+		}
+		target = u.x.typeOf(idx.Args[0], posPlain)
+		if target != types.Poison {
+			u.setType(idx.Args[0], target)
+		}
+	} else {
+		if want == types.Poison {
+			return types.Poison
+		}
+		if want == types.NoType || u.c.hasHole(want) {
+			u.err(diag.E0304, e.Fun.Span(), "cannot infer type for `Zero()`; write `Zero[T]()`").Text("param", "T")
+			return types.Poison
+		}
+		target = want
+	}
+	if target == types.Poison {
+		return types.Poison
+	}
+	*u.b.use(e.ID()) = Use{Kind: UseBuiltin, Index: uint32(BuiltinZero)}
+	u.setType(e, target)
+	if n := narrowed(u.tab, u.env, target); u.tab.Kind(n) == types.KErrorUnion {
+		ts := u.str(target)
+		u.b.Diags = append(u.b.Diags, diag.New(diag.E0701, e.Span(), "`"+ts+"` is an error union, and `Zero` never fails: zero its value type, `"+u.str(u.tab.Get(n).Elem)+"`").
+			Text("param", "T").Text("bound", boundNotErrUnion).Text("type", ts))
+		return types.Poison
+	}
+	if !u.c.zeroValid(u.env, target, u.x.rec, map[types.TypeID]bool{}) {
+		ts := u.str(target)
+		u.b.Diags = append(u.b.Diags, diag.New(diag.E0701, e.Span(), "`"+ts+"` is not zero-valid: `Zero` makes a value of zero bytes").
+			Text("param", "T").Text("bound", boundZeroValid).Text("type", ts))
+	}
+	return target
 }

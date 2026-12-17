@@ -61,14 +61,28 @@ func (s *Server) materializeDeps(r *root, sm *source.SourceMap, sess *driver.Ses
 	if sess != nil {
 		r.srcDirs, driverDirs = sess.SourceDirs(), sess.DepDirs()
 	}
+	inDriverDir := func(osPath string) bool {
+		for _, d := range driverDirs {
+			if d != "" && pathKey(d) != pathKey(r.dir) && within(osPath, d) {
+				return true
+			}
+		}
+		return false
+	}
 	var firsts []string // the fetched trees' first segments
 	for _, f := range sm.Files() {
 		p := f.Path
-		if strings.HasPrefix(p, "std/") || isGenPath(p) || filepath.IsAbs(filepath.FromSlash(p)) || path.Base(p) == "pkg.mk" || !strings.HasSuffix(p, ".mk") {
+		if strings.HasPrefix(p, "std/") || isGenPath(p) || path.Base(p) == "pkg.mk" || !strings.HasSuffix(p, ".mk") {
 			continue
 		}
 		var osPath string
 		switch {
+		case filepath.IsAbs(filepath.FromSlash(p)):
+			cand := filepath.Clean(filepath.FromSlash(p))
+			if !inDriverDir(cand) {
+				continue
+			}
+			osPath = cand
 		case s.srcDirOf(r, p) != "":
 			// A dependency whose prefix names no real path, read in place.
 			osPath = s.srcDirOf(r, p)
@@ -92,7 +106,11 @@ func (s *Server) materializeDeps(r *root, sm *source.SourceMap, sess *driver.Ses
 		case strings.HasPrefix(p, "../") || strings.HasPrefix(p, "vendor/"):
 			osPath = filepath.Join(r.dir, filepath.FromSlash(p))
 		default:
-			continue
+			cand := filepath.Join(r.dir, filepath.FromSlash(p))
+			if !inDriverDir(cand) {
+				continue
+			}
+			osPath = cand
 		}
 		r.depFiles = append(r.depFiles, osPath)
 	}
@@ -194,7 +212,7 @@ func (s *Server) manifestDepArg(r *root, arg string) map[string]string {
 		args := map[string]string{}
 		for j := k + 2; j+2 <= end; j++ {
 			if isIdent(ct, j) && word(text, ct, j+1) == ":" && ct[j+2].Kind == tString {
-				if v, err := strconv.Unquote(word(text, ct, j+2)); err == nil {
+				if v, ok := unquoteMkString(word(text, ct, j+2)); ok {
 					args[word(text, ct, j)] = v
 				}
 			}
@@ -205,6 +223,14 @@ func (s *Server) manifestDepArg(r *root, arg string) map[string]string {
 		k = end
 	}
 	return out
+}
+
+func unquoteMkString(raw string) (string, bool) {
+	if strings.HasPrefix(raw, `r"`) && len(raw) >= 3 && raw[len(raw)-1] == '"' {
+		return raw[2 : len(raw)-1], true
+	}
+	v, err := strconv.Unquote(raw)
+	return v, err == nil
 }
 
 // vendorIndexOf reads dir's vendor/index.txt: the canonical id of each vendored package by its first

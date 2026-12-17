@@ -328,7 +328,7 @@ func (w *walker) decide(r Ref) (Reading, []bool) {
 		return ReadIndex, nil
 	case RefUniverse:
 		switch source.Symbol(r.A) {
-		case source.SymCast, source.SymTrunc, source.SymSizeOf, source.SymAlignOf, source.SymFieldsBound:
+		case source.SymCast, source.SymTrunc, source.SymSizeOf, source.SymAlignOf, source.SymFieldsBound, source.SymZero:
 			return ReadGeneric, nil
 		}
 		return ReadIndex, nil

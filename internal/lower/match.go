@@ -4,10 +4,9 @@
 //
 // What: matchStmt, matchUnion and matchCall (match F(x) with ok and err
 // arms), unionArms for their two sides; test, rangeTest, subTests and
-// altTests for pattern tests; bindPat for bindings, with takeWhole for a
-// linear struct of plain fields and takeAlts for alternatives of struct
-// patterns; arms for the sequential fallback, where an arm of alternatives
-// takes each apart on its own edge.
+// altTests for pattern tests; bindPat for bindings and takeAlts for
+// alternatives of struct or variant patterns; arms for the sequential
+// fallback, where an arm of alternatives takes each apart on its own edge.
 //
 // How: arms are compiled by the decision tree of decision.go or, past its
 // size guard, by sequential testing: the first matching arm in source order,
@@ -247,7 +246,9 @@ func (bl *builder) arms(arms []*ast.Arm, places []mir.Place, modes []BindMode, j
 				bl.openArmScope(slots[i])
 			} else {
 				bl.openScope(scopePlain)
+				bl.pushFrame(a.Span())
 				bl.bindPatList(patsFn(a), places, modes)
+				bl.popFrame()
 			}
 			bl.armStmts(a.Body)
 			bl.closeScope(closeBrace(a.Body))
@@ -822,14 +823,16 @@ func (bl *builder) subTests(q ast.Pattern, dc mir.Place, fail mir.BlockID) {
 	}
 }
 
-// bindPat declares the bindings of q from their places, by mode.
-func (bl *builder) bindPat(q ast.Pattern, p mir.Place, mode BindMode) {
+// bindPat declares the bindings of q from their places, by mode, and reports
+// whether a move or consume was emitted under p.
+func (bl *builder) bindPat(q ast.Pattern, p mir.Place, mode BindMode) bool {
 	pk := bl.in.Pattern(q.ID())
 	switch pk.Kind {
 	case PBind:
 		if np, ok := q.(*ast.NamePattern); ok {
 			if id := bindingIdent(bl, np); id != nil {
 				bl.bindTo(id, p, mode, q.Span())
+				return mode == ByValue && !bl.guardBindMode && !bl.plain(bl.b.PlaceType(p), q.Span())
 			}
 		}
 	case PVariant, PErrorCase:
@@ -838,52 +841,73 @@ func (bl *builder) bindPat(q ast.Pattern, p mir.Place, mode BindMode) {
 			sel, a = mir.SelCase, uint32(pk.Item)
 		}
 		dc := bl.downcast(p, sel, a)
+		took := false
 		for i, f := range patFields(q) {
 			fp := bl.subField(dc, f, i)
 			if f.Pat == nil {
 				bl.bindTo(f.Name, fp, mode, f.Span())
+				if mode == ByValue && !bl.guardBindMode && !bl.plain(bl.b.PlaceType(fp), f.Span()) {
+					took = true
+				}
 				continue
 			}
-			bl.bindPat(f.Pat, fp, mode)
+			if bl.bindPat(f.Pat, fp, mode) {
+				took = true
+			}
 		}
+		if pk.Kind == PVariant && mode == ByValue && !bl.guardBindMode && !took {
+			if bl.takeVariant(p, dc, pk, q.Span()) {
+				took = true
+			}
+		}
+		return took
 	case PSome:
-		bl.bindPat(q.(*ast.SomePattern).Pat, bl.somePayload(p), mode)
+		return bl.bindPat(q.(*ast.SomePattern).Pat, bl.somePayload(p), mode)
 	case POk:
 		if sub := q.(*ast.OkPattern).Pat; sub != nil {
-			bl.bindPat(sub, bl.okPayload(p), mode)
+			return bl.bindPat(sub, bl.okPayload(p), mode)
 		}
 	case PErr:
 		if sub := q.(*ast.ErrPattern).Pat; sub != nil {
-			bl.bindPat(sub, bl.errPayload(p), mode)
+			return bl.bindPat(sub, bl.errPayload(p), mode)
 		}
 	case PStruct:
+		took := false
 		for _, f := range patFields(q) {
 			fp := bl.structField(p, f)
 			if f.Pat == nil {
 				bl.bindTo(f.Name, fp, mode, f.Span())
+				if mode == ByValue && !bl.guardBindMode && !bl.plain(bl.b.PlaceType(fp), f.Span()) {
+					took = true
+				}
 				continue
 			}
-			bl.bindPat(f.Pat, fp, mode)
+			if bl.bindPat(f.Pat, fp, mode) {
+				took = true
+			}
 		}
-		if mode == ByValue && !bl.guardBindMode {
-			bl.takeWhole(p, q.Span())
+		if mode == ByValue && !bl.guardBindMode && !took {
+			if bl.takeWhole(p, q.Span()) {
+				took = true
+			}
 		}
+		return took
 	case PAlt:
 		ap := q.(*ast.AltPattern)
 		if pick, ok := bl.altChoice[ap.ID()]; ok {
-			bl.bindPat(ap.Alts[pick], p, mode)
+			return bl.bindPat(ap.Alts[pick], p, mode)
 		} else if pickLoc, ok := bl.altPicks[ap.ID()]; ok {
-			bl.switchBindPat(pickLoc, ap.Alts, p, mode)
+			return bl.switchBindPat(pickLoc, ap.Alts, p, mode)
 		} else if mode == ByValue && !bl.guardBindMode {
 			bl.takeAlts(ap.Alts, p)
 		}
 	}
+	return false
 }
 
-func (bl *builder) switchBindPat(pick mir.LocalID, alts []ast.Pattern, p mir.Place, mode BindMode) {
+func (bl *builder) switchBindPat(pick mir.LocalID, alts []ast.Pattern, p mir.Place, mode BindMode) bool {
 	if len(alts) == 1 {
-		bl.bindPat(alts[0], p, mode)
-		return
+		return bl.bindPat(alts[0], p, mode)
 	}
 	join := bl.newBlock()
 	blocks := make([]mir.BlockID, len(alts))
@@ -896,12 +920,16 @@ func (bl *builder) switchBindPat(pick mir.LocalID, alts []ast.Pattern, p mir.Pla
 		}
 	}
 	bl.switchOn(mir.Copy(bl.b.Place(pick)), cases, blocks[len(alts)-1], at)
+	took := true
 	for i, alt := range alts {
 		bl.cur = blocks[i]
-		bl.bindPat(alt, p, mode)
+		if !bl.bindPat(alt, p, mode) {
+			took = false
+		}
 		bl.gotoBlock(join, at)
 	}
 	bl.cur = join
+	return took
 }
 
 // takeAlts takes p apart as each alternative would alone, when every
@@ -954,6 +982,7 @@ func (bl *builder) takeAlts(alts []ast.Pattern, p mir.Place) {
 		bl.takeAltFields(flat, func(f *ast.PatField, i int) (uint32, mir.Place) {
 			return bl.payloadIndex(dc, f, uint32(i)), bl.subField(dc, f, i)
 		})
+		bl.takeVariant(p, dc, k0, flat[0].Span())
 	case PStruct:
 		bl.takeAltFields(flat, func(f *ast.PatField, _ int) (uint32, mir.Place) {
 			return bl.in.Pattern(f.ID()).Field, bl.structField(p, f)
@@ -986,60 +1015,6 @@ func (bl *builder) takeAltFields(flat []ast.Pattern, at func(*ast.PatField, int)
 			bl.takeAlts(subs, place[k])
 		}
 	}
-}
-
-// takeWhole ends a by-value struct pattern on p whose fields are all plain
-// while p is not (a linear struct of plain fields, as `Ticket(id)`): its
-// bindings copy, so nothing is taken out of p, and borrow sees a part
-// consumed only as a take. One field, a scalar where there is one, moves
-// into a statement temporary, as a destructure that takes nothing does. A
-// struct with no fields has nothing to move: StConsume ends p itself.
-// The result reports whether a take was emitted.
-func (bl *builder) takeWhole(p mir.Place, at source.Span) bool {
-	t := bl.b.PlaceType(p)
-	st := bl.tab.Get(t)
-	d, ok := bl.cfg.Items.Get(st.Item).Decl.(*types.StructDecl)
-	if st.Kind != types.KNamed || !ok || bl.plain(t, at) {
-		return false
-	}
-	if bl.fieldless(t) {
-		bl.emit(mir.Statement{Kind: mir.StConsume, Place: p, Span: bl.span(at)})
-		return true
-	}
-	k, ft := -1, types.NoType
-	for i, f := range d.Fields {
-		ty := bl.substArgs(f.Type, st.Args)
-		if !bl.plain(ty, at) {
-			return false
-		}
-		if k < 0 || !scalarKind(bl.tab.Kind(ft)) && scalarKind(bl.tab.Kind(ty)) {
-			k, ft = i, ty
-		}
-	}
-	h := bl.newTemp(ft, at)
-	bl.assign(bl.b.Place(h), use(mir.Move(bl.field(p, uint32(k), ft))), at)
-	return true
-}
-
-// fieldless reports whether t is a struct with no fields, the one type a
-// StConsume ends.
-func (bl *builder) fieldless(t types.TypeID) bool {
-	st := bl.tab.Get(t)
-	if st.Kind != types.KNamed {
-		return false
-	}
-	d, ok := bl.cfg.Items.Get(st.Item).Decl.(*types.StructDecl)
-	return ok && len(d.Fields) == 0
-}
-
-// scalarKind reports a kind held in one register: takeWhole moves a field
-// of one, where it has one, so the take copies no array or struct.
-func scalarKind(k types.TypeKind) bool {
-	switch k {
-	case types.KInt, types.KIntPtr, types.KFloat, types.KBool, types.KChar, types.KRef, types.KRawPtr:
-		return true
-	}
-	return false
 }
 
 // structField is struct pattern field f's place in the struct place p: the

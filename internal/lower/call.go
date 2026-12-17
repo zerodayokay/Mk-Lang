@@ -6,8 +6,8 @@
 // What: call, emitCall and emitCallAt (calls and their TermCall),
 // borrowArg, isReborrow, isRecvReborrow and isRecvExclView (receivers and
 // argument modes), environment (a capturing literal's environment),
-// promote (variadic promotions), construct (struct, variant and error
-// construction), builtin (universe calls), fnConst and constConversion.
+// promote (variadic promotions), builtin (universe calls), fnConst and
+// constConversion.
 //
 // How: operands are formed in three passes. Pass 1 evaluates the values
 // left to right, each read into a slot when a later operand could write it;
@@ -656,6 +656,13 @@ func (bl *builder) borrowArg(pa *pendingArg, c Call, call source.Span) {
 	}
 	if !pa.recv {
 		if explicit {
+			if rb := bl.in.Reborrow(u.ID()); rb != check.ReborrowNone {
+				l := bl.newTemp(bl.typeOf(u), at)
+				bl.assign(bl.b.Place(l), bl.reborrowUnary(u, rb), u.Span())
+				pa.op = bl.valueOfTemp(l, at)
+				pa.mode = bl.argMode(pa.op, at)
+				return
+			}
 			if conv := bl.in.Convert(u.ID()); conv.Kind == ConvArraySlice {
 				pa.op, pa.mode = bl.arraySliceArg(bl.arraySliceUnary(u, pa.kind, conv.To), conv.To, u.Span(), at)
 				return
@@ -818,44 +825,6 @@ func (bl *builder) promote(op mir.Operand, at source.Span) mir.Operand {
 	l := bl.newTemp(to, at)
 	bl.assign(bl.b.Place(l), mir.Rvalue{Kind: mir.RvCast, Cast: mir.CastLossless, A: op, Type: to}, at)
 	return mir.Copy(bl.b.Place(l))
-}
-
-// construct is struct, variant and error construction: fields in written
-// order, &p and mut p fields last (fieldOperands), declaration-order
-// operands.
-func (bl *builder) construct(x *ast.CallExpr, c Call) mir.Rvalue {
-	t := bl.typeOf(x)
-	var n int
-	agg := mir.AggStruct
-	switch d := bl.cfg.Items.Get(c.Item).Decl.(type) {
-	case *types.StructDecl:
-		n = len(d.Fields)
-	case *types.EnumDecl:
-		agg = mir.AggEnum
-		if int(c.Variant) < len(d.Variants) {
-			n = len(d.Variants[c.Variant].Fields)
-		}
-	case *types.ErrorDecl:
-		agg = mir.AggError
-		n = len(d.Fields)
-	}
-	vals := make([]ast.Expr, len(x.Args))
-	for i, a := range x.Args {
-		vals[i] = a.Value
-	}
-	written := bl.fieldOperands(vals)
-	ops := make([]mir.Operand, n)
-	for i := range written {
-		k := uint32(i)
-		if i < len(c.Fields) {
-			k = c.Fields[i]
-		}
-		if int(k) >= n {
-			source.ICEf(x.Span(), "lower: construction field %d of %d", k, n)
-		}
-		ops[k] = written[i]
-	}
-	return mir.Rvalue{Kind: mir.RvAggregate, Agg: agg, Item: c.Item, Variant: c.Variant, Type: t, Ops: bl.b.AddOperands(ops...)}
 }
 
 // recvExpr is the receiver of a builtin member call.
@@ -1078,6 +1047,8 @@ func (bl *builder) builtin(x *ast.CallExpr, c Call) mir.Rvalue {
 			k = mir.RvAlignOf
 		}
 		return mir.Rvalue{Kind: k, Type: t}
+	case BZero:
+		return mir.Rvalue{Kind: mir.RvZero, Type: bl.typeOf(x)}
 	case BEvalArena:
 		t := bl.typeOf(x)
 		dest := bl.newTemp(t, at)

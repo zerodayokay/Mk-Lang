@@ -156,11 +156,101 @@ func TestClauseBeforeComment(t *testing.T) {
 	}{
 		{"G(): int {\n    return 1 2\n}", true},
 		{"P.Len(&self): int {", true},
+		{"noalloc G(): int {", true},
+		{"fn(x: int): int {", false},
 		{"G()", false},
 		{"G(1) + 2", false},
 	} {
 		if got := looksLikeFunc(c.entry); got != c.fn {
 			t.Errorf("looksLikeFunc(%q) = %v", c.entry, got)
 		}
+	}
+}
+
+// TestV014ClassifyAndReader: v0.14.0 forms (field shorthand, ..zero, Zero[T](),
+// bare else, for var x :=, effect modifiers, validity clauses, contextual type
+// modifiers) are classified and split without prematurely ending or misrouting.
+func TestV014ClassifyAndReader(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		entry string
+		decl  bool
+		sig   bool
+		open  bool
+		name  string
+	}{
+		{"Point(x, y)", false, false, false, "Point"},
+		{"Foo(a: 1, ..zero)", false, false, false, "Foo"},
+		{"Zero[int]()", false, false, false, "Zero"},
+		{"noalloc Add(a: int, b: int): int { return a + b }", true, true, false, "Add"},
+		{"nosuspend noalloc Point.Sum(&self): int { return self.x }", true, true, false, "Point.Sum"},
+		{"noalloc Run()", true, false, true, "Run"},
+		{"noalloc fn(x: int): int { return x }", false, false, false, ""},
+		{"noalloc + 1", false, false, false, ""},
+		{"open enum Kind {\n    A\n}", true, false, false, "Kind"},
+		{"plain view struct Handle {\n    p: *u8\n}", true, false, false, "Handle"},
+		{"packed(2) struct Pair {\n    a: u8\n}", true, false, false, "Pair"},
+		{"align(8) struct Page {\n    a: u8\n}", true, false, false, "Page"},
+		{"mut view struct Spin[T] {\n    v: T\n}", true, false, false, "Spin"},
+		{"unsafe impl Send for Handle {\n}", true, false, false, ""},
+		{"open + 1", false, false, false, ""},
+		{"Get(a: &Buf): int valid_until a.compact", false, true, true, "Get"},
+		{"Compact(a: mut Buf) invalidates a.compact", false, true, true, "Compact"},
+	} {
+		if got := looksLikeDecl(c.entry); got != c.decl {
+			t.Errorf("looksLikeDecl(%q) = %v, want %v", c.entry, got, c.decl)
+		}
+		if got := isSignature(c.entry, false); got != c.sig {
+			t.Errorf("isSignature(%q, false) = %v, want %v", c.entry, got, c.sig)
+		}
+		if got := openSignature(c.entry); got != c.open {
+			t.Errorf("openSignature(%q) = %v, want %v", c.entry, got, c.open)
+		}
+		if got := declName(c.entry); got != c.name {
+			t.Errorf("declName(%q) = %q, want %q", c.entry, got, c.name)
+		}
+	}
+	for _, c := range []struct {
+		line string
+		cont bool
+	}{
+		{"Foo(a: 1, ..zero)", false},
+		{"Foo(a: 1, ..", true},
+		{"s.", true},
+		{"x := f() else return", false},
+		{"x := f() else", true},
+		{"something_else", false},
+		{"for var x :=", true},
+		{"for var x := opt", false},
+	} {
+		if got := trailingOperator(c.line); got != c.cont {
+			t.Errorf("trailingOperator(%q) = %v, want %v", c.line, got, c.cont)
+		}
+	}
+	in := "Point(x, y)\n" +
+		"Foo(a: 1, ..zero)\n" +
+		"Zero[int]()\n" +
+		"Maybe(0) else\n    42\n" +
+		"noalloc Get(a: &Buf): int\n    valid_until a.compact\n{\n    return 0\n}\n" +
+		"Compact(a: mut Buf)\n    invalidates a.compact\n{\n}\n"
+	r := newReader(bufio.NewScanner(strings.NewReader(in)))
+	var got []string
+	for {
+		e, ok := r.next(func(bool) {})
+		if !ok {
+			break
+		}
+		got = append(got, e)
+	}
+	want := []string{
+		"Point(x, y)",
+		"Foo(a: 1, ..zero)",
+		"Zero[int]()",
+		"Maybe(0) else\n    42",
+		"noalloc Get(a: &Buf): int\n    valid_until a.compact\n{\n    return 0\n}",
+		"Compact(a: mut Buf)\n    invalidates a.compact\n{\n}",
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("entries:\n%q\nwant:\n%q", got, want)
 	}
 }

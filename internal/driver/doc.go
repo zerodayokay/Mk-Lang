@@ -317,7 +317,7 @@ func docBareSet(members []string) string {
 
 // docWrittenHead is a function item's head as its source writes it: the
 // lines from the one holding the item's span to the one that opens the
-// body (" {" taken off), at most 12, or the one line of a bodiless
+// body (" {" taken off), at most 40, or the lines of a bodiless
 // declaration; nil when the first line does not begin with the item's
 // name (after export), so a re-export or a generated item falls back to
 // the checker's spelling.
@@ -335,27 +335,58 @@ func docWrittenHead(qx *queryIndex, it *types.Item) []string {
 		return nil
 	}
 	var out []string
+	depth := 0
 	for i, l := range lines {
-		if i == 12 {
+		if i == 40 {
 			return nil
 		}
 		// A line comment is no part of the head: `F() { // note` opens
 		// the body.
 		l = strings.TrimRight(codeOnly(l, true), " \t\r")
-		if body, ok := strings.CutSuffix(l, "{"); ok {
-			if b := strings.TrimRight(body, " "); b != "" {
-				out = append(out, b)
-			}
-			return out
+		depth += docParenBracketDepth(l)
+		if depth < 0 {
+			depth = 0
 		}
-		out = append(out, l)
-		// A bodiless declaration: the next line is not an indented
-		// continuation of this head.
-		if i+1 < len(lines) && (lines[i+1] == "" || (lines[i+1][0] != ' ' && lines[i+1][0] != '\t')) {
-			return out
+		if depth == 0 {
+			if body, ok := strings.CutSuffix(l, "{"); ok {
+				if b := strings.TrimRight(body, " "); b != "" {
+					out = append(out, b)
+				}
+				return out
+			}
+		}
+		if l != "" || i == 0 {
+			out = append(out, l)
+		}
+		// A bodiless declaration: brackets are balanced and the next line is
+		// not an indented continuation, closing delimiter, or body brace.
+		if depth == 0 && i+1 < len(lines) {
+			next := strings.TrimRight(lines[i+1], "\r")
+			if next == "" {
+				return out
+			}
+			c := next[0]
+			if c != ' ' && c != '\t' && c != ')' && c != ']' && c != '{' {
+				return out
+			}
 		}
 	}
 	return out
+}
+
+// docParenBracketDepth is the net change in () and [] depth over l, ignoring
+// comments and string literals.
+func docParenBracketDepth(l string) int {
+	d := 0
+	for _, c := range codeOnly(l, false) {
+		switch c {
+		case '(', '[':
+			d++
+		case ')', ']':
+			d--
+		}
+	}
+	return d
 }
 
 // docStability is a std module's class as one sentence: "Stability:

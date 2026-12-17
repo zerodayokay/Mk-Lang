@@ -304,6 +304,10 @@ func (w *factsWalk) param(i uint32) (types.Facts, int) {
 		switch b.Kind {
 		case types.BoundPlain:
 			f.Kind = types.Plain
+		case types.BoundZero:
+			if f.Kind == types.Linear {
+				f.Kind = types.Unique
+			}
 		case types.BoundSend:
 			f.Send = true
 		case types.BoundShare:
@@ -517,6 +521,11 @@ func (w *factsWalk) assertionHolds(impl types.ItemID, args []types.GenericArg) (
 				b.Kind == types.BoundSend && !x.Send,
 				b.Kind == types.BoundShare && !x.Share,
 				b.Kind == types.BoundFreeze && !w.c.meetsFreezeWithFacts(arg, func(p types.TypeID) types.Facts {
+					pf, pl := w.facts(p)
+					low = min(low, pl)
+					return pf
+				}),
+				b.Kind == types.BoundZero && !w.c.zeroValidWithFacts(w.env, arg, recorder{}, map[types.TypeID]bool{}, func(p types.TypeID) types.Facts {
 					pf, pl := w.facts(p)
 					low = min(low, pl)
 					return pf

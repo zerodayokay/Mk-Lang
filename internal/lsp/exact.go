@@ -107,6 +107,9 @@ func (s *Server) fullExact(r *root) *exact {
 	}
 	res := sess.Check()
 	s.checks.Add(1)
+	s.materializeStd(r, res.Sources)
+	s.materializeGen(r, res.Sources)
+	s.materializeDeps(r, res.Sources, sess)
 	if !reachedTypes(res) {
 		r.fullFailed = s.rootTexts(r)
 		return nil

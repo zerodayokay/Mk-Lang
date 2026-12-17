@@ -1,1 +1,1 @@
-export const Zero: int = 0
+export const Z: int = 0

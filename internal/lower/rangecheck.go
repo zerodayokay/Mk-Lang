@@ -835,6 +835,8 @@ func (p *rangePass) run(blk mir.BlockID, st []ival, hook rangeHook, emit func(mi
 		p.defA[k], p.defB[k] = p.depOf(s.Rvalue.A), p.depOf(s.Rvalue.B)
 		if s.Rvalue.Kind == mir.RvUse || s.Rvalue.Kind == mir.RvCast {
 			p.defB[k] = -1
+		} else if s.Rvalue.Kind == mir.RvZero {
+			p.defA[k], p.defB[k] = -1, -1
 		}
 		if a := p.defA[k]; a >= 0 {
 			p.verA[k] = p.ver[a]

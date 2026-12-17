@@ -237,8 +237,17 @@ func TestCanonicalStdSubject(t *testing.T) {
 		t.Fatalf("std copy: want the one E0207 of hash/t12.mk:\n%s", diagLines(r))
 	}
 	res := run()
-	if len(res.Files) != 1 || filepath.Base(res.Files[0]) != "t12.mk" || !strings.Contains(filepath.ToSlash(res.Files[0]), "/hash/") {
-		t.Fatalf("files %v rounds %+v", res.Files, res.Rounds)
+	sawT12 := false
+	for _, f := range res.Files {
+		if !strings.Contains(filepath.ToSlash(f), "/hash/") {
+			t.Fatalf("edited file outside std.hash: %v (rounds %+v)", res.Files, res.Rounds)
+		}
+		if filepath.Base(f) == "t12.mk" {
+			sawT12 = true
+		}
+	}
+	if !sawT12 {
+		t.Fatalf("missing hash/t12.mk in files %v rounds %+v", res.Files, res.Rounds)
 	}
 	got, _ := os.ReadFile(filepath.Join(dir, "hash", "t12.mk"))
 	if !strings.Contains(string(got), "return o else { 0 }\n") {

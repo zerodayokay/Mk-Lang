@@ -151,6 +151,12 @@ func (s *Server) hover(p textDocumentPositionParams) (any, *rpcError) {
 			for k := c.i + 1; k < len(c.ct) && k <= c.i+4; k++ {
 				if isIdent(c.ct, k) && !keywords[word(c.f.text.s, c.ct, k)] {
 					dc := cursor{f: c.f, ct: c.ct, i: k, name: word(c.f.text.s, c.ct, k)}
+					if h, ok := s.compilerHover(s.rootOfPath(c.f.path), dc, c.ct[k].Start); ok {
+						t := c.ct[c.i]
+						rng := c.f.text.span(t.Start, t.End, s.utf8.Load())
+						h.Range = &rng
+						return h, nil
+					}
 					if h, ok := s.nameHover(dc).(hover); ok {
 						t := c.ct[c.i]
 						rng := c.f.text.span(t.Start, t.End, s.utf8.Load())
@@ -162,6 +168,9 @@ func (s *Server) hover(p textDocumentPositionParams) (any, *rpcError) {
 			}
 			return nil, nil
 		}
+	}
+	if h, ok := s.compilerHover(s.rootOfPath(c.f.path), c, c.ct[c.i].Start); ok {
+		return h, nil
 	}
 	text := c.f.text.s
 	if c.qual == "" && !afterDot(c) {
@@ -447,6 +456,13 @@ func (s *Server) defs(c cursor) []Location {
 	if h, ok := s.declAt(self); ok && h.decl.Name == c.name {
 		return []Location{self}
 	}
+	// Compiler-exact definition first (only when c points directly at its token,
+	// not for synthetic type-lookup cursors like typeSummary's tc).
+	if c.i >= 0 && c.i < len(c.ct) && word(text, c.ct, c.i) == c.name {
+		if locs, ok := s.compilerDef(r, c.f, c.ct[c.i].Start); ok && len(locs) > 0 {
+			return locs
+		}
+	}
 	// An import binding or a segment of an import's path: the module's
 	// main file (hoverdeep.go).
 	if mod, ok := s.bindingAt(c); ok && (c.qual == "" || isImportLine(text, c.ct[c.i].Start)) {
@@ -689,6 +705,16 @@ func (s *Server) references(p referenceParams) (any, *rpcError) {
 	if e != nil || !ok || keywords[c.name] {
 		return []Location{}, e
 	}
+	r := s.rootOfPath(c.f.path)
+	if refs, _, x, ok := s.compilerRefs(r, c.f, c.ct[c.i].Start, p.Context.IncludeDeclaration, false); ok {
+		locs := make([]Location, 0, len(refs))
+		for _, rh := range refs {
+			if loc, ok := s.exactSpanLoc(r, x, rh.Pos, rh.End); ok {
+				locs = append(locs, loc)
+			}
+		}
+		return s.generationLocations(c, true, locs), nil
+	}
 	u8 := s.utf8.Load()
 	text := c.f.text.s
 	defs := map[string]bool{}
@@ -731,7 +757,6 @@ func (s *Server) references(p referenceParams) (any, *rpcError) {
 	if locs, ok := s.exactRefs(c, p.Context.IncludeDeclaration); ok {
 		return s.generationLocations(c, true, locs), nil
 	}
-	r := s.rootOfPath(c.f.path)
 	for _, path := range s.rootFiles(r) {
 		if f, ok := s.fileOf(path); ok {
 			addFile(f, 0, len(f.toks))
@@ -822,11 +847,33 @@ func (s *Server) formatting(p documentParams) (any, *rpcError) {
 	if err != nil {
 		return []textEdit{}, nil
 	}
-	if string(out) == string(raw) {
+	formatted := string(out)
+	if strings.Contains(string(raw), "\r\n") {
+		formatted = strings.ReplaceAll(formatted, "\n", "\r\n")
+	}
+	if formatted == string(raw) {
 		return []textEdit{}, nil
 	}
 	whole := newLines(string(raw))
-	return []textEdit{{Range: Range{End: whole.endPos(s.utf8.Load())}, NewText: string(out)}}, nil
+	return []textEdit{{Range: Range{End: whole.endPos(s.utf8.Load())}, NewText: formatted}}, nil
+}
+
+// filterCodeActions honors LSP CodeActionContext.only, matching exact kinds
+// or hierarchical kind prefixes (e.g. "refactor" matches "refactor.rewrite").
+func filterCodeActions(actions []codeAction, only []string) []codeAction {
+	if len(only) == 0 {
+		return actions
+	}
+	out := make([]codeAction, 0, len(actions))
+	for _, a := range actions {
+		for _, want := range only {
+			if a.Kind == want || strings.HasPrefix(a.Kind, want+".") {
+				out = append(out, a)
+				break
+			}
+		}
+	}
+	return out
 }
 
 // codeActions are the last check's fixes of the diagnostics in the range.
@@ -859,7 +906,7 @@ func (s *Server) codeActions(p codeActionParams) (any, *rpcError) {
 	if f, ok := s.fileOf(path); ok {
 		out = append(out, s.moreActions(r, path, f, p.Range)...)
 	}
-	return out, nil
+	return filterCodeActions(out, p.Context.Only), nil
 }
 
 // compilesTitle starts the title of a compiles fix's action (mapReport).

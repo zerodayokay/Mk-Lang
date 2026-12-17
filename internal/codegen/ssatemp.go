@@ -205,6 +205,8 @@ func (s *ssaTempScan) rvalue(rv *mir.Rvalue) (define, known bool) {
 	case mir.RvFnRef, mir.RvGlobalRef, mir.RvConstRef, mir.RvSizeOf, mir.RvAlignOf,
 		mir.RvFieldCount, mir.RvTypeIs, mir.RvFieldName:
 		// None names a local.
+	case mir.RvZero:
+		return true, true
 	default:
 		return false, false
 	}

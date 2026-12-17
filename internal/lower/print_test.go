@@ -64,7 +64,7 @@ Radix(w: mut Writer, n: int): WriteError!void {
 Pad(w: mut Writer, n: int, s: str): WriteError!void {
 	try Print(w, "{n} {s:*^9}", (n, s))
 }
-Zero(w: mut Writer, n: int): WriteError!void {
+ZeroPad(w: mut Writer, n: int): WriteError!void {
 	try Print(w, "{n:+08}", (n))
 }
 ArenaPlain(a: &Arena, n: int): OutOfMemory!str from a {
@@ -90,7 +90,7 @@ ArenaPad(a: &Arena, n: int): OutOfMemory!str from a {
 		// *^9 on a str: center (2 << 6), width 9 << 16, fill '*' << 24.
 		{"Pad", "FmtPadRun", []string{"fn std.core.FmtValue[int]", "fn std.core.FmtValue[str]", `" ", i32 1, u32 705233024)`}, "FmtSpecValue"},
 		// +08: sign 16, zero 32, right 1 << 6, width 8 << 16, fill ' '.
-		{"Zero", "FmtPadRun", []string{"fn std.core.FmtSpecValue[int]", "i32 0, u32 537395312)"}, "FmtValue[int]"},
+		{"ZeroPad", "FmtPadRun", []string{"fn std.core.FmtSpecValue[int]", "i32 0, u32 537395312)"}, "FmtValue[int]"},
 		{"ArenaPlain", "FmtArena", []string{"fn std.core.FmtSpecValue[int]"}, "FmtValue[int]"},
 		{"ArenaPad", "FmtArenaPad", []string{"fn std.core.FmtValue[int]"}, "FmtSpecValue"},
 	} {

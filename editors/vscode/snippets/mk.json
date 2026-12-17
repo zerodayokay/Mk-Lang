@@ -93,6 +93,29 @@
       "}"
     ]
   },
+  "For bind": {
+    "prefix": "forbind",
+    "description": "Loop while an optional yields a value",
+    "body": [
+      "for ${1:x} := ${2:it.Next()} {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Else return": {
+    "prefix": "elser",
+    "description": "Unwrap an optional or result, returning on failure",
+    "body": [
+      "${1:x} := ${2:expr} else return${3}"
+    ]
+  },
+  "Zero rest": {
+    "prefix": "zero",
+    "description": "Construct a struct with remaining fields zero-initialized",
+    "body": [
+      "${1:Type}(${2:field}: ${3:value}, ..zero)"
+    ]
+  },
   "Scope": {
     "prefix": "scope",
     "description": "Structured concurrency: every task spawned in s ends with the block",

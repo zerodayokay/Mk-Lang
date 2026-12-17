@@ -202,6 +202,8 @@ const (
 	BoundFields
 	// BoundFreeze is Freeze: no interior mutability (!Shape.LoanInterior && Shape.Freeze).
 	BoundFreeze
+	// BoundZero is Zero: all-zero bit pattern is a valid value of the type.
+	BoundZero
 )
 
 // Bound is one bound of a type parameter, or what an impl implements.
@@ -211,9 +213,10 @@ type Bound struct {
 	Args []GenericArg
 	// Inner is read only when Kind is BoundFields: the kind of the bound
 	// every field must meet. Its zero value, BoundInterface, means Item and
-	// Args name that interface (Fields[Eq]); BoundPlain, BoundSend, BoundShare
-	// and BoundFreeze are Fields[Plain], Fields[Send], Fields[Share] and
-	// Fields[Freeze], with Item NoItem and no Args. It is never BoundFields.
+	// Args name that interface (Fields[Eq]); BoundPlain, BoundSend, BoundShare,
+	// BoundFreeze and BoundZero are Fields[Plain], Fields[Send], Fields[Share],
+	// Fields[Freeze] and Fields[Zero], with Item NoItem and no Args. It is
+	// never BoundFields.
 	Inner BoundKind
 }
 

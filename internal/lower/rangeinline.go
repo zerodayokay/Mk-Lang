@@ -279,7 +279,7 @@ func genericLeafStmtsOK(stmts []mir.Statement) bool {
 			mir.RvRef, mir.RvSlice, mir.RvLen, mir.RvDiscriminant,
 			mir.RvAggregate, mir.RvRepeat,
 			mir.RvFnRef, mir.RvGlobalRef, mir.RvConstRef,
-			mir.RvSizeOf, mir.RvAlignOf, mir.RvFieldCount:
+			mir.RvSizeOf, mir.RvAlignOf, mir.RvFieldCount, mir.RvZero:
 		default:
 			return false
 		}

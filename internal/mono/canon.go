@@ -350,6 +350,16 @@ func (bl *builder) constOf(b *mir.Body, o mir.Operand) (mir.Operand, bool) {
 		if rv.Len.Kind == types.CAValue {
 			return bl.constOperand(t, rv.Len.Value), true
 		}
+	case mir.RvZero:
+		if !closed(bl.tab, t) {
+			return mir.Operand{}, false
+		}
+		l := bl.env.Layout(t)
+		if l == nil {
+			return mir.Operand{}, false
+		}
+		c := bl.env.Consts().Intern(types.ConstValue{Type: t, Align: l.Shape.Align, Bytes: make([]byte, l.Shape.Size)})
+		return bl.constOperand(t, c), true
 	case mir.RvAggregate:
 		// A payload-free enum variant, `Order.Acquire`, or a struct of
 		// constants is a constant.

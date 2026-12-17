@@ -13,8 +13,11 @@
 package lsp
 
 import (
+	"os"
 	"sort"
 	"strings"
+
+	"mk/internal/driver"
 )
 
 // snippet is a keyword's snippet: a statement inside a body, or an item at
@@ -158,23 +161,35 @@ func (s *Server) declAt(l Location) (hit, bool) {
 	return found, walk(f.decls)
 }
 
-// stdModules are std's importable modules (`std.fs`), from `mk query
-// modules`, asked once per root.
+// stdModules are std's importable modules (`std.fs`). Uses the embedded std
+// catalog directly (driver.StdModuleList) when using embedded std, and falls
+// back to `mk query modules` for a custom --std tree without ever permanently
+// caching an empty failure.
 func (s *Server) stdModules(r *root) []string {
-	if r.stdMods != nil {
+	if len(r.stdMods) > 0 {
 		return r.stdMods
 	}
-	r.stdMods = []string{}
-	a, err := s.query(r, "modules", nil)
-	if err != nil || a == nil {
-		return r.stdMods
-	}
-	for _, l := range a.Answer {
-		if rest, ok := strings.CutPrefix(l, "std:"); ok {
-			r.stdMods = strings.Fields(rest)
+	if s.opt.StdDir == "" && os.Getenv("MK_STD") == "" {
+		if list := driver.StdModuleListFor(s.opt.Target); len(list) > 0 {
+			r.stdMods = list
+			return r.stdMods
 		}
 	}
-	return r.stdMods
+	a, err := s.query(r, "modules", nil)
+	if err == nil && a != nil {
+		for _, l := range a.Answer {
+			if rest, ok := strings.CutPrefix(l, "std:"); ok {
+				if fields := strings.Fields(rest); len(fields) > 0 {
+					r.stdMods = fields
+					return r.stdMods
+				}
+			}
+		}
+	}
+	if list := driver.StdModuleListFor(s.opt.Target); len(list) > 0 {
+		return list
+	}
+	return nil
 }
 
 // importItems offer each std module the file does not import, by its

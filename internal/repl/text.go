@@ -30,6 +30,20 @@ var declKeywords = map[string]bool{
 	"gen": true, "test": true, "extern": true,
 }
 
+// effectWords are contextual effect modifiers before a function name or fn type.
+var effectWords = map[string]bool{
+	"nosuspend": true, "noalloc": true, "noblock": true, "nopanic": true,
+	"nocallback": true, "nocollect": true, "collects": true,
+}
+
+// nonFuncNames are statement and expression keywords that never name a function.
+var nonFuncNames = map[string]bool{
+	"fn": true, "if": true, "else": true, "for": true, "in": true, "match": true,
+	"return": true, "become": true, "break": true, "continue": true, "defer": true,
+	"onerr": true, "fail": true, "try": true, "scope": true, "go": true, "unsafe": true,
+	"asm": true, "mut": true, "is": true, "quote": true,
+}
+
 // firstWord is the first identifier-like word of the entry's first line that
 // is not a comment, and whether the entry opens with a /// doc line.
 func firstWord(entry string) (word string, doc bool) {
@@ -57,19 +71,32 @@ func isIdent(c byte) bool {
 	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
-// looksLikeDecl reports whether the entry starts with an item keyword or a
+// looksLikeDecl reports whether the entry starts with an item keyword, a
+// contextual declaration modifier (`open`, `plain view`, `mut view`, `packed`,
+// `align`, `unsafe impl`, or an effect modifier before a function name), or a
 // doc comment.
 func looksLikeDecl(entry string) bool {
 	w, doc := firstWord(entry)
-	return doc || declKeywords[w]
+	if doc || declKeywords[w] {
+		return true
+	}
+	t := strings.TrimSpace(stripLeadingComments(entry))
+	if reTypeDecl.MatchString(t) || strings.HasPrefix(t, "unsafe impl ") || strings.HasPrefix(t, "unsafe impl[") {
+		return true
+	}
+	if effectWords[w] {
+		_, _, ok := funcHead(entry)
+		return ok
+	}
+	return false
 }
 
 var (
-	reTypeDecl = regexp.MustCompile(`^(?:export\s+)?(?:extern\s+)?(?:(?:linear|view)\s+)*(?:struct|enum|error|interface|type|const|var)\s+([A-Za-z_][A-Za-z0-9_]*)`)
+	reTypeDecl = regexp.MustCompile(`^(?:export\s+)?(?:extern\s+)?(?:(?:open|linear|mut|plain|view|packed(?:\([0-9_]+\))?|align\([0-9_]+\))\s+)*(?:struct|enum|error|interface|type|const|var)\s+([A-Za-z_][A-Za-z0-9_]*)`)
 	// reFuncDecl reads the grammar's FuncName: Name [TypeArgs] "." Name, or
 	// Name, then the function's TypeParams or Params. The receiver's type
 	// arguments (Holder[T].Get) are not part of the name.
-	reFuncDecl = regexp.MustCompile(`^(?:export\s+)?(?:extern\s+)?(?:naked\s+)?([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?(?:\.([A-Za-z_][A-Za-z0-9_]*))?\s*[\[(]`)
+	reFuncDecl = regexp.MustCompile(`^(?:export\s+)?(?:extern\s+)?(?:naked\s+)?(?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects)\s+)*([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?(?:\.([A-Za-z_][A-Za-z0-9_]*))?\s*[\[(]`)
 	reImport   = regexp.MustCompile(`^import\s+(?:([A-Za-z_][A-Za-z0-9_]*)\s*=\s*)?([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\s*$`)
 	reConst    = regexp.MustCompile(`^(export\s+)?const\s+([A-Za-z_][A-Za-z0-9_]*)\b`)
 )
@@ -86,7 +113,7 @@ func declName(entry string) string {
 		if m := reTypeDecl.FindStringSubmatch(t); m != nil {
 			return m[1]
 		}
-		if m := reFuncDecl.FindStringSubmatch(t); m != nil && !declKeywords[m[1]] {
+		if m := reFuncDecl.FindStringSubmatch(t); m != nil && !declKeywords[m[1]] && !nonFuncNames[m[1]] {
 			if m[2] != "" {
 				return m[1] + "." + m[2]
 			}
@@ -139,7 +166,8 @@ func looksLikeFunc(entry string) bool {
 		if t == "" || strings.HasPrefix(t, "//") {
 			continue
 		}
-		return reFuncDecl.MatchString(t) && strings.Contains(t, ")") && strings.HasSuffix(t, "{")
+		m := reFuncDecl.FindStringSubmatch(t)
+		return m != nil && !declKeywords[m[1]] && !nonFuncNames[m[1]] && strings.Contains(t, ")") && strings.HasSuffix(t, "{")
 	}
 	return false
 }
@@ -150,7 +178,7 @@ func looksLikeFunc(entry string) bool {
 func funcHead(entry string) (params, rest string, ok bool) {
 	t := strings.TrimLeft(stripLeadingComments(entry), " \t")
 	m := reFuncDecl.FindStringSubmatchIndex(t)
-	if m == nil || declKeywords[t[m[2]:m[3]]] {
+	if m == nil || declKeywords[t[m[2]:m[3]]] || nonFuncNames[t[m[2]:m[3]]] {
 		return "", "", false
 	}
 	i := m[1] - 1 // the '[' of TypeParams or the '(' of Params
@@ -206,7 +234,10 @@ func closing(t string, i int) int {
 
 // clauseWords begin a signature's continuation line, and
 // may follow its parameters on the same line.
-var clauseWords = map[string]bool{"from": true, "ends": true, "requires": true, "ensures": true}
+var clauseWords = map[string]bool{
+	"from": true, "ends": true, "requires": true, "ensures": true,
+	"valid_until": true, "invalidates": true,
+}
 
 // primitiveTypes are the type names no expression can pass as a value, so
 // `x: int` inside parentheses is a parameter, not a named argument.
@@ -216,9 +247,22 @@ var primitiveTypes = map[string]bool{
 	"bool": true, "char": true, "str": true, "void": true,
 }
 
-var reSelf = regexp.MustCompile(`\bself\b`)
+var (
+	reSelf       = regexp.MustCompile(`\bself\b`)
+	reParamMod   = regexp.MustCompile(`^\s*(?:const|var)\s+[a-z_][A-Za-z0-9_]*\s*:`)
+	reParamPrim  = regexp.MustCompile(`^\s*[a-z_][A-Za-z0-9_]*\s*:\s*(?:(?:&|mut\s+|\*|\?|\[\]|mut\s+\[\])\s*)?([a-z][a-z0-9]*)\s*$`)
+	reParamMutTy = regexp.MustCompile(`^\s*[a-z_][A-Za-z0-9_]*\s*:\s*(?:mut\s+(?:\[\])?|\[\])\s*[A-Z][A-Za-z0-9_.]*(?:\[[^\]]*\])?\s*$`)
+)
 
-var reParamPrim = regexp.MustCompile(`^\s*(?:mut\s+)?[a-z_][A-Za-z0-9_]*\s*:\s*([a-z][a-z0-9]*)\s*$`)
+func isParamSpec(p string) bool {
+	if reParamMod.MatchString(p) || reParamMutTy.MatchString(p) {
+		return true
+	}
+	if m := reParamPrim.FindStringSubmatch(p); m != nil && primitiveTypes[m[1]] {
+		return true
+	}
+	return false
+}
 
 // isSignature reports whether the entry reads as a function signature and
 // not as a call: after its parameters comes a result type (":"), a flow or
@@ -240,11 +284,14 @@ func isSignature(entry string, loose bool) bool {
 	if !loose {
 		return false
 	}
+	if w, _ := firstWord(entry); effectWords[w] || w == "naked" || w == "extern" {
+		return true
+	}
 	if reSelf.MatchString(params) {
 		return true
 	}
 	for p := range strings.SplitSeq(params, ",") {
-		if m := reParamPrim.FindStringSubmatch(p); m != nil && primitiveTypes[m[1]] {
+		if isParamSpec(p) {
 			return true
 		}
 	}
@@ -474,9 +521,9 @@ func withClause(line, clause string) string {
 	return line + " " + clause
 }
 
-// trailingOperator reports whether a line ends in a binary operator or a
-// comma, so the expression continues on the next line (operators end a
-// line, never start one).
+// trailingOperator reports whether a line ends in a binary operator, dot,
+// comma, or bare `else`, so the expression continues on the next line
+// (operators end a line, never start one).
 func trailingOperator(line string) bool {
 	t := line
 	if i := commentStart(t); i >= 0 {
@@ -486,7 +533,13 @@ func trailingOperator(line string) bool {
 	if t == "" {
 		return false
 	}
-	return strings.ContainsRune("+-*/%&|^=<>,", rune(t[len(t)-1]))
+	if strings.ContainsRune("+-*/%&|^=<>,.", rune(t[len(t)-1])) {
+		return true
+	}
+	if strings.HasSuffix(t, "else") && (len(t) == 4 || !isIdent(t[len(t)-5])) {
+		return true
+	}
+	return false
 }
 
 // origin is where a scratch-file line came from: entry n's line l (1-based);

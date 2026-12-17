@@ -12,10 +12,13 @@
 
 package ast
 
-// Block is "{" { Stmt Term } "}". A block may also stand alone as a statement.
+// Block is "{" { Stmt Term } "}", or a bare single-statement jump block when
+// Bare is true (for `else [err] return|fail|break|continue`). A block may also
+// stand alone as a statement.
 type Block struct {
 	Base
 	Stmts []Stmt
+	Bare  bool // true when synthesized for an unbraced else control-transfer statement
 }
 
 // BindStmt is [ "var" ] Name ( ":=" Expr | ":" Type [ "=" Expr ] ).
@@ -66,12 +69,14 @@ type IfStmt struct {
 	Else Node
 }
 
-// BindCond is Name ":=" Expr: binds the payload of an optional
-// (if x := e, for x := e). The Expr may be a UnaryExpr with Op TokMut
-// (if x := mut e).
+// BindCond is [ "var" ] ( Name | RecordPat ) ":=" Expr: binds the payload of
+// an optional (if x := e, for x := e, if var x := e, for S(a, ..) := e). The
+// Expr may be a UnaryExpr with Op TokMut (if x := mut e) when Name is set.
 type BindCond struct {
 	Base
-	Name  *Ident
+	Var   bool
+	Name  *Ident     // non-nil for single-name bindings
+	Pat   *RecordPat // non-nil for destructuring bindings (Name is nil)
 	Value Expr
 }
 
@@ -294,20 +299,22 @@ type AltPattern struct {
 	Alts []Pattern
 }
 
-// VariantPattern is "." Name [ "(" PatFields ")" ].
+// VariantPattern is "." Name [ "(" PatFields [ ".." ] ")" ].
 type VariantPattern struct {
 	Base
 	Name      *Ident
 	HasFields bool
 	Fields    []*PatField
+	Rest      bool // true when ".." ends the field list
 }
 
-// PathPattern is Path [ "(" PatFields ")" ]: a named variant or error.
+// PathPattern is Path [ "(" PatFields [ ".." ] ")" ]: a named struct, variant or error.
 type PathPattern struct {
 	Base
 	Path      *Path
 	HasFields bool
 	Fields    []*PatField
+	Rest      bool // true when ".." ends the field list
 }
 
 // LiteralPattern is Literal | "-" Int. A float literal parses and is E0308.

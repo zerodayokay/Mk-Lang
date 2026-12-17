@@ -67,7 +67,7 @@ func TestConstArgCall(t *testing.T) {
 	t.Parallel()
 	t.Run("same module", func(t *testing.T) {
 		w := newWorld(t, true)
-		b := checkBody(t, w, "E0908@6:8", "Four(): int {\n\treturn 4\n}\n\nZero(): int {\n\tbuf: [Four()]u8 = [0; 4]\n\treturn int(buf[0])\n}\n")
+		b := checkBody(t, w, "E0908@6:8", "Four(): int {\n\treturn 4\n}\n\nZVal(): int {\n\tbuf: [Four()]u8 = [0; 4]\n\treturn int(buf[0])\n}\n")
 		ds := b.bodyDiags(t)
 		if got := fact(ds[0], "items"); got != "[m.Four]" {
 			t.Errorf("items %s", got)

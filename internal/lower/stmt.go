@@ -357,6 +357,12 @@ func (bl *builder) destructureInto(rp *ast.RecordPat, t mir.Place, isVar bool, d
 func (bl *builder) bindSub(f *ast.PatField, t mir.Place, k uint32, isVar bool, dt *destructTake) {
 	if f.Pat == nil {
 		ft := bl.fieldType(bl.b.PlaceType(t), k)
+		if blank(f.Name) {
+			if ft != types.NoType && ft != types.Poison {
+				dt.note(mir.Operand{}, bl.field(t, k, ft), true, f.Span())
+			}
+			return
+		}
 		if ft == types.NoType {
 			ft = bl.in.Binding(f.Name.ID()).Type
 		}

@@ -11,6 +11,8 @@
 package lsp
 
 import (
+	"io/fs"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -20,8 +22,14 @@ type documentHighlight struct {
 	Kind  int   `json:"kind"` // 1 text
 }
 
-// highlights are the name's references in the document itself.
+// highlights are the name's references in the document itself, classified as
+// Read (2) vs Write (3) when compiler-backed.
 func (s *Server) highlights(p textDocumentPositionParams) (any, *rpcError) {
+	if c, ok, e := s.cursorAt(p.TextDocument.URI, p.Position); e == nil && ok && !keywords[c.name] {
+		if hs, ok := s.compilerHighlights(s.rootOfPath(c.f.path), c.f, c.ct[c.i].Start, p.TextDocument.URI); ok {
+			return hs, nil
+		}
+	}
 	var rp referenceParams
 	rp.textDocumentPositionParams = p
 	rp.Context.IncludeDeclaration = true
@@ -114,30 +122,111 @@ type symbolInformation struct {
 	ContainerName string   `json:"containerName,omitempty"`
 }
 
-// workspaceSymbols are the declarations of every root an open document
-// belongs to whose name holds the query's letters in order, ignoring case;
-// at most 256.
+// workspaceSymbols searches declarations across open roots, unopened workspace
+// files under workspace folders, dependencies, and stdlib symbols (capped at
+// 256).
 func (s *Server) workspaceSymbols(query string) []symbolInformation {
 	out := []symbolInformation{}
-	seen := map[string]bool{}
+	seenRoot := map[string]bool{}
+	seenPath := map[string]bool{}
+	seenLoc := map[Location]bool{}
 	q := strings.ToLower(query)
+	addHits := func(hs []hit) bool {
+		for _, h := range hs {
+			loc := s.location(h)
+			if seenLoc[loc] {
+				continue
+			}
+			seenLoc[loc] = true
+			out = append(out, symbolInformation{Name: h.decl.Name, Kind: h.decl.Kind, Location: loc, ContainerName: h.decl.Owner})
+			if len(out) == 256 {
+				return false
+			}
+		}
+		return true
+	}
+	pred := func(dc decl) bool { return subsequence(strings.ToLower(dc.Name), q) }
+	expPred := func(dc decl) bool { return dc.Exported && subsequence(strings.ToLower(dc.Name), q) }
+
+	// 1. Open roots and their dependencies.
 	for _, d := range s.docs.all() {
 		r := s.rootOfPath(d.path)
-		if seen[foldKey(r.key)] {
+		if seenRoot[foldKey(r.key)] {
 			continue
 		}
-		seen[foldKey(r.key)] = true
-		hs := s.search(r, func(dc decl) bool { return subsequence(strings.ToLower(dc.Name), q) })
-		// The dependencies' exported names after the package's own.
-		hs = append(hs, s.searchPaths(r.depFiles, func(dc decl) bool { return dc.Exported && subsequence(strings.ToLower(dc.Name), q) })...)
-		for _, h := range hs {
-			if len(out) == 256 {
-				return out
-			}
-			out = append(out, symbolInformation{Name: h.decl.Name, Kind: h.decl.Kind, Location: s.location(h), ContainerName: h.decl.Owner})
+		seenRoot[foldKey(r.key)] = true
+		for _, p := range s.rootFiles(r) {
+			seenPath[pathKey(p)] = true
+		}
+		if !addHits(s.search(r, pred)) {
+			return out
+		}
+		if !addHits(s.searchPaths(r.depFiles, expPred)) {
+			return out
 		}
 	}
+
+	// 2. Unopened workspace files under workspace folders (bounded walk).
+	s.mu.Lock()
+	folders := append([]string(nil), s.folders...)
+	s.mu.Unlock()
+	if len(folders) > 0 {
+		var extra []string
+		budget := 2000
+		for _, dir := range folders {
+			if dir == "" {
+				continue
+			}
+			collectWorkspaceMK(dir, &budget, seenPath, &extra)
+		}
+		sort.Strings(extra)
+		if !addHits(s.searchPaths(extra, pred)) {
+			return out
+		}
+	}
+
+	// 3. Standard library exported symbols: always when query targets "std."
+	//    explicitly, or when workspace + unopened files + deps yielded no match.
+	stdQ, explicitStd := strings.CutPrefix(q, "std.")
+	if s.stdDisk() != "" && (explicitStd || (q != "" && len(out) == 0)) {
+		stdPred := func(dc decl) bool { return dc.Exported && subsequence(strings.ToLower(dc.Name), stdQ) }
+		var stdHits []hit
+		for _, h := range s.searchStd("", stdPred) {
+			stdHits = append(stdHits, h)
+			if len(stdHits)+len(out) >= 256 {
+				break
+			}
+		}
+		addHits(stdHits)
+	}
 	return out
+}
+
+func collectWorkspaceMK(dir string, budget *int, seen map[string]bool, out *[]string) {
+	_ = filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if e.IsDir() {
+			name := e.Name()
+			if p != dir && (strings.HasPrefix(name, ".") || name == "gen" || name == "vendor" || name == "node_modules") {
+				return filepath.SkipDir
+			}
+			if *budget <= 0 {
+				return filepath.SkipAll
+			}
+			*budget--
+			return nil
+		}
+		if strings.HasSuffix(p, ".mk") && e.Name() != "pkg.mk" {
+			k := pathKey(p)
+			if !seen[k] {
+				seen[k] = true
+				*out = append(*out, p)
+			}
+		}
+		return nil
+	})
 }
 
 func subsequence(s, q string) bool {
@@ -175,6 +264,9 @@ func (s *Server) signatureHelp(p textDocumentPositionParams) (any, *rpcError) {
 	}
 	text := f.text.s
 	off := f.text.off(p.Position, s.utf8.Load())
+	if sh, ok := s.compilerSignatureHelp(s.rootOfPath(f.path), f, off); ok {
+		return sh, nil
+	}
 	ct := f.code()
 	// The unmatched `(` before the cursor, and the commas at its depth.
 	d, commas, open := 0, 0, -1

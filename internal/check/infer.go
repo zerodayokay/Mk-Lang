@@ -219,6 +219,11 @@ func (u *unit) untypedLit(e ast.Expr) bool {
 		return r.Kind == resolve.RefUniverse && source.Symbol(r.A) == source.SymNone
 	case *ast.ArrayLit:
 		return len(e.Elems) == 0
+	case *ast.CallExpr:
+		if id, ok := e.Fun.(*ast.Ident); ok && len(e.Args) == 0 && !e.RestZero {
+			r := u.ref(id)
+			return r.Kind == resolve.RefUniverse && source.Symbol(r.A) == source.SymZero
+		}
 	}
 	return false
 }

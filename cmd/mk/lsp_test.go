@@ -27,7 +27,7 @@ func TestLSPHelp(t *testing.T) {
 			t.Errorf("mk lsp %s: stderr %q, want the help on stdout only", arg, se.String())
 		}
 		out := so.String()
-		for _, want := range []string{"usage: mk lsp", "\n    mk lsp\n", "standard input and output", "-check-capabilities", "-std"} {
+		for _, want := range []string{"usage: mk lsp", "\n    mk lsp\n", "standard input and output", "-check-capabilities", "-std", "-target", "-collection"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("mk lsp %s: output lacks %q:\n%s", arg, want, out)
 			}
@@ -90,5 +90,25 @@ func TestLSPStdioSession(t *testing.T) {
 	out := so.String()
 	if !strings.Contains(out, `"capabilities"`) || !strings.Contains(out, `"hoverProvider":true`) || !strings.Contains(out, `"id":2`) {
 		t.Errorf("answers lack initialize's capabilities or shutdown's reply:\n%s", out)
+	}
+}
+
+// TestLSPTargetAndCollectionFlags: --target and --collection validate inputs
+// and work with --check-capabilities.
+func TestLSPTargetAndCollectionFlags(t *testing.T) {
+	t.Parallel()
+	var so, se bytes.Buffer
+	if st := run([]string{"lsp", "--target", "no-such-target"}, &so, &se); st != 2 {
+		t.Errorf("bad --target: status %d, want 2 (stderr=%q)", st, se.String())
+	}
+	so.Reset()
+	se.Reset()
+	if st := run([]string{"lsp", "--collection", "badformat"}, &so, &se); st != 2 {
+		t.Errorf("bad --collection: status %d, want 2 (stderr=%q)", st, se.String())
+	}
+	so.Reset()
+	se.Reset()
+	if st := run([]string{"lsp", "--target", "x86_64-linux", "--collection", "team=" + t.TempDir(), "--check-capabilities"}, &so, &se); st != 0 {
+		t.Errorf("valid --target and --collection: status %d, stderr=%q", st, se.String())
 	}
 }

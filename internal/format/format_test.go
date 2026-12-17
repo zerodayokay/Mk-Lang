@@ -105,7 +105,7 @@ func TestEmptyPrintRecordRemoved(t *testing.T) {
 		{`try io.Print(mut w, "a", ())`, `try io.Print(mut w, "a", ())`},
 		{`try Fmt("a", ())`, `try Fmt("a", ())`},
 		{`try Print(mut w, s, ())`, `try Print(mut w, s, ())`},
-		{"try Print(mut w, \"a\", () // keep\n)", "try Print(mut w, \"a\", () // keep\n)"},
+		{"try Print(mut w, \"a\", () // keep\n)", "try Print(mut w, \"a\", (), // keep\n)"},
 		{"try Print(mut w,\n    \"a\",\n    ())", "try Print(mut w,\n    \"a\")"},
 	} {
 		in := "A() {\n    " + c.in + "\n}\n"

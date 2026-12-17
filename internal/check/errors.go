@@ -57,6 +57,9 @@ func (u *unit) failStmt(s *ast.FailStmt) {
 	if u.inDefer() {
 		u.cleanupExit(s.Span(), "fail")
 	}
+	if u.inContract {
+		u.contractForm(s.Span(), "`fail`")
+	}
 	t := u.expr(s.Value, types.NoType)
 	if t == types.Poison {
 		return
@@ -70,13 +73,29 @@ func (u *unit) failStmt(s *ast.FailStmt) {
 }
 
 // setCovers is E0801: the errors of es that the enclosing
-// function's set lacks. A test's try and fail are not checked, nor
-// a unit with no signature.
+// function's set lacks. A test's try and fail are not checked; a const or
+// global initializer cannot fail.
 func (u *unit) setCovers(at source.Span, tok string, es types.ErrorSetID) {
-	if u.sig == nil || u.inContract || u.sig.Result == types.Poison {
-		return // a try in a predicate is E0101 (contractForm)
+	if u.inContract {
+		return // a try or fail in a predicate is E0101 (contractForm)
 	}
 	if _, ok := u.b.Node.(*ast.TestItem); ok {
+		return
+	}
+	if u.sig == nil {
+		missing := u.missingErrors(es, types.EmptyErrors)
+		at.End = min(at.End, at.Start+uint32(len(tok)))
+		if len(missing) > 0 {
+			u.err(diag.E0801, at, "an initializer cannot fail; unhandled error "+strings.Join(missing, ", ")).
+				Fact("missing", diag.TextList(missing...)).
+				Alt("handle it with `else`")
+		} else {
+			u.err(diag.E0801, at, "an initializer cannot fail").
+				Alt("handle it with `else`")
+		}
+		return
+	}
+	if u.sig.Result == types.Poison {
 		return
 	}
 	if u.tab.Subset(es, u.sig.Errors) {

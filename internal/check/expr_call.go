@@ -150,7 +150,7 @@ func (u *unit) callName(e *ast.CallExpr, name ast.Expr, r resolve.Ref, idx *ast.
 		if source.Symbol(r.A) == source.SymSome && idx == nil {
 			return u.someCall(e, want)
 		}
-		return u.universeCall(e, source.Symbol(r.A), idx)
+		return u.universeCall(e, source.Symbol(r.A), idx, want)
 	case resolve.RefPoison, resolve.RefNone:
 		u.walkArgs(e)
 		return types.Poison
@@ -164,7 +164,7 @@ func (u *unit) callName(e *ast.CallExpr, name ast.Expr, r resolve.Ref, idx *ast.
 // fuzzing): a value name or a bound called is E0301, a builtin without its
 // one type argument E0711 or E0304, `fields` outside a loop head E0301.
 // `ok` and `err` are resolve's E0201 (pattern heads only).
-func (u *unit) universeCall(e *ast.CallExpr, s source.Symbol, idx *ast.IndexExpr) types.TypeID {
+func (u *unit) universeCall(e *ast.CallExpr, s source.Symbol, idx *ast.IndexExpr, want types.TypeID) types.TypeID {
 	var b Builtin
 	var params []types.TypeID
 	res := types.Void
@@ -210,6 +210,8 @@ func (u *unit) universeCall(e *ast.CallExpr, s source.Symbol, idx *ast.IndexExpr
 		}
 	case source.SymEvalArena:
 		return u.evalArena(e, idx)
+	case source.SymZero:
+		return u.zeroCall(e, idx, want)
 	case source.SymCast, source.SymTrunc:
 		// `Cast[T](x)` and `Trunc[T](x)` are call's; here the one type
 		// argument is missing or there are several.
@@ -391,6 +393,10 @@ func (u *unit) argShape(e *ast.CallExpr, n int, variadic bool, sig string, full 
 		} else {
 			d.Alt("remove the names and pass the arguments in parameter order")
 		}
+	}
+	if e.RestZero {
+		u.err(diag.E0305, e.RestZeroSpan, "`..zero` is only for struct, variant or error construction").
+			Text("reason", "rest-zero")
 	}
 	if len(e.Args) != n && !(variadic && len(e.Args) >= n) {
 		u.err(diag.E0304, e.Span(), "wrong number of arguments").Text("signature", sigText()).

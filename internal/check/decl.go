@@ -359,6 +359,8 @@ func (x *tctx) bound(n ast.Node) (types.Bound, bool) {
 			return types.Bound{Kind: types.BoundShare}, true
 		case source.SymFreeze:
 			return types.Bound{Kind: types.BoundFreeze}, true
+		case source.SymZero:
+			return types.Bound{Kind: types.BoundZero}, true
 		case source.SymFieldsBound:
 			if len(args) != 1 {
 				x.errorf(diag.E0304, n.Span(), "`Fields` takes one bound").Text("reason", "type-arguments").Int("expected", 1).Int("found", int64(len(args)))
@@ -388,7 +390,7 @@ func (x *tctx) bound(n ast.Node) (types.Bound, bool) {
 			return types.Bound{Kind: types.BoundInterface, Item: it.ID, Args: ga}, true
 		}
 	}
-	x.errorf(diag.E0301, n.Span(), "a bound must be an interface, Plain, Send, Share, Freeze or Fields[I]").Text("expected", "bound").Text("found", "type")
+	x.errorf(diag.E0301, n.Span(), "a bound must be an interface, Plain, Send, Share, Freeze, Zero or Fields[I]").Text("expected", "bound").Text("found", "type")
 	return types.Bound{}, false
 }
 
@@ -976,6 +978,8 @@ func (c *Checker) boundString(b types.Bound, gens []types.GenericParam) string {
 		return "Share"
 	case types.BoundFreeze:
 		return "Freeze"
+	case types.BoundZero:
+		return "Zero"
 	}
 	if b.Kind == types.BoundFields {
 		if b.Inner != types.BoundInterface {

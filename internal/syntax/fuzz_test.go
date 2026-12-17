@@ -53,6 +53,9 @@ var seedInputs = []string{
 	"F() { asm(\"\", t: options(att)) }\n", "F() { x := asm(\"\") }\n", "F() { asm }\n", "naked G() { }\nextern naked H() { }\n",
 	"align(16) struct S { x: u8 }\npacked align(8) struct T { }\nalign(4)\n", "const C: u8 = 1 fuel 9 section \".x\"\nvar V: u8 = 1 section r\".y\"\n",
 	"extern var E: u8\nextern var F: u8 = 1\nextern var\n",
+	// Partial destructuring, ..zero, var/pattern BindCond, and bare else jumps.
+	"F(o: O) { Foo(..) := o\n Outer(inner: Inner(a, ..), ..) := o\n x := Foo(a: 1, ..zero)\n y := Foo(..zero)\n match o { .A(x, ..) { }\n S(..) { } }\n}\n",
+	"F(opt: ?S) { if var S(a, ..) := opt { }\n for var [a, b] := opt { }\n for m.S(a, ..) in xs { }\n for i, [a, b] in xs { }\n if f() else return { Foo(f() else return, b) }\n}\n",
 }
 
 // checkParse is the fuzz property.

@@ -109,6 +109,15 @@ async function main() {
     self: ['    return self.v', 'variable.language.self'],
     Self: ['    return Self(v: 1)', 'variable.language.self'],
     result: ['    ensures result >= 0', 'variable.language.result'],
+    nosuspend: ['export nosuspend Tick(x: int): int {', 'storage.modifier.effect'],
+    noalloc: ['export noalloc Add(a: int, b: int): int {', 'storage.modifier.effect'],
+    noblock: ['noblock Poll(x: int): bool {', 'storage.modifier.effect'],
+    nopanic: ['nopanic Safe(x: int): int {', 'storage.modifier.effect'],
+    nocallback: ['nocallback Step(f: noalloc fn(int): int) {', 'storage.modifier.effect'],
+    nocollect: ['nocollect Read(x: &Buf): int {', 'storage.modifier.effect'],
+    collects: ['export collects Sweep(a: mut Pool) {', 'storage.modifier.effect'],
+    valid_until: ['Get(a: &Buf): Slot valid_until a.compact {', 'keyword.other.validity'],
+    invalidates: ['Compact(a: mut Buf) invalidates a.compact {', 'keyword.other.validity'],
   };
   for (const w of words.contextual) {
     if (!contextual[w]) {
@@ -117,9 +126,42 @@ async function main() {
     }
     expect(g, contextual[w][0], w, contextual[w][1]);
   }
-  for (const w of ['from', 'into', 'ends', 'fuel', 'packed', 'plain', 'open', 'result']) {
+  for (const w of [
+    'from', 'into', 'ends', 'fuel', 'packed', 'plain', 'open', 'result',
+    'nosuspend', 'noalloc', 'noblock', 'nopanic', 'nocallback', 'nocollect', 'collects',
+    'valid_until', 'invalidates',
+  ]) {
     expect(g, `    ${w} := 3`, w, 'source.mk');
   }
+  // v0.14.0 forms: Zero builtin/bound, ..zero vs plain zero, bare else, rest patterns,
+  // effect-modified functions/methods/callbacks, validity clauses.
+  const v014 = [
+    ['    x := Zero[int]()', 'Zero', 'support.function.builtin'],
+    ['    x: int = Zero()', 'Zero', 'support.function.builtin'],
+    ['Make[T: Zero](): T {', 'Zero', 'support.type.builtin'],
+    ['Check[T: Fields[Zero]](x: &T) {', 'Zero', 'support.type.builtin'],
+    ['    v := Vec[i32, 4].Zero()', 'Zero', 'entity.name.function'],
+    ['    p := Foo(a: 1, ..zero)', '..', 'keyword.operator.range'],
+    ['    p := Foo(a: 1, ..zero)', 'zero', 'constant.language'],
+    ['    p := Foo(..zero)', 'zero', 'constant.language'],
+    ['    zero := 1', 'zero', 'source.mk'],
+    ['    for i in 0..zero + 1 {', 'zero', 'source.mk'],
+    ['    s := xs[..zero + 1]', 'zero', 'source.mk'],
+    ['    x := f() else return', 'else', 'keyword.control'],
+    ['    x := f() else return', 'return', 'keyword.control'],
+    ['    Foo(..) := x', '..', 'keyword.operator.range'],
+    ['    Foo(..) := x', ':=', 'keyword.operator.assignment'],
+    ['    for var x := opt {', 'var', 'storage.type'],
+    ['export nosuspend noalloc Point[T].Sum(&self): int {', 'nosuspend', 'storage.modifier.effect'],
+    ['export nosuspend noalloc Point[T].Sum(&self): int {', 'noalloc', 'storage.modifier.effect'],
+    ['export nosuspend noalloc Point[T].Sum(&self): int {', 'Point', 'entity.name.type'],
+    ['export nosuspend noalloc Point[T].Sum(&self): int {', 'Sum', 'entity.name.function'],
+    ['    f: nosuspend noalloc fn(x: int): int = g', 'nosuspend', 'storage.modifier.effect'],
+    ['    f: nosuspend noalloc fn(x: int): int = g', 'noalloc', 'storage.modifier.effect'],
+    ['    valid_until a.compact', 'valid_until', 'keyword.other.validity'],
+    ['    invalidates a.compact', 'invalidates', 'keyword.other.validity'],
+  ];
+  for (const [src, w, want] of v014) expect(g, src, w, want);
   // The systems words, at their positions.
   const systems = [
     ['export extern naked Entry() {', 'naked', 'storage.modifier'],

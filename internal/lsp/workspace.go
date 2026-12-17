@@ -30,9 +30,10 @@ import (
 
 // root is one workspace: a package directory, or a single file.
 type root struct {
-	key  string
-	dir  string // the package directory, or the file's directory
-	file string // the file in single-file mode; "" for a package
+	key     string
+	dir     string // the package directory, or the file's directory
+	file    string // the file in single-file mode; "" for a package or manifest-less dir
+	dirOnly bool   // true for a manifest-less multi-file directory (driver rootDir)
 	// published are the files (by path key) whose last publish was not
 	// empty, with their URIs.
 	published map[string]string
@@ -98,9 +99,10 @@ type fixedDiag struct {
 // (stdroot.go). The key is "pkg:", "file:" or "std:" and the path key.
 // The walk never reads rootCeiling or anything above it.
 func rootKeyOf(path string) string {
-	for dir := filepath.Dir(path); ; {
+	fileDir := filepath.Dir(path)
+	for dir := fileDir; ; {
 		if rootCeiling != "" && pathKey(dir) == rootCeiling {
-			return "file:" + path
+			return nonPkgRootKey(fileDir, path)
 		}
 		if std, manifest := stdTreeLevel(dir); std {
 			return "std:" + dir
@@ -109,10 +111,41 @@ func rootKeyOf(path string) string {
 		}
 		up := filepath.Dir(dir)
 		if up == dir {
-			return "file:" + path
+			return nonPkgRootKey(fileDir, path)
 		}
 		dir = up
 	}
+}
+
+// nonPkgRootKey selects manifest-less multi-file directory mode ("dir:<dir>")
+// when a directory holds sibling .mk files forming one module (at most one file
+// declares Main, matching `mk check <dir>`), and single-file mode ("file:<path>")
+// when only one .mk file exists or multiple standalone programs each declare Main.
+func nonPkgRootKey(dir, path string) string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "file:" + path
+	}
+	count := 0
+	mains := 0
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".mk") || e.Name() == "pkg.mk" {
+			continue
+		}
+		count++
+		if raw, err := os.ReadFile(filepath.Join(dir, e.Name())); err == nil {
+			if bytes.Contains(raw, []byte("Main(")) {
+				mains++
+				if mains >= 2 {
+					return "file:" + path
+				}
+			}
+		}
+	}
+	if count > 1 {
+		return "dir:" + dir
+	}
+	return "file:" + path
 }
 
 // rootCeiling is the path key of a directory that rootKeyOf does not
@@ -137,6 +170,8 @@ func (s *Server) rootFor(key string) *root {
 	r := &root{key: key, published: map[string]string{}, fixes: map[string][]fixedDiag{}}
 	if p, ok := strings.CutPrefix(key, "pkg:"); ok {
 		r.dir = p
+	} else if p, ok := strings.CutPrefix(key, "dir:"); ok {
+		r.dir, r.dirOnly = p, true
 	} else if p, ok := strings.CutPrefix(key, "std:"); ok {
 		r.dir, r.std = p, 1
 	} else {
@@ -202,11 +237,13 @@ func (s *Server) session(r *root) (*driver.Session, error) {
 // on-demand full check keep it.
 func (s *Server) sessionWith(r *root, query, keep bool) (*driver.Session, *overlay, error) {
 	cfg := driver.Config{
-		Root:       r.dir,
-		StdDir:     s.opt.StdDir,
-		CacheDir:   s.opt.CacheDir,
-		Jobs:       s.opt.Jobs,
-		KeepSyntax: keep,
+		Root:        r.dir,
+		StdDir:      s.opt.StdDir,
+		CacheDir:    s.opt.CacheDir,
+		Target:      s.opt.Target,
+		Collections: s.opt.Collections,
+		Jobs:        s.opt.Jobs,
+		KeepSyntax:  keep,
 	}
 	if r.file != "" {
 		cfg.Root = r.file
@@ -225,12 +262,10 @@ func (s *Server) sessionWith(r *root, query, keep bool) (*driver.Session, *overl
 	} else {
 		cfg.LazyStd = true
 		if !keep && !query {
-			// Keep observers available on a warm check without pinning
-			// syntax for the rest of the package or all its dependencies.
-			cfg.KeepSyntaxFor = func(path string) bool {
-				d := s.docs.get(path)
-				return d != nil && (strings.Contains(d.raw, "defer ") || strings.Contains(d.raw, ".Lock") || strings.Contains(d.raw, "Arena.") || strings.Contains(d.raw, "Guard[") || strings.Contains(d.raw, "onerr "))
-			}
+			// Retain syntax for all open documents of this root on warm checks
+			// so SymbolAt/TypeAt/ReferencesAt/CompletionsAt/SemanticTokens stay
+			// hot after every edit while unchanged non-open modules hit cache.
+			cfg.KeepSyntaxFor = s.openRootKeep(r)
 		}
 	}
 	o := &overlay{s: s, query: query, served: map[string]servedText{}}
@@ -243,6 +278,34 @@ func (s *Server) sessionWith(r *root, query, keep bool) (*driver.Session, *overl
 	}
 	sess, err := driver.NewSession(cfg)
 	return sess, o, err
+}
+
+// openRootKeep returns a thread-safe Config.KeepSyntaxFor predicate matching
+// every open document under root r (both package-relative '/'-separated
+// SourceMap paths and absolute OS paths).
+func (s *Server) openRootKeep(r *root) func(string) bool {
+	open := map[string]bool{}
+	rk := foldKey(r.key)
+	for _, d := range s.docs.all() {
+		if foldKey(rootKeyOf(d.path)) != rk {
+			continue
+		}
+		open[pathKey(d.path)] = true
+		open[pathKey(filepath.ToSlash(d.path))] = true
+		if rel, err := filepath.Rel(r.dir, d.path); err == nil && !strings.HasPrefix(rel, "..") {
+			open[pathKey(filepath.ToSlash(rel))] = true
+		}
+	}
+	if len(open) == 0 {
+		return nil
+	}
+	return func(p string) bool {
+		if open[pathKey(p)] {
+			return true
+		}
+		clean := strings.TrimPrefix(filepath.ToSlash(filepath.Clean(p)), "./")
+		return open[pathKey(clean)]
+	}
 }
 
 // absPath maps a SourceMap path to an OS path: package-relative paths
@@ -463,6 +526,17 @@ func (s *Server) checkDependants(key string) {
 					reached[k], grew = true, true
 					s.enqueue(job{check: "pkg:" + od})
 					break
+				}
+			}
+			if !reached[k] {
+				if or := s.roots[foldKey("pkg:"+od)]; or != nil {
+					for _, depDir := range or.depDirs {
+						if depDir != "" && reached[pathKey(depDir)] {
+							reached[k], grew = true, true
+							s.enqueue(job{check: "pkg:" + od})
+							break
+						}
+					}
 				}
 			}
 		}
@@ -784,6 +858,26 @@ func (s *Server) rootFiles(r *root) []string {
 	}
 	if s.isStdRoot(r) {
 		return s.stdRootFiles(r)
+	}
+	if r.dirOnly {
+		seen := map[string]bool{}
+		var out []string
+		if entries, err := os.ReadDir(r.dir); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() && strings.HasSuffix(e.Name(), ".mk") && e.Name() != "pkg.mk" {
+					p := filepath.Join(r.dir, e.Name())
+					seen[pathKey(p)] = true
+					out = append(out, p)
+				}
+			}
+		}
+		for _, d := range s.docs.all() {
+			if !seen[pathKey(d.path)] && foldKey(rootKeyOf(d.path)) == foldKey(r.key) {
+				out = append(out, d.path)
+			}
+		}
+		sort.Strings(out)
+		return out
 	}
 	seen := map[string]bool{}
 	var out []string

@@ -5,6 +5,6 @@ Cap(const n: int): int
     return n
 }
 
-Zero(): int {
+Run(): int {
     return Cap(0) // <- E0706
 }

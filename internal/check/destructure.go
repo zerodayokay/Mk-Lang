@@ -45,6 +45,7 @@ func (u *unit) recordPat(p *ast.RecordPat, t types.TypeID) {
 	if p == nil {
 		return
 	}
+	u.setType(p, t)
 	if p.Elems {
 		u.arrayPat(p, t)
 		return
@@ -94,6 +95,13 @@ func (u *unit) recordPat(p *ast.RecordPat, t types.TypeID) {
 			u.patBind(f, types.Poison)
 			continue
 		}
+		if seen[k] {
+			fn := fs[k].name
+			u.err(diag.E0305, f.Name.Span(), "field `"+fn+"` is named more than once in `"+tname+"`").
+				Text("reason", "repeated").Text("field", fn).Text("type", tname)
+			u.poisonFields([]*ast.PatField{f})
+			continue
+		}
 		seen[k] = true
 		if p.Path != nil {
 			u.cFnPatField(f, t, fs[k].t) // E1101
@@ -121,20 +129,50 @@ func (u *unit) recordPat(p *ast.RecordPat, t types.TypeID) {
 		return
 	}
 	if !p.Rest && len(unmatched) > 0 {
-		if u.loopPat {
-			// A for head takes no `..` (E0101): bind every field.
-			u.err(diag.E0305, s0(p), "the loop variable names every field of `"+tname+"`").Fact("missing", diag.TextList(unmatched...))
-			return
-		}
 		u.err(diag.E0305, s0(p), "the destructure names every field of `"+tname+"`, or ends with `..`").Fact("missing", diag.TextList(unmatched...)).
 			Alt("add `..` to skip the rest")
 		return
 	}
 	for i, f := range fs {
-		if !seen[i] && !u.c.satisfies(u.env, f.t, types.Bound{Kind: types.BoundPlain}, u.x.rec) {
-			u.err(diag.E0408, s0(p), "`..` skips field `"+f.name+"`, which is not Plain").Text("reason", "skipped-field").
-				Text("type", u.str(f.t)).Text("field", f.name)
+		if !seen[i] {
+			u.rejectLinearDiscard(f.t, f.name, s0(p), "skipped-field")
 		}
+	}
+}
+
+// rejectLinearDiscard emits E0408 when ignoring a field or element via `..` or
+// `_` would silently drop a linear value (or an unbounded generic that may be
+// linear). Plain and Unique values are droppable and allowed.
+func (u *unit) rejectLinearDiscard(ft types.TypeID, fieldName string, at source.Span, reason string) {
+	if ft == types.Poison || ft == types.NoType || u.c.hasHole(ft) {
+		return
+	}
+	if k := u.tab.Kind(ft); k == types.KInfer || k == types.KNone {
+		return
+	}
+	u.c.shapeReads(u.env, ft, u.x.rec)
+	if u.c.FactsIn(u.env, ft).Kind != types.Linear {
+		return
+	}
+	var msg string
+	switch reason {
+	case "skipped-field":
+		msg = "`..` skips field `" + fieldName + "`, which is linear and cannot be ignored"
+	case "pattern-leftover":
+		msg = "field `" + fieldName + "` is linear; a by-value match must bind it"
+	default:
+		if fieldName != "" {
+			msg = "field `" + fieldName + "` is linear and cannot be discarded with `_`"
+		} else {
+			msg = "element of type `" + u.str(ft) + "` is linear and cannot be discarded with `_`"
+		}
+	}
+	d := u.err(diag.E0408, at, msg).Text("reason", reason).Text("type", u.str(ft))
+	if fieldName != "" {
+		d.Text("field", fieldName)
+	}
+	if reason == "pattern-leftover" {
+		d.Alt("bind it by name").Alt("match `&e` instead")
 	}
 }
 
@@ -173,6 +211,10 @@ func (u *unit) arrayPat(p *ast.RecordPat, t types.TypeID) {
 	}
 	for _, f := range p.Fields {
 		if f != nil && f.Name != nil {
+			if f.Name.Name == source.SymUnderscore {
+				u.rejectLinearDiscard(ty.Elem, "", f.Name.Span(), "linear-discard")
+				continue
+			}
 			u.bindName(f.Name, ty.Elem)
 		}
 	}
@@ -332,10 +374,14 @@ func (u *unit) patBind(f *ast.PatField, t types.TypeID) {
 		u.bindName(f.Name, t)
 		return
 	}
-	u.irrefutable(f.Pat, t)
+	fieldName := ""
+	if f.Name != nil {
+		fieldName = u.c.cfg.Interner.Str(f.Name.Name)
+	}
+	u.irrefutable(f.Pat, t, fieldName)
 }
 
-func (u *unit) irrefutable(p ast.Pattern, t types.TypeID) {
+func (u *unit) irrefutable(p ast.Pattern, t types.TypeID, fieldName string) {
 	u.setType(p, t)
 	switch p := p.(type) {
 	case *ast.NamePattern:
@@ -344,10 +390,11 @@ func (u *unit) irrefutable(p ast.Pattern, t types.TypeID) {
 			return
 		}
 	case *ast.WildcardPattern:
+		u.rejectLinearDiscard(t, fieldName, p.Span(), "linear-discard")
 		return
 	case *ast.PathPattern:
 		if r := u.ref(p.Path); r.Kind == resolve.RefItem && u.c.cfg.Items.Get(types.ItemID(r.A)).Kind == types.KindStruct && p.HasFields {
-			rp := &ast.RecordPat{Path: p.Path, Fields: p.Fields}
+			rp := &ast.RecordPat{Path: p.Path, Fields: p.Fields, Rest: p.Rest}
 			rp.Base = p.Base
 			u.recordPat(rp, t)
 			return
@@ -367,19 +414,5 @@ func (u *unit) irrefutable(p ast.Pattern, t types.TypeID) {
 
 // poisonPat gives every binding of a pattern Poison.
 func (u *unit) poisonPat(p *ast.RecordPat) {
-	for _, f := range p.Fields {
-		if f == nil {
-			continue
-		}
-		if f.Pat == nil {
-			u.bindName(f.Name, types.Poison)
-			continue
-		}
-		ast.Inspect(f.Pat, func(n ast.Node) bool {
-			if np, ok := n.(*ast.NamePattern); ok {
-				u.bindName(np.Name, types.Poison)
-			}
-			return n != nil
-		})
-	}
+	u.poisonFields(p.Fields)
 }

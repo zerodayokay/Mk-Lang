@@ -101,7 +101,7 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 		return u.noOperator(e.Span(), e.Op, t)
 	case ast.TokAmp:
 		inner := types.NoType
-		if want != types.NoType && want != types.Poison {
+		if u.concreteWant(want) {
 			switch wt := tab.Get(want); wt.Kind {
 			case types.KRef:
 				inner = wt.Elem
@@ -109,12 +109,41 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 				inner = u.arrayElemWant(e.X, wt.Elem)
 			}
 		}
-		t := u.operand(e.X, inner)
+		t := u.borrowOperand(e.X, inner)
 		if t == types.Poison {
 			return t
 		}
 		if _, ok := u.externVarPlace(e.X); ok {
 			return tab.RawPtr(t) // the one place & gives a raw pointer
+		}
+		if u.concreteWant(want) {
+			wt, xt := tab.Get(want), tab.Get(t)
+			switch wt.Kind {
+			case types.KRef:
+				if (xt.Kind == types.KMut || xt.Kind == types.KRef) && xt.Elem == wt.Elem {
+					u.b.setReborrow(e.ID(), ReborrowRef)
+					return want
+				}
+			case types.KSlice:
+				if xt.Kind == types.KMutSlice && xt.Elem == wt.Elem {
+					u.b.setReborrow(e.ID(), ReborrowSlice)
+					return want
+				}
+				if (xt.Kind == types.KMut || xt.Kind == types.KRef) && tab.Kind(xt.Elem) == types.KArray && tab.Get(xt.Elem).Elem == wt.Elem {
+					u.b.setReborrow(e.ID(), ReborrowSlice)
+					return want
+				}
+			}
+			if d, ok := e.X.(*ast.UnaryExpr); ok && d.Op == ast.TokStar {
+				if tt := tab.Get(u.b.TypeOf(d.X.ID())); tt.Kind == types.KMut || tt.Kind == types.KRef {
+					if _, isExt := u.externVarPlace(d.X); !isExt {
+						if (wt.Kind == types.KRef && tt.Elem == wt.Elem) ||
+							(wt.Kind == types.KSlice && tab.Kind(tt.Elem) == types.KArray && tab.Get(tt.Elem).Elem == wt.Elem) {
+							u.b.setElideReborrowDeref(e.ID())
+						}
+					}
+				}
+			}
 		}
 		u.packedBorrow(e, "&")
 		return tab.Ref(t)
@@ -135,20 +164,31 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 			// mut []T again.
 			if st := u.operand(d.X, types.NoType); tab.Kind(st) == types.KMutSlice {
 				u.setType(d, types.Poison)
+				if u.concreteWant(want) && tab.Kind(want) == types.KMutSlice && tab.Get(want).Elem == tab.Get(st).Elem {
+					u.b.setElideReborrowDeref(e.ID())
+				}
 				return st
 			} else if st == types.Poison {
 				u.setType(d, types.Poison)
 				return st
 			} else {
-				u.setType(d, u.derefType(d, st))
-				if dt := u.b.TypeOf(d.ID()); dt != types.Poison {
+				dt := u.derefType(d, st)
+				u.setType(d, dt)
+				if dt != types.Poison {
+					if u.concreteWant(want) && tab.Kind(st) == types.KMut {
+						wt := tab.Get(want)
+						if (wt.Kind == types.KMut && dt == wt.Elem) ||
+							(wt.Kind == types.KMutSlice && tab.Kind(dt) == types.KArray && tab.Get(dt).Elem == wt.Elem) {
+							u.b.setElideReborrowDeref(e.ID())
+						}
+					}
 					return tab.Mut(dt)
 				}
 				return types.Poison
 			}
 		}
 		inner := types.NoType
-		if want != types.NoType && want != types.Poison {
+		if u.concreteWant(want) {
 			switch wt := tab.Get(want); wt.Kind {
 			case types.KMut:
 				inner = wt.Elem
@@ -156,9 +196,28 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 				inner = u.arrayElemWant(e.X, wt.Elem)
 			}
 		}
-		t := u.operand(e.X, inner)
+		t := u.borrowOperand(e.X, inner)
 		if t == types.Poison {
 			return t
+		}
+		if u.concreteWant(want) {
+			wt, xt := tab.Get(want), tab.Get(t)
+			switch wt.Kind {
+			case types.KMut:
+				if xt.Kind == types.KMut && xt.Elem == wt.Elem {
+					u.b.setReborrow(e.ID(), ReborrowMut)
+					return want
+				}
+			case types.KMutSlice:
+				if xt.Kind == types.KMutSlice && xt.Elem == wt.Elem {
+					u.b.setReborrow(e.ID(), ReborrowMutSlice)
+					return want
+				}
+				if xt.Kind == types.KMut && tab.Kind(xt.Elem) == types.KArray && tab.Get(xt.Elem).Elem == wt.Elem {
+					u.b.setReborrow(e.ID(), ReborrowMutSlice)
+					return want
+				}
+			}
 		}
 		u.externVarWrite(e.X, "borrow")
 		u.constMutation(e.X, "borrowed mut")
@@ -174,6 +233,29 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 		return u.tryExpr(e, want)
 	}
 	return types.Poison
+}
+
+// concreteWant reports whether want is a concrete expected type (present,
+// non-Poison, and containing no inference holes).
+func (u *unit) concreteWant(want types.TypeID) bool {
+	return want != types.NoType && want != types.Poison && !u.c.hasHole(want)
+}
+
+// borrowOperand checks the operand of `&e` or `mut e` with an advisory
+// expectation inner: unwraps parentheses without enforcing assignability on
+// the inner expression, and drops inner for value `if`/`match` so arms
+// returning `mut U` are not rejected before `&`/`mut` reborrows them.
+func (u *unit) borrowOperand(e ast.Expr, inner types.TypeID) types.TypeID {
+	if p, ok := e.(*ast.ParenExpr); ok {
+		t := u.borrowOperand(p.X, inner)
+		u.setType(p, t)
+		return t
+	}
+	switch e.(type) {
+	case *ast.IfStmt, *ast.MatchStmt:
+		inner = types.NoType
+	}
+	return u.operand(e, inner)
 }
 
 // arrayElemWant is the advisory array expectation for the operand x of `&x` or
@@ -465,6 +547,10 @@ func (u *unit) isStructType(t types.TypeID) bool {
 // an integer to an enum is E0303 (`lossless`).
 func (u *unit) conversion(e *ast.CallExpr, to types.TypeID, builtin Builtin) types.TypeID {
 	*u.b.use(e.ID()) = Use{Kind: UseBuiltin, Index: uint32(builtin)}
+	if e.RestZero {
+		u.err(diag.E0305, e.RestZeroSpan, "`..zero` is only for struct, variant or error construction").
+			Text("reason", "rest-zero")
+	}
 	if len(e.Args) != 1 || e.Args[0] == nil || e.Args[0].Name != nil {
 		for _, a := range e.Args {
 			if a != nil {

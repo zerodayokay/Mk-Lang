@@ -131,7 +131,7 @@ func TestLSPStdCopyBrowsed(t *testing.T) {
 	}
 	var h hover
 	c.result(c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": locs[0].URI}, "position": locs[0].Range.Start}), &h)
-	for _, w := range []string{"str.Len(self)", "module std.core"} {
+	for _, w := range []string{"str.Len(self)", "*module* `std.core`"} {
 		if !strings.Contains(h.Contents.Value, w) {
 			t.Errorf("hover on str.Len in %s:\n%s\nwant it to hold %q", stdPath, h.Contents.Value, w)
 		}

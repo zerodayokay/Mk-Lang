@@ -319,7 +319,7 @@ func bodyTypes(tab *types.Table, b *mir.Body) []types.TypeID {
 				}
 			}
 			switch r.Kind {
-			case mir.RvCast, mir.RvAggregate, mir.RvSizeOf, mir.RvAlignOf, mir.RvFieldCount, mir.RvConstArg:
+			case mir.RvCast, mir.RvAggregate, mir.RvSizeOf, mir.RvAlignOf, mir.RvFieldCount, mir.RvConstArg, mir.RvZero:
 				add(r.Type)
 			}
 			if r.Len.Kind == types.CASizeOf {

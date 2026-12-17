@@ -101,6 +101,8 @@ func scan(text string) []token {
 				j += 3
 			}
 			t.Kind, t.End = tString, j
+		case (c == 'r' && i+2 < n && text[i+1] == 'b' || c == 'b' && i+2 < n && text[i+1] == 'r') && text[i+2] == '"':
+			t.Kind, t.End = tString, quoted(text, i+2, true)
 		case (c == 'r' || c == 'b') && i+1 < n && (text[i+1] == '"' || c == 'b' && text[i+1] == '\''):
 			t.Kind, t.End = tString, quoted(text, i+1, c == 'r')
 		case c == '"' || c == '\'':

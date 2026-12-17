@@ -55,7 +55,11 @@ func designBlocks(root string) ([]designBlock, error) {
 		}
 		base := doc
 		lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
+		heading := ""
 		for i := 0; i < len(lines); i++ {
+			if strings.HasPrefix(lines[i], "#") {
+				heading = strings.TrimSpace(lines[i])
+			}
 			if strings.TrimSpace(lines[i]) != "```mk" {
 				continue
 			}
@@ -63,6 +67,11 @@ func designBlocks(root string) ([]designBlock, error) {
 			var b strings.Builder
 			for i++; i < len(lines) && strings.TrimSpace(lines[i]) != "```"; i++ {
 				b.WriteString(lines[i] + "\n")
+			}
+			// Section 18.3 of doc/reference.md is a single-line signature index
+			// parsed line-by-line by corpusPrelude and stdsurface_gen_test.
+			if base == "reference.md" && heading == "### 18.3 Signatures" {
+				continue
 			}
 			out = append(out, designBlock{
 				name: base + ":" + strconv.Itoa(first),

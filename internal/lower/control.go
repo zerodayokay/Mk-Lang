@@ -154,7 +154,11 @@ func (bl *builder) ifBind(s *ast.IfStmt, c *ast.BindCond) {
 	bl.switchOn(d, []mir.SwitchCase{{Value: 1, Target: some}}, none, c.Span())
 	bl.cur = some
 	bl.openScope(scopePlain)
-	bl.bindTo(c.Name, bl.somePayload(src.place), src.mode, c.Name.Span())
+	if c.Pat != nil {
+		bl.loopPattern(c.Pat, bl.somePayload(src.place), true, c.Pat.Span())
+	} else {
+		bl.bindTo(c.Name, bl.somePayload(src.place), src.mode, c.Name.Span())
+	}
 	bl.armStmts(s.Then)
 	bl.closeScope(closeBrace(s.Then))
 	reached := bl.joinTo(join, s.Span())
@@ -217,11 +221,11 @@ func (bl *builder) forStmt(s *ast.ForStmt) {
 	case ast.Expr:
 		header, body, exit := bl.newBlock(), bl.newBlock(), bl.newBlock()
 		bl.gotoBlock(header, hs)
-		bl.beginLoop(s, header, header, exit)
 		bl.cur = header
 		bl.pushFrame(hs)
 		cond := bl.operand(h)
 		hdr := bl.temps[len(bl.temps)-1].temps
+		bl.beginLoop(s, header, header, exit)
 		bl.loops[len(bl.loops)-1].hdr = hdr
 		fail := bl.newBlock()
 		bl.boolSwitch(cond, body, fail, hs)
@@ -253,14 +257,12 @@ func (bl *builder) forBind(s *ast.ForStmt, c *ast.BindCond) {
 	hs := headerSpan(s)
 	header, exit := bl.newBlock(), bl.newBlock()
 	bl.gotoBlock(header, hs)
-	bl.beginLoop(s, header, header, exit)
 	bl.cur = header
 	bl.pushFrame(hs)
 	src := bl.condSource(c.Value)
-	hdr := bl.temps[len(bl.temps)-1].temps
-	bl.loops[len(bl.loops)-1].hdr = hdr
 	d := bl.discr(src.place, hs)
-	hdr = bl.temps[len(bl.temps)-1].temps
+	hdr := bl.temps[len(bl.temps)-1].temps
+	bl.beginLoop(s, header, header, exit)
 	bl.loops[len(bl.loops)-1].hdr = hdr
 	some, none := bl.newBlock(), bl.newBlock()
 	bl.switchOn(d, []mir.SwitchCase{{Value: 1, Target: some}}, none, hs)
@@ -269,7 +271,11 @@ func (bl *builder) forBind(s *ast.ForStmt, c *ast.BindCond) {
 	bl.gotoBlock(exit, hs)
 	bl.cur = some
 	bl.openScope(scopeLoopBody)
-	bl.bindTo(c.Name, bl.somePayload(src.place), src.mode, c.Name.Span())
+	if c.Pat != nil {
+		bl.loopPattern(c.Pat, bl.somePayload(src.place), true, c.Pat.Span())
+	} else {
+		bl.bindTo(c.Name, bl.somePayload(src.place), src.mode, c.Name.Span())
+	}
 	bl.blockStmts(s.Body)
 	bl.closeScope(closeBrace(s.Body))
 	if bl.open() {

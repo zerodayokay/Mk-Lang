@@ -77,9 +77,6 @@ type unit struct {
 	punAt    ast.Expr
 	// defers caches bodyDefers: 0 not yet looked, 1 no, 2 yes.
 	defers uint8
-	// loopPat is set while a for head's destructured variable is checked:
-	// its E0305 offers no `..`, which the loop head refuses.
-	loopPat bool
 	// narrow is the generic arguments of the current `if T is X` branch
 	// (identity but for the narrowed parameters), nil outside one.
 	narrow []types.GenericArg
@@ -387,6 +384,14 @@ func (u *unit) mismatchExpr(e ast.Expr, want, got types.TypeID) {
 	if sp.File == source.NoFile || sp.End <= sp.Start {
 		return
 	}
+	if e == u.punAt {
+		if t, ok := u.plainText(e); ok {
+			at := source.Span{File: sp.File, Start: sp.Start, End: sp.Start}
+			d.Fix(diag.Fix{Class: diag.Compiles, Edits: []diag.Edit{{Span: at, Text: t + ": &"}},
+				Why: "a `mut []T` is passed where a `[]T` is expected as its shared reborrow `" + t + ": &" + t + "`"})
+			return
+		}
+	}
 	end := source.Span{File: sp.File, Start: sp.End, End: sp.End}
 	edits := []diag.Edit{{Span: end, Text: "[..]"}}
 	switch e.(type) {
@@ -398,10 +403,10 @@ func (u *unit) mismatchExpr(e ast.Expr, want, got types.TypeID) {
 }
 
 // reborrowHint completes E0301 for a `mut T` where a `&T` is expected, which
-// no conversion bridges: a try line names the shared reborrow `&*e`, or `&x`
+// no conversion bridges: a try line names the shared reborrow `&e`, or `&x`
 // for a loan `mut x`, and a fix writes it. The fix is a prefix on a name, a
-// field, an index, a call, a `try` or a `*`; `name: &*` on a record
-// shorthand field; `&*(e)` around an `else` or any other form. A
+// field, an index, a call, a `try` or a `*`; `name: &` on a record or struct
+// shorthand field; `&(e)` around an `else` or any other form. A
 // parenthesised expression gets the try line alone, since the expression
 // inside it carries the fix. The fix is proven only where no loan can meet
 // the new shared one (reborrowProven); elsewhere it is compiles.
@@ -433,46 +438,46 @@ func (u *unit) reborrowHint(d *diag.Diagnostic, e ast.Expr, wantDesc string) {
 	var edits []diag.Edit
 	switch x := e.(type) {
 	case *ast.Ident, *ast.FieldExpr, *ast.IndexExpr, *ast.CallExpr:
-		edits = []diag.Edit{{Span: at, Text: "&*"}}
+		edits = []diag.Edit{{Span: at, Text: "&"}}
 		if e == u.punAt {
-			edits[0].Text = t + ": &*" // the shorthand `(n)` is `(n: n)`
-			t = t + ": &*" + t
+			edits[0].Text = t + ": &" // the shorthand `(n)` or `S(n)` is `n: n`
+			t = t + ": &" + t
 		}
 	case *ast.ParenExpr:
 	case *ast.UnaryExpr:
 		if x.Op == ast.TokTry || x.Op == ast.TokStar {
-			edits = []diag.Edit{{Span: at, Text: "&*"}}
+			edits = []diag.Edit{{Span: at, Text: "&"}}
 		} else {
-			edits = []diag.Edit{{Span: at, Text: "&*("}, {Span: end, Text: ")"}}
+			edits = []diag.Edit{{Span: at, Text: "&("}, {Span: end, Text: ")"}}
 		}
 	default:
-		edits = []diag.Edit{{Span: at, Text: "&*("}, {Span: end, Text: ")"}}
+		edits = []diag.Edit{{Span: at, Text: "&("}, {Span: end, Text: ")"}}
 	}
 	if el, isElse := e.(*ast.ElseExpr); isElse {
 		if o, p := u.plainText(el.X); p {
-			d.Alt("write `&*(" + o + " else { .. })`, a shared reborrow of the `mut` reference")
+			d.Alt("write `&(" + o + " else { .. })`, a shared reborrow of the `mut` reference")
 		} else {
-			d.Alt("reborrow the `mut` reference shared: write `&*(` before it and `)` after it")
+			d.Alt("reborrow the `mut` reference shared: write `&(` before it and `)` after it")
 		}
 	} else if plain && e == u.punAt {
 		d.Alt("write `" + t + "`, a shared reborrow of the `mut` reference")
 	} else if plain {
-		d.Alt("write `&*" + t + "`, a shared reborrow of the `mut` reference")
+		d.Alt("write `&" + t + "`, a shared reborrow of the `mut` reference")
 	} else if len(edits) == 2 {
-		d.Alt("reborrow the `mut` reference shared: write `&*(` before it and `)` after it")
+		d.Alt("reborrow the `mut` reference shared: write `&(` before it and `)` after it")
 	} else {
-		d.Alt("reborrow the `mut` reference shared: write `&*` before it")
+		d.Alt("reborrow the `mut` reference shared: write `&` before it")
 	}
 	if len(edits) == 0 || !ok {
 		return
 	}
-	shown := "`&*` before it"
+	shown := "`&` before it"
 	if plain && e == u.punAt {
 		shown = "`" + t + "`"
 	} else if plain {
-		shown = "`&*" + t + "`"
+		shown = "`&" + t + "`"
 	} else if len(edits) == 2 {
-		shown = "`&*(` and `)` around it"
+		shown = "`&(` and `)` around it"
 	}
 	d.Fix(diag.Fix{Class: class, Edits: edits, Why: "a `mut T` where a `" + wantDesc + "` is expected is reborrowed shared: " + shown})
 }

@@ -21,19 +21,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
+	"mk/internal/driver"
 	"mk/internal/lsp"
 )
 
 func init() {
-	register(command{"lsp", "lsp     [--std dir] [--cache dir] [--log file] [--check-capabilities]   language server over stdio (LSP 3.17)", runLSP})
+	register(command{"lsp", "lsp     [--std dir] [--cache dir] [--target name] [--collection name=dir] [--log file] [--check-capabilities]   language server over stdio (LSP 3.17)", runLSP})
 }
 
 // lspStdin is the server's input; tests replace it.
 var lspStdin io.Reader = os.Stdin
 
 // lspHelp is the head of `mk lsp --help`; the flag list follows it.
-const lspHelp = `usage: mk lsp [--stdio] [--std dir] [--cache dir] [--log file]
+const lspHelp = `usage: mk lsp [--stdio] [--std dir] [--cache dir] [--target name] [--collection name=dir] [--log file]
        mk lsp --check-capabilities
 
 mk lsp is the Mk language server. It speaks the Language Server Protocol
@@ -58,9 +60,21 @@ func runLSP(args []string, stdout, stderr io.Writer) int {
 	var usage bytes.Buffer
 	fs.SetOutput(&usage)
 	var opt lsp.Options
-	var logPath string
+	var logPath, targetName string
 	fs.StringVar(&opt.StdDir, "std", "", "the standard library directory (default MK_STD, else the std built into mk)")
 	fs.StringVar(&opt.CacheDir, "cache", "", "the module cache directory (default MK_CACHE, else the per-user cache)")
+	fs.StringVar(&targetName, "target", "", "target platform name (default host target)")
+	fs.Func("collection", "map a named collection to a directory, `name=dir`; repeatable", func(v string) error {
+		col, dir, ok := strings.Cut(v, "=")
+		if !ok || col == "" || dir == "" {
+			return fmt.Errorf("collection %q must be name=dir", v)
+		}
+		if opt.Collections == nil {
+			opt.Collections = map[string]string{}
+		}
+		opt.Collections[col] = dir
+		return nil
+	})
 	fs.StringVar(&logPath, "log", "", "append one line per message and its wall time to this file")
 	var caps bool
 	fs.BoolVar(&caps, "check-capabilities", false, "print the server's capabilities as JSON and exit")
@@ -80,6 +94,14 @@ func runLSP(args []string, stdout, stderr io.Writer) int {
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "mk lsp: unexpected argument %q\n", fs.Arg(0))
 		return 2
+	}
+	if targetName != "" {
+		t, names, ok := driver.TargetNamed(targetName)
+		if !ok {
+			fmt.Fprintf(stderr, "mk lsp: unknown target %q (one of %s)\n", targetName, strings.Join(names, ", "))
+			return 2
+		}
+		opt.Target = t
 	}
 	if opt.CacheDir == "" {
 		opt.CacheDir = userCacheDir()

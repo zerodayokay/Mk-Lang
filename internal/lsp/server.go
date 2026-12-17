@@ -27,6 +27,7 @@ import (
 
 	"mk/internal/driver"
 	"mk/internal/source"
+	"mk/internal/types"
 )
 
 // Options configure a server. The zero value uses the driver's defaults.
@@ -35,6 +36,9 @@ type Options struct {
 	// embedded std, and MK_CACHE or <root>/.mk-cache.
 	StdDir   string
 	CacheDir string
+	// Target and Collections pass through to driver.Config (--target, --collection).
+	Target      types.Target
+	Collections map[string]string
 	// Jobs bounds the driver's workers; <= 0 means every CPU.
 	Jobs int
 	// Log receives one line per message handled, with its wall time.
@@ -50,9 +54,10 @@ var testBeforeJob func()
 // handles), a check of one root, or the rechecks of the open roots that
 // depend on one root through a path dependency.
 type job struct {
-	msg   *message
-	check string // a root key
-	deps  string // a root key whose open dependants are checked
+	msg      *message
+	check    string // a root key
+	deps     string // a root key whose open dependants are checked
+	closeKey string // pathKey of a closed document whose worker-side cache to drop
 }
 
 // pendingKey is a check or dependants job's key in Server.pending, under
@@ -63,6 +68,8 @@ func (j job) pendingKey() string {
 		return foldKey(j.check)
 	case j.deps != "":
 		return "deps:" + foldKey(j.deps)
+	case j.closeKey != "":
+		return "close:" + j.closeKey
 	}
 	return ""
 }
@@ -131,6 +138,7 @@ func newServer(out io.Writer, opt Options) *Server {
 		roots: map[string]*root{}, files: newFileCache(), explained: map[string]string{}, semantic: map[string]semanticResult{}}
 	s.cond = sync.NewCond(&s.mu)
 	registerStdDir(opt.StdDir)
+	s.ensureStdMaterialized("")
 	return s
 }
 
@@ -336,6 +344,8 @@ func (s *Server) work(done chan struct{}) {
 			s.known = nil // the type names are read again for each job
 			s.jobFiles = nil
 			switch {
+			case j.closeKey != "":
+				delete(s.semantic, j.closeKey)
 			case j.check != "":
 				s.runCheck(j.check)
 			case j.deps != "":
@@ -626,7 +636,7 @@ func Capabilities(enc string) map[string]any {
 		"documentRangeFormattingProvider": true,
 		"completionProvider":              map[string]any{"triggerCharacters": []string{".", " "}, "resolveProvider": true},
 		"signatureHelpProvider":           map[string]any{"triggerCharacters": []string{"(", ","}},
-		"codeActionProvider":              map[string]any{"codeActionKinds": []string{"quickfix", "refactor.extract", "source.organizeImports"}},
+		"codeActionProvider":              map[string]any{"codeActionKinds": []string{"quickfix", "refactor.extract", "refactor.rewrite", "source.organizeImports"}},
 		"executeCommandProvider":          map[string]any{"commands": []string{explainCommand}},
 		"semanticTokensProvider": map[string]any{
 			"legend": map[string]any{"tokenTypes": tokenLegend, "tokenModifiers": tokenModifiers},
@@ -704,6 +714,7 @@ func (s *Server) document(m *message) {
 			return
 		}
 		s.docs.close(path)
+		s.enqueue(job{closeKey: pathKey(path)})
 		// The closed buffer's diagnostics go with it. Its root and the
 		// roots that depend on it are checked again, reading the file from
 		// disk, so their diagnostics no longer come from the discarded

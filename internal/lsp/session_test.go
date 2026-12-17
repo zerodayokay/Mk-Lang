@@ -124,20 +124,41 @@ func TestLSPHoverMatchesQuerySig(t *testing.T) {
 		line, col := lineOf(t, fixtureMain, tc.at)
 		var h hover
 		c.result(c.call("textDocument/hover", at(mainURI, line, col+tc.off)), &h)
-		want := query("sig", tc.subject)
-		if tc.kind {
-			want = append(want, query("kind", tc.subject)...)
+		raw := query("sig", tc.subject)
+		var wantCode, wantDocs []string
+		var wantMod string
+		for _, l := range raw {
+			tr := strings.TrimSpace(l)
+			if rest, ok := strings.CutPrefix(tr, "///"); ok {
+				wantDocs = append(wantDocs, strings.TrimSpace(rest))
+			} else if rest, ok := strings.CutPrefix(tr, "module "); ok {
+				wantMod = "*module* `" + rest + "`"
+			} else {
+				wantCode = append(wantCode, l)
+			}
 		}
-		if got := h.Contents.Value; !strings.HasPrefix(got, "```mk\n"+strings.Join(want, "\n")+"\n```") {
-			t.Errorf("hover at %q:\n%s\nwant mk query's\n%s", tc.at, got, strings.Join(want, "\n"))
+		if tc.kind {
+			wantCode = append(wantCode, query("kind", tc.subject)...)
+		}
+		got := h.Contents.Value
+		if !strings.HasPrefix(got, "```mk\n"+strings.Join(wantCode, "\n")+"\n```") {
+			t.Errorf("hover at %q:\n%s\nwant code fence\n%s", tc.at, got, strings.Join(wantCode, "\n"))
+		}
+		if wantMod != "" && !strings.Contains(got, wantMod) {
+			t.Errorf("hover at %q lacks %q:\n%s", tc.at, wantMod, got)
+		}
+		for _, dl := range wantDocs {
+			if !strings.Contains(got, dl) {
+				t.Errorf("hover at %q lacks doc %q:\n%s", tc.at, dl, got)
+			}
 		}
 	}
-	// The doc comment is in the answer.
+	// The doc comment is rendered as clean Markdown prose outside the code fence.
 	line, col := lineOf(t, fixtureMain, "p.Width()")
 	var h hover
 	c.result(c.call("textDocument/hover", at(mainURI, line, col+2)), &h)
-	if !strings.Contains(h.Contents.Value, "/// Width is hi minus lo.") {
-		t.Errorf("hover has no doc comment: %s", h.Contents.Value)
+	if !strings.Contains(h.Contents.Value, "Width is hi minus lo.") || strings.Contains(h.Contents.Value, "/// Width is hi minus lo.") {
+		t.Errorf("hover doc should be clean prose outside code fence: %s", h.Contents.Value)
 	}
 	// A local shows its declared type; a keyword shows nothing.
 	line, col = lineOf(t, fixtureMain, "for x in xs")

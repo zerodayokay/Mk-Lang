@@ -51,7 +51,7 @@ func TestPreludeSymbolsFixed(t *testing.T) {
 	if got := group(IsContextual); got != "from into ends fuel packed self Self result " {
 		t.Errorf("contextual: %q", got)
 	}
-	if got := group(IsUniverse); got != "true false some none ok err fields Assert Panic Cast Trunc SizeOf AlignOf Target Plain Send Share Freeze Fields EvalArena " {
+	if got := group(IsUniverse); got != "true false some none ok err fields Assert Panic Cast Trunc SizeOf AlignOf Target Plain Send Share Freeze Fields EvalArena Zero " {
 		t.Errorf("universe: %q", got)
 	}
 	if got := group(IsPrimitiveType); got != "i8 i16 i32 i64 u8 u16 u32 u64 int uint f32 f64 bool char str void never " {

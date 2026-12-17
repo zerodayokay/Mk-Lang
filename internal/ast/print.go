@@ -220,6 +220,7 @@ func Describe(n Node, in *source.Interner) (name, attrs string) {
 		a = append(a, toks(n.Toks))
 	case *Block:
 		name = "Block"
+		flag(n.Bare, "bare")
 	case *BindStmt:
 		name = "BindStmt"
 		flag(n.Var, "var")
@@ -236,6 +237,7 @@ func Describe(n Node, in *source.Interner) (name, attrs string) {
 		name = "IfStmt"
 	case *BindCond:
 		name = "BindCond"
+		flag(n.Var, "var")
 	case *IsCond:
 		name = "IsCond"
 	case *ForStmt:
@@ -291,9 +293,11 @@ func Describe(n Node, in *source.Interner) (name, attrs string) {
 	case *VariantPattern:
 		name = "VariantPattern"
 		flag(n.HasFields, "fields")
+		flag(n.Rest, "rest")
 	case *PathPattern:
 		name = "PathPattern"
 		flag(n.HasFields, "fields")
+		flag(n.Rest, "rest")
 	case *LiteralPattern:
 		name = "LiteralPattern"
 		flag(n.Neg, "neg")
@@ -334,6 +338,7 @@ func Describe(n Node, in *source.Interner) (name, attrs string) {
 		name = "SliceExpr"
 	case *CallExpr:
 		name = "CallExpr"
+		flag(n.RestZero, "zero")
 	case *Arg:
 		name = "Arg"
 	case *ParenExpr:

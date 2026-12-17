@@ -109,6 +109,8 @@ const (
 	SymItems    // "Items", for x in &list
 	SymItemsMut // "ItemsMut", for x in mut list
 
+	SymZero // "Zero", built-in zero initializer and bound
+
 	symPredeclaredEnd // one past the last predeclared symbol
 )
 
@@ -131,6 +133,7 @@ var predeclaredNames = [symPredeclaredEnd]string{
 	SymBool: "bool", SymChar: "char", SymStr: "str", SymVoid: "void", SymNever: "never",
 
 	SymMain: "Main", SymLen: "Len", SymNext: "Next", SymItems: "Items", SymItemsMut: "ItemsMut",
+	SymZero: "Zero",
 }
 
 // NumPredeclared is the number of table slots the predeclared symbols occupy,
@@ -152,8 +155,8 @@ func PredeclaredName(s Symbol) (string, bool) {
 func IsContextual(s Symbol) bool { return s >= SymFrom && s <= SymResult }
 
 // IsUniverse reports whether s is a universe name: the language's list, the
-// built-in bounds Plain Send Share Fields, and EvalArena.
-func IsUniverse(s Symbol) bool { return s >= SymTrue && s <= SymEvalArena }
+// built-in bounds Plain Send Share Freeze Fields Zero, and EvalArena.
+func IsUniverse(s Symbol) bool { return (s >= SymTrue && s <= SymEvalArena) || s == SymZero }
 
 // IsPrimitiveType reports whether s names a primitive type:
 // i8 .. u64, int, uint, f32, f64, bool, char, str, void, never.

@@ -113,7 +113,7 @@ var grammarNodes = map[string]string{
 	"Pattern":   "AltPattern",
 	"Alt":       "VariantPattern PathPattern LiteralPattern WildcardPattern SomePattern NonePattern OkPattern ErrPattern NamePattern RangePattern",
 	"PatFields": "", "Return": "ReturnStmt", "Fail": "FailStmt", "Defer": "DeferStmt", "Scope": "ScopeStmt",
-	"Unsafe": "UnsafeStmt", "Expr": "", "Fallback": "ElseExpr", "Or": "BinaryExpr", "And": "BinaryExpr",
+	"Unsafe": "UnsafeStmt", "Expr": "", "Fallback": "ElseExpr", "ElseJump": "ReturnStmt FailStmt BreakStmt ContinueStmt", "Or": "BinaryExpr", "And": "BinaryExpr",
 	"Compare": "BinaryExpr", "CompareOp": "", "Add": "BinaryExpr", "AddOp": "", "Mul": "BinaryExpr",
 	"MulOp": "", "Unary": "UnaryExpr", "UnaryOp": "", "Postfix": "",
 	"Suffix": "FieldExpr GoExpr IndexExpr SliceExpr CallExpr", "Args": "", "Arg": "Arg",

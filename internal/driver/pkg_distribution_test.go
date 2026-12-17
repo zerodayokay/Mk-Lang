@@ -6,7 +6,7 @@
 // What: tests for kit dependencies, collection dependencies, CLI/env/manifest
 // collection precedence, kit replacement, vendoring and relocation, mk new
 // --lib, mk kits, mk install (path, kit, collection, --test), single-file
-// context notes, and real kits/web offline checking.
+// context notes, and real kits/image offline checking.
 //
 // How: each test writes a small package tree with kits or collections beside
 // it, drives a driver Session (Check, Tree, Why, Vendor, Install) or the
@@ -377,33 +377,27 @@ func TestSingleFileContextNote(t *testing.T) {
 	}
 }
 
-func TestKit_RealWebOffline(t *testing.T) {
+func TestKit_RealImageOffline(t *testing.T) {
 	t.Parallel()
 	kits, err := filepath.Abs(filepath.Join("..", "..", "kits"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !hasManifest(filepath.Join(kits, "web")) {
-		t.Skip("kits/web not present")
+	if !hasManifest(filepath.Join(kits, "image")) {
+		t.Skip("kits/image not present")
 	}
 	app := writeTree(t, map[string]string{
 		"pkg.mk": "const Package = pkg.Package(\n" +
-			"    name: \"webconsumer\",\n" +
-			"    bins: [pkg.Bin(name: \"webconsumer\", root: \"src\", subsystem: \"console\")],\n" +
-			"    deps: [pkg.Dep(name: \"web\", kit: \"web\")],\n" +
+			"    name: \"imgconsumer\",\n" +
+			"    bins: [pkg.Bin(name: \"imgconsumer\", root: \"src\", subsystem: \"console\")],\n" +
+			"    deps: [pkg.Dep(name: \"image\", kit: \"image\")],\n" +
 			")\n",
-		"src/main.mk": "import std.http\nimport web\n\n" +
-			"struct App {\n    export ok: bool\n}\n\n" +
-			"Home(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response): http.Error!void {\n" +
-			"    var w := res.Writer()\n" +
-			"    try w.Str(\"ok\")\n" +
-			"}\n\n" +
-			"const Routes: []http.Route[App] = [\n" +
-			"    http.Route[App](method: \"GET\", pattern: \"/\", handler: Home),\n" +
-			"]\n\n" +
-			"export Main(sys: &System): http.Error|WriteError!void {\n" +
-			"    _ = try web.Unescape(sys.arena, \"hello+world\")\n" +
-			"    _ = Routes\n" +
+		"src/main.mk": "import image\n\n" +
+			"export Main(sys: &System): WriteError!void {\n" +
+			"    _ = image.Decode(sys.arena, \"\".AsBytes(), image.DefaultLimits) else {\n" +
+			"        try sys.Print(\"checked\\n\", ())\n" +
+			"        return\n" +
+			"    }\n" +
 			"}\n",
 	})
 	cfg := Config{Root: app, KitsDir: kits, Offline: true, Locked: true}

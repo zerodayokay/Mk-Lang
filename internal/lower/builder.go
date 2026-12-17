@@ -416,6 +416,14 @@ func (bl *builder) plain(t types.TypeID, at source.Span) bool {
 	return bl.facts(t, at).Kind == types.Plain
 }
 
+func (bl *builder) linear(t types.TypeID, at source.Span) bool {
+	switch bl.tab.Kind(t) {
+	case types.KVoid, types.KNever, types.KBool, types.KChar, types.KInt, types.KIntPtr, types.KFloat, types.KStr, types.KRef, types.KSlice, types.KRawPtr, types.KFn, types.KMut, types.KMutSlice:
+		return false
+	}
+	return bl.facts(t, at).Kind == types.Linear
+}
+
 // typeOf is the checked type of an expression; NoType or Poison is an ICE.
 func (bl *builder) typeOf(e ast.Node) types.TypeID {
 	t := bl.in.Type(e.ID())

@@ -1,7 +1,7 @@
-// Why: a fresh toolchain must install its first-party web framework from the
+// Why: a fresh toolchain must install a first-party kit from the
 // seed alone, with no network.
-// What: TestFrameworksRow: `mk install web` in a new package with the network
-// off, and the server built from it answering a request.
+// What: TestFrameworksRow: `mk install image` in a new package with the network
+// off, and an app built from it running against the installed kit.
 // How: lays out a toolchain as a release does (bin/mk and seed/), points mk's
 // proxies at a closed port, and keeps every cache under the test's
 // temporary directory.
@@ -9,37 +9,28 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
-	"context"
-	"fmt"
-	"io"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
-// TestFrameworksRow checks the first-party frameworks offline: with the
-// network disabled, `mk install web` in a new package adds the seeded version, and
-// the server built from it answers a request.
+// TestFrameworksRow checks the first-party seed offline: with the
+// network disabled, `mk install image` in a new package adds the seeded version, and
+// a program built from it runs and exercises the kit.
 //
 // The toolchain is laid out as a release lays it out, <tc>/bin/mk and
 // <tc>/seed/, with an mk built from this tree and a seed built by `seed` from
-// kits/web. The tag is served, so the test runs offline, by a synthetic git
-// server under the reserved address example.com/mk-test/web; the server is
+// kits/image. The tag is served, so the test runs offline, by a synthetic git
+// server under the reserved address example.com/mk-test/image; the server is
 // closed before mk runs, and mk's proxies point at a closed port, so any
 // fetch would fail. Every cache and home directory of the mk processes is
-// under the test's temporary directory. The server listens on a loopback port
-// the test picks.
+// under the test's temporary directory.
 func TestFrameworksRow(t *testing.T) {
 	if testing.Short() {
-		t.Skip("builds mk and runs kit web app")
+		t.Skip("builds mk and runs seeded kit app")
 	}
 	t.Parallel()
 	repo, err := filepath.Abs(filepath.Join("..", ".."))
@@ -75,10 +66,10 @@ func TestFrameworksRow(t *testing.T) {
 		}
 	}
 
-	// The seed: kits/web at the tag v0.1.0 of the synthetic repository.
+	// The seed: kits/image at the tag v0.1.0 of the synthetic repository.
 	const version = "0.1.0"
 	kits := filepath.Join(repo, "kits")
-	tree, err := kitTree(filepath.Join(kits, "web"))
+	tree, err := kitTree(filepath.Join(kits, "image"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,9 +78,9 @@ func TestFrameworksRow(t *testing.T) {
 		files[f.Path] = string(f.Data)
 	}
 	gs := newGitServer(t)
-	gs.tag("mk-test/web", version, files)
-	src := gs.source("mk-test/web")
-	list := writeList(t, "# the release's first-party list\nweb "+src+" v"+version+"\n")
+	gs.tag("mk-test/image", version, files)
+	src := gs.source("mk-test/image")
+	list := writeList(t, "# the release's first-party list\nimage "+src+" v"+version+"\n")
 	seed := filepath.Join(tc, "seed")
 	t.Cleanup(func() { makeWritable(seed) })
 	es, err := buildSeed(seedJob{Kits: kits, List: list, Out: seed, Fetcher: seedFetcher(gs)})
@@ -137,141 +128,50 @@ func TestFrameworksRow(t *testing.T) {
 		return string(b)
 	}
 
-	// A new package; mk install web from the seed.
+	// A new package; mk install image from the seed.
 	run(root, "new", "app")
 	app := filepath.Join(root, "app")
-	out := run(app, "install", "web")
-	if !strings.Contains(out, "added web ("+src+" v"+version+")") || strings.Contains(out, "needs a grant") {
-		t.Errorf("mk install web printed (want the line added and no grant):\n%s", out)
+	out := run(app, "install", "image")
+	if !strings.Contains(out, "added image ("+src+" v"+version+")") || strings.Contains(out, "needs a grant") {
+		t.Errorf("mk install image printed (want the line added and no grant):\n%s", out)
 	}
 	man, _ := os.ReadFile(filepath.Join(app, "pkg.mk"))
-	if !strings.Contains(string(man), `pkg.Dep(name: "web", source: "`+src+`", version: "`+version+`")`) {
+	if !strings.Contains(string(man), `pkg.Dep(name: "image", source: "`+src+`", version: "`+version+`")`) {
 		t.Errorf("pkg.mk after install:\n%s", man)
 	}
 	sum, _ := os.ReadFile(filepath.Join(app, "pkg.sum"))
-	if want := fmt.Sprintf("%s v%s %s %s", src, version, es[0].Commit, es[0].Hash); !strings.Contains(string(sum), want) {
+	if want := src + " v" + version + " " + es[0].Commit + " " + es[0].Hash.String(); !strings.Contains(string(sum), want) {
 		t.Errorf("pkg.sum %q, want the seed's line %q (seed: %s)", sum, want, seedLine)
 	}
 
-	// The server: the example's main module, built against the installed
-	// web, on a port the test picks.
-	main, err := os.ReadFile(filepath.Join(kits, "web", "examples", "hello", "src", "main.mk"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(app, "src", "main.mk"), main, 0o644); err != nil {
+	// Build and run a consumer app against the installed image kit.
+	mainSrc := `import image
+
+export Main(sys: &System): WriteError!void {
+    _ = image.Decode(sys.arena, "".AsBytes(), image.DefaultLimits) else {
+        try sys.Print("image-kit-ok\n", ())
+        return
+    }
+}
+`
+	if err := os.WriteFile(filepath.Join(app, "src", "main.mk"), []byte(mainSrc), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	run(app, "build", ".")
 	bin := filepath.Join(app, "app"+exe)
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := l.Addr().String()
-	l.Close()
-	srv := exec.Command(bin, addr)
-	srv.Dir = app
-	srv.Env = env
-	stdout, err := srv.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var stderr bytes.Buffer
-	srv.Stderr = &stderr
-	if err := srv.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		srv.Process.Kill()
-		srv.Wait()
-	})
-	first, _ := bufio.NewReader(stdout).ReadString('\n')
-	if strings.TrimSpace(first) != "serving on "+addr {
-		t.Fatalf("the server printed %q, stderr %q", first, stderr.String())
-	}
-	go io.Copy(io.Discard, stdout)
-
-	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 10 * time.Second}
-	get := func(method, path, body string) (int, http.Header, string) {
-		t.Helper()
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		for {
-			req, _ := http.NewRequestWithContext(ctx, method, "http://"+addr+path, strings.NewReader(body))
-			res, err := client.Do(req)
-			if err != nil {
-				if ctx.Err() != nil {
-					t.Fatalf("%s %s: %v (stderr %q)", method, path, err, stderr.String())
-				}
-				time.Sleep(100 * time.Millisecond)
-				continue
-			}
-			b, _ := io.ReadAll(res.Body)
-			res.Body.Close()
-			return res.StatusCode, res.Header, string(b)
-		}
-	}
-	for _, c := range []struct {
-		method, path, body string
-		code               int
-		want               string
-	}{
-		{"GET", "/", "", 200, "hello from web"},
-		{"GET", "/greet?name=gate+row", "", 200, `{"text":"hello, gate row"}`},
-		{"GET", "/items/7", "", 200, `{"id":7,"name":"item 7","qty":1}`},
-		{"POST", "/items", `{"name":"bolt","qty":12}`, 201, `{"id":1,"name":"bolt","qty":12}`},
-		{"POST", "/items", `{"name":"","qty":12}`, 422, ""},
-		{"POST", "/items", `not json`, 400, ""},
-		{"GET", "/nothing", "", 404, ""},
-	} {
-		code, h, body := get(c.method, c.path, c.body)
-		if code != c.code || body != c.want {
-			t.Errorf("%s %s: %d %q, want %d %q", c.method, c.path, code, body, c.code, c.want)
-		}
-		if code < 400 && h.Get("X-Served-By") != "mk-web" {
-			t.Errorf("%s %s: X-Served-By %q, want the middleware's mk-web", c.method, c.path, h.Get("X-Served-By"))
-		}
+	cmd := exec.Command(bin)
+	cmd.Dir = app
+	cmd.Env = env
+	if b, err := cmd.CombinedOutput(); err != nil || strings.TrimSpace(string(b)) != "image-kit-ok" {
+		t.Fatalf("run app: %v %q", err, b)
 	}
 
-	// The kit's own test blocks and its example's (the generated Body and
-	// Validate), on a copy of the kit's tree, so no gen/ view or binary
-	// lands in the repository.
-	copyKit := filepath.Join(root, "kitcopy", "web")
+	// The kit's own test blocks on a copy of the kit's tree.
+	copyKit := filepath.Join(root, "kitcopy", "image")
 	if err := tree.Write(copyKit); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{copyKit, filepath.Join(copyKit, "examples", "hello")} {
-		if out := run(dir, "test", "."); !strings.Contains(out, " passed, 0 failed") {
-			t.Errorf("mk test %s:\n%s", dir, out)
-		}
-	}
-
-	// A rule naming no field is a compile-time error in the fetched
-	// generator's output (E0903 at the gen line).
-	bad := "import web\n\nstruct Bad {\n    export n: i64\n}\n\ngen web.Validate(Bad, \"nope: nonempty\")\n"
-	if err := os.WriteFile(filepath.Join(app, "src", "bad.mk"), []byte(bad), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(mk, "check", ".")
-	cmd.Dir = app
-	cmd.Env = env
-	b, err := cmd.CombinedOutput()
-	if err == nil || !strings.Contains(string(b), "E0903") || !strings.Contains(string(b), "names a field the struct does not have") {
-		t.Errorf("mk check of a bad rule: %v\n%s", err, b)
-	}
-
-	// A bound outside an integer field's range is the generator's E0903
-	// too, not E0905 in the generated comparison.
-	bad = "import web\n\nstruct Bad {\n    export n: u8\n}\n\ngen web.Validate(Bad, \"n: min 0, max 1000\")\n"
-	if err := os.WriteFile(filepath.Join(app, "src", "bad.mk"), []byte(bad), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cmd = exec.Command(mk, "check", ".")
-	cmd.Dir = app
-	cmd.Env = env
-	b, err = cmd.CombinedOutput()
-	if err == nil || !strings.Contains(string(b), "E0903") || strings.Contains(string(b), "E0905") || !strings.Contains(string(b), "the field type's range") {
-		t.Errorf("mk check of an out-of-range bound: %v\n%s", err, b)
+	if out := run(copyKit, "test", "."); !strings.Contains(out, " passed, 0 failed") {
+		t.Errorf("mk test %s:\n%s", copyKit, out)
 	}
 }

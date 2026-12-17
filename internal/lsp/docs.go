@@ -254,6 +254,20 @@ func (l lines) off(p Position, utf8Enc bool) int {
 	return base + len(text)
 }
 
+// normOff converts a 0-based line and UTF-8 byte column in the already
+// BOM-stripped normalized text l.s to a byte offset in l.s (without
+// subtracting BOM width a second time).
+func (l lines) normOff(line, col int) int {
+	if line < 0 {
+		return 0
+	}
+	if line >= len(l.starts) {
+		return len(l.s)
+	}
+	text := l.line(line)
+	return l.starts[line] + min(max(col, 0), len(text))
+}
+
 // rawOff clamps positions before the CR of a CRLF pair. A lone CR is content.
 func (l lines) rawOff(p Position, utf8Enc bool) int {
 	off := l.off(p, utf8Enc)

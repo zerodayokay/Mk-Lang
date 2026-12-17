@@ -8,6 +8,8 @@ syntax keyword mkKeyword linear view quote if else for in match return break con
 syntax keyword mkKeyword scope go unsafe asm become mut is requires ensures invariant
 syntax match mkKeyword /\v<(nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects)>\ze\s+\h/
 syntax match mkKeyword /\v<(valid_until|invalidates)>\ze\s+\h\w*\./
+syntax match mkKeyword /\v\.\.zero>/
+syntax match mkBuiltin /\v\.@<!<Zero>/
 syntax keyword mkType i8 i16 i32 i64 u8 u16 u32 u64 int uint f32 f64 bool char void never str
 syntax keyword mkBoolean true false
 
@@ -30,6 +32,7 @@ syntax sync fromstart
 
 highlight default link mkDeclaration Statement
 highlight default link mkKeyword Keyword
+highlight default link mkBuiltin Special
 highlight default link mkType Type
 highlight default link mkBoolean Boolean
 highlight default link mkNumber Number

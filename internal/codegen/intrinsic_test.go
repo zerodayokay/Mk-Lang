@@ -44,6 +44,35 @@ var notYet = map[string]bool{}
 // TestIntrinsicTableMatchesStd: the keys of Intrinsics() are exactly the
 // bodiless declarations of intrinsicFiles, and each key's normalized std
 // signature equals intrinsicSigs', in both directions.
+// joinMultilineDecl collapses a mk-fmt wrapped signature whose parens or
+// brackets stay open at line end into one logical declaration line.
+func joinMultilineDecl(sc *bufio.Scanner, first string) string {
+	line := first
+	for {
+		d := 0
+		for i := 0; i < len(line); i++ {
+			switch line[i] {
+			case '(', '[':
+				d++
+			case ')', ']':
+				d--
+			}
+		}
+		if d <= 0 || !sc.Scan() {
+			return line
+		}
+		next := strings.TrimSpace(sc.Text())
+		if (strings.HasPrefix(next, ")") || strings.HasPrefix(next, "]")) && strings.HasSuffix(line, ",") {
+			line = strings.TrimSuffix(line, ",")
+		}
+		if strings.HasSuffix(line, "(") || strings.HasSuffix(line, "[") || strings.HasPrefix(next, ")") || strings.HasPrefix(next, "]") {
+			line += next
+		} else {
+			line += " " + next
+		}
+	}
+}
+
 func TestIntrinsicTableMatchesStd(t *testing.T) {
 	t.Parallel()
 	decl := regexp.MustCompile(`^(?:export )?(?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects) )*([A-Za-z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?(?:\[[^\]]*\])?\(`)
@@ -58,6 +87,12 @@ func TestIntrinsicTableMatchesStd(t *testing.T) {
 			line := sc.Text()
 			if strings.Contains(line, "{") || strings.HasPrefix(line, "//") {
 				continue
+			}
+			if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+				line = joinMultilineDecl(sc, line)
+				if strings.Contains(line, "{") {
+					continue
+				}
 			}
 			mm := decl.FindStringSubmatch(line)
 			if mm == nil || mm[1] == "struct" || mm[1] == "type" {

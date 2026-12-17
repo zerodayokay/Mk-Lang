@@ -4,7 +4,7 @@ Four(): int {
     return 4
 }
 
-Zero(): int {
+Run(): int {
     buf: [Four()]u8 = [0; 4] // <- E0908
     return int(buf[0])
 }

@@ -53,6 +53,11 @@ type apiMeta struct {
 	names []string
 	// refs are names resolved to keys of the same release (resolveRefs).
 	refs []string
+	// bounds are the spelled bounds of each own generic parameter, and
+	// noBounds is the item's signature or declaration head with those bounds
+	// stripped, so relaxing a generic bound is distinguished from breaking changes.
+	bounds   [][]string
+	noBounds string
 }
 
 // defaultConsts are, by module, the struct items that an exported const of
@@ -92,15 +97,80 @@ func (qx *queryIndex) apiMetaOf(e qEntry, defaults map[string]map[types.ItemID]b
 		}
 		m.options = private && defaults[e.mod][e.id]
 		m.names = qx.bodyNames(it)
+		m.bounds, m.noBounds = qx.declBoundMeta(e, d.Generics)
+	case *types.EnumDecl:
+		m.bounds, m.noBounds = qx.declBoundMeta(e, d.Generics)
 	case *types.AliasDecl:
 		if ty := qx.w.tab.Get(d.Type); ty.Kind == types.KErrorSet {
 			m.set, m.members, m.names = true, qx.memberNames(ty.Errors), qx.headNames(it)
+		} else {
+			m.bounds, m.noBounds = qx.declBoundMeta(e, d.Generics)
 		}
 	case *types.FuncDecl:
 		m.facts = qx.functionFacts(e, &d.Sig)
 		m.members, m.names = m.facts.Errors, qx.headNames(it)
+		if d.Sig.OwnGenerics > 0 {
+			ownStart := len(d.Sig.Generics) - int(d.Sig.OwnGenerics)
+			m.bounds = qx.genericBounds(d.Sig.Generics[ownStart:], d.Sig.Generics)
+			sig := d.Sig
+			sig.Effects = 0
+			sig.Generics = stripParamBounds(sig.Generics, ownStart)
+			m.noBounds = qx.sigResolved(e.name, &sig)
+		}
 	}
 	return m
+}
+
+func (qx *queryIndex) genericBounds(gs, all []types.GenericParam) [][]string {
+	out := make([][]string, len(gs))
+	for i, g := range gs {
+		if g.Const || len(g.Bounds) == 0 {
+			continue
+		}
+		bs := make([]string, len(g.Bounds))
+		for j, b := range g.Bounds {
+			bs[j] = qx.boundString(b, all)
+		}
+		out[i] = bs
+	}
+	return out
+}
+
+func stripParamBounds(gs []types.GenericParam, from int) []types.GenericParam {
+	out := slices.Clone(gs)
+	for i := from; i < len(out); i++ {
+		out[i].Bounds = nil
+	}
+	return out
+}
+
+func (qx *queryIndex) declBoundMeta(e qEntry, gs []types.GenericParam) ([][]string, string) {
+	if len(gs) == 0 {
+		return nil, ""
+	}
+	full := qx.genericsString(gs, gs)
+	bare := qx.genericsString(stripParamBounds(gs, 0), gs)
+	return qx.genericBounds(gs, gs), strings.Replace(qx.declHead(e, false), full, bare, 1)
+}
+
+// boundsRelaxed reports whether a and b differ only by relaxing (removing or
+// reordering) generic bounds on a function, struct, enum or alias, with any
+// signature error growth coming from open sets.
+func boundsRelaxed(what string, a, b apiMeta, opens []openSet, closed bool) bool {
+	if len(a.bounds) == 0 || len(a.bounds) != len(b.bounds) || a.noBounds == "" || b.noBounds == "" {
+		return false
+	}
+	if a.noBounds != b.noBounds {
+		if what != "signature" || closed || !signatureGrewOpen(a.noBounds, b.noBounds, a, b, opens) {
+			return false
+		}
+	}
+	for i := range a.bounds {
+		if !subset(b.bounds[i], a.bounds[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // openFact is an enum's or an alias's openness, the word or openSetDoc's
@@ -369,6 +439,8 @@ func relaxed(f apiFact, nw string, a, b apiMeta, opens []openSet, closed bool) (
 		return Compatible, f.what + ": errors added to an open set"
 	case f.what == "signature" && !closed && signatureGrewOpen(f.value, nw, a, b, opens):
 		return Compatible, f.what + ": errors added to an open set"
+	case (f.what == "signature" || f.what == "declaration") && boundsRelaxed(f.what, a, b, opens, closed):
+		return Compatible, "bounds relaxed"
 	}
 	return f.sev, f.what
 }

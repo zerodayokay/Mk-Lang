@@ -39,6 +39,27 @@ func (fg *fnGen) assign(p mir.Place, rv *mir.Rvalue) {
 	case mir.RvRepeat:
 		fg.repeat(p, dt, rv)
 		return
+	case mir.RvZero:
+		dr := g.reprOf(dt)
+		switch dr.kind {
+		case rZero:
+			return
+		case rScalar:
+			if p.Proj.Len == 0 && fg.isSSATemp(p.Local) {
+				v := g.m.ZeroInit(dr.ssa)
+				if v.IsZero() || !fg.ssaVal[p.Local].IsZero() {
+					source.ICEf(fg.spanOf(fg.span), "codegen: invalid definition of SSA temporary _%d", p.Local)
+				}
+				fg.ssaVal[p.Local] = v
+				return
+			}
+			d, _ := fg.placeAddr(p)
+			fg.storeScalar(d, dr, g.m.ZeroInit(dr.mem))
+		case rAgg:
+			d, _ := fg.placeAddr(p)
+			fg.memset(d, 0, dr.size)
+		}
+		return
 	case mir.RvSlice:
 		ptr, n := fg.slice(rv)
 		d, _ := fg.placeAddr(p)

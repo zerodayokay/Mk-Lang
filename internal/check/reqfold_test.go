@@ -12,7 +12,7 @@ func TestE0706_SameModuleRequiresFolded(t *testing.T) {
 	t.Parallel()
 	runBodyCases(t, []bodyCase{
 		// tests/conformance/codes/E0706.mk
-		{"const param", "Cap(const n: int): int\n\trequires n > 0\n{\n\treturn n\n}\n\nZero(): int {\n\treturn Cap(0)\n}\n", "E0706@8:9"},
+		{"const param", "Cap(const n: int): int\n\trequires n > 0\n{\n\treturn n\n}\n\nZVal(): int {\n\treturn Cap(0)\n}\n", "E0706@8:9"},
 		{"holds", "Cap(const n: int): int\n\trequires n > 0\n{\n\treturn n\n}\n\nOne(): int {\n\treturn Cap(1)\n}\n", ""},
 		{"const generic", "F[const N: int](): int\n\trequires N > 0 {\n\treturn N\n}\n\nK(): int {\n\treturn F[0]()\n}\n", "E0706@7:9"},
 		{"const item", "const Max = 8\n\nCap(const n: int): int\n\trequires n <= Max\n{\n\treturn n\n}\n\nA(): int {\n\treturn Cap(8) + Cap(9)\n}\n", "E0706@10:18"},

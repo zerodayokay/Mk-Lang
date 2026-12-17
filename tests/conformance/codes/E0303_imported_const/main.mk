@@ -7,12 +7,12 @@ Over(): u8 {
 }
 
 Guarded(): int {
-    if lib.Zero != 0 {
-        return 8 / lib.Zero
+    if lib.Z != 0 {
+        return 8 / lib.Z
     }
     return 0
 }
 
 Shortcut(): bool {
-    return lib.Zero == 0 || 8 / lib.Zero > 1
+    return lib.Z == 0 || 8 / lib.Z > 1
 }

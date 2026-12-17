@@ -17,6 +17,7 @@ package lower
 
 import (
 	"mk/internal/ast"
+	"mk/internal/check"
 	"mk/internal/mir"
 	"mk/internal/source"
 	"mk/internal/types"
@@ -43,11 +44,14 @@ func (bl *builder) field(p mir.Place, i uint32, t types.TypeID) mir.Place {
 	return bl.extend(p, mir.Projection{Kind: mir.ProjField, A: i, Type: t})
 }
 
-// fieldType is the type of field i of the struct or record type t: the
-// declared type with t's generic arguments substituted; NoType otherwise.
+// fieldType is the type of field or element i of the struct, record or array
+// type t: the declared type with t's generic arguments substituted; NoType
+// otherwise.
 func (bl *builder) fieldType(t types.TypeID, i uint32) types.TypeID {
 	ty := bl.tab.Get(t)
 	switch ty.Kind {
+	case types.KArray:
+		return ty.Elem
 	case types.KRecord:
 		if int(i) < len(ty.Fields) {
 			return ty.Fields[i].Type
@@ -494,6 +498,9 @@ func (bl *builder) unary(x *ast.UnaryExpr) mir.Rvalue {
 		a := bl.operand(x.X)
 		return mir.Rvalue{Kind: mir.RvUnary, Un: unOps[x.Op], A: a, Type: bl.typeOf(x)}
 	case ast.TokAmp, ast.TokMut:
+		if rb := bl.in.Reborrow(x.ID()); rb != check.ReborrowNone {
+			return bl.reborrowUnary(x, rb)
+		}
 		kind := mir.Shared
 		if x.Op == ast.TokMut {
 			kind = mir.Exclusive
@@ -546,6 +553,50 @@ func (bl *builder) ref(kind mir.BorrowKind, p mir.Place, t types.TypeID) mir.Rva
 		}
 	}
 	return mir.Rvalue{Kind: mir.RvRef, Borrow: kind, Place: p, Origin: mir.OriginPlain, Type: t}
+}
+
+// reborrowPlaceExpr evaluates the operand of an expected-type-directed
+// reborrow to a place, matching how &*e / mut *e lowers e.
+func (bl *builder) reborrowPlaceExpr(e ast.Expr, exclusive bool) mir.Place {
+	if bl.isPlaceExpr(e) {
+		if exclusive {
+			return bl.mutPlace(e)
+		}
+		return bl.place(e)
+	}
+	return bl.tempOf(e)
+}
+
+// reborrowUnary lowers an expected-type-directed explicit reborrow (&e or
+// mut e tagged by check.Body.Reborrow) to the same RvRef or RvSlice that
+// &*e, mut *e, e[..] or mut *s produces.
+func (bl *builder) reborrowUnary(x *ast.UnaryExpr, rb check.ReborrowKind) mir.Rvalue {
+	t := bl.typeOf(x)
+	at := x.Span()
+	switch rb {
+	case check.ReborrowRef:
+		dp := bl.deref(bl.reborrowPlaceExpr(x.X, false), at)
+		return mir.Rvalue{Kind: mir.RvRef, Borrow: mir.Shared, Origin: mir.OriginPlain, Place: dp, Type: t}
+	case check.ReborrowMut:
+		dp := bl.deref(bl.reborrowPlaceExpr(x.X, true), at)
+		return mir.Rvalue{Kind: mir.RvRef, Borrow: mir.Exclusive, Origin: mir.OriginPlain, Place: dp, Type: t}
+	case check.ReborrowSlice:
+		p := bl.reborrowPlaceExpr(x.X, false)
+		if bl.tab.Kind(bl.b.PlaceType(p)) == types.KMutSlice {
+			return mir.Rvalue{Kind: mir.RvSlice, Borrow: mir.Shared, Origin: mir.OriginPlain, Place: p, Type: t}
+		}
+		dp := bl.deref(p, at)
+		return mir.Rvalue{Kind: mir.RvSlice, Borrow: mir.Shared, Origin: mir.OriginPlain, Place: dp, Type: t}
+	case check.ReborrowMutSlice:
+		p := bl.reborrowPlaceExpr(x.X, true)
+		if bl.tab.Kind(bl.b.PlaceType(p)) == types.KMutSlice {
+			return mir.Rvalue{Kind: mir.RvSlice, Borrow: mir.Exclusive, Origin: mir.OriginPlain, Place: p, Type: t}
+		}
+		dp := bl.deref(p, at)
+		return mir.Rvalue{Kind: mir.RvSlice, Borrow: mir.Exclusive, Origin: mir.OriginPlain, Place: dp, Type: t}
+	}
+	source.ICEf(at, "lower: reborrow kind %d", rb)
+	return mir.Rvalue{}
 }
 
 var binOps = map[ast.TokenKind]mir.BinOp{
@@ -730,9 +781,15 @@ func (bl *builder) inert(e ast.Expr) bool {
 		}
 	case *ast.CallExpr:
 		// xs.Len() on a slice, array or str is RvLen: it reads xs only.
-		if c := bl.in.Call(x.ID()); c.Kind == CallBuiltin && c.Builtin == BLen && len(x.Args) == 0 {
-			if r := recvExpr(x); r != nil {
-				return bl.inert(r)
+		// Zero[T]() / Zero() reads and writes nothing.
+		if c := bl.in.Call(x.ID()); c.Kind == CallBuiltin && len(x.Args) == 0 {
+			if c.Builtin == BZero {
+				return true
+			}
+			if c.Builtin == BLen {
+				if r := recvExpr(x); r != nil {
+					return bl.inert(r)
+				}
 			}
 		}
 	case *ast.IndexExpr:

@@ -79,6 +79,9 @@ type documentParams struct {
 type codeActionParams struct {
 	TextDocument textDocumentIdentifier `json:"textDocument"`
 	Range        Range                  `json:"range"`
+	Context      struct {
+		Only []string `json:"only"`
+	} `json:"context"`
 }
 
 type cancelParams struct {

@@ -524,7 +524,7 @@ func proveNonNeg(cfg *Config, b *mir.Body, g *vcfg, sites []tailRecSite) bool {
 		switch rv.Kind {
 		case mir.RvUse:
 			return evalOp(st, rv.A)
-		case mir.RvLen, mir.RvSizeOf, mir.RvAlignOf, mir.RvFieldCount:
+		case mir.RvLen, mir.RvSizeOf, mir.RvAlignOf, mir.RvFieldCount, mir.RvZero:
 			return nnNonNeg
 		case mir.RvCast:
 			if rv.Cast == mir.CastLossless || rv.Cast == mir.CastChecked {

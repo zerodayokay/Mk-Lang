@@ -262,6 +262,8 @@ func (k BoundKind) String() string {
 		return "Fields"
 	case BoundFreeze:
 		return "Freeze"
+	case BoundZero:
+		return "Zero"
 	}
 	return "bound(" + strconv.Itoa(int(k)) + ")"
 }

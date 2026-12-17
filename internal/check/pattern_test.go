@@ -170,12 +170,17 @@ func TestBindingModes(t *testing.T) {
 
 func TestE0408_PatternLeftovers(t *testing.T) {
 	t.Parallel()
-	const holder = "enum H {\n\tFull(c: Cell[int], n: int)\n\tEmpty\n}\n\n"
+	const linHolder = "linear struct L {\n\tk: int\n}\n\nenum H {\n\tFull(l: L, n: int)\n\tEmpty\n}\n\n"
+	const uniqHolder = "enum U {\n\tFull(c: Cell[int], n: int)\n\tEmpty\n}\n\n"
 	runBodyCases(t, []bodyCase{
-		{"left out", holder + "F(h: H) {\n\tmatch h {\n\t\t.Full(n) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", "E0408@8:3"},
-		{"wildcard", holder + "F(h: H) {\n\tmatch h {\n\t\t.Full(c: _, n) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", "E0408@8:12"},
-		{"by reference", holder + "F(h: H) {\n\tmatch &h {\n\t\t.Full(n) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", ""},
-		{"bound", holder + "F(h: H) {\n\tmatch h {\n\t\t.Full(c, n) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", ""},
+		{"linear left out", linHolder + "F(h: H) {\n\tmatch h {\n\t\t.Full(n) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", "E0408@12:3"},
+		{"linear left out rest", linHolder + "F(h: H) {\n\tmatch h {\n\t\t.Full(n, ..) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", "E0408@12:3"},
+		{"linear omitted zero fields", linHolder + "F(h: H) {\n\tmatch h {\n\t\t.Full {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", "E0408@12:3"},
+		{"linear wildcard", linHolder + "F(h: H) {\n\tmatch h {\n\t\t.Full(l: _, n) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", "E0408@12:12"},
+		{"linear by reference", linHolder + "F(h: H) {\n\tmatch &h {\n\t\t.Full(n) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", ""},
+		{"linear bound", linHolder + "F(h: H) {\n\tmatch h {\n\t\t.Full(l, n) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", ""},
+		{"unique left out allowed", uniqHolder + "F(u: U) {\n\tmatch u {\n\t\t.Full(n, ..) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", ""},
+		{"unique wildcard allowed", uniqHolder + "F(u: U) {\n\tmatch u {\n\t\t.Full(c: _, n) {\n\t\t}\n\t\t.Empty {\n\t\t}\n\t}\n}\n", ""},
 	})
 }
 

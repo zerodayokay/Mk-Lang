@@ -264,10 +264,10 @@ H() {
 		}
 		for _, fx := range d.Fixes {
 			for _, ed := range fx.Edits {
-				if ed.Text == "&*" && strings.Contains(fx.Why, "`[]T`") {
+				if ed.Text == "&" && ed.Span.Start == ed.Span.End && strings.Contains(fx.Why, "`[]T`") {
 					foundP = true
 				}
-				if ed.Text == "&" && strings.Contains(fx.Why, "`[]T`") {
+				if ed.Text == "&" && ed.Span.Start < ed.Span.End && strings.Contains(fx.Why, "`[]T`") {
 					foundMut = true
 				}
 			}

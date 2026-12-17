@@ -85,6 +85,11 @@ func Validate(f *File, text string) error {
 				err = fmt.Errorf("MatchStmt at %v: X and Scrutinees[0] disagree", n.Span())
 				return
 			}
+		case *BindCond:
+			if (node.Name == nil) == (node.Pat == nil) {
+				err = fmt.Errorf("BindCond at %v: must have exactly one of Name or Pat", n.Span())
+				return
+			}
 		case *InHead:
 			if node.Value == nil && len(node.Values) > 0 {
 				err = fmt.Errorf("InHead at %v: Values without Value", n.Span())

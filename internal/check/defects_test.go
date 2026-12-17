@@ -9,8 +9,6 @@ package check
 import (
 	"strings"
 	"testing"
-
-	"mk/internal/diag"
 )
 
 // TestChatDiscardElseValue: under `_ =`, an else handler on
@@ -50,16 +48,21 @@ func TestPackSameNameErrorsFromTwoModules(t *testing.T) {
 	}
 }
 
-// TestE0305_LoopHeadNoRest: E0305 on a for head's destructured variable
-// does not suggest `..`, which the for head refuses (E0101); a
-// destructuring binding still does.
-func TestE0305_LoopHeadNoRest(t *testing.T) {
+// TestE0305_LoopHeadAllowsRest: a for head's destructured variable supports
+// `..`, so leaving a field out without `..` suggests `..`, and writing `..`
+// compiles cleanly.
+func TestE0305_LoopHeadAllowsRest(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, true)
 	b := checkBody(t, w, "E0305@2:6", "F(ps: [](x: int, y: int)) {\n\tfor (x) in ps {\n\t\t_ = x\n\t}\n}\n")
+	found := false
 	for _, d := range b.bodyDiags(t) {
-		if len(d.Alternatives) != 0 || strings.Contains(d.Message, "..") {
-			t.Errorf("E0305 in a for head suggests `..`: %s", dump(w, []*diag.Diagnostic{d}))
+		if strings.Contains(d.Message, "..") {
+			found = true
 		}
 	}
+	if !found {
+		t.Errorf("E0305 in a for head did not mention `..`: %s", dump(w, b.bodyDiags(t)))
+	}
+	checkBody(t, newWorld(t, true), "", "F(ps: [](x: int, y: int)) {\n\tfor (x, ..) in ps {\n\t\t_ = x\n\t}\n}\n")
 }

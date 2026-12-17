@@ -352,6 +352,8 @@ const (
 	// CAParam) at type Type: a const type parameter used as a value. mono
 	// substitutes it like every ConstArg.
 	RvConstArg
+	// RvZero is the all-zero bit pattern of Type (Type must be zero-valid).
+	RvZero
 )
 
 // FnRef names a function and a range of Body.GenericArgs.
@@ -423,7 +425,7 @@ type Statement struct {
 func (k RvalueKind) String() string {
 	names := [...]string{"use", "ref", "slice", "unary", "binary", "cast", "aggregate", "repeat", "len",
 		"discriminant", "fnref", "globalref", "constref", "sizeof", "alignof", "fieldcount", "typeis", "fieldname",
-		"constarg"}
+		"constarg", "zero"}
 	if int(k) < len(names) {
 		return names[k]
 	}

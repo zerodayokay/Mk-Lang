@@ -47,10 +47,11 @@ func joinf(n int, f func(i int) string) string {
 	var b strings.Builder
 	for i := 0; i < n; i++ {
 		if i > 0 {
-			b.WriteString(", ")
-		}
-		if i > 0 && i%8 == 0 {
-			b.WriteString("\n    ")
+			if i%8 == 0 {
+				b.WriteString(",\n    ")
+			} else {
+				b.WriteString(", ")
+			}
 		}
 		b.WriteString(f(i))
 	}

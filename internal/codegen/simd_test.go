@@ -332,6 +332,12 @@ func TestEveryDeclaredIntrinsicLowered(t *testing.T) {
 		if strings.Contains(line, "{") || strings.HasPrefix(line, "//") {
 			continue
 		}
+		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+			line = joinMultilineDecl(sc, line)
+			if strings.Contains(line, "{") {
+				continue
+			}
+		}
 		mm := decl.FindStringSubmatch(line)
 		if mm == nil {
 			continue

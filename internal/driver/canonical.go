@@ -7,8 +7,9 @@
 // checks clean, plus the helpers applyProven, disjointRanges, unitBodies
 // and IsRewriteRound.
 //
-// How: canonicalRounds runs value-arm, for-in, error-format and
-// manifest-empty, in that order; short form runs after them in Fix, and the
+// How: canonicalRounds runs value-arm, the v0.14.0 rounds (field-shorthand,
+// reborrow, zero-init, else-jump, for-bind in canonical_v014.go), for-in,
+// error-format and manifest-empty, in that order; short form runs after them in Fix, and the
 // release round (canonical_release.go) runs on E0701 with the checking
 // rounds. Each round proposes text edits; the whole round is applied and
 // the package rechecked, and when the result is not clean each edit is
@@ -21,6 +22,7 @@
 package driver
 
 import (
+	"slices"
 	"sort"
 
 	"mk/internal/ast"
@@ -36,9 +38,17 @@ type canonicalRound struct {
 }
 
 // canonicalRounds are the built rounds, in the order they run (short form
-// runs after them, in Fix).
+// runs after them, in Fix). Expression-shortening rounds run before `else-jump`,
+// which runs before `for-bind` (since collapsing an inner braced `else` can make
+// a `for` loop's optional expression single-line), which runs before `for-in`,
+// and `field-shorthand` runs before `error-format`, so one run reaches a fixed point.
 var canonicalRounds = []canonicalRound{
 	{"value-arm", (*Session).valueArms},
+	{"field-shorthand", (*Session).fieldShorthands},
+	{"reborrow", (*Session).reborrowElisions},
+	{"zero-init", (*Session).zeroInits},
+	{"else-jump", (*Session).elseJumps},
+	{"for-bind", (*Session).forBinds},
 	{"for-in", (*Session).forIns},
 	{"error-format", (*Session).errorFormats},
 	// A std.pkg field holding its empty value leaves pkg.mk
@@ -108,42 +118,43 @@ func disjointRanges(cands []fixCand) []fixCand {
 }
 
 // applyProven applies cands together and keeps them when the package still
-// checks clean; otherwise each alone, in order, keeping those after which
-// it still checks clean. It returns the kept candidates and the last clean
-// result.
+// checks clean; otherwise bisects (higher offsets first, so kept edits never
+// shift earlier spans in the same file) to isolate failing candidates in
+// O(log N) checks. It returns the kept candidates and the last clean result.
 func applyProven(cands []fixCand, ov *overlay, check func() (Result, *Session, error)) ([]fixCand, Result, *Session, error) {
+	if len(cands) == 0 {
+		return nil, Result{}, nil, nil
+	}
 	saved := ov.snapshot()
-	ov.apply(nonOverlapping(cands))
+	batch := nonOverlapping(cands)
+	ov.apply(batch)
 	nres, ns, err := check()
 	if err != nil {
 		ov.restore(saved)
 		return nil, Result{}, nil, err
 	}
-	if len(nres.Report.Diags) == 0 && len(nonOverlapping(cands)) == len(cands) {
-		return cands, nres, ns, nil
+	if len(nres.Report.Diags) == 0 && len(batch) == len(cands) {
+		return slices.Clone(cands), nres, ns, nil
 	}
 	ov.restore(saved)
-	var kept []fixCand
-	var last Result
-	var lastS *Session
-	// Last offset first: a kept edit then never moves the text a later
-	// candidate (earlier in its file) points at.
-	for k := len(cands) - 1; k >= 0; k-- {
-		c := cands[k]
-		before := ov.snapshot()
-		ov.apply([]fixCand{c})
-		r, s2, err := check()
-		if err != nil {
-			ov.restore(before)
-			return kept, last, lastS, err
-		}
-		if len(r.Report.Diags) == 0 {
-			kept, last, lastS = append(kept, c), r, s2
-			continue
-		}
-		ov.restore(before)
+	if len(cands) == 1 {
+		return nil, Result{}, nil, nil
 	}
-	return kept, last, lastS, nil
+	mid := len(cands) / 2
+	// Higher offsets first: a kept edit in the right half never moves the text
+	// an earlier candidate in the left half points at.
+	rightKept, rres, rs, err := applyProven(cands[mid:], ov, check)
+	if err != nil {
+		return nil, Result{}, nil, err
+	}
+	leftKept, lres, ls, err := applyProven(cands[:mid], ov, check)
+	if err != nil {
+		return rightKept, rres, rs, err
+	}
+	if len(leftKept) == 0 {
+		return rightKept, rres, rs, nil
+	}
+	return append(slices.Clone(leftKept), rightKept...), lres, ls, nil
 }
 
 // unitBodies calls f with every typed body of the package's own modules

@@ -1,7 +1,7 @@
 // verdict: ok
 // note: TestDiffEvalNative (internal/corpus) runs every function named Case<Name> through the evaluator and natively, one process per case, and compares the value bytes or the panic code
 
-// The helpers (Max, Min, Zero, ...) hide each operand behind a call, so no check can fold a case
+// The helpers (Max, Min, ZeroVal, ...) hide each operand behind a call, so no check can fold a case
 // to a constant before the evaluator or the native code runs it. Cases whose name ends in Trap are
 // expected to panic in both (E0901 with facts.panic in the evaluator, exit 101 natively); the
 // others return a value. No expected value is written here: the two executions are each other's
@@ -29,7 +29,7 @@ Min(): i64 {
     return -9223372036854775807 - 1
 }
 
-Zero(): i64 {
+ZeroVal(): i64 {
     return 0
 }
 
@@ -102,11 +102,11 @@ CaseRemSign(): int {
 }
 
 CaseDivZeroTrap(): i64 {
-    return 7 / Zero()
+    return 7 / ZeroVal()
 }
 
 CaseRemZeroTrap(): i64 {
-    return 7 % Zero()
+    return 7 % ZeroVal()
 }
 
 CaseDivMinTrap(): i64 {

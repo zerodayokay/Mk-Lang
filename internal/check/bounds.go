@@ -78,6 +78,8 @@ func (c *Checker) satisfiesDepth(env *Env, t types.TypeID, b types.Bound, rec re
 		return c.FactsIn(env, t).Share
 	case types.BoundFreeze:
 		return c.meetsFreezeBound(env, t, rec)
+	case types.BoundZero:
+		return c.zeroValid(env, t, rec, map[types.TypeID]bool{})
 	case types.BoundFields:
 		return c.fieldsSatisfy(env, t, b, rec, depth)
 	}

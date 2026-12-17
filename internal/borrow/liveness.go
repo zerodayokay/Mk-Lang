@@ -265,6 +265,8 @@ func (c *checker) rvalueUses(rv *mir.Rvalue, buf []uint32) []uint32 {
 		for _, o := range c.body.Operands[rv.Ops.Start:rv.Ops.End()] {
 			buf = c.operandUses(o, buf)
 		}
+	case mir.RvZero:
+		// Reads no places.
 	}
 	return buf
 }

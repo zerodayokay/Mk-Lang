@@ -10,7 +10,9 @@
 
 package ast
 
-// ElseExpr is Or "else" [ Name ] Block: handle the error of a fallible call.
+import "mk/internal/source"
+
+// ElseExpr is Or "else" [ Name ] ( Block | ControlStmt ): handle the error of a fallible call.
 type ElseExpr struct {
 	Base
 	X       Expr
@@ -66,11 +68,13 @@ type SliceExpr struct {
 	Hi Expr // nil when absent
 }
 
-// CallExpr is Fun "(" [ Args ] ")".
+// CallExpr is Fun "(" [ Args ] [ ".." "zero" ] ")".
 type CallExpr struct {
 	Base
-	Fun  Expr
-	Args []*Arg
+	Fun          Expr
+	Args         []*Arg
+	RestZero     bool        // true when ", ..zero" or "..zero" fills omitted fields with zero
+	RestZeroSpan source.Span // span of "..zero" when RestZero is true
 }
 
 // Arg is [ Name ":" ] Expr. A named argument is struct construction.

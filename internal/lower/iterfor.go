@@ -124,11 +124,11 @@ func (bl *builder) loopPattern(rp *ast.RecordPat, elem mir.Place, take bool, at 
 		v = mir.Copy(elem)
 	}
 	bl.assign(bl.b.Place(l), use(v), at)
+	bl.pushFrame(at)
 	dt := &destructTake{}
 	bl.destructureInto(rp, bl.b.Place(l), false, dt)
-	if dt.took || bl.plain(t, at) || !dt.has {
-		return
+	if !dt.took && !bl.plain(t, at) {
+		bl.finishDestructTake(bl.b.Place(l), dt, at)
 	}
-	h := bl.newTemp(bl.b.PlaceType(dt.leaf), dt.at)
-	bl.assign(bl.b.Place(h), use(mir.Move(dt.leaf)), dt.at)
+	bl.popFrame()
 }

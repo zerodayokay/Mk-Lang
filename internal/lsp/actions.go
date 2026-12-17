@@ -158,8 +158,10 @@ func importInsertAt(text string, ct []token) int {
 	return at
 }
 
-// fillMatchAction adds the missing arms of a `match x {` in the range,
-// when x's declared type is an enum the scan finds.
+// fillMatchAction adds the missing arms of a `match <expr> {` in the range:
+// supports enums (including open enums needing `_`), `?T` optionals (`some(v)`
+// / `none`), `E!T` error unions (`ok(v)` / `err(e)`), and non-local scrutinees
+// (`match f() {`, `match p.kind {`) via compiler TypeAt.
 func (s *Server) fillMatchAction(f srcFile, rng Range) (codeAction, bool) {
 	u8 := s.utf8.Load()
 	text := f.text.s
@@ -168,28 +170,126 @@ func (s *Server) fillMatchAction(f srcFile, rng Range) (codeAction, bool) {
 	lineA := strings.LastIndexByte(text[:from], '\n') + 1
 	lineB := lineEnd(text, to)
 	for k, t := range ct {
-		if t.Start < lineA || t.Start > lineB || word(text, ct, k) != "match" || !isIdent(ct, k+1) {
+		if t.Start < lineA || t.Start > lineB || word(text, ct, k) != "match" || k+1 >= len(ct) {
 			continue
 		}
-		open := k + 2
-		for open < len(ct) && word(text, ct, open) != "{" {
+		open := k + 1
+		d := 0
+		for open < len(ct) {
+			w := word(text, ct, open)
+			if w == "{" && d == 0 {
+				break
+			}
+			d = max(0, d+depthDelta(text, ct[open]))
 			open++
 		}
-		if open >= len(ct) {
+		if open <= k+1 || open >= len(ct) {
 			return codeAction{}, false
 		}
 		end := matching(text, ct, open)
-		c := cursor{f: f, ct: ct, i: k + 1, name: word(text, ct, k+1)}
-		a, b := itemOf(text, ct, k+1)
+		// Determine scrutinee type: compiler TypeAt on full scrutinee expression
+		// first (handles calls `f()`, fields `p.kind`, indexing `xs[0]`, `?T`, `E!T`),
+		// falling back to lexical localDecl when unchecked.
 		typ := ""
-		if at, ok := localDecl(text, ct, a, b, ct[k+1].Start, c.name); ok {
-			typ = s.localType(c, at, a, b)
+		if ctType, ok := s.typeAt(f, ct[open-1].End); ok && ctType != "" {
+			typ = strings.TrimSpace(ctType)
+		}
+		if typ == "" && isIdent(ct, k+1) && open == k+2 {
+			c := cursor{f: f, ct: ct, i: k + 1, name: word(text, ct, k+1)}
+			a, b := itemOf(text, ct, k+1)
+			if at, ok := localDecl(text, ct, a, b, ct[k+1].Start, c.name); ok {
+				typ = s.localType(c, at, a, b)
+			}
 		}
 		if typ == "" {
 			return codeAction{}, false
 		}
-		tc := cursor{f: f, ct: ct, i: k + 1, name: lastSegment(typ)}
-		if q, _, ok := strings.Cut(typ, "."); ok && q != tc.name {
+		typ = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(typ, "&"), "mut "))
+
+		lineStart := strings.LastIndexByte(text[:ct[k].Start], '\n') + 1
+		indentEnd := lineStart
+		for indentEnd < len(text) && (text[indentEnd] == ' ' || text[indentEnd] == '\t') {
+			indentEnd++
+		}
+		indent := text[lineStart:indentEnd]
+		inner := indent + "    "
+		singleLine := ct[open].End <= ct[end].Start && !strings.Contains(text[ct[open].End:ct[end].Start], "\n")
+		makeAction := func(n int, arms string) (codeAction, bool) {
+			if n == 0 {
+				return codeAction{}, false
+			}
+			var rngEdit Range
+			newText := arms
+			if singleLine {
+				if open+1 == end {
+					rngEdit = Range{Start: f.text.pos(ct[open].End, u8), End: f.text.pos(ct[end].Start, u8)}
+				} else {
+					pEnd := f.text.pos(ct[end].Start, u8)
+					rngEdit = Range{Start: pEnd, End: pEnd}
+				}
+				newText = "\n" + arms + indent
+			} else {
+				closeLine := strings.LastIndexByte(text[:ct[end].Start], '\n') + 1
+				p := f.text.pos(closeLine, u8)
+				rngEdit = Range{Start: p, End: p}
+			}
+			return codeAction{Title: "Fill match arms (" + itoa(n) + ")", Kind: "quickfix",
+				Edit: &workspaceEdit{Changes: map[string][]textEdit{s.uriOf(f.path): {{Range: rngEdit, NewText: newText}}}}}, true
+		}
+
+		// Collect top-level pattern heads already present inside match { ... }.
+		haveDot := map[string]bool{}
+		haveHead := map[string]bool{}
+		bd := 0
+		for j := open + 1; j < end; j++ {
+			if bd == 0 {
+				w := word(text, ct, j)
+				if w == "." && isIdent(ct, j+1) {
+					haveDot[word(text, ct, j+1)] = true
+				} else if isIdent(ct, j) && (j == open+1 || word(text, ct, j-1) == "}" || word(text, ct, j-1) == "|") {
+					haveHead[w] = true
+				}
+			}
+			bd = max(0, bd+depthDelta(text, ct[j]))
+		}
+
+		// Case 1: Optional `?T` -> `some(v)` and `none`.
+		if strings.HasPrefix(typ, "?") {
+			var b2 strings.Builder
+			n := 0
+			if !haveHead["some"] && !haveHead["_"] {
+				n++
+				b2.WriteString(inner + "some(v) {\n" + inner + "}\n")
+			}
+			if !haveHead["none"] && !haveHead["_"] {
+				n++
+				b2.WriteString(inner + "none {\n" + inner + "}\n")
+			}
+			return makeAction(n, b2.String())
+		}
+
+		// Case 2: Error union `E!T` -> `ok(v)` and `err(e)`.
+		if topLevelBang(typ) > 0 {
+			var b2 strings.Builder
+			n := 0
+			if !haveHead["ok"] && !haveHead["_"] {
+				n++
+				b2.WriteString(inner + "ok(v) {\n" + inner + "}\n")
+			}
+			if !haveHead["err"] && !haveHead["_"] {
+				n++
+				b2.WriteString(inner + "err(e) {\n" + inner + "}\n")
+			}
+			return makeAction(n, b2.String())
+		}
+
+		// Case 3: Enum (including `open enum` which also needs a `_` arm).
+		cleanTyp := typ
+		if br := strings.IndexByte(cleanTyp, '['); br >= 0 {
+			cleanTyp = cleanTyp[:br]
+		}
+		tc := cursor{f: f, ct: ct, i: k + 1, name: lastSegment(cleanTyp)}
+		if q, _, ok := strings.Cut(cleanTyp, "."); ok && q != tc.name {
 			tc.qual = q
 		}
 		var enum hit
@@ -203,22 +303,10 @@ func (s *Server) fillMatchAction(f srcFile, rng Range) (codeAction, bool) {
 		if !found {
 			return codeAction{}, false
 		}
-		// The arms present: `.Name` at the start of a line in the body.
-		have := map[string]bool{}
-		d := 0
-		for j := open + 1; j < end; j++ {
-			if d == 0 && word(text, ct, j) == "." && isIdent(ct, j+1) {
-				have[word(text, ct, j+1)] = true
-			}
-			d = max(0, d+depthDelta(text, ct[j]))
-		}
-		lineStart := strings.LastIndexByte(text[:ct[k].Start], '\n') + 1
-		indent := text[lineStart:ct[k].Start]
-		inner := indent + "    "
 		var b2 strings.Builder
 		n := 0
 		for _, v := range enum.decl.Children {
-			if v.Kind != symEnumMember || have[v.Name] {
+			if v.Kind != symEnumMember || haveDot[v.Name] {
 				continue
 			}
 			n++
@@ -232,14 +320,12 @@ func (s *Server) fillMatchAction(f srcFile, rng Range) (codeAction, bool) {
 			}
 			b2.WriteString(" {\n" + inner + "}\n")
 		}
-		if n == 0 {
-			return codeAction{}, false
+		enumHead := enum.f.text.s[enum.decl.Start:enum.decl.NameStart]
+		if strings.Contains(enumHead, "open ") && !haveHead["_"] {
+			n++
+			b2.WriteString(inner + "_ {\n" + inner + "}\n")
 		}
-		// Insert before the closing brace's line.
-		closeLine := strings.LastIndexByte(text[:ct[end].Start], '\n') + 1
-		p := f.text.pos(closeLine, u8)
-		return codeAction{Title: "Fill match arms (" + itoa(n) + ")", Kind: "quickfix",
-			Edit: &workspaceEdit{Changes: map[string][]textEdit{s.uriOf(f.path): {{Range: Range{Start: p, End: p}, NewText: b2.String()}}}}}, true
+		return makeAction(n, b2.String())
 	}
 	return codeAction{}, false
 }

@@ -224,6 +224,9 @@ func (s *Server) kindsFresh(r *root, hits []hit) bool {
 // nameClasses classes each identifier token of a file that the six
 // highlighter classes leave out, with its modifiers, by token start.
 func (s *Server) nameClasses(r *root, f srcFile) map[int][2]int {
+	if out, ok := s.compilerNameClasses(r, f); ok {
+		return out
+	}
 	text := f.text.s
 	info := f.fileInfo()
 	ct := info.ct
@@ -360,12 +363,13 @@ func (s *Server) semanticData(f srcFile) []uint32 {
 	for _, t := range f.toks {
 		cl := class(text, t)
 		mods := 0
-		if cl == classNone {
-			nc, ok := names[t.Start]
-			if !ok {
-				continue
+		if cl == classNone || cl == classFlow {
+			if nc, ok := names[t.Start]; ok {
+				cl, mods = tokClass(nc[0]), nc[1]
 			}
-			cl, mods = tokClass(nc[0]), nc[1]
+		}
+		if cl == classNone {
+			continue
 		}
 		for a := t.Start; a < t.End; {
 			b := a

@@ -1,4 +1,4 @@
-// verdict: reject E0402
+// verdict: reject E0408
 // rule: R2
 // note: taking one nested linear struct apart does not permit discarding its sibling
 linear struct Ticket {
@@ -11,6 +11,6 @@ linear struct Two {
 }
 
 Drop(w: Two): int {
-    Two(a: Ticket(id), b: _) := w // <- E0402
+    Two(a: Ticket(id), b: _) := w // <- E0408
     return id
 }

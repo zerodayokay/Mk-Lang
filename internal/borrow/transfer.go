@@ -1021,9 +1021,11 @@ func (c *checker) rvalueOne(st *state, ctx *stmtCtx, s *mir.Statement) setID {
 		// A fn value of a generic instance: the instance is judged here, as
 		// a call of it would be (sharedfail.go).
 		c.instanceCells(ctx, rv.Fn)
+	case mir.RvZero:
+		return emptySet
 	}
 	// RvFnRef, RvSizeOf, RvAlignOf, RvFieldCount, RvTypeIs, RvFieldName,
-	// RvConstArg: hold nothing.
+	// RvConstArg, RvZero: hold nothing.
 	return emptySet
 }
 

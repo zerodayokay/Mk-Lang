@@ -506,3 +506,64 @@ func TestSyntaxInFunctionBody(t *testing.T) {
 		t.Errorf("stderr:\n%s", errOut)
 	}
 }
+
+// TestV014Session: v0.14.0 forms evaluate cleanly in a live REPL session:
+// field shorthand Point(x, y), Foo(a: 1, ..zero), Zero[int](), for var x := opt,
+// bare `else return` and `else` value, and effect-modified declarations.
+func TestV014Session(t *testing.T) {
+	t.Parallel()
+	script := `struct Point {
+    x: int
+    y: int
+}
+MakePoint(x: int, y: int): Point {
+    return Point(x, y)
+}
+MakePoint(3, 4).x + MakePoint(3, 4).y
+struct Foo {
+    a: int
+    b: int
+}
+Foo(a: 1, ..zero).a
+Foo(a: 1, ..zero).b
+Zero[int]()
+:type Zero[i32]()
+:query sig Zero
+Maybe(n: int): ?int {
+    if n > 0 {
+        return some(n)
+    }
+    return none
+}
+Inc(n: int): int {
+    x := Maybe(n) else return -1
+    return x + 1
+}
+Inc(5)
+Inc(0)
+Maybe(0) else
+{
+    42
+}
+SumDown(n: int): int {
+    var cur := Maybe(n)
+    var total := 0
+    for var x := cur {
+        total += x
+        x -= 1
+        cur = Maybe(x)
+    }
+    return total
+}
+SumDown(4)
+noalloc Double(x: int): int {
+    return x * 2
+}
+Double(21)
+`
+	out, errOut, code := pipeSession(t, standalone(t), script)
+	if code != 0 || strings.Contains(errOut, "<repl") {
+		t.Fatalf("status %d, stderr:\n%s", code, errOut)
+	}
+	wantLines(t, out, "7", "1", "0", "0", "i32", "Zero[T: Zero](): T", "6", "-1", "42", "10", "42")
+}

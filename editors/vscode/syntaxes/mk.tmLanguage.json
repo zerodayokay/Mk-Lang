@@ -343,8 +343,8 @@
       ]
     },
     "method-declaration": {
-      "comment": "A method at the top level: [export] [unsafe] Type[params].Name(",
-      "match": "^(?:(export)\\s+)?(?:(unsafe)\\s+)?(?:(naked)\\s+)?(?!(?:import|export|struct|enum|error|interface|impl|type|const|var|linear|view|gen|quote|test|extern|if|else|for|in|match|return|break|continue|defer|onerr|fail|try|scope|go|unsafe|asm|become|mut|fn|is|requires|ensures|invariant|packed|align)\\b)([A-Za-z_][A-Za-z0-9_]*)(\\[[^\\]]*\\])?(\\.)([A-Za-z_][A-Za-z0-9_]*)(?=\\s*[\\[(])",
+      "comment": "A method at the top level: [export] [unsafe] [naked] [effects...] Type[params].Name(",
+      "match": "^(?:(export)\\s+)?(?:(unsafe)\\s+)?(?:(naked)\\s+)?((?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects)\\s+)*)(?!(?:import|export|struct|enum|error|interface|impl|type|const|var|linear|view|gen|quote|test|extern|if|else|for|in|match|return|break|continue|defer|onerr|fail|try|scope|go|unsafe|asm|become|mut|fn|is|requires|ensures|invariant|packed|align)\\b)([A-Za-z_][A-Za-z0-9_]*)(\\[[^\\]]*\\])?(\\.)([A-Za-z_][A-Za-z0-9_]*)(?=\\s*[\\[(])",
       "captures": {
         "1": {
           "name": "storage.modifier.export.mk"
@@ -356,26 +356,34 @@
           "name": "storage.modifier.mk"
         },
         "4": {
-          "name": "entity.name.type.mk"
+          "patterns": [
+            {
+              "name": "storage.modifier.effect.mk",
+              "match": "\\b(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects)\\b"
+            }
+          ]
         },
         "5": {
+          "name": "entity.name.type.mk"
+        },
+        "6": {
           "patterns": [
             {
               "include": "#type-parameters"
             }
           ]
         },
-        "6": {
+        "7": {
           "name": "punctuation.accessor.mk"
         },
-        "7": {
+        "8": {
           "name": "entity.name.function.mk"
         }
       }
     },
     "function-declaration": {
-      "comment": "A function at the top level, with no keyword: [export] [unsafe] [naked] [extern [\"abi\"]] [naked] Name[params](",
-      "match": "^(?:(export)\\s+)?(?:(unsafe)\\s+)?(?:(naked)\\s+)?(?:(extern)\\s+(?:(\"[^\"]*\")\\s+)?)?(?:(naked)\\s+)?(?!(?:import|export|struct|enum|error|interface|impl|type|const|var|linear|view|gen|quote|test|extern|if|else|for|in|match|return|break|continue|defer|onerr|fail|try|scope|go|unsafe|asm|become|mut|fn|is|requires|ensures|invariant|packed|align)\\b)([A-Za-z_][A-Za-z0-9_]*)(?=\\s*[\\[(])",
+      "comment": "A function at the top level, with no keyword: [export] [unsafe] [naked] [extern [\"abi\"]] [naked] [effects...] Name[params](",
+      "match": "^(?:(export)\\s+)?(?:(unsafe)\\s+)?(?:(naked)\\s+)?(?:(extern)\\s+(?:(\"[^\"]*\")\\s+)?)?(?:(naked)\\s+)?((?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects)\\s+)*)(?!(?:import|export|struct|enum|error|interface|impl|type|const|var|linear|view|gen|quote|test|extern|if|else|for|in|match|return|break|continue|defer|onerr|fail|try|scope|go|unsafe|asm|become|mut|fn|is|requires|ensures|invariant|packed|align)\\b)([A-Za-z_][A-Za-z0-9_]*)(?=\\s*[\\[(])",
       "captures": {
         "1": {
           "name": "storage.modifier.export.mk"
@@ -396,6 +404,14 @@
           "name": "storage.modifier.mk"
         },
         "7": {
+          "patterns": [
+            {
+              "name": "storage.modifier.effect.mk",
+              "match": "\\b(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects)\\b"
+            }
+          ]
+        },
+        "8": {
           "name": "entity.name.function.mk"
         }
       }
@@ -522,6 +538,14 @@
             {
               "name": "keyword.other.fuel.mk",
               "match": "\\bfuel\\b(?=\\s+[0-9])"
+            },
+            {
+              "name": "storage.modifier.effect.mk",
+              "match": "\\b(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects)\\b(?=\\s+(?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects)\\b|fn\\s*\\(|[A-Z]))"
+            },
+            {
+              "name": "keyword.other.validity.mk",
+              "match": "\\b(?:valid_until|invalidates)\\b(?=\\s+[a-z_][A-Za-z0-9_]*\\.[a-z_][A-Za-z0-9_]*)"
             }
           ]
         }
@@ -546,8 +570,12 @@
           "match": "\\b(?:Assert|Panic|Cast|Trunc|SizeOf|AlignOf|fields)\\b"
         },
         {
+          "name": "support.function.builtin.mk",
+          "match": "(?<!\\.)\\bZero\\b(?=\\s*[\\[(])"
+        },
+        {
           "name": "support.type.builtin.mk",
-          "match": "\\b(?:Target|Plain|Send|Share|Freeze|Fields|EvalArena)\\b"
+          "match": "\\b(?:Target|Plain|Send|Share|Freeze|Fields|EvalArena)\\b|(?<!\\.)\\bZero\\b"
         },
         {
           "name": "storage.type.primitive.mk",
@@ -557,7 +585,7 @@
     },
     "type-annotation": {
       "comment": "x: T, ): T and the like. := is a bind, not an annotation.",
-      "match": "(:)(?!=)\\s*((?:(?:&|\\*|\\?|\\[\\]|\\[[0-9_A-Za-z]+\\]|mut\\s+|view\\s+)\\s*)*)(?:([a-z_][A-Za-z0-9_]*)(\\.))?([A-Z][A-Za-z0-9_]*)(!(?=[A-Za-z_&\\[(?*]))?",
+      "match": "(:)(?!=)\\s*((?:(?:&|\\*|\\?|\\[\\]|\\[[0-9_A-Za-z]+\\]|mut\\s+|view\\s+)\\s*)*)(?:([a-z_][A-Za-z0-9_]*)(\\.)([A-Z][A-Za-z0-9_]*)|(?!(?:Target|Plain|Send|Share|Freeze|Fields|EvalArena|Zero)\\b)([A-Z][A-Za-z0-9_]*))(!(?=[A-Za-z_&\\[(?*]))?",
       "captures": {
         "1": {
           "name": "punctuation.separator.annotation.mk"
@@ -588,6 +616,9 @@
           "name": "entity.name.type.mk"
         },
         "6": {
+          "name": "entity.name.type.mk"
+        },
+        "7": {
           "name": "keyword.operator.error-union.mk"
         }
       }
@@ -625,6 +656,18 @@
         {
           "name": "keyword.operator.variadic.mk",
           "match": "\\.\\.\\."
+        },
+        {
+          "comment": "Zero-rest fill in construction: ..zero; never highlights a plain variable named zero or a range like 0..zero.",
+          "match": "(?<![A-Za-z0-9_.)\\]\\[])(\\.\\.)(zero)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.range.mk"
+            },
+            "2": {
+              "name": "constant.language.mk"
+            }
+          }
         },
         {
           "name": "keyword.operator.range.mk",

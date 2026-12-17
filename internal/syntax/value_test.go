@@ -131,12 +131,24 @@ func TestNoE1218(t *testing.T) {
 
 func TestForPatternHeads(t *testing.T) {
 	t.Parallel()
-	cases := []struct{ name, head, key, value, pat string }{
-		{"pair", "(key, value) in m.Iter()", "", "", "key value"},
-		{"renamed", "(a: x, b: y) in it", "", "", "a b"},
-		{"index and pattern", "i, (a, b) in xs", "i", "", "a b"},
-		{"plain", "x in xs", "x", "", ""},
-		{"index", "i, x in xs", "i", "x", ""},
+	cases := []struct {
+		name, head, key, value, path, pat string
+		rest, elems                       bool
+	}{
+		{name: "pair", head: "(key, value) in m.Iter()", pat: "key value"},
+		{name: "renamed", head: "(a: x, b: y) in it", pat: "a b"},
+		{name: "index and pattern", head: "i, (a, b) in xs", key: "i", pat: "a b"},
+		{name: "record rest", head: "(a, ..) in ps", pat: "a", rest: true},
+		{name: "struct", head: "Point(a, b) in ps", path: "Point", pat: "a b"},
+		{name: "struct rest", head: "Point(a, ..) in ps", path: "Point", pat: "a", rest: true},
+		{name: "struct all rest", head: "Point(..) in ps", path: "Point", rest: true},
+		{name: "qualified struct rest", head: "mod.Point(a, ..) in ps", path: "mod.Point", pat: "a", rest: true},
+		{name: "index and struct", head: "i, Point(a, ..) in ps", key: "i", path: "Point", pat: "a", rest: true},
+		{name: "index and qualified struct", head: "i, mod.Point(a, ..) in ps", key: "i", path: "mod.Point", pat: "a", rest: true},
+		{name: "array", head: "[a, b] in xs", pat: "a b", elems: true},
+		{name: "index and array", head: "i, [a, b] in xs", key: "i", pat: "a b", elems: true},
+		{name: "plain", head: "x in xs", key: "x"},
+		{name: "index", head: "i, x in xs", key: "i", value: "x"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -164,13 +176,24 @@ func TestForPatternHeads(t *testing.T) {
 				t.Errorf("key %q value %q", name(h.Key), name(h.Value))
 			}
 			var fs []string
+			var gotPath string
+			var gotRest, gotElems bool
 			if h.Pat != nil {
-				if h.Pat.Path != nil || h.Pat.Rest {
-					t.Errorf("path or rest set")
+				if h.Pat.Path != nil {
+					var segs []string
+					for _, seg := range h.Pat.Path.Names {
+						segs = append(segs, r.in.Str(seg.Name))
+					}
+					gotPath = strings.Join(segs, ".")
 				}
+				gotRest = h.Pat.Rest
+				gotElems = h.Pat.Elems
 				for _, f := range h.Pat.Fields {
 					fs = append(fs, r.in.Str(f.Name.Name))
 				}
+			}
+			if gotPath != c.path || gotRest != c.rest || gotElems != c.elems {
+				t.Errorf("path %q rest %v elems %v, want %q %v %v", gotPath, gotRest, gotElems, c.path, c.rest, c.elems)
 			}
 			if got := strings.Join(fs, " "); got != c.pat {
 				t.Errorf("pattern %q, want %q", got, c.pat)
@@ -182,13 +205,15 @@ func TestForPatternHeads(t *testing.T) {
 func TestForPatternRefused(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, head, msg string }{
-		{"path", "Point(a, b) in ps", "no type name"},
-		{"rest", "(a, ..) in ps", "names every field"},
 		{"range", "(a, b) in 0..n", "range counts integers"},
 		{"fields", "(a, b) in fields(x)", "fields loop"},
 		{"ref", "(a, b) in &xs", "copies each element"},
 		{"mut", "(a, b) in mut xs", "copies each element"},
 		{"not last", "(a, b), x in xs", "last name"},
+		{"struct not last", "Point(a, b), x in xs", "last name"},
+		{"array not last", "[a, b], x in xs", "last name"},
+		{"unnamed empty rest", "(..) in ps", "nothing to bind"},
+		{"zero in loop pat", "Point(a, ..zero) in ps", "use `..` in patterns, `..zero` in construction"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -573,9 +573,10 @@ func lastSeg(p string) string {
 
 // universeSigs are the signatures of the universe functions that the
 // language reference spells and no source declares:
-// `Panic(msg: str): never`.
+// `Panic(msg: str): never`, `Zero[T: Zero](): T`.
 var universeSigs = map[string]string{
 	"Panic": "Panic(msg: str): never",
+	"Zero":  "Zero[T: Zero](): T",
 }
 
 // notFound is the answer for an unknown subject: up to five nearest names
@@ -941,6 +942,7 @@ var synonyms = map[string][]string{
 	"readfile": {"readtext", "readbytes"}, "writefile": {"writetext", "writebytes"}, "error": {"error", "fail"},
 	"unwrap": {"must"}, "expect": {"must"}, "option": {"some", "none"}, "box": {"box"}, "free": {"free"}, "malloc": {"alloc", "heap"},
 	"parse": {"parse", "parseint", "parsefloat"}, "atoi": {"parseint"}, "tostring": {"format", "fmt"},
+	"zero": {"zeroed"}, "zeroed": {"zero"}, "default": {"zero"},
 }
 
 // find lists the names whose last segment matches the word or one of its
@@ -978,10 +980,21 @@ func (qx *queryIndex) find(word string) []string {
 			}
 		}
 	}
-	// The compiler's members of `?T` and `E!T`, which no source declares.
+	// The compiler's members of `?T` and `E!T`, and universe functions, which
+	// no source declares.
 	for _, b := range builtinMembers {
 		if slices.Contains(words, strings.ToLower(lastSeg(b))) {
 			exact = append(exact, b+"  builtin  "+preludeModule)
+		}
+	}
+	var ukeys []string
+	for k := range universeSigs {
+		ukeys = append(ukeys, k)
+	}
+	slices.Sort(ukeys)
+	for _, k := range ukeys {
+		if slices.Contains(words, strings.ToLower(k)) {
+			exact = append(exact, k+"  builtin  "+preludeModule)
 		}
 	}
 	return append(append(exact, module...), part...)

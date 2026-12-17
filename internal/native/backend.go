@@ -255,7 +255,8 @@ func (pe *packEmit) canEmitBody(b *mir.Body, tails map[types.ItemID]bool) string
 				case mir.RvUse, mir.RvRef, mir.RvSlice, mir.RvUnary, mir.RvBinary,
 					mir.RvCast, mir.RvAggregate, mir.RvRepeat, mir.RvLen, mir.RvDiscriminant,
 					mir.RvFnRef, mir.RvGlobalRef, mir.RvConstRef, mir.RvSizeOf,
-					mir.RvAlignOf, mir.RvFieldCount, mir.RvTypeIs, mir.RvFieldName, mir.RvConstArg:
+					mir.RvAlignOf, mir.RvFieldCount, mir.RvTypeIs, mir.RvFieldName, mir.RvConstArg,
+					mir.RvZero:
 				default:
 					return "unsupported rvalue"
 				}

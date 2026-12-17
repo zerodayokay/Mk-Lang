@@ -294,6 +294,7 @@ func rvalueReads(b *mir.Body, r *mir.Rvalue, buf []mir.LocalID) []mir.LocalID {
 		for _, o := range b.Operands[r.Ops.Start:r.Ops.End()] {
 			buf = operandReads(b, o, buf)
 		}
+	case mir.RvZero:
 	}
 	return buf
 }

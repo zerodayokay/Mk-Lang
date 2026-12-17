@@ -423,6 +423,13 @@ func (fe *fnEmit) emitAssign(dst mir.Place, rv *mir.Rvalue) error {
 
 	case mir.RvRepeat:
 		fe.emitRepeat(dst, dt, dr, rv)
+
+	case mir.RvZero:
+		if dr.kind == rZero {
+			return nil
+		}
+		fe.placeAddrReg(dst, RDI)
+		fe.zeroBytes(RDI, 0, dr.size)
 	}
 	return nil
 }

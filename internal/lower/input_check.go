@@ -23,7 +23,7 @@ import (
 // FromCheck adapts one checked unit to Input. cfg supplies the tables.
 func FromCheck(cfg *Config, c *check.Checker, b *check.Body) Input {
 	in := &checkInput{cfg: cfg, c: c, b: b, tab: cfg.Types}
-	in.top = tables{base: b.Base, types: b.Types, uses: b.Uses, adjust: b.Adjust, consts: b.Consts, bind: b.Bind, diverges: b.Diverges, copy: -1}
+	in.top = tables{base: b.Base, types: b.Types, uses: b.Uses, adjust: b.Adjust, consts: b.Consts, bind: b.Bind, diverges: b.Diverges, reborrows: b.Reborrows, copy: -1}
 	in.gens = in.sigOf().Generics
 	if len(b.Generics) == len(in.gens) && b.Generics != nil {
 		in.gens = b.Generics // the bounds check saw (implicit ones included)
@@ -78,14 +78,15 @@ type checkInput struct {
 
 // tables is one set of check's per-node tables over [base, base+len(types)).
 type tables struct {
-	base     ast.NodeID
-	types    []types.TypeID
-	uses     []check.Use
-	adjust   []check.Adjust
-	consts   []types.ConstID
-	bind     []check.LocalID
-	diverges check.Bits
-	copy     int // index into Body.Unrolled, -1 for the body's own
+	base      ast.NodeID
+	types     []types.TypeID
+	uses      []check.Use
+	adjust    []check.Adjust
+	consts    []types.ConstID
+	bind      []check.LocalID
+	diverges  check.Bits
+	reborrows []check.ReborrowKind
+	copy      int // index into Body.Unrolled, -1 for the body's own
 }
 
 // at is the innermost tables covering id and id's slot in them, or nil.
@@ -118,7 +119,7 @@ func (in *checkInput) FieldCopies(loop ast.NodeID) []FieldCopy {
 
 func (in *checkInput) EnterCopy(fc FieldCopy) {
 	c := &in.b.Unrolled[fc.ID]
-	in.copies = append(in.copies, tables{base: c.Base, types: c.Types, uses: c.Uses, adjust: c.Adjust, consts: c.Consts, bind: c.Bind, diverges: c.Diverges, copy: fc.ID})
+	in.copies = append(in.copies, tables{base: c.Base, types: c.Types, uses: c.Uses, adjust: c.Adjust, consts: c.Consts, bind: c.Bind, diverges: c.Diverges, reborrows: c.Reborrows, copy: fc.ID})
 }
 
 func (in *checkInput) LeaveCopy() { in.copies = in.copies[:len(in.copies)-1] }
@@ -157,6 +158,14 @@ func (in *checkInput) iterCall(rs *ast.RefSource) Call {
 // lies in the body's own range whether or not a fields-loop copy is entered.
 func (in *checkInput) IsValue(id ast.NodeID) bool {
 	return in.b.Values.Has(id, in.b.Base)
+}
+
+func (in *checkInput) Reborrow(id ast.NodeID) check.ReborrowKind {
+	t, i := in.at(id)
+	if t == nil || i >= len(t.reborrows) {
+		return check.ReborrowNone
+	}
+	return t.reborrows[i]
 }
 
 // AsmTemplate is check's canonical template and option bits; with
@@ -481,6 +490,7 @@ var builtinMap = map[check.Builtin]Builtin{
 	check.BuiltinTarget: BTarget, check.BuiltinEvalArena: BEvalArena, check.BuiltinConvert: BConvert,
 	check.BuiltinOptMust: BOptMust, check.BuiltinOptIsSome: BOptIsSome,
 	check.BuiltinOptIsNone: BOptIsNone, check.BuiltinErrMust: BResMust, check.BuiltinLen: BLen,
+	check.BuiltinZero: BZero,
 }
 
 func (in *checkInput) Call(id ast.NodeID) Call {

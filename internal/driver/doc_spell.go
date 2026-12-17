@@ -448,16 +448,27 @@ func (h *docHider) typ(t types.TypeID) bool {
 // so the head can be matched against the method's display name. Any other
 // text is returned as it is.
 func docStripReceiverGenerics(h string) string {
-	exp := ""
-	if rest, ok := strings.CutPrefix(h, "export "); ok {
-		exp, h = "export ", rest
+	var prefix strings.Builder
+	for {
+		matched := false
+		for _, kw := range []string{"export ", "extern ", "naked ", "nosuspend ", "noalloc ", "noblock ", "nopanic ", "nocallback ", "nocollect ", "collects "} {
+			if rest, ok := strings.CutPrefix(h, kw); ok {
+				prefix.WriteString(kw)
+				h = rest
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			break
+		}
 	}
 	i := 0
 	for i < len(h) && isDocNameByte(h[i]) {
 		i++
 	}
 	if i == 0 || i >= len(h) || h[i] != '[' {
-		return exp + h
+		return prefix.String() + h
 	}
 	d := 0
 	for j := i; j < len(h); j++ {
@@ -469,12 +480,12 @@ func docStripReceiverGenerics(h string) string {
 		}
 		if d == 0 {
 			if j+1 < len(h) && h[j+1] == '.' {
-				return exp + h[:i] + h[j+1:]
+				return prefix.String() + h[:i] + h[j+1:]
 			}
 			break
 		}
 	}
-	return exp + h
+	return prefix.String() + h
 }
 
 // docMemberDoc is the /// text above a field or a variant, or nil when the
@@ -533,7 +544,7 @@ func newDocNames(qx *queryIndex) *docNames {
 // values or operators.
 var (
 	docPrimitives   = []string{"bool", "char", "f32", "f64", "i8", "i16", "i32", "i64", "int", "str", "u8", "u16", "u32", "u64", "uint", "void", "never"}
-	docLiteralWords = []string{"true", "false", "none", "some", "as"}
+	docLiteralWords = []string{"true", "false", "none", "some", "as", "if", "else", "Zero", "SizeOf", "AlignOf", "Cast", "Trunc"}
 )
 
 // lookup finds the exported item a dotted name written in module mod
@@ -572,10 +583,39 @@ func (n *docNames) lookup(mod, path string) (types.ItemID, bool) {
 	return types.NoItem, false
 }
 
+// allFieldsExported reports whether t names a type a program outside mod can
+// construct (lookup finds it, and if it is or aliases a struct, every field is
+// exported).
+func (n *docNames) allFieldsExported(mod, t string) bool {
+	id, ok := n.lookup(mod, t)
+	if !ok {
+		return false
+	}
+	// A literal through an alias builds the alias's target.
+	for range 16 {
+		target := n.qx.aliasTarget(id)
+		if id == types.NoItem || target == types.NoItem {
+			break
+		}
+		id = target
+	}
+	if id != types.NoItem {
+		if d, ok := n.qx.w.items.Get(id).Decl.(*types.StructDecl); ok {
+			for _, f := range d.Fields {
+				if !f.Exported {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
 // writable reports whether a program outside mod can write the expression
 // init: lookup finds every name in it, and every literal that names fields
-// is of a struct whose fields are all exported (a literal gives every
-// field). A record literal's fields and a call's named arguments pass.
+// or uses `..zero` is of a struct whose fields are all exported (a literal
+// constructs every field). A record literal's fields and a call's named
+// arguments pass.
 func (n *docNames) writable(mod, init string) bool {
 	code := codeOnly(init, false)
 	type open struct {
@@ -588,6 +628,21 @@ func (n *docNames) writable(mod, init string) bool {
 	for i := 0; i < len(code); {
 		c := code[i]
 		switch {
+		case c == '.' && i+1 < len(code) && code[i+1] == '.':
+			j := i + 2
+			for j < len(code) && strings.IndexByte(" \t\r\n", code[j]) >= 0 {
+				j++
+			}
+			if strings.HasPrefix(code[j:], "zero") && (j+4 >= len(code) || !isDocNameByte(code[j+4])) {
+				if len(stack) > 0 && stack[len(stack)-1].paren {
+					if t := stack[len(stack)-1].typ; t != "" && !n.allFieldsExported(mod, t) {
+						return false
+					}
+				}
+				prev = ""
+				i = j + 4
+				continue
+			}
 		case c == '_' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z':
 			j := i
 			for j < len(code) && (isDocNameByte(code[j]) || code[j] == '.' && j+1 < len(code) && isDocNameByte(code[j+1])) {
@@ -601,28 +656,8 @@ func (n *docNames) writable(mod, init string) bool {
 			}
 			if k < len(code) && code[k] == ':' && len(stack) > 0 && stack[len(stack)-1].paren {
 				// A field name of the literal the innermost '(' opens.
-				if t := stack[len(stack)-1].typ; t != "" {
-					id, ok := n.lookup(mod, t)
-					if !ok {
-						return false
-					}
-					// A literal through an alias builds the alias's target.
-					for range 16 {
-						t := n.qx.aliasTarget(id)
-						if id == types.NoItem || t == types.NoItem {
-							break
-						}
-						id = t
-					}
-					if id != types.NoItem {
-						if d, ok := n.qx.w.items.Get(id).Decl.(*types.StructDecl); ok {
-							for _, f := range d.Fields {
-								if !f.Exported {
-									return false
-								}
-							}
-						}
-					}
+				if t := stack[len(stack)-1].typ; t != "" && !n.allFieldsExported(mod, t) {
+					return false
 				}
 				prev = ""
 				i = k + 1

@@ -74,18 +74,25 @@ func (u *unit) construct(e *ast.CallExpr, h head, variant int, name ast.Node, wa
 		if a == nil || a.Value == nil {
 			continue
 		}
-		if a.Name == nil {
+		var fieldName *ast.Ident
+		pun := false
+		if a.Name != nil {
+			fieldName = a.Name
+		} else if id, ok := a.Value.(*ast.Ident); ok {
+			fieldName = id
+			pun = true
+		} else {
 			positional = true
 			u.expr(a.Value, types.Poison)
 			continue
 		}
 		k := -1
 		for i, f := range fields {
-			if f.Name == a.Name.Name {
+			if f.Name == fieldName.Name {
 				k = i
 			}
 		}
-		an := u.c.cfg.Interner.Str(a.Name.Name)
+		an := u.c.cfg.Interner.Str(fieldName.Name)
 		switch {
 		case k < 0:
 			unknown = append(unknown, an)
@@ -96,10 +103,17 @@ func (u *unit) construct(e *ast.CallExpr, h head, variant int, name ast.Node, wa
 		default:
 			seen[k] = true
 			*u.b.use(a.ID()) = Use{Kind: UseField, Item: it.ID, Index: uint32(k)}
-			in.argOrLater(a.Value, fields[k].Type)
+			if pun {
+				savedPun := u.punAt
+				u.punAt = a.Value
+				in.argOrLater(a.Value, fields[k].Type)
+				u.punAt = savedPun
+			} else {
+				in.argOrLater(a.Value, fields[k].Type)
+			}
 		}
 	}
-	if !positional {
+	if !positional && !e.RestZero {
 		for i, f := range fields {
 			if !seen[i] {
 				missing = append(missing, u.c.cfg.Interner.Str(f.Name))
@@ -140,6 +154,13 @@ func (u *unit) construct(e *ast.CallExpr, h head, variant int, name ast.Node, wa
 		}
 	}
 	if it.Kind == types.KindError {
+		if e.RestZero && !positional && len(fields) > 0 {
+			for i, f := range fields {
+				if !seen[i] {
+					u.checkRestZeroField(e.RestZeroSpan, u.c.cfg.Interner.Str(f.Name), f.Type)
+				}
+			}
+		}
 		*u.b.use(e.ID()) = Use{Kind: UseConstruct, Item: it.ID}
 		return self
 	}
@@ -160,7 +181,34 @@ func (u *unit) construct(e *ast.CallExpr, h head, variant int, name ast.Node, wa
 	if !ok {
 		return types.Poison
 	}
+	if e.RestZero && !positional && len(fields) > 0 {
+		for i, f := range fields {
+			if !seen[i] {
+				u.checkRestZeroField(e.RestZeroSpan, u.c.cfg.Interner.Str(f.Name), in.final(f.Type))
+			}
+		}
+	}
 	return in.final(self)
+}
+
+// checkRestZeroField checks that an omitted field filled by `..zero` is not
+// linear and is zero-valid, reporting E0701 at the `..zero` span otherwise.
+func (u *unit) checkRestZeroField(at source.Span, fieldName string, ft types.TypeID) {
+	if ft == types.Poison || ft == types.NoType {
+		return
+	}
+	u.c.shapeReads(u.env, ft, u.x.rec)
+	if u.c.FactsIn(u.env, ft).Kind == types.Linear {
+		ts := u.str(ft)
+		u.b.Diags = append(u.b.Diags, diag.New(diag.E0701, at, "field `"+fieldName+"` of type `"+ts+"` is linear and cannot be zero-initialized: write `"+fieldName+": ...` explicitly").
+			Text("field", fieldName).Text("bound", boundZeroValid).Text("type", ts))
+		return
+	}
+	if !u.c.zeroValid(u.env, ft, u.x.rec, map[types.TypeID]bool{}) {
+		ts := u.str(ft)
+		u.b.Diags = append(u.b.Diags, diag.New(diag.E0701, at, "field `"+fieldName+"` of type `"+ts+"` is not zero-valid: write `"+fieldName+": ...` explicitly").
+			Text("field", fieldName).Text("bound", boundZeroValid).Text("type", ts))
+	}
 }
 
 // positional is E0305 for `Point(x, y)`: construction names every

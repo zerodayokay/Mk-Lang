@@ -130,6 +130,9 @@ func (u *unit) monoForm(x ast.Expr, want types.TypeID, whole bool) ast.Expr {
 		if (whole || u.readsFolded(e)) && u.foldArg(e, want) {
 			return nil
 		}
+		if use := u.useOf(e.ID()); use.Kind == UseBuiltin && Builtin(use.Index) == BuiltinZero {
+			return nil
+		}
 		return e
 	case *ast.RecordLit:
 		for _, f := range e.Fields {
@@ -166,7 +169,7 @@ func (u *unit) readsFolded(e *ast.CallExpr) bool {
 		return false
 	}
 	switch Builtin(use.Index) {
-	case BuiltinConvert, BuiltinCast, BuiltinTrunc, BuiltinSizeOf, BuiltinAlignOf:
+	case BuiltinConvert, BuiltinCast, BuiltinTrunc, BuiltinSizeOf, BuiltinAlignOf, BuiltinZero:
 		return true
 	}
 	return false
@@ -287,6 +290,13 @@ func (u *unit) constArgCall(f *folder, ce *ast.CallExpr) (fval, bool, bool) {
 			return f.notConst(ce)
 		}
 		return fval{n: big.NewInt(k), t: types.Int}, true, false
+	case BuiltinZero:
+		if t == types.Bool {
+			return fval{isBool: true, t: types.Bool}, true, false
+		}
+		if t != types.NoType && u.tab.Get(t).IsInteger() {
+			return fval{n: big.NewInt(0), t: t}, true, false
+		}
 	}
 	return f.notConst(ce)
 }

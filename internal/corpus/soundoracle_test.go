@@ -114,7 +114,7 @@ var resetProgs = []struct {
     h = h *% 31 +% k
     return h
 }
-`, "VDead", "removed at std/core/mem_arena.mk:"},
+`, "VDead", "removed at std/core/mem_eval_arena.mk:"},
 	// The accepted form: every read of the old objects before the Reset,
 	// the new ones put and read after it, a cell among them. Clean.
 	{"ok", nil, false, `export Run(var k: i64, a: &Arena): i64 {

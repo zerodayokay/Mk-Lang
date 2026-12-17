@@ -317,6 +317,8 @@ func p2File(t *testing.T, c *client, repo, p, text string, fc *p2FileCache, res 
 			syntactic = "keyword" // an asm operand word: its rule, no declaration
 		case tk.Kind == tIdent && (keywords[w] || flowWords[w]):
 			syntactic = "keyword"
+		case tk.Kind == tIdent && w == "zero" && i >= 2 && word(text, ct, i-1) == "." && word(text, ct, i-2) == ".":
+			syntactic = "keyword" // `..zero` rest-zero initializer
 		case tk.Kind == tIdent && effectWords[w] && !isMemberAt(text, ct, i) && isIdent(ct, i+1):
 			syntactic = "keyword"
 		case tk.Kind == tIdent && primTypes[w]:
@@ -529,7 +531,7 @@ func p2Report(t *testing.T, res *p2Result) {
 
 // p2Universe are names the language gives (the universe
 // names and contextual words), which no declaration spells.
-var p2Universe = setOf("true false some none ok err fields Assert Panic Cast Trunc SizeOf AlignOf Target Plain Send Share Freeze Fields EvalArena self Self result fuel packed naked open cpu section align _")
+var p2Universe = setOf("true false some none ok err fields Assert Panic Cast Trunc SizeOf AlignOf Target Plain Send Share Freeze Fields EvalArena Zero self Self result fuel packed naked open cpu section align _")
 
 // p2Lands reports whether a definition's range spells name, or is a
 // module's start (an import binding's definition).

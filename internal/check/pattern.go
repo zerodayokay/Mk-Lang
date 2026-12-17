@@ -453,6 +453,13 @@ func (u *unit) patFields(p ast.Pattern, fields []*ast.PatField, fs []types.Field
 			u.poisonFields([]*ast.PatField{f})
 			continue
 		}
+		if seen[k] {
+			fn := in.Str(fs[k].Name)
+			u.err(diag.E0305, f.Name.Span(), "field `"+fn+"` is named more than once in `"+u.str(t)+"`").
+				Text("reason", "repeated").Text("field", fn).Text("type", u.str(t))
+			u.poisonFields([]*ast.PatField{f})
+			continue
+		}
 		seen[k] = true
 		access := accessAllowed
 		if owner != nil {
@@ -483,21 +490,52 @@ func (u *unit) patFields(p ast.Pattern, fields []*ast.PatField, fs []types.Field
 	if mode != ast.ByCopy {
 		return
 	}
+	if owner != nil {
+		d, _ := u.c.declOfItem(owner).(*types.StructDecl)
+		structLinear := d != nil && d.Linear
+		if structLinear {
+			u.x.rec.fields(owner.Key, true)
+		}
+		for i, f := range fs {
+			if seen[i] {
+				continue
+			}
+			if !structLinear {
+				if f.Type == types.Poison || f.Type == types.NoType || u.c.hasHole(f.Type) {
+					continue
+				}
+				if k := u.tab.Kind(f.Type); k == types.KInfer || k == types.KNone {
+					continue
+				}
+				u.c.shapeReads(u.env, f.Type, u.x.rec)
+				if u.c.FactsIn(u.env, f.Type).Kind != types.Linear {
+					continue
+				}
+				u.x.rec.fields(owner.Key, true)
+			}
+			if access := u.c.canSeeField(from, owner, f); access != accessAllowed {
+				nm := in.Str(f.Name)
+				if access == accessSealed {
+					u.b.Diags = append(u.b.Diags, sealedField(p.Span(), owner, nm, u.str(t)))
+				} else {
+					u.err(diag.E0204, p.Span(), "`"+u.str(t)+"` has private fields and is destructured only in its module").In(diag.PhaseTypes).
+						Text("field", nm).Text("type", u.str(t))
+				}
+				return
+			}
+		}
+	}
 	for i, f := range fs {
-		if !seen[i] && len(fields) > 0 {
+		if !seen[i] {
 			u.leftover(p.Span(), in.Str(f.Name), f.Type)
 		}
 	}
 }
 
 // leftover is E0408 for a field a by-value pattern leaves out or matches by
-// `_` that is not Plain: it would be dropped unseen.
+// `_` that is linear: it cannot be silently ignored.
 func (u *unit) leftover(at source.Span, field string, t types.TypeID) {
-	if t == types.Poison || !u.c.closed(t) || u.c.satisfies(u.env, t, types.Bound{Kind: types.BoundPlain}, u.x.rec) {
-		return
-	}
-	u.err(diag.E0408, at, "field `"+field+"` is not Plain; a by-value match must bind it").Text("reason", "pattern-leftover").
-		Text("type", u.str(t)).Text("field", field).Alt("bind it by name").Alt("match `&e` instead")
+	u.rejectLinearDiscard(t, field, at, "pattern-leftover")
 }
 
 // pathPat is a PathPattern: `E.V(..)` (resolve's RefDeferred on an enum,

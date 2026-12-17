@@ -16,7 +16,7 @@ const Quote: u8 = 0x22
 const Backslash: u8 = 0x5C
 const Minus: u8 = 0x2D
 const Dot: u8 = 0x2E
-const Zero: u8 = 0x30
+const DigitZero: u8 = 0x30
 const Nine: u8 = 0x39
 const LowerT: u8 = 0x74
 const LowerF: u8 = 0x66
@@ -42,16 +42,16 @@ Scan(b: []u8, h0: u64): u64 {
             }
             i += 1
             h = h *% 31 +% Trunc[u64](l)
-        } else if c == Minus || (c >= Zero && c <= Nine) {
+        } else if c == Minus || (c >= DigitZero && c <= Nine) {
             var neg: u64 = 0
             if c == Minus {
                 neg = 1
                 i += 1
             }
             var v: u64 = 0
-            for i < n && ((b[i] >= Zero && b[i] <= Nine) || b[i] == Dot) {
+            for i < n && ((b[i] >= DigitZero && b[i] <= Nine) || b[i] == Dot) {
                 if b[i] != Dot {
-                    v = v *% 10 +% Cast[u64](b[i] - Zero)
+                    v = v *% 10 +% Cast[u64](b[i] - DigitZero)
                 }
                 i += 1
             }

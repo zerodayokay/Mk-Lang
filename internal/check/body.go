@@ -99,6 +99,13 @@ type Body struct {
 	// whose handler yields a value; lower
 	// reads it through Input.IsValue. Allocated on first use.
 	Values Bits
+	// Reborrows records when a unary `&e` or `mut e` is an expected-type-directed
+	// reborrow rather than taking the address of a reference. Allocated on first use.
+	Reborrows []ReborrowKind
+	// ElideReborrowDeref marks `&*e` / `mut *e` nodes whose explicit `*` can be
+	// dropped under expected-type-directed reborrowing (for `mk fix --canonical`).
+	// Allocated on first use.
+	ElideReborrowDeref Bits
 	// ErrorFormat is set on the unit of a provided Format method; its Node
 	// is the error's *ast.ErrorDecl and it
 	// has no node tables of its own.
@@ -113,16 +120,17 @@ type Body struct {
 // Copy is one field's checking of a concretely unrolled fields loop body.
 // Its tables are indexed by NodeID-Base over the loop body's node range.
 type Copy struct {
-	Loop     ast.NodeID // the ForStmt
-	Field    uint32     // index into the struct's Fields (a record: sorted order)
-	Parent   int32      // the Copy this loop sits in, or -1 for none
-	Base     ast.NodeID // the loop body's first node
-	Types    []types.TypeID
-	Uses     []Use
-	Adjust   []Adjust
-	Consts   []types.ConstID
-	Bind     []LocalID // bindings of this copy: fresh locals appended to Body.Locals
-	Diverges Bits
+	Loop      ast.NodeID // the ForStmt
+	Field     uint32     // index into the struct's Fields (a record: sorted order)
+	Parent    int32      // the Copy this loop sits in, or -1 for none
+	Base      ast.NodeID // the loop body's first node
+	Types     []types.TypeID
+	Uses      []Use
+	Adjust    []Adjust
+	Consts    []types.ConstID
+	Bind      []LocalID // bindings of this copy: fresh locals appended to Body.Locals
+	Diverges  Bits
+	Reborrows []ReborrowKind
 }
 
 // LocalID indexes Body.Locals; 0 is the return place and never bound.
@@ -189,6 +197,22 @@ const (
 	AdjArraySlice
 )
 
+// ReborrowKind tags a unary `&e` or `mut e` that reborrows an existing
+// reference or slice because of its expected type.
+type ReborrowKind uint8
+
+const (
+	ReborrowNone ReborrowKind = iota
+	// ReborrowRef: `&e` reborrowing `e: mut U | &U` -> `&U`.
+	ReborrowRef
+	// ReborrowMut: `mut e` reborrowing `e: mut U` -> `mut U`.
+	ReborrowMut
+	// ReborrowSlice: `&e` reborrowing `e: mut []U | mut [N]U | &[N]U` -> `[]U`.
+	ReborrowSlice
+	// ReborrowMutSlice: `mut e` reborrowing `e: mut []U | mut [N]U` -> `mut []U`.
+	ReborrowMutSlice
+)
+
 // Builtin is the Use.Index of a UseBuiltin.
 type Builtin uint32
 
@@ -210,6 +234,7 @@ const (
 	BuiltinLen
 	BuiltinSyscall
 	BuiltinTypeIs // the IsCond of if T is X
+	BuiltinZero   // Zero[T]() or Zero()
 )
 
 // Bits is a dense bitset over NodeID-Base.
@@ -341,3 +366,38 @@ func (b *Body) setConst(id ast.NodeID, c types.ConstID) {
 
 // TypeOf is the type of node id, NoType when none was recorded.
 func (b *Body) TypeOf(id ast.NodeID) types.TypeID { return b.Types[b.slot(id)] }
+
+// Reborrow returns the expected-type-directed reborrow kind recorded on node
+// id, or ReborrowNone.
+func (b *Body) Reborrow(id ast.NodeID) ReborrowKind {
+	if b.Reborrows == nil {
+		return ReborrowNone
+	}
+	i := int(id) - int(b.Base)
+	if i < 0 || i >= len(b.Reborrows) {
+		return ReborrowNone
+	}
+	return b.Reborrows[i]
+}
+
+func (b *Body) setReborrow(id ast.NodeID, k ReborrowKind) {
+	i := b.slot(id)
+	if b.Reborrows == nil {
+		b.Reborrows = make([]ReborrowKind, len(b.Types))
+	}
+	b.Reborrows[i] = k
+}
+
+// CanElideReborrowDeref reports whether `&*e` or `mut *e` at id can drop its
+// explicit `*` under expected-type-directed reborrowing.
+func (b *Body) CanElideReborrowDeref(id ast.NodeID) bool {
+	return b.ElideReborrowDeref.Has(id, b.Base)
+}
+
+func (b *Body) setElideReborrowDeref(id ast.NodeID) {
+	b.slot(id)
+	if b.ElideReborrowDeref.w == nil {
+		b.ElideReborrowDeref = newBits(len(b.Types))
+	}
+	b.ElideReborrowDeref.set(id, b.Base)
+}

@@ -154,7 +154,7 @@ var keywordDocs = map[string][]keywordDoc{
 		{Section: "reference: Statements", Text: "`defer s`: Run `s` when the block exits"},
 	},
 	"else": {
-		{Section: "reference: Errors", Text: "`e else { ... }` handles a failure where it happens. When `e` succeeds, the result is its value. When it fails, the block runs. `else` works on `E!T` and on an optional `?T`, where `none` is the failure."},
+		{Section: "reference: Errors", Text: "`e else { ... }` handles a failure where it happens. When `e` succeeds, the result is its value. When it fails, the handler runs. `else` works on `E!T` and on an optional `?T`, where `none` is the failure."},
 	},
 	"ends": {
 		{Section: "reference: Ownership and borrowing", Text: "`from`, `into`, `ends`, `plain view struct`, `view struct`, `mut view struct`, `linear struct`: What signatures and type declarations promise about loans and consumption. A parameter or receiver takes one or more `into` targets and 1–2 step field paths (`into a, b`, `into c.field`, `*q into c.field`): `Names.Keys(&self into arena, arena: &Arena)` | Signatures at a glance"},

@@ -940,7 +940,7 @@ func pureCleanRvalue(b *mir.Body, tab *types.Table, rv *mir.Rvalue) bool {
 			}
 		}
 		return true
-	case mir.RvSizeOf, mir.RvAlignOf, mir.RvFieldCount, mir.RvFnRef, mir.RvGlobalRef, mir.RvConstRef, mir.RvTypeIs, mir.RvFieldName, mir.RvConstArg:
+	case mir.RvSizeOf, mir.RvAlignOf, mir.RvFieldCount, mir.RvFnRef, mir.RvGlobalRef, mir.RvConstRef, mir.RvTypeIs, mir.RvFieldName, mir.RvConstArg, mir.RvZero:
 		return true
 	}
 	return false

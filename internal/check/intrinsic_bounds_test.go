@@ -56,8 +56,8 @@ func TestAtomicClausesImplyRaw(t *testing.T) {
 		{"AndOrd(&self, x: T, const o: u8): T", "requires o <= 4", "CanModify", func(v int) bool { return v <= 4 }},
 		{"OrOrd(&self, x: T, const o: u8): T", "requires o <= 4", "CanModify", func(v int) bool { return v <= 4 }},
 		{"XorOrd(&self, x: T, const o: u8): T", "requires o <= 4", "CanModify", func(v int) bool { return v <= 4 }},
-		{"CasOrd(&self, old: T, new: T, const s: u8, const f: u8, const weak: bool): (ok: bool, value: T)", "requires s <= 4", "CanModify", func(v int) bool { return v <= 4 }},
-		{"CasOrd(&self, old: T, new: T, const s: u8, const f: u8, const weak: bool): (ok: bool, value: T)\n    requires s <= 4", "requires f == 0 || f == 1 || f == 4", "CanLoad CanModify", func(v int) bool { return v == 0 || v == 1 || v == 4 }},
+		{"CasOrd(\n    &self,\n    old: T,\n    new: T,\n    const s: u8,\n    const f: u8,\n    const weak: bool,\n): (ok: bool, value: T)", "requires s <= 4", "CanModify", func(v int) bool { return v <= 4 }},
+		{"CasOrd(\n    &self,\n    old: T,\n    new: T,\n    const s: u8,\n    const f: u8,\n    const weak: bool,\n): (ok: bool, value: T)\n    requires s <= 4", "requires f == 0 || f == 1 || f == 4", "CanLoad CanModify", func(v int) bool { return v == 0 || v == 1 || v == 4 }},
 		{"FenceOrd(const o: u8)", "requires o >= 1 && o <= 4", "CanFence", func(v int) bool { return v >= 1 && v <= 4 }},
 	}
 	for _, c := range clauses {

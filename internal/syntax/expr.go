@@ -104,29 +104,65 @@ func (p *parser) parseExpr() ast.Expr {
 	return x
 }
 
-// parseElse reads "else" [ Name ] Block after x.
+// isElseJump reports whether k starts a single-statement failure branch after
+// `else` (return, fail, break, continue).
+func isElseJump(k ast.TokenKind) bool {
+	switch k {
+	case ast.TokReturn, ast.TokFail, ast.TokBreak, ast.TokContinue:
+		return true
+	}
+	return false
+}
+
+// parseElse reads "else" [ Name ] ( Block | ControlStmt ) after x.
 func (p *parser) parseElse(x ast.Expr, start uint32) ast.Expr {
 	n := &ast.ElseExpr{X: x}
 	p.beginAt(&n.Base, start)
 	p.next()
-	if p.at(ast.TokIdent) && p.peekKind(1) == ast.TokLBrace {
+	if p.at(ast.TokIdent) && (p.peekKind(1) == ast.TokLBrace || isElseJump(p.peekKind(1))) {
 		n.Name = p.parseDeclName(declLocal)
 	}
-	n.Handler = p.parseBlockOrMissing()
+	switch {
+	case p.at(ast.TokLBrace):
+		n.Handler = p.parseBlock()
+	case isElseJump(p.kind()):
+		n.Handler = p.parseElseJump()
+	default:
+		n.Handler = p.parseBlockOrMissing()
+	}
 	p.finish(n, &n.Base)
 	if p.at(ast.TokElse) {
 		p.errHere("one `else` per expression")
-		s0 := p.p
 		p.next()
-		if p.at(ast.TokIdent) {
+		if p.at(ast.TokIdent) && (p.peekKind(1) == ast.TokLBrace || isElseJump(p.peekKind(1))) {
 			p.next()
 		}
 		if p.at(ast.TokLBrace) {
 			p.parseBlock()
+		} else if isElseJump(p.kind()) {
+			p.parseElseJump()
 		}
-		_ = s0
 	}
 	return n
+}
+
+// parseElseJump reads a bare return, fail, break or continue after `else`
+// and wraps it in a synthesized bare Block.
+func (p *parser) parseElseJump() *ast.Block {
+	blk := &ast.Block{Bare: true}
+	p.begin(&blk.Base)
+	var st ast.Stmt
+	switch p.kind() {
+	case ast.TokReturn:
+		st = p.parseElseReturn()
+	case ast.TokFail:
+		st = p.parseFail()
+	case ast.TokBreak, ast.TokContinue:
+		st = p.parseBreak()
+	}
+	blk.Stmts = []ast.Stmt{st}
+	p.finishAt(blk, &blk.Base, st.Span().End)
+	return blk
 }
 
 // parseBin is the Pratt loop over the binary ladder.
@@ -275,7 +311,7 @@ func (p *parser) parseOperand(cover bool) ast.Expr {
 	case k == ast.TokLParen:
 		return p.parseParenOrRecord(cover)
 	case k == ast.TokLBracket:
-		return p.parseArrayLit()
+		return p.parseArrayLit(cover)
 	case k == ast.TokFn && p.peekKind(1) == ast.TokLParen:
 		return p.parseFnLit()
 	case k == ast.TokQuote && p.peekKind(1) == ast.TokLBrace:
@@ -543,8 +579,8 @@ func (p *parser) parseSliceRest(b ast.Base, x, lo ast.Expr) ast.Expr {
 	return n
 }
 
-// parseCall reads "(" [ Args ] ")"; cover reads the arguments in
-// RecordPat cover mode.
+// parseCall reads "(" [ Args ] [ ".." "zero" ] ")"; cover reads the arguments
+// in RecordPat cover mode.
 func (p *parser) parseCall(x ast.Expr, start uint32, cover bool) ast.Expr {
 	n := &ast.CallExpr{Fun: x}
 	p.beginAt(&n.Base, start)
@@ -557,8 +593,27 @@ func (p *parser) parseCall(x ast.Expr, start uint32, cover bool) ast.Expr {
 			p.semiInBrackets()
 			continue
 		}
+		if p.at(ast.TokDotDot) && p.peekWord(1, "zero") {
+			dd := p.tok()
+			zt := p.peek(1)
+			n.RestZero = true
+			n.RestZeroSpan = p.span(dd.Start, zt.End())
+			p.next()
+			p.next()
+			p.accept(ast.TokComma)
+			if !p.at(ast.TokRParen) && !p.at(ast.TokEOF) {
+				p.syntaxErr(n.RestZeroSpan, "..zero must be the last argument")
+				p.skipRestArgs()
+			}
+			break
+		}
 		if cover && p.at(ast.TokDotDot) {
+			dd := p.curSpan()
 			p.coverRest(n.NID)
+			if !p.at(ast.TokRParen) && !p.at(ast.TokEOF) {
+				p.syntaxErr(dd, "`..` must be last")
+				p.skipRestArgs()
+			}
 			break
 		}
 		n.Args = append(n.Args, p.parseArg(cover))
@@ -584,6 +639,16 @@ func (p *parser) parseCall(x ast.Expr, start uint32, cover bool) ast.Expr {
 	p.expect(ast.TokRParen)
 	p.finish(n, &n.Base)
 	return n
+}
+
+// skipRestArgs skips trailing list items after `..` or `..zero` up to `)`.
+func (p *parser) skipRestArgs() {
+	for !p.at(ast.TokRParen) && !p.at(ast.TokEOF) {
+		p.skip(stopList)
+		if !p.accept(ast.TokComma) {
+			break
+		}
+	}
 }
 
 // coverRest reads ".." [ "," ] as the last element of a cover-mode list.
@@ -722,7 +787,23 @@ func (p *parser) parseRecordLit(cover bool) ast.Expr {
 	p.listCtx = false
 	for !p.at(ast.TokRParen) && !p.at(ast.TokEOF) {
 		if cover && p.at(ast.TokDotDot) {
+			dd := p.curSpan()
+			if p.peekWord(1, "zero") {
+				zt := p.peek(1)
+				p.syntaxErr(p.span(dd.Start, zt.End()), "use `..` in patterns, `..zero` in construction")
+				p.next()
+				p.next()
+				p.accept(ast.TokComma)
+				if !p.at(ast.TokRParen) && !p.at(ast.TokEOF) {
+					p.skipRestArgs()
+				}
+				break
+			}
 			p.coverRest(n.NID)
+			if !p.at(ast.TokRParen) && !p.at(ast.TokEOF) {
+				p.syntaxErr(dd, "`..` must be last")
+				p.skipRestArgs()
+			}
 			break
 		}
 		f := &ast.RecField{}
@@ -760,7 +841,7 @@ func (p *parser) parseRecordLit(cover bool) ast.Expr {
 
 // parseArrayLit reads "[" [ Expr { "," Expr } [ "," ] ] "]" or
 // "[" Expr ";" Expr "]".
-func (p *parser) parseArrayLit() ast.Expr {
+func (p *parser) parseArrayLit(cover bool) ast.Expr {
 	start := p.curStart()
 	var b ast.Base
 	p.beginAt(&b, start)
@@ -772,7 +853,12 @@ func (p *parser) parseArrayLit() ast.Expr {
 	for !p.at(ast.TokRBracket) && !p.at(ast.TokEOF) {
 		// A value construct as a repeat literal's value is E0101 at the
 		// ';' (the repeat form's expressions are not value positions).
-		elems = append(elems, p.parseValue())
+		if cover && p.at(ast.TokUnderscore) && (p.peekKind(1) == ast.TokComma || p.peekKind(1) == ast.TokRBracket) {
+			p.coverMarks = append(p.coverMarks, coverMark{p.curSpan(), "`_` is only a discard or a pattern"})
+			elems = append(elems, p.identUnderscore())
+		} else {
+			elems = append(elems, p.parseValue())
+		}
 		if len(elems) == 1 && p.at(ast.TokSemi) {
 			p.next()
 			n := &ast.RepeatLit{Base: b, Value: elems[0], Count: p.parseExpr()}

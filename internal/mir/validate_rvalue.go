@@ -381,6 +381,9 @@ func (v *validator) rvalue(r *Rvalue, holders []int, destPlace Place, dest types
 		v.typeOK(r.Type)
 		v.constArgType(r)
 		return r.Type
+	case RvZero:
+		v.typeOK(r.Type)
+		return r.Type
 	default:
 		v.fail("M2", "rvalue kind %d", r.Kind)
 	}

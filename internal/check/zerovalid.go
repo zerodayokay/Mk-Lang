@@ -402,14 +402,29 @@ func (c *Checker) integerArg(env *Env, t types.TypeID, atomic bool) bool {
 // its declaration (an enum's discriminants are in mk.decl.v1; a struct's
 // invariants are not).
 func (c *Checker) zeroValid(env *Env, t types.TypeID, rec recorder, seen map[types.TypeID]bool) bool {
+	return c.zeroValidWithFacts(env, t, rec, seen, func(p types.TypeID) types.Facts {
+		return c.FactsIn(env, p)
+	})
+}
+
+func (c *Checker) zeroValidWithFacts(env *Env, t types.TypeID, rec recorder, seen map[types.TypeID]bool, facts func(types.TypeID) types.Facts) bool {
 	tab := c.cfg.Types
 	t = narrowed(tab, env, t)
 	ty := tab.Get(t)
 	switch ty.Kind {
 	case types.KPoison, types.KInt, types.KIntPtr, types.KFloat, types.KBool, types.KChar, types.KVoid, types.KRawPtr:
 		return true
+	case types.KParam:
+		if env != nil && int(ty.Index) < len(env.gen) {
+			for _, b := range env.gen[ty.Index].Bounds {
+				if b.Kind == types.BoundZero {
+					return true
+				}
+			}
+		}
+		return false
 	case types.KNever, types.KStr, types.KRef, types.KMut, types.KSlice, types.KMutSlice, types.KFn,
-		types.KErrorSet, types.KParam, types.KSelf, types.KInfer, types.KNone:
+		types.KErrorSet, types.KSelf, types.KInfer, types.KNone:
 		return false
 	}
 	if seen[t] {
@@ -433,17 +448,18 @@ func (c *Checker) zeroValid(env *Env, t types.TypeID, rec recorder, seen map[typ
 			return false
 		}
 	}
-	if k := c.FactsIn(env, t).Kind; k != types.Plain && (k == types.Linear || !c.zeroIdentity(ty)) {
+	if ty.Kind == types.KOptional {
+		return facts(ty.Elem).Kind != types.Linear
+	}
+	if k := facts(t).Kind; k != types.Plain && (k == types.Linear || !c.zeroIdentity(ty)) {
 		return false
 	}
 	switch ty.Kind {
-	case types.KOptional:
-		return true
 	case types.KArray, types.KErrorUnion:
-		return c.zeroValid(env, ty.Elem, rec, seen)
+		return c.zeroValidWithFacts(env, ty.Elem, rec, seen, facts)
 	case types.KRecord:
 		for _, f := range ty.Fields {
-			if !c.zeroValid(env, f.Type, rec, seen) {
+			if !c.zeroValidWithFacts(env, f.Type, rec, seen, facts) {
 				return false
 			}
 		}
@@ -455,18 +471,33 @@ func (c *Checker) zeroValid(env *Env, t types.TypeID, rec recorder, seen map[typ
 				return false
 			}
 			for _, f := range d.Fields {
-				if !c.zeroValid(env, c.subst(f.Type, ty.Args, types.NoType), rec, seen) {
+				if !c.zeroValidWithFacts(env, c.subst(f.Type, ty.Args, types.NoType), rec, seen, facts) {
 					return false
 				}
 			}
 			return true
 		case *types.EnumDecl:
+			if d.Tag == types.NoType && len(d.Variants) == 2 {
+				v0, v1 := len(d.Variants[0].Fields), len(d.Variants[1].Fields)
+				carryIdx := -1
+				if v0 == 0 && v1 == 1 {
+					carryIdx = 1
+				} else if v0 == 1 && v1 == 0 {
+					carryIdx = 0
+				}
+				if carryIdx >= 0 {
+					ft := narrowed(tab, env, c.subst(d.Variants[carryIdx].Fields[0].Type, ty.Args, types.NoType))
+					if types.NicheOptional(tab.Kind(ft)) {
+						return true
+					}
+				}
+			}
 			for _, v := range d.Variants {
 				if v.Discr != 0 {
 					continue
 				}
 				for _, f := range v.Fields {
-					if !c.zeroValid(env, c.subst(f.Type, ty.Args, types.NoType), rec, seen) {
+					if !c.zeroValidWithFacts(env, c.subst(f.Type, ty.Args, types.NoType), rec, seen, facts) {
 						return false
 					}
 				}
