@@ -229,7 +229,10 @@ export Main(sys: &System): WriteError!void {
     }
     flags := atomic.Atomic[u8].New(0b0001)
     old := flags.FetchOr(0b0100, atomic.Relaxed) // returns the old value
-    try sys.Print("max {m}, flags {o} -> {f}\n", (m: m.Load(atomic.Acquire), o: old, f: flags.Load(atomic.Relaxed)))
+    try sys.Print(
+        "max {m}, flags {o} -> {f}\n",
+        (m: m.Load(atomic.Acquire), o: old, f: flags.Load(atomic.Relaxed)),
+    )
 }
 ```
 
@@ -351,7 +354,13 @@ copies e and an Atomic is not Plain.
 ### `Atomic.CompareExchange`
 
 ```
-export Atomic[T].CompareExchange(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T)
+export Atomic[T].CompareExchange(
+    &self,
+    old: T,
+    new: T,
+    const success: Order,
+    const failure: Order,
+): (ok: bool, value: T)
     requires success.CanModify()
     requires failure.CanLoad() && failure.CanModify()
 ```
@@ -368,7 +377,13 @@ only when value != old. O(1); it allocates nothing.
 ### `Atomic.CompareExchangeWeak`
 
 ```
-export Atomic[T].CompareExchangeWeak(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T)
+export Atomic[T].CompareExchangeWeak(
+    &self,
+    old: T,
+    new: T,
+    const success: Order,
+    const failure: Order,
+): (ok: bool, value: T)
     requires success.CanModify()
     requires failure.CanLoad() && failure.CanModify()
 ```
@@ -544,7 +559,15 @@ panics before it touches it.
 ### `Atomic128.CompareExchange`
 
 ```
-export Atomic128.CompareExchange(&self, old_lo: u64, old_hi: u64, new_lo: u64, new_hi: u64, const success: Order, const failure: Order): (ok: bool, lo: u64, hi: u64)
+export Atomic128.CompareExchange(
+    &self,
+    old_lo: u64,
+    old_hi: u64,
+    new_lo: u64,
+    new_hi: u64,
+    const success: Order,
+    const failure: Order,
+): (ok: bool, lo: u64, hi: u64)
     requires success.CanModify()
     requires failure.CanLoad() && failure.CanModify()
 ```
@@ -824,7 +847,12 @@ atomically shared (FromAtomic).
 ### `SharedBytes.CompareExchange16`
 
 ```
-export SharedBytes.CompareExchange16(&self, off: int, expected: u16, replacement: u16): (ok: bool, value: u16)
+export SharedBytes.CompareExchange16(
+    &self,
+    off: int,
+    expected: u16,
+    replacement: u16,
+): (ok: bool, value: u16)
 ```
 
 Sequentially consistent compare-exchange on the 2-byte aligned u16 at `off`.
@@ -832,7 +860,12 @@ Sequentially consistent compare-exchange on the 2-byte aligned u16 at `off`.
 ### `SharedBytes.CompareExchange32`
 
 ```
-export SharedBytes.CompareExchange32(&self, off: int, expected: u32, replacement: u32): (ok: bool, value: u32)
+export SharedBytes.CompareExchange32(
+    &self,
+    off: int,
+    expected: u32,
+    replacement: u32,
+): (ok: bool, value: u32)
 ```
 
 Sequentially consistent compare-exchange on the 4-byte aligned u32 at `off`.
@@ -840,7 +873,12 @@ Sequentially consistent compare-exchange on the 4-byte aligned u32 at `off`.
 ### `SharedBytes.CompareExchange64`
 
 ```
-export SharedBytes.CompareExchange64(&self, off: int, expected: u64, replacement: u64): (ok: bool, value: u64)
+export SharedBytes.CompareExchange64(
+    &self,
+    off: int,
+    expected: u64,
+    replacement: u64,
+): (ok: bool, value: u64)
 ```
 
 Sequentially consistent compare-exchange on the 8-byte aligned u64 at `off`.
@@ -848,7 +886,12 @@ Sequentially consistent compare-exchange on the 8-byte aligned u64 at `off`.
 ### `SharedBytes.CompareExchange8`
 
 ```
-export SharedBytes.CompareExchange8(&self, off: int, expected: u8, replacement: u8): (ok: bool, value: u8)
+export SharedBytes.CompareExchange8(
+    &self,
+    off: int,
+    expected: u8,
+    replacement: u8,
+): (ok: bool, value: u8)
 ```
 
 Sequentially consistent compare-exchange on the u8 at `off`.

@@ -27,7 +27,7 @@ The manifest is itself Mk: a constant built at compile time.
 // verdict: parse
 const Package = pkg.Package(
     name: "hello",
-    mk: "0.9",
+    mk: "0.14",
     bins: [pkg.Bin(name: "hello", root: "src", subsystem: "console")],
 )
 ```
@@ -74,7 +74,7 @@ Dependencies are other packages, named in the manifest by path, kit, named colle
 
 ```sh
 mk install <name or source>   # add a dependency (or ./dir for a local path)
-mk install --kit web          # add a first-party offline kit bundled with mk
+mk install --kit image        # add a first-party offline kit bundled with mk
 mk kits                       # list available first-party kits
 mk update                     # raise requirements to the newest compatible version
 mk tree                       # print the build list
@@ -85,13 +85,23 @@ mk vendor                     # copy every dependency into vendor/
 
 ## First-party kits
 
-`mk kits` lists the kits available with your toolchain. For example, to embed SQLite, run this from the package directory.
+First-party kits are offline-ready libraries maintained in the Mk repository and shipped alongside `mk` in `kits/` next to `bin/`. They require no network fetch, no `pkg.sum` checksums, and no `unsafe_deps` grants in your manifest.
+
+List available kits and add one to your package:
 
 ```sh
+mk kits
+mk kits --json
 mk install --kit sqlite
 ```
 
-Then use `import sqlite`. The [SQLite kit](/reference/kits/sqlite) supplies the C sources and exposes the [database API](/reference/std/sqlite), including prepared statements and a pool for concurrent readers. Other kits cover [web services](/reference/kits/web), [regular expressions](/reference/kits/ecmaregex), [image decoding](/reference/kits/image) and [sandboxing](/reference/kits/sandbox).
+`mk install --kit sqlite` adds `pkg.Dep(name: "sqlite", kit: "sqlite")` to `pkg.mk`. Then import it as `import sqlite` (or submodules such as `import intl.number` for `intl`).
+
+- **Source builds**: when running a `mk` binary built from source, set `MK_KITS=/path/to/Mk-Lang/kits` (or pass `--collection kits=<dir>` per command).
+- **Local overrides**: test changes to a kit by adding `replace: [pkg.Dep(name: "kit:image", path: "../my-image")]` in your root `pkg.mk`.
+- **Portable offline builds**: `mk vendor` copies kits into `vendor/` keyed as `kit:<name>` in `vendor/index.txt`, so projects build with `--offline --locked` even on machines without a `kits/` directory.
+
+Eight kits ship with Mk: [ecmaregex](/reference/kits/ecmaregex), [image](/reference/kits/image), [intl](/reference/kits/intl), [mssql](/reference/kits/mssql), [pg](/reference/kits/pg), [redis](/reference/kits/redis), [sandbox](/reference/kits/sandbox) and [sqlite](/reference/kits/sqlite). See the [first-party kits guide](/reference/kits/) for the full catalog and setup details.
 
 ## Larger programs
 

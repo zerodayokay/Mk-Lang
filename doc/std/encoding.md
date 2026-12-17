@@ -217,7 +217,7 @@ import std.encoding
 
 export Main(sys: &System): OutOfMemory|Utf8Error|WriteError!void {
     s := "a b/c?é".AsBytes()
-    part := try encoding.PercentEncode(sys.arena, s, encoding.PercentSet.Component) // one URL component
+    part := try encoding.PercentEncode(sys.arena, s, encoding.PercentSet.Component)      // one URL component
     form := try encoding.PercentEncode(sys.arena, s, encoding.PercentSet.FormUrlencoded) // a form body
     try sys.Print("{part}\n{form}\n", (part, form))
 

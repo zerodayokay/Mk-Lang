@@ -164,6 +164,27 @@ Digit(c: char): int {
 }
 ```
 
+## Zero values
+
+Mk never leaves variables uninitialized and never silently zero-fills omitted struct fields. When you want a zero value explicitly, call `Zero[T]()` (or `Zero()` where the type is known from context), or use `..zero` as the last argument of a struct, enum variant or error constructor:
+
+```mk
+// verdict: ok
+struct Options {
+    name: str
+    retries: u8
+    timeout_ms: int
+}
+
+DefaultOptions(name: str): Options from name {
+    n: u32 = Zero() // 0
+    _ = n
+    return Options(name, ..zero) // retries = 0, timeout_ms = 0
+}
+```
+
+A type satisfies `Zero` when all-zero bytes represent a valid value: numbers, `bool`, `char`, `void`, raw pointers `*T`, non-linear optionals (`?T` including `?str`, `?mut T` and `?mut []u8`), 2-variant niche enums without an explicit tag, and arrays, records or structs whose fields are all `Zero` (with no `invariant`). `str`, slices, references (`&T`, `mut T`), `Io`, error unions and linear types (including `?Linear`) are not `Zero` (`E0701`).
+
 ## Copy, move and release
 
 Every type also has a *kind*, which says what happens when you use a value:

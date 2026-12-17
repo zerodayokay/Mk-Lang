@@ -448,7 +448,10 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
     var p := try sim.Replayer.New(log)
     defer p.Free()
     m := try Work(sys.arena, p.Io()) // the same answers, from the log
-    try sys.Print("same result: {same}, done: {done}, diverged: {div}\n", (same: n == m, done: p.Done(), div: p.Diverged()))
+    try sys.Print(
+        "same result: {same}, done: {done}, diverged: {div}\n",
+        (same: n == m, done: p.Done(), div: p.Diverged()),
+    )
 }
 ```
 
@@ -745,7 +748,8 @@ export Replayer.Events(&self, a: &Arena): OutOfMemory![]OpEvent from a
 
 Copies the recorded I/O operation events of a concurrent trace into a, in
 recorded completion order (internal task-exit markers omitted). Returns an
-empty slice for legacy non-concurrent logs. O(events); allocates in a.
+empty slice for legacy non-concurrent logs. Fails with OutOfMemory if a
+cannot hold the event slice. O(events); allocates in a.
 
 ### `Replayer.Free`
 
@@ -800,7 +804,8 @@ A Replayer configured by opts. Legacy logs replay as in Replayer.New;
 concurrent logs match each task's operations by logical task identity and
 enforce recorded completion order when opts.ordered_concurrent is true,
 failing with ReplayDiverged when stalled past opts.barrier_timeout.
-Fails with OutOfMemory as Replayer.New does. O(n) in log.Len().
+Fails with OutOfMemory as Replayer.New does. O(n) in log.Len(); allocates
+the tape state on the process heap.
 
 ### `Replayer.WithOrderedReplay`
 
@@ -811,7 +816,9 @@ export Replayer.WithOrderedReplay(log: []u8): OutOfMemory!Replayer
 - Errors: OutOfMemory
 
 A Replayer with ordered concurrent replay enabled using DefaultReplayOptions.
-Equivalent to Replayer.NewWith(log, DefaultReplayOptions). O(n) in log.Len().
+Equivalent to Replayer.NewWith(log, DefaultReplayOptions). Fails with
+OutOfMemory if the tape state cannot be allocated. O(n) in log.Len();
+allocates the tape state on the process heap.
 
 ### `Sim`
 

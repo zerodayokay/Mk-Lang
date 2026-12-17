@@ -745,14 +745,14 @@ struct Node {
 }
 
 AddChild(a: &Arena into parent, parent: &Node into a, name: str into a): OutOfMemory!&Node from a {
-    child := try a.Put(Node(name: name, parent: Cell.New(some(parent)), first: Cell.New(none)))
-    parent.first.Store(some(&*child))
-    return &*child
+    child := try a.Put(Node(name, parent: Cell.New(some(parent)), first: Cell.New(none)))
+    parent.first.Store(some(&child))
+    return &child
 }
 ```
 
 - `Cell` allows the back edge: a node is shared and still updated.
-- `a.Put` returns `mut T`, and `&*child` shares it.
+- `a.Put` returns `mut T`, and `&child` reborrows it shared where `&Node` is expected (equivalently `&*child`).
 - The signature states what happens: the child goes into the parent, and the parent goes into the arena. Freeing the arena ends every loan in it, cycles included.
 
 ## Build an expression tree in an arena
@@ -770,10 +770,10 @@ const NoTerms: []i64 = []
 const Terms: [3]i64 = [1, 2, 3]
 
 Chain(a: &Arena, terms: []i64): OutOfMemory!&Expr from a {
-    var e: &Expr = &*try a.Put(Expr.Num(v: 0))
+    var e: &Expr = &try a.Put(Expr.Num(v: 0))
     for t in terms {
         leaf := try a.Put(Expr.Num(v: t))
-        e = &*try a.Put(Expr.Add(l: e, r: &*leaf))
+        e = &try a.Put(Expr.Add(l: e, r: &leaf))
     }
     return e
 }
@@ -1378,7 +1378,13 @@ import std.url
 const NoHeaders: []http.Header = []
 const NoBody: []u8 = []
 
-Download(c: &http.Client, a: &Arena, io: Io, link: str into a, path: str): http.Error|url.Error|fs.Error!void {
+Download(
+    c: &http.Client,
+    a: &Arena,
+    io: Io,
+    link: str into a,
+    path: str,
+): http.Error|url.Error|fs.Error!void {
     u := try url.Parse(a, link, none)
     req := http.ClientRequest(method: "GET", url: &u, headers: NoHeaders, body: NoBody)
     var x := try c.Do(a, io, &req)

@@ -4,6 +4,43 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+## 0.14.0 (2026-12-17)
+
+### Language & Ergonomics
+
+- **Field initialization shorthand**: Named struct, enum variant, error, and record constructors accept a bare identifier `Point(x, y)` (or mixed `Point(x, y: y + 1)`) as shorthand for `Point(x: x, y: y)`. Positional struct construction remains rejected.
+- **Linear-safe partial destructuring (`..`)**: Trailing `..` skips omitted `Plain` and droppable `Unique` fields in destructuring bindings (`Handle(fd, ..) := h`, `Handle(..) := h`), nested patterns, and `match` arms, while rejecting any skipped `Linear` field or unbounded generic parameter with `E0408`. Array destructuring also accepts `_` wildcards (`[_, b] := xs`) under the same linear-safety rule.
+- **Expected-type explicit reborrowing**: When a call, assignment, or return expects a concrete non-open `&U`, `mut U`, `[]U`, or `mut []U`, `&w` and `mut w` explicitly reborrow an existing reference `w` without writing `&*w` or `mut *w`. Ref-to-ref forms (`&&T`, `mut &T`), open generics (`Swap(mut a, mut b)`), and `raw.Of(&*p)` keep their exact existing meaning.
+- **Checked zero initialization (`Zero`, `..zero`)**: Added universe builtin `Zero[T]()` / `Zero()`, built-in `Zero` bound (`T: Zero`, `Fields[Zero]`), and partial struct/variant/error zero-fill `Config(host: "127.0.0.1", ..zero)`. Only zero-valid types compile (including `?Unique` and 2-variant pointer-niche enums; never `Linear`, `?Linear`, `view`, `invariant` structs, references, `str`, slices, or `fn`). **Breaking**: `Zero` is now a universe name (`E0102` if shadowed by a user declaration).
+- **Consistent optional-binding and pattern loops**: Added `for x := opt { ... }`, mutable `if var x := opt` / `for var x := opt`, pattern bindings `if pat := opt` / `for pat := opt`, and destructuring `for` headers (`for Entry(k, ..) in xs`, `for (a, ..) in xs`, `for [a, b] in xs`).
+- **Single-statement failure branches**: `expr else return [v]`, `expr else fail e`, `expr else break [label]`, and `expr else continue [label]` (with optional error binding `else e fail ...`) work without braces while keeping Mk's exact `onerr` rules.
+- **Compiler soundness hardening**: Rejected duplicate field names in destructuring and `match` patterns (`E0305`), closed cross-module `match` `..` visibility bypasses on opaque `linear struct`s (`E0204`), fixed `for`-header `else break`/`continue` loop targeting and header-temporary `StScopeEnd` emission, and rejected `return`/`fail` inside `const`/`global`/`requires`/`invariant` contexts.
+
+### First-Party Kits
+
+- **`kits/pg`** *(new)*: Pure-Mk, zero-`unsafe` PostgreSQL v3.0 client supporting TLS 1.2/1.3 (`SSLRequest`, `Prefer`/`Disable`/`Require`/`VerifyCa`/`VerifyFull`), RFC 7677 SCRAM-SHA-256 (with SASLprep, iteration bounds, mutual-auth enforcement, and secret wiping) & MD5 auth, Extended Query with bounded per-connection LRU prepared-statement cache, binary & text codecs (scalars, `Numeric`, `UUID`, `JSONB`, timestamps, 1D arrays), single-RTT pipelining, linear `Tx`/savepoints, `COPY IN`/`OUT`, `LISTEN`/`NOTIFY`, out-of-band `CancelRequest`, and concurrent `Pool`.
+- **`kits/mssql`** *(new)*: Native SQL Server TDS 7.4/8.0 client supporting TCP + TDS-encapsulated TLS (`Optional` login-only reclaim, `Require`, `Disable`) + TDS 8.0 `Strict`, parameterized `sp_executesql` RPC, `CallProc` with `RETURNSTATUS`/`OUTPUT`, `NBCROW`/PLP MAX streaming, mixed-endian `UNIQUEIDENTIFIER`, lossless 128-bit `DECIMAL`/`MONEY`, `DATETIMEOFFSET`, `ALL_HEADERS` linear `Tx`/savepoints, `ATTENTION` cancellation, `RESETCONNECTION` `Pool`, and Windows-only overlapped Named Pipes + SSPI Integrated Auth (`src/plat/windows`).
+- **`kits/redis`** *(new)*: Pure-Mk, zero-`unsafe` Redis / Valkey client supporting RESP3 (`HELLO 3`) with automatic RESP2 fallback, ACL/legacy `AUTH`, TCP/Unix/TLS, DoS-bounded streaming codec, full typed commands (Strings, Keys/`SCAN`, Hashes, Lists, Sets, ZSets, Streams, Lua `EvalOrLoad`), single-flush `Pipeline`, `WATCH`/`MULTI`/`EXEC` transactions, RESP2/RESP3 `PubSub`, and taint-aware concurrent `Pool`.
+- **`kits/web` removed** *(breaking)*: Removed the incomplete `web` kit from the repository, release bundles, and documentation.
+- **Existing kits updated**: Rewrote `ecmaregex`, `image`, `intl`, `sandbox`, and `sqlite` to idiomatic Mk 0.14, fixed `kits/intl` OOM recovery paths, and split `kits/intl/{datetime,number}` into smaller files.
+
+### Standard Library
+
+- **Full ergonomic rewrite**: Rewrote all 54 `std/` module directories to idiomatic Mk 0.14 (`field` shorthand, `..`, `..zero`, `Zero()`, bare `else` jumps, `for x := opt`, simplified reborrows) while preserving public APIs and zero-`unsafe` guarantees.
+- **`std.tls`**: Added opt-in `Config.insecure_skip_verify` and `Config.insecure_skip_hostname` (both default `false`, supported in TLS 1.3 and TLS 1.2) for self-signed or CA-only database/service setups; disabled TLS 1.3 session ticket caching and resumption whenever either flag is set.
+
+### Tooling, Formatter & LSP
+
+- **Opinionated `mk fmt`**: Enforces a 100-column target line width with deterministic signature and argument wrapping, canonical multiline trailing commas, canonical `..zero` (no trailing comma), and preservation of multiline lookup tables.
+- **`mk fix --canonical`**: Added five verified v0.14 rewrite rounds (`field-shorthand`, `reborrow`, `zero-init`, `else-jump`, `for-bind`).
+- **Compiler-backed `mk lsp`**: Upgraded hover, go-to-definition, references, rename (including shorthand, `fields(...)` loops, and sibling collision checks), completions with cursor-shadow recovery, signature help, implementations, semantic tokens, and inlay hints to query the real compiler across workspace modules, kits (`--collection`), and eagerly materialized embedded `std/`. Added `--target` and `--collection` flags to `mk lsp`.
+- **CLI & editors**: Updated `mk doc` (fixed multiline wrapped signature rendering), `mk query`, `mk apidiff` (`Zero` bound compatibility), `mk repl`, `mk explain`, VS Code TextMate grammar/snippets, and Neovim syntax highlighting for Mk 0.14.
+
+### Documentation & Website
+
+- Updated the language reference, grammar, memory model, error catalog, style/agent guides, cookbook, and all `doc/std/*.md` pages for Mk 0.14.
+- Added the [First-party kits guide](doc/kits.md) and published dedicated documentation pages for all eight bundled kits (`ecmaregex`, `image`, `intl`, `mssql`, `pg`, `redis`, `sandbox`, `sqlite`) on the documentation website.
+
 ## 0.13.4 (2026-12-17)
 
 - `kits/intl`: added pure-Mk, zero-C, zero-`unsafe` internationalization kit (`intl`, `intl.blob`, `intl.locale`, `intl.segmenter`, `intl.plural`, `intl.number`, `intl.list`, `intl.relative`, `intl.duration`, `intl.display`, `intl.calendar` across all 18 ECMA-402 calendars, `intl.datetime`, and `intl.collator`) backed by zero-copy compiled CLDR 47 + UCA 16.0.0 binary data (`MKCLDR01` full and minimal baked blobs) and the offline `tools/cldrgen` generator; fixed `DecVal.FromI64` wrapping subtraction for negative `i64` values including `i64.Min`.

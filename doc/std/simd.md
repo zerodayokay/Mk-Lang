@@ -206,7 +206,7 @@ export Main(sys: &System): WriteError!void {
 
     a := simd.Vec[i32, 4].FromArray([1, 2, 3, 4])
     b := simd.Vec[i32, 4].Splat(10)
-    sum := a +% b // integer lanes take the wrapping operators
+    sum := a +% b          // integer lanes take the wrapping operators
     lanes := sum.ToArray() // Vec has no Format: print its lanes
     try sys.Print("{s} total {t}\n", (s: lanes[..], t: sum.ReduceSumWrap()))
     rev := sum.Reverse().ToArray()
@@ -239,7 +239,7 @@ FirstEscape(s: []u8): ?int {
     for i + 16 <= s.Len() {
         v := simd.Vec[u8, 16].FromSlice(s, i)
         m := (v < control) | (v == dquote) | (v == backslash) // a Mask: one truth value per lane
-        if k := m.FirstSet() { // the lowest set lane, or none
+        if k := m.FirstSet() {                                // the lowest set lane, or none
             return some(i + k)
         }
         i += 16
@@ -253,7 +253,11 @@ FirstEscape(s: []u8): ?int {
 }
 
 export Main(sys: &System): WriteError!void {
-    for text in ["plain text, nothing to escape here", "a longer line with a \"quote\" in it", "tab\there"] {
+    for text in [
+        "plain text, nothing to escape here",
+        "a longer line with a \"quote\" in it",
+        "tab\there",
+    ] {
         k := FirstEscape(text.AsBytes()) else { -1 }
         try sys.Print("{k}\n", (k))
     }
@@ -284,8 +288,21 @@ export Main(sys: &System): WriteError!void {
     try sys.Print("first space {sp}, last space {last}, {slashes} slashes\n", (sp, last, slashes))
     q := simd.IndexAny(line, "?#".AsBytes()) else { -1 }
     try sys.Print("query or fragment at {q}\n", (q))
-    try sys.Print("equal {e}, compare {c}\n", (e: simd.Equal(line[0..3], "GET".AsBytes()), c: simd.Compare("abc".AsBytes(), "abd".AsBytes())))
-    try sys.Print("ascii {a}, utf-8 {u}, utf-16 units {n}\n", (a: simd.IsAscii("héllo".AsBytes()), u: simd.ValidUtf8("héllo".AsBytes()), n: simd.Utf16Len("héllo 😀")))
+    try sys.Print(
+        "equal {e}, compare {c}\n",
+        (
+            e: simd.Equal(line[0..3], "GET".AsBytes()),
+            c: simd.Compare("abc".AsBytes(), "abd".AsBytes()),
+        ),
+    )
+    try sys.Print(
+        "ascii {a}, utf-8 {u}, utf-16 units {n}\n",
+        (
+            a: simd.IsAscii("héllo".AsBytes()),
+            u: simd.ValidUtf8("héllo".AsBytes()),
+            n: simd.Utf16Len("héllo 😀"),
+        ),
+    )
 }
 ```
 
@@ -590,7 +607,13 @@ b.Len() when none exists.
 ### `JsonUnescapeStr`
 
 ```
-export JsonUnescapeStr(out: mut []u8, text: str, start: int, first: int, end: int): (ok: bool, err_off: int, s: str) from out
+export JsonUnescapeStr(
+    out: mut []u8,
+    text: str,
+    start: int,
+    first: int,
+    end: int,
+): (ok: bool, err_off: int, s: str) from out
 ```
 
 - Flows: The result borrows from out.
@@ -632,7 +655,10 @@ allocates nothing. It works as IndexByte does, from the end of s.
 ### `Lookup16`
 
 ```
-export Lookup16[const N: int](idx: Vec[u8, N], table: Vec[u8, 16]): Vec[u8, N] requires N == 16 || N == 32 || N == 64
+export Lookup16[const N: int](
+    idx: Vec[u8, N],
+    table: Vec[u8, 16],
+): Vec[u8, N] requires N == 16 || N == 32 || N == 64
 ```
 
 Maps each lane of idx below 16 through table, and every other lane to 0
@@ -650,7 +676,9 @@ the unsigned integer of T's width, each lane all zeros or all ones. Plain.
 ### `Mask.All`
 
 ```
-export Mask[T, N].All(self): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Mask[T, N].All(
+    self,
+): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 Reports whether every lane is set. Inline; allocates nothing.
@@ -658,7 +686,9 @@ Reports whether every lane is set. Inline; allocates nothing.
 ### `Mask.Any`
 
 ```
-export Mask[T, N].Any(self): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Mask[T, N].Any(
+    self,
+): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 Reports whether any lane is set. Inline; allocates nothing.
@@ -666,7 +696,9 @@ Reports whether any lane is set. Inline; allocates nothing.
 ### `Mask.Bits`
 
 ```
-export Mask[T, N].Bits(self): u64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Mask[T, N].Bits(
+    self,
+): u64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 The lanes as bits: bit j set when lane j is. Inline; allocates nothing.
@@ -674,7 +706,9 @@ The lanes as bits: bit j set when lane j is. Inline; allocates nothing.
 ### `Mask.Cast`
 
 ```
-export Mask[T, N].Cast[U: Lane](self): Mask[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Mask[T, N].Cast[U: Lane](
+    self,
+): Mask[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -684,7 +718,9 @@ The same lanes as a mask over U. Inline; allocates nothing.
 ### `Mask.CountSet`
 
 ```
-export Mask[T, N].CountSet(self): int requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Mask[T, N].CountSet(
+    self,
+): int requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 The number of lanes set. Inline; allocates nothing.
@@ -692,7 +728,9 @@ The number of lanes set. Inline; allocates nothing.
 ### `Mask.FirstSet`
 
 ```
-export Mask[T, N].FirstSet(self): ?int requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Mask[T, N].FirstSet(
+    self,
+): ?int requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 The index of the lowest lane set, or none. Inline; allocates nothing.
@@ -700,7 +738,9 @@ The index of the lowest lane set, or none. Inline; allocates nothing.
 ### `Mask.FromBits`
 
 ```
-export Mask[T, N].FromBits(b: u64): Mask[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Mask[T, N].FromBits(
+    b: u64,
+): Mask[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 The mask whose lane j is set when bit j of b is; bits from N up are ignored.
@@ -709,7 +749,11 @@ Inline; allocates nothing.
 ### `Mask.Select`
 
 ```
-export Mask[T, N].Select(self, a: Vec[T, N], b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Mask[T, N].Select(
+    self,
+    a: Vec[T, N],
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self, a and b.
@@ -731,7 +775,15 @@ Returns `none` when no candidate fits or either offset lies outside
 ### `RegexDfaScan`
 
 ```
-export RegexDfaScan(b: []u8, pos: int, cls: []u8, trans: []u32, st0: u32, eot: u32, earliest: bool): int
+export RegexDfaScan(
+    b: []u8,
+    pos: int,
+    cls: []u8,
+    trans: []u32,
+    st0: u32,
+    eot: u32,
+    earliest: bool,
+): int
 ```
 
 Forward DFA inner loop without prefilter, using unchecked pointer loads for
@@ -751,7 +803,17 @@ Two-Way at i.
 ### `RegexFindPreAlt2`
 
 ```
-export RegexFindPreAlt2(b: []u8, from: int, max_off: int, a_len: int, b_len: int, a_off: [8]u8, a_want: [8]u8, b_off: [8]u8, b_want: [8]u8): int
+export RegexFindPreAlt2(
+    b: []u8,
+    from: int,
+    max_off: int,
+    a_len: int,
+    b_len: int,
+    a_off: [8]u8,
+    a_want: [8]u8,
+    b_off: [8]u8,
+    b_want: [8]u8,
+): int
 ```
 
 Scans b[from..] for the first position matching either of two exact
@@ -761,7 +823,17 @@ any remaining 4 verified in-place on candidate bits).
 ### `RegexFindPreAltN`
 
 ```
-export RegexFindPreAltN(b: []u8, from: int, max_off: int, nb: int, fold: bool, lens: [4]u8, offs: [16]u8, wants: [16]u8, folds: [16]u8): int
+export RegexFindPreAltN(
+    b: []u8,
+    from: int,
+    max_off: int,
+    nb: int,
+    fold: bool,
+    lens: [4]u8,
+    offs: [16]u8,
+    wants: [16]u8,
+    folds: [16]u8,
+): int
 ```
 
 Scans b[from..] for the first position matching any of nb (1..4) branches
@@ -869,7 +941,9 @@ to be a power of two from 2 to 64; the type is well formed for any N. Plain.
 ### `Vec.Abs`
 
 ```
-export Vec[T, N].Abs(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Abs(
+    self,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -880,7 +954,9 @@ is the integer form. Inline; allocates nothing.
 ### `Vec.AbsWrap`
 
 ```
-export Vec[T, N].AbsWrap(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].AbsWrap(
+    self,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -891,7 +967,10 @@ for other lanes). Inline; allocates nothing.
 ### `Vec.AddSat`
 
 ```
-export Vec[T, N].AddSat(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].AddSat(
+    self,
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -902,7 +981,13 @@ float lanes). Inline; allocates nothing.
 ### `Vec.Broadcast`
 
 ```
-export Vec[T, N].Broadcast(self, const i: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
+export Vec[T, N].Broadcast(
+    self,
+    const i: int,
+): Vec[
+    T,
+    N,
+] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
 ```
 
 - Flows: The result borrows from self.
@@ -913,7 +998,9 @@ allocates nothing.
 ### `Vec.Cast`
 
 ```
-export Vec[T, N].Cast[U: Lane](self): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Cast[U: Lane](
+    self,
+): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -924,7 +1011,9 @@ passes NaN and the infinities to a float lane. Inline; allocates nothing.
 ### `Vec.CastSat`
 
 ```
-export Vec[T, N].CastSat[U: Lane](self): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].CastSat[U: Lane](
+    self,
+): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -935,7 +1024,9 @@ allocates nothing.
 ### `Vec.Ceil`
 
 ```
-export Vec[T, N].Ceil(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Ceil(
+    self,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -946,7 +1037,11 @@ needs sse4.1, as Floor does (E1106 without). Inline; allocates nothing.
 ### `Vec.CopyTo`
 
 ```
-export Vec[T, N].CopyTo(self, xs: mut []T, i: int) requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].CopyTo(
+    self,
+    xs: mut []T,
+    i: int,
+) requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 Stores the lanes to xs from i; panics (code 2) unless i >= 0 and i + N <=
@@ -955,7 +1050,12 @@ xs.Len(), checked once. Inline; allocates nothing.
 ### `Vec.CopyToMasked`
 
 ```
-export Vec[T, N].CopyToMasked(self, xs: mut []T, i: int, m: Mask[T, N]) requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].CopyToMasked(
+    self,
+    xs: mut []T,
+    i: int,
+    m: Mask[T, N],
+) requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 Stores the lanes set in m to xs from i, checking only those against xs's
@@ -964,7 +1064,10 @@ bounds (panic, code 2). Inline; allocates nothing.
 ### `Vec.DeinterleaveEven`
 
 ```
-export Vec[T, N].DeinterleaveEven(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].DeinterleaveEven(
+    self,
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -974,7 +1077,10 @@ The even lanes of self, then the even lanes of b. Inline; allocates nothing.
 ### `Vec.DeinterleaveOdd`
 
 ```
-export Vec[T, N].DeinterleaveOdd(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].DeinterleaveOdd(
+    self,
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -984,7 +1090,10 @@ The odd lanes of self, then the odd lanes of b. Inline; allocates nothing.
 ### `Vec.DivTrunc`
 
 ```
-export Vec[T, N].DivTrunc(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].DivTrunc(
+    self,
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -996,7 +1105,9 @@ allocates nothing.
 ### `Vec.Floor`
 
 ```
-export Vec[T, N].Floor(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Floor(
+    self,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1009,7 +1120,11 @@ back on. Inline; allocates nothing.
 ### `Vec.Fma`
 
 ```
-export Vec[T, N].Fma(self, b: Vec[T, N], c: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Fma(
+    self,
+    b: Vec[T, N],
+    c: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self, b and c.
@@ -1021,7 +1136,9 @@ since Mk links no fma routine to fall back on. Inline; allocates nothing.
 ### `Vec.FromArray`
 
 ```
-export Vec[T, N].FromArray(a: [N]T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].FromArray(
+    a: [N]T,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from a.
@@ -1031,7 +1148,10 @@ The vector of a's elements, lane j from a[j]. Inline; allocates nothing.
 ### `Vec.FromSlice`
 
 ```
-export Vec[T, N].FromSlice(xs: []T, i: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].FromSlice(
+    xs: []T,
+    i: int,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows what xs refers to; xs is free after the call.
@@ -1042,7 +1162,11 @@ xs.Len(), checked once. Inline; allocates nothing.
 ### `Vec.FromSliceOr`
 
 ```
-export Vec[T, N].FromSliceOr(xs: []T, i: int, fill: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].FromSliceOr(
+    xs: []T,
+    i: int,
+    fill: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from fill. The result borrows what xs refers to; xs is free after the call.
@@ -1053,7 +1177,10 @@ panics (code 2) unless 0 <= i <= xs.Len(). Inline; allocates nothing.
 ### `Vec.Gather`
 
 ```
-export Vec[T, N].Gather[I: Lane](xs: []T, idx: Vec[I, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Gather[I: Lane](
+    xs: []T,
+    idx: Vec[I, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from idx. The result borrows what xs refers to; xs is free after the call.
@@ -1065,7 +1192,10 @@ allocates nothing.
 ### `Vec.InterleaveHi`
 
 ```
-export Vec[T, N].InterleaveHi(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].InterleaveHi(
+    self,
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -1076,7 +1206,10 @@ nothing.
 ### `Vec.InterleaveLo`
 
 ```
-export Vec[T, N].InterleaveLo(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].InterleaveLo(
+    self,
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -1087,15 +1220,16 @@ b 1, and so on. Inline; allocates nothing.
 ### `Vec.Iota`
 
 ```
-export Vec[T, N].Iota(): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+].Iota(): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
-
-The vector whose lane j is j. Inline; allocates nothing.
 
 ### `Vec.Lane`
 
 ```
-export Vec[T, N].Lane(self, const i: int): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
+export Vec[T, N].Lane(
+    self,
+    const i: int,
+): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
 ```
 
 - Flows: The result borrows from self.
@@ -1106,7 +1240,10 @@ nothing.
 ### `Vec.Max`
 
 ```
-export Vec[T, N].Max(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Max(
+    self,
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -1117,7 +1254,10 @@ below +0. Inline; allocates nothing.
 ### `Vec.Min`
 
 ```
-export Vec[T, N].Min(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Min(
+    self,
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -1128,7 +1268,10 @@ The lesser of each pair of lanes; on floats NaN when either is NaN, -0 below
 ### `Vec.MulHigh`
 
 ```
-export Vec[T, N].MulHigh(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].MulHigh(
+    self,
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -1139,7 +1282,13 @@ otherwise). Inline; allocates nothing.
 ### `Vec.MulWidenHi`
 
 ```
-export Vec[T, N].MulWidenHi[U: Lane, const M: int](self, b: Vec[T, N]): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
+export Vec[T, N].MulWidenHi[U: Lane, const M: int](
+    self,
+    b: Vec[T, N],
+): Vec[
+    U,
+    M,
+] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
 ```
 
 The exact products of the high halves of integer lanes of self and b, as
@@ -1149,7 +1298,13 @@ Inline; allocates nothing.
 ### `Vec.MulWidenLo`
 
 ```
-export Vec[T, N].MulWidenLo[U: Lane, const M: int](self, b: Vec[T, N]): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
+export Vec[T, N].MulWidenLo[U: Lane, const M: int](
+    self,
+    b: Vec[T, N],
+): Vec[
+    U,
+    M,
+] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
 ```
 
 The exact products of the low halves of integer lanes of self and b, as
@@ -1159,7 +1314,13 @@ Inline; allocates nothing.
 ### `Vec.NarrowSat`
 
 ```
-export Vec[T, N].NarrowSat[U: Lane, const M: int](self, b: Vec[T, N]): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M == 2 * N && M <= 64 && 2 * SizeOf[U]() == SizeOf[T]()
+export Vec[T, N].NarrowSat[U: Lane, const M: int](
+    self,
+    b: Vec[T, N],
+): Vec[
+    U,
+    M,
+] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M == 2 * N && M <= 64 && 2 * SizeOf[U]() == SizeOf[T]()
 ```
 
 The integer lanes of self, then of b, each clamped to the range of U,
@@ -1168,7 +1329,9 @@ half as wide (E0701 for float lanes). Inline; allocates nothing.
 ### `Vec.ReduceAnd`
 
 ```
-export Vec[T, N].ReduceAnd(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ReduceAnd(
+    self,
+): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1178,7 +1341,9 @@ The integer lanes ANDed (E0701 for float lanes). Inline; allocates nothing.
 ### `Vec.ReduceMax`
 
 ```
-export Vec[T, N].ReduceMax(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ReduceMax(
+    self,
+): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1189,7 +1354,9 @@ nothing.
 ### `Vec.ReduceMin`
 
 ```
-export Vec[T, N].ReduceMin(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ReduceMin(
+    self,
+): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1200,7 +1367,9 @@ nothing.
 ### `Vec.ReduceOr`
 
 ```
-export Vec[T, N].ReduceOr(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ReduceOr(
+    self,
+): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1210,7 +1379,9 @@ The integer lanes ORed (E0701 for float lanes). Inline; allocates nothing.
 ### `Vec.ReduceSum`
 
 ```
-export Vec[T, N].ReduceSum(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ReduceSum(
+    self,
+): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1221,7 +1392,9 @@ one lane (E0701 for integer lanes). Inline; allocates nothing.
 ### `Vec.ReduceSumWide`
 
 ```
-export Vec[T, N].ReduceSumWide(self): i64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ReduceSumWide(
+    self,
+): i64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 The integer lanes added exactly in i64; lanes of at most 32 bits only
@@ -1230,7 +1403,9 @@ The integer lanes added exactly in i64; lanes of at most 32 bits only
 ### `Vec.ReduceSumWrap`
 
 ```
-export Vec[T, N].ReduceSumWrap(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ReduceSumWrap(
+    self,
+): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1242,7 +1417,9 @@ allocates nothing.
 ### `Vec.ReduceXor`
 
 ```
-export Vec[T, N].ReduceXor(self): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ReduceXor(
+    self,
+): T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1252,7 +1429,12 @@ The integer lanes XORed (E0701 for float lanes). Inline; allocates nothing.
 ### `Vec.Reinterpret`
 
 ```
-export Vec[T, N].Reinterpret[U: Lane, const M: int](self): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * SizeOf[U]() == N * SizeOf[T]() && M >= 2 && M <= 64
+export Vec[T, N].Reinterpret[U: Lane, const M: int](
+    self,
+): Vec[
+    U,
+    M,
+] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * SizeOf[U]() == N * SizeOf[T]() && M >= 2 && M <= 64
 ```
 
 The same bytes as M lanes of U (M * SizeOf[U]() == N * SizeOf[T]()). Inline;
@@ -1261,7 +1443,9 @@ allocates nothing.
 ### `Vec.Reverse`
 
 ```
-export Vec[T, N].Reverse(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Reverse(
+    self,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1271,7 +1455,13 @@ The lanes in reverse order. Inline; allocates nothing.
 ### `Vec.Rotate`
 
 ```
-export Vec[T, N].Rotate(self, const k: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires k >= 0 && k < N
+export Vec[T, N].Rotate(
+    self,
+    const k: int,
+): Vec[
+    T,
+    N,
+] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires k >= 0 && k < N
 ```
 
 - Flows: The result borrows from self.
@@ -1282,7 +1472,9 @@ nothing.
 ### `Vec.RoundEven`
 
 ```
-export Vec[T, N].RoundEven(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].RoundEven(
+    self,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1294,7 +1486,9 @@ Inline; allocates nothing.
 ### `Vec.RoundToZero`
 
 ```
-export Vec[T, N].RoundToZero(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].RoundToZero(
+    self,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1305,7 +1499,10 @@ it needs sse4.1, as Floor does (E1106 without). Inline; allocates nothing.
 ### `Vec.ShlEach`
 
 ```
-export Vec[T, N].ShlEach(self, k: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ShlEach(
+    self,
+    k: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and k.
@@ -1317,7 +1514,10 @@ allocates nothing.
 ### `Vec.ShrEach`
 
 ```
-export Vec[T, N].ShrEach(self, k: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ShrEach(
+    self,
+    k: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and k.
@@ -1329,7 +1529,11 @@ the lane width. Inline; allocates nothing.
 ### `Vec.Shuffle`
 
 ```
-export Vec[T, N].Shuffle(self, b: Vec[T, N], const idx: [N]int): Vec[T, N] from self, b requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Shuffle(
+    self,
+    b: Vec[T, N],
+    const idx: [N]int,
+): Vec[T, N] from self, b requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -1340,7 +1544,14 @@ The vector whose lane j is lane idx[j] of self (0 to N - 1) or of b (N to 2N
 ### `Vec.Slide`
 
 ```
-export Vec[T, N].Slide(self, prev: Vec[T, N], const k: int): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires k >= 0 && k <= N
+export Vec[T, N].Slide(
+    self,
+    prev: Vec[T, N],
+    const k: int,
+): Vec[
+    T,
+    N,
+] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires k >= 0 && k <= N
 ```
 
 - Flows: The result borrows from self and prev.
@@ -1351,7 +1562,9 @@ allocates nothing.
 ### `Vec.Splat`
 
 ```
-export Vec[T, N].Splat(x: T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Splat(
+    x: T,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from x.
@@ -1361,7 +1574,9 @@ A vector whose every lane is x. Inline; allocates nothing.
 ### `Vec.Sqrt`
 
 ```
-export Vec[T, N].Sqrt(self): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Sqrt(
+    self,
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1372,7 +1587,10 @@ lanes). Inline; allocates nothing.
 ### `Vec.SubSat`
 
 ```
-export Vec[T, N].SubSat(self, b: Vec[T, N]): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].SubSat(
+    self,
+    b: Vec[T, N],
+): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self and b.
@@ -1383,7 +1601,9 @@ for float lanes). Inline; allocates nothing.
 ### `Vec.ToArray`
 
 ```
-export Vec[T, N].ToArray(self): [N]T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].ToArray(
+    self,
+): [N]T requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1393,7 +1613,9 @@ The lanes as an array. Inline; allocates nothing.
 ### `Vec.Trunc`
 
 ```
-export Vec[T, N].Trunc[U: Lane](self): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+export Vec[T, N].Trunc[U: Lane](
+    self,
+): Vec[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
 
 - Flows: The result borrows from self.
@@ -1404,7 +1626,12 @@ Inline; allocates nothing.
 ### `Vec.WidenHi`
 
 ```
-export Vec[T, N].WidenHi[U: Lane, const M: int](self): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
+export Vec[T, N].WidenHi[U: Lane, const M: int](
+    self,
+): Vec[
+    U,
+    M,
+] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
 ```
 
 The high half of the lanes as lanes twice as wide, as WidenLo converts
@@ -1413,7 +1640,12 @@ them. Inline; allocates nothing.
 ### `Vec.WidenLo`
 
 ```
-export Vec[T, N].WidenLo[U: Lane, const M: int](self): Vec[U, M] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
+export Vec[T, N].WidenLo[U: Lane, const M: int](
+    self,
+): Vec[
+    U,
+    M,
+] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires M * 2 == N && M >= 2 && SizeOf[U]() == 2 * SizeOf[T]()
 ```
 
 The low half of the lanes as lanes twice as wide: a signed lane
@@ -1423,7 +1655,14 @@ has T's class and signedness (E0701 otherwise). Inline; allocates nothing.
 ### `Vec.With`
 
 ```
-export Vec[T, N].With(self, const i: int, x: T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
+export Vec[T, N].With(
+    self,
+    const i: int,
+    x: T,
+): Vec[
+    T,
+    N,
+] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64 requires i >= 0 && i < N
 ```
 
 - Flows: The result borrows from self and x.
@@ -1434,9 +1673,7 @@ allocates nothing.
 ### `Vec.Zero`
 
 ```
-export Vec[T, N].Zero(): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
+].Zero(): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 ```
-
-A vector of zero lanes. Inline; allocates nothing.
 
 <!-- api:end -->

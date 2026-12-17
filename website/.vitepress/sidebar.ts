@@ -34,11 +34,15 @@ export function sidebar(manifest: Manifest): Sidebar {
     {
       text: 'Kits',
       items: [
-        { text: 'web kit', link: '/reference/kits/web' },
+        { text: 'Overview & installation', link: '/reference/kits/' },
         { text: 'ecmaregex kit', link: '/reference/kits/ecmaregex' },
         { text: 'image kit', link: '/reference/kits/image' },
-        { text: 'sqlite kit', link: '/reference/kits/sqlite' },
+        { text: 'intl kit', link: '/reference/kits/intl' },
+        { text: 'mssql kit', link: '/reference/kits/mssql' },
+        { text: 'pg kit', link: '/reference/kits/pg' },
+        { text: 'redis kit', link: '/reference/kits/redis' },
         { text: 'sandbox kit', link: '/reference/kits/sandbox' },
+        { text: 'sqlite kit', link: '/reference/kits/sqlite' },
       ],
     },
   ]
@@ -117,7 +121,13 @@ export function sidebar(manifest: Manifest): Sidebar {
           { text: 'Grammar', link: '/reference/grammar' },
         ],
       },
-      { text: 'Libraries', items: [{ text: 'Standard library', link: '/reference/std/' }] },
+      {
+        text: 'Libraries',
+        items: [
+          { text: 'Standard library', link: '/reference/std/' },
+          { text: 'First-party kits', link: '/reference/kits/' },
+        ],
+      },
     ],
 
     '/examples/': [

@@ -44,7 +44,7 @@ So a signature shows whether a function can allocate. A function can allocate on
 
 ### Why no null, and no zero values?
 
-A reference is never null. A value that may be absent is `?T`, and the compiler makes you handle `none`. A local must be assigned before it is read, so there is no zero value to forget about. Uninitialized memory exists only in `unsafe` code. Zeroing is a call you write, `mem.Zeroed[T]()`, and only for a type whose all-zero bytes are a value: a C struct of many fields, never a reference or a `str`.
+A reference is never null. A value that may be absent is `?T`, and the compiler makes you handle `none`. A local must be assigned before it is read, so there is no zero value to forget about. Uninitialized memory exists only in `unsafe` code. Zeroing is explicit: `Zero[T]()` (or type-inferred `Zero()`, and `Foo(a: 1, ..zero)` for partial zero-fill), and only for a [zero-valid](reference.md#zero-valid-types) type whose all-zero bytes are a value — a C struct of many fields, counters, or `?Unique`, never a reference, `str`, slice, or `Linear` value.
 
 ## Errors
 
@@ -205,7 +205,7 @@ A reader or a tool cannot tell how much a warning matters. So in Mk a problem is
 
 ### Why no formatter options?
 
-So all Mk code has one layout. `mk fmt` has no settings, as `gofmt` has none.
+So all Mk code has one layout. `mk fmt` has no settings, as `gofmt` has none: four spaces, 100-column wrapping for long signatures and multi-element lists, and trailing commas on multi-line lists.
 
 ### Why is `pkg.mk` not a program?
 

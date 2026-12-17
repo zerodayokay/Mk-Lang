@@ -225,7 +225,10 @@ export Main(sys: &System): fs.Error|OutOfMemory|WriteError!void {
     onerr w.Close()
     for entry := try w.Next(sys.arena, sys.io) {
         name := entry.path.Base() // the last element; Path prints its bytes
-        try sys.Print("{depth} {kind} {name}\n", (depth: entry.depth, kind: KindName(entry.kind), name: &name))
+        try sys.Print(
+            "{depth} {kind} {name}\n",
+            (depth: entry.depth, kind: KindName(entry.kind), name: &name),
+        )
     }
     w.Close()
     try fs.RemoveAll(sys.io, "demo")
@@ -367,7 +370,12 @@ already there.
 ### `CreateTemp`
 
 ```
-export CreateTemp(a: &Arena, io: Io, dir: str, prefix: str): Error|OutOfMemory!(file: File, path: str) from a
+export CreateTemp(
+    a: &Arena,
+    io: Io,
+    dir: str,
+    prefix: str,
+): Error|OutOfMemory!(file: File, path: str) from a
 ```
 
 - Flows: The result borrows from a.
@@ -688,8 +696,9 @@ Asks the OS to write the file's data and read-required metadata (such as
 size, omitting timestamps) through to its device (fdatasync on Linux,
 FlushFileBuffers on Windows, F_FULLFSYNC/fsync on macOS). Under std.sim,
 makes written pages durable as File.Sync does and participates in sync
-fault injection. O(file size) in the worst case, in the OS; allocates
-nothing.
+fault injection. NoSpace when the device cannot take it, Canceled in a
+cancelled scope, Os for any other failure. O(file size) in the worst case,
+in the OS; allocates nothing.
 
 ### `File.Truncate`
 
@@ -1532,7 +1541,8 @@ export Watcher.Close(self, io: Io)
 ```
 
 Closes the watcher and releases all OS handles and internal state. Never
-fails and is not a cancellation point. O(1); frees watch resources.
+fails and is not a cancellation point. O(1); allocates nothing and frees
+watch resources.
 
 ### `Watcher.Next`
 

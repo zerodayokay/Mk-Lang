@@ -139,7 +139,7 @@ Show(sys: &System, s: str, base: int): OutOfMemory|WriteError!void {
 export Main(sys: &System): OutOfMemory|WriteError!void {
     try Show(sys, "-ff", 16)
     try Show(sys, "1010", 2)
-    try Show(sys, "0x10", 16) // no prefix allowed
+    try Show(sys, "0x10", 16)  // no prefix allowed
     try Show(sys, "12 34", 10) // no spaces either
     try Show(sys, "1234567890123456789012345678901234567890", 10)
     try Show(sys, "12345678901234567890123456789012345678901", 10)
@@ -169,7 +169,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     x := try big.FromI64(a, -7)
     y := try big.FromI64(a, 3)
     (q, r) := try x.DivMod(a, &y) // truncates toward zero, as / and % do
-    m := try x.Mod(a, &y) // Euclidean: never negative
+    m := try x.Mod(a, &y)         // Euclidean: never negative
     try sys.Print("-7 divmod 3 = {q}, {r}; -7 mod 3 = {m}\n", (q: &q, r: &r, m: &m))
 
     one := try big.FromI64(a, 1)

@@ -37,11 +37,11 @@ A binding made with `:=` is fixed. `var` makes one that you can assign to, or bo
 ```mk
 // verdict: ok
 export Main(sys: &System): WriteError!void {
-    x := 10          // the type comes from the value: int
-    var y := 20      // var: may be reassigned
+    x := 10     // the type comes from the value: int
+    var y := 20 // var: may be reassigned
     y += x
-    z: i32 = 7       // with a type
-    w: int           // declared now, assigned on every path before its first use
+    z: i32 = 7 // with a type
+    w: int     // declared now, assigned on every path before its first use
     if y > 25 {
         w = 1
     } else {
@@ -231,8 +231,8 @@ export Main(sys: &System): WriteError!void {
     primes := [2, 3, 5, 7, 11] // an array literal: [5]int
     var zeros: [4]int = [0; 4] // [value; N] repeats a value
     zeros[1] = 9
-    head := primes[..2]        // a slice of the first two: []int
-    tail := primes[2..]        // from index 2 to the end
+    head := primes[..2] // a slice of the first two: []int
+    tail := primes[2..] // from index 2 to the end
     mid := primes[1..4]
     try sys.Print("{a} {b} {c} {d}\n", (a: head.Len(), b: tail[0], c: mid.Len(), d: zeros[1])) // prints 2 5 3 9
 }
@@ -252,7 +252,10 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     xs.Reverse()
     xs.Sort(fn(a: &int, b: &int): bool { return *a < *b })
     last := xs.Pop().Must()
-    try sys.Print("{n} items, last was {last}, first is {first}\n", (n: xs.Len(), last, first: xs[0]))
+    try sys.Print(
+        "{n} items, last was {last}, first is {first}\n",
+        (n: xs.Len(), last, first: xs[0]),
+    )
     // prints 4 items, last was 25, first is 1
 }
 ```
@@ -318,20 +321,20 @@ There are no parentheses around the condition, and the braces are required. The 
 export Main(sys: &System): WriteError!void {
     xs := [3, 1, 4, 1, 5]
     var sum := 0
-    for i in 0..xs.Len() {  // a half-open range: 0, 1, 2, 3, 4
+    for i in 0..xs.Len() { // a half-open range: 0, 1, 2, 3, 4
         sum += xs[i]
     }
-    for x in xs {           // each element, copied
+    for x in xs { // each element, copied
         sum += x
     }
-    for i, x in xs {        // with its index
+    for i, x in xs { // with its index
         if i == 0 {
             sum += x
         }
     }
     var n := 27
     var steps := 0
-    for n != 1 {            // a while loop
+    for n != 1 { // a while loop
         n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 }
         steps += 1
     }
@@ -348,7 +351,7 @@ export Main(sys: &System): WriteError!void {
 }
 ```
 
-`for x in &xs` gives a reference to each element, `for x in mut xs` lets you change them in place, `for { }` loops until `break` or `return`, and `for x := e { }` loops while `e` gives `some(x)`. [`for` loops](reference.md#for-loops) lists every form.
+`for x in &xs` gives a reference to each element, `for x in mut xs` lets you change them in place, `for { }` loops until `break` or `return`, `for [var] pat := e { }` loops while the optional `e` gives `some(...)`, and `for pat in xs { }` destructures each element with a record `(a, ..)`, struct `Point(x, ..)`, or array `[a, b]` pattern. [`for` loops](reference.md#for-loops) lists every form.
 
 `for x in xs` copies, so it needs elements that can be copied (E0409); iterate over `&xs` otherwise. An iterator is an ordinary struct with a `Next` method:
 
@@ -392,8 +395,8 @@ There are no `.map`, `.filter` or `.collect` chains: write the loop.
 Classify(n: int): str {
     return match n {
         0 { "zero" }
-        1..10 { "small" }    // a half-open range
-        10.. { "large" }     // an open end runs to the type's limit
+        1..10 { "small" } // a half-open range
+        10.. { "large" }  // an open end runs to the type's limit
         _ { "negative" }
     }
 }
@@ -406,7 +409,7 @@ Method(name: str): int {
         "POST" {
             return 2
         }
-        other {              // a name binds the whole value
+        other { // a name binds the whole value
             return other.Len()
         }
     }
@@ -495,7 +498,7 @@ See also: [functions and methods](reference.md#functions-and-methods), [function
 
 ## Structs, enums and records
 
-A `struct` groups named fields. You build one by calling its name with every field named; no field has a default.
+A `struct` groups named fields. You build one by calling its name with every field named — or using field initialization shorthand `Vec2(x, y)` when a local matches the field name, or trailing `..zero` to zero-fill omitted zero-valid fields (`Zero[T]()` / `Zero()` zeros a whole value). No field has an implicit default.
 
 ```mk
 // verdict: ok
@@ -511,17 +514,21 @@ struct Particle {
 }
 
 Step(p: Particle, dt: f64): Particle {
-    next := Vec2(x: p.pos.x + p.vel.x * dt, y: p.pos.y + p.vel.y * dt)
-    return Particle(pos: next, vel: p.vel, mass: p.mass)
+    pos := Vec2(x: p.pos.x + p.vel.x * dt, y: p.pos.y + p.vel.y * dt)
+    return Particle(pos, vel: p.vel, mass: p.mass) // shorthand for pos
 }
 
 Parts(v: Vec2): f64 {
     Vec2(x, y) := v // destructure a struct into locals named after its fields
     return x + y
 }
+
+Origin(): Vec2 {
+    return Zero() // explicit zero value for any zero-valid type
+}
 ```
 
-Leaving out a field is an error (E0305). A struct is laid out as in C: its fields in order, each at its natural alignment. `packed struct` removes the padding, and `align(64) struct` raises the alignment.
+Leaving out a field without `..zero` is an error (E0305), and non-identifier positional arguments like `Vec2(1.0, 2.0)` are E0305 too. Partial destructuring (`Vec2(x, ..) := v` or `Foo(..) := x`) skips `Plain` and droppable `Unique` fields while rejecting `Linear` fields (E0408). A struct is laid out as in C: its fields in order, each at its natural alignment. `packed struct` removes the padding, and `align(64) struct` raises the alignment.
 
 An `enum` is a choice between variants, each with its own fields or none. A value names the type, as in `Shape.Empty`; a pattern may leave it out, as in `.Empty`.
 
@@ -747,7 +754,7 @@ Biggest[T](a: &T, b: &T): bool {
 }
 ```
 
-A bound is an interface, such as `T: Ord`, several joined with `+`, or one of the built-in bounds `Plain`, `Send`, `Share` and `Fields[B]`. Without `Plain`, `T` may be a type that must be released, so the body must consume each `T` it is given. An arena `List` frees its elements with its arena and never releases them, so it holds no such type: `Stack` asks for `Plain`, and a stack of values that must be released is built on `HeapList`. [Bounds](reference.md#bounds) and [built-in bounds](reference.md#built-in-bounds) have the rules; [const parameters](reference.md#const-parameters) and [specialization](reference.md#specialization-if-t-is) cover `struct Matrix[const R: int, const C: int]` and `if T is u8 { }`.
+A bound is an interface, such as `T: Ord`, several joined with `+`, or one of the built-in bounds `Plain`, `Send`, `Share`, `Freeze`, `Zero` and `Fields[B]`. Without `Plain`, `T` may be a type that must be released, so the body must consume each `T` it is given. An arena `List` frees its elements with its arena and never releases them, so it holds no such type: `Stack` asks for `Plain`, and a stack of values that must be released is built on `HeapList`. [Bounds](reference.md#bounds) and [built-in bounds](reference.md#built-in-bounds) have the rules; [const parameters](reference.md#const-parameters) and [specialization](reference.md#specialization-if-t-is) cover `struct Matrix[const R: int, const C: int]` and `if T is u8 { }`.
 
 See also: [generics and interfaces](reference.md#10-generics-and-interfaces).
 
@@ -767,15 +774,16 @@ Find(xs: []int, x: int): ?int {
 }
 
 Lookups(xs: []int): int {
-    if i := Find(xs, 7) { // runs when the value is some, with i bound to its payload
+    if var i := Find(xs, 7) { // runs when the value is some; var makes i mutable
+        i += 1
         return i
     }
-    j := Find(xs, 3) else { // runs the block on none; its last line is the value
-        -1
-    }
+    j := Find(xs, 3) else { -1 }  // braced fallback value on none
     return j + Find(xs, 0).Must() // Must panics on none
 }
 ```
+
+Single-statement failure jumps need no braces: write `x := opt else return -1`, `x := Load(id) else e fail ...`, `x := opt else break`, or `x := opt else continue` (while fallback values keep braces: `x := opt else { -1 }`).
 
 A function that can fail says so in its result type. `E!T` holds an error from the set `E`, or a `T`. You declare errors with `error` and combine them into sets with `|`. An error may carry plain data.
 
@@ -788,21 +796,21 @@ type LoadError = NotFound | Denied
 
 Load(id: i64): LoadError!str {
     if id < 0 {
-        fail Denied            // return an error
+        fail Denied // return an error
     }
     if id == 0 {
-        fail NotFound(id: id)
+        fail NotFound(id) // field initialization shorthand
     }
     return "data"
 }
 
 Length(id: i64): LoadError!int {
-    s := try Load(id)          // on error, return it; Load's set must fit in ours (E0801)
+    s := try Load(id) // on error, return it; Load's set must fit in ours (E0801)
     return s.Len()
 }
 
 Quiet(id: i64): int {
-    s := Load(id) else e {     // handle the error here; e is bound to it
+    s := Load(id) else e { // handle the error here; e is bound to it
         _ = e
         ""
     }
@@ -810,7 +818,7 @@ Quiet(id: i64): int {
 }
 
 Describe(id: i64): str {
-    return match Load(id) {    // or handle both cases with match
+    return match Load(id) { // or handle both cases with match
         ok(s) { s }
         err(e) {
             match e {
@@ -931,6 +939,7 @@ Maybe(c: bool): int {
 `&x` borrows `x` to read it, and `mut x` borrows it to write. A borrow is called a loan.
 
 - `mut x` needs `x` to be `var`.
+- Where a concrete reference or slice type (`&T`, `mut T`, `[]T`, `mut []T`) is expected, `&p` and `mut p` reborrow directly without needing `*` (e.g. passing `&p` to `&T` from `p: mut T`).
 - A loan lasts until the last use of anything that holds it, not until the end of a block.
 - While a shared loan (`&x`) is live, `x` cannot be written or moved.
 - While an exclusive loan (`mut x`) is live, `x` cannot be used at all.
@@ -947,11 +956,11 @@ Sum(xs: &[3]int): int {
 
 Borrows(): int {
     var xs: [3]int = [1, 2, 3]
-    total := Sum(&xs)  // a shared loan, ended when Sum returns
-    Bump(mut xs[0])    // an exclusive loan of one element
+    total := Sum(&xs) // a shared loan, ended when Sum returns
+    Bump(mut xs[0])   // an exclusive loan of one element
     first := &xs[0]
-    n := *first        // first's last use: its loan ends here
-    xs[1] = 10         // so this write is allowed
+    n := *first // first's last use: its loan ends here
+    xs[1] = 10  // so this write is allowed
     return total + n + xs[1]
 }
 ```
@@ -1050,7 +1059,7 @@ export Main(sys: &System): WriteError!void {
     scope s := sys.io.Scope() {
         s.go Sum(data[..4], mut left) // each task gets its own exclusive loan
         s.go Sum(data[4..], mut right)
-    }                                 // both tasks have finished here
+    }                                                                         // both tasks have finished here
     try sys.Print("{left} + {right} = {t}\n", (left, right, t: left + right)) // prints 10 + 26 = 36
 }
 ```
@@ -1282,9 +1291,9 @@ struct Color {
     export b: u8
 }
 
-gen derive.Eq(Color)     // impl Eq for Color, field by field
-gen derive.Hash(Color)   // so a Color can be a Map key
-gen json.Codec(Color)    // Color.ParseJson and Color.FormatJson
+gen derive.Eq(Color)   // impl Eq for Color, field by field
+gen derive.Hash(Color) // so a Color can be a Map key
+gen json.Codec(Color)  // Color.ParseJson and Color.FormatJson
 
 Same(a: &Color, b: &Color): bool {
     return a.Eq(b)
@@ -1332,7 +1341,7 @@ An `extern` function, and any Mk function used as a value, uses the platform's C
 // verdict: parse
 import c.sqlite3
 
-extern abs(n: i32): i32     // a C function, linked by name
+extern abs(n: i32): i32 // a C function, linked by name
 
 export extern MkTwice(n: i32): i32 { // an Mk function C can call
     return n * 2
@@ -1357,6 +1366,6 @@ The compiler knows the common forms of other languages, and its error names the 
 - [The memory model](memory.md): ownership, borrowing and linear values, rule by rule.
 - [The cookbook](cookbook.md): whole programs for common tasks: files, maps, servers, tasks, timeouts, JSON, processes.
 - [Examples](examples.md): one larger program per domain.
-- [The standard library](std/README.md) and [errors](errors.md): what each module offers, and every error code.
+- [The standard library](std/README.md), [kits](kits.md), and [errors](errors.md): what each module and kit offers, and every error code.
 - [Tools](tools.md): `mk check`, `mk fix`, `mk query`, the language server and the rest of the command line.
 - [Style](style.md) and [codebase](codebase.md): how Mk code is written and laid out.

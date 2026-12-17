@@ -117,8 +117,18 @@ struct Renderer {
 
 // Record draws one triangle into target; it borrows pipe and group while the
 // caller's encoder borrows the device.
-Record(enc: mut gpu.Encoder, target: &gpu.TextureView, pipe: &gpu.RenderPipeline, group: &gpu.BindGroup) {
-    colors := [gpu.ColorAttachment(target: target, resolve: none, load: gpu.Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: gpu.Store.Store)]
+Record(
+    enc: mut gpu.Encoder,
+    target: &gpu.TextureView,
+    pipe: &gpu.RenderPipeline,
+    group: &gpu.BindGroup,
+) {
+    colors := [gpu.ColorAttachment(
+        target: target,
+        resolve: none,
+        load: gpu.Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: gpu.Store.Store,
+    )]
     desc := gpu.PassDesc(colors: colors[..], depth: none, label: "triangle")
     var pass := enc.RenderPass(&desc)
     pass.SetPipeline(pipe)
@@ -175,7 +185,13 @@ import std.gpu
 
 const Size: int = 64
 
-Triangle(a: &Arena, io: Io, dev: mut gpu.Device, vs_code: gpu.ShaderCode, ps_code: gpu.ShaderCode): gpu.Error![]u8 from a {
+Triangle(
+    a: &Arena,
+    io: Io,
+    dev: mut gpu.Device,
+    vs_code: gpu.ShaderCode,
+    ps_code: gpu.ShaderCode,
+): gpu.Error![]u8 from a {
     var td := gpu.DefaultTextureDesc
     td.width = Size
     td.height = Size
@@ -202,7 +218,12 @@ Triangle(a: &Arena, io: Io, dev: mut gpu.Device, vs_code: gpu.ShaderCode, ps_cod
 
     var enc := try dev.Encoder("offscreen")
     onerr enc.Abandon()
-    colors := [gpu.ColorAttachment(target: &target, resolve: none, load: gpu.Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0), store: gpu.Store.Store)]
+    colors := [gpu.ColorAttachment(
+        target: &target,
+        resolve: none,
+        load: gpu.Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: gpu.Store.Store,
+    )]
     desc := gpu.PassDesc(colors: colors[..], depth: none, label: "triangle")
     var pass := enc.RenderPass(&desc)
     pass.SetPipeline(&pipe)
@@ -235,7 +256,13 @@ Doubles the floats in a storage buffer and reads them back through a staging buf
 // verdict: ok
 import std.gpu
 
-Double(a: &Arena, io: Io, dev: mut gpu.Device, cs_code: gpu.ShaderCode, input: []u8): gpu.Error![]u8 from a {
+Double(
+    a: &Arena,
+    io: Io,
+    dev: mut gpu.Device,
+    cs_code: gpu.ShaderCode,
+    input: []u8,
+): gpu.Error![]u8 from a {
     var bu := gpu.NoBufferUsage
     bu.storage = true
     bu.copy_src = true
@@ -250,13 +277,20 @@ Double(a: &Arena, io: Io, dev: mut gpu.Device, cs_code: gpu.ShaderCode, input: [
     defer rb.Close(dev)
 
     vis := gpu.Visibility(vertex: false, fragment: false, compute: true)
-    entries := [gpu.LayoutEntry(binding: 0, visibility: vis, kind: gpu.BindingKind.Storage(read_only: false, min_size: 4, stride: 4))]
+    entries := [gpu.LayoutEntry(
+        binding: 0,
+        visibility: vis,
+        kind: gpu.BindingKind.Storage(read_only: false, min_size: 4, stride: 4),
+    )]
     bgl := try dev.NewBindGroupLayout(entries[..], "data")
     defer bgl.Close(dev)
     groups := [&bgl]
     layout := try dev.NewPipelineLayout(groups[..], 0, "double")
     defer layout.Close(dev)
-    binds := [gpu.BindEntry(binding: 0, bound: gpu.Bound.Buffer(b: &buf, offset: 0, size: input.Len()))]
+    binds := [gpu.BindEntry(
+        binding: 0,
+        bound: gpu.Bound.Buffer(b: &buf, offset: 0, size: input.Len()),
+    )]
     group := try dev.NewBindGroup(&bgl, binds[..], "data")
     defer group.Close(dev)
     cs := try dev.NewShader(cs_code, gpu.Stage.Compute, "CsMain", "double")
@@ -298,7 +332,12 @@ Clear(io: Io, dev: mut gpu.Device, sc: mut gpu.Swapchain, win: &window.Window): 
             onerr frame.Abandon()
             var enc := try dev.Encoder("frame")
             onerr enc.Abandon()
-            colors := [gpu.ColorAttachment(target: frame.View(), resolve: none, load: gpu.Load.Clear(r: 0.1, g: 0.2, b: 0.3, a: 1.0), store: gpu.Store.Store)]
+            colors := [gpu.ColorAttachment(
+                target: frame.View(),
+                resolve: none,
+                load: gpu.Load.Clear(r: 0.1, g: 0.2, b: 0.3, a: 1.0),
+                store: gpu.Store.Store,
+            )]
             desc := gpu.PassDesc(colors: colors[..], depth: none, label: "clear")
             var pass := enc.RenderPass(&desc)
             pass.End()
@@ -603,7 +642,10 @@ Variants:
 ### `BlendOver`
 
 ```
-export const BlendOver: Blend = Blend(color: BlendComponent(src: BlendFactor.One, dst: BlendFactor.OneMinusSrcAlpha, op: BlendOp.Add), alpha: BlendComponent(src: BlendFactor.One, dst: BlendFactor.OneMinusSrcAlpha, op: BlendOp.Add))
+export const BlendOver: Blend = Blend(
+    color: BlendComponent(src: BlendFactor.One, dst: BlendFactor.OneMinusSrcAlpha, op: BlendOp.Add),
+    alpha: BlendComponent(src: BlendFactor.One, dst: BlendFactor.OneMinusSrcAlpha, op: BlendOp.Add),
+)
 ```
 
 Premultiplied-alpha "over".
@@ -1130,7 +1172,13 @@ DeviceLost, Canceled (repeatable). Suspends.
 ### `Device.MapWrite`
 
 ```
-export Device.MapWrite(mut self, io: Io, b: &Buffer, at: int, n: int): Error!MappedMut from self, b
+export Device.MapWrite(
+    mut self,
+    io: Io,
+    b: &Buffer,
+    at: int,
+    n: int,
+): Error!MappedMut from self, b
 ```
 
 - Flows: The result borrows from self and b.
@@ -1142,7 +1190,12 @@ writing. Errors: as MapRead, with map_write.
 ### `Device.NewBindGroup`
 
 ```
-export Device.NewBindGroup(mut self, layout: &BindGroupLayout, entries: []BindEntry, label: str): Error!BindGroup
+export Device.NewBindGroup(
+    mut self,
+    layout: &BindGroupLayout,
+    entries: []BindEntry,
+    label: str,
+): Error!BindGroup
 ```
 
 - Errors: Error (Canceled, OutOfMemory, DeviceLost(reason: LossReason), Driver(code: i64, call: Call), Invalid(misuse: Misuse, at: int), Missing(feature: Feature), NoAdapter, OutOfDeviceMemory, SurfaceLost, Unsupported)
@@ -1155,7 +1208,11 @@ O(entries) descriptor writes; allocates descriptor space.
 ### `Device.NewBindGroupLayout`
 
 ```
-export Device.NewBindGroupLayout(mut self, entries: []LayoutEntry, label: str): Error!BindGroupLayout
+export Device.NewBindGroupLayout(
+    mut self,
+    entries: []LayoutEntry,
+    label: str,
+): Error!BindGroupLayout
 ```
 
 - Errors: Error (Canceled, OutOfMemory, DeviceLost(reason: LossReason), Driver(code: i64, call: Call), Invalid(misuse: Misuse, at: int), Missing(feature: Feature), NoAdapter, OutOfDeviceMemory, SurfaceLost, Unsupported)
@@ -1181,7 +1238,13 @@ slot entry from the device's heap when its table grows.
 ### `Device.NewComputePipeline`
 
 ```
-export Device.NewComputePipeline(mut self, io: Io, layout: &PipelineLayout, cs: &Shader, label: str): Error!ComputePipeline
+export Device.NewComputePipeline(
+    mut self,
+    io: Io,
+    layout: &PipelineLayout,
+    cs: &Shader,
+    label: str,
+): Error!ComputePipeline
 ```
 
 - Errors: Error (Canceled, OutOfMemory, DeviceLost(reason: LossReason), Driver(code: i64, call: Call), Invalid(misuse: Misuse, at: int), Missing(feature: Feature), NoAdapter, OutOfDeviceMemory, SurfaceLost, Unsupported)
@@ -1192,7 +1255,12 @@ workgroup size against the limits.
 ### `Device.NewPipelineLayout`
 
 ```
-export Device.NewPipelineLayout(mut self, groups: []&BindGroupLayout, immediates: int, label: str): Error!PipelineLayout
+export Device.NewPipelineLayout(
+    mut self,
+    groups: []&BindGroupLayout,
+    immediates: int,
+    label: str,
+): Error!PipelineLayout
 ```
 
 - Errors: Error (Canceled, OutOfMemory, DeviceLost(reason: LossReason), Driver(code: i64, call: Call), Invalid(misuse: Misuse, at: int), Missing(feature: Feature), NoAdapter, OutOfDeviceMemory, SurfaceLost, Unsupported)
@@ -1204,7 +1272,14 @@ one root signature or VkPipelineLayout.
 ### `Device.NewRenderPipeline`
 
 ```
-export Device.NewRenderPipeline(mut self, io: Io, layout: &PipelineLayout, vs: &Shader, fs: ?&Shader, d: RenderPipelineDesc): Error!RenderPipeline
+export Device.NewRenderPipeline(
+    mut self,
+    io: Io,
+    layout: &PipelineLayout,
+    vs: &Shader,
+    fs: ?&Shader,
+    d: RenderPipelineDesc,
+): Error!RenderPipeline
 ```
 
 - Errors: Error (Canceled, OutOfMemory, DeviceLost(reason: LossReason), Driver(code: i64, call: Call), Invalid(misuse: Misuse, at: int), Missing(feature: Feature), NoAdapter, OutOfDeviceMemory, SurfaceLost, Unsupported)
@@ -1229,7 +1304,13 @@ Invalid(LimitExceeded) (the 2,048 sampler descriptors). O(1).
 ### `Device.NewShader`
 
 ```
-export Device.NewShader(mut self, code: ShaderCode, stage: Stage, entry: str, label: str): Error!Shader
+export Device.NewShader(
+    mut self,
+    code: ShaderCode,
+    stage: Stage,
+    entry: str,
+    label: str,
+): Error!Shader
 ```
 
 - Errors: Error (Canceled, OutOfMemory, DeviceLost(reason: LossReason), Driver(code: i64, call: Call), Invalid(misuse: Misuse, at: int), Missing(feature: Feature), NoAdapter, OutOfDeviceMemory, SurfaceLost, Unsupported)
@@ -1243,7 +1324,12 @@ makes a VkShaderModule, D3D12 copies the DXIL into the device's heap.
 ### `Device.NewSwapchain`
 
 ```
-export Device.NewSwapchain(mut self, io: Io, w: &window.Window, o: SwapchainOptions): Error!Swapchain
+export Device.NewSwapchain(
+    mut self,
+    io: Io,
+    w: &window.Window,
+    o: SwapchainOptions,
+): Error!Swapchain
 ```
 
 - Errors: Error (Canceled, OutOfMemory, DeviceLost(reason: LossReason), Driver(code: i64, call: Call), Invalid(misuse: Misuse, at: int), Missing(feature: Feature), NoAdapter, OutOfDeviceMemory, SurfaceLost, Unsupported)
@@ -1290,7 +1376,13 @@ cancellation point. O(1) driver calls on the system stack.
 ### `Device.ReadTexture`
 
 ```
-export Device.ReadTexture(mut self, a: &Arena, io: Io, src: TextureRegion, size: Extent): Error![]u8 from a
+export Device.ReadTexture(
+    mut self,
+    a: &Arena,
+    io: Io,
+    src: TextureRegion,
+    size: Extent,
+): Error![]u8 from a
 ```
 
 - Flows: The result borrows from a.
@@ -1487,7 +1579,13 @@ Copies n bytes. A misuse is recorded and returned by Submit. O(1).
 ### `Encoder.CopyBufferToTexture`
 
 ```
-export Encoder.CopyBufferToTexture(mut self, src: &Buffer, layout: DataLayout, dst: TextureRegion, size: Extent)
+export Encoder.CopyBufferToTexture(
+    mut self,
+    src: &Buffer,
+    layout: DataLayout,
+    dst: TextureRegion,
+    size: Extent,
+)
 ```
 
 Copies buffer rows into a texture region. O(1).
@@ -1503,7 +1601,13 @@ Copies between textures of one format. O(1).
 ### `Encoder.CopyTextureToBuffer`
 
 ```
-export Encoder.CopyTextureToBuffer(mut self, src: TextureRegion, dst: &Buffer, layout: DataLayout, size: Extent)
+export Encoder.CopyTextureToBuffer(
+    mut self,
+    src: TextureRegion,
+    dst: &Buffer,
+    layout: DataLayout,
+    size: Extent,
+)
 ```
 
 Copies a texture region into buffer rows. O(1).
@@ -1906,7 +2010,7 @@ No adapter qualifies for the options given.
 ### `NoBufferUsage`
 
 ```
-export const NoBufferUsage: BufferUsage
+export const NoBufferUsage: BufferUsage = Zero[BufferUsage]()
 ```
 
 No usage at all.
@@ -1914,7 +2018,7 @@ No usage at all.
 ### `NoFeatures`
 
 ```
-export const NoFeatures: Features
+export const NoFeatures: Features = Zero[Features]()
 ```
 
 No optional feature.
@@ -1922,7 +2026,7 @@ No optional feature.
 ### `NoTextureUsage`
 
 ```
-export const NoTextureUsage: TextureUsage
+export const NoTextureUsage: TextureUsage = Zero[TextureUsage]()
 ```
 
 No usage at all.
@@ -2031,7 +2135,13 @@ A render pass being recorded. Linear: End it.
 ### `RenderPass.Draw`
 
 ```
-export RenderPass.Draw(mut self, vertices: int, instances: int, first_vertex: int, first_instance: int)
+export RenderPass.Draw(
+    mut self,
+    vertices: int,
+    instances: int,
+    first_vertex: int,
+    first_instance: int,
+)
 ```
 
 Draws vertices. SV_VertexID excludes first_vertex and SV_InstanceID
@@ -2040,7 +2150,14 @@ excludes first_instance on both backends, as on D3D12. O(1); see the per-draw bu
 ### `RenderPass.DrawIndexed`
 
 ```
-export RenderPass.DrawIndexed(mut self, indices: int, instances: int, first_index: int, base_vertex: int, first_instance: int)
+export RenderPass.DrawIndexed(
+    mut self,
+    indices: int,
+    instances: int,
+    first_index: int,
+    base_vertex: int,
+    first_instance: int,
+)
 ```
 
 Draws indexed vertices; first_index + indices must fit the index buffer.
@@ -2138,7 +2255,15 @@ Binds a vertex buffer slot from offset to the buffer's end. O(1).
 ### `RenderPass.SetViewport`
 
 ```
-export RenderPass.SetViewport(mut self, x: f32, y: f32, w: f32, h: f32, min_depth: f32, max_depth: f32)
+export RenderPass.SetViewport(
+    mut self,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    min_depth: f32,
+    max_depth: f32,
+)
 ```
 
 Sets the viewport, in framebuffer pixels with Y down. O(1).

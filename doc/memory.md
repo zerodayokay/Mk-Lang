@@ -70,7 +70,7 @@ Buf.Peek(mut self): []u8 {
 }
 
 Two(b: mut Buf) {
-    x := b.Peek()      // x borrows *b
+    x := b.Peek() // x borrows *b
     y := b.Peek() // <- E0501
     Use(&x)
     Use(&y)
@@ -176,7 +176,7 @@ Copies() {
 // verdict: reject E0401
 Moves() {
     f := Acquire("a")
-    g := f // Res is linear: f moves into g
+    g := f    // Res is linear: f moves into g
     f.Close() // <- E0401
     g.Close()
 }
@@ -251,7 +251,7 @@ Over() {
 ```
 
 - `_ = e` does not consume a linear value (E0402).
-- An arm of a by-value `match` consumes a linear value only when its pattern binds each linear part, takes it apart with a struct pattern (`some(Res(id))`), or tests it to a variant that holds nothing linear. An arm of alternatives does so by the side that matched, `some(Res(id: 1)) | none`; an alternative inside a field does so only when its sides have the same shape ([alternatives](reference.md#alternatives)). `_` consumes nothing, also inside a constructor such as `some(_)`, so an arm that leaves a linear part in the value is E0402. A field matched by `_` or left out is E0408:
+- An arm of a by-value `match`, or a destructuring binding `S(a, ..) := x`, consumes a value by binding its parts. `..` and `_` may skip or discard `Plain` and droppable `Unique` fields (such as `List[int]` or `mut T`), while skipping or `_`-discarding a `Linear` field or an unbounded open generic parameter (which may stand for a `Linear` type) is strictly rejected with E0408. `Foo(..) := x` consumes any struct whose fields are all non-linear (including a `linear struct` holding only `Plain`/`Unique` fields). An arm of alternatives consumes by the side that matched, `some(Res(id: 1)) | none`; an alternative inside a field does so only when its sides have the same shape ([alternatives](reference.md#alternatives)). `_` consumes nothing, also inside a constructor such as `some(_)`, so an arm that leaves a linear part in the value is E0402:
 
 ```mk
 // verdict: reject E0402
@@ -273,11 +273,16 @@ Drop(p: Pair) {
 }
 ```
 
-- A linear struct with no fields has nothing to bind. A struct pattern that names it takes it apart, in a destructure or in an arm:
+- A linear struct with no fields has nothing to bind. A struct pattern that names it (`Token()` or `Token(..)`) takes it apart, in a destructure or in an arm. Likewise, `Receipt(..)` consumes a `linear struct` whose fields are all `Plain` or `Unique`:
 
 ```mk
 // verdict: ok
 linear struct Token {}
+
+linear struct Receipt {
+    id: int
+    items: List[int]
+}
 
 Spend(t: Token) {
     Token() := t
@@ -289,7 +294,13 @@ SpendSome(o: ?Token) {
         none {}
     }
 }
+
+DropReceipt(r: Receipt) {
+    Receipt(..) := r
+}
 ```
+
+- **Zero initialization and linearity (`Zero` and `..zero`).** `Zero[T]()` / `Zero()` and `..zero` never synthesize a `Linear` value or `?Linear` (E0701). Because zero bytes create a fresh value rather than copying an existing one, `Zero` and `..zero` admit `?Unique` (its zero representation is `none`), `Cell[T]` and `atomic.Atomic[T]` of zero-valid `T`, and 2-variant pointer-niche enums without violating uniqueness. In `Foo(a: x, ..zero)`, only the omitted fields require zero-validity, while any `Linear` fields must still be supplied explicitly (and are moved into the result as usual).
 
 - Leaving a statement by `try` or `else` while a linear temporary of it is still live is E0402.
 - An arena container (`List`, `Map`, `coll.Deque` and the others) is not linear and ends with its arena, which frees what it holds without consuming it, so it holds no linear value: a call that would store one there is E0701. A heap container (`HeapList`, `HeapMap`) is linear and holds them ([releasing what a container holds](std/core.md#releasing-what-a-container-holds)).
@@ -588,7 +599,7 @@ struct Pair {
 Held() {
     var n: i32 = 1
     p := Pair(a: &n) // p holds the loan on n
-    n = 2 // <- E0502
+    n = 2            // <- E0502
     Use(&p)
 }
 ```
@@ -1811,7 +1822,7 @@ Twice(r: mut i32) {
 ```mk
 // verdict: reject E0401
 Stored(r: mut i32) {
-    s := r // binding moves r
+    s := r    // binding moves r
     UseMut(r) // <- E0401
     UseMut(s)
 }
@@ -1819,7 +1830,26 @@ Stored(r: mut i32) {
 
 Fix: use `r` directly, or use only `s` after the binding.
 
-- The parameter's **declared** type decides: a generic parameter `x: T` with `T = mut i32` moves its argument.
+- The parameter's **declared** type decides implicit call-site reborrowing: a generic parameter `x: T` with `T = mut i32` moves its argument.
+- **Explicit reborrowing (`&w` and `mut w`).** Whenever a concrete reference or slice type (`&U`, `mut U`, `[]U`, or `mut []U`) is expected, `&w` and `mut w` explicitly reborrow `mut U`, `&U`, `mut []U`, `&[N]U`, or `mut [N]U` directly — producing the exact same loan as `&*w`, `mut *w`, or `w[..]` without needing `*`. When there is no expected type (`r := &w`) or the expected type is generic / has an inference hole (`Swap(mut ra, mut rb)`), `&w` and `mut w` form a reference to the reference (`&&T`, `mut &T`), preserving reference swapping and double-reference locals. `&*w` and `mut *w` remain valid everywhere and are required for raw pointers `*T` (inside `unsafe`) and open generic arguments (`raw.Of(&*st)`).
+
+```mk
+// verdict: ok
+ReadI32(x: &i32): i32 {
+    return *x
+}
+
+BumpI32(x: mut i32) {
+    *x += 1
+}
+
+ReborrowExplicit(r: mut i32): i32 {
+    BumpI32(mut r)   // explicit reborrow: same loan as mut *r
+    v := ReadI32(&r) // explicit shared reborrow: same loan as &*r
+    return v
+}
+```
+
 - An `into` argument or a `.go` argument counts as storing, so it moves.
 - The mode of a path is its weakest step: a `mut` reached through `&` is shared. Writing through it is E0507:
 
@@ -2536,7 +2566,7 @@ Two(): Full!void {
 
 Fix: one `onerr` per value, `onerr a.Close()` and `onerr b.Close()`.
 
-- An **error exit** is a `try` edge, a `fail`, or a `break` or `continue` that leaves the `onerr`'s block from inside an `else` handler. A `return` is never one, even of an error value.
+- An **error exit** is a `try` edge, a `fail` (including `else fail`), or a `break` or `continue` that leaves the `onerr`'s block from inside an `E!T` `else` handler (braced or single-statement, e.g. `else break` / `else continue`). A `return` (including `else return`) is never an error exit, even of an error value, and `break` or `continue` leaving a `?T` `else` handler (`opt else break`) is not an error exit either.
 - R2's question is different: which exits produce an error. Those are a `fail`, a `try` error edge (also inside an `else`), and a `return` of an `E!T` value.
 - An `onerr` body may consume one linear value at most (E0807). It is skipped at an exit where that value has been moved.
 - `defer` and `onerr` bodies run in reverse order of declaration, as one stack.
@@ -2574,9 +2604,9 @@ This section collects, in one place, what each construct does to the loans a val
 | `p.f = e` on a local | `p` also holds what `e` holds; on a split `p`, `f` takes `e`'s set. Loans through the old `*p.f` end | Write to `p.f`, shallow |
 | `&p`, no dereference in `p` | A new shared loan on `p` | Read of `p`, deep |
 | `mut p`, no dereference in `p` | A new exclusive loan on `p` | `mut` of `p`, deep |
-| `&*r`, `&r.f`, `r` shared | No new loan: the result holds what `r` holds | Read |
-| `&*r`, `&r.f`, `r` exclusive | A new shared loan, plus what `r` holds | Read |
-| `mut *r`, `mut r.f`, `r` exclusive | A new exclusive loan, plus what `r` holds | `mut` |
+| `&*r`, `&r` (reborrow), `&r.f`, `r` shared | No new loan: the result holds what `r` holds | Read |
+| `&*r`, `&r` (reborrow), `&r.f`, `r` exclusive | A new shared loan, plus what `r` holds | Read |
+| `mut *r`, `mut r` (reborrow), `mut r.f`, `r` exclusive | A new exclusive loan, plus what `r` holds | `mut` |
 | `mut *r`, `mut r.f`, a shared step on the path | E0507 | |
 | `&*q`, `q` a shared reference read through `r` | As reading `q`: `B(r)` | Read |
 | `&*q` or `mut *q`, `q` an exclusive reference stored behind `r` | A new loan, plus `B(r)`, plus what every reference on the path holds | As a borrow |

@@ -512,7 +512,7 @@ NullCheck(ctx: &runtime.FaultContext): runtime.FaultAction {
         return runtime.FaultAction.Pass
     }
     var c := *ctx
-    c.SetReg(0, 0xFFFF)  // rax, register 0
+    c.SetReg(0, 0xFFFF) // rax, register 0
     c.SetPc(c.Pc() + 7) // skip the load
     return runtime.FaultAction.Resume(ctx: c)
 }
@@ -1639,6 +1639,7 @@ export WithForeignThread[T: Share, C: Plain](
     ctx: C,
     foreign_entry: fn(&T),
     local_body: fn(&T, C),
+): bool
 ```
 
 Runs `foreign_entry(arg)` on a fresh OS thread outside the Mk task

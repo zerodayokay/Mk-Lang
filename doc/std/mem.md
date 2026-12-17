@@ -52,7 +52,7 @@ import std.mem
 | Share a value built in its own arena among tasks, freed with the last handle | `FrozenArena[Root: Share]`: `New`, `Next`, `Clone`, `With`, `WithView`, `Free`, `HeldBy`, `HeldForSlice` |
 | A field's byte offset | `OffsetOf[T]("field")` |
 | A prefetch hint | `Prefetch(p, write)` |
-| A value of zero bytes, such as a C struct of many fields | `Zeroed[T]()` |
+| A value of zero bytes, such as a C struct of many fields | Universe `Zero[T]()` / `Zero()` or `..zero` (preferred); `Zeroed[T]()` is kept as an alias |
 
 Each allocator gives an `&Alloc` (`Custom` an `Alloc`, which you pass as `&`), which a heap container (`HeapList`, `HeapMap`, `Box`, `HeapPool`, `coll.HeapDeque`, ...) or `Arena.NewIn` takes. `Counting`, `Limit`, `Failing` and `Fallback` take an `&Alloc` themselves, so they stack in any order.
 
@@ -226,7 +226,10 @@ struct Header {
 const NextAt: int = mem.OffsetOf[Header]("next") // a compile-time value
 
 export Main(sys: &System): WriteError!void {
-    try sys.Print("size at {s}, next at {n}, {total} bytes\n", (s: mem.OffsetOf[Header]("size"), n: NextAt, total: SizeOf[Header]()))
+    try sys.Print(
+        "size at {s}, next at {n}, {total} bytes\n",
+        (s: mem.OffsetOf[Header]("size"), n: NextAt, total: SizeOf[Header]()),
+    )
 }
 ```
 
@@ -235,7 +238,7 @@ $ mk run layout.mk
 size at 4, next at 8, 16 bytes
 ```
 
-`Zeroed[T]()` is a `T` whose bytes are all zero: every integer and float 0, every `bool` false, every raw pointer null, every optional `none`, every `E!T` field or element `ok` of its zero. It fills a record of many fields without naming each one, as C's `= {0}` does, and is the way to start a C import's struct ([C imports](../reference.md#c-imports)). `T` must be [zero-valid](../reference.md#zero-valid-types), or the call is E0701, so it is safe: a `str`, slice, reference, `fn` value or struct with an `invariant` cannot be zero. `T` itself is not an error union (E0701): the zero of an `E!T` is always `ok` of the value type's zero, so zero the value type instead. O(size of `T`); allocates nothing; also at compile time.
+`Zeroed[T]()` is a `T` whose bytes are all zero: every integer and float 0, every `bool` false, every raw pointer null, every optional `none` (including `?Unique`), every 2-variant pointer-niche enum its empty variant, and every `E!T` field or element `ok` of its zero. **Prefer the universe builtin `Zero[T]()` (or type-inferred `Zero()`, or partial `Foo(a: 1, ..zero)`), which needs no import; `mem.Zeroed[T]()` remains as a compatible alias** (and `mk fix --canonical` rewrites it to `Zero[T]()` when `mem` is still used elsewhere in the file). Both fill a record of many fields without naming each one, as C's `= {0}` does, and are the way to start a C import's struct ([C imports](../reference.md#c-imports)). `T` must be [zero-valid](../reference.md#zero-valid-types) (meet the built-in `Zero` bound), or the call is E0701, so it is safe: a `str`, slice, reference, `fn` value, `Linear` type or struct with an `invariant` cannot be zero. `T` itself is not an error union (E0701): the zero of an `E!T` is always `ok` of the value type's zero, so zero the value type instead. O(size of `T`); allocates nothing; also at compile time.
 
 ```mk
 // verdict: ok
@@ -532,7 +535,10 @@ export Main(sys: &System): WriteError!void {
         }
         at += 1
     }
-    try sys.Print("{at} requests, {failed} runs failed, {leaked} blocks leaked\n", (at, failed, leaked))
+    try sys.Print(
+        "{at} requests, {failed} runs failed, {leaked} blocks leaked\n",
+        (at, failed, leaked),
+    )
 }
 ```
 
@@ -613,7 +619,10 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         }
     }
     _ = p.Free(b)
-    try sys.Print("b after Free: {gone}, Free again: {again}\n", (gone: p.Get(b).IsNone(), again: p.Free(b)))
+    try sys.Print(
+        "b after Free: {gone}, Free again: {again}\n",
+        (gone: p.Get(b).IsNone(), again: p.Free(b)),
+    )
     c := try p.Add(Node(name: "c", next: none)) // reuses b's slot
     try sys.Print("old b names c: {same}, live: {n}\n", (same: p.Get(b).IsSome(), n: p.Len()))
     dropped := p.Sweep(fn(h: mem.Handle[Node], n: &Node): bool { return n.name != "c" })
@@ -861,7 +870,7 @@ Mutably borrows a live value, or none for a stale handle. O(1).
 ### `DomainPool.Len`
 
 ```
-export nosuspend noalloc DomainPool.Len(&self): int
+export nosuspend noalloc DomainPool[D, T].Len(&self): int
 ```
 
 Number of live slots. O(1).
@@ -1191,7 +1200,11 @@ nothing.
 ### `FrozenArena.New`
 
 ```
-export FrozenArena[Root].New[C, E](h: &Heap, ctx: mut C, const build: fn(a: &Arena into a, ctx: mut C): E!Root from a): E|OutOfMemory!FrozenArena[Root]
+export FrozenArena[Root].New[C, E](
+    h: &Heap,
+    ctx: mut C,
+    const build: fn(a: &Arena into a, ctx: mut C): E!Root from a,
+): E|OutOfMemory!FrozenArena[Root]
 ```
 
 - Errors: E, OutOfMemory
@@ -1211,7 +1224,11 @@ arena's chunks, and what build puts in the arena.
 ### `FrozenArena.Next`
 
 ```
-export FrozenArena[Root].Next[C, E](&self, ctx: mut C, const build: fn(a: &Arena into a, v: &Root, ctx: mut C): E!Root from a): E|OutOfMemory!FrozenArena[Root]
+export FrozenArena[Root].Next[C, E](
+    &self,
+    ctx: mut C,
+    const build: fn(a: &Arena into a, v: &Root, ctx: mut C): E!Root from a,
+): E|OutOfMemory!FrozenArena[Root]
 ```
 
 - Errors: E, OutOfMemory
@@ -1228,7 +1245,12 @@ in brackets.
 ### `FrozenArena.With`
 
 ```
-export FrozenArena[Root].With[S, C](&self, side: S, ctx: mut C, const f: fn(v: &Root, side: S, ctx: mut C) *ctx into ctx) *ctx into ctx
+export FrozenArena[Root].With[S, C](
+    &self,
+    side: S,
+    ctx: mut C,
+    const f: fn(v: &Root, side: S, ctx: mut C) *ctx into ctx,
+) *ctx into ctx
 ```
 
 - Flows: What ctx points at may be written back into ctx.
@@ -1247,7 +1269,15 @@ nothing.
 ### `FrozenArena.WithView`
 
 ```
-export FrozenArena[Root].WithView[A, U: Plain, S, C](&self, arg: A, const make: fn(v: &Root, arg: A): U from v, arg, side: S, ctx: mut C, const f: fn(u: &U, side: S, ctx: mut C) *ctx into ctx) *ctx into ctx
+export FrozenArena[Root].WithView[A, U: Plain, S, C](
+    &self,
+    arg: A,
+    const make: fn(v: &Root, arg: A): U from v,
+    arg,
+    side: S,
+    ctx: mut C,
+    const f: fn(u: &U, side: S, ctx: mut C) *ctx into ctx,
+) *ctx into ctx
 ```
 
 - Flows: What ctx points at may be written back into ctx.
@@ -1355,7 +1385,12 @@ O(N^2) duplicate scan, O(N) stack space, no heap or arena allocation.
 ### `HeapPool.GetManyMut3`
 
 ```
-export HeapPool[T].GetManyMut3(mut self, h: Handle[T], k: Handle[T], m: Handle[T]): ?(a: mut T, b: mut T, c: mut T) from self
+export HeapPool[T].GetManyMut3(
+    mut self,
+    h: Handle[T],
+    k: Handle[T],
+    m: Handle[T],
+): ?(a: mut T, b: mut T, c: mut T) from self
 ```
 
 - Flows: The result borrows from self.
@@ -1461,7 +1496,11 @@ linear values). n calls of keep, n the slots ever used.
 ### `HeapPool.SweepWith`
 
 ```
-export HeapPool[T].SweepWith(mut self, const keep: fn(Handle[T], &T): bool, const release: fn(T)): int
+export HeapPool[T].SweepWith(
+    mut self,
+    const keep: fn(Handle[T], &T): bool,
+    const release: fn(T),
+): int
 ```
 
 Removes every live value whose keep returns false, hands each removed value
@@ -1600,7 +1639,7 @@ A completion that must be collected once, even if its payload is plain.
 ### `Outcome.New`
 
 ```
-export nosuspend noalloc Outcome.New(result: Completion[T, E]): Outcome[T, E] from result
+export nosuspend noalloc Outcome[T, E].New(result: Completion[T, E]): Outcome[T, E] from result
 ```
 
 - Flows: The result borrows from result.
@@ -1610,7 +1649,7 @@ Transfers the completion into an owner. O(1), no allocation.
 ### `Outcome.Take`
 
 ```
-export nosuspend noalloc Outcome.Take(self): Completion[T, E] from self
+export nosuspend noalloc Outcome[T, E].Take(self): Completion[T, E] from self
 ```
 
 - Flows: The result borrows from self.
@@ -1690,7 +1729,12 @@ O(N^2) duplicate scan, O(N) stack space, no heap or arena allocation.
 ### `Pool.GetManyMut3`
 
 ```
-export Pool[T].GetManyMut3(mut self, h: Handle[T], k: Handle[T], m: Handle[T]): ?(a: mut T, b: mut T, c: mut T) from self
+export Pool[T].GetManyMut3(
+    mut self,
+    h: Handle[T],
+    k: Handle[T],
+    m: Handle[T],
+): ?(a: mut T, b: mut T, c: mut T) from self
 ```
 
 - Flows: The result borrows from self.
@@ -1745,7 +1789,7 @@ whole pass is O(n), n the slots ever used. Allocates nothing.
 ### `Pool.Len`
 
 ```
-export nosuspend noalloc noblock nopanic nocallback nocollect Pool.Len(&self): int
+export nosuspend noalloc noblock nopanic nocallback nocollect Pool[T].Len(&self): int
 ```
 
 The number of live values. O(1).

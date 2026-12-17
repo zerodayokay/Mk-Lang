@@ -180,7 +180,10 @@ export Main(sys: &System): regex.Error|WriteError!void {
     word := try regex.Compile(sys.arena, r"(?i)\bmk\b")
     greek := try regex.Compile(sys.arena, r"\p{Greek}+")
     t := "MK and αβγ"
-    try sys.Print("{a} {b}\n", (a: word.IsMatch(t), b: greek.Group(t, greek.Find(t) else { return }, 0) else { "" }))
+    try sys.Print(
+        "{a} {b}\n",
+        (a: word.IsMatch(t), b: greek.Group(t, greek.Find(t) else { return }, 0) else { "" }),
+    )
 }
 ```
 

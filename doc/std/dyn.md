@@ -305,7 +305,10 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         Fill(mut sinks[i]) else { ok = false }
         try sys.Print("sink {i}: {n} taken, full: {full}\n", (i, n: sinks[i].Count(), full: !ok))
     }
-    try sys.Print("first is Keep: {a}, is Small: {b}\n", (a: sinks[0].obj.Is[Keep](), b: sinks[0].obj.Is[Small]()))
+    try sys.Print(
+        "first is Keep: {a}, is Small: {b}\n",
+        (a: sinks[0].obj.Is[Keep](), b: sinks[0].obj.Is[Small]()),
+    )
     // sinks holds k's loan until its last use above, so k is free again here
     try sys.Print("sum: {sum}\n", (sum: k.sum))
 }

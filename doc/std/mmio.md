@@ -54,7 +54,7 @@ import std.mmio
 HpetCounter(): u64 {
     unsafe "the HPET is mapped uncached at 0xFED00000" {
         counter := mmio.Reg[u64].New(0xFED000F0) // the main counter, offset 0xF0
-        return counter.Read()                     // one 64-bit load
+        return counter.Read()                    // one 64-bit load
     }
 }
 ```

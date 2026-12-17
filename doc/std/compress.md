@@ -131,7 +131,10 @@ export Main(sys: &System): compress.Error|Utf8Error|WriteError!void {
     packed := try compress.Gzip(sys.arena, text.AsBytes())
     back := try compress.Gunzip(sys.arena, packed, 1 << 20) // at most 1 MiB of output
     same := try str.From(back) == text
-    try sys.Print("{n} bytes, {m} as gzip, round trip equal: {same}\n", (n: text.Len(), m: packed.Len(), same))
+    try sys.Print(
+        "{n} bytes, {m} as gzip, round trip equal: {same}\n",
+        (n: text.Len(), m: packed.Len(), same),
+    )
 }
 ```
 
@@ -155,7 +158,10 @@ Decode(sys: &System, what: str, data: []u8, limit: int): WriteError!void {
         ok(out) { try sys.Print("{what}: {n} bytes\n", (what, n: out.Len())) }
         err(e) {
             match e {
-                compress.Corrupt(offset) { try sys.Print("{what}: Corrupt at byte {offset}\n", (what, offset)) }
+                compress.Corrupt(offset) { try sys.Print(
+                    "{what}: Corrupt at byte {offset}\n",
+                    (what, offset),
+                ) }
                 compress.Truncated { try sys.Print("{what}: Truncated\n", (what)) }
                 compress.TooLarge { try sys.Print("{what}: TooLarge\n", (what)) }
                 _ { try sys.Print("{what}: {e}\n", (what, e)) } // OutOfMemory, or a member added later
@@ -550,7 +556,7 @@ Fields:
 
 - `name: str`: The coding's token in Accept-Encoding and Content-Encoding, such as
   "gzip".
-- `wrap: (fn(a: &Arena, src: mut Reader, buf: mut []u8): OutOfMemory!Reader from a, src, buf)`: Makes a Reader of the decoded body over src, with buf as its inline
+- `wrap: fn(&Arena, mut Reader, mut []u8): OutOfMemory!Reader`: Makes a Reader of the decoded body over src, with buf as its inline
   buffer and the decoder's state in a.
 
 ### `Corrupt`
@@ -1191,7 +1197,11 @@ zero-filling hash tables on every call.
 ### `ZstdScratch.Compress`
 
 ```
-export ZstdScratch.Compress(mut self, out_arena: &Arena, data: []u8): OutOfMemory![]u8 from out_arena
+export ZstdScratch.Compress(
+    mut self,
+    out_arena: &Arena,
+    data: []u8,
+): OutOfMemory![]u8 from out_arena
 ```
 
 - Flows: The result borrows from out_arena.

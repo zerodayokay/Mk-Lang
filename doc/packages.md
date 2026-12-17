@@ -46,7 +46,7 @@ Mk supports a zero-manager local workflow (like Odin's collections and vendoring
 
 1. **Multi-file directory**: keep helpers in `.mk` files beside `main.mk` and run `mk run .`.
 2. **Local library package**: run `mk new --lib units`, then `mk install ../units` (writes `pkg.Dep(name: "units", path: "../units")`).
-3. **First-party toolchain kits**: run `mk kits` to list bundled kits (`kits/`), then `mk install --kit web`, which writes `pkg.Dep(name: "web", kit: "web")` and needs no network (plain `mk install web` takes the toolchain's seed first, when it has a `web`).
+3. **First-party toolchain kits**: run `mk kits` to list bundled kits (`kits/`), then `mk install --kit image`, which writes `pkg.Dep(name: "image", kit: "image")` and needs no network (plain `mk install image` takes the toolchain's seed first, when it has an `image`).
 4. **Shared named collections**: map a name to a shared library directory via `collections: [pkg.Collection(name: "team", path: "../libs")]`, `--collection team=../libs`, or `MK_COLLECTIONS=team=/path/to/libs`, then `mk install team:units` (`pkg.Dep(name: "units", collection: "team")`).
 5. **Self-contained offline handoff**: run `mk vendor` to copy every dependency into `vendor/` with `vendor/index.txt`, then build anywhere with `mk run --offline --locked`.
 
@@ -101,7 +101,7 @@ import src.text
 
 export Main(sys: &System): WriteError!void {
     title := text.Title()
-    try sys.Print("{title}\n", (title,))
+    try sys.Print("{title}\n", (title))
 }
 ```
 
@@ -116,7 +116,7 @@ A `pkg.Dep` names a package by one of five sources:
 | Form | Meaning |
 |---|---|
 | `pkg.Dep(name: "textutil", path: "../textutil")` | A package in a directory, relative to the manifest that names it |
-| `pkg.Dep(name: "web", kit: "web")` | A first-party kit bundled with the toolchain (`kits/web`, `MK_KITS`) |
+| `pkg.Dep(name: "image", kit: "image")` | A first-party kit bundled with the toolchain (`kits/image`, `MK_KITS`) |
 | `pkg.Dep(name: "units", collection: "team")` | Package `units` inside named collection `team` (`path:` overrides the subpath inside the collection) |
 | `pkg.Dep(name: "toml", source: "github.com/someone/toml", version: "0.9.3")` | A git repository, at the tag `v0.9.3` or a higher version that another manifest asks for |
 | `pkg.Dep(name: "ini", url: "https://example.com/ini-1.2.tar.gz")` | A `.tar.gz`, `.tar` or `.zip` archive. `https`, or `http` to the loopback address only |
@@ -130,7 +130,7 @@ const Package = pkg.Package(
     collections: [pkg.Collection(name: "team", path: "../libraries")],
     deps: [
         pkg.Dep(name: "textutil", path: "../textutil"),
-        pkg.Dep(name: "web", kit: "web"),
+        pkg.Dep(name: "image", kit: "image"),
         pkg.Dep(name: "units", collection: "team"),
         pkg.Dep(name: "toml", source: "github.com/someone/toml", version: "0.9.3"),
     ],
@@ -173,8 +173,10 @@ const Package = pkg.Package(
 
 ### Kits and named collections
 
-- **First-party kits (`kit:`)**: release bundles carry `kits/` beside `bin/`. `mk kits` lists available kits, `MK_KITS` overrides the directory, and `--collection kits=<dir>` overrides it per command. Kits are read from disk offline and require no `pkg.sum` entry or `unsafe_deps` grant. A root manifest can redirect a kit to a local checkout via `replace: [pkg.Dep(name: "kit:web", path: "../my-web")]`.
-- **Named collections (`collection:`)**: declare `collections: [pkg.Collection(name: "team", path: "../libraries")]` in the root manifest, set `MK_COLLECTIONS=team=/path/to/libraries` (OS path-list separator), or pass `--collection team=./libraries` on the command line (CLI > environment > manifest). A `pkg.Dep(name: "u", collection: "team", path: "sub/units")` resolves `<team>/sub/units`; omitting `path:` defaults the subpath to `name`. `mk vendor` copies kits and collection packages, and the path dependencies they name inside their root, into `vendor/`, and writes each one's key (`kit:web`, `team:units`) in `vendor/index.txt`. A key does not name a machine's directory, so the project, with `vendor/`, builds offline on a machine that has neither `kits/` nor the collection.
+See the [Kits overview](kits.md) for the catalog of bundled first-party kits (`ecmaregex`, `image`, `intl`, `mssql`, `pg`, `redis`, `sandbox`, `sqlite`).
+
+- **First-party kits (`kit:`)**: release bundles carry `kits/` beside `bin/`. `mk kits` lists available kits, `MK_KITS` overrides the directory, and `--collection kits=<dir>` overrides it per command. Kits are read from disk offline and require no `pkg.sum` entry or `unsafe_deps` grant. A root manifest can redirect a kit to a local checkout via `replace: [pkg.Dep(name: "kit:image", path: "../my-image")]`.
+- **Named collections (`collection:`)**: declare `collections: [pkg.Collection(name: "team", path: "../libraries")]` in the root manifest, set `MK_COLLECTIONS=team=/path/to/libraries` (OS path-list separator), or pass `--collection team=./libraries` on the command line (CLI > environment > manifest). A `pkg.Dep(name: "u", collection: "team", path: "sub/units")` resolves `<team>/sub/units`; omitting `path:` defaults the subpath to `name`. `mk vendor` copies kits and collection packages, and the path dependencies they name inside their root, into `vendor/`, and writes each one's key (`kit:image`, `team:units`) in `vendor/index.txt`. A key does not name a machine's directory, so the project, with `vendor/`, builds offline on a machine that has neither `kits/` nor the collection.
 
 ### Importing a dependency
 
@@ -186,7 +188,7 @@ import textutil
 
 export Main(sys: &System): WriteError!void {
     for i in 0..textutil.Repeat(2) {
-        try sys.Print("line {i}\n", (i,))
+        try sys.Print("line {i}\n", (i))
     }
 }
 ```
@@ -207,7 +209,7 @@ mk identifies a fetched package by its source and major version, and a path pack
 |---|---|
 | Fetched from a `source` | The source's last element, made an identifier, `_`, then 8 hex digits of SHA-256 over `<source>@v<major>`: `toml_3f2a9c1e` |
 | From a `url` | The last element of the url's path without its archive extension, `_`, then 8 hex digits of SHA-256 over the url |
-| A directory in the kits directory or a collection root, reached by `kit`, `collection` or `path` | Its manifest name, `_`, then 8 hex digits of SHA-256 over its key, `kit:web` or `team:units`, the root's prefix and the slash path below it. One directory has one key, however a `Dep` reaches it |
+| A directory in the kits directory or a collection root, reached by `kit`, `collection` or `path` | Its manifest name, `_`, then 8 hex digits of SHA-256 over its key, `kit:image` or `team:units`, the root's prefix and the slash path below it. One directory has one key, however a `Dep` reaches it |
 | A path package outside the workspace's members | Its manifest name, `_`, then 8 hex digits of SHA-256 over its relative directory |
 | The root package and workspace members | Their manifest names, which must be unique in the workspace |
 
@@ -319,7 +321,7 @@ vendor/
 ```
 
 - Each package is at `vendor/<canonical id>/`.
-- `vendor/index.txt` has one line per package: `<source or path> v<version> <canonical id> tree-sha256:<hex>`. A path package's line names its directory relative to the workspace root, a package in the kits directory or a collection root its key (`kit:web`, `team:units`), a `url` package's its url, and a package with no version writes `-` for the version.
+- `vendor/index.txt` has one line per package: `<source or path> v<version> <canonical id> tree-sha256:<hex>`. A path package's line names its directory relative to the workspace root, a package in the kits directory or a collection root its key (`kit:image`, `team:units`), a `url` package's its url, and a package with no version writes `-` for the version.
 - A vendored build takes its versions from the index and skips the version walk. It reads `pkg.sum` and never writes it, and each source package's index line must agree with `pkg.sum`'s line for that version.
 - `MK_CACHE_VERIFY=1` re-hashes vendored trees against the index. A mismatch is E0202 `sum-mismatch`.
 - A vendored package keeps its source's identity, so it still needs its grant ([section 11](#11-grants-for-unsafe-code)).

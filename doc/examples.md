@@ -35,24 +35,28 @@ Load(db: &sqlite.Db, a: &Arena, io: Io, id: i64): LoadError!Note from a {
     try stmt.BindInt(1, id)
     found := try stmt.Step(io)
     if !found {
-        fail NotFound(id: id)
+        fail NotFound(id)
     }
     title := try a.Dup(stmt.Str(0))
     body := try a.Dup(stmt.Str(1))
-    return Note(id: id, title: title, body: body)
+    return Note(id, title, body)
 }
 
-GetNote(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response): http.Error!void {
-    id := req.ParamInt("id") else {
-        fail http.Status(code: 400)
-    }
+GetNote(
+    c: &App,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+): http.Error!void {
+    id := req.ParamInt("id") else fail http.Status(code: 400)
     note := Load(c.db, a, io, id) else e {
         code := match e {
             NotFound { 404 }
             sqlite.Busy { 503 }
             _ { 500 }
         }
-        fail http.Status(code: code)
+        fail http.Status(code)
     }
     try res.Header("Content-Type", "application/json")
     var w := res.Writer()
@@ -75,7 +79,10 @@ Handle(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response): 
 export Main(sys: &System): http.Error|sqlite.Error!void {
     db := try sqlite.Open(sys.arena, sys.io, "notes.db")
     defer db.Close()
-    try db.Exec(sys.io, "create table if not exists notes (id integer primary key, title text, body text)")
+    try db.Exec(
+        sys.io,
+        "create table if not exists notes (id integer primary key, title text, body text)",
+    )
     app := App(db: &db)
     try http.Serve(sys, "127.0.0.1:8080", 1_000_000, &app, Handle)
 }
@@ -342,7 +349,10 @@ Log(d: mut DeviceDyn, msg: str) {
 export extern KernelMain(free_base: uint) {
     var g := State.Lock()
     defer g.Unlock()
-    g.Store(some(Kernel(console: Uart(port: Com1), frames: Frames(used: [false; FrameCount], base: free_base))))
+    g.Store(some(Kernel(
+        console: Uart(port: Com1),
+        frames: Frames(used: [false; FrameCount], base: free_base),
+    )))
     slot := g.Mut()
     if k := mut *slot {
         var console := DeviceDyn.Of(mut k.console)

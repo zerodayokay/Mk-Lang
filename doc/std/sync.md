@@ -155,7 +155,7 @@ struct Table {
 
 Count(t: sync.Shared[Table], h: &Heap, i: int, total: &atomic.AtomicInt) {
     _ = total.Add(i64(t.Ref().names[i].Len())) // read-only access through any handle
-    t.Free(h) // each handle is freed once; the last one frees the box
+    t.Free(h)                                  // each handle is freed once; the last one frees the box
 }
 
 Fanout(sys: &System, total: &atomic.AtomicInt): OutOfMemory!void {
@@ -220,7 +220,10 @@ export Main(sys: &System): Canceled|WriteError!void {
     r.Unlock()
     try sys.Print("version {v}: limit {l}\n", (v: c.version, l: c.limit))
     total := sum.Load()
-    try sys.Print("each read saw 10 or 20: {ok}\n", (ok: total >= 40_000 && total <= 80_000 && total % 10 == 0))
+    try sys.Print(
+        "each read saw 10 or 20: {ok}\n",
+        (ok: total >= 40_000 && total <= 80_000 && total % 10 == 0),
+    )
 }
 ```
 
@@ -262,7 +265,11 @@ Job(io: Io, slots: &sync.Semaphore, c: &Counts) {
 
 export Main(sys: &System): WriteError!void {
     slots := sync.Semaphore.New(3) // three jobs at a time
-    c := Counts(busy: atomic.AtomicInt.New(0), over: atomic.AtomicInt.New(0), done: atomic.AtomicInt.New(0))
+    c := Counts(
+        busy: atomic.AtomicInt.New(0),
+        over: atomic.AtomicInt.New(0),
+        done: atomic.AtomicInt.New(0),
+    )
     scope s := sys.io.Scope() {
         for _ in 0..12 {
             s.go Job(sys.io, &slots, &c)
@@ -429,7 +436,7 @@ export Main(sys: &System): Canceled|WriteError!void {
     g := try b.ready.Lock(sys.io)
     total := *g.Ref()
     g.Unlock()
-    try sys.Print("ready in the end: {total}\n", (total,))
+    try sys.Print("ready in the end: {total}\n", (total))
 }
 ```
 

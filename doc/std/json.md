@@ -252,8 +252,14 @@ export Main(sys: &System): json.Error|WriteError!void {
 
     // ParseJson reads the text straight into Item: unknown members are
     // skipped, and a missing ?T member is none.
-    back := try Item.ParseJson(sys.arena, "{\"name\":\"box\",\"count\":7,\"shape\":\"Point\",\"tags\":[],\"extra\":1}")
-    try sys.Print("{name} x{count}, note is none: {none}\n", (name: back.name, count: back.count, none: back.note.IsNone()))
+    back := try Item.ParseJson(
+        sys.arena,
+        "{\"name\":\"box\",\"count\":7,\"shape\":\"Point\",\"tags\":[],\"extra\":1}",
+    )
+    try sys.Print(
+        "{name} x{count}, note is none: {none}\n",
+        (name: back.name, count: back.count, none: back.note.IsNone()),
+    )
 
     // A missing member that is not ?T is Mismatch at the object's '{', and
     // a value out of its field's range is Mismatch at its first byte.
@@ -423,7 +429,10 @@ export Main(sys: &System): json.Error|WriteError!void {
     // Get finds a member; Str, Int and Float read a leaf, none for another variant.
     name := v.Get("name") else { return }
     stars := v.Get("stars") else { return }
-    try sys.Print("{name} has {stars} stars\n", (name: name.Str() else { "?" }, stars: stars.Int() else { 0 }))
+    try sys.Print(
+        "{name} has {stars} stars\n",
+        (name: name.Str() else { "?" }, stars: stars.Int() else { 0 }),
+    )
 
     // An Array holds a List of DomValues; DomValue has no Bool method, so match on .Bool.
     tags := v.Get("tags") else { return }
@@ -475,11 +484,11 @@ Check(sys: &System, text: str into sys): WriteError!void {
 }
 
 export Main(sys: &System): WriteError!void {
-    try Check(sys, "[1, 2,]")             // no trailing commas
-    try Check(sys, "{\"a\": 01}")         // no leading zeros
-    try Check(sys, "\"\\ud800\"")         // a lone surrogate escape
+    try Check(sys, "[1, 2,]")                  // no trailing commas
+    try Check(sys, "{\"a\": 01}")              // no leading zeros
+    try Check(sys, "\"\\ud800\"")              // a lone surrogate escape
     try Check(sys, "[1.50, 1e2, \"\\u00e9\"]") // numbers keep their text
-    try Check(sys, "{\"k\": 1, \"k\": 2}") // duplicates are kept; Get takes the last
+    try Check(sys, "{\"k\": 1, \"k\": 2}")     // duplicates are kept; Get takes the last
 }
 ```
 

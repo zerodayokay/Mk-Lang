@@ -207,7 +207,10 @@ import std.encoding
 export Main(sys: &System): encoding.Error|OutOfMemory|WriteError!void {
     // RFC 8032's first test key. A real program gets its seed from
     // Ed25519.Keypair or from storage.
-    seed := try encoding.HexDecode(sys.arena, "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+    seed := try encoding.HexDecode(
+        sys.arena,
+        "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+    )
     var s: [32]u8 = [0; 32]
     (mut s[..]).CopyFrom(seed)
     var secret := crypto.Ed25519.FromSeed(&s) // seed, then public key
@@ -219,7 +222,10 @@ export Main(sys: &System): encoding.Error|OutOfMemory|WriteError!void {
     msg := "release 1.0".AsBytes()
     sig := crypto.Ed25519.Sign(&secret, msg) // deterministic: no random source
     try sys.Print("valid:     {ok}\n", (ok: crypto.Ed25519.Verify(&public, msg, &sig)))
-    try sys.Print("other msg: {ok}\n", (ok: crypto.Ed25519.Verify(&public, "release 1.1".AsBytes(), &sig)))
+    try sys.Print(
+        "other msg: {ok}\n",
+        (ok: crypto.Ed25519.Verify(&public, "release 1.1".AsBytes(), &sig)),
+    )
 }
 ```
 
@@ -258,7 +264,7 @@ export Main(sys: &System): Canceled|crypto.Error|WriteError!void {
     try crypto.Random(sys.io, mut bob[..])
     defer crypto.Wipe(mut bob[..])
     alice_pub := crypto.X25519(&alice, &base) // sent to Bob
-    bob_pub := crypto.X25519(&bob, &base) // sent to Alice
+    bob_pub := crypto.X25519(&bob, &base)     // sent to Alice
 
     a_shared := crypto.X25519(&alice, &bob_pub)
     b_shared := crypto.X25519(&bob, &alice_pub)
@@ -293,10 +299,34 @@ export Main(sys: &System): Canceled|crypto.BadLength|crypto.BadCost|OutOfMemory|
     var salt: [16]u8 = [0; 16]
     try crypto.Random(sys.io, mut salt[..]) // store the salt and cost with the tag
     var tag: [32]u8 = [0; 32]
-    try crypto.Argon2id(sys.heap, cost, "correct horse".AsBytes(), salt[..], "".AsBytes(), "".AsBytes(), mut tag[..])
+    try crypto.Argon2id(
+        sys.heap,
+        cost,
+        "correct horse".AsBytes(),
+        salt[..],
+        "".AsBytes(),
+        "".AsBytes(),
+        mut tag[..],
+    )
 
-    good := try crypto.Argon2idVerify(sys.heap, cost, "correct horse".AsBytes(), salt[..], "".AsBytes(), "".AsBytes(), tag[..])
-    bad := try crypto.Argon2idVerify(sys.heap, cost, "wrong horse".AsBytes(), salt[..], "".AsBytes(), "".AsBytes(), tag[..])
+    good := try crypto.Argon2idVerify(
+        sys.heap,
+        cost,
+        "correct horse".AsBytes(),
+        salt[..],
+        "".AsBytes(),
+        "".AsBytes(),
+        tag[..],
+    )
+    bad := try crypto.Argon2idVerify(
+        sys.heap,
+        cost,
+        "wrong horse".AsBytes(),
+        salt[..],
+        "".AsBytes(),
+        "".AsBytes(),
+        tag[..],
+    )
     try sys.Print("right password: {good}\nwrong password: {bad}\n", (good, bad))
 }
 ```
@@ -324,13 +354,25 @@ export Main(sys: &System): Canceled|crypto.Error|WriteError!void {
     try sys.Print("public key: {n} bytes\n", (n))
 
     digest := hash.Sha256("invoice 42".AsBytes()) // sign the hash, not the message
-    var sig: [72]u8 = [0; 72] // a Der signature is at most 72 bytes
+    var sig: [72]u8 = [0; 72]                     // a Der signature is at most 72 bytes
     m := try crypto.EcdsaSign(&secret, digest[..], crypto.SigFormat.Der, mut sig[..])
-    ok := crypto.EcdsaVerify(public[..], crypto.Curve.P256, digest[..], crypto.SigFormat.Der, sig[..m])
+    ok := crypto.EcdsaVerify(
+        public[..],
+        crypto.Curve.P256,
+        digest[..],
+        crypto.SigFormat.Der,
+        sig[..m],
+    )
     try sys.Print("signature verifies: {ok}\n", (ok))
 
     other := hash.Sha256("invoice 43".AsBytes())
-    bad := crypto.EcdsaVerify(public[..], crypto.Curve.P256, other[..], crypto.SigFormat.Der, sig[..m])
+    bad := crypto.EcdsaVerify(
+        public[..],
+        crypto.Curve.P256,
+        other[..],
+        crypto.SigFormat.Der,
+        sig[..m],
+    )
     try sys.Print("other digest: {bad}\n", (bad))
 }
 ```
@@ -445,7 +487,13 @@ in key and plaintext. O(n); allocates nothing.
 ### `AesCtr`
 
 ```
-export AesCtr(key: []u8, counter: &[16]u8, counter_bits: int, src: []u8, out: mut []u8): BadLength!void
+export AesCtr(
+    key: []u8,
+    counter: &[16]u8,
+    counter_bits: int,
+    src: []u8,
+    out: mut []u8,
+): BadLength!void
 ```
 
 - Errors: BadLength
@@ -578,7 +626,15 @@ Fields:
 ### `Argon2id`
 
 ```
-export Argon2id(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): BadLength|BadCost|OutOfMemory!void
+export Argon2id(
+    h: &Heap,
+    c: Argon2Cost,
+    password: []u8,
+    salt: []u8,
+    secret: []u8,
+    ad: []u8,
+    out: mut []u8,
+): BadLength|BadCost|OutOfMemory!void
 ```
 
 - Errors: BadLength, BadCost, OutOfMemory
@@ -605,7 +661,16 @@ to a multiple of 4 * c.lanes, and frees them before it returns.
 ### `Argon2idAsync`
 
 ```
-export Argon2idAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): Canceled|BadLength|BadCost|OutOfMemory!void
+export Argon2idAsync(
+    h: &Heap,
+    io: Io,
+    c: Argon2Cost,
+    password: []u8,
+    salt: []u8,
+    secret: []u8,
+    ad: []u8,
+    out: mut []u8,
+): Canceled|BadLength|BadCost|OutOfMemory!void
 ```
 
 - Errors: Canceled, BadLength, BadCost, OutOfMemory
@@ -621,7 +686,15 @@ task stack, runs on the calling thread. O(m * t) block compressions.
 ### `Argon2idVerify`
 
 ```
-export Argon2idVerify(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): BadLength|BadCost|OutOfMemory!bool
+export Argon2idVerify(
+    h: &Heap,
+    c: Argon2Cost,
+    password: []u8,
+    salt: []u8,
+    secret: []u8,
+    ad: []u8,
+    tag: []u8,
+): BadLength|BadCost|OutOfMemory!bool
 ```
 
 - Errors: BadLength, BadCost, OutOfMemory
@@ -637,7 +710,16 @@ bytes, all freed before it returns.
 ### `Argon2idVerifyAsync`
 
 ```
-export Argon2idVerifyAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): Canceled|BadLength|BadCost|OutOfMemory!bool
+export Argon2idVerifyAsync(
+    h: &Heap,
+    io: Io,
+    c: Argon2Cost,
+    password: []u8,
+    salt: []u8,
+    secret: []u8,
+    ad: []u8,
+    tag: []u8,
+): Canceled|BadLength|BadCost|OutOfMemory!bool
 ```
 
 - Errors: Canceled, BadLength, BadCost, OutOfMemory
@@ -724,7 +806,13 @@ x86_64 and aarch64.
 ### `ChaCha20Poly1305.Open`
 
 ```
-export ChaCha20Poly1305.Open(key: &[32]u8, nonce: &[12]u8, aad: []u8, sealed: []u8, out: mut []u8): Error!void
+export ChaCha20Poly1305.Open(
+    key: &[32]u8,
+    nonce: &[12]u8,
+    aad: []u8,
+    sealed: []u8,
+    out: mut []u8,
+): Error!void
 ```
 
 - Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
@@ -739,7 +827,13 @@ allocates nothing.
 ### `ChaCha20Poly1305.Seal`
 
 ```
-export ChaCha20Poly1305.Seal(key: &[32]u8, nonce: &[12]u8, aad: []u8, plain: []u8, out: mut []u8): Error!void
+export ChaCha20Poly1305.Seal(
+    key: &[32]u8,
+    nonce: &[12]u8,
+    aad: []u8,
+    plain: []u8,
+    out: mut []u8,
+): Error!void
 ```
 
 - Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
@@ -919,7 +1013,12 @@ inversion; allocates nothing.
 ### `EcdsaP384Sign`
 
 ```
-export EcdsaP384Sign(secret: &EcP384Secret, digest: []u8, format: SigFormat, out: mut []u8): Error!int
+export EcdsaP384Sign(
+    secret: &EcP384Secret,
+    digest: []u8,
+    format: SigFormat,
+    out: mut []u8,
+): Error!int
 ```
 
 - Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
@@ -1330,7 +1429,13 @@ input. O(der) plus one point check; allocates nothing.
 ### `Pbkdf2`
 
 ```
-export Pbkdf2(h: HashKind, password: []u8, salt: []u8, iterations: int, out: mut []u8): BadLength|BadCost!void
+export Pbkdf2(
+    h: HashKind,
+    password: []u8,
+    salt: []u8,
+    iterations: int,
+    out: mut []u8,
+): BadLength|BadCost!void
 ```
 
 - Errors: BadLength, BadCost
@@ -1444,7 +1549,13 @@ O(len(buf)) plus system calls; allocates nothing in Mk.
 ### `RsaOaepDecrypt`
 
 ```
-export RsaOaepDecrypt(private: &RsaPrivate, h: HashKind, label: []u8, cipher: []u8, out: mut []u8): Error!int
+export RsaOaepDecrypt(
+    private: &RsaPrivate,
+    h: HashKind,
+    label: []u8,
+    cipher: []u8,
+    out: mut []u8,
+): Error!int
 ```
 
 - Errors: Error (BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
@@ -1460,7 +1571,14 @@ distinguishing failure reasons). O(k^3) word ops; allocates nothing.
 ### `RsaOaepEncrypt`
 
 ```
-export RsaOaepEncrypt(io: Io, public: &RsaPublic, h: HashKind, label: []u8, plain: []u8, out: mut []u8): Canceled|Error!int
+export RsaOaepEncrypt(
+    io: Io,
+    public: &RsaPublic,
+    h: HashKind,
+    label: []u8,
+    plain: []u8,
+    out: mut []u8,
+): Canceled|Error!int
 ```
 
 - Errors: Canceled|Error (Canceled, BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)
@@ -1532,7 +1650,13 @@ Cannot fail. O(k); allocates nothing.
 ### `RsaPssSign`
 
 ```
-export RsaPssSign(io: Io, private: &RsaPrivate, h: HashKind, digest: []u8, out: mut []u8): Canceled|Error!int
+export RsaPssSign(
+    io: Io,
+    private: &RsaPrivate,
+    h: HashKind,
+    digest: []u8,
+    out: mut []u8,
+): Canceled|Error!int
 ```
 
 - Errors: Canceled|Error (Canceled, BadCost, BadEncoding, BadKey, BadLength, BadTag, Encrypted)

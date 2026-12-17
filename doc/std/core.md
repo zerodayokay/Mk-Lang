@@ -468,22 +468,23 @@ So a linear value is never dropped behind your back: either the call refuses to 
 | `Arena.Slice[T]`, `Arena.SliceAligned[T]` | A zero-valid `T`: its all-zero bytes are a value of it. Both fill their elements with zeros |
 | `Free`, `Set`, `Ensure`, `Replace`, `Remove` and others | The rules above |
 
-These types are zero-valid:
+These types are zero-valid (they satisfy the built-in `Zero` bound, so universe `Zero[T]()`, `Zero()`, `..zero`, `Arena.Slice[T]`, and `mem.Zeroed[T]()` accept them):
 
-- the integers, the floats, `bool`, `char`, `void`, raw pointers and every `?T` of a plain `T`;
+- the integers, the floats, `bool`, `char`, `void`, raw pointers and every `?T` whose `T` is not `Linear` (both `?Plain` and `?Unique`, whose zero representation is `none`);
 - an atomic word or a `Cell` of a zero-valid `T` (`atomic.Atomic[T]`, `AtomicInt`, `AtomicBool`, `Cell[T]`), though they are not plain: zero bytes make a fresh word, never a copy;
-- an array, record, struct or `E!T` whose parts are all zero-valid.
+- an array, record, struct (without `invariant`), or `E!T` whose parts are all zero-valid;
+- an enum whose variant of discriminant 0 has only zero-valid fields, or a 2-variant enum with no explicit tag type combining one empty variant with a single pointer-niche field (`&T`, `mut T`, `fn`, `str`, `[]T`, `mut []T`).
 
 These are not:
 
 - a struct with an `invariant`;
-- a linear type, a `view` or `mut view` struct, a type with an `unsafe impl` of `Send` or `Share`, and `Mutex`, `Chan`, `Arena` or `Io`, whatever their parts;
-- an enum with no variant of discriminant 0, or whose variant 0 has a part that is not zero-valid;
-- a reference, a `fn` value, `str`, a slice, an error-set value or a type parameter.
+- a linear type (including `?Linear`), a `view` or `mut view` struct, a type with an `unsafe impl` of `Send` or `Share`, and `Mutex`, `Chan`, `Arena`, `Alloc` or `Io`, whatever their parts;
+- an enum with no variant of discriminant 0 (other than a 2-variant pointer-niche enum), or whose variant 0 has a part that is not zero-valid;
+- a reference, a `fn` value, `str`, a slice, an error-set value, or a type parameter without `: Zero`.
 
 ## Optionals and errors
 
-`?T` has `Must()`, `IsSome()` and `IsNone()`, and `E!T` has `Must()`. `Must` returns the value or panics. An `else` block gives a default, on `?T` and `E!T` alike: `i := text.Find(":") else { text.Len() }`. There is no `Or` method. The rules for `try`, `else`, `match` and `onerr` are in [reference section 9](../reference.md#9-errors).
+`?T` has `Must()`, `IsSome()` and `IsNone()`, and `E!T` has `Must()`. `Must` returns the value or panics. A braced `else` block gives a default, on `?T` and `E!T` alike: `i := text.Find(":") else { text.Len() }`, and a single control-transfer statement needs no braces: `else return`, `else e fail ...`, `else break`, or `else continue`. There is no `Or` method. The rules for `try`, `else`, `match` and `onerr` are in [reference section 9](../reference.md#9-errors).
 
 ```mk
 // verdict: ok
@@ -993,7 +994,10 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         group := by_len.Get(&n) else { continue }
         try sys.Print("{n}: {group}\n", (n, group))
     }
-    try sys.Print("{u} lengths, has dog: {d}, has fox: {f}\n", (u: by_len.Len(), d: seen.Has(&"dog"), f: seen.Has(&"fox")))
+    try sys.Print(
+        "{u} lengths, has dog: {d}, has fox: {f}\n",
+        (u: by_len.Len(), d: seen.Has(&"dog"), f: seen.Has(&"fox")),
+    )
     if old := try by_len.Replace(1, List[str].New(sys.arena)) { // the old value comes back
         try sys.Print("replaced {old}\n", (old: &old))
     }
@@ -1079,16 +1083,25 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     }
     flags := 0x2A
     try sys.Print("{flags:08b} {flags:x} {flags:#>4X} {flags:o} {m:^7}|\n", (flags, m: "mid"))
-    try sys.Print("{a} {b} {c} {d} {e:.0} {f:.0}\n", (a: 0.1 + 0.2, b: 1e21, c: 0.00001, d: 2.5e-3, e: 0.5, f: 1.5))
+    try sys.Print(
+        "{a} {b} {c} {d} {e:.0} {f:.0}\n",
+        (a: 0.1 + 0.2, b: 1e21, c: 0.00001, d: 2.5e-3, e: 0.5, f: 1.5),
+    )
     nan := 0.0 / 0.0
     inf := 1.0 / 0.0
-    try sys.Print("[{a:+08.2}] [{b:+08.2}] [{c:+08.2}] {inf} {n}\n", (a: nan, b: inf, c: -0.0, inf, n: -inf))
+    try sys.Print(
+        "[{a:+08.2}] [{b:+08.2}] [{c:+08.2}] {inf} {n}\n",
+        (a: nan, b: inf, c: -0.0, inf, n: -inf),
+    )
     port: ?int = some(8080)
     missing: ?int = none
     var names := List[str].New(sys.arena)
     try names.Push("ann")
     try names.Push("bo")
-    try sys.Print("{port} {missing} {names} {e} {{literal}}\n", (port, missing, names: &names, e: NotFound(id: 3)))
+    try sys.Print(
+        "{port} {missing} {names} {e} {{literal}}\n",
+        (port, missing, names: &names, e: NotFound(id: 3)),
+    )
     s := try sys.arena.Fmt("{n} items", (n: names.Len())) // a str in the arena
     try sys.Print("{s}\n", (s))
     try sys.Print("done\n") // no holes, no record
@@ -1197,7 +1210,7 @@ export Main(sys: &System): Canceled|Closed|OutOfMemory|WriteError!void {
     a := sys.heap.Alloc()
     ch := try Chan[int].New(a, 4) // room for 4 values; 0 would be a rendezvous
     total := Mutex[int].New(0)
-    try scope s := io.ScopeOf[Canceled|Closed]() { // the first error cancels the rest
+    try scope s := io.ScopeOf[Canceled | Closed]() { // the first error cancels the rest
         s.go Produce(io, &ch, 10)
         s.go Consume(io, &ch, &total)
         s.go Consume(io, &ch, &total)
@@ -1267,7 +1280,7 @@ Calls that nest, each needing scratch memory for its own duration, share one are
 Digits(scratch: &Arena, n: int): OutOfMemory!int {
     var frame := try Arena.NewIn(scratch.Alloc())
     defer frame.Free()
-    s := try frame.Fmt("{n}", (n,))
+    s := try frame.Fmt("{n}", (n))
     return s.Len()
 }
 
@@ -1293,7 +1306,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     defer scratch.Free()
     for _ in 0..3 {
         n := try Sum(&scratch, 3)
-        try sys.Print("{n}\n", (n,))
+        try sys.Print("{n}\n", (n))
     }
 }
 ```
@@ -2657,7 +2670,12 @@ map with FreeEach. O(capacity); allocates nothing and frees nothing.
 ### `HeapMap.Ensure`
 
 ```
-export HeapMap[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
+export HeapMap[K, V].Ensure(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self
 ```
 
 - Flows: The result borrows from self.
@@ -2915,7 +2933,12 @@ Whether the entry's key is present. O(1).
 ### `HeapMapEntry.Insert`
 
 ```
-export HeapMapEntry[K, V].Insert(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
+export HeapMapEntry[K, V].Insert(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self
 ```
 
 - Flows: The result borrows from self.
@@ -3640,7 +3663,11 @@ Whether the entry's key is present. O(1).
 ### `MapEntry.Insert`
 
 ```
-export MapEntry[K, V].Insert(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
+export MapEntry[K, V].Insert(
+    mut self,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self
 ```
 
 - Flows: The result borrows from self.
@@ -4500,7 +4527,12 @@ O(N^2) duplicate scan, O(N) stack space, no heap or arena allocation.
 ### `Slice.GetManyMut3`
 
 ```
-export Slice[T].GetManyMut3(mut self, i: int, j: int, k: int): ?(a: mut T, b: mut T, c: mut T) from self
+export Slice[T].GetManyMut3(
+    mut self,
+    i: int,
+    j: int,
+    k: int,
+): ?(a: mut T, b: mut T, c: mut T) from self
 ```
 
 - Flows: The result borrows from self.
@@ -4564,7 +4596,7 @@ Holds a mut loan on the slice while live; yields nothing when empty. O(1).
 ### `Slice.Len`
 
 ```
-export nosuspend noalloc noblock nopanic nocallback nocollect Slice.Len(&self): int
+export nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int
 ```
 
 The number of elements. O(1).

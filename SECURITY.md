@@ -15,7 +15,7 @@ In scope:
 - The standard library and the runtime in `std/`, in particular code that reads untrusted input: `std.net`, `std.http`, `std.tls`, `std.x509`, the crypto primitives, and the parsers (JSON, CSV, regex, URLs, compression).
 - The compiler accepting a program without `unsafe` that breaks memory safety when it runs: a use after free, an out-of-bounds access, a data race.
 - `mk upgrade` and the package tools: installing a release whose signature or hash does not check, or a dependency that does not match `pkg.sum`.
-- `kits/web` and the VS Code extension in `editors/vscode`.
+- The first-party kits under `kits/` and the VS Code extension in `editors/vscode`.
 
 Out of scope:
 

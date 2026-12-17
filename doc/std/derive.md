@@ -161,7 +161,10 @@ export Main(sys: &System): WriteError!void {
     for s in shapes {
         try sys.Print("{s}\n", (s))
     }
-    try sys.Print("same variant, other payload: {e}\n", (e: shapes[1].Eq(&Shape.Circle(center: q, r: 6))))
+    try sys.Print(
+        "same variant, other payload: {e}\n",
+        (e: shapes[1].Eq(&Shape.Circle(center: q, r: 6))),
+    )
 }
 ```
 

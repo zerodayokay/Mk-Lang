@@ -128,7 +128,7 @@ import std.csv
 
 export Main(sys: &System): csv.Error|OutOfMemory|WriteError!void {
     data := "name,city\r\nAda,London\n\n\"Hopper, Grace\",\"say \"\"hi\"\"\"\n"
-    var r := Reader.Of(data.AsBytes()) // any Reader: a file, a socket, stdin
+    var r := Reader.Of(data.AsBytes())   // any Reader: a file, a socket, stdin
     buf := try sys.arena.Slice[u8](4096) // holds one record and its field index
     o := csv.DefaultOptions
     var rs := csv.Records.New(mut r, mut buf[..], &o)
@@ -220,7 +220,10 @@ export Main(sys: &System): csv.Error|ParseError|Utf8Error|OutOfMemory|WriteError
             try sys.Print("line {line}: {e}\n", (line: rec.Line(), e))
             continue
         }
-        try sys.Print("{qty} x {item} at {price}\n", (qty: sale.qty, item: sale.item, price: sale.price))
+        try sys.Print(
+            "{qty} x {item} at {price}\n",
+            (qty: sale.qty, item: sale.item, price: sale.price),
+        )
     }
 }
 ```

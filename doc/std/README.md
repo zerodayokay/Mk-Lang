@@ -55,7 +55,7 @@ One word means one thing across the whole library, so you can predict a name you
 | `Iter` | Makes a value with a `Next` |
 | `Must` | Unwraps or panics |
 
-There is no `Or` method for a default: write `x := opt else { v }`.
+There is no `Or` method for a default: write `x := opt else { v }` (or single-statement `else return|fail|break|continue`). For explicit zero initialization of any [zero-valid](../reference.md#zero-valid-types) type, use the universe builtin `Zero[T]()` / `Zero()` or partial `..zero` construction (`std.mem.Zeroed[T]()` remains as an alias).
 
 **Parameter order is always receiver, allocator or arena, `io`, then the rest.** You never need to look up the order of a call. Naming for your own code is in the [style guide](../style.md).
 
@@ -314,7 +314,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.mmio`](mmio.md) | Volatile access to device registers. Unsafe only, Provisional |
 | [`std.net`](net.md) | TCP, UDP and Unix sockets, name resolution, addresses |
 | [`std.proc`](proc.md) | Child processes with captured output, signals, pseudo-terminals, `Supervise` for worker processes that share a listening socket |
-| `std.quic` | QUIC (RFC 9000, RFC 9001), the transport of HTTP/3. Experimental |
+| [`std.quic`](quic.md) | QUIC (RFC 9000, RFC 9001), the transport of HTTP/3. Experimental |
 | [`std.raw`](raw.md) | Unsafe intrinsics. Only from modules listed in `unsafe_modules`; Provisional outside std |
 | [`std.regex`](regex.md) | Linear-time regular expressions, and `gen regex.Matcher` to compile one at build time |
 | [`std.runtime`](runtime.md) | The scheduler and the process: processor counts, task stacks, dedicated threads, the blocking pool, wakers, fault filters |
@@ -333,7 +333,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.window`](window.md) | Native windows and their input events, on one window thread. Experimental |
 | [`std.x509`](x509.md) | Certificate parsing and verification. Experimental |
 
-The modules `std.core`, `std.rt`, `std.sys`, `std.task`, `std.target`, `std.simd.kernel`, `std.http.fields`, `std.http.h2`, `std.http.h3`, `std.sync.lead` and `std.net.pipe` are the library's own internals. A program cannot import them (E0202); what they export that you need is in the prelude or in `std.runtime`. `std.pkg` holds the types a `pkg.mk` manifest is written in, reached through the manifest's `pkg` name ([packages](../packages.md)).
+The modules `std.core`, `std.rt`, `std.sys`, `std.task`, `std.target`, `std.simd.kernel`, `std.http.fields`, `std.http.h2`, `std.http.h3`, `std.sync.lead` and `std.net.pipe` are the library's own internals. A program cannot import them (E0202); what they export that you need is in the prelude or in `std.runtime`. `std.pkg` holds the types a `pkg.mk` manifest is written in, reached through the manifest's `pkg` name ([packages](../packages.md)). For first-party domain packages distributed alongside the toolchain (`ecmaregex`, `image`, `intl`, `mssql`, `pg`, `redis`, `sandbox`, `sqlite`), see the [Kits overview](../kits.md).
 
 ### Reading an API section
 

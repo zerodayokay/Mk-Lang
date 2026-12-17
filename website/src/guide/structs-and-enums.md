@@ -6,7 +6,7 @@ description: Structs with named fields and C layout, enums with payloads and tag
 
 ## Structs
 
-A `struct` groups named fields. You build one by calling its name with every field named; no field has a default.
+A `struct` groups named fields. You build one by calling its name with every field named—or with **field shorthand** when a local already has the field's name—or by filling the remaining zero-valid fields with `..zero`.
 
 ```mk
 // verdict: ok
@@ -21,18 +21,38 @@ struct Particle {
     mass: f64
 }
 
+struct Config {
+    host: str
+    port: u16
+    tls: bool
+    max_conns: int
+}
+
+MakeVec(x: f64, y: f64): Vec2 {
+    return Vec2(x, y) // shorthand for Vec2(x: x, y: y)
+}
+
 Step(p: Particle, dt: f64): Particle {
-    next := Vec2(x: p.pos.x + p.vel.x * dt, y: p.pos.y + p.vel.y * dt)
-    return Particle(pos: next, vel: p.vel, mass: p.mass)
+    pos := Vec2(x: p.pos.x + p.vel.x * dt, y: p.pos.y + p.vel.y * dt)
+    return Particle(pos, vel: p.vel, mass: p.mass) // shorthand and named fields mix freely
 }
 
 Parts(v: Vec2): f64 {
-    Vec2(x, y) := v // destructure a struct into locals named after its fields
-    return x + y
+    Vec2(x, ..) := v // partial destructuring: bind x, skip remaining non-linear fields
+    return x
+}
+
+Defaults(): (origin: Vec2, cfg: Config) {
+    origin := Zero[Vec2]() // all zero-valid fields set to zero
+    cfg := Config(host: "127.0.0.1", port: 8080, ..zero) // tls = false, max_conns = 0
+    return (origin, cfg)
 }
 ```
 
-- Leaving out a field is an error (E0305).
+- **Field shorthand**: `Vec2(x, y)` is short for `Vec2(x: x, y: y)`, and also works in enum variants (`Shape.Rect(w, h)`) and errors (`NotFound(id)`). Only bare identifiers matching a field name use shorthand; positional expressions like `Vec2(1.0, 2.0)` are rejected (`E0305`).
+- **Partial destructuring (`..`)**: `Vec2(x, ..) := v` binds selected fields and skips the rest, and `Vec2(..) := v` skips all fields (still checking field visibility). `Plain` and `Unique` fields may be skipped; omitting a `Linear` field is an error (`E0408`) so no resource can be silently dropped.
+- **Explicit zero initialization (`Zero[T]()` and `..zero`)**: `Zero[T]()` (or inferred `Zero()` when an expected type is known) produces an all-zero value for any zero-valid (`Zero`) type. In a struct, variant or error constructor, `..zero` as the last argument zero-fills every omitted field, provided each omitted field is `Zero`; non-zero-valid fields such as `str`, slices, references or linear values must still be supplied explicitly (`E0701` otherwise).
+- Leaving out a field without `..zero` is an error (`E0305`).
 - Fields are private to the module unless marked `export`, even when the struct itself is exported: `export struct Vec2 { export x: f64 }`.
 - A struct is laid out as in C: its fields in order, each at its natural alignment. `packed struct` removes the padding, and `align(64) struct` raises the alignment ([layout](/reference/language/declarations#layout)).
 - A struct copies or moves according to its fields: one that holds a file is linear without saying so ([kinds](./memory#plain-unique-and-linear-values)).
@@ -88,7 +108,7 @@ export Main(sys: &System): WriteError!void {
 ```
 
 - A `match` on an enum must name every variant or end with `_`.
-- A variant's fields bind by name: `.Rect(w: width, h: height)` renames them, and `.Rect` alone ignores them.
+- A variant's fields bind by name: `.Rect(w: width, h: height)` renames them, `.Rect(w, ..)` binds `w` and skips remaining non-linear fields, and `.Rect(..)` or `.Rect` skips all non-linear fields. Constructing a variant also supports field shorthand (`Shape.Rect(w, h)`) and `..zero` for zero-valid omitted fields.
 - An enum without payloads compares with `==` and converts to its tag type (`u8(Level.Info)`). Payload enums may also declare an explicit integer tag type (`enum Op: u8 { Imm(v: i32), Add }`) to control layout, and are tested with `match`.
 - `open enum` lets a library add variants in a later release, so a `match` on one from another package needs a `_` arm ([open sets](/guide/codebase#open-sets)).
 

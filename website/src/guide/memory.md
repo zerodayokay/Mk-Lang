@@ -145,6 +145,9 @@ Maybe(c: bool): int {
 
 `defer t.Free(a)` and `onerr t.Free(a)` are the usual ways to consume a linear value on every path.
 
+- **Linear-safe partial destructuring (`..`)**: `Struct(a, ..) := s` and `Struct(..) := s` (and `.Variant(a, ..)` in `match`) may omit `Plain` and `Unique` fields, because dropping them leaks nothing. Omitting a `Linear` field—or a `?Linear` or `[N]Linear` field—by `..` or `_` is rejected (`E0408`), so every linear value must still be bound and consumed.
+- **Zero-valid types (`Zero`)**: `Zero[T]()` and `..zero` construct values whose all-zero byte representation is valid: numbers, `bool`, `char`, raw pointers, `?T` for non-linear `T` (including `?Unique` and `?mut T`), and aggregates built from them. Types that cannot validly be all zeros—`str`, slices, references (`&T`/`mut T`), `Io`, structs with `invariant`, and linear types (including `?Linear`)—do not satisfy `Zero` (`E0701`).
+
 ## Borrowing
 
 `&x` borrows `x` to read it, and `mut x` borrows it to write. A borrow is called a *loan*.
@@ -186,6 +189,33 @@ Conflict(): int {
 ```
 
 All the elements of one array or slice count as one place, so writing `xs[1]` conflicts with a loan on `xs[0]`. Fields are separate places. To change elements one by one, iterate with `for x in mut xs`, or split the slice with `SplitAt`. [The conflict table](/reference/memory#r5-the-conflict-table) has the rules.
+
+### Explicit reborrowing
+
+When you hold an exclusive reference `w: mut T` or mutable slice `s: mut []u8` and call a function expecting `&T`, `mut T`, `[]u8` or `mut []u8`, you can reborrow it explicitly with `&w` or `mut w` (alongside the older `&*w` / `mut *w` form):
+
+```mk
+// verdict: ok
+ReadOne(x: &int): int {
+    return *x
+}
+
+WriteOne(x: mut int) {
+    *x += 1
+}
+
+ReadSlice(xs: []u8): int {
+    return xs.Len()
+}
+
+UseRef(w: mut int, buf: mut []u8): int {
+    a := ReadOne(&w)    // explicit shared reborrow of w (same as &*w)
+    WriteOne(mut w)     // explicit exclusive reborrow of w (same as mut *w)
+    return a + ReadSlice(&buf) + *w
+}
+```
+
+Reborrowing stays explicit: passing `w` bare where `&int` is expected is still `E0301`. Expected-type-directed reborrowing activates only when the target type is a concrete reference or slice (`&T`, `mut T`, `[]T`, `mut []T`). For open generic calls or raw pointers (`*T`), keep writing `&*w` or `mut *w`.
 
 ## Where results come from
 
@@ -245,7 +275,7 @@ Window.Next(mut self): ?[]int {
 
 Rises(xs: []int): int { // Rises(&[1, 3, 2, 5, 8]) is 3
     var n := 0
-    for w in Window(xs: xs, pos: 0) {
+    for w in Window(xs, pos: 0) {
         if w[1] > w[0] {
             n += 1
         }
@@ -275,7 +305,7 @@ Step(s: mut Scanner) invalidates s.Advance {
 }
 
 ShowNext(s: mut Scanner): int {
-    saved := Current(&*s)
+    saved := Current(&s)
     Step(s)
     return saved // <- E0611
 }
@@ -286,10 +316,10 @@ ShowNext(s: mut Scanner): int {
 To show the new line, read it **after** stepping.
 
 ```diff
--    saved := Current(&*s)
+-    saved := Current(&s)
      Step(s)
 -    return saved
-+    return Current(&*s)
++    return Current(&s)
 ```
 
 An invalidating call can expire the old value even when the call fails. These clauses track local values, including copies and derived expressions. Use runtime checks for data that can change concurrently or through aliases the compiler cannot track. See [values tied to an event](/reference/language/declarations#values-tied-to-an-event) and [`mk query validity`](/tools/#55-values-across-invalidating-calls).

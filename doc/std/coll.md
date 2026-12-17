@@ -272,7 +272,12 @@ import std.coll
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var props := coll.IndexMap[str, int].New(sys.arena)
-    for p in [(name: "width", n: 640), (name: "height", n: 480), (name: "depth", n: 24), (name: "alpha", n: 1)] {
+    for p in [
+        (name: "width", n: 640),
+        (name: "height", n: 480),
+        (name: "depth", n: 24),
+        (name: "alpha", n: 1),
+    ] {
         try props.Set(p.name, p.n)
     }
     try props.Set("height", 400) // a present key keeps its place
@@ -517,7 +522,10 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
             repeats += 1
         }
     }
-    try sys.Print("{n} distinct, {repeats} repeated, has or: {o}\n", (n: seen.Len(), repeats, o: seen.Has(&"or")))
+    try sys.Print(
+        "{n} distinct, {repeats} repeated, has or: {o}\n",
+        (n: seen.Len(), repeats, o: seen.Has(&"or")),
+    )
     seen.Free(a)
 }
 ```
@@ -875,7 +883,10 @@ nothing, and a node it empties is kept for the next split.
 ### `BTreeSet.SymmetricDifference`
 
 ```
-export BTreeSet[T].SymmetricDifference(&self, other: &BTreeSet[T]): BTreeSetOpIter[T] from self, other
+export BTreeSet[T].SymmetricDifference(
+    &self,
+    other: &BTreeSet[T],
+): BTreeSetOpIter[T] from self, other
 ```
 
 - Flows: The result borrows from self and other.
@@ -1408,7 +1419,12 @@ the next split or for Free. O(log n).
 ### `HeapBTree.Replace`
 
 ```
-export HeapBTree[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!?V
+export HeapBTree[K, V].Replace(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!?V
 ```
 
 - Flows: The result borrows from v. The result borrows what self refers to; self is free after the call.
@@ -1778,7 +1794,12 @@ FreeEmpty or FreeEach. It is Send and Share when K and V are.
 ### `HeapIndexMap.Ensure`
 
 ```
-export HeapIndexMap[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
+export HeapIndexMap[K, V].Ensure(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self
 ```
 
 - Flows: The result borrows from self.
@@ -1896,7 +1917,12 @@ panics (code 8). Expected O(1); allocates nothing and frees nothing.
 ### `HeapIndexMap.Replace`
 
 ```
-export HeapIndexMap[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!?V
+export HeapIndexMap[K, V].Replace(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!?V
 ```
 
 - Flows: The result borrows from v. The result borrows what self refers to; self is free after the call.
@@ -1909,7 +1935,12 @@ Set releases it. OutOfMemory as Set. Expected O(1); growth as Set.
 ### `HeapIndexMap.Set`
 
 ```
-export HeapIndexMap[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!void
+export HeapIndexMap[K, V].Set(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!void
 ```
 
 - Errors: OutOfMemory
@@ -2154,7 +2185,10 @@ Expected O(1); frees nothing.
 ### `HeapSet.SymmetricDifference`
 
 ```
-export HeapSet[T].SymmetricDifference(&self, other: &HeapSet[T]): HeapSetOpIter[T] from self, other
+export HeapSet[T].SymmetricDifference(
+    &self,
+    other: &HeapSet[T],
+): HeapSetOpIter[T] from self, other
 ```
 
 - Flows: The result borrows from self and other.
@@ -2457,7 +2491,11 @@ HeapIndexMap holds them.
 ### `IndexMap.Ensure`
 
 ```
-export IndexMap[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
+export IndexMap[K, V].Ensure(
+    mut self,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self
 ```
 
 - Flows: The result borrows from self.

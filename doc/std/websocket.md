@@ -149,7 +149,14 @@ AnyOrigin(origin: str): bool {
 
 // Echo is the HTTP handler: it takes the connection over as a WebSocket
 // and sends back each message it receives until the client closes.
-Echo(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
+Echo(
+    c: &App,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
     t := link.Takeover() else {
         return
     }
@@ -232,7 +239,14 @@ AnyOrigin(origin: str): bool {
 
 // Bye is the HTTP handler: it takes the connection over as a WebSocket,
 // sends one message and closes with status 1001, "going away".
-Bye(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
+Bye(
+    c: &App,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
     t := link.Takeover() else {
         return
     }
@@ -269,7 +283,10 @@ export Main(sys: &System): http.Error|websocket.Error|url.Error|Utf8Error|WriteE
         for {
             m := ws.Recv(sys.arena, sys.io) else e {
                 match e {
-                    websocket.PeerClosed(code) { try sys.Print("peer closed with {code}\n", (code)) }
+                    websocket.PeerClosed(code) { try sys.Print(
+                        "peer closed with {code}\n",
+                        (code),
+                    ) }
                     _ { try sys.Print("failed: {e}\n", (e)) }
                 }
                 break
@@ -277,7 +294,7 @@ export Main(sys: &System): http.Error|websocket.Error|url.Error|Utf8Error|WriteE
             try sys.Print("message: {t}\n", (t: try str.From(m.data)))
         }
         try ws.Close(sys.io, 0, "") // the peer closed first: this only releases
-        s.Cancel() // stop the server
+        s.Cancel()                  // stop the server
     }
 }
 ```
@@ -301,7 +318,12 @@ import std.http
 import std.url
 import std.websocket
 
-Open(h: &Heap, a: &Arena, io: Io, link: str into a): url.Error|websocket.Error!?websocket.Conn from h {
+Open(
+    h: &Heap,
+    a: &Arena,
+    io: Io,
+    link: str into a,
+): url.Error|websocket.Error!?websocket.Conn from h {
     u := try url.Parse(a, link, none)
     o := websocket.DefaultOptions
     c := websocket.Dial(h, a, io, &u, &o) else e {
@@ -339,7 +361,11 @@ Publish(h: &Heap, text: []u8, queues: mut []HeapList[websocket.ServerFrame]): we
     f.Free()
 }
 
-Drain(io: Io, c: &websocket.Conn, queue: mut HeapList[websocket.ServerFrame]): websocket.Error!void {
+Drain(
+    io: Io,
+    c: &websocket.Conn,
+    queue: mut HeapList[websocket.ServerFrame],
+): websocket.Error!void {
     var err: ?websocket.Error = none
     c.SendFramed(io, queue.Items()) else e {
         err = some(e)
@@ -367,7 +393,14 @@ Stability: Stable.
 ### `Accept`
 
 ```
-export Accept(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, const allow: fn(origin: str): bool): Error!Conn from h, t
+export Accept(
+    h: &Heap,
+    io: Io,
+    req: &http.Request,
+    t: http.Taken,
+    protocols: []str,
+    const allow: fn(origin: str): bool,
+): Error!Conn from h, t
 ```
 
 - Flows: The result borrows from h and t.
@@ -401,7 +434,15 @@ KiB) and the chosen name on h.
 ### `AcceptWith`
 
 ```
-export AcceptWith(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, opts: Options, const allow: fn(origin: str): bool): Error!Conn from h, t
+export AcceptWith(
+    h: &Heap,
+    io: Io,
+    req: &http.Request,
+    t: http.Taken,
+    protocols: []str,
+    opts: Options,
+    const allow: fn(origin: str): bool,
+): Error!Conn from h, t
 ```
 
 - Flows: The result borrows from h and t.
@@ -667,7 +708,12 @@ least 4 KiB that holds the frame.
 ### `FrameServerDeflated`
 
 ```
-export FrameServerDeflated(h: &Heap, io: Io, kind: Kind, data: []u8): Protocol|OutOfMemory!ServerFrame
+export FrameServerDeflated(
+    h: &Heap,
+    io: Io,
+    kind: Kind,
+    data: []u8,
+): Protocol|OutOfMemory!ServerFrame
 ```
 
 - Errors: Protocol(code: u16), OutOfMemory

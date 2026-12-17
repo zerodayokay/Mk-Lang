@@ -28,15 +28,17 @@ Read the searchable documentation website at **[zerodayokay.github.io/Mk-Lang](h
 - [Style](style.md): how Mk code is written, and the rules `mk fmt` and `mk fix --canonical` apply.
 - [Codebase](codebase.md): how to lay out a program of many modules, and how a library grows without breaking its users.
 
-## Frameworks
-
-- [web](../kits/web/README.md): middleware, path and query parameters, JSON bodies and validation on top of `std.http`.
-
 ## Kits
+
+See the [Kits overview](kits.md) for how first-party kits are organized, installed, and vendored.
 
 - [ecmaregex](../kits/ecmaregex/README.md): ECMA-262 regular expressions over `std.text.wtf8` (`Wtf8`) and `[]u16` code units.
 - [image](../kits/image/README.md): zero-`unsafe`, bounded JPEG, GIF, and WebP decoders returning `std.image.Image`.
-- [sandbox](../kits/sandbox/README.md): cross-target OS sandboxing (`seccomp-bpf` and Landlock on Linux; Job Objects, Restricted Tokens, and mitigations on Windows).
+- [intl](../kits/intl/README.md): pure-Mk ECMA-402 internationalization (locales, collation, plurals, numbers, dates, calendars, relative time, lists, display names, segmentation).
+- [mssql](../kits/mssql/README.md): SQL Server TDS 7.4/8.0 client with TDS-encapsulated & strict TLS, `sp_executesql`, `CallProc`, transactions, pooling, and Windows Named Pipes / SSPI.
+- [pg](../kits/pg/README.md): pure-Mk, zero-`unsafe` PostgreSQL v3.0 client with SCRAM-SHA-256, `SSLRequest` TLS, LRU statement cache, binary codecs, pipelining, `COPY`, `LISTEN`/`NOTIFY`, and pooling.
+- [redis](../kits/redis/README.md): pure-Mk, zero-`unsafe` Redis / Valkey RESP3 & RESP2 client with `HELLO 3`, ACL auth, TLS/Unix, full typed commands, Streams, Lua, pipelining, transactions, `PubSub`, and pooling.
+- [sandbox](../kits/sandbox/README.md): cross-target OS sandboxing (`seccomp-bpf` and Landlock on Linux; Job Objects, Restricted Tokens, and mitigations on Windows; Seatbelt on macOS).
 - [sqlite](../kits/sqlite/README.md): embedded multi-thread WAL SQLite (`SQLITE_THREADSAFE=2`) with Mk's `Io`-routed VFS and `std.sim` crash-recovery parity.
 
 ## Background

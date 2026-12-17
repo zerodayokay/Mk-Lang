@@ -152,7 +152,10 @@ export Main(sys: &System): Canceled|WriteError!void {
     var st := hash.Sip13State.New(fixed) // the same hash, fed in pieces
     st.Bytes("user:".AsBytes())
     st.Bytes("alice".AsBytes())
-    try sys.Print("pieces same: {same}\n", (same: st.Sum() == hash.Sip13("user:alice".AsBytes(), fixed)))
+    try sys.Print(
+        "pieces same: {same}\n",
+        (same: st.Sum() == hash.Sip13("user:alice".AsBytes(), fixed)),
+    )
     try sys.Print("xxh64 {v:x}\n", (v: hash.Xx64("user:alice".AsBytes(), 7)))
 }
 ```

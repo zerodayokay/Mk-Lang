@@ -152,15 +152,15 @@ Each program below runs as written with `mk run`.
 import std.math
 
 export Main(sys: &System): WriteError!void {
-    side := math.Hypot(3.0, 4.0)               // sqrt(3^2 + 4^2) without overflow
+    side := math.Hypot(3.0, 4.0) // sqrt(3^2 + 4^2) without overflow
     angle := math.Atan2(1.0, 1.0) * 180.0 / math.Pi
-    growth := math.Pow(1.05, 10.0)             // ten years at 5%
+    growth := math.Pow(1.05, 10.0) // ten years at 5%
     try sys.Print("hypot {side}\n", (side))
     try sys.Print("angle {angle}\n", (angle))
     try sys.Print("growth {growth:.4}\n", (growth))
     try sys.Print("round {r} {e}\n", (r: math.Round(2.5), e: math.RoundEven(2.5)))
     try sys.Print("cbrt {c} log2 {l}\n", (c: math.Cbrt(-27.0), l: math.Log2(1024.0)))
-    bad := math.Sqrt(-1.0)                     // Nan, the same bits everywhere
+    bad := math.Sqrt(-1.0) // Nan, the same bits everywhere
     try sys.Print("sqrt(-1) {bad} bits {b:x}\n", (bad, b: bad.Bits()))
     try sys.Print("nan? {n}\n", (n: math.IsNan(bad)))
 }
@@ -205,7 +205,10 @@ export Main(sys: &System): WriteError!void {
     try sys.Print("back {q:x} rem {r}\n", (q: d.q, r: d.r))
 
     // float to integer: saturating, and JavaScript's ToInt32
-    try sys.Print("sat {a} {b} {c}\n", (a: math.CastSat[u8](300.0), b: math.CastSat[i8](-1000.5), c: math.CastSat[int](math.Nan)))
+    try sys.Print(
+        "sat {a} {b} {c}\n",
+        (a: math.CastSat[u8](300.0), b: math.CastSat[i8](-1000.5), c: math.CastSat[int](math.Nan)),
+    )
     try sys.Print("wrap {a} {b}\n", (a: math.WrapI32(4294967297.0), b: math.WrapI32(-1.5)))
 }
 ```
@@ -233,7 +236,10 @@ import std.math
 
 export Main(sys: &System): WriteError!void {
     x: u32 = 0x00F0_0000
-    try sys.Print("leading {l} trailing {t} ones {o}\n", (l: math.LeadingZeros32(x), t: math.TrailingZeros32(x), o: math.OnesCount32(x)))
+    try sys.Print(
+        "leading {l} trailing {t} ones {o}\n",
+        (l: math.LeadingZeros32(x), t: math.TrailingZeros32(x), o: math.OnesCount32(x)),
+    )
     try sys.Print("rotl {r:x}\n", (r: math.RotateLeft32(0x80000001, 4)))
     try sys.Print("bswap {b:x}\n", (b: math.ReverseBytes32(0x11223344)))
     try sys.Print("rbit {b:08b}\n", (b: math.ReverseBits8(0b0000_0110)))

@@ -1,5 +1,5 @@
 // Renders the repository's own Markdown documentation (doc/, CONTRIBUTING.md,
-// CHANGELOG.md, kits/web/README.md) into website pages, so the reference
+// CHANGELOG.md, kits/*/README.md) into website pages, so the reference
 // material has one source of truth: the files the compiler's test suite checks.
 //
 // For each source it:
@@ -63,11 +63,15 @@ const SOURCES: Source[] = [
   { source: 'doc/grammar.md', page: 'reference/grammar', title: 'Grammar' },
   { source: 'doc/std/README.md', page: 'reference/std/index', title: 'Standard library' },
   ...STD_MODULES.map((m) => ({ source: `doc/std/${m}.md`, page: `reference/std/${m}` })),
-  { source: 'kits/web/README.md', page: 'reference/kits/web', title: 'web kit' },
+  { source: 'doc/kits.md', page: 'reference/kits/index', title: 'Kits' },
   { source: 'kits/ecmaregex/README.md', page: 'reference/kits/ecmaregex', title: 'ecmaregex kit' },
   { source: 'kits/image/README.md', page: 'reference/kits/image', title: 'image kit' },
-  { source: 'kits/sqlite/README.md', page: 'reference/kits/sqlite', title: 'sqlite kit' },
+  { source: 'kits/intl/README.md', page: 'reference/kits/intl', title: 'intl kit' },
+  { source: 'kits/mssql/README.md', page: 'reference/kits/mssql', title: 'mssql kit' },
+  { source: 'kits/pg/README.md', page: 'reference/kits/pg', title: 'pg kit' },
+  { source: 'kits/redis/README.md', page: 'reference/kits/redis', title: 'redis kit' },
   { source: 'kits/sandbox/README.md', page: 'reference/kits/sandbox', title: 'sandbox kit' },
+  { source: 'kits/sqlite/README.md', page: 'reference/kits/sqlite', title: 'sqlite kit' },
   { source: 'doc/tools.md', page: 'tools/index', title: 'The mk command' },
   { source: 'doc/packages.md', page: 'tools/packages', title: 'Packages' },
   { source: 'doc/editors.md', page: 'tools/editors', title: 'Editors' },

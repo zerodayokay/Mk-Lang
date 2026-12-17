@@ -216,7 +216,12 @@ Variants:
 ### `CreateUnixVulkanSurface`
 
 ```
-export CreateUnixVulkanSurface(io: Io, handle: uint, instance: uint, loader: uint): Unsupported!(code: i32, surface: uint)
+export CreateUnixVulkanSurface(
+    io: Io,
+    handle: uint,
+    instance: uint,
+    loader: uint,
+): Unsupported!(code: i32, surface: uint)
 ```
 
 - Errors: Unsupported

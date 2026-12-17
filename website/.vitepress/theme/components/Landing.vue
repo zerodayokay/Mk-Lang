@@ -12,6 +12,7 @@ const links = [
   ['02', 'Work with an agent', 'Give a coding agent a check it can run after every edit.', '/guide/agent-workflow'],
   ['03', 'Look up a rule', 'Find the exact rules for a borrow, a call or an error.', '/reference/'],
   ['04', 'Browse the library', 'Check signatures, examples and module stability.', '/reference/std/'],
+  ['05', 'Explore first-party kits', 'Offline regex, image, intl, PostgreSQL, SQL Server, Redis, sandbox and SQLite packages.', '/reference/kits/'],
 ]
 const recipes = [
   ['Borrow safely', 'Follow a reference back to its owner. Learn when to move, share or copy a value.', 'Memory and ownership', '/guide/memory'],

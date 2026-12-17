@@ -1,6 +1,6 @@
 # Editors
 
-`mk lsp` is the Mk language server. It is part of the `mk` binary, so there is nothing else to install: any editor that speaks the Language Server Protocol over standard input and output can use it. It gives diagnostics, hover, completion, go to definition and implementation, references, rename, document and workspace symbols, semantic tokens, inlay hints, formatting and code actions. Its answers match what `mk check` reports.
+`mk lsp` is the Mk language server. It is part of the `mk` binary, so there is nothing else to install: any editor that speaks the Language Server Protocol over standard input and output can use it. It gives compiler-backed diagnostics, hover, completion, signature help, go to definition and implementation, references, rename, document and workspace symbols, semantic tokens, inlay hints, formatting and code actions — resolving generics, impl/interface dispatch, field shorthand, `..zero`, `?T`/`E!T` members, flows, and exact scopes directly from the compiler session. Its answers match what `mk check` reports.
 
 Every editor needs the same three facts:
 
@@ -81,7 +81,7 @@ The commands **Mk: Restart the language server** and **Mk: Show the language ser
 
 With the standard library built into `mk`, Go to Definition into std opens a read-only copy under the cache. In the Mk repository the extension passes `--std <repo>/std`, so definitions open the real files.
 
-**What the extension adds.** A TextMate grammar for every keyword, contextual word, literal (`"""` text, `r"raw"`, `b"bytes"`, characters, numbers), operator and comment form (`//` and `///`), with format holes in strings and `$name` splices in `quote` blocks; line comments with Ctrl+/, bracket matching and auto-closing, indentation, and `///` continued on Enter; and the snippets `main`, `func`, `method`, `struct`, `enum`, `interface`, `impl`, `test`, `match`, `forin`, `forr`, `scope`, `unsafe` and `import`. Everything else comes from the server.
+**What the extension adds.** A TextMate grammar for every keyword, contextual word (including `..zero`), universe name (including `Zero`), literal (`"""` text, `r"raw"`, `b"bytes"`, characters, numbers), operator and comment form (`//` and `///`), with format holes in strings and `$name` splices in `quote` blocks; line comments with Ctrl+/, bracket matching and auto-closing, indentation, and `///` continued on Enter; and snippets for functions, methods, types, loops, patterns, `else` jumps, and `Zero`. Everything else comes from the server.
 
 **Known limits.** The methods of `?T` and `E!T` (`Must`, `IsSome`, `IsNone`) have no declaration to go to; hover shows their description from the reference. Names inside a `quote { }` block belong to the code a generator emits, and the names of a C import come from C headers, so neither has a declaration to go to.
 

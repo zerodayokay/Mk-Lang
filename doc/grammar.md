@@ -77,23 +77,23 @@ AsmOperand  = [ Name ":" ] AsmDir "(" ( Name | String ) ")" ( Expr | "_" ) | [ N
             | "clobber_abi" "(" String ")" | "options" "(" Name { "," Name } ")" .
 AsmDir      = "in" | "out" | "lateout" | "inout" | "inlateout" .
 Bind        = [ "var" ] Name ( ":=" Value | ":" Type [ "=" Value ] ) | [ "var" ] ( RecordPat | ArrayPat ) ":=" Value | "_" "=" Value .
-RecordPat   = [ Path ] "(" PatField { "," PatField } [ "," ".." ] [ "," ] ")" .
+RecordPat   = [ Path ] "(" [ PatField { "," PatField } [ "," ] ] [ ".." [ "," ] ] ")" .
 ArrayPat    = "[" Name { "," Name } [ "," ] "]" .
 PatField    = Name [ ":" Pattern ] .
 Assign      = Expr AssignOp Value .
 AssignOp    = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "+%=" | "-%=" | "*%=" | "<<=" | ">>=" | "&=" | "|=" | "^=" .
 If          = "if" Cond Block [ "else" ( If | Block ) ] .
-Cond        = Name ":=" Expr | Name "is" Type | Expr .
+Cond        = [ "var" ] ( Name | RecordPat | ArrayPat ) ":=" Expr | Name "is" Type | Expr .
 For         = "for" [ ForHead ] Block .
-ForHead     = ( Name { "," Name } | [ Name "," ] RecordPat ) "in" ForSource | Cond .
+ForHead     = ( Name { "," Name } | [ Name "," ] ( RecordPat | ArrayPat ) ) "in" ForSource | Cond .
 ForSource   = Expr ".." Expr | [ "mut" | "&" ] Expr | "fields" "(" Expr { "," Expr } ")" .
-Match       = "match" Expr "{" { Arm Term } "}" .
-Arm         = Pattern Block .
+Match       = "match" Expr { "," Expr } "{" { Arm Term } "}" .
+Arm         = Pattern { "," Pattern } [ "if" Expr ] Block .
 Pattern     = Alt { "|" Alt } .
 Alt         = "." Name [ "(" PatFields ")" ] | Path [ "(" PatFields ")" ] | Literal | "-" Int | "_"
             | "some" "(" Pattern ")" | "none" | "ok" "(" Pattern ")" | "err" "(" Pattern ")"
             | Name | ( [ "-" ] Int | Char ) ".." [ [ "-" ] Int | Char ] | ".." ( [ "-" ] Int | Char ) .
-PatFields   = PatField { "," PatField } [ "," ] .
+PatFields   = [ PatField { "," PatField } [ "," ] ] [ ".." [ "," ] ] .
 Return      = "return" [ Value ] .
 Fail        = "fail" Expr .
 Become      = "become" Postfix .
@@ -103,7 +103,8 @@ Unsafe      = "unsafe" String Block .
 
 Value       = Expr .
 Expr        = Fallback .
-Fallback    = Or [ "else" [ Name ] Block ] .
+Fallback    = Or [ "else" [ Name ] ( Block | ElseJump ) ] .
+ElseJump    = Return | Fail | "break" [ Name ] | "continue" [ Name ] .
 Or          = And { "||" And } .
 And         = Compare { "&&" Compare } .
 Compare     = Add [ CompareOp Add ] .
@@ -116,7 +117,7 @@ Unary       = UnaryOp Unary | Postfix .
 UnaryOp     = "-" | "!" | "~" | "&" | "mut" | "*" | "try" .
 Postfix     = Primary { Suffix } .
 Suffix      = "." Name | "." "go" Postfix | TypeArgs | "[" [ Expr ] ".." [ Expr ] "]"
-            | "(" [ Args ] ")" .
+            | "(" [ Args ] [ ".." "zero" [ "," ] ] ")" .
 Args        = Arg { "," Arg } [ "," ] .
 Arg         = [ Name ":" ] Value .
 Primary     = Literal | Name | "(" Expr ")" | RecordLit | ArrayLit | FnLit | Quote | If | Match .
@@ -143,9 +144,9 @@ The parser needs at most three tokens of lookahead (LL(3)): at `Name ":" For`, a
 
 | Cover | Decided at | Readings |
 |---|---|---|
-| `Point(x, y) := p`, `(a, b) := e` | the `:=` | a call or record literal, or a `RecordPat` |
-| `[a, b] := e` | the `:=` | an array literal, or an `ArrayPat` |
-| `for (a, b) in xs` against `for (c) { ... }` | the `in` | a `RecordPat`, or a parenthesised condition |
+| `Point(x, y) := p`, `(a, b) := e`, `if var Point(x, ..) := opt` | the `:=` | a call or record literal, or a `RecordPat` |
+| `[a, b] := e`, `if var [a, b] := opt` | the `:=` | an array literal, or an `ArrayPat` |
+| `for (a, ..) in xs`, `for Point(x, ..) in xs`, `for [a, b] in xs` against `for (c) { ... }` | the `in` | a `RecordPat` or `ArrayPat`, or a condition expression |
 | The brackets after a receiver in `FuncName` | the closing `]` | type arguments of the receiver, or `TypeParams` |
 | `[N]T` | the closing `]` | an array type, or an array literal `[N]` |
 | A bracket argument in `TypeArgs` and `Gen` | the closing `]` | a type or an expression (`TypeOrExpr`) |
@@ -177,7 +178,10 @@ A signature may continue on the next line before a line that begins with `from`,
 ### Other parse rules
 
 - `T is X` is accepted by the parser; name resolution rejects it when `T` is not a type parameter.
-- A `RecordPat` in a `ForHead` takes no `Path` and no `..`, and its `ForSource` takes no `&`, `mut`, range or `fields` (E0101). The loop variables take the elements by copy.
+- A `RecordPat` or `ArrayPat` in a `ForHead` accepts `Path` and trailing `..` (on `RecordPat`), as in a destructuring binding, and its `ForSource` takes no `&`, `mut`, range or `fields` (E0101). The loop variables take the elements by value or copy.
+- In `RecordPat`, `PatFields`, and `Suffix`: `..` and `..zero` must be the last item (E0101). An unnamed `RecordPat` (`()`, `(..)`) or empty `ArrayPat` (`[]`) binds nothing and is E0101; a named struct pattern `T()` or `T(..)` is allowed. Using `..zero` inside a pattern is E0101, and using `..zero` on a function call, conversion, or `Zero()` is E0305.
+- In `ElseJump`, a bare `return` with no operand stops before a newline or any enclosing delimiter (`,`, `)`, `]`, `{`, `else`, `..`, `;`), and `break` / `continue` read a label only on the same line.
+- In struct, variant, and error construction `Suffix`, a positional `Arg` whose `Value` is a bare `Name` is field initialization shorthand (`Point(x, y)` for `Point(x: x, y: y)`); any other positional `Arg` in construction is E0305.
 - `"[" Expr ";" Expr "]"` is the only place `;` appears.
 - `fields` is a universe name and a plain name to the lexer. The parser reads it as a keyword only when it starts a `ForSource`.
 - `...` is allowed only on a bodiless `extern` with at least one named parameter, else E0101.
@@ -202,6 +206,7 @@ Some words are keywords only where the grammar expects them, and plain names els
 | `align` | `align ( Int )` followed by `struct`, `linear`, `mut view`, `plain view`, `view` or `packed`. Any other `align (` is a call |
 | `plain` | Before `view`, `struct`, `linear`, `mut`, `packed` or `align` at struct item position (`plain view struct`). Elsewhere `plain` is an ordinary name |
 | `open` | At an item start, after `export` if present, followed by `enum` or `type` |
+| `zero` | Immediately after `..` inside a construction argument list (`..zero`). Elsewhere `zero` is an ordinary name |
 | `out`, `lateout`, `inout`, `inlateout`, `sym`, `clobber_abi`, `options` | Inside `asm(...)`, as an operand's first word |
 
 `asm` itself is a keyword, because `asm(` would otherwise parse as a call. Inside `asm(` the first argument must be a string literal (E0101). An operand is recognised by its first one or two tokens: `Name ":"`, a direction word and `(`, `const`, `sym`, `clobber_abi (` or `options (`. `in` is already a keyword.

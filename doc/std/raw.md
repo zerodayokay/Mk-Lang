@@ -136,7 +136,10 @@ import std.raw
 
 export Main(sys: &System): WriteError!void {
     x: u64 = 0b1011_0000
-    try sys.Print("ctz {a}, clz {b}, ones {c}\n", (a: raw.Ctz64(x), b: raw.Clz64(x), c: raw.Popcount64(x)))
+    try sys.Print(
+        "ctz {a}, clz {b}, ones {c}\n",
+        (a: raw.Ctz64(x), b: raw.Clz64(x), c: raw.Popcount64(x)),
+    )
     try sys.Print("rotl {r:x}\n", (r: raw.RotL64(0x8000_0000_0000_0001, 4)))
     bits := raw.F64Bits(-1.5)
     try sys.Print("-1.5 is {bits:x}, back {f}\n", (bits, f: raw.F64From(bits)))
@@ -288,7 +291,10 @@ Add256(x: [4]u64, y: [4]u64): (sum: [4]u64, carry: u64) {
 export Main(sys: &System): WriteError!void {
     max: u64 = 0xFFFF_FFFF_FFFF_FFFF
     r := Add256([max, max, 0, 0], [1, 0, 0, 0])
-    try sys.Print("{a} {b} {c} {d}, carry {k}\n", (a: r.sum[0], b: r.sum[1], c: r.sum[2], d: r.sum[3], k: r.carry))
+    try sys.Print(
+        "{a} {b} {c} {d}, carry {k}\n",
+        (a: r.sum[0], b: r.sum[1], c: r.sum[2], d: r.sum[3], k: r.carry),
+    )
     d := raw.SubBorrow64(0, 1, 0)
     try sys.Print("0 - 1 = {v:x}, borrow {b}\n", (v: d.diff, b: d.borrow))
 }
@@ -443,7 +449,14 @@ Cas writes new when the word holds old, and reports whether it did.
 ### `Atomic.CasOrd`
 
 ```
-export Atomic[T].CasOrd(&self, old: T, new: T, const s: u8, const f: u8, const weak: bool): (ok: bool, value: T)
+export Atomic[T].CasOrd(
+    &self,
+    old: T,
+    new: T,
+    const s: u8,
+    const f: u8,
+    const weak: bool,
+): (ok: bool, value: T)
     requires s <= 4
     requires f == 0 || f == 1 || f == 4
 ```

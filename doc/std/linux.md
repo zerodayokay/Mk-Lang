@@ -348,7 +348,15 @@ System call numbers for the target being built (`NrA64` on `aarch64-linux`,
 ### `Syscall`
 
 ```
-export Syscall(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): (r: uint, errno: int)
+export Syscall(
+    nr: uint,
+    a0: uint,
+    a1: uint,
+    a2: uint,
+    a3: uint,
+    a4: uint,
+    a5: uint,
+): (r: uint, errno: int)
 ```
 
 Makes the Linux system call nr with the arguments a0 to a5, through the

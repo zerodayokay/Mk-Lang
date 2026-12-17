@@ -18,7 +18,7 @@ Save this as `race.mk`. Both tasks use the simulated `Io` from [`std.sim`](/refe
 import std.sim
 
 Emit(io: Io, ch: &Chan[int], event: int) {
-    io.Yield() else { return }
+    io.Yield() else return
     ch.Send(io, event) else {}
 }
 

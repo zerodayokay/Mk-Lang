@@ -17,14 +17,19 @@ mk fmt --check       # list unformatted files, change nothing
 | Rule | What it asks for | `mk fix` round |
 |---|---|---|
 | Value arm | A value chosen by a branch is a value arm, `x := if c { a } else { b }`, not a local declared and then assigned in each arm | `value-arm` |
-| For over an iterator | A loop over an iterator is `for x in e`, not `var it := e` and `for x := it.Next()`, when `it` is used nowhere else. A record payload is destructured in the loop head | `for-in` |
+| Field shorthand | A struct, enum variant, error, or record field whose value is a single identifier with the same name uses shorthand: `Point(x, y)`, not `Point(x: x, y: y)` | `field-shorthand` |
+| Direct reborrowing | Where a concrete reference or slice type is expected, drop the redundant `*` in `&*e` / `mut *e` and write `&e` / `mut e` (keeping `*` on raw pointers and inferred generic calls like `Swap(mut *a, mut *b)`) | `reborrow` |
+| Universe `Zero` | Use universe `Zero[T]()` / `Zero()` instead of `std.mem.Zeroed[T]()` (when `mem` is still used elsewhere in the file so the import stays live) | `zero-init` |
+| Single-statement `else` jump | A single-line `else { return|fail|break|continue ... }` without comments drops its braces: `else return`, `else e fail ...`, `else break`, `else continue` (when the line fits in 100 columns and introduces no parse ambiguity) | `else-jump` |
+| Optional-binding loop | `for { x := opt else break; ... }` over a `?T` becomes `for x := opt { ... }` (when single-line and within 100 columns) | `for-bind` |
+| For over an iterator | A loop over an iterator is `for x in e`, not `var it := e` and `for x := it.Next()`, when `it` is used nowhere else. A record, struct, or array payload is destructured in the loop head | `for-in` |
 | Default with else | A default is `e else { v }`. There is no `Or` method | the fix of E0207 |
 | No empty record | A `Print` or `Fmt` with no hole has no record: `sys.Print("done\n")`, not `sys.Print("done\n", ())` | `short form` |
 | Release linear elements | `Free` on a container of linear elements that are not `Free` is `FreeEach` or `FreeEmpty`. A `Set` that would drop a linear value is `Replace` | `release` |
 | Errors print themselves | An error that is matched only to print it is printed with a `{e}` hole | `error-format` |
-| Layout | Four spaces, one statement a line, braces on the line they open | `mk fmt` |
+| Layout | Four spaces, one statement a line, braces on the line they open, 100-column wrapping for long signatures and multi-element lists, trailing commas on multi-line lists (omitted on single-line lists and after `..` / `..zero` / `...`) | `mk fmt` |
 
-The value-arm round applies when every arm assigns only that local and nothing else assigns it. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
+The value-arm round applies when every arm assigns only that local and nothing else assigns it. The canonical rounds run in order (`value-arm`, `field-shorthand`, `reborrow`, `zero-init`, `else-jump`, `for-bind`, `for-in`, `error-format`, `manifest-empty`) so one `mk fix --canonical` reaches a fixed point. The release round covers `Free` and `Set`. Other calls that would drop a linear value are errors, and the error names the call to use instead.
 
 ```mk
 // verdict: ok
@@ -79,6 +84,47 @@ export Main(sys: &System): WriteError!void {
 
 ```mk
 // verdict: ok
+// field shorthand, direct reborrowing, universe Zero / ..zero, else jump, and for-bind
+struct Entry {
+    key: str
+    count: int
+    flags: u32
+}
+
+struct Queue {
+    next: int
+    limit: int
+}
+
+Queue.Pop(mut self): ?int {
+    if self.next >= self.limit {
+        return none
+    }
+    v := self.next
+    self.next += 1
+    return some(v)
+}
+
+ReadCount(e: &Entry): int {
+    return e.count
+}
+
+Process(e: mut Entry, q: mut Queue): int {
+    var total := ReadCount(&e) // direct reborrow instead of &*e
+    for n := q.Pop() {         // optional-binding loop instead of for { n := q.Pop() else break }
+        total += n
+    }
+    return total
+}
+
+Build(key: str, opt: ?int): Entry {
+    count := opt else return Entry(key, ..zero) // field shorthand, ..zero, and bare else return
+    return Entry(key, count, ..zero)
+}
+```
+
+```mk
+// verdict: ok
 // a container of files is closed element by element
 import std.fs
 
@@ -97,7 +143,7 @@ CloseAll(a: &Alloc, files: HeapList[fs.File]) {
 | Errors | Error sets are precise: no catch-all where a specific error is known. Report an error with `{e}`. Use `Must()` only where failure is a bug in this module, with a comment saying why it cannot fail, and never on a path that input reaches |
 | Ownership | A heap value that owns only allocator memory implements `Free`. One that owns an OS handle or a peer's state does not, and a container of them is released with `FreeEach`. No remove-then-free: `Set`, `Replace` and `GetMut` say what they mean. Use `Swap`, `Replace` and `GetPair`, not a copy made to get around a borrow |
 | Callbacks | Pass a capturing literal where the callback runs during the call. Where a callback is kept, follow [Keep a callback for later](cookbook.md#keep-a-callback-for-later). Do not write a context struct that exists only to carry captures |
-| Control flow | Use value arms where a value is chosen. Use early `return` and `else { return }` for guard clauses, and no `else` after a block that does not fall through. A `Print` hole names a field path, `{r.name}`, rather than a local bound only to be printed |
+| Control flow | Use value arms where a value is chosen. Use early `return` and bare `else return` / `else fail` / `else break` / `else continue` for single-statement guard clauses, braced `else { default }` for fallback values, and no `else` after a block that does not fall through. A `Print` hole names a field path, `{r.name}`, rather than a local bound only to be printed |
 | Unsafe | Every `unsafe` block's reason states the invariant it relies on. Add an `unsafe` block only when safe code cannot do the job, and say why |
 | Tests | `tests_*.mk` files follow this style too. A test's name says the behaviour it checks |
 | File size | A file holds one concept. When it grows to hold two, split it |

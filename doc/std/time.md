@@ -175,7 +175,15 @@ export Main(sys: &System): time.Error|OutOfMemory|ParseError|WriteError!void {
     t := try time.ParseRfc3339("2026-07-14T08:30:00Z")
     d := t.In(&paris)
     try sys.Print("{y}-{m:02}-{day:02} {h:02}:{min:02}, weekday {w}, offset {o}s\n",
-        (y: d.year, m: d.month, day: d.day, h: d.hour, min: d.minute, w: d.weekday, o: d.offset_seconds))
+        (
+            y: d.year,
+            m: d.month,
+            day: d.day,
+            h: d.hour,
+            min: d.minute,
+            w: d.weekday,
+            o: d.offset_seconds,
+    ))
 
     // On 29 March 2026 clocks in Paris go from 02:00 to 03:00.
     try Local(sys, &paris, 1, 30)
@@ -202,14 +210,18 @@ $ mk run paris.mk
 import std.time
 
 export Main(sys: &System): ParseError|OutOfMemory|WriteError!void {
-    forms := ["Sun, 06 Nov 1994 08:49:37 GMT", "Sunday, 06-Nov-94 08:49:37 GMT", "Sun Nov  6 08:49:37 1994"]
+    forms := [
+        "Sun, 06 Nov 1994 08:49:37 GMT",
+        "Sunday, 06-Nov-94 08:49:37 GMT",
+        "Sun Nov  6 08:49:37 1994",
+    ]
     for s in forms {
         t := try time.ParseHttpDate(s) // all three name the same instant
-        try sys.Print("{t}\n", (t,))
+        try sys.Print("{t}\n", (t))
     }
     t := time.FromUnix(1_700_000_000, 0)
     h := try time.FormatHttpDate(sys.arena, t) // 29 bytes in sys.arena
-    try sys.Print("{h}\n", (h,))
+    try sys.Print("{h}\n", (h))
 }
 ```
 
@@ -369,7 +381,16 @@ cannot hold its 29 bytes. O(1); allocates 29 bytes in a.
 ### `FromDate`
 
 ```
-export FromDate(year: i32, month: int, day: int, hour: int, minute: int, second: int, nanos: int, z: &Zone): Error!Time
+export FromDate(
+    year: i32,
+    month: int,
+    day: int,
+    hour: int,
+    minute: int,
+    second: int,
+    nanos: int,
+    z: &Zone,
+): Error!Time
 ```
 
 - Errors: Error (Canceled, BadData, BadName, NoDatabase, NotFound, OutOfRange, Repeated, Skipped)

@@ -71,10 +71,12 @@ A `Config` is a plain record of settings: references and slices into your memory
 | `client_cas` | `none` | A server: trusted CA pool for mTLS client certificate verification via `x509.VerifyClient` |
 | `require_client_cert` | `false` | A server with `client_cas`: reject an empty client certificate with `certificate_required` |
 | `client_identity` | `none` | A client: certificate chain and `SigningKey` presented on `CertificateRequest` |
+| `insecure_skip_verify` | `false` | A client: skip certificate chain and hostname verification (opt-in, e.g. self-signed database certs) |
+| `insecure_skip_hostname` | `false` | A client: verify the certificate chain against `roots` or the system pool without checking the hostname (e.g. `verify-ca`) |
 
 With `roots` set to `none`, a client verifies against the system's roots: `x509.SystemPool`, or `x509.SystemRoots` under a `Sim`'s, `Recorder`'s or `Replayer`'s `Io`. See [the system's roots](x509.md#the-systems-roots).
 
-A client checks the server's chain with `x509.Verify` for the `host` it was given, at the wall clock. `Client` refuses an empty `host` with `Unsupported` before it sends anything, since an empty name would match any certificate. It refuses the same way an `alpn` list it cannot send: a name that is empty or longer than 255 bytes, or names of more than 65,535 bytes in all (RFC 7301).
+A client checks the server's chain with `x509.Verify` for the `host` it was given, at the wall clock. `Client` refuses an empty `host` with `Unsupported` before it sends anything unless `insecure_skip_verify` or `insecure_skip_hostname` is set, since an empty name would match any certificate. It refuses the same way an `alpn` list it cannot send: a name that is empty or longer than 255 bytes, or names of more than 65,535 bytes in all (RFC 7301).
 
 ## Connections
 
@@ -320,7 +322,14 @@ struct Site {
     name: str
 }
 
-Home(c: &Site, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
+Home(
+    c: &Site,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
     var w := res.Writer()
     try Print(mut w, "welcome to {name}\n", (name: c.name))
 }
@@ -417,13 +426,15 @@ for host at the wall clock. A server's request for a client certificate
 is answered with c.client_identity when set and compatible with the
 server's advertised signature algorithms, or an empty Certificate otherwise.
 
-With c.resume, the client asks for session tickets, which Conn.Session
-returns, and offers c.session when it is a TLS 1.3 session of host that
-has not expired. A server that takes it resumes the session (RFC 8446
-2.2, Conn.Resumed): the chain is not sent or checked again, the session
-having been verified for host, and a fresh X25519 or P-256 exchange
-still keys the connection. A server that does not take it makes a full
-handshake.
+With c.resume (and neither c.insecure_skip_verify nor
+c.insecure_skip_hostname set), the client asks for session tickets,
+which Conn.Session returns, and offers c.session when it is a TLS 1.3
+session of host that has not expired. A server that takes it resumes
+the session (RFC 8446 2.2, Conn.Resumed): the chain is not sent or
+checked again, the session having been verified for host, and a fresh
+X25519 or P-256 exchange still keys the connection. A server that does
+not take it makes a full handshake. Resumption is disabled whenever
+c.insecure_skip_verify or c.insecure_skip_hostname is true.
 
 With roots none, the chain is checked against the system's pool,
 x509.SystemPool: on Linux the whole store is read and parsed by the
@@ -432,11 +443,12 @@ until exit. Under a simulated or taped Io, SystemRoots' pool is loaded
 through that Io at each handshake.
 
 Errors: the peer's Alert; Protocol and Unsupported, after the matching
-alert was sent; Unsupported also, before any I/O, for an empty host,
-which names nothing to check, and for a c.alpn that cannot be sent (a
-name that is empty or over 255 bytes, or names of more than 65,535
-bytes in all, RFC 7301 3.1); x509.Error's members for the chain; the
-connection's net.Error, and time.TimedOut past c.handshake;
+alert was sent; Unsupported also, before any I/O, for an empty host
+(unless c.insecure_skip_verify or c.insecure_skip_hostname is set, since
+an empty host otherwise names nothing to check), and for a c.alpn that
+cannot be sent (a name that is empty or over 255 bytes, or names of more
+than 65,535 bytes in all, RFC 7301 3.1); x509.Error's members for the
+chain; the connection's net.Error, and time.TimedOut past c.handshake;
 OutOfMemory. A cancel leaves conn with the caller mid-handshake, with
 an unknown part of the handshake sent: close it.
 
@@ -505,6 +517,12 @@ Fields:
 - `client_identity: ?CertIdentity`: A client: certificate chain and signing key presented when a server
   sends CertificateRequest for mutual TLS. none answers with an empty
   Certificate message.
+- `insecure_skip_verify: bool`: A client: when true, skip certificate chain and hostname verification
+  (for opt-in modes such as database self-signed certificates). Defaults
+  to false.
+- `insecure_skip_hostname: bool`: A client: when true, verify the certificate chain against roots or the
+  system pool without checking the server hostname (such as PostgreSQL
+  verify-ca). Defaults to false.
 
 ### `Conn`
 
@@ -740,7 +758,15 @@ connection sent the matching alert before it failed.
 ### `QuicClient`
 
 ```
-export QuicClient[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, host: str, alpn: []str, params: []u8): Error!QuicDone
+export QuicClient[T: QuicTransport](
+    h: &Heap,
+    io: Io,
+    t: mut T,
+    c: &Config,
+    host: str,
+    alpn: []str,
+    params: []u8,
+): Error!QuicDone
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut, Alert(code: u8), Protocol, Unsupported, x509.BadSignature, x509.BadUsage, x509.Expired, x509.Malformed(offset: int), x509.NameMismatch, x509.TooComplex, x509.UnknownAuthority, x509.Unsupported)
@@ -808,7 +834,14 @@ other message. O(buf.Len()); allocates nothing.
 ### `QuicServer`
 
 ```
-export QuicServer[T: QuicTransport](h: &Heap, io: Io, t: mut T, c: &Config, alpn: []str, params: []u8): Error!QuicDone
+export QuicServer[T: QuicTransport](
+    h: &Heap,
+    io: Io,
+    t: mut T,
+    c: &Config,
+    alpn: []str,
+    params: []u8,
+): Error!QuicDone
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut, Alert(code: u8), Protocol, Unsupported, x509.BadSignature, x509.BadUsage, x509.Expired, x509.Malformed(offset: int), x509.NameMismatch, x509.TooComplex, x509.UnknownAuthority, x509.Unsupported)

@@ -24,7 +24,7 @@ Abs(n: int): int {
 }
 ```
 
-An `if` with an `else` is an expression wherever an expression stands: each branch's last line is its value. `if x := e { }` runs when an optional is `some`, with `x` bound to its value ([optionals](./errors#optionals)).
+An `if` with an `else` is an expression wherever an expression stands: each branch's last line is its value. `if x := e { }` runs when an optional is `some`, with `x` bound to its value; you can also bind mutably (`if var x := e`) or destructure directly (`if Point(x, ..) := e`, `if [a, b] := e`) ([optionals](./errors#optionals)).
 
 ## for
 
@@ -73,14 +73,54 @@ export Main(sys: &System): WriteError!void {
 |---|---|
 | `for i in 0..n { }` | Over a half-open range |
 | `for x in xs { }` | Over each element, copied |
+| `for Point(x, ..) in xs { }` | Destructuring each struct, record or array element (`for [a, b] in pairs`) |
 | `for x in &xs { }` | Over a shared reference to each element |
 | `for x in mut xs { }` | Over an exclusive reference to each element, to change it |
 | `for i, x in xs { }` | With the index |
 | `for cond { }` | While `cond` is true |
 | `for { }` | Until `break` or `return` |
-| `for x := e { }` | While `e` gives `some(x)` |
+| `for x := e { }` | While `e` gives `some(x)` (also `for var x := e`, `for Point(x, ..) := e`) |
 
 `break` and `continue` work as in C, and a label (`outer:`) lets them leave an outer loop.
+
+### Optional-binding and destructuring loops
+
+`for` can repeatedly pull from any expression returning `?T` (`for x := opt`), bind mutably (`for var x := opt`), and destructure structs, records or arrays directly in the loop head:
+
+```mk
+// verdict: ok
+struct Entry {
+    key: str
+    count: int
+}
+
+struct Queue {
+    items: []Entry
+    pos: int
+}
+
+Queue.Pop(mut self): ?Entry {
+    if self.pos >= self.items.Len() {
+        return none
+    }
+    item := self.items[self.pos]
+    self.pos += 1
+    return some(item)
+}
+
+SumCounts(xs: []Entry): int {
+    var total := 0
+    for Entry(count, ..) in xs { // destructure each element in a slice
+        total += count
+    }
+    var q := Queue(items: xs, pos: 0)
+    for var Entry(count, ..) := q.Pop() { // pull until none, with mutable binding
+        count *= 2
+        total += count
+    }
+    return total
+}
+```
 
 ### Iterators
 
@@ -159,6 +199,7 @@ Patterns include:
 | `_` | Anything |
 | `name` | Anything, binding it to `name` |
 | `.Circle(r)` | An enum variant, binding its fields ([enums](./structs-and-enums#enums)) |
+| `Point(x, ..)`, `.Rect(w, ..)`, `.Pair(..)` | Partial struct or variant pattern, skipping remaining non-linear fields |
 | `some(x)`, `none` | An optional |
 | `ok(v)`, `err(e)` | A result ([errors](./errors#handling-both-cases-with-match)) |
 

@@ -153,7 +153,10 @@ Try(sys: &System, name: str, search: dl.Search): WriteError!void {
             found := lib.Symbol("MulDiv").IsSome()
             absent := lib.Symbol("NoSuchFunction").IsNone()
             lib.Close(sys.io) // never fails
-            try sys.Print("{name}: open, MulDiv found: {found}, NoSuchFunction absent: {absent}\n", (name, found, absent))
+            try sys.Print(
+                "{name}: open, MulDiv found: {found}, NoSuchFunction absent: {absent}\n",
+                (name, found, absent),
+            )
         }
         err(e) { try sys.Print("{name}: {e}\n", (name, e)) }
     }

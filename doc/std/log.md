@@ -337,7 +337,12 @@ allocates nothing.
 ### `Logger.Log`
 
 ```
-export Logger.Log[A: Fields[Format] + Plain](mut self, level: Level, const f: str, args: A): WriteError!void
+export Logger.Log[A: Fields[Format] + Plain](
+    mut self,
+    level: Level,
+    const f: str,
+    args: A,
+): WriteError!void
 ```
 
 - Errors: WriteError
@@ -442,7 +447,12 @@ Fields:
 ### `Sink.Debug`
 
 ```
-export Sink.Debug[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void
+export Sink.Debug[A: Fields[Format] + Plain](
+    &self,
+    io: Io,
+    const f: str,
+    args: A,
+): WriteError!void
 ```
 
 - Errors: WriteError
@@ -453,7 +463,12 @@ O(record bytes); no allocation.
 ### `Sink.Error`
 
 ```
-export Sink.Error[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void
+export Sink.Error[A: Fields[Format] + Plain](
+    &self,
+    io: Io,
+    const f: str,
+    args: A,
+): WriteError!void
 ```
 
 - Errors: WriteError
@@ -489,7 +504,13 @@ Sink.Log does. O(record bytes); allocates nothing.
 ### `Sink.Log`
 
 ```
-export Sink.Log[A: Fields[Format] + Plain](&self, io: Io, level: Level, const f: str, args: A): WriteError!void
+export Sink.Log[A: Fields[Format] + Plain](
+    &self,
+    io: Io,
+    level: Level,
+    const f: str,
+    args: A,
+): WriteError!void
 ```
 
 - Errors: WriteError

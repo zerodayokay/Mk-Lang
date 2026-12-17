@@ -181,7 +181,13 @@ import std.term
 
 // Styled is a warning in bold yellow, then plain text.
 Styled(w: mut Writer): WriteError!void {
-    warn := term.Style(fg: some(term.Color.Ansi(n: 3)), bg: none, bold: true, underline: false, reverse: false)
+    warn := term.Style(
+        fg: some(term.Color.Ansi(n: 3)),
+        bg: none,
+        bold: true,
+        underline: false,
+        reverse: false,
+    )
     plain := term.Style(fg: none, bg: none, bold: false, underline: false, reverse: false)
     try warn.Format(w) // a Style writes the escape sequence that sets it
     try w.Str("warning")
@@ -268,12 +274,12 @@ export Main(sys: &System): term.Error|OutOfMemory|WriteError!void {
     io := s.Io()
     // what a user types, as the terminal sends it
     try s.TermInput("h".AsBytes(), time.Millis(10))
-    try s.TermInput("\x1b[A".AsBytes(), time.Millis(10))         // the Up arrow
-    try s.TermInput("\x01".AsBytes(), time.Millis(10))           // Ctrl+A
-    try s.TermInput("\x1bx".AsBytes(), time.Millis(10))          // Alt+x
-    try s.TermInput("\x1bOP".AsBytes(), time.Millis(10))         // F1
+    try s.TermInput("\x1b[A".AsBytes(), time.Millis(10))                      // the Up arrow
+    try s.TermInput("\x01".AsBytes(), time.Millis(10))                        // Ctrl+A
+    try s.TermInput("\x1bx".AsBytes(), time.Millis(10))                       // Alt+x
+    try s.TermInput("\x1bOP".AsBytes(), time.Millis(10))                      // F1
     try s.TermInput("\x1b[200~two words\x1b[201~".AsBytes(), time.Millis(10)) // a bracketed paste
-    try s.TermInput("\r".AsBytes(), time.Millis(10))             // Enter
+    try s.TermInput("\r".AsBytes(), time.Millis(10))                          // Enter
     try s.TermInput("q".AsBytes(), time.Millis(10))
     var t := try term.Open(io)
     onerr t.Close(io)

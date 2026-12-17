@@ -270,7 +270,7 @@ Sort(a: &Arena, io: Io, input: []u8, out: mut Writer): proc.Error|WriteError!pro
     c.stdout = proc.Stdio.Pipe
     (child, stdin, stdout, stderr) := try proc.Spawn(a, io, &c)
     onerr child.Detach() // let it go if a later line fails
-    if e := stderr { // none here: stderr is inherited, not a pipe
+    if e := stderr {     // none here: stderr is inherited, not a pipe
         e.Close()
     }
     var w := stdin.Must() // the pipe ends are ours to close
@@ -304,7 +304,7 @@ export Main(sys: &System): proc.Error|WriteError!void {
     var out := sys.Stdout()
     st := try Sort(sys.arena, sys.io, b"pears\napples\nplums\n", mut out)
     if code := st.code { // none when a signal ended the child (Linux)
-        try sys.Print("sort exited with code {code}\n", (code,))
+        try sys.Print("sort exited with code {code}\n", (code))
     }
 }
 ```
@@ -351,7 +351,7 @@ export Main(sys: &System): proc.Error|WriteError!void {
     c.stdin = proc.Stdio.Pipe // sort reads until its input ends
     (child, stdin, stdout, stderr) := try proc.Spawn(sys.arena, sys.io, &c)
     onerr child.Detach() // if a later line fails, let the child run on
-    if r := stdout { // none: only a Pipe stream returns an end
+    if r := stdout {     // none: only a Pipe stream returns an end
         r.Close()
     }
     if r := stderr {
@@ -361,7 +361,7 @@ export Main(sys: &System): proc.Error|WriteError!void {
     onerr w.Close()
     killed := try WaitOrKill(sys.io, child, time.Millis(200)) // stdin is still open
     w.Close()
-    try sys.Print("killed at the deadline: {killed}\n", (killed,))
+    try sys.Print("killed at the deadline: {killed}\n", (killed))
 }
 ```
 
@@ -384,7 +384,7 @@ import std.proc
 export Main(sys: &System): Canceled|WriteError!void {
     for n in 1..4 {
         try proc.WaitSignal(sys.io, proc.Signal.Interrupt) // from here on, Ctrl+C does not end the process
-        try sys.Print("interrupt {n}\n", (n,))
+        try sys.Print("interrupt {n}\n", (n))
     }
     try sys.Print("bye\n", ())
     proc.Exit(130) // flushes stdout and stderr, then ends at once
@@ -1008,7 +1008,11 @@ Variants:
 ### `Spawn`
 
 ```
-export Spawn(a: &Arena, io: Io, c: &Command): Error!(child: Child, stdin: ?PipeWriter, stdout: ?PipeReader, stderr: ?PipeReader)
+export Spawn(
+    a: &Arena,
+    io: Io,
+    c: &Command,
+): Error!(child: Child, stdin: ?PipeWriter, stdout: ?PipeReader, stderr: ?PipeReader)
 ```
 
 - Errors: Error (Canceled, OutOfMemory, Denied, NotFound, Os(code: i64), TooLarge, Unsupported)
@@ -1185,7 +1189,12 @@ Variants:
 ### `Supervise`
 
 ```
-export Supervise[E](sys: &System, workers: int, l: &net.Listener, const worker: fn(&System, &net.Listener): E!void): E|Error!void
+export Supervise[E](
+    sys: &System,
+    workers: int,
+    l: &net.Listener,
+    const worker: fn(&System, &net.Listener): E!void,
+): E|Error!void
 ```
 
 - Errors: E|Error (E, Canceled, OutOfMemory, Denied, NotFound, Os(code: i64), TooLarge, Unsupported)

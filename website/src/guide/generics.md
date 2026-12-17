@@ -72,12 +72,29 @@ Bound `T` by `Ord` and call `a.Less(b)` instead. A bound is an interface, severa
 |---|---|
 | An interface, such as `Ord` | `T` implements it, so the body may call its methods |
 | `Plain` | `T` is copied on use. Without it, `T` may need releasing, and the body must consume each `T` it is given |
+| `Zero` | `T` is zero-valid, so `Zero[T]()` and `..zero` may construct it. Does not imply `Plain` (`Cell[int]` and `?mut T` are `Zero` and `Unique`); cannot be implemented manually (`E0704`) |
 | `Send` | A `T` may move to another task |
 | `Share` | A `&T` may be shared between tasks |
 | `Freeze` | `T` has no interior mutability (rejects `Cell` and references like `&Mutex[...]`) |
-| `Fields[B]` | The body may visit `T`'s fields, each bounded by `B` ([compile-time code](./compile-time)) |
+| `Fields[B]` | The body may visit `T`'s fields, each bounded by `B` (for example `Fields[Plain]` or `Fields[Zero]`) ([compile-time code](./compile-time)) |
 
-That is why `Max` above says `T: Ord + Plain` (it copies elements into `best`) and `Stack` asks for `T: Plain` (an arena `List` frees its elements with its arena without consuming linear values; a stack of linear values uses `HeapList`).
+That is why `Max` above says `T: Ord + Plain` (it copies elements into `best`) and `Stack` asks for `T: Plain` (an arena `List` frees its elements with its arena without consuming linear values; a stack of linear values uses `HeapList`). Similarly, a generic function that zero-initializes values or uses `..zero` on a `T` field bounds `T` by `Zero`:
+
+```mk
+// verdict: ok
+struct Slot[T] {
+    label: str
+    value: T
+}
+
+EmptySlot[T: Zero](label: str): Slot[T] from label {
+    return Slot[T](label, ..zero)
+}
+
+MakeZero[T: Zero](): T {
+    return Zero() // type argument inferred from the return type
+}
+```
 
 ## Const parameters
 

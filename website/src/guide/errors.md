@@ -34,9 +34,10 @@ Lookups(xs: []int): int {
 
 | Form | Does |
 |---|---|
-| `if x := o { }` | Runs the block when `o` is `some`, with `x` bound |
+| `if x := o { }` | Runs the block when `o` is `some`, with `x` bound (also `if var x := o`, `if Point(x, ..) := o`) |
 | `x := o else { default }` | Takes the value, or the block's last line on `none` |
-| `for x := o { }` | Loops while `o` gives `some(x)` |
+| `x := o else return` | Unbraced early exit on `none`: `else return [v]`, `else fail E`, `else break [lbl]`, `else continue [lbl]` |
+| `for x := o { }` | Loops while `o` gives `some(x)` (also `for var x := o`, `for Point(x, ..) := o`) |
 | `match o { some(x) { } none { } }` | Handles both cases |
 | `o.Must()` | Takes the value, or panics on `none` |
 | `o.IsNone()` | Tests for `none` |
@@ -59,7 +60,7 @@ Load(id: i64): LoadError!str {
         fail Denied            // return an error
     }
     if id == 0 {
-        fail NotFound(id: id)
+        fail NotFound(id)
     }
     return "data"
 }
@@ -85,7 +86,7 @@ Load(id: i64): LoadError!str {
         fail Denied
     }
     if id == 0 {
-        fail NotFound(id: id)
+        fail NotFound(id)
     }
     return "data"
 }
@@ -133,9 +134,47 @@ error: main.NotFound(id: 0)
 | Form | When to use it |
 |---|---|
 | `x := try F()` | Pass the error up. The callee's error set must fit inside the caller's (E0801) |
-| `x := F() else e { ... }` | Handle it here: recover with a value, or leave with `return`, `break` or `continue` |
+| `x := F() else return` | Single-statement unbraced exit on error: `else [e] return [v]`, `else [e] fail E`, `else [e] break [lbl]`, `else [e] continue [lbl]` |
+| `x := F() else e { ... }` | Handle it in a block: recover with a value, run cleanup, or leave with `return`, `fail`, `break` or `continue` |
 | `match F() { ok(v) { } err(e) { } }` | Handle both cases, and match on which error it was |
 | `F().Must()` | Take the value, or panic. Only where an error would be a bug |
+
+### Single-statement `else` branches
+
+When an `else` branch immediately leaves the function or loop—with `return`, `fail`, `break` or `continue`—you can omit the braces:
+
+```mk
+// verdict: ok
+error BadInput(code: int)
+error Wrapped(code: int)
+
+Parse(s: str): BadInput!int {
+    if s.Len() == 0 {
+        fail BadInput(code: 1)
+    }
+    return s.Len()
+}
+
+FirstValid(xs: []str): Wrapped!int {
+    for s in xs {
+        n := Parse(s) else continue
+        return n
+    }
+    fail Wrapped(code: 0)
+}
+
+OrDefault(s: str): int {
+    n := Parse(s) else e return -e.code // binds e and returns without braces
+    return n
+}
+
+Convert(s: str): Wrapped!int {
+    n := Parse(s) else e fail Wrapped(code: e.code)
+    return n
+}
+```
+
+The same unbraced forms work on optionals (`x := opt else return 0`, `x := opt else break`), without an error name (`E0307` if an error name is given on `?T`).
 
 ### Handling both cases with match
 

@@ -130,7 +130,10 @@ export Main(sys: &System): WriteError!void {
         for _ in text.Graphemes(w) { // one cluster is what a reader sees as one character
             n += 1
         }
-        try sys.Print("{w}  bytes: {bytes}  clusters: {n}  columns: {cols}\n", (w, bytes: w.Len(), n, cols: text.Width(w)))
+        try sys.Print(
+            "{w}  bytes: {bytes}  clusters: {n}  columns: {cols}\n",
+            (w, bytes: w.Len(), n, cols: text.Width(w)),
+        )
     }
 }
 ```
@@ -161,12 +164,15 @@ Same(a: &Arena, x: str, y: str): OutOfMemory!bool {
 }
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
-    composed := "Caf\u{E9}"      // é as one scalar
+    composed := "Caf\u{E9}"     // é as one scalar
     decomposed := "cafe\u{301}" // e, then a combining acute accent
     try sys.Print("bytes equal: {b}\n", (b: composed == decomposed))
     try sys.Print("same text: {b}\n", (b: try Same(sys.arena, composed, decomposed)))
     folded := try text.FoldCase(sys.arena, "Straße")
-    try sys.Print("FoldCase: {folded}, ToLower: {lower}\n", (folded, lower: try "Straße".ToLower(sys.arena)))
+    try sys.Print(
+        "FoldCase: {folded}, ToLower: {lower}\n",
+        (folded, lower: try "Straße".ToLower(sys.arena)),
+    )
 }
 ```
 

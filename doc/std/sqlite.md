@@ -155,7 +155,11 @@ export Main(sys: &System): sqlite.Error|WriteError!void {
         ins.Reset()              // run it again; the bindings stay
     }
 
-    var q := try db.Prepare(sys.arena, sys.io, "select name, price from fruit where price < ?1 order by price")
+    var q := try db.Prepare(
+        sys.arena,
+        sys.io,
+        "select name, price from fruit where price < ?1 order by price",
+    )
     defer q.Close()
     try q.BindInt(1, 40)
     for try q.Step(sys.io) { // true while there is a row
@@ -252,7 +256,10 @@ Titles(db: &sqlite.Db, a: &Arena, io: Io): sqlite.Error!List[Note] from a {
 export Main(sys: &System): sqlite.Error|WriteError!void {
     db := try sqlite.Open(sys.arena, sys.io, ":memory:")
     defer db.Close()
-    try db.Exec(sys.io, "create table notes(id integer primary key, title text); insert into notes(title) values ('milk'), ('bread'), (null)")
+    try db.Exec(
+        sys.io,
+        "create table notes(id integer primary key, title text); insert into notes(title) values ('milk'), ('bread'), (null)",
+    )
     notes := try Titles(&db, sys.arena, sys.io)
     for n in notes {
         try sys.Print("{id} [{title}]\n", (id: n.id, title: n.title))

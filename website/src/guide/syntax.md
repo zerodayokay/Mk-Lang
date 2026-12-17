@@ -127,9 +127,9 @@ A keyword cannot be a name ([E0102](/reference/errors#e0102)). Contextual words 
 | Borrowing | `from`, `into`, `ends` |
 | [Effect guarantees](./functions#effect-guarantees) | `nosuspend`, `noalloc`, `noblock`, `nopanic`, `nocallback`, `nocollect`, `collects` |
 | [Values tied to an event](./memory#values-that-expire-after-an-event) | `valid_until`, `invalidates` |
-| Other declarations and contracts | `fuel`, `packed`, `plain`, `open`, `self`, `Self`, `result` |
+| Other declarations, construction and contracts | `fuel`, `packed`, `plain`, `open`, `self`, `Self`, `result`, `zero` (in `..zero`; an ordinary identifier elsewhere) |
 
-The names `true false some none ok err` and built-ins such as `Assert`, `Panic`, `Cast` and `SizeOf` are visible without an import. See [keywords](/reference/language/lexical-rules#keywords) for the full rules.
+The names `true false some none ok err` and built-ins such as `Assert`, `Panic`, `Cast`, `SizeOf` and `Zero` are visible without an import (and cannot be shadowed as declarations, `E0102`). Short forms keep common code concise without hiding control flow: field shorthand (`Pixel(x, y)`), explicit zero-fill (`Config(port: 8080, ..zero)`), partial destructuring (`Pixel(x, ..) := p`), and unbraced single-statement error exits (`else return`, `else fail`, `else break`, `else continue`). See [keywords](/reference/language/lexical-rules#keywords) for the full rules.
 
 ## Comments
 

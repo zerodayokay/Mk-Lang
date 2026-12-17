@@ -105,7 +105,7 @@ gen cli.Args(Opts) // writes Opts.Parse and Opts.Usage
 
 export Main(sys: &System): cli.Error|WriteError!void {
     o := try Opts.Parse(sys.arena, sys.args[1..]) // args[0] is the program
-    jobs := o.jobs else { 1 } // an optional option not given is none
+    jobs := o.jobs else { 1 }                     // an optional option not given is none
     try sys.Print("build {name} with {jobs} jobs\n", (name: o.name, jobs))
     for f in o.files {
         if o.verbose {

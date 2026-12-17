@@ -1,5 +1,5 @@
 ---
-description: The Mk reference - the language rule by rule, the memory model, every error code, the grammar, and the standard library.
+description: The Mk reference - the language rule by rule, the memory model, every error code, the grammar, the standard library, and first-party kits.
 ---
 
 # Reference
@@ -45,7 +45,18 @@ The reference states every rule of the language and the library. To learn Mk in 
 
 [The library guide](./std/) explains the conventions every module shares: allocators and arenas, `Io`, errors, cancellation and stability levels. Each of the 47 modules has its own page, from [`std.core`](./std/core), the prelude every program sees, to [`std.http`](./std/http), [`std.quic`](./std/quic), [`std.json`](./std/json), [`std.gpu`](./std/gpu) and [`std.window`](./std/window).
 
-Four first-party offline kits ship alongside the standard library: [web](./kits/web) (middleware, typed parameters and validation on `std.http`), [ecmaregex](./kits/ecmaregex) (ECMA-262 regular expressions), [image](./kits/image) (bounded JPEG, GIF and WebP decoders) and [sandbox](./kits/sandbox) (Linux seccomp/Landlock and Windows job/token/mitigation policies).
+[First-party kits](./kits/) are eight offline-ready libraries bundled alongside `mk` (`mk kits`, `mk install --kit <name>`) with zero network fetch, zero `pkg.sum` hashes, and zero `unsafe_deps` grants:
+
+| Kit | Covers |
+|---|---|
+| [`ecmaregex`](./kits/ecmaregex) | ECMA-262 RegExp engine (`d`/`g`/`i`/`m`/`s`/`u`/`v`/`y` flags, lookbehind, step budgets) over `Wtf8` and `[]u16` |
+| [`image`](./kits/image) | Memory- and frame-bounded JPEG, GIF (including animated), and WebP decoders plus PNG delegation |
+| [`intl`](./kits/intl) | Pure-Mk CLDR 47 + UCA 16.0.0 internationalization across 12 submodules and all 18 ECMA-402 calendars |
+| [`mssql`](./kits/mssql) | SQL Server TDS 7.4/8.0 client with TDS-encapsulated & strict TLS, `sp_executesql`, `CallProc`, transactions, pooling, and Windows Named Pipes / SSPI |
+| [`pg`](./kits/pg) | Pure-Mk, zero-`unsafe` PostgreSQL v3.0 client with SCRAM-SHA-256, `SSLRequest` TLS, LRU statement cache, binary codecs, pipelining, `COPY`, `LISTEN`/`NOTIFY`, and pooling |
+| [`redis`](./kits/redis) | Pure-Mk, zero-`unsafe` Redis / Valkey RESP3 & RESP2 client with `HELLO 3`, ACL auth, TLS/Unix, full typed commands, Streams, Lua, pipelining, transactions, `PubSub`, and pooling |
+| [`sandbox`](./kits/sandbox) | Linux `seccomp-bpf` & Landlock v1–v5, Windows Jobs, Restricted Tokens & Mitigations, macOS Seatbelt |
+| [`sqlite`](./kits/sqlite) | Embedded multi-thread WAL SQLite 3.54.1 with FTS5 and 100% `Io`-routed VFS (`std.sim` ACID recovery) |
 
 ## Finding a name
 

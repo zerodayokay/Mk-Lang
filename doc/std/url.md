@@ -165,7 +165,10 @@ export Main(sys: &System): url.Error|OutOfMemory|WriteError!void {
     for p in pairs[..] {
         try sys.Print("{name} = {value}\n", (name: p.name, value: p.value))
     }
-    out := try url.FormatQuery(sys.arena, [(name: "q", value: "blue & green"), (name: "page", value: "2")][..])
+    out := try url.FormatQuery(
+        sys.arena,
+        [(name: "q", value: "blue & green"), (name: "page", value: "2")][..],
+    )
     try sys.Print("{out}\n", (out))
 }
 ```
@@ -188,10 +191,18 @@ q=blue+%26+green&page=2
 import std.url
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
-    for input in ["https://bücher.example/", "http://[::1]:8080/", "http://exa mple.com/", "https://999.1.1.1/"] {
+    for input in [
+        "https://bücher.example/",
+        "http://[::1]:8080/",
+        "http://exa mple.com/",
+        "https://999.1.1.1/",
+    ] {
         u := url.Parse(sys.arena, input, none) else e {
             match e {
-                url.BadUrl(offset) { try sys.Print("{input}: bad URL at byte {offset}\n", (input, offset)) }
+                url.BadUrl(offset) { try sys.Print(
+                    "{input}: bad URL at byte {offset}\n",
+                    (input, offset),
+                ) }
                 url.BadHost { try sys.Print("{input}: bad host\n", (input)) }
                 _ { try sys.Print("{input}: {e}\n", (input, e)) }
             }

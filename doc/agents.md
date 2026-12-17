@@ -12,7 +12,7 @@ This page is for an agent that writes Mk with priors from Rust, Go or Zig. [Habi
 
 ## 2. Optionals and errors
 
-- **`==` on an optional.** `o == some(1)` and `o == none` are E0308. Bind the value with `if x := o { ... }` or `x := o else { ... }`, or test it with `o.IsNone()` or `o.IsSome()`. [Optionals](reference.md#optionals-t).
+- **`==` on an optional.** `o == some(1)` and `o == none` are E0308. Bind the value with `if [var] pat := o { ... }`, `for [var] pat := o { ... }`, `x := o else { ... }`, or `x := o else return|break|continue`, or test it with `o.IsNone()` or `o.IsSome()`. [Optionals](reference.md#optionals-t), [`else`](reference.md#else).
 - **`IsErr()` and `IsOk()`.** They do not exist. `F().IsErr()` is E0802, because the result is used before its error is handled. Handle the error with `try`, `else` or `match`. [Results](reference.md#results-et).
 - **`return F()` does not pass an error on.** In a function with the same result type as `F`, `return F()` is E0802. Write `return try F()`.
 - **`_ =` does not drop an error.** `_ = F()` on an `E!T` is E0802. Write `_ = F() else { 0 }`, or `F() else {}` for an `E!void`. `_ =` drops a value that is neither linear nor an error, such as the `?E` a release call returns. [Expression statements](reference.md#expression-statements).
@@ -93,6 +93,9 @@ test "Decode rejects one byte as Short" {
 
 Mk tracks loans on values and has no lifetime parameters ([why](rationale.md#why-no-lifetime-parameters)). Some shapes that a Rust programmer writes with a lifetime parameter are rejected, and the fix is usually a different shape, not an annotation.
 
+- **Reborrowing `mut T` to `&T` or `mut []T` to `[]T`.** Where a concrete `&T`, `mut T`, `[]T`, or `mut []T` is expected, write `&p` or `mut p` directly (no `*` needed; `&*p` and `mut *p` stay valid and are still required for raw pointers `*T` and generic parameters like `raw.Of(&*st)` or `Swap(mut *a, mut *b)`). Without an expected type or under a generic parameter, `&p` and `mut p` stay references to references (`&&T`, `mut &T`). [References](reference.md#references-t-and-mut-t).
+- **Explicit zeroing and field shorthand.** Use `Zero[T]()` / `Zero()` (no import needed) for zero-valid types, `Foo(name: "hi", ..zero)` when only the omitted fields are zero-valid, and `Point(x, y)` shorthand when a local matches the field name. Non-identifier positional args (`Point(1, 2)`) remain E0305, and `Zero` rejects `str`, slices, references, `Linear` types, and structs with `invariant` (E0701). [Zero-valid types](reference.md#zero-valid-types), [Structs](reference.md#structs).
+- **Partial destructuring skips `Plain` and `Unique`, never `Linear`.** `S(a, ..) := x` and `S(..) := x` work in destructuring, `if`/`for` patterns, and `match`, skipping `Plain` and droppable `Unique` fields (like `List[int]`), while skipping or `_`-discarding a `Linear` or unbounded generic field is E0408. [Destructuring](reference.md#destructuring).
 - **Pass a reference to the call that needs it.** Rust code stores `&T` through a setter. In Mk, a struct that already holds a loan from a parameter cannot take a local's loan through an `into self` setter: the loan checker treats the store as reaching the caller's memory (E0505). Pass the reference as a parameter of the method that uses it, or build the struct with both loans at once: `Pool.New(a: &Arena, log: &Log): Pool from a, log`. A struct that holds no other loan can take the setter. [`into`](memory.md#r11-into-and-q-into-p).
 
 ```mk
@@ -232,7 +235,7 @@ Check(): int {
 
 | You wrote | Write in Mk | Code |
 |---|---|---|
-| An item named `Plain`, `Send`, `Share`, `Freeze`, `Target`, `Cast` or `Assert`, or a local or field named `fields` or `some` | Another name: these are universe names. A variant or a method may use one | E0102 |
+| An item named `Plain`, `Send`, `Share`, `Freeze`, `Zero`, `Target`, `Cast` or `Assert`, or a local or field named `fields` or `some` | Another name: these are universe names. A variant or a method may use one | E0102 |
 | A parameter `view`, `gen`, `scope`, `type` or `test` | A name that says what it holds (`batch`, `v`): these are keywords | E0102 |
 | `x := 4` inside a block that already has `x` | A new name: no local hides another | E0206 |
 | `_x` for a value you mean to ignore | `_ = e`, or `_` in a pattern | E0207 |
@@ -318,5 +321,5 @@ Progress.Advance(&self, n: u64) {
 - **Check the cleanup paths before shortening a lifetime.** Use `mk query lifetimes F line --json` and `mk query cleanup-paths F --json`. Preview whole statements with `mk query extract-scope F first last --json` and review any earlier cleanup. Run `mk query lifetime-lints .` for the package. See [lifetime tools](tools.md#57-lifetime-tools).
 - **A standalone block gives locals a shorter lifetime.** Put a lock and `defer g.Unlock()` inside `{ ... }` to unlock before the next operation. Use [temporary scopes](memory.md#temporary-scopes) for scratch arenas too.
 - **No destructors.** Nothing runs at the end of a scope unless you wrote it. A `linear` value must be consumed on every path, by a call that takes it by value or by a destructure (E0402). [Linear values](memory.md#r2-linear-values-are-consumed-exactly-once-on-every-path).
-- **`defer` and `onerr` are one stack.** `defer` runs at every exit and `onerr` only at an error exit: a `fail`, a `try` that passes an error on, or a `break` or `continue` out of an `else` handler. A `return` is never an error exit. At an exit, the pending ones run in reverse order. An `onerr` for a value that has already moved is skipped. [`onerr`](reference.md#cleanup-on-the-error-path-onerr), [`defer`](reference.md#defer).
+- **`defer` and `onerr` are one stack.** `defer` runs at every exit and `onerr` only at an error exit: a `fail`, a `try` that passes an error on, or a `break` or `continue` out of an `E!T` `else` handler. A `return` is never an error exit. At an exit, the pending ones run in reverse order. An `onerr` for a value that has already moved is skipped. [`onerr`](reference.md#cleanup-on-the-error-path-onerr), [`defer`](reference.md#defer).
 - **One `onerr` per linear value.** One `onerr` that releases two values is E0807. A `defer` or `onerr` body cannot `try`, `fail` or `return` (E0806).

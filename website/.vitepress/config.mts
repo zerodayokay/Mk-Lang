@@ -94,7 +94,8 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/', activeMatch: '^/guide/' },
       { text: 'Reference', link: '/reference/', activeMatch: '^/reference/(?!std/|kits/)' },
-      { text: 'Standard library', link: '/reference/std/', activeMatch: '^/reference/(std|kits)/' },
+      { text: 'Standard library', link: '/reference/std/', activeMatch: '^/reference/std/' },
+      { text: 'Kits', link: '/reference/kits/', activeMatch: '^/reference/kits/' },
       { text: 'Examples', link: '/examples/', activeMatch: '^/examples/' },
       { text: 'Tools', link: '/tools/', activeMatch: '^/tools/' },
       {

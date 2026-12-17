@@ -31,7 +31,7 @@ A program is a module that exports a function `Main`. `Main` receives `sys`, a `
 export Main(sys: &System): int {
     if sys.args.Len() < 2 {
         sys.PrintErr("usage: greet NAME\n") else {} // ignore a failed write
-        return 2 // the exit status
+        return 2                                    // the exit status
     }
     name := sys.args[1]
     sys.Print("hello, {name}\n", (name)) else {}
@@ -63,7 +63,7 @@ hello, Ada
 export Main(sys: &System): WriteError!void {
     x := 3
     try sys.Print("x is {x}, twice {y}\n", (x, y: x * 2)) // (x) is short for (x: x)
-    try sys.Print("done\n") // no holes: no record
+    try sys.Print("done\n")                               // no holes: no record
     try sys.PrintErr("to stderr\n")
 }
 ```
@@ -132,18 +132,21 @@ A Mk source file is UTF-8 text. The compiler reads it as a sequence of tokens: c
 ```mk
 // verdict: ok
 export Main(sys: &System): WriteError!void {
-    mask: u8 = 0xFF // an integer literal takes the type it is expected to have
-    big := 1_000_000 // int, when no type is expected
-    ratio := 1.5 // f64, when no type is expected
-    letter := 'a' // a char: one Unicode scalar
-    code := b'a' // a u8
+    mask: u8 = 0xFF    // an integer literal takes the type it is expected to have
+    big := 1_000_000   // int, when no type is expected
+    ratio := 1.5       // f64, when no type is expected
+    letter := 'a'      // a char: one Unicode scalar
+    code := b'a'       // a u8
     path := r"C:\temp" // a raw string: no escapes
-    verb := b"GET" // a []u8
+    verb := b"GET"     // a []u8
     text := """
         two
         lines
         """
-    try sys.Print("{mask} {big} {ratio} {letter} {code} {path}\n", (mask, big, ratio, letter, code, path))
+    try sys.Print(
+        "{mask} {big} {ratio} {letter} {code} {path}\n",
+        (mask, big, ratio, letter, code, path),
+    )
     n := verb.Len() + text.Len()
     try sys.Print("{n}\n", (n))
 }
@@ -342,7 +345,7 @@ A `-` at the start of a line is legal, but it starts a new statement: `-b`, whos
 // verdict: reject E0209
 Diff(a: int, b: int): int {
     x := a
-        - b // <- E0209
+    -b // <- E0209
     return x
 }
 ```
@@ -465,7 +468,7 @@ A keyword cannot be a name. A contextual word is a keyword only where the gramma
 | The receiver of a method, and its type | `self`, `Self` | [section 4](#4-declarations) |
 | In an `ensures` clause: the function's return value | `result` | [section 15](#15-contracts-and-tests) |
 
-The same holds for the systems words `naked`, `cpu`, `section` and `align`, and for the operand words inside `asm(...)`: each is a keyword only in its position in [section 14](#14-unsafe-and-c).
+The same holds for the systems words `naked`, `cpu`, `section` and `align`, for the operand words inside `asm(...)` ([section 14](#14-unsafe-and-c)), and for `zero` immediately after `..` in struct, variant or error construction (`..zero`, [zero-valid types](#zero-valid-types)): each is a keyword only in its own position and a plain name elsewhere.
 
 ```mk
 // verdict: ok
@@ -500,7 +503,7 @@ Kind(): int {
 
 The universe names are built in and visible in every module, with no import.
 
-Universe names: `true false some none ok err fields Assert Panic Cast Trunc SizeOf AlignOf Target Plain Send Share Freeze Fields EvalArena`. `ok` and `err` are pattern heads only, so they may be declared. Declaring any other universe name, or a primitive type name such as `int` or `str`, as an item, local, parameter or field is E0102. A member in a type's namespace is exempt. The built-in bounds `Plain Send Share Freeze Fields` are universe names ([built-in bounds](#built-in-bounds)).
+Universe names: `true false some none ok err fields Assert Panic Cast Trunc SizeOf AlignOf Target Plain Send Share Freeze Fields EvalArena Zero`. `ok` and `err` are pattern heads only, so they may be declared. Declaring any other universe name, or a primitive type name such as `int` or `str`, as an item, local, parameter or field is E0102. A member in a type's namespace is exempt. The built-in bounds `Plain Send Share Freeze Fields Zero` are universe names ([built-in bounds](#built-in-bounds)).
 
 ```mk
 // verdict: ok
@@ -546,11 +549,11 @@ An integer literal is decimal, or hexadecimal, octal or binary with a prefix. `_
 ```mk
 // verdict: ok
 export Main(sys: &System): WriteError!void {
-    a := 1_000_000 // decimal
-    b := 0xFF // hexadecimal: 0x, digits 0-9 a-f A-F
-    c := 0o17 // octal: 0o
+    a := 1_000_000   // decimal
+    b := 0xFF        // hexadecimal: 0x, digits 0-9 a-f A-F
+    c := 0o17        // octal: 0o
     d := 0b1010_1010 // binary: 0b
-    e := 0x_FF // _ may follow a prefix
+    e := 0x_FF       // _ may follow a prefix
     try sys.Print("{a} {b} {c} {d} {e}\n", (a, b, c, d, e))
 }
 ```
@@ -586,7 +589,7 @@ export Main(sys: &System): WriteError!void {
     b := 1e9 // an exponent alone makes a float
     c := 2.5e-3
     d := 1_000.000_1 // _ between digits, as in integers
-    half: f32 = 0.5 // adapts to f32
+    half: f32 = 0.5  // adapts to f32
     try sys.Print("{a} {b} {c} {d} {half}\n", (a, b, c, d, half))
 }
 ```
@@ -611,11 +614,11 @@ Scale(x: f32, by: f32): f32 {
 }
 
 export Main(sys: &System): WriteError!void {
-    b: u8 = 200 // u8: the declared type
-    c := b + 50 // u8: the other operand's type
+    b: u8 = 200          // u8: the declared type
+    c := b + 50          // u8: the other operand's type
     s := Scale(1.5, 4.0) // f32: the parameters' type
-    n := 7 // int: nothing is expected
-    r := 7.0 // f64: nothing is expected
+    n := 7               // int: nothing is expected
+    r := 7.0             // f64: nothing is expected
     try sys.Print("{c} {s} {n} {r}\n", (c, s, n, r))
 }
 ```
@@ -634,7 +637,7 @@ export Main(sys: &System): WriteError!void {
 // verdict: reject E0303 E0301
 Limits(): int {
     small: u8 = 300 // <- E0303
-    ratio: f64 = 1 // <- E0301
+    ratio: f64 = 1  // <- E0301
     _ = ratio
     return int(small)
 }
@@ -651,8 +654,8 @@ See also: [conversions](#conversions), [arithmetic](#arithmetic).
 export Main(sys: &System): WriteError!void {
     a := 'a'
     smile := '\u{1F600}' // a scalar by its code point
-    tick := '\'' // an escaped quote
-    e := 'é' // any scalar, written as itself
+    tick := '\''         // an escaped quote
+    e := 'é'             // any scalar, written as itself
     try sys.Print("{a} {smile} {tick} {e}\n", (a, smile, tick, e))
 }
 ```
@@ -846,15 +849,18 @@ Every value in Mk has a type, known at compile time. The built-in types are numb
 ```mk
 // verdict: ok
 export Main(sys: &System): WriteError!void {
-    n: u8 = 200 // an integer of the expected type
-    x := 2.5 // a float: f64
-    ok := n > 100 // a bool
-    c := 'λ' // a char
-    s := "Mk" // a str
-    a := [1, 2, 3] // an array: [3]int
+    n: u8 = 200         // an integer of the expected type
+    x := 2.5            // a float: f64
+    ok := n > 100       // a bool
+    c := 'λ'            // a char
+    s := "Mk"           // a str
+    a := [1, 2, 3]      // an array: [3]int
     r := (lo: 1, hi: 9) // a record
-    o: ?int = some(4) // an optional
-    try sys.Print("{n} {x} {ok} {c} {s} {len} {lo} {o}\n", (n, x, ok, c, s, len: a.Len(), lo: r.lo, o))
+    o: ?int = some(4)   // an optional
+    try sys.Print(
+        "{n} {x} {ok} {c} {s} {len} {lo} {o}\n",
+        (n, x, ok, c, s, len: a.Len(), lo: r.lo, o),
+    )
 }
 ```
 
@@ -892,15 +898,15 @@ Mk has signed and unsigned integers of 8, 16, 32 and 64 bits. `int` and `uint` a
 ```mk
 // verdict: ok
 export Main(sys: &System): WriteError!void {
-    a: u8 = 250 // a literal takes the type it is expected to have
+    a: u8 = 250    // a literal takes the type it is expected to have
     b := 1_000_000 // nothing expected: int
-    c := a +% 10 // wrapping add: 260 wraps to 4
-    d := -7 / 2 // division truncates toward zero
-    e := -7 % 2 // the remainder has the sign of the dividend
+    c := a +% 10   // wrapping add: 260 wraps to 4
+    d := -7 / 2    // division truncates toward zero
+    e := -7 % 2    // the remainder has the sign of the dividend
     f: i8 = -128
     g := f >> 1 // >> on a signed integer keeps the sign
     h := a << 1 // << drops the bits shifted out
-    i := ~a // bitwise not
+    i := ~a     // bitwise not
     try sys.Print("{a} {b} {c} {d} {e} {g} {h} {i}\n", (a, b, c, d, e, g, h, i))
     j := a + 10 // 260 does not fit a u8
     try sys.Print("{j}\n", (j))
@@ -1017,12 +1023,15 @@ export Main(sys: &System): WriteError!void {
     c := 'é'
     nl := '\n'
     smile := '\u{1F600}'
-    code := u32(c) // a char widens to any integer of 32 bits or more
-    byte := b'A' // a u8
-    letter := char(byte) // a u8 widens to a char
+    code := u32(c)                 // a char widens to any integer of 32 bits or more
+    byte := b'A'                   // a u8
+    letter := char(byte)           // a u8 widens to a char
     next := Cast[char](u32(c) + 1) // back from an integer: Cast checks the value
-    later := c < 'z' // chars compare by scalar value
-    try sys.Print("{c} {code} {byte} {letter} {next} {later} {smile}{nl}", (c, code, byte, letter, next, later, smile, nl))
+    later := c < 'z'               // chars compare by scalar value
+    try sys.Print(
+        "{c} {code} {byte} {letter} {next} {later} {smile}{nl}",
+        (c, code, byte, letter, next, later, smile, nl),
+    )
 }
 ```
 
@@ -1056,13 +1065,13 @@ Mk converts between types only when you say so. There are three forms:
 // verdict: ok
 export Main(sys: &System): WriteError!void {
     small: i32 = 300
-    a := i64(small) // widening: every i32 fits an i64
-    b := f64(small) // every i32 is exact in an f64
+    a := i64(small)          // widening: every i32 fits an i64
+    b := f64(small)          // every i32 is exact in an f64
     c := Cast[u8](small / 2) // 150 fits a u8
-    d := Trunc[u8](small) // the low 8 bits: 300 is 0x12C, so 0x2C
-    e := Cast[i32](-2.7) // toward zero
-    f := Cast[f32](0.1) // rounded to the nearest f32
-    g := u8(200) // a constant that fits needs no Cast
+    d := Trunc[u8](small)    // the low 8 bits: 300 is 0x12C, so 0x2C
+    e := Cast[i32](-2.7)     // toward zero
+    f := Cast[f32](0.1)      // rounded to the nearest f32
+    g := u8(200)             // a constant that fits needs no Cast
     try sys.Print("{a} {b} {c} {d} {e} {f} {g}\n", (a, b, c, d, e, f, g))
     h := Cast[u8](small) // 300 does not fit a u8
     try sys.Print("{h}\n", (h))
@@ -1185,7 +1194,7 @@ A `str` is a read-only view of valid UTF-8 bytes that live elsewhere: a literal,
 // verdict: ok
 export Main(sys: &System): WriteError!void {
     s := "naïve"
-    n := s.Len() // bytes, not characters: ï takes two
+    n := s.Len()    // bytes, not characters: ï takes two
     head := s[0..2] // byte offsets
     tail := s[4..]
     first := s.Byte(0) // one byte, as a u8
@@ -1195,7 +1204,10 @@ export Main(sys: &System): WriteError!void {
     }
     same := s == "naïve" // == compares the bytes
     before := "apple" < "banana"
-    try sys.Print("{n} {head} {tail} {first} {count} {same} {before}\n", (n, head, tail, first, count, same, before))
+    try sys.Print(
+        "{n} {head} {tail} {first} {count} {same} {before}\n",
+        (n, head, tail, first, count, same, before),
+    )
     cut := s[0..3] // byte 3 is inside ï
     try sys.Print("{cut}\n", (cut))
 }
@@ -1240,7 +1252,7 @@ Total(xs: []int): int {
 
 export Main(sys: &System): WriteError!void {
     var a := [1, 2, 3] // [3]int
-    b := a // a copy of all three elements
+    b := a             // a copy of all three elements
     a[0] = 10
     var grid: [Rows][3]u8 = [[0; 3]; Rows] // [value; N] repeats a value
     grid[1][2] = 7
@@ -1262,7 +1274,7 @@ backtrace:
 
 - `N` is a compile-time constant: a literal, a `const`, or a const generic such as `N` in `[const N: int]` ([section 10](#const-parameters)). A run-time length is E0705; use a slice from an arena instead.
 - Array literals, `[e; N]` and indexing: see [array literals](#array-record-and-struct-literals) and [indexing](#indexing-and-slices).
-- An array value is not a slice: passing a bare `[N]T` where `[]T` or `mut []T` is expected is E0301. Borrow it explicitly: `&[N]T` coerces to `[]T` (so `&a`, a parameter `p: &[N]T`, or `&[1, 2, 3]` passes directly as `[]T`) and `mut [N]T` coerces to `mut []T` (`mut a`, `p: mut [N]T`). A `mut [N]T` does not coerce to `[]T` (E0301; write `&a` or `&*p`). Slicing `a[..]` and `mut a[..]` remain valid as well.
+- An array value is not a slice: passing a bare `[N]T` where `[]T` or `mut []T` is expected is E0301. Borrow it explicitly: `&[N]T` coerces to `[]T` (so `&a`, a parameter `p: &[N]T`, or `&[1, 2, 3]` passes directly as `[]T`) and `mut [N]T` coerces to `mut []T` (`mut a`, `p: mut [N]T`). A `mut [N]T` does not coerce to `[]T` (E0301; write `&p`, `&*p`, or `&a`). Slicing `a[..]` and `mut a[..]` remain valid as well.
 - An array has the kind of its element, and its size is `N` times the element's.
 - `[a, b] := xs` takes an array apart, each element into its own binding; it is how an array of linear values is consumed ([destructuring](#destructuring)).
 - In a `const` initializer an array literal may also be a `[]T` over static data ([section 11](#compile-time-arenas-and-static-slices)).
@@ -1465,8 +1477,8 @@ Area(s: Shape): f64 {
 
 export Main(sys: &System): WriteError!void {
     back := Turn(Turn(Dir.North)) == Dir.South // == on an enum without payloads
-    info := u8(Level.Info) // an enum with a tag type converts to it
-    level := Cast[Level](40) // Cast checks the tag
+    info := u8(Level.Info)                     // an enum with a tag type converts to it
+    level := Cast[Level](40)                   // Cast checks the tag
     err := level == Level.Error
     area := Area(Shape.Rect(w: 2.0, h: 3.0))
     try sys.Print("{back} {info} {err} {area}\n", (back, info, err, area))
@@ -1530,9 +1542,9 @@ Width(r: Range): int {
 export Main(sys: &System): WriteError!void {
     xs := [4, -2, 9]
     b := Bounds(xs[..])
-    w := Width(b) // the same fields make the same type
+    w := Width(b)                   // the same fields make the same type
     flipped: (hi: int, lo: int) = b // field order does not matter
-    (lo, hi) := flipped // destructure by field name
+    (lo, hi) := flipped             // destructure by field name
     try sys.Print("{lo} {hi} {w}\n", (lo, hi, w))
 }
 ```
@@ -1670,7 +1682,7 @@ export Main(sys: &System): WriteError!void {
 - A reference is 8 bytes. It has no arithmetic. For a reference that may be missing, use `?&T`.
 - The compiler checks that no reference outlives its value and that no two references conflict. The rules are in [the memory model](memory.md), and [section 8](#8-ownership-and-borrowing) summarizes them.
 
-A `mut T` is not a `&T`: no conversion turns one into the other. Where a `&T` is expected, write the shared reborrow `&*p`. E0301 names it. `mk fix` writes it when it is the whole operand of `return`, the function has no `defer` or `onerr`, and the reference is read through a parameter or is a call or `try` result; elsewhere a later use may conflict with the new shared loan, or the loan may be of a local, so it is offered, not applied:
+A `mut T` is not a `&T`: no implicit conversion turns one into the other. Where a concrete `&T` is expected, write the shared reborrow `&p` (or `&*p`, which means the same). E0301 names it. `mk fix` writes it when it is the whole operand of `return`, the function has no `defer` or `onerr`, and the reference is read through a parameter or is a call or `try` result; elsewhere a later use may conflict with the new shared loan, or the loan may be of a local, so it is offered, not applied:
 
 ```mk
 // verdict: reject E0301
@@ -1680,12 +1692,12 @@ struct Node {
 }
 
 Push(a: &Arena, head: ?&Node into a, v: int): OutOfMemory!&Node from a, head {
-    p := try a.Put(Node(next: head, v: v))
+    p := try a.Put(Node(next: head, v))
     return p // <- E0301
 }
 ```
 
-Write `return &*p`:
+Write `return &p`:
 
 ```mk
 // verdict: ok
@@ -1695,9 +1707,73 @@ struct Node {
 }
 
 Push(a: &Arena, head: ?&Node into a, v: int): OutOfMemory!&Node from a, head {
-    p := try a.Put(Node(next: head, v: v))
-    return &*p
+    p := try a.Put(Node(next: head, v))
+    return &p
 }
+```
+
+**Expected-type-directed explicit reborrowing.** When the expected type is concrete (`&U`, `mut U`, `[]U`, or `mut []U`, with no open type-parameter hole), `&e` and `mut e` reborrow directly without `*`:
+
+| Expression | Operand type | Expected type | Result |
+|---|---|---|---|
+| `&e` | `mut U` or `&U` | `&U` | Reborrowed `&U` (same as `&*e`) |
+| `&e` | `mut []U` | `[]U` | Reborrowed `[]U` (same as `e[..]`) |
+| `&e` | `&[N]U` or `mut [N]U` | `[]U` | Reborrowed `[]U` (same as `&*e`) |
+| `mut e` | `mut U` | `mut U` | Reborrowed `mut U` (same as `mut *e`) |
+| `mut e` | `mut []U` | `mut []U` | Reborrowed `mut []U` (same as `mut *e`) |
+| `mut e` | `mut [N]U` | `mut []U` | Reborrowed `mut []U` (same as `mut *e`) |
+
+When there is no expected type (such as `r := &p`), or when the expected type is generic or still being inferred (such as `Swap(mut ra, mut rb)` or `raw.Of(&*st)`), `&e` and `mut e` keep their reference-to-reference meaning (`&&U`, `mut &U`, `mut (mut U)`), so swapping references or taking a reference to a reference still works without surprises. `&*e` and `mut *e` remain valid everywhere and are still required to dereference a raw pointer `*T` (inside `unsafe`) or to force reborrowing into an open generic parameter.
+
+```mk
+// verdict: ok
+ReadVal(x: &int): int {
+    return *x
+}
+
+BumpVal(x: mut int) {
+    *x += 1
+}
+
+ReadSlice(xs: []u8): int {
+    return xs.Len()
+}
+
+WriteSlice(xs: mut []u8) {
+    if xs.Len() > 0 {
+        xs[0] = 9
+    }
+}
+
+Reborrow(p: mut int, buf: mut []u8, arr: mut [4]u8): int {
+    BumpVal(mut p)       // reborrows mut int -> mut int
+    a := ReadVal(&p)     // reborrows mut int -> &int
+    WriteSlice(mut buf)  // reborrows mut []u8 -> mut []u8
+    b := ReadSlice(&buf) // reborrows mut []u8 -> []u8
+    WriteSlice(mut arr)  // reborrows mut [4]u8 -> mut []u8
+    c := ReadSlice(&arr) // reborrows mut [4]u8 -> []u8
+    return a + b + c
+}
+
+SwapRefs(var a: int, var b: int): int {
+    var ra := &a
+    var rb := &b
+    Swap(mut ra, mut rb) // generic Swap[T]: mut ra is mut (&int), not a reborrow
+    return *ra * 10 + *rb
+}
+
+export Main(sys: &System): WriteError!void {
+    var x := 4
+    var buf: [2]u8 = [1, 2]
+    var arr: [4]u8 = [3, 4, 5, 6]
+    r := Reborrow(mut x, mut buf, mut arr)
+    s := SwapRefs(1, 2)
+    try sys.Print("{r} {s}\n", (r, s))
+}
+```
+
+```text
+11 21
 ```
 
 ### Raw pointer types: `*T`
@@ -1812,7 +1888,7 @@ Write `fn(a: &str, b: &str): &str from a`.
 
 ```mk
 // verdict: ok
-type Meters = f64 // another name for f64
+type Meters = f64                    // another name for f64
 type Pair[T] = (first: T, second: T) // an alias may take type parameters
 type Bytes = []u8
 
@@ -1919,7 +1995,7 @@ struct Bag {
 }
 
 Both(b: Bag): int {
-    c := b // b moves into c
+    c := b                               // b moves into c
     return b.items.Len() + c.items.Len() // <- E0401
 }
 ```
@@ -1967,11 +2043,20 @@ The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `Te
 
 ### Zero-valid types
 
-A type is zero-valid when all-zero bytes are a value of it. `Arena.Slice[T](n)` returns zeroed elements, and [`mem.Zeroed[T]()`](std/mem.md#layout) returns one zeroed value, so both need one.
+A type is zero-valid (satisfies the built-in bound `Zero`) when all-zero bytes are a valid value of it. The universe builtin `Zero[T]()` (or type-inferred `Zero()`), partial zero construction `..zero`, `Arena.Slice[T](n)`, and [`mem.Zeroed[T]()`](std/mem.md#layout) all rely on zero-validity.
 
-A zero-valid type is one of: an integer, a float, `bool`, `char`, `void`, a raw pointer, a `?T` of a plain `T`, an array, record or struct whose parts are all zero-valid, an enum whose variant with tag 0 exists and has only zero-valid fields, an `E!T` whose `T` is zero-valid, or an atomic word or `Cell` of a zero-valid `T` (`raw.Atomic[T]`, `atomic.Atomic[T]`, `atomic.AtomicInt`, `atomic.AtomicBool`, `Cell[T]`). A reference, `fn` value, `str`, slice, error-set value, type parameter, or struct with an `invariant` is not, and neither is a linear type, a `view` or `mut view` struct, a type with an `unsafe impl` of `Send` or `Share`, or a `Mutex`, `Chan`, `Arena` or `Io` (whose table is never null), whatever their fields. Zeroing reaches private fields, so a struct whose `unsafe` code trusts a field never to be zero, such as a raw pointer it reads through, states it as an `invariant` (`invariant !raw.IsNull(p)`), and is then not zero-valid. The zero of an `E!T` is `ok` of `T`'s zero, whatever its errors carry, since error codes start at 1.
+A zero-valid type is one of:
+- An integer, a float, `bool`, `char`, `void`, or a raw pointer `*T`.
+- Any optional `?T` whose `T` is not `Linear` (including both plain optionals such as `?u32` and unique optionals such as `?mut int` or `?List[int]`): all-zero bytes are `none`.
+- An array, record, or struct (without an `invariant`) whose parts are all zero-valid, and whose own declaration adds nothing linear or opaque.
+- An enum whose variant with discriminant 0 exists and has only zero-valid fields, **or** a 2-variant enum with no explicit tag type where one variant is payload-free and the other carries a single pointer-niche field (`&T`, `mut T`, `fn`, `str`, `[]T`, or `mut []T`), so all-zero bytes represent the empty variant.
+- An `E!T` whose `T` is zero-valid (as a field or element: code 0 is `ok` of `T`'s zero, whatever its errors carry, since error codes start at 1).
+- An atomic word or `Cell` of a zero-valid `T` (`raw.Atomic[T]`, `atomic.Atomic[T]`, `atomic.AtomicInt`, `atomic.AtomicBool`, `Cell[T]`), or an aggregate unique only through such parts.
+- A generic type parameter constrained by `Zero` (`[T: Zero]`).
 
-An atomic or a `Cell` is unique, so `[e; n]`, which copies `e`, cannot build an array of them (E0408), but zero bytes are a fresh value, not a copy: a global table of atomic words is `var Table: [4096]atomic.Atomic[u64] = mem.Zeroed[[4096]atomic.Atomic[u64]]()`, every word 0, with no `unsafe`.
+The following are **not** zero-valid (E0701): references (`&T`, `mut T`), `fn` values, `str`, slices (`[]T`, `mut []T`), error-set values, `never`, interfaces, open type parameters without `: Zero`, structs with an `invariant`, anything `Linear` (including `?Linear`), a `view` or `mut view` struct, a type with an `unsafe impl` of `Send` or `Share`, or `Mutex`, `Chan`, `Arena`, `Alloc`, or `Io` (whose table pointer is never null), whatever their fields. Zeroing reaches private fields, so a struct whose `unsafe` code trusts a field never to be zero, such as a raw pointer it reads through, states it as an `invariant` (`invariant !raw.IsNull(p)`), and is then not zero-valid.
+
+An atomic or a `Cell` is unique, so `[e; n]`, which copies `e`, cannot build an array of them (E0408), but zero bytes are a fresh value, not a copy: a global table of atomic words is `var Table: [4096]atomic.Atomic[u64] = Zero()`, every word 0, with no `unsafe` and no import.
 
 ```mk
 // verdict: reject E0701
@@ -1981,25 +2066,106 @@ Names(a: &Arena): OutOfMemory!int {
 }
 ```
 
-`mem.Zeroed` is the way to fill a plain record of many fields, such as a C import's struct, without naming each one: every integer and float is 0, every `bool` false, every raw pointer null and every optional `none`. It is safe, because its `T` must be zero-valid. Its `T` is not an error union either: `mem.Zeroed[E!T]()` is E0701, since the zero of an `E!T` is always `ok` of `T`'s zero, the value `mem.Zeroed[T]()` makes. Mk still has no implicit zero value: a local is assigned before it is read, and `mem.Zeroed` is a call that says so.
+**`Zero[T]()` and `Zero()`.** `Zero[T]()` produces the all-zero value of any zero-valid type `T`, at run time and at compile time (in `const` and global initializers). When an expected type is known, write `Zero()` without brackets. `Zero[T]()` takes no value arguments (E0305), needs an expected type when written bare (E0304), and rejects top-level error unions `Zero[E!T]()` with E0701 (zero the value type `T` instead). `std.mem.Zeroed[T]()` remains as an alias with the same rules; `Zero[T]()` is the canonical spelling. Mk still has no implicit zero value: a local is assigned before it is read, and `Zero()` says so explicitly.
+
+**Partial zero initialization (`..zero`).** In struct, enum variant, and error construction, trailing `..zero` zero-fills every omitted field: `Config(name: "app", ..zero)` or `Stats(..zero)`. Unlike `Zero[T]()`:
+
+- Only the **omitted** fields must be zero-valid and non-linear (E0701 at `..zero` otherwise), so a struct with a `str` or `Linear` field can still use `..zero` as long as those fields are provided explicitly.
+- Field visibility still applies: another module's struct with private fields cannot be built with `..zero` (E0204).
+- Struct `invariant` checks run on the constructed value, so a struct with an `invariant` can be built with `..zero` when the supplied fields satisfy the invariant.
+- `..zero` must be the last argument (E0101), and is valid only in struct, variant, or error construction (`E0305` on calls, conversions, or `Zero`).
 
 ```mk
 // verdict: ok
-import std.mem
+enum OptText {
+    Some(s: str)
+    None
+}
 
 struct Stats {
     count: int
     total: f64
     last: ?u32
+    niche: OptText
     buckets: [8]u32
 }
 
+struct Config {
+    name: str
+    port: u16
+    retries: u8
+    verbose: bool
+}
+
+struct Positive {
+    a: int
+    b: int
+    invariant a > 0 && b >= 0
+}
+
+const ZeroStats: Stats = Zero() // comptime, type inferred
+
+MakeZero[T: Zero](): T {
+    return Zero[T]()
+}
+
 export Main(sys: &System): WriteError!void {
-    var s := mem.Zeroed[Stats]()
+    var s := MakeZero[Stats]()
     s.count += 1
-    try sys.Print("{c} {b}\n", (c: s.count, b: s.buckets[7]))
+    z: i32 = Zero()                    // inferred from binding type
+    opt_ref: ?mut int = Zero()         // ?Unique is zero-valid (none)
+    cfg := Config(name: "api", ..zero) // omitted fields are zero-valid
+    all_zero := Stats(..zero)
+    pos := Positive(a: 3, ..zero) // invariant checked: a == 3, b == 0
+    is_none := opt_ref.IsNone() && ZeroStats.last.IsNone()
+    niche_ok := match s.niche {
+        .None { true }
+        .Some { false }
+    }
+    count := s.count
+    bucket := all_zero.buckets[0]
+    a := pos.a
+    name := cfg.name
+    port := cfg.port
+    try sys.Print(
+        "{count} {z} {name} {port} {bucket} {a} {is_none} {niche_ok}\n",
+        (count, z, name, port, bucket, a, is_none, niche_ok),
+    )
 }
 ```
+
+```text
+1 0 api 0 0 3 true true
+```
+
+`Zero[T]()` and `..zero` reject types that are not zero-valid (`str`, slices, references, `Linear` types, structs with invariants, and top-level error unions):
+
+```mk
+// verdict: reject E0701
+linear struct Token {
+    id: int
+}
+
+struct Named {
+    id: int
+    name: str
+}
+
+struct WithToken {
+    id: int
+    tok: Token
+}
+
+BadZero(): Named {
+    return Zero[Named]() // <- E0701
+}
+
+BadRestZero(): WithToken {
+    return WithToken(id: 1, ..zero) // <- E0701
+}
+```
+
+`mem.Zeroed` enforces the same rule:
 
 ```mk
 // verdict: reject E0701
@@ -2028,10 +2194,22 @@ enum Shape {
 }
 
 export Main(sys: &System): WriteError!void {
-    try sys.Print("bool {a}, char {b}, int {c}\n", (a: SizeOf[bool](), b: SizeOf[char](), c: SizeOf[int]()))
-    try sys.Print("&int {a}, []int {b}, str {c}\n", (a: SizeOf[&int](), b: SizeOf[[]int](), c: SizeOf[str]()))
-    try sys.Print("?int {a}, ?&int {b}, fn {c}\n", (a: SizeOf[?int](), b: SizeOf[?&int](), c: SizeOf[fn(int): int]()))
-    try sys.Print("[3]u16 {a}, Shape {b}, align {c}\n", (a: SizeOf[[3]u16](), b: SizeOf[Shape](), c: AlignOf[(a: u8, b: i64)]()))
+    try sys.Print(
+        "bool {a}, char {b}, int {c}\n",
+        (a: SizeOf[bool](), b: SizeOf[char](), c: SizeOf[int]()),
+    )
+    try sys.Print(
+        "&int {a}, []int {b}, str {c}\n",
+        (a: SizeOf[&int](), b: SizeOf[[]int](), c: SizeOf[str]()),
+    )
+    try sys.Print(
+        "?int {a}, ?&int {b}, fn {c}\n",
+        (a: SizeOf[?int](), b: SizeOf[?&int](), c: SizeOf[fn(int): int]()),
+    )
+    try sys.Print(
+        "[3]u16 {a}, Shape {b}, align {c}\n",
+        (a: SizeOf[[3]u16](), b: SizeOf[Shape](), c: AlignOf[(a: u8, b: i64)]()),
+    )
 }
 ```
 
@@ -2093,7 +2271,7 @@ export Main(sys: &System): WriteError!void {
 | E0507 | mut-through-shared | Writing an element through a `[]T` ([slices](#slices-t-and-mut-t)) |
 | E0508 | mut-of-immutable | `mut x` of a local that is not `var` ([references](#references-t-and-mut-t)) |
 | E0608 | flow-mismatch | A function given as a `fn` type whose clauses do not cover the function's ([function types](#function-types)) |
-| E0701 | bound-unmet | A unique or linear type where `Plain` is needed; `Arena.Slice` or `mem.Zeroed` of a type that is not zero-valid, or `mem.Zeroed` of an error union |
+| E0701 | bound-unmet | A unique or linear type where `Plain` is needed; `Zero`, `..zero`, `Arena.Slice`, or `mem.Zeroed` on a type or omitted field that is not zero-valid, or `Zero` / `mem.Zeroed` of an error union |
 | E0704 | impl-conflict | A method through an alias of another module's type ([aliases](#type-aliases)) |
 | E0705 | not-const | An array length that is not a compile-time constant ([arrays](#arrays-nt)) |
 | E0706 | requires-failed | An enum, or a struct with no `Format`, in a format string ([enums](#enum-types)) |
@@ -2187,9 +2365,9 @@ struct Line {
 
 export Main(sys: &System): WriteError!void {
     var a := Vec2(x: 1, y: 2) // every field named
-    b := Vec2(y: 5, x: 4) // in any order
-    a.x = 10 // a is var, so its fields may change
-    c := a // Vec2 is plain: c is a copy
+    b := Vec2(y: 5, x: 4)     // in any order
+    a.x = 10                  // a is var, so its fields may change
+    c := a                    // Vec2 is plain: c is a copy
     a.y = 0
     l := Line(start: c, stop: b, label: "diagonal")
     try sys.Print("{a.x} {a.y} {c.y} {l.stop.x} {l.label}\n", (a, c, l))
@@ -2200,7 +2378,8 @@ export Main(sys: &System): WriteError!void {
 10 0 2 4 diagonal
 ```
 
-- Construction names every field, in any order, and no field has a default (E0305). There is no positional form, and no shorthand: `Vec2(x, y)` is E0305 even when locals `x` and `y` exist.
+- Construction names every field, in any order, or ends with `..zero` to zero-fill omitted zero-valid fields ([zero-valid types](#zero-valid-types)). No field has an implicit default (E0305).
+- **Field initialization shorthand:** when a field's value is a single identifier with the same name as the field, write it once: `Vec2(x, y)` is short for `Vec2(x: x, y: y)`, in any order (`Vec2(y, x)`), and mixes freely with explicit fields (`Vec2(x, y: y + 1)`). This matches anonymous records `(x, y)` and destructuring `Vec2(x, y) := v`. Any other positional expression (such as `Vec2(1, 2)` or `Vec2(x + 1, y)`) is E0305, and a bare identifier that names no field is E0305.
 - `s.f` reads a field. You change a field through a `var` binding or a `mut` reference ([section 5](#5-statements)).
 - A struct has no `==` and no `Format` of its own (E0308, E0706). After `import std.derive`, `gen derive.Eq(Vec2)` and `gen derive.Format(Vec2)` write both for you ([section 11](#11-compile-time)): then `a.Eq(&b)` compares two values and `{a}` prints `Vec2(x: 1, y: 2)`.
 - A struct cannot hold itself by value, directly or through other structs (E0907). Hold it through a reference, `next: ?&Chain`, or a `Box`.
@@ -2247,12 +2426,59 @@ export Main(sys: &System): WriteError!void {
 1 4
 ```
 
-Construction that leaves out a field:
+Construction with field shorthand and partial zero-fill, alongside missing or positional fields:
+
+```mk
+// verdict: ok
+struct Vec2 {
+    export x: int
+    export y: int
+}
+
+enum Shape {
+    Rect(w: int, h: int)
+}
+
+error Bad(code: int, retry: bool)
+
+Make(x: int, y: int): Vec2 {
+    return Vec2(x, y: y + 1) // shorthand for x, explicit for y
+}
+
+MakeShape(w: int, h: int): Shape {
+    return Shape.Rect(w, h) // works on enum variants too
+}
+
+FailBad(code: int, retry: bool): Bad!int {
+    fail Bad(code, retry) // and on error payloads
+}
+
+export Main(sys: &System): WriteError!void {
+    x := 3
+    y := 4
+    p := Vec2(x, y)
+    q := Make(x, y)
+    s := MakeShape(2, 5)
+    area := match s {
+        .Rect(w, h) { w * h }
+    }
+    ec := FailBad(7, true) else e { e.code }
+    try sys.Print("{p.x} {p.y} {q.y} {area} {ec}\n", (p, q, area, ec))
+}
+```
+
+```text
+3 4 5 10 7
+```
 
 ```mk
 // verdict: reject E0305
 Short(): Point {
     return Point(x: 1) // <- E0305
+}
+
+Positional(): Point {
+    return Point(1, 2) // <- E0305
 }
 ```
 
@@ -2384,7 +2610,7 @@ true
 ```
 
 - A value names its enum: `Cmd.Quit`, `Cmd.Move(dx: 1, dy: 0)`. A pattern may leave the enum out, `.Quit`, because the type of the scrutinee is known. An expression may not: `return .Quit` is E0101.
-- A variant with fields is built like a struct, every field named (E0305).
+- A variant with fields is built like a struct: every field named (or using field shorthand `Cmd.Move(dx, dy)` or trailing `..zero` for zero-valid omitted fields, E0305).
 - Its fields are reached only through a pattern. `c.dx` is E0203.
 - Methods are declared as for a struct ([methods](#methods)).
 - An enum may take type parameters, as `enum Tree[T]` with the variants `Leaf(v: T)` and `Node(l: &Tree[T], r: &Tree[T])`, one per line. Its variants infer them as a struct's fields do.
@@ -2396,8 +2622,8 @@ A struct has no `==`, a variant's field has no dot, and a plain enum converts to
 ```mk
 // verdict: reject E0203 E0302 E0308
 struct Vec2 {
-    x: int
-    y: int
+    export x: int
+    export y: int
 }
 
 enum Cmd {
@@ -2506,7 +2732,7 @@ export Main(sys: &System): WriteError!void {
 // verdict: reject E0206 E0302 E0303
 enum ByteOp: u8 {
     Push = 1
-    Pop = 1 // <- E0206
+    Pop = 1    // <- E0206
     Halt = 300 // <- E0303
 }
 
@@ -2590,7 +2816,7 @@ export Main(sys: &System): WriteError!void {
 ```
 
 - A global is never assigned or borrowed `mut` (E0507), nor moved out (E0409): its methods change it. E0507 applies to a qualified name such as `settings.Count` too. The rules are in [globals](memory.md#r16-globals).
-- A table of atomics starts zeroed with [`mem.Zeroed`](#zero-valid-types), since `[e; n]` copies its `e` and an atomic is not Plain: `var Table: [4096]atomic.Atomic[u64] = mem.Zeroed[[4096]atomic.Atomic[u64]]()`.
+- A table of atomics starts zeroed with [`Zero`](#zero-valid-types) (or `mem.Zeroed`), since `[e; n]` copies its `e` and an atomic is not Plain: `var Table: [4096]atomic.Atomic[u64] = Zero()`.
 - Its initial value is computed at compile time, as a constant's is.
 
 ```mk
@@ -2798,7 +3024,7 @@ Counter.Done(self): int { // takes it by value
 
 export Main(sys: &System): WriteError!void {
     var c := Counter.New()
-    c.Bump(2) // c must be var to be borrowed mut
+    c.Bump(2)              // c must be var to be borrowed mut
     Counter.Bump(mut c, 3) // the same call, written in full
     g := c.Get()
     get := Counter.Get // a method is a function value
@@ -2819,7 +3045,7 @@ export Main(sys: &System): WriteError!void {
 | `mut self` | An exclusive reference | `c` must be `var` (E0508), and is borrowed `mut` for the call |
 
 - The prefix supplies the receiver's type, and `self`, `&self` or `mut self` its mode. This is the only way to write a receiver.
-- `c.M(a)` is `Type.M(&c, a)`, `Type.M(mut c, a)` or `Type.M(c, a)`, as the receiver's mode says, and borrows or moves `c` to match. A `mut T` `c` is reborrowed: `mut *c` or `&*c`.
+- `c.M(a)` is `Type.M(&c, a)`, `Type.M(mut c, a)` or `Type.M(c, a)`, as the receiver's mode says, and borrows or moves `c` to match. A `mut T` `c` is reborrowed: `mut c` or `&c` (equivalently `mut *c` or `&*c`).
 - A function without `self`, such as `Counter.New`, is called through the type's name. It is how a type offers constructors.
 - A struct, an enum and an [error](#declaring-errors) take methods. An error's `self` is its value, the set of that one error: a payload is plain, so `self` copies it, and `mut self` changes a `var` error in place.
 - A function in a type's namespace must be declared in that type's module. A method on `int` or on another module's type is E0704: write a free function that takes the value.
@@ -2891,7 +3117,10 @@ export Main(sys: &System): WriteError!void {
     f := AlignOf[Half]()
     g := SizeOf[Slot]()
     h := AlignOf[Slot]()
-    try sys.Print("Header {a} {b}\nWire {c} {d}\nHalf {e} {f}\nSlot {g} {h}\n", (a, b, c, d, e, f, g, h))
+    try sys.Print(
+        "Header {a} {b}\nWire {c} {d}\nHalf {e} {f}\nSlot {g} {h}\n",
+        (a, b, c, d, e, f, g, h),
+    )
 }
 ```
 
@@ -3026,7 +3255,7 @@ A newline ends a statement, and the rules for breaking a long line are in [line 
 ```mk
 // verdict: ok
 export Main(sys: &System): WriteError!void {
-    name := "ada" // a binding: name cannot change
+    name := "ada"  // a binding: name cannot change
     var count := 0 // var: count may be assigned again
     count += 1
     small: i8 = -3 // with a type: the literal is an i8
@@ -3230,16 +3459,58 @@ export Main(sys: &System): WriteError!void {
 ```
 
 - The condition is a `bool` (E0301). An integer or an optional is not a condition. It takes no parentheses: `if (c)` is the record `(c: c)`, and E0301. The blocks always need braces.
-- `if x := e` runs the first block when the optional `e` is `some`, with `x` bound to the payload. `x` exists only in that block.
+- `if x := e` runs the first block when the optional `e` is `some`, with `x` bound to the payload. `x` exists only in that block. Add `var` to make the binding mutable: `if var x := e`.
+- `if pat := e` (and `if var pat := e`) destructures the unwrapped payload with any irrefutable record, struct, or array pattern: `if (a, b) := opt`, `if Point(x, ..) := opt`, `if var [a, b] := opt`. A destructuring condition binds by value only (`&e` and `mut e` are E0306).
 - `if x := &e` binds a `&T` to the payload, and `if x := mut e` a `mut T` through which you change it.
 - `e` must be an optional (E0307). For an `E!T`, use [`else`](#else) or [`match`](#match-on-a-result).
 - `if T is u8 { }` tests a type parameter at compile time. See [specialization](#specialization-if-t-is).
 - Used as an expression, an `if` with an `else` gives a value, as an operand too. See [below](#if-match-and-else-as-values).
 
 ```mk
+// verdict: ok
+struct Entry {
+    key: str
+    count: int
+}
+
+export Main(sys: &System): WriteError!void {
+    opt_n: ?int = some(5)
+    if var x := opt_n {
+        x += 10
+        try sys.Print("var {x}\n", (x))
+    }
+    opt_e: ?Entry = some(Entry(key: "hits", count: 3))
+    if Entry(key, ..) := opt_e {
+        try sys.Print("key {key}\n", (key))
+    }
+    opt_pair: ?[2]int = some([4, 7])
+    if var [a, b] := opt_pair {
+        a += b
+        try sys.Print("sum {a}\n", (a))
+    }
+}
+```
+
+```text
+var 15
+key hits
+sum 11
+```
+
+```mk
 // verdict: reject E0307
 Check(n: int): int {
     if x := n { // <- E0307
+        return x
+    }
+    return 0
+}
+```
+
+```mk
+// verdict: reject E0306
+Peek(opt: ?Point): int {
+    if Point(x, ..) := &opt { // <- E0306
         return x
     }
     return 0
@@ -3257,9 +3528,9 @@ Check(n: int): int {
 | `for i, x in xs { }` | The same, with the index `i` |
 | `for x in &xs { }` | For each element, as a `&T` |
 | `for x in mut xs { }` | For each element, as a `mut T` |
-| `for (a, b) in xs { }` | For each element, taken apart by field name |
-| `for x in it { }` | For each value an iterator gives |
-| `for x := e { }` | While the optional `e` is `some` |
+| `for (a, ..) in xs { }` | For each element, destructured by record, struct (`S(a, ..)`), or array (`[a, b]`) pattern |
+| `for x in it { }` | For each value an iterator gives (also with destructuring patterns) |
+| `for [var] pat := e { }` | While the optional `e` is `some`, binding a name or destructuring pattern (optionally `var`) |
 | `for cond { }` | While `cond` holds |
 | `for { }` | Forever, until a `break` or `return` |
 | `for name, value in fields(&x) { }` | For each field, at compile time (`mut x` or lockstep `fields(&a, &b)`; [section 11](#fields)) |
@@ -3350,8 +3621,34 @@ a=1 b=2
 - `for i, x in xs` adds the index `i`, an `int`. It works with `&xs` and `mut xs` too.
 - `for x in mut xs` needs `xs` to be a `var` local (E0508) or a `mut` reference (E0507). Each `x` borrows one element; see [disjoint elements](memory.md#r20-disjoint-elements).
 - In a loop header, `mut xs[1..]` reads as `mut` and the shared view `xs[1..]` (E0507). Parenthesize the exclusive sub-slice: `for x in mut (mut xs[1..])`.
-- A record pattern takes each element apart by copy: `for (name, n) in pairs`. With `&` or `mut` it is E0101: write `for p in &pairs` and read `p.name`.
+- A record, struct, or array pattern takes each element apart by value/copy: `for (name, ..) in pairs`, `for Point(x, ..) in pts`, `for [a, b] in rows`, and with an index (`for i, Point(x, ..) in pts`). With `&` or `mut` it is E0101: write `for p in &pairs` and read `p.name`.
 - The loop variable cannot be assigned (E0404).
+
+```mk
+// verdict: ok
+export Main(sys: &System): WriteError!void {
+    pts := [Point(x: 1, y: 2), Point(x: 3, y: 4)]
+    var sx: i32 = 0
+    for Point(x, ..) in pts {
+        sx += x
+    }
+    rows := [[10, 1], [20, 2]]
+    var total := 0
+    for i, [a, b]in rows {
+        total += i * 100 + a + b
+    }
+    recs := [(name: "a", n: 5, extra: true), (name: "b", n: 6, extra: false)]
+    var rn := 0
+    for (n, ..) in recs {
+        rn += n
+    }
+    try sys.Print("{sx} {total} {rn}\n", (sx, total, rn))
+}
+```
+
+```text
+4 133 11
+```
 
 A loop that copies elements that are not plain:
 
@@ -3412,7 +3709,7 @@ got 12
 
 - `it` is evaluated once and taken by value. `for x in &it` and `for x in mut it` are E0301.
 - `x` takes each payload. There is no index form.
-- `x` may be a record pattern: `for (key, value) in m.Iter()`. A record pattern with `&`, `mut`, a range or `fields` is E0101.
+- `x` may be a record, struct, or array destructuring pattern: `for (key, ..) in m.Iter()`, `for Item(id, ..) in items`, `for [a, b] in pairs`. A destructuring pattern with `&`, `mut`, a range or `fields` is E0101.
 - The standard library's iterators, such as `Split`, `Lines` and `Scalars` on a `str` ([strings](#strings-str)) and `Iter` on `Map` and the maps of [`std.coll`](std/coll.md), follow this rule.
 
 ```mk
@@ -3430,10 +3727,23 @@ Loop(b: Bag) {
 
 ### Conditional loops
 
-`for x := e` repeats while the optional `e` is `some`, with `x` bound to the payload. `for cond` repeats while `cond` holds. `for` alone repeats until a `break` or a `return`.
+`for x := e` repeats while the optional `e` is `some`, with `x` bound to the payload; `for var x := e` makes `x` mutable, and `for pat := e` / `for var pat := e` destructures the payload with a record, struct, or array pattern. `for cond` repeats while `cond` holds. `for` alone repeats until a `break` or a `return`.
 
 ```mk
 // verdict: ok
+struct Countdown {
+    n: i32
+}
+
+Countdown.Next(mut self): ?Point {
+    if self.n <= 0 {
+        return none
+    }
+    v := self.n
+    self.n -= 1
+    return some(Point(x: v, y: v * 2))
+}
+
 export Main(sys: &System): WriteError!void {
     var n := 27
     var steps := 0
@@ -3448,16 +3758,22 @@ export Main(sys: &System): WriteError!void {
             break
         }
     }
-    try sys.Print("{steps} {k}\n", (steps, k))
+    var cd := Countdown(n: 3)
+    var sum: i32 = 0
+    for var Point(x, ..) := cd.Next() { // destructuring + var in loop head
+        x += 1
+        sum += x
+    }
+    try sys.Print("{steps} {k} {sum}\n", (steps, k, sum))
 }
 ```
 
 ```text
-111 128
+111 128 9
 ```
 
-- `e` in `for x := e` and `cond` in `for cond` are evaluated again before each pass.
-- The condition is a `bool` (E0301), and `e` an optional (E0307).
+- `e` in `for [var] pat := e` and `cond` in `for cond` are evaluated again before each pass.
+- The condition is a `bool` (E0301), and `e` an optional (E0307). As in [`if`](#if), a destructuring condition binds by value only (`&e` and `mut e` are E0306).
 
 ### `break`, `continue` and labels
 
@@ -3811,8 +4127,8 @@ Twice(n: i32): i32 {
 export Main(sys: &System): WriteError!void {
     small: i32 = 5
     c := sys.args.Len() > 0
-    a := if c { small } else { 1 } // i32, the type of the arm that is not a literal
-    b := Twice(if c { 10 } else { 20 }) // an argument
+    a := if c { small } else { 1 }                  // i32, the type of the arm that is not a literal
+    b := Twice(if c { 10 } else { 20 })             // an argument
     r := (name: if c { "yes" } else { "no" }, n: 1) // a record field
     var d := 0
     d = match b { // the right side of an assignment
@@ -3914,7 +4230,7 @@ Pick(c: bool, n: i32): i32 {
 
 ## 6. Patterns
 
-A pattern describes the shape of a value and names its parts. Patterns appear in three places: the arms of a `match`, a destructuring binding `p := e`, and, with a record pattern, the head of a `for` loop. An array pattern `[a, b]` appears only in a destructuring binding.
+A pattern describes the shape of a value and names its parts. Patterns appear in four places: the arms of a `match`, a destructuring binding `p := e`, an optional-binding condition (`if pat := opt`, `for pat := opt`), and the head of a `for ... in` loop (`for pat in xs`). An array pattern `[a, b]` appears in destructuring bindings, optional-binding conditions, and `for ... in` loop heads.
 
 ```mk
 // verdict: ok
@@ -3938,7 +4254,7 @@ Class(c: char): int {
 | `.Rect(w, h)` | A variant, binding its fields by name |
 | `.Rect(w: width, h: height)` | The same, with new names |
 | `.Move(dx: 0, dy)` | A variant whose field `dx` matches the pattern `0` |
-| `.Empty`, `.Move(dx)` | A variant. Fields left out match anything |
+| `.Empty`, `.Move(dx)`, `.Move(dx, ..)` | A variant. Fields left out (with or without trailing `..`) match anything |
 | `Shape.Rect(w, h)` | A variant, with its enum named |
 | `Vec2(x: 0, y)` | A struct, by its fields |
 | `NotFound(id)`, `NotFound` | An error, in a `match` on an error set |
@@ -4018,7 +4334,7 @@ quit
 ```
 
 - Fields are named, never positional. `dx` alone binds the field `dx`, `dx: step` binds it to `step`, and `dx: 0` matches it against a pattern. A name that is not a field is E0309.
-- Fields may be left out, in any number. A left-out field matches anything. `..` is not written in a `match` (E0101).
+- Fields may be left out, in any number, with or without trailing `..` (`.Move(dx)` and `.Move(dx, ..)` mean the same, and `.Move(..)` ignores every field). When `..` is written, it must be last (E0101). In a by-value `match`, any omitted or `_`-discarded field may be `Plain` or droppable `Unique`, but leaving out or `_`-discarding a `Linear` field (or an unbounded open generic that may be linear) is E0408: bind it by name, or match `&e`.
 - `.Move` leaves out the enum, which the scrutinee's type gives. `Cmd.Move` names it.
 - A bare name with no dot is a [binding](#bindings-and-wildcards), not a variant, and a binding is `snake_case`. So `Quit { ... }`, which would match every value, is E0207: the message offers `.Quit` for the variant.
 
@@ -4099,7 +4415,7 @@ on the x axis
 elsewhere
 ```
 
-- The struct's name is always written. Type arguments are never written: `Both(first: 0)`, not `Both[int](first: 0)` (E0101).
+- The struct's name is always written. Type arguments are never written: `Both(first: 0)`, not `Both[int](first: 0)` (E0101). Trailing `..` is allowed (`Vec2(x: 0, ..)`, `Vec2(..)`) with the same linearity rule as variant patterns: omitted or `_`-discarded fields may be `Plain` or `Unique`, never `Linear` (E0408).
 - Outside the struct's module, a pattern may name only exported fields (E0204). For a sealed struct, only items of its generator invocation may name private fields.
 - A record has no pattern in a `match` (E0101). Take it apart with a [destructuring binding](#destructuring), or compare its fields with `if`.
 
@@ -4159,7 +4475,7 @@ const Yes = true
 
 Op(code: u8): str {
     return match code {
-        OpAdd { "add" } // the value 1
+        OpAdd { "add" }     // the value 1
         OpSub | 3 { "sub" } // a const among literals
         _ { "?" }
     }
@@ -4551,7 +4867,10 @@ Show(n: int, late: bool): int {
 }
 
 export Main(sys: &System): WriteError!void {
-    try sys.Print("{a} {b} {c} {d}\n", (a: Show(5, false), b: Show(-2, false), c: Show(5, true), d: Show(0, false)))
+    try sys.Print(
+        "{a} {b} {c} {d}\n",
+        (a: Show(5, false), b: Show(-2, false), c: Show(5, true), d: Show(0, false)),
+    )
 }
 ```
 
@@ -4620,15 +4939,18 @@ Divide(n: int, d: int): (q: int, r: int) {
 }
 
 export Main(sys: &System): WriteError!void {
-    (q, r) := Divide(17, 5) // a record, by field name
+    (q, r) := Divide(17, 5)             // a record, by field name
     (r: rest, q: whole) := Divide(9, 4) // renamed, in any order
     v := Vec2(x: 1, y: 2)
-    Vec2(x, y) := v // a struct
+    Vec2(x, y) := v          // a struct
     var Vec2(x: vx, ..) := v // .. skips the rest; var makes vx assignable
     vx += 10
     s := Segment(start: v, stop: Vec2(x: 5, y: 6), label: "s")
     Segment(start: Vec2(x: sx, y: _), stop, ..) := s // nested
-    try sys.Print("{q} {r} {whole} {rest} {x} {y} {vx} {sx} {stop.x}\n", (q, r, whole, rest, x, y, vx, sx, stop))
+    try sys.Print(
+        "{q} {r} {whole} {rest} {x} {y} {vx} {sx} {stop.x}\n",
+        (q, r, whole, rest, x, y, vx, sx, stop),
+    )
 }
 ```
 
@@ -4637,15 +4959,63 @@ export Main(sys: &System): WriteError!void {
 ```
 
 - A record pattern `(a, b)` names fields, not positions, so `(b, a) := e` binds the same values. A name that is not a field is E0309.
-- A destructure names every field, or ends with `..` to skip the rest (E0305). Only the outermost pattern may end with `..`: a nested struct pattern names every field, with `_` for those you skip.
-- A struct with no fields is taken apart by `T() := e`, which names every field: it is how a [`linear`](#linear-and-view-structs) struct with no fields is consumed. Any other pattern that names nothing, `()`, `[]` or `T(..)`, is E0101.
-- A field skipped by `..` must be plain (E0408), because skipping it would drop it.
+- A destructure names every field, or ends with `..` to skip the rest (E0305). Nested struct patterns may end with `..` as well: `Segment(start: Vec2(x: sx, ..), stop, ..) := s`. When `..` is written, it must be last (E0101).
+- A struct with no fields is taken apart by `T() := e`, which names every field: it is how a [`linear`](#linear-and-view-structs) struct with no fields is consumed. `T(..) := e` consumes any struct whose fields are all non-linear (including a `linear struct` whose fields are plain or unique). Any unnamed pattern that names nothing — `()`, `(..)`, or `[]` — is E0101.
+- A field skipped by `..` or discarded with `_` may be `Plain` or droppable `Unique` (such as `List[int]`), and is strictly forbidden from being `Linear` or an unbounded open generic parameter (E0408).
 - Destructuring moves the value, or copies it if it is plain. It is how a method that takes `self` consumes a [`linear`](#linear-and-view-structs) struct. Each nested struct pattern consumes the linear struct it names, including when its bindings copy plain fields.
 - `var` before the pattern makes every binding `var`.
 - A pattern that can fail, such as a literal, is E0306. Use `match`.
 - Only a record, a struct or an array pattern destructures. A variant, an error's, `some`, `ok` or `err` pattern on the left of `:=` is E0306: take an enum or an optional apart with `match`, or an optional with `if v := o`. An error is read by its fields (`e.code`) or taken apart with `match e { Bad(code) { ... } }`. When the value may be one of several errors, `match` is the only form, with an arm for each of them or `_`.
 - Outside the struct's module, a struct with private fields cannot be destructured, even with `..` (E0204). For a sealed struct, only items of its generator invocation may destructure it if it has private fields.
-- A `for` loop may destructure each element with a record pattern: `for (key, value) in m.Iter()`. A struct pattern there is E0101. See [`for`](#for-loops).
+- `if`, `for pat := opt`, and `for pat in xs` accept record, struct, and array destructuring patterns too, including `..` on record and struct patterns. See [`if`](#if) and [`for`](#for-loops).
+
+Skipping droppable `Unique` fields, nested `..`, `Foo(..) := x`, and `..` in `match`:
+
+```mk
+// verdict: ok
+struct Bag {
+    name: str
+    items: List[int]
+}
+
+struct Outer {
+    bag: Bag
+    tag: int
+}
+
+linear struct Receipt {
+    id: int
+    items: List[int]
+}
+
+Receipt.Discard(self) {
+    Receipt(..) := self // consumes linear struct whose fields are Plain/Unique
+}
+
+enum Msg {
+    Data(id: int, items: List[int])
+    Done
+}
+
+export Main(sys: &System): OutOfMemory|WriteError!void {
+    var xs := List[int].New(sys.arena)
+    try xs.Push(7)
+    o := Outer(bag: Bag(name: "k", items: xs), tag: 1)
+    Outer(bag: Bag(name, ..), ..) := o // nested .. skips Unique List[int]
+    r := Receipt(id: 9, items: List[int].New(sys.arena))
+    r.Discard()
+    m := Msg.Data(id: 4, items: List[int].New(sys.arena))
+    id := match m {
+        .Data(id, ..) { id } // .. in match skips Unique field
+        .Done { 0 }
+    }
+    try sys.Print("{name} {id}\n", (name, id))
+}
+```
+
+```text
+k 4
+```
 
 An array pattern `[a, b] := xs` takes a fixed array `[N]T` apart by position: the i-th name binds element i. It is how a function consumes an array of [linear](#linear-and-view-structs) values, whose elements cannot be moved out one at a time (`xs[0]` is E0409, see [R4](memory.md#r4-places-and-moves-out-of-them)).
 
@@ -4705,8 +5075,8 @@ A destructure that can fail:
 ```mk
 // verdict: reject E0306
 struct Vec2 {
-    x: int
-    y: int
+    export x: int
+    export y: int
 }
 
 OnAxis(v: Vec2): int {
@@ -4720,8 +5090,8 @@ A destructure that leaves out a field without `..`:
 ```mk
 // verdict: reject E0305
 struct Vec2 {
-    x: int
-    y: int
+    export x: int
+    export y: int
 }
 
 X(v: Vec2): int {
@@ -4730,18 +5100,37 @@ X(v: Vec2): int {
 }
 ```
 
-A skipped field that is not plain:
+Skipping or discarding a `Linear` field or an unbounded open generic field with `..` or `_` is E0408:
 
 ```mk
 // verdict: reject E0408
-struct Bag {
-    name: str
-    items: List[int]
+linear struct Lease {
+    id: int
 }
 
-Name(b: Bag): str {
-    Bag(name, ..) := b // <- E0408
+struct Session {
+    name: str
+    lease: Lease
+}
+
+struct Boxed[T] {
+    tag: int
+    value: T
+}
+
+Name(s: Session): str {
+    Session(name, ..) := s // <- E0408
     return name
+}
+
+DropLease(s: Session): str {
+    Session(name, lease: _) := s // <- E0408
+    return name
+}
+
+TagOnly[T](b: Boxed[T]): int {
+    Boxed(tag, ..) := b // <- E0408
+    return tag
 }
 ```
 
@@ -4749,18 +5138,18 @@ Name(b: Bag): str {
 
 | Code | Name | Reported for |
 |---|---|---|
-| E0101 | syntax | `..` in a `match` pattern; alternatives that bind names; a record as a pattern; type arguments in a pattern; a struct pattern in a `for` head; anything but a name in an array pattern; a destructure that names nothing but a struct with no fields ([destructuring](#destructuring)) |
+| E0101 | syntax | `..` not last in a pattern; alternatives that bind names; a record as a `match` pattern; type arguments in a pattern; anything but a name in an array pattern; an unnamed destructure `()`, `(..)` or `[]` ([destructuring](#destructuring)) |
 | E0204 | not-exported | A pattern naming a private field or a destructure of a struct with private fields outside the module or sealed output that owns it |
 | E0206 | duplicate-name | A binding that shadows a local, a parameter or a const generic ([bindings](#bindings-and-wildcards)) |
 | E0207 | naming | A binding that is not `snake_case`, often a variant written without its dot or a const that is not in scope ([variants](#variant-patterns), [bindings](#bindings-and-wildcards)) |
 | E0208 | unused | A binding that is never used ([bindings](#bindings-and-wildcards)) |
 | E0301 | type-mismatch | A pattern whose type is not the value's, such as `.Move(dx: "x")`; a const of a type a literal cannot have ([literals](#literal-patterns)); an array pattern on a value that is not an array of known length, or a record pattern on an array ([destructuring](#destructuring)) |
 | E0305 | field-names | A destructure that neither names every field nor ends with `..`; an array pattern that does not name every element ([destructuring](#destructuring)) |
-| E0306 | non-exhaustive | A `match` that misses values; a destructure that can fail ([exhaustiveness](#exhaustiveness)) |
+| E0306 | non-exhaustive | A `match` that misses values; a destructure that can fail; a destructuring `if`/`for` condition on `&e` or `mut e` ([exhaustiveness](#exhaustiveness)) |
 | E0308 | no-operator | A float literal or a float const as a pattern ([literals](#literal-patterns)) |
 | E0309 | record-names | A field name the type does not have ([variants](#variant-patterns)) |
 | E0315 | empty-range | A range whose low end is not below its high end ([ranges](#range-patterns)) |
-| E0408 | not-plain | A field skipped by `..` that is not plain ([destructuring](#destructuring)) |
+| E0408 | not-plain | A `Linear` or unbounded generic field skipped by `..` or discarded with `_` ([destructuring](#destructuring)) |
 
 ## 7. Expressions
 
@@ -4777,7 +5166,7 @@ An expression computes a value: a literal, a name, an operator applied to operan
 export Main(sys: &System): WriteError!void {
     a := 1 + 2 * 3 << 1 // * and << bind alike, left to right: 1 + ((2 * 3) << 1)
     flags: u8 = 0b0110
-    set := flags & 0b0100 != 0 // & binds tighter than !=, unlike C
+    set := flags & 0b0100 != 0  // & binds tighter than !=, unlike C
     in_range := 0 < a && a < 20 // comparisons do not chain
     try sys.Print("{a} {set} {in_range}\n", (a, set, in_range))
 }
@@ -4966,7 +5355,7 @@ impl Eq for Pair {
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     lt := "Apple" < "apple" // by bytes: 'A' is 0x41, 'a' is 0x61
-    eq := "ab" == "ab" // by content
+    eq := "ab" == "ab"      // by content
     d := Color.Red != Color.Green
     p := Pair(a: 1, b: 2).Eq(&Pair(a: 1, b: 2)) // other types: .Eq
     approx := 0.1 + 0.2 == 0.3
@@ -5014,7 +5403,7 @@ Loud(sys: &System, name: str): bool {
 
 export Main(sys: &System): WriteError!void {
     a := false && Loud(sys, "and") // not evaluated
-    b := true || Loud(sys, "or") // not evaluated
+    b := true || Loud(sys, "or")   // not evaluated
     c := true && Loud(sys, "evaluated")
     try sys.Print("{a} {b} {c}\n", (a, b, c))
 }
@@ -5046,7 +5435,7 @@ Counter.Get(&self): int {
 }
 
 Reset(c: mut Counter) {
-    c.n = 0 // a field through a reference: no * needed
+    c.n = 0  // a field through a reference: no * needed
     c.Bump() // a method through a reference
 }
 
@@ -5069,6 +5458,7 @@ export Main(sys: &System): WriteError!void {
 ```
 
 - `r.f` and `r.M()` reach through any number of references ([references](#references-t-and-mut-t)). A method call borrows or moves its receiver as its `self` mode says ([methods](#methods)).
+- When a concrete reference or slice type (`&U`, `mut U`, `[]U`, or `mut []U`) is expected, `&e` and `mut e` reborrow directly from `mut U`, `&U`, `mut []U`, `&[N]U`, or `mut [N]U` without writing `*`. With no expected type or a generic one, `&e` and `mut e` form references to references (`&&T`, `mut &T`), while `&*e` and `mut *e` remain valid everywhere (and required for raw pointers `*T` and open generics). See [references](#references-t-and-mut-t).
 - `xs[i].M()`, where `M` takes `mut self`, borrows `mut xs[i]`, as `xs[i].f = v` does.
 - What a borrow allows, and for how long, is [the memory model](memory.md#r5-the-conflict-table)'s subject. `*p` on a raw pointer is [unsafe](#14-unsafe-and-c).
 
@@ -5078,7 +5468,7 @@ export Main(sys: &System): WriteError!void {
 
 ```mk
 // verdict: ok
-Zero(xs: mut []int) {
+ZeroSlice(xs: mut []int) {
     for x in mut xs {
         *x = 0
     }
@@ -5095,8 +5485,8 @@ Sum(xs: []int): int {
 export Main(sys: &System): OutOfMemory|WriteError!void {
     var xs := [1, 2, 3, 4, 5]
     i: u8 = 1
-    a := xs[i] // any integer type can index
-    Zero(mut xs[3..]) // an exclusive view of the last two elements
+    a := xs[i]             // any integer type can index
+    ZeroSlice(mut xs[3..]) // an exclusive view of the last two elements
     xs[0] = 9
     head := xs[..2] // a shared view of the first two
     n := head.Len()
@@ -5150,9 +5540,9 @@ struct Span {
 }
 
 export Main(sys: &System): WriteError!void {
-    primes := [2, 3, 5, 7] // an array: [4]int
-    small: [3]u8 = [1, 2, 3] // the expected type sets the element type
-    zeros := [0; 8] // eight zeros
+    primes := [2, 3, 5, 7]       // an array: [4]int
+    small: [3]u8 = [1, 2, 3]     // the expected type sets the element type
+    zeros := [0; 8]              // eight zeros
     span := Span(from: 2, to: 5) // a struct: every field, by name
     from := 9
     r := (from, len: 4) // a record: (from: from, len: 4)
@@ -5171,8 +5561,10 @@ export Main(sys: &System): WriteError!void {
 | `[a, b, c]` | An array `[3]T`. Without an expected type, `T` is the first element's type, and every element has it (E0301) |
 | `[e; n]` | An array of `n` copies of `e`. `n` is a compile-time constant (E0705) and `e` is plain (E0408) |
 | `[]` | An empty array. It needs an expected type (E0711) |
-| `Point(x: 1, y: 2)` | A struct. Every field is named, none has a default (E0305). See [structs](#structs) |
-| `Shape.Circle(r: 1.0)`, `Color.Red` | An enum value |
+| `Point(x: 1, y: 2)`, `Point(x, y: e)` | A struct. Fields are named, with shorthand `x` for `x: x` when the value is an identifier of the same name (E0305 for missing or non-identifier positional args). See [structs](#structs) |
+| `Point(x: 1, ..zero)`, `Point(..zero)` | A struct with omitted zero-valid fields filled with zero bytes ([zero-valid types](#zero-valid-types)) |
+| `Zero[T]()`, `Zero()` | The all-zero value of a zero-valid type `T` ([zero-valid types](#zero-valid-types)) |
+| `Shape.Circle(r: 1.0)`, `Shape.Circle(r)`, `Color.Red` | An enum value (supports field shorthand and `..zero` too) |
 | `(a: 1, b: x)` | A record. Fields are named |
 | `(a, b: e)` | A bare name `a` is short for `a: a`. So `(x)` is the record `(x: x)` |
 
@@ -5289,7 +5681,7 @@ ByDistance(xs: mut []int, origin: int) {
 }
 
 export Main(sys: &System): WriteError!void {
-    a := Apply(Double, 5) // a declared function as a value
+    a := Apply(Double, 5)                           // a declared function as a value
     b := Apply(fn(n: int): int { return n + 1 }, 5) // a literal that captures nothing
     var f: fn(int): int = Double
     f = fn(n: int): int { return -n }
@@ -5503,7 +5895,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     q := p // Pos is plain: a copy, and p stays usable
 
     t := Ticket(id: 7)
-    u := t // Ticket is linear: t moves into u and cannot be used again
+    u := t          // Ticket is linear: t moves into u and cannot be used again
     n := u.Redeem() // u must be consumed: dropping it is a compile error
 
     var names := Names(all: List[str].New(sys.arena))
@@ -5660,7 +6052,7 @@ line 4
 - A payload holds no other reference, so no slice, `&T`, `mut T`, or view struct (E0408).
 - Any `str` anywhere inside an error payload holds only a static string: a literal, a `const`, a global, or a `str` a function returns that comes from none of its parameters. Building or mutating an error with any other `str` (including inside `?str`, `[N]str`, or a plain struct), or taking a `mut` borrow of a `str`-containing payload part, is E0605. An error never borrows from the function that failed, so it can always travel up the stack and into another task. To carry text made at run time, use a fixed array and a length, `error BadName(name: [16]u8, len: int)`, or a position or an id from which the caller formats the message.
 - Since an error's `str` payload is static, reading a `str` field or compound containing only static `str` gives a value that borrows nothing, even through a reference: for `e: &Bad`, `e.msg` (or `e.pos.name`) outlives `e`. A `match mut` on a `str`-bearing field binds mutably (`E0605`): bind the error, as `err(e)`, and read it.
-- Construction names every field, `BadByte(offset: 3, value: 200)`, as for a struct (E0305).
+- Construction names every field, `BadByte(offset: 3, value: 200)`, with field shorthand (`BadByte(offset, value)`) and trailing `..zero` for zero-valid omitted fields (`BadByte(value: 200, ..zero)`), as for a struct (E0305).
 - An error has no type parameters: a type `Bad[int]` and a method's prefix `Bad[T].M` are E0304.
 - An error takes methods and `Type.Name` functions, declared in its module as for a struct ([methods](#methods)). Its `Format` is the compiler's impl method, so a method named `Format` is E0206. An error set of more than one error has no methods but `Format`.
 
@@ -6084,15 +6476,26 @@ At(xs: []int): int {
 
 ### `else`
 
-`e else { ... }` handles a failure where it happens. When `e` succeeds, the result is its value. When it fails, the block runs. `else` works on `E!T` and on an optional `?T`, where `none` is the failure.
+`e else { ... }` handles a failure where it happens. When `e` succeeds, the result is its value. When it fails, the handler runs. `else` works on `E!T` and on an optional `?T`, where `none` is the failure.
+
+For a single control-transfer statement, braces are not needed:
+
+| Form | Meaning | Runs `onerr` on `E!T`? |
+|---|---|---|
+| `expr else [err] return [v]` | Return from the function on failure | No (a `return` skips `onerr`, runs `defer`) |
+| `expr else [err] fail e` | Fail the function with `e` | Yes |
+| `expr else [err] break [label]` | Leave the enclosing (or labelled) loop | Yes (No on `?T`) |
+| `expr else [err] continue [label]` | Start the next iteration of the loop | Yes (No on `?T`) |
+| `expr else [err] { ... }` | Braced fallback expression (`x := opt else { default }`) or multi-statement handler | Only if the block exits via `fail`, `try`, `break`, or `continue` |
 
 ```mk
 // verdict: ok
 error Missing(key: int)
+error Wrapped(key: int)
 
 Lookup(key: int): Missing!int {
     if key > 3 {
-        fail Missing(key: key)
+        fail Missing(key)
     }
     return key * 100
 }
@@ -6101,8 +6504,18 @@ Save(key: int): Missing!void {
     _ = try Lookup(key)
 }
 
+FetchOrDefault(key: int): int {
+    v := Lookup(key) else return -1 // bare else return
+    return v
+}
+
+FetchWrapped(key: int): Wrapped!int {
+    v := Lookup(key) else e fail Wrapped(key: e.key + 1) // bare else fail with binding
+    return v
+}
+
 export Main(sys: &System): WriteError!void {
-    // as a value: the block's last line is the value
+    // braced fallback expression: the block's last line is the value
     a := Lookup(7) else { 0 }
 
     // with a binding: e holds the error
@@ -6119,29 +6532,36 @@ export Main(sys: &System): WriteError!void {
     // ignore the error of an E!void on purpose
     Save(6) else {}
 
-    // leave a loop from the handler
+    // single-statement break and continue (labelled or unlabelled)
     var sum := 0
-    for key in 1..10 {
-        v := Lookup(key) else {
-            break
-        }
+    scan: for key in 1..10 {
+        v := Lookup(key) else break scan
         sum += v
     }
-    try sys.Print("{a} {b} {sum}\n", (a, b, sum))
+    var skips := 0
+    for key in 1..6 {
+        v := Lookup(key) else continue
+        skips += v
+    }
+    d := FetchOrDefault(8)
+    w := FetchWrapped(4) else e { e.key }
+    try sys.Print("{a} {b} {sum} {skips} {d} {w}\n", (a, b, sum, skips, d, w))
 }
 ```
 
 ```text
 using a default for Missing(key: 9)
 not saved: Missing(key: 5)
-0 -1 600
+0 -1 600 600 -1 5
 ```
 
-- `e else x { ... }` binds the error to `x` inside the block. On a `?T` there is no error to bind (E0307).
-- Where a value is needed, the block's last line is that value. A block that ends in `return`, `fail`, `break`, `continue` or a call returning `never`, such as `Panic`, needs no value. Any other last line is E0803.
+- `e else x { ... }` and `e else x return|fail|break|continue ...` bind the error to `x` inside the branch. On a `?T` there is no error to bind (E0307).
+- Single-statement failure branches apply only to the four control-transfer statements `return`, `fail`, `break`, and `continue`. A fallback value always uses braces: `x := opt else { default }`.
+- Where a value is needed, a braced block's last line is that value. A branch that ends in `return`, `fail`, `break`, `continue` or a call returning `never`, such as `Panic`, needs no value. Any other last line in a braced block is E0803.
 - As a statement, `else` is allowed on `E!void`. On an `E!T` with a value, the value must be used: `F() else {}` drops it (E0209). Write `_ = F() else { 0 }` to discard it.
 - `F() else {}` with an empty block ignores the error. Write it only where the failure does not matter, and say why in a comment.
-- The block may `try`, `fail` and `return`. A `break` or `continue` out of the handler leaves its loop as usual and counts as an error exit for [`onerr`](#cleanup-on-the-error-path-onerr).
+- A bare `else return` stops before a line break or an enclosing delimiter (`,`, `)`, `]`, `{`, `else`, `..`), so `x := F() else return` in a `void` function never consumes the next statement.
+- `else return [v]` is a normal return and skips `onerr` (running `defer` only); `else fail e` and an `else break` / `else continue` leaving an `E!T` handler are error exits and run `onerr`. On an optional `?T`, `else break` and `else continue` are not error exits and do not run `onerr`. See [`onerr`](#cleanup-on-the-error-path-onerr).
 
 ```mk
 // verdict: reject E0803
@@ -6341,7 +6761,7 @@ defer 1
 caller saw Bad
 ```
 
-An error exit is a `fail`, a `try` that passes an error on, or a `break` or `continue` that leaves the block from inside an `else` handler. A `return` is never an error exit, even in a function that can fail:
+An error exit is a `fail`, a `try` that passes an error on, or a `break` or `continue` that leaves the block from inside an `E!T` `else` handler (braced or single-statement). A `return` (including `else return`) is never an error exit, even in a function that can fail, and leaving a loop from a `?T` `else` handler (`opt else break`) is not an error exit either:
 
 ```mk
 // verdict: ok
@@ -6358,9 +6778,7 @@ export Main(sys: &System): WriteError!int {
     var total := 0
     for i in 0..5 {
         onerr sys.Print("onerr at {i}\n", (i)) else {}
-        v := Get(i) else {
-            continue // an error exit of the loop body
-        }
+        v := Get(i) else continue // an error exit of the loop body: runs onerr
         if i == 3 {
             return 7 // not an error exit: the onerr does not run
         }
@@ -6762,7 +7180,7 @@ Heavier[T: Weight](a: &T, b: &T): bool {
 }
 
 export Main(sys: &System): WriteError!void {
-    x := Heavier(&Apple(g: 120), &Apple(g: 180)) // T is Apple
+    x := Heavier(&Apple(g: 120), &Apple(g: 180))                             // T is Apple
     y := Heavier(&Crate(apples: 4, empty: 900), &Crate(apples: 9, empty: 0)) // T is Crate
     try sys.Print("{x} {y}\n", (x, y))
 }
@@ -6782,7 +7200,7 @@ false true
 | `interface I { M(&self): int }` | An interface: methods a type can implement |
 | `impl I for T { ... }` | `T` implements `I` |
 | `impl[T: Eq] I for Box[T] { ... }` | Every `Box[T]` with `T: Eq` implements `I` |
-| `Plain`, `Send`, `Share`, `Freeze`, `Fields[B]` | Built-in bounds the compiler computes from a type's fields |
+| `Plain`, `Send`, `Share`, `Freeze`, `Zero`, `Fields[B]` | Built-in bounds the compiler computes from a type's fields |
 | `if T is u8 { ... }` | A branch for one type argument |
 | `F[i32]`, `Queue[i32].Push` | One instance of a generic, as a `fn` value |
 
@@ -6808,9 +7226,9 @@ Nothing[T](): ?T {
 
 export Main(sys: &System): WriteError!void {
     nums := [4, 9, 4]
-    a := Occurs(nums[..], &4) // T inferred from the arguments: int
+    a := Occurs(nums[..], &4)                   // T inferred from the arguments: int
     b := Occurs[f64]([1.5, 0.5, 1.5][..], &1.5) // T written out
-    c: ?str = Nothing() // T inferred from the expected type: str
+    c: ?str = Nothing()                         // T inferred from the expected type: str
     empty := c.IsNone()
     try sys.Print("{a} {b} {empty}\n", (a, b, empty))
 }
@@ -7154,7 +7572,7 @@ A body that meets its bounds compiles for every type argument that meets them. T
 
 ### Built-in bounds
 
-Five bounds are not interfaces: the compiler computes them from a type's fields. `impl Plain`, `impl Freeze`, and `impl Fields[B]` are E0704. `Send` and `Share` can be asserted only with `unsafe impl` in a module that `pkg.mk` lists in `unsafe_modules` ([section 14](#14-unsafe-and-c)); a plain `impl Send` is E1101.
+Six bounds are not interfaces: the compiler computes them from a type's fields. `impl Plain`, `impl Freeze`, `impl Zero`, and `impl Fields[B]` are E0704. `Zero` holds for every [zero-valid type](#zero-valid-types) and composes with `Fields[Zero]`. `Send` and `Share` can be asserted only with `unsafe impl` in a module that `pkg.mk` lists in `unsafe_modules` ([section 14](#14-unsafe-and-c)); a plain `impl Send` is E1101.
 
 | Bound | `T` meets it when | See |
 |---|---|---|
@@ -7163,6 +7581,49 @@ Five bounds are not interfaces: the compiler computes them from a type's fields.
 | `Share` | A `&T` may be shared with another task | [section 12](#12-concurrency) |
 | `Freeze` | `T` has no interior mutability (`Cell`, `Mutex`, `Chan`, `Arena`, `Scope`, `mut view`, or references/slices reaching them), allowing higher-order callbacks under [R16](memory.md#r16-globals) | [R16](memory.md#r16-globals) |
 | `Fields[B]` | Every exported field of `T` meets `B`, so `fields(&x)` / `fields(mut x)` can visit them. A C import's struct with a function-pointer field meets none outside its binding module, in `unsafe` or not ([C imports](#c-imports)) | [`fields`](#fields) |
+| `Zero` | All-zero bytes are a valid value of `T`, allowing `Zero[T]()`, `Zero()`, `..zero` on omitted fields of type `T`, and `Fields[Zero]` over exported zero-valid fields | [zero-valid types](#zero-valid-types) |
+
+```mk
+// verdict: ok
+struct Metrics {
+    export hits: u64
+    export misses: u64
+}
+
+ClearFields[T: Fields[Zero]](x: mut T) {
+    for _, v in fields(mut *x) {
+        *v = Zero()
+    }
+}
+
+export Main(sys: &System): WriteError!void {
+    var m := Metrics(hits: 5, misses: 2)
+    ClearFields(mut m)
+    try sys.Print("{m.hits} {m.misses}\n", (m))
+}
+```
+
+```text
+0 0
+```
+
+```mk
+// verdict: reject E0701
+struct Labeled {
+    export name: str
+    export count: int
+}
+
+ClearFields[T: Fields[Zero]](x: mut T) {
+    for _, v in fields(mut *x) {
+        *v = Zero()
+    }
+}
+
+BadClear(x: mut Labeled) {
+    ClearFields(mut x) // <- E0701
+}
+```
 
 ```mk
 // verdict: ok
@@ -7574,9 +8035,9 @@ Width(const w: int): int {
 export Main(sys: &System): WriteError!void {
     m := Matrix[Rows, Rows + 1].Zero() // a 2 by 3 matrix
     rows := m.Rows()
-    a := Pad("ab", Default) // a named const
-    b := Pad("ab", Opts(width: 10, fill: 32)) // a struct literal of constants
-    c := Speed(Mode.Fast) // a variant without a payload
+    a := Pad("ab", Default)                    // a named const
+    b := Pad("ab", Opts(width: 10, fill: 32))  // a struct literal of constants
+    c := Speed(Mode.Fast)                      // a variant without a payload
     d := Width(int(Small) * 2 + SizeOf[u32]()) // an expression of constants
     try sys.Print("{rows} {a} {b} {c} {d}\n", (rows, a, b, c, d))
 }
@@ -8088,7 +8549,7 @@ main.mk:10:7: E0902 fuel-exhausted: compile-time evaluation ran out of fuel afte
 - `fuel` also follows a `gen` line: `gen derive.Eq(Big) fuel 10_000_000`.
 - The fuel is a number literal or a named constant, `fuel Limit`; any other expression is E0705. A gen line runs before its module's consts are evaluated, so its named constant comes from another module (E0908, [the stage rule](#the-stage-rule)).
 - An evaluation's frames, measured at the target's layout, may hold 1 MiB, or a quarter of the stated fuel in bytes when that is more, up to 256 MiB. Deeper recursion is the `stack limit` panic, reported as E0901.
-- A const's or global's own value is not recursion: its initializer's frames may hold 1 MiB plus eight times the value's size, up to 256 MiB, and its fuel is at least two steps per byte of the value. That is room for the value built in the initializer or in the functions it calls, two calls deep. So a table of megabytes, `var T: [1 << 21]u64 = mem.Zeroed[[1 << 21]u64]()`, `[7; 1 << 21]` or `Build()`, needs no `fuel`, which a global cannot state. A loop that fills it is work beyond that: compute the table in a `const` with a `fuel`, and initialize the global from that const. Another initializer that reads part of a large const, `const N: u64 = T[9]`, copies the whole const into its own frame, so that read is held to its own limits: index a large table at run time.
+- A const's or global's own value is not recursion: its initializer's frames may hold 1 MiB plus eight times the value's size, up to 256 MiB, and its fuel is at least two steps per byte of the value. That is room for the value built in the initializer or in the functions it calls, two calls deep. So a table of megabytes, `var T: [1 << 21]u64 = Zero()`, `[7; 1 << 21]` or `Build()`, needs no `fuel`, which a global cannot state. A loop that fills it is work beyond that: compute the table in a `const` with a `fuel`, and initialize the global from that const. Another initializer that reads part of a large const, `const N: u64 = T[9]`, copies the whole const into its own frame, so that read is held to its own limits: index a large table at run time.
 
 ### The stage rule
 
@@ -8730,7 +9191,7 @@ Count(xs: []int): int {
 
 export Main(sys: &System): Canceled|WriteError!void {
     ticks := try Tick(sys.io, 3) // an ordinary call
-    try sys.io.Yield() // let other tasks run
+    try sys.io.Yield()           // let other tasks run
     xs := [4, 5, 6]
     n := Count(xs[..])
     try sys.Print("{ticks} ticks, {n} items\n", (ticks, n))
@@ -8766,7 +9227,7 @@ export Main(sys: &System): WriteError!void {
         outer.go Fill(mut a, 1)
         scope inner := sys.io.Scope() { // scopes nest
             inner.go Fill(mut b, 2)
-        } // waits for inner's task only
+        }          // waits for inner's task only
         c = b + 10 // b is ready here
     } // waits for outer's task
     try sys.Print("{a} {b} {c}\n", (a, b, c))
@@ -8815,7 +9276,7 @@ export Main(sys: &System): WriteError!void {
     var sq := 0
     f := Square
     scope s := sys.io.Scope() {
-        s.go t.Add(5) // a method call
+        s.go t.Add(5)         // a method call
         s.go f(3 + 4, mut sq) // a fn value; 3 + 4 is computed here, in the parent
     }
     total := t.total
@@ -8904,14 +9365,14 @@ Check(io: Io, n: int, ms: i64): Bad|Canceled!void {
 }
 
 Both(io: Io): Bad|Canceled!void {
-    try scope s := io.ScopeOf[Bad|Canceled]() {
+    try scope s := io.ScopeOf[Bad | Canceled]() {
         s.go Check(io, 1, 30)
         s.go Check(io, 2, 10) // fails first and cancels the other
     }
 }
 
 BodyFails(io: Io): Bad|Late|Canceled!void {
-    try scope s := io.ScopeOf[Bad|Canceled]() {
+    try scope s := io.ScopeOf[Bad | Canceled]() {
         s.go Check(io, 3, 1000)
         fail Late // the body's own error cancels the task too
     }
@@ -9197,7 +9658,7 @@ Scratch(a: &Arena) {
 Run(sys: &System, a: &Arena) {
     scope s := sys.io.Scope() {
         s.go Report(sys) // <- E1002
-        s.go Scratch(a) // <- E1002
+        s.go Scratch(a)  // <- E1002
     }
 }
 ```
@@ -9255,7 +9716,7 @@ Workers(io: Io, jobs: &Chan[int], results: &Chan[int]) {
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     a := sys.heap.Alloc()
-    jobs := try Chan[int].New(a, 2) // room for two values
+    jobs := try Chan[int].New(a, 2)    // room for two values
     results := try Chan[int].New(a, 0) // each Send waits for a Recv
     var total := 0
     scope s := sys.io.Scope() {
@@ -9417,7 +9878,7 @@ export Main(sys: &System): WriteError!void {
         s.CancelAfter(time.Millis(20))
         s.go Wait(sys.io, mut c)
         sys.io.Sleep(time.Seconds(10)) else {} // the body is cancelled too
-        expired = s.Expired() // the deadline, not Cancel, ended it
+        expired = s.Expired()                  // the deadline, not Cancel, ended it
     }
     try sys.Print("{c}, expired: {expired}\n", (c, expired))
 
@@ -9473,7 +9934,7 @@ export Main(sys: &System): WriteError!void {
         s.Cancel()
         Flush(sys.io, mut plain) // cancelled with s
         m := sys.io.NoCancel()
-        Flush(m, mut masked) // ignores s
+        Flush(m, mut masked)   // ignores s
         scope t := m.Scope() { // a new boundary under the mask
             t.CancelAfter(time.Millis(1))
             Flush(m, mut bounded) // t's own deadline applies
@@ -9975,7 +10436,7 @@ export extern MkEntry(): never {
         n += i
     }
     Assert(n == 45) // a failed check calls MkPanicHook if the program defines one, else traps
-    for {} // the entry never returns
+    for {}          // the entry never returns
 }
 ```
 
@@ -10476,7 +10937,13 @@ const Package = pkg.Package(
     name: "cdemo",
     bins: [pkg.Bin(name: "cdemo", root: "src", subsystem: "console")],
     c_sources: [pkg.CSource(path: "c/geom.c", flags: [])], // defines geom_dist2
-    c_imports: [pkg.CImport(name: "geom", headers: ["c/geom.h"], defines: [], macros: ["int GEOM_MAX(int a, int b)"], vendor: false)],
+    c_imports: [pkg.CImport(
+        name: "geom",
+        headers: ["c/geom.h"],
+        defines: [],
+        macros: ["int GEOM_MAX(int a, int b)"],
+        vendor: false,
+    )],
     unsafe_modules: ["src"],
 )
 ```
@@ -10531,7 +10998,7 @@ How C declarations appear in Mk:
 
 - Types and constants become PascalCase, and fields snake_case. Functions keep their C names. Each declaration's C form is in a comment above it.
 - A COM-style struct (whose first field is `lp_vtbl: *Vtbl`, where `Vtbl` holds function pointers whose first parameter is `*Self`) emits one `&self` method per vtable slot (`(*device).GetNodeCount()`). Because safe code could forge `lp_vtbl`, calling or naming the method outside `unsafe` is E1101.
-- A struct is made by naming every field, or zeroed whole as C's `= {0}` does with [`mem.Zeroed`](#zero-valid-types): `mem.Zeroed[geom.GeomPoint]()`. A C struct's fields (integers, floats, raw pointers, `?fn`, arrays, nested structs, a union's bytes, bitfield units) are all zero-valid, so it needs no `unsafe`. In a struct, a non-bitfield member or a zero-width bitfield separates bitfield runs. The units for separate runs never overlap.
+- A struct is made by naming every field, with trailing `..zero` for zeroed fields, or zeroed whole as C's `= {0}` does with [`Zero`](#zero-valid-types): `Zero[geom.GeomPoint]()` (or `mem.Zeroed[geom.GeomPoint]()`). A C struct's fields (integers, floats, raw pointers, `?fn`, arrays, nested structs, a union's bytes, bitfield units) are all zero-valid, so it needs no `unsafe`. In a struct, a non-bitfield member or a zero-width bitfield separates bitfield runs. The units for separate runs never overlap.
 - `mk cimport` prints, for each import, how many declarations it bound and which it skipped and why. `--skipped` lists every skipped declaration with its kind and reason; `--why <name>` explains how a single C name was bound or why it was skipped. It writes the translation to `gen/<target>/c/<name>.mk`, which you can read; never edit it.
 - `headers` are paths from the package root. `defines` are macros the headers are read with, `NAME` or `NAME=value`.
 - `include_dirs` are directories of the package searched for headers after the package root, for a library whose headers include each other by a name under their own include directory: `pkg.CImport(name: "z", headers: ["third_party/z/include/z.h"], defines: [], macros: [], vendor: false, include_dirs: ["third_party/z/include"])`, where `z.h` has `#include "zconf.h"`. Each is a relative path with `/` separators inside the package, other than the root itself (E0202 otherwise). The field may be left out.
@@ -10964,7 +11431,7 @@ const Boot: [2]u32 = [0x1BADB002, 0] section ".mkboot"
 
 Tick(): u64 {
     unsafe "Ticks is ours, and nothing else writes it" {
-        p := &Ticks // a raw pointer, *u64
+        p := &Ticks    // a raw pointer, *u64
         *p = Ticks + 1 // read the symbol, then write through its address
         return Ticks
     }
@@ -11628,7 +12095,7 @@ export Main(sys: &System): WriteError!void {
     Grow(mut r, 1)
     a := Area(&r)
     big := if a > 8 { "big" } else { "small" } // a > 8 ? "big" : "small"
-    nums: [4]int = [5, 7, 9, 11] // int nums[4]
+    nums: [4]int = [5, 7, 9, 11]               // int nums[4]
     at := Find(nums[..], 9) else { -1 }
     var n := 0
     for n < Limit { // while (n < LIMIT)
@@ -11693,7 +12160,7 @@ Integer overflow panics, and `+%`, `-%` and `*%` wrap ([arithmetic](#arithmetic)
 | `go f()` | `s.go F()` inside `scope s := io.Scope() { }` ([tasks](#starting-a-task-sgo)) | E0101 |
 | `chan T`, `select` | `Chan[T]` ([channels](#channels)) and `sync.Select` ([select](std/sync.md#select)) | E0101 |
 | `fmt.Println`, `fmt.Sprintf` | `sys.Print`, `try arena.Fmt(...)` | E1221, E0201 |
-| `var x int`, read as its zero value | No zero values: `var x := 0`, or `var x: int` assigned before the first read | E0101; E0403 for a read before the assignment |
+| `var x int`, read as its zero value | No implicit zero values: `var x := 0`, `var x := Zero[T]()`, or `var x: int` assigned before the first read | E0101; E0403 for a read before the assignment |
 | `defer f()` | `defer F()`, which runs when its block exits, so once per pass in a loop ([`defer`](#defer)) | |
 
 ```mk
@@ -11743,7 +12210,7 @@ export Main(sys: &System): Empty|OutOfMemory|WriteError!void {
     for x in [3, 1, 4, 1, 5] {
         try list.Push(x) // list = append(list, x)
     }
-    (lo, hi) := try MinMax(list[..]) // if err != nil { return err }
+    (lo, hi) := try MinMax(list[..])         // if err != nil { return err }
     var ages := Map[str, int].New(sys.arena) // make(map[string]int)
     try ages.Set("ada", 36)
     for i, x in list { // for i, x := range list
@@ -11903,7 +12370,7 @@ export Main(sys: &System): WriteError!void {
     f := First(nums[..0]) else { -1 } // .unwrap_or(-1)
     l := Longest("ferris", "gopher")
     a := Person(name: "ada", age: 36)
-    b := a // Person is plain: a copy, not a move
+    b := a           // Person is plain: a copy, not a move
     same := a.Eq(&b) // a == b
     try sys.Print("{t} {f} {l} {same}\n", (t, f, l, same))
 }
@@ -12009,7 +12476,7 @@ Build(a: &Arena, n: int): OutOfMemory!List[int] from a { // the allocator is a p
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     d := Digits("42") else { 0 } // digits("42") catch 0
-    e := Digits("") else e { // catch |e|
+    e := Digits("") else e {     // catch |e|
         try sys.Print("error: {e}\n", (e))
         0
     }
@@ -12018,7 +12485,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     r := Repeat(3, 5)
     sq := try Build(sys.arena, 4)
     v := Lookup(sq[..], 2) else { -1 } // lookup(...) orelse -1
-    w := Lookup(sq[..], 3).Must() // .?
+    w := Lookup(sq[..], 3).Must()      // .?
     try sys.Print("{d} {e} {small} {r} {v} {w}\n", (d, e, small, r, v, w))
 }
 ```
@@ -12082,7 +12549,7 @@ The standard library is a set of modules under `std`. A small set of names, the 
 
 Prelude, no import needed: `Alloc Arch Arena ArenaMark Block Box Canceled Cell Chan Chunks ChunksMut Closed Code Eq Field Flow FlowKind Format Free Gen Guard Hash HashKey Hasher Heap HeapList HeapMap HeapMapEntry HeapText Io Limits Lines List Map MapEntry MapIter MapIterMut Method Mutex Ord Os OutOfMemory Param ParseError Path Print ReadError Reader Receiver Replace Scalars Scope Set Slice SliceIterMut Split StackSize Swap System TargetInfo Text TextMap TextMapEntry TextMapIter TextMapIterMut Type TypeKind Utf8Error Variant Words WriteError Writer`. Of these, `Gen Type Code Block Field Variant Method Param TypeKind Receiver Flow FlowKind` are the generator API of section 11, so a generator module names them with no import.
 
-The prelude is exactly these names, and `std.core` exports them; [std.core](std/core.md) documents them. `TargetInfo`, `Arch` and `Os` are declared in `std.target` and re-exported by `std.core` as aliases, so they are the same types. The built-in bounds `Plain`, `Send`, `Share` and `Fields` are not prelude names but universe names, like `Assert`: no module declares them.
+The prelude is exactly these names, and `std.core` exports them; [std.core](std/core.md) documents them. `TargetInfo`, `Arch` and `Os` are declared in `std.target` and re-exported by `std.core` as aliases, so they are the same types. The built-in bounds `Plain`, `Send`, `Share`, `Freeze`, `Zero` and `Fields` are not prelude names but universe names, like `Assert`: no module declares them.
 
 This table lists the importable modules and the names each one exports. The [library guide](std/README.md#8-module-index) says what each module is for and links its page.
 
@@ -12207,6 +12674,7 @@ The [library guide](std/README.md) holds the conventions every module shares. Ea
 - [`std.mmio`](std/mmio.md)
 - [`std.net`](std/net.md)
 - [`std.proc`](std/proc.md)
+- [`std.quic`](std/quic.md)
 - [`std.raw`](std/raw.md)
 - [`std.regex`](std/regex.md)
 - [`std.runtime`](std/runtime.md)
@@ -13425,7 +13893,7 @@ struct PanicInfo {
     export column: int
 }
 
-// std.mem. AllocTable below is mem.AllocTable
+// std.mem. AllocTable below is mem.AllocTable; Zero[T]() in the universe is preferred over mem.Zeroed[T]()
 type AllocTable = core.AllocTable
 mem.OffsetOf[T](field: str): int
 mem.Prefetch[T](p: &T, write: bool)
@@ -14756,6 +15224,8 @@ struct Config {
     export client_cas: ?&x509.Pool
     export require_client_cert: bool
     export client_identity: ?CertIdentity
+    export insecure_skip_verify: bool
+    export insecure_skip_hostname: bool
 }
 
 struct Identity {

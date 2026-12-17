@@ -148,7 +148,7 @@ A failing test's output is printed under its `FAIL` line, and a passing test's o
 
 ### `mk fmt`
 
-`mk fmt` formats the `.mk` files under the path in place, and prints the name of each file it changed. There is one format and no options.
+`mk fmt` formats the `.mk` files under the path in place, and prints the name of each file it changed. There is one format and no options: four-space indentation, deterministic 100-column wrapping for long signatures and multi-element lists, trailing commas on multi-line lists (omitted after `..`, `..zero`, or `...`), and redundant trailing commas stripped from single-line lists.
 
 ```sh
 mk fmt              # format the package
@@ -169,7 +169,7 @@ mk fix
 | Flag | Does |
 |---|---|
 | `--dry-run` | Compute the chain and write nothing |
-| `--canonical` | Then apply the rewrites of [the style guide](style.md), each kept only if the package still checks clean |
+| `--canonical` | Then apply the rewrites of [the style guide](style.md) (`value-arm`, `field-shorthand`, `reborrow`, `zero-init`, `else-jump`, `for-bind`, `for-in`, `error-format`, `manifest-empty`, and short-form `Print`/`Fmt`), each kept only if the package still checks clean |
 | `--std module` | Rewrite the standard library's own files of this module and those under it, in the tree `MK_STD` names. Takes no path |
 
 ### `mk explain`
@@ -378,7 +378,7 @@ mk new notes
 mk new --lib units
 mk kits
 mk install ../units
-mk install web
+mk install --kit image
 mk install github.com/someone/toml@0.9
 mk tree
 ```
@@ -917,13 +917,13 @@ The workspace is the package whose `pkg.mk` holds the open file. A file of the s
 | `publishDiagnostics` and pull diagnostics | [Section 3](#3-diagnostics)'s diagnostics: the earliest failing phase, each with its code, message and span, and the facts' locations as related information |
 | `codeAction` | Each fix of [section 4](#4-fix-classes), labelled with its class. A `proven` fix is safe to apply without review. `source.organizeImports` sorts imports. On a simple private function name, **Make public** previews its inferred signature and is offered only after checking the edit in memory |
 | `workspace/executeCommand` | `mk.explain`, which answers as `mk explain` does |
-| `hover` | For a name: the signature with its flows and error set, and its kind, as `mk query sig` and `kind`; for a type, also its `shape` and `members`; for a local, parameter or field, its type. For a keyword, operator, primitive type or universe name: the reference's rule |
-| `definition`, `typeDefinition`, `implementation`, `references` | The declaration of a name, its type's declaration, the `impl`s of an interface, and its uses in the package |
+| `hover` | Compiler-backed: for any resolved item, local, parameter, field, variant, or method (including generic instantiations, field shorthand, `..zero`, `?T`/`E!T` members, and `Zero`), shows the clean signature, contracts, untruncated `///` docs, kind/facts, loans, flows, errors, layout, and members. For keywords, operators, primitive types, and other universe names: the reference's rule |
+| `definition`, `typeDefinition`, `implementation`, `references` | Compiler-backed declaration lookup, type declaration lookup, interface/method implementations, and scope-exact references across the package (including stdlib sources) |
 | `documentSymbol`, `workspace/symbol` | The file's items with their methods under them; the package's items |
-| `formatting`, `rangeFormatting` | Through `mk fmt`. A file that does not parse is left as it is |
-| `completion`, `completionItem/resolve` | After `.`, the members of the receiver's type, as `mk query members`; after `import `, the module map |
+| `formatting`, `rangeFormatting` | Through `mk fmt` (100-column wrapping and trailing commas). A file that does not parse is left as it is |
+| `completion`, `completionItem/resolve` | Compiler-backed member completions after `.` (including generic types, interface bounds, and `?T`/`E!T` members), struct/variant field completions (including shorthand and `..zero`), scope completions, and module paths after `import ` |
 | `rename`, `prepareRename` | Renames a name across the package. Renaming an exported name also edits the open packages that depend on this one by path, and is refused while such a package is not open. A fetched dependency is never edited |
-| `signatureHelp`, `inlayHint`, `documentHighlight`, `foldingRange`, `selectionRange`, call hierarchy, semantic tokens (full and delta) | As their names say |
+| `signatureHelp`, `inlayHint`, `documentHighlight`, `foldingRange`, `selectionRange`, call hierarchy, semantic tokens (full and delta) | Compiler-backed parameter/field signature help, lifetime/type inlay hints, full and delta semantic tokens with ownership modifiers (`declaration`, `unsafe`, `linear`, `view`, `unique`), and structural navigation |
 | `didChangeWatchedFiles` | Rechecks the files changed on disk |
 
-Answers come from the last successful check. Where the check has no answer, the server falls back to reading the tokens around the cursor.
+Answers come directly from the compiler session retained for open buffers (with offset projection across unsaved edits). Where a file has no retained check yet, the server falls back to reading the tokens around the cursor.

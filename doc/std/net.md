@@ -82,8 +82,8 @@ import std.net
 
 Open(io: Io): net.Error!net.Listener {
     var o := net.DefaultListenOptions
-    o.backlog = 1024   // the queue asked for; the OS may round it up
-    o.no_delay = true  // every accepted stream sends small writes at once
+    o.backlog = 1024  // the queue asked for; the OS may round it up
+    o.no_delay = true // every accepted stream sends small writes at once
     return try net.ListenWith(io, "[::]:8080", o)
 }
 ```
@@ -295,7 +295,13 @@ HELLO, SERVER
 import std.net
 
 export Main(sys: &System): net.Error|OutOfMemory|WriteError!void {
-    for text in ["192.168.1.20:8080", "[2001:DB8:0:0:0:0:0:1]:443", "[::ffff:10.0.0.1]:53", "[fe80::1%eth0]:80", "example.com:80"] {
+    for text in [
+        "192.168.1.20:8080",
+        "[2001:DB8:0:0:0:0:0:1]:443",
+        "[::ffff:10.0.0.1]:53",
+        "[fe80::1%eth0]:80",
+        "example.com:80",
+    ] {
         a := net.ParseAddr(text) else {
             try sys.Print("{text}: not an address\n", (text))
             continue
@@ -342,7 +348,10 @@ export Main(sys: &System): net.Error|Utf8Error|WriteError!void {
     var buf: [1500]u8 = [0; 1500]
     got := try server.Recv(sys.io, mut buf[..])
     from_client := got.peer.port == Trunc[u16](client.Port())
-    try sys.Print("server got {msg} (from the client: {from_client})\n", (msg: try str.From(buf[..got.n]), from_client))
+    try sys.Print(
+        "server got {msg} (from the client: {from_client})\n",
+        (msg: try str.From(buf[..got.n]), from_client),
+    )
     try server.Send(sys.io, "pong".AsBytes(), got.peer) // answer the sender
     back := try client.Recv(sys.io, mut buf[..])
     try sys.Print("client got {msg}\n", (msg: try str.From(buf[..back.n])))
@@ -571,8 +580,9 @@ before any other write on this Conn sends one, without changing file's read
 position, stopping early at end of file and returning the number of bytes
 sent. Uses Linux sendfile(2) for socket-backed connections when available,
 and a zero-allocation 32 KiB stack-buffered read/write loop on Windows,
-macOS, boxed transports (such as TLS), and std.sim. Allocates no heap
-memory.
+macOS, boxed transports (such as TLS), and std.sim. Errors: Reset,
+Canceled, Closed, Os (code 22 for negative offset or len). O(len);
+allocates no heap memory.
 
 ### `Conn.SetBuffers`
 
@@ -628,7 +638,7 @@ Sends every byte of bufs in order before any other write on this Conn sends
 one, using OS vectored writes for socket-backed connections and sequential
 transport WriteAll calls for boxed transports (such as TLS), and returns
 the total byte count sent. On Canceled an unknown prefix was sent: close
-the connection. Allocates nothing.
+the connection. O(bytes); allocates nothing.
 
 ### `Conn.Writer`
 
@@ -907,13 +917,17 @@ this whole set in theirs. It is open: a match on it outside std keeps a
 ### `FillBufferedConn`
 
 ```
-export FillBufferedConn[T: Transport + BufferedTransport + Send + Share](slot: ConnSlot[T], t: T): Conn from slot, t
+export FillBufferedConn[T: Transport + BufferedTransport + Send + Share](
+    slot: ConnSlot[T],
+    t: T,
+): Conn from slot, t
 ```
 
 - Flows: The result borrows from slot and t.
 
 Moves a BufferedTransport `t` into `slot` and makes a Conn whose SetBuffers
-forwards to `t.SetBuffers`. Provisional, as Transport is.
+forwards to `t.SetBuffers`. Provisional, as Transport is. Cannot fail;
+O(1); allocates nothing.
 
 ### `InvalidAddress`
 
@@ -1435,7 +1449,13 @@ A server endpoint factory of multiplexed connections, made only by std.
 ### `MuxServer.Listen`
 
 ```
-export MuxServer.Listen(&self, h: &Heap, io: Io, addr: str, alpn: str): Error!MuxListener from h, self
+export MuxServer.Listen(
+    &self,
+    h: &Heap,
+    io: Io,
+    addr: str,
+    alpn: str,
+): Error!MuxListener from h, self
 ```
 
 - Flows: The result borrows from h and self.
@@ -1622,7 +1642,13 @@ std's; a program has no use for it.
 ### `Secure.Connect`
 
 ```
-export Secure.Connect(&self, h: &Heap into conn, io: Io, conn: Conn, host: str): Error!Conn from h, conn
+export Secure.Connect(
+    &self,
+    h: &Heap into conn,
+    io: Io,
+    conn: Conn,
+    host: str,
+): Error!Conn from h, conn
 ```
 
 - Flows: The result borrows from h and conn.
@@ -1641,7 +1667,14 @@ may reach what conn reaches (`h: &Heap into conn`).
 ### `Secure.Negotiate`
 
 ```
-export Secure.Negotiate(&self, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): Error!(conn: Conn, chosen: int) from h, conn
+export Secure.Negotiate(
+    &self,
+    h: &Heap into conn,
+    io: Io,
+    conn: Conn,
+    host: str,
+    offer: []str,
+): Error!(conn: Conn, chosen: int) from h, conn
 ```
 
 - Flows: The result borrows from h and conn.
@@ -1880,7 +1913,13 @@ O(1); allocates nothing.
 ### `Stream.RecvHandles`
 
 ```
-export Stream.RecvHandles(&self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[Passed]): Error!int
+export Stream.RecvHandles(
+    &self,
+    a: &Alloc,
+    io: Io,
+    buf: mut []u8,
+    into: mut HeapList[Passed],
+): Error!int
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, AddrInUse, InvalidAddress, MuxClosed(code: u64, app: bool, peer: bool), Os(code: i64), Refused, Reset, SecureFailed(why: SecureFailure), StreamReset(code: u64), Unreachable, Unsupported, time.TimedOut)
@@ -1915,7 +1954,7 @@ without changing file's read position, stopping early at end of file and
 returning the number of bytes sent. Uses Linux sendfile(2) when available
 and a zero-allocation stack-buffered read/write loop on Windows, macOS,
 and std.sim. Errors: Reset, Canceled, Closed, Os (code 22 for negative
-offset or len). Allocates no heap memory.
+offset or len). O(len); allocates no heap memory.
 
 ### `Stream.SendHandles`
 
@@ -2047,7 +2086,8 @@ Sends every byte of bufs in order using OS vectored writes (sendmsg on
 Linux/macOS, WSASend on Windows), looping over partial writes and empty
 slices, and returns the total byte count sent. Under std.sim or a Recorder
 it sends each slice through io's send entry. On Canceled an unknown prefix
-was sent: close the stream. Allocates nothing.
+was sent: close the stream. O(bytes) plus one runtime call per write;
+allocates nothing.
 
 ### `Stream.Writer`
 
@@ -2183,7 +2223,13 @@ nothing.
 ### `WinPipe.RecvHandles`
 
 ```
-export WinPipe.RecvHandles(mut self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[uint]): Error!int
+export WinPipe.RecvHandles(
+    mut self,
+    a: &Alloc,
+    io: Io,
+    buf: mut []u8,
+    into: mut HeapList[uint],
+): Error!int
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, AddrInUse, InvalidAddress, MuxClosed(code: u64, app: bool, peer: bool), Os(code: i64), Refused, Reset, SecureFailed(why: SecureFailure), StreamReset(code: u64), Unreachable, Unsupported, time.TimedOut)

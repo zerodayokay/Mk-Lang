@@ -272,7 +272,7 @@ A route table is a `const []Route[C]`: static data that every connection's task 
 - When only the method differs, `Dispatch` fails with `Status(405)` and sets an `Allow` field naming the methods that match. When no pattern matches, it fails with `Status(404)`.
 - A `.` or `..` path segment, plain or percent-encoded, is `Status(400)` before any route is tried.
 
-See [Serve HTTP with routes](../cookbook.md#serve-http-with-routes) for a full server, and the [web](../../kits/web/README.md) framework for middleware, parameters, JSON bodies and validation on top of the route table.
+See [Serve HTTP with routes](../cookbook.md#serve-http-with-routes) for a full server using the built-in route table.
 
 ## What the parsers refuse
 
@@ -446,10 +446,21 @@ struct Greeter {
     word: str
 }
 
-Hello(c: &Greeter, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
+Hello(
+    c: &Greeter,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
     agent := req.Header("user-agent") else { "nobody" } // names ignore case
     var w := res.Writer()
-    try Print(mut w, "{word}, {agent}: {path} with {query}\n", (word: c.word, agent, path: req.path, query: req.query))
+    try Print(
+        mut w,
+        "{word}, {agent}: {path} with {query}\n",
+        (word: c.word, agent, path: req.path, query: req.query),
+    )
 }
 
 // Server serves l until its scope is cancelled.
@@ -477,7 +488,7 @@ export Main(sys: &System): http.Error|url.Error|Utf8Error|WriteError!void {
         s.go Server(sys.heap, sys.io, &l, &g)
         onerr s.Cancel() // a failure below stops the server too
         reply := try Get(&c, sys.arena, sys.io, link)
-        s.Cancel() // stop the server; the scope waits for its task
+        s.Cancel()                       // stop the server; the scope waits for its task
         body := try str.From(reply.body) // the body is bytes
         try sys.Print("{status}\n{body}", (status: reply.status, body))
     }
@@ -509,7 +520,14 @@ struct Counter {
 }
 
 // Count sends one line per Flush, each as a chunk of its own.
-Count(c: &Counter, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
+Count(
+    c: &Counter,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
     for i in 1..c.n + 1 {
         var w := res.Writer()
         try Print(mut w, "line {i}\n", (i))
@@ -525,7 +543,13 @@ const NoHeaders: []http.Header = []
 const NoBody: []u8 = []
 
 // Show prints the body of link as it arrives.
-Show(c: &http.Client, a: &Arena, io: Io, out: mut Writer, link: str into a): http.Error|url.Error!void {
+Show(
+    c: &http.Client,
+    a: &Arena,
+    io: Io,
+    out: mut Writer,
+    link: str into a,
+): http.Error|url.Error!void {
     u := try url.Parse(a, link, none)
     req := http.ClientRequest(method: "GET", url: &u, headers: NoHeaders, body: NoBody)
     var x := try c.Do(a, io, &req) // the head is read; the body is not yet
@@ -686,7 +710,14 @@ passed; either way its connection is closed.
 ### `Client.DoStreaming`
 
 ```
-export Client.DoStreaming(&self, a: &Arena, io: Io, req: &ClientRequest, body: mut Reader, len: ?i64): Error!Exchange from a, self
+export Client.DoStreaming(
+    &self,
+    a: &Arena,
+    io: Io,
+    req: &ClientRequest,
+    body: mut Reader,
+    len: ?i64,
+): Error!Exchange from a, self
 ```
 
 - Flows: The result borrows from a and self.
@@ -875,7 +906,12 @@ address allowed, no https and no proxy.
 ### `DefaultDecoders`
 
 ```
-export const DefaultDecoders: []compress.Content = [compress.GzipContent, compress.DeflateContent, compress.ZstdContent, compress.BrotliContent]
+export const DefaultDecoders: []compress.Content = [
+    compress.GzipContent,
+    compress.DeflateContent,
+    compress.ZstdContent,
+    compress.BrotliContent,
+]
 ```
 
 All content codings std.http decodes out of the box (gzip, deflate,
@@ -894,7 +930,14 @@ plain TCP.
 ### `Dispatch`
 
 ```
-export Dispatch[C](a: &Arena, io: Io, routes: []Route[C], c: &C, req: &Request, res: mut Response): Error!void *routes into a
+export Dispatch[C](
+    a: &Arena,
+    io: Io,
+    routes: []Route[C],
+    c: &C,
+    req: &Request,
+    res: mut Response,
+): Error!void *routes into a
 ```
 
 - Flows: Stores the loans routes holds in a.
@@ -1012,7 +1055,15 @@ The HTTP protocol version of this exchange's reply. O(1); allocates nothing.
 ### `Fetch`
 
 ```
-export Fetch(a: &Arena, io: Io, method: str, url: str, headers: []Header, body: []u8, limit: int): Error!Reply from a
+export Fetch(
+    a: &Arena,
+    io: Io,
+    method: str,
+    url: str,
+    headers: []Header,
+    body: []u8,
+    limit: int,
+): Error!Reply from a
 ```
 
 - Flows: The result borrows from a.
@@ -1463,7 +1514,13 @@ Fields:
 ### `Serve`
 
 ```
-export Serve[C: Share](sys: &System, addr: str, limit: int, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response): Error!void): Error!void
+export Serve[C: Share](
+    sys: &System,
+    addr: str,
+    limit: int,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response): Error!void,
+): Error!void
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, ReadError, WriteError, BadRequest(offset: int), BadUrl, BodyNotReplayable, NoSecureTransport, Protocol(code: u64), ProxyRefused(code: int), Status(code: int), TooLarge, TooManyRedirects, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut)
@@ -1497,7 +1554,24 @@ its connection.
 ### `ServeChan`
 
 ```
-export ServeChan[C: Share, T: Send](h: &Heap into ch, io: Io, l: &net.Listener, o: &ServerOptions, c: &C, ch: &Chan[T], handle: fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void
+export ServeChan[C: Share, T: Send](
+    h: &Heap into ch,
+    io: Io,
+    l: &net.Listener,
+    o: &ServerOptions,
+    c: &C,
+    ch: &Chan[T],
+    handle: fn(
+        c: &C,
+        h: &Heap into ch,
+        ch: &Chan[T],
+        a: &Arena,
+        io: Io,
+        req: &Request,
+        res: mut Response,
+        link: &Link,
+    ): Error!void,
+): Error!void
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, ReadError, WriteError, BadRequest(offset: int), BadUrl, BodyNotReplayable, NoSecureTransport, Protocol(code: u64), ProxyRefused(code: int), Status(code: int), TooLarge, TooManyRedirects, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut)
@@ -1529,7 +1603,14 @@ InvalidAddress; other Accept errors wait and try again as Serve's do.
 ### `ServeOn`
 
 ```
-export ServeOn[C: Share](h: &Heap, io: Io, l: &net.Listener, o: &ServerOptions, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void
+export ServeOn[C: Share](
+    h: &Heap,
+    io: Io,
+    l: &net.Listener,
+    o: &ServerOptions,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+): Error!void
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, ReadError, WriteError, BadRequest(offset: int), BadUrl, BodyNotReplayable, NoSecureTransport, Protocol(code: u64), ProxyRefused(code: int), Status(code: int), TooLarge, TooManyRedirects, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut)
@@ -1555,7 +1636,13 @@ InvalidAddress; other Accept errors wait and try again as Serve's do.
 ### `ServeWith`
 
 ```
-export ServeWith[C: Share](sys: &System, addr: str, o: &ServerOptions, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void
+export ServeWith[C: Share](
+    sys: &System,
+    addr: str,
+    o: &ServerOptions,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+): Error!void
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, ReadError, WriteError, BadRequest(offset: int), BadUrl, BodyNotReplayable, NoSecureTransport, Protocol(code: u64), ProxyRefused(code: int), Status(code: int), TooLarge, TooManyRedirects, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut)
@@ -1584,7 +1671,15 @@ net.Listen, then ServeOn over the listener, then its Close.
 ### `ServeWithAddr`
 
 ```
-export ServeWithAddr[C: Share](h: &Heap, io: Io, addr: str, o: &ServerOptions, bound: &Chan[net.Addr], c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void
+export ServeWithAddr[C: Share](
+    h: &Heap,
+    io: Io,
+    addr: str,
+    o: &ServerOptions,
+    bound: &Chan[net.Addr],
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+): Error!void
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, ReadError, WriteError, BadRequest(offset: int), BadUrl, BodyNotReplayable, NoSecureTransport, Protocol(code: u64), ProxyRefused(code: int), Status(code: int), TooLarge, TooManyRedirects, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut)
@@ -1659,7 +1754,12 @@ allocates nothing.
 ### `Server.Serve`
 
 ```
-export Server.Serve[C: Share](&self, o: &ServerOptions, c: &C, handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void
+export Server.Serve[C: Share](
+    &self,
+    o: &ServerOptions,
+    c: &C,
+    handle: fn(c: &C, a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void,
+): Error!void
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, ReadError, WriteError, BadRequest(offset: int), BadUrl, BodyNotReplayable, NoSecureTransport, Protocol(code: u64), ProxyRefused(code: int), Status(code: int), TooLarge, TooManyRedirects, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut)
@@ -1672,7 +1772,23 @@ Closed or InvalidAddress; other Accept errors wait and try again.
 ### `Server.ServeChan`
 
 ```
-export Server.ServeChan[C: Share, T: Send](&self, rh: &Heap into ch, ch: &Chan[T], o: &ServerOptions, c: &C, handle: fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): Error!void): Error!void
+export Server.ServeChan[C: Share, T: Send](
+    &self,
+    rh: &Heap into ch,
+    ch: &Chan[T],
+    o: &ServerOptions,
+    c: &C,
+    handle: fn(
+        c: &C,
+        h: &Heap into ch,
+        ch: &Chan[T],
+        a: &Arena,
+        io: Io,
+        req: &Request,
+        res: mut Response,
+        link: &Link,
+    ): Error!void,
+): Error!void
 ```
 
 - Errors: Error (Canceled, Closed, OutOfMemory, ReadError, WriteError, BadRequest(offset: int), BadUrl, BodyNotReplayable, NoSecureTransport, Protocol(code: u64), ProxyRefused(code: int), Status(code: int), TooLarge, TooManyRedirects, net.AddrInUse, net.InvalidAddress, net.MuxClosed(code: u64, app: bool, peer: bool), net.Os(code: i64), net.Refused, net.Reset, net.SecureFailed(why: SecureFailure), net.StreamReset(code: u64), net.Unreachable, net.Unsupported, time.TimedOut)

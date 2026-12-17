@@ -139,7 +139,7 @@ export Main(sys: &System) {
     a := sys.heap.Alloc()
     st := Shared(m: Mutex.New(TextMap[HeapText].New(a)))
     c := Ctx(a: a, io: sys.io)
-    Put(&c, &st, "k", "v") else { }
+    Put(&c, &st, "k", "v") else {}
     Shared(m) := st
     m.Into().Free(a)
 }
