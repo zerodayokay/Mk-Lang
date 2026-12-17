@@ -21,7 +21,7 @@ mk fmt --check       # list unformatted files, change nothing
 | Direct reborrowing | Where a concrete reference or slice type is expected, drop the redundant `*` in `&*e` / `mut *e` and write `&e` / `mut e` (keeping `*` on raw pointers and inferred generic calls like `Swap(mut *a, mut *b)`) | `reborrow` |
 | Universe `Zero` | Use universe `Zero[T]()` / `Zero()` instead of `std.mem.Zeroed[T]()` (when `mem` is still used elsewhere in the file so the import stays live) | `zero-init` |
 | Single-statement `else` jump | A single-line `else { return|fail|break|continue ... }` without comments drops its braces: `else return`, `else e fail ...`, `else break`, `else continue` (when the line fits in 100 columns and introduces no parse ambiguity) | `else-jump` |
-| Optional-binding loop | `for { x := opt else break; ... }` over a `?T` becomes `for x := opt { ... }` (when single-line and within 100 columns) | `for-bind` |
+| Optional-binding loop | `for { x := opt else break; ... }` over a `?T` becomes `for x := opt { ... }` (when single-line, within 100 columns, and `opt` holds no `break` or `continue` of the loop, since the head is outside it) | `for-bind` |
 | For over an iterator | A loop over an iterator is `for x in e`, not `var it := e` and `for x := it.Next()`, when `it` is used nowhere else. A record, struct, or array payload is destructured in the loop head | `for-in` |
 | Default with else | A default is `e else { v }`. There is no `Or` method | the fix of E0207 |
 | No empty record | A `Print` or `Fmt` with no hole has no record: `sys.Print("done\n")`, not `sys.Print("done\n", ())` | `short form` |

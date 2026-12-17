@@ -473,6 +473,9 @@ func (s *Session) isStdMemZeroed(id types.ItemID) bool {
 // forBinds is the for-bind round: `for { x := opt else break; ... }` (or with
 // `else { break }`), where opt has optional type `?T` (never `E!T`) and break
 // is unlabeled, becomes `for x := opt { ... }` when no comments would be lost.
+// A loop's head is outside the loop, so opt holding a jump of this loop
+// (forBindJumps) is left: in the head it would not compile, or, inside an
+// outer loop, would compile and leave or restart the outer loop instead.
 func (s *Session) forBinds(res Result, ov *overlay) []fixCand {
 	if s.w == nil || s.w.tab == nil {
 		return nil
@@ -493,7 +496,7 @@ func (s *Session) forBinds(res Result, ov *overlay) []fixCand {
 				return true
 			}
 			br, ok := ee.Handler.Stmts[0].(*ast.BreakStmt)
-			if !ok || br.Label != nil {
+			if !ok || br.Label != nil || forBindJumps(ee.X, fs.Label) {
 				return true
 			}
 			xt := bodyType(b, ee.X.ID())
@@ -670,6 +673,50 @@ func isIdentChar(c byte) bool {
 
 // inspectBodyOwn walks b.Node without descending into nested FnLits (each
 // FnLit is checked as its own unit body by unitBodies).
+// forBindJumps reports whether x, the optional of a for-bind candidate whose
+// loop has the given label (nil when unlabeled), holds a break or continue
+// of that loop: an unlabeled one outside any loop nested in x, or one naming
+// the label at any depth. A nested loop's head is outside that loop, so only
+// its body shields an unlabeled jump; a function literal's body is its own.
+func forBindJumps(x ast.Node, label *ast.Ident) bool {
+	return loopJumpIn(x, label, false)
+}
+
+// loopJumpIn is forBindJumps over n, nested telling whether n lies in the
+// body of a loop nested in the candidate's optional.
+func loopJumpIn(n ast.Node, label *ast.Ident, nested bool) bool {
+	if n == nil {
+		return false
+	}
+	jumps := func(l *ast.Ident) bool {
+		if l == nil {
+			return !nested
+		}
+		return label != nil && l.Name == label.Name
+	}
+	found := false
+	ast.Inspect(n, func(m ast.Node) bool {
+		if found || m == nil {
+			return false
+		}
+		switch m := m.(type) {
+		case *ast.FnLit:
+			return false
+		case *ast.ForStmt:
+			if m.Head != nil && loopJumpIn(m.Head, label, nested) || m.Body != nil && loopJumpIn(m.Body, label, true) {
+				found = true
+			}
+			return false
+		case *ast.BreakStmt:
+			found = jumps(m.Label)
+		case *ast.ContinueStmt:
+			found = jumps(m.Label)
+		}
+		return !found
+	})
+	return found
+}
+
 func inspectBodyOwn(b *checker.Body, f func(n ast.Node) bool) {
 	ast.Inspect(b.Node, func(n ast.Node) bool {
 		if n == nil {

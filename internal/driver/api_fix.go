@@ -10,6 +10,7 @@
 package driver
 
 import (
+	"maps"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -155,9 +156,13 @@ func (o *overlay) snapshot() map[string]string {
 	return m
 }
 
+// restore makes the overlay's text m's again. It installs a copy, so m stays
+// the snapshot it was: a later apply must not edit it, or restoring m once
+// more (applyProven does, around its bisection) would bring back edits that
+// were rejected.
 func (o *overlay) restore(m map[string]string) {
 	o.mu.Lock()
-	o.files = m
+	o.files = maps.Clone(m)
 	o.mu.Unlock()
 }
 
