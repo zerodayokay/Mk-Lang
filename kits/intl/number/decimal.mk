@@ -50,6 +50,13 @@ export enum TrailingZeroDisplay {
 /// Value when `Finite` and `len > 0` is `(-1)^neg * (0.digits[0..len]) * 10^dec_pos`
 /// (i.e. `digits[0..len]` has the decimal point placed after `dec_pos` digits).
 /// `digits[i]` stores numeric digit values `0..9`.
+///
+/// `FromStr` keeps the first `ExactDigits` significant digits exactly. When a
+/// later digit is nonzero it appends one sticky `1` digit, so the stored value
+/// lies strictly between its truncation and the next unit of the last exact
+/// digit. Rounding that keeps at most `ExactDigits - 1` (790) significant
+/// digits is therefore exact in every rounding mode. Rounding that keeps more
+/// digits drops the sticky digit and truncates; output never shows it.
 export struct DecVal {
     export kind: DecKind
     export neg: bool
@@ -59,6 +66,21 @@ export struct DecVal {
     /// Number of visible fraction digits after rounding (including trailing zeros).
     export frac_digits: int
 }
+
+/// Number of leading significant digits `DecVal.FromStr` stores exactly.
+const ExactDigits: int = 791
+
+/// Largest scientific exponent magnitude `DecVal.FromStr` accepts from a
+/// written exponent. Formatting costs time and space linear in the exponent,
+/// so a short string such as `"1e100000000"` would otherwise expand to 10^8
+/// digits. Beyond the bound a value overflows to infinity or underflows to
+/// zero, the result ECMA-402 `ToIntlMathematicalValue` gives for anything
+/// outside the `f64` range; every `f64` value stays well inside it.
+const MaxDecExp: int = 10_000
+
+/// Saturation point of the written exponent while parsing, far below `int`
+/// overflow and far above any input length.
+const ExpSaturation: int = 1_000_000_000_000_000
 
 /// Constructs an exact `DecVal` from a signed 64-bit integer.
 export DecVal.FromI64(n: i64): DecVal {
@@ -108,6 +130,11 @@ export DecVal.FromF64(x: f64): DecVal {
 }
 
 /// Parses an exact arbitrary-precision ASCII decimal string (e.g. `"-1234.560e-2"`, `"NaN"`, `"-Infinity"`).
+/// Digits past the first `ExactDigits` collapse into one sticky digit (see
+/// `DecVal`). When a written positive exponent puts the leading digit above
+/// `10^MaxDecExp`, the value parses as signed infinity; when a written
+/// negative exponent puts it below `10^-MaxDecExp`, as signed zero. Digits
+/// alone (e.g. a BigInt's) never overflow: their cost is the input's length.
 export DecVal.FromStr(s: str): DecVal {
     b := s.AsBytes()
     n := b.Len()
@@ -132,6 +159,8 @@ export DecVal.FromStr(s: str): DecVal {
     var seen_dot := false
     var dp := 0
     var leading := true
+    var sticky := false
+    var exp_sign := 0
     for i < n {
         c := b[i]
         if c == b'.' && !seen_dot {
@@ -148,15 +177,24 @@ export DecVal.FromStr(s: str): DecVal {
             } else if i < n && b[i] == b'+' {
                 i += 1
             }
+            // Saturate: stop accumulating past `ExpSaturation` but consume every digit.
             var ev := 0
             for i < n && b[i] >= b'0' && b[i] <= b'9' {
-                ev = ev * 10 + int(b[i] - b'0')
+                if ev < ExpSaturation {
+                    ev = ev * 10 + int(b[i] - b'0')
+                }
                 i += 1
             }
-            if eneg {
-                ev = -ev
+            if ev > ExpSaturation {
+                ev = ExpSaturation
             }
-            dp += ev
+            if eneg {
+                dp -= ev
+                exp_sign = if ev > 0 { -1 } else { 0 }
+            } else {
+                dp += ev
+                exp_sign = if ev > 0 { 1 } else { 0 }
+            }
             break
         }
         if c >= b'0' && c <= b'9' {
@@ -170,9 +208,11 @@ export DecVal.FromStr(s: str): DecVal {
                 if !seen_dot {
                     dp += 1
                 }
-                if d.len < 790 {
+                if d.len < ExactDigits {
                     d.digits[d.len] = dig
                     d.len += 1
+                } else if dig != 0 {
+                    sticky = true
                 }
             }
             i += 1
@@ -180,8 +220,16 @@ export DecVal.FromStr(s: str): DecVal {
             break
         }
     }
+    if sticky {
+        d.digits[d.len] = 1
+        d.len += 1
+    }
     if d.len == 0 {
         d.dec_pos = 0
+    } else if exp_sign > 0 && dp - 1 > MaxDecExp {
+        return DecVal(kind: DecKind.Infinity, neg, ..zero)
+    } else if exp_sign < 0 && dp - 1 < -MaxDecExp {
+        return DecVal(neg, ..zero)
     } else {
         d.dec_pos = dp
         d.TrimTrailing()
@@ -214,9 +262,10 @@ export DecVal.ScalePow10(mut self, delta: int) {
     }
 }
 
-/// Returns the decimal digit at position `pos` relative to `digits[0]` (0 if out of range).
+/// Returns the decimal digit at position `pos` relative to `digits[0]` (0 if out
+/// of range). The sticky digit past `ExactDigits` reads as 0.
 DigitAt(d: &DecVal, pos: int): u8 {
-    if pos < 0 || pos >= d.len {
+    if pos < 0 || pos >= d.len || pos >= ExactDigits {
         return 0
     }
     return d.digits[pos]
@@ -260,6 +309,11 @@ ShouldRoundUp(
 // Rounds `d` to keep `keep` leading digits from `d.digits[0..keep]` (where `keep` may be <= 0 or >= d.len).
 RoundKeepDigits(d: &DecVal, keep: int, mode: RoundingMode): DecVal {
     var out := *d
+    if out.len > ExactDigits && keep >= ExactDigits {
+        // Keeping the sticky digit's place or beyond: its true digits are gone, so truncate.
+        out.len = ExactDigits
+        out.TrimTrailing()
+    }
     if out.len == 0 || keep >= out.len {
         return out
     }

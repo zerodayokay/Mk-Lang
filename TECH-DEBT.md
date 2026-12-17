@@ -29,6 +29,11 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 - **Workspace parallel check (`--all-targets`).** `workspaceBuildIO` (`internal/driver/workspace_inputs.go`) records early C view writes for `cfg.Target` and `cTargets` (`x86_64-windows`, `x86_64-linux`), omitting other targets selected via `pkg.Select` under `mk check --all-targets`. Found 2026-12-03.
 - **Evaluator (segment read independence).** `Machine.fnValue` (`internal/eval/constval.go`) caches closed generic `FnRef` values in `Machine`-wide `m.fns` and returns early on hits without replaying `CheckSharedBeforeFail` reads into the nested segment's read set. Found 2026-12-03.
 - **Borrow checker (inferred summary raw seed).** `rawSeed` (`internal/borrow/transfer.go`) gates on `holdsRaw`, so a module-private no-clause constructor returning a `mut view` storing a raw address in a `uint` field via `raw.Addr(raw.Of(&GM))` without a `*T` field bypasses `rawSeed`. Found 2026-12-03.
+- **kits/intl (`DecVal` precision and size).** Found 2026-12-17 while fixing `R09-07`:
+  - `DecVal.FromStr` stores 791 significant digits plus a sticky digit. A BigInt or decimal string with more digits prints zeros past the 791st, and rounding that keeps more than 790 digits truncates instead of rounding.
+  - `MaxDecExp` (10,000) is a cost bound, not the float range. ECMA-402 `ToIntlMathematicalValue` (`RoundMVResult`) turns strings above about `1.8e308` into infinity and below about `2.5e-324` into zero. A caller that takes JS strings must apply that mapping itself: `"1e400"` stays finite here.
+  - `DecVal.RoundFrac` ignores the rounding increment when the scaled value has more than 18 integer digits.
+  - `NumberFormat.FormatCoreParts` (`number_fmt.mk`) places at most 64 grouping separators, so integers longer than about 193 digits lose the leftmost separators.
 
 ## Low
 
