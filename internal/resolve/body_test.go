@@ -228,6 +228,37 @@ func TestLabels(t *testing.T) {
 	}
 }
 
+// TestLoopHeadLabel: a loop's head is outside the loop, so a break or
+// continue there that names the loop's own label is E0201, the same as any
+// unknown label; with an outer loop of that name it names the outer loop,
+// and the inner label is still a duplicate.
+func TestLoopHeadLabel(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"break in a bind head", "F(c: ?int) {\n    for {\n        inner: for x := (c else break inner) { _ = x }\n    }\n}\n", []string{"E0201@3:39"}},
+		{"continue in a bind head", "F(c: ?int) {\n    for {\n        inner: for x := (c else continue inner) { _ = x }\n    }\n}\n", []string{"E0201@3:42"}},
+		{"break in a condition head", "F(c: ?bool) {\n    for {\n        inner: for (c else break inner) { }\n    }\n}\n", []string{"E0201@3:34"}},
+		{"break in a range head", "F(c: ?int) {\n    for {\n        inner: for i in 0..(c else break inner) { _ = i }\n    }\n}\n", []string{"E0201@3:42"}},
+		{"outer loop of the same name", "F(c: ?int) {\n    inner: for {\n        inner: for x := (c else break inner) { _ = x }\n    }\n}\n", []string{"E0206@3:9"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t, false)
+			b := w.add("main", opt{}, tc.src)
+			b.want(t, tc.want...)
+			if tc.want[0] == "E0206@3:9" {
+				// Idents: the outer label, the inner label, the break's.
+				if r, outer := b.ref("inner", 2), b.ref("inner", 0); r.Kind != RefLabel || r.A != outer.A {
+					t.Errorf("break inner: %+v, want the outer loop's %+v\n%s", r, outer, b.dump())
+				}
+			}
+		})
+	}
+}
+
 func TestUnknownLabel(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, false)

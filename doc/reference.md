@@ -3804,7 +3804,7 @@ export Main(sys: &System): WriteError!void {
 ```
 
 - A label is a name and a colon before `for`: `rows: for ...`. Only loops take labels.
-- `break` or `continue` outside a loop is E0101. A label that names no enclosing loop is E0201.
+- `break` or `continue` outside a loop is E0101. A label that names no enclosing loop is E0201. A loop's head runs before the loop starts, so its own label is not in scope there: `break inner` in the head of `inner: for` is E0201.
 - A `break` or `continue` cannot leave a `defer` or `onerr` body (E0806).
 - Leaving a loop from inside an `else` handler is an error exit, which runs `onerr`. See [cleanup on the error path](#cleanup-on-the-error-path-onerr).
 

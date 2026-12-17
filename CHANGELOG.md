@@ -4,6 +4,10 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+### Fixed
+
+- A `break` or `continue` in a labelled loop's head that names the loop's own label is E0201 (no enclosing loop has that label) instead of an internal compiler error (E0000).
+
 ## 0.14.0 (2026-12-17)
 
 ### Language & Ergonomics

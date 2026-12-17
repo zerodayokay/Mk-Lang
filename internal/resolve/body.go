@@ -177,7 +177,9 @@ func (w *walker) isSubject(id *ast.Ident) {
 	w.fs.setRef(id.ID(), poisonRef)
 }
 
-// forStmt walks a loop: its label, its head, then its body.
+// forStmt walks a loop: its label, its head, then its body. The head runs
+// before the loop starts, so the loop's own label is in scope in the body
+// only: a break or continue in the head that names it is E0201.
 func (w *walker) forStmt(s *ast.ForStmt) {
 	labels := len(w.labels)
 	if s.Label != nil {
@@ -192,7 +194,6 @@ func (w *walker) forStmt(s *ast.ForStmt) {
 				break
 			}
 		}
-		w.labels = append(w.labels, label{sym: s.Label.Name, node: s.ID(), body: len(w.bodies) - 1, at: s.Label.Span()})
 		w.fs.setRef(s.Label.ID(), Ref{Kind: RefLabel, Segs: 1, A: uint32(s.ID())})
 	}
 	mark := w.mark()
@@ -227,6 +228,9 @@ func (w *walker) forStmt(s *ast.ForStmt) {
 		}
 	default:
 		w.cond(s.Head, LocalLoop)
+	}
+	if s.Label != nil {
+		w.labels = append(w.labels, label{sym: s.Label.Name, node: s.ID(), body: len(w.bodies) - 1, at: s.Label.Span()})
 	}
 	w.block(s.Body)
 	if fieldsLoop {
