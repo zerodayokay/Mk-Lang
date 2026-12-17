@@ -1,0 +1,184 @@
+# mssql
+
+Native Microsoft SQL Server TDS 7.4 / 8.0 client kit for Mk (`x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos`). Implements the complete MS-TDS wire protocol in pure safe Mk with zero static C link dependencies:
+
+- **TCP + TDS 7.4 TLS (`Optional`, `Require`, `Disable`) + TDS 8.0 (`Strict`)**: full-session TDS-encapsulated TLS (`TdsBridgeTransport`), `ENCRYPT_OFF` login-only TLS with zero-`unsafe` TCP stream reclaim to plaintext, and TDS 8.0 direct TLS-first (`alpn: ["tds/8.0"]`, `TDSVersion = 0x08000000`).
+- **Windows Named Pipes + Windows Integrated Auth (SSPI)**: overlapped Win32 Named Pipes (such as local SQL Server Express `\\.\pipe\MSSQL$SQLEXPRESS\sql\query`) and SSPI Negotiate/NTLM/Kerberos (current logon or explicit `WindowsCreds`), loaded dynamically at runtime via `std.dl` (`kernel32.dll` / `secur32.dll`) exclusively in `src/plat/windows/plat.mk`. All other modules contain zero `unsafe`.
+- **SQL-injection-proof parameterized queries**: `Exec`, `Query`, `QueryOne`, `QueryOpt`, and `QueryMulti` automatically dispatch parameterized calls through TDS `RPC_REQUEST (0x03)` `sp_executesql` (`ProcID = 10`) with typed `@p1 .. @pN` parameters and automatic PLP streaming above 8,000 bytes.
+- **Full SQL Server type coverage**: `BIT`, `TINYINT`/`SMALLINT`/`INT`/`BIGINT`, `REAL`/`FLOAT`, lossless 128-bit `DECIMAL`/`NUMERIC`, `MONEY`/`SMALLMONEY`, `NVARCHAR`/`NCHAR` (UTF-16LE), `VARCHAR`/`CHAR` (UTF-8 / CP1252), `VARBINARY`/`BINARY`, `NVARCHAR(MAX)`/`VARCHAR(MAX)`/`VARBINARY(MAX)` (PLP), mixed-endian `UNIQUEIDENTIFIER` (`Data1`/`Data2`/`Data3` LE <-> RFC 4122 BE), `DATE`, `TIME`, `DATETIME`, `DATETIME2`, `DATETIMEOFFSET` (UTC wire conversion), and `NBCROW (0xD2)` null-bitmap decoding.
+- **Stored procedures, native transactions, pooling, and cancellation**: `CallProc` (`RETURNSTATUS` + `RETURNVALUE` output parameters + rows), linear `Tx` (`TRANS_MGR_REQ 0x0E` + `ALL_HEADERS` `TransactionDescriptor` + `Savepoint` / `RollbackTo` / `WithTx`), concurrent `Pool` using the TDS `RESETCONNECTION (0x08)` header bit for zero-extra-round-trip reuse, and cooperative `ATTENTION (0x06)` cancellation.
+
+## Install
+
+Add `mssql` from the toolchain's `kits/` directory:
+
+```sh
+mk install --kit mssql
+```
+
+Or declare it in `pkg.mk`:
+
+```mk
+const Package = pkg.Package(
+    name: "app",
+    mk: "0.14",
+    bins: [pkg.Bin(name: "app", root: "src", subsystem: "console")],
+    deps: [pkg.Dep(name: "mssql", kit: "mssql")],
+)
+```
+
+Then `import mssql` in your modules. See the [kits guide](../../doc/kits.md) for `MK_KITS`, local `replace` overrides, and `mk vendor` offline builds.
+
+## Quick start
+
+### Local Windows SQL Server Express (Named Pipe + Windows Integrated Auth)
+
+```mk
+import mssql
+
+QueryLocalExpress(h: &Heap, a: &Arena, io: Io): mssql.Error!str from a {
+    cfg := mssql.LocalExpressConfig("master")
+    var conn := try mssql.Connect(h, a, io, &cfg)
+    defer conn.Close(io)
+
+    params: [1]mssql.Param = [mssql.Param.I32(v: 42)]
+    row := try conn.QueryOne(a, io, "SELECT @@VERSION AS ver, @p1 AS answer", &params)
+    return try row.Str(0)
+}
+```
+
+### TCP + SQL Auth + TLS (`sqlserver://` URL)
+
+```mk
+import mssql
+
+QueryTcpTls(h: &Heap, a: &Arena, io: Io): mssql.Error!i64 {
+    url := "sqlserver://sa:StrongPass!@127.0.0.1:1433/master?encrypt=require&trustServerCertificate=true"
+    var conn := try mssql.ConnectUrl(h, a, io, url)
+    defer conn.Close(io)
+
+    row := try conn.QueryOne(a, io, "SELECT CAST(COUNT(*) AS BIGINT) FROM sys.databases", &mssql.NoParams)
+    return try row.I64(0)
+}
+```
+
+### Encryption modes
+
+| `EncryptMode` | Wire behavior | Typical use |
+|---|---|---|
+| `Optional` (default on TCP) | TDS 7.4 `ENCRYPT_OFF`: TLS encrypts `LOGIN7`, then reclaims the raw TCP stream to plaintext for `LOGINACK` and queries (or keeps TLS if server demands `ENCRYPT_REQ`) | Default SQL Server instances with optional encryption |
+| `Require` | TDS 7.4 `ENCRYPT_ON`: full-session TLS tunneled through TDS `0x12 PRELOGIN` during handshake, then raw TLS records | Encrypted TCP production connections |
+| `Strict` | TDS 8.0: direct TLS-first handshake (`alpn: ["tds/8.0"]`, `LOGIN7` `TDSVersion = 0x08000000`) before `PRELOGIN` | SQL Server 2022+ with configured TLS certificate |
+| `Disable` (default on `WinPipe`) | TDS 7.4 `ENCRYPT_NOT_SUP`: plaintext session (fails `TlsRequired` if server demands encryption) | Local Windows Named Pipes (`.\SQLEXPRESS`) |
+
+Supply a custom CA bundle via `cfg.ca_pem` (PEM text) or set `cfg.trust_server_certificate = true` for self-signed development servers.
+
+### Parameterized queries and SQL types
+
+Positional parameters map to `@p1`, `@p2`, ... in `sp_executesql`:
+
+```mk
+params: [5]mssql.Param = [
+    mssql.Param.I32(v: 101),
+    mssql.Param.Str(v: "Café 🚀"),
+    mssql.Param.Decimal(v: "-12345678901234.5678"),
+    mssql.Param.Uuid(v: try mssql.ParseUuid("6f9619ff-8b86-d011-b42d-00c04fc964ff")),
+    mssql.Param.DateTimeOffset(v: mssql.SqlDateTimeOffset(
+        year: 2026, month: 6, day: 15, hour: 23, minute: 30, second: 0,
+        nanos: 123_456_700, scale: 7, offset_minutes: 240,
+    )),
+]
+_ = try conn.Exec(a, io, "INSERT INTO items VALUES (@p1, @p2, @p3, @p4, @p5)", &params)
+```
+
+| SQL Server type | `Param` variant | `Row` getters |
+|---|---|---|
+| `NULL` | `Param.Null` / `Param.NullBytes` | `IsNull(col)`, `*Opt(col)` |
+| `BIT` | `Param.Bool(bool)` | `Bool`, `BoolOpt` |
+| `TINYINT` / `SMALLINT` / `INT` / `BIGINT` | `Param.I16`, `I32`, `I64`, `Int` | `I16`, `I16Opt`, `I32`, `I64`, `Int`, `*Opt` |
+| `REAL` / `FLOAT` | `Param.F32`, `F64` | `F32`, `F32Opt`, `F64`, `F64Opt` |
+| `DECIMAL` / `NUMERIC` / `MONEY` / `SMALLMONEY` | `Param.Decimal(str)` | `Decimal`, `DecimalOpt` (lossless base-10) |
+| `NVARCHAR` / `NCHAR` / `VARCHAR` / `CHAR` / `NVARCHAR(MAX)` | `Param.Str(str)` | `Str`, `StrOpt` (auto-PLP > 8,000 B) |
+| `VARBINARY` / `BINARY` / `VARBINARY(MAX)` | `Param.Bytes([]u8)` | `Bytes`, `BytesOpt` (auto-PLP > 8,000 B) |
+| `UNIQUEIDENTIFIER` | `Param.Uuid([16]u8)` | `Uuid`, `UuidStr`, `UuidOpt` (RFC 4122) |
+| `DATE` | `Param.Date(SqlDate)` | `Date`, `DateOpt` |
+| `TIME` | — | `Time`, `TimeOpt` |
+| `DATETIME` / `DATETIME2` | `Param.DateTime2(SqlDateTime2)` | `DateTime2`, `DateTime2Opt` |
+| `DATETIMEOFFSET` | `Param.DateTimeOffset(SqlDateTimeOffset)` | `DateTimeOffset`, `DateTimeOffsetOpt` |
+
+### Transactions and savepoints
+
+`Tx` is a `linear` handle that propagates SQL Server's `TransactionDescriptor` in `ALL_HEADERS` on every statement:
+
+```mk
+var tx := try conn.Begin(a, io)
+onerr tx.RollbackOrIgnore(a, io)
+
+_ = try tx.Exec(a, io, "INSERT INTO accounts VALUES (@p1)", &p1)
+try tx.Savepoint(a, io, "sp_step2")
+_ = try tx.Exec(a, io, "INSERT INTO accounts VALUES (@p1)", &p2)
+try tx.RollbackTo(a, io, "sp_step2")
+try tx.Commit(a, io)
+```
+
+Or use `mssql.WithTx` / `mssql.WithTxOpts` for automatic commit-on-success / rollback-on-error scoping.
+
+### Stored procedures (`CallProc`)
+
+```mk
+p: [2]mssql.NamedParam = [
+    mssql.NamedParam(name: "@in_val", value: mssql.Param.I32(v: 15), output: false),
+    mssql.NamedParam(name: "@out_val", value: mssql.Param.I32(v: 0), output: true),
+]
+res := try conn.CallProc(a, io, "#my_proc", &p)
+// res.return_status (?i32), res.output_params ([]ReturnParam), res.rows (Rows)
+```
+
+### Connection pooling
+
+`Pool` bounds concurrent connections with `sync.Semaphore` (supporting blocking `Acquire` and non-blocking `TryAcquire`, plus `Io`-free `Discard()`), tracks idle/active metrics via `Stats`, and stamps the TDS `RESETCONNECTION (0x08)` bit onto the next request of a reused connection (zero extra network round-trip):
+
+```mk
+var pcfg := mssql.DefaultPoolConfig(cfg)
+pcfg.max_conns = 16
+var pool := try mssql.OpenPool(h, a, io, &pcfg)
+defer pool.Close(io)
+
+var pc := try pool.Acquire(a, io)
+defer pc.Release(io)
+row := try pc.Conn().QueryOne(a, io, "SELECT 1", &mssql.NoParams)
+```
+
+### Error classification and cancellation
+
+- `ErrorNumber(&e)` extracts the SQL Server error number from `ServerError`.
+- `IsUniqueViolation(&e)` (`2627` / `2601`), `IsForeignKeyViolation(&e)` (`547`), `IsDeadlock(&e)` (`1205`), and `IsTransient(&e)` classify common failures.
+- Canceling the caller's `Io` scope mid-query sends TDS `ATTENTION (0x06)` and drains until `DONE_ATTN`, returning `CanceledByAttn` while keeping the connection synchronized and reusable.
+
+## Running tests
+
+### Offline suite (codecs + deterministic `std.sim` TDS 7.4 server)
+
+```sh
+mk test kits/mssql
+```
+
+Cross-target compilation check:
+
+```sh
+mk check --target=x86_64-linux kits/mssql
+mk check --target=aarch64-linux kits/mssql
+mk check --target=aarch64-macos kits/mssql
+```
+
+### Live integration & benchmark suite
+
+Set `MK_MSSQL_LIVE=1` to run the full end-to-end integration and throughput benchmark suite against:
+
+1. Local Windows SQL Server Express (`\\.\pipe\MSSQL$SQLEXPRESS\sql\query`, override with `MK_MSSQL_URL`)
+2. TCP SQL Server with SQL Auth + TDS TLS (`127.0.0.1:14330`, override with `MK_MSSQL_TCP_URL`)
+
+```powershell
+$env:MK_MSSQL_LIVE = "1"
+mk test --show-output kits/mssql
+```
