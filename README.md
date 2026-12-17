@@ -53,9 +53,23 @@ In twenty lines, you can read the entire contract: `gen json.Codec(User)` genera
 - **Borrowing you can read in the signature** — No lifetime parameters like `'a`. Functions state `from a` when a return value borrows an input and `into dst` when a reference is stored. `Linear` types cannot be silently dropped, and `defer` handles cleanup in scope order. ([Memory model](https://zerodayokay.github.io/Mk-Lang/guide/memory))
 - **Explicit memory and effects** — No hidden global allocator and no ambient I/O. Functions take `&Arena`, `&Alloc`, or `Io` when they need them, and `noalloc` / `nosuspend` guarantees are enforced by the compiler.
 - **Honest control flow** — Typed error unions (`Error!T`), explicit `try`, local `else` recovery (`val := map.Get(k) else return none`), checked `Zero()` / `..zero` initialization, and linear-safe `..` destructuring. No exceptions, no implicit conversions, no hidden destructors.
-- **Inspectable compile-time generation** — `gen` emits plain Mk code instead of opaque macros. Run `mk gen` at any time to read the exact code generated for your types. ([Compile-time code](https://zerodayokay.github.io/Mk-Lang/guide/compile-time))
+- **Compile-time evaluation and metaprogramming** — Call ordinary Mk functions in `const` initializers (lookup tables, target branching, static slices), walk struct fields statically with `for name, value in fields(&x)`, or emit type-checked code with `gen` and `quote` (`derive.Eq`, `json.Codec`, `cli.Args`, `regex.Matcher`) instead of opaque macros. Run `mk expand` or `mk explain-gen` to inspect every generated line. ([Compile-time code](https://zerodayokay.github.io/Mk-Lang/guide/compile-time))
 - **Batteries included** — The standard library covers networking, HTTP/1.1–2, QUIC, TLS, WebSockets, JSON, crypto, compression, GPU/windowing, and freestanding x86-64. First-party offline [Kits](https://zerodayokay.github.io/Mk-Lang/reference/kits/) add PostgreSQL, SQL Server, Redis, SQLite, Regex, Image, Intl, and Sandboxing.
 - **Built to be queried and verified** — One `mk` binary compiles (LLVM 21 or native x86-64 dev backend), formats, auto-fixes, runs an LSP server, answers structured compiler queries (`mk query --json`), and [deterministically explores and replays concurrent task schedules](https://zerodayokay.github.io/Mk-Lang/guide/replay).
+
+## Compile-time metaprogramming
+
+No macro language, no runtime reflection. Ordinary functions run in `const` initializers, `fields(&x)` unrolls over any struct's fields at compile time, and `gen` emits plain Mk you can inspect with `mk expand`:
+
+```mk
+const Crc32 = BuildCrc32Table() // ordinary Mk function, evaluated at compile time
+
+Dump[T: Fields[Format] + Plain](w: mut Writer, x: T): WriteError!void {
+    for name, value in fields(&x) { // unrolled at compile time, typed per field
+        try Print(w, "{name}={value}\n", (name, value))
+    }
+}
+```
 
 ## Install
 
@@ -89,6 +103,7 @@ Supports Windows (x86-64), Linux (x86-64, AArch64), macOS (Apple silicon; Intel 
 | `mk build --release` | Build an optimized native binary (with ThinLTO and optional PGO) |
 | `mk test` | Run unit tests, property tests, fuzzing, or deterministic schedule exploration |
 | `mk fmt` / `mk fix` | Format code canonically and apply compiler-proven fixes |
+| `mk expand` / `mk explain-gen` | Print generated code or trace where any generated method came from |
 | `mk query` | Ask the compiler about types, effects, borrows, or generated code (`--json` for agents) |
 | `mk lsp` | Built-in language server for [VS Code, Neovim, Helix, Emacs, and more](https://zerodayokay.github.io/Mk-Lang/tools/editors) |
 
