@@ -5,10 +5,15 @@
 // What: unit tests for DecVal.FromI64 extrema, the FromStr sticky tail past
 // 790 significant digits across all rounding modes, increments and
 // significant digits, the 790-digit boundary, exponent saturation and the
-// MaxDecExp bound, and truncation of the sticky digit.
+// MaxDecExp bound, truncation of the sticky digit, and rounding a value below
+// the rounding unit up to exactly one unit (DEC-PE1).
 //
 // How: parses long strings built in an Arena, rounds them and compares
-// RawDecimalStr output; extreme exponents are checked by kind and fields.
+// RawDecimalStr output; extreme exponents are checked by kind and fields;
+// signed output is checked through an en-US NumberFormat.
+
+import blob
+import locale
 
 test "DecVal.FromI64 handles negative values and i64 extrema without panic" (sys: &System) {
     var ar := try Arena.New(sys.heap)
@@ -236,4 +241,76 @@ test "DecVal never prints the sticky digit" (sys: &System) {
     Assert(try DecVal.FromStr(long).RawDecimalStr(&ar, 1) == want)
     sig := DecVal.FromStr(long).RoundSig(1, 21, RoundingMode.HalfExpand)
     Assert(try sig.RawDecimalStr(&ar, 1) == want)
+}
+
+// Rounds `d` to exactly `frac` fraction digits with increment 1 under `mode`.
+RoundTo(d: DecVal, frac: int, mode: RoundingMode): DecVal {
+    return d.RoundFrac(frac, frac, 1, mode)
+}
+
+test "DecVal rounds a value below the rounding unit up to exactly one unit" (sys: &System) {
+    var ar := try Arena.New(sys.heap)
+    defer ar.Free()
+
+    // DEC-PE1: the round-up result must be one unit, not a tenth of it.
+    ceil_milli := RoundTo(DecVal.FromF64(0.001), 0, RoundingMode.Ceil)
+    Assert(!ceil_milli.IsZero() && !ceil_milli.neg && ceil_milli.dec_pos == 1)
+    Assert(try ceil_milli.RawDecimalStr(&ar, 1) == "1")
+    Assert(try RoundTo(DecVal.FromF64(0.05), 0, RoundingMode.Ceil).RawDecimalStr(&ar, 1) == "1")
+    expand := RoundTo(DecVal.FromF64(0.0001), 2, RoundingMode.Expand)
+    Assert(!expand.IsZero() && expand.dec_pos == -1)
+    Assert(try expand.RawDecimalStr(&ar, 1) == "0.01")
+    floor_neg := RoundTo(DecVal.FromF64(-0.001), 0, RoundingMode.Floor)
+    Assert(!floor_neg.IsZero() && floor_neg.neg && floor_neg.dec_pos == 1)
+    Assert(try floor_neg.RawDecimalStr(&ar, 1) == "1")
+    expand_neg := RoundTo(DecVal.FromF64(-0.001), 0, RoundingMode.Expand)
+    Assert(expand_neg.neg && try expand_neg.RawDecimalStr(&ar, 1) == "1")
+    // keep = -9999: the smallest value inside MaxDecExp.
+    tiny := RoundTo(DecVal.FromStr("1e-10000"), 0, RoundingMode.Ceil)
+    Assert(!tiny.IsZero() && tiny.dec_pos == 1)
+    Assert(try tiny.RawDecimalStr(&ar, 1) == "1")
+
+    // keep = -1, -2 and -5 agree with keep = 0 on the unit's place.
+    Assert(try RoundedFrac(&ar, "0.01", 1, 1, RoundingMode.Ceil) == "0.1")
+    Assert(try RoundedFrac(&ar, "0.001", 1, 1, RoundingMode.Ceil) == "0.1")
+    Assert(try RoundedFrac(&ar, "0.001", 0, 1, RoundingMode.Ceil) == "1")
+    Assert(try RoundedFrac(&ar, "0.0000001", 1, 1, RoundingMode.Ceil) == "0.1")
+    Assert(try RoundedFrac(&ar, "4e-7", 2, 1, RoundingMode.Expand) == "0.01")
+    Assert(try RoundedFrac(&ar, "-0.0003", 0, 1, RoundingMode.Floor) == "1")
+
+    // Modes that do not round up still give zero, keeping the sign.
+    half := RoundTo(DecVal.FromF64(0.001), 0, RoundingMode.HalfExpand)
+    Assert(half.IsZero() && try half.RawDecimalStr(&ar, 1) == "0")
+    Assert(RoundTo(DecVal.FromF64(0.001), 0, RoundingMode.HalfEven).IsZero())
+    Assert(RoundTo(DecVal.FromF64(0.001), 0, RoundingMode.Trunc).IsZero())
+    Assert(RoundTo(DecVal.FromF64(0.001), 0, RoundingMode.Floor).IsZero())
+    neg_ceil := RoundTo(DecVal.FromF64(-0.001), 0, RoundingMode.Ceil)
+    Assert(neg_ceil.IsZero() && neg_ceil.neg)
+}
+
+test "NumberFormat prints a value below the rounding unit rounded up with its sign" (sys: &System) {
+    p := blob.BakedFull()
+    var ar := try Arena.New(sys.heap)
+    defer ar.Free()
+
+    en_req: [1]str = ["en-US"]
+    en_res := try locale.LookupMatcher(&ar, &p, &en_req, "en")
+    var opts := NumberOptions.Default()
+    opts.use_frac_digits = true
+    opts.min_frac_digits = 0
+    opts.max_frac_digits = 0
+    opts.sign_display = SignDisplay.ExceptZero
+
+    opts.rounding_mode = RoundingMode.Ceil
+    Assert(try NumberFormat.New(&p, &en_res, opts).FormatF64(&ar, 0.001) == "+1")
+    Assert(try NumberFormat.New(&p, &en_res, opts).FormatF64(&ar, 0.05) == "+1")
+    opts.rounding_mode = RoundingMode.Floor
+    Assert(try NumberFormat.New(&p, &en_res, opts).FormatF64(&ar, -0.001) == "-1")
+    opts.rounding_mode = RoundingMode.HalfExpand
+    Assert(try NumberFormat.New(&p, &en_res, opts).FormatF64(&ar, 0.001) == "0")
+
+    opts.min_frac_digits = 2
+    opts.max_frac_digits = 2
+    opts.rounding_mode = RoundingMode.Expand
+    Assert(try NumberFormat.New(&p, &en_res, opts).FormatF64(&ar, 0.0001) == "+0.01")
 }

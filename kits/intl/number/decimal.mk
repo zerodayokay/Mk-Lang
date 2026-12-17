@@ -5,7 +5,7 @@
 //
 // What: DecKind, RoundingMode, RoundingPriority, TrailingZeroDisplay, DecVal
 // (FromI64, FromF64, FromStr, ScalePow10, RoundFrac, RoundSig, ApplyRounding,
-// IsZero, CompareMag, RawDecimalStr).
+// IsZero, RawDecimalStr).
 //
 // How: represents finite numbers as exact decimal digit arrays (obtained from
 // std.math.ExactDigits for f64 so zero double-rounding occurs), implements all
@@ -321,9 +321,11 @@ RoundKeepDigits(d: &DecVal, keep: int, mode: RoundingMode): DecVal {
         // Remainder is strictly < 0.5 of the unit at index `keep` (since first nonzero digit is at 0 > keep).
         up := ShouldRoundUp(out.neg, mode, -1, true, false)
         if up {
+            // One unit at index `keep - 1` has weight 10^(dec_pos - keep), so its
+            // leading digit sits at dec_pos - keep + 1 (keep == 0 gives dec_pos + 1).
             out.digits[0] = 1
             out.len = 1
-            out.dec_pos = out.dec_pos - keep
+            out.dec_pos = out.dec_pos - keep + 1
         } else {
             out.len = 0
             out.dec_pos = 0
