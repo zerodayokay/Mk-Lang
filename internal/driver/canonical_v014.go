@@ -671,8 +671,6 @@ func isIdentChar(c byte) bool {
 	return isIdentStartChar(c) || (c >= '0' && c <= '9')
 }
 
-// inspectBodyOwn walks b.Node without descending into nested FnLits (each
-// FnLit is checked as its own unit body by unitBodies).
 // forBindJumps reports whether x, the optional of a for-bind candidate whose
 // loop has the given label (nil when unlabeled), holds a break or continue
 // of that loop: an unlabeled one outside any loop nested in x, or one naming
@@ -717,6 +715,8 @@ func loopJumpIn(n ast.Node, label *ast.Ident, nested bool) bool {
 	return found
 }
 
+// inspectBodyOwn walks b.Node without descending into nested FnLits (each
+// FnLit is checked as its own unit body by unitBodies).
 func inspectBodyOwn(b *checker.Body, f func(n ast.Node) bool) {
 	ast.Inspect(b.Node, func(n ast.Node) bool {
 		if n == nil {

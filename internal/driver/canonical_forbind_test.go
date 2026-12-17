@@ -3,12 +3,15 @@
 // optional would leave a different loop; and a candidate the recheck rejects
 // must leave no trace in the overlay, the written files or the final report.
 // What: TestOverlayRestoreNotAliased, TestApplyProvenRejectedLeavesNoTrace,
-// TestForBindJumpPredicate, TestCanonicalForBindLoopJumps and
+// TestApplyProvenFinalCheckRestores, TestForBindJumpPredicate,
+// TestCanonicalForBindLoopJumps, TestCanonicalForBindProposes and
 // TestCanonicalRejectedCandidateNotWritten.
 // How: drives overlay and applyProven directly with fake rechecks that read
-// the overlay text, parses snippets for the jump predicate, and runs mk fix
-// --canonical (written and dry run) over loops whose optional holds a jump,
-// which a for-bind would break or silently retarget.
+// the overlay text, parses snippets for the jump predicate, asks the for-bind
+// round itself for its candidates, and runs mk fix --canonical (written and
+// dry run) over loops whose optional holds a jump, which a for-bind would
+// break or silently retarget. The round must propose nothing there: the
+// recheck rejects some such rewrites anyway, and would hide a missing guard.
 
 package driver
 
@@ -93,6 +96,43 @@ func TestApplyProvenRejectedLeavesNoTrace(t *testing.T) {
 	}
 }
 
+// TestApplyProvenFinalCheckRestores: bisection's probes keep every
+// candidate, so the overlay holds them all, and then the final full check
+// fails. applyProven restores its snapshot a second time; the overlay must
+// be the original text, not the edits a first restore let into the snapshot.
+func TestApplyProvenFinalCheckRestores(t *testing.T) {
+	t.Parallel()
+	const p = "f.mk"
+	const base = "0123456789"
+	ins := func(at uint32, text string) fixCand {
+		return fixCand{path: p, edits: []diag.Edit{{Span: source.Span{Start: at, End: at}, Text: text}}}
+	}
+	ov := &overlay{files: map[string]string{p: base}}
+	checks := 0
+	check := func() (Result, *Session, error) {
+		checks++
+		var r Result
+		if ov.files[p] != base {
+			r.Report.Diags = []diag.Emitted{{Diag: &diag.Diagnostic{Code: diag.E0101}}}
+		}
+		return r, nil, nil
+	}
+	probe := func() (Result, error) { return Result{}, nil }
+	kept, nres, ns, err := applyProven([]fixCand{ins(2, "a"), ins(5, "b"), ins(8, "c")}, ov, check, probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checks != 2 {
+		t.Errorf("%d full checks, want 2 (the batch, then the bisected set)", checks)
+	}
+	if len(kept) != 0 || ns != nil || len(nres.Report.Diags) != 0 {
+		t.Errorf("kept %d candidates, session %v, %d diagnostics; want none", len(kept), ns != nil, len(nres.Report.Diags))
+	}
+	if got := ov.files[p]; got != base {
+		t.Errorf("overlay after the failed final check: got %q, want %q", got, base)
+	}
+}
+
 // TestForBindJumpPredicate: forBindJumps finds the break or continue in a
 // for-bind candidate's optional that would target the rewritten loop.
 func TestForBindJumpPredicate(t *testing.T) {
@@ -115,6 +155,7 @@ func TestForBindJumpPredicate(t *testing.T) {
 		{"labelled break of the loop from a nested loop", "inner: for", "Pick(if c {\n            for {\n                break inner\n            }\n            1\n        } else {\n            2\n        })", true},
 		{"break in an if arm", "for", "Pick(if c {\n            break\n        } else {\n            2\n        })", true},
 		{"break in a function literal", "for", "Run(fn() {\n            for {\n                break\n            }\n        })", false},
+		{"labelled break in a function literal", "inner: for", "Run(fn() {\n            inner: for {\n                break inner\n            }\n        })", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -216,6 +257,9 @@ func TestCanonicalForBindLoopJumps(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			src := forBindJumpPrelude + "Drain(var n: int): int {\n    var total := 0\n" + tc.body + "    return total\n}\n"
+			if cands := forBindCands(t, src); len(cands) != 0 {
+				t.Errorf("the for-bind round proposed %d candidates for loops whose optional jumps", len(cands))
+			}
 			got, rounds := canonicalFix(t, src)
 			if hasPhase(rounds, "for-bind") {
 				t.Errorf("for-bind rewrote a loop whose optional jumps: %+v\n%s", rounds, got)
@@ -225,6 +269,58 @@ func TestCanonicalForBindLoopJumps(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCanonicalForBindProposes is the control for the proposal-level check
+// above: the same harness finds the candidate in a loop whose optional
+// leaves the function rather than the loop.
+func TestCanonicalForBindProposes(t *testing.T) {
+	t.Parallel()
+	src := forBindJumpPrelude + `Drain(var n: int): int {
+    var total := 0
+    for {
+        x := (Next(mut n) else return total) else break
+        total += x
+    }
+    return total
+}
+`
+	if cands := forBindCands(t, src); len(cands) != 1 {
+		t.Errorf("the for-bind round proposed %d candidates, want 1", len(cands))
+	}
+}
+
+// forBindCands checks src as one file under the configuration mk fix gives
+// its rounds and returns the for-bind round's candidates.
+func forBindCands(t *testing.T, src string) []fixCand {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "main.mk")
+	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewSession(Config{Root: file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ov := &overlay{files: map[string]string{}, base: s.cfg.ReadFile}
+	cfg := s.cfg
+	cfg.ReadFile = ov.read
+	cfg.GenView = false
+	cfg.MaxDiags = diag.NoCap
+	cfg.ReleaseFront = true
+	cfg.KeepSyntax = false
+	cfg.KeepSyntaxFor = nil
+	cfg.keepSubjectSyntax = true
+	cfg.LazyStd = true
+	ns, err := NewSession(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := ns.Check()
+	if len(res.Report.Diags) != 0 {
+		t.Fatalf("src does not check clean: %s\n%s", diagLines(res), src)
+	}
+	return ns.forBinds(res, ov)
 }
 
 // TestCanonicalRejectedCandidateNotWritten is the shape that wrote a broken
