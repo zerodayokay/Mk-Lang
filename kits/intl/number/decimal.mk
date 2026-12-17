@@ -66,7 +66,7 @@ export DecVal.FromI64(n: i64): DecVal {
     if n == 0 {
         return d
     }
-    var mag: u64 = if n < 0 { u64(0) - Trunc[u64](n) } else { Trunc[u64](n) }
+    var mag: u64 = if n < 0 { u64(0) -% Trunc[u64](n) } else { Trunc[u64](n) }
     var rev: [24]u8 = [0; 24]
     var k := 0
     for mag > 0 {

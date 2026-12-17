@@ -300,6 +300,7 @@ jobs:
             "$mk" check --offline
           )
           "$mk" test -j 2 --test-jobs 1 "smoke/$top/kits/sandbox"
+          "$mk" test -j 2 --test-jobs 1 "smoke/$top/kits/intl"
 
       # The bundle's name and SHA-256, for the jobs that sign and publish it.
       - name: Hash

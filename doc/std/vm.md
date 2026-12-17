@@ -773,6 +773,23 @@ export error Os(code: i64)
 The OS refused, with its code (GetLastError on Windows, errno on Linux
 and macOS).
 
+### `PageInfo`
+
+```
+export struct PageInfo
+```
+
+Snapshot of a single virtual-memory page's OS state and protection.
+
+Fields:
+
+- `ok: bool`: True when the OS query succeeded.
+- `reserved: bool`: True when the page is reserved without commit backing (`MEM_RESERVE` / `PROT_NONE`).
+- `committed: bool`: True when the page is committed (`MEM_COMMIT` / accessible mapping).
+- `prot: Prot`: Normalized protection (`Prot.None`, `Prot.Read`, or `Prot.ReadWrite`).
+- `other_prot: bool`: True when the OS reported a protection outside `None`/`Read`/`ReadWrite` (such as executable or guard bits).
+- `executable: bool`: True when the page is committed and executable.
+
 ### `PageSize`
 
 ```
@@ -798,6 +815,24 @@ Variants:
 - `Read`: Read only.
 - `ReadWrite`: Read and write.
 
+### `QueryPage`
+
+```
+export QueryPage(addr: uint): PageInfo
+```
+
+Queries the OS reservation/commit state and protection of the virtual page
+holding `addr` without dereferencing `addr`.
+
+### `QuerySupported`
+
+```
+export QuerySupported(): bool
+```
+
+Reports whether `QueryPage` is supported on this target (true on Windows
+and Linux, false on macOS and Nutshell).
+
 ### `Region`
 
 ```
@@ -810,6 +845,19 @@ range. Send and Share, derived from its fields: the reservation is the
 process's, its commit bitmap is read and written atomically, and two
 tasks that commit, decommit or protect overlapping ranges at once exclude
 each other themselves.
+
+### `Region.AsSharedBytes`
+
+```
+export Region.AsSharedBytes(&self, offset: int, len: int): atomic.SharedBytes from self
+```
+
+- Flows: The result borrows from self.
+
+Returns a bounded atomic `SharedBytes` view over `[offset, offset + len)`
+borrowing `self`. Panics with bounds code 2 when `[offset, offset + len)`
+falls outside `self`. Safe: accessing uncommitted or `Prot.None` pages
+traps deterministically and the borrow prevents use after `Release`.
 
 ### `Region.Base`
 
@@ -868,14 +916,24 @@ code on Linux. Fails with Misaligned for a range that is not whole
 pages inside the region. One bitmap load per 64 pages and one system
 call; allocates nothing. O(len / (64 pages)).
 
+### `Region.QueryPage`
+
+```
+export Region.QueryPage(&self, offset: int): PageInfo
+```
+
+Queries the OS reservation/commit state and protection of the page at
+`offset` inside `self`. Returns `ok: false` when `offset` is out of range
+or the target does not support page queries.
+
 ### `Region.Release`
 
 ```
 export Region.Release(self)
 ```
 
-Gives back the whole reservation, committed pages included, and the
-commit bitmap's. O(1): two system calls; allocates nothing.
+Gives back the whole reservation, committed pages included, and its commit
+bitmap reservations. O(1) system calls; allocates nothing.
 
 ### `Region.Size`
 
@@ -897,17 +955,17 @@ export Reserve(size: int, align: int): Error!Region
 Reserves size bytes of address space, a whole number of pages, at an
 address that is a multiple of align. align is a power of two; an align
 below a page acts as a page. No page is committed: on Linux the
-reservation is MAP_NORESERVE, so a large reservation (32 GiB) costs no
+reservation is MAP_NORESERVE, so a large reservation (1 TiB) costs no
 commit charge.
 
-The Region tracks committed pages in a bitmap, a second reservation of
-one bit per page rounded up to a page (one page for up to 128 MiB of
-4 KiB pages, 1 MiB for 32 GiB), committed at once: charged on Windows,
-not on Linux.
+The Region tracks committed pages in a bitmap (one bit per page, rounded up
+to whole pages). Regions over one bitmap page (> 128 MiB at 4 KiB pages)
+use a two-level sparse bitmap whose pages are committed on demand, costing
+a single committed directory page even for 1 TiB reservations.
 
 Fails with Misaligned for a size or align of the wrong form, and
-OutOfMemory when the OS has no such range. O(1) system calls (three);
-allocates nothing on the heap.
+OutOfMemory when the OS has no such range. O(1) system calls; allocates
+nothing on the heap.
 
 ### `SharedRegion`
 
@@ -931,6 +989,33 @@ Duplicates this region's descriptor into an `fs.File` suitable for
 `net.Stream.SendHandles` or `proc.Command.handles` on Linux and macOS.
 Fails with `Unsupported` on Windows and Nutshell. Callable only in `unsafe`
 (E1101).
+
+### `SharedRegion.AsSharedBytes`
+
+```
+export SharedRegion.AsSharedBytes(&self): atomic.SharedBytes from self
+```
+
+- Flows: The result borrows from self.
+
+Returns an atomic `SharedBytes` view borrowing `self` over the entire
+shared region for tear-free mixed-width atomic reads and writes.
+
+### `SharedRegion.CreateFile`
+
+```
+export SharedRegion.CreateFile(io: Io, path: str, size: int): Error!SharedRegion
+```
+
+- Errors: Error (OutOfMemory, Misaligned, Os(code: i64), Unsupported)
+
+Creates or truncates the file at `path` to `size` bytes (a positive byte
+length) and maps it read-write shared (`MAP_SHARED` on Unix,
+`CreateFileMappingW` + `MapViewOfFile` on Windows). Useful for crash
+records and persistent shared mappings. Requires an `Io` capability for
+filesystem mutation and is callable only in `unsafe` (E1101) because
+external truncation of the backing file can raise SIGBUS on mapped loads.
+Linear: end with `Release`.
 
 ### `SharedRegion.FromFile`
 
@@ -1011,8 +1096,7 @@ export SharedRegion.View(&self): VolatileSlice from self
 - Flows: The result borrows from self.
 
 Returns a `VolatileSlice` borrowing `self` over the entire shared region.
-Peer memory is never materialized as an Mk slice. Callable only in `unsafe`
-(E1101).
+Peer memory is never materialized as an Mk slice.
 
 ### `Unsupported`
 

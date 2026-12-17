@@ -578,6 +578,27 @@ Reports whether every byte of s is below 0x80; true for an empty s.
 O(n); it allocates nothing. Each step tests four vectors at once, and
 the tail is one overlapping load.
 
+### `JsonNextSpecial`
+
+```
+export JsonNextSpecial(b: []u8, from: int): int
+```
+
+Returns the first offset >= from where b[i] is '"', '\', or < 0x20, or
+b.Len() when none exists.
+
+### `JsonUnescapeStr`
+
+```
+export JsonUnescapeStr(out: mut []u8, text: str, start: int, first: int, end: int): (ok: bool, err_off: int, s: str) from out
+```
+
+- Flows: The result borrows from out.
+
+Decodes a JSON string with escapes from text[start..end] (first '\' at first)
+into out (must hold at least end - start bytes) and returns the decoded str
+directly without a second UTF-8 validation pass.
+
 ### `Lane`
 
 ```
@@ -707,6 +728,46 @@ needle_len`) where both `hay[i + off0] == u0` and `hay[i + off1] == u1`.
 Returns `none` when no candidate fits or either offset lies outside
 `0..needle_len`. O(hay.Len()); allocates nothing.
 
+### `RegexDfaScan`
+
+```
+export RegexDfaScan(b: []u8, pos: int, cls: []u8, trans: []u32, st0: u32, eot: u32, earliest: bool): int
+```
+
+Forward DFA inner loop without prefilter, using unchecked pointer loads for
+b and cls and a single unsigned state range check per step.
+
+### `RegexFindPair`
+
+```
+export RegexFindPair(b: []u8, p: []u8, lo: int, hi: int, from: int): int
+```
+
+Searches b[from..] for literal p (len >= 2) using precomputed rare offsets
+lo and hi. Returns >= 0 on match, -1 on no match, or -2 - i when the
+verification work budget is reached and the caller should fall back to
+Two-Way at i.
+
+### `RegexFindPreAlt2`
+
+```
+export RegexFindPreAlt2(b: []u8, from: int, max_off: int, a_len: int, b_len: int, a_off: [8]u8, a_want: [8]u8, b_off: [8]u8, b_want: [8]u8): int
+```
+
+Scans b[from..] for the first position matching either of two exact
+fixed-offset branches (1..8 byte checks each; first 4 checked by SIMD and
+any remaining 4 verified in-place on candidate bits).
+
+### `RegexFindPreAltN`
+
+```
+export RegexFindPreAltN(b: []u8, from: int, max_off: int, nb: int, fold: bool, lens: [4]u8, offs: [16]u8, wants: [16]u8, folds: [16]u8): int
+```
+
+Scans b[from..] for the first position matching any of nb (1..4) branches
+(each 1..4 checks, exact or ASCII-folded). Returns the first matching index
+or the first unchecked tail index.
+
 ### `ReplaceByte`
 
 ```
@@ -753,6 +814,19 @@ It counts the bytes that are not continuation bytes (10xxxxxx) and adds
 one for each byte from 0xF0 on, a four-byte lead. That count is the
 answer on any bytes, so it never depends on the CPU, though on bytes
 that are not UTF-8 or WTF-8 it is not a decoder's count.
+
+### `Utf8To16Step`
+
+```
+export Utf8To16Step(v: Vec[u8, 16]): (read: int, wrote: int, units: Vec[u16, 8])
+```
+
+The step over v, sixteen bytes from the start of a scalar: how many bytes
+it read, how many UTF-16 units it made, and the units in the low lanes of
+units (the lanes past wrote are unspecified; callers store all eight and
+let the next step overwrite the tail). read is 0 when the first scalar is
+four bytes. On valid UTF-8 the units are exact; read is never more than 12.
+O(1); allocates nothing. Hosted targets only.
 
 ### `ValidUtf8`
 

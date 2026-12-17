@@ -882,4 +882,85 @@ export Shared[T].Ref(&self): &T
 The shared value, for reading, borrowed from this handle. O(1);
 allocates nothing.
 
+### `SpinQueue`
+
+```
+export linear view struct SpinQueue[T: Send]
+```
+
+A thread-safe, non-suspending FIFO queue usable from both Mk tasks and
+foreign OS threads without `Io`. Backed by a power-of-two ring buffer on
+`&Heap` guarded by a spinlock. Linear: end with `Close` (when empty) or
+`CloseEach` (to drain remaining items). Automatically `Send` and `Share`
+when `T: Send`.
+
+### `SpinQueue.Close`
+
+```
+export SpinQueue[T].Close(self)
+```
+
+Frees an empty queue's ring buffer; panics (code 8) if items remain.
+Use `CloseEach` when items may still be queued.
+
+### `SpinQueue.CloseEach`
+
+```
+export SpinQueue[T].CloseEach(self, const release: fn(T))
+```
+
+Drains every remaining item through `release` in FIFO order and frees the
+ring buffer.
+
+### `SpinQueue.IsEmpty`
+
+```
+export SpinQueue[T].IsEmpty(&self): bool
+```
+
+Reports whether the queue currently holds no items. O(1).
+
+### `SpinQueue.Len`
+
+```
+export SpinQueue[T].Len(&self): int
+```
+
+Returns the number of queued items currently held in the queue. O(1).
+
+### `SpinQueue.New`
+
+```
+export SpinQueue[T].New(h: &Heap): OutOfMemory!SpinQueue[T]
+```
+
+- Flows: The result borrows from h.
+- Errors: OutOfMemory
+
+Creates an empty `SpinQueue[T]` backed by process heap `h`.
+O(1); allocates nothing until the first `Push`.
+
+### `SpinQueue.Pop`
+
+```
+export SpinQueue[T].Pop(&self): ?T
+```
+
+- Flows: The result borrows what self refers to; self is free after the call.
+
+Removes and returns the oldest item in FIFO order, or `none` when empty.
+Never suspends. O(1); allocates nothing.
+
+### `SpinQueue.Push`
+
+```
+export SpinQueue[T].Push(&self, item: T into self): OutOfMemory!void
+```
+
+- Errors: OutOfMemory
+
+Appends `item` to the tail of the queue in amortized O(1) time without
+suspending. On `OutOfMemory`, the queue is unchanged and the caller keeps
+ownership of `item`.
+
 <!-- api:end -->

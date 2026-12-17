@@ -4,6 +4,18 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+## 0.13.4 (2026-12-17)
+
+- `kits/intl`: added pure-Mk, zero-C, zero-`unsafe` internationalization kit (`intl`, `intl.blob`, `intl.locale`, `intl.segmenter`, `intl.plural`, `intl.number`, `intl.list`, `intl.relative`, `intl.duration`, `intl.display`, `intl.calendar` across all 18 ECMA-402 calendars, `intl.datetime`, and `intl.collator`) backed by zero-copy compiled CLDR 47 + UCA 16.0.0 binary data (`MKCLDR01` full and minimal baked blobs) and the offline `tools/cldrgen` generator; fixed `DecVal.FromI64` wrapping subtraction for negative `i64` values including `i64.Min`.
+- Compiler SIMD dispatch: lifted `E1101` for `cpu "avx2"` / `cpu "avx512bw"` (and other target-feature) calls inside compiler-verified `simd.Cpu().Has(...)` branches (including local `cpu := simd.Cpu()` bindings and compound `&&` / negated early-exit guards), enabling zero-`unsafe` CPU dispatch.
+- `std.simd`: exported safe public kernel wrappers (`JsonNextSpecial`, `JsonUnescapeStr`, `RegexFindPair`, `RegexFindPreAlt2`, `RegexFindPreAltN`, `RegexDfaScan`, `Utf8To16Step`).
+- `std.core`: added `ArenaMark`, `Arena.Mark`, and `Arena.Rewind` for scoped arena rollback without freeing the whole arena (`MKH-404`).
+- `std.time` & `std.time.tzdata`: added `i64`-second TZif lookup APIs (`Period`, `PeriodNoStart`, `PeriodNoEnd`, `Zone.OffsetAtSec`, `Zone.PeriodAtSec`, `Zone.ResolveSec`, `Zone.ResolveAllSec`) with overflow-safe clamping at `i64` extrema, plus `tzdata.FindFold` and `tzdata.Names`.
+- `std.vm`, `std.runtime`, `std.sync`: added safe perimeter primitives — `std.vm` sparse 2-level demand-committed `Region`, `QuerySupported`/`QueryPage`/`PageInfo`, and safe anonymous `SharedRegion.New` (with `SharedRegion.{FromHandle,FromFile,CreateFile}` and `CodeRegion` gated under `E1101` and explicit `Io` on `CreateFile`); `std.runtime` `MonotonicNanos`, `ThreadId`, `FaultWriteStderr`, `FaultExit`, `WithForeignThread`, and linear `WordRootScope`/`WordRoot`; `std.sync` linear `SpinQueue[T]`.
+- `std.runtime` (Windows): fixed Windows VEH host-code fault filter routing so host-code faults on any Mk-managed thread (`main`, `task`, `thread`, `dedicated`, `pool`) route cleanly through `runtime.AddFaultFilter` (`MKH-493`).
+- `mk query sig` & incremental diagnostics: `mk query sig --json` now preserves written type alias spellings across record types, error unions, slices, pointers, and function types (`MKH-303`); fixed stale `line:col` span rebasing in warm-cache diagnostics when a span ends on the following token.
+- `std.text`: fixed `IsFinalSigma` in `ToLowerFull` to check `Property.CaseIgnorable` before `Property.Cased` per Unicode Standard Table 3-17 (correctly handling characters with both properties such as `U+0345` and `U+02B0`).
+
 ## 0.13.3 (2026-12-15)
 
 - `kits/sandbox`: added native macOS Seatbelt support (`SeatbeltProfile`, `ApplySeatbelt`, and `src/plat/macos` via `libSystem.B.dylib` `sandbox_init`) so `kits/sandbox` compiles and enforces OS-level read/write, process-spawn, and network containment on `aarch64-macos` as well as Windows and Linux.

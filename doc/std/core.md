@@ -1473,6 +1473,15 @@ export Arena.Free(self) ends self
 
 Ends the arena and returns every chunk to the chunk source. O(chunks).
 
+### `Arena.Mark`
+
+```
+export Arena.Mark(&self): ArenaMark
+```
+
+Captures the arena's current allocation position for a later LIFO Rewind.
+O(1) in typical use; allocates nothing.
+
 ### `Arena.New`
 
 ```
@@ -1560,6 +1569,20 @@ loop settles into reusing the same memory when each request is at most
 Otherwise the extra chunks are taken from the source and returned on
 every turn.
 
+### `Arena.Rewind`
+
+```
+export Arena.Rewind(mut self, mark: ArenaMark) ends self
+```
+
+- Flows: Ends every borrow of self.
+
+Ends every loan of the arena and rewinds its bump position back to mark,
+returning all chunks allocated after mark to the chunk source. Marks must
+be rewound in LIFO order and not after Reset or Trim; passing a mark from
+another arena or a stale mark panics (code 8). O(chunks allocated since mark);
+allocates nothing.
+
 ### `Arena.Slice`
 
 ```
@@ -1631,6 +1654,15 @@ Reset suits a loop, whose next turn wants the same chunks back; Trim
 suits an arena going idle, such as a server's per-request arena when its
 traffic stops, which would otherwise keep its current chunk (up to
 1 MiB) and current aligned chunk until it is freed.
+
+### `ArenaMark`
+
+```
+export struct ArenaMark
+```
+
+A saved bump-allocation position inside an Arena, returned by Arena.Mark
+and restored in LIFO order by Arena.Rewind. Plain.
 
 ### `Block`
 

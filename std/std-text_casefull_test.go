@@ -482,7 +482,7 @@ export Main(sys: &System): WriteError!void {
     cases := [
         text.ToUpperFull(&ar, "Straße \u{DF} \u{1E9E} \u{1DF95} \u{FB03}") else { return },
         text.ToLowerFull(&ar, "\u{0130}STANBUL \u{039F}\u{03A3} \u{03A3} \u{039F}\u{03A3}\u{039F} \u{039F}\u{03A3}'\u{039F} \u{039F}\u{03A3}.") else { return },
-        text.ToLowerFull(&ar, "\u{0391}\u{03A3}\u{02B0} \u{0391}\u{02B0}\u{03A3} \u{03A3}\u{0308}") else { return },
+        text.ToLowerFull(&ar, "\u{0391}\u{03A3}\u{02B0} \u{0391}\u{02B0}\u{03A3} \u{02B0}\u{03A3} \u{0391}\u{03A3}\u{0345} \u{0391}\u{0345}\u{03A3} \u{0345}\u{03A3} \u{0391}\u{03A3}\u{0345}\u{0391} \u{03A3}\u{0308}") else { return },
         text.ToLowerLocale(&ar, "I J \u{012E} I\u{0300} J\u{0300} \u{012E}\u{0300} \u{00CC} \u{00CD} \u{0128}", text.CaseLocale.Lithuanian) else { return },
         text.ToUpperLocale(&ar, "i\u{0307} j\u{0307} \u{012F}\u{0307} i\u{0323}\u{0307} a\u{0307}", text.CaseLocale.Lithuanian) else { return },
         text.ToLowerLocale(&ar, "\u{0130} I I\u{0307} I\u{0323}\u{0307} ABC", text.CaseLocale.Turkish) else { return },
@@ -498,7 +498,7 @@ export Main(sys: &System): WriteError!void {
 	want := strings.Join([]string{
 		"STRASSE SS \u1E9E SS FFI",
 		"i\u0307stanbul \u03BF\u03C2 \u03C3 \u03BF\u03C3\u03BF \u03BF\u03C3'\u03BF \u03BF\u03C2.",
-		"\u03B1\u03C3\u02B0 \u03B1\u02B0\u03C2 \u03C3\u0308",
+		"\u03B1\u03C2\u02B0 \u03B1\u02B0\u03C2 \u02B0\u03C3 \u03B1\u03C2\u0345 \u03B1\u0345\u03C2 \u0345\u03C3 \u03B1\u03C3\u0345\u03B1 \u03C3\u0308",
 		"i j \u012F i\u0307\u0300 j\u0307\u0300 \u012F\u0307\u0300 i\u0307\u0300 i\u0307\u0301 i\u0307\u0303",
 		"I J \u012E I\u0323 A\u0307",
 		"i \u0131 i i\u0323 abc",

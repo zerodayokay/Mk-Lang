@@ -869,6 +869,15 @@ export FaultContext.Sp(&self): uint
 The stack pointer: Reg(4) on x86_64, Reg(31) on aarch64. O(1);
 allocates nothing.
 
+### `FaultExit`
+
+```
+export FaultExit(code: u32): never
+```
+
+Terminates the process immediately with exit status `code` without running
+runtime shutdown or taking any lock. Safe to call from inside a fault filter.
+
 ### `FaultKind`
 
 ```
@@ -888,6 +897,15 @@ Variants:
   overflow.
 - `Access`: Any other read, write or execution the page does not allow.
 - `Illegal`: An illegal or privileged instruction.
+
+### `FaultWriteStderr`
+
+```
+export FaultWriteStderr(data: []u8)
+```
+
+Writes `data` directly to standard error without allocating, suspending,
+or taking any runtime lock. Safe to call from inside a fault filter.
 
 ### `FilterId`
 
@@ -1196,6 +1214,16 @@ export Likely(cond: bool): bool
 
 Hints that `cond` is usually true and returns `cond` unchanged. Lowers
 inline to `llvm.expect.i1`; no-op at compile time. O(1); allocates nothing.
+
+### `MonotonicNanos`
+
+```
+export MonotonicNanos(): u64
+```
+
+Returns a monotonic timestamp in nanoseconds from an arbitrary epoch
+without requiring an `Io` capability. Safe to call from tasks, foreign
+threads, and signal/fault contexts. O(1); allocates nothing.
 
 ### `OsError`
 
@@ -1524,6 +1552,14 @@ refuses the thread. A spawn through f's Io after the carrier ended
 panics (code 8). O(1) system calls; takes a 16 MiB task slot, waiting
 for one as a spawn does, and reserves an 8 MiB system stack.
 
+### `ThreadId`
+
+```
+export ThreadId(): u64
+```
+
+Returns the calling OS thread's identifier. O(1); allocates nothing.
+
 ### `Unlikely`
 
 ```
@@ -1594,6 +1630,138 @@ export WithExternalStack(lo: uint, hi: uint, const body: fn())
 Runs body with [lo, hi) registered as the task's custom external stack
 and guarantees Leave on exit.
 O(1) registration overhead; allocates nothing.
+
+### `WithForeignThread`
+
+```
+export WithForeignThread[T: Share, C: Plain](
+    arg: &T,
+    ctx: C,
+    foreign_entry: fn(&T),
+    local_body: fn(&T, C),
+```
+
+Runs `foreign_entry(arg)` on a fresh OS thread outside the Mk task
+scheduler concurrently with `local_body(arg, ctx)` on the calling thread,
+joining the OS thread before returning. Returns `false` if the OS refused
+to create the thread (in which case `local_body` is not called).
+
+### `WordRoot`
+
+```
+export linear mut view struct WordRoot
+```
+
+WordRoot is a linear mutable view onto one live `u64` shadow-stack slot
+inside a `WordRootScope`. Every pushed handle must be consumed via `Pop`
+(`defer r.Pop()`) in LIFO order.
+
+### `WordRoot.Get`
+
+```
+export WordRoot.Get(&self): u64
+```
+
+Reads the current `u64` word from its slab slot through a volatile load so
+the optimizer never caches a stale handle across a GC safepoint.
+
+### `WordRoot.Pop`
+
+```
+export WordRoot.Pop(self)
+```
+
+Unroots this handle in LIFO order and consumes the linear `WordRoot`.
+Panics (code 8) if popped out of LIFO order.
+
+### `WordRoot.Set`
+
+```
+export WordRoot.Set(&self, v: u64)
+```
+
+Updates the slab slot's `u64` word through a volatile store.
+
+### `WordRootScope`
+
+```
+export linear mut view struct WordRootScope
+```
+
+WordRootScope holds an exact shadow-stack of raw 64-bit `u64` words across
+chunked contiguous slabs. Because every slot holds only a `u64` (never a
+raw pointer or type with bit invariants), `WordRootScope.Visit` is safe to
+call without `unsafe`. Call `Free` once all pushed `WordRoot` handles have
+been popped.
+
+### `WordRootScope.Free`
+
+```
+export WordRootScope.Free(self)
+```
+
+Frees all slab chunks owned by this `WordRootScope`. Every `WordRoot`
+borrowed from this scope must already be popped.
+
+### `WordRootScope.Len`
+
+```
+export WordRootScope.Len(&self): int
+```
+
+Reports the number of currently live rooted words across all slabs.
+O(1); allocates nothing.
+
+### `WordRootScope.New`
+
+```
+export WordRootScope.New(): WordRootScope
+```
+
+Allocates a new `u64`-only shadow-stack root scope using the default slab
+chunk capacity (64 slots).
+
+### `WordRootScope.NewWithSlab`
+
+```
+export WordRootScope.NewWithSlab(slab_slots: int): WordRootScope
+```
+
+Allocates a new `u64`-only shadow-stack root scope whose initial slab chunk
+holds `slab_slots` entries (clamped to 4096). Panics (code 8) when
+`slab_slots <= 0`.
+
+### `WordRootScope.Push`
+
+```
+export WordRootScope.Push(&self, v: u64): WordRoot from self
+```
+
+- Flows: The result borrows from self.
+
+Pushes `v` onto the shadow-stack and returns a linear `WordRoot` borrowing
+`self`. Pair with `defer r.Pop()` for LIFO unrooting.
+
+### `WordRootScope.Slabs`
+
+```
+export WordRootScope.Slabs(&self): int
+```
+
+Reports the number of contiguous slab chunks currently allocated by this
+scope (including at most one retained empty spare slab).
+O(1); allocates nothing.
+
+### `WordRootScope.Visit`
+
+```
+export WordRootScope.Visit(&self, const visitor: fn(mut u64))
+```
+
+Visits every live `u64` slot across all slabs in insertion order, allowing
+a moving collector to inspect and update word handles in place without
+`unsafe`. Re-entrant `Visit` or `Push`/`Pop` during `Visit` panics (code 8).
+O(Len()); allocates nothing.
 
 ### `WriteDump`
 

@@ -37,9 +37,16 @@ test "ToLowerFull SpecialCasing and Final_Sigma" (sys: &System) {
     Assert(try ToLowerFull(&ar, "\u{039F}\u{03A3}\u{039F}") == "\u{03BF}\u{03C3}\u{03BF}")
     Assert(try ToLowerFull(&ar, "\u{039F}'\u{03A3}'") == "\u{03BF}'\u{03C2}'")
     Assert(try ToLowerFull(&ar, "\u{039F}\u{03A3}'\u{039F}") == "\u{03BF}\u{03C3}'\u{03BF}")
-    // U+02B0 is both Cased and Case_Ignorable; must count as Cased for Final_Sigma.
-    Assert(try ToLowerFull(&ar, "\u{039F}\u{03A3}\u{02B0}") == "\u{03BF}\u{03C3}\u{02B0}")
+    // U+02B0 and U+0345 have both Cased and Case_Ignorable; Unicode Table 3-17
+    // skips Case_Ignorable before testing Cased (possessive Case_Ignorable*).
+    Assert(try ToLowerFull(&ar, "\u{039F}\u{03A3}\u{02B0}") == "\u{03BF}\u{03C2}\u{02B0}")
+    Assert(try ToLowerFull(&ar, "\u{02B0}\u{03A3}") == "\u{02B0}\u{03C3}")
     Assert(try ToLowerFull(&ar, "\u{039F}\u{02B0}\u{03A3}") == "\u{03BF}\u{02B0}\u{03C2}")
+    Assert(try ToLowerFull(&ar, "\u{039F}\u{03A3}\u{02B0}\u{039F}") == "\u{03BF}\u{03C3}\u{02B0}\u{03BF}")
+    Assert(try ToLowerFull(&ar, "\u{039F}\u{03A3}\u{0345}") == "\u{03BF}\u{03C2}\u{0345}")
+    Assert(try ToLowerFull(&ar, "\u{0345}\u{03A3}") == "\u{0345}\u{03C3}")
+    Assert(try ToLowerFull(&ar, "\u{039F}\u{0345}\u{03A3}") == "\u{03BF}\u{0345}\u{03C2}")
+    Assert(try ToLowerFull(&ar, "\u{039F}\u{03A3}\u{0345}\u{039F}") == "\u{03BF}\u{03C3}\u{0345}\u{03BF}")
 }
 
 test "ToUpperLocale and ToLowerLocale for Lithuanian, Turkish, Azeri" (sys: &System) {

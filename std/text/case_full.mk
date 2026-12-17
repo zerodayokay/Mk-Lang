@@ -254,14 +254,14 @@ IsFinalSigma(b: []u8, pos: int, after: int): bool {
     for p > 0 {
         prev := PrevScalar(b, p)
         ch := Cast[char](prev.c)
+        if Has(ch, Property.CaseIgnorable) {
+            p = prev.start
+            continue
+        }
         if Has(ch, Property.Cased) {
             before_ok = true
-            break
         }
-        if !Has(ch, Property.CaseIgnorable) {
-            break
-        }
-        p = prev.start
+        break
     }
     if !before_ok {
         return false
@@ -271,13 +271,14 @@ IsFinalSigma(b: []u8, pos: int, after: int): bool {
     for q < n {
         d := Decode(b, q)
         ch := Cast[char](d.c)
+        if Has(ch, Property.CaseIgnorable) {
+            q += d.n
+            continue
+        }
         if Has(ch, Property.Cased) {
             return false
         }
-        if !Has(ch, Property.CaseIgnorable) {
-            break
-        }
-        q += d.n
+        break
     }
     return true
 }

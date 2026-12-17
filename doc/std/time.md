@@ -567,6 +567,37 @@ RFC 3339 section 5.6 allows. ParseError when s is not one, a field is
 out of range (second 60 included: leap seconds are not represented), or
 the instant is outside Time's range. O(n); allocates nothing.
 
+### `Period`
+
+```
+export struct Period
+```
+
+A half-open span [start, end) of UTC seconds with one UTC offset `off`
+(in seconds, east positive). `PeriodNoStart` and `PeriodNoEnd` mark open bounds.
+
+Fields:
+
+- `start: i64`: Inclusive UTC start second of this period, or `PeriodNoStart`.
+- `end: i64`: Exclusive UTC end second of this period, or `PeriodNoEnd`.
+- `off: i32`: UTC offset in seconds (east positive).
+
+### `PeriodNoEnd`
+
+```
+export const PeriodNoEnd: i64
+```
+
+Sentinel `Period.end` value meaning unbounded in the future.
+
+### `PeriodNoStart`
+
+```
+export const PeriodNoStart: i64
+```
+
+Sentinel `Period.start` value meaning unbounded in the past.
+
 ### `Repeated`
 
 ```
@@ -758,6 +789,47 @@ hold the zone. O(n) in the zone's bytes on Linux; on Windows one call
 for the zone in force and one for each year since 1970, and O(years)
 work. It allocates its transitions in a.
 
+### `Zone.OffsetAtSec`
+
+```
+export Zone.OffsetAtSec(&self, unix_sec: i64): i32
+```
+
+Returns the UTC offset in seconds (east positive) in force at UTC Unix
+second `unix_sec` across the full i64 range. O(log n); allocates nothing.
+
+### `Zone.PeriodAtSec`
+
+```
+export Zone.PeriodAtSec(&self, unix_sec: i64): Period
+```
+
+Returns the transition period [start, end) and UTC offset holding UTC Unix
+second `unix_sec` across the full i64 range. O(log n); allocates nothing.
+
+### `Zone.ResolveAllSec`
+
+```
+export Zone.ResolveAllSec(&self, local_sec: i64): (count: int, t0: i64, t1: i64)
+```
+
+Resolves wall-clock `local_sec` to all matching UTC Unix seconds:
+`count == 0` for a skipped gap, `count == 1` (`t0`) for an unambiguous wall
+time, or `count == 2` (`t0 < t1`) for a repeated fall-back wall time.
+O(log n); allocates nothing.
+
+### `Zone.ResolveSec`
+
+```
+export Zone.ResolveSec(&self, local_sec: i64): Error!i64
+```
+
+- Errors: Error (Canceled, BadData, BadName, NoDatabase, NotFound, OutOfRange, Repeated, Skipped)
+
+Resolves wall-clock `local_sec` (seconds since 1970-01-01T00:00:00 local
+wall time) to its unique UTC Unix second, failing with `Skipped` on a
+spring-forward gap or `Repeated` on a fall-back fold. O(log n); allocates nothing.
+
 ### `Zone.Utc`
 
 ```
@@ -782,5 +854,26 @@ It is compiled TZif of one IANA release, the same on every target and
 under std.sim, so a program that uses it finds every zone on a system
 with no zone database (Windows, a small container). It is linked only
 into a binary that names Database.
+
+#### `FindFold`
+
+```
+export FindFold(name: str): ?(canonical: str, data: []u8)
+```
+
+- Flows: The result borrows from name.
+
+Finds the canonical-cased IANA zone name and compiled TZif bytes matching
+`name` ASCII-case-insensitively, or `none` when no such zone exists.
+O(log n) binary search; allocates nothing.
+
+#### `Names`
+
+```
+export Names(): []str
+```
+
+Returns all canonical IANA time-zone names in the embedded database in
+sorted order. O(1); allocates nothing.
 
 <!-- api:end -->
