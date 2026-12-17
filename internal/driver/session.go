@@ -429,6 +429,9 @@ func (s *Session) run(p *pipeline, stdT, pkgT *srcTree, stdMan, pkgMan *Manifest
 	w.sysviews = &sysViews{dir: s.cacheDir()}
 	stdB := newBuild(w, nil)
 	pkgB := newBuild(w, stdB)
+	if s.cfg.keepSubjectSyntax && s.cfg.StdTests == "" {
+		pkgB.keepSyntax = true
+	}
 	// A plain Check (mk lsp, the Query APIs) loads all of std unless the
 	// caller opts in with Config.LazyStd; build, run and test are lazy.
 	lazyCaller := s.forBuild || s.testing || s.prop || s.cfg.LazyStd

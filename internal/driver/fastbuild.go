@@ -141,7 +141,7 @@ func (s *Session) fastBuildEligible() bool {
 	if s.root.kind == rootNone || s.testing || s.prop || s.fullStd {
 		return false
 	}
-	if len(c.Overlay) > 0 || c.StdDir != "" || c.StdTests != "" || c.KeepSyntax || c.KeepSyntaxFor != nil || c.BrowseStd || c.Cover {
+	if len(c.Overlay) > 0 || c.StdDir != "" || c.StdTests != "" || c.KeepSyntax || c.KeepSyntaxFor != nil || c.keepSubjectSyntax || c.BrowseStd || c.Cover {
 		return false
 	}
 	if s.customReadFile {

@@ -141,6 +141,11 @@ type Config struct {
 	// module may be a cache hit. mk lsp sets it to its open files. Nil:
 	// none. It is called from many goroutines at once.
 	KeepSyntaxFor func(path string) bool
+	// keepSubjectSyntax keeps syntax only for the subject being fixed (the
+	// root package pkgB, or the std modules selected by StdTests), letting
+	// dependency packages and unselected std modules hit the module cache
+	// and release their front-end memory under ReleaseFront.
+	keepSubjectSyntax bool
 	// BrowseStd: std is the code being read (mk lsp's check of a std
 	// tree). The query index (Lookup, QueryChecked) holds every std
 	// item, the unexported ones and the std-internal modules' included, and

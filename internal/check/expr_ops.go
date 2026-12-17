@@ -176,10 +176,28 @@ func (u *unit) unary(e *ast.UnaryExpr, want types.TypeID) types.TypeID {
 				u.setType(d, dt)
 				if dt != types.Poison {
 					if u.concreteWant(want) && tab.Kind(st) == types.KMut {
-						wt := tab.Get(want)
-						if (wt.Kind == types.KMut && dt == wt.Elem) ||
-							(wt.Kind == types.KMutSlice && tab.Kind(dt) == types.KArray && tab.Get(dt).Elem == wt.Elem) {
-							u.b.setElideReborrowDeref(e.ID())
+						wt, dty := tab.Get(want), tab.Get(dt)
+						switch wt.Kind {
+						case types.KMut:
+							if dty.Kind == types.KMut && dty.Elem == wt.Elem {
+								u.b.setReborrow(e.ID(), ReborrowMut)
+								return want
+							}
+							if dt == wt.Elem {
+								u.b.setElideReborrowDeref(e.ID())
+							}
+						case types.KMutSlice:
+							if dty.Kind == types.KMutSlice && dty.Elem == wt.Elem {
+								u.b.setReborrow(e.ID(), ReborrowMutSlice)
+								return want
+							}
+							if dty.Kind == types.KMut && tab.Kind(dty.Elem) == types.KArray && tab.Get(dty.Elem).Elem == wt.Elem {
+								u.b.setReborrow(e.ID(), ReborrowMutSlice)
+								return want
+							}
+							if dty.Kind == types.KArray && dty.Elem == wt.Elem {
+								u.b.setElideReborrowDeref(e.ID())
+							}
 						}
 					}
 					return tab.Mut(dt)

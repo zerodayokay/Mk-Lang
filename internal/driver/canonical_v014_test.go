@@ -626,17 +626,30 @@ Make(): (a: Holder, b: Holder) {
 			mkCand(6, 7, "D"),
 		}
 		orig := append([]fixCand(nil), cands...)
-		kept, _, _, err := applyProven(cands, ov, func() (Result, *Session, error) {
+		fullChecks, probeChecks := 0, 0
+		checkFn := func() (Result, *Session, error) {
+			fullChecks++
 			if ov.files["a.mk"][2] == 'B' {
 				return Result{Report: diag.Report{Diags: []diag.Emitted{{}}}}, nil, nil
 			}
 			return Result{}, nil, nil
-		})
+		}
+		probeFn := func() (Result, error) {
+			probeChecks++
+			if ov.files["a.mk"][2] == 'B' {
+				return Result{Report: diag.Report{Diags: []diag.Emitted{{}}}}, nil
+			}
+			return Result{}, nil
+		}
+		kept, _, _, err := applyProven(cands, ov, checkFn, probeFn)
 		if err != nil {
 			t.Fatalf("applyProven: %v", err)
 		}
 		if len(kept) != 3 {
 			t.Fatalf("kept = %d, want 3", len(kept))
+		}
+		if fullChecks != 2 || probeChecks == 0 {
+			t.Errorf("checks = (full=%d, probe=%d), want full=2 and probe>0", fullChecks, probeChecks)
 		}
 		for i := range orig {
 			if cands[i].edits[0].Text != orig[i].edits[0].Text {
@@ -697,5 +710,106 @@ Run(ok: bool): BadUrl!str {
 			t.Fatalf("expected else-jump round for URL string, got %+v\n%s", rounds, got)
 		}
 		wantLines(t, got, "    u := Fetch(ok) else fail BadUrl(url: \"https://example.com\")\n")
+	})
+
+	// Double-deref `mut **ps` (`ps: mut mut T`) rewrites one hop to `mut *ps`,
+	// stays idempotent (never over-eliding to `mut ps`), and runs cleanly.
+	t.Run("mut double deref reborrow one hop", func(t *testing.T) {
+		t.Parallel()
+		src := `Bump(x: mut int) {
+    *x += 1
+}
+
+Forward(ps: mut mut int) {
+    Bump(mut **ps)
+}
+
+export Main(sys: &System): WriteError!void {
+    var v := 41
+    var r := mut v
+    Forward(mut r)
+    try sys.Print("{v}\n", (v))
+}
+`
+		got, rounds := canonicalFix(t, src)
+		if !hasPhase(rounds, "reborrow") {
+			t.Fatalf("expected reborrow round, got %+v\n%s", rounds, got)
+		}
+		wantLines(t, got, "    Bump(mut *ps)\n")
+		// Second pass must be idempotent (single-hop rule).
+		got2, rounds2 := canonicalFix(t, got)
+		if len(rounds2) != 0 || got2 != got {
+			t.Fatalf("second canonical pass not idempotent: rounds=%+v\n%s", rounds2, got2)
+		}
+	})
+
+	// Fix keeps syntax only on the root package (pkgB), releasing front-end
+	// state on dependency packages and allowing warm dependency cache hits.
+	t.Run("fix keeps syntax on subject package only", func(t *testing.T) {
+		t.Parallel()
+		ws := writeTree(t, map[string]string{
+			"dep/pkg.mk": manifest(map[string]string{"name": `"dep"`}),
+			"dep/src/lib.mk": `export struct Pair {
+    export x: int
+    export y: int
+}
+
+export Sum(p: Pair): int {
+    return p.x + p.y
+}
+`,
+			"app/pkg.mk": `const Package = pkg.Package(
+    name: "app",
+    deps: [pkg.Dep(name: "dep", path: "../dep")],
+)
+`,
+			"app/src/main.mk": `import dep.src
+
+export Make(x: int, y: int): int {
+    p := src.Pair(x: x, y: y)
+    return src.Sum(p)
+}
+`,
+		})
+		cacheDir := t.TempDir()
+		cfg := Config{
+			Root:              filepath.Join(ws, "app"),
+			StdDir:            fakeStd(t),
+			CacheDir:          cacheDir,
+			ReleaseFront:      true,
+			keepSubjectSyntax: true,
+		}
+		// Warm the dependency cache once, then check with keepSubjectSyntax.
+		s1, err := NewSession(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := s1.Check(); len(r.Report.Diags) != 0 {
+			t.Fatalf("warm check failed:\n%s", diagLines(r))
+		}
+		// Root package retained syntax; dependency package released it.
+		for _, m := range s1.pkgB.mods {
+			if m.info == nil {
+				t.Errorf("subject module %s lost resolve.Info", m.path)
+			}
+		}
+		for _, db := range s1.depBs {
+			for _, m := range db.mods {
+				if m.info != nil {
+					t.Errorf("dependency module %s retained resolve.Info", m.path)
+				}
+			}
+		}
+		// Run mk fix --canonical end-to-end across the package with a dep.
+		sf, err := NewSession(Config{Root: filepath.Join(ws, "app"), StdDir: fakeStd(t), CacheDir: cacheDir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fres, err := sf.Fix(FixOptions{Canonical: true})
+		if err != nil || fres.Stopped != "clean" || len(fres.Final.Report.Diags) != 0 {
+			t.Fatalf("Fix failed: err=%v stopped=%q\n%s", err, fres.Stopped, diagLines(fres.Final))
+		}
+		got := readFile(t, filepath.Join(ws, "app", "src", "main.mk"))
+		wantLines(t, got, "    p := src.Pair(x, y)\n")
 	})
 }

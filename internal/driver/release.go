@@ -31,9 +31,9 @@ func (w *world) keepsSyntax() bool {
 // loadsWhole reports whether m may not be a module hit, so its syntax,
 // resolution and check index are the session's after the check: a package
 // module under Config.KeepSyntax, or one with a file KeepSyntaxFor names,
-// or under KeepSyntax a std module Config.StdTests selects.
+// or under KeepSyntax/keepSubjectSyntax a std module Config.StdTests selects.
 func (w *world) loadsWhole(m *modNode) bool {
-	if m.std && w.cfg.KeepSyntax && w.cfg.StdTests != "" && stdSelects(w.cfg.StdTests, m.path) {
+	if m.std && (w.cfg.KeepSyntax || w.cfg.keepSubjectSyntax) && w.cfg.StdTests != "" && stdSelects(w.cfg.StdTests, m.path) {
 		// mk fix --std: the std modules being rewritten are the
 		// subject, so they keep their syntax and typed bodies.
 		return true
@@ -63,6 +63,12 @@ func (w *world) loadsWhole(m *modNode) bool {
 		}
 	}
 	return false
+}
+
+// loadsWhole reports whether m in build b must skip the module cache so its
+// syntax, resolution and check index stay available after the check.
+func (b *build) loadsWhole(m *modNode) bool {
+	return b.keepSyntax || b.w.loadsWhole(m)
 }
 
 // release is called on m's worker once m's check, lowering and store

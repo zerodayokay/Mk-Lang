@@ -76,18 +76,37 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 	cfg.ReadFile = ov.read
 	cfg.GenView = false
 	cfg.MaxDiags = diag.NoCap // progress counts every diagnostic, not the text cap's 50
-	// The rounds read the package's syntax and typed bodies: the canonical
-	// ones, and fs.Info's (fix_fsinfo.go), which every mk fix runs.
-	cfg.KeepSyntax = true
+	// The rounds read only the subject's own syntax and typed bodies (pkgB,
+	// or the --std selection); dependency packages and unselected std modules
+	// stay cache-eligible and release their front-end memory immediately.
+	cfg.ReleaseFront = true
+	cfg.KeepSyntax = false
+	cfg.KeepSyntaxFor = nil
+	cfg.keepSubjectSyntax = true
 	if cfg.StdTests == "" {
 		cfg.LazyStd = true
 	}
+	probeCfg := cfg
+	probeCfg.keepSubjectSyntax = false
 	check := func() (Result, *Session, error) {
 		ns, err := NewSession(cfg)
 		if err != nil {
 			return Result{}, nil, err
 		}
-		return ns.Check(), ns, nil
+		r := ns.Check()
+		if ns.w != nil {
+			// Check already drained front-cache writes; drop the in-memory
+			// bundle/summary tables so the retained Session stays lean.
+			ns.w.front = nil
+		}
+		return r, ns, nil
+	}
+	probe := func() (Result, error) {
+		ns, err := NewSession(probeCfg)
+		if err != nil {
+			return Result{}, err
+		}
+		return ns.Check(), nil
 	}
 	hashRound, hashFiles, hashNotes, err := s.fixArchiveHashes(opt.DryRun) // pkg.sum (fix_pkgsum.go)
 	if err != nil {
@@ -164,6 +183,7 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 			}
 			release := releaseOnly(set)
 			if release && !s.releaseKept(set[0], nres, ov) {
+				nres, ns = Result{}, nil
 				ov.restore(saved)
 				continue
 			}
@@ -179,6 +199,7 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 				kept = true
 				break
 			}
+			nres, ns = Result{}, nil
 			ov.restore(saved)
 		}
 		if !kept {
@@ -191,7 +212,8 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 		// While std still has fs.Info's 1.1 fields beside the new:
 		// the reads are rewritten, kept when the package still checks clean.
 		if cands := cur.fsInfoFixes(res, ov); len(cands) > 0 {
-			kept, nres, ns, err := applyProven(cands, ov, check)
+			cur, res = nil, Result{}
+			kept, nres, ns, err := applyProven(cands, ov, check, probe)
 			if err != nil {
 				return nil, err
 			}
@@ -204,17 +226,19 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 				}
 				out.Rounds = append(out.Rounds, fr)
 				res, cur = nres, ns
+			} else {
+				res, cur, err = check()
+				if err != nil {
+					return nil, err
+				}
 			}
 		}
 		if opt.Canonical {
-			rounds, nres, ns, err := runCanonical(cur, res, ov, check, changed)
+			rounds, err := runCanonical(&cur, &res, ov, check, probe, changed)
 			if err != nil {
 				return nil, err
 			}
 			out.Rounds = append(out.Rounds, rounds...)
-			if len(rounds) > 0 {
-				res, cur = nres, ns
-			}
 		}
 		// A clean package's calls of a Print-shaped callee lose a
 		// written () when the text has no hole, kept only when the result
@@ -222,9 +246,10 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 		// or dropped together: each is proven by the same rule, so a failed
 		// recheck means a rule bug, not one bad edit to single out.
 		if cands := cur.shortForms(res, ov); len(cands) > 0 {
+			cur = nil
 			saved := ov.snapshot()
 			ov.apply(cands)
-			nres, _, err := check()
+			nres, err := probe()
 			if err != nil {
 				return nil, err
 			}
@@ -242,7 +267,9 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 		}
 	}
 	// What is left is offered with its compiles fixes recompiled.
-	cur.verifyCompiles(res, ov, cfg, &res)
+	if cur != nil {
+		cur.verifyCompiles(res, ov, cfg, &res)
+	}
 	out.Final = res
 	out.Final.Notes = append(out.Final.Notes, hashNotes...)
 	for p := range changed {
@@ -384,11 +411,7 @@ func (s *Session) shortForms(res Result, ov *overlay) []fixCand {
 	}
 	seen := map[source.Span]bool{}
 	var out []fixCand
-	mods := s.nonStdMods()
-	if s.cfg.StdTests != "" {
-		mods = s.subjectMods()
-	}
-	for _, m := range mods {
+	for _, m := range s.subjectMods() {
 		if m.mod == nil {
 			continue
 		}

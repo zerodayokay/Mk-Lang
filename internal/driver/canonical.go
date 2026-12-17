@@ -56,25 +56,37 @@ var canonicalRounds = []canonicalRound{
 	{"manifest-empty", (*Session).manifestEmpties},
 }
 
-// runCanonical runs the canonical rounds over a clean package: s is the
-// session of the clean check res, check rechecks through ov. It returns the
-// rounds that changed something and the result after them.
-func runCanonical(s *Session, res Result, ov *overlay, check func() (Result, *Session, error), changed map[string]bool) ([]FixRound, Result, *Session, error) {
+// runCanonical runs the canonical rounds over a clean package: cur and res
+// hold the active clean session and result (updated in place and dropped
+// before rechecks so at most one Session lives at a time), check rechecks with
+// subject syntax kept, and probe rechecks without retaining syntax for
+// bisection trials. It returns the rounds that changed something.
+func runCanonical(cur **Session, res *Result, ov *overlay, check func() (Result, *Session, error), probe func() (Result, error), changed map[string]bool) ([]FixRound, error) {
 	var rounds []FixRound
-	cur := s
 	for _, rd := range canonicalRounds {
 		var fr FixRound
 		// A pass takes candidates whose ranges are disjoint; one nested in
 		// another (an Or inside an Or's receiver, an arm inside an arm) is
 		// proposed again by the next pass over the rewritten text.
 		for pass := 0; pass < maxCanonicalPasses; pass++ {
-			cands := disjointRanges(rd.propose(cur, res, ov))
+			if *cur == nil {
+				nres, ns, err := check()
+				if err != nil {
+					return rounds, err
+				}
+				*res, *cur = nres, ns
+			}
+			cands := disjointRanges(rd.propose(*cur, *res, ov))
 			if len(cands) == 0 {
 				break
 			}
-			kept, nres, ns, err := applyProven(cands, ov, check)
+			// Drop the active Session before rechecking so two full Sessions
+			// never overlap in memory; if no candidate is kept, the next round
+			// rebuilds *cur lazily on demand.
+			*cur, *res = nil, Result{}
+			kept, nres, ns, err := applyProven(cands, ov, check, probe)
 			if err != nil {
-				return rounds, res, cur, err
+				return rounds, err
 			}
 			if len(kept) == 0 {
 				break
@@ -85,13 +97,20 @@ func runCanonical(s *Session, res Result, ov *overlay, check func() (Result, *Se
 				fr.Applied = append(fr.Applied, c.applied)
 				changed[c.path] = true
 			}
-			res, cur = nres, ns
+			*res, *cur = nres, ns
 		}
 		if len(fr.Applied) > 0 {
 			rounds = append(rounds, fr)
 		}
 	}
-	return rounds, res, cur, nil
+	if *cur == nil {
+		nres, ns, err := check()
+		if err != nil {
+			return rounds, err
+		}
+		*res, *cur = nres, ns
+	}
+	return rounds, nil
 }
 
 // maxCanonicalPasses bounds a round's passes over nested candidates.
@@ -120,8 +139,10 @@ func disjointRanges(cands []fixCand) []fixCand {
 // applyProven applies cands together and keeps them when the package still
 // checks clean; otherwise bisects (higher offsets first, so kept edits never
 // shift earlier spans in the same file) to isolate failing candidates in
-// O(log N) checks. It returns the kept candidates and the last clean result.
-func applyProven(cands []fixCand, ov *overlay, check func() (Result, *Session, error)) ([]fixCand, Result, *Session, error) {
+// O(log N) syntax-free probe checks, keeping zero Sessions on the bisect stack,
+// then runs one check with subject syntax on the kept set. It returns the kept
+// candidates and the last clean result.
+func applyProven(cands []fixCand, ov *overlay, check func() (Result, *Session, error), probe func() (Result, error)) ([]fixCand, Result, *Session, error) {
 	if len(cands) == 0 {
 		return nil, Result{}, nil, nil
 	}
@@ -136,25 +157,75 @@ func applyProven(cands []fixCand, ov *overlay, check func() (Result, *Session, e
 	if len(nres.Report.Diags) == 0 && len(batch) == len(cands) {
 		return slices.Clone(cands), nres, ns, nil
 	}
+	// Release the failed Session before recursing so bisect never pins O(depth)
+	// Sessions in memory.
+	nres, ns = Result{}, nil
 	ov.restore(saved)
 	if len(cands) == 1 {
 		return nil, Result{}, nil, nil
 	}
-	mid := len(cands) / 2
-	// Higher offsets first: a kept edit in the right half never moves the text
-	// an earlier candidate in the left half points at.
-	rightKept, rres, rs, err := applyProven(cands[mid:], ov, check)
+	kept, err := bisectProven(cands, ov, probe)
 	if err != nil {
+		ov.restore(saved)
 		return nil, Result{}, nil, err
 	}
-	leftKept, lres, ls, err := applyProven(cands[:mid], ov, check)
+	if len(kept) == 0 {
+		ov.restore(saved)
+		return nil, Result{}, nil, nil
+	}
+	nres, ns, err = check()
+	if err != nil || len(nres.Report.Diags) != 0 {
+		ov.restore(saved)
+		return nil, Result{}, nil, err
+	}
+	return kept, nres, ns, nil
+}
+
+// bisectProven splits cands (higher offsets first) using syntax-free probe
+// checks so no Session or Result stays pinned across recursion frames. On
+// success, ov holds the kept candidates applied.
+func bisectProven(cands []fixCand, ov *overlay, probe func() (Result, error)) ([]fixCand, error) {
+	if len(cands) == 0 {
+		return nil, nil
+	}
+	mid := len(cands) / 2
+	rightKept, err := bisectHalf(cands[mid:], ov, probe)
 	if err != nil {
-		return rightKept, rres, rs, err
+		return nil, err
+	}
+	leftKept, err := bisectHalf(cands[:mid], ov, probe)
+	if err != nil {
+		return nil, err
 	}
 	if len(leftKept) == 0 {
-		return rightKept, rres, rs, nil
+		return rightKept, nil
 	}
-	return append(slices.Clone(leftKept), rightKept...), lres, ls, nil
+	return append(slices.Clone(leftKept), rightKept...), nil
+}
+
+func bisectHalf(sub []fixCand, ov *overlay, probe func() (Result, error)) ([]fixCand, error) {
+	if len(sub) == 0 {
+		return nil, nil
+	}
+	saved := ov.snapshot()
+	batch := nonOverlapping(sub)
+	ov.apply(batch)
+	nres, err := probe()
+	clean := err == nil && len(nres.Report.Diags) == 0 && len(batch) == len(sub)
+	nres = Result{}
+	if err != nil {
+		ov.restore(saved)
+		return nil, err
+	}
+	if clean {
+		return slices.Clone(sub), nil
+	}
+	ov.restore(saved)
+	saved = nil
+	if len(sub) == 1 {
+		return nil, nil
+	}
+	return bisectProven(sub, ov, probe)
 }
 
 // unitBodies calls f with every typed body of the package's own modules

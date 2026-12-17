@@ -271,6 +271,11 @@ F(r: mut int, s: mut []u8) {
 	})
 }
 ` + decls, ""},
+		{"mut deref of mut mut ref reborrows", decls + "F(ps: mut mut int) {\n\tTakeMut(mut *ps)\n}\n", ""},
+		{"mut double deref of mut mut ref", decls + "F(ps: mut mut int) {\n\tTakeMut(mut **ps)\n}\n", ""},
+		{"mut deref of mut mut slice reborrows", decls + "F(ps: mut mut []u8) {\n\tTakeMutSlice(mut *ps)\n}\n", ""},
+		{"mut deref of mut mut array ref reborrows", decls + "F(ps: mut mut [3]u8) {\n\tTakeMutSlice(mut *ps)\n}\n", ""},
+		{"mut deref of shared ref to mut rejected", decls + "F(ps: &(mut int)) {\n\tTakeMut(mut *ps)\n}\n", "E0301@16:10"},
 	})
 
 	t.Run("ReborrowKind and CanElideReborrowDeref side tables", func(t *testing.T) {

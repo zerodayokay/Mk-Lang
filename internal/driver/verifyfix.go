@@ -177,6 +177,10 @@ func (s *Session) verifyFixes(res Result, ov *overlay, cfg Config, base *Result,
 	if len(cands)+len(clauses) > 0 {
 		cfg.GenView = false
 		cfg.MaxDiags = diag.NoCap
+		cfg.ReleaseFront = true
+		cfg.KeepSyntax = false
+		cfg.KeepSyntaxFor = nil
+		cfg.keepSubjectSyntax = false
 		check := func() (Result, bool) {
 			ns, err := s.child(cfg)
 			if err != nil {

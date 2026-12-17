@@ -136,7 +136,7 @@ func (b *build) resolveClosure(m *modNode) {
 	}
 	fc := b.w.front
 	b.schedule("resolve", set, func(x *modNode) {
-		if fc != nil && !b.w.loadsWhole(x) && fc.lookup(b.w, x) {
+		if fc != nil && !b.loadsWhole(x) && fc.lookup(b.w, x) {
 			x.phase1 = true
 			return
 		}
@@ -163,7 +163,7 @@ func (b *build) pipelineAll(checkOn bool) {
 		fc = nil // a hit needs stages 5 to 7's half (loadHit)
 	}
 	b.schedule("check", b.mods, func(m *modNode) {
-		if fc != nil && m.hit == nil && !m.resolved && !b.w.loadsWhole(m) && fc.lookup(b.w, m) {
+		if fc != nil && m.hit == nil && !m.resolved && !b.loadsWhole(m) && fc.lookup(b.w, m) {
 			// A module hit: no file of it is resolved.
 		}
 		if m.hit != nil {
