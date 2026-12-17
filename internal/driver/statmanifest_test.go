@@ -6,7 +6,7 @@
 // TestStatManifestSingleFileCheck, TestStatManifestRacyWindowAndEdits,
 // TestStatManifestCacheVerify, TestStatManifestSymlinkFallback).
 //
-// How: wraps Config.ReadFile to count exact disk reads, ages untouched files
+// How: observes disk reads through TestHooks.onDiskRead, ages untouched files
 // past the 2s racy window, and drives fake Store clocks to verify deterministic
 // output, cache hit/miss behavior, symlink rejection, and MK_CACHE_VERIFY.
 
@@ -46,11 +46,11 @@ func ageTreeFiles(t *testing.T, root string, ts time.Time) {
 	}
 }
 
-func recordReads(root string) (*[]string, func(string) ([]byte, error)) {
+func recordReads(root string) (*[]string, func(string)) {
 	var mu sync.Mutex
 	var reads []string
 	absRoot, _ := filepath.Abs(root)
-	return &reads, func(p string) ([]byte, error) {
+	return &reads, func(p string) {
 		rel := p
 		if r, err := filepath.Rel(absRoot, p); err == nil {
 			rel = filepath.ToSlash(r)
@@ -58,7 +58,6 @@ func recordReads(root string) (*[]string, func(string) ([]byte, error)) {
 		mu.Lock()
 		reads = append(reads, rel)
 		mu.Unlock()
-		return os.ReadFile(p)
 	}
 }
 
@@ -100,7 +99,7 @@ func TestStatManifestSkipsUntouchedReads(t *testing.T) {
 	ageTreeFiles(t, root, now.Add(-10*time.Second))
 	wantWarmRead := runtime.GOOS == "windows"
 
-	reads, readFn := recordReads(root)
+	reads, onRead := recordReads(root)
 	cfg := Config{
 		Root:         root,
 		CacheDir:     cacheDir,
@@ -108,7 +107,7 @@ func TestStatManifestSkipsUntouchedReads(t *testing.T) {
 		BuildID:      source.HashString("test", "statman-1"),
 		ReleaseFront: true,
 		LazyStd:      true,
-		ReadFile:     readFn,
+		TestHooks:    TestHooks{onDiskRead: onRead},
 	}
 
 	// Run 1 (cold): reads all package .mk files and populates srcManifest.
@@ -159,7 +158,7 @@ func TestStatManifestSkipsUntouchedReads(t *testing.T) {
 	coldCfg := cfg
 	coldCfg.NoCache = true
 	coldCfg.CacheDir = ""
-	coldCfg.ReadFile = nil
+	coldCfg.TestHooks.onDiskRead = nil
 	fresh := frontCheck(t, coldCfg)
 	clean(t, fresh)
 	if !bytes.Equal(jsonOf(t, fresh), jsonOf(t, edit)) {
@@ -200,7 +199,7 @@ export Main(sys: &System): int {
 	if err := os.Chtimes(filePath, past, past); err != nil {
 		t.Fatal(err)
 	}
-	reads, readFn := recordReads(dir)
+	reads, onRead := recordReads(dir)
 	cfg := Config{
 		Root:         filePath,
 		CacheDir:     t.TempDir(),
@@ -208,7 +207,7 @@ export Main(sys: &System): int {
 		BuildID:      source.HashString("test", "statman-solo"),
 		ReleaseFront: true,
 		LazyStd:      true,
-		ReadFile:     readFn,
+		TestHooks:    TestHooks{onDiskRead: onRead},
 	}
 	clean(t, frontCheck(t, cfg))
 	if !slices.Contains(*reads, "solo.mk") {
@@ -237,7 +236,7 @@ func TestStatManifestRacyWindowAndEdits(t *testing.T) {
 	}
 
 	curNow := t0
-	reads, readFn := recordReads(root)
+	reads, onRead := recordReads(root)
 	cfg := Config{
 		Root:         root,
 		CacheDir:     cacheDir,
@@ -245,9 +244,9 @@ func TestStatManifestRacyWindowAndEdits(t *testing.T) {
 		BuildID:      source.HashString("test", "statman-racy"),
 		ReleaseFront: true,
 		LazyStd:      true,
-		ReadFile:     readFn,
 		TestHooks: TestHooks{
-			CacheNow: func() time.Time { return curNow },
+			CacheNow:   func() time.Time { return curNow },
+			onDiskRead: onRead,
 		},
 	}
 
@@ -418,7 +417,7 @@ func TestStatManifestStdDirSkipsReads(t *testing.T) {
 	var pkgReads, stdReads []string
 	absRoot, _ := filepath.Abs(root)
 	absStd, _ := filepath.Abs(stdDir)
-	readFn := func(p string) ([]byte, error) {
+	onRead := func(p string) {
 		mu.Lock()
 		if r, err := filepath.Rel(absStd, p); err == nil && !strings.HasPrefix(r, "..") {
 			stdReads = append(stdReads, filepath.ToSlash(r))
@@ -426,7 +425,6 @@ func TestStatManifestStdDirSkipsReads(t *testing.T) {
 			pkgReads = append(pkgReads, filepath.ToSlash(r))
 		}
 		mu.Unlock()
-		return os.ReadFile(p)
 	}
 	cfg := Config{
 		Root:         root,
@@ -436,7 +434,7 @@ func TestStatManifestStdDirSkipsReads(t *testing.T) {
 		BuildID:      source.HashString("test", "statman-stddir"),
 		ReleaseFront: true,
 		LazyStd:      true,
-		ReadFile:     readFn,
+		TestHooks:    TestHooks{onDiskRead: onRead},
 	}
 
 	clean(t, frontCheck(t, cfg))
@@ -460,4 +458,65 @@ func TestStatManifestStdDirSkipsReads(t *testing.T) {
 			t.Errorf("warm check read untouched %s: %v, want %v (reads=%v)", untouched, got, wantWarmRead, pkgReads)
 		}
 	}
+}
+
+// TestStatManifestDisabledUnderCustomReadFile checks that a caller-supplied
+// Config.ReadFile (as mk fix, verifyFixes, and mk lsp use for in-memory
+// overlays) neither trusts on-disk stat manifests nor writes overlay hashes
+// into the on-disk manifest keyed by the untouched disk file's stamp.
+func TestStatManifestDisabledUnderCustomReadFile(t *testing.T) {
+	t.Parallel()
+	files := statManifestTestFiles()
+	root := writeTree(t, files)
+	cacheDir := t.TempDir()
+	ageTreeFiles(t, root, time.Now().Add(-10*time.Second))
+
+	diskCfg := Config{
+		Root:         root,
+		CacheDir:     cacheDir,
+		Target:       types.X86_64Windows,
+		BuildID:      source.HashString("test", "statman-custom-readfile"),
+		ReleaseFront: true,
+		LazyStd:      true,
+	}
+	// Populate the disk stat manifest first.
+	clean(t, frontCheck(t, diskCfg))
+
+	mainPath, err := filepath.Abs(filepath.Join(root, "app", "main.mk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var curMu sync.Mutex
+	curMain := ""
+	overlayCfg := diskCfg
+	overlayCfg.ReadFile = func(p string) ([]byte, error) {
+		if filepath.Clean(p) == filepath.Clean(mainPath) {
+			curMu.Lock()
+			s := curMain
+			curMu.Unlock()
+			return []byte(s), nil
+		}
+		return os.ReadFile(p)
+	}
+
+	// Step 1: longer overlay with a type error near the end of the file.
+	curMain = "import lib\nimport other\n\nMain(): int {\n    // padding to push diagnostic offset past original length\n    x: int = \"bad\"\n    return x\n}\n"
+	r1 := frontCheck(t, overlayCfg)
+	if len(r1.Report.Diags) == 0 {
+		t.Fatalf("overlay check 1: expected type error, got clean report (stale stat manifest hit?)")
+	}
+
+	// Step 2: shorter overlay with a different type error; must not replay step 1's
+	// offsets against the shorter file (which would ICE with offset past end).
+	curMain = "Main(): int {\n    return \"short\"\n}\n"
+	r2 := frontCheck(t, overlayCfg)
+	if len(r2.Report.Diags) == 0 {
+		t.Fatalf("overlay check 2: expected type error, got clean report")
+	}
+
+	// Step 3: disk-backed verify run must still match the untouched disk files
+	// cleanly (step 1/2 must not have poisoned KindManifest with overlay hashes).
+	verifyCfg := diskCfg
+	verifyCfg.CacheVerify = true
+	clean(t, frontCheck(t, verifyCfg))
 }

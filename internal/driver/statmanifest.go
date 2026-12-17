@@ -333,7 +333,7 @@ func applyStatCUsesFiltered(uses []statCUse, keep func(view string, names []stri
 
 func (w *world) statHitLookup(m *modNode, f *fileNode, keepSyntax bool) (srcManifestEntry, bool) {
 	fc := w.front
-	if fc == nil || fc.noManifests || w.keepsSyntax() || keepSyntax || f.prelude || m.tree == nil {
+	if fc == nil || fc.noManifests || w.customReadFile || w.keepsSyntax() || keepSyntax || f.prelude || m.tree == nil {
 		return srcManifestEntry{}, false
 	}
 	if w.cfg.KeepSyntaxFor != nil && w.cfg.KeepSyntaxFor(m.tree.path(f.rel)) {
@@ -432,7 +432,7 @@ type statSnapshot struct {
 
 func (b *build) storeStatManifests(mods []*modNode, files []*fileNode, slots [][]*diag.Diagnostic) {
 	fc := b.w.front
-	if fc == nil || b.keepSyntax || b.w.keepsSyntax() {
+	if fc == nil || b.w.customReadFile || b.keepSyntax || b.w.keepsSyntax() {
 		return
 	}
 	var snaps []statSnapshot

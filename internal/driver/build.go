@@ -31,7 +31,8 @@ import (
 // interner, the item table and the resolve session (all safe for concurrent
 // adds), and the worker semaphore.
 type world struct {
-	cfg Config
+	cfg            Config
+	customReadFile bool // true when Config.ReadFile was caller-supplied (session.go)
 	// cimports are the package's translated C imports (cimport.go), nil
 	// when it declares none; the native step links their objects.
 	cimports *cImports

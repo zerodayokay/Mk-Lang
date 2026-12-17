@@ -65,8 +65,9 @@ type srcTree struct {
 	// Site use sitePrefix; diagnostics keep the given path).
 	sitePrefix string
 	// read reads a disk file by absolute OS path (Config.ReadFile).
-	read func(string) ([]byte, error)
-	mem  map[string]string // memory tree: rel path to LF-normalized text
+	read   func(string) ([]byte, error)
+	onRead func(string)      // TestHooks.onDiskRead observer
+	mem    map[string]string // memory tree: rel path to LF-normalized text
 	// extra is Config.Overlay on the package's disk tree: files listed with
 	// their directory's files and read from memory, a disk file of the same
 	// rel path included (mk test --prop's scratch file, the repl's).
@@ -127,6 +128,7 @@ func diskTree(root, prefix string, read func(string) ([]byte, error)) *srcTree {
 // listed through TestHooks.WrapFS when a test sets it.
 func (w *world) diskTree(root, prefix string) *srcTree {
 	t := diskTree(root, prefix, w.cfg.ReadFile)
+	t.onRead = w.cfg.TestHooks.onDiskRead
 	t.now = w.cfg.TestHooks.CacheNow
 	return w.wrapTree(t)
 }
@@ -158,7 +160,11 @@ func (t *srcTree) readFile(rel string) ([]byte, error) {
 		}
 		return []byte(text), nil
 	case t.osRoot != "":
-		return t.read(filepath.Join(t.osRoot, filepath.FromSlash(rel)))
+		p := filepath.Join(t.osRoot, filepath.FromSlash(rel))
+		if t.onRead != nil {
+			t.onRead(p)
+		}
+		return t.read(p)
 	default:
 		return fs.ReadFile(t.fsys, rel)
 	}

@@ -343,6 +343,7 @@ func (s *Session) Check() Result {
 func (s *Session) runCheck() Result {
 	defer enterMemBudget()() // memlimit.go
 	w := newWorld(s.cfg)
+	w.customReadFile = s.customReadFile
 	s.w = w
 	p := &pipeline{w: w, deferWalk: s.deferWalk}
 	s.p, s.pkgB, s.pkgMan, s.deps, s.depBs, s.unlinked = p, nil, nil, nil, nil, nil
