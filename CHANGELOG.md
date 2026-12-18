@@ -2,11 +2,14 @@
 
 Every user-visible change to Mk, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). What a 0.x release may change, at each stability level, is in [stability](doc/std/README.md#9-stability).
 
-## Unreleased
+## 0.14.1 (2026-12-18)
 
 ### Fixed
 
 - A `break` or `continue` in a labelled loop's head that names the loop's own label is E0201 (no enclosing loop has that label) instead of an internal compiler error (E0000).
+- `mk fix --canonical`: the `for-bind` round no longer moves a `break` or `continue` into a loop head, where it failed with E0101 at top level or, inside an outer loop, compiled and left or restarted the outer loop. Rejected rewrites no longer leak back in: a dry run reported their errors and a real run could write them when another round changed the same file.
+- `kits/intl`: `DecVal.FromStr` keeps a sticky nonzero tail past the 790th significant digit, so a long input such as `"0.5"` followed by 800 zeros and a `1` no longer rounds as an exact tie. An out-of-range written exponent saturates to signed infinity or zero instead of overflowing (`"1e99999999999999999999"` panicked) or expanding to 10^8 digits (`"1e100000000"`).
+- `kits/intl`: rounding a nonzero value that lies wholly below the rounding unit up (`Ceil`, `Expand`, `Floor` on negatives) gives one unit instead of a value ten times too small, which printed as `0`, or `+0` under `signDisplay: exceptZero`.
 
 ## 0.14.0 (2026-12-17)
 
