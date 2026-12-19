@@ -17,7 +17,7 @@ Each directory under `std/` belongs to one group, including its children. The `c
 | `memory` | `core`, `mem`, `raw`, `coll` | `lox`, `orderbook`, `imgproc`, `recovery` | Stale handles, bounded order queues, cyclic lists and suspended callbacks across forced collection. |
 | `numbers` | `big`, `math`, `simd` | `bigcalc`, `imgproc`, `tracer` | Exact bit limits, decimal output and image comparisons across odd widths. |
 | `text` | `text`, `encoding`, `regex` | `textkit`, `mgrep`, `ledgercheck` | Short reads, broken UTF-8, normalized keys and regular expressions. |
-| `formats` | `csv`, `json`, `compress` | `ledgercheck`, `orderbook`, `pack`, `notes` | CSV quote and length errors across refills, skipped JSON keys and compressed streams. |
+| `formats` | `binary`, `csv`, `json`, `compress` | `ledgercheck`, `orderbook`, `pack`, `notes`, `kvd` | WAL and snapshot fields, CSV quote and length errors across refills, skipped JSON keys and compressed streams. |
 | `identity` | `crypto`, `hash`, `x509`, `tls` | `pack`, `bigcalc`, `fetch`, `relay`, `edgecache` | Reused Ed25519 verification keys, changed signatures and certificate trust at a fixed time. |
 | `network` | `net`, `quic`, `http`, `websocket`, `url` | `edgecache`, `chat`, `fetch`, `relay` | Cache privacy, conditional requests and framed captures. HTTP/2 and HTTP/3 also have direct module tests. |
 | `storage` | `fs`, `db` | `notes`, `kvd`, `recovery`, `pack` | Row budgets, extension startup, WAL recovery, torn records and sparse file changes. |
