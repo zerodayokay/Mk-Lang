@@ -18,7 +18,11 @@ import (
 	"testing"
 )
 
-var surfaceTypeHeads = [...]string{"struct ", "mut view struct ", "enum ", "error ", "interface ", "type "}
+var surfaceTypeHeads = [...]string{
+	"struct ", "view struct ", "mut view struct ", "plain view struct ",
+	"linear struct ", "linear view struct ", "linear mut view struct ",
+	"enum ", "error ", "interface ", "type ",
+}
 
 // surfaceKey reads the item a library line declares. It returns the key
 // (generic arguments dropped) and whether the line declares an item.
@@ -31,6 +35,15 @@ func surfaceKey(l string) (string, bool) {
 			n := identPrefix(rest)
 			return n, n != ""
 		}
+	}
+	// Keep the complete signature for hover. Its lookup key starts after
+	// any effect guarantees, as it does in memberItem.
+	for {
+		w, rest, ok := strings.Cut(l, " ")
+		if !ok || !effectWords[w] {
+			break
+		}
+		l = rest
 	}
 	var segs []string
 	i := 0
@@ -292,9 +305,15 @@ func trimSpan(s string) string {
 func TestSurfaceKey(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
-		"str.Len(self): int":                     "str.Len",
-		"Slice[T].Get(&self, i: int): ?&T":       "Slice.Get",
-		"fs.ReadText(a: &Arena, io: Io, p: str)": "fs.ReadText",
+		"str.Len(self): int": "str.Len",
+		"nosuspend noalloc Outcome[T, E].Take(self): Completion[T, E] from self": "Outcome.Take",
+		"noalloc()": "noalloc",
+		"linear view struct SpinQueue[T: Send] {": "SpinQueue",
+		"view struct SharedBytes {":               "SharedBytes",
+		"linear mut view struct WordRoot {":       "WordRoot",
+		"linear struct Outcome[T, E] {":           "Outcome",
+		"Slice[T].Get(&self, i: int): ?&T":        "Slice.Get",
+		"fs.ReadText(a: &Arena, io: Io, p: str)":  "fs.ReadText",
 		"Print[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void": "Print",
 		"struct Cell[T: Plain] {":  "Cell",
 		"mut view struct Fixed {":  "Fixed",

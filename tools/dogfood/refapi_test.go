@@ -13,6 +13,9 @@ import (
 	"testing"
 )
 
+// The coverage tests use the exact reference line as its ID.
+const strLenSignature = "nosuspend noalloc noblock nopanic nocallback nocollect str.Len(self): int"
+
 // referenceItems parses the library surface of the repository's
 // doc/reference.md.
 func referenceItems(t *testing.T) []Item {
@@ -84,12 +87,15 @@ func TestFuncOfItem(t *testing.T) {
 	t.Parallel()
 	items := referenceItems(t)
 	want := map[string]string{
+		strLenSignature:       "std.core.str:Len",
 		"str.Trim(self): str": "std.core.str:Trim",
-		"fs.Rename(io: Io, src: str, dst: str): fs.Error!void": "std.fs.Rename",
-		"math.Max[T: Ord + Plain](a: T, b: T): T":              "std.math.Max",
-		"Listener.Port(&self): int":                            "std.net.Listener:Port",
-		"System.Stdout(&self): Writer":                         "std.core.System:Stdout",
-		"free.Heap(): &Heap":                                   "std.free.Heap",
+		"nosuspend noalloc Outcome[T, E].Take(self): Completion[T, E] from self":          "std.mem.Outcome:Take",
+		"nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int": "std.core.Slice:Len",
+		"fs.Rename(io: Io, src: str, dst: str): fs.Error!void":                            "std.fs.Rename",
+		"math.Max[T: Ord + Plain](a: T, b: T): T":                                         "std.math.Max",
+		"Listener.Port(&self): int":                                                       "std.net.Listener:Port",
+		"System.Stdout(&self): Writer":                                                    "std.core.System:Stdout",
+		"free.Heap(): &Heap":                                                              "std.free.Heap",
 	}
 	got := map[string]bool{}
 	for k := range items {

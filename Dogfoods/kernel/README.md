@@ -109,8 +109,8 @@ AtomicBool.New(b: bool): AtomicBool
 AtomicBool.Load(&self): bool
 AtomicBool.Store(&self, b: bool)
 Atomic[T].New(x: T): Atomic[T]
-Atomic[T].Load(&self, const o: Order): T
-Atomic[T].Store(&self, x: T, const o: Order)
+Atomic[T].Load(&self, const o: Order): T requires o.CanLoad()
+Atomic[T].Store(&self, x: T, const o: Order) requires o.CanStore()
 Spin[T].New(x: T): Spin[T]
 Spin[T].Lock(&self): SpinGuard[T]
 Spin[T].Into(self): T
@@ -121,7 +121,7 @@ SpinGuard[T].Unlock(self)
 const Relaxed: Order = Order(v: 0)
 const Acquire: Order = Order(v: 1)
 const Release: Order = Order(v: 2)
-atomic.Fence(const o: Order)
+atomic.Fence(const o: Order) requires o.CanFence()
 // std.mmio. Reg below is mmio.Reg
 *
 // std.free, on x86_64-freestanding only

@@ -52,8 +52,11 @@ func TestRt_RootScopeDocs(t *testing.T) {
 		if strings.Contains(doc, "Root[T].Get(&self): T from self") {
 			t.Errorf("%s: Root.Get is shown as borrowing its Root", name)
 		}
-		if !strings.Contains(doc, "Root[T].Get(&self): T\n") {
-			t.Errorf("%s: no Root[T].Get(&self): T signature", name)
+		// The module page wraps the size and alignment constraint onto
+		// its own line. The reference puts the declaration on one line.
+		const get = "Root[T].Get(&self): T requires SizeOf[T]() > 0 && SizeOf[T]() <= 8 && AlignOf[T]() <= 8"
+		if !strings.Contains(strings.Join(strings.Fields(doc), " "), get) {
+			t.Errorf("%s: missing signature %q", name, get)
 		}
 	}
 }

@@ -17,6 +17,7 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
   - The executable's `DW_AT_dwo_name` points into the deleted work directory.
 
   Found 2026-12-03.
+- **Buffered transports (2026-12-19).** `doc/reference.md` describes `BufferedTransport` and `FillBufferedConn` as provisional. The stability table in `doc/std/README.md` omits both and `std/net/conn.mk` qualifies only the function. Check the original admission and align the descriptions (#96).
 - **Docs.** `doc/reference.md` says that with `-save-temps=obj` the files stay beside the object in the build directory. They are written into the build's temporary work directory and deleted with it. Found 2026-12-03.
 - **Diagnostics.** With a `requires` contract or a fn-type result, E0604's suggestion offers the implied `*x into p` with no fix, where the base offered `x: &T into p`. Found 2026-12-03.
 - **LSP.** In a file that starts with a UTF-8 byte-order mark, published diagnostics and quick-fix edits are shifted. Unmerged work: branch `slice/3d-bom`, not verified. Found 2026-12-03.
@@ -39,6 +40,7 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Low
 
+- **Hover notes (2026-12-19).** The surface generator in `internal/lsp/stdsurface_gen_test.go` includes Markdown table pipes and a page-local link from the reference in the notes for `Decoder.Offset`. Keep table structure and site-only links out of hover prose (#97).
 - **C objects.** `cobjSaveTemps` treats the operand of an unlisted separate-argument option as a driver option: `-Xlinker --save-temps` takes the saved-temps path. The object is unchanged. Found 2026-12-03.
 - **Types.** A fn type's display string omits its flow clauses, so E0707 and E0312 can print identical signatures for different callbacks. Unmerged work: `slice/3d-tkey`, with open review findings. Found 2026-12-03.
 - **Backends.** Small backend debts, found 2026-12-02:
