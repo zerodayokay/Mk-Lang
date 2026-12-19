@@ -37,7 +37,7 @@ export Open(io: Io, path: str): Error!RunDir from path {
         match e {
             fs.NotFound {
                 try fs.MakeDir(io, path)
-                return RunDir(path: path)
+                return RunDir(path)
             }
             _ { fail e }
         }
@@ -45,7 +45,7 @@ export Open(io: Io, path: str): Error!RunDir from path {
     if info.kind != fs.Kind.Dir {
         fail NotADirectory
     }
-    return RunDir(path: path)
+    return RunDir(path)
 }
 
 /// The path of `file` inside the run directory, in `a`.
@@ -104,16 +104,11 @@ export RunDir.List(&self, a: &Arena, io: Io, suffix: str): Error!List[str] from 
     var names := List[str].New(a)
     var d := try fs.Dir.Open(io, self.path)
     defer d.Close()
-    for {
-        entry := try d.Next(a, io) else {
-            break
-        }
+    for entry := try d.Next(a, io) {
         if entry.is_dir {
             continue
         }
-        name := entry.name.Str() else {
-            continue
-        }
+        name := entry.name.Str() else continue
         if name.EndsWith(suffix) {
             try names.Push(name)
         }
@@ -145,10 +140,7 @@ export RunDir.Clean(&self, a: &Arena, io: Io): Error!(removed: int, kept: int) {
     var kept := 0
     var d := try fs.Dir.Open(io, self.path)
     defer d.Close()
-    for {
-        entry := try d.Next(&scratch, io) else {
-            break
-        }
+    for entry := try d.Next(&scratch, io) {
         name := entry.name.Str() else {
             kept += 1
             continue

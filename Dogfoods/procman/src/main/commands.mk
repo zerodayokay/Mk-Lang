@@ -25,9 +25,7 @@ RunTask(sys: &System, cfg: &Config): WriteError!int {
         return 2
     }
     loaded := try LoadProcfile(sys, cfg, mut logs)
-    entries := loaded else {
-        return 2
-    }
+    entries := loaded else return 2
     name := cfg.args[0]
     e := procfile.Find(entries.Items(), name) else {
         try sys.PrintErr("procman: {path} has no entry `{name}`\n", (path: cfg.procfile, name))
@@ -35,10 +33,10 @@ RunTask(sys: &System, cfg: &Config): WriteError!int {
     }
     var argv := List[str].New(sys.arena)
     for w in e.argv {
-        argv.Push(sys.arena.Dup(w) else { return 1 }) else { return 1 }
+        argv.Push(sys.arena.Dup(w) else return 1) else return 1
     }
     for w in cfg.args[1..] {
-        argv.Push(sys.arena.Dup(w) else { return 1 }) else { return 1 }
+        argv.Push(sys.arena.Dup(w) else return 1) else return 1
     }
     logs.Debug("{name}: running with a limit of {n} bytes", (name, n: e.limit))
     r := proc.Run(sys.arena, sys.io, argv.Items(), b"", e.limit) else x {
@@ -65,9 +63,7 @@ Check(sys: &System, cfg: &Config): WriteError!int {
     var err := sys.Stderr()
     var logs := ConsoleLogs(mut err, cfg.level)
     loaded := try LoadProcfile(sys, cfg, mut logs)
-    entries := loaded else {
-        return 2
-    }
+    entries := loaded else return 2
     for e in entries {
         kind := if e.kind == procfile.Kind.Task { "task" } else { "process" }
         restart := match e.restart {
@@ -125,13 +121,9 @@ QueryStatus(
 ): WriteError!int {
     var code := 0
     for p in paths {
-        var scratch := arena.Sub() else {
-            return 1
-        }
+        var scratch := arena.Sub() else return 1
         defer scratch.Free()
-        path := scratch.Fmt("/{p}", (p)) else {
-            return 1
-        }
+        path := scratch.Fmt("/{p}", (p)) else return 1
         answer := status.Get(&scratch, io, addr, path, AnswerLimit) else e {
             match e {
                 status.NoReply {
@@ -191,9 +183,7 @@ ShowLogs(sys: &System, cfg: &Config): WriteError!int {
     }
     name := cfg.args[0]
     dir := rundir.RunDir(path: cfg.run_dir)
-    file := sys.arena.Fmt("{name}.out", (name)) else {
-        return 1
-    }
+    file := sys.arena.Fmt("{name}.out", (name)) else return 1
     text := dir.Read(sys.arena, sys.io, file) else e {
         try sys.PrintErr("procman: {name}: {e}\n", (name, e))
         return 3

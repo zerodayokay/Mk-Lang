@@ -52,11 +52,18 @@ Report.New(a: &Arena, ta: &Alloc, procs: []procfile.Entry): OutOfMemory!Report f
             break
         }
     }
-    return Report(procs: procs, stats: stats, width: width, tails: tails, full: full)
+    return Report(procs, stats, width, tails, full)
 }
 
 /// Shows `ev` and records it.
-Report.Handle(mut self, a: &Arena into self, ta: &Alloc, out: mut Writer, logs: mut Logs, ev: &manager.Event): WriteError!void {
+Report.Handle(
+    mut self,
+    a: &Arena into self,
+    ta: &Alloc,
+    out: mut Writer,
+    logs: mut Logs,
+    ev: &manager.Event,
+): WriteError!void {
     i := ev.proc
     name := self.procs[i].name
     st := mut self.stats[i]
@@ -88,7 +95,10 @@ Report.Handle(mut self, a: &Arena into self, ta: &Alloc, out: mut Writer, logs: 
         .Restarting {
             st.restarts += 1
             st.state = "backoff"
-            logs.Warn("{name}: restarting in {ms}ms (restart {n} of {max})", (name, ms: ev.delay_ms, n: ev.attempt, max: self.procs[i].retries))
+            logs.Warn(
+                "{name}: restarting in {ms}ms (restart {n} of {max})",
+                (name, ms: ev.delay_ms, n: ev.attempt, max: self.procs[i].retries),
+            )
         }
         .GaveUp {
             st.state = "gave-up"
@@ -115,9 +125,7 @@ Report.Print(&self, a: &Arena, out: mut Writer, name: str, text: str): WriteErro
     if text.Len() == 0 {
         return
     }
-    var scratch := Arena.Sub(a) else {
-        return
-    }
+    var scratch := Arena.Sub(a) else return
     defer scratch.Free()
     var pad := Text.New(&scratch)
     pad.Push(name) else {}
@@ -162,10 +170,18 @@ Report.Failed(&self): bool {
 
 /// The summary table, then the kept output of each process that failed.
 Report.Summary(&self, out: mut Writer): WriteError!void {
-    try Print(out, "{n:<12} {s:<8} {r:>4} {x:>8}  {l}\n", (n: "NAME", s: "STATE", r: "RUNS", x: "RESTARTS", l: "LAST"))
+    try Print(
+        out,
+        "{n:<12} {s:<8} {r:>4} {x:>8}  {l}\n",
+        (n: "NAME", s: "STATE", r: "RUNS", x: "RESTARTS", l: "LAST"),
+    )
     for i, e in self.procs {
         st := &self.stats[i]
-        try Print(out, "{n:<12} {s:<8} {r:>4} {x:>8}  {l}\n", (n: e.name, s: st.state, r: st.runs, x: st.restarts, l: st.last))
+        try Print(
+            out,
+            "{n:<12} {s:<8} {r:>4} {x:>8}  {l}\n",
+            (n: e.name, s: st.state, r: st.runs, x: st.restarts, l: st.last),
+        )
     }
     for i, e in self.procs {
         if !self.stats[i].failed {
@@ -198,7 +214,10 @@ Why(a: &Arena, e: proc.Error, entry: &procfile.Entry): str from a {
     return match e {
         proc.NotFound { a.Fmt("no program `{p}`", (p: entry.argv[0])) else { "no such program" } }
         proc.Denied { "permission denied" }
-        proc.TooLarge { a.Fmt("its output passed the limit of {n} bytes", (n: entry.limit)) else { "too much output" } }
+        proc.TooLarge { a.Fmt(
+            "its output passed the limit of {n} bytes",
+            (n: entry.limit),
+        ) else { "too much output" } }
         proc.Os(code) { a.Fmt("the OS refused, code {code}", (code)) else { "the OS refused" } }
         proc.Unsupported { "not supported on this system" }
         Canceled { "stopped" }

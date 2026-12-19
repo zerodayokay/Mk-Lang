@@ -58,9 +58,7 @@ Code(r: StopReason): i64 {
 /// its default action away for the rest of the process, so procman, not the
 /// OS, decides what Ctrl-C does.
 export WatchSignal(s: &Scope, io: Io, sig: proc.Signal, c: &Control) {
-    proc.WaitSignal(io, sig) else {
-        return
-    }
+    proc.WaitSignal(io, sig) else return
     reason := match sig {
         .Interrupt { StopReason.Interrupt }
         .Terminate { StopReason.Terminate }
@@ -74,8 +72,6 @@ export WatchSignal(s: &Scope, io: Io, sig: proc.Signal, c: &Control) {
 
 /// A task that stops everything after `ms` milliseconds.
 export StopAfter(s: &Scope, io: Io, ms: i64, c: &Control) {
-    io.Sleep(time.Millis(ms)) else {
-        return
-    }
+    io.Sleep(time.Millis(ms)) else return
     c.Stop(s, StopReason.Timeout)
 }

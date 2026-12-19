@@ -34,9 +34,7 @@ export Get(a: &Arena, io: Io, addr: str, path: str, limit: int): ClientError!Ans
         // A worker that dies mid-request resets the connection on one OS
         // and closes it on another, so any failure to read ends the answer;
         // with nothing read, that is NoReply below.
-        got := conn.Read(io, mut buf[n..]) else {
-            break
-        }
+        got := conn.Read(io, mut buf[n..]) else break
         if got == 0 {
             break
         }
@@ -48,9 +46,7 @@ export Get(a: &Arena, io: Io, addr: str, path: str, limit: int): ClientError!Ans
     if n == limit {
         fail BadReply
     }
-    text := str.From(buf[..n]) else {
-        fail BadReply
-    }
+    text := str.From(buf[..n]) else fail BadReply
     return try Parse(text)
 }
 
@@ -59,12 +55,8 @@ Parse(text: str): BadReply!Answer from text {
     if !text.StartsWith("HTTP/1.") || text.Len() < 12 {
         fail BadReply
     }
-    code := text[9..12].ParseInt() else {
-        fail BadReply
-    }
-    end := text.Find("\r\n\r\n") else {
-        fail BadReply
-    }
+    code := text[9..12].ParseInt() else fail BadReply
+    end := text.Find("\r\n\r\n") else fail BadReply
     return Answer(code: Trunc[int](code), body: text[end + 4..])
 }
 

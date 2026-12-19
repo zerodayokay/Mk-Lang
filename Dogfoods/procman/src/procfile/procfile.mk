@@ -68,7 +68,11 @@ const NoWords: []str = []
 /// Fails at the first bad line with its line and column, `Duplicate` naming the
 /// first line of the name, and `NoEntries` when no line declares anything.
 /// O(n) in the text; allocates the entries and every expanded word in `a`.
-export Parse(a: &Arena, text: str into a, const lookup: fn(str, mut Text): OutOfMemory!bool): Error!List[Entry] from a, text {
+export Parse(
+    a: &Arena,
+    text: str into a,
+    const lookup: fn(str, mut Text): OutOfMemory!bool,
+): Error!List[Entry] from a, text {
     var out := List[Entry].New(a)
     var n := 0
     for line in text.Lines() {
@@ -143,7 +147,13 @@ IsNameByte(c: u8): bool {
 
 // One non-blank line, without its comment: `[task] name [options]: command`.
 // `base` is the column of the body's first byte in the line.
-ParseLine(a: &Arena, body: str, base: int, n: int, const lookup: fn(str, mut Text): OutOfMemory!bool): Error!Entry from a, body {
+ParseLine(
+    a: &Arena,
+    body: str,
+    base: int,
+    n: int,
+    const lookup: fn(str, mut Text): OutOfMemory!bool,
+): Error!Entry from a, body {
     var pos := 0
     var kind := Kind.Process
     if body.StartsWith("task ") || body.StartsWith("task\t") {
@@ -158,12 +168,20 @@ ParseLine(a: &Arena, body: str, base: int, n: int, const lookup: fn(str, mut Tex
         fail Syntax(line: n, col: base + pos + 1)
     }
     name := body[start..pos]
-    var e := Entry(name: name, kind: kind, argv: NoWords, restart: Restart.Never, retries: DefaultRetries, backoff_ms: DefaultBackoffMs, limit: DefaultLimit, main: false, line: n)
+    var e := Entry(
+        name,
+        kind,
+        argv: NoWords,
+        restart: Restart.Never,
+        retries: DefaultRetries,
+        backoff_ms: DefaultBackoffMs,
+        limit: DefaultLimit,
+        main: false,
+        line: n,
+    )
     pos = SkipSpace(body, pos)
     if pos < body.Len() && body.Byte(pos) == b'[' {
-        close := body[pos..].Find("]") else {
-            fail Syntax(line: n, col: base + body.Len() + 1)
-        }
+        close := body[pos..].Find("]") else fail Syntax(line: n, col: base + body.Len() + 1)
         try ParseOptions(mut e, body[pos + 1..pos + close], base + pos + 1, n)
         pos = SkipSpace(body, pos + close + 1)
     }
@@ -202,7 +220,7 @@ ParseOptions(e: mut Entry, opts: str, col0: int, n: int): Error!void {
         col := col0 + start + 1
         eq := word.Find("=") else {
             if word != "main" {
-                fail UnknownOption(line: n, col: col)
+                fail UnknownOption(line: n, col)
             }
             e.main = true
             continue
@@ -218,19 +236,13 @@ ParseOptions(e: mut Entry, opts: str, col0: int, n: int): Error!void {
                 _ { fail BadValue(line: n, col: vcol) }
             }
         } else if key == "retries" {
-            e.retries = ParseCount(value) else {
-                fail BadValue(line: n, col: vcol)
-            }
+            e.retries = ParseCount(value) else fail BadValue(line: n, col: vcol)
         } else if key == "backoff" {
-            e.backoff_ms = ParseMillis(value) else {
-                fail BadValue(line: n, col: vcol)
-            }
+            e.backoff_ms = ParseMillis(value) else fail BadValue(line: n, col: vcol)
         } else if key == "limit" {
-            e.limit = ParseSize(value) else {
-                fail BadValue(line: n, col: vcol)
-            }
+            e.limit = ParseSize(value) else fail BadValue(line: n, col: vcol)
         } else {
-            fail UnknownOption(line: n, col: col)
+            fail UnknownOption(line: n, col)
         }
     }
 }
@@ -240,9 +252,7 @@ export ParseCount(s: str): ?int {
     if s.Len() == 0 || s.Len() > 7 {
         return none
     }
-    v := s.ParseInt() else {
-        return none
-    }
+    v := s.ParseInt() else return none
     if v < 0 || v > 1_000_000 || s.Byte(0) == b'+' {
         return none
     }
@@ -262,9 +272,7 @@ export ParseMillis(s: str): ?i64 {
         unit = 60_000
         digits = s[..s.Len() - 1]
     }
-    v := ParseCount(digits) else {
-        return none
-    }
+    v := ParseCount(digits) else return none
     total := i64(v) * unit
     if total > 3_600_000 {
         return none
@@ -284,9 +292,7 @@ export ParseSize(s: str): ?int {
         unit = 1_048_576
         digits = s[..s.Len() - 1]
     }
-    v := ParseCount(digits) else {
-        return none
-    }
+    v := ParseCount(digits) else return none
     if v > (1 << 30) / unit {
         return none
     }

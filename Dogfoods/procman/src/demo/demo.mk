@@ -44,39 +44,29 @@ export Run(sys: &System, args: []str): WriteError!int {
         return 0
     }
     if name == "exit" && rest.Len() >= 1 {
-        code := Number(rest[0]) else {
-            return try Usage(sys, name)
-        }
+        code := Number(rest[0]) else return try Usage(sys, name)
         if rest.Len() >= 2 {
             try sys.PrintErr("{m}\n", (m: rest[1]))
         }
         return Trunc[int](code)
     }
     if name == "flood" && rest.Len() == 1 {
-        bytes := Number(rest[0]) else {
-            return try Usage(sys, name)
-        }
+        bytes := Number(rest[0]) else return try Usage(sys, name)
         try Flood(sys, bytes)
         return 0
     }
     if name == "sleep" && rest.Len() == 1 {
-        ms := Number(rest[0]) else {
-            return try Usage(sys, name)
-        }
+        ms := Number(rest[0]) else return try Usage(sys, name)
         sys.io.Sleep(time.Millis(ms)) else {}
         return 0
     }
     if name == "ignore-signals" && rest.Len() == 1 {
-        ms := Number(rest[0]) else {
-            return try Usage(sys, name)
-        }
+        ms := Number(rest[0]) else return try Usage(sys, name)
         try IgnoreSignals(sys, ms)
         return 0
     }
     if name == "count" && rest.Len() == 2 {
-        goal := Number(rest[1]) else {
-            return try Usage(sys, name)
-        }
+        goal := Number(rest[1]) else return try Usage(sys, name)
         return try Count(sys, rest[0], goal)
     }
     if name == "binary" {
@@ -92,9 +82,7 @@ export Run(sys: &System, args: []str): WriteError!int {
 
 // A non-negative decimal number.
 Number(s: str): ?i64 {
-    v := s.ParseInt() else {
-        return none
-    }
+    v := s.ParseInt() else return none
     if v < 0 {
         return none
     }
@@ -136,14 +124,15 @@ IgnoreSignals(sys: &System, ms: i64): WriteError!void {
         sys.io.Sleep(time.Millis(ms)) else {}
         s.Cancel()
     }
-    try sys.Print("ignored {interrupts} interrupts and {terminations} terminations\n", (interrupts, terminations))
+    try sys.Print(
+        "ignored {interrupts} interrupts and {terminations} terminations\n",
+        (interrupts, terminations),
+    )
 }
 
 Ignore(io: Io, sig: proc.Signal, count: mut int) {
     for {
-        proc.WaitSignal(io, sig) else {
-            return
-        }
+        proc.WaitSignal(io, sig) else return
         *count += 1
     }
 }
@@ -164,9 +153,7 @@ Count(sys: &System, file: str, goal: i64): WriteError!int {
         return 2
     }
     next := n + 1
-    data := sys.arena.Fmt("{next}\n", (next)) else {
-        return 2
-    }
+    data := sys.arena.Fmt("{next}\n", (next)) else return 2
     fs.WriteAll(sys.io, file, data.AsBytes()) else e {
         try sys.PrintErr("count: {file}: {e}\n", (file, e))
         return 2

@@ -44,7 +44,16 @@ export const StableSeconds: i64 = 10
 /// Runs the process `e`, number `index` in the Procfile, until it ends for
 /// good or `s` is cancelled, sending each step on `events`. The last task to
 /// end closes `events` and cancels `s`, so the manager's wait ends with it.
-export RunProcess(s: &Scope, h: &Heap, io: Io, dir: rundir.RunDir, e: &procfile.Entry, index: int, events: &Chan[Event], c: &Control) {
+export RunProcess(
+    s: &Scope,
+    h: &Heap,
+    io: Io,
+    dir: rundir.RunDir,
+    e: &procfile.Entry,
+    index: int,
+    events: &Chan[Event],
+    c: &Control,
+) {
     a := h.Alloc()
     var arena := Arena.New(h) else {
         Post(a, io, events, Event.New(a, index, Phase.GaveUp, 0))
@@ -65,7 +74,19 @@ export RunProcess(s: &Scope, h: &Heap, io: Io, dir: rundir.RunDir, e: &procfile.
         var code := 0
         r := proc.Run(&arena, io, e.argv, b"", e.limit) else err {
             if IsCanceled(err) {
-                WriteState(&arena, io.NoCancel(), dir, e, "stopped", run, restarts, "killed", a, events, index)
+                WriteState(
+                    &arena,
+                    io.NoCancel(),
+                    dir,
+                    e,
+                    "stopped",
+                    run,
+                    restarts,
+                    "killed",
+                    a,
+                    events,
+                    index,
+                )
                 Post(a, io.NoCancel(), events, Event.New(a, index, Phase.Stopped, run))
                 break
             }
@@ -156,13 +177,24 @@ Post(a: &Alloc, io: Io, events: &Chan[Event], ev: Event into events) {
     }
 }
 
-WriteState(arena: &Arena, io: Io, dir: rundir.RunDir, e: &procfile.Entry, state: str, run: int, restarts: int, last: str, a: &Alloc into events, events: &Chan[Event], index: int) {
-    line := arena.Fmt("{name:<12} {state:<8} runs={run} restarts={restarts} last={last}\n", (name: e.name, state, run, restarts, last)) else {
-        return
-    }
-    file := arena.Fmt("{name}.state", (name: e.name)) else {
-        return
-    }
+WriteState(
+    arena: &Arena,
+    io: Io,
+    dir: rundir.RunDir,
+    e: &procfile.Entry,
+    state: str,
+    run: int,
+    restarts: int,
+    last: str,
+    a: &Alloc into events,
+    events: &Chan[Event],
+    index: int,
+) {
+    line := arena.Fmt(
+        "{name:<12} {state:<8} runs={run} restarts={restarts} last={last}\n",
+        (name: e.name, state, run, restarts, last),
+    ) else return
+    file := arena.Fmt("{name}.state", (name: e.name)) else return
     dir.Replace(arena, io, file, line.AsBytes()) else err {
         var ev := Event.New(a, index, Phase.DirFailed, run)
         ev.dir_failure = some(err)
@@ -170,10 +202,18 @@ WriteState(arena: &Arena, io: Io, dir: rundir.RunDir, e: &procfile.Entry, state:
     }
 }
 
-SaveOutput(arena: &Arena, io: Io, dir: rundir.RunDir, e: &procfile.Entry, stdout: []u8, stderr: []u8, a: &Alloc into events, events: &Chan[Event], index: int) {
-    var both := arena.Slice[u8](stdout.Len() + stderr.Len()) else {
-        return
-    }
+SaveOutput(
+    arena: &Arena,
+    io: Io,
+    dir: rundir.RunDir,
+    e: &procfile.Entry,
+    stdout: []u8,
+    stderr: []u8,
+    a: &Alloc into events,
+    events: &Chan[Event],
+    index: int,
+) {
+    var both := arena.Slice[u8](stdout.Len() + stderr.Len()) else return
     (mut both[..stdout.Len()]).CopyFrom(stdout)
     (mut both[stdout.Len()..]).CopyFrom(stderr)
     dir.SaveOutput(arena, io, e.name, both[..]) else err {

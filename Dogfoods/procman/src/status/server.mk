@@ -36,25 +36,17 @@ Respond(a: &Arena, io: Io, conn: &net.Stream, dir: rundir.RunDir, debug: bool): 
     buf := try a.Slice[u8](MaxLine)
     var r := conn.Reader(io, buf)
     first := try r.Line(a)
-    line := first else {
-        fail BadRequest
-    }
+    line := first else fail BadRequest
     for {
         header := try r.Line(a)
-        h := header else {
-            break
-        }
+        h := header else break
         if h.Len() == 0 {
             break
         }
     }
     var words := line.Words()
-    method := words.Next() else {
-        fail BadRequest
-    }
-    path := words.Next() else {
-        fail BadRequest
-    }
+    method := words.Next() else fail BadRequest
+    path := words.Next() else fail BadRequest
     if method != "GET" {
         try Reply(a, io, conn, 405, "method not allowed\n")
         return
@@ -93,7 +85,10 @@ Reply(a: &Arena, io: Io, conn: &net.Stream, code: int, body: str): Error!void {
         405 { "Method Not Allowed" }
         _ { "Error" }
     }
-    head := try a.Fmt("HTTP/1.0 {code} {reason}\r\nContent-Type: text/plain\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n", (code, reason, n: body.Len()))
+    head := try a.Fmt(
+        "HTTP/1.0 {code} {reason}\r\nContent-Type: text/plain\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n",
+        (code, reason, n: body.Len()),
+    )
     try conn.WriteAll(io, head.AsBytes())
     try conn.WriteAll(io, body.AsBytes())
 }

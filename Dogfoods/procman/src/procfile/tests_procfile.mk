@@ -26,7 +26,11 @@ test "a line splits into words as a shell splits a simple command" (sys: &System
 }
 
 test "options in brackets set the restart policy, retries, back-off, limit and main" (sys: &System) {
-    entries := try Parse(sys.arena, "w [restart=on-failure retries=7 backoff=2s limit=64k main]: ./w\n", Lookup)
+    entries := try Parse(
+        sys.arena,
+        "w [restart=on-failure retries=7 backoff=2s limit=64k main]: ./w\n",
+        Lookup,
+    )
     e := entries[0]
     Assert(e.restart == Restart.OnFailure)
     Assert(e.retries == 7)
@@ -36,7 +40,11 @@ test "options in brackets set the restart policy, retries, back-off, limit and m
 }
 
 test "a task line declares a task, and comments and blank lines are skipped" (sys: &System) {
-    entries := try Parse(sys.arena, "# a comment\n\ntask migrate: ./m up # trailing\nweb: ./w a#b\n", Lookup)
+    entries := try Parse(
+        sys.arena,
+        "# a comment\n\ntask migrate: ./m up # trailing\nweb: ./w a#b\n",
+        Lookup,
+    )
     Assert(entries.Len() == 2)
     Assert(entries[0].kind == Kind.Task)
     Assert(entries[0].line == 3)
