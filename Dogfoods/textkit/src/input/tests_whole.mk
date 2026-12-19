@@ -81,3 +81,13 @@ test "whole input reports excess without retaining a result" (sys: &System) {
         Panic("missed excess byte")
     }
 }
+
+test "whole input accepts the largest limit without adding a probe byte to it" (sys: &System) {
+    limit := 9223372036854775807
+    var text := Reader.Of(b"elm")
+    Assert(try ReadText(sys.arena, mut text, limit) == "elm")
+    var data: [2049]u8 = [255; 2049]
+    var raw := Reader.Of(data[..])
+    got := try ReadWhole(sys.arena, mut raw, limit)
+    Assert(got.Len() == data.Len() && got[2048] == 255)
+}
