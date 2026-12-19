@@ -7,10 +7,33 @@
 // consumed frames, including skipped push messages and attributes. It
 // never charges bytes merely prefetched for the next command.
 
-RespReader.Charge(mut self, bytes: int): ReplyLimit!void {
+// Nonnegative values count remaining bytes. Only bounded operations
+// translate an exhausted allowance into ReplyLimit. This lets all reads
+// share a decoder without widening the error set of ordinary commands.
+const UnlimitedReplies: int = -1
+const AllowanceExceeded: int = -2
+
+RespReader.ExceedAllowance(mut self): FrameTooLarge {
+    self.left = AllowanceExceeded
+    return FrameTooLarge
+}
+
+RespReader.ReplyFailure(&self, e: Error): ReplyError {
+    match e {
+        FrameTooLarge {
+            if self.left == AllowanceExceeded {
+                return ReplyLimit
+            }
+        }
+        _ {}
+    }
+    return e
+}
+
+RespReader.Charge(mut self, bytes: int): FrameTooLarge!void {
     if self.left >= 0 {
         if bytes > self.left {
-            fail ReplyLimit
+            fail self.ExceedAllowance()
         }
         self.left -= bytes
     }
@@ -18,9 +41,9 @@ RespReader.Charge(mut self, bytes: int): ReplyLimit!void {
 
 // The shortest frame is three bytes. Reject an impossible element
 // count before reserving slots for the children. Pairs cost at least six.
-RespReader.CheckChildren(&self, n: int, minimum: int): ReplyLimit!void {
+RespReader.CheckChildren(mut self, n: int, minimum: int): FrameTooLarge!void {
     if self.left >= 0 && n > self.left / minimum {
-        fail ReplyLimit
+        fail self.ExceedAllowance()
     }
 }
 
@@ -37,7 +60,7 @@ export linear mut view struct Replies {
 /// even for the minimum headers gives ReplyLimit before sending. On
 /// failure use Pipeline.Discard. Work is linear in the request size.
 /// No reply array is allocated.
-export Pipeline.Flush(self, io: Io, max_bytes: int): Error!Replies from self {
+export Pipeline.Flush(self, io: Io, max_bytes: int): ReplyError!Replies from self {
     try CheckAllowance(self.count, max_bytes)
     if self.count > 0 {
         try self.client.SendBatch(io, max_bytes)
@@ -51,12 +74,16 @@ export Replies.Remaining(&self): int {
     return self.count
 }
 
+Client.ReadLimitedReply(mut self, a: &Arena, io: Io): ReplyError!Value from a {
+    return self.ReadNonPushReply(a, io) else e fail self.rx.ReplyFailure(e)
+}
+
 /// Decode one command result into a, or none after the last result.
 /// A server error is a value. Use Value.Check or a typed getter to
 /// classify it. Work and storage are linear in the decoded frames.
 /// Any read error leaves the client dirty. Reset a after the last use
 /// of the value or after failure, which can leave partial data in a.
-export Replies.Next(mut self, a: &Arena, io: Io): Error!?Value from a {
+export Replies.Next(mut self, a: &Arena, io: Io): ReplyError!?Value from a {
     if self.failed.Load() {
         fail DirtyConn
     }
@@ -64,7 +91,7 @@ export Replies.Next(mut self, a: &Arena, io: Io): Error!?Value from a {
         return none
     }
     onerr self.failed.Store(true)
-    v := try self.client.ReadNonPushReply(a, io)
+    v := try self.client.ReadLimitedReply(a, io)
     self.count -= 1
     if self.count == 0 {
         self.client.EndBatch()
@@ -76,7 +103,7 @@ export Replies.Next(mut self, a: &Arena, io: Io): Error!?Value from a {
 /// Cost is linear in unread frames. A scratch arena holds one result
 /// at a time. Unread Redis command errors are skipped. On failure use
 /// Discard. Call Next for every result if command errors matter.
-export Replies.Close(self, io: Io): Error!void {
+export Replies.Close(self, io: Io): ReplyError!void {
     if self.failed.Load() {
         fail DirtyConn
     }
@@ -85,7 +112,7 @@ export Replies.Close(self, io: Io): Error!void {
         var scratch := try Arena.New(self.client.heap)
         defer scratch.Free()
         for _ in 0..self.count {
-            _ = try self.client.ReadNonPushReply(&scratch, io)
+            _ = try self.client.ReadLimitedReply(&scratch, io)
             scratch.Reset()
         }
         self.client.EndBatch()

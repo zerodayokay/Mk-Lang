@@ -287,11 +287,13 @@ export error BadTxState
 
 /// Package-local PostgreSQL protocol, server, type, and pool errors.
 export open type PgError =
-    ServerError | SslRequired | AuthFailed | ScramFailed | Protocol | TypeMismatch | NoRows | TooManyRows | InvalidBatchLimit | BatchTooSmall | PoolClosed | PoolExhausted | InvalidUrl | CopyAborted | BadTxState
+    ServerError | SslRequired | AuthFailed | ScramFailed | Protocol | TypeMismatch | NoRows | TooManyRows | PoolClosed | PoolExhausted | InvalidUrl | CopyAborted | BadTxState
 
-/// Every failure returned by pg operations, including prelude Closed/Canceled/OutOfMemory
-/// and underlying net.Error and tls.Error sets.
+/// Common PostgreSQL, pool and transport failures.
 export type Error = PgError | Closed | net.Error | tls.Error
+
+/// RowStream.NextBatch can also reject a limit without consuming the row.
+export type BatchError = Error | InvalidBatchLimit | BatchTooSmall
 
 /// Returns the 5-character SQLSTATE code when e is a ServerError, else none.
 export SqlState(e: &Error): ?str from e {

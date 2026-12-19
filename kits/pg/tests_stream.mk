@@ -10,6 +10,16 @@ import std.mem
 import std.net
 import std.sim
 import std.time
+import std.tls
+
+// Compile an ordinary caller against the original error set. Adding
+// a limit error to every command would break this forwarding call.
+type CommandError =
+    ServerError | SslRequired | AuthFailed | ScramFailed | Protocol | TypeMismatch | NoRows | TooManyRows | PoolClosed | PoolExhausted | InvalidUrl | CopyAborted | BadTxState | Closed | net.Error | tls.Error
+
+PingCommand(c: mut Conn, io: Io): CommandError!void {
+    try c.Ping(io)
+}
 
 MockResult(io: Io, a: &Arena, s: &net.Stream, code: i32, format: i16): bool {
     if code == -910 {
@@ -218,7 +228,7 @@ test "PG-Rows batches stop before a byte boundary and retry a larger row" (sys: 
             events := c.DrainNotifications(sys.arena).Must()
             Assert(events.Len() == 1 && events[0].payload == "progress")
             Assert((c.ServerParam("application_name") else { "" }) == "rows")
-            c.Ping(io).Must()
+            PingCommand(mut c, io).Must()
         }
     }
 }
