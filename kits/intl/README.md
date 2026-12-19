@@ -103,7 +103,57 @@ export Main(sys: &System): locale.InvalidLocale|OutOfMemory|WriteError!void {
 | `intl.display` | `DisplayNames` (`New`, `Of`), `DisplayType`, `DisplayStyle`, `FallbackMode`, `LanguageDisplay` | DisplayNames v2 for language, region, script, currency, calendar, and `dateTimeField` |
 | `intl.calendar` | `CalendarId`, `IsoDate`, `CalendarDate`, `FromIso`, `ToIso`, `FromEpochDays`, `ToEpochDays`, `ToIsoFromMonthCode` | Exact bidirectional conversions for all 18 ECMA-402 / Temporal calendars: `iso8601`, `gregory`, `buddhist`, `chinese`, `coptic`, `dangi`, `ethioaa`, `ethiopic`, `hebrew`, `indian`, `islamic-civil`, `islamic-tbla`, `islamic-umalqura`, `japanese`, `persian`, `roc`, `islamic`, `islamic-rgsa` |
 | `intl.datetime` | `DateTimeFormat` (`New`, `FormatEpochMs`, `FormatEpochMsToParts`, `FormatRange`, `FormatRangeToParts`), `DateTimeOptions`, `DateStyle`, `FieldWidth`, `TimeZoneNameStyle` | `dateStyle`/`timeStyle`, component skeletons, all 6 `timeZoneName` forms, `hourCycle`, `fractionalSecondDigits`, reusing [`std.time.tzdata`](../../doc/std/time.md) |
-| `intl.collator` | `Collator` (`New`, `Compare`), `CollatorOptions`, `Usage`, `Sensitivity`, `CaseFirst` | UCA 16.0.0 3-level DUCET collation with CLDR tailorings (including `fr-CA` backwards secondary), `ignorePunctuation`, `numeric`, `caseFirst`, and CJK implicit weights |
+| `intl.collator` | `Collator` (`New`, `Compare`, `SortKey`), `SortKey`, `CollatorOptions`, `Usage`, `Sensitivity`, `CaseFirst` | UCA 16.0.0 3-level DUCET collation with CLDR tailorings (including `fr-CA` backwards secondary), `ignorePunctuation`, `numeric`, `caseFirst`, and CJK implicit weights |
+
+## Repeated sorting
+
+Use `Collator.Compare` for a single comparison. For a repeated sort, build
+one `SortKey` per row. The key owns no resources and borrows only the
+result arena. A separate scratch arena holds normalized text and collation
+elements. Reset it after each row. A failed build leaves earlier keys
+valid. Reset or free the result arena when the report is done.
+
+```mk
+import intl.collator
+
+export ByName(
+    c: &collator.Collator,
+    a: &Arena,
+    scratch: mut Arena,
+    names: []str,
+): OutOfMemory![]int from a {
+    var table := List[collator.SortKey].New(a)
+    try table.Reserve(names.Len())
+    for name in names {
+        try table.Push(try c.SortKey(a, &scratch, name))
+        scratch.Reset()
+    }
+    keys := table.Done()[..]
+    indices := try a.Slice[int](names.Len())
+    for i in 0..names.Len() { indices[i] = i }
+    indices.Sort(fn(x: &int, y: &int): bool {
+        cmp := keys[*x].Compare(&keys[*y]).Must()
+        return cmp < 0 || (cmp == 0 && *x < *y)
+    })
+    return indices[..]
+}
+```
+
+Every key above comes from the same collator, so the comparison has a
+value. For keys from different sources, check `Compatible` or handle the
+`none` returned by `Compare`. Compatibility requires the same provider
+version hash, full or minimal profile, resolved locale index, tailoring,
+and effective comparison options. Full and minimal blobs built together
+share a version hash and can have different tables. Use one profile
+throughout a sort. Treat custom provider version identifiers as part of
+the data contract and change them when replacing tables.
+
+Each key stores settings plus two bytes per retained weight and two zero
+separators. Comparing keys allocates nothing and reads only through the
+first difference. Numeric mode orders ASCII digit runs by significant
+length and value, ignoring leading zeros. Keep the input indices as
+tie-breakers for equivalent spellings. Rebuild keys when changing data
+or configuration. There is no persistent key format.
 
 ## Decimal input and rounding
 
