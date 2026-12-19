@@ -17,7 +17,7 @@ export struct Vec {
 
 /// Makes a vector from its three components. O(1).
 export V(x: f64, y: f64, z: f64): Vec {
-    return Vec(x: x, y: y, z: z)
+    return Vec(x, y, z)
 }
 
 /// The vector with every component `k`. O(1).
@@ -52,7 +52,11 @@ export Vec.Dot(self, o: Vec): f64 {
 
 /// The cross product. O(1).
 export Vec.Cross(self, o: Vec): Vec {
-    return Vec(x: self.y * o.z - self.z * o.y, y: self.z * o.x - self.x * o.z, z: self.x * o.y - self.y * o.x)
+    return Vec(
+        x: self.y * o.z - self.z * o.y,
+        y: self.z * o.x - self.x * o.z,
+        z: self.x * o.y - self.y * o.x,
+    )
 }
 
 /// The Euclidean length, without overflow for large components. O(1).
@@ -66,7 +70,14 @@ export Vec.Unit(self): Vec {
     if n == 0.0 {
         return self
     }
-    return self.Scale(1.0 / n)
+    if n >= f64.FromBits(0x0010000000000000) && math.IsFinite(n) {
+        return self.Scale(1.0 / n)
+    }
+    // Avoid a subnormal length or a non-finite reciprocal. Divide each
+    // component directly, even when 1 / scale would itself overflow.
+    scale := math.Max(math.Abs(self.x), math.Max(math.Abs(self.y), math.Abs(self.z)))
+    scaled := V(self.x / scale, self.y / scale, self.z / scale)
+    return scaled.Scale(1.0 / scaled.Len())
 }
 
 /// The component of the largest magnitude. O(1).
@@ -121,7 +132,7 @@ export Basis.Around(n: Vec): Basis {
     b := n.x * n.y * a
     u := Vec(x: 1.0 + sign * n.x * n.x * a, y: sign * b, z: -sign * n.x)
     v := Vec(x: b, y: sign + n.y * n.y * a, z: -n.y)
-    return Basis(u: u, v: v, n: n)
+    return Basis(u, v, n)
 }
 
 /// Turns local coordinates into world coordinates. O(1).
@@ -141,4 +152,14 @@ test "Basis.Around gives unit vectors at right angles" {
 test "Reflect mirrors a direction about a normal" {
     r := V(1.0, -1.0, 0.0).Reflect(V(0.0, 1.0, 0.0))
     Assert(r.x == 1.0 && r.y == 1.0 && r.z == 0.0)
+}
+
+test "Geometry unit direction survives an unrepresentable reciprocal" {
+    n := V(f64.FromBits(1), 0.0, 0.0).Unit()
+    Assert(n.x == 1.0 && n.y == 0.0 && n.z == 0.0)
+}
+
+test "Geometry unit direction survives a length above the f64 range" {
+    n := V(1.6e308, 1.6e308, 0.0).Unit()
+    Assert(math.Abs(n.Len() - 1.0) < 1e-15 && n.x == n.y && n.x > 0.0)
 }

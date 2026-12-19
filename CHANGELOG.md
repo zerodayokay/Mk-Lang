@@ -34,6 +34,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Tracer preserves the direction of finite nonzero vectors whose length overflows or rounds to a subnormal.
 - Scene reports the input line when a finite scene or OBJ value would overflow a GPU float.
 - Lossy WebP decoding corrects block prediction, inverse transforms, filtering and chroma interpolation. A truncated coefficient partition reports an error.
 - WebP lossless images with repeated rows use the correct copy distances. A narrow display can use a wider palette within the byte limit.
