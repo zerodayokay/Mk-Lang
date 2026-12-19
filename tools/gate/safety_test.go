@@ -90,6 +90,7 @@ func TestListedTestsExist(t *testing.T) {
 // the full one; a failed target fails.
 func TestUntrustedJudgement(t *testing.T) {
 	t.Parallel()
+	all := func(string) bool { return true }
 	var found []string
 	passed := map[string]bool{}
 	for _, e := range untrusted {
@@ -105,33 +106,59 @@ func TestUntrustedJudgement(t *testing.T) {
 		}
 	}
 	s := &Step{Status: "pass"}
-	judgeUntrusted(s, "quick", found, passed)
+	judgeUntrusted(s, "quick", all, found, passed)
 	if s.Status != "pass" {
 		t.Errorf("quick, everything ran: %s %s", s.Status, s.Reason)
 	}
 	s = &Step{Status: "pass"}
-	judgeUntrusted(s, "full", found, passed)
+	judgeUntrusted(s, "full", all, found, passed)
 	if owed > 0 && (s.Status != "fail" || len(s.Failed) != owed) {
 		t.Errorf("full with %d owed entries: %s, failed %q", owed, s.Status, s.Failed)
 	}
 	first := untrustedPkgOf(untrusted[0].targets[0]) + " " + untrusted[0].targets[0]
 	delete(passed, first)
 	s = &Step{Status: "pass"}
-	judgeUntrusted(s, "quick", found, passed)
+	judgeUntrusted(s, "quick", all, found, passed)
 	if s.Status != "pass" || !strings.Contains(strings.Join(s.Notes, "\n"), "not run in this tier") {
 		t.Errorf("quick, one target unselected: %s %q", s.Status, s.Notes)
 	}
 	passed[first] = false
 	s = &Step{Status: "pass"}
-	judgeUntrusted(s, "quick", found, passed)
+	judgeUntrusted(s, "quick", all, found, passed)
 	if s.Status != "fail" || s.Failed[0] != first {
 		t.Errorf("a failed target: %s %q", s.Status, s.Failed)
 	}
 	passed[first] = true
 	s = &Step{Status: "pass"}
-	judgeUntrusted(s, "quick", found[1:], passed)
+	judgeUntrusted(s, "quick", all, found[1:], passed)
 	if s.Status != "fail" || !strings.Contains(s.Reason, "is not a fuzz target") {
 		t.Errorf("a missing target: %s %s", s.Status, s.Reason)
+	}
+}
+
+// A partial run still checks every listed target in the selected
+// packages, without demanding targets outside -only.
+func TestUntrustedSelection(t *testing.T) {
+	t.Parallel()
+	for _, p := range untrustedPkgs() {
+		g := &gate{tier: "quick", only: []string{p}, rep: &Report{}}
+		for _, e := range untrusted {
+			for _, n := range e.targets {
+				if untrustedPkgOf(n) == p {
+					g.fuzzFound = append(g.fuzzFound, p+" "+n)
+				}
+			}
+		}
+		g.untrustedStep()
+		if s := g.rep.Steps[0]; s.Status != "pass" {
+			t.Errorf("-only %s: %s %s", p, s.Status, s.Reason)
+		}
+		missing := g.fuzzFound[0]
+		g.fuzzFound = g.fuzzFound[1:]
+		g.untrustedStep()
+		if s := g.rep.Steps[1]; s.Status != "fail" || len(s.Failed) != 1 || s.Failed[0] != missing {
+			t.Errorf("-only %s: failures %v, want just %q", p, s.Failed, missing)
+		}
 	}
 }
 

@@ -36,7 +36,8 @@ import (
 )
 
 // fuzzTarget is one Fuzz function, or with mk a Mk test block that calls
-// testing.Fuzz (fuzzmk.go): pkg its package directory, name the test's.
+// testing.Fuzz or testing.FuzzSys (fuzzmk.go): pkg its package or std
+// module directory, name the test's.
 type fuzzTarget struct {
 	pkg, name string
 	mk        bool
@@ -68,6 +69,18 @@ func (g *gate) fuzzSteps() {
 		return
 	}
 	targets = append(targets, mkTargets...)
+	// With no other step that uses -only, each named package must
+	// have a target. The quick tier may still skip unchanged inputs.
+	if g.skip["test"] && g.skip["linux"] && g.skip["timing"] {
+		for _, p := range g.only {
+			if !slices.ContainsFunc(targets, func(t fuzzTarget) bool {
+				return t.pkg == p || p == stdPkg && t.mk && strings.HasPrefix(t.pkg, "./std/")
+			}) {
+				fail(sel, "-only: no fuzz target in "+p)
+				return
+			}
+		}
+	}
 	var pkgs, goPkgs, mkPkgs []string
 	for _, t := range targets {
 		if !slices.Contains(pkgs, t.pkg) {
