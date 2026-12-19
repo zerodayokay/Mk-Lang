@@ -7,6 +7,8 @@ advances only when the plan says so. The HTTP/1.1 request parser and
 response serializer process real message bytes in memory. This models
 HTTP after TLS termination. It never dials a host.
 
+The [HTTP Kit](../../kits/httpkit/README.md) reads the revision tag and checks the actual request fields against the selected representation. A conditional hit still carries the cache policy and ETag. When using a source build set `MK_KITS` to the absolute path of the checkout's `kits` directory.
+
 ## Try it
 
 Build with `mk build -o edgecache Dogfoods/edgecache`. From this directory

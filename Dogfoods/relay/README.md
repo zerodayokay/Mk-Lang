@@ -1,5 +1,7 @@
 # Relay
 
+The relay reads repeated connection fields with `std.http.Values` and checks each token with the [HTTP Kit](../../kits/httpkit/README.md). If your compiler was built from source, set `MK_KITS` to the absolute path of the repository's `kits` directory.
+
 An offline reverse proxy and load generator. Pick HTTP/1.1, cleartext HTTP/2,
 or TLS HTTP/3 independently on each side. The program opens two loopback
 listeners and forwards uploads to an in-process echo origin. The load client

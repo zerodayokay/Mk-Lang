@@ -4,5 +4,6 @@
 
 const Package = pkg.Package(
     name: "edgecache",
+    deps: [pkg.Dep(name: "httpkit", kit: "httpkit")],
     bins: [pkg.Bin(name: "edgecache", root: "src", subsystem: "console")],
 )

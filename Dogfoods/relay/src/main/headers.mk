@@ -3,13 +3,15 @@
 // How: remove transport fields and any fields named by Connection, and
 // let the new exchange supply its own authority, framing and diagnostics.
 
+import httpkit.syntax
 import std.http
 
 ConnectionFields(a: &Arena, headers: []http.Header): OutOfMemory!Map[str, bool] from a {
     var local := Map[str, bool].New(a)
     for line in http.Values(headers, "Connection") {
         for token in line.Split(",") {
-            try local.Set(try token.Trim().ToLower(a), true)
+            name := syntax.TrimOWS(token)
+            if syntax.IsToken(name) { try local.Set(try name.ToLower(a), true) }
         }
     }
     return local
