@@ -54,7 +54,11 @@ func TestTraceEffectsStayConservative(t *testing.T) {
 		{"copy", `noalloc Copy(a: &Arena): OutOfMemory!str from a {
     return try a.Dup("word")
 }`, "Arena.Dup"},
-		{"callback", `noalloc Use(f: fn()) { f() }`, "indirect call"},
+		{"callback", `noalloc Use(f: fn()) { f() }`, "indirect call at app/main.mk:1"},
+		{"nested callback", `Run(f: fn()) {
+    f()
+}
+noalloc Use(f: fn()) { Run(f) }`, "indirect call at app/main.mk:2"},
 		{"scheduler", `nosuspend Pause(io: Io) { io.Yield() else {} }`, "Io.Yield"},
 		{"other intrinsic", `import std.raw
 
