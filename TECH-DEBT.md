@@ -36,6 +36,8 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
   - Whether `FromStr` overflows depends on how the value is written: `"1"` + 20,000 zeros stays finite but adding `"e1"` gives infinity; `"0."` + 20,000 zeros + `"1"` stays finite but adding `"e-1"` gives zero. Documented on `FromStr`; one fix is to bound by the larger of `MaxDecExp` and the magnitude the digits alone give (`DEC-P2-3`, 2026-12-18).
   - `DecVal.RoundFrac` ignores the rounding increment when the scaled value has more than 18 integer digits.
   - `NumberFormat.FormatCoreParts` (`number_fmt.mk`) places at most 64 grouping separators, so integers longer than about 193 digits (groups of 3) or about 131 digits (Indian 3-then-2 grouping) lose the leftmost separators.
+- **Profile collection (2026-12-19).** Add the host OS, build and CPU to the capture checklist in `tools/stdprofile/README.md`. Explain that scheduler and system counters can vary on identical input, and restrict budgets to repeatable operations.
+- **Profile selection (2026-12-19).** In `tools/stdprofile/main.go`, a comparison with no selected symbols on just one side exits 2 before printing added or removed rows. Report the rows while preserving the no-comparison status.
 
 ## Low
 

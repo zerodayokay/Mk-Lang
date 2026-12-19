@@ -4,6 +4,10 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+### Added
+
+- `tools/stdprofile` compares function entry counts in Mk profiles, reports changed counter layouts and checks a per-symbol growth budget.
+
 ### Fixed
 
 - `kits/pg` rejects hyphens in place of UUID digits. Malformed input returns `Protocol` from `ParseUuid` and `TypeMismatch` from `Row.Uuid`.

@@ -28,6 +28,7 @@ Mk is released under the MIT License (see [LICENSE](LICENSE)). By contributing, 
 | `tests/bench` | Benchmarks: Mk against C, Rust, Zig and Go |
 | `tools/gate` | Runs every check in a fixed order and writes one report |
 | `tools/bench` | Builds and times the benchmarks |
+| [`tools/stdprofile`](tools/stdprofile/README.md) | Compares function entry counts in Mk profiles for a fixed workload |
 | `tools/dogfood` | Runs the cases of the programs in `Dogfoods/` |
 | `Dogfoods/` | Larger programs written as an outside user would write them, each with its cases and the defects it found |
 | `editors/vscode` | The VS Code extension |
