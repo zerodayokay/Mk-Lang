@@ -105,6 +105,48 @@ export Main(sys: &System): locale.InvalidLocale|OutOfMemory|WriteError!void {
 | `intl.datetime` | `DateTimeFormat` (`New`, `FormatEpochMs`, `FormatEpochMsToParts`, `FormatRange`, `FormatRangeToParts`), `DateTimeOptions`, `DateStyle`, `FieldWidth`, `TimeZoneNameStyle` | `dateStyle`/`timeStyle`, component skeletons, all 6 `timeZoneName` forms, `hourCycle`, `fractionalSecondDigits`, reusing [`std.time.tzdata`](../../doc/std/time.md) |
 | `intl.collator` | `Collator` (`New`, `Compare`), `CollatorOptions`, `Usage`, `Sensitivity`, `CaseFirst` | UCA 16.0.0 3-level DUCET collation with CLDR tailorings (including `fr-CA` backwards secondary), `ignorePunctuation`, `numeric`, `caseFirst`, and CJK implicit weights |
 
+## Decimal input and rounding
+
+Use `number.DecVal.ParseExact` for finite decimal text that must survive
+conversion without loss. It accepts an optional sign, decimal point and
+base-ten exponent. It rejects whitespace and malformed input with
+`InvalidDecimal`. It returns `DecimalRange` for a nonzero digit beyond
+the 800-digit coefficient or an exponent outside the expansion limit.
+Leading and trailing zeros cost no coefficient precision.
+
+```mk
+import intl.number
+
+export RoundPrice(input: str): number.InvalidDecimal|number.DecimalRange!number.DecVal {
+    n := try number.DecVal.ParseExact(input)
+    return n.RoundFrac(2, 2, 5, number.RoundingMode.HalfEven)
+}
+```
+
+Here `"1.025"` rounds to `1.00` and `"1.075"` rounds to `1.10`. Pass the
+result to `NumberFormat.FormatDecimal` with matching display settings to
+localize it. `RawDecimalStr` emits unsigned digits, with the sign available
+separately in `neg`. Parsing and rounding use fixed space. Formatting costs
+space proportional to the output, including all group separators.
+
+`FromStr` still accepts prefixes and special values. If the input would
+lose significant digits it keeps 799 plus a guard and a record of a
+nonzero tail. Rounding through 799 significant digits stays exact. At
+greater precision it drops the unavailable tail. In a struct literal,
+set the first `len` bytes to numeric digits and zero unused bytes. Exact
+coefficients can use all 800 slots. The requested precision and result
+must fit. All [ECMA-402 increments](https://tc39.es/ecma402/#sec-setnumberformatdigitoptions)
+work across this range. When significant and fraction limits both apply,
+[rounding priority](https://tc39.es/ecma402/#sec-formatnumerictostring)
+compares the magnitudes of the rounding units before display padding.
+
+The absolute exponent of the leading digit can reach the larger of
+10,000 and twice the mantissa digit count. Beyond that, `FromStr`
+returns signed infinity or zero. This limits the cost of expanding a
+short input. Native decimal text such as `"1e400"` remains finite.
+JavaScript adapters must apply the [ECMA-402 string conversion](https://tc39.es/ecma402/#sec-tointlmathematicalvalue)
+range check themselves.
+
 ## Testing & regenerating data
 
 Run the full test suite from `kits/intl`:
