@@ -57,6 +57,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- `tools/bench` discovers all rows when Cron, Pack and Tracer use their first-party Kits. These three rows compare only Mk builds. Editing a named Kit invalidates the program.
 - `intl.collator` keeps U+0000 after shorter contractions and tailored rules. It uses the selected provider’s ASCII starters and verifies direct hits in the dense part of the singles table.
 - Dogfood coverage distinguishes the two `Writer.Bytes` methods and follows the declared aliases of core types, including `std.text.Source`. The reference now lists both `Source` methods.
 - `tools/dogfood cover` keeps single-target and incomplete runs out of the full report. Only passing cases supply execution evidence. The JSON links declarations and Kit items to applications, source sites, targets and cases.

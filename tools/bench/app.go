@@ -7,7 +7,7 @@
 // digest and round trip, crossThen and crossLine, cellRun, and the record of
 // a program's peak memory.
 //
-// How: each cell is labelled by its kind (std, eco, hand); the Mk side is a
+// How: each cell is labelled by its kind (std, kit, eco, hand); the Mk side is a
 // package elsewhere in the repository (a dogfood, unchanged). Outputs are
 // compared by digest or read back by every other column's Then; peak memory
 // is read by mem_*.go.
@@ -33,7 +33,7 @@ import (
 	"time"
 )
 
-// cellKinds are the kinds an app cell may have (no tool columns).
+// cellKinds are the ordinary app cell kinds. Kit rows are Mk-only.
 var cellKinds = []string{"std", "eco", "hand"}
 
 // lib is one pinned library of an eco cell: its name and exact
@@ -53,8 +53,10 @@ func (l lib) String() string {
 
 // pkgSpec is an Mk side that is a package elsewhere in the repository.
 type pkgSpec struct {
-	Path string `json:"path"`          // repository-relative, slash-separated, e.g. "Dogfoods/orderbook"
-	Bin  string `json:"bin,omitempty"` // the bin to build (mk build --bin) when the package has several
+	Kit    string `json:"kit,omitempty"` // single dependency in a Mk-only application
+	kitDir string // absolute source directory checked by checkKitApp
+	Path   string `json:"path"`          // repository-relative, slash-separated, e.g. "Dogfoods/orderbook"
+	Bin    string `json:"bin,omitempty"` // the bin to build (mk build --bin) when the package has several
 }
 
 // outputSpec is a file the program writes. {out} in the arguments (and in
@@ -87,20 +89,22 @@ const outArg = "{out}"
 // appEnvRefused is what a row's env may not set: the variables runEnv pins
 // or clears for every program and the Mk profiler's. A concurrency
 // row's MK_CARRIERS comes from its thread count.
-var appEnvRefused = []string{"GOGC", "GOMAXPROCS", "GODEBUG", "GOMEMLIMIT", "GOTRACEBACK", "MK_IO", "MK_PROFILE_DIR", "MK_INHERIT", "MK_STD", "MK_CACHE"}
+var appEnvRefused = []string{"GOGC", "GOMAXPROCS", "GODEBUG", "GOMEMLIMIT", "GOTRACEBACK", "MK_IO", "MK_PROFILE_DIR", "MK_INHERIT", "MK_STD", "MK_CACHE", "MK_KITS", "MK_COLLECTIONS"}
 
 // mkPkgForeign finds a pkg.mk field that links code other than Mk into the
 // package (C or assembly sources, C imports, libraries), or a dependency,
 // whose own c_sources, c_imports, asm_sources and unsafe modules apply to
 // it and link into the program (see doc/reference.md): an
-// app row's Mk cell is always kind std and is one package, so it may have
+// app row's std Mk cell is one package, so it may have
 // none of them.
 var mkPkgForeign = regexp.MustCompile(`\b(c_sources|c_imports|asm_sources|links|deps)\s*:\s*\[\s*[^\]\s]`)
 
 // checkMkPackage checks the Mk package of one row (the row's own or a
-// variant's, expand) of an app table: its pkg.mk has none of mkPkgForeign's
-// fields.
+// variant's, expand) of an app table. A Kit row has a stricter manifest check.
 func checkMkPackage(r *row) error {
+	if r.Kinds["mk"] == "kit" {
+		return checkKitApp(r, filepath.Join(r.Dir, r.Sources["mk"]))
+	}
 	for lang, src := range r.Sources {
 		if !isMkLang(lang) {
 			continue
@@ -204,6 +208,12 @@ func checkApp(r *row) error {
 		}
 		r.Sources["mk"] = rel
 	}
+	if r.Package != nil && r.Package.Kit != "" && r.Kinds["mk"] != "kit" {
+		return errors.New("package.kit requires a Mk-only kit cell")
+	}
+	if r.Kinds["mk"] == "kit" && (r.Package == nil || len(r.Variants) != 0) {
+		return errors.New("a kit cell names one application package without variants")
+	}
 	if r.Package == nil {
 		sets := [][]string{r.Args, r.Quick}
 		if r.Output != nil {
@@ -228,14 +238,20 @@ func checkApp(r *row) error {
 		if isMkLang(lang) && lang != "mk" {
 			return fmt.Errorf("an app row has no %s column: its Mk side is the one mk program", lang)
 		}
+		if lang == "mk" && k == "kit" {
+			if len(r.Sources) != 1 || len(r.Libs[lang]) != 0 || r.Hand[lang] != "" {
+				return errors.New("a kit cell cannot have a twin, libraries or hand code")
+			}
+			continue
+		}
 		if !slices.Contains(cellKinds, k) {
 			return fmt.Errorf("language %s has kind %q: every cell of an app row is std, eco or hand", lang, k)
 		}
 		if isMkLang(lang) && k != "std" {
 			return fmt.Errorf("the Mk cell %s is %q: Mk's cell uses its std only", lang, k)
 		}
-		// The Mk cell is always std: its package, and each variant's,
-		// links no C, assembly, library or dependency (checkMkPackage,
+		// A standard-library Mk cell and each variant of its package
+		// link no C, assembly, library or dependency (checkMkPackage,
 		// run by checkAppCrates once the variants are checked).
 		libs := r.Libs[lang]
 		if (k == "eco") != (len(libs) > 0) {
@@ -379,6 +395,7 @@ func resolvePackage(rowDir string, p *pkgSpec) (string, error) {
 // pkgFact is what a results file records about a row's Mk package: the
 // last commit that touched it and whether the tree differs from it there.
 type pkgFact struct {
+	Kit    string `json:"kit,omitempty"` // Git state covers both directories
 	Path   string `json:"path"`
 	Bin    string `json:"bin,omitempty"`
 	Commit string `json:"commit"`
@@ -404,9 +421,13 @@ func packageFactWith(root string, p *pkgSpec, git string) *pkgFact {
 		out, err := exec.Command(git, append([]string{"-c", "safe.directory=*", "-C", root}, args...)...).Output()
 		return strings.TrimSpace(string(out)), err
 	}
-	f := &pkgFact{Path: p.Path, Bin: p.Bin}
-	commit, err1 := g("log", "-1", "--format=%H", "--", p.Path)
-	status, err2 := g("status", "--porcelain", "--untracked-files=all", "--", p.Path)
+	f := &pkgFact{Path: p.Path, Bin: p.Bin, Kit: p.Kit}
+	paths := []string{p.Path}
+	if p.Kit != "" {
+		paths = append(paths, "kits/"+p.Kit)
+	}
+	commit, err1 := g(append([]string{"log", "-1", "--format=%H", "--"}, paths...)...)
+	status, err2 := g(append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, paths...)...)
 	switch {
 	case err1 != nil || err2 != nil:
 		f.Unknown = "git failed: " + firstLines(fmt.Sprint(errors.Join(err1, err2)), 1)

@@ -2,6 +2,8 @@
 
 **An Mk-only row** (tests/bench/README.md, "Tier A"). The Mk side is the pack dogfood, `Dogfoods/pack`, unchanged. The row has no twin, so it has no peer, no ratio to another language and no defect line: it is compared across mk binaries (`tools/bench compare --base <mk A> --head <mk B> -cols mk pack`).
 
+The `kit` cell builds this checkout's [archive Kit](../../../../kits/archive). The recorded commit and working tree state cover the program and the Kit together.
+
 **Task.** The dogfood's bench case (`cases/bench.args`) on a larger tree:
 
     pack create --sign {pkg}/cases/data/alice.key --to {pkg}/cases/data/bob.pub --out {out} {data}

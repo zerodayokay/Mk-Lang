@@ -339,7 +339,11 @@ func (t *toolchain) command(r *row, c column, out string) (buildCmd, error) {
 			// a changed build (pgo.go).
 			inputs = []string{pgoProfile(t.Work, r)}
 		}
-		return buildCmd{Dir: r.Dir, Env: []string{"MK_CACHE=" + filepath.Join(t.Work, "mkcache"), "MK_STD=" + t.MkStd},
+		env := []string{"MK_CACHE=" + filepath.Join(t.Work, "mkcache"), "MK_STD=" + t.MkStd}
+		if r.Package != nil && r.Package.kitDir != "" {
+			env = kitBuildEnv(env, filepath.Dir(r.Package.kitDir))
+		}
+		return buildCmd{Dir: r.Dir, Env: env,
 			Args: append(args, "-o", out, pkgDir), Deps: t.version("mk", t.Mk), Inputs: inputs}, nil
 	case "c":
 		if err := need(t.Clang, "clang"); err != nil {

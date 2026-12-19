@@ -38,6 +38,7 @@ import (
 type realProgram struct {
 	ID   string
 	Path string // repository-relative package directory, with one bin
+	Kit  string // one first-party dependency, if used
 	// File is the edited file, package-relative and slash-separated.
 	// Context is found in it exactly once, inside a function body, and
 	// Literal is a string literal found in Context exactly once, which the
@@ -58,7 +59,7 @@ var realPrograms = []realProgram{
 		Context: `try t.out.Str("usage: lox [options] [script]\n\n")`, Literal: `"usage: lox [options] [script]\n\n"`, Args: []string{"--help"}},
 	{ID: "orderbook", Path: "Dogfoods/orderbook", File: "src/main/main.mk",
 		Context: `sys.Print("{text}", (text: Usage))`, Literal: `"{text}"`, Args: []string{"--help"}},
-	{ID: "pack", Path: "Dogfoods/pack", File: "src/main/main.mk",
+	{ID: "pack", Kit: "archive", Path: "Dogfoods/pack", File: "src/main/main.mk",
 		Context: `try sys.Print("usage: pack {command} [options]\n\n", (command))`, Literal: `"usage: pack {command} [options]\n\n"`, Args: []string{"create", "--help"}},
 }
 
@@ -103,6 +104,7 @@ type realMk struct {
 
 // realProgramFact is what results.json records of a program.
 type realProgramFact struct {
+	Kit    string   `json:"kit,omitempty"` // commit and dirty cover this directory too
 	ID     string   `json:"id"`
 	Path   string   `json:"path"`
 	Commit string   `json:"commit"` // the last commit that touched the package
@@ -254,7 +256,11 @@ func (s realSetup) write(n int, bad bool) error {
 }
 
 func (s realSetup) env(mkStd string) []string {
-	return []string{"MK_CACHE=" + filepath.Join(s.State, "mkcache"), "MK_STD=" + mkStd}
+	env := []string{"MK_CACHE=" + filepath.Join(s.State, "mkcache"), "MK_STD=" + mkStd}
+	if s.P.Kit != "" {
+		env = kitBuildEnv(env, filepath.Join(filepath.Dir(filepath.Dir(s.Pkg)), "kits"))
+	}
+	return env
 }
 
 // buildCmd is the program's build, compile.go's Mk line: mk build -j 8 at
@@ -468,12 +474,12 @@ func compileReal(o realOptions, w func(string)) error {
 	}
 	res.Mks = o.Mks
 	for _, p := range progs {
-		pf := packageFact(o.Root, &pkgSpec{Path: p.Path})
+		pf := packageFact(o.Root, &pkgSpec{Path: p.Path, Kit: p.Kit})
 		lines, err := copyPackage(filepath.Join(o.Root, filepath.FromSlash(p.Path)), filepath.Join(o.Work, "compile-real", "lines", p.ID))
 		if err != nil {
 			return err
 		}
-		res.Programs = append(res.Programs, realProgramFact{ID: p.ID, Path: p.Path, Commit: pf.Commit, Dirty: pf.Dirty,
+		res.Programs = append(res.Programs, realProgramFact{ID: p.ID, Path: p.Path, Kit: p.Kit, Commit: pf.Commit, Dirty: pf.Dirty,
 			Lines: lines, Edit: p.File + ": " + p.Literal, Args: p.Args})
 	}
 	if o.Publish {
@@ -580,7 +586,11 @@ func renderReal(res *realResults, date string) string {
 	}
 	w.WriteString("\n| Program | Package | Last commit | Tree differs | Lines | Edit site | Check run |\n|---|---|---|---|---|---|---|\n")
 	for _, p := range res.Programs {
-		fmt.Fprintf(&w, "| %s | `%s` | `%s` | %v | %d | `%s` | `%s` |\n", p.ID, p.Path, short(p.Commit), p.Dirty, p.Lines,
+		path := p.Path
+		if p.Kit != "" {
+			path += "` with `kits/" + p.Kit
+		}
+		fmt.Fprintf(&w, "| %s | `%s` | `%s` | %v | %d | `%s` | `%s` |\n", p.ID, path, short(p.Commit), p.Dirty, p.Lines,
 			strings.ReplaceAll(p.Edit, "|", `\|`), strings.Join(p.Args, " "))
 	}
 	w.WriteString("\n")

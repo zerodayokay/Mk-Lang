@@ -15,11 +15,12 @@
   "checksum": "sha256:a7b62d7ea9d35f6bd6a355980e9b5b88bf2c63e3358358dc7b642c16b3789961",
   "quick_checksum": "sha256:3984be749369992305cae03048c91fcf6a47aed00e2299fd06326d8b7e6fdcc5",
   "package": {
+    "kit": "config",
     "path": "Dogfoods/cron",
     "bin": "cron"
   },
   "kinds": {
-    "mk": "std"
+    "mk": "kit"
   },
   "env": {
     "MK_CARRIERS": "1"

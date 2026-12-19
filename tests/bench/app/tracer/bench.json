@@ -23,10 +23,11 @@
   "checksum": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 file sha256:4546e3ac4b4dedb72eb70213af4b746601244b2f2a218fd2f736ade2bdf93767",
   "quick_checksum": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 file sha256:50d028e8a7f30897acc49d2f1e4b56f0c5c83dd2c9868725c6b026cad7c69cc0",
   "package": {
+    "kit": "geometry",
     "path": "Dogfoods/tracer"
   },
   "kinds": {
-    "mk": "std"
+    "mk": "kit"
   },
   "env": {
     "MK_CARRIERS": "1"

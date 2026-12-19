@@ -25,10 +25,11 @@
   "checksum": "sha256:2c4d50564b059a7b91a056b75650ce4c27586e89ea7a9c7894732eb43d771ade",
   "quick_checksum": "sha256:2c4d50564b059a7b91a056b75650ce4c27586e89ea7a9c7894732eb43d771ade",
   "package": {
+    "kit": "archive",
     "path": "Dogfoods/pack"
   },
   "kinds": {
-    "mk": "std"
+    "mk": "kit"
   },
   "env": {
     "MK_CARRIERS": "1"
