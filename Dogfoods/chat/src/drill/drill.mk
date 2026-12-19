@@ -96,7 +96,7 @@ SendOne(io: Io, c: &Chan[int], out: mut Outcome) {
 }
 
 SelectTwo(io: Io, a: &Chan[int], b: &Chan[int], out: mut Outcome) {
-    _ = sync.Select(io, (a: a, b: b)) else {
+    _ = sync.Select(io, (a, b)) else {
         *out = Outcome.Canceled
         return
     }

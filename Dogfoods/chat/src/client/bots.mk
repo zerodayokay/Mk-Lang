@@ -37,27 +37,23 @@ export Bot(io: Io, addr: str, hb: &hub.Hub, i: int) {
         _ = hb.bots_ready.Wait(io) else {}
         return
     }
-    ready := Await(mut r, mut line[..]) && Ask(&conn, io, mut r, mut line[..], nick) && Ask(&conn, io, mut r, mut line[..], "JOIN #bots")
-    _ = hb.bots_ready.Wait(io) else {
-        return
-    }
+    ready := Await(mut r, mut line[..]) && Ask(&conn, io, mut r, mut line[..], nick) && Ask(
+        &conn,
+        io,
+        mut r,
+        mut line[..],
+        "JOIN #bots",
+    )
+    _ = hb.bots_ready.Wait(io) else return
     if !ready {
         return
     }
     for {
-        got := ReadLine(mut r, mut line[..]) else {
-            return
-        }
-        l := got else {
-            return
-        }
-        reply := Answer(&arena, hb, i, l) else {
-            return
-        }
+        got := ReadLine(mut r, mut line[..]) else return
+        l := got else return
+        reply := Answer(&arena, hb, i, l) else return
         if s := reply {
-            SendLine(&conn, io, s) else {
-                return
-            }
+            SendLine(&conn, io, s) else return
         }
     }
 }
@@ -65,26 +61,23 @@ export Bot(io: Io, addr: str, hb: &hub.Hub, i: int) {
 /// What bot `i` says to `line`, if anything.
 Answer(a: &Arena, hb: &hub.Hub, i: int, line: str): OutOfMemory!?str from a, line {
     if i % 2 == 0 {
-        at := line.Find(": !echo ") else {
-            return none
-        }
+        at := line.Find(": !echo ") else return none
         return some(try a.Fmt("MSG #bots {t}", (t: line[at + 8..])))
     }
     if !line.Has(": !stats") {
         return none
     }
-    return some(try a.Fmt("MSG #bots online={o} messages={m}", (o: hb.stats.online.Load(atomic.Acquire), m: hb.stats.messages.Load())))
+    return some(try a.Fmt(
+        "MSG #bots online={o} messages={m}",
+        (o: hb.stats.online.Load(atomic.Acquire), m: hb.stats.messages.Load()),
+    ))
 }
 
 /// Reads up to the next `OK` or `ERR` line; true when it was `OK`.
 export Await(r: mut Reader, buf: mut []u8): bool {
     for {
-        got := ReadLine(r, buf) else {
-            return false
-        }
-        l := got else {
-            return false
-        }
+        got := ReadLine(r, buf) else return false
+        l := got else return false
         if Final(l) {
             return l.StartsWith("OK")
         }
@@ -93,8 +86,6 @@ export Await(r: mut Reader, buf: mut []u8): bool {
 
 /// Sends `cmd` and reads to the reply; true when it was `OK`.
 export Ask(conn: &net.Stream, io: Io, r: mut Reader, buf: mut []u8, cmd: str): bool {
-    SendLine(conn, io, cmd) else {
-        return false
-    }
+    SendLine(conn, io, cmd) else return false
     return Await(r, buf)
 }

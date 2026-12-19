@@ -51,7 +51,7 @@ export Bridge.New(a: &Alloc): OutOfMemory!Bridge {
     up := try Chan[Packet].New(a, BridgeDepth)
     onerr up.Free(a)
     down := try Chan[Packet].New(a, BridgeDepth)
-    return Bridge(up: up, down: down, users: atomic.Atomic[i64].New(0))
+    return Bridge(up, down, users: atomic.Atomic[i64].New(0))
 }
 
 /// Frees both channels; packets still queued are plain and simply dropped.
@@ -69,14 +69,10 @@ export Bridge.Claim(&self, io: Io): bool {
         return false
     }
     for self.up.Ready() {
-        _ = self.up.Recv(io) else {
-            break
-        }
+        _ = self.up.Recv(io) else break
     }
     for self.down.Ready() {
-        _ = self.down.Recv(io) else {
-            break
-        }
+        _ = self.down.Recv(io) else break
     }
     return true
 }
@@ -115,7 +111,12 @@ struct Rest {
 
 /// The session's end of `b`, for a client at `peer`.
 Link.Of(b: &Bridge, peer: ?net.Addr): Link from b {
-    return Link(bridge: b, peer: peer, rest: Mutex.New(Rest(frame: proto.Frame.Empty(proto.Kind.Line), at: 0)), closed: atomic.AtomicBool.New(false))
+    return Link(
+        bridge: b,
+        peer,
+        rest: Mutex.New(Rest(frame: proto.Frame.Empty(proto.Kind.Line), at: 0)),
+        closed: atomic.AtomicBool.New(false),
+    )
 }
 
 impl net.Transport for Link {

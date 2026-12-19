@@ -55,9 +55,9 @@ export Slot.New(a: &Alloc, queue: int, burst: int): OutOfMemory!Slot {
     onerr note.FreeEmpty(a)
     ctl := try Chan[Ctl].New(a, 2)
     return Slot(
-        out: out,
-        note: note,
-        ctl: ctl,
+        out,
+        note,
+        ctl,
         credits: sync.Semaphore.New(queue),
         rate: sync.Semaphore.New(burst),
         used: atomic.Atomic[i64].New(0),
@@ -120,24 +120,18 @@ export Slot.Notice(&self, io: Io, h: &Heap, m: &Msg): bool *m into self {
 export Slot.Reset(&self, io: Io, h: &Heap): int {
     var lost := 0
     for self.out.Ready() {
-        m := self.out.Recv(io) else {
-            break
-        }
+        m := self.out.Recv(io) else break
         m.Free(h)
         self.credits.Release(1)
         lost += 1
     }
     for self.note.Ready() {
-        m := self.note.Recv(io) else {
-            break
-        }
+        m := self.note.Recv(io) else break
         m.Free(h)
         lost += 1
     }
     for self.ctl.Ready() {
-        _ = self.ctl.Recv(io) else {
-            break
-        }
+        _ = self.ctl.Recv(io) else break
     }
     taken := self.used.Swap(0, atomic.AcqRel)
     self.rate.Release(Cast[int](taken))

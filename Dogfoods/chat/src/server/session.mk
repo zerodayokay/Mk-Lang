@@ -70,9 +70,7 @@ Kicker(io: Io, slot: &hub.Slot): Ended!void {
 /// Wakes the session's read when a frame is queued for its client.
 // One task owns the Stream, so a queued frame interrupts its read.
 Watch(w: &Scope, io: Io, slot: &hub.Slot) {
-    _ = sync.Select(io, (note: &slot.note, out: &slot.out)) else {
-        return
-    }
+    _ = sync.Select(io, (note: &slot.note, out: &slot.out)) else return
     w.Cancel()
 }
 
@@ -80,7 +78,13 @@ Watch(w: &Scope, io: Io, slot: &hub.Slot) {
 /// of the stream, or -1 when a queued frame interrupted the wait. Fails with
 /// the connection's error, `time.TimedOut` when `idle` passed with nothing
 /// read or queued, or `Canceled` when the server is shutting down.
-ReadOrWake(io: Io, conn: &net.Conn, slot: &hub.Slot, idle: ?time.Duration, lb: mut proto.LineBuf): net.Error!int {
+ReadOrWake(
+    io: Io,
+    conn: &net.Conn,
+    slot: &hub.Slot,
+    idle: ?time.Duration,
+    lb: mut proto.LineBuf,
+): net.Error!int {
     var got := -1
     var failed: ?net.Error = none
     scope w := io.Scope() {
@@ -121,9 +125,7 @@ Drain(c: &Ctx, hb: &hub.Hub, w: mut Writer): Ended!void {
     var bytes := 0
     var closing := false
     for slot.note.Ready() {
-        m := slot.note.Recv(c.io) else {
-            break
-        }
+        m := slot.note.Recv(c.io) else break
         f := m.Ref()
         closing = closing || f.kind == proto.Kind.Closing
         w.Bytes(f.Bytes()) else {
@@ -135,9 +137,7 @@ Drain(c: &Ctx, hb: &hub.Hub, w: mut Writer): Ended!void {
         m.Free(hb.heap)
     }
     for slot.out.Ready() {
-        m := slot.out.Recv(c.io) else {
-            break
-        }
+        m := slot.out.Recv(c.io) else break
         f := m.Ref()
         w.Bytes(f.Bytes()) else {
             m.Free(hb.heap)
@@ -150,9 +150,7 @@ Drain(c: &Ctx, hb: &hub.Hub, w: mut Writer): Ended!void {
         slot.credits.Release(1)
     }
     if frames > 0 {
-        w.Flush() else {
-            fail Broken
-        }
+        w.Flush() else fail Broken
         hb.stats.Wrote(frames, bytes)
     }
     if closing {
@@ -165,14 +163,10 @@ Drain(c: &Ctx, hb: &hub.Hub, w: mut Writer): Ended!void {
 /// owns a by-value argument only once it succeeds (E0411), and a session
 /// never succeeds.
 Session(handoff: &Mutex[?net.Conn], io: Io, hb: &hub.Hub, id: int): Ended!void *hb into hb {
-    var hg := handoff.Lock(io) else {
-        fail Canceled
-    }
+    var hg := handoff.Lock(io) else fail Canceled
     taken := Replace(hg.Mut(), none)
     hg.Unlock()
-    conn := taken else {
-        fail Broken
-    }
+    conn := taken else fail Broken
     Converse(&conn, io, hb, id) else e {
         // at shutdown every client is told and closed at once: wait for each
         // to close its side, so none is reset before it read the notice
@@ -191,16 +185,12 @@ Session(handoff: &Mutex[?net.Conn], io: Io, hb: &hub.Hub, id: int): Ended!void *
 /// The session's work on `conn`, from the greeting until the connection
 /// ends; always fails, with the reason.
 Converse(conn: &net.Conn, io: Io, hb: &hub.Hub, id: int): Ended!void *hb into hb {
-    var arena := Arena.New(hb.heap) else {
-        fail Broken
-    }
+    var arena := Arena.New(hb.heap) else fail Broken
     defer arena.Free()
-    budget := arena.Slice[u8](hb.cfg.client_memory) else {
-        fail Broken
-    }
+    budget := arena.Slice[u8](hb.cfg.client_memory) else fail Broken
     fixed := mem.Fixed.New(budget)
     counting := mem.Counting.New(fixed.Alloc())
-    c := Ctx(io: io, id: id, arena: &arena, ca: counting.Alloc(), use: &counting)
+    c := Ctx(io, id, arena: &arena, ca: counting.Alloc(), use: &counting)
     var me := Me(nick: proto.Name.Of(""), op: false, joined: HeapList[HeapText].New(c.ca))
     defer me.Release(c.ca)
     var wbuf: [8192]u8 = [0; 8192]
@@ -219,9 +209,7 @@ Converse(conn: &net.Conn, io: Io, hb: &hub.Hub, id: int): Ended!void *hb into hb
                     Print(mut w, "NOTICE idle for {s} ms, closing\n", (s: hb.cfg.idle_ms)) else {
                         fail Broken
                     }
-                    w.Flush() else {
-                        fail Broken
-                    }
+                    w.Flush() else fail Broken
                     fail Idle
                 }
                 _ {
@@ -257,9 +245,7 @@ Converse(conn: &net.Conn, io: Io, hb: &hub.Hub, id: int): Ended!void *hb into hb
                 }
             }
         }
-        w.Flush() else {
-            fail Broken
-        }
+        w.Flush() else fail Broken
     }
 }
 
@@ -281,9 +267,7 @@ Hangup(conn: net.Conn, io: Io, linger: bool) {
         scope s := calm.Scope() {
             s.CancelAfter(time.Millis(LingerMs))
             for {
-                n := conn.Read(calm, mut buf[..]) else {
-                    break
-                }
+                n := conn.Read(calm, mut buf[..]) else break
                 if n == 0 {
                     break
                 }
@@ -297,22 +281,16 @@ Hangup(conn: net.Conn, io: Io, linger: bool) {
 
 /// Writes the greeting: the message of the day and the welcome line.
 Greet(c: &Ctx, hb: &hub.Hub, w: mut Writer): Ended!void {
-    m := hb.Greeting(c.io) else {
-        fail Canceled
-    }
+    m := hb.Greeting(c.io) else fail Canceled
     Print(w, "MOTD {t}\nOK welcome\n", (t: m.Ref().Text())) else {
         m.Free(hb.heap)
         fail Broken
     }
     m.Free(hb.heap)
-    w.Flush() else {
-        fail Broken
-    }
+    w.Flush() else fail Broken
 }
 
 /// Writes one reply line.
 Reply(w: mut Writer, s: str): Ended!void {
-    Print(w, "{s}\n", (s)) else {
-        fail Broken
-    }
+    Print(w, "{s}\n", (s)) else fail Broken
 }

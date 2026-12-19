@@ -14,16 +14,20 @@ import src.proto
 
 /// Runs one command line and writes its reply, which always ends with a line
 /// that starts `OK` or `ERR`. Fails only to end the connection.
-Handle(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, line: str): Ended!void *c into me, *hb into hb {
+Handle(
+    c: &Ctx,
+    hb: &hub.Hub,
+    me: mut Me,
+    w: mut Writer,
+    line: str,
+): Ended!void *c into me, *hb into hb {
     cmd := proto.Parse(line) else e {
         match e {
             proto.Unknown {
                 try Reply(w, "ERR 421 unknown command")
             }
             proto.Usage(code) {
-                Print(w, "ERR {code} bad arguments\n", (code)) else {
-                    fail Broken
-                }
+                Print(w, "ERR {code} bad arguments\n", (code)) else fail Broken
             }
             proto.BadName {
                 try Reply(w, "ERR 432 bad name")
@@ -67,9 +71,7 @@ Handle(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, line: str): Ended!void 
                 m: s.messages.Load(),
                 l: s.limited.Load(),
                 d: s.dropped.Load(),
-            )) else {
-                fail Broken
-            }
+            )) else fail Broken
         }
         .Whoami {
             Print(w, "YOU nick={n} op={op} rooms={r} memory={b} peak={p}\nOK whoami\n", (
@@ -78,14 +80,10 @@ Handle(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, line: str): Ended!void 
                 r: me.joined.Len(),
                 b: c.use.Live(),
                 p: c.use.Peak(),
-            )) else {
-                fail Broken
-            }
+            )) else fail Broken
         }
         .Ping(tag) {
-            Print(w, "OK pong {tag}\n", (tag)) else {
-                fail Broken
-            }
+            Print(w, "OK pong {tag}\n", (tag)) else fail Broken
         }
         .Kick(nick) {
             try Kick(c, hb, me, w, nick)
@@ -108,9 +106,7 @@ Handle(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, line: str): Ended!void 
         }
         .Quit {
             try Reply(w, "OK bye")
-            w.Flush() else {
-                fail Broken
-            }
+            w.Flush() else fail Broken
             fail Quit
         }
     }
@@ -118,9 +114,7 @@ Handle(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, line: str): Ended!void 
 
 /// Builds `* <who> <what> <room>` and the like into a frame.
 Event(c: &Ctx, hb: &hub.Hub, f: str, a: str, b: str): Ended!proto.Frame {
-    s := c.arena.Fmt("* {a}{f}{b}", (a, f, b)) else {
-        fail Broken
-    }
+    s := c.arena.Fmt("* {a}{f}{b}", (a, f, b)) else fail Broken
     return proto.Frame.Of(proto.Kind.Line, s)
 }
 
@@ -138,12 +132,8 @@ Tell(c: &Ctx, hb: &hub.Hub, room: str, frame: proto.Frame): Ended!int *hb into h
 }
 
 Nick(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, name: str): Ended!void {
-    table := hb.Table(c.io) else {
-        fail Canceled
-    }
-    var g := table.Lock(c.io) else {
-        fail Canceled
-    }
+    table := hb.Table(c.io) else fail Canceled
+    var g := table.Lock(c.io) else fail Canceled
     g.Mut().SetNick(c.id, name) else {
         g.Unlock()
         try Reply(w, "ERR 433 nick in use")
@@ -151,12 +141,16 @@ Nick(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, name: str): Ended!void {
     }
     g.Unlock()
     me.nick = proto.Name.Of(name)
-    Print(w, "OK nick {name}\n", (name)) else {
-        fail Broken
-    }
+    Print(w, "OK nick {name}\n", (name)) else fail Broken
 }
 
-Join(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, room: str): Ended!void *c into me, *hb into hb {
+Join(
+    c: &Ctx,
+    hb: &hub.Hub,
+    me: mut Me,
+    w: mut Writer,
+    room: str,
+): Ended!void *c into me, *hb into hb {
     if me.nick.Str().Len() == 0 {
         try Reply(w, "ERR 451 set a nick first")
         return
@@ -174,12 +168,8 @@ Join(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, room: str): Ended!void *c
         try Reply(w, "ERR 507 client memory budget exhausted")
         return
     }
-    table := hb.Table(c.io) else {
-        fail Canceled
-    }
-    var g := table.Lock(c.io) else {
-        fail Canceled
-    }
+    table := hb.Table(c.io) else fail Canceled
+    var g := table.Lock(c.io) else fail Canceled
     i := g.Mut().Ensure(room, "") else {
         g.Unlock()
         Forget(c, hb, me, room)
@@ -206,9 +196,7 @@ Join(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, room: str): Ended!void *c
 
 /// Copies `s` into the connection's arena, so it outlives a lock.
 Copy(c: &Ctx, hb: &hub.Hub, s: str): Ended!str from c.arena {
-    return c.arena.Dup(s) else {
-        fail Broken
-    }
+    return c.arena.Dup(s) else fail Broken
 }
 
 /// Removes `room` from the client's own list of rooms.
@@ -225,12 +213,8 @@ Forget(c: &Ctx, hb: &hub.Hub, me: mut Me, room: str) {
 }
 
 Part(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, room: str): Ended!void *hb into hb {
-    table := hb.Table(c.io) else {
-        fail Canceled
-    }
-    var g := table.Lock(c.io) else {
-        fail Canceled
-    }
+    table := hb.Table(c.io) else fail Canceled
+    var g := table.Lock(c.io) else fail Canceled
     i := g.Ref().Find(room) else {
         g.Unlock()
         try Reply(w, "ERR 403 no such room")
@@ -244,27 +228,26 @@ Part(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, room: str): Ended!void *h
     g.Unlock()
     Forget(c, hb, me, room)
     _ = try Tell(c, hb, room, try Event(c, hb, " left ", me.nick.Str(), room))
-    Print(w, "OK part {room}\n", (room)) else {
-        fail Broken
-    }
+    Print(w, "OK part {room}\n", (room)) else fail Broken
 }
 
 /// Whether this connection is in `room`; `none` when there is no such room.
 Member(c: &Ctx, hb: &hub.Hub, room: str): Ended!?bool {
-    table := hb.Table(c.io) else {
-        fail Canceled
-    }
-    g := table.LockRead(c.io) else {
-        fail Canceled
-    }
+    table := hb.Table(c.io) else fail Canceled
+    g := table.LockRead(c.io) else fail Canceled
     defer g.Unlock()
-    i := g.Ref().Find(room) else {
-        return none
-    }
+    i := g.Ref().Find(room) else return none
     return some(g.Ref().At(i).Has(c.id))
 }
 
-Say(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, room: str, text: str): Ended!void *hb into hb {
+Say(
+    c: &Ctx,
+    hb: &hub.Hub,
+    me: mut Me,
+    w: mut Writer,
+    room: str,
+    text: str,
+): Ended!void *hb into hb {
     member := try Member(c, hb, room) else {
         try Reply(w, "ERR 403 no such room")
         return
@@ -282,72 +265,57 @@ Say(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, room: str, text: str): End
         }
         _ = slot.used.FetchAdd(1, atomic.Relaxed)
     }
-    s := c.arena.Fmt("<{room}> {nick}: {text}", (room, nick: me.nick.Str(), text)) else {
-        fail Broken
-    }
+    s := c.arena.Fmt("<{room}> {nick}: {text}", (room, nick: me.nick.Str(), text)) else fail Broken
     _ = hb.stats.messages.Add(1)
     n := try Tell(c, hb, room, proto.Frame.Of(proto.Kind.Line, s))
-    hb.history.Record(c.io, room, me.nick.Str(), text) else {
-        fail Canceled
-    }
-    Print(w, "OK msg {n}\n", (n)) else {
-        fail Broken
-    }
+    hb.history.Record(c.io, room, me.nick.Str(), text) else fail Canceled
+    Print(w, "OK msg {n}\n", (n)) else fail Broken
 }
 
 Who(c: &Ctx, hb: &hub.Hub, w: mut Writer, room: str): Ended!void {
-    table := hb.Table(c.io) else {
-        fail Canceled
-    }
-    g := table.LockRead(c.io) else {
-        fail Canceled
-    }
+    table := hb.Table(c.io) else fail Canceled
+    g := table.LockRead(c.io) else fail Canceled
     defer g.Unlock()
     rooms := g.Ref()
     i := rooms.Find(room) else {
         try Reply(w, "ERR 403 no such room")
         return
     }
-    Print(w, "MEMBERS {room}", (room)) else {
-        fail Broken
-    }
+    Print(w, "MEMBERS {room}", (room)) else fail Broken
     var at := -1
     for s := rooms.At(i).NextMember(at) {
         at = s
-        Print(w, " {n}", (n: rooms.Nick(s))) else {
-            fail Broken
-        }
+        Print(w, " {n}", (n: rooms.Nick(s))) else fail Broken
     }
     try Reply(w, "\nOK who")
 }
 
 ListRooms(c: &Ctx, hb: &hub.Hub, w: mut Writer): Ended!void {
-    table := hb.Table(c.io) else {
-        fail Canceled
-    }
-    g := table.LockRead(c.io) else {
-        fail Canceled
-    }
+    table := hb.Table(c.io) else fail Canceled
+    g := table.LockRead(c.io) else fail Canceled
     defer g.Unlock()
     rooms := g.Ref()
     for i in 0..rooms.Len() {
         r := rooms.At(i)
-        Print(w, "ROOM {name} {count} {topic}\n", (name: r.name.Str(), count: r.count, topic: r.Topic())) else {
-            fail Broken
-        }
+        Print(
+            w,
+            "ROOM {name} {count} {topic}\n",
+            (name: r.name.Str(), count: r.count, topic: r.Topic()),
+        ) else fail Broken
     }
-    Print(w, "OK rooms {n}\n", (n: rooms.Len())) else {
-        fail Broken
-    }
+    Print(w, "OK rooms {n}\n", (n: rooms.Len())) else fail Broken
 }
 
-Topic(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, room: str, text: str): Ended!void *hb into hb {
-    table := hb.Table(c.io) else {
-        fail Canceled
-    }
-    var g := table.Lock(c.io) else {
-        fail Canceled
-    }
+Topic(
+    c: &Ctx,
+    hb: &hub.Hub,
+    me: mut Me,
+    w: mut Writer,
+    room: str,
+    text: str,
+): Ended!void *hb into hb {
+    table := hb.Table(c.io) else fail Canceled
+    var g := table.Lock(c.io) else fail Canceled
     i := g.Ref().Find(room) else {
         g.Unlock()
         try Reply(w, "ERR 403 no such room")
@@ -397,9 +365,7 @@ History(c: &Ctx, hb: &hub.Hub, w: mut Writer, room: str, count: int): Ended!void
 
 Motd(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, text: str): Ended!void *hb into hb {
     if text.Len() == 0 {
-        m := hb.Greeting(c.io) else {
-            fail Canceled
-        }
+        m := hb.Greeting(c.io) else fail Canceled
         Print(w, "MOTD {t}\nOK motd\n", (t: m.Ref().Text())) else {
             m.Free(hb.heap)
             fail Broken
@@ -421,9 +387,10 @@ Motd(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, text: str): Ended!void *h
             }
         }
     }
-    _ = hb.NoticeAll(c.io, proto.Frame.Of(proto.Kind.Line, "NOTICE the message of the day changed")) else {
-        fail Broken
-    }
+    _ = hb.NoticeAll(
+        c.io,
+        proto.Frame.Of(proto.Kind.Line, "NOTICE the message of the day changed"),
+    ) else fail Broken
     try Reply(w, "OK motd set")
 }
 
@@ -432,20 +399,14 @@ Kick(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, nick: str): Ended!void *h
         try Reply(w, "ERR 481 operator only")
         return
     }
-    table := hb.Table(c.io) else {
-        fail Canceled
-    }
-    g := table.LockRead(c.io) else {
-        fail Canceled
-    }
+    table := hb.Table(c.io) else fail Canceled
+    g := table.LockRead(c.io) else fail Canceled
     s := g.Ref().SlotOf(nick) else {
         g.Unlock()
         try Reply(w, "ERR 401 no such nick")
         return
     }
     g.Unlock()
-    hb.Slot(s).ctl.Send(c.io, hub.Ctl.Kick) else {
-        fail Canceled
-    }
+    hb.Slot(s).ctl.Send(c.io, hub.Ctl.Kick) else fail Canceled
     try Reply(w, "OK kick")
 }

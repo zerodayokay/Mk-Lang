@@ -95,9 +95,7 @@ export LineBuf.Next(mut self): Got {
 /// The line `Next` returned as `Line(len)`, as text, or `none` when its
 /// bytes are not UTF-8.
 export LineBuf.Line(&self, len: int): ?str from self {
-    s := str.From(self.buf[..len]) else {
-        return none
-    }
+    s := str.From(self.buf[..len]) else return none
     return some(s)
 }
 

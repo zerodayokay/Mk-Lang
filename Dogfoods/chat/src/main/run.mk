@@ -25,20 +25,17 @@ import src.web
 /// Starts the server and runs `mode` against it. Returns the exit status:
 /// 0, 1 when a file, the listener or memory failed, 2 for a usage error.
 Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
-    cfg := try Settings(sys, o) else {
-        return 2
-    }
-    deadline := try Bounded(sys, o.deadline, 20, 0, 3600, "deadline") else {
-        return 2
-    }
-    level := try Level(sys, o) else {
-        return 2
-    }
+    cfg := try Settings(sys, o) else return 2
+    deadline := try Bounded(sys, o.deadline, 20, 0, 3600, "deadline") else return 2
+    level := try Level(sys, o) else return 2
     if mode == Mode.Load && !o.slow {
         clients := o.clients else { 100 }
         rooms := o.rooms else { 10 }
         if clients < 1 || clients + cfg.bots > cfg.max_clients {
-            try sys.PrintErr("chat: --clients must be from 1 to --max-clients less the bots ({n})\n", (n: cfg.max_clients - cfg.bots))
+            try sys.PrintErr(
+                "chat: --clients must be from 1 to --max-clients less the bots ({n})\n",
+                (n: cfg.max_clients - cfg.bots),
+            )
             return 2
         }
         if rooms < 1 || rooms > hub.MaxRooms {
@@ -99,7 +96,12 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
     web_server.connections = cfg.max_clients
     var web_tls := tls.DefaultConfig
     if chain := o.web_tls_chain {
-        web_tls.identities = WebIdentity(sys.arena, sys.io, chain, o.web_tls_key else { "" }) else e {
+        web_tls.identities = WebIdentity(
+            sys.arena,
+            sys.io,
+            chain,
+            o.web_tls_key else { "" },
+        ) else e {
             try sys.PrintErr("chat: cannot load web TLS identity: {e}\n", (e))
             return 1
         }
@@ -122,7 +124,10 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
         replay_tls.roots = some(&roots)
     }
     web_secure := web_server.secure.IsSome()
-    replay_web := client.WebTarget(addr: waddr, secure: if web_secure { some(tls.Connector(&replay_tls)) } else { none })
+    replay_web := client.WebTarget(
+        addr: waddr,
+        secure: if web_secure { some(tls.Connector(&replay_tls)) } else { none },
+    )
     hb := hub.Hub.New(sys.heap, sys.io, cfg, motd, log.Stderr(level)) else {
         try sys.PrintErr("chat: out of memory for {n} clients\n", (n: cfg.max_clients))
         return 1
@@ -149,7 +154,7 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
     // A replay or HTTPS server task may close both a pooled HTTP/2 connection
     // and its TLS state on its task stack. Reserve a larger stack in HTTPS mode.
     stack := if (mode == Mode.Replay || web_srv.IsSome()) && web_secure { StackSize.Large } else { StackSize.Default }
-    scope root := io.ScopeWith(Limits(tasks: 16, stack: stack)) {
+    scope root := io.ScopeWith(Limits(tasks: 16, stack)) {
         root.go server.Stopper(&root, io, &hb)
         root.go server.Serve(&l, io, &hb, &ends)
         root.go hub.HistoryWriter(io, &hb.history, mut hfile, mut failed, mut written)
@@ -170,14 +175,31 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
                 sys.PrintErr("chat: listening on 127.0.0.1:{port}\n", (port)) else {}
                 if waddr.Len() > 0 {
                     scheme := if web_secure { "https" } else { "http" }
-                    sys.PrintErr("chat: web front end on {scheme}://{waddr}/rooms\n", (scheme, waddr)) else {}
+                    sys.PrintErr(
+                        "chat: web front end on {scheme}://{waddr}/rooms\n",
+                        (scheme, waddr),
+                    ) else {}
                 }
             }
             .Replay {
-                root.go Replay(sys.heap, io, &hb, local, &replay_web, script, mut transcript, mut bad)
+                root.go Replay(
+                    sys.heap,
+                    io,
+                    &hb,
+                    local,
+                    &replay_web,
+                    script,
+                    mut transcript,
+                    mut bad,
+                )
             }
             .Load {
-                spec := client.LoadSpec(clients: o.clients else { 100 }, rooms: o.rooms else { 10 }, messages: o.messages else { 5 }, shutdown: o.shutdown)
+                spec := client.LoadSpec(
+                    clients: o.clients else { 100 },
+                    rooms: o.rooms else { 10 },
+                    messages: o.messages else { 5 },
+                    shutdown: o.shutdown,
+                )
                 root.go Load(io, local, &hb, spec, o.slow, &tally)
             }
         }
@@ -214,15 +236,30 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
         status = 1
     }
     if mode == Mode.Load && o.slow {
-        try sys.Print("slow consumer: flooder saw it leave={n} it read to the end={c}\n", (n: tally.notices.Load(), c: tally.closed.Load()))
+        try sys.Print(
+            "slow consumer: flooder saw it leave={n} it read to the end={c}\n",
+            (n: tally.notices.Load(), c: tally.closed.Load()),
+        )
     } else if mode == Mode.Load {
-        try sys.Print("clients joined={j} failed={f}\n", (j: tally.joined.Load(), f: tally.failed.Load()))
-        try sys.Print("messages sent={s} delivered={d} refused={r}\n", (s: tally.sent.Load(), d: tally.delivered.Load(), r: tally.refused.Load()))
-        try sys.Print("shutdown notices={n} closed={c}\n", (n: tally.notices.Load(), c: tally.closed.Load()))
+        try sys.Print(
+            "clients joined={j} failed={f}\n",
+            (j: tally.joined.Load(), f: tally.failed.Load()),
+        )
+        try sys.Print(
+            "messages sent={s} delivered={d} refused={r}\n",
+            (s: tally.sent.Load(), d: tally.delivered.Load(), r: tally.refused.Load()),
+        )
+        try sys.Print(
+            "shutdown notices={n} closed={c}\n",
+            (n: tally.notices.Load(), c: tally.closed.Load()),
+        )
         try ReportFailure(sys, &tally)
     }
     if mode == Mode.Serve {
-        try sys.PrintErr("chat: wrote {f} frames, {b} bytes; {u} never delivered\n", (f: r.traffic.frames, b: r.traffic.bytes, u: r.undelivered))
+        try sys.PrintErr(
+            "chat: wrote {f} frames, {b} bytes; {u} never delivered\n",
+            (f: r.traffic.frames, b: r.traffic.bytes, u: r.undelivered),
+        )
     }
     if mode == Mode.Replay {
         // a replay runs one command at a time, so the history is the same in
@@ -246,14 +283,10 @@ Run(sys: &System, o: &Options, mode: Mode): WriteError!int {
 
 /// Says on stderr which load client failed first, where, and why.
 ReportFailure(sys: &System, t: &client.Tally): WriteError!void {
-    var g := t.first.Lock(sys.io.NoCancel()) else {
-        return
-    }
+    var g := t.first.Lock(sys.io.NoCancel()) else return
     f := *g.Ref()
     g.Unlock()
-    first := f else {
-        return
-    }
+    first := f else return
     stage := match first.stage {
         .Dial { "connect" }
         .Memory { "memory" }
@@ -269,26 +302,20 @@ ReportFailure(sys: &System, t: &client.Tally): WriteError!void {
 /// Cancels `root` once `secs` seconds have passed, so a run that hangs
 /// still reports what it saw; `late` says it fired.
 GiveUp(root: &Scope, io: Io, secs: int, late: &atomic.AtomicBool) {
-    io.Sleep(time.Seconds(i64(secs))) else {
-        return
-    }
+    io.Sleep(time.Seconds(i64(secs))) else return
     late.Store(true)
     root.Cancel()
 }
 
 /// The history file at `path`, created empty, or `none` without a path.
 OpenLog(io: Io, path: ?str): fs.Error!?fs.File {
-    p := path else {
-        return none
-    }
+    p := path else return none
     return some(try fs.Create(io, p))
 }
 
 /// Closes the history file, reporting a failed close.
 CloseLog(sys: &System, log: ?fs.File) {
-    f := log else {
-        return
-    }
+    f := log else return
     f.Close(sys.io) else e {
         f.Abandon()
         sys.PrintErr("chat: history file: {e}\n", (e)) else {}
@@ -311,16 +338,23 @@ WaitForBots(io: Io, hb: &hub.Hub, bots: int) {
         if hb.stats.online.Load(atomic.Acquire) <= i64(bots) {
             return
         }
-        io.Sleep(time.Millis(10)) else {
-            return
-        }
+        io.Sleep(time.Millis(10)) else return
     }
 }
 
 /// The `replay` command's work, as a task beside the servers: runs the
 /// script, keeps its transcript in `out` and a script error in `bad`, then
 /// begins shutdown.
-Replay(h: &Heap, io: Io, hb: &hub.Hub, local: str, web: &client.WebTarget, script: str, out: mut HeapText, bad: mut ?client.ScriptError) {
+Replay(
+    h: &Heap,
+    io: Io,
+    hb: &hub.Hub,
+    local: str,
+    web: &client.WebTarget,
+    script: str,
+    out: mut HeapText,
+    bad: mut ?client.ScriptError,
+) {
     var arena := Arena.New(h) else {
         *bad = some(OutOfMemory)
         hb.stop.NotifyOne()

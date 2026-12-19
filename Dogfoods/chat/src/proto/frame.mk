@@ -30,7 +30,7 @@ export struct Frame {
 
 /// An empty frame of `kind`. O(1); allocates nothing.
 export Frame.Empty(kind: Kind): Frame {
-    return Frame(kind: kind, len: 0, data: [0; 512])
+    return Frame(kind, len: 0, data: [0; 512])
 }
 
 /// A frame holding `s` and a newline. O(n); allocates nothing.

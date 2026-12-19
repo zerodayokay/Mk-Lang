@@ -32,7 +32,6 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Low
 
-- **Chat canonical forms (2026-12-19).** The formatter and canonical pass find older forms in chat, including an unnecessary jump in `Room.Leave`. Apply the mechanical edits together after the membership and queue changes (#123).
 - The effect checker reports `E0610` for `noalloc` on telemetry updates through `std.atomic.Spin.Lock`. The first unresolved body is `Atomic.Cas` in `std/core/core_spin.mk`. A contended lock can also reach the platform yield hook. Prove both paths, including custom freestanding hooks, before promising a static effect. The telemetry budget tests measure requests to the supplied allocator.
 - **Pack style (2026-12-19).** The canonical pass still finds mechanical changes in 18 existing files under `Dogfoods/pack/src`. Apply those separately and compare the application transcripts (#123).
 - **Procman canonical forms (2026-12-19).** The canonical pass reports prior forms in ten files including the process report and status client. Keep these mechanical rewrites separate from configuration and platform reporting. Check identical outputs after a second pass (#123).

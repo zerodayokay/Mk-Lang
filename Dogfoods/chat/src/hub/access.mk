@@ -29,16 +29,20 @@ export Hub.Slot(&self, i: int): &Slot from self {
 /// number, or -1 for none). Returns how many clients it reached. A member
 /// that is too slow is skipped and asked to go. Fails with `Canceled`, or
 /// `OutOfMemory` when the shared frame cannot be made.
-export Hub.Broadcast(&self, io: Io, room: str, frame: proto.Frame, except: int): Canceled|OutOfMemory!int *self into self {
+export Hub.Broadcast(
+    &self,
+    io: Io,
+    room: str,
+    frame: proto.Frame,
+    except: int,
+): Canceled|OutOfMemory!int *self into self {
     m := try sync.Shared[proto.Frame].New(self.heap, frame)
     defer m.Free(self.heap)
     table := try self.Table(io)
     g := try table.LockRead(io)
     defer g.Unlock()
     rooms := g.Ref()
-    i := rooms.Find(room) else {
-        return 0
-    }
+    i := rooms.Find(room) else return 0
     r := rooms.At(i)
     var n := 0
     var at := -1
@@ -134,13 +138,24 @@ export Hub.GiveBack(&self, io: Io, i: int): int {
 /// came back to the free list; returns the final traffic and the frames that
 /// were queued and never written.
 export Hub.Release(self, io: Io): (traffic: Traffic, undelivered: i64) {
-    Hub(cfg, heap, slots, free, admit: _, rooms, motd, history: _, bots_ready: _, stop: _, stats, log: _) := self
+    Hub(
+        cfg,
+        heap,
+        slots,
+        free,
+        admit: _,
+        rooms,
+        motd,
+        history: _,
+        bots_ready: _,
+        stop: _,
+        stats,
+        log: _,
+    ) := self
     a := heap.Alloc()
     var back := 0
     for free.Ready() {
-        _ = free.Recv(io.NoCancel()) else {
-            break
-        }
+        _ = free.Recv(io.NoCancel()) else break
         back += 1
     }
     Assert(back == cfg.max_clients)

@@ -70,11 +70,9 @@ export Tally.New(): Tally {
 /// Counts client `i` as failed at `stage`, and keeps the first failure.
 Tally.Fail(&self, io: Io, i: int, stage: Stage, err: ?net.Error) {
     _ = self.failed.Add(1)
-    var g := self.first.Lock(io.NoCancel()) else {
-        return
-    }
+    var g := self.first.Lock(io.NoCancel()) else return
     if g.Ref().IsNone() {
-        g.Store(some(Failure(client: i, stage: stage, err: err)))
+        g.Store(some(Failure(client: i, stage, err)))
     }
     g.Unlock()
 }
@@ -99,13 +97,20 @@ Tally.InRoom(&self, room: int): int {
 /// Sends client `i`'s messages and reads every message its room sends.
 /// Returns how many room messages it read; stops early, with fewer, when the
 /// connection fails, so the caller still meets the others at the gate.
-Exchange(conn: &net.Stream, io: Io, r: mut Reader, line: mut []u8, arena: &Arena, spec: LoadSpec, i: int, t: &Tally): int {
+Exchange(
+    conn: &net.Stream,
+    io: Io,
+    r: mut Reader,
+    line: mut []u8,
+    arena: &Arena,
+    spec: LoadSpec,
+    i: int,
+    t: &Tally,
+): int {
     room := i % spec.rooms
     var got := 0
     for k in 0..spec.messages {
-        msg := arena.Fmt("MSG #r{room} hello from c{i}, number {k}", (room, i, k)) else {
-            return got
-        }
+        msg := arena.Fmt("MSG #r{room} hello from c{i}, number {k}", (room, i, k)) else return got
         SendLine(conn, io, msg) else {
             _ = t.failed.Add(1)
             return got
@@ -113,12 +118,8 @@ Exchange(conn: &net.Stream, io: Io, r: mut Reader, line: mut []u8, arena: &Arena
         _ = t.sent.Add(1)
         // read to this message's reply, counting the room's messages on the way
         for {
-            l := ReadLine(r, line) else {
-                return got
-            }
-            text := l else {
-                return got
-            }
+            l := ReadLine(r, line) else return got
+            text := l else return got
             if text.StartsWith("ERR") {
                 _ = t.refused.Add(1)
                 break
@@ -133,12 +134,8 @@ Exchange(conn: &net.Stream, io: Io, r: mut Reader, line: mut []u8, arena: &Arena
     }
     want := (t.InRoom(room) - 1) * spec.messages
     for got < want {
-        l := ReadLine(r, line) else {
-            break
-        }
-        text := l else {
-            break
-        }
+        l := ReadLine(r, line) else break
+        text := l else break
         if text.StartsWith("<#") {
             got += 1
         }
@@ -168,7 +165,15 @@ export Load(io: Io, addr: str, hb: &hub.Hub, spec: LoadSpec, t: &Tally) {
 /// One client: joins its room, meets the others at `gate`, sends its
 /// messages, reads every message its room sends, then quits, or waits for
 /// the server to shut down under it.
-LoadClient(io: Io, addr: str, hb: &hub.Hub, spec: LoadSpec, i: int, gate: &sync.Barrier, t: &Tally) {
+LoadClient(
+    io: Io,
+    addr: str,
+    hb: &hub.Hub,
+    spec: LoadSpec,
+    i: int,
+    gate: &sync.Barrier,
+    t: &Tally,
+) {
     conn := net.Dial(io, addr) else e {
         t.Fail(io, i, Stage.Dial, some(e))
         Skip(io, gate, spec)
@@ -193,15 +198,19 @@ LoadClient(io: Io, addr: str, hb: &hub.Hub, spec: LoadSpec, i: int, gate: &sync.
         Skip(io, gate, spec)
         return
     }
-    ok := Await(mut r, mut line[..]) && Ask(&conn, io, mut r, mut line[..], nick) && Ask(&conn, io, mut r, mut line[..], join)
+    ok := Await(mut r, mut line[..]) && Ask(
+        &conn,
+        io,
+        mut r,
+        mut line[..],
+        nick,
+    ) && Ask(&conn, io, mut r, mut line[..], join)
     if ok {
         t.Arrived(room)
     } else {
         t.Fail(io, i, Stage.Join, none)
     }
-    _ = gate.Wait(io) else {
-        return
-    }
+    _ = gate.Wait(io) else return
     if !ok {
         if spec.shutdown {
             _ = gate.Wait(io) else {}
@@ -217,16 +226,12 @@ LoadClient(io: Io, addr: str, hb: &hub.Hub, spec: LoadSpec, i: int, gate: &sync.
         return
     }
     // everyone has every message; the last to arrive starts the shutdown
-    last := gate.Wait(io) else {
-        return
-    }
+    last := gate.Wait(io) else return
     if last {
         hb.stop.NotifyOne()
     }
     for {
-        l := ReadLine(mut r, mut line[..]) else {
-            break
-        }
+        l := ReadLine(mut r, mut line[..]) else break
         text := l else {
             _ = t.closed.Add(1)
             break
@@ -259,23 +264,21 @@ SlowReader(io: Io, addr: str, gate: &sync.Barrier, done: &sync.Notify, t: &Tally
     var rbuf: [4096]u8 = [0; 4096]
     var r := conn.Reader(io, mut rbuf[..])
     var line: [600]u8 = [0; 600]
-    ok := Await(mut r, mut line[..]) && Ask(&conn, io, mut r, mut line[..], "NICK slow") && Ask(&conn, io, mut r, mut line[..], "JOIN #r0")
-    _ = gate.Wait(io) else {
-        return
-    }
+    ok := Await(mut r, mut line[..]) && Ask(
+        &conn,
+        io,
+        mut r,
+        mut line[..],
+        "NICK slow",
+    ) && Ask(&conn, io, mut r, mut line[..], "JOIN #r0")
+    _ = gate.Wait(io) else return
     if !ok {
         return
     }
-    done.Wait(io) else {
-        return
-    }
+    done.Wait(io) else return
     for {
-        l := ReadLine(mut r, mut line[..]) else {
-            break
-        }
-        _ = l else {
-            break
-        }
+        l := ReadLine(mut r, mut line[..]) else break
+        _ = l else break
     }
     _ = t.closed.Add(1)
 }
@@ -290,10 +293,14 @@ Flooder(io: Io, addr: str, limit: int, gate: &sync.Barrier, done: &sync.Notify, 
     var rbuf: [4096]u8 = [0; 4096]
     var r := conn.Reader(io, mut rbuf[..])
     var line: [600]u8 = [0; 600]
-    ok := Await(mut r, mut line[..]) && Ask(&conn, io, mut r, mut line[..], "NICK flood") && Ask(&conn, io, mut r, mut line[..], "JOIN #r0")
-    _ = gate.Wait(io) else {
-        return
-    }
+    ok := Await(mut r, mut line[..]) && Ask(
+        &conn,
+        io,
+        mut r,
+        mut line[..],
+        "NICK flood",
+    ) && Ask(&conn, io, mut r, mut line[..], "JOIN #r0")
+    _ = gate.Wait(io) else return
     if !ok {
         return
     }
@@ -304,16 +311,10 @@ Flooder(io: Io, addr: str, limit: int, gate: &sync.Barrier, done: &sync.Notify, 
     // only ASCII bytes were written above, so the text is UTF-8
     msg := str.From(text[..]).Must()
     for _ in 0..limit {
-        SendPaced(&conn, io, msg) else {
-            return
-        }
+        SendPaced(&conn, io, msg) else return
         for {
-            l := ReadLine(mut r, mut line[..]) else {
-                return
-            }
-            got := l else {
-                return
-            }
+            l := ReadLine(mut r, mut line[..]) else return
+            got := l else return
             if got.StartsWith("* slow left #r0") {
                 _ = t.notices.Add(1)
                 _ = Ask(&conn, io, mut r, mut line[..], "QUIT")

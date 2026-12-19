@@ -7,12 +7,5 @@
 
 const Package = pkg.Package(
     name: "chat",
-    bins: [pkg.Bin(name: "chat", root: "src/main", link_script: "", cpu: "", subsystem: "console")],
-    deps: [],
-    c_sources: [],
-    c_imports: [],
-    asm_sources: [],
-    targets: [],
-    unsafe_modules: [],
-    links: [],
+    bins: [pkg.Bin(name: "chat", root: "src/main", subsystem: "console")],
 )

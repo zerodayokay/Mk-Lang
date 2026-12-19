@@ -161,7 +161,20 @@ export Stats.FlagWord(&self): i64 {
 
 /// The final traffic, taking the spin lock apart.
 export Stats.Into(self): Traffic {
-    Stats(messages: _, dropped: _, undelivered: _, limited: _, shutting: _, next_id: _, online: _, web: _, peak: _, flags: _, state: _, traffic) := self
+    Stats(
+        messages: _,
+        dropped: _,
+        undelivered: _,
+        limited: _,
+        shutting: _,
+        next_id: _,
+        online: _,
+        web: _,
+        peak: _,
+        flags: _,
+        state: _,
+        traffic,
+    ) := self
     return traffic.Into()
 }
 
@@ -201,7 +214,7 @@ export Orders(): [5]OrderUse {
 }
 
 Use(name: str, o: atomic.Order): OrderUse {
-    return OrderUse(name: name, load: o.CanLoad(), store: o.CanStore(), fence: o.CanFence())
+    return OrderUse(name, load: o.CanLoad(), store: o.CanStore(), fence: o.CanFence())
 }
 
 /// Reads `a` with the order `o`, which must allow a load.
