@@ -500,8 +500,8 @@ func (u *unit) unsafeOnly(it types.ItemID) string {
 }
 
 // unsafeDoors names the runtime doors only unsafe code may call or name:
-// every exported function and method of std.vm and
-// std.linux, runtime.AddFaultFilter, runtime.RemoveFaultFilter,
+// the code and handle operations of std.vm listed below, every exported
+// function of std.linux, runtime.AddFaultFilter, runtime.RemoveFaultFilter,
 // runtime.ForeignIo and runtime.ForeignContext, RootScope.Visit (its
 // visitor writes raw slot words that Root.Get reads back as any T),
 // mem.Custom, window.CreateUnixVulkanSurface, and std.core's Alloc.Bytes and
