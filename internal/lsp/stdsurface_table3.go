@@ -4,6 +4,9 @@
 package lsp
 
 var surfaceDocs3 = map[string]surfaceDoc{
+	"atomic.SharedBytes.Copy8":          {Module: "std.atomic", Lines: []string{"SharedBytes.Copy8(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
+	"atomic.SharedBytes.FetchAdd16":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchAdd16(&self, off: int, v: u16): u16"}},
+	"atomic.SharedBytes.FetchAdd32":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchAdd32(&self, off: int, v: u32): u32"}},
 	"atomic.SharedBytes.FetchAdd64":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchAdd64(&self, off: int, v: u64): u64"}},
 	"atomic.SharedBytes.FetchAdd8":      {Module: "std.atomic", Lines: []string{"SharedBytes.FetchAdd8(&self, off: int, v: u8): u8"}},
 	"atomic.SharedBytes.FetchAnd16":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchAnd16(&self, off: int, v: u16): u16"}},
@@ -121,7 +124,11 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"cli.Error":                         {Module: "std.cli", Lines: []string{"type Error = Unknown | Missing | Invalid | OutOfMemory"}},
 	"cli.Invalid":                       {Module: "std.cli", Lines: []string{"error Invalid(arg: int)"}},
 	"cli.Missing":                       {Module: "std.cli", Lines: []string{"error Missing(field: int)"}},
+	"cli.Option":                        {Module: "std.cli", Lines: []string{"struct Option"}},
+	"cli.Options":                       {Module: "std.cli", Lines: []string{"cli.Options(g: mut Gen, t: Type, rules: []Option)"}},
+	"cli.Reason":                        {Module: "std.cli", Lines: []string{"enum Reason"}},
 	"cli.Unknown":                       {Module: "std.cli", Lines: []string{"error Unknown(arg: int)"}},
+	"cli.UsageError":                    {Module: "std.cli", Lines: []string{"error UsageError(reason: Reason, field: int, option: int, arg: int)"}},
 	"codegen.Directive":                 {Module: "std.codegen", Lines: []string{"codegen.Directive(doc: str, key: str): ?str from doc"}},
 	"codegen.IsKeyword":                 {Module: "std.codegen", Lines: []string{"codegen.IsKeyword(w: str): bool"}},
 	"codegen.Pascal":                    {Module: "std.codegen", Lines: []string{"codegen.Pascal(a: &Arena, name: str): OutOfMemory!str from a"}},
@@ -897,11 +904,4 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"json.Decoder.ReadNumber":           {Module: "std.json", Lines: []string{"Decoder.ReadNumber(mut self): json.Error!str from self.text"}},
 	"json.Decoder.ReadStr":              {Module: "std.json", Lines: []string{"Decoder.ReadStr(mut self, a: &Arena): json.Error!str from a"}},
 	"json.Decoder.ReadStrBorrowed":      {Module: "std.json", Lines: []string{"Decoder.ReadStrBorrowed(mut self, a: &Arena): json.Error!str from a, self.text"}},
-	"json.Decoder.ReadU64":              {Module: "std.json", Lines: []string{"Decoder.ReadU64(mut self): json.Error!u64"}},
-	"json.Decoder.ReadUintRange":        {Module: "std.json", Lines: []string{"Decoder.ReadUintRange(mut self, hi: u64): json.Error!u64"}},
-	"json.Decoder.Repeated":             {Module: "std.json", Lines: []string{"Decoder.Repeated(&self, o: &ObjectCursor): json.DuplicateKey!void"}},
-	"json.Decoder.SkipUnknown":          {Module: "std.json", Lines: []string{"Decoder.SkipUnknown(mut self, a: &Arena into o, o: mut ObjectCursor, key: str): json.Error!void"}},
-	"json.Decoder.SkipValue":            {Module: "std.json", Lines: []string{"Decoder.SkipValue(mut self, a: &Arena): json.Error!void"}},
-	"json.Decoder.TryNull":              {Module: "std.json", Lines: []string{"Decoder.TryNull(mut self): json.Syntax!bool"}},
-	"json.Decoder.With":                 {Module: "std.json", Lines: []string{"nosuspend noalloc Decoder.With(text: str, opts: DecodeOptions): Decoder from text"}},
 }

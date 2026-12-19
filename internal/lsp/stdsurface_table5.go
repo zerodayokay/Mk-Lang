@@ -4,6 +4,13 @@
 package lsp
 
 var surfaceDocs5 = map[string]surfaceDoc{
+	"time.Time.In":                   {Module: "std.time", Lines: []string{"Time.In(self, z: &Zone): Date"}},
+	"time.Time.Sub":                  {Module: "std.time", Lines: []string{"Time.Sub(self, t: Time): Duration"}},
+	"time.Time.Unix":                 {Module: "std.time", Lines: []string{"Time.Unix(self): i64"}},
+	"time.Time.UnixNanos":            {Module: "std.time", Lines: []string{"Time.UnixNanos(self): i64"}},
+	"time.TimedOut":                  {Module: "std.time", Lines: []string{"error TimedOut"}},
+	"time.Wall":                      {Module: "std.time", Lines: []string{"time.Wall(io: Io): Time"}},
+	"time.Zone.Fixed":                {Module: "std.time", Lines: []string{"Zone.Fixed(offset_seconds: i32): Zone"}},
 	"time.Zone.FromTzif":             {Module: "std.time", Lines: []string{"Zone.FromTzif(a: &Arena, name: str, data: []u8): time.Error|OutOfMemory!Zone from a"}},
 	"time.Zone.Load":                 {Module: "std.time", Lines: []string{"Zone.Load(a: &Arena, io: Io, name: str, embedded: ?Database): time.Error|OutOfMemory!Zone from a"}},
 	"time.Zone.Local":                {Module: "std.time", Lines: []string{"Zone.Local(a: &Arena, io: Io): time.Error|OutOfMemory!Zone from a"}},

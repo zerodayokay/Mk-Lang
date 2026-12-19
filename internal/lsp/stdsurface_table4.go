@@ -4,6 +4,13 @@
 package lsp
 
 var surfaceDocs4 = map[string]surfaceDoc{
+	"json.Decoder.ReadU64":              {Module: "std.json", Lines: []string{"Decoder.ReadU64(mut self): json.Error!u64"}},
+	"json.Decoder.ReadUintRange":        {Module: "std.json", Lines: []string{"Decoder.ReadUintRange(mut self, hi: u64): json.Error!u64"}},
+	"json.Decoder.Repeated":             {Module: "std.json", Lines: []string{"Decoder.Repeated(&self, o: &ObjectCursor): json.DuplicateKey!void"}},
+	"json.Decoder.SkipUnknown":          {Module: "std.json", Lines: []string{"Decoder.SkipUnknown(mut self, a: &Arena into o, o: mut ObjectCursor, key: str): json.Error!void"}},
+	"json.Decoder.SkipValue":            {Module: "std.json", Lines: []string{"Decoder.SkipValue(mut self, a: &Arena): json.Error!void"}},
+	"json.Decoder.TryNull":              {Module: "std.json", Lines: []string{"Decoder.TryNull(mut self): json.Syntax!bool"}},
+	"json.Decoder.With":                 {Module: "std.json", Lines: []string{"nosuspend noalloc Decoder.With(text: str, opts: DecodeOptions): Decoder from text"}},
 	"json.Depth":                        {Module: "std.json", Lines: []string{"error Depth(offset: int)"}},
 	"json.DomCodec":                     {Module: "std.json", Lines: []string{"json.DomCodec(g: mut Gen, t: Type)"}},
 	"json.DomMember":                    {Module: "std.json", Lines: []string{"struct DomMember"}},
@@ -897,11 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"time.Skipped":                      {Module: "std.time", Lines: []string{"error Skipped"}},
 	"time.Time.Add":                     {Module: "std.time", Lines: []string{"Time.Add(self, d: Duration): Time"}},
 	"time.Time.Format":                  {Module: "std.time", Lines: []string{"Time.Format(&self, w: mut Writer): WriteError!void"}},
-	"time.Time.In":                      {Module: "std.time", Lines: []string{"Time.In(self, z: &Zone): Date"}},
-	"time.Time.Sub":                     {Module: "std.time", Lines: []string{"Time.Sub(self, t: Time): Duration"}},
-	"time.Time.Unix":                    {Module: "std.time", Lines: []string{"Time.Unix(self): i64"}},
-	"time.Time.UnixNanos":               {Module: "std.time", Lines: []string{"Time.UnixNanos(self): i64"}},
-	"time.TimedOut":                     {Module: "std.time", Lines: []string{"error TimedOut"}},
-	"time.Wall":                         {Module: "std.time", Lines: []string{"time.Wall(io: Io): Time"}},
-	"time.Zone.Fixed":                   {Module: "std.time", Lines: []string{"Zone.Fixed(offset_seconds: i32): Zone"}},
 }

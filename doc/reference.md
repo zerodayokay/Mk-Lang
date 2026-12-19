@@ -8832,7 +8832,7 @@ NameLengths[A: Fields[Format] + Plain](x: A): int {
 
 A generator is an ordinary function that writes code. It takes `g: mut Gen` and data about declarations, such as a `Type`, and it emits Mk source built with `quote` blocks. A `gen` line runs it while the module compiles, and the emitted code becomes part of the module.
 
-Use one when code follows mechanically from a declaration: comparing, hashing or printing every field, encoding to JSON, parsing command-line flags. The standard library's generators are [`derive.Eq`, `derive.Hash` and `derive.Format`](std/derive.md), [`json.Codec`](std/json.md), [`csv.Codec`](std/csv.md), [`cli.Args`](std/cli.md), [`regex.Matcher`](std/regex.md) and [`dyn.Of`](std/dyn.md).
+Use one when code follows mechanically from a declaration: comparing, hashing or printing every field, encoding to JSON, parsing command-line flags. The standard library's generators are [`derive.Eq`, `derive.Hash` and `derive.Format`](std/derive.md), [`json.Codec`](std/json.md), [`csv.Codec`](std/csv.md), [`cli.Args` and `cli.Options`](std/cli.md), [`regex.Matcher`](std/regex.md) and [`dyn.Of`](std/dyn.md).
 
 ```mk
 // verdict: ok
@@ -12579,7 +12579,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.regex` | `Compile Regex Match Matcher Error` |
 | `std.crypto` | `Hmac256 HmacState ChaCha20Poly1305 X25519 Ed25519 Ed25519Public Random RandomNative EntropyUnavailable Equal Error Hmac384 Hmac512 HkdfExtract HkdfExpand HkdfExpandLabel Prk HashKind Pbkdf2 AesGcm Aes AesCbcEncrypt AesCbcDecrypt AesCtr AesKeyWrap AesKeyUnwrap ChaCha20Block EcSecret EcP384Secret Curve EcdhShared EcdhP384 EcdsaSign EcdsaVerify EcdsaP384Sign EcdsaP384Verify SigFormat RsaPublic RsaPrivate RsaVerifyPkcs1 RsaVerifyPss RsaOaepEncrypt RsaOaepDecrypt RsaPssSign RsaPkcs1v15Sign PublicKey PrivateKey ParsePublicKey ParsePrivateKey Wipe Argon2id Argon2idVerify Argon2idAsync Argon2idVerifyAsync Argon2Cost` |
 | `std.compress` | `Inflate Gunzip Deflate Gzip Inflater Error Zlib Unzlib Adler32 Adler32State Encoder Framing ZstdDecoder ZstdCompress ZstdCompressLevel ZstdEncoder Brotli BrotliDecoder BrotliCompress BrotliCompressLevel BrotliEncoder Content GzipContent DeflateContent ZstdContent BrotliContent` |
-| `std.cli` | `Args Error` |
+| `std.cli` | `Args Options Option Error Reason UsageError` |
 | `std.codegen` | `Snake Pascal IsKeyword SafeIdent Directive` |
 | `std.log` | `Logger Level LogFormat Field FieldValue Sink Stderr Stdout ToFile` |
 | `std.dyn`, `std.derive` | Generators: `dyn.Of`, `dyn.OfShared`, `derive.Eq`, `derive.Hash`, `derive.Format` |
@@ -14965,6 +14965,27 @@ error Missing(field: int)
 error Invalid(arg: int)
 type Error = Unknown | Missing | Invalid | OutOfMemory
 cli.Args(g: mut Gen, t: Type)
+struct Option {
+    export field: str
+    export short: u8
+    export min: ?int
+    export max: ?int
+    export fallback: ?str
+    export env: ?str
+    export group: ?str
+    export choices: ?[]str
+    export command: bool
+}
+enum Reason {
+    UnknownOption
+    MissingOption
+    MissingValue
+    InvalidValue
+    InvalidEnvironment
+    Conflict
+}
+error UsageError(reason: Reason, field: int, option: int, arg: int)
+cli.Options(g: mut Gen, t: Type, rules: []Option)
 
 // std.log. Field below is log.Field
 Logger.New(w: mut Writer, level: Level): Logger from w
