@@ -4,8 +4,13 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+### Added
+
+- `std.binary` reads and writes signed and unsigned integers at unaligned offsets in either byte order. A borrowed cursor and a caller-buffer writer leave their position unchanged on bounds errors.
+
 ### Fixed
 
+- The kvd snapshot reader rejects invalid indexes and oversized offsets before conversion, and reads signed timestamps before the Unix epoch.
 - The standard library reference and editor hovers include the missing public declarations, effects and constraints for arena checkpoints, atomic byte access and runtime roots.
 - `kits/pg` rejects hyphens in place of UUID digits. Malformed input returns `Protocol` from `ParseUuid` and `TypeMismatch` from `Row.Uuid`.
 

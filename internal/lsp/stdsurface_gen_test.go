@@ -136,7 +136,11 @@ func generateSurfaceTable(t *testing.T) map[string][]byte {
 			entries[key] = e
 			order = append(order, key)
 		}
-		if len(e.lines) < 4 {
+		// The unqualified key belongs to its first module (the prelude
+		// comes first). Other modules have their own qualified keys.
+		// Never mix the signatures of unrelated receivers such as
+		// Writer.Bytes and binary.Writer.Bytes in one entry.
+		if e.module == module && len(e.lines) < 4 {
 			e.lines = append(e.lines, line)
 		}
 	}

@@ -195,3 +195,58 @@ func TestLSPHoverStdSurface(t *testing.T) {
 	}
 	c.shutdown()
 }
+
+// A prelude receiver and one in an imported module can have the same
+// name and method but disjoint error sets.
+func TestLSPHoverBinaryWriter(t *testing.T) {
+	t.Parallel()
+	const src = `import std.binary
+
+SendOne(w: mut Writer): WriteError!void {
+    try w.Bytes(b"A")
+}
+
+Emit(o: mut binary.Writer): binary.Bounds!void {
+    try o.Bytes(b"A")
+}
+`
+	path := filepath.Join(t.TempDir(), "main.mk")
+	must(t, writeFile(path, src))
+	uri := pathURI(path)
+	c := start(t)
+	c.init(true)
+	c.open(uri, src)
+	if d := c.diagnostics(uri); len(d.Diagnostics) != 0 {
+		t.Fatalf("unexpected diagnostic: %v", d.Diagnostics)
+	}
+	for _, item := range []struct{ call, want, other string }{
+		{"w.Bytes", "WriteError!void", "Bounds!void"},
+		{"o.Bytes", "Bounds!void", "WriteError!void"},
+	} {
+		line, col := lineOf(t, src, item.call)
+		var h hover
+		c.result(c.call("textDocument/hover", at(uri, line, col+3)), &h)
+		v := h.Contents.Value
+		_, ref, ok := strings.Cut(v, surfaceSection)
+		if !ok || !strings.Contains(ref, item.want) || strings.Contains(v, item.other) {
+			t.Errorf("%s should show only its own error set:\n%s", item.call, v)
+		}
+	}
+	for _, item := range []struct {
+		decl        string
+		off         int
+		want, other string
+	}{
+		{"w: mut Writer", 9, "std.core", "std.binary"},
+		{"binary.Writer", 8, "std.binary", "std.core"},
+	} {
+		line, col := lineOf(t, src, item.decl)
+		var h hover
+		c.result(c.call("textDocument/hover", at(uri, line, col+item.off)), &h)
+		v := h.Contents.Value
+		if !strings.Contains(v, item.want) || strings.Contains(v, item.other) {
+			t.Errorf("%s should show only its own module:\n%s", item.decl, v)
+		}
+	}
+	c.shutdown()
+}

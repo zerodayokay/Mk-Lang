@@ -13,8 +13,8 @@
 // A record is written whole and then synced, so after a crash the file is a
 // run of good records followed by at most one torn one. A bad record with
 // good bytes after it is corruption, never a torn write.
+import std.binary
 import std.hash
-import src.le
 import src.store
 
 /// The size of the file header, in bytes.
@@ -35,11 +35,11 @@ export const Magic: str = "KVDWAL1\n"
 /// The header of a log of generation `generation`.
 export Header(generation: u64): [24]u8 {
     var h: [24]u8 = [0; 24]
-    for i, c in Magic.AsBytes() {
-        h[i] = c
-    }
-    le.PutU64(mut h[..], 8, generation)
-    le.PutU32(mut h[..], 16, hash.Crc32(h[..16]))
+    // The first 20 header bytes hold the magic, generation and checksum.
+    var w := binary.Writer.New(mut h[..], binary.Little)
+    w.Bytes(Magic.AsBytes()).Must()
+    w.PutU64(generation).Must()
+    binary.Little.PutU32(mut h[..], 16, hash.Crc32(h[..16])).Must()
     return h
 }
 
@@ -54,16 +54,16 @@ export ReadHeader(b: []u8): ?HeaderInfo {
     if b.Len() < HeaderSize {
         return none
     }
-    magic := str.From(b[..8]) else {
-        return none
-    }
+    magic := str.From(b[..8]) else return none
     if magic != Magic {
         return none
     }
-    if le.U32(b, 16) != hash.Crc32(b[..16]) {
+    sum := binary.Little.U32(b, 16) else return none
+    if sum != hash.Crc32(b[..16]) {
         return none
     }
-    return some(HeaderInfo(generation: le.U64(b, 8), clean: b[CleanOffset] == 1))
+    generation := binary.Little.U64(b, 8) else return none
+    return some(HeaderInfo(generation, clean: b[CleanOffset] == 1))
 }
 
 /// The CRC-32 of a payload, fed in its three pieces.
@@ -80,9 +80,13 @@ export Checksum(head: []u8, key: str, value: str): u32 {
 export RecordStart(op: store.Op, key: str, value: str): [11]u8 {
     var b: [11]u8 = [0; 11]
     b[8] = u8(op)
-    le.PutU16(mut b[..], 9, Cast[u16](key.Len()))
-    le.PutU32(mut b[..], 0, Cast[u32](PayloadHead + key.Len() + value.Len()))
-    le.PutU32(mut b[..], 4, Checksum(b[8..], key, value))
+    // The key length occupies the last two bytes. The first eight hold
+    // the record length and checksum, each four bytes.
+    binary.Little.PutU16(mut b[..], 9, Cast[u16](key.Len())).Must()
+    sum := Checksum(b[8..], key, value)
+    var w := binary.Writer.New(mut b[..RecordHead], binary.Little)
+    w.PutU32(Cast[u32](PayloadHead + key.Len() + value.Len())).Must()
+    w.PutU32(sum).Must()
     return b
 }
 
@@ -118,7 +122,7 @@ export view struct Records {
 
 /// Starts reading `data`, a whole log, at its first record.
 export Records.New(data: []u8): Records {
-    return Records(data: data, pos: HeaderSize, stop: End.Clean)
+    return Records(data, pos: HeaderSize, stop: End.Clean)
 }
 
 /// How the scan ended; `Clean` until `Next` has returned `none`.
@@ -144,25 +148,30 @@ export Records.Next(mut self): ?Record from self.data {
         self.stop = End.Torn(offset: at, bytes: i64(left))
         return none
     }
-    n := Cast[int](le.U32(self.data, self.pos))
-    sum := le.U32(self.data, self.pos + 4)
-    body := self.pos + RecordHead
-    if n < PayloadHead || n > left - RecordHead {
+    // The size check above covers both words. Only commit the record
+    // position after its payload has also passed validation.
+    var cur := binary.Cursor.New(self.data[self.pos..], binary.Little)
+    n := Cast[int](cur.U32().Must())
+    sum := cur.U32().Must()
+    if n < PayloadHead {
         self.stop = End.Torn(offset: at, bytes: i64(left))
         return none
     }
-    payload := self.data[body..body + n]
+    payload := cur.Take(n) else {
+        self.stop = End.Torn(offset: at, bytes: i64(left))
+        return none
+    }
     rec := Decode(at, payload, sum) else {
         // a bad record that ends the file is the torn last write; one with
         // bytes after it is damage
-        self.stop = if body + n == self.data.Len() {
+        self.stop = if cur.Remaining() == 0 {
             End.Torn(offset: at, bytes: i64(left))
         } else {
             End.Corrupt(offset: at)
         }
         return none
     }
-    self.pos = body + n
+    self.pos += cur.Position()
     return some(rec)
 }
 
@@ -172,20 +181,13 @@ Decode(at: i64, payload: []u8, sum: u32): ?Record from payload {
     if hash.Crc32(payload) != sum {
         return none
     }
-    op := store.Op.FromByte(payload[0]) else {
-        return none
-    }
-    klen := int(le.U16(payload, 1))
-    if klen > payload.Len() - PayloadHead {
-        return none
-    }
-    key := str.From(payload[PayloadHead..PayloadHead + klen]) else {
-        return none
-    }
-    value := str.From(payload[PayloadHead + klen..]) else {
-        return none
-    }
-    return some(Record(offset: at, op: op, key: key, value: value))
+    op := store.Op.FromByte(payload[0]) else return none
+    var cur := binary.Cursor.New(payload[1..], binary.Little)
+    klen := cur.U16() else return none
+    bytes := cur.Take(int(klen)) else return none
+    key := str.From(bytes) else return none
+    value := str.From(payload[1 + cur.Position()..]) else return none
+    return some(Record(offset: at, op, key, value))
 }
 
 impl Format for End {

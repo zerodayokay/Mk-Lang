@@ -1,8 +1,8 @@
 // Why: std.core is layered (0: no allocator, 1: no Io) for freestanding
 // builds; a call that goes up a layer breaks them.
 // What: TestLayerZeroFiles and TestLayerZeroFilesSeesPlants.
-// How: walks check's resolved bodies (Body.Uses) of std.core, std.math and
-// std.atomic, so methods, interface-bound calls and AllocTable and IoTable
+// How: walks check's resolved bodies (Body.Uses) of std.core, std.math,
+// std.binary and std.atomic, so methods, bound calls and AllocTable and IoTable
 // values count, not only names. Package std's TestLayerZeroTextScan
 // and TestLayerOneTextScan are the text-scan companions.
 
@@ -24,17 +24,17 @@ import (
 )
 
 // layerMods are the modules the layer rule covers: std.core by file prefix,
-// std.math and std.atomic as layer 0 (both import std.raw only), except
+// std.math, std.binary and std.atomic as layer 0, except
 // std.math's io_rng.mk, and std.target and std.simd, which baseMods holds
 // since std.core imports them (fileLayer).
-var layerMods = slices.Concat(baseMods, []modDir{{"std.atomic", "atomic"}, {"std.math", "math"}})
+var layerMods = slices.Concat(baseMods, []modDir{{"std.atomic", "atomic"}, {"std.binary", "binary"}, {"std.math", "math"}})
 
 // layerRaw is the "layer" of std.raw: intrinsics, callable from every layer.
 const layerRaw = -2
 
 // fileLayer is the layer of a std file path ("std/core/x.mk"): in std/core,
 // core_* 0, mem_*, coll_* and text_* 1, io_* and sync_* 2; every file of
-// std.math, std.atomic, std.simd and std.target 0, except std.math's io_rng.mk
+// std.math, std.atomic, std.binary, std.simd and std.target 0, except std.math's io_rng.mk
 // and std.atomic's io_wait.mk, 2; std.raw layerRaw; -1 for the rest (tests_*
 // files and other modules).
 func fileLayer(p string) int {
@@ -55,7 +55,7 @@ func fileLayer(p string) int {
 		// is layer 2 in a file of its own, as io_rng.mk is; the rest of
 		// std.atomic, Spin included, stays layer 0.
 		return 2
-	case dir == "math", dir == "atomic", dir == "simd", dir == "target":
+	case dir == "math", dir == "atomic", dir == "binary", dir == "simd", dir == "target":
 		// std.simd and std.target are layer 0 too (doc/std/README.md), below
 		// std.core, which imports them.
 		return 0
@@ -214,7 +214,7 @@ func layerWalk(t *testing.T) *layerReport {
 }
 
 // TestLayerZeroFiles: no body of a layer-0 file (core_*, std.math
-// but its io_rng.mk, std.atomic) calls a function or method declared in a layer-1 or layer-2
+// but its io_rng.mk, std.atomic, std.binary) calls a function or method in a layer-1 or layer-2
 // file or reads an AllocTable or IoTable entry; no body of a layer-1 file
 // (mem_*, coll_*, text_*) calls a layer-2 function or reads an IoTable
 // entry; no layered body calls into a tests_* file. Intrinsics (std.raw,
@@ -287,6 +287,11 @@ func appendText(add string) func(string) string {
 // Duration.Nanos, str.Len).
 func TestLayerZeroFilesSeesPlants(t *testing.T) {
 	plantStd(t, layerMods, map[string]func(string) string{
+		"binary/order.mk": appendText(`
+PlantedBinary(a: &Arena): OutOfMemory!void {
+    _ = try a.Put(1)
+}
+`),
 		"core/core_iodecl.mk": appendText(`
 PlantedSleep(io: Io, d: Duration): Canceled!void {
     f := IoTab(io).sleep
@@ -325,7 +330,8 @@ PlantedLayerOne(io: Io): Canceled!int {
 			t.Errorf("finding outside the plants: %s", f)
 		}
 	}
-	for _, want := range []string{
+	plants := []string{
+		"std.binary.PlantedBinary std.core.Arena:Put",
 		"std.core.PlantedSleep IoTable.sleep",
 		"std.core.PlantedSleep std.core.IoTab",
 		"std.core.PlantedSleep std.core.Io:Sleep",
@@ -336,7 +342,8 @@ PlantedLayerOne(io: Io): Canceled!int {
 		"std.core.PlantedLayerOne std.core.IoNow",
 		"std.core.PlantedLayerOne std.core.IoTab",
 		"std.core.PlantedLayerOne IoTable.now",
-	} {
+	}
+	for _, want := range plants {
 		if !got[want] {
 			t.Errorf("planted reach %q not found; findings: %v", want, slices.Sorted(func(yield func(string) bool) {
 				for k := range got {
@@ -347,7 +354,7 @@ PlantedLayerOne(io: Io): Canceled!int {
 			}))
 		}
 	}
-	if len(got) > 10 {
+	if len(got) > len(plants) {
 		t.Errorf("more findings than plants: %v", got)
 	}
 }

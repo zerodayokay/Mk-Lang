@@ -57,7 +57,7 @@ func TestFreestandingLayers(t *testing.T) {
 			}
 		})
 	}
-	for _, mod := range []string{"std.mmio", "std.hash", "std.mem", "std.coll", "std.text", "std.free", "std.atomic", "std.math"} {
+	for _, mod := range []string{"std.mmio", "std.hash", "std.binary", "std.mem", "std.coll", "std.text", "std.free", "std.atomic", "std.math"} {
 		t.Run("accept/"+mod, func(t *testing.T) {
 			t.Parallel()
 			short := mod[strings.LastIndex(mod, ".")+1:]

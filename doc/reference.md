@@ -12570,6 +12570,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.simd` | `Vec Mask Lane CpuFeatures Choice Cpu Lanes Lookup16 Dispatch IndexByte IndexAny Count Equal Compare ValidUtf8 ValidWtf8 IsAscii Utf16Len Utf16LenBytes LastIndexByte Dot Sum` |
 | `std.free` | `PanicInfo`, `Heap`, on the freestanding target only |
 | `std.libc` | No Mk names: C-callable functions that a package's C sources link against, written in Mk and exported with `export extern`: the memory and string functions, `malloc`, `calloc`, `realloc` and `free` over the `Heap`, and what sqlite needs as `SQLITE_OS_OTHER`; on `x86_64-windows` also `__C_specific_handler`, the language handler a C source's `__try`, `__except` and `__finally` need, forwarded to ntdll's |
+| `std.binary` | `Order Little Big Bounds Cursor Writer` |
 | `std.hash` | `Xx Xx64 Crc32 Crc32c Sip13 Sha256 Sha512 Blake3 Crc32State Crc32cState Xx64State Sip13State Sha256State Sha512State Blake3State Sha1 Sha1State Sha384 Sha384State` |
 | `std.json` | `ParseDom DomValue DomMember Json Decode Codec DomCodec Decoder DecodeOptions Kind ObjectCursor ArrayCursor MaxDepth WriteStr ParseDomWtf8 DomValueWtf8 DomMemberWtf8 WriteWtf8 Error` |
 | `std.http` | `Serve Fetch ReadRequest Dispatch Request Response Reply Header Route Error Client ClientRequest ClientLimits DefaultClientLimits Exchange ServeWith ServeOn ServeChan ServerOptions DefaultServerOptions HttpVersion Link Taken` |
@@ -12635,6 +12636,7 @@ The listing leaves out these constants, since their values are std's:
 | `std.net`, `std.proc` | `net.DefaultListenOptions`, `proc.DefaultCommand` |
 | `std.http`, `std.websocket`, `std.tls`, `std.csv`, `std.db.sqlite` | `http.DefaultClientLimits`, `http.DefaultServerOptions`, `websocket.DefaultOptions`, `tls.DefaultConfig`, `csv.DefaultOptions`, `sqlite.DefaultWalOptions` |
 | `std.math` | `Pi`, `E`, `Ln2`, `Sqrt2`, `Inf`, `Nan`, all `f64` |
+| `std.binary` | `Little` and `Big` of `binary.Order` |
 | `std.encoding` | `Base64`, `Base64Url`, `Base64Raw`, `Base64UrlRaw`, `Base64Forgiving` of `encoding.Alphabet` |
 | `std.encoding` | `Utf8`, `Utf16Le`, `Utf16Be`, `Replacement`, `XUserDefined` and one per WHATWG single-byte encoding, of `encoding.Encoding` |
 | `std.encoding.cjk` | `Gb18030`, `Gbk`, `Big5`, `EucJp`, `Iso2022Jp`, `ShiftJis`, `EucKr`, of `encoding.Encoding` |
@@ -12650,6 +12652,7 @@ The [library guide](std/README.md) holds the conventions every module shares. Ea
 - [`std.core`](std/core.md), the prelude
 - [`std.atomic`](std/atomic.md)
 - [`std.big`](std/big.md)
+- [`std.binary`](std/binary.md)
 - [`std.build`](std/build.md)
 - [`std.cli`](std/cli.md)
 - [`std.codegen`](std/codegen.md)
@@ -14344,6 +14347,47 @@ text.ScriptOf(c: char): Script
 text.ScriptExtensions(c: char): []Script
 text.Has(c: char, p: Property): bool
 text.UnicodeVersion(): str
+
+// std.binary. Writer below is binary.Writer
+struct Order {
+}
+error Bounds(offset: int, needed: int, remaining: int)
+Order.U16(self, src: []u8, at: int): Bounds!u16
+Order.U32(self, src: []u8, at: int): Bounds!u32
+Order.U64(self, src: []u8, at: int): Bounds!u64
+Order.I16(self, src: []u8, at: int): Bounds!i16
+Order.I32(self, src: []u8, at: int): Bounds!i32
+Order.I64(self, src: []u8, at: int): Bounds!i64
+Order.PutU16(self, dst: mut []u8, at: int, x: u16): Bounds!void
+Order.PutU32(self, dst: mut []u8, at: int, x: u32): Bounds!void
+Order.PutU64(self, dst: mut []u8, at: int, x: u64): Bounds!void
+Order.PutI16(self, dst: mut []u8, at: int, x: i16): Bounds!void
+Order.PutI32(self, dst: mut []u8, at: int, x: i32): Bounds!void
+Order.PutI64(self, dst: mut []u8, at: int, x: i64): Bounds!void
+view struct Cursor {
+}
+Cursor.New(data: []u8, order: Order): Cursor from data
+Cursor.Position(&self): int
+Cursor.Remaining(&self): int
+Cursor.Take(mut self, n: int): Bounds![]u8 from self.data
+Cursor.U16(mut self): Bounds!u16
+Cursor.U32(mut self): Bounds!u32
+Cursor.U64(mut self): Bounds!u64
+Cursor.I16(mut self): Bounds!i16
+Cursor.I32(mut self): Bounds!i32
+Cursor.I64(mut self): Bounds!i64
+view struct Writer {
+}
+Writer.New(data: mut []u8, order: Order): Writer from data
+Writer.Position(&self): int
+Writer.Remaining(&self): int
+Writer.Bytes(mut self, src: []u8): Bounds!void
+Writer.PutU16(mut self, x: u16): Bounds!void
+Writer.PutU32(mut self, x: u32): Bounds!void
+Writer.PutU64(mut self, x: u64): Bounds!void
+Writer.PutI16(mut self, x: i16): Bounds!void
+Writer.PutI32(mut self, x: i32): Bounds!void
+Writer.PutI64(mut self, x: i64): Bounds!void
 
 // std.hash
 hash.Xx(data: []u8): u64

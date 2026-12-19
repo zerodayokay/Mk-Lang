@@ -26,6 +26,7 @@ var stdErrorCodes = []struct {
 }{
 	// Rows are in key order, as the comparison with std's sorted keys needs.
 	{"std.big.TooLarge", 1686890960},
+	{"std.binary.Bounds", 1674578481},
 	{"std.cli.Invalid", 64638176},
 	{"std.cli.Missing", 1715806407},
 	{"std.cli.Unknown", 1389324631},

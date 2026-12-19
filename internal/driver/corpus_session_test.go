@@ -259,7 +259,7 @@ func TestStdStateMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	st = c.StdState()
-	want := []string{"std.atomic", "std.bits", "std.coll", "std.log", "std.math", "std.mem", "std.net",
+	want := []string{"std.atomic", "std.binary", "std.bits", "std.coll", "std.log", "std.math", "std.mem", "std.net",
 		"std.proc", "std.rt", "std.simd", "std.sync", "std.target", "std.task", "std.text", "std.time"}
 	if !slices.Equal(st.Missing, want) {
 		t.Errorf("stand-in std: Missing %q, want %q", st.Missing, want)

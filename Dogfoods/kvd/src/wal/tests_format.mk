@@ -66,3 +66,31 @@ test "a damaged record with bytes after it is corrupt" {
     Assert(records == 0)
     Assert(CorruptAt(end).Must() == 24)
 }
+
+test "a record matches the on-disk bytes and every incomplete record is torn" {
+    expected: [37]u8 = [
+        b'K', b'V', b'D', b'W', b'A', b'L', b'1', 10,
+        9, 0, 0, 0, 0, 0, 0, 0, 0x15, 0xE7, 0x55, 0x62, 0, 0, 0, 0,
+        5, 0, 0, 0, 0xAD, 0xDF, 0x91, 0x7C, 1, 1, 0, b'k', b'v',
+    ]
+    var buf: [64]u8 = [0; 64]
+    n := OneRecord(mut buf[..])
+    Assert(n == expected.Len())
+    for i, b in expected {
+        Assert(buf[i] == b)
+    }
+    for cut in 0..HeaderSize {
+        Assert(ReadHeader(expected[..cut]).IsNone())
+    }
+    for cut in HeaderSize + 1..n {
+        var it := Records.New(expected[..cut])
+        Assert(it.Next().IsNone())
+        Assert(it.Offset() == i64(HeaderSize))
+        match it.End() {
+            .Torn(offset, bytes) {
+                Assert(offset == i64(HeaderSize) && bytes == i64(cut - HeaderSize))
+            }
+            _ { Assert(false) }
+        }
+    }
+}
