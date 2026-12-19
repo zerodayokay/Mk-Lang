@@ -60,17 +60,18 @@ test "selection bounds the price report arena and retries a refused result" (sys
         try trades.volume.Set(i64(i), i64(i % 7 + 1))
     }
     count := mem.Counting.New(sys.heap.Alloc())
-    requests := mem.Failing.New(count.Alloc(), -1)
-    var a := try Arena.NewIn(requests.Alloc())
+    var a := try Arena.NewIn(count.Alloc())
     onerr a.Free()
-    initial := requests.Requests()
+    initial := count.Totals()
     got := try trades.Busiest(&a, 3)
     Assert(got.Len() == 3 && got[0].price == 6 && got[2].price == 20)
+    final := count.Totals()
     try sys.Print(
         "price report: {n} extra arena chunks, {peak} peak bytes\n",
-        (n: requests.Requests() - initial, peak: count.Peak()),
+        (n: final.alloc_requests - initial.alloc_requests, peak: count.Peak()),
     )
-    Assert(requests.Requests() == initial && got.Cap() <= 6)
+    Assert(final.alloc_requests == initial.alloc_requests && got.Cap() <= 6)
+    Assert(final.grow_requests == initial.grow_requests && final.granted_bytes == initial.granted_bytes)
     a.Free()
     Assert(count.Live() == 0 && count.Bytes() == 0)
 
