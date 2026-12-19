@@ -10,10 +10,9 @@ package stdtest
 import (
 	"context"
 	"fmt"
-	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -24,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"mk/internal/diag"
 	"mk/internal/driver"
 	"mk/internal/types"
 )
@@ -69,44 +69,6 @@ var targetModuleDirs = map[string]string{"linux/linux": "std.linux"}
 // targetOnlyModules are the std modules whose blocks run only on listed targets.
 var targetOnlyModules = map[string][]string{"std.linux": {"x86_64-linux", "aarch64-linux"}}
 
-// stdTestModules are the std modules that hold test blocks (a tests_*.mk
-// file), by import path, sorted; the runtime's modules and the
-// per-target std.sys directories are left out.
-func stdTestModules(t *testing.T, root string) []string {
-	t.Helper()
-	seen := map[string]bool{}
-	err := fs.WalkDir(os.DirFS(root), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		name := path.Base(p)
-		if !strings.HasPrefix(name, "tests_") || !strings.HasSuffix(name, ".mk") {
-			return nil
-		}
-		dir := path.Dir(p)
-		if dir == "." || strings.HasPrefix(dir, "sys/") {
-			return nil
-		}
-		mod := "std." + strings.ReplaceAll(dir, "/", ".")
-		if sel, ok := targetModuleDirs[dir]; ok {
-			mod = sel
-		}
-		if !slices.Contains(runtimeModules, mod) {
-			seen[mod] = true
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var mods []string
-	for m := range seen {
-		mods = append(mods, m)
-	}
-	slices.Sort(mods)
-	return mods
-}
-
 // linuxOff is the skip reason of a leaf that would start wsl.exe while
 // MK_LINUX=1 is not set. It is a plain skip, also under MK_GATE=1: the gate
 // runs the Linux leaves in their own pass, under the WSL lock.
@@ -146,6 +108,16 @@ func wslAnswers(t *testing.T) {
 	}
 }
 
+// A missing installation is a prerequisite. A compiler, linker or
+// version failure still fails the test, even if it mentions LLVM.
+func missingLLVM(r diag.Report) bool {
+	if len(r.Diags) != 1 || r.Omitted != 0 {
+		return false
+	}
+	d := r.Diags[0].Diag
+	return d.Code == diag.E0001 && strings.HasPrefix(d.Message, "no usable LLVM toolchain: no usable LLVM:")
+}
+
 // stdMkTest runs mk test over std module mod's own blocks and returns the
 // report; a std that does not build fails t with its diagnostics.
 func stdMkTest(t *testing.T, cfg driver.Config, opt driver.TestOptions) *driver.TestReport {
@@ -156,10 +128,10 @@ func stdMkTest(t *testing.T, cfg driver.Config, opt driver.TestOptions) *driver.
 	}
 	r, rep, err := s.Test(opt)
 	if err != nil {
-		if strings.Contains(err.Error(), "LLVM") {
-			t.Skipf("needs the LLVM toolchain (the gate fails on this skip): %v", err)
-		}
 		t.Fatal(err)
+	}
+	if missingLLVM(r.Report) && os.Getenv("MK_GATE") != "1" {
+		t.Skipf("needs the LLVM toolchain: %s", r.Report.Diags[0].Diag.Message)
 	}
 	if len(r.Report.Diags) > 0 || rep == nil {
 		t.Fatalf("mk test --std=%s did not build:\n%s", cfg.StdTests, r.Report.Text(r.Sources))
@@ -218,11 +190,8 @@ func stdSkipped(tc driver.TestCase) (string, bool) {
 // file.
 func TestStdMkTests(t *testing.T) {
 	root := stdRoot(t)
-	stdDir := os.Getenv("MK_STDTEST_STD")
-	mods := stdTestModules(t, root)
-	if !slices.Contains(mods, "std.core") {
-		t.Fatalf("no test blocks in std.core: modules %v", mods)
-	}
+	blocks := stdBlocks(t, root)
+	mods := slices.Sorted(maps.Keys(blocks))
 	envFor := func(_ string, name string) []string {
 		m := stdEnvTag.FindStringSubmatch(name)
 		if m == nil {
@@ -254,17 +223,18 @@ func TestStdMkTests(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					runMod := func(t *testing.T, mod string) {
 						t.Helper()
-						cfg := driver.Config{StdTests: mod, StdDir: stdDir, Target: target, Profile: prof, CacheDir: cache, TestTimeout: 2 * time.Minute}
+						cfg := driver.Config{StdTests: mod, StdDir: root, Target: target, Profile: prof, CacheDir: cache, TestTimeout: 2 * time.Minute}
 						rep := stdMkTest(t, cfg, driver.TestOptions{ExactStd: true, EnvForTest: envFor})
-						if len(rep.Tests) == 0 {
-							t.Errorf("%s: no test blocks ran", mod)
+						if err := matchStdBlocks(mod, blocks[mod], rep.Tests); err != nil {
+							t.Error(err)
 						}
+						skipped := 0
 						for _, tc := range rep.Tests {
-							if tc.Module != mod {
-								t.Errorf("--std=%s ran %s %q", mod, tc.Module, tc.Name)
+							if judgeStdTest(t, tc) {
+								skipped++
 							}
-							judgeStdTest(t, tc)
 						}
+						t.Logf("%d declared, %d judged, %d skipped", len(blocks[mod]), len(rep.Tests)-skipped, skipped)
 					}
 					// Warm std.core first so shared std entries are in cache before parallel modules run.
 					t.Run("std.core", func(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"mk/internal/diag"
 	"mk/internal/driver"
 )
 
@@ -44,5 +45,24 @@ func TestStdBlockVerdicts(t *testing.T) {
 				t.Errorf("failure = %q, want failed %v with detail %q", why, row.failed, row.tc.Detail)
 			}
 		})
+	}
+}
+
+func TestStdMissingLLVM(t *testing.T) {
+	d := diag.Toolchain("llvm", "", "", "no usable LLVM toolchain: no usable LLVM: clang not found")
+	r := diag.Report{Diags: []diag.Emitted{{Diag: d}}}
+	if !missingLLVM(r) {
+		t.Fatal("missing tools should be reported as unavailable")
+	}
+	r.Omitted = 1
+	if missingLLVM(r) {
+		t.Fatal("missing tools must not hide other diagnostics")
+	}
+	r.Omitted = 0
+	for _, msg := range []string{"LLVM verification failed", "no usable LLVM toolchain: clang is LLVM 20"} {
+		d.Message = msg
+		if missingLLVM(r) {
+			t.Errorf("treated %q as missing tools", msg)
+		}
 	}
 }

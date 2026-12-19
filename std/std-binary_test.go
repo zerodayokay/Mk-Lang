@@ -1,5 +1,5 @@
 // Why: symmetric load and store mistakes can survive integer round trips.
-// What: TestBinaryDifferential, TestBinaryBlocks and TestBinaryReference.
+// What: TestBinaryDifferential and TestBinaryReference.
 // How: generate a Mk caller with Go encoding/binary wire bytes. Test direct
 // and sequential operations at each alignment and cut, then compare the
 // exported declarations to the library surface.
@@ -151,20 +151,6 @@ func TestBinaryDifferential(t *testing.T) {
 			wantRun(t, runNative(t, exe, ""), 0, "done\n")
 			t.Logf("%d value/order/offset/length cases, direct and sequential reads and writes", cases)
 		})
-	}
-}
-
-// TestBinaryBlocks runs the retry, view, boundary and compile-time cases
-// in the regular std test pass.
-func TestBinaryBlocks(t *testing.T) {
-	root := t.TempDir()
-	out, status := mkCmd(t, root, copyStd(t, root, nil), "test", "--strict", "--run", "binary ", "--std", "std.binary")
-	if strings.Contains(out, "no usable LLVM") {
-		t.Skipf("needs the LLVM toolchain: %s", out)
-	}
-	want := strings.Count(readText(t, "binary/tests_binary.mk"), "\ntest \"")
-	if status != 0 || want == 0 || strings.Count(out, "PASS std.binary ") != want {
-		t.Fatalf("expected all %d binary test blocks to pass (exit %d):\n%s", want, status, out)
 	}
 }
 
