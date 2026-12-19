@@ -5,6 +5,7 @@
 
 import std.csv
 import std.fs
+import std.mem
 import std.sim
 import src.book
 
@@ -18,7 +19,7 @@ SampleOrders(): [3]book.Order {
 }
 
 /// The book of SampleOrders, with tags that need quoting, saved to `path`.
-SaveSample(io: Io, a: &Arena, path: str, opening: &Opening): fs.Error|OutOfMemory|WriteError!void {
+SaveSample(io: Io, a: &Arena, path: str, opening: &Opening): SaveError!void {
     orders := SampleOrders()
     o := csv.DefaultOptions
     try Save(io, a, path, fn(w: mut Writer): OutOfMemory|WriteError!void {
@@ -100,6 +101,56 @@ test "a full disk fails the save and keeps the old book" (sys: &System) {
         return
     }
     Assert(back.Tag(&book.ClientId(account: 7, serial: 1)) == "")
+}
+
+FailedSave(io: Io, a: &Arena): SaveError!void {
+    try Save(io, a, "sheets/book.csv", fn(w: mut Writer): OutOfMemory|WriteError!void {
+        try w.Str("incomplete")
+        try w.Flush()
+        fail OutOfMemory
+    })
+}
+
+test "a failed CSV producer leaves no partial file or temporary name" (sys: &System) {
+    var s := try sim.Sim.New(sys.arena, 7)
+    defer s.Free()
+    io := s.Io()
+    try fs.MakeDir(io, "sheets")
+    var failed := false
+    FailedSave(io, sys.arena) else e {
+        match e {
+            OutOfMemory { failed = true }
+            _ { Assert(false) }
+        }
+    }
+    Assert(failed)
+    var d := try fs.Dir.Open(io, "sheets")
+    defer d.Close()
+    entry := try d.Next(sys.arena, io)
+    Assert(entry.IsNone())
+}
+
+test "repeated book saves release each output buffer before the next" (sys: &System) {
+    var s := try sim.Sim.New(sys.arena, 7)
+    defer s.Free()
+    tagged := try TaggedOpening(sys.arena)
+    counted := mem.Counting.New(sys.heap.Alloc())
+    requests := mem.Failing.New(counted.Alloc(), -1)
+    var a := try Arena.NewIn(requests.Alloc())
+    onerr a.Free()
+    base := counted.Bytes()
+    try SaveSample(s.Io(), &a, "book.csv", &tagged)
+    one := counted.Peak()
+    for _ in 1..64 {
+        try SaveSample(s.Io(), &a, "book.csv", &tagged)
+    }
+    try sys.Print(
+        "64 book saves, base {base}, first peak {one}, peak {peak}, live {live}, requests {n}\n",
+        (base, one, peak: counted.Peak(), live: counted.Bytes(), n: requests.Requests()),
+    )
+    Assert(counted.Peak() == one && counted.Bytes() == base)
+    a.Free()
+    Assert(counted.Live() == 0 && counted.Bytes() == 0)
 }
 
 test "fills are written one record each, tags quoted" (sys: &System) {

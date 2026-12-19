@@ -12555,7 +12555,7 @@ This table lists the importable modules and the names each one exports. The [lib
 
 | Import | Names |
 |---|---|
-| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic SyncDir Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
+| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic StageAtomic StagedFile CommitResult SyncDir Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
 | `std.net` | `Listen Dial Listener Stream Bind Datagram SharedDatagram Addr ParseAddr Resolve Error ListenWith ListenOptions DefaultListenOptions ListenUnix DialUnix Shutdown Conn NewConn Transport BufferedTransport ReserveConn ConnSlot FillBufferedConn Secure SecureFailure Pass Passed Mux MuxStream MuxReady MuxLimits MuxListener MuxDialer MuxServer MuxEngine MuxListening ListenWinPipe ListenWinPipeWith DialWinPipe WinPipeListener WinPipe WinCurrentPid DuplicateHandle` |
 | `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix CivilDate MinCivilDay MaxCivilDay Date FromDate Zone Period PeriodNoStart PeriodNoEnd Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
 | `std.time.tzdata` | `Database`, the embedded zones, linked only into a binary that names it |
@@ -13076,6 +13076,15 @@ fs.ReadText(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 fs.ReadBytes(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory![]u8 from a
 fs.WriteAll(io: Io, p: str, data: []u8): fs.Error!void
 fs.WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): fs.Error|OutOfMemory!void
+fs.StageAtomic(a: &Arena, io: Io, path: str, buf: mut []u8): fs.Error|OutOfMemory!StagedFile from a, path, buf
+StagedFile.Writer(mut self): Writer from self
+StagedFile.Commit(self): CommitResult
+StagedFile.Abandon(self)
+enum CommitResult {
+    Published
+    Failed(cause: fs.Error)
+    Unconfirmed(cause: fs.Error)
+}
 fs.SyncDir(io: Io, p: str): fs.Error!void
 fs.Open(io: Io, p: str): fs.Error!File
 fs.Create(io: Io, p: str): fs.Error!File

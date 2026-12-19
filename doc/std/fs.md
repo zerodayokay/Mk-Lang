@@ -14,6 +14,7 @@ import std.fs
 - [The main pieces](#the-main-pieces)
 - [Paths](#paths)
 - [Files and other handles](#files-and-other-handles)
+- [Atomic replacement](#atomic-replacement)
 - [Errors](#errors)
 - [Memory and cost](#memory-and-cost)
 - [Cancellation](#cancellation)
@@ -26,6 +27,7 @@ import std.fs
 |---|---|
 | Read a whole file | `ReadText` (UTF-8 text) or `ReadBytes` |
 | Write a whole file | `WriteAll` |
+| Replace a file atomically | `WriteAtomic` for a slice, `StageAtomic` for a stream or a checked directory sync |
 | Open a file | `Open` (read), `Create` (create or truncate, read and write), `OpenWith` with `Options` |
 | Read or write an open file | `File.Read`, `File.Write`, `File.WriteAll`, `File.ReadAt`, `File.WriteAt`, `File.Seek` |
 | Read lines or buffered data | `File.Reader`, `File.Writer` |
@@ -40,7 +42,7 @@ import std.fs
 | Map a file into memory | `Map` (unsafe), then `Mapping.Bytes` |
 | Where am I | `Cwd`, `Absolute` |
 
-Every function that touches the file system takes an `io: Io` ([`Io`](README.md#4-io-and-the-system-handle)).
+File operations use an explicit [`Io`](README.md#4-io-and-the-system-handle). A `StagedFile` keeps the one passed to `StageAtomic` for its whole lifetime.
 
 ## Paths
 
@@ -70,6 +72,76 @@ Touch(io: Io, path: str): fs.Error!void {
 - `File.Read` and `File.Write` make one call and may move fewer bytes than asked. `File.WriteAll` loops until every byte is written.
 - `File.Reader` and `File.Writer` borrow the file and add a buffer you pass in. While one lives, nothing else can use the file. Flush a `Writer` before you drop it.
 - `Dir`, `Walker` and `Mapping` are linear too: end them with `Dir.Close`, `Walker.Close` and `Mapping.Unmap`. None of those can fail.
+
+## Atomic replacement
+
+When the whole output is already in a slice, `WriteAtomic(a, io, path, data)` publishes it with one rename. It reports errors up to and including the rename. It attempts a parent directory sync on POSIX and in `std.sim` and ignores that sync's result. It skips the directory sync on native Windows.
+
+Use `StageAtomic` to write a file in pieces or to check the directory sync on every platform. It creates one exclusive temporary file in the destination directory with `CreateTemp`'s permissions (mode `0o600` before the umask on POSIX). The replacement gets the new file's permissions. Use a directory you trust and keep the working directory, parent path and temporary entry stable during the save.
+
+Both save functions choose a temporary name distinct from the destination, including its Windows 8.3 alias. The file system behind `io` determines the parent. On POSIX, `a\name` is one filename. On Windows and the simulated disk it names a file inside `a`. A `Recorder` logs the path rules for backslashes and drive prefixes so replay uses the same parent. Older recordings of these paths or names beginning with `.`, `T` or `t` may need to be remade because the calls or temporary names have changed.
+
+```mk
+// verdict: ok
+import std.fs
+
+SaveLines(
+    a: &Arena,
+    io: Io,
+    path: str,
+    lines: []str,
+): fs.Error|OutOfMemory|WriteError!fs.CommitResult {
+    var buf: [4096]u8 = [0; 4096]
+    var stage := try fs.StageAtomic(a, io, path, mut buf)
+    onerr stage.Abandon()
+    var w := stage.Writer()
+    for line in lines {
+        try w.Str(line)
+        try w.Str("\n")
+    }
+    return stage.Commit()
+}
+```
+
+The stage borrows `path`, the temporary name in `a` and the mutable buffer. Each `Writer` borrows the stage exclusively until its last use. The stage keeps pending bytes across those loans. `Flush` writes them to the temporary file. `Commit` also drains the buffer, calls `SyncData`, closes the file, renames it and calls `SyncDir` on the parent. A zero-length buffer sends each nonempty write directly to the file. Larger writes bypass a smaller buffer after draining it. Storage stays bounded by one caller buffer and O(path length) arena bytes. Use a scratch arena to release the path after each save.
+
+`Commit` consumes the stage on every outcome, so it returns a value you can match.
+
+| Result | What happened | Recovery |
+|---|---|---|
+| `.Published` | The rename and directory sync succeeded. | The save is complete. |
+| `.Failed(cause)` | Writing, data sync, close or rename failed. The destination is unchanged by this save. | Retry from the beginning with a new stage. |
+| `.Unconfirmed(cause)` | The complete replacement is visible. The directory sync failed, so survival of a power cut is uncertain. | Retry `SyncDir` on the parent if appropriate. Rewriting could overwrite a newer version. |
+
+A cancelled operation follows the same boundary. A buffered write can succeed before cancellation is observed by the next file operation. A failed write or flush gives `WriteError` and prevents publication, even if a prefix reached disk. Use `Commit` to recover the first underlying `fs.Error`, or `Abandon` to discard the output.
+
+`Abandon` and failed commits close the file and try to remove its temporary name with cancellation masked. Cleanup errors and crashes can leave a temporary name behind. The simulated disk makes renames durable immediately. A simulated restart checks publication order. Power-loss behavior depends on the actual file system and device.
+
+The compiler rejects a second commit.
+
+```mk
+// verdict: reject E0401
+import std.fs
+
+Twice(stage: fs.StagedFile) {
+    _ = stage.Commit()
+    _ = stage.Commit() // <- E0401
+}
+```
+
+A writer cannot outlive the stage.
+
+```mk
+// verdict: reject E0503
+import std.fs
+
+Stale(stage: fs.StagedFile) {
+    var output := stage
+    var w := output.Writer()
+    output.Abandon() // <- E0503
+    w.Flush() else {}
+}
+```
 
 ## Errors
 
@@ -294,6 +366,21 @@ export const Append: Options
 
 Write a log: write only, every write at the end of the file, and the
 file created when it is missing.
+
+### `CommitResult`
+
+```
+export enum CommitResult
+```
+
+The outcome of a consuming Commit. Only Failed leaves the destination
+unpublished. Unconfirmed has already replaced it.
+
+Variants:
+
+- `Published`: The rename and parent directory sync both succeeded.
+- `Failed(cause: Error)`: The first write, data sync, close or rename error, before publication.
+- `Unconfirmed(cause: Error)`: The rename succeeded but the parent directory sync failed.
 
 ### `Copy`
 
@@ -1261,6 +1348,83 @@ attribute, and the other bits are ignored. NotFound when nothing is at
 p; any other failure is the OS's, as its fs.Error member. One runtime
 call; allocates nothing.
 
+### `StageAtomic`
+
+```
+export StageAtomic(
+    a: &Arena,
+    io: Io,
+    path: str,
+    buf: mut []u8,
+): Error|OutOfMemory!StagedFile from a, path, buf
+```
+
+- Flows: The result borrows from a, path and buf.
+- Errors: Error|OutOfMemory (Canceled, OutOfMemory, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
+
+Begins an atomic replacement of path with a new file in its directory,
+opened exclusively with CreateTemp's permissions. The mutable buffer
+holds pending bytes until Flush or Commit. An empty buffer writes
+directly. Keep the directory and the meaning of path stable until then.
+
+InvalidPath for an empty path, IsDirectory for a trailing separator,
+otherwise CreateTemp's errors, including Canceled and OutOfMemory.
+O(path length) plus CreateTemp. The stage allocates the temporary path
+in a and three extra bytes for a Windows drive-relative parent.
+
+### `StagedFile`
+
+```
+export linear view struct StagedFile
+```
+
+One replacement in progress. The stage borrows the destination, the
+arena holding the temporary path and the caller's buffer. It keeps the
+Io passed to StageAtomic. End it once with Commit or Abandon.
+
+### `StagedFile.Abandon`
+
+```
+export StagedFile.Abandon(self)
+```
+
+Consumes the stage, discarding pending bytes without publishing.
+Closes the file and tries to remove the temporary name even under
+cancellation. Ignores cleanup errors. O(1) runtime calls, no allocation.
+
+### `StagedFile.Commit`
+
+```
+export StagedFile.Commit(self): CommitResult
+```
+
+Consumes the stage on every outcome. Flushes pending bytes, calls
+SyncData, closes the file, renames it over path and calls SyncDir on
+the parent. Failed reports the first error before rename and cleans
+up as Abandon does. Unconfirmed reports a directory sync failure after
+publication. Cancellation follows the same rule. Never repeat the
+replacement just to retry a directory sync.
+
+O(pending bytes) plus the syncs, close and rename. Allocates nothing.
+
+### `StagedFile.Writer`
+
+```
+export StagedFile.Writer(mut self): Writer from self
+```
+
+- Flows: The result borrows from self.
+
+Lends the stage's output exclusively. Writes of n bytes cost O(n)
+plus any flush. A run larger than the buffer goes straight to the file.
+Flush drains pending bytes without syncing. Dropping the Writer keeps
+them for the next loan or Commit. Buffered reports only the Writer's
+own inline buffer, which is empty.
+
+A write or flush failure, including cancellation, gives WriteError.
+Later nonempty writes and flushes fail too. Abandon the stage or call
+Commit for the original fs.Error. O(1) to lend, no allocation.
+
 ### `Stat`
 
 ```
@@ -1600,12 +1764,10 @@ export WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): Error|OutOfMemory!
 
 - Errors: Error|OutOfMemory (Canceled, OutOfMemory, Utf8Error, Denied, Exists, InvalidPath, IsDirectory, NoSpace, NotDirectory, NotFound, Os(code: i64), Unsupported)
 
-Atomically writes data to path by creating a unique temporary file in the
-same directory, writing all of data, flushing its contents with SyncData,
-closing it, and renaming it over path. On any failure before rename, the
-temporary file is closed and removed best-effort so no partial file is left
-at path. On POSIX targets (and std.sim), also calls SyncDir on the parent
-directory best-effort after rename. O(n) plus OS flush and rename; allocates
-the temporary path in a.
+Atomically replaces path with data. Stages, syncs, closes and renames
+as StageAtomic and Commit do. Returns the creation or pre-publication
+error. Parent directory sync is best effort on POSIX and std.sim and
+skipped on native Windows. Use Commit to check it. O(data length) plus
+path processing and system calls. It allocates only the paths in a.
 
 <!-- api:end -->

@@ -66,6 +66,19 @@ export CreateTemp(
         }
     }
     d := if dir.Len() > 0 { dir } else { try TempDir(a, io) }
+    return try TempIn(a, io, d, prefix, win)
+}
+
+// The caller supplies a nonempty directory, a separator-free prefix and
+// the rules for joining them. A stage knows the actual parent's rules
+// even through a Recorder.
+TempIn(
+    a: &Arena,
+    io: Io,
+    d: str,
+    prefix: str,
+    win: bool,
+): Error|OutOfMemory!(file: File, path: str) from a {
     db := d.AsBytes()
     sep := if db.Len() > 0 && !IsSep(db[db.Len() - 1], win) { 1 } else { 0 }
     b := try a.Slice[u8](db.Len() + sep + prefix.Len() + TempHex)

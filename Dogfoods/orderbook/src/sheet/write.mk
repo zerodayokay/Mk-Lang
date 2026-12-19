@@ -1,7 +1,7 @@
 // Why: the closing book and the fills leave as CSV files, replaced whole.
 // What: WriteBook, WriteFills, Save and the Describe* error texts.
 // How: each row's texts go into a scratch arena freed before the next row;
-// Save writes a temporary file and renames it over the old one.
+// Save streams rows through a StagedFile with its own scratch arena.
 
 import std.csv
 import std.fs
@@ -68,26 +68,35 @@ export WriteFills(
     }
 }
 
-/// Writes the file `path` whole through `write`: the bytes go to
-/// `path.tmp`, which is synced, closed and renamed over `path`, so a crash
-/// leaves the old file or the new one. O(bytes written); allocates the
-/// temporary name and a 64 KiB buffer in `a`.
+/// The file is in place but its directory sync failed.
+export error DirectorySync(cause: fs.Error)
+
+/// A save can fail during output or after publication (DirectorySync).
+export type SaveError = fs.Error | OutOfMemory | WriteError | DirectorySync
+
+/// Writes a report or sheet through a temporary file beside path.
+/// A DirectorySync error means the complete output is already visible.
+/// O(output bytes) plus syncs, with a 64 KiB buffer and the temporary
+/// name in a scratch arena released on every exit.
 export Save(
     io: Io,
     a: &Arena,
     path: str,
     const write: fn(mut Writer): OutOfMemory|WriteError!void,
-): fs.Error|OutOfMemory|WriteError!void {
-    tmp := try a.Fmt("{path}.tmp", (path))
-    buf := try a.Slice[u8](64 * 1024)
-    var f := try fs.Create(io, tmp)
-    onerr f.Abandon()
-    var w := f.Writer(io, buf)
+): SaveError!void {
+    var scratch := try a.Sub()
+    defer scratch.Free()
+    buf := try scratch.BytesUninit(64 * 1024)
+    var stage := try fs.StageAtomic(&scratch, io, path, buf)
+    onerr stage.Abandon()
+    var w := stage.Writer()
     try write(mut w)
     try w.Flush()
-    try f.Sync(io)
-    try f.Close(io)
-    try fs.Rename(io, tmp, path)
+    match stage.Commit() {
+        .Published {}
+        .Failed(cause) { fail cause }
+        .Unconfirmed(cause) { fail DirectorySync(cause) }
+    }
 }
 
 /// Writes a sentence for the CSV error `e`, met reading `path` under the

@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `fs.StageAtomic` streams into a temporary file in the destination directory. Commit distinguishes failure before publication from a directory sync failure after rename. Orderbook uses it for CSV and JSON output.
 - `Encoding.StrictDecoder` validates a stream in caller buffers, reports absolute error offsets and accepts retries after a short destination. Textkit uses it for `convert --strict`.
 - The priority queues can drop cancelled work in one pass with `PriorityQueue.Sweep` and `HeapPriorityQueue.SweepWith`. The orderbook uses this to bound obsolete stop orders, and Raft now stores just the two current deadlines.
 - `coll.FixedRing[T, N]` holds a FIFO in an initialized array. `TryPush` returns excess input and `Overwrite` returns the displaced value. Chat and the freestanding kernel use the two policies for history and serial input.
@@ -27,6 +28,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- `fs.WriteAtomic` uses a distinct temporary name even when a Windows short name matches the old temporary naming pattern. The staged writer also respects the recorded filesystem’s path rules.
 - Textkit accepts the largest integer as a whole-input byte limit without overflowing when it checks for excess input.
 - Textkit `uniq` releases buffers for each file even after a read error. Global mode keeps counts and first spellings in one keyed, ordered map.
 - Parallel mgrep limits the number of pending files and pages of output, propagates cancellation and separates the next line after a worker stops partway through a report.

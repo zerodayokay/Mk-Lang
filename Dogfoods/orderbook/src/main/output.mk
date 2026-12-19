@@ -5,7 +5,6 @@
 // engine's release fills in.
 
 import std.csv
-import std.fs
 import std.mem
 import src.book
 import src.report
@@ -268,31 +267,29 @@ Closing(
         return
     }
     out.Flush() else fail Exit(code: 4)
-    SaveJson(sys.io, arena, path, &r) else e {
-        sys.PrintErr("error: cannot write {path}: {e}\n", (path, e)) else {}
-        fail Exit(code: 4)
-    }
+    SaveJson(sys.io, arena, path, &r) else e fail SaveFailure(sys, path, e)
 }
 
-/// Writes `r` to the file `path`, replacing it whole: the report goes to
-/// `path.tmp`, which is synced, closed and then renamed over `path`, so a
-/// crash leaves either the old report or the new one.
-SaveJson(
-    io: Io,
-    arena: &Arena,
-    path: str,
-    r: &report.ReportJson,
-): fs.Error|OutOfMemory|WriteError!void {
-    tmp := try arena.Fmt("{path}.tmp", (path))
-    var buf := try arena.Slice[u8](64 * 1024)
-    var f := try fs.Create(io, tmp)
-    onerr f.Abandon()
-    var w := f.Writer(io, buf)
-    try report.Emit(mut w, r)
-    try w.Flush()
-    try f.Sync(io)
-    try f.Close(io)
-    try fs.Rename(io, tmp, path)
+/// Replaces the report using the same save and recovery rules as the CSV files.
+SaveJson(io: Io, arena: &Arena, path: str, r: &report.ReportJson): sheet.SaveError!void {
+    try sheet.Save(io, arena, path, fn(w: mut Writer): OutOfMemory|WriteError!void {
+        try report.Emit(w, r)
+    })
+}
+
+// A failed directory sync cannot be retried by repeating a save. The
+// replacement is already visible.
+SaveFailure(sys: &System, path: str, e: sheet.SaveError): Exit {
+    match e {
+        sheet.DirectorySync(cause) {
+            sys.PrintErr(
+                "error: saved {path} but could not sync its directory: {cause}\n",
+                (path, cause),
+            ) else {}
+        }
+        _ { sys.PrintErr("error: cannot write {path}: {e}\n", (path, e)) else {} }
+    }
+    return Exit(code: 4)
 }
 
 /// Writes the CSV files the options ask for, while the engine still holds
@@ -341,10 +338,7 @@ SaveSheet(
     sheet.Save(sys.io, arena, path, write) else e {
         match e {
             OutOfMemory { fail Fatal(sys, "out of memory writing CSV", 5) }
-            _ {
-                sys.PrintErr("error: cannot write {path}: {e}\n", (path, e)) else {}
-                fail Exit(code: 4)
-            }
+            _ { fail SaveFailure(sys, path, e) }
         }
     }
 }
