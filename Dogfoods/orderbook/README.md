@@ -65,7 +65,8 @@ X,ts                                      bust the last trade
 - Prices are integer ticks of 0.01, so no fill rounds. A checksum folds every fill, bust, refusal and the final book through FNV-1a, and is the same on every target and profile.
 - To report the busiest prices, the engine keeps up to twice the requested number of rows. At each cut, `SelectNth` puts the last qualifying row in place. The engine can then pass over quieter prices. `TopK` orders the final prefix by traded volume, with lower prices first on ties. The report asks for three rows.
 - The book file's rows use `gen csv.Codec` and the JSON report `gen json.Codec`. Every save writes a temporary file, syncs it and renames it over the old one.
-- The engine's heap comes through a `mem.Counting`, over a `mem.Fixed` when `--memory-limit` is given. Statistics run after the replay, with one task per bar over `ChunksMut`.
+- The engine's heap comes through a `mem.Counting`, over a `mem.Fixed` when `--memory-limit` is given. After the replay, each bar task reads its own run of fills and writes one result through `ChunksMut`. A final bar shorter than half the requested width joins the preceding bar.
+- For at least 64 fills and at least four fills per tick on average across the price range, the report finds percentiles by searching cumulative fill counts. For other inputs it sorts a copy of the prices. Each account has one row, ordered by total volume descending and account number ascending. `--account` scans those rows once. See the [sequence algorithm trials](../../doc/design/sequence-algorithms.md).
 
 ## Limits
 
@@ -96,7 +97,6 @@ Slice[T].Search[K](&self, key: &K, const less: fn(&T, &K): bool): int
 Slice[T].Reverse(mut self)
 Slice[T].Fill(mut self, x: T into self)
 Slice[T].CopyFrom(mut self, src: []T) *src into self
-Slice[T].Has(&self, x: &T): bool
 Slice[T].Index(&self, x: &T): ?int
 Slice[T].SplitAt(mut self, i: int): (left: mut []T, right: mut []T) from self
 Slice[T].GetPair(mut self, i: int, j: int): ?(a: mut T, b: mut T) from self
@@ -105,7 +105,9 @@ Slice[T].ChunksMut(mut self, n: int): ChunksMut[T] from self
 Chunks[T].Next(mut self): ?[]T from self.xs
 ChunksMut[T].Next(mut self): ?mut []T from self.ptr
 List[T].Truncate(mut self, n: int)
+List[T].Resize(mut self, n: int, x: T into self): OutOfMemory!void
 List[T].WithCapacity(a: &Arena, n: int): OutOfMemory!List[T]
+List[T].Cap(&self): int
 List[T].ShrinkToFit(mut self)
 Map[K, V].New(a: &Arena): Map[K, V]
 Map[K, V].NewKeyed(a: &Arena, key: HashKey): Map[K, V]
@@ -151,6 +153,11 @@ Counting.Alloc(&self): &Alloc from self
 Counting.Bytes(&self): int
 Counting.Live(&self): int
 Counting.Peak(&self): int
+Failing.New(inner: &Alloc, at: int): Failing
+Failing.NewFrom(inner: &Alloc, at: int): Failing
+Failing.Alloc(&self): &Alloc from self
+Failing.Requests(&self): int
+Failing.Failed(&self): int
 Pool[T].New(a: &Arena): Pool[T]
 Pool[T].Add(mut self, x: T into self): OutOfMemory!Handle[T]
 Pool[T].Get(&self, h: Handle[T]): ?&T

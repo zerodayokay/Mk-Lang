@@ -106,7 +106,7 @@ Write(sys: &System, o: &Options, arena: &Arena, engine: &book.Engine, out: mut W
         try Print(out, "checksum {sum}\n", (sum))
     }
     if acct := o.account {
-        rank := try stats.Rank(arena, summary.accounts[..], acct)
+        rank := stats.Rank(summary.accounts[..], acct)
         if r := rank {
             try Print(out, "account {acct} ranks {r} of {n} by volume\n", (acct, r, n: summary.accounts.Len()))
         } else {

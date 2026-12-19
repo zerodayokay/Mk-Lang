@@ -51,27 +51,18 @@ export struct Summary {
 /// OutOfMemory when `a` cannot hold the working copies, which are
 /// O(len(fills)). O(n log n).
 export Summarize(a: &Arena, io: Io, fills: []book.Fill, per_bar: int): OutOfMemory!Summary from a {
-    n := fills.Len()
-    var sorted := try a.Slice[i64](n)
-    for i, f in fills {
-        sorted[i] = f.price
-    }
-    sorted.Sort(fn(x: &i64, y: &i64): bool { return *x < *y })
     vwap := Vwap(fills)
-    var below := 0
-    if v := vwap {
-        below = sorted.Search(&v, fn(x: &i64, k: &i64): bool { return *x <= *k })
-    }
+    prices := try RankPrices(a, fills, vwap)
     (buy: buy_vwap, sell: sell_vwap) := try SideVwaps(a, fills)
     return Summary(
-        fills: n,
-        p50: Percentile(sorted[..], 50),
-        p90: Percentile(sorted[..], 90),
-        p99: Percentile(sorted[..], 99),
+        fills: fills.Len(),
+        p50: prices.p50,
+        p90: prices.p90,
+        p99: prices.p99,
         vwap,
         buy_vwap,
         sell_vwap,
-        at_or_below_vwap: below,
+        at_or_below_vwap: prices.below,
         bars: try Bars(a, io, fills, per_bar),
         sizes: try Sizes(a, fills),
         accounts: try Accounts(a, fills),
@@ -83,7 +74,7 @@ export Percentile(sorted: []i64, p: int): ?i64 {
     if sorted.Len() == 0 {
         return none
     }
-    rank := (sorted.Len() * p + 99) / 100
+    rank := NearestRank(sorted.Len(), p)
     at := if rank == 0 { 0 } else { rank - 1 }
     v := sorted.Get(at) else return none
     return some(*v)
@@ -121,40 +112,17 @@ Bars(a: &Arena, io: Io, fills: []book.Fill, per_bar: int): OutOfMemory!List[Bar]
     if fills.Len() == 0 || per_bar < 1 {
         return bars
     }
-    var volumes := try a.Slice[i64](fills.Len())
-    for i, f in fills {
-        volumes[i] = f.qty
-    }
-    // Each task turns its bar's quantities into running totals, so a bar's
-    // volume is its last element; the bars are disjoint, so the tasks need
-    // no lock and the result does not depend on how many carriers run them.
+    n := 1 + (fills.Len() - 1) / per_bar
+    try bars.Resize(n, Bar(..zero))
+    // Give each task its own output slot and a read-only run of fills.
+    // No intermediate quantities or running totals outlive the task.
     scope s := io.Scope() {
-        for chunk in volumes.ChunksMut(per_bar) {
-            s.go RunningTotal(chunk)
+        var chunks := fills.Chunks(per_bar)
+        for slot in bars.ChunksMut(1) {
+            chunk := chunks.Next().Must() // n is the number of chunks
+            s.go MakeBar(mut slot[0], chunk)
         }
     }
-    var at := 0
-    for chunk in fills.Chunks(per_bar) {
-        at += chunk.Len()
-        var bar := Bar(
-            open: chunk[0].price,
-            high: chunk[0].price,
-            low: chunk[0].price,
-            close: chunk[chunk.Len() - 1].price,
-            volume: volumes[at - 1],
-            trades: chunk.Len(),
-        )
-        for f in chunk {
-            if f.price > bar.high {
-                bar.high = f.price
-            }
-            if f.price < bar.low {
-                bar.low = f.price
-            }
-        }
-        try bars.Push(bar)
-    }
-    n := bars.Len()
     if n >= 2 && bars[n - 1].trades * 2 < per_bar {
         merge := bars.GetPair(n - 2, n - 1) else return bars
         (a: prev, b: last) := merge
@@ -168,13 +136,23 @@ Bars(a: &Arena, io: Io, fills: []book.Fill, per_bar: int): OutOfMemory!List[Bar]
     return bars
 }
 
-/// Replaces each element of `xs` by the sum of it and those before it.
-RunningTotal(xs: mut []i64) {
-    var sum: i64 = 0
-    for x in mut xs {
-        sum += *x
-        *x = sum
+// One nonempty chunk. Sum quantities in input order during the same pass
+// that finds the high and low prices.
+MakeBar(out: mut Bar, fills: []book.Fill) {
+    open := fills[0].price
+    var high := open
+    var low := open
+    var volume: i64 = 0
+    for f in fills {
+        volume += f.qty
+        if f.price > high {
+            high = f.price
+        }
+        if f.price < low {
+            low = f.price
+        }
     }
+    *out = Bar(open, high, low, close: fills[fills.Len() - 1].price, volume, trades: fills.Len())
 }
 
 /// How many fills fall in each size class.
@@ -215,32 +193,30 @@ Accounts(a: &Arena, fills: []book.Fill): OutOfMemory!List[AccountRow] from a {
             try by.Set(seller, AccountRow(account: seller, bought: 0, sold: f.qty, fills: 1))
         }
     }
-    var rows := List[AccountRow].New(a)
+    var rows := try List[AccountRow].WithCapacity(a, by.Len())
     for (key, value) in by.Iter() {
         _ = key
         try rows.Push(*value)
     }
-    // Map order is unspecified: sort by account, then stably by volume.
-    rows.Sort(fn(x: &AccountRow, y: &AccountRow): bool { return x.account < y.account })
-    try rows.SortStable(
-        a.Alloc(),
-        fn(x: &AccountRow, y: &AccountRow): bool { return x.bought + x.sold > y.bought + y.sold },
-    )
+    // One row per account makes the tie-break a total order. A self-trade
+    // contributes to both sides, so their sum can exceed the i64 maximum.
+    rows.Sort(fn(x: &AccountRow, y: &AccountRow): bool {
+        left := Cast[u64](x.bought) + Cast[u64](x.sold)
+        right := Cast[u64](y.bought) + Cast[u64](y.sold)
+        return if left == right { x.account < y.account } else { left > right }
+    })
     return rows
 }
 
 /// The rank, from 1, of `account` in `rows`, which Accounts made; none when
-/// the account did not trade.
-export Rank(a: &Arena, rows: []AccountRow, account: u32): OutOfMemory!?int {
-    var ids := try a.Slice[u32](rows.Len())
+/// the account did not trade. O(n), with no allocation.
+export Rank(rows: []AccountRow, account: u32): ?int {
     for i, r in rows {
-        ids[i] = r.account
+        if r.account == account {
+            return some(i + 1)
+        }
     }
-    if !ids.Has(&account) {
-        return none
-    }
-    at := ids.Index(&account) else return none
-    return some(at + 1)
+    return none
 }
 
 /// The bars newest first, for a tail view, in `a`.
@@ -256,12 +232,6 @@ test "percentiles use the nearest rank" {
     Assert(Percentile(xs[..], 50).Must() == 30)
     Assert(Percentile(xs[..], 99).Must() == 50)
     Assert(Percentile(xs[..0], 50).IsNone())
-}
-
-test "running totals turn quantities into cumulative volume" {
-    var xs: [4]i64 = [1, 2, 3, 4]
-    RunningTotal(mut xs[..])
-    Assert(xs[3] == 10 && xs[0] == 1)
 }
 
 test "selection partitions a copy for the two side VWAPs" (sys: &System) {

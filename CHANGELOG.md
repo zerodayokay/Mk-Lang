@@ -4,6 +4,10 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+### Changed
+
+- Orderbook computes ranks directly from the fill history, accumulates dense price ranges in a bounded histogram and writes bar results into their final positions. Sparse prices still use the comparison sort.
+
 ### Added
 
 - `std.coll` can find the next set bit in a bitset or a borrowed slice of words. Both bitsets support in-place difference. `HeapBitset` also exposes capacity and fallible reservation. Chat now visits the occupied slots of a room in ascending order.
