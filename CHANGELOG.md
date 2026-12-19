@@ -4,10 +4,15 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+### Added
+
+- `tools/stdprofile` compares function entry counts in Mk profiles, reports added or removed symbols and changed counter layouts and checks a per-symbol growth budget.
+
 ### Fixed
 
-- The standard library reference and editor hovers include the missing public declarations, effects and constraints for arena checkpoints, atomic byte access and runtime roots.
+- `tools/gate` discovers `testing.FuzzSys` and local `std.testing` fuzz targets, selects the host’s std modules with their saved inputs and checks the number of callbacks.
 - `kits/pg` rejects hyphens in place of UUID digits. Malformed input returns `Protocol` from `ParseUuid` and `TypeMismatch` from `Row.Uuid`.
+- The standard library reference and editor hovers include the missing public declarations, effects and constraints for arena checkpoints, atomic byte access and runtime roots.
 
 ## 0.14.1 (2026-12-18)
 

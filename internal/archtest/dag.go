@@ -89,6 +89,8 @@ var DAG = []Edge{
 	{"tools/gpushaders", nil},
 	{"tools/vkdispatch", nil},
 	{"tools/machinelock", nil},
+	// Read the compiler's canonical .mkprof format.
+	{"tools/stdprofile", []string{"pgo"}},
 	{"tools/synth", nil},
 	// The system view generator: the importer and the check through the
 	// driver, the archives.
