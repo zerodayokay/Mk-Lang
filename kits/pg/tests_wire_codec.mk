@@ -286,6 +286,54 @@ test "PG-Codec binary numeric base-10000 exact decimal formatting" (sys: &System
     Assert(DecodeNumericBinary(a, &n_nan).Must() == "-Infinity")
 }
 
+ExpectInvalidUuid(s: str) {
+    _ = ParseUuid(s) else e {
+        match e {
+            Protocol(..) { return }
+            _ { Panic("expected Protocol") }
+        }
+    }
+    Panic("accepted a malformed UUID")
+}
+
+test "PG-Codec UUID rejects separators in place of both digits" {
+    ExpectInvalidUuid("550e8400-e29b-41d4-a716-4466554400--")
+    ExpectInvalidUuid("{550e8400-e29b-41d4-a716-4466554400--}")
+}
+
+test "PG-Codec UUID checks every digit and separator in all four layouts" (sys: &System) {
+    canonical := "550e8400-e29b-41d4-a716-446655440001"
+    for s in [
+        canonical,
+        "{550E8400-e29b-41d4-a716-446655440001}",
+        "550e8400e29b41d4a716446655440001",
+        "{550E8400E29B41D4A716446655440001}",
+    ] {
+        Assert(FormatUuid(sys.arena, ParseUuid(s).Must()).Must() == canonical)
+        var buf: [38]u8 = Zero()
+        (mut buf[..s.Len()]).CopyFrom(s.AsBytes())
+        for i in 0..s.Len() {
+            saved := buf[i]
+            buf[i] = if saved == b'-' { b'0' } else { b'-' }
+            ExpectInvalidUuid(str.From(buf[..s.Len()]).Must())
+            buf[i] = saved
+        }
+    }
+}
+
+test "PG-Codec UUID text field reports TypeMismatch for a missing digit" (sys: &System) {
+    bad := b"550e8400-e29b-41d4-a716-4466554400-0"
+    row := MakeTestRow(sys.arena, "id", OidUuid, 0, some(bad))
+    _ = row.Uuid(0) else e {
+        Assert(match e {
+            TypeMismatch(col, oid, want) { col == 0 && oid == OidUuid && want == "uuid" }
+            _ { false }
+        })
+        return
+    }
+    Panic("accepted a malformed UUID field")
+}
+
 test "PG-Codec UUID, Date, Timestamp, Time, JSONB, Bytea, Arrays, and Row getters" (sys: &System) {
     a := sys.arena
 

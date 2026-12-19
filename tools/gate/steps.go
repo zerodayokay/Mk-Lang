@@ -45,6 +45,7 @@ var cleared = []string{"MK_GATE", "MK_LINUX", "MK_TIMING", "PERFRT", "RTS_ONLY",
 // spec is one command of a step.
 type spec struct {
 	argv     []string
+	dir      string   // working directory, defaulting to the repository root
 	set      []string // K=V the step sets
 	lock     bool     // run under tools/wsl-lock.ps1
 	tripwire bool     // put the tripwire wsl.exe first on PATH
@@ -171,6 +172,9 @@ func (g *gate) exec(s *Step, sp spec, line func(string)) int {
 	// them all: Command joins them with " ; ", Log is the first one's log
 	// and Logs has every log.
 	cmdLine := strings.Join(argv, " ")
+	if sp.dir != "" {
+		cmdLine = fmt.Sprintf("(in %s) %s", sp.dir, cmdLine)
+	}
 	if s.Command == "" {
 		s.Command = cmdLine
 	} else {
@@ -207,7 +211,7 @@ func (g *gate) exec(s *Step, sp spec, line func(string)) int {
 	}
 	w := &lineWriter{log: logf, line: line}
 	start := time.Now()
-	code, err := g.start(argv, g.envWith(sp, zenv), w)
+	code, err := g.startIn(sp.dir, argv, g.envWith(sp, zenv), w)
 	w.flush()
 	s.WallSeconds += secs(time.Since(start))
 	if err != nil {
@@ -232,11 +236,18 @@ func (g *gate) exec(s *Step, sp spec, line func(string)) int {
 // exit status; err is a failure to start it (status -1). With g.runCmd set
 // (the tests), that records and answers the command instead.
 func (g *gate) start(argv, env []string, out io.Writer) (int, error) {
+	return g.startIn(g.root, argv, env, out)
+}
+
+func (g *gate) startIn(dir string, argv, env []string, out io.Writer) (int, error) {
 	if g.runCmd != nil {
 		return g.runCmd(argv, env, out)
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = g.root
+	cmd.Dir = dir
+	if dir == "" {
+		cmd.Dir = g.root
+	}
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = out, out
 	err := cmd.Run()

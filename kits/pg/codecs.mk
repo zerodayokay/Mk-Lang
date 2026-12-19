@@ -69,7 +69,8 @@ HexNib(c: u8): u8 {
     return 0xFF
 }
 
-/// Parses a UUID string (canonical 36-char hyphenated, 32-char compact, or braced `{...}`).
+/// Reads 32 hex digits, compact or grouped as 8-4-4-4-12, with optional braces.
+/// Fails with Protocol on any other layout or invalid digit. O(1), no allocation.
 export ParseUuid(s: str): Error![16]u8 {
     var src := s
     if src.StartsWith("{") && src.EndsWith("}") && src.Len() >= 2 {
@@ -84,7 +85,8 @@ export ParseUuid(s: str): Error![16]u8 {
         var oi := 0
         var i := 0
         for i < 36 {
-            if b[i] == b'-' {
+            // Only the four verified separators may interrupt the digit pairs.
+            if i == 8 || i == 13 || i == 18 || i == 23 {
                 i += 1
                 continue
             }
