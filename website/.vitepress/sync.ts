@@ -85,6 +85,7 @@ const SOURCES: Source[] = [
   { source: 'doc/compiler.md', page: 'development/compiler', title: 'The compiler' },
   { source: 'CONTRIBUTING.md', page: 'development/contributing', title: 'Contributing' },
   { source: 'CHANGELOG.md', page: 'development/changelog', title: 'Changelog' },
+  { source: 'doc/design/kit-candidates.md', page: 'development/design/kit-candidates' },
   { source: 'doc/design/macos-aarch64.md', page: 'development/design/macos-aarch64' },
 ]
 

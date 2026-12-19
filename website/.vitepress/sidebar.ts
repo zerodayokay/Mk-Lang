@@ -158,7 +158,10 @@ export function sidebar(manifest: Manifest): Sidebar {
       },
       {
         text: 'Design notes',
-        items: [{ text: 'macOS and AArch64 targets', link: '/development/design/macos-aarch64' }],
+        items: [
+          { text: 'Kit candidates', link: '/development/design/kit-candidates' },
+          { text: 'macOS and AArch64 targets', link: '/development/design/macos-aarch64' },
+        ],
       },
     ],
   }

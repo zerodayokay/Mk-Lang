@@ -46,6 +46,7 @@ See the [Kits overview](kits.md) for how first-party kits are organized, install
 
 ## Background
 
+- [Kit candidates](design/kit-candidates.md) compares library proposals against application fixtures.
 - [Rationale](rationale.md): why Mk has the features it has, and what it takes from Rust, Zig and Go.
 - [Compiler](compiler.md): how the compiler is built, for people who work on it.
 - [Contributing](../CONTRIBUTING.md): how to build, test and change Mk.

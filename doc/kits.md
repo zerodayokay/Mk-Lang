@@ -152,6 +152,8 @@ The query, transaction, cancellation and cursor remain under the driver's contro
 
 ## Available kits
 
+See [Kit candidates](design/kit-candidates.md) for the application trials behind the allocation tests and the decisions on additional formats.
+
 | Kit | Purpose | Implementation | Supported targets | Install |
 |---|---|---|---|---|
 | [`archive`](../kits/archive/README.md) | Streaming tar and ZIP files, portable names and bounded extraction | Pure Mk | Hosted targets | `mk install --kit archive` |
