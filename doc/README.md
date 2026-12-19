@@ -35,6 +35,7 @@ See the [Kits overview](kits.md) for how first-party kits are organized, install
 - [archive](../kits/archive/README.md) streams tar and ZIP files and limits extraction.
 - [config](../kits/config/README.md) combines typed defaults with TOML, environment variables and command-line arguments.
 - [ecmaregex](../kits/ecmaregex/README.md): ECMA-262 regular expressions over `std.text.wtf8` (`Wtf8`) and `[]u16` code units.
+- [geometry](../kits/geometry/README.md) traces rays in double precision and packs row-major transforms for shaders.
 - [httpkit](../kits/httpkit/README.md) handles multipart forms, content negotiation, conditional requests, cookies and resumable transfers.
 - [image](../kits/image/README.md): borrowed GIF and WebP frames, bounded JPEG decoding and PNG delegation through `std.image`.
 - [intl](../kits/intl/README.md): pure-Mk ECMA-402 internationalization (locales, collation, plurals, numbers, dates, calendars, relative time, lists, display names, segmentation).

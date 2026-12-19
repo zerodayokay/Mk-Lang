@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- The `geometry` Kit supplies double-precision camera rays and surface queries. `geometry.raster` provides single-precision transforms, checked projection and inverse matrices and little-endian uniform packing.
 - Mk can verify `nosuspend noalloc` through floating-point bit conversions, square root, multiplication to 128 bits and leading or trailing zero counts.
 - The Image Kit's `FrameReader` lends one composited GIF or animated WebP display at a time. `Current` retains the final display and `Clone` copies a frame into caller storage.
 - Run `relay serve` with `--metrics` for Prometheus and JSON snapshots at `/metrics` and `/metrics.json`.

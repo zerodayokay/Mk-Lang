@@ -40,6 +40,7 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Low
 
+- **Type mismatch diagnostics (2026-12-19).** Passing a `geometry.Vec3` to `geometry.raster.Mat4.Direction` correctly raises E0301 but prints `expected Vec3, found Vec3`. Qualify the module names when the short type names collide. Reproduce with `TestGeometryKitClient/mixed` in `std/kit_geometry_test.go`.
 - The effect checker reports `E0610` for `noalloc` on telemetry updates through `std.atomic.Spin.Lock`. The first unresolved body is `Atomic.Cas` in `std/core/core_spin.mk`. A contended lock can also reach the platform yield hook. Prove both paths, including custom freestanding hooks, before promising a static effect. The telemetry budget tests measure requests to the supplied allocator.
 - **Pack style (2026-12-19).** The canonical pass still finds mechanical changes in 18 existing files under `Dogfoods/pack/src`. Apply those separately and compare the application transcripts (#123).
 - **Procman canonical forms (2026-12-19).** The canonical pass reports prior forms in ten files including the process report and status client. Keep these mechanical rewrites separate from configuration and platform reporting. Check identical outputs after a second pass (#123).
