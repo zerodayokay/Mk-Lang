@@ -719,7 +719,7 @@ A `Reader` and a `Writer` are views over a byte source or sink, with an optional
 |---|---|
 | Get one | `sys.Stdin()`, `sys.Stdout()`, `sys.Stderr()`, `Text.Writer()`, `Reader.Of(bytes)`, [`File.Reader` and `File.Writer`](fs.md#files-and-other-handles), the network streams |
 | Write | `Writer.Str`, `Writer.Bytes`, `Print(w, f, args)`, then `Writer.Flush` |
-| Read | `Reader.Read`, `Reader.ReadAll`, `Reader.Until`, `Reader.Line` |
+| Read | `Reader.Read`, `Reader.ReadAll`, `Reader.ReadBounded`, `Reader.Until`, `Reader.Line` |
 | The program's arguments and environment | `sys.args`, `sys.Env(name)` |
 
 **Writing.** `Str` and `Bytes` write, and so does `Print(w, ...)`; `Flush` sends what a buffer holds. Flush a buffered `Writer` before you drop it, or the buffered bytes are lost. A failed write drops its bytes, and the next write starts clean.
@@ -727,11 +727,26 @@ A `Reader` and a `Writer` are views over a byte source or sink, with an optional
 **Reading.**
 
 - `Read(buf)` makes one read and may return fewer bytes than asked; it returns 0 at end of input. `ReadAll(buf)` reads until `buf` is full or the input ends.
+- `ReadBounded(a, limit)` reads to EOF and returns `some(bytes)` when the input fits, including empty input. An exact fit needs one more read to establish EOF. If that read returns a byte, the method consumes it and returns `none`. A negative limit returns `none` without reading. Keep using the same reader for buffered bytes beyond the probe. For framed data whose length is known, use `ReadAll`.
 - `Until(delim, buf)` copies bytes up to and including the first `delim`, or until `buf` is full, and returns 0 at end of input. It never takes bytes past `delim` from the reader.
 - `Line(a)` returns the next line, copied into `a`, or `none` at end of input. It strips `\n` and `\r\n`, returns a last line that has no newline, and keeps a lone `\r` at its end. It fails with `ReadError` on a line longer than the buffer, on bytes that are not UTF-8, or when the source fails. A reader with no inline buffer (`Stdin()`, `Reader.Of`) takes lines up to 64 KiB.
 - `Reader.Of(b)` reads the bytes of `b` from the first. It holds `b`'s loan, never writes `b` and takes no `Io`, so it runs at compile time.
 
 **Interruption.** A `Reader` or `Writer` reports an interruption by a cancel or a deadline as `ReadError` or `WriteError`. Whether it was a timeout is read from the scope with `Expired()` ([deadlines](#deadlines)). See [cancel-safety](#cancel-safety).
+
+Use an input limit even when the source has no known size. The result borrows the destination arena. Only the returned bytes occupy space there. Scratch storage grows geometrically and is released on success, excess, allocation failure and read failure.
+
+```mk
+// verdict: ok
+export Main(sys: &System): ReadError|OutOfMemory|WriteError!void {
+    var input := sys.Stdin()
+    data := try input.ReadBounded(sys.arena, 1 << 20) else {
+        try sys.PrintErr("input exceeds 1 MiB\n", ())
+        return
+    }
+    try sys.Print("{n} bytes\n", (n: data.Len()))
+}
+```
 
 [`text.Capped` and `text.Sink`](text.md#writers-with-no-allocator) make a `Writer` with no arena and no `Io`.
 
@@ -812,7 +827,7 @@ Every operation a cancel or a deadline can interrupt falls in one of three class
 | Class | After an interruption | In the prelude |
 |---|---|---|
 | Repeatable | Nothing was consumed; call again | `Chan.Recv`, `Chan.Send` (the value stays with the sender), `Mutex.Lock`, `Io.Sleep`, `Reader.Read` and `Reader.Line` on a buffered reader |
-| Prefix | An unknown prefix took effect; close the stream | `Reader.Until`, `Reader.ReadAll`, every `Writer` method over a stream |
+| Prefix | An unknown prefix took effect; close the stream | `Reader.Until`, `Reader.ReadAll`, `Reader.ReadBounded`, every `Writer` method over a stream |
 | Failed | Every later call but `Abandon` fails, and a call blocked in another task returns the same failure at once | None. Connections and streams of [`std.net`](net.md), [`std.http`](http.md), [`std.tls`](tls.md), [`std.websocket`](websocket.md) and [`std.compress`](compress.md) can end here |
 
 ## Channels and locks
@@ -4139,8 +4154,8 @@ export view struct Reader
 
 A source of bytes: an optional inline buffer, and a table that refills
 it. System.Stdin, File.Reader, Reader.Of and the network streams hand
-them out; a Reader borrows what it reads from. Read, ReadAll, Until and
-Line read from one.
+them out; a Reader borrows what it reads from. Read, ReadAll, ReadBounded,
+Until and Line read from one.
 
 A read interrupted by a cancel or a deadline fails with ReadError;
 whether it was a timeout is read from the scope (Scope.Expired).
@@ -4218,6 +4233,29 @@ less than buf.Len() only at end of input. Fails with the table's
 ReadError; the bytes read before the failure are in buf but not
 counted, so the call is prefix under a cancel. O(buf.Len()) plus a table
 read per Read call; allocates nothing.
+
+### `Reader.ReadBounded`
+
+```
+export Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemory!?[]u8 from a
+```
+
+- Flows: The result borrows from a.
+- Errors: ReadError, OutOfMemory
+
+Reads to EOF into a, returning some(bytes) for at most limit bytes.
+An empty input gives some(empty). A negative limit gives none without
+reading. Otherwise none means the reader consumed the first byte past
+limit. Further bytes read ahead stay buffered in this Reader.
+
+ReadError (including cancellation) or OutOfMemory can follow a consumed
+prefix. No partial result is returned. Reopen or rewind the source to
+retry the whole operation. Use ReadAll for a known frame length.
+
+O(n) time for n consumed bytes, plus the source reads. The result
+occupies exactly its length in a and borrows only a. Beyond 1 KiB,
+scratch segments request less than twice the bytes consumed and at
+most limit bytes. The sub-arena is freed on every path.
 
 ### `Reader.Until`
 

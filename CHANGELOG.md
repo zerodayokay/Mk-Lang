@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `Reader.ReadBounded` reads short streams without reserving the limit and returns `none` on excess. Textkit uses it for whole input.
 - `Set.Len` and `Set.Iter` expose the member count and borrowed members. Both B-tree maps add endpoints, `Ensure` and immutable and mutable ranges with open or closed bounds.
 - `std.binary` reads and writes signed and unsigned integers at unaligned offsets in either byte order. A borrowed cursor and a caller-buffer writer leave their position unchanged on bounds errors.
 

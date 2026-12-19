@@ -63,7 +63,7 @@ Its expected outputs are the sources' own columns, break marks, names and mappin
 
 - `grep` reads lines with `Reader.Line`, so a line is bounded by the read buffer.
 - `convert` handles the single-byte encodings, UTF-8, UTF-16 and the replacement and x-user-defined encodings; multi-byte CJK encodings are refused.
-- Whole-input commands stop at `--limit` bytes.
+- Whole-input commands accept exactly `--limit` bytes and probe for EOF. They retain the input length in the destination arena. The reader releases temporary segments before it returns, even on a failure.
 
 ## Tests
 
@@ -141,6 +141,7 @@ Writer.Bytes(mut self, b: []u8): WriteError!void
 Writer.Flush(mut self): WriteError!void
 Reader.Read(mut self, buf: mut []u8): ReadError!int
 Reader.ReadAll(mut self, buf: mut []u8): ReadError!int
+Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemory!?[]u8 from a
 Reader.Line(mut self, a: &Arena): ReadError|OutOfMemory!?str from a
 Reader.Until(mut self, delim: u8, buf: mut []u8): ReadError!int
 interface Format {

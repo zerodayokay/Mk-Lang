@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs4 = map[string]surfaceDoc{
+	"math.OnesCount16":                  {Module: "std.math", Lines: []string{"math.OnesCount16(x: u16): int"}},
 	"math.OnesCount32":                  {Module: "std.math", Lines: []string{"math.OnesCount32(x: u32): int"}},
 	"math.OnesCount64":                  {Module: "std.math", Lines: []string{"math.OnesCount64(x: u64): int"}},
 	"math.OnesCount8":                   {Module: "std.math", Lines: []string{"math.OnesCount8(x: u8): int"}},
@@ -903,5 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"window.Window.SetFullscreen":       {Module: "std.window", Lines: []string{"Window.SetFullscreen(&self, f: Fullscreen): Error!void"}},
 	"window.Window.SetImeRect":          {Module: "std.window", Lines: []string{"Window.SetImeRect(&self, x: int, y: int, width: int, height: int): Error!void"}},
 	"window.Window.SetTitle":            {Module: "std.window", Lines: []string{"Window.SetTitle(&self, title: str): Error!void"}},
-	"window.Window.Size":                {Module: "std.window", Lines: []string{"Window.Size(&self): (width: int, height: int)"}},
 }
