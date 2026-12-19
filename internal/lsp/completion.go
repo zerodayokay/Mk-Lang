@@ -369,7 +369,7 @@ func (s *Server) moduleMembers(r *root, mod string) completionList {
 // preludeNames are the names of std.core every module sees with no
 // import: the reference's prelude list (TestPreludeNamesQuoteTheReference).
 // `Path` is listed and not declared: it is reserved.
-var preludeNames = setOf("Alloc Arch Arena ArenaMark Block Box Canceled Cell Chan Chunks ChunksMut Closed Code Eq Field Flow FlowKind Format Free Gen Guard Hash HashKey Hasher Heap HeapList HeapMap HeapMapEntry HeapText Io Limits Lines List Map MapEntry MapIter MapIterMut Method Mutex Ord Os OutOfMemory Param ParseError Path Print ReadError Reader Receiver Replace Scalars Scope Set Slice SliceIterMut Split StackSize Swap System TargetInfo Text TextMap TextMapEntry TextMapIter TextMapIterMut Type TypeKind Utf8Error Variant Words WriteError Writer")
+var preludeNames = setOf("Alloc Arch Arena ArenaMark Block Box Canceled Cell Chan Chunks ChunksMut Closed Code Eq Field Flow FlowKind Format Free Gen Guard Hash HashKey Hasher Heap HeapList HeapMap HeapMapEntry HeapText Io Limits Lines List Map MapEntry MapIter MapIterMut Method Mutex Ord Os OutOfMemory Param ParseError Path Print ReadError Reader Receiver Replace Scalars Scope Set SetIter Slice SliceIterMut Split StackSize Swap System TargetInfo Text TextMap TextMapEntry TextMapIter TextMapIterMut Type TypeKind Utf8Error Variant Words WriteError Writer")
 
 // scopeItems are the names a bare word may be at off: the locals declared
 // before it in its item, the module's top-level names (its directory's

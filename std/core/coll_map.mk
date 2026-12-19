@@ -3,7 +3,8 @@
 //
 // What: Map[K, V] (New, NewKeyed, Get, GetMut, Set, Replace, Ensure, Has,
 // Remove, Len, Iter), MapIter, which also walks a HeapMap, and Set[T], a Map
-// with no values. Their capacity calls and Clear are coll_capacity.mk's.
+// with no values, with SetIter. Their capacity calls and Clear are in
+// coll_capacity.mk.
 //
 // How: thin wrappers over coll_table.mk's Table, whose arrays come from the
 // arena and are abandoned to it when the table grows. New hashes under a fixed
@@ -43,6 +44,13 @@ export view struct MapIterMut[K, V] {
 export view struct Set[T: Hash + Eq] {
     t: Table[T, [0]u8]
     alloc: &Alloc
+}
+
+/// A shared walk over a Set in its unspecified order. The set stays
+/// borrowed while the iterator or a member it yielded is in use.
+export view struct SetIter[T] {
+    t: &Table[T, [0]u8]
+    i: int
 }
 
 /// An empty map in a. It hashes with a fixed function, so its order is the
@@ -284,4 +292,27 @@ export Set[T].Remove(mut self, x: &T): bool {
     Discard(SlotRead(KeyAt(self.t.slots, i), 0))
     TableErase(mut self.t, i)
     return true
+}
+
+/// The number of members. O(1), no allocation.
+export Set[T].Len(&self): int {
+    return self.t.Count()
+}
+
+/// Borrows every member once in unspecified order. O(1) to start,
+/// O(capacity) for the full walk. Allocates nothing.
+export Set[T].Iter(&self): SetIter[T] {
+    return SetIter[T](t: &self.t, i: 0)
+}
+
+/// The next member, or none after the last. O(capacity) for a full
+/// walk or a single step across a sparse table. Allocates nothing.
+export SetIter[T].Next(mut self): ?&T from self.t {
+    i := TableNext(self.t, self.i)
+    if i < 0 {
+        self.i = self.t.cap
+        return none
+    }
+    self.i = i + 1
+    return some(SlotRef(KeyAt(self.t.slots, i), 0))
 }

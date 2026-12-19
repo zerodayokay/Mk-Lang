@@ -32,14 +32,25 @@ test "amendments bound the queue and preserve price-time priority across sweeps"
             if old := fifo.Remove(&id) {
                 volume -= ledger.Get(old).Must().qty
                 Assert(ledger.Free(old))
-                try engine.Submit(a, Command.Amend(ts: i64(i), id: id, qty: qty, price: 10125))
-                fresh := try ledger.Add(Pending(seq: i, qty: qty))
+                try engine.Submit(a, Command.Amend(ts: i64(i), id, qty, price: 10125))
+                fresh := try ledger.Add(Pending(seq: i, qty))
                 // A late confirmation for the old order must not touch the new one.
                 Assert(ledger.GetMut(old).IsNone() && !ledger.Free(old))
                 try fifo.Set(id, fresh)
             } else {
-                try engine.Submit(a, Command.Add(ts: i64(i), id: id, side: side, kind: Kind.Limit, qty: qty, price: 10125, stop: 0))
-                try fifo.Set(id, try ledger.Add(Pending(seq: i, qty: qty)))
+                try engine.Submit(
+                    a,
+                    Command.Add(
+                        ts: i64(i),
+                        id,
+                        side,
+                        kind: Kind.Limit,
+                        qty,
+                        price: 10125,
+                        stop: 0,
+                    ),
+                )
+                try fifo.Set(id, try ledger.Add(Pending(seq: i, qty)))
             }
             volume += qty
         }
@@ -49,7 +60,18 @@ test "amendments bound the queue and preserve price-time priority across sweeps"
         // during compaction. Measure before the trade log starts to grow.
         Assert(count.Peak() < 32 * 1024)
         taker := ClientId(account: 8, serial: 0)
-        try engine.Submit(a, Command.Add(ts: i64(arrivals), id: taker, side: side.Other(), kind: Kind.Market, qty: volume, price: 0, stop: 0))
+        try engine.Submit(
+            a,
+            Command.Add(
+                ts: i64(arrivals),
+                id: taker,
+                side: side.Other(),
+                kind: Kind.Market,
+                qty: volume,
+                price: 0,
+                stop: 0,
+            ),
+        )
         Assert(engine.Trades().Count() == slots && engine.Totals().live == 0)
         var n := 0
         for (key, value) in fifo.Iter() {

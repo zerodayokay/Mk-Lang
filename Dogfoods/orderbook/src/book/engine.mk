@@ -27,6 +27,58 @@ impl Ord for StopEntry {
     }
 }
 
+// Cancellation leaves a handle in the heap. Rebuild only once dead
+// handles outnumber live ones by more than the price ladders' slack,
+// so each linear pass can be charged to the handles it discards.
+view struct Stops {
+    queue: coll.PriorityQueue[StopEntry]
+    live: int
+}
+
+Stops.New(arena: &Arena): Stops {
+    return Stops(queue: coll.PriorityQueue[StopEntry].New(arena), live: 0)
+}
+
+Stops.Push(mut self, e: StopEntry): OutOfMemory!void {
+    try self.queue.Push(e)
+    self.live += 1
+}
+
+Stops.Compact(mut self, orders: &Orders) {
+    dead := self.queue.Len() - self.live
+    if dead - self.live > CompactSlack {
+        removed := self.queue.Sweep(fn(e: &StopEntry): bool {
+            return orders.Live(e.handle).IsSome()
+        })
+        Assert(removed == dead)
+    }
+}
+
+Stops.Withdraw(mut self, orders: &Orders) {
+    self.live -= 1
+    self.Compact(orders)
+}
+
+Stops.Trigger(
+    mut self,
+    a: &Alloc,
+    orders: &Orders,
+    key: i64,
+    fired: mut HeapList[mem.Handle[Order]],
+): OutOfMemory!void {
+    for top := self.queue.Peek() {
+        if top.key > key {
+            break
+        }
+        e := self.queue.Pop().Must() // Peek just saw it.
+        if orders.Live(e.handle).IsSome() {
+            self.live -= 1
+            try fired.Push(a, e.handle)
+        }
+    }
+    self.Compact(orders)
+}
+
 /// The top of the book at one moment of the replay.
 export struct Snapshot {
     export event: int
@@ -48,8 +100,8 @@ export view linear struct Engine {
     asks: Ladder
     orders: Orders
     log: Trades
-    buy_stops: coll.PriorityQueue[StopEntry]
-    sell_stops: coll.PriorityQueue[StopEntry]
+    buy_stops: Stops
+    sell_stops: Stops
     work: coll.Deque[Command]
     /// The stops one trade fired, kept between commands so its storage is
     /// reused; empty except inside Triggers.
@@ -67,23 +119,28 @@ export view linear struct Engine {
 /// An empty engine for at most `capacity` orders that takes a snapshot every
 /// `every` feed commands (never when 0). Fails with OutOfMemory when `a` or
 /// `arena` cannot hold its first allocations.
-export Engine.New(a: &Alloc, arena: &Arena, capacity: int, every: int): OutOfMemory!Engine from a, arena {
+export Engine.New(
+    a: &Alloc,
+    arena: &Arena,
+    capacity: int,
+    every: int,
+): OutOfMemory!Engine from a, arena {
     orders := try Orders.New(arena, capacity)
     first := Snapshot(event: 0, best_bid: none, best_ask: none, last: none, live: 0, fills: 0)
     snapshot := try Box[Snapshot].New(a, first)
     return Engine(
         bids: Ladder.New(a, Side.Buy),
         asks: Ladder.New(a, Side.Sell),
-        orders: orders,
+        orders,
         log: Trades.New(a, arena),
-        buy_stops: coll.PriorityQueue[StopEntry].New(arena),
-        sell_stops: coll.PriorityQueue[StopEntry].New(arena),
+        buy_stops: Stops.New(arena),
+        sell_stops: Stops.New(arena),
         work: coll.Deque[Command].New(arena),
         fired: HeapList[mem.Handle[Order]].New(a),
         halted: Set[u32].NewKeyed(arena, HashKey.Of(0, 0)),
         rejects: [0; 7],
-        snapshot: snapshot,
-        every: every,
+        snapshot,
+        every,
         now: 0,
         events: 0,
         cancels: 0,
@@ -93,7 +150,19 @@ export Engine.New(a: &Alloc, arena: &Arena, capacity: int, every: int): OutOfMem
 
 impl Free for Engine {
     Free(self, a: &Alloc) {
-        Engine(bids, asks, orders, log, buy_stops, sell_stops, work, fired, halted, snapshot, ..) := self
+        Engine(
+            bids,
+            asks,
+            orders,
+            log,
+            buy_stops,
+            sell_stops,
+            work,
+            fired,
+            halted,
+            snapshot,
+            ..
+        ) := self
         // The arena owns the store and the queues; they need no release.
         _ = (orders, buy_stops, sell_stops, work, halted)
         fired.FreeEmpty(a)
@@ -114,7 +183,19 @@ export struct Closed {
 /// Closes the session: every resting order expires, the engine is
 /// released, and its last snapshot comes back with what expired.
 export Engine.Finish(self, a: &Alloc): Closed {
-    Engine(bids, asks, orders, log, buy_stops, sell_stops, work, fired, halted, snapshot, ..) := self
+    Engine(
+        bids,
+        asks,
+        orders,
+        log,
+        buy_stops,
+        sell_stops,
+        work,
+        fired,
+        halted,
+        snapshot,
+        ..
+    ) := self
     // The arena owns the store and the queues; they need no release.
     _ = (buy_stops, sell_stops, work, halted)
     fired.FreeEmpty(a)
@@ -161,7 +242,7 @@ Engine.Apply(mut self, a: &Alloc into self, cmd: Command): OutOfMemory!void {
     match cmd {
         .Add(ts, id, side, kind, qty, price, stop) {
             self.now = ts
-            o := Order(id: id, seq: 0, side: side, kind: kind, price: price, stop: stop, qty: qty, left: qty, ts: ts)
+            o := Order(id, seq: 0, side, kind, price, stop, qty, left: qty, ts)
             try self.Add(a, o)
         }
         .Cancel(ts, id) {
@@ -223,9 +304,7 @@ Engine.Add(mut self, a: &Alloc into self, o: Order): OutOfMemory!void {
 /// Queues the stop order `h` for its trigger, or fires it at once when the
 /// last trade has already reached its stop price.
 Engine.Arm(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory!void {
-    o := *(self.orders.Live(h) else {
-        return
-    })
+    o := *(self.orders.Live(h) else return)
     if last := self.log.Last() {
         reached := if o.side == Side.Buy { last >= o.stop } else { last <= o.stop }
         if reached {
@@ -245,9 +324,7 @@ Engine.Fire(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory!vo
     if self.orders.Live(h).IsNone() {
         return
     }
-    o := self.orders.Mut(h) else {
-        return
-    }
+    o := self.orders.Mut(h) else return
     o.kind = if o.kind == Kind.StopLimit { Kind.Limit } else { Kind.Market }
     try self.Execute(a, h)
 }
@@ -257,17 +334,13 @@ Engine.Fire(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory!vo
 /// trades reached.
 Engine.Execute(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory!void {
     before := self.log.Count()
-    side := (self.orders.Live(h) else {
-        return
-    }).side
+    side := (self.orders.Live(h) else return).side
     if side == Side.Buy {
         try self.asks.Match(a, mut self.orders, h, self.now, mut self.log)
     } else {
         try self.bids.Match(a, mut self.orders, h, self.now, mut self.log)
     }
-    o := *(self.orders.Live(h) else {
-        return
-    })
+    o := *(self.orders.Live(h) else return)
     if o.left == 0 {
         try self.orders.Retire(h)
     } else if o.kind == Kind.Limit {
@@ -292,35 +365,11 @@ Engine.Execute(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory
 /// Moves every stop the last trade reached from its queue to the front of
 /// the work queue, the earliest triggered first.
 Engine.Triggers(mut self, a: &Alloc): OutOfMemory!void {
-    last := self.log.Last() else {
-        return
-    }
+    last := self.log.Last() else return
     // A failure leaves no handle behind, so the list is empty at release.
     onerr self.fired.Clear()
-    for {
-        top := self.buy_stops.Peek() else {
-            break
-        }
-        if top.key > last {
-            break
-        }
-        e := self.buy_stops.Pop().Must() // Peek just saw it
-        if self.orders.Live(e.handle).IsSome() {
-            try self.fired.Push(a, e.handle)
-        }
-    }
-    for {
-        top := self.sell_stops.Peek() else {
-            break
-        }
-        if top.key > -last {
-            break
-        }
-        e := self.sell_stops.Pop().Must() // Peek just saw it
-        if self.orders.Live(e.handle).IsSome() {
-            try self.fired.Push(a, e.handle)
-        }
-    }
+    try self.buy_stops.Trigger(a, &self.orders, last, mut self.fired)
+    try self.sell_stops.Trigger(a, &self.orders, -last, mut self.fired)
     // Pushing to the front from the back keeps the work queue in trigger
     // order ahead of anything queued before.
     n := self.fired.Len()
@@ -340,17 +389,28 @@ Engine.Cancel(mut self, a: &Alloc into self, id: ClientId): OutOfMemory!void {
 }
 
 /// Takes the live order `h` out of the book: out of its ladder when it
-/// rests, and out of the store. A waiting stop leaves its queue lazily.
+/// rests, and out of the store. Stops leave their queues in batches.
 Engine.Withdraw(mut self, a: &Alloc into self, h: mem.Handle[Order]): OutOfMemory!void {
-    o := *(self.orders.Live(h) else {
-        return
-    })
+    o := *(self.orders.Live(h) else return)
     try self.orders.Retire(h)
     try self.RemoveResting(a, &o, h)
 }
 
 // Retire or reissue first so compaction cannot copy the old handle back.
-Engine.RemoveResting(mut self, a: &Alloc into self, o: &Order, h: mem.Handle[Order]): OutOfMemory!void {
+Engine.RemoveResting(
+    mut self,
+    a: &Alloc into self,
+    o: &Order,
+    h: mem.Handle[Order],
+): OutOfMemory!void {
+    if o.kind == Kind.Stop || o.kind == Kind.StopLimit {
+        if o.side == Side.Buy {
+            self.buy_stops.Withdraw(&self.orders)
+        } else {
+            self.sell_stops.Withdraw(&self.orders)
+        }
+        return
+    }
     if o.kind != Kind.Limit {
         return
     }
@@ -363,7 +423,14 @@ Engine.RemoveResting(mut self, a: &Alloc into self, o: &Order, h: mem.Handle[Ord
     }
 }
 
-Engine.Amend(mut self, a: &Alloc into self, ts: i64, id: ClientId, qty: i64, price: i64): OutOfMemory!void {
+Engine.Amend(
+    mut self,
+    a: &Alloc into self,
+    ts: i64,
+    id: ClientId,
+    qty: i64,
+    price: i64,
+): OutOfMemory!void {
     h := self.orders.Find(&id) else {
         self.Refuse(if self.orders.WasDone(&id) { Reject.AlreadyDone } else { Reject.Unknown })
         return
@@ -372,9 +439,7 @@ Engine.Amend(mut self, a: &Alloc into self, ts: i64, id: ClientId, qty: i64, pri
         self.Refuse(Reject.BadQuantity)
         return
     }
-    old := *(self.orders.Live(h) else {
-        return
-    })
+    old := *(self.orders.Live(h) else return)
     // An amended order loses its time priority: it is a new arrival.
     // The new price is a stop order's trigger and any other order's limit.
     var o := old
@@ -416,7 +481,12 @@ export Engine.AskDepth(&self, a: &Arena, n: int): OutOfMemory!List[Depth] from a
 }
 
 /// Bid and ask levels priced from `lo` to `hi`.
-export Engine.Band(&self, a: &Arena, lo: i64, hi: i64): OutOfMemory!(bids: List[Depth], asks: List[Depth]) from a {
+export Engine.Band(
+    &self,
+    a: &Arena,
+    lo: i64,
+    hi: i64,
+): OutOfMemory!(bids: List[Depth], asks: List[Depth]) from a {
     bids := try self.bids.Band(a, lo, hi)
     asks := try self.asks.Band(a, lo, hi)
     return (bids, asks)
@@ -461,7 +531,7 @@ export Engine.Totals(&self): Totals {
         ask_levels: self.asks.LevelCount(),
         bid_qty: self.bids.Quantity(),
         ask_qty: self.asks.Quantity(),
-        stops: self.buy_stops.Len() + self.sell_stops.Len(),
+        stops: self.buy_stops.queue.Len() + self.sell_stops.queue.Len(),
         capacity: self.orders.Capacity(),
     )
 }

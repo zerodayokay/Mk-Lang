@@ -86,6 +86,28 @@ export extern MkEntry() {
 `))
 }
 
+// Bitset searches and the kernel's inline input queue both work before
+// the heap is available, with no hosted dependencies in std.coll.
+func TestFreeCollectionStorage(t *testing.T) {
+	t.Parallel()
+	dir := writeTree(t, map[string]string{"main.mk": `import std.coll
+
+export extern MkEntry() {
+    var q: coll.FixedRing[u8, 2] = Zero()
+    Assert(q.TryPush(42).IsNone() && q.PopFront().Must() == 42)
+    words: [2]u64 = [0, 2]
+    Assert(coll.NextSetBit(words[..], 66, 0).Must() == 65)
+    for {
+    }
+}
+`})
+	// The disk-backed module scan also sees the imports of tests_*.mk.
+	clean(t, check(t, Config{
+		Root: filepath.Join(dir, "main.mk"), Target: types.X86_64Freestanding,
+		StdDir: filepath.Join("..", "..", "std"), LazyStd: true,
+	}))
+}
+
 // TestFreeCheckClean: a freestanding program of layer 0 with no Main
 // checks clean (the entry is MkEntry), and std.free is no module on
 // a hosted target.
