@@ -29,7 +29,7 @@ normalizer normtext
 | `notes backup --to FILE` | Copies every note of `--db` into `--to` |
 | `notes --help` | The commands and options |
 
-With `--embed --db FILE`, a client command also serves the database itself, in the same process, while the commands run. Exit codes: 0 success, 1 failure, 2 usage, 3 database locked, 4 the server refused a client request.
+With `--embed --db FILE`, the command binds its listener before starting the client. Pass `--addr 127.0.0.1:0` to use an available local port. A bind failure stops the command before it opens the database. Embedded cases use real TCP. The refused-connection test uses `std.sim` with an empty network. Exit codes: 0 success, 1 failure, 2 usage, 3 database locked, 4 the server refused a client request.
 
 ### The API
 

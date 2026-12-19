@@ -1,7 +1,7 @@
-batch
+health
 --embed
 --db
 $WORK/notes.db
 --addr
-127.0.0.1:18532
+127.0.0.1:65536
 --quiet

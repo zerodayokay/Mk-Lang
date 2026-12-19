@@ -135,16 +135,9 @@ RunClient(
     plan: ?client.Plan,
 ): WriteError!int {
     addr := opts.addr else { DefaultAddr }
-    base := sys.arena.Fmt("http://{addr}", (addr)) else return Failed
-    al := sys.heap.Alloc()
-    var session := client.Session(
-        base,
-        out: HeapText.New(al),
-        err: HeapText.New(al),
-        code: 0,
-        attempts: if opts.embed { 50 } else { 1 },
-    )
     if !opts.embed {
+        base := sys.arena.Fmt("http://{addr}", (addr)) else return Failed
+        var session := NewSession(sys.heap.Alloc(), base)
         if p := plan {
             client.Load(sys.heap, sys.io, mut session, p)
         } else {
@@ -152,42 +145,47 @@ RunClient(
         }
         return Done(sys, session)
     }
-    given := NeedDb(sys, opts) else {
-        session.Free(al)
+
+    // The client can finish without issuing any requests. Bind before
+    // starting it so its cancellation cannot race the server's Listen.
+    path := try NeedDb(sys, opts) else return BadUsage
+    server := http.Server.Listen(sys, addr) else e {
+        try sys.PrintErr("notes: serve {addr}: {e}\n", (addr, e))
         return Failed
     }
-    path := given else {
-        session.Free(al)
-        return BadUsage
-    }
-    db := store.Open(sys.arena, sys.io, path) else e {
-        session.Free(al)
-        return try DbFailed(sys, path, e)
-    }
+    defer server.Close()
+    base := sys.arena.Fmt("http://{bound}", (bound: server.Addr())) else return Failed
+    db := store.Open(sys.arena, sys.io, path) else e return try DbFailed(sys, path, e)
     defer db.Close()
-    made := NewApp(sys, &db, opts, level) else {
-        session.Free(al)
-        return Failed
-    }
-    app := made else {
-        session.Free(al)
-        return Failed
-    }
+    app := (try NewApp(sys, &db, opts, level)) else return Failed
+    var session := NewSession(sys.heap.Alloc(), base)
+    var settings := http.DefaultServerOptions
+    settings.body_bytes = opts.limit else { DefaultLimit }
     var failed: ?http.Error = none
     scope s := sys.io.Scope() {
         s.go client.Drive(&s, sys.heap, sys.io, mut session, script, plan)
-        web.Serve(sys, addr, opts.limit else { DefaultLimit }, &app) else e {
+        server.Serve(&settings, &app, Embedded) else e {
             failed = some(e)
         }
         s.Cancel()
     }
     Finish(sys, app, opts)
     if e := failed {
-        session.Free(al)
+        session.Free(sys.heap.Alloc())
         try sys.PrintErr("notes: serve {addr}: {e}\n", (addr, e))
         return Failed
     }
     return Done(sys, session)
+}
+
+NewSession(al: &Alloc, base: str): client.Session from al, base {
+    return client.Session(base, out: HeapText.New(al), err: HeapText.New(al), code: 0, attempts: 1)
+}
+
+Embedded(
+    app: &web.App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link,
+): http.Error!void {
+    try web.Handle(app, a, io, req, res)
 }
 
 // Prints the session's output and errors and frees them, giving its exit

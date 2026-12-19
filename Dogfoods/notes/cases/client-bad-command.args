@@ -3,5 +3,5 @@ frobnicate
 --db
 $WORK/notes.db
 --addr
-127.0.0.1:18634
+127.0.0.1:0
 --quiet

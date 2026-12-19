@@ -6,4 +6,4 @@ work
 --db
 $WORK/notes.db
 --addr
-127.0.0.1:18633
+127.0.0.1:0
