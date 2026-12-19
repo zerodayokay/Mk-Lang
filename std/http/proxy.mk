@@ -51,9 +51,10 @@ Reach(
     host: str,
     port: int,
     https: bool,
+    h2: bool,
 ): Error!net.Conn from io {
-    p := lim.proxy else return try Dial(lim, a, io, host, port)
-    c := try Dial(lim, a, io, ProxyHost(p), ProxyPort(p))
+    p := lim.proxy else return try Dial(lim, a, io, host, port, h2)
+    c := try Dial(lim, a, io, ProxyHost(p), ProxyPort(p), h2)
     if !https {
         return c
     }

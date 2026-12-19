@@ -1009,7 +1009,7 @@ Open(
     port: int,
     https: bool,
 ): Error!?net.Conn from h {
-    c := try Reach(lim, a, io, host, port, https)
+    c := try Reach(lim, a, io, host, port, https, false)
     if !https {
         return some(c)
     }
@@ -1026,7 +1026,9 @@ Open(
 
 // Dial resolves host and dials the first address allow lets through:
 // Refused when allow refuses every address, else the last dial's error.
-Dial(lim: &ClientLimits, a: &Arena, io: Io, host: str, port: int): Error!net.Conn from io {
+Dial(
+    lim: &ClientLimits, a: &Arena, io: Io, host: str, port: int, h2: bool,
+): Error!net.Conn from io {
     addrs := try net.Resolve(a, io, host)
     var last: Error = net.Refused
     for x in addrs.Items() {
@@ -1048,6 +1050,10 @@ Dial(lim: &ClientLimits, a: &Arena, io: Io, host: str, port: int): Error!net.Con
                 }
             }
         }
+        // A peer that fills our receive window cannot send more DATA until
+        // our small stream and connection WINDOW_UPDATE frames arrive.
+        // Some transports, including std.sim, have no TCP socket option.
+        if h2 { st.SetNoDelay(true) else {} }
         return st.Conn()
     }
     fail last
