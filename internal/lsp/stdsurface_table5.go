@@ -4,6 +4,11 @@
 package lsp
 
 var surfaceDocs5 = map[string]surfaceDoc{
+	"vm.SharedRegion.FromFile":       {Module: "std.vm", Lines: []string{"SharedRegion.FromFile(f: &fs.File): vm.Error!SharedRegion"}},
+	"vm.SharedRegion.FromHandle":     {Module: "std.vm", Lines: []string{"SharedRegion.FromHandle(handle: uint): vm.Error!SharedRegion"}},
+	"vm.SharedRegion.Handle":         {Module: "std.vm", Lines: []string{"SharedRegion.Handle(&self): uint"}},
+	"vm.SharedRegion.New":            {Module: "std.vm", Lines: []string{"SharedRegion.New(size: int): vm.Error!SharedRegion"}},
+	"vm.SharedRegion.Release":        {Module: "std.vm", Lines: []string{"SharedRegion.Release(self)"}},
 	"vm.SharedRegion.Size":           {Module: "std.vm", Lines: []string{"SharedRegion.Size(&self): int"}},
 	"vm.SharedRegion.View":           {Module: "std.vm", Lines: []string{"SharedRegion.View(&self): VolatileSlice from self"}},
 	"vm.Unsupported":                 {Module: "std.vm", Lines: []string{"error Unsupported"}},

@@ -10,7 +10,7 @@ The library has four layers. A module imports only from its own layer and the la
 
 | Layer | Modules | Needs |
 |---|---|---|
-| 0, core | `core` (the prelude types, interfaces, slices, `str`, `Cell`, `Format`), `math`, `decimal`, `simd`, `atomic`, `mmio`, `hash`, `binary`, `uuid`, `build` | Nothing: no allocator, no OS |
+| 0, core | `core` (the prelude types, interfaces, slices, `str`, `Cell`, `Format`), `math`, `decimal`, `simd`, `atomic`, `mmio`, `hash`, `ascii`, `binary`, `uuid`, `build` | Nothing: no allocator, no OS |
 | 1, memory | `mem` (allocators), `coll` (containers), `text` (`Text`, Unicode, formatting) | Layer 0, and a source of memory pages |
 | 2, system | `fs`, `net`, `time`, `proc`, `term`, `sync`, `log`, `dl`, `runtime`, `vm`, `linux`, `window`, `gpu`; the private `rt`, `sys` and `task` | Layer 1, and an OS |
 | 3, batteries | `http`, `json`, `crypto`, `compress`, `regex`, `cli`, `sim`, `db.sqlite`, `big`, `encoding`, `url`, `websocket`, `csv`, `x509`, `tls`, `quic`, `testing`, `libc`, `image` | Layer 2 |
@@ -284,6 +284,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | Module | What it is for |
 |---|---|
 | [`std.core`](core.md) | The prelude, needed by every module and imported by none: memory, containers, text, formatting, `Io`, scopes, channels and the shared errors |
+| [`std.ascii`](ascii.md) | ASCII letter and digit tests, byte case folding and hexadecimal digit values |
 | [`std.atomic`](atomic.md) | Atomic integers and values, memory orders, fences, a spin lock |
 | [`std.big`](big.md) | Arbitrary-precision integers |
 | [`std.binary`](binary.md) | Checked little- and big-endian integers, a borrowed byte cursor and a fixed-buffer writer |

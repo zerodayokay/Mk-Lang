@@ -202,3 +202,15 @@ test "Dispatch answers 400 to a . or .. segment, plain or percent-encoded" (sys:
     Assert(!HasDotSegment("/"))
     Assert(!HasDotSegment("*"))
 }
+
+test "Dispatch checks percent escapes in caller-built route parameters" (sys: &System) {
+    // ThRoute constructs a Request directly, without calling ReadRequest.
+    a := sys.arena
+    io := sys.io
+    for path in ["/n/a%", "/n/%", "/n/one%1", "/n/%GG", "/n/%20x%", "/f/x/y/%A"] {
+        reply := try ThRoute(a, io, "GET", path)
+        Assert(reply.StartsWith("HTTP/1.1 400 "))
+    }
+    Assert((try ThRoute(a, io, "GET", "/n/x%25")).EndsWith("\r\n\r\nid"))
+    Assert(try Unescape(a, "A%2fb%2F%25") == "A/b/%")
+}

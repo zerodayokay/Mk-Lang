@@ -4,6 +4,11 @@
 package lsp
 
 var surfaceDocs4 = map[string]surfaceDoc{
+	"math.IsFiniteF32":                  {Module: "std.math", Lines: []string{"math.IsFiniteF32(x: f32): bool"}},
+	"math.IsInf":                        {Module: "std.math", Lines: []string{"math.IsInf(x: f64): bool"}},
+	"math.IsInfF32":                     {Module: "std.math", Lines: []string{"math.IsInfF32(x: f32): bool"}},
+	"math.IsNan":                        {Module: "std.math", Lines: []string{"math.IsNan(x: f64): bool"}},
+	"math.IsNanF32":                     {Module: "std.math", Lines: []string{"math.IsNanF32(x: f32): bool"}},
 	"math.LdExp":                        {Module: "std.math", Lines: []string{"math.LdExp(frac: f64, exp: int): f64"}},
 	"math.LdExpF32":                     {Module: "std.math", Lines: []string{"math.LdExpF32(frac: f32, exp: int): f32"}},
 	"math.LeadingZeros16":               {Module: "std.math", Lines: []string{"math.LeadingZeros16(x: u16): int"}},
@@ -899,9 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"vm.SharedRegion.AsFile":            {Module: "std.vm", Lines: []string{"SharedRegion.AsFile(&self): vm.Error!fs.File"}},
 	"vm.SharedRegion.AsSharedBytes":     {Module: "std.vm", Lines: []string{"SharedRegion.AsSharedBytes(&self): atomic.SharedBytes from self"}},
 	"vm.SharedRegion.CreateFile":        {Module: "std.vm", Lines: []string{"SharedRegion.CreateFile(io: Io, path: str, size: int): vm.Error!SharedRegion"}},
-	"vm.SharedRegion.FromFile":          {Module: "std.vm", Lines: []string{"SharedRegion.FromFile(f: &fs.File): vm.Error!SharedRegion"}},
-	"vm.SharedRegion.FromHandle":        {Module: "std.vm", Lines: []string{"SharedRegion.FromHandle(handle: uint): vm.Error!SharedRegion"}},
-	"vm.SharedRegion.Handle":            {Module: "std.vm", Lines: []string{"SharedRegion.Handle(&self): uint"}},
-	"vm.SharedRegion.New":               {Module: "std.vm", Lines: []string{"SharedRegion.New(size: int): vm.Error!SharedRegion"}},
-	"vm.SharedRegion.Release":           {Module: "std.vm", Lines: []string{"SharedRegion.Release(self)"}},
 }

@@ -4,6 +4,11 @@
 package lsp
 
 var surfaceDocs3 = map[string]surfaceDoc{
+	"big.Int.Mul":                       {Module: "std.big", Lines: []string{"Int.Mul(&self, a: &Arena, y: &Int): OutOfMemory!Int from a"}},
+	"big.Int.Neg":                       {Module: "std.big", Lines: []string{"Int.Neg(&self, a: &Arena): OutOfMemory!Int from a"}},
+	"big.Int.Shl":                       {Module: "std.big", Lines: []string{"Int.Shl(&self, a: &Arena, n: int): OutOfMemory!Int from a"}},
+	"big.Int.Shr":                       {Module: "std.big", Lines: []string{"Int.Shr(&self, a: &Arena, n: int): OutOfMemory!Int from a"}},
+	"big.Int.Sign":                      {Module: "std.big", Lines: []string{"Int.Sign(&self): int"}},
 	"big.Int.Sqrt":                      {Module: "std.big", Lines: []string{"Int.Sqrt(&self, a: &Arena): OutOfMemory!Int from a"}},
 	"big.Int.Sub":                       {Module: "std.big", Lines: []string{"Int.Sub(&self, a: &Arena, y: &Int): OutOfMemory!Int from a"}},
 	"big.Int.Text":                      {Module: "std.big", Lines: []string{"Int.Text(&self, a: &Arena, base: int): OutOfMemory!str from a"}},
@@ -899,9 +904,4 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"math.HypotF32":                     {Module: "std.math", Lines: []string{"math.HypotF32(x: f32, y: f32): f32"}},
 	"math.Integer":                      {Module: "std.math", Lines: []string{"interface Integer"}},
 	"math.IsFinite":                     {Module: "std.math", Lines: []string{"math.IsFinite(x: f64): bool"}},
-	"math.IsFiniteF32":                  {Module: "std.math", Lines: []string{"math.IsFiniteF32(x: f32): bool"}},
-	"math.IsInf":                        {Module: "std.math", Lines: []string{"math.IsInf(x: f64): bool"}},
-	"math.IsInfF32":                     {Module: "std.math", Lines: []string{"math.IsInfF32(x: f32): bool"}},
-	"math.IsNan":                        {Module: "std.math", Lines: []string{"math.IsNan(x: f64): bool"}},
-	"math.IsNanF32":                     {Module: "std.math", Lines: []string{"math.IsNanF32(x: f32): bool"}},
 }

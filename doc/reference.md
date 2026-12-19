@@ -12571,6 +12571,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.simd` | `Vec Mask Lane CpuFeatures Choice Cpu Lanes Lookup16 Dispatch IndexByte IndexAny Count Equal Compare ValidUtf8 ValidWtf8 IsAscii Utf16Len Utf16LenBytes LastIndexByte Dot Sum` |
 | `std.free` | `PanicInfo`, `Heap`, on the freestanding target only |
 | `std.libc` | No Mk names: C-callable functions that a package's C sources link against, written in Mk and exported with `export extern`: the memory and string functions, `malloc`, `calloc`, `realloc` and `free` over the `Heap`, and what sqlite needs as `SQLITE_OS_OTHER`; on `x86_64-windows` also `__C_specific_handler`, the language handler a C source's `__try`, `__except` and `__finally` need, forwarded to ntdll's |
+| `std.ascii` | `IsAlpha IsDigit Lower HexValue EqualFold` |
 | `std.binary` | `Order Little Big Bounds Cursor Writer` |
 | `std.hash` | `Xx Xx64 Crc32 Crc32c Sip13 Sha256 Sha512 Blake3 Crc32State Crc32cState Xx64State Sip13State Sha256State Sha512State Blake3State Sha1 Sha1State Sha384 Sha384State` |
 | `std.json` | `ParseDom DomValue DomMember Json Decode Codec DomCodec Decoder DecodeOptions Kind ObjectCursor ArrayCursor MaxDepth WriteStr ParseDomWtf8 DomValueWtf8 DomMemberWtf8 WriteWtf8 Error` |
@@ -12652,6 +12653,7 @@ The listing leaves out these constants, since their values are std's:
 The [library guide](std/README.md) holds the conventions every module shares. Each module's own page:
 
 - [`std.core`](std/core.md), the prelude
+- [`std.ascii`](std/ascii.md)
 - [`std.atomic`](std/atomic.md)
 - [`std.big`](std/big.md)
 - [`std.binary`](std/binary.md)
@@ -14389,6 +14391,13 @@ text.ScriptOf(c: char): Script
 text.ScriptExtensions(c: char): []Script
 text.Has(c: char, p: Property): bool
 text.UnicodeVersion(): str
+
+// std.ascii
+nosuspend noalloc ascii.IsAlpha(c: u8): bool
+nosuspend noalloc ascii.IsDigit(c: u8): bool
+nosuspend noalloc ascii.Lower(c: u8): u8
+nosuspend noalloc ascii.HexValue(c: u8): ?u8
+nosuspend noalloc ascii.EqualFold(a: []u8, b: []u8): bool
 
 // std.binary. Writer below is binary.Writer
 struct Order {

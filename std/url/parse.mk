@@ -15,6 +15,8 @@
 // Encoding is UTF-8 only, so the query state's encoding step has nothing to
 // do.
 
+import std.ascii
+
 // State is a state of the basic URL parser.
 enum State {
     SchemeStart
@@ -403,7 +405,7 @@ Parser.Shorten(mut self) {
 // SchemeStartState is the scheme start state.
 Parser.SchemeStartState(mut self, c: int): Error!Go {
     // Step 1: a letter starts the scheme; the buffer starts here.
-    if c >= 0 && IsAlpha(Trunc[u8](c)) {
+    if c >= 0 && ascii.IsAlpha(Trunc[u8](c)) {
         self.state = State.Scheme
         self.buf = self.p
         return Go.Next
@@ -418,7 +420,7 @@ Parser.SchemeStartState(mut self, c: int): Error!Go {
 
 // IsSchemeByte is whether c may follow a scheme's first letter.
 IsSchemeByte(c: u8): bool {
-    return IsAlpha(c) || IsDigit(c) || c == b'+' || c == b'-' || c == b'.'
+    return ascii.IsAlpha(c) || ascii.IsDigit(c) || c == b'+' || c == b'-' || c == b'.'
 }
 
 // SchemeState is the scheme state.
@@ -714,8 +716,8 @@ Parser.HostState(mut self, c: int): Error|OutOfMemory!Go {
 // PortState is the port state.
 Parser.PortState(mut self, c: int): Error!Go {
     // Step 1: take every digit.
-    if c >= 0 && IsDigit(Trunc[u8](c)) {
-        for self.p + 1 < self.text.Len() && IsDigit(self.text[self.p + 1]) {
+    if c >= 0 && ascii.IsDigit(Trunc[u8](c)) {
+        for self.p + 1 < self.text.Len() && ascii.IsDigit(self.text[self.p + 1]) {
             self.p += 1
         }
         return Go.Next
@@ -752,12 +754,12 @@ Parser.PortState(mut self, c: int): Error!Go {
 // IsDriveLetter is whether s is a Windows drive letter: a letter and ':'
 // or '|'.
 IsDriveLetter(s: []u8): bool {
-    return s.Len() == 2 && IsAlpha(s[0]) && (s[1] == b':' || s[1] == b'|')
+    return s.Len() == 2 && ascii.IsAlpha(s[0]) && (s[1] == b':' || s[1] == b'|')
 }
 
 // IsNormalizedDriveLetter is whether s is a letter and ':'.
 IsNormalizedDriveLetter(s: []u8): bool {
-    return s.Len() == 2 && IsAlpha(s[0]) && s[1] == b':'
+    return s.Len() == 2 && ascii.IsAlpha(s[0]) && s[1] == b':'
 }
 
 // StartsWithDriveLetter is whether s starts with a Windows drive letter

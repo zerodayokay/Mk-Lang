@@ -10,6 +10,8 @@
 // Host value is a host and an optional port (RFC 9112 3.2, RFC 3986
 // 3.2.2).
 
+import std.ascii
+
 // A ReqTarget is a request target split by its form: path and query are views
 // of the head, authority is the absolute-form's authority (for the Host
 // comparison), and absolute says the target had one.
@@ -139,7 +141,7 @@ CheckAuthority(b: []u8, s: int, e: int, base: int): Error!int {
     }
     colon := i
     for x in colon + 1..e {
-        if !IsDigit(b[x]) {
+        if !ascii.IsDigit(b[x]) {
             fail BadRequest(offset: base + x)
         }
     }
@@ -154,7 +156,7 @@ IsPathByte(c: u8): bool {
 
 // IsUnreserved: ALPHA / DIGIT / "-" / "." / "_" / "~" (RFC 3986 2.3).
 IsUnreserved(c: u8): bool {
-    return IsAlpha(c) || IsDigit(c) || c == 0x2D || c == 0x2E || c == 0x5F || c == 0x7E
+    return ascii.IsAlpha(c) || ascii.IsDigit(c) || c == 0x2D || c == 0x2E || c == 0x5F || c == 0x7E
 }
 
 // IsSubDelim: "!" / "$" / "&" / "'" / "(" / ")" / "*" / "+" / "," / ";" /

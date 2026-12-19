@@ -9,6 +9,7 @@
 // How: pure safe structs, enums, and URL parser using std.url with careful
 // percent-decoding and validation against malformed hosts, ports, and flags.
 
+import std.ascii
 import std.time
 import std.url
 
@@ -421,25 +422,7 @@ ParseBoolFlag(s: str): Error!bool {
 
 // EqAsciiFold compares two ASCII strings case-insensitively without allocation.
 EqAsciiFold(a: str, b: str): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
-    ab := a.AsBytes()
-    bb := b.AsBytes()
-    for i in 0..ab.Len() {
-        var ca := ab[i]
-        var cb := bb[i]
-        if ca >= b'A' && ca <= b'Z' {
-            ca += 32
-        }
-        if cb >= b'A' && cb <= b'Z' {
-            cb += 32
-        }
-        if ca != cb {
-            return false
-        }
-    }
-    return true
+    return ascii.EqualFold(a.AsBytes(), b.AsBytes())
 }
 
 // AsciiLower returns an ASCII-lowercased copy of s in a.
@@ -447,24 +430,15 @@ AsciiLower(a: &Arena, s: str): OutOfMemory!str from a {
     b := s.AsBytes()
     out := try a.Slice[u8](b.Len())
     for i in 0..b.Len() {
-        c := b[i]
-        out[i] = if c >= b'A' && c <= b'Z' { c + 32 } else { c }
+        out[i] = ascii.Lower(b[i])
     }
     return str.From(out[..]) else return try a.Dup(s)
 }
 
 // HexVal returns 0..15 for an ASCII hex digit, or -1.
 HexVal(c: u8): int {
-    if c >= b'0' && c <= b'9' {
-        return int(c - b'0')
-    }
-    if c >= b'a' && c <= b'f' {
-        return int(c - b'a') + 10
-    }
-    if c >= b'A' && c <= b'F' {
-        return int(c - b'A') + 10
-    }
-    return -1
+    v := ascii.HexValue(c) else return -1
+    return int(v)
 }
 
 // PercentDecodeStr decodes %XX escapes into a valid UTF-8 string in a.

@@ -7,6 +7,7 @@
 // How: store the bytes in display order. Check length and separators before
 // decoding pairs, and check output capacity before writing the first byte.
 
+import std.ascii
 import std.core
 
 /// A plain 16-byte UUID in network order. Every bit pattern is valid.
@@ -83,23 +84,12 @@ Decode(b: []u8, grouped: bool): BadDigit!Uuid {
         if grouped && SeparatorBefore(i) {
             pos += 1
         }
-        hi := Digit(b[pos]) else fail BadDigit(offset: pos)
-        lo := Digit(b[pos + 1]) else fail BadDigit(offset: pos + 1)
+        hi := ascii.HexValue(b[pos]) else fail BadDigit(offset: pos)
+        lo := ascii.HexValue(b[pos + 1]) else fail BadDigit(offset: pos + 1)
         octets[i] = (hi << 4) | lo
         pos += 2
     }
     return Uuid(octets)
-}
-
-Digit(c: u8): ?u8 {
-    if c >= b'0' && c <= b'9' {
-        return some(c - b'0')
-    }
-    lower := c | 0x20
-    if lower >= b'a' && lower <= b'f' {
-        return some(10 + (lower - b'a'))
-    }
-    return none
 }
 
 /// Writes TextLen lowercase grouped bytes and returns that prefix borrowing

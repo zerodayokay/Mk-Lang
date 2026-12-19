@@ -11,6 +11,7 @@
 // implements UTS-35 Add/Remove Likely Subtags against the MKCLDR01 LKSB table.
 
 import blob
+import std.ascii
 
 /// The input string is not a structurally valid BCP-47 / UTS-35 locale tag.
 export error InvalidLocale
@@ -43,20 +44,8 @@ export plain view struct Locale {
     export private_use: str
 }
 
-IsAlpha(c: u8): bool {
-    return (c >= b'a' && c <= b'z') || (c >= b'A' && c <= b'Z')
-}
-
-IsDigit(c: u8): bool {
-    return c >= b'0' && c <= b'9'
-}
-
 IsAlnum(c: u8): bool {
-    return IsAlpha(c) || IsDigit(c)
-}
-
-ToLowerAscii(c: u8): u8 {
-    return if c >= b'A' && c <= b'Z' { c + 32 } else { c }
+    return ascii.IsAlpha(c) || ascii.IsDigit(c)
 }
 
 ToUpperAscii(c: u8): u8 {
@@ -68,7 +57,7 @@ AllAlpha(b: []u8): bool {
         return false
     }
     for c in b {
-        if !IsAlpha(c) {
+        if !ascii.IsAlpha(c) {
             return false
         }
     }
@@ -80,7 +69,7 @@ AllDigit(b: []u8): bool {
         return false
     }
     for c in b {
-        if !IsDigit(c) {
+        if !ascii.IsDigit(c) {
             return false
         }
     }
@@ -105,7 +94,7 @@ IsValidVariant(b: []u8): bool {
         return AllAlnum(b)
     }
     if n == 4 {
-        return IsDigit(b[0]) && AllAlnum(b)
+        return ascii.IsDigit(b[0]) && AllAlnum(b)
     }
     return false
 }
@@ -113,7 +102,7 @@ IsValidVariant(b: []u8): bool {
 DupLower(a: &Arena, b: []u8): OutOfMemory!str from a {
     buf := try a.Slice[u8](b.Len())
     for i in 0..b.Len() {
-        buf[i] = ToLowerAscii(b[i])
+        buf[i] = ascii.Lower(b[i])
     }
     return str.From(buf[..]) else { "" }
 }
@@ -129,21 +118,9 @@ DupUpper(a: &Arena, b: []u8): OutOfMemory!str from a {
 DupTitle(a: &Arena, b: []u8): OutOfMemory!str from a {
     buf := try a.Slice[u8](b.Len())
     for i in 0..b.Len() {
-        buf[i] = if i == 0 { ToUpperAscii(b[i]) } else { ToLowerAscii(b[i]) }
+        buf[i] = if i == 0 { ToUpperAscii(b[i]) } else { ascii.Lower(b[i]) }
     }
     return str.From(buf[..]) else { "" }
-}
-
-EqFold(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
-    for i in 0..a.Len() {
-        if ToLowerAscii(a[i]) != ToLowerAscii(b[i]) {
-            return false
-        }
-    }
-    return true
 }
 
 SplitSubtags(a: &Arena, tag: str): InvalidLocale|OutOfMemory![]str from a {
@@ -186,32 +163,32 @@ SplitSubtags(a: &Arena, tag: str): InvalidLocale|OutOfMemory![]str from a {
 // Irregular grandfathered BCP-47 tags mapped per RFC 5646 / UTS-35.
 MapGrandfathered(tag: str): ?str {
     b := tag.AsBytes()
-    if EqFold(b, "en-gb-oed".AsBytes()) { return some("en-GB-oxendict") }
-    if EqFold(b, "i-ami".AsBytes()) { return some("ami") }
-    if EqFold(b, "i-bnn".AsBytes()) { return some("bnn") }
-    if EqFold(b, "i-default".AsBytes()) { return some("en-x-i-default") }
-    if EqFold(b, "i-enochian".AsBytes()) { return some("und-x-i-enochian") }
-    if EqFold(b, "i-hak".AsBytes()) { return some("hak") }
-    if EqFold(b, "i-klingon".AsBytes()) { return some("tlh") }
-    if EqFold(b, "i-lux".AsBytes()) { return some("lb") }
-    if EqFold(b, "i-mingo".AsBytes()) { return some("see-x-i-mingo") }
-    if EqFold(b, "i-navajo".AsBytes()) { return some("nv") }
-    if EqFold(b, "i-pwn".AsBytes()) { return some("pwn") }
-    if EqFold(b, "i-tao".AsBytes()) { return some("tao") }
-    if EqFold(b, "i-tay".AsBytes()) { return some("tay") }
-    if EqFold(b, "i-tsu".AsBytes()) { return some("tsu") }
-    if EqFold(b, "sgn-be-fr".AsBytes()) { return some("sfb") }
-    if EqFold(b, "sgn-be-nl".AsBytes()) { return some("vgt") }
-    if EqFold(b, "sgn-ch-de".AsBytes()) { return some("sgg") }
-    if EqFold(b, "art-lojban".AsBytes()) { return some("jbo") }
-    if EqFold(b, "cel-gaulish".AsBytes()) { return some("xtg") }
-    if EqFold(b, "no-bok".AsBytes()) { return some("nb") }
-    if EqFold(b, "no-nyn".AsBytes()) { return some("nn") }
-    if EqFold(b, "zh-guoyu".AsBytes()) { return some("zh") }
-    if EqFold(b, "zh-hakka".AsBytes()) { return some("hak") }
-    if EqFold(b, "zh-min".AsBytes()) { return some("nan-x-zh-min") }
-    if EqFold(b, "zh-min-nan".AsBytes()) { return some("nan") }
-    if EqFold(b, "zh-xiang".AsBytes()) { return some("hsn") }
+    if ascii.EqualFold(b, "en-gb-oed".AsBytes()) { return some("en-GB-oxendict") }
+    if ascii.EqualFold(b, "i-ami".AsBytes()) { return some("ami") }
+    if ascii.EqualFold(b, "i-bnn".AsBytes()) { return some("bnn") }
+    if ascii.EqualFold(b, "i-default".AsBytes()) { return some("en-x-i-default") }
+    if ascii.EqualFold(b, "i-enochian".AsBytes()) { return some("und-x-i-enochian") }
+    if ascii.EqualFold(b, "i-hak".AsBytes()) { return some("hak") }
+    if ascii.EqualFold(b, "i-klingon".AsBytes()) { return some("tlh") }
+    if ascii.EqualFold(b, "i-lux".AsBytes()) { return some("lb") }
+    if ascii.EqualFold(b, "i-mingo".AsBytes()) { return some("see-x-i-mingo") }
+    if ascii.EqualFold(b, "i-navajo".AsBytes()) { return some("nv") }
+    if ascii.EqualFold(b, "i-pwn".AsBytes()) { return some("pwn") }
+    if ascii.EqualFold(b, "i-tao".AsBytes()) { return some("tao") }
+    if ascii.EqualFold(b, "i-tay".AsBytes()) { return some("tay") }
+    if ascii.EqualFold(b, "i-tsu".AsBytes()) { return some("tsu") }
+    if ascii.EqualFold(b, "sgn-be-fr".AsBytes()) { return some("sfb") }
+    if ascii.EqualFold(b, "sgn-be-nl".AsBytes()) { return some("vgt") }
+    if ascii.EqualFold(b, "sgn-ch-de".AsBytes()) { return some("sgg") }
+    if ascii.EqualFold(b, "art-lojban".AsBytes()) { return some("jbo") }
+    if ascii.EqualFold(b, "cel-gaulish".AsBytes()) { return some("xtg") }
+    if ascii.EqualFold(b, "no-bok".AsBytes()) { return some("nb") }
+    if ascii.EqualFold(b, "no-nyn".AsBytes()) { return some("nn") }
+    if ascii.EqualFold(b, "zh-guoyu".AsBytes()) { return some("zh") }
+    if ascii.EqualFold(b, "zh-hakka".AsBytes()) { return some("hak") }
+    if ascii.EqualFold(b, "zh-min".AsBytes()) { return some("nan-x-zh-min") }
+    if ascii.EqualFold(b, "zh-min-nan".AsBytes()) { return some("nan") }
+    if ascii.EqualFold(b, "zh-xiang".AsBytes()) { return some("hsn") }
     return none
 }
 
@@ -324,7 +301,7 @@ export Locale.Parse(
         if sb.Len() != 1 || !IsAlnum(sb[0]) {
             fail InvalidLocale
         }
-        sing := ToLowerAscii(sb[0])
+        sing := ascii.Lower(sb[0])
         if sing == b'x' {
             i += 1
             if i >= n {
