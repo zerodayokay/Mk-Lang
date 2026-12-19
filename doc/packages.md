@@ -173,7 +173,7 @@ const Package = pkg.Package(
 
 ### Kits and named collections
 
-See the [Kits overview](kits.md) for the catalog of bundled first-party kits (`ecmaregex`, `image`, `intl`, `mssql`, `pg`, `redis`, `sandbox`, `sqlite`).
+See the [Kits overview](kits.md) for the catalog of bundled first-party kits.
 
 - **First-party kits (`kit:`)**: release bundles carry `kits/` beside `bin/`. `mk kits` lists available kits, `MK_KITS` overrides the directory, and `--collection kits=<dir>` overrides it per command. Kits are read from disk offline and require no `pkg.sum` entry or `unsafe_deps` grant. A root manifest can redirect a kit to a local checkout via `replace: [pkg.Dep(name: "kit:image", path: "../my-image")]`.
 - **Named collections (`collection:`)**: declare `collections: [pkg.Collection(name: "team", path: "../libraries")]` in the root manifest, set `MK_COLLECTIONS=team=/path/to/libraries` (OS path-list separator), or pass `--collection team=./libraries` on the command line (CLI > environment > manifest). A `pkg.Dep(name: "u", collection: "team", path: "sub/units")` resolves `<team>/sub/units`; omitting `path:` defaults the subpath to `name`. `mk vendor` copies kits and collection packages, and the path dependencies they name inside their root, into `vendor/`, and writes each one's key (`kit:image`, `team:units`) in `vendor/index.txt`. A key does not name a machine's directory, so the project, with `vendor/`, builds offline on a machine that has neither `kits/` nor the collection.

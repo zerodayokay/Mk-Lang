@@ -337,7 +337,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.window`](window.md) | Native windows and their input events, on one window thread. Experimental |
 | [`std.x509`](x509.md) | Certificate parsing and verification. Experimental |
 
-The modules `std.core`, `std.rt`, `std.sys`, `std.task`, `std.target`, `std.simd.kernel`, `std.http.fields`, `std.http.h2`, `std.http.h3`, `std.sync.lead` and `std.net.pipe` are the library's own internals. A program cannot import them (E0202); what they export that you need is in the prelude or in `std.runtime`. `std.pkg` holds the types a `pkg.mk` manifest is written in, reached through the manifest's `pkg` name ([packages](../packages.md)). For first-party domain packages distributed alongside the toolchain (`ecmaregex`, `image`, `intl`, `mssql`, `pg`, `redis`, `sandbox`, `sqlite`), see the [Kits overview](../kits.md).
+The modules `std.core`, `std.rt`, `std.sys`, `std.task`, `std.target`, `std.simd.kernel`, `std.http.fields`, `std.http.h2`, `std.http.h3`, `std.sync.lead` and `std.net.pipe` are the library's own internals. A program cannot import them (E0202); what they export that you need is in the prelude or in `std.runtime`. `std.pkg` holds the types a `pkg.mk` manifest is written in, reached through the manifest's `pkg` name ([packages](../packages.md)). For first-party domain packages distributed alongside the toolchain, see the [Kits overview](../kits.md).
 
 ### Reading an API section
 

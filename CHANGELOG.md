@@ -27,6 +27,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- The website now publishes the guide for every bundled Kit. Package manifests determine the pages and navigation.
 - The sandbox Kit rejects an embedded NUL in a job name or Landlock path. Installing a Linux filter for another CPU fails before changing process state. Portable assembly for either CPU still works.
 - Cron rejects negative simulation seeds before conversion. Procman reports an invalid timeout before starting children when the duration would overflow.
 - The SQLite Kit exposes explicit initialization and distinguishes a query interruption from task cancellation.

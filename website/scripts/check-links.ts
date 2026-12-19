@@ -8,7 +8,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { WEBSITE_DIR } from '../.vitepress/sync.ts'
+import { kitNames, WEBSITE_DIR } from '../.vitepress/sync.ts'
 
 const DIST = join(WEBSITE_DIR, '.vitepress', 'dist')
 const BASE = process.env.MK_DOCS_BASE ?? '/'
@@ -85,6 +85,18 @@ for (const [, path] of sources) {
   const file = path.startsWith(BASE) && pageFor(path)
   if (!file || !readFileSync(file, 'utf8').trim()) problems.push(`llms.txt: missing page ${path}`)
 }
+// A missing page can otherwise go unnoticed when a README link falls back to GitHub.
+const reference = readFileSync(join(DIST, 'markdown', 'reference', 'index.md'), 'utf8')
+const catalog = readFileSync(join(DIST, 'markdown', 'reference', 'kits', 'index.md'), 'utf8')
+const published = new Set(sources.map(([, path]) => path))
+for (const name of kitNames()) {
+  const route = `reference/kits/${name}`
+  if (!pageFor(BASE + route)) problems.push(`missing Kit page: ${route}`)
+  if (!published.has(`${BASE}markdown/${route}.md`)) problems.push(`llms.txt: missing Kit ${name}`)
+  if (!reference.includes(`](./kits/${name})`)) problems.push(`reference: missing Kit link to ${name}`)
+  if (!catalog.includes(`](/${route})`)) problems.push(`catalog: missing local link to ${name}`)
+}
+
 const unique = [...new Set(problems)]
 console.log(`checked ${checked} internal links on ${files.length} pages`)
 if (unique.length) {

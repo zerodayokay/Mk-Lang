@@ -32,6 +32,10 @@ func TestBundledKitSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	index, err := os.ReadFile(filepath.Join(repo, "doc", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	manifests, err := filepath.Glob(filepath.Join(root, "*", "pkg.mk"))
 	if err != nil || len(manifests) == 0 {
 		t.Fatalf("no Kit manifests (%v)", err)
@@ -41,8 +45,11 @@ func TestBundledKitSources(t *testing.T) {
 		name := filepath.Base(dir)
 		t.Run(name, func(t *testing.T) {
 			path := "kits/" + name + "/README.md"
-			if !bytes.Contains(docs, []byte("../"+path)) || !bytes.Contains(docs, []byte("mk install --kit "+name)) {
+			if !bytes.Contains(docs, []byte("](../"+path+")")) || !bytes.Contains(docs, []byte("`mk install --kit "+name+"`")) {
 				t.Errorf("missing install instructions in doc/kits.md for %s", name)
+			}
+			if !bytes.Contains(index, []byte("](../"+path+")")) {
+				t.Errorf("missing link to %s in doc/README.md", path)
 			}
 			if len(bundle[path]) == 0 {
 				t.Errorf("missing %s", path)
