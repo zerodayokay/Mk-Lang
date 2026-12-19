@@ -3,7 +3,7 @@
 // weights, CLDR locale tailorings (including French backwards secondary weights),
 // numeric sorting, caseFirst, ignorePunctuation, and sensitivity modes.
 //
-// What: Usage, Sensitivity, CaseFirst, CollatorOptions, Collator (New, Compare).
+// What: Usage, Sensitivity, CaseFirst, CollatorOptions, Collator (New, Compare, SortKey).
 //
 // How: decomposes inputs via std.text.Normalize(Nfd), streams 3-level collation
 // elements from Provider.uca (tailorings -> contractions -> singles -> UCA
@@ -57,10 +57,7 @@ export CollatorOptions.Default(): CollatorOptions {
 /// Resolved UCA 16.0.0 + CLDR 47 `Intl.Collator`.
 export plain view struct Collator {
     prov: &blob.Provider
-    opts: CollatorOptions
-    tailor_off: int
-    tailor_cnt: int
-    backwards_secondary: bool
+    settings: Settings
 }
 
 // Searches UCA subtable 3 (tailorings) for `key`, returning (flags, rule_off, rule_cnt).
@@ -172,20 +169,21 @@ export Collator.New(
             back_sec = (tl.flags & 1) != 0
         }
     }
-    clean_opts := CollatorOptions(
-        usage: opts.usage,
-        sensitivity: opts.sensitivity,
-        ignore_punctuation: opts.ignore_punctuation,
-        numeric: opts.numeric,
-        case_first: opts.case_first,
-        collation: "",
-    )
     return Collator(
         prov: p,
-        opts: clean_opts,
-        tailor_off: t_off,
-        tailor_cnt: t_cnt,
-        backwards_secondary: back_sec,
+        settings: Settings(
+            version: p.version_hash,
+            minimal: p.is_minimal,
+            locale_idx: res.locale_idx,
+            usage: opts.usage,
+            sensitivity: opts.sensitivity,
+            ignore_punctuation: opts.ignore_punctuation,
+            numeric: opts.numeric,
+            case_first: opts.case_first,
+            tailor_off: t_off,
+            tailor_cnt: t_cnt,
+            backwards_secondary: back_sec,
+        ),
     )
 }
 
@@ -363,7 +361,7 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
         cp0 := cps[i]
 
         // 1. Numeric collation mode (`-u-kn` / `numeric: true`): encode integer runs by magnitude.
-        if self.opts.numeric && cp0 >= 0x30 && cp0 <= 0x39 {
+        if self.settings.numeric && cp0 >= 0x30 && cp0 <= 0x39 {
             run_start := i
             for i < n && cps[i] >= 0x30 && cps[i] <= 0x39 {
                 i += 1
@@ -378,8 +376,14 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
                 try out.Push(ColElem(p: 0x2200, s: 0x0020, t: 0x0002))
                 try out.Push(ColElem(p: 0x2201, s: 0x0020, t: 0x0002))
             } else {
-                // Clamp length prefix for huge numbers cleanly.
-                lcode := if sig_len > 250 { u16(250) } else { Trunc[u16](sig_len) }
+                // Each full block gets a continuation weight greater than
+                // any final length. A 251-digit run outranks 250 nines.
+                var left := sig_len
+                for left >= 250 {
+                    try out.Push(ColElem(p: 0x22FA, s: 0x0020, t: 0x0002))
+                    left -= 250
+                }
+                lcode := Trunc[u16](left)
                 try out.Push(ColElem(p: 0x2200 + lcode, s: 0x0020, t: 0x0002))
                 for k in nz..i {
                     try out.Push(ColElem(
@@ -393,12 +397,12 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
         }
 
         // 2. Active CLDR locale tailoring overrides (2-cp then 1-cp).
-        if self.tailor_cnt > 0 {
+        if self.settings.tailor_cnt > 0 {
             if i + 1 < n {
                 if ce := LookupTailorRule(
                     self.prov,
-                    self.tailor_off,
-                    self.tailor_cnt,
+                    self.settings.tailor_off,
+                    self.settings.tailor_cnt,
                     cp0,
                     cps[i + 1],
                 ) {
@@ -407,7 +411,13 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
                     continue
                 }
             }
-            if ce := LookupTailorRule(self.prov, self.tailor_off, self.tailor_cnt, cp0, 0) {
+            if ce := LookupTailorRule(
+                self.prov,
+                self.settings.tailor_off,
+                self.settings.tailor_cnt,
+                cp0,
+                0,
+            ) {
                 try out.Push(ce)
                 i += 1
                 continue
@@ -418,7 +428,7 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
         var matched_con := false
         if i + 2 < n {
             if c3 := LookupContract(self.prov, cp0, cps[i + 1], cps[i + 2]) {
-                if !(self.opts.ignore_punctuation && (c3.flags & 1) != 0) {
+                if !(self.settings.ignore_punctuation && (c3.flags & 1) != 0) {
                     for k in 0..c3.ce_cnt {
                         coff := ces_base + (c3.ce_off + k) * 6
                         try out.Push(ColElem(
@@ -437,7 +447,7 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
         }
         if i + 1 < n {
             if c2 := LookupContract(self.prov, cp0, cps[i + 1], 0) {
-                if !(self.opts.ignore_punctuation && (c2.flags & 1) != 0) {
+                if !(self.settings.ignore_punctuation && (c2.flags & 1) != 0) {
                     for k in 0..c2.ce_cnt {
                         coff := ces_base + (c2.ce_off + k) * 6
                         try out.Push(ColElem(
@@ -454,7 +464,7 @@ Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
 
         // 4. DUCET single codepoint.
         if sg := LookupSingle(self.prov, cp0) {
-            if !(self.opts.ignore_punctuation && (sg.flags & 1) != 0) {
+            if !(self.settings.ignore_punctuation && (sg.flags & 1) != 0) {
                 for k in 0..sg.ce_cnt {
                     coff := ces_base + (sg.ce_off + k) * 6
                     try out.Push(ColElem(
@@ -529,13 +539,13 @@ export Collator.Compare(&self, a: &Arena, x: str, y: str): OutOfMemory!int {
         iy += 1
     }
 
-    if self.opts.sensitivity == Sensitivity.Base {
+    if self.settings.sensitivity == Sensitivity.Base {
         return 0
     }
 
     // Level 2: Secondary weights (accents) for Accent and Variant sensitivity.
-    if self.opts.sensitivity == Sensitivity.Accent || self.opts.sensitivity == Sensitivity.Variant {
-        if self.backwards_secondary {
+    if self.settings.sensitivity == Sensitivity.Accent || self.settings.sensitivity == Sensitivity.Variant {
+        if self.settings.backwards_secondary {
             // French (fr-CA) backwards secondary ordering: scan non-zero secondary weights from end to start.
             var bx := cx.Len() - 1
             var by := cy.Len() - 1
@@ -573,24 +583,24 @@ export Collator.Compare(&self, a: &Arena, x: str, y: str): OutOfMemory!int {
         }
     }
 
-    if self.opts.sensitivity == Sensitivity.Accent {
+    if self.settings.sensitivity == Sensitivity.Accent {
         return 0
     }
 
     // Level 3: Tertiary weights (case & compatibility variants) for Case and Variant sensitivity.
-    case_only := self.opts.sensitivity == Sensitivity.Case
+    case_only := self.settings.sensitivity == Sensitivity.Case
     ix = 0
     iy = 0
     for {
         var tx: u16 = 0
         for ix < cx.Len() {
-            tx = AdjustTertiary(cx[ix], self.opts.case_first, case_only)
+            tx = AdjustTertiary(cx[ix], self.settings.case_first, case_only)
             ix += 1
             if tx != 0 { break }
         }
         var ty: u16 = 0
         for iy < cy.Len() {
-            ty = AdjustTertiary(cy[iy], self.opts.case_first, case_only)
+            ty = AdjustTertiary(cy[iy], self.settings.case_first, case_only)
             iy += 1
             if ty != 0 { break }
         }

@@ -6,6 +6,8 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `intl.collator` adds arena-backed sort keys for repeated comparisons. Keys check the provider version, data profile, locale and effective options before comparing. Numeric collation now orders runs beyond 250 digits by magnitude.
+- `kits/ecmaregex` adds `MatchesWtf8`, `MatchesUtf16` and a bounded `ExecAllWtf8Bounded` collector. Iteration reuses work storage across searches and copies each match into the caller’s arena. The optional Node comparison test reports completed comparisons and reasons for skipping inputs separately.
 - `std.cli` can generate parsers, help and Bash completions from one option table. Use `gen cli.Options` for commands, aliases, repeated values, constraints and explicit environment defaults. The file manager now uses this parser and accepts `--options` and `--completions`.
 - `Semaphore.AcquirePermit` and `TryAcquirePermit` return a linear `sync.Permit` on success. Releasing it returns the acquired weight once.
 - `fs.StageAtomic` streams into a temporary file in the destination directory. Commit distinguishes failure before publication from a directory sync failure after rename. Orderbook uses it for CSV and JSON output.
@@ -51,6 +53,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- `intl.number` rounds wide decimal increments, selects the requested precision and groups arbitrarily long integer displays. `DecVal.ParseExact` distinguishes invalid syntax and out-of-range values while preserving the public 800-digit layout.
 - Ready tasks can run even when their carrier stays busy and all peers keep yielding through the global queue. Scheduler rotation offers one waiting task at a time to those peers.
 - Tests infer errors from `try scope` and each checked copy of a `fields` loop. A `try scope` inside `defer` or `onerr` now reports E0806 before lowering.
 - A test can pass a function literal that uses `try` or `fail` without causing an internal compiler error. The test and each callback keep their own error sets.
