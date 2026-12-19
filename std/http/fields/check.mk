@@ -13,6 +13,8 @@
 // prohibitions, parses Content-Length and :status without overflow, and
 // compares :authority against Host using RFC 3986 scheme-based normalisation.
 
+import std.ascii
+
 /// One decoded header field whose name and value are UTF-8 views of an arena
 /// or FieldBlock.
 export struct FieldView {
@@ -135,27 +137,6 @@ IsConnectionField(name: str): bool {
     return name == "connection" || name == "proxy-connection" || name == "keep-alive" || name == "transfer-encoding" || name == "upgrade"
 }
 
-// AsciiLowerEq compares a and b ignoring ASCII case.
-AsciiLowerEq(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
-    for i in 0..a.Len() {
-        var ca := a[i]
-        var cb := b[i]
-        if ca >= b'A' && ca <= b'Z' {
-            ca += 32
-        }
-        if cb >= b'A' && cb <= b'Z' {
-            cb += 32
-        }
-        if ca != cb {
-            return false
-        }
-    }
-    return true
-}
-
 // ParseContentLength parses a non-negative decimal i64 content-length value.
 ParseContentLength(s: str): ?i64 {
     b := s.AsBytes()
@@ -272,7 +253,7 @@ SameAuthority(authority: str, host: str, scheme: str): bool {
     def := if scheme == "http" { 80 } else if scheme == "https" { 443 } else { -1 }
     a := SplitHostPort(authority, def) else return false
     h := SplitHostPort(host, def) else return false
-    return AsciiLowerEq(a.host, h.host) && a.port == h.port
+    return ascii.EqualFold(a.host, h.host) && a.port == h.port
 }
 
 // CheckFieldCommon validates byte rules, UTF-8, connection-specific headers,
@@ -518,16 +499,16 @@ export JoinCookies(b: &FieldBlock, out: mut []u8): ?int {
 /// proxy-connection, keep-alive, transfer-encoding, upgrade, te, and host.
 /// O(name); allocates nothing.
 export Sendable(name: []u8): bool {
-    return !AsciiLowerEq(name, "connection".AsBytes()) && !AsciiLowerEq(
+    return !ascii.EqualFold(name, "connection".AsBytes()) && !ascii.EqualFold(
         name,
         "proxy-connection".AsBytes(),
-    ) && !AsciiLowerEq(name, "keep-alive".AsBytes()) && !AsciiLowerEq(
+    ) && !ascii.EqualFold(name, "keep-alive".AsBytes()) && !ascii.EqualFold(
         name,
         "transfer-encoding".AsBytes(),
-    ) && !AsciiLowerEq(
+    ) && !ascii.EqualFold(
         name,
         "upgrade".AsBytes(),
-    ) && !AsciiLowerEq(name, "te".AsBytes()) && !AsciiLowerEq(name, "host".AsBytes())
+    ) && !ascii.EqualFold(name, "te".AsBytes()) && !ascii.EqualFold(name, "host".AsBytes())
 }
 
 /// Copies name lower-cased into out[0..name.Len()] (RFC 9113 8.2) and checks

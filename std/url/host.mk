@@ -12,6 +12,8 @@
 // percent-decoded domain and an opaque host's encoding. Numbers saturate at
 // 2^32, which every check below already refuses, so no input overflows.
 
+import std.ascii
+
 // HostValue is a host as the parser builds it: Host over byte views, and
 // an IPv6 address as its eight pieces.
 enum HostValue {
@@ -49,7 +51,7 @@ ParseHost(a: &Arena, input: []u8, opaque: bool): Error|OutOfMemory!HostValue fro
     // no forbidden domain code point is its own percent-decoding and its
     // own domain: one pass over a table decides it, and the passes of the
     // general case below are skipped.
-    var ascii: []u8 = input
+    var domain_bytes: []u8 = input
     if IsPlainDomain(input) {
         if !IdnaAsciiAllowed(input) {
             fail IdnaUnsupported
@@ -58,15 +60,15 @@ ParseHost(a: &Arena, input: []u8, opaque: bool): Error|OutOfMemory!HostValue fro
         // Steps 4 and 5: the domain is the percent-decoding of input.
         domain := try PercentDecodeBytes(a, input)
         // Steps 6 and 7: the domain parser with beStrict false.
-        ascii = try ParseDomain(a, domain)
+        domain_bytes = try ParseDomain(a, domain)
     }
     // Step 8: a domain ending in a number is an IPv4 address or nothing.
-    if EndsInNumber(ascii) {
-        addr := ParseIpv4(ascii) else fail BadHost
+    if EndsInNumber(domain_bytes) {
+        addr := ParseIpv4(domain_bytes) else fail BadHost
         return HostValue.Ipv4(addr)
     }
     // Step 9.
-    return HostValue.Domain(name: ascii)
+    return HostValue.Domain(name: domain_bytes)
 }
 
 // IsPlainDomain is whether input is non-empty and holds no '%', no ASCII
@@ -103,14 +105,14 @@ const NotPlain: [256]u8 = NotPlainTable()
 // domain code point. O(n); allocates at most n bytes in a for an ASCII
 // domain.
 ParseDomain(a: &Arena, domain: []u8): Error|OutOfMemory![]u8 from a, domain {
-    var ascii := true
+    var all_ascii := true
     for c in domain {
         if c >= 0x80 {
-            ascii = false
+            all_ascii = false
         }
     }
     var result: []u8 = domain
-    if ascii {
+    if all_ascii {
         if !IdnaAsciiAllowed(domain) {
             fail IdnaUnsupported
         }
@@ -204,7 +206,7 @@ EndsInNumber(s: []u8): bool {
     // Step 5.
     var digits := true
     for c in last {
-        if !IsDigit(c) {
+        if !ascii.IsDigit(c) {
             digits = false
         }
     }
@@ -367,11 +369,11 @@ ParseIpv6(s: []u8): ?[8]u16 {
                         return none
                     }
                 }
-                if p >= n || !IsDigit(s[p]) {
+                if p >= n || !ascii.IsDigit(s[p]) {
                     return none
                 }
                 var v4 := -1
-                for p < n && IsDigit(s[p]) {
+                for p < n && ascii.IsDigit(s[p]) {
                     d := int(s[p] - b'0')
                     if v4 < 0 {
                         v4 = d

@@ -47,10 +47,10 @@ func isStdInternal(path string) bool { return slices.Contains(stdInternal, path)
 // module table.
 // An import of one that this std does not provide is E0202 reason
 // not-implemented, with its row named in the message.
-var section17Modules = []string{"std.atomic", "std.big", "std.build", "std.cli", "std.codegen", "std.coll", "std.compress", "std.crypto",
-	"std.csv", "std.db.sqlite", "std.derive", "std.dl", "std.dyn", "std.encoding", "std.encoding.cjk", "std.fs", "std.hash", "std.http",
+var section17Modules = []string{"std.ascii", "std.atomic", "std.big", "std.binary", "std.build", "std.cli", "std.codegen", "std.coll", "std.compress", "std.crypto",
+	"std.csv", "std.db.sqlite", "std.decimal", "std.derive", "std.dl", "std.dyn", "std.encoding", "std.encoding.cjk", "std.fs", "std.hash", "std.http",
 	"std.json", "std.linux", "std.log", "std.math", "std.mem", "std.net", "std.proc", "std.quic", "std.regex", "std.runtime", "std.sim", "std.sync",
-	"std.term", "std.testing", "std.text", "std.time", "std.time.tzdata", "std.tls", "std.url", "std.vm", "std.websocket", "std.x509"}
+	"std.term", "std.testing", "std.text", "std.time", "std.time.tzdata", "std.tls", "std.url", "std.uuid", "std.vm", "std.websocket", "std.x509"}
 
 // stdLayout is the fixed part of std's module table:
 // the directories that are never a module under their own path.

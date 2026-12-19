@@ -11,6 +11,7 @@
 // allocates solely in the caller's &Arena. Connection dialing and startup
 // authentication live in handshake.mk.
 
+import std.binary
 import std.time
 
 // OwnedNotification stores an async NotificationResponse on the connection Heap.
@@ -361,31 +362,21 @@ AppendDataRow(
     max_cols: int,
     cells: mut List[?[]u8],
 ): Error!void {
-    if body.Len() < 2 {
-        fail Protocol(detail: "truncated DataRow")
-    }
-    ncols := int(GetBeI16(body, 0))
+    count := binary.Big.I16(body, 0) else fail Protocol(detail: "truncated DataRow")
+    ncols := int(count)
     if ncols < 0 || ncols > max_cols || ncols != expected_cols {
         fail Protocol(detail: "DataRow column count mismatch")
     }
     copy := try a.BytesUninit(body.Len())
     copy.CopyFrom(body)
-    buf := copy[..]
-    var pos := 2
+    var cur := binary.Cursor.New(copy[2..], binary.Big)
     for _ in 0..ncols {
-        if pos + 4 > buf.Len() {
-            fail Protocol(detail: "truncated DataRow cell length")
-        }
-        flen := int(GetBeI32(buf, pos))
-        pos += 4
-        if flen == -1 {
+        size := cur.I32() else fail Protocol(detail: "truncated DataRow cell length")
+        if size == -1 {
             try cells.Push(none)
         } else {
-            if flen < 0 || pos + flen > buf.Len() {
-                fail Protocol(detail: "invalid DataRow cell length")
-            }
-            try cells.Push(some(buf[pos..pos + flen]))
-            pos += flen
+            field := cur.Take(int(size)) else fail Protocol(detail: "invalid DataRow cell length")
+            try cells.Push(some(field))
         }
     }
 }
@@ -966,11 +957,7 @@ export CancelToken.Cancel(&self, h: &Heap, io: Io): Error!void {
     var a := try Arena.New(h)
     defer a.Free()
     c := try DialTarget(&a, io, self.HostStr(), self.port, self.timeout)
-    var pkt: [16]u8 = [0; 16]
-    PutBe32(mut pkt[..], 0, 16)
-    PutBe32(mut pkt[..], 4, PgCancelRequestCode)
-    PutBe32(mut pkt[..], 8, Trunc[u32](self.backend_pid))
-    PutBe32(mut pkt[..], 12, Trunc[u32](self.secret_key))
+    pkt := CancelPacket(self.backend_pid, self.secret_key)
     c.WriteAll(io, &pkt) else e {
         c.Abandon()
         fail e

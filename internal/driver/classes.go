@@ -31,6 +31,7 @@ const (
 // Provisional items inside a Stable module (proc.Pty, net.Transport) are a
 // reference fact, not a module's class.
 var moduleClasses = []struct{ path, class, why string }{
+	{"std.decimal", ClassProvisional, ""},
 	{"std.dl", ClassProvisional, ""},
 	{"std.free", ClassProvisional, ""},
 	{"std.gpu", ClassExperimental, "its API may change before stabilisation"},

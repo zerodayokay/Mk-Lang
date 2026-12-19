@@ -11,6 +11,7 @@
 // tzdata.Database. Files are read through the Io's own open, size and read
 // entries, so a Sim's empty disk finds nothing.
 
+import std.ascii
 import std.core
 import std.rt
 
@@ -48,7 +49,7 @@ ValidName(name: str): bool {
             continue
         }
         c := b[i]
-        if !IsAlpha(c) && !IsDigit(c) && c != b'.' && c != b'_' && c != b'+' && c != b'-' {
+        if !ascii.IsAlpha(c) && !ascii.IsDigit(c) && c != b'.' && c != b'_' && c != b'+' && c != b'-' {
             return false
         }
     }

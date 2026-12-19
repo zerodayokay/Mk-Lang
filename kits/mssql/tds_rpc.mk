@@ -260,12 +260,17 @@ AppendRpcParam(
             }
         }
         .Date(v) {
+            days := try SqlDateToTdsDays(v)
             try AppendParamHeader(a, buf, name, status_flags)
             try PushU8(buf, TdsDate)
             try PushU8(buf, 3)
-            try EncodeTdsDate(buf, v)
+            try EncodeTdsDate(buf, days)
         }
         .DateTime2(v) {
+            if v.hour > 23 || v.minute > 59 || v.second > 59 || v.nanos >= 1_000_000_000 {
+                fail Protocol(detail: "invalid DATETIME2 clock")
+            }
+            days := try SqlDateToTdsDays(SqlDate(year: v.year, month: v.month, day: v.day))
             sc := if v.scale > 7 { u8(7) } else { v.scale }
             try AppendParamHeader(a, buf, name, status_flags)
             try PushU8(buf, TdsDateTime2)
@@ -273,17 +278,14 @@ AppendRpcParam(
             tlen := TdsTimeByteLen(sc)
             try PushU8(buf, Trunc[u8](tlen + 3))
             try EncodeTdsTime(buf, v.hour, v.minute, v.second, v.nanos, sc)
-            try EncodeTdsDate(buf, SqlDate(year: v.year, month: v.month, day: v.day))
+            try EncodeTdsDate(buf, days)
         }
         .DateTimeOffset(v) {
-            sc := if v.scale > 7 { u8(7) } else { v.scale }
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsDateTimeOffset)
-            try PushU8(buf, sc)
-            tlen := TdsTimeByteLen(sc)
-            try PushU8(buf, Trunc[u8](tlen + 5))
-            // Convert local wall time to UTC before writing TDS wire bytes!
-            utc := ShiftCivilMinutes(
+            // Validate the local time and its UTC date before writing the header.
+            if v.nanos >= 1_000_000_000 {
+                fail Protocol(detail: "invalid DATETIMEOFFSET fraction")
+            }
+            utc := try ShiftCivilMinutes(
                 v.year,
                 v.month,
                 v.day,
@@ -292,8 +294,15 @@ AppendRpcParam(
                 v.second,
                 -i32(v.offset_minutes),
             )
+            days := try SqlDateToTdsDays(utc.date)
+            sc := if v.scale > 7 { u8(7) } else { v.scale }
+            try AppendParamHeader(a, buf, name, status_flags)
+            try PushU8(buf, TdsDateTimeOffset)
+            try PushU8(buf, sc)
+            tlen := TdsTimeByteLen(sc)
+            try PushU8(buf, Trunc[u8](tlen + 5))
             try EncodeTdsTime(buf, utc.hour, utc.minute, utc.second, v.nanos, sc)
-            try EncodeTdsDate(buf, utc.date)
+            try EncodeTdsDate(buf, days)
             try PushU16LE(buf, Trunc[u16](v.offset_minutes))
         }
     }

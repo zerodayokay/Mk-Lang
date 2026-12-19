@@ -9,6 +9,7 @@
 // to the end of the connection (RFC 9112 6.3). At most MaxInterim interim
 // 1xx replies are skipped. Only http:// URLs: Fetch has no TLS.
 
+import std.ascii
 import std.net
 
 // MaxInterim is the most interim 1xx replies Fetch reads before the final
@@ -79,7 +80,7 @@ export Fetch(
             fail BadRequest(offset: j)
         }
         for x in colon + 1..j {
-            if !IsDigit(u[x]) {
+            if !ascii.IsDigit(u[x]) {
                 fail BadRequest(offset: x)
             }
         }

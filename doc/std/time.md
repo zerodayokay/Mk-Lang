@@ -1,6 +1,6 @@
 # std.time
 
-`std.time` measures time and works with dates. It has three kinds of value: `Instant`, a reading of the monotonic clock for measuring how long something takes; `Duration`, a span of nanoseconds; and `Time`, an instant on the wall clock for dates and timestamps. Zones (`Zone`) turn a `Time` into the local date and back, from the system's zone database or from the one built into `std.time.tzdata`. The parsers read RFC 3339 timestamps, HTTP dates and durations such as `"1.5s"`.
+`std.time` measures time and works with dates. Use `Instant` and `Duration` to measure elapsed time, `Time` for a timestamp and `CivilDate` for a calendar day. A `Zone` turns a `Time` into local fields and back using the system's zone database or the one built into `std.time.tzdata`. The parsers read RFC 3339 timestamps, HTTP dates and durations such as `"1.5s"`.
 
 Read the [library guide](README.md) first.
 
@@ -14,6 +14,7 @@ import std.time
 - [The main pieces](#the-main-pieces)
 - [Instants and durations](#instants-and-durations)
 - [Wall-clock time](#wall-clock-time)
+- [Calendar days](#calendar-days)
 - [Dates and zones](#dates-and-zones)
 - [Finding a zone](#finding-a-zone)
 - [std.time.tzdata](#stdtimetzdata)
@@ -33,6 +34,8 @@ import std.time
 | The date and time now | `Wall`, which returns a `Time` |
 | A `Time` from Unix seconds | `FromUnix`; back with `Time.Unix`, `Time.UnixNanos` |
 | Move a `Time`, or subtract two | `Time.Add`, `Time.Sub` |
+| Validate a calendar date or move by whole days | `CivilDate.New`, `CivilDate.AddDays` |
+| Convert a date to and from days since 1970-01-01 | `CivilDate.Days`, `CivilDate.FromDays` |
 | The civil date of a `Time` in a zone | `Time.In`, which returns a `Date` |
 | A `Time` from a civil date in a zone | `FromDate`, or `Date.Time` without checks |
 | Get a zone | `Zone.Utc`, `Zone.Fixed`, `Zone.Load`, `Zone.Local`, `Zone.FromTzif` |
@@ -55,6 +58,42 @@ A `Time` is UTC nanoseconds since the Unix epoch in an `i64`, from 1677-09-21T00
 - `Add`, `Sub` and `FromUnix` saturate at the ends of the range. `FromDate` and the parsers fail outside it. None of them wraps or panics.
 - Leap seconds are not represented: a minute always has 60 seconds, and a second of 60 does not parse.
 - `Wall(io)` reads the OS's clock, which can jump when the system's time is set.
+
+## Calendar days
+
+Use `CivilDate` for a due date, a database date or a day on a schedule. It holds a day in the proleptic Gregorian calendar without a clock time, UTC offset or zone. The calendar extends the Gregorian leap-year rule backward through year 0 (1 BCE), a leap year. Year −1 (2 BCE) comes just before it.
+
+`CivilDate.New(year, month, day)` accepts every `i32` year, months 1 through 12 and days 1 through the month's length. `Fields()` returns those three numbers. `DaysInMonth()` returns 28 to 31, and `Weekday()` counts Sunday as 0 through Saturday as 6, like `Date.weekday`.
+
+`Days()` counts from 1970-01-01, the zero value. For example, 1969-12-31 is day −1. `CivilDate.FromDays(n)` accepts `MinCivilDay` (−784,353,015,833, January 1 of year −2,147,483,648) through `MaxCivilDay` (784,351,576,776, December 31 of year 2,147,483,647), inclusive.
+
+`AddDays(delta)` moves forward or backward by calendar days. An invalid date, day count or result outside the supported years fails with `time.OutOfRange`, even at either end of `i64`. No operation carries invalid fields, wraps or changes its input. A date is a plain value with `Eq`, `Ord` and `Hash`. All its operations take constant time and allocate nothing.
+
+```mk
+// verdict: ok
+import std.time
+
+export Main(sys: &System): time.OutOfRange|WriteError!void {
+    march := try time.CivilDate.New(2000, 3, 1)
+    leap := try march.AddDays(-1)
+    (year, month, day) := leap.Fields()
+    try sys.Print("{year}-{month:02}-{day:02}\n", (year, month, day))
+
+    last := try time.CivilDate.New(-1, 12, 31)
+    next := try last.AddDays(1)
+    Assert(next.Fields().year == 0)
+    _ = time.CivilDate.New(1900, 2, 29) else e {
+        try sys.Print("{e}\n", (e))
+    }
+}
+```
+
+```text
+2000-02-29
+OutOfRange
+```
+
+To schedule the same hour tomorrow, get today's fields with `t.In(&z)`, advance the date with `AddDays(1)`, then pass the new fields and desired hour to `FromDate`. A zone transition may skip or repeat that hour. Adding `Hours(24)` to the original instant instead counts elapsed time.
 
 ## Dates and zones
 
@@ -286,6 +325,84 @@ A zone name that is not one or more segments of ASCII letters, digits,
 '.', '_', '+' and '-' joined by '/', with no segment "." or "..", at most
 255 bytes; checked before any file is opened.
 
+### `CivilDate`
+
+```
+export struct CivilDate
+```
+
+A date in the proleptic Gregorian calendar, with no time of day or zone.
+Every i32 year is supported, including year 0 (1 BCE). The zero value
+is 1970-01-01. Plain, Eq, Ord and Hash, ordered by day.
+
+### `CivilDate.AddDays`
+
+```
+export CivilDate.AddDays(self, delta: i64): OutOfRange!CivilDate
+```
+
+- Errors: OutOfRange
+
+The date delta calendar days later, or earlier for a negative delta.
+OutOfRange if the result would leave the i32 years, for any i64 delta.
+O(1), no allocation.
+
+### `CivilDate.Days`
+
+```
+export CivilDate.Days(self): i64
+```
+
+Whole calendar days since 1970-01-01, negative before that date.
+O(1), no allocation.
+
+### `CivilDate.DaysInMonth`
+
+```
+export CivilDate.DaysInMonth(self): int
+```
+
+The number of days in this date's month, 28 to 31. O(1), no allocation.
+
+### `CivilDate.Fields`
+
+```
+export CivilDate.Fields(self): (year: i32, month: int, day: int)
+```
+
+The year, month (1 to 12) and day of the month (from 1).
+O(1), no allocation.
+
+### `CivilDate.FromDays`
+
+```
+export CivilDate.FromDays(days: i64): OutOfRange!CivilDate
+```
+
+- Errors: OutOfRange
+
+The date a signed number of days from 1970-01-01. OutOfRange below
+MinCivilDay or above MaxCivilDay. O(1), no allocation.
+
+### `CivilDate.New`
+
+```
+export CivilDate.New(year: i32, month: int, day: int): OutOfRange!CivilDate
+```
+
+- Errors: OutOfRange
+
+The given calendar date. OutOfRange if month is outside 1 to 12 or
+day is outside 1 to the month's length. O(1), no allocation.
+
+### `CivilDate.Weekday`
+
+```
+export CivilDate.Weekday(self): int
+```
+
+The weekday, 0 for Sunday through 6 for Saturday. O(1), no allocation.
+
 ### `Database`
 
 ```
@@ -463,6 +580,14 @@ it, so a cancelled scope or a lack of memory there gives none. It
 allocates the name in a, and the zone file in a sub-arena of a, freed
 before it returns.
 
+### `MaxCivilDay`
+
+```
+export const MaxCivilDay: i64 = 784_351_576_776
+```
+
+Last day accepted by CivilDate.FromDays, December 31 of year 2147483647.
+
 ### `Micros`
 
 ```
@@ -480,6 +605,14 @@ export Millis(n: i64): Duration
 
 The Duration of n milliseconds. Panics (code 1) when n * 1e6 leaves i64.
 O(1).
+
+### `MinCivilDay`
+
+```
+export const MinCivilDay: i64 = -784_353_015_833
+```
+
+First day accepted by CivilDate.FromDays, January 1 of year -2147483648.
 
 ### `Minutes`
 
@@ -533,8 +666,8 @@ export error OutOfRange
 ```
 
 A field outside its range (month 1 to 12, day 1 to the month's length,
-hour 0 to 23, minute and second 0 to 59, nanos 0 to 999,999,999), or an
-instant outside Time's range.
+hour 0 to 23, minute and second 0 to 59, nanos 0 to 999,999,999), a day
+outside CivilDate's range or an instant outside Time's range.
 
 ### `ParseDuration`
 

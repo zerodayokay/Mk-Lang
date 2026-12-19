@@ -12,27 +12,27 @@
 // declarations only, so it needs no unsafe_modules entry.
 
 /// Of is r's address as a raw pointer. Safe.
-export Of[T](r: &T): *T
+export noalloc Of[T](r: &T): *T
 /// OfMut is r's address as a raw pointer to write through. Safe.
-export OfMut[T](r: mut T): *T
+export noalloc OfMut[T](r: mut T): *T
 /// Null is the null pointer. Null[void]() is a null *void. Safe.
-export Null[T](): *T
+export noalloc Null[T](): *T
 /// IsNull reports whether p is null. Safe.
-export IsNull[T](p: *T): bool
+export noalloc IsNull[T](p: *T): bool
 /// Same reports whether a and b hold the same address. Safe.
 export Same[T](a: *T, b: *T): bool
 /// Offset is p moved by n elements of T, n times T's size in bytes; n
 /// may be negative. Needs unsafe.
-export Offset[T](p: *T, n: int): *T
+export noalloc Offset[T](p: *T, n: int): *T
 // The natural name is Cast, but Cast is a universe name (E0102), so
 // the item is PtrCast, and eval also answers to the key std.raw.Cast.
 /// PtrCast is p as a pointer to U, at the same address. T or U may be
 /// void: PtrCast[T, void](p) is p as C's untyped `void *`. Needs unsafe.
-export PtrCast[T, U](p: *T): *U
+export noalloc PtrCast[T, U](p: *T): *U
 
 /// Read loads a T from p, which must be aligned to AlignOf[T](). Needs
 /// unsafe.
-export Read[T](p: *T): T
+export noalloc Read[T](p: *T): T
 /// ReadUnaligned loads an integer T from p, at any alignment; any other
 /// T is E0701. Needs unsafe.
 export ReadUnaligned[T: Plain](p: *T): T
@@ -72,10 +72,10 @@ export StrData(s: str): *u8
 export Str(p: *u8, n: int): str
 
 /// Addr is p's address as an integer. Safe.
-export Addr[T](p: *T): uint
+export noalloc Addr[T](p: *T): uint
 /// FromAddr is the address a as a pointer to T, which may be void. Needs
 /// unsafe.
-export FromAddr[T](a: uint): *T
+export noalloc FromAddr[T](a: uint): *T
 
 /// Forget ends x, a linear value too, without releasing what it owns.
 /// Needs unsafe.
@@ -109,9 +109,9 @@ export struct Atomic[T: Plain] {
 /// New is an Atomic that holds x.
 export Atomic[T].New(x: T): Atomic[T]
 /// Load reads the word.
-export Atomic[T].Load(&self): T
+export noalloc Atomic[T].Load(&self): T
 /// Store writes x.
-export Atomic[T].Store(&self, x: T)
+export noalloc Atomic[T].Store(&self, x: T)
 /// Add adds x, wrapping, and gives the old value. T must be an integer
 /// (E0701).
 export Atomic[T].Add(&self, x: T): T
@@ -133,7 +133,7 @@ export Fence()
 // stdForwardsRawOrder). AddOrd to XorOrd need an integer T and wrap.
 /// LoadOrd reads the word with order o: relaxed, acquire, sequentially
 /// consistent or unordered.
-export Atomic[T].LoadOrd(&self, const o: u8): T
+export noalloc Atomic[T].LoadOrd(&self, const o: u8): T
     requires o == 0 || o == 1 || o == 4 || o == 5
 /// StoreOrd writes x with order o: relaxed, release, sequentially
 /// consistent or unordered.

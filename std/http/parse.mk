@@ -5,7 +5,7 @@
 // What: ReadRequest; ParseHead and ReadHead, the head parser Serve, Fetch
 // and the Client share; ReadBody, ReadChunked and ChunkStep for bodies;
 // FieldEnd, the vectorized field-value scan; and the byte predicates
-// IsTchar, IsAlpha, IsDigit and HexVal.
+// IsTchar and HexVal.
 //
 // How: picohttpparser's single pass over one buffer, every field a view of
 // it, strict where llhttp's strict mode is (CRLF only, no obs-fold, no
@@ -25,6 +25,7 @@
 // Reader.Until, and Serve finds a line's LF with simd.IndexByte (HeadScan,
 // serve.mk).
 
+import std.ascii
 import std.core
 import std.raw
 import std.rt
@@ -456,7 +457,7 @@ ParseHead(a: &Arena, text: str into a, reply: bool, base: int): Error!Head from 
             fail BadRequest(offset: base + i)
         }
         i += 1
-        if n - i < 3 || b[i] < 0x31 || b[i] > 0x39 || !IsDigit(b[i + 1]) || !IsDigit(b[i + 2]) {
+        if n - i < 3 || b[i] < 0x31 || b[i] > 0x39 || !ascii.IsDigit(b[i + 1]) || !ascii.IsDigit(b[i + 2]) {
             fail BadRequest(offset: base + i)
         }
         status = int(b[i] - 0x30) * 100 + int(b[i + 1] - 0x30) * 10 + int(b[i + 2] - 0x30)
@@ -621,7 +622,7 @@ Version(b: []u8, i: int, base: int): Error!int {
 // b[s..e] (RFC 3986 3.1: ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )), or -1.
 SchemeEnd(b: []u8, s: int, e: int): int {
     var i := s
-    for i < e && (IsAlpha(b[i]) || i > s && (IsDigit(b[i]) || b[i] == 0x2B || b[i] == 0x2D || b[i] == 0x2E)) {
+    for i < e && (ascii.IsAlpha(b[i]) || i > s && (ascii.IsDigit(b[i]) || b[i] == 0x2B || b[i] == 0x2D || b[i] == 0x2E)) {
         i += 1
     }
     if i == s || e - i < 3 || b[i] != Colon || b[i + 1] != 0x2F || b[i + 2] != 0x2F {
@@ -639,7 +640,7 @@ ParseLength(v: []u8): int {
     var x := 0
     for i in 0..v.Len() {
         c := v[i]
-        if !IsDigit(c) {
+        if !ascii.IsDigit(c) {
             return -1
         }
         d := int(c - 0x30)
@@ -775,32 +776,16 @@ Utf8Bad(b: []u8): int {
 
 // IsTchar: a token character (RFC 9110 5.6.2).
 IsTchar(c: u8): bool {
-    if IsAlpha(c) || IsDigit(c) {
+    if ascii.IsAlpha(c) || ascii.IsDigit(c) {
         return true
     }
     return c == 0x21 || c >= 0x23 && c <= 0x27 || c == 0x2A || c == 0x2B || c == 0x2D || c == 0x2E || c == 0x5E || c == 0x5F || c == 0x60 || c == 0x7C || c == 0x7E
 }
 
-IsAlpha(c: u8): bool {
-    return c >= 0x61 && c <= 0x7A || c >= 0x41 && c <= 0x5A
-}
-
-IsDigit(c: u8): bool {
-    return c >= 0x30 && c <= 0x39
-}
-
 // HexVal is c's value as a hex digit, or -1.
 HexVal(c: u8): int {
-    if IsDigit(c) {
-        return int(c - 0x30)
-    }
-    if c >= 0x61 && c <= 0x66 {
-        return int(c - 0x61) + 10
-    }
-    if c >= 0x41 && c <= 0x46 {
-        return int(c - 0x41) + 10
-    }
-    return -1
+    v := ascii.HexValue(c) else return -1
+    return int(v)
 }
 
 // CancelCheck is the cancellation point for a call that may make no

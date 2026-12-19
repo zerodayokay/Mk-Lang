@@ -26,6 +26,8 @@ func TestAtomicClausesImplyRaw(t *testing.T) {
 		return strings.ReplaceAll(string(b), "\r\n", "\n")
 	}
 	order, raw := read("atomic/order.mk"), read("raw/raw.mk")
+	// An allocation guarantee leaves the order parameter and its clause unchanged.
+	raw = strings.ReplaceAll(raw, "\nexport noalloc ", "\nexport ")
 	// std.atomic's predicates, as order.mk writes their bodies.
 	preds := map[string]struct {
 		body string

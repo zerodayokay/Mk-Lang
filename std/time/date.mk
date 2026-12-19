@@ -147,18 +147,11 @@ export FromDate(
     nanos: int,
     z: &Zone,
 ): Error!Time {
-    y := Cast[i64](year)
-    if month < 1 || month > 12 || day < 1 || day > DaysIn(y, month) {
-        fail OutOfRange
-    }
+    date := try CivilDate.New(year, month, day)
     if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 || nanos < 0 || nanos > 999_999_999 {
         fail OutOfRange
     }
-    local := DaysFromCivil(
-        y,
-        month,
-        day,
-    ) * SecondsPerDay + Cast[i64](hour * 3600 + minute * 60 + second)
+    local := date.Days() * SecondsPerDay + Cast[i64](hour * 3600 + minute * 60 + second)
     if local < LocalLow || local > LocalHigh {
         fail OutOfRange
     }

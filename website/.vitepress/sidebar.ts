@@ -5,8 +5,8 @@ type Sidebar = DefaultTheme.SidebarMulti
 
 /** The standard library, grouped by what a module is for. */
 const STD_GROUPS: [string, string[]][] = [
-  ['Core', ['core', 'mem', 'coll', 'math', 'big', 'hash']],
-  ['Text and data', ['text', 'regex', 'encoding', 'json', 'csv', 'compress', 'url', 'time']],
+  ['Core', ['core', 'mem', 'coll', 'math', 'decimal', 'big', 'ascii', 'binary', 'hash']],
+  ['Text and data', ['text', 'regex', 'encoding', 'json', 'csv', 'compress', 'url', 'uuid', 'time']],
   ['Files, network and processes', ['fs', 'net', 'http', 'websocket', 'quic', 'tls', 'x509', 'crypto', 'proc', 'term', 'cli', 'log', 'sqlite']],
   ['Graphics and windows', ['gpu', 'image', 'window']],
   ['Concurrency and runtime', ['sync', 'atomic', 'runtime', 'simd']],

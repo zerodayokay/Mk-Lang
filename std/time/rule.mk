@@ -10,6 +10,8 @@
 // an instant's UTC year as Go's time.tzset does, so its offsets agree with
 // the oracle's.
 
+import std.ascii
+
 // The kinds of Rule.
 const RuleNone: u8 = 0
 const RuleFixed: u8 = 1
@@ -110,7 +112,7 @@ RuleScan.Name(mut self): bool {
         var j := self.i + 1
         for j < s.Len() && s[j] != b'>' {
             c := s[j]
-            if !IsAlpha(c) && !IsDigit(c) && c != b'+' && c != b'-' {
+            if !ascii.IsAlpha(c) && !ascii.IsDigit(c) && c != b'+' && c != b'-' {
                 return false
             }
             j += 1
@@ -122,7 +124,7 @@ RuleScan.Name(mut self): bool {
         return true
     }
     var j := self.i
-    for j < s.Len() && IsAlpha(s[j]) {
+    for j < s.Len() && ascii.IsAlpha(s[j]) {
         j += 1
     }
     if j - self.i < 3 {
@@ -161,7 +163,7 @@ RuleScan.Num(mut self, lo: int, hi: int, max: int): ?int {
     s := self.s
     var v := 0
     var k := 0
-    for self.i < s.Len() && k < hi && IsDigit(s[self.i]) {
+    for self.i < s.Len() && k < hi && ascii.IsDigit(s[self.i]) {
         v = v * 10 + int(s[self.i] - b'0')
         self.i += 1
         k += 1
@@ -215,14 +217,6 @@ RuleScan.Date(mut self): ?RuleDate {
         d.secs = t
     }
     return some(d)
-}
-
-IsAlpha(c: u8): bool {
-    return (c >= b'a' && c <= b'z') || (c >= b'A' && c <= b'Z')
-}
-
-IsDigit(c: u8): bool {
-    return c >= b'0' && c <= b'9'
 }
 
 // DayOfYear is the zero-based day of year y that d names.

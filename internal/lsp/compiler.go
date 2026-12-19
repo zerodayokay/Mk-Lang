@@ -276,14 +276,16 @@ func (s *Server) compilerHover(r *root, c cursor, off int) (hover, bool) {
 			}
 		}
 		var cands []string
+		shortMod := lastSegment(hit.Module)
 		if owner != "" {
+			// A module can reuse a prelude receiver name. Try the
+			// precise reference before its unqualified spelling.
+			if shortMod != "" {
+				cands = append(cands, shortMod+"."+owner+"."+hit.Name)
+			}
 			cands = append(cands, owner+"."+hit.Name)
 		}
-		if hit.Module != "" {
-			shortMod := hit.Module
-			if dot := strings.LastIndexByte(shortMod, '.'); dot >= 0 {
-				shortMod = shortMod[dot+1:]
-			}
+		if shortMod != "" {
 			cands = append(cands, shortMod+"."+hit.Name)
 		}
 		cands = append(cands, hit.Name)
@@ -291,6 +293,11 @@ func (s *Server) compilerHover(r *root, c cursor, off int) (hover, bool) {
 		surfaced := false
 		for _, cand := range cands {
 			if sd, ok := surfaceFor(cand); ok {
+				// A short name can belong to a different module when
+				// the reference lists only one of two namesakes.
+				if sd.Module != "" && hit.Module != "" && sd.Module != hit.Module {
+					continue
+				}
 				d, surfaced = sd, true
 				break
 			}
@@ -299,7 +306,7 @@ func (s *Server) compilerHover(r *root, c cursor, off int) (hover, bool) {
 			addPara(surfaceMarkdown(d))
 		}
 		if hit.Kind != driver.SymItem && (owner != "" || afterDot(c)) {
-			if ctx := s.methodContextOpt(c, owner, hit.Name, !surfaced); ctx != "" {
+			if ctx := s.methodContextOpt(c, owner, hit.Name, !surfaced && hit.Module == ""); ctx != "" {
 				b.WriteString(ctx)
 			}
 		}
