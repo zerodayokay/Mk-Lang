@@ -34,7 +34,7 @@ Every command reads the files it is given in order, or standard input when there
 | `width` | Each line's width in terminal columns; `--max` only the widest; `--clusters` shows the grapheme clusters in UAX 29's notation (`÷ 0065 × 0301 ÷`) |
 | `columns` | Lines up separated fields (`--separator`, a tab by default) into columns by display width, so CJK and combining text align |
 | `sort` | Stable sort by the line or a field (`--key`, `--separator`), folded (`--fold`) or numeric (`--numeric`); `--reverse`, `--unique`, `--zero` for NUL-ended records, `--memory` to bound the bytes held |
-| `uniq` | Drops adjacent repeats, or every repeat with `--global`; `--count`, `--repeated`, `--single`, `--fold`, `--key` |
+| `uniq` | Drops adjacent repeats, or every repeat with `--global`, keeping first occurrences in order. Supports `--count`, `--repeated`, `--single`, `--fold`, `--key`, `--separator` and `--zero` |
 | `wc` | Lines, words, scalars (`--chars`), bytes, grapheme clusters and the widest line |
 | `grep` | Lines that match a regular expression (RE2 syntax), with `--ignore-case`, `--invert`, `--count`, `--line-number`, `--only`, `--group`, `--replace`, `--fixed` and `--flush` |
 | `utf16` | `encode` and `decode` between UTF-8 and UTF-16, little- or big-endian, with or without a byte order mark, or as hex code units |
@@ -54,8 +54,9 @@ Its expected outputs are the sources' own columns, break marks, names and mappin
 
 ## Design
 
-- Lines of any length are read in chunks with `Reader.Read` and checked as UTF-8 as they arrive, so an invalid byte is reported with its line number after the lines before it are written. Records ended by a byte come from `Reader.Until`, joined across reads.
-- Each line is processed in a scratch arena reset after it, so memory stays at the longest line; `sort --memory` bounds the whole input with a `mem.Fixed` budget.
+- `LineSource` reads chunks with `Reader.Read` and checks UTF-8 as it arrives. It reports an invalid byte with its line number after returning the preceding lines. Newline searches resume at the first unsearched byte, and the reader compacts the unfinished line only before a refill. This keeps the work linear even when a long line arrives one byte at a time. Records ended by a byte come from `Reader.Until`, joined across reads.
+- Processing a line uses a scratch arena reset after each line. Its space depends on the longest line. `sort --memory` bounds the whole input with a `mem.Fixed` budget.
+- `uniq --global` probes a `Map[str, int]` with the line or field, folded in scratch when requested. A hit only increments a count. A miss retains the first spelling in input order and stores its index in the map. An unfolded key borrows that spelling, and a folded key gets its own copy. Retained entries grow with the distinct keys and their first lines. `HashKey.New` gives the map a fresh key per run, so the program can hash file input without relying on a predictable hash. Only the list determines output order.
 - Normalization, folding, width and segmentation come from `std.text`; `grep` compiles with `std.regex`; `convert` streams through `std.encoding`'s decoders a piece at a time.
 - One `ForEach` drives every command over its inputs and keeps the worst exit status.
 
@@ -103,13 +104,18 @@ Words.Next(mut self): ?str from self.text
 Scalars.Next(mut self): ?char
 Slice[T].SortStable(mut self, a: &Alloc, const less: fn(&T, &T): bool): OutOfMemory!void
 Slice[T].SortStableInPlace(mut self, const less: fn(&T, &T): bool)
-Slice[T].Search[K](&self, key: &K, const less: fn(&T, &K): bool): int
 List[T].New(a: &Arena): List[T]
 List[T].Push(mut self, x: T into self): OutOfMemory!void
 List[T].Len(&self): int
 List[T].Clear(mut self)
-List[T].Insert(mut self, i: int, x: T into self): OutOfMemory!void
+List[T].Reserve(mut self, n: int): OutOfMemory!void
 List[T].Done(self): mut []T
+HashKey.New(io: Io): Canceled!HashKey
+Map[K, V].New(a: &Arena): Map[K, V]
+Map[K, V].NewKeyed(a: &Arena, key: HashKey): Map[K, V]
+Map[K, V].Entry(mut self, k: &K): MapEntry[K, V] from self, k
+MapEntry[K, V].Value(mut self): ?mut V from self
+MapEntry[K, V].Insert(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 Text.New(a: &Arena): Text
 Text.Push(mut self, s: str): OutOfMemory!void
 Text.PushChar(mut self, c: char): OutOfMemory!void

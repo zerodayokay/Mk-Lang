@@ -1,7 +1,7 @@
 // Why: lines of any length, checked as UTF-8 as they arrive.
 // What: LineSource and its helpers.
-// How: chunks from Reader.Read; a line ends at `\n` with a `\r` before it
-// dropped, and an invalid byte is reported with its line number.
+// How: search each new chunk once and compact pending text only at refill.
+// Drop a `\r` before `\n` and report invalid bytes with their line number.
 
 /// Lines of one input of any length, read in chunks with `Reader.Read`.
 /// A line ends at `\n`, and a `\r` before it is dropped; a last line with no
@@ -11,6 +11,8 @@ export view struct LineSource {
     reader: mut Reader
     chunk: mut []u8
     pending: Text
+    // first unconsumed byte in pending
+    start: int
     // bytes of a scalar cut by the end of the last chunk, never more than 3
     carry: [4]u8
     carried: int
@@ -25,20 +27,17 @@ export view struct LineSource {
 
 /// A source over `reader` with a read buffer of `size` bytes, at least 4.
 /// Allocates the buffer and the pending text in `a`.
-export LineSource.New(a: &Arena, reader: mut Reader, size: int): OutOfMemory!LineSource from a, reader {
+export LineSource.New(
+    a: &Arena,
+    reader: mut Reader,
+    size: int,
+): OutOfMemory!LineSource from a, reader {
     chunk := try a.Slice[u8](if size < 4 { 4 } else { size })
     return LineSource(
-        reader: reader,
-        chunk: chunk,
+        reader,
+        chunk,
         pending: Text.New(a),
-        carry: [0; 4],
-        carried: 0,
-        eof: false,
-        bad: 0,
-        line: 0,
-        bytes: 0,
-        newlines: 0,
-        returns: 0,
+        ..zero
     )
 }
 
@@ -46,16 +45,25 @@ export LineSource.New(a: &Arena, reader: mut Reader, size: int): OutOfMemory!Lin
 /// Fails with `BadUtf8` on a line that is not UTF-8 and with `ReadError`
 /// when the reader does. O(line length) amortised; allocates the line in `a`.
 export LineSource.Next(mut self, a: &Arena): Error!?str from a {
+    return try self.NextWith(a, fn(s: str): ?int { return s.Find("\n") })
+}
+
+// Specialize the search so a test can count how many bytes it examines.
+LineSource.NextWith(mut self, a: &Arena, const find: fn(str): ?int): Error!?str from a {
+    // scan is relative to the current line, so it survives compaction.
+    // Fill appends complete scalars only, keeping scan on a UTF-8 boundary.
+    var scan := 0
     for {
-        text := self.pending.Str()
-        if i := text.Find("\n") {
-            var line := text[..i]
-            if line.EndsWith("\r") {
-                line = line[..line.Len() - 1]
+        text := self.pending.Str()[self.start..]
+        if offset := find(text[scan..]) {
+            i := scan + offset
+            cr := text[..i].EndsWith("\r")
+            line := if cr { text[..i - 1] } else { text[..i] }
+            copy := try a.Dup(line)
+            if cr {
                 self.returns += 1
             }
-            copy := try a.Dup(line)
-            self.pending.Drain(i + 1)
+            self.start += i + 1
             self.line += 1
             self.newlines += 1
             return some(copy)
@@ -69,8 +77,14 @@ export LineSource.Next(mut self, a: &Arena): Error!?str from a {
             }
             copy := try a.Dup(text)
             self.pending.Clear()
+            self.start = 0
             self.line += 1
             return some(copy)
+        }
+        scan = text.Len()
+        if self.start > 0 {
+            self.pending.Drain(self.start)
+            self.start = 0
         }
         try self.Fill()
     }
@@ -87,6 +101,7 @@ export LineSource.Counts(&self): (bytes: int, newlines: int, returns: int) {
     return (bytes: self.bytes, newlines: self.newlines, returns: self.returns)
 }
 
+// Called only after all complete lines in pending have been returned.
 LineSource.Fill(mut self): Error!void {
     for i in 0..self.carried {
         self.chunk[i] = self.carry[i]
@@ -95,7 +110,7 @@ LineSource.Fill(mut self): Error!void {
     if n == 0 {
         self.eof = true
         if self.carried > 0 {
-            fail BadUtf8(line: self.line + 1 + Count(self.pending.Str(), b'\n'))
+            fail BadUtf8(line: self.line + 1)
         }
         return
     }
@@ -105,7 +120,7 @@ LineSource.Fill(mut self): Error!void {
     body := self.chunk[..total - keep]
     s := str.From(body) else {
         (lines, start) := BadLine(body)
-        self.bad = self.line + 1 + Count(self.pending.Str(), b'\n') + lines
+        self.bad = self.line + 1 + lines
         self.eof = true
         // the lines before the bad one are UTF-8, so they are still returned
         try self.pending.Push(str.From(body[..start]) else { "" })
@@ -141,21 +156,10 @@ BadLine(bytes: []u8): (lines: int, start: int) {
     var n := 0
     for i, b in bytes {
         if b == b'\n' {
-            _ = str.From(bytes[start..i]) else { return (lines: n, start: start) }
+            _ = str.From(bytes[start..i]) else return (lines: n, start)
             n += 1
             start = i + 1
         }
     }
-    return (lines: n, start: start)
-}
-
-/// How many times `b` occurs in `s`.
-Count(s: str, b: u8): int {
-    var n := 0
-    for x in s.AsBytes() {
-        if x == b {
-            n += 1
-        }
-    }
-    return n
+    return (lines: n, start)
 }
