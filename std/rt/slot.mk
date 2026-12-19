@@ -95,6 +95,10 @@ var Regions: RegionTable = RegionTable(r: [
     Zero[RegionWords]()], lazy: raw.Atomic[u32].New(0), top_fn: raw.Atomic[u64].New(0),
     base_fn: raw.Atomic[u64].New(0))
 
+// SlotTop may run while recording a typed error. Use the same checked
+// function type when storing and loading the lazy lookup.
+type SlotTopFn = noalloc fn(uint): uint
+
 /// SlotTop is the top of the slot holding a, or 0 when a is in no slot. Two
 /// unsigned compares and a shift per region.
 /// Allocates nothing.
@@ -114,7 +118,7 @@ export SlotTop(a: uint): uint {
     var w := Regions.top_fn.Load()
     if w != 0 {
         unsafe "the word holds SlotTopLazy's fn value (EnsureRegion)" {
-            f := raw.Read(raw.PtrCast[u64, fn(uint): uint](raw.OfMut(mut w)))
+            f := raw.Read(raw.PtrCast[u64, SlotTopFn](raw.OfMut(mut w)))
             return f(a)
         }
     }
@@ -125,7 +129,7 @@ export SlotTop(a: uint): uint {
 // (EnsureRegion pushes each class it reserves): a chain, not a loop over
 // every class, so no compiler unrolls it into every program's code
 // (hello's size budget).
-SlotTopLazy(a: uint): uint {
+noalloc SlotTopLazy(a: uint): uint {
     // Edge: EnsureRegion stores a class's words and next before the head
     // that names it, so a class read from the list comes with its words.
     var i := Trunc[int](Regions.lazy.Load())
@@ -613,12 +617,12 @@ SlotBaseLazy(top: uint): uint {
 /// under its lock, after the first Bytes region is on the list.
 /// O(1); allocates nothing.
 export LazyLookups() {
-    var t: fn(uint): uint = SlotTopLazy
+    var t: SlotTopFn = SlotTopLazy
     var b: fn(uint): uint = SlotBaseLazy
     unsafe "t and b are fn values; the words hold their bytes" {
         // Edge: after the list's head (EnsureRegion), so a call through a
         // word walks a list whose words are stored.
         Regions.base_fn.Store(raw.Read(raw.PtrCast[fn(uint): uint, u64](raw.Of(&b))))
-        Regions.top_fn.Store(raw.Read(raw.PtrCast[fn(uint): uint, u64](raw.Of(&t))))
+        Regions.top_fn.Store(raw.Read(raw.PtrCast[SlotTopFn, u64](raw.Of(&t))))
     }
 }

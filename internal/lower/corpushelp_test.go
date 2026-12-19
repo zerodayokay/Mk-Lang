@@ -590,21 +590,17 @@ func corpusPrelude(t testing.TB) string {
 		b.WriteString("export " + l + "\n")
 	}
 	core = strings.Replace(core, fakeSystem, "", 1)
-	// The iterators' fields as std lays them out, so the
-	// surface's `from self.text` and `from self.map` clauses resolve.
+	// The text iterators' fields as std lays them out, so the surface's
+	// `from self.text` clauses resolve.
 	for _, r := range [][2]string{
 		{"export struct Lines {}\n", "export view struct Lines {\n\ttext: str\n\tpos: int\n}\n"},
 		{"export struct Split {}\n", "export view struct Split {\n\ttext: str\n\tpos: int\n}\n"},
 		{"export struct Words {}\n", "export view struct Words {\n\ttext: str\n\tpos: int\n}\n"},
 		{"export struct Scalars {}\n", "export view struct Scalars {\n\ttext: str\n\tpos: int\n}\n"},
-		{"export view struct MapIter[K, V] {\n\tk: *K\n\tv: *V\n}\n", "export view struct MapIter[K, V] {\n\tmap: &Map[K, V]\n\ti: int\n}\n"},
-		{"export view struct TextMapIter[V] {\n\tp: *V\n}\n", "export view struct TextMapIter[V] {\n\tmap: &TextMap[V]\n\ti: int\n}\n"},
 		// std's enums, and Format for every integer width std implements it for.
 		{"export enum Arch { A }\n", "export enum Arch { X64\n\tArm64\n\tRiscv64 }\n"},
 		{"export enum Os { A }\n", "export enum Os { Linux\n\tWindows\n\tMacos\n\tFreestanding }\n" +
 			"impl Format for i32 {\n\tFormat(&self, w: mut Writer): WriteError!void {\n\t}\n}\n"},
-		// std's Hash, which a key type's impl must match (E0707).
-		{"export interface Hash {}\n", "export interface Hash {\n\tHash(&self, h: mut Hasher)\n}\n"},
 		// Limits and StackSize as std declares them, and a Mutex word whose
 		// name does not fold to the method Lock's.
 		{"export struct Limits {}\n", "export struct Limits {\n\texport tasks: int\n\texport stack: StackSize\n}\n"},
@@ -644,8 +640,8 @@ func corpusPrelude(t testing.TB) string {
 }
 
 // freeImplOf turns a surface line `HeapList[T].Free(self, a: &Alloc)` into
-// the unbounded impl std writes for it (`impl[T] Free for HeapList[T]`),
-// as internal/check's corpus prelude does.
+// the impl std writes for it (`impl[T] Free for HeapList[T]`). HeapMap
+// keeps its key bounds on the impl.
 func freeImplOf(l string) (string, bool) {
 	const tail = ".Free(self, a: &Alloc)"
 	if !strings.HasSuffix(l, tail) {
@@ -655,6 +651,9 @@ func freeImplOf(l string) (string, bool) {
 	gens := ""
 	if i := strings.IndexByte(typ, '['); i >= 0 {
 		gens = typ[i:]
+	}
+	if typ == "HeapMap[K, V]" {
+		gens = "[K: Hash + Eq, V]"
 	}
 	return "impl" + gens + " Free for " + typ + " {\n\tFree(self, a: &Alloc) {\n\t}\n}\n", true
 }

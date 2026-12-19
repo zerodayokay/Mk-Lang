@@ -19,6 +19,17 @@ export Main(sys: &System): binary.Bounds!void {
 }
 ```
 
+A checked fixed-width read can be part of a `noalloc` function. The compiler checks both the normal return and the path that records and propagates `Bounds`. This promise says nothing about other effects such as a scheduler wait.
+
+```mk
+// verdict: ok
+import std.binary
+
+noalloc PacketLength(header: []u8): binary.Bounds!u32 {
+    return try binary.Big.U32(header, 1)
+}
+```
+
 ## Read consecutive fields
 
 A `Cursor` starts at offset zero. Each successful read advances `Position()` and reduces `Remaining()` by the field width. `Take(n)` borrows exactly the next `n` bytes. Pass that slice to another cursor to keep an inner parser inside the field.

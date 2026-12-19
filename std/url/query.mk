@@ -14,6 +14,7 @@
 // malformed sequence to one U+FFFD, three bytes, for at least one escape).
 // The serializer sizes its output, then writes it.
 
+import std.ascii
 import std.encoding
 import std.rt
 
@@ -105,7 +106,7 @@ FormText(a: &Arena, bytes: []u8): OutOfMemory!str from a, bytes {
 // or digit, '*', '-', '.' or '_', the bytes outside the
 // application/x-www-form-urlencoded percent-encode set.
 FormKeeps(c: u8): bool {
-    return IsAlpha(c) || IsDigit(c) || c == b'*' || c == b'-' || c == b'.' || c == b'_'
+    return ascii.IsAlpha(c) || ascii.IsDigit(c) || c == b'*' || c == b'-' || c == b'.' || c == b'_'
 }
 
 // FormLen is the length of s serialized.

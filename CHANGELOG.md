@@ -6,15 +6,26 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
-- `Set.Len` and `Set.Iter` expose the member count and borrowed members. Both B-tree maps add endpoints, `Ensure` and immutable and mutable ranges with open or closed bounds.
+- `std.ascii` classifies letters and digits, reads hexadecimal digits and compares byte slices with ASCII case folding. The five operations also work at compile time.
+- `std.decimal` stores an exact signed coefficient with a scale of 0 through 18. It checks parsing, rounding, arithmetic and rescaling. Orderbook prices and the SQL Server money codec now use it.
+- `std.time.CivilDate` checks Gregorian dates and day arithmetic independently of time zones and instants.
+- `std.uuid` supports grouped and compact UUIDs, network-order bytes and caller-buffer formatting. PostgreSQL and SQL Server retain their existing APIs and wire formats.
+- `tools/stdprofile` compares function entry counts in Mk profiles, reports added or removed symbols and changed counter layouts and checks a per-symbol growth budget.
 - `std.binary` reads and writes signed and unsigned integers at unaligned offsets in either byte order. A borrowed cursor and a caller-buffer writer leave their position unchanged on bounds errors.
+- `Set.Len` and `Set.Iter` expose the member count and borrowed members. Both B-tree maps add endpoints, `Ensure` and immutable and mutable ranges with open or closed bounds.
 
 ### Fixed
 
-- Orderbook includes the last representable price in book and volume bands. Notes statistics retain each distinct tag once.
-- The kvd snapshot reader rejects invalid indexes and oversized offsets before conversion, and reads signed timestamps before the Unix epoch.
+- `http.Dispatch` now returns status 400 for incomplete percent escapes in a route parameter when the caller builds the request directly.
+- A typed failure or `try` in a `noalloc` function no longer loses its allocation guarantee to the runtime’s error trace. The compiler checks the trace hooks and their lazy slot lookup.
+- SQL Server rejects timestamps whose clock fields exceed a day or whose wire length disagrees with the declared type or precision. Invalid parameters fail before the driver sends a request.
+- Cron resolves skipped dates at the transition and omits unrepresentable instants. SQL Server rejects out-of-range dates and invalid local clock fields and offsets.
+- Library hovers omit reference table cells and keep the visible text of Markdown links.
 - The standard library reference and editor hovers include the missing public declarations, effects and constraints for arena checkpoints, atomic byte access and runtime roots.
 - `kits/pg` rejects hyphens in place of UUID digits. Malformed input returns `Protocol` from `ParseUuid` and `TypeMismatch` from `Row.Uuid`.
+- `tools/gate` discovers `testing.FuzzSys` and local `std.testing` fuzz targets, selects the host’s std modules with their saved inputs and checks the number of callbacks.
+- The kvd snapshot reader rejects invalid indexes and oversized offsets before conversion, and reads signed timestamps before the Unix epoch.
+- Orderbook includes the last representable price in book and volume bands. Notes statistics retain each distinct tag once.
 
 ## 0.14.1 (2026-12-18)
 

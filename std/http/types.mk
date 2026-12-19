@@ -7,6 +7,8 @@
 // How: every str and slice in a Request or Reply is a view of the arena it
 // was read into, so the records own nothing.
 
+import std.ascii
+
 /// The HTTP version a request came over or a reply was read over. Open:
 /// later versions are added.
 export open enum HttpVersion {
@@ -114,22 +116,5 @@ Lookup(hs: []Header, name: str): ?str from hs {
 
 // EqFold compares a and b with ASCII letters folded to lower case.
 EqFold(a: str, b: str): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
-    x := a.AsBytes()
-    y := b.AsBytes()
-    for i in 0..x.Len() {
-        if Lower(x[i]) != Lower(y[i]) {
-            return false
-        }
-    }
-    return true
-}
-
-Lower(c: u8): u8 {
-    if c >= 0x41 && c <= 0x5A {
-        return c + 0x20
-    }
-    return c
+    return ascii.EqualFold(a.AsBytes(), b.AsBytes())
 }

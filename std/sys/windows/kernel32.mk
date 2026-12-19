@@ -86,7 +86,7 @@ extern GetConsoleScreenBufferInfo(h: uint, info: *u8): i32
 extern GetCurrentDirectoryW(size: u32, buf: *u16): u32
 extern GetCurrentProcess(): uint
 extern GetCurrentProcessId(): u32
-extern GetCurrentThreadId(): u32
+extern noalloc GetCurrentThreadId(): u32
 extern GetCurrentThreadStackLimits(low: *uint, high: *uint)
 extern GetDynamicTimeZoneInformation(info: *u8): u32
 extern GetEnvironmentStringsW(): *u16

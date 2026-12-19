@@ -29,6 +29,8 @@ import std.linux
 
 `Syscall` and `Syscall0`..`Syscall5` are callable only inside an `unsafe "reason" { }` block (E1101): the meaning of each argument, and whether the call is safe, are the system call's. The module that holds the block is listed in the manifest's `unsafe_modules` (E1102, [grants for unsafe code](../packages.md#11-grants-for-unsafe-code)).
 
+The [`noalloc` guarantee](../reference.md#effect-guarantees) covers Mk allocator calls and task storage. It places no limit on memory mappings or other resources a system call can request from the kernel.
+
 ## Targets
 
 `std.linux` exists on `x86_64-linux` and `aarch64-linux` only. On any other target, its import is E0202 at the import (`reason: target-selected`), even in code that never runs there.

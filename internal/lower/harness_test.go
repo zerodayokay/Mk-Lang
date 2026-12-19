@@ -28,10 +28,10 @@ import (
 // generator API's names (Gen, Type, Code, ...) and HashKey are left out, as
 // internal/resolve's helpers_test.go leaves them.
 var preludeNames = []string{"Alloc", "Arch", "Arena", "Box", "Canceled", "Cell", "Chan", "Chunks", "ChunksMut", "Closed", "Eq",
-	"Format", "Free", "Guard", "Hash", "Hasher", "Heap", "HeapList", "HeapMap", "HeapText", "Io", "Limits", "Lines",
-	"List", "Map", "MapIter", "Mutex", "Ord", "Os", "OutOfMemory", "ParseError", "Path", "Print", "ReadError",
+	"Format", "Free", "Guard", "Hash", "Hasher", "Heap", "HeapList", "HeapMap", "HeapMapEntry", "HeapText", "Io", "Limits", "Lines",
+	"List", "Map", "MapEntry", "MapIter", "Mutex", "Ord", "Os", "OutOfMemory", "ParseError", "Path", "Print", "ReadError",
 	"Reader", "Replace", "Scalars", "Scope", "Set", "Slice", "Split", "StackSize", "Swap", "System", "TargetInfo", "Text",
-	"TextMap", "TextMapIter", "Utf8Error", "Words", "WriteError", "Writer"}
+	"TextMap", "TextMapEntry", "TextMapIter", "Utf8Error", "Words", "WriteError", "Writer"}
 
 // fakePrelude declares every prelude name but Path, as resolve's harness does,
 // with field shapes close enough to std for the kind rules: Cell[T] holds a
@@ -46,14 +46,19 @@ func fakePrelude() string {
 		"HeapList":    "[T] { p: *T; n: int }",
 		"List":        "[T] { p: *T; n: int }",
 		"Guard":       "[T] { p: *T }",
-		"HeapMap":     "[K, V] { k: *K; v: *V }",
-		"Map":         "[K, V] { k: *K; v: *V }",
-		"MapIter":     "[K, V] { k: *K; v: *V }",
+		"HeapMap":     "[K: Hash + Eq, V] { t: Table[K, V]; owner: *Alloc; mk: [0]&K; mv: [0]&V }",
+		"Map":         "[K: Hash + Eq, V] { t: Table[K, V]; alloc: &Alloc }",
+		"MapIter":     "[K, V] { map: &Table[K, V]; i: int }",
 		"Set":         "[T] { p: *T }",
-		"TextMap":     "[V] { p: *V }",
-		"TextMapIter": "[V] { p: *V }",
+		"TextMap":     "[V] { t: Table[TextKey, V]; owner: *Alloc; marker: [0]&V }",
+		"TextMapIter": "[V] { map: &Table[TextKey, V]; i: int }",
 		"Scope":       " { words: [16]u64 }",
 		"Arena":       " { p: *u8; n: int }",
+		// Entries borrow the table exclusively and keep the lookup key.
+		// Their methods and flows come from the reference surface.
+		"MapEntry":     "[K: Hash + Eq, V] { map: mut Table[K, V]; alloc: &Alloc; key: &K }",
+		"HeapMapEntry": "[K: Hash + Eq, V] { map: mut Table[K, V]; owner: *Alloc; key: &K }",
+		"TextMapEntry": "[V] { map: mut Table[TextKey, V]; owner: *Alloc; key: str }",
 		// std/core/mem_views.mk's fields, so the surface's `from self.xs`
 		// and `from self.ptr` resolve.
 		"Chunks":    "[T] { xs: []T; pos: int; n: int }",
@@ -63,8 +68,8 @@ func fakePrelude() string {
 		// a verdict-ok block's body never reaches lower.
 		"TargetInfo": " { export arch: Arch; export os: Os; export pointer_bytes: int }",
 	}
-	views := map[string]bool{"Arena": true, "Box": true, "HeapList": true, "List": true, "HeapMap": true,
-		"Map": true, "MapIter": true, "Set": true, "TextMap": true, "TextMapIter": true, "HeapText": true,
+	views := map[string]bool{"Arena": true, "Box": true, "HeapList": true, "List": true, "HeapMapEntry": true,
+		"Map": true, "MapEntry": true, "MapIter": true, "Set": true, "TextMapEntry": true, "TextMapIter": true, "HeapText": true,
 		"Guard": true, "Scope": true, "Chunks": true, "ChunksMut": true}
 	for _, n := range preludeNames {
 		switch n {
@@ -78,7 +83,7 @@ func fakePrelude() string {
 		case "Ord":
 			b.WriteString("export interface Ord {\n\tLess(&self, other: &Self): bool\n}\n")
 		case "Hash":
-			b.WriteString("export interface Hash {}\n")
+			b.WriteString("export interface Hash {\n\tHash(&self, h: mut Hasher)\n}\n")
 		case "Free":
 			// The release protocol, in the shape check keys the release
 			// bounds on.
@@ -104,7 +109,9 @@ func fakePrelude() string {
 				body = " {}"
 			}
 			kw := ""
-			if views[n] {
+			if n == "HeapMap" || n == "TextMap" {
+				kw = "linear view "
+			} else if views[n] {
 				kw = "view "
 			}
 			// One field per line (the parser's E0101 otherwise).
@@ -112,6 +119,16 @@ func fakePrelude() string {
 			fmt.Fprintf(&b, "export %sstruct %s%s\n", kw, n, body)
 		}
 	}
+	// Entries and iterators borrow the map's table. Only the pointers
+	// matter for its kind here.
+	b.WriteString("struct Table[K, V] {\n\tk: *K\n\tv: *V\n}\n")
+	b.WriteString("struct TextKey {\n\tp: *u8\n\tn: u64\n}\n")
+	// The corpus uses str, u64, int and &int as map keys.
+	for _, t := range []string{"str", "u64", "int"} {
+		fmt.Fprintf(&b, "impl Hash for %s {\n\tHash(&self, h: mut Hasher) {\n\t}\n}\n", t)
+	}
+	b.WriteString("impl[T: Hash] Hash for &T {\n\tHash(&self, h: mut Hasher) {\n\t}\n}\n")
+	b.WriteString("impl[T: Eq] Eq for &T {\n\tEq(&self, other: &&T): bool {\n\t\treturn true\n\t}\n}\n")
 	// Duration.Nanos as std/core declares it (the cookbook's retry doubles
 	// a wait).
 	b.WriteString("export struct Duration {}\nexport Duration.Nanos(self): i64\nexport struct IoTable {}\n")

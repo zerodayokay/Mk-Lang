@@ -45,6 +45,9 @@ var allModulesUses = map[string]string{
 	"std.runtime": "m: runtime.FaultKind",
 	"std.vm":      "n: vm.Prot",
 	"std.binary":  "o: binary.Order",
+	"std.uuid":    "p: uuid.Uuid",
+	"std.decimal": "q: decimal.Decimal",
+	"std.ascii":   "r: u8",
 }
 
 func allModulesProgram(t *testing.T) string {
@@ -80,6 +83,7 @@ func allModulesProgram(t *testing.T) string {
 	if usedCodegen {
 		body = "    if codegen.IsKeyword(\"if\") {\n        return math.Sqrt(g)\n    }\n    return math.Sqrt(g)\n"
 	}
+	body = "    _ = ascii.IsDigit(r)\n" + body
 	return strings.Join(imports, "\n") + deriveDecl + "\n\nUse(" + strings.Join(params, ", ") + "): f64 {\n" + body + "}\n\nexport Main(sys: &System) {\n}\n"
 }
 
@@ -259,10 +263,10 @@ func publicNames(t *testing.T) (total int, per map[string]int) {
 // The counts cover the prelude, its members and userModules, including
 // exported fields, variants and interface methods.
 //
-// Prelude 73, core 335, atomic 101, binary 38, cli 5, codegen 5, coll 241, derive 3,
-// fs 125, hash 46, linux 90, log 45, math 149, mem 102, net 198, proc 80,
-// runtime 102, sync 41, time 63, vm 69.
-const stdPublicNameBudget = 1911
+// Prelude 73, core 335, ascii 5, atomic 101, binary 38, cli 5, codegen 5, coll 241,
+// decimal 20, derive 3, fs 125, hash 46, linux 90, log 45, math 149, mem 102, net 198, proc 80,
+// runtime 102, sync 41, time 73, uuid 12, vm 69.
+const stdPublicNameBudget = 1958
 
 // TestStdPublicNameBudget: what user code can name stays within
 // stdPublicNameBudget public names; the test reports the count.

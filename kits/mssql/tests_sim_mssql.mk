@@ -470,6 +470,18 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
         Assert(conn.ServerName() == "MockSQL")
         Assert(conn.PacketSize() == 512)
 
+        // A bad local clock must not send an RPC or poison the connection.
+        stamp := SqlDateTime2(year: 2000, month: 1, day: 1, hour: 24, ..zero)
+        invalid := [Param.DateTime2(v: stamp)]
+        var refused := false
+        _ = conn.Exec(a, io, "SELECT @p1", &invalid) else e {
+            refused = match e {
+                Protocol(..) { true }
+                _ { false }
+            }
+        }
+        Assert(refused && m.rpc_sp_executesql.Load() == 0)
+
         // 2. Parameterized sp_executesql RPC with >1024B payload (triggers multi-packet split!).
         var big_txt := Text.New(a)
         for _ in 0..400 {

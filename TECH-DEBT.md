@@ -6,6 +6,7 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Medium
 
+- **Value module tests (2026-12-19).** The exhaustive `std.ascii` byte and pair checks run through `mk test` but have no routine Go runner. Check the other new value modules and count executed Mk blocks when adding the runner (#120).
 - **C objects (saved temporaries).** With `-save-temps` and source-based coverage (`-fprofile-instr-generate -fcoverage-mapping`), the private unit work path is recorded in the coverage mapping. As a result:
   - objects and link keys differ between two builds of the same package;
   - static-function profile names carry the absolute source path (`__profc_V_\...\x.c_sfn`).
@@ -17,7 +18,6 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
   - The executable's `DW_AT_dwo_name` points into the deleted work directory.
 
   Found 2026-12-03.
-- **Buffered transports (2026-12-19).** `doc/reference.md` describes `BufferedTransport` and `FillBufferedConn` as provisional. The stability table in `doc/std/README.md` omits both and `std/net/conn.mk` qualifies only the function. Check the original admission and align the descriptions (#96).
 - **Docs.** `doc/reference.md` says that with `-save-temps=obj` the files stay beside the object in the build directory. They are written into the build's temporary work directory and deleted with it. Found 2026-12-03.
 - **Diagnostics.** With a `requires` contract or a fn-type result, E0604's suggestion offers the implied `*x into p` with no fix, where the base offered `x: &T into p`. Found 2026-12-03.
 - **LSP.** In a file that starts with a UTF-8 byte-order mark, published diagnostics and quick-fix edits are shifted. Unmerged work: branch `slice/3d-bom`, not verified. Found 2026-12-03.
@@ -25,7 +25,6 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 - **mk test.** The plain `mk test --std` runner does not judge the `[exit N: text]` suffix of blocks that expect an exit. The Go harnesses re-check raw status and output instead. Unmerged work: `open/3d-redstd-RS3`. Found 2026-12-03.
 - **std.window tests.** The clipboard retry rows and `TestWindow_ClipboardContention` hold the clipboard with `OpenClipboard(NULL)`. They fail when another process opens the clipboard the same way. This affects tests only. Found 2026-12-03.
 - **std.gpu tests.** The MXCSR row no longer fails when GPU teardown leaves the window live. Other `std.gpu` and `std.window` rows still catch it. Found 2026-12-03.
-- **Fallible effects (2026-12-19).** A `noalloc` function that returns a typed failure can be rejected at `raw.IsNull` through the error trace in `std/rt/trace.mk`. Check the intrinsic and trace effects without relaxing real allocations or removing development traces (#95).
 - **Checker (const generics).** A failed const passed as an explicit const generic argument, as in `Make[N]()` where `N` reads a failed const, adds `E0711 cannot infer` next to the const's own diagnostic. When the const failed in the borrow pass, the E0711 replaces the E0501, so the real error is never shown. `explicitArgs` (`internal/check/expr_call.go`) reads const slots without `typeConstArg` and marks neither `badExplicit` nor `poisoned`. Found 2026-12-03.
 - **Checker (declaration-level type poison).** When a declaration type carries a poisoned const argument, `checkModule` (`internal/driver/stages.go`) gates lowering and borrow checking module-wide (`!cm.TypePoisonAt.IsValid()`), dropping independent borrow diagnostics in other bodies of the same module. Found 2026-12-03.
 - **Workspace parallel check (`--all-targets`).** `workspaceBuildIO` (`internal/driver/workspace_inputs.go`) records early C view writes for `cfg.Target` and `cTargets` (`x86_64-windows`, `x86_64-linux`), omitting other targets selected via `pkg.Select` under `mk check --all-targets`. Found 2026-12-03.
@@ -42,7 +41,7 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 ## Low
 
 - **Linear B-tree keys (2026-12-19).** For `HeapBTree.Ensure` on a linear key without `Free`, `internal/check/freebound.go` suggests `Replace`, which rejects the same key. Distinguish keys from values when offering an E0701 remedy.
-- **Hover notes (2026-12-19).** The surface generator in `internal/lsp/stdsurface_gen_test.go` includes Markdown table pipes and a page-local link from the reference in the notes for `Decoder.Offset`. Keep table structure and site-only links out of hover prose (#97).
+- **Orderbook style (2026-12-19).** The canonical fixer still proposes changes in 18 orderbook files, including unrelated parser paths. Apply them after the price and selection changes and compare all orderbook cases (#113).
 - **C objects.** `cobjSaveTemps` treats the operand of an unlisted separate-argument option as a driver option: `-Xlinker --save-temps` takes the saved-temps path. The object is unchanged. Found 2026-12-03.
 - **Types.** A fn type's display string omits its flow clauses, so E0707 and E0312 can print identical signatures for different callbacks. Unmerged work: `slice/3d-tkey`, with open review findings. Found 2026-12-03.
 - **Backends.** Small backend debts, found 2026-12-02:

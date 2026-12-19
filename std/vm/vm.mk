@@ -7,10 +7,9 @@
 // Release) and CodeWriter (Bytes, Flush, Done); PageSize; and the Error set.
 // CodeRegion.Split and CodeSlice are codeslice.mk's.
 //
-// How: every function and method is callable only in `unsafe` (E1101),
-// as fs.Map is: a Region hands out raw
-// addresses whose pages may be inaccessible, and a CodeRegion runs what it
-// is given. W^X on every page: Prot has no executable value, and a
+// How: a Region exposes integer addresses. Access through raw pointers
+// needs `unsafe`, as do the code APIs that can execute arbitrary bytes.
+// W^X on every page: Prot has no executable value, and a
 // CodeRegion's executable mapping is never writable. On Windows and Linux
 // its writable and executable views are two mappings of one memory (the
 // writable view read-write and never executable, the executable view
