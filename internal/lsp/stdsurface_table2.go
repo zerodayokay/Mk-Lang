@@ -4,6 +4,14 @@
 package lsp
 
 var surfaceDocs2 = map[string]surfaceDoc{
+	"LockMode":                             {Module: "std.fs", Lines: []string{"enum LockMode"}},
+	"LogFormat":                            {Module: "std.log", Lines: []string{"enum LogFormat"}},
+	"Logger.Debug":                         {Module: "std.log", Lines: []string{"Logger.Debug[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void"}},
+	"Logger.Error":                         {Module: "std.log", Lines: []string{"Logger.Error[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void"}},
+	"Logger.Info":                          {Module: "std.log", Lines: []string{"Logger.Info[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void"}},
+	"Logger.Json":                          {Module: "std.log", Lines: []string{"Logger.Json(mut self, level: Level, msg: str, attrs: []Field): WriteError!void"}},
+	"Logger.Log":                           {Module: "std.log", Lines: []string{"Logger.Log[A: Fields[Format] + Plain](mut self, level: Level, const f: str, args: A): WriteError!void"}},
+	"Logger.New":                           {Module: "std.log", Lines: []string{"Logger.New(w: mut Writer, level: Level): Logger from w"}},
 	"Logger.NewJson":                       {Module: "std.log", Lines: []string{"Logger.NewJson(w: mut Writer, level: Level): Logger from w"}},
 	"Logger.NewJsonTimed":                  {Module: "std.log", Lines: []string{"Logger.NewJsonTimed(io: Io, w: mut Writer, level: Level): Logger from w"}},
 	"Logger.NewTimed":                      {Module: "std.log", Lines: []string{"Logger.NewTimed(io: Io, w: mut Writer, level: Level): Logger from w"}},
@@ -896,12 +904,4 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"atomic.SharedBytes.FetchSub16":        {Module: "std.atomic", Lines: []string{"SharedBytes.FetchSub16(&self, off: int, v: u16): u16"}},
 	"atomic.SharedBytes.FetchSub32":        {Module: "std.atomic", Lines: []string{"SharedBytes.FetchSub32(&self, off: int, v: u32): u32"}},
 	"atomic.SharedBytes.FetchSub64":        {Module: "std.atomic", Lines: []string{"SharedBytes.FetchSub64(&self, off: int, v: u64): u64"}},
-	"atomic.SharedBytes.FetchSub8":         {Module: "std.atomic", Lines: []string{"SharedBytes.FetchSub8(&self, off: int, v: u8): u8"}},
-	"atomic.SharedBytes.FetchXor16":        {Module: "std.atomic", Lines: []string{"SharedBytes.FetchXor16(&self, off: int, v: u16): u16"}},
-	"atomic.SharedBytes.FetchXor32":        {Module: "std.atomic", Lines: []string{"SharedBytes.FetchXor32(&self, off: int, v: u32): u32"}},
-	"atomic.SharedBytes.FetchXor64":        {Module: "std.atomic", Lines: []string{"SharedBytes.FetchXor64(&self, off: int, v: u64): u64"}},
-	"atomic.SharedBytes.FetchXor8":         {Module: "std.atomic", Lines: []string{"SharedBytes.FetchXor8(&self, off: int, v: u8): u8"}},
-	"atomic.SharedBytes.Fill16":            {Module: "std.atomic", Lines: []string{"SharedBytes.Fill16(&self, dst_off: int, v: u16, count: int)"}},
-	"atomic.SharedBytes.Fill32":            {Module: "std.atomic", Lines: []string{"SharedBytes.Fill32(&self, dst_off: int, v: u32, count: int)"}},
-	"atomic.SharedBytes.Fill64":            {Module: "std.atomic", Lines: []string{"SharedBytes.Fill64(&self, dst_off: int, v: u64, count: int)"}},
 }

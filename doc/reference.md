@@ -12564,7 +12564,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.atomic` | `AtomicInt AtomicBool Atomic Atomic128 SharedBytes Spin SpinGuard Order Relaxed Acquire Release AcqRel SeqCst Fence Unordered Pause` |
 | `std.mmio` | `Load Store Fence Reg`, every call inside an unsafe block |
 | `std.mem` | `Fixed FixedHeap Fallback Counting Limit Failing Null Pool PoolIter PoolIterMut HeapPool HeapPoolIter HeapPoolIterMut Handle DomainHandle DomainPool Completion Outcome FrozenArena AllocTable Custom OffsetOf Prefetch Zeroed AsBytes SliceAsBytes` |
-| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapEntry HeapIndexMapEntry IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes NextSetBit BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
+| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut FixedRing PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapEntry HeapIndexMapEntry IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes NextSetBit BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
 | `std.text` | `Graphemes Clusters Normalize Form FoldCase Width ToUtf16 FromUtf16 WordBounds SentenceBounds Bounds ParagraphBounds BidiLevels Levels Run Direction Mirror LineBreaks Breaks Capped Sink CategoryOf Category ScriptOf Script ScriptExtensions Has Property UnicodeVersion` |
 | `std.math` | `Min Max Abs Sqrt Rng Integer AddOverflow SubOverflow MulOverflow WrapI32 WrapU32 CastSat CastSatF32 MulWide DivWide AddCarry SubBorrow`, the functions of section 18 in `f64` and with an `F32` suffix in `f32`, the integer bit operations with a width suffix, `Gcd CheckedPow CheckedPowU64 Pi E Ln2 Sqrt2 Inf Nan ShortestDigits ShortestDigitsInto ExactDigits Digits DigitMode` |
 | `std.decimal` | `Decimal Rounding New Parse Syntax InvalidScale Inexact Overflow`, Provisional |
@@ -14216,6 +14216,14 @@ HeapDeque[T].FreeEmpty(self, a: &Alloc)
 HeapDeque[T].FreeEach(self, a: &Alloc, const release: fn(T))
 DequeIter[T].Next(mut self): ?&T from self.ring
 DequeIterMut[T].Next(mut self): ?mut T from self.ptr
+FixedRing[T, N].New(slots: [N]T): FixedRing[T, N]
+FixedRing[T, N].Len(&self): int
+FixedRing[T, N].TryPush(mut self, x: T into self): ?T from x
+FixedRing[T, N].Overwrite(mut self, x: T into self): ?T
+FixedRing[T, N].PopFront(mut self): ?T
+FixedRing[T, N].Get(&self, i: int): ?&T from self
+FixedRing[T, N].AsSlices(&self): (front: []T, back: []T) from self
+FixedRing[T, N].Clear(mut self)
 PriorityQueue[T].New(a: &Arena): PriorityQueue[T]
 PriorityQueue[T].Push(mut self, x: T into self): OutOfMemory!void
 PriorityQueue[T].Pop(mut self): ?T

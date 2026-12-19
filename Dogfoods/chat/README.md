@@ -81,6 +81,7 @@ For HTTPS replay against a private CA, give `--web-cacert ROOTS.pem`. The `web-h
 ## Design
 
 - The room table is a fixed, plain struct with a bit per member slot, behind one `sync.RwLock`, so it allocates nothing. Broadcast and `WHO` use `coll.NextSetBit` on the room's inline words. A full pass visits members in slot order in O(words + members) work.
+- Pending and recent history each keep the newest 64 messages across all rooms in a [fixed ring](../../doc/std/coll.md#bounded-input-and-history). A burst beyond that limit before a flush replaces the oldest pending messages, so only the retained ones reach the file. The writer copies a nonempty batch once under the pending lock and clears the indices. It releases both history locks before writing the file.
 - A message to a room is one `sync.Shared` frame; each member's slot gets a reference-counted clone. Each slot has a bounded queue with credits, and a client out of credit is dropped by its own kicker task, even while a write to it is blocked.
 - Each client has a rate limit, refilled on a timer, and a memory budget counted by `mem.Counting`.
 - Server counters are single atomic words, so readers never wait.
@@ -115,6 +116,11 @@ struct Limits {
 enum StackSize {
 // std.coll
 coll.NextSetBit(words: []u64, bits: int, start: int): ?int
+FixedRing[T, N].Len(&self): int
+FixedRing[T, N].Overwrite(mut self, x: T into self): ?T
+FixedRing[T, N].Get(&self, i: int): ?&T from self
+FixedRing[T, N].AsSlices(&self): (front: []T, back: []T) from self
+FixedRing[T, N].Clear(mut self)
 // std.net
 net.Listen(io: Io, addr: str): net.Error!Listener
 net.Dial(io: Io, addr: str): net.Error!Stream

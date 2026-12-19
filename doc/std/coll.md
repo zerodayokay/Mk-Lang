@@ -1,9 +1,10 @@
 # std.coll
 
-`std.coll` adds eight container families to the prelude's `List`, `Map` and `Set`.
+`std.coll` adds nine container families to the prelude's `List`, `Map` and `Set`.
 
 - `SmallList` and `HeapSmallList`, lists with inline storage for up to `N` elements before spilling.
 - `Deque` and `HeapDeque`, double-ended queues.
+- `FixedRing`, an inline queue with a hard limit.
 - `PriorityQueue` and `HeapPriorityQueue`, which always give their least element.
 - `BTree` and `HeapBTree`, maps that keep their keys in order.
 - `IndexMap` and `HeapIndexMap`, hash maps that iterate in insertion order.
@@ -24,6 +25,7 @@ import std.coll
 
 - [The main pieces](#the-main-pieces)
 - [Arena and heap forms](#arena-and-heap-forms)
+- [Bounded input and history](#bounded-input-and-history)
 - [Order](#order)
 - [Bitsets and borrowed words](#bitsets-and-borrowed-words)
 - [Freeing a heap container](#freeing-a-heap-container)
@@ -38,6 +40,7 @@ import std.coll
 |---|---|
 | Store up to `N` elements inline, spill only on growth | `SmallList[T, N]`: `Push`, `Pop`, `Get`, `GetMut`, `Set`, `Insert`, `Remove`, `Extend`, `AsSlice`, `AsMutSlice`, `Iter`, `IterMut`, `Clear`, `IsSpilled` |
 | Push and pop at both ends, index or iterate from the front | `Deque`: `Push`, `Pop`, `PushFront`, `PopFront`, `Get`, `GetMut`, `Iter`, `IterMut`, `AsSlices`, `Clear`; `WithCapacity`, `Cap`, `Reserve`, `ShrinkToFit` |
+| Limit a queue or history to N plain values | `FixedRing[T, N]` with `TryPush`, `Overwrite`, `PopFront`, `Get`, `AsSlices` and `Clear` |
 | Take the least element first | `PriorityQueue`: `Push`, `Pop`, `Peek`, `Clear` |
 | A map in key order, with ranges | `BTree` and `HeapBTree` have `Set`, `Replace`, `Ensure`, `Get`, `GetMut`, `Has`, `Remove`, `First`, `Last`, `Iter`, `Range`, `RangeInclusive`, `RangeBounds` and the mutable walks |
 | A hash map in insertion order | `IndexMap` with `NewKeyed`, `Cap`, `Reserve`, `Entry`, `Set`, `Replace`, `Ensure`, `Get`, `GetMut`, `Has`, `Remove`, `Iter`, `IterMut` |
@@ -59,6 +62,96 @@ Every container has `New` and `Len`. `SmallList`, `Deque`, `PriorityQueue`, `BTr
 `HeapSet` is the heap form of the prelude's arena `Set`. It checks its allocator on every `Add`, not only on growth, and frees its old arrays when it grows.
 
 `SmallList`, `HeapSmallList`, `Deque`, `HeapDeque`, `BTree`, `HeapBTree`, `IndexMap` and `HeapIndexMap` provide `GetMut` and `IterMut` to borrow elements mutably while iterating or indexing. Both `GetMut` and `Get` return `none` for an out-of-range index or missing key.
+
+## Bounded input and history
+
+Use `FixedRing[T, N]` for a queue whose capacity is known at compile time. It holds an array and two indices inline. `New` takes a copy of an initialized `[N]T` and starts empty. This works for a type like `str`, which has no all-zero value. For a zero-valid type such as `u8`, `var q: coll.FixedRing[u8, 512] = Zero()` also starts empty.
+
+| Operation | Space left | Full, N > 0 | N = 0 |
+|---|---|---|---|
+| `TryPush(x)` | Appends x and returns `none` | Returns `some(x)` unchanged and keeps the queue intact | Returns `some(x)` |
+| `Overwrite(x)` | Appends x and returns `none` | Returns the oldest value in `some` and appends x in its place at the back | Returns `some(x)` |
+
+`PopFront()` removes and returns the oldest value, or `none` when empty. `Get(i)` borrows the i-th oldest, or returns `none` outside `0..Len()`. Walk `AsSlices().front` then `.back` for FIFO order. Only a wrapped ring has a second nonempty slice.
+
+```mk
+// verdict: ok
+import std.coll
+
+export Main(sys: &System): WriteError!void {
+    var q := coll.FixedRing[str, 2].New([""; 2])
+    Assert(q.TryPush("a").IsNone())
+    Assert(q.TryPush("b").IsNone())
+    Assert(q.TryPush("c").Must() == "c")
+    Assert(q.Overwrite("c").Must() == "a")
+    parts := q.AsSlices()
+    for run in [parts.front, parts.back] {
+        for word in run {
+            try sys.Print("{word}\n", (word))
+        }
+    }
+    Assert(q.PopFront().Must() == "b")
+    q.Clear()
+    Assert(q.Len() == 0)
+}
+```
+
+The example prints `b` and `c` on separate lines. Finish using borrowed values and both slices before any mutation.
+
+```mk
+// verdict: reject E0501
+import std.coll
+
+Oldest(q: mut coll.FixedRing[int, 2]): int {
+    oldest := q.Get(0) else return -1
+    _ = q.Overwrite(9) // <- E0501
+    return *oldest
+}
+```
+
+```mk
+// verdict: reject E0501
+import std.coll
+
+Wrapped(q: mut coll.FixedRing[int, 2]): int {
+    parts := q.AsSlices()
+    q.Clear() // <- E0501
+    return parts.back.Len()
+}
+```
+
+The ring and its elements are `Plain`. A snapshot copies every slot, including inactive ones. `PopFront` and `Clear` change only indices. They leave the bytes in place and do not end loans stored in the ring. Both insertion signatures use `into self`, even when an input is returned. Keep borrowed data alive for as long as the ring or a copy can use it.
+
+```mk
+// verdict: reject E0505
+import std.coll
+
+Keep() {
+    var q := coll.FixedRing[str, 2].New([""; 2])
+    {
+        data: [1]u8 = [65]
+        _ = q.TryPush(str.From(data[..]).Must()) // <- E0505
+        q.Clear()
+    }
+    Assert(q.Len() == 0)
+}
+```
+
+Use `HeapDeque` for linear elements and release them with [the appropriate free operation](#freeing-a-heap-container).
+
+```mk
+// verdict: reject E0701
+import std.coll
+import std.fs
+
+Files(q: &coll.FixedRing[fs.File, 8]) { // <- E0701
+    _ = q
+}
+```
+
+Ordinary array size limits apply. Negative capacities fail at compile time. Each zero-sized element still takes one logical slot. Index arithmetic wraps at N without adding two potentially large indices. Construction and queue operations can run at compile time and on a freestanding target. The fields determine `Send` and `Share` as for `[N]T`. Synchronize shared mutation in the caller.
+
+Use `Deque.WithCapacity` for a run-time limit and check `Len()` against that limit before a push. `Cap()` can be larger. The [storage comparison](../design/fixed-ring.md) shows why chat and kernel input use inline slots.
 
 ## Order
 
@@ -222,6 +315,7 @@ The [memory guide](../memory.md#r2-linear-values-are-consumed-exactly-once-on-ev
 |---|---|---|
 | `SmallList` and `HeapSmallList`: `Push`, `Pop`, `Get`, `GetMut` | O(1); `Push` amortized once spilled | None while `Len() <= N`; then growth allocates and `HeapSmallList` frees outgrown heap arrays immediately |
 | `Deque` and `HeapDeque`: push, pop, `Get`, `GetMut` | O(1); a push amortized | A full deque doubles its buffer (`HeapDeque` frees the old buffer immediately) |
+| `FixedRing[T, N]` | O(N) to construct or copy, worst-case O(1) for each other operation with fixed-size T, O(Len()) to walk both slices | None. Storage is `[N]T`, two `int` indices and any alignment padding |
 | `Deque` and `HeapDeque`: `WithCapacity`, `Cap`, `Reserve`, `ShrinkToFit` | `Cap` O(1); `Reserve` O(1) with room, else a copy of at most `Len()` values; `ShrinkToFit` O(`Len()`) | `WithCapacity(a, n)` sizes the ring to the smallest power of two that holds `n`, and `Reserve(n)` (`HeapDeque.Reserve(a, n)`) to the smallest that holds `Len() + n` when the room is missing, so that many pushes take no growth; `ShrinkToFit` (`HeapDeque.ShrinkToFit(a)`) shrinks it to the smallest power of two that holds the values, a `Deque` only when its buffer is the arena's last block. A negative count panics (code 2), and `OutOfMemory` leaves the deque unchanged |
 | `PriorityQueue` and `HeapPriorityQueue`: `Push`, `Pop` | O(log n) compares | `Push`: a full queue grows its array (`HeapPriorityQueue` frees old arrays immediately); `Pop`: none |
 | `PriorityQueue.Peek` / `HeapPriorityQueue.Peek` | O(1) | None |
@@ -1630,6 +1724,100 @@ export DequeIterMut[T].Next(mut self): ?mut T from self.ptr
 
 The next element as `mut T` from front to back, or none after the last.
 O(1); allocates nothing.
+
+### `FixedRing`
+
+```
+export struct FixedRing[T: Plain, const N: int]
+```
+
+A FIFO with N inline slots, including when N is zero. TryPush rejects
+excess input and Overwrite evicts the oldest value. T must be Plain.
+Copying the ring copies all N slots, including inactive ones.
+
+### `FixedRing.AsSlices`
+
+```
+export FixedRing[T, N].AsSlices(&self): (front: []T, back: []T) from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows the values in FIFO order, front then back. The back slice
+is empty unless the ring wraps. Finish using both slices before
+mutation. O(1), no allocation.
+
+### `FixedRing.Clear`
+
+```
+export FixedRing[T, N].Clear(mut self)
+```
+
+Empties the ring without erasing the slots. O(1), no allocation.
+
+### `FixedRing.Get`
+
+```
+export FixedRing[T, N].Get(&self, i: int): ?&T from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows value i from the front, or none unless 0 <= i < Len().
+Finish using the reference before mutation. O(1), no allocation.
+
+### `FixedRing.Len`
+
+```
+export FixedRing[T, N].Len(&self): int
+```
+
+The number of live values, from 0 to N. O(1), no allocation.
+
+### `FixedRing.New`
+
+```
+export FixedRing[T, N].New(slots: [N]T): FixedRing[T, N]
+```
+
+- Flows: The result borrows from slots.
+
+An empty ring using a copy of slots. The initial values never appear
+in the queue. O(N) to copy them, no allocation.
+
+### `FixedRing.Overwrite`
+
+```
+export FixedRing[T, N].Overwrite(mut self, x: T into self): ?T
+```
+
+- Flows: The result borrows from x. The result borrows what self refers to; self is free after the call.
+
+Appends x, returning the displaced front value if full or none if
+there was room. At capacity zero returns some(x) and stays empty.
+O(1), no allocation.
+
+### `FixedRing.PopFront`
+
+```
+export FixedRing[T, N].PopFront(mut self): ?T
+```
+
+- Flows: The result borrows what self refers to; self is free after the call.
+
+Removes and returns the oldest value, or none when empty. The slot
+keeps its bytes until reused. O(1), no allocation.
+
+### `FixedRing.TryPush`
+
+```
+export FixedRing[T, N].TryPush(mut self, x: T into self): ?T from x
+```
+
+- Flows: The result borrows from x.
+
+Appends x and returns none. When full, including at capacity zero,
+returns some(x) and leaves the queue unchanged. O(1), no allocation.
 
 ### `HeapBTree`
 

@@ -4,6 +4,22 @@
 package lsp
 
 var surfaceDocs5 = map[string]surfaceDoc{
+	"tls.Identity":                   {Module: "std.tls", Lines: []string{"struct Identity"}},
+	"tls.Protocol":                   {Module: "std.tls", Lines: []string{"error Protocol"}},
+	"tls.Server":                     {Module: "std.tls", Lines: []string{"tls.Server(h: &Heap, io: Io, conn: net.Conn, c: &Config): tls.Error!Conn from h, conn"}},
+	"tls.Session.Empty":              {Module: "std.tls", Lines: []string{"Session.Empty(): Session"}},
+	"tls.Session.Wipe":               {Module: "std.tls", Lines: []string{"Session.Wipe(mut self)"}},
+	"tls.SigningKey":                 {Module: "std.tls", Lines: []string{"enum SigningKey"}},
+	"tls.TicketKey.FromBytes":        {Module: "std.tls", Lines: []string{"TicketKey.FromBytes(key: [32]u8): TicketKey"}},
+	"tls.TicketKey.New":              {Module: "std.tls", Lines: []string{"TicketKey.New(io: Io): Canceled!TicketKey"}},
+	"tls.TicketKey.Wipe":             {Module: "std.tls", Lines: []string{"TicketKey.Wipe(mut self)"}},
+	"tls.Unsupported":                {Module: "std.tls", Lines: []string{"error Unsupported"}},
+	"tls.Version":                    {Module: "std.tls", Lines: []string{"enum Version"}},
+	"url.BadHost":                    {Module: "std.url", Lines: []string{"error BadHost"}},
+	"url.BadUrl":                     {Module: "std.url", Lines: []string{"error BadUrl(offset: int)"}},
+	"url.DomainToAscii":              {Module: "std.url", Lines: []string{"url.DomainToAscii(a: &Arena, domain: str, strict: bool): url.Error|OutOfMemory!str from a"}},
+	"url.DomainToUnicode":            {Module: "std.url", Lines: []string{"url.DomainToUnicode(a: &Arena, domain: str): OutOfMemory!str from a"}},
+	"url.Error":                      {Module: "std.url", Lines: []string{"type Error = BadUrl | BadHost | IdnaUnsupported"}},
 	"url.FormatQuery":                {Module: "std.url", Lines: []string{"url.FormatQuery(a: &Arena, pairs: [](name: str, value: str)): OutOfMemory!str from a"}},
 	"url.Host":                       {Module: "std.url", Lines: []string{"enum Host"}},
 	"url.IdnaUnsupported":            {Module: "std.url", Lines: []string{"error IdnaUnsupported"}},

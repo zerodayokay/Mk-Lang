@@ -4,10 +4,11 @@
 // What: Entry, Ring (the last 64 messages), History, LogError and the writer
 // task HistoryWriter.
 //
-// How: Senders append to a pending list under a lock and wake the writer; the
-// writer moves pending messages into the fixed ring and appends them to the
-// file. A write error stops the file but keeps the ring current.
+// How: Senders fill a bounded pending ring under a lock. The writer takes
+// a snapshot, clears the indices and releases the lock before updating the
+// recent ring and the file. A write error still leaves recent up to date.
 
+import std.coll
 import std.fs
 import std.sync
 import src.proto
@@ -28,15 +29,12 @@ export Entry.Text(&self): str from self {
 /// The last 64 messages of the whole server, oldest first, in a fixed ring:
 /// plain, so a lock can hand out a copy.
 export struct Ring {
-    entries: [64]Entry
-    next: int
-    count: int
+    entries: coll.FixedRing[Entry, 64]
 }
 
 /// An empty ring. O(1).
 export Ring.Empty(): Ring {
-    e := Entry(room: proto.Name.Of(""), nick: proto.Name.Of(""), len: 0, body: [0; 200])
-    return Ring(entries: [e; 64], next: 0, count: 0)
+    return Zero()
 }
 
 /// Adds a message, overwriting the oldest when full. O(text).
@@ -53,22 +51,18 @@ export Ring.Add(mut self, room: str, nick: str, text: str) {
         e.body[i] = text.Byte(i)
     }
     e.len = n
-    self.entries[self.next] = e
-    self.next = (self.next + 1) % 64
-    if self.count < 64 {
-        self.count += 1
-    }
+    _ = self.entries.Overwrite(e)
 }
 
 /// How many messages the ring holds.
 export Ring.Len(&self): int {
-    return self.count
+    return self.entries.Len()
 }
 
 /// The `i`th oldest message, `i` below `Len()`.
 export Ring.At(&self, i: int): &Entry from self {
-    first := (self.next - self.count + 64) % 64
-    return &self.entries[(first + i) % 64]
+    // The caller has checked i against Len().
+    return self.entries.Get(i).Must()
 }
 
 /// Why the history file could not be written.
@@ -86,11 +80,16 @@ export struct History {
 
 /// An empty history. O(1).
 export History.New(): History {
-    return History(pending: Mutex.New(Ring.Empty()), recent: Mutex.New(Ring.Empty()), wake: sync.Notify.New())
+    return History(
+        pending: Mutex.New(Ring.Empty()),
+        recent: Mutex.New(Ring.Empty()),
+        wake: sync.Notify.New(),
+    )
 }
 
-/// Hands a message to the writer. Fails with `Canceled` when the scope is
-/// cancelled before the lock is taken; the message is then not recorded.
+/// Queues a message for the writer, replacing the oldest pending one
+/// when all 64 slots are full. Fails with `Canceled` when the scope is
+/// cancelled before the lock is taken and the message is then not recorded.
 export History.Record(&self, io: Io, room: str, nick: str, text: str): Canceled!void {
     var g := try self.pending.Lock(io)
     g.Mut().Add(room, nick, text)
@@ -104,16 +103,21 @@ export History.Record(&self, io: Io, room: str, nick: str, text: str): Canceled!
 /// messages then being in `recent` but not in the file.
 export History.Flush(&self, io: Io, log: mut ?fs.File): LogError!int {
     var g := try self.pending.Lock(io)
-    batch := *g.Ref()
-    g.Store(Ring.Empty())
-    g.Unlock()
-    if batch.Len() == 0 {
+    if g.Ref().Len() == 0 {
+        g.Unlock()
         return 0
     }
+    // Snapshot once under the lock. Clear resets just the two indices.
+    batch := *g.Ref()
+    g.Mut().entries.Clear()
+    g.Unlock()
+    parts := batch.entries.AsSlices()
     var r := try self.recent.Lock(io)
-    for i in 0..batch.Len() {
-        e := batch.At(i)
-        r.Mut().Add(e.room.Str(), e.nick.Str(), e.Text())
+    recent := r.Mut()
+    for run in [parts.front, parts.back] {
+        for entry in run {
+            _ = recent.entries.Overwrite(entry)
+        }
     }
     r.Unlock()
     if f := mut *log {
@@ -121,7 +125,11 @@ export History.Flush(&self, io: Io, log: mut ?fs.File): LogError!int {
         var w := f.Writer(io, mut buf[..])
         for i in 0..batch.Len() {
             e := batch.At(i)
-            try Print(mut w, "{room} <{nick}> {text}\n", (room: e.room.Str(), nick: e.nick.Str(), text: e.Text()))
+            try Print(
+                mut w,
+                "{room} <{nick}> {text}\n",
+                (room: e.room.Str(), nick: e.nick.Str(), text: e.Text()),
+            )
         }
         try w.Flush()
         try f.Sync(io)
@@ -133,11 +141,15 @@ export History.Flush(&self, io: Io, log: mut ?fs.File): LogError!int {
 /// cancels its wait. A write error is kept in `failed`, and the writer stops
 /// writing the file but keeps `recent` current. The file stays open for the
 /// caller to close.
-export HistoryWriter(io: Io, h: &History, log: mut ?fs.File, failed: mut ?LogError, written: mut int) {
+export HistoryWriter(
+    io: Io,
+    h: &History,
+    log: mut ?fs.File,
+    failed: mut ?LogError,
+    written: mut int,
+) {
     for {
-        h.wake.Wait(io) else {
-            break
-        }
+        h.wake.Wait(io) else break
         n := h.Flush(io, log) else e {
             match e {
                 Canceled {
