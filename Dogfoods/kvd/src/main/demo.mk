@@ -356,10 +356,10 @@ RunDemo(sys: &System, rest: []str): int *rest into sys {
     rounds := args.Int("--rounds", 1, 1) else e {
         return UsageError(sys, e)
     }
-    idle := args.Int("--idle-ms", 0, 0) else e {
+    idle := args.Millis("--idle-ms", 0, 0) else e {
         return UsageError(sys, e)
     }
-    request := args.Int("--request-ms", 0, 0) else e {
+    request := args.Millis("--request-ms", 0, 0) else e {
         return UsageError(sys, e)
     }
     show := Show(

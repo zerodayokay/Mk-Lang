@@ -68,7 +68,23 @@ SinkNamed(name: str, level: log.Level): ?log.Sink {
 
 /// The flags `kvd serve` takes.
 const ServeFlags: Accepts = Accepts(
-    values: ["--addr", "--data", "--port-file", "--max-key", "--max-value", "--compact-after", "--max-clients", "--slow-ms", "--log-level", "--log", "--sync", "--idle-ms", "--request-ms", "--admin", "--lock"],
+    values: [
+        "--addr",
+        "--data",
+        "--port-file",
+        "--max-key",
+        "--max-value",
+        "--compact-after",
+        "--max-clients",
+        "--slow-ms",
+        "--log-level",
+        "--log",
+        "--sync",
+        "--idle-ms",
+        "--request-ms",
+        "--admin",
+        "--lock",
+    ],
     switches: ["--log-time"],
 )
 
@@ -79,10 +95,10 @@ ConfigFrom(args: &Args): BadNumber!server.Config {
         max_key: Cast[int](try args.Int("--max-key", 1, i64(d.max_key))),
         max_value: Cast[int](try args.Int("--max-value", 0, i64(d.max_value))),
         compact_after: Cast[int](try args.Int("--compact-after", 1, i64(d.compact_after))),
-        slow_micros: try args.Int("--slow-ms", 0, d.slow_micros / 1000) * 1000,
+        slow_micros: try args.SlowMicros(d.slow_micros),
         max_clients: Cast[int](try args.Int("--max-clients", 1, i64(d.max_clients))),
-        idle_millis: try args.Int("--idle-ms", 0, d.idle_millis),
-        request_millis: try args.Int("--request-ms", 0, d.request_millis),
+        idle_millis: try args.Millis("--idle-ms", 0, d.idle_millis),
+        request_millis: try args.Millis("--request-ms", 0, d.request_millis),
         admin: false,
         admin_only: args.Get("--admin").IsSome(),
     )
@@ -93,9 +109,15 @@ ReportRecovery(sys: &System, path: str, r: &wal.Recovered) {
     how := if r.clean { "clean shutdown" } else { "after a crash" }
     if info := r.snapshot {
         stale := if r.stale { ", the log's records already in it" } else { "" }
-        sys.PrintErr("kvd: snapshot of generation {info.generation}: {info.count} keys{stale}\n", (info, stale)) else {}
+        sys.PrintErr(
+            "kvd: snapshot of generation {info.generation}: {info.count} keys{stale}\n",
+            (info, stale),
+        ) else {}
     }
-    sys.PrintErr("kvd: recovered {path}: {n} records, generation {g}, {how}, {end}\n", (path, n: r.records, g: r.generation, how, end: r.end)) else {}
+    sys.PrintErr(
+        "kvd: recovered {path}: {n} records, generation {g}, {how}, {end}\n",
+        (path, n: r.records, g: r.generation, how, end: r.end),
+    ) else {}
 }
 
 /// Reports a log error with the exit code it maps to.
@@ -158,7 +180,10 @@ RunServe(sys: &System, rest: []str): int *rest into sys {
     p := DataDir(sys.arena, io, dir, args.Get("--lock")) else e {
         match e {
             fs.Os(code) {
-                sys.PrintErr("kvd: data directory {dir}: system error {code}\n", (dir, code)) else {}
+                sys.PrintErr(
+                    "kvd: data directory {dir}: system error {code}\n",
+                    (dir, code),
+                ) else {}
             }
             _ {
                 sys.PrintErr("kvd: data directory {dir}: {e}\n", (dir, e)) else {}

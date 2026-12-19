@@ -25,7 +25,11 @@ struct Accepts {
 
 /// Splits `args` into flags and plain arguments, refusing a flag the
 /// subcommand does not take. `--` ends the flags.
-ParseArgs(a: &Arena, args: []str, accepts: &Accepts): ArgError|OutOfMemory!Args from a, args *args into a {
+ParseArgs(
+    a: &Arena,
+    args: []str,
+    accepts: &Accepts,
+): ArgError|OutOfMemory!Args from a, args *args into a {
     var flags := Map[str, str].New(a)
     var plain := List[str].New(a)
     var i := 0
@@ -90,6 +94,20 @@ Args.Int(&self, name: str, min: i64, fallback: i64): BadNumber!i64 {
         fail BadNumber(arg: 0)
     }
     return n
+}
+
+// A duration for time.Millis must fit after scaling to nanoseconds.
+// The slow-request threshold is compared in microseconds instead.
+Args.Millis(&self, name: str, min: i64, fallback: i64): BadNumber!i64 {
+    value := try self.Int(name, min, fallback)
+    if value > 9_223_372_036_854 { fail BadNumber(arg: 0) }
+    return value
+}
+
+Args.SlowMicros(&self, fallback: i64): BadNumber!i64 {
+    value := try self.Int("--slow-ms", 0, fallback / 1000)
+    if value > 9_223_372_036_854_775 { fail BadNumber(arg: 0) }
+    return value * 1000
 }
 
 /// The plain argument at `i`.

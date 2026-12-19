@@ -53,6 +53,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Reject kvd duration flags outside the range of the microsecond or nanosecond clock before opening files or connecting.
 - The kvd demo keeps slow-request warnings for verbose output so a busy host does not change its default transcript. The running server keeps its original warning threshold.
 - `intl.number` rounds wide decimal increments, selects the requested precision and groups arbitrarily long integer displays. `DecVal.ParseExact` distinguishes invalid syntax and out-of-range values while preserving the public 800-digit layout.
 - Ready tasks can run even when their carrier stays busy and all peers keep yielding through the global queue. Scheduler rotation offers one waiting task at a time to those peers.
