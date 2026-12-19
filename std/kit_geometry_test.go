@@ -15,7 +15,7 @@ import geometry.raster
 export Cross(v: geometry.Vec3): raster.Vec3 {
     return raster.Identity().Direction(v)
 }
-`, "E0301")
+`, "E0301 type-mismatch: expected `geometry.raster.Vec3`, found `geometry.Vec3`")
 	})
 	t.Run("narrow", func(t *testing.T) {
 		check(t, `import geometry.raster

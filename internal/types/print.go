@@ -1,9 +1,8 @@
 // Why: diagnostics (facts.type, facts.signature) and goldens show types, and
 // a type shown must read as Mk source and never depend on an ID.
 //
-// What: Table.TypeString, ResultString and ConstArgString, with the writers
-// they share (writeType, writeOperand, writeErrors, writeResult,
-// writeConstArg).
+// What: Table.TypeString, QualifiedTypeString, ResultString and
+// ConstArgString, with their shared recursive writer.
 //
 // How: a recursive writer over the type table: named types by their item's
 // name, type parameters by name, const arguments by value, and parentheses
@@ -19,6 +18,24 @@ import (
 	"strings"
 )
 
+// Keep qualification local to one rendering. Other diagnostics and cached
+// type spellings from the same table keep their ordinary short names.
+type typeWriter struct {
+	*Table
+	qualified bool
+}
+
+func (t typeWriter) writeName(b *strings.Builder, id ItemID) {
+	it := t.items.Get(id)
+	if t.qualified && it.Module != NoModule {
+		if path := t.items.Module(it.Module).Path; path != "" {
+			b.WriteString(path)
+			b.WriteByte('.')
+		}
+	}
+	b.WriteString(t.in.Str(it.Name))
+}
+
 // ResultString spells a function's or fn type's result: E!T for one that
 // can fail; for one that cannot fail whose result is an error union (a
 // result type parameter bound to one, or an alias of one), the union
@@ -29,12 +46,12 @@ func (t *Table) ResultString(result TypeID, errs ErrorSetID, gs []GenericParam) 
 		return ""
 	}
 	var b strings.Builder
-	t.writeResult(&b, result, errs, gs)
+	typeWriter{Table: t}.writeResult(&b, result, errs, gs)
 	return b.String()
 }
 
 // writeResult is ResultString's writer.
-func (t *Table) writeResult(b *strings.Builder, result TypeID, errs ErrorSetID, gs []GenericParam) {
+func (t typeWriter) writeResult(b *strings.Builder, result TypeID, errs ErrorSetID, gs []GenericParam) {
 	if errs != EmptyErrors {
 		t.writeErrors(b, errs, gs)
 		b.WriteByte('!')
@@ -57,11 +74,20 @@ func (t *Table) writeResult(b *strings.Builder, result TypeID, errs ErrorSetID, 
 // the same type ("!" and "|" bind looser than every prefix).
 func (t *Table) TypeString(id TypeID, generics []GenericParam) string {
 	var b strings.Builder
-	t.writeType(&b, id, generics)
+	typeWriter{Table: t}.writeType(&b, id, generics)
 	return b.String()
 }
 
-func (t *Table) writeType(b *strings.Builder, id TypeID, gs []GenericParam) {
+// QualifiedTypeString includes the defining module of each named type and
+// error, even inside a type argument. Use it to distinguish two types with
+// identical short spellings in a diagnostic.
+func (t *Table) QualifiedTypeString(id TypeID, generics []GenericParam) string {
+	var b strings.Builder
+	typeWriter{Table: t, qualified: true}.writeType(&b, id, generics)
+	return b.String()
+}
+
+func (t typeWriter) writeType(b *strings.Builder, id TypeID, gs []GenericParam) {
 	if id == NoType {
 		b.WriteString("<none>")
 		return
@@ -162,8 +188,7 @@ func (t *Table) writeType(b *strings.Builder, id TypeID, gs []GenericParam) {
 			t.writeResult(b, ty.Fn.Result, ty.Fn.Errors, gs)
 		}
 	case KNamed:
-		it := t.items.Get(ty.Item)
-		b.WriteString(t.in.Str(it.Name))
+		t.writeName(b, ty.Item)
 		if len(ty.Args) > 0 {
 			b.WriteByte('[')
 			for i, a := range ty.Args {
@@ -198,7 +223,7 @@ func (t *Table) writeType(b *strings.Builder, id TypeID, gs []GenericParam) {
 // writeOperand writes the operand of a prefix type operator, in parentheses
 // when it is an error union or an error-set value of more than one error (or,
 // after mut, a slice: mut ([]T) is KMut of a KSlice, distinct from mut []T).
-func (t *Table) writeOperand(b *strings.Builder, elem TypeID, gs []GenericParam, afterMut bool) {
+func (t typeWriter) writeOperand(b *strings.Builder, elem TypeID, gs []GenericParam, afterMut bool) {
 	k := t.Kind(elem)
 	union := k == KErrorSet && len(t.Members(t.Get(elem).Errors)) > 1
 	if k == KErrorUnion || union || (afterMut && k == KSlice) {
@@ -210,7 +235,7 @@ func (t *Table) writeOperand(b *strings.Builder, elem TypeID, gs []GenericParam,
 	t.writeType(b, elem, gs)
 }
 
-func (t *Table) writeErrors(b *strings.Builder, es ErrorSetID, gs []GenericParam) {
+func (t typeWriter) writeErrors(b *strings.Builder, es ErrorSetID, gs []GenericParam) {
 	for i, m := range t.Members(es) {
 		if i > 0 {
 			b.WriteByte('|')
@@ -218,7 +243,7 @@ func (t *Table) writeErrors(b *strings.Builder, es ErrorSetID, gs []GenericParam
 		if m.IsParam {
 			t.writeType(b, t.Param(m.Param), gs)
 		} else {
-			b.WriteString(t.in.Str(t.items.Get(m.Item).Name))
+			t.writeName(b, m.Item)
 		}
 	}
 }
@@ -228,11 +253,11 @@ func (t *Table) writeErrors(b *strings.Builder, es ErrorSetID, gs []GenericParam
 // written. The MIR printer uses it for repeat lengths and const generics.
 func (t *Table) ConstArgString(c ConstArg, generics []GenericParam) string {
 	var b strings.Builder
-	t.writeConstArg(&b, c, generics)
+	typeWriter{Table: t}.writeConstArg(&b, c, generics)
 	return b.String()
 }
 
-func (t *Table) writeConstArg(b *strings.Builder, c ConstArg, gs []GenericParam) {
+func (t typeWriter) writeConstArg(b *strings.Builder, c ConstArg, gs []GenericParam) {
 	switch c.Kind {
 	case CAParam:
 		t.writeType(b, t.Param(c.Param), gs)

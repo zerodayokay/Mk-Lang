@@ -29,11 +29,11 @@ import (
 // ConstTable; otherwise it is an ICE.
 func (t *Table) ConstString(id ConstID) string {
 	var b strings.Builder
-	t.writeConst(&b, id)
+	typeWriter{Table: t}.writeConst(&b, id)
 	return b.String()
 }
 
-func (t *Table) writeConst(b *strings.Builder, id ConstID) {
+func (t typeWriter) writeConst(b *strings.Builder, id ConstID) {
 	if t.consts == nil {
 		source.ICEf(source.Span{}, "types.Table: const %d spelled without a ConstTable", id)
 	}
@@ -66,7 +66,7 @@ func (t *Table) writeConst(b *strings.Builder, id ConstID) {
 
 // writeScalarConst spells a scalar or str value directly and reports whether
 // it did.
-func (t *Table) writeScalarConst(b *strings.Builder, v *ConstValue) bool {
+func (t typeWriter) writeScalarConst(b *strings.Builder, v *ConstValue) bool {
 	ty := t.Get(v.Type)
 	n := len(v.Bytes)
 	plain := len(v.Relocs) == 0
@@ -103,7 +103,7 @@ func (t *Table) writeScalarConst(b *strings.Builder, v *ConstValue) bool {
 }
 
 // writeFnRef spells a function by its item's key and its generic arguments.
-func (t *Table) writeFnRef(b *strings.Builder, f FnRef) {
+func (t typeWriter) writeFnRef(b *strings.Builder, f FnRef) {
 	b.WriteString(t.items.Get(f.Item).Key.String())
 	if len(f.Args) == 0 {
 		return
@@ -122,11 +122,11 @@ func (t *Table) writeFnRef(b *strings.Builder, f FnRef) {
 // by ConstArgString.
 func (t *Table) GenericArgString(a GenericArg, generics []GenericParam) string {
 	var b strings.Builder
-	t.writeGenericArg(&b, a, generics)
+	typeWriter{Table: t}.writeGenericArg(&b, a, generics)
 	return b.String()
 }
 
-func (t *Table) writeGenericArg(b *strings.Builder, a GenericArg, gs []GenericParam) {
+func (t typeWriter) writeGenericArg(b *strings.Builder, a GenericArg, gs []GenericParam) {
 	if a.IsConst {
 		t.writeConstArg(b, a.Const, gs)
 	} else {

@@ -224,3 +224,34 @@ func TestUntypedConstType(t *testing.T) {
 		t.Errorf("H: type %v", b.ts(d.Type, nil))
 	}
 }
+
+func TestE0301_QualifiedTypeNames(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, want, got, expected, found string
+	}{
+		{"struct", "a.Point", "b.Point", "a.Point", "b.Point"},
+		{"slice", "[]a.Point", "[]b.Point", "[]a.Point", "[]b.Point"},
+		{"nested", "?a.Box[b.Point]", "?a.Box[a.Point]", "?a.Box[b.Point]", "?a.Box[a.Point]"},
+		{"errors", "a.Stop!int", "b.Stop!int", "a.Stop!int", "b.Stop!int"},
+		{"distinct", "a.Point", "b.Line", "Point", "Line"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t, true)
+			const point = "export struct Point {\n\tn: int\n}\nexport error Stop\n"
+			w.add("a", opt{}, point+"export struct Box[T] {\n\tv: T\n}\n")
+			w.add("b", opt{}, point+"export struct Line {\n\tn: int\n}\n")
+			b := w.add("m", opt{}, "import a\nimport b\nTake(x: "+tc.want+") {}\nF(v: "+tc.got+") {\n\tTake(v)\n}\n")
+			ds := append(b.diags(), b.bodyDiags(t)...)
+			if len(ds) != 1 || ds[0].Code != diag.E0301 {
+				t.Fatalf("want one E0301, got %s", dump(w, ds))
+			}
+			d := ds[0]
+			want, _ := d.FactValue("expected")
+			got, _ := d.FactValue("found")
+			if want.Str != tc.expected || got.Str != tc.found || d.Message != "expected `"+tc.expected+"`, found `"+tc.found+"`" {
+				t.Errorf("got %q, facts (%q, %q), want (%q, %q)", d.Message, want.Str, got.Str, tc.expected, tc.found)
+			}
+		})
+	}
+}

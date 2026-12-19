@@ -347,8 +347,13 @@ func (u *unit) widens(want, got types.TypeID) bool {
 }
 
 func (u *unit) mismatch(at source.Span, want, got types.TypeID) *diag.Diagnostic {
-	return u.err(diag.E0301, at, "expected `"+u.str(want)+"`, found `"+u.str(got)+"`").
-		Text("expected", u.str(want)).Text("found", u.str(got))
+	expected, found := u.str(want), u.str(got)
+	if want != got && expected == found {
+		expected = u.tab.QualifiedTypeString(want, u.x.gens)
+		found = u.tab.QualifiedTypeString(got, u.x.gens)
+	}
+	return u.err(diag.E0301, at, "expected `"+expected+"`, found `"+found+"`").
+		Text("expected", expected).Text("found", found)
 }
 
 // mismatchExpr is E0301 for expression e. Where a `mut U` meets a `&U` it
