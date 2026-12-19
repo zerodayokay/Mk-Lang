@@ -155,6 +155,8 @@ var stdErrorCodes = []struct {
 	{"std.term.Device", 996712204},
 	{"std.term.NotTerminal", 2013890631},
 	{"std.term.Unsupported", 1649197191},
+	{"std.testing.AllocationLeak", 732537956},
+	{"std.testing.AllocationLimit", 1553667742},
 	{"std.time.BadData", 1055993327},
 	{"std.time.BadName", 1380843026},
 	{"std.time.NoDatabase", 1805895},
