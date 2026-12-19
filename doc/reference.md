@@ -14229,12 +14229,14 @@ PriorityQueue[T].Push(mut self, x: T into self): OutOfMemory!void
 PriorityQueue[T].Pop(mut self): ?T
 PriorityQueue[T].Peek(&self): ?&T
 PriorityQueue[T].Len(&self): int
+PriorityQueue[T].Sweep(mut self, const keep: fn(&T): bool): int
 PriorityQueue[T].Clear(mut self)
 HeapPriorityQueue[T].New(a: &Alloc): HeapPriorityQueue[T]
 HeapPriorityQueue[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemory!void
 HeapPriorityQueue[T].Pop(mut self): ?T
 HeapPriorityQueue[T].Peek(&self): ?&T
 HeapPriorityQueue[T].Len(&self): int
+HeapPriorityQueue[T].SweepWith(mut self, const keep: fn(&T): bool, const release: fn(T)): int
 HeapPriorityQueue[T].Clear(mut self)
 HeapPriorityQueue[T].Free(self, a: &Alloc)
 HeapPriorityQueue[T].FreeEmpty(self, a: &Alloc)

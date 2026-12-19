@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs2 = map[string]surfaceDoc{
+	"Listener.Port":                        {Module: "std.net", Lines: []string{"Listener.Port(&self): int"}},
 	"LockMode":                             {Module: "std.fs", Lines: []string{"enum LockMode"}},
 	"LogFormat":                            {Module: "std.log", Lines: []string{"enum LogFormat"}},
 	"Logger.Debug":                         {Module: "std.log", Lines: []string{"Logger.Debug[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void"}},
@@ -194,6 +195,7 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"PriorityQueue.Peek":                   {Module: "std.coll", Lines: []string{"PriorityQueue[T].Peek(&self): ?&T"}},
 	"PriorityQueue.Pop":                    {Module: "std.coll", Lines: []string{"PriorityQueue[T].Pop(mut self): ?T"}},
 	"PriorityQueue.Push":                   {Module: "std.coll", Lines: []string{"PriorityQueue[T].Push(mut self, x: T into self): OutOfMemory!void"}},
+	"PriorityQueue.Sweep":                  {Module: "std.coll", Lines: []string{"PriorityQueue[T].Sweep(mut self, const keep: fn(&T): bool): int"}},
 	"PrivateKey":                           {Module: "std.crypto", Lines: []string{"enum PrivateKey"}},
 	"Prk.FromBytes":                        {Module: "std.crypto", Lines: []string{"Prk.FromBytes(h: HashKind, key: []u8): crypto.Error!Prk"}},
 	"Prk.Wipe":                             {Module: "std.crypto", Lines: []string{"Prk.Wipe(mut self)"}},
@@ -902,6 +904,4 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"atomic.SharedBytes.FetchOr64":         {Module: "std.atomic", Lines: []string{"SharedBytes.FetchOr64(&self, off: int, v: u64): u64"}},
 	"atomic.SharedBytes.FetchOr8":          {Module: "std.atomic", Lines: []string{"SharedBytes.FetchOr8(&self, off: int, v: u8): u8"}},
 	"atomic.SharedBytes.FetchSub16":        {Module: "std.atomic", Lines: []string{"SharedBytes.FetchSub16(&self, off: int, v: u16): u16"}},
-	"atomic.SharedBytes.FetchSub32":        {Module: "std.atomic", Lines: []string{"SharedBytes.FetchSub32(&self, off: int, v: u32): u32"}},
-	"atomic.SharedBytes.FetchSub64":        {Module: "std.atomic", Lines: []string{"SharedBytes.FetchSub64(&self, off: int, v: u64): u64"}},
 }

@@ -41,7 +41,7 @@ import std.coll
 | Store up to `N` elements inline, spill only on growth | `SmallList[T, N]`: `Push`, `Pop`, `Get`, `GetMut`, `Set`, `Insert`, `Remove`, `Extend`, `AsSlice`, `AsMutSlice`, `Iter`, `IterMut`, `Clear`, `IsSpilled` |
 | Push and pop at both ends, index or iterate from the front | `Deque`: `Push`, `Pop`, `PushFront`, `PopFront`, `Get`, `GetMut`, `Iter`, `IterMut`, `AsSlices`, `Clear`; `WithCapacity`, `Cap`, `Reserve`, `ShrinkToFit` |
 | Limit a queue or history to N plain values | `FixedRing[T, N]` with `TryPush`, `Overwrite`, `PopFront`, `Get`, `AsSlices` and `Clear` |
-| Take the least element first | `PriorityQueue`: `Push`, `Pop`, `Peek`, `Clear` |
+| Take the least element first | `PriorityQueue` has `Push`, `Pop`, `Peek`, `Sweep` and `Clear`. Use `SweepWith` on a `HeapPriorityQueue` |
 | A map in key order, with ranges | `BTree` and `HeapBTree` have `Set`, `Replace`, `Ensure`, `Get`, `GetMut`, `Has`, `Remove`, `First`, `Last`, `Iter`, `Range`, `RangeInclusive`, `RangeBounds` and the mutable walks |
 | A hash map in insertion order | `IndexMap` with `NewKeyed`, `Cap`, `Reserve`, `Entry`, `Set`, `Replace`, `Ensure`, `Get`, `GetMut`, `Has`, `Remove`, `Iter`, `IterMut` |
 | A set in order, with ranges and set operations | `BTreeSet`: `Add`, `Has`, `Remove`, `Take`, `First`, `Last`, `Iter`, `Range`, `IsSubset`, `IsDisjoint`, `Union`, `Intersection`, `Difference`, `SymmetricDifference` |
@@ -319,6 +319,7 @@ The [memory guide](../memory.md#r2-linear-values-are-consumed-exactly-once-on-ev
 | `Deque` and `HeapDeque`: `WithCapacity`, `Cap`, `Reserve`, `ShrinkToFit` | `Cap` O(1); `Reserve` O(1) with room, else a copy of at most `Len()` values; `ShrinkToFit` O(`Len()`) | `WithCapacity(a, n)` sizes the ring to the smallest power of two that holds `n`, and `Reserve(n)` (`HeapDeque.Reserve(a, n)`) to the smallest that holds `Len() + n` when the room is missing, so that many pushes take no growth; `ShrinkToFit` (`HeapDeque.ShrinkToFit(a)`) shrinks it to the smallest power of two that holds the values, a `Deque` only when its buffer is the arena's last block. A negative count panics (code 2), and `OutOfMemory` leaves the deque unchanged |
 | `PriorityQueue` and `HeapPriorityQueue`: `Push`, `Pop` | O(log n) compares | `Push`: a full queue grows its array (`HeapPriorityQueue` frees old arrays immediately); `Pop`: none |
 | `PriorityQueue.Peek` / `HeapPriorityQueue.Peek` | O(1) | None |
+| `PriorityQueue.Sweep` / `HeapPriorityQueue.SweepWith` | One predicate call per entry, O(n) comparisons and moves | Keeps the buffer. Only callbacks can allocate |
 | `Get`, `GetMut`, `First`, `Last`, `Remove` on either tree map | O(log n) | None |
 | `Set`, `Replace`, `Ensure` on either tree map | O(log n) | On insertion, up to one sibling per split level and a new root |
 | `Iter`, `Range`, `RangeInclusive`, `RangeBounds` and their mutable forms on either tree map | O(log n) to start, O(log n + k) to visit k entries | None |
@@ -425,6 +426,79 @@ next: build
 
 - The queue's order is the element's `Ord`. For the largest first, reverse the comparison in `Less`.
 - `Peek` leaves the element in place; `Pop` removes it.
+
+### Removing cancelled jobs
+
+Use `Sweep` to discard a batch of cancelled jobs. It calls `keep` once for each entry in heap array order and returns the number removed. The predicate borrows one entry for the call and may capture a cancellation table. The queue rebuilds in place, with no order promised among equal priorities. Include an arrival number in the comparison if ties matter. The [orderbook replay](../design/priority-and-recency.md) illustrates when to sweep.
+
+```mk
+// verdict: ok
+import std.coll
+
+export Main(sys: &System): OutOfMemory!void {
+    var q := coll.PriorityQueue[int].New(sys.arena)
+    for due in [8, 2, 7, 5] {
+        try q.Push(due)
+    }
+    cutoff := 5
+    removed := q.Sweep(fn(due: &int): bool { return *due >= cutoff })
+    Assert(removed == 1 && q.Len() == 3 && q.Pop().Must() == 5)
+}
+```
+
+A heap queue hands each rejected value to `release` immediately. That callback consumes the value and can close a resource or pass it to another owner. The queue still owns every survivor.
+
+```mk
+// verdict: ok
+import std.coll
+
+linear struct Job {
+    due: int
+    name: HeapText
+}
+
+impl Ord for Job {
+    Less(&self, other: &Job): bool {
+        return self.due < other.due
+    }
+}
+
+Cancel(a: &Alloc, jobs: mut coll.HeapPriorityQueue[Job], cutoff: int): int {
+    return jobs.SweepWith(
+        fn(job: &Job): bool { return job.due >= cutoff },
+        fn(job: Job) {
+            Job(name, ..) := job
+            name.Free(a)
+        },
+    )
+}
+```
+
+Empty queues invoke neither callback. Both operations work with zero-sized elements and use the same exclusive loan as `Pop`. A reference from `Peek` must have its last use before the sweep.
+
+```mk
+// verdict: reject E0501
+import std.coll
+
+Stale(q: mut coll.PriorityQueue[int]) {
+    if first := q.Peek() {
+        _ = q.Sweep(fn(x: &int): bool { return *x > 0 }) // <- E0501
+        _ = *first
+    }
+}
+```
+
+```mk
+// verdict: reject E0501
+import std.coll
+
+Stale(q: mut coll.HeapPriorityQueue[int]) {
+    if first := q.Peek() {
+        _ = q.SweepWith(fn(x: &int): bool { return *x > 0 }, fn(x: int) {}) // <- E0501
+        _ = *first
+    }
+}
+```
 
 ### Sorted keys and ranges
 
@@ -2806,6 +2880,21 @@ Adds x, growing from a (code 12 if not owner) and freeing any outgrown
 buffer immediately. Fails with OutOfMemory without consuming x on
 allocation failure. Amortized O(log n) compares.
 
+### `HeapPriorityQueue.SweepWith`
+
+```
+export HeapPriorityQueue[T].SweepWith(
+    mut self,
+    const keep: fn(&T): bool,
+    const release: fn(T),
+): int
+```
+
+Removes the elements keep rejects and returns how many it removed.
+Calls keep once per element in heap array order and immediately gives
+each rejected value to release, including linear values. O(Len())
+comparisons and moves. Keeps the buffer and allocates nothing.
+
 ### `HeapSet`
 
 ```
@@ -3592,6 +3681,16 @@ cannot grow it; the queue grows before it takes x, so x is consumed
 only on success. O(log n) compares, amortized; a growth allocates from
 the arena and leaves the old array to it. T may not be linear (E0701 at
 the call).
+
+### `PriorityQueue.Sweep`
+
+```
+export PriorityQueue[T].Sweep(mut self, const keep: fn(&T): bool): int
+```
+
+Removes the elements keep rejects and returns how many it removed.
+Calls keep once per element in heap array order. O(Len()) comparisons
+and moves. Keeps the buffer and allocates nothing.
 
 ### `SmallList`
 

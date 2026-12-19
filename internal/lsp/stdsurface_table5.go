@@ -4,6 +4,10 @@
 package lsp
 
 var surfaceDocs5 = map[string]surfaceDoc{
+	"tls.Conn.WriteAll":              {Module: "std.tls", Lines: []string{"Conn.WriteAll(&self, io: Io, data: []u8): tls.Error!void"}},
+	"tls.Conn.Writer":                {Module: "std.tls", Lines: []string{"Conn.Writer(&self, io: Io, buf: mut []u8): Writer from self, buf"}},
+	"tls.Connector":                  {Module: "std.tls", Lines: []string{"tls.Connector(c: &Config): net.Secure from c"}},
+	"tls.Error":                      {Module: "std.tls", Lines: []string{"type Error = Alert | Protocol | Unsupported | x509.Error | net.Error"}},
 	"tls.Identity":                   {Module: "std.tls", Lines: []string{"struct Identity"}},
 	"tls.Protocol":                   {Module: "std.tls", Lines: []string{"error Protocol"}},
 	"tls.Server":                     {Module: "std.tls", Lines: []string{"tls.Server(h: &Heap, io: Io, conn: net.Conn, c: &Config): tls.Error!Conn from h, conn"}},

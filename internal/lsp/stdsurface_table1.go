@@ -739,6 +739,7 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"HeapPriorityQueue.Peek":       {Module: "std.coll", Lines: []string{"HeapPriorityQueue[T].Peek(&self): ?&T"}},
 	"HeapPriorityQueue.Pop":        {Module: "std.coll", Lines: []string{"HeapPriorityQueue[T].Pop(mut self): ?T"}},
 	"HeapPriorityQueue.Push":       {Module: "std.coll", Lines: []string{"HeapPriorityQueue[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemory!void"}},
+	"HeapPriorityQueue.SweepWith":  {Module: "std.coll", Lines: []string{"HeapPriorityQueue[T].SweepWith(mut self, const keep: fn(&T): bool, const release: fn(T)): int"}},
 	"HeapSet.Add":                  {Module: "std.coll", Lines: []string{"HeapSet[T].Add(mut self, a: &Alloc, x: T into self): OutOfMemory!bool"}},
 	"HeapSet.Difference":           {Module: "std.coll", Lines: []string{"HeapSet[T].Difference(&self, other: &HeapSet[T]): HeapSetOpIter[T] from self, other"}},
 	"HeapSet.Free":                 {Module: "std.coll", Lines: []string{"HeapSet[T].Free(self, a: &Alloc)"}},
@@ -903,5 +904,4 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"Listener.Accept":              {Module: "std.net", Lines: []string{"Listener.Accept(&self, io: Io): net.Error!Stream"}},
 	"Listener.Addr":                {Module: "std.net", Lines: []string{"Listener.Addr(&self): Addr"}},
 	"Listener.Close":               {Module: "std.net", Lines: []string{"Listener.Close(self)"}},
-	"Listener.Port":                {Module: "std.net", Lines: []string{"Listener.Port(&self): int"}},
 }

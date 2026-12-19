@@ -4,6 +4,10 @@
 package lsp
 
 var surfaceDocs4 = map[string]surfaceDoc{
+	"json.Syntax":                       {Module: "std.json", Lines: []string{"error Syntax(offset: int)"}},
+	"json.TooManyKeys":                  {Module: "std.json", Lines: []string{"error TooManyKeys(offset: int)"}},
+	"json.UnknownKey":                   {Module: "std.json", Lines: []string{"error UnknownKey(offset: int)"}},
+	"linux.Syscall":                     {Module: "std.linux", Lines: []string{"linux.Syscall(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): (r: uint, errno: int)"}},
 	"linux.Syscall0":                    {Module: "std.linux", Lines: []string{"linux.Syscall0(nr: uint): (r: uint, errno: int)"}},
 	"linux.Syscall1":                    {Module: "std.linux", Lines: []string{"linux.Syscall1(nr: uint, a0: uint): (r: uint, errno: int)"}},
 	"linux.Syscall2":                    {Module: "std.linux", Lines: []string{"linux.Syscall2(nr: uint, a0: uint, a1: uint): (r: uint, errno: int)"}},
@@ -900,8 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"tls.Conn.Resumed":                  {Module: "std.tls", Lines: []string{"Conn.Resumed(&self): bool"}},
 	"tls.Conn.ServerName":               {Module: "std.tls", Lines: []string{"Conn.ServerName(&self): str from self"}},
 	"tls.Conn.Session":                  {Module: "std.tls", Lines: []string{"Conn.Session(&self, io: Io): Canceled!?Session"}},
-	"tls.Conn.WriteAll":                 {Module: "std.tls", Lines: []string{"Conn.WriteAll(&self, io: Io, data: []u8): tls.Error!void"}},
-	"tls.Conn.Writer":                   {Module: "std.tls", Lines: []string{"Conn.Writer(&self, io: Io, buf: mut []u8): Writer from self, buf"}},
-	"tls.Connector":                     {Module: "std.tls", Lines: []string{"tls.Connector(c: &Config): net.Secure from c"}},
-	"tls.Error":                         {Module: "std.tls", Lines: []string{"type Error = Alert | Protocol | Unsupported | x509.Error | net.Error"}},
 }

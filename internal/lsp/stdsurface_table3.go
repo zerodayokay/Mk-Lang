@@ -4,6 +4,8 @@
 package lsp
 
 var surfaceDocs3 = map[string]surfaceDoc{
+	"atomic.SharedBytes.FetchSub32":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchSub32(&self, off: int, v: u32): u32"}},
+	"atomic.SharedBytes.FetchSub64":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchSub64(&self, off: int, v: u64): u64"}},
 	"atomic.SharedBytes.FetchSub8":      {Module: "std.atomic", Lines: []string{"SharedBytes.FetchSub8(&self, off: int, v: u8): u8"}},
 	"atomic.SharedBytes.FetchXor16":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchXor16(&self, off: int, v: u16): u16"}},
 	"atomic.SharedBytes.FetchXor32":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchXor32(&self, off: int, v: u32): u32"}},
@@ -277,6 +279,7 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"coll.HeapPriorityQueue.Peek":       {Module: "std.coll", Lines: []string{"HeapPriorityQueue[T].Peek(&self): ?&T"}},
 	"coll.HeapPriorityQueue.Pop":        {Module: "std.coll", Lines: []string{"HeapPriorityQueue[T].Pop(mut self): ?T"}},
 	"coll.HeapPriorityQueue.Push":       {Module: "std.coll", Lines: []string{"HeapPriorityQueue[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemory!void"}},
+	"coll.HeapPriorityQueue.SweepWith":  {Module: "std.coll", Lines: []string{"HeapPriorityQueue[T].SweepWith(mut self, const keep: fn(&T): bool, const release: fn(T)): int"}},
 	"coll.HeapSet.Add":                  {Module: "std.coll", Lines: []string{"HeapSet[T].Add(mut self, a: &Alloc, x: T into self): OutOfMemory!bool"}},
 	"coll.HeapSet.Difference":           {Module: "std.coll", Lines: []string{"HeapSet[T].Difference(&self, other: &HeapSet[T]): HeapSetOpIter[T] from self, other"}},
 	"coll.HeapSet.Free":                 {Module: "std.coll", Lines: []string{"HeapSet[T].Free(self, a: &Alloc)"}},
@@ -343,6 +346,7 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"coll.PriorityQueue.Peek":           {Module: "std.coll", Lines: []string{"PriorityQueue[T].Peek(&self): ?&T"}},
 	"coll.PriorityQueue.Pop":            {Module: "std.coll", Lines: []string{"PriorityQueue[T].Pop(mut self): ?T"}},
 	"coll.PriorityQueue.Push":           {Module: "std.coll", Lines: []string{"PriorityQueue[T].Push(mut self, x: T into self): OutOfMemory!void"}},
+	"coll.PriorityQueue.Sweep":          {Module: "std.coll", Lines: []string{"PriorityQueue[T].Sweep(mut self, const keep: fn(&T): bool): int"}},
 	"coll.SmallList.AsMutSlice":         {Module: "std.coll", Lines: []string{"SmallList[T, N].AsMutSlice(mut self): mut []T from self"}},
 	"coll.SmallList.AsSlice":            {Module: "std.coll", Lines: []string{"SmallList[T, N].AsSlice(&self): []T from self"}},
 	"coll.SmallList.Cap":                {Module: "std.coll", Lines: []string{"SmallList[T, N].Cap(&self): int"}},
@@ -900,8 +904,4 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"json.ObjectCursor.Key":             {Module: "std.json", Lines: []string{"ObjectCursor.Key(&self): int"}},
 	"json.ObjectCursor.Open":            {Module: "std.json", Lines: []string{"nosuspend noalloc ObjectCursor.Open(&self): int"}},
 	"json.ParseDom":                     {Module: "std.json", Lines: []string{"json.ParseDom(a: &Arena, text: str into a): json.Error!DomValue from a, text"}},
-	"json.Syntax":                       {Module: "std.json", Lines: []string{"error Syntax(offset: int)"}},
-	"json.TooManyKeys":                  {Module: "std.json", Lines: []string{"error TooManyKeys(offset: int)"}},
-	"json.UnknownKey":                   {Module: "std.json", Lines: []string{"error UnknownKey(offset: int)"}},
-	"linux.Syscall":                     {Module: "std.linux", Lines: []string{"linux.Syscall(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): (r: uint, errno: int)"}},
 }
