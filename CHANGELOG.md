@@ -13,6 +13,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- SQL Server rejects timestamps whose clock fields exceed a day or whose wire length disagrees with the declared type or precision. Invalid parameters fail before the driver sends a request.
 - Cron resolves skipped dates at the transition and omits unrepresentable instants. SQL Server rejects out-of-range dates and invalid local clock fields and offsets.
 - Library hovers omit reference table cells and keep the visible text of Markdown links.
 - The standard library reference and editor hovers include the missing public declarations, effects and constraints for arena checkpoints, atomic byte access and runtime roots.

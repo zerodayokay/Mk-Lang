@@ -980,15 +980,23 @@ TdsTimeByteLen(scale: u8): int {
 }
 
 // Decodes 3..5 little-endian bytes of ticks at `scale` into SqlTime.
-DecodeTdsTime(raw: []u8, scale: u8): SqlTime {
+DecodeTdsTime(raw: []u8, scale: u8): Protocol!SqlTime {
+    if scale > 7 || raw.Len() != TdsTimeByteLen(scale) {
+        fail Protocol(detail: "TDS time length does not match scale")
+    }
     var ticks: u64 = 0
     for i in 0..raw.Len() {
         ticks |= u64(raw[i]) << Trunc[u64](i * 8)
     }
-    total_ns := ticks * TdsTimeUnitNanos(scale)
+    unit := TdsTimeUnitNanos(scale)
+    // Count ticks before multiplying. The next tick would belong to tomorrow.
+    if ticks >= 86_400_000_000_000 / unit {
+        fail Protocol(detail: "TDS time outside a day")
+    }
+    total_ns := ticks * unit
     total_sec := total_ns / 1_000_000_000
     nanos := Trunc[u32](total_ns % 1_000_000_000)
-    hour := Trunc[u8]((total_sec / 3600) % 24)
+    hour := Trunc[u8](total_sec / 3600)
     minute := Trunc[u8]((total_sec / 60) % 60)
     second := Trunc[u8](total_sec % 60)
     return SqlTime(hour, minute, second, nanos, scale)
@@ -1011,9 +1019,8 @@ EncodeTdsTime(
     }
 }
 
-// Encodes 3-byte LE TDS date (days since 0001-01-01).
-EncodeTdsDate(buf: mut List[u8], d: SqlDate): Error!void {
-    days := try SqlDateToTdsDays(d)
+// Writes a validated day count since 0001-01-01 as three little-endian bytes.
+EncodeTdsDate(buf: mut List[u8], days: u32): OutOfMemory!void {
     try buf.Push(Trunc[u8](days & 0xFF))
     try buf.Push(Trunc[u8]((days >> 8) & 0xFF))
     try buf.Push(Trunc[u8]((days >> 16) & 0xFF))

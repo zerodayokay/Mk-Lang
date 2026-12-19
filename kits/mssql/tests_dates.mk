@@ -7,9 +7,19 @@
 // How: pass fixed wire bytes to the column reader and compare the bytes
 // the RPC writer emits for known calendar values.
 
+// Value-only fixtures omit COLMETADATA. Supply a matching declaration
+// here. The clock stream tests vary the two lengths independently.
+DateTestColumn(tds_type: u8, data: []u8): Column {
+    var col := Column(name: "", tds_type, ..zero)
+    if tds_type == TdsDateTimeN {
+        col.max_len = if data.Len() == 5 { 4 } else { 8 }
+    }
+    return col
+}
+
 RefusesDateBytes(a: &Arena, tds_type: u8, data: []u8): bool {
     var r := TokReader(data, pos: 0)
-    col := Column(name: "", tds_type, ..zero)
+    col := DateTestColumn(tds_type, data)
     _ = DecodeColValue(mut r, a, &col, DefaultLimits) else e {
         return match e {
             Protocol(..) { true }
@@ -86,7 +96,7 @@ CheckRpcDate(a: &Arena, p: &Param, want: []u8) {
 
 ReadDateValue(a: &Arena, tds_type: u8, data: []u8): Value from a {
     var r := TokReader(data, pos: 0)
-    col := Column(name: "", tds_type, ..zero)
+    col := DateTestColumn(tds_type, data)
     value := DecodeColValue(mut r, a, &col, DefaultLimits).Must()
     Assert(r.Rem() == 0)
     return value
