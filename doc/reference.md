@@ -2039,7 +2039,7 @@ Every type in the table is a `view`, because its memory sits behind a private po
 - `File`, `Stream` and `Listener`, which hold no references;
 - `Io`, `Heap` and `Alloc`, which are handles. `Io` holds no loans.
 
-The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `SetIter`, `TextMapIter`, `TextMapIterMut`, `Chunks`, `ChunksMut`, `SliceIterMut`, `PoolIter`, `PoolIterMut`, `HeapPoolIter`, `HeapPoolIterMut`, `SmallListIter`, `DequeIter`, `DequeIterMut`, `BTreeIter`, `BTreeIterMut` and `BitsetIterOnes` are views too, and so are the map entries `MapEntry`, `HeapMapEntry` and `TextMapEntry`.
+The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `SetIter`, `TextMapIter`, `TextMapIterMut`, `Chunks`, `ChunksMut`, `SliceIterMut`, `PoolIter`, `PoolIterMut`, `HeapPoolIter`, `HeapPoolIterMut`, `SmallListIter`, `DequeIter`, `DequeIterMut`, `BTreeIter`, `BTreeIterMut`, `IndexMapIter`, `IndexMapIterMut` and `BitsetIterOnes` are views too, and so are the map entries `MapEntry`, `HeapMapEntry`, `TextMapEntry`, `IndexMapEntry` and `HeapIndexMapEntry`.
 
 ### Zero-valid types
 
@@ -12564,7 +12564,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.atomic` | `AtomicInt AtomicBool Atomic Atomic128 SharedBytes Spin SpinGuard Order Relaxed Acquire Release AcqRel SeqCst Fence Unordered Pause` |
 | `std.mmio` | `Load Store Fence Reg`, every call inside an unsafe block |
 | `std.mem` | `Fixed FixedHeap Fallback Counting Limit Failing Null Pool PoolIter PoolIterMut HeapPool HeapPoolIter HeapPoolIterMut Handle DomainHandle DomainPool Completion Outcome FrozenArena AllocTable Custom OffsetOf Prefetch Zeroed AsBytes SliceAsBytes` |
-| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
+| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapEntry HeapIndexMapEntry IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
 | `std.text` | `Graphemes Clusters Normalize Form FoldCase Width ToUtf16 FromUtf16 WordBounds SentenceBounds Bounds ParagraphBounds BidiLevels Levels Run Direction Mirror LineBreaks Breaks Capped Sink CategoryOf Category ScriptOf Script ScriptExtensions Has Property UnicodeVersion` |
 | `std.math` | `Min Max Abs Sqrt Rng Integer AddOverflow SubOverflow MulOverflow WrapI32 WrapU32 CastSat CastSatF32 MulWide DivWide AddCarry SubBorrow`, the functions of section 18 in `f64` and with an `F32` suffix in `f32`, the integer bit operations with a width suffix, `Gcd CheckedPow CheckedPowU64 Pi E Ln2 Sqrt2 Inf Nan ShortestDigits ShortestDigitsInto ExactDigits Digits DigitMode` |
 | `std.decimal` | `Decimal Rounding New Parse Syntax InvalidScale Inexact Overflow`, Provisional |
@@ -14272,6 +14272,7 @@ HeapBTree[K, V].Free(self, a: &Alloc)
 HeapBTree[K, V].FreeEmpty(self, a: &Alloc)
 HeapBTree[K, V].FreeEach(self, a: &Alloc, const release: fn(K, V))
 IndexMap[K, V].New(a: &Arena): IndexMap[K, V]
+IndexMap[K, V].NewKeyed(a: &Arena, key: HashKey): IndexMap[K, V]
 IndexMap[K, V].Get(&self, k: &K): ?&V
 IndexMap[K, V].GetMut(mut self, k: &K): ?mut V
 IndexMap[K, V].Has(&self, k: &K): bool
@@ -14280,11 +14281,18 @@ IndexMap[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemory!?V
 IndexMap[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 IndexMap[K, V].Remove(mut self, k: &K): ?V
 IndexMap[K, V].Len(&self): int
+IndexMap[K, V].Cap(&self): int
+IndexMap[K, V].Reserve(mut self, n: int): OutOfMemory!void
+IndexMap[K, V].Entry(mut self, k: &K): IndexMapEntry[K, V] from self, k
+IndexMapEntry[K, V].Found(&self): bool
+IndexMapEntry[K, V].Value(mut self): ?mut V from self
+IndexMapEntry[K, V].Insert(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 IndexMap[K, V].Iter(&self): IndexMapIter[K, V]
 IndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self
 IndexMapIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.t
 IndexMapIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.slots
 HeapIndexMap[K, V].New(a: &Alloc): HeapIndexMap[K, V]
+HeapIndexMap[K, V].NewKeyed(a: &Alloc, key: HashKey): HeapIndexMap[K, V]
 HeapIndexMap[K, V].Get(&self, k: &K): ?&V
 HeapIndexMap[K, V].GetMut(mut self, k: &K): ?mut V
 HeapIndexMap[K, V].Has(&self, k: &K): bool
@@ -14293,6 +14301,12 @@ HeapIndexMap[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self):
 HeapIndexMap[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapIndexMap[K, V].Remove(mut self, k: &K): ?V
 HeapIndexMap[K, V].Len(&self): int
+HeapIndexMap[K, V].Cap(&self): int
+HeapIndexMap[K, V].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
+HeapIndexMap[K, V].Entry(mut self, k: &K): HeapIndexMapEntry[K, V] from self, k
+HeapIndexMapEntry[K, V].Found(&self): bool
+HeapIndexMapEntry[K, V].Value(mut self): ?mut V from self
+HeapIndexMapEntry[K, V].Insert(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapIndexMap[K, V].Iter(&self): IndexMapIter[K, V]
 HeapIndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self
 HeapIndexMap[K, V].Free(self, a: &Alloc)

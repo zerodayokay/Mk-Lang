@@ -340,11 +340,11 @@ A `for` loop takes an iterator by value, never through `&` or `mut` (E0301; [ite
 
 On floats `Eq` and `Ord` are IEEE `==` and `<`, so generic code and operator code agree. A NaN equals nothing, itself included, and is not ordered. The floats have no `Hash`, so no float is a `Map` or `Set` key. [`derive`](derive.md) implements `Eq`, `Hash` and `Format` for your own types.
 
-**Iteration order and hashing.** `Map`, `Set`, `HeapMap` and `TextMap` iterate in an unspecified order. The order depends only on the key type, the sequence of insertions and removals, and the map's hash key if it has one. Sort the keys when order matters.
+**Iteration order and hashing.** `Map`, `Set`, `HeapMap` and `TextMap` iterate in an unspecified order. The order depends only on the key type, the sequence of insertions and removals, and the map's hash key if it has one. Sort the keys for key order. For insertion order use [IndexMap or HeapIndexMap](coll.md#keys-in-insertion-order).
 
 A map made with `New` hashes with one fixed fast function and no key. Its order is the same in every run of the program and at compile time, but the function may change between releases. A fixed function resists nothing: whoever picks n keys can give them one probe sequence and make each operation O(n). For keys from untrusted input, such as network or file data, make the map or set with `NewKeyed` and a `HashKey`:
 
-- `HashKey.New(io)` reads 16 bytes with `Io.Random`. A keyed map hashes with SipHash-1-3 under that key, and its order varies from process to process unless `io` is simulated. Compile-time evaluation runs no `Io` operation, so it never makes one.
+- `HashKey.New(io)` reads 16 bytes with `Io.Random`. A keyed map uses SipHash-1-3. A random key can change the order of the prelude maps and sets between processes. The ordered maps in `std.coll` keep insertion order under every key. Compile-time evaluation runs no `Io` operation, so it never makes one.
 - `HashKey.Of(k0, k1)` makes the key from chosen words, for output that must repeat, such as a file format, a test vector or a checksum. A key whose words are known protects nothing.
 - A zero-filled `HashKey` is the key (0, 0). Under it, `hash.Sip13` gives the values of Rust's `DefaultHasher::new()`, which makes them test vectors.
 
@@ -2356,9 +2356,9 @@ export struct HashKey
 A SipHash-1-3 key for the maps and sets made with NewKeyed, which is how
 to hash keys from untrusted input such as network or file data. Plain,
 with no public fields. HashKey.New(io) makes a random one from 16 bytes
-of Io.Random, so a keyed map's iteration order varies from process to
-process unless io is simulated; compile-time evaluation runs no Io
-operation, so it never makes one. HashKey.Of(k0, k1) makes one from
+of Io.Random. The key affects iteration order in Map and Set. The
+ordered maps in std.coll always iterate in insertion order. Compile-time
+evaluation runs no Io operation. HashKey.Of(k0, k1) makes a key from
 chosen words. A zero-filled HashKey is the key (0, 0), the key Rust's
 DefaultHasher uses.
 
@@ -2370,13 +2370,12 @@ export HashKey.New(io: Io): Canceled!HashKey
 
 - Errors: Canceled
 
-Makes a random hash key for NewKeyed tables: 16 bytes of Io.Random,
-read as SipHash's two key words. A map keyed with it hashes with
-SipHash-1-3, so its order varies from process to process unless io is
-simulated. Fails with Canceled as Io.Random does, and then makes no key,
-so a cancelled caller never gets an all-zero key. Compile-time
-evaluation runs no Io operation, so it never makes a key. O(1): one
-Io.Random call of 16 bytes; it allocates nothing.
+Makes a random hash key for NewKeyed tables from 16 bytes of Io.Random,
+read as SipHash's two key words. The key can change the order of a Map
+between processes unless io is simulated. An IndexMap always keeps
+insertion order. Fails with Canceled as Io.Random does, and then makes
+no key. Compile-time evaluation runs no Io operation. O(1), one
+Io.Random call of 16 bytes and no allocation.
 
 ### `HashKey.Of`
 

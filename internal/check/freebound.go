@@ -84,6 +84,7 @@ var releaseRows = []releaseRow{
 	{"std.core", "Map", "Ensure", []int{0, 1}, "K V", false, []string{"HeapMap"}, false},
 	{"std.core", "Map", "Replace", []int{0, 1}, "K V", false, []string{"HeapMap"}, true},
 	{"std.core", "MapEntry", "Insert", []int{0, 1}, "K V", false, []string{"HeapMap"}, true},
+	{"std.coll", "IndexMapEntry", "Insert", []int{0, 1}, "K V", false, []string{"HeapIndexMap"}, true},
 	{"std.core", "Map", "Remove", []int{0}, "K", false, nil, false},
 	{"std.coll", "BTree", "Set", []int{0, 1}, "K V", false, []string{"HeapBTree"}, false},
 	{"std.coll", "BTree", "Ensure", []int{0, 1}, "K V", false, []string{"HeapBTree"}, false},

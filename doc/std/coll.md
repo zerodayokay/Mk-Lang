@@ -28,7 +28,7 @@ import std.coll
 - [Freeing a heap container](#freeing-a-heap-container)
 - [Linear elements](#linear-elements)
 - [Memory and cost](#memory-and-cost)
-- [Examples](#examples): [a queue with two ends](#a-queue-with-two-ends), [the next job by due date](#the-next-job-by-due-date), [sorted keys and ranges](#sorted-keys-and-ranges), [keys in insertion order](#keys-in-insertion-order), [a sieve in a bitset](#a-sieve-in-a-bitset), [a heap tree that owns its values](#a-heap-tree-that-owns-its-values), [inline lists that spill only when needed](#inline-lists-that-spill-only-when-needed), [a heap priority queue and growing bitsets](#a-heap-priority-queue-and-growing-bitsets), [sets in order and set operations](#sets-in-order-and-set-operations), [a hash set on the heap](#a-hash-set-on-the-heap)
+- [Examples](#examples): [a queue with two ends](#a-queue-with-two-ends), [the next job by due date](#the-next-job-by-due-date), [sorted keys and ranges](#sorted-keys-and-ranges), [keys in insertion order](#keys-in-insertion-order), [counting scratch keys](#counting-scratch-keys-in-input-order), [a sieve in a bitset](#a-sieve-in-a-bitset), [a heap tree that owns its values](#a-heap-tree-that-owns-its-values), [inline lists that spill only when needed](#inline-lists-that-spill-only-when-needed), [a heap priority queue and growing bitsets](#a-heap-priority-queue-and-growing-bitsets), [sets in order and set operations](#sets-in-order-and-set-operations), [a hash set on the heap](#a-hash-set-on-the-heap)
 - [API](#api)
 
 ## The main pieces
@@ -39,7 +39,7 @@ import std.coll
 | Push and pop at both ends, index or iterate from the front | `Deque`: `Push`, `Pop`, `PushFront`, `PopFront`, `Get`, `GetMut`, `Iter`, `IterMut`, `AsSlices`, `Clear`; `WithCapacity`, `Cap`, `Reserve`, `ShrinkToFit` |
 | Take the least element first | `PriorityQueue`: `Push`, `Pop`, `Peek`, `Clear` |
 | A map in key order, with ranges | `BTree` and `HeapBTree` have `Set`, `Replace`, `Ensure`, `Get`, `GetMut`, `Has`, `Remove`, `First`, `Last`, `Iter`, `Range`, `RangeInclusive`, `RangeBounds` and the mutable walks |
-| A hash map in insertion order | `IndexMap`: `Set`, `Replace`, `Ensure`, `Get`, `GetMut`, `Has`, `Remove`, `Iter`, `IterMut` |
+| A hash map in insertion order | `IndexMap` with `NewKeyed`, `Cap`, `Reserve`, `Entry`, `Set`, `Replace`, `Ensure`, `Get`, `GetMut`, `Has`, `Remove`, `Iter`, `IterMut` |
 | A set in order, with ranges and set operations | `BTreeSet`: `Add`, `Has`, `Remove`, `Take`, `First`, `Last`, `Iter`, `Range`, `IsSubset`, `IsDisjoint`, `Union`, `Intersection`, `Difference`, `SymmetricDifference` |
 | A hash set whose members may own memory or be linear | `HeapSet`: `Add`, `Has`, `Remove`, `Take`, `Iter`, and the set operations of `BTreeSet` |
 | One bit per small integer | `Bitset`: `Set`, `Remove`, `Has`, `Count`, `ClearAll`, `IterOnes`; `HeapBitset` adds `Resize`, `Union`, `Intersect` |
@@ -63,7 +63,7 @@ Every container has `New` and `Len`. `SmallList`, `Deque`, `PriorityQueue`, `BTr
 - `SmallList[T, N]` and `HeapSmallList[T, N]` keep elements in index order (`0..Len()`), implement `Slice[T]`, store up to `N` elements directly inside the container value with no allocation (`IsSpilled() == false`), and spill to the arena or allocator once `Len()` passes `N`.
 - `PriorityQueue[T]` and `HeapPriorityQueue[T]` need `T: Ord`. `Pop` and `Peek` give the least element by `Ord.Less`. Equal elements come out in no stated order.
 - `BTree[K, V]` and `HeapBTree[K, V]` need `K: Ord` and iterate in ascending key order. `First()` and `Last()` borrow the least and greatest entries as `?(key: &K, value: &V)`, returning `none` for an empty tree. See [sorted keys and ranges](#sorted-keys-and-ranges) for the choice of endpoints.
-- `IndexMap[K, V]` and `HeapIndexMap[K, V]` need `K: Hash + Eq` and iterate in insertion order, as a JavaScript `Map` does. `Set`, `Replace` or `Ensure` of a new key puts it last; of a present key, it keeps its place. `Remove` keeps the order of the others, and a removed key set again comes last. The keys hash with the fixed function of the prelude's `Map.New`, so keys from untrusted input can be chosen to collide.
+- `IndexMap[K, V]` and `HeapIndexMap[K, V]` need `K: Hash + Eq` and iterate in insertion order, as a JavaScript `Map` does. New keys go last. Updating an existing key through `Set`, `Replace`, `Ensure` or `Entry` keeps its position. Removing and reinserting it puts it last. `New` uses the fixed hash of the prelude's `Map.New`. For untrusted input pass a fresh `HashKey.New(io)` to `NewKeyed`. The seed affects lookup, and iteration always follows insertion order. At compile time use `New` or a deterministic `HashKey.Of(k0, k1)`. Keys that compare equal must hash equally. Keep their hash and equality stable while borrowed or stored.
 - `BTreeSet[T]` needs `T: Ord` and iterates in ascending order; `First` and `Last` are the least and greatest member, and `Range(lo, hi)` runs as `BTree`'s does. `Union`, `Intersection`, `Difference` and `SymmetricDifference` are lazy iterators over both sets that yield the result in ascending order, each member once, and allocate nothing.
 - `HeapSet[T]` needs `T: Hash + Eq`, and its order is unspecified, as `Map`'s is. Its `Union` and `SymmetricDifference` yield the members from `self` first, then those from `other`; `Intersection` and `Difference` walk `self` only.
 - In a `Deque` or `HeapDeque`, `Get(0)` is the front and `Get(Len() - 1)` the back; `PushFront` adds before `Get(0)`. `Iter` and `IterMut` walk elements from front to back, and `AsSlices` exposes the ring's one or two contiguous segments.
@@ -94,7 +94,8 @@ No call drops a linear value without saying so. Where a call would drop a key or
 - `HeapBTree.Set` and `HeapBTree.Ensure` require each linear key or value to implement `Free`. `HeapBTree.Replace` hands back the old value, so this requirement applies only to its key.
 - An arena container frees what it holds with its arena, unconsumed, so it holds no linear value. `SmallList`'s `Push`/`Insert`/`Set`/`Extend`, `Deque`'s `Push`/`PushFront`, `PriorityQueue.Push` and the arena `BTree`'s `Set`, `Replace` and `Ensure` refuse a linear element, key or value. The diagnostic names `HeapSmallList`, `HeapDeque`, `HeapPriorityQueue` or `HeapBTree`, which hold one.
 - `Remove` by key, on either tree, drops the stored key, so `K` may not be linear.
-- `IndexMap` and `HeapIndexMap` check at run time instead. The arena `IndexMap`'s `Set`, `Replace` and `Ensure` panic (code 8) for a linear key or value, and so does `HeapIndexMap.Remove` for a linear key. A `HeapIndexMap` call that releases a linear value that is not `Free` panics (`free non-empty`, code 11); give such a map back with `FreeEach`.
+- `IndexMapEntry.Insert` rejects a linear key or value with E0701. `HeapIndexMapEntry.Insert` can move both into an empty entry, including linear resources without `Free`. Use `FreeEach` to consume them, or `FreeEmpty` after removing every value with a non-linear key.
+- The arena `IndexMap`'s `Set`, `Replace` and `Ensure` panic (code 8) for a linear key or value, and so does `HeapIndexMap.Remove` for a linear key. A `HeapIndexMap` call that releases a linear value that is not `Free` panics (`free non-empty`, code 11); give such a map back with `FreeEach`.
 - The sets hold to the same rules. `BTreeSet.Add` refuses a linear member, since the arena would free it; the diagnostic names `HeapSet`. `BTreeSet.Remove` and `HeapSet.Remove` drop the stored member, so `T` may not be linear: `Take` hands it back instead. `HeapSet.Add` (which frees the given member when it finds one present) and `HeapSet.Free` need members that are not linear or are `Free`, as does a container that holds a `HeapSet`.
 
 ```mk
@@ -133,6 +134,8 @@ The [memory guide](../memory.md#r2-linear-values-are-consumed-exactly-once-on-ev
 | `Set`, `Replace`, `Ensure` on either tree map | O(log n) | On insertion, up to one sibling per split level and a new root |
 | `Iter`, `Range`, `RangeInclusive`, `RangeBounds` and their mutable forms on either tree map | O(log n) to start, O(log n + k) to visit k entries | None |
 | `IndexMap` and `HeapIndexMap`: `Get`, `GetMut`, `Has`, `Set`, `Replace`, `Ensure`, `Remove` | Expected O(1); an insert amortized | A full entry array is packed in place when half of it is removed, else doubled with its index (`HeapIndexMap` frees the old arrays immediately); `Remove`: none |
+| Ordered maps with `Entry`, `Found`, `Value`, `Insert` | One lookup in `Entry`, O(1) for `Found` and `Value`, one equality check in `Insert` plus the cost of appending | Only `Insert` can allocate, as for `Set` |
+| Ordered maps with `Cap`, `Reserve` | O(1) except when `Reserve` has to pack or grow | Only growth allocates |
 | `Iter`, `IterMut` (`IndexMap` / `HeapIndexMap`) | O(1) a step, plus the removed entries skipped since the array was last packed | None |
 | `BTreeSet`: `Add`, `Has`, `Remove`, `Take`, `First`, `Last` | O(log n) | At most one node per level, on `Add` |
 | `HeapSet`: `Add`, `Has`, `Remove`, `Take` | Expected O(1) | A full table doubles its arrays on `Add` and frees the old ones |
@@ -143,6 +146,10 @@ The [memory guide](../memory.md#r2-linear-values-are-consumed-exactly-once-on-ev
 `New` allocates nothing for any container but `Bitset`, which allocates its words at once. A growing arena container leaves its old buffer to the arena, as `List` does; heap containers free outgrown backing arrays immediately. A node that `Remove` empties is kept and reused by a later `Set`, so a tree that keeps changing does not grow its arena without bound.
 
 A push or `Set` grows the container before it takes the element, so one that fails with `OutOfMemory` leaves the element with you and changes nothing.
+
+**Ordered hash maps.** `Cap()` counts positions, including holes left by removals. To insert `n` new keys without another allocation, call `Reserve(n)` on an arena map or `Reserve(a, n)` on a heap map. A reservation packs holes in place when that suffices. Otherwise it grows directly to a power of two of at least four positions. Zero reserves nothing, negative `n` panics (code 2), and a request above the limit of 2³⁰ total entries fails with `OutOfMemory`. On failure the contents, order and capacity stay unchanged. A heap map frees partial arrays immediately. An arena may retain them until reset or release. Empty maps allocate nothing. Even a zero-sized key and value need the hash and position arrays on the first insert.
+
+For fixed-size keys and well-distributed hashes, a lookup takes expected O(1) and a new insertion takes expected amortized O(1). Include the cost of hashing the key and comparing matching candidates, which can each scan the full key for text. A probe can visit O(capacity) slots, including removed entries. Packing or growing rebuilds the index from stored hashes without calling `Hash` or `Eq`. It costs expected O(capacity), or O(capacity + Len()²) if all hashes collide. Iteration visits live entries in order, skipping holes. `IterMut` lends each value once and leaves the keys read-only.
 
 ## Examples
 
@@ -364,6 +371,58 @@ depth = 32
 ```
 
 - The order is the order the keys first went in, whatever their hashes, as in a JavaScript object or `Map`.
+
+### Counting scratch keys in input order
+
+An entry borrows the search key and the map. Only a missing key needs a copy in the map's arena. This example resets the input arena after each word.
+
+```mk
+// verdict: ok
+import std.coll
+
+export Main(sys: &System): Canceled|OutOfMemory|WriteError!void {
+    seed := try HashKey.New(sys.io)
+    var counts := coll.IndexMap[str, int].NewKeyed(sys.arena, seed)
+    try counts.Reserve(2)
+    var scratch := try Arena.New(sys.heap)
+    defer scratch.Free()
+    for word in ["oak", "elm", "oak"] {
+        key := try scratch.Dup(word)
+        var e := counts.Entry(&key)
+        if count := e.Value() {
+            *count += 1
+        } else {
+            _ = try e.Insert(try sys.arena.Dup(key), 1)
+        }
+        scratch.Reset()
+    }
+    for (key, value) in counts.Iter() {
+        try sys.Print("{word} {n}\n", (word: *key, n: *value))
+    }
+}
+```
+
+```text
+$ mk run counts.mk
+oak 2
+elm 1
+```
+
+`Entry(&key)` hashes and looks up the key once. `Found()` reports whether the key is present, and `Value()` borrows its value as `?mut V`. On a miss, `Insert(k, v)` or `Insert(a, k, v)` appends the pair and returns the new value as `mut V`. It compares the new key with the search key once. An unequal key or an occupied entry panics (code 8). A successful insert makes `Found()` true. On `OutOfMemory` the caller still owns both inputs and can retry on the same entry.
+
+The search key must stay valid until the last use of the entry and its values. The stored key and value must outlive their uses in the map. Only the entry may access the map while that borrow is live. A structural change also needs any live iterators and values borrowed from the map to have expired.
+
+```mk
+// verdict: reject E0501
+import std.coll
+
+Grow(m: mut coll.HeapIndexMap[int, int], a: &Alloc, k: &int): OutOfMemory!void {
+    var entry := m.Entry(k)
+    value := try entry.Insert(a, *k, 1)
+    try m.Reserve(a, 10) // <- E0501
+    *value += 1
+}
+```
 
 ### A sieve in a bitset
 
@@ -2052,6 +2111,15 @@ IndexMap. It remembers its allocator, and an allocation or free with
 another one panics (code 12). It is linear: give it back with Free,
 FreeEmpty or FreeEach. It is Send and Share when K and V are.
 
+### `HeapIndexMap.Cap`
+
+```
+export HeapIndexMap[K, V].Cap(&self): int
+```
+
+Capacity in positions, including removed positions until the next
+packing or growth. O(1), no allocation.
+
 ### `HeapIndexMap.Ensure`
 
 ```
@@ -2069,6 +2137,17 @@ export HeapIndexMap[K, V].Ensure(
 The value for k, writable, inserting v last first when k is absent. When
 k is present the given k and v are released with a, as Set releases
 them. OutOfMemory as Set. Expected O(1); growth as Set.
+
+### `HeapIndexMap.Entry`
+
+```
+export HeapIndexMap[K, V].Entry(mut self, k: &K): HeapIndexMapEntry[K, V] from self, k
+```
+
+- Flows: The result borrows from self and k.
+
+Finds k or the place to insert an equal key. One hash and one lookup,
+expected O(1), worst O(capacity). Allocates nothing.
 
 ### `HeapIndexMap.FreeEach`
 
@@ -2160,8 +2239,19 @@ export HeapIndexMap[K, V].New(a: &Alloc): HeapIndexMap[K, V]
 
 - Flows: The result borrows from a.
 
-An empty map that will allocate from a. O(1); allocates nothing until
-the first insert.
+An empty map on a with the fixed hash of Map.New. O(1), no allocation.
+For keys from untrusted input use NewKeyed.
+
+### `HeapIndexMap.NewKeyed`
+
+```
+export HeapIndexMap[K, V].NewKeyed(a: &Alloc, key: HashKey): HeapIndexMap[K, V]
+```
+
+- Flows: The result borrows from a.
+
+As New, hashing with SipHash-1-3 under key. Use HashKey.New(io) for
+untrusted input. The key never changes iteration order. O(1), no allocation.
 
 ### `HeapIndexMap.Remove`
 
@@ -2193,6 +2283,19 @@ Sets k's value to v and returns the old value, or none when k was
 absent; k's place is as Set gives it. A present k is released with a, as
 Set releases it. OutOfMemory as Set. Expected O(1); growth as Set.
 
+### `HeapIndexMap.Reserve`
+
+```
+export HeapIndexMap[K, V].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
+```
+
+- Errors: OutOfMemory
+
+Makes room for n more new keys as IndexMap.Reserve does, with the
+same costs and errors. Only growth checks the allocator (code 12 for
+a mismatch). It frees the old arrays on success, the partial arrays
+on failure. A pack in place uses no allocator.
+
 ### `HeapIndexMap.Set`
 
 ```
@@ -2213,6 +2316,53 @@ code 11). OutOfMemory when the map cannot grow for a new key, and then
 the caller still owns k and v. Expected O(1); growth is amortized O(1),
 checks that a is the map's allocator, allocates from a and frees the old
 arrays.
+
+### `HeapIndexMapEntry`
+
+```
+export view struct HeapIndexMapEntry[K: Hash + Eq, V]
+```
+
+A lookup in a HeapIndexMap, borrowing the map mutably and the search
+key for as long as the entry or a value from it is in use.
+
+### `HeapIndexMapEntry.Found`
+
+```
+export HeapIndexMapEntry[K, V].Found(&self): bool
+```
+
+Whether this key is present, including after a successful Insert. O(1).
+
+### `HeapIndexMapEntry.Insert`
+
+```
+export HeapIndexMapEntry[K, V].Insert(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self
+```
+
+- Flows: The result borrows from self.
+- Errors: OutOfMemory
+
+Appends k and v and returns the stored value, writable. Panics (code 8)
+for a present key or a k unequal to the search key. Both inputs may
+be linear. On OutOfMemory the caller keeps both and can retry on the
+same entry. One Eq and no new hash, expected amortized O(1). Only
+growth checks a (code 12 for a mismatch) and allocates as for Set.
+
+### `HeapIndexMapEntry.Value`
+
+```
+export HeapIndexMapEntry[K, V].Value(mut self): ?mut V from self
+```
+
+- Flows: The result borrows from self.
+
+The value, writable in place, or none on a miss. O(1), no allocation.
 
 ### `HeapPriorityQueue`
 
@@ -2742,12 +2892,19 @@ export view struct IndexMap[K: Hash + Eq, V]
 
 A hash map in an arena that iterates in insertion order: Set of a new key
 puts it last, Set of a present key keeps its place, and Remove keeps the
-order of the rest, so a removed key set again comes last. Lookup, Set and
-Remove take expected O(1). The keys hash with the fixed function that
-Map.New uses, so whoever picks the keys can make them collide and each
-operation O(n). The arena frees the entries unconsumed, so the map holds
-no linear key or value: a call that would store one panics (code 8). A
-HeapIndexMap holds them.
+order of the rest, so a removed key set again comes last. Lookup takes
+expected O(1), O(capacity) in the worst case. For untrusted keys use
+NewKeyed. The arena frees the entries unconsumed, so only HeapIndexMap
+can hold a linear key or value.
+
+### `IndexMap.Cap`
+
+```
+export IndexMap[K, V].Cap(&self): int
+```
+
+Capacity in positions, including removed positions until the next
+packing or growth. O(1), no allocation.
 
 ### `IndexMap.Ensure`
 
@@ -2765,6 +2922,17 @@ export IndexMap[K, V].Ensure(
 The value for k, writable, inserting v last first when k is absent. When
 k is present the given k and v are dropped. A linear K or V panics (code
 8). OutOfMemory as Set. Expected O(1); growth as Set.
+
+### `IndexMap.Entry`
+
+```
+export IndexMap[K, V].Entry(mut self, k: &K): IndexMapEntry[K, V] from self, k
+```
+
+- Flows: The result borrows from self and k.
+
+Finds k or the place to insert an equal key. One hash and one lookup,
+expected O(1), worst O(capacity). Allocates nothing.
 
 ### `IndexMap.Get`
 
@@ -2835,7 +3003,19 @@ export IndexMap[K, V].New(a: &Arena): IndexMap[K, V]
 
 - Flows: The result borrows from a.
 
-An empty map in a. O(1); allocates nothing until the first insert.
+An empty map in a with the fixed hash of Map.New. O(1), no allocation.
+For keys from untrusted input use NewKeyed.
+
+### `IndexMap.NewKeyed`
+
+```
+export IndexMap[K, V].NewKeyed(a: &Arena, key: HashKey): IndexMap[K, V]
+```
+
+- Flows: The result borrows from a.
+
+As New, hashing with SipHash-1-3 under key. Use HashKey.New(io) for
+untrusted input. The key never changes iteration order. O(1), no allocation.
 
 ### `IndexMap.Remove`
 
@@ -2862,6 +3042,20 @@ Sets k's value to v and returns the old one, or none when k was absent;
 k's place is as Set gives it, and a present k is dropped. A linear K or V
 panics (code 8). OutOfMemory as Set. Expected O(1); growth as Set.
 
+### `IndexMap.Reserve`
+
+```
+export IndexMap[K, V].Reserve(mut self, n: int): OutOfMemory!void
+```
+
+- Errors: OutOfMemory
+
+Makes room for n more new keys without further growth. Panics (code 2)
+for negative n. OutOfMemory if Len() + n exceeds 2^30 or the arena
+cannot grow the map. Failure leaves the map unchanged. O(1) with room,
+else a pack in place or new arena arrays and an index rebuild from
+stored hashes, expected O(capacity).
+
 ### `IndexMap.Set`
 
 ```
@@ -2876,6 +3070,52 @@ linear K or V panics (code 8). OutOfMemory when the arena cannot grow the
 map for a new key, and then the caller still owns k and v. Expected
 O(1); growth is amortized O(1), allocates from the arena and leaves the
 old arrays to it.
+
+### `IndexMapEntry`
+
+```
+export view struct IndexMapEntry[K: Hash + Eq, V]
+```
+
+A lookup in an IndexMap. The entry borrows the map mutably and the
+search key until the entry and any values borrowed from it expire.
+
+### `IndexMapEntry.Found`
+
+```
+export IndexMapEntry[K, V].Found(&self): bool
+```
+
+Whether this key is present, including after a successful Insert. O(1).
+
+### `IndexMapEntry.Insert`
+
+```
+export IndexMapEntry[K, V].Insert(
+    mut self,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self
+```
+
+- Flows: The result borrows from self.
+- Errors: OutOfMemory
+
+Appends k and v and returns the stored value, writable. Panics for
+a present key or a k unequal to the search key. A linear key or
+value is E0701. On OutOfMemory the caller keeps both inputs and can
+retry on the same entry. One Eq and no new hash, expected amortized
+O(1) with packing and arena growth as for Set.
+
+### `IndexMapEntry.Value`
+
+```
+export IndexMapEntry[K, V].Value(mut self): ?mut V from self
+```
+
+- Flows: The result borrows from self.
+
+The value, writable in place, or none on a miss. O(1), no allocation.
 
 ### `IndexMapIter`
 
