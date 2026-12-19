@@ -54,6 +54,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- `tools/dogfood cover` keeps single-target and incomplete runs out of the full report. Only passing cases supply execution evidence. The JSON links declarations and Kit items to applications, source sites, targets and cases.
 - When two different types print alike, expression error E0301 shows their defining modules in both the message and its structured facts. For example, `geometry.Vec3` and `geometry.raster.Vec3` now have distinct names.
 - Reject kvd duration flags outside the range of the microsecond or nanosecond clock before opening files or connecting.
 - The kvd demo keeps slow-request warnings for verbose output so a busy host does not change its default transcript. The running server keeps its original warning threshold.

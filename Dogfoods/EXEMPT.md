@@ -1,6 +1,6 @@
 # Exempt lines
 
-The library lines (`doc/reference.md`, "Library surface") that no dogfood can exercise, each with the reason and the place that tests it instead. Every other line of the library surface is named by some dogfood's source and executed by some dogfood case; `go run ./tools/dogfood cover` checks both and writes the result to `COVERAGE.md`.
+The library lines (`doc/reference.md`, "Library surface") that no dogfood can exercise, each with the reason and the place that tests it instead. Every other line of the library surface is named by some dogfood's source and executed by some dogfood case; [the two-target coverage run](README.md#library-coverage) checks both and writes the result to `COVERAGE.md`.
 
 `cover` reads this file. A `## ` heading names a module the way the library surface's `// std.x` comments do (`prelude` for the lines before the first of them), and each entry under it has this form:
 

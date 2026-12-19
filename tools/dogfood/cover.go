@@ -1,6 +1,6 @@
 // Why: the dogfoods are how the library surface is proven in use, so some
 // tool must show that every library line of doc/reference.md is referenced
-// by a dogfood and, when it declares a function, executed by a case on both
+// by a dogfood and, when it declares a function, executed by a passing case on both
 // hosted targets, or else listed in EXEMPT.md with a reason.
 //
 // What: the cover command (harness.cover): readExempt, collect, tableRuns,
@@ -12,8 +12,8 @@
 // query uses --json, which also covers what is compiled inline. Only a
 // site in the dogfood's own source counts (not gen/ output, not std
 // reaching a line on its own). A referenced function no binary instruments
-// has no body and counts as covered by reference, when the reference is in
-// linked code and every bin of that dogfood wrote its profile table (a bin
+// counts by reference alone when the reference is in
+// linked code and every bin on each target wrote its profile table (a bin
 // no case runs writes it from one `<bin> --help` run, never as execution).
 
 package main
@@ -96,13 +96,12 @@ func readExempt(text string, items []Item) ([]Exemption, []string) {
 
 // LineCov is one library line's coverage.
 type LineCov struct {
-	Item    *Item
-	Owners  []string // dogfoods whose README lists it
-	Refs    []string // dogfoods whose own source references it (mk query uses)
-	GenRefs []string // dogfoods whose generated code (gen/) alone references it
-	// CodeRefs are the dogfoods that reference it from code a binary links:
-	// a site, own or generated, outside test blocks and tests_ files.
-	CodeRefs       []string
+	Item           *Item
+	Kit            string   // set only for Kit references, indexed separately by symbol
+	TestRefs       []string // sites in application tests
+	Owners         []string // dogfoods whose README lists it
+	Refs           []string // dogfoods whose own source references it (mk query uses)
+	GenRefs        []string // sites in generated code under gen/
 	Exec           []string // "dogfood/case (target)" with a non-zero entry count
 	ExecOn         []string // the targets some case executed it on
 	ExecRestricted bool     // some executing case has a .targets file
@@ -114,24 +113,26 @@ type LineCov struct {
 
 // CoverSummary is the cover report's totals.
 type CoverSummary struct {
-	Lines        int      `json:"lines"`
-	Covered      int      `json:"covered"`
-	Exempt       int      `json:"exempt"`
-	Gaps         int      `json:"gaps"`
-	StaticRefs   string   `json:"static_refs"` // "mk query uses" or why there are none
-	ExemptErrors []string `json:"exempt_errors,omitempty"`
-	// RefErrors are the dogfoods mk query uses failed for; any fails cover,
-	// since its references then fall back to execution.
+	Evidence     LibraryEvidence `json:"evidence"`
+	Lines        int             `json:"lines"`
+	Covered      int             `json:"covered"`
+	Exempt       int             `json:"exempt"`
+	Gaps         int             `json:"gaps"`
+	StaticRefs   string          `json:"static_refs"` // "mk query uses" or why there are none
+	ExemptErrors []string        `json:"exempt_errors,omitempty"`
+	// RefErrors are the dogfoods mk query uses failed for. Any fails cover.
 	RefErrors []string `json:"ref_errors,omitempty"`
 	// SkippedProfiles are the profiles cover could not read and went on
 	// without: the dogfood, the case, the file and why.
 	SkippedProfiles []string `json:"skipped_profiles,omitempty"`
 	File            string   `json:"file"`
+	Incomplete      string   `json:"incomplete,omitempty"`
 }
 
 // coverage is the state of one cover run.
 type coverage struct {
-	skipped []string // CoverSummary.SkippedProfiles
+	kits    map[string]*LineCov // canonical item key without a generic instance
+	skipped []string            // CoverSummary.SkippedProfiles
 	lines   []*LineCov
 	byFunc  map[FuncID][]*LineCov
 	byRecv  map[string][]*LineCov // "Recv:Name" of methods, for core aliases
@@ -150,7 +151,7 @@ type coverage struct {
 }
 
 func newCoverage(items []Item) *coverage {
-	c := &coverage{byFunc: map[FuncID][]*LineCov{}, byRecv: map[string][]*LineCov{}, byDecl: map[string][]*LineCov{}, profiled: map[string]bool{}}
+	c := &coverage{kits: map[string]*LineCov{}, byFunc: map[FuncID][]*LineCov{}, byRecv: map[string][]*LineCov{}, byDecl: map[string][]*LineCov{}, profiled: map[string]bool{}}
 	for k := range items {
 		it := &items[k]
 		lc := &LineCov{Item: it}
@@ -178,6 +179,11 @@ func newCoverage(items []Item) *coverage {
 // the type as an alias of the core type (time.Duration's methods are
 // std.core's).
 func (c *coverage) linesOf(key string) []*LineCov {
+	if len(c.kits) != 0 && !strings.HasPrefix(key, "mk.std.") {
+		if lc := c.kits[stripInstance(strings.TrimPrefix(key, "mk."))]; lc != nil {
+			return []*LineCov{lc}
+		}
+	}
 	var out []*LineCov
 	for _, f := range funcsOfKey(key) {
 		out = append(out, c.byFunc[f]...)
@@ -246,6 +252,7 @@ func (h *harness) cover(dogs []*Dogfood, covPath, exemptPath string) int {
 			sum.RefErrors = append(sum.RefErrors, d.Name+": "+err.Error())
 			continue
 		}
+		sum.Evidence.addSource(d.Name, refs)
 		c.addRefs(d.Name, refs, testSite(d.Dir))
 	}
 	// Execution: the hosted dogfoods' cases, built --release --pgo-gen.
@@ -292,36 +299,41 @@ func (h *harness) cover(dogs []*Dogfood, covPath, exemptPath string) int {
 		if len(linux) > 0 {
 			h.runLinux(d, cases, linux)
 		}
-		tabled := map[string]bool{} // bins whose profile table cover read
+		c.profiled[d.Name] = len(rep.Runs) > 0
 		for _, rr := range rep.Runs {
 			h.finishRun(d, rr)
 			if rr.profiles == "" {
+				c.profiled[d.Name] = false
 				continue
 			}
 			bins, err := h.collect(c, d, rr, cases)
 			if err != nil {
 				rr.Status, rr.Reason = "fail", "profiles: "+err.Error()
+				c.profiled[d.Name] = false
 				continue
 			}
-			for _, b := range bins {
-				tabled[b] = true
+			tabled := map[string]bool{}
+			for _, bin := range bins {
+				tabled[bin] = true
 			}
-		}
-		h.tableRuns(c, d, rep.Runs, tabled)
-		var missing []string
-		for _, b := range d.Bins {
-			if !tabled[b] {
-				missing = append(missing, b)
+			h.tableRuns(c, d, []*RunReport{rr}, tabled)
+			for _, bin := range d.Bins {
+				if !tabled[bin] {
+					c.profiled[d.Name] = false
+					h.rep.Notes = append(h.rep.Notes, fmt.Sprintf("%s %s: bin %s wrote no profile table", d.Name, rr.Target, bin))
+				}
 			}
-		}
-		if len(missing) == 0 {
-			c.profiled[d.Name] = true
-		} else {
-			h.rep.Notes = append(h.rep.Notes, fmt.Sprintf("%s: bin %s wrote no profile table (no case runs it to its end, and `--help` wrote none), so no line it references counts as compiled inline", d.Name, strings.Join(missing, ", ")))
 		}
 	}
 	sum.SkippedProfiles = c.skipped
 	h.judgeLines(c, sum)
+	sum.Evidence.finish(c, h.rep)
+	sum.Incomplete = h.incompleteCoverage(sum)
+	if sum.Incomplete != "" && h.fullReport(covPath) {
+		covPath = filepath.Join(h.work, "dogfood", "only", "incomplete-COVERAGE.md")
+		sum.File = covPath
+		h.say("coverage left the full report in place: %s", sum.Incomplete)
+	}
 	if err := writeCoverage(covPath, c, sum, h); err != nil {
 		h.say("dogfood cover: %v", err)
 		return 2
@@ -384,12 +396,19 @@ func (h *harness) collect(c *coverage, d *Dogfood, rr *RunReport, cases []*Case)
 		byCase[cs] = append(byCase[cs], f)
 	}
 	sort.Strings(names)
+	results := map[string]*CaseReport{}
+	for _, result := range rr.Cases {
+		results[result.Name] = result
+	}
 	var merged []string
 	for _, cs := range names {
-		out := filepath.Join(rr.profiles, cs+".mkprof")
-		if err := h.merge(byCase[cs], out); err != nil {
-			c.skip(h, fmt.Sprintf("%s: case %s: its profiles skipped: %v", where, cs, err))
-			continue
+		out := byCase[cs][0]
+		if len(byCase[cs]) > 1 {
+			out = filepath.Join(rr.profiles, cs+".mkprof")
+			if err := h.merge(byCase[cs], out); err != nil {
+				c.skip(h, fmt.Sprintf("%s: case %s: its profiles skipped: %v", where, cs, err))
+				continue
+			}
 		}
 		b, err := os.ReadFile(out)
 		if err != nil {
@@ -397,10 +416,20 @@ func (h *harness) collect(c *coverage, d *Dogfood, rr *RunReport, cases []*Case)
 		}
 		recs, err := readProfile(b)
 		if err != nil {
-			c.skip(h, fmt.Sprintf("%s: case %s: merged profile %s skipped: %v", where, cs, out, err))
+			c.skip(h, fmt.Sprintf("%s: case %s: profile %s skipped: %v", where, cs, out, err))
 			continue
 		}
-		merged = append(merged, out)
+		// A program can write its profile before its output is judged.
+		// Even a failed case can establish which counters exist. Only a
+		// passing case contributes entries or the merged application profile.
+		result := results[cs]
+		passed := result != nil && result.Status == "pass"
+		if result != nil {
+			result.Profiled = true
+		}
+		if passed {
+			merged = append(merged, out)
+		}
 		for _, f := range byCase[cs] { // a table cover read
 			bins = addOnce(bins, profileBin(f))
 		}
@@ -408,7 +437,7 @@ func (h *harness) collect(c *coverage, d *Dogfood, rr *RunReport, cases []*Case)
 		for _, r := range recs {
 			for _, lc := range c.linesOf(r.Key) {
 				lc.Present = true
-				if r.Entry > 0 {
+				if passed && r.Entry > 0 {
 					lc.Exec = addOnce(lc.Exec, tag)
 					lc.ExecOn = addOnce(lc.ExecOn, rr.Target)
 					if restricted[cs] {
@@ -526,13 +555,14 @@ func (h *harness) merge(files []string, out string) error {
 	return nil
 }
 
-// Use is one std item of mk query uses --json and its sites.
+// Use is one std or Kit item of mk query uses --json and its sites.
 type Use struct {
+	Kit   string   `json:"kit,omitempty"`
 	Item  string   `json:"item"`
 	Sites []string `json:"sites"`
 }
 
-// staticRefs runs mk query uses --json on d and returns the std items it
+// staticRefs runs mk query uses --json on d and returns the std and Kit items it
 // references, in the profile's symbol form without "mk." (std.fs.File:Close).
 // mk query uses lists the root package's modules, all its bins, and not
 // its path dependencies, so a package nested in the dogfood's directory (a
@@ -607,6 +637,7 @@ func (h *harness) queryUses(d *Dogfood, root string) ([]Use, error) {
 // instance's hash, "uses" present even when empty.
 func parseUses(b []byte) ([]Use, error) {
 	var doc struct {
+		Kits []Use  `json:"kit_uses"`
 		Uses *[]Use `json:"uses"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
@@ -616,7 +647,7 @@ func parseUses(b []byte) ([]Use, error) {
 		return nil, fmt.Errorf("mk query uses --json has no \"uses\" array: tools/dogfood and diag7's T13 disagree on the format")
 	}
 	var out []Use
-	for _, u := range *doc.Uses {
+	for _, u := range append(*doc.Uses, doc.Kits...) {
 		if u.Item != "" {
 			out = append(out, u)
 		}
@@ -680,6 +711,9 @@ func cutLast(s string, sep byte) (before, after string, ok bool) {
 func (c *coverage) addRefs(dogfood string, uses []Use, isTest func(string) bool) {
 	for _, u := range uses {
 		key := u.Item
+		if u.Kit != "" && c.kits[key] == nil {
+			c.kits[key] = &LineCov{Kit: u.Kit}
+		}
 		lines := c.linesOf("mk." + key)
 		if !strings.ContainsAny(key, ":#") {
 			lines = append(lines, c.byDecl[stripInstance(key)]...)
@@ -693,24 +727,26 @@ func (c *coverage) addRefs(dogfood string, uses []Use, isTest func(string) bool)
 				}
 			}
 		}
-		own := len(u.Sites) == 0
-		linked := len(u.Sites) == 0
-		for _, s := range u.Sites {
-			if !generatedSite(s) {
+		own, tests, generated := len(u.Sites) == 0, false, false
+		for _, site := range u.Sites {
+			switch {
+			case generatedSite(site):
+				generated = true
+			case isTest != nil && isTest(site):
+				tests = true
+			default:
 				own = true
-			}
-			if isTest == nil || !isTest(s) {
-				linked = true
 			}
 		}
 		for _, lc := range lines {
 			if own {
 				lc.Refs = addOnce(lc.Refs, dogfood)
-			} else {
-				lc.GenRefs = addOnce(lc.GenRefs, dogfood)
 			}
-			if linked {
-				lc.CodeRefs = addOnce(lc.CodeRefs, dogfood)
+			if tests {
+				lc.TestRefs = addOnce(lc.TestRefs, dogfood)
+			}
+			if generated {
+				lc.GenRefs = addOnce(lc.GenRefs, dogfood)
 			}
 		}
 	}
@@ -720,7 +756,7 @@ func (c *coverage) addRefs(dogfood string, uses []Use, isTest func(string) bool)
 // binaries link had every bin write its profile table under --pgo-gen, so
 // that lc's function missing from those tables means it has no body.
 func (c *coverage) refProfiled(lc *LineCov) bool {
-	for _, d := range lc.CodeRefs {
+	for _, d := range lc.Refs {
 		if c.profiled[d] {
 			return true
 		}
@@ -762,15 +798,14 @@ func (h *harness) judgeLines(c *coverage, sum *CoverSummary) {
 		}
 		executed := len(lc.Exec) > 0
 		missing := c.missingTargets(lc)
-		// Without mk query uses (absent, or failed for some dogfood) an
-		// executed line counts as referenced; with it, only a dogfood's
-		// own source references a line.
-		referenced := len(lc.Refs) > 0 || ex == "reference" || ex == "both" || (executed && !c.refsOK)
+		referenced := len(lc.Refs) > 0 || ex == "reference" || ex == "both"
 		switch {
 		case ex == "both":
 			lc.Verdict, lc.Covered = "exempt", true
 		case !referenced && !c.refsOK:
-			lc.Verdict = "gap: not executed, and references are unknown (mk query uses: see Static references above)"
+			lc.Verdict = "gap: references are unknown (see the query errors above)"
+		case !referenced && len(lc.TestRefs) > 0:
+			lc.Verdict = "gap: referenced only by tests or generated code"
 		case !referenced && len(lc.GenRefs) > 0:
 			lc.Verdict = "gap: referenced only by generated code (gen/) of " + strings.Join(lc.GenRefs, ", ")
 		case !referenced && executed:
@@ -789,7 +824,7 @@ func (h *harness) judgeLines(c *coverage, sum *CoverSummary) {
 		case ex == "execution":
 			lc.Verdict, lc.Covered = "exempt (execution)", true
 		case !lc.Present && c.refProfiled(lc):
-			lc.Verdict, lc.Covered = "covered (referenced; no instrumented body: compiled inline)", true
+			lc.Verdict, lc.Covered = "covered by reference (no instrumented body found)", true
 		case executed:
 			lc.Verdict = "gap: not executed on " + strings.Join(missing, ", ")
 		case len(lc.Refs) == 0:
@@ -812,10 +847,13 @@ func (h *harness) judgeLines(c *coverage, sum *CoverSummary) {
 func writeCoverage(path string, c *coverage, sum *CoverSummary, h *harness) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Coverage of reference section 18\n\n")
-	fmt.Fprintf(&b, "Written by `go run ./tools/dogfood cover` on %s, with %s, executing on %s; do not edit by hand. ",
+	fmt.Fprintf(&b, "Generated on %s with %s for %s. [Reproduce this report](README.md#library-coverage).\n\n",
 		time.Now().Format("2006-01-02"), orDash(h.rep.MkVersion), strings.Join(h.targets, " and "))
-	fmt.Fprintf(&b, "A line is covered when some dogfood's own source references it (`mk query uses`; a site in generated code under `gen/` is shown as `gen:` and does not count) and, if it declares a function, some case executes it on every hosted target named above (an entry count above zero in a `--release --pgo-gen` build), or it is in `EXEMPT.md`.\n\n")
-	fmt.Fprintf(&b, "- Lines: %d. Covered: %d. Exempt: %d. Gaps: %d.\n", sum.Lines, sum.Covered, sum.Exempt, sum.Gaps)
+	fmt.Fprint(&b, "The table below compares application references with entries in release builds compiled with `--pgo-gen`. Test and generated sites appear separately. Only passing cases with a positive entry count supply execution evidence. A reference without an instrumented body is labeled separately and says nothing about execution. See [the exemptions](EXEMPT.md) for exceptions and alternate checks.\n\n")
+	fmt.Fprintf(&b, "Of %d declarations, %d meet the criteria, %d have exemptions and %d have gaps.\n\n", sum.Lines, sum.Covered, sum.Exempt, sum.Gaps)
+	if sum.Incomplete != "" {
+		fmt.Fprintf(&b, "**Incomplete run.** %s.\n\n", sum.Incomplete)
+	}
 	fmt.Fprintf(&b, "- Static references: %s.\n", sum.StaticRefs)
 	for _, e := range sum.ExemptErrors {
 		fmt.Fprintf(&b, "- EXEMPT.md error: %s\n", e)
@@ -826,6 +864,7 @@ func writeCoverage(path string, c *coverage, sum *CoverSummary, h *harness) erro
 	for _, e := range sum.SkippedProfiles {
 		fmt.Fprintf(&b, "- Profile skipped (the case's other profiles and every other case still count): %s\n", e)
 	}
+	sum.Evidence.write(&b)
 	sect := "-"
 	for _, lc := range c.lines {
 		if s := sectName(lc.Item.InSect); s != sect {
@@ -846,6 +885,9 @@ func writeCoverage(path string, c *coverage, sum *CoverSummary, h *harness) erro
 // alone does.
 func refCells(lc *LineCov) []string {
 	out := append([]string{}, lc.Refs...)
+	for _, d := range lc.TestRefs {
+		out = append(out, "test: "+d)
+	}
 	for _, d := range lc.GenRefs {
 		out = append(out, "gen: "+d)
 	}
