@@ -44,6 +44,7 @@ var allModulesUses = map[string]string{
 	"std.log":     "l: log.Level",
 	"std.runtime": "m: runtime.FaultKind",
 	"std.vm":      "n: vm.Prot",
+	"std.binary":  "o: binary.Order",
 }
 
 func allModulesProgram(t *testing.T) string {

@@ -490,4 +490,5 @@ export Writer.Remaining(&self): int
 ```
 
 Returns the number of bytes left to write. O(1), no allocation.
+
 <!-- api:end -->
