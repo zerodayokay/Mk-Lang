@@ -16,28 +16,6 @@ import (
 	"testing"
 )
 
-// copyKitClient keeps generated source views, caches and logs out of a
-// caller's package. These clients are single-module Mk programs.
-func copyKitClient(t *testing.T, name string) string {
-	t.Helper()
-	src := filepath.Join("..", "tests", "programs", name)
-	files, err := filepath.Glob(filepath.Join(src, "*.mk"))
-	if err != nil || len(files) < 2 {
-		t.Fatalf("client in %s: %v (%d files)", src, err, len(files))
-	}
-	dst := t.TempDir()
-	for _, p := range files {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dst, filepath.Base(p)), b, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return dst
-}
-
 func supplySqlite(t *testing.T, dir string) {
 	t.Helper()
 	src := sqliteAmalgamation(t)
