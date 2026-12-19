@@ -1,0 +1,5 @@
+archive
+create
+tar
+$CASES/data/tree
+$WORK/exports.tar

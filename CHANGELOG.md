@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Stream tar and ZIP files through the new `archive` Kit and `pack archive`. Check sizes, paths and final records before accepting a new extraction tree.
 - Read bytes buffered after a raw DEFLATE or zlib stream with `std.compress.Inflater.Unused` before continuing with the source.
 - Use `sandbox.Current.Supports`, platform previews and `ApplyLandlockExact` to check policy support. `procman backends` lists the interfaces compiled for a worker target without applying any of them.
 - The [ledger example](Dogfoods/ledger) imports a CSV journal into SQLite, replays it after a simulated power cut, compares exact balances with a closing sheet and exports localized statements or JSON Lines.

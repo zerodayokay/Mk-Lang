@@ -1,0 +1,6 @@
+archive
+--mem-limit
+4096
+list
+zip
+$CASES/data/tar/stream.zip

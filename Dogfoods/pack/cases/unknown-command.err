@@ -9,6 +9,7 @@ Commands:
   sum          print the SHA-256 or SHA-512 of each file in an archive
   keygen       make a key pair for signing and sealing
   fingerprint  print the fingerprint of a key file
+  archive      create, list or extract a tar or ZIP file
   untar        list or extract a tar archive (.tar, .tar.zst, .tar.gz, .tar.zz)
   zlib         compress a file into a zlib stream
   unzlib       decompress a zlib stream into a file

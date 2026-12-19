@@ -1,0 +1,6 @@
+archive
+--times
+extract
+zip
+$CASES/data/tar/stream.zip
+$WORK/output
