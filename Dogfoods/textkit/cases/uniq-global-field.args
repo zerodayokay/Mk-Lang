@@ -1,0 +1,10 @@
+uniq
+--global
+--count
+--fold
+--key
+2
+--separator
+|
+--buffer
+1
