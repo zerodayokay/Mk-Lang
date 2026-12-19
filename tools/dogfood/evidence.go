@@ -32,7 +32,8 @@ type TargetEvidence struct {
 }
 
 type OperationEvidence struct {
-	ID           string   `json:"id"` // reference section and declaration, or the canonical Kit item key
+	Lookup       string   `json:"lookup,omitempty"` // search label for CHECKS.md, never an identity
+	ID           string   `json:"id"`               // reference section and declaration, or the canonical Kit item key
 	Kit          string   `json:"kit,omitempty"`
 	References   []string `json:"applications,omitempty"`
 	Tests        []string `json:"test_sites_in,omitempty"`
@@ -41,6 +42,24 @@ type OperationEvidence struct {
 	Targets      []string `json:"executed_on,omitempty"`
 	Cases        []string `json:"executed_by,omitempty"`
 	Verdict      string   `json:"verdict,omitempty"` // only reference declarations have a policy verdict
+}
+
+// operationLookup lets a reader find a public method under its declared
+// module (including aliases) or a Kit item without copying a build hash.
+// Distinct resolved packages can have the same label. Always retain id
+// for attribution and comparison.
+func operationLookup(id string, lc *LineCov) string {
+	if lc.Item != nil {
+		if f, ok := funcOfItem(lc.Item); ok {
+			return f.String()
+		}
+		return ""
+	}
+	if prefix, rest, ok := strings.Cut(id, "."); ok && lc.Kit != "" &&
+		(prefix == lc.Kit || strings.HasPrefix(prefix, lc.Kit+"_")) {
+		return "kit." + lc.Kit + "." + rest
+	}
+	return ""
 }
 
 func (e *LibraryEvidence) addSource(app string, uses []Use) {
@@ -85,7 +104,7 @@ func (e *LibraryEvidence) finish(c *coverage, report *Report) {
 	}
 	add := func(id string, lc *LineCov) {
 		e.Operations = append(e.Operations, OperationEvidence{
-			ID: id, Kit: lc.Kit, References: lc.Refs, Tests: lc.TestRefs, Generated: lc.GenRefs,
+			ID: id, Lookup: operationLookup(id, lc), Kit: lc.Kit, References: lc.Refs, Tests: lc.TestRefs, Generated: lc.GenRefs,
 			Instrumented: lc.Present, Targets: lc.ExecOn, Cases: lc.Exec, Verdict: lc.Verdict,
 		})
 	}

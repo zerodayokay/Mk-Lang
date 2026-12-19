@@ -98,7 +98,7 @@ func TestCoverKitEvidence(t *testing.T) {
 	}
 	u := e.Operations[len(e.Operations)-1]
 	p := []string{"p"}
-	if u.ID != key || u.Kit != "units" || !slices.Equal(u.References, p) || !slices.Equal(u.Generated, p) || !slices.Equal(u.Tests, p) || !slices.Equal(u.Targets, []string{hostTarget()}) || !u.Instrumented || len(u.Cases) != 1 || !strings.HasPrefix(u.Cases[0], "p/direct ") {
+	if u.ID != key || u.Lookup != "kit.units.Point:Up" || u.Kit != "units" || !slices.Equal(u.References, p) || !slices.Equal(u.Generated, p) || !slices.Equal(u.Tests, p) || !slices.Equal(u.Targets, []string{hostTarget()}) || !u.Instrumented || len(u.Cases) != 1 || !strings.HasPrefix(u.Cases[0], "p/direct ") {
 		t.Fatalf("Kit evidence %+v", u)
 	}
 	b, err = os.ReadFile(md)

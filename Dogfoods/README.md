@@ -136,6 +136,11 @@ matching workloads. A positive counter shows that execution reached a
 function. A case verifies its own published outputs. Neither observation
 proves every branch, ownership rule or error path of that function.
 
+[Follow an operation](CHECKS.md) from a public method to a test, fuzz
+registration, example, workload or consumer. The `lookup` field on
+executable declarations and Kit items helps find those rows in the JSON.
+Use the full `id` to distinguish resolutions and signatures.
+
 ## Cases
 
 A case is a set of files `cases/<case>.<kind>`, a case name being letters, digits, `-` and `_`. Fixtures go in subdirectories of `cases/`.
