@@ -11,7 +11,15 @@
 
 import std.image
 import std.gpu
-import src.math3d
+import std.binary
+import geometry.raster
+import src.scenedoc
+
+// RGBA8 rows in the readback buffer start on 256-byte boundaries.
+// The renderer bounds the image dimensions before creating targets.
+ReadbackPitch(width: int): int {
+    return (width * 4 + 255) & ~255
+}
 
 /// Generates mip levels 1..mips-1 for every loaded texture via render passes.
 /// Errors: gpu.Error, OutOfMemory. O(total mips); allocates one bind group per
@@ -45,14 +53,19 @@ export SceneRenderer.GenerateMips(mut self): gpu.Error|OutOfMemory!void {
         var w := gt.width
         var h := gt.height
         for m in 1..gt.mips {
-            colors := [gpu.ColorAttachment(target: &gt.mip_views[m], resolve: none, load: gpu.Load.DontCare, store: gpu.Store.Store)]
+            colors := [gpu.ColorAttachment(
+                target: &gt.mip_views[m],
+                resolve: none,
+                load: gpu.Load.DontCare,
+                store: gpu.Store.Store,
+            )]
             pdesc := gpu.PassDesc(colors: colors[..], depth: none, label: "mip_pass")
             var pass := enc.RenderPass(&pdesc)
             pass.SetPipeline(&self.pipe_mip)
             var no_dyn: [0]u32 = []
             pass.SetBindGroup(0, &bgs[bg_idx], no_dyn[..])
             var push: [16]u8 = [0; 16]
-            math3d.PutVec4(mut push[..], 0, math3d.V4(1.0 / Cast[f32](w), 1.0 / Cast[f32](h), 0.0, 0.0))
+            raster.V4(1.0 / Cast[f32](w), 1.0 / Cast[f32](h), 0.0, 0.0).Put(mut push[..], 0).Must()
             pass.SetImmediates(0, push[..])
             pass.Draw(3, 1, 0, 0)
             pass.End()
@@ -69,42 +82,51 @@ export SceneRenderer.GenerateMips(mut self): gpu.Error|OutOfMemory!void {
 /// Errors: gpu.Error. O(objects); allocates nothing.
 SceneRenderer.UpdateUniforms(mut self, time_deg: f32): gpu.Error!void {
     aspect := Cast[f32](self.width) / Cast[f32](if self.height > 0 { self.height } else { 1 })
-    off := math3d.Sub3(self.camera.eye, self.camera.target)
-    r_yaw := math3d.RotateY(self.yaw_deg)
-    r_pitch := math3d.RotateX(self.pitch_deg)
-    // Apply orbit rotation + zoom to camera offset.
-    rot := math3d.MulMat4(r_yaw, r_pitch)
-    rx := rot.m[0] * off.x + rot.m[1] * off.y + rot.m[2] * off.z
-    ry := rot.m[4] * off.x + rot.m[5] * off.y + rot.m[6] * off.z
-    rz := rot.m[8] * off.x + rot.m[9] * off.y + rot.m[10] * off.z
-    eye := math3d.Add3(self.camera.target, math3d.Scale3(math3d.V3(rx, ry, rz), self.zoom))
+    off := self.camera.eye.Sub(self.camera.target)
+    rotation := raster.RotateY(self.yaw_deg).Mul(raster.RotateX(self.pitch_deg))
+    eye := self.camera.target.Add(rotation.Direction(off).Scale(self.zoom))
+    // An orbit can round a very short offset to zero or overflow a very
+    // long one. The original view was validated by the scene reader.
+    view_mat := scenedoc.View(eye, self.camera.target) else {
+        scenedoc.View(self.camera.eye, self.camera.target).Must()
+    }
+    proj := raster.Perspective(self.camera.fov, aspect, 0.1, 100.0).Must()
+    vp := proj.Mul(view_mat)
 
-    view_mat := math3d.LookAt(eye, self.camera.target, math3d.V3(0.0, 1.0, 0.0))
-    proj := math3d.Perspective(self.camera.fov, aspect, 0.1, 100.0)
-    vp := math3d.MulMat4(proj, view_mat)
-
-    ldir := math3d.Normalize3(self.light.dir)
-    l_eye := math3d.Scale3(ldir, -8.0)
-    l_view := math3d.LookAt(l_eye, math3d.V3(0.0, 0.0, 0.0), math3d.V3(0.0, 1.0, 0.0))
-    l_proj := math3d.Ortho(-6.0, 6.0, -6.0, 6.0, 0.5, 24.0)
-    lvp := math3d.MulMat4(l_proj, l_view)
+    light := self.light.dir.Unit()
+    ldir := if light.Dot(light) > 0.0 { light } else { raster.V3(0.0, 1.0, 0.0) }
+    l_view := scenedoc.View(ldir.Scale(-8.0), raster.V3(0.0, 0.0, 0.0)).Must()
+    l_proj := raster.Ortho(-6.0, 6.0, -6.0, 6.0, 0.5, 24.0).Must()
+    lvp := l_proj.Mul(l_view)
 
     var fbuf: [176]u8 = [0; 176]
-    math3d.PutMat4(mut fbuf[..], 0, vp)
-    math3d.PutMat4(mut fbuf[..], 64, lvp)
-    math3d.PutVec4(mut fbuf[..], 128, math3d.V4(ldir.x, ldir.y, ldir.z, 0.0))
-    math3d.PutVec4(mut fbuf[..], 144, math3d.V4(self.light.color.x, self.light.color.y, self.light.color.z, 1.0))
-    math3d.PutVec4(mut fbuf[..], 160, math3d.V4(self.light.ambient.x, self.light.ambient.y, self.light.ambient.z, 1.0))
+    vp.Put(mut fbuf[..], 0).Must()
+    lvp.Put(mut fbuf[..], 64).Must()
+    raster.V4(ldir.x, ldir.y, ldir.z, 0.0).Put(mut fbuf[..], 128).Must()
+    raster.V4(
+        self.light.color.x,
+        self.light.color.y,
+        self.light.color.z,
+        1.0,
+    ).Put(mut fbuf[..], 144).Must()
+    raster.V4(
+        self.light.ambient.x,
+        self.light.ambient.y,
+        self.light.ambient.z,
+        1.0,
+    ).Put(mut fbuf[..], 160).Must()
     try self.dev.WriteBuffer(&self.frame_ubo, 0, fbuf[..])
     try self.dev.WriteBuffer(&self.frame_ubo, ShadowUboOffset, fbuf[64..128])
 
     for i in 0..self.objects_data.Len() {
         od := self.objects_data[i]
-        m := math3d.ModelMatrix(od.tx, od.ty, od.tz, od.rot_y + time_deg, od.scale)
+        scale := raster.Scale(od.scale, od.scale, od.scale)
+        turn := raster.RotateY(od.rot_y + time_deg)
+        m := raster.Translate(od.tx, od.ty, od.tz).Mul(turn.Mul(scale))
         var dbuf: [96]u8 = [0; 96]
-        math3d.PutMat4(mut dbuf[..], 0, m)
-        math3d.PutVec4(mut dbuf[..], 64, od.color)
-        math3d.PutVec4(mut dbuf[..], 80, math3d.V4(1.0, 0.0, 0.0, 0.0))
+        m.Put(mut dbuf[..], 0).Must()
+        od.color.Put(mut dbuf[..], 64).Must()
+        raster.V4(1.0, 0.0, 0.0, 0.0).Put(mut dbuf[..], 80).Must()
         try self.dev.WriteBuffer(&self.draw_ubo, i * DynamicStride, dbuf[..])
     }
 }
@@ -212,7 +234,7 @@ RecordFramePasses(
         mp.SetPipeline(if use_msaa { pipe_scene_msaa } else { pipe_scene })
         var push: [16]u8 = [0; 16]
         sh_flag: f32 = if shadows { 1.0 } else { 0.0 }
-        math3d.PutVec4(mut push[..], 0, math3d.V4(sh_flag, 0.005, 1.0, 0.0))
+        raster.V4(sh_flag, 0.005, 1.0, 0.0).Put(mut push[..], 0).Must()
         mp.SetImmediates(0, push[..])
         for i in 0..draw_items.Len() {
             di := draw_items[i]
@@ -230,7 +252,7 @@ RecordFramePasses(
         mp.PushDebugGroup("instanced")
         mp.SetPipeline(if use_msaa { pipe_inst_msaa } else { pipe_inst })
         var ipush: [16]u8 = [0; 16]
-        math3d.PutVec4(mut ipush[..], 0, math3d.V4(1.0, 1.0, 1.0, 1.0))
+        raster.V4(1.0, 1.0, 1.0, 1.0).Put(mut ipush[..], 0).Must()
         mp.SetImmediates(0, ipush[..])
         mp.SetBindGroup(0, bg_inst, no_dyn[..])
         gm0 := &meshes[0]
@@ -244,8 +266,8 @@ RecordFramePasses(
         mp.PushDebugGroup("overlay")
         mp.SetPipeline(if use_msaa { pipe_ov_msaa } else { pipe_ov })
         var opush: [32]u8 = [0; 32]
-        math3d.PutVec4(mut opush[..], 0, math3d.V4(-0.92, 0.72, -0.42, 0.92))
-        math3d.PutVec4(mut opush[..], 16, math3d.V4(0.15, 0.55, 0.9, 0.55))
+        raster.V4(-0.92, 0.72, -0.42, 0.92).Put(mut opush[..], 0).Must()
+        raster.V4(0.15, 0.55, 0.9, 0.55).Put(mut opush[..], 16).Must()
         mp.SetImmediates(0, opush[..])
         mp.Draw(6, 1, 0, 0)
         mp.PopDebugGroup()
@@ -258,8 +280,15 @@ RecordFramePasses(
         enc.PushDebugGroup("post_blur")
         pitch := blur_stride_u32 * 4
         layout := gpu.DataLayout(offset: 0, bytes_per_row: pitch, rows_per_layer: height)
-        reg := gpu.TextureRegion(texture: color_copy_tex, mip: 0, layer: 0, x: 0, y: 0, aspect: gpu.Aspect.All)
-        ext := gpu.Extent(width: width, height: height, layers: 1)
+        reg := gpu.TextureRegion(
+            texture: color_copy_tex,
+            mip: 0,
+            layer: 0,
+            x: 0,
+            y: 0,
+            aspect: gpu.Aspect.All,
+        )
+        ext := gpu.Extent(width, height, layers: 1)
         enc.CopyTextureToBuffer(reg, blur_buf_a, layout, ext)
 
         gx := (width + BlurTileSize - 1) / BlurTileSize
@@ -270,10 +299,10 @@ RecordFramePasses(
         cp.SetPipeline(pipe_blur)
         cp.SetBindGroup(0, bg_blur_h, no_dyn[..])
         var bpush_h: [16]u8 = [0; 16]
-        math3d.PutU32(mut bpush_h[..], 0, Trunc[u32](width))
-        math3d.PutU32(mut bpush_h[..], 4, Trunc[u32](height))
-        math3d.PutU32(mut bpush_h[..], 8, Trunc[u32](blur_stride_u32))
-        math3d.PutU32(mut bpush_h[..], 12, 0)
+        binary.Little.PutU32(mut bpush_h[..], 0, Trunc[u32](width)).Must()
+        binary.Little.PutU32(mut bpush_h[..], 4, Trunc[u32](height)).Must()
+        binary.Little.PutU32(mut bpush_h[..], 8, Trunc[u32](blur_stride_u32)).Must()
+        binary.Little.PutU32(mut bpush_h[..], 12, 0).Must()
         cp.SetImmediates(0, bpush_h[..])
         cp.Dispatch(gx, gy, 1)
         cp.PopDebugGroup()
@@ -281,10 +310,10 @@ RecordFramePasses(
         cp.PushDebugGroup("blur_v")
         cp.SetBindGroup(0, bg_blur_v, no_dyn[..])
         var bpush_v: [16]u8 = [0; 16]
-        math3d.PutU32(mut bpush_v[..], 0, Trunc[u32](width))
-        math3d.PutU32(mut bpush_v[..], 4, Trunc[u32](height))
-        math3d.PutU32(mut bpush_v[..], 8, Trunc[u32](blur_stride_u32))
-        math3d.PutU32(mut bpush_v[..], 12, 1)
+        binary.Little.PutU32(mut bpush_v[..], 0, Trunc[u32](width)).Must()
+        binary.Little.PutU32(mut bpush_v[..], 4, Trunc[u32](height)).Must()
+        binary.Little.PutU32(mut bpush_v[..], 8, Trunc[u32](blur_stride_u32)).Must()
+        binary.Little.PutU32(mut bpush_v[..], 12, 1).Must()
         cp.SetImmediates(0, bpush_v[..])
         cp.Dispatch(gx, gy, 1)
         cp.PopDebugGroup()
@@ -300,7 +329,12 @@ RecordFramePasses(
 /// Renders the scene offscreen and reads back an RGBA8 image into a.
 /// Errors: gpu.Error, OutOfMemory. O(objects + instances + pixels); allocates
 /// the image's pixels in a.
-export SceneRenderer.RenderOffscreen(mut self, a: &Arena, io: Io, time_deg: f32): gpu.Error|OutOfMemory!image.Image from a {
+export SceneRenderer.RenderOffscreen(
+    mut self,
+    a: &Arena,
+    io: Io,
+    time_deg: f32,
+): gpu.Error|OutOfMemory!image.Image from a {
     try self.UpdateUniforms(time_deg)
     var enc := try self.dev.Encoder("offscreen")
     onerr enc.Abandon()
@@ -343,8 +377,20 @@ export SceneRenderer.RenderOffscreen(mut self, a: &Arena, io: Io, time_deg: f32)
     )
     try enc.Submit()
 
-    reg := gpu.TextureRegion(texture: &self.color_tex, mip: 0, layer: 0, x: 0, y: 0, aspect: gpu.Aspect.All)
-    px := try self.dev.ReadTexture(a, io, reg, gpu.Extent(width: self.width, height: self.height, layers: 1))
+    reg := gpu.TextureRegion(
+        texture: &self.color_tex,
+        mip: 0,
+        layer: 0,
+        x: 0,
+        y: 0,
+        aspect: gpu.Aspect.All,
+    )
+    px := try self.dev.ReadTexture(
+        a,
+        io,
+        reg,
+        gpu.Extent(width: self.width, height: self.height, layers: 1),
+    )
     return image.Image(width: self.width, height: self.height, pixels: image.Pixels.Rgba8, data: px)
 }
 
@@ -369,7 +415,7 @@ export SceneRenderer.ResizeTargets(mut self, io: Io, w: int, h: int): gpu.Error!
     }
     ts := try CreateTargetSet(mut self.dev, w, h, self.sc_format)
     onerr ts.Close(mut self.dev)
-    pitch := math3d.AlignUp(w * 4, 256)
+    pitch := ReadbackPitch(w)
     blur_stride_u32 := pitch / 4
     blur_bytes := pitch * h
     var bu := gpu.NoBufferUsage
@@ -432,7 +478,13 @@ export enum SwapchainFrame {
 /// again after a surface change, or wait for a window event. The blur runs
 /// offscreen only.
 /// Errors: gpu.Error. O(objects + instances); allocates nothing per frame.
-export SceneRenderer.DrawSwapchainFrame(mut self, io: Io, w: int, h: int, time_deg: f32): gpu.Error!SwapchainFrame {
+export SceneRenderer.DrawSwapchainFrame(
+    mut self,
+    io: Io,
+    w: int,
+    h: int,
+    time_deg: f32,
+): gpu.Error!SwapchainFrame {
     try self.UpdateUniforms(time_deg)
     match Replace(mut self.sc, none) {
         some(swap_in) {

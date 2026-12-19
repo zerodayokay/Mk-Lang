@@ -7,20 +7,20 @@
 import std.build
 import std.gpu
 import std.image
-import src.math3d
+import geometry.raster
 import src.shaders
 
 // The OBJ reader pushes three-float positions through List. Verify that
 // even a pair whose raw bits look like a double NaN survives that call.
 test "headless scene preserves every vertex component through list growth" (sys: &System) {
-    var points := List[math3d.Vec3].New(sys.arena)
-    var colors := List[math3d.Vec4].New(sys.arena)
+    var points := List[raster.Vec3].New(sys.arena)
+    var colors := List[raster.Vec4].New(sys.arena)
     for _ in "a\nb\nc\nd\ne".Lines() {
         x := f32.FromBits(0x00000001)
         y := f32.FromBits(0x7ff00000)
         z := f32.FromBits(0x80000000)
-        points.Push(math3d.V3(x, y, z)).Must()
-        colors.Push(math3d.V4(x, y, z, 1.0)).Must()
+        points.Push(raster.V3(x, y, z)).Must()
+        colors.Push(raster.V4(x, y, z, 1.0)).Must()
     }
     Assert(points.Len() == 5 && colors.Len() == 5)
     for i in 0..points.Len() {

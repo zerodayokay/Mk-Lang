@@ -8,7 +8,8 @@
 // face normals automatically when vn is absent.
 
 import std.math
-import src.math3d
+import std.binary
+import geometry.raster
 
 /// A single GPU mesh vertex (32 bytes: pos f32x3, norm f32x3, uv f32x2).
 export struct Vertex {
@@ -57,12 +58,18 @@ SplitWs(a: &Arena, line: str into a): OutOfMemory!List[str] from a, line {
     return out
 }
 
+// A degenerate OBJ face has no normal. Keep the renderer's +Y fallback.
+Normal(v: raster.Vec3): raster.Vec3 {
+    n := v.Unit()
+    return if n.IsFinite() && n.Dot(n) > 0.0 { n } else { raster.V3(0.0, 1.0, 0.0) }
+}
+
 ParseF32Tok(s: str, line_no: int): Error!f32 {
     v := s.ParseFloat() else fail BadObj(line: line_no, msg: "invalid float")
     if math.IsNan(v) || math.IsInf(v) {
         fail BadObj(line: line_no, msg: "non-finite float")
     }
-    return math3d.Narrow(v) else fail BadObj(line: line_no, msg: "float outside f32 range")
+    return raster.Narrow(v) else fail BadObj(line: line_no, msg: "float outside f32 range")
 }
 
 ResolveIdx(raw: int, count: int, line_no: int): Error!int {
@@ -120,9 +127,9 @@ ParseCorner(tok: str, nv: int, nt: int, nn: int, line_no: int): Error!Corner {
 /// Parses Wavefront OBJ text into an indexed Mesh allocated in a.
 /// Errors: Error (BadObj), OutOfMemory. O(bytes); allocates lists in a.
 export ParseObj(a: &Arena, src: str): Error|OutOfMemory!Mesh from a {
-    var pos := List[math3d.Vec3].New(a)
+    var pos := List[raster.Vec3].New(a)
     var uvs := List[(u: f32, v: f32)].New(a)
-    var norms := List[math3d.Vec3].New(a)
+    var norms := List[raster.Vec3].New(a)
     var verts := List[Vertex].New(a)
     var indices := List[u32].New(a)
 
@@ -150,7 +157,7 @@ export ParseObj(a: &Arena, src: str): Error|OutOfMemory!Mesh from a {
             x := try ParseF32Tok(toks[1], line_no)
             y := try ParseF32Tok(toks[2], line_no)
             z := try ParseF32Tok(toks[3], line_no)
-            try pos.Push(math3d.V3(x, y, z))
+            try pos.Push(raster.V3(x, y, z))
         } else if head.Eq(&"vt") {
             if toks.Len() < 3 {
                 fail BadObj(line: line_no, msg: "vt needs 2 coordinates")
@@ -165,7 +172,7 @@ export ParseObj(a: &Arena, src: str): Error|OutOfMemory!Mesh from a {
             x := try ParseF32Tok(toks[1], line_no)
             y := try ParseF32Tok(toks[2], line_no)
             z := try ParseF32Tok(toks[3], line_no)
-            try norms.Push(math3d.Normalize3(math3d.V3(x, y, z)))
+            try norms.Push(Normal(raster.V3(x, y, z)))
         } else if head.Eq(&"f") {
             if toks.Len() < 4 {
                 fail BadObj(line: line_no, msg: "f needs at least 3 corners")
@@ -182,7 +189,7 @@ export ParseObj(a: &Arena, src: str): Error|OutOfMemory!Mesh from a {
                 p0 := pos[c0.vi]
                 p1 := pos[c1.vi]
                 p2 := pos[c2.vi]
-                face_n := math3d.Normalize3(math3d.Cross3(math3d.Sub3(p1, p0), math3d.Sub3(p2, p0)))
+                face_n := Normal(p1.Sub(p0).Unit().Cross(p2.Sub(p0).Unit()))
                 tri := [c0, c1, c2]
                 for ci in 0..3 {
                     cc := tri[ci]
@@ -214,14 +221,14 @@ export PackVertices(a: &Arena, m: &Mesh): OutOfMemory![]u8 from a {
     for i in 0..n {
         v := m.vertices[i]
         o := i * 32
-        math3d.PutF32(buf, o, v.px)
-        math3d.PutF32(buf, o + 4, v.py)
-        math3d.PutF32(buf, o + 8, v.pz)
-        math3d.PutF32(buf, o + 12, v.nx)
-        math3d.PutF32(buf, o + 16, v.ny)
-        math3d.PutF32(buf, o + 20, v.nz)
-        math3d.PutF32(buf, o + 24, v.u)
-        math3d.PutF32(buf, o + 28, v.v)
+        binary.Little.PutU32(buf, o, v.px.Bits()).Must()
+        binary.Little.PutU32(buf, o + 4, v.py.Bits()).Must()
+        binary.Little.PutU32(buf, o + 8, v.pz.Bits()).Must()
+        binary.Little.PutU32(buf, o + 12, v.nx.Bits()).Must()
+        binary.Little.PutU32(buf, o + 16, v.ny.Bits()).Must()
+        binary.Little.PutU32(buf, o + 20, v.nz.Bits()).Must()
+        binary.Little.PutU32(buf, o + 24, v.u.Bits()).Must()
+        binary.Little.PutU32(buf, o + 28, v.v.Bits()).Must()
     }
     return buf[..]
 }
@@ -232,7 +239,7 @@ export PackIndices(a: &Arena, m: &Mesh): OutOfMemory![]u8 from a {
     n := m.indices.Len()
     buf := try a.Slice[u8](n * 4)
     for i in 0..n {
-        math3d.PutU32(buf, i * 4, m.indices[i])
+        binary.Little.PutU32(buf, i * 4, m.indices[i]).Must()
     }
     return buf[..]
 }
@@ -246,4 +253,18 @@ test "Geometry OBJ rejects finite doubles outside the f32 range" {
         return
     }
     Assert(false)
+}
+
+test "Geometry OBJ packing preserves position, normal and texture offsets" (sys: &System) {
+    mesh := try ParseObj(sys.arena, "v 2 -4 3\nv 3 -4 3\nv 2 -3 3\nvt 0.25 0.5\nf 1/1 2/1 3/1\n")
+    vertices := try PackVertices(sys.arena, &mesh)
+    indices := try PackIndices(sys.arena, &mesh)
+    Assert(vertices.Len() == 96 && indices.Len() == 12)
+    want: [8]f32 = [2.0, -4.0, 3.0, 0.0, 0.0, 1.0, 0.25, 0.5]
+    for i in 0..8 {
+        Assert(f32.FromBits(try binary.Little.U32(vertices, i * 4)) == want[i])
+    }
+    for i in 0..3 {
+        Assert((try binary.Little.U32(indices, i * 4)) == Cast[u32](i))
+    }
 }

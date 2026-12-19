@@ -4,6 +4,8 @@ A 3D renderer over a small text scene format: OBJ meshes, PNG textures, a shadow
 
 ## Running it
 
+A release compiler finds the [geometry Kit](../../kits/geometry/README.md) beside the toolchain. When using a compiler built from source, set `MK_KITS` to the absolute path of the checkout’s `kits/` directory.
+
 From the program's folder:
 
 ```
@@ -49,7 +51,7 @@ One directive per line; `#` starts a comment. Paths are relative to the scene fi
 |---|---|
 | `size W H` | Image size, 16 to 4096 each (default 256 256) |
 | `clear R G B A` | Clear colour |
-| `camera EX EY EZ TX TY TZ FOV` | Eye, target, vertical field of view in degrees |
+| `camera EX EY EZ TX TY TZ FOV` | Distinct eye and target, vertical field of view in degrees between 1 and 179, exclusive |
 | `light DX DY DZ R G B` | Directional light and its colour |
 | `msaa 1\|4`, `shadows on\|off`, `blur on\|off`, `overlay on\|off` | Features; the blur applies to `render` only |
 | `instances N` | Draw the first mesh N times from a storage buffer, 0 to 16384 |
@@ -66,7 +68,8 @@ pwsh -NoProfile -File tools/shaders.ps1 -dxc <path to dxc.exe> -mk <path to mk>
 
 ## Design
 
-- `src/scenedoc` parses the scene and loads its assets into an arena; `src/obj` turns an OBJ file's faces into triangle fans with one vertex per face corner, and makes face normals where the file has none; `src/math3d` writes row-major matrices, matching the shaders' `-Zpr` layout.
+- `src/scenedoc` loads the scene and its assets into an arena. Both readers reject coordinates that would overflow `f32` and report the source line. `src/obj` turns faces into triangle fans with one vertex per corner and supplies missing normals.
+- `geometry.raster` writes little-endian row-major matrices matching the shaders' `-Zpr` layout. The view looks along negative Z. Depth runs from zero at the near plane to one at the far plane. A vertical view uses +Z for camera up. If zoom makes the camera coincide with the target at single precision, that frame uses the original view.
 - `src/renderer` owns every device object in one linear `SceneRenderer`. Creation registers an `onerr` close for each object in turn, so a failure part way releases what exists; `Close` releases them in reverse dependency order and returns the device's `Leaks`, which `render` and `view` check are zero.
 - Recording passes the renderer's fields to `RecordFramePasses` one by one rather than `self`, so the encoder's loan of the device and the loans of the views and pipelines come from different fields.
 - Each frame: a depth-only shadow pass into a 512 by 512 map; the main pass, into the 4× target with a resolve when MSAA is on, drawing each object with its 256-byte slice of one dynamic uniform buffer and the instances from a storage buffer; a blended overlay; then, for `blur`, a copy into a storage buffer, two compute dispatches (horizontal, then vertical) and a copy back. Mip levels are made once, by one render pass per level.

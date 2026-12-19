@@ -4,6 +4,10 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+### Changed
+
+- Scene uses `geometry.raster` for the camera and GPU uniforms, supports vertical views and reports coincident camera endpoints as a scene error.
+
 ### Added
 
 - The `geometry` Kit supplies double-precision camera rays and surface queries. `geometry.raster` provides single-precision transforms, checked projection and inverse matrices and little-endian uniform packing.

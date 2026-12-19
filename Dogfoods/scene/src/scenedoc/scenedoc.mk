@@ -10,21 +10,21 @@
 import std.fs
 import std.image
 import std.math
-import src.math3d
+import geometry.raster
 import src.obj
 
 /// Camera settings for a scene.
 export struct Camera {
-    export eye: math3d.Vec3
-    export target: math3d.Vec3
+    export eye: raster.Vec3
+    export target: raster.Vec3
     export fov: f32
 }
 
 /// Directional light settings.
 export struct Light {
-    export dir: math3d.Vec3
-    export color: math3d.Vec3
-    export ambient: math3d.Vec3
+    export dir: raster.Vec3
+    export color: raster.Vec3
+    export ambient: raster.Vec3
 }
 
 /// A named decoded PNG texture asset.
@@ -49,7 +49,7 @@ export struct ObjectDesc {
     export tz: f32
     export rot_y: f32
     export scale: f32
-    export color: math3d.Vec4
+    export color: raster.Vec4
 }
 
 /// Complete parsed scene ready for the GPU renderer.
@@ -132,12 +132,21 @@ SplitLine(a: &Arena, line: str into a): OutOfMemory!List[str] from a, line {
     return out
 }
 
+/// Uses world up except at the poles, where the view needs another axis.
+/// Returns none when the view is not representable. O(1), no allocation.
+export View(eye: raster.Vec3, target: raster.Vec3): ?raster.Mat4 {
+    if view_mat := raster.LookAt(eye, target, raster.V3(0.0, 1.0, 0.0)) {
+        return some(view_mat)
+    }
+    return raster.LookAt(eye, target, raster.V3(0.0, 0.0, 1.0))
+}
+
 ParseF(s: str, line_no: int): Error!f32 {
     v := s.ParseFloat() else fail BadScene(line: line_no, msg: "expected number")
     if math.IsNan(v) || math.IsInf(v) {
         fail BadScene(line: line_no, msg: "non-finite number")
     }
-    return math3d.Narrow(v) else fail BadScene(line: line_no, msg: "number outside f32 range")
+    return raster.Narrow(v) else fail BadScene(line: line_no, msg: "number outside f32 range")
 }
 
 ParseI(s: str, line_no: int): Error!int {
@@ -231,11 +240,11 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
         blur: false,
         overlay: false,
         instances: 0,
-        camera: Camera(eye: math3d.V3(0.0, 2.0, 5.0), target: math3d.V3(0.0, 0.0, 0.0), fov: 50.0),
+        camera: Camera(eye: raster.V3(0.0, 2.0, 5.0), target: raster.V3(0.0, 0.0, 0.0), fov: 50.0),
         light: Light(
-            dir: math3d.V3(-0.5, -1.0, -0.4),
-            color: math3d.V3(1.0, 0.96, 0.9),
-            ambient: math3d.V3(0.18, 0.2, 0.24),
+            dir: raster.V3(-0.5, -1.0, -0.4),
+            color: raster.V3(1.0, 0.96, 0.9),
+            ambient: raster.V3(0.18, 0.2, 0.24),
         ),
         textures: List[TextureAsset].New(a),
         meshes: List[MeshAsset].New(a),
@@ -312,7 +321,12 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
                 line: line_no,
                 msg: "fov out of range (1..179)",
             ) }
-            sc.camera = Camera(eye: math3d.V3(ex, ey, ez), target: math3d.V3(tx, ty, tz), fov)
+            eye := raster.V3(ex, ey, ez)
+            target := raster.V3(tx, ty, tz)
+            if View(eye, target).IsNone() {
+                fail BadScene(line: line_no, msg: "invalid camera direction")
+            }
+            sc.camera = Camera(eye, target, fov)
         } else if cmd.Eq(&"light") {
             if toks.Len() != 7 { fail BadScene(
                 line: line_no,
@@ -325,8 +339,8 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
             g := try ParseF(toks[5], line_no)
             b := try ParseF(toks[6], line_no)
             sc.light = Light(
-                dir: math3d.V3(dx, dy, dz),
-                color: math3d.V3(r, g, b),
+                dir: raster.V3(dx, dy, dz),
+                color: raster.V3(r, g, b),
                 ambient: sc.light.ambient,
             )
         } else if cmd.Eq(&"texture") {
@@ -392,7 +406,7 @@ export LoadScene(a: &Arena, io: Io, path: str): Error|OutOfMemory!Scene from a {
                 tex_idx: t_idx,
                 tx: ox, ty: oy, tz: oz,
                 rot_y: rot, scale: scl,
-                color: math3d.V4(cr, cg, cb, 1.0),
+                color: raster.V4(cr, cg, cb, 1.0),
             ))
         } else {
             fail BadScene(line: line_no, msg: "unknown directive")
@@ -416,4 +430,17 @@ test "Geometry scene rejects finite doubles outside the f32 range" {
         return
     }
     Assert(false)
+}
+
+test "Geometry vertical views keep a complete frame at both poles" {
+    target := raster.V3(0.0, 0.0, 0.0)
+    Assert(View(target, target).IsNone())
+    for y in [f32(-4.0), f32(4.0)] {
+        eye := raster.V3(0.0, y, 0.0)
+        camera := View(eye, target).Must()
+        p := camera.Point(target).Must()
+        Assert(p.x == 0.0 && p.y == 0.0 && p.z == -4.0)
+        Assert(camera.Inverse().Must().Point(p).Must().y == 0.0)
+        Assert(camera.Direction(raster.V3(0.0, 0.0, 1.0)).y == 1.0)
+    }
 }
