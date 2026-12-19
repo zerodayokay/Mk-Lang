@@ -362,6 +362,13 @@ export DecodeVp8lChunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!imag
     if ver != 0 {
         fail image.Invalid(why: image.Why.BadHeader)
     }
+    return try DecodeVp8lBody(a, chunk[5..], w, h, limits)
+}
+
+DecodeVp8lBody(
+    a: &Arena, data: []u8, w: int, h: int, limits: Limits,
+): image.Error!image.Image from a {
+    var bits := NewVp8lBits(data)
     out_bytes := try CheckImageDims(w, h, 4, limits)
 
     var coded_w := w

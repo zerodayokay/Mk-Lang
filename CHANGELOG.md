@@ -32,6 +32,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- WebP decoding checks chunk lengths against their container, places partial first frames on the canvas and reconstructs both edges of filtered alpha planes.
 - The Image Kit's 16-bit and 32-bit byte readers report a truncated field at extreme offsets without overflowing the index.
 - Relay flushes its selected listening address to stdout before serving. A parent process can read the port through a pipe.
 - Notes starts embedded commands on the bound listener. `--addr 127.0.0.1:0` selects an available port and an early usage error keeps its exit code.

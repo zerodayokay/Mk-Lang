@@ -62,7 +62,7 @@ for frame in anim.frames {
 
 - **JPEG (`DecodeJpeg`)**: Baseline (`SOF0`) and Progressive (`SOF2`) with canonical Huffman tables, 8/16-bit quantization tables, restart intervals (`DRI`/`RST`), integer 8×8 IDCT, chroma upsampling (`4:4:4`, `4:2:2`, `4:4:0`, `4:2:0`), and `Gray8`, `YCbCr -> RGB`, and Adobe `CMYK`/`YCCK -> RGB` output.
 - **GIF (`DecodeGif`, `DecodeGifAnimation`)**: GIF87a and GIF89a with LZW decompression, local/global color tables, transparency, interlacing, and frame disposal methods `0..3`.
-- **WebP (`DecodeWebp`)**: RIFF container (`VP8 `, `VP8L`, `VP8X`, `ALPH`), full `VP8L` lossless (all 4 transforms, color cache, canonical prefix & meta codes, 2D LZ77 distances) and `VP8` lossy keyframes (boolean arithmetic coder, intra 4×4/16×16/8×8 prediction, WHT + IDCT, BT.601 `YUV -> RGB`), plus static first-frame extraction for `ANMF`.
+- **WebP (`DecodeWebp`)**: RIFF container (`VP8 `, `VP8L`, `VP8X`, `ALPH`), full `VP8L` lossless (all 4 transforms, color cache, canonical prefix & meta codes, 2D LZ77 distances) and `VP8` lossy keyframes (boolean arithmetic coder, intra 4×4/16×16/8×8 prediction, WHT + IDCT, BT.601 `YUV -> RGB`), plus first-frame composition for `ANMF`. A partial first frame is placed at its declared offset on a transparent RGBA8 canvas. Full-canvas `VP8` without alpha still returns RGB8. Chunk payloads and padding must fit the enclosing frame and RIFF lengths.
 - **Auto-detect (`Decode`)**: Sniffs JPEG, GIF, WebP, and PNG (delegating PNG to `std.image.DecodePng` via `PngLimitsOf(limits)`).
 
 ## Core API
