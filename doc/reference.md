@@ -12560,7 +12560,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix CivilDate MinCivilDay MaxCivilDay Date FromDate Zone Period PeriodNoStart PeriodNoEnd Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
 | `std.time.tzdata` | `Database`, the embedded zones, linked only into a binary that names it |
 | `std.proc` | `Run Output Executable Supervise IsWorker WaitSignal Signal Exit StdStream Error Pipe PipeReader PipeWriter Spawn Command DefaultCommand Env Stdio Child Status Pty Pass Inherited` |
-| `std.sync` | `RwLock ReadGuard Select Selectable Shared Semaphore Notify Barrier Once SpinQueue` |
+| `std.sync` | `RwLock ReadGuard Select Selectable Shared Semaphore Permit Notify Barrier Once SpinQueue` |
 | `std.atomic` | `AtomicInt AtomicBool Atomic Atomic128 SharedBytes Spin SpinGuard Order Relaxed Acquire Release AcqRel SeqCst Fence Unordered Pause` |
 | `std.mmio` | `Load Store Fence Reg`, every call inside an unsafe block |
 | `std.mem` | `Fixed FixedHeap Fallback Counting Limit Failing Null Pool PoolIter PoolIterMut HeapPool HeapPoolIter HeapPoolIterMut Handle DomainHandle DomainPool Completion Outcome FrozenArena AllocTable Custom OffsetOf Prefetch Zeroed AsBytes SliceAsBytes` |
@@ -13556,6 +13556,9 @@ ReadGuard[T].Ref(&self): &T
 ReadGuard[T].Unlock(self)
 sync.Select[R: Fields[Selectable] + Plain](io: Io, chans: R): Canceled!int
 Semaphore.New(permits: int): Semaphore
+Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self
+Semaphore.TryAcquirePermit(&self, n: int): ?Permit from self
+Permit.Release(self)
 Semaphore.Acquire(&self, io: Io, n: int): Canceled!void
 Semaphore.TryAcquire(&self, n: int): bool
 Semaphore.Release(&self, n: int)

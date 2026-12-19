@@ -234,6 +234,7 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"Codec":                        {Module: "std.encoding", Lines: []string{"struct Codec"}},
 	"Color":                        {Module: "std.term", Lines: []string{"enum Color"}},
 	"Command":                      {Module: "std.proc", Lines: []string{"struct Command"}},
+	"CommitResult":                 {Module: "std.fs", Lines: []string{"enum CommitResult"}},
 	"Completion":                   {Module: "std.mem", Lines: []string{"enum Completion[T, E]"}},
 	"ComputePass.Dispatch":         {Module: "std.gpu", Lines: []string{"ComputePass.Dispatch(mut self, x: int, y: int, z: int)"}},
 	"ComputePass.End":              {Module: "std.gpu", Lines: []string{"ComputePass.End(self)"}},
@@ -478,6 +479,7 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"Encoding.Encode":              {Module: "std.encoding", Lines: []string{"Encoding.Encode(self, a: &Arena, s: str): encoding.BadInput|encoding.Unsupported|OutOfMemory![]u8 from a"}},
 	"Encoding.Name":                {Module: "std.encoding", Lines: []string{"Encoding.Name(self): str"}},
 	"Encoding.Of":                  {Module: "std.encoding", Lines: []string{"Encoding.Of(codec: Codec): Encoding"}},
+	"Encoding.StrictDecoder":       {Module: "std.encoding", Lines: []string{"Encoding.StrictDecoder(self): StrictDecoder"}},
 	"Encrypted":                    {Module: "std.crypto", Lines: []string{"error Encrypted"}},
 	"EntropyUnavailable":           {Module: "std.crypto", Lines: []string{"error EntropyUnavailable"}},
 	"Entry":                        {Module: "std.fs", Lines: []string{"struct Entry"}},
@@ -902,6 +904,4 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"List.WithCapacity":            {Module: "", Lines: []string{"List[T].WithCapacity(a: &Arena, n: int): OutOfMemory!List[T]"}},
 	"ListenOptions":                {Module: "std.net", Lines: []string{"struct ListenOptions"}},
 	"Listener.Accept":              {Module: "std.net", Lines: []string{"Listener.Accept(&self, io: Io): net.Error!Stream"}},
-	"Listener.Addr":                {Module: "std.net", Lines: []string{"Listener.Addr(&self): Addr"}},
-	"Listener.Close":               {Module: "std.net", Lines: []string{"Listener.Close(self)"}},
 }
