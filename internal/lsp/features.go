@@ -499,10 +499,17 @@ func (s *Server) defs(c cursor) []Location {
 		}
 		// A std item: the prelude, or a name the root does not declare;
 		// where the last check resolves it, else by the text.
-		if l, ok := s.lookupDef(r, c.name, ""); ok {
+		mod := preludeModule(c.name)
+		if l, ok := s.lookupDef(r, c.name, mod); ok {
 			return []Location{l}
 		}
-		return s.stdLocations(s.searchStdNamed(c.name, top))
+		locs := s.stdLocations(s.searchStdNamed(c.name, top))
+		if len(locs) > 1 && mod != "" {
+			if in := inModuleDir(locs, s.stdModuleDir(mod)); len(in) > 0 {
+				return in
+			}
+		}
+		return locs
 	}
 	if mod, ok := imports(text, c.ct)[c.qual]; ok && !qualIsLocal(c) {
 		if sd := s.stdModuleDir(mod); sd != "" {
@@ -555,17 +562,23 @@ func (s *Server) defs(c cursor) []Location {
 			}
 		}
 	}
-	// Two std modules may declare a type of one name (net.Conn, tls.Conn):
-	// the module the receiver's type is spelled from picks.
-	mdir := s.receiverModuleDir(c)
-	owned = inModuleDir(owned, mdir)
-	if len(owned) > 0 {
+	// A local type can shadow the prelude. For a qualified std type,
+	// search its own module before accepting a namesake in the root.
+	mod, qualified := s.receiverModule(c)
+	if !strings.HasPrefix(mod, "std.") {
+		mod = ""
+	}
+	if len(owned) > 0 && !qualified {
 		return owned
+	}
+	mdir := s.stdModuleDir(mod)
+	if in := inModuleDir(owned, mdir); len(in) > 0 {
+		return in
 	}
 	// A member the last check resolves takes precedence over declarations
 	// with the same type and member names elsewhere in std.
 	for _, sub := range s.subjects(r, c) {
-		if l, ok := s.lookupDef(r, sub, ""); ok {
+		if l, ok := s.lookupDef(r, sub, mod); ok {
 			return []Location{l}
 		}
 	}
@@ -598,8 +611,16 @@ func (s *Server) defs(c cursor) []Location {
 			}
 		}
 	}
-	if l := inModuleDir(s.stdLocations(inStd), mdir); len(l) > 0 {
-		return l
+	locs := s.stdLocations(inStd)
+	if in := inModuleDir(locs, mdir); len(in) > 0 {
+		return in
+	}
+	// An impl or the target of an alias may live outside that module.
+	if len(owned) > 0 {
+		return owned
+	}
+	if len(locs) > 0 {
+		return locs
 	}
 	if l := s.recordFieldDefs(c); len(l) > 0 {
 		return l
@@ -607,16 +628,24 @@ func (s *Server) defs(c cursor) []Location {
 	return all
 }
 
-// receiverModuleDir is the std directory of the module a member's
-// receiver type comes from, when the text spells it: `m.T.name` with m an
-// import binding, or a receiver whose type is `m.T`; "" otherwise.
-func (s *Server) receiverModuleDir(c cursor) string {
+// A bare prelude name in std denotes std.core's export even when another
+// module declares the same name and sorts before core on disk.
+func preludeModule(name string) string {
+	if preludeNames[name] {
+		return "std.core"
+	}
+	return ""
+}
+
+// receiverModule returns the receiver type's module and whether the type
+// was qualified (`m.T.name`, `v: m.T`). A bare name can name the prelude.
+func (s *Server) receiverModule(c cursor) (mod string, qualified bool) {
 	if !afterDot(c) || c.i < 2 {
-		return ""
+		return "", false
 	}
 	text := c.f.text.s
 	imps := imports(text, c.ct)
-	modOf := func(t string) string {
+	modOf := func(t string) (string, bool) {
 		for {
 			u := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(t, "&"), "mut "), "?"))
 			if u == t {
@@ -629,17 +658,17 @@ func (s *Server) receiverModuleDir(c cursor) string {
 		}
 		j := strings.LastIndexByte(t, '.')
 		if j <= 0 {
-			return ""
+			return preludeModule(t), false
 		}
 		mod := t[:j]
 		if m, ok := imps[mod]; ok {
 			mod = m
 		}
-		return s.stdModuleDir(mod)
+		return mod, true
 	}
 	if c.i >= 4 && word(text, c.ct, c.i-3) == "." && isIdent(c.ct, c.i-4) {
 		if m, ok := imps[word(text, c.ct, c.i-4)]; ok {
-			return s.stdModuleDir(m)
+			return m, true
 		}
 	}
 	a, b := itemOf(text, c.ct, c.i)
@@ -651,12 +680,12 @@ func (s *Server) receiverModuleDir(c cursor) string {
 	if t, ok := s.typeAt(c.f, c.ct[c.i-2].End); ok {
 		return modOf(t)
 	}
-	return ""
+	return preludeModule(c.qual), false
 }
 
-// inModuleDir keeps the locations below dir, unless none is or dir is "".
+// inModuleDir keeps locations in dir, or all locations when dir is "".
 func inModuleDir(locs []Location, dir string) []Location {
-	if dir == "" {
+	if dir == "" || len(locs) == 0 {
 		return locs
 	}
 	var in []Location
@@ -665,9 +694,6 @@ func inModuleDir(locs []Location, dir string) []Location {
 		if p, ok := uriPath(l.URI); ok && pathKey(filepath.Dir(p)) == k {
 			in = append(in, l)
 		}
-	}
-	if len(in) == 0 {
-		return locs
 	}
 	return in
 }

@@ -82,6 +82,112 @@ func TestLSPDefinitionIntoStd(t *testing.T) {
 	c.shutdown()
 }
 
+// A bare Writer belongs to the prelude even when another module declares
+// Writer and Writer.Bytes. Exercise the declaration scan before the first
+// successful check and the compiler's answers once the file checks.
+func TestLSPDefinitionPreludeAndImportedWriter(t *testing.T) {
+	t.Parallel()
+	const text = `import wire = std.binary
+
+SendOne(w: mut Writer): WriteError!void {
+    try w.Bytes(b"A")
+}
+
+Emit(o: mut wire.Writer): wire.Bounds!void {
+    try o.Bytes(b"A")
+    var dst: [1]u8 = [0; 1]
+    var buf := wire.Writer.New(mut dst[..], wire.Big)
+    try buf.Bytes(b"B")
+}
+`
+	std, err := filepath.Abs(filepath.Join("..", "..", "std"))
+	must(t, err)
+	path := filepath.Join(t.TempDir(), "main.mk")
+	broken := text + "\nUnfinished(\n"
+	must(t, writeFile(path, broken))
+	uri := pathURI(path)
+	c := startWith(t, Options{StdDir: std, CacheDir: testCache, Jobs: 2})
+	c.init(true)
+	c.open(uri, broken)
+	for _, phase := range []string{"broken", "checked"} {
+		if phase == "checked" {
+			c.change(uri, 2, text)
+		}
+		if d := c.diagnostics(uri); (len(d.Diagnostics) == 0) != (phase == "checked") {
+			t.Fatalf("%s: unexpected diagnostics: %v", phase, d.Diagnostics)
+		}
+		for _, tc := range []struct {
+			request, use, token, file, decl string
+		}{
+			{"definition", "std.binary", "binary", "binary/cursor.mk", ""},
+			{"definition", "wire.Writer", "wire", "binary/cursor.mk", ""},
+			{"definition", "w: mut Writer", "Writer", "core/core_rw.mk", "Writer {"},
+			{"definition", "wire.Writer", "Writer", "binary/writer.mk", "Writer {"},
+			{"definition", "w.Bytes", "Bytes", "core/core_rw.mk", "Bytes(mut self,"},
+			{"definition", "o.Bytes", "Bytes", "binary/writer.mk", "Bytes(mut self,"},
+			{"definition", "wire.Writer.New", "New", "binary/writer.mk", "New(data:"},
+			{"definition", "buf.Bytes", "Bytes", "binary/writer.mk", "Bytes(mut self,"},
+			{"typeDefinition", "w.Bytes", "w", "core/core_rw.mk", "Writer {"},
+			{"typeDefinition", "o.Bytes", "o", "binary/writer.mk", "Writer {"},
+			{"typeDefinition", "buf.Bytes", "buf", "binary/writer.mk", "Writer {"},
+		} {
+			line, col := lineOf(t, text, tc.use)
+			var got []Location
+			c.result(c.call("textDocument/"+tc.request, at(uri, line, col+strings.Index(tc.use, tc.token))), &got)
+			target := filepath.Join(std, tc.file)
+			var want Position
+			if tc.decl != "" {
+				raw, err := os.ReadFile(target)
+				must(t, err)
+				want.Line, want.Character = lineOf(t, string(raw), tc.decl)
+			}
+			if len(got) != 1 || !sameURI(got[0].URI, pathURI(target)) || got[0].Range.Start != want {
+				t.Errorf("%s %s of %s in %s: got %+v, want %s at %+v", phase, tc.request, tc.token, tc.use, got, tc.file, want)
+			}
+		}
+	}
+	c.shutdown()
+}
+
+// Before a check, a method in this module can shadow a prelude method,
+// but it cannot shadow a method on an explicitly imported type.
+func TestLSPDefinitionImportedWriterWithLocalNamesake(t *testing.T) {
+	t.Parallel()
+	const text = `import wire = std.binary
+
+struct Writer {
+    n: int
+}
+
+Writer.Bytes(&self): int {
+    return self.n
+}
+
+Emit(w: &Writer, o: mut wire.Writer): wire.Bounds!void {
+    _ = w.Bytes()
+    try o.Bytes(b"A")
+}
+`
+	std, err := filepath.Abs(filepath.Join("..", "..", "std"))
+	must(t, err)
+	path := filepath.Join(t.TempDir(), "main.mk")
+	must(t, writeFile(path, text))
+	s := newServer(nil, Options{StdDir: std, CacheDir: testCache})
+	for _, tc := range []struct{ use, file string }{
+		{"w.Bytes", path},
+		{"o.Bytes", filepath.Join(std, "binary", "writer.mk")},
+	} {
+		line, col := lineOf(t, text, tc.use)
+		cur, ok, e := s.cursorAt(pathURI(path), Position{line, col + 2})
+		if e != nil || !ok {
+			t.Fatalf("cursor at %s: %v", tc.use, e)
+		}
+		if got := s.defs(cur); len(got) != 1 || !sameURI(got[0].URI, pathURI(tc.file)) {
+			t.Errorf("definition of %s: got %+v, want %s", tc.use, got, tc.file)
+		}
+	}
+}
+
 func TestLSPDefinitionSameNamedStdMethods(t *testing.T) {
 	t.Parallel()
 	const text = `import std.http.fields
