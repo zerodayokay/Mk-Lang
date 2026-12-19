@@ -1,9 +1,9 @@
 // Why: `textkit uniq` drops repeated lines.
 // What: Uniq, UniqOptions and UniqState.
-// How: adjacent runs, or a keyed map from scratch probes to positions
-// in a list of first occurrences.
+// How: adjacent runs, or a keyed ordered map that owns first occurrences.
 
 import std.cli
+import std.coll
 import src.input
 
 /// `textkit uniq`: drops repeated lines, adjacent ones or all of them.
@@ -57,9 +57,8 @@ struct UniqState {
     line: HeapText
     key: HeapText
     run: int
-    // global mode: only the list determines output order
-    seen: List[Seen]
-    index: Map[str, int]
+    // global mode: first occurrence determines iteration order
+    seen: coll.IndexMap[str, Seen]
 }
 
 /// Runs `textkit uniq` with `args`. Returns the exit status.
@@ -80,14 +79,14 @@ export Uniq(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str 
     size := input.Size(s, "uniq", "--buffer", opts.buffer, input.BufferSize, 1) else {
         return input.Usage
     }
-    index := if opts.global {
+    seen := if opts.global {
         key := HashKey.New(c.io) else e {
             input.Report(s, "uniq", &e)
             return input.Failed
         }
-        Map[str, int].NewKeyed(c.arena, key)
+        coll.IndexMap[str, Seen].NewKeyed(c.arena, key)
     } else {
-        Map[str, int].New(c.arena)
+        coll.IndexMap[str, Seen].New(c.arena)
     }
     var st := UniqState(
         arena: c.arena,
@@ -104,8 +103,7 @@ export Uniq(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str 
         line: HeapText.New(alloc),
         key: HeapText.New(alloc),
         run: 0,
-        seen: List[Seen].New(c.arena),
-        index,
+        seen,
     )
     var status := input.ForEach(
         c,
@@ -120,7 +118,7 @@ export Uniq(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []str 
             streams: mut input.Streams,
             reader: mut Reader,
             name_of: str,
-        ): input.Error!void { try UniqInput(ctx, state, streams, reader) },
+        ): input.Error!void { try UniqInput(state, streams, reader) },
     )
     Finish(mut s.out, &st) else e {
         input.Report(s, "uniq", &e)
@@ -144,8 +142,9 @@ EmitRun(w: mut Writer, line: str, n: int, f: &Filter): WriteError!void {
     try End(w, f.zero)
 }
 
-EmitDistinct(w: mut Writer, seen: &List[Seen], f: &Filter): WriteError!void {
-    for x in seen {
+EmitDistinct(w: mut Writer, seen: &coll.IndexMap[str, Seen], f: &Filter): WriteError!void {
+    for pair in seen.Iter() {
+        x := pair.value
         try EmitRun(w, x.line, x.count, f)
     }
 }
@@ -170,14 +169,11 @@ UniqState.Take(mut self, scratch: &Arena, s: mut input.Streams, line: str): inpu
 // Probe with the scratch key. Only first occurrences outlive this line.
 UniqState.TakeGlobal(mut self, scratch: &Arena, line: str): OutOfMemory!void {
     key := try KeyOf(scratch, line, &self.keying)
-    var entry := self.index.Entry(&key)
-    if i := entry.Value() {
-        self.seen[*i].count += 1
+    var entry := self.seen.Entry(&key)
+    if hit := entry.Value() {
+        hit.count += 1
         return
     }
-    // Reserve before publishing an index so a failed growth leaves no
-    // dangling index when ForEach proceeds to the next input.
-    try self.seen.Reserve(1)
     held := try self.arena.Dup(line)
     stored := if self.keying.fold {
         try self.arena.Dup(key)
@@ -186,22 +182,25 @@ UniqState.TakeGlobal(mut self, scratch: &Arena, line: str): OutOfMemory!void {
     } else {
         held
     }
-    _ = try entry.Insert(stored, self.seen.Len())
-    try self.seen.Push(Seen(line: held, count: 1))
+    _ = try entry.Insert(stored, Seen(line: held, count: 1))
 }
 
-UniqInput(c: &input.Ctx, st: mut UniqState, s: mut input.Streams, r: mut Reader): input.Error!void {
-    var scratch := try Arena.New(c.heap)
+UniqInput(st: mut UniqState, s: mut input.Streams, r: mut Reader): input.Error!void {
+    // The input can keep a partial line across calls to Next. Its storage
+    // lasts until this file ends, while a decoded line lasts one iteration.
+    var file := try Arena.NewIn(st.alloc)
+    defer file.Free()
+    var scratch := try Arena.NewIn(st.alloc)
     defer scratch.Free()
     if st.filter.zero {
-        var records := try input.RecordSource.New(c.arena, r, 0, st.size)
+        var records := try input.RecordSource.New(&file, r, 0, st.size)
         for line := try records.Next(&scratch) {
             try st.Take(&scratch, s, line)
             scratch.Reset()
         }
         return
     }
-    var lines := try input.LineSource.New(c.arena, r, st.size)
+    var lines := try input.LineSource.New(&file, r, st.size)
     for line := try lines.Next(&scratch) {
         try st.Take(&scratch, s, line)
         scratch.Reset()

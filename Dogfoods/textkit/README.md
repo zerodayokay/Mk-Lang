@@ -56,7 +56,8 @@ Its expected outputs are the sources' own columns, break marks, names and mappin
 
 - `LineSource` reads chunks with `Reader.Read` and checks UTF-8 as it arrives. It reports an invalid byte with its line number after returning the preceding lines. Newline searches resume at the first unsearched byte, and the reader compacts the unfinished line only before a refill. This keeps the work linear even when a long line arrives one byte at a time. Records ended by a byte come from `Reader.Until`, joined across reads.
 - Processing a line uses a scratch arena reset after each line. Its space depends on the longest line. `sort --memory` bounds the whole input with a `mem.Fixed` budget.
-- `uniq --global` probes a `Map[str, int]` with the line or field, folded in scratch when requested. A hit only increments a count. A miss retains the first spelling in input order and stores its index in the map. An unfolded key borrows that spelling, and a folded key gets its own copy. Retained entries grow with the distinct keys and their first lines. `HashKey.New` gives the map a fresh key per run, so the program can hash file input without relying on a predictable hash. Only the list determines output order.
+- `uniq` reuses one file reader buffer across paths. Its chunk and unfinished line or NUL record live in a separate arena for the current input. Returning from that input releases the arena, including on a read error, cancellation or allocation failure. Adjacent mode keeps the current run across file boundaries.
+- `uniq --global` probes a keyed `coll.IndexMap[str, Seen]` with a line or field. A hit increments its count. A miss retains the first spelling and inserts the group at the end. An unfolded key borrows that spelling. A folded key gets its own copy. The map iterates in input order regardless of the fresh hash key chosen for the run. Retained storage grows with distinct keys and their first lines, plus the command arguments and shared reader buffer. A failed insertion publishes no group. Any spelling copied before a failure stays in the command arena until exit.
 - Normalization, folding, width and segmentation come from `std.text`; `grep` compiles with `std.regex`; `convert` streams through `std.encoding`'s decoders a piece at a time.
 - One `ForEach` drives every command over its inputs and keeps the worst exit status.
 
@@ -104,18 +105,13 @@ Words.Next(mut self): ?str from self.text
 Scalars.Next(mut self): ?char
 Slice[T].SortStable(mut self, a: &Alloc, const less: fn(&T, &T): bool): OutOfMemory!void
 Slice[T].SortStableInPlace(mut self, const less: fn(&T, &T): bool)
+Arena.NewIn(a: &Alloc): OutOfMemory!Arena from a
 List[T].New(a: &Arena): List[T]
 List[T].Push(mut self, x: T into self): OutOfMemory!void
 List[T].Len(&self): int
 List[T].Clear(mut self)
-List[T].Reserve(mut self, n: int): OutOfMemory!void
 List[T].Done(self): mut []T
 HashKey.New(io: Io): Canceled!HashKey
-Map[K, V].New(a: &Arena): Map[K, V]
-Map[K, V].NewKeyed(a: &Arena, key: HashKey): Map[K, V]
-Map[K, V].Entry(mut self, k: &K): MapEntry[K, V] from self, k
-MapEntry[K, V].Value(mut self): ?mut V from self
-MapEntry[K, V].Insert(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 Text.New(a: &Arena): Text
 Text.Push(mut self, s: str): OutOfMemory!void
 Text.PushChar(mut self, c: char): OutOfMemory!void
@@ -163,6 +159,14 @@ File.Abandon(self)
 // std.mem
 Fixed.New(buf: mut []u8): Fixed
 Fixed.Alloc(&self): &Alloc from self
+// std.coll
+IndexMap[K, V].New(a: &Arena): IndexMap[K, V]
+IndexMap[K, V].NewKeyed(a: &Arena, key: HashKey): IndexMap[K, V]
+IndexMap[K, V].Entry(mut self, k: &K): IndexMapEntry[K, V] from self, k
+IndexMapEntry[K, V].Value(mut self): ?mut V from self
+IndexMapEntry[K, V].Insert(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
+IndexMap[K, V].Iter(&self): IndexMapIter[K, V]
+IndexMapIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.t
 // std.text
 *
 // std.regex. Regex and Error below are regex.Regex and regex.Error

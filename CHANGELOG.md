@@ -26,6 +26,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Textkit `uniq` releases buffers for each file even after a read error. Global mode keeps counts and first spellings in one keyed, ordered map.
 - Parallel mgrep limits the number of pending files and pages of output, propagates cancellation and separates the next line after a worker stops partway through a report.
 - Textkit scans each input fragment once and keeps one key per group in global uniq. Failed growth no longer leaves a missing group for the next file.
 - mgrep accepts exactly 64 MiB on standard input and reports `InputTooLarge` on the first excess byte.
