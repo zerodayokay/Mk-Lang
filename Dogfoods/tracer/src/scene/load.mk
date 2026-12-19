@@ -8,6 +8,7 @@
 
 import std.fs
 import std.math
+import geometry
 import src.geom
 import src.ppm
 
@@ -59,7 +60,7 @@ Split(line: str, n: int): ?Line {
 }
 
 Line.Num(&self, i: int): BadField!f64 {
-    x := self.words[i].ParseFloat() else { fail BadField(line: self.line, field: i + 1) }
+    x := self.words[i].ParseFloat() else fail BadField(line: self.line, field: i + 1)
     if !math.IsFinite(x) {
         fail BadField(line: self.line, field: i + 1)
     }
@@ -67,18 +68,18 @@ Line.Num(&self, i: int): BadField!f64 {
 }
 
 Line.Int(&self, i: int, lo: i64, hi: i64): BadField!int {
-    x := self.words[i].ParseInt() else { fail BadField(line: self.line, field: i + 1) }
+    x := self.words[i].ParseInt() else fail BadField(line: self.line, field: i + 1)
     if x < lo || x > hi {
         fail BadField(line: self.line, field: i + 1)
     }
     return Cast[int](x)
 }
 
-Line.Vec(&self, i: int): BadField!geom.Vec {
-    return geom.V(try self.Num(i), try self.Num(i + 1), try self.Num(i + 2))
+Line.Vec(&self, i: int): BadField!geometry.Vec3 {
+    return geometry.V3(try self.Num(i), try self.Num(i + 1), try self.Num(i + 2))
 }
 
-Line.Color(&self, i: int): BadField!geom.Vec {
+Line.Color(&self, i: int): BadField!geometry.Vec3 {
     c := try self.Vec(i)
     if c.x < 0.0 || c.y < 0.0 || c.z < 0.0 {
         fail BadField(line: self.line, field: i + 1)
@@ -108,7 +109,14 @@ Dir(path: str): str {
 /// directory. Fails with the error of the first bad line, file or allocation,
 /// leaving `self.file` and `self.line` at it. O(n) in the files read; file
 /// contents live in `arena`, the scene's data in `a`.
-export Loader.Load(mut self, a: &Alloc into s, arena: &Arena into self, io: Io, path: str, s: mut Scene): Error!void {
+export Loader.Load(
+    mut self,
+    a: &Alloc into s,
+    arena: &Arena into self,
+    io: Io,
+    path: str,
+    s: mut Scene,
+): Error!void {
     // A copy, so the caller's path need not flow into the loader: a loader
     // that holds a loan of the arena would carry it into the caller's owner.
     scene_file := try arena.Dup(path)
@@ -121,7 +129,7 @@ export Loader.Load(mut self, a: &Alloc into s, arena: &Arena into self, io: Io, 
     for raw in text.Lines() {
         n += 1
         self.line = n
-        f := Split(raw, n) else { fail FieldCount(line: n) }
+        f := Split(raw, n) else fail FieldCount(line: n)
         if f.n == 0 {
             continue
         }
@@ -175,7 +183,14 @@ export Loader.Load(mut self, a: &Alloc into s, arena: &Arena into self, io: Io, 
             }
             "light" {
                 try f.Want(8, 8)
-                try s.lights.Push(a, Light(center: try f.Vec(1), radius: math.Abs(try f.Num(4)), color: try f.Color(5)))
+                try s.lights.Push(
+                    a,
+                    Light(
+                        center: try f.Vec(1),
+                        radius: math.Abs(try f.Num(4)),
+                        color: try f.Color(5),
+                    ),
+                )
             }
             "material" {
                 try self.Material(a, arena, io, dir, &f, mut names, s)
@@ -187,7 +202,14 @@ export Loader.Load(mut self, a: &Alloc into s, arena: &Arena into self, io: Io, 
                 if !(radius > 0.0) {
                     fail BadField(line: n, field: 5)
                 }
-                try s.spheres.Push(a, geom.Sphere(center: try f.Vec(1), radius: radius, material: try Lookup(&names, &f, 5)))
+                try s.spheres.Push(
+                    a,
+                    geom.Sphere(
+                        center: try f.Vec(1),
+                        radius,
+                        material: try Lookup(&names, &f, 5),
+                    ),
+                )
             }
             "plane" {
                 try f.Want(8, 8)
@@ -195,11 +217,23 @@ export Loader.Load(mut self, a: &Alloc into s, arena: &Arena into self, io: Io, 
                 if normal.Len() == 0.0 {
                     fail BadField(line: n, field: 5)
                 }
-                try s.planes.Push(a, geom.Plane(point: try f.Vec(1), normal: normal, material: try Lookup(&names, &f, 7)))
+                try s.planes.Push(
+                    a,
+                    geom.Plane(
+                        point: try f.Vec(1),
+                        normal,
+                        material: try Lookup(&names, &f, 7),
+                    ),
+                )
             }
             "mesh" {
                 try f.Want(8, 8)
-                m := Placement(scale: try f.Num(3), turn: try f.Num(4), offset: try f.Vec(5), material: try Lookup(&names, &f, 2))
+                m := Placement(
+                    scale: try f.Num(3),
+                    turn: geometry.Basis.Yaw(try f.Num(4)),
+                    offset: try f.Vec(5),
+                    material: try Lookup(&names, &f, 2),
+                )
                 mesh := try arena.Fmt("{dir}{name}", (dir, name: f.words[1]))
                 self.file = mesh
                 self.line = 0
@@ -215,11 +249,20 @@ export Loader.Load(mut self, a: &Alloc into s, arena: &Arena into self, io: Io, 
 }
 
 Lookup(names: &Map[str, int], f: &Line, i: int): BadMaterial!int {
-    k := names.Get(&f.words[i]) else { fail BadMaterial(line: f.line) }
+    k := names.Get(&f.words[i]) else fail BadMaterial(line: f.line)
     return *k
 }
 
-Loader.Material(mut self, a: &Alloc into s, arena: &Arena into self, io: Io, dir: str, f: &Line, names: mut Map[str, int], s: mut Scene): Error!void *f into names {
+Loader.Material(
+    mut self,
+    a: &Alloc into s,
+    arena: &Arena into self,
+    io: Io,
+    dir: str,
+    f: &Line,
+    names: mut Map[str, int],
+    s: mut Scene,
+): Error!void *f into names {
     if f.n < 3 {
         fail FieldCount(line: f.line)
     }
@@ -248,7 +291,7 @@ Loader.Material(mut self, a: &Alloc into s, arena: &Arena into self, io: Io, dir
             data := try fs.ReadBytes(arena, io, file)
             offset := s.texels.Len()
             size := try ppm.Decode(a, data, mut s.texels)
-            try s.textures.Push(a, Texture(width: size.width, height: size.height, offset: offset))
+            try s.textures.Push(a, Texture(width: size.width, height: size.height, offset))
             Material.Image(texture: s.textures.Len() - 1)
         }
         _ {
@@ -263,15 +306,11 @@ Loader.Material(mut self, a: &Alloc into s, arena: &Arena into self, io: Io, dir
 /// moved by `offset`.
 struct Placement {
     scale: f64
-    turn: f64
-    offset: geom.Vec
+    turn: geometry.Basis
+    offset: geometry.Vec3
     material: int
 }
 
-Placement.Apply(&self, p: geom.Vec): geom.Vec {
-    rad := self.turn * math.Pi / 180.0
-    c := math.Cos(rad)
-    s := math.Sin(rad)
-    q := p.Scale(self.scale)
-    return geom.V(c * q.x + s * q.z, q.y, c * q.z - s * q.x).Add(self.offset)
+Placement.Apply(&self, p: geometry.Vec3): geometry.Vec3 {
+    return self.turn.World(p.Scale(self.scale)).Add(self.offset)
 }
