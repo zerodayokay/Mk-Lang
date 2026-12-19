@@ -145,20 +145,10 @@ export RegExp.ExecAllWtf8(
     input: wtf8.Wtf8,
     budget_per_match: int,
 ): Error![]Match from a {
-    units := try wtf8.ToUtf16(a, input)
-    var offsets := Wtf8Offsets(bytes: input.AsBytes(), ..zero)
+    var it := try self.MatchesWtf8(a, input, budget_per_match)
     var out := List[Match].New(a)
-    var idx := 0
-    for idx <= units.Len() {
-        var fixed := (try VmExecUtf16(a, &self.prog, units, idx, budget_per_match)) else break
-        fixed.byte_start = offsets.Advance(fixed.start)
-        fixed.byte_end = offsets.Advance(fixed.end)
-        try out.Push(fixed)
-        if fixed.end > fixed.start {
-            idx = fixed.end
-        } else {
-            idx = AdvanceStringIndex(units, fixed.end, self.prog.flags.IsUnicode())
-        }
+    for m := try it.Next(a) {
+        try out.Push(m)
     }
     return out.Done()[..]
 }
