@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Run `relay serve` with `--metrics` for Prometheus and JSON snapshots at `/metrics` and `/metrics.json`.
 - Install `telemetry` to declare bounded counters, gauges and fixed histograms. Capture readings into caller storage and write Prometheus text or JSON with sampled trace references.
 - Fetch accepts repeated `--form` and `--form-file` options. Its scripted origin can report multipart uploads in order.
 - Install `httpkit` for content negotiation, conditional requests, byte ranges, resumable transfers, cookies and bounded `multipart/form-data` readers and writers.
@@ -31,6 +32,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Relay flushes its selected listening address to stdout before serving. A parent process can read the port through a pipe.
 - Notes starts embedded commands on the bound listener. `--addr 127.0.0.1:0` selects an available port and an early usage error keeps its exit code.
 - HTTP/2 client connections request `TCP_NODELAY` so a peer waiting for a window update can continue sending. HTTP/1.1 connections opened directly keep their previous settings.
 - Fetch checks byte ranges before appending a download and rolls back a rejected suffix. Its cookie jar compares DNS labels without regard to ASCII case and requires an exact match for numeric addresses.

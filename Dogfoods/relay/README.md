@@ -36,6 +36,31 @@ The serve command can also use another loopback origin on its specified
 port. The built-in standalone origin accepts GET and echoes the body of
 POST requests to `/echo`.
 
+### Read a running proxy's metrics
+
+Start the proxy with `mk run -- serve h1 h2 8090 8091 --metrics`. The
+listening address is flushed to stdout even when a parent process reads
+it through a pipe. Port zero asks the OS to choose a port. With this option
+the following GET paths are local, and scrapes do not count as traffic.
+
+| Path | Representation |
+| --- | --- |
+| `/metrics` | Prometheus text with counters, a gauge and cumulative buckets |
+| `/metrics.json` | The same series with integer values and the last sampled trace reference, if any |
+
+Without `--metrics`, these paths reach the configured origin as usual.
+The two labels are the configured front and back protocols. The
+[telemetry Kit](../../kits/telemetry/README.md) keeps five series. They
+count proxied requests, handler failures and active calls, and measure
+request body bytes and handler duration in nanoseconds. A forwarded
+upstream error status is still a completed exchange. If a metric would
+overflow, the request continues with that reading unchanged.
+
+The duration histogram can retain one sampled `traceparent` supplied
+by a client. Use the JSON endpoint only where readers may see these
+identifiers. Invalid or repeated fields produce no new exemplar. The
+proxy never uses trace IDs or request paths as labels.
+
 The cancellation case uses HTTP/2 on both sides. It abandons selected
 responses after their heads arrive, waits for the origin to observe the
 failed writes and checks that every relay handler has returned. The

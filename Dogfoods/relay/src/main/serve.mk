@@ -15,16 +15,19 @@ struct Endpoint {
     port: int
     origin_port: int
     tls_dir: str
+    metrics: bool
 }
 
 error SamePort
 error TLSFiles
 error DriverStopped
 
-ParseEndpoint(args: []str): ?Endpoint from args {
-    if args.Len() < 3 {
-        return none
-    }
+ParseEndpoint(raw: []str): ?Endpoint from raw {
+    if raw.Len() < 3 { return none }
+    metrics := raw[raw.Len() - 1] == "--metrics"
+    if metrics && (raw[0] != "serve" || raw.Len() < 6) { return none }
+    args := if metrics { raw[..raw.Len() - 1] } else { raw }
+    if args[args.Len() - 1] == "--metrics" { return none }
     front := Wire(args[1]) else return none
     if args[0] == "origin" && args.Len() <= 4 {
         port := Pos(args[2], 65535) else return none
@@ -32,7 +35,7 @@ ParseEndpoint(args: []str): ?Endpoint from args {
         if front == http.HttpVersion.Http3 && dir == "" {
             return none
         }
-        return some(Endpoint(front, back: none, port, origin_port: 0, tls_dir: dir))
+        return some(Endpoint(front, back: none, port, origin_port: 0, tls_dir: dir, metrics: false))
     }
     if args[0] != "serve" || args.Len() < 5 || args.Len() > 6 {
         return none
@@ -51,6 +54,7 @@ ParseEndpoint(args: []str): ?Endpoint from args {
         port,
         origin_port: origin,
         tls_dir: dir,
+        metrics,
     ))
 }
 
@@ -107,8 +111,12 @@ ServeProxy(
         if !(try client.WaitDriving(io)) {
             fail DriverStopped
         }
-        try Announce(sys, o.front, l.Port())
-        try http.ServeOn(sys.heap, io, l, opts, &relay, Proxy)
+        if o.metrics {
+            try ServeMeasured(sys, io, l, opts, &relay)
+        } else {
+            try Announce(sys, o.front, l.Port())
+            try http.ServeOn(sys.heap, io, l, opts, &relay, Proxy)
+        }
     }
 }
 
@@ -119,7 +127,14 @@ StopOnSignal(io: Io, s: &Scope, sig: proc.Signal) {
 
 Announce(sys: &System, v: http.HttpVersion, port: int): OutOfMemory|WriteError!void {
     address := try Base(sys.arena, v, port)
-    try sys.Print("listening {address} ({version})\n", (address, version: WireName(v)))
+    var out := sys.Stdout()
+    try WriteAddress(mut out, address, v)
+}
+
+WriteAddress(out: mut Writer, address: str, v: http.HttpVersion): WriteError!void {
+    try Print(out, "listening {address} ({version})\n", (address, version: WireName(v)))
+    // A parent waiting on a pipe needs the chosen port before it can dial.
+    try out.Flush()
 }
 
 const OriginApp = 0
