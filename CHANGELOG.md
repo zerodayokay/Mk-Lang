@@ -6,7 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
-- `tools/stdprofile` compares function entry counts in Mk profiles, reports changed counter layouts and checks a per-symbol growth budget.
+- `tools/stdprofile` compares function entry counts in Mk profiles, reports added or removed symbols and changed counter layouts and checks a per-symbol growth budget.
 
 ### Fixed
 

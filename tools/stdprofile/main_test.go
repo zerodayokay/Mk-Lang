@@ -93,3 +93,41 @@ func TestProfileErrors(t *testing.T) {
 	}
 	invoke(t, 2, f)
 }
+
+func TestProfileOneSided(t *testing.T) {
+	missing := fixture(t, record("mk.app.work", 2))
+	present := fixture(t, record("mk.std.work", 7))
+	for _, tc := range []struct {
+		base, now string
+		want      row
+		cells     string
+	}{
+		{missing, present, row{Symbol: "mk.std.work", Entries: 7, State: "added"}, "| 7 | - | - | added |"},
+		{present, missing, row{Symbol: "mk.std.work", Base: 7, State: "removed"}, "| - | 7 | - | removed |"},
+	} {
+		t.Run(tc.want.State, func(t *testing.T) {
+			out := invoke(t, 2, "-base", tc.base, "-json", "-max-extra", "0", tc.now)
+			var rep report
+			if err := json.Unmarshal([]byte(out), &rep); err != nil || rep.Incomparable != 1 ||
+				rep.Matched != 0 || rep.Over != 0 || len(rep.Rows) != 1 || rep.Rows[0] != tc.want {
+				t.Errorf("unexpected report %q (%v)", out, err)
+			}
+			out = invoke(t, 2, "-base", tc.base, "-strict", "-markdown", tc.now)
+			if !strings.Contains(out, tc.cells) || !strings.Contains(out, "mk.std.work") || strings.Contains(out, "mk.app.") {
+				t.Errorf("unexpected Markdown %q", out)
+			}
+			out = invoke(t, 2, "-base", tc.base, tc.now)
+			if !strings.Contains(out, "0 matched, 1 incomparable") || !strings.Contains(out, tc.want.State) {
+				t.Errorf("unexpected table %q", out)
+			}
+		})
+	}
+	bad := fixture(t, pgo.Record{Key: "mk.std.work"})
+	for _, args := range [][]string{
+		{missing}, {"-base", missing, missing}, {"-base", bad, present}, {"-base", present, bad},
+	} {
+		if out := invoke(t, 2, args...); out != "" {
+			t.Errorf("unexpected output for %v: %q", args, out)
+		}
+	}
+}

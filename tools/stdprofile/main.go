@@ -66,9 +66,6 @@ func read(path, prefix string) (map[string]pgo.Record, error) {
 		}
 		out[r.Key] = r
 	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("%s: no symbols with prefix %q", path, prefix)
-	}
 	return out, nil
 }
 
@@ -159,6 +156,10 @@ func run(args []string, w, errw io.Writer) int {
 			fmt.Fprintln(errw, err)
 			return 2
 		}
+	}
+	if len(now) == 0 && len(base) == 0 {
+		fmt.Fprintf(errw, "%s: no symbols with prefix %q\n", rep.Profile, rep.Prefix)
+		return 2
 	}
 	rep.compare(now, base)
 	if *asJSON {
