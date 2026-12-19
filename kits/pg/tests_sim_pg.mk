@@ -421,8 +421,7 @@ test "PG-Sim-Tx-Copy-Listen-Cancel transactions, savepoints, COPY IN/OUT, LISTEN
             var cout := conn.CopyOut(sys.arena, io, "COPY items TO STDOUT").Must()
             var chunks := 0
             var total_bytes := 0
-            for {
-                c := cout.NextChunk(sys.arena, io).Must() else break
+            for c := cout.NextChunk(sys.arena, io).Must() {
                 chunks += 1
                 total_bytes += c.Len()
             }

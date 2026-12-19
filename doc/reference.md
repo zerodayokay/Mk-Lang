@@ -10589,7 +10589,7 @@ A module may write `unsafe` only if its package's manifest lists it in `unsafe_m
 | Reading an `extern var` or taking its address | E1101 |
 | Reading a function pointer out of a C import's struct | E1101 |
 | Borrowing a field of a packed struct that sits below its type's alignment, `&w.len`, or calling a `&self` or `mut self` method on it ([layout](#layout)) | E1101 |
-| The unsafe functions of `std.raw` ([below](#raw-pointers)), `str.FromC`, `fs.Map`, every function of `std.mmio`, `std.vm` and `std.linux`, and a few low-level runtime entries ([the E1101 entry](errors.md) lists them) | E1101 |
+| The unsafe functions of `std.raw` ([below](#raw-pointers)), `str.FromC`, `fs.Map`, every function of `std.mmio` and `std.linux`, the [unsafe operations of `std.vm`](std/vm.md), and a few low-level runtime entries ([the E1101 entry](errors.md) lists them) | E1101 |
 
 ```mk
 // verdict: reject E1103
@@ -12597,7 +12597,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.csv` | `Records Record Options DefaultOptions WriteRecord Codec Error` |
 | `std.dl` | `Open Present Library Search Error`, Provisional |
 | `std.runtime` | `Processors Carriers MonotonicNanos ThreadId StackBounds StackRemaining ExternalStack EnterExternalStack WithExternalStack RootScope Root WordRootScope WordRoot Blocking Stop BlockingStop YieldIfNeeded ReadyRead ReadyWrite Ready Waker PanicInfo AddFaultFilter RemoveFaultFilter FaultWriteStderr FaultExit FaultContext FaultAction FaultKind FilterId RegCount ForeignIo Foreign ForeignContext IoTable IoResult SysErr IoStat IoAddr IoChild IoCallArgs IoWords InertTable Dedicated Thread Joined WithForeignThread TaskIo Cycles Likely Unlikely Cold WriteDump Unsupported OsError Error`; `AddFaultFilter`, `RemoveFaultFilter`, `ForeignIo`, `ForeignContext` and `RootScope.Visit` only inside an unsafe block, and `ForeignIo` and the `Io` table Provisional |
-| `std.vm` | `PageSize Reserve Region PageInfo QuerySupported QueryPage CodeRegion CodeSlice CodeWriter SharedRegion VolatileSlice Prot Misaligned Unsupported Os Error`, every call inside an unsafe block |
+| `std.vm` | `PageSize Reserve Region PageInfo QuerySupported QueryPage CodeRegion CodeSlice CodeWriter SharedRegion VolatileSlice Prot Misaligned Unsupported Os Error`. [Code generation, handle adoption and file mapping](std/vm.md) need `unsafe` |
 | `std.linux` | `Syscall`, `Syscall0`..`Syscall5`, `Nr`, `NrX64`, `NrA64`, `Nrs`, unsafe blocks only, on `x86_64-linux` and `aarch64-linux` only |
 | `std.testing` | `Fuzz FuzzSys Bench BenchSys ExpectPanic LiveHeap` |
 | `std.image` | `Compare DecodeLimits DecodePng DefaultDecodeLimits Difference EncodePng Error Image Invalid Pixels TooLarge Unsupported Why`, Provisional |
@@ -15585,7 +15585,7 @@ struct PanicInfo {
     export column: int
 }
 
-// std.vm, unsafe only. Region, CodeRegion, CodeSlice, CodeWriter, SharedRegion, VolatileSlice, Prot and Error below are vm's
+// std.vm. Region, CodeRegion, CodeSlice, CodeWriter, SharedRegion, VolatileSlice, Prot and Error below are vm's
 error Misaligned
 error Unsupported
 error Os(code: i64)

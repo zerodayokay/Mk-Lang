@@ -1,6 +1,6 @@
 # std.http
 
-`std.http` is an HTTP/1.1 client and server, with HTTP/2 when you turn it on ([HTTP/2](#the-client) below). The client keeps a pool of connections that every task of a program shares. The server runs one task per connection and calls your handler with each request, either directly or through a table of routes. Use it for web services, web clients and anything that speaks HTTP/1.1. For a plain byte stream use [`std.net`](net.md); for WebSockets, [`std.websocket`](websocket.md), whose server side takes its connections from this module's server.
+`std.http` uses HTTP/1.1 by default. The [client](#the-client) and [server](#the-server) can also speak HTTP/2 and HTTP/3. The client pools connections across tasks. The server calls your handler for each request, either directly or through a table of routes. For a plain byte stream use [`std.net`](net.md); for WebSockets, [`std.websocket`](websocket.md), whose server side takes its connections from this module's server.
 
 `std.http` does not import `std.tls`. A client speaks `https`, and a server TLS, when its settings name a connector from [`std.tls`](tls.md), so `import std.tls` is the opt-in. `std.http` is Stable, but `https` and a TLS server are [Experimental](README.md#a-stable-module-over-an-experimental-one) as long as `std.tls` is. Read the [library guide](README.md) first.
 
