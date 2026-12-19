@@ -101,6 +101,8 @@ Every `Row` getter decodes both PostgreSQL binary wire format (requested automat
 | `numeric` | `1700` | `Param.Numeric(text)` | `Numeric(a, col)` (exact base-10000 binary or text) |
 | `int4[]` / `int8[]` / `text[]` | `1007` / `1016` / `1009` | `Param.I32Array`, `Param.I64Array`, `Param.StrArray` | `I32Array(a, col)`, `I64Array(a, col)`, `StrArray(a, col)` |
 
+`ParseUuid` reads 32 hexadecimal digits in either case, compact or grouped as `8-4-4-4-12`. Both forms accept a surrounding pair of braces. It returns 16 bytes by value without allocating. A missing digit or misplaced hyphen returns `Protocol`. The `Row.Uuid` getter reports malformed text as `TypeMismatch` for that column. `FormatUuid` writes the lowercase grouped spelling into the caller's arena.
+
 ### Transactions & savepoints
 
 `Tx` is a `linear mut view struct` borrowing `mut Conn`. Every code path must end `Tx` with `Commit`, `Rollback`, or `RollbackOrIgnore`:
@@ -211,6 +213,8 @@ Offline unit tests (RFC 1321 MD5, RFC 7677 SCRAM-SHA-256, SASLprep, binary/text 
 ```sh
 mk test kits/pg
 ```
+
+To replay the UUID regressions and see each saved input, run `mk test --strict --show-output --run fuzz_pg_uuid kits/pg` from the repository root.
 
 To also run the live PostgreSQL integration suite and throughput benchmark, set `MK_PG_URL`:
 
