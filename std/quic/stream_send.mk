@@ -192,10 +192,22 @@ MergeRange(a: &Alloc, list: mut HeapList[ByteRange], lo: u64, hi: u64): OutOfMem
 // Removes [lo, hi) from a sorted list of disjoint ByteRanges. Only splitting
 // one range in two allocates, and on OutOfMemory the list is unchanged.
 SubtractRange(a: &Alloc, list: mut HeapList[ByteRange], lo: u64, hi: u64): OutOfMemory!void {
+    _ = try SubtractFrom(a, list, 0, lo, hi)
+}
+
+// The ranges before start end at or below lo. Return the first place that
+// can still hold bytes at or above hi, including the right half of a split.
+SubtractFrom(
+    a: &Alloc,
+    list: mut HeapList[ByteRange],
+    start: int,
+    lo: u64,
+    hi: u64,
+): OutOfMemory!int {
     if lo >= hi {
-        return
+        return start
     }
-    var i := 0
+    var i := start
     for i < list.Len() {
         r := list[i]
         if r.hi <= lo {
@@ -210,7 +222,7 @@ SubtractRange(a: &Alloc, list: mut HeapList[ByteRange], lo: u64, hi: u64): OutOf
             try list.Insert(a, i + 1, ByteRange(lo: hi, hi: r.hi))
             items := list.ItemsMut()
             items[i].hi = lo
-            break
+            return i + 1
         }
         if r.lo < lo {
             items := list.ItemsMut()
@@ -223,6 +235,21 @@ SubtractRange(a: &Alloc, list: mut HeapList[ByteRange], lo: u64, hi: u64): OutOf
         } else {
             _ = list.Remove(i)
         }
+    }
+    return i
+}
+
+// Both lists are sorted and disjoint within each list. Each cut starts
+// where the last one stopped, even if a split moved the buffer. O(lost +
+// acked) range visits, plus the suffix moves of inserts and removals.
+// On a failed split the earlier cuts stand and the failed cut has no effect.
+SubtractAcked(a: &Alloc, lost: mut HeapList[ByteRange], acked: []ByteRange): OutOfMemory!void {
+    var i := 0
+    for r in acked {
+        if i == lost.Len() {
+            break
+        }
+        i = try SubtractFrom(a, lost, i, r.lo, r.hi)
     }
 }
 
@@ -436,10 +463,7 @@ StreamSend.OnStreamLost(mut self, a: &Alloc, offset: u64, len: int, fin: bool): 
     if end > self.base_offset {
         lo := if offset > self.base_offset { offset } else { self.base_offset }
         try MergeRange(a, mut self.lost_ranges, lo, end)
-        for i in 0..self.acked_ranges.Len() {
-            ar := self.acked_ranges[i]
-            try SubtractRange(a, mut self.lost_ranges, ar.lo, ar.hi)
-        }
+        try SubtractAcked(a, mut self.lost_ranges, self.acked_ranges.Items())
     }
 }
 
