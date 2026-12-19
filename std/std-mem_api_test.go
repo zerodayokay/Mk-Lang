@@ -622,7 +622,7 @@ var apiPending = map[string]string{}
 // userModules are the std modules user code may import (the reference's
 // module map), which TestNoUnlistedPublicNames and TestArgumentOrder cover besides std.core's
 // prelude members.
-var userModules = []string{"std.binary", "std.fs", "std.net", "std.time", "std.proc", "std.sync", "std.atomic", "std.math", "std.derive", "std.codegen", "std.coll", "std.hash", "std.mem", "std.cli", "std.log", "std.runtime", "std.vm", "std.uuid", "std.linux"}
+var userModules = []string{"std.binary", "std.decimal", "std.fs", "std.net", "std.time", "std.proc", "std.sync", "std.atomic", "std.math", "std.derive", "std.codegen", "std.coll", "std.hash", "std.mem", "std.cli", "std.log", "std.runtime", "std.vm", "std.uuid", "std.linux"}
 
 // TestAPIMatchesReference: every line of the reference's library
 // surface block is declared in its routed module exactly. Bodiless intrinsics count the same as declarations with bodies.

@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `std.decimal` stores an exact signed coefficient with a scale of 0 through 18. It checks parsing, rounding, arithmetic and rescaling. Orderbook prices and the SQL Server money codec now use it.
 - `std.time.CivilDate` checks Gregorian dates and day arithmetic independently of time zones and instants.
 - `std.uuid` supports grouped and compact UUIDs, network-order bytes and caller-buffer formatting. PostgreSQL and SQL Server retain their existing APIs and wire formats.
 - `tools/stdprofile` compares function entry counts in Mk profiles, reports added or removed symbols and changed counter layouts and checks a per-symbol growth budget.

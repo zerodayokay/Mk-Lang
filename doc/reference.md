@@ -12567,6 +12567,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
 | `std.text` | `Graphemes Clusters Normalize Form FoldCase Width ToUtf16 FromUtf16 WordBounds SentenceBounds Bounds ParagraphBounds BidiLevels Levels Run Direction Mirror LineBreaks Breaks Capped Sink CategoryOf Category ScriptOf Script ScriptExtensions Has Property UnicodeVersion` |
 | `std.math` | `Min Max Abs Sqrt Rng Integer AddOverflow SubOverflow MulOverflow WrapI32 WrapU32 CastSat CastSatF32 MulWide DivWide AddCarry SubBorrow`, the functions of section 18 in `f64` and with an `F32` suffix in `f32`, the integer bit operations with a width suffix, `Gcd CheckedPow CheckedPowU64 Pi E Ln2 Sqrt2 Inf Nan ShortestDigits ShortestDigitsInto ExactDigits Digits DigitMode` |
+| `std.decimal` | `Decimal Rounding New Parse Syntax InvalidScale Inexact Overflow`, Provisional |
 | `std.simd` | `Vec Mask Lane CpuFeatures Choice Cpu Lanes Lookup16 Dispatch IndexByte IndexAny Count Equal Compare ValidUtf8 ValidWtf8 IsAscii Utf16Len Utf16LenBytes LastIndexByte Dot Sum` |
 | `std.free` | `PanicInfo`, `Heap`, on the freestanding target only |
 | `std.libc` | No Mk names: C-callable functions that a package's C sources link against, written in Mk and exported with `export extern`: the memory and string functions, `malloc`, `calloc`, `realloc` and `free` over the `Heap`, and what sqlite needs as `SQLITE_OS_OTHER`; on `x86_64-windows` also `__C_specific_handler`, the language handler a C source's `__try`, `__except` and `__finally` need, forwarded to ntdll's |
@@ -12662,6 +12663,7 @@ The [library guide](std/README.md) holds the conventions every module shares. Ea
 - [`std.crypto`](std/crypto.md)
 - [`std.csv`](std/csv.md)
 - [`std.db.sqlite`](std/sqlite.md)
+- [`std.decimal`](std/decimal.md)
 - [`std.derive`](std/derive.md)
 - [`std.dl`](std/dl.md)
 - [`std.dyn`](std/dyn.md)
@@ -13890,6 +13892,34 @@ enum DigitMode {
 
 interface Integer {
 }
+
+// std.decimal, Provisional
+struct Decimal {
+}
+enum Rounding {
+    Exact
+    TowardZero
+    HalfEven
+    HalfAway
+}
+error Syntax(offset: int)
+error InvalidScale(scale: int)
+error Inexact
+error Overflow
+decimal.New(coefficient: i64, scale: int): InvalidScale!Decimal
+decimal.Parse(s: str): Syntax|InvalidScale|Overflow!Decimal
+Decimal.Coefficient(self): i64
+Decimal.Scale(self): int
+Decimal.Rescale(self, scale: int, mode: Rounding): InvalidScale|Overflow|Inexact!Decimal
+Decimal.Add(self, other: Decimal): Overflow!Decimal
+Decimal.Sub(self, other: Decimal): Overflow!Decimal
+Decimal.Mul(self, other: Decimal): InvalidScale|Overflow!Decimal
+Decimal.Cmp(self, other: Decimal): int
+Decimal.Eq(&self, other: &Decimal): bool
+Decimal.Less(&self, other: &Decimal): bool
+Decimal.Hash(&self, h: mut Hasher)
+Decimal.FormatInto(self, buf: mut [21]u8): str from buf
+Decimal.Format(&self, w: mut Writer): WriteError!void
 
 // std.simd. Vec, Mask, Lane, CpuFeatures and Choice below are simd.Vec, simd.Mask, simd.Lane, simd.CpuFeatures and simd.Choice
 Vec[T, N].Splat(x: T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64

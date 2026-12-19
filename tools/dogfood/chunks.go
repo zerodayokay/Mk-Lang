@@ -19,7 +19,7 @@ type subsystem struct {
 
 var subsystems = []subsystem{
 	{"memory", "core mem raw coll", "lox orderbook imgproc recovery"},
-	{"numbers", "big math simd", "bigcalc imgproc tracer"},
+	{"numbers", "big decimal math simd", "bigcalc imgproc tracer orderbook"},
 	{"text", "text encoding regex", "textkit mgrep ledgercheck"},
 	{"formats", "binary csv json compress", "ledgercheck orderbook pack notes kvd"},
 	{"identity", "crypto hash uuid x509 tls", "pack bigcalc fetch relay edgecache"},

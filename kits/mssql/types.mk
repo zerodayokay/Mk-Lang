@@ -12,6 +12,7 @@
 // std.time.CivilDate for the calendar, and strict TypeMismatch
 // checking on Row accessors.
 
+import std.decimal
 import std.time
 import std.uuid
 
@@ -909,17 +910,13 @@ FormatDecimal128(a: &Arena, sign_byte: u8, scale: u8, words_in: [4]u32): OutOfMe
     return try a.Dup(t.Str())
 }
 
-// Formats a MONEY / SMALLMONEY scaled integer (units of 10^-4) as exact base-10 string.
+// MONEY and SMALLMONEY have a signed integer coefficient and four
+// fractional places. Keep only the final string in the row's arena.
 FormatMoneyScaled(a: &Arena, raw: i64): OutOfMemory!str from a {
-    var neg := raw < 0
-    var mag: u64 = if neg { 0 -% Trunc[u64](raw) } else { Trunc[u64](raw) }
-    words: [4]u32 = [
-        Trunc[u32](mag & 0xFFFF_FFFF),
-        Trunc[u32](mag >> 32),
-        0,
-        0,
-    ]
-    return try FormatDecimal128(a, if neg { 0 } else { 1 }, 4, words)
+    // New accepts every i64 at the fixed scale 4.
+    amount := decimal.New(raw, 4).Must()
+    var buf: [21]u8 = Zero()
+    return try a.Dup(amount.FormatInto(mut buf))
 }
 
 // The server's narrower year range applies before and after an offset shift.

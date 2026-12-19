@@ -471,7 +471,7 @@ func TestComputedSources(t *testing.T) {
 			}
 			// Each loaded module that the library surface has a section for
 			// is judged (so std.simd's lines are not read as std.math's).
-			for _, m := range []string{"std.simd", "std.math", "std.atomic", "std.uuid", "std.sync", "std.time", "std.fs", "std.net", "std.proc"} {
+			for _, m := range []string{"std.simd", "std.math", "std.atomic", "std.binary", "std.decimal", "std.uuid", "std.sync", "std.time", "std.fs", "std.net", "std.proc"} {
 				if rep.judgedMods[m] == 0 {
 					t.Errorf("no standard library section line of %s was judged: the reader lost its section", m)
 				}

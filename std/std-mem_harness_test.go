@@ -46,6 +46,7 @@ var allModulesUses = map[string]string{
 	"std.vm":      "n: vm.Prot",
 	"std.binary":  "o: binary.Order",
 	"std.uuid":    "p: uuid.Uuid",
+	"std.decimal": "q: decimal.Decimal",
 }
 
 func allModulesProgram(t *testing.T) string {
@@ -260,10 +261,10 @@ func publicNames(t *testing.T) (total int, per map[string]int) {
 // The counts cover the prelude, its members and userModules, including
 // exported fields, variants and interface methods.
 //
-// Prelude 72, core 332, atomic 101, binary 38, cli 5, codegen 5, coll 223, derive 3,
-// fs 125, hash 46, linux 90, log 45, math 149, mem 102, net 198, proc 80,
+// Prelude 72, core 332, atomic 101, binary 38, cli 5, codegen 5, coll 223,
+// decimal 16, derive 3, fs 125, hash 46, linux 90, log 45, math 149, mem 102, net 198, proc 80,
 // runtime 102, sync 41, time 73, uuid 12, vm 69.
-const stdPublicNameBudget = 1911
+const stdPublicNameBudget = 1927
 
 // TestStdPublicNameBudget: what user code can name stays within
 // stdPublicNameBudget public names; the test reports the count.

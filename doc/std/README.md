@@ -10,7 +10,7 @@ The library has four layers. A module imports only from its own layer and the la
 
 | Layer | Modules | Needs |
 |---|---|---|
-| 0, core | `core` (the prelude types, interfaces, slices, `str`, `Cell`, `Format`), `math`, `simd`, `atomic`, `mmio`, `hash`, `binary`, `uuid`, `build` | Nothing: no allocator, no OS |
+| 0, core | `core` (the prelude types, interfaces, slices, `str`, `Cell`, `Format`), `math`, `decimal`, `simd`, `atomic`, `mmio`, `hash`, `binary`, `uuid`, `build` | Nothing: no allocator, no OS |
 | 1, memory | `mem` (allocators), `coll` (containers), `text` (`Text`, Unicode, formatting) | Layer 0, and a source of memory pages |
 | 2, system | `fs`, `net`, `time`, `proc`, `term`, `sync`, `log`, `dl`, `runtime`, `vm`, `linux`, `window`, `gpu`; the private `rt`, `sys` and `task` | Layer 1, and an OS |
 | 3, batteries | `http`, `json`, `crypto`, `compress`, `regex`, `cli`, `sim`, `db.sqlite`, `big`, `encoding`, `url`, `websocket`, `csv`, `x509`, `tls`, `quic`, `testing`, `libc`, `image` | Layer 2 |
@@ -233,7 +233,7 @@ A panic is not an error: it prints a report and ends the process ([reference sec
 
 ### Untrusted input
 
-Every entry point that reads bytes from a peer or a file never panics on its input, and holds memory and stack bounded by its limits: `url.Parse`, the HTTP parsers, WebSocket frames, `Unzlib`, the zstd decoder, `Encoding.Decode`, base64 and hex decoding, the DER and PEM readers, the TZif reader, `ParseRfc3339`, `ParseHttpDate`, `ParseDuration`, `Term.Read`'s decoder, `csv.Records`, `big.Parse`, `x509.Parse`, `x509.ParsePem`, the TLS parsers, the QUIC wire parsers (`std.quic`), key parsing, `image.DecodePng`, `gpu.CheckShader` (the SPIR-V reader) and the DXIL container reader.
+Every entry point that reads bytes from a peer or a file never panics on its input, and holds memory and stack bounded by its limits: `url.Parse`, the HTTP parsers, WebSocket frames, `Unzlib`, the zstd decoder, `Encoding.Decode`, base64 and hex decoding, the DER and PEM readers, the TZif reader, `ParseRfc3339`, `ParseHttpDate`, `ParseDuration`, `Term.Read`'s decoder, `csv.Records`, `decimal.Parse`, `big.Parse`, `x509.Parse`, `x509.ParsePem`, the TLS parsers, the QUIC wire parsers (`std.quic`), key parsing, `image.DecodePng`, `gpu.CheckShader` (the SPIR-V reader) and the DXIL container reader.
 
 ## 6. Cancellation
 
@@ -295,6 +295,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.crypto`](crypto.md) | HMAC, HKDF, ChaCha20-Poly1305, AES-GCM, X25519, Ed25519, ECDSA, RSA verification, Argon2id, a secure random stream, constant-time comparison |
 | [`std.csv`](csv.md) | Reading and writing CSV records |
 | [`std.db.sqlite`](sqlite.md) | SQLite through its C sources, behind a safe API. Needs the package to declare the C import and sources |
+| [`std.decimal`](decimal.md) | Checked arithmetic on scaled integers, exact parsing and explicit rounding. Provisional |
 | [`std.derive`](derive.md) | Generators for `Eq`, `Hash` and `Format` |
 | [`std.dl`](dl.md) | Loading shared libraries at run time. Provisional |
 | [`std.dyn`](dyn.md) | `gen dyn.Of(I)`: a boxed value that dispatches through interface `I` at run time |
@@ -348,7 +349,7 @@ Every public item of the language, the tools and std has a stability level, whic
 | Level | May change | Items |
 |---|---|---|
 | Stable | As the [release rules](#releases-before-10) below say | Language: the language of [reference](../reference.md) sections 1 to 16, the [memory model](../memory.md), the error codes, every field of `pkg.mk`. Library: everything not listed below. Tools: the `mk` commands and their flags |
-| Provisional | In any minor release, with no deprecation first | Language: `asm` and `naked`; the `cpu` clause; the `mk lsp` surface; the kernel forms (`align(n)`, `section`, `extern var`, `general-regs-only`, the freestanding target, `MkEntry` and `MkPanicHook`). Library: `std.simd`, `std.sim`, `std.mmio`, `std.free`, `std.dl`, `std.image`, `std.raw` outside std, `proc.Pty`, `Command.terminal`, `net.Transport`, `net.BufferedTransport`, `net.NewConn`, `net.ConnSlot`, `net.ReserveConn`, `net.FillBufferedConn`, `encoding.Codec`, `Encoding.Of`, `runtime.ForeignIo` with `IoTable`, `mem.Custom` with `AllocTable` |
+| Provisional | In any minor release, with no deprecation first | Language: `asm` and `naked`; the `cpu` clause; the `mk lsp` surface; the kernel forms (`align(n)`, `section`, `extern var`, `general-regs-only`, the freestanding target, `MkEntry` and `MkPanicHook`). Library: `std.simd`, `std.sim`, `std.mmio`, `std.free`, `std.decimal`, `std.dl`, `std.image`, `std.raw` outside std, `proc.Pty`, `Command.terminal`, `net.Transport`, `net.BufferedTransport`, `net.NewConn`, `net.ConnSlot`, `net.ReserveConn`, `net.FillBufferedConn`, `encoding.Codec`, `Encoding.Of`, `runtime.ForeignIo` with `IoTable`, `mem.Custom` with `AllocTable` |
 | Experimental | In any minor release, and may be withdrawn | Library: `std.tls`, `std.x509`, `std.quic`, `std.gpu`, `std.window`. Target: `x86_64-nutshell` |
 
 ### Releases before 1.0
