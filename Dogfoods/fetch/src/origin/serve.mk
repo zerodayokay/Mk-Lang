@@ -5,6 +5,8 @@
 // of the script and answered with its echo, coding, range and conditional
 // rules applied.
 
+import httpkit
+import std.ascii
 import std.compress
 import std.hash
 import std.http
@@ -186,7 +188,7 @@ Answer(
         io.Sleep(time.Hours(24)) else {}
         return false
     }
-    reply := Shape(a, route, &req, addrs) else {
+    reply := Shape(a, io, route, &req, addrs) else {
         Respond(w, 500, "", "origin out of memory\n".AsBytes(), 21, false) else {}
         return false
     }
@@ -219,21 +221,36 @@ struct Reply {
 // range and the conditional request applied.
 Shape(
     a: &Arena,
+    io: Io,
     route: &Route,
     req: &http.Request,
     addrs: &Addrs,
-): OutOfMemory!Reply from a, route {
+): OutOfMemory|Canceled!Reply from a, route {
     var status := route.status
     var headers := try Expand(a, route.headers, addrs)
     var body := if route.echo { try Echo(a, req) } else { route.body }
+    if route.report_form {
+        body = FormReport(a, io, req) else e {
+            match e {
+                OutOfMemory { fail OutOfMemory }
+                Canceled { fail Canceled }
+                _ { return Reply(status: 400, headers, body: body[..0]) }
+            }
+        }
+    }
     if t := route.modified {
         stamp := try time.FormatHttpDate(a, t)
         headers = try a.Fmt("{headers}Last-Modified: {stamp}\r\n", (headers, stamp))
-        if since := req.Header("If-Modified-Since") {
-            seen := time.ParseHttpDate(since) else { time.FromUnix(0, 0) }
-            if seen.Unix() >= t.Unix() {
-                return Reply(status: 304, headers, body: body[..0])
-            }
+    }
+    rep := httpkit.Representation(tag: ScriptTag(headers), modified: route.modified)
+    if status == 200 {
+        result := httpkit.Preconditions(req.method, req.headers, some(rep)) else {
+            return Reply(status: 400, headers, body: body[..0])
+        }
+        match result {
+            .Proceed {}
+            .NotModified { return Reply(status: 304, headers, body: body[..0]) }
+            .PreconditionFailed { return Reply(status: 412, headers, body: body[..0]) }
         }
     }
     body = match route.coding {
@@ -249,33 +266,40 @@ Shape(
         return Reply(status, headers, body)
     }
     headers = try a.Fmt("{headers}Accept-Ranges: bytes\r\n", (headers))
-    spec := req.Header("Range") else return Reply(status, headers, body)
-    total := body.Len()
-    start := RangeStart(spec) else return Reply(status, headers, body)
-    if start >= total {
-        headers = try a.Fmt("{headers}Content-Range: bytes */{total}\r\n", (headers, total))
-        return Reply(status: 416, headers, body: body[..0])
+    if status != 200 || req.method != "GET" || !httpkit.AllowRange(
+        req.headers,
+        rep,
+        !route.echo && !route.report_form,
+    ) {
+        return Reply(status, headers, body)
     }
-    last := total - 1
-    headers = try a.Fmt(
-        "{headers}Content-Range: bytes {start}-{last}/{total}\r\n",
-        (headers, start, last, total),
-    )
-    status = 206
-    return Reply(status, headers, body: body[start..])
+    total := body.Len()
+    selection := httpkit.SelectRange(req.headers, i64(total)).Must()
+    match selection {
+        .Whole { return Reply(status, headers, body) }
+        .Unsatisfied {
+            headers = try a.Fmt("{headers}Content-Range: bytes */{total}\r\n", (headers, total))
+            return Reply(status: 416, headers, body: body[..0])
+        }
+        .Partial(first, end) {
+            headers = try a.Fmt(
+                "{headers}Content-Range: bytes {first}-{last}/{total}\r\n",
+                (headers, first, last: end - 1, total),
+            )
+            return Reply(status: 206, headers, body: body[int(first)..int(end)])
+        }
+    }
 }
 
-// RangeStart reads the first byte of a `bytes=N-` range, none for any other
-// form, which the origin answers whole as RFC 9110 14.2 allows.
-RangeStart(spec: str): ?int {
-    if !spec.StartsWith("bytes=") || !spec.EndsWith("-") {
-        return none
+// The script stores its expanded fields as individual CRLF-terminated lines.
+ScriptTag(headers: str): ?str from headers {
+    for line in headers.Split("\r\n") {
+        pair := line.SplitOnce(":") else continue
+        if ascii.EqualFold(pair.before.AsBytes(), "ETag".AsBytes()) {
+            return some(pair.after.Trim())
+        }
     }
-    n := spec[6..spec.Len() - 1].ParseInt() else return none
-    if n < 0 {
-        return none
-    }
-    return some(int(n))
+    return none
 }
 
 // Echo describes req: its method, target, the headers a client's options
@@ -379,6 +403,7 @@ Reason(status: int): str {
         401 { "Unauthorized" }
         403 { "Forbidden" }
         404 { "Not Found" }
+        412 { "Precondition Failed" }
         416 { "Range Not Satisfiable" }
         500 { "Internal Server Error" }
         503 { "Service Unavailable" }

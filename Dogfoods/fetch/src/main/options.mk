@@ -14,6 +14,7 @@ struct Options {
     headers: List[http.Header]
     data: ?str
     data_file: ?str
+    parts: List[FormField]
     chunked: bool
     queries: List[str]
     user: ?str
@@ -85,6 +86,8 @@ const ValueOptions: []str = [
     "-d",
     "--data",
     "--data-file",
+    "--form",
+    "--form-file",
     "-u",
     "--user",
     "--query",
@@ -124,6 +127,7 @@ NewOptions(a: &Arena): Options {
         headers: List[http.Header].New(a),
         data: none,
         data_file: none,
+        parts: List[FormField].New(a),
         chunked: false,
         queries: List[str].New(a),
         user: none,
@@ -237,6 +241,14 @@ Set(o: mut Options, name: str, value: str into o, at: int): OptionError!void {
         "-i" | "--include" { o.include = true }
         "-d" | "--data" { o.data = some(value) }
         "--data-file" { o.data_file = some(value) }
+        "--form" | "--form-file" {
+            kv := value.SplitOnce("=") else fail BadValue(arg: at)
+            file := name == "--form-file"
+            if kv.before == "" || (file && kv.after == "") || o.parts.Len() >= FormLimits.parts {
+                fail BadValue(arg: at)
+            }
+            try o.parts.Push(FormField(name: kv.before, value: kv.after, file))
+        }
         "--chunked" { o.chunked = true }
         "-u" | "--user" { o.user = some(value) }
         "--query" { try o.queries.Push(value) }

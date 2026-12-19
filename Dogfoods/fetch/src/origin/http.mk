@@ -39,7 +39,7 @@ AnswerHttp(
         try io.Sleep(time.Hours(24))
         return
     }
-    reply := try Shape(a, route, req, c.addrs)
+    reply := try Shape(a, io, route, req, c.addrs)
     res.Status(reply.status)
     for line in reply.headers.Split("\r\n") {
         if colon := line.Find(":") {

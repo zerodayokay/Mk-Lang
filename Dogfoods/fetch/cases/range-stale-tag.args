@@ -1,0 +1,7 @@
+--origin
+$CASES/data/partial.origin
+-H
+Range: bytes=1-2
+-H
+If-Range: W/"v1,2"
+http://{origin}/revision

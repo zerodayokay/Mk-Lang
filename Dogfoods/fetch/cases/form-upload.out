@@ -1,0 +1,4 @@
+name 5 bytes, crc32 3610a686
+name 3 bytes, crc32 7f0030cf
+part file=upload.txt 22 bytes, crc32 bde88294
+empty 0 bytes, crc32 00000000

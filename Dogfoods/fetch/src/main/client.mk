@@ -38,6 +38,26 @@ struct Common {
 // Client runs the transfers the command line asks for and returns the
 // exit status.
 Client(sys: &System, o: &Options): int *o into sys {
+    if o.parts.Len() > 0 && (o.data.IsSome() || o.data_file.IsSome() || o.head || o.chunked ||
+        o.resume || HasOptionHeader(o, "Content-Type") || HasOptionHeader(o, "Content-Length")) {
+        return Fatal(sys, 2, "form fields supply their own body, content type and length")
+    }
+    if o.resume {
+        if o.output.IsNone() || o.data.IsSome() || o.data_file.IsSome() || o.head ||
+            (o.method != "" && o.method != "GET") || (o.parallel && o.urls.Len() > 1) {
+            return Fatal(sys, 2, "--continue needs a GET, an output file and one writer at a time")
+        }
+        if o.decoders.Len() > 0 || HasOptionHeader(o, "Range") || HasOptionHeader(
+            o,
+            "Accept-Encoding",
+        ) {
+            return Fatal(
+                sys,
+                2,
+                "--continue manages Range and Accept-Encoding and needs decoding off",
+            )
+        }
+    }
     if (o.origin_h2 || o.origin_h3) && o.origin.IsNone() {
         return Fatal(sys, 2, "--origin-h2 and --origin-h3 need --origin")
     }
@@ -58,6 +78,11 @@ Client(sys: &System, o: &Options): int *o into sys {
         return Simulated(sys, o, seed)
     }
     return Session(sys, sys.io, o)
+}
+
+HasOptionHeader(o: &Options, name: str): bool {
+    var values := http.Values(o.headers.Items(), name)
+    return values.Next().IsSome()
 }
 
 // Simulated runs the session under std.sim with seed, after arming each
@@ -287,6 +312,8 @@ Transfers(
     al := sys.heap.Alloc()
     common := Shared(a, sys.io, o) else e {
         text := match e {
+            BadForm { "invalid multipart field or form exceeds its size limit" }
+            FormFile { "cannot read a complete form file" }
             Unreadable(which, why) {
                 _ = which
                 path := o.time_cond else { "" }
@@ -468,7 +495,7 @@ MakeJob(
 // from -u, the body of -d, the --query pairs and the
 // --time-cond date.
 // The texts of o are copied into a, as in MakeJob.
-Shared(a: &Arena, io: Io, o: &Options): Unreadable|OutOfMemory!Common from a {
+Shared(a: &Arena, io: Io, o: &Options): Unreadable|OutOfMemory|BadForm|FormFile!Common from a {
     var headers := List[http.Header].New(a)
     for h in o.headers.Items() {
         try headers.Push(http.Header(name: try a.Dup(h.name), value: try a.Dup(h.value)))
@@ -483,6 +510,10 @@ Shared(a: &Arena, io: Io, o: &Options): Unreadable|OutOfMemory!Common from a {
     var body: []u8 = NoBody
     if d := o.data {
         body = (try a.Dup(d)).AsBytes()
+    }
+    if o.parts.Len() > 0 {
+        body = try BuildForm(a, io, o.parts.Items())
+        try headers.Push(http.Header(name: "Content-Type", value: FormType))
     }
     var pairs := List[(name: str, value: str)].New(a)
     for q in o.queries.Items() {

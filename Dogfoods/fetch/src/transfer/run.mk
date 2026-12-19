@@ -4,6 +4,7 @@
 // --retry-delay and tries again, and every failure is reported with the
 // exit code curl gives it.
 
+import httpkit
 import std.fs
 import std.hash
 import std.http
@@ -11,6 +12,7 @@ import std.math
 import std.net
 import std.time
 import std.url
+import src.cookie
 import src.origin
 
 // the buffer a streamed body is read through, and the chunk written per read
@@ -20,9 +22,10 @@ error Truncated(got: i64)
 error LocalFile(why: fs.Error)
 error Refused(status: int)
 error Http3Required
+error WrongRange
 
 /// Why one attempt failed.
-type Failure = http.Error | url.Error | fs.Error | Truncated | Refused | LocalFile | Http3Required
+type Failure = http.Error | url.Error | fs.Error | Truncated | Refused | LocalFile | Http3Required | WrongRange
 
 /// Runs job against c: one attempt, then up to job.retry more after a
 /// retryable failure, all under job.max_time when it is set. Writes the
@@ -148,6 +151,7 @@ Attempt(
     var resume_from: i64 = 0
     if path := job.output {
         if job.resume {
+            try headers.Push(http.Header(name: "Accept-Encoding", value: "identity"))
             resume_from = try Existing(io, path)
             if resume_from > 0 {
                 try headers.Push(http.Header(
@@ -302,7 +306,7 @@ Existing(io: Io, path: str): fs.Error!i64 {
 }
 
 // Save streams the body of req's response into path through Client.Do,
-// appending when the server answers a ranged request with 206.
+// appending only the exact suffix after checking the returned range.
 Save(
     a: &Arena into a,
     c: &http.Client,
@@ -317,43 +321,64 @@ Save(
     var x := try Do(a, c, io, job, req)
     onerr x.Abandon()
     try Received(a, al, res, job, x.Version(), x.status, x.headers)
-    if x.status == 416 && from > 0 {
-        try x.Close(io)
-        try Summary(a, io, al, res, job, path, "already complete")
-        return
+    var expected: ?i64 = none
+    if job.resume && (x.status < 300 || x.status == 416) {
+        action := httpkit.Resume(x.status, x.headers, from) else fail WrongRange
+        match action {
+            .Complete {
+                try x.Close(io)
+                if try Existing(io, path) != from { fail WrongRange }
+                try Summary(a, io, al, res, job, path, "already complete")
+                return
+            }
+            .Restart {}
+            .Append(count) { expected = some(count) }
+        }
     }
     if x.status >= 300 {
         try x.Close(io)
         return
     }
-    appending := x.status == 206 && from > 0
-    var opts := fs.Append
-    if !appending {
-        opts = fs.DefaultOptions
-        opts.write = true
+    var opts := fs.DefaultOptions
+    opts.write = true
+    if expected.IsNone() {
         opts.create = true
         opts.truncate = true
     }
     var f := try fs.OpenWith(io, path, opts)
     onerr f.Abandon()
-    var got: i64 = 0
-    var buf: [BodyBuffer]u8 = [0; BodyBuffer]
-    var chunk: [BodyBuffer]u8 = [0; BodyBuffer]
+    if expected.IsSome() && (try f.Seek(io, 0, fs.Whence.End)) != from { fail WrongRange }
+    var buf: [BodyBuffer]u8 = Zero()
     var body := x.Body(mut buf[..])
+    CopyResponse(io, mut body, mut f, expected) else e {
+        // Roll back a rejected suffix. A fresh, interrupted download
+        // keeps its prefix so the next attempt can ask for the rest.
+        if expected.IsSome() { try f.Truncate(io.NoCancel(), from) }
+        try f.Close(io.NoCancel())
+        fail e
+    }
+    try f.Close(io)
+    try x.Close(io)
+    try Summary(a, io, al, res, job, path, if expected.IsSome() { "resumed" } else { "saved" })
+}
+
+// A response without Content-Length can still promise an exact suffix.
+// Stop before writing an overlong chunk, even at the signed size limit.
+CopyResponse(io: Io, body: mut Reader, f: mut fs.File, expected: ?i64): Failure!void {
+    var got: i64 = 0
+    var chunk: [BodyBuffer]u8 = Zero()
     for {
-        n := body.Read(mut chunk[..]) else {
-            try f.Close(io)
-            fail Truncated(got)
-        }
-        if n == 0 {
-            break
+        n := body.Read(mut chunk[..]) else fail Truncated(got)
+        if n == 0 { break }
+        if left := expected {
+            if i64(n) > left - got { fail WrongRange }
         }
         try f.WriteAll(io, chunk[..n])
         got += i64(n)
     }
-    try f.Close(io)
-    try x.Close(io)
-    try Summary(a, io, al, res, job, path, if appending { "resumed" } else { "saved" })
+    if want := expected {
+        if got != want { fail Truncated(got) }
+    }
 }
 
 // Summary reports a saved file by its size and CRC-32, read back from disk.
@@ -403,6 +428,7 @@ Received(
     headers: []http.Header,
 ): Failure!void {
     for value in http.Values(headers, "Set-Cookie") {
+        if value.Len() > cookie.MaxCookieBytes { continue }
         try res.cookies.Push(al, try a.Fmt("{value}\n", (value)))
     }
     protocol := match version {
@@ -466,7 +492,8 @@ Note(al: &Alloc, res: mut Outcome, job: &Job, text: str) {
 /// The exit code and message for a failed transfer, curl's codes where
 /// curl has one: 3 a bad URL, 6 an unknown host, 7 a refused or denied
 /// connection, 8 a reply that is not HTTP, 18 a body cut short, 22 a status of 400 or more under
-/// --fail, 23 a file that cannot be written, 28 a timeout, 35 a failed
+/// --fail, 23 a file that cannot be written, 28 a timeout, 33 an incompatible
+/// resume response, 35 a failed
 /// TLS handshake, 26 a body file that cannot be read, 47 too many redirects, 52 no reply, 56 a reset, 60 a
 /// certificate that does not verify, 63 a body past --fetch-limit, 65 a
 /// streamed body a redirect asks for again, 27 a response past
@@ -481,6 +508,7 @@ Describe(a: &Arena, e: Failure): (code: int, text: str) from a {
         net.InvalidAddress { (code: 6, text: "could not resolve or parse the host") }
         net.Refused | net.Unreachable { (code: 7, text: "connection refused") }
         net.Unsupported { (code: 7, text: "connection not allowed") }
+        WrongRange { (code: 33, text: "the response does not match the saved byte range") }
         Truncated(got) { (
             code: 18,
             text: a.Fmt("transfer closed after {got} body bytes", (got)) else { "transfer closed" },

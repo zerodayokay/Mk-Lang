@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Fetch accepts repeated `--form` and `--form-file` options. Its scripted origin can report multipart uploads in order.
 - Install `httpkit` for content negotiation, conditional requests, byte ranges, resumable transfers, cookies and bounded `multipart/form-data` readers and writers.
 - Use `std.http.Values(headers, name)` to visit separate header lines in order without allocating or joining the values. `Request.Header` still returns the first match.
 - Use `std.testing.CheckAllocations` to exercise each allocation and growing resize with single or persistent failures. It checks final storage after every call and includes retries in the peak.
@@ -29,6 +30,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Fetch checks byte ranges before appending a download and rolls back a rejected suffix. Its cookie jar compares DNS labels without regard to ASCII case and requires an exact match for numeric addresses.
 - Notes honors all `Accept-Encoding` lines and quality values. It returns 406 before changing the store if the client declines every available coding.
 - HTTP/1 responses now name the 406, 412 and 416 statuses in their status lines.
 - The website now publishes the guide for every bundled Kit. Package manifests determine the pages and navigation.

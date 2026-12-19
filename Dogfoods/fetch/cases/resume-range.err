@@ -1,0 +1,6 @@
+fetch: http://{origin}/offset: the response does not match the saved byte range
+fetch: http://{origin}/stale: the response does not match the saved byte range
+fetch: http://{origin}/missing: the response does not match the saved byte range
+fetch: http://{origin}/double: the response does not match the saved byte range
+fetch: http://{origin}/short: transfer closed after 2 body bytes
+fetch: http://{origin}/overrun: the response does not match the saved byte range

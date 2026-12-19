@@ -34,6 +34,7 @@ export struct Route {
     export cut_unranged: bool
     export stall: bool
     export echo: bool
+    export report_form: bool
     export ranges: bool
     export chunked: bool
     export modified: ?time.Time
@@ -108,6 +109,7 @@ NewRoute(method: str, path: str): Route from method, path {
         cut_unranged: false,
         stall: false,
         echo: false,
+        report_form: false,
         ranges: false,
         chunked: false,
         modified: none,
@@ -168,6 +170,7 @@ Apply(
         "echo" {
             r.echo = true
         }
+        "form" { r.report_form = true }
         "ranges" {
             r.ranges = true
         }

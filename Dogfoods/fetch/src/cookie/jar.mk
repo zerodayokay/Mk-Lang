@@ -4,8 +4,13 @@
 // How: the storage and matching rules of RFC 6265: domain and path match,
 // default path, Max-Age over Expires; the jar file is one cookie a line.
 
+import httpkit
+import std.ascii
 import std.fs
 import std.time
+
+/// Ignore oversized response fields before copying into the session jar.
+export const MaxCookieBytes = 8192
 
 /// One cookie as RFC 6265 section 5.3 stores it.
 export struct Cookie {
@@ -41,7 +46,8 @@ export type JarError = BadJar | fs.Error | OutOfMemory
 /// path (RFC 6265 section 5.2 and 5.3), at now: a cookie whose expiry has
 /// passed removes the one it names, a cookie for a domain that host is not
 /// part of is ignored, and any other replaces the one with its name,
-/// domain and path. O(n) in the jar; copies what it keeps into a.
+/// domain and path. Ignore malformed fields or those over 8192 bytes.
+/// Linear in the field and the jar. Copies what it keeps into a.
 export Jar.Receive(
     mut self,
     a: &Arena into self,
@@ -50,69 +56,22 @@ export Jar.Receive(
     header: str,
     now: time.Time,
 ): OutOfMemory!void {
-    var parts := header.Split(";")
-    pair := parts.Next() else return
-    eq := pair.Find("=") else return
-    name := pair[..eq].Trim()
-    if name.Len() == 0 {
-        return
-    }
+    item := httpkit.ParseSetCookie(header, MaxCookieBytes) else return
+    domain := item.domain else { host }
+    if !httpkit.CookieDomainMatch(host, domain) { return }
+    stored_path := item.path else { httpkit.DefaultCookiePath(path) }
     var c := Cookie(
-        name: try a.Dup(name),
-        value: try a.Dup(pair[eq + 1..].Trim()),
-        domain: try a.Dup(host),
-        path: try a.Dup(DefaultPath(path)),
-        expires: none,
-        host_only: true,
-        secure: false,
-        http_only: false,
+        name: try a.Dup(item.name),
+        value: try a.Dup(item.value),
+        domain: try domain.ToLower(a),
+        path: try a.Dup(stored_path),
+        expires: item.expires,
+        host_only: item.domain.IsNone(),
+        secure: item.secure,
+        http_only: item.http_only,
     )
-    var max_age: ?i64 = none
-    for raw in parts {
-        attr := raw.Trim()
-        (key, value) := Attribute(attr)
-        k := try key.ToLower(a)
-        match k {
-            "expires" {
-                // an Expires that does not parse is ignored (RFC 6265 section 5.2.1)
-                match time.ParseHttpDate(value) {
-                    ok(t) { c.expires = some(t) }
-                    err(_) {}
-                }
-            }
-            "max-age" {
-                match value.ParseInt() {
-                    ok(n) { max_age = some(n) }
-                    err(_) {}
-                }
-            }
-            "domain" {
-                d := try value.ToLower(a)
-                d2 := if d.StartsWith(".") { d[1..] } else { d }
-                if d2.Len() > 0 {
-                    if !DomainMatch(host, d2) {
-                        return
-                    }
-                    c.domain = d2
-                    c.host_only = false
-                }
-            }
-            "path" {
-                if value.StartsWith("/") {
-                    c.path = try a.Dup(value)
-                }
-            }
-            "secure" {
-                c.secure = true
-            }
-            "httponly" {
-                c.http_only = true
-            }
-            _ {}
-        }
-    }
     // Max-Age wins over Expires (RFC 6265 section 5.3 step 3); zero or less is already past
-    if n := max_age {
+    if n := item.max_age {
         c.expires = some(if n <= 0 { time.FromUnix(0, 0) } else { now.Add(time.Seconds(Clamp(n))) })
     }
     expired := if t := c.expires { t.Unix() <= now.Unix() } else { false }
@@ -154,13 +113,13 @@ export Jar.Header(
         if c.secure && !secure {
             continue
         }
-        if c.host_only && c.domain != host {
+        if c.host_only && !ascii.EqualFold(c.domain.AsBytes(), host.AsBytes()) {
             continue
         }
-        if !c.host_only && !DomainMatch(host, c.domain) {
+        if !c.host_only && !httpkit.CookieDomainMatch(host, c.domain) {
             continue
         }
-        if !PathMatch(path, c.path) {
+        if !httpkit.CookiePathMatch(path, c.path) {
             continue
         }
         if t.Str().Len() > 0 {
@@ -253,47 +212,6 @@ export Jar.Save(&self, a: &Arena, io: Io, path: str, now: time.Time): fs.Error|O
         ))
     }
     try fs.WriteAll(io, path, t.Str().AsBytes())
-}
-
-// Attribute splits `key=value` or a bare `key` of a cookie attribute.
-Attribute(attr: str): (key: str, value: str) {
-    eq := attr.Find("=") else return (key: attr, value: "")
-    return (key: attr[..eq].Trim(), value: attr[eq + 1..].Trim())
-}
-
-// DefaultPath is RFC 6265 section 5.1.4's default-path of a request path: up to,
-// not including, its last slash, or "/".
-DefaultPath(path: str): str {
-    if !path.StartsWith("/") {
-        return "/"
-    }
-    var last := 0
-    for i in 0..path.Len() {
-        if path.Byte(i) == b'/' {
-            last = i
-        }
-    }
-    return if last == 0 { "/" } else { path[..last] }
-}
-
-// DomainMatch is RFC 6265 section 5.1.3: host is domain or ends with "." and domain.
-DomainMatch(host: str, domain: str): bool {
-    if host == domain {
-        return true
-    }
-    return host.EndsWith(domain) && host.Len() > domain.Len() && host.Byte(host.Len() - domain.Len() - 1) == b'.'
-}
-
-// PathMatch is RFC 6265 section 5.1.4: the cookie path is a prefix of the request
-// path at a segment boundary.
-PathMatch(path: str, cookie: str): bool {
-    if path == cookie {
-        return true
-    }
-    if !path.StartsWith(cookie) {
-        return false
-    }
-    return cookie.EndsWith("/") || path.Byte(cookie.Len()) == b'/'
 }
 
 // Clamp keeps a Max-Age within a century, so the expiry never overflows.
