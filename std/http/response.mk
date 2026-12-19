@@ -370,6 +370,9 @@ Reason(code: int): str {
     if code == 405 {
         return "Method Not Allowed"
     }
+    if code == 406 {
+        return "Not Acceptable"
+    }
     if code == 408 {
         return "Request Timeout"
     }
@@ -379,6 +382,9 @@ Reason(code: int): str {
     if code == 411 {
         return "Length Required"
     }
+    if code == 412 {
+        return "Precondition Failed"
+    }
     if code == 413 {
         return "Content Too Large"
     }
@@ -387,6 +393,9 @@ Reason(code: int): str {
     }
     if code == 415 {
         return "Unsupported Media Type"
+    }
+    if code == 416 {
+        return "Range Not Satisfiable"
     }
     if code == 422 {
         return "Unprocessable Content"

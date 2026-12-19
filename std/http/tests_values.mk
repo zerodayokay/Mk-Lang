@@ -31,3 +31,15 @@ test "HTTP Values borrow the headers across iterations" {
     var missing := Values(hs[..], "other")
     Assert(missing.Next().IsNone())
 }
+
+test "HTTP Values response statuses for encoding, validators and ranges" (sys: &System) {
+    codes := [406, 412, 416]
+    labels := ["406 Not Acceptable", "412 Precondition Failed", "416 Range Not Satisfiable"]
+    for i, code in codes {
+        var res := Response.New(sys.arena)
+        res.Status(code)
+        out := try ThSend(sys.arena, sys.io, &res)
+        expected := try sys.arena.Fmt("HTTP/1.1 {label}\r\n", (label: labels[i]))
+        Assert(out.StartsWith(expected))
+    }
+}
