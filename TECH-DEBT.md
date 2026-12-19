@@ -6,8 +6,6 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Medium
 
-- **Mk fuzz modules (2026-12-19).** The directory lookup in `tools/gate/fuzzmk.go` would treat `std/pkg/pkg.mk` as a nested manifest and map `std/sys/windows` to `std.sys.windows`. Use the std root and selected module names from `std/pkg.mk` before adding targets in those directories.
-- **Mk fuzz names (2026-12-19).** In `tools/gate/fuzzmk.go`, a test named `--` reaches `cmd/mk` as a standalone option terminator. Use a single argument for the flag and its value and pin the exact selection.
 - **C objects (saved temporaries).** With `-save-temps` and source-based coverage (`-fprofile-instr-generate -fcoverage-mapping`), the private unit work path is recorded in the coverage mapping. As a result:
   - objects and link keys differ between two builds of the same package;
   - static-function profile names carry the absolute source path (`__profc_V_\...\x.c_sfn`).

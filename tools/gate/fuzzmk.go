@@ -4,7 +4,7 @@
 // What: mkFuzzTargets, mkPackageDir, mkInputDigest, mkFuzzArgv, fuzzOneMk
 // and mkAffected.
 //
-// How: each target runs as `go run ./cmd/mk test --fuzz <test name>
+// How: each target runs as `go run ./cmd/mk test --fuzz=<test name>
 // --fuzztime D <package dir>`. Its package is the nearest directory above
 // the file holding a pkg.mk, else the file's own directory, named "./dir"
 // like a Go package. A std module runs from std/ with --std so the runner
@@ -46,7 +46,11 @@ var mkLocalFuzzCall = regexp.MustCompile(`\bFuzz(Sys)?\s*\(`)
 // tests/conformance.
 func mkFuzzTargets(root string, selected func(string) bool) ([]fuzzTarget, error) {
 	var out []fuzzTarget
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	modules, err := stdFuzzModules(root)
+	if err != nil {
+		return nil, err
+	}
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -57,7 +61,14 @@ func mkFuzzTargets(root string, selected func(string) bool) ([]fuzzTarget, error
 			// tests/conformance's units are one-file checks judged by mk
 			// corpus, not packages: a unit that calls testing.Fuzz is no
 			// target.
-			if rel, _ := filepath.Rel(root, path); filepath.ToSlash(rel) == "tests/conformance" {
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			// std/pkg is checked in the manifest step. Neither it nor
+			// the corpus prelude forms a test module in the std graph.
+			switch filepath.ToSlash(rel) {
+			case "tests/conformance", "std/pkg", "std/corpus":
 				return filepath.SkipDir
 			}
 			return nil
@@ -72,27 +83,46 @@ func mkFuzzTargets(root string, selected func(string) bool) ([]fuzzTarget, error
 		if !bytes.Contains(b, []byte("Fuzz")) {
 			return nil
 		}
-		rel, err := filepath.Rel(root, mkPackageDir(root, filepath.Dir(path)))
+		dir := filepath.Dir(path)
+		rel, err := filepath.Rel(root, dir)
 		if err != nil {
 			return err
 		}
 		pkg := normPkg(rel)
+		// The root holds the manifest. Only freestanding builds form
+		// std.free. Let the selections below decide its subdirectories.
+		if pkg == "./std" || pkg == "./std/free" {
+			return nil
+		}
 		call := mkFuzzCall
-		if pkg == "./std" {
-			// Keep these separate from the Go ./std package's digest.
-			mod, err := filepath.Rel(root, filepath.Dir(path))
-			if err != nil {
-				return err
-			}
-			pkg = normPkg(mod)
-			if !selected("./std") && !selected(pkg) {
+		mapped, controlled := modules[pkg]
+		// std/pkg/pkg.mk declares the manifest types. Only std/pkg.mk is
+		// a manifest. Keep source directories as selection and digest keys.
+		if strings.HasPrefix(pkg, "./std/") {
+			if controlled && mapped == "" || !selected("./std") && !selected(pkg) {
 				return nil
+			}
+			// A selected module contains only files directly under its
+			// directory. The ordinary module walk skips its whole tree.
+			if !controlled {
+				for parent := range modules {
+					if strings.HasPrefix(pkg, parent+"/") {
+						return nil
+					}
+				}
 			}
 			if pkg == "./std/testing" {
 				call = mkLocalFuzzCall
 			}
-		} else if !selected(pkg) {
-			return nil
+		} else {
+			rel, err = filepath.Rel(root, mkPackageDir(root, dir))
+			if err != nil {
+				return err
+			}
+			pkg = normPkg(rel)
+			if !selected(pkg) {
+				return nil
+			}
 		}
 		text := string(b)
 		code := mkCodeOnly(text, false)
@@ -115,7 +145,7 @@ func mkFuzzTargets(root string, selected func(string) bool) ([]fuzzTarget, error
 			if name == "" {
 				return fmt.Errorf("%s: an empty --fuzz name runs plain tests", path)
 			}
-			t := fuzzTarget{pkg: pkg, name: name, mk: true}
+			t := fuzzTarget{pkg: pkg, name: name, mk: true, mapped: mapped}
 			if !slices.Contains(out, t) {
 				out = append(out, t)
 			}
@@ -208,9 +238,12 @@ func (g *gate) mkInputDigest(pkg string, digests map[string]string) (string, err
 
 // mkFuzzArgv is the command that fuzzes Mk target t for the tier's time.
 func (g *gate) mkFuzzArgv(t fuzzTarget) []string {
-	args := []string{"test", "--strict", "--show-output", "--fuzz", t.name, "--fuzztime", g.fuzzTime.String()}
+	args := []string{"test", "--strict", "--show-output", "--fuzz=" + t.name, "--fuzztime", g.fuzzTime.String()}
 	if strings.HasPrefix(t.pkg, "./std/") {
-		mod := strings.ReplaceAll(strings.TrimPrefix(t.pkg, "./"), "/", ".")
+		mod := t.mapped
+		if mod == "" {
+			mod = strings.ReplaceAll(strings.TrimPrefix(t.pkg, "./"), "/", ".")
+		}
 		args = append(args, "--std", mod)
 		if g.mkExe == "" {
 			return append([]string{g.goExe, "run", "../cmd/mk"}, args...)

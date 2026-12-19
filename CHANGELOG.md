@@ -10,7 +10,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
-- `tools/gate` discovers `testing.FuzzSys` and local `std.testing` fuzz targets, runs std modules with their saved inputs and checks the number of callbacks.
+- `tools/gate` discovers `testing.FuzzSys` and local `std.testing` fuzz targets, selects the host’s std modules with their saved inputs and checks the number of callbacks.
 - `kits/pg` rejects hyphens in place of UUID digits. Malformed input returns `Protocol` from `ParseUuid` and `TypeMismatch` from `Row.Uuid`.
 
 ## 0.14.1 (2026-12-18)

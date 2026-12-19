@@ -146,7 +146,9 @@ The fuzz step finds `test` blocks that call `testing.Fuzz` or `testing.FuzzSys` 
 go run ./tools/gate -skip build,test,linux,corpus,dogfood,timing,apidiff -only ./std/testing -since last-fuzz -fuzztime 15s
 ```
 
-The gate runs std targets from `std/` with `--std std.<module>` so they read and save inputs under `std/testdata/fuzz/`. For a plain replay from `std/`, run `mk test --strict --show-output --run fuzz_textcase_bytes --std std.testing` and check for one `fuzz input` line per saved seed.
+The gate runs std targets from `std/` with `--std std.<module>` so they read and save inputs under `std/testdata/fuzz/`. Select a directory by its source path, even when the import name differs. For example, on Windows `std/sys/windows` implements `std.sys`. The gate reads the literal `pkg.Select` and `pkg.Module` lists in `std/pkg.mk` for the host OS and architecture. It skips inactive directories, the manifest and corpus trees, and the freestanding-only `std.free` module. Keep those selectors literal so discovery works without building the compiler.
+
+For a plain replay from `std/`, run `mk test --strict --show-output --run fuzz_textcase_bytes --std std.testing` and check for one `fuzz input` line per saved seed.
 
 ### Work directories
 

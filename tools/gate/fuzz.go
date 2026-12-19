@@ -41,6 +41,7 @@ import (
 type fuzzTarget struct {
 	pkg, name string
 	mk        bool
+	mapped    string // import path if std/pkg.mk selects this directory
 }
 
 // fuzzState is fuzz-state.json: for each fuzz package, the digest of its
