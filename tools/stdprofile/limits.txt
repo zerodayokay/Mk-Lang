@@ -1,0 +1,14 @@
+# Exact items and output checksums. Other columns are upper bounds,
+# except the fixture fields (input, keys and kept). Bytes are requested
+# through the named allocator, after setup and before cleanup.
+append items=2049 checksum=2098176 growth=11 capacity=4096 alloc=1 grow=10 granted=32768 start=0 held=32768 peak=32768 live=0 bytes=0
+reserved items=2049 checksum=2098176 growth=0 capacity=2049 alloc=1 grow=0 granted=16392 start=0 held=16392 peak=16392 live=0 bytes=0
+hits items=8192 checksum=786432 hashes=8192 equal=8320 growth=0 alloc=0 grow=0 granted=0 start=8464 held=8464 peak=8464 live=0 bytes=0
+churn items=4096 checksum=8650720 hashes=8192 equal=8320 growth=0 alloc=0 grow=0 granted=0 start=6144 held=6144 peak=6144 live=0 bytes=0
+unique items=8192 checksum=33792 copied=33 keys=8 alloc=0 grow=0 granted=0 start=4096 held=4096 peak=4096 live=0 bytes=0
+prices items=4097 checksum=62853522 kept=17 comparisons=5000 alloc=0 grow=0 granted=0 start=102440 held=102440 peak=102440 live=0 bytes=0
+ordered items=4096 checksum=22906490880 pending_peak=32
+records items=2048 checksum=2880839680 copied=27648 input=38400 fills=5908 alloc=0 grow=0 granted=0 start=4096 held=4096 peak=4096 live=0 bytes=0
+matches items=3072 checksum=44028928 alloc=0 grow=0 granted=0 start=32768 held=32768 peak=32768 live=0 bytes=0
+collation items=2048 checksum=2106688 keys=0 alloc=0 grow=0 granted=0 start=8192 held=8192 peak=8192 live=0 bytes=0
+keys items=2048 checksum=2106688 keys=8 alloc=0 grow=0 granted=0 start=8192 held=8192 peak=8192 live=0 bytes=0

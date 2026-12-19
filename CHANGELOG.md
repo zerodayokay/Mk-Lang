@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `tools/stdprofile resources` checks deterministic allocation and work limits against verified outputs. `history` compares compatible runs and symbol counts. `sample` records Linux user-space CPU profiles for the same inputs.
 - `std.mem.Counting.Totals()` reports allocation attempts, growing resize attempts and cumulative bytes granted. Growth adds only the extra bytes. The counters saturate independently of live and peak usage.
 - The JSON from `mk query uses` now lists Kit references in `kit_uses`, with their canonical item keys and source sites. Its text and the standard library `uses` array keep their existing format.
 - `intl.collator` adds arena-backed sort keys for repeated comparisons. Keys check the provider version, data profile, locale and effective options before comparing. Numeric collation now orders runs beyond 250 digits by magnitude.

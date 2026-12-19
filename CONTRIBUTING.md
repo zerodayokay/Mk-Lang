@@ -28,7 +28,7 @@ Mk is released under the MIT License (see [LICENSE](LICENSE)). By contributing, 
 | `tests/bench` | Benchmarks: Mk against C, Rust, Zig and Go |
 | `tools/gate` | Runs every check in a fixed order and writes one report |
 | `tools/bench` | Builds and times the benchmarks |
-| [`tools/stdprofile`](tools/stdprofile/README.md) | Compares function entry counts in Mk profiles for a fixed workload |
+| [`tools/stdprofile`](tools/stdprofile/README.md) | Checks resource use, compares function entries and samples CPU use on Linux |
 | `tools/dogfood` | Runs the cases of the programs in `Dogfoods/` |
 | `Dogfoods/` | Larger programs written as an outside user would write them, each with its cases and the defects it found |
 | `editors/vscode` | The VS Code extension |
@@ -168,7 +168,7 @@ The work root:
 
 The machine lock:
 
-- It keeps these from running at the same time: the gate's timing and fuzz steps, the whole of a full or soak gate run, `go run ./tools/gate lock -- <cmd>`, and the benchmark publishes.
+- It keeps these from running at the same time: the gate's timing and fuzz steps, the whole of a full or soak gate run, `go run ./tools/gate lock -- <cmd>`, `tools/stdprofile sample` on Linux, and benchmark publishing.
 - It is the file `machine.lock` in `MK_WORK`, or in the default root, whatever `-work` each tool is given, so every tool finds the same lock.
 - The operating system releases it when the holding process exits, however it exits.
 - `tools/gate -lock` and `tools/bench -lock` name another file. `gate lock` takes no flags and always uses `machine.lock` of the work root.

@@ -108,6 +108,16 @@ func (rep *report) compare(now, base map[string]pgo.Record) {
 }
 
 func run(args []string, w, errw io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "resources":
+			return resourceCmd(args[1:], w, errw)
+		case "sample":
+			return sampleCmd(args[1:], w, errw)
+		case "history":
+			return historyCmd(args[1:], w, errw)
+		}
+	}
 	var rep report
 	fs := flag.NewFlagSet("stdprofile", flag.ContinueOnError)
 	fs.SetOutput(errw)
@@ -124,7 +134,13 @@ func run(args []string, w, errw io.Writer) int {
 	markdown := fs.Bool("markdown", false, "write a Markdown table")
 	top := fs.Int("top", 20, "maximum text or Markdown rows (0 for all, always show over-budget rows)")
 	asJSON := fs.Bool("json", false, "print all rows as JSON")
-	fs.Usage = func() { fmt.Fprintln(errw, "usage: stdprofile [flags] current.mkprof"); fs.PrintDefaults() }
+	fs.Usage = func() {
+		fmt.Fprintln(errw, "usage: stdprofile [flags] current.mkprof")
+		fmt.Fprintln(errw, "       stdprofile resources -mk path -out dir")
+		fmt.Fprintln(errw, "       stdprofile history [-json] older-dir newer-dir ...")
+		fmt.Fprintln(errw, "       stdprofile sample -bin path -out dir")
+		fs.PrintDefaults()
+	}
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
