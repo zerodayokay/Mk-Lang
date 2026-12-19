@@ -4,10 +4,11 @@
 // iteration, growth and allocation refusal.
 // How: compare every offset with a boolean array, leave padding set in
 // borrowed words and count allocation and resize requests through Failing.
+// The std harness checks each panic by exit code and diagnostic. This
+// keeps the module loadable on targets without std.testing.
 
 import std.mem
 import std.raw
-import std.testing
 
 // Walk the model backwards, so next is the answer for every starting index.
 // The borrowed words start with all bits, including the padding, set.
@@ -257,19 +258,16 @@ test "HeapBitset Reserve preserves bits across a refused request and retry" (sys
 
 test "Bitset NextSetBit rejects a negative start [exit 101: NextSetBit: negative start]" (sys: &System) {
     b := try Bitset.New(sys.arena, 0)
-    testing.ExpectPanic("bounds: NextSetBit: negative start")
     _ = b.NextSetBit(-1)
 }
 
 test "Bitset search checks borrowed capacity [exit 101: NextSetBit: invalid bit length]" {
     words: [1]u64 = [0]
-    testing.ExpectPanic("bounds: NextSetBit: invalid bit length")
     _ = NextSetBit(words[..], MaxBytes, 0)
 }
 
 test "Bitset search rejects negative lengths [exit 101: NextSetBit: invalid bit length]" {
     words: [1]u64 = [0]
-    testing.ExpectPanic("bounds: NextSetBit: invalid bit length")
     _ = NextSetBit(words[..], -1, 0)
 }
 
@@ -277,7 +275,6 @@ test "HeapBitset Reserve rejects negative room [exit 101: HeapBitset.Reserve: ne
     a := sys.heap.Alloc()
     var b := HeapBitset.New(a)
     defer b.Free(a)
-    testing.ExpectPanic("bounds: HeapBitset.Reserve: negative count")
     try b.Reserve(a, -1)
 }
 
@@ -285,6 +282,5 @@ test "HeapBitset Reserve checks growth [exit 101: wrong allocator: HeapBitset.Re
     a := sys.heap.Alloc()
     var b := HeapBitset.New(a)
     defer b.Free(a)
-    testing.ExpectPanic("wrong allocator: HeapBitset.Reserve")
     try b.Reserve(sys.arena.Alloc(), 1)
 }
