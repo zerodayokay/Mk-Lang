@@ -12564,7 +12564,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.atomic` | `AtomicInt AtomicBool Atomic Atomic128 SharedBytes Spin SpinGuard Order Relaxed Acquire Release AcqRel SeqCst Fence Unordered Pause` |
 | `std.mmio` | `Load Store Fence Reg`, every call inside an unsafe block |
 | `std.mem` | `Fixed FixedHeap Fallback Counting Limit Failing Null Pool PoolIter PoolIterMut HeapPool HeapPoolIter HeapPoolIterMut Handle DomainHandle DomainPool Completion Outcome FrozenArena AllocTable Custom OffsetOf Prefetch Zeroed AsBytes SliceAsBytes` |
-| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapEntry HeapIndexMapEntry IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
+| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapEntry HeapIndexMapEntry IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes NextSetBit BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
 | `std.text` | `Graphemes Clusters Normalize Form FoldCase Width ToUtf16 FromUtf16 WordBounds SentenceBounds Bounds ParagraphBounds BidiLevels Levels Run Direction Mirror LineBreaks Breaks Capped Sink CategoryOf Category ScriptOf Script ScriptExtensions Has Property UnicodeVersion` |
 | `std.math` | `Min Max Abs Sqrt Rng Integer AddOverflow SubOverflow MulOverflow WrapI32 WrapU32 CastSat CastSatF32 MulWide DivWide AddCarry SubBorrow`, the functions of section 18 in `f64` and with an `F32` suffix in `f32`, the integer bit operations with a width suffix, `Gcd CheckedPow CheckedPowU64 Pi E Ln2 Sqrt2 Inf Nan ShortestDigits ShortestDigitsInto ExactDigits Digits DigitMode` |
 | `std.decimal` | `Decimal Rounding New Parse Syntax InvalidScale Inexact Overflow`, Provisional |
@@ -14315,6 +14315,7 @@ HeapIndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self
 HeapIndexMap[K, V].Free(self, a: &Alloc)
 HeapIndexMap[K, V].FreeEmpty(self, a: &Alloc)
 HeapIndexMap[K, V].FreeEach(self, a: &Alloc, const release: fn(K, V))
+coll.NextSetBit(words: []u64, bits: int, start: int): ?int
 Bitset.New(a: &Arena, bits: int): OutOfMemory!Bitset
 Bitset.Set(mut self, i: int)
 Bitset.Remove(mut self, i: int)
@@ -14322,8 +14323,12 @@ Bitset.Has(&self, i: int): bool
 Bitset.Count(&self): int
 Bitset.Len(&self): int
 Bitset.ClearAll(mut self)
+Bitset.Difference(mut self, other: &Bitset)
+Bitset.NextSetBit(&self, start: int): ?int
 Bitset.IterOnes(&self): BitsetIterOnes from self
 HeapBitset.New(a: &Alloc): HeapBitset
+HeapBitset.Cap(&self): int
+HeapBitset.Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
 HeapBitset.Resize(mut self, a: &Alloc, bits: int): OutOfMemory!void
 HeapBitset.Set(mut self, a: &Alloc, i: int): OutOfMemory!void
 HeapBitset.Remove(mut self, i: int)
@@ -14331,6 +14336,8 @@ HeapBitset.Has(&self, i: int): bool
 HeapBitset.Count(&self): int
 HeapBitset.Len(&self): int
 HeapBitset.ClearAll(mut self)
+HeapBitset.Difference(mut self, other: &HeapBitset)
+HeapBitset.NextSetBit(&self, start: int): ?int
 HeapBitset.Union(mut self, a: &Alloc, other: &HeapBitset): OutOfMemory!void
 HeapBitset.Intersect(mut self, other: &HeapBitset)
 HeapBitset.IterOnes(&self): BitsetIterOnes from self

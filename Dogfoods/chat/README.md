@@ -80,7 +80,7 @@ For HTTPS replay against a private CA, give `--web-cacert ROOTS.pem`. The `web-h
 
 ## Design
 
-- The room table is a fixed, plain struct with a bit per member slot, behind one `sync.RwLock`, so it allocates nothing.
+- The room table is a fixed, plain struct with a bit per member slot, behind one `sync.RwLock`, so it allocates nothing. Broadcast and `WHO` use `coll.NextSetBit` on the room's inline words. A full pass visits members in slot order in O(words + members) work.
 - A message to a room is one `sync.Shared` frame; each member's slot gets a reference-counted clone. Each slot has a bounded queue with credits, and a client out of credit is dropped by its own kicker task, even while a write to it is blocked.
 - Each client has a rate limit, refilled on a timer, and a memory budget counted by `mem.Counting`.
 - Server counters are single atomic words, so readers never wait.
@@ -113,6 +113,8 @@ Scope.CancelAfter(&self, d: time.Duration)
 Scope.Expired(&self): bool
 struct Limits {
 enum StackSize {
+// std.coll
+coll.NextSetBit(words: []u64, bits: int, start: int): ?int
 // std.net
 net.Listen(io: Io, addr: str): net.Error!Listener
 net.Dial(io: Io, addr: str): net.Error!Stream

@@ -4,6 +4,19 @@
 package lsp
 
 var surfaceDocs5 = map[string]surfaceDoc{
+	"url.FormatQuery":                {Module: "std.url", Lines: []string{"url.FormatQuery(a: &Arena, pairs: [](name: str, value: str)): OutOfMemory!str from a"}},
+	"url.Host":                       {Module: "std.url", Lines: []string{"enum Host"}},
+	"url.IdnaUnsupported":            {Module: "std.url", Lines: []string{"error IdnaUnsupported"}},
+	"url.Parse":                      {Module: "std.url", Lines: []string{"url.Parse(a: &Arena, input: str into a, base: ?&Url): url.Error|OutOfMemory!Url from a, input"}},
+	"url.ParseQuery":                 {Module: "std.url", Lines: []string{"url.ParseQuery(a: &Arena, s: str): OutOfMemory!List[(name: str, value: str)] from a"}},
+	"url.Part":                       {Module: "std.url", Lines: []string{"enum Part"}},
+	"url.Url.Format":                 {Module: "std.url", Lines: []string{"Url.Format(&self, w: mut Writer): WriteError!void"}},
+	"url.Url.Fragment":               {Module: "std.url", Lines: []string{"Url.Fragment(&self): str from self"}},
+	"url.Url.Host":                   {Module: "std.url", Lines: []string{"Url.Host(&self): Host from self"}},
+	"url.Url.Hostname":               {Module: "std.url", Lines: []string{"Url.Hostname(&self): str from self"}},
+	"url.Url.Href":                   {Module: "std.url", Lines: []string{"Url.Href(&self): str from self"}},
+	"url.Url.Origin":                 {Module: "std.url", Lines: []string{"Url.Origin(&self, a: &Arena): OutOfMemory!str from a"}},
+	"url.Url.Password":               {Module: "std.url", Lines: []string{"Url.Password(&self): str from self"}},
 	"url.Url.Path":                   {Module: "std.url", Lines: []string{"Url.Path(&self): str from self"}},
 	"url.Url.Port":                   {Module: "std.url", Lines: []string{"Url.Port(&self): ?u16"}},
 	"url.Url.Query":                  {Module: "std.url", Lines: []string{"Url.Query(&self): str from self"}},

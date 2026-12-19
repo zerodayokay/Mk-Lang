@@ -4,6 +4,12 @@
 package lsp
 
 var surfaceDocs2 = map[string]surfaceDoc{
+	"Logger.NewJson":                       {Module: "std.log", Lines: []string{"Logger.NewJson(w: mut Writer, level: Level): Logger from w"}},
+	"Logger.NewJsonTimed":                  {Module: "std.log", Lines: []string{"Logger.NewJsonTimed(io: Io, w: mut Writer, level: Level): Logger from w"}},
+	"Logger.NewTimed":                      {Module: "std.log", Lines: []string{"Logger.NewTimed(io: Io, w: mut Writer, level: Level): Logger from w"}},
+	"Logger.Warn":                          {Module: "std.log", Lines: []string{"Logger.Warn[A: Fields[Format] + Plain](mut self, const f: str, args: A): WriteError!void"}},
+	"Logger.WithFormat":                    {Module: "std.log", Lines: []string{"Logger.WithFormat(self, format: LogFormat): Logger from self"}},
+	"Malformed":                            {Module: "std.x509", Lines: []string{"error Malformed(offset: int)"}},
 	"Map.Cap":                              {Module: "", Lines: []string{"Map[K, V].Cap(&self): int"}},
 	"Map.Clear":                            {Module: "", Lines: []string{"Map[K, V].Clear(mut self)"}},
 	"Map.Ensure":                           {Module: "", Lines: []string{"Map[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self"}},
@@ -898,10 +904,4 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"atomic.SharedBytes.Fill16":            {Module: "std.atomic", Lines: []string{"SharedBytes.Fill16(&self, dst_off: int, v: u16, count: int)"}},
 	"atomic.SharedBytes.Fill32":            {Module: "std.atomic", Lines: []string{"SharedBytes.Fill32(&self, dst_off: int, v: u32, count: int)"}},
 	"atomic.SharedBytes.Fill64":            {Module: "std.atomic", Lines: []string{"SharedBytes.Fill64(&self, dst_off: int, v: u64, count: int)"}},
-	"atomic.SharedBytes.Fill8":             {Module: "std.atomic", Lines: []string{"SharedBytes.Fill8(&self, dst_off: int, v: u8, count: int)"}},
-	"atomic.SharedBytes.FromAtomic":        {Module: "std.atomic", Lines: []string{"SharedBytes.FromAtomic(buf: []Atomic[u8]): SharedBytes from buf"}},
-	"atomic.SharedBytes.FromMut":           {Module: "std.atomic", Lines: []string{"SharedBytes.FromMut(buf: mut []u8): SharedBytes from buf"}},
-	"atomic.SharedBytes.Len":               {Module: "std.atomic", Lines: []string{"SharedBytes.Len(&self): int"}},
-	"atomic.SharedBytes.Load16":            {Module: "std.atomic", Lines: []string{"SharedBytes.Load16(&self, off: int, const o: Order): u16 requires o.CanLoad()"}},
-	"atomic.SharedBytes.Load32":            {Module: "std.atomic", Lines: []string{"SharedBytes.Load32(&self, off: int, const o: Order): u32 requires o.CanLoad()"}},
 }

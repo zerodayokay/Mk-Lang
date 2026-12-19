@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `std.coll` can find the next set bit in a bitset or a borrowed slice of words. Both bitsets support in-place difference. `HeapBitset` also exposes capacity and fallible reservation. Chat now visits the occupied slots of a room in ascending order.
 - `Slice.Partition`, `Slice.SelectNth` and `Slice.TopK` rearrange elements in place. Orderbook uses them to separate buy and sell fills and report its busiest price levels.
 - `coll.IndexMap` and `HeapIndexMap` support keyed construction, capacity reservation and entry lookups. Callers can probe with a borrowed key and copy it only on a miss. Iteration keeps insertion order.
 - `std.ascii` classifies letters and digits, reads hexadecimal digits and compares byte slices with ASCII case folding. The five operations also work at compile time.

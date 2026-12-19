@@ -25,6 +25,7 @@ import std.coll
 - [The main pieces](#the-main-pieces)
 - [Arena and heap forms](#arena-and-heap-forms)
 - [Order](#order)
+- [Bitsets and borrowed words](#bitsets-and-borrowed-words)
 - [Freeing a heap container](#freeing-a-heap-container)
 - [Linear elements](#linear-elements)
 - [Memory and cost](#memory-and-cost)
@@ -42,7 +43,8 @@ import std.coll
 | A hash map in insertion order | `IndexMap` with `NewKeyed`, `Cap`, `Reserve`, `Entry`, `Set`, `Replace`, `Ensure`, `Get`, `GetMut`, `Has`, `Remove`, `Iter`, `IterMut` |
 | A set in order, with ranges and set operations | `BTreeSet`: `Add`, `Has`, `Remove`, `Take`, `First`, `Last`, `Iter`, `Range`, `IsSubset`, `IsDisjoint`, `Union`, `Intersection`, `Difference`, `SymmetricDifference` |
 | A hash set whose members may own memory or be linear | `HeapSet`: `Add`, `Has`, `Remove`, `Take`, `Iter`, and the set operations of `BTreeSet` |
-| One bit per small integer | `Bitset`: `Set`, `Remove`, `Has`, `Count`, `ClearAll`, `IterOnes`; `HeapBitset` adds `Resize`, `Union`, `Intersect` |
+| One bit per small integer | `Bitset` provides `Set`, `Remove`, `Has`, `Count`, `ClearAll`, `Difference`, `NextSetBit` and `IterOnes`. `HeapBitset` adds `Cap`, `Reserve`, `Resize`, `Union` and `Intersect` |
+| Search an existing array of words | `coll.NextSetBit(words, bits, start)` |
 | The same, outliving any arena | `HeapSmallList`, `HeapDeque`, `HeapPriorityQueue`, `HeapBTree`, `HeapIndexMap`, `HeapBitset` |
 | Give a heap container back | `Free`, `FreeEmpty`, `FreeEach` |
 
@@ -67,7 +69,54 @@ Every container has `New` and `Len`. `SmallList`, `Deque`, `PriorityQueue`, `BTr
 - `BTreeSet[T]` needs `T: Ord` and iterates in ascending order; `First` and `Last` are the least and greatest member, and `Range(lo, hi)` runs as `BTree`'s does. `Union`, `Intersection`, `Difference` and `SymmetricDifference` are lazy iterators over both sets that yield the result in ascending order, each member once, and allocate nothing.
 - `HeapSet[T]` needs `T: Hash + Eq`, and its order is unspecified, as `Map`'s is. Its `Union` and `SymmetricDifference` yield the members from `self` first, then those from `other`; `Intersection` and `Difference` walk `self` only.
 - In a `Deque` or `HeapDeque`, `Get(0)` is the front and `Get(Len() - 1)` the back; `PushFront` adds before `Get(0)`. `Iter` and `IterMut` walk elements from front to back, and `AsSlices` exposes the ring's one or two contiguous segments.
-- A `Bitset` holds a fixed `bits` count set at `New`, all clear initially, and an index outside `0..Len()` panics (`bounds`, code 2). A `HeapBitset` starts at `Len() == 0`, grows dynamically on `Set` or `Resize` (panicking code 2 only for negative indices), supports word-level `Union` and `Intersect`, and both bitsets provide `ClearAll` and hardware-accelerated `IterOnes`.
+- Both bitsets visit set bits in ascending index order.
+
+## Bitsets and borrowed words
+
+`Len()` counts bit positions, including clear bits. `Count()` counts set bits. Each live word holds 64 bits, lowest index first. Unused bits of the last live word stay clear. `Difference(&other)` clears every bit that is also set in `other`. It changes only the receiver and keeps its length and capacity, even if the lengths differ. Positions past the end of the shorter set count as clear.
+
+- `Bitset.New(arena, bits)` fixes the length and clears every bit. `Has`, `Set` and `Remove` panic outside `0..Len()`. This arena view is neither `Send` nor `Share`.
+- `HeapBitset.New(a)` starts empty. `Set(a, i)` extends the length through `i` when needed. Beyond the end, `Has` returns false and `Remove` does nothing. `Union` grows to the longer length and `Intersect` keeps the receiver's length. `Resize` clears truncated bits and newly visible positions. The heap form is linear, `Send` and `Share`. End it with `Free(a)`.
+- `HeapBitset.Reserve(a, n)` reserves **additional bits**, leaving the length and contents alone. After success, `Cap() >= Len() + n`. `Cap()` counts bits in whole words up to the largest `int`. A `Set`, `Resize` or `Union` that fits needs no allocator request. Shrinking the length and `ClearAll` keep the buffer. If growth fails or a requested length overflows, the call returns `OutOfMemory` with the original set and capacity intact. Negative indices, lengths and reservation counts panic (`bounds`, code 2).
+
+Use `IterOnes()` for a complete walk. The iterator borrows the set through its last use, so mutation and release must wait. To change membership between searches, use `NextSetBit(start)`. It returns a copied index at or after `start`, or `none` if the rest is clear or `start >= Len()`. The next call sees any changes. A packed bit has no separate address to lend as a `mut bool`.
+
+```mk
+// verdict: ok
+import std.coll
+
+// Remove the blocked jobs, then take each remaining job in turn.
+export Main(sys: &System): OutOfMemory!void {
+    var ready := try coll.Bitset.New(sys.arena, 130)
+    var blocked := try coll.Bitset.New(sys.arena, 65)
+    for slot in [1, 64, 129] {
+        ready.Set(slot)
+    }
+    blocked.Set(64)
+    ready.Difference(&blocked)
+    Assert(ready.Count() == 2)
+    var start := 0
+    for slot := ready.NextSetBit(start) {
+        Assert(slot == 1 || slot == 129)
+        ready.Remove(slot)
+        start = slot + 1
+    }
+    Assert(start == 130 && ready.Count() == 0)
+}
+```
+
+```mk
+// verdict: reject E0501
+import std.coll
+
+Grow(a: &Alloc, bits: mut coll.HeapBitset): OutOfMemory!void {
+    var it := bits.IterOnes()
+    try bits.Reserve(a, 64) // <- E0501
+    _ = it.Next()
+}
+```
+
+For inline storage, `coll.NextSetBit(words, bits, start)` searches just the first `bits` positions of a borrowed `[]u64`. Bit zero is the low bit of the first word. Padding and extra words may contain anything. A negative start or length, or a length that needs more words than the slice holds, panics (code 2). The [chat server](../../Dogfoods/chat/README.md#design) uses this function to walk a room without allocating or copying its member table. All three searches skip zero words. They also work at compile time, where [`EvalArena()`](../reference.md#compile-time-arenas-and-static-slices) can supply bitset storage.
 
 ## Freeing a heap container
 
@@ -186,8 +235,10 @@ The [memory guide](../memory.md#r2-linear-values-are-consumed-exactly-once-on-ev
 | `BTreeSet`: `Add`, `Has`, `Remove`, `Take`, `First`, `Last` | O(log n) | At most one node per level, on `Add` |
 | `HeapSet`: `Add`, `Has`, `Remove`, `Take` | Expected O(1) | A full table doubles its arrays on `Add` and frees the old ones |
 | Set operations: `Union`, `Intersection`, `Difference`, `SymmetricDifference`, `IsSubset`, `IsDisjoint` | `BTreeSet`: O(n + m) compares for a whole walk; `HeapSet`: expected O(1) a member, plus a walk over the tables | None |
-| `Bitset` and `HeapBitset`: `Set`, `Remove`, `Has` | O(1) (`HeapBitset.Set` amortized on growth) | `Bitset`: none after `New`; `HeapBitset`: grows word buffer and frees the old one |
-| `Count`, `ClearAll`, `Union`, `Intersect`, `IterOnes` | O(Len() / 64); `IterOnes` next set bit is O(words skipped) | `Union` grows if needed; others none |
+| Bitset `Set`, `Remove`, `Has` | O(1) in range. `HeapBitset.Set` is amortized O(1) for successive indices. A jump clears new words and may copy the live words | Only `HeapBitset.Set` past capacity can grow the buffer |
+| `HeapBitset.Cap` and `Reserve` | O(1) with room. Growth may copy all live words | Growth takes the largest of four words, twice the old capacity and the required word count. It resizes in place or frees the old buffer after copying |
+| Bitset `Count`, `ClearAll`, `Difference`, `Intersect`, `Union` and `Resize` | Linear in live words. `Difference` visits the shorter set. `Union` and `Resize` take at most linear work in the larger length in words | Only `Union` and `Resize` can grow the buffer |
+| Bitset `NextSetBit` and `IterOnes` | O(1 + words skipped) per search or step. O(words + set bits) for a complete walk | None |
 
 `New` allocates nothing for any container but `Bitset`, which allocates its words at once. A growing arena container leaves its old buffer to the arena, as `List` does; heap containers free outgrown backing arrays immediately. A node that `Remove` empties is kept and reused by a later `Set`, so a tree that keeps changing does not grow its arena without bound.
 
@@ -600,6 +651,8 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     defer flags.Free(a)
     var extra := coll.HeapBitset.New(a)
     defer extra.Free(a)
+    try flags.Reserve(a, 131)
+    Assert(flags.Cap() >= 131 && flags.Len() == 0)
     try flags.Set(a, 2)
     try flags.Set(a, 70)
     try extra.Set(a, 70)
@@ -1241,6 +1294,15 @@ export Bitset.Count(&self): int
 The number of set bits, counted a word at a time. O(Len() / 64);
 allocates nothing.
 
+### `Bitset.Difference`
+
+```
+export Bitset.Difference(mut self, other: &Bitset)
+```
+
+Clears the bits also set in other. Preserves Len() even when the two
+lengths differ. O(words in the shorter set). Allocates nothing.
+
 ### `Bitset.Has`
 
 ```
@@ -1280,6 +1342,15 @@ export Bitset.New(a: &Arena, bits: int): OutOfMemory!Bitset
 A Bitset of bits bits, all clear. Fails with OutOfMemory when a cannot
 give the ceil(bits / 64) words; panics (code 2) when bits < 0.
 O(bits / 64); allocates the words, zero-filled, from a.
+
+### `Bitset.NextSetBit`
+
+```
+export Bitset.NextSetBit(&self, start: int): ?int
+```
+
+The first set bit at or after start, or none if there is no such bit.
+Panics (code 2) for negative start. O(words scanned). Allocates nothing.
 
 ### `Bitset.Remove`
 
@@ -1833,6 +1904,15 @@ A dynamically growing set of small integers backed by an explicit heap
 Alloc, in 64-bit words. Outgrown word buffers are freed immediately on
 growth. Linear: end it with Free.
 
+### `HeapBitset.Cap`
+
+```
+export HeapBitset.Cap(&self): int
+```
+
+The largest bit length that fits without growth, rounded to whole
+words and capped at the largest int. O(1). Allocates nothing.
+
 ### `HeapBitset.ClearAll`
 
 ```
@@ -1849,6 +1929,15 @@ export HeapBitset.Count(&self): int
 ```
 
 The number of set bits, counted a word at a time. O(Len() / 64).
+
+### `HeapBitset.Difference`
+
+```
+export HeapBitset.Difference(mut self, other: &HeapBitset)
+```
+
+Clears the bits also set in other. Preserves Len() and Cap() even when
+the lengths differ. O(words in the shorter set). Allocates nothing.
 
 ### `HeapBitset.Has`
 
@@ -1900,6 +1989,15 @@ An empty dynamically growing bitset backed by a. Panics (code 12) on
 growth or Free with another allocator. O(1); allocates nothing until
 growth.
 
+### `HeapBitset.NextSetBit`
+
+```
+export HeapBitset.NextSetBit(&self, start: int): ?int
+```
+
+The first set bit at or after start, or none if there is no such bit.
+Panics (code 2) for negative start. O(words scanned). Allocates nothing.
+
 ### `HeapBitset.Remove`
 
 ```
@@ -1907,6 +2005,20 @@ export HeapBitset.Remove(mut self, i: int)
 ```
 
 Clears bit i; no-op when i >= Len(). Panics (code 2) when i < 0. O(1).
+
+### `HeapBitset.Reserve`
+
+```
+export HeapBitset.Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
+```
+
+- Errors: OutOfMemory
+
+Makes room for n more bits without changing Len() or the bits. On
+success Cap() >= Len() + n. Panics for negative n (code 2) or growth
+with another allocator (code 12). OutOfMemory if the sum overflows
+or growth fails, leaving self unchanged. O(1) when the room is there.
+Otherwise grows in place or copies the live words and frees the old buffer.
 
 ### `HeapBitset.Resize`
 
@@ -1930,7 +2042,9 @@ export HeapBitset.Set(mut self, a: &Alloc, i: int): OutOfMemory!void
 
 Sets bit i, dynamically growing the bitset with a if i >= Len(). Panics
 (code 2) when i < 0, or (code 12) on wrong allocator when growing.
-Amortized O(1) inside capacity.
+OutOfMemory if i + 1 overflows or growth fails, leaving self unchanged.
+O(1) within Len(), amortized O(1) for successive indices. A jump past
+Len() zeroes new words and a relocation copies the live words.
 
 ### `HeapBitset.Union`
 
@@ -3207,6 +3321,17 @@ export IndexMapIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.
 The next entry in insertion order with a mutable value, or none after
 the last; allocates nothing. A step skips the removed positions before
 the next entry.
+
+### `NextSetBit`
+
+```
+export NextSetBit(words: []u64, bits: int, start: int): ?int
+```
+
+The first set bit in start..bits, or none if the range is empty or
+all clear. Bit 0 is the low bit of words[0]. Ignores padding and spare
+words. Panics (code 2) if start or bits is negative or words is too
+short for bits. O(words scanned). Allocates nothing.
 
 ### `PriorityQueue`
 
