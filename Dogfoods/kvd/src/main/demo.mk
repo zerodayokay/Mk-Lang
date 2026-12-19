@@ -51,7 +51,15 @@ ScriptLine(a: &Arena, line: str, i: int): OutOfMemory!str from a, line {
 /// One client: its script, then QUIT, or with `hold` a wait at the barrier
 /// and then a read of what the server says when it stops. Runs as a task;
 /// the transcript goes into `out[0]`, owned by the caller's allocator.
-DemoClient(heap: &Heap into out, io: Io, addr: str, i: int, hold: bool, gate: &sync.Barrier, out: mut []HeapText) {
+DemoClient(
+    heap: &Heap into out,
+    io: Io,
+    addr: str,
+    i: int,
+    hold: bool,
+    gate: &sync.Barrier,
+    out: mut []HeapText,
+) {
     a := heap.Alloc()
     var arena := Arena.New(heap) else {
         return
@@ -66,7 +74,15 @@ DemoClient(heap: &Heap into out, io: Io, addr: str, i: int, hold: bool, gate: &s
 }
 
 /// The body of `DemoClient`.
-Script1(arena: &Arena, io: Io, addr: str, i: int, hold: bool, gate: &sync.Barrier, out: mut Writer): client.Error!void {
+Script1(
+    arena: &Arena,
+    io: Io,
+    addr: str,
+    i: int,
+    hold: bool,
+    gate: &sync.Barrier,
+    out: mut Writer,
+): client.Error!void {
     conn := try client.Connect(io, addr, 5)
     defer conn.Close()
     var inbuf: [4096]u8 = [0; 4096]
@@ -111,7 +127,16 @@ Show.Waiter(&self): bool {
 /// Runs the waiter alone first, so it is always the first connection, then
 /// the clients and the operator, who waits for them at the barrier; then
 /// stops the server if the operator could not. Runs as a task.
-Conductor(s: &Scope, st: &server.State, heap: &Heap into outs, io: Io, addr: str, show: &Show, gate: &sync.Barrier, outs: mut []HeapText) {
+Conductor(
+    s: &Scope,
+    st: &server.State,
+    heap: &Heap into outs,
+    io: Io,
+    addr: str,
+    show: &Show,
+    gate: &sync.Barrier,
+    outs: mut []HeapText,
+) {
     n := outs.Len() - 1
     (left: clients, right: last) := outs.SplitAt(n)
     // the clients stand for other processes: the server's shutdown does not
@@ -185,7 +210,14 @@ Wait1(arena: &Arena, io: Io, addr: str, show: &Show, out: mut Writer): client.Er
 }
 
 /// The operator's session, written into `out[0]`.
-Operator(heap: &Heap into out, io: Io, addr: str, show: &Show, gate: &sync.Barrier, out: mut []HeapText) {
+Operator(
+    heap: &Heap into out,
+    io: Io,
+    addr: str,
+    show: &Show,
+    gate: &sync.Barrier,
+    out: mut []HeapText,
+) {
     a := heap.Alloc()
     var arena := Arena.New(heap) else {
         return
@@ -202,7 +234,14 @@ Operator(heap: &Heap into out, io: Io, addr: str, show: &Show, gate: &sync.Barri
 /// The body of `Operator`. With an admin channel, the commands that stop
 /// or compact the server go through it, and the TCP connection is refused
 /// them.
-Operate(arena: &Arena, io: Io, addr: str, show: &Show, gate: &sync.Barrier, out: mut Writer): client.Error!void {
+Operate(
+    arena: &Arena,
+    io: Io,
+    addr: str,
+    show: &Show,
+    gate: &sync.Barrier,
+    out: mut Writer,
+): client.Error!void {
     // every client has run its script, and has quit unless held
     _ = try gate.Wait(io)
     conn := try client.Connect(io, addr, 5)
@@ -257,7 +296,16 @@ Contend(sys: &System, d: wal.Dir, key: HashKey) {
         return
     }
     defer scratch.Free()
-    opened := server.Open(sys.heap.Alloc(), &scratch, sys.io, d, key, wal.SyncPolicy.Always, wal.NoCrash, 1) else e {
+    opened := server.Open(
+        sys.heap.Alloc(),
+        &scratch,
+        sys.io,
+        d,
+        key,
+        wal.SyncPolicy.Always,
+        wal.NoCrash,
+        1,
+    ) else e {
         sys.Print("--- a second server on the same directory: {e}\n", (e)) else {}
         return
     }
@@ -266,9 +314,28 @@ Contend(sys: &System, d: wal.Dir, key: HashKey) {
     Discard(sys.heap, sys.io, st)
 }
 
+// Normal demo transcripts depend on the script alone. Verbose runs
+// keep the server's elapsed-time warnings for investigation.
+DemoSettings(verbose: bool): server.Config {
+    var cfg := server.Config.Default()
+    if !verbose { cfg.slow_micros = -1 }
+    return cfg
+}
+
 /// The flags `kvd demo` takes.
 const DemoFlags: Accepts = Accepts(
-    values: ["--clients", "--data", "--compact-after", "--admin", "--idle-ms", "--request-ms", "--sync", "--log", "--rounds", "--lock"],
+    values: [
+        "--clients",
+        "--data",
+        "--compact-after",
+        "--admin",
+        "--idle-ms",
+        "--request-ms",
+        "--sync",
+        "--log",
+        "--rounds",
+        "--lock",
+    ],
     switches: ["--hold", "--verbose", "--contend", "--log-time"],
 )
 
@@ -295,7 +362,12 @@ RunDemo(sys: &System, rest: []str): int *rest into sys {
     request := args.Int("--request-ms", 0, 0) else e {
         return UsageError(sys, e)
     }
-    show := Show(hold: args.Has("--hold"), admin: args.Get("--admin"), idle_millis: idle, request_millis: request)
+    show := Show(
+        hold: args.Has("--hold"),
+        admin: args.Get("--admin"),
+        idle_millis: idle,
+        request_millis: request,
+    )
     if n > i64(MaxDemoClients) {
         sys.PrintErr("kvd: at most {m} demo clients\n", (m: MaxDemoClients)) else {}
         return ExitUsage
@@ -313,7 +385,7 @@ RunDemo(sys: &System, rest: []str): int *rest into sys {
         sys.PrintErr("kvd: data directory: {e}\n", (e)) else {}
         return ExitFailure
     }
-    var cfg := server.Config.Default()
+    var cfg := DemoSettings(args.Has("--verbose"))
     cfg.compact_after = Cast[int](compact)
     cfg.idle_millis = idle
     cfg.request_millis = request
@@ -322,7 +394,17 @@ RunDemo(sys: &System, rest: []str): int *rest into sys {
         if rounds > 1 {
             sys.Print("=== round {r}\n", (r: round + 1)) else {}
         }
-        code := Round(sys, &p, &show, &cfg, Cast[int](n), policy, &sink, args.Has("--log-time"), args.Has("--contend"))
+        code := Round(
+            sys,
+            &p,
+            &show,
+            &cfg,
+            Cast[int](n),
+            policy,
+            &sink,
+            args.Has("--log-time"),
+            args.Has("--contend"),
+        )
         if code != 0 {
             return code
         }
@@ -331,14 +413,33 @@ RunDemo(sys: &System, rest: []str): int *rest into sys {
 }
 
 /// One round of `kvd demo`: recover, serve the clients, stop, report.
-Round(sys: &System, p: &wal.Dir, show: &Show, cfg: &server.Config, n: int, policy: wal.SyncPolicy, sink: &log.Sink, stamp: bool, contend: bool): int {
+Round(
+    sys: &System,
+    p: &wal.Dir,
+    show: &Show,
+    cfg: &server.Config,
+    n: int,
+    policy: wal.SyncPolicy,
+    sink: &log.Sink,
+    stamp: bool,
+    contend: bool,
+): int {
     io := sys.io
     a := sys.heap.Alloc()
     key := HashKey.New(io) else e {
         sys.PrintErr("kvd: no random hash key: {e}\n", (e)) else {}
         return ExitFailure
     }
-    opened := server.Open(a, sys.arena, io, *p, key, policy, wal.NoCrash, MaxDemoClients + 2) else e {
+    opened := server.Open(
+        a,
+        sys.arena,
+        io,
+        *p,
+        key,
+        policy,
+        wal.NoCrash,
+        MaxDemoClients + 2,
+    ) else e {
         return OpenFailure(sys, p, e)
     }
     server.Opened(state: st, recovered) := opened
@@ -433,7 +534,10 @@ Round(sys: &System, p: &wal.Dir, show: &Show, cfg: &server.Config, n: int, polic
     keys := final.Keys(sys.arena, "") else {
         return ExitMemory
     }
-    sys.Print("--- the log holds {k} keys, digest {d:016x}\n", (k: keys.Len(), d: final.Digest())) else {}
+    sys.Print(
+        "--- the log holds {k} keys, digest {d:016x}\n",
+        (k: keys.Len(), d: final.Digest()),
+    ) else {}
     for k in keys {
         sys.Print("{k} = {v}\n", (k, v: final.Get(k) else { "" })) else {}
     }

@@ -2,6 +2,8 @@
 
 A key-value server with a write-ahead log, its client, offline tools for the log and the snapshot, and a simulation mode that crashes the server at every log write and checks what it recovers. It shows Mk's tasks and scopes, its sync primitives, file locking and memory mapping, and `std.sim`.
 
+The scripted `demo` keeps elapsed-time warnings out of the transcript. Use `--verbose` to see them. The live server still warns above 250 ms by default and accepts `--slow-ms`. Both modes keep operational errors. The refusal fixture runs the real client command with an empty `std.sim` network so the expected diagnostic and exit status do not depend on a host port.
+
 ## Running it
 
 From the program's folder:

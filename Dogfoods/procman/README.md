@@ -103,7 +103,9 @@ The run directory holds `<name>.state` (one line: state, runs, restarts, last ex
 
 ## Tests
 
-Every case runs procman in an empty directory, with its own demo programs as the children, so the cases need no shell and give the same output on Windows and Linux. They cover bad command lines and Procfiles, restarts and give-ups, output floods, crashes, cancellation, memory budgets, the status pool losing a worker, and the run directory under `std.sim` faults. Run them from the repository root with `go run ./tools/dogfood run -only procman`.
+The status query test uses the empty network of `std.sim` to verify a refused connection, its exact diagnostic and exit status. An unused host port can instead stay silent. The invalid port and status pool cases exercise the real command.
+
+Each command case runs procman in an empty directory, with its own demo programs as the children, so the cases need no shell and give the same output on Windows and Linux. They cover bad command lines and Procfiles, restarts and give-ups, output floods, crashes, cancellation, memory budgets, the status pool losing a worker, and the run directory under `std.sim` faults. Run them from the repository root with `go run ./tools/dogfood run -only procman`.
 
 ## Section 18 lines
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.

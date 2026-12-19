@@ -75,7 +75,18 @@ Check(sys: &System, cfg: &Config): WriteError!int {
             .OnFailure { "on-failure" }
             .Always { "always" }
         }
-        try sys.Print("{name:<12} {kind:<8} restart={restart} retries={r} backoff={b}ms limit={l}{m}\n", (name: e.name, kind, restart, r: e.retries, b: e.backoff_ms, l: e.limit, m: if e.main { " main" } else { "" }))
+        try sys.Print(
+            "{name:<12} {kind:<8} restart={restart} retries={r} backoff={b}ms limit={l}{m}\n",
+            (
+                name: e.name,
+                kind,
+                restart,
+                r: e.retries,
+                b: e.backoff_ms,
+                l: e.limit,
+                m: if e.main { " main" } else { "" },
+            ),
+        )
         try sys.Print("    {argv}\n", (argv: e.argv))
     }
     return 0
@@ -90,7 +101,10 @@ Status(sys: &System, cfg: &Config): WriteError!int {
             return 3
         }
         t := text else {
-            try sys.PrintErr("procman: no status port in {d}: start procman with --status\n", (d: cfg.run_dir))
+            try sys.PrintErr(
+                "procman: no status port in {d}: start procman with --status\n",
+                (d: cfg.run_dir),
+            )
             return 4
         }
         t.Trim()
@@ -99,30 +113,39 @@ Status(sys: &System, cfg: &Config): WriteError!int {
     if paths.Len() == 0 {
         paths = DefaultPaths
     }
+    var out := sys.Stdout()
+    var err := sys.Stderr()
+    return try QueryStatus(sys.arena, sys.io, addr, paths, mut out, mut err)
+}
+
+// Separate the network and diagnostics so a simulated connection can
+// exercise the same exit status and text without a live status server.
+QueryStatus(
+    arena: &Arena, io: Io, addr: str, paths: []str, out: mut Writer, err: mut Writer,
+): WriteError!int {
     var code := 0
     for p in paths {
-        var scratch := Arena.Sub(sys.arena) else {
+        var scratch := arena.Sub() else {
             return 1
         }
         defer scratch.Free()
         path := scratch.Fmt("/{p}", (p)) else {
             return 1
         }
-        answer := status.Get(&scratch, sys.io, addr, path, AnswerLimit) else e {
+        answer := status.Get(&scratch, io, addr, path, AnswerLimit) else e {
             match e {
                 status.NoReply {
-                    try sys.Print("{p}: no reply\n", (p))
+                    try Print(out, "{p}: no reply\n", (p))
                     code = 4
                     continue
                 }
                 _ {
-                    try sys.PrintErr("procman: status port {addr}: {e}\n", (addr, e))
+                    try Print(err, "procman: status port {addr}: {e}\n", (addr, e))
                     return 4
                 }
             }
         }
-        try sys.Print("{p}: {c}\n", (p, c: answer.code))
-        var out := sys.Stdout()
+        try Print(out, "{p}: {c}\n", (p, c: answer.code))
         try out.Str(answer.body)
     }
     return code
@@ -210,7 +233,10 @@ Clean(sys: &System, cfg: &Config): WriteError!int {
     }
     try sys.Print("removed {removed} files\n", (removed))
     if kept > 0 {
-        try sys.PrintErr("procman: kept {d}, which holds files procman did not write ({kept})\n", (d: cfg.run_dir, kept))
+        try sys.PrintErr(
+            "procman: kept {d}, which holds files procman did not write ({kept})\n",
+            (d: cfg.run_dir, kept),
+        )
     }
     return 0
 }
