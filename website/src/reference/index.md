@@ -61,6 +61,7 @@ The reference states every rule of the language and the library. To learn Mk in 
 | [`sandbox`](./kits/sandbox) | Platform capabilities and policy previews for Linux, Windows and macOS |
 | [`sql`](./kits/sql) | Generated row decoders, migration history checks and database fixtures |
 | [`sqlite`](./kits/sqlite) | Embedded multi-thread WAL SQLite 3.54.1 with FTS5 and 100% `Io`-routed VFS (`std.sim` ACID recovery) |
+| [`telemetry`](./kits/telemetry) | Bounded metrics, trace exemplars and Prometheus and JSON snapshots |
 
 ## Finding a name
 

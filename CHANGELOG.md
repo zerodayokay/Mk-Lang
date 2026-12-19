@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Install `telemetry` to declare bounded counters, gauges and fixed histograms. Capture readings into caller storage and write Prometheus text or JSON with sampled trace references.
 - Fetch accepts repeated `--form` and `--form-file` options. Its scripted origin can report multipart uploads in order.
 - Install `httpkit` for content negotiation, conditional requests, byte ranges, resumable transfers, cookies and bounded `multipart/form-data` readers and writers.
 - Use `std.http.Values(headers, name)` to visit separate header lines in order without allocating or joining the values. `Request.Header` still returns the first match.

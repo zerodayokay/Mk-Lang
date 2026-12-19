@@ -1,6 +1,6 @@
 # First-party kits
 
-Kits are first-party libraries maintained in the Mk repository. They ship with the toolchain in `kits/` beside `bin/`. Use them for streaming tar and ZIP archives, typed configuration, ECMA-262 regular expressions, HTTP application utilities, image decoding, Unicode internationalization, typed SQL projections, PostgreSQL, SQL Server, Redis, OS sandboxing and embedded SQLite.
+Kits are first-party libraries maintained in the Mk repository. They ship with the toolchain in `kits/` beside `bin/`. Use them for streaming tar and ZIP archives, typed configuration, ECMA-262 regular expressions, HTTP application utilities, image decoding, Unicode internationalization, typed SQL projections, PostgreSQL, SQL Server, Redis, OS sandboxing, embedded SQLite and service telemetry.
 
 
 Keeping these libraries as kits rather than adding them to [the standard library](std/README.md) keeps `std` lean and stable while giving projects offline-ready, version-matched packages:
@@ -33,6 +33,7 @@ redis         kit             Pure-Mk, zero-unsafe Redis client kit supporting b
 sandbox       kit             Cross-target OS sandboxing kit for Mk (x86_64-windows, x86_64-linux, aarch64-linux, x86_64-macos, aarch64-macos).
 sql           kit             Typed row decoding, ordered migration verification and database fixtures.
 sqlite        kit             Embedded multi-thread WAL SQLite kit for Mk (SQLITE_THREADSAFE=2, runtime.Blocking disk execution, and 100% Io-routed VFS with deterministic std.sim ACID crash recovery).
+telemetry     kit             Bounded service metrics, fixed-bucket histograms, sampled trace references and Prometheus and JSON snapshots.
 ```
 
 Add a kit to the current package with `mk install --kit`:
@@ -169,3 +170,4 @@ See [Kit candidates](design/kit-candidates.md) for the application trials behind
 | [`sandbox`](../kits/sandbox/README.md) | Backend availability and policy previews for Linux seccomp and Landlock, Windows jobs, tokens and mitigations, macOS Seatbelt | Target `unsafe_modules` (`src/plat/*`) behind safe builders | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `x86_64-macos`, `aarch64-macos` | `mk install --kit sandbox` |
 | [`sql`](../kits/sql/README.md) | Generated projections, migration history and checked fixtures | Pure Mk, optional driver adapters | Hosted targets | `mk install --kit sql` |
 | [`sqlite`](../kits/sqlite/README.md) | Embedded multi-thread WAL SQLite 3.54.1 with FTS5 and 100% `Io`-routed VFS (`std.sim` ACID recovery) | Bundled SQLite 3.54.1 C amalgamation, zero `unsafe` in kit Mk | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos` | `mk install --kit sqlite` |
+| [`telemetry`](../kits/telemetry/README.md) | Bounded metrics, trace exemplars and Prometheus and JSON snapshots | Pure Mk | Hosted targets | `mk install --kit telemetry` |

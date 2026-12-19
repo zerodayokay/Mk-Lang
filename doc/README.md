@@ -44,6 +44,7 @@ See the [Kits overview](kits.md) for how first-party kits are organized, install
 - [sandbox](../kits/sandbox/README.md) reports platform capabilities and previews policies for Linux, Windows and macOS.
 - [sql](../kits/sql/README.md) generates row decoders and checks migrations and fixtures.
 - [sqlite](../kits/sqlite/README.md): embedded multi-thread WAL SQLite (`SQLITE_THREADSAFE=2`) with Mk's `Io`-routed VFS and `std.sim` crash-recovery parity.
+- [telemetry](../kits/telemetry/README.md) records bounded service metrics and exports snapshots with optional trace exemplars.
 
 ## Background
 

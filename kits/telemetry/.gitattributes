@@ -1,0 +1,2 @@
+# Each byte is an operation and an operand.
+testdata/fuzz/fuzz_telemetry_readings/* binary
