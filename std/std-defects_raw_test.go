@@ -27,14 +27,21 @@ func TestRawParagraphNamesEveryExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	funcRe := regexp.MustCompile(`(?m)^export (?:noalloc )?([A-Z]\w*)(?:\[[^\]]*\])?\(`)
-	methodRe := regexp.MustCompile(`(?m)^export (?:noalloc )?Atomic\[T\]\.([A-Z]\w*)\(`)
 	var funcs, methods []string
-	for _, m := range funcRe.FindAllStringSubmatch(string(src), -1) {
-		funcs = append(funcs, m[1])
-	}
-	for _, m := range methodRe.FindAllStringSubmatch(string(src), -1) {
-		methods = append(methods, m[1])
+	for _, line := range strings.Split(string(src), "\n") {
+		decl, ok := strings.CutPrefix(line, "export ")
+		if !ok || !strings.Contains(decl, "(") {
+			continue
+		}
+		recv, name := itemHead(decl)
+		switch recv {
+		case "":
+			funcs = append(funcs, name)
+		case "Atomic":
+			methods = append(methods, name)
+		default:
+			t.Errorf("unexpected std.raw receiver in %q", line)
+		}
 	}
 	if len(funcs) < 30 || len(methods) < 14 || !strings.Contains(string(src), "export struct Atomic[T: Plain]") {
 		t.Fatalf("raw.mk: %d functions, %d Atomic methods; the patterns no longer match it", len(funcs), len(methods))

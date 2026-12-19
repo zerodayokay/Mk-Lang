@@ -18,6 +18,9 @@ import (
 	"mk/internal/types"
 )
 
+// Effect words precede the declared name and do not enter an intrinsic key.
+var effectWords = `(?:(?:` + strings.ReplaceAll((types.Promises|types.Collects).String(), " ", "|") + `) )*`
+
 // TestSTDRaw_EveryDeclarationHasKey: every bodiless function and method of
 // std/raw has an entry in eval's intrinsic table under its stable key
 // (std.raw.Name, std.raw.Owner:Name), so no compile-time evaluation of std
@@ -30,7 +33,7 @@ func TestSTDRaw_EveryDeclarationHasKey(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no std/raw files: %v", err)
 	}
-	fn := regexp.MustCompile(`^export (?:noalloc )?([A-Z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?\(`)
+	fn := regexp.MustCompile(`^export ` + effectWords + `([A-Z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?\(`)
 	n := 0
 	for _, file := range files {
 		src, err := os.ReadFile(file)
@@ -40,6 +43,9 @@ func TestSTDRaw_EveryDeclarationHasKey(t *testing.T) {
 		for _, line := range strings.Split(strings.ReplaceAll(string(src), "\r\n", "\n"), "\n") {
 			m := fn.FindStringSubmatch(line)
 			if m == nil {
+				if strings.HasPrefix(line, "export ") && strings.Contains(line, "(") {
+					t.Errorf("%s: missed raw declaration %q", filepath.Base(file), line)
+				}
 				continue
 			}
 			key := "std.raw." + m[1]
@@ -147,7 +153,7 @@ func TestRuntimeIntrinsicsRefused(t *testing.T) {
 			t.Errorf("%s is both implemented and refused", key)
 		}
 	}
-	decl := regexp.MustCompile(`^(?:export )?(?:noalloc )?([A-Z][A-Za-z0-9]*)(?:\[[^\]]*\])?\(.*\)[^{]*$`)
+	decl := regexp.MustCompile(`^(?:export )?` + effectWords + `([A-Z][A-Za-z0-9]*)(?:\[[^\]]*\])?\(.*\)[^{]*$`)
 	files := map[string]string{
 		"../../std/rt/intrinsics.mk":        "std.rt.",
 		"../../std/sys/linux/syscall.mk":    "std.sys.",
