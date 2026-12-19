@@ -7,11 +7,17 @@ import std.sim
 test "Kvd refused connection reports the address and fails the command" (sys: &System) {
     var simnet := try sim.Sim.New(sys.arena, 12)
     defer simnet.Free()
-    var t := Text.New(sys.arena)
-    {
-        var err := t.Writer()
-        args := ["--addr", "127.0.0.1:1", "PING"]
-        Assert(ClientCommand(sys, simnet.Io(), &args, mut err) == 1)
+    for address in ["127.0.0.1:1", "localhost:1"] {
+        var t := Text.New(sys.arena)
+        {
+            var err := t.Writer()
+            args := ["--addr", address, "PING"]
+            Assert(ClientCommand(sys, simnet.Io(), &args, mut err) == 1)
+        }
+        if address == "localhost:1" {
+            Assert(t.Str() == "kvd: connect to localhost:1: Refused\n")
+        } else {
+            Assert(t.Str() == "kvd: connect to 127.0.0.1:1: Refused\n")
+        }
     }
-    Assert(t.Str() == "kvd: connect to 127.0.0.1:1: Refused\n")
 }
