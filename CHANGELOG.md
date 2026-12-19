@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Use `sandbox.Current.Supports`, platform previews and `ApplyLandlockExact` to check policy support. `procman backends` lists the interfaces compiled for a worker target without applying any of them.
 - The [ledger example](Dogfoods/ledger) imports a CSV journal into SQLite, replays it after a simulated power cut, compares exact balances with a closing sheet and exports localized statements or JSON Lines.
 - Cron and procman read optional TOML settings with `--config` and can explain the source of each setting with `--show-sources`. The Dogfood runner finds Kits from the checkout and follows changes to their dependencies.
 - The `config` Kit reads bounded TOML files and resolves typed settings from defaults, file values, environment and command line overrides. Generated checks identify the selected source without logging values.
@@ -23,6 +24,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- The sandbox Kit rejects an embedded NUL in a job name or Landlock path. Installing a Linux filter for another CPU fails before changing process state. Portable assembly for either CPU still works.
 - Cron rejects negative simulation seeds before conversion. Procman reports an invalid timeout before starting children when the duration would overflow.
 - The SQLite Kit exposes explicit initialization and distinguishes a query interruption from task cancellation.
 - The generated C math header provides `signbit`, including for signed zero. Application-supplied SQLite 3.55.0 can use it with no modification to the amalgamation.

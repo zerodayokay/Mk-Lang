@@ -2,7 +2,7 @@
 //
 // What: the package `procman` with one console bin rooted at src/main.
 //
-// How: settings use the config Kit. No C sources or unsafe modules.
+// How: settings use config. The backends command uses sandbox.
 
 const Package = pkg.Package(
     name: "procman",
@@ -11,5 +11,5 @@ const Package = pkg.Package(
         root: "src/main",
         subsystem: "console",
     )],
-    deps: [pkg.Dep(name: "config", kit: "config")],
+    deps: [pkg.Dep(name: "config", kit: "config"), pkg.Dep(name: "sandbox", kit: "sandbox")],
 )

@@ -214,10 +214,7 @@ export SeatbeltProfile.RenderSbpl(&self, a: &Arena): Error!str from a {
 /// ApplySeatbelt irreversibly confines the current macOS process under profile
 /// via libSystem's sandbox_init. Fails with UnsupportedTarget on non-macOS hosts.
 export ApplySeatbelt(a: &Arena, io: Io, profile: &SeatbeltProfile): Error!void {
-    if Target.os != Os.Macos {
-        fail UnsupportedTarget
-    }
-    sbpl := try profile.RenderSbpl(a)
+    sbpl := try Current.PreviewSeatbelt(a, profile)
     res := plat.MacosSandboxInit(a, io, sbpl)
     if res.code != 0 {
         fail OsFailed(code: res.code, op: "sandbox_init")

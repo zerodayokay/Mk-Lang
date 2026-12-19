@@ -72,17 +72,13 @@ export NewLandlockRuleset(a: &Arena, handled_fs: u64, handled_net: u64): Landloc
 
 /// AllowPath adds a path-beneath rule to the ruleset.
 export LandlockRuleset.AllowPath(mut self, path: str into self, access_fs: u64): Error!void {
-    if path.Len() == 0 {
-        fail InvalidRule(reason: "landlock path must not be empty")
-    }
+    try CheckLandlockPath(path)
     try self.path_rules.Push(LandlockPathRule(path, access_fs))
 }
 
 /// AllowNetPort adds a TCP bind/connect port rule to the ruleset.
 export LandlockRuleset.AllowNetPort(mut self, port: u64, access_net: u64): Error!void {
-    if port > 65535 {
-        fail InvalidRule(reason: "landlock TCP port must be 0..65535")
-    }
+    try CheckLandlockPort(port)
     try self.net_rules.Push(LandlockNetRule(access_net, port))
 }
 
@@ -242,15 +238,26 @@ export ProcessThreadCount(): Error!int {
 /// or files through Io after the scheduler is active, which spawns a helper thread).
 /// With more threads ApplyLandlock fails InvalidRule and restricts nothing.
 export ApplyLandlock(a: &Arena, ruleset: &LandlockRuleset): Error!void {
-    if Target.os != Os.Linux {
-        fail UnsupportedTarget
-    }
+    try ApplyProjected(a, ruleset, false)
+}
+
+/// As ApplyLandlock, but check the current ABI and reject a policy that
+/// would lose any requested rights or skip a rule before creating the
+/// ruleset. The same single-thread requirement applies. O(rules + paths).
+export ApplyLandlockExact(a: &Arena, ruleset: &LandlockRuleset): Error!void {
+    try ApplyProjected(a, ruleset, true)
+}
+
+ApplyProjected(a: &Arena, ruleset: &LandlockRuleset, exact: bool): Error!void {
+    try Current.Require(Facility.Landlock)
     if try ProcessThreadCount() != 1 {
         fail InvalidRule(reason: "landlock restricts only the calling thread: the process must run one thread")
     }
     abi := try LandlockAbi()
-    eff_fs := ClampFsAccessForAbi(ruleset.handled_fs, abi)
-    eff_net := ClampNetAccessForAbi(ruleset.handled_net, abi)
+    preview := try Current.PreviewLandlock(ruleset, abi)
+    if exact { try preview.RequireExact() }
+    eff_fs := preview.handled_fs
+    eff_net := preview.handled_net
     attr := try SerializeRulesetAttr(a, eff_fs, eff_net, abi)
 
     rfd_i64 := plat.LinuxLandlockCreateRuleset(attr)
