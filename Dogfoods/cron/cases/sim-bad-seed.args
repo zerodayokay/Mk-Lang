@@ -1,0 +1,6 @@
+sim
+$CASES/data/zones.tab
+--seed
+-1
+--days
+1

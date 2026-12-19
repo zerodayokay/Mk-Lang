@@ -35,7 +35,23 @@ migrate      task     restart=never retries=3 backoff=100ms limit=1048576
 | `procman clean` | Remove what procman wrote in the run directory |
 | `procman demo help` | List the demo programs Procfiles can run as children |
 
-`procman --help` lists every option. Each option's default comes from an environment variable: `PROCMAN_PROCFILE` (else `Procfile`), `PROCMAN_RUN_DIR` (else `.procman`), `PROCMAN_LOG` (`debug`, `info`, `warn` or `error`; else `info`) and `PROCMAN_STATUS` (the status address).
+### Settings
+
+`procman --config cases/data/preferences.toml --workers 6 --show-sources`
+prints the source of each setting and exits without starting a child. Omit
+`--show-sources` and supply a command such as `check` to use the settings.
+The [config Kit](../../kits/config) resolves each field once. Command-line
+values take precedence over environment values, then the named TOML file,
+then built-in defaults. Unknown file keys and invalid selected values fail
+before any work starts. Paths are relative to the working directory.
+
+The file accepts `procfile`, `run_dir`, `log_level`, `status`, `workers`
+(1 to 64), `tail_memory` (0 to 67,108,864 bytes) and `stop_after` (0 to
+9,223,372,036,854 milliseconds, the largest whole value that fits the
+scheduler's nanosecond duration). Switches such as `--clean` stay on the
+command line. `procman --help` lists every option.
+
+Four settings can also come from the environment, through `PROCMAN_PROCFILE` (else `Procfile`), `PROCMAN_RUN_DIR` (else `.procman`), `PROCMAN_LOG` (`debug`, `info`, `warn` or `error`; else `info`) and `PROCMAN_STATUS` (the status address).
 
 Exit codes: 0 done; 1 a process failed (its last run exited non-zero, could not run, or procman gave up on it); 2 bad usage or a bad Procfile; 3 the run directory failed; 4 the status port did not answer; `run` gives the task's own code, or 125 (procman failed), 126 (permission denied) or 127 (no such program), as `env` does; 130, 143 and 129 when Ctrl-C, a termination request or a hang-up stopped `start`.
 

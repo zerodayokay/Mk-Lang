@@ -1,0 +1,7 @@
+--show-sources
+--config
+$CASES/data/preferences.toml
+--workers
+6
+--procfile
+other

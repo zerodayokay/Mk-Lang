@@ -48,3 +48,15 @@ export Layers.WriteSources(
         i += 1
     }
 }
+
+impl Format for Problem {
+    Format(&self, w: mut Writer): WriteError!void {
+        try w.Str(self.Message())
+    }
+}
+
+impl Format for Source {
+    Format(&self, w: mut Writer): WriteError!void {
+        try w.Str(self.Name())
+    }
+}

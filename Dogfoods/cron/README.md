@@ -48,6 +48,26 @@ The package has a second bin, `jobkit`: small jobs (print, sleep, exit with a co
 
 `cron --help` lists the options. Exit codes: 0 done; 1 an I/O failure; 2 a bad command line or crontab; 3 another instance holds the lock; 4 the memory budget (`--max-memory`) was exceeded.
 
+### Settings
+
+Use `cron --config cases/data/preferences.toml --max-jobs 6 --show-sources`
+to see which layer supplied each setting without loading a crontab.
+For example, `cron next cases/data/zones.tab --config cases/data/preferences.toml --from 2026-03-28T00:00:00Z` takes its fire count from the file.
+
+The [config Kit](../../kits/config) selects the first supplied value for
+each key in this order, from highest priority to lowest.
+
+1. A command-line option such as `--max-jobs`.
+2. One of `CRON_LOCK`, `CRON_LOG`, `CRON_MAX_JOBS` or `CRON_MAX_MEMORY`.
+3. A top-level key in the named TOML file. Paths `lock` and `log` are
+   relative to the working directory. Integer keys are `max_jobs`
+   (1 to 48), `max_memory` (nonnegative bytes), `days` (1 to 3660),
+   `seed` (nonnegative) and `count` (1 to 10000).
+4. The defaults in `cron --help`.
+
+Unknown file keys and invalid selected values stop the command before it
+opens a crontab. Variables set inside a crontab affect jobs only.
+
 ### The crontab
 
 ```

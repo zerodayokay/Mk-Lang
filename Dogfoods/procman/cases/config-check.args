@@ -1,0 +1,5 @@
+--config
+$CASES/data/preferences.toml
+--procfile
+$CASES/data/check.Procfile
+check

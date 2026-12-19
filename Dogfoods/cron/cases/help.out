@@ -9,6 +9,8 @@ commands:
 
 Options:
   --help              Print this help and exit
+  --config <str>      Read settings from a TOML file
+  --show-sources      Print each setting's source and exit
   --from <str>        next: start from this instant, RFC 3339 (default: now)
   --count <int>       next: fires to print for each entry (default 5)
   --year <int>        zone: the year to list (default: this year)

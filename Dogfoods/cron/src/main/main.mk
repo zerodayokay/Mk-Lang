@@ -14,6 +14,10 @@ import src.crontab
 struct Options {
     /// Print this help and exit
     export help: bool
+    /// Read settings from a TOML file
+    export config: ?str
+    /// Print each setting's source and exit
+    export show_sources: bool
     /// next: start from this instant, RFC 3339 (default: now)
     export from: ?str
     /// next: fires to print for each entry (default 5)
@@ -64,6 +68,7 @@ const Overview = """
 struct Ctx {
     sys: &System
     opts: &Options
+    pref: &Preferences
 }
 
 export Main(sys: &System): int {
@@ -72,16 +77,16 @@ export Main(sys: &System): int {
         return 2
     }
     if opts.help {
-        Usage(sys) else {
-            return 1
-        }
+        Usage(sys) else return 1
         return 0
     }
-    if opts.rest.Len() != 2 {
+    if !opts.show_sources && opts.rest.Len() != 2 {
         sys.PrintErr("cron: expected a command and one argument; try cron --help\n") else {}
         return 2
     }
-    c := Ctx(sys: sys, opts: &opts)
+    pref := (Configure(sys, &opts) else return 1) else return 2
+    if opts.show_sources { return 0 }
+    c := Ctx(sys, opts: &opts, pref: &pref)
     command := opts.rest[0]
     arg := opts.rest[1]
     return match command {
@@ -103,9 +108,7 @@ Usage(sys: &System): WriteError!void {
 /// Reads the crontab and runs `command` over it.
 WithCrontab(c: &Ctx, command: str, path: str): int {
     sys := c.sys
-    tab := Load(sys, c.opts, path) else {
-        return 2
-    }
+    tab := Load(sys, c.pref, path) else return 2
     if tab.problems.Len() > 0 {
         for p in &tab.problems {
             sys.PrintErr("{path}:{p.line}: {p.message}\n", (path, p)) else {}
@@ -121,13 +124,17 @@ WithCrontab(c: &Ctx, command: str, path: str): int {
 }
 
 /// Reads and parses the crontab at `path`, reporting a file it cannot read.
-Load(sys: &System, opts: &Options, path: str): ?crontab.Crontab from sys {
+Load(sys: &System, pref: &Preferences, path: str): ?crontab.Crontab from sys {
     text := fs.ReadText(sys.arena, sys.io, path) else e {
         sys.PrintErr("cron: {path}: {e}\n", (path, e)) else {}
         return none
     }
     self_path := sys.args[0]
-    host := crontab.Host(dir: crontab.DirOf(path), cron_dir: crontab.DirOf(self_path), lock: LockPath(opts))
+    host := crontab.Host(
+        dir: crontab.DirOf(path),
+        cron_dir: crontab.DirOf(self_path),
+        lock: pref.lock,
+    )
     tab := crontab.Parse(sys.arena, sys.io, path, text, host) else {
         sys.PrintErr("cron: {path}: out of memory\n", (path)) else {}
         return none

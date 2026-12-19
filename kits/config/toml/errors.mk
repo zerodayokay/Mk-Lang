@@ -18,3 +18,9 @@ export Problem.Message(self): str {
         .BadLimits { "invalid parser limits" }
     }
 }
+
+impl Format for Problem {
+    Format(&self, w: mut Writer): WriteError!void {
+        try w.Str(self.Message())
+    }
+}

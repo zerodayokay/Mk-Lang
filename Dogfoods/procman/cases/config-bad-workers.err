@@ -1,0 +1,1 @@
+procman: $CASES/data/bad-workers.toml:2:11: workers: value outside the allowed range

@@ -1,0 +1,5 @@
+--procfile
+$CASES/data/short.Procfile
+--stop-after
+9223372036855
+start

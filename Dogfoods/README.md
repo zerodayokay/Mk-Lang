@@ -80,6 +80,13 @@ go run ./tools/dogfood cover                  # writes COVERAGE.md
 
 `run` also takes `-target` (`x86_64-windows`, `x86_64-linux`, `x86_64-freestanding`) and `-profile` (`dev`, `release`). The Linux cases run through WSL on a Windows host, and the kernel's cases boot it in QEMU (without QEMU, the kernel's ELF file is only checked).
 
+The harness sets `MK_KITS` to this checkout's `kits/` directory unless
+the caller supplies another directory. That lets the compiler find Kits even
+when its executable lives in a separate work directory. For `run -changed`,
+the harness follows literal `kit` names in `pkg.mk`, including dependencies
+between Kits. A change to those files or their standard library imports
+selects the programs that depend on them.
+
 ## Cases
 
 A case is a set of files `cases/<case>.<kind>`, a case name being letters, digits, `-` and `_`. Fixtures go in subdirectories of `cases/`.

@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Cron and procman read optional TOML settings with `--config` and can explain the source of each setting with `--show-sources`. The Dogfood runner finds Kits from the checkout and follows changes to their dependencies.
 - The `config` Kit reads bounded TOML files and resolves typed settings from defaults, file values, environment and command line overrides. Generated checks identify the selected source without logging values.
 - Generate SQLite migrations from the sql Kit with ordered stamp verification and rollback. An offline expense register demonstrates upgrades, bounded search and restart with either SQLite build.
 - The `sql` Kit generates typed row decoders, verifies migration history and checks ordered fixtures. PostgreSQL column descriptors expose the scalar type family even for null values.
@@ -21,6 +22,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Cron rejects negative simulation seeds before conversion. Procman reports an invalid timeout before starting children when the duration would overflow.
 - The SQLite Kit exposes explicit initialization and distinguishes a query interruption from task cancellation.
 - The generated C math header provides `signbit`, including for signed zero. Application-supplied SQLite 3.55.0 can use it with no modification to the amalgamation.
 - The SQL Server driver keeps a pending pool reset if packet allocation fails before a write. It rejects changes of packet type, data after the final result and failure flags without a server error.

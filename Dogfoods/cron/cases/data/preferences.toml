@@ -1,0 +1,4 @@
+lock = "backup.lock"
+log = "backup.log"
+max_jobs = 3
+count = 3
