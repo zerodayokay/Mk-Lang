@@ -1,0 +1,8 @@
+--rounding
+half_even
+import
+$CASES/data/journal.csv
+--locale
+ja-JP
+--output
+export

@@ -1,0 +1,11 @@
+currency,account,balance
+EUR,studio,99.00
+EUR,tea,-99.00
+GEL,studio,-12.50
+GEL,tea,12.50
+JPY,studio,-1850
+JPY,supplies,1850
+KWD,bank,0.004
+KWD,studio,-0.004
+USD,bank,-2410.62
+USD,studio,2410.62

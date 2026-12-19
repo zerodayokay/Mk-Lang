@@ -1,0 +1,4 @@
+import
+$CASES/data/precision.csv
+--output
+statement

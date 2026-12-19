@@ -1,0 +1,4 @@
+--max-rows
+0
+import
+$CASES/data/journal.csv

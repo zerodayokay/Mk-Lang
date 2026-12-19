@@ -1,6 +1,6 @@
 # Dogfoods
 
-Twenty-four complete programs written in Mk: command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
+Twenty-five complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
 
 [Pick a standard library subsystem](SUBSYSTEMS.md) to see which programs exercise it and how to run them together.
 
@@ -18,6 +18,7 @@ Twenty-four complete programs written in Mk: command-line tools, servers, a scri
 | [`imgproc`](imgproc) | Image pipeline over PNM files | SIMD kernels at 128, 256 and 512 bits chosen at run time, parallel tiles, byte-identical output on every path |
 | [`kernel`](kernel) | Freestanding x86-64 kernel booted in QEMU | `x86_64-freestanding`, PVH boot without an assembly file, naked interrupt stubs, `std.mmio`, a frame allocator |
 | [`kvd`](kvd) | Key-value server and client with a write-ahead log | Crash-safe files, memory-mapped snapshots, `std.sim` fault injection and replay, a Unix-socket admin channel |
+| [`ledger`](ledger) | Import a bank journal, reconcile balances and rehearse power loss offline | Exact decimals, CSV and JSON Lines, layered settings, migrations, SQLite and localized statements through four Kits |
 | [`ledgercheck`](ledgercheck) | Reconcile streamed CSV and JSON records | Bounded parsing, Unicode normalization, compression and an independent checksum oracle |
 | [`libprobe`](libprobe) | Library loader and export lister, in the manner of `ldd` and `dumpbin /exports` | `std.dl`, a PE export-table reader, per-target modules, `links` in `pkg.mk` |
 | [`lox`](lox) | The Lox scripting language: compiler, bytecode VM, garbage-collected heap, REPL | Arena ASTs linked by index, a mark-and-sweep heap, native functions through `gen dyn.Of` |

@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- The [ledger example](Dogfoods/ledger) imports a CSV journal into SQLite, replays it after a simulated power cut, compares exact balances with a closing sheet and exports localized statements or JSON Lines.
 - Cron and procman read optional TOML settings with `--config` and can explain the source of each setting with `--show-sources`. The Dogfood runner finds Kits from the checkout and follows changes to their dependencies.
 - The `config` Kit reads bounded TOML files and resolves typed settings from defaults, file values, environment and command line overrides. Generated checks identify the selected source without logging values.
 - Generate SQLite migrations from the sql Kit with ordered stamp verification and rollback. An offline expense register demonstrates upgrades, bounded search and restart with either SQLite build.

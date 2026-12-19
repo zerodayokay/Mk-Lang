@@ -1,0 +1,4 @@
+id,posted_at,from,to,currency,amount,memo
+B-1,2025-03-02T10:20:30Z,bank,repairs,USD,1.25,"kit
+and parts"
+B-2,2025-02-29T12:00:00Z,bank,repairs,USD,1.25,tools

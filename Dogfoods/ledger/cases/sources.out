@@ -1,0 +1,6 @@
+db = command line
+locale = command line
+rounding = environment
+max_rows = file:3:12
+max_memo = file:4:12
+memory = default
