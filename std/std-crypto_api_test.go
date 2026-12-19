@@ -63,10 +63,12 @@ func TestSTDCRYPTO_APIMatchesReference(t *testing.T) {
 	for _, n := range types {
 		found := false
 		for _, d := range decls {
-			// The import table names std.crypto's functions too (Hmac256,
-			// X25519, Random, Equal), not only its types.
-			isType := blockKind(d.text) || strings.HasPrefix(d.text, "type ")
-			if isType && blockName(d.text) == n || !isType && strings.HasPrefix(d.text, n+"(") {
+			// The import table also lists functions and standalone errors.
+			recv, name := itemHead(d.text)
+			if blockKind(d.text) {
+				name = blockName(d.text)
+			}
+			if recv == "" && name == n {
 				found = true
 			}
 		}

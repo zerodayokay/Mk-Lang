@@ -82,7 +82,7 @@ The cases in `cases/` cover the matching rules, every refusal, malformed CSV fee
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.
 
 ```
-Slice[T].Len(&self): int
+nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int
 Slice[T].Get(&self, i: int): ?&T
 Slice[T].GetMut(mut self, i: int): ?mut T
 Slice[T].Sort(mut self, const less: fn(&T, &T): bool)
@@ -144,7 +144,7 @@ Pool[T].Add(mut self, x: T into self): OutOfMemory!Handle[T]
 Pool[T].Get(&self, h: Handle[T]): ?&T
 Pool[T].GetMut(mut self, h: Handle[T]): ?mut T
 Pool[T].Free(mut self, h: Handle[T]): bool
-Pool[T].Len(&self): int
+nosuspend noalloc noblock nopanic nocallback nocollect Pool[T].Len(&self): int
 Pool[T].Iter(&self): PoolIter[T] from self
 PoolIter[T].Next(mut self): ?(handle: Handle[T], value: &T) from self.pool
 Pool[T].Sweep(mut self, const keep: fn(Handle[T], &T): bool): int

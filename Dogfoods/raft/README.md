@@ -89,16 +89,16 @@ Once[T].Get(&self, io: Io, const init: fn(): T): Canceled!&T from self
 Once[T].Into(self): ?T
 // std.atomic
 Atomic[T].New(x: T): Atomic[T]
-Atomic[T].Load(&self, const o: Order): T
-Atomic[T].Store(&self, x: T, const o: Order)
-Atomic[T].Swap(&self, x: T, const o: Order): T
-Atomic[T].CompareExchange(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T)
-Atomic[T].CompareExchangeWeak(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T)
-Atomic[T].FetchAdd(&self, x: T, const o: Order): T
-Atomic[T].FetchSub(&self, x: T, const o: Order): T
-Atomic[T].FetchAnd(&self, x: T, const o: Order): T
-Atomic[T].FetchOr(&self, x: T, const o: Order): T
-Atomic[T].FetchXor(&self, x: T, const o: Order): T
+Atomic[T].Load(&self, const o: Order): T requires o.CanLoad()
+Atomic[T].Store(&self, x: T, const o: Order) requires o.CanStore()
+Atomic[T].Swap(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].CompareExchange(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T) requires success.CanModify() requires failure.CanLoad() && failure.CanModify()
+Atomic[T].CompareExchangeWeak(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T) requires success.CanModify() requires failure.CanLoad() && failure.CanModify()
+Atomic[T].FetchAdd(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchSub(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchAnd(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchOr(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchXor(&self, x: T, const o: Order): T requires o.CanModify()
 const Relaxed: Order = Order(v: 0)
 const Acquire: Order = Order(v: 1)
 const Release: Order = Order(v: 2)
@@ -107,7 +107,7 @@ const SeqCst: Order = Order(v: 4)
 Order.CanLoad(self): bool
 Order.CanStore(self): bool
 Order.CanFence(self): bool
-atomic.Fence(const o: Order)
+atomic.Fence(const o: Order) requires o.CanFence()
 // std.time. Duration and Instant below are time.Duration and time.Instant
 *
 // std.math

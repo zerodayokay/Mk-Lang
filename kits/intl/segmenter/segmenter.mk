@@ -274,8 +274,7 @@ export Segmenter.Containing(
     if byte_index < 0 || byte_index >= input.Len() {
         return none
     }
-    var it := Segmenter.New(p, gran, input)
-    for seg := it.Next() {
+    for seg in Segmenter.New(p, gran, input) {
         if byte_index >= seg.index && byte_index < seg.end {
             return some(Segment(
                 index: seg.index,

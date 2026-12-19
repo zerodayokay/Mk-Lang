@@ -90,7 +90,7 @@ text.Normalize(a: &Arena, s: str, form: Form): OutOfMemory!str from a
 
 // std.json
 json.Codec(g: mut Gen, t: Type)
-DecodeOptions.Default(): DecodeOptions
+nosuspend noalloc DecodeOptions.Default(): DecodeOptions
 
 // std.regex
 regex.Matcher(g: mut Gen, t: Type, pattern: str)

@@ -306,7 +306,7 @@ func TestUnrunBinIsNotInline(t *testing.T) {
 		"str.Trim(self): str":                     "covered (executed)",
 		"hash.Crc32(data: []u8): u32":             "gap: referenced, not executed by any case",
 		"math.Min[T: Ord + Plain](a: T, b: T): T": "gap: referenced, not executed by any case",
-		"str.Len(self): int":                      "covered (referenced; no instrumented body: compiled inline)",
+		strLenSignature:                           "covered (referenced; no instrumented body: compiled inline)",
 	} {
 		if got := coverRow(t, cov, line); got != want {
 			t.Errorf("%s: %q, want %q\n%s", line, got, want, log)
@@ -315,7 +315,7 @@ func TestUnrunBinIsNotInline(t *testing.T) {
 	// client's --help writes no table: its dogfood gives no inline credit.
 	t.Setenv("DFH_NOPROF_client", "1")
 	cov, log = cover()
-	if got := coverRow(t, cov, "str.Len(self): int"); got != "gap: referenced, not executed by any case" {
+	if got := coverRow(t, cov, strLenSignature); got != "gap: referenced, not executed by any case" {
 		t.Errorf("str.Len with client's table unknown: %q\n%s", got, log)
 	}
 	if !strings.Contains(log, "bin client wrote no profile table") {

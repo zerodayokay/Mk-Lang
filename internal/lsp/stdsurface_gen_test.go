@@ -18,7 +18,11 @@ import (
 	"testing"
 )
 
-var surfaceTypeHeads = [...]string{"struct ", "mut view struct ", "enum ", "error ", "interface ", "type "}
+var surfaceTypeHeads = [...]string{
+	"struct ", "view struct ", "mut view struct ", "plain view struct ",
+	"linear struct ", "linear view struct ", "linear mut view struct ",
+	"enum ", "error ", "interface ", "type ",
+}
 
 // surfaceKey reads the item a library line declares. It returns the key
 // (generic arguments dropped) and whether the line declares an item.
@@ -31,6 +35,15 @@ func surfaceKey(l string) (string, bool) {
 			n := identPrefix(rest)
 			return n, n != ""
 		}
+	}
+	// Keep the complete signature for hover. Its lookup key starts after
+	// any effect guarantees, as it does in memberItem.
+	for {
+		w, rest, ok := strings.Cut(l, " ")
+		if !ok || !effectWords[w] {
+			break
+		}
+		l = rest
 	}
 	var segs []string
 	i := 0
@@ -95,6 +108,74 @@ type surfaceEntry struct {
 	notes       []string
 }
 
+// Keep inline code intact on its own and in link labels. A generic call
+// such as `Cast[int](n)` has the same punctuation as a Markdown link.
+var surfaceMarkup = regexp.MustCompile("(`[^`]*`)|\\[((?:`[^`]*`|[^\\]`])*)\\]\\([^)]*\\)")
+
+func addSurfaceNotes(entries map[string]*surfaceEntry, prose []string) {
+	// The prose's sentences that speak of an item: a code span spelling
+	// its key, or its last segment where its type is spelled too. A
+	// paragraph that opens with a module in bold (**`std.raw`**) speaks
+	// of that module's items only.
+	type proseSentence struct{ text, module string }
+	var sentences []proseSentence
+	for _, p := range prose {
+		p = strings.TrimSpace(p)
+		// The notation table explains how to read a signature. Its
+		// examples do not describe the operations in the first column.
+		if strings.HasPrefix(p, "|") || strings.HasPrefix(p, "#") || strings.HasPrefix(p, "```") {
+			continue
+		}
+		p = surfaceMarkup.ReplaceAllString(p, "$1$2")
+		mod := ""
+		if m := moduleLead.FindStringSubmatch(p); m != nil {
+			mod = m[1]
+		}
+		for _, s := range sentence.FindAllString(p, -1) {
+			if s = strings.TrimSpace(boldLead.ReplaceAllString(s, "")); s != "" {
+				sentences = append(sentences, proseSentence{s, mod})
+			}
+		}
+	}
+	for key, e := range entries {
+		segs := strings.Split(key, ".")
+		last := segs[len(segs)-1]
+		owner := ""
+		if len(segs) > 1 {
+			owner = segs[len(segs)-2]
+		}
+		// A type, and the owner of a method, is named by a span without a
+		// call: `Slice(p, n)` is std.raw's function, not the type Slice.
+		isType := false
+		for _, w := range surfaceTypeHeads {
+			isType = isType || strings.HasPrefix(e.lines[0], w)
+		}
+		for _, ps := range sentences {
+			if ps.module != "" && ps.module != e.module {
+				continue
+			}
+			s := ps.text
+			spans, names := map[string]bool{}, map[string]bool{}
+			for _, m := range codeSpan.FindAllStringSubmatch(s, -1) {
+				k := trimSpan(m[1])
+				spans[k] = true
+				if !strings.Contains(m[1], "(") {
+					names[k] = true
+				}
+			}
+			self := spans[key]
+			if isType {
+				self = names[key]
+			}
+			if self || owner != "" && spans[last] && names[owner] || owner != "" && spans[owner+"."+last] {
+				if len(e.notes) < 3 {
+					e.notes = append(e.notes, s)
+				}
+			}
+		}
+	}
+}
+
 func generateSurfaceTable(t *testing.T) map[string][]byte {
 	raw, err := os.ReadFile("../../doc/reference.md")
 	if err != nil {
@@ -134,7 +215,7 @@ func generateSurfaceTable(t *testing.T) map[string][]byte {
 	// ok block first).
 	fence, opened, surface, done, module := false, false, false, false, ""
 	for _, l := range all[start+1 : end] {
-		if strings.HasPrefix(l, "```") {
+		if strings.HasPrefix(strings.TrimSpace(l), "```") {
 			if fence && surface {
 				done = true
 			}
@@ -176,61 +257,7 @@ func generateSurfaceTable(t *testing.T) map[string][]byte {
 			add(bind+"."+key, module, line)
 		}
 	}
-	// The prose's sentences that speak of an item: a code span spelling
-	// its key, or its last segment where its type is spelled too. A
-	// paragraph that opens with a module in bold (**`std.raw`**) speaks
-	// of that module's items only.
-	type proseSentence struct{ text, module string }
-	var sentences []proseSentence
-	for _, p := range prose {
-		mod := ""
-		if m := moduleLead.FindStringSubmatch(p); m != nil {
-			mod = m[1]
-		}
-		for _, s := range sentence.FindAllString(p, -1) {
-			if s = strings.TrimSpace(boldLead.ReplaceAllString(s, "")); s != "" {
-				sentences = append(sentences, proseSentence{s, mod})
-			}
-		}
-	}
-	for _, key := range order {
-		e := entries[key]
-		segs := strings.Split(key, ".")
-		last := segs[len(segs)-1]
-		owner := ""
-		if len(segs) > 1 {
-			owner = segs[len(segs)-2]
-		}
-		// A type, and the owner of a method, is named by a span without a
-		// call: `Slice(p, n)` is std.raw's function, not the type Slice.
-		isType := false
-		for _, w := range surfaceTypeHeads {
-			isType = isType || strings.HasPrefix(e.lines[0], w)
-		}
-		for _, ps := range sentences {
-			if ps.module != "" && ps.module != e.module {
-				continue
-			}
-			s := ps.text
-			spans, names := map[string]bool{}, map[string]bool{}
-			for _, m := range codeSpan.FindAllStringSubmatch(s, -1) {
-				k := trimSpan(m[1])
-				spans[k] = true
-				if !strings.Contains(m[1], "(") {
-					names[k] = true
-				}
-			}
-			self := spans[key]
-			if isType {
-				self = names[key]
-			}
-			if self || owner != "" && spans[last] && names[owner] || owner != "" && spans[owner+"."+last] {
-				if len(e.notes) < 3 {
-					e.notes = append(e.notes, s)
-				}
-			}
-		}
-	}
+	addSurfaceNotes(entries, prose)
 	sort.Strings(order)
 	// The table is split into files of surfaceChunk entries, one line each,
 	// so each stays under archtest's MaxFileLines (1,200): the library chapter has
@@ -292,9 +319,15 @@ func trimSpan(s string) string {
 func TestSurfaceKey(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
-		"str.Len(self): int":                     "str.Len",
-		"Slice[T].Get(&self, i: int): ?&T":       "Slice.Get",
-		"fs.ReadText(a: &Arena, io: Io, p: str)": "fs.ReadText",
+		"str.Len(self): int": "str.Len",
+		"nosuspend noalloc Outcome[T, E].Take(self): Completion[T, E] from self": "Outcome.Take",
+		"noalloc()": "noalloc",
+		"linear view struct SpinQueue[T: Send] {": "SpinQueue",
+		"view struct SharedBytes {":               "SharedBytes",
+		"linear mut view struct WordRoot {":       "WordRoot",
+		"linear struct Outcome[T, E] {":           "Outcome",
+		"Slice[T].Get(&self, i: int): ?&T":        "Slice.Get",
+		"fs.ReadText(a: &Arena, io: Io, p: str)":  "fs.ReadText",
 		"Print[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void": "Print",
 		"struct Cell[T: Plain] {":  "Cell",
 		"mut view struct Fixed {":  "Fixed",
@@ -305,6 +338,45 @@ func TestSurfaceKey(t *testing.T) {
 		got, ok := surfaceKey(in)
 		if got != want || ok != (want != "") {
 			t.Errorf("surfaceKey(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+}
+
+func TestSurfaceNoteMarkup(t *testing.T) {
+	t.Parallel()
+	for key, doc := range surfaceDocs {
+		for _, note := range doc.Notes {
+			if strings.HasPrefix(note, "|") || strings.Contains(note, "](#") || strings.Contains(note, "```") {
+				t.Errorf("%s has reference-only markup %q", key, note)
+			}
+		}
+	}
+	for _, key := range []string{"Decoder.Offset", "json.Decoder.Offset"} {
+		d, ok := surfaceFor(key)
+		if !ok || d.Module != "std.json" || len(d.Lines) != 1 || d.Lines[0] != "nosuspend noalloc Decoder.Offset(&self): int" {
+			t.Errorf("%s lost its declaration: %+v", key, d)
+		}
+	}
+}
+
+func TestSurfaceNoteAttribution(t *testing.T) {
+	t.Parallel()
+	entries := map[string]*surfaceEntry{
+		"Decoder.Offset":     {module: "std.json", lines: []string{"Decoder.Offset(&self): int"}},
+		"csv.Decoder.Offset": {module: "std.csv", lines: []string{"Decoder.Offset(&self): int"}},
+	}
+	addSurfaceNotes(entries, []string{
+		"  | `Decoder.Offset` | A method. |",
+		"### Reading `Decoder.Offset`.",
+		"**`std.json`** `Decoder.Offset` counts [bytes](#text) before `Cast[int](n)` and [`Load[T](p)`](#load).",
+		"**`std.csv`** `Decoder.Offset` belongs to a different module.",
+	})
+	for key, want := range map[string]string{
+		"Decoder.Offset":     "`Decoder.Offset` counts bytes before `Cast[int](n)` and `Load[T](p)`.",
+		"csv.Decoder.Offset": "`Decoder.Offset` belongs to a different module.",
+	} {
+		if got := entries[key].notes; len(got) != 1 || got[0] != want {
+			t.Errorf("%s notes %q, want %q", key, got, want)
 		}
 	}
 }
