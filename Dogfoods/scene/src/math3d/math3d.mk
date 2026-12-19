@@ -32,12 +32,12 @@ export struct Mat4 {
 
 /// Constructs a Vec3. O(1); allocates nothing.
 export V3(x: f32, y: f32, z: f32): Vec3 {
-    return Vec3(x: x, y: y, z: z)
+    return Vec3(x, y, z)
 }
 
 /// Constructs a Vec4. O(1); allocates nothing.
 export V4(x: f32, y: f32, z: f32, w: f32): Vec4 {
-    return Vec4(x: x, y: y, z: z, w: w)
+    return Vec4(x, y, z, w)
 }
 
 /// Adds two Vec3 values. O(1); allocates nothing.
@@ -240,4 +240,25 @@ export PutVec4(dst: mut []u8, byte_offset: int, v: Vec4) {
 /// Rounds n up to a multiple of align (power of two). O(1); allocates nothing.
 export AlignUp(n: int, align: int): int {
     return (n + align - 1) & ~(align - 1)
+}
+
+/// Rounds a finite coordinate to f32, or returns none if the result would
+/// be non-finite. Subnormals can round to zero. O(1), no allocation.
+export noalloc nosuspend Narrow(x: f64): ?f32 {
+    // Halfway from the largest f32 to 2^128. At the tie, even rounds up.
+    if !(math.Abs(x) < f64.FromBits(0x47EFFFFFF0000000)) {
+        return none
+    }
+    return some(Cast[f32](x))
+}
+
+test "Geometry narrowing keeps the last finite rounding interval" {
+    top := f64.FromBits(0x47EFFFFFF0000000)
+    last := f64.FromBits(top.Bits() - 1)
+    Assert(Narrow(last).Must().Bits() == 0x7F7FFFFF)
+    Assert(Narrow(-last).Must().Bits() == 0xFF7FFFFF)
+    Assert(Narrow(top).IsNone() && Narrow(-top).IsNone())
+    Assert(Narrow(math.Inf).IsNone() && Narrow(math.Nan).IsNone())
+    Assert(Narrow(-0.0).Must().Bits() == 0x80000000)
+    Assert(Narrow(f64.FromBits(1)).Must().Bits() == 0)
 }

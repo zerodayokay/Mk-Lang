@@ -58,13 +58,11 @@ SplitWs(a: &Arena, line: str into a): OutOfMemory!List[str] from a, line {
 }
 
 ParseF32Tok(s: str, line_no: int): Error!f32 {
-    v := s.ParseFloat() else {
-        fail BadObj(line: line_no, msg: "invalid float")
-    }
+    v := s.ParseFloat() else fail BadObj(line: line_no, msg: "invalid float")
     if math.IsNan(v) || math.IsInf(v) {
         fail BadObj(line: line_no, msg: "non-finite float")
     }
-    return Cast[f32](v)
+    return math3d.Narrow(v) else fail BadObj(line: line_no, msg: "float outside f32 range")
 }
 
 ResolveIdx(raw: int, count: int, line_no: int): Error!int {
@@ -96,18 +94,14 @@ ParseCorner(tok: str, nv: int, nt: int, nn: int, line_no: int): Error!Corner {
         }
     }
     v_str := if s1 < 0 { tok } else { tok[0..s1] }
-    v_raw := v_str.ParseInt() else {
-        fail BadObj(line: line_no, msg: "invalid vertex index")
-    }
+    v_raw := v_str.ParseInt() else fail BadObj(line: line_no, msg: "invalid vertex index")
     vi := try ResolveIdx(int(v_raw), nv, line_no)
     var ti := -1
     var ni := -1
     if s1 >= 0 {
         t_str := if s2 < 0 { tok[s1 + 1..tok.Len()] } else { tok[s1 + 1..s2] }
         if t_str.Len() > 0 {
-            t_raw := t_str.ParseInt() else {
-                fail BadObj(line: line_no, msg: "invalid texcoord index")
-            }
+            t_raw := t_str.ParseInt() else fail BadObj(line: line_no, msg: "invalid texcoord index")
             ti = try ResolveIdx(int(t_raw), nt, line_no)
         }
         if s2 >= 0 {
@@ -120,7 +114,7 @@ ParseCorner(tok: str, nv: int, nt: int, nn: int, line_no: int): Error!Corner {
             }
         }
     }
-    return Corner(vi: vi, ti: ti, ni: ni)
+    return Corner(vi, ti, ni)
 }
 
 /// Parses Wavefront OBJ text into an indexed Mesh allocated in a.
@@ -163,7 +157,7 @@ export ParseObj(a: &Arena, src: str): Error|OutOfMemory!Mesh from a {
             }
             u := try ParseF32Tok(toks[1], line_no)
             v := try ParseF32Tok(toks[2], line_no)
-            try uvs.Push((u: u, v: 1.0 - v))
+            try uvs.Push((u, v: 1.0 - v))
         } else if head.Eq(&"vn") {
             if toks.Len() < 4 {
                 fail BadObj(line: line_no, msg: "vn needs 3 coordinates")
@@ -209,7 +203,7 @@ export ParseObj(a: &Arena, src: str): Error|OutOfMemory!Mesh from a {
     if verts.Len() == 0 || indices.Len() == 0 {
         fail BadObj(line: line_no, msg: "mesh has no faces")
     }
-    return Mesh(vertices: verts, indices: indices)
+    return Mesh(vertices: verts, indices)
 }
 
 /// Serializes mesh vertices into packed 32-byte Vertex records in a.
@@ -241,4 +235,15 @@ export PackIndices(a: &Arena, m: &Mesh): OutOfMemory![]u8 from a {
         math3d.PutU32(buf, i * 4, m.indices[i])
     }
     return buf[..]
+}
+
+test "Geometry OBJ rejects finite doubles outside the f32 range" {
+    _ = ParseF32Tok("-1e80", 4) else e {
+        match e {
+            BadObj(line, msg: _) { Assert(line == 4) }
+            _ { Assert(false) }
+        }
+        return
+    }
+    Assert(false)
 }

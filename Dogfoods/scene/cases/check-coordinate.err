@@ -1,0 +1,1 @@
+scene: $CASES/scenes/bad-coordinate.scene: line 2: number outside f32 range
