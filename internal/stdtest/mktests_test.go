@@ -9,6 +9,7 @@ package stdtest
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -166,21 +167,35 @@ func stdMkTest(t *testing.T, cfg driver.Config, opt driver.TestOptions) *driver.
 	return rep
 }
 
-// judgeStdTest fails t unless tc ended as its name asks.
-func judgeStdTest(t *testing.T, tc driver.TestCase) {
+// judgeStdTest checks an executed block and reports whether it skipped.
+func judgeStdTest(t *testing.T, tc driver.TestCase) bool {
 	t.Helper()
-	if reason, ok := stdSkipped(tc); ok {
+	reason, failure := stdVerdict(tc)
+	if reason != "" {
 		t.Logf("%s %q: skipped: %s", tc.Module, tc.Name, reason)
-		return
 	}
-	code, text := 0, ""
-	if m := stdExpect.FindStringSubmatch(tc.Name); m != nil {
-		code, _ = strconv.Atoi(m[1])
-		text = m[2]
+	if failure != "" {
+		t.Errorf("%s %q: %s\n%s", tc.Module, tc.Name, failure, tc.Output)
 	}
-	if tc.Status != code || !strings.Contains(tc.Output, text) {
-		t.Errorf("%s %q: %s, status %d, want %d with %q in the output\n%s", tc.Module, tc.Name, tc.Result, tc.Status, code, text, tc.Output)
+	return reason != ""
+}
+
+func stdVerdict(tc driver.TestCase) (skip, failure string) {
+	if reason, ok := stdSkipped(tc); ok {
+		return reason, ""
 	}
+	m := stdExpect.FindStringSubmatch(tc.Name)
+	if m == nil {
+		if tc.Result == "pass" {
+			return "", ""
+		}
+		return "", fmt.Sprintf("%s, status %d, want pass: %s", tc.Result, tc.Status, tc.Detail)
+	}
+	code, err := strconv.Atoi(m[1])
+	if err != nil || !tc.MatchesExit(code) || !strings.Contains(tc.Output, m[2]) {
+		return "", fmt.Sprintf("%s, status %d, want %s with %q in the output: %s", tc.Result, tc.Status, m[1], m[2], tc.Detail)
+	}
+	return "", ""
 }
 
 // stdSkipped reports a block that ended with status 0 after printing
@@ -188,12 +203,12 @@ func judgeStdTest(t *testing.T, tc driver.TestCase) {
 // have by design, so its name's verdict cannot be reached. The reason is
 // logged; the block is neither a pass nor a failure.
 func stdSkipped(tc driver.TestCase) (string, bool) {
-	if tc.Status != 0 {
+	if !tc.MatchesExit(0) {
 		return "", false
 	}
 	first, _, _ := strings.Cut(strings.TrimLeft(tc.Output, "\r\n"), "\n")
 	reason, ok := strings.CutPrefix(strings.TrimRight(first, "\r"), "skip: ")
-	return reason, ok
+	return reason, ok && strings.TrimSpace(reason) != ""
 }
 
 // TestStdMkTests: every test block of every std module outside
