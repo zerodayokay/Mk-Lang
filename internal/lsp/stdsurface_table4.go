@@ -707,6 +707,7 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"term.UseColor":                     {Module: "std.term", Lines: []string{"term.UseColor(io: Io, s: Std): bool"}},
 	"testing.Bench":                     {Module: "std.testing", Lines: []string{"testing.Bench(f: fn(n: int))"}},
 	"testing.BenchSys":                  {Module: "std.testing", Lines: []string{"testing.BenchSys(sys: &System, f: fn(sys: &System, n: int))"}},
+	"testing.CheckAllocations":          {Module: "std.testing", Lines: []string{"testing.CheckAllocations(inner: &Alloc, first: int, end: int, persistent: bool, const exercise: fn(f: &mem.Failing, at: int)): testing.AllocationLimit|testing.AllocationLeak!(points: int, peak: int)"}},
 	"testing.ExpectPanic":               {Module: "std.testing", Lines: []string{"testing.ExpectPanic(want: str)"}},
 	"testing.Fuzz":                      {Module: "std.testing", Lines: []string{"testing.Fuzz(f: fn([]u8))"}},
 	"testing.FuzzSys":                   {Module: "std.testing", Lines: []string{"testing.FuzzSys(sys: &System, f: fn(sys: &System, data: []u8))"}},
@@ -903,5 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"vm.Region.Release":                 {Module: "std.vm", Lines: []string{"Region.Release(self)"}},
 	"vm.Region.Size":                    {Module: "std.vm", Lines: []string{"Region.Size(&self): int"}},
 	"vm.Reserve":                        {Module: "std.vm", Lines: []string{"vm.Reserve(size: int, align: int): vm.Error!Region"}},
-	"vm.SharedRegion.AsFile":            {Module: "std.vm", Lines: []string{"SharedRegion.AsFile(&self): vm.Error!fs.File"}},
 }

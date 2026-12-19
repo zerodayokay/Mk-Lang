@@ -5,6 +5,7 @@
 // backing request in a complete create and decode operation.
 
 import std.mem
+import std.testing
 import std.text
 
 OneBody(a: &Arena, io: Io, format: Format, body: []u8, out: mut Writer): Error!void {
@@ -69,31 +70,25 @@ Attempt(alloc: &Alloc, io: Io, format: Format): Error!void {
 test "Archive release at every backing allocation refusal" (sys: &System) {
     for format in [Format.Tar, Format.Zip] {
         for persistent in [false, true] {
-            var reached := false
-            for n in 0..128 {
-                count := mem.Counting.New(sys.heap.Alloc())
-                failer := if persistent { mem.Failing.NewFrom(count.Alloc(), n) } else {
-                    mem.Failing.New(count.Alloc(), n)
-                }
-                match Attempt(failer.Alloc(), sys.io, format) {
-                    ok(_) { reached = failer.Failed() == 0 }
+            result := try testing.CheckAllocations(sys.heap.Alloc(), 0, 128, persistent, fn(
+                f: &mem.Failing,
+                at: int,
+            ) {
+                match Attempt(f.Alloc(), sys.io, format) {
+                    ok(_) {}
                     err(OutOfMemory) {
-                        Assert(failer.Failed() > 0)
-                        if !persistent { try Attempt(failer.Alloc(), sys.io, format) }
+                        Assert(f.Failed() > 0)
+                        if !persistent { Attempt(f.Alloc(), sys.io, format).Must() }
                     }
                     _ { Assert(false) }
                 }
-                Assert(count.Bytes() == 0 && count.Live() == 0)
-                if reached {
-                    zip := format == Format.Zip
-                    try sys.Print(
-                        "archive zip={zip} persistent={persistent} points={n}\n",
-                        (zip, persistent, n),
-                    )
-                    break
-                }
-            }
-            Assert(reached)
+            })
+            Assert(result.points > 0)
+            zip := format == Format.Zip
+            try sys.Print(
+                "archive zip={zip} persistent={persistent} points={n}\n",
+                (zip, persistent, n: result.points),
+            )
         }
     }
 }

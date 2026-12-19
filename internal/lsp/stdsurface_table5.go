@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs5 = map[string]surfaceDoc{
+	"vm.SharedRegion.AsFile":         {Module: "std.vm", Lines: []string{"SharedRegion.AsFile(&self): vm.Error!fs.File"}},
 	"vm.SharedRegion.AsSharedBytes":  {Module: "std.vm", Lines: []string{"SharedRegion.AsSharedBytes(&self): atomic.SharedBytes from self"}},
 	"vm.SharedRegion.CreateFile":     {Module: "std.vm", Lines: []string{"SharedRegion.CreateFile(io: Io, path: str, size: int): vm.Error!SharedRegion"}},
 	"vm.SharedRegion.FromFile":       {Module: "std.vm", Lines: []string{"SharedRegion.FromFile(f: &fs.File): vm.Error!SharedRegion"}},

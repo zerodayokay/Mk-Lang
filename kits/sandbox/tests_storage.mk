@@ -4,6 +4,7 @@
 // storage and compare the retry with a known complete rendering.
 
 import std.mem
+import std.testing
 
 test "Sandbox preview stays reusable after allocation failure" (sys: &System) {
     a := sys.arena
@@ -14,33 +15,21 @@ test "Sandbox preview stays reusable after allocation failure" (sys: &System) {
     }
     expected := try profile.RenderSbpl(a)
     for persistent in [false, true] {
-        var reached := false
-        for at in 1..64 {
-            counted := mem.Counting.New(sys.heap.Alloc())
-            failer := if persistent { mem.Failing.NewFrom(counted.Alloc(), at) } else {
-                mem.Failing.New(counted.Alloc(), at)
-            }
-            var scratch := try Arena.NewIn(failer.Alloc())
+        result := try testing.CheckAllocations(sys.heap.Alloc(), 1, 64, persistent, fn(
+            f: &mem.Failing,
+            at: int,
+        ) {
+            var scratch := Arena.NewIn(f.Alloc()).Must()
             match MacArm.PreviewSeatbelt(&scratch, &profile) {
-                ok(result) {
-                    Assert(result == expected && failer.Failed() == 0)
-                    reached = true
-                }
-                err(e) { match e {
-                    OutOfMemory { Assert(failer.Failed() > 0) }
-                    _ { Assert(false) }
-                } }
+                ok(output) { Assert(output == expected && f.Failed() == 0) }
+                err(OutOfMemory) { Assert(f.Failed() > 0) }
+                _ { Assert(false) }
             }
             scratch.Free()
-            Assert(counted.Bytes() == 0 && counted.Live() == 0)
-            Assert((try MacArm.PreviewSeatbelt(a, &profile)) == expected)
-            if reached {
-                Assert(at > 1)
-                try sys.Print("preview refusals={n} persistent={persistent} peak={peak}\n",
-                    (n: at - 1, persistent, peak: counted.Peak()))
-                break
-            }
-        }
-        Assert(reached)
+            Assert(MacArm.PreviewSeatbelt(a, &profile).Must() == expected)
+        })
+        Assert(result.points > 0)
+        try sys.Print("preview refusals={n} persistent={persistent} peak={peak}\n",
+            (n: result.points, persistent, peak: result.peak))
     }
 }
