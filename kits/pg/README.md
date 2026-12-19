@@ -105,7 +105,7 @@ Every `Row` getter decodes both PostgreSQL binary wire format (requested automat
 
 `ParseUuid` reads 32 hexadecimal digits in either case, compact or grouped as `8-4-4-4-12`. Both forms accept a surrounding pair of braces. It returns 16 bytes by value without allocating. A missing digit or misplaced hyphen returns `Protocol`. The `Row.Uuid` getter reports malformed text as `TypeMismatch` for that column. `FormatUuid` writes the lowercase grouped spelling into the caller's arena or returns `OutOfMemory`.
 
-To keep an ID beyond the query arena's lifetime, copy its 16 network-order bytes into a [`uuid.Uuid`](../../doc/std/uuid.md). A nullable manager column can hold a nil UUID. Only SQL `NULL` maps to `none`.
+To keep an ID beyond the query arena's lifetime, copy its 16 network-order bytes into a [`uuid.Uuid`](../../doc/std/uuid.md). For an existing column, `UuidOpt` and `UuidStrOpt` return `none` for SQL `NULL` and preserve an all-zero UUID as a value. They also return `none` for a negative index or an index at or beyond `row.Len()`, matching `IsNull`. Check the index first when a missing column should be an error. The required getter `Uuid` returns `TypeMismatch` for either a null or a missing column.
 
 ```mk
 import pg

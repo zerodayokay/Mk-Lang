@@ -110,7 +110,7 @@ _ = try conn.Exec(a, io, "INSERT INTO items VALUES (@p1, @p2, @p3, @p4, @p5)", &
 
 `ParseUuid` requires the `8-4-4-4-12` hyphenated layout with hex digits in either case. It returns 16 network-order bytes without allocation, or `Protocol` on malformed input. `FormatUuid` writes the lowercase grouped spelling into the caller's arena or returns `OutOfMemory`.
 
-Use [`uuid.Uuid`](../../doc/std/uuid.md) directly with the parameter and row APIs. They take and return the bytes in network order. The driver applies `SwapUuidEndian` to the first three fields at the TDS boundary. A nil UUID is a present value, while SQL `NULL` maps to `none`.
+Use [`uuid.Uuid`](../../doc/std/uuid.md) directly with the parameter and row APIs. They take and return the bytes in network order. The driver applies `SwapUuidEndian` to the first three fields at the TDS boundary. For an existing column, `UuidOpt` and `UuidStrOpt` return `none` for SQL `NULL` and preserve an all-zero UUID as a value. Both getters return `TypeMismatch` for a negative index or an index at or beyond `row.Len()`. A separate `IsNull` check returns true for an out-of-range index.
 
 ```mk
 import mssql

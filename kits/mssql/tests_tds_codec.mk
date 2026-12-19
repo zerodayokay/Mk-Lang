@@ -164,6 +164,25 @@ test "UUID RPC and row codecs transform only the first three TDS fields" (sys: &
     Assert(row.UuidStr(a, 0).Must() == "00112233-4455-6677-8899-aabbccddeeff")
     Assert(uuid.FromBytes(row.UuidOpt(1).Must().Must()).IsNil())
     Assert(row.UuidOpt(2).Must().IsNone() && row.UuidStrOpt(a, 2).Must().IsNone())
+    for index in [-1, row.Len()] {
+        Assert(row.IsNull(index))
+        var rejected := false
+        _ = row.UuidOpt(index) else e {
+            rejected = match e {
+                TypeMismatch(col: n, ..) { n == index }
+                _ { false }
+            }
+        }
+        Assert(rejected)
+        _ = row.UuidStrOpt(a, index) else e {
+            Assert(match e {
+                TypeMismatch(col: n, ..) { n == index }
+                _ { false }
+            })
+            continue
+        }
+        Panic("optional UUID accepted an absent column")
+    }
 }
 
 test "UUID arena refusal preserves earlier output and permits retry" (sys: &System) {

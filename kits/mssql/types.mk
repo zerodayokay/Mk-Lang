@@ -596,7 +596,7 @@ export Row.Uuid(&self, col: int): Error![16]u8 {
     }
 }
 
-/// Reads nullable column col as ?[16]u8 UUID.
+/// Reads a nullable UUID. SQL NULL gives none and a missing column gives TypeMismatch.
 export Row.UuidOpt(&self, col: int): Error!?[16]u8 {
     if !RowInBounds(self, col) {
         fail TypeMismatch(col, tds_type: 0, want: "?Uuid")
@@ -613,7 +613,7 @@ export Row.UuidStr(&self, a: &Arena, col: int): Error!str from a {
     return try FormatUuid(a, u)
 }
 
-/// Reads nullable column col as formatted UUID string in a.
+/// Formats a nullable UUID in a. SQL NULL gives none and a missing column gives TypeMismatch.
 export Row.UuidStrOpt(&self, a: &Arena, col: int): Error!?str from a {
     if !RowInBounds(self, col) {
         fail TypeMismatch(col, tds_type: 0, want: "?Uuid")

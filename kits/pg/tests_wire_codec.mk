@@ -372,6 +372,19 @@ test "PG-Codec UUID protocol details and network-order parameter and row" (sys: 
     absent := MakeTestRow(sys.arena, "id", OidUuid, 1, none)
     Assert(uuid.FromBytes(present.UuidOpt(0).Must().Must()).IsNil())
     Assert(absent.UuidOpt(0).Must().IsNone() && absent.UuidStrOpt(sys.arena, 0).Must().IsNone())
+    for col in [-1, present.Len()] {
+        Assert(present.IsNull(col))
+        Assert(present.UuidOpt(col).Must().IsNone())
+        Assert(present.UuidStrOpt(sys.arena, col).Must().IsNone())
+        _ = present.Uuid(col) else e {
+            Assert(match e {
+                TypeMismatch(col: n, ..) { n == col }
+                _ { false }
+            })
+            continue
+        }
+        Panic("required UUID accepted an absent column")
+    }
 }
 
 test "PG-Codec UUID arena refusal preserves earlier output and permits retry" (sys: &System) {

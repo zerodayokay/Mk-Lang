@@ -296,7 +296,7 @@ export Row.Uuid(&self, col: int): Error![16]u8 {
     return ParseUuid(s) else fail TypeMismatch(col, oid: desc.type_oid, want: "uuid")
 }
 
-/// Decodes a nullable UUID column as ?[16]u8.
+/// Decodes a nullable UUID. SQL NULL and out-of-range indices both give none.
 export Row.UuidOpt(&self, col: int): Error!?[16]u8 {
     if self.IsNull(col) {
         return none
@@ -310,7 +310,7 @@ export Row.UuidStr(&self, a: &Arena, col: int): Error!str from a {
     return try FormatUuid(a, u)
 }
 
-/// Decodes a nullable UUID column as a canonical string in a.
+/// Formats a nullable UUID in a. SQL NULL and out-of-range indices both give none.
 export Row.UuidStrOpt(&self, a: &Arena, col: int): Error!?str from a {
     if self.IsNull(col) {
         return none
