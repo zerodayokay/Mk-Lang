@@ -21,12 +21,10 @@ const DefaultLimit: int = 1048576
 
 // serve: the API on --addr until Ctrl-C.
 Serve(sys: &System, opts: &Options, level: log.Level): WriteError!int {
-    path := try NeedDb(sys, opts) else { return BadUsage }
-    db := store.Open(sys.arena, sys.io, path) else e {
-        return try DbFailed(sys, path, e)
-    }
+    path := try NeedDb(sys, opts) else return BadUsage
+    db := store.Open(sys.arena, sys.io, path) else e return try DbFailed(sys, path, e)
     defer db.Close()
-    app := try NewApp(sys, &db, opts, level) else { return Failed }
+    app := try NewApp(sys, &db, opts, level) else return Failed
     addr := opts.addr else { DefaultAddr }
     var failed: ?http.Error = none
     scope s := sys.io.Scope() {
@@ -46,24 +44,27 @@ Serve(sys: &System, opts: &Options, level: log.Level): WriteError!int {
 
 // Cancels the server's scope on Ctrl-C.
 Watch(s: &Scope, io: Io) {
-    proc.WaitSignal(io, proc.Signal.Interrupt) else {
-        return
-    }
+    proc.WaitSignal(io, proc.Signal.Interrupt) else return
     s.Cancel()
 }
 
 // replay: raw requests on standard input, responses on standard output.
 Replay(sys: &System, opts: &Options, level: log.Level): WriteError!int {
-    path := try NeedDb(sys, opts) else { return BadUsage }
-    db := store.Open(sys.arena, sys.io, path) else e {
-        return try DbFailed(sys, path, e)
-    }
+    path := try NeedDb(sys, opts) else return BadUsage
+    db := store.Open(sys.arena, sys.io, path) else e return try DbFailed(sys, path, e)
     defer db.Close()
-    app := try NewApp(sys, &db, opts, level) else { return Failed }
+    app := try NewApp(sys, &db, opts, level) else return Failed
     var input := sys.Stdin()
     var output := sys.Stdout()
     var code := 0
-    _ = web.Replay(sys.arena, sys.io, mut input, mut output, opts.limit else { DefaultLimit }, &app) else e {
+    _ = web.Replay(
+        sys.arena,
+        sys.io,
+        mut input,
+        mut output,
+        opts.limit else { DefaultLimit },
+        &app,
+    ) else e {
         sys.PrintErr("notes: replay: {e}\n", (e)) else {}
         code = Failed
     }
@@ -94,7 +95,7 @@ Batch(sys: &System, opts: &Options, level: log.Level): WriteError!int {
             try sys.PrintErr("notes: batch: line {n}: {e}\n", (n: n + 1, e))
             return Failed
         }
-        text := line else { break }
+        text := line else break
         n += 1
         words := SplitWords(sys.arena, text) else e {
             try sys.PrintErr("notes: batch: line {n}: {e}\n", (n, e))
@@ -126,11 +127,23 @@ LoadTest(sys: &System, opts: &Options, level: log.Level): WriteError!int {
 
 // Runs a script or a load against --addr, serving --db in this process too
 // when --embed is given, and prints what the client printed.
-RunClient(sys: &System, opts: &Options, level: log.Level, script: [][]str, plan: ?client.Plan): WriteError!int {
+RunClient(
+    sys: &System,
+    opts: &Options,
+    level: log.Level,
+    script: [][]str,
+    plan: ?client.Plan,
+): WriteError!int {
     addr := opts.addr else { DefaultAddr }
-    base := sys.arena.Fmt("http://{addr}", (addr)) else { return Failed }
+    base := sys.arena.Fmt("http://{addr}", (addr)) else return Failed
     al := sys.heap.Alloc()
-    var session := client.Session(base: base, out: HeapText.New(al), err: HeapText.New(al), code: 0, attempts: if opts.embed { 50 } else { 1 })
+    var session := client.Session(
+        base,
+        out: HeapText.New(al),
+        err: HeapText.New(al),
+        code: 0,
+        attempts: if opts.embed { 50 } else { 1 },
+    )
     if !opts.embed {
         if p := plan {
             client.Load(sys.heap, sys.io, mut session, p)
@@ -203,16 +216,29 @@ NeedDb(sys: &System, opts: &Options): WriteError!?str from opts {
 }
 
 // The app over db, with its request log in --log's file or in memory.
-NewApp(sys: &System, db: &sqlite.Db, opts: &Options, level: log.Level): WriteError!?web.App from db, sys {
+NewApp(
+    sys: &System,
+    db: &sqlite.Db,
+    opts: &Options,
+    level: log.Level,
+): WriteError!?web.App from db, sys {
     al := sys.heap.Alloc()
     path := opts.log else {
-        return some(web.App(store: store.Store.Of(db), heap: sys.heap, log: web.AccessLog.InMemory(al, level)))
+        return some(web.App(
+            store: store.Store.Of(db),
+            heap: sys.heap,
+            log: web.AccessLog.InMemory(al, level),
+        ))
     }
     f := OpenLog(sys.io, path) else e {
         try sys.PrintErr("notes: --log {path}: {e}\n", (path, e))
         return none
     }
-    return some(web.App(store: store.Store.Of(db), heap: sys.heap, log: web.AccessLog.ToFile(f, level)))
+    return some(web.App(
+        store: store.Store.Of(db),
+        heap: sys.heap,
+        log: web.AccessLog.ToFile(f, level),
+    ))
 }
 
 // Creates a fresh log file for this run, truncating any existing one.
