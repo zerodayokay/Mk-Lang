@@ -315,8 +315,11 @@ func (v *validator) rvalue(r *Rvalue, holders []int, destPlace Place, dest types
 		}
 		return a
 	case RvCast:
-		v.operand(r.A)
+		src := v.operand(r.A)
 		v.typeOK(r.Type)
+		if r.Cast == CastWidenErrors && !tab.CanWidenErrors(src, r.Type) {
+			v.fail("M4", "WidenErrors from %s to %s", v.ts(src), v.ts(r.Type))
+		}
 		return r.Type
 	case RvAggregate:
 		return v.aggregate(r, dest)
