@@ -42,10 +42,17 @@ export type JarError = BadJar | fs.Error | OutOfMemory
 /// passed removes the one it names, a cookie for a domain that host is not
 /// part of is ignored, and any other replaces the one with its name,
 /// domain and path. O(n) in the jar; copies what it keeps into a.
-export Jar.Receive(mut self, a: &Arena into self, host: str, path: str, header: str, now: time.Time): OutOfMemory!void {
+export Jar.Receive(
+    mut self,
+    a: &Arena into self,
+    host: str,
+    path: str,
+    header: str,
+    now: time.Time,
+): OutOfMemory!void {
     var parts := header.Split(";")
-    pair := parts.Next() else { return }
-    eq := pair.Find("=") else { return }
+    pair := parts.Next() else return
+    eq := pair.Find("=") else return
     name := pair[..eq].Trim()
     if name.Len() == 0 {
         return
@@ -129,7 +136,14 @@ export Jar.Receive(mut self, a: &Arena into self, host: str, path: str, header: 
 /// now, over https when secure; none when no cookie applies. Cookies are
 /// joined in the order they were set (RFC 6265 section 5.4). O(n); allocates the
 /// header in a.
-export Jar.Header(&self, a: &Arena, host: str, path: str, secure: bool, now: time.Time): OutOfMemory!?str from a {
+export Jar.Header(
+    &self,
+    a: &Arena,
+    host: str,
+    path: str,
+    secure: bool,
+    now: time.Time,
+): OutOfMemory!?str from a {
     var t := Text.New(a)
     for c in self.cookies {
         if e := c.expires {
@@ -195,7 +209,7 @@ export Jar.Load(mut self, a: &Arena into self, io: Io, path: str, now: time.Time
         if count != 7 {
             fail BadJar(line: n)
         }
-        stamp := f[4].ParseInt() else { fail BadJar(line: n) }
+        stamp := f[4].ParseInt() else fail BadJar(line: n)
         expires: ?time.Time = if stamp == 0 { none } else { some(time.FromUnix(stamp, 0)) }
         if t := expires {
             if t.Unix() <= now.Unix() {
@@ -206,12 +220,12 @@ export Jar.Load(mut self, a: &Arena into self, io: Io, path: str, now: time.Time
         try self.cookies.Push(Cookie(
             name: f[5],
             value: f[6],
-            domain: domain,
+            domain,
             path: f[2],
-            expires: expires,
+            expires,
             host_only: f[1] != "TRUE",
             secure: f[3] == "TRUE",
-            http_only: http_only,
+            http_only,
         ))
     }
 }
@@ -233,14 +247,17 @@ export Jar.Save(&self, a: &Arena, io: Io, path: str, now: time.Time): fs.Error|O
         prefix := if c.http_only { "#HttpOnly_" } else { "" }
         sub := if c.host_only { "FALSE" } else { "TRUE" }
         secure := if c.secure { "TRUE" } else { "FALSE" }
-        try t.Push(try a.Fmt("{prefix}{c.domain}\t{sub}\t{c.path}\t{secure}\t{stamp}\t{c.name}\t{c.value}\n", (prefix, c, sub, secure, stamp)))
+        try t.Push(try a.Fmt(
+            "{prefix}{c.domain}\t{sub}\t{c.path}\t{secure}\t{stamp}\t{c.name}\t{c.value}\n",
+            (prefix, c, sub, secure, stamp),
+        ))
     }
     try fs.WriteAll(io, path, t.Str().AsBytes())
 }
 
 // Attribute splits `key=value` or a bare `key` of a cookie attribute.
 Attribute(attr: str): (key: str, value: str) {
-    eq := attr.Find("=") else { return (key: attr, value: "") }
+    eq := attr.Find("=") else return (key: attr, value: "")
     return (key: attr[..eq].Trim(), value: attr[eq + 1..].Trim())
 }
 

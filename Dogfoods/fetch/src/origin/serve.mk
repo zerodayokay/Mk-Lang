@@ -51,7 +51,14 @@ export Serve(l: &net.Listener, h: &Heap, io: Io, script: &Script, addrs: &Addrs)
 /// made a tls.Conn by tls.Server before it is answered. A failed handshake
 /// closes the connection. Allocates one arena per connection on h, and
 /// the TLS state on h.
-export ServeTls(l: &net.Listener, h: &Heap, io: Io, script: &Script, addrs: &Addrs, cfg: &tls.Config) {
+export ServeTls(
+    l: &net.Listener,
+    h: &Heap,
+    io: Io,
+    script: &Script,
+    addrs: &Addrs,
+    cfg: &tls.Config,
+) {
     scope conns := io.Scope() {
         for {
             conn := l.Accept(io) else e {
@@ -70,7 +77,14 @@ export ServeTls(l: &net.Listener, h: &Heap, io: Io, script: &Script, addrs: &Add
 /// As ServeTls, with the handshake made through a net.Secure, the form an
 /// http server takes in its options: each accepted connection is handed to
 /// sec.Connect and answered as a net.Conn. Allocates as ServeTls.
-export ServeAccepted(l: &net.Listener, h: &Heap, io: Io, script: &Script, addrs: &Addrs, sec: net.Secure) {
+export ServeAccepted(
+    l: &net.Listener,
+    h: &Heap,
+    io: Io,
+    script: &Script,
+    addrs: &Addrs,
+    sec: net.Secure,
+) {
     scope conns := io.Scope() {
         for {
             conn := l.Accept(io) else e {
@@ -94,7 +108,14 @@ ServePlain(conn: net.Stream, h: &Heap, io: Io, script: &Script, addrs: &Addrs) {
     }
 }
 
-ServeConnector(conn: net.Stream, h: &Heap, io: Io, script: &Script, addrs: &Addrs, sec: net.Secure) {
+ServeConnector(
+    conn: net.Stream,
+    h: &Heap,
+    io: Io,
+    script: &Script,
+    addrs: &Addrs,
+    sec: net.Secure,
+) {
     plain := conn.Conn()
     c := sec.Connect(h, io, plain, "") else {
         plain.Abandon()
@@ -131,9 +152,7 @@ ServeSecure(conn: net.Stream, h: &Heap, io: Io, script: &Script, addrs: &Addrs, 
 
 // ServeConn answers requests on c until one asks to close or fails.
 ServeConn(c: &net.Conn, h: &Heap, io: Io, script: &Script, addrs: &Addrs) {
-    var arena := Arena.New(h) else {
-        return
-    }
+    var arena := Arena.New(h) else return
     defer arena.Free()
     var rbuf: [16384]u8 = [0; 16384]
     var wbuf: [16384]u8 = [0; 16384]
@@ -146,14 +165,17 @@ ServeConn(c: &net.Conn, h: &Heap, io: Io, script: &Script, addrs: &Addrs) {
 
 // Answer reads one request from r and writes the scripted answer to w. It
 // is true when the connection may carry another request.
-Answer(a: &Arena into a, io: Io, script: &Script, addrs: &Addrs, r: mut Reader, w: mut Writer): bool {
-    req := http.ReadRequest(a, io, r, RequestLimit) else {
-        return false
-    }
+Answer(
+    a: &Arena into a,
+    io: Io,
+    script: &Script,
+    addrs: &Addrs,
+    r: mut Reader,
+    w: mut Writer,
+): bool {
+    req := http.ReadRequest(a, io, r, RequestLimit) else return false
     route := Find(script, req.method, req.path) else {
-        Respond(w, 404, "", "not found\n".AsBytes(), 10, false) else {
-            return false
-        }
+        Respond(w, 404, "", "not found\n".AsBytes(), 10, false) else return false
         return true
     }
     if route.websocket {
@@ -171,13 +193,18 @@ Answer(a: &Arena into a, io: Io, script: &Script, addrs: &Addrs, r: mut Reader, 
     if route.cut >= 0 && (!route.cut_unranged || req.Header("Range").IsNone()) {
         // promises the whole body, then closes the connection part way
         cut := Min(route.cut, i64(reply.body.Len()))
-        Respond(w, reply.status, reply.headers, reply.body[..int(cut)], reply.body.Len(), false) else {}
+        Respond(
+            w,
+            reply.status,
+            reply.headers,
+            reply.body[..int(cut)],
+            reply.body.Len(),
+            false,
+        ) else {}
         return false
     }
     body := if req.method == "HEAD" { reply.body[..0] } else { reply.body }
-    Respond(w, reply.status, reply.headers, body, reply.body.Len(), route.chunked) else {
-        return false
-    }
+    Respond(w, reply.status, reply.headers, body, reply.body.Len(), route.chunked) else return false
     return true
 }
 
@@ -190,7 +217,12 @@ struct Reply {
 
 // Shape computes the answer of route to req: the echo, the coding, the
 // range and the conditional request applied.
-Shape(a: &Arena, route: &Route, req: &http.Request, addrs: &Addrs): OutOfMemory!Reply from a, route {
+Shape(
+    a: &Arena,
+    route: &Route,
+    req: &http.Request,
+    addrs: &Addrs,
+): OutOfMemory!Reply from a, route {
     var status := route.status
     var headers := try Expand(a, route.headers, addrs)
     var body := if route.echo { try Echo(a, req) } else { route.body }
@@ -200,7 +232,7 @@ Shape(a: &Arena, route: &Route, req: &http.Request, addrs: &Addrs): OutOfMemory!
         if since := req.Header("If-Modified-Since") {
             seen := time.ParseHttpDate(since) else { time.FromUnix(0, 0) }
             if seen.Unix() >= t.Unix() {
-                return Reply(status: 304, headers: headers, body: body[..0])
+                return Reply(status: 304, headers, body: body[..0])
             }
         }
     }
@@ -214,24 +246,23 @@ Shape(a: &Arena, route: &Route, req: &http.Request, addrs: &Addrs): OutOfMemory!
         headers = try a.Fmt("{headers}Content-Encoding: {name}\r\n", (headers, name))
     }
     if !route.ranges {
-        return Reply(status: status, headers: headers, body: body)
+        return Reply(status, headers, body)
     }
     headers = try a.Fmt("{headers}Accept-Ranges: bytes\r\n", (headers))
-    spec := req.Header("Range") else {
-        return Reply(status: status, headers: headers, body: body)
-    }
+    spec := req.Header("Range") else return Reply(status, headers, body)
     total := body.Len()
-    start := RangeStart(spec) else {
-        return Reply(status: status, headers: headers, body: body)
-    }
+    start := RangeStart(spec) else return Reply(status, headers, body)
     if start >= total {
         headers = try a.Fmt("{headers}Content-Range: bytes */{total}\r\n", (headers, total))
-        return Reply(status: 416, headers: headers, body: body[..0])
+        return Reply(status: 416, headers, body: body[..0])
     }
     last := total - 1
-    headers = try a.Fmt("{headers}Content-Range: bytes {start}-{last}/{total}\r\n", (headers, start, last, total))
+    headers = try a.Fmt(
+        "{headers}Content-Range: bytes {start}-{last}/{total}\r\n",
+        (headers, start, last, total),
+    )
     status = 206
-    return Reply(status: status, headers: headers, body: body[start..])
+    return Reply(status, headers, body: body[start..])
 }
 
 // RangeStart reads the first byte of a `bytes=N-` range, none for any other
@@ -240,9 +271,7 @@ RangeStart(spec: str): ?int {
     if !spec.StartsWith("bytes=") || !spec.EndsWith("-") {
         return none
     }
-    n := spec[6..spec.Len() - 1].ParseInt() else {
-        return none
-    }
+    n := spec[6..spec.Len() - 1].ParseInt() else return none
     if n < 0 {
         return none
     }
@@ -272,7 +301,17 @@ Echo(a: &Arena, req: &http.Request): OutOfMemory![]u8 from a {
 }
 
 // the request headers Echo reports, in this order
-const EchoedHeaders: []str = ["Authorization", "Cookie", "Range", "Accept-Encoding", "If-Modified-Since", "Content-Type", "Content-Length", "Transfer-Encoding", "X-Fetch-Test"]
+const EchoedHeaders: []str = [
+    "Authorization",
+    "Cookie",
+    "Range",
+    "Accept-Encoding",
+    "If-Modified-Since",
+    "Content-Type",
+    "Content-Length",
+    "Transfer-Encoding",
+    "X-Fetch-Test",
+]
 
 // Find is the first route of script for method and the target's path; a
 // route's method `*` matches any, and a HEAD request matches a GET route.
@@ -290,7 +329,14 @@ Find(script: &Script, method: str, path: str): ?&Route from script {
 }
 
 // Respond writes a status line, headers, framing and body to w, and flushes.
-Respond(w: mut Writer, status: int, headers: str, body: []u8, length: int, chunked: bool): WriteError!void {
+Respond(
+    w: mut Writer,
+    status: int,
+    headers: str,
+    body: []u8,
+    length: int,
+    chunked: bool,
+): WriteError!void {
     reason := Reason(status)
     try Print(w, "HTTP/1.1 {status} {reason}\r\n", (status, reason))
     try w.Str(headers)
@@ -367,10 +413,7 @@ Swap(a: &Arena, s: str, from: str, to: str): OutOfMemory!str from a {
     }
     var t := Text.New(a)
     var rest := s
-    for {
-        i := rest.Find(from) else {
-            break
-        }
+    for i := rest.Find(from) {
         try t.Push(rest[..i])
         try t.Push(to)
         rest = rest[i + from.Len()..]

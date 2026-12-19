@@ -41,7 +41,15 @@ export App.Note(&self, a: &Arena, io: Io, level: log.Level, line: str) {
 /// Sends `body`, a JSON text, with `status`: gzip-compressed when the request
 /// accepts gzip and the body is at least `GzipMin` bytes. Logs the request
 /// with its status, at `Warn` for a 4xx and `Error` for a 5xx.
-export Reply(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, status: int, body: str): http.Error!void {
+export Reply(
+    c: &App,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    status: int,
+    body: str,
+): http.Error!void {
     res.Status(status)
     try res.Header("Content-Type", "application/json")
     var sent := body.Len()
@@ -60,8 +68,17 @@ export Reply(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Respo
 }
 
 /// Sends a problem body: `{"message": ..., "offset": ...}`.
-export Problem(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, status: int, message: str, offset: ?int): http.Error!void {
-    p := notes.Problem(message: message, offset: offset)
+export Problem(
+    c: &App,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    status: int,
+    message: str,
+    offset: ?int,
+): http.Error!void {
+    p := notes.Problem(message, offset)
     try Reply(c, a, io, req, res, status, try Encode(a, &p))
 }
 
@@ -71,7 +88,10 @@ export Failure(e: store.Error): (status: int, message: str) {
     return match e {
         store.Conflict { (status: 409, message: "another note has this title") }
         sqlite.Busy { (status: 503, message: "the database is locked; try again") }
-        sqlite.Sqlite | sqlite.Misuse | OutOfMemory | Canceled { (status: 500, message: "the database failed") }
+        sqlite.Sqlite | sqlite.Misuse | OutOfMemory | Canceled { (
+            status: 500,
+            message: "the database failed",
+        ) }
         _ {
             Panic("sqlite.Error gained a member this match does not handle")
         }
@@ -80,7 +100,14 @@ export Failure(e: store.Error): (status: int, message: str) {
 
 /// Reports a store failure with `Failure`'s status, and a `Retry-After`
 /// header on 503.
-export StoreFailed(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, e: store.Error): http.Error!void {
+export StoreFailed(
+    c: &App,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    e: store.Error,
+): http.Error!void {
     f := Failure(e)
     if f.status == 503 {
         try res.Header("Retry-After", "1")
@@ -94,13 +121,13 @@ export StoreFailed(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http
 export Encode[T: json.Json](a: &Arena, x: &T): OutOfMemory!str from a {
     var t := Text.New(a)
     var w := t.Writer()
-    x.FormatJson(mut w) else { fail OutOfMemory }
+    x.FormatJson(mut w) else fail OutOfMemory
     return t.Done()
 }
 
 /// Whether the request's `Accept-Encoding` names gzip.
 export AcceptsGzip(req: &http.Request): bool {
-    accept := req.Header("Accept-Encoding") else { return false }
+    accept := req.Header("Accept-Encoding") else return false
     for part in accept.Split(",") {
         name := part.Trim()
         semi := name.Find(";") else { name.Len() }
@@ -115,7 +142,14 @@ export AcceptsGzip(req: &http.Request): bool {
 /// byte offset for text that is not UTF-8 or not JSON, and none returned
 /// after it is sent. The value holds views of the body, so it lives in an
 /// arena of the handler's own, and the handler copies what it keeps into `a`.
-export ParseBody(c: &App, a: &Arena, scratch: &Arena, io: Io, req: &http.Request, res: mut http.Response): http.Error!?json.DomValue from scratch, req *req into scratch {
+export ParseBody(
+    c: &App,
+    a: &Arena,
+    scratch: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+): http.Error!?json.DomValue from scratch, req *req into scratch {
     text := str.From(req.body) else {
         try Problem(c, a, io, req, res, 400, "the body is not UTF-8", none)
         return none
