@@ -167,6 +167,39 @@ res := try conn.CallProc(a, io, "#my_proc", &p)
 // res.return_status (?i32), res.output_params ([]ReturnParam), res.rows (Rows)
 ```
 
+### Read one result at a time
+
+Use `Conn.Stream` or `Tx.Stream` for reports, and `Conn.StreamProc` for a stored procedure. `Query`, `QueryMulti` and `CallProc` still keep all rows. Small queries often need less storage that way.
+
+```mk
+import mssql
+
+export Report(c: mut mssql.Conn, meta: &Arena, scratch: mut Arena, io: Io): mssql.Error!int {
+    var stream := try c.Stream(meta, io, "SELECT id FROM invoice ORDER BY id", &mssql.NoParams, 65536)
+    defer stream.Close()
+    var count := 0
+    for {
+        item := try stream.Next(&scratch, io) else break
+        match item {
+            .Data(row) {
+                if try row.I32(0) > 0 {
+                    count += 1
+                }
+            }
+            _ {}
+        }
+        scratch.Reset()
+    }
+    return count
+}
+```
+
+Use separate arenas for the stream and for events. The stream borrows the connection exclusively and keeps a read window of at most 2 KiB, a reusable token buffer and the current schema. The last argument bounds each token in wire bytes, including the tag, metadata or row, lengths and chunk headers. The existing message, packet and column limits also apply. The byte limit applies before decoding. Plan space for decoded columns, names, converted text, variable-length values and arena growth too. A large binary value goes straight into the row arena in chunks. Text conversion can require both the source bytes and the decoded text.
+
+`Next` returns an event owned by its arena. Call `row.Copy(keep)` before resetting that arena to save a row, including its names, decimal text, strings and binary fields. Each `Begin` and `End` pair delimits one result, even with zero `Data` events. A counted statement without columns emits `Count`. Procedures may send `Status` and `Output` after the last row. Read through `none` for all events, including `Info`, and for the final `RowsAffected()` total. A later statement can still fail after earlier rows were delivered.
+
+Call `Finish(io)` to discard remaining events and check for late errors before reusing the connection. Both iteration and finishing take time linear in the data read. Always call `Close()` to release the loan. It does no I/O. A connection closed out of an incomplete response stays broken and the pool drops it. An invalid nonpositive token budget fails before sending the request. A token beyond the limit, a truncated packet or an allocation failure during the response ends iteration. Close the stream and replace the connection.
+
 ### Connection pooling
 
 `Pool` bounds concurrent connections with `sync.Semaphore` (supporting blocking `Acquire` and non-blocking `TryAcquire`, plus `Io`-free `Discard()`), tracks idle/active metrics via `Stats`, and stamps the TDS `RESETCONNECTION (0x08)` bit onto the next request of a reused connection (zero extra network round-trip):
@@ -186,9 +219,11 @@ row := try pc.Conn().QueryOne(a, io, "SELECT 1", &mssql.NoParams)
 
 - `ErrorNumber(&e)` extracts the SQL Server error number from `ServerError`.
 - `IsUniqueViolation(&e)` (`2627` / `2601`), `IsForeignKeyViolation(&e)` (`547`), `IsDeadlock(&e)` (`1205`), and `IsTransient(&e)` classify common failures.
-- Canceling the caller's `Io` scope mid-query sends TDS `ATTENTION (0x06)` and drains until `DONE_ATTN`, returning `CanceledByAttn` while keeping the connection synchronized and reusable.
+- Cancellation before reading any response bytes can send TDS `ATTENTION`. A successful drain through `DONE_ATTN` returns `CanceledByAttn` and permits reuse. A stream limits each message in this recovery path to the smaller of its token budget and the connection message limit. Cancellation after a partial read leaves the connection broken. Check `IsHealthy()` after closing the stream.
 
 ## Running tests
+
+The separate `LIVE bounded` test uses Windows SQL Server Express or `MK_MSSQL_URL`. Set `MK_MSSQL_LIVE=1` for the local instance and run `mk test --show-output --run "LIVE bounded" kits/mssql`. A successful connection prints the row count, output value and reuse result. A run without the service enabled does not check live compatibility.
 
 ### Offline suite (codecs + deterministic `std.sim` TDS 7.4 server)
 

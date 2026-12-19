@@ -150,12 +150,12 @@ test "UUID RPC and row codecs transform only the first three TDS fields" (sys: &
     for i in 0..wire.Len() {
         Assert(got[i] == wire[i])
     }
-    var r := TokReader(data: wire, pos: 2)
+    var r := TokReader(data: wire, pos: 2, feed: none)
     var col := Column(name: "id", ..zero)
     try DecodeTypeInfo(mut r, a, mut col)
     value := try DecodeColValue(mut r, a, &col, DefaultLimits)
     Assert(r.pos == wire.Len())
-    var null_reader := TokReader(data: b"\x00", pos: 0)
+    var null_reader := TokReader(data: b"\x00", pos: 0, feed: none)
     missing := try DecodeColValue(mut null_reader, a, &col, DefaultLimits)
     cols := [col, col, col]
     values := [value, Value.Uuid(v: Zero()), missing]

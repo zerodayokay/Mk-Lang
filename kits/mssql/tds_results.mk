@@ -16,6 +16,10 @@ ReadColumns(r: mut TokReader, a: &Arena, lim: Limits): Error!?[]Column from a {
     if n > lim.max_columns {
         fail Protocol(detail: "COLMETADATA column count exceeds max_columns")
     }
+    // Even a fixed-width column with no name needs eight descriptor bytes.
+    if n > r.Rem() / 8 {
+        fail Protocol(detail: "column descriptors exceed remaining bytes")
+    }
     var cols := try List[Column].WithCapacity(a, n)
     for _ in 0..n {
         _ = try r.ReadU32LE() // UserType
@@ -42,7 +46,7 @@ ReadRow(
     off := if bitmap { try r.TakeRange((n + 7) / 8) } else { 0 }
     var vals := try List[Value].WithCapacity(a, n)
     for i in 0..n {
-        if bitmap && (r.data[off + i / 8] & (u8(1) << Trunc[u8](i % 8))) != 0 {
+        if bitmap && (r.Bytes()[off + i / 8] & (u8(1) << Trunc[u8](i % 8))) != 0 {
             try vals.Push(Value.Null)
         } else {
             try vals.Push(try DecodeColValue(r, a, &cols[i], lim))

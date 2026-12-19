@@ -6,7 +6,7 @@
 // What: TokReader cursor, SessionState, LoginAckInfo, DecodedResponse,
 // DecodeTokenStream, DecodeColValue, and DecodePlp.
 //
-// How: pure safe zero-unsafe cursor over the reassembled message byte slice,
+// How: read either a message slice or a token at a time from packets,
 // strictly bounds-checked against Limits and allocating decoded values into the
 // caller's arena.
 
@@ -88,71 +88,6 @@ struct DecodedResponse {
     saw_final_done: bool
 }
 
-// Bounds-checked cursor over a TDS token stream.
-struct TokReader {
-    data: []u8
-    pos: int
-}
-
-TokReader.Rem(&self): int {
-    return self.data.Len() - self.pos
-}
-
-TokReader.ReadU8(mut self): Error!u8 {
-    if self.pos >= self.data.Len() {
-        fail Protocol(detail: "unexpected end of TDS token stream reading u8")
-    }
-    v := self.data[self.pos]
-    self.pos += 1
-    return v
-}
-
-TokReader.ReadU16LE(mut self): Error!u16 {
-    if self.pos + 2 > self.data.Len() {
-        fail Protocol(detail: "unexpected end of TDS token stream reading u16")
-    }
-    v := GetU16LE(self.data, self.pos)
-    self.pos += 2
-    return v
-}
-
-TokReader.ReadU32LE(mut self): Error!u32 {
-    if self.pos + 4 > self.data.Len() {
-        fail Protocol(detail: "unexpected end of TDS token stream reading u32")
-    }
-    v := GetU32LE(self.data, self.pos)
-    self.pos += 4
-    return v
-}
-
-TokReader.ReadU32BE(mut self): Error!u32 {
-    if self.pos + 4 > self.data.Len() {
-        fail Protocol(detail: "unexpected end of TDS token stream reading u32 BE")
-    }
-    v := GetU32BE(self.data, self.pos)
-    self.pos += 4
-    return v
-}
-
-TokReader.ReadU64LE(mut self): Error!u64 {
-    if self.pos + 8 > self.data.Len() {
-        fail Protocol(detail: "unexpected end of TDS token stream reading u64")
-    }
-    v := GetU64LE(self.data, self.pos)
-    self.pos += 8
-    return v
-}
-
-// Advances by n bytes and returns the start offset into data (no borrow of r!).
-TokReader.TakeRange(mut self, n: int): Error!int {
-    if n < 0 || n > self.Rem() {
-        fail Protocol(detail: "unexpected end of TDS token stream reading bytes")
-    }
-    start := self.pos
-    self.pos += n
-    return start
-}
-
 TokReader.Skip(mut self, n: int): Error!void {
     _ = try self.TakeRange(n)
 }
@@ -161,14 +96,14 @@ TokReader.ReadBVarChar(mut self, a: &Arena): Error!str from a {
     cch := int(try self.ReadU8())
     n := cch * 2
     start := try self.TakeRange(n)
-    return try DecodeUtf16LE(a, self.data[start..start + n])
+    return try DecodeUtf16LE(a, self.Bytes()[start..start + n])
 }
 
 TokReader.ReadUsVarChar(mut self, a: &Arena): Error!str from a {
     cch := int(try self.ReadU16LE())
     n := cch * 2
     start := try self.TakeRange(n)
-    return try DecodeUtf16LE(a, self.data[start..start + n])
+    return try DecodeUtf16LE(a, self.Bytes()[start..start + n])
 }
 
 // Decodes TYPE_INFO for one column or RETURNVALUE parameter.
@@ -220,7 +155,7 @@ DecodeTypeInfo(r: mut TokReader, a: &Arena, col: mut Column): Error!void {
             col.is_plp = (tid == TdsBigVarChar || tid == TdsNVarChar) && ml == 0xFFFF
             off := try r.TakeRange(5)
             for k in 0..5 {
-                col.collation[k] = r.data[off + k]
+                col.collation[k] = r.Bytes()[off + k]
             }
             return
         }
@@ -229,7 +164,7 @@ DecodeTypeInfo(r: mut TokReader, a: &Arena, col: mut Column): Error!void {
             if tid == TdsText || tid == TdsNText {
                 off := try r.TakeRange(5)
                 for k in 0..5 {
-                    col.collation[k] = r.data[off + k]
+                    col.collation[k] = r.Bytes()[off + k]
                 }
             }
             parts := int(try r.ReadU8())
@@ -269,7 +204,7 @@ DecodePlp(r: mut TokReader, a: &Arena, limits: Limits): Error!?[]u8 from a {
         if total_len > Cast[u64](lim.max_message_bytes) || total_len > Cast[u64](r.Rem()) {
             fail Protocol(detail: "PLP length exceeds remaining bytes")
         }
-        dst := try a.Slice[u8](Cast[int](total_len))
+        dst := try a.BytesUninit(Cast[int](total_len))
         var n := 0
         for {
             size := int(try r.ReadU32LE())
@@ -299,11 +234,6 @@ DecodePlp(r: mut TokReader, a: &Arena, limits: Limits): Error!?[]u8 from a {
         try acc.Resize(n + size, 0)
         try r.CopyInto(mut acc[n..n + size])
     }
-}
-
-TokReader.CopyInto(mut self, dst: mut []u8): Error!void {
-    off := try self.TakeRange(dst.Len())
-    dst.CopyFrom(self.data[off..off + dst.Len()])
 }
 
 // Decodes a fixed-width or variable-length value for column `col` into a.
@@ -419,7 +349,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             }
             off := try r.TakeRange(16)
             var wire: [16]u8 = [0; 16]
-            (mut wire[..]).CopyFrom(r.data[off..off + 16])
+            (mut wire[..]).CopyFrom(r.Bytes()[off..off + 16])
             return Value.Uuid(v: SwapUuidEndian(wire))
         }
         TdsDate {
@@ -431,7 +361,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
                 fail Protocol(detail: "invalid DATE length")
             }
             off := try r.TakeRange(3)
-            days := u32(r.data[off]) | (u32(r.data[off + 1]) << 8) | (u32(r.data[off + 2]) << 16)
+            days := u32(r.Bytes()[off]) | (u32(r.Bytes()[off + 1]) << 8) | (u32(r.Bytes()[off + 2]) << 16)
             return Value.Date(v: try TdsDaysToSqlDate(days))
         }
         TdsTime {
@@ -443,7 +373,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
                 fail Protocol(detail: "invalid TIME length")
             }
             off := try r.TakeRange(n)
-            return Value.Time(v: try DecodeTdsTime(r.data[off..off + n], col.scale))
+            return Value.Time(v: try DecodeTdsTime(r.Bytes()[off..off + n], col.scale))
         }
         TdsDateTime2 {
             n := int(try r.ReadU8())
@@ -456,8 +386,8 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             tlen := n - 3
             toff := try r.TakeRange(tlen)
             doff := try r.TakeRange(3)
-            tm := try DecodeTdsTime(r.data[toff..toff + tlen], col.scale)
-            days := u32(r.data[doff]) | (u32(r.data[doff + 1]) << 8) | (u32(r.data[doff + 2]) << 16)
+            tm := try DecodeTdsTime(r.Bytes()[toff..toff + tlen], col.scale)
+            days := u32(r.Bytes()[doff]) | (u32(r.Bytes()[doff + 1]) << 8) | (u32(r.Bytes()[doff + 2]) << 16)
             d := try TdsDaysToSqlDate(days)
             return Value.DateTime2(v: SqlDateTime2(
                 year: d.year,
@@ -482,8 +412,8 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             toff := try r.TakeRange(tlen)
             doff := try r.TakeRange(3)
             off_min := Trunc[i16](try r.ReadU16LE())
-            tm := try DecodeTdsTime(r.data[toff..toff + tlen], col.scale)
-            days := u32(r.data[doff]) | (u32(r.data[doff + 1]) << 8) | (u32(r.data[doff + 2]) << 16)
+            tm := try DecodeTdsTime(r.Bytes()[toff..toff + tlen], col.scale)
+            days := u32(r.Bytes()[doff]) | (u32(r.Bytes()[doff + 1]) << 8) | (u32(r.Bytes()[doff + 2]) << 16)
             utc_d := try TdsDaysToSqlDate(days)
             // TDS stores UTC date+time; add offset_minutes to obtain local civil wall time.
             loc := try ShiftCivilMinutes(
@@ -547,7 +477,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
                 return Value.Null
             }
             off := try r.TakeRange(int(blen))
-            return Value.Str(v: try DecodeUtf16LE(a, r.data[off..off + int(blen)]))
+            return Value.Str(v: try DecodeUtf16LE(a, r.Bytes()[off..off + int(blen)]))
         }
         TdsBigVarChar | TdsBigChar {
             if col.is_plp {
@@ -559,7 +489,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
                 return Value.Null
             }
             off := try r.TakeRange(int(blen))
-            return Value.Str(v: try DecodeVarcharBytes(a, r.data[off..off + int(blen)]))
+            return Value.Str(v: try DecodeVarcharBytes(a, r.Bytes()[off..off + int(blen)]))
         }
         TdsBigVarBin | TdsBigBin {
             if col.is_plp {
@@ -573,7 +503,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             n := int(blen)
             off := try r.TakeRange(n)
             dst := try a.Slice[u8](n)
-            dst.CopyFrom(r.data[off..off + n])
+            dst.CopyFrom(r.Bytes()[off..off + n])
             return Value.Bytes(v: dst[..])
         }
         TdsVarBinLegacy | TdsBinLegacy {
@@ -583,7 +513,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             }
             off := try r.TakeRange(n)
             dst := try a.Slice[u8](n)
-            dst.CopyFrom(r.data[off..off + n])
+            dst.CopyFrom(r.Bytes()[off..off + n])
             return Value.Bytes(v: dst[..])
         }
         TdsVarCharLegacy | TdsCharLegacy {
@@ -592,7 +522,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
                 return Value.Null
             }
             off := try r.TakeRange(n)
-            return Value.Str(v: try DecodeVarcharBytes(a, r.data[off..off + n]))
+            return Value.Str(v: try DecodeVarcharBytes(a, r.Bytes()[off..off + n]))
         }
         TdsText | TdsNText | TdsImage {
             tp_len := int(try r.ReadU8())
@@ -605,7 +535,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
                 fail Protocol(detail: "LOB column exceeds max_message_bytes")
             }
             off := try r.TakeRange(dlen)
-            raw := r.data[off..off + dlen]
+            raw := r.Bytes()[off..off + dlen]
             if tid == TdsNText {
                 return Value.Str(v: try DecodeUtf16LE(a, raw))
             }
@@ -623,7 +553,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             }
             off := try r.TakeRange(total)
             dst := try a.Slice[u8](total)
-            dst.CopyFrom(r.data[off..off + total])
+            dst.CopyFrom(r.Bytes()[off..off + total])
             return Value.Bytes(v: dst[..])
         }
         _ {
@@ -676,11 +606,11 @@ DecodeLegacyDateTime(days: i32, ticks: u32): Protocol!SqlDateTime2 {
 DecodeEnvChange(r: mut TokReader, a: &Arena into st, st: mut SessionState): Error!void {
     elen := int(try r.ReadU16LE())
     off := try r.TakeRange(elen)
-    payload := r.data[off..off + elen]
+    payload := r.Bytes()[off..off + elen]
     if payload.Len() == 0 {
         return
     }
-    var er := TokReader(data: payload, pos: 0)
+    var er := TokReader(data: payload, pos: 0, feed: none)
     etype := try er.ReadU8()
     match etype {
         EnvDatabase {
@@ -749,7 +679,7 @@ DecodeTokenStream(
     st: mut SessionState,
 ): Error!DecodedResponse from a {
     lim := EffectiveLimits(limits)
-    var r := TokReader(data, pos: 0)
+    var r := TokReader(data, pos: 0, feed: none)
     var results := List[ResultSet].New(a)
     var cur_cols: []Column = &EmptyCols
     var has_cur_set := false
@@ -766,17 +696,14 @@ DecodeTokenStream(
     var saw_final_done := false
 
     for r.Rem() > 0 {
+        if saw_final_done {
+            fail Protocol(detail: "tokens after final TDS result")
+        }
         tok := try r.ReadU8()
         match tok {
             TokColMetadata {
                 if has_cur_set {
-                    try results.Push(ResultSet(
-                        cols: cur_cols,
-                        rows: cur_rows.Done()[..],
-                        rows_affected: 0,
-                    ))
-                    cur_rows = List[Row].New(a)
-                    has_cur_set = false
+                    fail Protocol(detail: "missing DONE between result sets")
                 }
                 cur_cols = try ReadColumns(mut r, a, lim) else {
                     cur_cols = &EmptyCols
@@ -825,7 +752,7 @@ DecodeTokenStream(
             TokLoginAck {
                 llen := int(try r.ReadU16LE())
                 loff := try r.TakeRange(llen)
-                var lr := TokReader(data: data[loff..loff + llen], pos: 0)
+                var lr := TokReader(data: data[loff..loff + llen], pos: 0, feed: none)
                 _ = try lr.ReadU8() // Interface
                 tds_ver := try lr.ReadU32BE()
                 prog_name := try lr.ReadBVarChar(a)

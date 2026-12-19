@@ -29,6 +29,22 @@ struct MockMetrics {
     multi_pkt_seen: atomic.AtomicInt
 }
 
+MockMetrics.New(): MockMetrics {
+    return MockMetrics(
+        logins: atomic.AtomicInt.New(0),
+        rpc_sp_executesql: atomic.AtomicInt.New(0),
+        rpc_call_proc: atomic.AtomicInt.New(0),
+        tx_begins: atomic.AtomicInt.New(0),
+        tx_commits: atomic.AtomicInt.New(0),
+        tx_savepoints: atomic.AtomicInt.New(0),
+        tx_rollbacks: atomic.AtomicInt.New(0),
+        tx_desc_seen: atomic.AtomicInt.New(0),
+        attns_seen: atomic.AtomicInt.New(0),
+        resets_seen: atomic.AtomicInt.New(0),
+        multi_pkt_seen: atomic.AtomicInt.New(0),
+    )
+}
+
 // Helper: reads one full TDS message on server side, recording packet count & first status byte.
 MockReadMsg(
     a: &Arena,
@@ -296,6 +312,13 @@ MockServeConn(h: &Heap, io: Io, stream: net.Stream, m: &MockMetrics, pkt_size: i
 
         if req.pkt_type == PktSqlBatch && req.data.Len() >= 22 {
             sql := DecodeUtf16LE(&a, req.data[22..]) else return
+            if sql.StartsWith("ROWS_") {
+                StreamReply(&a, &c, io, sql) else return
+                if sql == "ROWS_LAST" {
+                    return
+                }
+                continue
+            }
             if sql == "WAIT_SLOW" {
                 // Wait for client's ATTENTION (0x06) packet before replying DONE_ATTN.
                 attn := MockReadMsg(&a, &c, io) else return
@@ -437,19 +460,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
     l := net.Listen(io, "127.0.0.1:14339").Must()
     defer l.Close()
 
-    m := MockMetrics(
-        logins: atomic.AtomicInt.New(0),
-        rpc_sp_executesql: atomic.AtomicInt.New(0),
-        rpc_call_proc: atomic.AtomicInt.New(0),
-        tx_begins: atomic.AtomicInt.New(0),
-        tx_commits: atomic.AtomicInt.New(0),
-        tx_savepoints: atomic.AtomicInt.New(0),
-        tx_rollbacks: atomic.AtomicInt.New(0),
-        tx_desc_seen: atomic.AtomicInt.New(0),
-        attns_seen: atomic.AtomicInt.New(0),
-        resets_seen: atomic.AtomicInt.New(0),
-        multi_pkt_seen: atomic.AtomicInt.New(0),
-    )
+    m := MockMetrics.New()
 
     scope srv := io.Scope() {
         // Use 512-byte TDS packets to exercise multi-packet splitting & reassembly!

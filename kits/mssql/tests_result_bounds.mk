@@ -34,7 +34,7 @@ test "TDS-Bound PLP length covers exactly two chunks" (sys: &System) {
     totals: [7]u64 = [3, 0xFFFF_FFFF_FFFF_FFFE, 0, 2, 4, 67_108_865, 0xFFFF_FFFF_FFFF_FFFD]
     for n in totals {
         PutU64LE(mut buf, 0, n)
-        var r := TokReader(data: &buf, pos: 0)
+        var r := TokReader(data: &buf, pos: 0, feed: none)
         ok := n == 3 || n == 0xFFFF_FFFF_FFFF_FFFE
         got := DecodePlp(mut r, sys.arena, DefaultLimits) else e {
             match e {
@@ -91,7 +91,7 @@ test "TDS-Bound PLP truncation, null, empty and following field" (sys: &System) 
     PutU32LE(mut buf, 8, 7)
     buf[23] = 19
     for end in 0..23 {
-        var r := TokReader(data: buf[..end], pos: 0)
+        var r := TokReader(data: buf[..end], pos: 0, feed: none)
         _ = DecodePlp(mut r, sys.arena, DefaultLimits) else e {
             match e {
                 Protocol(..) { continue }
@@ -100,16 +100,16 @@ test "TDS-Bound PLP truncation, null, empty and following field" (sys: &System) 
         }
         Assert(false)
     }
-    var full := TokReader(data: &buf, pos: 0)
+    var full := TokReader(data: &buf, pos: 0, feed: none)
     Assert((try DecodePlp(mut full, sys.arena, DefaultLimits)).Must().Len() == 7)
     Assert(try full.ReadU8() == 19)
     PutU64LE(mut buf, 0, 0xFFFF_FFFF_FFFF_FFFF)
-    var absent := TokReader(data: &buf, pos: 0)
+    var absent := TokReader(data: &buf, pos: 0, feed: none)
     Assert((try DecodePlp(mut absent, sys.arena, DefaultLimits)).IsNone())
     Assert(try absent.ReadU32LE() == 7)
     PutU64LE(mut buf, 0, 0)
     PutU32LE(mut buf, 8, 0)
-    var empty := TokReader(data: &buf, pos: 0)
+    var empty := TokReader(data: &buf, pos: 0, feed: none)
     Assert((try DecodePlp(mut empty, sys.arena, DefaultLimits)).Must().Len() == 0)
     Assert(empty.pos == 12)
 }
