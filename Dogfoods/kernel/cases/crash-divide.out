@@ -8,4 +8,4 @@ type help for the commands
 > crash divide
 
 panic: divide by zero (code 3)
-  at src/shell/crash.mk:30:41
+  at src/shell/crash.mk:33:41
