@@ -6,6 +6,7 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Medium
 
+- **kvd demo transcript (2026-12-19).** `Dogfoods/kvd/cases/demo-many.err` assumes no client exceeds the 250 ms slow-request threshold in `src/server/state.mk`. A legitimate warning from `src/server/conn.mk` changes stderr and every cross-mode comparison. Give the demo fixture a deterministic logging policy while preserving slow-request warnings in the server.
 - **Value module tests (2026-12-19).** The exhaustive `std.ascii` byte and pair checks run through `mk test` but have no routine Go runner. Check the other new value modules and count executed Mk blocks when adding the runner (#120).
 - **C objects (saved temporaries).** With `-save-temps` and source-based coverage (`-fprofile-instr-generate -fcoverage-mapping`), the private unit work path is recorded in the coverage mapping. As a result:
   - objects and link keys differ between two builds of the same package;
@@ -40,11 +41,12 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Low
 
+- **MIR widening test (2026-12-19).** Explain the error-set and payload invariant directly in the comment in `internal/mir/regress_test.go` (#123).
+- **Chat canonical forms (2026-12-19).** The formatter and canonical pass find older forms in chat, including an unnecessary jump in `Room.Leave`. Apply the mechanical edits together after the membership and queue changes (#123).
 - **Type mismatch diagnostics (2026-12-19).** Passing a `geometry.Vec3` to `geometry.raster.Mat4.Direction` correctly raises E0301 but prints `expected Vec3, found Vec3`. Qualify the module names when the short type names collide. Reproduce with `TestGeometryKitClient/mixed` in `std/kit_geometry_test.go`.
 - The effect checker reports `E0610` for `noalloc` on telemetry updates through `std.atomic.Spin.Lock`. The first unresolved body is `Atomic.Cas` in `std/core/core_spin.mk`. A contended lock can also reach the platform yield hook. Prove both paths, including custom freestanding hooks, before promising a static effect. The telemetry budget tests measure requests to the supplied allocator.
 - **Pack style (2026-12-19).** The canonical pass still finds mechanical changes in 18 existing files under `Dogfoods/pack/src`. Apply those separately and compare the application transcripts (#123).
 - **Procman canonical forms (2026-12-19).** The canonical pass reports prior forms in ten files including the process report and status client. Keep these mechanical rewrites separate from configuration and platform reporting. Check identical outputs after a second pass (#123).
-- **Orderbook style (2026-12-19).** The canonical fixer still proposes changes in 18 orderbook files, including unrelated parser paths. Apply them after the price and selection changes and compare all orderbook cases (#113).
 - **C objects.** `cobjSaveTemps` treats the operand of an unlisted separate-argument option as a driver option: `-Xlinker --save-temps` takes the saved-temps path. The object is unchanged. Found 2026-12-03.
 - **Types.** A fn type's display string omits its flow clauses, so E0707 and E0312 can print identical signatures for different callbacks. Unmerged work: `slice/3d-tkey`, with open review findings. Found 2026-12-03.
 - **Backends.** Small backend debts, found 2026-12-02:

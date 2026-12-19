@@ -54,6 +54,7 @@ import std.quic
 
 - A `net.MuxListener` returned by `Acceptor(&cfg).Listen(...)` requires a background task driving `listener.Run(io)` to read incoming UDP datagrams and route them to connections.
 - `Mux` connections have no hidden background tasks; `Read`, `Write`, `Open`, `Accept`, `Wait`, and `Close` advance timers, retransmissions, and ACKs cooperatively.
+- On loss, the sender walks the sorted acknowledged and lost byte ranges together for STREAM and CRYPTO data. The walk uses constant scratch space. Splitting a range can grow the lost list, and insertions and removals can move the remaining entries.
 - On the server, at most 64 unaccepted handshakes queue (`Accept` expiry tracks the handshake limit); stateless resets are capped at 64/sec, out-of-order `CRYPTO` buffers at 64 KiB per space, and ACK gap lists at 32 ranges.
 
 ## Errors

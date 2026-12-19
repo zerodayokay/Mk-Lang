@@ -1,7 +1,8 @@
 // Why: scopes, tasks, unsafe, extern and variadics carry check's Send,
 // Share and unsafe rules, which guard against data races and raw access.
 // What: TestE1101, TestE1102_TwoSitesOneModule, TestE1103, TestE1001 to
-// TestE1003, TestScopeErrors, TestScopeLayout, TestE1101_RawAndPacked.
+// TestE1003, TestScopeErrors, TestScopeInCleanup, TestScopeLayout,
+// TestE1101_RawAndPacked.
 // How: checks small bodies and compares the diagnostic codes.
 
 package check
@@ -114,6 +115,40 @@ func TestScopeErrors(t *testing.T) {
 		{"a value result under Scope", scopeErrSrc + "Run(io: Io) {\n\tscope s := io.Scope() {\n\t\ts.go Count()\n\t}\n}\n", "E0301@20:8"},
 		{"fallible task under Scope", scopeErrSrc + "Run(io: Io) {\n\tscope s := io.Scope() {\n\t\ts.go Clear()\n\t}\n}\n", "E0301@20:8"},
 		{"accepted", scopeErrSrc + "Run(io: Io): (E1 | E2)!void {\n\ttry scope s := io.ScopeOf[E1 | E2]() {\n\t\ts.go Clear()\n\t\ts.go Both()\n\t}\n}\n", ""},
+	})
+}
+
+func TestScopeInCleanup(t *testing.T) {
+	t.Parallel()
+	const scope = "scope s := io.ScopeOf[OutOfMemory]() { s.Cancel() }"
+	for _, cleanup := range []string{"defer", "onerr"} {
+		start := "test \"guard\" {\n\tio := Io()\n\t" + cleanup + " {\n\t\t"
+		const end = "\n\t}\n}\n"
+		t.Run(cleanup+" try", func(t *testing.T) {
+			b := checkBody(t, newWorld(t, true), "E0806@4:3", start+"try "+scope+end)
+			d := b.bodyDiags(t)[0]
+			if fact(d, "token") != "try" || d.At.End-d.At.Start != 3 {
+				t.Fatalf("want E0806 on the try token, got %+v", d)
+			}
+		})
+		t.Run(cleanup+" missing try", func(t *testing.T) {
+			b := checkBody(t, newWorld(t, true), "E0802@4:14", start+scope+end)
+			d := b.bodyDiags(t)[0]
+			if len(d.Fixes) != 0 || len(d.Alternatives) == 0 {
+				t.Fatalf("want an alternative to try in a cleanup, got %+v", d)
+			}
+		})
+		runBodyCases(t, []bodyCase{
+			{cleanup + " plain", start + "scope s := io.Scope() { s.Cancel() }" + end, ""},
+			{cleanup + " callback", start + "f := fn(ctx: Io): OutOfMemory!void {\n\t\t\ttry scope s := ctx.ScopeOf[OutOfMemory]() { s.Cancel() }\n\t\t}\n\t\tf(io) else {}" + end, ""},
+		})
+	}
+	t.Run("outside cleanup", func(t *testing.T) {
+		b := checkBody(t, newWorld(t, true), "E0802@2:13", "F(io: Io): OutOfMemory!void {\n\t"+scope+"\n}\n")
+		d := b.bodyDiags(t)[0]
+		if len(d.Fixes) != 1 || len(d.Fixes[0].Edits) != 1 || d.Fixes[0].Edits[0].Text != "try " {
+			t.Fatalf("want a try insertion, got %+v", d)
+		}
 	})
 }
 

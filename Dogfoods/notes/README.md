@@ -55,6 +55,7 @@ Any other method on a known path is 405 with `Allow`; an unknown path is 404; a 
 - The JSON types get their codecs from `gen json.Codec`; a PATCH body is read as a `json.DomValue` and checked member by member.
 - JSON responses vary on `Accept-Encoding`. Without that field the response is uncompressed. Otherwise the higher weight wins. A tie favors gzip at 256 bytes or more and the uncoded body below that size. A malformed preference gets 400. Refusing both encodings gets 406. Both decisions precede any write to the database.
 - One row per note, with its tags sorted and joined by spaces, so a note and its tags change in one statement.
+- `GET /stats` copies each distinct tag once from SQLite into a scratch arena. The size of the resulting `Set[str]` gives the tag count.
 
 ## Limits
 
@@ -70,6 +71,10 @@ The standard-library lines this program uses, as `doc/reference.md` lists them; 
 
 ```
 Arena.Sub(&self): OutOfMemory!Arena
+Set[T].New(a: &Arena): Set[T]
+Set[T].Add(mut self, x: T into self): OutOfMemory!bool
+Set[T].Has(&self, x: &T): bool
+Set[T].Len(&self): int
 str.FromC(p: *u8): str
 
 // std.json. DomValue, DomMember, Decoder, DecodeOptions and Error below are json.DomValue, json.DomMember, json.Decoder, json.DecodeOptions and json.Error

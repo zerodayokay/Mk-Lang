@@ -48,7 +48,11 @@ The commands do the same work from a pipe:
 
 `--zone local|utc|+HH:MM` sets how times show; `--transcript FILE` writes one line per terminal event. Exit codes: 0 done, 1 failed, 2 bad usage, 3 over the `--mem` budget, 124 past `--timeout`, 130 interrupted.
 
+Run `fm --options` to see the parser's limits and defaults. For Bash, `complete -W "$(fm --completions)" fm` enables completion of command and option names. Single-dash names remain paths because fm declares no short aliases. Use `--` to pass a path beginning with two dashes.
+
 ## Design
+
+- `gen cli.Options` checks the table in [flags.mk](src/flags/flags.mk) and generates the parser for the terminal and batch modes. The first positional word selects a known command or becomes the first pane path. Switches accept an explicit `true` or `false`. Invalid values now produce a usage error.
 
 - The UI runs in raw mode on the alternate screen with bracketed paste, mouse and focus reports and the kitty keyboard protocol (`term.Open`); the terminal's modes are restored on every exit.
 - Each event works in a frame arena reset before the next, and every pane rereads its directory (`fs.Walk`, `fs.StatLink`), so what fm shows is never older than the last key.
@@ -73,6 +77,8 @@ The cases in `cases/` cover the commands, bad options and zones, the `--mem` bud
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.
 
 ```
+// std.cli
+cli.Options(g: mut Gen, t: Type, rules: []Option)
 // std.fs
 fs.Walk(h: &Heap, io: Io, root: str): fs.Error|OutOfMemory!Walker from h
 Walker.Next(mut self, a: &Arena, io: Io): fs.Error|OutOfMemory!?WalkEntry from a

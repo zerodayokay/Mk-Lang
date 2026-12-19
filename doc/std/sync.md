@@ -28,7 +28,7 @@ import std.sync
 | Task | Use |
 |---|---|
 | Share a value that many read and few write | `RwLock[T]`: `Lock` to write, `LockRead` to read |
-| Let at most n tasks do something at once | `Semaphore`: `Acquire`, `TryAcquire`, `Release` |
+| Bound work in flight | `Semaphore.AcquirePermit`, `Semaphore.TryAcquirePermit`, `Permit.Release` |
 | Wake a task when something happened | `Notify`: `Wait`, `NotifyOne`, `NotifyAll` |
 | Make n tasks meet at the end of each round | `Barrier`: `Wait` |
 | Build a value once, on first use, for every task | `Once[T]`: `Get` |
@@ -50,11 +50,53 @@ Writers are not starved. A waiting writer turns new readers away. The readers an
 
 ## Semaphore
 
-A `Semaphore` holds a count of permits. `Acquire(io, n)` waits until `n` are free and takes them; `Release(n)` gives `n` back and needs no `Io`; `TryAcquire(n)` takes `n` only when they are free, and never waits.
+A `Semaphore` holds a count of free permits. Use one per job or take several together to charge for its size. `AcquirePermit(io, n)` waits for all `n` and returns one linear `Permit`. `TryAcquirePermit(n)` returns `none` immediately when the request cannot be granted and leaves the count unchanged.
 
-- A free permit goes to whichever task finds it. A waiter that has waited 1 ms and still finds too few starves. From then on permits go to the waiters in arrival order, and nobody takes one past them, so smaller requests never starve a large one. `TryAcquire` returns false while a waiter starves.
-- A cancelled `Acquire` holds no permit: what it was given while it waited goes to the next waiters.
-- A `Semaphore` holds at most 2^60 - 1 free permits; more is the overflow panic. An `n` below 0 panics. A request for more permits than will ever be released waits until it is cancelled, and so does every request queued behind it.
+The permit borrows its semaphore. Move it to a [worker](#limit-work-in-flight) or write `defer p.Release()` where you acquire it. Release returns the full weight once, even on an early return or error. It takes no `Io` and works in a cancelled scope. A permit holds one reference and one `int`. Taking and returning it allocate nothing and take constant work apart from waiting and contention.
+
+```mk
+// verdict: ok
+import std.sync
+
+// Charge the bytes in concurrent writes. Return false without writing
+// when this block would exceed the shared budget.
+TryWrite(budget: &sync.Semaphore, w: mut Writer, block: []u8): WriteError!bool {
+    p := budget.TryAcquirePermit(block.Len()) else return false
+    defer p.Release()
+    try w.Bytes(block)
+    return true
+}
+```
+
+- **Cancellation.** `AcquirePermit` checks cancellation first, even at weight zero. A `Canceled` result owns nothing and any partial grant goes back to the semaphore. If a handoff completes before cancellation wins, the caller gets the permit and must release it. `TryAcquirePermit` never checks cancellation. Both calls return a linear permit on a successful zero-weight request.
+- **Order.** A new arrival can take available permits ahead of a queued task. Once a waiter has waited 1 ms and loses a retry, subsequent releases fill its request first, even in parts. During that handoff, a positive `TryAcquirePermit` returns `none`. A request larger than all the permits that will ever be released can block later waiters until it is cancelled.
+- **Manual counts.** Use `Acquire(io, n)`, `TryAcquire(n)` and `Release(n)` for protocols that transfer counts independently, such as one task signalling another. These follow the same ordering rules. Never call `Release(n)` to return a linear permit. It adds capacity while the permit still owes its own release. Negative weights panic and more than 2^60 - 1 free permits is an overflow.
+
+The compiler rejects a missing or repeated release and a permit that would outlive its semaphore.
+
+```mk
+// verdict: reject E0402 E0401 E0603
+import std.sync
+
+Forget(io: Io, s: &sync.Semaphore, early: bool): Canceled!void {
+    p := try s.AcquirePermit(io, 2) // <- E0402
+    if early {
+        return
+    }
+    p.Release()
+}
+
+Twice(s: &sync.Semaphore) {
+    p := s.TryAcquirePermit(1) else return
+    p.Release()
+    p.Release() // <- E0401
+}
+
+Escape(): ?sync.Permit {
+    s := sync.Semaphore.New(2)
+    return s.TryAcquirePermit(2) // <- E0603
+}
+```
 
 ## Notify
 
@@ -250,20 +292,17 @@ struct Counts {
     done: atomic.AtomicInt
 }
 
-Job(io: Io, slots: &sync.Semaphore, c: &Counts) {
-    slots.Acquire(io, 1) else { // wait for a free slot
-        return // Canceled: no permit is held
-    }
+Job(io: Io, slot: sync.Permit, c: &Counts) {
+    defer slot.Release()
     if c.busy.Add(1) > 3 { // Add returns the new value
         _ = c.over.Add(1)
     }
-    io.Sleep(time.Millis(10)) else {}
-    _ = c.busy.Add(-1)
+    defer { _ = c.busy.Add(-1) }
+    io.Sleep(time.Millis(10)) else return
     _ = c.done.Add(1)
-    slots.Release(1) // takes no Io and cannot fail
 }
 
-export Main(sys: &System): WriteError!void {
+export Main(sys: &System): Canceled|WriteError!void {
     slots := sync.Semaphore.New(3) // three jobs at a time
     c := Counts(
         busy: atomic.AtomicInt.New(0),
@@ -272,7 +311,8 @@ export Main(sys: &System): WriteError!void {
     )
     scope s := sys.io.Scope() {
         for _ in 0..12 {
-            s.go Job(sys.io, &slots, &c)
+            slot := try slots.AcquirePermit(sys.io, 1)
+            s.go Job(sys.io, slot, &c) // the worker now owes the release
         }
     }
     try sys.Print("jobs done: {n}\n", (n: c.done.Load()))
@@ -603,6 +643,27 @@ export Once[T].New(): Once[T]
 A Once with no value yet. It allocates nothing, so it can initialize a
 `var` global.
 
+### `Permit`
+
+```
+export linear view struct Permit
+```
+
+A reservation of n permits on one Semaphore. It borrows the semaphore
+and can move to another task. Call Release exactly once, even for a
+reservation of zero. It holds one reference and one int.
+
+### `Permit.Release`
+
+```
+export Permit.Release(self)
+```
+
+Returns the full reservation to its original semaphore, consuming the
+permit. Takes no Io and cannot be cancelled. As with Semaphore.Release,
+exceeding 2^60 - 1 free permits panics with code 1.
+O(1) besides contention. Allocates nothing.
+
 ### `ReadGuard`
 
 ```
@@ -786,6 +847,21 @@ with code 8. A request for more permits than will ever be released
 waits until cancelled, and while it is first in the queue so does every
 request queued behind it. It allocates nothing.
 
+### `Semaphore.AcquirePermit`
+
+```
+export Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self
+```
+
+- Flows: The result borrows from self.
+- Errors: Canceled
+
+Takes n permits with Acquire's ordering and cancellation rules. On
+success the caller owes one Permit.Release(), even if cancellation
+arrives after the grant. Canceled leaves no permits held. Zero still
+checks cancellation. A negative n panics with code 8.
+O(1) besides waiting and contention. Allocates nothing.
+
 ### `Semaphore.New`
 
 ```
@@ -818,6 +894,19 @@ Takes n permits and returns true if they are free and no waiter
 starves; otherwise returns false and takes nothing. It never waits,
 takes no Io and is not a cancellation point. An n of 0 is true; an n
 below 0 panics with code 8. O(1); allocates nothing.
+
+### `Semaphore.TryAcquirePermit`
+
+```
+export Semaphore.TryAcquirePermit(&self, n: int): ?Permit from self
+```
+
+- Flows: The result borrows from self.
+
+Takes n permits immediately under TryAcquire's rules or returns none
+without taking any. A zero weight succeeds. A negative n panics with
+code 8. Takes no Io and never checks cancellation.
+O(1) besides contention. Allocates nothing.
 
 ### `Shared`
 

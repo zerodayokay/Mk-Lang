@@ -1,12 +1,11 @@
-// Why: searching many files is parallel work whose output must not depend
-// on which task finishes first.
-// What: Run, Tuning and Totals, and the stats table.
-// How: a feeder task hands out file indexes through a channel, search tasks
-// take them, at most max_open files are open at once, and this task prints
-// each report in file order; a small file is read in one call, a larger one
-// sniffed for binary first.
+// Why: searches run in parallel, but output follows the walk order.
+// What: Run, Tuning and Totals, the search workers and the stats table.
+// How: the printer dispatches a window of files and reuses each slot only
+// after emitting its last page. Workers release the open-file permit
+// before they search or wait for output.
 
 import std.fs
+import std.math
 import std.simd
 import std.sync
 import std.text
@@ -46,24 +45,6 @@ export struct Totals {
     export failed: int
 }
 
-// What searching one file produced, sent from a search task to the printer
-struct Report {
-    index: int
-    out: HeapText
-    err: HeapText
-    sum: search.Summary
-    binary: bool
-    failed: bool
-}
-
-impl Free for Report {
-    Free(self, a: &Alloc) {
-        Report(out, err, ..) := self
-        out.Free(a)
-        err.Free(a)
-    }
-}
-
 // One matching file's line for the table that `stats` prints
 struct Row {
     export name: str
@@ -71,62 +52,57 @@ struct Row {
     export matches: int
 }
 
-/// Searches every file of `files` in parallel tasks and writes their reports
-/// to `out` and `err` in the order of `files`, whatever order the tasks finish
-/// in, so the output is the same on any number of carriers. A feeder task hands
-/// out file indexes through a channel, `tune.threads` tasks search, at most
-/// `tune.max_open` files are open at once, and this task prints. With `quiet`,
-/// the first match cancels the rest. O(total bytes); each task allocates in an
-/// arena of its own, and reports wait in a heap map until their turn.
-export Run(a: &Arena, heap: &Heap, io: Io, files: []walk.Source, m: &search.Matcher, cfg: &search.Config, tune: &Tuning, out: mut Writer, err: mut Writer): OutOfMemory|WriteError!Totals *files into a {
-    var totals := Totals(files: files.Len(), matched_files: 0, matched_lines: 0, matches: 0, lines: 0, invalid_lines: 0, skipped_binary: 0, failed: 0)
+/// Searches files in parallel, writing each report to out and err in walk
+/// order. A quiet match cancels the remaining work. A file error counts in
+/// failed and leaves any pages already written visible. Setup or stats
+/// allocation failure returns OutOfMemory, output failure WriteError and
+/// external cancellation Canceled. O(files + search and output), with one
+/// arena per worker, bounded output pages and a stats row per matching file
+/// in a when requested.
+export Run(
+    a: &Arena,
+    heap: &Heap,
+    io: Io,
+    files: []walk.Source,
+    m: &search.Matcher,
+    cfg: &search.Config,
+    tune: &Tuning,
+    out: mut Writer,
+    err: mut Writer,
+): OutOfMemory|WriteError|Canceled!Totals *files into a {
+    return try Parallel(a, heap.Alloc(), heap, io, files, m, cfg, tune, out, err)
+}
+
+// Only the printer allocates and frees the window. Workers borrow its slots.
+Parallel(
+    a: &Arena,
+    h: &Alloc,
+    heap: &Heap,
+    io: Io,
+    files: []walk.Source,
+    m: &search.Matcher,
+    cfg: &search.Config,
+    tune: &Tuning,
+    out: mut Writer,
+    err: mut Writer,
+): OutOfMemory|WriteError|Canceled!Totals *files into a {
+    width := Width(files.Len(), tune.threads)
+    window := try Window.New(h, width)
+    defer window.Free(h)
+    workers := math.Min(width, tune.threads)
+    // Each worker opens at most one file. A larger user limit need not fit
+    // the semaphore's permit counter.
+    gate := sync.Semaphore.New(math.Min(workers, tune.max_open))
+    var totals := Totals(files: files.Len(), ..zero)
     var rows := List[Row].New(a)
-    h := heap.Alloc()
-    jobs := try Chan[int].New(h, 64)
-    defer jobs.Free(h)
-    results := try Chan[Report].New(h, 64)
-    defer results.Free(h)
-    gate := sync.Semaphore.New(tune.max_open)
-    var pending := HeapMap[int, Report].New(h)
-    defer pending.Free(h)
-    var printed := false
-    var next := 0
     scope s := io.Scope() {
-        s.go Feed(io, &jobs, files.Len())
-        for t in 0..tune.threads {
-            _ = t
-            s.go Work(heap, io, files, m, cfg, tune.binary, &jobs, &results, &gate)
+        defer window.jobs.Close()
+        for _ in 0..workers {
+            s.go Work(heap, io, files, m, cfg, tune.binary, &window, &gate)
         }
-        for next < files.Len() {
-            r := results.Recv(io) else {
-                break
-            }
-            if r.index != next {
-                pending.Set(h, r.index, r) else {
-                    r.Free(h)
-                    s.Cancel()
-                    break
-                }
-                continue
-            }
-            onerr r.Free(h)
-            printed = try Deliver(files, cfg, tune, &r, printed, mut totals, mut rows, out, err)
-            r.Free(h)
-            next += 1
-            for p := pending.Remove(&next) {
-                onerr p.Free(h)
-                printed = try Deliver(files, cfg, tune, &p, printed, mut totals, mut rows, out, err)
-                p.Free(h)
-                next += 1
-            }
-            if cfg.quiet && totals.matched_lines > 0 {
-                s.Cancel()
-                break
-            }
-        }
-        // the loop ends early only when a waiting report could not be stored
-        if next < files.Len() && !(cfg.quiet && totals.matched_lines > 0) {
-            fail OutOfMemory
+        try PrintFiles(io, &window, files, cfg, tune, mut totals, mut rows, out, err)
+        if cfg.quiet && totals.matched_lines > 0 {
+            s.Cancel()
         }
     }
     if tune.stats {
@@ -135,133 +111,202 @@ export Run(a: &Arena, heap: &Heap, io: Io, files: []walk.Source, m: &search.Matc
     return totals
 }
 
-// Prints one file's report in its turn.
-Deliver(files: []walk.Source, cfg: &search.Config, tune: &Tuning, r: &Report, printed: bool, totals: mut Totals, rows: mut List[Row], out: mut Writer, err: mut Writer): OutOfMemory|WriteError!bool *files into rows {
-    try err.Str(r.err.Str())
-    if r.failed {
-        totals.failed += 1
-        return printed
-    }
-    if r.binary {
-        totals.skipped_binary += 1
-        return printed
-    }
-    totals.lines += r.sum.lines
-    totals.invalid_lines += r.sum.invalid_lines
-    if r.sum.invalid_lines > 0 && !cfg.quiet {
-        try Print(err, "mgrep: {name}: lines skipped as not UTF-8: {n}\n", (name: files[r.index].name, n: r.sum.invalid_lines))
-    }
-    if r.sum.matched_lines > 0 {
-        totals.matched_files += 1
-        totals.matched_lines += r.sum.matched_lines
-        totals.matches += r.sum.matches
-        if tune.stats {
-            try rows.Push(Row(name: files[r.index].rel, lines: r.sum.matched_lines, matches: r.sum.matches))
+// At most width jobs have been sent but not printed. The jobs channel
+// holds width indexes, so refilling it cannot block on a worker waiting
+// for the printer. No job beyond the quiet match is printed.
+PrintFiles(
+    io: Io,
+    window: &Window,
+    files: []walk.Source,
+    cfg: &search.Config,
+    tune: &Tuning,
+    totals: mut Totals,
+    rows: mut List[Row],
+    out: mut Writer,
+    err: mut Writer,
+): OutOfMemory|WriteError|Canceled!void *files into rows {
+    var sent := 0
+    var printed := false
+    // A failed search can leave a visible prefix. Finish that line only
+    // when another report or the stats table actually follows it.
+    var open_line := false
+    for next in 0..files.Len() {
+        for sent < files.Len() && sent - next < window.slots.Len() {
+            window.jobs.Send(io, sent) else fail Canceled
+            sent += 1
+        }
+        slot := window.At(next)
+        var first := true
+        for {
+            try slot.ready.Wait(io)
+            g := try slot.page.Lock(io)
+            onerr g.Unlock()
+            p := g.Ref()
+            if end := p.end {
+                try Record(&files[next], cfg, tune, end, totals, rows, err)
+            }
+            if p.n > 0 {
+                if first && printed {
+                    if open_line {
+                        try out.Str("\n")
+                    }
+                    try Separate(cfg, out)
+                }
+                try out.Bytes(p.data[..p.n])
+                open_line = p.data[p.n - 1] != b'\n'
+                first = false
+                printed = true
+            }
+            last := p.end.IsSome()
+            g.Unlock()
+            if last {
+                break
+            }
+            slot.drained.NotifyOne()
+        }
+        if cfg.quiet && totals.matched_lines > 0 {
+            break
         }
     }
-    body := r.out.Str()
-    if body.Len() == 0 {
-        return printed
-    }
-    if printed && cfg.heading {
+    if tune.stats && open_line {
         try out.Str("\n")
-    } else if printed && (cfg.before > 0 || cfg.after > 0) && !cfg.count && !cfg.files_only {
+    }
+}
+
+Separate(cfg: &search.Config, out: mut Writer): WriteError!void {
+    if cfg.heading {
+        try out.Str("\n")
+    } else if (cfg.before > 0 || cfg.after > 0) && !cfg.count && !cfg.files_only {
         try out.Str("--\n")
     }
-    try out.Str(body)
-    return true
 }
 
-// Hands out the index of every file, then closes the channel.
-Feed(io: Io, jobs: &Chan[int], n: int) {
-    defer jobs.Close()
-    for i in 0..n {
-        jobs.Send(io, i) else {
+Record(
+    file: &walk.Source,
+    cfg: &search.Config,
+    tune: &Tuning,
+    r: Report,
+    totals: mut Totals,
+    rows: mut List[Row],
+    err: mut Writer,
+): OutOfMemory|WriteError!void *file into rows {
+    sum := match r {
+        .NoArena {
+            try Print(err, "mgrep: {file.name}: out of memory\n", (file))
+            totals.failed += 1
             return
+        }
+        .Failed(e) {
+            try Print(err, "mgrep: {file.name}: {e}\n", (file, e))
+            totals.failed += 1
+            return
+        }
+        .Binary {
+            totals.skipped_binary += 1
+            return
+        }
+        .Searched(sum) { sum }
+    }
+    totals.lines += sum.lines
+    totals.invalid_lines += sum.invalid_lines
+    if sum.invalid_lines > 0 && !cfg.quiet {
+        try Print(
+            err,
+            "mgrep: {file.name}: lines skipped as not UTF-8: {sum.invalid_lines}\n",
+            (file, sum),
+        )
+    }
+    if sum.matched_lines > 0 {
+        totals.matched_files += 1
+        totals.matched_lines += sum.matched_lines
+        totals.matches += sum.matches
+        if tune.stats {
+            try rows.Push(Row(name: file.rel, lines: sum.matched_lines, matches: sum.matches))
         }
     }
 }
 
-// A search task: takes file indexes until the channel closes, and sends one report for each.
-Work(heap: &Heap, io: Io, files: []walk.Source, m: &search.Matcher, cfg: &search.Config, binary: bool, jobs: &Chan[int], results: &Chan[Report], gate: &sync.Semaphore) {
-    h := heap.Alloc()
+Work(
+    heap: &Heap,
+    io: Io,
+    files: []walk.Source,
+    m: &search.Matcher,
+    cfg: &search.Config,
+    binary: bool,
+    window: &Window,
+    gate: &sync.Semaphore,
+) {
     var arena := Arena.New(heap) else {
-        // no arena: each file still gets its report, so the printer never waits forever
+        // Every job still needs a last page, even without scratch space.
         for {
-            i := jobs.Recv(io) else {
-                return
-            }
-            r := Failed(h, i, files[i].name, "out of memory")
-            results.Send(io, r) else {
-                r.Free(h)
-                return
-            }
+            i := window.jobs.Recv(io) else return
+            window.At(i).Publish(io, b"", some(Report.NoArena)) else return
         }
     }
     defer arena.Free()
+    var buf: [PageBytes]u8 = [0; PageBytes]
     for {
-        i := jobs.Recv(io) else {
-            return
-        }
-        r := One(&arena, h, io, &files[i], i, m, cfg, binary, gate)
+        i := window.jobs.Recv(io) else return
+        slot := window.At(i)
+        One(&arena, io, &files[i], m, cfg, binary, gate, slot, mut buf[..]) else return
         arena.Reset()
-        results.Send(io, r) else {
-            r.Free(h)
-            return
-        }
     }
 }
 
-// A report that says only that the file could not be searched.
-Failed(h: &Alloc, index: int, name: str, why: str): Report from h {
-    var e := HeapText.New(h)
-    _ = e.Push(h, "mgrep: ") else {}
-    _ = e.Push(h, name) else {}
-    _ = e.Push(h, ": ") else {}
-    _ = e.Push(h, why) else {}
-    _ = e.Push(h, "\n") else {}
-    return Report(index: index, out: HeapText.New(h), err: e, sum: search.Summary(matched_lines: 0, matches: 0, lines: 0, invalid_lines: 0), binary: false, failed: true)
-}
-
-// Searches one file into a report, under the open-file gate.
-One(a: &Arena into a, h: &Alloc, io: Io, src: &walk.Source, index: int, m: &search.Matcher, cfg: &search.Config, binary: bool, gate: &sync.Semaphore): Report from h {
-    // a free permit is taken without suspending; otherwise wait for one
-    if !gate.TryAcquire(1) {
-        gate.Acquire(io, 1) else {
-            return Failed(h, index, src.name, "Canceled")
-        }
+// A report that fits the writer's buffer takes just one publication. On
+// failure discard the unfinished page and report the error in its place.
+One(
+    a: &Arena,
+    io: Io,
+    src: &walk.Source,
+    m: &search.Matcher,
+    cfg: &search.Config,
+    binary: bool,
+    gate: &sync.Semaphore,
+    slot: &Slot,
+    buf: mut []u8,
+): Canceled!void {
+    data := ReadFile(a, io, src, binary, gate) else e {
+        try slot.Publish(io, b"", some(Report.Failed(e)))
+        return
     }
-    data := Load(a, io, src, binary) else e {
-        gate.Release(1)
-        why := a.Fmt("{e}", (e)) else { "out of memory" }
-        return Failed(h, index, src.name, why)
-    }
-    gate.Release(1)
     bytes := data else {
-        var r := Failed(h, index, src.name, "")
-        r.binary = true
-        r.failed = false
-        r.err.Clear()
-        return r
+        try slot.Publish(io, b"", some(Report.Binary))
+        return
     }
-    var text := Text.New(a)
-    var w := text.Writer()
+    var dst := Output(io, slot, buf, n: 0)
+    var empty: [0]u8 = []
+    var w := (&Pages).Writer(mut dst, mut empty[..])
     sum := search.Search(a, m, cfg, src.name, bytes, mut w) else e {
-        why := a.Fmt("{e}", (e)) else { "out of memory" }
-        return Failed(h, index, src.name, why)
+        try slot.Publish(io, b"", some(Report.Failed(e)))
+        return
     }
-    var out := HeapText.New(h)
-    out.Push(h, text.Str()) else {
-        out.Free(h)
-        return Failed(h, index, src.name, "out of memory")
+    try slot.Publish(io, dst.buf[..dst.n], some(Report.Searched(sum)))
+}
+
+ReadFile(
+    a: &Arena,
+    io: Io,
+    src: &walk.Source,
+    binary: bool,
+    gate: &sync.Semaphore,
+): fs.Error|ReadError|Changed|OutOfMemory!?[]u8 from a {
+    if !gate.TryAcquire(1) {
+        try gate.Acquire(io, 1)
     }
-    return Report(index: index, out: out, err: HeapText.New(h), sum: sum, binary: false, failed: false)
+    defer gate.Release(1)
+    return try Load(a, io, src, binary)
 }
 
 // Reads a whole file into `a`, or gives none for a binary file that is not wanted.
 // A small file is read in one call; a larger one is sniffed with ReadAt first, so
 // a binary file is skipped after reading SniffBytes of it.
-Load(a: &Arena, io: Io, src: &walk.Source, binary: bool): fs.Error|ReadError|Changed|OutOfMemory!?[]u8 from a {
+Load(
+    a: &Arena,
+    io: Io,
+    src: &walk.Source,
+    binary: bool,
+): fs.Error|ReadError|Changed|OutOfMemory!?[]u8 from a {
     if src.size <= SmallFile {
         bytes := try fs.ReadBytes(a, io, src.path)
         if !binary && IsBinary(bytes) {
@@ -313,7 +358,11 @@ Table(rows: []Row, totals: &Totals, out: mut Writer): WriteError!void {
         try Pad(out, r.name, widest)
         try Print(out, " {r.lines:>7} {r.matches:>8}\n", (r))
     }
-    try Print(out, "{totals.matched_files} of {totals.files} files matched, {totals.matched_lines} lines, {totals.matches} matches, {totals.lines} lines searched\n", (totals))
+    try Print(
+        out,
+        "{totals.matched_files} of {totals.files} files matched, {totals.matched_lines} lines, {totals.matches} matches, {totals.lines} lines searched\n",
+        (totals),
+    )
     if totals.skipped_binary > 0 {
         try Print(out, "binary files skipped: {totals.skipped_binary}\n", (totals))
     }

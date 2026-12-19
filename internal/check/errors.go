@@ -72,14 +72,15 @@ func (u *unit) failStmt(s *ast.FailStmt) {
 	u.setCovers(s.Span(), "fail", ty.Errors)
 }
 
-// setCovers is E0801: the errors of es that the enclosing
-// function's set lacks. A test's try and fail are not checked; a const or
-// global initializer cannot fail.
+// setCovers reports E0801 for errors the enclosing function's set lacks.
+// A test infers its set here, once per checked fields-loop copy and with
+// each fn literal in its own unit. A const or global initializer cannot fail.
 func (u *unit) setCovers(at source.Span, tok string, es types.ErrorSetID) {
 	if u.inContract {
 		return // a try or fail in a predicate is E0101 (contractForm)
 	}
 	if _, ok := u.b.Node.(*ast.TestItem); ok {
+		u.b.TestErrors = u.tab.Union(u.b.TestErrors, es)
 		return
 	}
 	if u.sig == nil {

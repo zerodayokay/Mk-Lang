@@ -30,9 +30,7 @@ struct Env {
 
 // A relative path taken from env.root, or `p` as it is.
 Env.At(&self, p: str): OutOfMemory!str from self.arena, p {
-    root := self.root else {
-        return p
-    }
+    root := self.root else return p
     if p.StartsWith("/") || p.StartsWith("\\") || (p.Len() >= 2 && p.Byte(1) == b':') {
         return p
     }
@@ -45,7 +43,7 @@ Exec(env: &Env, args: &Args, input: mut Reader, out: mut Writer): CmdError!void 
     w := args.words[..]
     p0 := if w.Len() > 0 { try env.At(w[0]) } else { "" }
     p1 := if w.Len() > 1 { try env.At(w[1]) } else { "" }
-    match args.command {
+    match args.Command() {
         "ls" {
             try Want(w, 1)
             try ListTree(env, args, p0, out)
@@ -108,7 +106,12 @@ Want(words: []str, n: int): Usage!void {
 }
 
 // Reads one line for a question and says whether it was yes.
-Confirm(env: &Env, question: str, input: mut Reader, out: mut Writer): ReadError|WriteError|OutOfMemory!bool {
+Confirm(
+    env: &Env,
+    question: str,
+    input: mut Reader,
+    out: mut Writer,
+): ReadError|WriteError|OutOfMemory!bool {
     try Print(out, "{question} [y/N] ", (question))
     try out.Flush()
     answer := try input.Line(env.arena) else {
@@ -143,13 +146,21 @@ ListTree(env: &Env, args: &Args, root: str, out: mut Writer): CmdError!void {
             if e.kind == fs.Kind.Dir {
                 w.SkipDir()
             }
-            try rows.Push(Row(key: try SortKey(env.arena, rel), name: name, depth: e.depth, info: info, target: ""))
+            try rows.Push(Row(
+                key: try SortKey(env.arena, rel),
+                name,
+                depth: e.depth,
+                info,
+                target: "",
+            ))
             continue
         }
         name := files.BaseName(p)
         if e.kind == fs.Kind.Dir {
-            if args.depth >= 0 && e.depth >= args.depth {
-                w.SkipDir()
+            if bound := args.depth {
+                if e.depth >= bound {
+                    w.SkipDir()
+                }
             }
             if s := args.skip {
                 if name == s {
@@ -160,7 +171,7 @@ ListTree(env: &Env, args: &Args, root: str, out: mut Writer): CmdError!void {
         info := try fs.StatLink(env.io, p)
         target := if info.kind == fs.Kind.Link { try fs.ReadLink(env.arena, env.io, p) } else { "" }
         key := try SortKey(env.arena, p[root.Len()..])
-        try rows.Push(Row(key: key, name: name, depth: e.depth, info: info, target: target))
+        try rows.Push(Row(key, name, depth: e.depth, info, target))
     }
     w.Close()
     rows.Sort(fn(x: &Row, y: &Row): bool { return x.key < y.key })
@@ -223,9 +234,7 @@ ViewFile(env: &Env, args: &Args, path: str, out: mut Writer): CmdError!void {
     var index := HeapList[pager.Span].New(al)
     onerr index.Free(al)
     for s in pager.Wrap(body, args.width) {
-        index.Push(al, s) else {
-            fail Budget
-        }
+        index.Push(al, s) else fail Budget
     }
     for s in &index {
         try out.Str(body[s.start..s.end])
@@ -236,7 +245,15 @@ ViewFile(env: &Env, args: &Args, path: str, out: mut Writer): CmdError!void {
 
 // cp: a file, a link or a whole tree. Copying a file over one that exists
 // asks first, unless --yes.
-CopyCmd(env: &Env, args: &Args, w: []str, p0: str, p1: str, input: mut Reader, out: mut Writer): CmdError!void {
+CopyCmd(
+    env: &Env,
+    args: &Args,
+    w: []str,
+    p0: str,
+    p1: str,
+    input: mut Reader,
+    out: mut Writer,
+): CmdError!void {
     if !args.yes {
         if Exists(env.io, p1) {
             q := try env.arena.Fmt("overwrite {dst}?", (dst: w[1]))
@@ -247,12 +264,23 @@ CopyCmd(env: &Env, args: &Args, w: []str, p0: str, p1: str, input: mut Reader, o
         }
     }
     done := try files.CopyTree(env.arena, env.heap, env.io, p0, p1)
-    try Print(out, "copied {src}: {f} files, {d} directories, {b} bytes\n", (src: w[0], f: done.files, d: done.dirs, b: done.bytes))
+    try Print(
+        out,
+        "copied {src}: {f} files, {d} directories, {b} bytes\n",
+        (src: w[0], f: done.files, d: done.dirs, b: done.bytes),
+    )
 }
 
 // rm: removes a file, a link or a tree with fs.RemoveAll, after asking,
 // unless --yes. A path that does not exist is NotFound.
-Remove(env: &Env, args: &Args, path: str, at: str, input: mut Reader, out: mut Writer): CmdError!void {
+Remove(
+    env: &Env,
+    args: &Args,
+    path: str,
+    at: str,
+    input: mut Reader,
+    out: mut Writer,
+): CmdError!void {
     info := try fs.StatLink(env.io, at)
     if !args.yes {
         what := if info.kind == fs.Kind.Dir { "directory" } else { "file" }
@@ -281,7 +309,11 @@ Stat(env: &Env, path: str, out: mut Writer): CmdError!void {
         }
     }
     writable := if info.permissions.mode & 0o200 != 0 { "yes" } else { "no" }
-    try Print(out, "name: {n}\nkind: {kind}\nsize: {s}\nwritable: {writable}\nmodified: ", (n: files.BaseName(abs), kind, s: info.size, writable))
+    try Print(
+        out,
+        "name: {n}\nkind: {kind}\nsize: {s}\nwritable: {writable}\nmodified: ",
+        (n: files.BaseName(abs), kind, s: info.size, writable),
+    )
     try clock.WriteWhen(out, info.modified, env.zone)
     try out.Str("\n")
     if info.kind == fs.Kind.Link {
@@ -356,12 +388,8 @@ Unescape(a: &Arena, name: str): CmdError![]u8 from a {
     for i < name.Len() {
         b := name.Byte(i)
         if b == b'\\' && i + 3 < name.Len() && name.Byte(i + 1) == b'x' {
-            hi := HexDigit(name.Byte(i + 2)) else {
-                fail Usage
-            }
-            lo := HexDigit(name.Byte(i + 3)) else {
-                fail Usage
-            }
+            hi := HexDigit(name.Byte(i + 2)) else fail Usage
+            lo := HexDigit(name.Byte(i + 3)) else fail Usage
             out[n] = hi * 16 + lo
             i += 4
         } else {
@@ -405,9 +433,7 @@ Escaped(a: &Arena, bytes: []u8): OutOfMemory!str from a {
             n += 4
         }
     }
-    return str.From(out[..n]) else {
-        return ""
-    }
+    return str.From(out[..n]) else return ""
 }
 
 // One directory's total, filled in by its task.
@@ -417,9 +443,7 @@ struct Total {
 }
 
 DuTask(h: &Heap, io: Io, dir: str, out: mut Total) {
-    u := files.TreeUsage(h, io, dir) else {
-        return
-    }
+    u := files.TreeUsage(h, io, dir) else return
     out.done = true
     out.usage = u
 }
@@ -453,14 +477,16 @@ DiskUsage(env: &Env, args: &Args, dirs: []str, out: mut Writer): CmdError!void {
             try Print(out, "unreadable  {d}\n", (d))
             continue
         }
-        try Print(out, "{b} bytes  {f} files  {n} dirs  {d}\n", (b: t.usage.bytes, f: t.usage.files, n: t.usage.dirs, d))
+        try Print(
+            out,
+            "{b} bytes  {f} files  {n} dirs  {d}\n",
+            (b: t.usage.bytes, f: t.usage.files, n: t.usage.dirs, d),
+        )
     }
 }
 
 // Whether anything, a dangling link included, is at `p`.
 Exists(io: Io, p: str): bool {
-    _ = fs.StatLink(io, p) else {
-        return false
-    }
+    _ = fs.StatLink(io, p) else return false
     return true
 }

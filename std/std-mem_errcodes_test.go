@@ -30,6 +30,7 @@ var stdErrorCodes = []struct {
 	{"std.cli.Invalid", 64638176},
 	{"std.cli.Missing", 1715806407},
 	{"std.cli.Unknown", 1389324631},
+	{"std.cli.UsageError", 1652138991},
 	{"std.compress.Corrupt", 1432811901},
 	{"std.compress.TooLarge", 51772992},
 	{"std.compress.Truncated", 289519659},

@@ -1,7 +1,8 @@
 // Why: a release call given an allocator other than New's must panic before it
 // frees anything.
 // What: TestRwColl_OwnerCheckOfReleaseCalls: HeapDeque's and HeapBTree's
-// FreeEmpty and FreeEach, and HeapBTree.Replace when it needs a node.
+// FreeEmpty and FreeEach, HeapBTree.Replace when it needs a node, and
+// HeapBTree.Ensure on a hit or a miss.
 // How: each mode expects exit 101 with "wrong allocator" (code 12) and no
 // output; a FreeEach release run before the check panics otherwise.
 
@@ -37,6 +38,13 @@ Owner(sys: &System, which: str) {
             }
         }
         u.FreeEach(w, fn(k: int, v: int) { Assert(k < 0 && v < 0) })
+    } else if which == "HeapBTree.Ensure" || which == "HeapBTree.Ensure.present" {
+        var u := coll.HeapBTree[int, int].New(h)
+        defer u.Free(h)
+        if which == "HeapBTree.Ensure.present" {
+            _ = u.Ensure(h, 1, 1).Must()
+        }
+        _ = u.Ensure(w, 1, 2).Must()
     } else if which == "HeapBTree.Replace" {
         var u := coll.HeapBTree[int, int].New(h)
         first := u.Replace(w, 1, 1) else {
@@ -86,6 +94,8 @@ func TestRwColl_OwnerCheckOfReleaseCalls(t *testing.T) {
 		{"HeapDeque.FreeEach", "wrong allocator: HeapDeque.FreeEach"},
 		{"HeapBTree.FreeEmpty", "wrong allocator: HeapBTree.FreeEmpty"},
 		{"HeapBTree.FreeEach", "wrong allocator: HeapBTree.FreeEach"},
+		{"HeapBTree.Ensure", "wrong allocator: HeapBTree.Ensure"},
+		{"HeapBTree.Ensure.present", "wrong allocator: HeapBTree.Ensure"},
 		{"HeapBTree.Replace", "wrong allocator: HeapBTree.Replace"},
 		{"HeapBTree.Replace.present", ""},
 	}
