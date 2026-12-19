@@ -6,7 +6,6 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Medium
 
-- **Lowered style example (2026-12-19).** The lowering corpus cannot check the body of `CountWord` without modeling the type returned by `Map.Entry`. Match the prelude and require the body in the validated output (#103).
 - **C objects (saved temporaries).** With `-save-temps` and source-based coverage (`-fprofile-instr-generate -fcoverage-mapping`), the private unit work path is recorded in the coverage mapping. As a result:
   - objects and link keys differ between two builds of the same package;
   - static-function profile names carry the absolute source path (`__profc_V_\...\x.c_sfn`).
