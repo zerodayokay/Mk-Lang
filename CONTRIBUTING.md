@@ -137,6 +137,16 @@ The gate runs these steps one after another and writes one JSON report:
 
 The quick tier keeps Go's test cache, so a package whose inputs did not change is not run again. `-tier full` runs everything again. `-skip build,fuzz` leaves steps out, and `-only ./internal/borrow` limits the test, linux, timing and fuzz steps to the packages named.
 
+The fuzz step finds `test` blocks that call `testing.Fuzz` or `testing.FuzzSys` directly. Import `std.testing` under its own name. In `std.testing` itself, name the block with a `fuzz_` prefix for a local call. Each Mk run uses the exact test name and must report at least one callback. The report's `execs` counts callbacks, including any that return early.
+
+`-only ./std` includes Mk targets across std and the Go targets of `./std`. To run just one Mk module, skip the Go test, Linux and timing steps and name its directory. Every directory named by `-only` must then contain a fuzz target. The quick tier still skips unchanged inputs. For example, this runs the text-case target when its inputs differ from the last passing run.
+
+```sh
+go run ./tools/gate -skip build,test,linux,corpus,dogfood,timing,apidiff -only ./std/testing -since last-fuzz -fuzztime 15s
+```
+
+The gate runs std targets from `std/` with `--std std.<module>` so they read and save inputs under `std/testdata/fuzz/`. For a plain replay from `std/`, run `mk test --strict --show-output --run fuzz_textcase_bytes --std std.testing` and check for one `fuzz input` line per saved seed.
+
 ### Work directories
 
 `tools/gate`, `tools/dogfood` and `tools/bench` keep their builds, caches, logs and raw results outside the tree, under one work root:

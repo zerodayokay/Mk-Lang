@@ -51,7 +51,7 @@ func TestGateMkFuzzTargets(t *testing.T) {
 		t.Errorf("targets %v, want %v", got, want)
 	}
 	g := &gate{root: root, goExe: "go", fuzzTime: 5 * time.Minute}
-	if argv := strings.Join(g.mkFuzzArgv(want[0]), " "); argv != "go run ./cmd/mk test --fuzz lex { } --fuzztime 5m0s ./pkgs/parser" {
+	if argv := strings.Join(g.mkFuzzArgv(want[0]), " "); argv != "go run ./cmd/mk test --strict --show-output --fuzz lex { } --fuzztime 5m0s ./pkgs/parser" {
 		t.Errorf("argv %s", argv)
 	}
 	aff := mkAffected([]string{"./pkgs/parser", "./tools/one"}, []string{"pkgs/parser/src/lex.mk", "internal/x.go"}, false)
@@ -68,6 +68,156 @@ func TestGateMkFuzzTargets(t *testing.T) {
 	writeGateFiles(t, root, map[string]string{"pkgs/parser/testdata/fuzz/lex { }/seed": "x"})
 	if d2, _ := mkDirDigest(filepath.Join(root, "pkgs", "parser")); d2 == d1 {
 		t.Error("a new corpus file leaves the digest unchanged")
+	}
+}
+
+func TestGateMkFuzzEvidence(t *testing.T) {
+	const good = "    fuzz: 24 calls in 1s, 0 failing runs, 0 inputs saved\n"
+	for _, tc := range []struct {
+		output string
+		calls  int64
+		saved  string
+		status int
+		pass   bool
+	}{
+		{good, 24, "", 0, true},
+		{"    fuzz: 1 call in 1s, 0 failing runs, 0 inputs saved\n", 1, "", 0, true},
+		{"    fuzz: 0 calls in 1s, 0 failing runs, 0 inputs saved\n", 0, "", 0, false},
+		{"    fuzz: 9223372036854775808 calls in 1s, 0 failing runs, 0 inputs saved\n", 0, "", 0, false},
+		{"1 passed, 0 failed\n", 0, "", 0, false},
+		{"mk test: no tests selected\n", 0, "", 1, false},
+		{good, 24, "", 1, false},
+		{"seed 7: mismatch after 2 calls: saved testdata/fuzz/sample/x\n    fuzz: 2 calls in 1s, 1 failing run, 1 input saved\n", 2, filepath.Join("R", "std", "testdata", "fuzz", "sample", "x"), 1, false},
+		{good + good, 48, "", 0, true},
+		{good + "    fuzz: 0 calls in 1s, 0 failing runs, 0 inputs saved\n", 24, "", 0, false},
+	} {
+		g, _ := fakeGate(t, "quick", func([]string) (string, int) { return tc.output, tc.status })
+		ok := g.fuzzOneMk(fuzzTarget{"./std/text", "sample", true})
+		s := g.rep.Steps[0]
+		if ok != tc.pass || s.Fuzz.Execs != tc.calls || s.Fuzz.Crasher != tc.saved || !strings.Contains(s.Command, filepath.Join("R", "std")) {
+			t.Errorf("output %q: ok %v, command %q, result %+v", tc.output, ok, s.Command, s.Fuzz)
+		}
+	}
+	g, _ := fakeGate(t, "quick", func([]string) (string, int) {
+		return "seed 1: panic after 1 call: saved testdata/fuzz/one target/abc\n", 1
+	})
+	if g.fuzzOneMk(fuzzTarget{"./kits/x", "one target", true}) || g.rep.Steps[0].Fuzz.Crasher != filepath.Join("R", "kits", "x", "testdata", "fuzz", "one target", "abc") {
+		t.Errorf("Kit failure: %+v", g.rep.Steps[0])
+	}
+}
+
+func TestGateStdFuzzModule(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeGateFiles(t, root, map[string]string{
+		"std/pkg.mk": "pkg.Package()",
+		"std/a/b/tests.mk": `const history = """
+test "fake"
+"""
+test "history" (sys: &System) { testing.FuzzSys(sys, F) }
+test "comment" { // testing.FuzzSys(sys, F)
+    Assert(true)
+}
+test "string" { _ = "testing.FuzzSys(sys, F)" }
+test "longer" { testing.FuzzSystem(sys, F) }`,
+		"kits/x/pkg.mk": `test "kit" { testing.Fuzz(F) }`,
+	})
+	g := &gate{root: root, goExe: "go", only: []string{"./std"}, fuzzTime: time.Minute}
+	got, err := mkFuzzTargets(root, g.selected)
+	if err != nil || !slices.Equal(got, []fuzzTarget{{"./std/a/b", "history", true}}) {
+		t.Fatalf("targets %v, err %v", got, err)
+	}
+	args := "test --strict --show-output --fuzz history --fuzztime 1m0s --std std.a.b"
+	if argv := strings.Join(g.mkFuzzArgv(got[0]), " "); argv != "go run ../cmd/mk "+args {
+		t.Errorf("argv %s", argv)
+	}
+	g.mkExe = "mk"
+	if argv := strings.Join(g.mkFuzzArgv(got[0]), " "); argv != "mk "+args {
+		t.Errorf("argv %s", argv)
+	}
+	writeGateFiles(t, root, map[string]string{
+		"std/testing/tests.mk": `test "fuzz_local" { Fuzz(F) }
+test "fuzz_system" (sys: &System) { FuzzSys(sys, F) }
+test "self" { Fuzz(Never) }
+test "self_sys" (sys: &System) { FuzzSys(sys, Never) }`,
+		"std/other/tests.mk": `test "fuzz_other" { Fuzz(F) }`,
+	})
+	g.only = []string{"./std/testing"}
+	got, err = mkFuzzTargets(root, g.selected)
+	want := []fuzzTarget{{"./std/testing", "fuzz_local", true}, {"./std/testing", "fuzz_system", true}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("module selection: got %v, want %v, error %v", got, want, err)
+	}
+}
+
+func TestGateMkFuzzName(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeGateFiles(t, root, map[string]string{"kit/main.mk": `test "quote \" \\ \x41" { testing.FuzzSys(sys, F) }`})
+	got, err := mkFuzzTargets(root, func(string) bool { return true })
+	if err != nil || !slices.Equal(got, []fuzzTarget{{"./kit", `quote " \ A`, true}}) {
+		t.Fatalf("escaped name: got %v, error %v", got, err)
+	}
+	writeGateFiles(t, root, map[string]string{"kit/main.mk": `test "" { testing.FuzzSys(sys, F) }`})
+	if _, err := mkFuzzTargets(root, func(string) bool { return true }); err == nil {
+		t.Error("an empty --fuzz name selects plain mode")
+	}
+}
+
+func TestGateMkFuzzSelection(t *testing.T) {
+	g, _ := fakeGate(t, "quick", stepAnswer)
+	g.root = t.TempDir()
+	g.skip["test"], g.skip["linux"], g.skip["timing"] = true, true, true
+	g.only = []string{"./std/a", "./std/missing"}
+	writeGateFiles(t, g.root, map[string]string{
+		"std/pkg.mk":     "pkg.Package()",
+		"std/a/tests.mk": `test "one" { testing.FuzzSys(sys, F) }`,
+	})
+	g.fuzzSteps()
+	if s := g.rep.Steps[0]; s.Status != "fail" || !strings.Contains(s.Reason, "./std/missing") {
+		t.Errorf("a missing module must fail fuzz selection: %+v", s)
+	}
+}
+
+func TestGateStdFuzzDigest(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	g := &gate{root: root, depsCache: map[string][]string{"./cmd/mk": {"./cmd/mk", "./std"}}}
+	writeGateFiles(t, root, map[string]string{"std/testing/tests.mk": "test"})
+	const seed = "std/testdata/fuzz/fuzz_textcase_bytes/seed"
+	owner := g.owner(seed, map[string]string{filepath.Join(root, "std"): "./std"})
+	if owner != "./std" {
+		t.Fatalf("corpus owner = %q", owner)
+	}
+	digests := map[string]string{"./cmd/mk": "compiler", owner: "before"}
+	before, err := g.mkInputDigest("./std/testing", digests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digests[owner] = "after"
+	after, err := g.mkInputDigest("./std/testing", digests)
+	if err != nil || before == after {
+		t.Errorf("corpus change missed: %q to %q, error %v", before, after, err)
+	}
+}
+
+// Check the actual child directory as well as the log's command.
+func TestGateStdFuzzWorkingDir(t *testing.T) {
+	g := realGate(t, t.TempDir(), t.TempDir())
+	writeGateFiles(t, g.root, map[string]string{"std/go.mod": "module example.org/std\n"})
+	dir := filepath.Join(g.root, "std")
+	sp := spec{argv: []string{"go", "env", "GOMOD"}, dir: dir, set: []string{"GOWORK=off", "GO111MODULE=on"}}
+	out, code := g.plain(g.newStep("working directory"), sp)
+	if code != 0 || len(out) != 1 {
+		t.Fatalf("go env GOMOD in %s: status %d, output %q", dir, code, out)
+	}
+	want, err := os.Stat(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.Stat(out[0])
+	if err != nil || !os.SameFile(want, got) {
+		t.Fatalf("go env GOMOD in %s reported %q: %v", dir, out[0], err)
 	}
 }
 
@@ -179,15 +329,30 @@ func TestGateApidiffExtract(t *testing.T) {
 	}
 }
 
-// TestGateMkFuzzTargetsOfTheTree pins the repository's Mk fuzz targets: none
-// (the conformance units that call testing.Fuzz are no targets).
+// Each real registration must reach the gate, including the local call
+// inside std.testing. Its empty-corpus self-tests must stay out.
 func TestGateMkFuzzTargetsOfTheTree(t *testing.T) {
 	t.Parallel()
 	got, err := mkFuzzTargets(filepath.Join("..", ".."), func(string) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 0 {
-		t.Errorf("the tree's Mk fuzz targets: %v", got)
+	want := []fuzzTarget{
+		{"./kits/ecmaregex", "fuzz_ecmaregex_node", true},
+		{"./std/compress", "Brotli: Fuzz target", true},
+		{"./std/compress", "FuzzBrotliMem", true},
+		{"./std/gpu", "FuzzSpirvMem", true},
+		{"./std/testing", "fuzz_textcase_bytes", true},
+		{"./std/window", "fuzz_window_events", true},
+	}
+	for _, target := range want {
+		if !slices.Contains(got, target) {
+			t.Errorf("missing target %+v in %v", target, got)
+		}
+	}
+	for _, target := range got {
+		if target.pkg == "./std/testing" && strings.Contains(target.name, "with no corpus") {
+			t.Errorf("registered an empty-corpus self-test: %+v", target)
+		}
 	}
 }
