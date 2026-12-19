@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Install `httpkit` for content negotiation, conditional requests, byte ranges, resumable transfers, cookies and bounded `multipart/form-data` readers and writers.
 - Use `std.http.Values(headers, name)` to visit separate header lines in order without allocating or joining the values. `Request.Header` still returns the first match.
 - Use `std.testing.CheckAllocations` to exercise each allocation and growing resize with single or persistent failures. It checks final storage after every call and includes retries in the peak.
 - Stream tar and ZIP files through the new `archive` Kit and `pack archive`. Check sizes, paths and final records before accepting a new extraction tree.

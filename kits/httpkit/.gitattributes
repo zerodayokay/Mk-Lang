@@ -1,0 +1,2 @@
+# MIME samples keep the original CRLF delimiters.
+testdata/fuzz/fuzz_form_stream/* binary
