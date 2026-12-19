@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- The `sql` Kit generates typed row decoders, verifies migration history and checks ordered fixtures. PostgreSQL column descriptors expose the scalar type family even for null values.
 - SQL Server queries and stored procedures can stream rows, result boundaries, notices and output parameters under a byte limit. Copy a row to keep it, or finish a partial response to reuse the connection.
 - Redis pipelines can report queued bytes, limit the complete reply sequence with ExecBounded or read one reply at a time with Flush. Command errors remain values in order.
 - PostgreSQL queries can stream rows or byte-limited batches and copy selected rows into another arena. New date and decimal adapters preserve the calendar day and scale. QueryOne and QueryOpt retain at most one row.
