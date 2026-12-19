@@ -6,7 +6,6 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Medium
 
-- **E0701 examples (2026-12-19).** The generated `HeapBTree.Set` notes still suggest `Replace` for an unreleasable key. Match the advice to the key and value cases and check it in the release documentation tests (#122).
 - **Value module tests (2026-12-19).** The exhaustive `std.ascii` byte and pair checks run through `mk test` but have no routine Go runner. Check the other new value modules and count executed Mk blocks when adding the runner (#120).
 - **C objects (saved temporaries).** With `-save-temps` and source-based coverage (`-fprofile-instr-generate -fcoverage-mapping`), the private unit work path is recorded in the coverage mapping. As a result:
   - objects and link keys differ between two builds of the same package;

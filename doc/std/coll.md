@@ -119,6 +119,52 @@ CloseAll(a: &Alloc, files: coll.HeapDeque[fs.File]) {
 }
 ```
 
+The following key owns a label but compares by ID. On the second write, the tree keeps the first label, frees the incoming key and updates the value. If insertion fails, the caller still owns the incoming key.
+
+```mk
+// verdict: ok
+import std.coll
+
+linear struct Key {
+    id: int
+    label: HeapText
+}
+
+impl Ord for Key {
+    Less(&self, other: &Key): bool {
+        return self.id < other.id
+    }
+}
+
+impl Free for Key {
+    Free(self, a: &Alloc) {
+        Key(label, ..) := self
+        label.Free(a)
+    }
+}
+
+export Main(sys: &System): OutOfMemory!void {
+    a := sys.heap.Alloc()
+    var counts := coll.HeapBTree[Key, int].New(a)
+    defer counts.Free(a)
+    for name in ["first", "second"] {
+        var label := HeapText.New(a)
+        label.Set(a, name) else {
+            label.Free(a)
+            fail OutOfMemory
+        }
+        key := Key(id: 7, label)
+        counts.Set(a, key, name.Len()) else {
+            key.Free(a)
+            fail OutOfMemory
+        }
+    }
+    Assert(counts.Len() == 1)
+    Assert(*counts.First().Must().value == 6)
+    Assert(counts.First().Must().key.label.Str() == "first")
+}
+```
+
 The [memory guide](../memory.md#r2-linear-values-are-consumed-exactly-once-on-every-path) has the rule for linear values.
 
 ## Memory and cost
@@ -1540,10 +1586,13 @@ export HeapBTree[K, V].Ensure(
 
 Borrows the value of k mutably, inserting v only if k is absent. A hit
 keeps the stored entry and frees the supplied k and v with a. A linear
-K or V must implement Free (E0701). Panics (code 12) on a different
-allocator. OutOfMemory leaves the tree unchanged, frees any new nodes
-and leaves k and v with the caller. One O(log n) search, no node
-allocation on a hit. A miss reserves nodes as Set does.
+K or V must implement Free (E0701). If only V lacks Free, use GetMut
+to borrow an existing value. Replace installs the new value and returns
+the old one, freeing the incoming key on a hit.
+Panics (code 12) on a different allocator. OutOfMemory leaves the tree
+unchanged, frees any new nodes and leaves k and v with the caller.
+One O(log n) search, no node allocation on a hit. A miss reserves
+nodes as Set does.
 
 ### `HeapBTree.First`
 
@@ -1767,11 +1816,12 @@ export HeapBTree[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self):
 - Errors: OutOfMemory
 
 Stores v under k, as BTree.Set, except that for a present key the old
-value and the given key are freed with a, as HeapMap.Set does. So each
-of K and V must be not linear or Free (E0701 at the call, which names
-Replace). Panics (code 12) when a is not the allocator given to New;
-it checks only when it allocates a node. O(log n); allocates at most
-one node per level.
+value and the given key are freed with a, as HeapMap.Set does. Each
+linear K or V must implement Free (E0701). If only V lacks Free,
+Replace hands the old value back to you. It still frees the incoming
+key. A node allocation checks a against the allocator passed to New
+and panics with code 12 on a mismatch. O(log n), at most one new
+node per level.
 
 ### `HeapBitset`
 

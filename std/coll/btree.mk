@@ -803,11 +803,12 @@ export HeapBTree[K, V].New(a: &Alloc): HeapBTree[K, V] {
 }
 
 /// Stores v under k, as BTree.Set, except that for a present key the old
-/// value and the given key are freed with a, as HeapMap.Set does. So each
-/// of K and V must be not linear or Free (E0701 at the call, which names
-/// Replace). Panics (code 12) when a is not the allocator given to New;
-/// it checks only when it allocates a node. O(log n); allocates at most
-/// one node per level.
+/// value and the given key are freed with a, as HeapMap.Set does. Each
+/// linear K or V must implement Free (E0701). If only V lacks Free,
+/// Replace hands the old value back to you. It still frees the incoming
+/// key. A node allocation checks a against the allocator passed to New
+/// and panics with code 12 on a mismatch. O(log n), at most one new
+/// node per level.
 export HeapBTree[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!void {
     at := TreeLocate(&self.t, &k)
     if at.found {
@@ -858,10 +859,13 @@ export HeapBTree[K, V].Replace(
 
 /// Borrows the value of k mutably, inserting v only if k is absent. A hit
 /// keeps the stored entry and frees the supplied k and v with a. A linear
-/// K or V must implement Free (E0701). Panics (code 12) on a different
-/// allocator. OutOfMemory leaves the tree unchanged, frees any new nodes
-/// and leaves k and v with the caller. One O(log n) search, no node
-/// allocation on a hit. A miss reserves nodes as Set does.
+/// K or V must implement Free (E0701). If only V lacks Free, use GetMut
+/// to borrow an existing value. Replace installs the new value and returns
+/// the old one, freeing the incoming key on a hit.
+/// Panics (code 12) on a different allocator. OutOfMemory leaves the tree
+/// unchanged, frees any new nodes and leaves k and v with the caller.
+/// One O(log n) search, no node allocation on a hit. A miss reserves
+/// nodes as Set does.
 export HeapBTree[K, V].Ensure(
     mut self,
     a: &Alloc,
