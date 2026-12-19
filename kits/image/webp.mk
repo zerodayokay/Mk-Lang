@@ -30,7 +30,7 @@ export DecodeWebp(a: &Arena, data: []u8, limits: Limits): image.Error!image.Imag
     defer tmp.Free()
     pic := try DecodeWebpPayload(&tmp, first.data, first.w, first.h, limits)
     canvas := try a.Slice[u8](file.width * file.height * 4)
-    DrawWebp(canvas, file.width, first, pic, true)
+    DrawWebp(canvas, file.width, &first, pic, true, Zero[FrameRect]())
     return image.Image(
         width: file.width,
         height: file.height,

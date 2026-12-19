@@ -36,7 +36,7 @@ See the [Kits overview](kits.md) for how first-party kits are organized, install
 - [config](../kits/config/README.md) combines typed defaults with TOML, environment variables and command-line arguments.
 - [ecmaregex](../kits/ecmaregex/README.md): ECMA-262 regular expressions over `std.text.wtf8` (`Wtf8`) and `[]u16` code units.
 - [httpkit](../kits/httpkit/README.md) handles multipart forms, content negotiation, conditional requests, cookies and resumable transfers.
-- [image](../kits/image/README.md): zero-`unsafe`, bounded JPEG, GIF, and WebP decoders returning `std.image.Image`.
+- [image](../kits/image/README.md): borrowed GIF and WebP frames, bounded JPEG decoding and PNG delegation through `std.image`.
 - [intl](../kits/intl/README.md): pure-Mk ECMA-402 internationalization (locales, collation, plurals, numbers, dates, calendars, relative time, lists, display names, segmentation).
 - [mssql](../kits/mssql/README.md): SQL Server TDS 7.4/8.0 client with TDS-encapsulated & strict TLS, `sp_executesql`, `CallProc`, transactions, pooling, and Windows Named Pipes / SSPI.
 - [pg](../kits/pg/README.md): pure-Mk, zero-`unsafe` PostgreSQL v3.0 client with SCRAM-SHA-256, `SSLRequest` TLS, LRU statement cache, binary codecs, pipelining, `COPY`, `LISTEN`/`NOTIFY`, and pooling.

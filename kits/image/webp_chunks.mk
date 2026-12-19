@@ -186,15 +186,24 @@ DecodeWebpPayload(
 
 // Both the still and sequential paths use an RGBA canvas for partial
 // frames. RGB sources are opaque. First frames replace transparent black.
-DrawWebp(canvas: mut []u8, width: int, f: WebpFrame, pic: image.Image, first: bool) {
+DrawWebp(
+    canvas: mut []u8,
+    width: int,
+    f: &WebpFrame,
+    pic: image.Image,
+    empty: bool,
+    cleared: FrameRect,
+) {
     rgb := pic.pixels == image.Pixels.Rgb8
     stride := if rgb { 3 } else { 4 }
     for y in 0..f.h {
         var dst := ((f.y + y) * width + f.x) * 4
         var src := y * f.w * stride
-        for _ in 0..f.w {
+        clean_row := f.y + y >= cleared.top && f.y + y < cleared.top + cleared.ih
+        for x in 0..f.w {
             a := if rgb { 255 } else { int(pic.data[src + 3]) }
-            if first || f.replace || a == 255 {
+            clean := clean_row && f.x + x >= cleared.left && f.x + x < cleared.left + cleared.iw
+            if empty || f.replace || a == 255 || clean {
                 for ch in 0..3 {
                     canvas[dst + ch] = pic.data[src + ch]
                 }

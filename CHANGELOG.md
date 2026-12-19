@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- The Image Kit's `FrameReader` lends one composited GIF or animated WebP display at a time. `Current` retains the final display and `Clone` copies a frame into caller storage.
 - Run `relay serve` with `--metrics` for Prometheus and JSON snapshots at `/metrics` and `/metrics.json`.
 - Install `telemetry` to declare bounded counters, gauges and fixed histograms. Capture readings into caller storage and write Prometheus text or JSON with sampled trace references.
 - Fetch accepts repeated `--form` and `--form-file` options. Its scripted origin can report multipart uploads in order.

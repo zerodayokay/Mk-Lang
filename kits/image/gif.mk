@@ -59,6 +59,32 @@ DecodeGifFrames(
     limits: Limits,
     first_only: bool,
 ): image.Error!GifAnimation from a {
+    var work := try a.Sub()
+    defer work.Free()
+    var reader := try OpenGif(&work, data, limits)
+    if limits.max_bytes > 0 {
+        budget := limits.max_bytes / reader.canvas.Len()
+        cap := if limits.max_frames > 0 { limits.max_frames } else { DefaultMaxFrames }
+        if budget < cap {
+            reader.limits.max_frames = budget
+        }
+    }
+    var frames := List[GifFrame].New(a)
+    for frame := (try reader.Next()) {
+        try frames.Push(try frame.Clone(a))
+        if first_only {
+            break
+        }
+    }
+    return GifAnimation(
+        width: reader.width,
+        height: reader.height,
+        loop_count: reader.loops,
+        frames: frames.Done()[..],
+    )
+}
+
+OpenGif(a: &Arena, data: []u8, limits: Limits): image.Error!FrameReader from a, data {
     if data.Len() < 13 || (!MatchesMagic(data, "GIF87a") && !MatchesMagic(data, "GIF89a")) {
         fail image.Invalid(why: image.Why.BadSignature)
     }
@@ -71,7 +97,7 @@ DecodeGifFrames(
     gct_count := if has_gct { 1 << Cast[int]((packed & 0x07) + 1) } else { 0 }
 
     var pos := 13
-    var gct: []u8 = data[0..0]
+    var gct: []u8 = data[..0]
     if has_gct {
         need := gct_count * 3
         if pos + need > data.Len() {
@@ -81,20 +107,23 @@ DecodeGifFrames(
         pos += need
     }
 
-    max_out_frames := if limits.max_bytes > 0 { limits.max_bytes / canvas_bytes } else { 0 }
-    var work := try a.Sub()
-    defer work.Free()
-    canvas := try work.Slice[u8](canvas_bytes)
-    prev_canvas := try work.Slice[u8](canvas_bytes)
-    var frames := List[GifFrame].New(a)
-    var gce := DefaultGce()
-    var loop_count := 1
+    canvas := try a.Slice[u8](canvas_bytes)
+    saved := try a.Slice[u8](canvas_bytes)
+    return FrameReader(
+        a, data, limits, canvas, saved,
+        palette: gct, width: w, height: h, loops: 1, pos, ..zero
+    )
+}
 
+FrameReader.ReadGif(mut self): image.Error!?int {
+    data := self.data
+    var pos := self.pos
+    var gce := DefaultGce()
     for pos < data.Len() {
         blk := data[pos]
         pos += 1
         if blk == 0x3B {
-            break
+            return none
         }
         if blk == 0x21 {
             if pos >= data.Len() {
@@ -103,7 +132,7 @@ DecodeGifFrames(
             label := data[pos]
             pos += 1
             if label == 0xF9 {
-                if pos >= data.Len() || data[pos] != 4 || pos + 6 > data.Len() {
+                if pos >= data.Len() || data[pos] != 4 || pos + 6 > data.Len() || data[pos + 5] != 0 {
                     fail image.Invalid(why: image.Why.BadChunk)
                 }
                 g_packed := data[pos + 1]
@@ -121,7 +150,7 @@ DecodeGifFrames(
                 app_res := try ParseGifAppExt(data, pos)
                 pos = app_res.next
                 if app_res.has_loop {
-                    loop_count = app_res.loop_count
+                    self.loops = app_res.loop_count
                 }
                 continue
             }
@@ -131,11 +160,7 @@ DecodeGifFrames(
         if blk != 0x2C {
             fail image.Invalid(why: image.Why.BadChunk)
         }
-        max_f := if limits.max_frames > 0 { limits.max_frames } else { DefaultMaxFrames }
-        if frames.Len() >= max_f || (max_out_frames > 0 && frames.Len() >= max_out_frames) {
-            fail image.TooLarge
-        }
-
+        try self.CheckCount()
         if pos + 9 > data.Len() {
             fail image.Invalid(why: image.Why.Truncated)
         }
@@ -146,10 +171,10 @@ DecodeGifFrames(
         ipacked := data[pos + 8]
         pos += 9
 
-        _ = try CheckImageDims(iw, ih, 1, limits)
+        _ = try CheckImageDims(iw, ih, 1, self.limits)
         has_lct := (ipacked & 0x80) != 0
         interlaced := (ipacked & 0x40) != 0
-        var palette := gct
+        var palette := self.palette
         if has_lct {
             lct_count := 1 << Cast[int]((ipacked & 0x07) + 1)
             need := lct_count * 3
@@ -171,48 +196,19 @@ DecodeGifFrames(
             fail image.Invalid(why: image.Why.BadImage)
         }
 
+        rect := FrameRect(left, top, iw, ih, cw: self.width, ch: self.height)
+        self.DisposePrevious()
         if gce.disposal == 3 {
-            prev_canvas.CopyFrom(canvas[..])
+            CopyRect(mut self.saved[..], self.canvas[..], rect)
         }
-        rect := GifRect(left, top, iw, ih, cw: w, ch: h)
-        pos = try DrawGifFrame(&work, data, pos, min_code, interlaced, canvas, palette, rect, gce)
-
-        snap := try a.Slice[u8](canvas_bytes)
-        snap.CopyFrom(canvas[..])
-        try frames.Push(GifFrame(
-            image: image.Image(width: w, height: h, pixels: image.Pixels.Rgba8, data: snap[..]),
-            delay_ms: gce.delay_ms,
-        ))
-
-        if gce.disposal == 2 {
-            ClearGifRect(canvas, left, top, iw, ih, w, h)
-        } else if gce.disposal == 3 {
-            RestoreGifRect(canvas, prev_canvas[..], left, top, iw, ih, w, h)
-        }
-        gce = DefaultGce()
-        if first_only {
-            break
-        }
+        self.pos = try DrawGifFrame(
+            self.a, data, pos, min_code, interlaced, mut self.canvas[..], palette, rect, gce,
+        )
+        self.previous = rect
+        self.disposal = gce.disposal
+        return some(gce.delay_ms)
     }
-
-    if frames.Len() == 0 {
-        fail image.Invalid(why: image.Why.BadImage)
-    }
-    return GifAnimation(
-        width: w,
-        height: h,
-        loop_count,
-        frames: frames.Done()[..],
-    )
-}
-
-struct GifRect {
-    left: int
-    top: int
-    iw: int
-    ih: int
-    cw: int
-    ch: int
+    fail image.Invalid(why: image.Why.Truncated)
 }
 
 // DrawGifFrame decodes one frame's LZW data starting at pos and composites
@@ -226,7 +222,7 @@ DrawGifFrame(
     interlaced: bool,
     canvas: mut []u8,
     palette: []u8,
-    r: GifRect,
+    r: FrameRect,
     gce: GifGce,
 ): image.Error!int {
     var tmp := try parent.Sub()
@@ -254,7 +250,7 @@ view struct GifRows {
     canvas: mut []u8
     palette: []u8
     row: mut []u8
-    r: GifRect
+    r: FrameRect
     gce: GifGce
     interlaced: bool
     x: int
@@ -484,18 +480,10 @@ DecodeGifLzw(data: []u8, pos0: int, min_bits: int, out: mut GifRows): image.Erro
     return end_pos
 }
 
-// GifClip is how many columns and rows of an iw by ih frame at (left, top)
-// fall on a cw by ch canvas.
-GifClip(left: int, top: int, iw: int, ih: int, cw: int, ch: int): (w: int, h: int) {
-    w := if left >= cw { 0 } else if cw - left < iw { cw - left } else { iw }
-    h := if top >= ch { 0 } else if ch - top < ih { ch - top } else { ih }
-    return (w, h)
-}
-
 // CompositeGifRow draws row, frame row ry of r, onto canvas, skipping
 // transparent and out-of-palette indices and what falls off the canvas.
-CompositeGifRow(canvas: mut []u8, palette: []u8, row: []u8, ry: int, r: GifRect, gce: GifGce) {
-    clip := GifClip(r.left, r.top, r.iw, r.ih, r.cw, r.ch)
+CompositeGifRow(canvas: mut []u8, palette: []u8, row: []u8, ry: int, r: FrameRect, gce: GifGce) {
+    clip := r.Clip()
     if ry >= clip.h {
         return
     }
@@ -515,42 +503,5 @@ CompositeGifRow(canvas: mut []u8, palette: []u8, row: []u8, ry: int, r: GifRect,
         canvas[dst + 1] = palette[pal_off + 1]
         canvas[dst + 2] = palette[pal_off + 2]
         canvas[dst + 3] = 255
-    }
-}
-
-ClearGifRect(canvas: mut []u8, left: int, top: int, iw: int, ih: int, cw: int, ch: int) {
-    clip := GifClip(left, top, iw, ih, cw, ch)
-    for iy in 0..clip.h {
-        base := (top + iy) * cw + left
-        for ix in 0..clip.w {
-            dst := (base + ix) * 4
-            canvas[dst] = 0
-            canvas[dst + 1] = 0
-            canvas[dst + 2] = 0
-            canvas[dst + 3] = 0
-        }
-    }
-}
-
-RestoreGifRect(
-    canvas: mut []u8,
-    prev: []u8,
-    left: int,
-    top: int,
-    iw: int,
-    ih: int,
-    cw: int,
-    ch: int,
-) {
-    clip := GifClip(left, top, iw, ih, cw, ch)
-    for iy in 0..clip.h {
-        base := (top + iy) * cw + left
-        for ix in 0..clip.w {
-            dst := (base + ix) * 4
-            canvas[dst] = prev[dst]
-            canvas[dst + 1] = prev[dst + 1]
-            canvas[dst + 2] = prev[dst + 2]
-            canvas[dst + 3] = prev[dst + 3]
-        }
     }
 }
