@@ -263,6 +263,13 @@ export error NoRows
 /// QueryOne or QueryOpt returned more than one row.
 export error TooManyRows
 
+/// A batch needs positive row and byte bounds. No row was consumed.
+export error InvalidBatchLimit
+
+/// The first DataRow needs this many body bytes. Increase the byte
+/// allowance, call Next, or end the stream. No row was consumed.
+export error BatchTooSmall(need: int)
+
 /// Operation attempted on a closed Pool.
 export error PoolClosed
 
@@ -280,7 +287,7 @@ export error BadTxState
 
 /// Package-local PostgreSQL protocol, server, type, and pool errors.
 export open type PgError =
-    ServerError | SslRequired | AuthFailed | ScramFailed | Protocol | TypeMismatch | NoRows | TooManyRows | PoolClosed | PoolExhausted | InvalidUrl | CopyAborted | BadTxState
+    ServerError | SslRequired | AuthFailed | ScramFailed | Protocol | TypeMismatch | NoRows | TooManyRows | InvalidBatchLimit | BatchTooSmall | PoolClosed | PoolExhausted | InvalidUrl | CopyAborted | BadTxState
 
 /// Every failure returned by pg operations, including prelude Closed/Canceled/OutOfMemory
 /// and underlying net.Error and tls.Error sets.

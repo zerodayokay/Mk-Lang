@@ -119,6 +119,45 @@ Manager(a: &Arena, io: Io, conn: mut pg.Conn, employee: uuid.Uuid): pg.Error!?uu
 }
 ```
 
+### Bounded reports
+
+`Query` retains the whole result. `QueryOne` and `QueryOpt` keep at most one row in the query arena. They still read the rest so a late server error takes precedence over a cardinality error. A synchronized connection can run the next query after `NoRows` or `TooManyRows`.
+
+Use `Conn.Stream` or `Tx.Stream` to process a large result in wire order. Give the descriptors and the current batch separate arenas. This example counts positive invoice amounts. It resets the scratch arena after each batch. Give it an arena with no other live values.
+
+```mk
+import pg
+
+export Report(c: mut pg.Conn, meta: &Arena, scratch: mut Arena, io: Io): pg.Error!int {
+    var stream := try c.Stream(meta, io, "SELECT amount FROM invoice ORDER BY id", &pg.NoParams)
+    onerr stream.Abandon()
+    var count := 0
+    for {
+        batch := try stream.NextBatch(&scratch, io, 64, 65536)
+        if batch.Len() == 0 {
+            break
+        }
+        for i in 0..batch.Len() {
+            amount := try batch.Row(i).Decimal(&scratch, 0)
+            if amount.Coefficient() > 0 {
+                count += 1
+            }
+        }
+        scratch.Reset()
+    }
+    try stream.Close(io)
+    return count
+}
+```
+
+- `Stream` sends one extended query and reads through BindComplete. It borrows the connection exclusively. `Cols()` lends the descriptors in the query arena. Use a fresh query arena or reset it between reports.
+- `Next(a, io)` copies one row into `a` and returns `none` at the end. `NextBatch(a, io, rows, bytes)` returns a `RowBatch`. Its `Len()`, `Bytes()` and `Row(i)` take constant time. Read indices from zero up to but excluding `Len()`. An empty batch means the server finished. Both methods copy each received row body once. Reset the row arena only after the last use of its rows. `Row.Copy(a)` duplicates names and non-null cell bytes in another arena to keep a row beyond either lifetime.
+- Both bounds must be positive. `InvalidBatchLimit` and `BatchTooSmall(need)` leave the next row available. Raise the limit or call `Next`. The byte limit counts DataRow bodies including lengths and null markers. The connection can hold one full message up to `Limits.max_message_bytes`. The row arena also needs space for cell views and arena growth. Reading costs linear time in the bytes and columns. Async notifications and session parameters use connection storage.
+- A batch may stop before the end of the result. `Close(io)` checks and drains the rest without copying more rows. A late server error can still occur. When a read or close fails, use `Abandon()` to end the loan. It performs no I/O. Until ReadyForQuery the connection remains tainted and pool release discards it. On an allocation error the row arena may contain a partial batch. Reset it after leaving the stream.
+- `Param.CivilDate` and `Row.CivilDate` convert finite dates without using an instant. The getter accepts binary and ISO text, including the BC suffix. Mk year zero is 1 BC. Infinite values stay available through the binary day-count getter. `Param.Decimal(a, amount)` writes an exact NUMERIC parameter into `a`. `Row.Decimal(a, i)` reads its full scale. It returns `TypeMismatch` for special values or decimals that do not fit. Use `Row.Numeric` for the complete spelling. Invalid binary groups give `Protocol`.
+
+The statement cache remembers 16 candidate slots (64 bytes per connection). It checks the full SQL text and parameter OIDs before reusing a slot. A collision falls back to the dense scan. Eviction still uses the least recently used entry. Repeating a small set of queries benefits most. A scan through every cached query can cost an extra probe.
+
 ### Transactions & savepoints
 
 `Tx` is a `linear mut view struct` borrowing `mut Conn`. Every code path must end `Tx` with `Commit`, `Rollback`, or `RollbackOrIgnore`:
@@ -215,9 +254,9 @@ defer pool.Close(sys.io)
 |---|---|
 | **Entry points** | `Connect`, `ConnectUrl`, `ConnectTransport`, `ConnectTls`, `NewPool`, `NewPoolUrl`, `ParseUrl` |
 | **Config** | `Config`, `DefaultConfig`, `PoolConfig`, `DefaultPoolConfig`, `Limits`, `DefaultLimits`, `SslMode`, `Isolation`, `TxOptions` |
-| **Connection** | `Conn` (`Ping`, `ExecSimple`, `Exec`, `Query`, `QueryOne`, `QueryOpt`, `Prepare`, `ExecPrepared`, `QueryPrepared`, `Deallocate`, `Begin`, `BeginOpts`, `Pipeline`, `CopyIn`, `CopyOut`, `Listen`, `Unlisten`, `WaitNotification`, `DrainNotifications`, `CancelToken`, `Cancel`, `ServerParam`, `StmtCacheStats`, `ClearStmtCache`, `Close`, `Abandon`), `PreparedStmt`, `CancelToken` |
-| **Transactions** | `Tx` (`Exec`, `ExecSimple`, `Query`, `QueryOne`, `QueryOpt`, `Savepoint`, `RollbackTo`, `ReleaseSavepoint`, `Commit`, `Rollback`, `RollbackOrIgnore`), `WithTx` |
-| **Streaming & batch** | `Pipeline` (`PushExec`, `PushQuery`, `Len`, `Sync`, `Discard`), `PipelineResult`, `CopyIn` (`WriteChunk`, `Finish`, `Abort`, `Abandon`), `CopyOut` (`NextChunk`, `Close`, `Abandon`) |
+| **Connection** | `Conn` (`Ping`, `ExecSimple`, `Exec`, `Query`, `QueryOne`, `QueryOpt`, `Stream`, `Prepare`, `ExecPrepared`, `QueryPrepared`, `Deallocate`, `Begin`, `BeginOpts`, `Pipeline`, `CopyIn`, `CopyOut`, `Listen`, `Unlisten`, `WaitNotification`, `DrainNotifications`, `CancelToken`, `Cancel`, `ServerParam`, `StmtCacheStats`, `ClearStmtCache`, `Close`, `Abandon`), `PreparedStmt`, `CancelToken` |
+| **Transactions** | `Tx` (`Exec`, `ExecSimple`, `Query`, `QueryOne`, `QueryOpt`, `Stream`, `Savepoint`, `RollbackTo`, `ReleaseSavepoint`, `Commit`, `Rollback`, `RollbackOrIgnore`), `WithTx` |
+| **Streaming & batch** | `RowStream` (`Cols`, `Next`, `NextBatch`, `Close`, `Abandon`), `RowBatch` (`Len`, `Bytes`, `Row`), `Pipeline` (`PushExec`, `PushQuery`, `Len`, `Sync`, `Discard`), `PipelineResult`, `CopyIn` (`WriteChunk`, `Finish`, `Abort`, `Abandon`), `CopyOut` (`NextChunk`, `Close`, `Abandon`) |
 | **Pooling** | `Pool` (`New`, `NewUrl`, `Acquire`, `TryAcquire`, `Stats`, `Close`), `PooledConn` (`Conn`, `Release`, `Discard`), `PoolStats` |
 | **Results & codecs** | `Param`, `NoParams`, `ColDesc`, `ExecTag`, `Notification`, `Row`, `Rows`, `RowsIter`, `FormatUuid`, `ParseUuid`, `PgUsToTime`, `TimeToPgUs`, `Oid*` constants |
 | **Errors & SQLSTATE** | `Error`, `PgError`, `ServerError`, `SslRequired`, `AuthFailed`, `ScramFailed`, `Protocol`, `TypeMismatch`, `NoRows`, `TooManyRows`, `PoolClosed`, `PoolExhausted`, `InvalidUrl`, `CopyAborted`, `BadTxState`, `SqlState`, `IsUniqueViolation`, `IsForeignKeyViolation`, `IsSerializationFailure`, `IsDeadlock`, `IsTransient` |
@@ -231,6 +270,8 @@ mk test kits/pg
 ```
 
 To replay the UUID regressions and see each saved input, run `mk test --strict --show-output --run fuzz_pg_uuid kits/pg` from the repository root.
+
+With `MK_PG_URL` set, run `mk test --strict --show-output --run PG-Live-Rows kits/pg` for a report over 8,192 generated rows and a check of server statement closure. A run without the variable returns early and supplies no live evidence.
 
 To also run the live PostgreSQL integration suite and throughput benchmark, set `MK_PG_URL`:
 
