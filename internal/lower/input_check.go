@@ -332,8 +332,8 @@ func (in *checkInput) sigOf() *types.Signature {
 	return s
 }
 
-// testErrors is the union of the error sets of every try and fail in a test
-// body (check does not synthesize the test's signature).
+// testErrors collects errors from the test's own try and fail sites. Each fn
+// literal is checked separately and has its own types and error set.
 func (in *checkInput) testErrors(n *ast.TestItem) types.ErrorSetID {
 	var es types.ErrorSetID
 	if n.Body == nil {
@@ -341,7 +341,7 @@ func (in *checkInput) testErrors(n *ast.TestItem) types.ErrorSetID {
 	}
 	ast.Inspect(n.Body, func(x ast.Node) bool {
 		switch x := x.(type) {
-		case nil:
+		case nil, *ast.FnLit:
 			return false
 		case *ast.UnaryExpr:
 			if x.Op == ast.TokTry {

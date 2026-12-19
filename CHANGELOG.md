@@ -29,6 +29,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- A test can pass a function literal that uses `try` or `fail` without causing an internal compiler error. The test and each callback keep their own error sets.
 - `fs.WriteAtomic` uses a distinct temporary name even when a Windows short name matches the old temporary naming pattern. The staged writer also respects the recorded filesystem’s path rules.
 - Textkit accepts the largest integer as a whole-input byte limit without overflowing when it checks for excess input.
 - Textkit `uniq` releases buffers for each file even after a read error. Global mode keeps counts and first spellings in one keyed, ordered map.
