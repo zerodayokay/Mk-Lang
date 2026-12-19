@@ -12,6 +12,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- mgrep accepts exactly 64 MiB on standard input and reports `InputTooLarge` on the first excess byte.
 - Orderbook includes the last representable price in book and volume bands. Notes statistics retain each distinct tag once.
 - The kvd snapshot reader rejects invalid indexes and oversized offsets before conversion, and reads signed timestamps before the Unix epoch.
 - The standard library reference and editor hovers include the missing public declarations, effects and constraints for arena checkpoints, atomic byte access and runtime roots.
