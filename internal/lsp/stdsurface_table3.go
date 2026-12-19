@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs3 = map[string]surfaceDoc{
+	"binary.Cursor.Take":                {Module: "std.binary", Lines: []string{"Cursor.Take(mut self, n: int): Bounds![]u8 from self.data"}},
 	"binary.Cursor.U16":                 {Module: "std.binary", Lines: []string{"Cursor.U16(mut self): Bounds!u16"}},
 	"binary.Cursor.U32":                 {Module: "std.binary", Lines: []string{"Cursor.U32(mut self): Bounds!u32"}},
 	"binary.Cursor.U64":                 {Module: "std.binary", Lines: []string{"Cursor.U64(mut self): Bounds!u64"}},
@@ -903,5 +904,4 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"math.MulWide":                      {Module: "std.math", Lines: []string{"math.MulWide(a: u64, b: u64): (hi: u64, lo: u64)"}},
 	"math.NextAfter":                    {Module: "std.math", Lines: []string{"math.NextAfter(x: f64, toward: f64): f64"}},
 	"math.NextAfterF32":                 {Module: "std.math", Lines: []string{"math.NextAfterF32(x: f32, toward: f32): f32"}},
-	"math.OnesCount16":                  {Module: "std.math", Lines: []string{"math.OnesCount16(x: u16): int"}},
 }

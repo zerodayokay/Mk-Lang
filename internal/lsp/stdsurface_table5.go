@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs5 = map[string]surfaceDoc{
+	"window.Window.Size":         {Module: "std.window", Lines: []string{"Window.Size(&self): (width: int, height: int)"}},
 	"window.Window.Surface":      {Module: "std.window", Lines: []string{"Window.Surface(&self): Error!Surface"}},
 	"window.Window.Wait":         {Module: "std.window", Lines: []string{"Window.Wait(&self, io: Io): Error!void"}},
 	"x509.BadSignature":          {Module: "std.x509", Lines: []string{"error BadSignature"}},

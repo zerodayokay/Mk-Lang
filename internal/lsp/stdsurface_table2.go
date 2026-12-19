@@ -161,6 +161,7 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"Reader.Of":                            {Module: "", Lines: []string{"Reader.Of(b: []u8): Reader from b"}},
 	"Reader.Read":                          {Module: "", Lines: []string{"Reader.Read(mut self, buf: mut []u8): ReadError!int"}},
 	"Reader.ReadAll":                       {Module: "", Lines: []string{"Reader.ReadAll(mut self, buf: mut []u8): ReadError!int"}},
+	"Reader.ReadBounded":                   {Module: "", Lines: []string{"Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemory!?[]u8 from a"}},
 	"Reader.Until":                         {Module: "", Lines: []string{"Reader.Until(mut self, delim: u8, buf: mut []u8): ReadError!int"}},
 	"Record.Field":                         {Module: "std.csv", Lines: []string{"Record.Field(&self, i: int): ?str from self"}},
 	"Record.Len":                           {Module: "std.csv", Lines: []string{"Record.Len(&self): int"}},
@@ -903,5 +904,4 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"binary.Cursor.New":                    {Module: "std.binary", Lines: []string{"Cursor.New(data: []u8, order: Order): Cursor from data"}},
 	"binary.Cursor.Position":               {Module: "std.binary", Lines: []string{"Cursor.Position(&self): int"}},
 	"binary.Cursor.Remaining":              {Module: "std.binary", Lines: []string{"Cursor.Remaining(&self): int"}},
-	"binary.Cursor.Take":                   {Module: "std.binary", Lines: []string{"Cursor.Take(mut self, n: int): Bounds![]u8 from self.data"}},
 }

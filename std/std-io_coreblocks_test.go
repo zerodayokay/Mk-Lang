@@ -1,6 +1,6 @@
 // Why: std's I/O test blocks must pass under the real `mk test`, whose
 // counting heap fails a block that leaks (status 102).
-// What: TestStdIo_CoreTestBlocks over core/tests_rw.mk, core/tests_io.mk,
+// What: TestStdIo_CoreTestBlocks over core/tests_rw.mk, core/tests_bounded.mk, core/tests_io.mk,
 // fs/tests_fs.mk, time/tests_time.mk, proc/tests_proc.mk and net/tests_net.mk.
 // How: `mk test --std=<module>` on the host, dev and release, at 1 and 8
 // carriers; TestStdIo_LinuxRuns/MkTest adds --target x86_64-linux, which
@@ -22,7 +22,7 @@ var ioBlockFiles = []struct {
 	module string
 	files  []string
 }{
-	{"std.core", []string{"core/tests_rw.mk", "core/tests_io.mk"}},
+	{"std.core", []string{"core/tests_rw.mk", "core/tests_bounded.mk", "core/tests_io.mk"}},
 	{"std.fs", []string{"fs/tests_fs.mk"}},
 	{"std.time", []string{"time/tests_time.mk"}},
 	{"std.proc", []string{"proc/tests_proc.mk"}},
