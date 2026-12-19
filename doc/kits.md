@@ -1,6 +1,7 @@
 # First-party kits
 
-Kits are first-party libraries maintained in the Mk repository and shipped alongside the `mk` toolchain in `kits/` beside `bin/`. They provide batteries-included packages for ECMA-262 regular expressions, image decoding, full Unicode internationalization, PostgreSQL, SQL Server, Redis, OS sandboxing, typed SQL projections and embedded SQLite without bloating `std`.
+Kits are first-party libraries maintained in the Mk repository. They ship with the toolchain in `kits/` beside `bin/`. Use them for typed configuration, ECMA-262 regular expressions, image decoding, Unicode internationalization, typed SQL projections, PostgreSQL, SQL Server, Redis, OS sandboxing and embedded SQLite.
+
 
 Keeping these libraries as kits rather than adding them to [the standard library](std/README.md) keeps `std` lean and stable while giving projects offline-ready, version-matched packages:
 
@@ -20,6 +21,7 @@ mk kits --json
 `mk kits` prints each kit's name, kind, and opening summary from its `README.md`:
 
 ```text
+config        kit             Typed settings from explicit defaults, TOML files, environment variables and command line arguments.
 ecmaregex     kit             Pure-Mk ECMA-262 backtracking bytecode regular expression engine over std.text.wtf8 (Wtf8) and []u16 code units.
 image         kit             Memory-safe, zero-unsafe, bounded image decoders for Mk built on std.image.
 intl          kit             Pure-Mk, zero-C, zero-unsafe internationalization kit (ICU4X zero-copy architecture) backed by deterministic offline-compiled Unicode CLDR 47.0.0 + UCA 16.0.0 binary data (MKCLDR01).
@@ -151,6 +153,7 @@ The query, transaction, cancellation and cursor remain under the driver's contro
 
 | Kit | Purpose | Implementation | Supported targets | Install |
 |---|---|---|---|---|
+| [`config`](../kits/config/README.md) | Typed configuration, explicit source precedence, validation and bounded TOML input | Pure Mk | Hosted targets | `mk install --kit config` |
 | [`ecmaregex`](../kits/ecmaregex/README.md) | Full ECMA-262 RegExp engine (`d`/`g`/`i`/`m`/`s`/`u`/`v`/`y` flags, lookbehind, step budgets) over `Wtf8` and `[]u16` | Pure Mk, zero `unsafe` | All targets | `mk install --kit ecmaregex` |
 | [`image`](../kits/image/README.md) | Memory- and frame-bounded JPEG, GIF (animated), and WebP decoders plus PNG delegation | Pure Mk, zero `unsafe` | All targets | `mk install --kit image` |
 | [`intl`](../kits/intl/README.md) | Zero-copy CLDR 47 + UCA 16.0.0 internationalization across 12 submodules and all 18 ECMA-402 calendars | Pure Mk, zero C, zero `unsafe` | All targets | `mk install --kit intl` |

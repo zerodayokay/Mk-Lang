@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- The `config` Kit reads bounded TOML files and resolves typed settings from defaults, file values, environment and command line overrides. Generated checks identify the selected source without logging values.
 - Generate SQLite migrations from the sql Kit with ordered stamp verification and rollback. An offline expense register demonstrates upgrades, bounded search and restart with either SQLite build.
 - The `sql` Kit generates typed row decoders, verifies migration history and checks ordered fixtures. PostgreSQL column descriptors expose the scalar type family even for null values.
 - SQL Server queries and stored procedures can stream rows, result boundaries, notices and output parameters under a byte limit. Copy a row to keep it, or finish a partial response to reuse the connection.
