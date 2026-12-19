@@ -229,7 +229,7 @@ Client.SendBatch(mut self, io: Io, limit: int): Error!void {
 }
 
 Client.EndBatch(mut self) {
-    self.rx.left = -1
+    self.rx.left = UnlimitedReplies
     self.dirty = false
     self.ShrinkIdleBuffers()
 }
@@ -256,7 +256,7 @@ Client.ExecPipeline(mut self, count: int, a: &Arena, io: Io, limit: int): Error!
 /// Redis command errors remain Value.ServerErr entries. On failure call
 /// Discard. Use ExecBounded to limit total wire bytes across all replies.
 export Pipeline.Exec(self, a: &Arena, io: Io): Error![]Value from a {
-    res := try self.client.ExecPipeline(self.count, a, io, -1)
+    res := try self.client.ExecPipeline(self.count, a, io, UnlimitedReplies)
     Pipeline(..) := self
     return res
 }
@@ -265,9 +265,11 @@ export Pipeline.Exec(self, a: &Arena, io: Io): Error![]Value from a {
 /// ReplyLimit before sending leaves the client clean. Any failure after
 /// sending leaves it dirty. On failure call Discard. Work and storage in
 /// a are linear in command count and decoded data, including value nodes.
-export Pipeline.ExecBounded(self, a: &Arena, io: Io, max_bytes: int): Error![]Value from a {
+export Pipeline.ExecBounded(self, a: &Arena, io: Io, max_bytes: int): ReplyError![]Value from a {
     try CheckAllowance(self.count, max_bytes)
-    res := try self.client.ExecPipeline(self.count, a, io, max_bytes)
+    res := self.client.ExecPipeline(self.count, a, io, max_bytes) else e {
+        fail self.client.rx.ReplyFailure(e)
+    }
     Pipeline(..) := self
     return res
 }

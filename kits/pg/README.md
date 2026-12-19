@@ -128,7 +128,7 @@ Use `Conn.Stream` or `Tx.Stream` to process a large result in wire order. Give t
 ```mk
 import pg
 
-export Report(c: mut pg.Conn, meta: &Arena, scratch: mut Arena, io: Io): pg.Error!int {
+export Report(c: mut pg.Conn, meta: &Arena, scratch: mut Arena, io: Io): pg.BatchError!int {
     var stream := try c.Stream(meta, io, "SELECT amount FROM invoice ORDER BY id", &pg.NoParams)
     onerr stream.Abandon()
     var count := 0
@@ -152,7 +152,7 @@ export Report(c: mut pg.Conn, meta: &Arena, scratch: mut Arena, io: Io): pg.Erro
 
 - `Stream` sends one extended query and reads through BindComplete. It borrows the connection exclusively. `Cols()` lends the descriptors in the query arena. Use a fresh query arena or reset it between reports.
 - `Next(a, io)` copies one row into `a` and returns `none` at the end. `NextBatch(a, io, rows, bytes)` returns a `RowBatch`. Its `Len()`, `Bytes()` and `Row(i)` take constant time. Read indices from zero up to but excluding `Len()`. An empty batch means the server finished. Both methods copy each received row body once. Reset the row arena only after the last use of its rows. `Row.Copy(a)` duplicates names and non-null cell bytes in another arena to keep a row beyond either lifetime.
-- Both bounds must be positive. `InvalidBatchLimit` and `BatchTooSmall(need)` leave the next row available. Raise the limit or call `Next`. The byte limit counts DataRow bodies including lengths and null markers. The connection can hold one full message up to `Limits.max_message_bytes`. The row arena also needs space for cell views and arena growth. Reading costs linear time in the bytes and columns. Async notifications and session parameters use connection storage.
+- `NextBatch` uses the `pg.BatchError` set, which adds two retryable errors to `pg.Error`. Both bounds must be positive. `InvalidBatchLimit` and `BatchTooSmall(need)` leave the next row available. Raise the limit or call `Next`. The byte limit counts DataRow bodies including lengths and null markers. The connection can hold one full message up to `Limits.max_message_bytes`. The row arena also needs space for cell views and arena growth. Reading costs linear time in the bytes and columns. Async notifications and session parameters use connection storage.
 - A batch may stop before the end of the result. `Close(io)` checks and drains the rest without copying more rows. A late server error can still occur. When a read or close fails, use `Abandon()` to end the loan. It performs no I/O. Until ReadyForQuery the connection remains tainted and pool release discards it. On an allocation error the row arena may contain a partial batch. Reset it after leaving the stream.
 - `Param.CivilDate` and `Row.CivilDate` convert finite dates without using an instant. The getter accepts binary and ISO text, including the BC suffix. Mk year zero is 1 BC. Infinite values stay available through the binary day-count getter. `Param.Decimal(a, amount)` writes an exact NUMERIC parameter into `a`. `Row.Decimal(a, i)` reads its full scale. It returns `TypeMismatch` for special values or decimals that do not fit. Use `Row.Numeric` for the complete spelling. Invalid binary groups give `Protocol`.
 
@@ -259,7 +259,7 @@ defer pool.Close(sys.io)
 | **Streaming & batch** | `RowStream` (`Cols`, `Next`, `NextBatch`, `Close`, `Abandon`), `RowBatch` (`Len`, `Bytes`, `Row`), `Pipeline` (`PushExec`, `PushQuery`, `Len`, `Sync`, `Discard`), `PipelineResult`, `CopyIn` (`WriteChunk`, `Finish`, `Abort`, `Abandon`), `CopyOut` (`NextChunk`, `Close`, `Abandon`) |
 | **Pooling** | `Pool` (`New`, `NewUrl`, `Acquire`, `TryAcquire`, `Stats`, `Close`), `PooledConn` (`Conn`, `Release`, `Discard`), `PoolStats` |
 | **Results & codecs** | `Param`, `NoParams`, `ColDesc`, `ExecTag`, `Notification`, `Row`, `Rows`, `RowsIter`, `FormatUuid`, `ParseUuid`, `PgUsToTime`, `TimeToPgUs`, `Oid*` constants |
-| **Errors & SQLSTATE** | `Error`, `PgError`, `ServerError`, `SslRequired`, `AuthFailed`, `ScramFailed`, `Protocol`, `TypeMismatch`, `NoRows`, `TooManyRows`, `PoolClosed`, `PoolExhausted`, `InvalidUrl`, `CopyAborted`, `BadTxState`, `SqlState`, `IsUniqueViolation`, `IsForeignKeyViolation`, `IsSerializationFailure`, `IsDeadlock`, `IsTransient` |
+| **Errors & SQLSTATE** | `Error`, `PgError`, `BatchError`, `InvalidBatchLimit`, `BatchTooSmall`, `ServerError`, `SslRequired`, `AuthFailed`, `ScramFailed`, `Protocol`, `TypeMismatch`, `NoRows`, `TooManyRows`, `PoolClosed`, `PoolExhausted`, `InvalidUrl`, `CopyAborted`, `BadTxState`, `SqlState`, `IsUniqueViolation`, `IsForeignKeyViolation`, `IsSerializationFailure`, `IsDeadlock`, `IsTransient` |
 
 ## Testing
 

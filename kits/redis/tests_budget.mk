@@ -11,6 +11,16 @@ import std.mem
 import std.net
 import std.sim
 import std.time
+import std.tls
+
+// Compile an ordinary caller against the original error set. Adding
+// a limit error to every command would break this forwarding call.
+type CommandError =
+    ServerError | WrongType | NoAuth | BusyGroup | NoScript | ProtocolError | FrameTooLarge | NestingTooDeep | UnexpectedReply | DirtyConn | PoolClosed | PoolExhausted | InvalidUrl | Closed | net.Error | tls.Error
+
+PingCommand(c: mut Client, io: Io): CommandError!void {
+    try c.Ping(io)
+}
 
 const HugeLimit: int = 9223372036854775807
 
@@ -97,6 +107,76 @@ test "Redis-Limits shrink a large buffer without dropping a prefetched reply" (s
     Assert(str.From(rx.buf.Items()[rx.pos..rx.end]).Must() == "+PONG\r\n")
 }
 
+CheckLimitError(e: &ReplyError, cumulative: bool) {
+    match *e {
+        FrameTooLarge { Assert(!cumulative) }
+        ReplyLimit { Assert(cumulative) }
+        _ { Assert(false) }
+    }
+}
+
+test "Redis-Limits distinguish frame limits from pipeline allowances" (sys: &System) {
+    alloc := sys.heap.Alloc()
+    wire := b"$4\r\nPONG\r\n"
+    for cumulative in [false, true] {
+        bulk := if cumulative { 4 } else { 3 }
+        allowance := if cumulative { wire.Len() - 1 } else { wire.Len() }
+        for method in ["exec", "next", "close"] {
+            sent := atomic.AtomicInt.New(0)
+            box := SplitTransport(data: wire, cut: 4, sent: &sent)
+            conn := net.NewConn[SplitTransport](sys.heap, box).Must()
+            var client := Client(
+                heap: sys.heap,
+                transport: RedisTransport.Plain(conn),
+                rx: RespReader.New(alloc, Limits(max_bulk_bytes: bulk, ..zero)).Must(),
+                tx: HeapList[u8].New(alloc),
+                protocol: Protocol.Resp3,
+                ..zero
+            )
+            defer client.Abandon()
+            var pipe := client.Pipeline()
+            pipe.Ping().Must()
+            if method == "exec" {
+                match pipe.ExecBounded(sys.arena, sys.io, allowance) {
+                    ok(_) { Assert(false) }
+                    err(e) {
+                        CheckLimitError(&e, cumulative)
+                        pipe.Discard()
+                    }
+                }
+            } else {
+                var replies := pipe.Flush(sys.io, allowance).Must()
+                if method == "next" {
+                    match replies.Next(sys.arena, sys.io) {
+                        ok(_) { Assert(false) }
+                        err(e) { CheckLimitError(&e, cumulative) }
+                    }
+                    replies.Discard()
+                } else {
+                    replies.Close(sys.io) else e {
+                        CheckLimitError(&e, cumulative)
+                        replies.Discard()
+                    }
+                }
+            }
+            Assert(client.IsDirty() && sent.Load() == 4)
+            // A previous overrun must not mask the next command's error.
+            var again := client.Pipeline()
+            again.Ping().Must()
+            match again.ExecBounded(sys.arena, sys.io, 100) {
+                ok(_) { Assert(false) }
+                err(e) {
+                    match e {
+                        DirtyConn {}
+                        _ { Assert(false) }
+                    }
+                    again.Discard()
+                }
+            }
+        }
+    }
+}
+
 test "Redis-Limits pipeline accounting ends at the last reply and preserves typed errors" (sys: &System) {
     var sm := try sim.Sim.New(sys.arena, 257)
     defer sm.Free()
@@ -130,14 +210,14 @@ test "Redis-Limits pipeline accounting ends at the last reply and preserves type
             pre.Discard()
         }
         Assert(caught && !c.IsDirty())
-        c.Ping(io).Must()
+        PingCommand(mut c, io).Must()
 
         var exact := c.Pipeline()
         exact.Ping().Must()
         exact.Ping().Must()
         values := exact.ExecBounded(sys.arena, io, 14).Must()
         Assert(values.Len() == 2 && values[1].AsStr().Must() == "PONG")
-        Assert(c.rx.left == -1)
+        Assert(c.rx.left == UnlimitedReplies)
         c.Ping(io).Must()
 
         initial := ["a"]
@@ -297,7 +377,10 @@ test "Redis-Limits pool discards unread, exhausted and canceled batches" (sys: &
                     scope deadline := io.Scope() {
                         deadline.CancelAfter(time.Millis(3))
                         _ = replies.Next(sys.arena, io) else e {
-                            canceled = IsCanceledError(&e)
+                            canceled = match e {
+                                Canceled { true }
+                                _ { false }
+                            }
                             none
                         }
                     }
