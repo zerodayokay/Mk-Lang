@@ -25,27 +25,33 @@ ParseEndpoint(args: []str): ?Endpoint from args {
     if args.Len() < 3 {
         return none
     }
-    front := Wire(args[1]) else { return none }
+    front := Wire(args[1]) else return none
     if args[0] == "origin" && args.Len() <= 4 {
-        port := Pos(args[2], 65535) else { return none }
+        port := Pos(args[2], 65535) else return none
         dir := if args.Len() == 4 { args[3] } else { "" }
         if front == http.HttpVersion.Http3 && dir == "" {
             return none
         }
-        return some(Endpoint(front: front, back: none, port: port, origin_port: 0, tls_dir: dir))
+        return some(Endpoint(front, back: none, port, origin_port: 0, tls_dir: dir))
     }
     if args[0] != "serve" || args.Len() < 5 || args.Len() > 6 {
         return none
     }
-    back := Wire(args[2]) else { return none }
-    port := Pos(args[3], 65535) else { return none }
-    origin := Pos(args[4], 65535) else { return none }
+    back := Wire(args[2]) else return none
+    port := Pos(args[3], 65535) else return none
+    origin := Pos(args[4], 65535) else return none
     dir := if args.Len() == 6 { args[5] } else { "" }
     if origin == 0 || port == origin ||
         (front == http.HttpVersion.Http3 || back == http.HttpVersion.Http3) && dir == "" {
         return none
     }
-    return some(Endpoint(front: front, back: some(back), port: port, origin_port: origin, tls_dir: dir))
+    return some(Endpoint(
+        front,
+        back: some(back),
+        port,
+        origin_port: origin,
+        tls_dir: dir,
+    ))
 }
 
 ServeEndpoint(sys: &System, o: &Endpoint): http.Error|SamePort|TLSFiles|DriverStopped!void {
@@ -58,7 +64,7 @@ ServeEndpoint(sys: &System, o: &Endpoint): http.Error|SamePort|TLSFiles|DriverSt
     }
     var server := tls.DefaultConfig
     if o.front == http.HttpVersion.Http3 {
-        server.identities = FixtureIdentity(sys.arena, io, o.tls_dir) else { fail TLSFiles }
+        server.identities = FixtureIdentity(sys.arena, io, o.tls_dir) else fail TLSFiles
     }
     var q := quic.DefaultConfig
     q.tls = some(&server)
@@ -76,9 +82,16 @@ ServeEndpoint(sys: &System, o: &Endpoint): http.Error|SamePort|TLSFiles|DriverSt
     }
 }
 
-ServeProxy(sys: &System, io: Io, l: &net.Listener, opts: &http.ServerOptions, o: &Endpoint, back: http.HttpVersion): http.Error|TLSFiles|DriverStopped!void {
+ServeProxy(
+    sys: &System,
+    io: Io,
+    l: &net.Listener,
+    opts: &http.ServerOptions,
+    o: &Endpoint,
+    back: http.HttpVersion,
+): http.Error|TLSFiles|DriverStopped!void {
     secure := back == http.HttpVersion.Http3
-    certs := FixtureCerts(sys.arena, io, o.tls_dir, "root.pem", secure) else { fail TLSFiles }
+    certs := FixtureCerts(sys.arena, io, o.tls_dir, "root.pem", secure) else fail TLSFiles
     roots := x509.Pool.New(certs)
     var cfg := tls.DefaultConfig
     cfg.roots = some(&roots)
@@ -100,7 +113,7 @@ ServeProxy(sys: &System, io: Io, l: &net.Listener, opts: &http.ServerOptions, o:
 }
 
 StopOnSignal(io: Io, s: &Scope, sig: proc.Signal) {
-    proc.WaitSignal(io, sig) else { return }
+    proc.WaitSignal(io, sig) else return
     s.Cancel()
 }
 
@@ -111,7 +124,14 @@ Announce(sys: &System, v: http.HttpVersion, port: int): OutOfMemory|WriteError!v
 
 const OriginApp = 0
 
-Echo(c: &int, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
+Echo(
+    c: &int,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
     _ = c
     _ = a
     _ = io
