@@ -37,12 +37,36 @@ import std.http
 | Serve with limits, keep-alive and TLS | `ServeWith` with `ServerOptions`, or `Server.Listen` / `ServeWithAddr` to learn an ephemeral port |
 | Serve a listener you made, from a task | `ServeOn`, or `ServeChan` to send values to other tasks |
 | Route by method and path | a `const []Route[C]` and `Dispatch` |
+| Read each occurrence of a header | `Values(headers, name)` on a request, reply or exchange |
 | Build a reply | `Response.Status`, `Response.Header`, `Response.Body`, `Response.Writer` |
 | Send part of a reply early | `Response.Flush` |
 | Hand a connection to another protocol | `Link.Takeover`, which returns a `Taken` |
 | Read one request from any `Reader` | `ReadRequest` |
 
 The records are plain data: `Header` is one field, `Request` is what the server read, `Reply` is a whole reply, and `ClientRequest` is what a client sends. A `Request`'s and a `Reply`'s strings and slices are views of the arena they were read into. A `ClientRequest` borrows the URL, fields and body you give it.
+
+### Repeated headers
+
+`req.Header(name)` returns the first matching value. Use `http.Values` to walk all the matching fields in the order received. It compares names with ASCII case folding. It preserves empty values and leaves commas inside a line alone. That matters for `Set-Cookie`, where an expiry date may itself contain a comma.
+
+```mk
+// verdict: ok
+import std.http
+
+test "read each Set-Cookie separately" {
+    headers := [
+        http.Header(name: "Set-Cookie", value: "a=1; Path=/"),
+        http.Header(name: "set-cookie", value: "b=2; Path=/"),
+    ]
+    var it := http.Values(headers[..], "SET-COOKIE")
+    first := it.Next().Must()
+    Assert(it.Next().Must() == "b=2; Path=/")
+    Assert(it.Next().IsNone())
+    Assert(first == "a=1; Path=/")
+}
+```
+
+Use `for value in http.Values(req.headers, "Accept-Encoding")` when each line can be handled separately. The iterator borrows the name and headers. Each value borrows the original headers and stays valid as the iterator advances. Copy it before releasing or resetting the source storage. The scan allocates nothing and tests each field name once.
 
 ## The client
 
@@ -1106,6 +1130,28 @@ Fields:
 - `name: str`: The field name, such as "Content-Type".
 - `value: str`: The field value.
 
+### `HeaderValues`
+
+```
+export view struct HeaderValues
+```
+
+An ordered view of the values of one header name. Construct with Values.
+The source headers and search name must outlive the iterator.
+
+### `HeaderValues.Next`
+
+```
+export nosuspend noalloc HeaderValues.Next(mut self): ?str from self.headers
+```
+
+- Flows: The result borrows what self.headers refers to; self is free after the call.
+
+The next matching value, or none once exhausted. Returned strings
+borrow the original storage and survive further calls to Next. A full
+traversal examines each field once and allocates nothing. Each name
+comparison costs at most the length of the search name.
+
 ### `HttpVersion`
 
 ```
@@ -1896,5 +1942,17 @@ export error TooManyRedirects
 
 The reply was still a redirect after the client followed its limit of
 redirects.
+
+### `Values`
+
+```
+export nosuspend noalloc Values(headers: []Header, name: str): HeaderValues from headers, name
+```
+
+- Flows: The result borrows from headers and name.
+
+Visit every field named name in headers, ignoring ASCII case. Accepts
+request, reply or exchange headers. Leaves individual lines intact,
+including empty values. O(1) to construct. No copying or allocation.
 
 <!-- api:end -->

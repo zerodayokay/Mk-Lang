@@ -402,10 +402,8 @@ Received(
     status: int,
     headers: []http.Header,
 ): Failure!void {
-    for h in headers {
-        if Lower(a, h.name) == "set-cookie" {
-            try res.cookies.Push(al, try a.Fmt("{h.value}\n", (h)))
-        }
+    for value in http.Values(headers, "Set-Cookie") {
+        try res.cookies.Push(al, try a.Fmt("{value}\n", (value)))
     }
     protocol := match version {
         .Http2 { "HTTP/2" }
@@ -441,11 +439,6 @@ Verbose(a: &Arena, al: &Alloc, res: mut Outcome, req: &http.ClientRequest, path:
         text := a.Fmt("> {h.name}: {h.value}\n", (h)) else return
         res.err.Push(al, text) else {}
     }
-}
-
-// Lower is s in ASCII lower case, s itself when it has no upper case.
-Lower(a: &Arena, s: str): str from a, s {
-    return s.ToLower(a) else { s }
 }
 
 // Report ends a transfer with code and message.

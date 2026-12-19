@@ -7,11 +7,9 @@ import std.http
 
 ConnectionFields(a: &Arena, headers: []http.Header): OutOfMemory!Map[str, bool] from a {
     var local := Map[str, bool].New(a)
-    for h in headers {
-        if SameName(h.name, "connection") {
-            for token in h.value.Split(",") {
-                try local.Set(try token.Trim().ToLower(a), true)
-            }
+    for line in http.Values(headers, "Connection") {
+        for token in line.Split(",") {
+            try local.Set(try token.Trim().ToLower(a), true)
         }
     }
     return local
@@ -28,27 +26,9 @@ ForwardField(a: &Arena, name: str, local: &Map[str, bool]): OutOfMemory!bool {
     }
 }
 
-SameName(a: str, b: str): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
-    for i in 0..a.Len() {
-        if Fold(a.AsBytes()[i]) != Fold(b.AsBytes()[i]) {
-            return false
-        }
-    }
-    return true
-}
-
-Fold(c: u8): u8 {
-    return if c >= b'A' && c <= b'Z' { c + 32 } else { c }
-}
-
 HasField(headers: []http.Header, name: str, value: str): bool {
-    for h in headers {
-        if SameName(h.name, name) && h.value == value {
-            return true
-        }
+    for line in http.Values(headers, name) {
+        if line == value { return true }
     }
     return false
 }

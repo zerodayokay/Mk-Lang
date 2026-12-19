@@ -1,8 +1,8 @@
 // Why: the records a handler and a client see are plain data, shared by
 // every part of std.http.
 //
-// What: Header, Request, Reply and Route, and Request's lookups Header,
-// Param and ParamInt.
+// What: Header, Request, Reply and Route, repeated header values and
+// Request's lookups Header, Param and ParamInt.
 //
 // How: every str and slice in a Request or Reply is a view of the arena it
 // was read into, so the records own nothing.
@@ -102,6 +102,34 @@ export Request.ParamInt(&self, name: str): ?i64 {
     p := self.Param(name) else return none
     v := p.ParseInt() else return none
     return some(v)
+}
+
+/// An ordered view of the values of one header name. Construct with Values.
+/// The source headers and search name must outlive the iterator.
+export view struct HeaderValues {
+    headers: []Header
+    name: str
+    pos: int
+}
+
+/// Visit every field named name in headers, ignoring ASCII case. Accepts
+/// request, reply or exchange headers. Leaves individual lines intact,
+/// including empty values. O(1) to construct. No copying or allocation.
+export nosuspend noalloc Values(headers: []Header, name: str): HeaderValues from headers, name {
+    return HeaderValues(headers, name, pos: 0)
+}
+
+/// The next matching value, or none once exhausted. Returned strings
+/// borrow the original storage and survive further calls to Next. A full
+/// traversal examines each field once and allocates nothing. Each name
+/// comparison costs at most the length of the search name.
+export nosuspend noalloc HeaderValues.Next(mut self): ?str from self.headers {
+    for self.pos < self.headers.Len() {
+        h := self.headers[self.pos]
+        self.pos += 1
+        if EqFold(h.name, self.name) { return some(h.value) }
+    }
+    return none
 }
 
 // Lookup is the first value whose name equals name ignoring ASCII case.

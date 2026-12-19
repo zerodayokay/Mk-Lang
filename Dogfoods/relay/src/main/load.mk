@@ -76,13 +76,9 @@ Transfer(
 CookiesPreserved(headers: []http.Header): bool {
     expected: [2]str = ["first=1; Path=/", "second=2; Path=/"]
     var found := 0
-    for h in headers {
-        if SameName(h.name, "set-cookie") {
-            if found == expected.Len() || h.value != expected[found] {
-                return false
-            }
-            found += 1
-        }
+    for value in http.Values(headers, "Set-Cookie") {
+        if found == expected.Len() || value != expected[found] { return false }
+        found += 1
     }
     return found == expected.Len()
 }
