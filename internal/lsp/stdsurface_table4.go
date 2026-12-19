@@ -4,6 +4,8 @@
 package lsp
 
 var surfaceDocs4 = map[string]surfaceDoc{
+	"json.Decoder.ReadIntRange":         {Module: "std.json", Lines: []string{"Decoder.ReadIntRange(mut self, lo: i64, hi: i64): json.Error!i64"}},
+	"json.Decoder.ReadNull":             {Module: "std.json", Lines: []string{"Decoder.ReadNull(mut self): json.Error!void"}},
 	"json.Decoder.ReadNumber":           {Module: "std.json", Lines: []string{"Decoder.ReadNumber(mut self): json.Error!str from self.text"}},
 	"json.Decoder.ReadStr":              {Module: "std.json", Lines: []string{"Decoder.ReadStr(mut self, a: &Arena): json.Error!str from a"}},
 	"json.Decoder.ReadStrBorrowed":      {Module: "std.json", Lines: []string{"Decoder.ReadStrBorrowed(mut self, a: &Arena): json.Error!str from a, self.text"}},
@@ -867,6 +869,8 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"text.SentenceBounds":               {Module: "std.text", Lines: []string{"text.SentenceBounds(s: str): Bounds"}},
 	"text.Sink.New":                     {Module: "std.text", Lines: []string{"Sink[S].New(write: fn(mut S, []u8): WriteError!void): Sink[S]"}},
 	"text.Sink.Writer":                  {Module: "std.text", Lines: []string{"Sink[S].Writer(&self, s: mut S, buf: mut []u8): Writer from self, s, buf"}},
+	"text.Source.New":                   {Module: "std.text", Lines: []string{"Source[S].New(fill: fn(mut S, Io, mut []u8): ReadError!int): Source[S]"}},
+	"text.Source.Reader":                {Module: "std.text", Lines: []string{"Source[S].Reader(&self, io: Io, s: mut S, buf: mut []u8): Reader from self, s, buf"}},
 	"text.ToUtf16":                      {Module: "std.text", Lines: []string{"text.ToUtf16(a: &Arena, s: str): OutOfMemory![]u16 from a"}},
 	"text.UnicodeVersion":               {Module: "std.text", Lines: []string{"text.UnicodeVersion(): str"}},
 	"text.Width":                        {Module: "std.text", Lines: []string{"text.Width(s: str): int"}},
@@ -900,8 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"time.NotFound":                     {Module: "std.time", Lines: []string{"error NotFound"}},
 	"time.Now":                          {Module: "std.time", Lines: []string{"time.Now(io: Io): Instant"}},
 	"time.OutOfRange":                   {Module: "std.time", Lines: []string{"error OutOfRange"}},
-	"time.ParseDuration":                {Module: "std.time", Lines: []string{"time.ParseDuration(s: str): ParseError!Duration"}},
-	"time.ParseHttpDate":                {Module: "std.time", Lines: []string{"time.ParseHttpDate(s: str): ParseError!Time"}},
-	"time.ParseRfc3339":                 {Module: "std.time", Lines: []string{"time.ParseRfc3339(s: str): ParseError!Time"}},
-	"time.Period":                       {Module: "std.time", Lines: []string{"struct Period"}},
 }

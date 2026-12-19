@@ -135,7 +135,6 @@ type coverage struct {
 	skipped []string            // CoverSummary.SkippedProfiles
 	lines   []*LineCov
 	byFunc  map[FuncID][]*LineCov
-	byRecv  map[string][]*LineCov // "Recv:Name" of methods, for core aliases
 	// byDecl indexes the lines that declare no function (struct, enum,
 	// interface, error, type, const) by "module.Name", as mk query uses
 	// names them.
@@ -150,8 +149,18 @@ type coverage struct {
 	profiled map[string]bool
 }
 
+// Only public aliases of core types may use a core receiver's profile
+// and query keys. The values name the implementing receiver. The alias
+// test checks this list against the modules declaring these methods.
+var coreReceivers = map[string]string{
+	"std.time.Duration": "Duration",
+	"std.text.Capped":   "Capped",
+	"std.text.Sink":     "Sink",
+	"std.text.Source":   "ReadPortMut",
+}
+
 func newCoverage(items []Item) *coverage {
-	c := &coverage{kits: map[string]*LineCov{}, byFunc: map[FuncID][]*LineCov{}, byRecv: map[string][]*LineCov{}, byDecl: map[string][]*LineCov{}, profiled: map[string]bool{}}
+	c := &coverage{kits: map[string]*LineCov{}, byFunc: map[FuncID][]*LineCov{}, byDecl: map[string][]*LineCov{}, profiled: map[string]bool{}}
 	for k := range items {
 		it := &items[k]
 		lc := &LineCov{Item: it}
@@ -166,8 +175,9 @@ func newCoverage(items []Item) *coverage {
 		}
 		if f, ok := funcOfItem(it); ok {
 			c.byFunc[f] = append(c.byFunc[f], lc)
-			if f.Recv != "" && f.Mod != "std.core" {
-				c.byRecv[f.Recv+":"+f.Name] = append(c.byRecv[f.Recv+":"+f.Name], lc)
+			if target, alias := coreReceivers[f.Mod+"."+f.Recv]; alias {
+				impl := FuncID{Mod: "std.core", Recv: target, Name: f.Name}
+				c.byFunc[impl] = append(c.byFunc[impl], lc)
 			}
 		}
 	}
@@ -187,9 +197,6 @@ func (c *coverage) linesOf(key string) []*LineCov {
 	var out []*LineCov
 	for _, f := range funcsOfKey(key) {
 		out = append(out, c.byFunc[f]...)
-		if f.Mod == "std.core" && f.Recv != "" {
-			out = append(out, c.byRecv[f.Recv+":"+f.Name]...)
-		}
 	}
 	return out
 }
