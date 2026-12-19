@@ -3,9 +3,10 @@
 // What: App, Reply, Problem, Failure, StoreFailed, Encode and the threshold
 // GzipMin.
 //
-// How: Reply gzips a body of at least GzipMin bytes when the request accepts
-// gzip, and logs the request at Warn for a 4xx and Error for a 5xx.
+// How: honor preferences before store access, break ties by size and
+// log at Warn for a 4xx and Error for a 5xx.
 
+import httpkit
 import std.compress
 import std.db.sqlite
 import std.http
@@ -14,7 +15,7 @@ import std.log
 import src.notes
 import src.store
 
-/// Responses at least this long are compressed when the client accepts gzip.
+/// Prefer gzip at this size when the client rates both encodings equally.
 export const GzipMin: int = 256
 
 /// What every request's handler shares: the store, the heap for the request
@@ -38,8 +39,8 @@ export App.Note(&self, a: &Arena, io: Io, level: log.Level, line: str) {
     self.log.Write(a, io, self.heap.Alloc(), level, line) else {}
 }
 
-/// Sends `body`, a JSON text, with `status`: gzip-compressed when the request
-/// accepts gzip and the body is at least `GzipMin` bytes. Logs the request
+/// Send the JSON in the client's preferred available encoding. Break
+/// ties by size when a preference field was sent. Log the request
 /// with its status, at `Warn` for a 4xx and `Error` for a 5xx.
 export Reply(
     c: &App,
@@ -53,13 +54,14 @@ export Reply(
     res.Status(status)
     try res.Header("Content-Type", "application/json")
     var sent := body.Len()
-    if body.Len() >= GzipMin && AcceptsGzip(req) {
+    if try PreferGzip(req, body.Len()) {
         packed := try compress.Gzip(a, body.AsBytes())
         try res.Header("Content-Encoding", "gzip")
         try res.Header("Vary", "Accept-Encoding")
         try res.Body(packed)
         sent = packed.Len()
     } else {
+        try res.Header("Vary", "Accept-Encoding")
         try res.Body(body.AsBytes())
     }
     level := if status >= 500 { log.Level.Error } else if status >= 400 { log.Level.Warn } else { log.Level.Info }
@@ -125,17 +127,24 @@ export Encode[T: json.Json](a: &Arena, x: &T): OutOfMemory!str from a {
     return t.Done()
 }
 
-/// Whether the request's `Accept-Encoding` names gzip.
+const CompressFirst: []str = ["gzip", "identity"]
+const PlainFirst: []str = ["identity", "gzip"]
+
+// The set of acceptable representations is independent of body length.
+// Decide refusals before any store operation and break ties once we know
+// the size. Keep the existing uncoded response when the field is absent.
+PreferGzip(req: &http.Request, size: int): http.Status!bool {
+    if req.Header("Accept-Encoding").IsNone() { return false }
+    offers := if size >= GzipMin { CompressFirst } else { PlainFirst }
+    chosen := httpkit.SelectEncoding(req.headers, offers) else fail http.Status(code: 400)
+    value := chosen else fail http.Status(code: 406)
+    return value == "gzip"
+}
+
+/// Whether this request would select gzip for a large response.
+/// A refusal or a malformed preference returns false.
 export AcceptsGzip(req: &http.Request): bool {
-    accept := req.Header("Accept-Encoding") else return false
-    for part in accept.Split(",") {
-        name := part.Trim()
-        semi := name.Find(";") else { name.Len() }
-        if name[..semi].Trim() == "gzip" {
-            return true
-        }
-    }
-    return false
+    return PreferGzip(req, GzipMin) else { false }
 }
 
 /// Reads the request body as JSON into `scratch`: a 400 problem with the

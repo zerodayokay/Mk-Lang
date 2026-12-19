@@ -40,7 +40,7 @@ export Handle(
     req: &http.Request,
     res: mut http.Response,
 ): http.Error!void {
-    http.Dispatch(a, io, Routes, c, req, res) else e {
+    DispatchAccepted(c, a, io, req, res) else e {
         // Dispatch reports its own 404 and 405 as Status, which Serve sends.
         match e {
             http.Status(code) {
@@ -56,11 +56,23 @@ export Handle(
     }
 }
 
+// Check the available response encodings before a handler can write a note.
+DispatchAccepted(
+    c: &App,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+): http.Error!void {
+    _ = PreferGzip(req, 0) else e {
+        try res.Header("Vary", "Accept-Encoding")
+        fail e
+    }
+    try http.Dispatch(a, io, Routes, c, req, res)
+}
+
 Health(c: &App, a: &Arena, io: Io, req: &http.Request, res: mut http.Response): http.Error!void {
-    try res.Header("Content-Type", "application/json")
-    var w := res.Writer()
-    try w.Str("{\"status\":\"ok\"}")
-    c.Note(a, io, log.Level.Info, try a.Fmt("{m} {p} 200 15", (m: req.method, p: req.path)))
+    try Reply(c, a, io, req, res, 200, "{\"status\":\"ok\"}")
 }
 
 // The first page of notes with one tag: GET /notes?tag= under a path of its own.

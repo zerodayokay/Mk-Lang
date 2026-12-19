@@ -1,0 +1,16 @@
+POST /notes HTTP/1.1
+Host: notes.test
+Content-Type: application/json
+Accept-Encoding: *;q=0
+Content-Length: 32
+
+{"title":"test","body":"unsent"}POST /notes HTTP/1.1
+Host: notes.test
+Content-Type: application/json
+Accept-Encoding: gzip;q=1.002
+Content-Length: 32
+
+{"title":"test","body":"unsent"}GET /notes/1 HTTP/1.1
+Host: notes.test
+Accept-Encoding: gzip;q=0
+

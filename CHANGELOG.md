@@ -29,6 +29,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Notes honors all `Accept-Encoding` lines and quality values. It returns 406 before changing the store if the client declines every available coding.
 - HTTP/1 responses now name the 406, 412 and 416 statuses in their status lines.
 - The website now publishes the guide for every bundled Kit. Package manifests determine the pages and navigation.
 - The sandbox Kit rejects an embedded NUL in a job name or Landlock path. Installing a Linux filter for another CPU fails before changing process state. Portable assembly for either CPU still works.

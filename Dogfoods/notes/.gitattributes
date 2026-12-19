@@ -1,5 +1,8 @@
 # Raw HTTP requests and responses keep their CRLF line ends byte for byte.
 cases/*.in -text
 cases/*.out -text
+# A bodyless final request ends at the blank line after its headers.
+cases/replay-*.in whitespace=cr-at-eol,-blank-at-eof
+cases/replay-*.out whitespace=cr-at-eol
 cases/*.err -text
 cases/data/*.db binary
