@@ -32,6 +32,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- The Image Kit's 16-bit and 32-bit byte readers report a truncated field at extreme offsets without overflowing the index.
 - Relay flushes its selected listening address to stdout before serving. A parent process can read the port through a pipe.
 - Notes starts embedded commands on the bound listener. `--addr 127.0.0.1:0` selects an available port and an early usage error keeps its exit code.
 - HTTP/2 client connections request `TCP_NODELAY` so a peer waiting for a window update can continue sending. HTTP/1.1 connections opened directly keep their previous settings.
