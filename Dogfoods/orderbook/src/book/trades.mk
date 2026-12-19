@@ -82,16 +82,21 @@ export Trades.Record(mut self, a: &Alloc, f: Fill): OutOfMemory!void {
     if self.tape.Len() > TapeLength {
         _ = self.tape.PopFront()
     }
-    if self.volume.Has(&f.price) {
-        v := self.volume.GetMut(&f.price).Must() // Has just saw the key
-        *v += f.qty
-    } else {
-        try self.volume.Set(f.price, f.qty)
-    }
+    v := try self.volume.Ensure(f.price, 0)
+    *v += f.qty
     self.last_price = some(f.price)
     self.traded += f.qty
     self.notional += f.qty * f.price
-    self.checksum = MixInt(MixInt(MixInt(Mix(Mix(self.checksum, Cast[u64](f.taker_seq)), Cast[u64](f.maker_seq)), f.price), f.qty), f.ts)
+    self.checksum = MixInt(
+        MixInt(
+            MixInt(
+                Mix(Mix(self.checksum, Cast[u64](f.taker_seq)), Cast[u64](f.maker_seq)),
+                f.price,
+            ),
+            f.qty,
+        ),
+        f.ts,
+    )
 }
 
 /// Keeps `top` the TopFills largest fills, largest first, and among equal
@@ -111,9 +116,7 @@ Trades.Rank(mut self, a: &Alloc, f: Fill): OutOfMemory!void {
 /// trade: it leaves the log, the tape, the leaderboard and the volume.
 /// Returns false when there is no fill to bust.
 export Trades.Bust(mut self): bool {
-    f := self.fills.Pop() else {
-        return false
-    }
+    f := self.fills.Pop() else return false
     _ = self.tape.Pop()
     if at := self.top.Index(&f) {
         _ = self.top.Remove(at)
@@ -165,8 +168,7 @@ export Trades.Recent(&self, a: &Arena): OutOfMemory!List[Fill] from a {
 /// price first, in `a`.
 export Trades.VolumeBand(&self, a: &Arena, lo: i64, hi: i64): OutOfMemory!List[Depth] from a {
     var out := List[Depth].New(a)
-    top := hi + 1
-    for (key, value) in self.volume.Range(&lo, &top) {
+    for (key, value) in self.volume.RangeInclusive(&lo, &hi) {
         try out.Push(Depth(price: *key, qty: *value, orders: 0))
     }
     return out

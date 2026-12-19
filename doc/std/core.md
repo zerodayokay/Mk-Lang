@@ -27,7 +27,7 @@ Read the [library guide](README.md) first. The language rules are in the [refere
 |---|---|
 | Strings and text | `str` and its methods, `Text`, `HeapText`, `Path`; the iterators `Lines`, `Split`, `Words`, `Scalars` |
 | Sequences | `Slice[T]` (the methods of `[]T`, `[N]T`, `List`, `HeapList`), `List[T]`, `HeapList[T]`, `SliceIterMut`, `Chunks`, `ChunksMut`, `Swap`, `Replace` |
-| Maps and sets | `Map[K, V]`, `Set[T]`, `HeapMap[K, V]`, `TextMap[V]`, `MapIter`, `MapIterMut`, `TextMapIter`, `TextMapIterMut`, `HashKey`, `Hasher` |
+| Maps and sets | `Map[K, V]`, `Set[T]`, `HeapMap[K, V]`, `TextMap[V]`, `MapIter`, `MapIterMut`, `SetIter`, `TextMapIter`, `TextMapIterMut`, `HashKey`, `Hasher` |
 | Interfaces | `Eq`, `Ord`, `Hash`, `Format`, `Free` |
 | Errors | `OutOfMemory`, `Canceled`, `Closed`, `ReadError`, `WriteError`, `ParseError`, `Utf8Error` |
 | Memory | `Arena`, `Heap`, `Alloc`, `Box[T]`, `Cell[T]` |
@@ -315,6 +315,7 @@ A `for` loop takes an iterator by value, never through `&` or `mut` (E0301; [ite
 | Delete | `Remove`, `Clear` |
 | Size the table | `WithCapacity(a, n)`, `Cap`, `Reserve`, `ShrinkToFit` |
 | Walk | `for (key, value) in m.Iter()`: `key` is `&K` and `value` is `&V`; `m.IterMut()` yields `(key: &K, value: mut V)` (`key: str` on `TextMap`) |
+| Walk a set | `for member in s.Iter()` borrows each member as `&T` |
 
 - `Get`, `GetMut`, `Has`, `Set`, `Replace`, `Ensure` and `Remove` are expected O(1). `Get` returns `?&V`.
 - `Set` on a present key replaces the value. It keeps the stored key and drops the given key and the old value.
@@ -322,7 +323,7 @@ A `for` loop takes an iterator by value, never through `&` or `mut` (E0301; [ite
 - `Ensure(k, v)` returns the value for `k` as `mut V`, inserting `v` first if the key is absent.
 - `Entry(&k)` hashes `k` once and finds its slot, or the slot it would take; the entry (`MapEntry`, `HeapMapEntry`, `TextMapEntry`) borrows the map `mut` while it lives, so nothing else reads or changes the map until it is done. `Found()` says whether the key is present, `Value()` returns its value as `?mut V`, and `Insert([a,] k, v)` stores an absent key without hashing it again and returns the new value as `mut V`. `Insert` panics (code 8) when the key is present or `k` is not the key the entry was made for. On an arena `Map`, an `Insert` of a linear `K` or `V` is E0701, as `Set` is. On `OutOfMemory` the caller keeps `k` and `v` and the entry is unchanged, so it may retry. `TextMap.Entry(k)` takes the key at once, and its `Insert(a, v)` takes no key.
 - `KeyHash(&k)` returns the hash the map uses for `k`, and `GetHashed(hash, &k)` looks `k` up with that hash in place of hashing it again. It still compares keys, so a hash that is not this map's hash of `k` may give `none` for a present key but never another key's value.
-- `Set.Add(x)` returns `false` when `x` was already a member.
+- `Set.Add(x)` returns `false` when `x` was already a member. `s.Len()` counts distinct members in O(1). `s.Iter()` visits each member once in unspecified order. Neither call allocates. A shared borrow keeps the set unchanged until the last use of the iterator and its yielded members.
 - `Remove` drops the stored key. In an arena map its memory stays in the arena, and a grown table leaves the old one there.
 - On a `HeapMap` or `TextMap`, `Set`, `Ensure` and `Replace` take the allocator and free what they displace with it ([releasing](#releasing-what-a-container-holds)). `TextMap.Remove(a, k)` frees its copy of the key, if it made one. A `TextMap`'s operations are O(1 + `k.Len()`).
 - `WithCapacity(a, n)` makes a map with room for `n` keys. `Cap()` is the number of entries the table holds before an insert grows it, seven eighths of its slots; slots that removals left deleted count against it until the table is rehashed. `Reserve(n)` makes room for `n` more new keys, rehashing in place when removals left enough deleted slots, else moving to a larger table. `ShrinkToFit` rehashes to the smallest table that holds the entries, and an empty map gives its table up. A negative `n` panics (code 2), and `OutOfMemory` leaves the map unchanged. An arena map leaves a table it moves from to the arena; a `HeapMap` or `TextMap` takes the allocator (`Reserve(a, n)`, `ShrinkToFit(a)`), frees the old table, and checks the allocator (code 12) only when it allocates or frees.
@@ -398,7 +399,7 @@ A call with no allocator cannot free what it drops, so the dropped type must not
 - `Remove` by key on a map, a `Set` or a [`coll.BTree`](coll.md), which drops the stored key.
 - `Store` on a `Guard` or an [`atomic.SpinGuard`](atomic.md#spin). `Replace(g.Mut(), x)` gives the old value back instead.
 - [`mem.Pool`](mem.md#pools-and-handles)'s `Free` and `Sweep`.
-- An arena `Map`'s `Set`, `Ensure` and `Replace`, an arena `BTree`'s `Set` and `Replace`, and `Set.Add`, for the key and the value they would drop or store. For a map or a tree, the diagnostic names `HeapMap` or `HeapBTree`.
+- An arena `Map` or `BTree`'s `Set`, `Ensure` and `Replace`, and `Set.Add`, for the key and the value they would drop or store. For a map or a tree, the diagnostic names `HeapMap` or `HeapBTree`.
 - Every other call that moves a value into arena memory, where the arena would free it unconsumed: `List`'s `Push` and `Insert`, [`coll`](coll.md)'s `Deque.Push`, `Deque.PushFront` and `PriorityQueue.Push`, [`mem.Pool`](mem.md#pools-and-handles)'s `Add`, and `Arena.Put`. The diagnostic names the heap container that holds such a value (`HeapList`, `HeapDeque`, `HeapMap`, `HeapBTree`), or `Box` for `Arena.Put`. In a generic function the bounds must say the type is not linear, as `T: Plain` does.
 
 ```mk
@@ -967,6 +968,38 @@ reversed, popped 3: [42, 25, 20, 19, 7], get 9: none
 ```
 
 - `words` is a `var` array, so its `mut self` methods such as `SortStable` work on it directly.
+
+### Count and visit distinct members
+
+Sum the members to get a result independent of iteration order. A full walk takes O(capacity), even when removals have left few members.
+
+```mk
+// verdict: ok
+export Main(sys: &System): OutOfMemory!void {
+    var seen := Set[int].New(sys.arena)
+    for n in [4, 3, 4, 5] {
+        _ = try seen.Add(n)
+    }
+    var total := 0
+    for member in seen.Iter() {
+        total += *member
+    }
+    Assert(seen.Len() == 3 && total == 12)
+}
+```
+
+Finish using the member before removing it.
+
+```mk
+// verdict: reject E0501
+RemoveFirst(s: mut Set[int]) {
+    var it := s.Iter()
+    if member := it.Next() {
+        s.Clear() // <- E0501
+        _ = *member
+    }
+}
+```
 
 ### Group words in a map
 
@@ -4370,6 +4403,25 @@ export Set[T].Has(&self, x: &T): bool
 
 Whether x is a member. Expected O(1); allocates nothing.
 
+### `Set.Iter`
+
+```
+export Set[T].Iter(&self): SetIter[T]
+```
+
+- Flows: The result borrows from self.
+
+Borrows every member once in unspecified order. O(1) to start,
+O(capacity) for the full walk. Allocates nothing.
+
+### `Set.Len`
+
+```
+export Set[T].Len(&self): int
+```
+
+The number of members. O(1), no allocation.
+
 ### `Set.New`
 
 ```
@@ -4439,6 +4491,26 @@ export Set[T].WithCapacity(a: &Arena, n: int): OutOfMemory!Set[T]
 An empty set in a with room for n members, as Map.WithCapacity. Panics
 (code 2) when n < 0. OutOfMemory when the arena cannot give the table.
 O(1); allocates the table from a when n > 0.
+
+### `SetIter`
+
+```
+export view struct SetIter[T]
+```
+
+A shared walk over a Set in its unspecified order. The set stays
+borrowed while the iterator or a member it yielded is in use.
+
+### `SetIter.Next`
+
+```
+export SetIter[T].Next(mut self): ?&T from self.t
+```
+
+- Flows: The result borrows what self.t refers to; self is free after the call.
+
+The next member, or none after the last. O(capacity) for a full
+walk or a single step across a sparse table. Allocates nothing.
 
 ### `Slice`
 

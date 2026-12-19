@@ -44,8 +44,8 @@ type releaseRow struct {
 // HeapList and the last Shared.Free check at run time and are not here;
 // Pool.Free is judged by poolFree. An arena container is never linear and
 // ends with its arena, so it must never hold a linear value: the stores
-// rows (MapEntry.Insert among them), with the arena Map's Set and Ensure,
-// BTree.Set and Set.Add (which also drop), are every call that moves a value
+// rows (MapEntry.Insert among them), with Set and Ensure of the arena maps
+// and Set.Add (which also drop), are every call that moves a value
 // into arena memory; each names the heap container that holds one, where std
 // has one (BTreeSet's is the hash set HeapSet, the one heap set).
 var releaseRows = []releaseRow{
@@ -76,6 +76,7 @@ var releaseRows = []releaseRow{
 	{"std.core", "HeapMap", "Ensure", []int{0, 1}, "K V", true, []string{"Replace"}, false},
 	{"std.core", "HeapMap", "Replace", []int{0}, "K", true, nil, false},
 	{"std.coll", "HeapBTree", "Set", []int{0, 1}, "K V", true, []string{"Replace"}, false},
+	{"std.coll", "HeapBTree", "Ensure", []int{0, 1}, "K V", true, []string{"Replace"}, false},
 	{"std.coll", "HeapBTree", "Replace", []int{0}, "K", true, nil, false},
 	{"std.core", "TextMap", "Set", []int{0}, "V", true, []string{"Replace"}, false},
 	{"std.core", "TextMap", "Ensure", []int{0}, "V", true, []string{"Replace"}, false},
@@ -85,6 +86,7 @@ var releaseRows = []releaseRow{
 	{"std.core", "MapEntry", "Insert", []int{0, 1}, "K V", false, []string{"HeapMap"}, true},
 	{"std.core", "Map", "Remove", []int{0}, "K", false, nil, false},
 	{"std.coll", "BTree", "Set", []int{0, 1}, "K V", false, []string{"HeapBTree"}, false},
+	{"std.coll", "BTree", "Ensure", []int{0, 1}, "K V", false, []string{"HeapBTree"}, false},
 	{"std.coll", "BTree", "Replace", []int{0, 1}, "K V", false, []string{"HeapBTree"}, true},
 	{"std.core", "HeapMap", "Remove", []int{0}, "K", false, nil, false},
 	{"std.core", "Set", "Add", []int{0}, "T", false, nil, false},
@@ -226,8 +228,10 @@ func (u *unit) releaseBound(r *releaseRow, item types.ItemID, at source.Span, g 
 		msg := "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would drop it"
 		if r.stores {
 			msg = "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would store it in arena memory, which the arena frees without consuming it"
-		} else if r.method == "Set" || r.method == "Ensure" {
+		} else if r.method == "Set" {
 			msg = "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would drop the value it replaces"
+		} else if r.method == "Ensure" {
+			msg += " when the key is present"
 		}
 		pn := "T"
 		if params := strings.Fields(r.names); k < len(params) {

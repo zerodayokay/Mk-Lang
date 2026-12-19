@@ -60,6 +60,7 @@ X,ts                                      bust the last trade
 ## Design
 
 - Orders live in a `mem.Pool` named by `mem.Handle`, with live flags in a `coll.Bitset`. Each side of the book is a `coll.HeapBTree` of price levels whose queues are `coll.HeapDeque`s, so the first key is the best price and the front of its queue the oldest order.
+- `First` finds the best price. `Ensure` finds or opens a price level in one descent and also updates the volume at a trade price. Price and volume queries use `RangeInclusive` so both ticks count even at the largest price.
 - Stop orders wait in two `coll.PriorityQueue`s; a `coll.Deque` work queue runs the stops a trade triggers before the next feed command.
 - Prices are integer ticks of 0.01, so no fill rounds. A checksum folds every fill, bust, refusal and the final book through FNV-1a, and is the same on every target and profile.
 - The book file's rows use `gen csv.Codec` and the JSON report `gen json.Codec`. Every save writes a temporary file, syncs it and renames it over the old one.

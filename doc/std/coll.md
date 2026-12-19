@@ -38,7 +38,7 @@ import std.coll
 | Store up to `N` elements inline, spill only on growth | `SmallList[T, N]`: `Push`, `Pop`, `Get`, `GetMut`, `Set`, `Insert`, `Remove`, `Extend`, `AsSlice`, `AsMutSlice`, `Iter`, `IterMut`, `Clear`, `IsSpilled` |
 | Push and pop at both ends, index or iterate from the front | `Deque`: `Push`, `Pop`, `PushFront`, `PopFront`, `Get`, `GetMut`, `Iter`, `IterMut`, `AsSlices`, `Clear`; `WithCapacity`, `Cap`, `Reserve`, `ShrinkToFit` |
 | Take the least element first | `PriorityQueue`: `Push`, `Pop`, `Peek`, `Clear` |
-| A map in key order, with ranges | `BTree`: `Set`, `Replace`, `Get`, `GetMut`, `Has`, `Remove`, `Iter`, `IterMut`, `Range`, `RangeMut` |
+| A map in key order, with ranges | `BTree` and `HeapBTree` have `Set`, `Replace`, `Ensure`, `Get`, `GetMut`, `Has`, `Remove`, `First`, `Last`, `Iter`, `Range`, `RangeInclusive`, `RangeBounds` and the mutable walks |
 | A hash map in insertion order | `IndexMap`: `Set`, `Replace`, `Ensure`, `Get`, `GetMut`, `Has`, `Remove`, `Iter`, `IterMut` |
 | A set in order, with ranges and set operations | `BTreeSet`: `Add`, `Has`, `Remove`, `Take`, `First`, `Last`, `Iter`, `Range`, `IsSubset`, `IsDisjoint`, `Union`, `Intersection`, `Difference`, `SymmetricDifference` |
 | A hash set whose members may own memory or be linear | `HeapSet`: `Add`, `Has`, `Remove`, `Take`, `Iter`, and the set operations of `BTreeSet` |
@@ -52,17 +52,17 @@ Every container has `New` and `Len`. `SmallList`, `Deque`, `PriorityQueue`, `BTr
 
 `SmallList`, `Deque`, `PriorityQueue`, `BTree`, `IndexMap`, `BTreeSet` and `Bitset` live in an arena, as `List` does. They need no release: the arena frees them with everything else it holds. Each is a view that borrows its arena, so the arena is not reset or freed while the container is in use.
 
-`HeapSmallList`, `HeapDeque`, `HeapPriorityQueue`, `HeapBTree`, `HeapIndexMap` and `HeapBitset` are the heap forms, as `HeapList` is the heap form of `List`. They follow the library's [heap-container rules](README.md#3-memory-allocators-and-arenas). A call that grows the container or gives its storage back panics (`wrong allocator`, code 12) when the `a` it is given is not the allocator given to `New`. An operation with room does not check `a`. Outgrown buffers on `HeapSmallList`, `HeapDeque`, `HeapPriorityQueue`, `HeapIndexMap` and `HeapBitset` are freed immediately on growth. All heap forms are `Send` and `Share` when their elements are.
+`HeapSmallList`, `HeapDeque`, `HeapPriorityQueue`, `HeapBTree`, `HeapIndexMap` and `HeapBitset` are the heap forms, as `HeapList` is the heap form of `List`. They follow the library's [heap-container rules](README.md#3-memory-allocators-and-arenas). A call that grows the container or gives its storage back panics (`wrong allocator`, code 12) when the `a` it is given is not the allocator given to `New`. A call with room may skip that check. Outgrown buffers on `HeapSmallList`, `HeapDeque`, `HeapPriorityQueue`, `HeapIndexMap` and `HeapBitset` are freed immediately on growth. All heap forms are `Send` and `Share` when their elements are.
 
 `HeapSet` is the heap form of the prelude's arena `Set`. It checks its allocator on every `Add`, not only on growth, and frees its old arrays when it grows.
 
-`SmallList`, `HeapSmallList`, `Deque`, `HeapDeque`, `BTree`, `HeapBTree`, `IndexMap` and `HeapIndexMap` provide `GetMut` and `IterMut` (`BTree` and `HeapBTree` also provide `RangeMut`) to borrow elements mutably while iterating or indexing. Both `GetMut` and `Get` return `none` rather than panic for an out-of-range index or missing key.
+`SmallList`, `HeapSmallList`, `Deque`, `HeapDeque`, `BTree`, `HeapBTree`, `IndexMap` and `HeapIndexMap` provide `GetMut` and `IterMut` to borrow elements mutably while iterating or indexing. Both `GetMut` and `Get` return `none` for an out-of-range index or missing key.
 
 ## Order
 
 - `SmallList[T, N]` and `HeapSmallList[T, N]` keep elements in index order (`0..Len()`), implement `Slice[T]`, store up to `N` elements directly inside the container value with no allocation (`IsSpilled() == false`), and spill to the arena or allocator once `Len()` passes `N`.
 - `PriorityQueue[T]` and `HeapPriorityQueue[T]` need `T: Ord`. `Pop` and `Peek` give the least element by `Ord.Less`. Equal elements come out in no stated order.
-- `BTree[K, V]` and `HeapBTree[K, V]` need `K: Ord` and iterate in ascending key order. `Range(lo, hi)` and `RangeMut(lo, hi)` run from `lo` up to, not including, `hi`, and are empty unless `lo < hi`.
+- `BTree[K, V]` and `HeapBTree[K, V]` need `K: Ord` and iterate in ascending key order. `First()` and `Last()` borrow the least and greatest entries as `?(key: &K, value: &V)`, returning `none` for an empty tree. See [sorted keys and ranges](#sorted-keys-and-ranges) for the choice of endpoints.
 - `IndexMap[K, V]` and `HeapIndexMap[K, V]` need `K: Hash + Eq` and iterate in insertion order, as a JavaScript `Map` does. `Set`, `Replace` or `Ensure` of a new key puts it last; of a present key, it keeps its place. `Remove` keeps the order of the others, and a removed key set again comes last. The keys hash with the fixed function of the prelude's `Map.New`, so keys from untrusted input can be chosen to collide.
 - `BTreeSet[T]` needs `T: Ord` and iterates in ascending order; `First` and `Last` are the least and greatest member, and `Range(lo, hi)` runs as `BTree`'s does. `Union`, `Intersection`, `Difference` and `SymmetricDifference` are lazy iterators over both sets that yield the result in ascending order, each member once, and allocate nothing.
 - `HeapSet[T]` needs `T: Hash + Eq`, and its order is unspecified, as `Map`'s is. Its `Union` and `SymmetricDifference` yield the members from `self` first, then those from `other`; `Intersection` and `Difference` walk `self` only.
@@ -80,6 +80,7 @@ Every container has `New` and `Len`. `SmallList`, `Deque`, `PriorityQueue`, `BTr
 `HeapBitset` holds only bits and ends with `Free(a)`. Calls that overwrite an entry of a `HeapBTree` or a `HeapIndexMap` free what they displace with the `a` they take, as `HeapMap` does:
 
 - A `Set` that finds its key frees the old value, and the key it was given.
+- An `Ensure` that finds its key keeps the stored entry and frees both arguments. `HeapBTree.Ensure` checks the allocator on every call, including a hit.
 - A `Replace` frees the key it was given, and returns the old value.
 
 `HeapSet.Add` of a member already present frees the member it was given and keeps the stored one.
@@ -89,8 +90,9 @@ Every container has `New` and `Len`. `SmallList`, `Deque`, `PriorityQueue`, `BTr
 No call drops a linear value without saying so. Where a call would drop a key or a value and cannot free it, or would store it where its arena frees it, the element type must not be linear. A call that breaks this is E0701 at the call:
 
 - `HeapSmallList.Free`, `HeapDeque.Free`, `HeapPriorityQueue.Free` and `HeapBTree.Free` need elements that are not linear or are `Free`. The diagnostic names `FreeEach` and `FreeEmpty`.
-- `HeapSmallList.Set` (`Replace` returns the old value instead) and `HeapBTree.Set` need non-linear or `Free` values; `HeapSmallList.Extend` and `HeapBTree.Replace` need non-linear elements/keys (`HeapSmallList.Clear` and `HeapPriorityQueue.Clear` panic code 11 if called while linear elements remain).
-- An arena container frees what it holds with its arena, unconsumed, so it holds no linear value: `SmallList`'s `Push`/`Insert`/`Set`/`Extend`, `Deque`'s `Push`/`PushFront`, `PriorityQueue.Push` and the arena `BTree`'s `Set` and `Replace` refuse a linear element, key or value. The diagnostic names `HeapSmallList`, `HeapDeque`, `HeapPriorityQueue` or `HeapBTree`, which hold one.
+- `HeapSmallList.Set` needs non-linear or `Free` values. `HeapSmallList.Extend` needs non-linear elements. `HeapSmallList.Clear` and `HeapPriorityQueue.Clear` panic with code 11 if called while linear elements remain.
+- `HeapBTree.Set` and `HeapBTree.Ensure` require each linear key or value to implement `Free`. `HeapBTree.Replace` hands back the old value, so this requirement applies only to its key.
+- An arena container frees what it holds with its arena, unconsumed, so it holds no linear value. `SmallList`'s `Push`/`Insert`/`Set`/`Extend`, `Deque`'s `Push`/`PushFront`, `PriorityQueue.Push` and the arena `BTree`'s `Set`, `Replace` and `Ensure` refuse a linear element, key or value. The diagnostic names `HeapSmallList`, `HeapDeque`, `HeapPriorityQueue` or `HeapBTree`, which hold one.
 - `Remove` by key, on either tree, drops the stored key, so `K` may not be linear.
 - `IndexMap` and `HeapIndexMap` check at run time instead. The arena `IndexMap`'s `Set`, `Replace` and `Ensure` panic (code 8) for a linear key or value, and so does `HeapIndexMap.Remove` for a linear key. A `HeapIndexMap` call that releases a linear value that is not `Free` panics (`free non-empty`, code 11); give such a map back with `FreeEach`.
 - The sets hold to the same rules. `BTreeSet.Add` refuses a linear member, since the arena would free it; the diagnostic names `HeapSet`. `BTreeSet.Remove` and `HeapSet.Remove` drop the stored member, so `T` may not be linear: `Take` hands it back instead. `HeapSet.Add` (which frees the given member when it finds one present) and `HeapSet.Free` need members that are not linear or are `Free`, as does a container that holds a `HeapSet`.
@@ -127,8 +129,9 @@ The [memory guide](../memory.md#r2-linear-values-are-consumed-exactly-once-on-ev
 | `Deque` and `HeapDeque`: `WithCapacity`, `Cap`, `Reserve`, `ShrinkToFit` | `Cap` O(1); `Reserve` O(1) with room, else a copy of at most `Len()` values; `ShrinkToFit` O(`Len()`) | `WithCapacity(a, n)` sizes the ring to the smallest power of two that holds `n`, and `Reserve(n)` (`HeapDeque.Reserve(a, n)`) to the smallest that holds `Len() + n` when the room is missing, so that many pushes take no growth; `ShrinkToFit` (`HeapDeque.ShrinkToFit(a)`) shrinks it to the smallest power of two that holds the values, a `Deque` only when its buffer is the arena's last block. A negative count panics (code 2), and `OutOfMemory` leaves the deque unchanged |
 | `PriorityQueue` and `HeapPriorityQueue`: `Push`, `Pop` | O(log n) compares | `Push`: a full queue grows its array (`HeapPriorityQueue` frees old arrays immediately); `Pop`: none |
 | `PriorityQueue.Peek` / `HeapPriorityQueue.Peek` | O(1) | None |
-| `BTree` and `HeapBTree`: `Get`, `GetMut`, `Set`, `Remove` | O(log n) | At most one node per level, on `Set` |
-| `Iter`, `IterMut`, `Range`, `RangeMut` (`BTree` / `HeapBTree`) | O(log n) to start, O(1) amortized a step | None |
+| `Get`, `GetMut`, `First`, `Last`, `Remove` on either tree map | O(log n) | None |
+| `Set`, `Replace`, `Ensure` on either tree map | O(log n) | On insertion, up to one sibling per split level and a new root |
+| `Iter`, `Range`, `RangeInclusive`, `RangeBounds` and their mutable forms on either tree map | O(log n) to start, O(log n + k) to visit k entries | None |
 | `IndexMap` and `HeapIndexMap`: `Get`, `GetMut`, `Has`, `Set`, `Replace`, `Ensure`, `Remove` | Expected O(1); an insert amortized | A full entry array is packed in place when half of it is removed, else doubled with its index (`HeapIndexMap` frees the old arrays immediately); `Remove`: none |
 | `Iter`, `IterMut` (`IndexMap` / `HeapIndexMap`) | O(1) a step, plus the removed entries skipped since the array was last packed | None |
 | `BTreeSet`: `Add`, `Has`, `Remove`, `Take`, `First`, `Last` | O(log n) | At most one node per level, on `Add` |
@@ -226,6 +229,68 @@ next: build
 - `Peek` leaves the element in place; `Pop` removes it.
 
 ### Sorted keys and ranges
+
+Both tree maps accept the same bounds. The `Mut` forms share each key and lend its value mutably once. The iterator and the entries it yields borrow the tree. The iterator keeps no reference to the bounds.
+
+| Walk | Keys returned |
+|---|---|
+| `Range(&lo, &hi)`, `RangeMut(&lo, &hi)` | `lo <= key < hi` |
+| `RangeInclusive(&lo, &hi)`, `RangeInclusiveMut(&lo, &hi)` | `lo <= key <= hi`, including a single matching key for equal ends |
+| `RangeBounds(lo, hi)`, `RangeBoundsMut(lo, hi)` | Each `coll.Bound[K]` can be `Included(key: &k)`, `Excluded(key: &k)` or `Unbounded` |
+
+An inverted range is empty. Equal ends yield nothing unless both include their key. The tree steps past a matching entry to implement an inclusive upper bound. This works for strings and the largest integer alike.
+
+`Ensure(k, initial)` searches once and returns a mutable borrow of the value. The heap form takes its allocator first. On a hit the tree keeps its stored key and value. On a miss the tree reserves the nodes it needs before moving any entries. If allocation fails, the caller still owns both arguments and the entries stay unchanged. The heap tree releases the new nodes, while the arena tree keeps any spares for a retry.
+
+```mk
+// verdict: ok
+import std.coll
+
+const MaxTick: i64 = 9223372036854775807
+
+export Main(sys: &System): OutOfMemory!void {
+    var counts := coll.BTree[i64, int].New(sys.arena)
+    for price in [MaxTick, 5, MaxTick] {
+        count := try counts.Ensure(price, 0)
+        *count += 1
+    }
+    Assert(*counts.First().Must().key == 5)
+    Assert(*counts.Last().Must().value == 2)
+    var top := counts.RangeInclusive(&MaxTick, &MaxTick)
+    Assert(*top.Next().Must().key == MaxTick && top.Next().IsNone())
+    var cut: i64 = 5
+    var higher := counts.RangeBounds(coll.Bound.Excluded(key: &cut), coll.Bound[i64].Unbounded)
+    cut = 0
+    Assert(*higher.Next().Must().key == MaxTick && higher.Next().IsNone())
+}
+```
+
+Copy the key before removing an entry if you need it afterward. Reading a borrowed entry after a structural change is an error.
+
+```mk
+// verdict: reject E0501
+import std.coll
+
+RemoveFirst(t: mut coll.BTree[int, int]) {
+    if first := t.First() {
+        _ = t.Remove(&0) // <- E0501
+        _ = *first.value
+    }
+}
+```
+
+An arena cannot consume a linear value at the end of its lifetime. Use a heap tree for owned values.
+
+```mk
+// verdict: reject E0701
+import std.coll
+
+Store(t: mut coll.BTree[int, HeapText], text: HeapText) {
+    _ = t.Ensure(1, text).Must() // <- E0701
+}
+```
+
+The half-open walk below lists names starting at `"b"` and stopping before `"n"`.
 
 ```mk
 // verdict: ok
@@ -555,6 +620,32 @@ so a tree that keeps changing does not grow the arena without bound.
 The arena frees the entries unconsumed, so the tree holds no linear key
 or value: every call that stores one is E0701. A HeapBTree holds them.
 
+### `BTree.Ensure`
+
+```
+export BTree[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
+```
+
+- Flows: The result borrows from self.
+- Errors: OutOfMemory
+
+Borrows the value of k mutably, inserting v only if k is absent. A hit
+keeps the stored entry and drops the supplied k and v. A linear K or V
+is E0701. On OutOfMemory the entries are unchanged and the caller keeps
+k and v. One O(log n) search, no allocation on a hit. A miss reserves
+nodes as Set does, keeping any spares in the arena on failure.
+
+### `BTree.First`
+
+```
+export BTree[K, V].First(&self): ?(key: &K, value: &V) from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows the entry with the least key, or none when empty. O(log n),
+no allocation.
+
 ### `BTree.Get`
 
 ```
@@ -605,6 +696,17 @@ export BTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self
 Every entry in ascending key order with mutable values. O(log n) to
 start, O(1) amortized a step.
 
+### `BTree.Last`
+
+```
+export BTree[K, V].Last(&self): ?(key: &K, value: &V) from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows the entry with the greatest key, or none when empty. O(log n),
+no allocation.
+
 ### `BTree.Len`
 
 ```
@@ -621,7 +723,7 @@ export BTree[K, V].New(a: &Arena): BTree[K, V]
 
 - Flows: The result borrows from a.
 
-An empty BTree in a. O(1); allocates nothing until the first Set.
+An empty BTree in a. O(1) with no allocation until the first insertion.
 
 ### `BTree.Range`
 
@@ -634,6 +736,57 @@ export BTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
 The entries with lo <= key < hi in ascending order: from lo up to, not
 including, hi. Empty unless lo < hi. O(log n) to start, then O(1)
 amortized a step.
+
+### `BTree.RangeBounds`
+
+```
+export BTree[K, V].RangeBounds(&self, lo: Bound[K], hi: Bound[K]): BTreeIter[K, V] from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows entries between lo and hi in ascending order. Each end may be
+Included, Excluded or Unbounded. Inverted ends yield nothing and equal
+ends require both Included. The iterator borrows only the tree.
+O(log n) to start, O(1) amortized per step, no allocation.
+
+### `BTree.RangeBoundsMut`
+
+```
+export BTree[K, V].RangeBoundsMut(
+    mut self,
+    lo: Bound[K],
+    hi: Bound[K],
+): BTreeIterMut[K, V] from self
+```
+
+- Flows: The result borrows from self.
+
+As RangeBounds with mutable values and shared keys. O(log n) to
+start, O(1) amortized per step, no allocation.
+
+### `BTree.RangeInclusive`
+
+```
+export BTree[K, V].RangeInclusive(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows entries with lo <= key <= hi in ascending order. Equal ends
+select one key if present. Inverted ends yield nothing. O(log n) to
+start, O(1) amortized per step, no allocation.
+
+### `BTree.RangeInclusiveMut`
+
+```
+export BTree[K, V].RangeInclusiveMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+```
+
+- Flows: The result borrows from self.
+
+As RangeInclusive with mutable values and shared keys. O(log n) to
+start, O(1) amortized per step, no allocation.
 
 ### `BTree.RangeMut`
 
@@ -699,7 +852,7 @@ export view struct BTreeIter[K, V]
 ```
 
 The entries of a BTree or HeapBTree in ascending key order, made by
-Iter and Range.
+Iter, Range, RangeInclusive and RangeBounds.
 
 ### `BTreeIter.Next`
 
@@ -718,7 +871,7 @@ export view struct BTreeIterMut[K, V]
 ```
 
 The entries of a BTree or HeapBTree in ascending key order with mutable
-values, made by IterMut and RangeMut.
+values, made by IterMut, RangeMut, RangeInclusiveMut and RangeBoundsMut.
 
 ### `BTreeIterMut.Next`
 
@@ -1057,6 +1210,22 @@ export BitsetIterOnes.Next(mut self): ?int
 The next set bit index in ascending order, or none after the last.
 Steps one set bit per call via Ctz64; allocates nothing.
 
+### `Bound`
+
+```
+export enum Bound[K]
+```
+
+One end of a B-tree range. Included keeps an equal key, Excluded skips
+it and Unbounded leaves that end open. The key is borrowed only while
+the range is constructed.
+
+Variants:
+
+- `Unbounded`
+- `Included(key: &K)`
+- `Excluded(key: &K)`
+
 ### `Deque`
 
 ```
@@ -1296,6 +1465,38 @@ An ordered map on an allocator, with the operations of BTree. It is
 linear: give it back with Free, FreeEmpty or FreeEach. It is Send and
 Share when K and V are.
 
+### `HeapBTree.Ensure`
+
+```
+export HeapBTree[K, V].Ensure(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self
+```
+
+- Flows: The result borrows from self.
+- Errors: OutOfMemory
+
+Borrows the value of k mutably, inserting v only if k is absent. A hit
+keeps the stored entry and frees the supplied k and v with a. A linear
+K or V must implement Free (E0701). Panics (code 12) on a different
+allocator. OutOfMemory leaves the tree unchanged, frees any new nodes
+and leaves k and v with the caller. One O(log n) search, no node
+allocation on a hit. A miss reserves nodes as Set does.
+
+### `HeapBTree.First`
+
+```
+export HeapBTree[K, V].First(&self): ?(key: &K, value: &V) from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows the entry with the least key, or none when empty. O(log n),
+no allocation.
+
 ### `HeapBTree.FreeEach`
 
 ```
@@ -1365,6 +1566,17 @@ export HeapBTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self
 
 Every entry in ascending key order with mutable values, as BTree.IterMut.
 
+### `HeapBTree.Last`
+
+```
+export HeapBTree[K, V].Last(&self): ?(key: &K, value: &V) from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows the entry with the greatest key, or none when empty. O(log n),
+no allocation.
+
 ### `HeapBTree.Len`
 
 ```
@@ -1381,7 +1593,7 @@ export HeapBTree[K, V].New(a: &Alloc): HeapBTree[K, V]
 
 - Flows: The result borrows from a.
 
-An empty HeapBTree on a. O(1); allocates nothing until the first Set.
+An empty HeapBTree on a. O(1) with no allocation until the first insertion.
 
 ### `HeapBTree.Range`
 
@@ -1392,6 +1604,55 @@ export HeapBTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
 - Flows: The result borrows from self.
 
 The entries with lo <= key < hi in ascending order, as BTree.Range.
+
+### `HeapBTree.RangeBounds`
+
+```
+export HeapBTree[K, V].RangeBounds(&self, lo: Bound[K], hi: Bound[K]): BTreeIter[K, V] from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows entries in ascending order as BTree.RangeBounds. The iterator
+borrows only the tree. O(log n) to start, O(1) amortized per step,
+no allocation.
+
+### `HeapBTree.RangeBoundsMut`
+
+```
+export HeapBTree[K, V].RangeBoundsMut(
+    mut self,
+    lo: Bound[K],
+    hi: Bound[K],
+): BTreeIterMut[K, V] from self
+```
+
+- Flows: The result borrows from self.
+
+As RangeBounds with mutable values and shared keys. O(log n) to
+start, O(1) amortized per step, no allocation.
+
+### `HeapBTree.RangeInclusive`
+
+```
+export HeapBTree[K, V].RangeInclusive(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
+```
+
+- Flows: The result borrows from self.
+
+Borrows entries with lo <= key <= hi as BTree.RangeInclusive.
+O(log n) to start, O(1) amortized per step, no allocation.
+
+### `HeapBTree.RangeInclusiveMut`
+
+```
+export HeapBTree[K, V].RangeInclusiveMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+```
+
+- Flows: The result borrows from self.
+
+As RangeInclusive with mutable values and shared keys. O(log n) to
+start, O(1) amortized per step, no allocation.
 
 ### `HeapBTree.RangeMut`
 

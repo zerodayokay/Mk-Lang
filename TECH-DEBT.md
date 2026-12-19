@@ -41,6 +41,7 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Low
 
+- **Linear B-tree keys (2026-12-19).** For `HeapBTree.Ensure` on a linear key without `Free`, `internal/check/freebound.go` suggests `Replace`, which rejects the same key. Distinguish keys from values when offering an E0701 remedy.
 - **Hover notes (2026-12-19).** The surface generator in `internal/lsp/stdsurface_gen_test.go` includes Markdown table pipes and a page-local link from the reference in the notes for `Decoder.Offset`. Keep table structure and site-only links out of hover prose (#97).
 - **C objects.** `cobjSaveTemps` treats the operand of an unlisted separate-argument option as a driver option: `-Xlinker --save-temps` takes the saved-temps path. The object is unchanged. Found 2026-12-03.
 - **Types.** A fn type's display string omits its flow clauses, so E0707 and E0312 can print identical signatures for different callbacks. Unmerged work: `slice/3d-tkey`, with open review findings. Found 2026-12-03.

@@ -2039,7 +2039,7 @@ Every type in the table is a `view`, because its memory sits behind a private po
 - `File`, `Stream` and `Listener`, which hold no references;
 - `Io`, `Heap` and `Alloc`, which are handles. `Io` holds no loans.
 
-The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `TextMapIter`, `TextMapIterMut`, `Chunks`, `ChunksMut`, `SliceIterMut`, `PoolIter`, `PoolIterMut`, `HeapPoolIter`, `HeapPoolIterMut`, `SmallListIter`, `DequeIter`, `DequeIterMut`, `BTreeIter`, `BTreeIterMut` and `BitsetIterOnes` are views too, and so are the map entries `MapEntry`, `HeapMapEntry` and `TextMapEntry`.
+The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `SetIter`, `TextMapIter`, `TextMapIterMut`, `Chunks`, `ChunksMut`, `SliceIterMut`, `PoolIter`, `PoolIterMut`, `HeapPoolIter`, `HeapPoolIterMut`, `SmallListIter`, `DequeIter`, `DequeIterMut`, `BTreeIter`, `BTreeIterMut` and `BitsetIterOnes` are views too, and so are the map entries `MapEntry`, `HeapMapEntry` and `TextMapEntry`.
 
 ### Zero-valid types
 
@@ -12547,7 +12547,7 @@ See also: [the tour](overview.md), which teaches the Mk forms in order, and [the
 
 The standard library is a set of modules under `std`. A small set of names, the prelude, is visible in every module without an import. Everything else comes from an `import std.x` line, and you name it through the module's last component: `fs.Open`, `time.Now`.
 
-Prelude, no import needed: `Alloc Arch Arena ArenaMark Block Box Canceled Cell Chan Chunks ChunksMut Closed Code Eq Field Flow FlowKind Format Free Gen Guard Hash HashKey Hasher Heap HeapList HeapMap HeapMapEntry HeapText Io Limits Lines List Map MapEntry MapIter MapIterMut Method Mutex Ord Os OutOfMemory Param ParseError Path Print ReadError Reader Receiver Replace Scalars Scope Set Slice SliceIterMut Split StackSize Swap System TargetInfo Text TextMap TextMapEntry TextMapIter TextMapIterMut Type TypeKind Utf8Error Variant Words WriteError Writer`. Of these, `Gen Type Code Block Field Variant Method Param TypeKind Receiver Flow FlowKind` are the generator API of section 11, so a generator module names them with no import.
+Prelude, no import needed: `Alloc Arch Arena ArenaMark Block Box Canceled Cell Chan Chunks ChunksMut Closed Code Eq Field Flow FlowKind Format Free Gen Guard Hash HashKey Hasher Heap HeapList HeapMap HeapMapEntry HeapText Io Limits Lines List Map MapEntry MapIter MapIterMut Method Mutex Ord Os OutOfMemory Param ParseError Path Print ReadError Reader Receiver Replace Scalars Scope Set SetIter Slice SliceIterMut Split StackSize Swap System TargetInfo Text TextMap TextMapEntry TextMapIter TextMapIterMut Type TypeKind Utf8Error Variant Words WriteError Writer`. Of these, `Gen Type Code Block Field Variant Method Param TypeKind Receiver Flow FlowKind` are the generator API of section 11, so a generator module names them with no import.
 
 The prelude is exactly these names, and `std.core` exports them; [std.core](std/core.md) documents them. `TargetInfo`, `Arch` and `Os` are declared in `std.target` and re-exported by `std.core` as aliases, so they are the same types. The built-in bounds `Plain`, `Send`, `Share`, `Freeze`, `Zero` and `Fields` are not prelude names but universe names, like `Assert`: no module declares them.
 
@@ -12564,7 +12564,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.atomic` | `AtomicInt AtomicBool Atomic Atomic128 SharedBytes Spin SpinGuard Order Relaxed Acquire Release AcqRel SeqCst Fence Unordered Pause` |
 | `std.mmio` | `Load Store Fence Reg`, every call inside an unsafe block |
 | `std.mem` | `Fixed FixedHeap Fallback Counting Limit Failing Null Pool PoolIter PoolIterMut HeapPool HeapPoolIter HeapPoolIterMut Handle DomainHandle DomainPool Completion Outcome FrozenArena AllocTable Custom OffsetOf Prefetch Zeroed AsBytes SliceAsBytes` |
-| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
+| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
 | `std.text` | `Graphemes Clusters Normalize Form FoldCase Width ToUtf16 FromUtf16 WordBounds SentenceBounds Bounds ParagraphBounds BidiLevels Levels Run Direction Mirror LineBreaks Breaks Capped Sink CategoryOf Category ScriptOf Script ScriptExtensions Has Property UnicodeVersion` |
 | `std.math` | `Min Max Abs Sqrt Rng Integer AddOverflow SubOverflow MulOverflow WrapI32 WrapU32 CastSat CastSatF32 MulWide DivWide AddCarry SubBorrow`, the functions of section 18 in `f64` and with an `F32` suffix in `f32`, the integer bit operations with a width suffix, `Gcd CheckedPow CheckedPowU64 Pi E Ln2 Sqrt2 Inf Nan ShortestDigits ShortestDigitsInto ExactDigits Digits DigitMode` |
 | `std.simd` | `Vec Mask Lane CpuFeatures Choice Cpu Lanes Lookup16 Dispatch IndexByte IndexAny Count Equal Compare ValidUtf8 ValidWtf8 IsAscii Utf16Len Utf16LenBytes LastIndexByte Dot Sum` |
@@ -12822,6 +12822,9 @@ Set[T].NewKeyed(a: &Arena, key: HashKey): Set[T]
 Set[T].Add(mut self, x: T into self): OutOfMemory!bool
 Set[T].Has(&self, x: &T): bool
 Set[T].Remove(mut self, x: &T): bool
+Set[T].Len(&self): int
+Set[T].Iter(&self): SetIter[T]
+SetIter[T].Next(mut self): ?&T from self.t
 Set[T].WithCapacity(a: &Arena, n: int): OutOfMemory!Set[T]
 Set[T].Cap(&self): int
 Set[T].Reserve(mut self, n: int): OutOfMemory!void
@@ -14186,13 +14189,20 @@ BTree[K, V].Get(&self, k: &K): ?&V
 BTree[K, V].GetMut(mut self, k: &K): ?mut V
 BTree[K, V].Set(mut self, k: K into self, v: V into self): OutOfMemory!void
 BTree[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemory!?V
+BTree[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 BTree[K, V].Has(&self, k: &K): bool
 BTree[K, V].Remove(mut self, k: &K): ?V
 BTree[K, V].Len(&self): int
+BTree[K, V].First(&self): ?(key: &K, value: &V) from self
+BTree[K, V].Last(&self): ?(key: &K, value: &V) from self
 BTree[K, V].Iter(&self): BTreeIter[K, V]
 BTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self
 BTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
 BTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+BTree[K, V].RangeInclusive(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
+BTree[K, V].RangeInclusiveMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+BTree[K, V].RangeBounds(&self, lo: Bound[K], hi: Bound[K]): BTreeIter[K, V] from self
+BTree[K, V].RangeBoundsMut(mut self, lo: Bound[K], hi: Bound[K]): BTreeIterMut[K, V] from self
 BTreeIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.tree
 BTreeIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.tree
 HeapBTree[K, V].New(a: &Alloc): HeapBTree[K, V]
@@ -14200,13 +14210,20 @@ HeapBTree[K, V].Get(&self, k: &K): ?&V
 HeapBTree[K, V].GetMut(mut self, k: &K): ?mut V
 HeapBTree[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!void
 HeapBTree[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!?V
+HeapBTree[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapBTree[K, V].Has(&self, k: &K): bool
 HeapBTree[K, V].Remove(mut self, k: &K): ?V
 HeapBTree[K, V].Len(&self): int
+HeapBTree[K, V].First(&self): ?(key: &K, value: &V) from self
+HeapBTree[K, V].Last(&self): ?(key: &K, value: &V) from self
 HeapBTree[K, V].Iter(&self): BTreeIter[K, V]
 HeapBTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self
 HeapBTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
 HeapBTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+HeapBTree[K, V].RangeInclusive(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
+HeapBTree[K, V].RangeInclusiveMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+HeapBTree[K, V].RangeBounds(&self, lo: Bound[K], hi: Bound[K]): BTreeIter[K, V] from self
+HeapBTree[K, V].RangeBoundsMut(mut self, lo: Bound[K], hi: Bound[K]): BTreeIterMut[K, V] from self
 HeapBTree[K, V].Free(self, a: &Alloc)
 HeapBTree[K, V].FreeEmpty(self, a: &Alloc)
 HeapBTree[K, V].FreeEach(self, a: &Alloc, const release: fn(K, V))

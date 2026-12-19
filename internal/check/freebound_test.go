@@ -438,14 +438,9 @@ func TestHomeIsTheModule(t *testing.T) {
 	}
 }
 
-// TestHeapBTreeSet: std.coll's HeapBTree.Set releases the
-// old value and the surplus key with its a, as HeapMap.Set does, so a K or V
-// that is linear and not Free is E0701 at the call (the reference's release
-// paragraph). It was once accepted and panicked at run time (code 11).
-// The diagnostic names Replace as the alternative, and judges the arena
-// BTree.Set too (K and V not linear), whose run-time panic (code 8) is gone;
-// there it names HeapBTree, since the arena tree's Replace refuses a linear
-// value too.
+// TestHeapBTreeSet checks the release bounds of Set and Ensure. Both drop
+// the surplus key and one value on a hit. The heap tree can release Free
+// elements and the arena tree cannot.
 func TestHeapBTreeSet(t *testing.T) {
 	t.Parallel()
 	const coll = "export linear view struct HeapBTree[K, V] {\n\tk: *K\n\tv: *V\n}\n\n" +
@@ -461,33 +456,39 @@ func TestHeapBTreeSet(t *testing.T) {
 		{"plain", "F(a: &Alloc, t: mut coll.HeapBTree[int, int]) {\n\tt.Set(a, 1, 2)\n}\n", "", ""},
 		{"arena BTree", "F(t: mut coll.BTree[int, File], f: File) {\n\tt.Set(1, f)\n}\n", "E0701:File", ""},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			w := newReleaseWorld(t, releaseCore(true), true)
-			w.add("std.coll", opt{std: true}, coll)
-			b := w.add("m", opt{}, "import std.coll\n\n"+releaseUser+c.src)
-			var ds []*diag.Diagnostic
-			got := []string{}
-			for _, d := range append(b.diags(), b.bodyDiags(t)...) {
-				if d.Code != diag.E0208 {
-					ds = append(ds, d)
-					got = append(got, d.Code.String()+":"+fact(d, "type"))
+	for _, method := range []string{"Set", "Ensure"} {
+		for _, c := range cases {
+			t.Run(method+"/"+c.name, func(t *testing.T) {
+				t.Parallel()
+				w := newReleaseWorld(t, releaseCore(true), true)
+				w.add("std.coll", opt{std: true}, strings.ReplaceAll(coll, ".Set(", "."+method+"("))
+				b := w.add("m", opt{}, "import std.coll\n\n"+releaseUser+strings.ReplaceAll(c.src, ".Set(", "."+method+"("))
+				var ds []*diag.Diagnostic
+				got := []string{}
+				for _, d := range append(b.diags(), b.bodyDiags(t)...) {
+					if d.Code != diag.E0208 {
+						ds = append(ds, d)
+						got = append(got, d.Code.String()+":"+fact(d, "type"))
+					}
 				}
-			}
-			if g := strings.Join(got, " "); g != c.want {
-				t.Fatalf("got %q, want %q\n%s", g, c.want, dump(w, ds))
-			}
-			alts := []string{"Replace"}
-			if strings.HasPrefix(c.name, "arena") {
-				alts = []string{"HeapBTree"}
-			}
-			for _, d := range ds {
-				if fact(d, "element") != c.elem || !slices.Equal(d.Alternatives, alts) ||
-					!strings.Contains(d.Message, "BTree.Set` would drop the value it replaces") {
-					t.Errorf("facts: element %q alts %v message %q", fact(d, "element"), d.Alternatives, d.Message)
+				if g := strings.Join(got, " "); g != c.want {
+					t.Fatalf("got %q, want %q\n%s", g, c.want, dump(w, ds))
 				}
-			}
-		})
+				alts := []string{"Replace"}
+				if strings.HasPrefix(c.name, "arena") {
+					alts = []string{"HeapBTree"}
+				}
+				message := "BTree.Set` would drop the value it replaces"
+				if method == "Ensure" {
+					message = "BTree.Ensure` would drop it when the key is present"
+				}
+				for _, d := range ds {
+					if fact(d, "element") != c.elem || !slices.Equal(d.Alternatives, alts) ||
+						!strings.Contains(d.Message, message) {
+						t.Errorf("facts: element %q alts %v message %q", fact(d, "element"), d.Alternatives, d.Message)
+					}
+				}
+			})
+		}
 	}
 }

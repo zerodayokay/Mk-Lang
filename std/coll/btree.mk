@@ -2,8 +2,9 @@
 // and sorted iteration, at a cost close to a hash map's.
 //
 // What: BTree (in an arena) and HeapBTree (linear, on an allocator), each
-// with New, Set, Replace, Get, GetMut, Has, Remove, Len, Iter and Range, and
-// BTreeIter; HeapBTree adds Free, FreeEmpty and FreeEach.
+// with New, Set, Replace, Ensure, Get, GetMut, Has, Remove, Len, First,
+// Last and ordered iteration. btree_range.mk handles range bounds.
+// HeapBTree adds Free, FreeEmpty and FreeEach.
 //
 // How: a B-tree with parent links (Bayer and McCreight 1972; the layout and
 // the remove strategy of Rust's std::collections::BTreeMap, node.rs);
@@ -104,7 +105,7 @@ unsafe impl[K: Ord + Share, V: Share] Share for HeapBTree[K, V] {}
 // BTreeIter yields the keys from node/idx and stops before end/eidx (end
 // null: at the last key).
 /// The entries of a BTree or HeapBTree in ascending key order, made by
-/// Iter and Range.
+/// Iter, Range, RangeInclusive and RangeBounds.
 export view struct BTreeIter[K, V] {
     tree: &Tree[K, V]
     node: *BtNode[K, V]
@@ -114,7 +115,7 @@ export view struct BTreeIter[K, V] {
 }
 
 /// The entries of a BTree or HeapBTree in ascending key order with mutable
-/// values, made by IterMut and RangeMut.
+/// values, made by IterMut, RangeMut, RangeInclusiveMut and RangeBoundsMut.
 export view struct BTreeIterMut[K, V] {
     tree: *Tree[K, V]
     node: *BtNode[K, V]
@@ -284,14 +285,17 @@ BtInsertFit[K, V](n: *BtNode[K, V], idx: int, k: K, v: V, e: *BtNode[K, V]) {
 // key BtB - 1: the left half keeps BtB - 1 keys, the right half takes the
 // last BtB - 1 and, internal, the last BtB edges; k goes into the half it
 // belongs to, and the middle key goes up with the right half as its edge.
-TreeInsert[K: Ord, V](t: mut Tree[K, V], leaf: *BtNode[K, V], idx: int, k: K, v: V) {
+// Only a leaf split can move the new entry to the right half. Its place
+// stays fixed through all ancestor splits, so Ensure can return it directly.
+TreeInsert[K: Ord, V](t: mut Tree[K, V], leaf: *BtNode[K, V], idx: int, k: K, v: V): BtPos[K, V] {
     t.n += 1
     if raw.IsNull(leaf) {
         r := TreeTake(t, true)
         BtInsertFit(r, 0, k, v, raw.Null[BtNode[K, V]]())
         t.root = r
-        return
+        return BtPos[K, V](node: r, idx: 0)
     }
+    var placed := BtPos[K, V](node: leaf, idx)
     var n := leaf
     var i := idx
     var ck := k
@@ -300,7 +304,7 @@ TreeInsert[K: Ord, V](t: mut Tree[K, V], leaf: *BtNode[K, V], idx: int, k: K, v:
     for {
         if BtLen(n) < BtCap[K, V]() {
             BtInsertFit(n, i, ck, cv, e)
-            return
+            return placed
         }
         is_leaf := BtIsLeaf(n)
         r := TreeTake(t, is_leaf)
@@ -318,6 +322,9 @@ TreeInsert[K: Ord, V](t: mut Tree[K, V], leaf: *BtNode[K, V], idx: int, k: K, v:
             BtInsertFit(n, i, ck, cv, e)
         } else {
             BtInsertFit(r, i - BtB[K, V](), ck, cv, e)
+            if is_leaf {
+                placed = BtPos[K, V](node: r, idx: i - BtB[K, V]())
+            }
         }
         p := BtParent(n)
         if raw.IsNull(p) {
@@ -328,7 +335,7 @@ TreeInsert[K: Ord, V](t: mut Tree[K, V], leaf: *BtNode[K, V], idx: int, k: K, v:
             BtLink(root, 1, r)
             BtSetLen(root, 1)
             t.root = root
-            return
+            return placed
         }
         i = BtPidx(n)
         n = p
@@ -506,24 +513,6 @@ BtSettle[K, V](n0: *BtNode[K, V], i0: int): BtPos[K, V] {
     return BtPos[K, V](node: n, idx: i)
 }
 
-// TreeLower is the first key not less than k; null when there is none.
-TreeLower[K: Ord, V](t: &Tree[K, V], k: &K): BtPos[K, V] {
-    var n := t.root
-    if raw.IsNull(n) {
-        return BtPos[K, V](node: n, idx: 0)
-    }
-    for {
-        h := BtFind(n, k)
-        if h.found {
-            return BtPos[K, V](node: n, idx: h.i)
-        }
-        if BtIsLeaf(n) {
-            return BtSettle(n, h.i)
-        }
-        n = BtEdge(n, h.i)
-    }
-}
-
 TreeFirst[K, V](t: &Tree[K, V]): BtPos[K, V] {
     var n := t.root
     if !raw.IsNull(n) {
@@ -532,6 +521,25 @@ TreeFirst[K, V](t: &Tree[K, V]): BtPos[K, V] {
         }
     }
     return BtPos[K, V](node: n, idx: 0)
+}
+
+TreeLast[K, V](t: &Tree[K, V]): BtPos[K, V] {
+    var n := t.root
+    if raw.IsNull(n) {
+        return BtPos[K, V](node: n, idx: 0)
+    }
+    for !BtIsLeaf(n) {
+        n = BtEdge(n, BtLen(n))
+    }
+    return BtPos[K, V](node: n, idx: BtLen(n) - 1)
+}
+
+// p is a position in t. As in TreeGet, the references borrow the tree.
+TreePair[K, V](t: &Tree[K, V], p: BtPos[K, V]): ?(key: &K, value: &V) from t {
+    if raw.IsNull(p.node) {
+        return none
+    }
+    return some((key: SlotRef(BtKeys(p.node), p.idx), value: SlotRef(BtVals(p.node), p.idx)))
 }
 
 // The value of k in t. `from t` names the tree its result is read from: t
@@ -583,43 +591,6 @@ TreeIterMut[K, V](t: mut Tree[K, V]): BTreeIterMut[K, V] from t {
     )
 }
 
-// [lo, hi): empty unless lo < hi.
-TreeRange[K: Ord, V](t: &Tree[K, V], lo: &K, hi: &K): BTreeIter[K, V] from t {
-    z := raw.Null[BtNode[K, V]]()
-    if !lo.Less(hi) {
-        return BTreeIter[K, V](tree: t, node: z, idx: 0, end: z, eidx: 0)
-    }
-    s := TreeLower(t, lo)
-    e := TreeLower(t, hi)
-    return BTreeIter[K, V](tree: t, node: s.node, idx: s.idx, end: e.node, eidx: e.idx)
-}
-
-TreeRangeMut[K: Ord, V](t: mut Tree[K, V], lo: &K, hi: &K): BTreeIterMut[K, V] from t {
-    z := raw.Null[BtNode[K, V]]()
-    if !lo.Less(hi) {
-        return BTreeIterMut[K, V](
-            tree: raw.OfMut(t),
-            node: z,
-            idx: 0,
-            end: z,
-            eidx: 0,
-            mk: [],
-            mv: [],
-        )
-    }
-    s := TreeLower(&*t, lo)
-    e := TreeLower(&*t, hi)
-    return BTreeIterMut[K, V](
-        tree: raw.OfMut(t),
-        node: s.node,
-        idx: s.idx,
-        end: e.node,
-        eidx: e.idx,
-        mk: [],
-        mv: [],
-    )
-}
-
 // BtFreeAll returns the subtree at n to a, depth first (depth log_B n).
 BtFreeAll[K, V](a: &Alloc, n: *BtNode[K, V]) {
     if !BtIsLeaf(n) {
@@ -639,7 +610,7 @@ BtFreeList[K, V](a: &Alloc, n0: *BtNode[K, V]) {
     }
 }
 
-/// An empty BTree in a. O(1); allocates nothing until the first Set.
+/// An empty BTree in a. O(1) with no allocation until the first insertion.
 export BTree[K, V].New(a: &Arena): BTree[K, V] {
     return BTree[K, V](t: EmptyTree[K, V](), alloc: a.Alloc())
 }
@@ -666,7 +637,7 @@ export BTree[K, V].Set(mut self, k: K into self, v: V into self): OutOfMemory!vo
             fail OutOfMemory
         }
     }
-    TreeInsert(mut self.t, at.node, at.idx, k, v)
+    _ = TreeInsert(mut self.t, at.node, at.idx, k, v)
 }
 
 /// Stores v under k and returns the old value, or none when k was absent.
@@ -688,8 +659,28 @@ export BTree[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemor
             fail OutOfMemory
         }
     }
-    TreeInsert(mut self.t, at.node, at.idx, k, v)
+    _ = TreeInsert(mut self.t, at.node, at.idx, k, v)
     return none
+}
+
+/// Borrows the value of k mutably, inserting v only if k is absent. A hit
+/// keeps the stored entry and drops the supplied k and v. A linear K or V
+/// is E0701. On OutOfMemory the entries are unchanged and the caller keeps
+/// k and v. One O(log n) search, no allocation on a hit. A miss reserves
+/// nodes as Set does, keeping any spares in the arena on failure.
+export BTree[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self {
+    at := TreeLocate(&self.t, &k)
+    if at.found {
+        Drop(k)
+        Drop(v)
+        return SlotMut(BtVals(at.node), at.idx)
+    }
+    need := TreeNeed(at.node)
+    if TreeShort(&self.t, need) && !TreeReserve(mut self.t, self.alloc, need, false) {
+        fail OutOfMemory
+    }
+    p := TreeInsert(mut self.t, at.node, at.idx, k, v)
+    return SlotMut(BtVals(p.node), p.idx)
 }
 
 /// The value of k; none when k is absent. O(log n).
@@ -726,6 +717,18 @@ export BTree[K, V].Len(&self): int {
     return self.t.n
 }
 
+/// Borrows the entry with the least key, or none when empty. O(log n),
+/// no allocation.
+export BTree[K, V].First(&self): ?(key: &K, value: &V) from self {
+    return TreePair(&self.t, TreeFirst(&self.t))
+}
+
+/// Borrows the entry with the greatest key, or none when empty. O(log n),
+/// no allocation.
+export BTree[K, V].Last(&self): ?(key: &K, value: &V) from self {
+    return TreePair(&self.t, TreeLast(&self.t))
+}
+
 /// Every entry in ascending key order. O(log n) to start, O(1) amortized
 /// a step.
 export BTree[K, V].Iter(&self): BTreeIter[K, V] {
@@ -742,13 +745,13 @@ export BTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self {
 /// including, hi. Empty unless lo < hi. O(log n) to start, then O(1)
 /// amortized a step.
 export BTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self {
-    return TreeRange(&self.t, lo, hi)
+    return self.RangeBounds(Bound.Included(key: lo), Bound.Excluded(key: hi))
 }
 
 /// The entries with lo <= key < hi in ascending order with mutable values.
 /// Empty unless lo < hi. O(log n) to start, then O(1) amortized a step.
 export BTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self {
-    return TreeRangeMut(mut self.t, lo, hi)
+    return self.RangeBoundsMut(Bound.Included(key: lo), Bound.Excluded(key: hi))
 }
 
 // BtStep is the in-order position after key i of n. It reads only the
@@ -794,7 +797,7 @@ export BTreeIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.tre
     return some((key: SlotRef(BtKeys(n), i), value: SlotMut(BtVals(n), i)))
 }
 
-/// An empty HeapBTree on a. O(1); allocates nothing until the first Set.
+/// An empty HeapBTree on a. O(1) with no allocation until the first insertion.
 export HeapBTree[K, V].New(a: &Alloc): HeapBTree[K, V] {
     return HeapBTree[K, V](t: EmptyTree[K, V](), owner: raw.Of(a), mk: [], mv: [])
 }
@@ -820,7 +823,7 @@ export HeapBTree[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self):
             fail OutOfMemory
         }
     }
-    TreeInsert(mut self.t, at.node, at.idx, k, v)
+    _ = TreeInsert(mut self.t, at.node, at.idx, k, v)
 }
 
 /// Stores v under k and returns the old value, or none when k was absent,
@@ -849,8 +852,35 @@ export HeapBTree[K, V].Replace(
             fail OutOfMemory
         }
     }
-    TreeInsert(mut self.t, at.node, at.idx, k, v)
+    _ = TreeInsert(mut self.t, at.node, at.idx, k, v)
     return none
+}
+
+/// Borrows the value of k mutably, inserting v only if k is absent. A hit
+/// keeps the stored entry and frees the supplied k and v with a. A linear
+/// K or V must implement Free (E0701). Panics (code 12) on a different
+/// allocator. OutOfMemory leaves the tree unchanged, frees any new nodes
+/// and leaves k and v with the caller. One O(log n) search, no node
+/// allocation on a hit. A miss reserves nodes as Set does.
+export HeapBTree[K, V].Ensure(
+    mut self,
+    a: &Alloc,
+    k: K into self,
+    v: V into self,
+): OutOfMemory!mut V from self {
+    OwnerCheck(a, self.owner, "HeapBTree.Ensure")
+    at := TreeLocate(&self.t, &k)
+    if at.found {
+        CollRelease(k, a)
+        CollRelease(v, a)
+        return SlotMut(BtVals(at.node), at.idx)
+    }
+    need := TreeNeed(at.node)
+    if TreeShort(&self.t, need) && !TreeReserve(mut self.t, a, need, true) {
+        fail OutOfMemory
+    }
+    p := TreeInsert(mut self.t, at.node, at.idx, k, v)
+    return SlotMut(BtVals(p.node), p.idx)
 }
 
 /// The value of k; none when k is absent. O(log n).
@@ -887,6 +917,18 @@ export HeapBTree[K, V].Len(&self): int {
     return self.t.n
 }
 
+/// Borrows the entry with the least key, or none when empty. O(log n),
+/// no allocation.
+export HeapBTree[K, V].First(&self): ?(key: &K, value: &V) from self {
+    return TreePair(&self.t, TreeFirst(&self.t))
+}
+
+/// Borrows the entry with the greatest key, or none when empty. O(log n),
+/// no allocation.
+export HeapBTree[K, V].Last(&self): ?(key: &K, value: &V) from self {
+    return TreePair(&self.t, TreeLast(&self.t))
+}
+
 /// Every entry in ascending key order, as BTree.Iter.
 export HeapBTree[K, V].Iter(&self): BTreeIter[K, V] {
     return TreeIter(&self.t)
@@ -899,13 +941,13 @@ export HeapBTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self {
 
 /// The entries with lo <= key < hi in ascending order, as BTree.Range.
 export HeapBTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self {
-    return TreeRange(&self.t, lo, hi)
+    return self.RangeBounds(Bound.Included(key: lo), Bound.Excluded(key: hi))
 }
 
 /// The entries with lo <= key < hi in ascending order with mutable values,
 /// as BTree.RangeMut.
 export HeapBTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self {
-    return TreeRangeMut(mut self.t, lo, hi)
+    return self.RangeBoundsMut(Bound.Included(key: lo), Bound.Excluded(key: hi))
 }
 
 // TreeFreeNodes gives every node and every spare back to a: O(nodes).
