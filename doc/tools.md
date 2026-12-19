@@ -529,7 +529,7 @@ When the package checks clean, a last round drops the empty `()` argument of eac
 | `allocs F` | A path to an allocator, or none |
 | `stack F` | The stack bound in calls, or the recursion that prevents one. A recursion whose depth parameter falls around every cycle counts at its bound ([section 5.2](#52-depth-bounded-recursion)) |
 | `panics F` | Every panic site reachable from `F` through direct calls, with its code and the call path to it |
-| `uses` | Every standard library item the package references, with its sites. Never capped |
+| `uses` | Every standard library item the package references, with its sites. Never capped. JSON also lists direct references to resolved Kit items in `kit_uses` when present. Each entry gives the Kit name, the canonical item key used in profiles and the source sites. |
 | `perimeter` | Per package of the build: its local names, source and version, and its unsafe code, C and assembly ([the packages guide](packages.md#11-grants-for-unsafe-code)). Never capped |
 | `panics --member name` | Every panic site of a workspace member's modules ([section 5.1](#51-member-wide-panic-sites)). Never capped |
 | `sig --member name` | Every function, method and other item of a workspace member's modules with what `sig Name` answers for it, generated ones included ([section 5.3](#53-member-wide-signatures)). Never capped |

@@ -87,6 +87,8 @@ type QueryAnswer struct {
 	// Uses is mk query uses's listing, nil for every other query; the
 	// JSON holds "uses" whenever the query is uses, empty or not.
 	Uses *[]UseEntry `json:"uses,omitempty"`
+	// KitUses is separate so existing consumers see only std in Uses.
+	KitUses []KitUseEntry `json:"kit_uses,omitempty"`
 	// Perimeter is mk query perimeter's listing (deps_grants.go).
 	Perimeter []PerimeterEntry `json:"perimeter,omitempty"`
 	Facts     *FunctionFacts   `json:"facts,omitempty"`
