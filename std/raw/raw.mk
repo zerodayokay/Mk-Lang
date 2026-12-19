@@ -183,26 +183,26 @@ export FenceOrd(const o: u8)
     requires o >= 1 && o <= 4
 
 /// Ctz64 counts x's trailing zero bits; 64 for 0. Safe.
-export Ctz64(x: u64): int
+export nosuspend noalloc Ctz64(x: u64): int
 /// Clz64 counts x's leading zero bits; 64 for 0. Safe.
-export Clz64(x: u64): int
+export nosuspend noalloc Clz64(x: u64): int
 /// Popcount64 counts x's one bits. Safe.
 export Popcount64(x: u64): int
 /// RotL64 rotates x left by n bits, n taken modulo 64. Safe.
 export RotL64(x: u64, n: int): u64
 /// Mul128 is the full 128-bit product of a and b: hi holds its high 64
 /// bits and lo its low 64. Safe.
-export Mul128(a: u64, b: u64): (hi: u64, lo: u64)
+export nosuspend noalloc Mul128(a: u64, b: u64): (hi: u64, lo: u64)
 /// F64Bits is x's IEEE 754 encoding, NaN payloads included. Safe.
-export F64Bits(x: f64): u64
+export nosuspend noalloc F64Bits(x: f64): u64
 /// F64From is the f64 whose IEEE 754 encoding is x. Safe.
-export F64From(x: u64): f64
+export nosuspend noalloc F64From(x: u64): f64
 /// F32Bits is x's IEEE 754 encoding, NaN payloads included. Safe.
-export F32Bits(x: f32): u32
+export nosuspend noalloc F32Bits(x: f32): u32
 /// F32From is the f32 whose IEEE 754 encoding is x. Safe.
-export F32From(x: u32): f32
+export nosuspend noalloc F32From(x: u32): f32
 /// SqrtF64 is the correctly rounded square root of x. Safe.
-export SqrtF64(x: f64): f64
+export nosuspend noalloc SqrtF64(x: f64): f64
 /// Select is a when c holds, else b. The compiler is told c is
 /// unpredictable, so for an integer, bool, pointer or record T the choice
 /// has no branch on c (a cmov on x86_64, a csel on aarch64), even in a

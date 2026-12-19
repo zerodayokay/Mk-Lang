@@ -39,6 +39,8 @@ import std.raw
 | Panic with a code | `Fail(code, msg)` |
 | AES and SHA instructions | `AesRound`, `AesLastRound`, `Clmul64`, `Sha256Rounds4`, `Sha256Schedule4`, `Sha1Rounds4`, `Sha1NextE`, `Sha1Schedule4` |
 
+The float bit conversions, `SqrtF64`, `Mul128`, `Clz64` and `Ctz64` carry `nosuspend noalloc`. The checker can follow those guarantees through the arithmetic in `std.math`, including vector lengths and trigonometric range reduction.
+
 A raw pointer `*T` is an address and nothing more: the compiler tracks no loan through it, and nothing stops it from dangling. Every function here is built into the compiler and compiles inline.
 
 A raw pointer has no arithmetic: `p + 1` is E0301. Move a pointer by `n` elements with `Offset(p, n)`.
@@ -612,7 +614,7 @@ features as AesRound needs aes. O(1).
 ### `Clz64`
 
 ```
-export Clz64(x: u64): int
+export nosuspend noalloc Clz64(x: u64): int
 ```
 
 Clz64 counts x's leading zero bits; 64 for 0. Safe.
@@ -639,7 +641,7 @@ overlap. O(n). Needs unsafe.
 ### `Ctz64`
 
 ```
-export Ctz64(x: u64): int
+export nosuspend noalloc Ctz64(x: u64): int
 ```
 
 Ctz64 counts x's trailing zero bits; 64 for 0. Safe.
@@ -663,7 +665,7 @@ DataMut is the address of s's first element, to write through. Safe.
 ### `F32Bits`
 
 ```
-export F32Bits(x: f32): u32
+export nosuspend noalloc F32Bits(x: f32): u32
 ```
 
 F32Bits is x's IEEE 754 encoding, NaN payloads included. Safe.
@@ -671,7 +673,7 @@ F32Bits is x's IEEE 754 encoding, NaN payloads included. Safe.
 ### `F32From`
 
 ```
-export F32From(x: u32): f32
+export nosuspend noalloc F32From(x: u32): f32
 ```
 
 F32From is the f32 whose IEEE 754 encoding is x. Safe.
@@ -679,7 +681,7 @@ F32From is the f32 whose IEEE 754 encoding is x. Safe.
 ### `F64Bits`
 
 ```
-export F64Bits(x: f64): u64
+export nosuspend noalloc F64Bits(x: f64): u64
 ```
 
 F64Bits is x's IEEE 754 encoding, NaN payloads included. Safe.
@@ -687,7 +689,7 @@ F64Bits is x's IEEE 754 encoding, NaN payloads included. Safe.
 ### `F64From`
 
 ```
-export F64From(x: u64): f64
+export nosuspend noalloc F64From(x: u64): f64
 ```
 
 F64From is the f64 whose IEEE 754 encoding is x. Safe.
@@ -791,7 +793,7 @@ Needs unsafe.
 ### `Mul128`
 
 ```
-export Mul128(a: u64, b: u64): (hi: u64, lo: u64)
+export nosuspend noalloc Mul128(a: u64, b: u64): (hi: u64, lo: u64)
 ```
 
 Mul128 is the full 128-bit product of a and b: hi holds its high 64
@@ -997,7 +999,7 @@ SliceMut is a writable slice of the n elements at p. Needs unsafe.
 ### `SqrtF64`
 
 ```
-export SqrtF64(x: f64): f64
+export nosuspend noalloc SqrtF64(x: f64): f64
 ```
 
 SqrtF64 is the correctly rounded square root of x. Safe.
