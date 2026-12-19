@@ -529,6 +529,14 @@ export PooledConn.Release(self, io: Io) {
             }
         }
     }
+    if !dirty && !expired && !pool.closed.Load() {
+        if cl := mut g.Mut().client {
+            cl.ShrinkIdleBuffers()
+            // A large unread suffix cannot be discarded in place. Also
+            // retire the connection if a shrinking resize was refused.
+            dirty = cl.rx.buf.Cap() > MaxIdleBufCap || cl.tx.Cap() > MaxIdleBufCap
+        }
+    }
     if dirty || expired || pool.closed.Load() {
         if old := g.Mut().TakeClient() {
             if dirty {
@@ -543,9 +551,6 @@ export PooledConn.Release(self, io: Io) {
         _ = pool.total_discarded.Add(1)
         pool.sem.Release(1)
         return
-    }
-    if cl := mut g.Mut().client {
-        cl.ShrinkIdleBuffers()
     }
     g.Mut().last_used_at = now
     s.state.Store(SlotIdle)

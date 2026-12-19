@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Redis pipelines can report queued bytes, limit the complete reply sequence with ExecBounded or read one reply at a time with Flush. Command errors remain values in order.
 - PostgreSQL queries can stream rows or byte-limited batches and copy selected rows into another arena. New date and decimal adapters preserve the calendar day and scale. QueryOne and QueryOpt retain at most one row.
 - `std.ascii` classifies letters and digits, reads hexadecimal digits and compares byte slices with ASCII case folding. The five operations also work at compile time.
 - `std.decimal` stores an exact signed coefficient with a scale of 0 through 18. It checks parsing, rounding, arithmetic and rescaling. Orderbook prices and the SQL Server money codec now use it.
@@ -16,6 +17,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Redis readers account for delimiters at the largest byte limits. A failed encoding restores the previous request prefix. Skipped pushes release scratch immediately and a small prefetched suffix no longer pins an oversized buffer.
 - The PostgreSQL client now rejects inconsistent row widths, invalid calendar dates, incomplete timestamp offsets and numeric groups that lose digits at the declared scale. A large message limit no longer overflows when growing the receive buffer.
 - `http.Dispatch` now returns status 400 for incomplete percent escapes in a route parameter when the caller builds the request directly.
 - A typed failure or `try` in a `noalloc` function no longer loses its allocation guarantee to the runtime’s error trace. The compiler checks the trace hooks and their lazy slot lookup.

@@ -3,7 +3,7 @@
 //
 // What: Pipeline (linear view struct borrowing mut Client), Client.Pipeline,
 // typed queueing methods (Cmd, CmdStr, Ping, Get, Set, SetBytes, Del, Incr,
-// IncrBy, Expire, HGet, HSet, LPush, RPush, SAdd, ZAdd), Len, Exec, and Discard.
+// IncrBy, Expire, HGet, HSet, LPush, RPush, SAdd, ZAdd), Len, Bytes, Flush, Exec, ExecBounded and Discard.
 //
 // How: queueing methods append binary-safe RESP commands directly into
 // Client.tx with zero syscalls; Exec performs one WriteAll flush followed by N
@@ -13,7 +13,8 @@
 import std.time
 
 /// A batched Redis command pipeline borrowing a Client exclusively until
-/// consumed by Exec or Discard. Linear: end with Exec or Discard.
+/// consumed by Exec, ExecBounded, Flush or Discard. A failed queueing
+/// operation preserves the preceding commands and their count.
 export linear view struct Pipeline {
     client: mut Client
     count: int
@@ -52,6 +53,8 @@ export Pipeline.CmdStr(mut self, args: []str): Error!void {
 /// Queues PING.
 export Pipeline.Ping(mut self): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try AppendArrayHeader(alloc, mut self.client.tx, 1)
     try AppendBulkStr(alloc, mut self.client.tx, "PING")
     self.count += 1
@@ -60,6 +63,8 @@ export Pipeline.Ping(mut self): OutOfMemory!void {
 /// Queues `GET key`.
 export Pipeline.Get(mut self, key: str): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try AppendArrayHeader(alloc, mut self.client.tx, 2)
     try AppendBulkStr(alloc, mut self.client.tx, "GET")
     try AppendBulkStr(alloc, mut self.client.tx, key)
@@ -73,6 +78,8 @@ export Pipeline.Set(mut self, key: str, value: str, opts: &SetOpts): Error!void 
 
 /// Queues binary-safe `SET key bytes [opts]`.
 export Pipeline.SetBytes(mut self, key: str, value: []u8, opts: &SetOpts): Error!void {
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try EncodeSetInto(self.client.heap.Alloc(), mut self.client.tx, key, value, opts)
     self.count += 1
 }
@@ -82,6 +89,8 @@ export Pipeline.Del(mut self, keys: []str): OutOfMemory!void {
     if keys.Len() == 0 {
         return
     }
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try EncodeCmdKeys(self.client.heap.Alloc(), mut self.client.tx, "DEL", keys)
     self.count += 1
 }
@@ -89,6 +98,8 @@ export Pipeline.Del(mut self, keys: []str): OutOfMemory!void {
 /// Queues `INCR key`.
 export Pipeline.Incr(mut self, key: str): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try AppendArrayHeader(alloc, mut self.client.tx, 2)
     try AppendBulkStr(alloc, mut self.client.tx, "INCR")
     try AppendBulkStr(alloc, mut self.client.tx, key)
@@ -98,6 +109,8 @@ export Pipeline.Incr(mut self, key: str): OutOfMemory!void {
 /// Queues `INCRBY key delta`.
 export Pipeline.IncrBy(mut self, key: str, delta: i64): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try AppendArrayHeader(alloc, mut self.client.tx, 3)
     try AppendBulkStr(alloc, mut self.client.tx, "INCRBY")
     try AppendBulkStr(alloc, mut self.client.tx, key)
@@ -108,6 +121,8 @@ export Pipeline.IncrBy(mut self, key: str, delta: i64): OutOfMemory!void {
 /// Queues `EXPIRE key ttl`.
 export Pipeline.Expire(mut self, key: str, ttl: time.Duration): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try AppendArrayHeader(alloc, mut self.client.tx, 3)
     try AppendBulkStr(alloc, mut self.client.tx, "EXPIRE")
     try AppendBulkStr(alloc, mut self.client.tx, key)
@@ -118,6 +133,8 @@ export Pipeline.Expire(mut self, key: str, ttl: time.Duration): OutOfMemory!void
 /// Queues `HGET key field`.
 export Pipeline.HGet(mut self, key: str, field: str): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try AppendArrayHeader(alloc, mut self.client.tx, 3)
     try AppendBulkStr(alloc, mut self.client.tx, "HGET")
     try AppendBulkStr(alloc, mut self.client.tx, key)
@@ -128,6 +145,8 @@ export Pipeline.HGet(mut self, key: str, field: str): OutOfMemory!void {
 /// Queues `HSET key field value`.
 export Pipeline.HSet(mut self, key: str, field: str, value: str): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try AppendArrayHeader(alloc, mut self.client.tx, 4)
     try AppendBulkStr(alloc, mut self.client.tx, "HSET")
     try AppendBulkStr(alloc, mut self.client.tx, key)
@@ -141,6 +160,8 @@ export Pipeline.LPush(mut self, key: str, values: []str): OutOfMemory!void {
     if values.Len() == 0 {
         return
     }
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try EncodeCmdKeyArgs(self.client.heap.Alloc(), mut self.client.tx, "LPUSH", key, values)
     self.count += 1
 }
@@ -150,6 +171,8 @@ export Pipeline.RPush(mut self, key: str, values: []str): OutOfMemory!void {
     if values.Len() == 0 {
         return
     }
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try EncodeCmdKeyArgs(self.client.heap.Alloc(), mut self.client.tx, "RPUSH", key, values)
     self.count += 1
 }
@@ -159,6 +182,8 @@ export Pipeline.SAdd(mut self, key: str, members: []str): OutOfMemory!void {
     if members.Len() == 0 {
         return
     }
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try EncodeCmdKeyArgs(self.client.heap.Alloc(), mut self.client.tx, "SADD", key, members)
     self.count += 1
 }
@@ -173,43 +198,76 @@ export Pipeline.ZAdd(
     if members.Len() == 0 {
         return
     }
+    mark := self.client.tx.Len()
+    onerr self.client.tx.Truncate(mark)
     try EncodeZAddInto(self.client.heap.Alloc(), mut self.client.tx, key, members, opts)
     self.count += 1
 }
 
-// ExecPipeline flushes the queued commands in one WriteAll call and reads count
-// replies in order, keeping per-command server errors as Value.ServerErr.
-Client.ExecPipeline(mut self, count: int, a: &Arena, io: Io): Error![]Value from a {
+/// Number of encoded request bytes currently queued. O(1), no allocation.
+/// Check this and Len between commands to choose when to flush.
+export Pipeline.Bytes(&self): int {
+    return self.client.tx.Len()
+}
+
+// Every command reply is at least three bytes long. Check this before
+// reserving the result slice or sending the first command.
+CheckAllowance(count: int, limit: int): ReplyLimit!void {
+    if limit < 0 || count > limit / 3 {
+        fail ReplyLimit
+    }
+}
+
+Client.SendBatch(mut self, io: Io, limit: int): Error!void {
+    if self.dirty {
+        fail DirtyConn
+    }
+    self.dirty = true
+    defer self.tx.Clear()
+    try self.transport.WriteAll(io, self.tx.Items())
+    self.rx.left = limit
+}
+
+Client.EndBatch(mut self) {
+    self.rx.left = -1
+    self.dirty = false
+    self.ShrinkIdleBuffers()
+}
+
+Client.ExecPipeline(mut self, count: int, a: &Arena, io: Io, limit: int): Error![]Value from a {
     if count == 0 {
         self.tx.Clear()
         return List[Value].New(a).Done()[..]
     }
     if self.dirty {
-        self.tx.Clear()
         fail DirtyConn
     }
-    self.dirty = true
-    self.transport.WriteAll(io, self.tx.Items()) else e {
-        self.tx.Clear()
-        fail e
-    }
-    self.tx.Clear()
     var out := try List[Value].WithCapacity(a, count)
+    try self.SendBatch(io, limit)
     for _ in 0..count {
         v := try self.ReadNonPushReply(a, io)
         try out.Push(v)
     }
-    self.dirty = false
-    self.ShrinkIdleBuffers()
+    self.EndBatch()
     return out.Done()[..]
 }
 
-/// Flushes all queued commands in a single network write, reads every reply
-/// into a, and returns them in command order. Individual Redis command errors
-/// are returned as Value.ServerErr entries rather than aborting the batch.
-/// On transport/protocol failure, pair with `onerr pipe.Discard()`.
+/// Send once and return all replies in command order, allocated in a.
+/// Redis command errors remain Value.ServerErr entries. On failure call
+/// Discard. Use ExecBounded to limit total wire bytes across all replies.
 export Pipeline.Exec(self, a: &Arena, io: Io): Error![]Value from a {
-    res := try self.client.ExecPipeline(self.count, a, io)
+    res := try self.client.ExecPipeline(self.count, a, io, -1)
+    Pipeline(..) := self
+    return res
+}
+
+/// Like Exec with a nonnegative cumulative limit on RESP reply bytes.
+/// ReplyLimit before sending leaves the client clean. Any failure after
+/// sending leaves it dirty. On failure call Discard. Work and storage in
+/// a are linear in command count and decoded data, including value nodes.
+export Pipeline.ExecBounded(self, a: &Arena, io: Io, max_bytes: int): Error![]Value from a {
+    try CheckAllowance(self.count, max_bytes)
+    res := try self.client.ExecPipeline(self.count, a, io, max_bytes)
     Pipeline(..) := self
     return res
 }
