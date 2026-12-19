@@ -84,9 +84,9 @@ export RegExp.ExecWtf8WithBudget(
 ): Error!?Match from a {
     units := try wtf8.ToUtf16(a, input)
     if var out := try VmExecUtf16(a, &self.prog, units, start_index, budget) {
-        wb := input.AsBytes()
-        out.byte_start = Utf16IdxToWtf8Byte(wb, out.start)
-        out.byte_end = Utf16IdxToWtf8Byte(wb, out.end)
+        var offsets := Wtf8Offsets(bytes: input.AsBytes(), ..zero)
+        out.byte_start = offsets.Advance(out.start)
+        out.byte_end = offsets.Advance(out.end)
         return some(out)
     }
     return none
@@ -136,6 +136,9 @@ export RegExp.Test(&self, a: &Arena, input: str): Error!bool {
 
 /// ExecAllWtf8 collects all non-overlapping global matches in input, advancing empty matches
 /// per ECMA-262 AdvanceStringIndex (handling surrogate pairs cleanly under u/v).
+/// Fails with StepBudgetExceeded if a search exhausts budget_per_match or OutOfMemory
+/// if a cannot hold the UTF-16 units, VM state or results. Mapping the match endpoints
+/// to bytes takes one forward scan with constant extra space across all matches.
 export RegExp.ExecAllWtf8(
     &self,
     a: &Arena,
@@ -143,13 +146,13 @@ export RegExp.ExecAllWtf8(
     budget_per_match: int,
 ): Error![]Match from a {
     units := try wtf8.ToUtf16(a, input)
-    wb := input.AsBytes()
+    var offsets := Wtf8Offsets(bytes: input.AsBytes(), ..zero)
     var out := List[Match].New(a)
     var idx := 0
     for idx <= units.Len() {
         var fixed := (try VmExecUtf16(a, &self.prog, units, idx, budget_per_match)) else break
-        fixed.byte_start = Utf16IdxToWtf8Byte(wb, fixed.start)
-        fixed.byte_end = Utf16IdxToWtf8Byte(wb, fixed.end)
+        fixed.byte_start = offsets.Advance(fixed.start)
+        fixed.byte_end = offsets.Advance(fixed.end)
         try out.Push(fixed)
         if fixed.end > fixed.start {
             idx = fixed.end
@@ -160,28 +163,30 @@ export RegExp.ExecAllWtf8(
     return out.Done()[..]
 }
 
-Utf16IdxToWtf8Byte(bytes: []u8, utf16_idx: int): int {
-    if utf16_idx <= 0 {
-        return 0
-    }
-    var u := 0
-    var b := 0
-    n := bytes.Len()
-    for b < n && u < utf16_idx {
-        x := bytes[b]
-        if x < 0x80 {
-            b += 1
-            u += 1
-        } else if x < 0xE0 {
-            b += 2
-            u += 1
-        } else if x < 0xF0 {
-            b += 3
-            u += 1
+// Full match endpoints arrive in nondecreasing order. Captures in lookarounds
+// can lie outside the match and keep their UTF-16 spans.
+view struct Wtf8Offsets {
+    bytes: []u8
+    at: int
+    units: int
+}
+
+// at and units describe the same prefix. A target inside a pair rounds up
+// to its end, so the split and the next unit boundary share a byte offset.
+nosuspend noalloc Wtf8Offsets.Advance(mut self, target: int): int {
+    for self.units < target && self.at < self.bytes.Len() {
+        lead := self.bytes[self.at]
+        self.units += 1
+        if lead < 0x80 {
+            self.at += 1
+        } else if lead < 0xE0 {
+            self.at += 2
+        } else if lead < 0xF0 {
+            self.at += 3
         } else {
-            b += 4
-            u += 2
+            self.at += 4
+            self.units += 1
         }
     }
-    return b
+    return self.at
 }

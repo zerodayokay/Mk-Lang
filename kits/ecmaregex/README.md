@@ -83,6 +83,8 @@ export Main(sys: &System): ecmaregex.Error|WriteError!void {
 ## UTF-16 / WTF-8 semantics & testing
 
 - `Match.start`, `Match.end`, and every `Span` are authoritative **UTF-16 code unit** indices.
+- For WTF-8 and `str` input, `byte_start` and `byte_end` round a position inside a surrogate pair up to the byte after the four-byte scalar. For example, `/./g` on `😀` gives UTF-16 spans `[0, 1)` and `[1, 2)` with byte offsets `[0, 4)` and `[4, 4)`. Use `SliceWtf8` to recover the exact units.
+- `ExecAllWtf8` converts full-match endpoints in one forward pass. For *b* input bytes and *m* matches, conversion takes O(*b* + *m*) time and O(1) extra space. The arena holds the UTF-16 input, VM storage and all results. `budget_per_match` limits each VM search separately.
 - `Match.SliceWtf8(a, input)` returns a zero-copy view of `input` when both ends align on Unicode scalar boundaries, and allocates in `a` with lone surrogates when a non-unicode match starts or ends inside a surrogate pair.
 - Under `u` or `v`, starting on the second unit of a surrogate pair backs up to the pair's leading unit per ECMA-262.
 - Run the kit's tests (including golden Node.js parity tests) from `kits/ecmaregex`:
