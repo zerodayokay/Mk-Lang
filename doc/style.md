@@ -224,9 +224,120 @@ test "Clamp moves a value below the range up to lo" {
 }
 ```
 
+### Choosing a form in Mk 0.14
+
+Use the short form when a reader can still see the policy.
+
+- **Construction.** Use a bare field when the local already has the right name. Keep units, conversions and policy choices visible in the constructor. `..zero` gives every omitted field its checked zero value. If a zero limit means “unbounded”, name the limit explicitly. Use a named constructor for defaults that may evolve. See [zero-valid types](reference.md#zero-valid-types).
+- **Destructuring.** Use `..` for fields the operation can safely discard. Bind each linear field and show how it ends or who takes it. A generic field may itself be linear. A pattern over a value can move it, so use a borrowed loop and field access when the caller keeps the elements. See [destructuring](reference.md#destructuring).
+- **Loops.** Use `for item in xs` for iteration and `for item := try r.Next()` when an error must propagate and only `none` ends the stream. Use `var` in the binding only to change the payload. Keep a guard in the body when it must break or continue that loop. Its own head is outside its scope.
+- **Failure.** Use a bare jump for a single exit. Keep braces for a fallback value, cleanup or a comment. Keep `onerr` next to acquisition so an early exit has the same cleanup as a later one.
+- **Borrows.** At a concrete reference parameter, `&writer` and `mut writer` can reborrow the referent. At an open generic parameter the difference between a reference and its referent matters. Check the inferred type before dropping a `*`.
+
+Here a long-lived table keeps one copy of each distinct word. Looking up a borrowed word costs no allocation. The key passed to `Insert` equals the lookup key and lives in the table's arena. If insertion fails, the arena keeps the copy until the arena is reset or freed. The table still has no entry for the word.
+
+```mk
+// verdict: ok
+CountWord(a: &Arena, counts: mut Map[str, int], word: str): OutOfMemory!void {
+    var entry := counts.Entry(&word)
+    if n := entry.Value() {
+        *n += 1
+        return
+    }
+    held := try a.Dup(word)
+    _ = try entry.Insert(held, 1)
+}
+```
+
+Name a linear value before passing it to a fallible operation. If `Push` fails, the caller still owns the whole `Input`. An inline constructor would leave no name for that value on the error path. Both the error handler and the loop use `..` to discard the name while taking ownership of the file. After the loop the caller still owns the empty list and must free its storage.
+
+```mk
+// verdict: ok
+import std.fs
+
+struct Input {
+    name: str
+    file: fs.File
+}
+
+QueueInput(
+    a: &Alloc,
+    io: Io,
+    pending: mut HeapList[Input],
+    name: str into pending,
+): fs.Error|OutOfMemory!void {
+    file := try fs.Open(io, name)
+    item := Input(name, file)
+    pending.Push(a, item) else e {
+        Input(file: handle, ..) := item
+        handle.Abandon()
+        fail e
+    }
+}
+
+AbandonPending(pending: mut HeapList[Input]) {
+    for Input(file, ..) := pending.Pop() {
+        file.Abandon()
+    }
+}
+```
+
+Leaving the file out of the pattern would lose the handle.
+
+```mk
+// verdict: reject E0408
+import std.fs
+
+struct Input {
+    name: str
+    file: fs.File
+}
+
+TakeName(input: Input): str {
+    Input(name, ..) := input // <- E0408
+    return name
+}
+```
+
+### Close resources on success and failure
+
+Give the caller enough information to decide whether to retry. Opening a file can fail with the shared `Canceled` error. A canceled read through a `Reader` reports `ReadError`, as do invalid UTF-8 and a line that exceeds this example's buffer. Only `none` means end of input. The loop propagates errors so the caller can rely on a successful count covering the entire file. Each line lives in a private scratch arena until the loop resets it. Copy any bytes you need to keep before that reset.
+
+```mk
+// verdict: ok
+import std.fs
+
+CountNonempty(heap: &Heap, io: Io, path: str): fs.Error|ReadError|OutOfMemory!int {
+    var file := try fs.Open(io, path)
+    onerr file.Abandon()
+    var buf: [4096]u8 = Zero()
+    var input := file.Reader(io, mut buf)
+    var scratch := try Arena.New(heap)
+    defer scratch.Free()
+    var n := 0
+    for line := try input.Line(&scratch) {
+        if line.Len() > 0 {
+            n += 1
+        }
+        scratch.Reset()
+    }
+    try file.Close(io)
+    return n
+}
+```
+
+`Close` consumes the file on success. The `onerr` covers a failed close as well as earlier failures. `Abandon` cannot be canceled. Keep the [cancellation contract](reference.md#cancellation) of each layer visible, especially when converting errors.
+
+### Reviewing a library change
+
+1. Read the signature at a call site. Identify the owner, the lifetimes in `from` and `into`, the allocator and the value the caller still owns on failure.
+2. State the cost in terms of the input that drives it. A deduplicator can take time proportional to all bytes read while keeping storage proportional to distinct keys. Distinguish amortized cost from the cost of growing the table.
+3. Check empty input, the exact limit and one beyond. For a mutating operation, test the state after a refused allocation and after retry. For a stream, split a record across reads and check what cancellation consumes. Say which results the caller may still use.
+4. For a hot path, write down a property a test can check without a clock. Examples include one hash per insertion, no allocation on a hit and a bounded number of records waiting for output.
+
 ## 3. Bringing a file to the style
 
 1. Run `mk fix --canonical` and `mk fmt`, and read the diff.
 2. Read the file against the judged rules, and rewrite what falls short. Where `Swap`, `Replace`, `GetPair`, `SplitAt` or `Sweep` replace a workaround, use them.
-3. Run the module's tests with `mk test`.
-4. If you changed an algorithm, a data layout or a hot loop, run its benchmark with `mk bench` before and after, and compare.
+3. Run the relevant tests by name. For example, `mk test --strict --run "churn" --std std.coll` fails if the selection is empty. Put flags before a package path.
+4. Compare the same workload before and after a change to an algorithm, data layout or hot loop. Application packages can use `mk bench`. In this repository use [tools/bench](../tests/bench/README.md) and follow the [timing rules](../CONTRIBUTING.md#timing-tests-and-benchmarks).
