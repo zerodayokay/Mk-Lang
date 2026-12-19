@@ -128,6 +128,21 @@ func TestSetBounds(t *testing.T) {
 	}
 }
 
+// HeapMap and HeapBTree both release the incoming key on a hit.
+// Only a rejected value can be recovered by using Replace.
+func TestHeapMapKeyHint(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ src, alt string }{
+		{"F(a: &Alloc, m: mut HeapMap[File, int], k: File) {\n\tm.Set(a, k, 1)\n}\n", "use a non-linear key or implement Free for the key type"},
+		{"F(a: &Alloc, m: mut HeapMap[int, File], v: File) {\n\tm.Set(a, 1, v)\n}\n", "Replace"},
+	} {
+		ds := releaseCase(t, true, tc.src, "E0701:File")
+		if len(ds) != 1 || !slices.Equal(ds[0].Alternatives, []string{tc.alt}) {
+			t.Errorf("for %s want one alternative %q, got %v", tc.src, tc.alt, ds)
+		}
+	}
+}
+
 func TestNoFreeNoBound(t *testing.T) {
 	t.Parallel()
 	releaseCase(t, false, "F(a: &Alloc, l: HeapList[File]) {\n\tl.Free(a)\n}\n", "")
@@ -449,6 +464,7 @@ func TestHeapBTreeSet(t *testing.T) {
 		"export BTree[K, V].Set(mut self, k: K into self, v: V into self) {\n}\n"
 	cases := []struct{ name, src, want, elem string }{
 		{"linear value", "F(a: &Alloc, t: mut coll.HeapBTree[int, File], f: File) {\n\tt.Set(a, 1, f)\n}\n", "E0701:File", ""},
+		{"both linear", "F(a: &Alloc, t: mut coll.HeapBTree[File, File], k: File, v: File) {\n\tt.Set(a, k, v)\n}\n", "E0701:File E0701:File", ""},
 		{"linear key", "F(a: &Alloc, t: mut coll.HeapBTree[File, int], f: File) {\n\tt.Set(a, f, 1)\n}\n", "E0701:File", ""},
 		{"container value", "F(a: &Alloc, t: mut coll.HeapBTree[int, HeapList[File]], l: HeapList[File]) {\n\tt.Set(a, 1, l)\n}\n", "E0701:HeapList[File]", "File"},
 		{"Free value", "F(a: &Alloc, t: mut coll.HeapBTree[int, Res], r: Res) {\n\tt.Set(a, 1, r)\n}\n", "", ""},
@@ -474,15 +490,21 @@ func TestHeapBTreeSet(t *testing.T) {
 				if g := strings.Join(got, " "); g != c.want {
 					t.Fatalf("got %q, want %q\n%s", g, c.want, dump(w, ds))
 				}
-				alts := []string{"Replace"}
-				if strings.HasPrefix(c.name, "arena") {
-					alts = []string{"HeapBTree"}
-				}
-				message := "BTree.Set` would drop the value it replaces"
-				if method == "Ensure" {
-					message = "BTree.Ensure` would drop it when the key is present"
-				}
 				for _, d := range ds {
+					message := "BTree.Set` would drop the value it replaces"
+					if method == "Ensure" {
+						message = "BTree.Ensure` would drop it when the key is present"
+					}
+					alts := []string{"Replace"}
+					switch {
+					case strings.HasPrefix(c.name, "arena"):
+						alts = []string{"HeapBTree"}
+					case fact(d, "param") == "K":
+						alts = []string{"use a non-linear key or implement Free for the key type"}
+						message = "would drop the incoming key on a hit"
+					case c.name == "both linear":
+						alts = nil
+					}
 					if fact(d, "element") != c.elem || !slices.Equal(d.Alternatives, alts) ||
 						!strings.Contains(d.Message, message) {
 						t.Errorf("facts: element %q alts %v message %q", fact(d, "element"), d.Alternatives, d.Message)

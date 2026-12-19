@@ -18,6 +18,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- E0701 suggests `Replace` for an unreleasable value in `HeapBTree` and `HeapMap` only when the key can be released. For a linear key it explains how to supply `Free`.
 - `http.Dispatch` now returns status 400 for incomplete percent escapes in a route parameter when the caller builds the request directly.
 - A typed failure or `try` in a `noalloc` function no longer loses its allocation guarantee to the runtime’s error trace. The compiler checks the trace hooks and their lazy slot lookup.
 - SQL Server rejects timestamps whose clock fields exceed a day or whose wire length disagrees with the declared type or precision. Invalid parameters fail before the driver sends a request.

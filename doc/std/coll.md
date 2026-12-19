@@ -91,7 +91,7 @@ No call drops a linear value without saying so. Where a call would drop a key or
 
 - `HeapSmallList.Free`, `HeapDeque.Free`, `HeapPriorityQueue.Free` and `HeapBTree.Free` need elements that are not linear or are `Free`. The diagnostic names `FreeEach` and `FreeEmpty`.
 - `HeapSmallList.Set` needs non-linear or `Free` values. `HeapSmallList.Extend` needs non-linear elements. `HeapSmallList.Clear` and `HeapPriorityQueue.Clear` panic with code 11 if called while linear elements remain.
-- `HeapBTree.Set` and `HeapBTree.Ensure` require each linear key or value to implement `Free`. `HeapBTree.Replace` hands back the old value, so this requirement applies only to its key.
+- `HeapBTree.Set` and `HeapBTree.Ensure` require each linear key or value to implement `Free`. `HeapBTree.Replace` hands back the old value, so this requirement applies only to its key. If the diagnostic names `K`, choose a non-linear key or implement `Free` for the key type. All three methods release the incoming key when it matches a stored one.
 - An arena container frees what it holds with its arena, unconsumed, so it holds no linear value. `SmallList`'s `Push`/`Insert`/`Set`/`Extend`, `Deque`'s `Push`/`PushFront`, `PriorityQueue.Push` and the arena `BTree`'s `Set`, `Replace` and `Ensure` refuse a linear element, key or value. The diagnostic names `HeapSmallList`, `HeapDeque`, `HeapPriorityQueue` or `HeapBTree`, which hold one.
 - `Remove` by key, on either tree, drops the stored key, so `K` may not be linear.
 - `IndexMapEntry.Insert` rejects a linear key or value with E0701. `HeapIndexMapEntry.Insert` can move both into an empty entry, including linear resources without `Free`. Use `FreeEach` to consume them, or `FreeEmpty` after removing every value with a non-linear key.

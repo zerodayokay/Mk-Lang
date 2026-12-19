@@ -6,6 +6,7 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Medium
 
+- **E0701 examples (2026-12-19).** The generated `HeapBTree.Set` notes still suggest `Replace` for an unreleasable key. Match the advice to the key and value cases and check it in the release documentation tests (#122).
 - **Value module tests (2026-12-19).** The exhaustive `std.ascii` byte and pair checks run through `mk test` but have no routine Go runner. Check the other new value modules and count executed Mk blocks when adding the runner (#120).
 - **C objects (saved temporaries).** With `-save-temps` and source-based coverage (`-fprofile-instr-generate -fcoverage-mapping`), the private unit work path is recorded in the coverage mapping. As a result:
   - objects and link keys differ between two builds of the same package;
@@ -40,7 +41,6 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Low
 
-- **Linear B-tree keys (2026-12-19).** For `HeapBTree.Ensure` on a linear key without `Free`, `internal/check/freebound.go` suggests `Replace`, which rejects the same key. Distinguish keys from values when offering an E0701 remedy.
 - **Orderbook style (2026-12-19).** The canonical fixer still proposes changes in 18 orderbook files, including unrelated parser paths. Apply them after the price and selection changes and compare all orderbook cases (#113).
 - **C objects.** `cobjSaveTemps` treats the operand of an unlisted separate-argument option as a driver option: `-Xlinker --save-temps` takes the saved-temps path. The object is unchanged. Found 2026-12-03.
 - **Types.** A fn type's display string omits its flow clauses, so E0707 and E0312 can print identical signatures for different callbacks. Unmerged work: `slice/3d-tkey`, with open review findings. Found 2026-12-03.
