@@ -153,7 +153,12 @@ Nonce(index: int, last: bool): [12]u8 {
 /// The version 2 header of a stream sealed with `cipher` from `ephemeral`
 /// to `recipient`, `plain_len` bytes long, and its keys. Fails with
 /// `WeakKey` for a low-order recipient. Clears the shared secret.
-Begin(ephemeral: &[32]u8, recipient: &[32]u8, plain_len: i64, cipher: Cipher): WeakKey!(header: [80]u8, keys: Keys) {
+Begin(
+    ephemeral: &[32]u8,
+    recipient: &[32]u8,
+    plain_len: i64,
+    cipher: Cipher,
+): WeakKey!(header: [80]u8, keys: Keys) {
     var shared := crypto.X25519(ephemeral, recipient)
     public := keys.BoxPublic(ephemeral)
     // an all-zero secret holds nothing to clear
@@ -191,7 +196,14 @@ SealChunk(cipher: Cipher, key: &[32]u8, nonce: &[12]u8, aad: []u8, plain: []u8, 
 /// Opens `sealed` into `out` with `cipher` under `key`. Fails with the
 /// cipher's error: `BadTag` for a chunk that does not authenticate,
 /// `BadLength` for one too short to hold a tag.
-OpenChunk(cipher: Cipher, key: &[32]u8, nonce: &[12]u8, aad: []u8, sealed: []u8, out: mut []u8): crypto.Error!void {
+OpenChunk(
+    cipher: Cipher,
+    key: &[32]u8,
+    nonce: &[12]u8,
+    aad: []u8,
+    sealed: []u8,
+    out: mut []u8,
+): crypto.Error!void {
     match cipher {
         .ChaCha20Poly1305 { try crypto.ChaCha20Poly1305.Open(key, nonce, aad, sealed, out) }
         .Aes256Gcm {
@@ -230,7 +242,14 @@ export view struct Sealer {
 /// the header is made. Fails with `Canceled` from the random source,
 /// `WeakKey` for a low-order point, and `OutOfMemory` for its two chunk
 /// buffers (about 128 KiB), which live in `a`.
-export Sealer.New(a: &Arena, io: Io, out: Writer, recipient: &[32]u8, plain_len: i64, cipher: Cipher): Canceled|WeakKey|OutOfMemory!Sealer from a, out {
+export Sealer.New(
+    a: &Arena,
+    io: Io,
+    out: Writer,
+    recipient: &[32]u8,
+    plain_len: i64,
+    cipher: Cipher,
+): Canceled|WeakKey|OutOfMemory!Sealer from a, out {
     plain := try a.Slice[u8](ChunkLen)
     sealed := try a.Slice[u8](ChunkLen + TagLen)
     var ephemeral: [32]u8 = [0; 32]
@@ -240,13 +259,29 @@ export Sealer.New(a: &Arena, io: Io, out: Writer, recipient: &[32]u8, plain_len:
         fail e
     }
     crypto.Wipe(mut ephemeral[..])
-    return Sealer(out: out, cipher: cipher, keys: k, header: header, plain: plain, sealed: sealed, used: 0, index: 0)
+    return Sealer(
+        out,
+        cipher,
+        keys: k,
+        header,
+        plain,
+        sealed,
+        used: 0,
+        index: 0,
+    )
 }
 
 Sealer.Flush(mut self, last: bool): WriteError!void {
     nonce := Nonce(self.index, last)
     n := self.used
-    SealChunk(self.cipher, &self.keys.key, &nonce, self.header[48..], self.plain[..n], mut self.sealed[..n + TagLen])
+    SealChunk(
+        self.cipher,
+        &self.keys.key,
+        &nonce,
+        self.header[48..],
+        self.plain[..n],
+        mut self.sealed[..n + TagLen],
+    )
     try self.out.Bytes(self.sealed[..n + TagLen])
     self.index += 1
     self.used = 0
@@ -323,7 +358,11 @@ export Open(sealed: []u8, secret: &[32]u8): Error!Opened {
     var shared := crypto.X25519(secret, &ephemeral)
     recipient := keys.BoxPublic(secret)
     try Strong(&shared)
-    var k := if version == 1 { DeriveSha512(&shared, &ephemeral, &recipient) } else { DeriveHkdf(&shared, &ephemeral, &recipient) }
+    var k := if version == 1 { DeriveSha512(
+        &shared,
+        &ephemeral,
+        &recipient,
+    ) } else { DeriveHkdf(&shared, &ephemeral, &recipient) }
     crypto.Wipe(mut shared[..])
     mac := crypto.Hmac256(k.mac[..], sealed[..48])
     if !crypto.Equal(mac[..], sealed[48..80]) {
@@ -335,7 +374,7 @@ export Open(sealed: []u8, secret: &[32]u8): Error!Opened {
         k.Wipe()
         fail Cut
     }
-    var o := Opened(cipher: cipher, keys: k, plain_len: plain_len, mac: [0; 32])
+    var o := Opened(cipher, keys: k, plain_len, mac: [0; 32])
     o.mac.CopyFrom(sealed[48..80])
     return o
 }
@@ -350,11 +389,11 @@ export Opened.Wipe(mut self) {
 // and a length the cipher refuses is a stream cut short.
 ChunkFailure(e: crypto.Error, index: int): Cut|BadChunk!void {
     match e {
-        crypto.BadTag { fail BadChunk(index: index) }
+        crypto.BadTag { fail BadChunk(index) }
         crypto.BadLength { fail Cut }
         // the cipher's other errors are about keys and encodings, which a
         // chunk cannot cause; crypto.Error may gain members
-        _ { fail BadChunk(index: index) }
+        _ { fail BadChunk(index) }
     }
 }
 
@@ -370,7 +409,14 @@ export Opened.Decrypt(&self, sealed: []u8, out: mut []u8): Cut|BadChunk!void {
         n := if total - done < ChunkLen { total - done } else { ChunkLen }
         last := done + n == total
         nonce := Nonce(index, last)
-        OpenChunk(self.cipher, &self.keys.key, &nonce, self.mac[..], sealed[pos..pos + n + TagLen], mut out[done..done + n]) else e {
+        OpenChunk(
+            self.cipher,
+            &self.keys.key,
+            &nonce,
+            self.mac[..],
+            sealed[pos..pos + n + TagLen],
+            mut out[done..done + n],
+        ) else e {
             try ChunkFailure(e, index)
         }
         pos += n + TagLen

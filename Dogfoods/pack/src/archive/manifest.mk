@@ -60,7 +60,10 @@ export Manifest.Write(&self, a: &Arena, out: mut Text): OutOfMemory!void {
         .Gzip { "gzip" }
     }
     try out.Push(try a.Fmt("pack-manifest 1\ncodec {codec}\ntotal {t}\n", (codec, t: self.total)))
-    try out.Push(try a.Fmt("packed {n} {d}\n", (n: self.packed, d: hex.Hex(bytes: self.packed_digest[..]))))
+    try out.Push(try a.Fmt(
+        "packed {n} {d}\n",
+        (n: self.packed, d: hex.Hex(bytes: self.packed_digest[..])),
+    ))
     for e in &self.entries {
         line := if e.is_dir {
             try a.Fmt("dir {e.path}\n", (e))
@@ -88,7 +91,13 @@ export Manifest.Files(&self): int {
 /// O(n); the entries and copies of their paths live in `a`, so the manifest
 /// holds nothing of `text`.
 export ParseManifest(a: &Arena, text: str): BadManifest|UnsafePath|OutOfMemory!Manifest from a {
-    var m := Manifest(codec: Codec.Deflate, total: 0, packed: 0, packed_digest: [0; 32], entries: List[Entry].New(a))
+    var m := Manifest(
+        codec: Codec.Deflate,
+        total: 0,
+        packed: 0,
+        packed_digest: [0; 32],
+        entries: List[Entry].New(a),
+    )
     var n := 0
     var offset: i64 = 0
     var prev := ""
@@ -109,13 +118,11 @@ export ParseManifest(a: &Arena, text: str): BadManifest|UnsafePath|OutOfMemory!M
             continue
         }
         if n == 3 {
-            m.total = try Number(Field(line, "total ") else { fail BadManifest(line: n) }, n)
+            m.total = try Number(Field(line, "total ") else fail BadManifest(line: n), n)
             continue
         }
         if n == 4 {
-            rest := Field(line, "packed ") else {
-                fail BadManifest(line: n)
-            }
+            rest := Field(line, "packed ") else fail BadManifest(line: n)
             (size, digest, tail) := try SizeAndDigest(rest, n)
             if tail.Len() != 0 {
                 fail BadManifest(line: n)
@@ -124,14 +131,12 @@ export ParseManifest(a: &Arena, text: str): BadManifest|UnsafePath|OutOfMemory!M
             m.packed_digest = digest
             continue
         }
-        var e := Entry(path: "", is_dir: false, size: 0, offset: offset, digest: [0; 32])
+        var e := Entry(path: "", is_dir: false, size: 0, offset, digest: [0; 32])
         if path := Field(line, "dir ") {
             e.is_dir = true
             e.path = try a.Dup(path)
         } else {
-            rest := Field(line, "file ") else {
-                fail BadManifest(line: n)
-            }
+            rest := Field(line, "file ") else fail BadManifest(line: n)
             (size, digest, tail) := try SizeAndDigest(rest, n)
             // Check the remaining space before adding two untrusted sizes.
             if size > m.total - offset {
@@ -167,18 +172,14 @@ Field(line: str, prefix: str): ?str from line {
 
 /// A size, a space, a digest, then the rest after one more space, if any.
 SizeAndDigest(rest: str, n: int): BadManifest!(size: i64, digest: [32]u8, tail: str) {
-    space := rest.Find(" ") else {
-        fail BadManifest(line: n)
-    }
+    space := rest.Find(" ") else fail BadManifest(line: n)
     size := try Number(rest[..space], n)
     after := rest[space + 1..]
     if after.Len() < 64 {
         fail BadManifest(line: n)
     }
     var digest: [32]u8 = [0; 32]
-    hex.Decode(after[..64], mut digest[..]) else {
-        fail BadManifest(line: n)
-    }
+    hex.Decode(after[..64], mut digest[..]) else fail BadManifest(line: n)
     tail := if after.Len() == 64 {
         ""
     } else if after.Byte(64) == b' ' {
@@ -200,9 +201,7 @@ Number(text: str, n: int): BadManifest!i64 {
             fail BadManifest(line: n)
         }
     }
-    return text.ParseInt() else {
-        fail BadManifest(line: n)
-    }
+    return text.ParseInt() else fail BadManifest(line: n)
 }
 
 /// Whether `path` stays inside the directory it is extracted to.
@@ -225,9 +224,21 @@ export Digest(data: []u8): [32]u8 {
 
 test "a manifest parses back to what was written" (sys: &System) {
     a := sys.arena
-    var m := Manifest(codec: Codec.Gzip, total: 3, packed: 9, packed_digest: Digest(b"zzz"), entries: List[Entry].New(a))
+    var m := Manifest(
+        codec: Codec.Gzip,
+        total: 3,
+        packed: 9,
+        packed_digest: Digest(b"zzz"),
+        entries: List[Entry].New(a),
+    )
     try m.entries.Push(Entry(path: "d", is_dir: true, size: 0, offset: 0, digest: [0; 32]))
-    try m.entries.Push(Entry(path: "d/a b", is_dir: false, size: 3, offset: 0, digest: Digest(b"abc")))
+    try m.entries.Push(Entry(
+        path: "d/a b",
+        is_dir: false,
+        size: 3,
+        offset: 0,
+        digest: Digest(b"abc"),
+    ))
     var text := Text.New(a)
     try m.Write(a, mut text)
     back := try ParseManifest(a, text.Str())

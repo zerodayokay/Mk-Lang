@@ -42,9 +42,7 @@ struct Group {
 /// archive, which anyone may have written, so the table is keyed with a
 /// random key. O(n) for n entries; allocates the table and n ints in `a`.
 Dups(c: &Ctx, a: &Arena, path: str, m: &archive.Manifest): Error!void {
-    key := HashKey.New(c.io) else e {
-        fail c.Fail(path, e)
-    }
+    key := HashKey.New(c.io) else e fail c.Fail(path, e)
     var groups := Map[Content, Group].NewKeyed(a, key)
     entries := m.entries[..]
     // next[i] is the file after entry i with the same contents
@@ -53,7 +51,10 @@ Dups(c: &Ctx, a: &Arena, path: str, m: &archive.Manifest): Error!void {
         if entries[i].is_dir {
             continue
         }
-        g := try groups.Ensure(Content(digest: entries[i].digest), Group(first: i, last: i, count: 0))
+        g := try groups.Ensure(
+            Content(digest: entries[i].digest),
+            Group(first: i, last: i, count: 0),
+        )
         if g.count > 0 {
             next[g.last] = i
         }
@@ -68,16 +69,17 @@ Dups(c: &Ctx, a: &Arena, path: str, m: &archive.Manifest): Error!void {
         if e.is_dir {
             continue
         }
-        g := groups.Get(&Content(digest: e.digest)) else {
-            continue
-        }
+        g := groups.Get(&Content(digest: e.digest)) else continue
         if g.first != i || g.count < 2 {
             continue
         }
         sets += 1
         copies += g.count - 1
         spare += e.size * i64(g.count - 1)
-        try c.sys.Print("= {n} files of {e.size} bytes, blake3 {d}\n", (n: g.count, e, d: hex.Hex(bytes: e.digest[..8])))
+        try c.sys.Print(
+            "= {n} files of {e.size} bytes, blake3 {d}\n",
+            (n: g.count, e, d: hex.Hex(bytes: e.digest[..8])),
+        )
         var j := i
         for _ in 0..g.count {
             f := &entries[j]
@@ -89,5 +91,8 @@ Dups(c: &Ctx, a: &Arena, path: str, m: &archive.Manifest): Error!void {
         try c.sys.Print("no two files have the same contents\n")
         return
     }
-    try c.sys.Print("{sets} sets of files with the same contents; the {copies} copies hold {spare} bytes\n", (sets, copies, spare))
+    try c.sys.Print(
+        "{sets} sets of files with the same contents; the {copies} copies hold {spare} bytes\n",
+        (sets, copies, spare),
+    )
 }

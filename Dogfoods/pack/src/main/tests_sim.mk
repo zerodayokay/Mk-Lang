@@ -24,23 +24,26 @@ Plant(io: Io): fs.Error!void {
 }
 
 PackOptions(): CreateOptions {
-    return CreateOptions(out: "out.pk", sign: none, to: none, cipher: none, gzip: false, mem_limit: none, stats: false, dirs: Tree)
+    return CreateOptions(
+        out: "out.pk",
+        sign: none,
+        to: none,
+        cipher: none,
+        gzip: false,
+        mem_limit: none,
+        stats: false,
+        dirs: Tree,
+    )
 }
 
 /// How many temporary files pack left in the working directory.
 Leftovers(a: &Arena, io: Io): int {
     var n := 0
-    var dir := fs.Dir.Open(io, ".") else {
-        return 0
-    }
+    var dir := fs.Dir.Open(io, ".") else return 0
     defer dir.Close()
     for {
-        next := dir.Next(a, io) else {
-            break
-        }
-        entry := next else {
-            break
-        }
+        next := dir.Next(a, io) else break
+        entry := next else break
         name := entry.name.Str() else { "" }
         if name.StartsWith(TempPrefix) {
             n += 1
@@ -51,9 +54,7 @@ Leftovers(a: &Arena, io: Io): int {
 
 /// Whether `path` exists on the disk behind `io`.
 Exists(io: Io, path: str): bool {
-    _ = fs.Stat(io, path) else {
-        return false
-    }
+    _ = fs.Stat(io, path) else return false
     return true
 }
 
@@ -68,15 +69,21 @@ test "a crash while packing leaves no archive, or one that verifies" (sys: &Syst
         try Plant(s.Io())
         s.CrashAfterRandomOps()
         counting := mem.Counting.New(sys.heap.Alloc())
-        c := Ctx(sys: sys, arena: &arena, io: s.Io(), alloc: counting.Alloc(), limit: 0)
+        c := Ctx(sys, arena: &arena, io: s.Io(), alloc: counting.Alloc(), limit: 0)
         Create(&c, &PackOptions()) else {}
         io := s.Restart()
         if !Exists(io, "out.pk") {
             lost += 1
         } else {
             kept += 1
-            after := Ctx(sys: sys, arena: &arena, io: io, alloc: counting.Alloc(), limit: 0)
-            v := VerifyOptions(key: none, signer: none, mem_limit: none, stats: false, archives: Archive)
+            after := Ctx(sys, arena: &arena, io, alloc: counting.Alloc(), limit: 0)
+            v := VerifyOptions(
+                key: none,
+                signer: none,
+                mem_limit: none,
+                stats: false,
+                archives: Archive,
+            )
             var whole := true
             Verify(&after, &v) else {
                 whole = false
@@ -99,7 +106,7 @@ test "a write, sync or open that fails leaves no archive and no temporary file" 
         try Plant(s.Io())
         s.FailNext(op, sim.Fault.NoSpace)
         counting := mem.Counting.New(sys.heap.Alloc())
-        c := Ctx(sys: sys, arena: &arena, io: s.Io(), alloc: counting.Alloc(), limit: 0)
+        c := Ctx(sys, arena: &arena, io: s.Io(), alloc: counting.Alloc(), limit: 0)
         var failed := false
         Create(&c, &PackOptions()) else {
             failed = true
@@ -118,7 +125,7 @@ test "a denied open of the tree is reported and packs nothing" (sys: &System) {
     try Plant(s.Io())
     s.FailNext(sim.Op.Open, sim.Fault.Denied)
     counting := mem.Counting.New(sys.heap.Alloc())
-    c := Ctx(sys: sys, arena: &arena, io: s.Io(), alloc: counting.Alloc(), limit: 0)
+    c := Ctx(sys, arena: &arena, io: s.Io(), alloc: counting.Alloc(), limit: 0)
     var code := 0
     Create(&c, &PackOptions()) else e {
         code = match e {
@@ -137,7 +144,7 @@ test "a write that fails while zlib streams abandons the encoder and leaves no f
     defer s.Free()
     try Plant(s.Io())
     s.FailNext(sim.Op.Write, sim.Fault.NoSpace)
-    c := Ctx(sys: sys, arena: &arena, io: s.Io(), alloc: mem.Null(), limit: 0)
+    c := Ctx(sys, arena: &arena, io: s.Io(), alloc: mem.Null(), limit: 0)
     o := ZlibOptions(out: "out.zz", level: some(6), sync_every: some(1), inputs: Small)
     var code := 0
     Zlib(&c, &o) else e {

@@ -37,13 +37,18 @@ export SignatureBlock(secret: &[64]u8, manifest: []u8): [96]u8 {
 /// The header for a manifest of `manifest_len` bytes, signed when
 /// `signature` is not empty.
 export HeaderFor(manifest_len: int, signature: []u8): [12]u8 {
-    return EncodeHeader(&Header(signed: signature.Len() > 0, manifest_len: manifest_len))
+    return EncodeHeader(&Header(signed: signature.Len() > 0, manifest_len))
 }
 
 /// Writes everything after the header: the manifest, the signature block
 /// when there is one, and the data. Fails with the sink's `WriteError`.
 /// O(n); allocates nothing.
-export WriteBody[S: Sink](sink: mut S, manifest: []u8, signature: []u8, data: []u8): WriteError!void {
+export WriteBody[S: Sink](
+    sink: mut S,
+    manifest: []u8,
+    signature: []u8,
+    data: []u8,
+): WriteError!void {
     try sink.Put(manifest)
     try sink.Put(signature)
     try sink.Put(data)

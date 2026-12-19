@@ -137,12 +137,8 @@ Walker.Meta(mut self, a: &Arena, r: mut Reader, flag: u8, at: i64): Error!?str f
         fail Cut(offset: self.offset)
     }
     name := if flag == b'L' { some(Field(data[..])) } else { try PaxPath(data[..], at) }
-    bytes := name else {
-        return none
-    }
-    text := str.From(bytes) else {
-        fail BadName(offset: at)
-    }
+    bytes := name else return none
+    text := str.From(bytes) else fail BadName(offset: at)
     return some(text)
 }
 
@@ -239,13 +235,18 @@ AllZero(b: []u8): bool {
 /// The entry the header block `b` at `offset` describes, its name `long`
 /// when a pax or GNU header gave one, and the bytes of data that follow
 /// the header in the archive, whatever its kind.
-Parse(a: &Arena, b: []u8, offset: i64, long: ?str): BadHeader|BadName|OutOfMemory!(entry: Entry, stored: i64) from a, long {
+Parse(
+    a: &Arena,
+    b: []u8,
+    offset: i64,
+    long: ?str,
+): BadHeader|BadName|OutOfMemory!(entry: Entry, stored: i64) from a, long {
     var sum: u64 = 0
     for i, x in b {
         sum += if i >= 148 && i < 156 { u64(b' ') } else { u64(x) }
     }
     if try Octal(b[148..156], offset) != sum {
-        fail BadHeader(offset: offset)
+        fail BadHeader(offset)
     }
     kind := match b[156] {
         b'0' | 0 | b'7' { Kind.File }
@@ -262,17 +263,11 @@ Parse(a: &Arena, b: []u8, offset: i64, long: ?str): BadHeader|BadName|OutOfMemor
     var full := if text := long {
         text
     } else if prefix.Len() > 0 {
-        text := str.From(prefix) else {
-            fail BadName(offset: offset)
-        }
-        rest := str.From(name) else {
-            fail BadName(offset: offset)
-        }
+        text := str.From(prefix) else fail BadName(offset)
+        rest := str.From(name) else fail BadName(offset)
         try a.Fmt("{text}/{rest}", (text, rest))
     } else {
-        text := str.From(name) else {
-            fail BadName(offset: offset)
-        }
+        text := str.From(name) else fail BadName(offset)
         try a.Dup(text)
     }
     for full.StartsWith("./") {
@@ -282,10 +277,16 @@ Parse(a: &Arena, b: []u8, offset: i64, long: ?str): BadHeader|BadName|OutOfMemor
         full = full[..full.Len() - 1]
     }
     if full != "." && full.Len() > 0 && !archive.SafePath(full) {
-        fail BadName(offset: offset)
+        fail BadName(offset)
     }
     path := if full == "." { "" } else { full }
-    entry := Entry(path: path, kind: kind, mode: mode, size: if kind == Kind.File { size } else { 0 }, modified: modified)
+    entry := Entry(
+        path,
+        kind,
+        mode,
+        size: if kind == Kind.File { size } else { 0 },
+        modified,
+    )
     return (entry, stored: size)
 }
 
@@ -310,7 +311,7 @@ Octal(b: []u8, offset: i64): BadHeader!u64 {
     var digits := 0
     for i < b.Len() && b[i] >= b'0' && b[i] <= b'7' {
         if digits == 21 {
-            fail BadHeader(offset: offset)
+            fail BadHeader(offset)
         }
         n = n * 8 + u64(b[i] - b'0')
         digits += 1
@@ -318,7 +319,7 @@ Octal(b: []u8, offset: i64): BadHeader!u64 {
     }
     for i < b.Len() {
         if b[i] != b' ' && b[i] != 0 {
-            fail BadHeader(offset: offset)
+            fail BadHeader(offset)
         }
         i += 1
     }

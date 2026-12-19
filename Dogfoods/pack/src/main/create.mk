@@ -34,9 +34,7 @@ Create(c: &Ctx, o: &CreateOptions): Error!void {
         fail c.Usage("create", "give exactly one directory to pack")
     }
     root := o.dirs[0]
-    info: fs.Info = fs.Stat(c.io, root) else e {
-        fail c.Fail(root, e)
-    }
+    info: fs.Info = fs.Stat(c.io, root) else e fail c.Fail(root, e)
     if info.kind != fs.Kind.Dir {
         fail c.Fail(root, fs.NotDirectory)
     }
@@ -45,9 +43,7 @@ Create(c: &Ctx, o: &CreateOptions): Error!void {
     defer secret.Wipe()
     signs := o.sign.IsSome()
     if path := o.sign {
-        secret = keys.LoadSecret(c.arena, c.io, path) else e {
-            fail c.Fail(path, e)
-        }
+        secret = keys.LoadSecret(c.arena, c.io, path) else e fail c.Fail(path, e)
     }
     cipher := match o.cipher else { "chacha20-poly1305" } {
         "chacha20-poly1305" { seal.Cipher.ChaCha20Poly1305 }
@@ -59,28 +55,26 @@ Create(c: &Ctx, o: &CreateOptions): Error!void {
     }
     var recipient: ?keys.Public = none
     if path := o.to {
-        recipient = some(keys.LoadPublic(c.arena, c.io, path) else e {
-            fail c.Fail(path, e)
-        })
+        recipient = some(keys.LoadPublic(c.arena, c.io, path) else e fail c.Fail(path, e))
     }
-    items := tree.Walk(c.arena, c.io, root) else e {
-        fail c.Fail(root, e)
-    }
+    items := tree.Walk(c.arena, c.io, root) else e fail c.Fail(root, e)
     var data := HeapList[u8].New(c.alloc)
     defer data.Free(c.alloc)
     entries := tree.Gather(c.arena, c.io, c.alloc, root, items[..], mut data) else e {
         fail c.Fail(root, e)
     }
     // the compressor's arena takes its chunks from the budget (Arena.NewIn)
-    var scratch := Arena.NewIn(c.alloc) else e {
-        fail c.Fail(root, e)
-    }
+    var scratch := Arena.NewIn(c.alloc) else e fail c.Fail(root, e)
     defer scratch.Free()
     codec := if o.gzip { archive.Codec.Gzip } else { archive.Codec.Deflate }
-    packed := archive.Compress(&scratch, codec, data[..]) else e {
-        fail c.Fail(root, e)
-    }
-    m := archive.Manifest(codec: codec, total: i64(data.Len()), packed: i64(packed.Len()), packed_digest: archive.Digest(packed), entries: entries)
+    packed := archive.Compress(&scratch, codec, data[..]) else e fail c.Fail(root, e)
+    m := archive.Manifest(
+        codec,
+        total: i64(data.Len()),
+        packed: i64(packed.Len()),
+        packed_digest: archive.Digest(packed),
+        entries,
+    )
     var text := Text.New(&scratch)
     try m.Write(&scratch, mut text)
     manifest := text.Str().AsBytes()
@@ -93,13 +87,19 @@ Create(c: &Ctx, o: &CreateOptions): Error!void {
     }
     temp := try WriteArchive(c, &scratch, o.out, recipient, cipher, manifest, signature, packed)
     try Place(c, temp, o.out)
-    try c.sys.Print("pack: wrote {out}: {f} files, {d} directories, {t} bytes packed into {p}\n", (out: o.out, f: m.Files(), d: m.entries.Len() - m.Files(), t: m.total, p: m.packed))
+    try c.sys.Print(
+        "pack: wrote {out}: {f} files, {d} directories, {t} bytes packed into {p}\n",
+        (out: o.out, f: m.Files(), d: m.entries.Len() - m.Files(), t: m.total, p: m.packed),
+    )
     if signs {
         p := secret.Public()
         try c.sys.Print("pack: signed by {fp}\n", (fp: hex.Hex(bytes: p.Fingerprint()[..])))
     }
     if r := recipient {
-        try c.sys.Print("pack: sealed to {fp} with {cipher}\n", (fp: hex.Hex(bytes: r.Fingerprint()[..]), cipher))
+        try c.sys.Print(
+            "pack: sealed to {fp} with {cipher}\n",
+            (fp: hex.Hex(bytes: r.Fingerprint()[..]), cipher),
+        )
         return
     }
     // a plain archive is a function of the tree and the key, so its digest
@@ -116,7 +116,16 @@ Create(c: &Ctx, o: &CreateOptions): Error!void {
 /// the temporary file's path, for the caller to rename into place. Its
 /// first bytes, the header, are written last, so a file cut short by a
 /// crash never reads as an archive. On any failure the file is removed.
-WriteArchive(c: &Ctx, scratch: &Arena, path: str, recipient: ?keys.Public, cipher: seal.Cipher, manifest: []u8, signature: []u8, data: []u8): Error!str from scratch {
+WriteArchive(
+    c: &Ctx,
+    scratch: &Arena,
+    path: str,
+    recipient: ?keys.Public,
+    cipher: seal.Cipher,
+    manifest: []u8,
+    signature: []u8,
+    data: []u8,
+): Error!str from scratch {
     (file, temp) := try Stage(c, scratch, path)
     var f := file
     onerr Discard(c.io, f, temp)
@@ -125,9 +134,14 @@ WriteArchive(c: &Ctx, scratch: &Arena, path: str, recipient: ?keys.Public, ciphe
     if r := recipient {
         plain_len := i64(header.Len() + manifest.Len() + signature.Len() + data.Len())
         try Zeros(c, mut f, path, seal.HeaderLen)
-        var s := seal.Sealer.New(scratch, c.io, f.Writer(c.io, buf), &r.box, plain_len, cipher) else e {
-            fail c.Fail(path, e)
-        }
+        var s := seal.Sealer.New(
+            scratch,
+            c.io,
+            f.Writer(c.io, buf),
+            &r.box,
+            plain_len,
+            cipher,
+        ) else e fail c.Fail(path, e)
         lead := s.header
         // on a failure before Finish, which clears them, the keys are
         // cleared here
@@ -139,27 +153,17 @@ WriteArchive(c: &Ctx, scratch: &Arena, path: str, recipient: ?keys.Public, ciphe
             s.Wipe()
             fail c.Fail(path, WriteError)
         }
-        s.Finish() else {
-            fail c.Fail(path, WriteError)
-        }
+        s.Finish() else fail c.Fail(path, WriteError)
         try WriteLead(c, &f, path, lead[..])
     } else {
         try Zeros(c, mut f, path, archive.HeaderLen)
         var sink := FileSink(w: f.Writer(c.io, buf))
-        archive.WriteBody(mut sink, manifest, signature, data) else {
-            fail c.Fail(path, WriteError)
-        }
-        sink.w.Flush() else {
-            fail c.Fail(path, WriteError)
-        }
+        archive.WriteBody(mut sink, manifest, signature, data) else fail c.Fail(path, WriteError)
+        sink.w.Flush() else fail c.Fail(path, WriteError)
         try WriteLead(c, &f, path, header[..])
     }
-    f.Sync(c.io) else e {
-        fail c.Fail(path, e)
-    }
-    f.Close(c.io) else e {
-        fail c.Fail(path, e)
-    }
+    f.Sync(c.io) else e fail c.Fail(path, e)
+    f.Close(c.io) else e fail c.Fail(path, e)
     return temp
 }
 
@@ -169,9 +173,7 @@ Zeros(c: &Ctx, f: mut fs.File, path: str, n: int): Failed!void {
     var zero: [80]u8 = [0; 80]
     var done := 0
     for done < n {
-        done += f.Write(c.io, zero[..n - done]) else e {
-            fail c.Fail(path, e)
-        }
+        done += f.Write(c.io, zero[..n - done]) else e fail c.Fail(path, e)
     }
 }
 
@@ -179,9 +181,7 @@ Zeros(c: &Ctx, f: mut fs.File, path: str, n: int): Failed!void {
 WriteLead(c: &Ctx, f: &fs.File, path: str, lead: []u8): Failed!void {
     var done := 0
     for done < lead.Len() {
-        done += f.WriteAt(c.io, i64(done), lead[done..]) else e {
-            fail c.Fail(path, e)
-        }
+        done += f.WriteAt(c.io, i64(done), lead[done..]) else e fail c.Fail(path, e)
     }
 }
 
@@ -206,16 +206,12 @@ Keygen(c: &Ctx, o: &KeygenOptions): Error!void {
         crypto.Wipe(mut seed[..])
         s
     } else {
-        keys.Generate(c.io) else {
-            fail c.Fail(name, Canceled)
-        }
+        keys.Generate(c.io) else fail c.Fail(name, Canceled)
     }
     defer secret.Wipe()
     secret_path := try c.arena.Fmt("{name}.key", (name))
     public_path := try c.arena.Fmt("{name}.pub", (name))
-    keys.Save(c.arena, c.io, &secret, secret_path, public_path) else e {
-        fail c.Fail(secret_path, e)
-    }
+    keys.Save(c.arena, c.io, &secret, secret_path, public_path) else e fail c.Fail(secret_path, e)
     try c.sys.Print("pack: wrote {secret_path} and {public_path}\n", (secret_path, public_path))
 }
 
@@ -225,20 +221,14 @@ Fingerprint(c: &Ctx, o: &FingerprintOptions): Error!void {
         fail c.Usage("fingerprint", "give exactly one key file")
     }
     path := o.keys[0]
-    secret_file := keys.IsSecretFile(c.io, path) else e {
-        fail c.Fail(path, e)
-    }
+    secret_file := keys.IsSecretFile(c.io, path) else e fail c.Fail(path, e)
     public := if secret_file {
-        var s := keys.LoadSecret(c.arena, c.io, path) else e {
-            fail c.Fail(path, e)
-        }
+        var s := keys.LoadSecret(c.arena, c.io, path) else e fail c.Fail(path, e)
         p := s.Public()
         s.Wipe()
         p
     } else {
-        keys.LoadPublic(c.arena, c.io, path) else e {
-            fail c.Fail(path, e)
-        }
+        keys.LoadPublic(c.arena, c.io, path) else e fail c.Fail(path, e)
     }
     try c.sys.Print("{fp}  {path}\n", (fp: hex.Hex(bytes: public.Fingerprint()[..]), path))
 }

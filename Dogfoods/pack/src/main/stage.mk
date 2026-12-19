@@ -36,7 +36,7 @@ Stage(c: &Ctx, a: &Arena, out: str): Failed|OutOfMemory!(file: fs.File, temp: st
         }
         fail failure
     }
-    return (file: file, temp: path)
+    return (file, temp: path)
 }
 
 /// Renames the finished temporary file `temp`, synced and closed, over

@@ -18,7 +18,24 @@ test "one cached key verifies successive signed manifests and rejects altered si
     for batch in 0..12 {
         var arena := try Arena.New(sys.heap)
         defer arena.Free()
-        sizes := [0, 1, 55, 56, 63, 64, 65, 111, 112, 127, 128, 129, 1023, 1024, 1025, 32768 + batch]
+        sizes := [
+            0,
+            1,
+            55,
+            56,
+            63,
+            64,
+            65,
+            111,
+            112,
+            127,
+            128,
+            129,
+            1023,
+            1024,
+            1025,
+            32768 + batch,
+        ]
         var total := 0
         for n in sizes {
             total += n
@@ -29,11 +46,23 @@ test "one cached key verifies successive signed manifests and rejects altered si
         }
         codec := if batch % 2 == 0 { Codec.Deflate } else { Codec.Gzip }
         packed := try Compress(&arena, codec, raw[..])
-        var m := Manifest(codec: codec, total: i64(total), packed: i64(packed.Len()), packed_digest: Digest(packed), entries: List[Entry].New(&arena))
+        var m := Manifest(
+            codec,
+            total: i64(total),
+            packed: i64(packed.Len()),
+            packed_digest: Digest(packed),
+            entries: List[Entry].New(&arena),
+        )
         var offset := 0
         for i, n in sizes {
             path := try arena.Fmt("part-{i:02}", (i))
-            try m.entries.Push(Entry(path: path, is_dir: false, size: i64(n), offset: i64(offset), digest: Digest(raw[offset..offset + n])))
+            try m.entries.Push(Entry(
+                path,
+                is_dir: false,
+                size: i64(n),
+                offset: i64(offset),
+                digest: Digest(raw[offset..offset + n]),
+            ))
             offset += n
         }
         var text := Text.New(&arena)
@@ -83,7 +112,10 @@ test "one cached key verifies successive signed manifests and rejects altered si
 test "a manifest rejects file sizes whose sum would overflow" (sys: &System) {
     var text := Text.New(sys.arena)
     digest := "0000000000000000000000000000000000000000000000000000000000000000"
-    try text.Push(try sys.arena.Fmt("pack-manifest 1\ncodec gzip\ntotal 999999999999999999\npacked 0 {digest}\n", (digest)))
+    try text.Push(try sys.arena.Fmt(
+        "pack-manifest 1\ncodec gzip\ntotal 999999999999999999\npacked 0 {digest}\n",
+        (digest),
+    ))
     for i in 0..10 {
         try text.Push(try sys.arena.Fmt("file 999999999999999999 {digest} part-{i}\n", (digest, i)))
     }

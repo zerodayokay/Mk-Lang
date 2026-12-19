@@ -33,7 +33,12 @@ export Split(b: []u8): NotArchive|Unsupported|Cut|BadHeader!Layout from b {
     if b.Len() < signature_end {
         fail Cut(section: Section.Signature)
     }
-    return Layout(header: h, manifest: b[HeaderLen..manifest_end], signature: b[manifest_end..signature_end], data: b[signature_end..])
+    return Layout(
+        header: h,
+        manifest: b[HeaderLen..manifest_end],
+        signature: b[manifest_end..signature_end],
+        data: b[signature_end..],
+    )
 }
 
 /// Checks the signature block against the manifest. With `signer`, the
@@ -41,7 +46,11 @@ export Split(b: []u8): NotArchive|Unsupported|Cut|BadHeader!Layout from b {
 /// `OtherSigner` when another key signed it. Without, an unsigned archive
 /// passes. `BadSignature` when the signature does not verify. O(n) in the
 /// manifest; allocates nothing.
-export CheckSignature(manifest: []u8, signature: []u8, signer: ?[32]u8): Unsigned|OtherSigner|BadSignature!void {
+export CheckSignature(
+    manifest: []u8,
+    signature: []u8,
+    signer: ?[32]u8,
+): Unsigned|OtherSigner|BadSignature!void {
     if signature.Len() == 0 {
         if signer.IsSome() {
             fail Unsigned
@@ -101,7 +110,7 @@ export view struct Whole {
 
 /// A source over `data`.
 export Whole.New(data: []u8): Whole {
-    return Whole(data: data, pos: 0)
+    return Whole(data, pos: 0)
 }
 
 impl Source for Whole {
@@ -126,7 +135,7 @@ export Streamed.New(a: &Arena, codec: Codec, reader: Reader): Streamed from a, r
         .Deflate { compress.Inflater.New(a) }
         .Gzip { compress.Inflater.NewGzip(a) }
     }
-    return Streamed(inflater: inflater, reader: reader)
+    return Streamed(inflater, reader)
 }
 
 impl Source for Streamed {
@@ -138,7 +147,12 @@ impl Source for Streamed {
 /// Reads the next piece of an entry, at most `left` bytes, into `buf`, and
 /// feeds it to `h`. Fails with `Cut` in the data when the source ends first,
 /// and with the source's errors. O(n) in the piece; allocates nothing.
-export ReadPiece[S: Source](src: mut S, h: mut hash.Blake3State, buf: mut []u8, left: i64): Cut|compress.Error|ReadError!int {
+export ReadPiece[S: Source](
+    src: mut S,
+    h: mut hash.Blake3State,
+    buf: mut []u8,
+    left: i64,
+): Cut|compress.Error|ReadError!int {
     want := if left < i64(buf.Len()) { Trunc[int](left) } else { buf.Len() }
     n := try src.Fill(mut buf[..want])
     if n == 0 {
@@ -151,6 +165,6 @@ export ReadPiece[S: Source](src: mut S, h: mut hash.Blake3State, buf: mut []u8, 
 /// Checks a finished entry's digest. `EntryDigest` names its index. O(1).
 export CheckEntry(e: &Entry, index: int, h: hash.Blake3State): EntryDigest!void {
     if !crypto.Equal(h.Sum()[..], e.digest[..]) {
-        fail EntryDigest(index: index)
+        fail EntryDigest(index)
     }
 }
