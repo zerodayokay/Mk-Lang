@@ -41,6 +41,7 @@ Exit status: 0 when a line matched, 1 when none did, 2 on any error (a quiet sea
 
 ## Design
 
+- Standard input fits through 64 MiB, with or without a final newline. `Reader.ReadBounded` probes for EOF at that limit. A longer stream consumes one excess byte and reports `InputTooLarge` before searching. The input buffer grows with the bytes read.
 - `Compile` picks the cheapest search for the patterns: a literal (first byte by `simd.IndexByte`, both cases by `simd.IndexAny`, the rest by `simd.Equal`), a byte class such as `[;#]` (`simd.IndexAny`), or a `std.regex` program. The shapes are recognised by matchers that `gen regex.Matcher` builds at compile time.
 - `Search` skips lines that cannot match with vector searches and counts the newlines it skips with `simd.Count`; before-context waits in a `coll.Deque`, and columns are counted in terminal cells with `text.Width`.
 - The walk sorts each directory's entries by their bytes, so every run lists the same files in the same order; `.mgrepignore` files and globs filter them.
@@ -74,6 +75,7 @@ Path.Parent(&self): ?Path from self.bytes
 Path.Format(&self, w: mut Writer): WriteError!void
 Reader.Read(mut self, buf: mut []u8): ReadError!int
 Reader.ReadAll(mut self, buf: mut []u8): ReadError!int
+Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemory!?[]u8 from a
 Reader.Line(mut self, a: &Arena): ReadError|OutOfMemory!?str from a
 Reader.Until(mut self, delim: u8, buf: mut []u8): ReadError!int
 // std.fs. File and Error below are fs.File and fs.Error
