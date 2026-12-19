@@ -499,7 +499,7 @@ linear view struct RespReader {
     pos: int
     end: int
     limits: Limits
-    // Bytes still allowed in the current pipeline. Negative outside bounded reads.
+    // Bytes still allowed, UnlimitedReplies or AllowanceExceeded.
     left: int
 }
 
@@ -507,7 +507,7 @@ RespReader.New(alloc: &Alloc, limits: Limits): OutOfMemory!RespReader {
     var buf := try HeapList[u8].WithCapacity(alloc, DefaultRxCap)
     onerr buf.Free(alloc)
     try buf.Resize(alloc, DefaultRxCap, 0)
-    return RespReader(buf, pos: 0, end: 0, limits: NormalizeLimits(limits), left: -1)
+    return RespReader(buf, pos: 0, end: 0, limits: NormalizeLimits(limits), left: UnlimitedReplies)
 }
 
 RespReader.Free(self, alloc: &Alloc) {
@@ -616,7 +616,7 @@ RespReader.ReadLineRange(
     capped := self.left >= 0 && self.left < line_cap
     max_raw := if capped { self.left } else { line_cap }
     if max_raw < 3 {
-        fail ReplyLimit
+        fail self.ExceedAllowance()
     }
     var scan := self.pos
     for {
@@ -638,7 +638,7 @@ RespReader.ReadLineRange(
         avail := self.end - self.pos
         if avail >= max_raw {
             if capped {
-                fail ReplyLimit
+                fail self.ExceedAllowance()
             }
             fail FrameTooLarge
         }

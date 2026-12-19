@@ -125,13 +125,15 @@ export error PoolExhausted
 /// Malformed Redis connection URL or unsupported URL option.
 export error InvalidUrl(detail: str)
 
-/// Open set of errors declared directly by the redis kit.
-export open type RedisError = ServerError | WrongType | NoAuth | BusyGroup | NoScript | ProtocolError | FrameTooLarge | ReplyLimit | NestingTooDeep | UnexpectedReply | DirtyConn | PoolClosed | PoolExhausted | InvalidUrl
+/// Open set of Redis command, protocol and pool failures.
+export open type RedisError = ServerError | WrongType | NoAuth | BusyGroup | NoScript | ProtocolError | FrameTooLarge | NestingTooDeep | UnexpectedReply | DirtyConn | PoolClosed | PoolExhausted | InvalidUrl
 
-/// Every error returned by the redis kit: typed Redis errors, wire/pool errors,
-/// transport errors (net.Error, including Canceled, Closed, time.TimedOut,
-/// OutOfMemory), and TLS/X.509 errors (tls.Error).
+/// Common Redis, pool and transport failures.
 export type Error = RedisError | Closed | net.Error | tls.Error
+
+/// ExecBounded, Flush and the resulting Replies can also exceed the
+/// cumulative byte allowance. Ordinary commands keep the Error set.
+export type ReplyError = Error | ReplyLimit
 
 // IsErrorPrefixToken reports whether tok is a Redis uppercase error code prefix
 // such as "ERR", "WRONGTYPE", "BUSYGROUP", or "MOVED".
