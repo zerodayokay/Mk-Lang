@@ -16,6 +16,7 @@
 //	go run ./tools/bench list                         the rows and their columns
 //	go run ./tools/bench gen [rows]                   write the data files of rows that read one
 //	go run ./tools/bench verify [-publish-size] [rows] build every column, run it, check the checksums
+//	bench resources -base dir -head dir -out dir workload ...  Mk-only checked comparisons
 //	go run ./tools/bench publish [rows]               the published table, under the machine lock
 //	go run ./tools/bench publish -budgets [rows]      the check-budget table (Mk with and without its checks)
 //	go run ./tools/bench publish -pgo [rows]          the labelled PGO table (Mk with and without its row's profile)
@@ -112,7 +113,7 @@ func buildMk(root, work string) (string, error) {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: bench list|gen|verify|publish|publish-linux|compare|codegen|compile|compile-linux|buildtime|http|kv|ir|render [flags] [rows]")
+		fmt.Fprintln(stderr, "usage: bench list|gen|verify|publish|publish-linux|compare|resources|codegen|compile|compile-linux|buildtime|http|kv|ir|render [flags] [rows]")
 		return 2
 	}
 	if err := machinelock.CheckEnv(); err != nil {
@@ -120,6 +121,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	sub, args := args[0], args[1:]
+	if sub == "resources" {
+		return runResourceBench(args, stdout, stderr)
+	}
 	fs := flag.NewFlagSet("bench "+sub, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	work := fs.String("work", defaultWork(), "work directory for builds, caches and raw results: $MK_BENCH_WORK, else bench in $"+machinelock.WorkEnv+" or in mk-work of the user's cache directory")

@@ -125,6 +125,22 @@ PGO is off in every column, outside the labelled PGO table below. Mk would read 
 
 Each results directory `results/<date>/` holds `results.json` (the facts, every build command, every cell's raw times and summary) and `raw/<row>/<column>.<sweep>.json` (hyperfine's own export). Every table records the commit, the mk binary's SHA-256, the CPU, the OS, the power scheme, Defender's real-time state, the affinity, the toolchain versions, and the compilers and test binaries already running when it started. `RESULTS.md` is rendered from one date's `results.json`; a section that date did not measure (codegen, Linux, compile speed and its Linux run, the real-program compile table, the build-time table, http) is carried from the newest earlier date that has it, under that date's name and with a line saying it was carried, never merged into the date's rows.
 
+## Timing Mk library workloads
+
+The `resources` command compares whole Mk programs built by [stdprofile](../../tools/stdprofile/README.md#check-resources-without-a-clock). It has no cross-language columns or published performance bar. The existing application and standard-library tables keep their dependency and comparison rules. Use this command when the workload needs a Kit or a deterministic resource measurement alongside a time.
+
+Use the same workload sources for both [resource runs](../../tools/stdprofile/README.md#compare-saved-runs). Keep their release executables, `report.json` and `release.txt`. Run on a quiet machine with an idle SMT sibling. Build the runner first so a live `go run` process cannot appear among competing tools. The following example uses the two directories from the resource guide.
+
+```powershell
+go build -o "$work\bench.exe" ./tools/bench
+& "$work\bench.exe" resources -base "$work\before" -head "$work\after" -out "$work\change" -repeat 256 -pairs 15 collation matches
+& "$work\bench.exe" resources -base "$work\after" -head "$work\after" -out "$work\reuse" -repeat 512 -pairs 15 collation=keys append=reserved
+```
+
+Each positional argument names a workload. A pair with `=` compares two implementations of the same input. Only the two pairs above are defined. The command verifies release binary and output digests, flags, target CPU, workload source identity, item counts and checksums before timing. It rechecks every output line after each process exits. It takes the shared machine lock and pins one CPU (`-affinity 0x4` by default). On Linux set the same affinity from outside with `taskset`.
+
+Every observation includes start, input preparation, the requested number of repetitions, counters, formatting and exit. Each program gets three warmups. At least ten measured pairs run in alternating order. The estimate is the median of the paired head/base times. The 95% percentile interval uses the existing paired bootstrap. A result below one favors the head. Check the interval, relative standard deviations and machine facts in `timings.json` alongside `timings.md`. A competing process the runner detects invalidates the timing and gives a nonzero exit. The run never updates the published tables.
+
 ## Check budgets
 
 Mk sets two run-time budgets on the same-algorithm table: bounds checks at most 3 percent median, overflow checks at most 5 percent median. Their prices come from Mk against itself, never from another language:
