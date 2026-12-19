@@ -9,6 +9,9 @@
 // How: constructs golden TDS wire payloads in pure safe Mk and verifies exact
 // round-trips and bounds/error rejection.
 
+import std.mem
+import std.uuid
+
 test "TDS LOGIN7 password obfuscation golden bytes" (sys: &System) {
     a := sys.arena
     // 'a' (0x61, 0x00) -> swap nibbles (0x16, 0x00) -> XOR 0xA5 -> (0xB3, 0xA5).
@@ -115,6 +118,89 @@ test "Mixed-endian SQL Server GUID <-> RFC 4122 UUID round-trip" (sys: &System) 
     Assert(FormatUuid(a, back).Must() == orig_str)
 }
 
+test "UUID text requires groups and preserves SQL Server protocol details" {
+    format := "invalid UUID string format"
+    for (s, detail) in [
+        (s: "00112233445566778899aabbccddeeff", detail: format),
+        (s: "{00112233-4455-6677-8899-aabbccddeeff}", detail: format),
+        (s: "z0112233_4455-6677-8899-aabbccddeeff", detail: format),
+        (s: "00112233-4455-6677-8899-aabbccddeefg", detail: "invalid hex digit in UUID"),
+    ] {
+        _ = ParseUuid(s) else e {
+            Assert(match e {
+                Protocol(detail: msg) { msg == detail }
+                _ { false }
+            })
+            continue
+        }
+        Panic("expected invalid UUID")
+    }
+}
+
+test "UUID RPC and row codecs transform only the first three TDS fields" (sys: &System) {
+    a := sys.arena
+    id := uuid.FromBytes(ParseUuid("00112233-4455-6677-8899-AABBCCDDEEFF").Must())
+    param := Param.Uuid(v: id.Bytes())
+    var buf := List[u8].New(a)
+    try AppendRpcParam(a, mut buf, "", 0, &param, 1024)
+    // No name, status zero, GUID type, maximum length, value length and 16 bytes.
+    wire := b"\x00\x00\x24\x10\x10\x33\x22\x11\x00\x55\x44\x77\x66\x88\x99\xaa\xbb\xcc\xdd\xee\xff"
+    got := buf.Items()
+    Assert(got.Len() == wire.Len())
+    for i in 0..wire.Len() {
+        Assert(got[i] == wire[i])
+    }
+    var r := TokReader(data: wire, pos: 2)
+    var col := Column(name: "id", ..zero)
+    try DecodeTypeInfo(mut r, a, mut col)
+    value := try DecodeColValue(mut r, a, &col, DefaultLimits)
+    Assert(r.pos == wire.Len())
+    var null_reader := TokReader(data: b"\x00", pos: 0)
+    missing := try DecodeColValue(mut null_reader, a, &col, DefaultLimits)
+    cols := [col, col, col]
+    values := [value, Value.Uuid(v: Zero()), missing]
+    row := Row(cols: &cols, values: &values)
+    Assert(uuid.FromBytes(row.Uuid(0).Must()).Eq(&id))
+    Assert(row.UuidStr(a, 0).Must() == "00112233-4455-6677-8899-aabbccddeeff")
+    Assert(uuid.FromBytes(row.UuidOpt(1).Must().Must()).IsNil())
+    Assert(row.UuidOpt(2).Must().IsNone() && row.UuidStrOpt(a, 2).Must().IsNone())
+    for index in [-1, row.Len()] {
+        Assert(row.IsNull(index))
+        var rejected := false
+        _ = row.UuidOpt(index) else e {
+            rejected = match e {
+                TypeMismatch(col: n, ..) { n == index }
+                _ { false }
+            }
+        }
+        Assert(rejected)
+        _ = row.UuidStrOpt(a, index) else e {
+            Assert(match e {
+                TypeMismatch(col: n, ..) { n == index }
+                _ { false }
+            })
+            continue
+        }
+        Panic("optional UUID accepted an absent column")
+    }
+}
+
+test "UUID arena refusal preserves earlier output and permits retry" (sys: &System) {
+    f := mem.Failing.New(sys.heap.Alloc(), 1)
+    var arena := try Arena.NewIn(f.Alloc())
+    defer arena.Free()
+    id := ParseUuid("00112233-4455-6677-8899-aabbccddeeff").Must()
+    first := try FormatUuid(&arena, id)
+    for _ in 0..1_000 {
+        _ = FormatUuid(&arena, id) else {
+            Assert(f.Failed() == 1 && first == "00112233-4455-6677-8899-aabbccddeeff")
+            Assert(FormatUuid(&arena, id).Must() == first)
+            return
+        }
+    }
+    Panic("expected arena growth")
+}
+
 test "Lossless 128-bit DECIMAL and MONEY base-10 codec" (sys: &System) {
     a := sys.arena
     cases: [6]str = [
@@ -143,7 +229,7 @@ test "DATE, DATETIME2, and DATETIMEOFFSET UTC shift round-trip" (sys: &System) {
     Assert(SqlDateToTdsDays(SqlDate(year: 1970, month: 1, day: 1)).Must() == 719_162)
     Assert(SqlDateToTdsDays(SqlDate(year: 9999, month: 12, day: 31)).Must() == 3_652_058)
     d2026 := SqlDate(year: 2026, month: 6, day: 15)
-    back := TdsDaysToSqlDate(SqlDateToTdsDays(d2026).Must())
+    back := try TdsDaysToSqlDate(SqlDateToTdsDays(d2026).Must())
     Assert(back.year == 2026 && back.month == 6 && back.day == 15)
 
     // Out-of-range and invalid calendar dates must fail Protocol instead of clamping.
@@ -165,11 +251,11 @@ test "DATE, DATETIME2, and DATETIMEOFFSET UTC shift round-trip" (sys: &System) {
     }
 
     // Cross-midnight UTC shift: 2026-06-15 01:30:00 +04:00 -> UTC 2026-06-14 21:30:00.
-    utc := ShiftCivilMinutes(2026, 6, 15, 1, 30, 0, -240)
+    utc := try ShiftCivilMinutes(2026, 6, 15, 1, 30, 0, -240)
     Assert(utc.date.year == 2026 && utc.date.month == 6 && utc.date.day == 14)
     Assert(utc.hour == 21 && utc.minute == 30 && utc.second == 0)
     // Shift back +240 -> original local wall time.
-    loc := ShiftCivilMinutes(
+    loc := try ShiftCivilMinutes(
         utc.date.year,
         utc.date.month,
         utc.date.day,

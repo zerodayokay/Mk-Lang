@@ -102,7 +102,7 @@ TraceSlot(): *SlotHeader {
 /// position; off a task stack (but Main's in a program with no task) it
 /// records nothing. site must be a static site constant, as codegen passes
 /// it. O(1); allocates nothing.
-export TraceFail(site: &Site) {
+export noalloc TraceFail(site: &Site) {
     TraceOn()
     h := TraceSlot()
     if raw.IsNull(h) {
@@ -118,7 +118,7 @@ export TraceFail(site: &Site) {
 /// TraceTry adds site, a `try` that passed an error on, to the running
 /// task's trace; past 12 rows it counts a dropped row instead. O(1);
 /// allocates nothing.
-export TraceTry(site: &Site) {
+export noalloc TraceTry(site: &Site) {
     TraceOn()
     h := TraceSlot()
     if raw.IsNull(h) {

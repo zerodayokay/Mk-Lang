@@ -8,13 +8,28 @@ import std.fs
 import src.book
 
 /// The fills file's columns. `side` is the taker's.
-const FillHeader: [8]str = ["ts", "taker", "maker", "side", "price", "qty", "taker_tag", "maker_tag"]
+const FillHeader: [8]str = [
+    "ts",
+    "taker",
+    "maker",
+    "side",
+    "price",
+    "qty",
+    "taker_tag",
+    "maker_tag",
+]
 
 /// Writes the book file of the live orders `orders`: the header, then one
 /// row each, in the order given, with each order's tag from `opening`.
 /// WriteError is w's. O(orders); allocates each row's texts in a scratch
 /// arena of `a` that it frees before the next.
-export WriteBook(w: mut Writer, a: &Arena, orders: []book.Order, opening: &Opening, o: &csv.Options): OutOfMemory|WriteError!void {
+export WriteBook(
+    w: mut Writer,
+    a: &Arena,
+    orders: []book.Order,
+    opening: &Opening,
+    o: &csv.Options,
+): OutOfMemory|WriteError!void {
     try OrderRow.WriteCsvHeader(w, o)
     for order in orders {
         var scratch := try a.Sub()
@@ -28,7 +43,13 @@ export WriteBook(w: mut Writer, a: &Arena, orders: []book.Order, opening: &Openi
 /// first, each order's tag from `opening`. WriteError is w's. O(fills);
 /// allocates each record's texts in a scratch arena of `a` that it frees
 /// before the next.
-export WriteFills(w: mut Writer, a: &Arena, fills: []book.Fill, opening: &Opening, o: &csv.Options): OutOfMemory|WriteError!void {
+export WriteFills(
+    w: mut Writer,
+    a: &Arena,
+    fills: []book.Fill,
+    opening: &Opening,
+    o: &csv.Options,
+): OutOfMemory|WriteError!void {
     try csv.WriteRecord(w, FillHeader[..], o)
     for f in fills {
         var scratch := try a.Sub()
@@ -51,7 +72,12 @@ export WriteFills(w: mut Writer, a: &Arena, fills: []book.Fill, opening: &Openin
 /// `path.tmp`, which is synced, closed and renamed over `path`, so a crash
 /// leaves the old file or the new one. O(bytes written); allocates the
 /// temporary name and a 64 KiB buffer in `a`.
-export Save(io: Io, a: &Arena, path: str, const write: fn(mut Writer): OutOfMemory|WriteError!void): fs.Error|OutOfMemory|WriteError!void {
+export Save(
+    io: Io,
+    a: &Arena,
+    path: str,
+    const write: fn(mut Writer): OutOfMemory|WriteError!void,
+): fs.Error|OutOfMemory|WriteError!void {
     tmp := try a.Fmt("{path}.tmp", (path))
     buf := try a.Slice[u8](64 * 1024)
     var f := try fs.Create(io, tmp)
@@ -72,7 +98,11 @@ export DescribeCsv(w: mut Writer, path: str, e: csv.Error, o: &csv.Options): Wri
             try Print(w, "{path}:{line}:{column}: malformed quoted field", (path, line, column))
         }
         csv.TooLarge(line) {
-            try Print(w, "{path}:{line}: record too large: over {n} fields, or a field over {b} bytes", (path, line, n: o.record_fields, b: o.field_bytes))
+            try Print(
+                w,
+                "{path}:{line}: record too large: over {n} fields, or a field over {b} bytes",
+                (path, line, n: o.record_fields, b: o.field_bytes),
+            )
         }
         ReadError {
             try Print(w, "cannot read {path}: {e}", (path, e))
@@ -88,10 +118,18 @@ export DescribeCsv(w: mut Writer, path: str, e: csv.Error, o: &csv.Options): Wri
 export DescribeBook(w: mut Writer, path: str, e: BookError): WriteError!void {
     match e {
         BadHeader(line) {
-            try Print(w, "{path}:{line}: expected the header id,side,kind,qty,price,stop,ts,tag", (path, line))
+            try Print(
+                w,
+                "{path}:{line}: expected the header id,side,kind,qty,price,stop,ts,tag",
+                (path, line),
+            )
         }
         RowLength(line, got) {
-            try Print(w, "{path}:{line}: expected {want} fields, found {got}", (path, line, want: Columns, got))
+            try Print(
+                w,
+                "{path}:{line}: expected {want} fields, found {got}",
+                (path, line, want: Columns, got),
+            )
         }
         BadNumber(line) {
             try Print(w, "{path}:{line}: qty and ts must be integers", (path, line))
@@ -100,7 +138,11 @@ export DescribeBook(w: mut Writer, path: str, e: BookError): WriteError!void {
             try Print(w, "{path}:{line}: a field is not valid UTF-8", (path, line))
         }
         BadColumn(line, column) {
-            try Print(w, "{path}:{line}: column {column} ({name}) is not valid", (path, line, column, name: ColumnName(column)))
+            try Print(
+                w,
+                "{path}:{line}: column {column} ({name}) is not valid",
+                (path, line, column, name: ColumnName(column)),
+            )
         }
     }
 }
@@ -123,25 +165,25 @@ export DescribeLoad(w: mut Writer, path: str, e: LoadError): WriteError!int {
             return 4
         }
         csv.Quote(line, column) {
-            try DescribeCsv(w, path, csv.Quote(line: line, column: column), &BookOptions())
+            try DescribeCsv(w, path, csv.Quote(line, column), &BookOptions())
         }
         csv.TooLarge(line) {
-            try DescribeCsv(w, path, csv.TooLarge(line: line), &BookOptions())
+            try DescribeCsv(w, path, csv.TooLarge(line), &BookOptions())
         }
         BadHeader(line) {
-            try DescribeBook(w, path, BadHeader(line: line))
+            try DescribeBook(w, path, BadHeader(line))
         }
         RowLength(line, got) {
-            try DescribeBook(w, path, RowLength(line: line, got: got))
+            try DescribeBook(w, path, RowLength(line, got))
         }
         BadNumber(line) {
-            try DescribeBook(w, path, BadNumber(line: line))
+            try DescribeBook(w, path, BadNumber(line))
         }
         BadText(line) {
-            try DescribeBook(w, path, BadText(line: line))
+            try DescribeBook(w, path, BadText(line))
         }
         BadColumn(line, column) {
-            try DescribeBook(w, path, BadColumn(line: line, column: column))
+            try DescribeBook(w, path, BadColumn(line, column))
         }
         _ {
             try Print(w, "error: cannot read {path}: {e}", (path, e))

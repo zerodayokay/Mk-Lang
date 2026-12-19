@@ -113,12 +113,12 @@ Run the full test suite from `kits/intl`:
 mk test
 ```
 
-To regenerate `kits/intl/data/intl_full.mkcldr` and `kits/intl/data/intl_min.mkcldr` from upstream CLDR JSON and UCA `allkeys.txt`:
+To regenerate both blobs, run the following from the repository root with `DATA` set to the directory containing the pinned CLDR and UCA files. The generator verifies their SHA-256 digests before writing either file.
 
 ```sh
 go run ./tools/cldrgen \
-  -cldr <path-to-cldr-json-47.0.0.tar.gz> \
-  -uca <path-to-allkeys-16.0.0.txt> \
-  -out kits/intl/data/intl_full.mkcldr \
+  -cldr "$DATA/cldr-json-47.0.0.tar.gz" \
+  -uca "$DATA/allkeys-16.0.0.txt" \
+  -out-full kits/intl/data/intl_full.mkcldr \
   -out-min kits/intl/data/intl_min.mkcldr
 ```

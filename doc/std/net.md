@@ -141,7 +141,7 @@ A `net.Conn` is a connected byte stream over any transport: a TCP or Unix stream
 - `Close` over a stream only releases. Over a transport that speaks to the peer, such as TLS, it can fail, is cancellable and has a time limit: write `onerr c.Abandon()` with `try c.Close(io)`. `Abandon` never blocks or fails.
 - `Stream.Conn` allocates nothing. `NewConn(h, t)` boxes the transport on `h`, which the `Conn` keeps with the transport's loans and frees at `Close` or `Abandon`; on `OutOfMemory` the transport stays with the caller.
 
-`Transport`, `NewConn`, `ReserveConn` and `ConnSlot` are [Provisional](../codebase.md#7-stability-levels): they may change in a minor release. A transport's `Read` must consume nothing when it returns `Canceled`, its `WriteAll` may leave a prefix sent, and a `Close` that speaks to the peer must be cancellable and bounded. The `Conn` keeps its transport and what the transport borrows, so it cannot outlive a local the transport refers to:
+`Transport`, `BufferedTransport`, `NewConn`, `ReserveConn`, `ConnSlot` and `FillBufferedConn` are [Provisional](../codebase.md#7-stability-levels) and may change in a minor release. `FillBufferedConn` moves a buffered transport into the reserved slot so the resulting `Conn` can forward `SetBuffers` to it. A transport's `Read` must consume nothing when it returns `Canceled`, its `WriteAll` may leave a prefix sent, and a `Close` that speaks to the peer must be cancellable and bounded. The `Conn` keeps its transport and what the transport borrows, so it cannot outlive a local the transport refers to:
 
 ```mk
 // verdict: reject E0603
@@ -483,7 +483,7 @@ export interface BufferedTransport {
 ```
 
 Optional socket-buffer tuning interface for boxed Transports (such as TLS)
-that wrap a socket-backed Conn.
+that wrap a socket-backed Conn. Provisional, as Transport is.
 
 ### `Conn`
 

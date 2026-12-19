@@ -14,6 +14,8 @@
 // none at all when no byte needs encoding: the component is then a view of
 // its input.
 
+import std.ascii
+
 const InC0: u8 = 0x01
 const InFragment: u8 = 0x02
 const InQuery: u8 = 0x04
@@ -66,34 +68,9 @@ IsClass(c: u8, bit: u8): bool {
     return c < 0x80 && Class[int(c)] & bit != 0
 }
 
-// IsAlpha is whether c is an ASCII letter.
-IsAlpha(c: u8): bool {
-    return (c | 0x20) >= b'a' && (c | 0x20) <= b'z'
-}
-
-// IsDigit is whether c is an ASCII digit.
-IsDigit(c: u8): bool {
-    return c >= b'0' && c <= b'9'
-}
-
 // HexValue is the value of ASCII hex digit c, or 16 for any other byte.
 HexValue(c: u8): u8 {
-    if IsDigit(c) {
-        return c - b'0'
-    }
-    l := c | 0x20
-    if l >= b'a' && l <= b'f' {
-        return l - b'a' + 10
-    }
-    return 16
-}
-
-// Lower is c lower-cased when it is an ASCII capital.
-Lower(c: u8): u8 {
-    if c >= b'A' && c <= b'Z' {
-        return c | 0x20
-    }
-    return c
+    return ascii.HexValue(c) else return 16
 }
 
 // Encode is s with every byte in the set whose flag is bit written as '%'
@@ -141,7 +118,7 @@ LowerAscii(a: &Arena, s: []u8): OutOfMemory![]u8 from a, s {
     }
     out := try a.Slice[u8](s.Len())
     for i, c in s {
-        out[i] = Lower(c)
+        out[i] = ascii.Lower(c)
     }
     return out[..]
 }

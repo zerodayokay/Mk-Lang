@@ -11,7 +11,7 @@ import src.report
 SampleReport(a: &Arena, events: int): OutOfMemory!report.ReportJson from a {
     return report.ReportJson(
         source: "sample.csv",
-        events: events,
+        events,
         orders: 2,
         fills: 1,
         cancels: 0,
@@ -26,7 +26,12 @@ SampleReport(a: &Arena, events: int): OutOfMemory!report.ReportJson from a {
         best_bid: none,
         best_ask: some("101.50"),
         checksum: "0123456789abcdef",
-        snapshot: report.SnapshotJson(event: events, best_bid: none, best_ask: some("101.50"), live: 1),
+        snapshot: report.SnapshotJson(
+            event: events,
+            best_bid: none,
+            best_ask: some("101.50"),
+            live: 1,
+        ),
         memory: report.MemoryJson(peak_bytes: 100, live_bytes: 0, live_allocations: 0),
         rejects: List[report.RejectJson].New(a),
         bids: List[report.LevelJson].New(a),
@@ -40,15 +45,9 @@ SampleReport(a: &Arena, events: int): OutOfMemory!report.ReportJson from a {
 /// The `events` member of the report in `path`, read through `io`; none when
 /// the file is absent or is not a whole report.
 EventsIn(a: &Arena into a, io: Io, path: str): ?i64 {
-    text := fs.ReadText(a, io, path) else {
-        return none
-    }
-    v := json.ParseDom(a, text) else {
-        return none
-    }
-    events := v.Get("events") else {
-        return none
-    }
+    text := fs.ReadText(a, io, path) else return none
+    v := json.ParseDom(a, text) else return none
+    events := v.Get("events") else return none
     return events.Int()
 }
 

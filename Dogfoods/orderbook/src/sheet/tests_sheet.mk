@@ -46,7 +46,15 @@ test "a written book reads back to the same orders and tags" (sys: &System) {
     }
     Assert(back.commands.Len() == 3)
     for i, order in SampleOrders() {
-        want := book.Command.Add(ts: order.ts, id: order.id, side: order.side, kind: order.kind, qty: order.left, price: order.price, stop: order.stop)
+        want := book.Command.Add(
+            ts: order.ts,
+            id: order.id,
+            side: order.side,
+            kind: order.kind,
+            qty: order.left,
+            price: order.price,
+            stop: order.stop,
+        )
         Assert(back.commands[i].Eq(&want))
         Assert(back.Tag(&order.id) == tagged.Tag(&order.id))
     }

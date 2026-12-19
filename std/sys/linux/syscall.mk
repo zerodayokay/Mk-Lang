@@ -10,7 +10,9 @@
 
 // Syscall is `syscall` on x86_64 and `svc #0` on aarch64; the result is the
 // raw return, -4095..-1 being -errno.
-Syscall(n: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): int
+// The instruction never calls back into Mk's allocator. This guarantee
+// says nothing about resources the kernel may acquire, including mappings.
+noalloc Syscall(n: uint, a0: uint, a1: uint, a2: uint, a3: uint, a4: uint, a5: uint): int
 
 // Clone calls mk_clone: clone with the child on stack, calling entry(arg)
 // with rbp zero, then exit (the thread only).

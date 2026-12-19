@@ -143,7 +143,7 @@ func (c *CorpusSession) StdState() StdState {
 
 // stdLayerModules are the module paths of doc/std/README.md's layers 0 to 2, in the
 // table's order.
-var stdLayerModules = []string{"std.target", "std.core", "std.math", "std.simd", "std.bits", "std.atomic", "std.binary",
+var stdLayerModules = []string{"std.target", "std.core", "std.math", "std.decimal", "std.simd", "std.bits", "std.ascii", "std.atomic", "std.binary", "std.uuid",
 	"std.mem", "std.coll", "std.text",
 	"std.rt", "std.sys", "std.task", "std.fs", "std.net", "std.time", "std.proc", "std.sync", "std.log"}
 

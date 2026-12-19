@@ -57,7 +57,7 @@ func TestFreestandingLayers(t *testing.T) {
 			}
 		})
 	}
-	for _, mod := range []string{"std.mmio", "std.hash", "std.binary", "std.mem", "std.coll", "std.text", "std.free", "std.atomic", "std.math"} {
+	for _, mod := range []string{"std.mmio", "std.hash", "std.ascii", "std.binary", "std.mem", "std.coll", "std.text", "std.free", "std.atomic", "std.math", "std.decimal"} {
 		t.Run("accept/"+mod, func(t *testing.T) {
 			t.Parallel()
 			short := mod[strings.LastIndex(mod, ".")+1:]
@@ -69,6 +69,43 @@ func TestFreestandingLayers(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFreeUUID checks a complete caller with no operating system or allocator.
+func TestFreeUUID(t *testing.T) {
+	t.Parallel()
+	clean(t, freeCheck(t, `import std.uuid
+
+export extern MkEntry() {
+    id := uuid.Parse("00112233-4455-6677-8899-aabbccddeeff").Must()
+    var buf: [uuid.TextLen]u8 = Zero()
+    Assert(uuid.Parse(id.WriteText(mut buf).Must()).Must().Eq(&id))
+    for {
+    }
+}
+`))
+}
+
+// Bitset searches and the kernel's inline input queue both work before
+// the heap is available, with no hosted dependencies in std.coll.
+func TestFreeCollectionStorage(t *testing.T) {
+	t.Parallel()
+	dir := writeTree(t, map[string]string{"main.mk": `import std.coll
+
+export extern MkEntry() {
+    var q: coll.FixedRing[u8, 2] = Zero()
+    Assert(q.TryPush(42).IsNone() && q.PopFront().Must() == 42)
+    words: [2]u64 = [0, 2]
+    Assert(coll.NextSetBit(words[..], 66, 0).Must() == 65)
+    for {
+    }
+}
+`})
+	// The disk-backed module scan also sees the imports of tests_*.mk.
+	clean(t, check(t, Config{
+		Root: filepath.Join(dir, "main.mk"), Target: types.X86_64Freestanding,
+		StdDir: filepath.Join("..", "..", "std"), LazyStd: true,
+	}))
 }
 
 // TestFreeCheckClean: a freestanding program of layer 0 with no Main

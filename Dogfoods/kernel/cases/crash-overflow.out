@@ -8,4 +8,4 @@ type help for the commands
 > crash overflow
 
 panic: overflow (code 1)
-  at src/shell/crash.mk:27:45
+  at src/shell/crash.mk:30:45

@@ -28,6 +28,7 @@ Mk is released under the MIT License (see [LICENSE](LICENSE)). By contributing, 
 | `tests/bench` | Benchmarks: Mk against C, Rust, Zig and Go |
 | `tools/gate` | Runs every check in a fixed order and writes one report |
 | `tools/bench` | Builds and times the benchmarks |
+| [`tools/stdprofile`](tools/stdprofile/README.md) | Compares function entry counts in Mk profiles for a fixed workload |
 | `tools/dogfood` | Runs the cases of the programs in `Dogfoods/` |
 | `Dogfoods/` | Larger programs written as an outside user would write them, each with its cases and the defects it found |
 | `editors/vscode` | The VS Code extension |
@@ -136,6 +137,18 @@ The gate runs these steps one after another and writes one JSON report:
 | apidiff | in the full tier only: `mk apidiff --std` against the last release, failing on a breaking change the release does not list |
 
 The quick tier keeps Go's test cache, so a package whose inputs did not change is not run again. `-tier full` runs everything again. `-skip build,fuzz` leaves steps out, and `-only ./internal/borrow` limits the test, linux, timing and fuzz steps to the packages named.
+
+The fuzz step finds `test` blocks that call `testing.Fuzz` or `testing.FuzzSys` directly. Import `std.testing` under its own name. In `std.testing` itself, name the block with a `fuzz_` prefix for a local call. Each Mk run uses the exact test name and must report at least one callback. The report's `execs` counts callbacks, including any that return early.
+
+`-only ./std` includes Mk targets across std and the Go targets of `./std`. To run just one Mk module, skip the Go test, Linux and timing steps and name its directory. Every directory named by `-only` must then contain a fuzz target. The quick tier still skips unchanged inputs. For example, this runs the text-case target when its inputs differ from the last passing run.
+
+```sh
+go run ./tools/gate -skip build,test,linux,corpus,dogfood,timing,apidiff -only ./std/testing -since last-fuzz -fuzztime 15s
+```
+
+The gate runs std targets from `std/` with `--std std.<module>` so they read and save inputs under `std/testdata/fuzz/`. Select a directory by its source path, even when the import name differs. For example, on Windows `std/sys/windows` implements `std.sys`. The gate reads the literal `pkg.Select` and `pkg.Module` lists in `std/pkg.mk` for the host OS and architecture. It skips inactive directories, the manifest and corpus trees, and the freestanding-only `std.free` module. Keep those selectors literal so discovery works without building the compiler.
+
+For a plain replay from `std/`, run `mk test --strict --show-output --run fuzz_textcase_bytes --std std.testing` and check for one `fuzz input` line per saved seed.
 
 ### Work directories
 

@@ -2,13 +2,13 @@
 // and constant-time tests, without a heap allocation per set; dynamic tables
 // also need a heap-backed bitset that grows on demand and iterates set bits.
 //
-// What: Bitset (fixed arena bits), HeapBitset (dynamically growing heap bits
-// with Union, Intersect, ClearAll, Resize, and Free), and BitsetIterOnes
-// (Ctz64-accelerated set-bit iterator shared by both).
+// What: Bitset (fixed arena bits), HeapBitset (growing heap bits with
+// Reserve, Resize and Free), BitsetIterOnes and NextSetBit on borrowed words.
 //
 // How: bit i lives in word i >> 6 at bit i & 63, and bits past Len() in the
-// last word always stay zero, so Count, Union, Intersect and IterOnes operate
-// a 64-bit word at a time. All raw word access uses mem_slots.mk helpers.
+// last live word always stay zero. Count, Difference, Union, Intersect and
+// IterOnes operate a word at a time. Spare capacity holds no live words.
+// All raw word access uses mem_slots.mk helpers.
 
 import std.raw
 
@@ -81,6 +81,53 @@ BitClearWords(ptr: *u64, words: int) {
     }
 }
 
+// Both sets have zero padding, so a shorter right operand leaves the
+// remaining bits of the last shared word alone.
+BitDifference(ptr: *u64, bits: int, other: *u64, other_bits: int) {
+    shared := if bits < other_bits { bits } else { other_bits }
+    for k in 0..BitWords(shared) {
+        w := SlotMut(ptr, k)
+        *w = *w & ~*SlotRef(other, k)
+    }
+}
+
+// The caller has BitWords(bits) readable words. Borrowed words may have
+// dirty padding. If even the first match is in it, there is no result.
+BitNext(ptr: *u64, bits: int, start: int): ?int {
+    if start < 0 {
+        raw.Fail(2, "NextSetBit: negative start")
+    }
+    if start >= bits {
+        return none
+    }
+    words := BitWords(bits)
+    var k := start >> 6
+    var w := *SlotRef(ptr, k) & (~u64(0) << (start & 63))
+    for w == 0 {
+        k += 1
+        if k == words {
+            return none
+        }
+        w = *SlotRef(ptr, k)
+    }
+    i := (k << 6) + raw.Ctz64(w)
+    if i >= bits {
+        return none
+    }
+    return some(i)
+}
+
+/// The first set bit in start..bits, or none if the range is empty or
+/// all clear. Bit 0 is the low bit of words[0]. Ignores padding and spare
+/// words. Panics (code 2) if start or bits is negative or words is too
+/// short for bits. O(words scanned). Allocates nothing.
+export NextSetBit(words: []u64, bits: int, start: int): ?int {
+    if bits < 0 || BitWords(bits) > words.Len() {
+        raw.Fail(2, "NextSetBit: invalid bit length")
+    }
+    return BitNext(raw.Data(words), bits, start)
+}
+
 /// A Bitset of bits bits, all clear. Fails with OutOfMemory when a cannot
 /// give the ceil(bits / 64) words; panics (code 2) when bits < 0.
 /// O(bits / 64); allocates the words, zero-filled, from a.
@@ -136,6 +183,18 @@ export Bitset.ClearAll(mut self) {
     BitClearWords(self.ptr, BitWords(self.bits))
 }
 
+/// Clears the bits also set in other. Preserves Len() even when the two
+/// lengths differ. O(words in the shorter set). Allocates nothing.
+export Bitset.Difference(mut self, other: &Bitset) {
+    BitDifference(self.ptr, self.bits, other.ptr, other.bits)
+}
+
+/// The first set bit at or after start, or none if there is no such bit.
+/// Panics (code 2) for negative start. O(words scanned). Allocates nothing.
+export Bitset.NextSetBit(&self, start: int): ?int {
+    return BitNext(self.ptr, self.bits, start)
+}
+
 /// An iterator over all set bit indices in ascending order. O(1); allocates
 /// nothing.
 export Bitset.IterOnes(&self): BitsetIterOnes from self {
@@ -148,22 +207,25 @@ export Bitset.IterOnes(&self): BitsetIterOnes from self {
     )
 }
 
-HeapBitEnsure(b: mut HeapBitset, a: &Alloc, need_bits: int): OutOfMemory!void {
-    if need_bits <= b.bits {
+// Only live words move. Reserving room leaves the logical length alone.
+HeapBitGrow(b: mut HeapBitset, a: &Alloc, words: int, op: str): OutOfMemory!void {
+    if words <= b.cap {
         return
     }
+    OwnerCheck(a, b.owner, op)
+    c := NextCap(b.cap, words)
+    q := GrowSlots[u64](a, b.ptr, BitWords(b.bits), b.cap, c, true)
+    if raw.IsNull(q) {
+        fail OutOfMemory
+    }
+    b.ptr = q
+    b.cap = c
+}
+
+HeapBitEnsure(b: mut HeapBitset, a: &Alloc, need_bits: int): OutOfMemory!void {
     old_words := BitWords(b.bits)
     need_words := BitWords(need_bits)
-    if need_words > b.cap {
-        OwnerCheck(a, b.owner, "HeapBitset")
-        c := NextCap(b.cap, need_words)
-        q := GrowSlots[u64](a, b.ptr, old_words, b.cap, c, true)
-        if raw.IsNull(q) {
-            fail OutOfMemory
-        }
-        b.ptr = q
-        b.cap = c
-    }
+    try HeapBitGrow(b, a, need_words, "HeapBitset")
     for k in old_words..need_words {
         SlotWrite(b.ptr, k, 0)
     }
@@ -175,6 +237,30 @@ HeapBitEnsure(b: mut HeapBitset, a: &Alloc, need_bits: int): OutOfMemory!void {
 /// growth.
 export HeapBitset.New(a: &Alloc): HeapBitset {
     return HeapBitset(ptr: Dangling[u64](), bits: 0, cap: 0, owner: raw.Of(a))
+}
+
+/// The largest bit length that fits without growth, rounded to whole
+/// words and capped at the largest int. O(1). Allocates nothing.
+export HeapBitset.Cap(&self): int {
+    if self.cap > MaxBytes >> 6 {
+        return MaxBytes
+    }
+    return self.cap << 6
+}
+
+/// Makes room for n more bits without changing Len() or the bits. On
+/// success Cap() >= Len() + n. Panics for negative n (code 2) or growth
+/// with another allocator (code 12). OutOfMemory if the sum overflows
+/// or growth fails, leaving self unchanged. O(1) when the room is there.
+/// Otherwise grows in place or copies the live words and frees the old buffer.
+export HeapBitset.Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void {
+    if n < 0 {
+        raw.Fail(2, "HeapBitset.Reserve: negative count")
+    }
+    if n > MaxBytes - self.bits {
+        fail OutOfMemory
+    }
+    try HeapBitGrow(mut self, a, BitWords(self.bits + n), "HeapBitset.Reserve")
 }
 
 /// Resizes the bitset to bits bits, zero-initializing new bits or clearing
@@ -206,7 +292,9 @@ export HeapBitset.Resize(mut self, a: &Alloc, bits: int): OutOfMemory!void {
 
 /// Sets bit i, dynamically growing the bitset with a if i >= Len(). Panics
 /// (code 2) when i < 0, or (code 12) on wrong allocator when growing.
-/// Amortized O(1) inside capacity.
+/// OutOfMemory if i + 1 overflows or growth fails, leaving self unchanged.
+/// O(1) within Len(), amortized O(1) for successive indices. A jump past
+/// Len() zeroes new words and a relocation copies the live words.
 export HeapBitset.Set(mut self, a: &Alloc, i: int): OutOfMemory!void {
     if i < 0 {
         raw.Fail(2, "HeapBitset.Set: negative index")
@@ -261,6 +349,18 @@ export HeapBitset.Len(&self): int {
 /// capacity. O(Len() / 64).
 export HeapBitset.ClearAll(mut self) {
     BitClearWords(self.ptr, BitWords(self.bits))
+}
+
+/// Clears the bits also set in other. Preserves Len() and Cap() even when
+/// the lengths differ. O(words in the shorter set). Allocates nothing.
+export HeapBitset.Difference(mut self, other: &HeapBitset) {
+    BitDifference(self.ptr, self.bits, other.ptr, other.bits)
+}
+
+/// The first set bit at or after start, or none if there is no such bit.
+/// Panics (code 2) for negative start. O(words scanned). Allocates nothing.
+export HeapBitset.NextSetBit(&self, start: int): ?int {
+    return BitNext(self.ptr, self.bits, start)
 }
 
 /// Unions other into self at word granularity, growing self with a if

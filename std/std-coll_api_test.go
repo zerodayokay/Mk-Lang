@@ -1,5 +1,5 @@
-// Why: std.coll's public surface must match the language reference's API
-// listing, and TestNoUnlistedPublicNames in std-mem_api_test.go does not cover std.coll.
+// Why: std.coll's public surface must match both the language reference's
+// module map and its API listing, including free functions and methods.
 // What: TestSTDCOLL_APIMatchesReference, both directions for std.coll.
 // How: reuses std-mem_api_test.go's parser (parseReferenceAPI, moduleDecls,
 // normalizeFor), so both tests judge a line the same way.
@@ -14,8 +14,8 @@ import (
 
 // TestSTDCOLL_APIMatchesReference: both directions for std.coll.
 // Every `// std.coll` line of the language reference's API listing is declared as
-// written, nothing is exported without a line, and every type the
-// reference's import table names for the module is declared.
+// written, nothing is exported without a line, and the module map lists
+// exactly the exported types and free functions.
 func TestSTDCOLL_APIMatchesReference(t *testing.T) {
 	t.Parallel()
 	const mod = "std.coll"
@@ -33,8 +33,8 @@ func TestSTDCOLL_APIMatchesReference(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatal("the reference routes no line to std.coll")
 	}
-	types := moduleTable(t)[mod]
-	if len(types) == 0 {
+	names := moduleTable(t)[mod]
+	if len(names) == 0 {
 		t.Fatal("the module map has no name for std.coll")
 	}
 	decls := moduleDecls(t, mod)
@@ -42,13 +42,14 @@ func TestSTDCOLL_APIMatchesReference(t *testing.T) {
 		t.Fatal("std/coll declares no export (run from the std directory)")
 	}
 	have := map[string]bool{}
+	exports := map[string]bool{}
 	for _, d := range decls {
 		if blockKind(d.text) || strings.HasPrefix(d.text, "type ") {
-			// A type: the import table names it, and the API listing has no block for it.
-			if n := blockName(d.text); !slices.Contains(types, n) {
-				t.Errorf("std.coll exports type %s (%s), which the module map does not list", n, d.file)
-			}
+			exports[blockName(d.text)] = true
 			continue
+		}
+		if recv, n := itemHead(d.text); recv == "" {
+			exports[n] = true
 		}
 		have[d.text] = true
 		if !slices.Contains(want, d.text) {
@@ -65,15 +66,13 @@ func TestSTDCOLL_APIMatchesReference(t *testing.T) {
 			t.Errorf("a line of the std.coll reference is not declared in std/coll:\n    want: export %s", w)
 		}
 	}
-	// Every type the import table lists is declared.
-	for _, n := range types {
-		found := false
-		for _, d := range decls {
-			if blockKind(d.text) && blockName(d.text) == n {
-				found = true
-			}
+	for n := range exports {
+		if !slices.Contains(names, n) {
+			t.Errorf("std.coll exports %s, which the module map does not list", n)
 		}
-		if !found {
+	}
+	for _, n := range names {
+		if !exports[n] {
 			t.Errorf("the module map names std.coll's %s, which std/coll does not declare", n)
 		}
 	}

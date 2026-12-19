@@ -54,7 +54,7 @@ export interface Transport {
 }
 
 /// Optional socket-buffer tuning interface for boxed Transports (such as TLS)
-/// that wrap a socket-backed Conn.
+/// that wrap a socket-backed Conn. Provisional, as Transport is.
 export interface BufferedTransport {
     SetBuffers(&self, recv: int, send: int): Error!void
 }

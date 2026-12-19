@@ -2039,7 +2039,7 @@ Every type in the table is a `view`, because its memory sits behind a private po
 - `File`, `Stream` and `Listener`, which hold no references;
 - `Io`, `Heap` and `Alloc`, which are handles. `Io` holds no loans.
 
-The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `SetIter`, `TextMapIter`, `TextMapIterMut`, `Chunks`, `ChunksMut`, `SliceIterMut`, `PoolIter`, `PoolIterMut`, `HeapPoolIter`, `HeapPoolIterMut`, `SmallListIter`, `DequeIter`, `DequeIterMut`, `BTreeIter`, `BTreeIterMut` and `BitsetIterOnes` are views too, and so are the map entries `MapEntry`, `HeapMapEntry` and `TextMapEntry`.
+The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `SetIter`, `TextMapIter`, `TextMapIterMut`, `Chunks`, `ChunksMut`, `SliceIterMut`, `PoolIter`, `PoolIterMut`, `HeapPoolIter`, `HeapPoolIterMut`, `SmallListIter`, `DequeIter`, `DequeIterMut`, `BTreeIter`, `BTreeIterMut`, `IndexMapIter`, `IndexMapIterMut` and `BitsetIterOnes` are views too, and so are the map entries `MapEntry`, `HeapMapEntry`, `TextMapEntry`, `IndexMapEntry` and `HeapIndexMapEntry`.
 
 ### Zero-valid types
 
@@ -10589,7 +10589,7 @@ A module may write `unsafe` only if its package's manifest lists it in `unsafe_m
 | Reading an `extern var` or taking its address | E1101 |
 | Reading a function pointer out of a C import's struct | E1101 |
 | Borrowing a field of a packed struct that sits below its type's alignment, `&w.len`, or calling a `&self` or `mut self` method on it ([layout](#layout)) | E1101 |
-| The unsafe functions of `std.raw` ([below](#raw-pointers)), `str.FromC`, `fs.Map`, every function of `std.mmio`, `std.vm` and `std.linux`, and a few low-level runtime entries ([the E1101 entry](errors.md) lists them) | E1101 |
+| The unsafe functions of `std.raw` ([below](#raw-pointers)), `str.FromC`, `fs.Map`, every function of `std.mmio` and `std.linux`, the [unsafe operations of `std.vm`](std/vm.md), and a few low-level runtime entries ([the E1101 entry](errors.md) lists them) | E1101 |
 
 ```mk
 // verdict: reject E1103
@@ -12557,19 +12557,21 @@ This table lists the importable modules and the names each one exports. The [lib
 |---|---|
 | `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic SyncDir Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
 | `std.net` | `Listen Dial Listener Stream Bind Datagram SharedDatagram Addr ParseAddr Resolve Error ListenWith ListenOptions DefaultListenOptions ListenUnix DialUnix Shutdown Conn NewConn Transport BufferedTransport ReserveConn ConnSlot FillBufferedConn Secure SecureFailure Pass Passed Mux MuxStream MuxReady MuxLimits MuxListener MuxDialer MuxServer MuxEngine MuxListening ListenWinPipe ListenWinPipeWith DialWinPipe WinPipeListener WinPipe WinCurrentPid DuplicateHandle` |
-| `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix Date FromDate Zone Period PeriodNoStart PeriodNoEnd Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
+| `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix CivilDate MinCivilDay MaxCivilDay Date FromDate Zone Period PeriodNoStart PeriodNoEnd Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
 | `std.time.tzdata` | `Database`, the embedded zones, linked only into a binary that names it |
 | `std.proc` | `Run Output Executable Supervise IsWorker WaitSignal Signal Exit StdStream Error Pipe PipeReader PipeWriter Spawn Command DefaultCommand Env Stdio Child Status Pty Pass Inherited` |
 | `std.sync` | `RwLock ReadGuard Select Selectable Shared Semaphore Notify Barrier Once SpinQueue` |
 | `std.atomic` | `AtomicInt AtomicBool Atomic Atomic128 SharedBytes Spin SpinGuard Order Relaxed Acquire Release AcqRel SeqCst Fence Unordered Pause` |
 | `std.mmio` | `Load Store Fence Reg`, every call inside an unsafe block |
 | `std.mem` | `Fixed FixedHeap Fallback Counting Limit Failing Null Pool PoolIter PoolIterMut HeapPool HeapPoolIter HeapPoolIterMut Handle DomainHandle DomainPool Completion Outcome FrozenArena AllocTable Custom OffsetOf Prefetch Zeroed AsBytes SliceAsBytes` |
-| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
+| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut FixedRing PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapEntry HeapIndexMapEntry IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes NextSetBit BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
 | `std.text` | `Graphemes Clusters Normalize Form FoldCase Width ToUtf16 FromUtf16 WordBounds SentenceBounds Bounds ParagraphBounds BidiLevels Levels Run Direction Mirror LineBreaks Breaks Capped Sink CategoryOf Category ScriptOf Script ScriptExtensions Has Property UnicodeVersion` |
 | `std.math` | `Min Max Abs Sqrt Rng Integer AddOverflow SubOverflow MulOverflow WrapI32 WrapU32 CastSat CastSatF32 MulWide DivWide AddCarry SubBorrow`, the functions of section 18 in `f64` and with an `F32` suffix in `f32`, the integer bit operations with a width suffix, `Gcd CheckedPow CheckedPowU64 Pi E Ln2 Sqrt2 Inf Nan ShortestDigits ShortestDigitsInto ExactDigits Digits DigitMode` |
+| `std.decimal` | `Decimal Rounding New Parse Syntax InvalidScale Inexact Overflow`, Provisional |
 | `std.simd` | `Vec Mask Lane CpuFeatures Choice Cpu Lanes Lookup16 Dispatch IndexByte IndexAny Count Equal Compare ValidUtf8 ValidWtf8 IsAscii Utf16Len Utf16LenBytes LastIndexByte Dot Sum` |
 | `std.free` | `PanicInfo`, `Heap`, on the freestanding target only |
 | `std.libc` | No Mk names: C-callable functions that a package's C sources link against, written in Mk and exported with `export extern`: the memory and string functions, `malloc`, `calloc`, `realloc` and `free` over the `Heap`, and what sqlite needs as `SQLITE_OS_OTHER`; on `x86_64-windows` also `__C_specific_handler`, the language handler a C source's `__try`, `__except` and `__finally` need, forwarded to ntdll's |
+| `std.ascii` | `IsAlpha IsDigit Lower HexValue EqualFold` |
 | `std.binary` | `Order Little Big Bounds Cursor Writer` |
 | `std.hash` | `Xx Xx64 Crc32 Crc32c Sip13 Sha256 Sha512 Blake3 Crc32State Crc32cState Xx64State Sip13State Sha256State Sha512State Blake3State Sha1 Sha1State Sha384 Sha384State` |
 | `std.json` | `ParseDom DomValue DomMember Json Decode Codec DomCodec Decoder DecodeOptions Kind ObjectCursor ArrayCursor MaxDepth WriteStr ParseDomWtf8 DomValueWtf8 DomMemberWtf8 WriteWtf8 Error` |
@@ -12589,6 +12591,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
 | `std.encoding.cjk` | `Lookup Gb18030 Gbk Big5 EucJp Iso2022Jp ShiftJis EucKr`, the multi-byte encodings, linked only into a binary that names them |
 | `std.url` | `Parse Url Host Part ParseQuery FormatQuery DomainToAscii DomainToUnicode Error` |
+| `std.uuid` | `Uuid TextLen FromBytes Parse ParseCompact BadLength BadSeparator BadDigit TooSmall` |
 | `std.websocket` | `Accept AcceptWith Dial Conn Options DefaultOptions Kind Message Error` |
 | `std.term` | `Open IsTerminal UseColor Term Std Event Key Mods Style Color Sanitize MoveTo Clear AltScreen ShowCursor BracketedPaste MouseCapture KittyKeys Error` |
 | `std.x509` | `Parse ParsePem Certificate Pool SystemRoots SystemPool Verify VerifyClient Error`, Experimental |
@@ -12597,7 +12600,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.csv` | `Records Record Options DefaultOptions WriteRecord Codec Error` |
 | `std.dl` | `Open Present Library Search Error`, Provisional |
 | `std.runtime` | `Processors Carriers MonotonicNanos ThreadId StackBounds StackRemaining ExternalStack EnterExternalStack WithExternalStack RootScope Root WordRootScope WordRoot Blocking Stop BlockingStop YieldIfNeeded ReadyRead ReadyWrite Ready Waker PanicInfo AddFaultFilter RemoveFaultFilter FaultWriteStderr FaultExit FaultContext FaultAction FaultKind FilterId RegCount ForeignIo Foreign ForeignContext IoTable IoResult SysErr IoStat IoAddr IoChild IoCallArgs IoWords InertTable Dedicated Thread Joined WithForeignThread TaskIo Cycles Likely Unlikely Cold WriteDump Unsupported OsError Error`; `AddFaultFilter`, `RemoveFaultFilter`, `ForeignIo`, `ForeignContext` and `RootScope.Visit` only inside an unsafe block, and `ForeignIo` and the `Io` table Provisional |
-| `std.vm` | `PageSize Reserve Region PageInfo QuerySupported QueryPage CodeRegion CodeSlice CodeWriter SharedRegion VolatileSlice Prot Misaligned Unsupported Os Error`, every call inside an unsafe block |
+| `std.vm` | `PageSize Reserve Region PageInfo QuerySupported QueryPage CodeRegion CodeSlice CodeWriter SharedRegion VolatileSlice Prot Misaligned Unsupported Os Error`. [Code generation, handle adoption and file mapping](std/vm.md) need `unsafe` |
 | `std.linux` | `Syscall`, `Syscall0`..`Syscall5`, `Nr`, `NrX64`, `NrA64`, `Nrs`, unsafe blocks only, on `x86_64-linux` and `aarch64-linux` only |
 | `std.testing` | `Fuzz FuzzSys Bench BenchSys ExpectPanic LiveHeap` |
 | `std.image` | `Compare DecodeLimits DecodePng DefaultDecodeLimits Difference EncodePng Error Image Invalid Pixels TooLarge Unsupported Why`, Provisional |
@@ -12650,6 +12653,7 @@ The listing leaves out these constants, since their values are std's:
 The [library guide](std/README.md) holds the conventions every module shares. Each module's own page:
 
 - [`std.core`](std/core.md), the prelude
+- [`std.ascii`](std/ascii.md)
 - [`std.atomic`](std/atomic.md)
 - [`std.big`](std/big.md)
 - [`std.binary`](std/binary.md)
@@ -12661,6 +12665,7 @@ The [library guide](std/README.md) holds the conventions every module shares. Ea
 - [`std.crypto`](std/crypto.md)
 - [`std.csv`](std/csv.md)
 - [`std.db.sqlite`](std/sqlite.md)
+- [`std.decimal`](std/decimal.md)
 - [`std.derive`](std/derive.md)
 - [`std.dl`](std/dl.md)
 - [`std.dyn`](std/dyn.md)
@@ -12694,6 +12699,7 @@ The [library guide](std/README.md) holds the conventions every module shares. Ea
 - [`std.time`](std/time.md), with `std.time.tzdata`
 - [`std.tls`](std/tls.md)
 - [`std.url`](std/url.md)
+- [`std.uuid`](std/uuid.md)
 - [`std.vm`](std/vm.md)
 - [`std.websocket`](std/websocket.md)
 - [`std.x509`](std/x509.md)
@@ -12754,6 +12760,9 @@ Scalars.Next(mut self): ?char
 nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int
 Slice[T].Get(&self, i: int): ?&T
 Slice[T].GetMut(mut self, i: int): ?mut T
+Slice[T].Partition(mut self, const keep: fn(&T): bool): int
+Slice[T].SelectNth(mut self, i: int, const less: fn(&T, &T): bool): bool
+Slice[T].TopK(mut self, k: int, const less: fn(&T, &T): bool): int
 Slice[T].Sort(mut self, const less: fn(&T, &T): bool)
 Slice[T].SortStable(mut self, a: &Alloc, const less: fn(&T, &T): bool): OutOfMemory!void
 Slice[T].SortStableInPlace(mut self, const less: fn(&T, &T): bool)
@@ -13674,6 +13683,16 @@ Time.Add(self, d: Duration): Time
 Time.Sub(self, t: Time): Duration
 Time.In(self, z: &Zone): Date
 Time.Format(&self, w: mut Writer): WriteError!void
+// CivilDate is a plain Gregorian date with Eq, Ord and Hash. Day 0 is 1970-01-01.
+const MinCivilDay: i64 = -784_353_015_833
+const MaxCivilDay: i64 = 784_351_576_776
+CivilDate.New(year: i32, month: int, day: int): OutOfRange!CivilDate
+CivilDate.FromDays(days: i64): OutOfRange!CivilDate
+CivilDate.Days(self): i64
+CivilDate.Fields(self): (year: i32, month: int, day: int)
+CivilDate.Weekday(self): int
+CivilDate.DaysInMonth(self): int
+CivilDate.AddDays(self, delta: i64): OutOfRange!CivilDate
 Date.Time(self): Time
 time.FromDate(year: i32, month: int, day: int, hour: int, minute: int, second: int, nanos: int, z: &Zone): time.Error!Time
 Zone.Utc(): Zone
@@ -13882,6 +13901,34 @@ enum DigitMode {
 
 interface Integer {
 }
+
+// std.decimal, Provisional
+struct Decimal {
+}
+enum Rounding {
+    Exact
+    TowardZero
+    HalfEven
+    HalfAway
+}
+error Syntax(offset: int)
+error InvalidScale(scale: int)
+error Inexact
+error Overflow
+decimal.New(coefficient: i64, scale: int): InvalidScale!Decimal
+decimal.Parse(s: str): Syntax|InvalidScale|Overflow!Decimal
+Decimal.Coefficient(self): i64
+Decimal.Scale(self): int
+Decimal.Rescale(self, scale: int, mode: Rounding): InvalidScale|Overflow|Inexact!Decimal
+Decimal.Add(self, other: Decimal): Overflow!Decimal
+Decimal.Sub(self, other: Decimal): Overflow!Decimal
+Decimal.Mul(self, other: Decimal): InvalidScale|Overflow!Decimal
+Decimal.Cmp(self, other: Decimal): int
+Decimal.Eq(&self, other: &Decimal): bool
+Decimal.Less(&self, other: &Decimal): bool
+Decimal.Hash(&self, h: mut Hasher)
+Decimal.FormatInto(self, buf: mut [21]u8): str from buf
+Decimal.Format(&self, w: mut Writer): WriteError!void
 
 // std.simd. Vec, Mask, Lane, CpuFeatures and Choice below are simd.Vec, simd.Mask, simd.Lane, simd.CpuFeatures and simd.Choice
 Vec[T, N].Splat(x: T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -14170,17 +14217,27 @@ HeapDeque[T].FreeEmpty(self, a: &Alloc)
 HeapDeque[T].FreeEach(self, a: &Alloc, const release: fn(T))
 DequeIter[T].Next(mut self): ?&T from self.ring
 DequeIterMut[T].Next(mut self): ?mut T from self.ptr
+FixedRing[T, N].New(slots: [N]T): FixedRing[T, N]
+FixedRing[T, N].Len(&self): int
+FixedRing[T, N].TryPush(mut self, x: T into self): ?T from x
+FixedRing[T, N].Overwrite(mut self, x: T into self): ?T
+FixedRing[T, N].PopFront(mut self): ?T
+FixedRing[T, N].Get(&self, i: int): ?&T from self
+FixedRing[T, N].AsSlices(&self): (front: []T, back: []T) from self
+FixedRing[T, N].Clear(mut self)
 PriorityQueue[T].New(a: &Arena): PriorityQueue[T]
 PriorityQueue[T].Push(mut self, x: T into self): OutOfMemory!void
 PriorityQueue[T].Pop(mut self): ?T
 PriorityQueue[T].Peek(&self): ?&T
 PriorityQueue[T].Len(&self): int
+PriorityQueue[T].Sweep(mut self, const keep: fn(&T): bool): int
 PriorityQueue[T].Clear(mut self)
 HeapPriorityQueue[T].New(a: &Alloc): HeapPriorityQueue[T]
 HeapPriorityQueue[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemory!void
 HeapPriorityQueue[T].Pop(mut self): ?T
 HeapPriorityQueue[T].Peek(&self): ?&T
 HeapPriorityQueue[T].Len(&self): int
+HeapPriorityQueue[T].SweepWith(mut self, const keep: fn(&T): bool, const release: fn(T)): int
 HeapPriorityQueue[T].Clear(mut self)
 HeapPriorityQueue[T].Free(self, a: &Alloc)
 HeapPriorityQueue[T].FreeEmpty(self, a: &Alloc)
@@ -14229,6 +14286,7 @@ HeapBTree[K, V].Free(self, a: &Alloc)
 HeapBTree[K, V].FreeEmpty(self, a: &Alloc)
 HeapBTree[K, V].FreeEach(self, a: &Alloc, const release: fn(K, V))
 IndexMap[K, V].New(a: &Arena): IndexMap[K, V]
+IndexMap[K, V].NewKeyed(a: &Arena, key: HashKey): IndexMap[K, V]
 IndexMap[K, V].Get(&self, k: &K): ?&V
 IndexMap[K, V].GetMut(mut self, k: &K): ?mut V
 IndexMap[K, V].Has(&self, k: &K): bool
@@ -14237,11 +14295,18 @@ IndexMap[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemory!?V
 IndexMap[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 IndexMap[K, V].Remove(mut self, k: &K): ?V
 IndexMap[K, V].Len(&self): int
+IndexMap[K, V].Cap(&self): int
+IndexMap[K, V].Reserve(mut self, n: int): OutOfMemory!void
+IndexMap[K, V].Entry(mut self, k: &K): IndexMapEntry[K, V] from self, k
+IndexMapEntry[K, V].Found(&self): bool
+IndexMapEntry[K, V].Value(mut self): ?mut V from self
+IndexMapEntry[K, V].Insert(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 IndexMap[K, V].Iter(&self): IndexMapIter[K, V]
 IndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self
 IndexMapIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.t
 IndexMapIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.slots
 HeapIndexMap[K, V].New(a: &Alloc): HeapIndexMap[K, V]
+HeapIndexMap[K, V].NewKeyed(a: &Alloc, key: HashKey): HeapIndexMap[K, V]
 HeapIndexMap[K, V].Get(&self, k: &K): ?&V
 HeapIndexMap[K, V].GetMut(mut self, k: &K): ?mut V
 HeapIndexMap[K, V].Has(&self, k: &K): bool
@@ -14250,11 +14315,18 @@ HeapIndexMap[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self):
 HeapIndexMap[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapIndexMap[K, V].Remove(mut self, k: &K): ?V
 HeapIndexMap[K, V].Len(&self): int
+HeapIndexMap[K, V].Cap(&self): int
+HeapIndexMap[K, V].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
+HeapIndexMap[K, V].Entry(mut self, k: &K): HeapIndexMapEntry[K, V] from self, k
+HeapIndexMapEntry[K, V].Found(&self): bool
+HeapIndexMapEntry[K, V].Value(mut self): ?mut V from self
+HeapIndexMapEntry[K, V].Insert(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapIndexMap[K, V].Iter(&self): IndexMapIter[K, V]
 HeapIndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self
 HeapIndexMap[K, V].Free(self, a: &Alloc)
 HeapIndexMap[K, V].FreeEmpty(self, a: &Alloc)
 HeapIndexMap[K, V].FreeEach(self, a: &Alloc, const release: fn(K, V))
+coll.NextSetBit(words: []u64, bits: int, start: int): ?int
 Bitset.New(a: &Arena, bits: int): OutOfMemory!Bitset
 Bitset.Set(mut self, i: int)
 Bitset.Remove(mut self, i: int)
@@ -14262,8 +14334,12 @@ Bitset.Has(&self, i: int): bool
 Bitset.Count(&self): int
 Bitset.Len(&self): int
 Bitset.ClearAll(mut self)
+Bitset.Difference(mut self, other: &Bitset)
+Bitset.NextSetBit(&self, start: int): ?int
 Bitset.IterOnes(&self): BitsetIterOnes from self
 HeapBitset.New(a: &Alloc): HeapBitset
+HeapBitset.Cap(&self): int
+HeapBitset.Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
 HeapBitset.Resize(mut self, a: &Alloc, bits: int): OutOfMemory!void
 HeapBitset.Set(mut self, a: &Alloc, i: int): OutOfMemory!void
 HeapBitset.Remove(mut self, i: int)
@@ -14271,6 +14347,8 @@ HeapBitset.Has(&self, i: int): bool
 HeapBitset.Count(&self): int
 HeapBitset.Len(&self): int
 HeapBitset.ClearAll(mut self)
+HeapBitset.Difference(mut self, other: &HeapBitset)
+HeapBitset.NextSetBit(&self, start: int): ?int
 HeapBitset.Union(mut self, a: &Alloc, other: &HeapBitset): OutOfMemory!void
 HeapBitset.Intersect(mut self, other: &HeapBitset)
 HeapBitset.IterOnes(&self): BitsetIterOnes from self
@@ -14365,6 +14443,13 @@ text.ScriptOf(c: char): Script
 text.ScriptExtensions(c: char): []Script
 text.Has(c: char, p: Property): bool
 text.UnicodeVersion(): str
+
+// std.ascii
+nosuspend noalloc ascii.IsAlpha(c: u8): bool
+nosuspend noalloc ascii.IsDigit(c: u8): bool
+nosuspend noalloc ascii.Lower(c: u8): u8
+nosuspend noalloc ascii.HexValue(c: u8): ?u8
+nosuspend noalloc ascii.EqualFold(a: []u8, b: []u8): bool
 
 // std.binary. Writer below is binary.Writer
 struct Order {
@@ -15194,6 +15279,25 @@ struct Codec {
 // std.encoding.cjk
 cjk.Lookup(label: str): encoding.UnknownLabel!encoding.Encoding
 
+// std.uuid
+struct Uuid {
+}
+
+const TextLen: int = 36
+error BadLength(want: int, got: int)
+error BadSeparator(offset: int)
+error BadDigit(offset: int)
+error TooSmall(got: int)
+uuid.FromBytes(octets: [16]u8): Uuid
+Uuid.Bytes(&self): [16]u8
+Uuid.IsNil(&self): bool
+uuid.Parse(s: str): BadLength|BadSeparator|BadDigit!Uuid
+uuid.ParseCompact(s: str): BadLength|BadDigit!Uuid
+Uuid.WriteText(&self, dst: mut []u8): TooSmall!str from dst
+Uuid.Eq(&self, other: &Uuid): bool
+Uuid.Hash(&self, h: mut Hasher)
+Uuid.Format(&self, w: mut Writer): WriteError!void
+
 // std.url. Url, Host and Error below are url.Url, url.Host and url.Error
 error BadUrl(offset: int)
 error BadHost
@@ -15603,7 +15707,7 @@ struct PanicInfo {
     export column: int
 }
 
-// std.vm, unsafe only. Region, CodeRegion, CodeSlice, CodeWriter, SharedRegion, VolatileSlice, Prot and Error below are vm's
+// std.vm. Region, CodeRegion, CodeSlice, CodeWriter, SharedRegion, VolatileSlice, Prot and Error below are vm's
 error Misaligned
 error Unsupported
 error Os(code: i64)

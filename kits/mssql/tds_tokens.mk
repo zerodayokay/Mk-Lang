@@ -187,6 +187,9 @@ DecodeTypeInfo(r: mut TokReader, a: &Arena, col: mut Column): Error!void {
         }
         TdsGuid | TdsIntN | TdsBitN | TdsFltN | TdsMoneyN | TdsDateTimeN | TdsVarBinLegacy | TdsBinLegacy | TdsVarCharLegacy | TdsCharLegacy {
             col.max_len = int(try r.ReadU8())
+            if tid == TdsDateTimeN && col.max_len != 4 && col.max_len != 8 {
+                fail Protocol(detail: "invalid DATETIMN metadata length")
+            }
             return
         }
         TdsTime | TdsDateTime2 | TdsDateTimeOffset {
@@ -404,7 +407,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             }
             off := try r.TakeRange(3)
             days := u32(r.data[off]) | (u32(r.data[off + 1]) << 8) | (u32(r.data[off + 2]) << 16)
-            return Value.Date(v: TdsDaysToSqlDate(days))
+            return Value.Date(v: try TdsDaysToSqlDate(days))
         }
         TdsTime {
             n := int(try r.ReadU8())
@@ -415,7 +418,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
                 fail Protocol(detail: "invalid TIME length")
             }
             off := try r.TakeRange(n)
-            return Value.Time(v: DecodeTdsTime(r.data[off..off + n], col.scale))
+            return Value.Time(v: try DecodeTdsTime(r.data[off..off + n], col.scale))
         }
         TdsDateTime2 {
             n := int(try r.ReadU8())
@@ -428,9 +431,9 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             tlen := n - 3
             toff := try r.TakeRange(tlen)
             doff := try r.TakeRange(3)
-            tm := DecodeTdsTime(r.data[toff..toff + tlen], col.scale)
+            tm := try DecodeTdsTime(r.data[toff..toff + tlen], col.scale)
             days := u32(r.data[doff]) | (u32(r.data[doff + 1]) << 8) | (u32(r.data[doff + 2]) << 16)
-            d := TdsDaysToSqlDate(days)
+            d := try TdsDaysToSqlDate(days)
             return Value.DateTime2(v: SqlDateTime2(
                 year: d.year,
                 month: d.month,
@@ -454,11 +457,11 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             toff := try r.TakeRange(tlen)
             doff := try r.TakeRange(3)
             off_min := Trunc[i16](try r.ReadU16LE())
-            tm := DecodeTdsTime(r.data[toff..toff + tlen], col.scale)
+            tm := try DecodeTdsTime(r.data[toff..toff + tlen], col.scale)
             days := u32(r.data[doff]) | (u32(r.data[doff + 1]) << 8) | (u32(r.data[doff + 2]) << 16)
-            utc_d := TdsDaysToSqlDate(days)
+            utc_d := try TdsDaysToSqlDate(days)
             // TDS stores UTC date+time; add offset_minutes to obtain local civil wall time.
-            loc := ShiftCivilMinutes(
+            loc := try ShiftCivilMinutes(
                 utc_d.year,
                 utc_d.month,
                 utc_d.day,
@@ -482,47 +485,30 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
         TdsDateTime4 {
             days := try r.ReadU16LE()
             mins := try r.ReadU16LE()
-            d := CivilFromDays(i64(days) - Days1900To1970)
-            return Value.DateTime2(v: SqlDateTime2(
-                year: d.year,
-                month: d.month,
-                day: d.day,
-                hour: Trunc[u8](mins / 60),
-                minute: Trunc[u8](mins % 60),
-                second: 0,
-                nanos: 0,
-                scale: 0,
-            ))
+            return Value.DateTime2(v: try DecodeSmallDateTime(days, mins))
         }
         TdsDateTime {
             days := Trunc[i32](try r.ReadU32LE())
             ticks := try r.ReadU32LE()
-            return Value.DateTime2(v: DecodeLegacyDateTime(days, ticks))
+            return Value.DateTime2(v: try DecodeLegacyDateTime(days, ticks))
         }
         TdsDateTimeN {
             n := int(try r.ReadU8())
             if n == 0 {
                 return Value.Null
             }
+            if n != col.max_len {
+                fail Protocol(detail: "DATETIMN length does not match column")
+            }
             if n == 4 {
                 days := try r.ReadU16LE()
                 mins := try r.ReadU16LE()
-                d := CivilFromDays(i64(days) - Days1900To1970)
-                return Value.DateTime2(v: SqlDateTime2(
-                    year: d.year,
-                    month: d.month,
-                    day: d.day,
-                    hour: Trunc[u8](mins / 60),
-                    minute: Trunc[u8](mins % 60),
-                    second: 0,
-                    nanos: 0,
-                    scale: 0,
-                ))
+                return Value.DateTime2(v: try DecodeSmallDateTime(days, mins))
             }
             if n == 8 {
                 days := Trunc[i32](try r.ReadU32LE())
                 ticks := try r.ReadU32LE()
-                return Value.DateTime2(v: DecodeLegacyDateTime(days, ticks))
+                return Value.DateTime2(v: try DecodeLegacyDateTime(days, ticks))
             }
             fail Protocol(detail: "invalid DATETIMN length")
         }
@@ -621,9 +607,31 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
     }
 }
 
+// SMALLDATETIME counts whole minutes from midnight.
+DecodeSmallDateTime(days: u16, mins: u16): Protocol!SqlDateTime2 {
+    if mins >= 1440 {
+        fail Protocol(detail: "SMALLDATETIME minute outside a day")
+    }
+    d := try SqlDateFromDays(i64(days) - Days1900To1970)
+    return SqlDateTime2(
+        year: d.year,
+        month: d.month,
+        day: d.day,
+        hour: Trunc[u8](mins / 60),
+        minute: Trunc[u8](mins % 60),
+        ..zero
+    )
+}
+
 // Decodes SQL Server legacy DATETIME (days since 1900-01-01 + 1/300s ticks).
-DecodeLegacyDateTime(days: i32, ticks: u32): SqlDateTime2 {
-    d := CivilFromDays(i64(days) - Days1900To1970)
+DecodeLegacyDateTime(days: i32, ticks: u32): Protocol!SqlDateTime2 {
+    d := try SqlDateFromDays(i64(days) - Days1900To1970)
+    if d.year < 1753 {
+        fail Protocol(detail: "DATETIME before 1753-01-01")
+    }
+    if ticks >= 25_920_000 {
+        fail Protocol(detail: "DATETIME tick outside a day")
+    }
     total_ms := (u64(ticks) * 1000 + 150) / 300
     total_sec := total_ms / 1000
     ms := Trunc[u32](total_ms % 1000)
@@ -631,7 +639,7 @@ DecodeLegacyDateTime(days: i32, ticks: u32): SqlDateTime2 {
         year: d.year,
         month: d.month,
         day: d.day,
-        hour: Trunc[u8]((total_sec / 3600) % 24),
+        hour: Trunc[u8](total_sec / 3600),
         minute: Trunc[u8]((total_sec / 60) % 60),
         second: Trunc[u8](total_sec % 60),
         nanos: ms * 1_000_000,

@@ -3,9 +3,10 @@
 // iterates in insertion order; Map's order is unspecified.
 //
 // What: IndexMap (in an arena) and HeapIndexMap (linear, on an allocator),
-// each with New, Get, GetMut, Has, Set, Replace, Ensure, Remove, Len, Iter
-// and IterMut, and their iterators IndexMapIter and IndexMapIterMut;
-// HeapIndexMap adds Free, FreeEmpty and FreeEach.
+// each with New, NewKeyed, Get, GetMut, Has, Set, Replace, Ensure, Remove,
+// Len, Cap, Reserve, Iter and IterMut, and their iterators IndexMapIter
+// and IndexMapIterMut. HeapIndexMap adds Free, FreeEmpty and FreeEach.
+// Their entries live in indexmap_entry.mk.
 //
 // How: the entries sit in a dense array in insertion order, each with its
 // hash (CPython's compact dict; V8's OrderedHashMap), and an open-addressing
@@ -35,6 +36,7 @@ struct IxTable[K, V] {
     hashes: *u64
     slots: *IxSlot[K, V]
     idx: *u32
+    seed: ?HashKey
     n: int
     live: int
     first: int
@@ -49,12 +51,10 @@ const IxMaxCap: int = 0x40000000
 
 /// A hash map in an arena that iterates in insertion order: Set of a new key
 /// puts it last, Set of a present key keeps its place, and Remove keeps the
-/// order of the rest, so a removed key set again comes last. Lookup, Set and
-/// Remove take expected O(1). The keys hash with the fixed function that
-/// Map.New uses, so whoever picks the keys can make them collide and each
-/// operation O(n). The arena frees the entries unconsumed, so the map holds
-/// no linear key or value: a call that would store one panics (code 8). A
-/// HeapIndexMap holds them.
+/// order of the rest, so a removed key set again comes last. Lookup takes
+/// expected O(1), O(capacity) in the worst case. For untrusted keys use
+/// NewKeyed. The arena frees the entries unconsumed, so only HeapIndexMap
+/// can hold a linear key or value.
 export view struct IndexMap[K: Hash + Eq, V] {
     t: IxTable[K, V]
     alloc: &Alloc
@@ -93,21 +93,20 @@ export view struct IndexMapIterMut[K, V] {
     mv: [0]mut V
 }
 
-IxEmpty[K, V](): IxTable[K, V] {
+IxEmpty[K, V](seed: ?HashKey): IxTable[K, V] {
     return IxTable[K, V](
         hashes: Dangling[u64](),
         slots: Dangling[IxSlot[K, V]](),
         idx: Dangling[u32](),
+        seed,
         ..zero
     )
 }
 
-// IxHash is k's hash under the fixed fold hasher (core.NewHasher), with
-// IxLive set.
-IxHash[K: Hash](k: &K): u64 {
-    var h := core.NewHasher()
-    k.Hash(mut h)
-    return core.HashFinish(mut h) | IxLive
+// IxHash marks the map's hash as live. Even a zero hash must never
+// compare equal to the marker of a removed, uninitialized slot.
+IxHash[K: Hash, V](t: &IxTable[K, V], k: &K): u64 {
+    return core.MapKeyHash(t.seed, k) | IxLive
 }
 
 // IxHome is the index slot where the probe for hash h starts.
@@ -188,26 +187,16 @@ IxAllocates[K, V](t: &IxTable[K, V]): bool {
     return t.n == t.cap && (t.cap == 0 || t.live > t.cap / 2)
 }
 
-// IxReserve makes room for one more position. With room it does nothing.
-// Else when at least half of the entries are removed it packs the live ones
-// in place; else it moves them into arrays of twice the capacity (4 at
-// first) from a, the old arrays freed when free is set or left to the
-// arena. Both rebuild the index. False when a is out of memory or the
-// capacity is at IxMaxCap; nothing changed then.
-IxReserve[K, V](t: mut IxTable[K, V], a: &Alloc, free: bool): bool {
-    if t.n < t.cap {
-        return true
-    }
-    if !IxAllocates(&*t) {
+// IxRepack keeps entries in order and rebuilds the index. At the current
+// capacity it packs in place. Otherwise allocate all three new arrays
+// before moving any entries, freeing old or partial arrays on the heap.
+IxRepack[K, V](t: mut IxTable[K, V], a: &Alloc, free: bool, c: int): bool {
+    if c == t.cap {
         t.n = IxPack(&*t, t.hashes, t.slots)
         t.first = 0
         IxRebuild(t)
         return true
     }
-    if t.cap >= IxMaxCap {
-        return false
-    }
-    c := if t.cap > 0 { t.cap * 2 } else { 4 }
     hs := AllocSlots[u64](a, c)
     if raw.IsNull(hs) {
         return false
@@ -241,6 +230,26 @@ IxReserve[K, V](t: mut IxTable[K, V], a: &Alloc, free: bool): bool {
     return true
 }
 
+// IxReserveCap returns zero if there is room already. A reservation can
+// reclaim even one removed position, unlike automatic growth, which only
+// packs in place when it will recover at least half the array.
+IxReserveCap[K, V](t: &IxTable[K, V], n: int, op: str): OutOfMemory!int {
+    if n < 0 {
+        raw.Fail(2, op)
+    }
+    if n <= t.cap - t.n {
+        return 0
+    }
+    if n > IxMaxCap - t.live {
+        fail OutOfMemory
+    }
+    var c := if t.cap > 0 { t.cap } else { 4 }
+    for c < t.live + n {
+        c *= 2
+    }
+    return c
+}
+
 // IxFreeArrays returns t's three arrays to a; their entries are moved out
 // or released.
 IxFreeArrays[K, V](t: &IxTable[K, V], a: &Alloc) {
@@ -256,7 +265,14 @@ IxRoom[K, V](t: mut IxTable[K, V], a: &Alloc, free: bool, h: u64, slot: int): in
     if t.n < t.cap {
         return slot
     }
-    if !IxReserve(t, a, free) {
+    var c := t.cap
+    if IxAllocates(&*t) {
+        if c == IxMaxCap {
+            return -1
+        }
+        c = if c > 0 { c * 2 } else { 4 }
+    }
+    if !IxRepack(t, a, free, c) {
         return -1
     }
     return IxEmptyAt(&*t, h)
@@ -311,14 +327,21 @@ IxNoLinear[K, V](op: str) {
     }
 }
 
-/// An empty map in a. O(1); allocates nothing until the first insert.
+/// An empty map in a with the fixed hash of Map.New. O(1), no allocation.
+/// For keys from untrusted input use NewKeyed.
 export IndexMap[K, V].New(a: &Arena): IndexMap[K, V] {
-    return IndexMap[K, V](t: IxEmpty[K, V](), alloc: a.Alloc())
+    return IndexMap[K, V](t: IxEmpty[K, V](none), alloc: a.Alloc())
+}
+
+/// As New, hashing with SipHash-1-3 under key. Use HashKey.New(io) for
+/// untrusted input. The key never changes iteration order. O(1), no allocation.
+export IndexMap[K, V].NewKeyed(a: &Arena, key: HashKey): IndexMap[K, V] {
+    return IndexMap[K, V](t: IxEmpty[K, V](some(key)), alloc: a.Alloc())
 }
 
 /// The value stored for k, or none. Expected O(1); allocates nothing.
 export IndexMap[K, V].Get(&self, k: &K): ?&V {
-    p := IxFind(&self.t, IxHash(k), k)
+    p := IxFind(&self.t, IxHash(&self.t, k), k)
     if p < 0 {
         return none
     }
@@ -328,7 +351,7 @@ export IndexMap[K, V].Get(&self, k: &K): ?&V {
 /// The value stored for k, writable in place, or none. Expected O(1);
 /// allocates nothing.
 export IndexMap[K, V].GetMut(mut self, k: &K): ?mut V {
-    p := IxFind(&self.t, IxHash(k), k)
+    p := IxFind(&self.t, IxHash(&self.t, k), k)
     if p < 0 {
         return none
     }
@@ -337,7 +360,7 @@ export IndexMap[K, V].GetMut(mut self, k: &K): ?mut V {
 
 /// Whether k is present. Expected O(1); allocates nothing.
 export IndexMap[K, V].Has(&self, k: &K): bool {
-    return IxFind(&self.t, IxHash(k), k) >= 0
+    return IxFind(&self.t, IxHash(&self.t, k), k) >= 0
 }
 
 /// Sets k's value to v: a new k goes last, a present one keeps its place,
@@ -348,7 +371,7 @@ export IndexMap[K, V].Has(&self, k: &K): bool {
 /// old arrays to it.
 export IndexMap[K, V].Set(mut self, k: K into self, v: V into self): OutOfMemory!void {
     IxNoLinear[K, V]("IndexMap.Set of a linear key or value")
-    h := IxHash(&k)
+    h := IxHash(&self.t, &k)
     r := IxLookup(&self.t, h, &k)
     if r.at >= 0 {
         Drop(Replace(SlotMut(IxValAt(self.t.slots, r.at), 0), v))
@@ -367,7 +390,7 @@ export IndexMap[K, V].Set(mut self, k: K into self, v: V into self): OutOfMemory
 /// panics (code 8). OutOfMemory as Set. Expected O(1); growth as Set.
 export IndexMap[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemory!?V {
     IxNoLinear[K, V]("IndexMap.Replace of a linear key or value")
-    h := IxHash(&k)
+    h := IxHash(&self.t, &k)
     r := IxLookup(&self.t, h, &k)
     if r.at >= 0 {
         Drop(k)
@@ -390,7 +413,7 @@ export IndexMap[K, V].Ensure(
     v: V into self,
 ): OutOfMemory!mut V from self {
     IxNoLinear[K, V]("IndexMap.Ensure of a linear key or value")
-    h := IxHash(&k)
+    h := IxHash(&self.t, &k)
     r := IxLookup(&self.t, h, &k)
     if r.at >= 0 {
         Drop(k)
@@ -409,7 +432,7 @@ export IndexMap[K, V].Ensure(
 /// entries keep their order. The stored key is dropped. Expected O(1);
 /// allocates nothing and frees nothing.
 export IndexMap[K, V].Remove(mut self, k: &K): ?V {
-    p := IxFind(&self.t, IxHash(k), k)
+    p := IxFind(&self.t, IxHash(&self.t, k), k)
     if p < 0 {
         return none
     }
@@ -421,6 +444,24 @@ export IndexMap[K, V].Remove(mut self, k: &K): ?V {
 /// The number of entries. O(1).
 export IndexMap[K, V].Len(&self): int {
     return self.t.live
+}
+
+/// Capacity in positions, including removed positions until the next
+/// packing or growth. O(1), no allocation.
+export IndexMap[K, V].Cap(&self): int {
+    return self.t.cap
+}
+
+/// Makes room for n more new keys without further growth. Panics (code 2)
+/// for negative n. OutOfMemory if Len() + n exceeds 2^30 or the arena
+/// cannot grow the map. Failure leaves the map unchanged. O(1) with room,
+/// else a pack in place or new arena arrays and an index rebuild from
+/// stored hashes, expected O(capacity).
+export IndexMap[K, V].Reserve(mut self, n: int): OutOfMemory!void {
+    c := try IxReserveCap(&self.t, n, "IndexMap.Reserve: negative count")
+    if c > 0 && !IxRepack(mut self.t, self.alloc, false, c) {
+        fail OutOfMemory
+    }
 }
 
 /// An iterator over the entries in insertion order. O(1); a full walk reads
@@ -476,15 +517,21 @@ export IndexMapIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.
     return none
 }
 
-/// An empty map that will allocate from a. O(1); allocates nothing until
-/// the first insert.
+/// An empty map on a with the fixed hash of Map.New. O(1), no allocation.
+/// For keys from untrusted input use NewKeyed.
 export HeapIndexMap[K, V].New(a: &Alloc): HeapIndexMap[K, V] {
-    return HeapIndexMap[K, V](t: IxEmpty[K, V](), owner: raw.Of(a), mk: [], mv: [])
+    return HeapIndexMap[K, V](t: IxEmpty[K, V](none), owner: raw.Of(a), mk: [], mv: [])
+}
+
+/// As New, hashing with SipHash-1-3 under key. Use HashKey.New(io) for
+/// untrusted input. The key never changes iteration order. O(1), no allocation.
+export HeapIndexMap[K, V].NewKeyed(a: &Alloc, key: HashKey): HeapIndexMap[K, V] {
+    return HeapIndexMap[K, V](t: IxEmpty[K, V](some(key)), owner: raw.Of(a), mk: [], mv: [])
 }
 
 /// The value stored for k, or none. Expected O(1); allocates nothing.
 export HeapIndexMap[K, V].Get(&self, k: &K): ?&V {
-    p := IxFind(&self.t, IxHash(k), k)
+    p := IxFind(&self.t, IxHash(&self.t, k), k)
     if p < 0 {
         return none
     }
@@ -494,7 +541,7 @@ export HeapIndexMap[K, V].Get(&self, k: &K): ?&V {
 /// The value stored for k, writable in place, or none. Expected O(1);
 /// allocates nothing.
 export HeapIndexMap[K, V].GetMut(mut self, k: &K): ?mut V {
-    p := IxFind(&self.t, IxHash(k), k)
+    p := IxFind(&self.t, IxHash(&self.t, k), k)
     if p < 0 {
         return none
     }
@@ -503,7 +550,7 @@ export HeapIndexMap[K, V].GetMut(mut self, k: &K): ?mut V {
 
 /// Whether k is present. Expected O(1); allocates nothing.
 export HeapIndexMap[K, V].Has(&self, k: &K): bool {
-    return IxFind(&self.t, IxHash(k), k) >= 0
+    return IxFind(&self.t, IxHash(&self.t, k), k) >= 0
 }
 
 // Room is IxRoom with the owner check, made exactly when making room
@@ -528,7 +575,7 @@ export HeapIndexMap[K, V].Set(
     k: K into self,
     v: V into self,
 ): OutOfMemory!void {
-    h := IxHash(&k)
+    h := IxHash(&self.t, &k)
     r := IxLookup(&self.t, h, &k)
     if r.at >= 0 {
         CollRelease(Replace(SlotMut(IxValAt(self.t.slots, r.at), 0), v), a)
@@ -551,7 +598,7 @@ export HeapIndexMap[K, V].Replace(
     k: K into self,
     v: V into self,
 ): OutOfMemory!?V {
-    h := IxHash(&k)
+    h := IxHash(&self.t, &k)
     r := IxLookup(&self.t, h, &k)
     if r.at >= 0 {
         old := Replace(SlotMut(IxValAt(self.t.slots, r.at), 0), v)
@@ -575,7 +622,7 @@ export HeapIndexMap[K, V].Ensure(
     k: K into self,
     v: V into self,
 ): OutOfMemory!mut V from self {
-    h := IxHash(&k)
+    h := IxHash(&self.t, &k)
     r := IxLookup(&self.t, h, &k)
     if r.at >= 0 {
         CollRelease(k, a)
@@ -594,7 +641,7 @@ export HeapIndexMap[K, V].Ensure(
 /// entries keep their order. The stored key is dropped, so a linear K
 /// panics (code 8). Expected O(1); allocates nothing and frees nothing.
 export HeapIndexMap[K, V].Remove(mut self, k: &K): ?V {
-    p := IxFind(&self.t, IxHash(k), k)
+    p := IxFind(&self.t, IxHash(&self.t, k), k)
     if p < 0 {
         return none
     }
@@ -609,6 +656,26 @@ export HeapIndexMap[K, V].Remove(mut self, k: &K): ?V {
 /// The number of entries. O(1).
 export HeapIndexMap[K, V].Len(&self): int {
     return self.t.live
+}
+
+/// Capacity in positions, including removed positions until the next
+/// packing or growth. O(1), no allocation.
+export HeapIndexMap[K, V].Cap(&self): int {
+    return self.t.cap
+}
+
+/// Makes room for n more new keys as IndexMap.Reserve does, with the
+/// same costs and errors. Only growth checks the allocator (code 12 for
+/// a mismatch). It frees the old arrays on success, the partial arrays
+/// on failure. A pack in place uses no allocator.
+export HeapIndexMap[K, V].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void {
+    c := try IxReserveCap(&self.t, n, "HeapIndexMap.Reserve: negative count")
+    if c > self.t.cap {
+        OwnerCheck(a, self.owner, "HeapIndexMap.Reserve")
+    }
+    if c > 0 && !IxRepack(mut self.t, a, true, c) {
+        fail OutOfMemory
+    }
 }
 
 /// An iterator over the entries in insertion order. O(1); a full walk as

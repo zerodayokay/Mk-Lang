@@ -1,8 +1,8 @@
 // Why: std.core is layered (0: no allocator, 1: no Io) for freestanding
 // builds; a call that goes up a layer breaks them.
 // What: TestLayerZeroFiles and TestLayerZeroFilesSeesPlants.
-// How: walks check's resolved bodies (Body.Uses) of std.core, std.math,
-// std.binary and std.atomic, so methods, bound calls and AllocTable and IoTable
+// How: walks check's resolved bodies (Body.Uses) of std.core, std.math, std.decimal,
+// std.ascii, std.binary, std.atomic and std.uuid, so methods, bound calls and table
 // values count, not only names. Package std's TestLayerZeroTextScan
 // and TestLayerOneTextScan are the text-scan companions.
 
@@ -24,17 +24,16 @@ import (
 )
 
 // layerMods are the modules the layer rule covers: std.core by file prefix,
-// std.math, std.binary and std.atomic as layer 0, except
-// std.math's io_rng.mk, and std.target and std.simd, which baseMods holds
-// since std.core imports them (fileLayer).
-var layerMods = slices.Concat(baseMods, []modDir{{"std.atomic", "atomic"}, {"std.binary", "binary"}, {"std.math", "math"}})
+// std.ascii, std.math, std.decimal, std.binary, std.atomic and std.uuid as layer 0 except for io_ files,
+// and std.target and std.simd, which baseMods holds since std.core imports them.
+var layerMods = slices.Concat(baseMods, []modDir{{"std.ascii", "ascii"}, {"std.atomic", "atomic"}, {"std.binary", "binary"}, {"std.decimal", "decimal"}, {"std.math", "math"}, {"std.uuid", "uuid"}})
 
 // layerRaw is the "layer" of std.raw: intrinsics, callable from every layer.
 const layerRaw = -2
 
 // fileLayer is the layer of a std file path ("std/core/x.mk"): in std/core,
 // core_* 0, mem_*, coll_* and text_* 1, io_* and sync_* 2; every file of
-// std.math, std.atomic, std.binary, std.simd and std.target 0, except std.math's io_rng.mk
+// std.ascii, std.math, std.decimal, std.atomic, std.binary, std.uuid, std.simd and std.target 0 except std.math's io_rng.mk
 // and std.atomic's io_wait.mk, 2; std.raw layerRaw; -1 for the rest (tests_*
 // files and other modules).
 func fileLayer(p string) int {
@@ -55,7 +54,7 @@ func fileLayer(p string) int {
 		// is layer 2 in a file of its own, as io_rng.mk is; the rest of
 		// std.atomic, Spin included, stays layer 0.
 		return 2
-	case dir == "math", dir == "atomic", dir == "binary", dir == "simd", dir == "target":
+	case dir == "ascii", dir == "math", dir == "decimal", dir == "atomic", dir == "binary", dir == "uuid", dir == "simd", dir == "target":
 		// std.simd and std.target are layer 0 too (doc/std/README.md), below
 		// std.core, which imports them.
 		return 0
@@ -213,9 +212,10 @@ func layerWalk(t *testing.T) *layerReport {
 	return rep
 }
 
-// TestLayerZeroFiles: no body of a layer-0 file (core_*, std.math
-// but its io_rng.mk, std.atomic, std.binary) calls a function or method in a layer-1 or layer-2
-// file or reads an AllocTable or IoTable entry; no body of a layer-1 file
+// TestLayerZeroFiles: no body of a layer-0 file (core_*, std.ascii, std.binary, std.decimal, std.uuid,
+// std.math and std.atomic except their io_ files) calls a function or
+// method declared in a layer-1 or layer-2 file or reads an AllocTable
+// or IoTable entry; no body of a layer-1 file
 // (mem_*, coll_*, text_*) calls a layer-2 function or reads an IoTable
 // entry; no layered body calls into a tests_* file. Intrinsics (std.raw,
 // raw.Fail among them), builtins, interface methods through a bound (the

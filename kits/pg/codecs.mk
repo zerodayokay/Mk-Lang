@@ -9,8 +9,8 @@
 // How: pure arithmetic and Arena-allocated text/slice output with zero unsafe.
 
 import std.time
+import std.uuid
 
-const UuidHexChars: str = "0123456789abcdef"
 const PgTimestampMinInf: i64 = -9_223_372_036_854_775_807 - 1
 const PgTimestampMaxInf: i64 = 9_223_372_036_854_775_807
 
@@ -37,82 +37,32 @@ export TimeToPgUs(t: time.Time): i64 {
     return (secs - PgEpochUnixSecs) * 1_000_000 + (rem / 1000)
 }
 
-/// Formats a 16-byte UUID as canonical lowercase "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx".
+/// Formats 16 network-order bytes as a lowercase grouped UUID in a.
+/// Allocates exactly 36 bytes or fails with OutOfMemory. O(1).
 export FormatUuid(a: &Arena, u: [16]u8): OutOfMemory!str from a {
-    h := UuidHexChars.AsBytes()
-    out := try a.BytesUninit(36)
-    var o := 0
-    for i in 0..16 {
-        if i == 4 || i == 6 || i == 8 || i == 10 {
-            out[o] = b'-'
-            o += 1
-        }
-        b := u[i]
-        out[o] = h[int(b >> 4)]
-        out[o + 1] = h[int(b & 0x0F)]
-        o += 2
-    }
-    return str.From(out[..]).Must()
-}
-
-// HexNib decodes one ASCII hex digit or returns 0xFF.
-HexNib(c: u8): u8 {
-    if c >= b'0' && c <= b'9' {
-        return c - b'0'
-    }
-    if c >= b'a' && c <= b'f' {
-        return 10 + (c - b'a')
-    }
-    if c >= b'A' && c <= b'F' {
-        return 10 + (c - b'A')
-    }
-    return 0xFF
+    out := try a.BytesUninit(uuid.TextLen)
+    return uuid.FromBytes(u).WriteText(out).Must()
 }
 
 /// Reads 32 hex digits, compact or grouped as 8-4-4-4-12, with optional braces.
 /// Fails with Protocol on any other layout or invalid digit. O(1), no allocation.
 export ParseUuid(s: str): Error![16]u8 {
     var src := s
-    if src.StartsWith("{") && src.EndsWith("}") && src.Len() >= 2 {
+    if src.StartsWith("{") && src.EndsWith("}") {
         src = src[1..src.Len() - 1]
     }
-    b := src.AsBytes()
-    var out: [16]u8 = [0; 16]
-    if b.Len() == 36 {
-        if b[8] != b'-' || b[13] != b'-' || b[18] != b'-' || b[23] != b'-' {
-            fail Protocol(detail: "invalid UUID hyphen layout")
-        }
-        var oi := 0
-        var i := 0
-        for i < 36 {
-            // Only the four verified separators may interrupt the digit pairs.
-            if i == 8 || i == 13 || i == 18 || i == 23 {
-                i += 1
-                continue
-            }
-            hi := HexNib(b[i])
-            lo := HexNib(b[i + 1])
-            if (hi | lo) >= 0x80 {
-                fail Protocol(detail: "invalid hex digit in UUID")
-            }
-            out[oi] = (hi << 4) | lo
-            oi += 1
-            i += 2
-        }
-        return out
+    if src.Len() == 32 {
+        id := uuid.ParseCompact(src) else fail Protocol(detail: "invalid hex digit in UUID")
+        return id.Bytes()
     }
-    if b.Len() == 32 {
-        for i in 0..16 {
-            hi := HexNib(b[i * 2])
-            lo := HexNib(b[i * 2 + 1])
-            if (hi | lo) >= 0x80 {
-                fail Protocol(detail: "invalid hex digit in UUID")
-            }
-            out[i] = (hi << 4) | lo
+    id := uuid.Parse(src) else e {
+        match e {
+            uuid.BadLength(..) { fail Protocol(detail: "invalid UUID length") }
+            uuid.BadSeparator(..) { fail Protocol(detail: "invalid UUID hyphen layout") }
+            uuid.BadDigit(..) { fail Protocol(detail: "invalid hex digit in UUID") }
         }
-        return out
     }
-    fail Protocol(detail: "invalid UUID length")
+    return id.Bytes()
 }
 
 // DecodeNumericBinary decodes PostgreSQL binary NUMERIC (base-10000) into an exact decimal string.
@@ -346,7 +296,7 @@ export Row.Uuid(&self, col: int): Error![16]u8 {
     return ParseUuid(s) else fail TypeMismatch(col, oid: desc.type_oid, want: "uuid")
 }
 
-/// Decodes a nullable UUID column as ?[16]u8.
+/// Decodes a nullable UUID. SQL NULL and out-of-range indices both give none.
 export Row.UuidOpt(&self, col: int): Error!?[16]u8 {
     if self.IsNull(col) {
         return none
@@ -360,7 +310,7 @@ export Row.UuidStr(&self, a: &Arena, col: int): Error!str from a {
     return try FormatUuid(a, u)
 }
 
-/// Decodes a nullable UUID column as a canonical string in a.
+/// Formats a nullable UUID in a. SQL NULL and out-of-range indices both give none.
 export Row.UuidStrOpt(&self, a: &Arena, col: int): Error!?str from a {
     if self.IsNull(col) {
         return none

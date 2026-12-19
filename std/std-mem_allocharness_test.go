@@ -257,7 +257,7 @@ func memCheck(t *testing.T, src string) (string, int) {
 // cannot fail these tests; std.mem imports none of it. The gate's own runs (TestStdChecksClean,
 // internal/stdtest) still build the whole of std.
 var memStdKeep = map[string]bool{
-	"atomic": true, "core": true, "corpus": true, "derive": true, "fs": true, "math": true, "net": true,
+	"ascii": true, "atomic": true, "core": true, "corpus": true, "derive": true, "fs": true, "math": true, "net": true,
 	"pkg": true, "proc": true, "raw": true, "rt": true, "sync": true, "sys": true, "task": true, "time": true,
 	"mem": true, "memfix": true,
 	// pkg.mk selects free/sys for the freestanding target, std.rt imports

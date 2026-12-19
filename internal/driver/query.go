@@ -228,6 +228,9 @@ type queryIndex struct {
 	byExact     map[string]qEntry
 	byFold      map[string]qEntry
 	hasNonASCII bool
+	// Contract checks can prove an effect without reading the original
+	// source. Keep their call-site memo separate from diagnostic queries.
+	omitLocations bool
 }
 
 // modPath spells module path p as the root imports it: a dependency's

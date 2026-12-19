@@ -9,8 +9,12 @@
 // 128-bit base-10 codec, calendar day conversions, and Windows-1252 fallback.
 //
 // How: pure safe Mk with zero unsafe, schoolbook 128-bit decimal arithmetic,
-// Howard Hinnant's proleptic Gregorian day algorithms, and strict TypeMismatch
+// std.time.CivilDate for the calendar, and strict TypeMismatch
 // checking on Row accessors.
+
+import std.decimal
+import std.time
+import std.uuid
 
 // TDS 7.4 data type IDs (MS-TDS 2.2.5.4).
 const TdsNull: u8 = 0x1F
@@ -594,7 +598,7 @@ export Row.Uuid(&self, col: int): Error![16]u8 {
     }
 }
 
-/// Reads nullable column col as ?[16]u8 UUID.
+/// Reads a nullable UUID. SQL NULL gives none and a missing column gives TypeMismatch.
 export Row.UuidOpt(&self, col: int): Error!?[16]u8 {
     if !RowInBounds(self, col) {
         fail TypeMismatch(col, tds_type: 0, want: "?Uuid")
@@ -611,7 +615,7 @@ export Row.UuidStr(&self, a: &Arena, col: int): Error!str from a {
     return try FormatUuid(a, u)
 }
 
-/// Reads nullable column col as formatted UUID string in a.
+/// Formats a nullable UUID in a. SQL NULL gives none and a missing column gives TypeMismatch.
 export Row.UuidStrOpt(&self, a: &Arena, col: int): Error!?str from a {
     if !RowInBounds(self, col) {
         fail TypeMismatch(col, tds_type: 0, want: "?Uuid")
@@ -737,65 +741,25 @@ export SwapUuidEndian(b: [16]u8): [16]u8 {
     ]
 }
 
-const HexLower: [16]u8 = [
-    b'0',
-    b'1',
-    b'2',
-    b'3',
-    b'4',
-    b'5',
-    b'6',
-    b'7',
-    b'8',
-    b'9',
-    b'a',
-    b'b',
-    b'c',
-    b'd',
-    b'e',
-    b'f',
-]
-
-/// Formats a 16-byte RFC 4122 UUID as lowercase `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` in a.
+/// Formats 16 network-order bytes as a lowercase grouped UUID in a.
+/// Allocates exactly 36 bytes or fails with OutOfMemory. O(1).
 export FormatUuid(a: &Arena, u: [16]u8): OutOfMemory!str from a {
-    var out := try a.Slice[u8](36)
-    var o := 0
-    for i in 0..16 {
-        if i == 4 || i == 6 || i == 8 || i == 10 {
-            out[o] = b'-'
-            o += 1
-        }
-        out[o] = HexLower[int(u[i] >> 4)]
-        out[o + 1] = HexLower[int(u[i] & 0x0F)]
-        o += 2
-    }
-    return str.From(out[..]) else return ""
+    out := try a.BytesUninit(uuid.TextLen)
+    return uuid.FromBytes(u).WriteText(out).Must()
 }
 
-/// Parses a standard hyphenated RFC 4122 UUID string (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`)
-/// into 16 big-endian bytes.
+/// Parses exactly 8-4-4-4-12 hex digits in either case with hyphens.
+/// Returns network-order bytes or fails with Protocol. O(1), no allocation.
 export ParseUuid(s: str): Error![16]u8 {
-    b := s.AsBytes()
-    if b.Len() != 36 || b[8] != b'-' || b[13] != b'-' || b[18] != b'-' || b[23] != b'-' {
-        fail Protocol(detail: "invalid UUID string format")
-    }
-    var out: [16]u8 = [0; 16]
-    var i := 0
-    var o := 0
-    for o < 16 {
-        if i == 8 || i == 13 || i == 18 || i == 23 {
-            i += 1
+    id := uuid.Parse(s) else e {
+        match e {
+            uuid.BadDigit(..) { fail Protocol(detail: "invalid hex digit in UUID") }
+            uuid.BadLength(..) | uuid.BadSeparator(..) {
+                fail Protocol(detail: "invalid UUID string format")
+            }
         }
-        hi := HexVal(b[i])
-        lo := HexVal(b[i + 1])
-        if hi < 0 || lo < 0 {
-            fail Protocol(detail: "invalid hex digit in UUID")
-        }
-        out[o] = Trunc[u8]((hi << 4) | lo)
-        i += 2
-        o += 1
     }
-    return out
+    return id.Bytes()
 }
 
 // --- Lossless 128-bit DECIMAL / NUMERIC / MONEY base-10 codec ---
@@ -946,67 +910,45 @@ FormatDecimal128(a: &Arena, sign_byte: u8, scale: u8, words_in: [4]u32): OutOfMe
     return try a.Dup(t.Str())
 }
 
-// Formats a MONEY / SMALLMONEY scaled integer (units of 10^-4) as exact base-10 string.
+// MONEY and SMALLMONEY have a signed integer coefficient and four
+// fractional places. Keep only the final string in the row's arena.
 FormatMoneyScaled(a: &Arena, raw: i64): OutOfMemory!str from a {
-    var neg := raw < 0
-    var mag: u64 = if neg { 0 -% Trunc[u64](raw) } else { Trunc[u64](raw) }
-    words: [4]u32 = [
-        Trunc[u32](mag & 0xFFFF_FFFF),
-        Trunc[u32](mag >> 32),
-        0,
-        0,
-    ]
-    return try FormatDecimal128(a, if neg { 0 } else { 1 }, 4, words)
+    // New accepts every i64 at the fixed scale 4.
+    amount := decimal.New(raw, 4).Must()
+    var buf: [21]u8 = Zero()
+    return try a.Dup(amount.FormatInto(mut buf))
 }
 
-// --- Proleptic Gregorian Calendar Helpers (Howard Hinnant) ---
-
-// Days since 1970-01-01 for civil date (y, m, d).
-DaysFromCivil(y: i64, m: int, d: int): i64 {
-    yy := if m <= 2 { y - 1 } else { y }
-    era := if yy >= 0 { yy / 400 } else { (yy - 399) / 400 }
-    yoe := yy - era * 400
-    mp := if m > 2 { m - 3 } else { m + 9 }
-    doy := i64((153 * mp + 2) / 5 + d - 1)
-    doe := yoe * 365 + yoe / 4 - yoe / 100 + doy
-    return era * 146_097 + doe - 719_468
-}
-
-// Civil date (y, m, d) from days since 1970-01-01.
-CivilFromDays(days: i64): SqlDate {
-    z := days + 719_468
-    era := if z >= 0 { z / 146_097 } else { (z - 146_096) / 146_097 }
-    doe := z - era * 146_097
-    yoe := (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
-    doy := doe - (365 * yoe + yoe / 4 - yoe / 100)
-    mp := (5 * doy + 2) / 153
-    d := int(doy - (153 * mp + 2) / 5 + 1)
-    m := int(if mp < 10 { mp + 3 } else { mp - 9 })
-    y := yoe + era * 400
-    year := if m <= 2 { y + 1 } else { y }
-    return SqlDate(year: Trunc[i32](year), month: Trunc[u8](m), day: Trunc[u8](d))
-}
-
-// Converts SqlDate to TDS 3-byte unsigned day count since 0001-01-01,
-// rejecting dates outside 0001-01-01..9999-12-31 or invalid calendar dates.
-SqlDateToTdsDays(d: SqlDate): Error!u32 {
-    if d.year < 1 || d.year > 9999 || d.month < 1 || d.month > 12 || d.day < 1 || d.day > 31 {
+// The server's narrower year range applies before and after an offset shift.
+CheckedSqlDate(d: SqlDate): Protocol!time.CivilDate {
+    if d.year < 1 || d.year > 9999 {
         fail Protocol(detail: "SqlDate out of valid range 0001-01-01..9999-12-31")
     }
-    days := DaysFromCivil(i64(d.year), int(d.month), int(d.day)) + Days0001To1970
-    if days < 0 || days > 3_652_058 {
-        fail Protocol(detail: "SqlDate out of valid range 0001-01-01..9999-12-31")
-    }
-    back := TdsDaysToSqlDate(Trunc[u32](days))
-    if back.year != d.year || back.month != d.month || back.day != d.day {
+    return time.CivilDate.New(d.year, int(d.month), int(d.day)) else {
         fail Protocol(detail: "invalid calendar SqlDate")
     }
-    return Trunc[u32](days)
+}
+
+// The TDS 3-byte unsigned day count since 0001-01-01.
+SqlDateToTdsDays(d: SqlDate): Protocol!u32 {
+    date := try CheckedSqlDate(d)
+    return Cast[u32](date.Days() + Days0001To1970)
+}
+
+// Both TDS epochs use the same calendar. Check the date after converting
+// to days from 1970, including a carry over midnight for DATETIMEOFFSET.
+SqlDateFromDays(days: i64): Protocol!SqlDate {
+    date := time.CivilDate.FromDays(days) else fail Protocol(detail: "day count out of range")
+    (year, month, day) := date.Fields()
+    if year < 1 || year > 9999 {
+        fail Protocol(detail: "SqlDate out of valid range 0001-01-01..9999-12-31")
+    }
+    return SqlDate(year, month: Cast[u8](month), day: Cast[u8](day))
 }
 
 // Converts TDS 3-byte unsigned day count since 0001-01-01 to SqlDate.
-TdsDaysToSqlDate(tds_days: u32): SqlDate {
-    return CivilFromDays(i64(tds_days) - Days0001To1970)
+TdsDaysToSqlDate(tds_days: u32): Protocol!SqlDate {
+    return try SqlDateFromDays(i64(tds_days) - Days0001To1970)
 }
 
 // Scale factor (nanoseconds per tick) for TDS TIME/DATETIME2/DATETIMEOFFSET scale 0..7.
@@ -1035,15 +977,23 @@ TdsTimeByteLen(scale: u8): int {
 }
 
 // Decodes 3..5 little-endian bytes of ticks at `scale` into SqlTime.
-DecodeTdsTime(raw: []u8, scale: u8): SqlTime {
+DecodeTdsTime(raw: []u8, scale: u8): Protocol!SqlTime {
+    if scale > 7 || raw.Len() != TdsTimeByteLen(scale) {
+        fail Protocol(detail: "TDS time length does not match scale")
+    }
     var ticks: u64 = 0
     for i in 0..raw.Len() {
         ticks |= u64(raw[i]) << Trunc[u64](i * 8)
     }
-    total_ns := ticks * TdsTimeUnitNanos(scale)
+    unit := TdsTimeUnitNanos(scale)
+    // Count ticks before multiplying. The next tick would belong to tomorrow.
+    if ticks >= 86_400_000_000_000 / unit {
+        fail Protocol(detail: "TDS time outside a day")
+    }
+    total_ns := ticks * unit
     total_sec := total_ns / 1_000_000_000
     nanos := Trunc[u32](total_ns % 1_000_000_000)
-    hour := Trunc[u8]((total_sec / 3600) % 24)
+    hour := Trunc[u8](total_sec / 3600)
     minute := Trunc[u8]((total_sec / 60) % 60)
     second := Trunc[u8](total_sec % 60)
     return SqlTime(hour, minute, second, nanos, scale)
@@ -1066,9 +1016,8 @@ EncodeTdsTime(
     }
 }
 
-// Encodes 3-byte LE TDS date (days since 0001-01-01).
-EncodeTdsDate(buf: mut List[u8], d: SqlDate): Error!void {
-    days := try SqlDateToTdsDays(d)
+// Writes a validated day count since 0001-01-01 as three little-endian bytes.
+EncodeTdsDate(buf: mut List[u8], days: u32): OutOfMemory!void {
     try buf.Push(Trunc[u8](days & 0xFF))
     try buf.Push(Trunc[u8]((days >> 8) & 0xFF))
     try buf.Push(Trunc[u8]((days >> 16) & 0xFF))
@@ -1083,8 +1032,14 @@ ShiftCivilMinutes(
     minute: u8,
     second: u8,
     delta_minutes: i32,
-): (date: SqlDate, hour: u8, minute: u8, second: u8) {
-    base_days := DaysFromCivil(i64(year), int(month), int(day))
+): Protocol!(date: SqlDate, hour: u8, minute: u8, second: u8) {
+    if delta_minutes < -840 || delta_minutes > 840 {
+        fail Protocol(detail: "DATETIMEOFFSET outside -14:00..+14:00")
+    }
+    if hour > 23 || minute > 59 || second > 59 {
+        fail Protocol(detail: "invalid DATETIMEOFFSET clock")
+    }
+    base := try CheckedSqlDate(SqlDate(year, month, day))
     total_sec := i64(hour) * 3600 + i64(minute) * 60 + i64(second) + i64(delta_minutes) * 60
     var day_carry: i64 = 0
     var sec_in_day := total_sec
@@ -1095,7 +1050,7 @@ ShiftCivilMinutes(
         day_carry = (sec_in_day - 86_399) / 86_400
         sec_in_day = sec_in_day - day_carry * 86_400
     }
-    d := CivilFromDays(base_days + day_carry)
+    d := try SqlDateFromDays(base.Days() + day_carry)
     return (
         date: d,
         hour: Trunc[u8](sec_in_day / 3600),

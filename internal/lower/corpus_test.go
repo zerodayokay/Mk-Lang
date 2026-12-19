@@ -1,9 +1,9 @@
 // Why: the MIR validator must pass on every lowered body of the corpus.
-// What: TestCorpusLowersAndValidates and its helpers (corpusUnits,
-// lowerUnitsJudged, whyUnbuilt, noEvaluator, noGenerator).
-// How: every verdict-ok block of doc/*.md and the programs fizz.mk and wc.mk
-// are checked with the corpus prelude, and every unit check accepts is
-// lowered with Validate on.
+// What: TestCorpusLowersAndValidates, TestCountWordLowers,
+// TestEntryProgramLowers and their helpers.
+// How: every verdict-ok block of doc/*.md and the programs fizz.mk, wc.mk
+// and collentry.mk are checked with the corpus prelude and lowered with
+// Validate on.
 
 package lower
 
@@ -37,13 +37,18 @@ func corpusUnits(t testing.TB) []corpusUnit {
 		}
 	}
 	for _, p := range []string{"fizz.mk", "wc.mk"} {
-		data, err := os.ReadFile(filepath.Join("..", "..", "tests", "programs", p))
-		if err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, corpusUnit{key: "programs/" + p, src: strings.ReplaceAll(string(data), "\r\n", "\n"), bin: true})
+		out = append(out, corpusProgram(t, p))
 	}
 	return out
+}
+
+func corpusProgram(t testing.TB, p string) corpusUnit {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "tests", "programs", p))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return corpusUnit{key: "programs/" + p, src: strings.ReplaceAll(string(data), "\r\n", "\n"), bin: true}
 }
 
 // lowerUnitsOf checks and lowers every unit of b that check accepts; it
@@ -277,6 +282,64 @@ func TestCorpusLowersAndValidates(t *testing.T) {
 			continue
 		}
 		t.Errorf("%s", s)
+	}
+}
+
+func lowerCorpusUnit(t *testing.T, u corpusUnit) *lowered {
+	t.Helper()
+	w, b, ok := corpusWorld(t, corpusPrelude(t), testPrelude(t), u)
+	if !ok {
+		t.Fatalf("%s: %s", u.key, whyUnbuilt(w, b))
+	}
+	return lowerModule(t, w, b)
+}
+
+// TestCountWordLowers requires the style example's own calls. The test
+// prelude alone contributes bodies even if CountWord hits a pending ICE.
+func TestCountWordLowers(t *testing.T) {
+	t.Parallel()
+	for _, u := range corpusUnits(t) {
+		if !strings.HasPrefix(u.key, "style.md:") || !strings.Contains(u.src, "\nCountWord(") {
+			continue
+		}
+		l := lowerCorpusUnit(t, u)
+		body := l.body("CountWord")
+		for _, c := range []struct {
+			fn, result string
+			fallible   bool
+		}{
+			{"Map:Entry", "MapEntry[str, int]", false},
+			{"MapEntry:Value", "?mut int", false},
+			{"Arena:Dup", "str", true},
+			{"MapEntry:Insert", "mut int", true},
+		} {
+			call := onlyCall(t, l, "CountWord", "std.core."+c.fn)
+			if got := l.w.tab.TypeString(body.PlaceType(call.Dest), nil); got != c.result {
+				t.Errorf("%s result is %s, want %s", c.fn, got, c.result)
+			}
+			if call.HasErr != c.fallible || call.HasErr && call.Err.Kind != mir.EdgeTry {
+				t.Errorf("%s: want try edge %v:\n%s", c.fn, c.fallible, l.print("CountWord"))
+			}
+		}
+		return
+	}
+	t.Fatal("no verdict-ok CountWord example in doc/style.md")
+}
+
+// The collentry seed also exercises the heap and text entries and an
+// open key type. Require each caller to reach MIR with its own entry.
+func TestEntryProgramLowers(t *testing.T) {
+	t.Parallel()
+	l := lowerCorpusUnit(t, corpusProgram(t, "collentry.mk"))
+	for _, c := range []struct{ body, table string }{
+		{"ArenaMap", "Map"},
+		{"Count", "HeapMap"},
+		{"History", "HeapMap"},
+		{"Maps", "HeapMap"},
+		{"Maps", "TextMap"},
+	} {
+		onlyCall(t, l, c.body, "std.core."+c.table+":Entry")
+		onlyCall(t, l, c.body, "std.core."+c.table+"Entry:Insert")
 	}
 }
 

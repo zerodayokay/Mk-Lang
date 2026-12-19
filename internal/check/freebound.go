@@ -84,6 +84,7 @@ var releaseRows = []releaseRow{
 	{"std.core", "Map", "Ensure", []int{0, 1}, "K V", false, []string{"HeapMap"}, false},
 	{"std.core", "Map", "Replace", []int{0, 1}, "K V", false, []string{"HeapMap"}, true},
 	{"std.core", "MapEntry", "Insert", []int{0, 1}, "K V", false, []string{"HeapMap"}, true},
+	{"std.coll", "IndexMapEntry", "Insert", []int{0, 1}, "K V", false, []string{"HeapIndexMap"}, true},
 	{"std.core", "Map", "Remove", []int{0}, "K", false, nil, false},
 	{"std.coll", "BTree", "Set", []int{0, 1}, "K V", false, []string{"HeapBTree"}, false},
 	{"std.coll", "BTree", "Ensure", []int{0, 1}, "K V", false, []string{"HeapBTree"}, false},
@@ -193,6 +194,9 @@ func (u *unit) releaseBound(r *releaseRow, item types.ItemID, at source.Span, g 
 		return // no protocol before std.core declares Free
 	}
 	fixed := false // one fix per call, on its first E0701
+	// Set and Ensure judge K before V. Replace returns the old value
+	// but still releases the incoming key on a hit.
+	badKey := false
 	for k, slot := range r.slots {
 		if slot >= len(g) || g[slot].IsConst {
 			continue
@@ -225,17 +229,20 @@ func (u *unit) releaseBound(r *releaseRow, item types.ItemID, at source.Span, g 
 			}
 			why += ", since its element `" + es + "` " + ew + " and not `Free`"
 		}
+		pn := "T"
+		if params := strings.Fields(r.names); k < len(params) {
+			pn = params[k]
+		}
+		key := pn == "K" && r.free && slices.Contains(r.alts, "Replace")
 		msg := "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would drop it"
-		if r.stores {
+		if key {
+			msg = "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would drop the incoming key on a hit"
+		} else if r.stores {
 			msg = "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would store it in arena memory, which the arena frees without consuming it"
 		} else if r.method == "Set" {
 			msg = "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would drop the value it replaces"
 		} else if r.method == "Ensure" {
 			msg += " when the key is present"
-		}
-		pn := "T"
-		if params := strings.Fields(r.names); k < len(params) {
-			pn = params[k]
 		}
 		d := diag.New(diag.E0701, at, msg).Text("param", pn).Text("bound", bound).Text("type", ts)
 		if es != "" {
@@ -254,8 +261,13 @@ func (u *unit) releaseBound(r *releaseRow, item types.ItemID, at source.Span, g 
 			fixed = true
 			d.Fix(diag.Fix{Class: diag.Compiles, Edits: []diag.Edit{{Span: at, Text: "FreeEmpty"}}, Why: ReleaseFreeEmptyWhy})
 		}
-		for _, a := range r.alts {
-			d.Alt(a)
+		if key {
+			d.Alt("use a non-linear key or implement Free for the key type")
+			badKey = true
+		} else if !badKey {
+			for _, a := range r.alts {
+				d.Alt(a)
+			}
 		}
 		u.b.Diags = append(u.b.Diags, d)
 	}

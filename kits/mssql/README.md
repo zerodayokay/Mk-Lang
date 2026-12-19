@@ -106,6 +106,35 @@ _ = try conn.Exec(a, io, "INSERT INTO items VALUES (@p1, @p2, @p3, @p4, @p5)", &
 | `DATETIME` / `DATETIME2` | `Param.DateTime2(SqlDateTime2)` | `DateTime2`, `DateTime2Opt` |
 | `DATETIMEOFFSET` | `Param.DateTimeOffset(SqlDateTimeOffset)` | `DateTimeOffset`, `DateTimeOffsetOpt` |
 
+### Calendar dates and timestamps
+
+The date codecs use [`time.CivilDate`](../../doc/std/time.md#calendar-days) internally. The public `SqlDate` and timestamp fields keep their SQL Server ranges. Calendar conversion takes constant time and allocates nothing. Writing the resulting bytes can still grow the caller's buffer.
+
+- [`DATE`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/date-transact-sql), `DATETIME2` and `DATETIMEOFFSET` use a three-byte count from 0001-01-01 through 9999-12-31. Invalid dates and out-of-range wire counts fail with `Protocol`.
+- [`DATETIMEOFFSET`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/datetimeoffset-transact-sql) carries UTC on the wire and exposes local fields plus a signed offset in minutes. The adapter checks the date on both sides of the shift. An offset outside −840 through +840 minutes, invalid local clock fields or a shift past either year boundary fails with `Protocol`.
+- [TDS time fields](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tds/786f5b8a-f87d-4980-9070-b9b7274c681d) in `TIME`, `DATETIME2` and `DATETIMEOFFSET` take three bytes at scales 0–2, four at 3–4 and five at 5–7. A non-null value must have the matching width and represent a time before midnight at the end of the day. A malformed response returns `Protocol` and marks the connection broken.
+- [`DATETIME`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/datetime-transact-sql) counts signed days from 1900-01-01 and accepts dates from 1753-01-01 through 9999-12-31. `SMALLDATETIME` uses the same epoch with an unsigned 16-bit day count. The driver checks that the time is below 25,920,000 ticks of 1/300 second for `DATETIME` or 1,440 whole minutes for `SMALLDATETIME`, including nullable columns. A non-null [nullable legacy timestamp](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tds/ce3183a6-9d89-47e8-a02f-de5a1a1303de) must match its declared width of four or eight bytes.
+
+For outgoing timestamps, hours run from 0 through 23, minutes and seconds from 0 through 59, and nanoseconds from 0 through 999,999,999. Invalid fields return `Protocol` before the request goes on the wire. Correct the parameter and retry on the same connection. The writer caps the scale at seven and drops fractional digits beyond the selected precision.
+
+### UUID parameters and nullable columns
+
+`ParseUuid` requires the `8-4-4-4-12` hyphenated layout with hex digits in either case. It returns 16 network-order bytes without allocation, or `Protocol` on malformed input. `FormatUuid` writes the lowercase grouped spelling into the caller's arena or returns `OutOfMemory`.
+
+Use [`uuid.Uuid`](../../doc/std/uuid.md) directly with the parameter and row APIs. They take and return the bytes in network order. The driver applies `SwapUuidEndian` to the first three fields at the TDS boundary. For an existing column, `UuidOpt` and `UuidStrOpt` return `none` for SQL `NULL` and preserve an all-zero UUID as a value. Both getters return `TypeMismatch` for a negative index or an index at or beyond `row.Len()`. A separate `IsNull` check returns true for an out-of-range index.
+
+```mk
+import mssql
+import std.uuid
+
+Manager(a: &Arena, io: Io, conn: mut mssql.Conn, employee: uuid.Uuid): mssql.Error!?uuid.Uuid {
+    params := [mssql.Param.Uuid(v: employee.Bytes())]
+    row := try conn.QueryOne(a, io, "SELECT manager_id FROM employees WHERE id = @p1", &params)
+    bytes := try row.UuidOpt(0) else return none
+    return some(uuid.FromBytes(bytes))
+}
+```
+
 ### Transactions and savepoints
 
 `Tx` is a `linear` handle that propagates SQL Server's `TransactionDescriptor` in `ALL_HEADERS` on every statement:

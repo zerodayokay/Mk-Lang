@@ -85,7 +85,6 @@ export nosuspend noalloc VolatileSlice.Len(&self): int {
 
 /// Returns a bounded subview covering `[offset, offset + len)`, borrowing
 /// from `self`. Panics with bounds code 2 if the range falls outside `self`.
-/// Callable only in `unsafe` (E1101).
 export VolatileSlice.Slice(&self, offset: int, len: int): VolatileSlice from self {
     if offset < 0 || len < 0 || offset > self.n || len > self.n - offset {
         BadRange("VolatileSlice.Slice: range out of bounds")
@@ -95,8 +94,7 @@ export VolatileSlice.Slice(&self, offset: int, len: int): VolatileSlice from sel
 
 /// Copies `dst.Len()` bytes from `self` starting at `offset` into `dst` using
 /// tear-safe relaxed atomic accesses (`raw.AtomicCopy`). Panics with bounds code
-/// 2 if `[offset, offset + dst.Len())` falls outside `self`. Callable only in
-/// `unsafe` (E1101).
+/// 2 if `[offset, offset + dst.Len())` falls outside `self`.
 export VolatileSlice.CopyIn(&self, offset: int, dst: mut []u8) {
     len := dst.Len()
     if offset < 0 || offset > self.n || len > self.n - offset {
@@ -110,8 +108,7 @@ export VolatileSlice.CopyIn(&self, offset: int, dst: mut []u8) {
 
 /// Copies `src.Len()` bytes from `src` into `self` starting at `offset` using
 /// tear-safe relaxed atomic accesses (`raw.AtomicCopy`). Panics with bounds code
-/// 2 if `[offset, offset + src.Len())` falls outside `self`. Callable only in
-/// `unsafe` (E1101).
+/// 2 if `[offset, offset + src.Len())` falls outside `self`.
 export VolatileSlice.CopyOut(&self, offset: int, src: []u8) {
     len := src.Len()
     if offset < 0 || offset > self.n || len > self.n - offset {
@@ -139,8 +136,7 @@ unsafe impl Share for SharedRegion {}
 /// `PageSize()`): sealed against shrinking (`F_SEAL_SHRINK`) via `memfd_create`
 /// on Linux, a pagefile section via `CreateFileMappingW` on Windows, or an
 /// immediately unlinked POSIX `shm_open` region on macOS.
-/// Fails with `Misaligned`, `OutOfMemory`, `Unsupported`, or `Os`. Callable only
-/// in `unsafe` (E1101).
+/// Fails with `Misaligned`, `OutOfMemory`, `Unsupported`, or `Os`.
 export SharedRegion.New(size: int): Error!SharedRegion {
     if size <= 0 || !Pages(size) {
         fail Misaligned
@@ -215,8 +211,7 @@ export SharedRegion.FromFile(f: &fs.File): Error!SharedRegion {
 
 /// Duplicates this region's descriptor into an `fs.File` suitable for
 /// `net.Stream.SendHandles` or `proc.Command.handles` on Linux and macOS.
-/// Fails with `Unsupported` on Windows and Nutshell. Callable only in `unsafe`
-/// (E1101).
+/// Fails with `Unsupported` on Windows and Nutshell.
 export SharedRegion.AsFile(&self): Error!fs.File {
     d := sys.VmShmDupFd(self.h)
     if d.err != core.SysErr.None {
@@ -236,12 +231,11 @@ export SharedRegion.AsFile(&self): Error!fs.File {
 
 /// Returns the underlying OS handle (`memfd` / `shm` descriptor on Unix, section
 /// `HANDLE` on Windows) while `SharedRegion` retains ownership until `Release`.
-/// Callable only in `unsafe` (E1101).
 export SharedRegion.Handle(&self): uint {
     return self.h
 }
 
-/// Returns the mapped byte size of the region. Callable only in `unsafe` (E1101).
+/// Returns the mapped byte size of the region.
 export SharedRegion.Size(&self): int {
     return self.n
 }
@@ -262,7 +256,7 @@ export SharedRegion.AsSharedBytes(&self): atomic.SharedBytes from self {
 }
 
 /// Unmaps the shared memory view and closes its OS handle. O(1) system calls;
-/// allocates nothing. Callable only in `unsafe` (E1101).
+/// allocates nothing.
 export SharedRegion.Release(self) {
     SharedRegion(base, n, h) := self
     unsafe "base and h were created or adopted for this linear SharedRegion alone" {

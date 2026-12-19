@@ -45,7 +45,8 @@
 ///
 /// Errors: a path with a "." or ".." segment, plain or percent-encoded, is
 /// Status(400) before any route is tried, since Request.path is never
-/// cleaned. When routes match the path with other methods only, it is
+/// cleaned. A malformed escape or invalid UTF-8 in a decoded parameter
+/// also gives Status(400). When only other methods match, the result is
 /// Status(405) with res's Allow field naming them; when none matches, it
 /// is Status(404).
 export Dispatch[C](
@@ -285,14 +286,14 @@ SegEq(lit: str, seg: str): bool {
 
 // Unescape is s with each %HH decoded (RFC 3986 2.1), a copy in a even
 // when it holds no "%", so a param's value holds no loan of the request.
-// ReadRequest refuses a malformed escape, so every "%" is
-// followed by two hex digits; a decoded value that is not UTF-8 is
-// Status(400).
+// Callers can construct a Request without using ReadRequest. Validate
+// escape widths before calculating the decoded length.
 Unescape(a: &Arena, s: str): Error!str from a {
     b := s.AsBytes()
     var pct := 0
     for i in 0..b.Len() {
         if b[i] == 0x25 {
+            CheckEscape(b, i, b.Len(), 0) else fail Status(code: 400)
             pct += 1
         }
     }
@@ -303,13 +304,10 @@ Unescape(a: &Arena, s: str): Error!str from a {
     var i := 0
     var o := 0
     for i < b.Len() {
-        if b[i] == 0x25 && i + 2 < b.Len() && HexVal(b[i + 1]) >= 0 && HexVal(b[i + 2]) >= 0 {
+        if b[i] == 0x25 {
             out[o] = Trunc[u8](HexVal(b[i + 1]) * 16 + HexVal(b[i + 2]))
             i += 3
         } else {
-            if b[i] == 0x25 {
-                fail Status(code: 400)
-            }
             out[o] = b[i]
             i += 1
         }
