@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `tools/bench` checks repeated map keys and fragmented CSV imports at three sizes each. The price-ranking rows now run more repetitions at their full size.
 - `tools/bench resources` compares the release programs from two saved resource runs under the machine lock, with paired intervals and output checks for every repetition.
 - `tools/stdprofile resources` checks deterministic allocation and work limits against verified outputs. `history` compares compatible runs and symbol counts. `sample` records Linux user-space CPU profiles for the same inputs.
 - `std.mem.Counting.Totals()` reports allocation attempts, growing resize attempts and cumulative bytes granted. Growth adds only the extra bytes. The counters saturate independently of live and peak usage.

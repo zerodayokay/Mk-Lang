@@ -1,0 +1,25 @@
+{
+  "name": "csvread",
+  "table": "idiomatic",
+  "std": ["std.text.Source", "std.csv.Records.Next", "std.csv.Record.Field"],
+  "algorithm": "Generate an in-memory CSV ledger, cap the bytes returned by each read and ingest every row. Check all three decoded fields before advancing. Repeat with a fresh reader over the same data.",
+  "overflow": "wraps",
+  "sources": {
+    "mk": "mk",
+    "go": "testdata/csvread.go",
+    "cs": "csvread.cs"
+  },
+  "skip": {
+    "mk-wrap": "The input generator and checksum already wrap.",
+    "c": "C has no standard CSV reader.",
+    "rust": "The csv crate is outside the Rust standard library.",
+    "zig": "Zig has no matching standard CSV reader."
+  },
+  "variants": [
+    {"name": "tiny", "args": ["12", "1", "840000", "17"], "quick": ["12", "1", "2", "17"], "checksum": "1307686800000", "quick_checksum": "3113540"},
+    {"name": "short", "args": ["2048", "67", "6144", "17"], "quick": ["2048", "67", "2", "17"], "checksum": "1261448547975389184", "quick_checksum": "410627782544072"},
+    {"name": "large", "args": ["131072", "4096", "112", "17"], "quick": ["131072", "4096", "2", "17"], "checksum": "12977896129261305904", "quick_checksum": "1878778866032304714"}
+  ],
+  "no_counts": "The libraries refill and scan differently. Both check record and field counts. The positional checksum covers the bytes of every decoded field.",
+  "notes": ["The source returns at most the given number of bytes, including splits within quotes, UTF-8 and line endings. Input preparation is included once per process. No file access is measured.", "Mk reuses a 16 KiB record buffer and a 4 KiB reader buffer within a pass. Go enables ReuseRecord. C# uses TextFieldParser and converts strings back to UTF-8 for the checksum. No program retains fields between rows."]
+}

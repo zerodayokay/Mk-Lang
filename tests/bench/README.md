@@ -235,6 +235,14 @@ Binary trees and `sortints` are `same` rows only, and `hashmap`, `wordfreq` (whi
 - **Concurrency rows.** `spawn`, `chan` and `http` are about concurrency, so they are not pinned to one CPU: `bench.json` `concurrency` gives the affinity mask every program of the row inherits (`tools/bench` sets its own affinity to it for that row's cells), the thread count (`GOMAXPROCS` and `MK_CARRIERS`, set in the program's environment) and each language's model, which `RESULTS.md` prints beside each cell ("tasks", "goroutines", "OS threads"). Only languages whose std has the facility have a cell: `spawn` has Mk tasks and goroutines (C, Rust and Zig have OS threads only, and 1 M of them cannot be created on Windows); `chan` has Mk, Go and Rust's `mpsc` over two OS threads, labelled threads.
 - **Inputs.** Text, logs, JSON and gzip files come from `tools/bench gen` kinds `words`, `log`, `json` and `gzip` (`tools/bench/gen.go`), the rest from splitmix64 inside the programs. The `app` table's kinds (`tree`, `jsonl`, `mixed`, `zlib`) are in "Applications".
 
+For workloads with more than one input shape, [mapentry](idiomatic/mapentry) changes the hit rate while interning event IDs, [csvread](idiomatic/csvread) limits the bytes returned per read and [topk](idiomatic/topk) changes the requested prefix of a price table. Each quick input retains the distribution and reduces the number of repetitions. To check their outputs without publishing results, run the following from the repository root.
+
+```sh
+go run ./tools/bench verify mapentry-hot mapentry-mixed mapentry-distinct
+go run ./tools/bench verify csvread-tiny csvread-short csvread-large
+go run ./tools/bench verify topk-tiny topk-book topk-deep topk-wide
+```
+
 - **The http row** is a server, so it has its own spec (`idiomatic/http/http.json`) and measurement, `tools/bench http [-full] [-publish]`: Mk `std.http.Serve` (tasks, `MK_CARRIERS=8`), Go `net/http` and Zig `std.http.Server` under tools/bench's load generator, 1,000 keep-alive connections, 5 s warm-up and 30 s measured, the server on CPUs 0 to 7 and the generator on 8 to 15, req/s, p50 and p99, every response checked; C and Rust "no std HTTP" (its README). Results go to `results/<date>/http/` and their own section of RESULTS.md.
 
 Rows: `wordfreq`, `hashmap`, `sort`, `sortstable`, `sortstr`, [`topk`](idiomatic/topk/README.md), `closuresort`, `fmt`, `json`, `regex`, `gzip`, `spawn`, `chan`, and `http`; and the std rows `search`, `listpush`, `mapiter`, `strops-find`, `strops-split`, `strops-replace` (its Mk cell on `str.Replace`), `bufwrite`, `alloc-small`, `arena-reset`, `casemap`, `mutex`, `timers` and `json-small`. The idiomatic rows under `tests/bench-lanes/` (hashes, maps and collections) use the same table name and are read the same way.

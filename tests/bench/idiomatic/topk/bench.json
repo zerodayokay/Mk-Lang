@@ -4,9 +4,9 @@
   "std": ["std.core.Slice.TopK"],
   "algorithm": "Rank price levels by volume descending and price ascending. Copy each of five distributions per round, partially sort in place and checksum the ordered prefix.",
   "overflow": "wraps",
-  "args": ["257", "3", "200000", "7"],
+  "args": ["257", "3", "1000000", "7"],
   "quick": ["257", "3", "2", "7"],
-  "checksum": "6042111339107270912",
+  "checksum": "11763812621826802944",
   "quick_checksum": "3380835046658792",
   "sources": {
     "mk": "mk",
@@ -20,10 +20,10 @@
     "cs": "OrderBy and Take yield a separate sequence instead of partitioning the input span in place"
   },
   "variants": [
-    {"name": "tiny", "args": ["6", "3", "4000000", "7"], "quick": ["6", "3", "2", "7"], "checksum": "1253422365263712256", "quick_checksum": "1928311466885280"},
-    {"name": "book", "args": ["257", "3", "200000", "7"], "quick": ["257", "3", "2", "7"], "checksum": "6042111339107270912", "quick_checksum": "3380835046658792"},
-    {"name": "deep", "args": ["65537", "3", "768", "7"], "quick": ["65537", "3", "2", "7"], "checksum": "3891133168311518208", "quick_checksum": "10133159292477912"},
-    {"name": "wide", "args": ["65537", "65536", "64", "7"], "quick": ["65537", "65536", "2", "7"], "checksum": "314976528035122816", "quick_checksum": "1739225273411368052"}
+    {"name": "tiny", "args": ["6", "3", "20000000", "7"], "quick": ["6", "3", "2", "7"], "checksum": "6267111826318561280", "quick_checksum": "1928311466885280"},
+    {"name": "book", "args": ["257", "3", "1000000", "7"], "quick": ["257", "3", "2", "7"], "checksum": "11763812621826802944", "quick_checksum": "3380835046658792"},
+    {"name": "deep", "args": ["65537", "3", "3840", "7"], "quick": ["65537", "3", "2", "7"], "checksum": "1008921767848039424", "quick_checksum": "10133159292477912"},
+    {"name": "wide", "args": ["65537", "65536", "320", "7"], "quick": ["65537", "65536", "2", "7"], "checksum": "1574882640175614080", "quick_checksum": "1739225273411368052"}
   ],
   "no_counts": "The libraries use different algorithms. The positional checksum covers every selected volume and price, including the tie at the cutoff.",
   "notes": [
