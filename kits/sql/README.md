@@ -130,6 +130,48 @@ database schema.
 Validation and hashing take linear time in statements and bytes and
 use constant auxiliary space. Reading the suffix costs O(1).
 
+### Apply migrations on SQLite
+
+Use `gen sql.SQLiteMigrations(sqlite.Db, sqlite.Error)` in a module that
+imports [SQLite](../sqlite/README.md). This emits the following function
+in that module. Both the bundled Kit and an application's
+`import sqlite = std.db.sqlite` work.
+
+```mk
+export MigrateSQLite(
+    a: &Arena, io: Io, db: &sqlite.Db, plan: []sql.Migration,
+): sql.MigrationError | sqlite.Error!int
+```
+
+Pass an exclusively held writer in autocommit mode and a trusted plan.
+Reserve `main.mk_migrations` for the version, name and digest. A single
+immediate transaction checks installed stamps, applies the remaining
+statements with `PrepareStrict`, binds each new stamp and checks the
+resulting history again before committing changes. Each string must be
+one complete statement. Use the driver's other operations for transaction
+control and connection settings. The return value counts applied changes.
+
+History is read in version order using one row arena. The maximum copied
+name plus digest per stored row is 4,128 bytes. Verification and hashing
+are linear in the plan and stamps, in addition to database work. Result
+rows from migration statements are stepped through and discarded. The
+adapter releases scratch storage on every exit.
+
+- `InTransaction` leaves a caller's existing transaction untouched.
+- `InvalidStamp(index)` reports an oversized name (over 4,096 bytes),
+  a stored row with invalid storage or length, or a missing stamp after
+  insertion.
+- `Conflict` reports drift as above. SQLite errors, including cancellation
+  and storage failures, retain their driver error types.
+- Failure after beginning triggers a rollback with cancellation masked.
+  `RollbackFailed` means the connection is still in a transaction. Stop
+  using that connection or pool. Reopen and verify history after a commit
+  failure to determine whether a change became durable.
+
+The [register example](../../tests/programs/sqlite_offline) upgrades an
+existing table to include FTS5, tests a suppressed history write, cancels
+reads and checks both the table and index after simulated power loss.
+
 ## Fixtures and checks
 
 `try sql.Fixture.New(columns, cells)` borrows row-major values. It rejects

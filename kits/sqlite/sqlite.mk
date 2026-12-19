@@ -4,7 +4,7 @@
 //
 // What: re-exports of every public type, error, constant, and entry point from
 // std.db.sqlite (Db, Stmt, WalPool, WalConn, WalOptions, DefaultWalOptions,
-// SyncMode, ValueKind, Error, Sqlite, Busy, Misuse, Open, OpenReadOnly,
+// SyncMode, ValueKind, Error, Sqlite, Busy, Misuse, Interrupted, Initialize, Open, OpenReadOnly,
 // OpenWalPool).
 //
 // How: pure type aliases and thin forwarding wrappers over std.db.sqlite, with
@@ -48,12 +48,22 @@ export type Busy = db.Busy
 /// SQLITE_MISUSE: invalid interface use, empty Prepare, or in-memory WalPool.
 export type Misuse = db.Misuse
 
+/// A step limit, time limit or explicit interrupt stopped the query.
+export type Interrupted = db.Interrupted
+
 /// Every failure of SQLite operations.
 export type Error = db.Error
 
 /// Default WalPool configuration (4 readers, Normal sync, 5000 ms busy timeout,
 /// foreign_keys enabled).
 export const DefaultWalOptions: WalOptions = db.DefaultWalOptions
+
+/// Install Mk's SQLite callbacks before any foreign extension initializes
+/// the library. Open already does this. The first result is shared across
+/// the process, including failures. O(1) after initialization.
+export Initialize(): Error!void {
+    try db.Initialize()
+}
 
 /// Opens the database file at path for reading and writing, creating it when
 /// missing; "" or ":memory:" opens an in-memory database.
@@ -108,6 +118,14 @@ export IsOutOfMemory(e: Error): bool {
 export IsCanceled(e: Error): bool {
     return match e {
         Canceled { true }
+        _ { false }
+    }
+}
+
+/// Report a connection interruption separately from task cancellation.
+export IsInterrupted(e: Error): bool {
+    return match e {
+        db.Interrupted { true }
         _ { false }
     }
 }
