@@ -238,6 +238,7 @@ func TestCStd_LibcHeaders(t *testing.T) {
 		"string.h": "void *memcpy(void *, const void *, size_t);",
 		"stdlib.h": "int k_hook(int);",
 		"stdio.h":  "#define FILENAME_MAX 260",
+		"math.h":   "#define signbit(x) __builtin_signbit(x)",
 		"assert.h": "#ifdef NDEBUG",
 	} {
 		if !strings.Contains(h[file], want) {

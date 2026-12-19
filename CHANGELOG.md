@@ -19,6 +19,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- The generated C math header provides `signbit`, including for signed zero. Application-supplied SQLite 3.55.0 can use it with no modification to the amalgamation.
 - The SQL Server driver keeps a pending pool reset if packet allocation fails before a write. It rejects changes of packet type, data after the final result and failure flags without a server error.
 - SQL Server result sets no longer inherit a previous statement’s count. The driver rejects out-of-range totals, rows without descriptors and large values with inconsistent chunk lengths.
 - Redis readers account for delimiters at the largest byte limits. A failed encoding restores the previous request prefix. Skipped pushes release scratch immediately and a small prefetched suffix no longer pins an oversized buffer.

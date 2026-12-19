@@ -18,7 +18,7 @@ Read the [reference's section on unsafe code and C](../reference.md#14-unsafe-an
 |---|---|
 | `string.h` | `memchr`, `strlen`, `strchr`, `strrchr`, `strcmp`, `strncmp`, `strspn`, `strcspn`, and `memcpy`, `memmove`, `memset` and `memcmp`, which every Mk executable already contains |
 | `stdlib.h` | `malloc`, `calloc`, `realloc`, `free`, glibc's `malloc_usable_size`, and `__C_specific_handler`, which C's `__try`, `__except` and `__finally` need on Windows; it hands each call to ntdll's |
-| `math.h` | `fabs`, and the macros `INFINITY`, `NAN` and `HUGE_VAL` |
+| `math.h` | `fabs` and the macros `signbit`, `INFINITY`, `NAN` and `HUGE_VAL` |
 | `assert.h` | `assert`, which traps when it fails, since there is no `abort`; and `static_assert` |
 | `stdio.h` | `FILENAME_MAX` only |
 | `ctype.h`, `time.h` | Nothing: they exist so that C code which includes them compiles |
@@ -28,6 +28,7 @@ These are the functions sqlite needs when built with `SQLITE_OS_OTHER` ([std.db.
 - The allocator works over the process `Heap`. Every block is 16-aligned, `malloc(0)` returns a unique block, and `calloc` returns null when `count * size` overflows. Each block costs 16 bytes more than its size.
 - Every allocation failure is a null pointer. The allocator never panics, since a panic under a C frame aborts the process.
 - `memchr` is safe with a length that runs past the object when the object holds the byte.
+- `signbit(x)` evaluates a real floating-point argument once. It returns a nonzero integer when the sign bit is set, including for negative zero, negative infinity and negative NaNs. It uses the compiler intrinsic in constant time with no allocation or additional library dependency.
 - `strcmp` and `strncmp` compare bytes as `unsigned char`, as C requires. `fabs` clears the sign bit, so it also clears the sign of `-0` and of a negative NaN.
 
 ## C sources and archives

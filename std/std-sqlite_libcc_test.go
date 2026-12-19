@@ -104,6 +104,16 @@ int k_check(void) {
     /* fabs clears the sign bit */
     if (fabs(-2.5) != 2.5 || fabs(3.0) != 3.0) return 50;
     if (1.0 / fabs(neg_zero) < 0) return 51;
+    /* signbit includes -0, unlike comparison with zero. Check each
+       real type and a side effect on the argument. */
+    if (!signbit(neg_zero) || signbit(0.0) || signbit(fabs(neg_zero))) return 52;
+    if (!signbit(-INFINITY) || signbit(INFINITY)) return 53;
+    volatile double negative_nan = -__builtin_fabs(NAN);
+    if (!signbit(negative_nan) || signbit(fabs(negative_nan))) return 54;
+    if (!signbit(-2.0f) || signbit(1.0L) || !signbit(-0.0L)) return 55;
+    int i = 0;
+    double signs[] = {-1.0, 1.0};
+    if (!signbit(signs[i++]) || i != 1) return 56;
     return 0;
 }
 `

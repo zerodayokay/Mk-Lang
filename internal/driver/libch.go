@@ -210,6 +210,7 @@ func libcHeaders(protos []libcProto, osName string) map[string]string {
 		"stdlib.h": guard("stdlib.h", "#include <stddef.h>\n"+by["stdlib.h"]),
 		"string.h": guard("string.h", "#include <stddef.h>\n"+supportPackProtos+by["string.h"]),
 		"math.h": guard("math.h", by["math.h"]+
+			"#ifndef signbit\n#define signbit(x) __builtin_signbit(x)\n#endif\n"+
 			"#define INFINITY __builtin_inff()\n#define NAN __builtin_nanf(\"\")\n#define HUGE_VAL __builtin_huge_val()\n"),
 		"stdio.h": guard("stdio.h", "#include <stddef.h>\n#define FILENAME_MAX "+filenameMax+"\n"),
 		"ctype.h": guard("ctype.h", ""),
