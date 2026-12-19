@@ -4,6 +4,9 @@
 package lsp
 
 var surfaceDocs3 = map[string]surfaceDoc{
+	"atomic.SharedBytes.Load64":         {Module: "std.atomic", Lines: []string{"SharedBytes.Load64(&self, off: int, const o: Order): u64 requires o.CanLoad()"}},
+	"atomic.SharedBytes.Load8":          {Module: "std.atomic", Lines: []string{"SharedBytes.Load8(&self, off: int, const o: Order): u8 requires o.CanLoad()"}},
+	"atomic.SharedBytes.Store16":        {Module: "std.atomic", Lines: []string{"SharedBytes.Store16(&self, off: int, v: u16, const o: Order) requires o.CanStore()"}},
 	"atomic.SharedBytes.Store32":        {Module: "std.atomic", Lines: []string{"SharedBytes.Store32(&self, off: int, v: u32, const o: Order) requires o.CanStore()"}},
 	"atomic.SharedBytes.Store64":        {Module: "std.atomic", Lines: []string{"SharedBytes.Store64(&self, off: int, v: u64, const o: Order) requires o.CanStore()"}},
 	"atomic.SharedBytes.Store8":         {Module: "std.atomic", Lines: []string{"SharedBytes.Store8(&self, off: int, v: u8, const o: Order) requires o.CanStore()"}},
@@ -901,7 +904,4 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"log.Sink.Debug":                    {Module: "std.log", Lines: []string{"Sink.Debug[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void"}},
 	"log.Sink.Error":                    {Module: "std.log", Lines: []string{"Sink.Error[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void"}},
 	"log.Sink.Info":                     {Module: "std.log", Lines: []string{"Sink.Info[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void"}},
-	"log.Sink.Json":                     {Module: "std.log", Lines: []string{"Sink.Json(&self, io: Io, level: Level, msg: str, attrs: []Field): WriteError!void"}},
-	"log.Sink.Log":                      {Module: "std.log", Lines: []string{"Sink.Log[A: Fields[Format] + Plain](&self, io: Io, level: Level, const f: str, args: A): WriteError!void"}},
-	"log.Sink.Warn":                     {Module: "std.log", Lines: []string{"Sink.Warn[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void"}},
 }

@@ -12760,6 +12760,9 @@ Scalars.Next(mut self): ?char
 nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int
 Slice[T].Get(&self, i: int): ?&T
 Slice[T].GetMut(mut self, i: int): ?mut T
+Slice[T].Partition(mut self, const keep: fn(&T): bool): int
+Slice[T].SelectNth(mut self, i: int, const less: fn(&T, &T): bool): bool
+Slice[T].TopK(mut self, k: int, const less: fn(&T, &T): bool): int
 Slice[T].Sort(mut self, const less: fn(&T, &T): bool)
 Slice[T].SortStable(mut self, a: &Alloc, const less: fn(&T, &T): bool): OutOfMemory!void
 Slice[T].SortStableInPlace(mut self, const less: fn(&T, &T): bool)

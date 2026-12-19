@@ -4,6 +4,9 @@
 package lsp
 
 var surfaceDocs4 = map[string]surfaceDoc{
+	"log.Sink.Json":                     {Module: "std.log", Lines: []string{"Sink.Json(&self, io: Io, level: Level, msg: str, attrs: []Field): WriteError!void"}},
+	"log.Sink.Log":                      {Module: "std.log", Lines: []string{"Sink.Log[A: Fields[Format] + Plain](&self, io: Io, level: Level, const f: str, args: A): WriteError!void"}},
+	"log.Sink.Warn":                     {Module: "std.log", Lines: []string{"Sink.Warn[A: Fields[Format] + Plain](&self, io: Io, const f: str, args: A): WriteError!void"}},
 	"log.Sink.WithClock":                {Module: "std.log", Lines: []string{"Sink.WithClock(self, io: Io): Sink from self"}},
 	"log.Sink.WithFormat":               {Module: "std.log", Lines: []string{"Sink.WithFormat(self, format: LogFormat): Sink from self"}},
 	"log.Stderr":                        {Module: "std.log", Lines: []string{"log.Stderr(level: Level): Sink"}},
@@ -901,7 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"url.Url.Href":                      {Module: "std.url", Lines: []string{"Url.Href(&self): str from self"}},
 	"url.Url.Origin":                    {Module: "std.url", Lines: []string{"Url.Origin(&self, a: &Arena): OutOfMemory!str from a"}},
 	"url.Url.Password":                  {Module: "std.url", Lines: []string{"Url.Password(&self): str from self"}},
-	"url.Url.Path":                      {Module: "std.url", Lines: []string{"Url.Path(&self): str from self"}},
-	"url.Url.Port":                      {Module: "std.url", Lines: []string{"Url.Port(&self): ?u16"}},
-	"url.Url.Query":                     {Module: "std.url", Lines: []string{"Url.Query(&self): str from self"}},
 }

@@ -63,6 +63,7 @@ X,ts                                      bust the last trade
 - `First` finds the best price. `Ensure` finds or opens a price level in one descent and also updates the volume at a trade price. Price and volume queries use `RangeInclusive` so both ticks count even at the largest price.
 - Stop orders wait in two `coll.PriorityQueue`s; a `coll.Deque` work queue runs the stops a trade triggers before the next feed command.
 - Prices are integer ticks of 0.01, so no fill rounds. A checksum folds every fill, bust, refusal and the final book through FNV-1a, and is the same on every target and profile.
+- To report the busiest prices, the engine keeps up to twice the requested number of rows. At each cut, `SelectNth` puts the last qualifying row in place. The engine can then pass over quieter prices. `TopK` orders the final prefix by traded volume, with lower prices first on ties. The report asks for three rows.
 - The book file's rows use `gen csv.Codec` and the JSON report `gen json.Codec`. Every save writes a temporary file, syncs it and renames it over the old one.
 - The engine's heap comes through a `mem.Counting`, over a `mem.Fixed` when `--memory-limit` is given. Statistics run after the replay, with one task per bar over `ChunksMut`.
 
@@ -86,10 +87,12 @@ The standard-library lines this program uses, as `doc/reference.md` lists them; 
 nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int
 Slice[T].Get(&self, i: int): ?&T
 Slice[T].GetMut(mut self, i: int): ?mut T
+Slice[T].Partition(mut self, const keep: fn(&T): bool): int
+Slice[T].SelectNth(mut self, i: int, const less: fn(&T, &T): bool): bool
+Slice[T].TopK(mut self, k: int, const less: fn(&T, &T): bool): int
 Slice[T].Sort(mut self, const less: fn(&T, &T): bool)
 Slice[T].SortStable(mut self, a: &Alloc, const less: fn(&T, &T): bool): OutOfMemory!void
 Slice[T].Search[K](&self, key: &K, const less: fn(&T, &K): bool): int
-Slice[T].Swap(mut self, i: int, j: int)
 Slice[T].Reverse(mut self)
 Slice[T].Fill(mut self, x: T into self)
 Slice[T].CopyFrom(mut self, src: []T) *src into self
@@ -101,6 +104,9 @@ Slice[T].Chunks(&self, n: int): Chunks[T] from self
 Slice[T].ChunksMut(mut self, n: int): ChunksMut[T] from self
 Chunks[T].Next(mut self): ?[]T from self.xs
 ChunksMut[T].Next(mut self): ?mut []T from self.ptr
+List[T].Truncate(mut self, n: int)
+List[T].WithCapacity(a: &Arena, n: int): OutOfMemory!List[T]
+List[T].ShrinkToFit(mut self)
 Map[K, V].New(a: &Arena): Map[K, V]
 Map[K, V].NewKeyed(a: &Arena, key: HashKey): Map[K, V]
 Map[K, V].Get(&self, k: &K): ?&V

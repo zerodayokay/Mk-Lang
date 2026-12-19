@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `Slice.Partition`, `Slice.SelectNth` and `Slice.TopK` rearrange elements in place. Orderbook uses them to separate buy and sell fills and report its busiest price levels.
 - `coll.IndexMap` and `HeapIndexMap` support keyed construction, capacity reservation and entry lookups. Callers can probe with a borrowed key and copy it only on a miss. Iteration keeps insertion order.
 - `std.ascii` classifies letters and digits, reads hexadecimal digits and compares byte slices with ASCII case folding. The five operations also work at compile time.
 - `std.decimal` stores an exact signed coefficient with a scale of 0 through 18. It checks parsing, rounding, arithmetic and rescaling. Orderbook prices and the SQL Server money codec now use it.

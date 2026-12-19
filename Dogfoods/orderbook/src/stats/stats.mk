@@ -52,12 +52,10 @@ export struct Summary {
 /// O(len(fills)). O(n log n).
 export Summarize(a: &Arena, io: Io, fills: []book.Fill, per_bar: int): OutOfMemory!Summary from a {
     n := fills.Len()
-    var prices := try a.Slice[i64](n)
-    for i, f in fills {
-        prices[i] = f.price
-    }
     var sorted := try a.Slice[i64](n)
-    sorted.CopyFrom(prices[..])
+    for i, f in fills {
+        sorted[i] = f.price
+    }
     sorted.Sort(fn(x: &i64, y: &i64): bool { return *x < *y })
     vwap := Vwap(fills)
     var below := 0
@@ -70,9 +68,9 @@ export Summarize(a: &Arena, io: Io, fills: []book.Fill, per_bar: int): OutOfMemo
         p50: Percentile(sorted[..], 50),
         p90: Percentile(sorted[..], 90),
         p99: Percentile(sorted[..], 99),
-        vwap: vwap,
-        buy_vwap: buy_vwap,
-        sell_vwap: sell_vwap,
+        vwap,
+        buy_vwap,
+        sell_vwap,
         at_or_below_vwap: below,
         bars: try Bars(a, io, fills, per_bar),
         sizes: try Sizes(a, fills),
@@ -87,9 +85,7 @@ export Percentile(sorted: []i64, p: int): ?i64 {
     }
     rank := (sorted.Len() * p + 99) / 100
     at := if rank == 0 { 0 } else { rank - 1 }
-    v := sorted.Get(at) else {
-        return none
-    }
+    v := sorted.Get(at) else return none
     return some(*v)
 }
 
@@ -114,13 +110,7 @@ SideVwaps(a: &Arena, fills: []book.Fill): OutOfMemory!(buy: ?i64, sell: ?i64) {
     defer scratch.Free()
     var xs := try scratch.Slice[book.Fill](fills.Len())
     xs.CopyFrom(fills)
-    var cut := 0
-    for i in 0..xs.Len() {
-        if xs[i].side == book.Side.Buy {
-            xs.Swap(i, cut)
-            cut += 1
-        }
-    }
+    cut := xs.Partition(fn(f: &book.Fill): bool { return f.side == book.Side.Buy })
     (left, right) := xs.SplitAt(cut)
     return (buy: Vwap(left[..]), sell: Vwap(right[..]))
 }
@@ -146,7 +136,14 @@ Bars(a: &Arena, io: Io, fills: []book.Fill, per_bar: int): OutOfMemory!List[Bar]
     var at := 0
     for chunk in fills.Chunks(per_bar) {
         at += chunk.Len()
-        var bar := Bar(open: chunk[0].price, high: chunk[0].price, low: chunk[0].price, close: chunk[chunk.Len() - 1].price, volume: volumes[at - 1], trades: chunk.Len())
+        var bar := Bar(
+            open: chunk[0].price,
+            high: chunk[0].price,
+            low: chunk[0].price,
+            close: chunk[chunk.Len() - 1].price,
+            volume: volumes[at - 1],
+            trades: chunk.Len(),
+        )
         for f in chunk {
             if f.price > bar.high {
                 bar.high = f.price
@@ -159,9 +156,7 @@ Bars(a: &Arena, io: Io, fills: []book.Fill, per_bar: int): OutOfMemory!List[Bar]
     }
     n := bars.Len()
     if n >= 2 && bars[n - 1].trades * 2 < per_bar {
-        merge := bars.GetPair(n - 2, n - 1) else {
-            return bars
-        }
+        merge := bars.GetPair(n - 2, n - 1) else return bars
         (a: prev, b: last) := merge
         prev.high = if last.high > prev.high { last.high } else { prev.high }
         prev.low = if last.low < prev.low { last.low } else { prev.low }
@@ -205,7 +200,10 @@ Sizes(a: &Arena, fills: []book.Fill): OutOfMemory![]int from a {
 Accounts(a: &Arena, fills: []book.Fill): OutOfMemory!List[AccountRow] from a {
     var by := Map[u32, AccountRow].New(a)
     for f in fills {
-        sides := if f.side == book.Side.Buy { (buyer: f.taker.account, seller: f.maker.account) } else { (buyer: f.maker.account, seller: f.taker.account) }
+        sides := if f.side == book.Side.Buy { (
+            buyer: f.taker.account,
+            seller: f.maker.account,
+        ) } else { (buyer: f.maker.account, seller: f.taker.account) }
         (buyer, seller) := sides
         b := try by.Ensure(buyer, AccountRow(account: buyer, bought: 0, sold: 0, fills: 0))
         b.bought += f.qty
@@ -224,7 +222,10 @@ Accounts(a: &Arena, fills: []book.Fill): OutOfMemory!List[AccountRow] from a {
     }
     // Map order is unspecified: sort by account, then stably by volume.
     rows.Sort(fn(x: &AccountRow, y: &AccountRow): bool { return x.account < y.account })
-    try rows.SortStable(a.Alloc(), fn(x: &AccountRow, y: &AccountRow): bool { return x.bought + x.sold > y.bought + y.sold })
+    try rows.SortStable(
+        a.Alloc(),
+        fn(x: &AccountRow, y: &AccountRow): bool { return x.bought + x.sold > y.bought + y.sold },
+    )
     return rows
 }
 
@@ -238,9 +239,7 @@ export Rank(a: &Arena, rows: []AccountRow, account: u32): OutOfMemory!?int {
     if !ids.Has(&account) {
         return none
     }
-    at := ids.Index(&account) else {
-        return none
-    }
+    at := ids.Index(&account) else return none
     return some(at + 1)
 }
 
@@ -263,4 +262,23 @@ test "running totals turn quantities into cumulative volume" {
     var xs: [4]i64 = [1, 2, 3, 4]
     RunningTotal(mut xs[..])
     Assert(xs[3] == 10 && xs[0] == 1)
+}
+
+test "selection partitions a copy for the two side VWAPs" (sys: &System) {
+    fills := [
+        book.Fill(side: book.Side.Sell, price: 9, qty: 2, ..zero),
+        book.Fill(side: book.Side.Buy, price: 10, qty: 2, ..zero),
+        book.Fill(side: book.Side.Buy, price: 20, qty: 3, ..zero),
+        book.Fill(side: book.Side.Sell, price: 7, qty: 1, ..zero),
+        book.Fill(side: book.Side.Buy, price: 40, qty: 1, ..zero),
+    ]
+    (buy, sell) := try SideVwaps(sys.arena, fills[..])
+    Assert(buy.Must() == 20 && sell.Must() == 8)
+    Assert(fills[0].price == 9 && fills[4].price == 40)
+    empty := try SideVwaps(sys.arena, fills[..0])
+    Assert(empty.buy.IsNone() && empty.sell.IsNone())
+    first := try SideVwaps(sys.arena, fills[..1])
+    Assert(first.buy.IsNone() && first.sell.Must() == 9)
+    middle := try SideVwaps(sys.arena, fills[1..3])
+    Assert(middle.buy.Must() == 16 && middle.sell.IsNone())
 }

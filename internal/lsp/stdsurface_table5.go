@@ -4,6 +4,9 @@
 package lsp
 
 var surfaceDocs5 = map[string]surfaceDoc{
+	"url.Url.Path":                   {Module: "std.url", Lines: []string{"Url.Path(&self): str from self"}},
+	"url.Url.Port":                   {Module: "std.url", Lines: []string{"Url.Port(&self): ?u16"}},
+	"url.Url.Query":                  {Module: "std.url", Lines: []string{"Url.Query(&self): str from self"}},
 	"url.Url.Scheme":                 {Module: "std.url", Lines: []string{"Url.Scheme(&self): str from self"}},
 	"url.Url.Set":                    {Module: "std.url", Lines: []string{"Url.Set(&self, a: &Arena, part: Part, value: str): url.Error|OutOfMemory!Url from a"}},
 	"url.Url.Username":               {Module: "std.url", Lines: []string{"Url.Username(&self): str from self"}},

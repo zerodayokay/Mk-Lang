@@ -252,6 +252,44 @@ First(): int {
 - A `less` that needs context is a function literal that reads it, so there are no `With` forms ([Sort with a comparison that reads locals](../cookbook.md#sort-with-a-comparison-that-reads-locals)).
 - Sorting a slice that holds a float NaN leaves a permutation of its elements in an unspecified order, with no panic.
 
+### Partition and select a prefix
+
+These three operations borrow a sequence exclusively and rearrange it in place. They allocate nothing and keep every element, including a linear value in a `HeapList`. Each callback receives shared borrows of its arguments for that call. None of the operations is stable. To choose which tied records make the cut, include a tie-breaker such as price in the comparison.
+
+- `Partition(keep)` moves the elements that pass the test before the rest and returns their count. It tests each element once in unspecified order and makes at most `Len() / 2` swaps. Use `SplitAt` on the result to work with each group separately.
+- `SelectNth(i, less)` places the element that would be at index `i` after a sort. No element on the left is greater and no element on the right is smaller. Either side may be unsorted. An index outside `0..Len()` gives `false` and leaves the sequence unchanged. The partition steps together take O(n) work. If they exhaust their budget, heapsort on the remaining range bounds the worst case at O(n log n).
+- `TopK(k, less)` performs a partial sort. It puts the first `k` elements of that order at the front, sorted, and returns the length of this prefix. The rest stay in the sequence in unspecified order. A nonpositive `k` leaves the sequence unchanged and returns zero. A `k` at least `Len()` sorts the whole sequence. For positive `k`, the worst case is O(n log(k + 1)). It uses a heap in the prefix for up to half the elements and `Sort` for larger requests.
+
+For the two ranking operations, `less` must be a strict weak order, as for `Sort`. The following example finds the median and then the two largest readings. The comparison determines which end of the order comes first.
+
+```mk
+// verdict: ok
+export Main(sys: &System) {
+    var readings := [9, 1, 4, 2, 7]
+    mid := readings.Len() / 2
+    Assert(readings.SelectNth(mid, fn(x: &int, y: &int): bool { return *x < *y }))
+    Assert(readings[mid] == 4)
+    count := readings.TopK(2, fn(x: &int, y: &int): bool { return *x > *y })
+    Assert(count == 2 && readings[0] == 9 && readings[1] == 7)
+
+    cut := readings.Partition(fn(x: &int): bool { return *x % 2 == 0 })
+    (left: even, right: odd) := readings.SplitAt(cut)
+    Assert(even.Len() == 2 && odd.Len() == 3)
+}
+```
+
+End any borrow of an element before moving it.
+
+```mk
+// verdict: reject E0501
+First(): int {
+    var xs := [7, 3, 9]
+    before := xs.Get(0).Must()
+    _ = xs.TopK(2, fn(x: &int, y: &int): bool { return *x < *y }) // <- E0501
+    return *before
+}
+```
+
 ### Views into a slice
 
 - `SplitAt(i)` gives the two halves, both `mut`, and panics (code 2) unless `0 <= i <= Len()`.
@@ -4672,6 +4710,16 @@ export nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self
 
 The number of elements. O(1).
 
+### `Slice.Partition`
+
+```
+export Slice[T].Partition(mut self, const keep: fn(&T): bool): int
+```
+
+Moves elements for which keep returns true before the others and
+returns their count. Calls keep once per element, in unspecified order.
+Unstable. O(n) time, at most n/2 swaps. Allocates nothing.
+
 ### `Slice.Reverse`
 
 ```
@@ -4692,6 +4740,18 @@ element is not less than key, or Len() when there is none: the place
 where key goes to keep the slice sorted. On any other slice it returns
 some index from 0 to Len(). O(log n), at most ceil(log2(n + 1)) calls of
 less; allocates nothing and never panics.
+
+### `Slice.SelectNth`
+
+```
+export Slice[T].SelectNth(mut self, i: int, const less: fn(&T, &T): bool): bool
+```
+
+Places the element of zero-based rank i by less at i. No earlier
+element is greater and no later one is smaller. Returns false without
+changing the slice when i is out of range, true otherwise. Unstable.
+O(n) partition work, O(n log n) worst case including the fallback
+sort. Allocates nothing.
 
 ### `Slice.Sort`
 
@@ -4763,6 +4823,18 @@ export Slice[T].Swap(mut self, i: int, j: int)
 
 Exchanges elements i and j; i == j changes nothing. Panics (code 2)
 unless both are in 0..Len(). O(1).
+
+### `Slice.TopK`
+
+```
+export Slice[T].TopK(mut self, k: int, const less: fn(&T, &T): bool): int
+```
+
+Sorts the first k elements of the order given by less into the front
+of the slice. Returns the length of that prefix, zero for k <= 0 and
+Len() for k >= Len(). Keeps every other element in unspecified order.
+Unstable. O(n log(k + 1)) worst case for positive k, O(1) otherwise.
+Allocates nothing.
 
 ### `SliceIterMut`
 
