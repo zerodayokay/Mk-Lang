@@ -75,7 +75,47 @@ error NoUrl
 type OptionError = Usage | MissingValue | BadValue | NoUrl | OutOfMemory
 
 // the options that take a value, long and short spellings
-const ValueOptions: []str = ["-o", "--output", "-H", "--header", "-X", "--request", "-d", "--data", "--data-file", "-u", "--user", "--query", "--max-redirs", "--max-time", "--retry", "--retry-delay", "--fetch-limit", "--max-memory", "--decode", "--deny", "-b", "--cookies", "-c", "--cookie-jar", "--cacert", "--alpn", "--http2-window", "--time-cond", "--origin", "--tls-chain", "--tls-key", "--seed", "--udp-loss", "--fault", "--ws-send", "--ws-binary", "--ws-ping", "--ws-max", "--ws-protocol"]
+const ValueOptions: []str = [
+    "-o",
+    "--output",
+    "-H",
+    "--header",
+    "-X",
+    "--request",
+    "-d",
+    "--data",
+    "--data-file",
+    "-u",
+    "--user",
+    "--query",
+    "--max-redirs",
+    "--max-time",
+    "--retry",
+    "--retry-delay",
+    "--fetch-limit",
+    "--max-memory",
+    "--decode",
+    "--deny",
+    "-b",
+    "--cookies",
+    "-c",
+    "--cookie-jar",
+    "--cacert",
+    "--alpn",
+    "--http2-window",
+    "--time-cond",
+    "--origin",
+    "--tls-chain",
+    "--tls-key",
+    "--seed",
+    "--udp-loss",
+    "--fault",
+    "--ws-send",
+    "--ws-binary",
+    "--ws-ping",
+    "--ws-max",
+    "--ws-protocol",
+]
 
 NewOptions(a: &Arena): Options {
     return Options(
@@ -186,8 +226,11 @@ Set(o: mut Options, name: str, value: str into o, at: int): OptionError!void {
         "-C" | "--continue" { o.resume = true }
         "-L" | "--location" { o.follow = true }
         "-H" | "--header" {
-            colon := value.Find(":") else { fail BadValue(arg: at) }
-            try o.headers.Push(http.Header(name: value[..colon].Trim(), value: value[colon + 1..].Trim()))
+            colon := value.Find(":") else fail BadValue(arg: at)
+            try o.headers.Push(http.Header(
+                name: value[..colon].Trim(),
+                value: value[colon + 1..].Trim(),
+            ))
         }
         "-X" | "--request" { o.method = value }
         "-I" | "--head" { o.head = true }
@@ -297,7 +340,7 @@ const Faults: []str = ["connect-refused", "read-reset", "accept-denied"]
 
 // Count reads a non-negative decimal count.
 Count(value: str, at: int): BadValue!int {
-    n := value.ParseInt() else { fail BadValue(arg: at) }
+    n := value.ParseInt() else fail BadValue(arg: at)
     if n < 0 || n > 1000000000 {
         fail BadValue(arg: at)
     }
@@ -314,7 +357,7 @@ Seconds(value: str, at: int): BadValue!time.Duration {
             }
             time.Seconds(n)
         }
-        err(_) { time.ParseDuration(value) else { fail BadValue(arg: at) } }
+        err(_) { time.ParseDuration(value) else fail BadValue(arg: at) }
     }
     if d.Nanos() < 0 || d.Nanos() > time.Hours(24).Nanos() {
         fail BadValue(arg: at)

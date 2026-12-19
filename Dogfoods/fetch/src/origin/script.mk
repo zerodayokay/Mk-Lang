@@ -98,8 +98,8 @@ export Load(a: &Arena, io: Io, path: str): ScriptError!Script from a {
 
 NewRoute(method: str, path: str): Route from method, path {
     return Route(
-        method: method,
-        path: path,
+        method,
+        path,
         status: 200,
         headers: "",
         body: NoBytes,
@@ -118,13 +118,21 @@ NewRoute(method: str, path: str): Route from method, path {
 // Apply reads one directive line into r.
 // Every piece of rest stored into r is copied into a first, so r holds
 // loans of a alone.
-Apply(a: &Arena into r, io: Io, dir: str, r: mut Route, n: int, word: str, rest: str): ScriptError!void {
+Apply(
+    a: &Arena into r,
+    io: Io,
+    dir: str,
+    r: mut Route,
+    n: int,
+    word: str,
+    rest: str,
+): ScriptError!void {
     match word {
         "status" {
-            r.status = int(rest.ParseInt() else { fail BadLine(line: n) })
+            r.status = int(rest.ParseInt() else fail BadLine(line: n))
         }
         "header" {
-            colon := rest.Find(":") else { fail BadLine(line: n) }
+            colon := rest.Find(":") else fail BadLine(line: n)
             name := rest[..colon].Trim()
             value := rest[colon + 1..].Trim()
             prev := r.headers
@@ -138,7 +146,7 @@ Apply(a: &Arena into r, io: Io, dir: str, r: mut Route, n: int, word: str, rest:
         }
         "repeat" {
             (word: count, rest: unit) := SplitWord(rest)
-            times := count.ParseInt() else { fail BadLine(line: n) }
+            times := count.ParseInt() else fail BadLine(line: n)
             r.body = try Repeat(a, try Unescape(a, unit), times)
         }
         "gzip" {
@@ -148,10 +156,10 @@ Apply(a: &Arena into r, io: Io, dir: str, r: mut Route, n: int, word: str, rest:
             r.coding = Coding.Zlib
         }
         "cut" {
-            r.cut = rest.ParseInt() else { fail BadLine(line: n) }
+            r.cut = rest.ParseInt() else fail BadLine(line: n)
         }
         "cut-unranged" {
-            r.cut = rest.ParseInt() else { fail BadLine(line: n) }
+            r.cut = rest.ParseInt() else fail BadLine(line: n)
             r.cut_unranged = true
         }
         "stall" {
@@ -170,7 +178,7 @@ Apply(a: &Arena into r, io: Io, dir: str, r: mut Route, n: int, word: str, rest:
             r.websocket = true
         }
         "modified" {
-            r.modified = some(time.ParseHttpDate(rest) else { fail BadLine(line: n) })
+            r.modified = some(time.ParseHttpDate(rest) else fail BadLine(line: n))
         }
         _ {
             fail BadDirective(line: n)
@@ -192,7 +200,7 @@ DirOf(path: str): str {
 
 /// The first space-separated word of s and the trimmed rest.
 export SplitWord(s: str): (word: str, rest: str) {
-    i := s.Find(" ") else { return (word: s, rest: "") }
+    i := s.Find(" ") else return (word: s, rest: "")
     return (word: s[..i], rest: s[i + 1..].Trim())
 }
 
