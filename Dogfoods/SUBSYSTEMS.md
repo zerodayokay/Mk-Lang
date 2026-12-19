@@ -18,7 +18,7 @@ Each directory under `std/` belongs to one group, including its children. The `c
 | `numbers` | `big`, `math`, `simd` | `bigcalc`, `imgproc`, `tracer` | Exact bit limits, decimal output and image comparisons across odd widths. |
 | `text` | `text`, `encoding`, `regex` | `textkit`, `mgrep`, `ledgercheck` | Short reads, broken UTF-8, normalized keys and regular expressions. |
 | `formats` | `binary`, `csv`, `json`, `compress` | `ledgercheck`, `orderbook`, `pack`, `notes`, `kvd` | WAL and snapshot fields, CSV quote and length errors across refills, skipped JSON keys and compressed streams. |
-| `identity` | `crypto`, `hash`, `x509`, `tls` | `pack`, `bigcalc`, `fetch`, `relay`, `edgecache` | Reused Ed25519 verification keys, changed signatures and certificate trust at a fixed time. |
+| `identity` | `crypto`, `hash`, `uuid`, `x509`, `tls` | `pack`, `bigcalc`, `fetch`, `relay`, `edgecache` | Reused Ed25519 verification keys, changed signatures and certificate trust at a fixed time. The PostgreSQL and SQL Server Kit tests exercise UUID byte order. |
 | `network` | `net`, `quic`, `http`, `websocket`, `url` | `edgecache`, `chat`, `fetch`, `relay` | Cache privacy, conditional requests and framed captures. HTTP/2 and HTTP/3 also have direct module tests. |
 | `storage` | `fs`, `db` | `notes`, `kvd`, `recovery`, `pack` | Row budgets, extension startup, WAL recovery, torn records and sparse file changes. |
 | `scheduling` | `atomic`, `sync`, `task`, `rt`, `runtime`, `sim`, `time` | `recovery`, `raft`, `cron`, `chat` | Crashes between commits, cancellation, eight producers, timeouts and task scheduling. |

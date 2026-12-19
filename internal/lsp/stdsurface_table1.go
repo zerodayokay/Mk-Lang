@@ -100,6 +100,7 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"BTreeSetOpIter.Next":          {Module: "std.coll", Lines: []string{"BTreeSetOpIter[T].Next(mut self): ?&T from self.a, self.b"}},
 	"BadCost":                      {Module: "std.crypto", Lines: []string{"error BadCost"}},
 	"BadData":                      {Module: "std.time", Lines: []string{"error BadData"}},
+	"BadDigit":                     {Module: "std.uuid", Lines: []string{"error BadDigit(offset: int)"}},
 	"BadEncoding":                  {Module: "std.crypto", Lines: []string{"error BadEncoding"}},
 	"BadHost":                      {Module: "std.url", Lines: []string{"error BadHost"}},
 	"BadInput":                     {Module: "std.encoding", Lines: []string{"error BadInput(offset: int)"}},
@@ -107,6 +108,7 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"BadLength":                    {Module: "std.crypto", Lines: []string{"error BadLength"}},
 	"BadName":                      {Module: "std.time", Lines: []string{"error BadName"}},
 	"BadRequest":                   {Module: "std.http", Lines: []string{"error BadRequest(offset: int)"}},
+	"BadSeparator":                 {Module: "std.uuid", Lines: []string{"error BadSeparator(offset: int)"}},
 	"BadSignature":                 {Module: "std.x509", Lines: []string{"error BadSignature"}},
 	"BadTag":                       {Module: "std.crypto", Lines: []string{"error BadTag"}},
 	"BadUrl":                       {Module: "std.http", Lines: []string{"error BadUrl"}},
@@ -902,6 +904,4 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"Mutex.Lock":                   {Module: "std.sync", Lines: []string{"Mutex[T].Lock(&self, io: Io): Canceled!Guard[T]"}},
 	"Mutex.New":                    {Module: "std.sync", Lines: []string{"Mutex[T].New(x: T): Mutex[T]"}},
 	"Mux":                          {Module: "std.net", Lines: []string{"linear view struct Mux"}},
-	"Mux.Abandon":                  {Module: "std.net", Lines: []string{"Mux.Abandon(self)"}},
-	"Mux.Accept":                   {Module: "std.net", Lines: []string{"Mux.Accept(&self, io: Io, uni: bool, wait: bool): net.Error!?MuxStream"}},
 }

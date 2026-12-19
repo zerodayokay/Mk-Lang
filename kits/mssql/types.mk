@@ -12,6 +12,8 @@
 // Howard Hinnant's proleptic Gregorian day algorithms, and strict TypeMismatch
 // checking on Row accessors.
 
+import std.uuid
+
 // TDS 7.4 data type IDs (MS-TDS 2.2.5.4).
 const TdsNull: u8 = 0x1F
 const TdsImage: u8 = 0x22
@@ -737,65 +739,25 @@ export SwapUuidEndian(b: [16]u8): [16]u8 {
     ]
 }
 
-const HexLower: [16]u8 = [
-    b'0',
-    b'1',
-    b'2',
-    b'3',
-    b'4',
-    b'5',
-    b'6',
-    b'7',
-    b'8',
-    b'9',
-    b'a',
-    b'b',
-    b'c',
-    b'd',
-    b'e',
-    b'f',
-]
-
-/// Formats a 16-byte RFC 4122 UUID as lowercase `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` in a.
+/// Formats 16 network-order bytes as a lowercase grouped UUID in a.
+/// Allocates exactly 36 bytes or fails with OutOfMemory. O(1).
 export FormatUuid(a: &Arena, u: [16]u8): OutOfMemory!str from a {
-    var out := try a.Slice[u8](36)
-    var o := 0
-    for i in 0..16 {
-        if i == 4 || i == 6 || i == 8 || i == 10 {
-            out[o] = b'-'
-            o += 1
-        }
-        out[o] = HexLower[int(u[i] >> 4)]
-        out[o + 1] = HexLower[int(u[i] & 0x0F)]
-        o += 2
-    }
-    return str.From(out[..]) else return ""
+    out := try a.BytesUninit(uuid.TextLen)
+    return uuid.FromBytes(u).WriteText(out).Must()
 }
 
-/// Parses a standard hyphenated RFC 4122 UUID string (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`)
-/// into 16 big-endian bytes.
+/// Parses exactly 8-4-4-4-12 hex digits in either case with hyphens.
+/// Returns network-order bytes or fails with Protocol. O(1), no allocation.
 export ParseUuid(s: str): Error![16]u8 {
-    b := s.AsBytes()
-    if b.Len() != 36 || b[8] != b'-' || b[13] != b'-' || b[18] != b'-' || b[23] != b'-' {
-        fail Protocol(detail: "invalid UUID string format")
-    }
-    var out: [16]u8 = [0; 16]
-    var i := 0
-    var o := 0
-    for o < 16 {
-        if i == 8 || i == 13 || i == 18 || i == 23 {
-            i += 1
+    id := uuid.Parse(s) else e {
+        match e {
+            uuid.BadDigit(..) { fail Protocol(detail: "invalid hex digit in UUID") }
+            uuid.BadLength(..) | uuid.BadSeparator(..) {
+                fail Protocol(detail: "invalid UUID string format")
+            }
         }
-        hi := HexVal(b[i])
-        lo := HexVal(b[i + 1])
-        if hi < 0 || lo < 0 {
-            fail Protocol(detail: "invalid hex digit in UUID")
-        }
-        out[o] = Trunc[u8]((hi << 4) | lo)
-        i += 2
-        o += 1
     }
-    return out
+    return id.Bytes()
 }
 
 // --- Lossless 128-bit DECIMAL / NUMERIC / MONEY base-10 codec ---

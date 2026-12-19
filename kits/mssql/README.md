@@ -106,6 +106,24 @@ _ = try conn.Exec(a, io, "INSERT INTO items VALUES (@p1, @p2, @p3, @p4, @p5)", &
 | `DATETIME` / `DATETIME2` | `Param.DateTime2(SqlDateTime2)` | `DateTime2`, `DateTime2Opt` |
 | `DATETIMEOFFSET` | `Param.DateTimeOffset(SqlDateTimeOffset)` | `DateTimeOffset`, `DateTimeOffsetOpt` |
 
+### UUID parameters and nullable columns
+
+`ParseUuid` requires the `8-4-4-4-12` hyphenated layout with hex digits in either case. It returns 16 network-order bytes without allocation, or `Protocol` on malformed input. `FormatUuid` writes the lowercase grouped spelling into the caller's arena or returns `OutOfMemory`.
+
+Use [`uuid.Uuid`](../../doc/std/uuid.md) directly with the parameter and row APIs. They take and return the bytes in network order. The driver applies `SwapUuidEndian` to the first three fields at the TDS boundary. A nil UUID is a present value, while SQL `NULL` maps to `none`.
+
+```mk
+import mssql
+import std.uuid
+
+Manager(a: &Arena, io: Io, conn: mut mssql.Conn, employee: uuid.Uuid): mssql.Error!?uuid.Uuid {
+    params := [mssql.Param.Uuid(v: employee.Bytes())]
+    row := try conn.QueryOne(a, io, "SELECT manager_id FROM employees WHERE id = @p1", &params)
+    bytes := try row.UuidOpt(0) else return none
+    return some(uuid.FromBytes(bytes))
+}
+```
+
 ### Transactions and savepoints
 
 `Tx` is a `linear` handle that propagates SQL Server's `TransactionDescriptor` in `ALL_HEADERS` on every statement:

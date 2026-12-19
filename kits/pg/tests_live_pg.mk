@@ -11,6 +11,7 @@
 
 import std.atomic
 import std.time
+import std.uuid
 
 LivePoolWorker(h: &Heap, io: Io, pool: &Pool, wid: int, n_iters: int, ok_count: &atomic.AtomicInt) {
     var a := Arena.New(h) else return
@@ -53,7 +54,7 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
         "CREATE TEMP TABLE mk_all_types (id int4 PRIMARY KEY, b bool, s2 int2, i4 int4, i8 int8, f4 float4, f8 float8, txt text, raw bytea, u uuid, j json, jb jsonb, d date, ts timestamp, tstz timestamptz, num numeric(20,4), a4 int4[], a8 int8[], atxt text[], opt_null int4)",
     ).Must()
 
-    u_val := ParseUuid("550e8400-e29b-41d4-a716-446655440000").Must()
+    u_val := uuid.Parse("550e8400-e29b-41d4-a716-446655440000").Must()
     var raw_bytes: [4]u8 = [0xDE, 0xAD, 0xBE, 0xEF]
     var arr4: [3]i32 = [10, -20, 30]
     var arr8: [2]i64 = [1_000_000_000_000, -42]
@@ -71,7 +72,7 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
         Param.F64(v: 2.718281828459045),
         Param.Str(v: "hello postgres 🚀"),
         Param.Bytes(v: &raw_bytes),
-        Param.Uuid(v: u_val),
+        Param.Uuid(v: u_val.Bytes()),
         Param.Json(v: "{\"ok\":true}"),
         Param.Jsonb(v: "{\"k\":42}"),
         Param.Date(days: d_days),
@@ -111,6 +112,7 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
         Assert(row.Str(7).Must() == "hello postgres 🚀")
         got_raw := row.Bytes(a, 8).Must()
         Assert(got_raw.Len() == 4 && got_raw[0] == 0xDE && got_raw[3] == 0xEF)
+        Assert(uuid.FromBytes(row.Uuid(9).Must()).Eq(&u_val))
         Assert(row.UuidStr(a, 9).Must() == "550e8400-e29b-41d4-a716-446655440000")
         Assert(row.Str(10).Must() == "{\"ok\":true}")
         Assert(row.Str(11).Must() == "{\"k\": 42}" || row.Str(11).Must() == "{\"k\":42}")

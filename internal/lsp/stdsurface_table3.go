@@ -4,6 +4,16 @@
 package lsp
 
 var surfaceDocs3 = map[string]surfaceDoc{
+	"binary.Order.PutI16":               {Module: "std.binary", Lines: []string{"Order.PutI16(self, dst: mut []u8, at: int, x: i16): Bounds!void"}},
+	"binary.Order.PutI32":               {Module: "std.binary", Lines: []string{"Order.PutI32(self, dst: mut []u8, at: int, x: i32): Bounds!void"}},
+	"binary.Order.PutI64":               {Module: "std.binary", Lines: []string{"Order.PutI64(self, dst: mut []u8, at: int, x: i64): Bounds!void"}},
+	"binary.Order.PutU16":               {Module: "std.binary", Lines: []string{"Order.PutU16(self, dst: mut []u8, at: int, x: u16): Bounds!void"}},
+	"binary.Order.PutU32":               {Module: "std.binary", Lines: []string{"Order.PutU32(self, dst: mut []u8, at: int, x: u32): Bounds!void"}},
+	"binary.Order.PutU64":               {Module: "std.binary", Lines: []string{"Order.PutU64(self, dst: mut []u8, at: int, x: u64): Bounds!void"}},
+	"binary.Order.U16":                  {Module: "std.binary", Lines: []string{"Order.U16(self, src: []u8, at: int): Bounds!u16"}},
+	"binary.Order.U32":                  {Module: "std.binary", Lines: []string{"Order.U32(self, src: []u8, at: int): Bounds!u32"}},
+	"binary.Order.U64":                  {Module: "std.binary", Lines: []string{"Order.U64(self, src: []u8, at: int): Bounds!u64"}},
+	"binary.Writer":                     {Module: "std.binary", Lines: []string{"view struct Writer"}},
 	"binary.Writer.Bytes":               {Module: "std.binary", Lines: []string{"Writer.Bytes(mut self, src: []u8): Bounds!void"}},
 	"binary.Writer.New":                 {Module: "std.binary", Lines: []string{"Writer.New(data: mut []u8, order: Order): Writer from data"}},
 	"binary.Writer.Position":            {Module: "std.binary", Lines: []string{"Writer.Position(&self): int"}},
@@ -894,14 +904,4 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"math.RotateLeft16":                 {Module: "std.math", Lines: []string{"math.RotateLeft16(x: u16, n: int): u16"}},
 	"math.RotateLeft32":                 {Module: "std.math", Lines: []string{"math.RotateLeft32(x: u32, n: int): u32"}},
 	"math.RotateLeft64":                 {Module: "std.math", Lines: []string{"math.RotateLeft64(x: u64, n: int): u64"}},
-	"math.RotateLeft8":                  {Module: "std.math", Lines: []string{"math.RotateLeft8(x: u8, n: int): u8"}},
-	"math.RotateRight16":                {Module: "std.math", Lines: []string{"math.RotateRight16(x: u16, n: int): u16"}},
-	"math.RotateRight32":                {Module: "std.math", Lines: []string{"math.RotateRight32(x: u32, n: int): u32"}},
-	"math.RotateRight64":                {Module: "std.math", Lines: []string{"math.RotateRight64(x: u64, n: int): u64"}},
-	"math.RotateRight8":                 {Module: "std.math", Lines: []string{"math.RotateRight8(x: u8, n: int): u8"}},
-	"math.Round":                        {Module: "std.math", Lines: []string{"math.Round(x: f64): f64"}},
-	"math.RoundEven":                    {Module: "std.math", Lines: []string{"math.RoundEven(x: f64): f64"}},
-	"math.RoundEvenF32":                 {Module: "std.math", Lines: []string{"math.RoundEvenF32(x: f32): f32"}},
-	"math.RoundF32":                     {Module: "std.math", Lines: []string{"math.RoundF32(x: f32): f32"}},
-	"math.RoundToZero":                  {Module: "std.math", Lines: []string{"math.RoundToZero(x: f64): f64"}},
 }

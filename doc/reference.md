@@ -12589,6 +12589,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
 | `std.encoding.cjk` | `Lookup Gb18030 Gbk Big5 EucJp Iso2022Jp ShiftJis EucKr`, the multi-byte encodings, linked only into a binary that names them |
 | `std.url` | `Parse Url Host Part ParseQuery FormatQuery DomainToAscii DomainToUnicode Error` |
+| `std.uuid` | `Uuid TextLen FromBytes Parse ParseCompact BadLength BadSeparator BadDigit TooSmall` |
 | `std.websocket` | `Accept AcceptWith Dial Conn Options DefaultOptions Kind Message Error` |
 | `std.term` | `Open IsTerminal UseColor Term Std Event Key Mods Style Color Sanitize MoveTo Clear AltScreen ShowCursor BracketedPaste MouseCapture KittyKeys Error` |
 | `std.x509` | `Parse ParsePem Certificate Pool SystemRoots SystemPool Verify VerifyClient Error`, Experimental |
@@ -12694,6 +12695,7 @@ The [library guide](std/README.md) holds the conventions every module shares. Ea
 - [`std.time`](std/time.md), with `std.time.tzdata`
 - [`std.tls`](std/tls.md)
 - [`std.url`](std/url.md)
+- [`std.uuid`](std/uuid.md)
 - [`std.vm`](std/vm.md)
 - [`std.websocket`](std/websocket.md)
 - [`std.x509`](std/x509.md)
@@ -15175,6 +15177,25 @@ struct Codec {
 
 // std.encoding.cjk
 cjk.Lookup(label: str): encoding.UnknownLabel!encoding.Encoding
+
+// std.uuid
+struct Uuid {
+}
+
+const TextLen: int = 36
+error BadLength(want: int, got: int)
+error BadSeparator(offset: int)
+error BadDigit(offset: int)
+error TooSmall(got: int)
+uuid.FromBytes(octets: [16]u8): Uuid
+Uuid.Bytes(&self): [16]u8
+Uuid.IsNil(&self): bool
+uuid.Parse(s: str): BadLength|BadSeparator|BadDigit!Uuid
+uuid.ParseCompact(s: str): BadLength|BadDigit!Uuid
+Uuid.WriteText(&self, dst: mut []u8): TooSmall!str from dst
+Uuid.Eq(&self, other: &Uuid): bool
+Uuid.Hash(&self, h: mut Hasher)
+Uuid.Format(&self, w: mut Writer): WriteError!void
 
 // std.url. Url, Host and Error below are url.Url, url.Host and url.Error
 error BadUrl(offset: int)

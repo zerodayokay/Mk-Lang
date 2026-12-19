@@ -101,7 +101,23 @@ Every `Row` getter decodes both PostgreSQL binary wire format (requested automat
 | `numeric` | `1700` | `Param.Numeric(text)` | `Numeric(a, col)` (exact base-10000 binary or text) |
 | `int4[]` / `int8[]` / `text[]` | `1007` / `1016` / `1009` | `Param.I32Array`, `Param.I64Array`, `Param.StrArray` | `I32Array(a, col)`, `I64Array(a, col)`, `StrArray(a, col)` |
 
-`ParseUuid` reads 32 hexadecimal digits in either case, compact or grouped as `8-4-4-4-12`. Both forms accept a surrounding pair of braces. It returns 16 bytes by value without allocating. A missing digit or misplaced hyphen returns `Protocol`. The `Row.Uuid` getter reports malformed text as `TypeMismatch` for that column. `FormatUuid` writes the lowercase grouped spelling into the caller's arena.
+### UUID parameters and nullable columns
+
+`ParseUuid` reads 32 hexadecimal digits in either case, compact or grouped as `8-4-4-4-12`. Both forms accept a surrounding pair of braces. It returns 16 bytes by value without allocating. A missing digit or misplaced hyphen returns `Protocol`. The `Row.Uuid` getter reports malformed text as `TypeMismatch` for that column. `FormatUuid` writes the lowercase grouped spelling into the caller's arena or returns `OutOfMemory`.
+
+To keep an ID beyond the query arena's lifetime, copy its 16 network-order bytes into a [`uuid.Uuid`](../../doc/std/uuid.md). A nullable manager column can hold a nil UUID. Only SQL `NULL` maps to `none`.
+
+```mk
+import pg
+import std.uuid
+
+Manager(a: &Arena, io: Io, conn: mut pg.Conn, employee: uuid.Uuid): pg.Error!?uuid.Uuid {
+    params := [pg.Param.Uuid(v: employee.Bytes())]
+    row := try conn.QueryOne(a, io, "SELECT manager_id FROM employees WHERE id = $1", &params)
+    bytes := try row.UuidOpt(0) else return none
+    return some(uuid.FromBytes(bytes))
+}
+```
 
 ### Transactions & savepoints
 

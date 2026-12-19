@@ -10,7 +10,7 @@ The library has four layers. A module imports only from its own layer and the la
 
 | Layer | Modules | Needs |
 |---|---|---|
-| 0, core | `core` (the prelude types, interfaces, slices, `str`, `Cell`, `Format`), `math`, `simd`, `atomic`, `mmio`, `hash`, `binary`, `build` | Nothing: no allocator, no OS |
+| 0, core | `core` (the prelude types, interfaces, slices, `str`, `Cell`, `Format`), `math`, `simd`, `atomic`, `mmio`, `hash`, `binary`, `uuid`, `build` | Nothing: no allocator, no OS |
 | 1, memory | `mem` (allocators), `coll` (containers), `text` (`Text`, Unicode, formatting) | Layer 0, and a source of memory pages |
 | 2, system | `fs`, `net`, `time`, `proc`, `term`, `sync`, `log`, `dl`, `runtime`, `vm`, `linux`, `window`, `gpu`; the private `rt`, `sys` and `task` | Layer 1, and an OS |
 | 3, batteries | `http`, `json`, `crypto`, `compress`, `regex`, `cli`, `sim`, `db.sqlite`, `big`, `encoding`, `url`, `websocket`, `csv`, `x509`, `tls`, `quic`, `testing`, `libc`, `image` | Layer 2 |
@@ -329,6 +329,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.time.tzdata`](time.md#stdtimetzdata) | The time-zone database, embedded, linked only when named |
 | [`std.tls`](tls.md) | TLS client and server. Experimental |
 | [`std.url`](url.md) | Parsing and building URLs, query strings, internationalized domain names |
+| [`std.uuid`](uuid.md) | UUIDs in network order, strict grouped and compact parsers and caller-buffer formatting |
 | [`std.vm`](vm.md) | Virtual memory and shared regions. Code generation, handle adoption and file mapping require `unsafe` |
 | [`std.websocket`](websocket.md) | WebSocket client and server |
 | [`std.window`](window.md) | Native windows and their input events, on one window thread. Experimental |
