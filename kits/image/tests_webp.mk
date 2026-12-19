@@ -47,3 +47,22 @@ CheckAlphaFilter(a: &Arena, mode: int): image.Error!void {
         }
     }
 }
+
+// A 1 by 16 lossless image encoded by libwebp with a two-entry palette.
+const Narrow: [40]u8 = [
+    0x52, 0x49, 0x46, 0x46, 0x20, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    0x56, 0x50, 0x38, 0x4C, 0x14, 0x00, 0x00, 0x00, 0x2F, 0x00, 0xC0, 0x03,
+    0x00, 0x0F, 0xB0, 0xFF, 0xF3, 0x1F, 0xF3, 0x1F, 0x15, 0x26, 0x20, 0xA2,
+    0xFF, 0x51, 0x55, 0x05,
+]
+
+test "WebP still accepts a palette wider than the display" (sys: &System) {
+    limits := Limits(max_width: 1, max_height: 16, max_bytes: 64, max_frames: 1)
+    pic := try DecodeWebp(sys.arena, &Narrow, limits)
+    Assert(pic.width == 1 && pic.height == 16)
+    for y in 0..16 {
+        Assert(pic.data[4 * y + y % 2] == 255)
+        Assert(pic.data[4 * y + (1 - y % 2)] == 0)
+        Assert(pic.data[4 * y + 2] == 0 && pic.data[4 * y + 3] == 255)
+    }
+}
