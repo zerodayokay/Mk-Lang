@@ -16,6 +16,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 - The kvd snapshot reader rejects invalid indexes and oversized offsets before conversion, and reads signed timestamps before the Unix epoch.
 - The standard library reference and editor hovers include the missing public declarations, effects and constraints for arena checkpoints, atomic byte access and runtime roots.
 - `kits/pg` rejects hyphens in place of UUID digits. Malformed input returns `Protocol` from `ParseUuid` and `TypeMismatch` from `Row.Uuid`.
+- Textkit scans each input fragment once and keeps one key per group in global uniq. Failed growth no longer leaves a missing group for the next file.
 
 ## 0.14.1 (2026-12-18)
 
