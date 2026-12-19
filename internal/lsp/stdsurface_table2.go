@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs2 = map[string]surfaceDoc{
+	"Mask.All":                             {Module: "std.simd", Lines: []string{"Mask[T, N].All(self): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64"}},
 	"Mask.Any":                             {Module: "std.simd", Lines: []string{"Mask[T, N].Any(self): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64"}},
 	"Mask.Bits":                            {Module: "std.simd", Lines: []string{"Mask[T, N].Bits(self): u64 requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64"}},
 	"Mask.Cast":                            {Module: "std.simd", Lines: []string{"Mask[T, N].Cast[U: Lane](self): Mask[U, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64"}},
@@ -903,5 +904,4 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"big.Int.Gcd":                          {Module: "std.big", Lines: []string{"Int.Gcd(&self, a: &Arena, y: &Int): OutOfMemory!Int from a"}},
 	"big.Int.Mod":                          {Module: "std.big", Lines: []string{"Int.Mod(&self, a: &Arena, m: &Int): OutOfMemory!Int from a"}},
 	"big.Int.ModInverse":                   {Module: "std.big", Lines: []string{"Int.ModInverse(&self, a: &Arena, m: &Int): OutOfMemory!?Int from a"}},
-	"big.Int.ModPow":                       {Module: "std.big", Lines: []string{"Int.ModPow(&self, a: &Arena, e: &Int, m: &Int): OutOfMemory!Int from a"}},
 }

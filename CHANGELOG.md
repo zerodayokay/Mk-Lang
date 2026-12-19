@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Read bytes buffered after a raw DEFLATE or zlib stream with `std.compress.Inflater.Unused` before continuing with the source.
 - Use `sandbox.Current.Supports`, platform previews and `ApplyLandlockExact` to check policy support. `procman backends` lists the interfaces compiled for a worker target without applying any of them.
 - The [ledger example](Dogfoods/ledger) imports a CSV journal into SQLite, replays it after a simulated power cut, compares exact balances with a closing sheet and exports localized statements or JSON Lines.
 - Cron and procman read optional TOML settings with `--config` and can explain the source of each setting with `--show-sources`. The Dogfood runner finds Kits from the checkout and follows changes to their dependencies.

@@ -4,6 +4,8 @@
 package lsp
 
 var surfaceDocs4 = map[string]surfaceDoc{
+	"math.Integer":                      {Module: "std.math", Lines: []string{"interface Integer"}},
+	"math.IsFinite":                     {Module: "std.math", Lines: []string{"math.IsFinite(x: f64): bool"}},
 	"math.IsFiniteF32":                  {Module: "std.math", Lines: []string{"math.IsFiniteF32(x: f32): bool"}},
 	"math.IsInf":                        {Module: "std.math", Lines: []string{"math.IsInf(x: f64): bool"}},
 	"math.IsInfF32":                     {Module: "std.math", Lines: []string{"math.IsInfF32(x: f32): bool"}},
@@ -902,6 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"vm.Region.Size":                    {Module: "std.vm", Lines: []string{"Region.Size(&self): int"}},
 	"vm.Reserve":                        {Module: "std.vm", Lines: []string{"vm.Reserve(size: int, align: int): vm.Error!Region"}},
 	"vm.SharedRegion.AsFile":            {Module: "std.vm", Lines: []string{"SharedRegion.AsFile(&self): vm.Error!fs.File"}},
-	"vm.SharedRegion.AsSharedBytes":     {Module: "std.vm", Lines: []string{"SharedRegion.AsSharedBytes(&self): atomic.SharedBytes from self"}},
-	"vm.SharedRegion.CreateFile":        {Module: "std.vm", Lines: []string{"SharedRegion.CreateFile(io: Io, path: str, size: int): vm.Error!SharedRegion"}},
 }

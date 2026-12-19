@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs3 = map[string]surfaceDoc{
+	"big.Int.ModPow":                    {Module: "std.big", Lines: []string{"Int.ModPow(&self, a: &Arena, e: &Int, m: &Int): OutOfMemory!Int from a"}},
 	"big.Int.Mul":                       {Module: "std.big", Lines: []string{"Int.Mul(&self, a: &Arena, y: &Int): OutOfMemory!Int from a"}},
 	"big.Int.Neg":                       {Module: "std.big", Lines: []string{"Int.Neg(&self, a: &Arena): OutOfMemory!Int from a"}},
 	"big.Int.Shl":                       {Module: "std.big", Lines: []string{"Int.Shl(&self, a: &Arena, n: int): OutOfMemory!Int from a"}},
@@ -299,6 +300,7 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"compress.Inflater.NewZlib":         {Module: "std.compress", Lines: []string{"Inflater.NewZlib(a: &Arena): Inflater"}},
 	"compress.Inflater.Read":            {Module: "std.compress", Lines: []string{"Inflater.Read(mut self, r: mut Reader, buf: mut []u8): compress.Error|ReadError!int"}},
 	"compress.Inflater.Reader":          {Module: "std.compress", Lines: []string{"Inflater.Reader(mut self, r: mut Reader, buf: mut []u8): Reader from self, r, buf"}},
+	"compress.Inflater.Unused":          {Module: "std.compress", Lines: []string{"Inflater.Unused(&self): ?[]u8 from self"}},
 	"compress.TooLarge":                 {Module: "std.compress", Lines: []string{"error TooLarge"}},
 	"compress.Truncated":                {Module: "std.compress", Lines: []string{"error Truncated"}},
 	"compress.Unzlib":                   {Module: "std.compress", Lines: []string{"compress.Unzlib(a: &Arena, data: []u8, limit: int): compress.Error![]u8 from a"}},
@@ -902,6 +904,4 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"math.Gcd":                          {Module: "std.math", Lines: []string{"math.Gcd(a: u64, b: u64): u64"}},
 	"math.Hypot":                        {Module: "std.math", Lines: []string{"math.Hypot(x: f64, y: f64): f64"}},
 	"math.HypotF32":                     {Module: "std.math", Lines: []string{"math.HypotF32(x: f32, y: f32): f32"}},
-	"math.Integer":                      {Module: "std.math", Lines: []string{"interface Integer"}},
-	"math.IsFinite":                     {Module: "std.math", Lines: []string{"math.IsFinite(x: f64): bool"}},
 }

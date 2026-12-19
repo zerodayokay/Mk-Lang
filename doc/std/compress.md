@@ -63,7 +63,7 @@ An `Inflater` decodes one stream from a `Reader`. `Read(r, buf)` writes at most 
 - Bytes decoded before an error are returned first; the error then repeats on every later call.
 - A `ReadError` from `r` is passed through, and `Read` may be called again: nothing was lost.
 - `Inflater.Reader(r, buf)` wraps the decoder as a `Reader`, for `Line`, `Until` and the rest. A failure there is a plain `ReadError`, and every later read fails too, so a stream never resumes past a failure. `Inflater.Cause` says which `compress.Error` ended it, once you stop using the `Reader`.
-- The `Inflater` treats no byte past the end of its stream as data, though it may have read some of them into its buffer.
+- To read a field after a raw DEFLATE or zlib stream, drain the decoder until a nonempty read returns zero. Consume `Inflater.Unused()` first, then continue with the original `Reader`. The optional slice borrows the decoder and holds at most 16 KiB. A complete stream with no read-ahead gives an empty slice. Before a clean end you get `none`. Gzip reads all members to the end of the source.
 
 An `Encoder` compresses to a `Writer`. It is linear: a path through your code that ends without `Finish` or `Abandon` does not compile, so a stream is never cut short in silence.
 
@@ -833,7 +833,7 @@ export Inflater.NewZlib(a: &Arena): Inflater
 An Inflater that reads one zlib stream (RFC 1950), as Unzlib does. The
 header is checked as Unzlib checks it, and the Adler-32 after the output
 is handed out. The stream ends at its trailer: bytes after it are not
-data, though Read may have buffered some. It cannot fail, and costs and
+data, though Read may have buffered some. Unused returns those bytes. It cannot fail, and costs and
 allocates as New.
 
 ### `Inflater.Read`
@@ -876,6 +876,21 @@ read, a ReadError from r included, so a stream never resumes past a
 failure. Cause says which compress.Error ended it, once the caller
 stops using the Reader. O(1) per call plus the decoding; allocates
 nothing.
+
+### `Inflater.Unused`
+
+```
+export Inflater.Unused(&self): ?[]u8 from self
+```
+
+- Flows: The result borrows from self.
+
+The bytes read past the end, in order, after Read or the wrapping
+Reader returns zero for a nonempty buffer. Read these bytes before
+returning to the source. The slice borrows the inflater, holds at most
+16 KiB and may be empty. Gzip reads to the end of the source, so its
+slice is always empty. Before a clean end this returns none, including
+after a failure. O(1) with no allocation.
 
 ### `TooLarge`
 

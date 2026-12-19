@@ -14857,6 +14857,7 @@ Inflater.Read(mut self, r: mut Reader, buf: mut []u8): compress.Error|ReadError!
 Inflater.NewZlib(a: &Arena): Inflater
 Inflater.Reader(mut self, r: mut Reader, buf: mut []u8): Reader from self, r, buf
 Inflater.Cause(&self): ?compress.Error
+Inflater.Unused(&self): ?[]u8 from self
 compress.Zlib(a: &Arena, data: []u8): OutOfMemory![]u8 from a
 compress.Unzlib(a: &Arena, data: []u8, limit: int): compress.Error![]u8 from a
 compress.Adler32(data: []u8): u32

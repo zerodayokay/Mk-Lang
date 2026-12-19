@@ -779,6 +779,7 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"Inflater.NewZlib":             {Module: "std.compress", Lines: []string{"Inflater.NewZlib(a: &Arena): Inflater"}},
 	"Inflater.Read":                {Module: "std.compress", Lines: []string{"Inflater.Read(mut self, r: mut Reader, buf: mut []u8): compress.Error|ReadError!int"}},
 	"Inflater.Reader":              {Module: "std.compress", Lines: []string{"Inflater.Reader(mut self, r: mut Reader, buf: mut []u8): Reader from self, r, buf"}},
+	"Inflater.Unused":              {Module: "std.compress", Lines: []string{"Inflater.Unused(&self): ?[]u8 from self"}},
 	"Info":                         {Module: "std.fs", Lines: []string{"struct Info"}},
 	"InitFailed":                   {Module: "std.dl", Lines: []string{"error InitFailed"}},
 	"InputState.IsButtonDown":      {Module: "std.window", Lines: []string{"InputState.IsButtonDown(&self, b: Button): bool"}},
@@ -903,5 +904,4 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"MapIterMut.Next":              {Module: "", Lines: []string{"MapIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.map"}},
 	"Mapping.Bytes":                {Module: "std.fs", Lines: []string{"Mapping.Bytes(&self): []u8 from self"}},
 	"Mapping.Unmap":                {Module: "std.fs", Lines: []string{"Mapping.Unmap(self)"}},
-	"Mask.All":                     {Module: "std.simd", Lines: []string{"Mask[T, N].All(self): bool requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64"}},
 }
