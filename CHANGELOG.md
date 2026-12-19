@@ -4,6 +4,10 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+### Added
+
+- `tools/stdprofile` compares function entry counts in Mk profiles, reports changed counter layouts and checks a per-symbol growth budget.
+
 ### Fixed
 
 - `tools/gate` discovers `testing.FuzzSys` and local `std.testing` fuzz targets, runs std modules with their saved inputs and checks the number of callbacks.
