@@ -32,6 +32,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Lossy WebP decoding corrects block prediction, inverse transforms, filtering and chroma interpolation. A truncated coefficient partition reports an error.
 - WebP lossless images with repeated rows use the correct copy distances. A narrow display can use a wider palette within the byte limit.
 - WebP decoding checks chunk lengths against their container, places partial first frames on the canvas and reconstructs both edges of filtered alpha planes.
 - The Image Kit's 16-bit and 32-bit byte readers report a truncated field at extreme offsets without overflowing the index.
