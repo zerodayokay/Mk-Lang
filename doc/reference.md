@@ -12557,7 +12557,7 @@ This table lists the importable modules and the names each one exports. The [lib
 |---|---|
 | `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic SyncDir Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
 | `std.net` | `Listen Dial Listener Stream Bind Datagram SharedDatagram Addr ParseAddr Resolve Error ListenWith ListenOptions DefaultListenOptions ListenUnix DialUnix Shutdown Conn NewConn Transport BufferedTransport ReserveConn ConnSlot FillBufferedConn Secure SecureFailure Pass Passed Mux MuxStream MuxReady MuxLimits MuxListener MuxDialer MuxServer MuxEngine MuxListening ListenWinPipe ListenWinPipeWith DialWinPipe WinPipeListener WinPipe WinCurrentPid DuplicateHandle` |
-| `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix Date FromDate Zone Period PeriodNoStart PeriodNoEnd Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
+| `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix CivilDate MinCivilDay MaxCivilDay Date FromDate Zone Period PeriodNoStart PeriodNoEnd Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
 | `std.time.tzdata` | `Database`, the embedded zones, linked only into a binary that names it |
 | `std.proc` | `Run Output Executable Supervise IsWorker WaitSignal Signal Exit StdStream Error Pipe PipeReader PipeWriter Spawn Command DefaultCommand Env Stdio Child Status Pty Pass Inherited` |
 | `std.sync` | `RwLock ReadGuard Select Selectable Shared Semaphore Notify Barrier Once SpinQueue` |
@@ -13672,6 +13672,16 @@ Time.Add(self, d: Duration): Time
 Time.Sub(self, t: Time): Duration
 Time.In(self, z: &Zone): Date
 Time.Format(&self, w: mut Writer): WriteError!void
+// CivilDate is a plain Gregorian date with Eq, Ord and Hash. Day 0 is 1970-01-01.
+const MinCivilDay: i64 = -784_353_015_833
+const MaxCivilDay: i64 = 784_351_576_776
+CivilDate.New(year: i32, month: int, day: int): OutOfRange!CivilDate
+CivilDate.FromDays(days: i64): OutOfRange!CivilDate
+CivilDate.Days(self): i64
+CivilDate.Fields(self): (year: i32, month: int, day: int)
+CivilDate.Weekday(self): int
+CivilDate.DaysInMonth(self): int
+CivilDate.AddDays(self, delta: i64): OutOfRange!CivilDate
 Date.Time(self): Time
 time.FromDate(year: i32, month: int, day: int, hour: int, minute: int, second: int, nanos: int, z: &Zone): time.Error!Time
 Zone.Utc(): Zone

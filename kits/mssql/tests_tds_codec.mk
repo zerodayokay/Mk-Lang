@@ -229,7 +229,7 @@ test "DATE, DATETIME2, and DATETIMEOFFSET UTC shift round-trip" (sys: &System) {
     Assert(SqlDateToTdsDays(SqlDate(year: 1970, month: 1, day: 1)).Must() == 719_162)
     Assert(SqlDateToTdsDays(SqlDate(year: 9999, month: 12, day: 31)).Must() == 3_652_058)
     d2026 := SqlDate(year: 2026, month: 6, day: 15)
-    back := TdsDaysToSqlDate(SqlDateToTdsDays(d2026).Must())
+    back := try TdsDaysToSqlDate(SqlDateToTdsDays(d2026).Must())
     Assert(back.year == 2026 && back.month == 6 && back.day == 15)
 
     // Out-of-range and invalid calendar dates must fail Protocol instead of clamping.
@@ -251,11 +251,11 @@ test "DATE, DATETIME2, and DATETIMEOFFSET UTC shift round-trip" (sys: &System) {
     }
 
     // Cross-midnight UTC shift: 2026-06-15 01:30:00 +04:00 -> UTC 2026-06-14 21:30:00.
-    utc := ShiftCivilMinutes(2026, 6, 15, 1, 30, 0, -240)
+    utc := try ShiftCivilMinutes(2026, 6, 15, 1, 30, 0, -240)
     Assert(utc.date.year == 2026 && utc.date.month == 6 && utc.date.day == 14)
     Assert(utc.hour == 21 && utc.minute == 30 && utc.second == 0)
     // Shift back +240 -> original local wall time.
-    loc := ShiftCivilMinutes(
+    loc := try ShiftCivilMinutes(
         utc.date.year,
         utc.date.month,
         utc.date.day,

@@ -9,9 +9,10 @@
 // 128-bit base-10 codec, calendar day conversions, and Windows-1252 fallback.
 //
 // How: pure safe Mk with zero unsafe, schoolbook 128-bit decimal arithmetic,
-// Howard Hinnant's proleptic Gregorian day algorithms, and strict TypeMismatch
+// std.time.CivilDate for the calendar, and strict TypeMismatch
 // checking on Row accessors.
 
+import std.time
 import std.uuid
 
 // TDS 7.4 data type IDs (MS-TDS 2.2.5.4).
@@ -921,54 +922,36 @@ FormatMoneyScaled(a: &Arena, raw: i64): OutOfMemory!str from a {
     return try FormatDecimal128(a, if neg { 0 } else { 1 }, 4, words)
 }
 
-// --- Proleptic Gregorian Calendar Helpers (Howard Hinnant) ---
-
-// Days since 1970-01-01 for civil date (y, m, d).
-DaysFromCivil(y: i64, m: int, d: int): i64 {
-    yy := if m <= 2 { y - 1 } else { y }
-    era := if yy >= 0 { yy / 400 } else { (yy - 399) / 400 }
-    yoe := yy - era * 400
-    mp := if m > 2 { m - 3 } else { m + 9 }
-    doy := i64((153 * mp + 2) / 5 + d - 1)
-    doe := yoe * 365 + yoe / 4 - yoe / 100 + doy
-    return era * 146_097 + doe - 719_468
-}
-
-// Civil date (y, m, d) from days since 1970-01-01.
-CivilFromDays(days: i64): SqlDate {
-    z := days + 719_468
-    era := if z >= 0 { z / 146_097 } else { (z - 146_096) / 146_097 }
-    doe := z - era * 146_097
-    yoe := (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
-    doy := doe - (365 * yoe + yoe / 4 - yoe / 100)
-    mp := (5 * doy + 2) / 153
-    d := int(doy - (153 * mp + 2) / 5 + 1)
-    m := int(if mp < 10 { mp + 3 } else { mp - 9 })
-    y := yoe + era * 400
-    year := if m <= 2 { y + 1 } else { y }
-    return SqlDate(year: Trunc[i32](year), month: Trunc[u8](m), day: Trunc[u8](d))
-}
-
-// Converts SqlDate to TDS 3-byte unsigned day count since 0001-01-01,
-// rejecting dates outside 0001-01-01..9999-12-31 or invalid calendar dates.
-SqlDateToTdsDays(d: SqlDate): Error!u32 {
-    if d.year < 1 || d.year > 9999 || d.month < 1 || d.month > 12 || d.day < 1 || d.day > 31 {
+// The server's narrower year range applies before and after an offset shift.
+CheckedSqlDate(d: SqlDate): Protocol!time.CivilDate {
+    if d.year < 1 || d.year > 9999 {
         fail Protocol(detail: "SqlDate out of valid range 0001-01-01..9999-12-31")
     }
-    days := DaysFromCivil(i64(d.year), int(d.month), int(d.day)) + Days0001To1970
-    if days < 0 || days > 3_652_058 {
-        fail Protocol(detail: "SqlDate out of valid range 0001-01-01..9999-12-31")
-    }
-    back := TdsDaysToSqlDate(Trunc[u32](days))
-    if back.year != d.year || back.month != d.month || back.day != d.day {
+    return time.CivilDate.New(d.year, int(d.month), int(d.day)) else {
         fail Protocol(detail: "invalid calendar SqlDate")
     }
-    return Trunc[u32](days)
+}
+
+// The TDS 3-byte unsigned day count since 0001-01-01.
+SqlDateToTdsDays(d: SqlDate): Protocol!u32 {
+    date := try CheckedSqlDate(d)
+    return Cast[u32](date.Days() + Days0001To1970)
+}
+
+// Both TDS epochs use the same calendar. Check the date after converting
+// to days from 1970, including a carry over midnight for DATETIMEOFFSET.
+SqlDateFromDays(days: i64): Protocol!SqlDate {
+    date := time.CivilDate.FromDays(days) else fail Protocol(detail: "day count out of range")
+    (year, month, day) := date.Fields()
+    if year < 1 || year > 9999 {
+        fail Protocol(detail: "SqlDate out of valid range 0001-01-01..9999-12-31")
+    }
+    return SqlDate(year, month: Cast[u8](month), day: Cast[u8](day))
 }
 
 // Converts TDS 3-byte unsigned day count since 0001-01-01 to SqlDate.
-TdsDaysToSqlDate(tds_days: u32): SqlDate {
-    return CivilFromDays(i64(tds_days) - Days0001To1970)
+TdsDaysToSqlDate(tds_days: u32): Protocol!SqlDate {
+    return try SqlDateFromDays(i64(tds_days) - Days0001To1970)
 }
 
 // Scale factor (nanoseconds per tick) for TDS TIME/DATETIME2/DATETIMEOFFSET scale 0..7.
@@ -1045,8 +1028,14 @@ ShiftCivilMinutes(
     minute: u8,
     second: u8,
     delta_minutes: i32,
-): (date: SqlDate, hour: u8, minute: u8, second: u8) {
-    base_days := DaysFromCivil(i64(year), int(month), int(day))
+): Protocol!(date: SqlDate, hour: u8, minute: u8, second: u8) {
+    if delta_minutes < -840 || delta_minutes > 840 {
+        fail Protocol(detail: "DATETIMEOFFSET outside -14:00..+14:00")
+    }
+    if hour > 23 || minute > 59 || second > 59 {
+        fail Protocol(detail: "invalid DATETIMEOFFSET clock")
+    }
+    base := try CheckedSqlDate(SqlDate(year, month, day))
     total_sec := i64(hour) * 3600 + i64(minute) * 60 + i64(second) + i64(delta_minutes) * 60
     var day_carry: i64 = 0
     var sec_in_day := total_sec
@@ -1057,7 +1046,7 @@ ShiftCivilMinutes(
         day_carry = (sec_in_day - 86_399) / 86_400
         sec_in_day = sec_in_day - day_carry * 86_400
     }
-    d := CivilFromDays(base_days + day_carry)
+    d := try SqlDateFromDays(base.Days() + day_carry)
     return (
         date: d,
         hour: Trunc[u8](sec_in_day / 3600),

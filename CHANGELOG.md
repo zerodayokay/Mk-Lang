@@ -6,12 +6,14 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `std.time.CivilDate` checks Gregorian dates and day arithmetic independently of time zones and instants.
 - `std.uuid` supports grouped and compact UUIDs, network-order bytes and caller-buffer formatting. PostgreSQL and SQL Server retain their existing APIs and wire formats.
 - `tools/stdprofile` compares function entry counts in Mk profiles, reports added or removed symbols and changed counter layouts and checks a per-symbol growth budget.
 - `std.binary` reads and writes signed and unsigned integers at unaligned offsets in either byte order. A borrowed cursor and a caller-buffer writer leave their position unchanged on bounds errors.
 
 ### Fixed
 
+- Cron resolves skipped dates at the transition and omits unrepresentable instants. SQL Server rejects out-of-range dates and invalid local clock fields and offsets.
 - Library hovers omit reference table cells and keep the visible text of Markdown links.
 - The standard library reference and editor hovers include the missing public declarations, effects and constraints for arena checkpoints, atomic byte access and runtime roots.
 - `kits/pg` rejects hyphens in place of UUID digits. Malformed input returns `Protocol` from `ParseUuid` and `TypeMismatch` from `Row.Uuid`.

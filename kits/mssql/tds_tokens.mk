@@ -404,7 +404,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             }
             off := try r.TakeRange(3)
             days := u32(r.data[off]) | (u32(r.data[off + 1]) << 8) | (u32(r.data[off + 2]) << 16)
-            return Value.Date(v: TdsDaysToSqlDate(days))
+            return Value.Date(v: try TdsDaysToSqlDate(days))
         }
         TdsTime {
             n := int(try r.ReadU8())
@@ -430,7 +430,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             doff := try r.TakeRange(3)
             tm := DecodeTdsTime(r.data[toff..toff + tlen], col.scale)
             days := u32(r.data[doff]) | (u32(r.data[doff + 1]) << 8) | (u32(r.data[doff + 2]) << 16)
-            d := TdsDaysToSqlDate(days)
+            d := try TdsDaysToSqlDate(days)
             return Value.DateTime2(v: SqlDateTime2(
                 year: d.year,
                 month: d.month,
@@ -456,9 +456,9 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             off_min := Trunc[i16](try r.ReadU16LE())
             tm := DecodeTdsTime(r.data[toff..toff + tlen], col.scale)
             days := u32(r.data[doff]) | (u32(r.data[doff + 1]) << 8) | (u32(r.data[doff + 2]) << 16)
-            utc_d := TdsDaysToSqlDate(days)
+            utc_d := try TdsDaysToSqlDate(days)
             // TDS stores UTC date+time; add offset_minutes to obtain local civil wall time.
-            loc := ShiftCivilMinutes(
+            loc := try ShiftCivilMinutes(
                 utc_d.year,
                 utc_d.month,
                 utc_d.day,
@@ -482,7 +482,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
         TdsDateTime4 {
             days := try r.ReadU16LE()
             mins := try r.ReadU16LE()
-            d := CivilFromDays(i64(days) - Days1900To1970)
+            d := try SqlDateFromDays(i64(days) - Days1900To1970)
             return Value.DateTime2(v: SqlDateTime2(
                 year: d.year,
                 month: d.month,
@@ -497,7 +497,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
         TdsDateTime {
             days := Trunc[i32](try r.ReadU32LE())
             ticks := try r.ReadU32LE()
-            return Value.DateTime2(v: DecodeLegacyDateTime(days, ticks))
+            return Value.DateTime2(v: try DecodeLegacyDateTime(days, ticks))
         }
         TdsDateTimeN {
             n := int(try r.ReadU8())
@@ -507,7 +507,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             if n == 4 {
                 days := try r.ReadU16LE()
                 mins := try r.ReadU16LE()
-                d := CivilFromDays(i64(days) - Days1900To1970)
+                d := try SqlDateFromDays(i64(days) - Days1900To1970)
                 return Value.DateTime2(v: SqlDateTime2(
                     year: d.year,
                     month: d.month,
@@ -522,7 +522,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             if n == 8 {
                 days := Trunc[i32](try r.ReadU32LE())
                 ticks := try r.ReadU32LE()
-                return Value.DateTime2(v: DecodeLegacyDateTime(days, ticks))
+                return Value.DateTime2(v: try DecodeLegacyDateTime(days, ticks))
             }
             fail Protocol(detail: "invalid DATETIMN length")
         }
@@ -622,8 +622,11 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
 }
 
 // Decodes SQL Server legacy DATETIME (days since 1900-01-01 + 1/300s ticks).
-DecodeLegacyDateTime(days: i32, ticks: u32): SqlDateTime2 {
-    d := CivilFromDays(i64(days) - Days1900To1970)
+DecodeLegacyDateTime(days: i32, ticks: u32): Protocol!SqlDateTime2 {
+    d := try SqlDateFromDays(i64(days) - Days1900To1970)
+    if d.year < 1753 {
+        fail Protocol(detail: "DATETIME before 1753-01-01")
+    }
     total_ms := (u64(ticks) * 1000 + 150) / 300
     total_sec := total_ms / 1000
     ms := Trunc[u32](total_ms % 1000)

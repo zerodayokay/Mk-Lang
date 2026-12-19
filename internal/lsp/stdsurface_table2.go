@@ -4,6 +4,13 @@
 package lsp
 
 var surfaceDocs2 = map[string]surfaceDoc{
+	"Misuse":                               {Module: "std.db.sqlite", Lines: []string{"error Misuse"}},
+	"Mods":                                 {Module: "std.term", Lines: []string{"struct Mods"}},
+	"MonitorInfo":                          {Module: "std.window", Lines: []string{"struct MonitorInfo"}},
+	"Mutex.Into":                           {Module: "std.sync", Lines: []string{"Mutex[T].Into(self): T"}},
+	"Mutex.Lock":                           {Module: "std.sync", Lines: []string{"Mutex[T].Lock(&self, io: Io): Canceled!Guard[T]"}},
+	"Mutex.New":                            {Module: "std.sync", Lines: []string{"Mutex[T].New(x: T): Mutex[T]"}},
+	"Mux":                                  {Module: "std.net", Lines: []string{"linear view struct Mux"}},
 	"Mux.Abandon":                          {Module: "std.net", Lines: []string{"Mux.Abandon(self)"}},
 	"Mux.Accept":                           {Module: "std.net", Lines: []string{"Mux.Accept(&self, io: Io, uni: bool, wait: bool): net.Error!?MuxStream"}},
 	"Mux.Close":                            {Module: "std.net", Lines: []string{"Mux.Close(self, io: Io, code: u64): net.Error!void"}},
@@ -897,11 +904,4 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"binary.Cursor.Position":               {Module: "std.binary", Lines: []string{"Cursor.Position(&self): int"}},
 	"binary.Cursor.Remaining":              {Module: "std.binary", Lines: []string{"Cursor.Remaining(&self): int"}},
 	"binary.Cursor.Take":                   {Module: "std.binary", Lines: []string{"Cursor.Take(mut self, n: int): Bounds![]u8 from self.data"}},
-	"binary.Cursor.U16":                    {Module: "std.binary", Lines: []string{"Cursor.U16(mut self): Bounds!u16"}},
-	"binary.Cursor.U32":                    {Module: "std.binary", Lines: []string{"Cursor.U32(mut self): Bounds!u32"}},
-	"binary.Cursor.U64":                    {Module: "std.binary", Lines: []string{"Cursor.U64(mut self): Bounds!u64"}},
-	"binary.Order":                         {Module: "std.binary", Lines: []string{"struct Order"}},
-	"binary.Order.I16":                     {Module: "std.binary", Lines: []string{"Order.I16(self, src: []u8, at: int): Bounds!i16"}},
-	"binary.Order.I32":                     {Module: "std.binary", Lines: []string{"Order.I32(self, src: []u8, at: int): Bounds!i32"}},
-	"binary.Order.I64":                     {Module: "std.binary", Lines: []string{"Order.I64(self, src: []u8, at: int): Bounds!i64"}},
 }

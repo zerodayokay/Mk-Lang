@@ -34,14 +34,13 @@ const SearchDays: i64 = 8 * 366 + 1
 /// tests, then O(1440) local times on a matching day.
 export Next(spec: &crontab.Spec, z: &time.Zone, after: time.Time): ?Fire {
     local := after.In(z)
-    first := DaysFromCivil(local.year, local.month, local.day)
+    first := time.CivilDate.New(local.year, local.month, local.day).Must()
     // a repeated hour can put an earlier wall time after `after`, so the
     // first day is searched from three hours before its wall time
     from := local.hour * 60 + local.minute - 180
     for k in 0..SearchDays {
-        days := first + k
-        day := CivilFromDays(days)
-        if !DayMatches(spec, &day, Weekday(days)) {
+        date := first.AddDays(k) else return none
+        if !DayMatches(spec, date) {
             continue
         }
         for h in 0..24 {
@@ -55,9 +54,7 @@ export Next(spec: &crontab.Spec, z: &time.Zone, after: time.Time): ?Fire {
                 if k == 0 && h * 60 + m < from {
                     continue
                 }
-                f := Resolve(z, &day, h, m) else {
-                    continue
-                }
+                f := Resolve(z, date, h, m) else continue
                 if f.at.UnixNanos() > after.UnixNanos() {
                     return some(f)
                 }
@@ -69,12 +66,13 @@ export Next(spec: &crontab.Spec, z: &time.Zone, after: time.Time): ?Fire {
 
 /// crontab(5): when both day fields are restricted, a day matches either;
 /// otherwise it matches the restricted one.
-DayMatches(spec: &crontab.Spec, day: &Day, weekday: int): bool {
+DayMatches(spec: &crontab.Spec, date: time.CivilDate): bool {
+    day := date.Fields()
     if spec.months & (u64(1) << Cast[u64](day.month)) == 0 {
         return false
     }
     by_day := spec.days & (u64(1) << Cast[u64](day.day)) != 0
-    by_weekday := spec.weekdays & (u64(1) << Cast[u64](weekday)) != 0
+    by_weekday := spec.weekdays & (u64(1) << Cast[u64](date.Weekday())) != 0
     if spec.any_day && spec.any_weekday {
         return true
     }
@@ -89,63 +87,43 @@ DayMatches(spec: &crontab.Spec, day: &Day, weekday: int): bool {
 
 /// The instant of a local time in `z`, by the rules above; none when the
 /// date is outside `time.Time`'s range.
-export Resolve(z: &time.Zone, day: &Day, hour: int, minute: int): ?Fire {
-    t := time.FromDate(day.year, day.month, day.day, hour, minute, 0, 0, z) else e {
-        wall := DaysFromCivil(day.year, day.month, day.day) * 86400 + i64(hour) * 3600 + i64(minute) * 60
-        return match e {
-            time.Skipped { some(Fire(at: time.FromUnix(Transition(z, wall), 0), fit: Fit.Skipped)) }
-            time.Repeated { some(Fire(at: time.FromUnix(FirstOccurrence(z, wall), 0), fit: Fit.Repeated)) }
-            _ { none }
+Resolve(z: &time.Zone, date: time.CivilDate, hour: int, minute: int): ?Fire {
+    if hour < 0 || hour > 23 || minute < 0 || minute > 59 {
+        return none
+    }
+    wall := date.Days() * 86_400 + i64(hour) * 3600 + i64(minute) * 60
+    times := z.ResolveAllSec(wall)
+    fit := match times.count {
+        0 { Fit.Skipped }
+        1 { Fit.Exact }
+        _ { Fit.Repeated }
+    }
+    utc := if times.count == 0 { Transition(z, wall) else return none } else { times.t0 }
+    at := WholeSecond(utc) else return none
+    return some(Fire(at, fit))
+}
+
+WholeSecond(utc: i64): ?time.Time {
+    at := time.FromUnix(utc, 0)
+    // FromUnix saturates. Neither endpoint is a whole second.
+    if at.UnixNanos() % 1_000_000_000 != 0 {
+        return none
+    }
+    return some(at)
+}
+
+// At a forward jump, [t + old offset, t + new offset) is the gap. Search
+// two days on either side as ResolveAllSec does, covering even a date-line
+// change that skips a whole local day.
+Transition(z: &time.Zone, wall: i64): ?i64 {
+    var before := z.PeriodAtSec(wall - 2 * 86_400)
+    for before.end <= wall + 2 * 86_400 {
+        t := before.end
+        after := z.PeriodAtSec(t)
+        if t + i64(before.off) <= wall && wall < t + i64(after.off) {
+            return some(t)
         }
+        before = after
     }
-    return some(Fire(at: t, fit: Fit.Exact))
-}
-
-/// The zone's offset at the instant `unix`, in seconds east of UTC.
-export Offset(z: &time.Zone, unix: i64): i64 {
-    return i64(time.FromUnix(unix, 0).In(z).offset_seconds)
-}
-
-/// The two offsets in force half a day either side of a wall time.
-Around(z: &time.Zone, wall: i64): (before: i64, after: i64) {
-    return (before: Offset(z, wall - 43200), after: Offset(z, wall + 43200))
-}
-
-/// The instant a forward transition skipped `wall` (seconds of local time
-/// counted as if it were UTC): the first instant whose wall time is at or
-/// past it, found by bisection between the two offsets' readings.
-Transition(z: &time.Zone, wall: i64): i64 {
-    (before, after) := Around(z, wall)
-    var lo := wall - Max(before, after)
-    var hi := wall - Min(before, after)
-    for hi - lo > 1 {
-        mid := lo + (hi - lo) / 2
-        if mid + Offset(z, mid) >= wall {
-            hi = mid
-        } else {
-            lo = mid
-        }
-    }
-    return hi
-}
-
-/// The earlier of the two instants a backward transition gives `wall`.
-FirstOccurrence(z: &time.Zone, wall: i64): i64 {
-    (before, after) := Around(z, wall)
-    a := wall - before
-    b := wall - after
-    early := Min(a, b)
-    late := Max(a, b)
-    if early + Offset(z, early) == wall {
-        return early
-    }
-    return late
-}
-
-Min(a: i64, b: i64): i64 {
-    return if a < b { a } else { b }
-}
-
-Max(a: i64, b: i64): i64 {
-    return if a > b { a } else { b }
+    return none
 }

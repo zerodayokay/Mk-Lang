@@ -4,6 +4,13 @@
 package lsp
 
 var surfaceDocs3 = map[string]surfaceDoc{
+	"binary.Cursor.U16":                 {Module: "std.binary", Lines: []string{"Cursor.U16(mut self): Bounds!u16"}},
+	"binary.Cursor.U32":                 {Module: "std.binary", Lines: []string{"Cursor.U32(mut self): Bounds!u32"}},
+	"binary.Cursor.U64":                 {Module: "std.binary", Lines: []string{"Cursor.U64(mut self): Bounds!u64"}},
+	"binary.Order":                      {Module: "std.binary", Lines: []string{"struct Order"}},
+	"binary.Order.I16":                  {Module: "std.binary", Lines: []string{"Order.I16(self, src: []u8, at: int): Bounds!i16"}},
+	"binary.Order.I32":                  {Module: "std.binary", Lines: []string{"Order.I32(self, src: []u8, at: int): Bounds!i32"}},
+	"binary.Order.I64":                  {Module: "std.binary", Lines: []string{"Order.I64(self, src: []u8, at: int): Bounds!i64"}},
 	"binary.Order.PutI16":               {Module: "std.binary", Lines: []string{"Order.PutI16(self, dst: mut []u8, at: int, x: i16): Bounds!void"}},
 	"binary.Order.PutI32":               {Module: "std.binary", Lines: []string{"Order.PutI32(self, dst: mut []u8, at: int, x: i32): Bounds!void"}},
 	"binary.Order.PutI64":               {Module: "std.binary", Lines: []string{"Order.PutI64(self, dst: mut []u8, at: int, x: i64): Bounds!void"}},
@@ -897,11 +904,4 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"math.ReverseBytes64":               {Module: "std.math", Lines: []string{"math.ReverseBytes64(x: u64): u64"}},
 	"math.Rng.Below":                    {Module: "std.math", Lines: []string{"Rng.Below(mut self, n: u64): u64"}},
 	"math.Rng.Fill":                     {Module: "std.math", Lines: []string{"Rng.Fill(mut self, buf: mut []u8)"}},
-	"math.Rng.Float":                    {Module: "std.math", Lines: []string{"Rng.Float(mut self): f64"}},
-	"math.Rng.FromIo":                   {Module: "std.math", Lines: []string{"Rng.FromIo(io: Io): Canceled!Rng"}},
-	"math.Rng.New":                      {Module: "std.math", Lines: []string{"Rng.New(seed: u64): Rng"}},
-	"math.Rng.U64":                      {Module: "std.math", Lines: []string{"Rng.U64(mut self): u64"}},
-	"math.RotateLeft16":                 {Module: "std.math", Lines: []string{"math.RotateLeft16(x: u16, n: int): u16"}},
-	"math.RotateLeft32":                 {Module: "std.math", Lines: []string{"math.RotateLeft32(x: u32, n: int): u32"}},
-	"math.RotateLeft64":                 {Module: "std.math", Lines: []string{"math.RotateLeft64(x: u64, n: int): u64"}},
 }

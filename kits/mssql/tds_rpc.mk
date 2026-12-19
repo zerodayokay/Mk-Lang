@@ -276,14 +276,11 @@ AppendRpcParam(
             try EncodeTdsDate(buf, SqlDate(year: v.year, month: v.month, day: v.day))
         }
         .DateTimeOffset(v) {
-            sc := if v.scale > 7 { u8(7) } else { v.scale }
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsDateTimeOffset)
-            try PushU8(buf, sc)
-            tlen := TdsTimeByteLen(sc)
-            try PushU8(buf, Trunc[u8](tlen + 5))
-            // Convert local wall time to UTC before writing TDS wire bytes!
-            utc := ShiftCivilMinutes(
+            // Validate the local time and its UTC date before writing the header.
+            if v.nanos >= 1_000_000_000 {
+                fail Protocol(detail: "invalid DATETIMEOFFSET fraction")
+            }
+            utc := try ShiftCivilMinutes(
                 v.year,
                 v.month,
                 v.day,
@@ -292,6 +289,12 @@ AppendRpcParam(
                 v.second,
                 -i32(v.offset_minutes),
             )
+            sc := if v.scale > 7 { u8(7) } else { v.scale }
+            try AppendParamHeader(a, buf, name, status_flags)
+            try PushU8(buf, TdsDateTimeOffset)
+            try PushU8(buf, sc)
+            tlen := TdsTimeByteLen(sc)
+            try PushU8(buf, Trunc[u8](tlen + 5))
             try EncodeTdsTime(buf, utc.hour, utc.minute, utc.second, v.nanos, sc)
             try EncodeTdsDate(buf, utc.date)
             try PushU16LE(buf, Trunc[u16](v.offset_minutes))

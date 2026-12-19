@@ -3,7 +3,8 @@
 //
 // What: Transitions, Change and FormatOffset.
 //
-// How: samples the offset every hour and bisects each change to the second.
+// How: walk the zone periods that meet the UTC year. Keep a change only
+// when its exact second fits in time.Time.
 
 import std.time
 
@@ -14,33 +15,22 @@ export struct Change {
     export to_offset: i64
 }
 
-/// The transitions of `z` in `year`, in order. A zone whose offset changes
-/// twice within an hour shows the net change only; tzdata has no such
-/// zone since 1970. O(8,784) offset lookups; the list lives in `a`.
+/// The representable offset changes of `z` in UTC year `year`, in order.
+/// One lookup per zone period, plus the period immediately before the
+/// start of the year. The list lives in `a`.
 export Transitions(a: &Arena, z: &time.Zone, year: i32): OutOfMemory!List[Change] from a {
     var out := List[Change].New(a)
-    start := DaysFromCivil(year, 1, 1) * 86400
-    end := DaysFromCivil(year + 1, 1, 1) * 86400
-    var t := start
-    var off := Offset(z, t)
-    for t < end {
-        next := t + 3600
-        o := Offset(z, next)
-        if o != off {
-            var lo := t
-            var hi := next
-            for hi - lo > 1 {
-                mid := lo + (hi - lo) / 2
-                if Offset(z, mid) == off {
-                    lo = mid
-                } else {
-                    hi = mid
-                }
+    start := time.CivilDate.New(year, 1, 1).Must().Days() * 86_400
+    end := (time.CivilDate.New(year, 12, 31).Must().Days() + 1) * 86_400
+    var before := z.PeriodAtSec(start - 1)
+    for before.end < end {
+        next := z.PeriodAtSec(before.end)
+        if before.off != next.off {
+            if at := WholeSecond(before.end) {
+                try out.Push(Change(at, from_offset: i64(before.off), to_offset: i64(next.off)))
             }
-            try out.Push(Change(at: time.FromUnix(hi, 0), from_offset: off, to_offset: o))
-            off = o
         }
-        t = next
+        before = next
     }
     return out
 }

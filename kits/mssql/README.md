@@ -106,6 +106,14 @@ _ = try conn.Exec(a, io, "INSERT INTO items VALUES (@p1, @p2, @p3, @p4, @p5)", &
 | `DATETIME` / `DATETIME2` | `Param.DateTime2(SqlDateTime2)` | `DateTime2`, `DateTime2Opt` |
 | `DATETIMEOFFSET` | `Param.DateTimeOffset(SqlDateTimeOffset)` | `DateTimeOffset`, `DateTimeOffsetOpt` |
 
+### Calendar dates and timestamps
+
+The date codecs use [`time.CivilDate`](../../doc/std/time.md#calendar-days) internally. The public `SqlDate` and timestamp fields keep their SQL Server ranges. Calendar conversion takes constant time and allocates nothing. Writing the resulting bytes can still grow the caller's buffer.
+
+- [`DATE`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/date-transact-sql), `DATETIME2` and `DATETIMEOFFSET` use a three-byte count from 0001-01-01 through 9999-12-31. Invalid dates and out-of-range wire counts fail with `Protocol`.
+- [`DATETIMEOFFSET`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/datetimeoffset-transact-sql) carries UTC on the wire and exposes local fields plus a signed offset in minutes. The adapter checks the date on both sides of the shift. An offset outside −840 through +840 minutes, invalid local clock fields or a shift past either year boundary fails with `Protocol`.
+- [`DATETIME`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/datetime-transact-sql) counts signed days from 1900-01-01 and accepts dates from 1753-01-01 through 9999-12-31. `SMALLDATETIME` uses the same epoch with an unsigned 16-bit day count.
+
 ### UUID parameters and nullable columns
 
 `ParseUuid` requires the `8-4-4-4-12` hyphenated layout with hex digits in either case. It returns 16 network-order bytes without allocation, or `Protocol` on malformed input. `FormatUuid` writes the lowercase grouped spelling into the caller's arena or returns `OutOfMemory`.
