@@ -106,6 +106,10 @@ _ = try conn.Exec(a, io, "INSERT INTO items VALUES (@p1, @p2, @p3, @p4, @p5)", &
 | `DATETIME` / `DATETIME2` | `Param.DateTime2(SqlDateTime2)` | `DateTime2`, `DateTime2Opt` |
 | `DATETIMEOFFSET` | `Param.DateTimeOffset(SqlDateTimeOffset)` | `DateTimeOffset`, `DateTimeOffsetOpt` |
 
+### Row counts and large values
+
+A result set reports its own affected row count, or zero when SQL Server omits the count. The total includes counted statements that return no columns. The driver reports `Protocol` for a count or sum outside the signed 64-bit range, a row without a descriptor, or a declared [large-value length](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tds/3f983fde-0509-485a-8c40-a9fa6679a828) that disagrees with the chunks. A known length permits one allocation for the payload. An unknown length grows with the received chunks. Both forms require a terminator. An empty value and SQL `NULL` remain distinct.
+
 ### Calendar dates and timestamps
 
 The date codecs use [`time.CivilDate`](../../doc/std/time.md#calendar-days) internally. The public `SqlDate` and timestamp fields keep their SQL Server ranges. Calendar conversion takes constant time and allocates nothing. Writing the resulting bytes can still grow the caller's buffer.

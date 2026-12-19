@@ -145,7 +145,7 @@ TokReader.ReadU64LE(mut self): Error!u64 {
 
 // Advances by n bytes and returns the start offset into data (no borrow of r!).
 TokReader.TakeRange(mut self, n: int): Error!int {
-    if n < 0 || self.pos + n > self.data.Len() {
+    if n < 0 || n > self.Rem() {
         fail Protocol(detail: "unexpected end of TDS token stream reading bytes")
     }
     start := self.pos
@@ -265,20 +265,45 @@ DecodePlp(r: mut TokReader, a: &Arena, limits: Limits): Error!?[]u8 from a {
         return none
     }
     lim := EffectiveLimits(limits)
+    if total_len != 0xFFFF_FFFF_FFFF_FFFE {
+        if total_len > Cast[u64](lim.max_message_bytes) || total_len > Cast[u64](r.Rem()) {
+            fail Protocol(detail: "PLP length exceeds remaining bytes")
+        }
+        dst := try a.Slice[u8](Cast[int](total_len))
+        var n := 0
+        for {
+            size := int(try r.ReadU32LE())
+            if size == 0 {
+                if n != dst.Len() {
+                    fail Protocol(detail: "PLP payload shorter than declared length")
+                }
+                return some(dst[..])
+            }
+            if size > dst.Len() - n {
+                fail Protocol(detail: "PLP payload longer than declared length")
+            }
+            try r.CopyInto(mut dst[n..n + size])
+            n += size
+        }
+    }
     var acc := List[u8].New(a)
     for {
-        chunk_len := try r.ReadU32LE()
-        if chunk_len == 0 {
-            break
+        size := int(try r.ReadU32LE())
+        if size == 0 {
+            return some(acc.Done()[..])
         }
-        clen := int(chunk_len)
-        if acc.Len() + clen > lim.max_message_bytes {
-            fail Protocol(detail: "PLP payload exceeds max_message_bytes")
+        n := acc.Len()
+        if size > lim.max_message_bytes - n || size > r.Rem() {
+            fail Protocol(detail: "PLP chunk exceeds remaining bytes")
         }
-        off := try r.TakeRange(clen)
-        try PushBytes(mut acc, r.data[off..off + clen])
+        try acc.Resize(n + size, 0)
+        try r.CopyInto(mut acc[n..n + size])
     }
-    return some(acc.Done()[..])
+}
+
+TokReader.CopyInto(mut self, dst: mut []u8): Error!void {
+    off := try self.TakeRange(dst.Len())
+    dst.CopyFrom(self.data[off..off + dst.Len()])
 }
 
 // Decodes a fixed-width or variable-length value for column `col` into a.
@@ -729,7 +754,6 @@ DecodeTokenStream(
     var cur_cols: []Column = &EmptyCols
     var has_cur_set := false
     var cur_rows := List[Row].New(a)
-    var cur_affected: i64 = 0
     var total_affected: i64 = 0
     var info_list := List[ServerInfo].New(a)
     var ret_params := List[ReturnParam].New(a)
@@ -749,73 +773,23 @@ DecodeTokenStream(
                     try results.Push(ResultSet(
                         cols: cur_cols,
                         rows: cur_rows.Done()[..],
-                        rows_affected: cur_affected,
+                        rows_affected: 0,
                     ))
                     cur_rows = List[Row].New(a)
-                    cur_affected = 0
                     has_cur_set = false
                 }
-                count := try r.ReadU16LE()
-                if count == 0xFFFF {
+                cur_cols = try ReadColumns(mut r, a, lim) else {
                     cur_cols = &EmptyCols
                     continue
                 }
-                ncols := int(count)
-                if ncols > lim.max_columns {
-                    fail Protocol(detail: "COLMETADATA column count exceeds max_columns")
-                }
-                var cols := List[Column].New(a)
-                for _ in 0..ncols {
-                    _ = try r.ReadU32LE() // UserType
-                    flags := try r.ReadU16LE()
-                    var col := Column(
-                        name: "",
-                        tds_type: 0,
-                        nullable: (flags & 0x0001) != 0,
-                        max_len: 0,
-                        precision: 0,
-                        scale: 0,
-                        is_plp: false,
-                        collation: DefaultCollation,
-                    )
-                    try DecodeTypeInfo(mut r, a, mut col)
-                    col.name = try r.ReadBVarChar(a)
-                    try cols.Push(col)
-                }
-                cur_cols = cols.Done()[..]
                 has_cur_set = true
             }
-            TokRow {
-                ncols := cur_cols.Len()
-                var vals := List[Value].New(a)
-                for i in 0..ncols {
-                    try vals.Push(try DecodeColValue(mut r, a, &cur_cols[i], lim))
-                }
-                try cur_rows.Push(Row(cols: cur_cols, values: vals.Done()[..]))
-            }
-            TokNbcRow {
-                ncols := cur_cols.Len()
-                bm_len := (ncols + 7) / 8
-                bm_off := try r.TakeRange(bm_len)
-                var vals := List[Value].New(a)
-                for i in 0..ncols {
-                    is_null := (data[bm_off + i / 8] & (u8(1) << Trunc[u8](i % 8))) != 0
-                    if is_null {
-                        try vals.Push(Value.Null)
-                    } else {
-                        try vals.Push(try DecodeColValue(mut r, a, &cur_cols[i], lim))
-                    }
-                }
-                try cur_rows.Push(Row(cols: cur_cols, values: vals.Done()[..]))
+            TokRow | TokNbcRow {
+                row := try ReadRow(mut r, a, cur_cols, tok == TokNbcRow, lim)
+                try cur_rows.Push(row)
             }
             TokDone | TokDoneProc | TokDoneInProc {
-                status := try r.ReadU16LE()
-                _ = try r.ReadU16LE() // CurCmd
-                rc := Trunc[i64](try r.ReadU64LE())
-                if (status & DoneCount) != 0 {
-                    cur_affected = rc
-                    total_affected += rc
-                }
+                (status, rows) := try ReadDone(mut r, mut total_affected)
                 if (status & DoneAttn) != 0 {
                     saw_done_attn = true
                 }
@@ -826,11 +800,10 @@ DecodeTokenStream(
                     try results.Push(ResultSet(
                         cols: cur_cols,
                         rows: cur_rows.Done()[..],
-                        rows_affected: cur_affected,
+                        rows_affected: rows,
                     ))
                     cur_rows = List[Row].New(a)
                     cur_cols = &EmptyCols
-                    cur_affected = 0
                     has_cur_set = false
                 }
                 if (tok == TokDone || tok == TokDoneProc) && (status & DoneMore) == 0 {
@@ -838,58 +811,13 @@ DecodeTokenStream(
                 }
             }
             TokError {
-                _ = try r.ReadU16LE() // Token length
-                number := Trunc[i32](try r.ReadU32LE())
-                state := try r.ReadU8()
-                class := try r.ReadU8()
-                var sc := try a.Sub()
-                message := r.ReadUsVarChar(&sc) else e {
-                    sc.Free()
-                    fail e
-                }
-                server := r.ReadBVarChar(&sc) else e {
-                    sc.Free()
-                    fail e
-                }
-                proc := r.ReadBVarChar(&sc) else e {
-                    sc.Free()
-                    fail e
-                }
-                line := r.ReadU32LE() else e {
-                    sc.Free()
-                    fail e
-                }
+                err := try ReadFailure(mut r, a)
                 if first_error.IsNone() {
-                    first_error = some(MakeServerError(
-                        number,
-                        state,
-                        class,
-                        message,
-                        server,
-                        proc,
-                        Trunc[i32](line),
-                    ))
+                    first_error = some(err)
                 }
-                sc.Free()
             }
             TokInfo {
-                _ = try r.ReadU16LE() // Token length
-                number := Trunc[i32](try r.ReadU32LE())
-                state := try r.ReadU8()
-                class := try r.ReadU8()
-                message := try r.ReadUsVarChar(a)
-                server := try r.ReadBVarChar(a)
-                proc := try r.ReadBVarChar(a)
-                line := Trunc[i32](try r.ReadU32LE())
-                try info_list.Push(ServerInfo(
-                    number,
-                    state,
-                    class,
-                    message,
-                    server,
-                    proc,
-                    line,
-                ))
+                try info_list.Push(try ReadNotice(mut r, a))
             }
             TokEnvChange {
                 try DecodeEnvChange(mut r, a, st)
@@ -923,46 +851,9 @@ DecodeTokenStream(
                 return_status = some(Trunc[i32](try r.ReadU32LE()))
             }
             TokReturnValue {
-                ordinal := try r.ReadU16LE()
-                name := try r.ReadBVarChar(a)
-                status := try r.ReadU8()
-                _ = try r.ReadU32LE() // UserType
-                flags := try r.ReadU16LE()
-                var col := Column(
-                    name,
-                    tds_type: 0,
-                    nullable: (flags & 0x0001) != 0,
-                    max_len: 0,
-                    precision: 0,
-                    scale: 0,
-                    is_plp: false,
-                    collation: DefaultCollation,
-                )
-                try DecodeTypeInfo(mut r, a, mut col)
-                val := try DecodeColValue(mut r, a, &col, lim)
-                try ret_params.Push(ReturnParam(ordinal, name, status, value: val))
+                try ret_params.Push(try ReadOutput(mut r, a, lim))
             }
-            TokOrder | TokTabName | TokColInfo {
-                skip_len := int(try r.ReadU16LE())
-                try r.Skip(skip_len)
-            }
-            TokSessionState | TokFedAuthInfo {
-                skip_len := int(try r.ReadU32LE())
-                try r.Skip(skip_len)
-            }
-            TokFeatureExtAck {
-                for {
-                    fid := try r.ReadU8()
-                    if fid == 0xFF {
-                        break
-                    }
-                    flen := int(try r.ReadU32LE())
-                    try r.Skip(flen)
-                }
-            }
-            _ {
-                fail Protocol(detail: "unknown TDS token in server response")
-            }
+            _ { try SkipAuxiliary(mut r, tok) }
         }
     }
 
@@ -970,7 +861,7 @@ DecodeTokenStream(
         try results.Push(ResultSet(
             cols: cur_cols,
             rows: cur_rows.Done()[..],
-            rows_affected: cur_affected,
+            rows_affected: 0,
         ))
     }
 

@@ -17,6 +17,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- SQL Server result sets no longer inherit a previous statement’s count. The driver rejects out-of-range totals, rows without descriptors and large values with inconsistent chunk lengths.
 - Redis readers account for delimiters at the largest byte limits. A failed encoding restores the previous request prefix. Skipped pushes release scratch immediately and a small prefetched suffix no longer pins an oversized buffer.
 - The PostgreSQL client now rejects inconsistent row widths, invalid calendar dates, incomplete timestamp offsets and numeric groups that lose digits at the declared scale. A large message limit no longer overflows when growing the receive buffer.
 - `http.Dispatch` now returns status 400 for incomplete percent escapes in a route parameter when the caller builds the request directly.
