@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs3 = map[string]surfaceDoc{
+	"atomic.SharedBytes.Copy32":         {Module: "std.atomic", Lines: []string{"SharedBytes.Copy32(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
 	"atomic.SharedBytes.Copy64":         {Module: "std.atomic", Lines: []string{"SharedBytes.Copy64(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
 	"atomic.SharedBytes.Copy8":          {Module: "std.atomic", Lines: []string{"SharedBytes.Copy8(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
 	"atomic.SharedBytes.FetchAdd16":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchAdd16(&self, off: int, v: u16): u16"}},
@@ -903,5 +904,4 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"json.Decoder.ReadI64":              {Module: "std.json", Lines: []string{"Decoder.ReadI64(mut self): json.Error!i64"}},
 	"json.Decoder.ReadIntRange":         {Module: "std.json", Lines: []string{"Decoder.ReadIntRange(mut self, lo: i64, hi: i64): json.Error!i64"}},
 	"json.Decoder.ReadNull":             {Module: "std.json", Lines: []string{"Decoder.ReadNull(mut self): json.Error!void"}},
-	"json.Decoder.ReadNumber":           {Module: "std.json", Lines: []string{"Decoder.ReadNumber(mut self): json.Error!str from self.text"}},
 }

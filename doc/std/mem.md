@@ -42,7 +42,7 @@ import std.mem
 | Allocate from a buffer you own, a stack array included | `Fixed.New(buf)`, then `Fixed.Alloc()`; `Fixed.Reset` |
 | Allocate and free in any order inside a buffer you own | `FixedHeap.New(buf)`, then `FixedHeap.Alloc()`; `FixedHeap.Reset` |
 | Use a buffer while requests fit it, then another allocator | `Fallback.New(inner, buf)`, then `Fallback.Alloc()`; `Fallback.Reset` |
-| Count bytes and allocations, find leaks | `Counting.New(inner)`, then `Counting.Alloc()`; `Bytes`, `Live`, `Peak` |
+| Count bytes and allocations, find leaks | `Counting.New(inner)`, then `Counting.Alloc()`; `Bytes`, `Live`, `Peak`, `Totals` |
 | Refuse what would pass a number of live bytes | `Limit.New(inner, max)`, then `Limit.Alloc()`; `Bytes`, `Left` |
 | Fail one allocation, or every one from some point on | `Failing.New(inner, at)` or `Failing.NewFrom(inner, at)`, then `Failing.Alloc()`; `Requests`, `Failed` |
 | Check that code allocates nothing | `Null()` |
@@ -68,7 +68,7 @@ Each allocator gives an `&Alloc` (`Custom` an `Alloc`, which you pass as `&`), w
   - A free or a resize of a null pointer, of a pointer outside the buffer or of one off an 8-byte boundary changes nothing, and so does a second free of a block right after the first.
   - `Reset` frees everything at once, as `Fixed.Reset` does.
 - **`Fallback`** serves a request from a caller's buffer when it fits there, and from another allocator when it does not. A container that stays small never reaches that allocator, and one that outgrows the buffer still works. The buffer is a `Fixed`: only its last block is freed or grown in place. A block that cannot grow in place is allocated again by its container, as over any allocator: in the buffer if the new size fits there, in the other allocator if not. The old block's bytes come back when it was the buffer's last block, and at `Reset` otherwise. Each block goes back to where it came from, told apart by its address. A zero-byte request goes to the other allocator, as a request for one byte. `Reset` makes the buffer free again.
-- **`Counting`** passes every request to another allocator and counts the bytes and allocations live through it, and the most bytes it has seen live. It fails exactly when the inner allocator does. `Live()` of zero at the end of a test means nothing leaked.
+- **`Counting`** passes every request to another allocator and counts the bytes and allocations live through it, and the most bytes it has seen live. It fails exactly when the inner allocator does. `Live()` of zero at the end of a test means nothing leaked. `Totals()` returns a snapshot of all allocation and growth requests and how many bytes the allocator granted over its lifetime.
 - **`Limit`** passes requests to another allocator while the bytes live through it stay within a limit, and refuses the request that would pass it, without asking the inner allocator. It counts the sizes callers asked for, as `Counting` does. Freed bytes are available again at once, whatever the order of the frees, and a resize is charged the difference. It needs no memory of its own.
 - **`Failing`** passes requests to another allocator and fails the ones a test picks. It numbers, from zero, the requests that can fail: each allocation and each resize to more bytes. `Failing.New(inner, at)` fails request `at` and no other; `Failing.NewFrom(inner, at)` fails it and every later one, as an exhausted allocator does. A negative `at` fails none. A failed request does not reach the inner allocator. `Requests()` is how many were numbered, and `Failed()` how many failed.
 - **`Null()`** fails every request with `OutOfMemory`. Code that runs to the end with it allocated nothing on that run.
@@ -484,6 +484,8 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     x.Free(a)
     y.Free(a)
     try sys.Print("live {l}, bytes {b}, peak {p}\n", (l: c.Live(), b: c.Bytes(), p: c.Peak()))
+    totals := c.Totals()
+    Assert(totals.alloc_requests == 2 && totals.grow_requests == 0 && totals.granted_bytes == 16)
 }
 ```
 
@@ -495,6 +497,8 @@ live 0, bytes 0, peak 16
 
 - `Bytes` counts the sizes callers asked for, not what the inner allocator rounded them up to.
 - A negative `Live` means something freed through the `Counting` a block it did not allocate.
+- `Totals()` copies three integers without allocating. Both request counts include refusals. Growing a block from 8 to 24 bytes adds 16 to `granted_bytes` on success. Shrinking or freeing it leaves that total unchanged. Each total stops at the largest `int`.
+- Take snapshots before and after a batch to check for unexpected requests. An arena exposes its backing requests. Measure bytes copied by the operation itself when that cost matters.
 
 ### Fail every allocation once
 
@@ -747,7 +751,7 @@ export mut view struct Counting
 ```
 
 An allocator that passes every request to another and counts the bytes
-and allocations live through it, and the peak.
+and allocations live through it, the peak and cumulative activity.
 
 ### `Counting.Alloc`
 
@@ -797,6 +801,19 @@ export Counting.Peak(&self): int
 ```
 
 The most Bytes() has been since New. O(1).
+
+### `Counting.Totals`
+
+```
+export Counting.Totals(&self): (alloc_requests: int, grow_requests: int, granted_bytes: int)
+```
+
+Counts since New. alloc_requests counts allocation attempts and
+grow_requests counts attempts to resize to a larger size. Both include
+refusals. granted_bytes adds each successful allocation's requested
+size and only the increase on successful growth. Shrinks and frees
+leave all three unchanged. Each count saturates at the largest int.
+O(1), no allocation. The result is a copy.
 
 ### `Custom`
 

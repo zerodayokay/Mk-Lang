@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `std.mem.Counting.Totals()` reports allocation attempts, growing resize attempts and cumulative bytes granted. Growth adds only the extra bytes. The counters saturate independently of live and peak usage.
 - The JSON from `mk query uses` now lists Kit references in `kit_uses`, with their canonical item keys and source sites. Its text and the standard library `uses` array keep their existing format.
 - `intl.collator` adds arena-backed sort keys for repeated comparisons. Keys check the provider version, data profile, locale and effective options before comparing. Numeric collation now orders runs beyond 250 digits by magnitude.
 - `kits/ecmaregex` adds `MatchesWtf8`, `MatchesUtf16` and a bounded `ExecAllWtf8Bounded` collector. Iteration reuses work storage across searches and copies each match into the caller’s arena. The optional Node comparison test reports completed comparisons and reasons for skipping inputs separately.

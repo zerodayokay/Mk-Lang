@@ -14074,6 +14074,7 @@ Counting.Alloc(&self): &Alloc from self
 Counting.Bytes(&self): int
 Counting.Live(&self): int
 Counting.Peak(&self): int
+Counting.Totals(&self): (alloc_requests: int, grow_requests: int, granted_bytes: int)
 mut view struct Limit {
 }
 Limit.New(inner: &Alloc, max: int): Limit

@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs4 = map[string]surfaceDoc{
+	"json.Decoder.ReadNumber":           {Module: "std.json", Lines: []string{"Decoder.ReadNumber(mut self): json.Error!str from self.text"}},
 	"json.Decoder.ReadStr":              {Module: "std.json", Lines: []string{"Decoder.ReadStr(mut self, a: &Arena): json.Error!str from a"}},
 	"json.Decoder.ReadStrBorrowed":      {Module: "std.json", Lines: []string{"Decoder.ReadStrBorrowed(mut self, a: &Arena): json.Error!str from a, self.text"}},
 	"json.Decoder.ReadU64":              {Module: "std.json", Lines: []string{"Decoder.ReadU64(mut self): json.Error!u64"}},
@@ -216,6 +217,7 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"mem.Counting.Live":                 {Module: "std.mem", Lines: []string{"Counting.Live(&self): int"}},
 	"mem.Counting.New":                  {Module: "std.mem", Lines: []string{"Counting.New(inner: &Alloc): Counting"}},
 	"mem.Counting.Peak":                 {Module: "std.mem", Lines: []string{"Counting.Peak(&self): int"}},
+	"mem.Counting.Totals":               {Module: "std.mem", Lines: []string{"Counting.Totals(&self): (alloc_requests: int, grow_requests: int, granted_bytes: int)"}},
 	"mem.Custom":                        {Module: "std.mem", Lines: []string{"mem.Custom(ctx: *u8, table: &AllocTable): Alloc from table"}},
 	"mem.DomainHandle":                  {Module: "std.mem", Lines: []string{"struct DomainHandle[D, T]"}},
 	"mem.DomainPool":                    {Module: "std.mem", Lines: []string{"view struct DomainPool[D, T: Plain]"}},
@@ -902,6 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"time.ParseHttpDate":                {Module: "std.time", Lines: []string{"time.ParseHttpDate(s: str): ParseError!Time"}},
 	"time.ParseRfc3339":                 {Module: "std.time", Lines: []string{"time.ParseRfc3339(s: str): ParseError!Time"}},
 	"time.Period":                       {Module: "std.time", Lines: []string{"struct Period"}},
-	"time.Repeated":                     {Module: "std.time", Lines: []string{"error Repeated"}},
-	"time.Seconds":                      {Module: "std.time", Lines: []string{"time.Seconds(n: i64): Duration"}},
 }

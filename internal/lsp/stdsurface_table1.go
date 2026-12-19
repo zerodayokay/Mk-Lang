@@ -275,6 +275,7 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"Counting.Live":                {Module: "std.mem", Lines: []string{"Counting.Live(&self): int"}},
 	"Counting.New":                 {Module: "std.mem", Lines: []string{"Counting.New(inner: &Alloc): Counting"}},
 	"Counting.Peak":                {Module: "std.mem", Lines: []string{"Counting.Peak(&self): int"}},
+	"Counting.Totals":              {Module: "std.mem", Lines: []string{"Counting.Totals(&self): (alloc_requests: int, grow_requests: int, granted_bytes: int)"}},
 	"CpuFeatures.Has":              {Module: "std.simd", Lines: []string{"CpuFeatures.Has(&self, const name: str): bool"}},
 	"CpuFeatures.HasAll":           {Module: "std.simd", Lines: []string{"CpuFeatures.HasAll(&self, other: &CpuFeatures): bool"}},
 	"CpuFeatures.Of":               {Module: "std.simd", Lines: []string{"CpuFeatures.Of(const names: str): CpuFeatures"}},
@@ -903,5 +904,4 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"List.ShrinkToFit":             {Module: "", Lines: []string{"List[T].ShrinkToFit(mut self)"}},
 	"List.Truncate":                {Module: "", Lines: []string{"List[T].Truncate(mut self, n: int)"}},
 	"List.WithCapacity":            {Module: "", Lines: []string{"List[T].WithCapacity(a: &Arena, n: int): OutOfMemory!List[T]"}},
-	"ListenOptions":                {Module: "std.net", Lines: []string{"struct ListenOptions"}},
 }
