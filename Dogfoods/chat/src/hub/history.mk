@@ -98,9 +98,10 @@ export History.Record(&self, io: Io, room: str, nick: str, text: str): Canceled!
 }
 
 /// Moves pending messages into `recent` and writes each as a line to `log`
-/// when there is one; returns how many moved. Fails with `Canceled` when a
-/// lock is cancelled, and with the file's error when a write fails, the
-/// messages then being in `recent` but not in the file.
+/// when there is one. Returns how many moved. Cancellation before taking
+/// the pending lock leaves the batch queued. After taking it, finishes
+/// this batch even at shutdown. A write or sync error leaves the messages
+/// in `recent` and may leave part or all of the batch in the file.
 export History.Flush(&self, io: Io, log: mut ?fs.File): LogError!int {
     var g := try self.pending.Lock(io)
     if g.Ref().Len() == 0 {
@@ -111,8 +112,11 @@ export History.Flush(&self, io: Io, log: mut ?fs.File): LogError!int {
     batch := *g.Ref()
     g.Mut().entries.Clear()
     g.Unlock()
+    // From here a retry cannot recover the snapshot and could duplicate
+    // a partial write. Finish only this batch under the cancellation mask.
+    finish := io.NoCancel()
     parts := batch.entries.AsSlices()
-    var r := try self.recent.Lock(io)
+    var r := try self.recent.Lock(finish)
     recent := r.Mut()
     for run in [parts.front, parts.back] {
         for entry in run {
@@ -122,7 +126,7 @@ export History.Flush(&self, io: Io, log: mut ?fs.File): LogError!int {
     r.Unlock()
     if f := mut *log {
         var buf: [4096]u8 = [0; 4096]
-        var w := f.Writer(io, mut buf[..])
+        var w := f.Writer(finish, mut buf[..])
         for i in 0..batch.Len() {
             e := batch.At(i)
             try Print(
@@ -132,7 +136,7 @@ export History.Flush(&self, io: Io, log: mut ?fs.File): LogError!int {
             )
         }
         try w.Flush()
-        try f.Sync(io)
+        try f.Sync(finish)
     }
     return batch.Len()
 }
@@ -166,7 +170,7 @@ export HistoryWriter(
         }
         *written += n
     }
-    // a last flush after cancellation, so nothing recorded is lost
+    // Drain messages that arrived while the claimed batch was finishing.
     *written += h.Flush(io.NoCancel(), log) else e {
         *failed = some(e)
         0
