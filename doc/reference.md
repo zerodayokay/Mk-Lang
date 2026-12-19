@@ -12588,7 +12588,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.sim` | `Sim Op Fault NetFaults Recorder Replayer RecordOptions ReplayOptions OpEvent` |
 | `std.db.sqlite` | `Open Db Stmt ValueKind SyncMode WalOptions DefaultWalOptions WalPool WalConn Error` |
 | `std.big` | `Int FromI64 FromBytes FromWords Parse Error` |
-| `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
+| `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder StrictDecoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
 | `std.encoding.cjk` | `Lookup Gb18030 Gbk Big5 EucJp Iso2022Jp ShiftJis EucKr`, the multi-byte encodings, linked only into a binary that names them |
 | `std.url` | `Parse Url Host Part ParseQuery FormatQuery DomainToAscii DomainToUnicode Error` |
 | `std.uuid` | `Uuid TextLen FromBytes Parse ParseCompact BadLength BadSeparator BadDigit TooSmall` |
@@ -15207,7 +15207,7 @@ Int.Bytes(&self, a: &Arena): OutOfMemory![]u8 from a
 Int.Text(&self, a: &Arena, base: int): OutOfMemory!str from a
 Int.Format(&self, w: mut Writer): WriteError!void
 
-// std.encoding. Encoding, Decoder and Error below are encoding.Encoding, encoding.Decoder and encoding.Error
+// std.encoding. Encoding, Decoder, StrictDecoder and Error below belong to encoding.
 error BadInput(offset: int)
 error UnknownLabel
 error Unsupported
@@ -15231,6 +15231,9 @@ Encoding.DecodeKeepBom(self, a: &Arena, bytes: []u8): OutOfMemory!str from a
 Encoding.Encode(self, a: &Arena, s: str): encoding.BadInput|encoding.Unsupported|OutOfMemory![]u8 from a
 Encoding.Decoder(self): Decoder
 Decoder.Push(mut self, a: &Arena, chunk: []u8, last: bool): OutOfMemory!str from a
+Encoding.StrictDecoder(self): StrictDecoder
+StrictDecoder.Push(mut self, dst: mut []u8, chunk: []u8): encoding.BadInput|encoding.TooLarge!str from dst
+StrictDecoder.Finish(mut self, dst: mut []u8): encoding.BadInput|encoding.TooLarge!str from dst
 Encoding.Of(codec: Codec): Encoding
 encoding.ParsePem(a: &Arena, text: str into a): encoding.Error|OutOfMemory!List[PemBlock] from a, text
 encoding.FormatPem(w: mut Writer, label: str, der: []u8): WriteError!void

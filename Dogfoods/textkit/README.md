@@ -66,6 +66,7 @@ Its expected outputs are the sources' own columns, break marks, names and mappin
 - `grep` reads lines with `Reader.Line`, so a line is bounded by the read buffer.
 - `convert` handles the single-byte encodings, UTF-8, UTF-16 and the replacement and x-user-defined encodings; multi-byte CJK encodings are refused.
 - Whole-input commands accept exactly `--limit` bytes and probe for EOF. They retain the input length in the destination arena. The reader releases temporary segments before it returns, even on a failure.
+- `convert --strict` counts input bytes across files. It checks each chunk with `StrictDecoder` and retains the decoded text of the current file until validation succeeds. On malformed input it reports a byte offset from the start of that file, emits none of its text and continues with the next file. Output encoding and writes can still fail after a prefix.
 
 ## Tests
 
@@ -185,7 +186,7 @@ error Missing(field: int)
 error Invalid(arg: int)
 type Error = Unknown | Missing | Invalid | OutOfMemory
 cli.Args(g: mut Gen, t: Type)
-// std.encoding. Encoding, Decoder and Error below are encoding.Encoding, encoding.Decoder and encoding.Error
+// std.encoding. Encoding, Decoder, StrictDecoder and Error below belong to encoding.
 error BadInput(offset: int)
 error UnknownLabel
 error Unsupported
@@ -196,10 +197,12 @@ encoding.HexEncode(a: &Arena, data: []u8): OutOfMemory!str from a
 encoding.Lookup(label: str): encoding.UnknownLabel|encoding.Unsupported!Encoding
 Encoding.Name(self): str
 Encoding.Decode(self, a: &Arena, bytes: []u8): OutOfMemory!str from a
-Encoding.DecodeStrict(self, a: &Arena, bytes: []u8): encoding.BadInput|OutOfMemory!str from a
 Encoding.Encode(self, a: &Arena, s: str): encoding.BadInput|encoding.Unsupported|OutOfMemory![]u8 from a
 Encoding.Decoder(self): Decoder
 Decoder.Push(mut self, a: &Arena, chunk: []u8, last: bool): OutOfMemory!str from a
+Encoding.StrictDecoder(self): StrictDecoder
+StrictDecoder.Push(mut self, dst: mut []u8, chunk: []u8): encoding.BadInput|encoding.TooLarge!str from dst
+StrictDecoder.Finish(mut self, dst: mut []u8): encoding.BadInput|encoding.TooLarge!str from dst
 // std.json, for the case generator. DomValue and Error below are json.DomValue and json.Error
 error Mismatch(offset: int)
 type Error = Syntax | Mismatch | Depth | DuplicateKey | TooManyKeys | UnknownKey | OutOfMemory
