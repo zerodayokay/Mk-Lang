@@ -5,6 +5,7 @@
 // its partial batch before a retry. No transaction publishes a prefix.
 
 import std.mem
+import std.testing
 
 Encoded(a: &Alloc, rows: []int): OutOfMemory!int {
     var wire := HeapList[u8].New(a)
@@ -59,5 +60,66 @@ BufferPlan(sys: &System, a: &Alloc, rows: []int, options: []int): Problem!void {
     try sys.Print(
         "sum {expected} local {fits} retry {transient} persistent {stopped}\n",
         (expected, fits: local >= 0, transient, stopped),
+    )
+}
+
+struct Recovery {
+    sum: int
+    points: int
+    fallback: int
+    retried: int
+    stopped: int
+    peak: int
+}
+
+// A fixed heap gives each attempt the same starting layout. A resize
+// refusal can still succeed by copying into a fresh buffer. Count those
+// separately from batches that had to be read twice.
+Sweep(store: &Arena, rows: []int, persistent: bool): OutOfMemory!Recovery {
+    scratch := try store.Slice[u8](32 << 10)
+    fixed := mem.FixedHeap.New(mut scratch)
+    var sum := 0
+    for bin in rows { sum += bin }
+    var fallback := 0
+    var retried := 0
+    var stopped := 0
+    // Two bytes per row, at most a resize and a fresh allocation per
+    // append, plus the final attempt without a refusal.
+    stats := testing.CheckAllocations(fixed.Alloc(), 0, rows.Len() * 4 + 1, persistent, fn(
+        f: &mem.Failing,
+        at: int,
+    ) {
+        attempt := Retry(f, rows, sum)
+        if f.Failed() == 0 {
+            Assert(attempt == 0 && at == f.Requests())
+        } else if persistent {
+            Assert(attempt == 2)
+            stopped += 1
+        } else if attempt == 0 {
+            fallback += 1
+        } else {
+            Assert(attempt == 1)
+            retried += 1
+        }
+    }) else {
+        Panic("unexpected allocation sequence or retained scanner storage")
+    }
+    Assert(stats.points == fallback + retried + stopped)
+    return Recovery(sum, points: stats.points, fallback, retried, stopped, peak: stats.peak)
+}
+
+Audit(sys: &System, store: &Arena, rows: []int, mode: str): Problem!void {
+    if mode != "once" && mode != "persistent" { fail Invalid }
+    r := try Sweep(store, rows, mode == "persistent")
+    try sys.Print(
+        "sum {sum} requests {requests} fallback {fallback} retried {retried} stopped {stopped} peak {peak}\n",
+        (
+            sum: r.sum,
+            requests: r.points,
+            fallback: r.fallback,
+            retried: r.retried,
+            stopped: r.stopped,
+            peak: r.peak,
+        ),
     )
 }

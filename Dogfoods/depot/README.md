@@ -15,6 +15,24 @@ bin 3 adjust 1
 
 A positive adjustment is a shortage. A negative adjustment is an overage. The report is in bin order. Use `fill` with the same arguments to keep the original order of outstanding requests.
 
+## Audit a scanner batch
+
+```sh
+mk run -- audit "10 255 512 4095" once
+```
+
+```text
+sum 4872 requests 2 fallback 1 retried 1 stopped 0 peak 12
+```
+
+The scanner encodes each bin as two bytes. The audit starts from an
+empty 32 KiB heap and refuses each request in turn. A failed resize can
+succeed by allocating another buffer (`fallback`). Otherwise the scanner
+starts over (`retried`). In `persistent` mode every later allocation also
+fails, so the scanner records a stopped batch after the second attempt.
+`peak` is the highest number of live bytes across the runs, including
+the last scan with all requests granted.
+
 ## Commands
 
 | Command | First list | Second list | Result |
@@ -32,6 +50,7 @@ A positive adjustment is a shortage. A negative adjustment is an overage. The re
 | `close` | Pallet weights | Zero-based tickets | Dispatch totals, duplicates and retained weight |
 | `balance` | Pallet weights | Two to four distinct zero-based tickets | Equalized load, extra units assigned in ticket order |
 | `append` | Existing scan | Additional scan | Old, added and combined sums, plus encoded size |
+| `audit` | Scan | `once` or `persistent` | Count each outcome when storage requests fail in turn |
 | `buffer` | Scan | Local bytes and refusal index | Local fit and retries after a single or persistent refusal |
 
 Numeric lists contain up to 4,096 integers from 0 through 4,095. Use `-` for an empty numeric list. Labels are case-sensitive words in up to 32,768 bytes per list. The scanner buffer accepts 0 through 2,048 bytes. Refusals count allocations and growth requests from zero. A retry value of 0 means success on the first attempt, 1 means a successful retry and 2 means both attempts failed.
@@ -461,4 +480,7 @@ HeapSetOpIter[T].Next(mut self): ?&T from self.a, self.b
 struct Order {
 Order.U16(self, src: []u8, at: int): Bounds!u16
 Order.PutI16(self, dst: mut []u8, at: int, x: i16): Bounds!void
+
+// std.testing
+testing.CheckAllocations(inner: &Alloc, first: int, end: int, persistent: bool, const exercise: fn(f: &mem.Failing, at: int)): testing.AllocationLimit|testing.AllocationLeak!(points: int, peak: int)
 ```

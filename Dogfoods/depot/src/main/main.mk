@@ -42,6 +42,10 @@ Run(sys: &System, alloc: &Alloc): Problem!void {
         return
     }
     old := try Locations(&store, args[2])
+    if args[1] == "audit" {
+        try Audit(sys, &store, old, args[3])
+        return
+    }
     now := try Locations(&store, args[3])
     match args[1] {
         "count" { try Counts(sys, alloc, &store, old, now) }
@@ -65,6 +69,7 @@ export Main(sys: &System): int {
     if sys.args.Len() == 2 && sys.args[1] == "--help" {
         sys.Print("depot COMMAND \"LIST\" \"LIST\" (use - for an empty numeric list)\n") else return 4
         sys.Print("count bins bands fill load pick route dock labels restock close balance append buffer\n") else return 4
+        sys.Print("depot audit \"SCAN\" once|persistent\n") else return 4
         return 0
     }
     budget := mem.Limit.New(sys.heap.Alloc(), 16 << 20)
@@ -72,6 +77,10 @@ export Main(sys: &System): int {
         Assert(budget.Bytes() == 0 && budget.Left() == 16 << 20)
         match e {
             Invalid {
+                if sys.args.Len() > 1 && sys.args[1] == "audit" {
+                    sys.PrintErr("expected audit \"SCAN\" once|persistent with bins 0..4095\n") else return 4
+                    return 2
+                }
                 sys.PrintErr("expected a command and two lists of bin numbers 0..4095\n") else return 4
                 return 2
             }
