@@ -243,6 +243,21 @@ the mean motions and hold the slow corrections at their boundary
 values. This keeps distant dates reversible. It cannot predict actual
 observations that far away.
 
+## Time zones by territory
+
+`Locale.TimeZones(&arena)` uses the region in the parsed locale. For
+`en-UM` it returns `Pacific/Midway` and `Pacific/Wake` in that order.
+A language on its own, such as `en`, returns `none`. A specified region
+without zones returns an empty slice. The lookup keeps its existing
+signature and borrows a read-only slice without allocating.
+
+The index covers 418 IANA assignments across 247 territories in both
+profiles. It follows the [ECMA-402 territory lookup](https://tc39.es/ecma402/#sec-use-of-iana-time-zone-database)
+using `zone.tab`. Two territories can have separate names even when
+their clocks agree. For Eritrea, the listed name is `Africa/Asmara`.
+`DateTimeFormat` accepts the link `Africa/Asmera` and uses Asmara's
+historical offsets with the localized name from CLDR.
+
 ## Testing & regenerating data
 
 Run the full test suite from `kits/intl`:
@@ -259,4 +274,13 @@ go run ./tools/cldrgen \
   -uca "$DATA/allkeys-16.0.0.txt" \
   -out-full kits/intl/data/intl_full.mkcldr \
   -out-min kits/intl/data/intl_min.mkcldr
+```
+
+To rebuild the territory index alone, extract `zone.tab` from
+[IANA tzdata2026c](https://data.iana.org/time-zones/releases/tzdata2026c.tar.gz)
+into the same data directory. This mode checks the file digest and
+leaves both CLDR blobs untouched.
+
+```sh
+go run ./tools/cldrgen -zone-tab "$DATA/zone.tab"
 ```

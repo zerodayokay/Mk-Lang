@@ -1,6 +1,6 @@
 // Why: ECMA-402 Intl.Locale Info proposal (ES2025+) exposes weekInfo,
 // textInfo, hourCycles, calendars, collations, numberingSystems, and timeZones
-// directly from CLDR supplemental tables.
+// using CLDR supplemental data and IANA territory assignments.
 //
 // What: WeekInfo, TextDirection, HourCycle, and Locale info query methods
 // (WeekInfo, TextInfo, HourCycles, Calendars, Collations, NumberingSystems,
@@ -8,6 +8,7 @@
 //
 // How: maximizes the locale to obtain its effective script and region, then
 // binary-searches LINF and NUMF tables in the zero-copy MKCLDR01 Provider.
+// TimeZones uses only the explicit region and the generated zone.tab index.
 
 import blob
 
@@ -293,86 +294,33 @@ export Locale.NumberingSystems(&self, a: &Arena, p: &blob.Provider): OutOfMemory
     return out.Done()[..]
 }
 
-RegionTimeZonesCsv(region: str): str {
-    if region == "US" { return "America/Adak,America/Anchorage,America/Boise,America/Chicago,America/Denver,America/Detroit,America/Indiana/Indianapolis,America/Los_Angeles,America/New_York,America/Phoenix,Pacific/Honolulu" }
-    if region == "CA" { return "America/Edmonton,America/Halifax,America/Regina,America/St_Johns,America/Toronto,America/Vancouver,America/Winnipeg" }
-    if region == "GB" { return "Europe/London" }
-    if region == "DE" { return "Europe/Berlin,Europe/Busingen" }
-    if region == "FR" { return "Europe/Paris" }
-    if region == "ES" { return "Africa/Ceuta,Atlantic/Canary,Europe/Madrid" }
-    if region == "IT" { return "Europe/Rome" }
-    if region == "NL" { return "Europe/Amsterdam" }
-    if region == "BE" { return "Europe/Brussels" }
-    if region == "CH" { return "Europe/Zurich" }
-    if region == "AT" { return "Europe/Vienna" }
-    if region == "SE" { return "Europe/Stockholm" }
-    if region == "NO" { return "Europe/Oslo" }
-    if region == "DK" { return "Europe/Copenhagen" }
-    if region == "FI" { return "Europe/Helsinki" }
-    if region == "PL" { return "Europe/Warsaw" }
-    if region == "CZ" { return "Europe/Prague" }
-    if region == "HU" { return "Europe/Budapest" }
-    if region == "RO" { return "Europe/Bucharest" }
-    if region == "GR" { return "Europe/Athens" }
-    if region == "PT" { return "Atlantic/Azores,Atlantic/Madeira,Europe/Lisbon" }
-    if region == "IE" { return "Europe/Dublin" }
-    if region == "UA" { return "Europe/Kyiv" }
-    if region == "TR" { return "Europe/Istanbul" }
-    if region == "RU" { return "Asia/Irkutsk,Asia/Kamchatka,Asia/Krasnoyarsk,Asia/Magadan,Asia/Novosibirsk,Asia/Omsk,Asia/Vladivostok,Asia/Yakutsk,Asia/Yekaterinburg,Europe/Kaliningrad,Europe/Moscow,Europe/Samara" }
-    if region == "JP" { return "Asia/Tokyo" }
-    if region == "CN" { return "Asia/Shanghai,Asia/Urumqi" }
-    if region == "TW" { return "Asia/Taipei" }
-    if region == "HK" { return "Asia/Hong_Kong" }
-    if region == "KR" { return "Asia/Seoul" }
-    if region == "IN" { return "Asia/Kolkata" }
-    if region == "SG" { return "Asia/Singapore" }
-    if region == "MY" { return "Asia/Kuala_Lumpur,Asia/Kuching" }
-    if region == "TH" { return "Asia/Bangkok" }
-    if region == "VN" { return "Asia/Ho_Chi_Minh" }
-    if region == "PH" { return "Asia/Manila" }
-    if region == "ID" { return "Asia/Jakarta,Asia/Jayapura,Asia/Makassar,Asia/Pontianak" }
-    if region == "AU" { return "Australia/Adelaide,Australia/Brisbane,Australia/Darwin,Australia/Hobart,Australia/Melbourne,Australia/Perth,Australia/Sydney" }
-    if region == "NZ" { return "Pacific/Auckland,Pacific/Chatham" }
-    if region == "BR" { return "America/Belem,America/Cuiaba,America/Fortaleza,America/Manaus,America/Noronha,America/Recife,America/Rio_Branco,America/Sao_Paulo" }
-    if region == "MX" { return "America/Cancun,America/Chihuahua,America/Hermosillo,America/Mazatlan,America/Merida,America/Mexico_City,America/Monterrey,America/Tijuana" }
-    if region == "AR" { return "America/Argentina/Buenos_Aires" }
-    if region == "CL" { return "America/Punta_Arenas,America/Santiago,Pacific/Easter" }
-    if region == "CO" { return "America/Bogota" }
-    if region == "PE" { return "America/Lima" }
-    if region == "IL" { return "Asia/Jerusalem" }
-    if region == "SA" { return "Asia/Riyadh" }
-    if region == "AE" { return "Asia/Dubai" }
-    if region == "IR" { return "Asia/Tehran" }
-    if region == "PK" { return "Asia/Karachi" }
-    if region == "EG" { return "Africa/Cairo" }
-    if region == "ZA" { return "Africa/Johannesburg" }
-    if region == "NG" { return "Africa/Lagos" }
-    if region == "KE" { return "Africa/Nairobi" }
-    if region == "ET" { return "Africa/Addis_Ababa" }
-    if region == "MA" { return "Africa/Casablanca" }
-    return ""
-}
-
-/// Returns the sorted canonical IANA time zones associated with `self.region`
-/// per ECMA-402 `Intl.Locale.prototype.getTimeZones()`, or `none` when `self`
-/// has no region subtag.
+/// Returns sorted IANA zone names for the explicit region of this locale.
+/// A missing region gives `none`. A region with no assigned zones gives
+/// an empty slice. The read-only result uses static storage and the
+/// lookup allocates nothing. The arena parameter is kept for compatibility.
 export Locale.TimeZones(&self, a: &Arena): OutOfMemory!?[]str from a {
     if self.region.Len() == 0 {
         return none
     }
-    csv := RegionTimeZonesCsv(self.region)
-    var out := List[str].New(a)
-    if csv.Len() > 0 {
-        b := csv.AsBytes()
-        var start := 0
-        for i in 0..b.Len() + 1 {
-            if i == b.Len() || b[i] == b',' {
-                try out.Push(try a.Dup(csv[start..i]))
-                start = i + 1
-            }
+    names: []str = &TerritoryZones
+    key := self.region.AsBytes()
+    var lo := 0
+    var hi := ZoneRegions.Len()
+    for lo < hi {
+        mid := lo + (hi - lo) / 2
+        c := blob.CompareBytes(ZoneRegions[mid].AsBytes(), key)
+        if c == 0 {
+            start := int(ZoneOffsets[mid])
+            end := int(ZoneOffsets[mid + 1])
+            return some(names[start..end])
+        }
+        if c < 0 {
+            lo = mid + 1
+        } else {
+            hi = mid
         }
     }
-    return some(out.Done()[..])
+    return some(names[0..0])
 }
 
 /// Returns true if `ns` is a valid numeric numbering system in `NUMS`.

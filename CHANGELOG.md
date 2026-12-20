@@ -63,6 +63,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- `Locale.TimeZones` looks up 418 IANA zones for 247 territories without allocating. `tzdata.FindFold` and `DateTimeFormat` resolve `Africa/Asmera` to `Africa/Asmara` with Eritrea’s historical offsets.
 - `intl.calendar` skips Persian year zero and keeps signed years separate from era years. `DateTimeFormat` uses Gregorian eras before Meiji, preserves negative ISO years, labels Chinese and Dangi leap months and removes the space left by a dropped day period.
 - `intl` formats Georgian lari symbols and names, separates currency codes from digits and uses localized patterns for long weekdays with a month and day.
 - Digital durations carry subseconds without overflowing, including at the signed limits. `intl.number.DecVal.FromU64` converts the entire unsigned range exactly.

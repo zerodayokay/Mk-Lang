@@ -81,6 +81,33 @@ test "Date format edge decomposes the entire millisecond range in every calendar
     }
 }
 
+test "Date format edge Asmera uses Asmara history and the local metazone name" (sys: &System) {
+    var a := try Arena.New(sys.heap)
+    defer a.Free()
+    p := blob.BakedFull()
+    req: [1]str = ["en"]
+    en := try locale.LookupMatcher(&a, &p, &req, "en")
+    for id in ["Africa/Asmera", "aFRICA/ASmara"] {
+        var opts := DateTimeOptions.Default()
+        opts.time_zone = id
+        opts.hour = FieldWidth.Numeric
+        opts.time_zone_name = TimeZoneNameStyle.Long
+        fmt := try DateTimeFormat.New(&a, &p, &en, opts)
+        Assert(fmt.tz_canonical == "Africa/Asmara")
+        local := fmt.DecomposeEpochMs(-2_208_988_800_000)
+        Assert(local.hour == 2 && local.minute == 35 && local.second == 20)
+        parts := try fmt.FormatEpochMsToParts(&a, 1_705_320_000_000)
+        var found := false
+        for part in parts {
+            if part.kind == DateTimePartKind.TimeZoneName {
+                Assert(part.value == "East Africa Time")
+                found = true
+            }
+        }
+        Assert(found)
+    }
+}
+
 test "Date format edge ISO years preserve sign and year zero" (sys: &System) {
     var a := try Arena.New(sys.heap)
     defer a.Free()

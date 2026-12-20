@@ -59,7 +59,11 @@ LookupMetaZoneName(p: &blob.Provider, start_idx: int, tz_iana: str, field_idx: i
         return ""
     }
     z2m_off := blob.SubOff(p.tzn, 0)
-    mz_sid := p.KvLookup(p.tzn, z2m_off, tz_iana.AsBytes()) else return ""
+    mz_sid := p.KvLookup(p.tzn, z2m_off, tz_iana.AsBytes()) else {
+        // CLDR 47 indexes the metazone by the former spelling.
+        if tz_iana != "Africa/Asmara" { return "" }
+        p.KvLookup(p.tzn, z2m_off, "Africa/Asmera".AsBytes()) else return ""
+    }
     mz_bytes := p.StrBytes(mz_sid)
     loc_base := blob.SubOff(p.tzn, 1)
     var cur := start_idx

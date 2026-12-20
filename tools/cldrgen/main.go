@@ -2,11 +2,11 @@
 // blobs compiled offline from pinned official Unicode archives.
 //
 // What: CLI entry point for tools/cldrgen, SHA-256 verification of pinned
-// inputs, and generation of intl_full.mkcldr and intl_min.mkcldr.
+// inputs, and generation of the MKCLDR01 blobs or the IANA territory index.
 //
 // How: streams cldr-json-47.0.0.tar.gz and allkeys-16.0.0.txt directly using
 // Go stdlib only, validates their SHA-256 digests, and writes deterministic
-// MKCLDR01 binary files.
+// MKCLDR01 binary files. The separate -zone-tab mode reads only zone.tab.
 
 package main
 
@@ -46,7 +46,18 @@ func main() {
 	outFull := flag.String("out-full", `kits\intl\data\intl_full.mkcldr`, "output path for full MKCLDR01 blob")
 	outMin := flag.String("out-min", `kits\intl\data\intl_min.mkcldr`, "output path for minimal MKCLDR01 blob")
 	skipVerify := flag.Bool("skip-verify", false, "skip pinned SHA-256 verification")
+	zoneTab := flag.String("zone-tab", "", "generate only the territory index from IANA tzdata2026c zone.tab")
+	territories := flag.String("out-territories", "kits/intl/locale/territories.mk", "output path for the territory index")
 	flag.Parse()
+
+	if *zoneTab != "" {
+		if err := generateTerritories(*zoneTab, *territories); err != nil {
+			fmt.Fprintf(os.Stderr, "cldrgen: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("cldrgen: wrote %s\n", *territories)
+		return
+	}
 
 	cldrSum, err := sha256File(*cldrPath)
 	if err != nil {
