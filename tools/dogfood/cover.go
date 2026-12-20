@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -564,9 +565,10 @@ func (h *harness) merge(files []string, out string) error {
 
 // Use is one std or Kit item of mk query uses --json and its sites.
 type Use struct {
-	Kit   string   `json:"kit,omitempty"`
-	Item  string   `json:"item"`
-	Sites []string `json:"sites"`
+	Kit      string              `json:"kit,omitempty"`
+	Item     string              `json:"item"`
+	Sites    []string            `json:"sites"`
+	ByTarget map[string][]string `json:"sites_by_target,omitempty"`
 }
 
 // staticRefs runs mk query uses --json on d and returns the std and Kit items it
@@ -575,21 +577,49 @@ type Use struct {
 // its path dependencies, so a package nested in the dogfood's directory (a
 // library its pkg.mk names as a path dep) is queried too, its sites
 // prefixed with its directory.
+// Hosted modules can change with pkg.Select. Preserve the per-target sites
+// for readers of the evidence and count each common site once in the union.
 func (h *harness) staticRefs(d *Dogfood) ([]Use, error) {
+	targets := h.targets
+	if d.Free {
+		targets = []string{targetFree}
+	}
+	type symbol struct{ kit, item string }
+	index := map[symbol]int{}
 	var out []Use
 	for _, rel := range packageDirs(d.Dir) {
-		uses, err := h.queryUses(d, filepath.Join(d.Dir, rel))
-		if err != nil {
-			return nil, err
-		}
-		for _, u := range uses {
-			if rel != "." {
-				for k, s := range u.Sites {
-					u.Sites[k] = filepath.ToSlash(rel) + "/" + s
+		for _, target := range targets {
+			if !d.Free && target == targetFree {
+				continue
+			}
+			uses, err := h.queryUses(filepath.Join(d.Dir, rel), target)
+			if err != nil {
+				if err == errUsesMissing {
+					return nil, err
+				}
+				return nil, fmt.Errorf("%s: %w", target, err)
+			}
+			for _, u := range uses {
+				key := symbol{u.Kit, u.Item}
+				i, ok := index[key]
+				if !ok {
+					i = len(out)
+					index[key] = i
+					out = append(out, Use{Kit: u.Kit, Item: u.Item, ByTarget: map[string][]string{}})
+				}
+				for _, site := range u.Sites {
+					if rel != "." {
+						site = filepath.ToSlash(rel) + "/" + site
+					}
+					out[i].Sites = append(out[i].Sites, site)
+					out[i].ByTarget[target] = append(out[i].ByTarget[target], site)
 				}
 			}
-			out = append(out, u)
 		}
+	}
+	for i := range out {
+		slices.Sort(out[i].Sites)
+		out[i].Sites = slices.Compact(out[i].Sites)
 	}
 	return out, nil
 }
@@ -617,11 +647,8 @@ func packageDirs(dir string) []string {
 }
 
 // queryUses runs mk query uses --json on the package at root.
-func (h *harness) queryUses(d *Dogfood, root string) ([]Use, error) {
-	args := []string{"query", "uses", "--json", "--root", root}
-	if d.Free {
-		args = append(args, "--target", targetFree)
-	}
+func (h *harness) queryUses(root, target string) ([]Use, error) {
+	args := []string{"query", "uses", "--json", "--root", root, "--target", target}
 	cmd := exec.Command(h.mk, args...)
 	cmd.Dir = root
 	cmd.Env = append(h.childEnv(), "MK_CACHE="+filepath.Join(h.work, "dogfood", "cache"))

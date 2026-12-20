@@ -263,3 +263,67 @@ func readReport(t *testing.T, path string) *Report {
 	}
 	return &r
 }
+
+// Resolution can select different modules under one import. Query each
+// requested target, including a cross-target-only run, with shared sites
+// appearing once. No target program runs here.
+func TestStaticRefsPerTarget(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	dir := filepath.Join(tmp, "consumer")
+	write(t, dir, map[string]string{
+		"pkg.mk": `const Package = pkg.Package(
+    name: "consumer",
+    bins: [pkg.Bin(name: "consumer", root: "src/main", subsystem: "console")],
+    targets: [
+        pkg.Select(os: "windows", modules: [pkg.Module(name: "plat", dir: "src/windows")]),
+        pkg.Select(os: "linux", modules: [pkg.Module(name: "plat", dir: "src/linux")]),
+    ],
+)
+`,
+		"src/main/main.mk": `import plat
+import std.hash
+
+export Main(sys: &System) {
+    _ = sys
+    _ = hash.Xx("shared".AsBytes())
+    _ = plat.Check()
+}
+`,
+		"src/linux/check.mk":   "import std.hash\nexport Check(): u32 { return hash.Crc32(\"linux\".AsBytes()) }\n",
+		"src/windows/check.mk": "import std.hash\nexport Check(): u32 { return hash.Crc32c(\"windows\".AsBytes()) }\n",
+	})
+	h := newHarness(&bytes.Buffer{})
+	h.mk = buildMk(t, tmp)
+	h.work = filepath.Join(tmp, "work")
+	for _, tt := range []struct {
+		targets        []string
+		linux, windows int
+	}{
+		{[]string{targetLinux}, 1, 0},
+		{[]string{targetWindows}, 0, 1},
+		{[]string{targetWindows, targetLinux}, 1, 1},
+	} {
+		h.targets = tt.targets
+		uses, err := h.staticRefs(&Dogfood{Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts := map[string]int{}
+		for _, u := range uses {
+			counts[u.Item] += len(u.Sites)
+			if u.Item == "std.hash.Xx" && len(u.ByTarget) != len(tt.targets) {
+				t.Errorf("shared sites %v for %v", u.ByTarget, tt.targets)
+			}
+			if u.Item == "std.hash.Crc32" && len(u.ByTarget[targetLinux]) != 1 {
+				t.Errorf("Linux sites %v", u.ByTarget)
+			}
+			if u.Item == "std.hash.Crc32c" && len(u.ByTarget[targetWindows]) != 1 {
+				t.Errorf("Windows sites %v", u.ByTarget)
+			}
+		}
+		if counts["std.hash.Crc32"] != tt.linux || counts["std.hash.Crc32c"] != tt.windows || counts["std.hash.Xx"] != 1 {
+			t.Errorf("targets %v resolved %v", tt.targets, counts)
+		}
+	}
+}

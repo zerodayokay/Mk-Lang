@@ -118,7 +118,7 @@ The full JSON report is `dogfood-cover.json` in the work directory. Read
 
 | Field | Evidence |
 |---|---|
-| `sources` | Each application's resolved `mk query uses --json` sites. The query uses the host configuration for hosted programs and the freestanding target for the kernel. Kit keys keep their resolved package identities. |
+| `sources` | Each application's resolved `mk query uses --json` sites. The query resolves each selected hosted target independently and uses the freestanding target for the kernel. `sites` counts shared source locations once and `sites_by_target` records how each target resolved them. Kit keys keep their resolved package identities. |
 | `targets` | Selected cases, outcomes, passing cases with readable profiles and distinct function declarations observed per target. Several seeds of a case count once. |
 | `operations` | One row per reference declaration and one per referenced Kit item, with source, test and generated users, counter presence, execution targets and every passing case with a positive entry count. |
 
