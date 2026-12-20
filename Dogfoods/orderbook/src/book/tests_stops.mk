@@ -91,7 +91,15 @@ test "stop trigger keeps queued stop live on OutOfMemory" (sys: &System) {
     stop_id := ClientId(account: 1, serial: 1)
     try book.Submit(
         a,
-        Command.Add(ts: 1, id: stop_id, side: Side.Buy, kind: Kind.Stop, qty: 1, price: 0, stop: 100),
+        Command.Add(
+            ts: 1,
+            id: stop_id,
+            side: Side.Buy,
+            kind: Kind.Stop,
+            qty: 1,
+            price: 0,
+            stop: 100,
+        ),
     )
     fail_once := mem.Failing.New(a, 0)
     fa := fail_once.Alloc()
