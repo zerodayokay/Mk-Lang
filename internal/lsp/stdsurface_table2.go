@@ -654,6 +654,7 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"TextMapIterMut.Next":                  {Module: "", Lines: []string{"TextMapIterMut[V].Next(mut self): ?(key: str, value: mut V) from self.map"}},
 	"Texture.Close":                        {Module: "std.gpu", Lines: []string{"Texture.Close(self, dev: mut Device)"}},
 	"TextureView.Close":                    {Module: "std.gpu", Lines: []string{"TextureView.Close(self, dev: mut Device)"}},
+	"ThreadUnavailable":                    {Module: "std.runtime", Lines: []string{"error ThreadUnavailable"}},
 	"TicketKey.FromBytes":                  {Module: "std.tls", Lines: []string{"TicketKey.FromBytes(key: [32]u8): TicketKey"}},
 	"TicketKey.New":                        {Module: "std.tls", Lines: []string{"TicketKey.New(io: Io): Canceled!TicketKey"}},
 	"TicketKey.Wipe":                       {Module: "std.tls", Lines: []string{"TicketKey.Wipe(mut self)"}},
@@ -903,5 +904,4 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"atomic.SharedBytes":                   {Module: "std.atomic", Lines: []string{"view struct SharedBytes"}},
 	"atomic.SharedBytes.CompareExchange16": {Module: "std.atomic", Lines: []string{"SharedBytes.CompareExchange16(&self, off: int, expected: u16, replacement: u16): (ok: bool, value: u16)"}},
 	"atomic.SharedBytes.CompareExchange32": {Module: "std.atomic", Lines: []string{"SharedBytes.CompareExchange32(&self, off: int, expected: u32, replacement: u32): (ok: bool, value: u32)"}},
-	"atomic.SharedBytes.CompareExchange64": {Module: "std.atomic", Lines: []string{"SharedBytes.CompareExchange64(&self, off: int, expected: u64, replacement: u64): (ok: bool, value: u64)"}},
 }

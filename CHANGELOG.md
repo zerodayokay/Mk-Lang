@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `runtime.TryThread` returns a linear join handle on success or `ThreadUnavailable` when a native worker cannot start. A caller can retry or do the work itself. `Thread` keeps its existing wait and panic behavior.
 - Hosted library tasks can borrow the process heap with `runtime.LibraryHeap()`. No unsafe block is needed.
 - The Dogfood coverage JSON has a `lookup` label for finding public methods and Kit items. `Dogfoods/CHECKS.md` links selected operations to tests, workloads and consumers.
 - `tools/bench` checks repeated map keys and fragmented CSV imports at three sizes each. The price-ranking rows now run more repetitions at their full size.

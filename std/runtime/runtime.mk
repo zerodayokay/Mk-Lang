@@ -4,7 +4,7 @@
 //
 // What: Processors, Carriers, StackBounds, StackRemaining, ExternalStack,
 // EnterExternalStack, WithExternalStack, RootScope, Root, StackSize.Bytes,
-// Blocking, Waker, PanicInfo, Dedicated, Thread and Joined. AddFaultFilter
+// Blocking, Waker, PanicInfo, Dedicated, Thread, TryThread and Joined. AddFaultFilter
 // is in fault.mk, ForeignIo in foreign.mk, Cycles in cycles.mk and
 // WriteDump in dump.mk.
 //
@@ -340,6 +340,25 @@ export Thread(io: Io, f: fn(Io)): Joined {
         return Joined(i: -1)
     }
     return Joined(i: task.PinThread(f))
+}
+
+/// No carrier record, task slot or OS thread was available for TryThread.
+export error ThreadUnavailable
+
+/// Starts a worker with the same pinning, cancellation and join rules as
+/// Thread. On native Io it tries once for a task slot. If a carrier record,
+/// slot or OS thread is unavailable, fails with ThreadUnavailable. In that
+/// case f did not run and there is nothing to join. On a non-native Io it
+/// runs f inline and returns a handle that must still be joined.
+/// O(1) system calls. A native worker takes a 16 MiB task slot and reserves
+/// an 8 MiB system stack.
+export TryThread(io: Io, f: fn(Io)): ThreadUnavailable!Joined {
+    if !core.IsNative(io) {
+        f(io)
+        return Joined(i: -1)
+    }
+    i := task.TryPinThread(f) else fail ThreadUnavailable
+    return Joined(i)
 }
 
 /// Waits until the Thread's carrier has ended, then joins its thread and

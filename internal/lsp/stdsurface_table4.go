@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs4 = map[string]surfaceDoc{
+	"json.Decoder.ReadI64":              {Module: "std.json", Lines: []string{"Decoder.ReadI64(mut self): json.Error!i64"}},
 	"json.Decoder.ReadIntRange":         {Module: "std.json", Lines: []string{"Decoder.ReadIntRange(mut self, lo: i64, hi: i64): json.Error!i64"}},
 	"json.Decoder.ReadNull":             {Module: "std.json", Lines: []string{"Decoder.ReadNull(mut self): json.Error!void"}},
 	"json.Decoder.ReadNumber":           {Module: "std.json", Lines: []string{"Decoder.ReadNumber(mut self): json.Error!str from self.text"}},
@@ -547,6 +548,8 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"runtime.TaskIo":                    {Module: "std.runtime", Lines: []string{"runtime.TaskIo(): ?Io"}},
 	"runtime.Thread":                    {Module: "std.runtime", Lines: []string{"runtime.Thread(io: Io, f: fn(Io)): Joined"}},
 	"runtime.ThreadId":                  {Module: "std.runtime", Lines: []string{"runtime.ThreadId(): u64"}},
+	"runtime.ThreadUnavailable":         {Module: "std.runtime", Lines: []string{"error ThreadUnavailable"}},
+	"runtime.TryThread":                 {Module: "std.runtime", Lines: []string{"runtime.TryThread(io: Io, f: fn(Io)): runtime.ThreadUnavailable!Joined"}},
 	"runtime.Unlikely":                  {Module: "std.runtime", Lines: []string{"runtime.Unlikely(cond: bool): bool"}},
 	"runtime.Unsupported":               {Module: "std.runtime", Lines: []string{"error Unsupported"}},
 	"runtime.Waker.New":                 {Module: "std.runtime", Lines: []string{"Waker.New(): Waker"}},
@@ -901,7 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"time.Millis":                       {Module: "std.time", Lines: []string{"time.Millis(n: i64): Duration"}},
 	"time.Minutes":                      {Module: "std.time", Lines: []string{"time.Minutes(n: i64): Duration"}},
 	"time.Nanos":                        {Module: "std.time", Lines: []string{"time.Nanos(n: i64): Duration"}},
-	"time.NoDatabase":                   {Module: "std.time", Lines: []string{"error NoDatabase"}},
-	"time.NotFound":                     {Module: "std.time", Lines: []string{"error NotFound"}},
-	"time.Now":                          {Module: "std.time", Lines: []string{"time.Now(io: Io): Instant"}},
 }

@@ -475,7 +475,12 @@ PinClaim(kind: u32): *Carrier {
         if raw.IsNull((*st).pins) {
             bytes := (MaxCarriers * SizeOf[PinRec]() + 65535) / 65536 * 65536
             p := sys.Reserve(bytes, 65536)
-            if raw.IsNull(p) || !sys.Commit(p, bytes) {
+            if raw.IsNull(p) {
+                rt.Unlock(&(*st).pinlock)
+                return raw.Null[Carrier]()
+            }
+            if !sys.Commit(p, bytes) {
+                sys.Release(p, bytes)
                 rt.Unlock(&(*st).pinlock)
                 return raw.Null[Carrier]()
             }
@@ -985,21 +990,43 @@ PinRootEntry(p: *u8) {
 /// Large slot, waiting for one on a task as a spawn does, and reserves an
 /// 8 MiB system stack.
 export PinThread(f: fn(Io)): int {
+    i := PinThreadWith(f, true, SystemStackSize) else e {
+        raw.Fail(8, e.reason)
+    }
+    return i
+}
+
+/// Starts a Thread without waiting for a free task slot. Returns none on
+/// resource refusal. The caller owns one join only on success. Same stack
+/// reservations and system call bounds as PinThread.
+export TryPinThread(f: fn(Io)): ?int {
+    i := PinThreadWith(f, false, SystemStackSize) else return none
+    return some(i)
+}
+
+// Keep the specific diagnostic for PinThread, which panics on refusal.
+error PinRefused(reason: str)
+
+// A waiting start uses the spawn protocol on a task. TryPinThread and
+// off-task calls try one slot. A refused start has no owner to join it,
+// so give both resources back before reporting the failure.
+PinThreadWith(f: fn(Io), wait: bool, stack: int): PinRefused!int {
     c := PinClaim(PinKindThread)
     if raw.IsNull(c) {
-        raw.Fail(8, "runtime.Thread: no carrier record is left")
+        fail PinRefused(reason: "runtime.Thread: no carrier record is left")
     }
     need := TopBytes + FrameReserve
     var h := raw.Null[rt.SlotHeader]()
-    if raw.IsNull(Current()) {
+    if !wait || raw.IsNull(Current()) {
         h = rt.TakeSlot(rt.ClassLarge)
         if !raw.IsNull(h) && !rt.GrowTop(h, need) {
             rt.FreeSlot(h)
+            SlotFreed(Here(), rt.ClassLarge)
             h = raw.Null[rt.SlotHeader]()
         }
         if raw.IsNull(h) {
             PinRelease(c)
-            raw.Fail(8, "runtime.Thread: no task slot is free")
+            fail PinRefused(reason: "runtime.Thread: no task slot is free")
         }
     } else {
         h = NewSlot(rt.ClassLarge, need)
@@ -1022,14 +1049,14 @@ export PinThread(f: fn(Io)): int {
         _ = (*d).live.Add(1)
         (*t).state.Store(TaskRunnable)
         (*c).runnext.Store(AddrOf(t))
-        r := sys.ThreadStartJoin(PinMain, raw.PtrCast[Carrier, u8](c), SystemStackSize)
+        r := sys.ThreadStartJoin(PinMain, raw.PtrCast[Carrier, u8](c), stack)
         if r.err != core.SysErr.None {
             // Edge: none; no thread ever read the record.
             (*c).runnext.Store(0)
             rt.FreeSlot(h)
             SlotFreed(Here(), rt.ClassLarge)
             PinRelease(c)
-            raw.Fail(8, "runtime.Thread: the OS refused the carrier's thread")
+            fail PinRefused(reason: "runtime.Thread: the OS refused the carrier's thread")
         }
         (*d).thread = r.value
         if (*TS()).lib {

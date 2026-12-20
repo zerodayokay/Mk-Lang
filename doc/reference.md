@@ -10895,7 +10895,7 @@ export Main(sys: &System): WriteError!void {
 
 **Unwinding.** Nothing in Mk unwinds, so nothing unwinds across C. A panic in a function C called aborts the process.
 
-**Library tasks.** A hosted library's export can borrow the process heap with `runtime.LibraryHeap()`. It returns `none` before start, after stop, outside a task or in an executable. The heap has static storage. Each call from a foreign host thread runs as a task. Join every `runtime.Thread` before stopping the library. See [calls from C](std/runtime.md#calls-from-c) for admission, scheduling and shutdown.
+**Library tasks.** A hosted library's export can borrow the process heap with `runtime.LibraryHeap()`. It returns `none` before start, after stop, outside a task or in an executable. The heap has static storage. Each call from a foreign host thread runs as a task. Join every successful `runtime.Thread` or `runtime.TryThread` before stopping the library. See [calls from C](std/runtime.md#calls-from-c) for admission, scheduling and shutdown.
 
 **The C stack.** A call of a bodiless `extern` function runs on the operating system thread's own stack, 8 MiB, not the task's. A call through a `fn` value does not: a C function's address and a Mk function's look the same there, so C code reached that way (a symbol from [`std.dl`](std/dl.md), a function pointer in a C import's struct, a COM method) runs on the calling task's stack. An `extern` passed to a `const` parameter of `fn` type is no such value: the body is compiled for that argument, and its call is a direct `extern` call. Give that task the stack the C code needs, `StackSize.Large` through `io.ScopeWith` for a library such as Direct3D ([limits and stacks](#limits-and-stacks)), or reach the C function through an `extern`. The same rule makes a `fn` value the way to call an assembly stub that uses no stack without the switch ([stubs that use no stack](#c-sources-and-assembly-files)). While C frames are live, the task stays on its thread. A C call that blocks also blocks the thread; [`runtime.Blocking`](std/runtime.md#blocking-foreign-calls) runs one off the threads that run tasks. A Mk callback that C may invoke on a foreign thread should only record state and wake a task through [`runtime.Waker`](std/runtime.md#wakers). Inside std itself, deep OS calls (such as lazy DLL loading) switch to the carrier's system stack through `std.task.MkSystemRun`.
 
@@ -15717,6 +15717,8 @@ Foreign.Release(self)
 runtime.ForeignContext(io: Io): *u8
 runtime.Dedicated(io: Io): Io
 runtime.Thread(io: Io, f: fn(Io)): Joined
+error ThreadUnavailable
+runtime.TryThread(io: Io, f: fn(Io)): runtime.ThreadUnavailable!Joined
 Joined.Join(self, io: Io): Canceled!void
 runtime.WithForeignThread[T: Share, C: Plain](arg: &T, ctx: C, foreign_entry: fn(&T), local_body: fn(&T, C)): bool
 runtime.TaskIo(): ?Io
