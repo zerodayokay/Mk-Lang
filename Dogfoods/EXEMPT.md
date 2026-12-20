@@ -1,6 +1,10 @@
 # Exempt lines
 
-The library lines (`doc/reference.md`, "Library surface") that no dogfood can exercise, each with the reason and the place that tests it instead. Every other line of the library surface is named by some dogfood's source and executed by some dogfood case; [the two-target coverage run](README.md#library-coverage) checks both and writes the result to `COVERAGE.md`.
+These declarations from section 18 of [the reference](../doc/reference.md)
+need a different check for direct references, execution or both. Each
+entry names the reason and the supporting evidence. The [two-target
+coverage run](README.md#library-coverage) checks the applicable requirements
+and writes [the result](COVERAGE.md).
 
 `cover` reads this file. A `## ` heading names a module the way the library surface's `// std.x` comments do (`prelude` for the lines before the first of them), and each entry under it has this form:
 
@@ -19,11 +23,10 @@ nonempty stderr message. This supplies an alternate check when immediate
 termination prevents the profile writer from running. It adds no measured
 execution to the report.
 
-Most entries are lines that only freestanding code reaches (a freestanding program writes no profile), lines that only a generator's output names, and lines that no dogfood calls. The "Covered instead" part says which dogfood or test exercises the line.
-
-## prelude
-
-- `Arena.SliceAligned[T](&self, n: int, align: int): OutOfMemory!mut []T` (both): no dogfood calls it. Covered instead: std/core/tests_arena.mk's SliceAligned blocks and std/core_slicealigned_test.go.
+A hosted process cannot profile the freestanding kernel, compile-time
+generators or test-runner callbacks. Some library constructors run inside
+adapters whose callers never own their arguments. The remaining entries
+identify target-specific behavior and separately checked termination.
 
 ## std.mmio
 

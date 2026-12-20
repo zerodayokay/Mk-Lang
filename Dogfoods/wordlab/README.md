@@ -54,7 +54,7 @@ The observed sum adds the original word returned by swap, arithmetic, bit operat
 | `shared` | A copy made through a volatile view of the same page. |
 | `mirror` | An independently owned view of the same object. Linux checks the publisher’s thread ID through a private eventfd, verifies a single read clears readiness, checks the descriptor seal and header and reads a file-backed view. Windows uses a duplicate of the local section handle. |
 | `pipe`, `push` | On Windows, request a page from a second endpoint in this process. Check both process IDs before transferring the section. The owner-restricted `push` receiver opts in to receiving a duplicate directly. Both modes close the private pipe before reading the registers through the new view. |
-| `file` | A page in a newly created temporary directory. An ordinary file read checks the hardware counter sample, monotonic stamp, producer, record and zero padding after unmapping. The reader verifies the relative link `latest` before following it. Where Windows refuses link creation it checks that the path is absent and reads the original file. All three entries are removed when present. |
+| `file` | A page in a newly created temporary directory. A bounded read into an eight-byte aligned buffer checks the hardware counter sample, monotonic stamp, producer, record and zero padding after unmapping. Short or trailing input fails. The register decoder checks the aligned copy in place. The reader verifies the relative link `latest` before following it. Where Windows refuses link creation it checks that the path is absent and reads the original file. All three entries are removed when present. |
 
 ## Compare workers
 
@@ -124,6 +124,8 @@ Exit status 2 means invalid input, 3 an inconsistent result and 4 a resource or 
 ## Section 18 lines
 
 ```text
+Arena.SliceAligned[T](&self, n: int, align: int): OutOfMemory!mut []T
+Reader.ReadAll(mut self, buf: mut []u8): ReadError!int
 System.Stdout(&self): Writer
 str.Trim(self): str
 str.Lines(self): Lines
@@ -151,6 +153,9 @@ struct TargetInfo {
 enum Os {
 
 // std.fs
+fs.Open(io: Io, p: str): fs.Error!File
+File.Reader(mut self, io: Io, buf: mut []u8): Reader from self, buf
+File.Close(self, io: Io): fs.Error!void
 fs.Symlink(io: Io, target: str, link: str): fs.Error!void
 fs.ReadLink(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 fs.Remove(io: Io, p: str): fs.Error!void

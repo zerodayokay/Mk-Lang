@@ -1,6 +1,7 @@
 // Why: a snapshot needs to remain readable after the mapping is closed.
 // What: persist a copy of the record to a temporary page, close its
-// mapping and compare an ordinary file read with the original record.
+// mapping, compare a bounded read with the record and lend the aligned
+// copy to the register decoder.
 // How: create a fresh directory exclusively. The CLI never supplies the
 // output name. Follow a verified relative link where available and remove
 // only entries in the new directory.
@@ -20,7 +21,7 @@ struct Stamp {
 
 export error SnapshotError
 
-export Checkpoint(a: &Arena, io: Io, record: []u8): SnapshotError!void {
+export Checkpoint(a: &Arena, io: Io, record: []u8): SnapshotError!mut []u8 from a {
     dir := fs.TempDir(a, io) else fail SnapshotError
     var random: [16]u8 = [0; 16]
     io.Random(mut random) else fail SnapshotError
@@ -62,6 +63,7 @@ export Checkpoint(a: &Arena, io: Io, record: []u8): SnapshotError!void {
     }
     fs.Remove(io.NoCancel(), path) else fail SnapshotError
     fs.Remove(io.NoCancel(), fresh) else fail SnapshotError
+    return mut bytes[prefix.Len()..prefix.Len() + record.Len()]
 }
 
 Save(io: Io, path: str, prefix: []u8, record: []u8): vm.Error!void {
@@ -75,7 +77,7 @@ Save(io: Io, path: str, prefix: []u8, record: []u8): vm.Error!void {
 
 // Publish a stable name for the completed page. Where links require an
 // unavailable privilege, read the private file by its original name.
-ReadLatest(a: &Arena, io: Io, dir: str, path: str): SnapshotError![]u8 from a {
+ReadLatest(a: &Arena, io: Io, dir: str, path: str): SnapshotError!mut []u8 from a {
     latest := a.Fmt("{dir}/latest", (dir)) else fail SnapshotError
     fs.Symlink(io, "bank", latest) else e {
         match e {
@@ -84,7 +86,7 @@ ReadLatest(a: &Arena, io: Io, dir: str, path: str): SnapshotError![]u8 from a {
                 if Target.os != Os.Windows { fail SnapshotError }
                 _ = fs.ReadLink(a, io, latest) else why {
                     match why {
-                        fs.NotFound { return fs.ReadBytes(a, io, path) else fail SnapshotError }
+                        fs.NotFound { return try ReadPage(a, io, path) }
                         _ { fail SnapshotError }
                     }
                 }
@@ -98,7 +100,24 @@ ReadLatest(a: &Arena, io: Io, dir: str, path: str): SnapshotError![]u8 from a {
     if target != "bank" {
         fail SnapshotError
     }
-    data := fs.ReadBytes(a, io, latest) else fail SnapshotError
+    data := try ReadPage(a, io, latest)
     fs.Remove(io.NoCancel(), latest) else fail SnapshotError
     return data
+}
+
+// The stamp and header are multiples of eight bytes. Keep the start of
+// the page equally aligned so a 64-bit register can be loaded in place.
+// Read one byte past the page to reject trailing data without trusting
+// the file's current length for an allocation.
+ReadPage(a: &Arena, io: Io, path: str): SnapshotError!mut []u8 from a {
+    var f := fs.Open(io, path) else fail SnapshotError
+    onerr f.Abandon()
+    page := vm.PageSize()
+    buf := a.SliceAligned[u8](page + 1, 8) else fail SnapshotError
+    var scratch: [1]u8 = [0]
+    var r := f.Reader(io, mut scratch)
+    n := r.ReadAll(buf) else fail SnapshotError
+    f.Close(io) else fail SnapshotError
+    if n != page { fail SnapshotError }
+    return mut buf[..page]
 }

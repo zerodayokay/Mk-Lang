@@ -70,7 +70,10 @@ Replay(sys: &System, backend: str, bits: int, q: &sync.SpinQueue[Step]): Problem
             region.View().CopyIn(0, mut record)
             var a := try Arena.New(sys.heap)
             defer a.Free()
-            host.Checkpoint(&a, sys.io, &record) else fail Unavailable
+            restored := host.Checkpoint(&a, sys.io, &record) else fail Unavailable
+            image := atomic.SharedBytes.FromMut(restored)
+            data := image.Sub(8, 8 + BankBytes)
+            try bank.Check(&data, bits)
             return bank
         }
         "shared" {
