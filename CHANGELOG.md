@@ -62,6 +62,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Changed
 
+- The libprobe example now uses the system loader on x86_64 Linux (requires glibc) and resolves its Windows version functions on demand.
 - Procman resolves its executable path for child commands and can count inherited environment names by prefix with `demo env-count`.
 - `Slice.Sort` uses fixed work arrays for partitioning and pivot selection. `mk query stack` now follows known functions passed through `const fn` parameters and counts their calls in the bound.
 - Slice.TopK sorts the whole slice when the requested prefix covers at least half of it. Slice.Sort uses the cyclic partition for records up to 24 bytes on samples without an increasing trend. Equal elements can change order.
