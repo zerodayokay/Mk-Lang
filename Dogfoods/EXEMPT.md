@@ -200,3 +200,12 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 ## std.runtime
 
 - `runtime.Ready(io: Io, fd: uint, events: u32): Canceled|runtime.Error!u32` (requires x86_64-linux): The Windows runtime does not wait on POSIX descriptors. Covered instead: `wordlab/mirror-64` waits for the completed page and checks the untouched notification payload.
+
+## std.testing
+
+- `testing.Fuzz(f: fn([]u8))` (both): The test runner supplies corpus files and invokes the callback. Calling this from a normal application would run no inputs. Covered instead: `internal/driver.TestMkTestFuzzCorpus` checks which files reach the target and the reported failure.
+- `testing.FuzzSys(sys: &System, f: fn(sys: &System, data: []u8))` (both): Per-input systems and the corpus come from the test runner. Covered instead: `internal/driver.TestMkTestFuzzSys` replays two files, saves a failing input and replays it. `std/testing/tests_testing.mk` checks arena release.
+- `testing.Bench(f: fn(n: int))` (both): Only the benchmark runner supplies a repetition schedule. Covered instead: the `Testing Fuzz with no corpus` test in `std/testing/tests_testing.mk` checks the one-iteration path and `internal/driver.TestBenchRunsBenchmarksOnly` covers selection.
+- `testing.BenchSys(sys: &System, f: fn(sys: &System, n: int))` (both): The harness owns the timed repetitions and their system. Covered instead: `Testing BenchSys` in `std/testing/tests_testing.mk` checks one invocation with an allocating body. `internal/driver.TestBenchSys` covers the benchmark runner.
+- `testing.ExpectPanic(want: str)` (both): The test runner supplies the token and checks the failing child’s exit and output. Covered instead: `internal/driver.TestMkTestExpectPanic` and `Testing ExpectPanic` in `std/testing/tests_testing.mk`.
+- `testing.LiveHeap(): (count: int, bytes: int)` (both): Only test builds count live blocks and bytes. Covered instead: the scanner audit test in `Dogfoods/depot/src/main/tests_audit.mk` checks the heap before and after each sweep. `Testing LiveHeap rises` in `std/testing/tests_testing.mk` also checks an increase.
