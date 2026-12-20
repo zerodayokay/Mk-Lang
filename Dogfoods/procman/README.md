@@ -38,6 +38,8 @@ migrate      task     restart=never retries=3 backoff=100ms limit=1048576
 | `procman clean` | Remove what procman wrote in the run directory |
 | `procman demo help` | List the demo programs Procfiles can run as children |
 
+`procman demo env-count PREFIX` counts inherited variables with that exact prefix, including on Windows. It never prints their names or values.
+
 ### Settings
 
 `procman --config cases/data/preferences.toml --workers 6 --show-sources`
@@ -79,7 +81,7 @@ task migrate [limit=1m]: ./migrate up
 | `limit=SIZE` | The most a run may write, stdout and stderr together (`4096`, `64k`, `1m`); past it the run is killed and fails | `1m` |
 | `main` | When this process ends for good, stop the others | off |
 
-The command is split into words as a shell splits a simple command: single quotes keep everything, double quotes keep blanks, a backslash keeps the next byte, and `$NAME` or `${NAME}` is the environment variable's value (`$$` is a dollar). `$PROCMAN` is procman's own path, so `$PROCMAN demo ...` runs one of the demo programs on any OS. There is no shell: no pipes, globs or redirection; write `sh -c '...'` for those.
+The command is split into words as a shell splits a simple command: single quotes keep everything, double quotes keep blanks, a backslash keeps the next byte, and `$NAME` or `${NAME}` is the environment variable's value (`$$` is a dollar). `$PROCMAN` is the executable path reported by the OS (falling back to the invocation name when unavailable), so `$PROCMAN demo ...` runs one of the demo programs on any OS. There is no shell: no pipes, globs or redirection; write `sh -c '...'` for those.
 
 ### The run directory and the status port
 
@@ -115,6 +117,7 @@ struct System {
 System.Stderr(&self): Writer
 System.PrintErr[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void
 System.Env(&self, name: str): ?str from self
+System.EnvEntries(&self, a: &Arena): OutOfMemory![](key: str, value: str) from a, self
 // std.fs. File and Error below are fs.File and fs.Error
 fs.Rename(io: Io, src: str, dst: str): fs.Error!void
 fs.Remove(io: Io, p: str): fs.Error!void
