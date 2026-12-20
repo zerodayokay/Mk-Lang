@@ -1,3 +1,4 @@
 usage: relay load|slow|goaway|sim-loss FRONT BACK STREAMS BODY_BYTES CANCEL_PERCENT [TLS_DIR]
        relay serve FRONT BACK LISTEN_PORT ORIGIN_PORT [TLS_DIR] [--metrics]
        relay origin PROTOCOL LISTEN_PORT [TLS_DIR]
+       relay upload stream|metered|datagram|rebind|mux|retry FILE OFFSET LENGTH [TLS_DIR]

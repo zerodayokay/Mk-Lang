@@ -1,0 +1,6 @@
+upload
+retry
+$CASES/../../pack/cases/data/tar/noise.bin
+99999
+1
+$CASES/../../fetch/cases/data/tls

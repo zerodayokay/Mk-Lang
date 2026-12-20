@@ -49,7 +49,12 @@ BadUsage(sys: &System, args: []str, e: OptionError): int {
     return 2
 }
 
-// Quote is "what 'arg'", for a message about one argument.
+// Quote a single argument. Double any embedded delimiters.
 Quote(a: &Arena, what: str, arg: str): str from a, what {
-    return a.Fmt("{what} '{arg}'", (what, arg)) else { what }
+    var buf := Text.New(a)
+    buf.Push(what) else return what
+    buf.Push(" '") else return what
+    buf.PushReplaced(arg, "'", "''") else return what
+    buf.Push("'") else return what
+    return buf.Done()
 }

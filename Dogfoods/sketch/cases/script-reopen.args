@@ -1,0 +1,4 @@
+script
+$CASES/scripts/contact.script
+--discard
+--warp

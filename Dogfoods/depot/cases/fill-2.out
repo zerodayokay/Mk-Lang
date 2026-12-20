@@ -1,0 +1,4 @@
+wait 0 x1
+wait 65 x1
+wait 4095 x1
+fulfilled 0 waiting 3 excess 0

@@ -1,0 +1,17 @@
+Unsigned register instructions
+8 registers. Read all registers in index order.
+  at N  Select register N.
+  set V  Store V in the active register.
+  swap V  Exchange the active value and V.
+  add V  Add V modulo the word size.
+  sub V  Subtract V modulo the word size.
+  and V  Keep the bits shared with V.
+  or V  Set the bits present in V.
+  xor V  Toggle the bits present in V.
+  cas OLD NEW  Replace OLD with NEW on a match.
+  copy N  Copy the active word into register N.
+  fill V  Store V in all registers.
+Examples
+  set 17 add 3
+  fill 12 at 2 sub 5 copy 0
+  set 255 cas 255 0

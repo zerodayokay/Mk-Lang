@@ -49,6 +49,9 @@ export Main(sys: &System): (WriteError | OutOfMemory)!void {
     for i in 1..sys.args.Len() {
         try Print(mut out, "arg {a}\n", (a: sys.args[i]))
     }
+    var lengths := List[int].New(sys.arena)
+    try lengths.Push(sys.args.Len())
+    Assert(lengths.Len() == 1)
     s := "  hi there  ".Trim()
     c := hash.Crc32(s.AsBytes())
     try Print(mut out, "{s} {c}\n", (s: s, c: c))
@@ -157,7 +160,7 @@ func TestEndToEnd(t *testing.T) {
 	}
 	common := []string{"-dir", dogs, "-work", work, "-mk", mk}
 	var out bytes.Buffer
-	if code := run(append([]string{"list"}, common...), &out, &out); code != 0 || !strings.Contains(out.String(), "hello: 824 lines; bins hello client") ||
+	if code := run(append([]string{"list"}, common...), &out, &out); code != 0 || !strings.Contains(out.String(), "hello: 827 lines; bins hello client") ||
 		!strings.Contains(out.String(), "std.hash | hash.Crc32(data: []u8): u32") {
 		t.Fatalf("list: exit %d\n%s", code, out.String())
 	}
@@ -229,6 +232,11 @@ func TestEndToEnd(t *testing.T) {
 			t.Errorf("row %q is not executed: %s", row, l[:strings.IndexByte(l, '\n')])
 		}
 	}
+	// Lowering can inline this leaf before codegen has inserted the
+	// entry counter. An executed call must leave positive evidence.
+	if got := coverRow(t, string(b), "List[T].Len(&self): int"); got != "covered (executed)" {
+		t.Errorf("List.Len: %q, want an observed entry", got)
+	}
 	// No case starts client, and only a test calls math.Min.
 	for line, verdict := range map[string]string{
 		"math.Max[T: Ord + Plain](a: T, b: T): T": "gap: referenced, not executed by any case",
@@ -254,4 +262,68 @@ func readReport(t *testing.T, path string) *Report {
 		t.Fatalf("report: %+v", r)
 	}
 	return &r
+}
+
+// Resolution can select different modules under one import. Query each
+// requested target, including a cross-target-only run, with shared sites
+// appearing once. No target program runs here.
+func TestStaticRefsPerTarget(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	dir := filepath.Join(tmp, "consumer")
+	write(t, dir, map[string]string{
+		"pkg.mk": `const Package = pkg.Package(
+    name: "consumer",
+    bins: [pkg.Bin(name: "consumer", root: "src/main", subsystem: "console")],
+    targets: [
+        pkg.Select(os: "windows", modules: [pkg.Module(name: "plat", dir: "src/windows")]),
+        pkg.Select(os: "linux", modules: [pkg.Module(name: "plat", dir: "src/linux")]),
+    ],
+)
+`,
+		"src/main/main.mk": `import plat
+import std.hash
+
+export Main(sys: &System) {
+    _ = sys
+    _ = hash.Xx("shared".AsBytes())
+    _ = plat.Check()
+}
+`,
+		"src/linux/check.mk":   "import std.hash\nexport Check(): u32 { return hash.Crc32(\"linux\".AsBytes()) }\n",
+		"src/windows/check.mk": "import std.hash\nexport Check(): u32 { return hash.Crc32c(\"windows\".AsBytes()) }\n",
+	})
+	h := newHarness(&bytes.Buffer{})
+	h.mk = buildMk(t, tmp)
+	h.work = filepath.Join(tmp, "work")
+	for _, tt := range []struct {
+		targets        []string
+		linux, windows int
+	}{
+		{[]string{targetLinux}, 1, 0},
+		{[]string{targetWindows}, 0, 1},
+		{[]string{targetWindows, targetLinux}, 1, 1},
+	} {
+		h.targets = tt.targets
+		uses, err := h.staticRefs(&Dogfood{Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts := map[string]int{}
+		for _, u := range uses {
+			counts[u.Item] += len(u.Sites)
+			if u.Item == "std.hash.Xx" && len(u.ByTarget) != len(tt.targets) {
+				t.Errorf("shared sites %v for %v", u.ByTarget, tt.targets)
+			}
+			if u.Item == "std.hash.Crc32" && len(u.ByTarget[targetLinux]) != 1 {
+				t.Errorf("Linux sites %v", u.ByTarget)
+			}
+			if u.Item == "std.hash.Crc32c" && len(u.ByTarget[targetWindows]) != 1 {
+				t.Errorf("Windows sites %v", u.ByTarget)
+			}
+		}
+		if counts["std.hash.Crc32"] != tt.linux || counts["std.hash.Crc32c"] != tt.windows || counts["std.hash.Xx"] != 1 {
+			t.Errorf("targets %v resolved %v", tt.targets, counts)
+		}
+	}
 }

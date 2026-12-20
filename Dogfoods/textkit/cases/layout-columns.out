@@ -1,0 +1,7 @@
+paragraph 0..13 base=0
+  line 0..1 columns=1 mandatory=false
+    run 0..1 first=0 level=0 mirrors=0
+  line 1..12 columns=2 mandatory=false
+    run 1..12 first=0 level=0 mirrors=0
+  line 12..13 columns=1 mandatory=false
+    run 12..13 first=0 level=0 mirrors=0

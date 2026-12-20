@@ -5,7 +5,7 @@ package lsp
 
 const surfaceSection = "reference: Library surface"
 
-// surfaceDocs is the table, 3810 items in 5 files.
+// surfaceDocs is the table, 3813 items in 5 files.
 var surfaceDocs = joinSurfaceDocs(surfaceDocs1, surfaceDocs2, surfaceDocs3, surfaceDocs4, surfaceDocs5)
 
 func joinSurfaceDocs(parts ...map[string]surfaceDoc) map[string]surfaceDoc {

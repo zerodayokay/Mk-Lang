@@ -118,6 +118,7 @@ export Replay(
                 -1
             }
             if k < 0 {
+                if cmd == "!ws-ping" { fail BadScript(line: n) }
                 if clients.Len() == MaxScriptClients {
                     fail TooManyClients(line: n)
                 }
@@ -171,6 +172,16 @@ export Replay(
                 }
             }
             match cmd {
+                "!ws-ping" {
+                    // The chat reply comes after the control pong on this
+                    // connection, so the normal reply reader processes the pong.
+                    before := StartPing(io, &clients[k].wire) else fail BadScript(line: n)
+                    try Print(out, "{name}> {cmd}\n", (name, cmd))
+                    try Upto(h, io, mut clients[k], out)
+                    after := Pongs(&clients[k].wire) else fail BadScript(line: n)
+                    if after <= before { fail BadScript(line: n) }
+                    try Print(out, "{name}! control pongs {after}\n", (name, after))
+                }
                 "!eof" {
                     for {
                         got := Next(h, io, mut clients[k]) else e {
@@ -205,7 +216,10 @@ export Replay(
                 _ {
                     var bytes: [520]u8 = [0; 520]
                     len := if cmd.StartsWith("!hex ") {
-                        m := Unhex(cmd[5..], mut bytes[..512]) else fail BadScript(line: n)
+                        m := Unhex(
+                            cmd[5..],
+                            mut bytes[..proto.MaxFrame],
+                        ) else fail BadScript(line: n)
                         bytes[m] = b'\n'
                         m + 1
                     } else {
@@ -567,5 +581,26 @@ Protocol(w: &Wire): ?str from w {
     return match w {
         .Ws(c) { c.Protocol() }
         .Tcp | .Events { none }
+    }
+}
+
+// Send a WebSocket ping followed by a chat command on the same wire.
+// Only Recv advances the connection's pong count.
+StartPing(io: Io, w: &Wire): ?u64 {
+    match w {
+        .Ws(c) {
+            n := c.PongCount()
+            c.Ping(io, b"chat") else return none
+            c.Send(io, websocket.Kind.Text, b"PING control") else return none
+            return some(n)
+        }
+        _ { return none }
+    }
+}
+
+Pongs(w: &Wire): ?u64 {
+    return match w {
+        .Ws(c) { some(c.PongCount()) }
+        _ { none }
     }
 }

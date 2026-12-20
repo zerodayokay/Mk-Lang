@@ -18,12 +18,30 @@ import src.store.cext
 /// A batch line whose quote is not closed.
 error OpenQuote(column: int)
 
-// import FILE: every entry of a JSON array, in one transaction, or none.
+// Parse and validate the same batch for preview and import. Only import
+// gets a destination database.
 Import(sys: &System, opts: &Options, level: log.Level): WriteError!int {
-    path := try NeedDb(sys, opts) else { return BadUsage }
-    if opts.args.Len() != 2 {
-        try sys.PrintErr("notes: import takes one FILE\n")
-        return BadUsage
+    preview := opts.args[0] == "preview"
+    var path := ""
+    var steps: i64 = 1000000
+    if preview {
+        if opts.args.Len() < 2 || opts.args.Len() > 3 || opts.db.IsSome() {
+            try sys.PrintErr("notes: preview takes FILE [STEPS] without --db\n")
+            return BadUsage
+        }
+        if opts.args.Len() == 3 {
+            steps = opts.args[2].ParseInt() else { 0 }
+            if steps < 1000 || steps > 100000000 {
+                try sys.PrintErr("notes: preview steps must be between 1000 and 100000000\n")
+                return BadUsage
+            }
+        }
+    } else {
+        path = try NeedDb(sys, opts) else return BadUsage
+        if opts.args.Len() != 2 {
+            try sys.PrintErr("notes: import takes one FILE\n")
+            return BadUsage
+        }
     }
     file := opts.args[1]
     var errw := sys.Stderr()
@@ -72,11 +90,21 @@ Import(sys: &System, opts: &Options, level: log.Level): WriteError!int {
         }
     }
     all := batch.Done()
+    if preview {
+        return try Preview(sys, a, all[..], steps)
+    }
     return try Store(sys, sys.io, mut l, path, file, all[..])
 }
 
 // Stores an import's notes in one transaction through io.
-Store(sys: &System, io: Io, l: mut log.Logger, path: str, file: str, all: []notes.NoteIn): WriteError!int {
+Store(
+    sys: &System,
+    io: Io,
+    l: mut log.Logger,
+    path: str,
+    file: str,
+    all: []notes.NoteIn,
+): WriteError!int {
     db := store.Open(sys.arena, io, path) else e {
         return try DbFailed(sys, path, e)
     }

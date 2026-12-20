@@ -25,9 +25,14 @@ normalizer normtext
 | `notes batch` | Runs one client command a line from standard input, `#` starting a comment |
 | `notes load --clients N --requests M` | Posts N×M notes from N tasks at once and prints the totals and the store's stats |
 | `notes import FILE` | Adds the notes of a JSON array in one transaction, or none |
+| `notes preview FILE [STEPS]` | Reports body sizes and pairs of incoming titles that normalize to the same key, without opening a destination database |
 | `notes export` | Prints every note as a JSON array |
 | `notes backup --to FILE` | Copies every note of `--db` into `--to` |
 | `notes --help` | The commands and options |
+
+Run `mk run -- preview cases/data/dup.json` here to see one pair of colliding titles. Preview shares the import validator. It stages the incoming records in SQLite on a fresh simulated filesystem and checks the committed bytes through a second connection. Empty bodies use SQL null and other bodies use blobs. A pair is a conflict within the batch. Existing notes in a destination database are outside this check, and preview rejects `--db`. The comparison defaults to one million SQLite instructions. Supply a budget from 1,000 through 100,000,000 to change it. An interrupted comparison still reports the verified sizes, warns on stderr and exits 1.
+
+`--sqlms N` bounds individual SQLite steps for `serve`, `replay` and embedded requests. Zero or omission leaves the limit disabled. SQLite checks progress periodically. A single instruction or time waiting for a database lock can run past the limit. Ctrl-C and the end of an embedded client cancel the server scope and request interruption of any active database step.
 
 With `--embed --db FILE`, the command binds its listener before starting the client. Pass `--addr 127.0.0.1:0` to use an available local port. A bind failure stops the command before it opens the database. Embedded cases use real TCP. The refused-connection test uses `std.sim` with an empty network. Exit codes: 0 success, 1 failure, 2 usage, 3 database locked, 4 the server refused a client request.
 

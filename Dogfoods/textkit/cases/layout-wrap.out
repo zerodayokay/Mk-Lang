@@ -1,0 +1,5 @@
+paragraph 0..8 base=0
+  line 0..4 columns=4 mandatory=false
+    run 0..4 first=0 level=0 mirrors=0
+  line 4..8 columns=3 mandatory=true
+    run 4..8 first=0 level=0 mirrors=0

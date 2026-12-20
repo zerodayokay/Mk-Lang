@@ -823,6 +823,31 @@ test "Runtime Thread with a non-native Io runs f on the calling task with that I
     }
 }
 
+test "Runtime TryThread pins child tasks and gives one joinable worker" (sys: &System) {
+    j := TryThread(sys.io, ThreadBody) else {
+        Assert(false)
+        return
+    }
+    JoinAll(j, sys.io)
+    Assert(ThrBad.Load(atomic.SeqCst) == 0)
+    Assert(ThrSum.Load(atomic.SeqCst) == 28)
+    Assert(ThrTid.Load(atomic.SeqCst) != 0 && ThrTid.Load(atomic.SeqCst) != Tid())
+}
+
+test "Runtime TryThread runs inline with a non-native Io" {
+    unsafe "the inert table stays alive through the inline call and join" {
+        f := ForeignIo(raw.Null[u8](), &InertTable)
+        defer f.Release()
+        io := f.Io()
+        j := TryThread(io, RanHere) else {
+            Assert(false)
+            return
+        }
+        Assert(RanWith.Load(atomic.SeqCst) == (Trunc[u64](core.IoFlags(io)) | 1 << 63))
+        JoinAll(j, io)
+    }
+}
+
 // A NoCancel copy of a Thread's Io is pinned too: tasks spawned from it run
 // on the Thread's carrier (while the pin was in the mask-depth bits they
 // ran on the shared carriers).

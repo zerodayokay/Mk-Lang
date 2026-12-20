@@ -54,7 +54,7 @@ With `--web ADDR` the server also serves HTTP/1.1 with keep-alive. To serve HTTP
 |---|---|
 | `GET /rooms` | Lists the rooms |
 | `GET /ws` | Upgrades to a WebSocket (subprotocol `chat.v1`: one command or reply line per text message) |
-| `GET /rooms/NAME/ws?nick=NICK` | The same, joining `#NAME` as `NICK` |
+| `GET /rooms/NAME/ws?nick=NICK` | The same, joining `#NAME` as `NICK` and limiting frames and messages to 512 bytes. Commands over 400 bytes within this limit receive `ERR 414` |
 | `GET /rooms/NAME/events?count=N&nick=NICK` | Streams the room's traffic as server-sent events, `N` of them or until the client or the server goes |
 
 A WebSocket may come from a client that sends no `Origin` or from an HTTP or HTTPS page on this machine (`127.0.0.1`, `localhost`, or `[::1]`, any port). Other origins receive status 403.
@@ -71,6 +71,7 @@ A script is lines `name: COMMAND`; a client connects on its first line. Special 
 | `name: !eof` | Read to the end of the stream, or to a read error, which it prints |
 | `name: !close` | Hang up |
 | `name: !hex 4d5347...` | Send the bytes the hex digits spell and a newline |
+| `name: !ws-ping` | Check a WebSocket control pong, using a chat `PING control` as the next reply, and print the cumulative pong count |
 | `name: !ws PATH [ORIGIN]` | As a first line, with `--web`: a WebSocket client of the front end |
 | `name: !events PATH` | As a first line, with `--web`: read an event stream. Cleartext reports HTTP/1.1 chunk sizes. HTTPS reports the negotiated version and decoded events. |
 | `name: !get PATH` | Fetch a page and print its status and body |
@@ -184,6 +185,9 @@ Pool.New(certs: []Certificate): Pool from certs
 tls.Connector(c: &Config): net.Secure from c
 tls.Acceptor(c: &Config): net.Secure from c
 // std.websocket
+websocket.AcceptWith(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, opts: Options, const allow: fn(origin: str): bool): websocket.Error!Conn from h, t
+Conn.Ping(&self, io: Io, data: []u8): websocket.Error!void
+Conn.PongCount(&self): u64
 websocket.Accept(h: &Heap, io: Io, req: &http.Request, t: http.Taken, protocols: []str, const allow: fn(origin: str): bool): websocket.Error!Conn from h, t
 websocket.Dial(h: &Heap, a: &Arena, io: Io, u: &url.Url, o: &Options): websocket.Error!Conn from h
 Conn.Send(&self, io: Io, kind: Kind, data: []u8): websocket.Error!void

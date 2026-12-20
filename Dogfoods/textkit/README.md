@@ -32,6 +32,7 @@ Every command reads the files it is given in order, or standard input when there
 | `norm` | Rewrites each line in NFC, NFD, NFKC or NFKD (`--form`); `--check` lists the lines not already in the form; `--hex` reads and writes code points as the UCD's test files do |
 | `fold` | Full case folding for caseless comparison, or `--lower` and `--upper`, which map one scalar to one |
 | `width` | Each line's width in terminal columns; `--max` only the widest; `--clusters` shows the grapheme clusters in UAX 29's notation (`÷ 0065 × 0301 ÷`) |
+| `layout` | Reports decoded UTF-8 byte ranges, paragraph direction, line width and visual runs. Accepts `--columns`, `--direction auto\|ltr\|rtl`, `--limit` and `--from` including CJK labels. |
 | `columns` | Lines up separated fields (`--separator`, a tab by default) into columns by display width, so CJK and combining text align |
 | `sort` | Stable sort by the line or a field (`--key`, `--separator`), folded (`--fold`) or numeric (`--numeric`); `--reverse`, `--unique`, `--zero` for NUL-ended records, `--memory` to bound the bytes held |
 | `uniq` | Drops adjacent repeats, or every repeat with `--global`, keeping first occurrences in order. Supports `--count`, `--repeated`, `--single`, `--fold`, `--key`, `--separator` and `--zero` |
@@ -40,7 +41,7 @@ Every command reads the files it is given in order, or standard input when there
 | `utf16` | `encode` and `decode` between UTF-8 and UTF-16, little- or big-endian, with or without a byte order mark, or as hex code units |
 | `words` | Each line's words, one a line, split at UAX 29's word boundaries; `--count`, `--marks`, `--hex` |
 | `sentences` | Each paragraph's sentences, one a line, split at UAX 29's sentence boundaries; `--from` reads another encoding |
-| `convert` | Converts between the encodings of the Encoding Standard (`--from`, `--to`, UTF-8 by default) through the streaming decoder, writing U+FFFD for malformed input or stopping at it with `--strict`; `--dump hex` or `--dump base64`; `--labels` prints the encoding each line names. Multi-byte CJK encodings are refused by name |
+| `convert` | Converts between the encodings of the Encoding Standard (`--from`, `--to`, UTF-8 by default) through the streaming decoder, writing U+FFFD for malformed input or stopping at it with `--strict`; `--dump hex`, `--dump base64` or `--dump percent` for one URL component; `--labels` prints the encoding each line names. Multi-byte CJK encodings are refused by name |
 
 Exit status: 0 done; 1 nothing matched (`grep`) or a line not in the form (`norm --check`); 2 a bad command line or an encoding label textkit does not convert; 3 an input that could not be read, was not UTF-8 or was malformed in its encoding, or a scalar the output encoding has no bytes for; 4 out of memory, or `sort --memory` reached. A failed input is reported as `textkit: <name>: <error>` and the next input is still read.
 
@@ -59,12 +60,15 @@ Its expected outputs are the sources' own columns, break marks, names and mappin
 - `uniq` reuses one file reader buffer across paths. Its chunk and unfinished line or NUL record live in a separate arena for the current input. Returning from that input releases the arena, including on a read error, cancellation or allocation failure. Adjacent mode keeps the current run across file boundaries.
 - `uniq --global` probes a keyed `coll.IndexMap[str, Seen]` with a line or field. A hit increments its count. A miss retains the first spelling and inserts the group at the end. An unfolded key borrows that spelling. A folded key gets its own copy. The map iterates in input order regardless of the fresh hash key chosen for the run. Retained storage grows with distinct keys and their first lines, plus the command arguments and shared reader buffer. A failed insertion publishes no group. Any spelling copied before a failure stays in the command arena until exit.
 - Normalization, folding, width and segmentation come from `std.text`; `grep` compiles with `std.regex`; `convert` streams through `std.encoding`'s decoders a piece at a time.
+- `layout` resolves bidirectional levels once per paragraph. Line breaking respects grapheme clusters and keeps a long unbreakable word together even when it exceeds the column budget. Each visual run includes its initial paragraph level, adjusted line level and number of mirrored scalars. The offsets count UTF-8 bytes after decoding, including any initial U+FEFF. Malformed input becomes U+FFFD. The command prints no input text and does no font shaping.
+- `layout`, `convert` and `sentences` also accept the explicit labels `utf-32le` and `utf-32be`. These textkit codecs do no byte order detection. They preserve a leading U+FEFF and add no mark on output. `convert --labels` still reports WHATWG labels only.
 - One `ForEach` drives every command over its inputs and keeps the worst exit status.
 
 ## Limits
 
 - `grep` reads lines with `Reader.Line`, so a line is bounded by the read buffer.
-- `convert` handles the single-byte encodings, UTF-8, UTF-16 and the replacement and x-user-defined encodings; multi-byte CJK encodings are refused.
+- `convert` handles the single-byte encodings, UTF-8, UTF-16, explicit UTF-32 byte orders and the replacement and x-user-defined encodings; multi-byte CJK encodings are refused.
+- For `layout`, the byte limit applies per file before decoding. The decoded file remains live while each paragraph is analyzed. Temporary visual runs are released after each line.
 - Whole-input commands accept exactly `--limit` bytes and probe for EOF. They retain the input length in the destination arena. The reader releases temporary segments before it returns, even on a failure.
 - `convert --strict` counts input bytes across files. It checks each chunk with `StrictDecoder` and retains the decoded text of the current file until validation succeeds. On malformed input it reports a byte offset from the start of that file, emits none of its text and continues with the next file. Output encoding and writes can still fail after a prefix.
 
@@ -187,6 +191,12 @@ error Invalid(arg: int)
 type Error = Unknown | Missing | Invalid | OutOfMemory
 cli.Args(g: mut Gen, t: Type)
 // std.encoding. Encoding, Decoder, StrictDecoder and Error below belong to encoding.
+encoding.PercentEncode(a: &Arena, s: []u8, set: PercentSet): OutOfMemory!str from a
+PercentSet.Has(self, b: u8): bool
+Encoding.DecodeKeepBom(self, a: &Arena, bytes: []u8): OutOfMemory!str from a
+Encoding.Of(codec: Codec): Encoding
+enum PercentSet {
+struct Codec {
 error BadInput(offset: int)
 error UnknownLabel
 error Unsupported
@@ -210,4 +220,12 @@ json.ParseDom(a: &Arena, text: str into a): json.Error!DomValue from a, text
 DomValue.Get(&self, key: str): ?&DomValue
 DomValue.Str(&self): ?str
 enum DomValue {
+
+// std.binary
+struct Order {
+Order.U32(self, src: []u8, at: int): Bounds!u32
+Order.PutU32(self, dst: mut []u8, at: int, x: u32): Bounds!void
+
+// std.encoding.cjk
+cjk.Lookup(label: str): encoding.UnknownLabel!encoding.Encoding
 ```

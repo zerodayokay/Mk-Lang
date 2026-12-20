@@ -517,6 +517,13 @@ Describe(a: &Arena, e: Failure): (code: int, text: str) from a {
             code: 22,
             text: a.Fmt("the server answered {status}", (status)) else { "error status" },
         ) }
+        http.ProxyRefused(code) { (
+            code: 56,
+            text: a.Fmt(
+                "proxy refused CONNECT with HTTP status {code}",
+                (code),
+            ) else { "proxy refused CONNECT" },
+        ) }
         http.Status(code) { (
             code: 22,
             text: a.Fmt("the server answered {code}", (code)) else { "error status" },

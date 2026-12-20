@@ -15,7 +15,7 @@ export error Unsupported
 /// The OS refused, with its code (GetLastError on Windows).
 export error OsError(code: i64)
 
-/// Every way a std.runtime operation fails.
+/// Target and OS failures shared by WriteDump and Ready.
 export open type Error = Unsupported | OsError
 
 /// Writes a crash dump of this process to path, which is created or

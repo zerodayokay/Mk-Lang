@@ -1,5 +1,5 @@
 // Why: reproduce gateway decisions from files without external services.
-// What: replay, inspect and verify commands with fixed limits.
+// What: replay, inspect, verify and resume commands with fixed limits.
 // How: bound all files before parsing and report errors without echoing
 // request bytes, credentials, names, addresses or filesystem paths.
 
@@ -34,10 +34,13 @@ Dispatch(sys: &System): int {
         }
         return Inspect(sys, text)
     }
+    if args.Len() == 3 && args[0] == "resume" {
+        return Resume(sys, args[1], args[2])
+    }
     if args.Len() == 5 && args[0] == "verify" {
         return Verify(sys, args[1], args[2], args[3], args[4])
     }
-    sys.PrintErr("usage: edgecache replay PLAN | inspect REQUEST | verify ROOTS CHAIN HOST EPOCH\n") else {}
+    sys.PrintErr("usage: edgecache replay PLAN | inspect REQUEST | verify ROOTS CHAIN HOST EPOCH | resume DIR MODE\n") else {}
     return 2
 }
 

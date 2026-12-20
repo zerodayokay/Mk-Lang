@@ -251,6 +251,66 @@ test "RT-F15-RandomLarge 64 MiB of OS randomness in one call" (sys: &System) {
 JoinRoot(io: Io) {
 }
 
+// Count entries independently of the join handle. Refusal must leave f
+// uncalled, and a later successful start must call it once.
+var PinAttempts: raw.Atomic[u32] = raw.Atomic[u32].New(0)
+
+PinAttempt(io: Io) {
+    _ = PinAttempts.Add(1)
+}
+
+PinRetry() {
+    Assert(PinAttempts.Load() == 0)
+    i := TryPinThread(PinAttempt) else {
+        Assert(false)
+        return
+    }
+    unsafe "the done word belongs to i through PinJoin" {
+        for !PinIsDone(i) {
+            _ = WaitWord(raw.FromAddr[u32](PinDone(i)), 0, false)
+        }
+    }
+    PinJoin(i)
+    Assert(PinAttempts.Load() == 1)
+}
+
+test "RT-Pin-TryFull refuses a full carrier table and reuses a released record" {
+    // Claim the records without starting hundreds of OS threads.
+    var records: [MaxCarriers]*Carrier = Zero()
+    var n := 0
+    for n < MaxCarriers {
+        c := PinClaim(PinKindThread)
+        if raw.IsNull(c) {
+            break
+        }
+        records[n] = c
+        n += 1
+    }
+    Assert(n > 0 && n < MaxCarriers)
+    if i := TryPinThread(PinAttempt) {
+        _ = i
+        Assert(false)
+    }
+    n -= 1
+    PinRelease(records[n])
+    PinRetry()
+    for i in 0..n {
+        PinRelease(records[i])
+    }
+}
+
+test "RT-Pin-TryRefused a refused OS start returns the slot and the carrier" {
+    // All hosted targets refuse a zero stack before a thread exists.
+    // More starts than records catches even a single record lost per try.
+    before := rt.SlotsMade(rt.ClassLarge)
+    for _ in 0..MaxCarriers + 1 {
+        _ = PinThreadWith(PinAttempt, false, 0) else continue
+        Assert(false)
+    }
+    Assert(rt.SlotsMade(rt.ClassLarge) <= before + 1)
+    PinRetry()
+}
+
 // A joined Thread's carrier stack is unmapped by the join, so its entry in
 // rt's system-stack table goes with it (rt.ClearSysStack, PinJoin): no
 // later mapping at those addresses is taken for that stack.

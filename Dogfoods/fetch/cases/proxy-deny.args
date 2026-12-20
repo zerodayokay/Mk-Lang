@@ -1,0 +1,9 @@
+--origin
+$CASES/data/site.origin
+--max-time
+4
+--proxy
+http://{origin}
+--deny
+private
+https://{tls}/hello

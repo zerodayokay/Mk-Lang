@@ -41,9 +41,11 @@ const HelpText: str = """
       --validate                  enable the debug layer when present
       --mode fifo|mailbox|immediate  swapchain present mode (default fifo)
       --visible                   show the window during a script
+      --discard                   abandon a preview and reopen the device before a script
 
     keys: drag to draw, 1-8 colours, B and V brush larger and smaller,
     U undo, R redo, C clear, Enter types a caption (Enter or Esc ends it).
+    Ctrl+C copies the caption and Ctrl+V pastes while typing in draw.
     """
 
 /// A script step whose check failed: line is the script's, msg says why.
@@ -84,6 +86,13 @@ Common(sys: &System into ap, ap: mut app.App, px: mut []u8, st: &script.Step): F
     match st.kind {
         .Color(r, g, b) { ap.doc.SetColor(r, g, b) }
         .Brush(radius) { ap.doc.SetRadius(radius) }
+        .Touch(phase, id, x, y) {
+            c := ap.ToClient(doc.Point(x, y))
+            try ap.Apply(
+                sys.arena,
+                window.EventKind.Touch(phase, x: Cast[f32](c.x), y: Cast[f32](c.y), id),
+            )
+        }
         .Save(path) {
             text := try doc.Save(sys.arena, &ap.doc)
             fs.WriteAll(sys.io, path, text) else { fail StepFailed(line: line, msg: "cannot write the file") }
@@ -253,8 +262,13 @@ CmdCheckScript(sys: &System, args: []str): int {
     px := sys.arena.Slice[u8](sc.width * sc.height * 4) else { return Failed(sys, path, OutOfMemory) }
     _ = ap.Sync(px)
     var last := (x: 0, y: 0)
+    var clip := Clipboard.New()
     for i in 0..sc.steps.Len() {
         st := &sc.steps[i]
+        if action := ScriptEdit(st) {
+            clip.Local(mut ap.doc, action) else e { return Failed(sys, path, e) }
+            continue
+        }
         done := Common(sys, mut ap, px, st) else e { return Failed(sys, path, e) }
         if done {
             // A load replaces the picture: repaint before the next step.
@@ -328,17 +342,26 @@ struct WinOpts {
     debug: gpu.DebugMode
     mode: gpu.PresentMode
     visible: bool
+    discard: bool
 }
 
 // ParseWinOpts reads the options after the positional arguments; none on
 // a usage error, which it prints.
 ParseWinOpts(sys: &System, args: []str): ?WinOpts {
-    var o := WinOpts(backend: gpu.Backend.Auto, software: false, debug: gpu.DebugMode.Off, mode: gpu.PresentMode.Fifo, visible: false)
+    var o := WinOpts(
+        backend: gpu.Backend.Auto,
+        software: false,
+        debug: gpu.DebugMode.Off,
+        mode: gpu.PresentMode.Fifo,
+        visible: false,
+        discard: false,
+    )
     var i := 0
     for i < args.Len() {
         a := args[i]
-        if a.Eq(&"--backend") && i + 1 < args.Len() {
-            b := args[i + 1]
+        i += 1
+        if a.Eq(&"--backend") && i < args.Len() {
+            b := args[i]
             if b.Eq(&"auto") {
                 o.backend = gpu.Backend.Auto
             } else if b.Eq(&"d3d12") {
@@ -349,9 +372,9 @@ ParseWinOpts(sys: &System, args: []str): ?WinOpts {
                 _ = UsageErr(sys, "unknown backend")
                 return none
             }
-            i += 2
-        } else if a.Eq(&"--mode") && i + 1 < args.Len() {
-            m := args[i + 1]
+            i += 1
+        } else if a.Eq(&"--mode") && i < args.Len() {
+            m := args[i]
             if m.Eq(&"fifo") {
                 o.mode = gpu.PresentMode.Fifo
             } else if m.Eq(&"mailbox") {
@@ -362,16 +385,15 @@ ParseWinOpts(sys: &System, args: []str): ?WinOpts {
                 _ = UsageErr(sys, "unknown present mode")
                 return none
             }
-            i += 2
+            i += 1
         } else if a.Eq(&"--warp") {
             o.software = true
-            i += 1
         } else if a.Eq(&"--validate") {
             o.debug = gpu.DebugMode.Validate
-            i += 1
+        } else if a.Eq(&"--discard") {
+            o.discard = true
         } else if a.Eq(&"--visible") {
             o.visible = true
-            i += 1
         } else {
             _ = UsageErr(sys, "unknown option")
             return none
@@ -421,6 +443,7 @@ export Main(sys: &System): int {
             from = 1
         }
         o := ParseWinOpts(sys, rest[from..rest.Len()]) else { return ExitUsage }
+        if o.discard { return UsageErr(sys, "--discard requires script") }
         return CmdDraw(sys, file, o)
     }
     return UsageErr(sys, "unknown command")

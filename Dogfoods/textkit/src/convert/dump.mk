@@ -1,6 +1,6 @@
 // Why: `convert` can show the bytes it produces as text.
 // What: Dumper, DumpKind and ParseDump.
-// How: hex lines or padded base64 lines of 76 characters.
+// How: hex, padded base64 or a single percent-encoded URL component.
 
 import std.encoding
 
@@ -12,6 +12,8 @@ export enum DumpKind {
     Hex
     /// Padded standard base64 (RFC 4648 section 4), 76 characters a line
     Base64
+    /// One URL component, with no wrapping between chunks
+    Percent
 }
 
 /// The characters a hex dump puts on a line.
@@ -26,11 +28,12 @@ export ParseDump(name: str): ?DumpKind {
         "raw" { some(DumpKind.Raw) }
         "hex" { some(DumpKind.Hex) }
         "base64" { some(DumpKind.Base64) }
+        "percent" { some(DumpKind.Percent) }
         _ { none }
     }
 }
 
-/// A writer of one output stream as raw bytes, hex or base64, that may be
+/// A writer of raw, hex, base64 or percent-encoded bytes that may be
 /// handed the stream in pieces of any size: base64's groups of three bytes
 /// and both dumps' lines run on across pieces.
 export struct Dumper {
@@ -47,13 +50,24 @@ export Dumper.New(kind: DumpKind): Dumper {
     return Dumper(kind: kind, column: 0, carry: [0; 2], held: 0)
 }
 
-/// Writes the next piece of the stream. O(n); allocates twice the piece's
-/// length in `a` for a dump, nothing for raw bytes.
+/// Writes a piece in O(n). Hex needs 2n bytes in the arena, a URL
+/// component up to 3n. Raw output needs no extra storage.
 export Dumper.Write(mut self, a: &Arena, w: mut Writer, bytes: []u8): OutOfMemory|WriteError!void {
     match self.kind {
         .Raw { try w.Bytes(bytes) }
         .Hex { try self.Lines(w, (try encoding.HexEncode(a, bytes)).AsBytes(), HexLine) }
         .Base64 { try self.WriteBase64(a, w, bytes) }
+        .Percent {
+            if bytes.Len() == 0 { return }
+            // Copy a safe prefix directly. A plain ASCII chunk needs
+            // no extra storage and an escape never spans two writes.
+            set := encoding.PercentSet.Component
+            var first := 0
+            for first < bytes.Len() && !set.Has(bytes[first]) { first += 1 }
+            try w.Bytes(bytes[..first])
+            if first < bytes.Len() { try w.Str(try encoding.PercentEncode(a, bytes[first..], set)) }
+            self.column = 1
+        }
     }
 }
 

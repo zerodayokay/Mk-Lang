@@ -7,7 +7,7 @@
 // staticRefs and parseUses gather the evidence, judgeLines gives each
 // LineCov its verdict, and writeCoverage writes Dogfoods/COVERAGE.md.
 //
-// How: execution comes from the cases of --release --pgo-gen builds (a
+// How: execution comes from the cases of --release --debug --pgo-gen builds (a
 // record whose Counts[0] is above zero), per target; references from mk
 // query uses --json, which also covers what is compiled inline. Only a
 // site in the dogfood's own source counts (not gen/ output, not std
@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,22 +37,22 @@ import (
 // Exemption is one EXEMPT.md entry.
 type Exemption struct {
 	ID     string // Item.ID
-	Kind   string // execution, reference or both
+	Kind   string // execution, reference, both, requires <host> or exit <code> <app>/<case>
 	Reason string
 	Line   int
 }
 
-var exemptEntry = regexp.MustCompile("^- `(.+)` \\((execution|reference|both)\\): (.+)$")
+var exemptEntry = regexp.MustCompile("^- `(.+)` \\((execution|reference|both|requires x86_64-(?:linux|windows)|exit [1-9][0-9]{0,2} [a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+)\\): (.+)$")
 
 // readExempt parses EXEMPT.md: "## <section>" headings (prelude or
 // std.x, as the library surface's comments name them) and under each
-// entries "- `<library line as written>` (execution|reference|both):
+// entries "- `<library line as written>` (execution|reference|both|requires <host>|exit <code> <app>/<case>):
 // <reason>. Covered instead: <where>." An entry that names no library line, has
 // no "Covered instead:", or repeats a line is an error.
 func readExempt(text string, items []Item) ([]Exemption, []string) {
-	byID := map[string]bool{}
+	byID := map[string]*Item{}
 	for k := range items {
-		byID[items[k].ID()] = true
+		byID[items[k].ID()] = &items[k]
 	}
 	var out []Exemption
 	var bad []string
@@ -75,13 +76,17 @@ func readExempt(text string, items []Item) ([]Exemption, []string) {
 		}
 		m := exemptEntry.FindStringSubmatch(l)
 		if m == nil {
-			bad = append(bad, fmt.Sprintf("line %d: want - `<section 18 line>` (execution|reference|both): <reason>. Covered instead: <where>.", i+1))
+			bad = append(bad, fmt.Sprintf("line %d: want - `<section 18 line>` (execution|reference|both|requires <host>|exit <code> <app>/<case>): <reason>. Covered instead: <where>.", i+1))
 			continue
 		}
 		id := sect + " | " + m[1]
 		switch {
-		case !byID[id]:
+		case byID[id] == nil:
 			bad = append(bad, fmt.Sprintf("line %d: %s is not a section 18 line (under ## %s)", i+1, m[1], sect))
+		case strings.HasPrefix(m[2], "requires ") && !byID[id].Executable():
+			bad = append(bad, fmt.Sprintf("line %d: %s has no executable declaration to require on a host", i+1, id))
+		case strings.HasPrefix(m[2], "exit ") && (!byID[id].Executable() || !strings.HasSuffix(m[1], ": never") || parseExitRule(m[2]).code > 255):
+			bad = append(bad, fmt.Sprintf("line %d: an exit check requires a never-returning function and status 1..255", i+1))
 		case !strings.Contains(m[3], "Covered instead:"):
 			bad = append(bad, fmt.Sprintf("line %d: %s: the reason does not say where it is covered instead (\"Covered instead:\")", i+1, m[1]))
 		case seen[id]:
@@ -262,7 +267,7 @@ func (h *harness) cover(dogs []*Dogfood, covPath, exemptPath string) int {
 		sum.Evidence.addSource(d.Name, refs)
 		c.addRefs(d.Name, refs, testSite(d.Dir))
 	}
-	// Execution: the hosted dogfoods' cases, built --release --pgo-gen.
+	// Execution: the hosted dogfoods' cases, built --release --debug --pgo-gen.
 	dr := map[string]*DogReport{}
 	for _, d := range dogs {
 		if d.Free {
@@ -288,7 +293,7 @@ func (h *harness) cover(dogs []*Dogfood, covPath, exemptPath string) int {
 				rr.Status, rr.Reason = "skip", "not a Windows host"
 				continue
 			}
-			h.say("%s %s release --pgo-gen", d.Name, t)
+			h.say("%s %s release --debug --pgo-gen", d.Name, t)
 			if !h.buildRun(d, rr, true) {
 				continue
 			}
@@ -564,9 +569,10 @@ func (h *harness) merge(files []string, out string) error {
 
 // Use is one std or Kit item of mk query uses --json and its sites.
 type Use struct {
-	Kit   string   `json:"kit,omitempty"`
-	Item  string   `json:"item"`
-	Sites []string `json:"sites"`
+	Kit      string              `json:"kit,omitempty"`
+	Item     string              `json:"item"`
+	Sites    []string            `json:"sites"`
+	ByTarget map[string][]string `json:"sites_by_target,omitempty"`
 }
 
 // staticRefs runs mk query uses --json on d and returns the std and Kit items it
@@ -575,21 +581,49 @@ type Use struct {
 // its path dependencies, so a package nested in the dogfood's directory (a
 // library its pkg.mk names as a path dep) is queried too, its sites
 // prefixed with its directory.
+// Hosted modules can change with pkg.Select. Preserve the per-target sites
+// for readers of the evidence and count each common site once in the union.
 func (h *harness) staticRefs(d *Dogfood) ([]Use, error) {
+	targets := h.targets
+	if d.Free {
+		targets = []string{targetFree}
+	}
+	type symbol struct{ kit, item string }
+	index := map[symbol]int{}
 	var out []Use
 	for _, rel := range packageDirs(d.Dir) {
-		uses, err := h.queryUses(d, filepath.Join(d.Dir, rel))
-		if err != nil {
-			return nil, err
-		}
-		for _, u := range uses {
-			if rel != "." {
-				for k, s := range u.Sites {
-					u.Sites[k] = filepath.ToSlash(rel) + "/" + s
+		for _, target := range targets {
+			if !d.Free && target == targetFree {
+				continue
+			}
+			uses, err := h.queryUses(filepath.Join(d.Dir, rel), target)
+			if err != nil {
+				if err == errUsesMissing {
+					return nil, err
+				}
+				return nil, fmt.Errorf("%s: %w", target, err)
+			}
+			for _, u := range uses {
+				key := symbol{u.Kit, u.Item}
+				i, ok := index[key]
+				if !ok {
+					i = len(out)
+					index[key] = i
+					out = append(out, Use{Kit: u.Kit, Item: u.Item, ByTarget: map[string][]string{}})
+				}
+				for _, site := range u.Sites {
+					if rel != "." {
+						site = filepath.ToSlash(rel) + "/" + site
+					}
+					out[i].Sites = append(out[i].Sites, site)
+					out[i].ByTarget[target] = append(out[i].ByTarget[target], site)
 				}
 			}
-			out = append(out, u)
 		}
+	}
+	for i := range out {
+		slices.Sort(out[i].Sites)
+		out[i].Sites = slices.Compact(out[i].Sites)
 	}
 	return out, nil
 }
@@ -617,11 +651,8 @@ func packageDirs(dir string) []string {
 }
 
 // queryUses runs mk query uses --json on the package at root.
-func (h *harness) queryUses(d *Dogfood, root string) ([]Use, error) {
-	args := []string{"query", "uses", "--json", "--root", root}
-	if d.Free {
-		args = append(args, "--target", targetFree)
-	}
+func (h *harness) queryUses(root, target string) ([]Use, error) {
+	args := []string{"query", "uses", "--json", "--root", root, "--target", target}
 	cmd := exec.Command(h.mk, args...)
 	cmd.Dir = root
 	cmd.Env = append(h.childEnv(), "MK_CACHE="+filepath.Join(h.work, "dogfood", "cache"))
@@ -794,6 +825,59 @@ func (c *coverage) missingTargets(lc *LineCov) []string {
 	return out
 }
 
+// A never-returning call may leave no profile. Require the named
+// application to reference it and actually observe the expected nonzero
+// status and diagnostic on each hosted target. This remains an exemption
+// and never adds a profile count, an executed case or a target to the row.
+type exitRule struct {
+	code      int
+	app, name string
+}
+
+// exemptEntry has already checked the syntax.
+func parseExitRule(kind string) exitRule {
+	parts := strings.Fields(kind)
+	code, _ := strconv.Atoi(parts[1])
+	app, name, _ := strings.Cut(parts[2], "/")
+	return exitRule{code, app, name}
+}
+
+func (rule exitRule) matches(cr *CaseReport) bool {
+	if cr.Name != rule.name || cr.Status != "pass" || cr.spec == nil ||
+		cr.spec.Code != rule.code || len(cr.spec.Err) == 0 || len(cr.obs) == 0 {
+		return false
+	}
+	for _, o := range cr.obs {
+		if o.code != rule.code || o.timedOut || o.unreached || o.err != "" || len(o.stderr) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func (rule exitRule) verified(report *Report, lc *LineCov, hosted []string) bool {
+	if report == nil || !contains(lc.Refs, rule.app) || len(hosted) == 0 {
+		return false
+	}
+	var seen []string
+	for _, app := range report.Dogfoods {
+		if app.Name != rule.app {
+			continue
+		}
+		for _, rr := range app.Runs {
+			if rr.Status == "pass" && slices.ContainsFunc(rr.Cases, rule.matches) {
+				seen = addOnce(seen, rr.Target)
+			}
+		}
+	}
+	for _, target := range hosted {
+		if !contains(seen, target) {
+			return false
+		}
+	}
+	return true
+}
+
 // judgeLines gives each line its verdict.
 func (h *harness) judgeLines(c *coverage, sum *CoverSummary) {
 	for _, lc := range c.lines {
@@ -803,6 +887,7 @@ func (h *harness) judgeLines(c *coverage, sum *CoverSummary) {
 		if lc.Exempt != nil {
 			ex = lc.Exempt.Kind
 		}
+		required, scoped := strings.CutPrefix(ex, "requires ")
 		executed := len(lc.Exec) > 0
 		missing := c.missingTargets(lc)
 		referenced := len(lc.Refs) > 0 || ex == "reference" || ex == "both"
@@ -824,6 +909,18 @@ func (h *harness) judgeLines(c *coverage, sum *CoverSummary) {
 			lc.Verdict, lc.Covered = "exempt (reference)", true
 		case !exec:
 			lc.Verdict, lc.Covered = "covered (referenced)", true
+		case strings.HasPrefix(ex, "exit "):
+			if parseExitRule(ex).verified(h.rep, lc, c.hosted) {
+				lc.Verdict, lc.Covered = "exempt (verified "+ex+")", true
+			} else {
+				lc.Verdict = "gap: missing case evidence for " + ex
+			}
+		case scoped && (!executed || !contains(lc.ExecOn, required)):
+			// A call to an unsupported stub on another host cannot earn
+			// credit here. Neither can an absent profile table.
+			lc.Verdict = "gap: missing required execution on " + required
+		case scoped && len(missing) != 0:
+			lc.Verdict, lc.Covered = "exempt (executed on "+required+" only)", true
 		case executed && len(missing) == 0 && ex == "reference" && len(lc.Refs) == 0:
 			lc.Verdict, lc.Covered = "exempt (reference; executed)", true
 		case executed && len(missing) == 0:
@@ -856,7 +953,7 @@ func writeCoverage(path string, c *coverage, sum *CoverSummary, h *harness) erro
 	fmt.Fprintf(&b, "# Coverage of reference section 18\n\n")
 	fmt.Fprintf(&b, "Generated on %s with %s for %s. [Reproduce this report](README.md#library-coverage).\n\n",
 		time.Now().Format("2006-01-02"), orDash(h.rep.MkVersion), strings.Join(h.targets, " and "))
-	fmt.Fprint(&b, "The table below compares application references with entries in release builds compiled with `--pgo-gen`. Test and generated sites appear separately. Only passing cases with a positive entry count supply execution evidence. A reference without an instrumented body is labeled separately and says nothing about execution. See [the exemptions](EXEMPT.md) for exceptions and alternate checks.\n\n")
+	fmt.Fprint(&b, "The table below compares application references with entries in release builds compiled with `--debug --pgo-gen`. Debug information preserves leaf calls until the compiler inserts their entry counters. Test and generated sites appear separately. Only passing cases with a positive entry count supply execution evidence. A reference without an instrumented body is labeled separately and says nothing about execution. See [the exemptions](EXEMPT.md) for exceptions and alternate checks.\n\n")
 	fmt.Fprintf(&b, "Of %d declarations, %d meet the criteria, %d have exemptions and %d have gaps.\n\n", sum.Lines, sum.Covered, sum.Exempt, sum.Gaps)
 	if sum.Incomplete != "" {
 		fmt.Fprintf(&b, "**Incomplete run.** %s.\n\n", sum.Incomplete)

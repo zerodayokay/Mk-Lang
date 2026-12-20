@@ -1,0 +1,3 @@
+input 0 bytes, zlib 8, stream cap 131072
+zstd default 13, level 1 13, flushed 13
+brotli default 1, level 1 1, flushed 2

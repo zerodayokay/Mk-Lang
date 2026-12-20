@@ -6,6 +6,26 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Fetch can report the negotiated application protocol without sending HTTP and can route HTTP/1.1 requests through an explicit proxy. Its local fixtures cover proxy refusals, certificate errors and origin placeholder replacement.
+- Relay verifies bounded file ranges in groups of UDP datagrams on loopback and across a simulated port change after a dropped greeting. Its HTTP range receiver sends a verified byte count through a channel.
+- Procman can pass an open file to a child at startup or over a connected Unix stream on Linux. Its worker can count inherited handles or fingerprint a file in bounded chunks without receiving a path.
+- Textkit can inspect bidirectional runs and wrapping by display width. Its converters accept explicit UTF-32 byte orders and can emit a percent-encoded URL component.
+- Wordlab checks native worker registration, cleanup after refused unwind metadata and delivery of a final diagnostic to a supervisor. The exit check deliberately returns status 73 without a profile.
+- Sketch supports single-contact strokes, caption shortcuts and a disposable preview before a scripted run. Scripts keep their copied text private. The hidden Windows preview checks that an abandoned frame forces swapchain recreation.
+- Depot can audit a scanner batch against every allocation refusal, counting successful buffer replacements, complete retries and stopped batches separately.
+- Wordlab prints a searchable instruction guide and emits Mk constants from the same opcode declarations it uses to parse a trace. Its manual tests replay all three examples.
+- `pack doctor` checks the installed binary against fixed public compatibility examples without reading any user archive or key.
+- Edgecache replays mutual TLS with explicit test identities on a simulated network. It verifies the client subject across ticket rotation, retirement, expiry and cache clearing.
+- Chat replay checks WebSocket control pongs with `!ws-ping`. Room connections bound each frame and message to 512 bytes and still report overlong commands at the 400-byte line limit.
+- Relay can verify file ranges over direct and metered HTTP uploads or QUIC, including a refused stream followed by a retry on the same connection.
+- Wordlab can hand register pages to an independent reader through local Windows pipes. It verifies Linux readiness notifications and reads file checkpoints through a relative symlink where available.
+- `pack sizes` compares verified whole-file and flushed Zstandard and Brotli streams with zlib, including a configurable cap for streamed records.
+- The `recovery follow` command checks that filesystem notifications let a second ledger catch up from its last verified journal sequence.
+- The `notes preview` command checks an incoming batch for normalized title collisions in an isolated SQLite database. Notes also supports optional `--sqlms` step limits and interrupts active queries at server shutdown.
+- The `readings` application validates JSON batches, combines equivalent UUID and decimal keys, verifies signed binary frames and replays simulated sampling schedules.
+- The `wordlab` application compares register traces against a scalar model, checks thread and inline worker results and exercises shared mappings and cache lifetimes.
+- `Dogfoods/depot` reconciles warehouse scans, compares picking routes and exercises bounded storage. Application coverage now retains leaf calls through profile instrumentation.
+- `runtime.TryThread` returns a linear join handle on success or `ThreadUnavailable` when a native worker cannot start. A caller can retry or do the work itself. `Thread` keeps its existing wait and panic behavior.
 - Hosted library tasks can borrow the process heap with `runtime.LibraryHeap()`. No unsafe block is needed.
 - The Dogfood coverage JSON has a `lookup` label for finding public methods and Kit items. `Dogfoods/CHECKS.md` links selected operations to tests, workloads and consumers.
 - `tools/bench` checks repeated map keys and fragmented CSV imports at three sizes each. The price-ranking rows now run more repetitions at their full size.
@@ -55,6 +75,11 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Changed
 
+- Wordlab checks saved register pages in aligned storage and rejects both incomplete and oversized files before decoding.
+- Pack now uses the library’s streaming Adler-32 for zlib files and sizes Zstandard history from the frame in its comparison command. Its installation check also compares the synchronous and asynchronous tag APIs and two more public vectors.
+- Dogfood coverage now checks the expected status and stderr from the named case when a terminal exit prevents profile output. These rows stay separate from measured execution.
+- The libprobe example now uses the system loader on x86_64 Linux (requires glibc) and resolves its Windows version functions on demand.
+- Procman resolves its executable path for child commands and can count inherited environment names by prefix with `demo env-count`.
 - `Slice.Sort` uses fixed work arrays for partitioning and pivot selection. `mk query stack` now follows known functions passed through `const fn` parameters and counts their calls in the bound.
 - Slice.TopK sorts the whole slice when the requested prefix covers at least half of it. Slice.Sort uses the cyclic partition for records up to 24 bytes on samples without an increasing trend. Equal elements can change order.
 - Map lookups skip duplicate control bytes in the smallest table. Entry checks the first slot directly when the table fits in one group.
@@ -69,6 +94,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 - Digital durations carry subseconds without overflowing, including at the signed limits. `intl.number.DecVal.FromU64` converts the entire unsigned range exactly.
 - `Arena.Rewind` rejects a mark saved before `Reset` or `Trim` even when new allocations reach the same offset. The header, first allocation offset and mark keep their sizes.
 - Libraries start explicitly requested carriers before serving calls. Windows can wake idle carriers even when the other carriers occupy every processor. Library stop waits for dedicated carriers and reports busy until every `runtime.Thread` is joined.
+- Dogfood coverage recognizes aligned and plain view types by their declared names, including the two distinct multiplexed endpoint factories.
 - `tools/bench` discovers all rows when Cron, Pack and Tracer use their first-party Kits. These three rows compare only Mk builds. Editing a named Kit invalidates the program.
 - `intl.collator` keeps U+0000 after shorter contractions and tailored rules. It uses the selected provider’s ASCII starters and verifies direct hits in the dense part of the singles table.
 - Dogfood coverage distinguishes the two `Writer.Bytes` methods and follows the declared aliases of core types, including `std.text.Source`. The reference now lists both `Source` methods.

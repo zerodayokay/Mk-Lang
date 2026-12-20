@@ -38,6 +38,23 @@ migrate      task     restart=never retries=3 backoff=100ms limit=1048576
 | `procman clean` | Remove what procman wrote in the run directory |
 | `procman demo help` | List the demo programs Procfiles can run as children |
 
+`procman demo env-count PREFIX` counts inherited variables with that exact prefix, including on Windows. It never prints their names or values.
+
+`procman demo handoff direct FILE` opens one regular file and lends its
+handle to another instance of procman. The child gets no path. It reads
+in 4 KiB blocks from offset zero and prints the length and a fixed-seed
+SipHash-1-3 value for comparing copies. This fingerprint is for repeatable
+comparisons only. The `count` mode closes the received handles without
+reading and reports how many arrived.
+
+On Linux, `handoff socket FILE` lends a connected Unix stream with an
+open file queued beside a one-byte marker. The sender creates both ends
+in a new owner-only directory. It closes the listener before starting
+the child and removes the socket and directory afterward. Windows
+rejects this mode. The worker entry point is `demo receive MODE`.
+With no supplied handles, `receive count` reports zero and the two
+file modes report an error.
+
 ### Settings
 
 `procman --config cases/data/preferences.toml --workers 6 --show-sources`
@@ -79,7 +96,7 @@ task migrate [limit=1m]: ./migrate up
 | `limit=SIZE` | The most a run may write, stdout and stderr together (`4096`, `64k`, `1m`); past it the run is killed and fails | `1m` |
 | `main` | When this process ends for good, stop the others | off |
 
-The command is split into words as a shell splits a simple command: single quotes keep everything, double quotes keep blanks, a backslash keeps the next byte, and `$NAME` or `${NAME}` is the environment variable's value (`$$` is a dollar). `$PROCMAN` is procman's own path, so `$PROCMAN demo ...` runs one of the demo programs on any OS. There is no shell: no pipes, globs or redirection; write `sh -c '...'` for those.
+The command is split into words as a shell splits a simple command: single quotes keep everything, double quotes keep blanks, a backslash keeps the next byte, and `$NAME` or `${NAME}` is the environment variable's value (`$$` is a dollar). `$PROCMAN` is the executable path reported by the OS (falling back to the invocation name when unavailable), so `$PROCMAN demo ...` runs one of the demo programs on any OS. There is no shell: no pipes, globs or redirection; write `sh -c '...'` for those.
 
 ### The run directory and the status port
 
@@ -111,11 +128,24 @@ Each command case runs procman in an empty directory, with its own demo programs
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.
 
 ```text
+HeapList[T].Pop(mut self): ?T
+HeapList[T].Remove(mut self, i: int): T
+HeapList[T].FreeEmpty(self, a: &Alloc)
+HashKey.Of(k0: u64, k1: u64): HashKey
+Io.Random(self, buf: mut []u8): Canceled!void
+struct TargetInfo {
+enum Os {
 struct System {
 System.Stderr(&self): Writer
 System.PrintErr[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void
 System.Env(&self, name: str): ?str from self
+System.EnvEntries(&self, a: &Arena): OutOfMemory![](key: str, value: str) from a, self
 // std.fs. File and Error below are fs.File and fs.Error
+fs.Open(io: Io, p: str): fs.Error!File
+File.ReadAt(&self, io: Io, pos: i64, buf: mut []u8): fs.Error!int
+fs.TempDir(a: &Arena, io: Io): fs.Error|OutOfMemory!str from a
+fs.SetPermissions(io: Io, p: str, perm: Permissions): fs.Error!void
+struct Permissions {
 fs.Rename(io: Io, src: str, dst: str): fs.Error!void
 fs.Remove(io: Io, p: str): fs.Error!void
 fs.MakeDir(io: Io, p: str): fs.Error!void
@@ -133,4 +163,21 @@ struct Info {
 *
 // std.log
 *
+
+// std.net
+net.ListenUnix(io: Io, path: str): net.Error!Listener
+net.DialUnix(io: Io, path: str): net.Error!Stream
+Stream.SendHandles(&self, io: Io, data: []u8, handles: []Pass): net.Error!void
+Stream.RecvHandles(&self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[Passed]): net.Error!int
+Passed.Close(self)
+enum Pass {
+enum Passed {
+
+// std.hash
+Sip13State.New(key: HashKey): Sip13State
+Sip13State.Bytes(mut self, data: []u8)
+Sip13State.Sum(self): u64
+
+// std.encoding
+encoding.HexEncode(a: &Arena, data: []u8): OutOfMemory!str from a
 ```

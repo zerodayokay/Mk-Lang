@@ -1,6 +1,6 @@
 # Dogfoods
 
-Twenty-five complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
+Twenty-eight complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
 
 [Pick a standard library subsystem](SUBSYSTEMS.md) to see which programs exercise it and how to run them together.
 
@@ -11,6 +11,7 @@ Twenty-five complete programs written in Mk include command-line tools, servers,
 | [`bigcalc`](bigcalc) | Arbitrary-precision RPN calculator, plus certificate, key, signature and encryption tools | `std.big`, `std.crypto`, `std.x509`; an arena per input line that is kept only when the whole line succeeds |
 | [`chat`](chat) | Multi-room chat server with a line protocol and a WebSocket front end | Tasks and channels, `std.http` and `std.websocket`, reference-counted broadcast frames, slow-client back-pressure, cancellation |
 | [`cron`](cron) | Scheduler daemon with time zones | `std.time` zones and DST, process groups and timeouts in `std.proc`, an advisory lock, a simulated clock |
+| [`depot`](depot) | Compare warehouse scans and schedule picking, loading and restocking | Ordered indexes, set operations, bounded queues, generational handles and immutable manifests |
 | [`edgecache`](edgecache) | Offline HTTP cache, capture and certificate inspector | Request framing, conditional responses, invalidation and fixed-time certificate checks |
 | [`fetch`](fetch) | HTTP/1.1, HTTP/2, HTTP/3 and WebSocket client | `std.http`, `std.quic`, `std.tls`, `std.websocket`, parallel transfers, Alt-Svc and fallback |
 | [`relay`](relay) | Loopback reverse proxy and load generator | HTTP/1.1, HTTP/2, HTTP/3, bounded forwarding, cancellation and simulated UDP loss |
@@ -28,11 +29,13 @@ Twenty-five complete programs written in Mk include command-line tools, servers,
 | [`pack`](pack) | Archiver with signing and encryption | Ed25519 signatures, X25519 sealing in fixed-size chunks, streaming zstd, gzip and zlib |
 | [`procman`](procman) | Process manager and task runner for Procfiles | One task per process, restart back-off, `proc.Supervise`, a status port |
 | [`raft`](raft) | A five-node Raft cluster over UDP with a linearizability checker | `std.sim` partitions, loss and corruption rolled from a seed; recordings of failing seeds |
+| [`readings`](readings) | Reconcile metered data and inspect sampling schedules | Streaming JSON, UUID keys, decimal arithmetic, binary frames and simulated replay |
 | [`recovery`](recovery) | Recover a transfer journal after a crash | Simulated storage faults, torn writes, checkpoints, cancellation and replay |
 | [`scene`](scene) | 3D renderer and viewer over a text scene format, on Direct3D 12 and Vulkan | `geometry.raster` transforms and uniforms, `std.gpu` shadow, MSAA, instancing and compute passes, `std.window` with an orbit camera, images compared across backends with `std.image` |
 | [`sketch`](sketch) | Paint program with undo, redo and saved strokes, driven by scripts headless or through a real window | `std.window` events, held state, cursor, fullscreen and focus; swapchain frames with `Hidden` and `Outdated`; `import c.windows` from its own `unsafe` module |
 | [`textkit`](textkit) | Unicode text tools: wc, grep, sort, norm, fold, words, width, convert | `std.text` segmentation and normalization, WHATWG encodings, streaming UTF-8 checks |
 | [`tracer`](tracer) | Path tracer and function plotter | `geometry` rays and intersections, a deterministic per-pixel sampler and a uniform grid for meshes |
+| [`wordlab`](wordlab) | Replay fixed-width operations, compare worker backends and plan a page cache | Shared memory, atomic operations, fallible thread creation and movable roots |
 
 Each folder's `README.md` shows how to run the program, its main design points and its limits.
 
@@ -117,9 +120,16 @@ The full JSON report is `dogfood-cover.json` in the work directory. Read
 
 | Field | Evidence |
 |---|---|
-| `sources` | Each application's resolved `mk query uses --json` sites. The query uses the host configuration for hosted programs and the freestanding target for the kernel. Kit keys keep their resolved package identities. |
+| `sources` | Each application's resolved `mk query uses --json` sites. The query resolves each selected hosted target independently and uses the freestanding target for the kernel. `sites` counts shared source locations once and `sites_by_target` records how each target resolved them. Kit keys keep their resolved package identities. |
 | `targets` | Selected cases, outcomes, passing cases with readable profiles and distinct function declarations observed per target. Several seeds of a case count once. |
 | `operations` | One row per reference declaration and one per referenced Kit item, with source, test and generated users, counter presence, execution targets and every passing case with a positive entry count. |
+
+The coverage build uses `--release --debug --pgo-gen`. The compiler keeps
+small leaf calls through instrumentation when it emits debug information.
+Without that step, early inlining can leave a called method with a zero
+counter. LLVM still optimizes the instrumented release. These profiles
+describe the coverage build. Keep them separate from benchmark and
+optimization profiles.
 
 An item can be referenced only in tests. A function may run through another
 operation without a direct application reference. A passing case may have

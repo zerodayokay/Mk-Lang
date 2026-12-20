@@ -6,6 +6,7 @@ server commands:
   serve                      serve the HTTP JSON API on --addr until Ctrl-C
   replay                     answer raw HTTP/1.1 requests from standard input on standard output
   import FILE                add the notes of a JSON array file in one transaction
+  preview FILE [STEPS]       check sizes and title collisions in a temporary database
   export                     print every note as a JSON array
   backup                     copy every note of --db into --to
   version                    print the program's and sqlite's versions
@@ -29,6 +30,7 @@ Options:
   --db <str>        The database file (serve, replay, import, export, backup, and client commands with --embed)
   --addr <str>      The address to serve on, or the server to reach, as host:port (default 127.0.0.1:8080)
   --limit <int>     The largest request body in bytes (default 1048576)
+  --sqlms <int>     SQLite step budget in milliseconds for serve, replay and --embed (default unlimited)
   --log <str>       Write the request log to this file, replacing it, instead of printing it at exit
   --level <str>     The least request log level: debug, info, warn or error (default info)
   --quiet           Print no request log

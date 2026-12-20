@@ -1,1 +1,1 @@
-usage: recovery apply SRC:DST:AMOUNT... | workers SEED ROUNDS | sweep COUNT | faults | cancel | tails | damage
+usage: recovery apply|follow SRC:DST:AMOUNT... | workers SEED ROUNDS | sweep COUNT | faults | cancel | tails | damage

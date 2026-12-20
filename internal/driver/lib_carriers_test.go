@@ -124,7 +124,11 @@ Worker(io: Io) {
 export extern StartWorker(): i32 {
     io := runtime.TaskIo() else { return 1 }
     var g := Job.Lock(io) else { return 2 }
-    old := Replace(g.Mut(), some(runtime.Thread(io, Worker)))
+    worker := runtime.TryThread(io, Worker) else {
+        g.Unlock()
+        return 3
+    }
+    old := Replace(g.Mut(), some(worker))
     g.Unlock()
     if j := old { JoinWorker(j, io) }
     for WorkerTid.Load(atomic.Acquire) == 0 {

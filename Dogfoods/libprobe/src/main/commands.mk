@@ -35,7 +35,10 @@ LoadStatus(e: dl.Error): int {
 // Reports a library that did not load, and returns the exit status.
 LoadFailed(sys: &System, name: str, search: dl.Search, e: dl.Error): WriteError!int {
     why := probe.Explain(sys.arena, e) else { "out of memory" }
-    try sys.PrintErr("libprobe: {name}: cannot load under {s}: {why} ({e})\n", (name, s: probe.SearchText(search), why, e))
+    try sys.PrintErr(
+        "libprobe: {name}: cannot load under {s}: {why} ({e})\n",
+        (name, s: probe.SearchText(search), why, e),
+    )
     return LoadStatus(e)
 }
 
@@ -67,7 +70,10 @@ OpenCommand(sys: &System, o: &Options): WriteError!int {
         try sys.Print("{name}: closed\n", (name))
     }
     if missing > 0 {
-        try sys.PrintErr("libprobe: {name}: {missing} of {n} symbols missing\n", (name, missing, n: r.symbols.Len()))
+        try sys.PrintErr(
+            "libprobe: {name}: {missing} of {n} symbols missing\n",
+            (name, missing, n: r.symbols.Len()),
+        )
         return ExitMissing
     }
     return 0
@@ -78,7 +84,10 @@ const Searches: [3]dl.Search = [dl.Search.System, dl.Search.Application, dl.Sear
 
 // The `scan` command: one row a library, one column a search.
 ScanCommand(sys: &System, o: &Options): WriteError!int {
-    try sys.Print("{l:<24} {s:<13} {a:<13} {p}\n", (l: "LIBRARY", s: "SYSTEM", a: "APPLICATION", p: "PATH"))
+    try sys.Print(
+        "{l:<24} {s:<13} {a:<13} {p}\n",
+        (l: "LIBRARY", s: "SYSTEM", a: "APPLICATION", p: "PATH"),
+    )
     var unloadable := 0
     var unsupported := false
     for name in o.positional {
@@ -103,14 +112,20 @@ ScanCommand(sys: &System, o: &Options): WriteError!int {
         if !any {
             unloadable += 1
         }
-        try sys.Print("{l:<24} {s:<13} {a:<13} {p}\n", (l: name, s: cells[0], a: cells[1], p: cells[2]))
+        try sys.Print(
+            "{l:<24} {s:<13} {a:<13} {p}\n",
+            (l: name, s: cells[0], a: cells[1], p: cells[2]),
+        )
     }
     if unsupported {
         try sys.PrintErr("libprobe: this system cannot load libraries at run time\n")
         return ExitUnsupported
     }
     if unloadable > 0 {
-        try sys.PrintErr("libprobe: {n} of {m} libraries load under no search\n", (n: unloadable, m: o.positional.Len()))
+        try sys.PrintErr(
+            "libprobe: {n} of {m} libraries load under no search\n",
+            (n: unloadable, m: o.positional.Len()),
+        )
         return ExitMissing
     }
     return 0
@@ -146,7 +161,10 @@ CheckCommand(sys: &System, o: &Options): WriteError!int {
             if probe.IsUnsupported(e) {
                 unsupported = true
             }
-            try sys.Print("line {n}: {name}: cannot load ({w})\n", (n: need.line, name: need.name, w: probe.Short(e)))
+            try sys.Print(
+                "line {n}: {name}: cannot load ({w})\n",
+                (n: need.line, name: need.name, w: probe.Short(e)),
+            )
             failed += 1
             continue
         }
@@ -160,7 +178,10 @@ CheckCommand(sys: &System, o: &Options): WriteError!int {
             }
         }
         if missing.Len() == 0 {
-            try sys.Print("line {n}: {name}: ok ({k} found)\n", (n: need.line, name: need.name, k: r.symbols.Len()))
+            try sys.Print(
+                "line {n}: {name}: ok ({k} found)\n",
+                (n: need.line, name: need.name, k: r.symbols.Len()),
+            )
         } else {
             try sys.Print("line {n}: {name}: missing", (n: need.line, name: need.name))
             for m in missing {
@@ -235,7 +256,10 @@ ExportsCommand(sys: &System, o: &Options): WriteError!int {
         return ExitFile
     }
     if o.summary {
-        try sys.Print("{dll}: {n} functions, {k} named, ordinal base {b}\n", (dll: t.dll, n: t.exports.Len(), k: t.named, b: t.base))
+        try sys.Print(
+            "{dll}: {n} functions, {k} named, ordinal base {b}\n",
+            (dll: t.dll, n: t.exports.Len(), k: t.named, b: t.base),
+        )
     }
     var shown := 0
     for x in t.exports {
@@ -268,13 +292,19 @@ VersionCommand(sys: &System, o: &Options): WriteError!int {
     var status := 0
     for file in o.positional {
         path := FilePath(sys, o, file) else {
-            try sys.PrintErr("libprobe: --system: no system library directory on {s}\n", (s: plat.Name))
+            try sys.PrintErr(
+                "libprobe: --system: no system library directory on {s}\n",
+                (s: plat.Name),
+            )
             return ExitUnsupported
         }
-        v := plat.FileVersion(sys.arena, path) else e {
+        v := plat.FileVersion(sys.arena, sys.io, path) else e {
             match e {
                 plat.NotHere {
-                    try sys.PrintErr("libprobe: version resources are a Windows feature; not on {s}\n", (s: plat.Name))
+                    try sys.PrintErr(
+                        "libprobe: version resources unavailable on {s}\n",
+                        (s: plat.Name),
+                    )
                     return ExitUnsupported
                 }
                 plat.NoVersion {

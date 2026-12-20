@@ -40,7 +40,7 @@ import std.runtime
 | Run a C call that blocks its thread | `Blocking`, or `BlockingStop` with `Stop.Stopped` |
 | Wait on a raw fd's poller readiness (Linux/macOS) | `Ready`, `ReadyRead`, `ReadyWrite` |
 | Wake a task from any thread | `Waker`: `New`, `Wait`, `Wake` |
-| Run code on one OS thread | `Dedicated`, or `Thread` and `Joined.Join` |
+| Run code on one OS thread | `Dedicated`, `Thread`, `TryThread` and `Joined.Join` |
 | Get the current task's `Io` from C-called code | `TaskIo` |
 | See hardware faults first | `AddFaultFilter`, `RemoveFaultFilter`, `FaultContext`, `FaultAction`, `FaultKind`, `FilterId` (unsafe) |
 | Write a crash dump | `WriteDump` |
@@ -108,8 +108,27 @@ Some C libraries must always be called from the thread that set them up.
 
 - `Dedicated(io)` returns an `Io` whose tasks, and their tasks, run on one carrier thread of their own. That carrier never takes work from other carriers and is never robbed of its own, and it lives until the library stops or the process exits. A `NoCancel` copy of a dedicated `Io` is dedicated too.
 - `Thread(io, f)` starts a new carrier and runs `f` on it with a full `Io` pinned to it, outside `io`'s scopes: cancelling the caller's scope does not reach `f`. The result, `Joined`, is linear: `Joined.Join(io)` waits for the carrier to end. `Join` can be cancelled, as any wait on an `Io` can, so it never blocks a carrier past a deadline; on `Canceled` the `Joined` is still yours, to join again.
-- With a `Sim`'s or another non-native `Io`, `Dedicated` returns the `Io` as it is, and `Thread` runs `f` on the calling task before it returns.
-- Both panic with code 8 when all 256 carrier records are in use or the OS refuses a thread. So does a spawn through the `Io` of a `Thread` that has ended.
+- Use `TryThread(io, f)` when you can do the work synchronously or reject it. On native I/O it tries once for a free task slot. If the runtime cannot obtain the carrier record, slot or OS thread, it returns `ThreadUnavailable`. The worker has never run, so the caller still owns the pending work and has no handle to join. After success, join the returned `Joined` even if the worker has already finished.
+- With a `Sim`'s or another non-native `Io`, `Dedicated` returns the `Io` as it is. Both `Thread` and `TryThread` run `f` on the calling task before returning a handle.
+- `Dedicated` and `Thread` panic with code 8 when all 256 carrier records are in use or the OS refuses a thread. `Thread` waits for a free task slot on a task. A spawn through the pinned `Io` of an ended worker panics with code 8 for either start API. A failure inside a worker follows the usual panic rules.
+
+A worker that can also run on the caller's thread can fall back synchronously. If the work requires a fresh OS thread, propagate `ThreadUnavailable` instead. An embedder can hold the successful handle between exports and join it before stopping the library.
+
+```mk
+// verdict: ok
+import std.runtime
+
+RunOrJoin(io: Io, work: fn(Io)) {
+    worker := runtime.TryThread(io, work) else {
+        work(io)
+        return
+    }
+    for {
+        worker.Join(io.NoCancel()) else { continue }
+        return
+    }
+}
+```
 
 ## Calls from C
 
@@ -771,7 +790,7 @@ O(1) expected; allocates nothing.
 export open type Error = Unsupported | OsError
 ```
 
-Every way a std.runtime operation fails.
+Target and OS failures shared by WriteDump and Ready.
 
 ### `ExternalStack`
 
@@ -1599,6 +1618,30 @@ export ThreadId(): u64
 ```
 
 Returns the calling OS thread's identifier. O(1); allocates nothing.
+
+### `ThreadUnavailable`
+
+```
+export error ThreadUnavailable
+```
+
+No carrier record, task slot or OS thread was available for TryThread.
+
+### `TryThread`
+
+```
+export TryThread(io: Io, f: fn(Io)): ThreadUnavailable!Joined
+```
+
+- Errors: ThreadUnavailable
+
+Starts a worker with the same pinning, cancellation and join rules as
+Thread. On native Io it tries once for a task slot. If a carrier record,
+slot or OS thread is unavailable, fails with ThreadUnavailable. In that
+case f did not run and there is nothing to join. On a non-native Io it
+runs f inline and returns a handle that must still be joined.
+O(1) system calls. A native worker takes a 16 MiB task slot and reserves
+an 8 MiB system stack.
 
 ### `Unlikely`
 
