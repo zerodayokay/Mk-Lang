@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Wordlab prints a searchable instruction guide and emits Mk constants from the same opcode declarations it uses to parse a trace. Its manual tests replay all three examples.
 - `pack doctor` checks the installed binary against fixed public compatibility examples without reading any user archive or key.
 - Edgecache replays mutual TLS with explicit test identities on a simulated network. It verifies the client subject across ticket rotation, retirement, expiry and cache clearing.
 - Chat replay checks WebSocket control pongs with `!ws-ping`. Room connections bound each frame and message to 512 bytes and still report overlong commands at the 400-byte line limit.

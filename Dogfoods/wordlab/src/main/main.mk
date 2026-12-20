@@ -4,27 +4,50 @@
 // How: parse the entire input into a bounded queue, then check each result
 // against a separate, single-threaded model before printing the final bank.
 
+import src.guide
 import std.sync
 import std.vm
 
-const Registers = 8
 const MaxOps = 4096
 error Invalid
 error Disagree
 error Unavailable
 type Problem = Invalid | Disagree | Unavailable | OutOfMemory | Canceled | WriteError | vm.Error
 
-enum Op {
+/// Unsigned register instructions
+export enum Op {
+    /// Args: N
+    /// Summary: Select register N.
     At
+    /// Args: V
+    /// Summary: Store V in the active register.
     Set
+    /// Args: V
+    /// Summary: Exchange the active value and V.
     Swap
+    /// Args: V
+    /// Summary: Add V modulo the word size.
     Add
+    /// Args: V
+    /// Summary: Subtract V modulo the word size.
     Sub
+    /// Args: V
+    /// Summary: Keep the bits shared with V.
     And
+    /// Args: V
+    /// Summary: Set the bits present in V.
     Or
+    /// Args: V
+    /// Summary: Toggle the bits present in V.
     Xor
+    /// Args: OLD NEW
+    /// Summary: Replace OLD with NEW on a match.
     Cas
+    /// Args: N
+    /// Summary: Copy the active word into register N.
     Copy
+    /// Args: V
+    /// Summary: Store V in all registers.
     Fill
 }
 
@@ -34,21 +57,10 @@ struct Step {
     replacement: u64
 }
 
+gen guide.Operations(Op, Bank, Manual[3])
+
 Operation(token: str): Invalid!Op {
-    match token {
-        "at" { return Op.At }
-        "set" { return Op.Set }
-        "swap" { return Op.Swap }
-        "add" { return Op.Add }
-        "sub" { return Op.Sub }
-        "and" { return Op.And }
-        "or" { return Op.Or }
-        "xor" { return Op.Xor }
-        "cas" { return Op.Cas }
-        "copy" { return Op.Copy }
-        "fill" { return Op.Fill }
-        _ { fail Invalid }
-    }
+    return Lookup(token) else fail Invalid
 }
 
 // Accept the full unsigned range. Reject overflow before either checked
@@ -121,6 +133,10 @@ Parse(q: &sync.SpinQueue[Step], bits: int, script: str): Invalid|OutOfMemory!voi
 
 Run(sys: &System): Problem!void {
     args := sys.args
+    if args.Len() >= 2 && args[1] == "schema" {
+        try Schema(sys)
+        return
+    }
     if args.Len() >= 2 && args[1] == "cache" {
         try Cache(sys)
         return
@@ -165,7 +181,8 @@ export Main(sys: &System): int {
         if Target.os == Os.Windows {
             sys.Print("Windows also accepts pipe and push for storage\n") else return 4
         }
-        sys.Print("at N, set V, swap V, add V, sub V, and V, or V, xor V, cas V NEW, copy N, fill V\n") else return 4
+        sys.Print("wordlab schema plain|ansi [OPERATION]\n") else return 4
+        sys.Print("wordlab schema mk [PREFIX]\n") else return 4
         return 0
     }
     Run(sys) else e {

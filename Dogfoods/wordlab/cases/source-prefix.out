@@ -1,0 +1,17 @@
+// Unsigned register instructions
+// 8 registers. Read all registers in index order.
+export const CpuAluAt = 0
+export const CpuAluSet = 1
+export const CpuAluSwap = 2
+export const CpuAluAdd = 3
+export const CpuAluSub = 4
+export const CpuAluAnd = 5
+export const CpuAluOr = 6
+export const CpuAluXor = 7
+export const CpuAluCas = 8
+export const CpuAluCopy = 9
+export const CpuAluFill = 10
+// Examples
+// set 17 add 3
+// fill 12 at 2 sub 5 copy 0
+// set 255 cas 255 0

@@ -2,6 +2,28 @@
 
 Wordlab replays a register trace and checks the result after every instruction. It can also partition a sum across workers, estimate cache misses and rebase a cursor. Run the commands below from this folder.
 
+## Look up instructions
+
+```sh
+mk run -- schema plain
+mk run -- schema ansi cas
+mk run -- schema mk cpu-alu
+```
+
+`plain` prints the syntax of each operation and three runnable traces.
+Pass one operation for a shorter answer. `ansi` adds bold headings even
+when redirected. `mk` emits Mk constants with a common prefix. The default
+is `Op`, so the ninth instruction becomes `export const OpCas = 8`. A custom
+prefix such as `cpu-alu` produces `CpuAluCas`. The input has a 40-byte
+limit, cannot be a keyword and must begin with a letter after conversion
+to PascalCase. The numbers follow the current enum order.
+
+The parser and both renderers use the same operation names. The generator
+in `src/guide` reads the enum documentation, the register view and
+`data/examples.txt`. It seals the private lookup function, which accounts
+for its entry in `unsafe_modules`. Development builds reject examples
+longer than 80 bytes. The manual tests also parse and execute each sample.
+
 ## Replay a trace
 
 ```sh
@@ -81,6 +103,11 @@ Exit status 2 means invalid input, 3 an inconsistent result and 4 a resource or 
 ## Section 18 lines
 
 ```text
+System.Stdout(&self): Writer
+str.Trim(self): str
+str.Lines(self): Lines
+Lines.Next(mut self): ?str from self.text
+Writer.Str(mut self, s: str): WriteError!void
 // prelude
 struct System {
 System.Print[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void
@@ -338,4 +365,49 @@ linux.Syscall1(nr: uint, a0: uint): (r: uint, errno: int)
 linux.Syscall2(nr: uint, a0: uint, a1: uint): (r: uint, errno: int)
 linux.Syscall3(nr: uint, a0: uint, a1: uint, a2: uint): (r: uint, errno: int)
 linux.Syscall4(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint): (r: uint, errno: int)
+
+// std.ascii
+nosuspend noalloc ascii.IsAlpha(c: u8): bool
+
+// std.codegen
+codegen.Snake(a: &Arena, name: str): OutOfMemory!str from a
+codegen.Pascal(a: &Arena, name: str): OutOfMemory!str from a
+codegen.IsKeyword(w: str): bool
+codegen.SafeIdent(a: &Arena, name: str): OutOfMemory!str from a
+codegen.Directive(doc: str, key: str): ?str from doc
+
+// std.dyn
+dyn.OfShared(g: mut Gen, i: Type)
+SharedRef.Of[T: Share](x: &T): SharedRef from x
+SharedRef.Get[T](&self): &T from self
+SharedRef.Is[T](&self): bool
+
+// std.term
+Style.Format(&self, w: mut Writer): WriteError!void
+struct Style {
+
+// std.build
+enum ProfileKind {
+
+// std.core
+Type.IsMut(&self): bool
+Type.ConstArgs(&self): []i64
+Type.ArrayLen(&self): int
+Type.FnParams(&self): []Param
+Type.FnResult(&self): Type
+Type.FnError(&self): ?Type
+Type.Doc(&self): str
+Type.Methods(&self): []Method
+Variant.Discr(&self): ?i64
+Variant.Doc(&self): str
+Method.Doc(&self): str
+Method.Flows(&self): []Flow
+Method.HasFlows(&self): bool
+Flow.Kind(&self): FlowKind
+Flow.Param(&self): str
+Flow.Path(&self): str
+Flow.Field(&self): str
+Gen.Seal(mut self)
+Gen.Input(&self, path: str): []u8
+enum FlowKind {
 ```

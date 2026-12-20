@@ -9,7 +9,8 @@ const Package = pkg.Package(
         pkg.Select(os: "linux", modules: [pkg.Module(name: "plat", dir: "src/plat/linux")]),
         pkg.Select(os: "macos", modules: [pkg.Module(name: "plat", dir: "src/plat/macos")]),
     ],
-    unsafe_modules: ["src/host", "src/plat/windows", "src/plat/linux"],
+    // The guide generator seals its private lookup table with Gen.Seal.
+    unsafe_modules: ["src/guide", "src/host", "src/plat/windows", "src/plat/linux"],
     bins: [
         pkg.Bin(name: "wordlab", root: "src/main", subsystem: "console"),
     ],

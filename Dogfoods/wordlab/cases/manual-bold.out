@@ -1,0 +1,3 @@
+[0;1mUnsigned register instructions[0m
+[0;1m8 registers. Read all registers in index order.[0m
+  cas OLD NEW  Replace OLD with NEW on a match.

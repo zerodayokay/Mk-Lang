@@ -9,7 +9,7 @@ import std.atomic
 import std.sync
 
 struct Bank {
-    words: [Registers]u64
+    words: [8]u64
     cursor: int
     observed: u64
     hits: int
@@ -78,13 +78,18 @@ Execute(data: &atomic.SharedBytes, bits: int, q: &sync.SpinQueue[Step]): Disagre
     return bank
 }
 
+/// Read all registers in index order.
+Bank.Cells(&self): []u64 from self {
+    return self.words[..]
+}
+
 Bank.Report(&self, sys: &System): WriteError!void {
     try sys.Print(
         "steps {steps} observed {sum} matched {hits} missed {misses}\n",
         (steps: self.steps, sum: self.observed, hits: self.hits, misses: self.misses),
     )
     try sys.Print("bank")
-    for n in self.words {
+    for n in self.Cells() {
         try sys.Print(" {n}", (n))
     }
     try sys.Print("\n")
