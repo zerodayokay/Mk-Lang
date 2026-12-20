@@ -70,11 +70,13 @@ Stops.Trigger(
         if top.key > key {
             break
         }
-        e := self.queue.Pop().Must() // Peek just saw it.
-        if orders.Live(e.handle).IsSome() {
+        handle := top.handle
+        if orders.Live(handle).IsSome() {
+            // Push before popping so OutOfMemory keeps the stop queued and live.
+            try fired.Push(a, handle)
             self.live -= 1
-            try fired.Push(a, e.handle)
         }
+        _ = self.queue.Pop().Must() // Peek just saw it.
     }
     self.Compact(orders)
 }
