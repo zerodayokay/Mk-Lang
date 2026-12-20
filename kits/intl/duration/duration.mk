@@ -182,21 +182,17 @@ FieldToUnitDisplay(fs: FieldStyle): number.UnitDisplay {
 FormatUnitFieldParts(
     df: &DurationFormat,
     a: &Arena into a,
-    val: i64,
+    val: number.DecVal,
     unit_name: str,
     fs: FieldStyle,
-    hide_sign: bool,
 ): OutOfMemory![]DurationPart from a {
     var nopts := number.NumberOptions.Default()
     nopts.style = number.NumberStyle.Unit
     nopts.unit = unit_name
     nopts.unit_display = FieldToUnitDisplay(fs)
     nopts.numbering_system = df.opts.numbering_system
-    if hide_sign {
-        nopts.sign_display = number.SignDisplay.Never
-    }
     nf := number.NumberFormat.New(df.prov, &df.res, nopts)
-    nparts := try nf.FormatI64ToParts(a, val)
+    nparts := try nf.FormatToParts(a, val)
     u_copy := try a.Dup(unit_name)
     var out := List[DurationPart].New(a)
     for p in nparts {
@@ -211,7 +207,6 @@ FormatNumericFieldParts(
     val: number.DecVal,
     unit_name: str,
     two_digit: bool,
-    hide_sign: bool,
     min_frac: int,
     max_frac: int,
 ): OutOfMemory![]DurationPart from a {
@@ -224,9 +219,6 @@ FormatNumericFieldParts(
     nopts.min_frac_digits = min_frac
     nopts.max_frac_digits = max_frac
     nopts.rounding_mode = number.RoundingMode.Trunc
-    if hide_sign {
-        nopts.sign_display = number.SignDisplay.Never
-    }
     nf := number.NumberFormat.New(df.prov, &df.res, nopts)
     nparts := try nf.FormatToParts(a, val)
     u_copy := try a.Dup(unit_name)
@@ -237,7 +229,42 @@ FormatNumericFieldParts(
     return out.Done()[..]
 }
 
+// A signed minimum has no positive i64 counterpart.
+Magnitude(v: i64): u64 {
+    return if v < 0 { u64(0) -% Trunc[u64](v) } else { Trunc[u64](v) }
+}
+
+// Carry groups of a thousand before combining units. Each carry adds at
+// most 1/999 of 2^63 to the next field, so even four minimum i64 fields
+// fit in u64 at every step. The remaining nine digits fit in one word.
+DecimalSeconds(d: Duration): number.DecVal {
+    ns := Magnitude(d.nanoseconds)
+    us := Magnitude(d.microseconds) + ns / 1000
+    ms := Magnitude(d.milliseconds) + us / 1000
+    sec := Magnitude(d.seconds) + ms / 1000
+    var tail := (ms % 1000) * 1_000_000 + (us % 1000) * 1000 + ns % 1000
+    if sec == 0 {
+        var f := number.DecVal.FromU64(tail)
+        f.ScalePow10(-9)
+        return f
+    }
+    var val := number.DecVal.FromU64(sec)
+    if tail != 0 {
+        // FromU64 leaves zeros past the last significant digit. Keep the
+        // full integer width even for a value such as 10.000000001.
+        val.len = val.dec_pos + 9
+        for i in 0..9 {
+            val.digits[val.len - 1 - i] = Trunc[u8](tail % 10)
+            tail /= 10
+        }
+        val.TrimTrailing()
+    }
+    return val
+}
+
 /// Formats `dur` into structured `DurationPart` tokens (`formatToParts`).
+/// Every field can span the full i64 range. Digital seconds carry excess
+/// subsecond units before truncating to the requested number of digits.
 export DurationFormat.FormatToParts(
     &self,
     a: &Arena into a,
@@ -247,7 +274,6 @@ export DurationFormat.FormatToParts(
     is_neg := dur.years < 0 || dur.months < 0 || dur.weeks < 0 || dur.days < 0 ||
         dur.hours < 0 || dur.minutes < 0 || dur.seconds < 0 ||
         dur.milliseconds < 0 || dur.microseconds < 0 || dur.nanoseconds < 0
-    abs64 := fn(v: i64): i64 { return if v < 0 { -v } else { v } }
 
     vals: [10]i64 = [
         dur.years, dur.months, dur.weeks, dur.days, dur.hours,
@@ -299,10 +325,8 @@ export DurationFormat.FormatToParts(
 
         // Check if sub-second fields merge as fractional digits onto seconds (i == 6) or ms/us.
         if i == 6 && (fstyles[7] == FieldStyle.Numeric || fstyles[7] == FieldStyle.TwoDigit) {
-            total_ns: i64 = abs64(dur.seconds) * 1000000000 + abs64(dur.milliseconds) * 1000000 + abs64(dur.microseconds) * 1000 + abs64(dur.nanoseconds)
-            if total_ns != 0 || always[6] || in_digital {
-                var dec := number.DecVal.FromI64(total_ns)
-                dec.ScalePow10(-9)
+            var dec := DecimalSeconds(dur)
+            if !dec.IsZero() || always[6] || in_digital {
                 if is_neg && !sign_emitted {
                     dec.neg = true
                     sign_emitted = true
@@ -316,7 +340,6 @@ export DurationFormat.FormatToParts(
                     dec,
                     "second",
                     two_d,
-                    false,
                     min_f,
                     max_f,
                 )
@@ -351,20 +374,17 @@ export DurationFormat.FormatToParts(
             continue
         }
 
+        var sv := number.DecVal.FromI64(v)
+        sv.neg = is_neg && !sign_emitted
+        sign_emitted = true
         if is_num_style && i >= 4 && i <= 6 {
-            var sv := abs64(v)
-            if is_neg && !sign_emitted {
-                sv = -sv
-                sign_emitted = true
-            }
             two_d := fs == FieldStyle.TwoDigit || (in_digital && (i == 5 || i == 6))
             parts := try FormatNumericFieldParts(
                 self,
                 a,
-                number.DecVal.FromI64(sv),
+                sv,
                 names[i],
                 two_d,
-                false,
                 0,
                 0,
             )
@@ -390,12 +410,7 @@ export DurationFormat.FormatToParts(
                 digital_buf = List[DurationPart].New(a)
                 in_digital = false
             }
-            var sv := abs64(v)
-            if is_neg && !sign_emitted {
-                sv = -sv
-                sign_emitted = true
-            }
-            parts := try FormatUnitFieldParts(self, a, sv, names[i], fs, false)
+            parts := try FormatUnitFieldParts(self, a, sv, names[i], fs)
             try groups.Push(parts)
         }
         i += 1
@@ -408,7 +423,7 @@ export DurationFormat.FormatToParts(
     gslice := groups.Done()[..]
     if gslice.Len() == 0 {
         // Fallback: format 0 of the smallest non-hidden unit (seconds by default).
-        parts := try FormatUnitFieldParts(self, a, 0, "second", fstyles[6], false)
+        parts := try FormatUnitFieldParts(self, a, number.DecVal.FromI64(0), "second", fstyles[6])
         return parts
     }
     if gslice.Len() == 1 {

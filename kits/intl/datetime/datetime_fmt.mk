@@ -30,21 +30,21 @@ FormatOffsetName(
     }
     var t := Text.New(a)
     try t.Push("GMT")
-    abs_s := if off_sec < 0 { -off_sec } else { off_sec }
+    abs_s := if off_sec < 0 { -i64(off_sec) } else { i64(off_sec) }
     try t.Push(if off_sec < 0 { "-" } else { "+" })
     hh := abs_s / 3600
     mm := (abs_s % 3600) / 60
     if long_fmt {
-        h_raw := try number.DecVal.FromI64(i64(hh)).RawDecimalStr(a, 2)
-        m_raw := try number.DecVal.FromI64(i64(mm)).RawDecimalStr(a, 2)
+        h_raw := try number.DecVal.FromI64(hh).RawDecimalStr(a, 2)
+        m_raw := try number.DecVal.FromI64(mm).RawDecimalStr(a, 2)
         try t.Push(try number.TransliterateDigits(a, p, ns, h_raw))
         try t.Push(":")
         try t.Push(try number.TransliterateDigits(a, p, ns, m_raw))
     } else {
-        h_raw := try number.DecVal.FromI64(i64(hh)).RawDecimalStr(a, 1)
+        h_raw := try number.DecVal.FromI64(hh).RawDecimalStr(a, 1)
         try t.Push(try number.TransliterateDigits(a, p, ns, h_raw))
         if mm != 0 {
-            m_raw := try number.DecVal.FromI64(i64(mm)).RawDecimalStr(a, 2)
+            m_raw := try number.DecVal.FromI64(mm).RawDecimalStr(a, 2)
             try t.Push(":")
             try t.Push(try number.TransliterateDigits(a, p, ns, m_raw))
         }
@@ -205,8 +205,8 @@ FormatDigitsPadded(
     val: i64,
     width: int,
 ): OutOfMemory!str from a {
-    abs_v := if val < 0 { -val } else { val }
-    raw := try number.DecVal.FromI64(abs_v).RawDecimalStr(a, width)
+    // RawDecimalStr already omits the sign, including for the i64 minimum.
+    raw := try number.DecVal.FromI64(val).RawDecimalStr(a, width)
     return try number.TransliterateDigits(a, p, ns, raw)
 }
 

@@ -204,6 +204,13 @@ short input. Native decimal text such as `"1e400"` remains finite.
 JavaScript adapters must apply the [ECMA-402 string conversion](https://tc39.es/ecma402/#sec-tointlmathematicalvalue)
 range check themselves.
 
+`DecVal.FromI64` and `DecVal.FromU64` preserve every integer digit,
+including the magnitude of the smallest signed value. `DurationFormat`
+accepts the same signed range in each field. In digital output it carries
+subseconds into seconds before applying `fractional_digits`. For example,
+10,000,000,000 seconds and one nanosecond keep all nine fractional places.
+Only the first displayed field carries the sign, including a leading zero.
+
 ## Testing & regenerating data
 
 Run the full test suite from `kits/intl`:
