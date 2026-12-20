@@ -52,7 +52,7 @@ func (qx *queryIndex) bodyOf(id types.ItemID) *mir.Body {
 
 // at is span sp of b as path:line, and the line.
 func (qx *queryIndex) at(b *mir.Body, sp mir.SpanID) (string, uint32) {
-	if int(sp) >= len(b.Spans) {
+	if qx.omitLocations || int(sp) >= len(b.Spans) {
 		return "?", 0
 	}
 	s := b.Spans[sp]

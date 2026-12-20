@@ -9,8 +9,8 @@
 // How: pure arithmetic and Arena-allocated text/slice output with zero unsafe.
 
 import std.time
+import std.uuid
 
-const UuidHexChars: str = "0123456789abcdef"
 const PgTimestampMinInf: i64 = -9_223_372_036_854_775_807 - 1
 const PgTimestampMaxInf: i64 = 9_223_372_036_854_775_807
 
@@ -37,80 +37,32 @@ export TimeToPgUs(t: time.Time): i64 {
     return (secs - PgEpochUnixSecs) * 1_000_000 + (rem / 1000)
 }
 
-/// Formats a 16-byte UUID as canonical lowercase "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx".
+/// Formats 16 network-order bytes as a lowercase grouped UUID in a.
+/// Allocates exactly 36 bytes or fails with OutOfMemory. O(1).
 export FormatUuid(a: &Arena, u: [16]u8): OutOfMemory!str from a {
-    h := UuidHexChars.AsBytes()
-    out := try a.BytesUninit(36)
-    var o := 0
-    for i in 0..16 {
-        if i == 4 || i == 6 || i == 8 || i == 10 {
-            out[o] = b'-'
-            o += 1
-        }
-        b := u[i]
-        out[o] = h[int(b >> 4)]
-        out[o + 1] = h[int(b & 0x0F)]
-        o += 2
-    }
-    return str.From(out[..]).Must()
+    out := try a.BytesUninit(uuid.TextLen)
+    return uuid.FromBytes(u).WriteText(out).Must()
 }
 
-// HexNib decodes one ASCII hex digit or returns 0xFF.
-HexNib(c: u8): u8 {
-    if c >= b'0' && c <= b'9' {
-        return c - b'0'
-    }
-    if c >= b'a' && c <= b'f' {
-        return 10 + (c - b'a')
-    }
-    if c >= b'A' && c <= b'F' {
-        return 10 + (c - b'A')
-    }
-    return 0xFF
-}
-
-/// Parses a UUID string (canonical 36-char hyphenated, 32-char compact, or braced `{...}`).
+/// Reads 32 hex digits, compact or grouped as 8-4-4-4-12, with optional braces.
+/// Fails with Protocol on any other layout or invalid digit. O(1), no allocation.
 export ParseUuid(s: str): Error![16]u8 {
     var src := s
-    if src.StartsWith("{") && src.EndsWith("}") && src.Len() >= 2 {
+    if src.StartsWith("{") && src.EndsWith("}") {
         src = src[1..src.Len() - 1]
     }
-    b := src.AsBytes()
-    var out: [16]u8 = [0; 16]
-    if b.Len() == 36 {
-        if b[8] != b'-' || b[13] != b'-' || b[18] != b'-' || b[23] != b'-' {
-            fail Protocol(detail: "invalid UUID hyphen layout")
-        }
-        var oi := 0
-        var i := 0
-        for i < 36 {
-            if b[i] == b'-' {
-                i += 1
-                continue
-            }
-            hi := HexNib(b[i])
-            lo := HexNib(b[i + 1])
-            if (hi | lo) >= 0x80 {
-                fail Protocol(detail: "invalid hex digit in UUID")
-            }
-            out[oi] = (hi << 4) | lo
-            oi += 1
-            i += 2
-        }
-        return out
+    if src.Len() == 32 {
+        id := uuid.ParseCompact(src) else fail Protocol(detail: "invalid hex digit in UUID")
+        return id.Bytes()
     }
-    if b.Len() == 32 {
-        for i in 0..16 {
-            hi := HexNib(b[i * 2])
-            lo := HexNib(b[i * 2 + 1])
-            if (hi | lo) >= 0x80 {
-                fail Protocol(detail: "invalid hex digit in UUID")
-            }
-            out[i] = (hi << 4) | lo
+    id := uuid.Parse(src) else e {
+        match e {
+            uuid.BadLength(..) { fail Protocol(detail: "invalid UUID length") }
+            uuid.BadSeparator(..) { fail Protocol(detail: "invalid UUID hyphen layout") }
+            uuid.BadDigit(..) { fail Protocol(detail: "invalid hex digit in UUID") }
         }
-        return out
     }
-    fail Protocol(detail: "invalid UUID length")
+    return id.Bytes()
 }
 
 // DecodeNumericBinary decodes PostgreSQL binary NUMERIC (base-10000) into an exact decimal string.
@@ -137,9 +89,27 @@ DecodeNumericBinary(a: &Arena, raw: []u8): Error!str from a {
     if sign != 0x0000 && sign != 0x4000 {
         fail Protocol(detail: "invalid binary numeric sign")
     }
+    if dscale > 16383 || ndigits > 32767 {
+        fail Protocol(detail: "binary numeric header out of range")
+    }
     for i in 0..ndigits {
-        if GetBe16(raw, 8 + i * 2) >= 10000 {
+        digit := int(GetBe16(raw, 8 + i * 2))
+        if digit >= 10000 {
             fail Protocol(detail: "binary numeric base-10000 digit out of range")
+        }
+        // Each group spans four decimal places. A partial last group
+        // must end in zeroes. Never discard nonzero significant digits.
+        excess := 4 * (i - weight) - dscale
+        if excess > 0 && digit != 0 {
+            divisor := match excess {
+                1 { 10 }
+                2 { 100 }
+                3 { 1000 }
+                _ { 10000 }
+            }
+            if digit % divisor != 0 {
+                fail Protocol(detail: "binary numeric digits exceed scale")
+            }
         }
     }
 
@@ -209,19 +179,6 @@ PushDecimalGroup4(t: mut Text, grp: int): OutOfMemory!void {
     try t.Push(str.From(buf[0..4]).Must())
 }
 
-// CivilToPgDays converts proleptic Gregorian (year, month 1..12, day 1..31)
-// to days since 2000-01-01 using Howard Hinnant's civil-from-days formula.
-CivilToPgDays(year: i64, month: i64, day: i64): i32 {
-    y := if month <= 2 { year - 1 } else { year }
-    era := (if y >= 0 { y } else { y - 399 }) / 400
-    yoe := y - era * 400
-    mp := if month > 2 { month - 3 } else { month + 9 }
-    doy := (153 * mp + 2) / 5 + day - 1
-    doe := yoe * 365 + yoe / 4 - yoe / 100 + doy
-    unix_days := era * 146_097 + doe - 719_468
-    return Trunc[i32](unix_days - PgEpochUnixDays)
-}
-
 // ParseDigits parses exact n ASCII decimal digits from b[off..off+n].
 ParseDigits(b: []u8, off: int, n: int): ?i64 {
     if off < 0 || off + n > b.Len() {
@@ -247,10 +204,11 @@ ParseDateText(s: str): ?i32 {
     y := ParseDigits(b, 0, 4) else return none
     m := ParseDigits(b, 5, 2) else return none
     d := ParseDigits(b, 8, 2) else return none
-    if m < 1 || m > 12 || d < 1 || d > 31 {
+    if y == 0 {
         return none
     }
-    return some(CivilToPgDays(y, m, d))
+    date := time.CivilDate.New(Trunc[i32](y), int(m), int(d)) else return none
+    return some(Trunc[i32](date.Days() - PgEpochUnixDays))
 }
 
 // ParseTimestampText parses ISO/PostgreSQL timestamp text into PG epoch microseconds.
@@ -259,13 +217,12 @@ ParseTimestampText(s: str): ?i64 {
     if b.Len() < 19 || b[4] != b'-' || b[7] != b'-' || (b[10] != b' ' && b[10] != b'T') || b[13] != b':' || b[16] != b':' {
         return none
     }
-    y := ParseDigits(b, 0, 4) else return none
-    mo := ParseDigits(b, 5, 2) else return none
-    d := ParseDigits(b, 8, 2) else return none
+    prefix := str.From(b[..10]) else return none
+    date := ParseDateText(prefix) else return none
     hh := ParseDigits(b, 11, 2) else return none
     mm := ParseDigits(b, 14, 2) else return none
     ss := ParseDigits(b, 17, 2) else return none
-    if mo < 1 || mo > 12 || d < 1 || d > 31 || hh > 23 || mm > 59 || ss > 60 {
+    if hh > 23 || mm > 59 || ss > 60 {
         return none
     }
     var pos := 19
@@ -299,12 +256,18 @@ ParseTimestampText(s: str): ?i64 {
             var tzs: i64 = 0
             if pos < b.Len() && b[pos] == b':' {
                 pos += 1
+                if pos + 2 > b.Len() {
+                    return none
+                }
             }
             if pos + 2 <= b.Len() && b[pos] >= b'0' && b[pos] <= b'9' {
                 tzm = ParseDigits(b, pos, 2) else return none
                 pos += 2
                 if pos < b.Len() && b[pos] == b':' {
                     pos += 1
+                    if pos + 2 > b.Len() {
+                        return none
+                    }
                 }
                 if pos + 2 <= b.Len() && b[pos] >= b'0' && b[pos] <= b'9' {
                     tzs = ParseDigits(b, pos, 2) else return none
@@ -320,7 +283,7 @@ ParseTimestampText(s: str): ?i64 {
     if pos != b.Len() {
         return none
     }
-    days := i64(CivilToPgDays(y, mo, d))
+    days := i64(date)
     total_secs := days * 86_400 + hh * 3600 + mm * 60 + ss - tz_offset_secs
     return some(total_secs * 1_000_000 + frac_us)
 }
@@ -344,7 +307,7 @@ export Row.Uuid(&self, col: int): Error![16]u8 {
     return ParseUuid(s) else fail TypeMismatch(col, oid: desc.type_oid, want: "uuid")
 }
 
-/// Decodes a nullable UUID column as ?[16]u8.
+/// Decodes a nullable UUID. SQL NULL and out-of-range indices both give none.
 export Row.UuidOpt(&self, col: int): Error!?[16]u8 {
     if self.IsNull(col) {
         return none
@@ -358,7 +321,7 @@ export Row.UuidStr(&self, a: &Arena, col: int): Error!str from a {
     return try FormatUuid(a, u)
 }
 
-/// Decodes a nullable UUID column as a canonical string in a.
+/// Formats a nullable UUID in a. SQL NULL and out-of-range indices both give none.
 export Row.UuidStrOpt(&self, a: &Arena, col: int): Error!?str from a {
     if self.IsNull(col) {
         return none

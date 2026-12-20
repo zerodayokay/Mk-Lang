@@ -6,6 +6,8 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Medium
 
+- **kvd demo transcript (2026-12-19).** `Dogfoods/kvd/cases/demo-many.err` assumes no client exceeds the 250 ms slow-request threshold in `src/server/state.mk`. A legitimate warning from `src/server/conn.mk` changes stderr and every cross-mode comparison. Give the demo fixture a deterministic logging policy while preserving slow-request warnings in the server.
+- **Value module tests (2026-12-19).** The exhaustive `std.ascii` byte and pair checks run through `mk test` but have no routine Go runner. Check the other new value modules and count executed Mk blocks when adding the runner (#120).
 - **C objects (saved temporaries).** With `-save-temps` and source-based coverage (`-fprofile-instr-generate -fcoverage-mapping`), the private unit work path is recorded in the coverage mapping. As a result:
   - objects and link keys differ between two builds of the same package;
   - static-function profile names carry the absolute source path (`__profc_V_\...\x.c_sfn`).
@@ -32,6 +34,8 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Low
 
+- **MIR widening test (2026-12-19).** Explain the error-set and payload invariant directly in the comment in `internal/mir/regress_test.go` (#123).
+- **Chat canonical forms (2026-12-19).** The formatter and canonical pass find older forms in chat, including an unnecessary jump in `Room.Leave`. Apply the mechanical edits together after the membership and queue changes (#123).
 - **C objects.** `cobjSaveTemps` treats the operand of an unlisted separate-argument option as a driver option: `-Xlinker --save-temps` takes the saved-temps path. The object is unchanged. Found 2026-12-03.
 - **Types.** A fn type's display string omits its flow clauses, so E0707 and E0312 can print identical signatures for different callbacks. Unmerged work: `slice/3d-tkey`, with open review findings. Found 2026-12-03.
 - **Backends.** Small backend debts, found 2026-12-02:

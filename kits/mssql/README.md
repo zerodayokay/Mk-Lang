@@ -106,6 +106,39 @@ _ = try conn.Exec(a, io, "INSERT INTO items VALUES (@p1, @p2, @p3, @p4, @p5)", &
 | `DATETIME` / `DATETIME2` | `Param.DateTime2(SqlDateTime2)` | `DateTime2`, `DateTime2Opt` |
 | `DATETIMEOFFSET` | `Param.DateTimeOffset(SqlDateTimeOffset)` | `DateTimeOffset`, `DateTimeOffsetOpt` |
 
+### Row counts and large values
+
+A result set reports its own affected row count, or zero when SQL Server omits the count. The total includes counted statements that return no columns. The driver reports `Protocol` for a count or sum outside the signed 64-bit range, a row without a descriptor, or a declared [large-value length](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tds/3f983fde-0509-485a-8c40-a9fa6679a828) that disagrees with the chunks. A known length permits one allocation for the payload. An unknown length grows with the received chunks. Both forms require a terminator. An empty value and SQL `NULL` remain distinct.
+
+### Calendar dates and timestamps
+
+The date codecs use [`time.CivilDate`](../../doc/std/time.md#calendar-days) internally. The public `SqlDate` and timestamp fields keep their SQL Server ranges. Calendar conversion takes constant time and allocates nothing. Writing the resulting bytes can still grow the caller's buffer.
+
+- [`DATE`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/date-transact-sql), `DATETIME2` and `DATETIMEOFFSET` use a three-byte count from 0001-01-01 through 9999-12-31. Invalid dates and out-of-range wire counts fail with `Protocol`.
+- [`DATETIMEOFFSET`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/datetimeoffset-transact-sql) carries UTC on the wire and exposes local fields plus a signed offset in minutes. The adapter checks the date on both sides of the shift. An offset outside −840 through +840 minutes, invalid local clock fields or a shift past either year boundary fails with `Protocol`.
+- [TDS time fields](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tds/786f5b8a-f87d-4980-9070-b9b7274c681d) in `TIME`, `DATETIME2` and `DATETIMEOFFSET` take three bytes at scales 0–2, four at 3–4 and five at 5–7. A non-null value must have the matching width and represent a time before midnight at the end of the day. A malformed response returns `Protocol` and marks the connection broken.
+- [`DATETIME`](https://learn.microsoft.com/en-us/sql/t-sql/data-types/datetime-transact-sql) counts signed days from 1900-01-01 and accepts dates from 1753-01-01 through 9999-12-31. `SMALLDATETIME` uses the same epoch with an unsigned 16-bit day count. The driver checks that the time is below 25,920,000 ticks of 1/300 second for `DATETIME` or 1,440 whole minutes for `SMALLDATETIME`, including nullable columns. A non-null [nullable legacy timestamp](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tds/ce3183a6-9d89-47e8-a02f-de5a1a1303de) must match its declared width of four or eight bytes.
+
+For outgoing timestamps, hours run from 0 through 23, minutes and seconds from 0 through 59, and nanoseconds from 0 through 999,999,999. Invalid fields return `Protocol` before the request goes on the wire. Correct the parameter and retry on the same connection. The writer caps the scale at seven and drops fractional digits beyond the selected precision.
+
+### UUID parameters and nullable columns
+
+`ParseUuid` requires the `8-4-4-4-12` hyphenated layout with hex digits in either case. It returns 16 network-order bytes without allocation, or `Protocol` on malformed input. `FormatUuid` writes the lowercase grouped spelling into the caller's arena or returns `OutOfMemory`.
+
+Use [`uuid.Uuid`](../../doc/std/uuid.md) directly with the parameter and row APIs. They take and return the bytes in network order. The driver applies `SwapUuidEndian` to the first three fields at the TDS boundary. For an existing column, `UuidOpt` and `UuidStrOpt` return `none` for SQL `NULL` and preserve an all-zero UUID as a value. Both getters return `TypeMismatch` for a negative index or an index at or beyond `row.Len()`. A separate `IsNull` check returns true for an out-of-range index.
+
+```mk
+import mssql
+import std.uuid
+
+Manager(a: &Arena, io: Io, conn: mut mssql.Conn, employee: uuid.Uuid): mssql.Error!?uuid.Uuid {
+    params := [mssql.Param.Uuid(v: employee.Bytes())]
+    row := try conn.QueryOne(a, io, "SELECT manager_id FROM employees WHERE id = @p1", &params)
+    bytes := try row.UuidOpt(0) else return none
+    return some(uuid.FromBytes(bytes))
+}
+```
+
 ### Transactions and savepoints
 
 `Tx` is a `linear` handle that propagates SQL Server's `TransactionDescriptor` in `ALL_HEADERS` on every statement:
@@ -134,6 +167,39 @@ res := try conn.CallProc(a, io, "#my_proc", &p)
 // res.return_status (?i32), res.output_params ([]ReturnParam), res.rows (Rows)
 ```
 
+### Read one result at a time
+
+Use `Conn.Stream` or `Tx.Stream` for reports, and `Conn.StreamProc` for a stored procedure. `Query`, `QueryMulti` and `CallProc` still keep all rows. Small queries often need less storage that way.
+
+```mk
+import mssql
+
+export Report(c: mut mssql.Conn, meta: &Arena, scratch: mut Arena, io: Io): mssql.Error!int {
+    var stream := try c.Stream(meta, io, "SELECT id FROM invoice ORDER BY id", &mssql.NoParams, 65536)
+    defer stream.Close()
+    var count := 0
+    for {
+        item := try stream.Next(&scratch, io) else break
+        match item {
+            .Data(row) {
+                if try row.I32(0) > 0 {
+                    count += 1
+                }
+            }
+            _ {}
+        }
+        scratch.Reset()
+    }
+    return count
+}
+```
+
+Use separate arenas for the stream and for events. The stream borrows the connection exclusively and keeps a read window of at most 2 KiB, a reusable token buffer and the current schema. The last argument bounds each token in wire bytes, including the tag, metadata or row, lengths and chunk headers. The existing message, packet and column limits also apply. The byte limit applies before decoding. Plan space for decoded columns, names, converted text, variable-length values and arena growth too. A large binary value goes straight into the row arena in chunks. Text conversion can require both the source bytes and the decoded text.
+
+`Next` returns an event owned by its arena. Call `row.Copy(keep)` before resetting that arena to save a row, including its names, decimal text, strings and binary fields. Each `Begin` and `End` pair delimits one result, even with zero `Data` events. A counted statement without columns emits `Count`. Procedures may send `Status` and `Output` after the last row. Read through `none` for all events, including `Info`, and for the final `RowsAffected()` total. A later statement can still fail after earlier rows were delivered.
+
+Call `Finish(io)` to discard remaining events and check for late errors before reusing the connection. Both iteration and finishing take time linear in the data read. Always call `Close()` to release the loan. It does no I/O. A connection closed out of an incomplete response stays broken and the pool drops it. An invalid nonpositive token budget fails before sending the request. A token beyond the limit, a truncated packet or an allocation failure during the response ends iteration. Close the stream and replace the connection.
+
 ### Connection pooling
 
 `Pool` bounds concurrent connections with `sync.Semaphore` (supporting blocking `Acquire` and non-blocking `TryAcquire`, plus `Io`-free `Discard()`), tracks idle/active metrics via `Stats`, and stamps the TDS `RESETCONNECTION (0x08)` bit onto the next request of a reused connection (zero extra network round-trip):
@@ -153,9 +219,11 @@ row := try pc.Conn().QueryOne(a, io, "SELECT 1", &mssql.NoParams)
 
 - `ErrorNumber(&e)` extracts the SQL Server error number from `ServerError`.
 - `IsUniqueViolation(&e)` (`2627` / `2601`), `IsForeignKeyViolation(&e)` (`547`), `IsDeadlock(&e)` (`1205`), and `IsTransient(&e)` classify common failures.
-- Canceling the caller's `Io` scope mid-query sends TDS `ATTENTION (0x06)` and drains until `DONE_ATTN`, returning `CanceledByAttn` while keeping the connection synchronized and reusable.
+- Cancellation before reading any response bytes can send TDS `ATTENTION`. A successful drain through `DONE_ATTN` returns `CanceledByAttn` and permits reuse. A stream limits each message in this recovery path to the smaller of its token budget and the connection message limit. Cancellation after a partial read leaves the connection broken. Check `IsHealthy()` after closing the stream.
 
 ## Running tests
+
+The separate `LIVE bounded` test uses Windows SQL Server Express or `MK_MSSQL_URL`. Set `MK_MSSQL_LIVE=1` for the local instance and run `mk test --show-output --run "LIVE bounded" kits/mssql`. A successful connection prints the row count, output value and reuse result. A run without the service enabled does not check live compatibility.
 
 ### Offline suite (codecs + deterministic `std.sim` TDS 7.4 server)
 

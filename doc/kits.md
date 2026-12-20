@@ -129,6 +129,18 @@ mk test
 
 For `kits/sandbox` kernel enforcement tests on Linux, run with `MK_IO=epoll MK_CARRIERS=1 mk test` (see the [sandbox kit](../kits/sandbox/README.md) platform notes).
 
+## Processing database results in bounded space
+
+For small requests, the query and pipeline helpers can keep the entire result in an arena. For a large report, keep the connection and the query metadata alive, then reset a separate arena after using each row, batch or reply. Copy a SQL row into longer-lived storage with `row.Copy(keep)` if later work still needs it.
+
+| Driver | Read incrementally | Stop early and check for reuse |
+|---|---|---|
+| [PostgreSQL](../kits/pg/README.md) | `Conn.Stream` or `Tx.Stream`, then `Next` or `NextBatch`. A row too large for an empty batch can be retried with a larger byte allowance. | `Close(io)` reads through the server's ready message. Use `Abandon()` if closing fails or to skip the drain. |
+| [SQL Server](../kits/mssql/README.md) | `Stream` or `StreamProc`, then `Next` for rows, result boundaries, notices and procedure outputs. Limit each wire token. | `Finish(io)` discards remaining events and reports late errors. Always call `Close()`, which releases the loan without reading. |
+| [Redis](../kits/redis/README.md) | `Pipeline.Flush`, then `Next` under a cumulative reply budget. Inspect each result to catch command errors. | `Close(io)` skips unread command results under the same limit. Use `Discard()` on failure or to skip the drain. |
+
+Each reader has exclusive use of its connection. A pool drops a connection left partway through a response. Draining takes time proportional to the unread data. A wire-byte allowance is separate from the storage needed for decoded values, column descriptors, receive buffers and allocator overhead.
+
 ## Available kits
 
 | Kit | Purpose | Implementation | Supported targets | Install |

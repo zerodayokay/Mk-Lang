@@ -1,13 +1,14 @@
 // Why: Mk code has fuzz targets too (a `test` block that calls
-// testing.Fuzz), and the gate fuzzes them beside Go's Fuzz functions.
+// testing.Fuzz or testing.FuzzSys), and the gate runs them beside Go's.
 //
 // What: mkFuzzTargets, mkPackageDir, mkInputDigest, mkFuzzArgv, fuzzOneMk
 // and mkAffected.
 //
-// How: each target runs as `go run ./cmd/mk test --fuzz <test name>
+// How: each target runs as `go run ./cmd/mk test --fuzz=<test name>
 // --fuzztime D <package dir>`. Its package is the nearest directory above
 // the file holding a pkg.mk, else the file's own directory, named "./dir"
-// like a Go package. Its inputs digest is the SHA-256 of the package
+// like a Go package. A std module runs from std/ with --std so the runner
+// sees std/testdata/fuzz. Its inputs digest is the SHA-256 of the package
 // directory's files with the inputs digest of ./cmd/mk (the compiler and
 // the embedded std), so -since last-fuzz refuzzes it when either changes.
 
@@ -19,26 +20,37 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
-// mkTestBlock is the head of a test block: its name.
-var mkTestBlock = regexp.MustCompile(`(?m)^\s*test\s+"((?:[^"\\\n]|\\.)*)"`)
+// mkCodeOnly blanks literal bodies and leaves the delimiters. Match the
+// name's span there so even a test declaration in a string is ignored.
+var mkTestBlock = regexp.MustCompile(`(?m)^\s*test\s+("""[^"]*"""|r?"[^"\n]*")`)
 
 // mkFuzzCall is a call that registers a fuzz target.
-var mkFuzzCall = regexp.MustCompile(`\btesting\.Fuzz\s*\(`)
+var mkFuzzCall = regexp.MustCompile(`\btesting\s*\.\s*Fuzz(Sys)?\s*\(`)
+
+// In std.testing the calls are local. Only fuzz_ blocks opt in there,
+// since its ordinary tests also register callbacks that must never run.
+var mkLocalFuzzCall = regexp.MustCompile(`\bFuzz(Sys)?\s*\(`)
 
 // mkFuzzTargets are the Mk fuzz targets under root, in package then test
 // order; testdata and dot directories are skipped, as for Go's, and so is
 // tests/conformance.
 func mkFuzzTargets(root string, selected func(string) bool) ([]fuzzTarget, error) {
 	var out []fuzzTarget
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	modules, err := stdFuzzModules(root)
+	if err != nil {
+		return nil, err
+	}
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -49,7 +61,14 @@ func mkFuzzTargets(root string, selected func(string) bool) ([]fuzzTarget, error
 			// tests/conformance's units are one-file checks judged by mk
 			// corpus, not packages: a unit that calls testing.Fuzz is no
 			// target.
-			if rel, _ := filepath.Rel(root, path); filepath.ToSlash(rel) == "tests/conformance" {
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			// std/pkg is checked in the manifest step. Neither it nor
+			// the corpus prelude forms a test module in the std graph.
+			switch filepath.ToSlash(rel) {
+			case "tests/conformance", "std/pkg", "std/corpus":
 				return filepath.SkipDir
 			}
 			return nil
@@ -61,28 +80,74 @@ func mkFuzzTargets(root string, selected func(string) bool) ([]fuzzTarget, error
 		if err != nil {
 			return err
 		}
-		if !bytes.Contains(b, []byte("testing.Fuzz")) {
+		if !bytes.Contains(b, []byte("Fuzz")) {
 			return nil
 		}
-		text := string(b)
-		heads, code := mkCodeOnly(text, true), mkCodeOnly(text, false)
-		if !mkFuzzCall.MatchString(code) {
-			return nil
-		}
-		rel, err := filepath.Rel(root, mkPackageDir(root, filepath.Dir(path)))
+		dir := filepath.Dir(path)
+		rel, err := filepath.Rel(root, dir)
 		if err != nil {
 			return err
 		}
 		pkg := normPkg(rel)
-		if !selected(pkg) {
+		// The root holds the manifest. Only freestanding builds form
+		// std.free. Let the selections below decide its subdirectories.
+		if pkg == "./std" || pkg == "./std/free" {
 			return nil
 		}
-		for _, m := range mkTestBlock.FindAllStringSubmatchIndex(heads, -1) {
-			if mkFuzzCall.MatchString(mkBlockText(code[m[0]:])) {
-				t := fuzzTarget{pkg: pkg, name: strings.ReplaceAll(text[m[2]:m[3]], `\"`, `"`), mk: true}
-				if !slices.Contains(out, t) {
-					out = append(out, t)
+		call := mkFuzzCall
+		mapped, controlled := modules[pkg]
+		// std/pkg/pkg.mk declares the manifest types. Only std/pkg.mk is
+		// a manifest. Keep source directories as selection and digest keys.
+		if strings.HasPrefix(pkg, "./std/") {
+			if controlled && mapped == "" || !selected("./std") && !selected(pkg) {
+				return nil
+			}
+			// A selected module contains only files directly under its
+			// directory. The ordinary module walk skips its whole tree.
+			if !controlled {
+				for parent := range modules {
+					if strings.HasPrefix(pkg, parent+"/") {
+						return nil
+					}
 				}
+			}
+			if pkg == "./std/testing" {
+				call = mkLocalFuzzCall
+			}
+		} else {
+			rel, err = filepath.Rel(root, mkPackageDir(root, dir))
+			if err != nil {
+				return err
+			}
+			pkg = normPkg(rel)
+			if !selected(pkg) {
+				return nil
+			}
+		}
+		text := string(b)
+		code := mkCodeOnly(text, false)
+		if !call.MatchString(code) {
+			return nil
+		}
+		for _, m := range mkTestBlock.FindAllStringSubmatchIndex(code, -1) {
+			if !call.MatchString(mkBlockText(code[m[1]:])) {
+				continue
+			}
+			// --fuzz takes the exact name recorded by check.strLit.
+			raw := text[m[2]:m[3]]
+			name, err := strconv.Unquote(raw)
+			if err != nil {
+				name = raw[1 : len(raw)-1]
+			}
+			if pkg == "./std/testing" && !strings.HasPrefix(name, "fuzz_") {
+				continue
+			}
+			if name == "" {
+				return fmt.Errorf("%s: an empty --fuzz name runs plain tests", path)
+			}
+			t := fuzzTarget{pkg: pkg, name: name, mk: true, mapped: mapped}
+			if !slices.Contains(out, t) {
+				out = append(out, t)
 			}
 		}
 		return nil
@@ -105,24 +170,12 @@ func mkPackageDir(root, dir string) string {
 	return dir
 }
 
-// mkBlockText is t up to the brace closing its first brace (string
-// literals and line comments not counted), or all of t.
+// mkBlockText is the body through its closing brace, with comments and
+// literals already blanked by mkCodeOnly.
 func mkBlockText(t string) string {
 	depth := 0
 	for i := 0; i < len(t); i++ {
-		switch c := t[i]; c {
-		case '"', '\'':
-			for i++; i < len(t) && t[i] != c && t[i] != '\n'; i++ {
-				if t[i] == '\\' {
-					i++
-				}
-			}
-		case '/':
-			if i+1 < len(t) && t[i+1] == '/' {
-				for i < len(t) && t[i] != '\n' {
-					i++
-				}
-			}
+		switch t[i] {
 		case '{':
 			depth++
 		case '}':
@@ -168,7 +221,8 @@ func mkDirDigest(dir string) (string, error) {
 }
 
 // mkInputDigest is a Mk fuzz package's inputs digest: its directory's
-// files and ./cmd/mk's inputs digest.
+// files and ./cmd/mk's inputs digest. The latter includes ./std, which
+// owns std/testdata/fuzz as well as the embedded sources.
 func (g *gate) mkInputDigest(pkg string, digests map[string]string) (string, error) {
 	own, err := mkDirDigest(filepath.Join(g.root, filepath.FromSlash(strings.TrimPrefix(pkg, "./"))))
 	if err != nil {
@@ -184,11 +238,26 @@ func (g *gate) mkInputDigest(pkg string, digests map[string]string) (string, err
 
 // mkFuzzArgv is the command that fuzzes Mk target t for the tier's time.
 func (g *gate) mkFuzzArgv(t fuzzTarget) []string {
-	return g.mkArgv("test", "--fuzz", t.name, "--fuzztime", g.fuzzTime.String(), t.pkg)
+	args := []string{"test", "--strict", "--show-output", "--fuzz=" + t.name, "--fuzztime", g.fuzzTime.String()}
+	if strings.HasPrefix(t.pkg, "./std/") {
+		mod := t.mapped
+		if mod == "" {
+			mod = strings.ReplaceAll(strings.TrimPrefix(t.pkg, "./"), "/", ".")
+		}
+		args = append(args, "--std", mod)
+		if g.mkExe == "" {
+			return append([]string{g.goExe, "run", "../cmd/mk"}, args...)
+		}
+		return g.mkArgv(args...)
+	}
+	return g.mkArgv(append(args, t.pkg)...)
 }
 
 // mkSaved is the line mk test --fuzz prints for each failing input saved.
-var mkSaved = regexp.MustCompile(`: saved (testdata/fuzz/\S.*)$`)
+var mkSaved = regexp.MustCompile(`: saved (testdata/fuzz/.+)$`)
+
+// --show-output includes the driver's final count even on success.
+var mkCalls = regexp.MustCompile(`^fuzz: ([0-9]+) calls? in [^,]+, [0-9]+ failing runs?, [0-9]+ inputs? saved$`)
 
 // fuzzOneMk fuzzes the Mk target t; a failing input saved (mk test's exit
 // status 1) fails the step and names the input.
@@ -198,9 +267,28 @@ func (g *gate) fuzzOneMk(t fuzzTarget) bool {
 	r := &FuzzResult{Package: t.pkg, Target: t.name, FuzzTime: g.fuzzTime.String()}
 	s.Fuzz = r
 	var all []string
-	code := g.exec(s, spec{argv: g.mkFuzzArgv(t), set: []string{"MK_GATE=1"}}, func(l string) {
-		if m := mkSaved.FindStringSubmatch(strings.TrimSpace(l)); m != nil && r.Crasher == "" {
-			r.Crasher = filepath.Join(g.root, filepath.FromSlash(strings.TrimPrefix(t.pkg, "./")), filepath.FromSlash(m[1]))
+	sp := spec{argv: g.mkFuzzArgv(t), set: []string{"MK_GATE=1"}}
+	corpus := filepath.Join(g.root, filepath.FromSlash(t.pkg))
+	if strings.HasPrefix(t.pkg, "./std/") {
+		sp.dir = filepath.Join(g.root, "std")
+		corpus = sp.dir
+	}
+	code := g.exec(s, sp, func(l string) {
+		line := strings.TrimSpace(l)
+		if m := mkCalls.FindStringSubmatch(line); m != nil {
+			// Several modules of a package may use the same test name.
+			n, err := strconv.ParseInt(m[1], 10, 64)
+			switch {
+			case err != nil || n > math.MaxInt64-r.Execs:
+				fail(s, "mk test --fuzz call count out of range")
+			case n == 0:
+				fail(s, "mk test --fuzz reported zero calls")
+			default:
+				r.Execs += n
+			}
+		}
+		if m := mkSaved.FindStringSubmatch(line); m != nil && r.Crasher == "" {
+			r.Crasher = filepath.Join(corpus, filepath.FromSlash(m[1]))
 		}
 		fmt.Printf("   %s\n", l)
 		all = append(all, l)
@@ -214,6 +302,8 @@ func (g *gate) fuzzOneMk(t fuzzTarget) bool {
 		fail(s, "failing input saved to "+r.Crasher)
 	case code != 0:
 		fail(s, fmt.Sprintf("mk test --fuzz exit status %d", code))
+	case r.Execs == 0:
+		fail(s, "mk test --fuzz reported no calls")
 	}
 	return s.Status == "pass"
 }

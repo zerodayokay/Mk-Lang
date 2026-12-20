@@ -241,18 +241,13 @@ ReadNonPushOverRef(
     rx: mut RespReader,
 ): Error!Value from a {
     for _ in 0..MaxConsecutivePushes {
-        first := try rx.PeekByte(alloc, io, tr)
-        if first == b'>' {
-            var scratch := try a.Sub()
-            defer scratch.Free()
-            _ = try rx.ReadValue(alloc, &scratch, io, tr)
-            continue
+        line := try rx.ReadHeader(alloc, a, io, tr, 0)
+        if rx.buf.Items()[line.start] != b'>' {
+            return try rx.ReadBody(alloc, a, io, tr, 0, line)
         }
-        v := try rx.ReadValue(alloc, a, io, tr)
-        match v {
-            .Push(..) { continue }
-            _ { return v }
-        }
+        var scratch := try a.Sub()
+        defer scratch.Free()
+        _ = try rx.ReadBody(alloc, &scratch, io, tr, 0, line)
     }
     fail ProtocolError(detail: "too many consecutive RESP3 push frames")
 }

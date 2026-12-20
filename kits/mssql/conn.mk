@@ -216,9 +216,24 @@ export ConnectTransport(
     )
 }
 
+// Apply the fields that survive this particular token buffer.
+Conn.ApplySession(mut self, st: &SessionState) {
+    self.packet_size = st.packet_size
+    self.tx_desc = st.tx_desc
+    self.collation = st.collation
+    if st.database_changed {
+        n := CopyUtf8Trunc(mut self.db_buf, st.new_database)
+        self.db_len = Trunc[u8](n)
+    }
+}
+
 // Sends ATTENTION (0x06) on a cancelled in-flight request and drains until the
 // server acknowledges with DONE_ATTN (keeping the session synchronized if possible).
-Conn.SendAttentionAndDrain(mut self, a: &Arena, io: Io): bool {
+Conn.SendAttentionAndDrain(mut self, a: &Arena, io: Io, budget: int): bool {
+    var lim := self.limits
+    if budget < lim.max_message_bytes {
+        lim.max_message_bytes = budget
+    }
     var sc := a.Sub() else {
         self.broken = true
         return false
@@ -242,7 +257,7 @@ Conn.SendAttentionAndDrain(mut self, a: &Arena, io: Io): bool {
             routed_port: 0,
         )
         for _ in 0..16 {
-            msg := ReadTdsMessage(&sc, &self.net, nc, self.limits) else {
+            msg := ReadTdsMessage(&sc, &self.net, nc, lim) else {
                 self.broken = true
                 return false
             }
@@ -250,18 +265,34 @@ Conn.SendAttentionAndDrain(mut self, a: &Arena, io: Io): bool {
                 self.broken = true
                 return false
             }
-            dec := DecodeTokenStream(&sc, msg.data, self.limits, mut st) else {
+            dec := DecodeTokenStream(&sc, msg.data, lim, mut st) else {
                 self.broken = true
                 return false
             }
-            self.tx_desc = st.tx_desc
+            self.ApplySession(&st)
             if dec.saw_done_attn {
+                if !dec.saw_final_done {
+                    self.broken = true
+                    return false
+                }
                 return true
             }
         }
     }
     self.broken = true
     return false
+}
+
+// Keep a pending pool reset until the request reaches the transport.
+Conn.SendRequest(mut self, a: &Arena, io: Io, kind: u8, payload: []u8): Error!void {
+    extra: u8 = if self.reset_pending { StatusResetConnection } else { 0 }
+    try io.Sleep(time.Nanos(0))
+    var started := false
+    WriteTracked(a, &self.net, io, kind, extra, self.packet_size, payload, mut started) else e {
+        self.broken = started
+        fail e
+    }
+    self.reset_pending = false
 }
 
 // Executes one TDS request/response round-trip, updating session state and
@@ -276,13 +307,7 @@ Conn.RoundTrip(
     if self.closed || self.broken {
         fail Closed
     }
-    extra_status: u8 = if self.reset_pending { StatusResetConnection } else { 0 }
-    self.reset_pending = false
-
-    WriteTdsMessage(a, &self.net, io, pkt_type, extra_status, self.packet_size, payload) else e {
-        self.broken = true
-        fail e
-    }
+    try self.SendRequest(a, io, pkt_type, payload)
 
     var partial_read := false
     msg := ReadTdsMessageTracked(a, &self.net, io, self.limits, mut partial_read) else e {
@@ -291,7 +316,7 @@ Conn.RoundTrip(
             _ { false }
         }
         if is_cancel && !partial_read {
-            if self.SendAttentionAndDrain(a, io) {
+            if self.SendAttentionAndDrain(a, io, self.limits.max_message_bytes) {
                 fail CanceledByAttn
             }
             self.broken = true
@@ -319,13 +344,7 @@ Conn.RoundTrip(
         self.broken = true
         fail e
     }
-    self.packet_size = st.packet_size
-    self.tx_desc = st.tx_desc
-    self.collation = st.collation
-    if st.database_changed {
-        n := CopyUtf8Trunc(mut self.db_buf, st.new_database)
-        self.db_len = Trunc[u8](n)
-    }
+    self.ApplySession(&st)
     self.last_used_at = time.Now(io)
 
     if !dec.saw_final_done {
@@ -340,6 +359,10 @@ Conn.RoundTrip(
     }
     if dec.saw_done_attn {
         fail CanceledByAttn
+    }
+    if dec.saw_done_error {
+        self.broken = true
+        fail Protocol(detail: "SQL Server reported failure without an error token")
     }
     return dec
 }

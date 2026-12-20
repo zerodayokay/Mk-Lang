@@ -16,6 +16,7 @@
 import std.atomic
 import std.net
 import std.time
+import std.uuid
 
 IsLiveEnabled(sys: &System): bool {
     if v := sys.Env("MK_MSSQL_LIVE") {
@@ -148,7 +149,7 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
     }
 
     uuid_str := "6f9619ff-8b86-d011-b42d-00c04fc964ff"
-    uuid_val := ParseUuid(uuid_str).Must()
+    uuid_val := uuid.Parse(uuid_str).Must()
     d_val := SqlDate(year: 2026, month: 6, day: 15)
     dt2_val := SqlDateTime2(
         year: 2026,
@@ -197,7 +198,7 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
         Param.Str(v: "Mk 🚀 café 日本語"),
         Param.Str(v: big_str),
         Param.Bytes(v: big_bin[..]),
-        Param.Uuid(v: uuid_val),
+        Param.Uuid(v: uuid_val.Bytes()),
         Param.Date(v: d_val),
         Param.DateTime2(v: dt2_val),
         Param.DateTimeOffset(v: dto_pos),
@@ -258,6 +259,7 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
     got_bin := r1.Bytes(10).Must()
     Assert(got_bin.Len() == 20_000)
     Assert(got_bin[0] == big_bin[0] && got_bin[9999] == big_bin[9999] && got_bin[19999] == big_bin[19999])
+    Assert(uuid.FromBytes(r1.Uuid(11).Must()).Eq(&uuid_val))
     Assert(r1.UuidStr(&a, 11).Must() == uuid_str)
     Assert(r1.Str(12).Must() == uuid_str) // SQL Server agrees with our mixed-endian byte swap!
     gd := r1.Date(13).Must()

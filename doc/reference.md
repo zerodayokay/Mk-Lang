@@ -2039,7 +2039,7 @@ Every type in the table is a `view`, because its memory sits behind a private po
 - `File`, `Stream` and `Listener`, which hold no references;
 - `Io`, `Heap` and `Alloc`, which are handles. `Io` holds no loans.
 
-The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `TextMapIter`, `TextMapIterMut`, `Chunks`, `ChunksMut`, `SliceIterMut`, `PoolIter`, `PoolIterMut`, `HeapPoolIter`, `HeapPoolIterMut`, `SmallListIter`, `DequeIter`, `DequeIterMut`, `BTreeIter`, `BTreeIterMut` and `BitsetIterOnes` are views too, and so are the map entries `MapEntry`, `HeapMapEntry` and `TextMapEntry`.
+The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `SetIter`, `TextMapIter`, `TextMapIterMut`, `Chunks`, `ChunksMut`, `SliceIterMut`, `PoolIter`, `PoolIterMut`, `HeapPoolIter`, `HeapPoolIterMut`, `SmallListIter`, `DequeIter`, `DequeIterMut`, `BTreeIter`, `BTreeIterMut`, `IndexMapIter`, `IndexMapIterMut` and `BitsetIterOnes` are views too, and so are the map entries `MapEntry`, `HeapMapEntry`, `TextMapEntry`, `IndexMapEntry` and `HeapIndexMapEntry`.
 
 ### Zero-valid types
 
@@ -8832,7 +8832,7 @@ NameLengths[A: Fields[Format] + Plain](x: A): int {
 
 A generator is an ordinary function that writes code. It takes `g: mut Gen` and data about declarations, such as a `Type`, and it emits Mk source built with `quote` blocks. A `gen` line runs it while the module compiles, and the emitted code becomes part of the module.
 
-Use one when code follows mechanically from a declaration: comparing, hashing or printing every field, encoding to JSON, parsing command-line flags. The standard library's generators are [`derive.Eq`, `derive.Hash` and `derive.Format`](std/derive.md), [`json.Codec`](std/json.md), [`csv.Codec`](std/csv.md), [`cli.Args`](std/cli.md), [`regex.Matcher`](std/regex.md) and [`dyn.Of`](std/dyn.md).
+Use one when code follows mechanically from a declaration: comparing, hashing or printing every field, encoding to JSON, parsing command-line flags. The standard library's generators are [`derive.Eq`, `derive.Hash` and `derive.Format`](std/derive.md), [`json.Codec`](std/json.md), [`csv.Codec`](std/csv.md), [`cli.Args` and `cli.Options`](std/cli.md), [`regex.Matcher`](std/regex.md) and [`dyn.Of`](std/dyn.md).
 
 ```mk
 // verdict: ok
@@ -10589,7 +10589,7 @@ A module may write `unsafe` only if its package's manifest lists it in `unsafe_m
 | Reading an `extern var` or taking its address | E1101 |
 | Reading a function pointer out of a C import's struct | E1101 |
 | Borrowing a field of a packed struct that sits below its type's alignment, `&w.len`, or calling a `&self` or `mut self` method on it ([layout](#layout)) | E1101 |
-| The unsafe functions of `std.raw` ([below](#raw-pointers)), `str.FromC`, `fs.Map`, every function of `std.mmio`, `std.vm` and `std.linux`, and a few low-level runtime entries ([the E1101 entry](errors.md) lists them) | E1101 |
+| The unsafe functions of `std.raw` ([below](#raw-pointers)), `str.FromC`, `fs.Map`, every function of `std.mmio` and `std.linux`, the [unsafe operations of `std.vm`](std/vm.md), and a few low-level runtime entries ([the E1101 entry](errors.md) lists them) | E1101 |
 
 ```mk
 // verdict: reject E1103
@@ -12547,7 +12547,7 @@ See also: [the tour](overview.md), which teaches the Mk forms in order, and [the
 
 The standard library is a set of modules under `std`. A small set of names, the prelude, is visible in every module without an import. Everything else comes from an `import std.x` line, and you name it through the module's last component: `fs.Open`, `time.Now`.
 
-Prelude, no import needed: `Alloc Arch Arena ArenaMark Block Box Canceled Cell Chan Chunks ChunksMut Closed Code Eq Field Flow FlowKind Format Free Gen Guard Hash HashKey Hasher Heap HeapList HeapMap HeapMapEntry HeapText Io Limits Lines List Map MapEntry MapIter MapIterMut Method Mutex Ord Os OutOfMemory Param ParseError Path Print ReadError Reader Receiver Replace Scalars Scope Set Slice SliceIterMut Split StackSize Swap System TargetInfo Text TextMap TextMapEntry TextMapIter TextMapIterMut Type TypeKind Utf8Error Variant Words WriteError Writer`. Of these, `Gen Type Code Block Field Variant Method Param TypeKind Receiver Flow FlowKind` are the generator API of section 11, so a generator module names them with no import.
+Prelude, no import needed: `Alloc Arch Arena ArenaMark Block Box Canceled Cell Chan Chunks ChunksMut Closed Code Eq Field Flow FlowKind Format Free Gen Guard Hash HashKey Hasher Heap HeapList HeapMap HeapMapEntry HeapText Io Limits Lines List Map MapEntry MapIter MapIterMut Method Mutex Ord Os OutOfMemory Param ParseError Path Print ReadError Reader Receiver Replace Scalars Scope Set SetIter Slice SliceIterMut Split StackSize Swap System TargetInfo Text TextMap TextMapEntry TextMapIter TextMapIterMut Type TypeKind Utf8Error Variant Words WriteError Writer`. Of these, `Gen Type Code Block Field Variant Method Param TypeKind Receiver Flow FlowKind` are the generator API of section 11, so a generator module names them with no import.
 
 The prelude is exactly these names, and `std.core` exports them; [std.core](std/core.md) documents them. `TargetInfo`, `Arch` and `Os` are declared in `std.target` and re-exported by `std.core` as aliases, so they are the same types. The built-in bounds `Plain`, `Send`, `Share`, `Freeze`, `Zero` and `Fields` are not prelude names but universe names, like `Assert`: no module declares them.
 
@@ -12555,28 +12555,31 @@ This table lists the importable modules and the names each one exports. The [lib
 
 | Import | Names |
 |---|---|
-| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
-| `std.net` | `Listen Dial Listener Stream Bind Datagram SharedDatagram Addr ParseAddr Resolve Error ListenWith ListenOptions DefaultListenOptions ListenUnix DialUnix Shutdown Conn NewConn Transport ReserveConn ConnSlot Secure SecureFailure Pass Passed Mux MuxStream MuxReady MuxLimits MuxListener MuxDialer MuxServer MuxEngine MuxListening ListenWinPipe ListenWinPipeWith DialWinPipe WinPipeListener WinPipe WinCurrentPid DuplicateHandle` |
-| `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix Date FromDate Zone Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
+| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic StageAtomic StagedFile CommitResult SyncDir Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
+| `std.net` | `Listen Dial Listener Stream Bind Datagram SharedDatagram Addr ParseAddr Resolve Error ListenWith ListenOptions DefaultListenOptions ListenUnix DialUnix Shutdown Conn NewConn Transport BufferedTransport ReserveConn ConnSlot FillBufferedConn Secure SecureFailure Pass Passed Mux MuxStream MuxReady MuxLimits MuxListener MuxDialer MuxServer MuxEngine MuxListening ListenWinPipe ListenWinPipeWith DialWinPipe WinPipeListener WinPipe WinCurrentPid DuplicateHandle` |
+| `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix CivilDate MinCivilDay MaxCivilDay Date FromDate Zone Period PeriodNoStart PeriodNoEnd Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
 | `std.time.tzdata` | `Database`, the embedded zones, linked only into a binary that names it |
-| `std.proc` | `Run Output Supervise WaitSignal Signal Exit Error Pipe PipeReader PipeWriter Spawn Command DefaultCommand Env Stdio Child Status Pty Pass Inherited` |
-| `std.sync` | `RwLock ReadGuard Select Selectable Shared Semaphore Notify Barrier Once` |
-| `std.atomic` | `AtomicInt AtomicBool Atomic Atomic128 Spin SpinGuard Order Relaxed Acquire Release AcqRel SeqCst Fence Unordered Pause` |
+| `std.proc` | `Run Output Executable Supervise IsWorker WaitSignal Signal Exit StdStream Error Pipe PipeReader PipeWriter Spawn Command DefaultCommand Env Stdio Child Status Pty Pass Inherited` |
+| `std.sync` | `RwLock ReadGuard Select Selectable Shared Semaphore Permit Notify Barrier Once SpinQueue` |
+| `std.atomic` | `AtomicInt AtomicBool Atomic Atomic128 SharedBytes Spin SpinGuard Order Relaxed Acquire Release AcqRel SeqCst Fence Unordered Pause` |
 | `std.mmio` | `Load Store Fence Reg`, every call inside an unsafe block |
-| `std.mem` | `Fixed FixedHeap Fallback Counting Limit Failing Null Pool PoolIter PoolIterMut HeapPool HeapPoolIter HeapPoolIterMut Handle FrozenArena AllocTable OffsetOf Prefetch Zeroed AsBytes SliceAsBytes` |
-| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
+| `std.mem` | `Fixed FixedHeap Fallback Counting Limit Failing Null Pool PoolIter PoolIterMut HeapPool HeapPoolIter HeapPoolIterMut Handle DomainHandle DomainPool Completion Outcome FrozenArena AllocTable Custom OffsetOf Prefetch Zeroed AsBytes SliceAsBytes` |
+| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut FixedRing PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapEntry HeapIndexMapEntry IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes NextSetBit BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
 | `std.text` | `Graphemes Clusters Normalize Form FoldCase Width ToUtf16 FromUtf16 WordBounds SentenceBounds Bounds ParagraphBounds BidiLevels Levels Run Direction Mirror LineBreaks Breaks Capped Sink CategoryOf Category ScriptOf Script ScriptExtensions Has Property UnicodeVersion` |
 | `std.math` | `Min Max Abs Sqrt Rng Integer AddOverflow SubOverflow MulOverflow WrapI32 WrapU32 CastSat CastSatF32 MulWide DivWide AddCarry SubBorrow`, the functions of section 18 in `f64` and with an `F32` suffix in `f32`, the integer bit operations with a width suffix, `Gcd CheckedPow CheckedPowU64 Pi E Ln2 Sqrt2 Inf Nan ShortestDigits ShortestDigitsInto ExactDigits Digits DigitMode` |
+| `std.decimal` | `Decimal Rounding New Parse Syntax InvalidScale Inexact Overflow`, Provisional |
 | `std.simd` | `Vec Mask Lane CpuFeatures Choice Cpu Lanes Lookup16 Dispatch IndexByte IndexAny Count Equal Compare ValidUtf8 ValidWtf8 IsAscii Utf16Len Utf16LenBytes LastIndexByte Dot Sum` |
 | `std.free` | `PanicInfo`, `Heap`, on the freestanding target only |
 | `std.libc` | No Mk names: C-callable functions that a package's C sources link against, written in Mk and exported with `export extern`: the memory and string functions, `malloc`, `calloc`, `realloc` and `free` over the `Heap`, and what sqlite needs as `SQLITE_OS_OTHER`; on `x86_64-windows` also `__C_specific_handler`, the language handler a C source's `__try`, `__except` and `__finally` need, forwarded to ntdll's |
+| `std.ascii` | `IsAlpha IsDigit Lower HexValue EqualFold` |
+| `std.binary` | `Order Little Big Bounds Cursor Writer` |
 | `std.hash` | `Xx Xx64 Crc32 Crc32c Sip13 Sha256 Sha512 Blake3 Crc32State Crc32cState Xx64State Sip13State Sha256State Sha512State Blake3State Sha1 Sha1State Sha384 Sha384State` |
 | `std.json` | `ParseDom DomValue DomMember Json Decode Codec DomCodec Decoder DecodeOptions Kind ObjectCursor ArrayCursor MaxDepth WriteStr ParseDomWtf8 DomValueWtf8 DomMemberWtf8 WriteWtf8 Error` |
 | `std.http` | `Serve Fetch ReadRequest Dispatch Request Response Reply Header Route Error Client ClientRequest ClientLimits DefaultClientLimits Exchange ServeWith ServeOn ServeChan ServerOptions DefaultServerOptions HttpVersion Link Taken` |
 | `std.regex` | `Compile Regex Match Matcher Error` |
-| `std.crypto` | `Hmac256 HmacState ChaCha20Poly1305 X25519 Ed25519 Ed25519Public Random Equal Error Hmac384 Hmac512 HkdfExtract HkdfExpand HkdfExpandLabel Prk HashKind Pbkdf2 AesGcm Aes AesCbcEncrypt AesCbcDecrypt AesCtr AesKeyWrap AesKeyUnwrap ChaCha20Block EcSecret EcP384Secret Curve EcdhShared EcdhP384 EcdsaSign EcdsaVerify EcdsaP384Sign EcdsaP384Verify SigFormat RsaPublic RsaPrivate RsaVerifyPkcs1 RsaVerifyPss RsaOaepEncrypt RsaOaepDecrypt RsaPssSign RsaPkcs1v15Sign PublicKey PrivateKey ParsePublicKey ParsePrivateKey Wipe Argon2id Argon2idVerify Argon2idAsync Argon2idVerifyAsync Argon2Cost` |
+| `std.crypto` | `Hmac256 HmacState ChaCha20Poly1305 X25519 Ed25519 Ed25519Public Random RandomNative EntropyUnavailable Equal Error Hmac384 Hmac512 HkdfExtract HkdfExpand HkdfExpandLabel Prk HashKind Pbkdf2 AesGcm Aes AesCbcEncrypt AesCbcDecrypt AesCtr AesKeyWrap AesKeyUnwrap ChaCha20Block EcSecret EcP384Secret Curve EcdhShared EcdhP384 EcdsaSign EcdsaVerify EcdsaP384Sign EcdsaP384Verify SigFormat RsaPublic RsaPrivate RsaVerifyPkcs1 RsaVerifyPss RsaOaepEncrypt RsaOaepDecrypt RsaPssSign RsaPkcs1v15Sign PublicKey PrivateKey ParsePublicKey ParsePrivateKey Wipe Argon2id Argon2idVerify Argon2idAsync Argon2idVerifyAsync Argon2Cost` |
 | `std.compress` | `Inflate Gunzip Deflate Gzip Inflater Error Zlib Unzlib Adler32 Adler32State Encoder Framing ZstdDecoder ZstdCompress ZstdCompressLevel ZstdEncoder Brotli BrotliDecoder BrotliCompress BrotliCompressLevel BrotliEncoder Content GzipContent DeflateContent ZstdContent BrotliContent` |
-| `std.cli` | `Args Error` |
+| `std.cli` | `Args Options Option Error Reason UsageError` |
 | `std.codegen` | `Snake Pascal IsKeyword SafeIdent Directive` |
 | `std.log` | `Logger Level LogFormat Field FieldValue Sink Stderr Stdout ToFile` |
 | `std.dyn`, `std.derive` | Generators: `dyn.Of`, `dyn.OfShared`, `derive.Eq`, `derive.Hash`, `derive.Format` |
@@ -12585,9 +12588,10 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.sim` | `Sim Op Fault NetFaults Recorder Replayer RecordOptions ReplayOptions OpEvent` |
 | `std.db.sqlite` | `Open Db Stmt ValueKind SyncMode WalOptions DefaultWalOptions WalPool WalConn Error` |
 | `std.big` | `Int FromI64 FromBytes FromWords Parse Error` |
-| `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
+| `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder StrictDecoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
 | `std.encoding.cjk` | `Lookup Gb18030 Gbk Big5 EucJp Iso2022Jp ShiftJis EucKr`, the multi-byte encodings, linked only into a binary that names them |
 | `std.url` | `Parse Url Host Part ParseQuery FormatQuery DomainToAscii DomainToUnicode Error` |
+| `std.uuid` | `Uuid TextLen FromBytes Parse ParseCompact BadLength BadSeparator BadDigit TooSmall` |
 | `std.websocket` | `Accept AcceptWith Dial Conn Options DefaultOptions Kind Message Error` |
 | `std.term` | `Open IsTerminal UseColor Term Std Event Key Mods Style Color Sanitize MoveTo Clear AltScreen ShowCursor BracketedPaste MouseCapture KittyKeys Error` |
 | `std.x509` | `Parse ParsePem Certificate Pool SystemRoots SystemPool Verify VerifyClient Error`, Experimental |
@@ -12595,8 +12599,8 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.quic` | `Version1 Config DefaultConfig Connector Acceptor`, Experimental |
 | `std.csv` | `Records Record Options DefaultOptions WriteRecord Codec Error` |
 | `std.dl` | `Open Present Library Search Error`, Provisional |
-| `std.runtime` | `Processors Carriers StackBounds StackRemaining ExternalStack EnterExternalStack WithExternalStack RootScope Root Blocking Stop BlockingStop YieldIfNeeded ReadyRead ReadyWrite Ready Waker PanicInfo AddFaultFilter RemoveFaultFilter FaultContext FaultAction FaultKind FilterId RegCount ForeignIo Foreign ForeignContext IoTable IoResult SysErr IoStat IoAddr IoChild IoCallArgs IoWords InertTable Dedicated Thread Joined TaskIo Cycles Likely Unlikely Cold WriteDump Unsupported OsError Error`; `AddFaultFilter`, `RemoveFaultFilter`, `ForeignIo`, `ForeignContext` and `RootScope.Visit` only inside an unsafe block, and `ForeignIo` and the `Io` table Provisional |
-| `std.vm` | `PageSize Reserve Region CodeRegion CodeSlice CodeWriter SharedRegion VolatileSlice Prot Misaligned Unsupported Os Error`, every call inside an unsafe block |
+| `std.runtime` | `Processors Carriers MonotonicNanos ThreadId StackBounds StackRemaining ExternalStack EnterExternalStack WithExternalStack RootScope Root WordRootScope WordRoot Blocking Stop BlockingStop YieldIfNeeded ReadyRead ReadyWrite Ready Waker PanicInfo AddFaultFilter RemoveFaultFilter FaultWriteStderr FaultExit FaultContext FaultAction FaultKind FilterId RegCount ForeignIo Foreign ForeignContext IoTable IoResult SysErr IoStat IoAddr IoChild IoCallArgs IoWords InertTable Dedicated Thread Joined WithForeignThread TaskIo Cycles Likely Unlikely Cold WriteDump Unsupported OsError Error`; `AddFaultFilter`, `RemoveFaultFilter`, `ForeignIo`, `ForeignContext` and `RootScope.Visit` only inside an unsafe block, and `ForeignIo` and the `Io` table Provisional |
+| `std.vm` | `PageSize Reserve Region PageInfo QuerySupported QueryPage CodeRegion CodeSlice CodeWriter SharedRegion VolatileSlice Prot Misaligned Unsupported Os Error`. [Code generation, handle adoption and file mapping](std/vm.md) need `unsafe` |
 | `std.linux` | `Syscall`, `Syscall0`..`Syscall5`, `Nr`, `NrX64`, `NrA64`, `Nrs`, unsafe blocks only, on `x86_64-linux` and `aarch64-linux` only |
 | `std.testing` | `Fuzz FuzzSys Bench BenchSys ExpectPanic LiveHeap` |
 | `std.image` | `Compare DecodeLimits DecodePng DefaultDecodeLimits Difference EncodePng Error Image Invalid Pixels TooLarge Unsupported Why`, Provisional |
@@ -12623,6 +12627,7 @@ Each line of the listing declares one item:
 | `// std.fs. File and Error below are fs.File and fs.Error` | Opens a module's part. Its own types are written unqualified below it. |
 | `List[T].Push(mut self, x: T into self): OutOfMemory!void` | A method. `&self` borrows the receiver, `mut self` borrows it mutably, `self` takes it by value. |
 | `str.Split(self, sep: str): Split from self, sep` | `from` names the parameters the result borrows from (section 8). |
+| `nosuspend noalloc Decoder.Offset(&self): int` | [Effect guarantees](#effect-guarantees) precede the method name. |
 | `fs.Rename(io: Io, src: str, dst: str): fs.Error!void` | A function of the module. |
 | `// Kind may gain members` | The enum or error set is declared open. A `match` on it outside std needs a `_` arm. |
 
@@ -12634,6 +12639,7 @@ The listing leaves out these constants, since their values are std's:
 | `std.net`, `std.proc` | `net.DefaultListenOptions`, `proc.DefaultCommand` |
 | `std.http`, `std.websocket`, `std.tls`, `std.csv`, `std.db.sqlite` | `http.DefaultClientLimits`, `http.DefaultServerOptions`, `websocket.DefaultOptions`, `tls.DefaultConfig`, `csv.DefaultOptions`, `sqlite.DefaultWalOptions` |
 | `std.math` | `Pi`, `E`, `Ln2`, `Sqrt2`, `Inf`, `Nan`, all `f64` |
+| `std.binary` | `Little` and `Big` of `binary.Order` |
 | `std.encoding` | `Base64`, `Base64Url`, `Base64Raw`, `Base64UrlRaw`, `Base64Forgiving` of `encoding.Alphabet` |
 | `std.encoding` | `Utf8`, `Utf16Le`, `Utf16Be`, `Replacement`, `XUserDefined` and one per WHATWG single-byte encoding, of `encoding.Encoding` |
 | `std.encoding.cjk` | `Gb18030`, `Gbk`, `Big5`, `EucJp`, `Iso2022Jp`, `ShiftJis`, `EucKr`, of `encoding.Encoding` |
@@ -12647,8 +12653,10 @@ The listing leaves out these constants, since their values are std's:
 The [library guide](std/README.md) holds the conventions every module shares. Each module's own page:
 
 - [`std.core`](std/core.md), the prelude
+- [`std.ascii`](std/ascii.md)
 - [`std.atomic`](std/atomic.md)
 - [`std.big`](std/big.md)
+- [`std.binary`](std/binary.md)
 - [`std.build`](std/build.md)
 - [`std.cli`](std/cli.md)
 - [`std.codegen`](std/codegen.md)
@@ -12657,6 +12665,7 @@ The [library guide](std/README.md) holds the conventions every module shares. Ea
 - [`std.crypto`](std/crypto.md)
 - [`std.csv`](std/csv.md)
 - [`std.db.sqlite`](std/sqlite.md)
+- [`std.decimal`](std/decimal.md)
 - [`std.derive`](std/derive.md)
 - [`std.dl`](std/dl.md)
 - [`std.dyn`](std/dyn.md)
@@ -12690,6 +12699,7 @@ The [library guide](std/README.md) holds the conventions every module shares. Ea
 - [`std.time`](std/time.md), with `std.time.tzdata`
 - [`std.tls`](std/tls.md)
 - [`std.url`](std/url.md)
+- [`std.uuid`](std/uuid.md)
 - [`std.vm`](std/vm.md)
 - [`std.websocket`](std/websocket.md)
 - [`std.x509`](std/x509.md)
@@ -12716,9 +12726,9 @@ System.Stdin(&self): Reader
 System.Env(&self, name: str): ?str from self
 System.EnvEntries(&self, a: &Arena): OutOfMemory![](key: str, value: str) from a, self
 
-str.Len(self): int
+nosuspend noalloc noblock nopanic nocallback nocollect str.Len(self): int
 str.Byte(self, i: int): u8
-str.AsBytes(self): []u8
+nosuspend noalloc noblock nopanic nocallback nocollect str.AsBytes(self): []u8
 str.Find(self, sub: str): ?int
 str.Has(self, sub: str): bool
 str.StartsWith(self, prefix: str): bool
@@ -12747,9 +12757,12 @@ Lines.Next(mut self): ?str from self.text
 Words.Next(mut self): ?str from self.text
 Scalars.Next(mut self): ?char
 
-Slice[T].Len(&self): int
+nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int
 Slice[T].Get(&self, i: int): ?&T
 Slice[T].GetMut(mut self, i: int): ?mut T
+Slice[T].Partition(mut self, const keep: fn(&T): bool): int
+Slice[T].SelectNth(mut self, i: int, const less: fn(&T, &T): bool): bool
+Slice[T].TopK(mut self, k: int, const less: fn(&T, &T): bool): int
 Slice[T].Sort(mut self, const less: fn(&T, &T): bool)
 Slice[T].SortStable(mut self, a: &Alloc, const less: fn(&T, &T): bool): OutOfMemory!void
 Slice[T].SortStableInPlace(mut self, const less: fn(&T, &T): bool)
@@ -12818,6 +12831,9 @@ Set[T].NewKeyed(a: &Arena, key: HashKey): Set[T]
 Set[T].Add(mut self, x: T into self): OutOfMemory!bool
 Set[T].Has(&self, x: &T): bool
 Set[T].Remove(mut self, x: &T): bool
+Set[T].Len(&self): int
+Set[T].Iter(&self): SetIter[T]
+SetIter[T].Next(mut self): ?&T from self.t
 Set[T].WithCapacity(a: &Arena, n: int): OutOfMemory!Set[T]
 Set[T].Cap(&self): int
 Set[T].Reserve(mut self, n: int): OutOfMemory!void
@@ -12925,11 +12941,15 @@ Arena.NewIn(a: &Alloc): OutOfMemory!Arena from a
 Arena.Put[T](&self, x: T into self): OutOfMemory!mut T from self
 Arena.Slice[T](&self, n: int): OutOfMemory!mut []T
 Arena.SliceAligned[T](&self, n: int, align: int): OutOfMemory!mut []T
+Arena.BytesUninit(&self, n: int): OutOfMemory!mut []u8
 Arena.Dup(&self, s: str): OutOfMemory!str from self
 Arena.Fmt[A: Fields[Format] + Plain](&self, const f: str, args: A): OutOfMemory!str from self
 Arena.Sub(&self): OutOfMemory!Arena
 Arena.Alloc(&self): &Alloc
+Arena.Mark(&self): ArenaMark
+Arena.Rewind(mut self, mark: ArenaMark) ends self
 Arena.Reset(mut self) ends self
+Arena.Trim(mut self) ends self
 Arena.Free(self) ends self
 Heap.Alloc(&self): &Alloc
 Alloc.Bytes(&self, n: int, align: int): *u8
@@ -12940,9 +12960,11 @@ Swap[T](a: mut T, b: mut T) *a into b, *b into a
 Replace[T](dst: mut T, x: T into dst): T
 Writer.Str(mut self, s: str): WriteError!void
 Writer.Bytes(mut self, b: []u8): WriteError!void
+Writer.Buffered(&self): []u8 from self
 Writer.Flush(mut self): WriteError!void
 Reader.Read(mut self, buf: mut []u8): ReadError!int
 Reader.ReadAll(mut self, buf: mut []u8): ReadError!int
+Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemory!?[]u8 from a
 Reader.Line(mut self, a: &Arena): ReadError|OutOfMemory!?str from a
 Reader.Until(mut self, delim: u8, buf: mut []u8): ReadError!int
 Reader.Of(b: []u8): Reader from b
@@ -13054,6 +13076,16 @@ fs.ReadText(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 fs.ReadBytes(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory![]u8 from a
 fs.WriteAll(io: Io, p: str, data: []u8): fs.Error!void
 fs.WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): fs.Error|OutOfMemory!void
+fs.StageAtomic(a: &Arena, io: Io, path: str, buf: mut []u8): fs.Error|OutOfMemory!StagedFile from a, path, buf
+StagedFile.Writer(mut self): Writer from self
+StagedFile.Commit(self): CommitResult
+StagedFile.Abandon(self)
+enum CommitResult {
+    Published
+    Failed(cause: fs.Error)
+    Unconfirmed(cause: fs.Error)
+}
+fs.SyncDir(io: Io, p: str): fs.Error!void
 fs.Open(io: Io, p: str): fs.Error!File
 fs.Create(io: Io, p: str): fs.Error!File
 File.Read(mut self, io: Io, buf: mut []u8): fs.Error!int
@@ -13259,13 +13291,19 @@ Conn.Shutdown(&self, io: Io, how: Shutdown): net.Error!void
 Conn.Reader(&self, io: Io, buf: mut []u8): Reader from self, buf
 Conn.Writer(&self, io: Io, buf: mut []u8): Writer from self, buf
 Conn.PeerAddr(&self): ?Addr
+Conn.SetBuffers(&self, recv: int, send: int): net.Error!void
 Conn.Close(self, io: Io): net.Error!void
 Conn.Abandon(self)
-// Provisional: NewConn, Transport, ReserveConn and ConnSlot
+// NewConn, Transport, BufferedTransport, ReserveConn, ConnSlot and FillBufferedConn are provisional.
 net.NewConn[T: Transport + Send + Share](h: &Heap, t: T): OutOfMemory!Conn from h, t
 net.ReserveConn[T: Transport + Send + Share](h: &Heap): OutOfMemory!ConnSlot[T] from h
 ConnSlot[T].Fill(self, t: T): Conn from self, t
+net.FillBufferedConn[T: Transport + BufferedTransport + Send + Share](slot: ConnSlot[T], t: T): Conn from slot, t
 ConnSlot[T].Free(self, a: &Alloc)
+
+interface BufferedTransport {
+    SetBuffers(&self, recv: int, send: int): net.Error!void
+}
 
 interface Transport {
     Read(&self, io: Io, buf: mut []u8): net.Error!int
@@ -13485,6 +13523,16 @@ Shared[T].Clone(&self): Shared[T] from self.ptr
 Shared[T].Ref(&self): &T
 Shared[T].Free(self, h: &Heap)
 
+linear view struct SpinQueue[T: Send] {
+}
+SpinQueue[T].New(h: &Heap): OutOfMemory!SpinQueue[T]
+SpinQueue[T].Push(&self, item: T into self): OutOfMemory!void
+SpinQueue[T].Pop(&self): ?T
+SpinQueue[T].Len(&self): int
+SpinQueue[T].IsEmpty(&self): bool
+SpinQueue[T].CloseEach(self, const release: fn(T))
+SpinQueue[T].Close(self)
+
 Mutex[T].New(x: T): Mutex[T]
 Mutex[T].Lock(&self, io: Io): Canceled!Guard[T]
 Mutex[T].Into(self): T
@@ -13508,6 +13556,9 @@ ReadGuard[T].Ref(&self): &T
 ReadGuard[T].Unlock(self)
 sync.Select[R: Fields[Selectable] + Plain](io: Io, chans: R): Canceled!int
 Semaphore.New(permits: int): Semaphore
+Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self
+Semaphore.TryAcquirePermit(&self, n: int): ?Permit from self
+Permit.Release(self)
 Semaphore.Acquire(&self, io: Io, n: int): Canceled!void
 Semaphore.TryAcquire(&self, n: int): bool
 Semaphore.Release(&self, n: int)
@@ -13535,24 +13586,24 @@ AtomicBool.Load(&self): bool
 AtomicBool.Store(&self, b: bool)
 AtomicBool.Swap(&self, b: bool): bool
 Atomic[T].New(x: T): Atomic[T]
-Atomic[T].Load(&self, const o: Order): T
-Atomic[T].Store(&self, x: T, const o: Order)
-Atomic[T].Swap(&self, x: T, const o: Order): T
-Atomic[T].CompareExchange(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T)
-Atomic[T].CompareExchangeWeak(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T)
-Atomic[T].FetchAdd(&self, x: T, const o: Order): T
-Atomic[T].FetchSub(&self, x: T, const o: Order): T
-Atomic[T].FetchAnd(&self, x: T, const o: Order): T
-Atomic[T].FetchOr(&self, x: T, const o: Order): T
-Atomic[T].FetchXor(&self, x: T, const o: Order): T
+Atomic[T].Load(&self, const o: Order): T requires o.CanLoad()
+Atomic[T].Store(&self, x: T, const o: Order) requires o.CanStore()
+Atomic[T].Swap(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].CompareExchange(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T) requires success.CanModify() requires failure.CanLoad() && failure.CanModify()
+Atomic[T].CompareExchangeWeak(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T) requires success.CanModify() requires failure.CanLoad() && failure.CanModify()
+Atomic[T].FetchAdd(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchSub(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchAnd(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchOr(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchXor(&self, x: T, const o: Order): T requires o.CanModify()
 // Wait and Wake: on any T of 4 bytes (futex and WaitOnAddress compare bits), else E0706
-Atomic[T].Wait(&self, io: Io, expected: T): Canceled!void
-Atomic[T].Wake(&self, all: bool)
+Atomic[T].Wait(&self, io: Io, expected: T): Canceled!void requires SizeOf[T]() == 4
+Atomic[T].Wake(&self, all: bool) requires SizeOf[T]() == 4
 Atomic128.New(lo: u64, hi: u64): Atomic128
-Atomic128.Load(&self, const o: Order): (lo: u64, hi: u64)
-Atomic128.Store(&self, lo: u64, hi: u64, const o: Order)
-Atomic128.Swap(&self, lo: u64, hi: u64, const o: Order): (lo: u64, hi: u64)
-Atomic128.CompareExchange(&self, old_lo: u64, old_hi: u64, new_lo: u64, new_hi: u64, const success: Order, const failure: Order): (ok: bool, lo: u64, hi: u64)
+Atomic128.Load(&self, const o: Order): (lo: u64, hi: u64) requires o.CanLoad()
+Atomic128.Store(&self, lo: u64, hi: u64, const o: Order) requires o.CanStore()
+Atomic128.Swap(&self, lo: u64, hi: u64, const o: Order): (lo: u64, hi: u64) requires o.CanModify()
+Atomic128.CompareExchange(&self, old_lo: u64, old_hi: u64, new_lo: u64, new_hi: u64, const success: Order, const failure: Order): (ok: bool, lo: u64, hi: u64) requires success.CanModify() requires failure.CanLoad() && failure.CanModify()
 Spin[T].New(x: T): Spin[T]
 Spin[T].Lock(&self): SpinGuard[T]
 Spin[T].Into(self): T
@@ -13569,9 +13620,60 @@ Order.CanLoad(self): bool
 Order.CanStore(self): bool
 Order.CanFence(self): bool
 Order.CanModify(self): bool
-atomic.Fence(const o: Order)
+atomic.Fence(const o: Order) requires o.CanFence()
 const Unordered: Order = Order(v: 5)
 atomic.Pause()
+
+view struct SharedBytes {
+}
+SharedBytes.FromMut(buf: mut []u8): SharedBytes from buf
+SharedBytes.FromAtomic(buf: []Atomic[u8]): SharedBytes from buf
+SharedBytes.Len(&self): int
+SharedBytes.Sub(&self, start: int, end: int): SharedBytes from self
+SharedBytes.Load8(&self, off: int, const o: Order): u8 requires o.CanLoad()
+SharedBytes.Store8(&self, off: int, v: u8, const o: Order) requires o.CanStore()
+SharedBytes.Swap8(&self, off: int, v: u8): u8
+SharedBytes.FetchAdd8(&self, off: int, v: u8): u8
+SharedBytes.FetchSub8(&self, off: int, v: u8): u8
+SharedBytes.FetchAnd8(&self, off: int, v: u8): u8
+SharedBytes.FetchOr8(&self, off: int, v: u8): u8
+SharedBytes.FetchXor8(&self, off: int, v: u8): u8
+SharedBytes.CompareExchange8(&self, off: int, expected: u8, replacement: u8): (ok: bool, value: u8)
+SharedBytes.Copy8(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)
+SharedBytes.Fill8(&self, dst_off: int, v: u8, count: int)
+SharedBytes.Load16(&self, off: int, const o: Order): u16 requires o.CanLoad()
+SharedBytes.Store16(&self, off: int, v: u16, const o: Order) requires o.CanStore()
+SharedBytes.Swap16(&self, off: int, v: u16): u16
+SharedBytes.FetchAdd16(&self, off: int, v: u16): u16
+SharedBytes.FetchSub16(&self, off: int, v: u16): u16
+SharedBytes.FetchAnd16(&self, off: int, v: u16): u16
+SharedBytes.FetchOr16(&self, off: int, v: u16): u16
+SharedBytes.FetchXor16(&self, off: int, v: u16): u16
+SharedBytes.CompareExchange16(&self, off: int, expected: u16, replacement: u16): (ok: bool, value: u16)
+SharedBytes.Copy16(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)
+SharedBytes.Fill16(&self, dst_off: int, v: u16, count: int)
+SharedBytes.Load32(&self, off: int, const o: Order): u32 requires o.CanLoad()
+SharedBytes.Store32(&self, off: int, v: u32, const o: Order) requires o.CanStore()
+SharedBytes.Swap32(&self, off: int, v: u32): u32
+SharedBytes.FetchAdd32(&self, off: int, v: u32): u32
+SharedBytes.FetchSub32(&self, off: int, v: u32): u32
+SharedBytes.FetchAnd32(&self, off: int, v: u32): u32
+SharedBytes.FetchOr32(&self, off: int, v: u32): u32
+SharedBytes.FetchXor32(&self, off: int, v: u32): u32
+SharedBytes.CompareExchange32(&self, off: int, expected: u32, replacement: u32): (ok: bool, value: u32)
+SharedBytes.Copy32(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)
+SharedBytes.Fill32(&self, dst_off: int, v: u32, count: int)
+SharedBytes.Load64(&self, off: int, const o: Order): u64 requires o.CanLoad()
+SharedBytes.Store64(&self, off: int, v: u64, const o: Order) requires o.CanStore()
+SharedBytes.Swap64(&self, off: int, v: u64): u64
+SharedBytes.FetchAdd64(&self, off: int, v: u64): u64
+SharedBytes.FetchSub64(&self, off: int, v: u64): u64
+SharedBytes.FetchAnd64(&self, off: int, v: u64): u64
+SharedBytes.FetchOr64(&self, off: int, v: u64): u64
+SharedBytes.FetchXor64(&self, off: int, v: u64): u64
+SharedBytes.CompareExchange64(&self, off: int, expected: u64, replacement: u64): (ok: bool, value: u64)
+SharedBytes.Copy64(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)
+SharedBytes.Fill64(&self, dst_off: int, v: u64, count: int)
 
 // std.time. Duration and Instant below are time.Duration and time.Instant
 time.Seconds(n: i64): Duration
@@ -13593,6 +13695,16 @@ Time.Add(self, d: Duration): Time
 Time.Sub(self, t: Time): Duration
 Time.In(self, z: &Zone): Date
 Time.Format(&self, w: mut Writer): WriteError!void
+// CivilDate is a plain Gregorian date with Eq, Ord and Hash. Day 0 is 1970-01-01.
+const MinCivilDay: i64 = -784_353_015_833
+const MaxCivilDay: i64 = 784_351_576_776
+CivilDate.New(year: i32, month: int, day: int): OutOfRange!CivilDate
+CivilDate.FromDays(days: i64): OutOfRange!CivilDate
+CivilDate.Days(self): i64
+CivilDate.Fields(self): (year: i32, month: int, day: int)
+CivilDate.Weekday(self): int
+CivilDate.DaysInMonth(self): int
+CivilDate.AddDays(self, delta: i64): OutOfRange!CivilDate
 Date.Time(self): Time
 time.FromDate(year: i32, month: int, day: int, hour: int, minute: int, second: int, nanos: int, z: &Zone): time.Error!Time
 Zone.Utc(): Zone
@@ -13600,6 +13712,10 @@ Zone.Fixed(offset_seconds: i32): Zone
 Zone.FromTzif(a: &Arena, name: str, data: []u8): time.Error|OutOfMemory!Zone from a
 Zone.Load(a: &Arena, io: Io, name: str, embedded: ?Database): time.Error|OutOfMemory!Zone from a
 Zone.Local(a: &Arena, io: Io): time.Error|OutOfMemory!Zone from a
+Zone.OffsetAtSec(&self, unix_sec: i64): i32
+Zone.PeriodAtSec(&self, unix_sec: i64): Period
+Zone.ResolveSec(&self, local_sec: i64): time.Error!i64
+Zone.ResolveAllSec(&self, local_sec: i64): (count: int, t0: i64, t1: i64)
 time.LocalName(a: &Arena, io: Io): ?str from a
 time.ParseRfc3339(s: str): ParseError!Time
 time.ParseHttpDate(s: str): ParseError!Time
@@ -13627,6 +13743,14 @@ struct Date {
     export year_day: int
     export offset_seconds: i32
 }
+
+struct Period {
+    export start: i64
+    export end: i64
+    export off: i32
+}
+const PeriodNoStart: i64 = NoStart
+const PeriodNoEnd: i64 = NoEnd
 
 struct Database {
     export find: fn(str): ?[]u8
@@ -13790,6 +13914,34 @@ enum DigitMode {
 interface Integer {
 }
 
+// std.decimal, Provisional
+struct Decimal {
+}
+enum Rounding {
+    Exact
+    TowardZero
+    HalfEven
+    HalfAway
+}
+error Syntax(offset: int)
+error InvalidScale(scale: int)
+error Inexact
+error Overflow
+decimal.New(coefficient: i64, scale: int): InvalidScale!Decimal
+decimal.Parse(s: str): Syntax|InvalidScale|Overflow!Decimal
+Decimal.Coefficient(self): i64
+Decimal.Scale(self): int
+Decimal.Rescale(self, scale: int, mode: Rounding): InvalidScale|Overflow|Inexact!Decimal
+Decimal.Add(self, other: Decimal): Overflow!Decimal
+Decimal.Sub(self, other: Decimal): Overflow!Decimal
+Decimal.Mul(self, other: Decimal): InvalidScale|Overflow!Decimal
+Decimal.Cmp(self, other: Decimal): int
+Decimal.Eq(&self, other: &Decimal): bool
+Decimal.Less(&self, other: &Decimal): bool
+Decimal.Hash(&self, h: mut Hasher)
+Decimal.FormatInto(self, buf: mut [21]u8): str from buf
+Decimal.Format(&self, w: mut Writer): WriteError!void
+
 // std.simd. Vec, Mask, Lane, CpuFeatures and Choice below are simd.Vec, simd.Mask, simd.Lane, simd.CpuFeatures and simd.Choice
 Vec[T, N].Splat(x: T): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
 Vec[T, N].Zero(): Vec[T, N] requires N == 2 || N == 4 || N == 8 || N == 16 || N == 32 || N == 64
@@ -13942,7 +14094,7 @@ Pool[T].Add(mut self, x: T into self): OutOfMemory!Handle[T]
 Pool[T].Get(&self, h: Handle[T]): ?&T
 Pool[T].GetMut(mut self, h: Handle[T]): ?mut T
 Pool[T].Free(mut self, h: Handle[T]): bool
-Pool[T].Len(&self): int
+nosuspend noalloc noblock nopanic nocallback nocollect Pool[T].Len(&self): int
 Pool[T].Iter(&self): PoolIter[T] from self
 Pool[T].IterMut(mut self): PoolIterMut[T] from self
 PoolIter[T].Next(mut self): ?(handle: Handle[T], value: &T) from self.pool
@@ -13951,6 +14103,25 @@ Pool[T].Sweep(mut self, const keep: fn(Handle[T], &T): bool): int
 Pool[T].GetPair(mut self, h: Handle[T], k: Handle[T]): ?(a: mut T, b: mut T) from self
 Pool[T].GetManyMut3(mut self, h: Handle[T], k: Handle[T], m: Handle[T]): ?(a: mut T, b: mut T, c: mut T) from self
 Pool[T].GetManyMut[const N: int](mut self, handles: [N]Handle[T]): ?[N]mut T from self
+struct DomainHandle[D, T] {
+}
+view struct DomainPool[D, T: Plain] {
+}
+DomainPool[D, T].New(a: &Arena): DomainPool[D, T]
+DomainPool[D, T].Add(mut self, value: T into self): OutOfMemory!DomainHandle[D, T]
+DomainPool[D, T].Get(&self, h: DomainHandle[D, T]): ?&T
+DomainPool[D, T].GetMut(mut self, h: DomainHandle[D, T]): ?mut T
+DomainPool[D, T].Free(mut self, h: DomainHandle[D, T]): bool
+nosuspend noalloc DomainPool[D, T].Len(&self): int
+enum Completion[T, E] {
+    Success(value: T)
+    Failure(reason: E)
+    Canceled
+}
+linear struct Outcome[T, E] {
+}
+nosuspend noalloc Outcome[T, E].New(result: Completion[T, E]): Outcome[T, E] from result
+nosuspend noalloc Outcome[T, E].Take(self): Completion[T, E] from self
 HeapPool[T].New(a: &Alloc): HeapPool[T]
 HeapPool[T].Add(mut self, a: &Alloc, x: T into self): OutOfMemory!Handle[T]
 HeapPool[T].Get(&self, h: Handle[T]): ?&T
@@ -14058,17 +14229,27 @@ HeapDeque[T].FreeEmpty(self, a: &Alloc)
 HeapDeque[T].FreeEach(self, a: &Alloc, const release: fn(T))
 DequeIter[T].Next(mut self): ?&T from self.ring
 DequeIterMut[T].Next(mut self): ?mut T from self.ptr
+FixedRing[T, N].New(slots: [N]T): FixedRing[T, N]
+FixedRing[T, N].Len(&self): int
+FixedRing[T, N].TryPush(mut self, x: T into self): ?T from x
+FixedRing[T, N].Overwrite(mut self, x: T into self): ?T
+FixedRing[T, N].PopFront(mut self): ?T
+FixedRing[T, N].Get(&self, i: int): ?&T from self
+FixedRing[T, N].AsSlices(&self): (front: []T, back: []T) from self
+FixedRing[T, N].Clear(mut self)
 PriorityQueue[T].New(a: &Arena): PriorityQueue[T]
 PriorityQueue[T].Push(mut self, x: T into self): OutOfMemory!void
 PriorityQueue[T].Pop(mut self): ?T
 PriorityQueue[T].Peek(&self): ?&T
 PriorityQueue[T].Len(&self): int
+PriorityQueue[T].Sweep(mut self, const keep: fn(&T): bool): int
 PriorityQueue[T].Clear(mut self)
 HeapPriorityQueue[T].New(a: &Alloc): HeapPriorityQueue[T]
 HeapPriorityQueue[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemory!void
 HeapPriorityQueue[T].Pop(mut self): ?T
 HeapPriorityQueue[T].Peek(&self): ?&T
 HeapPriorityQueue[T].Len(&self): int
+HeapPriorityQueue[T].SweepWith(mut self, const keep: fn(&T): bool, const release: fn(T)): int
 HeapPriorityQueue[T].Clear(mut self)
 HeapPriorityQueue[T].Free(self, a: &Alloc)
 HeapPriorityQueue[T].FreeEmpty(self, a: &Alloc)
@@ -14078,13 +14259,20 @@ BTree[K, V].Get(&self, k: &K): ?&V
 BTree[K, V].GetMut(mut self, k: &K): ?mut V
 BTree[K, V].Set(mut self, k: K into self, v: V into self): OutOfMemory!void
 BTree[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemory!?V
+BTree[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 BTree[K, V].Has(&self, k: &K): bool
 BTree[K, V].Remove(mut self, k: &K): ?V
 BTree[K, V].Len(&self): int
+BTree[K, V].First(&self): ?(key: &K, value: &V) from self
+BTree[K, V].Last(&self): ?(key: &K, value: &V) from self
 BTree[K, V].Iter(&self): BTreeIter[K, V]
 BTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self
 BTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
 BTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+BTree[K, V].RangeInclusive(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
+BTree[K, V].RangeInclusiveMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+BTree[K, V].RangeBounds(&self, lo: Bound[K], hi: Bound[K]): BTreeIter[K, V] from self
+BTree[K, V].RangeBoundsMut(mut self, lo: Bound[K], hi: Bound[K]): BTreeIterMut[K, V] from self
 BTreeIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.tree
 BTreeIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.tree
 HeapBTree[K, V].New(a: &Alloc): HeapBTree[K, V]
@@ -14092,17 +14280,25 @@ HeapBTree[K, V].Get(&self, k: &K): ?&V
 HeapBTree[K, V].GetMut(mut self, k: &K): ?mut V
 HeapBTree[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!void
 HeapBTree[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!?V
+HeapBTree[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapBTree[K, V].Has(&self, k: &K): bool
 HeapBTree[K, V].Remove(mut self, k: &K): ?V
 HeapBTree[K, V].Len(&self): int
+HeapBTree[K, V].First(&self): ?(key: &K, value: &V) from self
+HeapBTree[K, V].Last(&self): ?(key: &K, value: &V) from self
 HeapBTree[K, V].Iter(&self): BTreeIter[K, V]
 HeapBTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self
 HeapBTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
 HeapBTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+HeapBTree[K, V].RangeInclusive(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
+HeapBTree[K, V].RangeInclusiveMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+HeapBTree[K, V].RangeBounds(&self, lo: Bound[K], hi: Bound[K]): BTreeIter[K, V] from self
+HeapBTree[K, V].RangeBoundsMut(mut self, lo: Bound[K], hi: Bound[K]): BTreeIterMut[K, V] from self
 HeapBTree[K, V].Free(self, a: &Alloc)
 HeapBTree[K, V].FreeEmpty(self, a: &Alloc)
 HeapBTree[K, V].FreeEach(self, a: &Alloc, const release: fn(K, V))
 IndexMap[K, V].New(a: &Arena): IndexMap[K, V]
+IndexMap[K, V].NewKeyed(a: &Arena, key: HashKey): IndexMap[K, V]
 IndexMap[K, V].Get(&self, k: &K): ?&V
 IndexMap[K, V].GetMut(mut self, k: &K): ?mut V
 IndexMap[K, V].Has(&self, k: &K): bool
@@ -14111,11 +14307,18 @@ IndexMap[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemory!?V
 IndexMap[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 IndexMap[K, V].Remove(mut self, k: &K): ?V
 IndexMap[K, V].Len(&self): int
+IndexMap[K, V].Cap(&self): int
+IndexMap[K, V].Reserve(mut self, n: int): OutOfMemory!void
+IndexMap[K, V].Entry(mut self, k: &K): IndexMapEntry[K, V] from self, k
+IndexMapEntry[K, V].Found(&self): bool
+IndexMapEntry[K, V].Value(mut self): ?mut V from self
+IndexMapEntry[K, V].Insert(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 IndexMap[K, V].Iter(&self): IndexMapIter[K, V]
 IndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self
 IndexMapIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.t
 IndexMapIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.slots
 HeapIndexMap[K, V].New(a: &Alloc): HeapIndexMap[K, V]
+HeapIndexMap[K, V].NewKeyed(a: &Alloc, key: HashKey): HeapIndexMap[K, V]
 HeapIndexMap[K, V].Get(&self, k: &K): ?&V
 HeapIndexMap[K, V].GetMut(mut self, k: &K): ?mut V
 HeapIndexMap[K, V].Has(&self, k: &K): bool
@@ -14124,11 +14327,18 @@ HeapIndexMap[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self):
 HeapIndexMap[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapIndexMap[K, V].Remove(mut self, k: &K): ?V
 HeapIndexMap[K, V].Len(&self): int
+HeapIndexMap[K, V].Cap(&self): int
+HeapIndexMap[K, V].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
+HeapIndexMap[K, V].Entry(mut self, k: &K): HeapIndexMapEntry[K, V] from self, k
+HeapIndexMapEntry[K, V].Found(&self): bool
+HeapIndexMapEntry[K, V].Value(mut self): ?mut V from self
+HeapIndexMapEntry[K, V].Insert(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapIndexMap[K, V].Iter(&self): IndexMapIter[K, V]
 HeapIndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self
 HeapIndexMap[K, V].Free(self, a: &Alloc)
 HeapIndexMap[K, V].FreeEmpty(self, a: &Alloc)
 HeapIndexMap[K, V].FreeEach(self, a: &Alloc, const release: fn(K, V))
+coll.NextSetBit(words: []u64, bits: int, start: int): ?int
 Bitset.New(a: &Arena, bits: int): OutOfMemory!Bitset
 Bitset.Set(mut self, i: int)
 Bitset.Remove(mut self, i: int)
@@ -14136,8 +14346,12 @@ Bitset.Has(&self, i: int): bool
 Bitset.Count(&self): int
 Bitset.Len(&self): int
 Bitset.ClearAll(mut self)
+Bitset.Difference(mut self, other: &Bitset)
+Bitset.NextSetBit(&self, start: int): ?int
 Bitset.IterOnes(&self): BitsetIterOnes from self
 HeapBitset.New(a: &Alloc): HeapBitset
+HeapBitset.Cap(&self): int
+HeapBitset.Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
 HeapBitset.Resize(mut self, a: &Alloc, bits: int): OutOfMemory!void
 HeapBitset.Set(mut self, a: &Alloc, i: int): OutOfMemory!void
 HeapBitset.Remove(mut self, i: int)
@@ -14145,6 +14359,8 @@ HeapBitset.Has(&self, i: int): bool
 HeapBitset.Count(&self): int
 HeapBitset.Len(&self): int
 HeapBitset.ClearAll(mut self)
+HeapBitset.Difference(mut self, other: &HeapBitset)
+HeapBitset.NextSetBit(&self, start: int): ?int
 HeapBitset.Union(mut self, a: &Alloc, other: &HeapBitset): OutOfMemory!void
 HeapBitset.Intersect(mut self, other: &HeapBitset)
 HeapBitset.IterOnes(&self): BitsetIterOnes from self
@@ -14240,6 +14456,54 @@ text.ScriptExtensions(c: char): []Script
 text.Has(c: char, p: Property): bool
 text.UnicodeVersion(): str
 
+// std.ascii
+nosuspend noalloc ascii.IsAlpha(c: u8): bool
+nosuspend noalloc ascii.IsDigit(c: u8): bool
+nosuspend noalloc ascii.Lower(c: u8): u8
+nosuspend noalloc ascii.HexValue(c: u8): ?u8
+nosuspend noalloc ascii.EqualFold(a: []u8, b: []u8): bool
+
+// std.binary. Writer below is binary.Writer
+struct Order {
+}
+error Bounds(offset: int, needed: int, remaining: int)
+Order.U16(self, src: []u8, at: int): Bounds!u16
+Order.U32(self, src: []u8, at: int): Bounds!u32
+Order.U64(self, src: []u8, at: int): Bounds!u64
+Order.I16(self, src: []u8, at: int): Bounds!i16
+Order.I32(self, src: []u8, at: int): Bounds!i32
+Order.I64(self, src: []u8, at: int): Bounds!i64
+Order.PutU16(self, dst: mut []u8, at: int, x: u16): Bounds!void
+Order.PutU32(self, dst: mut []u8, at: int, x: u32): Bounds!void
+Order.PutU64(self, dst: mut []u8, at: int, x: u64): Bounds!void
+Order.PutI16(self, dst: mut []u8, at: int, x: i16): Bounds!void
+Order.PutI32(self, dst: mut []u8, at: int, x: i32): Bounds!void
+Order.PutI64(self, dst: mut []u8, at: int, x: i64): Bounds!void
+view struct Cursor {
+}
+Cursor.New(data: []u8, order: Order): Cursor from data
+Cursor.Position(&self): int
+Cursor.Remaining(&self): int
+Cursor.Take(mut self, n: int): Bounds![]u8 from self.data
+Cursor.U16(mut self): Bounds!u16
+Cursor.U32(mut self): Bounds!u32
+Cursor.U64(mut self): Bounds!u64
+Cursor.I16(mut self): Bounds!i16
+Cursor.I32(mut self): Bounds!i32
+Cursor.I64(mut self): Bounds!i64
+view struct Writer {
+}
+Writer.New(data: mut []u8, order: Order): Writer from data
+Writer.Position(&self): int
+Writer.Remaining(&self): int
+Writer.Bytes(mut self, src: []u8): Bounds!void
+Writer.PutU16(mut self, x: u16): Bounds!void
+Writer.PutU32(mut self, x: u32): Bounds!void
+Writer.PutU64(mut self, x: u64): Bounds!void
+Writer.PutI16(mut self, x: i16): Bounds!void
+Writer.PutI32(mut self, x: i32): Bounds!void
+Writer.PutI64(mut self, x: i64): Bounds!void
+
 // std.hash
 hash.Xx(data: []u8): u64
 hash.Xx64(data: []u8, seed: u64): u64
@@ -14296,9 +14560,46 @@ DomValue.Float(&self): ?f64
 DomValue.F32(&self): ?f32
 DomValue.Str(&self): ?str
 DomValue.Format(&self, w: mut Writer): WriteError!void
-DecodeOptions.Default(): DecodeOptions
-Decoder.New(text: str): Decoder from text
-Decoder.With(text: str, opts: DecodeOptions): Decoder from text
+nosuspend noalloc DecodeOptions.Default(): DecodeOptions
+nosuspend noalloc Decoder.New(text: str): Decoder from text
+nosuspend noalloc Decoder.With(text: str, opts: DecodeOptions): Decoder from text
+nosuspend noalloc Decoder.Offset(&self): int
+Decoder.Peek(mut self): json.Syntax!Kind
+Decoder.End(mut self): json.Syntax!void
+Decoder.Mismatched(mut self): json.Error
+Decoder.ReadNull(mut self): json.Error!void
+Decoder.TryNull(mut self): json.Syntax!bool
+Decoder.ReadBool(mut self): json.Error!bool
+Decoder.ReadIntRange(mut self, lo: i64, hi: i64): json.Error!i64
+Decoder.ReadUintRange(mut self, hi: u64): json.Error!u64
+Decoder.ReadI64(mut self): json.Error!i64
+Decoder.ReadU64(mut self): json.Error!u64
+Decoder.ReadNumber(mut self): json.Error!str from self.text
+Decoder.ReadF64(mut self): json.Error!f64
+Decoder.ReadF32(mut self): json.Error!f32
+Decoder.ReadStr(mut self, a: &Arena): json.Error!str from a
+Decoder.ReadStrBorrowed(mut self, a: &Arena): json.Error!str from a, self.text
+Decoder.BeginObject(mut self, a: &Arena): json.Error!ObjectCursor from a
+Decoder.NextKey(mut self, a: &Arena, o: mut ObjectCursor): json.Error!?str from a, self.text
+Decoder.Repeated(&self, o: &ObjectCursor): json.DuplicateKey!void
+Decoder.SkipUnknown(mut self, a: &Arena into o, o: mut ObjectCursor, key: str): json.Error!void
+Decoder.BeginArray(mut self): json.Error!ArrayCursor
+Decoder.NextElem(mut self, c: mut ArrayCursor): json.Syntax!bool
+Decoder.SkipValue(mut self, a: &Arena): json.Error!void
+nosuspend noalloc ObjectCursor.Open(&self): int
+ObjectCursor.Key(&self): int
+nosuspend noalloc ObjectCursor.Count(&self): int
+nosuspend noalloc ArrayCursor.Open(&self): int
+nosuspend noalloc ArrayCursor.Count(&self): int
+
+enum Kind {
+    Null
+    Bool
+    Number
+    String
+    Array
+    Object
+}
 
 enum DomValue {
     Null
@@ -14429,6 +14730,9 @@ struct ServerOptions {
     export h3: ?net.MuxServer
     export alt_svc: bool
     export stream_bodies: bool
+    export socket_recv_buf_bytes: int
+    export socket_send_buf_bytes: int
+    export h3_ready: ?&sync.Notify
 }
 
 // HttpVersion may gain members
@@ -14494,10 +14798,12 @@ error BadKey
 error Encrypted
 error BadEncoding
 error BadCost
+error EntropyUnavailable
 type Error = BadTag | BadLength | BadKey | Encrypted | BadEncoding | BadCost
 crypto.Hmac256(key: []u8, data: []u8): [32]u8
 crypto.X25519(secret: &[32]u8, point: &[32]u8): [32]u8
 crypto.Random(io: Io, buf: mut []u8): Canceled!void
+crypto.RandomNative(io: Io, buf: mut []u8): crypto.EntropyUnavailable!void
 crypto.Equal(a: []u8, b: []u8): bool
 ChaCha20Poly1305.Seal(key: &[32]u8, nonce: &[12]u8, aad: []u8, plain: []u8, out: mut []u8): crypto.Error!void
 ChaCha20Poly1305.Open(key: &[32]u8, nonce: &[12]u8, aad: []u8, sealed: []u8, out: mut []u8): crypto.Error!void
@@ -14659,6 +14965,27 @@ error Missing(field: int)
 error Invalid(arg: int)
 type Error = Unknown | Missing | Invalid | OutOfMemory
 cli.Args(g: mut Gen, t: Type)
+struct Option {
+    export field: str
+    export short: u8
+    export min: ?int
+    export max: ?int
+    export fallback: ?str
+    export env: ?str
+    export group: ?str
+    export choices: ?[]str
+    export command: bool
+}
+enum Reason {
+    UnknownOption
+    MissingOption
+    MissingValue
+    InvalidValue
+    InvalidEnvironment
+    Conflict
+}
+error UsageError(reason: Reason, field: int, option: int, arg: int)
+cli.Options(g: mut Gen, t: Type, rules: []Option)
 
 // std.log. Field below is log.Field
 Logger.New(w: mut Writer, level: Level): Logger from w
@@ -14738,7 +15065,7 @@ Key[T](): u64
 
 // std.sim
 error ReplayDiverged
-const DefaultNetFaults: NetFaults = NetFaults(drop: 0, duplicate: 0, latency_lo: core.DurationOf(LatLo), latency_hi: core.DurationOf(LatHi), rate: 0, stream_buffer: 0, sealed: 0)
+const DefaultNetFaults: NetFaults = NetFaults(latency_lo: core.DurationOf(LatLo), latency_hi: core.DurationOf(LatHi), ..zero)
 const DefaultRecordOptions: RecordOptions = RecordOptions(ordered_concurrent: false, sealed: 0)
 const DefaultReplayOptions: ReplayOptions = ReplayOptions(ordered_concurrent: true, barrier_timeout: core.DurationOf(DefaultBarrierTimeoutNs), sealed: 0)
 Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a
@@ -14879,6 +15206,7 @@ struct WalOptions {
     export busy_timeout_ms: i32
     export foreign_keys: bool
     export hardened: bool
+    export cache_size_kib: i32
 }
 
 // std.big. Int and Error below are big.Int and big.Error
@@ -14912,7 +15240,7 @@ Int.Bytes(&self, a: &Arena): OutOfMemory![]u8 from a
 Int.Text(&self, a: &Arena, base: int): OutOfMemory!str from a
 Int.Format(&self, w: mut Writer): WriteError!void
 
-// std.encoding. Encoding, Decoder and Error below are encoding.Encoding, encoding.Decoder and encoding.Error
+// std.encoding. Encoding, Decoder, StrictDecoder and Error below belong to encoding.
 error BadInput(offset: int)
 error UnknownLabel
 error Unsupported
@@ -14936,6 +15264,9 @@ Encoding.DecodeKeepBom(self, a: &Arena, bytes: []u8): OutOfMemory!str from a
 Encoding.Encode(self, a: &Arena, s: str): encoding.BadInput|encoding.Unsupported|OutOfMemory![]u8 from a
 Encoding.Decoder(self): Decoder
 Decoder.Push(mut self, a: &Arena, chunk: []u8, last: bool): OutOfMemory!str from a
+Encoding.StrictDecoder(self): StrictDecoder
+StrictDecoder.Push(mut self, dst: mut []u8, chunk: []u8): encoding.BadInput|encoding.TooLarge!str from dst
+StrictDecoder.Finish(mut self, dst: mut []u8): encoding.BadInput|encoding.TooLarge!str from dst
 Encoding.Of(codec: Codec): Encoding
 encoding.ParsePem(a: &Arena, text: str into a): encoding.Error|OutOfMemory!List[PemBlock] from a, text
 encoding.FormatPem(w: mut Writer, label: str, der: []u8): WriteError!void
@@ -14983,6 +15314,25 @@ struct Codec {
 
 // std.encoding.cjk
 cjk.Lookup(label: str): encoding.UnknownLabel!encoding.Encoding
+
+// std.uuid
+struct Uuid {
+}
+
+const TextLen: int = 36
+error BadLength(want: int, got: int)
+error BadSeparator(offset: int)
+error BadDigit(offset: int)
+error TooSmall(got: int)
+uuid.FromBytes(octets: [16]u8): Uuid
+Uuid.Bytes(&self): [16]u8
+Uuid.IsNil(&self): bool
+uuid.Parse(s: str): BadLength|BadSeparator|BadDigit!Uuid
+uuid.ParseCompact(s: str): BadLength|BadDigit!Uuid
+Uuid.WriteText(&self, dst: mut []u8): TooSmall!str from dst
+Uuid.Eq(&self, other: &Uuid): bool
+Uuid.Hash(&self, h: mut Hasher)
+Uuid.Format(&self, w: mut Writer): WriteError!void
 
 // std.url. Url, Host and Error below are url.Url, url.Host and url.Error
 error BadUrl(offset: int)
@@ -15304,6 +15654,8 @@ enum Search {
 // std.runtime. FaultContext, FaultAction, FaultKind, FilterId, Waker, PanicInfo, Foreign, Joined, IoTable, Stop, RootScope, Root, ExternalStack, Error, Unsupported and OsError below are runtime's; IoTable is std.core's Io table, made public, Provisional
 runtime.Processors(): int
 runtime.Carriers(): int
+runtime.MonotonicNanos(): u64
+runtime.ThreadId(): u64
 runtime.StackBounds(): (lo: uint, hi: uint)
 runtime.StackRemaining(): uint
 runtime.EnterExternalStack(lo: uint, hi: uint): ExternalStack
@@ -15313,12 +15665,26 @@ RootScope.New(): RootScope
 RootScope.NewWithSlab(slab_slots: int): RootScope
 RootScope.Len(&self): int
 RootScope.Slabs(&self): int
-RootScope.Push[T: Plain](&self, v: T into self): Root[T] from self
+RootScope.Push[T: Plain](&self, v: T into self): Root[T] from self requires SizeOf[T]() > 0 && SizeOf[T]() <= 8 && AlignOf[T]() <= 8
 RootScope.Visit(&self, const visitor: fn(mut u64))
 RootScope.Free(self)
-Root[T].Get(&self): T
-Root[T].Set(&self, v: T into self)
+Root[T].Get(&self): T requires SizeOf[T]() > 0 && SizeOf[T]() <= 8 && AlignOf[T]() <= 8
+Root[T].Set(&self, v: T into self) requires SizeOf[T]() > 0 && SizeOf[T]() <= 8 && AlignOf[T]() <= 8
 Root[T].Pop(self)
+linear mut view struct WordRootScope {
+}
+linear mut view struct WordRoot {
+}
+WordRootScope.New(): WordRootScope
+WordRootScope.NewWithSlab(slab_slots: int): WordRootScope
+WordRootScope.Len(&self): int
+WordRootScope.Slabs(&self): int
+WordRootScope.Push(&self, v: u64): WordRoot from self
+WordRootScope.Visit(&self, const visitor: fn(mut u64))
+WordRootScope.Free(self)
+WordRoot.Get(&self): u64
+WordRoot.Set(&self, v: u64)
+WordRoot.Pop(self)
 runtime.Blocking[T: Send](io: Io, state: T, f: fn(T): T): Canceled!T
 Stop.Stopped(&self): bool
 runtime.BlockingStop[T: Send](io: Io, f: fn(&Stop): T): Canceled!T from io
@@ -15328,6 +15694,8 @@ Waker.Wait(&self, io: Io): Canceled!void
 Waker.Wake(&self)
 runtime.AddFaultFilter(f: fn(&FaultContext): FaultAction): FilterId
 runtime.RemoveFaultFilter(id: FilterId)
+runtime.FaultWriteStderr(data: []u8)
+runtime.FaultExit(code: u32): never
 FaultContext.Kind(&self): FaultKind
 FaultContext.Addr(&self): uint
 FaultContext.Pc(&self): uint
@@ -15344,6 +15712,7 @@ runtime.ForeignContext(io: Io): *u8
 runtime.Dedicated(io: Io): Io
 runtime.Thread(io: Io, f: fn(Io)): Joined
 Joined.Join(self, io: Io): Canceled!void
+runtime.WithForeignThread[T: Share, C: Plain](arg: &T, ctx: C, foreign_entry: fn(&T), local_body: fn(&T, C)): bool
 runtime.TaskIo(): ?Io
 runtime.Cycles(): u64
 runtime.Likely(cond: bool): bool
@@ -15374,18 +15743,22 @@ struct PanicInfo {
     export column: int
 }
 
-// std.vm, unsafe only. Region, CodeRegion, CodeSlice, CodeWriter, SharedRegion, VolatileSlice, Prot and Error below are vm's
+// std.vm. Region, CodeRegion, CodeSlice, CodeWriter, SharedRegion, VolatileSlice, Prot and Error below are vm's
 error Misaligned
 error Unsupported
 error Os(code: i64)
 type Error = OutOfMemory | Misaligned | Unsupported | Os
 vm.PageSize(): int
+vm.QuerySupported(): bool
+vm.QueryPage(addr: uint): PageInfo
 vm.Reserve(size: int, align: int): vm.Error!Region
 Region.Base(&self): uint
 Region.Size(&self): int
 Region.Commit(&self, offset: int, len: int): vm.Error!void
 Region.Decommit(&self, offset: int, len: int)
 Region.Protect(&self, offset: int, len: int, p: Prot): vm.Error!void
+Region.AsSharedBytes(&self, offset: int, len: int): atomic.SharedBytes from self
+Region.QueryPage(&self, offset: int): PageInfo
 Region.Release(self)
 CodeRegion.New(size: int): vm.Error!CodeRegion
 CodeRegion.Reserve(size: int): vm.Error!CodeRegion
@@ -15409,18 +15782,29 @@ CodeSlice.Done(self)
 CodeWriter.Bytes(mut self): mut []u8 from self
 CodeWriter.Flush(&self, offset: int, len: int)
 CodeWriter.Done(self)
-VolatileSlice.Len(&self): int
+nosuspend noalloc VolatileSlice.Len(&self): int
 VolatileSlice.Slice(&self, offset: int, len: int): VolatileSlice from self
 VolatileSlice.CopyIn(&self, offset: int, dst: mut []u8)
 VolatileSlice.CopyOut(&self, offset: int, src: []u8)
 SharedRegion.New(size: int): vm.Error!SharedRegion
+SharedRegion.CreateFile(io: Io, path: str, size: int): vm.Error!SharedRegion
 SharedRegion.FromHandle(handle: uint): vm.Error!SharedRegion
 SharedRegion.FromFile(f: &fs.File): vm.Error!SharedRegion
 SharedRegion.AsFile(&self): vm.Error!fs.File
 SharedRegion.Handle(&self): uint
 SharedRegion.Size(&self): int
 SharedRegion.View(&self): VolatileSlice from self
+SharedRegion.AsSharedBytes(&self): atomic.SharedBytes from self
 SharedRegion.Release(self)
+
+struct PageInfo {
+    export ok: bool
+    export reserved: bool
+    export committed: bool
+    export prot: Prot
+    export other_prot: bool
+    export executable: bool
+}
 
 enum Prot {
     None

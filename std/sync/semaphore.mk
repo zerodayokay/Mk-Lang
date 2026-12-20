@@ -2,8 +2,9 @@
 // slots) needs a counting semaphore whose large requests are not starved by
 // a stream of small ones.
 //
-// What: sync.Semaphore: New, Acquire(n), TryAcquire(n) and Release(n), a
-// counting, weighted semaphore with a bounded wait. No allocation.
+// What: sync.Semaphore, a weighted semaphore with a bounded wait. Acquire
+// and TryAcquire pair with Release(n). AcquirePermit and TryAcquirePermit
+// return a linear Permit that gives the whole weight back on Release().
 //
 // How: one word holds the free permits and three mode bits; waiters queue in
 // a FIFO of stack cells (mem_wait.mk). Normal mode lets callers barge; a
@@ -90,6 +91,14 @@ export struct Semaphore {
 unsafe impl Send for Semaphore {}
 unsafe impl Share for Semaphore {}
 
+/// A reservation of n permits on one Semaphore. It borrows the semaphore
+/// and can move to another task. Call Release exactly once, even for a
+/// reservation of zero. It holds one reference and one int.
+export linear view struct Permit {
+    sem: &Semaphore
+    n: int
+}
+
 const SemQ: int = 1
 const SemW: int = 2
 const SemS: int = 4
@@ -114,6 +123,36 @@ export Semaphore.New(permits: int): Semaphore {
         raw.Fail(8, "Semaphore.New: permits below 0 or above 2^60 - 1")
     }
     return Semaphore(w: raw.Atomic[int].New(permits * SemOne), q: core.SpinNew(WaitQNew()))
+}
+
+/// Takes n permits with Acquire's ordering and cancellation rules. On
+/// success the caller owes one Permit.Release(), even if cancellation
+/// arrives after the grant. Canceled leaves no permits held. Zero still
+/// checks cancellation. A negative n panics with code 8.
+/// O(1) besides waiting and contention. Allocates nothing.
+export Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self {
+    try self.Acquire(io, n)
+    return Permit(sem: self, n)
+}
+
+/// Takes n permits immediately under TryAcquire's rules or returns none
+/// without taking any. A zero weight succeeds. A negative n panics with
+/// code 8. Takes no Io and never checks cancellation.
+/// O(1) besides contention. Allocates nothing.
+export Semaphore.TryAcquirePermit(&self, n: int): ?Permit from self {
+    if !self.TryAcquire(n) {
+        return none
+    }
+    return some(Permit(sem: self, n))
+}
+
+/// Returns the full reservation to its original semaphore, consuming the
+/// permit. Takes no Io and cannot be cancelled. As with Semaphore.Release,
+/// exceeding 2^60 - 1 free permits panics with code 1.
+/// O(1) besides contention. Allocates nothing.
+export Permit.Release(self) {
+    Permit(sem, n) := self
+    sem.Release(n)
 }
 
 /// Waits until n permits are free, and takes them. A waiter that has

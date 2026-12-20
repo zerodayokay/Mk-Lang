@@ -9,6 +9,7 @@
 // How: one scan checks the whole form; any input outside it gets none and
 // goes to the state machine in parse.mk, which gives every answer.
 
+import std.ascii
 import std.rt
 
 // The kinds of byte ParsePlain's host loop tells apart: a byte a plain
@@ -54,7 +55,7 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
     // The scheme: two to five letters and ':'.
     var i := 0
     var upper := false
-    for i < n && i < 6 && IsAlpha(s[i]) {
+    for i < n && i < 6 && ascii.IsAlpha(s[i]) {
         upper = upper || s[i] < b'a'
         i += 1
     }
@@ -117,7 +118,7 @@ ParsePlain(a: &Arena, input: str into a): OutOfMemory!?Url from a {
         o += 1
         digits := o
         var v := 0
-        for o < n && o - digits < 6 && IsDigit(s[o]) {
+        for o < n && o - digits < 6 && ascii.IsDigit(s[o]) {
             v = v * 10 + int(s[o] - b'0')
             o += 1
         }
@@ -206,10 +207,10 @@ LowerCopy(
     out := try a.Slice[u8](s.Len())
     (mut out[..]).CopyFrom(s)
     for k in 0..scheme_end {
-        out[k] = Lower(out[k])
+        out[k] = ascii.Lower(out[k])
     }
     for k in host_start..host_end {
-        out[k] = Lower(out[k])
+        out[k] = ascii.Lower(out[k])
     }
     // Must: out is ASCII, as s is.
     return rt.StrFrom(out[..]).Must()

@@ -80,7 +80,7 @@ extern pthread_join(t: u64, ret: *u8): i32
 extern pthread_kill(t: u64, sig: i32): i32
 extern pthread_main_np(): i32
 extern pthread_self(): u64
-extern pthread_threadid_np(t: u64, id: *u64): i32
+extern noalloc pthread_threadid_np(t: u64, id: *u64): i32
 extern pwrite(fd: i32, buf: *u8, n: uint, off: i64): int
 extern read(fd: i32, buf: *u8, n: uint): int
 extern readdir(dir: *u8): *u8

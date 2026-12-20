@@ -9,6 +9,7 @@
 // How: rx_buf and tx_buf live in HeapList[u8] owned by Conn; ReadMsg enforces
 // max_message_bytes before buffering and returns a zero-copy view of rx_buf.
 
+import std.binary
 import std.net
 import std.tls
 
@@ -79,49 +80,42 @@ PgTransport.Abandon(self) {
     }
 }
 
-// Big-endian decoding helpers.
+// These adapters serve fixed-size buffers and codecs that already checked
+// the field width. A Bounds here would mean a bug in the caller's layout.
 GetBe16(b: []u8, off: int): u16 {
-    return (u16(b[off]) << 8) | u16(b[off + 1])
+    return binary.Big.U16(b, off).Must()
 }
 
 GetBeI16(b: []u8, off: int): i16 {
-    return Trunc[i16](GetBe16(b, off))
+    return binary.Big.I16(b, off).Must()
 }
 
 GetBe32(b: []u8, off: int): u32 {
-    return (u32(b[off]) << 24) | (u32(b[off + 1]) << 16) | (u32(b[off + 2]) << 8) | u32(b[off + 3])
+    return binary.Big.U32(b, off).Must()
 }
 
 GetBeI32(b: []u8, off: int): i32 {
-    return Trunc[i32](GetBe32(b, off))
+    return binary.Big.I32(b, off).Must()
 }
 
 GetBe64(b: []u8, off: int): u64 {
-    hi := u64(GetBe32(b, off))
-    lo := u64(GetBe32(b, off + 4))
-    return (hi << 32) | lo
+    return binary.Big.U64(b, off).Must()
 }
 
 GetBeI64(b: []u8, off: int): i64 {
-    return Trunc[i64](GetBe64(b, off))
+    return binary.Big.I64(b, off).Must()
 }
 
-// Big-endian encoding helpers into slices and HeapList[u8].
 PutBe16(out: mut []u8, off: int, v: u16) {
-    out[off] = Trunc[u8](v >> 8)
-    out[off + 1] = Trunc[u8](v)
+    binary.Big.PutU16(out, off, v).Must()
 }
 
 PutBe32(out: mut []u8, off: int, v: u32) {
-    out[off] = Trunc[u8](v >> 24)
-    out[off + 1] = Trunc[u8](v >> 16)
-    out[off + 2] = Trunc[u8](v >> 8)
-    out[off + 3] = Trunc[u8](v)
+    binary.Big.PutU32(out, off, v).Must()
 }
 
 PutBe64(out: mut []u8, off: int, v: u64) {
-    PutBe32(out, off, Trunc[u32](v >> 32))
-    PutBe32(out, off + 4, Trunc[u32](v))
+    binary.Big.PutU64(out, off, v).Must()
 }
 
 PushBe16(buf: mut HeapList[u8], a: &Alloc, v: u16): OutOfMemory!void {
@@ -252,11 +246,20 @@ Wire.WriteSslRequest(mut self, a: &Alloc): OutOfMemory!void {
     try PushBe32(mut self.tx_buf, a, PgSslRequestCode)
 }
 
+// A CancelRequest has exactly four 32-bit fields, so every store fits.
+CancelPacket(pid: i32, secret: i32): [16]u8 {
+    var pkt: [16]u8 = [0; 16]
+    var w := binary.Writer.New(mut pkt[..], binary.Big)
+    w.PutU32(16).Must()
+    w.PutU32(PgCancelRequestCode).Must()
+    w.PutI32(pid).Must()
+    w.PutI32(secret).Must()
+    return pkt
+}
+
 Wire.WriteCancelRequest(mut self, a: &Alloc, pid: i32, secret: i32): OutOfMemory!void {
-    try PushBe32(mut self.tx_buf, a, 16)
-    try PushBe32(mut self.tx_buf, a, PgCancelRequestCode)
-    try PushBe32(mut self.tx_buf, a, Trunc[u32](pid))
-    try PushBe32(mut self.tx_buf, a, Trunc[u32](secret))
+    pkt := CancelPacket(pid, secret)
+    try self.tx_buf.Extend(a, &pkt)
 }
 
 Wire.WriteStartup(
@@ -427,7 +430,10 @@ Wire.EnsureRx(mut self, a: &Alloc, io: Io, tr: &PgTransport, need: int): Error!v
         self.rx_end = avail
     }
     if self.rx_buf.Len() < need {
-        max_cap := self.max_message_bytes + 5
+        // The signed wire length includes four length bytes. Apply its
+        // ceiling before adding the header even for a MaxInt user limit.
+        max_body := if self.max_message_bytes > 0x7fff_fffb { 0x7fff_fffb } else { self.max_message_bytes }
+        max_cap := max_body + 5
         var new_cap := self.rx_buf.Len()
         if new_cap < WireDefaultBufCap {
             new_cap = WireDefaultBufCap

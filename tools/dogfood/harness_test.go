@@ -278,7 +278,7 @@ func TestExempt(t *testing.T) {
 		"- `free.Nope()` (both): no line. Covered instead: x.\n" +
 		"- `str.Trim(self): str` (execution): wrong section. Covered instead: x.\n\n## prelude\n\n" +
 		"- `str.Trim(self): str` (reference): no where.\n" +
-		"- `str.Len(self): int` (sometimes): bad kind. Covered instead: x.\n" +
+		"- `" + strLenSignature + "` (sometimes): bad kind. Covered instead: x.\n" +
 		"```\n- `inside a fence` (both): ignored. Covered instead: x.\n```\n"
 	ex, bad := readExempt(text, items)
 	if len(ex) != 1 || ex[0].ID != "std.free | free.Heap(): &Heap" || ex[0].Kind != "execution" {
@@ -328,7 +328,7 @@ func TestVerdicts(t *testing.T) {
 		exec(c, "mk.std.core.str:Byte", tg, 9) // std's own call, no dogfood names it
 	}
 	exec(c, "mk.std.core.str:Find", targetWindows, 1)
-	for _, text := range []string{"str.Trim(self): str", "hash.Crc32(data: []u8): u32", "str.Len(self): int", "struct System {", "str.Find(self, sub: str): ?int"} {
+	for _, text := range []string{"str.Trim(self): str", "hash.Crc32(data: []u8): u32", strLenSignature, "struct System {", "str.Find(self, sub: str): ?int"} {
 		line(c, text).Refs = []string{"d"}
 		line(c, text).CodeRefs = []string{"d"}
 	}
@@ -341,7 +341,7 @@ func TestVerdicts(t *testing.T) {
 	for text, want := range map[string]string{
 		"str.Trim(self): str":                     "covered (executed)",
 		"hash.Crc32(data: []u8): u32":             "gap: referenced, not executed by any case",
-		"str.Len(self): int":                      "covered (referenced; no instrumented body: compiled inline)",
+		strLenSignature:                           "covered (referenced; no instrumented body: compiled inline)",
 		"struct System {":                         "covered (referenced)",
 		"free.Heap(): &Heap":                      "exempt (execution)",
 		"str.Find(self, sub: str): ?int":          "gap: not executed on x86_64-linux",
@@ -362,7 +362,7 @@ func TestVerdicts(t *testing.T) {
 	c2.hosted = []string{targetWindows}
 	exec(c2, "mk.std.core.str:Byte", targetWindows, 1)
 	h.judgeLines(c2, &CoverSummary{})
-	if v := line(c2, "str.Len(self): int").Verdict; !strings.Contains(v, "references are unknown") {
+	if v := line(c2, strLenSignature).Verdict; !strings.Contains(v, "references are unknown") {
 		t.Errorf("without references: %q", v)
 	}
 	if v := line(c2, "str.Byte(self, i: int): u8").Verdict; v != "covered (executed)" {

@@ -3,7 +3,7 @@
 // go, and which operations only unsafe code may perform.
 //
 // What: scopeStmt, goExpr, taskResult, calleeCanFail, scopeEscapes and
-// sendable (E0301, E0801 to E0804, E1001, E1002, E1003 for `scope` and
+// sendable (E0301, E0801 to E0804, E0806, E1001, E1002, E1003 for `scope` and
 // `s.go`); rawDeref (E1103), unsafeCall, unsafeOnly, unsafeValue and
 // packedBorrow, packedReceiver and packedField (E1101); variadicArg (the types an argument after `...` may
 // have).
@@ -43,6 +43,9 @@ func (u *unit) scopeUnknown(t types.TypeID) bool {
 // Scope[E] must be `try scope` (E0802), `try scope` over Scope is E0804,
 // and a `try scope`'s set must be the function's (E0801).
 func (u *unit) scopeStmt(s *ast.ScopeStmt) bool {
+	if s.Try && u.inDefer() {
+		u.cleanupExit(s.Span(), "try")
+	}
 	t := types.Poison
 	if s.Value != nil {
 		saved := u.scopeInit
@@ -58,6 +61,9 @@ func (u *unit) scopeStmt(s *ast.ScopeStmt) bool {
 		es, isErr := u.scopeErrs(t)
 		sp := s.Span()
 		switch {
+		case isErr && !s.Try && u.inDefer():
+			u.err(diag.E0802, s.Value.Span(), "a `scope` over `"+u.str(t)+"` can fail, but a `defer` or `onerr` body cannot pass on the error").Text("type", u.str(t)).
+				Alt("put the scope in a function and handle its error with `else`")
 		case isErr && !s.Try:
 			u.err(diag.E0802, s.Value.Span(), "a `scope` over `"+u.str(t)+"` can fail: write `try scope`").Text("type", u.str(t)).
 				Fix(diag.Fix{Class: diag.Compiles, Edits: []diag.Edit{{Span: source.Span{File: sp.File, Start: sp.Start, End: sp.Start}, Text: "try "}}, Why: "the scope's first task error leaves through `try`"})
@@ -500,8 +506,8 @@ func (u *unit) unsafeOnly(it types.ItemID) string {
 }
 
 // unsafeDoors names the runtime doors only unsafe code may call or name:
-// every exported function and method of std.vm and
-// std.linux, runtime.AddFaultFilter, runtime.RemoveFaultFilter,
+// the code and handle operations of std.vm listed below, every exported
+// function of std.linux, runtime.AddFaultFilter, runtime.RemoveFaultFilter,
 // runtime.ForeignIo and runtime.ForeignContext, RootScope.Visit (its
 // visitor writes raw slot words that Root.Get reads back as any T),
 // mem.Custom, window.CreateUnixVulkanSurface, and std.core's Alloc.Bytes and

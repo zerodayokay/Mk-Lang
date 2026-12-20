@@ -10,7 +10,9 @@
 // How: pure offline Mk `test` blocks exercising internal and exported helpers.
 
 import std.encoding
+import std.mem
 import std.time
+import std.uuid
 
 // Helper to build a single-column binary or text Row in an Arena for codec testing.
 MakeTestRow(a: &Arena, name: str, oid: u32, fmt: i16, cell: ?[]u8): Row from a {
@@ -284,6 +286,121 @@ test "PG-Codec binary numeric base-10000 exact decimal formatting" (sys: &System
     Assert(DecodeNumericBinary(a, &n_nan).Must() == "Infinity")
     PutBe16(mut n_nan[..], 4, 0xF000)
     Assert(DecodeNumericBinary(a, &n_nan).Must() == "-Infinity")
+}
+
+ExpectInvalidUuid(s: str) {
+    _ = ParseUuid(s) else e {
+        match e {
+            Protocol(..) { return }
+            _ { Panic("expected Protocol") }
+        }
+    }
+    Panic("accepted a malformed UUID")
+}
+
+test "PG-Codec UUID rejects separators in place of both digits" {
+    ExpectInvalidUuid("550e8400-e29b-41d4-a716-4466554400--")
+    ExpectInvalidUuid("{550e8400-e29b-41d4-a716-4466554400--}")
+}
+
+test "PG-Codec UUID checks every digit and separator in all four layouts" (sys: &System) {
+    canonical := "550e8400-e29b-41d4-a716-446655440001"
+    for s in [
+        canonical,
+        "{550E8400-e29b-41d4-a716-446655440001}",
+        "550e8400e29b41d4a716446655440001",
+        "{550E8400E29B41D4A716446655440001}",
+    ] {
+        Assert(FormatUuid(sys.arena, ParseUuid(s).Must()).Must() == canonical)
+        var buf: [38]u8 = Zero()
+        (mut buf[..s.Len()]).CopyFrom(s.AsBytes())
+        for i in 0..s.Len() {
+            saved := buf[i]
+            buf[i] = if saved == b'-' { b'0' } else { b'-' }
+            ExpectInvalidUuid(str.From(buf[..s.Len()]).Must())
+            buf[i] = saved
+        }
+    }
+}
+
+test "PG-Codec UUID text field reports TypeMismatch for a missing digit" (sys: &System) {
+    bad := b"550e8400-e29b-41d4-a716-4466554400-0"
+    row := MakeTestRow(sys.arena, "id", OidUuid, 0, some(bad))
+    _ = row.Uuid(0) else e {
+        Assert(match e {
+            TypeMismatch(col, oid, want) { col == 0 && oid == OidUuid && want == "uuid" }
+            _ { false }
+        })
+        return
+    }
+    Panic("accepted a malformed UUID field")
+}
+
+test "PG-Codec UUID protocol details and network-order parameter and row" (sys: &System) {
+    for (s, detail) in [
+        (s: "x", detail: "invalid UUID length"),
+        (s: "z0112233_4455-6677-8899-aabbccddeeff", detail: "invalid UUID hyphen layout"),
+        (s: "00112233-4455-6677-8899-aabbccddeefg", detail: "invalid hex digit in UUID"),
+        (s: "{00112233445566778899aabbccddeefg}", detail: "invalid hex digit in UUID"),
+    ] {
+        _ = ParseUuid(s) else e {
+            Assert(match e {
+                Protocol(detail: msg) { msg == detail }
+                _ { false }
+            })
+            continue
+        }
+        Panic("expected invalid UUID")
+    }
+    canonical := "00112233-4455-6677-8899-aabbccddeeff"
+    id := uuid.Parse(canonical).Must()
+    param := Param.Uuid(v: id.Bytes())
+    a := sys.heap.Alloc()
+    var buf := HeapList[u8].New(a)
+    defer buf.Free(a)
+    try EncodeParam(mut buf, a, &param)
+    wire := b"\x00\x00\x00\x10\x00\x11\x22\x33\x44\x55\x66\x77\x88\x99\xaa\xbb\xcc\xdd\xee\xff"
+    Assert(buf.Len() == wire.Len())
+    for i in 0..wire.Len() {
+        Assert(buf.Items()[i] == wire[i])
+    }
+    row := MakeTestRow(sys.arena, "id", OidUuid, 1, some(wire[4..]))
+    Assert(uuid.FromBytes(row.Uuid(0).Must()).Eq(&id))
+    Assert(row.UuidStr(sys.arena, 0).Must() == canonical)
+    nil_bytes: [16]u8 = Zero()
+    present := MakeTestRow(sys.arena, "id", OidUuid, 1, some(&nil_bytes))
+    absent := MakeTestRow(sys.arena, "id", OidUuid, 1, none)
+    Assert(uuid.FromBytes(present.UuidOpt(0).Must().Must()).IsNil())
+    Assert(absent.UuidOpt(0).Must().IsNone() && absent.UuidStrOpt(sys.arena, 0).Must().IsNone())
+    for col in [-1, present.Len()] {
+        Assert(present.IsNull(col))
+        Assert(present.UuidOpt(col).Must().IsNone())
+        Assert(present.UuidStrOpt(sys.arena, col).Must().IsNone())
+        _ = present.Uuid(col) else e {
+            Assert(match e {
+                TypeMismatch(col: n, ..) { n == col }
+                _ { false }
+            })
+            continue
+        }
+        Panic("required UUID accepted an absent column")
+    }
+}
+
+test "PG-Codec UUID arena refusal preserves earlier output and permits retry" (sys: &System) {
+    f := mem.Failing.New(sys.heap.Alloc(), 1)
+    var arena := try Arena.NewIn(f.Alloc())
+    defer arena.Free()
+    id := ParseUuid("00112233-4455-6677-8899-aabbccddeeff").Must()
+    first := try FormatUuid(&arena, id)
+    for _ in 0..1_000 {
+        _ = FormatUuid(&arena, id) else {
+            Assert(f.Failed() == 1 && first == "00112233-4455-6677-8899-aabbccddeeff")
+            Assert(FormatUuid(&arena, id).Must() == first)
+            return
+        }
+    }
+    Panic("expected arena growth")
 }
 
 test "PG-Codec UUID, Date, Timestamp, Time, JSONB, Bytea, Arrays, and Row getters" (sys: &System) {

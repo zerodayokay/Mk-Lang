@@ -16,12 +16,13 @@ import std.encoding.cjk
 - [Base64 and hex](#base64-and-hex)
 - [Percent-encoding](#percent-encoding)
 - [Text encodings](#text-encodings)
+- [Strict streams](#strict-streams)
 - [std.encoding.cjk](#stdencodingcjk)
 - [PEM and DER](#pem-and-der)
 - [Your own multi-byte encoding](#your-own-multi-byte-encoding)
 - [Errors](#errors)
 - [Memory and cost](#memory-and-cost)
-- [Examples](#examples): [base64 and hex](#encode-bytes-as-text), [percent-encoding](#escape-for-a-url), [legacy text](#decode-legacy-text), [a stream in chunks](#decode-a-stream-in-chunks), [DER and PEM](#build-and-read-der)
+- [Examples](#examples): [base64 and hex](#encode-bytes-as-text), [percent-encoding](#escape-for-a-url), [legacy text](#decode-legacy-text), [a stream in chunks](#decode-a-stream-in-chunks), [strict decoding](#find-an-incomplete-character), [DER and PEM](#build-and-read-der)
 - [API](#api)
 
 ## The main pieces
@@ -35,6 +36,7 @@ import std.encoding.cjk
 | Find an encoding by its label | `Lookup` (`cjk.Lookup` for every label) |
 | Decode text | `Encoding.Decode`, `Encoding.DecodeStrict`, `Encoding.DecodeKeepBom` |
 | Decode a stream in chunks | `Encoding.Decoder`, then `Decoder.Push` |
+| Reject malformed text in a stream | `Encoding.StrictDecoder`, then `StrictDecoder.Push` and `StrictDecoder.Finish` |
 | Encode text | `Encoding.Encode` |
 | Name an encoding | `Utf8`, `Utf16Le`, `Utf16Be`, `Windows1252` and the other constants; `Encoding.Name` |
 | Read PEM | `ParsePem`, which returns `PemBlock`s |
@@ -91,6 +93,7 @@ An `Encoding` is one encoding of the Encoding Standard. Each is a named constant
 | `DecodeStrict` | fails with `BadInput` at the unit | its own encoding's mark is removed |
 | `DecodeKeepBom` | as `Decode` | kept, as U+FEFF |
 | `Decoder.Push` | as `Decode` | removed at the stream's start |
+| `StrictDecoder.Push` and `Finish` | as `DecodeStrict`, with an absolute byte offset | removed at the stream's start |
 
 - "Its own encoding's mark" is UTF-8's for `Utf8`, UTF-16LE's for `Utf16Le` and UTF-16BE's for `Utf16Be`. A mark of another encoding is text, and nothing switches encoding.
 - `Utf8.DecodeKeepBom` is the standard's "UTF-8 decode without BOM", which a form body asks for.
@@ -100,6 +103,19 @@ An `Encoding` is one encoding of the Encoding Standard. Each is a named constant
 - `XUserDefined` maps bytes 0x80 to 0xFF to U+F780 to U+F7FF. Neither it nor `Replacement` needs a table.
 
 A `Decoder` decodes one stream that arrives in pieces. What its `Push` calls return, joined, is what `Decode` returns for the joined input, however the input is split. Pass `last` with the final chunk: a unit the stream ends inside of becomes U+FFFD, and the decoder starts a new stream.
+
+## Strict streams
+
+Use `e.StrictDecoder()` to validate a file or a network response as you read it. Every encoding works, including the CJK encodings and `Encoding.Of`. The joined results match `e.DecodeStrict` on the joined input. For `Replacement`, the first nonempty chunk fails at byte zero.
+
+- Pass each chunk to `d.Push(dst, chunk)`. A successful call consumes all of it. The decoder copies at most three unfinished bytes into its own storage and keeps the codec state. An empty chunk is allowed.
+- Call `d.Finish(dst)` at EOF. It checks any unfinished unit. Standard encodings return empty text on success. A custom `Codec` may emit final text. Success resets the decoder, including its offset, for another stream.
+- Both calls return a `str` borrowing the written prefix of `dst`. The rest of `dst` is untouched. Process or copy the text before reusing that buffer. You can reuse the input bytes immediately.
+- Neither call allocates. For a maximum chunk of `n` bytes, a reusable buffer of `3 * (n + 3)` bytes covers every standard encoding. The extra three input bytes allow for a pending prefix. For a custom codec, allow `8 * (n + 3)` bytes for up to two scalars per unit.
+
+`BadInput(offset)` names the first byte of the malformed unit, even if it arrived in a previous chunk. Offsets start at zero and count the original input bytes, including a removed byte order mark. `TooLarge` means the output would exceed `dst` or the total input length would exceed `int`. Either failure leaves the decoder and `dst` unchanged. Retry the entire refused chunk after correcting it or providing more space. After a premature `Finish`, you can still push the missing bytes. A new decoder discards any pending prefix.
+
+The decoder takes no `Io`. If a read is cancelled, resume the reader according to its contract before calling `Push` again. A successful `Push` stays committed if a later write fails. Keep the returned text and retry only the unwritten suffix when the sink tells you how much it accepted. A `Writer` error can leave an unknown prefix written. To withhold all output from a malformed file, stage the results up to a limit as `textkit convert --strict` does.
 
 ## std.encoding.cjk
 
@@ -156,7 +172,7 @@ Every function fails with members of one error set, `encoding.Error`:
 | `BadInput(offset)` | The input is not in the format. `offset` is the first byte that cannot be there, or the input's length when it ends too early |
 | `UnknownLabel` | `Lookup` was given a label the Encoding Standard does not have |
 | `Unsupported` | An encoding this module does not build (the CJK set, from `encoding.Lookup`), or an operation an encoding lacks (`Replacement.Encode`) |
-| `TooLarge` | Output that does not fit where it must go (`Base64DecodeTo`'s `dst`), DER nested past 32 levels, or a DER element of 4 GiB or more |
+| `TooLarge` | Output that exceeds `dst`, a strict stream longer than `int` can count, DER nested past 32 levels, or a DER element of 4 GiB or more |
 
 Functions that allocate add `OutOfMemory`. `FormatPem` fails with the `Writer`'s `WriteError`; if it fails or its task is cancelled part way, the writer may hold part of the block. `encoding.Error` is open, so a `match` on it outside std keeps a `_` arm.
 
@@ -168,7 +184,7 @@ Every function runs in time linear in its input, except `Encode` to a single-byt
 
 ## Examples
 
-Each program below runs as written with `mk run`.
+Each program with a `Main` runs as written with `mk run`.
 
 ### Encode bytes as text
 
@@ -313,6 +329,52 @@ encoding.Lookup: Unsupported
 
 - The decoder holds the unfinished bytes of a character between `Push` calls: at most three bytes, and ISO-2022-JP's mode.
 - `cjk.ShiftJis` names the encoding directly and links only its tables.
+
+### Find an incomplete character
+
+Here a split byte order mark accounts for the first three bytes. The next byte is `A`, so the incomplete unit starts at byte four. After `Finish` reports it, the caller can supply the missing byte.
+
+```mk
+// verdict: ok
+import std.encoding
+
+export Main(sys: &System): encoding.BadInput|encoding.TooLarge|WriteError!void {
+    var d := encoding.Utf8.StrictDecoder()
+    var buf: [8]u8 = [0; 8]
+    for chunk in [b"\xef\xbb", b"\xbfA\xe2", b"\x82"] {
+        piece := try d.Push(mut buf, chunk)
+        try sys.Print("{piece}", (piece))
+    }
+    _ = d.Finish(mut buf) else e {
+        try sys.Print("\n{e}\n", (e))
+    }
+    rest := try d.Push(mut buf, b"\xac")
+    try sys.Print("{rest}\n", (rest))
+    _ = try d.Finish(mut buf)
+}
+```
+
+```text
+$ mk run strict.mk
+A
+BadInput(offset: 4)
+€
+```
+
+The compiler rejects overwriting a buffer while the previous text is still in use.
+
+```mk
+// verdict: reject E0501
+import std.encoding
+
+Reuse(): encoding.BadInput|encoding.TooLarge!int {
+    var d := encoding.Utf8.StrictDecoder()
+    var buf: [8]u8 = [0; 8]
+    held := try d.Push(mut buf, b"old")
+    _ = try d.Push(mut buf, b"new") // <- E0501
+    return held.Len()
+}
+```
 
 ### Build and read DER
 
@@ -858,14 +920,22 @@ export Encoding.Of(codec: Codec): Encoding
 ```
 
 Of is the encoding that codec decodes and encodes. Decode,
-DecodeStrict, Decoder, Encode and Name work on it as on the other
-encodings, except that no byte order mark is removed. O(1); allocates
-nothing. A const may hold one, as std.encoding.cjk's do.
+DecodeStrict, Decoder, StrictDecoder, Encode and Name work on it as on
+the other encodings, except that no byte order mark is removed. O(1),
+no allocation. A const may hold one, as std.encoding.cjk's do.
 
 Decode's bound of three bytes of text for each byte of input holds when
 no unit's scalars take more than three bytes of UTF-8 for each of its
 bytes, as in every encoding of the standard. Encode calls codec.encode
 twice for each scalar. Provisional, as Codec is.
+
+### `Encoding.StrictDecoder`
+
+```
+export Encoding.StrictDecoder(self): StrictDecoder
+```
+
+StrictDecoder starts a strict stream in this encoding. O(1), no allocation.
 
 ### `Error`
 
@@ -1172,6 +1242,49 @@ export const Replacement: Encoding
 Replacement is the WHATWG replacement encoding, which the labels of
 ISO-2022-KR, ISO-2022-CN and the HZ encoding name: any non-empty input
 decodes to one U+FFFD, and nothing encodes.
+
+### `StrictDecoder`
+
+```
+export struct StrictDecoder
+```
+
+StrictDecoder decodes one stream as DecodeStrict does, keeping the codec
+state and at most three bytes of an unfinished unit between calls. It
+borrows neither input nor output. A successful Finish starts a new stream.
+
+### `StrictDecoder.Finish`
+
+```
+export StrictDecoder.Finish(mut self, dst: mut []u8): BadInput|TooLarge!str from dst
+```
+
+- Flows: The result borrows from dst.
+- Errors: BadInput(offset: int), TooLarge
+
+Finish ends this stream and returns any final UTF-8 in the front of dst.
+A standard encoding emits no final text. A Codec can resolve a pending
+unit at end of input. BadInput names the start of an incomplete or
+malformed unit as in Push. TooLarge means the text exceeds dst. Either
+error leaves dst and the decoder unchanged, so more input or a larger
+buffer can be supplied. O(1), no allocation.
+
+### `StrictDecoder.Push`
+
+```
+export StrictDecoder.Push(mut self, dst: mut []u8, chunk: []u8): BadInput|TooLarge!str from dst
+```
+
+- Flows: The result borrows from dst.
+- Errors: BadInput(offset: int), TooLarge
+
+Push accepts chunk and returns the UTF-8 it completes in the front of
+dst. BadInput names the malformed unit's first byte, counted from zero
+in the stream, including any initial byte order mark. TooLarge means
+the text exceeds dst or the stream length would exceed int. Either
+error leaves dst and the decoder unchanged. Retry the whole chunk.
+For standard encodings 3 * (chunk.Len() + 3) bytes always suffice.
+O(chunk.Len() + 1), no allocation.
 
 ### `TooLarge`
 

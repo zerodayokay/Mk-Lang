@@ -124,6 +124,8 @@ An order an operation does not allow is E0706 at the call, never a crash in the 
 
 Nothing in `std.raw` allocates. Every function is O(1) except `Copy`, `Move`, `Fill`, `Compare`, `AtomicCopy` and `AtomicFill`, which are O(n) in the count they are given. `IsLinear` and `HasFree` are constants for each `T`, and `Release` picks `Free` or `Forget` at compile time.
 
+Only declarations marked `noalloc` carry that promise through a call without a body. The pointer and atomic operations used by the runtime to record a typed error carry it. This lets the compiler check a fallible `noalloc` function in development builds with tracing enabled. A call to an unqualified intrinsic can still leave an effect unknown.
+
 ## Examples
 
 Each program below runs as written with `mk run` in a package whose `pkg.mk` lists its module in `unsafe_modules`, as above.
@@ -359,7 +361,7 @@ nothing.
 ### `Addr`
 
 ```
-export Addr[T](p: *T): uint
+export noalloc Addr[T](p: *T): uint
 ```
 
 Addr is p's address as an integer. Safe.
@@ -472,7 +474,7 @@ loop.
 ### `Atomic.Load`
 
 ```
-export Atomic[T].Load(&self): T
+export noalloc Atomic[T].Load(&self): T
 ```
 
 - Flows: The result borrows what self refers to; self is free after the call.
@@ -482,7 +484,7 @@ Load reads the word.
 ### `Atomic.LoadOrd`
 
 ```
-export Atomic[T].LoadOrd(&self, const o: u8): T
+export noalloc Atomic[T].LoadOrd(&self, const o: u8): T
     requires o == 0 || o == 1 || o == 4 || o == 5
 ```
 
@@ -516,7 +518,7 @@ value. T must be an integer.
 ### `Atomic.Store`
 
 ```
-export Atomic[T].Store(&self, x: T)
+export noalloc Atomic[T].Store(&self, x: T)
 ```
 
 Store writes x.
@@ -746,7 +748,7 @@ Needs unsafe.
 ### `FromAddr`
 
 ```
-export FromAddr[T](a: uint): *T
+export noalloc FromAddr[T](a: uint): *T
 ```
 
 FromAddr is the address a as a pointer to T, which may be void. Needs
@@ -772,7 +774,7 @@ IsLinear reports whether T is linear, as a constant for each T. Safe.
 ### `IsNull`
 
 ```
-export IsNull[T](p: *T): bool
+export noalloc IsNull[T](p: *T): bool
 ```
 
 IsNull reports whether p is null. Safe.
@@ -798,7 +800,7 @@ bits and lo its low 64. Safe.
 ### `Null`
 
 ```
-export Null[T](): *T
+export noalloc Null[T](): *T
 ```
 
 Null is the null pointer. Null[void]() is a null *void. Safe.
@@ -806,7 +808,7 @@ Null is the null pointer. Null[void]() is a null *void. Safe.
 ### `Of`
 
 ```
-export Of[T](r: &T): *T
+export noalloc Of[T](r: &T): *T
 ```
 
 Of is r's address as a raw pointer. Safe.
@@ -814,7 +816,7 @@ Of is r's address as a raw pointer. Safe.
 ### `OfMut`
 
 ```
-export OfMut[T](r: mut T): *T
+export noalloc OfMut[T](r: mut T): *T
 ```
 
 OfMut is r's address as a raw pointer to write through. Safe.
@@ -822,7 +824,7 @@ OfMut is r's address as a raw pointer to write through. Safe.
 ### `Offset`
 
 ```
-export Offset[T](p: *T, n: int): *T
+export noalloc Offset[T](p: *T, n: int): *T
 ```
 
 Offset is p moved by n elements of T, n times T's size in bytes; n
@@ -839,7 +841,7 @@ Popcount64 counts x's one bits. Safe.
 ### `PtrCast`
 
 ```
-export PtrCast[T, U](p: *T): *U
+export noalloc PtrCast[T, U](p: *T): *U
 ```
 
 PtrCast is p as a pointer to U, at the same address. T or U may be
@@ -848,7 +850,7 @@ void: PtrCast[T, void](p) is p as C's untyped `void *`. Needs unsafe.
 ### `Read`
 
 ```
-export Read[T](p: *T): T
+export noalloc Read[T](p: *T): T
 ```
 
 - Flows: The result borrows from p.

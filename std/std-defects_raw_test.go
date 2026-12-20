@@ -27,8 +27,8 @@ func TestRawParagraphNamesEveryExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	funcRe := regexp.MustCompile(`(?m)^export ([A-Z]\w*)(?:\[[^\]]*\])?\(`)
-	methodRe := regexp.MustCompile(`(?m)^export Atomic\[T\]\.([A-Z]\w*)\(`)
+	funcRe := regexp.MustCompile(`(?m)^export (?:noalloc )?([A-Z]\w*)(?:\[[^\]]*\])?\(`)
+	methodRe := regexp.MustCompile(`(?m)^export (?:noalloc )?Atomic\[T\]\.([A-Z]\w*)\(`)
 	var funcs, methods []string
 	for _, m := range funcRe.FindAllStringSubmatch(string(src), -1) {
 		funcs = append(funcs, m[1])

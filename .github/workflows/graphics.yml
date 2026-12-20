@@ -302,9 +302,30 @@ jobs:
 
       - name: Install Intel macOS Vulkan dependencies
         run: |
-          brew install glfw vulkan-loader
-          echo "DYLD_LIBRARY_PATH=$(brew --prefix glfw)/lib:$(brew --prefix vulkan-loader)/lib" >> "$GITHUB_ENV"
+          # A source install of vulkan-loader can rebuild CMake before it
+          # starts on the loader. Use the runner's CMake and matching headers.
+          brew install glfw
           cd "$RUNNER_TEMP"
+          sdk=vulkan-sdk-1.4.363.0
+          prefix="$RUNNER_TEMP/vulkan"
+          for part in Headers Loader; do
+            curl -fsSL --retry 3 -o "$part.tar.gz" \
+              "https://github.com/KhronosGroup/Vulkan-$part/archive/refs/tags/$sdk.tar.gz"
+          done
+          echo '4a078be12bef21cfebc09d878b77a63cff9d68f899254a0b00d0e37ef73e7f7e  Headers.tar.gz' | shasum -a 256 -c -
+          echo '941eff558fc74f248745fb7df367640cf89a8457f216dae498a74ae14b6ba6f7  Loader.tar.gz' | shasum -a 256 -c -
+          for part in Headers Loader; do
+            mkdir "$part"
+            tar -xzf "$part.tar.gz" -C "$part" --strip-components 1
+          done
+          cmake -S Headers -B headers-build -DCMAKE_INSTALL_PREFIX="$prefix" \
+            -DVULKAN_HEADERS_ENABLE_TESTS=OFF -DVULKAN_HEADERS_ENABLE_MODULE=OFF
+          cmake --install headers-build
+          cmake -S Loader -B loader-build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$prefix/lib"
+          cmake --build loader-build --target vulkan --parallel 2
+          lipo "$prefix/lib/libvulkan.1.dylib" -verify_arch x86_64
+          echo "DYLD_LIBRARY_PATH=$(brew --prefix glfw)/lib:$prefix/lib" >> "$GITHUB_ENV"
           curl -fsSL --retry 3 -o MoltenVK-macos.tar https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar
           echo 'f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e  MoltenVK-macos.tar' | shasum -a 256 -c -
           dir=MoltenVK/MoltenVK/dynamic/dylib/macOS

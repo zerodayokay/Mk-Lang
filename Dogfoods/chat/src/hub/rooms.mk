@@ -8,6 +8,7 @@
 // How: Plain fixed-size structs: each room holds a bit per member slot, so the
 // whole table lives inline behind one lock and allocates nothing.
 
+import std.coll
 import src.proto
 
 /// Why a room or nick change was refused.
@@ -43,17 +44,13 @@ export Room.Has(&self, slot: int): bool {
     return self.members[slot / 64] & (Cast[u64](1) << Cast[u64](slot % 64)) != 0
 }
 
-/// The first member slot after `after`, or `none`. O(clients / 64).
+/// The first member slot after `after`, or `none`. Start at -1. Panics for
+/// smaller values. O(words scanned). Allocates nothing.
 export Room.NextMember(&self, after: int): ?int {
-    for s in after + 1..MaxClients {
-        if self.members[s / 64] == 0 {
-            continue
-        }
-        if self.Has(s) {
-            return some(s)
-        }
+    if after >= MaxClients - 1 {
+        return none
     }
-    return none
+    return coll.NextSetBit(self.members[..], MaxClients, after + 1)
 }
 
 Room.SetTopic(mut self, text: str) {

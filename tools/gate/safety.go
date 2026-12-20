@@ -214,17 +214,17 @@ func (g *gate) untrustedStep() {
 		return
 	}
 	s := g.newStep(name)
-	judgeUntrusted(s, g.tier, g.fuzzFound, g.fuzzPassed)
+	judgeUntrusted(s, g.tier, g.selected, g.fuzzFound, g.fuzzPassed)
 }
 
 // judgeUntrusted is untrustedStep's judgement over found (the targets the
 // fuzz step listed, "pkg name") and passed (the targets it ran: whether
 // each passed).
-func judgeUntrusted(s *Step, tier string, found []string, passed map[string]bool) {
+func judgeUntrusted(s *Step, tier string, selected func(string) bool, found []string, passed map[string]bool) {
 	strict := tier != "quick"
 	owed, ran := 0, 0
 	for _, e := range untrusted {
-		if len(e.targets) == 0 {
+		if len(e.targets) == 0 && selected(untrustedPkg) {
 			owed++
 			msg := fmt.Sprintf("%s: no fuzz target yet (owed by %s, or the unit is cut and this row goes with it)", e.entry, e.owner)
 			if strict {
@@ -235,6 +235,9 @@ func judgeUntrusted(s *Step, tier string, found []string, passed map[string]bool
 			continue
 		}
 		for _, t := range e.targets {
+			if !selected(untrustedPkgOf(t)) {
+				continue
+			}
 			key := untrustedPkgOf(t) + " " + t
 			ok, didRun := passed[key]
 			switch {

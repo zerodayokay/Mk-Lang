@@ -89,18 +89,6 @@ SetTake[T: Ord](t: mut Tree[T, [0]u8], x: &T): ?T {
     return some(k)
 }
 
-// SetLast is the greatest member's place; null when t is empty.
-SetLast[T](t: &Tree[T, [0]u8]): BtPos[T, [0]u8] {
-    var n := t.root
-    if raw.IsNull(n) {
-        return BtPos[T, [0]u8](node: n, idx: 0)
-    }
-    for !BtIsLeaf(n) {
-        n = BtEdge(n, BtLen(n))
-    }
-    return BtPos[T, [0]u8](node: n, idx: BtLen(n) - 1)
-}
-
 // SetAt is the member at p, which is not null. `from t` as for TreeGet.
 SetAt[T](t: &Tree[T, [0]u8], p: BtPos[T, [0]u8]): &T from t {
     return SlotRef(BtKeys(p.node), p.idx)
@@ -115,14 +103,14 @@ SetFirst[T](t: &Tree[T, [0]u8]): ?&T from t {
 }
 
 SetLastRef[T](t: &Tree[T, [0]u8]): ?&T from t {
-    p := SetLast(t)
+    p := TreeLast(t)
     if raw.IsNull(p.node) {
         return none
     }
     return some(SetAt(t, p))
 }
 
-SetIter[T](t: &Tree[T, [0]u8]): BTreeSetIter[T] {
+SetWalk[T](t: &Tree[T, [0]u8]): BTreeSetIter[T] {
     s := TreeFirst(t)
     z := raw.Null[BtNode[T, [0]u8]]()
     return BTreeSetIter[T](tree: t, node: s.node, idx: 0, end: z, eidx: 0)
@@ -130,12 +118,7 @@ SetIter[T](t: &Tree[T, [0]u8]): BTreeSetIter[T] {
 
 // [lo, hi): empty unless lo < hi.
 SetRange[T: Ord](t: &Tree[T, [0]u8], lo: &T, hi: &T): BTreeSetIter[T] from t {
-    z := raw.Null[BtNode[T, [0]u8]]()
-    if !lo.Less(hi) {
-        return BTreeSetIter[T](tree: t, node: z, idx: 0, end: z, eidx: 0)
-    }
-    s := TreeLower(t, lo)
-    e := TreeLower(t, hi)
+    (start: s, end: e) := TreeSpan(t, Bound.Included(key: lo), Bound.Excluded(key: hi))
     return BTreeSetIter[T](tree: t, node: s.node, idx: s.idx, end: e.node, eidx: e.idx)
 }
 
@@ -222,7 +205,7 @@ export BTreeSet[T].Add(mut self, x: T into self): OutOfMemory!bool {
             fail OutOfMemory
         }
     }
-    TreeInsert(mut self.t, at.node, at.idx, x, BsNone())
+    _ = TreeInsert(mut self.t, at.node, at.idx, x, BsNone())
     return true
 }
 
@@ -264,7 +247,7 @@ export BTreeSet[T].Last(&self): ?&T from self {
 /// Every member in ascending order. O(log n) to start, O(1) amortized a
 /// step.
 export BTreeSet[T].Iter(&self): BTreeSetIter[T] {
-    return SetIter(&self.t)
+    return SetWalk(&self.t)
 }
 
 /// The members x with lo <= x < hi in ascending order. Empty unless

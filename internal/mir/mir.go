@@ -276,7 +276,8 @@ const (
 	CastChecked
 	// CastTrunc is Trunc[T](x): keeps the low bits.
 	CastTrunc
-	// CastWidenErrors is a subset error set to a superset: the code is kept.
+	// CastWidenErrors widens an error set or a whole result. It keeps
+	// the error code and the success type of a result.
 	CastWidenErrors
 	// CastNarrow is the no-op retyping inside an if T is X branch.
 	CastNarrow

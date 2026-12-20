@@ -742,6 +742,12 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
                 skip_sync = true
                 continue
             }
+            if bound_val >= -910 && bound_val <= -901 {
+                if !MockResult(io, &msg_a, &s, bound_val, res_fmt0) {
+                    return
+                }
+                continue
+            }
             // Send 1 DataRow matching bound_ncols (1 or 2 columns).
             var dr := List[u8].New(&msg_a)
             var nc: [2]u8 = [0, Trunc[u8](bound_ncols)]

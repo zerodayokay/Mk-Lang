@@ -34,7 +34,7 @@ Every command reads the files it is given in order, or standard input when there
 | `width` | Each line's width in terminal columns; `--max` only the widest; `--clusters` shows the grapheme clusters in UAX 29's notation (`÷ 0065 × 0301 ÷`) |
 | `columns` | Lines up separated fields (`--separator`, a tab by default) into columns by display width, so CJK and combining text align |
 | `sort` | Stable sort by the line or a field (`--key`, `--separator`), folded (`--fold`) or numeric (`--numeric`); `--reverse`, `--unique`, `--zero` for NUL-ended records, `--memory` to bound the bytes held |
-| `uniq` | Drops adjacent repeats, or every repeat with `--global`; `--count`, `--repeated`, `--single`, `--fold`, `--key` |
+| `uniq` | Drops adjacent repeats, or every repeat with `--global`, keeping first occurrences in order. Supports `--count`, `--repeated`, `--single`, `--fold`, `--key`, `--separator` and `--zero` |
 | `wc` | Lines, words, scalars (`--chars`), bytes, grapheme clusters and the widest line |
 | `grep` | Lines that match a regular expression (RE2 syntax), with `--ignore-case`, `--invert`, `--count`, `--line-number`, `--only`, `--group`, `--replace`, `--fixed` and `--flush` |
 | `utf16` | `encode` and `decode` between UTF-8 and UTF-16, little- or big-endian, with or without a byte order mark, or as hex code units |
@@ -54,8 +54,10 @@ Its expected outputs are the sources' own columns, break marks, names and mappin
 
 ## Design
 
-- Lines of any length are read in chunks with `Reader.Read` and checked as UTF-8 as they arrive, so an invalid byte is reported with its line number after the lines before it are written. Records ended by a byte come from `Reader.Until`, joined across reads.
-- Each line is processed in a scratch arena reset after it, so memory stays at the longest line; `sort --memory` bounds the whole input with a `mem.Fixed` budget.
+- `LineSource` reads chunks with `Reader.Read` and checks UTF-8 as it arrives. It reports an invalid byte with its line number after returning the preceding lines. Newline searches resume at the first unsearched byte, and the reader compacts the unfinished line only before a refill. This keeps the work linear even when a long line arrives one byte at a time. Records ended by a byte come from `Reader.Until`, joined across reads.
+- Processing a line uses a scratch arena reset after each line. Its space depends on the longest line. `sort --memory` bounds the whole input with a `mem.Fixed` budget.
+- `uniq` reuses one file reader buffer across paths. Its chunk and unfinished line or NUL record live in a separate arena for the current input. Returning from that input releases the arena, including on a read error, cancellation or allocation failure. Adjacent mode keeps the current run across file boundaries.
+- `uniq --global` probes a keyed `coll.IndexMap[str, Seen]` with a line or field. A hit increments its count. A miss retains the first spelling and inserts the group at the end. An unfolded key borrows that spelling. A folded key gets its own copy. The map iterates in input order regardless of the fresh hash key chosen for the run. Retained storage grows with distinct keys and their first lines, plus the command arguments and shared reader buffer. A failed insertion publishes no group. Any spelling copied before a failure stays in the command arena until exit.
 - Normalization, folding, width and segmentation come from `std.text`; `grep` compiles with `std.regex`; `convert` streams through `std.encoding`'s decoders a piece at a time.
 - One `ForEach` drives every command over its inputs and keeps the worst exit status.
 
@@ -63,7 +65,8 @@ Its expected outputs are the sources' own columns, break marks, names and mappin
 
 - `grep` reads lines with `Reader.Line`, so a line is bounded by the read buffer.
 - `convert` handles the single-byte encodings, UTF-8, UTF-16 and the replacement and x-user-defined encodings; multi-byte CJK encodings are refused.
-- Whole-input commands stop at `--limit` bytes.
+- Whole-input commands accept exactly `--limit` bytes and probe for EOF. They retain the input length in the destination arena. The reader releases temporary segments before it returns, even on a failure.
+- `convert --strict` counts input bytes across files. It checks each chunk with `StrictDecoder` and retains the decoded text of the current file until validation succeeds. On malformed input it reports a byte offset from the start of that file, emits none of its text and continues with the next file. Output encoding and writes can still fail after a prefix.
 
 ## Tests
 
@@ -80,9 +83,9 @@ System.Stderr(&self): Writer
 System.Print[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void
 System.PrintErr[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void
 System.Stdin(&self): Reader
-str.Len(self): int
+nosuspend noalloc noblock nopanic nocallback nocollect str.Len(self): int
 str.Byte(self, i: int): u8
-str.AsBytes(self): []u8
+nosuspend noalloc noblock nopanic nocallback nocollect str.AsBytes(self): []u8
 str.Find(self, sub: str): ?int
 str.Has(self, sub: str): bool
 str.StartsWith(self, prefix: str): bool
@@ -103,13 +106,13 @@ Words.Next(mut self): ?str from self.text
 Scalars.Next(mut self): ?char
 Slice[T].SortStable(mut self, a: &Alloc, const less: fn(&T, &T): bool): OutOfMemory!void
 Slice[T].SortStableInPlace(mut self, const less: fn(&T, &T): bool)
-Slice[T].Search[K](&self, key: &K, const less: fn(&T, &K): bool): int
+Arena.NewIn(a: &Alloc): OutOfMemory!Arena from a
 List[T].New(a: &Arena): List[T]
 List[T].Push(mut self, x: T into self): OutOfMemory!void
 List[T].Len(&self): int
 List[T].Clear(mut self)
-List[T].Insert(mut self, i: int, x: T into self): OutOfMemory!void
 List[T].Done(self): mut []T
+HashKey.New(io: Io): Canceled!HashKey
 Text.New(a: &Arena): Text
 Text.Push(mut self, s: str): OutOfMemory!void
 Text.PushChar(mut self, c: char): OutOfMemory!void
@@ -141,6 +144,7 @@ Writer.Bytes(mut self, b: []u8): WriteError!void
 Writer.Flush(mut self): WriteError!void
 Reader.Read(mut self, buf: mut []u8): ReadError!int
 Reader.ReadAll(mut self, buf: mut []u8): ReadError!int
+Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemory!?[]u8 from a
 Reader.Line(mut self, a: &Arena): ReadError|OutOfMemory!?str from a
 Reader.Until(mut self, delim: u8, buf: mut []u8): ReadError!int
 interface Format {
@@ -156,6 +160,14 @@ File.Abandon(self)
 // std.mem
 Fixed.New(buf: mut []u8): Fixed
 Fixed.Alloc(&self): &Alloc from self
+// std.coll
+IndexMap[K, V].New(a: &Arena): IndexMap[K, V]
+IndexMap[K, V].NewKeyed(a: &Arena, key: HashKey): IndexMap[K, V]
+IndexMap[K, V].Entry(mut self, k: &K): IndexMapEntry[K, V] from self, k
+IndexMapEntry[K, V].Value(mut self): ?mut V from self
+IndexMapEntry[K, V].Insert(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
+IndexMap[K, V].Iter(&self): IndexMapIter[K, V]
+IndexMapIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.t
 // std.text
 *
 // std.regex. Regex and Error below are regex.Regex and regex.Error
@@ -174,7 +186,7 @@ error Missing(field: int)
 error Invalid(arg: int)
 type Error = Unknown | Missing | Invalid | OutOfMemory
 cli.Args(g: mut Gen, t: Type)
-// std.encoding. Encoding, Decoder and Error below are encoding.Encoding, encoding.Decoder and encoding.Error
+// std.encoding. Encoding, Decoder, StrictDecoder and Error below belong to encoding.
 error BadInput(offset: int)
 error UnknownLabel
 error Unsupported
@@ -185,10 +197,12 @@ encoding.HexEncode(a: &Arena, data: []u8): OutOfMemory!str from a
 encoding.Lookup(label: str): encoding.UnknownLabel|encoding.Unsupported!Encoding
 Encoding.Name(self): str
 Encoding.Decode(self, a: &Arena, bytes: []u8): OutOfMemory!str from a
-Encoding.DecodeStrict(self, a: &Arena, bytes: []u8): encoding.BadInput|OutOfMemory!str from a
 Encoding.Encode(self, a: &Arena, s: str): encoding.BadInput|encoding.Unsupported|OutOfMemory![]u8 from a
 Encoding.Decoder(self): Decoder
 Decoder.Push(mut self, a: &Arena, chunk: []u8, last: bool): OutOfMemory!str from a
+Encoding.StrictDecoder(self): StrictDecoder
+StrictDecoder.Push(mut self, dst: mut []u8, chunk: []u8): encoding.BadInput|encoding.TooLarge!str from dst
+StrictDecoder.Finish(mut self, dst: mut []u8): encoding.BadInput|encoding.TooLarge!str from dst
 // std.json, for the case generator. DomValue and Error below are json.DomValue and json.Error
 error Mismatch(offset: int)
 type Error = Syntax | Mismatch | Depth | DuplicateKey | TooManyKeys | UnknownKey | OutOfMemory

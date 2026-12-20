@@ -11,6 +11,7 @@
 // allocates solely in the caller's &Arena. Connection dialing and startup
 // authentication live in handshake.mk.
 
+import std.binary
 import std.time
 
 // OwnedNotification stores an async NotificationResponse on the connection Heap.
@@ -353,6 +354,35 @@ ParseRowDesc(a: &Arena, body: []u8, max_cols: int): Error![]ColDesc from a {
     return cols.Done()[..]
 }
 
+// ReadField and SkipDataRow follow the same framing as AppendDataRow.
+// Rows beyond the first still have to be well formed.
+ReadField(cur: mut binary.Cursor): Error!?[]u8 from cur.data {
+    size := cur.I32() else fail Protocol(detail: "truncated DataRow cell length")
+    if size == -1 {
+        return none
+    }
+    field := cur.Take(int(size)) else fail Protocol(detail: "invalid DataRow cell length")
+    return some(field)
+}
+
+CheckCount(body: []u8, n: int, max_cols: int): Error!void {
+    count := binary.Big.I16(body, 0) else fail Protocol(detail: "truncated DataRow")
+    if n > max_cols || n < 0 || int(count) != n {
+        fail Protocol(detail: "DataRow column count mismatch")
+    }
+}
+
+SkipDataRow(body: []u8, n: int, max_cols: int): Error!void {
+    try CheckCount(body, n, max_cols)
+    var cur := binary.Cursor.New(body[2..], binary.Big)
+    for _ in 0..n {
+        _ = try ReadField(mut cur)
+    }
+    if cur.Remaining() != 0 {
+        fail Protocol(detail: "trailing DataRow bytes")
+    }
+}
+
 // AppendDataRow copies body once into a and appends ncols ?[]u8 cell views to cells.
 AppendDataRow(
     a: &Arena into cells,
@@ -361,32 +391,15 @@ AppendDataRow(
     max_cols: int,
     cells: mut List[?[]u8],
 ): Error!void {
-    if body.Len() < 2 {
-        fail Protocol(detail: "truncated DataRow")
-    }
-    ncols := int(GetBeI16(body, 0))
-    if ncols < 0 || ncols > max_cols || ncols != expected_cols {
-        fail Protocol(detail: "DataRow column count mismatch")
-    }
+    try CheckCount(body, expected_cols, max_cols)
     copy := try a.BytesUninit(body.Len())
     copy.CopyFrom(body)
-    buf := copy[..]
-    var pos := 2
-    for _ in 0..ncols {
-        if pos + 4 > buf.Len() {
-            fail Protocol(detail: "truncated DataRow cell length")
-        }
-        flen := int(GetBeI32(buf, pos))
-        pos += 4
-        if flen == -1 {
-            try cells.Push(none)
-        } else {
-            if flen < 0 || pos + flen > buf.Len() {
-                fail Protocol(detail: "invalid DataRow cell length")
-            }
-            try cells.Push(some(buf[pos..pos + flen]))
-            pos += flen
-        }
+    var cur := binary.Cursor.New(copy[2..], binary.Big)
+    for _ in 0..expected_cols {
+        try cells.Push(try ReadField(mut cur))
+    }
+    if cur.Remaining() != 0 {
+        fail Protocol(detail: "trailing DataRow bytes")
     }
 }
 
@@ -462,15 +475,16 @@ export Conn.ExecSimple(mut self, a: &Arena, io: Io, sql: str): Error!ExecTag fro
     }
 }
 
-// RunExtended executes an Extended Query using the LRU statement cache.
-Conn.RunExtended(
+// StartExtended sends one execution and consumes the description up to
+// BindComplete. The caller must keep reading through ReadyForQuery.
+Conn.StartExtended(
     mut self,
     a: &Arena,
     io: Io,
     sql: str,
     params: []Param,
     want_rows: bool,
-): Error!Rows from a {
+): Error![]ColDesc from a {
     if self.tainted {
         fail Closed
     }
@@ -535,93 +549,112 @@ Conn.RunExtended(
     }
 
     var cols := cols_list.Done()[..]
-    var cells := List[?[]u8].New(a)
-    var num_rows := 0
-    var tag := ExecTag(tag: "", rows_affected: 0)
-    var saved_err: ?Error = none
     var parse_ok := !parse_sent
     max_cols := self.limits.max_columns
-
     for {
-        (tag: mtag, body) := try self.NextMsg(io)
-        if mtag == b'1' {
+        (tag, body) := try self.NextMsg(io)
+        if tag == b'1' {
             parse_ok = true
-        } else if mtag == b'2' || mtag == b'3' || mtag == b't' || mtag == b'n' || mtag == b'I' {
-            if mtag == b'n' && stmt_name.Len() > 0 && !is_hit {
-                var empty_cols: [0]ColDesc = []
-                try self.stmt_cache.SetColsByName(alloc, stmt_name, &empty_cols)
+        } else if tag == b'2' {
+            if !parse_ok || body.Len() != 0 {
+                fail Protocol(detail: "invalid BindComplete")
             }
-        } else if mtag == b'T' {
-            cols = try ParseRowDesc(a, body, max_cols)
+            return cols
+        } else if tag == b'3' || tag == b't' {
+            continue
+        } else if tag == b'n' || tag == b'T' {
+            if tag == b'T' {
+                cols = try ParseRowDesc(a, body, max_cols)
+            }
             if stmt_name.Len() > 0 && !is_hit {
                 try self.stmt_cache.SetColsByName(alloc, stmt_name, cols)
             }
-        } else if mtag == b'D' {
-            if want_rows {
-                try AppendDataRow(a, body, cols.Len(), max_cols, mut cells)
-                num_rows += 1
-            }
-        } else if mtag == b'C' {
-            var pos := 0
-            raw_tag := try ReadCStr(body, mut pos)
-            tag = ParseExecTag(try a.Dup(raw_tag))
-        } else if mtag == b'E' {
-            if saved_err.IsNone() {
-                saved_err = some(ParseServerError(body))
-            }
-        } else if mtag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
-            status := body[0]
-            self.tx_status = status
-            if parse_sent && !parse_ok && stmt_name.Len() > 0 {
+        } else if tag == b'E' {
+            err := ParseServerError(body)
+            if !parse_ok && stmt_name.Len() > 0 {
                 self.stmt_cache.RemoveByName(alloc, stmt_name)
             }
-            self.tainted = false
-            if e := saved_err {
-                fail e
+            try self.DrainUntilReady(io)
+            fail err
+        } else {
+            fail Protocol(detail: "expected BindComplete")
+        }
+    }
+}
+
+enum Retain {
+    Tag
+    First
+    All
+}
+
+// QueryOne and QueryOpt need only one copy, even if the server sends
+// millions of rows. Keep reading to observe errors and recover the session.
+Conn.RunExtended(
+    mut self,
+    a: &Arena,
+    io: Io,
+    sql: str,
+    params: []Param,
+    retain: Retain,
+): Error!Rows from a {
+    cols := try self.StartExtended(a, io, sql, params, retain != Retain.Tag)
+    var cells := List[?[]u8].New(a)
+    var num_rows := 0
+    max_cols := self.limits.max_columns
+    for {
+        (body, tag) := try self.ResultPart(io)
+        if row := body {
+            if retain == Retain.Tag {
+                continue
             }
-            return Rows(cols, cells: cells.Done()[..], num_rows, tag)
+            if retain == Retain.First && num_rows > 0 {
+                try SkipDataRow(row, cols.Len(), max_cols)
+                num_rows = 2
+            } else {
+                try AppendDataRow(a, row, cols.Len(), max_cols, mut cells)
+                num_rows += 1
+            }
+        } else {
+            completion := ParseExecTag(try a.Dup(tag))
+            try self.EndResult(io)
+            if retain == Retain.First && num_rows == 2 {
+                fail TooManyRows
+            }
+            return Rows(cols, cells: cells.Done()[..], num_rows, tag: completion)
         }
     }
 }
 
 /// Executes a parameterized SQL command via Extended Query Protocol + LRU cache.
 export Conn.Exec(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!ExecTag from a {
-    rows := try self.RunExtended(a, io, sql, params, false)
+    rows := try self.RunExtended(a, io, sql, params, Retain.Tag)
     return rows.tag
 }
 
 /// Executes a parameterized SQL query via Extended Query Protocol + LRU cache.
 export Conn.Query(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!Rows from a {
-    return try self.RunExtended(a, io, sql, params, true)
+    return try self.RunExtended(a, io, sql, params, Retain.All)
 }
 
 /// Executes a parameterized SQL query expecting exactly one row.
-/// Fails with NoRows if 0 rows or TooManyRows if >1 rows.
+/// Reads through ReadyForQuery, retaining descriptors and at most one row
+/// in a. NoRows for zero rows or TooManyRows for more than one. A late
+/// server error takes precedence. Work is linear in the complete result.
 export Conn.QueryOne(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!Row from a {
-    rows := try self.Query(a, io, sql, params)
-    if rows.num_rows == 0 {
-        fail NoRows
-    }
-    if rows.num_rows > 1 {
-        fail TooManyRows
-    }
-    return Row(cols: rows.cols, cells: rows.cells[0..rows.cols.Len()])
+    row := try self.QueryOpt(a, io, sql, params) else fail NoRows
+    return row
 }
 
 /// Executes a parameterized SQL query expecting zero or one row.
-/// Fails with TooManyRows if >1 rows.
+/// Checks every row but retains at most one. A synchronized server error
+/// takes precedence over TooManyRows. The returned data borrows a.
 export Conn.QueryOpt(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!?Row from a {
-    rows := try self.Query(a, io, sql, params)
+    rows := try self.RunExtended(a, io, sql, params, Retain.First)
     if rows.num_rows == 0 {
         return none
     }
-    if rows.num_rows > 1 {
-        fail TooManyRows
-    }
-    return some(Row(cols: rows.cols, cells: rows.cells[0..rows.cols.Len()]))
+    return some(Row(cols: rows.cols, cells: rows.cells))
 }
 
 /// Explicitly prepares a named statement on the server and describes its result columns.
@@ -966,11 +999,7 @@ export CancelToken.Cancel(&self, h: &Heap, io: Io): Error!void {
     var a := try Arena.New(h)
     defer a.Free()
     c := try DialTarget(&a, io, self.HostStr(), self.port, self.timeout)
-    var pkt: [16]u8 = [0; 16]
-    PutBe32(mut pkt[..], 0, 16)
-    PutBe32(mut pkt[..], 4, PgCancelRequestCode)
-    PutBe32(mut pkt[..], 8, Trunc[u32](self.backend_pid))
-    PutBe32(mut pkt[..], 12, Trunc[u32](self.secret_key))
+    pkt := CancelPacket(self.backend_pid, self.secret_key)
     c.WriteAll(io, &pkt) else e {
         c.Abandon()
         fail e

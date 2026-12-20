@@ -86,11 +86,15 @@ func modShort(mod string) string {
 	return mod[strings.LastIndex(mod, ".")+1:]
 }
 
+// Effects qualify a signature, but the receiver and function name start
+// after them. A contextual word followed by "(" is itself the name.
+var effectPrefix = regexp.MustCompile("^(?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects) )+")
+
 // itemHead is the declared name of a one-line item: "Box[T].New" gives
 // receiver "Box", name "New"; "fs.Rename" gives receiver "fs"; "Print[A...]"
 // gives receiver "", name "Print"; "error Os(..)" gives "Os".
 func itemHead(text string) (recv, name string) {
-	s := text
+	s := effectPrefix.ReplaceAllString(text, "")
 	// A const's name ends at its type's colon, so
 	// `const Relaxed: Order = Order(v: 0)` is the item Relaxed.
 	for _, kw := range []string{"error ", "type ", "const "} {
@@ -264,6 +268,22 @@ func parseReferenceAPI(t *testing.T) []apiItem {
 	return items
 }
 
+// Effect guarantees belong in the matched signature and must not become
+// part of the receiver that identifies a method in the public-name budget.
+func TestAPIItemHead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ text, recv, name string }{
+		{"nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int", "Slice", "Len"},
+		{"nosuspend noalloc Outcome[T, E].Take(self): Completion[T, E] from self", "Outcome", "Take"},
+		{"collects Trace()", "", "Trace"},
+		{"noalloc()", "", "noalloc"},
+	} {
+		if recv, name := itemHead(tc.text); recv != tc.recv || name != tc.name {
+			t.Errorf("itemHead(%q) = (%q, %q), want (%q, %q)", tc.text, recv, name, tc.recv, tc.name)
+		}
+	}
+}
+
 // TestAPIRouting: the router alone, on the reference as on disk.
 func TestAPIRouting(t *testing.T) {
 	t.Parallel()
@@ -333,9 +353,90 @@ func moduleDir(mod string) string {
 	return strings.ReplaceAll(strings.TrimPrefix(mod, "std."), ".", "/")
 }
 
+// A declaration can wrap in the receiver, parameters, result type or
+// trailing requires clauses. Keep every clause and drop the layout-only
+// commas and spaces the formatter introduces when it wraps a list.
+var signatureLayout = strings.NewReplacer(
+	"( ", "(", "[ ", "[", ", )", ")", ",)", ")", ", ]", "]", ",]", "]", " )", ")", " ]", "]",
+)
+
+// Protect literal contents before counting delimiters or normalizing
+// whitespace. Quotes inside a line comment are never part of a header.
+var headerToken = regexp.MustCompile(`//.*|"""|r"[^"]*"|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'`)
+
+func declarationHeader(lines []string, start int) (string, int) {
+	var code strings.Builder
+	var literals []string
+	i := start
+	depth := 0
+	for {
+		line := lines[i]
+		for {
+			before, token := line, ""
+			if loc := headerToken.FindStringIndex(line); loc != nil {
+				before, token, line = line[:loc[0]], line[loc[0]:loc[1]], line[loc[1]:]
+			}
+			code.WriteString(before)
+			depth += strings.Count(before, "(") + strings.Count(before, "[") -
+				strings.Count(before, ")") - strings.Count(before, "]")
+			if token == "" || strings.HasPrefix(token, "//") {
+				break
+			}
+			if token == `"""` {
+				// The closing delimiter starts a line after indentation.
+				var block strings.Builder
+				block.WriteString(token)
+				for i+1 < len(lines) {
+					i++
+					block.WriteByte('\n')
+					if rest, ok := strings.CutPrefix(strings.TrimLeft(lines[i], " \t"), token); ok {
+						block.WriteString(strings.TrimSuffix(lines[i], rest))
+						line = rest
+						break
+					}
+					block.WriteString(lines[i])
+				}
+				token = block.String()
+			}
+			literals = append(literals, token)
+			code.WriteByte(0) // cannot occur in Mk source outside a literal
+		}
+		if i+1 == len(lines) || depth <= 0 && !strings.HasPrefix(strings.TrimSpace(lines[i+1]), "requires ") {
+			break
+		}
+		i++
+		code.WriteByte(' ')
+	}
+	s := signatureLayout.Replace(strings.Join(strings.Fields(code.String()), " "))
+	if len(literals) == 0 {
+		return s, i
+	}
+	var header strings.Builder
+	for _, literal := range literals {
+		before, rest, _ := strings.Cut(s, "\x00")
+		header.WriteString(before)
+		header.WriteString(literal)
+		s = rest
+	}
+	header.WriteString(s)
+	return header.String(), i
+}
+
+func TestAPIDeclarationHeader(t *testing.T) {
+	t.Parallel()
+	lines := []string{
+		"export Vec[", "    T,", "    N,", "].With(",
+		"    self,", "    x: Call[", "        fn(int): T,", "    ],", "): Vec[",
+		"    T,", "    N,", "] requires N > 0", "    requires N < 8 {", "    return self",
+	}
+	want := "export Vec[T, N].With(self, x: Call[fn(int): T]): Vec[T, N] requires N > 0 requires N < 8 {"
+	if got, last := declarationHeader(lines, 0); got != want || last != len(lines)-2 {
+		t.Errorf("header %q through line %d, want %q through line %d", got, last, want, len(lines)-2)
+	}
+}
+
 // moduleDecls reads every non-test .mk file of the module's directory and
-// returns its top-level exports. A signature that continues over lines
-// (unbalanced parentheses) is joined.
+// returns its top-level exports.
 func moduleDecls(t *testing.T, mod string) []stdDecl {
 	t.Helper()
 	dir := moduleDir(mod)
@@ -356,18 +457,12 @@ func moduleDecls(t *testing.T, mod string) []stdDecl {
 			if !strings.HasPrefix(l, "export ") {
 				continue
 			}
-			s := lineComment.ReplaceAllString(l, "")
-			for strings.Count(s, "(") > strings.Count(s, ")") && i+1 < len(lines) {
-				i++
-				s += " " + strings.TrimSpace(lineComment.ReplaceAllString(lines[i], ""))
-			}
-			s = strings.Join(strings.Fields(strings.TrimPrefix(s, "export ")), " ")
+			s, last := declarationHeader(lines, i)
+			i = last
+			s = strings.TrimPrefix(s, "export ")
 			// The reference marks an open set with a comment, std with the word
 			// open, so the word is not part of the line compared.
 			s = strings.TrimPrefix(s, "open ")
-			s = strings.ReplaceAll(s, "( ", "(")
-			s = strings.ReplaceAll(s, ", )", ")")
-			s = strings.ReplaceAll(s, ",)", ")")
 			d := stdDecl{file: file}
 			switch {
 			case strings.HasSuffix(s, " {}"):
@@ -436,15 +531,9 @@ func implMethodDecls(t *testing.T, mod string) []stdDecl {
 				if h == "" || !strings.Contains(h, "(") || h[0] < 'A' || h[0] > 'Z' {
 					continue
 				}
-				for strings.Count(h, "(") > strings.Count(h, ")") && i+1 < len(lines) {
-					i++
-					h += " " + strings.TrimSpace(lineComment.ReplaceAllString(lines[i], ""))
-				}
-				h = strings.TrimSuffix(strings.TrimSpace(h), "{")
-				h = strings.Join(strings.Fields(h), " ")
-				h = strings.ReplaceAll(h, "( ", "(")
-				h = strings.ReplaceAll(h, ", )", ")")
-				h = strings.ReplaceAll(h, ",)", ")")
+				h, last := declarationHeader(lines, i)
+				i = last
+				h = strings.TrimSuffix(h, " {")
 				out = append(out, stdDecl{text: typ + "." + h, file: file})
 			}
 		}
@@ -533,7 +622,7 @@ var apiPending = map[string]string{}
 // userModules are the std modules user code may import (the reference's
 // module map), which TestNoUnlistedPublicNames and TestArgumentOrder cover besides std.core's
 // prelude members.
-var userModules = []string{"std.fs", "std.net", "std.time", "std.proc", "std.sync", "std.atomic", "std.math", "std.derive", "std.codegen", "std.coll", "std.hash", "std.mem", "std.cli", "std.log", "std.runtime", "std.vm", "std.linux"}
+var userModules = []string{"std.ascii", "std.binary", "std.decimal", "std.fs", "std.net", "std.time", "std.proc", "std.sync", "std.atomic", "std.math", "std.derive", "std.codegen", "std.coll", "std.hash", "std.mem", "std.cli", "std.log", "std.runtime", "std.vm", "std.uuid", "std.linux"}
 
 // TestAPIMatchesReference: every line of the reference's library
 // surface block is declared in its routed module exactly. Bodiless intrinsics count the same as declarations with bodies.
@@ -816,4 +905,33 @@ func TestNoUnlistedPublicNames(t *testing.T) {
 	}
 	sort.Strings(names)
 	t.Logf("std.core: %d library-surface names", len(names))
+}
+
+// Brackets, comment markers and layout inside literals are data. A
+// literal must never change where the following export starts.
+func TestAPIQuotedHeaders(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		lines []string
+		want  string
+	}{
+		{[]string{`export const Open: str = "["`}, `export const Open: str = "["`},
+		{[]string{`export const Space: str = "[  (   ) ]"`}, `export const Space: str = "[  (   ) ]"`},
+		{[]string{`export const Path: str = r"//[\\" // ]`}, `export const Path: str = r"//[\\"`},
+		{[]string{`export const Quote: str = "\"//[" // tail`}, `export const Quote: str = "\"//["`},
+		{[]string{"export Echo(const c: u8, b: u8): u8", "    requires c != b'[' {"}, "export Echo(const c: u8, b: u8): u8 requires c != b'[' {"},
+		{[]string{`export Pick(const s: str)`, `    requires s != "]" && s != "x//y" {`}, `export Pick(const s: str) requires s != "]" && s != "x//y" {`},
+		{[]string{`export const Lines: str = """`, "    [  //", `    """`}, "export const Lines: str = \"\"\"\n    [  //\n    \"\"\""},
+	} {
+		const next = "export Hidden(): int {"
+		lines := append(tc.lines, next)
+		got, last := declarationHeader(lines, 0)
+		if got != tc.want || last != len(tc.lines)-1 {
+			t.Errorf("header %q ends at %d, want %q before %q", got, last, tc.want, next)
+			continue
+		}
+		if following, end := declarationHeader(lines, last+1); following != next || end != last+1 {
+			t.Errorf("next declaration %q through %d, want %q", following, end, next)
+		}
+	}
 }

@@ -44,7 +44,7 @@ A recording is one text line of the settings that reproduce the run, then each p
 
 ## Design
 
-- **The protocol** (`src/raft`): leader election with randomised timeouts, log replication, commit by majority, a no-op entry per new leader, and a register store with client sessions so a retried request is applied once. The node does no I/O: it handles a message or its timers and appends what it sends to an outbox.
+- **The protocol** (`src/raft`) runs leader elections with randomised timeouts, replicates the log, commits by majority and adds a no-op entry per new leader. Client sessions ensure a retried request runs once. Each node stores an election deadline and a heartbeat deadline. Resetting a deadline overwrites it without allocating. Only a leader uses the heartbeat, so stepping down cancels it immediately. The node handles messages and timers without I/O and appends what it sends to an outbox.
 - **The network** (`src/cluster`): every node and client binds a UDP socket. Each 10 ms step delivers datagrams, lets each endpoint act and sends what they produced. On the way the network partitions, drops, delays, duplicates and corrupts datagrams, and fails socket operations through `sim.Sim.FailNext`, each by a percentage drawn from the seed. Each message is one datagram with a CRC-32.
 - **Crash and restart** (`--crash`): each node saves its term, vote and log before its messages go out, by writing a new file, syncing it and renaming it over the old one. The simulator crashes the cluster at a seeded point (`Sim.CrashAfterRandomOps`) and restarts it from its disk (`Sim.Restart`).
 - **Nodes as tasks** (`--tasks`): each node runs in a task, waiting with `sync.Select` on its channels, started behind a `sync.Barrier`. Shared counters are `atomic.Atomic` words; the clients' leader hint sits behind a sequence lock with release and acquire fences.
@@ -89,16 +89,16 @@ Once[T].Get(&self, io: Io, const init: fn(): T): Canceled!&T from self
 Once[T].Into(self): ?T
 // std.atomic
 Atomic[T].New(x: T): Atomic[T]
-Atomic[T].Load(&self, const o: Order): T
-Atomic[T].Store(&self, x: T, const o: Order)
-Atomic[T].Swap(&self, x: T, const o: Order): T
-Atomic[T].CompareExchange(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T)
-Atomic[T].CompareExchangeWeak(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T)
-Atomic[T].FetchAdd(&self, x: T, const o: Order): T
-Atomic[T].FetchSub(&self, x: T, const o: Order): T
-Atomic[T].FetchAnd(&self, x: T, const o: Order): T
-Atomic[T].FetchOr(&self, x: T, const o: Order): T
-Atomic[T].FetchXor(&self, x: T, const o: Order): T
+Atomic[T].Load(&self, const o: Order): T requires o.CanLoad()
+Atomic[T].Store(&self, x: T, const o: Order) requires o.CanStore()
+Atomic[T].Swap(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].CompareExchange(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T) requires success.CanModify() requires failure.CanLoad() && failure.CanModify()
+Atomic[T].CompareExchangeWeak(&self, old: T, new: T, const success: Order, const failure: Order): (ok: bool, value: T) requires success.CanModify() requires failure.CanLoad() && failure.CanModify()
+Atomic[T].FetchAdd(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchSub(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchAnd(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchOr(&self, x: T, const o: Order): T requires o.CanModify()
+Atomic[T].FetchXor(&self, x: T, const o: Order): T requires o.CanModify()
 const Relaxed: Order = Order(v: 0)
 const Acquire: Order = Order(v: 1)
 const Release: Order = Order(v: 2)
@@ -107,7 +107,7 @@ const SeqCst: Order = Order(v: 4)
 Order.CanLoad(self): bool
 Order.CanStore(self): bool
 Order.CanFence(self): bool
-atomic.Fence(const o: Order)
+atomic.Fence(const o: Order) requires o.CanFence()
 // std.time. Duration and Instant below are time.Duration and time.Instant
 *
 // std.math
@@ -128,11 +128,6 @@ HeapDeque[T].Len(&self): int
 HeapDeque[T].Free(self, a: &Alloc)
 HeapDeque[T].FreeEmpty(self, a: &Alloc)
 HeapDeque[T].FreeEach(self, a: &Alloc, const release: fn(T))
-PriorityQueue[T].New(a: &Arena): PriorityQueue[T]
-PriorityQueue[T].Push(mut self, x: T into self): OutOfMemory!void
-PriorityQueue[T].Pop(mut self): ?T
-PriorityQueue[T].Peek(&self): ?&T
-PriorityQueue[T].Len(&self): int
 Bitset.New(a: &Arena, bits: int): OutOfMemory!Bitset
 Bitset.Set(mut self, i: int)
 Bitset.Remove(mut self, i: int)

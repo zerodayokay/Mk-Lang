@@ -259,10 +259,7 @@ CryptoLevel.OnLostRange(mut self, a: &Alloc, offset: u64, end: u64): OutOfMemory
     }
     lo := if offset > self.tx_base { offset } else { self.tx_base }
     try MergeRange(a, mut self.tx_lost, lo, end)
-    for i in 0..self.tx_acked.Len() {
-        ar := self.tx_acked[i]
-        try SubtractRange(a, mut self.tx_lost, ar.lo, ar.hi)
-    }
+    try SubtractAcked(a, mut self.tx_lost, self.tx_acked.Items())
 }
 
 // Reports whether an acked or lost CRYPTO range could not be recorded for want

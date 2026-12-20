@@ -5,9 +5,9 @@
 // What: OwnedColDesc, CachedStmt, and StmtCache (Lookup, Insert, SetCols,
 // RemoveByName, DrainPendingCloses, Clear, Free).
 //
-// How: keyed by (sql, param_oids) with a 64-bit FNV-1a pre-hash for O(1) miss
-// rejection across <= max_prepared entries; eviction records server statement
-// names in pending_closes so the next flush emits PostgreSQL Close ('C') frames.
+// How: 16 slot hints speed up repeated lookups by (sql, param_oids).
+// Check the full key, then scan the dense array on a miss. The LRU clock
+// and the pending Close list remain independent of those hints.
 
 // OwnedColDesc is a heap-owned copy of ColDesc stored in StmtCache.
 linear struct OwnedColDesc {
@@ -144,6 +144,8 @@ linear struct StmtCache {
     entries: HeapList[CachedStmt]
     pending_closes: HeapList[HeapText]
     max_entries: int
+    // A non-owning hint. Eviction and swap-remove may leave stale slots.
+    hints: [16]u32
     next_id: u64
     clock: u64
     hits: u64
@@ -156,6 +158,7 @@ StmtCache.New(a: &Alloc, max_entries: int): StmtCache {
         entries: HeapList[CachedStmt].New(a),
         pending_closes: HeapList[HeapText].New(a),
         max_entries,
+        hints: Zero(),
         next_id: 1,
         clock: 1,
         hits: 0,
@@ -168,23 +171,39 @@ StmtCache.Len(&self): int {
     return self.entries.Len()
 }
 
-// Lookup searches for (sql, param_oids). On hit, updates LRU clock and returns index.
+// A hint only changes probe order, never identity or eviction. Check
+// bounds and the complete key even on a matching hash. The dense scan
+// remains the fallback on a collision, a miss, or a stale slot.
+CachedStmt.Matches(&self, h: u64, sql: str, param_oids: []u32): bool {
+    return self.hash == h && self.sql.Str() == sql && OidsEqual(self.param_oids.Items(), param_oids)
+}
+
+StmtCache.Find(&self, h: u64, sql: str, param_oids: []u32): ?int {
+    items := self.entries.Items()
+    slot := int(self.hints[Trunc[int](h & 15)])
+    if slot < items.Len() && items[slot].Matches(h, sql, param_oids) {
+        return some(slot)
+    }
+    for i in 0..items.Len() {
+        if i != slot && items[i].Matches(h, sql, param_oids) {
+            return some(i)
+        }
+    }
+    return none
+}
+
+// Lookup searches for (sql, param_oids). On hit, update the hint and LRU.
 StmtCache.Lookup(mut self, sql: str, param_oids: []u32): ?int {
     if self.max_entries <= 0 {
         return none
     }
     h := HashStmtKey(sql, param_oids)
-    items := self.entries.ItemsMut()
-    for i in 0..items.Len() {
-        if items[i].hash == h && items[i].sql.Str() == sql && OidsEqual(
-            items[i].param_oids.Items(),
-            param_oids,
-        ) {
-            self.clock += 1
-            items[i].last_used = self.clock
-            self.hits += 1
-            return some(i)
-        }
+    if i := self.Find(h, sql, param_oids) {
+        self.clock += 1
+        self.entries.ItemsMut()[i].last_used = self.clock
+        self.hints[Trunc[int](h & 15)] = Trunc[u32](i)
+        self.hits += 1
+        return some(i)
     }
     self.misses += 1
     return none

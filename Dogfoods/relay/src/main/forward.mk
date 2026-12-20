@@ -18,17 +18,28 @@ struct Relay {
     seen: atomic.AtomicInt
 }
 
-Proxy(c: &Relay, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
-    try c.budget.Start(io, req.body.Len())
-    var retained := req.body.Len()
-    Forward(c, a, io, req, res, link, mut retained) else e {
-        c.budget.Finish(io, retained)
-        fail e
-    }
-    c.budget.Finish(io, retained)
+Proxy(
+    c: &Relay,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
+    var admission := try c.budget.Start(io, req.body.Len())
+    defer admission.Finish(io)
+    try Forward(c, a, io, req, res, link, mut admission)
 }
 
-Forward(c: &Relay, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link, retained: mut int): http.Error!void {
+Forward(
+    c: &Relay,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+    admission: mut Admission,
+): http.Error!void {
     _ = c.seen.Add(1)
     incoming := link.Version()
     if res.Version() != incoming || incoming != c.front ||
@@ -40,9 +51,7 @@ Forward(c: &Relay, a: &Arena, io: Io, req: &http.Request, res: mut http.Response
     }
     suffix := if req.query == "" { "" } else { try a.Fmt("?{query}", (query: req.query)) }
     text := try a.Fmt("{base}{path}{suffix}", (base: c.base, path: req.path, suffix))
-    dest := url.Parse(a, text, none) else {
-        fail http.Status(code: 400)
-    }
+    dest := url.Parse(a, text, none) else fail http.Status(code: 400)
     if dest.Path() != req.path || dest.Query() != req.query {
         fail http.Status(code: 400)
     }
@@ -53,10 +62,13 @@ Forward(c: &Relay, a: &Arena, io: Io, req: &http.Request, res: mut http.Response
             try headers.Push(http.Header(name: try a.Dup(h.name), value: try a.Dup(h.value)))
         }
     }
-    outgoing := http.ClientRequest(method: req.method, url: &dest, headers: headers.Items(), body: req.body)
-    var ex := c.upstream.Do(a, io, &outgoing) else {
-        fail http.Status(code: 502)
-    }
+    outgoing := http.ClientRequest(
+        method: req.method,
+        url: &dest,
+        headers: headers.Items(),
+        body: req.body,
+    )
+    var ex := c.upstream.Do(a, io, &outgoing) else fail http.Status(code: 502)
     onerr ex.Abandon()
     if ex.Version() != c.expected {
         fail http.Status(code: 502)
@@ -73,23 +85,35 @@ Forward(c: &Relay, a: &Arena, io: Io, req: &http.Request, res: mut http.Response
     if probe {
         try res.Flush(io, link)
     }
-    try CopyReply(&c.budget, io, mut ex, res, link, retained)
+    try CopyReply(io, mut ex, res, link, admission)
     try ex.Close(io)
 }
 
-NewRelay(upstream: &http.Client, base: str, front: http.HttpVersion, back: http.HttpVersion, probe: bool): Relay from upstream, base {
+NewRelay(
+    upstream: &http.Client,
+    base: str,
+    front: http.HttpVersion,
+    back: http.HttpVersion,
+    probe: bool,
+): Relay from upstream, base {
     return Relay(
-        upstream: upstream,
-        base: base,
+        upstream,
+        base,
         expected: back,
-        front: front,
+        front,
         cancellation_probe: probe,
         budget: NewBudget(),
         seen: atomic.AtomicInt.New(0),
     )
 }
 
-CopyReply(budget: &Budget, io: Io, ex: mut http.Exchange, res: mut http.Response, link: &http.Link, retained: mut int): http.Error!void {
+CopyReply(
+    io: Io,
+    ex: mut http.Exchange,
+    res: mut http.Response,
+    link: &http.Link,
+    admission: mut Admission,
+): http.Error!void {
     var scratch: [CopyBlock]u8 = [0; CopyBlock]
     var piece: [CopyBlock]u8 = [0; CopyBlock]
     var reader := ex.Body(mut scratch[..])
@@ -104,8 +128,7 @@ CopyReply(budget: &Budget, io: Io, ex: mut http.Exchange, res: mut http.Response
         }
         left -= n
         try res.Body(piece[..n])
-        *retained += n
-        budget.RecordCopy(io, n)
+        admission.RecordCopy(io, n)
         try res.Flush(io, link)
     }
 }

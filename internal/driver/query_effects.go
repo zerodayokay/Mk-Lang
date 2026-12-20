@@ -149,6 +149,9 @@ func (p *pipeline) checkEffectContracts(builds []*build) {
 	if p.w.sem5 == nil || hasErrors(p.diags) {
 		return
 	}
+	// A line lookup loads the source of a cached body. Resolve the sites
+	// only for failed promises, with the same index as a full query.
+	check := &queryIndex{w: p.w, omitLocations: true}
 	qx := &queryIndex{w: p.w}
 	hasValidity := false
 	for _, b := range builds {
@@ -166,14 +169,19 @@ func (p *pipeline) checkEffectContracts(builds []*build) {
 					continue
 				}
 				e := qEntry{id: id, name: qx.name(id)}
-				r, _ := qx.effects(e)
+				r, _ := check.effects(e)
 				if r == nil {
 					continue
 				}
+				var detailed *EffectReport
 				for i, f := range r.Facts {
 					if d.Sig.Effects&(1<<i) == 0 || f.Status == "absent" {
 						continue
 					}
+					if detailed == nil {
+						detailed, _ = qx.effects(e)
+					}
+					f = detailed.Facts[i]
 					p.diags = append(p.diags, diag.New(diag.E0610, it.Span,
 						"cannot prove no"+f.Name+" for "+e.name+" ("+f.Status+"): "+f.Witness).
 						Text("expected", "no"+f.Name).Text("found", f.Witness))

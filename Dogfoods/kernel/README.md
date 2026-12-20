@@ -79,7 +79,7 @@ Every error prints `error: ...` and makes the final status 35. A second image, `
 | `crash` | The `crashtest` image's main line |
 
 - `link.ld` and `crash.ld` place the 32-bit entry first at 1 MiB; the boot module calls the `KernelMain` that each image's root module exports.
-- Serial input arrives by interrupt into a ring behind a spin lock that the kernel takes only with interrupts disabled, so on one CPU the handler and the kernel never wait for each other.
+- Serial input arrives by interrupt into a [fixed ring](../../doc/std/coll.md#bounded-input-and-history) inside a static spin lock. Its 512 bytes and two indices are ready at boot, before the heap. The handler counts every byte, incrementing the dropped count when `TryPush` rejects a byte. Earlier bytes keep their order. The kernel takes the lock only with interrupts disabled, so on one CPU the handler and the kernel never wait for each other.
 - The page allocator is first-fit from the lowest address, so a fresh boot hands out the same addresses every time and the cases' outputs are exact.
 
 ## Limits
@@ -89,6 +89,8 @@ Every error prints `error: ...` and makes the final status 35. A second image, `
 - Needs QEMU (`qemu-system-x86_64`) on `PATH` or under `%ProgramFiles%\qemu` to run.
 
 ## Tests
+
+From the repository root, `mk test --strict --run "serial input preserves" Dogfoods/kernel/src/arch/input_queue.mk` exercises the queue and counters on the host, including a full queue and a wrapped refill. It does not access the UART.
 
 Each case boots QEMU: `.in` is typed into the serial line, `.out` is the serial output and `.code` QEMU's exit status. They cover the boot path, every command, bad numbers and lines, one panic of each kind, and `crashtest`'s page fault. Run them from the repository root with `go run ./tools/dogfood run -only kernel`; without QEMU the harness only checks the ELF.
 
@@ -101,6 +103,9 @@ Writer.Str(mut self, s: str): WriteError!void
 Writer.Bytes(mut self, b: []u8): WriteError!void
 Writer.Flush(mut self): WriteError!void
 Heap.Alloc(&self): &Alloc
+// std.coll
+FixedRing[T, N].TryPush(mut self, x: T into self): ?T from x
+FixedRing[T, N].PopFront(mut self): ?T
 // std.atomic
 AtomicInt.New(n: i64): AtomicInt
 AtomicInt.Add(&self, n: i64): i64
@@ -109,8 +114,8 @@ AtomicBool.New(b: bool): AtomicBool
 AtomicBool.Load(&self): bool
 AtomicBool.Store(&self, b: bool)
 Atomic[T].New(x: T): Atomic[T]
-Atomic[T].Load(&self, const o: Order): T
-Atomic[T].Store(&self, x: T, const o: Order)
+Atomic[T].Load(&self, const o: Order): T requires o.CanLoad()
+Atomic[T].Store(&self, x: T, const o: Order) requires o.CanStore()
 Spin[T].New(x: T): Spin[T]
 Spin[T].Lock(&self): SpinGuard[T]
 Spin[T].Into(self): T
@@ -121,7 +126,7 @@ SpinGuard[T].Unlock(self)
 const Relaxed: Order = Order(v: 0)
 const Acquire: Order = Order(v: 1)
 const Release: Order = Order(v: 2)
-atomic.Fence(const o: Order)
+atomic.Fence(const o: Order) requires o.CanFence()
 // std.mmio. Reg below is mmio.Reg
 *
 // std.free, on x86_64-freestanding only

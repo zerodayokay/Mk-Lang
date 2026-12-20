@@ -3,8 +3,8 @@
 //
 // What: Tests of History.Flush and HistoryWriter on a simulated disk.
 //
-// How: Runs under std.sim with injected write and sync faults, then checks the
-// file and the ring.
+// How: Runs under std.sim, checks both history windows after saturation,
+// and checks the file and the ring after injected write and sync faults.
 
 import std.fs
 import std.sim
@@ -19,9 +19,7 @@ RecordSome(h: &History, io: Io, n: int): Canceled!void {
 
 /// Closes the log when there is one; a failed close abandons it.
 Shut(io: Io, log: ?fs.File) {
-    f := log else {
-        return
-    }
+    f := log else return
     f.Close(io) else {
         f.Abandon()
     }
@@ -44,6 +42,42 @@ test "History.Flush writes every pending line to a simulated disk" (sys: &System
         text := try fs.ReadText(sys.arena, io, "history.log")
         Assert(text == "#sim <ann> hello\n#sim <ann> héllo again\n#sim <ann> hello\n")
     }
+}
+
+test "History.Flush keeps the newest 64 messages across pending and recent wraps" (sys: &System) {
+    var s := try sim.Sim.New(sys.arena, 17)
+    defer s.Free()
+    io := s.Io()
+    h := History.New()
+    var log: ?fs.File = none
+    defer Shut(io, log)
+    for i in 0..130 {
+        try h.Record(io, "#sim", "ann", try sys.arena.Fmt("{i}", (i)))
+    }
+    Assert(try h.Flush(io, mut log) == 64)
+    Assert(try h.Flush(io, mut log) == 0)
+    for i in 130..133 {
+        try h.Record(io, "#two", "bob", try sys.arena.Fmt("{i}", (i)))
+    }
+    Assert(try h.Flush(io, mut log) == 3)
+    g := try h.recent.Lock(io)
+    Assert(g.Ref().Len() == 64)
+    for i in 0..64 {
+        e := g.Ref().At(i)
+        Assert(e.Text().ParseInt().Must() == Cast[i64](i + 69))
+        if i < 61 {
+            Assert(e.room.Str() == "#sim" && e.nick.Str() == "ann")
+        } else {
+            Assert(e.room.Str() == "#two" && e.nick.Str() == "bob")
+        }
+    }
+    g.Unlock()
+    Assert(SizeOf[Ring]() == 64 * SizeOf[Entry]() + 2 * SizeOf[int]())
+    try sys.Print("entry={e} ring={r} history={h}\n", (
+        e: SizeOf[Entry](),
+        r: SizeOf[Ring](),
+        h: SizeOf[History](),
+    ))
 }
 
 test "a disk fault on write or sync keeps the messages in recent and reports the fault" (sys: &System) {

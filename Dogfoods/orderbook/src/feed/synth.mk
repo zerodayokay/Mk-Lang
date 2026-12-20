@@ -105,45 +105,88 @@ export Synth.Next(mut self): ?book.Command {
         side := self.Side()
         off := Cast[i64](self.Below(12))
         price := if side == book.Side.Buy { self.mid + 2 - off } else { self.mid - 2 + off }
-        return some(book.Command.Add(ts: ts, id: self.Fresh(), side: side, kind: book.Kind.Limit, qty: self.Qty(), price: price, stop: 0))
+        return some(book.Command.Add(
+            ts,
+            id: self.Fresh(),
+            side,
+            kind: book.Kind.Limit,
+            qty: self.Qty(),
+            price,
+            stop: 0,
+        ))
     }
     if roll < 61 {
-        return some(book.Command.Add(ts: ts, id: self.Fresh(), side: self.Side(), kind: book.Kind.Market, qty: self.Qty(), price: 0, stop: 0))
+        return some(book.Command.Add(
+            ts,
+            id: self.Fresh(),
+            side: self.Side(),
+            kind: book.Kind.Market,
+            qty: self.Qty(),
+            price: 0,
+            stop: 0,
+        ))
     }
     if roll < 80 {
-        return some(book.Command.Cancel(ts: ts, id: self.Old()))
+        return some(book.Command.Cancel(ts, id: self.Old()))
     }
     if roll < 85 {
         price := self.mid + Cast[i64](self.Below(9)) - 4
-        return some(book.Command.Amend(ts: ts, id: self.Old(), qty: self.Qty(), price: price))
+        return some(book.Command.Amend(ts, id: self.Old(), qty: self.Qty(), price))
     }
     if roll < 90 {
         side := self.Side()
         gap := Cast[i64](3 + self.Below(8))
         stop := if side == book.Side.Buy { self.mid + gap } else { self.mid - gap }
-        return some(book.Command.Add(ts: ts, id: self.Fresh(), side: side, kind: book.Kind.Stop, qty: self.Qty(), price: 0, stop: stop))
+        return some(book.Command.Add(
+            ts,
+            id: self.Fresh(),
+            side,
+            kind: book.Kind.Stop,
+            qty: self.Qty(),
+            price: 0,
+            stop,
+        ))
     }
     if roll < 93 {
         side := self.Side()
         gap := Cast[i64](3 + self.Below(8))
         stop := if side == book.Side.Buy { self.mid + gap } else { self.mid - gap }
         limit := if side == book.Side.Buy { stop + 2 } else { stop - 2 }
-        return some(book.Command.Add(ts: ts, id: self.Fresh(), side: side, kind: book.Kind.StopLimit, qty: self.Qty(), price: limit, stop: stop))
+        return some(book.Command.Add(
+            ts,
+            id: self.Fresh(),
+            side,
+            kind: book.Kind.StopLimit,
+            qty: self.Qty(),
+            price: limit,
+            stop,
+        ))
     }
     if roll < 97 {
         side := self.Side()
         off := Cast[i64](20 + self.Below(200))
         price := if side == book.Side.Buy { self.mid - off } else { self.mid + off }
-        return some(book.Command.Add(ts: ts, id: self.Fresh(), side: side, kind: book.Kind.Limit, qty: self.Qty(), price: price, stop: 0))
+        return some(book.Command.Add(
+            ts,
+            id: self.Fresh(),
+            side,
+            kind: book.Kind.Limit,
+            qty: self.Qty(),
+            price,
+            stop: 0,
+        ))
     }
     if roll == 97 {
-        return some(book.Command.Bust(ts: ts))
+        return some(book.Command.Bust(ts))
     }
     // Halts are rare and resumes common, so that few accounts are halted
     // at any one time.
     account := Cast[u32](1 + self.Below(Cast[int](Accounts)))
     halt := roll == 98 && self.Below(8) == 0
-    return some(if halt { book.Command.Halt(ts: ts, account: account) } else { book.Command.Resume(ts: ts, account: account) })
+    return some(if halt { book.Command.Halt(
+        ts,
+        account,
+    ) } else { book.Command.Resume(ts, account) })
 }
 
 /// Writes `cmd` as one feed line, with its newline. A Trigger, which no
