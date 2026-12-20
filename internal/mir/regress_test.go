@@ -249,3 +249,55 @@ func TestM9ElementInsideLoop(t *testing.T) {
 		elem(f, b, 0)
 	})
 }
+
+// TestM4WidenErrors checks the source before the cast can hide an error
+// from the enclosing return type. A try scope once lost a member this way.
+func TestM4WidenErrors(t *testing.T) {
+	f := newFixture()
+	other := f.items.AddItem(&types.Item{
+		Module: f.items.Get(f.nf).Module,
+		Name:   f.in.Intern("Stopped"),
+		Kind:   types.KindError,
+		Key:    types.ItemKey("main", "Stopped"),
+	})
+	src := f.sigs[f.show].Errors
+	dst := f.tab.ErrorSet([]types.ErrorMember{{Item: other}})
+	single := f.tab.ErrorSetType(src)
+	disjoint := f.tab.ErrorSetType(dst)
+	superset := f.tab.Union(src, dst)
+	both := f.tab.ErrorSetType(superset)
+	value := f.tab.ErrorUnion(src, types.I32)
+	wider := f.tab.ErrorUnion(superset, types.I32)
+	for _, tc := range []struct {
+		name     string
+		from, to types.TypeID
+		valid    bool
+	}{
+		{"same", single, single, true},
+		{"subset", single, both, true},
+		{"disjoint", single, disjoint, false},
+		{"drops member", both, single, false},
+		{"integer source", types.I32, both, false},
+		{"integer destination", single, types.I32, false},
+		{"result", value, wider, true},
+		{"drops result error", wider, value, false},
+		{"changes success type", value, f.tab.ErrorUnion(superset, types.I64), false},
+		{"set to result", single, wider, false},
+		{"result to set", value, both, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := f.showBody()
+			input := LocalPlace(local(b, tc.from))
+			output := LocalPlace(local(b, tc.to))
+			assign(b, output, Rvalue{Kind: RvCast, Cast: CastWidenErrors, A: Move(input), Type: tc.to})
+			err := b.Validate(f.env())
+			if tc.valid {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "M4:") || !strings.Contains(err.Error(), "WidenErrors from") {
+				t.Fatalf("wanted invalid WidenErrors, got %v", err)
+			}
+		})
+	}
+}

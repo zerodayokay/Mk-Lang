@@ -4,7 +4,7 @@
 // lessPrecision), and trailingZeroDisplay without floating-point double rounding.
 //
 // What: DecKind, RoundingMode, RoundingPriority, TrailingZeroDisplay, DecVal
-// (FromI64, FromF64, FromStr, ScalePow10, RoundFrac, RoundSig, ApplyRounding,
+// (FromI64, FromF64, FromStr, ParseExact, ScalePow10, RoundFrac, RoundSig, ApplyRounding,
 // IsZero, RawDecimalStr).
 //
 // How: represents finite numbers as exact decimal digit arrays (obtained from
@@ -46,17 +46,21 @@ export enum TrailingZeroDisplay {
     StripIfInteger
 }
 
-/// Exact decimal representation for ECMA-402 number formatting and rounding.
-/// Value when `Finite` and `len > 0` is `(-1)^neg * (0.digits[0..len]) * 10^dec_pos`
-/// (i.e. `digits[0..len]` has the decimal point placed after `dec_pos` digits).
-/// `digits[i]` stores numeric digit values `0..9`.
+/// The complete input must be a signed or unsigned ASCII decimal, optionally
+/// with a decimal point and a base-ten exponent.
+export error InvalidDecimal
+
+/// A finite decimal cannot be represented exactly at this precision or scale.
+export error DecimalRange
+
+/// Display value with a decimal point after `dec_pos` digits. For a finite
+/// nonzero value, `digits[0..len]` holds up to 800 numeric digits (0 through 9)
+/// starting at the first significant digit. Zero has length zero. Leave
+/// unused bytes zero in literals. Use `ParseExact` to require lossless input.
 ///
-/// `FromStr` keeps the first `ExactDigits` significant digits exactly. When a
-/// later digit is nonzero it appends one sticky `1` digit, so the stored value
-/// lies strictly between its truncation and the next unit of the last exact
-/// digit. Rounding that keeps at most `ExactDigits - 1` (790) significant
-/// digits is therefore exact in every rounding mode. Rounding that keeps more
-/// digits drops the sticky digit and truncates; output never shows it.
+/// When `FromStr` sees a nonzero tail beyond 800 digits, it retains 799 digits
+/// plus rounding information in the unused last byte. All rounding modes are
+/// then exact through 799 significant digits. Keeping more truncates the tail.
 export struct DecVal {
     export kind: DecKind
     export neg: bool
@@ -67,15 +71,15 @@ export struct DecVal {
     export frac_digits: int
 }
 
-/// Number of leading significant digits `DecVal.FromStr` stores exactly.
-const ExactDigits: int = 791
+const Capacity: int = 800
 
-/// Largest scientific exponent magnitude `DecVal.FromStr` accepts from a
-/// written exponent. Formatting costs time and space linear in the exponent,
-/// so a short string such as `"1e100000000"` would otherwise expand to 10^8
-/// digits. Beyond the bound a value overflows to infinity or underflows to
-/// zero, the result ECMA-402 `ToIntlMathematicalValue` gives for anything
-/// outside the `f64` range; every `f64` value stays well inside it.
+// A marked last byte records the first omitted digit and a nonzero tail
+// beyond it. No ordinary numeric digit can be confused with this tag.
+const TailTag: u8 = 240
+
+// Bound the expanded exponent by the larger of 10,000 and twice the number
+// of mantissa digits. Large inputs can shift a few places in either direction
+// while formatting a short string still has a fixed cost limit.
 const MaxDecExp: int = 10_000
 
 /// Saturation point of the written exponent while parsing, far below `int`
@@ -129,19 +133,35 @@ export DecVal.FromF64(x: f64): DecVal {
     return d
 }
 
-/// Parses an exact arbitrary-precision ASCII decimal string (e.g. `"-1234.560e-2"`, `"NaN"`, `"-Infinity"`).
-/// Digits past the first `ExactDigits` collapse into one sticky digit (see
-/// `DecVal`). When a written positive exponent puts the leading digit above
-/// `10^MaxDecExp`, the value parses as signed infinity; when a written
-/// negative exponent puts it below `10^-MaxDecExp`, as signed zero. Digits
-/// alone (e.g. a BigInt's) never overflow: their cost is the input's length.
+/// Reads a display value, accepting the historical decimal prefix and special
+/// values. Beyond the expansion limit this returns signed infinity or zero.
+/// This operation does not apply JavaScript's conversion through RoundMVResult.
 export DecVal.FromStr(s: str): DecVal {
+    return ReadDecimal(s).value
+}
+
+/// Parses an entire finite decimal without rounding. A sign, a decimal point
+/// and an exponent are optional. At least one mantissa digit and, after e or E,
+/// at least one exponent digit are required. Whitespace is invalid.
+export DecVal.ParseExact(s: str): InvalidDecimal|DecimalRange!DecVal {
+    r := ReadDecimal(s)
+    if !r.valid {
+        fail InvalidDecimal
+    }
+    if !r.exact {
+        fail DecimalRange
+    }
+    return r.value
+}
+
+ReadDecimal(s: str): (value: DecVal, valid: bool, exact: bool) {
     b := s.AsBytes()
     n := b.Len()
     var i := 0
     for i < n && (b[i] == b' ' || b[i] == b'\t') {
         i += 1
     }
+    var syntax := i == 0
     var neg := false
     if i < n && b[i] == b'-' {
         neg = true
@@ -150,17 +170,17 @@ export DecVal.FromStr(s: str): DecVal {
         i += 1
     }
     if i < n && (b[i] == b'N' || b[i] == b'n') {
-        return DecVal(kind: DecKind.NaN, ..zero)
+        return (value: DecVal(kind: DecKind.NaN, ..zero), valid: false, exact: false)
     }
     if i < n && (b[i] == b'I' || b[i] == b'i') {
-        return DecVal(kind: DecKind.Infinity, neg, ..zero)
+        return (value: DecVal(kind: DecKind.Infinity, neg, ..zero), valid: false, exact: false)
     }
     var d := DecVal(neg, ..zero)
     var seen_dot := false
     var dp := 0
     var leading := true
     var sticky := false
-    var exp_sign := 0
+    var count := 0
     for i < n {
         c := b[i]
         if c == b'.' && !seen_dot {
@@ -178,6 +198,7 @@ export DecVal.FromStr(s: str): DecVal {
                 i += 1
             }
             // Saturate: stop accumulating past `ExpSaturation` but consume every digit.
+            start := i
             var ev := 0
             for i < n && b[i] >= b'0' && b[i] <= b'9' {
                 if ev < ExpSaturation {
@@ -188,16 +209,12 @@ export DecVal.FromStr(s: str): DecVal {
             if ev > ExpSaturation {
                 ev = ExpSaturation
             }
-            if eneg {
-                dp -= ev
-                exp_sign = if ev > 0 { -1 } else { 0 }
-            } else {
-                dp += ev
-                exp_sign = if ev > 0 { 1 } else { 0 }
-            }
+            syntax = syntax && i > start
+            dp += if eneg { -ev } else { ev }
             break
         }
         if c >= b'0' && c <= b'9' {
+            count += 1
             dig := c - b'0'
             if leading && dig == 0 {
                 if seen_dot {
@@ -208,7 +225,7 @@ export DecVal.FromStr(s: str): DecVal {
                 if !seen_dot {
                     dp += 1
                 }
-                if d.len < ExactDigits {
+                if d.len < Capacity {
                     d.digits[d.len] = dig
                     d.len += 1
                 } else if dig != 0 {
@@ -220,25 +237,52 @@ export DecVal.FromStr(s: str): DecVal {
             break
         }
     }
-    if sticky {
-        d.digits[d.len] = 1
-        d.len += 1
-    }
+    valid := syntax && count > 0 && i == n
+    limit := if count * 2 > MaxDecExp { count * 2 } else { MaxDecExp }
     if d.len == 0 {
-        d.dec_pos = 0
-    } else if exp_sign > 0 && dp - 1 > MaxDecExp {
-        return DecVal(kind: DecKind.Infinity, neg, ..zero)
-    } else if exp_sign < 0 && dp - 1 < -MaxDecExp {
-        return DecVal(neg, ..zero)
+        return (value: d, valid, exact: true)
+    }
+    if dp - 1 > limit {
+        return (value: DecVal(kind: DecKind.Infinity, neg, ..zero), valid, exact: false)
+    }
+    if dp - 1 < -limit {
+        return (value: DecVal(neg, ..zero), valid, exact: false)
+    }
+    d.dec_pos = dp
+    if sticky {
+        d.len -= 1
+        d.digits[d.len] += TailTag
     } else {
-        d.dec_pos = dp
         d.TrimTrailing()
     }
-    return d
+    return (value: d, valid, exact: !sticky)
+}
+
+DecVal.HasTail(&self): bool {
+    return self.len == Capacity - 1 && self.digits[Capacity - 1] >= TailTag
+}
+
+// Fold the nonzero tail into comparisons with zero and five. The guard is
+// consumed only when rounding removes it. It must never reach the output.
+DecVal.PrepareRounding(mut self, keep: int) {
+    if !self.HasTail() {
+        return
+    }
+    guard := self.digits[Capacity - 1] - TailTag
+    if keep >= Capacity {
+        self.digits[Capacity - 1] = 0
+        self.TrimTrailing()
+        return
+    }
+    self.digits[Capacity - 1] = if guard == 0 || guard == 5 { guard + 1 } else { guard }
+    self.len = Capacity
 }
 
 /// Strips trailing zeros from `self.digits` without changing numerical value.
 export DecVal.TrimTrailing(mut self) {
+    if self.HasTail() {
+        return
+    }
     for self.len > 0 && self.digits[self.len - 1] == 0 {
         self.len -= 1
     }
@@ -263,9 +307,9 @@ export DecVal.ScalePow10(mut self, delta: int) {
 }
 
 /// Returns the decimal digit at position `pos` relative to `digits[0]` (0 if out
-/// of range). The sticky digit past `ExactDigits` reads as 0.
+/// of range).
 DigitAt(d: &DecVal, pos: int): u8 {
-    if pos < 0 || pos >= d.len || pos >= ExactDigits {
+    if pos < 0 || pos >= d.len {
         return 0
     }
     return d.digits[pos]
@@ -306,192 +350,139 @@ ShouldRoundUp(
     }
 }
 
-// Rounds `d` to keep `keep` leading digits from `d.digits[0..keep]` (where `keep` may be <= 0 or >= d.len).
-RoundKeepDigits(d: &DecVal, keep: int, mode: RoundingMode): DecVal {
-    var out := *d
-    if out.len > ExactDigits && keep >= ExactDigits {
-        // Keeping the sticky digit's place or beyond: its true digits are gone, so truncate.
-        out.len = ExactDigits
-        out.TrimTrailing()
+// Carry one unit through a prefix. An all-nines prefix becomes a single
+// one at the next magnitude, including when the prefix is empty.
+DecVal.BumpPrefix(mut self) {
+    for self.len > 0 && self.digits[self.len - 1] == 9 {
+        self.len -= 1
     }
-    if out.len == 0 || keep >= out.len {
-        return out
+    if self.len == 0 {
+        self.digits[0] = 1
+        self.len = 1
+        self.dec_pos += 1
+    } else {
+        self.digits[self.len - 1] += 1
     }
-    if keep < 0 {
-        // Remainder is strictly < 0.5 of the unit at index `keep` (since first nonzero digit is at 0 > keep).
-        up := ShouldRoundUp(out.neg, mode, -1, true, false)
-        if up {
-            // One unit at index `keep - 1` has weight 10^(dec_pos - keep), so its
-            // leading digit sits at dec_pos - keep + 1 (keep == 0 gives dec_pos + 1).
-            out.digits[0] = 1
-            out.len = 1
-            out.dec_pos = out.dec_pos - keep + 1
-        } else {
-            out.len = 0
-            out.dec_pos = 0
-        }
-        return out
-    }
-    if keep == 0 {
-        first := out.digits[0]
-        var has_after := false
-        for i in 1..out.len {
-            if out.digits[i] != 0 {
-                has_after = true
+}
+
+// Given a retained prefix and a decimal tail, compare the discarded value
+// to half a step, including any fraction after the integer remainder.
+RoundUp(d: &DecVal, keep: int, rem: u64, inc: u64, odd: bool, mode: RoundingMode): bool {
+    first := DigitAt(d, keep)
+    var more := keep < 0 && d.len != 0
+    if keep >= 0 && keep < d.len {
+        for i in keep + 1..d.len {
+            if d.digits[i] != 0 {
+                more = true
                 break
             }
         }
-        rem_cmp := if first > 5 { 1 } else if first < 5 { -1 } else if has_after { 1 } else { 0 }
-        up := ShouldRoundUp(out.neg, mode, rem_cmp, true, false)
-        if up {
-            out.digits[0] = 1
-            out.len = 1
-            out.dec_pos = out.dec_pos + 1
-        } else {
-            out.len = 0
-            out.dec_pos = 0
+    }
+    tail := first != 0 || more
+    twice := rem * 2
+    var cmp := -1
+    if twice > inc || (twice == inc && tail) {
+        cmp = 1
+    } else if twice == inc {
+        cmp = 0
+    } else if twice + 1 == inc {
+        if first > 5 || (first == 5 && more) {
+            cmp = 1
+        } else if first == 5 {
+            cmp = 0
         }
+    }
+    return ShouldRoundUp(d.neg, mode, cmp, rem != 0 || tail, odd)
+}
+
+// `keep` counts significant digits and may be negative for tiny values.
+RoundKeepDigits(d: &DecVal, keep: int, mode: RoundingMode): DecVal {
+    var out := *d
+    out.PrepareRounding(keep)
+    if out.len == 0 || keep >= out.len {
         return out
     }
-    // 1 <= keep < out.len
-    var nonzero_rem := false
-    for i in keep..out.len {
-        if out.digits[i] != 0 {
-            nonzero_rem = true
-            break
-        }
-    }
-    if !nonzero_rem {
+    odd := keep > 0 && (out.digits[keep - 1] & 1) != 0
+    up := RoundUp(&out, keep, 0, 1, odd, mode)
+    if keep < 0 {
+        out.len = 0
+        out.dec_pos -= keep
+    } else {
         out.len = keep
-        out.TrimTrailing()
-        return out
     }
-    next_dig := out.digits[keep]
-    var tail_nz := false
-    for i in keep + 1..out.len {
-        if out.digits[i] != 0 {
-            tail_nz = true
-            break
-        }
-    }
-    rem_cmp := if next_dig > 5 { 1 } else if next_dig < 5 { -1 } else if tail_nz { 1 } else { 0 }
-    last_odd := (out.digits[keep - 1] & 1) != 0
-    out.len = keep
-    if ShouldRoundUp(out.neg, mode, rem_cmp, true, last_odd) {
-        var carry: u8 = 1
-        var idx := keep - 1
-        for idx >= 0 && carry != 0 {
-            v := out.digits[idx] + carry
-            if v >= 10 {
-                out.digits[idx] = v - 10
-                carry = 1
-            } else {
-                out.digits[idx] = v
-                carry = 0
-            }
-            idx -= 1
-        }
-        if carry != 0 {
-            // Shift right by 1 and prepend 1 (e.g. 999 -> 1000).
-            var k := keep
-            for k > 0 {
-                out.digits[k] = out.digits[k - 1]
-                k -= 1
-            }
-            out.digits[0] = 1
-            out.len = keep + 1
-            out.dec_pos += 1
-        }
+    if up {
+        out.BumpPrefix()
     }
     out.TrimTrailing()
     return out
 }
 
-// Rounds `d` to `max_frac` fractional digits with optional rounding increment `inc` (> 1).
+// All ECMA-402 increments divide 100,000 with an even quotient. Removing
+// higher multiples of 10^18 therefore preserves both remainder and quotient
+// parity. Only a carry out of the suffix can affect the prefix.
+RoundIncrement(d: &DecVal, frac: int, step: int, mode: RoundingMode): DecVal {
+    var out := *d
+    keep := out.dec_pos + frac
+    out.PrepareRounding(keep)
+    if 10_000 % step != 0 {
+        // Older callers can supply other steps on small coefficients. Their
+        // quotient depends on the entire integer, including implicit zeros.
+        if keep > 18 {
+            return RoundKeepDigits(d, keep, mode)
+        }
+    } else if keep >= out.len + 4 {
+        return out
+    }
+    if out.len == 0 {
+        return out
+    }
+    inc := Cast[u64](step)
+    start := if keep > 18 { keep - 18 } else { 0 }
+    var suffix: u64 = 0
+    if keep > 0 {
+        for i in start..keep {
+            suffix = suffix * 10 + u64(DigitAt(&out, i))
+        }
+    }
+    rem := suffix % inc
+    odd := ((suffix / inc) & 1) != 0
+    suffix -= rem
+    if RoundUp(&out, keep, rem, inc, odd, mode) {
+        suffix += inc
+    }
+    if start == 0 {
+        out = DecVal.FromI64(Cast[i64](suffix))
+        out.neg = d.neg
+        out.ScalePow10(-frac)
+    } else if suffix == 1_000_000_000_000_000_000 {
+        out.len = start
+        out.BumpPrefix()
+    } else {
+        out.len = if keep < Capacity { keep } else { Capacity }
+        var i := keep
+        for i > start {
+            i -= 1
+            if i < Capacity {
+                out.digits[i] = Trunc[u8](suffix % 10)
+            }
+            suffix /= 10
+        }
+        out.TrimTrailing()
+    }
+    return out
+}
+
+/// Rounds to fraction digits with an ECMA-402 rounding increment. The
+/// requested precision and the rounded coefficient must fit in `DecVal`.
 export DecVal.RoundFrac(&self, min_frac: int, max_frac: int, inc: int, mode: RoundingMode): DecVal {
     var r := *self
     if r.kind != DecKind.Finite {
         return r
     }
     if inc <= 1 {
-        keep := r.dec_pos + max_frac
-        r = RoundKeepDigits(&r, keep, mode)
+        r = RoundKeepDigits(self, r.dec_pos + max_frac, mode)
     } else {
-        // Rounding increment (2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000).
-        // Scale by 10^max_frac, divide by inc, round integer quotient, multiply back by inc.
-        var scaled := r
-        scaled.ScalePow10(max_frac)
-        // Extract exact integer part + fractional remainder relative to inc.
-        if scaled.len > 0 && scaled.dec_pos <= 18 {
-            var q_int: u64 = 0
-            if scaled.dec_pos > 0 {
-                for i in 0..scaled.dec_pos {
-                    q_int = q_int * 10 + u64(DigitAt(&scaled, i))
-                }
-            }
-            uinc := Cast[u64](inc)
-            var quot := q_int / uinc
-            rem_int := q_int % uinc
-            var has_frac_tail := false
-            var first_frac: u8 = 0
-            if scaled.dec_pos < scaled.len {
-                if scaled.dec_pos >= 0 {
-                    first_frac = scaled.digits[scaled.dec_pos]
-                    for i in scaled.dec_pos..scaled.len {
-                        if scaled.digits[i] != 0 {
-                            has_frac_tail = true
-                            break
-                        }
-                    }
-                } else {
-                    has_frac_tail = true
-                    if scaled.dec_pos == -1 {
-                        first_frac = scaled.digits[0]
-                    }
-                }
-            }
-            nonzero_rem := rem_int != 0 || has_frac_tail
-            // Compare (rem_int + frac) against uinc / 2 by multiplying both sides by 2:
-            // 2 * rem_int + (2*frac) vs uinc.
-            dbl_rem := rem_int * 2
-            var rem_cmp := 0
-            if dbl_rem > uinc {
-                rem_cmp = 1
-            } else if dbl_rem < uinc {
-                if dbl_rem + 1 == uinc && has_frac_tail {
-                    if first_frac > 5 {
-                        rem_cmp = 1
-                    } else if first_frac < 5 {
-                        rem_cmp = -1
-                    } else {
-                        // Check if any digits after first_frac are non-zero.
-                        var more := false
-                        start_more := if scaled.dec_pos >= 0 { scaled.dec_pos + 1 } else { 1 }
-                        for i in start_more..scaled.len {
-                            if scaled.digits[i] != 0 {
-                                more = true
-                                break
-                            }
-                        }
-                        rem_cmp = if more { 1 } else { 0 }
-                    }
-                } else {
-                    rem_cmp = -1
-                }
-            } else {
-                rem_cmp = if has_frac_tail { 1 } else { 0 }
-            }
-            if ShouldRoundUp(scaled.neg, mode, rem_cmp, nonzero_rem, (quot & 1) != 0) {
-                quot += 1
-            }
-            res_u := quot * uinc
-            r = DecVal.FromI64(Trunc[i64](res_u))
-            r.neg = self.neg
-            r.ScalePow10(-max_frac)
-        } else {
-            keep := r.dec_pos + max_frac
-            r = RoundKeepDigits(&r, keep, mode)
-        }
+        r = RoundIncrement(self, max_frac, inc, mode)
     }
     // Compute visible fraction digits clamped to [min_frac, max_frac].
     actual_frac := if r.len == 0 { 0 } else if r.len > r.dec_pos { r.len - r.dec_pos } else { 0 }
@@ -540,10 +531,13 @@ export DecVal.ApplyRounding(
     if use_frac && use_sig {
         rf := out.RoundFrac(min_frac, max_frac, inc, mode)
         rs := out.RoundSig(min_sig, max_sig, mode)
-        // Precision comparison: higher frac_digits (more fractional resolution) = more precision.
+        // ECMA-402 FormatNumericToString compares rounding magnitudes,
+        // independent of how many trailing zeros the display will show.
+        pos := if rs.IsZero() { 1 } else { rs.dec_pos }
+        fixed_finer := -max_frac < pos - max_sig
         pick_sig := match priority {
-            .MorePrecision { rs.frac_digits > rf.frac_digits }
-            .LessPrecision { rs.frac_digits < rf.frac_digits }
+            .MorePrecision { !fixed_finer }
+            .LessPrecision { fixed_finer }
             .Auto { true }
         }
         out = if pick_sig { rs } else { rf }

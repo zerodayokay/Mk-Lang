@@ -73,9 +73,7 @@ export CheckHeader(r: &csv.Record): BadHeader!void {
         fail BadHeader(line: r.Line())
     }
     for i, name in Header {
-        field := r.Field(i) else {
-            fail BadHeader(line: r.Line())
-        }
+        field := r.Field(i) else fail BadHeader(line: r.Line())
         if field.Trim() != name {
             fail BadHeader(line: r.Line())
         }
@@ -96,12 +94,12 @@ export RowOf(a: &Arena, o: &book.Order, tag: str): OutOfMemory!OrderRow from a, 
     return OrderRow(
         id: try a.Fmt("{id}", (id: o.id)),
         side: SideLetter(o.side),
-        kind: kind,
+        kind,
         qty: o.left,
         price: if priced { try book.PriceText(a, o.price) } else { "" },
         stop: if stopped { try book.PriceText(a, o.stop) } else { "" },
         ts: o.ts,
-        tag: tag,
+        tag,
     )
 }
 
@@ -113,9 +111,7 @@ export SideLetter(s: book.Side): str {
 /// The client id in `row`, read from line `line`. O(id bytes); allocates
 /// nothing.
 export IdOf(row: &OrderRow, line: i64): BadColumn!book.ClientId {
-    return feed.Id(row.id.Trim(), 0, 0) else {
-        fail BadColumn(line: line, column: 1)
-    }
+    return feed.Id(row.id.Trim(), 0, 0) else fail BadColumn(line, column: 1)
 }
 
 /// The command that puts the order `id` of `row`, read from line `line`,
@@ -126,20 +122,28 @@ export CommandOf(row: &OrderRow, id: book.ClientId, line: i64): BadColumn!book.C
     side := match row.side.Trim() {
         "B" { book.Side.Buy }
         "S" { book.Side.Sell }
-        _ { fail BadColumn(line: line, column: 2) }
+        _ { fail BadColumn(line, column: 2) }
     }
     kind := match row.kind.Trim() {
         "limit" { book.Kind.Limit }
         "stop" { book.Kind.Stop }
         "stop-limit" { book.Kind.StopLimit }
-        _ { fail BadColumn(line: line, column: 3) }
+        _ { fail BadColumn(line, column: 3) }
     }
     if row.qty < 1 {
-        fail BadColumn(line: line, column: 4)
+        fail BadColumn(line, column: 4)
     }
     price := try Ticks(row.price, kind != book.Kind.Stop, line, 5)
     stop := try Ticks(row.stop, kind != book.Kind.Limit, line, 6)
-    return book.Command.Add(ts: row.ts, id: id, side: side, kind: kind, qty: row.qty, price: price, stop: stop)
+    return book.Command.Add(
+        ts: row.ts,
+        id,
+        side,
+        kind,
+        qty: row.qty,
+        price,
+        stop,
+    )
 }
 
 /// The price in `text` as ticks when the order kind has one (`wanted`),
@@ -148,17 +152,24 @@ Ticks(text: str, wanted: bool, line: i64, column: int): BadColumn!i64 {
     t := text.Trim()
     if !wanted {
         if t.Len() > 0 {
-            fail BadColumn(line: line, column: column)
+            fail BadColumn(line, column)
         }
         return 0
     }
-    return feed.Price(t, 0, 0) else {
-        fail BadColumn(line: line, column: column)
-    }
+    return feed.Price(t, 0, 0) else fail BadColumn(line, column)
 }
 
 test "a row names its first bad column" {
-    row := OrderRow(id: "7/1", side: "B", kind: "stop", qty: 10, price: "101.00", stop: "100.00", ts: 1, tag: "")
+    row := OrderRow(
+        id: "7/1",
+        side: "B",
+        kind: "stop",
+        qty: 10,
+        price: "101.00",
+        stop: "100.00",
+        ts: 1,
+        tag: "",
+    )
     match CommandOf(&row, book.ClientId(account: 7, serial: 1), 3) {
         err(e) { Assert(e.line == 3 && e.column == 5) }
         ok(c) {
@@ -169,7 +180,24 @@ test "a row names its first bad column" {
 }
 
 test "a stop-limit row becomes its order" {
-    row := OrderRow(id: " 9/2 ", side: "S", kind: "stop-limit", qty: 10, price: "100.30", stop: "100.40", ts: 6, tag: "x")
-    want := book.Command.Add(ts: 6, id: book.ClientId(account: 9, serial: 2), side: book.Side.Sell, kind: book.Kind.StopLimit, qty: 10, price: 10030, stop: 10040)
+    row := OrderRow(
+        id: " 9/2 ",
+        side: "S",
+        kind: "stop-limit",
+        qty: 10,
+        price: "100.30",
+        stop: "100.40",
+        ts: 6,
+        tag: "x",
+    )
+    want := book.Command.Add(
+        ts: 6,
+        id: book.ClientId(account: 9, serial: 2),
+        side: book.Side.Sell,
+        kind: book.Kind.StopLimit,
+        qty: 10,
+        price: 10030,
+        stop: 10040,
+    )
     Assert(CommandOf(&row, IdOf(&row, 1).Must(), 1).Must().Eq(&want))
 }

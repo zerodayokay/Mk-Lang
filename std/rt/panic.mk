@@ -180,7 +180,7 @@ export Reporting(site: *Site, a: str, b: str, c: str): never {
                     )
                 }
             } else if st == 2 {
-                Panics.stage.Store(3)
+                Panics.stage.Store(3) // Edge: a nested panic on this thread must exit before another write.
                 sys.FatalWrite(NestedLine.AsBytes())
             }
             sys.FatalExit(101)

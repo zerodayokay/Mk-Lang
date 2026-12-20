@@ -464,6 +464,25 @@ Show(id: int): NotFound|Denied!int {
 	wantIn(t, l.print("Show"), "err try _", "WidenErrors[", "= err(move ", "return try")
 }
 
+// An implicit conversion can widen an entire result before its try.
+func TestWidenStoredResult(t *testing.T) {
+	t.Parallel()
+	l := lowerSrc(t, `error A
+error B
+Read(r: A!int): (A | B)!int {
+    var x: (A | B)!int = r
+    return try x
+}
+Generic[E](r: E!int): (E | B)!int {
+    var x: (E | B)!int = r
+    return try x
+}
+`)
+	for _, name := range []string{"Read", "Generic"} {
+		wantIn(t, l.print(name), "WidenErrors[", "!int]", "return try")
+	}
+}
+
 func TestElseAndMatch(t *testing.T) {
 	t.Parallel()
 	l := lowerSrc(t, `error E

@@ -76,7 +76,10 @@ when the URL parser preserves them. The server API buffers uploads. On
 downloads, the relay reads and flushes one block at a time using two
 4 KiB buffers per handler. The response API copies each block into the
 handler arena, so the relay caps that retained response data at 64 KiB.
-A shared gate limits active forwards to 16 across all connections.
+A shared gate limits active forwards to 16 across all connections. Each
+handler owns one linear permit and keeps its retained byte count with it.
+The same deferred cleanup subtracts those bytes and releases the permit
+on completion, error or cancellation.
 The slow reader consumes 257 bytes at a time with an 8 KiB HTTP/2 receive
 window. Its output reports the configured limits and, for a single request,
 the peak total of admitted request bodies and retained response copies.
@@ -120,8 +123,8 @@ proc.WaitSignal(io: Io, s: Signal): Canceled!void
 Mutex[T].New(x: T): Mutex[T]
 Mutex[T].Lock(&self, io: Io): Canceled!Guard[T]
 Semaphore.New(permits: int): Semaphore
-Semaphore.Acquire(&self, io: Io, n: int): Canceled!void
-Semaphore.Release(&self, n: int)
+Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self
+Permit.Release(self)
 
 // std.http
 Client.New(h: &Heap, l: ClientLimits): Client from h, l

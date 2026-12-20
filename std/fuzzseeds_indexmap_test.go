@@ -15,9 +15,10 @@ func TestFuzzSeeds_IndexMapHistory(t *testing.T) {
 	t.Parallel()
 	const target = "fuzz_indexmap_history"
 	const matrix = "indexmap_history retries each allocation under transient and persistent refusal"
+	const entries = "indexmap_history retries the same entry and reserved growth"
 	src := filepath.Join("..", "tests", "stdlib")
 	seeds := fsrSeeds(t, filepath.Join(src, "testdata", "fuzz", target),
-		"all-ops", "churn", "empty", "ensure-retry", "first-growth", "mutate", "overwrite", "set-retry")
+		"all-ops", "churn", "empty", "ensure-retry", "entry-retry", "first-growth", "mutate", "overwrite", "set-retry")
 	root := t.TempDir()
 	dir := filepath.Join(root, "stdlib")
 	fsrCopyDir(t, src, dir)
@@ -27,5 +28,5 @@ func TestFuzzSeeds_IndexMapHistory(t *testing.T) {
 	}
 	out, status := mkCmdEnv(t, dir, stdDir, fsrCache(dir),
 		"test", "--strict", "--show-output", "--run", "indexmap_history")
-	fsrCheck(t, out, status, "main", target, []string{matrix}, seeds)
+	fsrCheck(t, out, status, "main", target, []string{matrix, entries}, seeds)
 }

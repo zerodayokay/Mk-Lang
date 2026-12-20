@@ -5,7 +5,6 @@
 // engine's release fills in.
 
 import std.csv
-import std.fs
 import std.mem
 import src.book
 import src.report
@@ -13,12 +12,27 @@ import src.sheet
 import src.stats
 
 /// Labels for the reject counts, in Reject.Code order.
-const RejectNames: [7]str = ["duplicate id", "account halted", "unknown id", "already done", "no liquidity", "bad quantity", "nothing to bust"]
+const RejectNames: [7]str = [
+    "duplicate id",
+    "account halted",
+    "unknown id",
+    "already done",
+    "no liquidity",
+    "bad quantity",
+    "nothing to bust",
+]
 
 /// Writes the text report of `engine` unless the options ask for quiet,
 /// and returns the JSON report without its snapshot and memory, which the
 /// engine's release decides.
-Output(sys: &System, o: &Options, arena: &Arena, engine: &book.Engine, counting: &mem.Counting, out: mut Writer): Exit!report.ReportJson from arena {
+Output(
+    sys: &System,
+    o: &Options,
+    arena: &Arena,
+    engine: &book.Engine,
+    counting: &mem.Counting,
+    out: mut Writer,
+): Exit!report.ReportJson from arena {
     return Write(sys, o, arena, engine, out) else e {
         match e {
             OutOfMemory {
@@ -37,7 +51,13 @@ Output(sys: &System, o: &Options, arena: &Arena, engine: &book.Engine, counting:
 /// An `--account` that did not trade; reported, not a failure of the run.
 error NoTrades
 
-Write(sys: &System, o: &Options, arena: &Arena, engine: &book.Engine, out: mut Writer): OutOfMemory|WriteError|NoTrades!report.ReportJson from arena {
+Write(
+    sys: &System,
+    o: &Options,
+    arena: &Arena,
+    engine: &book.Engine,
+    out: mut Writer,
+): OutOfMemory|WriteError|NoTrades!report.ReportJson from arena {
     t := engine.Totals()
     trades := engine.Trades()
     summary := try stats.Summarize(arena, sys.io, trades.All(), o.bars)
@@ -52,7 +72,11 @@ Write(sys: &System, o: &Options, arena: &Arena, engine: &book.Engine, out: mut W
     }
     sum := try arena.Fmt("{c:016x}", (c: engine.Checksum()))
     if o.quiet {
-        try Print(out, "commands {n} fills {f} checksum {sum}\n", (n: t.events, f: trades.Count(), sum))
+        try Print(
+            out,
+            "commands {n} fills {f} checksum {sum}\n",
+            (n: t.events, f: trades.Count(), sum),
+        )
     } else {
         try Print(out, "{l:<18}{v:>12}\n", (l: "commands", v: t.events))
         try Print(out, "{l:<18}{v:>12}\n", (l: "orders", v: t.orders))
@@ -93,7 +117,11 @@ Write(sys: &System, o: &Options, arena: &Arena, engine: &book.Engine, out: mut W
                 break
             }
             p := try book.PriceText(arena, if r.kind == book.Kind.Stop { r.stop } else { r.price })
-            try Print(out, "  {id:<9} {side:<4} {kind:<9} {left:>7} @ {p:>10}\n", (id: r.id, side: r.side, kind: r.kind, left: r.left, p))
+            try Print(
+                out,
+                "  {id:<9} {side:<4} {kind:<9} {left:>7} @ {p:>10}\n",
+                (id: r.id, side: r.side, kind: r.kind, left: r.left, p),
+            )
         }
         if summary.bars.Len() > 0 {
             try report.Bars(out, arena, summary.bars[..], 10)
@@ -106,9 +134,13 @@ Write(sys: &System, o: &Options, arena: &Arena, engine: &book.Engine, out: mut W
         try Print(out, "checksum {sum}\n", (sum))
     }
     if acct := o.account {
-        rank := try stats.Rank(arena, summary.accounts[..], acct)
+        rank := stats.Rank(summary.accounts[..], acct)
         if r := rank {
-            try Print(out, "account {acct} ranks {r} of {n} by volume\n", (acct, r, n: summary.accounts.Len()))
+            try Print(
+                out,
+                "account {acct} ranks {r} of {n} by volume\n",
+                (acct, r, n: summary.accounts.Len()),
+            )
         } else {
             try out.Flush()
             sys.PrintErr("account {acct} did not trade\n", (acct)) else {}
@@ -133,9 +165,14 @@ Write(sys: &System, o: &Options, arena: &Arena, engine: &book.Engine, out: mut W
         best_bid: try report.Opt(arena, engine.BestBid()),
         best_ask: try report.Opt(arena, engine.BestAsk()),
         checksum: sum,
-        snapshot: report.SnapshotJson(event: s.event, best_bid: try report.Opt(arena, s.best_bid), best_ask: try report.Opt(arena, s.best_ask), live: s.live),
+        snapshot: report.SnapshotJson(
+            event: s.event,
+            best_bid: try report.Opt(arena, s.best_bid),
+            best_ask: try report.Opt(arena, s.best_ask),
+            live: s.live,
+        ),
         memory: report.MemoryJson(peak_bytes: 0, live_bytes: 0, live_allocations: 0),
-        rejects: rejects,
+        rejects,
         bids: try report.LevelsJson(arena, bids[..]),
         asks: try report.LevelsJson(arena, asks[..]),
         largest: try report.FillsJson(arena, trades.Largest()),
@@ -162,7 +199,13 @@ SourceName(a: &Arena, o: &Options): OutOfMemory!str from a {
 }
 
 /// The book and the traded volume between two prices.
-Band(out: mut Writer, arena: &Arena, engine: &book.Engine, lo: i64, hi: i64): OutOfMemory|WriteError!void {
+Band(
+    out: mut Writer,
+    arena: &Arena,
+    engine: &book.Engine,
+    lo: i64,
+    hi: i64,
+): OutOfMemory|WriteError!void {
     l := try book.PriceText(arena, lo)
     h := try book.PriceText(arena, hi)
     try Print(out, "\nband {l} to {h}\n", (l, h))
@@ -177,68 +220,91 @@ Band(out: mut Writer, arena: &Arena, engine: &book.Engine, lo: i64, hi: i64): Ou
 
 /// After the engine's release: the final snapshot, the memory it used, and
 /// the JSON report when the options ask for one.
-Closing(sys: &System, o: &Options, arena: &Arena into r, closed: &book.Closed, counting: &mem.Counting, out: mut Writer, r: mut report.ReportJson): Exit!void {
+Closing(
+    sys: &System,
+    o: &Options,
+    arena: &Arena into r,
+    closed: &book.Closed,
+    counting: &mem.Counting,
+    out: mut Writer,
+    r: mut report.ReportJson,
+): Exit!void {
     snap := &closed.snapshot
-    r.memory = report.MemoryJson(peak_bytes: counting.Peak(), live_bytes: counting.Bytes(), live_allocations: counting.Live())
+    r.memory = report.MemoryJson(
+        peak_bytes: counting.Peak(),
+        live_bytes: counting.Bytes(),
+        live_allocations: counting.Live(),
+    )
     if !o.quiet {
-        Print(out, "last snapshot at command {e}: {live} live orders, {f} fills\n", (e: snap.event, live: snap.live, f: snap.fills)) else {
-            fail Exit(code: 4)
-        }
-        Print(out, "expired at close: {bo} bids ({bq}), {ao} asks ({aq})\n", (bo: closed.bids.orders, bq: closed.bids.qty, ao: closed.asks.orders, aq: closed.asks.qty)) else {
-            fail Exit(code: 4)
-        }
-        Print(out, "engine heap: peak {p} bytes, {b} bytes in {n} allocations left after release\n", (p: counting.Peak(), b: counting.Bytes(), n: counting.Live())) else {
-            fail Exit(code: 4)
-        }
+        Print(
+            out,
+            "last snapshot at command {e}: {live} live orders, {f} fills\n",
+            (e: snap.event, live: snap.live, f: snap.fills),
+        ) else fail Exit(code: 4)
+        Print(
+            out,
+            "expired at close: {bo} bids ({bq}), {ao} asks ({aq})\n",
+            (
+                bo: closed.bids.orders,
+                bq: closed.bids.qty,
+                ao: closed.asks.orders,
+                aq: closed.asks.qty,
+            ),
+        ) else fail Exit(code: 4)
+        Print(
+            out,
+            "engine heap: peak {p} bytes, {b} bytes in {n} allocations left after release\n",
+            (p: counting.Peak(), b: counting.Bytes(), n: counting.Live()),
+        ) else fail Exit(code: 4)
     }
     path := o.json else {
-        out.Flush() else {
-            fail Exit(code: 4)
-        }
+        out.Flush() else fail Exit(code: 4)
         return
     }
     if path == "-" {
-        report.Emit(out, &*r) else {
-            fail Exit(code: 4)
-        }
-        out.Flush() else {
-            fail Exit(code: 4)
-        }
+        report.Emit(out, &*r) else fail Exit(code: 4)
+        out.Flush() else fail Exit(code: 4)
         return
     }
-    out.Flush() else {
-        fail Exit(code: 4)
-    }
-    SaveJson(sys.io, arena, path, &*r) else e {
-        sys.PrintErr("error: cannot write {path}: {e}\n", (path, e)) else {}
-        fail Exit(code: 4)
-    }
+    out.Flush() else fail Exit(code: 4)
+    SaveJson(sys.io, arena, path, &r) else e fail SaveFailure(sys, path, e)
 }
 
-/// Writes `r` to the file `path`, replacing it whole: the report goes to
-/// `path.tmp`, which is synced, closed and then renamed over `path`, so a
-/// crash leaves either the old report or the new one.
-SaveJson(io: Io, arena: &Arena, path: str, r: &report.ReportJson): fs.Error|OutOfMemory|WriteError!void {
-    tmp := try arena.Fmt("{path}.tmp", (path))
-    var buf := try arena.Slice[u8](64 * 1024)
-    var f := try fs.Create(io, tmp)
-    onerr f.Abandon()
-    var w := f.Writer(io, buf)
-    try report.Emit(mut w, r)
-    try w.Flush()
-    try f.Sync(io)
-    try f.Close(io)
-    try fs.Rename(io, tmp, path)
+/// Replaces the report using the same save and recovery rules as the CSV files.
+SaveJson(io: Io, arena: &Arena, path: str, r: &report.ReportJson): sheet.SaveError!void {
+    try sheet.Save(io, arena, path, fn(w: mut Writer): OutOfMemory|WriteError!void {
+        try report.Emit(w, r)
+    })
+}
+
+// A failed directory sync cannot be retried by repeating a save. The
+// replacement is already visible.
+SaveFailure(sys: &System, path: str, e: sheet.SaveError): Exit {
+    match e {
+        sheet.DirectorySync(cause) {
+            sys.PrintErr(
+                "error: saved {path} but could not sync its directory: {cause}\n",
+                (path, cause),
+            ) else {}
+        }
+        _ { sys.PrintErr("error: cannot write {path}: {e}\n", (path, e)) else {} }
+    }
+    return Exit(code: 4)
 }
 
 /// Writes the CSV files the options ask for, while the engine still holds
 /// the book: the book before the close and every fill.
-Sheets(sys: &System, o: &Options, arena: &Arena, engine: &book.Engine, opening: &sheet.Opening, out: mut Writer): Exit!void {
+Sheets(
+    sys: &System,
+    o: &Options,
+    arena: &Arena,
+    engine: &book.Engine,
+    opening: &sheet.Opening,
+    out: mut Writer,
+): Exit!void {
     co := csv.DefaultOptions
     if path := o.book_out {
-        resting := engine.Resting(arena) else {
-            fail Fatal(sys, "out of memory writing the book", 5)
-        }
+        resting := engine.Resting(arena) else fail Fatal(sys, "out of memory writing the book", 5)
         try SaveSheet(sys, arena, path, out, fn(w: mut Writer): OutOfMemory|WriteError!void {
             try sheet.WriteBook(w, arena, resting[..], opening, &co)
         })
@@ -253,7 +319,13 @@ Sheets(sys: &System, o: &Options, arena: &Arena, engine: &book.Engine, opening: 
 
 /// Writes a CSV file through `write` to `path`, or to `out` when `path` is
 /// `-`. Fails, reported, when the file cannot be written.
-SaveSheet(sys: &System, arena: &Arena, path: str, out: mut Writer, const write: fn(mut Writer): OutOfMemory|WriteError!void): Exit!void {
+SaveSheet(
+    sys: &System,
+    arena: &Arena,
+    path: str,
+    out: mut Writer,
+    const write: fn(mut Writer): OutOfMemory|WriteError!void,
+): Exit!void {
     if path == "-" {
         write(out) else e {
             match e {
@@ -266,10 +338,7 @@ SaveSheet(sys: &System, arena: &Arena, path: str, out: mut Writer, const write: 
     sheet.Save(sys.io, arena, path, write) else e {
         match e {
             OutOfMemory { fail Fatal(sys, "out of memory writing CSV", 5) }
-            _ {
-                sys.PrintErr("error: cannot write {path}: {e}\n", (path, e)) else {}
-                fail Exit(code: 4)
-            }
+            _ { fail SaveFailure(sys, path, e) }
         }
     }
 }

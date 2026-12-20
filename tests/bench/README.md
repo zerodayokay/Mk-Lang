@@ -221,7 +221,7 @@ Binary trees and `sortints` are `same` rows only, and `hashmap`, `wordfreq` (whi
 
 - **The http row** is a server, so it has its own spec (`idiomatic/http/http.json`) and measurement, `tools/bench http [-full] [-publish]`: Mk `std.http.Serve` (tasks, `MK_CARRIERS=8`), Go `net/http` and Zig `std.http.Server` under tools/bench's load generator, 1,000 keep-alive connections, 5 s warm-up and 30 s measured, the server on CPUs 0 to 7 and the generator on 8 to 15, req/s, p50 and p99, every response checked; C and Rust "no std HTTP" (its README). Results go to `results/<date>/http/` and their own section of RESULTS.md.
 
-Rows: `wordfreq`, `hashmap`, `sort`, `sortstable`, `sortstr`, `closuresort`, `fmt`, `json`, `regex`, `gzip`, `spawn`, `chan`, and `http`; and the std rows `search`, `listpush`, `mapiter`, `strops-find`, `strops-split`, `strops-replace` (its Mk cell on `str.Replace`), `bufwrite`, `alloc-small`, `arena-reset`, `casemap`, `mutex`, `timers` and `json-small`. The idiomatic rows under `tests/bench-lanes/` (hashes, maps and collections) use the same table name and are read the same way.
+Rows: `wordfreq`, `hashmap`, `sort`, `sortstable`, `sortstr`, [`topk`](idiomatic/topk/README.md), `closuresort`, `fmt`, `json`, `regex`, `gzip`, `spawn`, `chan`, and `http`; and the std rows `search`, `listpush`, `mapiter`, `strops-find`, `strops-split`, `strops-replace` (its Mk cell on `str.Replace`), `bufwrite`, `alloc-small`, `arena-reset`, `casemap`, `mutex`, `timers` and `json-small`. The idiomatic rows under `tests/bench-lanes/` (hashes, maps and collections) use the same table name and are read the same way.
 
 ## SIMD
 

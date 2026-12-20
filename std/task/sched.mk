@@ -470,6 +470,44 @@ Spin(c: *Carrier) {
 // wait for good behind a pair that keeps readying each other ("RT-MN-Fair").
 const TimerTick: u32 = 61
 
+// A busy carrier may be running a task that will not suspend. Even
+// after its timers fire there can be a ready task behind it, in runnext
+// or the deque. When all other tasks yield, each scheduler can always
+// pop a task from the global queue, so none reaches StealRounds.
+//
+// Remember one peer's dispatch counter until the next TimerTick. If it
+// is still in the same dispatch, offer one of its queued tasks to the
+// global FIFO. This keeps the work per step bounded and leaves a pair
+// that switches between steps on its own carrier.
+RotateReady(c: *Carrier, next: *Carrier, n: u32) {
+    unsafe "c owns the sample and both peers are shared carriers within ScanCarriers" {
+        i := (*c).tturn
+        seen := (*c).turn_seq
+        // Edge: the sample is a hint only. An unchanged odd sequence
+        // suggests one long dispatch. Even after wrap or a switch here,
+        // only the successful deque or runnext claim transfers the task.
+        (*c).turn_seq = (*next).sched_seq.Load()
+        if (seen & 1) == 0 || i >= n || i == (*c).index {
+            return
+        }
+        peer := CarrierAt(int(i))
+        if (*peer).sched_seq.Load() != seen {
+            return
+        }
+        var t := StealOne(peer)
+        if raw.IsNull(t) {
+            // Edge: StealNext claims the observed slot by compare-and-swap.
+            t = StealNext(peer, (*peer).runnext.Load())
+        }
+        if !raw.IsNull(t) {
+            // The task is already Runnable. Publish it once, as in
+            // DrainStuckCarrier, without changing its state a second time.
+            GlobalPush(t)
+            WakeOne()
+        }
+    }
+}
+
 // Reap readies the waiters of the operations PollWait completed within
 // timeout (0: do not block, -1: forever) on c and returns how many there
 // were. For c's scheduler loop, which runs what it readied (ReadySched): a call

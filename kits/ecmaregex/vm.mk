@@ -43,9 +43,13 @@ view struct VmState {
     total_steps: int
 }
 
-/// AdvanceStringIndex implements ECMA-262 AdvanceStringIndex over UTF-16 code units.
+/// AdvanceStringIndex moves one UTF-16 unit or, in Unicode mode, one
+/// complete pair. At the largest int the next position saturates. O(1).
 export AdvanceStringIndex(units: []u16, index: int, unicode_mode: bool): int {
-    if !unicode_mode || index + 1 >= units.Len() || index < 0 {
+    if index == 0x7FFF_FFFF_FFFF_FFFF {
+        return index
+    }
+    if !unicode_mode || index < 0 || index + 1 >= units.Len() {
         return index + 1
     }
     first := units[index]
@@ -70,6 +74,38 @@ export VmExecUtf16(
     start_index: int,
     budget: int,
 ): Error!?Match from a {
+    if start_index > units.Len() {
+        return none
+    }
+    var state := try VmState.New(a, prog)
+    start := try state.Search(prog, units, start_index, budget) else return none
+    return some(try state.Result(a, prog, units, start))
+}
+
+// The four lists grow to the largest search so far. No returned match
+// points into the VM, so the next search can reuse all of them.
+VmState.New(a: &Arena, prog: &Prog): OutOfMemory!VmState from a {
+    return VmState(
+        caps: try a.Slice[Span](prog.cap_count + 1),
+        cap_undo: List[CapUndo].New(a),
+        loops: try a.Slice[LoopFrame](math.Max(1, prog.num_loops)),
+        loop_undo: List[LoopUndo].New(a),
+        choices: List[Choice].New(a),
+        cands: List[int].New(a),
+        steps_left: 0,
+        total_steps: 0,
+    )
+}
+
+VmState.Search(
+    mut self,
+    prog: &Prog,
+    units: []u16,
+    start_index: int,
+    budget: int,
+): Error!?int {
+    self.steps_left = if budget <= 0 { DefaultStepBudget } else { budget }
+    self.total_steps = 0
     var start := if start_index < 0 { 0 } else { start_index }
     if start > units.Len() {
         return none
@@ -83,65 +119,49 @@ export VmExecUtf16(
             start -= 1
         }
     }
-    eff_budget := if budget <= 0 { DefaultStepBudget } else { budget }
-    cap_len := prog.cap_count + 1
-    loop_len := math.Max(1, prog.num_loops)
-
-    var st := VmState(
-        caps: try a.Slice[Span](cap_len),
-        cap_undo: List[CapUndo].New(a),
-        loops: try a.Slice[LoopFrame](loop_len),
-        loop_undo: List[LoopUndo].New(a),
-        choices: List[Choice].New(a),
-        cands: List[int].New(a),
-        steps_left: eff_budget,
-        total_steps: 0,
-    )
-
-    var matched := false
-    var match_start := start
     if prog.flags.sticky {
-        ResetVmState(mut st)
-        if try RunSubprogram(prog, units, 0, start, 0, mut st) {
-            matched = true
-            match_start = start
+        ResetVmState(self)
+        if try RunSubprogram(prog, units, 0, start, 0, self) {
+            return some(start)
         }
-    } else {
-        for start <= units.Len() {
-            if prog.first_unit >= 0 {
-                if start >= units.Len() {
-                    break
-                }
-                if off := simd.IndexUnit16(units[start..], Trunc[u16](prog.first_unit)) {
-                    start += off
-                } else {
-                    break
-                }
-            }
-            ResetVmState(mut st)
-            if try RunSubprogram(prog, units, 0, start, 0, mut st) {
-                matched = true
-                match_start = start
-                break
-            }
+        return none
+    }
+    for start <= units.Len() {
+        if prog.first_unit >= 0 {
             if start >= units.Len() {
                 break
             }
-            start = AdvanceStringIndex(units, start, prog.flags.IsUnicode())
+            off := simd.IndexUnit16(units[start..], Trunc[u16](prog.first_unit)) else break
+            start += off
         }
+        ResetVmState(self)
+        if try RunSubprogram(prog, units, 0, start, 0, self) {
+            return some(start)
+        }
+        if start == units.Len() {
+            break
+        }
+        start = AdvanceStringIndex(units, start, prog.flags.IsUnicode())
     }
-    if !matched {
-        return none
-    }
+    return none
+}
 
+VmState.Result(
+    &self,
+    a: &Arena,
+    prog: &Prog,
+    units: []u16,
+    match_start: int,
+): OutOfMemory!Match from a {
     // Read full match end span (Slot 0 holds full match end in caps[0].end, set at Match).
-    match_end := st.caps[0].end
+    cap_len := self.caps.Len()
+    match_end := self.caps[0].end
     out_caps := try a.Slice[Span](cap_len)
     out_caps[0] = Span(start: match_start, end: match_end, valid: true)
     for i in 1..cap_len {
-        out_caps[i] = st.caps[i]
+        out_caps[i] = self.caps[i]
     }
-    var out_groups := List[NamedSpan].New(a)
+    var out_groups := try List[NamedSpan].WithCapacity(a, prog.named_groups.Len())
     for gi in 0..prog.named_groups.Len() {
         ng := prog.named_groups[gi]
         var picked := Span(start: -1, end: -1, valid: false)
@@ -163,16 +183,16 @@ export VmExecUtf16(
         match_end
     }
 
-    return some(Match(
+    return Match(
         start: match_start,
         end: match_end,
         byte_start: match_start,
         byte_end: match_end,
         next_index: next_idx,
-        steps_used: st.total_steps,
+        steps_used: self.total_steps,
         captures: out_caps[..],
         groups: out_groups.Done()[..],
-    ))
+    )
 }
 
 ResetVmState(st: mut VmState) {

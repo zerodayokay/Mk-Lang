@@ -18,6 +18,7 @@ const Help: str = """
     usage:
       fm [--zone Z] [--transcript FILE] [LEFT [RIGHT]]
       fm [--zone Z] COMMAND [options] ARGS...
+      fm --options | --completions
 
     With no command, fm runs on the terminal with LEFT and RIGHT (default:
     the current directory) in its two panes. Keys:
@@ -57,7 +58,7 @@ const Help: str = """
 export Main(sys: &System): int {
     args := ParseArgs(sys.arena, sys.args[1..]) else e {
         what := match e {
-            BadArg(index) { sys.args[index + 1] }
+            BadArg(index) { if index < 0 { "" } else { sys.args[index + 1] } }
             MissingValue(index) { sys.args[index + 1] }
             OutOfMemory { "" }
         }
@@ -65,16 +66,24 @@ export Main(sys: &System): int {
         return 2
     }
     if args.help {
-        sys.Print("{Help}", (Help)) else {
-            return 1
+        sys.Print("{Help}", (Help)) else return 1
+        return 0
+    }
+    if args.options || args.completions {
+        var out := sys.Stdout()
+        if args.options {
+            Args.Usage(mut out) else return 1
+        } else {
+            Args.Completions(mut out) else return 1
         }
+        out.Flush() else return 1
         return 0
     }
     choice := clock.ParseZone(args.zone) else {
         sys.PrintErr("fm: --zone {z}: expected local, utc or +HH:MM\n", (z: args.zone)) else {}
         return 2
     }
-    match args.command {
+    match args.Command() {
         "" { return Interactive(sys, &args, choice) }
         "batch" { return Batch(sys, &args, choice) }
         "selftest" { return SelfTest(sys, &args) }
@@ -97,9 +106,7 @@ One(sys: &System, args: &Args, choice: clock.ZoneChoice): int {
     env := Env(arena: sys.arena, heap: sys.heap, io: sys.io, zone: &zone, root: args.root)
     var input := sys.Stdin()
     var out := sys.Stdout()
-    Exec(&env, args, mut input, mut out) else e {
-        return Report(sys, args.command, e)
-    }
+    Exec(&env, args, mut input, mut out) else e return Report(sys, args.Command(), e)
     return 0
 }
 
@@ -155,40 +162,36 @@ Batch(sys: &System, args: &Args, choice: clock.ZoneChoice): int {
 RunLines(sys: &System, env: &Env, input: mut Reader, out: mut Writer): int {
     var n := 0
     for {
-        var line_arena := Arena.New(sys.heap) else {
-            return Report(sys, "batch", OutOfMemory)
-        }
+        var line_arena := Arena.New(sys.heap) else return Report(sys, "batch", OutOfMemory)
         defer line_arena.Free()
-        line := input.Line(&line_arena) else e {
-            return Report(sys, "batch", e)
-        }
-        text := line else {
-            return 0
-        }
+        line := input.Line(&line_arena) else e return Report(sys, "batch", e)
+        text := line else return 0
         n += 1
         t := text.Trim()
         if t.Len() == 0 || t.StartsWith("#") {
             continue
         }
-        words := SplitLine(&line_arena, t) else {
-            return Report(sys, "batch", OutOfMemory)
-        }
+        words := SplitLine(&line_arena, t) else return Report(sys, "batch", OutOfMemory)
         args := ParseArgs(&line_arena, words[..]) else {
             sys.PrintErr("fm: batch line {n}: bad option\n", (n)) else {}
             return 2
         }
-        if args.command.Len() == 0 || args.command == "batch" || args.command == "selftest" {
+        if args.Command().Len() == 0 || args.Command() == "batch" || args.Command() == "selftest" {
             sys.PrintErr("fm: batch line {n}: not a command: {t}\n", (n, t)) else {}
             return 2
         }
-        Print(out, "> {t}\n", (t)) else {
-            return 1
-        }
-        line_env := Env(arena: &line_arena, heap: env.heap, io: env.io, zone: env.zone, root: env.root)
+        Print(out, "> {t}\n", (t)) else return 1
+        line_env := Env(
+            arena: &line_arena,
+            heap: env.heap,
+            io: env.io,
+            zone: env.zone,
+            root: env.root,
+        )
         Exec(&line_env, &args, input, out) else e {
             out.Flush() else {}
-            where := line_arena.Fmt("batch line {n}: {c}", (n, c: args.command)) else {
-                args.command
+            where := line_arena.Fmt("batch line {n}: {c}", (n, c: args.Command())) else {
+                args.Command()
             }
             return Report(sys, where, e)
         }
@@ -207,7 +210,7 @@ Interactive(sys: &System, args: &Args, choice: clock.ZoneChoice): int {
     }
     left := if args.words.Len() > 0 { args.words[0] } else { "." }
     right := if args.words.Len() > 1 { args.words[1] } else { left }
-    o := ui.Options(left: left, right: right, zone: choice)
+    o := ui.Options(left, right, zone: choice)
     path := args.transcript else {
         if Target.os == Os.Windows { "NUL" } else { "/dev/null" }
     }
@@ -222,7 +225,10 @@ Interactive(sys: &System, args: &Args, choice: clock.ZoneChoice): int {
         match e {
             term.NotTerminal { sys.PrintErr("fm: there is no controlling terminal to open\n") else {} }
             term.Device { sys.PrintErr("fm: the terminal failed: {e}\n", (e)) else {} }
-            term.Unsupported { sys.PrintErr("fm: the terminal cannot do what fm needs: {e}\n", (e)) else {} }
+            term.Unsupported { sys.PrintErr(
+                "fm: the terminal cannot do what fm needs: {e}\n",
+                (e),
+            ) else {} }
             _ { sys.PrintErr("fm: {e}\n", (e)) else {} }
         }
         return 1

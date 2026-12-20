@@ -58,6 +58,8 @@ enum Kind {
     MaybeInt
     MaybeStr
     Positionals
+    ManyInt
+    ManyStr
     Refused
 }
 
@@ -164,6 +166,51 @@ KindOf(ty: Type): Kind {
     return Kind.Refused
 }
 
+// Both generators borrow a contiguous run of positionals. At the first
+// gap, copy the run and subsequent words so args need not outlive the
+// arena. The caller emits these three snippets around its option arms.
+PositionalCode(g: mut Gen, arg: Code, i: Code): (decl: Code, step: Code, finish: Code, pos: Code) {
+    p0 := g.Fresh("p0")
+    pn := g.Fresh("pn")
+    pl := g.Fresh("pl")
+    spilled := g.Fresh("spilled")
+    pos := g.Fresh("pos")
+    k2 := g.Fresh("k")
+    done := g.Fresh("done")
+    decl := quote {
+        var $p0 := 0
+        var $pn := 0
+        var $pl := List[str].New(a)
+        var $spilled := false
+    }
+    step := quote {
+        if $spilled {
+            try $pl.Push(try a.Dup($arg))
+        } else if $pn == 0 {
+            $p0 = $i
+            $pn = 1
+        } else if $p0 + $pn == $i {
+            $pn += 1
+        } else {
+            for $k2 in $p0..$p0 + $pn {
+                try $pl.Push(try a.Dup(args[$k2]))
+            }
+            try $pl.Push(try a.Dup($arg))
+            $spilled = true
+        }
+        $i += 1
+        continue
+    }
+    finish := quote {
+        var $pos: []str = args[$p0..$p0 + $pn]
+        if $spilled {
+            $done := $pl.Done()
+            $pos = $done[..]
+        }
+    }
+    return (decl, step, finish, pos)
+}
+
 // EmitParse emits T.Parse: one pass over args, one local per field, a match
 // on the option name, then T's literal, whose required fields fail with
 // Missing when their option was not given.
@@ -175,13 +222,8 @@ EmitParse(g: mut Gen, t: Type, fs: []Field, takes_pos: bool) {
     has := g.Fresh("has")
     eq := g.Fresh("eq")
     rest := g.Fresh("rest")
-    p0 := g.Fresh("p0")
-    pn := g.Fresh("pn")
-    pl := g.Fresh("pl")
-    spilled := g.Fresh("spilled")
-    pos := g.Fresh("pos")
-    k2 := g.Fresh("k")
-    done := g.Fresh("done")
+    positions := PositionalCode(g, arg, i)
+    pos := positions.pos
     var decls := g.Block()
     var arms := g.Block()
     var lit := quote {}
@@ -269,46 +311,14 @@ EmitParse(g: mut Gen, t: Type, fs: []Field, takes_pos: bool) {
         }
         n += 1
     }
-    // A positional: the run args[p0..p0 + pn] while it is contiguous, else
-    // the list pl, which takes copies of the run at the first gap: a view
-    // of args stored into a List in a would store args's loans into a,
-    // which T.Parse's signature does not declare.
     var on_pos := quote {
         fail cli.Unknown(arg: $i)
     }
     var pos_end := quote {}
     if takes_pos {
-        decls.Add(quote {
-            var $p0 := 0
-            var $pn := 0
-            var $pl := List[str].New(a)
-            var $spilled := false
-        })
-        on_pos = quote {
-            if $spilled {
-                try $pl.Push(try a.Dup($arg))
-            } else if $pn == 0 {
-                $p0 = $i
-                $pn = 1
-            } else if $p0 + $pn == $i {
-                $pn += 1
-            } else {
-                for $k2 in $p0..$p0 + $pn {
-                    try $pl.Push(try a.Dup(args[$k2]))
-                }
-                try $pl.Push(try a.Dup($arg))
-                $spilled = true
-            }
-            $i += 1
-            continue
-        }
-        pos_end = quote {
-            var $pos: []str = args[$p0..$p0 + $pn]
-            if $spilled {
-                $done := $pl.Done()
-                $pos = $done[..]
-            }
-        }
+        decls.Add(positions.decl)
+        on_pos = positions.step
+        pos_end = positions.finish
     }
     // The option name and its `=` value; with no option field every name
     // is Unknown.

@@ -289,7 +289,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.big`](big.md) | Arbitrary-precision integers |
 | [`std.binary`](binary.md) | Checked little- and big-endian integers, a borrowed byte cursor and a fixed-buffer writer |
 | [`std.build`](build.md) | Compile time only: a file's bytes (`build.File`) and the build profile |
-| [`std.cli`](cli.md) | Command-line arguments parsed into a struct: `gen cli.Args(T)` |
+| [`std.cli`](cli.md) | Parse into a struct with `cli.Args` or declare aliases, subcommands and defaults with `cli.Options` |
 | [`std.codegen`](codegen.md) | Identifier naming (`Snake`, `Pascal`, `IsKeyword`, `SafeIdent`) and `///` doc `Directive` parsing. Named `codegen` because `gen` is a keyword |
 | [`std.coll`](coll.md) | More containers: `Deque`, `PriorityQueue`, `BTree`, `Bitset`, and their heap forms |
 | [`std.compress`](compress.md) | DEFLATE, gzip, zlib, Zstandard and Brotli compression and decompression |

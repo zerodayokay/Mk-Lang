@@ -172,7 +172,7 @@ export RowStream.NextBatch(
     io: Io,
     max_rows: int,
     max_bytes: int,
-): Error!RowBatch from self.cols, a {
+): BatchError!RowBatch from self.cols, a {
     if max_rows <= 0 || max_bytes <= 0 {
         fail InvalidBatchLimit
     }
