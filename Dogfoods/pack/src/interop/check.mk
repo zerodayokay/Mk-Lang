@@ -7,7 +7,7 @@
 import std.crypto
 import std.encoding
 
-export const Suites: []str = ["aes", "tags", "ed25519", "p384", "rsa"]
+export const Suites: []str = ["aes", "tags", "ed25519", "p384", "rsa", "streams"]
 
 export error Mismatch
 export type Error = Mismatch | OutOfMemory | Canceled | crypto.Error | encoding.Error
@@ -22,6 +22,7 @@ export Check(sys: &System, suite: str): Error!void {
         "ed25519" { try SignedRecords(&scratch) }
         "p384" { try Agreement(&scratch, sys.io) }
         "rsa" { try Envelope(&scratch, sys.io) }
+        "streams" { try Streams(&scratch) }
         _ { fail Mismatch }
     }
 }

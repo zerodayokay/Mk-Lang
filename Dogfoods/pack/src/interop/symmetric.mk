@@ -5,6 +5,7 @@
 // test settings are applied to pack's actual storage format.
 
 import std.crypto
+import std.encoding
 
 Blocks(a: &Arena): Error!void {
     key := try Block(a, BlockKey)
@@ -67,4 +68,40 @@ Tags(a: &Arena, h: &Heap, io: Io): Error!void {
     try Expect(a, &tag, "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659")
     ok := try crypto.Argon2idVerifyAsync(h, io, cost, &password, &salt, &secret, &ad, &tag)
     if !ok { fail Mismatch }
+    var direct: [32]u8 = [0; 32]
+    defer crypto.Wipe(mut direct)
+    try crypto.Argon2id(h, cost, &password, &salt, &secret, &ad, mut direct)
+    if !crypto.Equal(&direct, &tag) { fail Mismatch }
+    if !(try crypto.Argon2idVerify(h, cost, &password, &salt, &secret, &ad, &tag)) { fail Mismatch }
+    // Refused parameters must leave the previous tag intact.
+    invalid := crypto.Argon2Cost(memory: 32, passes: 0, lanes: 4)
+    crypto.Argon2id(h, invalid, &password, &salt, &secret, &ad, mut direct) else e {
+        match e {
+            crypto.BadCost {
+                if !crypto.Equal(&direct, &tag) { fail Mismatch }
+                return
+            }
+            _ { fail e }
+        }
+    }
+    fail Mismatch
+}
+
+/// The two fixed records in RFC 8439 §2.3.2 and RFC 9001 Appendix A.1.
+/// These settings are used only for compatibility checks.
+Streams(a: &Arena): Error!void {
+    var key: [32]u8 = [0; 32]
+    for i in 0..32 { key[i] = Trunc[u8](i) }
+    nonce: [12]u8 = [0, 0, 0, 9, 0, 0, 0, 74, 0, 0, 0, 0]
+    block := crypto.ChaCha20Block(&key, 1, &nonce)
+    try Expect(a, block[..32], "10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4e")
+    try Expect(a, block[32..], "d2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e")
+    salt := try encoding.HexDecode(a, "38762cf7f55934b34d179ae6a4c80cadccbb7f0a")
+    id := try encoding.HexDecode(a, "8394c8f03e515708")
+    var initial := crypto.HkdfExtract(salt, id, crypto.HashKind.Sha256)
+    defer initial.Wipe()
+    var output: [32]u8 = [0; 32]
+    defer crypto.Wipe(mut output)
+    try crypto.HkdfExpandLabel(&initial, "client in", b"", mut output)
+    try Expect(a, &output, "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea")
 }

@@ -68,7 +68,8 @@ Create writes a new file outside a stable source directory. List verifies every 
 ## Design
 
 - Every file pack writes is built in a temporary file beside its path (`fs.CreateTemp`, named `.pack-` and 16 hex digits), synced and renamed into place. An archive's header is written last, so a file cut short never reads as an archive.
-- `sizes` reads up to 65,536 bytes. It checks every completed stream by decoding and comparing with the input, then reports sizes in bytes. The flushed column uses the default level and flushes halfway through the file. `over` means it could not keep the whole stream within `--cap` bytes. No files are written.
+- `zlib` and `unzlib` keep one Adler-32 state across every file and buffer in each stream. Decompression compares the result with the trailer before replacing the destination.
+- `sizes` reads up to 65,536 bytes. Its Zstandard decoder takes history space from each frame header. It checks every completed stream by decoding and comparing with the input, then reports sizes in bytes. The flushed column uses the default level and flushes halfway through the file. `over` means it could not keep the whole stream within `--cap` bytes. No files are written.
 - `--mem-limit N` runs a command on a `mem.Fixed` buffer under a `mem.Counting` allocator; `--stats` prints the counts. While packing, the compressor works in an arena made with `Arena.NewIn` over that allocator, so its memory counts too. `keygen` and `fingerprint` run with `mem.Null()`, which refuses every request.
 - Entries are checked as they stream: each piece is hashed with BLAKE3 on its way out of the inflater, so no entry is held whole to verify it.
 - Secrets (the shared secret, the ephemeral key, derived keys, AES key objects, a secret key file's bytes) are cleared with `crypto.Wipe` or the object's `Wipe` once used.
@@ -96,7 +97,8 @@ user key. It does not change the archive format or select its algorithms.
 | Group | Comparison |
 | --- | --- |
 | `aes` | Block, CBC, CTR and key wrap outputs from the standard library fixtures, including RFC 3394. |
-| `tags` | Incremental and whole-record HMAC, PBKDF2 and the RFC 9106 Argon2id example through the asynchronous API. |
+| `tags` | Incremental and whole-record HMAC, PBKDF2 and the RFC 9106 Argon2id example through both synchronous and asynchronous APIs. A rejected cost must leave the tag intact. |
+| `streams` | Published ChaCha20 and HKDF label outputs from RFC 8439 and RFC 9001. |
 | `ed25519` | A prepared public key verifies the RFC 8032 empty message and rejects a different record. |
 | `p384` | RFC 6979 public key and signature, then agreement with a fresh local peer. |
 | `rsa` | The Go reference signature from Mk’s library tests, PSS verification and a local OAEP round trip. |
@@ -168,6 +170,11 @@ Blake3State.New(): Blake3State
 Blake3State.Bytes(mut self, data: []u8)
 Blake3State.Sum(self): [32]u8
 // std.crypto
+error BadCost
+crypto.ChaCha20Block(key: &[32]u8, counter: u32, nonce: &[12]u8): [64]u8
+crypto.HkdfExpandLabel(prk: &Prk, label: str, context: []u8, out: mut []u8): crypto.BadKey|crypto.BadLength!void
+crypto.Argon2id(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): crypto.BadLength|crypto.BadCost|OutOfMemory!void
+crypto.Argon2idVerify(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): crypto.BadLength|crypto.BadCost|OutOfMemory!bool
 HmacState.New(h: HashKind, key: []u8): HmacState
 HmacState.Write(mut self, data: []u8)
 HmacState.Sum(&self, out: mut []u8): crypto.BadLength!int

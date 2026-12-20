@@ -72,6 +72,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Changed
 
+- Pack now uses the library’s streaming Adler-32 for zlib files and sizes Zstandard history from the frame in its comparison command. Its installation check also compares the synchronous and asynchronous tag APIs and two more public vectors.
 - Dogfood coverage now checks the expected status and stderr from the named case when a terminal exit prevents profile output. These rows stay separate from measured execution.
 - The libprobe example now uses the system loader on x86_64 Linux (requires glibc) and resolves its Windows version functions on demand.
 - Procman resolves its executable path for child commands and can count inherited environment names by prefix with `demo env-count`.

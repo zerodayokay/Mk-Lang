@@ -2,7 +2,7 @@
 // and back, in the manner of `pigz -z`.
 //
 // What: Zlib, Unzlib, their whole-file and streamed paths, CheckAdler and
-// AdlerCombine.
+// the streaming checksum.
 //
 // How: one small file is done in one call; a larger one, or several in a
 // row, streams through the linear encoder or the inflater's Reader, a buffer
@@ -17,34 +17,6 @@ const WholeLimit: i64 = 65536
 
 /// The most `unzlib` writes when `--max` is not given: 1 GiB.
 const DefaultMax: int = 1_073_741_824
-
-/// Adler-32's modulus, the largest prime below 2^16 (RFC 1950 section 9).
-const AdlerBase: u64 = 65521
-
-/// The Adler-32 of two pieces back to back, from each piece's Adler-32 and
-/// the second's length, as zlib's adler32_combine computes it: the first
-/// sum adds, and the second gains the first sum once per byte of the
-/// second piece. O(1).
-AdlerCombine(first: u32, second: u32, second_len: i64): u32 {
-    rem := Cast[u64](second_len % Cast[i64](AdlerBase))
-    var sum1 := u64(first & 0xffff)
-    var sum2 := (rem * sum1) % AdlerBase
-    sum1 += u64(second & 0xffff) + AdlerBase - 1
-    sum2 += u64(first >> 16) + u64(second >> 16) + AdlerBase - rem
-    if sum1 >= AdlerBase {
-        sum1 -= AdlerBase
-    }
-    if sum1 >= AdlerBase {
-        sum1 -= AdlerBase
-    }
-    if sum2 >= AdlerBase << 1 {
-        sum2 -= AdlerBase << 1
-    }
-    if sum2 >= AdlerBase {
-        sum2 -= AdlerBase
-    }
-    return Trunc[u32](sum2 << 16 | sum1)
-}
 
 /// The size of the file `path`, reported when it cannot be read.
 FileSize(c: &Ctx, path: str): Failed!i64 {
@@ -109,7 +81,7 @@ WriteWhole(c: &Ctx, a: &Arena, out: str, data: []u8): Error!void {
 /// What a stream has taken in so far: its Adler-32, its length, and the
 /// bytes since the last sync flush.
 struct Taken {
-    adler: u32
+    adler: compress.Adler32State
     bytes: i64
     since: int
 }
@@ -135,7 +107,7 @@ ZlibStream(
     var w := f.Writer(c.io, wbuf)
     var enc := try compress.Encoder.New(a, compress.Framing.Zlib, level)
     onerr enc.Abandon()
-    var taken := Taken(adler: 1, bytes: 0, since: 0)
+    var taken := Taken(adler: compress.Adler32State.New(), bytes: 0, since: 0)
     for path in paths {
         try Feed(c, path, out, mut enc, mut w, buf, every, mut taken)
     }
@@ -144,7 +116,7 @@ ZlibStream(
     f.Sync(c.io) else e fail c.Fail(out, e)
     f.Close(c.io) else e fail c.Fail(out, e)
     try Place(c, temp, out)
-    return (size: taken.bytes, adler: taken.adler)
+    return (size: taken.bytes, adler: taken.adler.Sum())
 }
 
 /// Reads the file `path` into the encoder, a buffer at a time.
@@ -165,7 +137,7 @@ Feed(
         if n == 0 {
             break
         }
-        taken.adler = AdlerCombine(taken.adler, compress.Adler32(buf[..n]), i64(n))
+        taken.adler.Bytes(buf[..n])
         taken.bytes += i64(n)
         enc.Write(w, buf[..n]) else fail c.Fail(out, WriteError)
         taken.since += n
@@ -246,7 +218,7 @@ UnzlibStream(
     var fr := source.Reader(c.io, rbuf)
     var inflater := compress.Inflater.NewZlib(a)
     var r := inflater.Reader(mut fr, dbuf)
-    var adler: u32 = 1
+    var state := compress.Adler32State.New()
     var written: i64 = 0
     for {
         n := r.Read(buf) else {
@@ -259,11 +231,12 @@ UnzlibStream(
         if written + i64(n) > max {
             fail OverMax(c, path, max)
         }
-        adler = AdlerCombine(adler, compress.Adler32(buf[..n]), i64(n))
+        state.Bytes(buf[..n])
         f.WriteAll(c.io, buf[..n]) else e fail c.Fail(out, e)
         written += i64(n)
     }
     source.Close(c.io) else e fail c.Fail(path, e)
+    adler := state.Sum()
     try CheckAdler(c, path, adler, trailer)
     f.Sync(c.io) else e fail c.Fail(out, e)
     f.Close(c.io) else e fail c.Fail(out, e)
@@ -309,11 +282,12 @@ Trailer(c: &Ctx, path: str, size: i64): Failed!u32 {
     return u32(b[0]) << 24 | u32(b[1]) << 16 | u32(b[2]) << 8 | u32(b[3])
 }
 
-test "AdlerCombine gives the Adler-32 of the pieces back to back" {
-    whole := compress.Adler32(b"the quick brown fox jumps over the lazy dog")
-    first := compress.Adler32(b"the quick brown fox ")
-    second := compress.Adler32(b"jumps over the lazy dog")
-    Assert(AdlerCombine(first, second, 23) == whole)
-    Assert(AdlerCombine(1, whole, 43) == whole)
-    Assert(AdlerCombine(whole, 1, 0) == whole)
+test "pack zlib checksum crosses file and empty chunk boundaries" {
+    var taken := Taken(adler: compress.Adler32State.New(), bytes: 0, since: 0)
+    Assert(taken.adler.Sum() == 1)
+    taken.adler.Bytes(b"the quick brown fox ")
+    Assert(taken.adler.Sum() == compress.Adler32(b"the quick brown fox "))
+    taken.adler.Bytes(b"")
+    taken.adler.Bytes(b"jumps over the lazy dog")
+    Assert(taken.adler.Sum() == compress.Adler32(b"the quick brown fox jumps over the lazy dog"))
 }

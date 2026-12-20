@@ -23,7 +23,7 @@ Doctor(sys: &System, options: &DoctorOptions): Error!void {
         try sys.Print("{suite} ok\n", (suite))
     }
     if !known {
-        try sys.PrintErr("pack doctor: choose aes, tags, ed25519, p384, rsa or all\n")
+        try sys.PrintErr("pack doctor: choose aes, tags, ed25519, p384, rsa, streams or all\n")
         fail Failed(code: ExitUsage)
     }
 }

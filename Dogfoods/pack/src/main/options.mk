@@ -142,7 +142,7 @@ struct SizesOptions {
 
 /// pack doctor [options]
 struct DoctorOptions {
-    /// Select aes, tags, ed25519, p384 or rsa (default all)
+    /// Select aes, tags, ed25519, p384, rsa or streams (default all)
     export only: ?str
 }
 

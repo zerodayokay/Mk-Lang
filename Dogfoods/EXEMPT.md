@@ -132,22 +132,6 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 - `error ProxyRefused(code: int)` (both): no dogfood calls it. Covered instead: std/http/tests_proxy.mk's CONNECT blocks.
 - `http.ServeChan[C: Share, T: Send](h: &Heap into ch, io: Io, l: &net.Listener, o: &ServerOptions, c: &C, ch: &Chan[T], handle: fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): http.Error!void): http.Error!void` (both): no dogfood calls it. Covered instead: std/http/tests_servechan.mk's blocks.
 
-## std.crypto
-
-- `error BadCost` (both): no dogfood calls it. Covered instead: std/crypto/tests_argon2.mk's blocks.
-- `crypto.Argon2id(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): crypto.BadLength|crypto.BadCost|OutOfMemory!void` (both): no dogfood calls it. Covered instead: std/crypto/tests_argon2.mk's RFC 9106 blocks.
-- `crypto.Argon2idVerify(h: &Heap, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): crypto.BadLength|crypto.BadCost|OutOfMemory!bool` (both): no dogfood calls it. Covered instead: std/crypto/tests_argon2.mk's blocks.
-- `crypto.ChaCha20Block(key: &[32]u8, counter: u32, nonce: &[12]u8): [64]u8` (both): QUIC applies this header protection for the ChaCha20 suite. The HTTP/3 dogfoods leave suite selection to QUIC. Covered instead: std/crypto/tests_block.mk's RFC 8439 2.3.2 and RFC 9001 A.5 blocks.
-- `crypto.HkdfExpandLabel(prk: &Prk, label: str, context: []u8, out: mut []u8): crypto.BadKey|crypto.BadLength!void` (reference): QUIC derives packet keys for the HTTP/3 dogfoods. Covered instead: std/crypto/tests_block.mk's RFC 9001 A.1 and A.5 blocks and its length blocks.
-
-## std.compress
-
-- `Adler32State.New(): Adler32State` (both): no dogfood calls it. Covered instead: std/compress/tests_adler.mk's split blocks.
-- `Adler32State.Bytes(mut self, data: []u8)` (both): no dogfood calls it. Covered instead: std/compress/tests_adler.mk's split blocks.
-- `Adler32State.Sum(self): u32` (both): no dogfood calls it. Covered instead: std/compress/tests_adler.mk's split blocks.
-- `ZstdDecoder.NewLazy(a: &Arena, window_limit: int): ZstdDecoder` (reference): std runs it for a dogfood, but no dogfood's own source names it. Covered instead: its execution, which cover finds in fetch's decoders case, and std/compress/tests_zstd.mk's window-cap blocks.
-- `ZstdDecoder.ReaderLazy(mut self, r: mut Reader, buf: mut []u8): Reader from self, r, buf` (reference): std runs it for a dogfood, but no dogfood's own source names it. Covered instead: its execution, which cover finds in fetch's decoders case, and std/compress/tests_zstd.mk's window-cap blocks.
-
 ## std.x509
 
 - `x509.SystemPool(h: &Heap, io: Io): x509.Error!&Pool` (reference): std runs it for a dogfood, but no dogfood's own source names it. Covered instead: its execution, which cover finds in fetch's handshake cases through std.tls, and std/x509/tests_system.mk's blocks.

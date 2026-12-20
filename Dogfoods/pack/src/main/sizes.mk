@@ -124,8 +124,10 @@ CheckedSize(c: &Ctx, a: &Arena, kind: Codec, data: []u8, frame: []u8): Error!int
             }
         }
         .Zstd {
-            var dec := compress.ZstdDecoder.New(a, 0)
-            var r := dec.Reader(mut src, mut bp)
+            // Size the history from each small frame instead of
+            // reserving the decoder's full window for every comparison.
+            var dec := compress.ZstdDecoder.NewLazy(a, 0)
+            var r := dec.ReaderLazy(mut src, mut bp)
             n = r.ReadAll(decoded) else fail c.Fail("zstd", ReadError)
         }
         .Brotli {
