@@ -57,3 +57,18 @@ test "recovery deadline leaves resources reusable" (sys: &System) {
     defer world.Free()
     CheckCancellation(sys.arena, mut world).Must()
 }
+
+test "recovery follower catches up after coalesced and redundant notifications" (sys: &System) {
+    var world := try sim.Sim.New(sys.arena, 37)
+    defer world.Free()
+    io := world.Io()
+    try Bootstrap(sys.arena, io)
+    var writer := Ledger.New()
+    var copy := Ledger.New()
+    try Commit(io, mut writer, Transfer(src: 0, dst: 1, amount: 55))
+    try Commit(io, mut writer, Transfer(src: 1, dst: 3, amount: 31))
+    try CatchUp(io, mut copy)
+    Assert(copy.seq == 2 && copy.Same(&writer))
+    try CatchUp(io, mut copy)
+    Assert(copy.Same(&writer))
+}

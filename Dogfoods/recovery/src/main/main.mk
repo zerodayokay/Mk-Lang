@@ -96,6 +96,10 @@ Run(sys: &System, args: []str): RunError!void {
     }
     var world := try sim.Sim.New(sys.arena, 7)
     defer world.Free()
+    if args[0] == "follow" {
+        try Follow(sys, world.Io(), args[1..])
+        return
+    }
     if args[0] == "apply" {
         try ApplyBatch(sys, mut world, args[1..])
         return
@@ -131,7 +135,7 @@ export Main(sys: &System): WriteError!int {
     Run(sys, sys.args[1..]) else e {
         match e {
             Usage {
-                try sys.PrintErr("usage: recovery apply SRC:DST:AMOUNT... | workers SEED ROUNDS | sweep COUNT | faults | cancel | tails | damage\n")
+                try sys.PrintErr("usage: recovery apply|follow SRC:DST:AMOUNT... | workers SEED ROUNDS | sweep COUNT | faults | cancel | tails | damage\n")
                 return 2
             }
             Rejected {
