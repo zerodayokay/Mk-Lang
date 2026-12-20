@@ -62,7 +62,7 @@ Usage(sys: &System): int {
     sys.PrintErr("usage: relay load|slow|goaway|sim-loss FRONT BACK STREAMS BODY_BYTES CANCEL_PERCENT [TLS_DIR]\n") else {}
     sys.PrintErr("       relay serve FRONT BACK LISTEN_PORT ORIGIN_PORT [TLS_DIR] [--metrics]\n") else {}
     sys.PrintErr("       relay origin PROTOCOL LISTEN_PORT [TLS_DIR]\n") else {}
-    sys.PrintErr("       relay upload stream|metered|mux|retry FILE OFFSET LENGTH [TLS_DIR]\n") else {}
+    sys.PrintErr("       relay upload stream|metered|datagram|rebind|mux|retry FILE OFFSET LENGTH [TLS_DIR]\n") else {}
     return 2
 }
 

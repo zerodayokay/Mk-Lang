@@ -14,6 +14,11 @@ import std.x509
 const RangeProtocol = "mk-range/1"
 const CancelRange: u64 = 1
 
+struct SliceCheck {
+    expected: []u8
+    accepted: atomic.AtomicInt
+}
+
 MuxUpload(
     sys: &System, f: &fs.File, offset: i64, want: []u8, retry: bool, dir: str,
 ): UploadError!void {

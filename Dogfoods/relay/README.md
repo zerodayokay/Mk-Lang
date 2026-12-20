@@ -41,6 +41,8 @@ POST requests to `/echo`.
 ```sh
 mk run -- upload stream ../pack/cases/data/tar/noise.bin 41 5019
 mk run -- upload metered ../pack/cases/data/tar/noise.bin 41 5019
+mk run -- upload datagram ../pack/cases/data/tar/noise.bin 41 5019
+mk run -- upload rebind ../pack/cases/data/tar/noise.bin 41 5019
 mk run -- upload mux ../pack/cases/data/tar/noise.bin 41 5019 ../fetch/cases/data/tls
 mk run -- upload retry ../pack/cases/data/tar/noise.bin 41 5019 ../fetch/cases/data/tls
 ```
@@ -51,9 +53,20 @@ byte and the end of the range before acknowledging the transfer.
 
 - `stream` sends a vectored HTTP/1.1 header and the selected range directly
   from the file. The receiver switches from a one-byte read to a buffered
-  body reader, with the requested length as its limit.
+  body reader, with the requested length as its limit. The handler commits
+  the verified length to a single-slot channel before sending its reply.
+  The caller checks both the reply and the committed length.
 - `metered` sends the same request through a transport that forwards socket
   buffer settings and counts all completed writes, including the headers.
+- `datagram` uses two connected UDP sockets on IPv4 loopback. It requests
+  and checks the Don't Fragment setting on the sender. Each group of up
+  to four packets carries at most 4 KiB of data. The receiver accepts any
+  order in that group and checks indices, lengths, bytes and peer before
+  acknowledging it. A header-only packet represents an empty range.
+- `rebind` uses the same packet checks on a seeded simulated network.
+  It drops the first greeting, changes the sender port and replies to
+  the address observed on the retry. Neither mode contacts an external
+  endpoint.
 - `mux` and `retry` use QUIC with the `mk-range/1` application protocol.
   They require the same local certificate directory as HTTP/3. In `retry`
   the receiver rejects an initial proposal. The client checks the reset
@@ -115,6 +128,9 @@ validation, or cancellation is missing.
 ## Section 18 lines
 
 ```text
+Slice[T].CopyFrom(mut self, src: []T) *src into self
+Heap.Alloc(&self): &Alloc
+interface Free {
 str.EndsWith(self, suffix: str): bool
 str.From(bytes: []u8): Utf8Error!str
 Reader.ReadAll(mut self, buf: mut []u8): ReadError!int
@@ -142,6 +158,23 @@ File.Size(&self, io: Io): fs.Error!i64
 fs.ReadText(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 
 // std.net
+net.Bind(io: Io, addr: str): net.Error!Datagram
+Datagram.Connect(&self, io: Io, to: Addr): net.Error!void
+Datagram.LocalAddr(&self): Addr
+Datagram.SetBuffers(&self, recv: int, send: int): net.Error!void
+Datagram.SetDontFragment(&self): net.Error!void
+Datagram.DontFragment(&self): net.Error!bool
+Datagram.Share(self): SharedDatagram
+Datagram.Close(self)
+SharedDatagram.Send(&self, io: Io, data: []u8, to: ?Addr): net.Error!void
+SharedDatagram.SendBatch(&self, io: Io, buf: []u8, seg: int, to: ?Addr): net.Error!void
+SharedDatagram.Recv(&self, io: Io, buf: mut []u8): net.Error!(n: int, peer: Addr)
+SharedDatagram.TryRecv(&self, io: Io, buf: mut []u8): net.Error!?(n: int, peer: Addr)
+SharedDatagram.Port(&self): int
+SharedDatagram.LocalAddr(&self): Addr
+SharedDatagram.Close(self)
+Stream.SetBuffers(&self, recv: int, send: int): net.Error!void
+linear struct SharedDatagram {
 error StreamReset(code: u64)
 error MuxClosed(code: u64, app: bool, peer: bool)
 type Error = Refused | Reset | AddrInUse | Unreachable | InvalidAddress | Os | Canceled | Closed | time.TimedOut | Unsupported | SecureFailed | StreamReset | MuxClosed | OutOfMemory
@@ -205,6 +238,11 @@ Listener.Close(self)
 proc.WaitSignal(io: Io, s: Signal): Canceled!void
 
 // std.sync
+Chan[T].New(a: &Alloc, capacity: int): OutOfMemory!Chan[T]
+Chan[T].TrySend(&self, x: T into self): Closed!?T
+Chan[T].Recv(&self, io: Io): Canceled|Closed!T
+Chan[T].Close(&self)
+Chan[T].Free(self, a: &Alloc)
 Mutex[T].New(x: T): Mutex[T]
 Mutex[T].Lock(&self, io: Io): Canceled!Guard[T]
 Semaphore.New(permits: int): Semaphore
@@ -212,6 +250,7 @@ Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self
 Permit.Release(self)
 
 // std.http
+http.ServeChan[C: Share, T: Send](h: &Heap into ch, io: Io, l: &net.Listener, o: &ServerOptions, c: &C, ch: &Chan[T], handle: fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): http.Error!void): http.Error!void
 error Protocol(code: u64)
 Link.PeerAddr(&self): ?net.Addr
 Link.ReadBody(&self, io: Io, buf: mut []u8): http.Error!int
@@ -245,6 +284,9 @@ crypto.ParsePrivateKey(der: []u8): crypto.Error!PrivateKey
 encoding.ParsePem(a: &Arena, text: str into a): encoding.Error|OutOfMemory!List[PemBlock] from a, text
 
 // std.sim
+Sim.Run(mut self)
+Sim.Blackhole(mut self, port: int, on: bool)
+Sim.Rebind(mut self, port: int)
 Sim.New(a: &Arena, seed: u64): OutOfMemory!Sim from a
 Sim.Io(&self): Io
 Sim.SetNetFaults(mut self, f: NetFaults)

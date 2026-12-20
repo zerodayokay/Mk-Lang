@@ -1,10 +1,9 @@
 // Why: a forwarding path must preserve a selected file range and account
 // for every byte, even through a transport that buffers writes.
-// What: send a bounded HTTP/1.1 upload to a loopback receiver.
+// What: send a bounded file range to a loopback receiver.
 // How: read an independent reference with ReadAt. Stream the body from the
 // file, compare on receipt and check the response before closing the scope.
 
-import std.atomic
 import std.fs
 import std.http
 import std.net
@@ -16,12 +15,16 @@ type UploadError = ShortUpload | UploadIdentity | net.Error | fs.Error | OutOfMe
 
 UploadCommand(sys: &System, args: []str): int {
     if args.Len() < 5 { return Usage(sys) }
-    multiplex := args[1] == "mux" || args[1] == "retry"
-    if multiplex {
-        if args.Len() != 6 { return Usage(sys) }
-    } else if args.Len() != 5 || (args[1] != "stream" && args[1] != "metered") {
-        return Usage(sys)
+    multiplex := match args[1] {
+        "mux" { true }
+        "retry" { true }
+        "stream" { false }
+        "metered" { false }
+        "datagram" { false }
+        "rebind" { false }
+        _ { return Usage(sys) }
     }
+    if args.Len() != (if multiplex { 6 } else { 5 }) { return Usage(sys) }
     dir := if multiplex { args[5] } else { "" }
     offset := args[3].ParseInt() else return Usage(sys)
     count := Pos(args[4], MaxBody) else return Usage(sys)
@@ -47,9 +50,8 @@ UploadCommand(sys: &System, args: []str): int {
     return 0
 }
 
-struct SliceCheck {
+struct ExpectedRange {
     expected: []u8
-    accepted: atomic.AtomicInt
 }
 
 Upload(sys: &System, path: str, offset: i64, count: int, mode: str, dir: str): UploadError!void {
@@ -71,7 +73,17 @@ Upload(sys: &System, path: str, offset: i64, count: int, mode: str, dir: str): U
         try MuxUpload(sys, &f, offset, buf[..], mode == "retry", dir)
         return
     }
-    check := SliceCheck(expected: buf[..], accepted: atomic.AtomicInt.New(0))
+    if mode == "datagram" {
+        try DatagramUpload(io, buf[..])
+        return
+    }
+    if mode == "rebind" {
+        try RebindUpload(sys.arena, buf[..])
+        return
+    }
+    check := ExpectedRange(expected: buf[..])
+    accepted := try Chan[int].New(sys.heap.Alloc(), 1)
+    defer accepted.Free(sys.heap.Alloc())
     l := try net.Listen(io, "127.0.0.1:0")
     defer l.Close()
     bound := l.Addr()
@@ -88,12 +100,13 @@ Upload(sys: &System, path: str, offset: i64, count: int, mode: str, dir: str): U
     scope serving := io.Scope() {
         serving.CancelAfter(time.Seconds(20))
         defer serving.Cancel()
-        serving.go Serve(sys.heap, io, &l, &opts, &check, ReceiveRange)
+        serving.go ServeRange(sys.heap, io, &l, &opts, &check, &accepted)
         if mode == "metered" {
             try MeteredUpload(sys, address, &f, offset, count, &segments)
         } else {
             stream := try net.Dial(io, address)
             defer stream.Close()
+            try stream.SetBuffers(32768, 32768)
             head := try stream.WriteVectored(io, &segments)
             sent := try stream.SendFile(io, &f, offset, i64(count))
             try Complete(head, &segments, sent, count)
@@ -102,7 +115,20 @@ Upload(sys: &System, path: str, offset: i64, count: int, mode: str, dir: str): U
             try Receipt(mut reply)
         }
     }
-    if check.accepted.Load() != 1 { fail ShortUpload }
+    accepted.Close()
+    delivered := accepted.Recv(io) else fail ShortUpload
+    if delivered != count { fail ShortUpload }
+}
+
+ServeRange(
+    h: &Heap into accepted,
+    io: Io,
+    listener: &net.Listener,
+    o: &http.ServerOptions,
+    check: &ExpectedRange,
+    accepted: &Chan[int],
+) {
+    http.ServeChan(h, io, listener, o, check, accepted, ReceiveRange) else {}
 }
 
 Complete(head: int, segments: [][]u8, sent: i64, count: int): ShortUpload!void {
@@ -123,7 +149,9 @@ Receipt(r: mut Reader): ReadError|ShortUpload!void {
 /// Consume the first byte directly, then continue at the same position
 /// with a buffered reader. A zero-length body must end on the first read.
 ReceiveRange(
-    check: &SliceCheck,
+    check: &ExpectedRange,
+    h: &Heap into accepted,
+    accepted: &Chan[int],
     a: &Arena,
     io: Io,
     req: &http.Request,
@@ -155,6 +183,8 @@ ReceiveRange(
         pos += n
     }
     if pos != want.Len() { fail http.Status(code: 422) }
-    _ = check.accepted.Add(1)
+    // Only the first verified upload can claim this one-shot receipt.
+    rejected := accepted.TrySend(pos) else fail http.Status(code: 503)
+    if rejected.IsSome() { fail http.Status(code: 409) }
     try res.Body(b"ok")
 }

@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Relay verifies bounded file ranges in groups of UDP datagrams on loopback and across a simulated port change after a dropped greeting. Its HTTP range receiver sends a verified byte count through a channel.
 - Procman can pass an open file to a child at startup or over a connected Unix stream on Linux. Its worker can count inherited handles or fingerprint a file in bounded chunks without receiving a path.
 - Textkit can inspect bidirectional runs and wrapping by display width. Its converters accept explicit UTF-32 byte orders and can emit a percent-encoded URL component.
 - Wordlab checks native worker registration, cleanup after refused unwind metadata and delivery of a final diagnostic to a supervisor. The exit check deliberately returns status 73 without a profile.

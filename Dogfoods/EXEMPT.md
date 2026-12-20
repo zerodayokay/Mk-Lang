@@ -74,21 +74,6 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 - `Stream.RecvHandles(&self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[Passed]): net.Error!int` (requires x86_64-linux): Only Linux can receive descriptors over a Unix stream. Covered instead: procman's handoff-socket and wordlab's Windows pipe cases.
 - `Passed.Adopt(p: rt.Passed): Passed` (reference): The runtime supplies the owned record to Inherited and RecvHandles. Application code takes the returned linear value. Covered instead: procman's handoff-direct and handoff-socket exercise the adoption paths.
 
-- `Datagram.Connect(&self, io: Io, to: Addr): net.Error!void` (reference): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `Datagram.LocalAddr(&self): Addr` (both): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `Datagram.SetBuffers(&self, recv: int, send: int): net.Error!void` (reference): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `Datagram.Share(self): SharedDatagram` (reference): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `SharedDatagram.Send(&self, io: Io, data: []u8, to: ?Addr): net.Error!void` (reference): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `SharedDatagram.SendBatch(&self, io: Io, buf: []u8, seg: int, to: ?Addr): net.Error!void` (reference): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `SharedDatagram.Recv(&self, io: Io, buf: mut []u8): net.Error!(n: int, peer: Addr)` (reference): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `SharedDatagram.TryRecv(&self, io: Io, buf: mut []u8): net.Error!?(n: int, peer: Addr)` (reference): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `SharedDatagram.Port(&self): int` (reference): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `SharedDatagram.LocalAddr(&self): Addr` (both): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `SharedDatagram.Close(self)` (reference): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `linear struct SharedDatagram {` (both): the HTTP/3 dogfoods delegate UDP socket handling to QUIC. Covered instead: std/net/tests_udp_shared.mk.
-- `Datagram.SetDontFragment(&self): net.Error!void` (reference): QUIC configures datagram fragmentation internally. Covered instead: std/std-quic_dgram_test.go.
-- `Datagram.DontFragment(&self): net.Error!bool` (both): QUIC configures datagram fragmentation internally. Covered instead: std/std-quic_dgram_test.go.
-- `Stream.SetBuffers(&self, recv: int, send: int): net.Error!void` (both): the dogfoods use the TCP defaults. Covered instead: the socket-buffer checks in std/net/tests_net.mk.
 - `Mux.Of[T: MuxEngine + Send + Share](h: &Heap, b: core.SealedBox): Mux from h, b` (reference): std.http and std.quic construct and drive the multiplexed endpoints. Covered instead: the client and server loopback in std/quic/tests_conn.mk and std/quic/tests_sim_endpoint.mk.
 - `MuxListener.Of[T: MuxListening + Send + Share](h: &Heap, b: core.SealedBox): MuxListener from h, b` (reference): std.http and std.quic construct and drive the multiplexed endpoints. Covered instead: the client and server loopback in std/quic/tests_conn.mk and std/quic/tests_sim_endpoint.mk.
 - `MuxDialer.Of[T: Share](c: core.ErasedCall): MuxDialer from c` (reference): std.http and std.quic construct and drive the multiplexed endpoints. Covered instead: the client and server loopback in std/quic/tests_conn.mk and std/quic/tests_sim_endpoint.mk.
@@ -116,16 +101,10 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 ## std.http
 
 - `error ProxyRefused(code: int)` (both): no dogfood calls it. Covered instead: std/http/tests_proxy.mk's CONNECT blocks.
-- `http.ServeChan[C: Share, T: Send](h: &Heap into ch, io: Io, l: &net.Listener, o: &ServerOptions, c: &C, ch: &Chan[T], handle: fn(c: &C, h: &Heap into ch, ch: &Chan[T], a: &Arena, io: Io, req: &Request, res: mut Response, link: &Link): http.Error!void): http.Error!void` (both): no dogfood calls it. Covered instead: std/http/tests_servechan.mk's blocks.
 
 ## std.x509
 
 - `x509.SystemPool(h: &Heap, io: Io): x509.Error!&Pool` (reference): std runs it for a dogfood, but no dogfood's own source names it. Covered instead: its execution, which cover finds in fetch's handshake cases through std.tls, and std/x509/tests_system.mk's blocks.
-
-## std.sim
-
-- `Sim.Blackhole(mut self, port: int, on: bool)` (both): the networking dogfoods inject loss through SetNetFaults. Covered instead: the Blackhole and Rebind blocks in std/sim/tests_netfaults.mk.
-- `Sim.Rebind(mut self, port: int)` (both): the networking dogfoods inject loss through SetNetFaults. Covered instead: the Blackhole and Rebind blocks in std/sim/tests_netfaults.mk.
 
 ## std.quic
 
