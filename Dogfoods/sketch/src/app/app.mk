@@ -42,6 +42,8 @@ export struct App {
     export client_w: int
     export client_h: int
     export held_left: bool
+    /// Only the contact that began a stroke can change or cancel it.
+    export touch: ?u32
     export typing: bool
     export focused: bool
     export minimized: bool
@@ -60,6 +62,7 @@ export NewApp(a: &Arena, width: int, height: int): App from a {
         client_w: width,
         client_h: height,
         held_left: false,
+        touch: none,
         typing: false,
         focused: true,
         minimized: false,
@@ -114,12 +117,13 @@ export App.Apply(mut self, a: &Arena into self, k: window.EventKind): OutOfMemor
             if !on {
                 // Focus lost mid-drag: the release will never arrive.
                 self.held_left = false
+                self.touch = none
                 self.doc.Cancel()
                 self.dirty = Dirty.Full
             }
         }
         .Button(button, down, x, y, mods: _, id: _) {
-            if button == window.Button.Left {
+            if button == window.Button.Left && self.touch.IsNone() {
                 self.held_left = down
                 if down {
                     try self.doc.Begin(a, self.ToCanvas(x, y))
@@ -137,7 +141,11 @@ export App.Apply(mut self, a: &Arena into self, k: window.EventKind): OutOfMemor
                 self.MarkTail()
             }
         }
-        .Key(key, layout: _, scancode: _, down, repeat, mods: _) {
+        .Touch(phase, x, y, id) {
+            try self.Contact(a, phase, self.ToCanvas(x, y), id)
+        }
+        .Key(key, layout: _, scancode: _, down, repeat, mods) {
+            if mods.ctrl && (key == window.Key.KeyC || key == window.Key.KeyV) { return }
             if down && !repeat {
                 try self.Key(a, key)
             }
@@ -148,6 +156,42 @@ export App.Apply(mut self, a: &Arena into self, k: window.EventKind): OutOfMemor
             }
         }
         _ {}
+    }
+}
+
+App.Contact(
+    mut self,
+    a: &Arena into self,
+    phase: window.TouchPhase,
+    p: doc.Point,
+    id: u32,
+): OutOfMemory!void {
+    if phase == window.TouchPhase.Begin {
+        if self.held_left || self.touch.IsSome() { return }
+        try self.doc.Begin(a, p)
+        self.touch = some(id)
+        self.MarkTail()
+        return
+    }
+    current := self.touch else return
+    if current != id { return }
+    match phase {
+        .Begin {}
+        .Move {
+            try self.doc.Extend(p)
+            self.MarkTail()
+        }
+        .End {
+            try self.doc.Extend(p)
+            self.doc.End()
+            self.touch = none
+            self.dirty = Dirty.Full
+        }
+        .Cancel {
+            self.doc.Cancel()
+            self.touch = none
+            self.dirty = Dirty.Full
+        }
     }
 }
 

@@ -8,6 +8,7 @@
 // never meets a malformed step. The first step is `canvas W H`.
 
 import src.doc
+import std.window
 
 /// The step kinds; see Dogfoods/sketch/README.md for what each does.
 export enum StepKind {
@@ -18,6 +19,9 @@ export enum StepKind {
     Up
     Key(name: KeyName)
     Text(s: str)
+    Touch(phase: window.TouchPhase, id: u32, x: int, y: int)
+    Copy
+    Paste
     Resize(width: int, height: int)
     Minimize
     Restore
@@ -179,6 +183,32 @@ export Parse(a: &Arena, text: str into a): Error|OutOfMemory!Script from a, text
             x := Num(mut w, 0, sc.width - 1) else { fail BadScript(line: line_no, msg: "a point lies on the canvas") }
             y := Num(mut w, 0, sc.height - 1) else { fail BadScript(line: line_no, msg: "a point lies on the canvas") }
             StepKind.Move(x: x, y: y)
+        } else if head.Eq(&"touch") {
+            action := w.Next() else fail BadScript(line: line_no, msg: "touch PHASE ID X Y")
+            phase := match action {
+                "begin" { window.TouchPhase.Begin }
+                "move" { window.TouchPhase.Move }
+                "end" { window.TouchPhase.End }
+                "cancel" { window.TouchPhase.Cancel }
+                _ { fail BadScript(line: line_no, msg: "touch expects begin, move, end or cancel") }
+            }
+            id := Num(mut w, 0, 65535) else fail BadScript(
+                line: line_no,
+                msg: "touch ID is 0..65535",
+            )
+            x := Num(mut w, 0, sc.width - 1) else fail BadScript(
+                line: line_no,
+                msg: "a point lies on the canvas",
+            )
+            y := Num(mut w, 0, sc.height - 1) else fail BadScript(
+                line: line_no,
+                msg: "a point lies on the canvas",
+            )
+            StepKind.Touch(phase, id: Trunc[u32](id), x, y)
+        } else if head.Eq(&"copy") {
+            StepKind.Copy
+        } else if head.Eq(&"paste") {
+            StepKind.Paste
         } else if head.Eq(&"down") {
             StepKind.Down
         } else if head.Eq(&"up") {

@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Sketch supports single-contact strokes, caption shortcuts and a disposable preview before a scripted run. Scripts keep their copied text private. The hidden Windows preview checks that an abandoned frame forces swapchain recreation.
 - Depot can audit a scanner batch against every allocation refusal, counting successful buffer replacements, complete retries and stopped batches separately.
 - Wordlab prints a searchable instruction guide and emits Mk constants from the same opcode declarations it uses to parse a trace. Its manual tests replay all three examples.
 - `pack doctor` checks the installed binary against fixed public compatibility examples without reading any user archive or key.
