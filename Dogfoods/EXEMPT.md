@@ -47,7 +47,6 @@ Volatile accesses meant for device registers. `mmio.Load`, `mmio.Store` and `mmi
 The Writers that need no Arena and no Io are for a program with no heap or no Io yet: a freestanding kernel, which writes no profile. A hosted dogfood formats into a `Text` or a process stream instead.
 
 - `Sink[S].New(write: fn(mut S, []u8): WriteError!void): Sink[S]` (execution): owned by the freestanding kernel, which writes no profile. Covered instead: Dogfoods/kernel must reference it, and its QEMU cases print every console line and every panic report through it; std.text's blocks (tests_writer.mk) run it on the hosted targets.
-- `Capped.Reset(mut self)` (both): as `Capped.New`. Covered instead: std.text's blocks.
 
 ## std.json
 
@@ -65,10 +64,6 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 ## std.dyn
 
 - `dyn.Of(g: mut Gen, i: Type)` (execution): a generator; it runs at compile time inside `gen`. Covered instead: Dogfoods/lox must reference it with a `gen dyn.Of` line and call native functions through the generated table in its cases.
-
-## std.dyn.erased
-
-- `Key[T](): u64` (reference): only `dyn.Of`'s output names it; a user who names it writes the generator's job by hand. Covered instead: the cases of Dogfoods/lox must execute it through its `gen dyn.Of` output.
 
 ## std.net
 
@@ -126,19 +121,6 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 - `proc.Inherited(a: &Alloc, io: Io, into: mut HeapList[net.Passed]): proc.Error!int` (both): no dogfood calls it. Covered instead: the Command.handles and proc.Inherited tests in std/proc/tests_handles.mk.
 - `enum Pass {` (both): no dogfood calls it. Covered instead: the Command.handles and proc.Inherited tests in std/proc/tests_handles.mk.
 
-## std.text
-
-- `text.ParagraphBounds(s: str): Bounds` (both): no dogfood calls it. Covered instead: std/text/tests_bidi.mk's UAX 9 blocks.
-- `text.BidiLevels(a: &Arena, s: str, dir: Direction): OutOfMemory!Levels from a, s` (both): no dogfood calls it. Covered instead: std/text/tests_bidi.mk's UAX 9 blocks.
-- `Levels.Base(&self): u8` (both): no dogfood calls it. Covered instead: std/text/tests_bidi.mk's UAX 9 blocks.
-- `Levels.At(&self, i: int): u8` (both): no dogfood calls it. Covered instead: std/text/tests_bidi.mk's UAX 9 blocks.
-- `Levels.Line(&self, a: &Arena, start: int, end: int): OutOfMemory![]Run from a` (both): no dogfood calls it. Covered instead: std/text/tests_bidi.mk's UAX 9 blocks.
-- `text.Mirror(c: char): ?char` (both): no dogfood calls it. Covered instead: std/text/tests_bidi.mk.
-- `text.LineBreaks(s: str): Breaks` (both): no dogfood calls it. Covered instead: std/text/tests_linebreak.mk's UAX 14 blocks.
-- `Breaks.Next(mut self): ?(at: int, mandatory: bool)` (both): no dogfood calls it. Covered instead: std/text/tests_linebreak.mk's UAX 14 blocks.
-- `enum Direction {` (both): no dogfood calls it. Covered instead: std/text/tests_bidi.mk.
-- `struct Run {` (both): no dogfood calls it. Covered instead: std/text/tests_bidi.mk's Levels.Line blocks.
-
 ## std.hash
 
 - `Sip13State.New(key: HashKey): Sip13State` (both): no dogfood calls it. Covered instead: std/std-defects_sip13state_test.go, which reads Sum after every piece against hash.Sip13 and the Go model.
@@ -165,17 +147,6 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 - `Adler32State.Sum(self): u32` (both): no dogfood calls it. Covered instead: std/compress/tests_adler.mk's split blocks.
 - `ZstdDecoder.NewLazy(a: &Arena, window_limit: int): ZstdDecoder` (reference): std runs it for a dogfood, but no dogfood's own source names it. Covered instead: its execution, which cover finds in fetch's decoders case, and std/compress/tests_zstd.mk's window-cap blocks.
 - `ZstdDecoder.ReaderLazy(mut self, r: mut Reader, buf: mut []u8): Reader from self, r, buf` (reference): std runs it for a dogfood, but no dogfood's own source names it. Covered instead: its execution, which cover finds in fetch's decoders case, and std/compress/tests_zstd.mk's window-cap blocks.
-
-## std.encoding
-
-- `PercentSet.Has(self, b: u8): bool` (both): no dogfood calls it. Covered instead: std/encoding/tests_text.mk and std/url/tests_sets.mk.
-- `Encoding.DecodeKeepBom(self, a: &Arena, bytes: []u8): OutOfMemory!str from a` (both): no dogfood calls it. Covered instead: std/encoding/tests_text.mk's KeepBom blocks.
-- `Encoding.Of(codec: Codec): Encoding` (both): no dogfood calls it. Covered instead: std/encoding/tests_codec.mk's blocks.
-- `struct Codec {` (both): no dogfood calls it. Covered instead: std/encoding/tests_codec.mk's blocks.
-
-## std.encoding.cjk
-
-- `cjk.Lookup(label: str): encoding.UnknownLabel!encoding.Encoding` (both): no dogfood calls it. Covered instead: std/encoding/cjk/tests_cjk.mk's blocks.
 
 ## std.x509
 

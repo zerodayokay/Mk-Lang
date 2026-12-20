@@ -1,0 +1,3 @@
+paragraph 0..6 base=0
+  line 0..6 columns=1 mandatory=false
+    run 0..6 first=0 level=0 mirrors=0

@@ -25,6 +25,7 @@ const Overview: str = """
       norm       rewrite lines in a normalization form (NFC, NFD, NFKC, NFKD)
       fold       fold case for caseless comparison, or map to lower or upper case
       width      measure lines in terminal columns, or show their grapheme clusters
+      layout     show paragraph levels, line wraps and visual runs
       columns    line up separated fields into columns by display width
       sort       sort lines by a plain, folded or numeric key
       uniq       drop repeated lines, adjacent or all
@@ -68,6 +69,7 @@ export Main(sys: &System): int {
         "norm" { normal.Norm(&c, mut s, mut stdin, args) }
         "fold" { normal.Fold(&c, mut s, mut stdin, args) }
         "width" { layout.Width(&c, mut s, mut stdin, args) }
+        "layout" { layout.Inspect(&c, mut s, mut stdin, args) }
         "columns" { layout.Columns(&c, mut s, mut stdin, args) }
         "sort" { order.Sort(&c, mut s, mut stdin, args) }
         "uniq" { order.Uniq(&c, mut s, mut stdin, args) }

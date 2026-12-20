@@ -1,1 +1,1 @@
-textkit convert: --dump must be raw, hex or base64, not octal
+textkit convert: --dump must be raw, hex, base64 or percent, not octal

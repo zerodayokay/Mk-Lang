@@ -1,0 +1,6 @@
+convert
+--buffer
+1
+--from
+utf-32be
+--strict

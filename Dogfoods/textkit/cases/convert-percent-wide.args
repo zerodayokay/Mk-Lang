@@ -1,0 +1,7 @@
+convert
+--buffer
+1
+--to
+utf-32le
+--dump
+percent
