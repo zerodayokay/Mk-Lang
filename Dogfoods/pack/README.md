@@ -45,6 +45,7 @@ pack untar --dest out release.tar.zst    # extract, times and modes restored
 pack zlib --out big.zz big.bin
 pack unzlib --max 100000000 --out big.bin big.zz
 pack sizes --cap 4096 record.bin
+pack doctor --only ed25519
 ```
 
 `pack --help` lists the commands and `pack <command> --help` a command's options. Exit status: 0 success, 1 an archive that is damaged, forged or does not open, 2 a usage error, 3 a file system error, 4 the memory budget exhausted.
@@ -85,10 +86,32 @@ Create writes a new file outside a stable source directory. List verifies every 
 
 The cases in `cases/` run every command on its happy path and its errors: archives damaged or cut at each section, wrong keys and signers, unsafe paths, missing files, memory budgets that run out, and crashes and write faults under `std.sim`. A series of signed DEFLATE and gzip archives exercises one cached `Ed25519Public` key across valid, stale and damaged signatures. Each file is hashed in varying pieces and checked against BLAKE3, SHA-256 and SHA-512 of the original bytes. Run them from the repository root with `go run ./tools/dogfood run -only pack`.
 
+## Installation checks
+
+`pack doctor` checks the installed binary against built-in public test
+records. It takes no input files and prints one result per group. Use
+`--only` to isolate a failure. The command never opens an archive or a
+user key. It does not change the archive format or select its algorithms.
+
+| Group | Comparison |
+| --- | --- |
+| `aes` | Block, CBC, CTR and key wrap outputs from the standard library fixtures, including RFC 3394. |
+| `tags` | Incremental and whole-record HMAC, PBKDF2 and the RFC 9106 Argon2id example through the asynchronous API. |
+| `ed25519` | A prepared public key verifies the RFC 8032 empty message and rejects a different record. |
+| `p384` | RFC 6979 public key and signature, then agreement with a fresh local peer. |
+| `rsa` | The Go reference signature from Mk’s library tests, PSS verification and a local OAEP round trip. |
+
+The [public vectors](src/interop/vectors.mk) come from
+[the WebCrypto compatibility tests](../../std/crypto/tests_webcrypto.mk)
+and [Ed25519 tests](../../std/crypto/tests_ed25519.mk). The costs and
+sample keys are for reproducible checks only. No key or derived value
+is printed.
+
 ## Section 18 lines
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.
 
 ```
+Reader.Of(b: []u8): Reader from b
 Hasher.Bytes(mut self, b: []u8)
 // std.fs
 error Os(code: i64)
@@ -131,6 +154,7 @@ Counting.Live(&self): int
 Counting.Peak(&self): int
 mem.Null(): &Alloc
 // std.hash
+hash.Sha384(data: []u8): [48]u8
 hash.Sha256(data: []u8): [32]u8
 hash.Sha512(data: []u8): [64]u8
 hash.Blake3(data: []u8): [32]u8
@@ -144,6 +168,41 @@ Blake3State.New(): Blake3State
 Blake3State.Bytes(mut self, data: []u8)
 Blake3State.Sum(self): [32]u8
 // std.crypto
+HmacState.New(h: HashKind, key: []u8): HmacState
+HmacState.Write(mut self, data: []u8)
+HmacState.Sum(&self, out: mut []u8): crypto.BadLength!int
+HmacState.Reset(mut self)
+HmacState.Wipe(mut self)
+crypto.Pbkdf2(h: HashKind, password: []u8, salt: []u8, iterations: int, out: mut []u8): crypto.BadLength|crypto.BadCost!void
+Aes.New(key: []u8): crypto.BadLength!Aes
+Aes.Encrypt(&self, block: &[16]u8): crypto.BadKey![16]u8
+Aes.Decrypt(&self, block: &[16]u8): crypto.BadKey![16]u8
+Aes.Wipe(mut self)
+crypto.AesCbcEncrypt(key: []u8, iv: &[16]u8, plain: []u8, out: mut []u8): crypto.BadLength!int
+crypto.AesCbcDecrypt(key: []u8, iv: &[16]u8, cipher: []u8, out: mut []u8): crypto.BadLength|crypto.BadTag!int
+crypto.AesCtr(key: []u8, counter: &[16]u8, counter_bits: int, src: []u8, out: mut []u8): crypto.BadLength!void
+crypto.AesKeyWrap(kek: []u8, plain: []u8, out: mut []u8): crypto.BadLength!int
+crypto.AesKeyUnwrap(kek: []u8, wrapped: []u8, out: mut []u8): crypto.BadLength|crypto.BadTag!int
+EcP384Secret.Generate(io: Io): Canceled|crypto.Error!EcP384Secret
+EcP384Secret.FromBytes(b: []u8): crypto.Error!EcP384Secret
+EcP384Secret.Public(&self, out: mut []u8): crypto.Error!int
+EcP384Secret.Wipe(mut self)
+crypto.EcdhP384(secret: &EcP384Secret, peer: []u8, out: mut []u8): crypto.Error!void
+crypto.EcdsaP384Sign(secret: &EcP384Secret, digest: []u8, format: SigFormat, out: mut []u8): crypto.Error!int
+crypto.EcdsaP384Verify(public: []u8, digest: []u8, format: SigFormat, sig: []u8): bool
+RsaPrivate.New(modulus: []u8, exponent: u64, private_exponent: []u8): crypto.Error!RsaPrivate
+RsaPrivate.Public(&self): crypto.Error!RsaPublic from self
+RsaPrivate.Wipe(mut self)
+crypto.RsaOaepEncrypt(io: Io, public: &RsaPublic, h: HashKind, label: []u8, plain: []u8, out: mut []u8): Canceled|crypto.Error!int
+crypto.RsaOaepDecrypt(private: &RsaPrivate, h: HashKind, label: []u8, cipher: []u8, out: mut []u8): crypto.Error!int
+crypto.RsaPssSign(io: Io, private: &RsaPrivate, h: HashKind, digest: []u8, out: mut []u8): Canceled|crypto.Error!int
+crypto.RsaPkcs1v15Sign(private: &RsaPrivate, h: HashKind, digest: []u8, out: mut []u8): crypto.Error!int
+crypto.RsaVerifyPkcs1(public: &RsaPublic, h: HashKind, digest: []u8, sig: []u8): bool
+crypto.RsaVerifyPss(public: &RsaPublic, h: HashKind, digest: []u8, sig: []u8): bool
+crypto.Argon2idAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, out: mut []u8): Canceled|crypto.BadLength|crypto.BadCost|OutOfMemory!void
+crypto.Argon2idVerifyAsync(h: &Heap, io: Io, c: Argon2Cost, password: []u8, salt: []u8, secret: []u8, ad: []u8, tag: []u8): Canceled|crypto.BadLength|crypto.BadCost|OutOfMemory!bool
+struct Argon2Cost {
+enum SigFormat {
 error BadTag
 error BadLength
 crypto.Hmac256(key: []u8, data: []u8): [32]u8
@@ -170,10 +229,18 @@ enum HashKind {
 // std.compress
 *
 // std.encoding
+type Error = BadInput | UnknownLabel | Unsupported | TooLarge
+encoding.HexDecode(a: &Arena, s: str): encoding.Error|OutOfMemory![]u8 from a
 encoding.Base64Encode(a: &Arena, data: []u8, alphabet: Alphabet): OutOfMemory!str from a
 encoding.Base64EncodeTo(dst: mut []u8, data: []u8, alphabet: Alphabet): int
 encoding.Base64DecodeTo(dst: mut []u8, s: str, alphabet: Alphabet): encoding.Error!int
 encoding.Base64Len(n: int, alphabet: Alphabet): int
 // std.cli
 *
+
+// std.text
+Capped.New(buf: mut []u8): Capped from buf
+Capped.Writer(mut self): Writer from self
+Capped.Bytes(&self): []u8 from self
+Capped.Dropped(&self): int
 ```

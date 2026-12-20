@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `pack doctor` checks the installed binary against fixed public compatibility examples without reading any user archive or key.
 - Edgecache replays mutual TLS with explicit test identities on a simulated network. It verifies the client subject across ticket rotation, retirement, expiry and cache clearing.
 - Chat replay checks WebSocket control pongs with `!ws-ping`. Room connections bound each frame and message to 512 bytes and still report overlong commands at the 400-byte line limit.
 - Relay can verify file ranges over direct and metered HTTP uploads or QUIC, including a refused stream followed by a retry on the same connection.
