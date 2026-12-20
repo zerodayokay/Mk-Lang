@@ -137,13 +137,12 @@ export Io.Yield(self): Canceled!void {
     }
 }
 
-/// Makes a random hash key for NewKeyed tables: 16 bytes of Io.Random,
-/// read as SipHash's two key words. A map keyed with it hashes with
-/// SipHash-1-3, so its order varies from process to process unless io is
-/// simulated. Fails with Canceled as Io.Random does, and then makes no key,
-/// so a cancelled caller never gets an all-zero key. Compile-time
-/// evaluation runs no Io operation, so it never makes a key. O(1): one
-/// Io.Random call of 16 bytes; it allocates nothing.
+/// Makes a random hash key for NewKeyed tables from 16 bytes of Io.Random,
+/// read as SipHash's two key words. The key can change the order of a Map
+/// between processes unless io is simulated. An IndexMap always keeps
+/// insertion order. Fails with Canceled as Io.Random does, and then makes
+/// no key. Compile-time evaluation runs no Io operation. O(1), one
+/// Io.Random call of 16 bytes and no allocation.
 export HashKey.New(io: Io): Canceled!HashKey {
     var b: [16]u8 = [0; 16]
     try io.Random(mut b)

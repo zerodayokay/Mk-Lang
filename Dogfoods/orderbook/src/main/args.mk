@@ -200,13 +200,15 @@ ParseArgs(args: []str, err: mut Writer): BadArgs!Options from args {
 /// Writes `error: <first><second>` and a pointer to --help. A failed write
 /// to standard error leaves nothing else to report to.
 Complain(err: mut Writer, first: str, second: str) {
-    Print(err, "error: {first}{second}\nrun 'orderbook --help' for usage\n", (first, second)) else {}
+    Print(
+        err,
+        "error: {first}{second}\nrun 'orderbook --help' for usage\n",
+        (first, second),
+    ) else {}
 }
 
 Count(s: str, out: mut ?int, min: int): bool {
-    n := s.ParseInt() else {
-        return false
-    }
+    n := s.ParseInt() else return false
     if n < i64(min) || n > 1_000_000_000_000 {
         return false
     }
@@ -215,9 +217,7 @@ Count(s: str, out: mut ?int, min: int): bool {
 }
 
 Seed(s: str, out: mut u64): bool {
-    n := s.ParseInt() else {
-        return false
-    }
+    n := s.ParseInt() else return false
     if n < 0 {
         return false
     }
@@ -244,9 +244,7 @@ NonNegative(s: str, out: mut int): bool {
 }
 
 AccountArg(s: str, out: mut ?u32): bool {
-    n := s.ParseInt() else {
-        return false
-    }
+    n := s.ParseInt() else return false
     if n < 0 || n > 0xffffffff {
         return false
     }
@@ -255,18 +253,12 @@ AccountArg(s: str, out: mut ?u32): bool {
 }
 
 BandArg(s: str, out: mut ?(lo: i64, hi: i64)): bool {
-    colon := s.Find(":") else {
-        return false
-    }
-    lo := feed.Price(s[..colon], 0, 0) else {
-        return false
-    }
-    hi := feed.Price(s[colon + 1..], 0, 0) else {
-        return false
-    }
+    colon := s.Find(":") else return false
+    lo := feed.Price(s[..colon], 0, 0) else return false
+    hi := feed.Price(s[colon + 1..], 0, 0) else return false
     if lo > hi {
         return false
     }
-    *out = some((lo: lo, hi: hi))
+    *out = some((lo, hi))
     return true
 }

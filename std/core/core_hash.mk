@@ -19,9 +19,9 @@ import std.raw
 /// A SipHash-1-3 key for the maps and sets made with NewKeyed, which is how
 /// to hash keys from untrusted input such as network or file data. Plain,
 /// with no public fields. HashKey.New(io) makes a random one from 16 bytes
-/// of Io.Random, so a keyed map's iteration order varies from process to
-/// process unless io is simulated; compile-time evaluation runs no Io
-/// operation, so it never makes one. HashKey.Of(k0, k1) makes one from
+/// of Io.Random. The key affects iteration order in Map and Set. The
+/// ordered maps in std.coll always iterate in insertion order. Compile-time
+/// evaluation runs no Io operation. HashKey.Of(k0, k1) makes a key from
 /// chosen words. A zero-filled HashKey is the key (0, 0), the key Rust's
 /// DefaultHasher uses.
 export struct HashKey {

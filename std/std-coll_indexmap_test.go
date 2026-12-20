@@ -3,7 +3,8 @@
 // agree with a plain model on every lookup.
 // What: TestSTDCOLL_IndexMapDiff (IndexMap and HeapIndexMap against a Go
 // slice-and-map model, dev, release and the native backend) and
-// TestSTDCOLL_IndexMapPanics (the allocator, linear and FreeEmpty panics).
+// TestSTDCOLL_IndexMapPanics (the allocator, linear and FreeEmpty panics)
+// and TestSTDCOLL_IndexMapEntryLoans (entry loans and release bounds).
 // How: a native program and the Go model run the same seeded splitmix64
 // operations (c2Mix) over int, str and all-colliding keys, printing each
 // result and, every few operations, every entry in iteration order; the two
@@ -113,8 +114,17 @@ Negate[K: Hash + Eq](w: mut Writer, m: mut coll.IndexMap[K, ImVal], q: mut coll.
 // Drive runs ops seeded operations over keys on an IndexMap and a
 // HeapIndexMap in lockstep.
 Drive[K: Hash + Eq + Plain](w: mut Writer, h: &Alloc, ar: &Arena, keys: []K, ops: int, seed: u64, dump: int): OutOfMemory|WriteError!void {
-    var m := coll.IndexMap[K, ImVal].New(ar)
-    var q := coll.HeapIndexMap[K, ImVal].New(h)
+    key := HashKey.Of(seed, seed ^ 0x7777)
+    var m := if (seed & 2) == 0 {
+        coll.IndexMap[K, ImVal].New(ar)
+    } else {
+        coll.IndexMap[K, ImVal].NewKeyed(ar, key)
+    }
+    var q := if (seed & 2) == 0 {
+        coll.HeapIndexMap[K, ImVal].New(h)
+    } else {
+        coll.HeapIndexMap[K, ImVal].NewKeyed(h, key)
+    }
     onerr q.Free(h)
     nk := keys.Len()
     var s := seed
@@ -124,7 +134,21 @@ Drive[K: Hash + Eq + Plain](w: mut Writer, h: &Alloc, ar: &Arena, keys: []K, ops
         id := Trunc[int](r % Trunc[u64](nk))
         what := Trunc[int]((r >> 32) % 10)
         k := keys[id]
-        if what < 3 {
+        if what == 0 {
+            var first := m.Entry(&k)
+            if hit := first.Value() {
+                hit.n = op
+            } else {
+                _ = try first.Insert(k, ImVal(id, n: op))
+            }
+            var e := q.Entry(&k)
+            if hit := e.Value() {
+                hit.n = op
+            } else {
+                _ = try e.Insert(h, k, ImVal(id, n: op))
+            }
+            try Print(w, "S {id}\n", (id))
+        } else if what < 3 {
             try m.Set(k, ImVal(id: id, n: op))
             try q.Set(h, keys[id], ImVal(id: id, n: op))
             try Print(w, "S {id}\n", (id))
@@ -351,7 +375,7 @@ func imFlagName(flags []string) string {
 }
 
 // TestSTDCOLL_IndexMapDiff: IndexMap and HeapIndexMap against the Go model
-// over seeded Set, Replace, Ensure, Remove, Get, Has and GetMut, with
+// over seeded Entry, Set, Replace, Ensure, Remove, Get, Has and GetMut, with
 // iteration (Iter, and IterMut negating every value) every few operations:
 // 8 int keys (heavy reuse of removed positions, packing in place), 300 int
 // and 300 str keys (growth past 256 entries, short and long text keys), and
@@ -438,6 +462,50 @@ Mode(sys: &System, which: str) {
         }
         Assert(m.Len() == 3)
         m.Free(h)
+    } else if which == "Entry" {
+        var m := coll.HeapIndexMap[int, int].NewKeyed(h, HashKey.Of(7, 9))
+        Fill(mut m, h, 4)
+        k := 4
+        var e := m.Entry(&k)
+        _ = e.Insert(w, k, k).Must()
+        m.Free(h)
+    } else if which == "Entry.pack" {
+        var m := coll.HeapIndexMap[int, int].NewKeyed(h, HashKey.Of(7, 9))
+        Fill(mut m, h, 4)
+        _ = m.Remove(&0)
+        _ = m.Remove(&2)
+        k := 9
+        var e := m.Entry(&k)
+        _ = e.Insert(w, k, k).Must()
+        Assert(m.Len() == 3 && *m.Get(&k).Must() == k)
+        _ = m.Remove(&1)
+        m.Reserve(w, 2).Must()
+        Assert(m.Cap() == 4 && m.Len() == 2)
+        m.Free(h)
+    } else if which == "Entry.present" || which == "Entry.other" {
+        var m := coll.HeapIndexMap[int, int].New(h)
+        k := 9
+        var e := m.Entry(&k)
+        if which == "Entry.present" {
+            _ = e.Insert(h, k, k).Must()
+        }
+        _ = e.Insert(w, if which == "Entry.present" { k } else { 10 }, k).Must()
+        m.Free(h)
+    } else if which == "IndexMap.Entry.present" || which == "IndexMap.Entry.other" {
+        var m := coll.IndexMap[int, int].New(sys.arena)
+        k := 9
+        if which == "IndexMap.Entry.present" {
+            m.Set(k, k).Must()
+        }
+        var e := m.Entry(&k)
+        _ = e.Insert(if which == "IndexMap.Entry.present" { k } else { 10 }, k).Must()
+    } else if which == "Reserve" || which == "Reserve.negative" {
+        var m := coll.HeapIndexMap[int, int].New(h)
+        m.Reserve(w, if which == "Reserve" { 10 } else { -1 }).Must()
+        m.Free(h)
+    } else if which == "IndexMap.Reserve.negative" {
+        var m := coll.IndexMap[int, int].New(sys.arena)
+        m.Reserve(-1).Must()
     } else if which == "Replace" {
         var m := coll.HeapIndexMap[int, int].New(h)
         _ = m.Replace(w, 1, 1) else {
@@ -547,6 +615,15 @@ func TestSTDCOLL_IndexMapPanics(t *testing.T) {
 		{"Set", "wrong allocator: HeapIndexMap.Set"},
 		{"Set.present", ""},
 		{"Set.pack", ""},
+		{"Entry", "wrong allocator: HeapIndexMapEntry.Insert"},
+		{"Entry.pack", ""},
+		{"Entry.present", "HeapIndexMapEntry.Insert of a present key"},
+		{"Entry.other", "HeapIndexMapEntry.Insert of another key"},
+		{"IndexMap.Entry.present", "IndexMapEntry.Insert of a present key"},
+		{"IndexMap.Entry.other", "IndexMapEntry.Insert of another key"},
+		{"Reserve", "wrong allocator: HeapIndexMap.Reserve"},
+		{"Reserve.negative", "HeapIndexMap.Reserve: negative count"},
+		{"IndexMap.Reserve.negative", "IndexMap.Reserve: negative count"},
 		{"Replace", "wrong allocator: HeapIndexMap.Replace"},
 		{"Ensure", "wrong allocator: HeapIndexMap.Ensure"},
 		{"Free", "wrong allocator: HeapIndexMap.Free"},
@@ -578,6 +655,146 @@ func TestSTDCOLL_IndexMapPanics(t *testing.T) {
 					strings.Contains(stderr, "assert") || strings.Contains(stdout, "after") {
 					t.Errorf("%s: exit %d, stdout %q, stderr %q; want 101, no after, no assertion, and %q", c.mode, code, stdout, stderr, c.msg)
 				}
+			}
+		})
+	}
+}
+
+// TestSTDCOLL_IndexMapEntryLoans checks the exact line and diagnostic
+// on misuses. The clean case passes entries across a function boundary.
+func TestSTDCOLL_IndexMapEntryLoans(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, src, want string
+	}{
+		{"loans", `import std.coll
+
+Read(m: mut coll.IndexMap[int, int], k: &int): int {
+    var e := m.Entry(k)
+    n := m.Len()
+    return if e.Found() { n } else { 0 }
+}
+
+Again(m: mut coll.HeapIndexMap[int, int], k: &int): bool {
+    var e := m.Entry(k)
+    var next := m.Entry(k)
+    return e.Found() == next.Found()
+}
+
+Key(m: mut coll.IndexMap[int, int]): bool {
+    var k := 1
+    var e := m.Entry(&k)
+    k = 2
+    return e.Found()
+}
+
+Grow(a: &Alloc, m: mut coll.HeapIndexMap[int, int], k: &int): OutOfMemory!void {
+    var e := m.Entry(k)
+    v := try e.Insert(a, *k, 1)
+    try m.Reserve(a, 10)
+    *v += 1
+}
+
+Remove(m: mut coll.IndexMap[int, int], k: &int) {
+    var e := m.Entry(k)
+    v := e.Value().Must()
+    _ = m.Remove(k)
+    *v += 1
+}
+
+End(a: &Alloc, m: coll.HeapIndexMap[int, int], k: &int) {
+    var t := m
+    var e := t.Entry(k)
+    t.Free(a)
+    Assert(e.Found())
+}
+
+StoreBorrow(m: mut coll.IndexMap[int, &int], k: &int): OutOfMemory!void {
+    local := 7
+    var e := m.Entry(k)
+    _ = try e.Insert(*k, &local)
+}
+
+StoreProbe(a: &Alloc, m: mut coll.HeapIndexMap[&int, int]): OutOfMemory!void {
+    local := 7
+    key := &local
+    var e := m.Entry(&key)
+    _ = try e.Insert(a, key, 1)
+}
+
+Moved(a: &Alloc, m: mut coll.HeapIndexMap[int, Box[int]], b: Box[int]) {
+    k := 1
+    var e := m.Entry(&k)
+    _ = e.Insert(a, k, b) else {
+        b.Free(a)
+        return
+    }
+    b.Free(a)
+}
+
+export Main(sys: &System) {}
+`, "5 E0504,11 E0501,18 E0502,25 E0501,32 E0501,39 E0503,46 E0505,53 E0505,63 E0401"},
+		{"bounds", `import std.coll
+
+Bound(m: mut coll.IndexMap[int, Box[int]], b: Box[int]): OutOfMemory!void {
+    k := 1
+    var e := m.Entry(&k)
+    _ = try e.Insert(k, b)
+}
+
+Open[V](m: mut coll.IndexMap[int, V], v: V): OutOfMemory!void {
+    k := 1
+    var e := m.Entry(&k)
+    _ = try e.Insert(k, v)
+}
+
+Key[K: Hash + Eq](e: mut coll.IndexMapEntry[K, int], key: K into e): OutOfMemory!void {
+    _ = try e.Insert(key, 1)
+}
+
+export Main(sys: &System) {}
+`, "6 E0701,12 E0701,16 E0701"},
+		{"clean", `import std.coll
+
+Find(m: mut coll.IndexMap[int, &int], k: &int): coll.IndexMapEntry[int, &int] from m, k {
+    return m.Entry(k)
+}
+
+Probe[K: Hash + Eq, V](
+    m: mut coll.HeapIndexMap[K, V],
+    k: &K,
+): coll.HeapIndexMapEntry[K, V] from m, k {
+    return m.Entry(k)
+}
+
+Store(m: mut coll.IndexMap[int, &int], k: &int, v: &int into m): OutOfMemory!void {
+    var entry := Find(m, k)
+    if !entry.Found() {
+        _ = try entry.Insert(*k, v)
+    }
+    try m.Reserve(1)
+}
+
+export Main(sys: &System): OutOfMemory!void {
+    a := sys.heap.Alloc()
+    var m := coll.HeapIndexMap[int, int].NewKeyed(a, HashKey.Of(0, 0))
+    defer m.Free(a)
+    k := 1
+    var e := Probe(mut m, &k)
+    *(try e.Insert(a, k, 1)) += 1
+    try m.Reserve(a, 1)
+    Assert(*m.Get(&k).Must() == 2)
+}
+`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, status := checkProgram(t, nil, tc.src)
+			if got := strings.Join(diagCodes(out), ","); got != tc.want ||
+				(status == 0) != (tc.want == "") || strings.Contains(out, "std/") {
+				t.Fatalf("diagnostics %q, want %q, status %d\n%s", got, tc.want, status, out)
+			}
+			if tc.name == "bounds" && strings.Count(out, "try: HeapIndexMap") != 3 {
+				t.Fatalf("expected each diagnosis to name HeapIndexMap\n%s", out)
 			}
 		})
 	}

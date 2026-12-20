@@ -21,9 +21,7 @@ export Opening.Empty(a: &Arena): Opening from a {
 
 /// The tag of the order `id`, or "" when it has none. O(1) expected.
 export Opening.Tag(&self, id: &book.ClientId): str from self {
-    t := self.tags.Get(id) else {
-        return ""
-    }
+    t := self.tags.Get(id) else return ""
     return *t
 }
 
@@ -48,26 +46,22 @@ export LoadBook(a: &Arena, io: Io, path: str): LoadError!Opening from a {
     onerr f.Abandon()
     var r := f.Reader(io, rbuf)
     var records := csv.Records.New(mut r, cbuf, &o)
-    first := try records.Next() else {
-        fail BadHeader(line: 1)
-    }
+    first := try records.Next() else fail BadHeader(line: 1)
     try CheckHeader(&first)
     for {
         next := try records.Next()
-        rec := next else {
-            break
-        }
+        rec := next else break
         line := rec.Line()
         if rec.Len() != Columns {
-            fail RowLength(line: line, got: rec.Len())
+            fail RowLength(line, got: rec.Len())
         }
         var rowa := try scratch.Sub()
         defer rowa.Free()
         row := OrderRow.FromCsv(&rowa, &rec) else e {
             match e {
                 OutOfMemory { fail OutOfMemory }
-                Utf8Error { fail BadText(line: line) }
-                ParseError { fail BadNumber(line: line) }
+                Utf8Error { fail BadText(line) }
+                ParseError { fail BadNumber(line) }
             }
         }
         id := try IdOf(&row, line)

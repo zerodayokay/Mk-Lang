@@ -7,8 +7,8 @@
 //
 // How: facts are read from the body's own tables, or from the tables of the
 // fields-loop copy currently entered (EnterCopy, LeaveCopy), and check's
-// kinds are mapped to lower's. A test's signature, which check does not
-// synthesize, is built here (testErrors).
+// kinds are mapped to lower's. A test's signature is built here from
+// its checked parameter and error set.
 
 package lower
 
@@ -326,37 +326,10 @@ func (in *checkInput) sigOf() *types.Signature {
 		if n.Param != nil && len(in.b.Locals) > 1 {
 			s.Params = []types.Param{{Name: n.Param.Name.Name, Type: in.b.Locals[1].Type, Span: n.Param.Span()}}
 		}
-		s.Errors = in.testErrors(n)
+		s.Errors = in.b.TestErrors
 	}
 	in.sig = s
 	return s
-}
-
-// testErrors is the union of the error sets of every try and fail in a test
-// body (check does not synthesize the test's signature).
-func (in *checkInput) testErrors(n *ast.TestItem) types.ErrorSetID {
-	var es types.ErrorSetID
-	if n.Body == nil {
-		return es
-	}
-	ast.Inspect(n.Body, func(x ast.Node) bool {
-		switch x := x.(type) {
-		case nil:
-			return false
-		case *ast.UnaryExpr:
-			if x.Op == ast.TokTry {
-				if t := in.tab.Get(in.Type(x.X.ID())); t.Kind == types.KErrorUnion {
-					es = in.tab.Union(es, t.Errors)
-				}
-			}
-		case *ast.FailStmt:
-			if t := in.tab.Get(in.Type(x.Value.ID())); t.Kind == types.KErrorSet {
-				es = in.tab.Union(es, t.Errors)
-			}
-		}
-		return true
-	})
-	return es
 }
 
 func (in *checkInput) Sig() *types.Signature { return in.sigOf() }

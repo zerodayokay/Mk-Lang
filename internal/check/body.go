@@ -30,8 +30,12 @@ type Body struct {
 	Item types.ItemID
 	File *ast.File
 	Node ast.Node         // the FuncDecl, ExternDecl, TestItem, ConstDecl, GlobalDecl, FnLit, Contract or InvariantMember
-	Sig  *types.Signature // nil for a const or global initializer
+	Sig  *types.Signature // nil for a test, const or global initializer
 	Base ast.NodeID
+
+	// TestErrors is the union of the errors passed on by a test's try,
+	// try scope and fail sites. Lower uses it for the test's signature.
+	TestErrors types.ErrorSetID
 
 	// Types is the type of every Expr, Pattern and Type node after
 	// inference. types.Poison marks a node under an earlier error.

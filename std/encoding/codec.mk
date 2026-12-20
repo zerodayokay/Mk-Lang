@@ -76,9 +76,9 @@ NoEncode(c: u32, state: u8, out: mut []u8): (n: int, state: u8) {
 const NoCodec: Codec = Codec(name: NoName, decode: NoDecode, encode: NoEncode)
 
 /// Of is the encoding that codec decodes and encodes. Decode,
-/// DecodeStrict, Decoder, Encode and Name work on it as on the other
-/// encodings, except that no byte order mark is removed. O(1); allocates
-/// nothing. A const may hold one, as std.encoding.cjk's do.
+/// DecodeStrict, Decoder, StrictDecoder, Encode and Name work on it as on
+/// the other encodings, except that no byte order mark is removed. O(1),
+/// no allocation. A const may hold one, as std.encoding.cjk's do.
 ///
 /// Decode's bound of three bytes of text for each byte of input holds when
 /// no unit's scalars take more than three bytes of UTF-8 for each of its

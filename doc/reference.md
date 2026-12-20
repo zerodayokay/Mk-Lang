@@ -2039,7 +2039,7 @@ Every type in the table is a `view`, because its memory sits behind a private po
 - `File`, `Stream` and `Listener`, which hold no references;
 - `Io`, `Heap` and `Alloc`, which are handles. `Io` holds no loans.
 
-The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `TextMapIter`, `TextMapIterMut`, `Chunks`, `ChunksMut`, `SliceIterMut`, `PoolIter`, `PoolIterMut`, `HeapPoolIter`, `HeapPoolIterMut`, `SmallListIter`, `DequeIter`, `DequeIterMut`, `BTreeIter`, `BTreeIterMut` and `BitsetIterOnes` are views too, and so are the map entries `MapEntry`, `HeapMapEntry` and `TextMapEntry`.
+The iterators `Split`, `Lines`, `Words`, `Scalars`, `MapIter`, `MapIterMut`, `SetIter`, `TextMapIter`, `TextMapIterMut`, `Chunks`, `ChunksMut`, `SliceIterMut`, `PoolIter`, `PoolIterMut`, `HeapPoolIter`, `HeapPoolIterMut`, `SmallListIter`, `DequeIter`, `DequeIterMut`, `BTreeIter`, `BTreeIterMut`, `IndexMapIter`, `IndexMapIterMut` and `BitsetIterOnes` are views too, and so are the map entries `MapEntry`, `HeapMapEntry`, `TextMapEntry`, `IndexMapEntry` and `HeapIndexMapEntry`.
 
 ### Zero-valid types
 
@@ -8832,7 +8832,7 @@ NameLengths[A: Fields[Format] + Plain](x: A): int {
 
 A generator is an ordinary function that writes code. It takes `g: mut Gen` and data about declarations, such as a `Type`, and it emits Mk source built with `quote` blocks. A `gen` line runs it while the module compiles, and the emitted code becomes part of the module.
 
-Use one when code follows mechanically from a declaration: comparing, hashing or printing every field, encoding to JSON, parsing command-line flags. The standard library's generators are [`derive.Eq`, `derive.Hash` and `derive.Format`](std/derive.md), [`json.Codec`](std/json.md), [`csv.Codec`](std/csv.md), [`cli.Args`](std/cli.md), [`regex.Matcher`](std/regex.md) and [`dyn.Of`](std/dyn.md).
+Use one when code follows mechanically from a declaration: comparing, hashing or printing every field, encoding to JSON, parsing command-line flags. The standard library's generators are [`derive.Eq`, `derive.Hash` and `derive.Format`](std/derive.md), [`json.Codec`](std/json.md), [`csv.Codec`](std/csv.md), [`cli.Args` and `cli.Options`](std/cli.md), [`regex.Matcher`](std/regex.md) and [`dyn.Of`](std/dyn.md).
 
 ```mk
 // verdict: ok
@@ -12547,7 +12547,7 @@ See also: [the tour](overview.md), which teaches the Mk forms in order, and [the
 
 The standard library is a set of modules under `std`. A small set of names, the prelude, is visible in every module without an import. Everything else comes from an `import std.x` line, and you name it through the module's last component: `fs.Open`, `time.Now`.
 
-Prelude, no import needed: `Alloc Arch Arena ArenaMark Block Box Canceled Cell Chan Chunks ChunksMut Closed Code Eq Field Flow FlowKind Format Free Gen Guard Hash HashKey Hasher Heap HeapList HeapMap HeapMapEntry HeapText Io Limits Lines List Map MapEntry MapIter MapIterMut Method Mutex Ord Os OutOfMemory Param ParseError Path Print ReadError Reader Receiver Replace Scalars Scope Set Slice SliceIterMut Split StackSize Swap System TargetInfo Text TextMap TextMapEntry TextMapIter TextMapIterMut Type TypeKind Utf8Error Variant Words WriteError Writer`. Of these, `Gen Type Code Block Field Variant Method Param TypeKind Receiver Flow FlowKind` are the generator API of section 11, so a generator module names them with no import.
+Prelude, no import needed: `Alloc Arch Arena ArenaMark Block Box Canceled Cell Chan Chunks ChunksMut Closed Code Eq Field Flow FlowKind Format Free Gen Guard Hash HashKey Hasher Heap HeapList HeapMap HeapMapEntry HeapText Io Limits Lines List Map MapEntry MapIter MapIterMut Method Mutex Ord Os OutOfMemory Param ParseError Path Print ReadError Reader Receiver Replace Scalars Scope Set SetIter Slice SliceIterMut Split StackSize Swap System TargetInfo Text TextMap TextMapEntry TextMapIter TextMapIterMut Type TypeKind Utf8Error Variant Words WriteError Writer`. Of these, `Gen Type Code Block Field Variant Method Param TypeKind Receiver Flow FlowKind` are the generator API of section 11, so a generator module names them with no import.
 
 The prelude is exactly these names, and `std.core` exports them; [std.core](std/core.md) documents them. `TargetInfo`, `Arch` and `Os` are declared in `std.target` and re-exported by `std.core` as aliases, so they are the same types. The built-in bounds `Plain`, `Send`, `Share`, `Freeze`, `Zero` and `Fields` are not prelude names but universe names, like `Assert`: no module declares them.
 
@@ -12555,16 +12555,16 @@ This table lists the importable modules and the names each one exports. The [lib
 
 | Import | Names |
 |---|---|
-| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic SyncDir Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
+| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic StageAtomic StagedFile CommitResult SyncDir Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
 | `std.net` | `Listen Dial Listener Stream Bind Datagram SharedDatagram Addr ParseAddr Resolve Error ListenWith ListenOptions DefaultListenOptions ListenUnix DialUnix Shutdown Conn NewConn Transport BufferedTransport ReserveConn ConnSlot FillBufferedConn Secure SecureFailure Pass Passed Mux MuxStream MuxReady MuxLimits MuxListener MuxDialer MuxServer MuxEngine MuxListening ListenWinPipe ListenWinPipeWith DialWinPipe WinPipeListener WinPipe WinCurrentPid DuplicateHandle` |
 | `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix CivilDate MinCivilDay MaxCivilDay Date FromDate Zone Period PeriodNoStart PeriodNoEnd Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
 | `std.time.tzdata` | `Database`, the embedded zones, linked only into a binary that names it |
 | `std.proc` | `Run Output Executable Supervise IsWorker WaitSignal Signal Exit StdStream Error Pipe PipeReader PipeWriter Spawn Command DefaultCommand Env Stdio Child Status Pty Pass Inherited` |
-| `std.sync` | `RwLock ReadGuard Select Selectable Shared Semaphore Notify Barrier Once SpinQueue` |
+| `std.sync` | `RwLock ReadGuard Select Selectable Shared Semaphore Permit Notify Barrier Once SpinQueue` |
 | `std.atomic` | `AtomicInt AtomicBool Atomic Atomic128 SharedBytes Spin SpinGuard Order Relaxed Acquire Release AcqRel SeqCst Fence Unordered Pause` |
 | `std.mmio` | `Load Store Fence Reg`, every call inside an unsafe block |
 | `std.mem` | `Fixed FixedHeap Fallback Counting Limit Failing Null Pool PoolIter PoolIterMut HeapPool HeapPoolIter HeapPoolIterMut Handle DomainHandle DomainPool Completion Outcome FrozenArena AllocTable Custom OffsetOf Prefetch Zeroed AsBytes SliceAsBytes` |
-| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut PriorityQueue HeapPriorityQueue BTree HeapBTree BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
+| `std.coll` | `SmallList HeapSmallList SmallListIter Deque HeapDeque DequeIter DequeIterMut FixedRing PriorityQueue HeapPriorityQueue BTree HeapBTree Bound BTreeIter BTreeIterMut IndexMap HeapIndexMap IndexMapEntry HeapIndexMapEntry IndexMapIter IndexMapIterMut Bitset HeapBitset BitsetIterOnes NextSetBit BTreeSet BTreeSetIter BTreeSetOpIter HeapSet HeapSetIter HeapSetOpIter` |
 | `std.text` | `Graphemes Clusters Normalize Form FoldCase Width ToUtf16 FromUtf16 WordBounds SentenceBounds Bounds ParagraphBounds BidiLevels Levels Run Direction Mirror LineBreaks Breaks Capped Sink CategoryOf Category ScriptOf Script ScriptExtensions Has Property UnicodeVersion` |
 | `std.math` | `Min Max Abs Sqrt Rng Integer AddOverflow SubOverflow MulOverflow WrapI32 WrapU32 CastSat CastSatF32 MulWide DivWide AddCarry SubBorrow`, the functions of section 18 in `f64` and with an `F32` suffix in `f32`, the integer bit operations with a width suffix, `Gcd CheckedPow CheckedPowU64 Pi E Ln2 Sqrt2 Inf Nan ShortestDigits ShortestDigitsInto ExactDigits Digits DigitMode` |
 | `std.decimal` | `Decimal Rounding New Parse Syntax InvalidScale Inexact Overflow`, Provisional |
@@ -12579,7 +12579,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.regex` | `Compile Regex Match Matcher Error` |
 | `std.crypto` | `Hmac256 HmacState ChaCha20Poly1305 X25519 Ed25519 Ed25519Public Random RandomNative EntropyUnavailable Equal Error Hmac384 Hmac512 HkdfExtract HkdfExpand HkdfExpandLabel Prk HashKind Pbkdf2 AesGcm Aes AesCbcEncrypt AesCbcDecrypt AesCtr AesKeyWrap AesKeyUnwrap ChaCha20Block EcSecret EcP384Secret Curve EcdhShared EcdhP384 EcdsaSign EcdsaVerify EcdsaP384Sign EcdsaP384Verify SigFormat RsaPublic RsaPrivate RsaVerifyPkcs1 RsaVerifyPss RsaOaepEncrypt RsaOaepDecrypt RsaPssSign RsaPkcs1v15Sign PublicKey PrivateKey ParsePublicKey ParsePrivateKey Wipe Argon2id Argon2idVerify Argon2idAsync Argon2idVerifyAsync Argon2Cost` |
 | `std.compress` | `Inflate Gunzip Deflate Gzip Inflater Error Zlib Unzlib Adler32 Adler32State Encoder Framing ZstdDecoder ZstdCompress ZstdCompressLevel ZstdEncoder Brotli BrotliDecoder BrotliCompress BrotliCompressLevel BrotliEncoder Content GzipContent DeflateContent ZstdContent BrotliContent` |
-| `std.cli` | `Args Error` |
+| `std.cli` | `Args Options Option Error Reason UsageError` |
 | `std.codegen` | `Snake Pascal IsKeyword SafeIdent Directive` |
 | `std.log` | `Logger Level LogFormat Field FieldValue Sink Stderr Stdout ToFile` |
 | `std.dyn`, `std.derive` | Generators: `dyn.Of`, `dyn.OfShared`, `derive.Eq`, `derive.Hash`, `derive.Format` |
@@ -12588,7 +12588,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.sim` | `Sim Op Fault NetFaults Recorder Replayer RecordOptions ReplayOptions OpEvent` |
 | `std.db.sqlite` | `Open Db Stmt ValueKind SyncMode WalOptions DefaultWalOptions WalPool WalConn Error` |
 | `std.big` | `Int FromI64 FromBytes FromWords Parse Error` |
-| `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
+| `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder StrictDecoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
 | `std.encoding.cjk` | `Lookup Gb18030 Gbk Big5 EucJp Iso2022Jp ShiftJis EucKr`, the multi-byte encodings, linked only into a binary that names them |
 | `std.url` | `Parse Url Host Part ParseQuery FormatQuery DomainToAscii DomainToUnicode Error` |
 | `std.uuid` | `Uuid TextLen FromBytes Parse ParseCompact BadLength BadSeparator BadDigit TooSmall` |
@@ -12760,6 +12760,9 @@ Scalars.Next(mut self): ?char
 nosuspend noalloc noblock nopanic nocallback nocollect Slice[T].Len(&self): int
 Slice[T].Get(&self, i: int): ?&T
 Slice[T].GetMut(mut self, i: int): ?mut T
+Slice[T].Partition(mut self, const keep: fn(&T): bool): int
+Slice[T].SelectNth(mut self, i: int, const less: fn(&T, &T): bool): bool
+Slice[T].TopK(mut self, k: int, const less: fn(&T, &T): bool): int
 Slice[T].Sort(mut self, const less: fn(&T, &T): bool)
 Slice[T].SortStable(mut self, a: &Alloc, const less: fn(&T, &T): bool): OutOfMemory!void
 Slice[T].SortStableInPlace(mut self, const less: fn(&T, &T): bool)
@@ -12828,6 +12831,9 @@ Set[T].NewKeyed(a: &Arena, key: HashKey): Set[T]
 Set[T].Add(mut self, x: T into self): OutOfMemory!bool
 Set[T].Has(&self, x: &T): bool
 Set[T].Remove(mut self, x: &T): bool
+Set[T].Len(&self): int
+Set[T].Iter(&self): SetIter[T]
+SetIter[T].Next(mut self): ?&T from self.t
 Set[T].WithCapacity(a: &Arena, n: int): OutOfMemory!Set[T]
 Set[T].Cap(&self): int
 Set[T].Reserve(mut self, n: int): OutOfMemory!void
@@ -12958,6 +12964,7 @@ Writer.Buffered(&self): []u8 from self
 Writer.Flush(mut self): WriteError!void
 Reader.Read(mut self, buf: mut []u8): ReadError!int
 Reader.ReadAll(mut self, buf: mut []u8): ReadError!int
+Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemory!?[]u8 from a
 Reader.Line(mut self, a: &Arena): ReadError|OutOfMemory!?str from a
 Reader.Until(mut self, delim: u8, buf: mut []u8): ReadError!int
 Reader.Of(b: []u8): Reader from b
@@ -13069,6 +13076,15 @@ fs.ReadText(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 fs.ReadBytes(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory![]u8 from a
 fs.WriteAll(io: Io, p: str, data: []u8): fs.Error!void
 fs.WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): fs.Error|OutOfMemory!void
+fs.StageAtomic(a: &Arena, io: Io, path: str, buf: mut []u8): fs.Error|OutOfMemory!StagedFile from a, path, buf
+StagedFile.Writer(mut self): Writer from self
+StagedFile.Commit(self): CommitResult
+StagedFile.Abandon(self)
+enum CommitResult {
+    Published
+    Failed(cause: fs.Error)
+    Unconfirmed(cause: fs.Error)
+}
 fs.SyncDir(io: Io, p: str): fs.Error!void
 fs.Open(io: Io, p: str): fs.Error!File
 fs.Create(io: Io, p: str): fs.Error!File
@@ -13540,6 +13556,9 @@ ReadGuard[T].Ref(&self): &T
 ReadGuard[T].Unlock(self)
 sync.Select[R: Fields[Selectable] + Plain](io: Io, chans: R): Canceled!int
 Semaphore.New(permits: int): Semaphore
+Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self
+Semaphore.TryAcquirePermit(&self, n: int): ?Permit from self
+Permit.Release(self)
 Semaphore.Acquire(&self, io: Io, n: int): Canceled!void
 Semaphore.TryAcquire(&self, n: int): bool
 Semaphore.Release(&self, n: int)
@@ -14210,17 +14229,27 @@ HeapDeque[T].FreeEmpty(self, a: &Alloc)
 HeapDeque[T].FreeEach(self, a: &Alloc, const release: fn(T))
 DequeIter[T].Next(mut self): ?&T from self.ring
 DequeIterMut[T].Next(mut self): ?mut T from self.ptr
+FixedRing[T, N].New(slots: [N]T): FixedRing[T, N]
+FixedRing[T, N].Len(&self): int
+FixedRing[T, N].TryPush(mut self, x: T into self): ?T from x
+FixedRing[T, N].Overwrite(mut self, x: T into self): ?T
+FixedRing[T, N].PopFront(mut self): ?T
+FixedRing[T, N].Get(&self, i: int): ?&T from self
+FixedRing[T, N].AsSlices(&self): (front: []T, back: []T) from self
+FixedRing[T, N].Clear(mut self)
 PriorityQueue[T].New(a: &Arena): PriorityQueue[T]
 PriorityQueue[T].Push(mut self, x: T into self): OutOfMemory!void
 PriorityQueue[T].Pop(mut self): ?T
 PriorityQueue[T].Peek(&self): ?&T
 PriorityQueue[T].Len(&self): int
+PriorityQueue[T].Sweep(mut self, const keep: fn(&T): bool): int
 PriorityQueue[T].Clear(mut self)
 HeapPriorityQueue[T].New(a: &Alloc): HeapPriorityQueue[T]
 HeapPriorityQueue[T].Push(mut self, a: &Alloc, x: T into self): OutOfMemory!void
 HeapPriorityQueue[T].Pop(mut self): ?T
 HeapPriorityQueue[T].Peek(&self): ?&T
 HeapPriorityQueue[T].Len(&self): int
+HeapPriorityQueue[T].SweepWith(mut self, const keep: fn(&T): bool, const release: fn(T)): int
 HeapPriorityQueue[T].Clear(mut self)
 HeapPriorityQueue[T].Free(self, a: &Alloc)
 HeapPriorityQueue[T].FreeEmpty(self, a: &Alloc)
@@ -14230,13 +14259,20 @@ BTree[K, V].Get(&self, k: &K): ?&V
 BTree[K, V].GetMut(mut self, k: &K): ?mut V
 BTree[K, V].Set(mut self, k: K into self, v: V into self): OutOfMemory!void
 BTree[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemory!?V
+BTree[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 BTree[K, V].Has(&self, k: &K): bool
 BTree[K, V].Remove(mut self, k: &K): ?V
 BTree[K, V].Len(&self): int
+BTree[K, V].First(&self): ?(key: &K, value: &V) from self
+BTree[K, V].Last(&self): ?(key: &K, value: &V) from self
 BTree[K, V].Iter(&self): BTreeIter[K, V]
 BTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self
 BTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
 BTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+BTree[K, V].RangeInclusive(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
+BTree[K, V].RangeInclusiveMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+BTree[K, V].RangeBounds(&self, lo: Bound[K], hi: Bound[K]): BTreeIter[K, V] from self
+BTree[K, V].RangeBoundsMut(mut self, lo: Bound[K], hi: Bound[K]): BTreeIterMut[K, V] from self
 BTreeIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.tree
 BTreeIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.tree
 HeapBTree[K, V].New(a: &Alloc): HeapBTree[K, V]
@@ -14244,17 +14280,25 @@ HeapBTree[K, V].Get(&self, k: &K): ?&V
 HeapBTree[K, V].GetMut(mut self, k: &K): ?mut V
 HeapBTree[K, V].Set(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!void
 HeapBTree[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!?V
+HeapBTree[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapBTree[K, V].Has(&self, k: &K): bool
 HeapBTree[K, V].Remove(mut self, k: &K): ?V
 HeapBTree[K, V].Len(&self): int
+HeapBTree[K, V].First(&self): ?(key: &K, value: &V) from self
+HeapBTree[K, V].Last(&self): ?(key: &K, value: &V) from self
 HeapBTree[K, V].Iter(&self): BTreeIter[K, V]
 HeapBTree[K, V].IterMut(mut self): BTreeIterMut[K, V] from self
 HeapBTree[K, V].Range(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
 HeapBTree[K, V].RangeMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+HeapBTree[K, V].RangeInclusive(&self, lo: &K, hi: &K): BTreeIter[K, V] from self
+HeapBTree[K, V].RangeInclusiveMut(mut self, lo: &K, hi: &K): BTreeIterMut[K, V] from self
+HeapBTree[K, V].RangeBounds(&self, lo: Bound[K], hi: Bound[K]): BTreeIter[K, V] from self
+HeapBTree[K, V].RangeBoundsMut(mut self, lo: Bound[K], hi: Bound[K]): BTreeIterMut[K, V] from self
 HeapBTree[K, V].Free(self, a: &Alloc)
 HeapBTree[K, V].FreeEmpty(self, a: &Alloc)
 HeapBTree[K, V].FreeEach(self, a: &Alloc, const release: fn(K, V))
 IndexMap[K, V].New(a: &Arena): IndexMap[K, V]
+IndexMap[K, V].NewKeyed(a: &Arena, key: HashKey): IndexMap[K, V]
 IndexMap[K, V].Get(&self, k: &K): ?&V
 IndexMap[K, V].GetMut(mut self, k: &K): ?mut V
 IndexMap[K, V].Has(&self, k: &K): bool
@@ -14263,11 +14307,18 @@ IndexMap[K, V].Replace(mut self, k: K into self, v: V into self): OutOfMemory!?V
 IndexMap[K, V].Ensure(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 IndexMap[K, V].Remove(mut self, k: &K): ?V
 IndexMap[K, V].Len(&self): int
+IndexMap[K, V].Cap(&self): int
+IndexMap[K, V].Reserve(mut self, n: int): OutOfMemory!void
+IndexMap[K, V].Entry(mut self, k: &K): IndexMapEntry[K, V] from self, k
+IndexMapEntry[K, V].Found(&self): bool
+IndexMapEntry[K, V].Value(mut self): ?mut V from self
+IndexMapEntry[K, V].Insert(mut self, k: K into self, v: V into self): OutOfMemory!mut V from self
 IndexMap[K, V].Iter(&self): IndexMapIter[K, V]
 IndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self
 IndexMapIter[K, V].Next(mut self): ?(key: &K, value: &V) from self.t
 IndexMapIterMut[K, V].Next(mut self): ?(key: &K, value: mut V) from self.slots
 HeapIndexMap[K, V].New(a: &Alloc): HeapIndexMap[K, V]
+HeapIndexMap[K, V].NewKeyed(a: &Alloc, key: HashKey): HeapIndexMap[K, V]
 HeapIndexMap[K, V].Get(&self, k: &K): ?&V
 HeapIndexMap[K, V].GetMut(mut self, k: &K): ?mut V
 HeapIndexMap[K, V].Has(&self, k: &K): bool
@@ -14276,11 +14327,18 @@ HeapIndexMap[K, V].Replace(mut self, a: &Alloc, k: K into self, v: V into self):
 HeapIndexMap[K, V].Ensure(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapIndexMap[K, V].Remove(mut self, k: &K): ?V
 HeapIndexMap[K, V].Len(&self): int
+HeapIndexMap[K, V].Cap(&self): int
+HeapIndexMap[K, V].Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
+HeapIndexMap[K, V].Entry(mut self, k: &K): HeapIndexMapEntry[K, V] from self, k
+HeapIndexMapEntry[K, V].Found(&self): bool
+HeapIndexMapEntry[K, V].Value(mut self): ?mut V from self
+HeapIndexMapEntry[K, V].Insert(mut self, a: &Alloc, k: K into self, v: V into self): OutOfMemory!mut V from self
 HeapIndexMap[K, V].Iter(&self): IndexMapIter[K, V]
 HeapIndexMap[K, V].IterMut(mut self): IndexMapIterMut[K, V] from self
 HeapIndexMap[K, V].Free(self, a: &Alloc)
 HeapIndexMap[K, V].FreeEmpty(self, a: &Alloc)
 HeapIndexMap[K, V].FreeEach(self, a: &Alloc, const release: fn(K, V))
+coll.NextSetBit(words: []u64, bits: int, start: int): ?int
 Bitset.New(a: &Arena, bits: int): OutOfMemory!Bitset
 Bitset.Set(mut self, i: int)
 Bitset.Remove(mut self, i: int)
@@ -14288,8 +14346,12 @@ Bitset.Has(&self, i: int): bool
 Bitset.Count(&self): int
 Bitset.Len(&self): int
 Bitset.ClearAll(mut self)
+Bitset.Difference(mut self, other: &Bitset)
+Bitset.NextSetBit(&self, start: int): ?int
 Bitset.IterOnes(&self): BitsetIterOnes from self
 HeapBitset.New(a: &Alloc): HeapBitset
+HeapBitset.Cap(&self): int
+HeapBitset.Reserve(mut self, a: &Alloc, n: int): OutOfMemory!void
 HeapBitset.Resize(mut self, a: &Alloc, bits: int): OutOfMemory!void
 HeapBitset.Set(mut self, a: &Alloc, i: int): OutOfMemory!void
 HeapBitset.Remove(mut self, i: int)
@@ -14297,6 +14359,8 @@ HeapBitset.Has(&self, i: int): bool
 HeapBitset.Count(&self): int
 HeapBitset.Len(&self): int
 HeapBitset.ClearAll(mut self)
+HeapBitset.Difference(mut self, other: &HeapBitset)
+HeapBitset.NextSetBit(&self, start: int): ?int
 HeapBitset.Union(mut self, a: &Alloc, other: &HeapBitset): OutOfMemory!void
 HeapBitset.Intersect(mut self, other: &HeapBitset)
 HeapBitset.IterOnes(&self): BitsetIterOnes from self
@@ -14901,6 +14965,27 @@ error Missing(field: int)
 error Invalid(arg: int)
 type Error = Unknown | Missing | Invalid | OutOfMemory
 cli.Args(g: mut Gen, t: Type)
+struct Option {
+    export field: str
+    export short: u8
+    export min: ?int
+    export max: ?int
+    export fallback: ?str
+    export env: ?str
+    export group: ?str
+    export choices: ?[]str
+    export command: bool
+}
+enum Reason {
+    UnknownOption
+    MissingOption
+    MissingValue
+    InvalidValue
+    InvalidEnvironment
+    Conflict
+}
+error UsageError(reason: Reason, field: int, option: int, arg: int)
+cli.Options(g: mut Gen, t: Type, rules: []Option)
 
 // std.log. Field below is log.Field
 Logger.New(w: mut Writer, level: Level): Logger from w
@@ -15155,7 +15240,7 @@ Int.Bytes(&self, a: &Arena): OutOfMemory![]u8 from a
 Int.Text(&self, a: &Arena, base: int): OutOfMemory!str from a
 Int.Format(&self, w: mut Writer): WriteError!void
 
-// std.encoding. Encoding, Decoder and Error below are encoding.Encoding, encoding.Decoder and encoding.Error
+// std.encoding. Encoding, Decoder, StrictDecoder and Error below belong to encoding.
 error BadInput(offset: int)
 error UnknownLabel
 error Unsupported
@@ -15179,6 +15264,9 @@ Encoding.DecodeKeepBom(self, a: &Arena, bytes: []u8): OutOfMemory!str from a
 Encoding.Encode(self, a: &Arena, s: str): encoding.BadInput|encoding.Unsupported|OutOfMemory![]u8 from a
 Encoding.Decoder(self): Decoder
 Decoder.Push(mut self, a: &Arena, chunk: []u8, last: bool): OutOfMemory!str from a
+Encoding.StrictDecoder(self): StrictDecoder
+StrictDecoder.Push(mut self, dst: mut []u8, chunk: []u8): encoding.BadInput|encoding.TooLarge!str from dst
+StrictDecoder.Finish(mut self, dst: mut []u8): encoding.BadInput|encoding.TooLarge!str from dst
 Encoding.Of(codec: Codec): Encoding
 encoding.ParsePem(a: &Arena, text: str into a): encoding.Error|OutOfMemory!List[PemBlock] from a, text
 encoding.FormatPem(w: mut Writer, label: str, der: []u8): WriteError!void
