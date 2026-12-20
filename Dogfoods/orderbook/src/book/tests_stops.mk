@@ -80,3 +80,39 @@ test "waiting stops stay bounded and fire by price then arrival after pool reuse
         Assert(count.Live() == 0 && count.Bytes() == 0)
     }
 }
+
+test "stop trigger keeps queued stop live on OutOfMemory" (sys: &System) {
+    ar := try Arena.New(sys.heap)
+    defer ar.Free()
+    count := mem.Counting.New(sys.heap.Alloc())
+    a := count.Alloc()
+    var book := try Engine.New(a, &ar, 4, 0)
+    defer book.Free(a)
+    stop_id := ClientId(account: 1, serial: 1)
+    try book.Submit(
+        a,
+        Command.Add(
+            ts: 1,
+            id: stop_id,
+            side: Side.Buy,
+            kind: Kind.Stop,
+            qty: 1,
+            price: 0,
+            stop: 100,
+        ),
+    )
+    fail_once := mem.Failing.New(a, 0)
+    fa := fail_once.Alloc()
+    var fired := HeapList[mem.Handle[Order]].New(fa)
+    defer fired.Free(fa)
+    var failed := false
+    book.buy_stops.Trigger(fa, &book.orders, 100, mut fired) else {
+        failed = true
+    }
+    Assert(failed)
+    Assert(book.buy_stops.queue.Len() == 1 && book.buy_stops.live == 1)
+    Assert(fired.Len() == 0)
+    try book.buy_stops.Trigger(fa, &book.orders, 100, mut fired)
+    Assert(book.buy_stops.queue.Len() == 0 && book.buy_stops.live == 0)
+    Assert(fired.Len() == 1)
+}
