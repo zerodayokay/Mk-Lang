@@ -21,6 +21,8 @@ struct Options {
     export addr: ?str
     /// The largest request body in bytes (default 1048576)
     export limit: ?int
+    /// SQLite step budget in milliseconds for serve, replay and --embed (default unlimited)
+    export sqlms: ?int
     /// Write the request log to this file, replacing it, instead of printing it at exit
     export log: ?str
     /// The least request log level: debug, info, warn or error (default info)
@@ -55,6 +57,7 @@ const Help: str = """
       serve                      serve the HTTP JSON API on --addr until Ctrl-C
       replay                     answer raw HTTP/1.1 requests from standard input on standard output
       import FILE                add the notes of a JSON array file in one transaction
+      preview FILE [STEPS]       check sizes and title collisions in a temporary database
       export                     print every note as a JSON array
       backup                     copy every note of --db into --to
       version                    print the program's and sqlite's versions
@@ -86,6 +89,10 @@ export Main(sys: &System): WriteError!int {
         try sys.PrintErr("notes: no command; see notes --help\n")
         return BadUsage
     }
+    if (opts.sqlms else { 0 }) < 0 {
+        try sys.PrintErr("notes: --sqlms must be nonnegative\n")
+        return BadUsage
+    }
     level := ParseLevel(opts.level else { "info" }) else {
         try sys.PrintErr("notes: --level is debug, info, warn or error\n")
         return BadUsage
@@ -93,7 +100,7 @@ export Main(sys: &System): WriteError!int {
     return match opts.args[0] {
         "serve" { try Serve(sys, &opts, level) }
         "replay" { try Replay(sys, &opts, level) }
-        "import" { try Import(sys, &opts, level) }
+        "import" | "preview" { try Import(sys, &opts, level) }
         "export" { try Export(sys, &opts) }
         "backup" { try Backup(sys, &opts) }
         "version" { try Version(sys) }

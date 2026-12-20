@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- The `notes preview` command checks an incoming batch for normalized title collisions in an isolated SQLite database. Notes also supports optional `--sqlms` step limits and interrupts active queries at server shutdown.
 - The `readings` application validates JSON batches, combines equivalent UUID and decimal keys, verifies signed binary frames and replays simulated sampling schedules.
 - The `wordlab` application compares register traces against a scalar model, checks thread and inline worker results and exercises shared mappings and cache lifetimes.
 - `Dogfoods/depot` reconciles warehouse scans, compares picking routes and exercises bounded storage. Application coverage now retains leaf calls through profile instrumentation.

@@ -2,3 +2,5 @@ replay
 --db
 $WORK/r.db
 --quiet
+--sqlms
+60000

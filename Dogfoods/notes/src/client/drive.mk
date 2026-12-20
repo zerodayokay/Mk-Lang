@@ -1,7 +1,7 @@
 // Why: The batch and load modes drive the server with many requests, from a
 // script or from concurrent tasks.
 //
-// What: Tally, Plan, Script, Load and Drive.
+// What: Tally, Plan, Script and Load.
 //
 // How: Script runs commands in order, each in its own sub-arena. Load starts
 // one task per client, each posting its notes and counting outcomes into its
@@ -77,7 +77,10 @@ export Load(heap: &Heap, io: Io, session: mut Session, plan: Plan) {
         sum.refused += t.refused
         sum.failed += t.failed
     }
-    text := arena.Fmt("load {plan}: {sum.created} created, {sum.refused} refused, {sum.failed} failed\n", (plan, sum)) else {
+    text := arena.Fmt(
+        "load {plan}: {sum.created} created, {sum.refused} refused, {sum.failed} failed\n",
+        (plan, sum),
+    ) else {
         session.code = 1
         return
     }
@@ -90,17 +93,6 @@ export Load(heap: &Heap, io: Io, session: mut Session, plan: Plan) {
     session.Run(&arena, io, al, words[..]) else e {
         Report(&arena, al, session, words[..], e)
     }
-}
-
-/// `Script` or `Load` against a server in this process, then the cancel that
-/// stops it: the client task of `--embed`.
-export Drive(s: &Scope, heap: &Heap, io: Io, session: mut Session, script: [][]str, plan: ?Plan) {
-    defer s.Cancel()
-    if p := plan {
-        Load(heap, io, session, p)
-        return
-    }
-    Script(heap, io, session, script)
 }
 
 // One load client: count posts by outcome into t[0].
