@@ -365,7 +365,7 @@ OpenAlpnH2OrH1(
     https: bool,
     h1_out: mut ?net.Conn,
 ): Error!?Box[h2.Conn] from h {
-    c := try Reach(lim, a, io, host, port, https)
+    c := try Reach(lim, a, io, host, port, https, true)
     if !https {
         box := h2.Conn.Client(h, io, c, ClientH2Limits(lim)) else e {
             c.Abandon()

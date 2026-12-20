@@ -1,0 +1,14 @@
+HTTP/1.1 406 Not Acceptable
+Vary: Accept-Encoding
+Content-Length: 0
+
+HTTP/1.1 400 Bad Request
+Vary: Accept-Encoding
+Content-Length: 0
+
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+Vary: Accept-Encoding
+Content-Length: 40
+
+{"message":"no such note","offset":null}

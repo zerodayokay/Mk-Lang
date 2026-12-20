@@ -4,7 +4,7 @@ A notes service: an HTTP JSON API over SQLite and its command-line client, in on
 
 ## Running it
 
-From the program's folder, with the bundled SQLite amalgamation:
+The application uses the bundled SQLite amalgamation and the [HTTP Kit](../../kits/httpkit/README.md). For a compiler built from source, set `MK_KITS` to the absolute path of the repository's `kits` directory.
 
 ```
 cd Dogfoods/notes
@@ -29,7 +29,7 @@ normalizer normtext
 | `notes backup --to FILE` | Copies every note of `--db` into `--to` |
 | `notes --help` | The commands and options |
 
-With `--embed --db FILE`, a client command also serves the database itself, in the same process, while the commands run. Exit codes: 0 success, 1 failure, 2 usage, 3 database locked, 4 the server refused a client request.
+With `--embed --db FILE`, the command binds its listener before starting the client. Pass `--addr 127.0.0.1:0` to use an available local port. A bind failure stops the command before it opens the database. Embedded cases use real TCP. The refused-connection test uses `std.sim` with an empty network. Exit codes: 0 success, 1 failure, 2 usage, 3 database locked, 4 the server refused a client request.
 
 ### The API
 
@@ -53,7 +53,7 @@ Any other method on a known path is 405 with `Allow`; an unknown path is 404; a 
 - Only `src/store/cext` calls C; `notes version` reads the function's name and the sqlite version back with `str.FromC`.
 - The server runs one task per connection and one arena per request; routes are an `http.Route` table, and `http.Dispatch` answers 404 and 405 itself.
 - The JSON types get their codecs from `gen json.Codec`; a PATCH body is read as a `json.DomValue` and checked member by member.
-- Responses of 256 bytes or more are gzip-compressed when the client sends `Accept-Encoding: gzip`.
+- JSON responses vary on `Accept-Encoding`. Without that field the response is uncompressed. Otherwise the higher weight wins. A tie favors gzip at 256 bytes or more and the uncoded body below that size. A malformed preference gets 400. Refusing both encodings gets 406. Both decisions precede any write to the database.
 - One row per note, with its tags sorted and joined by spaces, so a note and its tags change in one statement.
 - `GET /stats` copies each distinct tag once from SQLite into a scratch arena. The size of the resulting `Set[str]` gives the tag count.
 

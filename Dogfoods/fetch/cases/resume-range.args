@@ -1,0 +1,13 @@
+--origin
+$CASES/data/partial.origin
+-C
+-o
+part.bin
+http://{origin}/prefix
+http://{origin}/offset
+http://{origin}/stale
+http://{origin}/missing
+http://{origin}/double
+http://{origin}/short
+http://{origin}/overrun
+http://{origin}/rest

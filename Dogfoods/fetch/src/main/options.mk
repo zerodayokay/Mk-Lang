@@ -14,6 +14,7 @@ struct Options {
     headers: List[http.Header]
     data: ?str
     data_file: ?str
+    parts: List[FormField]
     chunked: bool
     queries: List[str]
     user: ?str
@@ -75,7 +76,49 @@ error NoUrl
 type OptionError = Usage | MissingValue | BadValue | NoUrl | OutOfMemory
 
 // the options that take a value, long and short spellings
-const ValueOptions: []str = ["-o", "--output", "-H", "--header", "-X", "--request", "-d", "--data", "--data-file", "-u", "--user", "--query", "--max-redirs", "--max-time", "--retry", "--retry-delay", "--fetch-limit", "--max-memory", "--decode", "--deny", "-b", "--cookies", "-c", "--cookie-jar", "--cacert", "--alpn", "--http2-window", "--time-cond", "--origin", "--tls-chain", "--tls-key", "--seed", "--udp-loss", "--fault", "--ws-send", "--ws-binary", "--ws-ping", "--ws-max", "--ws-protocol"]
+const ValueOptions: []str = [
+    "-o",
+    "--output",
+    "-H",
+    "--header",
+    "-X",
+    "--request",
+    "-d",
+    "--data",
+    "--data-file",
+    "--form",
+    "--form-file",
+    "-u",
+    "--user",
+    "--query",
+    "--max-redirs",
+    "--max-time",
+    "--retry",
+    "--retry-delay",
+    "--fetch-limit",
+    "--max-memory",
+    "--decode",
+    "--deny",
+    "-b",
+    "--cookies",
+    "-c",
+    "--cookie-jar",
+    "--cacert",
+    "--alpn",
+    "--http2-window",
+    "--time-cond",
+    "--origin",
+    "--tls-chain",
+    "--tls-key",
+    "--seed",
+    "--udp-loss",
+    "--fault",
+    "--ws-send",
+    "--ws-binary",
+    "--ws-ping",
+    "--ws-max",
+    "--ws-protocol",
+]
 
 NewOptions(a: &Arena): Options {
     return Options(
@@ -84,6 +127,7 @@ NewOptions(a: &Arena): Options {
         headers: List[http.Header].New(a),
         data: none,
         data_file: none,
+        parts: List[FormField].New(a),
         chunked: false,
         queries: List[str].New(a),
         user: none,
@@ -186,14 +230,25 @@ Set(o: mut Options, name: str, value: str into o, at: int): OptionError!void {
         "-C" | "--continue" { o.resume = true }
         "-L" | "--location" { o.follow = true }
         "-H" | "--header" {
-            colon := value.Find(":") else { fail BadValue(arg: at) }
-            try o.headers.Push(http.Header(name: value[..colon].Trim(), value: value[colon + 1..].Trim()))
+            colon := value.Find(":") else fail BadValue(arg: at)
+            try o.headers.Push(http.Header(
+                name: value[..colon].Trim(),
+                value: value[colon + 1..].Trim(),
+            ))
         }
         "-X" | "--request" { o.method = value }
         "-I" | "--head" { o.head = true }
         "-i" | "--include" { o.include = true }
         "-d" | "--data" { o.data = some(value) }
         "--data-file" { o.data_file = some(value) }
+        "--form" | "--form-file" {
+            kv := value.SplitOnce("=") else fail BadValue(arg: at)
+            file := name == "--form-file"
+            if kv.before == "" || (file && kv.after == "") || o.parts.Len() >= FormLimits.parts {
+                fail BadValue(arg: at)
+            }
+            try o.parts.Push(FormField(name: kv.before, value: kv.after, file))
+        }
         "--chunked" { o.chunked = true }
         "-u" | "--user" { o.user = some(value) }
         "--query" { try o.queries.Push(value) }
@@ -297,7 +352,7 @@ const Faults: []str = ["connect-refused", "read-reset", "accept-denied"]
 
 // Count reads a non-negative decimal count.
 Count(value: str, at: int): BadValue!int {
-    n := value.ParseInt() else { fail BadValue(arg: at) }
+    n := value.ParseInt() else fail BadValue(arg: at)
     if n < 0 || n > 1000000000 {
         fail BadValue(arg: at)
     }
@@ -314,7 +369,7 @@ Seconds(value: str, at: int): BadValue!time.Duration {
             }
             time.Seconds(n)
         }
-        err(_) { time.ParseDuration(value) else { fail BadValue(arg: at) } }
+        err(_) { time.ParseDuration(value) else fail BadValue(arg: at) }
     }
     if d.Nanos() < 0 || d.Nanos() > time.Hours(24).Nanos() {
         fail BadValue(arg: at)

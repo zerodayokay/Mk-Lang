@@ -1,0 +1,11 @@
+--origin
+$CASES/data/partial.origin
+--form
+name=hello
+--form
+name=a=b
+--form-file
+part=$CASES/data/upload.txt
+--form
+empty=
+http://{origin}/upload

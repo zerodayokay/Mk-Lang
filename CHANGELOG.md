@@ -14,6 +14,11 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 - `kits/ecmaregex` adds `MatchesWtf8`, `MatchesUtf16` and a bounded `ExecAllWtf8Bounded` collector. Iteration reuses work storage across searches and copies each match into the caller’s arena. The optional Node comparison test reports completed comparisons and reasons for skipping inputs separately.
 ### Added
 
+- Run `relay serve` with `--metrics` for Prometheus and JSON snapshots at `/metrics` and `/metrics.json`.
+- Install `telemetry` to declare bounded counters, gauges and fixed histograms. Capture readings into caller storage and write Prometheus text or JSON with sampled trace references.
+- Fetch accepts repeated `--form` and `--form-file` options. Its scripted origin can report multipart uploads in order.
+- Install `httpkit` for content negotiation, conditional requests, byte ranges, resumable transfers, cookies and bounded `multipart/form-data` readers and writers.
+- Use `std.http.Values(headers, name)` to visit separate header lines in order without allocating or joining the values. `Request.Header` still returns the first match.
 - Use `std.testing.CheckAllocations` to exercise each allocation and growing resize with single or persistent failures. It checks final storage after every call and includes retries in the peak.
 - Stream tar and ZIP files through the new `archive` Kit and `pack archive`. Check sizes, paths and final records before accepting a new extraction tree.
 - Read bytes buffered after a raw DEFLATE or zlib stream with `std.compress.Inflater.Unused` before continuing with the source.
@@ -50,6 +55,12 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Relay flushes its selected listening address to stdout before serving. A parent process can read the port through a pipe.
+- Notes starts embedded commands on the bound listener. `--addr 127.0.0.1:0` selects an available port and an early usage error keeps its exit code.
+- HTTP/2 client connections request `TCP_NODELAY` so a peer waiting for a window update can continue sending. HTTP/1.1 connections opened directly keep their previous settings.
+- Fetch checks byte ranges before appending a download and rolls back a rejected suffix. Its cookie jar compares DNS labels without regard to ASCII case and requires an exact match for numeric addresses.
+- Notes honors all `Accept-Encoding` lines and quality values. It returns 406 before changing the store if the client declines every available coding.
+- HTTP/1 responses now name the 406, 412 and 416 statuses in their status lines.
 - The website now publishes the guide for every bundled Kit. Package manifests determine the pages and navigation.
 - The sandbox Kit rejects an embedded NUL in a job name or Landlock path. Installing a Linux filter for another CPU fails before changing process state. Portable assembly for either CPU still works.
 - Cron rejects negative simulation seeds before conversion. Procman reports an invalid timeout before starting children when the duration would overflow.

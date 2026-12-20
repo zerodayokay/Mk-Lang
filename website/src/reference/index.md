@@ -52,6 +52,7 @@ The reference states every rule of the language and the library. To learn Mk in 
 | [`archive`](./kits/archive) | Streaming tar and ZIP creation, listing and extraction with explicit size limits |
 | [`config`](./kits/config) | Typed settings from defaults, TOML, environment variables and command-line arguments |
 | [`ecmaregex`](./kits/ecmaregex) | ECMA-262 RegExp engine (`d`/`g`/`i`/`m`/`s`/`u`/`v`/`y` flags, lookbehind, step budgets) over `Wtf8` and `[]u16` |
+| [`httpkit`](./kits/httpkit) | Encoding preferences, validators, cookies, ranges and streaming multipart forms |
 | [`image`](./kits/image) | Memory- and frame-bounded JPEG, GIF (including animated), and WebP decoders plus PNG delegation |
 | [`intl`](./kits/intl) | Pure-Mk CLDR 47 + UCA 16.0.0 internationalization across 12 submodules and all 18 ECMA-402 calendars |
 | [`mssql`](./kits/mssql) | SQL Server TDS 7.4/8.0 client with TDS-encapsulated & strict TLS, `sp_executesql`, `CallProc`, transactions, pooling, and Windows Named Pipes / SSPI |
@@ -60,6 +61,7 @@ The reference states every rule of the language and the library. To learn Mk in 
 | [`sandbox`](./kits/sandbox) | Platform capabilities and policy previews for Linux, Windows and macOS |
 | [`sql`](./kits/sql) | Generated row decoders, migration history checks and database fixtures |
 | [`sqlite`](./kits/sqlite) | Embedded multi-thread WAL SQLite 3.54.1 with FTS5 and 100% `Io`-routed VFS (`std.sim` ACID recovery) |
+| [`telemetry`](./kits/telemetry) | Bounded metrics, trace exemplars and Prometheus and JSON snapshots |
 
 ## Finding a name
 

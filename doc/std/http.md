@@ -37,12 +37,36 @@ import std.http
 | Serve with limits, keep-alive and TLS | `ServeWith` with `ServerOptions`, or `Server.Listen` / `ServeWithAddr` to learn an ephemeral port |
 | Serve a listener you made, from a task | `ServeOn`, or `ServeChan` to send values to other tasks |
 | Route by method and path | a `const []Route[C]` and `Dispatch` |
+| Read each occurrence of a header | `Values(headers, name)` on a request, reply or exchange |
 | Build a reply | `Response.Status`, `Response.Header`, `Response.Body`, `Response.Writer` |
 | Send part of a reply early | `Response.Flush` |
 | Hand a connection to another protocol | `Link.Takeover`, which returns a `Taken` |
 | Read one request from any `Reader` | `ReadRequest` |
 
 The records are plain data: `Header` is one field, `Request` is what the server read, `Reply` is a whole reply, and `ClientRequest` is what a client sends. A `Request`'s and a `Reply`'s strings and slices are views of the arena they were read into. A `ClientRequest` borrows the URL, fields and body you give it.
+
+### Repeated headers
+
+`req.Header(name)` returns the first matching value. Use `http.Values` to walk all the matching fields in the order received. It compares names with ASCII case folding. It preserves empty values and leaves commas inside a line alone. That matters for `Set-Cookie`, where an expiry date may itself contain a comma.
+
+```mk
+// verdict: ok
+import std.http
+
+test "read each Set-Cookie separately" {
+    headers := [
+        http.Header(name: "Set-Cookie", value: "a=1; Path=/"),
+        http.Header(name: "set-cookie", value: "b=2; Path=/"),
+    ]
+    var it := http.Values(headers[..], "SET-COOKIE")
+    first := it.Next().Must()
+    Assert(it.Next().Must() == "b=2; Path=/")
+    Assert(it.Next().IsNone())
+    Assert(first == "a=1; Path=/")
+}
+```
+
+Use `for value in http.Values(req.headers, "Accept-Encoding")` when each line can be handled separately. The iterator borrows the name and headers. Each value borrows the original headers and stays valid as the iterator advances. Copy it before releasing or resetting the source storage. The scan allocates nothing and tests each field name once.
 
 ## The client
 
@@ -106,6 +130,7 @@ An `https` URL with `secure` set to `none` fails with `NoSecureTransport`. A sec
 
 - With `h2` and `secure` set, an `https` connection offers `h2` and then `http/1.1` by ALPN, and the request goes over HTTP/2 when the server picks `h2`. A connection on which the server picked `http/1.1` joins the HTTP/1.1 pool, and the next request to that origin reuses it before it dials again.
 - With `h2c`, every `http` request goes over HTTP/2 by prior knowledge (RFC 9113 3.3): there is no fallback, so a server that does not speak HTTP/2 fails the request. Through a proxy, `http` requests stay on HTTP/1.1. Use it for tests, proxies and internal services.
+- On new connections for `h2c` or HTTP/2 negotiation, the client requests `TCP_NODELAY` so small flow-control updates can go out immediately. This also applies to a proxy tunnel and remains in effect if ALPN selects HTTP/1.1. A socket that cannot set this option still works.
 - Requests to one origin share one connection, at most `h2_streams` of them at once and never more than the server allows. Past that the client opens another connection. It keeps at most 16 HTTP/2 connections, apart from the HTTP/1.1 pool; a request that finds all of them busy gets a connection of its own, which its `Exchange` closes. The first requests to an origin wait for one connection instead of dialling one each.
 - `h2_window` sets each stream's receive window (1 MiB by default). The client returns credit to the 16 MiB connection window as it buffers DATA, and returns stream credit as the application reads the body. Each slow reader is bounded by its own stream window.
 - `Exchange.Version` says `Http2`. `Close` on a body not read to its end resets the stream (`RST_STREAM(CANCEL)`) and keeps the connection, where HTTP/1.1 would close it.
@@ -1106,6 +1131,28 @@ Fields:
 - `name: str`: The field name, such as "Content-Type".
 - `value: str`: The field value.
 
+### `HeaderValues`
+
+```
+export view struct HeaderValues
+```
+
+An ordered view of the values of one header name. Construct with Values.
+The source headers and search name must outlive the iterator.
+
+### `HeaderValues.Next`
+
+```
+export nosuspend noalloc HeaderValues.Next(mut self): ?str from self.headers
+```
+
+- Flows: The result borrows what self.headers refers to; self is free after the call.
+
+The next matching value, or none once exhausted. Returned strings
+borrow the original storage and survive further calls to Next. A full
+traversal examines each field once and allocates nothing. Each name
+comparison costs at most the length of the search name.
+
 ### `HttpVersion`
 
 ```
@@ -1896,5 +1943,17 @@ export error TooManyRedirects
 
 The reply was still a redirect after the client followed its limit of
 redirects.
+
+### `Values`
+
+```
+export nosuspend noalloc Values(headers: []Header, name: str): HeaderValues from headers, name
+```
+
+- Flows: The result borrows from headers and name.
+
+Visit every field named name in headers, ignoring ASCII case. Accepts
+request, reply or exchange headers. Leaves individual lines intact,
+including empty values. O(1) to construct. No copying or allocation.
 
 <!-- api:end -->

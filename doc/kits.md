@@ -1,6 +1,6 @@
 # First-party kits
 
-Kits are first-party libraries maintained in the Mk repository. They ship with the toolchain in `kits/` beside `bin/`. Use them for streaming tar and ZIP archives, typed configuration, ECMA-262 regular expressions, image decoding, Unicode internationalization, typed SQL projections, PostgreSQL, SQL Server, Redis, OS sandboxing and embedded SQLite.
+Kits are first-party libraries maintained in the Mk repository. They ship with the toolchain in `kits/` beside `bin/`. Use them for streaming tar and ZIP archives, typed configuration, ECMA-262 regular expressions, HTTP application utilities, image decoding, Unicode internationalization, typed SQL projections, PostgreSQL, SQL Server, Redis, OS sandboxing, embedded SQLite and service telemetry.
 
 
 Keeping these libraries as kits rather than adding them to [the standard library](std/README.md) keeps `std` lean and stable while giving projects offline-ready, version-matched packages:
@@ -24,6 +24,7 @@ mk kits --json
 archive       kit             Streaming tar and ZIP creation, listing and extraction with explicit resource limits.
 config        kit             Typed settings from explicit defaults, TOML files, environment variables and command line arguments.
 ecmaregex     kit             Pure-Mk ECMA-262 backtracking bytecode regular expression engine over std.text.wtf8 (Wtf8) and []u16 code units.
+httpkit       kit             HTTP content negotiation, conditional requests, cookies, resumable transfers and streaming multipart forms.
 image         kit             Memory-safe, zero-unsafe, bounded image decoders for Mk built on std.image.
 intl          kit             Pure-Mk, zero-C, zero-unsafe internationalization kit (ICU4X zero-copy architecture) backed by deterministic offline-compiled Unicode CLDR 47.0.0 + UCA 16.0.0 binary data (MKCLDR01).
 mssql         kit             Native Microsoft SQL Server TDS 7.4 / 8.0 client kit for Mk (x86_64-windows, x86_64-linux, aarch64-linux, aarch64-macos).
@@ -32,6 +33,7 @@ redis         kit             Pure-Mk, zero-unsafe Redis client kit supporting b
 sandbox       kit             Cross-target OS sandboxing kit for Mk (x86_64-windows, x86_64-linux, aarch64-linux, x86_64-macos, aarch64-macos).
 sql           kit             Typed row decoding, ordered migration verification and database fixtures.
 sqlite        kit             Embedded multi-thread WAL SQLite kit for Mk (SQLITE_THREADSAFE=2, runtime.Blocking disk execution, and 100% Io-routed VFS with deterministic std.sim ACID crash recovery).
+telemetry     kit             Bounded service metrics, fixed-bucket histograms, sampled trace references and Prometheus and JSON snapshots.
 ```
 
 Add a kit to the current package with `mk install --kit`:
@@ -159,6 +161,7 @@ See [Kit candidates](design/kit-candidates.md) for the application trials behind
 | [`archive`](../kits/archive/README.md) | Streaming tar and ZIP files, portable names and bounded extraction | Pure Mk | Hosted targets | `mk install --kit archive` |
 | [`config`](../kits/config/README.md) | Typed configuration, explicit source precedence, validation and bounded TOML input | Pure Mk | Hosted targets | `mk install --kit config` |
 | [`ecmaregex`](../kits/ecmaregex/README.md) | Full ECMA-262 RegExp engine (`d`/`g`/`i`/`m`/`s`/`u`/`v`/`y` flags, lookbehind, step budgets) over `Wtf8` and `[]u16` | Pure Mk, zero `unsafe` | All targets | `mk install --kit ecmaregex` |
+| [`httpkit`](../kits/httpkit/README.md) | Encoding preferences, validators, cookies, ranges and streaming multipart forms | Pure Mk | Hosted targets | `mk install --kit httpkit` |
 | [`image`](../kits/image/README.md) | Memory- and frame-bounded JPEG, GIF (animated), and WebP decoders plus PNG delegation | Pure Mk, zero `unsafe` | All targets | `mk install --kit image` |
 | [`intl`](../kits/intl/README.md) | Zero-copy CLDR 47 + UCA 16.0.0 internationalization across 12 submodules and all 18 ECMA-402 calendars | Pure Mk, zero C, zero `unsafe` | All targets | `mk install --kit intl` |
 | [`mssql`](../kits/mssql/README.md) | SQL Server TDS 7.4/8.0 client: TDS-encapsulated & strict TLS, `sp_executesql`, `CallProc`, `Tx`/savepoints, `Pool`, Windows Named Pipes & SSPI | Pure Mk wire engine; Windows-only `src/plat/windows` `unsafe_modules` | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos` | `mk install --kit mssql` |
@@ -167,3 +170,4 @@ See [Kit candidates](design/kit-candidates.md) for the application trials behind
 | [`sandbox`](../kits/sandbox/README.md) | Backend availability and policy previews for Linux seccomp and Landlock, Windows jobs, tokens and mitigations, macOS Seatbelt | Target `unsafe_modules` (`src/plat/*`) behind safe builders | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `x86_64-macos`, `aarch64-macos` | `mk install --kit sandbox` |
 | [`sql`](../kits/sql/README.md) | Generated projections, migration history and checked fixtures | Pure Mk, optional driver adapters | Hosted targets | `mk install --kit sql` |
 | [`sqlite`](../kits/sqlite/README.md) | Embedded multi-thread WAL SQLite 3.54.1 with FTS5 and 100% `Io`-routed VFS (`std.sim` ACID recovery) | Bundled SQLite 3.54.1 C amalgamation, zero `unsafe` in kit Mk | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos` | `mk install --kit sqlite` |
+| [`telemetry`](../kits/telemetry/README.md) | Bounded metrics, trace exemplars and Prometheus and JSON snapshots | Pure Mk | Hosted targets | `mk install --kit telemetry` |

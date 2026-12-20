@@ -1,0 +1,49 @@
+# A saved prefix and independent responses to a request for bytes=3-.
+route GET /prefix
+body abc
+
+route GET /offset
+status 206
+header Content-Range: bytes 2-4/5
+body cde
+
+route GET /stale
+status 416
+header Content-Range: bytes */2
+
+route GET /missing
+status 206
+body def
+
+route GET /double
+status 206
+header Content-Range: bytes 3-5/6
+header content-range: bytes 3-5/6
+body def
+
+route GET /overrun
+status 206
+header Content-Range: bytes 3-5/6
+body defg
+chunked
+
+route GET /short
+status 206
+header Content-Range: bytes 3-5/6
+body de
+chunked
+
+route GET /rest
+status 206
+header Content-Range: bytes 3-5/6
+body def
+chunked
+
+route POST /upload
+form
+
+route GET /revision
+header ETag: "v1,2"
+modified Sun, 06 Nov 1994 08:49:38 GMT
+ranges
+body abcdef

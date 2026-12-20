@@ -38,6 +38,26 @@ struct Common {
 // Client runs the transfers the command line asks for and returns the
 // exit status.
 Client(sys: &System, o: &Options): int *o into sys {
+    if o.parts.Len() > 0 && (o.data.IsSome() || o.data_file.IsSome() || o.head || o.chunked ||
+        o.resume || HasOptionHeader(o, "Content-Type") || HasOptionHeader(o, "Content-Length")) {
+        return Fatal(sys, 2, "form fields supply their own body, content type and length")
+    }
+    if o.resume {
+        if o.output.IsNone() || o.data.IsSome() || o.data_file.IsSome() || o.head ||
+            (o.method != "" && o.method != "GET") || (o.parallel && o.urls.Len() > 1) {
+            return Fatal(sys, 2, "--continue needs a GET, an output file and one writer at a time")
+        }
+        if o.decoders.Len() > 0 || HasOptionHeader(o, "Range") || HasOptionHeader(
+            o,
+            "Accept-Encoding",
+        ) {
+            return Fatal(
+                sys,
+                2,
+                "--continue manages Range and Accept-Encoding and needs decoding off",
+            )
+        }
+    }
     if (o.origin_h2 || o.origin_h3) && o.origin.IsNone() {
         return Fatal(sys, 2, "--origin-h2 and --origin-h3 need --origin")
     }
@@ -45,7 +65,11 @@ Client(sys: &System, o: &Options): int *o into sys {
         return Fatal(sys, 2, "--origin-h3 needs --tls-chain and --tls-key")
     }
     if o.h3_only && (o.follow || o.handshake || o.ws_kinds.Len() > 0) {
-        return Fatal(sys, 2, "--http3-only cannot be combined with redirects, a TLS handshake check, or WebSocket")
+        return Fatal(
+            sys,
+            2,
+            "--http3-only cannot be combined with redirects, a TLS handshake check, or WebSocket",
+        )
     }
     if o.udp_loss.IsSome() && o.seed.IsNone() {
         return Fatal(sys, 2, "--udp-loss needs --seed")
@@ -56,12 +80,15 @@ Client(sys: &System, o: &Options): int *o into sys {
     return Session(sys, sys.io, o)
 }
 
+HasOptionHeader(o: &Options, name: str): bool {
+    var values := http.Values(o.headers.Items(), name)
+    return values.Next().IsSome()
+}
+
 // Simulated runs the session under std.sim with seed, after arming each
 // --fault for the next operation of its kind.
 Simulated(sys: &System, o: &Options, seed: u64): int *o into sys {
-    var sm := sim.Sim.New(sys.arena, seed) else {
-        return Fatal(sys, 1, "out of memory")
-    }
+    var sm := sim.Sim.New(sys.arena, seed) else return Fatal(sys, 1, "out of memory")
     if loss := o.udp_loss {
         var faults := sim.DefaultNetFaults
         faults.drop = loss
@@ -85,23 +112,32 @@ Session(sys: &System, io: Io, o: &Options): int *o into sys {
     var jar := cookie.NewJar(a)
     if path := o.cookies {
         jar.Load(a, sys.io, path, time.Wall(sys.io)) else e {
-            return Fatal(sys, 26, a.Fmt("cannot read the cookie file {path}: {e}", (path, e)) else { "cannot read the cookie file" })
+            return Fatal(
+                sys,
+                26,
+                a.Fmt(
+                    "cannot read the cookie file {path}: {e}",
+                    (path, e),
+                ) else { "cannot read the cookie file" },
+            )
         }
     }
     var roots := x509.Pool.New(NoCerts)
     var client_cfg := tls.DefaultConfig
     if path := o.cacert {
         certs := LoadCerts(a, sys.io, path) else e {
-            return Fatal(sys, 77, a.Fmt("cannot use the roots in {path}: {e}", (path, e)) else { "bad --cacert" })
+            return Fatal(
+                sys,
+                77,
+                a.Fmt("cannot use the roots in {path}: {e}", (path, e)) else { "bad --cacert" },
+            )
         }
         roots = x509.Pool.New(certs)
         client_cfg.roots = some(&roots)
     }
     client_cfg.alpn = o.alpn.Items()
     client_cfg.min_version = if o.tls12 { tls.Version.Tls12 } else { tls.Version.Tls13 }
-    decoders := transfer.Decoders(a, o.decoders.Items()) else {
-        return Fatal(sys, 1, "out of memory")
-    }
+    decoders := transfer.Decoders(a, o.decoders.Items()) else return Fatal(sys, 1, "out of memory")
     if o.deny.Len() > 0 {
         transfer.Deny(o.deny.Items())
     }
@@ -128,7 +164,15 @@ Session(sys: &System, io: Io, o: &Options): int *o into sys {
     return DrivenTransfers(sys, io, o, &c, &client_cfg, mut jar, &NoAddrs)
 }
 
-DrivenTransfers(sys: &System, io: Io, o: &Options, c: &http.Client, cfg: &tls.Config, jar: mut cookie.Jar, addrs: &origin.Addrs): int *sys into jar {
+DrivenTransfers(
+    sys: &System,
+    io: Io,
+    o: &Options,
+    c: &http.Client,
+    cfg: &tls.Config,
+    jar: mut cookie.Jar,
+    addrs: &origin.Addrs,
+): int *sys into jar {
     if !o.h3 && !o.h3_only && !o.drive {
         return Transfers(sys, io, o, c, cfg, jar, addrs)
     }
@@ -152,19 +196,36 @@ Drive(c: &http.Client, io: Io) {
 
 // WithOrigin starts the scripted loopback origins of --origin in tasks,
 // runs the transfers against them, and stops them.
-WithOrigin(sys: &System, io: Io, o: &Options, c: &http.Client, cfg: &tls.Config, jar: mut cookie.Jar, path: str): int *sys into jar {
+WithOrigin(
+    sys: &System,
+    io: Io,
+    o: &Options,
+    c: &http.Client,
+    cfg: &tls.Config,
+    jar: mut cookie.Jar,
+    path: str,
+): int *sys into jar {
     a := sys.arena
     script := origin.Load(a, sys.io, path) else e {
-        return Fatal(sys, 26, a.Fmt("cannot load the origin script {path}: {e}", (path, e)) else { "bad --origin" })
+        return Fatal(
+            sys,
+            26,
+            a.Fmt("cannot load the origin script {path}: {e}", (path, e)) else { "bad --origin" },
+        )
     }
     var server_cfg := tls.DefaultConfig
     secure := o.tls_chain.IsSome()
     if chain := o.tls_chain {
-        key_path := o.tls_key else {
-            return Fatal(sys, 2, "--tls-chain needs --tls-key")
-        }
+        key_path := o.tls_key else return Fatal(sys, 2, "--tls-chain needs --tls-key")
         ids := Identity(a, sys.io, chain, key_path) else e {
-            return Fatal(sys, 26, a.Fmt("cannot load the TLS identity {chain}: {e}", (chain, e)) else { "bad --tls-chain" })
+            return Fatal(
+                sys,
+                26,
+                a.Fmt(
+                    "cannot load the TLS identity {chain}: {e}",
+                    (chain, e),
+                ) else { "bad --tls-chain" },
+            )
         }
         server_cfg.identities = ids
         server_cfg.alpn = ServerAlpn
@@ -185,7 +246,12 @@ WithOrigin(sys: &System, io: Io, o: &Options, c: &http.Client, cfg: &tls.Config,
         return Fatal(sys, 7, a.Fmt("cannot listen on loopback: {e}", (e)) else { "cannot listen" })
     }
     defer l4.Close()
-    addrs := origin.Addrs(origin: Loopback(a, l1.Port()), origin2: Loopback(a, l2.Port()), tls: Loopback(a, l3.Port()), tls2: Loopback(a, l4.Port()))
+    addrs := origin.Addrs(
+        origin: Loopback(a, l1.Port()),
+        origin2: Loopback(a, l2.Port()),
+        tls: Loopback(a, l3.Port()),
+        tls2: Loopback(a, l4.Port()),
+    )
     context := origin.Context(script: &script, addrs: &addrs)
     var plain := http.DefaultServerOptions
     plain.h2c = o.origin_h2
@@ -214,7 +280,14 @@ WithOrigin(sys: &System, io: Io, o: &Options, c: &http.Client, cfg: &tls.Config,
                 srv.go origin.ServeHttp(&l4, sys.heap, io, &context, &tls_options)
             } else {
                 srv.go origin.ServeTls(&l3, sys.heap, io, &script, &addrs, &server_cfg)
-                srv.go origin.ServeAccepted(&l4, sys.heap, io, &script, &addrs, tls.Acceptor(&server_cfg))
+                srv.go origin.ServeAccepted(
+                    &l4,
+                    sys.heap,
+                    io,
+                    &script,
+                    &addrs,
+                    tls.Acceptor(&server_cfg),
+                )
             }
         }
         code = DrivenTransfers(sys, io, o, c, cfg, jar, &addrs)
@@ -226,15 +299,28 @@ WithOrigin(sys: &System, io: Io, o: &Options, c: &http.Client, cfg: &tls.Config,
 // Transfers runs one transfer per URL, one after another or all at once,
 // prints their output in the order of the command line, and keeps the
 // cookies they received. Its result is the first failure's status.
-Transfers(sys: &System, io: Io, o: &Options, c: &http.Client, cfg: &tls.Config, jar: mut cookie.Jar, addrs: &origin.Addrs): int *sys into jar {
+Transfers(
+    sys: &System,
+    io: Io,
+    o: &Options,
+    c: &http.Client,
+    cfg: &tls.Config,
+    jar: mut cookie.Jar,
+    addrs: &origin.Addrs,
+): int *sys into jar {
     a := sys.arena
     al := sys.heap.Alloc()
     common := Shared(a, sys.io, o) else e {
         text := match e {
+            BadForm { "invalid multipart field or form exceeds its size limit" }
+            FormFile { "cannot read a complete form file" }
             Unreadable(which, why) {
                 _ = which
                 path := o.time_cond else { "" }
-                a.Fmt("cannot read --time-cond {path}: {why}", (path, why)) else { "cannot read --time-cond" }
+                a.Fmt(
+                    "cannot read --time-cond {path}: {why}",
+                    (path, why),
+                ) else { "cannot read --time-cond" }
             }
             OutOfMemory { "out of memory" }
         }
@@ -259,9 +345,7 @@ Transfers(sys: &System, io: Io, o: &Options, c: &http.Client, cfg: &tls.Config, 
     }
     if !o.parallel {
         // the budget each transfer's output is held in, when --max-memory sets one
-        held := a.Slice[u8](o.max_memory) else {
-            return Fatal(sys, 27, "out of memory")
-        }
+        held := a.Slice[u8](o.max_memory) else return Fatal(sys, 27, "out of memory")
         // one at a time, so each transfer sends the cookies the ones before it received
         for link in o.urls.Items() {
             job := MakeJob(a, sys.io, o, &common, link, jar, addrs) else {
@@ -280,9 +364,7 @@ Transfers(sys: &System, io: Io, o: &Options, c: &http.Client, cfg: &tls.Config, 
             job := MakeJob(a, sys.io, o, &common, link, jar, addrs) else {
                 return Fatal(sys, 1, "out of memory")
             }
-            jobs.Push(job) else {
-                return Fatal(sys, 1, "out of memory")
-            }
+            jobs.Push(job) else return Fatal(sys, 1, "out of memory")
         }
         var outs := HeapList[transfer.Outcome].New(al)
         defer outs.Free(al)
@@ -307,7 +389,14 @@ Transfers(sys: &System, io: Io, o: &Options, c: &http.Client, cfg: &tls.Config, 
     }
     if path := o.jar {
         jar.Save(a, sys.io, path, time.Wall(sys.io)) else e {
-            return Fatal(sys, 23, a.Fmt("cannot write the cookie jar {path}: {e}", (path, e)) else { "cannot write the cookie jar" })
+            return Fatal(
+                sys,
+                23,
+                a.Fmt(
+                    "cannot write the cookie jar {path}: {e}",
+                    (path, e),
+                ) else { "cannot write the cookie jar" },
+            )
         }
     }
     return code
@@ -315,7 +404,16 @@ Transfers(sys: &System, io: Io, o: &Options, c: &http.Client, cfg: &tls.Config, 
 
 // One runs one transfer with its output held on al, prints it and keeps
 // its cookies; it returns code, or the transfer's status if code is 0.
-One(sys: &System, io: Io, c: &http.Client, job: &transfer.Job, addrs: &origin.Addrs, jar: mut cookie.Jar, al: &Alloc, code: int): int *sys into jar, *job into jar, *job into sys {
+One(
+    sys: &System,
+    io: Io,
+    c: &http.Client,
+    job: &transfer.Job,
+    addrs: &origin.Addrs,
+    jar: mut cookie.Jar,
+    al: &Alloc,
+    code: int,
+): int *sys into jar, *job into jar, *job into sys {
     var res := transfer.NewOutcome(al)
     transfer.RunIn(c, sys.heap, al, io, job, addrs, mut res)
     Absorb(sys.arena, sys.io, jar, job, &res)
@@ -329,12 +427,26 @@ One(sys: &System, io: Io, c: &http.Client, job: &transfer.Job, addrs: &origin.Ad
 // and the cookies the jar holds for it.
 // Every text from o, common and link is copied into a, so the job holds
 // loans of a alone and can be kept in a list.
-MakeJob(a: &Arena into a, io: Io, o: &Options, common: &Common, link: str, jar: mut cookie.Jar, addrs: &origin.Addrs): OutOfMemory!transfer.Job from a {
+MakeJob(
+    a: &Arena into a,
+    io: Io,
+    o: &Options,
+    common: &Common,
+    link: str,
+    jar: mut cookie.Jar,
+    addrs: &origin.Addrs,
+): OutOfMemory!transfer.Job from a {
     expanded := try origin.Expand(a, link, addrs)
     var cookies: ?str = none
     // a URL that does not parse gets no cookies; its transfer reports it
     match url.Parse(a, expanded, none) {
-        ok(u) { cookies = try jar.Header(a, u.Hostname(), u.Path(), u.Scheme() == "https", time.Wall(io)) }
+        ok(u) { cookies = try jar.Header(
+            a,
+            u.Hostname(),
+            u.Path(),
+            u.Scheme() == "https",
+            time.Wall(io),
+        ) }
         err(_) {}
     }
     var output: ?str = none
@@ -360,7 +472,7 @@ MakeJob(a: &Arena into a, io: Io, o: &Options, common: &Common, link: str, jar: 
         body: body[..],
         data_file: if f := o.data_file { some(try a.Dup(f)) } else { none },
         chunked: o.chunked,
-        output: output,
+        output,
         resume: o.resume,
         include: o.include,
         head: o.head,
@@ -375,7 +487,7 @@ MakeJob(a: &Arena into a, io: Io, o: &Options, common: &Common, link: str, jar: 
         retry: o.retry,
         retry_delay: o.retry_delay,
         cookie: cookies,
-        since: since,
+        since,
     )
 }
 
@@ -383,18 +495,25 @@ MakeJob(a: &Arena into a, io: Io, o: &Options, common: &Common, link: str, jar: 
 // from -u, the body of -d, the --query pairs and the
 // --time-cond date.
 // The texts of o are copied into a, as in MakeJob.
-Shared(a: &Arena, io: Io, o: &Options): Unreadable|OutOfMemory!Common from a {
+Shared(a: &Arena, io: Io, o: &Options): Unreadable|OutOfMemory|BadForm|FormFile!Common from a {
     var headers := List[http.Header].New(a)
     for h in o.headers.Items() {
         try headers.Push(http.Header(name: try a.Dup(h.name), value: try a.Dup(h.value)))
     }
     if user := o.user {
         token := try encoding.Base64Encode(a, user.AsBytes(), encoding.Base64)
-        try headers.Push(http.Header(name: "Authorization", value: try a.Fmt("Basic {token}", (token))))
+        try headers.Push(http.Header(
+            name: "Authorization",
+            value: try a.Fmt("Basic {token}", (token)),
+        ))
     }
     var body: []u8 = NoBody
     if d := o.data {
         body = (try a.Dup(d)).AsBytes()
+    }
+    if o.parts.Len() > 0 {
+        body = try BuildForm(a, io, o.parts.Items())
+        try headers.Push(http.Header(name: "Content-Type", value: FormType))
     }
     var pairs := List[(name: str, value: str)].New(a)
     for q in o.queries.Items() {
@@ -405,11 +524,9 @@ Shared(a: &Arena, io: Io, o: &Options): Unreadable|OutOfMemory!Common from a {
     query := try url.FormatQuery(a, pairs[..])
     var since: ?str = none
     if cond := o.time_cond {
-        since = some(Since(a, io, cond) else e {
-            fail Unreadable(which: 1, why: e)
-        })
+        since = some(Since(a, io, cond) else e fail Unreadable(which: 1, why: e))
     }
-    return Common(headers: headers.Done()[..], body: body, query: query, since: since)
+    return Common(headers: headers.Done()[..], body, query, since)
 }
 
 const NoBody: []u8 = []
@@ -430,18 +547,20 @@ Since(a: &Arena, io: Io, cond: str): fs.Error|OutOfMemory!str from a {
 
 // Absorb puts the cookies a transfer received into the jar, as set for
 // the URL it asked for.
-Absorb(a: &Arena into jar, io: Io, jar: mut cookie.Jar, job: &transfer.Job, res: &transfer.Outcome) *job into a {
+Absorb(
+    a: &Arena into jar,
+    io: Io,
+    jar: mut cookie.Jar,
+    job: &transfer.Job,
+    res: &transfer.Outcome,
+) *job into a {
     if res.cookies.Len() == 0 {
         return
     }
-    u := url.Parse(a, job.link, none) else {
-        return
-    }
+    u := url.Parse(a, job.link, none) else return
     now := time.Wall(io)
     for line in res.cookies.Str().Lines() {
-        jar.Receive(a, u.Hostname(), u.Path(), line, now) else {
-            return
-        }
+        jar.Receive(a, u.Hostname(), u.Path(), line, now) else return
     }
 }
 
@@ -470,7 +589,12 @@ error NoKey
 
 // Identity is the one TLS identity of --tls-chain and --tls-key: the chain
 // in order, leaf first, and the first PRIVATE KEY block of the key file.
-Identity(a: &Arena into a, io: Io, chain: str, key: str): fs.Error|x509.Error|encoding.Error|crypto.Error|Empty|NoKey![]tls.Identity from a {
+Identity(
+    a: &Arena into a,
+    io: Io,
+    chain: str,
+    key: str,
+): fs.Error|x509.Error|encoding.Error|crypto.Error|Empty|NoKey![]tls.Identity from a {
     certs := try LoadCerts(a, io, chain)
     text := try fs.ReadText(a, io, key)
     blocks := try encoding.ParsePem(a, text)

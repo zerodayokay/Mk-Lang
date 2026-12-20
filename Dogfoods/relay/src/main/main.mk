@@ -35,14 +35,14 @@ struct Work {
 export Main(sys: &System): int {
     args := sys.args[1..]
     if args.Len() > 0 && (args[0] == "serve" || args[0] == "origin") {
-        o := ParseEndpoint(args) else { return Usage(sys) }
+        o := ParseEndpoint(args) else return Usage(sys)
         ServeEndpoint(sys, &o) else e {
             sys.PrintErr("relay: {e}\n", (e)) else {}
             return 1
         }
         return 0
     }
-    w := Parse(args) else { return Usage(sys) }
+    w := Parse(args) else return Usage(sys)
     Launch(sys, &w) else e {
         sys.PrintErr("relay: {e}\n", (e)) else {}
         return 1
@@ -52,7 +52,7 @@ export Main(sys: &System): int {
 
 Usage(sys: &System): int {
     sys.PrintErr("usage: relay load|slow|goaway|sim-loss FRONT BACK STREAMS BODY_BYTES CANCEL_PERCENT [TLS_DIR]\n") else {}
-    sys.PrintErr("       relay serve FRONT BACK LISTEN_PORT ORIGIN_PORT [TLS_DIR]\n") else {}
+    sys.PrintErr("       relay serve FRONT BACK LISTEN_PORT ORIGIN_PORT [TLS_DIR] [--metrics]\n") else {}
     sys.PrintErr("       relay origin PROTOCOL LISTEN_PORT [TLS_DIR]\n") else {}
     return 2
 }
@@ -81,11 +81,11 @@ Parse(args: []str): ?Work from args {
         "sim-loss" { Mode.SimLoss }
         _ { return none }
     }
-    front := Wire(args[1]) else { return none }
-    back := Wire(args[2]) else { return none }
-    streams := Pos(args[3], MaxStreams) else { return none }
-    bytes := Pos(args[4], MaxBody) else { return none }
-    percent := Pos(args[5], 100) else { return none }
+    front := Wire(args[1]) else return none
+    back := Wire(args[2]) else return none
+    streams := Pos(args[3], MaxStreams) else return none
+    bytes := Pos(args[4], MaxBody) else return none
+    percent := Pos(args[5], 100) else return none
     cancel := streams * percent / 100
     tls_dir := if args.Len() == 7 { args[6] } else { "" }
     if streams == 0 || (cancel > 0 && (front != http.HttpVersion.Http2 || back != http.HttpVersion.Http2)) {
@@ -100,11 +100,19 @@ Parse(args: []str): ?Work from args {
     if mode == Mode.SimLoss && front != http.HttpVersion.Http3 && back != http.HttpVersion.Http3 {
         return none
     }
-    return some(Work(mode: mode, front: front, back: back, streams: streams, bytes: bytes, cancel: cancel, tls_dir: tls_dir))
+    return some(Work(
+        mode,
+        front,
+        back,
+        streams,
+        bytes,
+        cancel,
+        tls_dir,
+    ))
 }
 
 Pos(s: str, max: int): ?int {
-    n := s.ParseInt() else { return none }
+    n := s.ParseInt() else return none
     if n < 0 || n > i64(max) {
         return none
     }

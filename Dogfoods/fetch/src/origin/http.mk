@@ -18,7 +18,14 @@ export ServeHttp(l: &net.Listener, h: &Heap, io: Io, c: &Context, o: &http.Serve
     http.ServeOn(h, io, l, o, c, AnswerHttp) else {}
 }
 
-AnswerHttp(c: &Context, a: &Arena, io: Io, req: &http.Request, res: mut http.Response, link: &http.Link): http.Error!void {
+AnswerHttp(
+    c: &Context,
+    a: &Arena,
+    io: Io,
+    req: &http.Request,
+    res: mut http.Response,
+    link: &http.Link,
+): http.Error!void {
     route := Find(c.script, req.method, req.path) else {
         res.Status(404)
         try res.Body("not found\n".AsBytes())
@@ -32,7 +39,7 @@ AnswerHttp(c: &Context, a: &Arena, io: Io, req: &http.Request, res: mut http.Res
         try io.Sleep(time.Hours(24))
         return
     }
-    reply := try Shape(a, route, req, c.addrs)
+    reply := try Shape(a, io, route, req, c.addrs)
     res.Status(reply.status)
     for line in reply.headers.Split("\r\n") {
         if colon := line.Find(":") {

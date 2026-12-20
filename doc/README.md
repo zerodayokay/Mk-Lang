@@ -35,6 +35,7 @@ See the [Kits overview](kits.md) for how first-party kits are organized, install
 - [archive](../kits/archive/README.md) streams tar and ZIP files and limits extraction.
 - [config](../kits/config/README.md) combines typed defaults with TOML, environment variables and command-line arguments.
 - [ecmaregex](../kits/ecmaregex/README.md): ECMA-262 regular expressions over `std.text.wtf8` (`Wtf8`) and `[]u16` code units.
+- [httpkit](../kits/httpkit/README.md) handles multipart forms, content negotiation, conditional requests, cookies and resumable transfers.
 - [image](../kits/image/README.md): zero-`unsafe`, bounded JPEG, GIF, and WebP decoders returning `std.image.Image`.
 - [intl](../kits/intl/README.md): pure-Mk ECMA-402 internationalization (locales, collation, plurals, numbers, dates, calendars, relative time, lists, display names, segmentation).
 - [mssql](../kits/mssql/README.md): SQL Server TDS 7.4/8.0 client with TDS-encapsulated & strict TLS, `sp_executesql`, `CallProc`, transactions, pooling, and Windows Named Pipes / SSPI.
@@ -43,6 +44,7 @@ See the [Kits overview](kits.md) for how first-party kits are organized, install
 - [sandbox](../kits/sandbox/README.md) reports platform capabilities and previews policies for Linux, Windows and macOS.
 - [sql](../kits/sql/README.md) generates row decoders and checks migrations and fixtures.
 - [sqlite](../kits/sqlite/README.md): embedded multi-thread WAL SQLite (`SQLITE_THREADSAFE=2`) with Mk's `Io`-routed VFS and `std.sim` crash-recovery parity.
+- [telemetry](../kits/telemetry/README.md) records bounded service metrics and exports snapshots with optional trace exemplars.
 
 ## Background
 

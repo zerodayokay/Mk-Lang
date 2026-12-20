@@ -24,16 +24,26 @@ Exercise(h: &Heap, io: Io, c: &http.Client, base: str, w: &Work, payload: []u8, 
     }
 }
 
-Transfer(h: &Heap, io: Io, c: &http.Client, base: str, w: &Work, payload: []u8, cancel: bool, round: str, r: &Results) {
-    var a := Arena.New(h) else { return }
+Transfer(
+    h: &Heap,
+    io: Io,
+    c: &http.Client,
+    base: str,
+    w: &Work,
+    payload: []u8,
+    cancel: bool,
+    round: str,
+    r: &Results,
+) {
+    var a := Arena.New(h) else return
     defer a.Free()
     path := if cancel { "cancel" } else { "echo" }
-    address := a.Fmt("{base}/{path}?echo=yes%20please", (base, path)) else { return }
-    dest := url.Parse(&a, address, none) else { return }
+    address := a.Fmt("{base}/{path}?echo=yes%20please", (base, path)) else return
+    dest := url.Parse(&a, address, none) else return
     var headers := List[http.Header].New(&a)
-    headers.Push(http.Header(name: "x-demo", value: "relay")) else { return }
+    headers.Push(http.Header(name: "x-demo", value: "relay")) else return
     req := http.ClientRequest(method: "POST", url: &dest, headers: headers.Items(), body: payload)
-    var ex := c.Do(&a, io, &req) else { return }
+    var ex := c.Do(&a, io, &req) else return
     secure := if w.back == http.HttpVersion.Http3 { "yes" } else { "no" }
     if ex.Version() != w.front || ex.status != 200 ||
         !HasField(ex.headers, "x-relay-ingress", WireName(w.front)) ||
@@ -66,13 +76,9 @@ Transfer(h: &Heap, io: Io, c: &http.Client, base: str, w: &Work, payload: []u8, 
 CookiesPreserved(headers: []http.Header): bool {
     expected: [2]str = ["first=1; Path=/", "second=2; Path=/"]
     var found := 0
-    for h in headers {
-        if SameName(h.name, "set-cookie") {
-            if found == expected.Len() || h.value != expected[found] {
-                return false
-            }
-            found += 1
-        }
+    for value in http.Values(headers, "Set-Cookie") {
+        if found == expected.Len() || value != expected[found] { return false }
+        found += 1
     }
     return found == expected.Len()
 }
@@ -106,12 +112,19 @@ Settled(io: Io, relay: &Relay, origin: &Origin, want: int): bool {
         if relay.budget.Read(io).active == 0 && origin.canceled.Load() == i64(want) {
             return true
         }
-        io.Sleep(time.Millis(1)) else { return false }
+        io.Sleep(time.Millis(1)) else return false
     }
     return false
 }
 
-Report(sys: &System, w: &Work, relay: &Relay, origin: &Origin, r: &Results, ready: bool): RunFailed|WriteError!void {
+Report(
+    sys: &System,
+    w: &Work,
+    relay: &Relay,
+    origin: &Origin,
+    r: &Results,
+    ready: bool,
+): RunFailed|WriteError!void {
     ok := r.ok.Load()
     canceled := r.canceled.Load()
     resets := origin.canceled.Load()
@@ -124,9 +137,15 @@ Report(sys: &System, w: &Work, relay: &Relay, origin: &Origin, r: &Results, read
     try sys.Print("{front}->{back} requested={requested} completed={ok} canceled={canceled} resets={resets} active={active}\n", (
         front: WireName(w.front), back: WireName(w.back), requested: w.streams, ok, canceled, resets, active,
     ))
-    try sys.Print("origin={seen} uploaded={uploaded} downloaded={downloaded} invalid={bad}\n", (seen, uploaded, downloaded, bad))
+    try sys.Print(
+        "origin={seen} uploaded={uploaded} downloaded={downloaded} invalid={bad}\n",
+        (seen, uploaded, downloaded, bad),
+    )
     if w.mode == Mode.Slow {
-        try sys.Print("copy-buffer={copy} response-cap={cap} h2-window={window}\n", (copy: CopyBlock * 2, cap: MaxBody, window: Window))
+        try sys.Print(
+            "copy-buffer={copy} response-cap={cap} h2-window={window}\n",
+            (copy: CopyBlock * 2, cap: MaxBody, window: Window),
+        )
         if w.streams == 1 {
             try sys.Print("retained-payload-peak={peak}\n", (peak: usage.peak_bytes))
         }

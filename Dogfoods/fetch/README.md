@@ -21,6 +21,7 @@ hello, world
 |---|---|
 | `fetch URL...` | Writes each body to standard output, or to a file with `-o` |
 | `fetch -L`, `-i`, `-I`, `-f`, `-d`, `-H`, `-u`, `-X` | Follow redirects, show the head, HEAD only, fail on 4xx/5xx, send data, add a header, Basic auth, set the method |
+| `fetch --form tag=one --form tag=two --form-file photo=sample.jpg URL` | Post ordered multipart fields and a bounded file, replayable on retry |
 | `fetch -o FILE -C --retry N` | Stream a body into a file and resume it with a `Range` request, retrying within `--max-time` |
 | `fetch --compressed` | Accept gzip, deflate and zstd bodies |
 | `fetch -b JAR -c JAR` | Send and keep cookies in a jar file |
@@ -39,7 +40,21 @@ hello, world
 | `fetch --seed N [--fault NAME]` | Run the session under `std.sim`, with a fault injected |
 | `fetch --seed N --udp-loss PPM` | Drop simulated datagrams at a rate in parts per million |
 
-Exit statuses follow curl's where curl has one (`fetch --help` lists them): 2 a bad command line, 3 a bad URL, 7 a refused or denied connection, 18 a body cut short, 22 an error status under `-f`, 28 a timeout, 35 a failed handshake, 47 too many redirects, 60 a certificate that does not verify, 63 a body past `--fetch-limit`, and others.
+Exit statuses follow curl's where curl has one (`fetch --help` lists them): 2 a bad command line, 3 a bad URL, 7 a refused or denied connection, 18 a body cut short, 22 an error status under `-f`, 28 a timeout, 33 an incompatible partial response, 35 a failed handshake, 47 too many redirects, 60 a certificate that does not verify, 63 a body past `--fetch-limit`, and others.
+
+### Multipart requests
+
+The HTTP Kit ships with the toolchain. With a source build, set `MK_KITS` to the absolute path of the checkout's `kits` directory.
+
+Repeat `--form NAME=VALUE` and `--form-file NAME=PATH` in the order the receiver should see. A file sends only its final path component and uses `application/octet-stream`. Use at most 64 parts, 4 KiB of headers per part, 256 KiB per field or file, 512 KiB of combined bodies and 768 KiB on the wire. The client checks for a collision with its delimiter before sending. It reads each file once and retains a bounded body for retries. Use `--data-file` for a large raw stream.
+
+### Resuming a download
+
+Use `-C -o FILE` for a GET with a single writer. The [HTTP Kit](../../kits/httpkit/README.md) checks the returned byte positions and proposed length. The client supplies `Range` and `Accept-Encoding: identity` and rejects automatic decoding. A full 200 response starts over. A 206 must describe the entire missing suffix. A 416 counts as complete only if the reported size equals the saved length.
+
+A failed partial transfer attempts to truncate the file back to the original prefix, even after cancellation. A file error during rollback can leave partial output. An interrupted full download leaves the received bytes for the next attempt. Keep exclusive access to the destination. These checks establish offsets and sizes. For a resource that can change, supply a strong validator with `-H 'If-Range: "revision"'` or start fresh.
+
+The session jar keeps cookies in creation order. It ignores malformed or oversized `Set-Cookie` lines (over 8,192 bytes) before copying. Cookie domains match ASCII host labels without regard to case. A numeric address requires exact equality. The jar is for the command's explicit hosts and does not enforce browser site policies or maintain a public suffix list.
 
 ### The origin script
 
@@ -51,8 +66,9 @@ One route per `route METHOD PATH` line (`*` matches any method, and a `GET` rout
 | `body TEXT`, `file PATH`, `repeat N TEXT` | The body (`\n`, `\r`, `\t` escapes), a file relative to the script, a repeated text |
 | `gzip`, `zlib`, `chunked` | Content coding and framing |
 | `cut N`, `cut-unranged N`, `stall` | Close after N body bytes (always, or only without `Range`), or never answer |
+| `form` | Read multipart fields in order and print the names, lengths and CRCs without saving the files |
 | `echo` | A body that describes the request: method, target, headers, the body's size and CRC-32 |
-| `ranges`, `modified DATE` | `bytes=N-` ranges (206 or 416); `Last-Modified` and 304 |
+| `ranges`, `modified DATE` | Single byte ranges, including suffixes, and date or ETag preconditions (206, 304, 412 or 416) |
 | `websocket` | The RFC 6455 handshake, then an echo of every message |
 
 The origin listens on four loopback ports: `{origin}` and `{origin2}` over plain TCP, so a redirect can change origin, and, with `--tls-chain` and `--tls-key`, `{tls}` and `{tls2}` over TLS 1.3. No port reaches the output.

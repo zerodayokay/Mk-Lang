@@ -282,7 +282,8 @@ jobs:
           go build -o "$mk" ./cmd/mk
           "$mk" version
           "$mk" corpus
-          (cd Dogfoods/notes && "$mk" test)
+          # The temporary compiler has no adjacent kits directory.
+          (cd Dogfoods/notes && MK_KITS="$GITHUB_WORKSPACE/kits" "$mk" test)
 
       - name: Test
         if: matrix.part != 'checks'

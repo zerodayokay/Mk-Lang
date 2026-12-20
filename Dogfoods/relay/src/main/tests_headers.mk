@@ -18,3 +18,14 @@ test "relay removes connection-specific fields and preserves an end-to-end field
     Assert(!(try ForwardField(a, "Content-Length", &local)))
     Assert(try ForwardField(a, "X-Trace", &local))
 }
+
+test "relay reads field tokens across repeated connection lines" (sys: &System) {
+    headers := [
+        http.Header(name: "Connection", value: " ,\tLoCaL\t, , another"),
+        http.Header(name: "CONNECTION", value: "LOCAL, name with spaces"),
+    ]
+    local := try ConnectionFields(sys.arena, headers[..])
+    Assert(local.Len() == 2)
+    Assert(!(try ForwardField(sys.arena, "Another", &local)))
+    Assert(!(try ForwardField(sys.arena, "local", &local)))
+}
