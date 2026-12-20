@@ -313,20 +313,13 @@ NumberFormat.FormatCoreParts(
         int_tr := try TransliterateDigits(a, self.prov, self.ns, int_ascii)
         try parts.Push(NumberPart(kind: PartKind.Integer, value: int_tr, source: src))
     } else {
-        // Compute group break positions from right to left (primary, then secondary...).
+        // The last separator precedes the primary group. Earlier groups
+        // are all secondary width except the leading, possibly short one.
         n_int := int_ascii.Len()
-        var breaks: [64]int = [0; 64]
-        var bcnt := 0
-        var rem := n_int - self.primary_group
-        for rem > 0 && bcnt < 64 {
-            breaks[bcnt] = rem
-            bcnt += 1
-            rem -= self.secondary_group
-        }
+        last := n_int - self.primary_group
+        var pos := (last - 1) % self.secondary_group + 1
         var prev := 0
-        var bi := bcnt - 1
-        for bi >= 0 {
-            pos := breaks[bi]
+        for pos <= last {
             seg := try TransliterateDigits(a, self.prov, self.ns, int_ascii[prev..pos])
             try parts.Push(NumberPart(kind: PartKind.Integer, value: seg, source: src))
             try parts.Push(NumberPart(
@@ -335,7 +328,7 @@ NumberFormat.FormatCoreParts(
                 source: src,
             ))
             prev = pos
-            bi -= 1
+            pos += self.secondary_group
         }
         tail := try TransliterateDigits(a, self.prov, self.ns, int_ascii[prev..n_int])
         try parts.Push(NumberPart(kind: PartKind.Integer, value: tail, source: src))

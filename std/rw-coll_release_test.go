@@ -64,7 +64,7 @@ HeapSet(a: &Alloc) {
     u.FreeEmpty(a)
     var w := coll.HeapBTree[Tok, int].New(a)
     k := Tok(n: 1)
-    w.Set(a, k, 1) else { // E0701 Replace
+    w.Set(a, k, 1) else { // E0701 use a non-linear key or implement Free for the key type
         Burn(k)
     }
     w.FreeEmpty(a)
@@ -78,6 +78,24 @@ HeapSet(a: &Alloc) {
     p.Set(a, 1, 1) else {
     }
     p.Free(a)
+}
+
+HeapEnsure(a: &Alloc) {
+    var w := coll.HeapBTree[Tok, int].New(a)
+    _ = w.Ensure(a, Tok(n: 2), 1).Must() // E0701 use a non-linear key or implement Free for the key type
+    w.FreeEmpty(a)
+    _ = coll.HeapBTree[Tok, int].Ensure // E0701 use a non-linear key or implement Free for the key type
+    var f := coll.HeapBTree[Res, int].New(a)
+    _ = f.Ensure(a, Res(n: 1), 1).Must()
+    f.Free(a)
+}
+
+GenericHeapEnsure[K: Ord](a: &Alloc, u: mut coll.HeapBTree[K, int], k: K into u) {
+    _ = u.Ensure(a, k, 1).Must() // E0701 use a non-linear key or implement Free for the key type
+}
+
+GenericFreeKey[K: Ord + Free](a: &Alloc, u: mut coll.HeapBTree[K, int], k: K into u) {
+    _ = u.Ensure(a, k, 1).Must()
 }
 
 HeapReplace(a: &Alloc) {
@@ -161,7 +179,7 @@ func rwCollDiags(out string) map[int][]string {
 
 // TestRwColl_BTreeSetAndReplaceBounds: E0701 at exactly the marked
 // calls, naming the marked alternative, and nothing elsewhere: the heap
-// tree's Set (K and V not linear or Free, naming Replace), the heap tree's
+// tree's Set and Ensure (only a rejected value suggests Replace), the heap tree's
 // Replace (K), the arena tree's Set and Replace (K and V not linear, a Free
 // type included, naming HeapBTree, since the arena tree holds no linear
 // value), and a generic Set whose V may be linear.
@@ -177,8 +195,8 @@ func TestRwColl_BTreeSetAndReplaceBounds(t *testing.T) {
 			}
 		}
 	}
-	if len(want) != 11 {
-		t.Fatalf("fixture: %d marked calls, want 11", len(want))
+	if len(want) != 14 {
+		t.Fatalf("fixture: %d marked calls, want 14", len(want))
 	}
 	got := rwCollDiags(out)
 	for n, w := range want {

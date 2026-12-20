@@ -2,7 +2,7 @@
 // comes next and which value a key owns.
 // What: fuzz_indexmap_history checks IndexMap and HeapIndexMap against a
 // fixed-array model after every operation, including before a retry.
-// How: one byte chooses a heap request to refuse. Each subsequent byte
+// How: one byte chooses the hash mode and heap request to refuse. Each later byte
 // chooses an operation and one of 32 keys. The model slides entries down
 // on removal and appends new keys, with no hashing, tombstones or growth.
 
@@ -55,7 +55,17 @@ Model.WriteHeap(
     key: int,
     step: int,
 ): OutOfMemory!void {
-    if op == 1 {
+    if op == 0 {
+        var e := m.Entry(&key)
+        Assert(e.Found() == (i < self.n))
+        if v := e.Value() {
+            Assert(*v == self.values[i])
+            *v = step
+        } else {
+            _ = try e.Insert(a, key, step)
+        }
+        Assert(e.Found() && *e.Value().Must() == step)
+    } else if op == 1 {
         v := try m.Ensure(a, key, step)
         Assert(*v == if i < self.n { self.values[i] } else { step })
         *v += 1
@@ -71,8 +81,18 @@ History(sys: &System, data: []u8) {
     c := mem.Counting.New(sys.heap.Alloc())
     f := mem.Failing.New(c.Alloc(), at)
     a := f.Alloc()
-    var m := coll.HeapIndexMap[int, int].New(a)
-    var r := coll.IndexMap[int, int].New(sys.arena)
+    keyed := data.Len() > 0 && (int(data[0]) & 16) != 0
+    seed := HashKey.Of(1, 2)
+    var m := if keyed {
+        coll.HeapIndexMap[int, int].NewKeyed(a, seed)
+    } else {
+        coll.HeapIndexMap[int, int].New(a)
+    }
+    var r := if keyed {
+        coll.IndexMap[int, int].NewKeyed(sys.arena, seed)
+    } else {
+        coll.IndexMap[int, int].New(sys.arena)
+    }
     var model := Zero[Model]()
     model.Check(&m, &r)
     Assert(f.Requests() == 0)
@@ -134,7 +154,17 @@ History(sys: &System, data: []u8) {
                 *v += 1
                 model.values[i] = expected + 1
             } else {
-                if op == 4 {
+                if op == 0 {
+                    var e := r.Entry(&key)
+                    Assert(e.Found() == found)
+                    if v := e.Value() {
+                        Assert(*v == model.values[i])
+                        *v = step
+                    } else {
+                        _ = e.Insert(key, step).Must()
+                    }
+                    Assert(e.Found() && *e.Value().Must() == step)
+                } else if op == 4 {
                     r.Set(key, step).Must()
                 } else {
                     model.CheckOld(i, r.Replace(key, step).Must())

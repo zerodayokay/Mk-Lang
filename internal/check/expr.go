@@ -343,14 +343,7 @@ func (u *unit) setArraySliceAdjust(e ast.Expr, to types.TypeID) {
 // one implicit conversion: an error set into a superset, E!T
 // into E'!T with E a subset of E'.
 func (u *unit) widens(want, got types.TypeID) bool {
-	w, g := u.tab.Get(want), u.tab.Get(got)
-	switch {
-	case w.Kind == types.KErrorSet && g.Kind == types.KErrorSet:
-		return u.tab.Subset(g.Errors, w.Errors)
-	case w.Kind == types.KErrorUnion && g.Kind == types.KErrorUnion:
-		return w.Elem == g.Elem && u.tab.Subset(g.Errors, w.Errors)
-	}
-	return false
+	return u.tab.CanWidenErrors(got, want)
 }
 
 func (u *unit) mismatch(at source.Span, want, got types.TypeID) *diag.Diagnostic {

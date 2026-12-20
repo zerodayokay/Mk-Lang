@@ -80,9 +80,39 @@ export Main(sys: &System): ecmaregex.Error|WriteError!void {
 - **Captures & assertions**: numbered and named captures (`(?<name>...)`, including ES2025 duplicate group names across distinct alternatives), inline modifiers (`(?ims-ims:...)`), numbered and named backreferences (`\1`, `\k<name>`), lookahead (`(?=...)`, `(?!...)`), and full right-to-left lookbehind (`(?<=...)`, `(?<!...)`).
 - **Quantifiers**: `*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}` and lazy forms with exact empty-iteration termination and per-iteration capture clearing.
 
+## Reading matches in bounded space
+
+Use `MatchesUtf16(work, units, budget)` to search borrowed units directly. `MatchesWtf8` converts its input once and keeps the original bytes for offset mapping. Both iterators borrow the pattern, input and work arena. Each reuses its capture registers and backtracking lists. Work storage follows the largest search, including any growth allocations. Stop by leaving the loop.
+
+```mk
+import ecmaregex
+import std.text.wtf8
+
+export CountIds(work: &Arena, scratch: mut Arena, text: str): ecmaregex.Error!int {
+    re := try ecmaregex.Compile(work, "(?<id>[0-9]+)", "g")
+    var it := try re.MatchesWtf8(work, wtf8.Wtf8.FromStr(text), 10000)
+    var n := 0
+    for m := try it.Next(&scratch) {
+        if m.Named("id").IsSome() {
+            n += 1
+        }
+        scratch.Reset()
+    }
+    return n
+}
+```
+
+`Next` copies spans and group names into the arena passed to that call. Keep that arena alive as long as you need the match. Use a separate arena for the input and the iterator. If copying a match fails, its position stays unchanged for retry. Allocations before the failure can remain in the result arena. Recreate the iterator if the work arena needs to be reset.
+
+To keep the entire list under a count limit, call `re.ExecAllWtf8Bounded(a, input, budget, max_matches)`. The collector searches once more after filling the last slot. A further match returns `MatchLimitExceeded` without copying its captures. A negative maximum fails before decoding. A zero maximum succeeds only if the input has no matches. The step budget applies to each search, including the final probe. A nonpositive step budget selects `DefaultStepBudget`. A count limit bounds the number of records, while the number of capture groups and the lengths of their names determine the size of a record. On error, reset the collection arena when its previous contents are no longer needed.
+
+The existing `ExecAllWtf8` keeps its unbounded result count. The iterator follows the same progression even without the `g` flag. An empty match advances by one UTF-16 unit or a complete pair under `u` or `v`. At the largest representable integer, the public `AdvanceStringIndex` helper saturates.
+
 ## UTF-16 / WTF-8 semantics & testing
 
 - `Match.start`, `Match.end`, and every `Span` are authoritative **UTF-16 code unit** indices.
+- For WTF-8 and `str` input, `byte_start` and `byte_end` round a position inside a surrogate pair up to the byte after the four-byte scalar. For example, `/./g` on `😀` gives UTF-16 spans `[0, 1)` and `[1, 2)` with byte offsets `[0, 4)` and `[4, 4)`. Use `SliceWtf8` to recover the exact units.
+- `ExecAllWtf8` converts full-match endpoints in one forward pass. For *b* input bytes and *m* matches, conversion takes O(*b* + *m*) time and O(1) extra space. The arena holds the UTF-16 input, VM storage and all results. `budget_per_match` limits each VM search separately.
 - `Match.SliceWtf8(a, input)` returns a zero-copy view of `input` when both ends align on Unicode scalar boundaries, and allocates in `a` with lone surrogates when a non-unicode match starts or ends inside a surrogate pair.
 - Under `u` or `v`, starting on the second unit of a surrogate pair backs up to the pair's leading unit per ECMA-262.
 - Run the kit's tests (including golden Node.js parity tests) from `kits/ecmaregex`:
@@ -90,3 +120,16 @@ export Main(sys: &System): ecmaregex.Error|WriteError!void {
 ```sh
 mk test
 ```
+### Counting Node comparisons
+
+Run `mk test --strict --show-output --run fuzz_ecmaregex_node kits/ecmaregex` from the repository root to see each saved input and its outcome. Set `MK_ECMAREGEX_REPORT` to a fresh file path to append one line per completed callback during replay or mutation. Use a separate path per run. Reporting adds a file open, append and close to each callback. An unwritable report fails the test.
+
+| Record | Meaning |
+|---|---|
+| `compared` | Both engines produced the same matches or absence of a match. |
+| `syntax` | Both rejected the pattern. |
+| `short` | The input had fewer than two control bytes. |
+| `missing`, `unsupported`, `process`, `exit` | Node could not start, process execution was unavailable, the call failed or Node exited unsuccessfully. |
+| `timeout`, `budget` | Node hit its execution timeout or Mk exhausted its VM steps. |
+
+Count complete lines only. The fuzz runner counts a call before it starts. A stopped child may leave the last call without a record. A mismatch fails the target and the driver saves the input for replay. The checked-in golden test runs independently of Node.

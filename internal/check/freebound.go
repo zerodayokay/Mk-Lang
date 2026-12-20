@@ -44,8 +44,8 @@ type releaseRow struct {
 // HeapList and the last Shared.Free check at run time and are not here;
 // Pool.Free is judged by poolFree. An arena container is never linear and
 // ends with its arena, so it must never hold a linear value: the stores
-// rows (MapEntry.Insert among them), with the arena Map's Set and Ensure,
-// BTree.Set and Set.Add (which also drop), are every call that moves a value
+// rows (MapEntry.Insert among them), with Set and Ensure of the arena maps
+// and Set.Add (which also drop), are every call that moves a value
 // into arena memory; each names the heap container that holds one, where std
 // has one (BTreeSet's is the hash set HeapSet, the one heap set).
 var releaseRows = []releaseRow{
@@ -76,6 +76,7 @@ var releaseRows = []releaseRow{
 	{"std.core", "HeapMap", "Ensure", []int{0, 1}, "K V", true, []string{"Replace"}, false},
 	{"std.core", "HeapMap", "Replace", []int{0}, "K", true, nil, false},
 	{"std.coll", "HeapBTree", "Set", []int{0, 1}, "K V", true, []string{"Replace"}, false},
+	{"std.coll", "HeapBTree", "Ensure", []int{0, 1}, "K V", true, []string{"Replace"}, false},
 	{"std.coll", "HeapBTree", "Replace", []int{0}, "K", true, nil, false},
 	{"std.core", "TextMap", "Set", []int{0}, "V", true, []string{"Replace"}, false},
 	{"std.core", "TextMap", "Ensure", []int{0}, "V", true, []string{"Replace"}, false},
@@ -83,8 +84,10 @@ var releaseRows = []releaseRow{
 	{"std.core", "Map", "Ensure", []int{0, 1}, "K V", false, []string{"HeapMap"}, false},
 	{"std.core", "Map", "Replace", []int{0, 1}, "K V", false, []string{"HeapMap"}, true},
 	{"std.core", "MapEntry", "Insert", []int{0, 1}, "K V", false, []string{"HeapMap"}, true},
+	{"std.coll", "IndexMapEntry", "Insert", []int{0, 1}, "K V", false, []string{"HeapIndexMap"}, true},
 	{"std.core", "Map", "Remove", []int{0}, "K", false, nil, false},
 	{"std.coll", "BTree", "Set", []int{0, 1}, "K V", false, []string{"HeapBTree"}, false},
+	{"std.coll", "BTree", "Ensure", []int{0, 1}, "K V", false, []string{"HeapBTree"}, false},
 	{"std.coll", "BTree", "Replace", []int{0, 1}, "K V", false, []string{"HeapBTree"}, true},
 	{"std.core", "HeapMap", "Remove", []int{0}, "K", false, nil, false},
 	{"std.core", "Set", "Add", []int{0}, "T", false, nil, false},
@@ -191,6 +194,9 @@ func (u *unit) releaseBound(r *releaseRow, item types.ItemID, at source.Span, g 
 		return // no protocol before std.core declares Free
 	}
 	fixed := false // one fix per call, on its first E0701
+	// Set and Ensure judge K before V. Replace returns the old value
+	// but still releases the incoming key on a hit.
+	badKey := false
 	for k, slot := range r.slots {
 		if slot >= len(g) || g[slot].IsConst {
 			continue
@@ -223,15 +229,20 @@ func (u *unit) releaseBound(r *releaseRow, item types.ItemID, at source.Span, g 
 			}
 			why += ", since its element `" + es + "` " + ew + " and not `Free`"
 		}
-		msg := "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would drop it"
-		if r.stores {
-			msg = "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would store it in arena memory, which the arena frees without consuming it"
-		} else if r.method == "Set" || r.method == "Ensure" {
-			msg = "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would drop the value it replaces"
-		}
 		pn := "T"
 		if params := strings.Fields(r.names); k < len(params) {
 			pn = params[k]
+		}
+		key := pn == "K" && r.free && slices.Contains(r.alts, "Replace")
+		msg := "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would drop it"
+		if key {
+			msg = "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would drop the incoming key on a hit"
+		} else if r.stores {
+			msg = "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would store it in arena memory, which the arena frees without consuming it"
+		} else if r.method == "Set" {
+			msg = "`" + ts + "` " + why + ": `" + r.owner + "." + r.method + "` would drop the value it replaces"
+		} else if r.method == "Ensure" {
+			msg += " when the key is present"
 		}
 		d := diag.New(diag.E0701, at, msg).Text("param", pn).Text("bound", bound).Text("type", ts)
 		if es != "" {
@@ -250,8 +261,13 @@ func (u *unit) releaseBound(r *releaseRow, item types.ItemID, at source.Span, g 
 			fixed = true
 			d.Fix(diag.Fix{Class: diag.Compiles, Edits: []diag.Edit{{Span: at, Text: "FreeEmpty"}}, Why: ReleaseFreeEmptyWhy})
 		}
-		for _, a := range r.alts {
-			d.Alt(a)
+		if key {
+			d.Alt("use a non-linear key or implement Free for the key type")
+			badKey = true
+		} else if !badKey {
+			for _, a := range r.alts {
+				d.Alt(a)
+			}
 		}
 		u.b.Diags = append(u.b.Diags, d)
 	}

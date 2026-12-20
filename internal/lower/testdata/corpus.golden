@@ -10516,6 +10516,105 @@ body m.UseMut generics=1 params=1 {
   bb0:
     return normal
 }
+== design/sequence-algorithms.md, ok block 1
+body m.Main generics=0 params=1 {
+  let _0: void // return
+  let _1: &System // param 1 sys
+  let _2: &System // temp
+  let _3: i64 // key
+  let _4: [4]i64 // prices
+  let _5: &[4]i64 // temp
+  let _6: &i64 // temp
+  let _7: int // temp
+  let _8: int // lo
+  let _9: &[4]i64 // temp
+  let _10: &i64 // temp
+  let _11: int // temp
+  let _12: int // hi
+  let _13: bool // temp
+  let _14: bool // temp
+  let _15: int // temp
+  let _16: bool // temp
+  bb0:
+    _2 = copy _1
+    scope_end _2
+    _3 = i64 9223372036854775807
+    _4 = [4]i64(i64 100, i64 101, copy _3, copy _3)
+    _5 = &_4
+    _6 = &_3
+    _7 = call std.core.Slice:Search[i64, i64](copy _5, copy _6, const fn(&i64, &i64): bool fn(&i64, &i64): bool{align 8 0x0000000000000000, @0 fn m.Main#fn0}) -> bb1
+  bb1:
+    _8 = copy _7
+    scope_end _7
+    scope_end _6
+    scope_end _5
+    _9 = &_4
+    _10 = &_3
+    _11 = call std.core.Slice:Search[i64, i64](copy _9, copy _10, const fn(&i64, &i64): bool fn(&i64, &i64): bool{align 8 0x0000000000000000, @0 fn m.Main#fn1}) -> bb2
+  bb2:
+    _12 = copy _11
+    scope_end _11
+    scope_end _10
+    scope_end _9
+    _14 = Eq(copy _8, int 2)
+    switch copy _14 [0: bb4, _: bb3]
+  bb3:
+    _15 = Len(_4)
+    _16 = Eq(copy _12, copy _15)
+    _13 = copy _16
+    goto bb5
+  bb4:
+    _13 = bool 0
+    goto bb5
+  bb5:
+    switch copy _13 [0: bb7, _: bb6]
+  bb6:
+    scope_end _16
+    scope_end _15
+    scope_end _14
+    scope_end _13
+    scope_end _12
+    scope_end _8
+    scope_end _4
+    scope_end _3
+    return normal
+  bb7:
+    panic assert
+}
+body m.Main#fn0 generics=0 params=2 {
+  let _0: bool // return
+  let _1: &i64 // param 1 x
+  let _2: &i64 // param 2 k
+  let _3: bool // temp
+  bb0:
+    _3 = Lt(copy (*_1), copy (*_2))
+    _0 = copy _3
+    scope_end _3
+    return normal
+}
+body m.Main#fn1 generics=0 params=2 {
+  let _0: bool // return
+  let _1: &i64 // param 1 x
+  let _2: &i64 // param 2 k
+  let _3: bool // temp
+  bb0:
+    _3 = Le(copy (*_1), copy (*_2))
+    _0 = copy _3
+    scope_end _3
+    return normal
+}
+body m.Use generics=1 params=1 {
+  let _0: void // return
+  let _1: &$0 // param 1 x
+  bb0:
+    return normal
+}
+body m.UseMut generics=1 params=1 {
+  let _0: void // return
+  let _1: mut $0 // param 1 x
+  bb0:
+    return normal
+}
 == examples.md, ok block 3
 body m.Hits generics=0 params=0 {
   let _0: AtomicInt // return

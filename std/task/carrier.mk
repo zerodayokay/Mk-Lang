@@ -93,7 +93,8 @@ export struct Carrier {
     // Per-carrier cache of free ClassDefault slots (owner-only; flushed on Idle).
     slot_free: *rt.SlotHeader
     slot_count: u32
-    slot_pad: u32
+    // Dispatch sequence seen on tturn at the last fairness step. Owner-only.
+    turn_seq: u32
 
     // The main-thread service deadline, read and written only by carrier 0.
     main_service_due: i64

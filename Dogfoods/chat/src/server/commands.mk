@@ -365,11 +365,11 @@ Topic(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, room: str, text: str): E
 }
 
 History(c: &Ctx, hb: &hub.Hub, w: mut Writer, room: str, count: int): Ended!void {
-    g := hb.history.recent.Lock(c.io) else {
-        fail Canceled
-    }
-    defer g.Unlock()
-    ring := g.Ref()
+    g := hb.history.recent.Lock(c.io) else fail Canceled
+    // A blocked client must not stall the writer's last batch. Keep a
+    // consistent snapshot for both passes and unlock before any output.
+    ring := *g.Ref()
+    g.Unlock()
     var skip := 0
     for i in 0..ring.Len() {
         if ring.At(i).room.Str() == room {
@@ -392,9 +392,7 @@ History(c: &Ctx, hb: &hub.Hub, w: mut Writer, room: str, count: int): Ended!void
         }
         shown += 1
     }
-    Print(w, "OK history {shown}\n", (shown)) else {
-        fail Broken
-    }
+    Print(w, "OK history {shown}\n", (shown)) else fail Broken
 }
 
 Motd(c: &Ctx, hb: &hub.Hub, me: mut Me, w: mut Writer, text: str): Ended!void *hb into hb {

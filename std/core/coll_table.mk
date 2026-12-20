@@ -3,8 +3,8 @@
 // probing, growth and iteration order identical and tested once.
 //
 // What: Table[K, V] and Slot, the probe and mask helpers (EmptyMask,
-// FreeMask, MatchMask, H1, H2), hashing (HashOf, TableHash), and the
-// operations TableFind, TableLookup, TablePlace, TableReserve, TableClaim,
+// FreeMask, MatchMask, H1, H2), hashing (HashOf, TableHash, MapKeyHash),
+// and TableFind, TableLookup, TablePlace, TableReserve, TableClaim,
 // TableErase, TableResize, TableRehashInPlace and TableNext; and the
 // capacity operations TableReserveFor, TableClear and TableShrink, with
 // TableLoad, TableCapFor, TableReserveGrows and TableFitCap.
@@ -155,6 +155,16 @@ HashOf[K: Hash](k: &K): u64 {
 TableHash[K: Hash, V](t: &Table[K, V], k: &K): u64 {
     if t.keyed {
         return HashKeyed(t.k0, t.k1, k)
+    }
+    return HashOf(k)
+}
+
+/// Hashes k as Map.NewKeyed does under key, or as Map.New does when
+/// key is absent. Other std tables use the same specialized paths for
+/// integers and text. One hash, no allocation.
+export MapKeyHash[K: Hash](key: ?HashKey, k: &K): u64 {
+    if seed := key {
+        return HashKeyed(seed.k0, seed.k1, k)
     }
     return HashOf(k)
 }

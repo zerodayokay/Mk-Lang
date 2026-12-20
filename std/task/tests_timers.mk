@@ -1,7 +1,7 @@
 // Why: each carrier has its own timer heap (timer.mk), and timers move,
 // get stolen and race cancels; a timer in the wrong heap is lost.
-// What: the RT8-Tm-* blocks (Migrate, ScopeLoop, Steal, Rotate, CancelRace,
-// ExitWindow, Armed, ScanClamp) and the heap check TmHeapsClean.
+// What: the RT8-Tm-* blocks (Migrate, ScopeLoop, Steal, Rotate, Busy,
+// CancelRace, ExitWindow, Armed, ScanClamp) and the heap check TmHeapsClean.
 // How: each block ends by checking that every heap is empty and every heap
 // index names the heap it is in. Run by the scheduler harness at 1 to 8
 // carriers, at 1 and 16 by std/rt_deadline_test.go, and over jitter seeds
@@ -250,6 +250,80 @@ test "RT8-Tm-Rotate with every carrier busy, a sleeper behind a task that never 
         Assert(late.Load() == 0)
         Assert(done.Load() % TmStarted == sleepers)
     }
+    Assert(TmHeapsClean() == 0)
+    Assert(core.CancelQuiet())
+}
+
+// A timer can fire just before its carrier dispatches a task that does
+// not suspend. The resumed sleeper is then runnable locally. A second
+// carrier running YieldNow always has its own global task to dispatch.
+// Count scheduler turns here, independently of the clock and DlBound.
+TmOnlyYielder(
+    ready: &raw.Atomic[u32],
+    start: &raw.Atomic[u32],
+    a: &raw.Atomic[u32],
+    b: &raw.Atomic[u32],
+    missed: &raw.Atomic[u32],
+) {
+    ready.Store(1)
+    for start.Load() == 0 {
+    }
+    for _ in 0..int(TimerTick) * 8 {
+        YieldNow()
+        if a.Load() != 0 && b.Load() != 0 {
+            return
+        }
+    }
+    missed.Store(1)
+}
+
+test "RT8-Tm-Busy a yielder makes progress on ready tasks behind a nonyielding peer" (sys: &System) {
+    // Exactly two carriers make the schedule deterministic. There can be
+    // no idle third carrier to search while the yielder stays runnable.
+    unsafe "the configured shared carrier limit on the live TaskState page" {
+        // Edge: startup fixes this limit before scheduling the test.
+        if (*TS()).want.Load() != 2 {
+            return
+        }
+    }
+    if TmCarriers(sys.io) != 2 {
+        return
+    }
+    cell_a := raw.Atomic[u64].New(0)
+    cell_b := raw.Atomic[u64].New(0)
+    word_a := raw.Atomic[u32].New(Pending)
+    word_b := raw.Atomic[u32].New(Pending)
+    on_a := raw.Atomic[u32].New(0)
+    on_b := raw.Atomic[u32].New(0)
+    ran_a := raw.Atomic[u32].New(0)
+    ran_b := raw.Atomic[u32].New(0)
+    ready := raw.Atomic[u32].New(0)
+    start := raw.Atomic[u32].New(0)
+    missed := raw.Atomic[u32].New(0)
+    scope s := sys.io.Scope() {
+        s.go MnNextTask(sys.io, &cell_a, &word_a, &on_a, &ran_a)
+        s.go MnNextTask(sys.io, &cell_b, &word_b, &on_b, &ran_b)
+        for word_a.Load() != Parked || word_b.Load() != Parked {
+            YieldNow()
+        }
+        s.go TmOnlyYielder(&ready, &start, &ran_a, &ran_b, &missed)
+        for ready.Load() == 0 {
+            YieldNow()
+        }
+        unsafe "both tasks parked above and published their addresses before the handshake" {
+            Assert(Completes(raw.Of(&word_a)) && Completes(raw.Of(&word_b)))
+            // A goes to the deque when B takes runnext. Do not wake an
+            // idle carrier here. Both carriers are already occupied.
+            c := Here()
+            Assert(!ReadyPut(c, TaskAt(cell_a.Load())))
+            Assert(ReadyPut(c, TaskAt(cell_b.Load())))
+        }
+        start.Store(1)
+        for missed.Load() == 0 && (ran_a.Load() == 0 || ran_b.Load() == 0) {
+        }
+    }
+    Assert(missed.Load() == 0)
+    Assert(ran_a.Load() == 1 && ran_b.Load() == 1)
     Assert(TmHeapsClean() == 0)
     Assert(core.CancelQuiet())
 }
