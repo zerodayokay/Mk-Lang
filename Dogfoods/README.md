@@ -121,6 +121,13 @@ The full JSON report is `dogfood-cover.json` in the work directory. Read
 | `targets` | Selected cases, outcomes, passing cases with readable profiles and distinct function declarations observed per target. Several seeds of a case count once. |
 | `operations` | One row per reference declaration and one per referenced Kit item, with source, test and generated users, counter presence, execution targets and every passing case with a positive entry count. |
 
+The coverage build uses `--release --debug --pgo-gen`. The compiler keeps
+small leaf calls through instrumentation when it emits debug information.
+Without that step, early inlining can leave a called method with a zero
+counter. LLVM still optimizes the instrumented release. These profiles
+describe the coverage build. Keep them separate from benchmark and
+optimization profiles.
+
 An item can be referenced only in tests. A function may run through another
 operation without a direct application reference. A passing case may have
 no readable profile. These observations stay distinct. An uninstrumented

@@ -49,6 +49,9 @@ export Main(sys: &System): (WriteError | OutOfMemory)!void {
     for i in 1..sys.args.Len() {
         try Print(mut out, "arg {a}\n", (a: sys.args[i]))
     }
+    var lengths := List[int].New(sys.arena)
+    try lengths.Push(sys.args.Len())
+    Assert(lengths.Len() == 1)
     s := "  hi there  ".Trim()
     c := hash.Crc32(s.AsBytes())
     try Print(mut out, "{s} {c}\n", (s: s, c: c))
@@ -157,7 +160,7 @@ func TestEndToEnd(t *testing.T) {
 	}
 	common := []string{"-dir", dogs, "-work", work, "-mk", mk}
 	var out bytes.Buffer
-	if code := run(append([]string{"list"}, common...), &out, &out); code != 0 || !strings.Contains(out.String(), "hello: 824 lines; bins hello client") ||
+	if code := run(append([]string{"list"}, common...), &out, &out); code != 0 || !strings.Contains(out.String(), "hello: 827 lines; bins hello client") ||
 		!strings.Contains(out.String(), "std.hash | hash.Crc32(data: []u8): u32") {
 		t.Fatalf("list: exit %d\n%s", code, out.String())
 	}
@@ -228,6 +231,11 @@ func TestEndToEnd(t *testing.T) {
 		if l := string(b[i:]); !strings.Contains(l[:strings.IndexByte(l, '\n')], "covered (executed)") {
 			t.Errorf("row %q is not executed: %s", row, l[:strings.IndexByte(l, '\n')])
 		}
+	}
+	// Lowering can inline this leaf before codegen has inserted the
+	// entry counter. An executed call must leave positive evidence.
+	if got := coverRow(t, string(b), "List[T].Len(&self): int"); got != "covered (executed)" {
+		t.Errorf("List.Len: %q, want an observed entry", got)
 	}
 	// No case starts client, and only a test calls math.Min.
 	for line, verdict := range map[string]string{

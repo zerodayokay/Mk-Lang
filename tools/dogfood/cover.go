@@ -7,7 +7,7 @@
 // staticRefs and parseUses gather the evidence, judgeLines gives each
 // LineCov its verdict, and writeCoverage writes Dogfoods/COVERAGE.md.
 //
-// How: execution comes from the cases of --release --pgo-gen builds (a
+// How: execution comes from the cases of --release --debug --pgo-gen builds (a
 // record whose Counts[0] is above zero), per target; references from mk
 // query uses --json, which also covers what is compiled inline. Only a
 // site in the dogfood's own source counts (not gen/ output, not std
@@ -262,7 +262,7 @@ func (h *harness) cover(dogs []*Dogfood, covPath, exemptPath string) int {
 		sum.Evidence.addSource(d.Name, refs)
 		c.addRefs(d.Name, refs, testSite(d.Dir))
 	}
-	// Execution: the hosted dogfoods' cases, built --release --pgo-gen.
+	// Execution: the hosted dogfoods' cases, built --release --debug --pgo-gen.
 	dr := map[string]*DogReport{}
 	for _, d := range dogs {
 		if d.Free {
@@ -288,7 +288,7 @@ func (h *harness) cover(dogs []*Dogfood, covPath, exemptPath string) int {
 				rr.Status, rr.Reason = "skip", "not a Windows host"
 				continue
 			}
-			h.say("%s %s release --pgo-gen", d.Name, t)
+			h.say("%s %s release --debug --pgo-gen", d.Name, t)
 			if !h.buildRun(d, rr, true) {
 				continue
 			}
@@ -856,7 +856,7 @@ func writeCoverage(path string, c *coverage, sum *CoverSummary, h *harness) erro
 	fmt.Fprintf(&b, "# Coverage of reference section 18\n\n")
 	fmt.Fprintf(&b, "Generated on %s with %s for %s. [Reproduce this report](README.md#library-coverage).\n\n",
 		time.Now().Format("2006-01-02"), orDash(h.rep.MkVersion), strings.Join(h.targets, " and "))
-	fmt.Fprint(&b, "The table below compares application references with entries in release builds compiled with `--pgo-gen`. Test and generated sites appear separately. Only passing cases with a positive entry count supply execution evidence. A reference without an instrumented body is labeled separately and says nothing about execution. See [the exemptions](EXEMPT.md) for exceptions and alternate checks.\n\n")
+	fmt.Fprint(&b, "The table below compares application references with entries in release builds compiled with `--debug --pgo-gen`. Debug information preserves leaf calls until the compiler inserts their entry counters. Test and generated sites appear separately. Only passing cases with a positive entry count supply execution evidence. A reference without an instrumented body is labeled separately and says nothing about execution. See [the exemptions](EXEMPT.md) for exceptions and alternate checks.\n\n")
 	fmt.Fprintf(&b, "Of %d declarations, %d meet the criteria, %d have exemptions and %d have gaps.\n\n", sum.Lines, sum.Covered, sum.Exempt, sum.Gaps)
 	if sum.Incomplete != "" {
 		fmt.Fprintf(&b, "**Incomplete run.** %s.\n\n", sum.Incomplete)
