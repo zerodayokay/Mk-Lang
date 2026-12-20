@@ -34,10 +34,18 @@ struct Work {
 /// for the requests, replies and TLS fixture material.
 export Main(sys: &System): int {
     args := sys.args[1..]
+    if args.Len() > 0 && args[0] == "upload" {
+        return UploadCommand(sys, args)
+    }
     if args.Len() > 0 && (args[0] == "serve" || args[0] == "origin") {
         o := ParseEndpoint(args) else return Usage(sys)
         ServeEndpoint(sys, &o) else e {
-            sys.PrintErr("relay: {e}\n", (e)) else {}
+            match e {
+                http.Protocol(code) {
+                    sys.PrintErr("relay: HTTP protocol error {code}\n", (code)) else {}
+                }
+                _ { sys.PrintErr("relay: {e}\n", (e)) else {} }
+            }
             return 1
         }
         return 0
@@ -54,6 +62,7 @@ Usage(sys: &System): int {
     sys.PrintErr("usage: relay load|slow|goaway|sim-loss FRONT BACK STREAMS BODY_BYTES CANCEL_PERCENT [TLS_DIR]\n") else {}
     sys.PrintErr("       relay serve FRONT BACK LISTEN_PORT ORIGIN_PORT [TLS_DIR] [--metrics]\n") else {}
     sys.PrintErr("       relay origin PROTOCOL LISTEN_PORT [TLS_DIR]\n") else {}
+    sys.PrintErr("       relay upload stream|metered|mux|retry FILE OFFSET LENGTH [TLS_DIR]\n") else {}
     return 2
 }
 

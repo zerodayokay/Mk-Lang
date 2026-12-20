@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Relay can verify file ranges over direct and metered HTTP uploads or QUIC, including a refused stream followed by a retry on the same connection.
 - Wordlab can hand register pages to an independent reader through local Windows pipes. It verifies Linux readiness notifications and reads file checkpoints through a relative symlink where available.
 - `pack sizes` compares verified whole-file and flushed Zstandard and Brotli streams with zlib, including a configurable cap for streamed records.
 - The `recovery follow` command checks that filesystem notifications let a second ledger catch up from its last verified journal sequence.

@@ -36,6 +36,29 @@ The serve command can also use another loopback origin on its specified
 port. The built-in standalone origin accepts GET and echoes the body of
 POST requests to `/echo`.
 
+### Check a file range
+
+```sh
+mk run -- upload stream ../pack/cases/data/tar/noise.bin 41 5019
+mk run -- upload metered ../pack/cases/data/tar/noise.bin 41 5019
+mk run -- upload mux ../pack/cases/data/tar/noise.bin 41 5019 ../fetch/cases/data/tls
+mk run -- upload retry ../pack/cases/data/tar/noise.bin 41 5019 ../fetch/cases/data/tls
+```
+
+Choose a file, a byte offset and a length up to 65,536 bytes. The client
+reads the expected bytes independently. The loopback receiver checks every
+byte and the end of the range before acknowledging the transfer.
+
+- `stream` sends a vectored HTTP/1.1 header and the selected range directly
+  from the file. The receiver switches from a one-byte read to a buffered
+  body reader, with the requested length as its limit.
+- `metered` sends the same request through a transport that forwards socket
+  buffer settings and counts all completed writes, including the headers.
+- `mux` and `retry` use QUIC with the `mk-range/1` application protocol.
+  They require the same local certificate directory as HTTP/3. In `retry`
+  the receiver rejects an initial proposal. The client checks the reset
+  code before opening a fresh stream on the same connection.
+
 ### Read a running proxy's metrics
 
 Start the proxy with `mk run -- serve h1 h2 8090 8091 --metrics`. The
@@ -92,6 +115,9 @@ validation, or cancellation is missing.
 ## Section 18 lines
 
 ```text
+str.EndsWith(self, suffix: str): bool
+str.From(bytes: []u8): Utf8Error!str
+Reader.ReadAll(mut self, buf: mut []u8): ReadError!int
 System.Print[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void
 System.PrintErr[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void
 Arena.New(h: &Heap): OutOfMemory!Arena
@@ -109,9 +135,68 @@ AtomicInt.Load(&self): i64
 AtomicInt.Store(&self, n: i64)
 
 // std.fs
+fs.Open(io: Io, p: str): fs.Error!File
+File.ReadAt(&self, io: Io, pos: i64, buf: mut []u8): fs.Error!int
+File.Abandon(self)
+File.Size(&self, io: Io): fs.Error!i64
 fs.ReadText(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 
 // std.net
+error StreamReset(code: u64)
+error MuxClosed(code: u64, app: bool, peer: bool)
+type Error = Refused | Reset | AddrInUse | Unreachable | InvalidAddress | Os | Canceled | Closed | time.TimedOut | Unsupported | SecureFailed | StreamReset | MuxClosed | OutOfMemory
+net.Dial(io: Io, addr: str): net.Error!Stream
+Listener.Addr(&self): Addr
+Stream.WriteVectored(&self, io: Io, bufs: [][]u8): net.Error!int
+Stream.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): net.Error!i64
+Stream.Reader(&self, io: Io, buf: mut []u8): Reader from self, buf
+Stream.Close(self)
+net.ParseAddr(s: str): net.Error!Addr
+Stream.Conn(self): Conn
+Conn.Read(&self, io: Io, buf: mut []u8): net.Error!int
+Conn.WriteAll(&self, io: Io, data: []u8): net.Error!void
+Conn.WriteVectored(&self, io: Io, bufs: [][]u8): net.Error!int
+Conn.SendFile(&self, io: Io, file: &fs.File, offset: i64, len: i64): net.Error!i64
+Conn.Shutdown(&self, io: Io, how: Shutdown): net.Error!void
+Conn.Reader(&self, io: Io, buf: mut []u8): Reader from self, buf
+Conn.PeerAddr(&self): ?Addr
+Conn.SetBuffers(&self, recv: int, send: int): net.Error!void
+Conn.Close(self, io: Io): net.Error!void
+Conn.Abandon(self)
+net.ReserveConn[T: Transport + Send + Share](h: &Heap): OutOfMemory!ConnSlot[T] from h
+net.FillBufferedConn[T: Transport + BufferedTransport + Send + Share](slot: ConnSlot[T], t: T): Conn from slot, t
+interface BufferedTransport {
+interface Transport {
+MuxStream.Id(&self): i64
+Mux.Open(&self, io: Io, uni: bool, wait: bool): net.Error!?MuxStream
+Mux.Accept(&self, io: Io, uni: bool, wait: bool): net.Error!?MuxStream
+Mux.Read(&self, io: Io, s: &MuxStream, buf: mut []u8, wait: bool): net.Error!?int
+Mux.Write(&self, io: Io, s: &MuxStream, data: []u8, fin: bool): net.Error!void
+Mux.Credit(&self, s: &MuxStream, total: i64)
+Mux.Wait(&self, io: Io, ids: []i64, incoming: bool): net.Error!MuxReady
+Mux.Reset(&self, s: &MuxStream, code: u64)
+Mux.Stop(&self, s: &MuxStream, code: u64)
+Mux.Release(&self, s: MuxStream)
+Mux.Limits(&self): MuxLimits
+Mux.Usable(&self, io: Io): bool
+Mux.PeerAddr(&self): ?Addr
+Mux.Close(self, io: Io, code: u64): net.Error!void
+Mux.Abandon(self)
+MuxListener.Run(&self, io: Io): net.Error!void
+MuxListener.Accept(&self, io: Io): net.Error!Mux
+MuxListener.Port(&self): int
+MuxListener.Close(self)
+MuxDialer.Dial(&self, h: &Heap, io: Io, to: Addr, host: str, alpn: str): net.Error!Mux from h
+MuxServer.Listen(&self, h: &Heap, io: Io, addr: str, alpn: str): net.Error!MuxListener from h, self
+enum MuxReady {
+struct MuxLimits {
+linear struct MuxStream {
+linear view struct Mux {
+linear view struct MuxListener {
+plain view struct MuxDialer {
+plain view struct MuxServer {
+enum Shutdown {
+struct Addr {
 net.Listen(io: Io, addr: str): net.Error!Listener
 Listener.Port(&self): int
 Listener.Close(self)
@@ -127,6 +212,11 @@ Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self
 Permit.Release(self)
 
 // std.http
+error Protocol(code: u64)
+Link.PeerAddr(&self): ?net.Addr
+Link.ReadBody(&self, io: Io, buf: mut []u8): http.Error!int
+Link.SetBodyLimit(&self, max_bytes: i64)
+Link.BodyReader(&self, io: Io, buf: mut []u8): Reader from self, buf
 Client.New(h: &Heap, l: ClientLimits): Client from h, l
 Client.Do(&self, a: &Arena, io: Io, req: &ClientRequest): http.Error!Exchange from a, self
 Client.Fetch(&self, a: &Arena, io: Io, req: &ClientRequest): http.Error!Reply from a
