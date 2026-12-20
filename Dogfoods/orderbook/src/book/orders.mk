@@ -50,17 +50,13 @@ export Orders.WasDone(&self, id: &ClientId): bool {
 
 /// The handle of the live order `id`.
 export Orders.Find(&self, id: &ClientId): ?mem.Handle[Order] {
-    h := self.index.Get(id) else {
-        return none
-    }
+    h := self.index.Get(id) else return none
     return some(*h)
 }
 
 /// The order `h` names if it is still live.
 export Orders.Live(&self, h: mem.Handle[Order]): ?&Order {
-    o := self.pool.Get(h) else {
-        return none
-    }
+    o := self.pool.Get(h) else return none
     if !self.flags.Has(o.seq) {
         return none
     }
@@ -73,7 +69,11 @@ export Orders.Mut(mut self, h: mem.Handle[Order]): ?mut Order {
 }
 
 /// The taker and the maker, both mut, for one execution.
-export Orders.Pair(mut self, taker: mem.Handle[Order], maker: mem.Handle[Order]): ?(a: mut Order, b: mut Order) {
+export Orders.Pair(
+    mut self,
+    taker: mem.Handle[Order],
+    maker: mem.Handle[Order],
+): ?(a: mut Order, b: mut Order) {
     return self.pool.GetPair(taker, maker)
 }
 
@@ -111,9 +111,7 @@ export Orders.Reissue(mut self, o: Order): OutOfMemory!mem.Handle[Order] {
 /// Marks the order `h` done: its flag clears, its id leaves the index and
 /// joins the done set. Fails with OutOfMemory when the done set cannot grow.
 export Orders.Retire(mut self, h: mem.Handle[Order]): OutOfMemory!void {
-    o := self.pool.Get(h) else {
-        return
-    }
+    o := self.pool.Get(h) else return
     id := o.id
     self.flags.Remove(o.seq)
     _ = self.index.Remove(&id)

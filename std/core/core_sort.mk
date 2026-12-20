@@ -383,11 +383,8 @@ PdqMedSpread[T](s: mut []T, a: int, length: int, const less: fn(&T, &T): bool): 
 
 PdqSiftDown[T](s: mut []T, lo: int, hi: int, first: int, const less: fn(&T, &T): bool) {
     var root := lo
-    for {
+    for root < hi / 2 {
         var child := 2 * root + 1
-        if child >= hi {
-            return
-        }
         if child + 1 < hi && less(&s[first + child], &s[first + child + 1]) {
             child += 1
         }
@@ -399,20 +396,28 @@ PdqSiftDown[T](s: mut []T, lo: int, hi: int, first: int, const less: fn(&T, &T):
     }
 }
 
-PdqHeapSort[T](s: mut []T, a: int, b: int, const less: fn(&T, &T): bool) {
-    first := a
-    hi := b - a
-    var i := (hi - 1) / 2
-    for i >= 0 {
-        PdqSiftDown(s, i, hi, first, less)
+// Sort drains the whole heap immediately. TopK first offers it the
+// remaining candidates, replacing its root whenever a better one arrives.
+PdqBuildHeap[T](s: mut []T, first: int, n: int, const less: fn(&T, &T): bool) {
+    var i := n / 2
+    for i > 0 {
         i -= 1
+        PdqSiftDown(s, i, n, first, less)
     }
-    i = hi - 1
-    for i >= 0 {
+}
+
+PdqDrainHeap[T](s: mut []T, first: int, n: int, const less: fn(&T, &T): bool) {
+    var i := n
+    for i > 1 {
+        i -= 1
         SwapAt(s, first, first + i)
         PdqSiftDown(s, 0, i, first, less)
-        i -= 1
     }
+}
+
+PdqHeapSort[T](s: mut []T, a: int, b: int, const less: fn(&T, &T): bool) {
+    PdqBuildHeap(s, a, b - a, less)
+    PdqDrainHeap(s, a, b - a, less)
 }
 
 // PdqMedian orders a, b, c by less as Go's median_func does, counting the

@@ -1,0 +1,31 @@
+# Choosing a collection layout
+
+Keep a second index when it pays for its construction, storage and updates on the caller's actual inputs. In these five trials the useful change was to reuse a position in two sorted lists. The other callers keep their existing representations.
+
+The collection trial programs replayed the repository fixtures with Mk 0.14.1 (`e1ee7112a`, LLVM 21.1.8, development profile) on Windows x86-64, AMD Ryzen 7 9800X3D. The counts below measure work and storage. Different operations can have different costs. No elapsed times were measured. The trial programs used Mk counters, `SizeOf`, capacities and `mem.Counting` for heap requests. Independent Python models used first occurrences, decoded path segments, sets of IDs and keys, and individual stream bytes.
+
+## Headers and routes
+
+**Keep the ordered header slice.** [Edgecache](../../Dogfoods/edgecache/src/wire.mk) asks for Host, Authorization, Cache-Control and If-None-Match. The [evict, hot, keys, privacy and publish plans](../../Dogfoods/edgecache/cases/plans) generate 4,119 requests with one field and five with two, including 4,096 repetitions in hot. On 16,496 probes, `Request.Header` compared 16,511 names. Binary search of a sorted index compared 16,508, plus five comparisons to build the index, 4,129 ordinal writes and three shifts. Even a four-slot index of `u16` ordinals takes 16 bytes with its length. A keyed `HeapMap` of folded names to indices requested 216 bytes at peak.
+
+The index kept the first spelling and value on duplicates. Insert and removal can shift every later ordinal. Reordering or removing the original fields invalidates the index. A read-heavy table would need enough repeated probes to repay this work.
+
+**Keep [notes](../../Dogfoods/notes/src/web/routes.mk) as a constant route table.** The [API](../../Dogfoods/notes/cases/replay-api.in) and [gzip](../../Dogfoods/notes/cases/replay-gzip.in) replays make 16 requests against ten rules. A 31-node byte trie of literal prefixes used 256 bytes and 50 edge comparisons to build. It reduced 160 pattern checks to 56, adding 122 edge comparisons. A miss can still inspect every sibling. Shared prefixes can still admit the entire table. The trial preserved declaration order, HEAD fallback, 404 and 405 by passing candidates to the existing matcher, with a full scan for escapes. The extra table needs rebuilding when routes change. Reconsider it for larger tables with distinct prefixes.
+
+## Dense IDs and membership
+
+**Keep contiguous draws.** In [scene's five valid scenes](../../Dogfoods/scene/cases/scenes), the [renderer](../../Dogfoods/scene/src/renderer/passes.mk) selects all or none of each group. Seven passes or groups select 4,103 IDs in total. At 4,096 instances, dense and reverse `u16` arrays need 16,384 bytes, against 512 bytes of `Bitset` words. Filling the sparse sets wrote 8,206 slots. The renderer submits that largest group with one draw. Sparse sets give constant-time membership and removal, but swapping in the last ID changes order. They suit changing, sparse selections where order is immaterial.
+
+**Keep exact [kvd](../../Dogfoods/kvd/src/store/store.mk) lookup.** Replay the printed client order of [demo](../../Dogfoods/kvd/cases/demo.out), [demo-hold](../../Dogfoods/kvd/cases/demo-hold.out) and [demo-many](../../Dogfoods/kvd/cases/demo-many.out). They end with 9, 24 and 96 keys. A Bloom filter with eight bits per key rounded to words used 16, 24 and 96 bytes. Three probes from one hash, stopping on the first clear bit, avoided 42 of 172 GET or HASH lookups at the cost of 301 extra hashes including insertions. The exact map caught one false positive among 43 misses.
+
+Only a negative can skip the exact check. Saturating the filter sent every read to the map. Deletion leaves bits set to avoid losing other keys. An unavailable filter falls back to the map. A costly external lookup and many misses could justify a filter. These transcripts use an in-memory map and mostly hit.
+
+## Disjoint byte ranges
+
+**Keep the sorted lists and resume each subtraction.** Replay the [STREAM cycle and four split scripts](../../std/quic/tests_range_oom.mk) with zero through ten trailing losses for each script. The 45 histories contain 5,229 events. Of 2,402 overlap queries, 1,840 saw an empty list. The largest list held 13 ranges in 16 slots (256 bytes). A direct scan examined 1,205 ranges. Binary search by end followed by a scan examined 2,208. A balanced interval tree visited 1,529 nodes and needed 104 extra bytes for subtree maxima at peak. A `HeapBTree` keyed by end requested 528 bytes at peak and used 7,059 key comparisons. Disjoint ranges already have increasing ends.
+
+On a loss the sender subtracts acknowledged ranges from the lost list in ascending order. Count one visit whenever subtraction reads a lost range. Carrying the first unfinished index across cuts reduced visits over 386 loss events from 714 to 219, with a maximum of 23 in one event instead of 78. The 451 visits on acknowledgements were unchanged. Every intermediate list, base offset and capacity matched. Both [STREAM](../../std/quic/stream_send.mk) and [CRYPTO](../../std/quic/crypto_stream.mk) use this walk.
+
+For *l* lost and *a* acknowledged ranges the walk examines O(*l* + *a*) records with constant scratch. Insertions and removals still shift suffixes and can move quadratically many records. Each linear `HeapList` owns its buffer of plain pairs of `u64`. Only a split can need growth during subtraction. A refused split leaves that cut untouched and preserves earlier cuts. Replaying all cuts is safe. Removal keeps capacity, and the sender frees the lists. The walk borrows the acknowledged slice and mutates the lost list exclusively. Only an integer position survives a potential reallocation. The lists inherit `Send` and `Share` from their elements. This heap operation runs at runtime.
+
+The [range tests](../../std/quic/tests_subtract.mk) exhaust pairs of six-byte sets at zero and the upper stream limit, refuse growth twice and retry after releasing space. In the trials, a live slice, map value, bit iterator or tree range blocked structural mutation with E0501. Ending the loan first compiled. An arena list rejected a linear element with E0701.

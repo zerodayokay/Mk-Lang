@@ -1,6 +1,6 @@
 // Why: serial input must not be lost while the kernel is busy.
 //
-// What: InputRing, OnSerial, TakeInput and InputCounters.
+// What: OnSerial, TakeInput and InputCounters.
 //
 // How: COM1 raises line 4 of the master PIC when a byte arrives, and the
 // handler moves every waiting byte into a ring before the UART's 16-byte
@@ -13,47 +13,14 @@ import std.atomic
 /// The vector the master PIC's line 4, COM1, arrives on.
 export const SerialVector: u8 = 0x24
 
-const RingBytes: int = 512
-
-struct InputRing {
-    bytes: [512]u8
-    head: int
-    count: int
-    received: u64
-    dropped: u64
-}
-
-var Input: atomic.Spin[InputRing] = atomic.Spin[InputRing].New(InputRing(bytes: [0; 512], head: 0, count: 0, received: 0, dropped: 0))
-
-InputRing.Push(mut self, b: u8) {
-    self.received += 1
-    if self.count == RingBytes {
-        self.dropped += 1
-        return
-    }
-    self.bytes[(self.head + self.count) % RingBytes] = b
-    self.count += 1
-}
-
-InputRing.Pop(mut self): ?u8 {
-    if self.count == 0 {
-        return none
-    }
-    b := self.bytes[self.head]
-    self.head = (self.head + 1) % RingBytes
-    self.count -= 1
-    return some(b)
-}
+var Input: atomic.Spin[InputRing] = atomic.Spin[InputRing].New(Zero())
 
 // Runs in the serial stub with interrupts disabled.
 OnSerial() {
     var uart := Uart.New(Com1)
     var guard := Input.Lock()
     ring := guard.Mut()
-    for {
-        b := uart.Poll() else {
-            break
-        }
+    for b := uart.Poll() {
         ring.Push(b)
     }
     guard.Unlock()
@@ -64,7 +31,7 @@ OnSerial() {
 /// it with interrupts disabled.
 export TakeInput(): ?u8 {
     var guard := Input.Lock()
-    b := guard.Mut().Pop()
+    b := guard.Mut().bytes.PopFront()
     guard.Unlock()
     return b
 }

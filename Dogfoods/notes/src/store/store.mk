@@ -39,7 +39,7 @@ const Schema: str = """
 /// registering `normtext` so the connection has it. Fails with `Misuse` when
 /// the function cannot be registered. Allocates the connection in `a`.
 export Open(a: &Arena, io: Io, path: str): sqlite.Error!sqlite.Db {
-    _ = cext.Register() else { fail sqlite.Misuse }
+    _ = cext.Register() else fail sqlite.Misuse
     db := try sqlite.Open(a, io, path)
     onerr db.Close()
     try db.Exec(io, Schema)
@@ -63,7 +63,7 @@ export view struct Store {
 
 /// A store over `db`.
 export Store.Of(db: &sqlite.Db): Store {
-    return Store(db: db)
+    return Store(db)
 }
 
 /// Stores a new note with revision 1. Fails with `Conflict` when another
@@ -71,12 +71,16 @@ export Store.Of(db: &sqlite.Db): Store {
 /// in `a`.
 export Store.Create(&self, a: &Arena, io: Io, n: &notes.NoteIn): Error!notes.Note from a {
     tags := try JoinTags(a, n.tags)
-    var st := try self.db.Prepare(a, io, "insert into notes (title, body, tags, key) values (?1, ?2, ?3, normtext(?1)) returning id, title, body, tags, rev")
+    var st := try self.db.Prepare(
+        a,
+        io,
+        "insert into notes (title, body, tags, key) values (?1, ?2, ?3, normtext(?1)) returning id, title, body, tags, rev",
+    )
     defer st.Close()
     try st.BindText(1, n.title)
     try st.BindText(2, n.body)
     try st.BindText(3, tags)
-    found := st.Step(io) else e { fail Classify(e) }
+    found := st.Step(io) else e fail Classify(e)
     if !found {
         fail sqlite.Misuse
     }
@@ -85,7 +89,11 @@ export Store.Create(&self, a: &Arena, io: Io, n: &notes.NoteIn): Error!notes.Not
 
 /// The note with `id`, or none. One indexed lookup; the result lives in `a`.
 export Store.Get(&self, a: &Arena, io: Io, id: i64): sqlite.Error!?notes.Note from a {
-    var st := try self.db.Prepare(a, io, "select id, title, body, tags, rev from notes where id = ?1")
+    var st := try self.db.Prepare(
+        a,
+        io,
+        "select id, title, body, tags, rev from notes where id = ?1",
+    )
     defer st.Close()
     try st.BindInt(1, id)
     if !try st.Step(io) {
@@ -98,13 +106,17 @@ export Store.Get(&self, a: &Arena, io: Io, id: i64): sqlite.Error!?notes.Note fr
 /// there is no such note. Fails with `Conflict` as `Create` does.
 export Store.Update(&self, a: &Arena, io: Io, id: i64, n: &notes.NoteIn): Error!?notes.Note from a {
     tags := try JoinTags(a, n.tags)
-    var st := try self.db.Prepare(a, io, "update notes set title = ?2, body = ?3, tags = ?4, key = normtext(?2), rev = rev + 1 where id = ?1 returning id, title, body, tags, rev")
+    var st := try self.db.Prepare(
+        a,
+        io,
+        "update notes set title = ?2, body = ?3, tags = ?4, key = normtext(?2), rev = rev + 1 where id = ?1 returning id, title, body, tags, rev",
+    )
     defer st.Close()
     try st.BindInt(1, id)
     try st.BindText(2, n.title)
     try st.BindText(3, n.body)
     try st.BindText(4, tags)
-    found := st.Step(io) else e { fail Classify(e) }
+    found := st.Step(io) else e fail Classify(e)
     if !found {
         return none
     }
@@ -122,7 +134,11 @@ export Store.Delete(&self, a: &Arena, io: Io, id: i64): sqlite.Error!bool {
 /// The notes `q` matches, in id order, one page of them, with the count of
 /// all matches. Two statements; O(n) in the matches; the page lives in `a`.
 export Store.List(&self, a: &Arena, io: Io, q: &Query): sqlite.Error!notes.NoteList from a {
-    var count := try self.db.Prepare(a, io, "select count(*) from notes where (?1 = '' or instr(key, normtext(?1)) > 0 or instr(normtext(body), normtext(?1)) > 0) and (?2 = '' or instr(' ' || tags || ' ', ' ' || ?2 || ' ') > 0)")
+    var count := try self.db.Prepare(
+        a,
+        io,
+        "select count(*) from notes where (?1 = '' or instr(key, normtext(?1)) > 0 or instr(normtext(body), normtext(?1)) > 0) and (?2 = '' or instr(' ' || tags || ' ', ' ' || ?2 || ' ') > 0)",
+    )
     defer count.Close()
     try count.BindText(1, q.text)
     try count.BindText(2, q.tag)
@@ -130,7 +146,11 @@ export Store.List(&self, a: &Arena, io: Io, q: &Query): sqlite.Error!notes.NoteL
     if try count.Step(io) {
         total = Cast[int](count.Int(0))
     }
-    var st := try self.db.Prepare(a, io, "select id, title, body, tags, rev from notes where (?1 = '' or instr(key, normtext(?1)) > 0 or instr(normtext(body), normtext(?1)) > 0) and (?2 = '' or instr(' ' || tags || ' ', ' ' || ?2 || ' ') > 0) order by id limit ?3 offset ?4")
+    var st := try self.db.Prepare(
+        a,
+        io,
+        "select id, title, body, tags, rev from notes where (?1 = '' or instr(key, normtext(?1)) > 0 or instr(normtext(body), normtext(?1)) > 0) and (?2 = '' or instr(' ' || tags || ' ', ' ' || ?2 || ' ') > 0) order by id limit ?3 offset ?4",
+    )
     defer st.Close()
     try st.BindText(1, q.text)
     try st.BindText(2, q.tag)
@@ -141,7 +161,7 @@ export Store.List(&self, a: &Arena, io: Io, q: &Query): sqlite.Error!notes.NoteL
         try out.Push(try Row(a, &st))
     }
     page := out.Done()
-    return notes.NoteList(notes: page[..], total: total)
+    return notes.NoteList(notes: page[..], total)
 }
 
 /// Counts notes, distinct tags and the words of every body. One pass over the
@@ -154,21 +174,20 @@ export Store.Stats(&self, a: &Arena, io: Io): sqlite.Error!notes.Stats {
     var tags := Set[str].New(&scratch)
     var count := 0
     var words := 0
-    // Set has no Len, so the new members are counted as they are added.
-    var distinct := 0
     for try st.Step(io) {
         count += 1
         for _ in st.Str(0).Words() {
             words += 1
         }
         for tag in st.Str(1).Words() {
-            if try tags.Add(try scratch.Dup(tag)) {
-                distinct += 1
+            // SQLite lends the text until the next step. Keep one copy per tag.
+            if !tags.Has(&tag) {
+                _ = try tags.Add(try scratch.Dup(tag))
             }
         }
     }
     avg := if count == 0 { 0.0 } else { Cast[f64](words) / Cast[f64](count) }
-    return notes.Stats(notes: count, tags: distinct, words: words, avg_words: avg)
+    return notes.Stats(notes: count, tags: tags.Len(), words, avg_words: avg)
 }
 
 /// Inserts every note of `batch` in one transaction, reusing one statement,
@@ -178,13 +197,17 @@ export Store.Stats(&self, a: &Arena, io: Io): sqlite.Error!notes.Stats {
 export Store.Insert(&self, a: &Arena, io: Io, batch: []notes.NoteIn): Error!int {
     try self.db.Exec(io, "begin immediate")
     onerr self.db.Exec(io, "rollback") else {}
-    var st := try self.db.Prepare(a, io, "insert into notes (title, body, tags, key) values (?1, ?2, ?3, normtext(?1))")
+    var st := try self.db.Prepare(
+        a,
+        io,
+        "insert into notes (title, body, tags, key) values (?1, ?2, ?3, normtext(?1))",
+    )
     defer st.Close()
     for n in &batch {
         try st.BindText(1, n.title)
         try st.BindText(2, n.body)
         try st.BindText(3, try JoinTags(a, n.tags))
-        _ = st.Step(io) else e { fail Classify(e) }
+        _ = st.Step(io) else e fail Classify(e)
         st.Reset()
     }
     try self.db.Exec(io, "commit")
@@ -213,12 +236,18 @@ Row(a: &Arena, st: &sqlite.Stmt): OutOfMemory!notes.Note from a {
         try tags.Push(try a.Dup(tag))
     }
     done := tags.Done()
-    return notes.Note(id: st.Int(0), title: try a.Dup(st.Str(1)), body: try a.Dup(st.Str(2)), tags: done[..], rev: st.Int(4))
+    return notes.Note(
+        id: st.Int(0),
+        title: try a.Dup(st.Str(1)),
+        body: try a.Dup(st.Str(2)),
+        tags: done[..],
+        rev: st.Int(4),
+    )
 }
 
 // The tags sorted, without repeats, joined by single spaces.
 JoinTags(a: &Arena, tags: ?[]str): OutOfMemory!str from a {
-    given := tags else { return "" }
+    given := tags else return ""
     var sorted := List[str].New(a)
     for tag in given {
         // a copy: a list in `a` that held the caller's views would store them into `a`

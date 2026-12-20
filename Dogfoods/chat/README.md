@@ -80,7 +80,10 @@ For HTTPS replay against a private CA, give `--web-cacert ROOTS.pem`. The `web-h
 
 ## Design
 
-- The room table is a fixed, plain struct with a bit per member slot, behind one `sync.RwLock`, so it allocates nothing.
+- The room table is a fixed, plain struct with a bit per member slot, behind one `sync.RwLock`, so it allocates nothing. Broadcast and `WHO` use `coll.NextSetBit` on the room's inline words. A full pass visits members in slot order in O(words + members) work.
+- Pending and recent history each keep the newest 64 messages across all rooms in a [fixed ring](../../doc/std/coll.md#bounded-input-and-history). A burst beyond that limit before a flush replaces the oldest pending messages, so only the retained ones reach the file. The writer copies a nonempty batch once under the pending lock and clears the indices. It releases both history locks before writing the file.
+- `HISTORY` shows the most recent batch the writer has published and any older messages still in the ring. Messages still pending can appear in a later reply. The command copies the recent ring on its task stack and unlocks before writing to the client.
+- Shutdown can cancel the writer before it takes a batch. Once taken, the writer finishes that batch under `NoCancel`, including the file sync, then drains remaining messages on its way out. Shutdown can therefore wait for disk I/O. A disk error stops file logging and is reported. The writer keeps updating recent history and never retries a potentially partial write.
 - A message to a room is one `sync.Shared` frame; each member's slot gets a reference-counted clone. Each slot has a bounded queue with credits, and a client out of credit is dropped by its own kicker task, even while a write to it is blocked.
 - Each client has a rate limit, refilled on a timer, and a memory budget counted by `mem.Counting`.
 - Server counters are single atomic words, so readers never wait.
@@ -95,6 +98,8 @@ For HTTPS replay against a private CA, give `--web-cacert ROOTS.pem`. The `web-h
 - The session's read interrupt costs one task per wait.
 
 ## Tests
+
+From the repository root, `mk test --strict --run "history shutdown" Dogfoods/chat` checks cancellation on both sides of the batch transfer, exact log contents and a history update during a reply.
 
 The cases in `cases/` replay scripts (TCP and web), run loads of up to a thousand clients on one and many carriers, drop a slow consumer, run the cancellation drill, and check usage and file errors; some run under `std.sim` with a seed. All network traffic is on loopback. Run them from the repository root with `go run ./tools/dogfood run -only chat`.
 
@@ -113,6 +118,13 @@ Scope.CancelAfter(&self, d: time.Duration)
 Scope.Expired(&self): bool
 struct Limits {
 enum StackSize {
+// std.coll
+coll.NextSetBit(words: []u64, bits: int, start: int): ?int
+FixedRing[T, N].Len(&self): int
+FixedRing[T, N].Overwrite(mut self, x: T into self): ?T
+FixedRing[T, N].Get(&self, i: int): ?&T from self
+FixedRing[T, N].AsSlices(&self): (front: []T, back: []T) from self
+FixedRing[T, N].Clear(mut self)
 // std.net
 net.Listen(io: Io, addr: str): net.Error!Listener
 net.Dial(io: Io, addr: str): net.Error!Stream

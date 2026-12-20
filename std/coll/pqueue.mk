@@ -2,9 +2,9 @@
 // while elements keep arriving.
 //
 // What: PriorityQueue and HeapPriorityQueue, min-heaps by Ord.Less in an
-// arena or on a heap Alloc, with New, Push, Pop, Peek, Len, Clear, and
-// Free / FreeEmpty / FreeEach on HeapPriorityQueue. Equal elements come out
-// in no stated order.
+// arena or on a heap Alloc, with New, Push, Pop, Peek, Len, Clear, Sweep
+// (SweepWith on the heap), and Free / FreeEmpty / FreeEach on the heap.
+// Equal elements come out in no stated order.
 //
 // How: an implicit four-ary heap in one array (Johnson 1975, d-heaps;
 // LaMarca and Ladner 1996: four children per node fit a cache line and
@@ -52,6 +52,31 @@ HeapSiftPush[T: Ord](p: *T, n: int, x: T) {
     SlotWrite(p, i, x)
 }
 
+// The least of i's children. The caller has checked that i is a parent.
+HeapLeastChild[T: Ord](p: *T, i: int, n: int): int {
+    c := 4 *% i +% 1
+    var m := c
+    if c < n - 3 {
+        var b := c + 2
+        if SlotRef(p, c + 1).Less(SlotRef(p, c)) {
+            m = c + 1
+        }
+        if SlotRef(p, c + 3).Less(SlotRef(p, c + 2)) {
+            b = c + 3
+        }
+        if SlotRef(p, b).Less(SlotRef(p, m)) {
+            m = b
+        }
+    } else {
+        for j in c + 1..n {
+            if SlotRef(p, j).Less(SlotRef(p, m)) {
+                m = j
+            }
+        }
+    }
+    return m
+}
+
 HeapSiftPop[T: Ord](p: *T, rem: int): T {
     top := SlotRead(p, 0)
     if rem == 0 {
@@ -63,28 +88,7 @@ HeapSiftPop[T: Ord](p: *T, rem: int): T {
     var i := 0
     leaves := (rem + 2) >> 2
     for i < leaves {
-        c := 4 *% i +% 1
-        var m := c
-        if c < rem - 3 {
-            var b := c + 2
-            if SlotRef(p, c + 1).Less(SlotRef(p, c)) {
-                m = c + 1
-            }
-            if SlotRef(p, c + 3).Less(SlotRef(p, c + 2)) {
-                b = c + 3
-            }
-            if SlotRef(p, b).Less(SlotRef(p, m)) {
-                m = b
-            }
-        } else {
-            var j := c + 1
-            for j < rem {
-                if SlotRef(p, j).Less(SlotRef(p, m)) {
-                    m = j
-                }
-                j += 1
-            }
-        }
+        m := HeapLeastChild(p, i, rem)
         SlotWrite(p, i, SlotRead(p, m))
         i = m
     }
@@ -98,6 +102,43 @@ HeapSiftPop[T: Ord](p: *T, rem: int): T {
     }
     SlotWrite(p, i, last)
     return top
+}
+
+// Survivors occupy [0, kept). Each slot from kept to i has already
+// given up its value, either to release or to an earlier slot.
+HeapSweep[T: Ord](p: *T, n: int, const keep: fn(&T): bool, const release: fn(T)): int {
+    var kept := 0
+    for i in 0..n {
+        if !keep(SlotRef(p, i)) {
+            release(SlotRead(p, i))
+            continue
+        }
+        if kept != i {
+            SlotWrite(p, kept, SlotRead(p, i))
+        }
+        kept += 1
+    }
+    if kept == n || kept < 2 {
+        return kept
+    }
+    // Floyd's bottom-up heap construction. Children are heaps before
+    // their parent sinks. The last child, kept - 1, determines the last
+    // parent without overflowing even for zero-sized elements.
+    parents := 1 + (kept - 2) / 4
+    for k in 0..parents {
+        var i := parents - 1 - k
+        x := SlotRead(p, i)
+        for i < parents {
+            m := HeapLeastChild(p, i, kept)
+            if !SlotRef(p, m).Less(&x) {
+                break
+            }
+            SlotWrite(p, i, SlotRead(p, m))
+            i = m
+        }
+        SlotWrite(p, i, x)
+    }
+    return kept
 }
 
 /// An empty queue in a. O(1); allocates nothing until the first Push.
@@ -145,6 +186,15 @@ export PriorityQueue[T].Peek(&self): ?&T {
 /// The number of elements. O(1).
 export PriorityQueue[T].Len(&self): int {
     return self.n
+}
+
+/// Removes the elements keep rejects and returns how many it removed.
+/// Calls keep once per element in heap array order. O(Len()) comparisons
+/// and moves. Keeps the buffer and allocates nothing.
+export PriorityQueue[T].Sweep(mut self, const keep: fn(&T): bool): int {
+    n := self.n
+    self.n = HeapSweep(self.ptr, n, keep, fn(x: T) { Drop(x) })
+    return n - self.n
 }
 
 /// Removes all elements while keeping the buffer. O(Len()).
@@ -200,6 +250,20 @@ export HeapPriorityQueue[T].Peek(&self): ?&T {
 /// The number of elements. O(1).
 export HeapPriorityQueue[T].Len(&self): int {
     return self.n
+}
+
+/// Removes the elements keep rejects and returns how many it removed.
+/// Calls keep once per element in heap array order and immediately gives
+/// each rejected value to release, including linear values. O(Len())
+/// comparisons and moves. Keeps the buffer and allocates nothing.
+export HeapPriorityQueue[T].SweepWith(
+    mut self,
+    const keep: fn(&T): bool,
+    const release: fn(T),
+): int {
+    n := self.n
+    self.n = HeapSweep(self.ptr, n, keep, release)
+    return n - self.n
 }
 
 /// Removes all elements while keeping the buffer. A queue holding linear
