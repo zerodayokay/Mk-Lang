@@ -6,9 +6,8 @@
 //
 // How: the data (zones.mk) is compiled TZif generated from the pinned
 // zoneinfo.zip of the Go release std.time is tested against, so it is the
-// same on every target and under std.sim. It is reached only through
-// Database's lookup function, so a binary that does not name Database links
-// none of it.
+// same on every target and under std.sim. Database searches exact archive
+// keys. FindFold accepts mixed case and resolves the Eritrean link.
 
 import std.time
 
@@ -16,8 +15,8 @@ import std.time
 /// embedded argument: Zone.Load(a, io, "Europe/Paris", some(tzdata.Database)).
 /// It is compiled TZif of one IANA release, the same on every target and
 /// under std.sim, so a program that uses it finds every zone on a system
-/// with no zone database (Windows, a small container). It is linked only
-/// into a binary that names Database.
+/// with no zone database (Windows, a small container). Lookups here use
+/// the exact records in the pinned archive.
 export const Database: time.Database = time.Database(find: Find)
 
 // Find is the TZif bytes of the zone name, none when the database has no
@@ -128,9 +127,10 @@ BuildAllNames(): [598]str {
 const FoldOrder: [598]u16 = BuildFoldOrder() fuel 10_000_000
 const AllNames: [598]str = BuildAllNames() fuel 1_000_000
 
-/// Finds the canonical-cased IANA zone name and compiled TZif bytes matching
-/// `name` ASCII-case-insensitively, or `none` when no such zone exists.
-/// O(log n) binary search; allocates nothing.
+/// Finds an IANA name and compiled TZif bytes ignoring ASCII case, or
+/// `none` when no such zone exists. Africa/Asmera resolves to Africa/Asmara
+/// with Eritrea's historical offsets. Other keys keep their archive spelling.
+/// The binary search takes O(log n) time and allocates nothing.
 export FindFold(name: str): ?(canonical: str, data: []u8) {
     b := name.AsBytes()
     t := NameText.AsBytes()
@@ -143,7 +143,14 @@ export FindFold(name: str): ?(canonical: str, data: []u8) {
         end := int(NameEnd[idx])
         c := CompareFold(t[start..end], b)
         if c == 0 {
-            return some((canonical: NameText[start..end], data: ZoneAtIndex(idx)))
+            canonical := NameText[start..end]
+            if canonical == "Africa/Asmera" {
+                // IANA's backzone links Asmera to Asmara. The archive's
+                // compatibility entry instead shares Nairobi's history.
+                data := Find("Africa/Asmara") else return none
+                return some((canonical: "Africa/Asmara", data))
+            }
+            return some((canonical, data: ZoneAtIndex(idx)))
         }
         if c < 0 {
             lo = mid + 1
@@ -154,7 +161,7 @@ export FindFold(name: str): ?(canonical: str, data: []u8) {
     return none
 }
 
-/// Returns all canonical IANA time-zone names in the embedded database in
+/// Returns all IANA names in the embedded archive, including links, in
 /// sorted order. O(1); allocates nothing.
 export Names(): []str {
     return &AllNames

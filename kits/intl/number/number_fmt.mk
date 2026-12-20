@@ -11,6 +11,7 @@
 // and emits structured NumberPart slices.
 
 import plural
+import std.text
 
 // Emits a CLDR currency/percent affix template into `parts`, substituting `¤` -> currency and `%` -> percentSign,
 // and unquoting single-quoted CLDR literals.
@@ -621,6 +622,57 @@ PushUnitAffix(
     }
 }
 
+// CLDR 47 uses the same currencySpacing rule on both sides of the
+// number. A neighboring digit needs a nonbreaking space if the currency
+// edge is neither a symbol nor a separator. Inspect the actual scalars
+// after digit translation. Existing literal parts already separate them.
+EdgeCategory(s: str, last: bool): text.Category {
+    var edge := text.Category.Unassigned
+    for c in s.Scalars() {
+        edge = text.CategoryOf(c)
+        if !last {
+            break
+        }
+    }
+    return edge
+}
+
+NeedsCurrencySpace(currency: str, adjacent: str, prefix: bool): bool {
+    if currency.Len() == 0 || EdgeCategory(adjacent, !prefix) != text.Category.DecimalNumber {
+        return false
+    }
+    cat := EdgeCategory(currency, prefix)
+    return cat != text.Category.MathSymbol && cat != text.Category.CurrencySymbol &&
+        cat != text.Category.ModifierSymbol && cat != text.Category.OtherSymbol &&
+        cat != text.Category.SpaceSeparator && cat != text.Category.LineSeparator &&
+        cat != text.Category.ParagraphSeparator
+}
+
+// The pattern has one currency field. Copy parts only when inserting a
+// literal. Its source is the same as the currency's in a formatted range.
+SpaceCurrency(
+    a: &Arena,
+    parts: []NumberPart,
+): OutOfMemory![]NumberPart from a, parts *parts into a {
+    for i in 1..parts.Len() {
+        left := parts[i - 1]
+        right := parts[i]
+        if (left.kind == PartKind.Currency && NeedsCurrencySpace(left.value, right.value, true)) ||
+            (right.kind == PartKind.Currency && NeedsCurrencySpace(
+                right.value,
+                left.value,
+                false,
+            )) {
+            var out := try List[NumberPart].WithCapacity(a, parts.Len() + 1)
+            try out.Extend(parts[0..i])
+            try out.Push(NumberPart(kind: PartKind.Literal, value: "\u{a0}", source: left.source))
+            try out.Extend(parts[i..])
+            return out.Done()[..]
+        }
+    }
+    return parts
+}
+
 /// Formats a `DecVal` into structured `NumberPart` tokens (`formatToParts`).
 export NumberFormat.FormatToParts(
     &self,
@@ -641,6 +693,9 @@ NumberFormat.FormatPartsWithSource(
     core_slice := core.Done()[..]
     if self.opts.style == NumberStyle.Unit && self.opts.unit.Len() > 0 && val.kind == DecKind.Finite {
         return try self.WrapUnitParts(a, core_slice, meta.cat, src)
+    }
+    if self.opts.style == NumberStyle.Currency && self.opts.currency_display != CurrencyDisplay.Name {
+        return try SpaceCurrency(a, core_slice)
     }
     return core_slice
 }

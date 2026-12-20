@@ -1,4 +1,4 @@
-// Why: implements exact bidirectional solar calendar conversions for 10 of the
+// Why: implements bidirectional solar calendar conversions for 10 of the
 // 18 ECMA-402/Temporal calendars: iso8601, gregory, buddhist, roc, japanese,
 // indian, coptic, ethiopic, ethioaa, and persian.
 //
@@ -73,7 +73,7 @@ FromEpochBuddhist(epoch_days: i64): CalendarDate {
         cal: CalendarId.Buddhist,
         year: by,
         era: "be",
-        era_year: by,
+        era_year: EraYear(by),
         era_idx: 0,
         month: iso.month,
         month_code: MonthCodeStr(iso.month, false),
@@ -149,11 +149,12 @@ FromEpochJapanese(epoch_days: i64): CalendarDate {
     } else if iso.year >= 1 {
         era = "ce"
         era_year = iso.year
-        era_idx = 0
+        // cldrgen appends the local BCE and CE labels after Reiwa.
+        era_idx = 6
     } else {
         era = "bce"
         era_year = 1 - iso.year
-        era_idx = 0
+        era_idx = 5
     }
     return CalendarDate(
         cal: CalendarId.Japanese,
@@ -218,7 +219,7 @@ FromEpochIndian(epoch_days: i64): CalendarDate {
         cal: CalendarId.Indian,
         year: sy,
         era: "shaka",
-        era_year: sy,
+        era_year: EraYear(sy),
         era_idx: 0,
         month,
         month_code: MonthCodeStr(month, false),
@@ -277,7 +278,7 @@ FromEpochCoptic(epoch_days: i64): CalendarDate {
         cal: CalendarId.Coptic,
         year: r.year,
         era: "am",
-        era_year: r.year,
+        era_year: EraYear(r.year),
         era_idx: 0,
         month: r.month,
         month_code: MonthCodeStr(r.month, false),
@@ -318,7 +319,7 @@ FromEpochEthiopic(epoch_days: i64, amete_alem: bool): CalendarDate {
         cal: if amete_alem { CalendarId.Ethioaa } else { CalendarId.Ethiopic },
         year: r.year,
         era,
-        era_year,
+        era_year: EraYear(era_year),
         era_idx,
         month: r.month,
         month_code: MonthCodeStr(r.month, false),
@@ -343,7 +344,7 @@ ToEpochEthiopic(year: i32, month: u8, day: u8, amete_alem: bool): i64 {
 // Astronomical Solar Longitude + Persian (Solar Hijri) Calendar
 // =========================================================================
 // Computes apparent solar longitude in degrees [0, 360) for a Julian Ephemeris Day (JDE).
-// Accurate to ~0.005 degrees (sufficient for exact equinox day and Chinese solar terms).
+// The equinox day and Chinese solar terms share this calculation.
 const Deg2Rad: f64 = 0.017453292519943295
 
 NormDeg360(deg: f64): f64 {
@@ -352,6 +353,15 @@ NormDeg360(deg: f64): f64 {
         d += 360.0
     }
     return d
+}
+
+// Keep the slow astronomical corrections within 100 centuries of J2000.
+// At that bound Delta T stays below four days and the lunar polynomial
+// stays within two days of the mean new moon. Extrapolating the higher
+// powers to the ends of an i64 timestamp loses entire years. Continue
+// the mean motions there so the dates remain invertible approximations.
+CorrectionCenturies(t: f64): f64 {
+    return if t < -100.0 { -100.0 } else if t > 100.0 { 100.0 } else { t }
 }
 
 // DeltaT (TT - UT) in seconds using Meeus/Espenak polynomial approximation.
@@ -368,15 +378,18 @@ DeltaTSec(greg_year: f64): f64 {
         t := (greg_year - 1900.0) / 100.0
         return -2.79 + 1.494119 * (greg_year - 1900.0) - 0.0598939 * t * t * 100.0 + 0.0061966 * t * t * t * 100.0
     }
-    u := (greg_year - 1820.0) / 100.0
+    u := CorrectionCenturies((greg_year - 2000.0) / 100.0) + 1.8
     return -20.0 + 32.0 * u * u
 }
 
 // Apparent solar longitude in degrees [0, 360) at Julian Ephemeris Day `jde`.
 SolarLongitudeDeg(jde: f64): f64 {
-    t := (jde - 2451545.0) / 36525.0
-    l0 := NormDeg360(280.46646 + 36000.76983 * t + 0.0003032 * t * t)
-    m := NormDeg360(357.52911 + 35999.05029 * t - 0.0001537 * t * t)
+    centuries := (jde - 2451545.0) / 36525.0
+    t := CorrectionCenturies(centuries)
+    // Outside the model, advance one orbit per mean Gregorian year.
+    extra := (centuries - t) * (360.0 * 36525.0 / 365.2425)
+    l0 := NormDeg360(280.46646 + 36000.76983 * t + 0.0003032 * t * t + extra)
+    m := NormDeg360(357.52911 + 35999.05029 * t - 0.0001537 * t * t + extra)
     mrad := m * Deg2Rad
     c := (1.914602 - 0.004817 * t - 0.000014 * t * t) * math.Sin(mrad) +
         (0.019993 - 0.000101 * t) * math.Sin(2.0 * mrad) +
@@ -404,12 +417,12 @@ FindSolarLongitudeJde(approx_jde: f64, target_deg: f64): f64 {
     return jde
 }
 
-// Persian Nowruz (Farvardin 1) as Unix epoch days for Persian year `py` (astronomical Teheran UTC+3:30).
+// Persian Nowruz (Farvardin 1) as Unix epoch days for continuous Persian year `index` (astronomical Teheran UTC+3:30).
 // Matches ICU4X / Reingold-Dershowitz astronomical Persian calendar:
 // Farvardin 1 is the day in Iran Standard Time (UTC+3:30) containing the vernal equinox,
 // or the following day if the vernal equinox occurs at or after 12:00 apparent solar noon (UTC+3:30).
-PersianNewYearEpoch(py: i32): i64 {
-    gy := i64(py) + (if py > 0 { 621 } else { 622 })
+PersianNewYearEpoch(index: i32): i64 {
+    gy := i64(index) + 621
     // Approximate JDE of vernal equinox (March 20.5 of Gregorian year gy).
     approx_epoch := EpochDaysFromIso(IsoDate(year: Trunc[i32](gy), month: 3, day: 20))
     approx_jde := Cast[f64](approx_epoch) + 2440587.5 + 0.5
@@ -437,19 +450,18 @@ PersianDaysInMonth(py: i32, month: u8, leap: bool): u8 {
 }
 
 FromEpochPersian(epoch_days: i64): CalendarDate {
+    // Year i begins in ISO year i + 621, with i = 0 denoting the
+    // Persian year immediately before 1. Use a continuous index until
+    // the final conversion so neither neighboring year is counted twice.
     iso := IsoFromEpochDays(epoch_days)
-    var py := iso.year - 621
-    var start := PersianNewYearEpoch(py)
+    var index := iso.year - 621
+    var start := PersianNewYearEpoch(index)
     if epoch_days < start {
-        py -= 1
-        start = PersianNewYearEpoch(py)
+        index -= 1
+        start = PersianNewYearEpoch(index)
     }
-    var next_start := PersianNewYearEpoch(py + 1)
-    if epoch_days >= next_start {
-        py += 1
-        start = next_start
-        next_start = PersianNewYearEpoch(py + 1)
-    }
+    next_start := PersianNewYearEpoch(index + 1)
+    py := if index <= 0 { index - 1 } else { index }
     diy := int(next_start - start)
     leap := diy == 366
     doy0 := int(epoch_days - start)
@@ -467,7 +479,7 @@ FromEpochPersian(epoch_days: i64): CalendarDate {
         cal: CalendarId.Persian,
         year: py,
         era: "ap",
-        era_year: py,
+        era_year: EraYear(py),
         era_idx: 0,
         month,
         month_code: MonthCodeStr(month, false),
@@ -484,7 +496,8 @@ FromEpochPersian(epoch_days: i64): CalendarDate {
 }
 
 ToEpochPersian(py: i32, month: u8, day: u8): i64 {
-    start := PersianNewYearEpoch(py)
+    index := if py < 0 { py + 1 } else if py == 0 { 1 } else { py }
+    start := PersianNewYearEpoch(index)
     var off: i64 = 0
     if month <= 6 {
         off = i64(month - 1) * 31 + i64(day) - 1

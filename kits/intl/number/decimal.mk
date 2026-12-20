@@ -4,8 +4,8 @@
 // lessPrecision), and trailingZeroDisplay without floating-point double rounding.
 //
 // What: DecKind, RoundingMode, RoundingPriority, TrailingZeroDisplay, DecVal
-// (FromI64, FromF64, FromStr, ParseExact, ScalePow10, RoundFrac, RoundSig, ApplyRounding,
-// IsZero, RawDecimalStr).
+// (FromI64, FromU64, FromF64, FromStr, ParseExact, ScalePow10, RoundFrac,
+// RoundSig, ApplyRounding, IsZero, RawDecimalStr).
 //
 // How: represents finite numbers as exact decimal digit arrays (obtained from
 // std.math.ExactDigits for f64 so zero double-rounding occurs), implements all
@@ -88,11 +88,19 @@ const ExpSaturation: int = 1_000_000_000_000_000
 
 /// Constructs an exact `DecVal` from a signed 64-bit integer.
 export DecVal.FromI64(n: i64): DecVal {
-    var d := DecVal(neg: n < 0, ..zero)
+    mag := if n < 0 { u64(0) -% Trunc[u64](n) } else { Trunc[u64](n) }
+    var d := DecVal.FromU64(mag)
+    d.neg = n < 0
+    return d
+}
+
+/// Constructs an exact `DecVal` from an unsigned 64-bit integer.
+export DecVal.FromU64(n: u64): DecVal {
+    var d := Zero[DecVal]()
     if n == 0 {
         return d
     }
-    var mag: u64 = if n < 0 { u64(0) -% Trunc[u64](n) } else { Trunc[u64](n) }
+    var mag := n
     var rev: [24]u8 = [0; 24]
     var k := 0
     for mag > 0 {

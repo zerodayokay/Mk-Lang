@@ -209,3 +209,57 @@ test "DecVal boundary handles odd and even multiples of two thousand" (sys: &Sys
     Assert(even == "10000000000000000000")
     Assert(odd == "10000000000000012000")
 }
+
+test "DecVal boundary keeps a half plus a digit beyond 800 zeros in all modes" (sys: &System) {
+    var a := try Arena.New(sys.heap)
+    defer a.Free()
+    modes: [9]RoundingMode = [
+        RoundingMode.Ceil, RoundingMode.Floor, RoundingMode.Expand, RoundingMode.Trunc,
+        RoundingMode.HalfCeil, RoundingMode.HalfFloor, RoundingMode.HalfExpand,
+        RoundingMode.HalfTrunc, RoundingMode.HalfEven,
+    ]
+    pos := DecVal.FromStr(try ZeroRun(&a, "0.5", 800, "1"))
+    neg := DecVal.FromStr(try ZeroRun(&a, "-0.5", 800, "1"))
+    tie := DecVal.FromStr(try ZeroRun(&a, "0.5", 801, ""))
+    for mode in modes {
+        p := pos.RoundFrac(0, 0, 1, mode)
+        n := neg.RoundFrac(0, 0, 1, mode)
+        Assert(!p.neg && n.neg)
+        down := mode == RoundingMode.Floor || mode == RoundingMode.Trunc
+        up := mode == RoundingMode.Ceil || mode == RoundingMode.Trunc
+        Assert(try p.RawDecimalStr(&a, 1) == if down { "0" } else { "1" })
+        Assert(try n.RawDecimalStr(&a, 1) == if up { "0" } else { "1" })
+        tie_up := mode == RoundingMode.Ceil || mode == RoundingMode.Expand ||
+            mode == RoundingMode.HalfExpand || mode == RoundingMode.HalfCeil
+        Assert(tie.RoundFrac(0, 0, 1, mode).IsZero() != tie_up)
+    }
+}
+
+test "DecVal boundary checks integer precision on carry and exponent saturation" (sys: &System) {
+    var a := try Arena.New(sys.heap)
+    defer a.Free()
+    n := DecVal.FromStr("-9999")
+    less := n.ApplyRounding(true, 0, 0, true, 1, 2, 1, RoundingMode.HalfEven,
+        RoundingPriority.LessPrecision, TrailingZeroDisplay.Auto)
+    more := n.ApplyRounding(true, 0, 0, true, 1, 2, 1, RoundingMode.HalfEven,
+        RoundingPriority.MorePrecision, TrailingZeroDisplay.Auto)
+    Assert(less.neg && try less.RawDecimalStr(&a, 1) == "10000")
+    Assert(more.neg && try more.RawDecimalStr(&a, 1) == "9999")
+    top := DecVal.FromU64(18_446_744_073_709_551_615)
+    Assert(try top.RawDecimalStr(&a, 1) == "18446744073709551615")
+    for huge in [
+        "1e99999999999999999999999999999999999",
+        "-1e-99999999999999999999999999999999999",
+    ] {
+        v := DecVal.FromStr(huge)
+        Assert(if v.neg { v.IsZero() } else { v.kind == DecKind.Infinity })
+        _ = DecVal.ParseExact(huge) else e {
+            Assert(match e {
+                DecimalRange { true }
+                InvalidDecimal { false }
+            })
+            continue
+        }
+        Assert(false)
+    }
+}

@@ -82,6 +82,32 @@ test "tzdata FindFold and Names" (sys: &System) {
     Assert(ok_all.count == 1 && ok_all.t0 == 1705320000 + 18000)
 }
 
+test "tzdata FindFold resolves the historical Eritrean link" (sys: &System) {
+    var a := try Arena.New(sys.heap)
+    defer a.Free()
+    // The raw archive gives Asmera Nairobi's history. A lookup for
+    // Eritrea needs Asmara's pre-1970 record as well as its spelling.
+    for id in ["Africa/Asmara", "Africa/Asmera", "aFRICA/aSMERA"] {
+        entry := FindFold(id) else {
+            Assert(false)
+            return
+        }
+        Assert(entry.canonical == "Africa/Asmara")
+        z := try time.Zone.FromTzif(&a, entry.canonical, entry.data)
+        Assert(z.OffsetAtSec(-2_208_988_800) == 9320)
+        Assert(z.OffsetAtSec(-1_262_304_000) == 9320)
+        Assert(z.OffsetAtSec(1_705_320_000) == 10800)
+    }
+    neighbor := FindFold("africa/nairobi") else {
+        Assert(false)
+        return
+    }
+    Assert(neighbor.canonical == "Africa/Nairobi")
+    z := try time.Zone.FromTzif(&a, neighbor.canonical, neighbor.data)
+    Assert(z.OffsetAtSec(-2_208_988_800) == 8836)
+    Assert(FindFold("Africa/Asmeraa").IsNone())
+}
+
 test "time i64 extrema OffsetAtSec, PeriodAtSec, ResolveSec, ResolveAllSec" (sys: &System) {
     var ar := try Arena.New(sys.heap)
     defer ar.Free()

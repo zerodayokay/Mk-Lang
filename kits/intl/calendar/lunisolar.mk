@@ -1,4 +1,4 @@
-// Why: implements exact bidirectional lunisolar and lunar calendar conversions
+// Why: implements bidirectional lunisolar and lunar calendar conversions
 // for the remaining 8 ECMA-402/Temporal calendars: hebrew, islamic-civil,
 // islamic-tbla, islamic-umalqura, islamic, islamic-rgsa, chinese, and dangi.
 //
@@ -129,7 +129,7 @@ FromEpochHebrew(epoch_days: i64): CalendarDate {
         cal: CalendarId.Hebrew,
         year: y,
         era: "am",
-        era_year: y,
+        era_year: EraYear(y),
         era_idx: 0,
         month: ord,
         month_code: mc,
@@ -331,7 +331,7 @@ ToEpochIslamicUmalqura(y: i32, m: u8, d: u8): i64 {
 
 NewMoonJde(k_int: i64): f64 {
     k := Cast[f64](k_int)
-    t := k / 1236.85
+    t := CorrectionCenturies(k / 1236.85)
     t2 := t * t
     t3 := t2 * t
     t4 := t3 * t
@@ -433,7 +433,9 @@ ComputeEastAsianYear(gy: i32, is_korea: bool): EastAsianYearLayout {
     k_m11_next := NewMoonOnOrBeforeK(dz_next, is_korea)
 
     // Find leap lunation k in Sui 1 (between k_m11_prev and k_m11_cur).
-    var leap_k1: i64 = -999999999
+    // The prior winter's month 11 lies before every month of this
+    // lunar year. A fixed negative sentinel could be a real lunation.
+    var leap_k1 := k_m11_prev
     if k_m11_cur - k_m11_prev == 13 {
         var k := k_m11_prev + 1
         for k < k_m11_cur {
@@ -447,7 +449,7 @@ ComputeEastAsianYear(gy: i32, is_korea: bool): EastAsianYearLayout {
         }
     }
     // Find leap lunation k in Sui 2 (between k_m11_cur and k_m11_next).
-    var leap_k2: i64 = -999999999
+    var leap_k2 := k_m11_prev
     if k_m11_next - k_m11_cur == 13 {
         var k := k_m11_cur + 1
         for k < k_m11_next {

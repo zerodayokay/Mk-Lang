@@ -30,21 +30,21 @@ FormatOffsetName(
     }
     var t := Text.New(a)
     try t.Push("GMT")
-    abs_s := if off_sec < 0 { -off_sec } else { off_sec }
+    abs_s := if off_sec < 0 { -i64(off_sec) } else { i64(off_sec) }
     try t.Push(if off_sec < 0 { "-" } else { "+" })
     hh := abs_s / 3600
     mm := (abs_s % 3600) / 60
     if long_fmt {
-        h_raw := try number.DecVal.FromI64(i64(hh)).RawDecimalStr(a, 2)
-        m_raw := try number.DecVal.FromI64(i64(mm)).RawDecimalStr(a, 2)
+        h_raw := try number.DecVal.FromI64(hh).RawDecimalStr(a, 2)
+        m_raw := try number.DecVal.FromI64(mm).RawDecimalStr(a, 2)
         try t.Push(try number.TransliterateDigits(a, p, ns, h_raw))
         try t.Push(":")
         try t.Push(try number.TransliterateDigits(a, p, ns, m_raw))
     } else {
-        h_raw := try number.DecVal.FromI64(i64(hh)).RawDecimalStr(a, 1)
+        h_raw := try number.DecVal.FromI64(hh).RawDecimalStr(a, 1)
         try t.Push(try number.TransliterateDigits(a, p, ns, h_raw))
         if mm != 0 {
-            m_raw := try number.DecVal.FromI64(i64(mm)).RawDecimalStr(a, 2)
+            m_raw := try number.DecVal.FromI64(mm).RawDecimalStr(a, 2)
             try t.Push(":")
             try t.Push(try number.TransliterateDigits(a, p, ns, m_raw))
         }
@@ -59,7 +59,11 @@ LookupMetaZoneName(p: &blob.Provider, start_idx: int, tz_iana: str, field_idx: i
         return ""
     }
     z2m_off := blob.SubOff(p.tzn, 0)
-    mz_sid := p.KvLookup(p.tzn, z2m_off, tz_iana.AsBytes()) else return ""
+    mz_sid := p.KvLookup(p.tzn, z2m_off, tz_iana.AsBytes()) else {
+        // CLDR 47 indexes the metazone by the former spelling.
+        if tz_iana != "Africa/Asmara" { return "" }
+        p.KvLookup(p.tzn, z2m_off, "Africa/Asmera".AsBytes()) else return ""
+    }
     mz_bytes := p.StrBytes(mz_sid)
     loc_base := blob.SubOff(p.tzn, 1)
     var cur := start_idx
@@ -205,9 +209,55 @@ FormatDigitsPadded(
     val: i64,
     width: int,
 ): OutOfMemory!str from a {
-    abs_v := if val < 0 { -val } else { val }
-    raw := try number.DecVal.FromI64(abs_v).RawDecimalStr(a, width)
+    // RawDecimalStr already omits the sign, including for the i64 minimum.
+    raw := try number.DecVal.FromI64(val).RawDecimalStr(a, width)
     return try number.TransliterateDigits(a, p, ns, raw)
+}
+
+// An East Asian leap month repeats the preceding month number. Its
+// ordinal and all later ordinals are one higher than the displayed
+// number. Keep the localized leap marker inside the month part.
+DateTimeFormat.MonthPart(
+    &self,
+    a: &Arena,
+    rec: int,
+    cd: &calendar.CalendarDate,
+    count: int,
+): OutOfMemory!str from a {
+    lunar := self.cal == calendar.CalendarId.Chinese || self.cal == calendar.CalendarId.Dangi
+    num := if lunar { i64(cd.cldr_month_idx) + 1 } else { i64(cd.month) }
+    var value := ""
+    if count <= 2 {
+        value = try FormatDigitsPadded(a, self.prov, self.ns, num, count)
+    } else {
+        w := if count >= 5 { 2 } else if count == 4 { 0 } else { 1 }
+        name := CalMonthName(self.prov, rec, cd.cldr_month_idx, w)
+        value = if name.Len() > 0 { try a.Dup(name) } else { try FormatDigitsPadded(
+            a,
+            self.prov,
+            self.ns,
+            num,
+            1,
+        ) }
+    }
+    if lunar && cd.is_leap_month {
+        // Data profiles store text overrides only where they differ.
+        var pat := CalLookupAvail(self.prov, rec, "@leap".AsBytes()) else { "{0}bis" }
+        if count >= 3 {
+            key := if count >= 5 { "@leap-narrow" } else if count == 4 { "@leap-wide" } else { "@leap-abbreviated" }
+            if text_pat := CalLookupAvail(self.prov, rec, key.AsBytes()) {
+                pat = text_pat
+            }
+        }
+        if sides := pat.SplitOnce("{0}") {
+            var t := Text.New(a)
+            try t.Push(sides.before)
+            try t.Push(value)
+            try t.Push(sides.after)
+            return t.Done()
+        }
+    }
+    return value
 }
 
 DateTimeFormat.FormatPatternTokens(
@@ -283,47 +333,32 @@ DateTimeFormat.FormatPatternTokens(
         cnt := i - run_start
         if c == b'G' {
             w := if cnt >= 5 { 2 } else if cnt == 4 { 0 } else { 1 }
-            en := CalEraName(self.prov, rec, inst.cd.era_idx, w)
+            var en := CalEraName(self.prov, rec, inst.cd.era_idx, w)
+            if en.Len() == 0 && self.cal == calendar.CalendarId.Japanese && inst.cd.era_idx >= 5 {
+                // A minimal or older table has only the Gregorian names.
+                greg := FindCalRecord(self.prov, self.locale_idx, "gregory")
+                en = CalEraName(self.prov, greg, inst.cd.era_idx - 5, w)
+            }
             val := if en.Len() > 0 { try a.Dup(en) } else { try a.Dup(inst.cd.era) }
             try out.Push(DateTimePart(kind: DateTimePartKind.Era, value: val, source: src))
         } else if c == b'y' || c == b'Y' || c == b'u' || c == b'r' || c == b'U' {
-            yr := if self.cal == calendar.CalendarId.Japanese || self.cal == calendar.CalendarId.Roc || self.cal == calendar.CalendarId.Gregory {
-                inst.cd.era_year
-            } else {
-                inst.cd.year
+            // Era years are positive. ISO years and explicit extended
+            // years keep their arithmetic sign, including in a range.
+            year := if c == b'y' && inst.cd.era.Len() > 0 { inst.cd.era_year } else { inst.cd.year }
+            digits := if cnt == 2 { year % 100 } else { year }
+            width := if cnt >= 4 { 1 } else { cnt }
+            var s := try FormatDigitsPadded(a, self.prov, self.ns, i64(digits), width)
+            if year < 0 {
+                var signed := Text.New(a)
+                try signed.Push("-")
+                try signed.Push(s)
+                s = signed.Done()
             }
-            if cnt == 2 {
-                var y2 := yr % 100
-                if y2 < 0 { y2 = -y2 }
-                s := try FormatDigitsPadded(a, self.prov, self.ns, i64(y2), 2)
-                try out.Push(DateTimePart(kind: DateTimePartKind.Year, value: s, source: src))
-            } else {
-                s := try FormatDigitsPadded(
-                    a,
-                    self.prov,
-                    self.ns,
-                    i64(yr),
-                    if cnt >= 4 { 1 } else { cnt },
-                )
-                pk := if c == b'r' { DateTimePartKind.RelatedYear } else { DateTimePartKind.Year }
-                try out.Push(DateTimePart(kind: pk, value: s, source: src))
-            }
+            pk := if c == b'r' { DateTimePartKind.RelatedYear } else { DateTimePartKind.Year }
+            try out.Push(DateTimePart(kind: pk, value: s, source: src))
         } else if c == b'M' || c == b'L' {
-            if cnt <= 2 {
-                s := try FormatDigitsPadded(a, self.prov, self.ns, i64(inst.cd.month), cnt)
-                try out.Push(DateTimePart(kind: DateTimePartKind.Month, value: s, source: src))
-            } else {
-                w := if cnt >= 5 { 2 } else if cnt == 4 { 0 } else { 1 }
-                mn := CalMonthName(self.prov, rec, inst.cd.cldr_month_idx, w)
-                val := if mn.Len() > 0 { try a.Dup(mn) } else { try FormatDigitsPadded(
-                    a,
-                    self.prov,
-                    self.ns,
-                    i64(inst.cd.month),
-                    1,
-                ) }
-                try out.Push(DateTimePart(kind: DateTimePartKind.Month, value: val, source: src))
-            }
+            value := try self.MonthPart(a, rec, &inst.cd, cnt)
+            try out.Push(DateTimePart(kind: DateTimePartKind.Month, value, source: src))
         } else if c == b'd' {
             s := try FormatDigitsPadded(
                 a,

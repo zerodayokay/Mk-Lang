@@ -84,7 +84,7 @@ export Main(sys: &System): locale.InvalidLocale|OutOfMemory|WriteError!void {
 
 | Entry point | Size | When to use |
 |---|---|---|
-| `intl.BakedFull()` | ~3.94 MiB static read-only blob | Full CLDR 47 + UCA 16.0.0 coverage; OS demand-pages only touched sections |
+| `intl.BakedFull()` | ~3.95 MiB static read-only blob | Selected CLDR 47 locales and UCA 16.0.0. The OS pages in the sections you use. |
 | `intl.BakedMinimal()` | ~90 KiB static read-only blob | Compact binaries needing core locales with minimal binary footprint |
 | `intl.FromBytes(data)` | Caller-managed (`[]u8`) | Validates and wraps externally loaded or `mmap`'d `.mkcldr` blobs (`blob.InvalidBlob!blob.Provider`) |
 
@@ -101,7 +101,7 @@ export Main(sys: &System): locale.InvalidLocale|OutOfMemory|WriteError!void {
 | `intl.relative` | `RelativeTimeFormat` (`New`, `Format`, `FormatToParts`), `RelativeUnit`, `RelativeStyle`, `NumericMode` | All 8 relative units (`year`..`second`) in `auto` and `always` numeric modes |
 | `intl.duration` | `Duration`, `DurationFormat` (`New`, `Format`, `FormatToParts`), `DurationOptions`, `DurationStyle` | Years through nanoseconds in `long`, `short`, `narrow`, and `digital` styles |
 | `intl.display` | `DisplayNames` (`New`, `Of`), `DisplayType`, `DisplayStyle`, `FallbackMode`, `LanguageDisplay` | DisplayNames v2 for language, region, script, currency, calendar, and `dateTimeField` |
-| `intl.calendar` | `CalendarId`, `IsoDate`, `CalendarDate`, `FromIso`, `ToIso`, `FromEpochDays`, `ToEpochDays`, `ToIsoFromMonthCode` | Exact bidirectional conversions for all 18 ECMA-402 / Temporal calendars: `iso8601`, `gregory`, `buddhist`, `chinese`, `coptic`, `dangi`, `ethioaa`, `ethiopic`, `hebrew`, `indian`, `islamic-civil`, `islamic-tbla`, `islamic-umalqura`, `japanese`, `persian`, `roc`, `islamic`, `islamic-rgsa` |
+| `intl.calendar` | `CalendarId`, `IsoDate`, `CalendarDate`, `FromIso`, `ToIso`, `FromEpochDays`, `ToEpochDays`, `ToIsoFromMonthCode` | Bidirectional conversions for all 18 ECMA-402 / Temporal calendars: `iso8601`, `gregory`, `buddhist`, `chinese`, `coptic`, `dangi`, `ethioaa`, `ethiopic`, `hebrew`, `indian`, `islamic-civil`, `islamic-tbla`, `islamic-umalqura`, `japanese`, `persian`, `roc`, `islamic`, `islamic-rgsa` |
 | `intl.datetime` | `DateTimeFormat` (`New`, `FormatEpochMs`, `FormatEpochMsToParts`, `FormatRange`, `FormatRangeToParts`), `DateTimeOptions`, `DateStyle`, `FieldWidth`, `TimeZoneNameStyle` | `dateStyle`/`timeStyle`, component skeletons, all 6 `timeZoneName` forms, `hourCycle`, `fractionalSecondDigits`, reusing [`std.time.tzdata`](../../doc/std/time.md) |
 | `intl.collator` | `Collator` (`New`, `Compare`, `SortKey`), `SortKey`, `CollatorOptions`, `Usage`, `Sensitivity`, `CaseFirst` | UCA 16.0.0 3-level DUCET collation with CLDR tailorings (including `fr-CA` backwards secondary), `ignorePunctuation`, `numeric`, `caseFirst`, and CJK implicit weights |
 
@@ -204,6 +204,60 @@ short input. Native decimal text such as `"1e400"` remains finite.
 JavaScript adapters must apply the [ECMA-402 string conversion](https://tc39.es/ecma402/#sec-tointlmathematicalvalue)
 range check themselves.
 
+`DecVal.FromI64` and `DecVal.FromU64` preserve every integer digit,
+including the magnitude of the smallest signed value. `DurationFormat`
+accepts the same signed range in each field. In digital output it carries
+subseconds into seconds before applying `fractional_digits`. For example,
+10,000,000,000 seconds and one nanosecond keep all nine fractional places.
+Only the first displayed field carries the sign, including a leading zero.
+
+The full profile includes the Georgian lari symbol and name. With a
+currency code next to a decimal digit, the format can add a nonbreaking
+space. It appears as a separate literal in `FormatToParts`. An existing
+separator stays in place. Locale patterns supply the order and punctuation
+of weekday, month and day. For example, German uses `Donnerstag, 2. April`
+and Japanese uses `4月2日木曜日` for the same long fields.
+
+## Calendar years and leap months
+
+Use `CalendarDate.year` for arithmetic and `era_year` for display. Dates
+before 1868-09-08 use the Gregorian CE or BCE era in the Japanese
+calendar. An ISO year keeps its sign, and ISO year zero is valid. In a
+calendar with one named era, the display year stops at one when the
+arithmetic year goes below it.
+
+In the Persian calendar, year −1 ends just before year 1. Pass a nonzero
+year to `ToEpochDays` or `ToIso`. Their unchecked conversions still treat
+year zero as year 1. The checked month-code conversion
+`ToIsoFromMonthCode` returns `none` for year zero.
+
+For Chinese and Dangi, `month` counts from the start of the year and
+`month_code` identifies the named month. The leap month after `M04` is
+`M04L`. In English its numeric display is `4bis`. The next month displays
+as `5`. The leap marker is part of the month token.
+
+The conversion and formatting tests cover both ends of the signed
+64-bit millisecond range. Persian, Chinese and Dangi use astronomical
+estimates. Beyond 10,000 years from 2000, the calculations continue
+the mean motions and hold the slow corrections at their boundary
+values. This keeps distant dates reversible. It cannot predict actual
+observations that far away.
+
+## Time zones by territory
+
+`Locale.TimeZones(&arena)` uses the region in the parsed locale. For
+`en-UM` it returns `Pacific/Midway` and `Pacific/Wake` in that order.
+A language on its own, such as `en`, returns `none`. A specified region
+without zones returns an empty slice. The lookup keeps its existing
+signature and borrows a read-only slice without allocating.
+
+The index covers 418 IANA assignments across 247 territories in both
+profiles. It follows the [ECMA-402 territory lookup](https://tc39.es/ecma402/#sec-use-of-iana-time-zone-database)
+using `zone.tab`. Two territories can have separate names even when
+their clocks agree. For Eritrea, the listed name is `Africa/Asmara`.
+`DateTimeFormat` accepts the link `Africa/Asmera` and uses Asmara's
+historical offsets with the localized name from CLDR.
+
 ## Testing & regenerating data
 
 Run the full test suite from `kits/intl`:
@@ -220,4 +274,13 @@ go run ./tools/cldrgen \
   -uca "$DATA/allkeys-16.0.0.txt" \
   -out-full kits/intl/data/intl_full.mkcldr \
   -out-min kits/intl/data/intl_min.mkcldr
+```
+
+To rebuild the territory index alone, extract `zone.tab` from
+[IANA tzdata2026c](https://data.iana.org/time-zones/releases/tzdata2026c.tar.gz)
+into the same data directory. This mode checks the file digest and
+leaves both CLDR blobs untouched.
+
+```sh
+go run ./tools/cldrgen -zone-tab "$DATA/zone.tab"
 ```

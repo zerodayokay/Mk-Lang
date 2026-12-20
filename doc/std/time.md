@@ -137,7 +137,8 @@ Paris(a: &Arena, io: Io): time.Error|OutOfMemory!time.Zone from a {
 ```
 
 - It holds the zones of one IANA release, compiled to TZif, and gives the same answers on every target and under `std.sim`.
-- It is a large table, linked only into a binary that names `tzdata.Database`.
+- `tzdata.Database` looks up the exact archive key. `tzdata.FindFold` accepts mixed ASCII case and resolves the historical [IANA](https://data.iana.org/time-zones/releases/tzdata2026c.tar.gz) link `Africa/Asmera` to `Africa/Asmara`. The raw archive entry shares Nairobi's earlier offsets.
+- The compiled zone records are linked into programs that use `tzdata.Database` or `tzdata.FindFold`.
 - A program can supply its own `time.Database` instead: its `find` function returns the TZif bytes of a zone name, or `none`.
 
 ## Parsing and formatting
@@ -1006,8 +1007,8 @@ The IANA time-zone database built into the program, for Zone.Load's
 embedded argument: Zone.Load(a, io, "Europe/Paris", some(tzdata.Database)).
 It is compiled TZif of one IANA release, the same on every target and
 under std.sim, so a program that uses it finds every zone on a system
-with no zone database (Windows, a small container). It is linked only
-into a binary that names Database.
+with no zone database (Windows, a small container). Lookups here use
+the exact records in the pinned archive.
 
 #### `FindFold`
 
@@ -1017,9 +1018,10 @@ export FindFold(name: str): ?(canonical: str, data: []u8)
 
 - Flows: The result borrows from name.
 
-Finds the canonical-cased IANA zone name and compiled TZif bytes matching
-`name` ASCII-case-insensitively, or `none` when no such zone exists.
-O(log n) binary search; allocates nothing.
+Finds an IANA name and compiled TZif bytes ignoring ASCII case, or
+`none` when no such zone exists. Africa/Asmera resolves to Africa/Asmara
+with Eritrea's historical offsets. Other keys keep their archive spelling.
+The binary search takes O(log n) time and allocates nothing.
 
 #### `Names`
 
@@ -1027,7 +1029,7 @@ O(log n) binary search; allocates nothing.
 export Names(): []str
 ```
 
-Returns all canonical IANA time-zone names in the embedded database in
+Returns all IANA names in the embedded archive, including links, in
 sorted order. O(1); allocates nothing.
 
 <!-- api:end -->
