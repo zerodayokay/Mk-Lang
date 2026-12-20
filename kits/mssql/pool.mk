@@ -425,8 +425,7 @@ export Pool.Close(self, io: Io) {
     Pool(heap, cfg, slots, ..) := self
     alloc := heap.Alloc()
     var sl := slots
-    for {
-        item := sl.Pop() else break
+    for item := sl.Pop() {
         PoolSlot(mu, ..) := item
         RetireOptConn(mu.Into(), io)
     }

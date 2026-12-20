@@ -825,7 +825,7 @@ PerformTcpHandshake74(
         }
         if err := dec.first_error {
             plain_conn.Abandon()
-            return HandshakeOutcome.Err(err: err)
+            return HandshakeOutcome.Err(err)
         }
         ack := dec.login_ack else {
             plain_conn.Abandon()

@@ -260,9 +260,7 @@ export ParseUrl(a: &Arena, url_str: str): Error!Config from a {
     var scratch := try a.Sub()
     defer scratch.Free()
     url_copy := try scratch.Dup(url_str)
-    u := url.Parse(&scratch, url_copy, none) else {
-        fail InvalidUrl(detail: "malformed URL syntax")
-    }
+    u := url.Parse(&scratch, url_copy, none) else fail InvalidUrl(detail: "malformed URL syntax")
     var cfg := DefaultConfig()
     raw_host := u.Hostname()
     if raw_host.Len() > 0 {

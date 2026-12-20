@@ -149,11 +149,15 @@ func modShort(mod string) string {
 	return mod[strings.LastIndex(mod, ".")+1:]
 }
 
+// Effects qualify a signature, but the receiver and function name start
+// after them. A contextual word followed by "(" is itself the name.
+var effectPrefix = regexp.MustCompile("^(?:(?:nosuspend|noalloc|noblock|nopanic|nocallback|nocollect|collects) )+")
+
 // itemHead is the declared name of a one-line item: "Box[T].New" gives
 // receiver "Box", name "New"; "fs.Rename" gives receiver "fs";
 // "Print[A...]" gives receiver "", name "Print"; "error Os(..)" gives "Os".
 func itemHead(text string) (recv, name string) {
-	s := text
+	s := effectPrefix.ReplaceAllString(text, "")
 	for _, kw := range []string{"error ", "type ", "const "} {
 		if strings.HasPrefix(s, kw) {
 			s = s[len(kw):]

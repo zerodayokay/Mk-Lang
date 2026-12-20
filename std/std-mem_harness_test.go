@@ -253,16 +253,15 @@ func publicNames(t *testing.T) (total int, per map[string]int) {
 	return total, per
 }
 
-// stdPublicNameBudget is a ratchet on what user code can name in std. The
-// owner approved raising it to what std needs (2026-12-04, CycloneDb
-// dogfood: mem.FrozenArena, MK-17), so it sits at the measured count: a
-// change that adds public names raises it in the same commit, on purpose.
-// Raised +2 for std.crypto.{EntropyUnavailable,RandomNative} (MKH-987).
-// Raised +47 for std.atomic.SharedBytes and its mixed-width operations (O04, Octavian dogfood).
-// Raised +5 for std.net.{ListenOptions.reuse_port,Stream.WriteVectored,Conn.WriteVectored,Stream.SendFile,Conn.SendFile}.
-// Raised +25 for System.EnvEntries, std.fs.{File.SyncData,WriteAtomic,RealPath,Watch,Watcher,WatchOptions,DefaultWatchOptions,WatchKind,WatchEvent}, and std.hash.{Crc32c,Crc32cState}.
-// Raised +22 for std.log structured JSON logging (LogFormat, Field, FieldValue, Logger.{NewJson,NewJsonTimed,WithFormat,Json}, Sink.{WithFormat,WithClock,Json}).
-const stdPublicNameBudget = 1770
+// stdPublicNameBudget is the measured count, with no spare names. A
+// change that adds public names updates the budget and tally together.
+// The counts cover the prelude, its members and userModules, including
+// exported fields, variants and interface methods.
+//
+// Prelude 72, core 332, atomic 101, cli 5, codegen 5, coll 223, derive 3,
+// fs 125, hash 46, linux 90, log 45, math 149, mem 102, net 198, proc 80,
+// runtime 102, sync 41, time 63, vm 69.
+const stdPublicNameBudget = 1851
 
 // TestStdPublicNameBudget: what user code can name stays within
 // stdPublicNameBudget public names; the test reports the count.

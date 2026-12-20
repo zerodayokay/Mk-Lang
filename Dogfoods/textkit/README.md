@@ -80,9 +80,9 @@ System.Stderr(&self): Writer
 System.Print[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void
 System.PrintErr[A: Fields[Format] + Plain](&self, const f: str, args: A): WriteError!void
 System.Stdin(&self): Reader
-str.Len(self): int
+nosuspend noalloc noblock nopanic nocallback nocollect str.Len(self): int
 str.Byte(self, i: int): u8
-str.AsBytes(self): []u8
+nosuspend noalloc noblock nopanic nocallback nocollect str.AsBytes(self): []u8
 str.Find(self, sub: str): ?int
 str.Has(self, sub: str): bool
 str.StartsWith(self, prefix: str): bool
