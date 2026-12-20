@@ -522,6 +522,7 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"runtime.ForeignContext":            {Module: "std.runtime", Lines: []string{"runtime.ForeignContext(io: Io): *u8"}},
 	"runtime.ForeignIo":                 {Module: "std.runtime", Lines: []string{"runtime.ForeignIo(ctx: *u8, table: &IoTable): Foreign"}},
 	"runtime.Joined.Join":               {Module: "std.runtime", Lines: []string{"Joined.Join(self, io: Io): Canceled!void"}},
+	"runtime.LibraryHeap":               {Module: "std.runtime", Lines: []string{"runtime.LibraryHeap(): ?&Heap"}},
 	"runtime.Likely":                    {Module: "std.runtime", Lines: []string{"runtime.Likely(cond: bool): bool"}},
 	"runtime.MonotonicNanos":            {Module: "std.runtime", Lines: []string{"runtime.MonotonicNanos(): u64"}},
 	"runtime.OsError":                   {Module: "std.runtime", Lines: []string{"error OsError(code: i64)"}},
@@ -903,5 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"time.NoDatabase":                   {Module: "std.time", Lines: []string{"error NoDatabase"}},
 	"time.NotFound":                     {Module: "std.time", Lines: []string{"error NotFound"}},
 	"time.Now":                          {Module: "std.time", Lines: []string{"time.Now(io: Io): Instant"}},
-	"time.OutOfRange":                   {Module: "std.time", Lines: []string{"error OutOfRange"}},
 }
