@@ -4,6 +4,14 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
+### Fixed
+
+- `intl.number` rounds wide decimal increments, selects the requested precision and groups arbitrarily long integer displays. `DecVal.ParseExact` distinguishes invalid syntax and out-of-range values while preserving the public 800-digit layout.
+
+### Added
+
+- `intl.collator` adds arena-backed sort keys for repeated comparisons. Keys check the provider version, data profile, locale and effective options before comparing. Numeric collation now orders runs beyond 250 digits by magnitude.
+- `kits/ecmaregex` adds `MatchesWtf8`, `MatchesUtf16` and a bounded `ExecAllWtf8Bounded` collector. Iteration reuses work storage across searches and copies each match into the caller’s arena. The optional Node comparison test reports completed comparisons and reasons for skipping inputs separately.
 ### Added
 
 - SQL Server queries and stored procedures can stream rows, result boundaries, notices and output parameters under a byte limit. Copy a row to keep it, or finish a partial response to reuse the connection.
