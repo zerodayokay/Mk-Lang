@@ -314,6 +314,14 @@ Records.Bare(mut self): Error!bool {
 // below the scan never change a mask's bits at or above it (the reader
 // writes only below pos), and Compact clears the mask.
 Records.Stop(mut self, from: int): ?int {
+    // A single available byte has no mask to reuse on the next scan.
+    if self.end - from == 1 {
+        c := self.buf[from]
+        if c == self.delim || c == self.qb || c == 0x0A {
+            return some(from)
+        }
+        return none
+    }
     var at := from
     if at < self.mpos || at >= self.mlim {
         self.Block(at)
