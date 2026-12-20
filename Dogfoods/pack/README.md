@@ -44,6 +44,7 @@ pack untar release.tar.zst               # list
 pack untar --dest out release.tar.zst    # extract, times and modes restored
 pack zlib --out big.zz big.bin
 pack unzlib --max 100000000 --out big.bin big.zz
+pack sizes --cap 4096 record.bin
 ```
 
 `pack --help` lists the commands and `pack <command> --help` a command's options. Exit status: 0 success, 1 an archive that is damaged, forged or does not open, 2 a usage error, 3 a file system error, 4 the memory budget exhausted.
@@ -66,6 +67,7 @@ Create writes a new file outside a stable source directory. List verifies every 
 ## Design
 
 - Every file pack writes is built in a temporary file beside its path (`fs.CreateTemp`, named `.pack-` and 16 hex digits), synced and renamed into place. An archive's header is written last, so a file cut short never reads as an archive.
+- `sizes` reads up to 65,536 bytes. It checks every completed stream by decoding and comparing with the input, then reports sizes in bytes. The flushed column uses the default level and flushes halfway through the file. `over` means it could not keep the whole stream within `--cap` bytes. No files are written.
 - `--mem-limit N` runs a command on a `mem.Fixed` buffer under a `mem.Counting` allocator; `--stats` prints the counts. While packing, the compressor works in an arena made with `Arena.NewIn` over that allocator, so its memory counts too. `keygen` and `fingerprint` run with `mem.Null()`, which refuses every request.
 - Entries are checked as they stream: each piece is hashed with BLAKE3 on its way out of the inflater, so no entry is held whole to verify it.
 - Secrets (the shared secret, the ephemeral key, derived keys, AES key objects, a secret key file's bytes) are cleared with `crypto.Wipe` or the object's `Wipe` once used.

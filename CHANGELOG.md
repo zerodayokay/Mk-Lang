@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- `pack sizes` compares verified whole-file and flushed Zstandard and Brotli streams with zlib, including a configurable cap for streamed records.
 - The `recovery follow` command checks that filesystem notifications let a second ledger catch up from its last verified journal sequence.
 - The `notes preview` command checks an incoming batch for normalized title collisions in an isolated SQLite database. Notes also supports optional `--sqlms` step limits and interrupts active queries at server shutdown.
 - The `readings` application validates JSON batches, combines equivalent UUID and decimal keys, verifies signed binary frames and replays simulated sampling schedules.

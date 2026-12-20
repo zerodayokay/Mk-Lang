@@ -13,6 +13,7 @@ Commands:
   untar        list or extract a tar archive (.tar, .tar.zst, .tar.gz, .tar.zz)
   zlib         compress a file into a zlib stream
   unzlib       decompress a zlib stream into a file
+  sizes        compare verified zlib, Zstandard and Brotli sizes
 
 Run pack <command> --help for a command's options.
 Exit status: 0 success, 1 a damaged, forged or unopenable archive,

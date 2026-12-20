@@ -26,6 +26,7 @@ const Usage: str = """
       untar        list or extract a tar archive (.tar, .tar.zst, .tar.gz, .tar.zz)
       zlib         compress a file into a zlib stream
       unzlib       decompress a zlib stream into a file
+      sizes        compare verified zlib, Zstandard and Brotli sizes
 
     Run pack <command> --help for a command's options.
     Exit status: 0 success, 1 a damaged, forged or unopenable archive,
@@ -82,6 +83,7 @@ export Main(sys: &System): WriteError!int {
             "untar" { try UntarOptions.Usage(mut out) }
             "zlib" { try ZlibOptions.Usage(mut out) }
             "unzlib" { try UnzlibOptions.Usage(mut out) }
+            "sizes" { try SizesOptions.Usage(mut out) }
             _ {
                 try sys.PrintErr("pack: unknown command {command}\n", (command))
                 return ExitUsage
@@ -182,6 +184,12 @@ Dispatch(sys: &System, command: str, args: []str): Error!void {
                 fail Failed(code: try BadArgs(sys, command, args, e))
             }
             try WithNoHeap(sys, fn(c: &Ctx): Error!void { try Zlib(c, &o) })
+        }
+        "sizes" {
+            o := SizesOptions.Parse(sys.arena, args) else e {
+                fail Failed(code: try BadArgs(sys, command, args, e))
+            }
+            try WithNoHeap(sys, fn(c: &Ctx): Error!void { try Sizes(c, &o) })
         }
         "unzlib" {
             o := UnzlibOptions.Parse(sys.arena, args) else e {

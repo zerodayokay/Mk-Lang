@@ -1,0 +1,3 @@
+input 422 bytes, zlib 196, stream cap 233
+zstd default 222, level 1 222, flushed over
+brotli default 211, level 1 212, flushed 233

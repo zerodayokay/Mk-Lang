@@ -1,6 +1,6 @@
 // Why: each command has its own flags, and the help text must match them.
 //
-// What: one options struct per command, from CreateOptions to UnzlibOptions.
+// What: one options struct per command, from CreateOptions to SizesOptions.
 //
 // How: each struct is parsed by `gen cli.Args`, which also writes its help.
 
@@ -132,6 +132,14 @@ struct UnzlibOptions {
     export inputs: []str
 }
 
+/// pack sizes [options] INPUT
+struct SizesOptions {
+    /// Maximum bytes to keep per flushed stream (default 131072)
+    export cap: ?int
+    /// One input file, at most 65536 bytes
+    export inputs: []str
+}
+
 gen cli.Args(CreateOptions)
 gen cli.Args(ListOptions)
 gen cli.Args(VerifyOptions)
@@ -142,3 +150,4 @@ gen cli.Args(FingerprintOptions)
 gen cli.Args(UntarOptions)
 gen cli.Args(ZlibOptions)
 gen cli.Args(UnzlibOptions)
+gen cli.Args(SizesOptions)
