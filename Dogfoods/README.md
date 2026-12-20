@@ -1,6 +1,6 @@
 # Dogfoods
 
-Twenty-seven complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
+Twenty-eight complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
 
 [Pick a standard library subsystem](SUBSYSTEMS.md) to see which programs exercise it and how to run them together.
 
@@ -29,6 +29,7 @@ Twenty-seven complete programs written in Mk include command-line tools, servers
 | [`pack`](pack) | Archiver with signing and encryption | Ed25519 signatures, X25519 sealing in fixed-size chunks, streaming zstd, gzip and zlib |
 | [`procman`](procman) | Process manager and task runner for Procfiles | One task per process, restart back-off, `proc.Supervise`, a status port |
 | [`raft`](raft) | A five-node Raft cluster over UDP with a linearizability checker | `std.sim` partitions, loss and corruption rolled from a seed; recordings of failing seeds |
+| [`readings`](readings) | Reconcile metered data and inspect sampling schedules | Streaming JSON, UUID keys, decimal arithmetic, binary frames and simulated replay |
 | [`recovery`](recovery) | Recover a transfer journal after a crash | Simulated storage faults, torn writes, checkpoints, cancellation and replay |
 | [`scene`](scene) | 3D renderer and viewer over a text scene format, on Direct3D 12 and Vulkan | `geometry.raster` transforms and uniforms, `std.gpu` shadow, MSAA, instancing and compute passes, `std.window` with an orbit camera, images compared across backends with `std.image` |
 | [`sketch`](sketch) | Paint program with undo, redo and saved strokes, driven by scripts headless or through a real window | `std.window` events, held state, cursor, fullscreen and focus; swapchain frames with `Hidden` and `Outdated`; `import c.windows` from its own `unsafe` module |

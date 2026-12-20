@@ -19,10 +19,10 @@ type subsystem struct {
 
 var subsystems = []subsystem{
 	{"memory", "core mem raw coll", "depot lox orderbook imgproc recovery"},
-	{"numbers", "big decimal math simd", "bigcalc imgproc tracer orderbook ledger"},
-	{"text", "ascii text encoding regex", "textkit mgrep ledgercheck"},
-	{"formats", "binary csv json compress", "ledgercheck orderbook pack notes kvd ledger"},
-	{"identity", "crypto hash uuid x509 tls", "pack bigcalc fetch relay edgecache"},
+	{"numbers", "big decimal math simd", "bigcalc imgproc tracer orderbook ledger readings"},
+	{"text", "ascii text encoding regex", "textkit mgrep ledgercheck readings"},
+	{"formats", "binary csv json compress", "ledgercheck orderbook pack notes kvd ledger readings"},
+	{"identity", "crypto hash uuid x509 tls", "pack bigcalc fetch relay edgecache readings"},
 	{"network", "net quic http websocket url", "edgecache chat fetch relay"},
 	{"storage", "fs db", "notes kvd recovery pack ledger"},
 	{"scheduling", "atomic sync task rt runtime sim time", "recovery raft cron chat wordlab"},
