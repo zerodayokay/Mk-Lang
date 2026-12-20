@@ -176,14 +176,8 @@ export linear struct WinJob {
 
 /// CreateJob creates a named or anonymous Windows Job Object and applies lim.
 export CreateJob(a: &Arena, io: Io, name: str, lim: WinJobLimits): Error!WinJob {
-    if Target.os != Os.Windows {
-        fail UnsupportedTarget
-    }
-    if lim.cpu_rate_percent_x100 > 10000 {
-        fail InvalidRule(reason: "cpu_rate_percent_x100 must be 0..10000")
-    }
-    ext := try SerializeJobExtLimits(a, lim)
-    r := plat.WinCreateJob(a, io, ext, lim.ui_restrict_flags, lim.cpu_rate_percent_x100, name)
+    p := try Current.PreviewJob(a, name, lim)
+    r := plat.WinCreateJob(a, io, p.extended, p.ui_flags, p.cpu_rate_percent_x100, name)
     if !r.ok {
         fail OsFailed(code: r.err, op: "CreateJobObjectW/SetInformationJobObject")
     }

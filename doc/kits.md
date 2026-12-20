@@ -1,6 +1,6 @@
 # First-party kits
 
-Kits are first-party libraries maintained in the Mk repository. They ship with the toolchain in `kits/` beside `bin/`. Use them for typed configuration, ECMA-262 regular expressions, image decoding, Unicode internationalization, typed SQL projections, PostgreSQL, SQL Server, Redis, OS sandboxing and embedded SQLite.
+Kits are first-party libraries maintained in the Mk repository. They ship with the toolchain in `kits/` beside `bin/`. Use them for streaming tar and ZIP archives, typed configuration, ECMA-262 regular expressions, image decoding, Unicode internationalization, typed SQL projections, PostgreSQL, SQL Server, Redis, OS sandboxing and embedded SQLite.
 
 
 Keeping these libraries as kits rather than adding them to [the standard library](std/README.md) keeps `std` lean and stable while giving projects offline-ready, version-matched packages:
@@ -21,6 +21,7 @@ mk kits --json
 `mk kits` prints each kit's name, kind, and opening summary from its `README.md`:
 
 ```text
+archive       kit             Streaming tar and ZIP creation, listing and extraction with explicit resource limits.
 config        kit             Typed settings from explicit defaults, TOML files, environment variables and command line arguments.
 ecmaregex     kit             Pure-Mk ECMA-262 backtracking bytecode regular expression engine over std.text.wtf8 (Wtf8) and []u16 code units.
 image         kit             Memory-safe, zero-unsafe, bounded image decoders for Mk built on std.image.
@@ -28,7 +29,7 @@ intl          kit             Pure-Mk, zero-C, zero-unsafe internationalization 
 mssql         kit             Native Microsoft SQL Server TDS 7.4 / 8.0 client kit for Mk (x86_64-windows, x86_64-linux, aarch64-linux, aarch64-macos).
 pg            kit             Pure-Mk, zero-C, zero-unsafe PostgreSQL v3.0 client kit.
 redis         kit             Pure-Mk, zero-unsafe Redis client kit supporting both RESP3 and RESP2 over TCP, Unix domain sockets, and TLS 1.2 / 1.3 (std.tls).
-sandbox       kit             Cross-target OS sandboxing kit for Mk (x86_64-windows, x86_64-linux, aarch64-linux, aarch64-macos).
+sandbox       kit             Cross-target OS sandboxing kit for Mk (x86_64-windows, x86_64-linux, aarch64-linux, x86_64-macos, aarch64-macos).
 sql           kit             Typed row decoding, ordered migration verification and database fixtures.
 sqlite        kit             Embedded multi-thread WAL SQLite kit for Mk (SQLITE_THREADSAFE=2, runtime.Blocking disk execution, and 100% Io-routed VFS with deterministic std.sim ACID crash recovery).
 ```
@@ -151,8 +152,11 @@ The query, transaction, cancellation and cursor remain under the driver's contro
 
 ## Available kits
 
+See [Kit candidates](design/kit-candidates.md) for the application trials behind the allocation tests and the decisions on additional formats.
+
 | Kit | Purpose | Implementation | Supported targets | Install |
 |---|---|---|---|---|
+| [`archive`](../kits/archive/README.md) | Streaming tar and ZIP files, portable names and bounded extraction | Pure Mk | Hosted targets | `mk install --kit archive` |
 | [`config`](../kits/config/README.md) | Typed configuration, explicit source precedence, validation and bounded TOML input | Pure Mk | Hosted targets | `mk install --kit config` |
 | [`ecmaregex`](../kits/ecmaregex/README.md) | Full ECMA-262 RegExp engine (`d`/`g`/`i`/`m`/`s`/`u`/`v`/`y` flags, lookbehind, step budgets) over `Wtf8` and `[]u16` | Pure Mk, zero `unsafe` | All targets | `mk install --kit ecmaregex` |
 | [`image`](../kits/image/README.md) | Memory- and frame-bounded JPEG, GIF (animated), and WebP decoders plus PNG delegation | Pure Mk, zero `unsafe` | All targets | `mk install --kit image` |
@@ -160,6 +164,6 @@ The query, transaction, cancellation and cursor remain under the driver's contro
 | [`mssql`](../kits/mssql/README.md) | SQL Server TDS 7.4/8.0 client: TDS-encapsulated & strict TLS, `sp_executesql`, `CallProc`, `Tx`/savepoints, `Pool`, Windows Named Pipes & SSPI | Pure Mk wire engine; Windows-only `src/plat/windows` `unsafe_modules` | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos` | `mk install --kit mssql` |
 | [`pg`](../kits/pg/README.md) | PostgreSQL v3.0 client: SCRAM-SHA-256, `SSLRequest` TLS, LRU prepared cache, binary codecs, pipelining, `Tx`, `COPY`, `LISTEN`/`NOTIFY`, `Pool` | Pure Mk, zero C, zero `unsafe` | All targets | `mk install --kit pg` |
 | [`redis`](../kits/redis/README.md) | Redis / Valkey RESP3 & RESP2 client: `HELLO 3`, ACL `AUTH`, TLS/Unix, full typed commands, Streams, Lua, pipelining, `WATCH`/`MULTI`, `PubSub`, `Pool` | Pure Mk, zero C, zero `unsafe` | All targets | `mk install --kit redis` |
-| [`sandbox`](../kits/sandbox/README.md) | Linux `seccomp-bpf` & Landlock v1–v5, Windows Jobs, Restricted Tokens & Mitigations, macOS Seatbelt | Target `unsafe_modules` (`src/plat/*`) behind safe builders | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos` | `mk install --kit sandbox` |
+| [`sandbox`](../kits/sandbox/README.md) | Backend availability and policy previews for Linux seccomp and Landlock, Windows jobs, tokens and mitigations, macOS Seatbelt | Target `unsafe_modules` (`src/plat/*`) behind safe builders | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `x86_64-macos`, `aarch64-macos` | `mk install --kit sandbox` |
 | [`sql`](../kits/sql/README.md) | Generated projections, migration history and checked fixtures | Pure Mk, optional driver adapters | Hosted targets | `mk install --kit sql` |
 | [`sqlite`](../kits/sqlite/README.md) | Embedded multi-thread WAL SQLite 3.54.1 with FTS5 and 100% `Io`-routed VFS (`std.sim` ACID recovery) | Bundled SQLite 3.54.1 C amalgamation, zero `unsafe` in kit Mk | `x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos` | `mk install --kit sqlite` |

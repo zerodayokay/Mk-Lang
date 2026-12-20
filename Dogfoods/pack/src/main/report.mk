@@ -7,6 +7,7 @@
 // How: one match over Problem picks the message and the status: 1 for a bad
 // archive, 3 for the file system, 4 for memory.
 
+import archives
 import src.archive
 import src.keys
 import src.seal
@@ -16,7 +17,7 @@ import std.compress
 import std.fs
 
 /// Every error a command reports.
-type Problem = tree.Error | keys.Error | archive.Error | seal.Error | tar.Error | compress.Error | ReadError | WriteError
+type Problem = archives.Invalid | tree.Error | keys.Error | archive.Error | seal.Error | tar.Error | compress.Error | ReadError | WriteError
 
 /// Writes the message to stderr. A failed write to stderr has nowhere left
 /// to be reported, so it is dropped.
@@ -60,7 +61,10 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
         Canceled { self.Files(subject, "canceled") }
         ReadError { self.Files(subject, "cannot read") }
         WriteError { self.Files(subject, "cannot write") }
-        tree.BadName { self.Files(subject, "holds a name that is not UTF-8, or has a newline, \\ or :") }
+        tree.BadName { self.Files(
+            subject,
+            "holds a name that is not UTF-8, or has a newline, \\ or :",
+        ) }
         tree.Changed { self.Files(subject, "a file changed while it was read") }
         keys.BadKeyFile(line) {
             self.Say("pack: {subject}:{line}: not a pack key file\n", (subject, line))
@@ -68,7 +72,10 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
         }
         archive.NotArchive { self.Bad(subject, "not a pack archive") }
         archive.Unsupported(version) {
-            self.Say("pack: {subject}: archive version {version} is not supported\n", (subject, version))
+            self.Say(
+                "pack: {subject}: archive version {version} is not supported\n",
+                (subject, version),
+            )
             ExitBad
         }
         archive.Cut(section) {
@@ -81,7 +88,10 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
             ExitBad
         }
         archive.UnsafePath(line) {
-            self.Say("pack: {subject}: manifest line {line} names a path outside the destination\n", (subject, line))
+            self.Say(
+                "pack: {subject}: manifest line {line} names a path outside the destination\n",
+                (subject, line),
+            )
             ExitBad
         }
         archive.BadSignature { self.Bad(subject, "the signature does not match the manifest") }
@@ -95,30 +105,63 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
         }
         seal.NotSealed { self.Bad(subject, "not a sealed archive") }
         seal.WrongKey { self.Bad(subject, "wrong key, or the sealed header is damaged") }
-        seal.Cut { self.Bad(subject, "the sealed archive is cut short, or has bytes after its end") }
+        seal.Cut { self.Bad(
+            subject,
+            "the sealed archive is cut short, or has bytes after its end",
+        ) }
         seal.BadChunk(index) {
             self.Say("pack: {subject}: sealed chunk {index} is damaged\n", (subject, index))
             ExitBad
         }
         seal.WeakKey { self.Bad(subject, "the key is a weak X25519 point") }
         seal.Version(version, cipher) {
-            self.Say("pack: {subject}: sealed archive version {version}, cipher {cipher}, is not supported\n", (subject, version, cipher))
+            self.Say(
+                "pack: {subject}: sealed archive version {version}, cipher {cipher}, is not supported\n",
+                (subject, version, cipher),
+            )
             ExitBad
         }
+        archives.Invalid(problem) {
+            message := match problem {
+                .State { "the previous entry is incomplete" }
+                .Limits { "an archive limit was exceeded" }
+                .Path { "the archive contains an invalid path" }
+                .Conflict { "two entries claim conflicting paths" }
+                .Unsupported { "the archive uses an unsupported feature" }
+                .Truncated { "the archive ends early" }
+                .Header { "the archive contains invalid data" }
+                .Size { "an entry has the wrong length" }
+                .Checksum { "an archive checksum does not match" }
+                .Directory { "the ZIP directory disagrees with the files" }
+            }
+            self.Bad(subject, message)
+        }
         tar.BadHeader(offset) {
-            self.Say("pack: {subject}: the tar header at byte {offset} is damaged\n", (subject, offset))
+            self.Say(
+                "pack: {subject}: the tar header at byte {offset} is damaged\n",
+                (subject, offset),
+            )
             ExitBad
         }
         tar.Cut(offset) {
-            self.Say("pack: {subject}: the tar archive ends early, at byte {offset}\n", (subject, offset))
+            self.Say(
+                "pack: {subject}: the tar archive ends early, at byte {offset}\n",
+                (subject, offset),
+            )
             ExitBad
         }
         tar.BadName(offset) {
-            self.Say("pack: {subject}: the tar header at byte {offset} names a path outside the destination\n", (subject, offset))
+            self.Say(
+                "pack: {subject}: the tar header at byte {offset} names a path outside the destination\n",
+                (subject, offset),
+            )
             ExitBad
         }
         compress.Corrupt(offset) {
-            self.Say("pack: {subject}: the compressed data is corrupt at byte {offset}\n", (subject, offset))
+            self.Say(
+                "pack: {subject}: the compressed data is corrupt at byte {offset}\n",
+                (subject, offset),
+            )
             ExitBad
         }
         compress.Truncated { self.Bad(subject, "the compressed data ends early") }
@@ -127,7 +170,7 @@ Ctx.Fail(&self, subject: str, e: Problem): Failed {
             Panic("compress.Error gained a member this match does not handle")
         }
     }
-    return Failed(code: code)
+    return Failed(code)
 }
 
 /// Reports a file system problem and gives its status.

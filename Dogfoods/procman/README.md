@@ -2,6 +2,8 @@
 
 A process manager and task runner in the manner of foreman. It reads a Procfile, starts every process in it, shows their output, restarts them under a policy with an exponential back-off, and stops them all when one marked `main` ends, when a signal comes or when `--stop-after` runs out. It shows `std.proc`, tasks that report over a channel, atomics, crash-safe files, and a pool of worker processes under `proc.Supervise`.
 
+Use `procman backends` to check which [sandbox Kit](../../kits/sandbox) interfaces are available in this build. It lists `job`, `token`, `mitigation`, `landlock`, `seccomp` and `seatbelt`. For example, `procman backends job` tests for the Windows job API. The command makes no OS policy probe. A worker must request and check its own policy. Neither `start` nor `run` applies one automatically.
+
 ## Running it
 
 From the program's folder (the Procfile reads `$PORT` and `$INTERVAL` from the environment):
@@ -26,6 +28,7 @@ migrate      task     restart=never retries=3 backoff=100ms limit=1048576
 
 | Command | What it does |
 |---|---|
+| `procman backends [NAME]` | List worker policy interfaces compiled for this OS and CPU. With a name, exit 0 if compiled, 1 if unsupported and 2 for an unknown name. |
 | `procman check` | Parse the Procfile and show each entry |
 | `procman start [NAME...] [--summary]` | Run the processes (all, or those named) until they end |
 | `procman start --status 127.0.0.1:0 --workers 4` | The same, serving a status port from worker processes |

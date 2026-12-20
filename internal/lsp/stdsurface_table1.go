@@ -824,6 +824,7 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"Inflater.NewZlib":             {Module: "std.compress", Lines: []string{"Inflater.NewZlib(a: &Arena): Inflater"}},
 	"Inflater.Read":                {Module: "std.compress", Lines: []string{"Inflater.Read(mut self, r: mut Reader, buf: mut []u8): compress.Error|ReadError!int"}},
 	"Inflater.Reader":              {Module: "std.compress", Lines: []string{"Inflater.Reader(mut self, r: mut Reader, buf: mut []u8): Reader from self, r, buf"}},
+	"Inflater.Unused":              {Module: "std.compress", Lines: []string{"Inflater.Unused(&self): ?[]u8 from self"}},
 	"Info":                         {Module: "std.fs", Lines: []string{"struct Info"}},
 	"InitFailed":                   {Module: "std.dl", Lines: []string{"error InitFailed"}},
 	"InputState.IsButtonDown":      {Module: "std.window", Lines: []string{"InputState.IsButtonDown(&self, b: Button): bool"}},
@@ -903,5 +904,4 @@ var surfaceDocs1 = map[string]surfaceDoc{
 	"List.Truncate":                {Module: "", Lines: []string{"List[T].Truncate(mut self, n: int)"}},
 	"List.WithCapacity":            {Module: "", Lines: []string{"List[T].WithCapacity(a: &Arena, n: int): OutOfMemory!List[T]"}},
 	"ListenOptions":                {Module: "std.net", Lines: []string{"struct ListenOptions"}},
-	"Listener.Accept":              {Module: "std.net", Lines: []string{"Listener.Accept(&self, io: Io): net.Error!Stream"}},
 }

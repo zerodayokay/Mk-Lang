@@ -132,51 +132,35 @@ test "Config TOML backing allocation refusal and retry" (sys: &System) {
     }
     input := t.Done()
     for persistent in [false, true] {
-        var reached := false
-        for at in 1..128 {
-            counted := mem.Counting.New(sys.heap.Alloc())
-            failer := if persistent { mem.Failing.NewFrom(counted.Alloc(), at) } else {
-                mem.Failing.New(counted.Alloc(), at)
-            }
-            var a := try Arena.NewIn(failer.Alloc())
+        result := try testing.CheckAllocations(sys.heap.Alloc(), 1, 128, persistent, fn(
+            f: &mem.Failing,
+            at: int,
+        ) {
+            var a := Arena.NewIn(f.Alloc()).Must()
+            defer a.Free()
             old := Parse(&a, "name='saved'", Limits.Default()) else e {
                 Assert(match e {
-                    OutOfMemory { failer.Failed() > 0 }
+                    OutOfMemory { f.Failed() > 0 }
                     _ { false }
                 })
-                a.Free()
-                Assert(counted.Live() == 0 && counted.Bytes() == 0)
-                continue
+                return
             }
             match Parse(&a, input, Limits.Default()) {
-                ok(root) {
-                    Assert(root.Len() == 100)
-                    reached = failer.Failed() == 0
-                }
-                err(e) {
-                    match e {
-                        OutOfMemory {
-                            Assert(failer.Failed() > 0)
-                            if !persistent {
-                                retry := Parse(&a, input, Limits.Default()).Must()
-                                Assert(retry.Get("key99").Must().Get("items").Must().Len() == 3)
-                            }
-                        }
-                        _ { Assert(false) }
+                ok(root) { Assert(root.Len() == 100) }
+                err(OutOfMemory) {
+                    Assert(f.Failed() > 0)
+                    if !persistent {
+                        retry := Parse(&a, input, Limits.Default()).Must()
+                        Assert(retry.Get("key99").Must().Get("items").Must().Len() == 3)
                     }
                 }
+                _ { Assert(false) }
             }
             Assert(old.Get("name").Must().String().Must() == "saved")
-            a.Free()
-            Assert(counted.Live() == 0 && counted.Bytes() == 0)
-            if reached {
-                Assert(at > 2)
-                try sys.Print("TOML points={n} persistent={persistent} peak={peak}\n",
-                    (n: at - 1, persistent, peak: counted.Peak()))
-                break
-            }
-        }
-        Assert(reached)
+        })
+        Assert(result.points > 1)
+        try sys.Print("TOML points={n} persistent={persistent} peak={peak}\n",
+            (n: result.points, persistent, peak: result.peak))
     }
 }
 

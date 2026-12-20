@@ -14,6 +14,10 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 - `kits/ecmaregex` adds `MatchesWtf8`, `MatchesUtf16` and a bounded `ExecAllWtf8Bounded` collector. Iteration reuses work storage across searches and copies each match into the caller’s arena. The optional Node comparison test reports completed comparisons and reasons for skipping inputs separately.
 ### Added
 
+- Use `std.testing.CheckAllocations` to exercise each allocation and growing resize with single or persistent failures. It checks final storage after every call and includes retries in the peak.
+- Stream tar and ZIP files through the new `archive` Kit and `pack archive`. Check sizes, paths and final records before accepting a new extraction tree.
+- Read bytes buffered after a raw DEFLATE or zlib stream with `std.compress.Inflater.Unused` before continuing with the source.
+- Use `sandbox.Current.Supports`, platform previews and `ApplyLandlockExact` to check policy support. `procman backends` lists the interfaces compiled for a worker target without applying any of them.
 - The [ledger example](Dogfoods/ledger) imports a CSV journal into SQLite, replays it after a simulated power cut, compares exact balances with a closing sheet and exports localized statements or JSON Lines.
 - Cron and procman read optional TOML settings with `--config` and can explain the source of each setting with `--show-sources`. The Dogfood runner finds Kits from the checkout and follows changes to their dependencies.
 - The `config` Kit reads bounded TOML files and resolves typed settings from defaults, file values, environment and command line overrides. Generated checks identify the selected source without logging values.
@@ -46,6 +50,8 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- The website now publishes the guide for every bundled Kit. Package manifests determine the pages and navigation.
+- The sandbox Kit rejects an embedded NUL in a job name or Landlock path. Installing a Linux filter for another CPU fails before changing process state. Portable assembly for either CPU still works.
 - Cron rejects negative simulation seeds before conversion. Procman reports an invalid timeout before starting children when the duration would overflow.
 - The SQLite Kit exposes explicit initialization and distinguishes a query interruption from task cancellation.
 - The generated C math header provides `signbit`, including for signed zero. Application-supplied SQLite 3.55.0 can use it with no modification to the amalgamation.

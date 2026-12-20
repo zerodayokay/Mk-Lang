@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs3 = map[string]surfaceDoc{
+	"atomic.SharedBytes.Copy64":         {Module: "std.atomic", Lines: []string{"SharedBytes.Copy64(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
 	"atomic.SharedBytes.Copy8":          {Module: "std.atomic", Lines: []string{"SharedBytes.Copy8(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
 	"atomic.SharedBytes.FetchAdd16":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchAdd16(&self, off: int, v: u16): u16"}},
 	"atomic.SharedBytes.FetchAdd32":     {Module: "std.atomic", Lines: []string{"SharedBytes.FetchAdd32(&self, off: int, v: u32): u32"}},
@@ -412,6 +413,7 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"compress.Inflater.NewZlib":         {Module: "std.compress", Lines: []string{"Inflater.NewZlib(a: &Arena): Inflater"}},
 	"compress.Inflater.Read":            {Module: "std.compress", Lines: []string{"Inflater.Read(mut self, r: mut Reader, buf: mut []u8): compress.Error|ReadError!int"}},
 	"compress.Inflater.Reader":          {Module: "std.compress", Lines: []string{"Inflater.Reader(mut self, r: mut Reader, buf: mut []u8): Reader from self, r, buf"}},
+	"compress.Inflater.Unused":          {Module: "std.compress", Lines: []string{"Inflater.Unused(&self): ?[]u8 from self"}},
 	"compress.TooLarge":                 {Module: "std.compress", Lines: []string{"error TooLarge"}},
 	"compress.Truncated":                {Module: "std.compress", Lines: []string{"error Truncated"}},
 	"compress.Unzlib":                   {Module: "std.compress", Lines: []string{"compress.Unzlib(a: &Arena, data: []u8, limit: int): compress.Error![]u8 from a"}},
@@ -902,6 +904,4 @@ var surfaceDocs3 = map[string]surfaceDoc{
 	"json.Decoder.ReadIntRange":         {Module: "std.json", Lines: []string{"Decoder.ReadIntRange(mut self, lo: i64, hi: i64): json.Error!i64"}},
 	"json.Decoder.ReadNull":             {Module: "std.json", Lines: []string{"Decoder.ReadNull(mut self): json.Error!void"}},
 	"json.Decoder.ReadNumber":           {Module: "std.json", Lines: []string{"Decoder.ReadNumber(mut self): json.Error!str from self.text"}},
-	"json.Decoder.ReadStr":              {Module: "std.json", Lines: []string{"Decoder.ReadStr(mut self, a: &Arena): json.Error!str from a"}},
-	"json.Decoder.ReadStrBorrowed":      {Module: "std.json", Lines: []string{"Decoder.ReadStrBorrowed(mut self, a: &Arena): json.Error!str from a, self.text"}},
 }

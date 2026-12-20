@@ -1,0 +1,6 @@
+archive
+--entries
+1
+list
+tar
+$CASES/data/tar/gnu.tar

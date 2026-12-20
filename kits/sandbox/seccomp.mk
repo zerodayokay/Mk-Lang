@@ -395,8 +395,7 @@ export InstallSeccomp(a: &Arena, filter: &SeccompFilter): Error!void {
     if pid <= 0 || pid > 0x7FFFFFFF {
         fail OsFailed(code: if pid < 0 { -pid } else { 0 }, op: "getpid")
     }
-    insns := try filter.BuildFor(a, Trunc[u32](pid))
-    bytes := try SerializeBpf(a, insns)
+    bytes := try Current.PreviewSeccomp(a, filter, Trunc[u32](pid))
     nnp := plat.LinuxSetNoNewPrivs()
     if nnp < 0 {
         fail OsFailed(code: -nnp, op: "prctl(PR_SET_NO_NEW_PRIVS)")

@@ -1,7 +1,7 @@
 // Why: a compressed stream read from a file or a socket arrives in pieces
 // and may be far larger than memory, so it must be decoded as it is read.
 //
-// What: compress.Inflater (New, NewGzip, NewZlib, Read, Reader, Cause) for
+// What: compress.Inflater (New, NewGzip, NewZlib, Read, Reader, Cause, Unused) for
 // a raw DEFLATE stream (RFC 1951), gzip members (RFC 1952) back to back, or
 // a zlib stream (RFC 1950); GzHead, GzTrail, ZlibHead and ZlibTrail parse
 // the framing.
@@ -33,8 +33,8 @@ const InCap = 16384
 // IPos is a stream's place outside the decoder: inb[0..ilen] is buffered
 // input whose first byte is byte base of the stream, win[rpos..d.c.op] is
 // output not yet handed out, and bad is a sticky end (1 corrupt at boff,
-// 2 truncated, 3 the stream ended: a gzip stream after a member, a zlib
-// stream after its trailer).
+// 2 truncated, 3 clean end after the final raw block, the last gzip
+// member or the zlib trailer).
 struct IPos {
     ilen: int
     base: int
@@ -166,7 +166,7 @@ export Inflater.NewGzip(a: &Arena): Inflater {
 /// An Inflater that reads one zlib stream (RFC 1950), as Unzlib does. The
 /// header is checked as Unzlib checks it, and the Adler-32 after the output
 /// is handed out. The stream ends at its trailer: bytes after it are not
-/// data, though Read may have buffered some. It cannot fail, and costs and
+/// data, though Read may have buffered some. Unused returns those bytes. It cannot fail, and costs and
 /// allocates as New.
 export Inflater.NewZlib(a: &Arena): Inflater {
     return Inflater(f: core.Filtered[IState].New(NewState(a, MZlib)))
@@ -213,6 +213,23 @@ export Inflater.Reader(mut self, r: mut Reader, buf: mut []u8): Reader from self
 /// only the source failed. O(1); allocates nothing.
 export Inflater.Cause(&self): ?Error {
     return StateCause(self.f.Ref())
+}
+
+/// The bytes read past the end, in order, after Read or the wrapping
+/// Reader returns zero for a nonempty buffer. Read these bytes before
+/// returning to the source. The slice borrows the inflater, holds at most
+/// 16 KiB and may be empty. Gzip reads to the end of the source, so its
+/// slice is always empty. Before a clean end this returns none, including
+/// after a failure. O(1) with no allocation.
+export Inflater.Unused(&self): ?[]u8 from self {
+    s := self.f.Ref()
+    if s.p.bad != 3 || s.ended {
+        return none
+    }
+    if ib := &s.inb {
+        return some(ib[s.d.c.ip..s.p.ilen])
+    }
+    return none
 }
 
 // StateCause is Cause over the state s.
@@ -352,6 +369,9 @@ Pump(
         } else {
             if d.phase == PDone {
                 if g.mode == MRaw {
+                    // Huffman decoding may have looked into the next field.
+                    d.c.ip = StreamEnd(&d.c)
+                    p.bad = 3
                     return 0
                 }
                 // Everything is handed out, so the checksum is the

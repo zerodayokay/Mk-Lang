@@ -21,7 +21,7 @@ Mk is released under the MIT License (see [LICENSE](LICENSE)). By contributing, 
 | `internal/corpus` | The runner that compiles every Mk example in `doc/` and the conformance units |
 | `internal/archtest` | The tests that enforce the package graph and the rules for Go files |
 | `std/` | The standard library, the runtime and the scheduler, written in Mk. Its Go tests (`std/*_test.go`) build and run Mk programs |
-| `kits/` | First-party libraries written in Mk (`ecmaregex`, `image`, `intl`, `mssql`, `pg`, `redis`, `sandbox`, `sqlite`) |
+| `kits/` | [First-party libraries](doc/kits.md) bundled with Mk |
 | `tests/programs` | Programs with their expected output, built and run by the Go tests |
 | `tests/conformance` | One unit per error code and memory rule, judged by `mk corpus --all` |
 | `tests/soundness` | The borrow checker's soundness tests and witnesses |

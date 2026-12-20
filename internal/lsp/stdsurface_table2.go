@@ -4,6 +4,7 @@
 package lsp
 
 var surfaceDocs2 = map[string]surfaceDoc{
+	"Listener.Accept":                      {Module: "std.net", Lines: []string{"Listener.Accept(&self, io: Io): net.Error!Stream"}},
 	"Listener.Addr":                        {Module: "std.net", Lines: []string{"Listener.Addr(&self): Addr"}},
 	"Listener.Close":                       {Module: "std.net", Lines: []string{"Listener.Close(self)"}},
 	"Listener.Port":                        {Module: "std.net", Lines: []string{"Listener.Port(&self): int"}},
@@ -903,5 +904,4 @@ var surfaceDocs2 = map[string]surfaceDoc{
 	"atomic.SharedBytes.CompareExchange8":  {Module: "std.atomic", Lines: []string{"SharedBytes.CompareExchange8(&self, off: int, expected: u8, replacement: u8): (ok: bool, value: u8)"}},
 	"atomic.SharedBytes.Copy16":            {Module: "std.atomic", Lines: []string{"SharedBytes.Copy16(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
 	"atomic.SharedBytes.Copy32":            {Module: "std.atomic", Lines: []string{"SharedBytes.Copy32(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
-	"atomic.SharedBytes.Copy64":            {Module: "std.atomic", Lines: []string{"SharedBytes.Copy64(&self, dst_off: int, src: &SharedBytes, src_off: int, count: int)"}},
 }

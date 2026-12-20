@@ -34,6 +34,9 @@ Debt is paid in batches of its own, grouped by area, between milestones. Delete 
 
 ## Low
 
+- **Pack style (2026-12-19).** The canonical pass still finds mechanical changes in 18 existing files under `Dogfoods/pack/src`. Apply those separately and compare the application transcripts (#123).
+- **Procman canonical forms (2026-12-19).** The canonical pass reports prior forms in ten files including the process report and status client. Keep these mechanical rewrites separate from configuration and platform reporting. Check identical outputs after a second pass (#123).
+- **Orderbook style (2026-12-19).** The canonical fixer still proposes changes in 18 orderbook files, including unrelated parser paths. Apply them after the price and selection changes and compare all orderbook cases (#113).
 - **MIR widening test (2026-12-19).** Explain the error-set and payload invariant directly in the comment in `internal/mir/regress_test.go` (#123).
 - **Chat canonical forms (2026-12-19).** The formatter and canonical pass find older forms in chat, including an unnecessary jump in `Room.Leave`. Apply the mechanical edits together after the membership and queue changes (#123).
 - **C objects.** `cobjSaveTemps` treats the operand of an unlisted separate-argument option as a driver option: `-Xlinker --save-temps` takes the saved-temps path. The object is unchanged. Found 2026-12-03.

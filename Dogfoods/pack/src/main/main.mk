@@ -22,6 +22,7 @@ const Usage: str = """
       sum          print the SHA-256 or SHA-512 of each file in an archive
       keygen       make a key pair for signing and sealing
       fingerprint  print the fingerprint of a key file
+      archive      create, list or extract a tar or ZIP file
       untar        list or extract a tar archive (.tar, .tar.zst, .tar.gz, .tar.zz)
       zlib         compress a file into a zlib stream
       unzlib       decompress a zlib stream into a file
@@ -77,6 +78,7 @@ export Main(sys: &System): WriteError!int {
             "sum" { try SumOptions.Usage(mut out) }
             "keygen" { try KeygenOptions.Usage(mut out) }
             "fingerprint" { try FingerprintOptions.Usage(mut out) }
+            "archive" { try ArchiveOptions.Usage(mut out) }
             "untar" { try UntarOptions.Usage(mut out) }
             "zlib" { try ZlibOptions.Usage(mut out) }
             "unzlib" { try UnzlibOptions.Usage(mut out) }
@@ -116,7 +118,12 @@ Dispatch(sys: &System, command: str, args: []str): Error!void {
             o := ListOptions.Parse(sys.arena, args) else e {
                 fail Failed(code: try BadArgs(sys, command, args, e))
             }
-            try WithBudget(sys, o.mem_limit, o.stats, fn(c: &Ctx): Error!void { try ListArchive(c, &o) })
+            try WithBudget(
+                sys,
+                o.mem_limit,
+                o.stats,
+                fn(c: &Ctx): Error!void { try ListArchive(c, &o) },
+            )
         }
         "verify" {
             o := VerifyOptions.Parse(sys.arena, args) else e {
@@ -128,7 +135,12 @@ Dispatch(sys: &System, command: str, args: []str): Error!void {
             o := ExtractOptions.Parse(sys.arena, args) else e {
                 fail Failed(code: try BadArgs(sys, command, args, e))
             }
-            try WithBudget(sys, o.mem_limit, o.stats, fn(c: &Ctx): Error!void { try Extract(c, &o) })
+            try WithBudget(
+                sys,
+                o.mem_limit,
+                o.stats,
+                fn(c: &Ctx): Error!void { try Extract(c, &o) },
+            )
         }
         "sum" {
             o := SumOptions.Parse(sys.arena, args) else e {
@@ -147,6 +159,17 @@ Dispatch(sys: &System, command: str, args: []str): Error!void {
                 fail Failed(code: try BadArgs(sys, command, args, e))
             }
             try WithNoHeap(sys, fn(c: &Ctx): Error!void { try Fingerprint(c, &o) })
+        }
+        "archive" {
+            o := ArchiveOptions.Parse(sys.arena, args) else e {
+                fail Failed(code: try BadArgs(sys, command, args, e))
+            }
+            try WithBudget(
+                sys,
+                o.mem_limit,
+                o.stats,
+                fn(c: &Ctx): Error!void { try StandardArchive(c, &o) },
+            )
         }
         "untar" {
             o := UntarOptions.Parse(sys.arena, args) else e {
@@ -220,7 +243,7 @@ WithBudget(sys: &System, limit: ?int, stats: bool, const run: fn(&Ctx): Error!vo
         buf := try sys.arena.Slice[u8](n)
         fixed := mem.Fixed.New(buf)
         counting := mem.Counting.New(fixed.Alloc())
-        c := Ctx(sys: sys, arena: sys.arena, io: sys.io, alloc: counting.Alloc(), limit: n)
+        c := Ctx(sys, arena: sys.arena, io: sys.io, alloc: counting.Alloc(), limit: n)
         run(&c) else e {
             try Report(sys, &counting, stats)
             fail e
@@ -229,7 +252,7 @@ WithBudget(sys: &System, limit: ?int, stats: bool, const run: fn(&Ctx): Error!vo
         return
     }
     counting := mem.Counting.New(sys.heap.Alloc())
-    c := Ctx(sys: sys, arena: sys.arena, io: sys.io, alloc: counting.Alloc(), limit: 0)
+    c := Ctx(sys, arena: sys.arena, io: sys.io, alloc: counting.Alloc(), limit: 0)
     run(&c) else e {
         try Report(sys, &counting, stats)
         fail e
@@ -241,12 +264,15 @@ WithBudget(sys: &System, limit: ?int, stats: bool, const run: fn(&Ctx): Error!vo
 // request, so a heap allocation added to such a command fails its cases
 // with OutOfMemory instead of going unnoticed.
 WithNoHeap(sys: &System, const run: fn(&Ctx): Error!void): Error!void {
-    c := Ctx(sys: sys, arena: sys.arena, io: sys.io, alloc: mem.Null(), limit: 0)
+    c := Ctx(sys, arena: sys.arena, io: sys.io, alloc: mem.Null(), limit: 0)
     try run(&c)
 }
 
 Report(sys: &System, counting: &mem.Counting, stats: bool): WriteError!void {
     if stats {
-        try sys.PrintErr("pack: memory: peak {p} bytes, {b} bytes in {l} blocks still held\n", (p: counting.Peak(), b: counting.Bytes(), l: counting.Live()))
+        try sys.PrintErr(
+            "pack: memory: peak {p} bytes, {b} bytes in {l} blocks still held\n",
+            (p: counting.Peak(), b: counting.Bytes(), l: counting.Live()),
+        )
     }
 }

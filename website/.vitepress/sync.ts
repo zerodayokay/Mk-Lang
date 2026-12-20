@@ -37,6 +37,8 @@ export interface PageInfo {
 export interface Manifest {
   /** doc/reference.md, one page per numbered section, in order */
   language: PageInfo[]
+  /** One guide per installable Kit, sorted by package name. */
+  kits: PageInfo[]
   /** doc/std/<name>.md keyed by <name> */
   std: Record<string, PageInfo>
 }
@@ -57,6 +59,12 @@ const STD_MODULES = readdirSync(join(REPO_ROOT, 'doc', 'std'))
   .map((name) => name.slice(0, -3))
   .sort()
 
+/** Discover the same installable packages for navigation and the built-site check. */
+export function kitNames(): string[] {
+  const root = join(REPO_ROOT, 'kits')
+  return readdirSync(root).filter((name) => existsSync(join(root, name, 'pkg.mk'))).sort()
+}
+
 const SOURCES: Source[] = [
   { source: 'doc/memory.md', page: 'reference/memory', title: 'Memory model' },
   { source: 'doc/errors.md', page: 'reference/errors', title: 'Error codes' },
@@ -64,14 +72,6 @@ const SOURCES: Source[] = [
   { source: 'doc/std/README.md', page: 'reference/std/index', title: 'Standard library' },
   ...STD_MODULES.map((m) => ({ source: `doc/std/${m}.md`, page: `reference/std/${m}` })),
   { source: 'doc/kits.md', page: 'reference/kits/index', title: 'Kits' },
-  { source: 'kits/ecmaregex/README.md', page: 'reference/kits/ecmaregex', title: 'ecmaregex kit' },
-  { source: 'kits/image/README.md', page: 'reference/kits/image', title: 'image kit' },
-  { source: 'kits/intl/README.md', page: 'reference/kits/intl', title: 'intl kit' },
-  { source: 'kits/mssql/README.md', page: 'reference/kits/mssql', title: 'mssql kit' },
-  { source: 'kits/pg/README.md', page: 'reference/kits/pg', title: 'pg kit' },
-  { source: 'kits/redis/README.md', page: 'reference/kits/redis', title: 'redis kit' },
-  { source: 'kits/sandbox/README.md', page: 'reference/kits/sandbox', title: 'sandbox kit' },
-  { source: 'kits/sqlite/README.md', page: 'reference/kits/sqlite', title: 'sqlite kit' },
   { source: 'doc/tools.md', page: 'tools/index', title: 'The mk command' },
   { source: 'doc/packages.md', page: 'tools/packages', title: 'Packages' },
   { source: 'doc/editors.md', page: 'tools/editors', title: 'Editors' },
@@ -85,6 +85,7 @@ const SOURCES: Source[] = [
   { source: 'doc/compiler.md', page: 'development/compiler', title: 'The compiler' },
   { source: 'CONTRIBUTING.md', page: 'development/contributing', title: 'Contributing' },
   { source: 'CHANGELOG.md', page: 'development/changelog', title: 'Changelog' },
+  { source: 'doc/design/kit-candidates.md', page: 'development/design/kit-candidates' },
   { source: 'doc/design/macos-aarch64.md', page: 'development/design/macos-aarch64' },
 ]
 
@@ -455,13 +456,22 @@ export function syncDocs(): SyncResult {
   }
   targets.set(REFERENCE_SOURCE, { page: linkOf(sectionPages[0].page), anchorPages })
 
-  const prepared = SOURCES.map((s) => ({ ...s, doc: prepare(s.source) }))
+  const kits = kitNames().map((name) => ({
+    source: `kits/${name}/README.md`,
+    page: `reference/kits/${name}`,
+    title: `${name} kit`,
+  }))
+  const prepared = SOURCES.concat(kits).map((s) => ({ ...s, doc: prepare(s.source) }))
   for (const s of prepared) targets.set(s.source, { page: linkOf(s.page) })
 
   // Clean the previous output.
   for (const dir of GENERATED_DIRS) rmSync(join(SRC_DIR, dir), { recursive: true, force: true })
 
-  const manifest: Manifest = { language: [], std: {} }
+  const manifest: Manifest = {
+    language: [],
+    std: {},
+    kits: kits.map(({ source, page, title }) => ({ source, link: linkOf(page), title })),
+  }
 
   // Reference pages.
   const refSlugs = new Map(ref.heads.map((h) => [h.index, h.slug] as const))

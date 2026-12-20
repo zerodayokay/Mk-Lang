@@ -114,8 +114,16 @@ func TestDocEmbed(t *testing.T) {
 		t.Fatalf("status %d\n%s", st, se.String())
 	}
 	out := so.String()
-	if !strings.HasPrefix(out, "Stability: Stable.\n\n### `Bench`") || strings.Contains(out, "# std") || strings.Contains(out, "## Module") {
-		t.Errorf("mk doc --embed:\n%s", out)
+	// An earlier name can sort ahead of Bench. Check the first heading's
+	// depth and the individual entries independently.
+	if !strings.HasPrefix(out, "Stability: Stable.\n\n### `") ||
+		strings.Contains(out, "# std") || strings.Contains(out, "## Module") {
+		t.Errorf("mk doc --embed:\n%.300s", out)
+	}
+	for _, name := range []string{"AllocationLeak", "Bench", "CheckAllocations"} {
+		if !strings.Contains(out, "\n### `"+name+"`\n") {
+			t.Errorf("mk doc --embed: missing level-three heading for %s", name)
+		}
 	}
 	if st := run([]string{"doc", "--std", "std.testing", "--embed", "--html"}, &so, &se); st != 2 {
 		t.Errorf("--embed with --html: status %d", st)

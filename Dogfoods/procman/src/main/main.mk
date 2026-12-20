@@ -39,6 +39,7 @@ Dispatch(sys: &System): WriteError!int {
         "start" { try Start(sys, &cfg) }
         "run" { try RunTask(sys, &cfg) }
         "check" { try Check(sys, &cfg) }
+        "backends" { try Backends(sys, &cfg) }
         "status" { try Status(sys, &cfg) }
         "ps" { try Ps(sys, &cfg) }
         "logs" { try ShowLogs(sys, &cfg) }

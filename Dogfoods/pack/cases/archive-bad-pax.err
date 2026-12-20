@@ -1,0 +1,1 @@
+pack: $CASES/data/tar/badpax.tar: the archive contains invalid data

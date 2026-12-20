@@ -4,6 +4,8 @@
 package lsp
 
 var surfaceDocs4 = map[string]surfaceDoc{
+	"json.Decoder.ReadStr":              {Module: "std.json", Lines: []string{"Decoder.ReadStr(mut self, a: &Arena): json.Error!str from a"}},
+	"json.Decoder.ReadStrBorrowed":      {Module: "std.json", Lines: []string{"Decoder.ReadStrBorrowed(mut self, a: &Arena): json.Error!str from a, self.text"}},
 	"json.Decoder.ReadU64":              {Module: "std.json", Lines: []string{"Decoder.ReadU64(mut self): json.Error!u64"}},
 	"json.Decoder.ReadUintRange":        {Module: "std.json", Lines: []string{"Decoder.ReadUintRange(mut self, hi: u64): json.Error!u64"}},
 	"json.Decoder.Repeated":             {Module: "std.json", Lines: []string{"Decoder.Repeated(&self, o: &ObjectCursor): json.DuplicateKey!void"}},
@@ -829,6 +831,7 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"term.UseColor":                     {Module: "std.term", Lines: []string{"term.UseColor(io: Io, s: Std): bool"}},
 	"testing.Bench":                     {Module: "std.testing", Lines: []string{"testing.Bench(f: fn(n: int))"}},
 	"testing.BenchSys":                  {Module: "std.testing", Lines: []string{"testing.BenchSys(sys: &System, f: fn(sys: &System, n: int))"}},
+	"testing.CheckAllocations":          {Module: "std.testing", Lines: []string{"testing.CheckAllocations(inner: &Alloc, first: int, end: int, persistent: bool, const exercise: fn(f: &mem.Failing, at: int)): testing.AllocationLimit|testing.AllocationLeak!(points: int, peak: int)"}},
 	"testing.ExpectPanic":               {Module: "std.testing", Lines: []string{"testing.ExpectPanic(want: str)"}},
 	"testing.Fuzz":                      {Module: "std.testing", Lines: []string{"testing.Fuzz(f: fn([]u8))"}},
 	"testing.FuzzSys":                   {Module: "std.testing", Lines: []string{"testing.FuzzSys(sys: &System, f: fn(sys: &System, data: []u8))"}},
@@ -901,7 +904,4 @@ var surfaceDocs4 = map[string]surfaceDoc{
 	"time.Period":                       {Module: "std.time", Lines: []string{"struct Period"}},
 	"time.Repeated":                     {Module: "std.time", Lines: []string{"error Repeated"}},
 	"time.Seconds":                      {Module: "std.time", Lines: []string{"time.Seconds(n: i64): Duration"}},
-	"time.Skipped":                      {Module: "std.time", Lines: []string{"error Skipped"}},
-	"time.Time.Add":                     {Module: "std.time", Lines: []string{"Time.Add(self, d: Duration): Time"}},
-	"time.Time.Format":                  {Module: "std.time", Lines: []string{"Time.Format(&self, w: mut Writer): WriteError!void"}},
 }

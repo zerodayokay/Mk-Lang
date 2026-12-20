@@ -1,6 +1,6 @@
 # sandbox
 
-Cross-target OS sandboxing kit for Mk (`x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `aarch64-macos`). Provides pure-Mk policy builders, serializers, and validators that compile on every host, backed by target-selected OS enforcement modules (`src/plat/{windows,linux,macos}`) for Linux `seccomp-bpf` and Landlock, Windows Job Objects, Restricted Tokens, and Process Mitigation Policies, and macOS Seatbelt.
+Cross-target OS sandboxing kit for Mk (`x86_64-windows`, `x86_64-linux`, `aarch64-linux`, `x86_64-macos`, `aarch64-macos`). Provides pure-Mk policy builders, serializers, and validators that compile on every host, backed by target-selected OS enforcement modules (`src/plat/{windows,linux,macos}`) for Linux `seccomp-bpf` and Landlock, Windows Job Objects, Restricted Tokens, and Process Mitigation Policies, and macOS Seatbelt.
 
 ## Install
 
@@ -22,6 +22,70 @@ const Package = pkg.Package(
 ```
 
 Then `import sandbox` in any module of your package. First-party kits require no `unsafe_deps` grant in your manifest. See the [kits guide](../../doc/kits.md) for `MK_KITS`, local `replace` overrides, and `mk vendor` offline builds.
+
+## Preview a policy
+
+`sandbox.Current` describes the target of the compiled program. Use
+`Current.Supports(feature)` for a boolean or `try Current.Require(feature)`
+for `UnsupportedTarget`. Both are constant-time and allocate nothing.
+A compiled backend can still fail because the OS lacks a feature,
+a resource is unavailable or the process lacks permission. Check the
+result of the native operation.
+
+| Target | Compiled facilities |
+| --- | --- |
+| x86-64 Windows | `Job`, `Token`, `Mitigation` |
+| x86-64 or Arm64 Linux | `Landlock`, `Seccomp` |
+| x86-64 or Arm64 macOS | `Seatbelt` |
+
+Other OS and architecture pairs report no facilities. The
+[procman example](../../Dogfoods/procman) prints this inventory with
+`procman backends`. To plan for a different machine, pass the OS and CPU
+explicitly. None of the previews opens a handle, inspects a system path,
+queries the kernel or installs a policy.
+
+```mk
+import sandbox
+
+test "Sandbox client previews a policy before choosing a backend" (sys: &System) {
+    linux := sandbox.Platform(os: Os.Linux, arch: Arch.Arm64)
+    rights := sandbox.LandlockFsReadFile | sandbox.LandlockFsTruncate
+    var rules := sandbox.NewLandlockRuleset(sys.arena, rights, 0)
+    try rules.AllowPath("/srv/receipts", sandbox.LandlockFsReadFile)
+    older := try linux.PreviewLandlock(&rules, 1)
+    Assert(older.dropped_fs == sandbox.LandlockFsTruncate)
+    recent := try linux.PreviewLandlock(&rules, 5)
+    try recent.RequireExact()
+    Assert(recent.paths == 1 && recent.skipped_paths == 0)
+    Assert(sandbox.Current.Supports(sandbox.Facility.Landlock) == (Target.os == Os.Linux))
+}
+```
+
+- `PreviewLandlock(&rules, abi)` visits the path and port requests once,
+  without allocating. It counts represented and skipped rules and reports
+  the union of dropped bits, including losses within individual rules.
+  The Kit models filesystem and TCP rights through ABI 5. Additional bits
+  remain unsupported even if the supplied ABI is newer. A preview with
+  no effective rights is possible. `RequireExact()` rejects it, skipped
+  rules and any loss. `ApplyLandlockExact` performs this check on the
+  running kernel before creating a ruleset. Existing `ApplyLandlock`
+  keeps its ABI clamping behavior. Both check that paths are nonempty
+  and contain no NUL. See the [kernel ABI guide](https://docs.kernel.org/userspace-api/landlock.html).
+- `PreviewSeccomp(a, &filter, pid)` builds the bytes for a specified positive
+  process ID. It checks the filter architecture against the selected CPU.
+  `InstallSeccomp` makes the same check before changing process state.
+  The existing `Build` and `BuildFor` remain available for portable assembly.
+- `PreviewJob(a, name, limits)` returns the 144-byte
+  [extended limits](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_extended_limit_information)
+  plus separate UI flags and CPU rate. An empty name requests a private job.
+  Both preview and creation reject embedded NUL and CPU rates above 10,000.
+- `PreviewSeatbelt(a, &profile)` returns the same text as `RenderSbpl` after
+  checking that the target has the backend.
+
+Returned bytes and text borrow `a`. Keep them only until the arena resets
+or is freed. Filter compilation and profile rendering use scratch in the
+same arena. Use a subarena for repeated previews, including after a failed
+allocation. A preview cannot guarantee that a later native request succeeds.
 
 ## Quick start
 

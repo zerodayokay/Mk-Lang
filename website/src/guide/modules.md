@@ -101,7 +101,7 @@ mk install --kit sqlite
 - **Local overrides**: test changes to a kit by adding `replace: [pkg.Dep(name: "kit:image", path: "../my-image")]` in your root `pkg.mk`.
 - **Portable offline builds**: `mk vendor` copies kits into `vendor/` keyed as `kit:<name>` in `vendor/index.txt`, so projects build with `--offline --locked` even on machines without a `kits/` directory.
 
-Eight kits ship with Mk: [ecmaregex](/reference/kits/ecmaregex), [image](/reference/kits/image), [intl](/reference/kits/intl), [mssql](/reference/kits/mssql), [pg](/reference/kits/pg), [redis](/reference/kits/redis), [sandbox](/reference/kits/sandbox) and [sqlite](/reference/kits/sqlite). See the [first-party kits guide](/reference/kits/) for the full catalog and setup details.
+See the [Kit catalog](/reference/kits/#available-kits) for each package’s supported targets and installation command.
 
 ## Larger programs
 

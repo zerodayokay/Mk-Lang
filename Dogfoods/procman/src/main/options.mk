@@ -68,6 +68,7 @@ const Synopsis: str = """
       start [NAME...]   run the Procfile's processes (or the ones named) until they end or a signal comes
       run TASK [ARG...] run one task or process once, with ARGs added, and exit with its code
       check             read the Procfile and list its entries
+      backends [NAME]   show compiled sandbox backends without applying a policy
       status [PATH...]  ask the status port of a running procman (paths: health, status)
       ps                print the state of each process from the run directory
       logs NAME         print the output of NAME's last run

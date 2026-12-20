@@ -3,13 +3,13 @@
 //
 // What: the package `pack` with one console bin rooted at src/main.
 //
-// How: no dependencies, no C sources and no unsafe modules: everything pack
-// does comes from std.
+// How: the archive Kit handles ordinary tar and ZIP files. The existing
+// application format and commands are local modules.
 
 const Package = pkg.Package(
     name: "pack",
     bins: [pkg.Bin(name: "pack", root: "src/main", link_script: "", cpu: "", subsystem: "console")],
-    deps: [],
+    deps: [pkg.Dep(name: "archives", kit: "archive")],
     c_sources: [],
     c_imports: [],
     asm_sources: [],

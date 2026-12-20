@@ -35,14 +35,7 @@ export function sidebar(manifest: Manifest): Sidebar {
       text: 'Kits',
       items: [
         { text: 'Overview & installation', link: '/reference/kits/' },
-        { text: 'ecmaregex kit', link: '/reference/kits/ecmaregex' },
-        { text: 'image kit', link: '/reference/kits/image' },
-        { text: 'intl kit', link: '/reference/kits/intl' },
-        { text: 'mssql kit', link: '/reference/kits/mssql' },
-        { text: 'pg kit', link: '/reference/kits/pg' },
-        { text: 'redis kit', link: '/reference/kits/redis' },
-        { text: 'sandbox kit', link: '/reference/kits/sandbox' },
-        { text: 'sqlite kit', link: '/reference/kits/sqlite' },
+        ...manifest.kits.map(({ title, link }) => ({ text: title, link })),
       ],
     },
   ]
@@ -165,7 +158,10 @@ export function sidebar(manifest: Manifest): Sidebar {
       },
       {
         text: 'Design notes',
-        items: [{ text: 'macOS and AArch64 targets', link: '/development/design/macos-aarch64' }],
+        items: [
+          { text: 'Kit candidates', link: '/development/design/kit-candidates' },
+          { text: 'macOS and AArch64 targets', link: '/development/design/macos-aarch64' },
+        ],
       },
     ],
   }

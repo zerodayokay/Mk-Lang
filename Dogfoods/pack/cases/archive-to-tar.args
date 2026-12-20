@@ -1,0 +1,6 @@
+archive
+--times
+extract
+tar
+$CASES/data/tar/pax.tar
+$WORK/output

@@ -35,6 +35,11 @@ pack verify --key bob.key --signer alice.pub site.pk
 pack extract --key bob.key --signer alice.pub --dest restored site.pk
 pack sum --sha512 plain.pk               # sha256sum-style lines
 pack fingerprint alice.pub
+pack archive create zip site/ site.zip
+pack archive list zip site.zip
+pack archive extract --times zip site.zip new-site/
+pack archive create tar site/ site.tar
+pack archive extract --max 10485760 tar site.tar another-copy/
 pack untar release.tar.zst               # list
 pack untar --dest out release.tar.zst    # extract, times and modes restored
 pack zlib --out big.zz big.bin
@@ -42,6 +47,14 @@ pack unzlib --max 100000000 --out big.bin big.zz
 ```
 
 `pack --help` lists the commands and `pack <command> --help` a command's options. Exit status: 0 success, 1 an archive that is damaged, forged or does not open, 2 a usage error, 3 a file system error, 4 the memory budget exhausted.
+
+### Interchange archives
+
+`pack archive` uses the [archive Kit](../../kits/archive/README.md) for ordinary tar and ZIP files. The first positional argument selects `create`, `list` or `extract`. The next selects `tar` or `zip`. These commands do not sign or seal the data. The existing `create`, `list`, `verify`, `extract` and `untar` commands keep their own formats and behavior.
+
+Create writes a new file outside a stable source directory. List verifies every file and the entire directory before printing any names. Extract takes a new directory under a trusted parent. Keep that destination private until the operation completes. On failure the command attempts to remove its own partial output. No command replaces an existing file or directory in this mode.
+
+`--max` changes the total decoded byte limit and `--entries` sets the maximum entry count. Other limits keep the Kit defaults. `--times` restores modification times after verification. The host chooses permissions. Use `--stats` to see the allocator peak or `--mem-limit` to cap the backing storage.
 
 ### Formats
 

@@ -325,7 +325,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.simd`](simd.md) | Vector types, CPU feature dispatch, and fast byte routines. Provisional |
 | [`std.sync`](sync.md) | `RwLock`, `Select` over channels, `Shared`, `Semaphore`, `Notify`, `Barrier`, `Once` |
 | [`std.term`](term.md) | Terminal control: key and mouse events, styles and colours, cursor movement, the alternate screen |
-| [`std.testing`](testing.md) | Fuzz targets, benchmarks and expected panics, called from `test` blocks |
+| [`std.testing`](testing.md) | Fuzz targets, allocation failures, benchmarks and expected panics in `test` blocks |
 | [`std.text`](text.md) | Unicode: graphemes, normalization, case folding and full `SpecialCasing`, display width, word, sentence and line breaks, bidirectional text, character properties (`std.text.wtf8` for WTF-8 / lone surrogates) |
 | [`std.time`](time.md) | Instants, durations, wall-clock time, calendar dates, time zones |
 | [`std.time.tzdata`](time.md#stdtimetzdata) | The time-zone database, embedded, linked only when named |
@@ -337,7 +337,7 @@ Each name links the module's page. Run `mk doc --std std.<module>` for one modul
 | [`std.window`](window.md) | Native windows and their input events, on one window thread. Experimental |
 | [`std.x509`](x509.md) | Certificate parsing and verification. Experimental |
 
-The modules `std.core`, `std.rt`, `std.sys`, `std.task`, `std.target`, `std.simd.kernel`, `std.http.fields`, `std.http.h2`, `std.http.h3`, `std.sync.lead` and `std.net.pipe` are the library's own internals. A program cannot import them (E0202); what they export that you need is in the prelude or in `std.runtime`. `std.pkg` holds the types a `pkg.mk` manifest is written in, reached through the manifest's `pkg` name ([packages](../packages.md)). For first-party domain packages distributed alongside the toolchain (`ecmaregex`, `image`, `intl`, `mssql`, `pg`, `redis`, `sandbox`, `sqlite`), see the [Kits overview](../kits.md).
+The modules `std.core`, `std.rt`, `std.sys`, `std.task`, `std.target`, `std.simd.kernel`, `std.http.fields`, `std.http.h2`, `std.http.h3`, `std.sync.lead` and `std.net.pipe` are the library's own internals. A program cannot import them (E0202); what they export that you need is in the prelude or in `std.runtime`. `std.pkg` holds the types a `pkg.mk` manifest is written in, reached through the manifest's `pkg` name ([packages](../packages.md)). For first-party domain packages distributed alongside the toolchain, see the [Kits overview](../kits.md).
 
 ### Reading an API section
 

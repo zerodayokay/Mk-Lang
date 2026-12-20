@@ -16,6 +16,7 @@ import std.testing
 - [The mutation loop](#the-mutation-loop)
 - [Benchmarks](#benchmarks)
 - [Expected panics](#expected-panics)
+- [Allocation failures](#allocation-failures)
 - [Memory and cost](#memory-and-cost)
 - [Examples](#examples): [run a fuzz target over saved inputs](#run-a-fuzz-target-over-saved-inputs), [a saved input that fails](#a-saved-input-that-fails), [find a failing input](#find-a-failing-input), [a fuzz target with an external oracle](#a-fuzz-target-with-an-external-oracle), [a benchmark](#a-benchmark), [a benchmark that allocates](#a-benchmark-that-allocates), [a refused input](#a-refused-input)
 - [API](#api)
@@ -32,6 +33,7 @@ import std.testing
 | Declare a benchmark that allocates from the heap | `testing.BenchSys(sys, f)` in a `test` block that takes `(sys: &System)`, `f: fn(sys: &System, n: int)` |
 | Time the benchmarks | `mk bench [name]` |
 | Expect a panic | `testing.ExpectPanic(want)` in a `test` block, before the code that panics |
+| Refuse each allocation and growing resize | `testing.CheckAllocations` with a fresh `mem.Failing` and a leak check for each run |
 | Check that memory stays bounded | `testing.LiveHeap()` before and after a loop: the heap blocks and bytes not yet freed |
 | Line coverage of the package | `mk test --cover` ([coverage](../tools.md#10-debugging-coverage-fuzzing-and-profiling)) |
 
@@ -94,6 +96,38 @@ A kept `Assert` or a contract is code too, and a test can check that it refuses 
 - A contract is not checked in a release build, so under `mk test --release` a test that expects a `contract` panic fails as returned. `Assert` is checked in every build.
 - Under `mk test --cover` a test that ends in a panic writes no counts, so the report notes that it has none, whether it passes or fails.
 - Under `mk test --fuzz` and `mk bench` the call does nothing: there a panic is a finding.
+
+## Allocation failures
+
+Use `testing.CheckAllocations` when a failure can change ownership, leave an incomplete result or trigger a retry. It repeats your function with a new [failing allocator](mem.md#failing) over a counting allocator each time. Recreate the same starting state and route every allocation under test through `f.Alloc()`. Run the callback on one task. Keep the outer allocator alive throughout.
+
+```mk
+// verdict: ok
+import std.mem
+import std.testing
+
+test "rebuild the buffer under allocation refusal" (sys: &System) {
+    for persistent in [false, true] {
+        result := try testing.CheckAllocations(sys.heap.Alloc(), 0, 8, persistent, fn(f: &mem.Failing, at: int) {
+            alloc := f.Alloc()
+            var bytes := HeapList[u8].WithCapacity(alloc, 64) else {
+                Assert(at == 0 && f.Failed() == 1)
+                return
+            }
+            defer bytes.Free(alloc)
+            bytes.Push(alloc, 42).Must()
+            Assert(bytes.Items()[0] == 42)
+        })
+        Assert(result.points == 1 && result.peak == 64)
+    }
+}
+```
+
+Request numbers start at zero. A larger `first` skips a known setup prefix. A single refusal allows later allocations to succeed. With `persistent` set, all subsequent allocations also fail. The callback checks the specific result, retained state and any retry. Even when a fallback succeeds, the run still counts if the allocator refused a request.
+
+`points` counts the selected requests that were reached, once per run. `peak` is the highest live byte count observed across all runs, including retries. No blocks or bytes may remain at the end of a callback. `AllocationLeak` identifies the offending request and outstanding storage. The helper does not release leaked storage.
+
+Reserve one final run without a refusal in the half-open range `first..end`. An invalid range, a run that stops before reaching the expected prefix or a missing clean run gives `AllocationLimit`. The helper performs at most `end - first` calls with constant bookkeeping space and no extra allocations. Use [the archive tests](../../kits/archive/tests_memory.mk) for an example that retries after a transient refusal and verifies both creation and decoding.
 
 ## Memory and cost
 
@@ -387,6 +421,24 @@ FAIL main "a misaligned offset that is not refused": returned; testing.ExpectPan
 <!-- api:begin -->
 Stability: Stable.
 
+### `AllocationLeak`
+
+```
+export error AllocationLeak(at: int, blocks: int, bytes: int)
+```
+
+An exercise returned with storage still charged to its allocator.
+
+### `AllocationLimit`
+
+```
+export error AllocationLimit(at: int, requests: int)
+```
+
+The half-open range was invalid, ran out before the clean run, or
+the exercise stopped before reaching the expected prefix. The fields
+identify the next expected request and the last observed request count.
+
 ### `Bench`
 
 ```
@@ -420,6 +472,34 @@ builds its fixture in each call, and the time includes it; built once
 before f's loop of n, its cost is spread over the n iterations.
 
 BenchSys itself allocates nothing; O(the repetitions' calls of f).
+
+### `CheckAllocations`
+
+```
+export CheckAllocations(
+    inner: &Alloc,
+    first: int,
+    end: int,
+    persistent: bool,
+    const exercise: fn(f: &mem.Failing, at: int),
+): AllocationLimit|AllocationLeak!(points: int, peak: int)
+```
+
+- Errors: AllocationLimit(at: int, requests: int), AllocationLeak(at: int, blocks: int, bytes: int)
+
+Run exercise once per allocation or growing resize starting at first
+(zero based). With persistent set, the chosen request and all later
+requests fail. Otherwise only the chosen request fails. Rebuild the
+same initial state on every call. Check results and recovery in the
+callback, then release everything charged through f.Alloc().
+
+Return the number of distinct requests refused and the highest live
+byte count across all runs, including the final run without refusal.
+end is exclusive and must allow that last run. AllocationLimit reports
+an invalid range, exhaustion or a shortened prefix. AllocationLeak
+reports the first nonzero final count. The helper uses O(1) stack
+per run, makes no allocations of its own and invokes the callback
+synchronously up to end - first times. Use one task at a time.
 
 ### `ExpectPanic`
 
