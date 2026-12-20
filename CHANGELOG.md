@@ -88,9 +88,9 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
-- Dogfood coverage recognizes aligned and plain view types by their declared names, including the two distinct multiplexed endpoint factories.
 - `Arena.Rewind` rejects a mark saved before `Reset` or `Trim` even when new allocations reach the same offset. The header, first allocation offset and mark keep their sizes.
 - Libraries start explicitly requested carriers before serving calls. Windows can wake idle carriers even when the other carriers occupy every processor. Library stop waits for dedicated carriers and reports busy until every `runtime.Thread` is joined.
+- Dogfood coverage recognizes aligned and plain view types by their declared names, including the two distinct multiplexed endpoint factories.
 - `tools/bench` discovers all rows when Cron, Pack and Tracer use their first-party Kits. These three rows compare only Mk builds. Editing a named Kit invalidates the program.
 - `intl.collator` keeps U+0000 after shorter contractions and tailored rules. It uses the selected provider’s ASCII starters and verifies direct hits in the dense part of the singles table.
 - Dogfood coverage distinguishes the two `Writer.Bytes` methods and follows the declared aliases of core types, including `std.text.Source`. The reference now lists both `Source` methods.
