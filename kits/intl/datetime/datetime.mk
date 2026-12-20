@@ -405,6 +405,26 @@ CombineDateTimePat(a: &Arena, dt_pat: str, date_pat: str, time_pat: str): OutOfM
     return t.Done()
 }
 
+// Day-period fields can precede or follow the clock. Match separators
+// outside quoted text, including the narrow nonbreaking space in CLDR.
+ClockSpaceEnd(pat: str, start: int): int {
+    b := pat.AsBytes()
+    var i := start
+    for i < b.Len() {
+        end := i + Utf8Step(b, i)
+        ch := pat[i..end]
+        if ch != " " && ch != "\u{a0}" && ch != "\u{202f}" && ch != "\u{2009}" {
+            break
+        }
+        i = end
+    }
+    return i
+}
+
+IsPeriodField(c: u8): bool {
+    return c == b'a' || c == b'b' || c == b'B'
+}
+
 // Adjusts hour symbol inside a resolved pattern to match `hc` (and inserts 'a' if 12-hour lacks period).
 ApplyHourCycleToPattern(
     a: &Arena,
@@ -443,11 +463,25 @@ ApplyHourCycleToPattern(
                 i += 1
                 continue
             }
-            if c == b'a' {
+            if !want_12 && has_h {
+                end := ClockSpaceEnd(pat, i)
+                if end > i {
+                    if end == b.Len() || !IsPeriodField(b[end]) {
+                        try t.Push(pat[i..end])
+                    }
+                    i = end
+                    continue
+                }
+            }
+            if IsPeriodField(c) {
                 has_a = true
                 if !want_12 {
-                    // Drop AM/PM marker and one preceding space when switching to 24-hour clock.
-                    i += 1
+                    for i < b.Len() && b[i] == c {
+                        i += 1
+                    }
+                    if !has_h {
+                        i = ClockSpaceEnd(pat, i)
+                    }
                     continue
                 }
             }

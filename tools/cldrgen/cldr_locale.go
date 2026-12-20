@@ -629,6 +629,7 @@ func parseLocaleCalendar(r io.Reader, ld *localeData, cldrCal, canon string) err
 				Format map[string]map[string]string `json:"format"`
 			} `json:"months"`
 			MonthPatterns struct {
+				Format  map[string]map[string]string `json:"format"`
 				Numeric struct {
 					All struct {
 						Leap string `json:"leap"`
@@ -718,10 +719,15 @@ func parseLocaleCalendar(r io.Reader, ld *localeData, cldrCal, canon string) err
 			}
 		}
 		completeWeekdayDate(cd.avail)
-		// '@' cannot begin an LDML skeleton. Keep the numeric leap pattern
-		// alongside these patterns without changing the DATE record layout.
+		// '@' cannot begin an LDML skeleton. Store the leap patterns in
+		// the existing DATE record. Most text widths use the numeric form.
 		if leap := cal.MonthPatterns.Numeric.All.Leap; leap != "" && (canon == "chinese" || canon == "dangi") {
 			cd.avail["@leap"] = leap
+			for _, width := range []string{"wide", "abbreviated", "narrow"} {
+				if pat := cal.MonthPatterns.Format[width]["leap"]; pat != "" && pat != leap {
+					cd.avail["@leap-"+width] = pat
+				}
+			}
 		}
 		for ik, iraw := range cal.DateTimeFormats.IntervalFormats {
 			if ik == "intervalFormatFallback" {

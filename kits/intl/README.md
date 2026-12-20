@@ -101,7 +101,7 @@ export Main(sys: &System): locale.InvalidLocale|OutOfMemory|WriteError!void {
 | `intl.relative` | `RelativeTimeFormat` (`New`, `Format`, `FormatToParts`), `RelativeUnit`, `RelativeStyle`, `NumericMode` | All 8 relative units (`year`..`second`) in `auto` and `always` numeric modes |
 | `intl.duration` | `Duration`, `DurationFormat` (`New`, `Format`, `FormatToParts`), `DurationOptions`, `DurationStyle` | Years through nanoseconds in `long`, `short`, `narrow`, and `digital` styles |
 | `intl.display` | `DisplayNames` (`New`, `Of`), `DisplayType`, `DisplayStyle`, `FallbackMode`, `LanguageDisplay` | DisplayNames v2 for language, region, script, currency, calendar, and `dateTimeField` |
-| `intl.calendar` | `CalendarId`, `IsoDate`, `CalendarDate`, `FromIso`, `ToIso`, `FromEpochDays`, `ToEpochDays`, `ToIsoFromMonthCode` | Exact bidirectional conversions for all 18 ECMA-402 / Temporal calendars: `iso8601`, `gregory`, `buddhist`, `chinese`, `coptic`, `dangi`, `ethioaa`, `ethiopic`, `hebrew`, `indian`, `islamic-civil`, `islamic-tbla`, `islamic-umalqura`, `japanese`, `persian`, `roc`, `islamic`, `islamic-rgsa` |
+| `intl.calendar` | `CalendarId`, `IsoDate`, `CalendarDate`, `FromIso`, `ToIso`, `FromEpochDays`, `ToEpochDays`, `ToIsoFromMonthCode` | Bidirectional conversions for all 18 ECMA-402 / Temporal calendars: `iso8601`, `gregory`, `buddhist`, `chinese`, `coptic`, `dangi`, `ethioaa`, `ethiopic`, `hebrew`, `indian`, `islamic-civil`, `islamic-tbla`, `islamic-umalqura`, `japanese`, `persian`, `roc`, `islamic`, `islamic-rgsa` |
 | `intl.datetime` | `DateTimeFormat` (`New`, `FormatEpochMs`, `FormatEpochMsToParts`, `FormatRange`, `FormatRangeToParts`), `DateTimeOptions`, `DateStyle`, `FieldWidth`, `TimeZoneNameStyle` | `dateStyle`/`timeStyle`, component skeletons, all 6 `timeZoneName` forms, `hourCycle`, `fractionalSecondDigits`, reusing [`std.time.tzdata`](../../doc/std/time.md) |
 | `intl.collator` | `Collator` (`New`, `Compare`, `SortKey`), `SortKey`, `CollatorOptions`, `Usage`, `Sensitivity`, `CaseFirst` | UCA 16.0.0 3-level DUCET collation with CLDR tailorings (including `fr-CA` backwards secondary), `ignorePunctuation`, `numeric`, `caseFirst`, and CJK implicit weights |
 
@@ -217,6 +217,31 @@ space. It appears as a separate literal in `FormatToParts`. An existing
 separator stays in place. Locale patterns supply the order and punctuation
 of weekday, month and day. For example, German uses `Donnerstag, 2. April`
 and Japanese uses `4月2日木曜日` for the same long fields.
+
+## Calendar years and leap months
+
+Use `CalendarDate.year` for arithmetic and `era_year` for display. Dates
+before 1868-09-08 use the Gregorian CE or BCE era in the Japanese
+calendar. An ISO year keeps its sign, and ISO year zero is valid. In a
+calendar with one named era, the display year stops at one when the
+arithmetic year goes below it.
+
+In the Persian calendar, year −1 ends just before year 1. Pass a nonzero
+year to `ToEpochDays` or `ToIso`. Their unchecked conversions still treat
+year zero as year 1. The checked month-code conversion
+`ToIsoFromMonthCode` returns `none` for year zero.
+
+For Chinese and Dangi, `month` counts from the start of the year and
+`month_code` identifies the named month. The leap month after `M04` is
+`M04L`. In English its numeric display is `4bis`. The next month displays
+as `5`. The leap marker is part of the month token.
+
+The conversion and formatting tests cover both ends of the signed
+64-bit millisecond range. Persian, Chinese and Dangi use astronomical
+estimates. Beyond 10,000 years from 2000, the calculations continue
+the mean motions and hold the slow corrections at their boundary
+values. This keeps distant dates reversible. It cannot predict actual
+observations that far away.
 
 ## Testing & regenerating data
 

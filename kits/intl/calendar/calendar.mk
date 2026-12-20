@@ -1,5 +1,5 @@
-// Why: ECMA-402 DateTimeFormat and ECMA-262 Temporal require exact,
-// deterministic bidirectional conversions across all 18 canonical Unicode/CLDR
+// Why: ECMA-402 DateTimeFormat and ECMA-262 Temporal need deterministic
+// bidirectional conversions across all 18 canonical Unicode/CLDR
 // calendars without C or ICU dependencies.
 //
 // What: CalendarId (all 18 calendars), ParseCalendarId, IsoDate, CalendarDate,
@@ -9,7 +9,7 @@
 //
 // How: uses Howard Hinnant's proleptic Gregorian civil-from-days / days-from-civil
 // equations for ISO/Unix epoch days (1970-01-01 = 0, R.D. = epoch_days + 719163)
-// and dispatches to exact solar (solar.mk) and lunisolar (lunisolar.mk) engines.
+// and dispatches to the solar (solar.mk) and lunisolar (lunisolar.mk) engines.
 
 /// All 18 ECMA-402 / Temporal calendar identifiers.
 export enum CalendarId {
@@ -118,7 +118,8 @@ export plain view struct CalendarDate {
     export year: i32
     /// Canonical Temporal era identifier (`"ce"`, `"bce"`, `"reiwa"`, `"be"`, `"am"`, `"ah"`, or `""`).
     export era: str
-    /// Year within `era` (positive 1-based; equals `year` for single-era/no-era calendars).
+    /// Year within the era. A single era starts at 1 even when the arithmetic
+    /// year is earlier. With no era this is the signed year.
     export era_year: i32
     /// Index into CLDR `eras` array for `cal.CldrKey()`.
     export era_idx: u8
@@ -144,6 +145,13 @@ export plain view struct CalendarDate {
     export months_in_year: u8
     /// True if this calendar year is a leap year.
     export in_leap_year: bool
+}
+
+// An earlier date can have a nonpositive arithmetic year without a
+// preceding named era. Clamp only the display year, retaining the signed
+// year for arithmetic and round trips.
+EraYear(year: i32): i32 {
+    return if year < 1 { 1 } else { year }
 }
 
 /// Returns true if proleptic Gregorian `year` is a leap year.
@@ -201,7 +209,7 @@ export EpochDaysFromRd(rd: i64): i64 {
 /// Returns day of week (`0 = Sunday .. 6 = Saturday`) for Unix epoch days.
 /// 1970-01-01 (day 0) was Thursday (4).
 export WeekdayFromEpochDays(epoch_days: i64): u8 {
-    var r := (epoch_days + 4) % 7
+    var r := (epoch_days % 7 + 4) % 7
     if r < 0 {
         r += 7
     }
@@ -279,6 +287,9 @@ export ParseMonthCode(mc: str): ?(num: u8, leap: bool) {
 }
 
 /// Converts Unix epoch days into a `CalendarDate` in any of the 18 ECMA-402 calendars.
+/// Pass days in the range of an i64 millisecond timestamp. For Persian,
+/// Chinese and Dangi, dates over 100 centuries from J2000 extrapolate
+/// mean motion with the astronomical corrections held at the boundary.
 export FromEpochDays(cal: CalendarId, epoch_days: i64): CalendarDate {
     return match cal {
         .Iso8601 { FromEpochIso8601(epoch_days) }
@@ -307,7 +318,10 @@ export FromIso(cal: CalendarId, iso: IsoDate): CalendarDate {
     return FromEpochDays(cal, EpochDaysFromIso(iso))
 }
 
-/// Converts `(year, ordinal_month, day)` in `cal` to Unix epoch days.
+/// Converts a valid `(year, ordinal_month, day)` in `cal` to Unix epoch days.
+/// The Persian years on either side of the epoch are -1 and 1. This
+/// unchecked conversion keeps the legacy alias of year 0 for year 1.
+/// ToIsoFromMonthCode rejects year 0 for Persian.
 export ToEpochDays(cal: CalendarId, year: i32, month: u8, day: u8): i64 {
     return match cal {
         .Iso8601 { EpochDaysFromIso(IsoDate(year, month, day)) }
@@ -339,6 +353,9 @@ export ToIso(cal: CalendarId, year: i32, month: u8, day: u8): IsoDate {
 /// Converts `(year, month_code, day)` in `cal` to an `IsoDate`, resolving leap
 /// month codes (`"M05L"` in Hebrew, `"M01L"`..`"M12L"` in Chinese/Dangi).
 export ToIsoFromMonthCode(cal: CalendarId, year: i32, month_code: str, day: u8): ?IsoDate {
+    if cal == CalendarId.Persian && year == 0 {
+        return none
+    }
     mc := ParseMonthCode(month_code) else return none
     return match cal {
         .Hebrew {

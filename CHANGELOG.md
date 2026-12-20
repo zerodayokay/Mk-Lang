@@ -63,6 +63,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- `intl.calendar` skips Persian year zero and keeps signed years separate from era years. `DateTimeFormat` uses Gregorian eras before Meiji, preserves negative ISO years, labels Chinese and Dangi leap months and removes the space left by a dropped day period.
 - `intl` formats Georgian lari symbols and names, separates currency codes from digits and uses localized patterns for long weekdays with a month and day.
 - Digital durations carry subseconds without overflowing, including at the signed limits. `intl.number.DecVal.FromU64` converts the entire unsigned range exactly.
 - `Arena.Rewind` rejects a mark saved before `Reset` or `Trim` even when new allocations reach the same offset. The header, first allocation offset and mark keep their sizes.
