@@ -1,5 +1,5 @@
 // Why: size-constrained binaries that only need en/und + core Unicode rules
-// can embed the <100 KiB BakedMinimal profile instead of the 3.94 MiB full blob.
+// can embed the <100 KiB BakedMinimal profile instead of the 3.95 MiB full blob.
 //
 // What: BakedMinimal.
 //

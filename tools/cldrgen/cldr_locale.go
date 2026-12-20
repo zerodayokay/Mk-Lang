@@ -313,7 +313,7 @@ var coreDispCurrencies = map[string]bool{
 	"TWD": true, "SEK": true, "NOK": true, "DKK": true, "PLN": true, "TRY": true, "ZAR": true, "AED": true,
 	"SAR": true, "ILS": true, "THB": true, "IDR": true, "MYR": true, "PHP": true, "VND": true, "CZK": true,
 	"HUF": true, "RON": true, "UAH": true, "ARS": true, "CLP": true, "COP": true, "PEN": true, "EGP": true,
-	"NGN": true, "PKR": true, "BDT": true, "XXX": true,
+	"NGN": true, "PKR": true, "BDT": true, "GEL": true, "XXX": true,
 }
 
 func parseLocaleCurrencies(r io.Reader, ld *localeData) error {
@@ -628,6 +628,13 @@ func parseLocaleCalendar(r io.Reader, ld *localeData, cldrCal, canon string) err
 			Months struct {
 				Format map[string]map[string]string `json:"format"`
 			} `json:"months"`
+			MonthPatterns struct {
+				Numeric struct {
+					All struct {
+						Leap string `json:"leap"`
+					} `json:"all"`
+				} `json:"numeric"`
+			} `json:"monthPatterns"`
 			Days struct {
 				Format map[string]map[string]string `json:"format"`
 			} `json:"days"`
@@ -709,6 +716,12 @@ func parseLocaleCalendar(r io.Reader, ld *localeData, cldrCal, canon string) err
 			if !strings.Contains(skel, "-alt-") {
 				cd.avail[skel] = pat
 			}
+		}
+		completeWeekdayDate(cd.avail)
+		// '@' cannot begin an LDML skeleton. Keep the numeric leap pattern
+		// alongside these patterns without changing the DATE record layout.
+		if leap := cal.MonthPatterns.Numeric.All.Leap; leap != "" && (canon == "chinese" || canon == "dangi") {
+			cd.avail["@leap"] = leap
 		}
 		for ik, iraw := range cal.DateTimeFormats.IntervalFormats {
 			if ik == "intervalFormatFallback" {

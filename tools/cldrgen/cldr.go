@@ -311,6 +311,9 @@ func loadCLDR(tarGzPath string, wantLocales map[string]bool) (*cldrBundle, error
 		}
 	}
 
+	for _, ld := range b.locData {
+		completeJapaneseEras(ld.cals)
+	}
 	if en := b.locData["en"]; en != nil {
 		und := getLoc("und")
 		if und.num == nil && en.num != nil {

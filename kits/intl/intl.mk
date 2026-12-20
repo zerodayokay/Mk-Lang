@@ -9,7 +9,7 @@
 import blob
 
 /// Returns the full demand-paged CLDR 47 + UCA 16 zero-copy `blob.Provider`
-/// (~3.94 MiB static read-only blob; zero startup cost).
+/// (about 3.95 MiB in read-only storage).
 export BakedFull(): blob.Provider {
     return blob.BakedFull()
 }

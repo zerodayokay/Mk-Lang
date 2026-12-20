@@ -84,7 +84,7 @@ export Main(sys: &System): locale.InvalidLocale|OutOfMemory|WriteError!void {
 
 | Entry point | Size | When to use |
 |---|---|---|
-| `intl.BakedFull()` | ~3.94 MiB static read-only blob | Full CLDR 47 + UCA 16.0.0 coverage; OS demand-pages only touched sections |
+| `intl.BakedFull()` | ~3.95 MiB static read-only blob | Selected CLDR 47 locales and UCA 16.0.0. The OS pages in the sections you use. |
 | `intl.BakedMinimal()` | ~90 KiB static read-only blob | Compact binaries needing core locales with minimal binary footprint |
 | `intl.FromBytes(data)` | Caller-managed (`[]u8`) | Validates and wraps externally loaded or `mmap`'d `.mkcldr` blobs (`blob.InvalidBlob!blob.Provider`) |
 
@@ -210,6 +210,13 @@ accepts the same signed range in each field. In digital output it carries
 subseconds into seconds before applying `fractional_digits`. For example,
 10,000,000,000 seconds and one nanosecond keep all nine fractional places.
 Only the first displayed field carries the sign, including a leading zero.
+
+The full profile includes the Georgian lari symbol and name. With a
+currency code next to a decimal digit, the format can add a nonbreaking
+space. It appears as a separate literal in `FormatToParts`. An existing
+separator stays in place. Locale patterns supply the order and punctuation
+of weekday, month and day. For example, German uses `Donnerstag, 2. April`
+and Japanese uses `4月2日木曜日` for the same long fields.
 
 ## Testing & regenerating data
 

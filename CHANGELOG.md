@@ -63,6 +63,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- `intl` formats Georgian lari symbols and names, separates currency codes from digits and uses localized patterns for long weekdays with a month and day.
 - Digital durations carry subseconds without overflowing, including at the signed limits. `intl.number.DecVal.FromU64` converts the entire unsigned range exactly.
 - `Arena.Rewind` rejects a mark saved before `Reset` or `Trim` even when new allocations reach the same offset. The header, first allocation offset and mark keep their sizes.
 - Libraries start explicitly requested carriers before serving calls. Windows can wake idle carriers even when the other carriers occupy every processor. Library stop waits for dedicated carriers and reports busy until every `runtime.Thread` is joined.
