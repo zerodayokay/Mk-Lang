@@ -4,7 +4,7 @@
 //
 // What: Table (NewTable, Intern, Get) and its constructors (IntType, Ref,
 // Slice, Optional, Array, Record, Fn, Named, ...), the error-set table
-// (ErrorSet, Members, Union, Subset) and the invariant check on interning.
+// (ErrorSet, Members, Union, Subset, CanWidenErrors) and the interning checks.
 //
 // How: a type is encoded to bytes and looked up in one of 64 shards under a
 // read lock; a new one is appended under a mutex, and reads of an existing
@@ -491,4 +491,18 @@ func (t *Table) Subset(a, b ErrorSetID) bool {
 		}
 	}
 	return true
+}
+
+// CanWidenErrors reports whether from can widen to to. The source
+// errors must be a subset of the destination errors. A whole result
+// also keeps its success type.
+func (t *Table) CanWidenErrors(from, to TypeID) bool {
+	a, b := t.Get(from), t.Get(to)
+	switch {
+	case a.Kind == KErrorSet && b.Kind == KErrorSet:
+		return t.Subset(a.Errors, b.Errors)
+	case a.Kind == KErrorUnion && b.Kind == KErrorUnion:
+		return a.Elem == b.Elem && t.Subset(a.Errors, b.Errors)
+	}
+	return false
 }

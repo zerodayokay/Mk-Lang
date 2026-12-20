@@ -52,13 +52,30 @@ TrimSpike(sys: &System): int {
     return peak
 }
 
-// TrimSettled waits (sleeping, so carriers go idle and trim) until the
-// Default class holds at most TrimKeep free slots and every spike slot is
-// free or cold again; false after 4 s.
-TrimSettled(sys: &System): bool {
-    for _ in 0..400 {
+// TrimBeyond takes a batch off the free stack before it puts the
+// slots on the cold stack. The free count alone can reach IdleKeep
+// while the last batch is still in flight.
+TrimReady(free: int, cold: int, keep: int): bool {
+    return free <= keep && free + cold >= TrimTasks
+}
+
+test "RT14-Trim-Quiet waits for slots between the free and cold stacks" {
+    for keep in [rt.TrimKeep, rt.IdleKeep] {
+        cold := TrimTasks - keep
+        Assert(!TrimReady(keep, cold - 1, keep))
+        Assert(!TrimReady(keep + 1, cold - 1, keep))
+        Assert(TrimReady(keep, cold, keep))
+        Assert(TrimReady(keep - 1, cold + 1, keep))
+    }
+}
+
+// Let idle carriers trim until all spike slots are accounted for.
+// The first pass has 4 s. Reaching IdleKeep can take two purge periods,
+// so the quiet check has 6 s.
+TrimSettled(sys: &System, keep: int, attempts: int): bool {
+    for _ in 0..attempts {
         (free, cold, ..) := rt.SlotCounts(rt.ClassDefault)
-        if free <= rt.TrimKeep && free + cold >= TrimTasks {
+        if TrimReady(free, cold, keep) {
             return true
         }
         sys.io.Sleep(core.DurationOf(10_000_000)) else return false
@@ -71,7 +88,7 @@ test "RT14-Trim-Slots after 1,000 tasks of 64 KiB, idle carriers give back the s
     maps0 := IdleScan("/proc/self/maps", 1)
     m1 := TrimSpike(sys)
     maps1 := IdleScan("/proc/self/maps", 1)
-    Assert(TrimSettled(sys))
+    Assert(TrimSettled(sys, rt.TrimKeep, 400))
     m2 := IdleMem()
     maps2 := IdleScan("/proc/self/maps", 1)
     (free, cold, cold_pages) := rt.SlotCounts(rt.ClassDefault)
@@ -97,29 +114,14 @@ test "RT14-Trim-Slots after 1,000 tasks of 64 KiB, idle carriers give back the s
     // The cold slots run tasks again: on Windows each grows from one page
     // through its guard page, as a fresh slot does.
     _ = TrimSpike(sys)
-    Assert(TrimSettled(sys))
-}
-
-// TrimQuiet waits (sleeping, so carriers go idle and trim) until the
-// Default class holds at most rt.IdleKeep free slots; false after 6 s. The
-// pass runs at most once per rt.PurgeDelayNs and trims a class asked for no
-// slot since the pass before, so it takes one to two periods.
-TrimQuiet(sys: &System): bool {
-    for _ in 0..600 {
-        (free, ..) := rt.SlotCounts(rt.ClassDefault)
-        if free <= rt.IdleKeep {
-            return true
-        }
-        sys.io.Sleep(core.DurationOf(10_000_000)) else return false
-    }
-    return false
+    Assert(TrimSettled(sys, rt.TrimKeep, 400))
 }
 
 test "RT14-Trim-Quiet after a burst, a class asked for no slot for a purge period gives back the free slots beyond rt.IdleKeep, which are used again" (sys: &System) {
     m0 := IdleMem()
     _ = TrimSpike(sys)
-    Assert(TrimSettled(sys))
-    Assert(TrimQuiet(sys))
+    Assert(TrimSettled(sys, rt.TrimKeep, 400))
+    Assert(TrimSettled(sys, rt.IdleKeep, 600))
     m2 := IdleMem()
     (free, cold, cold_pages) := rt.SlotCounts(rt.ClassDefault)
     Assert(free <= rt.IdleKeep && free + cold >= TrimTasks)
@@ -133,7 +135,7 @@ test "RT14-Trim-Quiet after a burst, a class asked for no slot for a purge perio
     }
     FNote("quiet trim free and cold slots", i64(free * 10_000 + cold))
     _ = TrimSpike(sys)
-    Assert(TrimSettled(sys))
+    Assert(TrimSettled(sys, rt.TrimKeep, 400))
 }
 
 test "RT14-Trim-Heap after 60 blocks of 1 MiB are freed, idle carriers decommit the empty segments beyond 8, which are used again" (sys: &System) {

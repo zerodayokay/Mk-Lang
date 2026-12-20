@@ -99,7 +99,7 @@ Use `ExecBounded(a, io, max_bytes)` for a small batch with a known reply ceiling
 ```mk
 import redis
 
-export CountHits(client: mut redis.Client, scratch: mut Arena, io: Io, keys: []str): redis.Error!int {
+export CountHits(client: mut redis.Client, scratch: mut Arena, io: Io, keys: []str): redis.ReplyError!int {
     var pipe := client.Pipeline()
     onerr pipe.Discard()
     for key in keys {
@@ -120,7 +120,9 @@ export CountHits(client: mut redis.Client, scratch: mut Arena, io: Io, keys: []s
 }
 ```
 
-Both methods count consumed RESP bytes across the batch. This includes CRLF, bulk payloads, nested values, attributes and skipped pushes. Prefetched bytes for a later command do not count. Individual `Limits` still apply. A negative allowance or fewer than three bytes per command fails with `ReplyLimit` before sending. If the replies exceed the allowance after sending, the client stays dirty. A canceled read, malformed reply or failed allocation during decoding also leaves it dirty. Pool release discards it. Commands may already have run, so check application state before repeating a write.
+`ExecBounded`, `Flush`, `Replies.Next` and `Replies.Close` use the `redis.ReplyError` set, which adds `ReplyLimit` to `redis.Error`. A single oversized frame still gives `FrameTooLarge`.
+
+The allowance counts RESP bytes consumed across the batch. This includes CRLF, bulk payloads, nested values, attributes and skipped pushes. Prefetched bytes for a later command do not count. Individual `Limits` still apply. A negative allowance or fewer than three bytes per command fails with `ReplyLimit` before sending. If the replies exceed the allowance after sending, the client stays dirty. A canceled read, malformed reply or failed allocation during decoding also leaves it dirty. Pool release discards it. Commands may already have run, so check application state before repeating a write.
 
 `Replies.Next` returns `none` after the last command. A Redis null is a value. Server errors also arrive as values, and the typed getters or `Check` report their error kind. `Remaining()` reports the number of outstanding replies in constant time. `Close(io)` reads any remaining replies one at a time under the same limit. It skips command errors. If you need every outcome, call `Next` for each command. A failed close leaves the loan with you. End it with `Discard()`, which performs no I/O. In the example, an early error discards the unread part of the batch.
 
@@ -199,7 +201,7 @@ _ = try lease.Client().Incr(sys.io, "hits")
 | **Streams & Lua** | `XAdd`, `XAddOpts`, `XRange`, `XRead`, `XReadOpts`, `XLen`, `XGroupCreate`, `XReadGroup`, `XAck`, `StreamEntry`, `StreamResult`, `StreamPos`, `ScriptSha1`, `Eval`, `EvalSha`, `ScriptLoad`, `EvalOrLoad` |
 | **Pipeline, Tx & Pub/Sub** | `Pipeline` (`Client.Pipeline`, `Cmd`, `Get`, `Set`, `Incr`, ..., `Len`, `Bytes`, `Exec`, `ExecBounded`, `Flush`, `Discard`), `Replies` (`Remaining`, `Next`, `Close`, `Discard`), `Tx` (`Watch`, `Unwatch`, `Multi`, `Exec`, `Discard`, `DiscardOrIgnore`), `PubSub` (`IntoPubSub`, `ConnectPubSub`, `ConnectPubSubUrl`, `Subscribe`, `PSubscribe`, `SSubscribe`, `Unsubscribe`, `PUnsubscribe`, `SUnsubscribe`, `Ping`, `NextEvent`, `PubSubEvent`), `Publish`, `PublishBytes`, `SPublish` |
 | **Pooling** | `Pool`, `PooledConn`, `PoolStats`, `OpenPool`, `OpenPoolUrl`, `Pool.{New,Acquire,TryAcquire,Stats,Close}`, `PooledConn.{Client,Release,Discard}` |
-| **Errors & Helpers** | `Error`, `RedisError`, `ErrorText`, `ServerError`, `WrongType`, `NoAuth`, `BusyGroup`, `NoScript`, `ProtocolError`, `FrameTooLarge`, `NestingTooDeep`, `UnexpectedReply`, `DirtyConn`, `PoolClosed`, `PoolExhausted`, `InvalidUrl`, `ErrorKind`, `ErrorMessage`, `IsWrongType`, `IsNoAuth`, `IsNoScript`, `IsBusyGroup`, `IsTransient` |
+| **Errors & Helpers** | `Error`, `RedisError`, `ReplyError`, `ReplyLimit`, `ErrorText`, `ServerError`, `WrongType`, `NoAuth`, `BusyGroup`, `NoScript`, `ProtocolError`, `FrameTooLarge`, `NestingTooDeep`, `UnexpectedReply`, `DirtyConn`, `PoolClosed`, `PoolExhausted`, `InvalidUrl`, `ErrorKind`, `ErrorMessage`, `IsWrongType`, `IsNoAuth`, `IsNoScript`, `IsBusyGroup`, `IsTransient` |
 
 ## Testing
 

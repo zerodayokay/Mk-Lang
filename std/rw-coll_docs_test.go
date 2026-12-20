@@ -95,6 +95,13 @@ func TestRwColl_ReleaseBoundDocsNameE0701(t *testing.T) {
 		if !strings.Contains(doc, "E0701") {
 			t.Errorf("%s: %s.%s's doc does not name E0701:\n%s", at, r.owner, r.method, doc)
 		}
+		if r.owner == "HeapBTree" && (r.method == "Set" || r.method == "Ensure") {
+			// Replace hands back the previous value but still drops
+			// the incoming key. An unconditional hint is wrong for K.
+			if !strings.Contains(doc, "Replace") || !strings.Contains(doc, "only V") {
+				t.Errorf("%s: %s.%s needs separate remedies for K and V:\n%s", at, r.owner, r.method, doc)
+			}
+		}
 		if code8.MatchString(doc) {
 			t.Errorf("%s: %s.%s's doc promises the code 8 panic the bound replaced:\n%s", at, r.owner, r.method, doc)
 		}

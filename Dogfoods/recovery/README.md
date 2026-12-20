@@ -18,6 +18,13 @@ Invalid arguments exit 2. An overdraft or self-transfer exits 3. An
 unexpected storage error or failed invariant exits 1. Worker seeds range
 from 1 to 1,000,000 and rounds from 1 to 1,024.
 
+Two producers can prepare requests at once. Each returns its linear
+permit before waiting for space in the three-item queue, even if the
+preparation was cancelled. After joining the workers, the writer takes
+both permits together without waiting and checks that no third one exists.
+The `cancel` case checks that a cancelled two-permit wait leaves the
+single available permit reusable.
+
 ## Storage and trust
 
 The writer locks the journal, verifies its length, appends a 24-byte
@@ -75,9 +82,9 @@ Chan[T].Recv(&self, io: Io): Canceled|Closed!T
 Chan[T].Close(&self)
 Chan[T].Free(self, a: &Alloc)
 Semaphore.New(permits: int): Semaphore
-Semaphore.Acquire(&self, io: Io, n: int): Canceled!void
-Semaphore.TryAcquire(&self, n: int): bool
-Semaphore.Release(&self, n: int)
+Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self
+Semaphore.TryAcquirePermit(&self, n: int): ?Permit from self
+Permit.Release(self)
 // std.atomic
 AtomicInt.New(n: i64): AtomicInt
 AtomicInt.Add(&self, n: i64): i64

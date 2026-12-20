@@ -267,7 +267,8 @@ TapeOp(op: u32): bool {
         op == core.IoOpAbsolute || op == core.IoOpCopy || op == core.IoOpSockOpt || op == core.IoOpShutdown ||
         op == core.IoOpIsTerminal || op == core.IoOpTermSize || op == core.IoOpTimeZone ||
         op == core.IoOpDataSync || op == core.IoOpDirOpenAt || op == core.IoOpRemoveAt || op == core.IoOpListen ||
-        op == core.IoOpUdpConnect || op == core.IoOpTryRecvFrom || op == core.IoOpDirSync || op == core.IoOpRealPath
+        op == core.IoOpUdpConnect || op == core.IoOpTryRecvFrom || op == core.IoOpDirSync || op == core.IoOpRealPath ||
+        op == core.IoOpPathStyle
 }
 
 // CountOp: op's value is the count of out bytes it wrote.

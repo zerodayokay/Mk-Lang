@@ -59,10 +59,10 @@ export view struct Node {
     votes: coll.Bitset
     next: [MaxNodes]i64
     matched: [MaxNodes]i64
-    timers: coll.PriorityQueue[Timer]
-    // a timer whose gen is older than its kind's gen was cancelled
-    election_gen: i64
-    heartbeat_gen: i64
+    // All roles have an election deadline. Only leaders use heartbeat_at,
+    // and every new leader sets it before returning to the driver.
+    election_at: i64
+    heartbeat_at: i64
     rng: math.Rng
     kv: [MaxKeys]i64
     sessions: [MaxClients]Session
@@ -72,13 +72,19 @@ export view struct Node {
 }
 
 /// A follower in term 0 with an empty log, its election timer armed from
-/// now. Fails with OutOfMemory when a cannot hold its log, vote set or
-/// timers. O(1); allocates in a.
-export Node.New(a: &Arena, id: int, size: int, params: Params, seed: u64, now: i64): OutOfMemory!Node from a {
+/// now. Fails with OutOfMemory when a cannot hold the vote set. O(1).
+export Node.New(
+    a: &Arena,
+    id: int,
+    size: int,
+    params: Params,
+    seed: u64,
+    now: i64,
+): OutOfMemory!Node from a {
     var n := Node(
-        id: id,
-        size: size,
-        params: params,
+        id,
+        size,
+        params,
         term: 0,
         voted_for: -1,
         role: Role.Follower,
@@ -89,16 +95,15 @@ export Node.New(a: &Arena, id: int, size: int, params: Params, seed: u64, now: i
         votes: try coll.Bitset.New(a, MaxNodes),
         next: [1; MaxNodes],
         matched: [0; MaxNodes],
-        timers: coll.PriorityQueue[Timer].New(a),
-        election_gen: 0,
-        heartbeat_gen: 0,
+        election_at: 0,
+        heartbeat_at: 0,
         rng: math.Rng.New(seed),
         kv: [0; MaxKeys],
         sessions: [NoSession; MaxClients],
         elections: 0,
         dirty: false,
     )
-    try n.ResetElection(now)
+    n.ResetElection(now)
     return n
 }
 
@@ -176,43 +181,34 @@ Node.Majority(&self): int {
 
 /// Runs every timer due at now: an election timeout starts an election
 /// (a leader only rearms it), and a leader's heartbeat sends Append to
-/// every peer. Fails with OutOfMemory when a queue cannot grow. O(timers
-/// due + peers).
+/// every peer. Fails with OutOfMemory when the log or outbox cannot grow.
+/// Checks two deadlines and sends at most one message per peer.
 export Node.Tick(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], now: i64): OutOfMemory!void {
-    for self.timers.Len() > 0 {
-        due := self.timers.Peek() else {
-            return
+    // Both can fall due together only on a leader. Rearming the election
+    // does not change the heartbeat. Each new deadline runs from now.
+    if now >= self.election_at {
+        if self.role == Role.Leader {
+            self.ResetElection(now)
+        } else {
+            try self.StartElection(a, out, now)
         }
-        if due.at > now {
-            return
-        }
-        t := self.timers.Pop() else {
-            return
-        }
-        match t.kind {
-            .Election {
-                if t.generation == self.election_gen {
-                    if self.role == Role.Leader {
-                        try self.ResetElection(now)
-                    } else {
-                        try self.StartElection(a, out, now)
-                    }
-                }
-            }
-            .Heartbeat {
-                if t.generation == self.heartbeat_gen && self.role == Role.Leader {
-                    try self.Broadcast(a, out)
-                    try self.ScheduleHeartbeat(now)
-                }
-            }
-        }
+    }
+    if self.role == Role.Leader && now >= self.heartbeat_at {
+        try self.Broadcast(a, out)
+        self.heartbeat_at = now + self.params.heartbeat
     }
 }
 
 /// Handles one message received at now. A message of a later term makes
 /// the node a follower of that term first (Raft section 5.1). Fails with
 /// OutOfMemory when the log or a queue cannot grow. O(batch + peers).
-export Node.Handle(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], m: &Msg, now: i64): OutOfMemory!void {
+export Node.Handle(
+    mut self,
+    a: &Alloc,
+    out: mut coll.HeapDeque[Msg],
+    m: &Msg,
+    now: i64,
+): OutOfMemory!void {
     if m.kind != Kind.Request && m.kind != Kind.Reply && m.term > self.term {
         self.term = m.term
         self.voted_for = -1
@@ -242,22 +238,12 @@ export Node.Handle(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], m: &Msg, n
 }
 
 Node.StepDown(mut self) {
-    if self.role == Role.Leader {
-        self.heartbeat_gen += 1
-    }
     self.role = Role.Follower
 }
 
-Node.ResetElection(mut self, now: i64): OutOfMemory!void {
-    self.election_gen += 1
+Node.ResetElection(mut self, now: i64) {
     spread := self.rng.Below(Cast[u64](self.params.election_spread))
-    at := now + self.params.election_min + Cast[i64](spread)
-    try self.timers.Push(Timer(at: at, kind: TimerKind.Election, generation: self.election_gen))
-}
-
-Node.ScheduleHeartbeat(mut self, now: i64): OutOfMemory!void {
-    at := now + self.params.heartbeat
-    try self.timers.Push(Timer(at: at, kind: TimerKind.Heartbeat, generation: self.heartbeat_gen))
+    self.election_at = now + self.params.election_min + Cast[i64](spread)
 }
 
 Node.StartElection(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], now: i64): OutOfMemory!void {
@@ -271,7 +257,7 @@ Node.StartElection(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], now: i64):
         self.votes.Remove(p)
     }
     self.votes.Set(self.id)
-    try self.ResetElection(now)
+    self.ResetElection(now)
     if self.votes.Count() >= self.Majority() {
         try self.BecomeLeader(a, out, now)
         return
@@ -296,21 +282,36 @@ Node.UpToDate(&self, last_term: i64, last_index: i64): bool {
     return last_term > my_term || (last_term == my_term && last_index >= mine)
 }
 
-Node.OnVote(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], m: &Msg, now: i64): OutOfMemory!void {
+Node.OnVote(
+    mut self,
+    a: &Alloc,
+    out: mut coll.HeapDeque[Msg],
+    m: &Msg,
+    now: i64,
+): OutOfMemory!void {
     from := int(m.from)
     var granted := false
-    if m.term == self.term && (self.voted_for == -1 || self.voted_for == from) && self.UpToDate(m.last_term, m.last_index) {
+    if m.term == self.term && (self.voted_for == -1 || self.voted_for == from) && self.UpToDate(
+        m.last_term,
+        m.last_index,
+    ) {
         granted = true
         self.voted_for = from
         self.dirty = true
-        try self.ResetElection(now)
+        self.ResetElection(now)
     }
     var r := Msg.New(Kind.VoteReply, self.id, from, self.term)
     r.ok = granted
     try out.Push(a, r)
 }
 
-Node.OnVoteReply(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], m: &Msg, now: i64): OutOfMemory!void {
+Node.OnVoteReply(
+    mut self,
+    a: &Alloc,
+    out: mut coll.HeapDeque[Msg],
+    m: &Msg,
+    now: i64,
+): OutOfMemory!void {
     from := int(m.from)
     // a duplicated reply counts once
     if self.role != Role.Candidate || m.term != self.term || !m.ok || self.votes.Has(from) {
@@ -335,9 +336,8 @@ Node.BecomeLeader(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], now: i64): 
     try self.log.Push(Entry(term: self.term, cmd: NoCommand))
     self.dirty = true
     self.matched[self.id] = self.LastIndex()
-    self.heartbeat_gen += 1
     try self.Broadcast(a, out)
-    try self.ScheduleHeartbeat(now)
+    self.heartbeat_at = now + self.params.heartbeat
     try self.AdvanceCommit(a, out)
 }
 
@@ -364,7 +364,13 @@ Node.SendAppend(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], p: int): OutO
     try out.Push(a, m)
 }
 
-Node.OnAppend(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], m: &Msg, now: i64): OutOfMemory!void {
+Node.OnAppend(
+    mut self,
+    a: &Alloc,
+    out: mut coll.HeapDeque[Msg],
+    m: &Msg,
+    now: i64,
+): OutOfMemory!void {
     var r := Msg.New(Kind.AppendReply, self.id, int(m.from), self.term)
     if m.term < self.term {
         try out.Push(a, r)
@@ -372,7 +378,7 @@ Node.OnAppend(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], m: &Msg, now: i
     }
     self.StepDown()
     self.leader = int(m.from)
-    try self.ResetElection(now)
+    self.ResetElection(now)
     if m.prev_index > self.LastIndex() || self.TermAt(m.prev_index) != m.prev_term {
         r.match_index = math.Min(self.LastIndex(), m.prev_index - 1)
         try out.Push(a, r)
@@ -499,7 +505,13 @@ Node.Execute(mut self, cmd: Command): Session {
     return s
 }
 
-Node.Answer(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], cmd: Command, s: Session): OutOfMemory!void {
+Node.Answer(
+    mut self,
+    a: &Alloc,
+    out: mut coll.HeapDeque[Msg],
+    cmd: Command,
+    s: Session,
+): OutOfMemory!void {
     if cmd.seq != s.seq {
         return
     }
@@ -536,7 +548,7 @@ Node.OnRequest(mut self, a: &Alloc, out: mut coll.HeapDeque[Msg], m: &Msg): OutO
     if self.Pending(cmd) {
         return
     }
-    try self.log.Push(Entry(term: self.term, cmd: cmd))
+    try self.log.Push(Entry(term: self.term, cmd))
     self.dirty = true
     self.matched[self.id] = self.LastIndex()
     try self.Broadcast(a, out)

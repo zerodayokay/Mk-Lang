@@ -178,6 +178,18 @@ DirSyncJob(a: *core.IoCallArgs) {
     Set(a, sys.SyncDir(In(a)))
 }
 
+/// PathStyle returns the path rules of the file system behind io, one
+/// of core's IoPath* values. Inline, O(1), no allocation or OS access.
+export PathStyle(io: Io): core.IoResult {
+    var a := CallOf(core.IoOpPathStyle, core.IoRouteInline, 0, PathStyleJob)
+    return Run(io, mut a)
+}
+
+PathStyleJob(a: *core.IoCallArgs) {
+    style := if Target.os == core.Os.Windows { core.IoPathWindows } else { core.IoPathPosix }
+    Set(a, sys.OsResult(value: style, err: core.SysErr.None, os: 0))
+}
+
 /// FileLock takes the whole-file advisory lock of h, shared or exclusive.
 /// With once, one try: value 1 taken, 0 another holder has it; not a
 /// cancellation point. Without once, value 1 once taken, holding no thread

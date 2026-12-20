@@ -32,7 +32,7 @@ export Main(sys: &System): int {
 }
 
 // Parses the command line, then searches standard input or the paths it names.
-Grep(sys: &System, out: mut Writer, err: mut Writer): WriteError|OutOfMemory!int {
+Grep(sys: &System, out: mut Writer, err: mut Writer): WriteError|OutOfMemory|Canceled!int {
     // the file list lives in an arena of Main's own: with sys.arena in its
     // place, storing into the list is refused as a store into `*sys`
     var arena := try Arena.New(sys.heap)
@@ -42,7 +42,11 @@ Grep(sys: &System, out: mut Writer, err: mut Writer): WriteError|OutOfMemory!int
         match e {
             UnknownShort(arg, at) {
                 word := sys.args[1 + arg]
-                try Print(err, "mgrep: unknown option -{c} in {word}\n", (c: word[at..at + 1], word))
+                try Print(
+                    err,
+                    "mgrep: unknown option -{c} in {word}\n",
+                    (c: word[at..at + 1], word),
+                )
                 try err.Str("try mgrep --help\n")
                 return Trouble
             }
@@ -88,7 +92,12 @@ Grep(sys: &System, out: mut Writer, err: mut Writer): WriteError|OutOfMemory!int
         try Problem(err, e)
         return Trouble
     }
-    spec := search.Spec(patterns: patterns[..], fixed: opts.fixed_strings, fold: opts.ignore_case, word: opts.word_regexp)
+    spec := search.Spec(
+        patterns: patterns[..],
+        fixed: opts.fixed_strings,
+        fold: opts.ignore_case,
+        word: opts.word_regexp,
+    )
     m := search.Compile(a, &spec) else e {
         try BadPattern(err, &opts, patterns[..], e)
         return Trouble
@@ -97,16 +106,20 @@ Grep(sys: &System, out: mut Writer, err: mut Writer): WriteError|OutOfMemory!int
         return NoMatch
     }
     if paths.Len() == 1 && paths[0] == "-" {
-        plain := Configure(&opts, opts.with_filename) else {
-            return Trouble
-        }
+        plain := Configure(&opts, opts.with_filename) else return Trouble
         return try SearchStdin(a, sys, &m, &plain, out, err)
     }
     here := ["."]
     roots := if paths.Len() == 0 { here[..] } else { paths }
     one := [opts.glob else { "" }]
     globs := if opts.glob.IsSome() { one[..] } else { one[..0] }
-    filter := walk.Filter(hidden: opts.hidden, globs: globs, max_depth: opts.max_depth else { -1 }, max_size: Cast[i64](opts.max_filesize else { -1 }), separator: opts.path_separator else { "" })
+    filter := walk.Filter(
+        hidden: opts.hidden,
+        globs,
+        max_depth: opts.max_depth else { -1 },
+        max_size: Cast[i64](opts.max_filesize else { -1 }),
+        separator: opts.path_separator else { "" },
+    )
     // the roots are copied into the arena, so `files` holds no loan of `*sys`
     var owned := List[str].New(a)
     for root in roots {
@@ -116,9 +129,7 @@ Grep(sys: &System, out: mut Writer, err: mut Writer): WriteError|OutOfMemory!int
     problems := try walk.Walk(a, sys.io, owned[..], &filter, mut files, err)
     // one file named alone prints no file names, as grep does
     alone := roots.Len() == 1 && files.Len() == 1 && files[0].path == roots[0]
-    cfg := Configure(&opts, !alone) else {
-        return Trouble
-    }
+    cfg := Configure(&opts, !alone) else return Trouble
     totals := try work.Run(a, sys.heap, sys.io, files[..], &m, &cfg, &tune, out, err)
     return Status(&cfg, problems + totals.failed, totals.matched_lines)
 }
@@ -132,7 +143,15 @@ Status(cfg: &search.Config, problems: int, matched: int): int {
 }
 
 /// The options whose values must not be negative, as they are spelled.
-const Names: []str = ["--context", "--before-context", "--after-context", "--max-count", "--group", "--threads", "--max-open"]
+const Names: []str = [
+    "--context",
+    "--before-context",
+    "--after-context",
+    "--max-count",
+    "--group",
+    "--threads",
+    "--max-open",
+]
 
 /// An option whose value is out of range; `option` indexes Names.
 error OutOfRange(option: int)
@@ -179,10 +198,10 @@ Configure(opts: &Options, names: bool): OptionError!search.Config {
         column: opts.column,
         heading: opts.heading,
         with_filename: !opts.no_filename && (opts.with_filename || opts.heading || names),
-        color: color,
+        color,
         before: if before > 0 { before } else { context },
         after: if after > 0 { after } else { context },
-        max_count: max_count,
+        max_count,
         replace: opts.replace,
         group: opts.group,
         quiet: opts.quiet,
@@ -192,7 +211,7 @@ Configure(opts: &Options, names: bool): OptionError!search.Config {
 NonNegative(v: ?int, option: int): OutOfRange!int {
     n := v else { 0 }
     if n < 0 {
-        fail OutOfRange(option: option)
+        fail OutOfRange(option)
     }
     return n
 }
@@ -207,7 +226,7 @@ Tune(opts: &Options): OutOfRange!work.Tuning {
     if max_open < 1 {
         fail OutOfRange(option: 6)
     }
-    return work.Tuning(threads: threads, max_open: max_open, binary: opts.binary, stats: opts.stats)
+    return work.Tuning(threads, max_open, binary: opts.binary, stats: opts.stats)
 }
 
 // Says which argument a parse error is about, in the words the user typed.

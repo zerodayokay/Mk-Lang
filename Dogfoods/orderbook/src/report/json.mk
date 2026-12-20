@@ -109,9 +109,7 @@ export Emit[T: json.Json](w: mut Writer, x: &T): WriteError!void {
 
 /// A price as text, or none.
 export Opt(a: &Arena, p: ?i64): OutOfMemory!?str from a {
-    v := p else {
-        return none
-    }
+    v := p else return none
     return some(try book.PriceText(a, v))
 }
 
@@ -133,7 +131,7 @@ export FillsJson(a: &Arena, xs: []book.Fill): OutOfMemory!List[FillJson] from a 
             ts: f.ts,
             taker: try a.Fmt("{id}", (id: f.taker)),
             maker: try a.Fmt("{id}", (id: f.maker)),
-            side: side,
+            side,
             price: try book.PriceText(a, f.price),
             qty: f.qty,
         ))
@@ -158,13 +156,22 @@ export BarsJson(a: &Arena, xs: []stats.Bar): OutOfMemory!List[BarJson] from a {
 }
 
 /// Accounts for the report, at most `limit`.
-export AccountsJson(a: &Arena, xs: []stats.AccountRow, limit: int): OutOfMemory!List[AccountJson] from a {
+export AccountsJson(
+    a: &Arena,
+    xs: []stats.AccountRow,
+    limit: int,
+): OutOfMemory!List[AccountJson] from a {
     var out := List[AccountJson].New(a)
     for i, r in xs {
         if i == limit {
             break
         }
-        try out.Push(AccountJson(account: i64(r.account), bought: r.bought, sold: r.sold, fills: r.fills))
+        try out.Push(AccountJson(
+            account: i64(r.account),
+            bought: r.bought,
+            sold: r.sold,
+            fills: r.fills,
+        ))
     }
     return out
 }

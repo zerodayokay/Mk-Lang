@@ -51,9 +51,7 @@ export ParseRecord(r: &csv.Record): Error!?book.Command {
     count := r.Len()
     var cols: [7]str = [""; 7]
     for i in 0..count {
-        f := r.Field(i) else {
-            fail BadField(line: n, field: i + 1)
-        }
+        f := r.Field(i) else fail BadField(line: n, field: i + 1)
         if i == 0 && f.Trim().StartsWith("#") {
             return none
         }
@@ -86,27 +84,27 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
         _ { fail BadRecord(line: n) }
     }
     if count != want {
-        fail FieldCount(line: n, want: want, got: count)
+        fail FieldCount(line: n, want, got: count)
     }
     ts := try Int(cols[1], n, 2)
     if kind == "X" {
-        return some(book.Command.Bust(ts: ts))
+        return some(book.Command.Bust(ts))
     }
     if kind == "H" || kind == "R" {
         account := try Account(cols[2], n, 3)
         return some(if kind == "H" { book.Command.Halt(
-            ts: ts,
-            account: account,
-        ) } else { book.Command.Resume(ts: ts, account: account) })
+            ts,
+            account,
+        ) } else { book.Command.Resume(ts, account) })
     }
     id := try Id(cols[2], n, 3)
     if kind == "C" {
-        return some(book.Command.Cancel(ts: ts, id: id))
+        return some(book.Command.Cancel(ts, id))
     }
     if kind == "A" {
         qty := try Int(cols[3], n, 4)
         price := try Price(cols[4], n, 5)
-        return some(book.Command.Amend(ts: ts, id: id, qty: qty, price: price))
+        return some(book.Command.Amend(ts, id, qty, price))
     }
     side := match cols[3] {
         "B" { book.Side.Buy }
@@ -117,33 +115,33 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
     cmd := match kind {
         "N" {
             book.Command.Add(
-                ts: ts,
-                id: id,
-                side: side,
+                ts,
+                id,
+                side,
                 kind: book.Kind.Limit,
-                qty: qty,
+                qty,
                 price: try Price(cols[5], n, 6),
                 stop: 0,
             )
         }
         "M" {
             book.Command.Add(
-                ts: ts,
-                id: id,
-                side: side,
+                ts,
+                id,
+                side,
                 kind: book.Kind.Market,
-                qty: qty,
+                qty,
                 price: 0,
                 stop: 0,
             )
         }
         "S" {
             book.Command.Add(
-                ts: ts,
-                id: id,
-                side: side,
+                ts,
+                id,
+                side,
                 kind: book.Kind.Stop,
-                qty: qty,
+                qty,
                 price: 0,
                 stop: try Price(cols[5], n, 6),
             )
@@ -151,13 +149,13 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
         _ {
             stop := try Price(cols[5], n, 6)
             book.Command.Add(
-                ts: ts,
-                id: id,
-                side: side,
+                ts,
+                id,
+                side,
                 kind: book.Kind.StopLimit,
-                qty: qty,
+                qty,
                 price: try Price(cols[6], n, 7),
-                stop: stop,
+                stop,
             )
         }
     }
@@ -166,28 +164,24 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
 
 /// A decimal integer field.
 Int(s: str, line: int, field: int): BadField!i64 {
-    return s.ParseInt() else {
-        fail BadField(line: line, field: field)
-    }
+    return s.ParseInt() else fail BadField(line, field)
 }
 
 /// An account number: a decimal from 0 to 2^32 - 1.
 Account(s: str, line: int, field: int): BadField!u32 {
     n := try Int(s, line, field)
     if n < 0 || n > 0xffffffff {
-        fail BadField(line: line, field: field)
+        fail BadField(line, field)
     }
     return Cast[u32](n)
 }
 
 /// A client id, `account/serial`.
 export Id(s: str, line: int, field: int): BadField!book.ClientId {
-    slash := s.Find("/") else {
-        fail BadField(line: line, field: field)
-    }
+    slash := s.Find("/") else fail BadField(line, field)
     account := try Account(s[..slash], line, field)
     serial := try Account(s[slash + 1..], line, field)
-    return book.ClientId(account: account, serial: serial)
+    return book.ClientId(account, serial)
 }
 
 /// Parses an unsigned price with up to 15 whole digits and two fractional

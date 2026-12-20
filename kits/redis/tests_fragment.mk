@@ -154,7 +154,7 @@ test "Redis-Fragments budget includes skipped pushes, attributes and payload ter
         rx.left = limit
         reply := ReadNonPushOverRef(alloc, sys.arena, sys.io, tr, mut rx) else e {
             Assert(limit < need)
-            match e {
+            match rx.ReplyFailure(e) {
                 ReplyLimit {}
                 _ { Assert(false) }
             }
@@ -177,7 +177,7 @@ test "Redis-Fragments exhausted allowance stops before fetching another reply" (
     defer rx.Free(alloc)
     rx.left = 0
     _ = ReadNonPushOverRef(alloc, sys.arena, sys.io, tr, mut rx) else e {
-        match e {
+        match rx.ReplyFailure(e) {
             ReplyLimit {
                 Assert(sent.Load() == 0)
                 return

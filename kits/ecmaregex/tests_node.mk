@@ -15,6 +15,7 @@
 // nor y is set (without them Node ignores lastIndex; the engine always
 // searches from the start index), and matchAll for every match.
 
+import std.fs
 import std.proc
 import std.testing
 import std.text.wtf8
@@ -61,6 +62,7 @@ const NodeOracleJs = """
       try {
         vm.runInNewContext('re.lastIndex = last; out = all ? [...s.matchAll(re)] : [re.exec(s)];', ctx, { timeout: 2000 });
       } catch (e) {
+        if (e.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw e;
         lines.push('/timeout');
         continue;
       }
@@ -321,16 +323,16 @@ NodeJsonUnits(t: mut Text, a: &Arena, units: []u16): OutOfMemory!void {
     try t.Push("]")
 }
 
-// NodeFuzz is the fuzz target. data[0] picks the flags, data[1] the mode
+// NodeTrial runs one comparison. data[0] picks the flags, data[1] the mode
 // (bit 0: every match) and the start index (the rest, mod 8); the bytes up
 // to the first 0xFF pick pattern tokens (parentheses balanced), the bytes
 // after it subject tokens. The engine's result must equal Node's; a case
 // the engine stops on its step budget, or Node on its timeout, is skipped,
 // and so is every case when node is not on PATH.
-NodeFuzz(sys: &System, data: []u8) {
+NodeTrial(sys: &System, data: []u8, executable: str): str {
     a := sys.arena
     if data.Len() < 2 {
-        return
+        return "short"
     }
     all := (data[1] & 1) != 0
     var flags := NodeFlagSets[int(data[0]) % NodeFlagSets.Len()]
@@ -394,10 +396,17 @@ NodeFuzz(sys: &System, data: []u8) {
     ) else { Panic("out of memory") }
     js.Push(tail) else { Panic("out of memory") }
     js.Push("}]") else { Panic("out of memory") }
-    args := ["node", "-e", NodeOracleJs]
-    r := proc.Run(a, sys.io, &args, js.Done().AsBytes(), 1 << 16) else return
+    args := [executable, "-e", NodeOracleJs]
+    r := proc.Run(a, sys.io, &args, js.Done().AsBytes(), 1 << 16) else e {
+        match e {
+            proc.NotFound { return "missing" }
+            proc.Unsupported { return "unsupported" }
+            OutOfMemory { Panic("out of memory") }
+            _ { return "process" }
+        }
+    }
     if r.code != 0 {
-        return
+        return "exit"
     }
     line := str.From(r.stdout) else { Panic("node wrote no UTF-8") }
     body := line.Trim()
@@ -405,11 +414,11 @@ NodeFuzz(sys: &System, data: []u8) {
     names := body[0..slash]
     want := body[slash + 1..]
     if want == "timeout" {
-        return
+        return "timeout"
     }
     got := NodeResult(a, pat, flags, subject, last, all, names) else { Panic("out of memory") }
     if got == "budget" {
-        return
+        return "budget"
     }
     if got != want {
         sys.Print(
@@ -418,8 +427,35 @@ NodeFuzz(sys: &System, data: []u8) {
         ) else {}
     }
     Assert(got == want)
+    return if got == "syntax" { "syntax" } else { "compared" }
+}
+
+// Log completed callbacks as they return. The driver can end a mutation
+// loop before FuzzSys returns, including in the middle of a Node call.
+// A partial last line is not a completed record.
+NodeFuzz(sys: &System, data: []u8) {
+    outcome := NodeTrial(sys, data, "node")
+    if mode := sys.Env("MK_TESTING_FUZZ") {
+        if mode == "run" {
+            sys.Print("node {outcome}\n", (outcome)).Must()
+        }
+    }
+    path := sys.Env("MK_ECMAREGEX_REPORT") else return
+    if path.Len() == 0 {
+        return
+    }
+    line := sys.arena.Fmt("{outcome}\n", (outcome)).Must()
+    var f := fs.OpenWith(sys.io, path, fs.Append).Must()
+    f.WriteAll(sys.io, line.AsBytes()).Must()
+    f.Close(sys.io).Must()
 }
 
 test "fuzz_ecmaregex_node" (sys: &System) {
     testing.FuzzSys(sys, NodeFuzz)
+}
+
+test "Node trials distinguish short inputs and missing executables" (sys: &System) {
+    missing := "mk-ecmaregex-absent-node-for-test"
+    Assert(NodeTrial(sys, b"", missing) == "short")
+    Assert(NodeTrial(sys, b"aa", missing) == "missing")
 }

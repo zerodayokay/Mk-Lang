@@ -1,7 +1,8 @@
 // Why: a limit on streams per connection still lets independent connections
 // occupy many handlers. Limit active forwards across all of them.
 //
-// What: Budget holds a shared admission gate and application payload counts.
+// What: Budget holds the shared gate and counts. Admission owns one
+// handler's permit and tracks its share of the retained bytes.
 //
 // How: acquire one permit before sending to the origin. Keep the permit until
 // the handler returns. Count the request body and copies made by Response.Body
@@ -13,6 +14,12 @@ import std.sync
 struct Budget {
     permits: sync.Semaphore
     usage: Mutex[PayloadUsage]
+}
+
+linear struct Admission {
+    permit: sync.Permit
+    usage: &Mutex[PayloadUsage]
+    retained: int
 }
 
 struct PayloadUsage {
@@ -28,8 +35,8 @@ NewBudget(): Budget {
     )
 }
 
-Budget.Start(&self, io: Io, request_bytes: int): Canceled!void {
-    try self.permits.Acquire(io, 1)
+Budget.Start(&self, io: Io, request_bytes: int): Canceled!Admission from self {
+    permit := try self.permits.AcquirePermit(io, 1)
     var g := self.usage.Lock(io.NoCancel()).Must()
     u := g.Mut()
     u.active += 1
@@ -38,9 +45,11 @@ Budget.Start(&self, io: Io, request_bytes: int): Canceled!void {
         u.peak_bytes = u.bytes
     }
     g.Unlock()
+    return Admission(permit, usage: &self.usage, retained: request_bytes)
 }
 
-Budget.RecordCopy(&self, io: Io, n: int) {
+Admission.RecordCopy(mut self, io: Io, n: int) {
+    self.retained += n
     var g := self.usage.Lock(io.NoCancel()).Must()
     u := g.Mut()
     u.bytes += n
@@ -50,13 +59,14 @@ Budget.RecordCopy(&self, io: Io, n: int) {
     g.Unlock()
 }
 
-Budget.Finish(&self, io: Io, retained_bytes: int) {
-    var g := self.usage.Lock(io.NoCancel()).Must()
+Admission.Finish(self, io: Io) {
+    Admission(permit, usage, retained) := self
+    var g := usage.Lock(io.NoCancel()).Must()
     u := g.Mut()
     u.active -= 1
-    u.bytes -= retained_bytes
+    u.bytes -= retained
     g.Unlock()
-    self.permits.Release(1)
+    permit.Release()
 }
 
 Budget.Read(&self, io: Io): PayloadUsage {

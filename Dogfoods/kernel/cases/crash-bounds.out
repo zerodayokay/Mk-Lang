@@ -8,4 +8,4 @@ type help for the commands
 > crash bounds
 
 panic: bounds (code 2)
-  at src/shell/crash.mk:23:47
+  at src/shell/crash.mk:26:47

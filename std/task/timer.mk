@@ -370,8 +370,8 @@ FireAll(c: *Carrier): bool {
 // step's share of the timer steal, so a heap whose carrier runs a task that
 // never suspends is served within (carriers - 1) TimerTick steps, that is
 // (carriers - 1) x TimerTick schedules, of each busy carrier when no carrier
-// is idle (one TimerTick with the one heap), at the cost of
-// one load of one other carrier's tnext.
+// is idle (one TimerTick with the one heap). The same rotation samples
+// dispatch progress so a ready task behind a busy peer can run too.
 FireRotate(c: *Carrier) {
     n := ScanCarriers()
     if n <= 1 {
@@ -382,8 +382,9 @@ FireRotate(c: *Carrier) {
         if i == (*c).index {
             i = (i + 1) % n
         }
-        (*c).tturn = i
         h := CarrierAt(int(i))
+        RotateReady(c, h, n)
+        (*c).tturn = i
         due := NextOf(h)
         if due == MaxDeadline {
             return

@@ -35,7 +35,11 @@ WriteFile(a: &Arena, io: Io, path: str, text: str): fs.Error|OutOfMemory|WriteEr
 
 /// Every command of the feed in the file `path` of `io`, in order, and the
 /// first error, if any, as text.
-ReadFeed(a: &Arena, io: Io, path: str): fs.Error|OutOfMemory!(cmds: List[book.Command], failure: str) from a {
+ReadFeed(
+    a: &Arena,
+    io: Io,
+    path: str,
+): fs.Error|OutOfMemory!(cmds: List[book.Command], failure: str) from a {
     var cmds := List[book.Command].New(a)
     rbuf := try a.Slice[u8](512)
     cbuf := try a.Slice[u8](4096)
@@ -50,9 +54,7 @@ ReadFeed(a: &Arena, io: Io, path: str): fs.Error|OutOfMemory!(cmds: List[book.Co
             failure = try a.Fmt("{e}", (e))
             break
         }
-        rec := next else {
-            break
-        }
+        rec := next else break
         parsed := ParseRecord(&rec) else e {
             failure = try a.Fmt("{e}", (e))
             break
@@ -62,7 +64,7 @@ ReadFeed(a: &Arena, io: Io, path: str): fs.Error|OutOfMemory!(cmds: List[book.Co
         }
     }
     try f.Close(io)
-    return (cmds: cmds, failure: failure)
+    return (cmds, failure)
 }
 
 test "a limit order parses with its price in ticks" {
@@ -120,7 +122,15 @@ test "quoted fields, CR LF and comments with commas read as the plain feed" (sys
     got := try ReadFeed(sys.arena, s.Io(), "feed.csv")
     Assert(got.failure == "")
     Assert(got.cmds.Len() == 2)
-    want := book.Command.Add(ts: 1, id: book.ClientId(account: 7, serial: 1), side: book.Side.Buy, kind: book.Kind.Limit, qty: 10, price: 10150, stop: 0)
+    want := book.Command.Add(
+        ts: 1,
+        id: book.ClientId(account: 7, serial: 1),
+        side: book.Side.Buy,
+        kind: book.Kind.Limit,
+        qty: 10,
+        price: 10150,
+        stop: 0,
+    )
     Assert(got.cmds[0].Eq(&want))
 }
 
