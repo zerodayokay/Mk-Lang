@@ -118,6 +118,7 @@ export Replay(
                 -1
             }
             if k < 0 {
+                if cmd == "!ws-ping" { fail BadScript(line: n) }
                 if clients.Len() == MaxScriptClients {
                     fail TooManyClients(line: n)
                 }

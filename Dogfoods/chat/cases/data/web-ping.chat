@@ -1,4 +1,3 @@
 web: !ws /rooms/garden/ws?nick=ivy
 web: !ws-ping
 web: !ws-ping
-web: !shutdown

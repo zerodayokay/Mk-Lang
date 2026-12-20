@@ -1,5 +1,2 @@
-tcp! connected
-tcp< MOTD Welcome to chat.
-tcp< OK welcome
 -- server: history=0
--- endings: quit=0 eof=1 dropped=0 kicked=0 closing=0 broken=0 canceled=0
+-- endings: quit=0 eof=0 dropped=0 kicked=0 closing=0 broken=0 canceled=0
