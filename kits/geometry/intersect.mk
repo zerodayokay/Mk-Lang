@@ -55,13 +55,19 @@ export nosuspend noalloc Ray.Sphere(&self, center: Vec3, radius: f64, low: f64, 
     if !(a > 0.0 && math.IsFinite(a)) {
         return none
     }
-    exp := Exponent(radius)
-    r := Adjust(radius, -exp)
-    delta := center.Sub(self.origin)
-    to := if delta.IsFinite() { Shift(delta, -exp) } else { Shift(
-        center,
-        -exp,
-    ).Sub(Shift(self.origin, -exp)) }
+    offset := Separation(center, self.origin)
+    r_exp := Exponent(radius)
+    // Scale both offset and radius to the larger exponent so neither overflows
+    // when computing `to`, `perp = to x d`, or `r * r * a - perp.Dot(perp)`.
+    scale := if offset.part.x == 0.0 && offset.part.y == 0.0 && offset.part.z == 0.0 {
+        r_exp
+    } else if offset.exp > r_exp {
+        offset.exp
+    } else {
+        r_exp
+    }
+    to := Shift(offset.part, offset.exp - scale)
+    r := Adjust(radius, -scale)
     b := to.Dot(d)
     // Perpendicular distance avoids subtracting two squared distances
     // to the center, which can erase a small sphere far down the ray.
@@ -71,11 +77,11 @@ export nosuspend noalloc Ray.Sphere(&self, center: Vec3, radius: f64, low: f64, 
         return none
     }
     root := math.Sqrt(disc)
-    first := Adjust((b - root) / a, exp - direction.exp)
+    first := Adjust((b - root) / a, scale - direction.exp)
     if first > low && first < high {
         return some(first)
     }
-    last := Adjust((b + root) / a, exp - direction.exp)
+    last := Adjust((b + root) / a, scale - direction.exp)
     if last > low && last < high {
         return some(last)
     }

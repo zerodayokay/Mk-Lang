@@ -112,6 +112,11 @@ test "Geometry meets a distant sphere through finite points of opposite signs" {
     p := V3(1.6e308, 0.0, 0.0)
     r := Ray(origin: p.Scale(-1.0), dir: p)
     Assert(r.Sphere(p, 8e307, 0.0, 3.0).Must() == 1.5)
+    Assert(r.Sphere(p, 10.0, 0.0, 3.0).Must() == 2.0)
+    tiny := Ray(origin: Splat(0.0), dir: V3(0.0, 0.0, 1e200))
+    Assert(tiny.Sphere(V3(0.0, 0.0, 2e200), 1e-200, 0.0, 3.0).Must() == 2.0)
+    at_center := Ray(origin: Splat(0.0), dir: V3(0.0, 0.0, 1.0))
+    Assert(at_center.Sphere(Splat(0.0), 1e-200, 0.0, 1.0).Must() == 1e-200)
 }
 
 test "Geometry meets a distant triangle across a wide coordinate range" {
