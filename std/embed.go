@@ -33,7 +33,7 @@ import "embed"
 //go:embed pkg.mk */*.mk */*/*.mk */*/*.def
 var FS embed.FS
 
-// PreludeModule is the module whose 72 PreludeNames every module sees with no
+// PreludeModule is the module whose PreludeNames every module sees with no
 // import. Error identities hash module paths, so this path
 // and the module of every std error never change.
 const PreludeModule = "std.core"
@@ -41,12 +41,12 @@ const PreludeModule = "std.core"
 // PreludeNames is the language reference's prelude list, in its order. Exactly these
 // names of PreludeModule are visible without import; its other exports are
 // std-internal. "Path" is listed and not declared: it is reserved.
-var PreludeNames = [72]string{"Alloc", "Arch", "Arena", "ArenaMark", "Block", "Box", "Canceled",
+var PreludeNames = [...]string{"Alloc", "Arch", "Arena", "ArenaMark", "Block", "Box", "Canceled",
 	"Cell", "Chan", "Chunks", "ChunksMut", "Closed", "Code", "Eq", "Field", "Flow", "FlowKind", "Format",
 	"Free", "Gen", "Guard", "Hash", "HashKey", "Hasher", "Heap", "HeapList", "HeapMap", "HeapMapEntry",
 	"HeapText", "Io", "Limits", "Lines", "List", "Map", "MapEntry", "MapIter", "MapIterMut", "Method", "Mutex",
 	"Ord", "Os", "OutOfMemory", "Param", "ParseError", "Path", "Print", "ReadError",
-	"Reader", "Receiver", "Replace", "Scalars", "Scope", "Set", "Slice", "SliceIterMut", "Split",
+	"Reader", "Receiver", "Replace", "Scalars", "Scope", "Set", "SetIter", "Slice", "SliceIterMut", "Split",
 	"StackSize", "Swap", "System", "TargetInfo", "Text", "TextMap", "TextMapEntry", "TextMapIter", "TextMapIterMut", "Type",
 	"TypeKind", "Utf8Error", "Variant", "Words", "WriteError", "Writer"}
 

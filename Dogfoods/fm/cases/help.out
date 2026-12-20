@@ -3,6 +3,7 @@ fm: a two-pane terminal file manager and pager
 usage:
   fm [--zone Z] [--transcript FILE] [LEFT [RIGHT]]
   fm [--zone Z] COMMAND [options] ARGS...
+  fm --options | --completions
 
 With no command, fm runs on the terminal with LEFT and RIGHT (default:
 the current directory) in its two panes. Keys:

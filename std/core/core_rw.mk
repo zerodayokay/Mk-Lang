@@ -90,8 +90,8 @@ export struct ReaderTable {
 
 /// A source of bytes: an optional inline buffer, and a table that refills
 /// it. System.Stdin, File.Reader, Reader.Of and the network streams hand
-/// them out; a Reader borrows what it reads from. Read, ReadAll, Until and
-/// Line read from one.
+/// them out; a Reader borrows what it reads from. Read, ReadAll, ReadBounded,
+/// Until and Line read from one.
 ///
 /// A read interrupted by a cancel or a deadline fails with ReadError;
 /// whether it was a timeout is read from the scope (Scope.Expired).

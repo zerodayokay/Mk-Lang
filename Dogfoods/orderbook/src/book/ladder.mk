@@ -41,7 +41,7 @@ export struct Depth {
 /// An empty side for `side`'s resting orders, on `a`. O(1).
 export Ladder.New(a: &Alloc, side: Side): Ladder {
     sign: i64 = if side == Side.Buy { -1 } else { 1 }
-    return Ladder(levels: coll.HeapBTree[i64, Level].New(a), sign: sign)
+    return Ladder(levels: coll.HeapBTree[i64, Level].New(a), sign)
 }
 
 impl Free for Ladder {
@@ -53,10 +53,7 @@ impl Free for Ladder {
 
 /// The best price on this side, if any order rests.
 export Ladder.Best(&self): ?i64 {
-    var it := self.levels.Iter()
-    first := it.Next() else {
-        return none
-    }
+    first := self.levels.First() else return none
     return some(*first.key * self.sign)
 }
 
@@ -73,20 +70,26 @@ export Ladder.LevelCount(&self): int {
 
 /// Appends the order `h` at `price` with `qty` remaining, behind every
 /// order already there. Fails with OutOfMemory when `a` cannot hold it.
-export Ladder.Rest(mut self, a: &Alloc into self, price: i64, qty: i64, h: mem.Handle[Order]): OutOfMemory!void {
+export Ladder.Rest(
+    mut self,
+    a: &Alloc into self,
+    price: i64,
+    qty: i64,
+    h: mem.Handle[Order],
+): OutOfMemory!void {
     key := price * self.sign
-    if lvl := self.levels.GetMut(&key) {
-        try lvl.orders.Push(a, h)
-        lvl.qty += qty
-        lvl.live += 1
-        return
+    // An empty deque owns no buffer. A hit keeps the existing FIFO.
+    empty := Level(orders: coll.HeapDeque[mem.Handle[Order]].New(a), ..zero)
+    onerr empty.Free(a)
+    lvl := try self.levels.Ensure(a, key, empty)
+    lvl.orders.Push(a, h) else {
+        if lvl.live == 0 {
+            self.Drop(a, key)
+        }
+        fail OutOfMemory
     }
-    var orders := coll.HeapDeque[mem.Handle[Order]].New(a)
-    onerr orders.Free(a)
-    try orders.Push(a, h)
-    lvl := Level(qty: qty, live: 1, orders: orders)
-    onerr lvl.Free(a)
-    try self.levels.Set(a, key, lvl)
+    lvl.qty += qty
+    lvl.live += 1
 }
 
 /// Takes `qty` off the level at `price` for an order that left the book
@@ -94,9 +97,7 @@ export Ladder.Rest(mut self, a: &Alloc into self, price: i64, qty: i64, h: mem.H
 /// goes at once. An emptied level is removed.
 export Ladder.Withdraw(mut self, a: &Alloc, price: i64, qty: i64, h: mem.Handle[Order]) {
     key := price * self.sign
-    lvl := self.levels.GetMut(&key) else {
-        return
-    }
+    lvl := self.levels.GetMut(&key) else return
     lvl.qty -= qty
     lvl.live -= 1
     if last := lvl.orders.Get(lvl.orders.Len() - 1) {
@@ -115,26 +116,19 @@ export Ladder.Withdraw(mut self, a: &Alloc, price: i64, qty: i64, h: mem.Handle[
 /// OutOfMemory when the new queue cannot be allocated; the old one is kept.
 export Ladder.Compact(mut self, a: &Alloc into self, price: i64, book: &Orders): OutOfMemory!void {
     key := price * self.sign
-    if !self.levels.Has(&key) {
-        return
-    }
-    old := self.levels.Get(&key) else {
-        return
-    }
+    old := self.levels.Get(&key) else return
     if old.orders.Len() <= 2 * old.live + CompactSlack {
         return
     }
     var orders := coll.HeapDeque[mem.Handle[Order]].New(a)
     onerr orders.Free(a)
     for i in 0..old.orders.Len() {
-        h := *(old.orders.Get(i) else {
-            break
-        })
+        h := *(old.orders.Get(i) else break)
         if book.Live(h).IsSome() {
             try orders.Push(a, h)
         }
     }
-    fresh := Level(qty: old.qty, live: old.live, orders: orders)
+    fresh := Level(qty: old.qty, live: old.live, orders)
     onerr fresh.Free(a)
     if replaced := try self.levels.Replace(a, key, fresh) {
         replaced.Free(a)
@@ -188,20 +182,22 @@ Ladder.Drop(mut self, a: &Alloc, key: i64) {
 /// not cross its limit, or the side is empty. Every fill goes to `out`,
 /// stamped `now`.
 /// Fails with OutOfMemory when a fill or a queue cannot grow.
-export Ladder.Match(mut self, a: &Alloc, book: mut Orders, taker: mem.Handle[Order], now: i64, out: mut Trades): OutOfMemory!void {
+export Ladder.Match(
+    mut self,
+    a: &Alloc,
+    book: mut Orders,
+    taker: mem.Handle[Order],
+    now: i64,
+    out: mut Trades,
+): OutOfMemory!void {
     for {
-        t := book.Live(taker) else {
-            return
-        }
+        t := book.Live(taker) else return
         if t.left == 0 {
             return
         }
         limited := t.kind == Kind.Limit || t.kind == Kind.StopLimit
         limit := t.price
-        var it := self.levels.Iter()
-        first := it.Next() else {
-            return
-        }
+        first := self.levels.First() else return
         key := *first.key
         if limited && !self.Crosses(key * self.sign, limit) {
             return
@@ -212,15 +208,19 @@ export Ladder.Match(mut self, a: &Alloc, book: mut Orders, taker: mem.Handle[Ord
 
 /// Fills `taker` against the level under `key` until one of them is done,
 /// skipping handles of dead orders; removes the level when it empties.
-Ladder.Sweep(mut self, a: &Alloc, key: i64, book: mut Orders, taker: mem.Handle[Order], now: i64, out: mut Trades): OutOfMemory!void {
+Ladder.Sweep(
+    mut self,
+    a: &Alloc,
+    key: i64,
+    book: mut Orders,
+    taker: mem.Handle[Order],
+    now: i64,
+    out: mut Trades,
+): OutOfMemory!void {
     price := key * self.sign
-    lvl := self.levels.GetMut(&key) else {
-        return
-    }
+    lvl := self.levels.GetMut(&key) else return
     for lvl.qty > 0 {
-        maker := lvl.orders.PopFront() else {
-            break
-        }
+        maker := lvl.orders.PopFront() else break
         if book.Live(maker).IsNone() {
             continue
         }
@@ -233,7 +233,16 @@ Ladder.Sweep(mut self, a: &Alloc, key: i64, book: mut Orders, taker: mem.Handle[
         t.left -= q
         m.left -= q
         lvl.qty -= q
-        fill := Fill(taker: t.id, maker: m.id, taker_seq: t.seq, maker_seq: m.seq, side: t.side, price: price, qty: q, ts: now)
+        fill := Fill(
+            taker: t.id,
+            maker: m.id,
+            taker_seq: t.seq,
+            maker_seq: m.seq,
+            side: t.side,
+            price,
+            qty: q,
+            ts: now,
+        )
         maker_left := m.left
         taker_left := t.left
         try out.Record(a, fill)
@@ -267,12 +276,16 @@ export Ladder.Top(&self, a: &Arena, n: int): OutOfMemory!List[Depth] from a {
 
 /// The levels priced from `lo` to `hi`, both included, best first, in `a`.
 export Ladder.Band(&self, a: &Arena, lo: i64, hi: i64): OutOfMemory!List[Depth] from a {
-    // Keys run from the best price outwards, so the band's two ends swap
-    // places on the bid side; Range excludes its upper key, hence the + 1.
-    klo := if self.sign > 0 { lo } else { -hi }
-    khi := if self.sign > 0 { hi + 1 } else { -lo + 1 }
     var out := List[Depth].New(a)
-    for (key, value) in self.levels.Range(&klo, &khi) {
+    // Prices are positive. Clip before negating so even the minimum i64
+    // can serve as a lower bound. Bid keys reverse the two ends.
+    if hi < 0 {
+        return out
+    }
+    lower := if lo < 0 { i64(0) } else { lo }
+    klo := if self.sign > 0 { lower } else { -hi }
+    khi := if self.sign > 0 { hi } else { -lower }
+    for (key, value) in self.levels.RangeInclusive(&klo, &khi) {
         try out.Push(Depth(price: *key * self.sign, qty: value.qty, orders: value.live))
     }
     return out

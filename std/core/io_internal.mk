@@ -439,8 +439,18 @@ export const IoOpWatchOpen: u32 = 49
 /// (IoWatch*), w.b 1 when out is too short (event stays queued, value is the
 /// length needed).
 export const IoOpWatchNext: u32 = 50
+/// IoOpPathStyle: value the file system's path rules (IoPath*). A tape
+/// records the answer so a replay parses ambiguous names the same way.
+export const IoOpPathStyle: u32 = 51
 /// The number of ops; an op at or past it is Unsupported everywhere.
-export const IoOpCount: u32 = 51
+export const IoOpCount: u32 = 52
+
+/// Only / separates components.
+export const IoPathPosix: i64 = 0
+/// Both / and \ separate components, with drive-relative paths.
+export const IoPathWindows: i64 = 1
+/// Both / and \ separate components in one simulated tree.
+export const IoPathSim: i64 = 2
 
 /// IoOpWatchNext event kinds (w.a).
 export const IoWatchCreate: u32 = 0

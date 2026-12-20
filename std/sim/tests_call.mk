@@ -85,6 +85,12 @@ CallAll(io: Io, sim: bool, tape: bool): bool {
         unsafe "a is in this frame until IoCall returns" {
             r = core.IoCall(io, raw.OfMut(mut a))
         }
+        if sim && Trunc[u32](op) == core.IoOpPathStyle {
+            if r.err != core.SysErr.None || r.value != core.IoPathSim {
+                return false
+            }
+            continue
+        }
         if sim && (FsOp(Trunc[u32](op)) || Trunc[u32](op) == core.IoOpListen || Trunc[u32](op) == core.IoOpShutdown ||
             Trunc[u32](op) == core.IoOpUdpConnect || Trunc[u32](op) == core.IoOpTryRecvFrom) {
             // Answered by the Sim's file system (fscall.mk, SIM-Call-Fs),

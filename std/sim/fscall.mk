@@ -25,6 +25,9 @@ import std.rt
 FsCall(io: Io, a: *core.IoCallArgs): ?core.IoResult {
     unsafe "a is the caller's record, live until the call entry returns" {
         op := (*a).op
+        if op == core.IoOpPathStyle {
+            return some(Ok(core.IoPathSim))
+        }
         if op == core.IoOpLock {
             // The checked route (a waiting Lock's first try) is a
             // cancellation point, as natively (task.Stop): Canceled with

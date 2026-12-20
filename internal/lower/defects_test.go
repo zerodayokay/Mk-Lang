@@ -1,12 +1,12 @@
-// Why: a Scope method called on a Scope[E], a void value bound to a name and
-// a destructured value must lower to MIR that validates; programs written in
-// Mk met an ICE at each.
+// Why: programs written in Mk exercise interactions between language
+// constructs that must lower to valid MIR.
 // What: TestChatCancelOnScopeOf, TestProcmanBindVoidElse,
-// TestProcmanDestructureValue.
+// TestProcmanDestructureValue, TestOrderbookCallbackErrors.
 // How: a Scope method (Cancel) on a Scope[E] borrows the Scope header, field
 // 0 of Scope[E]'s layout, never the whole Scope[E] for a &Scope. A void
 // expression's value is the void constant, which a binding assigns, never a
-// record aggregate of void. Each test lowers the shape with Validate on.
+// record aggregate of void. A test and its callbacks each have their own
+// error set. Each test lowers the shape with Validate on.
 
 package lower
 
@@ -65,4 +65,42 @@ Where(e: Bad, c: bool): int {
 }
 `)
 	wantIn(t, l.print("Where"), "switch", "return")
+}
+
+func TestOrderbookCallbackErrors(t *testing.T) {
+	t.Parallel()
+	const save = `Save(const write: fn(): OutOfMemory!void): OutOfMemory!void {
+    try write()
+}
+`
+	t.Run("fail", func(t *testing.T) {
+		l := lowerSrc(t, save+`
+test "handled" {
+    Save(fn(): OutOfMemory!void {
+        fail OutOfMemory
+    }) else e {
+        match e {
+            OutOfMemory {}
+        }
+    }
+}
+`)
+		wantIn(t, l.print(`#test("handled")`), "let _0: void", "call m.Save(", "err else")
+		wantIn(t, l.print(`#test("handled")#fn0`), "let _0: OutOfMemory!void", "return fail")
+	})
+	t.Run("try", func(t *testing.T) {
+		l := lowerSrc(t, save+`
+Write(): OutOfMemory!void {}
+
+test "translated" {
+    Save(fn(): OutOfMemory!void {
+        try Write()
+    }) else {
+        fail WriteError
+    }
+}
+`)
+		wantIn(t, l.print(`#test("translated")`), "let _0: WriteError!void", "call m.Save(", "err else", "return fail")
+		wantIn(t, l.print(`#test("translated")#fn0`), "let _0: OutOfMemory!void", "return try")
+	})
 }

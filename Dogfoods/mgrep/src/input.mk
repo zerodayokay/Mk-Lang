@@ -6,12 +6,18 @@
 import std.fs
 import src.search
 
-/// The longest line mgrep reads from standard input or a pattern file.
-const LineLimit: int = 1 << 20
+// Maximum size in bytes of standard input searched as one buffer.
+const InputLimit: int = 64 << 20
 
 // Reads the patterns of `path`, one a line, blank lines skipped, into
 // `patterns`; `-` is standard input. Reports a failure on `err` and returns true.
-ReadPatterns(a: &Arena into patterns, sys: &System, path: str, patterns: mut List[str], err: mut Writer): WriteError|OutOfMemory!bool {
+ReadPatterns(
+    a: &Arena into patterns,
+    sys: &System,
+    path: str,
+    patterns: mut List[str],
+    err: mut Writer,
+): WriteError|OutOfMemory!bool {
     if path == "-" {
         var input := sys.Stdin()
         return try PatternLines(a, mut input, path, patterns, err)
@@ -26,26 +32,36 @@ ReadPatterns(a: &Arena into patterns, sys: &System, path: str, patterns: mut Lis
     return try PatternLines(a, mut input, path, patterns, err)
 }
 
-PatternLines(a: &Arena into patterns, input: mut Reader, path: str, patterns: mut List[str], err: mut Writer): WriteError|OutOfMemory!bool {
+PatternLines(
+    a: &Arena into patterns,
+    input: mut Reader,
+    path: str,
+    patterns: mut List[str],
+    err: mut Writer,
+): WriteError|OutOfMemory!bool {
     for {
         next := input.Line(a) else e {
             try Print(err, "mgrep: {path}: {e}\n", (path, e))
             return true
         }
-        line := next else {
-            return false
-        }
+        line := next else return false
         if line.Len() > 0 {
             try patterns.Push(line)
         }
     }
 }
 
-// Searches standard input, read line by line with Reader.Until into one
-// buffer, under the name `<stdin>`.
-SearchStdin(a: &Arena into a, sys: &System, m: &search.Matcher, cfg: &search.Config, out: mut Writer, err: mut Writer): WriteError|OutOfMemory!int {
+// Searches the bounded input as one buffer under the name `<stdin>`.
+SearchStdin(
+    a: &Arena into a,
+    sys: &System,
+    m: &search.Matcher,
+    cfg: &search.Config,
+    out: mut Writer,
+    err: mut Writer,
+): WriteError|OutOfMemory!int {
     var input := sys.Stdin()
-    data := ReadAll(a, mut input) else e {
+    data := ReadAll(a, mut input, InputLimit) else e {
         match e {
             OutOfMemory {
                 fail OutOfMemory
@@ -66,27 +82,12 @@ SearchStdin(a: &Arena into a, sys: &System, m: &search.Matcher, cfg: &search.Con
     return if sum.matched_lines > 0 { 0 } else { 1 }
 }
 
-/// Standard input past LineLimit * 64 bytes.
+/// Standard input exceeds the allowed size.
 error InputTooLarge
 
-// Reads all of `input` into `a`, a line at a time, doubling the buffer as it fills.
-ReadAll(a: &Arena, input: mut Reader): ReadError|InputTooLarge|OutOfMemory![]u8 from a {
-    var buf := try a.Slice[u8](4096)
-    var used := 0
-    for {
-        if used == buf.Len() {
-            if buf.Len() >= LineLimit * 64 {
-                fail InputTooLarge
-            }
-            var bigger := try a.Slice[u8](buf.Len() * 2)
-            var front := mut bigger[..used]
-            front.CopyFrom(buf[..used])
-            buf = bigger
-        }
-        n := try input.Until(b'\n', mut buf[used..])
-        if n == 0 {
-            return buf[..used]
-        }
-        used += n
-    }
+// Probe for EOF even when the last read fills the buffer. A longer
+// stream loses the first excess byte before the input is rejected.
+ReadAll(a: &Arena, input: mut Reader, limit: int): ReadError|InputTooLarge|OutOfMemory![]u8 from a {
+    data := try input.ReadBounded(a, limit) else fail InputTooLarge
+    return data
 }

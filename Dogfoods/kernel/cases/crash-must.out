@@ -8,4 +8,4 @@ type help for the commands
 > crash must
 
 panic: must (code 6)
-  at src/shell/crash.mk:20:49
+  at src/shell/crash.mk:23:49
