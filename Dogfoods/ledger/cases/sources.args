@@ -1,0 +1,7 @@
+--db
+:memory:
+--config
+$CASES/data/workstation.toml
+--locale
+de-DE
+--show-sources

@@ -1,0 +1,7 @@
+procfile = command line
+run_dir = file:2:11
+log_level = environment
+stop_after = default
+status = default
+workers = command line
+tail_memory = file:5:15

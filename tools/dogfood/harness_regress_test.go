@@ -821,3 +821,56 @@ func TestReferenceExemptIsExempt(t *testing.T) {
 		t.Errorf("referenced and exempt: %q", sys.Verdict)
 	}
 }
+
+func TestKitDependencyReselects(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"d/pkg.mk":                    "deps: [pkg.Dep(name: \"cfg\", kit: \"config\")]",
+		"e/pkg.mk":                    "deps: []",
+		"kits/config/pkg.mk":          "deps: [pkg.Dep(name: \"shared\", kit: \"shared\")]",
+		"kits/config/toml/value.mk":   "import std.parse\n",
+		"kits/shared/value.mk":        "const N = 1\n",
+		"std/parse/int.mk":            "const Base = 10\n",
+		"alternate/config/example.mk": "const A = 0\n",
+	})
+	h := newHarness(&bytes.Buffer{})
+	h.root = root
+	d := &Dogfood{Name: "d", Dir: filepath.Join(root, "d")}
+	e := &Dogfood{Name: "e", Dir: filepath.Join(root, "e")}
+	checkDir := func(want string) {
+		t.Helper()
+		var got []string
+		for _, kv := range h.childEnv() {
+			k, v, _ := strings.Cut(kv, "=")
+			if strings.EqualFold(k, "MK_KITS") {
+				got = append(got, v)
+			}
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("child MK_KITS = %q, want %q", got, want)
+		}
+	}
+	t.Setenv("MK_KITS", "")
+	checkDir(filepath.Join(root, "kits"))
+	d0, e0 := h.digest(d), h.digest(e)
+	checkChange := func(name string) {
+		t.Helper()
+		write(t, root, map[string]string{name: "// updated\n"})
+		h.digests = map[string]string{}
+		if h.digest(d) == d0 {
+			t.Errorf("%s left the Kit user's digest unchanged", name)
+		}
+		if h.digest(e) != e0 {
+			t.Errorf("%s affected an unrelated program", name)
+		}
+		d0 = h.digest(d)
+	}
+	checkChange("std/parse/int.mk")
+	checkChange("kits/shared/value.mk")
+	checkChange("kits/config/toml/value.mk")
+	t.Setenv("MK_KITS", filepath.Join(root, "alternate"))
+	checkDir(filepath.Join(root, "alternate"))
+	h.digests = map[string]string{}
+	d0 = h.digest(d)
+	checkChange("alternate/config/example.mk")
+}

@@ -1,0 +1,9 @@
+id,posted_at,from,to,currency,amount,memo
+wire-009,2024-02-29T23:05:06.000097+02:00,bank,studio,USD,2400.50,"February, rent"
+wire-010,2024-03-01T03:00:00+09:00,studio,supplies,JPY,1850,用紙
+wire-011,2024-03-01T00:00:00Z,bank,studio,USD,10.125,"tie ""even"""
+ret-4,1969-12-31T23:59:59.999999999Z,studio,bank,KWD,0.004,"overpayment
+credit"
+wire-009,2024-02-29T21:05:06.000097Z,bank,studio,USD,2400.500,"February, rent"
+pay-2,2024-02-29T21:05:06Z,studio,tea,GEL,12.5,ჩაი
+pay-3,2024-02-29T21:05:06Z,tea,studio,EUR,99,Bücher

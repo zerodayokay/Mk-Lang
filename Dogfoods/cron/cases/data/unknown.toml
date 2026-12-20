@@ -1,0 +1,2 @@
+lock = "cron.lock"
+counts = 3

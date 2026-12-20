@@ -1,0 +1,6 @@
+next
+$CASES/data/zones.tab
+--config
+$CASES/data/preferences.toml
+--from
+2026-03-28T00:00:00Z

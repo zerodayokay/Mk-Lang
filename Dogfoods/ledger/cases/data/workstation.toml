@@ -1,0 +1,4 @@
+locale = "en-US"
+rounding = "exact"
+max_rows = 10
+max_memo = 64

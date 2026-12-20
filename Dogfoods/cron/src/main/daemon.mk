@@ -27,9 +27,7 @@ struct Setup {
 /// `cron run`: the daemon.
 RunCommand(c: &Ctx, tab: &crontab.Crontab): int {
     sys := c.sys
-    setup := Prepare(c, tab, false) else {
-        return 2
-    }
+    setup := Prepare(c, tab, false) else return 2
     return Operate(c, tab, sys.io, &setup)
 }
 
@@ -38,20 +36,19 @@ RunCommand(c: &Ctx, tab: &crontab.Crontab): int {
 /// a transition moved (every fire with `--verbose`), then the summary.
 SimCommand(c: &Ctx, tab: &crontab.Crontab): int {
     sys := c.sys
-    seed := c.opts.seed else { 1 }
-    var s := sim.Sim.New(sys.arena, Cast[u64](seed)) else {
-        return 4
-    }
+    seed := c.pref.seed
+    var s := sim.Sim.New(sys.arena, Cast[u64](seed)) else return 4
     defer s.Free()
-    setup := Prepare(c, tab, true) else {
-        return 2
-    }
+    setup := Prepare(c, tab, true) else return 2
     if fault := c.opts.fault {
         match fault {
             "log-write" { s.FailNext(sim.Op.Write, sim.Fault.NoSpace) }
             "lock-open" { s.FailNext(sim.Op.Open, sim.Fault.Denied) }
             _ {
-                sys.PrintErr("cron: --fault {fault}: one of log-write, lock-open\n", (fault)) else {}
+                sys.PrintErr(
+                    "cron: --fault {fault}: one of log-write, lock-open\n",
+                    (fault),
+                ) else {}
                 return 2
             }
         }
@@ -68,9 +65,7 @@ SimCommand(c: &Ctx, tab: &crontab.Crontab): int {
     for line in text.Lines() {
         moved := line.Has("skipped time") || line.Has("repeated time")
         if moved || c.opts.verbose {
-            sys.Print("{line}\n", (line)) else {
-                return 1
-            }
+            sys.Print("{line}\n", (line)) else return 1
         }
     }
     return 0
@@ -80,40 +75,27 @@ SimCommand(c: &Ctx, tab: &crontab.Crontab): int {
 Prepare(c: &Ctx, tab: &crontab.Crontab, simulated: bool): ?Setup from c, tab {
     sys := c.sys
     o := c.opts
-    lock_wait := Duration(sys, "--lock-wait", o.lock_wait) else {
-        return none
-    }
-    var stop_after := Duration(sys, "--stop-after", o.stop_after) else {
-        return none
-    }
+    lock_wait := Duration(sys, "--lock-wait", o.lock_wait) else return none
+    var stop_after := Duration(sys, "--stop-after", o.stop_after) else return none
     if simulated {
-        days := o.days else { 365 }
-        if days < 1 || days > 3660 {
-            sys.PrintErr("cron: --days is from 1 to 3660\n") else {}
-            return none
-        }
-        stop_after = some(time.Hours(i64(days) * 24))
+        stop_after = some(time.Hours(i64(c.pref.days) * 24))
     }
-    max_jobs := o.max_jobs else { 16 }
-    if max_jobs < 1 || max_jobs > 48 {
-        // a job's output pipe holds one of the process's 64 blocking threads
-        sys.PrintErr("cron: --max-jobs is from 1 to 48\n") else {}
-        return none
-    }
-    lock_path := LockPath(o)
-    log_path := o.log else { "cron.log" }
-    plan := daemon.Plan(stop_after: stop_after, max_jobs: max_jobs, simulated: simulated)
-    return some(Setup(lock_path: lock_path, lock_wait: lock_wait, log_path: log_path, plan: plan))
+    max_jobs := c.pref.max_jobs
+    lock_path := c.pref.lock
+    log_path := c.pref.log
+    plan := daemon.Plan(stop_after, max_jobs, simulated)
+    return some(Setup(lock_path, lock_wait, log_path, plan))
 }
 
 /// A duration option: none when absent, a value when it parses; a bad one
 /// is reported and the whole result is none.
 Duration(sys: &System, name: str, text: ?str): ??time.Duration {
-    t := text else {
-        return some(none)
-    }
+    t := text else return some(none)
     d := time.ParseDuration(t) else e {
-        sys.PrintErr("cron: {name} {t}: {e}; write a duration such as 30s or 5m\n", (name, t, e)) else {}
+        sys.PrintErr(
+            "cron: {name} {t}: {e}; write a duration such as 30s or 5m\n",
+            (name, t, e),
+        ) else {}
         return none
     }
     if d.Nanos() < 0 {
@@ -128,13 +110,7 @@ Duration(sys: &System, name: str, text: ?str): ??time.Duration {
 /// grows with the crontab.
 Operate(c: &Ctx, tab: &crontab.Crontab, io: Io, setup: &Setup): int {
     sys := c.sys
-    limit := c.opts.max_memory else {
-        return Guarded(c, tab, io, setup, sys.heap.Alloc())
-    }
-    if limit < 0 {
-        sys.PrintErr("cron: --max-memory is a number of bytes\n") else {}
-        return 2
-    }
+    limit := c.pref.max_memory else return Guarded(c, tab, io, setup, sys.heap.Alloc())
     buf := sys.arena.Slice[u8](limit) else {
         sys.PrintErr("cron: --max-memory {limit}: out of memory\n", (limit)) else {}
         return 4
@@ -182,7 +158,11 @@ Guarded(c: &Ctx, tab: &crontab.Crontab, io: Io, setup: &Setup, alloc: &Alloc): i
         table.Free(alloc)
         return 4
     }
-    set := jobs.Setting(env: env, log_path: setup.log_path, journal: jobs.Journal.Over(&file, c.opts.echo))
+    set := jobs.Setting(
+        env,
+        log_path: setup.log_path,
+        journal: jobs.Journal.Over(&file, c.opts.echo),
+    )
     books := Mutex[jobs.Table].New(table)
     ending := daemon.Serve(sys.heap, sys.arena, io, tab, &books, &set, &setup.plan) else {
         daemon.Ending.Signal
@@ -217,25 +197,16 @@ Summary(c: &Ctx, tab: &crontab.Crontab, table: &jobs.Table, ending: daemon.Endin
         }
         .Signal { "an interrupt arrived" }
     }
-    sys.Print("cron: stopped: {why}\n", (why)) else {
-        return 1
-    }
+    sys.Print("cron: stopped: {why}\n", (why)) else return 1
     sys.Print("{j:<16} {s:>7} {o:>5} {f:>7} {t:>9} {i:>12} {d:>9} {k:>8}\n", (
         j: "job", s: "started", o: "ok", f: "failed", t: "timed out", i: "interrupted", d: "detached", k: "overlaps",
-    )) else {
-        return 1
-    }
+    )) else return 1
     for i, e in &tab.entries {
         st := table.Get(i)
-        sys.Print("{e.name:<16} {st.started:>7} {st.ok:>5} {st.failed:>7} {st.timed_out:>9} {st.interrupted:>12} {st.detached:>9} {st.overlapped:>8}\n", (e, st)) else {
-            return 1
-        }
+        sys.Print(
+            "{e.name:<16} {st.started:>7} {st.ok:>5} {st.failed:>7} {st.timed_out:>9} {st.interrupted:>12} {st.detached:>9} {st.overlapped:>8}\n",
+            (e, st),
+        ) else return 1
     }
     return 0
-}
-
-/// The lock file: `--lock`, else `cron.lock` in the working directory
-/// (on the simulated disk under `sim`).
-LockPath(o: &Options): str from o {
-    return o.lock else { "cron.lock" }
 }

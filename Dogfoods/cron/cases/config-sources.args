@@ -1,0 +1,5 @@
+--config
+$CASES/data/preferences.toml
+--show-sources
+--max-jobs
+8

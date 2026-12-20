@@ -1,0 +1,3 @@
+id,posted_at,from,to,currency,amount,memo
+limit,2262-04-11T23:47:16.854775807Z,clearing,trust,USD,92233720368547758.07,high
+initial,1677-09-21T00:12:43.145224192Z,vendor,bank,JPY,9007199254740993,old

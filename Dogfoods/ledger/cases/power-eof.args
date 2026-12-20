@@ -1,0 +1,6 @@
+--rounding
+half_even
+rehearse
+$CASES/data/journal.csv
+--after
+8

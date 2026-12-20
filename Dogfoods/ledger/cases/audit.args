@@ -1,0 +1,6 @@
+--rounding
+half_even
+import
+$CASES/data/journal.csv
+--output
+audit

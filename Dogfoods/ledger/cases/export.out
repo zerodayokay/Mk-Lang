@@ -1,0 +1,6 @@
+{"id":"pay-2","posted_at":"2024-02-29T21:05:06Z","from":"studio","to":"tea","currency":"GEL","amount":"12.50","original":"12.5","rounding":"exact","memo":"ჩაი"}
+{"id":"pay-3","posted_at":"2024-02-29T21:05:06Z","from":"tea","to":"studio","currency":"EUR","amount":"99.00","original":"99","rounding":"exact","memo":"Bücher"}
+{"id":"ret-4","posted_at":"1969-12-31T23:59:59.999999999Z","from":"studio","to":"bank","currency":"KWD","amount":"0.004","original":"0.004","rounding":"exact","memo":"overpayment\ncredit"}
+{"id":"wire-009","posted_at":"2024-02-29T21:05:06.000097Z","from":"bank","to":"studio","currency":"USD","amount":"2400.50","original":"2400.5","rounding":"exact","memo":"February, rent"}
+{"id":"wire-010","posted_at":"2024-02-29T18:00:00Z","from":"studio","to":"supplies","currency":"JPY","amount":"1850","original":"1850","rounding":"exact","memo":"用紙"}
+{"id":"wire-011","posted_at":"2024-03-01T00:00:00Z","from":"bank","to":"studio","currency":"USD","amount":"10.12","original":"10.125","rounding":"half_even","memo":"tie \"even\""}

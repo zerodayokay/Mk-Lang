@@ -1,5 +1,5 @@
 // Why: running every dogfood on every gate is slow; the quick tier runs
-// only the dogfoods whose package, std dependencies or compiler changed
+// only the dogfoods whose package, Kit or std dependencies or compiler changed
 // since they last passed.
 //
 // What: State and BenchBase (one file per dogfood under
@@ -9,7 +9,7 @@
 // How: the digest of the compiler (its Go sources when mk is built from
 // the tree, compilerID; else -mk's build ID), of the known-mismatch list's
 // entries for the dogfood (so adding, removing or editing one runs it
-// again), of a dogfood's files and of the std
+// again), of a dogfood's files and Kit dependencies and of the std
 // modules it reaches (its imports, renamed or not, closed over std's own
 // imports, plus the runtime modules every program links) is kept for each
 // (dogfood, target, mode) that last passed in a run of the whole folder
@@ -30,6 +30,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -156,8 +157,12 @@ func (h *harness) selectChanged(dogs []*Dogfood) []*Dogfood {
 	return out
 }
 
+// As for binName in dogfood.go, look for literal fields in manifests.
+// Follow the Kit name, which may differ from the importing package's alias.
+var kitName = regexp.MustCompile(`\bkit\s*:\s*"([a-zA-Z0-9_-]+)"`)
+
 // digest is the SHA-256 of the compiler's identity (h.mkID), then of the
-// known-mismatch list's entries for d (linesFor), then of d's files and of
+// known-mismatch list's entries for d (linesFor), then of d's files, its Kits and
 // the files of every std module it reaches, each as "path\x00sha256\n" in
 // path order.
 func (h *harness) digest(d *Dogfood) string {
@@ -184,12 +189,36 @@ func (h *harness) digest(d *Dogfood) string {
 		})
 	}
 	walk(d.Dir)
-	imports := d.Imports
+	imports := append([]string(nil), d.Imports...)
+	// Walking a Kit appends any further manifests to the same work list.
+	// Read Kit imports too, including submodules and imports with aliases.
+	if dir := h.kitsDir(); dir != "" {
+		seen := map[string]bool{}
+		appFiles := len(files)
+		for i := 0; i < len(files); i++ {
+			path := files[i]
+			if filepath.Base(path) == "pkg.mk" {
+				b, _ := os.ReadFile(path)
+				for _, m := range kitName.FindAllSubmatch(b, -1) {
+					name := string(m[1])
+					if !seen[name] {
+						seen[name] = true
+						walk(filepath.Join(dir, name))
+					}
+				}
+			} else if i >= appFiles && strings.HasSuffix(path, ".mk") {
+				b, _ := os.ReadFile(path)
+				for _, m := range importLine.FindAllSubmatch(b, -1) {
+					imports = append(imports, string(m[1]))
+				}
+			}
+		}
+	}
 	if hasPtyCase(d.Dir) {
 		// A terminal case runs under ptyrun, so its sources and the std
 		// modules they import are the case's too.
 		walk(h.ptyrunDir())
-		imports = append(append([]string(nil), imports...), ptyrunImports(h.ptyrunDir())...)
+		imports = append(imports, ptyrunImports(h.ptyrunDir())...)
 	}
 	for _, m := range h.stdClosure(imports) {
 		walk(h.modDir(m))

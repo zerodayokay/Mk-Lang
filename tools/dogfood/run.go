@@ -357,6 +357,22 @@ func (h *harness) buildRun(d *Dogfood, rr *RunReport, pgo bool) bool {
 	return true
 }
 
+// kitsDir keeps the command and the change detector on the same sources.
+// The harness builds mk in a work directory far from the checkout's Kits.
+func (h *harness) kitsDir() string {
+	if dir := os.Getenv("MK_KITS"); dir != "" {
+		if abs, err := filepath.Abs(dir); err == nil {
+			return abs
+		}
+		return dir
+	}
+	dir := filepath.Join(h.root, "kits")
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		return dir
+	}
+	return ""
+}
+
 // childEnv is the environment of every process the harness starts: its
 // own, without the switches the gate clears (MK_LINUX, MK_TIMING, ...).
 func (h *harness) childEnv() []string {
@@ -364,10 +380,13 @@ func (h *harness) childEnv() []string {
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		switch strings.ToUpper(k) {
-		case "MK_LINUX", "MK_TIMING", "MK_GATE", "PERFRT", "RTS_ONLY", "MK_PROFILE_DIR", "MK_CACHE":
+		case "MK_LINUX", "MK_TIMING", "MK_GATE", "PERFRT", "RTS_ONLY", "MK_PROFILE_DIR", "MK_CACHE", "MK_KITS":
 			continue
 		}
 		out = append(out, kv)
+	}
+	if dir := h.kitsDir(); dir != "" {
+		out = append(out, "MK_KITS="+dir)
 	}
 	return out
 }

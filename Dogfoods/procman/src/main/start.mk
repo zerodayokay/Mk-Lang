@@ -28,12 +28,8 @@ Start(sys: &System, cfg: &Config): WriteError!int {
     var err := sys.Stderr()
     var console := ConsoleLogs(mut err, cfg.level)
     loaded := try LoadProcfile(sys, cfg, mut console)
-    entries := loaded else {
-        return 2
-    }
-    procs := try Select(sys, cfg, entries.Items()) else {
-        return 2
-    }
+    entries := loaded else return 2
+    procs := try Select(sys, cfg, entries.Items()) else return 2
     dir := rundir.Open(sys.io, cfg.run_dir) else e {
         try sys.PrintErr("procman: run directory {d}: {e}\n", (d: cfg.run_dir, e))
         return 3
@@ -49,7 +45,10 @@ Start(sys: &System, cfg: &Config): WriteError!int {
     onerr f.Abandon()
     var fbuf: [4096]u8 = [0; 4096]
     var fw := f.Writer(sys.io, mut fbuf[..])
-    var logs := Logs(console: log.Logger.New(mut err, cfg.level), file: some(log.Logger.NewTimed(sys.io, mut fw, cfg.level)))
+    var logs := Logs(
+        console: log.Logger.New(mut err, cfg.level),
+        file: some(log.Logger.NewTimed(sys.io, mut fw, cfg.level)),
+    )
     code := try Listen(sys, cfg, mut logs, procs, dir)
     fw.Flush() else {}
     f.Close(sys.io) else e {
@@ -70,12 +69,19 @@ CleanUp(sys: &System, dir: rundir.RunDir): WriteError!void {
         return
     }
     if left.kept > 0 {
-        try sys.PrintErr("procman: kept {d}, which holds files procman did not write ({n})\n", (d: dir.path, n: left.kept))
+        try sys.PrintErr(
+            "procman: kept {d}, which holds files procman did not write ({n})\n",
+            (d: dir.path, n: left.kept),
+        )
     }
 }
 
 // The processes `start` runs: every process entry, or the ones named.
-Select(sys: &System, cfg: &Config, entries: []procfile.Entry): WriteError!?[]procfile.Entry from sys, entries *entries into sys {
+Select(
+    sys: &System,
+    cfg: &Config,
+    entries: []procfile.Entry,
+): WriteError!?[]procfile.Entry from sys, entries *entries into sys {
     var out := List[procfile.Entry].New(sys.arena)
     for name in cfg.args {
         e := procfile.Find(entries, name) else {
@@ -83,7 +89,10 @@ Select(sys: &System, cfg: &Config, entries: []procfile.Entry): WriteError!?[]pro
             return none
         }
         if e.kind != procfile.Kind.Process {
-            try sys.PrintErr("procman: `{name}` is a task: run it with `procman run {name}`\n", (name))
+            try sys.PrintErr(
+                "procman: `{name}` is a task: run it with `procman run {name}`\n",
+                (name),
+            )
             return none
         }
     }
@@ -94,9 +103,7 @@ Select(sys: &System, cfg: &Config, entries: []procfile.Entry): WriteError!?[]pro
         if cfg.args.Len() > 0 && !cfg.args.Has(&e.name) {
             continue
         }
-        out.Push(e) else {
-            return none
-        }
+        out.Push(e) else return none
     }
     if out.Len() == 0 {
         try sys.PrintErr("procman: {path} has no processes to start\n", (path: cfg.procfile))
@@ -107,19 +114,21 @@ Select(sys: &System, cfg: &Config, entries: []procfile.Entry): WriteError!?[]pro
 
 // Opens the status listener when one is asked for, and writes its address
 // where `procman status` finds it.
-Listen(sys: &System, cfg: &Config, logs: mut Logs, procs: []procfile.Entry, dir: rundir.RunDir): WriteError!int {
-    addr := cfg.status else {
-        return try Supervise(sys, cfg, logs, procs, dir, none)
-    }
+Listen(
+    sys: &System,
+    cfg: &Config,
+    logs: mut Logs,
+    procs: []procfile.Entry,
+    dir: rundir.RunDir,
+): WriteError!int {
+    addr := cfg.status else return try Supervise(sys, cfg, logs, procs, dir, none)
     l := net.Listen(sys.io, addr) else e {
         try sys.PrintErr("procman: status port {addr}: {e}\n", (addr, e))
         return 4
     }
     defer l.Close()
     host := addr[..addr.Find(":") else { addr.Len() }]
-    port_line := sys.arena.Fmt("{host}:{port}\n", (host, port: l.Port())) else {
-        return 1
-    }
+    port_line := sys.arena.Fmt("{host}:{port}\n", (host, port: l.Port())) else return 1
     dir.Replace(sys.arena, sys.io, "status.port", port_line.AsBytes()) else e {
         try sys.PrintErr("procman: run directory {d}: {e}\n", (d: dir.path, e))
         return 3
@@ -130,7 +139,14 @@ Listen(sys: &System, cfg: &Config, logs: mut Logs, procs: []procfile.Entry, dir:
 
 // Runs one task per process, watches the signals and the clock, and shows
 // what happens; the status workers hold the main task while they run.
-Supervise(sys: &System, cfg: &Config, logs: mut Logs, procs: []procfile.Entry, dir: rundir.RunDir, listener: ?&net.Listener): WriteError!int {
+Supervise(
+    sys: &System,
+    cfg: &Config,
+    logs: mut Logs,
+    procs: []procfile.Entry,
+    dir: rundir.RunDir,
+    listener: ?&net.Listener,
+): WriteError!int {
     ea := sys.heap.Alloc()
     events := Chan[manager.Event].New(ea, EventBacklog) else {
         try sys.PrintErr("procman: out of memory\n")
@@ -149,7 +165,10 @@ Supervise(sys: &System, cfg: &Config, logs: mut Logs, procs: []procfile.Entry, d
     }
     defer report.Free(ta)
     if report.tails.Len() < procs.Len() {
-        logs.Warn("--tail-memory of {n} bytes holds no output; the summary will show none", (n: cfg.tail_memory))
+        logs.Warn(
+            "--tail-memory of {n} bytes holds no output; the summary will show none",
+            (n: cfg.tail_memory),
+        )
     }
     var out := sys.Stdout()
     c := manager.Control.New(procs.Len())
@@ -168,24 +187,23 @@ Supervise(sys: &System, cfg: &Config, logs: mut Logs, procs: []procfile.Entry, d
             ServeStatus(sys, cfg, logs, l)
         }
         for {
-            ev := events.Recv(sys.io) else {
-                break
-            }
+            ev := events.Recv(sys.io) else break
             defer ev.Free(ea)
             try report.Handle(sys.arena, ta, mut out, logs, &ev)
         }
     }
     // The tasks have ended, so the rest of the events wait in the channel.
     for {
-        ev := events.Recv(sys.io.NoCancel()) else {
-            break
-        }
+        ev := events.Recv(sys.io.NoCancel()) else break
         defer ev.Free(ea)
         try report.Handle(sys.arena, ta, mut out, logs, &ev)
     }
     reason := c.Reason()
     ms := time.Now(sys.io).Since(t0).Nanos() / 1_000_000
-    logs.Debug("ran for {ms}ms; tails peaked at {peak} bytes in {n} allocations", (ms, peak: counting.Peak(), n: counting.Live()))
+    logs.Debug(
+        "ran for {ms}ms; tails peaked at {peak} bytes in {n} allocations",
+        (ms, peak: counting.Peak(), n: counting.Live()),
+    )
     if cfg.summary {
         try report.Summary(mut out)
     }
@@ -195,7 +213,7 @@ Supervise(sys: &System, cfg: &Config, logs: mut Logs, procs: []procfile.Entry, d
 // The status workers, until `start` stops. A failure to start them is
 // logged and the processes go on without the port.
 ServeStatus(sys: &System, cfg: &Config, logs: mut Logs, l: &net.Listener) {
-    proc.Supervise[status.Error](sys, cfg.workers, l, StatusWorker) else e {
+    RunWorkers(sys, cfg, l) else e {
         match e {
             Canceled {}
             _ { logs.Error("status port: {e}", (e)) }
@@ -203,28 +221,30 @@ ServeStatus(sys: &System, cfg: &Config, logs: mut Logs, l: &net.Listener) {
     }
 }
 
-// What a status worker runs: Main ran again in this process, up to
-// `Supervise`, which calls this once.
-StatusWorker(sys: &System, l: &net.Listener): status.Error!void {
-    // The parent parsed these same arguments before it started any worker.
-    opts := Options.Parse(sys.arena, sys.args[1..]).Must()
-    cfg := Configure(sys, &opts).Must()
-    try status.Serve(sys.heap, sys.io, l, rundir.RunDir(path: cfg.run_dir), cfg.status_debug)
+// Workers re-enter Main. Use the configuration already resolved in this
+// process so serving a request cannot trigger a second file read.
+RunWorkers(sys: &System, cfg: &Config, l: &net.Listener): proc.Error|status.Error!void {
+    try proc.Supervise[status.Error](sys, cfg.workers, l, fn(
+        ctx: &System,
+        listener: &net.Listener,
+    ): status.Error!void {
+        try status.Serve(
+            ctx.heap,
+            ctx.io,
+            listener,
+            rundir.RunDir(path: cfg.run_dir),
+            cfg.status_debug,
+        )
+    })
 }
 
 // In a worker, `start` only listens: `net.Listen` hands back the parent's
 // listener, and `Supervise` runs `StatusWorker` once.
 ServeAsWorker(sys: &System, cfg: &Config): WriteError!int {
-    addr := cfg.status else {
-        return 2
-    }
-    l := net.Listen(sys.io, addr) else {
-        return 4
-    }
+    addr := cfg.status else return 2
+    l := net.Listen(sys.io, addr) else return 4
     defer l.Close()
-    proc.Supervise[status.Error](sys, cfg.workers, &l, StatusWorker) else {
-        return 1
-    }
+    RunWorkers(sys, cfg, &l) else return 1
     return 0
 }
 

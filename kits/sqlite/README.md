@@ -84,17 +84,58 @@ OpenPool(sys: &System, path: str): sqlite.Error!void {
 }
 ```
 
+## Upgrade and search a local register
+
+The [expense register](../../tests/programs/sqlite_offline) uses a writer,
+one read-only lease and the [sql Kit](../sql/README.md). From the checkout
+with `MK_KITS` pointing at `kits/` or a compiler beside it, build and run
+
+```sh
+mk build --bin register -o register tests/programs/sqlite_offline
+./register expenses.db add T-17 -480 "train ticket"
+./register expenses.db add T-03 -750 "train pass"
+./register expenses.db find train
+```
+
+The last command prints the matches in reference order, with tabs between
+the reference, amount in cents and memo.
+
+```text
+T-03	-750	train pass
+T-17	-480	train ticket
+```
+
+Use one process at a time per file. Opening the register applies any
+pending schema changes in one immediate transaction. The first change
+creates the table. The second builds a full-text index over existing
+rows and adds a trigger for future inserts. The example is append-only.
+Duplicate references fail. Bindings handle apostrophes in user data.
+`find` accepts an FTS5 query, which can itself contain FTS5 operators.
+
+Search returns up to 100 hits. Each row has a 4,160-byte text budget.
+`StepRow` checks that budget before copying data. The application resets
+its row arena after printing each hit. The budget covers the copied text.
+SQLite's page cache, temporary sorting and index storage are separate.
+Close the search statement before releasing its lease. Never reset the
+statement arena while the statement is live.
+
+`Initialize()` installs Mk's callbacks once. Call it before an extension
+that would initialize SQLite independently. Ordinary `Open` calls do it
+automatically. `IsInterrupted(e)` recognizes an explicit interrupt or a
+connection time or instruction limit. `IsCanceled(e)` recognizes task
+cancellation. Both helpers take constant time and allocate nothing.
+
 ## Core API
 
 `kits/sqlite` re-exports the complete safe [`std.db.sqlite`](../../doc/std/sqlite.md) API plus error-inspection helpers:
 
 | Category | Exports |
 |---|---|
-| **Entry points** | `Open(a, io, path)`, `OpenReadOnly(a, io, path)`, `OpenWalPool(h, a, io, path, &opts)` |
+| **Entry points** | `Initialize()`, `Open(a, io, path)`, `OpenReadOnly(a, io, path)`, `OpenWalPool(h, a, io, path, &opts)` |
 | **Linear handles** | `Db` (`Exec`, `Prepare`, `Begin`, `BeginImmediate`, `Commit`, `Rollback`, `EnableWal`, `SetBusyTimeout`, `Interrupt`, `SetTimeLimit`, `SetStepLimit`, `Changes`, `LastInsertRowId`, `Close`), `Stmt` (`Bind*`, `ClearBindings`, `Step`, `StepRow`, `Int`, `Float`, `Str`, `Blob`, `IsNull`, `ColumnCount`, `ColumnName`, `ColumnType`, `ReadRow`, `Reset`, `Close`), `WalConn` (`Db`, `Release`) |
 | **WAL pooling** | `WalPool` (`Writer`, `Reader`, `Close`), `WalOptions`, `DefaultWalOptions` (4 readers, `SyncMode.Normal`, 5000 ms busy timeout, `foreign_keys` enabled), `SyncMode` |
 | **Values & rows** | `ValueKind`, `ColumnValue`, `RowStep` (`Done`, `Row`, `TooLarge`) |
-| **Errors & helpers** | `Error`, `Sqlite(code)`, `Busy`, `Misuse`, `ErrorCode(e): ?i32`, `IsBusy(e)`, `IsMisuse(e)`, `IsOutOfMemory(e)`, `IsCanceled(e)` |
+| **Errors & helpers** | `Error`, `Sqlite(code)`, `Busy`, `Misuse`, `Interrupted`, `IsInterrupted(e)`, `ErrorCode(e): ?i32`, `IsBusy(e)`, `IsMisuse(e)`, `IsOutOfMemory(e)`, `IsCanceled(e)` |
 
 See [`doc/std/sqlite.md`](../../doc/std/sqlite.md) for full method signatures, row byte-budget reads (`Stmt.StepRow`), cancellation and query interruption (`Db.Interrupt`, `SetTimeLimit`, `SetStepLimit`), and WAL concurrency details.
 

@@ -1,0 +1,5 @@
+procfile = "release.Procfile"
+run_dir = ".workers"
+workers = 4
+log_level = "warn"
+tail_memory = 16_384

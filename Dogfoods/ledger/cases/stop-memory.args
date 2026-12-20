@@ -1,0 +1,6 @@
+--memory
+4096
+--rounding
+half_even
+import
+$CASES/data/journal.csv

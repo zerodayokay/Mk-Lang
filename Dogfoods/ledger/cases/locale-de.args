@@ -1,0 +1,10 @@
+--db
+:memory:
+--config
+$CASES/data/workstation.toml
+--locale
+de-DE
+import
+$CASES/data/journal.csv
+--output
+statement

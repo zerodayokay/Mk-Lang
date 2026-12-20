@@ -1,0 +1,7 @@
+lock = file:1:8
+log = environment
+max_jobs = command line
+max_memory = default
+days = default
+seed = default
+count = file:4:9

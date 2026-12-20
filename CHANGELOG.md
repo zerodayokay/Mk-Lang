@@ -14,6 +14,11 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 - `kits/ecmaregex` adds `MatchesWtf8`, `MatchesUtf16` and a bounded `ExecAllWtf8Bounded` collector. Iteration reuses work storage across searches and copies each match into the caller’s arena. The optional Node comparison test reports completed comparisons and reasons for skipping inputs separately.
 ### Added
 
+- The [ledger example](Dogfoods/ledger) imports a CSV journal into SQLite, replays it after a simulated power cut, compares exact balances with a closing sheet and exports localized statements or JSON Lines.
+- Cron and procman read optional TOML settings with `--config` and can explain the source of each setting with `--show-sources`. The Dogfood runner finds Kits from the checkout and follows changes to their dependencies.
+- The `config` Kit reads bounded TOML files and resolves typed settings from defaults, file values, environment and command line overrides. Generated checks identify the selected source without logging values.
+- Generate SQLite migrations from the sql Kit with ordered stamp verification and rollback. An offline expense register demonstrates upgrades, bounded search and restart with either SQLite build.
+- The `sql` Kit generates typed row decoders, verifies migration history and checks ordered fixtures. PostgreSQL column descriptors expose the scalar type family even for null values.
 - SQL Server queries and stored procedures can stream rows, result boundaries, notices and output parameters under a byte limit. Copy a row to keep it, or finish a partial response to reuse the connection.
 - Redis pipelines can report queued bytes, limit the complete reply sequence with ExecBounded or read one reply at a time with Flush. Command errors remain values in order.
 - PostgreSQL queries can stream rows or byte-limited batches and copy selected rows into another arena. New date and decimal adapters preserve the calendar day and scale. QueryOne and QueryOpt retain at most one row.
@@ -41,6 +46,9 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Fixed
 
+- Cron rejects negative simulation seeds before conversion. Procman reports an invalid timeout before starting children when the duration would overflow.
+- The SQLite Kit exposes explicit initialization and distinguishes a query interruption from task cancellation.
+- The generated C math header provides `signbit`, including for signed zero. Application-supplied SQLite 3.55.0 can use it with no modification to the amalgamation.
 - PostgreSQL and Redis keep their existing command error sets. Only batch row reads and bounded Redis pipelines add limit errors.
 - The SQL Server driver keeps a pending pool reset if packet allocation fails before a write. It rejects changes of packet type, data after the final result and failure flags without a server error.
 - SQL Server result sets no longer inherit a previous statement’s count. The driver rejects out-of-range totals, rows without descriptors and large values with inconsistent chunk lengths.

@@ -13,6 +13,8 @@ Commands:
 
 Options:
   --help               Show this help
+  --config <str>       Read settings from a TOML file
+  --show-sources       Print each setting's source and exit
   --procfile <str>     The Procfile to read (default $PROCMAN_PROCFILE, else Procfile)
   --run-dir <str>      The run directory (default $PROCMAN_RUN_DIR, else .procman)
   --log-level <str>    debug, info, warn or error (default $PROCMAN_LOG, else info)

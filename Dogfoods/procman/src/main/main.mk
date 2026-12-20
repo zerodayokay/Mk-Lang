@@ -33,15 +33,8 @@ Dispatch(sys: &System): WriteError!int {
         try Usage(mut out)
         return 0
     }
-    cfg := Configure(sys, &opts) else e {
-        match e {
-            BadLevel { try sys.PrintErr("procman: --log-level takes debug, info, warn or error\n") }
-            BadWorkers { try sys.PrintErr("procman: --workers takes 1 to 64\n") }
-            BadTailMemory { try sys.PrintErr("procman: --tail-memory takes 0 to 67108864 bytes\n") }
-            BadStopAfter { try sys.PrintErr("procman: --stop-after takes a count of milliseconds\n") }
-        }
-        return 2
-    }
+    cfg := (try Configure(sys, &opts)) else return 2
+    if opts.show_sources { return 0 }
     return match cfg.command {
         "start" { try Start(sys, &cfg) }
         "run" { try RunTask(sys, &cfg) }
@@ -53,7 +46,10 @@ Dispatch(sys: &System): WriteError!int {
         "demo" { try Demo(sys, &cfg) }
         "help" { try HelpCommand(sys) }
         _ {
-            try sys.PrintErr("procman: unknown command `{c}`; try `procman help`\n", (c: cfg.command))
+            try sys.PrintErr(
+                "procman: unknown command `{c}`; try `procman help`\n",
+                (c: cfg.command),
+            )
             2
         }
     }
@@ -105,18 +101,18 @@ Demo(sys: &System, cfg: &Config): WriteError!int {
 
 // Reads and parses the Procfile, reporting a failure the way a compiler
 // does: file, line and column, the line, and a caret under the column.
-LoadProcfile(sys: &System, cfg: &Config, logs: mut Logs): WriteError!?List[procfile.Entry] from sys {
-    text := ReadProcfile(sys, cfg) else {
-        return none
-    }
+LoadProcfile(
+    sys: &System,
+    cfg: &Config,
+    logs: mut Logs,
+): WriteError!?List[procfile.Entry] from sys {
+    text := ReadProcfile(sys, cfg) else return none
     entries := procfile.Parse(sys.arena, text, fn(name: str, out: mut Text): OutOfMemory!bool {
         if name == "PROCMAN" {
             try out.Push(sys.args[0])
             return true
         }
-        value := sys.Env(name) else {
-            return false
-        }
+        value := sys.Env(name) else return false
         try out.Push(value)
         return true
     }) else e {
@@ -137,15 +133,35 @@ ReadProcfile(sys: &System, cfg: &Config): ?str from sys {
 
 ProcfileError(sys: &System, path: str, text: str, e: procfile.Error): WriteError!void {
     (line, col, what) := match e {
-        procfile.Syntax(line, col) { (line, col, what: "syntax error: write `name: command` or `name [options]: command`") }
+        procfile.Syntax(
+            line,
+            col,
+        ) { (line, col, what: "syntax error: write `name: command` or `name [options]: command`") }
         procfile.UnclosedQuote(line, col) { (line, col, what: "this quote is never closed") }
-        procfile.UnknownOption(line, col) { (line, col, what: "unknown option: the options are restart, retries, backoff, limit and main") }
+        procfile.UnknownOption(
+            line,
+            col,
+        ) { (
+            line,
+            col,
+            what: "unknown option: the options are restart, retries, backoff, limit and main",
+        ) }
         procfile.BadValue(line, col) { (line, col, what: "bad value for this option") }
         procfile.Duplicate(line, first) {
-            try sys.PrintErr("procman: {path}:{line}: this name is already declared on line {first}\n", (path, line, first))
+            try sys.PrintErr(
+                "procman: {path}:{line}: this name is already declared on line {first}\n",
+                (path, line, first),
+            )
             return
         }
-        procfile.UnknownVariable(line, col) { (line, col, what: "unknown variable: set it in the environment, or write $$ for a dollar") }
+        procfile.UnknownVariable(
+            line,
+            col,
+        ) { (
+            line,
+            col,
+            what: "unknown variable: set it in the environment, or write $$ for a dollar",
+        ) }
         procfile.NoEntries {
             try sys.PrintErr("procman: {path}: no processes or tasks\n", (path))
             return

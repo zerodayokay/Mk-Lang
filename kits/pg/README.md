@@ -261,6 +261,16 @@ defer pool.Close(sys.io)
 | **Results & codecs** | `Param`, `NoParams`, `ColDesc`, `ExecTag`, `Notification`, `Row`, `Rows`, `RowsIter`, `FormatUuid`, `ParseUuid`, `PgUsToTime`, `TimeToPgUs`, `Oid*` constants |
 | **Errors & SQLSTATE** | `Error`, `PgError`, `BatchError`, `InvalidBatchLimit`, `BatchTooSmall`, `ServerError`, `SslRequired`, `AuthFailed`, `ScramFailed`, `Protocol`, `TypeMismatch`, `NoRows`, `TooManyRows`, `PoolClosed`, `PoolExhausted`, `InvalidUrl`, `CopyAborted`, `BadTxState`, `SqlState`, `IsUniqueViolation`, `IsForeignKeyViolation`, `IsSerializationFailure`, `IsDeadlock`, `IsTransient` |
 
+### Checking column types
+
+`ColDesc.Scalar()` classifies the server type identifier in constant time
+without reading or retaining a value. The result is one of
+`ScalarKind.Bool`, `Integer` (including OID), `Float`, `Text` (including
+JSON and JSONB), `Bytes` (bytea) and `Other`. Check the original
+`type_oid` for exact types such as NUMERIC and the calendar types.
+The optional [sql Kit](../sql/README.md) uses this check before decoding
+a projection, even for a SQL NULL or text-formatted result.
+
 ## Testing
 
 Offline unit tests (RFC 1321 MD5, RFC 7677 SCRAM-SHA-256, SASLprep, binary/text codecs, `ParseUrl`, SQLSTATE, LRU cache) and deterministic `std.sim` full-protocol + concurrent pool tests run with zero external dependencies:
