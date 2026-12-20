@@ -773,3 +773,76 @@ func TestRequiredHostEvidence(t *testing.T) {
 		}
 	}
 }
+
+// A direct process exit cannot flush its profile. Its alternate check
+// must still be a passing, observed exit in the application that uses it.
+func TestRequiredExitEvidence(t *testing.T) {
+	t.Parallel()
+	items := []Item{
+		{Mod: "std.runtime", InSect: "std.runtime", Text: "runtime.FaultExit(code: u32): never"},
+		{Mod: "std.runtime", InSect: "std.runtime", Text: "runtime.Processors(): int"},
+	}
+	entry := func(i int, rule string) string {
+		return "## std.runtime\n- `" + items[i].Text + "` (" + rule + "): No profile. Covered instead: case."
+	}
+	rule := "exit 73 app/notice"
+	ex, bad := readExempt(entry(0, rule), items)
+	if len(ex) != 1 || len(bad) != 0 {
+		t.Fatalf("exit rule: %v %v", ex, bad)
+	}
+	for _, row := range []string{entry(1, rule), entry(0, "exit 0 app/notice"), entry(0, "exit 256 app/notice"), entry(0, "exit 73 app")} {
+		if _, bad := readExempt(row, items); len(bad) == 0 {
+			t.Errorf("accepted %q", row)
+		}
+	}
+	for _, tc := range []string{"both", "missing", "failed", "skipped", "known", "wrong code", "no stderr", "different user", "unobserved", "timeout"} {
+		t.Run(tc, func(t *testing.T) {
+			c := newCoverage(items[:1])
+			c.refsOK = true
+			c.hosted = []string{targetWindows, targetLinux}
+			lc := c.lines[0]
+			lc.Exempt = &ex[0]
+			lc.Refs = []string{"app"}
+			dog := &DogReport{Name: "app"}
+			h := &harness{rep: &Report{Dogfoods: []*DogReport{dog}}}
+			for _, target := range c.hosted {
+				cr := &CaseReport{Name: "notice", Status: "pass", spec: &Spec{Code: 73, Err: []byte("ready\n")}, obs: []observation{{code: 73, stderr: []byte("ready\n")}}}
+				rr := &RunReport{Target: target, Status: "pass", Cases: []*CaseReport{cr}}
+				if target == targetLinux {
+					switch tc {
+					case "missing":
+						continue
+					case "failed":
+						rr.Status = "fail"
+					case "skipped":
+						cr.Status = "skip"
+					case "known":
+						cr.Status = "known"
+					case "wrong code":
+						cr.spec.Code = 74
+						cr.obs[0].code = 74
+					case "no stderr":
+						cr.spec.Err = nil
+						cr.obs[0].stderr = nil
+					case "different user":
+						lc.Refs = []string{"other"}
+					case "unobserved":
+						cr.obs = nil
+					case "timeout":
+						cr.obs[0].timedOut = true
+					}
+				}
+				dog.Runs = append(dog.Runs, rr)
+			}
+			var sum CoverSummary
+			h.judgeLines(c, &sum)
+			if tc == "both" {
+				if sum.Exempt != 1 || sum.Covered != 0 || lc.Verdict != "exempt (verified exit 73 app/notice)" || len(lc.ExecOn) != 0 {
+					t.Fatalf("exit verdict %+v", lc)
+				}
+			} else if sum.Gaps != 1 {
+				t.Fatalf("missing evidence passed: %+v", lc)
+			}
+		})
+	}
+}

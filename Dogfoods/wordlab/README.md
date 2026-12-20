@@ -288,7 +288,7 @@ enum FaultAction {
 struct PanicInfo {
 error Unsupported
 error OsError(code: i64)
-type Error = Unsupported
+type Error = Unsupported | OsError
 runtime.Ready(io: Io, fd: uint, events: u32): Canceled|runtime.Error!u32
 runtime.Processors(): int
 runtime.Carriers(): int

@@ -5,12 +5,19 @@ The library lines (`doc/reference.md`, "Library surface") that no dogfood can ex
 `cover` reads this file. A `## ` heading names a module the way the library surface's `// std.x` comments do (`prelude` for the lines before the first of them), and each entry under it has this form:
 
 ```
-- `<the line, word for word as the library surface writes it>` (execution|reference|both): <reason>. Covered instead: <where>.
+- `<the line, word for word as the library surface writes it>` (execution|reference|both|requires <host>|exit <code> <application>/<case>): <reason>. Covered instead: <where>.
 ```
 
 `execution` exempts only the run-time half (some dogfood must still name the line, as `mk query uses` shows), `reference` only the static half (some case must still execute it), and `both` the whole line. `cover` exits 1 on an entry that names no library line, lacks "Covered instead:", or repeats a line.
 
 A `requires x86_64-linux` or `requires x86_64-windows` entry covers a host-specific operation. It requires an application reference and a positive entry count from a passing case on the named target. A stub call on the other system, a missing profile or a run that omits the required host leaves a gap. In a two-host report, a success on only the required host counts as an exemption. A success on both counts as ordinary execution.
+
+An `exit 73 wordlab/host-exit` entry applies only to a function returning
+`never`. The named application must reference it. On each hosted target the
+named case must pass with that exact nonzero status and a checked,
+nonempty stderr message. This supplies an alternate check when immediate
+termination prevents the profile writer from running. It adds no measured
+execution to the report.
 
 Most entries are lines that only freestanding code reaches (a freestanding program writes no profile), lines that only a generator's output names, and lines that no dogfood calls. The "Covered instead" part says which dogfood or test exercises the line.
 
@@ -200,6 +207,7 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 ## std.runtime
 
 - `runtime.Ready(io: Io, fd: uint, events: u32): Canceled|runtime.Error!u32` (requires x86_64-linux): The Windows runtime does not wait on POSIX descriptors. Covered instead: `wordlab/mirror-64` waits for the completed page and checks the untouched notification payload.
+- `runtime.FaultExit(code: u32): never` (exit 73 wordlab/host-exit): Immediate process termination skips the profile writer. Covered instead: `wordlab/host-exit` checks the notice and status on both hosted targets. `std.TestRtDiagnosticExit` also checks that a deferred write never ran.
 
 ## std.testing
 

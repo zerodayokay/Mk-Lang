@@ -37,16 +37,16 @@ import (
 // Exemption is one EXEMPT.md entry.
 type Exemption struct {
 	ID     string // Item.ID
-	Kind   string // execution, reference, both, or requires <host>
+	Kind   string // execution, reference, both, requires <host> or exit <code> <app>/<case>
 	Reason string
 	Line   int
 }
 
-var exemptEntry = regexp.MustCompile("^- `(.+)` \\((execution|reference|both|requires x86_64-(?:linux|windows))\\): (.+)$")
+var exemptEntry = regexp.MustCompile("^- `(.+)` \\((execution|reference|both|requires x86_64-(?:linux|windows)|exit [1-9][0-9]{0,2} [a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+)\\): (.+)$")
 
 // readExempt parses EXEMPT.md: "## <section>" headings (prelude or
 // std.x, as the library surface's comments name them) and under each
-// entries "- `<library line as written>` (execution|reference|both|requires <host>):
+// entries "- `<library line as written>` (execution|reference|both|requires <host>|exit <code> <app>/<case>):
 // <reason>. Covered instead: <where>." An entry that names no library line, has
 // no "Covered instead:", or repeats a line is an error.
 func readExempt(text string, items []Item) ([]Exemption, []string) {
@@ -76,7 +76,7 @@ func readExempt(text string, items []Item) ([]Exemption, []string) {
 		}
 		m := exemptEntry.FindStringSubmatch(l)
 		if m == nil {
-			bad = append(bad, fmt.Sprintf("line %d: want - `<section 18 line>` (execution|reference|both|requires <host>): <reason>. Covered instead: <where>.", i+1))
+			bad = append(bad, fmt.Sprintf("line %d: want - `<section 18 line>` (execution|reference|both|requires <host>|exit <code> <app>/<case>): <reason>. Covered instead: <where>.", i+1))
 			continue
 		}
 		id := sect + " | " + m[1]
@@ -85,6 +85,8 @@ func readExempt(text string, items []Item) ([]Exemption, []string) {
 			bad = append(bad, fmt.Sprintf("line %d: %s is not a section 18 line (under ## %s)", i+1, m[1], sect))
 		case strings.HasPrefix(m[2], "requires ") && !byID[id].Executable():
 			bad = append(bad, fmt.Sprintf("line %d: %s has no executable declaration to require on a host", i+1, id))
+		case strings.HasPrefix(m[2], "exit ") && (!byID[id].Executable() || !strings.HasSuffix(m[1], ": never") || parseExitRule(m[2]).code > 255):
+			bad = append(bad, fmt.Sprintf("line %d: an exit check requires a never-returning function and status 1..255", i+1))
 		case !strings.Contains(m[3], "Covered instead:"):
 			bad = append(bad, fmt.Sprintf("line %d: %s: the reason does not say where it is covered instead (\"Covered instead:\")", i+1, m[1]))
 		case seen[id]:
@@ -823,6 +825,59 @@ func (c *coverage) missingTargets(lc *LineCov) []string {
 	return out
 }
 
+// A never-returning call may leave no profile. Require the named
+// application to reference it and actually observe the expected nonzero
+// status and diagnostic on each hosted target. This remains an exemption
+// and never adds a profile count, an executed case or a target to the row.
+type exitRule struct {
+	code      int
+	app, name string
+}
+
+// exemptEntry has already checked the syntax.
+func parseExitRule(kind string) exitRule {
+	parts := strings.Fields(kind)
+	code, _ := strconv.Atoi(parts[1])
+	app, name, _ := strings.Cut(parts[2], "/")
+	return exitRule{code, app, name}
+}
+
+func (rule exitRule) matches(cr *CaseReport) bool {
+	if cr.Name != rule.name || cr.Status != "pass" || cr.spec == nil ||
+		cr.spec.Code != rule.code || len(cr.spec.Err) == 0 || len(cr.obs) == 0 {
+		return false
+	}
+	for _, o := range cr.obs {
+		if o.code != rule.code || o.timedOut || o.unreached || o.err != "" || len(o.stderr) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func (rule exitRule) verified(report *Report, lc *LineCov, hosted []string) bool {
+	if report == nil || !contains(lc.Refs, rule.app) || len(hosted) == 0 {
+		return false
+	}
+	var seen []string
+	for _, app := range report.Dogfoods {
+		if app.Name != rule.app {
+			continue
+		}
+		for _, rr := range app.Runs {
+			if rr.Status == "pass" && slices.ContainsFunc(rr.Cases, rule.matches) {
+				seen = addOnce(seen, rr.Target)
+			}
+		}
+	}
+	for _, target := range hosted {
+		if !contains(seen, target) {
+			return false
+		}
+	}
+	return true
+}
+
 // judgeLines gives each line its verdict.
 func (h *harness) judgeLines(c *coverage, sum *CoverSummary) {
 	for _, lc := range c.lines {
@@ -854,6 +909,12 @@ func (h *harness) judgeLines(c *coverage, sum *CoverSummary) {
 			lc.Verdict, lc.Covered = "exempt (reference)", true
 		case !exec:
 			lc.Verdict, lc.Covered = "covered (referenced)", true
+		case strings.HasPrefix(ex, "exit "):
+			if parseExitRule(ex).verified(h.rep, lc, c.hosted) {
+				lc.Verdict, lc.Covered = "exempt (verified "+ex+")", true
+			} else {
+				lc.Verdict = "gap: missing case evidence for " + ex
+			}
 		case scoped && (!executed || !contains(lc.ExecOn, required)):
 			// A call to an unsupported stub on another host cannot earn
 			// credit here. Neither can an absent profile table.

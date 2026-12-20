@@ -71,6 +71,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Changed
 
+- Dogfood coverage now checks the expected status and stderr from the named case when a terminal exit prevents profile output. These rows stay separate from measured execution.
 - The libprobe example now uses the system loader on x86_64 Linux (requires glibc) and resolves its Windows version functions on demand.
 - Procman resolves its executable path for child commands and can count inherited environment names by prefix with `demo env-count`.
 - `Slice.Sort` uses fixed work arrays for partitioning and pivot selection. `mk query stack` now follows known functions passed through `const fn` parameters and counts their calls in the bound.
