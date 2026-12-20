@@ -37,22 +37,22 @@ import (
 // Exemption is one EXEMPT.md entry.
 type Exemption struct {
 	ID     string // Item.ID
-	Kind   string // execution, reference or both
+	Kind   string // execution, reference, both, or requires <host>
 	Reason string
 	Line   int
 }
 
-var exemptEntry = regexp.MustCompile("^- `(.+)` \\((execution|reference|both)\\): (.+)$")
+var exemptEntry = regexp.MustCompile("^- `(.+)` \\((execution|reference|both|requires x86_64-(?:linux|windows))\\): (.+)$")
 
 // readExempt parses EXEMPT.md: "## <section>" headings (prelude or
 // std.x, as the library surface's comments name them) and under each
-// entries "- `<library line as written>` (execution|reference|both):
+// entries "- `<library line as written>` (execution|reference|both|requires <host>):
 // <reason>. Covered instead: <where>." An entry that names no library line, has
 // no "Covered instead:", or repeats a line is an error.
 func readExempt(text string, items []Item) ([]Exemption, []string) {
-	byID := map[string]bool{}
+	byID := map[string]*Item{}
 	for k := range items {
-		byID[items[k].ID()] = true
+		byID[items[k].ID()] = &items[k]
 	}
 	var out []Exemption
 	var bad []string
@@ -76,13 +76,15 @@ func readExempt(text string, items []Item) ([]Exemption, []string) {
 		}
 		m := exemptEntry.FindStringSubmatch(l)
 		if m == nil {
-			bad = append(bad, fmt.Sprintf("line %d: want - `<section 18 line>` (execution|reference|both): <reason>. Covered instead: <where>.", i+1))
+			bad = append(bad, fmt.Sprintf("line %d: want - `<section 18 line>` (execution|reference|both|requires <host>): <reason>. Covered instead: <where>.", i+1))
 			continue
 		}
 		id := sect + " | " + m[1]
 		switch {
-		case !byID[id]:
+		case byID[id] == nil:
 			bad = append(bad, fmt.Sprintf("line %d: %s is not a section 18 line (under ## %s)", i+1, m[1], sect))
+		case strings.HasPrefix(m[2], "requires ") && !byID[id].Executable():
+			bad = append(bad, fmt.Sprintf("line %d: %s has no executable declaration to require on a host", i+1, id))
 		case !strings.Contains(m[3], "Covered instead:"):
 			bad = append(bad, fmt.Sprintf("line %d: %s: the reason does not say where it is covered instead (\"Covered instead:\")", i+1, m[1]))
 		case seen[id]:
@@ -830,6 +832,7 @@ func (h *harness) judgeLines(c *coverage, sum *CoverSummary) {
 		if lc.Exempt != nil {
 			ex = lc.Exempt.Kind
 		}
+		required, scoped := strings.CutPrefix(ex, "requires ")
 		executed := len(lc.Exec) > 0
 		missing := c.missingTargets(lc)
 		referenced := len(lc.Refs) > 0 || ex == "reference" || ex == "both"
@@ -851,6 +854,12 @@ func (h *harness) judgeLines(c *coverage, sum *CoverSummary) {
 			lc.Verdict, lc.Covered = "exempt (reference)", true
 		case !exec:
 			lc.Verdict, lc.Covered = "covered (referenced)", true
+		case scoped && (!executed || !contains(lc.ExecOn, required)):
+			// A call to an unsupported stub on another host cannot earn
+			// credit here. Neither can an absent profile table.
+			lc.Verdict = "gap: missing required execution on " + required
+		case scoped && len(missing) != 0:
+			lc.Verdict, lc.Covered = "exempt (executed on "+required+" only)", true
 		case executed && len(missing) == 0 && ex == "reference" && len(lc.Refs) == 0:
 			lc.Verdict, lc.Covered = "exempt (reference; executed)", true
 		case executed && len(missing) == 0:

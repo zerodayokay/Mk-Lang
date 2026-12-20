@@ -720,3 +720,56 @@ func TestHardwareBoundCoverage(t *testing.T) {
 		t.Errorf("std.core restricted: %q, want gap on linux", got)
 	}
 }
+
+// A portability exception is narrower than an execution exemption. The
+// named host still needs a passing case with a positive entry count.
+func TestRequiredHostEvidence(t *testing.T) {
+	t.Parallel()
+	items := []Item{
+		{Mod: "std.linux", InSect: "std.linux", Text: "linux.Syscall0(nr: uint): (r: uint, errno: int)"},
+		{Mod: "std.linux", InSect: "std.linux", Text: "struct Nr {", Block: true},
+	}
+	entry := func(item int, host string) string {
+		return "## std.linux\n- `" + items[item].Text + "` (requires " + host + "): Linux API. Covered instead: hosted case."
+	}
+	ex, bad := readExempt(entry(0, targetLinux), items)
+	if len(bad) != 0 || len(ex) != 1 {
+		t.Fatalf("host rule: %v %v", ex, bad)
+	}
+	for _, invalid := range []string{entry(1, targetLinux), entry(0, "none"), entry(0, targetFree)} {
+		if _, bad := readExempt(invalid, items); len(bad) == 0 {
+			t.Errorf("accepted %q", invalid)
+		}
+	}
+	for _, tt := range []struct {
+		ref         bool
+		hosted, ran []string
+		want        string
+	}{
+		{true, []string{targetWindows, targetLinux}, []string{targetLinux}, "exempt (executed on " + targetLinux + " only)"},
+		{true, []string{targetWindows, targetLinux}, []string{targetWindows}, "gap: missing required execution on " + targetLinux},
+		{true, []string{targetWindows, targetLinux}, nil, "gap: missing required execution on " + targetLinux},
+		{true, []string{targetWindows}, []string{targetWindows}, "gap: missing required execution on " + targetLinux},
+		{false, []string{targetWindows, targetLinux}, []string{targetLinux}, "gap: executed, but no dogfood's own source references it"},
+		{true, []string{targetWindows, targetLinux}, []string{targetLinux, targetWindows}, "covered (executed)"},
+	} {
+		c := newCoverage(items[:1])
+		c.refsOK = true
+		c.hosted = tt.hosted
+		lc := c.lines[0]
+		lc.Exempt = &ex[0]
+		if tt.ref {
+			lc.Refs = []string{"app"}
+		}
+		lc.Present = len(tt.ran) > 0
+		lc.ExecOn = tt.ran
+		if lc.Present {
+			lc.Exec = []string{"app/run"}
+		}
+		var sum CoverSummary
+		(&harness{}).judgeLines(c, &sum)
+		if lc.Verdict != tt.want || strings.HasPrefix(tt.want, "exempt") && (sum.Exempt != 1 || sum.Covered != 0) {
+			t.Errorf("run on %v, referenced %v: %q, want %q, exempt %d", tt.ran, tt.ref, lc.Verdict, tt.want, sum.Exempt)
+		}
+	}
+}

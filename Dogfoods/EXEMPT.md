@@ -10,6 +10,8 @@ The library lines (`doc/reference.md`, "Library surface") that no dogfood can ex
 
 `execution` exempts only the run-time half (some dogfood must still name the line, as `mk query uses` shows), `reference` only the static half (some case must still execute it), and `both` the whole line. `cover` exits 1 on an entry that names no library line, lacks "Covered instead:", or repeats a line.
 
+A `requires x86_64-linux` or `requires x86_64-windows` entry covers a host-specific operation. It requires an application reference and a positive entry count from a passing case on the named target. A stub call on the other system, a missing profile or a run that omits the required host leaves a gap. In a two-host report, a success on only the required host counts as an exemption. A success on both counts as ordinary execution.
+
 Most entries are lines that only freestanding code reaches (a freestanding program writes no profile), lines that only a generator's output names, and lines that no dogfood calls. The "Covered instead" part says which dogfood or test exercises the line.
 
 ## prelude
@@ -126,6 +128,8 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 - `MuxListener.Of[T: MuxListening + Send + Share](h: &Heap, b: core.SealedBox): MuxListener from h, b` (reference): std.http and std.quic construct and drive the multiplexed endpoints. Covered instead: the client and server loopback in std/quic/tests_conn.mk and std/quic/tests_sim_endpoint.mk.
 - `MuxDialer.Of[T: Share](c: core.ErasedCall): MuxDialer from c` (reference): std.http and std.quic construct and drive the multiplexed endpoints. Covered instead: the client and server loopback in std/quic/tests_conn.mk and std/quic/tests_sim_endpoint.mk.
 - `MuxServer.Of[T: Share](c: core.ErasedCall): MuxServer from c` (reference): std.http and std.quic construct and drive the multiplexed endpoints. Covered instead: the client and server loopback in std/quic/tests_conn.mk and std/quic/tests_sim_endpoint.mk.
+- `net.WinCurrentPid(): net.Error!u32` (requires x86_64-windows): A section handle can be duplicated only on Windows. Covered instead: `wordlab/mirror-16` maps the duplicate in the same process and verifies the entire bank.
+- `net.DuplicateHandle(handle: uint, target_pid: u32): net.Error!uint` (requires x86_64-windows): A section handle can be duplicated only on Windows. Covered instead: `wordlab/mirror-16` maps the duplicate in the same process and verifies the entire bank.
 
 ## std.fs
 
@@ -203,3 +207,13 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 ## std.quic
 
 - `const Version1: u32 = 0x00000001` (both): the QUIC implementation negotiates the protocol version internally. Covered instead: the packet and version negotiation blocks in std/quic/tests_packet.mk and std/quic/tests_sim_endpoint.mk.
+
+## std.vm
+
+- `SharedRegion.FromFile(f: &fs.File): vm.Error!SharedRegion` (requires x86_64-linux): Windows shares a section handle directly. Covered instead: `wordlab/mirror-32` borrows a file, closes it and reads through the independent mapping on Linux.
+
+## std.linux
+
+- `linux.Syscall2(nr: uint, a0: uint, a1: uint): (r: uint, errno: int)` (requires x86_64-linux): `std.linux` is importable only on Linux. Covered instead: `wordlab/mirror-64` checks the memory file’s shrink seal before the readback comparison.
+- `linux.Syscall3(nr: uint, a0: uint, a1: uint, a2: uint): (r: uint, errno: int)` (requires x86_64-linux): `std.linux` is importable only on Linux. Covered instead: `wordlab/mirror-64` duplicates the memory file descriptor before the readback comparison.
+- `linux.Syscall4(nr: uint, a0: uint, a1: uint, a2: uint, a3: uint): (r: uint, errno: int)` (requires x86_64-linux): `std.linux` is importable only on Linux. Covered instead: `wordlab/mirror-64` reads the header without advancing the file offset before the readback comparison.
