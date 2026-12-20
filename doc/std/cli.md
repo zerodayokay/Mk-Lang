@@ -15,6 +15,7 @@ import std.cli
 - [Fields and options](#fields-and-options)
 - [Parsing rules](#parsing-rules)
 - [Help](#help)
+- [Subcommands and option rules](#subcommands-and-option-rules)
 - [Errors](#errors)
 - [Memory and cost](#memory-and-cost)
 - [Examples](#examples): [parse a command line](#parse-a-command-line), [print help](#print-help), [explain an error](#explain-an-error)
@@ -65,6 +66,77 @@ The option's name is the field's, with `_` written `-`: the field `dry_run` is `
 
 When `T` has a field `help: bool` and the arguments set it, `Parse` skips the checks for required options. It returns a `T` with `help` true and `0` or `""` in every required option that was not given. So `tool --help` reaches your `Usage` call even without the required options. `Unknown` and `Invalid` still fail.
 
+## Subcommands and option rules
+
+Use `gen cli.Options` when one program has several commands or the values need more than a type check. The generator takes the struct and an imported constant. Put the following in `src/flags/flags.mk`. An imported table lets Mk check the rules before the parser's module is complete.
+
+```mk
+// verdict: ok
+import std.cli
+
+export const Rules: []cli.Option = [
+    cli.Option(field: "action", command: true, choices: some(["list", "show"]), ..zero),
+    cli.Option(field: "limit", short: b'n', min: some(1), max: some(100),
+        env: some("ROWS"), fallback: some("20"), ..zero),
+    cli.Option(field: "tag", short: b't', ..zero),
+    cli.Option(field: "quiet", group: some("detail"), ..zero),
+    cli.Option(field: "verbose", group: some("detail"), ..zero),
+]
+```
+
+In `src/main/main.mk`, call `Parse` for arguments alone or pass the environment entries you choose to `ParseEnv`. A binding is a pair of strings. Neither call reads the process environment. A command like `rows list -n 3 --tag=old -t new -- --file` selects `list`, keeps both tags in order and leaves `--file` as a path.
+
+```mk
+// verdict: parse
+import std.cli
+import src.flags
+
+struct Args {
+    export action: str
+    /// Maximum number of rows.
+    export limit: int
+    export tag: []str
+    export quiet: bool
+    export verbose: bool
+    export paths: []str
+    export help: bool
+}
+
+gen cli.Options(Args, flags.Rules)
+
+export Main(sys: &System): cli.UsageError|OutOfMemory|WriteError!void {
+    a := sys.arena
+    argv := sys.args[1..]
+    rows := sys.Env("ROWS")
+    bindings := [(name: "ROWS", value: rows else { "" })]
+    count := if rows.IsNone() { 0 } else { 1 }
+    args := try Args.ParseEnv(a, argv, bindings[..count])
+    if args.help {
+        var out := sys.Stdout()
+        try Args.Usage(mut out)
+        try out.Flush()
+        return
+    }
+    try sys.Print("{action} up to {n} rows\n", (action: args.action, n: args.limit))
+}
+```
+
+The rule table names fields by their Mk spelling. A field such as `dry_run` still accepts `--dry-run`. Only supply the settings the field needs. A duplicate field or short name, an incompatible constraint or a default outside the allowed values fails generation with E0903.
+
+| Setting | Behavior |
+|---|---|
+| `short` | An ASCII letter. Use `-n 3` or `-n=3`. No clusters or attached values. When no alias is declared, a single-dash name is positional. Otherwise an unknown short name fails. A lone `-` is always positional. |
+| `command` and `choices` | The first positional word selects a command. A `str` command is required. A `?str` command leaves an unrecognized word for the positional list. Options can appear on either side. All commands share the same option fields. |
+| `min`, `max`, `choices` | Bounds on integers are inclusive. String choices match exactly. Each occurrence is checked, including a value that a later occurrence would replace. |
+| `env`, `fallback` | An explicit value wins, then the last matching environment binding, then the declared default. A missing required option can come from the environment. A shadowed binding is never parsed. |
+| `group` | At most one distinct field from this group may appear on the command line. Repeating that field is allowed. Presence counts even for `--quiet=false`. Defaults and environment entries do not count as occurrences. |
+
+Use `[]int` for repeated numbers. An `[]str` with a rule collects repeated strings. An `[]str` without one collects positionals. Repeated options take their values from arguments only. The result borrows scalar strings and a contiguous run of positionals. Repeated string options and positionals interrupted by options copy the strings into the supplied arena. Free or reset the arena after the result's last use, including after a failed parse.
+
+`UsageError` identifies the field and the option and value positions. For `-n bad`, the option is at 0 and the bad value at 1. For `-n=bad`, both are at 0. An invalid binding carries its index in the supplied environment slice. The zero-based field index comes from declaration order.
+
+`Args.Completions` writes a word per line for shell completion. It includes command names and both spellings of options. It omits values, paths and help text. In Bash, `complete -W "$(fm --completions)" fm` uses the names from the file manager's parser. Run `fm --options` for its generated help.
+
 ## Errors
 
 `T.Parse` fails with a member of `cli.Error`:
@@ -80,7 +152,7 @@ The payloads are indexes rather than strings because an error's payload holds no
 
 ## Memory and cost
 
-The `str` values in the result are views of `args`, so the result borrows both `a` and `args` (`from a, args`). The positionals are a view of `args` too while they are one unbroken run; when options sit between them, they are copied into one list in `a`. `Parse` allocates nothing else, and `Usage` allocates nothing. The generator itself runs at compile time only.
+With `cli.Args`, the `str` values in the result are views of `args`, so the result borrows both `a` and `args` (`from a, args`). The positionals are a view of `args` too while they are one unbroken run; when options sit between them, they are copied into one list in `a`. `Parse` allocates nothing else, and `Usage` allocates nothing. The generator itself runs at compile time only.
 
 ## Examples
 
@@ -312,6 +384,71 @@ export error Missing(field: int)
 
 The required option of the field at this index was not given.
 
+### `Option`
+
+```
+export struct Option
+```
+
+One field's command-line policy for Options. Use ..zero for the
+settings the field does not need. A rule on []str turns a positional
+list into a repeatable option. []int is always repeatable.
+
+Fields:
+
+- `field: str`: The field name as written in the struct.
+- `short: u8`: An ASCII letter, or zero for no short spelling.
+- `min: ?int`: Inclusive lower and upper bounds for each integer.
+- `max: ?int`
+- `fallback: ?str`: Text to parse if the option and environment entry are both absent.
+- `env: ?str`: Name to look up in the bindings supplied to ParseEnv.
+- `group: ?str`: At most one field in this group can occur on the command line.
+- `choices: ?[]str`: Accepted string values, or the names of the subcommands.
+- `command: bool`: Take the first positional word as a command instead of an option.
+
+### `Options`
+
+```
+export Options(g: mut Gen, t: Type, rules: []Option)
+```
+
+Emits Parse, ParseEnv, Usage and Completions for a struct. Supply an
+imported const of type []cli.Option. Bool fields are switches. Int
+and str fields are required unless given a fallback. ?int and ?str
+are optional. []int and named []str options collect every occurrence.
+An unlisted []str collects positional words. The command field, if
+present, is str or ?str with choices. An unrecognized first positional
+word is left for the positional list when the command is optional.
+
+Parse takes an arena and the arguments without the executable name.
+ParseEnv also takes a slice of (name: str, value: str) bindings. The
+last binding for a name applies only if the option was omitted. No
+ambient environment is read. Scalars and one contiguous positional run
+borrow strings. Repeated string options and interrupted positional lists
+copy strings into the arena. Failed parses retain arena allocations
+until reset. Help skips missing required values as in Args.
+
+Generation compares fields and rules at compile time. Runtime uses
+one pass over arguments, plus choice checks and one scan of bindings
+per absent environment option. Usage and Completions write constants.
+
+### `Reason`
+
+```
+export enum Reason
+```
+
+Why the arguments or an explicitly supplied binding could not be used.
+
+Variants:
+
+- `UnknownOption`
+- `MissingOption`
+- `MissingValue`
+- `InvalidValue`
+- `InvalidEnvironment`
+- `Conflict`
+
 ### `Unknown`
 
 ```
@@ -320,5 +457,16 @@ export error Unknown(arg: int)
 
 An argument at this index of args names no option, or is a positional
 and T takes none.
+
+### `UsageError`
+
+```
+export error UsageError(reason: Reason, field: int, option: int, arg: int)
+```
+
+Zero-based positions. field is the declaration index, or -1 for an
+unknown argument. option and arg index the option and offending value.
+Missing options have neither (-1). For InvalidEnvironment, option is
+-1 and arg indexes the binding. Conflict names the second option.
 
 <!-- api:end -->

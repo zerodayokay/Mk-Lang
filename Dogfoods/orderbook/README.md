@@ -64,7 +64,7 @@ X,ts                                      bust the last trade
 - Stop orders wait in two `coll.PriorityQueue`s, ordered by trigger price and then arrival. Cancellation and amendment leave old handles behind. When dead handles outnumber live stops by more than eight on either side, `Sweep` checks each handle against the order store and rebuilds that queue in place. The entry count on each side stays at most twice its waiting stops plus eight. The buffer keeps its high-water capacity. A `coll.Deque` runs triggered stops before the next feed command.
 - Prices are integer ticks of 0.01, so no fill rounds. A checksum folds every fill, bust, refusal and the final book through FNV-1a, and is the same on every target and profile.
 - To report the busiest prices, the engine keeps up to twice the requested number of rows. At each cut, `SelectNth` puts the last qualifying row in place. The engine can then pass over quieter prices. `TopK` orders the final prefix by traded volume, with lower prices first on ties. The report asks for three rows.
-- The book file's rows use `gen csv.Codec` and the JSON report `gen json.Codec`. Every save writes a temporary file, syncs it and renames it over the old one.
+- The book file's rows use `gen csv.Codec` and the JSON report `gen json.Codec`. Both formats stream through `fs.StageAtomic` with a 64 KiB buffer released after each save. Each output gets its own exclusive temporary file beside the destination. A failure before rename leaves the old file intact. If the directory sync fails after rename, orderbook reports that the file was saved and exits with status 4.
 - The engine's heap comes through a `mem.Counting`, over a `mem.Fixed` when `--memory-limit` is given. After the replay, each bar task reads its own run of fills and writes one result through `ChunksMut`. A final bar shorter than half the requested width joins the preceding bar.
 - For at least 64 fills and at least four fills per tick on average across the price range, the report finds percentiles by searching cumulative fill counts. For other inputs it sorts a copy of the prices. Each account has one row, ordered by total volume descending and account number ascending. `--account` scans those rows once. See the [sequence algorithm trials](../../doc/design/sequence-algorithms.md).
 
@@ -147,6 +147,12 @@ decimal.Parse(s: str): Syntax|InvalidScale|Overflow!Decimal
 Decimal.Coefficient(self): i64
 Decimal.Scale(self): int
 Decimal.Rescale(self, scale: int, mode: Rounding): InvalidScale|Overflow|Inexact!Decimal
+// std.fs
+fs.StageAtomic(a: &Arena, io: Io, path: str, buf: mut []u8): fs.Error|OutOfMemory!StagedFile from a, path, buf
+StagedFile.Writer(mut self): Writer from self
+StagedFile.Commit(self): CommitResult
+StagedFile.Abandon(self)
+enum CommitResult {
 // std.mem
 Counting.New(inner: &Alloc): Counting
 Counting.Alloc(&self): &Alloc from self

@@ -4,12 +4,12 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ## Unreleased
 
-### Changed
-
-- Orderbook computes ranks directly from the fill history, accumulates dense price ranges in a bounded histogram and writes bar results into their final positions. Sparse prices still use the comparison sort.
-
 ### Added
 
+- `std.cli` can generate parsers, help and Bash completions from one option table. Use `gen cli.Options` for commands, aliases, repeated values, constraints and explicit environment defaults. The file manager now uses this parser and accepts `--options` and `--completions`.
+- `Semaphore.AcquirePermit` and `TryAcquirePermit` return a linear `sync.Permit` on success. Releasing it returns the acquired weight once.
+- `fs.StageAtomic` streams into a temporary file in the destination directory. Commit distinguishes failure before publication from a directory sync failure after rename. Orderbook uses it for CSV and JSON output.
+- `Encoding.StrictDecoder` validates a stream in caller buffers, reports absolute error offsets and accepts retries after a short destination. Textkit uses it for `convert --strict`.
 - The priority queues can drop cancelled work in one pass with `PriorityQueue.Sweep` and `HeapPriorityQueue.SweepWith`. The orderbook uses this to bound obsolete stop orders, and Raft now stores just the two current deadlines.
 - `coll.FixedRing[T, N]` holds a FIFO in an initialized array. `TryPush` returns excess input and `Overwrite` returns the displaced value. Chat and the freestanding kernel use the two policies for history and serial input.
 - `std.coll` can find the next set bit in a bitset or a borrowed slice of words. Both bitsets support in-place difference. `HeapBitset` also exposes capacity and fallible reservation. Chat now visits the occupied slots of a room in ascending order.
@@ -22,9 +22,23 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 - `tools/stdprofile` compares function entry counts in Mk profiles, reports added or removed symbols and changed counter layouts and checks a per-symbol growth budget.
 - `std.binary` reads and writes signed and unsigned integers at unaligned offsets in either byte order. A borrowed cursor and a caller-buffer writer leave their position unchanged on bounds errors.
 - `Set.Len` and `Set.Iter` expose the member count and borrowed members. Both B-tree maps add endpoints, `Ensure` and immutable and mutable ranges with open or closed bounds.
+- `Reader.ReadBounded` reads short streams without reserving the limit and returns `none` on excess. Textkit uses it for whole input.
+
+### Changed
+
+- Orderbook computes ranks directly from the fill history, accumulates dense price ranges in a bounded histogram and writes bar results into their final positions. Sparse prices still use the comparison sort.
 
 ### Fixed
 
+- Ready tasks can run even when their carrier stays busy and all peers keep yielding through the global queue. Scheduler rotation offers one waiting task at a time to those peers.
+- Tests infer errors from `try scope` and each checked copy of a `fields` loop. A `try scope` inside `defer` or `onerr` now reports E0806 before lowering.
+- A test can pass a function literal that uses `try` or `fail` without causing an internal compiler error. The test and each callback keep their own error sets.
+- `fs.WriteAtomic` uses a distinct temporary name even when a Windows short name matches the old temporary naming pattern. The staged writer also respects the recorded filesystem’s path rules.
+- Textkit accepts the largest integer as a whole-input byte limit without overflowing when it checks for excess input.
+- Textkit `uniq` releases buffers for each file even after a read error. Global mode keeps counts and first spellings in one keyed, ordered map.
+- Parallel mgrep limits the number of pending files and pages of output, propagates cancellation and separates the next line after a worker stops partway through a report.
+- Textkit scans each input fragment once and keeps one key per group in global uniq. Failed growth no longer leaves a missing group for the next file.
+- mgrep accepts exactly 64 MiB on standard input and reports `InputTooLarge` on the first excess byte.
 - Chat finishes a claimed history batch on shutdown even if a concurrent history query was reading it. A query releases the history lock before writing to the client.
 - E0701 suggests `Replace` for an unreleasable value in `HeapBTree` and `HeapMap` only when the key can be released. For a linear key it explains how to supply `Free`.
 - `http.Dispatch` now returns status 400 for incomplete percent escapes in a route parameter when the caller builds the request directly.

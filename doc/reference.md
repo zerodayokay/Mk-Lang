@@ -8832,7 +8832,7 @@ NameLengths[A: Fields[Format] + Plain](x: A): int {
 
 A generator is an ordinary function that writes code. It takes `g: mut Gen` and data about declarations, such as a `Type`, and it emits Mk source built with `quote` blocks. A `gen` line runs it while the module compiles, and the emitted code becomes part of the module.
 
-Use one when code follows mechanically from a declaration: comparing, hashing or printing every field, encoding to JSON, parsing command-line flags. The standard library's generators are [`derive.Eq`, `derive.Hash` and `derive.Format`](std/derive.md), [`json.Codec`](std/json.md), [`csv.Codec`](std/csv.md), [`cli.Args`](std/cli.md), [`regex.Matcher`](std/regex.md) and [`dyn.Of`](std/dyn.md).
+Use one when code follows mechanically from a declaration: comparing, hashing or printing every field, encoding to JSON, parsing command-line flags. The standard library's generators are [`derive.Eq`, `derive.Hash` and `derive.Format`](std/derive.md), [`json.Codec`](std/json.md), [`csv.Codec`](std/csv.md), [`cli.Args` and `cli.Options`](std/cli.md), [`regex.Matcher`](std/regex.md) and [`dyn.Of`](std/dyn.md).
 
 ```mk
 // verdict: ok
@@ -12555,12 +12555,12 @@ This table lists the importable modules and the names each one exports. The [lib
 
 | Import | Names |
 |---|---|
-| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic SyncDir Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
+| `std.fs` | `File Dir Entry Info ReadText ReadBytes WriteAll WriteAtomic StageAtomic StagedFile CommitResult SyncDir Create Open Rename Remove MakeDir Stat Error OpenWith OpenPath Options DefaultOptions ReadOnly ReadWrite CreateNew Append Whence LockMode Kind Permissions Map Mapping Walk Walker WalkEntry MakeDirAll RemoveAll Copy CreateTemp TempDir Symlink ReadLink RealPath StatLink StatPath SetModified SetPermissions Cwd Absolute Watch Watcher WatchOptions DefaultWatchOptions WatchKind WatchEvent` |
 | `std.net` | `Listen Dial Listener Stream Bind Datagram SharedDatagram Addr ParseAddr Resolve Error ListenWith ListenOptions DefaultListenOptions ListenUnix DialUnix Shutdown Conn NewConn Transport BufferedTransport ReserveConn ConnSlot FillBufferedConn Secure SecureFailure Pass Passed Mux MuxStream MuxReady MuxLimits MuxListener MuxDialer MuxServer MuxEngine MuxListening ListenWinPipe ListenWinPipeWith DialWinPipe WinPipeListener WinPipe WinCurrentPid DuplicateHandle` |
 | `std.time` | `Instant Duration Now Seconds Millis Minutes Hours Micros Nanos ParseDuration Time Wall FromUnix CivilDate MinCivilDay MaxCivilDay Date FromDate Zone Period PeriodNoStart PeriodNoEnd Database LocalName ParseRfc3339 ParseHttpDate FormatHttpDate TimedOut Error` |
 | `std.time.tzdata` | `Database`, the embedded zones, linked only into a binary that names it |
 | `std.proc` | `Run Output Executable Supervise IsWorker WaitSignal Signal Exit StdStream Error Pipe PipeReader PipeWriter Spawn Command DefaultCommand Env Stdio Child Status Pty Pass Inherited` |
-| `std.sync` | `RwLock ReadGuard Select Selectable Shared Semaphore Notify Barrier Once SpinQueue` |
+| `std.sync` | `RwLock ReadGuard Select Selectable Shared Semaphore Permit Notify Barrier Once SpinQueue` |
 | `std.atomic` | `AtomicInt AtomicBool Atomic Atomic128 SharedBytes Spin SpinGuard Order Relaxed Acquire Release AcqRel SeqCst Fence Unordered Pause` |
 | `std.mmio` | `Load Store Fence Reg`, every call inside an unsafe block |
 | `std.mem` | `Fixed FixedHeap Fallback Counting Limit Failing Null Pool PoolIter PoolIterMut HeapPool HeapPoolIter HeapPoolIterMut Handle DomainHandle DomainPool Completion Outcome FrozenArena AllocTable Custom OffsetOf Prefetch Zeroed AsBytes SliceAsBytes` |
@@ -12579,7 +12579,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.regex` | `Compile Regex Match Matcher Error` |
 | `std.crypto` | `Hmac256 HmacState ChaCha20Poly1305 X25519 Ed25519 Ed25519Public Random RandomNative EntropyUnavailable Equal Error Hmac384 Hmac512 HkdfExtract HkdfExpand HkdfExpandLabel Prk HashKind Pbkdf2 AesGcm Aes AesCbcEncrypt AesCbcDecrypt AesCtr AesKeyWrap AesKeyUnwrap ChaCha20Block EcSecret EcP384Secret Curve EcdhShared EcdhP384 EcdsaSign EcdsaVerify EcdsaP384Sign EcdsaP384Verify SigFormat RsaPublic RsaPrivate RsaVerifyPkcs1 RsaVerifyPss RsaOaepEncrypt RsaOaepDecrypt RsaPssSign RsaPkcs1v15Sign PublicKey PrivateKey ParsePublicKey ParsePrivateKey Wipe Argon2id Argon2idVerify Argon2idAsync Argon2idVerifyAsync Argon2Cost` |
 | `std.compress` | `Inflate Gunzip Deflate Gzip Inflater Error Zlib Unzlib Adler32 Adler32State Encoder Framing ZstdDecoder ZstdCompress ZstdCompressLevel ZstdEncoder Brotli BrotliDecoder BrotliCompress BrotliCompressLevel BrotliEncoder Content GzipContent DeflateContent ZstdContent BrotliContent` |
-| `std.cli` | `Args Error` |
+| `std.cli` | `Args Options Option Error Reason UsageError` |
 | `std.codegen` | `Snake Pascal IsKeyword SafeIdent Directive` |
 | `std.log` | `Logger Level LogFormat Field FieldValue Sink Stderr Stdout ToFile` |
 | `std.dyn`, `std.derive` | Generators: `dyn.Of`, `dyn.OfShared`, `derive.Eq`, `derive.Hash`, `derive.Format` |
@@ -12588,7 +12588,7 @@ This table lists the importable modules and the names each one exports. The [lib
 | `std.sim` | `Sim Op Fault NetFaults Recorder Replayer RecordOptions ReplayOptions OpEvent` |
 | `std.db.sqlite` | `Open Db Stmt ValueKind SyncMode WalOptions DefaultWalOptions WalPool WalConn Error` |
 | `std.big` | `Int FromI64 FromBytes FromWords Parse Error` |
-| `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
+| `std.encoding` | `Base64Encode Base64Decode Base64EncodeTo Base64DecodeTo Base64Len Alphabet Base64 Base64Url Base64Raw Base64UrlRaw Base64Forgiving HexEncode HexDecode PercentEncode PercentDecode PercentSet Lookup Encoding Decoder StrictDecoder Utf8 Utf16Le Utf16Be Replacement XUserDefined Ibm866 Iso88592 Iso88593 Iso88594 Iso88595 Iso88596 Iso88597 Iso88598 Iso88598I Iso885910 Iso885913 Iso885914 Iso885915 Iso885916 Koi8R Koi8U Macintosh Windows874 Windows1250 Windows1251 Windows1252 Windows1253 Windows1254 Windows1255 Windows1256 Windows1257 Windows1258 XMacCyrillic Codec ParsePem FormatPem PemBlock DerRead DerValue DerIter DerWriter Error` |
 | `std.encoding.cjk` | `Lookup Gb18030 Gbk Big5 EucJp Iso2022Jp ShiftJis EucKr`, the multi-byte encodings, linked only into a binary that names them |
 | `std.url` | `Parse Url Host Part ParseQuery FormatQuery DomainToAscii DomainToUnicode Error` |
 | `std.uuid` | `Uuid TextLen FromBytes Parse ParseCompact BadLength BadSeparator BadDigit TooSmall` |
@@ -12964,6 +12964,7 @@ Writer.Buffered(&self): []u8 from self
 Writer.Flush(mut self): WriteError!void
 Reader.Read(mut self, buf: mut []u8): ReadError!int
 Reader.ReadAll(mut self, buf: mut []u8): ReadError!int
+Reader.ReadBounded(mut self, a: &Arena, limit: int): ReadError|OutOfMemory!?[]u8 from a
 Reader.Line(mut self, a: &Arena): ReadError|OutOfMemory!?str from a
 Reader.Until(mut self, delim: u8, buf: mut []u8): ReadError!int
 Reader.Of(b: []u8): Reader from b
@@ -13075,6 +13076,15 @@ fs.ReadText(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 fs.ReadBytes(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory![]u8 from a
 fs.WriteAll(io: Io, p: str, data: []u8): fs.Error!void
 fs.WriteAtomic(a: &Arena, io: Io, path: str, data: []u8): fs.Error|OutOfMemory!void
+fs.StageAtomic(a: &Arena, io: Io, path: str, buf: mut []u8): fs.Error|OutOfMemory!StagedFile from a, path, buf
+StagedFile.Writer(mut self): Writer from self
+StagedFile.Commit(self): CommitResult
+StagedFile.Abandon(self)
+enum CommitResult {
+    Published
+    Failed(cause: fs.Error)
+    Unconfirmed(cause: fs.Error)
+}
 fs.SyncDir(io: Io, p: str): fs.Error!void
 fs.Open(io: Io, p: str): fs.Error!File
 fs.Create(io: Io, p: str): fs.Error!File
@@ -13546,6 +13556,9 @@ ReadGuard[T].Ref(&self): &T
 ReadGuard[T].Unlock(self)
 sync.Select[R: Fields[Selectable] + Plain](io: Io, chans: R): Canceled!int
 Semaphore.New(permits: int): Semaphore
+Semaphore.AcquirePermit(&self, io: Io, n: int): Canceled!Permit from self
+Semaphore.TryAcquirePermit(&self, n: int): ?Permit from self
+Permit.Release(self)
 Semaphore.Acquire(&self, io: Io, n: int): Canceled!void
 Semaphore.TryAcquire(&self, n: int): bool
 Semaphore.Release(&self, n: int)
@@ -14952,6 +14965,27 @@ error Missing(field: int)
 error Invalid(arg: int)
 type Error = Unknown | Missing | Invalid | OutOfMemory
 cli.Args(g: mut Gen, t: Type)
+struct Option {
+    export field: str
+    export short: u8
+    export min: ?int
+    export max: ?int
+    export fallback: ?str
+    export env: ?str
+    export group: ?str
+    export choices: ?[]str
+    export command: bool
+}
+enum Reason {
+    UnknownOption
+    MissingOption
+    MissingValue
+    InvalidValue
+    InvalidEnvironment
+    Conflict
+}
+error UsageError(reason: Reason, field: int, option: int, arg: int)
+cli.Options(g: mut Gen, t: Type, rules: []Option)
 
 // std.log. Field below is log.Field
 Logger.New(w: mut Writer, level: Level): Logger from w
@@ -15206,7 +15240,7 @@ Int.Bytes(&self, a: &Arena): OutOfMemory![]u8 from a
 Int.Text(&self, a: &Arena, base: int): OutOfMemory!str from a
 Int.Format(&self, w: mut Writer): WriteError!void
 
-// std.encoding. Encoding, Decoder and Error below are encoding.Encoding, encoding.Decoder and encoding.Error
+// std.encoding. Encoding, Decoder, StrictDecoder and Error below belong to encoding.
 error BadInput(offset: int)
 error UnknownLabel
 error Unsupported
@@ -15230,6 +15264,9 @@ Encoding.DecodeKeepBom(self, a: &Arena, bytes: []u8): OutOfMemory!str from a
 Encoding.Encode(self, a: &Arena, s: str): encoding.BadInput|encoding.Unsupported|OutOfMemory![]u8 from a
 Encoding.Decoder(self): Decoder
 Decoder.Push(mut self, a: &Arena, chunk: []u8, last: bool): OutOfMemory!str from a
+Encoding.StrictDecoder(self): StrictDecoder
+StrictDecoder.Push(mut self, dst: mut []u8, chunk: []u8): encoding.BadInput|encoding.TooLarge!str from dst
+StrictDecoder.Finish(mut self, dst: mut []u8): encoding.BadInput|encoding.TooLarge!str from dst
 Encoding.Of(codec: Codec): Encoding
 encoding.ParsePem(a: &Arena, text: str into a): encoding.Error|OutOfMemory!List[PemBlock] from a, text
 encoding.FormatPem(w: mut Writer, label: str, der: []u8): WriteError!void

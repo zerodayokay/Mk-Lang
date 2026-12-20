@@ -18,19 +18,37 @@ struct Request {
     serial: int
 }
 
-// No producer holds a permit while waiting for queue space. Every
-// successfully acquired permit is returned even on a canceled sleep.
-Produce(io: Io, permits: &sync.Semaphore, queue: &Chan[Request], submitted: &atomic.AtomicInt, sender: int, rounds: int) {
+// Admission covers preparation, including a cancelled sleep. It ends
+// before a producer can wait for queue space.
+PrepareRequest(io: Io, permits: &sync.Semaphore, sender: int, serial: int): Canceled!Request {
+    permit := try permits.AcquirePermit(io, 1)
+    defer permit.Release()
+    try io.Sleep(time.Micros(i64(sender + 1)))
+    return Request(sender, serial)
+}
+
+Produce(
+    io: Io,
+    permits: &sync.Semaphore,
+    queue: &Chan[Request],
+    submitted: &atomic.AtomicInt,
+    sender: int,
+    rounds: int,
+) {
     for serial in 0..rounds {
-        permits.Acquire(io, 1) else { return }
-        io.Sleep(time.Micros(i64(sender + 1))) else {
-            permits.Release(1)
-            return
-        }
-        permits.Release(1)
-        req := Request(sender: sender, serial: serial)
-        queue.Send(io, req) else { return }
+        req := PrepareRequest(io, permits, sender, serial) else return
+        queue.Send(io, req) else return
         _ = submitted.Add(1)
+    }
+}
+
+// With all workers joined, both a missing credit and an extra one are errors.
+CheckCapacity(permits: &sync.Semaphore, n: int): Mismatch!void {
+    all := permits.TryAcquirePermit(n) else fail Mismatch
+    defer all.Release()
+    if extra := permits.TryAcquirePermit(1) {
+        extra.Release()
+        fail Mismatch
     }
 }
 
@@ -38,9 +56,7 @@ Consume(io: Io, queue: &Chan[Request], rounds: int): StoreError!Ledger {
     var state := Ledger.New()
     var seen: [Accounts]int = [0; Accounts]
     for _ in 0..rounds * Accounts {
-        req := queue.Recv(io) else {
-            fail Mismatch
-        }
+        req := queue.Recv(io) else fail Mismatch
         i := req.sender
         if i < 0 || i >= Accounts || seen[i] != req.serial || seen[i] >= rounds {
             fail Mismatch
@@ -82,21 +98,18 @@ RunWorkers(a: &Arena, world: mut sim.Sim, rounds: int): StoreError!Ledger {
     if time.Now(io).Since(start).Nanos() <= 0 || submitted.Load() != i64(rounds * Accounts) {
         fail Mismatch
     }
-    if !permits.TryAcquire(2) || permits.TryAcquire(1) {
-        fail Mismatch
-    }
-    permits.Release(2)
+    try CheckCapacity(&permits, 2)
     queue.Close()
     try CheckDisk(world.Restart(), result)
     return result
 }
 
 WaitAdmission(io: Io, permits: &sync.Semaphore, canceled: &atomic.AtomicInt) {
-    permits.Acquire(io, 2) else {
+    permit := permits.AcquirePermit(io, 2) else {
         _ = canceled.Add(1)
         return
     }
-    permits.Release(2)
+    permit.Release()
 }
 
 WaitQueue(io: Io, queue: &Chan[int], canceled: &atomic.AtomicInt) {
@@ -149,13 +162,10 @@ CheckCancellation(a: &Arena, world: mut sim.Sim): StoreError!void {
     if !expired || !refused || canceled.Load() != 3 || time.Now(io).Since(start).Nanos() < 5_000_000 {
         fail Mismatch
     }
-    if !permits.TryAcquire(1) || permits.TryAcquire(1) {
-        fail Mismatch
-    }
-    permits.Release(1)
+    try CheckCapacity(&permits, 1)
     // The denied receiver must not consume a value sent after the cut.
-    queue.Send(io, 37) else { fail Mismatch }
-    value := queue.Recv(io) else { fail Mismatch }
+    queue.Send(io, 37) else fail Mismatch
+    value := queue.Recv(io) else fail Mismatch
     if value != 37 {
         fail Mismatch
     }

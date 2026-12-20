@@ -54,7 +54,21 @@ export Convert(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []s
     }
     if opts.labels {
         var labels := LabelsState(bad: 0)
-        status := input.ForEach(c, s, stdin, opts.files, size, mut labels, fn(ctx: &input.Ctx, state: mut LabelsState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try LabelsInput(ctx, state, streams, reader, name_of) })
+        status := input.ForEach(
+            c,
+            s,
+            stdin,
+            opts.files,
+            size,
+            mut labels,
+            fn(
+                ctx: &input.Ctx,
+                state: mut LabelsState,
+                streams: mut input.Streams,
+                reader: mut Reader,
+                name_of: str,
+            ): input.Error!void { try LabelsInput(ctx, state, streams, reader, name_of) },
+        )
         return if labels.bad > 0 { input.Worse(status, input.Failed) } else { status }
     }
     limit := input.Size(s, "convert", "--limit", opts.limit, input.WholeLimit, 0) else {
@@ -63,28 +77,48 @@ export Convert(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []s
     from := input.LookupLabel(s, "convert", "--from", opts.from else { "utf-8" }) else {
         return input.Usage
     }
-    to := input.LookupLabel(s, "convert", "--to", opts.to else { "utf-8" }) else {
-        return input.Usage
-    }
+    to := input.LookupLabel(s, "convert", "--to", opts.to else { "utf-8" }) else return input.Usage
     // the Encoding Standard gives the replacement encoding a decoder only
     if to.Name() == "replacement" {
-        Print(mut s.err, "textkit convert: --to {label}: the replacement encoding only decodes\n", (label: opts.to else { "" })) else {}
+        Print(
+            mut s.err,
+            "textkit convert: --to {label}: the replacement encoding only decodes\n",
+            (label: opts.to else { "" }),
+        ) else {}
         return input.Usage
     }
     kind := ParseDump(opts.dump else { "raw" }) else {
-        Print(mut s.err, "textkit convert: --dump must be raw, hex or base64, not {d}\n", (d: opts.dump else { "" })) else {}
+        Print(
+            mut s.err,
+            "textkit convert: --dump must be raw, hex or base64, not {d}\n",
+            (d: opts.dump else { "" }),
+        ) else {}
         return input.Usage
     }
     var st := ConvertState(
-        from: from,
-        to: to,
+        from,
+        to,
         strict: opts.strict,
-        size: size,
-        limit: limit,
+        size,
+        limit,
         dump: Dumper.New(kind),
         bad: 0,
     )
-    var status := input.ForEach(c, s, stdin, opts.files, size, mut st, fn(ctx: &input.Ctx, state: mut ConvertState, streams: mut input.Streams, reader: mut Reader, name_of: str): input.Error!void { try ConvertInput(ctx, state, streams, reader, name_of) })
+    var status := input.ForEach(
+        c,
+        s,
+        stdin,
+        opts.files,
+        size,
+        mut st,
+        fn(
+            ctx: &input.Ctx,
+            state: mut ConvertState,
+            streams: mut input.Streams,
+            reader: mut Reader,
+            name_of: str,
+        ): input.Error!void { try ConvertInput(ctx, state, streams, reader, name_of) },
+    )
     st.dump.Finish(c.arena, mut s.out) else e {
         input.Report(s, "output", &e)
         return match e {
@@ -98,34 +132,20 @@ export Convert(c: &input.Ctx, s: mut input.Streams, stdin: mut Reader, args: []s
     return status
 }
 
-/// Converts one input: decoded a piece at a time by the input encoding's
-/// streaming `Decoder`, or whole by `DecodeStrict` with `--strict`, then
-/// encoded and written. An input stops at a malformed byte (`--strict`) or
-/// at a scalar the output encoding has no bytes for; that is reported, and
-/// the next input is still read.
-ConvertInput(c: &input.Ctx, st: mut ConvertState, s: mut input.Streams, r: mut Reader, name: str): input.Error!void {
+/// Decodes one input a piece at a time. Strict mode withholds all output
+/// until the input passes validation. An unencodable scalar stops output
+/// at that scalar in either mode. The next input is still read.
+ConvertInput(
+    c: &input.Ctx,
+    st: mut ConvertState,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
     var scratch := try Arena.New(c.heap)
     defer scratch.Free()
     if st.strict {
-        bytes := try input.ReadWhole(&scratch, r, st.limit)
-        st.limit -= bytes.Len()
-        decoded := st.from.DecodeStrict(&scratch, bytes) else e {
-            return match e {
-                OutOfMemory { fail OutOfMemory }
-                encoding.BadInput(offset) {
-                    s.out.Flush() else {}
-                    Print(mut s.err, "textkit: {name}: malformed {f} at byte {offset}\n", (name, f: st.from.Name(), offset)) else {}
-                    st.bad += 1
-                    return
-                }
-                _ {
-                    input.Report(s, name, &e)
-                    st.bad += 1
-                    return
-                }
-            }
-        }
-        _ = try st.Emit(&scratch, s, decoded, name, 0)
+        try st.StrictInput(&scratch, c.heap.Alloc(), s, r, name)
         return
     }
     buf := try scratch.Slice[u8](st.size)
@@ -139,9 +159,7 @@ ConvertInput(c: &input.Ctx, st: mut ConvertState, s: mut input.Streams, r: mut R
         last := n == 0
         decoded := try decoder.Push(&step, buf[..n], last)
         next := try st.Emit(&step, s, decoded, name, seen)
-        seen = next else {
-            return
-        }
+        seen = next else return
         step.Reset()
         if last {
             return
@@ -149,11 +167,87 @@ ConvertInput(c: &input.Ctx, st: mut ConvertState, s: mut input.Streams, r: mut R
     }
 }
 
+// Stage the decoded text only. Even after an encoding error, finish
+// reading this input so the byte budget, read errors and the exact-limit
+// probe have the same meaning for every refill size.
+ConvertState.StrictInput(
+    mut self,
+    a: &Arena,
+    alloc: &Alloc,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
+    cap := if self.size < input.BufferSize { self.size } else { input.BufferSize }
+    size := if self.limit < cap { self.limit + 1 } else { cap }
+    buf := try a.Slice[u8](size)
+    dst := try a.Slice[u8](3 * (size + 3))
+    var decoded := HeapText.New(alloc)
+    defer decoded.Free(alloc)
+    var d := self.from.StrictDecoder()
+    var left := self.limit
+    var bad := -1
+    for {
+        want := if left < size { left + 1 } else { size }
+        n := try r.Read(mut buf[..want])
+        if n > left {
+            fail input.TooLarge(limit: self.limit)
+        }
+        left -= n
+        if bad < 0 {
+            match StrictPart(mut d, dst, buf[..n]) {
+                ok(part) { try decoded.Push(alloc, part) }
+                err(encoding.BadInput(offset)) { bad = offset }
+                // The stream fits limit and dst holds the standard's maximum.
+                err(encoding.TooLarge) { Panic("strict decoder exceeded its output bound") }
+            }
+        }
+        if n == 0 {
+            break
+        }
+    }
+    self.limit = left
+    if bad >= 0 {
+        s.out.Flush() else {}
+        Print(
+            mut s.err,
+            "textkit: {name}: malformed {f} at byte {bad}\n",
+            (name, f: self.from.Name(), bad),
+        ) else {}
+        self.bad += 1
+        return
+    }
+    if self.to.Name() == "UTF-8" {
+        try self.dump.Write(a, mut s.out, decoded.Str().AsBytes())
+        return
+    }
+    _ = try self.Emit(a, s, decoded.Str(), name, 0)
+}
+
+// Only a zero-byte read from the nonempty buffer signals EOF.
+StrictPart(
+    d: mut encoding.StrictDecoder,
+    dst: mut []u8,
+    chunk: []u8,
+): encoding.BadInput|encoding.TooLarge!str from dst {
+    if chunk.Len() == 0 {
+        return try d.Finish(dst)
+    }
+    return try d.Push(dst, chunk)
+}
+
 /// Encodes `decoded`, the scalars after the first `seen` of the input, and
 /// writes the bytes. Returns the number of scalars seen after it, or `none`
 /// after reporting a scalar the output encoding has no bytes for, once the
 /// bytes of the scalars before it are written, as iconv does.
-ConvertState.Emit(mut self, a: &Arena, s: mut input.Streams, decoded: str, name: str, seen: int): OutOfMemory|WriteError!?int {
+ConvertState.Emit(
+    mut self,
+    a: &Arena,
+    s: mut input.Streams,
+    decoded: str,
+    name: str,
+    seen: int,
+): OutOfMemory|WriteError!?int {
     bytes := self.to.Encode(a, decoded) else e {
         return match e {
             OutOfMemory { fail OutOfMemory }
@@ -167,7 +261,11 @@ ConvertState.Emit(mut self, a: &Arena, s: mut input.Streams, decoded: str, name:
                     break
                 }
                 try s.out.Flush()
-                Print(mut s.err, "textkit: {name}: U+{code:04X}, scalar {at}, has no bytes in {t}\n", (name, code, at, t: self.to.Name())) else {}
+                Print(
+                    mut s.err,
+                    "textkit: {name}: U+{code:04X}, scalar {at}, has no bytes in {t}\n",
+                    (name, code, at, t: self.to.Name()),
+                ) else {}
                 self.bad += 1
                 none
             }
@@ -199,12 +297,17 @@ struct LabelsState {
 /// Prints `label<tab>name` for each line of `r` that holds a label of the
 /// Encoding Standard textkit converts; a line holding any other label is
 /// reported with why, and counted. Blank lines are skipped.
-LabelsInput(c: &input.Ctx, st: mut LabelsState, s: mut input.Streams, r: mut Reader, name: str): input.Error!void {
+LabelsInput(
+    c: &input.Ctx,
+    st: mut LabelsState,
+    s: mut input.Streams,
+    r: mut Reader,
+    name: str,
+): input.Error!void {
     var scratch := try Arena.New(c.heap)
     defer scratch.Free()
     var lines := try input.LineSource.New(c.arena, r, input.BufferSize)
-    for {
-        line := try lines.Next(&scratch) else { break }
+    for line := try lines.Next(&scratch) {
         label := line.Trim()
         if label.Len() == 0 {
             scratch.Reset()
@@ -212,7 +315,11 @@ LabelsInput(c: &input.Ctx, st: mut LabelsState, s: mut input.Streams, r: mut Rea
         }
         found := encoding.Lookup(label) else e {
             try s.out.Flush()
-            Print(mut s.err, "textkit: {name}:{n}: {label}: {p}\n", (name, n: lines.LineNumber(), label, p: input.Problem(&e))) else {}
+            Print(
+                mut s.err,
+                "textkit: {name}:{n}: {label}: {p}\n",
+                (name, n: lines.LineNumber(), label, p: input.Problem(&e)),
+            ) else {}
             st.bad += 1
             scratch.Reset()
             continue

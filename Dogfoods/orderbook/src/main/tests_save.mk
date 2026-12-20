@@ -6,6 +6,7 @@ import std.fs
 import std.json
 import std.sim
 import src.report
+import src.sheet
 
 /// A small report, as Output builds one.
 SampleReport(a: &Arena, events: int): OutOfMemory!report.ReportJson from a {
@@ -54,21 +55,34 @@ EventsIn(a: &Arena into a, io: Io, path: str): ?i64 {
 test "a crash while saving leaves the old report or the new one, whole" (sys: &System) {
     old := try SampleReport(sys.arena, 1)
     new := try SampleReport(sys.arena, 2)
-    for seed in 0..200 {
+    var unconfirmed := 0
+    var failed := 0
+    // Seed 367 cuts the directory sync after the rename.
+    for seed in 0..368 {
         var s := try sim.Sim.New(sys.arena, Cast[u64](seed))
         defer s.Free()
         SaveJson(s.Io(), sys.arena, "report.json", &old) else {
             Assert(false)
         }
         s.CrashAfterRandomOps()
-        SaveJson(s.Io(), sys.arena, "report.json", &new) else {}
+        var expected: i64 = 2
+        SaveJson(s.Io(), sys.arena, "report.json", &new) else e {
+            match e {
+                sheet.DirectorySync(..) { unconfirmed += 1 }
+                _ {
+                    failed += 1
+                    expected = 1
+                }
+            }
+        }
         io := s.Restart()
         got := EventsIn(sys.arena, io, "report.json") else {
             Assert(false)
             return
         }
-        Assert(got == 1 || got == 2)
+        Assert(got == expected)
     }
+    Assert(unconfirmed > 0 && failed > 0)
 }
 
 test "a full disk fails the save and keeps the old report" (sys: &System) {
@@ -88,4 +102,15 @@ test "a full disk fails the save and keeps the old report" (sys: &System) {
     }
     Assert(failed)
     Assert(EventsIn(sys.arena, s.Io(), "report.json").Must() == 1)
+}
+
+test "saving a report preserves a neighbouring .tmp file" (sys: &System) {
+    var s := try sim.Sim.New(sys.arena, 14)
+    defer s.Free()
+    r := try SampleReport(sys.arena, 3)
+    io := s.Io()
+    try fs.WriteAll(io, "report.json.tmp", "keep".AsBytes())
+    try SaveJson(io, sys.arena, "report.json", &r)
+    Assert(EventsIn(sys.arena, io, "report.json").Must() == 3)
+    Assert(try fs.ReadText(sys.arena, io, "report.json.tmp") == "keep")
 }

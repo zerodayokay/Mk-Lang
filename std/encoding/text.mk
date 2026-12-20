@@ -3,7 +3,7 @@
 // Encoding Standard does.
 //
 // What: Encoding (Name, Decode, DecodeKeepBom, DecodeStrict, Decoder,
-// Encode), Decoder.Push for streams, Lookup by label, and the encodings
+// StrictDecoder, Encode), the stream decoders, Lookup by label, and the encodings
 // Utf8, Utf16Le, Utf16Be, Replacement and XUserDefined; the legacy
 // single-byte encodings come from single_tables.mk and the labels from
 // labels.mk.
@@ -532,89 +532,96 @@ export Decoder.Push(mut self, a: &Arena, chunk: []u8, last: bool): OutOfMemory!s
         self.sent = if last { false } else { self.sent || first }
         return if first { "\u{FFFD}" } else { "" }
     }
-    var c := chunk
+    p := self.Prepare(chunk, last, false)
+    out := try a.Slice[u8](p.first.wrote + p.rest.wrote)
+    return self.Emit(&p, chunk, last, out)
+}
+
+// DecodeChunk records the sizing pass. A unit starting in the pending
+// bytes is read from head. The remaining units start at chunk[start].
+// Neither the decoder nor the destination changes until both parts fit.
+struct DecodeChunk {
+    head: [8]u8
+    nhead: int
+    pending: int
+    start: int
+    first: Pass
+    rest: Pass
+}
+
+Decoder.Prepare(&self, chunk: []u8, last: bool, strict: bool): DecodeChunk {
+    e := self.enc
+    var p := DecodeChunk(pending: self.npend, ..zero)
     if !self.started {
+        // Each possible mark is one full unit. An unfinished mark is
+        // therefore held by Run just like any other unfinished unit.
         bom := Bom(e)
-        have := self.npend + c.Len()
-        var matches := true
-        var j := 0
-        for j < bom.Len() && j < have {
-            x := if j < self.npend { self.pend[j] } else { c[j - self.npend] }
-            if x != bom[j] {
-                matches = false
-            }
-            j += 1
-        }
-        if bom.Len() > 0 && matches && have < bom.Len() && !last {
-            // Too few bytes yet to tell a mark from text: keep them.
-            for x in c {
-                self.pend[self.npend] = x
-                self.npend += 1
-            }
-            return ""
-        }
-        self.started = true
-        if bom.Len() > 0 && matches && have >= bom.Len() {
-            // The pending bytes are all of the mark's front.
-            c = c[bom.Len() - self.npend..]
-            self.npend = 0
+        k := self.npend
+        if k < bom.Len() && chunk.Len() >= bom.Len() - k && simd.Equal(
+            self.pend[..k],
+            bom[..k],
+        ) && simd.Equal(chunk[..bom.Len() - k], bom[k..]) {
+            p.start = bom.Len() - k
+            p.pending = 0
         }
     }
-    // The units that start in the pending bytes are read from the pending
-    // bytes and the chunk's first bytes; a unit is at most four bytes, so
-    // eight hold them all unless the chunk ends sooner.
-    k := self.npend
-    var head: [8]u8 = [0; 8]
-    for i in 0..k {
-        head[i] = self.pend[i]
-    }
-    take := if c.Len() < 8 - k { c.Len() } else { 8 - k }
-    for i in 0..take {
-        head[k + i] = c[i]
-    }
-    whole := take == c.Len()
-    h := head[0..k + take]
     var none0: [1]u8 = [0; 1]
-    // Each part is counted and then written from the same decoder state;
-    // the state after the chunk is kept for the next.
-    s0 := self.state
-    var h1 := (read: 0, wrote: 0, bad: -1, state: s0)
+    p.first = (read: 0, wrote: 0, bad: -1, state: self.state)
+    k := p.pending
     if k > 0 {
-        h1 = Run(e, h, k, last && whole, s0, mut none0[0..0], false, false)
+        // At most three bytes are pending. Eight bytes hold every unit
+        // starting there, even when the last one takes four bytes.
+        take := if chunk.Len() < 8 - k { chunk.Len() } else { 8 - k }
+        p.nhead = k + take
+        (mut p.head[..k]).CopyFrom(self.pend[..k])
+        (mut p.head[k..p.nhead]).CopyFrom(chunk[..take])
+        p.first = Run(
+            e,
+            p.head[..p.nhead],
+            k,
+            last && take == chunk.Len(),
+            self.state,
+            mut none0[..0],
+            false,
+            strict,
+        )
+        if p.first.read < k {
+            p.rest = (read: 0, wrote: 0, bad: -1, state: p.first.state)
+            return p
+        }
+        p.start = p.first.read - k
     }
-    var rest := c[0..0]
-    var r1 := (read: 0, wrote: 0, bad: -1, state: h1.state)
-    if h1.read >= k {
-        rest = c[h1.read - k..]
-        r1 = Run(e, rest, rest.Len(), last, h1.state, mut none0[0..0], false, false)
+    rest := chunk[p.start..]
+    p.rest = Run(e, rest, rest.Len(), last, p.first.state, mut none0[..0], false, strict)
+    return p
+}
+
+// Emit repeats the sizing pass into an exact fit, then accepts the chunk.
+// A strict pass gets here only when every complete unit was well formed.
+Decoder.Emit(mut self, p: &DecodeChunk, chunk: []u8, last: bool, dst: mut []u8): str from dst {
+    e := self.enc
+    h := p.head[..p.nhead]
+    n := p.first.wrote
+    if p.pending > 0 {
+        whole := p.nhead - p.pending == chunk.Len()
+        _ = Run(e, h, p.pending, last && whole, self.state, mut dst[..n], true, false)
     }
-    out := try a.Slice[u8](h1.wrote + r1.wrote)
-    if k > 0 {
-        _ = Run(e, h, k, last && whole, s0, mut out[0..h1.wrote], true, false)
-    }
-    if h1.read >= k {
-        if Bytewise(e) && r1.bad < 0 && r1.wrote == r1.read {
-            // Every unit was one byte or a well-formed UTF-8 sequence
-            // written as itself: the text is the bytes.
-            (mut out[h1.wrote..]).CopyFrom(rest[0..r1.read])
+    rest := chunk[p.start..]
+    if p.first.read >= p.pending {
+        if Bytewise(e) && p.rest.bad < 0 && p.rest.wrote == p.rest.read {
+            // Every unit is reproduced byte for byte.
+            (mut dst[n..]).CopyFrom(rest[..p.rest.read])
         } else {
-            _ = Run(e, rest, rest.Len(), last, h1.state, mut out[h1.wrote..], true, false)
+            _ = Run(e, rest, rest.Len(), last, p.first.state, mut dst[n..], true, false)
         }
     }
-    self.state = if last { 0 } else { r1.state }
-    // What is left unread is an unfinished unit of at most three bytes.
-    left := if h1.read < k { h[h1.read..] } else { rest[r1.read..] }
-    self.npend = 0
-    for x in left {
-        self.pend[self.npend] = x
-        self.npend += 1
-    }
-    if last {
-        self.started = false
-        self.sent = false
-    }
+    self.state = if last { 0 } else { p.rest.state }
+    self.started = !last && (self.started || p.start > 0 || p.first.read > 0 || p.rest.read > 0)
+    left := if p.first.read < p.pending { h[p.first.read..] } else { rest[p.rest.read..] }
+    self.npend = left.Len()
+    (mut self.pend[..left.Len()]).CopyFrom(left)
     // Must: Run writes only scalars as UTF-8.
-    return rt.StrFrom(out[..]).Must()
+    return rt.StrFrom(dst[..]).Must()
 }
 
 // ScalarAt is the scalar of valid UTF-8 b at i and its length.

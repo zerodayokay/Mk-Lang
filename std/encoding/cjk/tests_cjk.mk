@@ -125,6 +125,57 @@ test "an ISO-2022-JP Decoder keeps its mode between chunks and holds an escape c
     Assert(d.Push(a, b"\x24\x22", true).Must() == "$\"")
 }
 
+// Strict cuts can divide an escape, a two- or four-byte unit, or a Big5
+// pair that expands to two scalars. Keep the first piece across the next
+// call with a second buffer. A piece borrows only its destination.
+StrictCuts(a: &Arena, e: encoding.Encoding, b: []u8) {
+    want := e.DecodeStrict(a, b).Must()
+    var first: [48]u8 = [0; 48]
+    var second: [48]u8 = [0; 48]
+    for cut in 0..b.Len() + 1 {
+        var d := e.StrictDecoder()
+        left := d.Push(mut first, b[..cut]).Must()
+        Assert(d.Push(mut second, b"").Must() == "")
+        right := d.Push(mut second, b[cut..]).Must()
+        Assert(left == want[..left.Len()] && right == want[left.Len()..])
+        Assert(d.Finish(mut first).Must() == "")
+    }
+}
+
+test "StrictDecoder agrees with whole CJK decoding at every split" (sys: &System) {
+    a := sys.arena
+    StrictCuts(a, Iso2022Jp, b"a\x1b$B\x24\x22\x24\x24\x1b(Bz")
+    StrictCuts(a, Gb18030, b"\x90\x30\x81\x30\x81\x35\xf4\x37")
+    StrictCuts(a, Gbk, b"\x80\xa2\xe3")
+    StrictCuts(a, Big5, b"\x88\x62\x88\x64\xa4\x40")
+    StrictCuts(a, EucJp, b"\x8f\xa2\xaf\x8e\xb1\xa4\xa2")
+    StrictCuts(a, ShiftJis, &SjText)
+    StrictCuts(a, EucKr, b"\xb0\xa1\xc7\xd1")
+}
+
+test "StrictDecoder preserves ISO-2022-JP mode on errors and returns to ASCII on Finish" (sys: &System) {
+    var d := Iso2022Jp.StrictDecoder()
+    var buf: [8]u8 = [0; 8]
+    Assert(d.Push(mut buf, b"a\x1b$B\x24").Must() == "a")
+    // The refused chunk would have switched back to ASCII.
+    match d.Push(mut buf[..2], b"\x22\x1b(B") {
+        err(encoding.TooLarge) {}
+        _ { Assert(false) }
+    }
+    match d.Push(mut buf, b"\x22\x1b(B\xff") {
+        err(encoding.BadInput(offset)) { Assert(offset == 9) }
+        _ { Assert(false) }
+    }
+    Assert(d.Push(mut buf, b"\x22\x24\x24\x1b(").Must() == "あい")
+    match d.Finish(mut buf) {
+        err(encoding.BadInput(offset)) { Assert(offset == 8) }
+        _ { Assert(false) }
+    }
+    Assert(d.Push(mut buf, b"J\\").Must() == "¥")
+    Assert(d.Finish(mut buf).Must() == "")
+    Assert(d.Push(mut buf, b"\\").Must() == "\\")
+}
+
 test "ISO-2022-JP encodes with escapes, ends in ASCII, and fails at SO, SI and ESC" (sys: &System) {
     a := sys.arena
     Assert(simd.Equal(

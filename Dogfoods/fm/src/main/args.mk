@@ -1,7 +1,10 @@
-// Why: fm runs as a terminal UI or as one command; both share one parser.
-// What: ParseArgs, Args, the command names and SplitLine for batch lines.
-// How: global flags come first, then a command and its own options; errors
-// name the argument's index so the message can quote it.
+// Why: fm runs as a terminal UI, one command or a batch of command lines.
+// What: ParseArgs, Args and SplitLine.
+// How: cli.Options parses flags around the first command word. A first
+// path that names no command opens the interactive file manager.
+
+import std.cli
+import src.flags
 
 /// An option fm does not know, or a value that does not read as its type.
 export error BadArg(index: int)
@@ -10,118 +13,61 @@ export error MissingValue(index: int)
 
 type ArgError = BadArg | MissingValue | OutOfMemory
 
-// The command line, read: the command (empty for the interactive file
-// manager), its words in order, and every option. An option is
-// `--name value` or `--name=value`, anywhere on the line; `--` ends them.
 struct Args {
-    command: str
-    words: List[str]
-    help: bool
-    times: bool
-    yes: bool
-    bytes: bool
-    depth: int
-    skip: ?str
-    width: int
-    mem: ?int
-    timeout: ?int
-    seed: int
-    zone: str
-    transcript: ?str
-    root: ?str
+    export command: ?str
+    export words: []str
+    /// Print command help.
+    export help: bool
+    /// List options and value limits.
+    export options: bool
+    /// List shell completion words.
+    export completions: bool
+    /// Include modification times in ls.
+    export times: bool
+    /// Skip confirmation for cp and rm.
+    export yes: bool
+    /// Read byte escapes in the last path element for touch.
+    export bytes: bool
+    /// Maximum depth for ls.
+    export depth: ?int
+    /// Skip directories with this name.
+    export skip: ?str
+    /// Wrap text at this many columns.
+    export width: int
+    /// Memory budget in bytes.
+    export mem: ?int
+    /// Time limit for du in milliseconds.
+    export timeout: ?int
+    /// Input seed for selftest.
+    export seed: int
+    /// Display times in local, utc or a fixed offset.
+    export zone: str
+    /// Record terminal events here.
+    export transcript: ?str
+    /// Resolve relative command paths from this directory.
+    export root: ?str
 }
 
-const Commands: [13]str = ["ls", "view", "cp", "mv", "rm", "mkdir", "link", "stat", "touch", "du", "pwd", "batch", "selftest"]
+gen cli.Options(Args, flags.Rules)
 
-// Reads `argv` (without the program's name). O(n); allocates the word
-// list in `a`.
-ParseArgs(a: &Arena, argv: []str): ArgError!Args from a, argv *argv into a {
-    var r := Args(
-        command: "",
-        words: List[str].New(a),
-        help: false,
-        times: false,
-        yes: false,
-        bytes: false,
-        depth: -1,
-        skip: none,
-        width: 80,
-        mem: none,
-        timeout: none,
-        seed: 0,
-        zone: "local",
-        transcript: none,
-        root: none,
-    )
-    var i := 0
-    var options := true
-    for i < argv.Len() {
-        arg := argv[i]
-        at := i
-        i += 1
-        if !options || !arg.StartsWith("--") {
-            if r.command.Len() == 0 && r.words.Len() == 0 && Commands[..].Has(&arg) {
-                r.command = arg
-            } else {
-                try r.words.Push(arg)
-            }
-            continue
-        }
-        if arg == "--" {
-            options = false
-            continue
-        }
-        var name := arg[2..]
-        var value: ?str = none
-        if eq := name.Find("=") {
-            value = some(name[eq + 1..])
-            name = name[..eq]
-        }
-        match name {
-            "help" { r.help = true }
-            "times" { r.times = true }
-            "yes" { r.yes = true }
-            "bytes" { r.bytes = true }
-            _ {
-                if value.IsNone() {
-                    if i == argv.Len() {
-                        fail MissingValue(index: at)
-                    }
-                    value = some(argv[i])
-                    i += 1
+Args.Command(&self): str from self {
+    return self.command else { "" }
+}
+
+// Keep command diagnostics indexed by the option, including when its
+// invalid value was supplied as the next argument.
+ParseArgs(a: &Arena, argv: []str): ArgError!Args from a, argv {
+    return Args.Parse(a, argv) else e {
+        match e {
+            OutOfMemory { fail OutOfMemory }
+            cli.UsageError(reason, option, ..) {
+                if reason == cli.Reason.MissingValue {
+                    fail MissingValue(index: option)
                 }
-                // value was set on both paths above, so it holds a value here
-                try SetValue(mut r, name, value.Must(), at)
+                fail BadArg(index: option)
             }
         }
     }
-    return r
-}
-
-SetValue(r: mut Args, name: str, v: str into r, at: int): BadArg!void {
-    match name {
-        "depth" { r.depth = try Count(v, at) }
-        "width" { r.width = try Count(v, at) }
-        "mem" { r.mem = some(try Count(v, at)) }
-        "timeout" { r.timeout = some(try Count(v, at)) }
-        "seed" { r.seed = try Count(v, at) }
-        "skip" { r.skip = some(v) }
-        "zone" { r.zone = v }
-        "transcript" { r.transcript = some(v) }
-        "root" { r.root = some(v) }
-        _ { fail BadArg(index: at) }
-    }
-}
-
-// A whole number from 0 to 2^31 - 1.
-Count(v: str, at: int): BadArg!int {
-    n := v.ParseInt() else {
-        fail BadArg(index: at)
-    }
-    if n < 0 || n > 2147483647 {
-        fail BadArg(index: at)
-    }
-    return Trunc[int](n)
 }
 
 /// Splits one line of a batch script into words: runs of characters
