@@ -24,8 +24,6 @@ Most entries are lines that only freestanding code reaches (a freestanding progr
 ## prelude
 
 - `Arena.SliceAligned[T](&self, n: int, align: int): OutOfMemory!mut []T` (both): no dogfood calls it. Covered instead: std/core/tests_arena.mk's SliceAligned blocks and std/core_slicealigned_test.go.
-- `str.Replace(self, a: &Arena, old: str, new: str): OutOfMemory!str from a` (both): no dogfood calls it. Covered instead: std/core/tests_text.mk's D-833 blocks and std/core_replace_test.go, which compares it with Go's strings.ReplaceAll.
-- `Text.PushReplaced(mut self, s: str, old: str, new: str): OutOfMemory!void` (both): no dogfood calls it. Covered instead: std/core/tests_text.mk's D-833 blocks and std/core_replace_test.go.
 
 ## std.mmio
 
@@ -69,7 +67,6 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 
 - `Secure.Of[T: Share](c: core.ErasedCall): Secure from c` (both): the constructor of a connector that negotiates nothing; its argument is the erased call std.core builds, so a program names it only when it writes a TLS stack of its own, and std.tls's connectors are made by `Secure.OfAlpn`. Covered instead: the test connectors of std/http (tests_secure.mk, tests_limits.mk, tests_proxy.mk) and std/websocket (tests_sweep.mk), and std/std-net_secure_test.go, which also checks that a mismatched call panics.
 - `Secure.OfAlpn[T: Share](c: core.TypedCall[fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str): net.Error!Conn from h, conn], n: core.TypedCall[fn(&T, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): net.Error!(conn: Conn, chosen: int) from h, conn]): Secure from c, n` (reference): the constructor a TLS library calls to hand its connector to `std.http` and `std.websocket`; its arguments are typed calls std.core builds, so a program names it only when it writes a TLS stack of its own, and the dogfoods take `tls.Connector`, as a program that wants https does. Covered instead: its execution, which `cover` finds in fetch's https and wss cases, and std/std-net_secure_test.go, which also checks that a call of the wrong type is E0301.
-- `Secure.Negotiate(&self, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): net.Error!(conn: Conn, chosen: int) from h, conn` (reference): Fetch and Chat exercise HTTP/2 over TLS through std.http. Covered instead: std/tls/tests_negotiate.mk, std/std-tls_negotiate_test.go (against Go's crypto/tls in both roles) and std/std-net_secure_test.go.
 - `Stream.SendHandles(&self, io: Io, data: []u8, handles: []Pass): net.Error!void` (requires x86_64-linux): Unix streams pass descriptors on Linux. Windows uses named pipes for local handle transfer. Covered instead: procman's handoff-socket and wordlab's Windows pipe cases.
 - `Stream.RecvHandles(&self, a: &Alloc, io: Io, buf: mut []u8, into: mut HeapList[Passed]): net.Error!int` (requires x86_64-linux): Only Linux can receive descriptors over a Unix stream. Covered instead: procman's handoff-socket and wordlab's Windows pipe cases.
 - `Passed.Adopt(p: rt.Passed): Passed` (reference): The runtime supplies the owned record to Inherited and RecvHandles. Application code takes the returned linear value. Covered instead: procman's handoff-direct and handoff-socket exercise the adoption paths.
@@ -97,14 +94,6 @@ The Writers that need no Arena and no Io are for a program with no heap or no Io
 ## std.fs
 
 - `File.Adopt(p: rt.Passed): File` (reference): The runtime record is converted to a file by net.Passed.Adopt before an application receives it. Covered instead: procman's handoff-direct reads that file on both systems.
-
-## std.http
-
-- `error ProxyRefused(code: int)` (both): no dogfood calls it. Covered instead: std/http/tests_proxy.mk's CONNECT blocks.
-
-## std.x509
-
-- `x509.SystemPool(h: &Heap, io: Io): x509.Error!&Pool` (reference): std runs it for a dogfood, but no dogfood's own source names it. Covered instead: its execution, which cover finds in fetch's handshake cases through std.tls, and std/x509/tests_system.mk's blocks.
 
 ## std.quic
 

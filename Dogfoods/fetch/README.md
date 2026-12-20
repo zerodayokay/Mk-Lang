@@ -27,7 +27,9 @@ hello, world
 | `fetch -b JAR -c JAR` | Send and keep cookies in a jar file |
 | `fetch --data-file FILE [--chunked]` | Stream a request body from a file |
 | `fetch --deny CLASSES` | Refuse loopback, private, link-local, ipv4 or ipv6 addresses |
-| `fetch --cacert ROOTS.pem https://...` | Verify the server against a root file; `--handshake` checks the TLS connection alone |
+| `fetch --cacert ROOTS.pem https://...` | Verify the server against a root file. `--handshake` also sends a HEAD request to check the HTTP status line. |
+| `fetch --negotiate --alpn h2,http/1.1 https://...` | Print the peer's protocol selection and close the connection without sending a request. |
+| `fetch --proxy URL` | Send HTTP/1.1 transfers through an HTTP proxy. Report the status of a refused CONNECT with exit code 56. |
 | `fetch --parallel URL...` | Run every transfer at once on one client |
 | `fetch --http2 URL...` | Offer HTTP/2 over TLS and accept HTTP/1.1 when the server selects it |
 | `fetch --http2-prior-knowledge URL...` | Use HTTP/2 directly on cleartext URLs |
@@ -39,6 +41,19 @@ hello, world
 | `fetch cert CHAIN.pem [--cacert ROOTS.pem] [--host NAME]` | Print and verify a certificate chain |
 | `fetch --seed N [--fault NAME]` | Run the session under `std.sim`, with a fault injected |
 | `fetch --seed N --udp-loss PPM` | Drop simulated datagrams at a rate in parts per million |
+
+For `--negotiate`, the default trust store is shared across the URLs in
+the process. An explicit `--cacert` replaces it. Simulation keeps its own
+store. This check accepts HTTPS URLs only. It cannot be combined with
+`--handshake`, WebSocket, `--http3-only` or `--deny`.
+
+The proxy URL takes an `http` scheme, host and optional port. Paths
+other than `/`, credentials, nonempty queries and fragments are rejected.
+A proxy resolves the requested host, so the client cannot enforce
+`--deny` there. Fetch rejects that combination, HTTP/2 or HTTP/3 modes,
+the background driver, WebSocket and direct handshake checks with
+`--proxy`. It reads no proxy environment variables. The two proxy
+fixtures run against the scripted listener with a simulated network.
 
 Exit statuses follow curl's where curl has one (`fetch --help` lists them): 2 a bad command line, 3 a bad URL, 7 a refused or denied connection, 18 a body cut short, 22 an error status under `-f`, 28 a timeout, 33 an incompatible partial response, 35 a failed handshake, 47 too many redirects, 60 a certificate that does not verify, 63 a body past `--fetch-limit`, and others.
 
@@ -101,6 +116,8 @@ The cases in `cases/` run every transfer against the scripted origin on loopback
 The standard-library lines this program uses, as `doc/reference.md` lists them; `go run ./tools/dogfood cover` reads this block.
 
 ```
+str.Replace(self, a: &Arena, old: str, new: str): OutOfMemory!str from a
+Text.PushReplaced(mut self, s: str, old: str, new: str): OutOfMemory!void
 Scope.Remaining(&self): ?time.Duration
 Scope.CancelAfter(&self, d: time.Duration)
 Scope.Expired(&self): bool
@@ -118,6 +135,7 @@ fs.ReadText(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory!str from a
 fs.ReadBytes(a: &Arena, io: Io, p: str): fs.Error|OutOfMemory![]u8 from a
 fs.WriteAll(io: Io, p: str, data: []u8): fs.Error!void
 // std.net
+Secure.Negotiate(&self, h: &Heap into conn, io: Io, conn: Conn, host: str, offer: []str): net.Error!(conn: Conn, chosen: int) from h, conn
 net.Listen(io: Io, addr: str): net.Error!Listener
 net.Dial(io: Io, addr: str): net.Error!Stream
 Listener.Accept(&self, io: Io): net.Error!Stream
@@ -154,6 +172,7 @@ Crc32State.New(): Crc32State
 Crc32State.Bytes(mut self, data: []u8)
 Crc32State.Sum(self): u32
 // std.http
+error ProxyRefused(code: int)
 error BodyNotReplayable
 http.ReadRequest(a: &Arena, io: Io, r: mut Reader, limit: int): http.Error!Request from a
 Request.Header(&self, name: str): ?str from self
@@ -220,6 +239,8 @@ enum Kind {
 struct Message {
 struct Options {
 // std.x509
+error Unsupported
+x509.SystemPool(h: &Heap, io: Io): x509.Error!&Pool
 x509.ParsePem(a: &Arena, pem: str): x509.Error!List[Certificate] from a
 x509.SystemRoots(a: &Arena, io: Io): x509.Error!Pool from a
 x509.Verify(a: &Arena, io: Io, chain: []Certificate, roots: &Pool, now: time.Time, host: str): x509.Error!void

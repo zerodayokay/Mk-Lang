@@ -27,6 +27,7 @@ struct Options {
     silent: bool
     parallel: bool
     handshake: bool
+    negotiate: bool
     tls12: bool
     h2: bool
     h2c: bool
@@ -51,6 +52,7 @@ struct Options {
     jar: ?str
     cacert: ?str
     time_cond: ?str
+    proxy: ?str
     origin: ?str
     tls_chain: ?str
     tls_key: ?str
@@ -107,6 +109,7 @@ const ValueOptions: []str = [
     "--alpn",
     "--http2-window",
     "--time-cond",
+    "--proxy",
     "--origin",
     "--tls-chain",
     "--tls-key",
@@ -140,6 +143,7 @@ NewOptions(a: &Arena): Options {
         silent: false,
         parallel: false,
         handshake: false,
+        negotiate: false,
         tls12: false,
         h2: false,
         h2c: false,
@@ -163,6 +167,7 @@ NewOptions(a: &Arena): Options {
         jar: none,
         cacert: none,
         time_cond: none,
+        proxy: none,
         origin: none,
         tls_chain: none,
         tls_key: none,
@@ -257,6 +262,7 @@ Set(o: mut Options, name: str, value: str into o, at: int): OptionError!void {
         "-s" | "--silent" { o.silent = true }
         "--parallel" { o.parallel = true }
         "--handshake" { o.handshake = true }
+        "--negotiate" { o.negotiate = true }
         "--tlsv1.2" { o.tls12 = true }
         "--http2" { o.h2 = true }
         "--http2-prior-knowledge" { o.h2c = true }
@@ -308,6 +314,7 @@ Set(o: mut Options, name: str, value: str into o, at: int): OptionError!void {
         "-c" | "--cookie-jar" { o.jar = some(value) }
         "--cacert" { o.cacert = some(value) }
         "--time-cond" { o.time_cond = some(value) }
+        "--proxy" { o.proxy = some(value) }
         "--origin" { o.origin = some(value) }
         "--tls-chain" { o.tls_chain = some(value) }
         "--tls-key" { o.tls_key = some(value) }

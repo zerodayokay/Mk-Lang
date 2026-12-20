@@ -64,7 +64,17 @@ Client(sys: &System, o: &Options): int *o into sys {
     if o.origin_h3 && o.tls_chain.IsNone() {
         return Fatal(sys, 2, "--origin-h3 needs --tls-chain and --tls-key")
     }
-    if o.h3_only && (o.follow || o.handshake || o.ws_kinds.Len() > 0) {
+    if o.proxy.IsSome() && (o.deny.Len() > 0 || o.handshake || o.negotiate ||
+        o.ws_kinds.Len() > 0 || o.h2 || o.h2c || o.h3 || o.h3_only || o.drive) {
+        return Fatal(sys, 2, "--proxy requires HTTP/1.1 transfers without --deny")
+    }
+    if o.negotiate && o.deny.Len() > 0 {
+        return Fatal(sys, 2, "--negotiate cannot apply --deny")
+    }
+    if o.negotiate && (o.handshake || o.ws_kinds.Len() > 0) {
+        return Fatal(sys, 2, "--negotiate cannot be combined with --handshake or WebSocket")
+    }
+    if o.h3_only && (o.follow || o.handshake || o.negotiate || o.ws_kinds.Len() > 0) {
         return Fatal(
             sys,
             2,
@@ -156,12 +166,39 @@ Session(sys: &System, io: Io, o: &Options): int *o into sys {
         limits.h3 = some(quic.Connector(&qcfg))
         limits.h3_direct = o.h3 || o.h3_only
     }
+    if path := o.origin {
+        return WithOrigin(sys, io, o, limits, &client_cfg, mut jar, path)
+    }
+    return ConnectClient(sys, io, o, limits, &client_cfg, mut jar, &NoAddrs)
+}
+
+// Construct the client once the scripted origin's addresses are known.
+// A malformed proxy must fail before any request can go out directly.
+ConnectClient(
+    sys: &System,
+    io: Io,
+    o: &Options,
+    limits: http.ClientLimits,
+    cfg: &tls.Config,
+    jar: mut cookie.Jar,
+    addrs: &origin.Addrs,
+): int *sys into jar {
+    if text := o.proxy {
+        expanded := origin.Expand(sys.arena, text, addrs) else return Fatal(sys, 1, "out of memory")
+        proxy := url.Parse(sys.arena, expanded, none) else return Fatal(sys, 3, "invalid proxy URL")
+        if proxy.Scheme() != "http" || proxy.Hostname().Len() == 0 || proxy.Username().Len() != 0 ||
+            proxy.Password().Len() != 0 || proxy.Path() != "/" || proxy.Query() != "" || proxy.Fragment() != "" {
+            return Fatal(sys, 3, "expected an HTTP proxy URL with only a host and optional port")
+        }
+        var proxied := limits
+        proxied.proxy = some(&proxy)
+        c := http.Client.New(sys.heap, proxied)
+        defer c.Close()
+        return DrivenTransfers(sys, io, o, &c, cfg, jar, addrs)
+    }
     c := http.Client.New(sys.heap, limits)
     defer c.Close()
-    if path := o.origin {
-        return WithOrigin(sys, io, o, &c, &client_cfg, mut jar, path)
-    }
-    return DrivenTransfers(sys, io, o, &c, &client_cfg, mut jar, &NoAddrs)
+    return DrivenTransfers(sys, io, o, &c, cfg, jar, addrs)
 }
 
 DrivenTransfers(
@@ -200,7 +237,7 @@ WithOrigin(
     sys: &System,
     io: Io,
     o: &Options,
-    c: &http.Client,
+    limits: http.ClientLimits,
     cfg: &tls.Config,
     jar: mut cookie.Jar,
     path: str,
@@ -290,7 +327,7 @@ WithOrigin(
                 )
             }
         }
-        code = DrivenTransfers(sys, io, o, c, cfg, jar, &addrs)
+        code = ConnectClient(sys, io, o, limits, cfg, jar, &addrs)
         srv.Cancel()
     }
     return code
@@ -327,7 +364,7 @@ Transfers(
         return Fatal(sys, 26, text)
     }
     var code := 0
-    if o.handshake {
+    if o.handshake || o.negotiate {
         for link in o.urls.Items() {
             code = Checks(sys, io, o, cfg, link, addrs, code)
         }

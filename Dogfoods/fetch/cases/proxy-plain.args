@@ -1,0 +1,9 @@
+--seed
+504
+--origin
+$CASES/data/site.origin
+--max-time
+4
+--proxy
+http://{origin}
+http://example.invalid/hello
