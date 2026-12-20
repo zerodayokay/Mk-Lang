@@ -75,6 +75,27 @@ terms 128 sum 70976
 
 A single command owns the process mailbox. It publishes its parameters before starting a worker. No task borrows the caller's input storage. The wait rechecks completion and the joined worker cannot write to the next invocation.
 
+## Check the native host
+
+Run one check per process. Each returns status 0 on success except
+`doctor exit`, which deliberately ends its process with status 73.
+
+| Command | What the caller can verify |
+|---|---|
+| `doctor worker` | Start a fallible pinned worker, register nested stack bounds, check the current task and join. This checks registration while the worker remains on its own stack. The switched-stack tests live in `std/runtime/tests_roots.mk`. |
+| `doctor unwind` | Reject a registration after the backing page was decommitted. Release the registration and the private region. |
+| `doctor observer` | Install a pass-through observer, call it on a private sample and remove it. The sample uses a copy, and no hardware fault is raised. |
+| `doctor report` | Reject an empty dump filename and send a fixed diagnostic record directly to stderr. No dump is saved. |
+| `doctor exit` | Send the same notice and exit immediately. Check stderr and the status in the supervisor. The process skips ordinary shutdown, including profile output. |
+
+```sh
+mk run -- doctor worker
+```
+
+```text
+worker joined, task and stack bounds preserved
+```
+
 ## Inspect a layout
 
 ```sh
@@ -246,6 +267,25 @@ SharedBytes.Fill64(&self, dst_off: int, v: u64, count: int)
 mem.AsBytes[T](p: &T): []u8 from p
 
 // std.runtime
+runtime.EnterExternalStack(lo: uint, hi: uint): ExternalStack
+ExternalStack.Leave(self)
+runtime.WithExternalStack(lo: uint, hi: uint, const body: fn())
+runtime.AddFaultFilter(f: fn(&FaultContext): FaultAction): FilterId
+runtime.RemoveFaultFilter(id: FilterId)
+runtime.FaultWriteStderr(data: []u8)
+runtime.FaultExit(code: u32): never
+FaultContext.Kind(&self): FaultKind
+FaultContext.Addr(&self): uint
+FaultContext.Pc(&self): uint
+FaultContext.Sp(&self): uint
+FaultContext.Reg(&self, n: int): u64
+FaultContext.SetPc(mut self, pc: uint)
+FaultContext.SetSp(mut self, sp: uint)
+FaultContext.SetReg(mut self, n: int, v: u64)
+runtime.WriteDump(path: str): runtime.Error!void
+enum FaultKind {
+enum FaultAction {
+struct PanicInfo {
 error Unsupported
 error OsError(code: i64)
 type Error = Unsupported
@@ -304,6 +344,8 @@ runtime.Unlikely(cond: bool): bool
 runtime.Cold()
 
 // std.vm
+CodeRegion.RegisterUnwind(mut self, offset: int, len: int): vm.Error!void
+CodeRegion.UnregisterUnwind(mut self)
 error Misaligned
 error Unsupported
 error Os(code: i64)

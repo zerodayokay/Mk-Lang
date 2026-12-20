@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- Wordlab checks native worker registration, cleanup after refused unwind metadata and delivery of a final diagnostic to a supervisor. The exit check deliberately returns status 73 without a profile.
 - Sketch supports single-contact strokes, caption shortcuts and a disposable preview before a scripted run. Scripts keep their copied text private. The hidden Windows preview checks that an abandoned frame forces swapchain recreation.
 - Depot can audit a scanner batch against every allocation refusal, counting successful buffer replacements, complete retries and stopped batches separately.
 - Wordlab prints a searchable instruction guide and emits Mk constants from the same opcode declarations it uses to parse a trace. Its manual tests replay all three examples.

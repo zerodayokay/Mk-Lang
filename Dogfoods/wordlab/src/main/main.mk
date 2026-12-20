@@ -133,6 +133,10 @@ Parse(q: &sync.SpinQueue[Step], bits: int, script: str): Invalid|OutOfMemory!voi
 
 Run(sys: &System): Problem!void {
     args := sys.args
+    if args.Len() >= 2 && args[1] == "doctor" {
+        try Doctor(sys)
+        return
+    }
     if args.Len() >= 2 && args[1] == "schema" {
         try Schema(sys)
         return
@@ -183,6 +187,7 @@ export Main(sys: &System): int {
         }
         sys.Print("wordlab schema plain|ansi [OPERATION]\n") else return 4
         sys.Print("wordlab schema mk [PREFIX]\n") else return 4
+        sys.Print("wordlab doctor worker|unwind|observer|report|exit\n") else return 4
         return 0
     }
     Run(sys) else e {
