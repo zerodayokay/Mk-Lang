@@ -25,9 +25,9 @@ var subsystems = []subsystem{
 	{"identity", "crypto hash uuid x509 tls", "pack bigcalc fetch relay edgecache"},
 	{"network", "net quic http websocket url", "edgecache chat fetch relay"},
 	{"storage", "fs db", "notes kvd recovery pack ledger"},
-	{"scheduling", "atomic sync task rt runtime sim time", "recovery raft cron chat"},
+	{"scheduling", "atomic sync task rt runtime sim time", "recovery raft cron chat wordlab"},
 	{"system", "proc term cli log", "procman fm cron mgrep"},
-	{"platform", "sys lc linux libc dl vm free mmio", "libprobe kernel procman"},
+	{"platform", "sys lc linux libc dl vm free mmio", "libprobe kernel procman wordlab"},
 	{"graphics", "gpu window image", "scene sketch imgproc"},
 	{"generation", "build target pkg codegen derive dyn testing", "lox notes orderbook mgrep scene"},
 }

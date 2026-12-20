@@ -1,6 +1,6 @@
 # Dogfoods
 
-Twenty-six complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
+Twenty-seven complete programs written in Mk include command-line tools, servers, a scripting language, a ray tracer, a GPU renderer, a paint program and a kernel. Each is a real package with a command line, real input formats, error messages and exit codes, and its own tests. Read them to see how Mk code looks at the scale of a few thousand lines, and how the standard library fits together.
 
 [Pick a standard library subsystem](SUBSYSTEMS.md) to see which programs exercise it and how to run them together.
 
@@ -34,6 +34,7 @@ Twenty-six complete programs written in Mk include command-line tools, servers, 
 | [`sketch`](sketch) | Paint program with undo, redo and saved strokes, driven by scripts headless or through a real window | `std.window` events, held state, cursor, fullscreen and focus; swapchain frames with `Hidden` and `Outdated`; `import c.windows` from its own `unsafe` module |
 | [`textkit`](textkit) | Unicode text tools: wc, grep, sort, norm, fold, words, width, convert | `std.text` segmentation and normalization, WHATWG encodings, streaming UTF-8 checks |
 | [`tracer`](tracer) | Path tracer and function plotter | `geometry` rays and intersections, a deterministic per-pixel sampler and a uniform grid for meshes |
+| [`wordlab`](wordlab) | Replay fixed-width operations, compare worker backends and plan a page cache | Shared memory, atomic operations, fallible thread creation and movable roots |
 
 Each folder's `README.md` shows how to run the program, its main design points and its limits.
 

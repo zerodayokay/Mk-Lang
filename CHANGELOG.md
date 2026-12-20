@@ -6,6 +6,7 @@ Every user-visible change to Mk, newest first. The format follows [Keep a Change
 
 ### Added
 
+- The `wordlab` application compares register traces against a scalar model, checks thread and inline worker results and exercises shared mappings and cache lifetimes.
 - `Dogfoods/depot` reconciles warehouse scans, compares picking routes and exercises bounded storage. Application coverage now retains leaf calls through profile instrumentation.
 - `runtime.TryThread` returns a linear join handle on success or `ThreadUnavailable` when a native worker cannot start. A caller can retry or do the work itself. `Thread` keeps its existing wait and panic behavior.
 - Hosted library tasks can borrow the process heap with `runtime.LibraryHeap()`. No unsafe block is needed.
