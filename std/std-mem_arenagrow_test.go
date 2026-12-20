@@ -163,7 +163,7 @@ func TestSTDMEM_ArenaSliceResetSteady(t *testing.T) {
 func TestSTDMEM_ArenaSliceResetSteadySeesOldPolicy(t *testing.T) {
 	t.Parallel()
 	src := readText(t, "core/mem_arena.mk")
-	old := strings.Replace(src, "            (*h).next = n\n            return raw.Offset", "            return raw.Offset", 1)
+	old := strings.Replace(src, "            (*h).next = Cast[u32](n)\n            return raw.Offset", "            return raw.Offset", 1)
 	if old == src {
 		t.Fatal("core/mem_arena.mk: the own-chunk growth line was not found")
 	}
@@ -234,7 +234,7 @@ func TestSTDMEM_SliceResetBench(t *testing.T) {
 	}
 	const n = 5_000_000
 	src := readText(t, "core/mem_arena.mk")
-	old := strings.Replace(src, "            (*h).next = n\n            return raw.Offset", "            return raw.Offset", 1)
+	old := strings.Replace(src, "            (*h).next = Cast[u32](n)\n            return raw.Offset", "            return raw.Offset", 1)
 	if old == src {
 		t.Fatal("core/mem_arena.mk: the own-chunk growth line was not found")
 	}

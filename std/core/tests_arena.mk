@@ -705,6 +705,7 @@ test "a Slice of 4 KiB or more starts on 64 bytes, a smaller one bumps right aft
 // HdrRoom and Chunk's record put every chunk's bytes at LineSkew mod
 // LineAlign, which BumpLine relies on.
 test "a large Slice costs 48 bytes more than at the type's alignment" (sys: &System) {
+    Assert(SizeOf[ArenaHdr]() == 64 && HdrRoom() == 80)
     Assert(HdrRoom() % LineAlign == LineSkew && SizeOf[Chunk]() == LineSkew && LineBit > MaxChunk)
     var ar := try Arena.New(sys.heap)
     defer ar.Free()
@@ -1090,4 +1091,26 @@ test "Arena.Mark and Rewind restore bump state and free post-mark chunks" (sys: 
     Assert(ArenaHeld(&ar) == held0)
     p := try ar.Put(42)
     Assert(*p == 42)
+}
+
+test "Arena.Mark records each Reset and Trim across nested rewinds" (sys: &System) {
+    var a := try Arena.New(sys.heap)
+    defer a.Free()
+    Assert(SizeOf[ArenaMark]() == 56)
+    first := a.Mark()
+    a.Reset()
+    after_reset := a.Mark()
+    Assert(after_reset.generation == first.generation + 1)
+    _ = try a.Slice[u8](128)
+    inner := a.Mark()
+    _ = try a.Slice[u8](1024)
+    a.Rewind(inner)
+    Assert(a.Mark().generation == after_reset.generation)
+    a.Rewind(after_reset)
+    a.Trim()
+    after_trim := a.Mark()
+    Assert(after_trim.generation == after_reset.generation + 1)
+    _ = try a.Slice[u8](2048)
+    a.Rewind(after_trim)
+    Assert(a.Mark().used == 0)
 }

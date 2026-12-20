@@ -4,7 +4,7 @@
 //
 // What: ArenaMark, Arena.Mark and Arena.Rewind.
 //
-// How: Mark snapshots the current chunk pointer, bump offset, next-chunk
+// How: Mark snapshots the generation, current chunk, bump offset, next-chunk
 // size, newest ordinary chunk and current aligned chunk (with its offset).
 // Rewind validates that the mark belongs to the same arena and is still
 // reachable in LIFO order, returns every chunk allocated after the mark to
@@ -19,15 +19,17 @@ import std.raw
 export struct ArenaMark {
     hdr: *ArenaHdr
     chunk: *Chunk
-    used: int
-    next: int
+    used: u32
+    next: u32
+    generation: u64
     top_ord: *Chunk
     acur: *Chunk
     acur_used: int
 }
 
 /// Captures the arena's current allocation position for a later LIFO Rewind.
-/// O(1) in typical use; allocates nothing.
+/// Reset and Trim invalidate the mark even if the same memory is reused.
+/// O(1) in typical use. Allocates nothing.
 export Arena.Mark(&self): ArenaMark {
     h := self.hdr
     unsafe "hdr is this arena's live header, alive while self is" {
@@ -52,8 +54,9 @@ export Arena.Mark(&self): ArenaMark {
         return ArenaMark(
             hdr: h,
             chunk: cur,
-            used: (*h).used,
+            used: Cast[u32]((*h).used),
             next: (*h).next,
+            generation: (*h).generation,
             top_ord,
             acur,
             acur_used,
@@ -63,21 +66,25 @@ export Arena.Mark(&self): ArenaMark {
 
 /// Ends every loan of the arena and rewinds its bump position back to mark,
 /// returning all chunks allocated after mark to the chunk source. Marks must
-/// be rewound in LIFO order and not after Reset or Trim; passing a mark from
-/// another arena or a stale mark panics (code 8). O(chunks allocated since mark);
-/// allocates nothing.
+/// be rewound in LIFO order before Reset or Trim. A mark from another arena
+/// or a stale mark panics (code 8). O(chunks allocated since mark).
+/// Allocates nothing.
 export Arena.Rewind(mut self, mark: ArenaMark) ends self {
     h := self.hdr
     unsafe "hdr is this arena's live header; nothing borrows the arena now" {
         if !raw.Same(mark.hdr, h) {
             raw.Fail(8, "Arena.Rewind: mark belongs to a different arena")
         }
+        // Check the generation before following any saved chunk pointers.
+        if mark.generation != (*h).generation {
+            raw.Fail(8, "Arena.Rewind: stale or invalid mark")
+        }
         head := (*h).chunks
         if raw.IsNull(mark.top_ord) {
-            if !raw.IsNull(head) || mark.used > (*h).used {
+            if !raw.IsNull(head) || int(mark.used) > (*h).used {
                 raw.Fail(8, "Arena.Rewind: stale or invalid mark")
             }
-            (*h).used = mark.used
+            (*h).used = int(mark.used)
             (*h).next = mark.next
             return
         }
@@ -97,7 +104,7 @@ export Arena.Rewind(mut self, mark: ArenaMark) ends self {
         if !found_top || !found_acur {
             raw.Fail(8, "Arena.Rewind: stale or invalid mark")
         }
-        if !raw.IsNull(mark.chunk) && IsCurrent(h, mark.chunk) && mark.used > (*h).used {
+        if !raw.IsNull(mark.chunk) && IsCurrent(h, mark.chunk) && int(mark.used) > (*h).used {
             raw.Fail(8, "Arena.Rewind: stale or invalid mark")
         }
         if !raw.IsNull(mark.acur) && raw.Same(
@@ -132,7 +139,7 @@ export Arena.Rewind(mut self, mark: ArenaMark) ends self {
         if !raw.IsNull(mark.chunk) {
             UseChunk(h, mark.chunk)
         }
-        (*h).used = mark.used
+        (*h).used = int(mark.used)
         (*h).next = mark.next
     }
 }

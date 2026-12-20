@@ -92,7 +92,7 @@ AmDigest(hs: u64, h: *ArenaHdr, ctx: *u8, kind: i64, res: i64): u64 {
     unsafe "h is a live arena header" {
         x = AmFnv(x, i64((*h).used))
         x = AmFnv(x, i64((*h).size))
-        x = AmFnv(x, i64((*h).next & ~LineBit))
+        x = AmFnv(x, i64(int((*h).next) & ~LineBit))
     }
     x = AmFnv(x, AmChunks(h))
     for i in 0..4 {
@@ -242,7 +242,7 @@ export ArenaModel(mem: *u8, bytes: int, seed: u64, ops: int, out: mut []u64): i6
             if kind == 3 && r1 % 4 == 0 {
                 // To the chunk's end, one short of it or one past it.
                 unsafe "h is a live arena header" {
-                    new = old + ((*h).size - (*h).used) + r2 % 3 - 1
+                    new = old + (int((*h).size) - (*h).used) + r2 % 3 - 1
                 }
                 if new < 0 {
                     new = 0
@@ -836,8 +836,8 @@ func TestStdMem_ArenaModelSeesPlantedBugs(t *testing.T) {
 		{"free never reclaims", "(*h).used = (*h).used - size", "(*h).used = (*h).used"},
 		{"own chunk past a quarter", "if size > next / 2 ||", "if size > next / 4 ||"},
 		{"Reset keeps only the first chunk", "} else if raw.IsNull(cur) && IsCurrent(h, c) {", "} else if false {"},
-		{"resize grows past the chunk", "if new > (*h).size - start {", "if new > (*h).size - start + 8 {"},
-		{"own chunk leaves next", "            (*h).next = n\n            return raw.Offset", "            return raw.Offset"},
+		{"resize grows past the chunk", "if new > int((*h).size) - start {", "if new > int((*h).size) - start + 8 {"},
+		{"own chunk leaves next", "            (*h).next = Cast[u32](n)\n            return raw.Offset", "            return raw.Offset"},
 	} {
 		planted := strings.Replace(src, p.old, p.new, 1)
 		if planted == src {

@@ -80,46 +80,46 @@ BumpEdges(h: &Heap, bounded: bool): int {
     unsafe "a's header is live until the deferred a.Free()" {
         hd := a.hdr
         al := a.Alloc()
-        if (*hd).size != 4016 || (*hd).used != 0 {
+        if int((*hd).size) != 4016 || (*hd).used != 0 {
             bad = bad | 1
         }
         c1 := (*hd).chunks
         p := AllocBytes(al, 1, 1)
-        q := AllocBytes(al, (*hd).size - 4, 1)
-        if raw.IsNull(p) || raw.IsNull(q) || !raw.Same(q, raw.Offset(p, 1)) || (*hd).used != (*hd).size - 3 {
+        q := AllocBytes(al, int((*hd).size) - 4, 1)
+        if raw.IsNull(p) || raw.IsNull(q) || !raw.Same(q, raw.Offset(p, 1)) || (*hd).used != int((*hd).size) - 3 {
             bad = bad | 2
         }
         e := AllocBytes(al, 0, 8)
-        if !raw.Same(e, raw.Offset((*hd).base, (*hd).size)) || (*hd).used != (*hd).size || !raw.Same((*hd).chunks, c1) {
+        if !raw.Same(e, raw.Offset((*hd).base, int((*hd).size))) || (*hd).used != int((*hd).size) || !raw.Same((*hd).chunks, c1) {
             bad = bad | 4
         }
         r := AllocBytes(al, 1, 8)
-        if raw.IsNull(r) || raw.Same((*hd).chunks, c1) || !raw.Same(r, (*hd).base) || (*hd).used != 1 || (*hd).size != 8176 {
+        if raw.IsNull(r) || raw.Same((*hd).chunks, c1) || !raw.Same(r, (*hd).base) || (*hd).used != 1 || int((*hd).size) != 8176 {
             bad = bad | 8
         }
         c2 := (*hd).chunks
-        s := AllocBytes(al, (*hd).size - 10, 1)
+        s := AllocBytes(al, int((*hd).size) - 10, 1)
         x := AllocBytes(al, 8, 8)
-        if raw.IsNull(s) || !raw.Same(x, raw.Offset((*hd).base, (*hd).size - 8)) || (*hd).used != (*hd).size || !raw.Same((*hd).chunks, c2) {
+        if raw.IsNull(s) || !raw.Same(x, raw.Offset((*hd).base, int((*hd).size) - 8)) || (*hd).used != int((*hd).size) || !raw.Same((*hd).chunks, c2) {
             bad = bad | 16
         }
         u := a.Put[u64](7) else { return bad | 32 }
-        if *u != 7 || raw.Same((*hd).chunks, c2) || (*hd).used != 8 || (*hd).size != 16368 {
+        if *u != 7 || raw.Same((*hd).chunks, c2) || (*hd).used != 8 || int((*hd).size) != 16368 {
             bad = bad | 32
         }
         c3 := (*hd).chunks
-        _ = AllocBytes(al, (*hd).size - 11, 1)
+        _ = AllocBytes(al, int((*hd).size) - 11, 1)
         d := a.Dup("abc") else { return bad | 64 }
-        if d != "abc" || !raw.Same(raw.StrData(d), raw.Offset((*hd).base, (*hd).size - 3)) || (*hd).used != (*hd).size || !raw.Same((*hd).chunks, c3) {
+        if d != "abc" || !raw.Same(raw.StrData(d), raw.Offset((*hd).base, int((*hd).size) - 3)) || (*hd).used != int((*hd).size) || !raw.Same((*hd).chunks, c3) {
             bad = bad | 64
         }
         if bounded {
-            if !BeDupFails(&a, "z") || (*hd).used != (*hd).size || !raw.Same((*hd).chunks, c3) {
+            if !BeDupFails(&a, "z") || (*hd).used != int((*hd).size) || !raw.Same((*hd).chunks, c3) {
                 bad = bad | 128
             }
         } else {
             z := a.Dup("z") else { return bad | 128 }
-            if z != "z" || raw.Same((*hd).chunks, c3) || (*hd).size != 32752 || (*hd).used != 1 {
+            if z != "z" || raw.Same((*hd).chunks, c3) || int((*hd).size) != 32752 || (*hd).used != 1 {
                 bad = bad | 128
             }
         }
@@ -216,7 +216,7 @@ func TestStdMem_BumpBoundariesSeePlantedBugs(t *testing.T) {
 	t.Parallel()
 	src := readText(t, "core/mem_arena.mk")
 	for _, p := range []struct{ name, old, new string }{
-		{"one byte past the chunk", "if size <= (*h).size -% off {", "if size <= (*h).size -% off +% 1 {"},
+		{"one byte past the chunk", "if size <= int((*h).size) -% off {", "if size <= int((*h).size) -% off +% 1 {"},
 		{"alignment ignored", "off := AlignUp((*h).used, align)", "off := (*h).used"},
 	} {
 		planted := strings.Replace(src, p.old, p.new, 1)
