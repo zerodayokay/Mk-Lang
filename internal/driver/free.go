@@ -26,8 +26,8 @@ import (
 )
 
 // freeStd are the std modules a freestanding build forms and a freestanding
-// program may import (doc/std/README.md's layers): layer 0 (target, core, math,
-// simd, atomic, mmio, hash), layer 1 (mem, coll, text), std.free, the
+// program may import (doc/std/README.md's layers): layer 0 (target, core, math, decimal,
+// simd, atomic, mmio, hash, binary, uuid), layer 1 (mem, coll, text), std.free, the
 // generator modules derive and dyn with dyn.erased, std.raw under its unsafe
 // rule, and std.sys, which std/pkg.mk selects as std/free/sys on this target
 // (std-internal, as on every target). Any other std module is E0202 reason
@@ -36,8 +36,8 @@ import (
 // here because std.hash, of layer 0, imports it; a freestanding program's
 // own import of it is E0202 reason std-internal, as on every target; so is
 // std.target, which std.core and std.simd import.
-var freeStd = []string{"std.atomic", "std.codegen", "std.coll", "std.core", "std.derive", "std.dyn", "std.dyn.erased",
-	"std.free", "std.hash", "std.math", "std.mem", "std.mmio", "std.raw", "std.simd", "std.simd.kernel", "std.sys", "std.target", "std.text", "std.text.wtf8"}
+var freeStd = []string{"std.ascii", "std.atomic", "std.binary", "std.codegen", "std.coll", "std.core", "std.decimal", "std.derive", "std.dyn", "std.dyn.erased",
+	"std.free", "std.hash", "std.math", "std.mem", "std.mmio", "std.raw", "std.simd", "std.simd.kernel", "std.sys", "std.target", "std.text", "std.text.wtf8", "std.uuid"}
 
 // freeOnly are the std modules only the freestanding target forms.
 var freeOnly = []string{"std.free"}

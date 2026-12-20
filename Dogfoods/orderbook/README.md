@@ -34,7 +34,7 @@ Exit status: 0 done, 1 an `--account` that did not trade, 2 a bad command line, 
 
 ### The feed
 
-RFC 4180 CSV, one command a record; a record whose first field starts with `#` is a comment. Prices have at most two decimals.
+RFC 4180 CSV, one command per record. A record whose first field starts with `#` is a comment. Prices have up to 15 unsigned whole digits and at most two fractional digits. The feed uses `std.decimal` to turn a price such as `101.5` into 10,150 ticks exactly. The result must be below 10^15 ticks. The book rejects a zero price.
 
 ```
 N,ts,acct/serial,B|S,qty,price            limit order
@@ -133,6 +133,11 @@ Box[T].Take(self, a: &Alloc): T
 Box[T].Free(self, a: &Alloc)
 Print[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void
 HashKey.Of(k0: u64, k1: u64): HashKey
+// std.decimal, Provisional
+decimal.Parse(s: str): Syntax|InvalidScale|Overflow!Decimal
+Decimal.Coefficient(self): i64
+Decimal.Scale(self): int
+Decimal.Rescale(self, scale: int, mode: Rounding): InvalidScale|Overflow|Inexact!Decimal
 // std.mem
 Counting.New(inner: &Alloc): Counting
 Counting.Alloc(&self): &Alloc from self

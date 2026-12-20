@@ -408,6 +408,15 @@ func TestStatManifestStdDirSkipsReads(t *testing.T) {
 		t.Skipf("std dir unavailable: %v", err)
 	}
 	files := statManifestTestFiles()
+	// A successful effect check traverses direct calls, indirect calls and
+	// panic sites. None of them need a source line until a witness is shown.
+	files["lib/a.mk"] += `
+noalloc Checked(ok: bool, notify: noalloc fn()) {
+    Assert(ok)
+    notify()
+}
+noalloc Wrap(ok: bool, notify: noalloc fn()) { Checked(ok, notify) }
+`
 	root := writeTree(t, files)
 	cacheDir := t.TempDir()
 	now := time.Now()

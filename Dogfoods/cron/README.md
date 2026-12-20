@@ -74,6 +74,8 @@ The daemon takes the lock file (`--lock`, default `cron.lock`) at once or after 
 
 ## Design
 
+- The scheduler advances local calendar days with [`time.CivilDate.AddDays`](../../doc/std/time.md#calendar-days). It matches the month, day and weekday before resolving a clock time in the entry's zone. A daily entry therefore keeps its local hour across a 23- or 25-hour day.
+- `Zone.ResolveAllSec` gives the instants for that local time. For a gap, cron checks adjacent `Zone.PeriodAtSec` offsets to find the transition, including when a zone skips an entire date. `cron zone` walks the periods in the requested UTC year and reports only changes whose exact second fits in `time.Time`.
 - Daylight-saving transitions follow cronie and Vixie cron: a local time a transition skips runs once, at the transition; a local time it repeats runs once, at its first occurrence. An entry fires at most once at any instant.
 - Zones come from the system's database, then from `std.time.tzdata` compiled into the binary, so a crontab means the same instants on Windows, Linux and under simulation.
 - Each fire runs in a task of the loop's scope. A job's timeout is a deadline on the scope around `Wait`; on expiry the group is killed and reaped under a fresh scope from `io.NoCancel()`, and detached if even that fails, so the daemon never hangs on a child.
@@ -162,12 +164,18 @@ Time.Add(self, d: Duration): Time
 Time.Sub(self, t: Time): Duration
 Time.In(self, z: &Zone): Date
 Time.Format(&self, w: mut Writer): WriteError!void
+CivilDate.New(year: i32, month: int, day: int): OutOfRange!CivilDate
+CivilDate.Days(self): i64
+CivilDate.Fields(self): (year: i32, month: int, day: int)
+CivilDate.Weekday(self): int
+CivilDate.AddDays(self, delta: i64): OutOfRange!CivilDate
 Date.Time(self): Time
-time.FromDate(year: i32, month: int, day: int, hour: int, minute: int, second: int, nanos: int, z: &Zone): time.Error!Time
 Zone.Utc(): Zone
 Zone.FromTzif(a: &Arena, name: str, data: []u8): time.Error|OutOfMemory!Zone from a
 Zone.Load(a: &Arena, io: Io, name: str, embedded: ?Database): time.Error|OutOfMemory!Zone from a
 Zone.Local(a: &Arena, io: Io): time.Error|OutOfMemory!Zone from a
+Zone.PeriodAtSec(&self, unix_sec: i64): Period
+Zone.ResolveAllSec(&self, local_sec: i64): (count: int, t0: i64, t1: i64)
 time.LocalName(a: &Arena, io: Io): ?str from a
 time.ParseRfc3339(s: str): ParseError!Time
 error BadName

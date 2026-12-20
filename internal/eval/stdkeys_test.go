@@ -30,7 +30,7 @@ func TestSTDRaw_EveryDeclarationHasKey(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no std/raw files: %v", err)
 	}
-	fn := regexp.MustCompile(`^export ([A-Z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?\(`)
+	fn := regexp.MustCompile(`^export (?:noalloc )?([A-Z][A-Za-z0-9]*)(?:\[[^\]]*\])?(?:\.([A-Z][A-Za-z0-9]*))?\(`)
 	n := 0
 	for _, file := range files {
 		src, err := os.ReadFile(file)
@@ -147,7 +147,7 @@ func TestRuntimeIntrinsicsRefused(t *testing.T) {
 			t.Errorf("%s is both implemented and refused", key)
 		}
 	}
-	decl := regexp.MustCompile(`^(?:export )?([A-Z][A-Za-z0-9]*)(?:\[[^\]]*\])?\(.*\)[^{]*$`)
+	decl := regexp.MustCompile(`^(?:export )?(?:noalloc )?([A-Z][A-Za-z0-9]*)(?:\[[^\]]*\])?\(.*\)[^{]*$`)
 	files := map[string]string{
 		"../../std/rt/intrinsics.mk":        "std.rt.",
 		"../../std/sys/linux/syscall.mk":    "std.sys.",

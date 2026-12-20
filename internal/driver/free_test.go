@@ -57,7 +57,7 @@ func TestFreestandingLayers(t *testing.T) {
 			}
 		})
 	}
-	for _, mod := range []string{"std.mmio", "std.hash", "std.mem", "std.coll", "std.text", "std.free", "std.atomic", "std.math"} {
+	for _, mod := range []string{"std.mmio", "std.hash", "std.ascii", "std.binary", "std.mem", "std.coll", "std.text", "std.free", "std.atomic", "std.math", "std.decimal"} {
 		t.Run("accept/"+mod, func(t *testing.T) {
 			t.Parallel()
 			short := mod[strings.LastIndex(mod, ".")+1:]
@@ -69,6 +69,21 @@ func TestFreestandingLayers(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFreeUUID checks a complete caller with no operating system or allocator.
+func TestFreeUUID(t *testing.T) {
+	t.Parallel()
+	clean(t, freeCheck(t, `import std.uuid
+
+export extern MkEntry() {
+    id := uuid.Parse("00112233-4455-6677-8899-aabbccddeeff").Must()
+    var buf: [uuid.TextLen]u8 = Zero()
+    Assert(uuid.Parse(id.WriteText(mut buf).Must()).Must().Eq(&id))
+    for {
+    }
+}
+`))
 }
 
 // TestFreeCheckClean: a freestanding program of layer 0 with no Main

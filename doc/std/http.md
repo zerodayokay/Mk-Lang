@@ -962,7 +962,8 @@ pattern (`*routes into a`).
 
 Errors: a path with a "." or ".." segment, plain or percent-encoded, is
 Status(400) before any route is tried, since Request.path is never
-cleaned. When routes match the path with other methods only, it is
+cleaned. A malformed escape or invalid UTF-8 in a decoded parameter
+also gives Status(400). When only other methods match, the result is
 Status(405) with res's Allow field naming them; when none matches, it
 is Status(404).
 

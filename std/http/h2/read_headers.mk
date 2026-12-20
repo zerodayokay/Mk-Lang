@@ -13,6 +13,7 @@
 // statuses, promises and discarded blocks are charged to the abuse budgets,
 // and a client response takes at most MaxInterim interim heads.
 
+import std.ascii
 import std.core
 import std.http.fields
 import std.time
@@ -36,31 +37,11 @@ DecodeDiscard(dec: mut fields.Decoder, a: &Alloc, block: []u8): Error!void {
     _ = try DecodeInto(dec, a, mut sink, block)
 }
 
-AsciiFoldEq(a: []u8, b: []u8): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
-    for i in 0..a.Len() {
-        var ca := a[i]
-        var cb := b[i]
-        if ca >= b'A' && ca <= b'Z' {
-            ca += 32
-        }
-        if cb >= b'A' && cb <= b'Z' {
-            cb += 32
-        }
-        if ca != cb {
-            return false
-        }
-    }
-    return true
-}
-
 HasExpect100(b: &fields.FieldBlock): bool {
     exp := "expect".AsBytes()
     cont := "100-continue".AsBytes()
     for f in b.Iter() {
-        if CoreBytesEq(f.name, exp) && AsciiFoldEq(f.value, cont) {
+        if CoreBytesEq(f.name, exp) && ascii.EqualFold(f.value, cont) {
             return true
         }
     }

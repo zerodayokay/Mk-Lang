@@ -18,6 +18,7 @@
 //   R,ts,acct                                 resume an account
 //   X,ts                                      bust the last trade
 import std.csv
+import std.decimal
 import src.book
 
 /// A record type letter the format does not have.
@@ -93,7 +94,10 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
     }
     if kind == "H" || kind == "R" {
         account := try Account(cols[2], n, 3)
-        return some(if kind == "H" { book.Command.Halt(ts: ts, account: account) } else { book.Command.Resume(ts: ts, account: account) })
+        return some(if kind == "H" { book.Command.Halt(
+            ts: ts,
+            account: account,
+        ) } else { book.Command.Resume(ts: ts, account: account) })
     }
     id := try Id(cols[2], n, 3)
     if kind == "C" {
@@ -112,17 +116,49 @@ export ParseFields(cols: []str, count: int, n: int): Error!?book.Command {
     qty := try Int(cols[4], n, 5)
     cmd := match kind {
         "N" {
-            book.Command.Add(ts: ts, id: id, side: side, kind: book.Kind.Limit, qty: qty, price: try Price(cols[5], n, 6), stop: 0)
+            book.Command.Add(
+                ts: ts,
+                id: id,
+                side: side,
+                kind: book.Kind.Limit,
+                qty: qty,
+                price: try Price(cols[5], n, 6),
+                stop: 0,
+            )
         }
         "M" {
-            book.Command.Add(ts: ts, id: id, side: side, kind: book.Kind.Market, qty: qty, price: 0, stop: 0)
+            book.Command.Add(
+                ts: ts,
+                id: id,
+                side: side,
+                kind: book.Kind.Market,
+                qty: qty,
+                price: 0,
+                stop: 0,
+            )
         }
         "S" {
-            book.Command.Add(ts: ts, id: id, side: side, kind: book.Kind.Stop, qty: qty, price: 0, stop: try Price(cols[5], n, 6))
+            book.Command.Add(
+                ts: ts,
+                id: id,
+                side: side,
+                kind: book.Kind.Stop,
+                qty: qty,
+                price: 0,
+                stop: try Price(cols[5], n, 6),
+            )
         }
         _ {
             stop := try Price(cols[5], n, 6)
-            book.Command.Add(ts: ts, id: id, side: side, kind: book.Kind.StopLimit, qty: qty, price: try Price(cols[6], n, 7), stop: stop)
+            book.Command.Add(
+                ts: ts,
+                id: id,
+                side: side,
+                kind: book.Kind.StopLimit,
+                qty: qty,
+                price: try Price(cols[6], n, 7),
+                stop: stop,
+            )
         }
     }
     return some(cmd)
@@ -154,41 +190,23 @@ export Id(s: str, line: int, field: int): BadField!book.ClientId {
     return book.ClientId(account: account, serial: serial)
 }
 
-/// A price with at most two decimals, as ticks: `101.5` is 10150. Prices are
-/// positive and below 10^15 ticks.
+/// Parses an unsigned price with up to 15 whole digits and two fractional
+/// digits as ticks. BadField on invalid spelling or 10^15 ticks and above.
+/// The book rejects zero. O(input bytes), allocates nothing.
 export Price(s: str, line: int, field: int): BadField!i64 {
-    dot := s.Find(".") else { s.Len() }
-    whole := try Digits(s[..dot], line, field)
-    var cents: i64 = 0
-    if dot < s.Len() {
-        frac := s[dot + 1..]
-        if frac.Len() == 0 || frac.Len() > 2 {
-            fail BadField(line: line, field: field)
-        }
-        cents = try Digits(frac, line, field)
-        if frac.Len() == 1 {
-            cents *= 10
-        }
+    whole := s.Find(".") else { s.Len() }
+    if whole > 15 || s.StartsWith("+") || s.StartsWith("-") {
+        fail BadField(line, field)
     }
-    if whole > 9_999_999_999_999 {
-        fail BadField(line: line, field: field)
+    price := decimal.Parse(s) else fail BadField(line, field)
+    if price.Scale() > 2 {
+        fail BadField(line, field)
     }
-    return whole * 100 + cents
-}
-
-/// One or more ASCII digits, no sign, at most 15 of them.
-Digits(s: str, line: int, field: int): BadField!i64 {
-    if s.Len() == 0 || s.Len() > 15 {
-        fail BadField(line: line, field: field)
+    ticks := price.Rescale(2, decimal.Rounding.Exact) else fail BadField(line, field)
+    if ticks.Coefficient() >= 1_000_000_000_000_000 {
+        fail BadField(line, field)
     }
-    var n: i64 = 0
-    for b in s.AsBytes() {
-        if b < b'0' || b > b'9' {
-            fail BadField(line: line, field: field)
-        }
-        n = n * 10 + i64(b - b'0')
-    }
-    return n
+    return ticks.Coefficient()
 }
 
 /// What each field of each record type holds, for error messages.
@@ -224,10 +242,18 @@ export Describe(w: mut Writer, path: str, e: Error, record: str): WriteError!voi
         }
         BadField(line, field) {
             what := FieldName(record, field)
-            try Print(w, "{path}:{line}: field {field} ({what}) is not valid", (path, line, field, what))
+            try Print(
+                w,
+                "{path}:{line}: field {field} ({what}) is not valid",
+                (path, line, field, what),
+            )
         }
         FieldCount(line, want, got) {
-            try Print(w, "{path}:{line}: expected {want} fields, found {got}", (path, line, want, got))
+            try Print(
+                w,
+                "{path}:{line}: expected {want} fields, found {got}",
+                (path, line, want, got),
+            )
         }
     }
 }
@@ -235,4 +261,28 @@ export Describe(w: mut Writer, path: str, e: Error, record: str): WriteError!voi
 test "prices take at most two decimals" {
     p := Price("3.141", 1, 1) else { -1 }
     Assert(p == -1)
+}
+
+test "price spelling keeps the unsigned field and tick limits" {
+    Assert(try Price("0", 1, 1) == 0)
+    Assert(try Price("000000000000001.2", 1, 1) == 120)
+    Assert(try Price("9999999999999.99", 1, 1) == 999_999_999_999_999)
+    for s in [
+        "",
+        "+1",
+        "-0",
+        ".5",
+        "1.",
+        "3.140",
+        "1.2.3",
+        "1e3",
+        "0000000000000001",
+        "10000000000000",
+    ] {
+        _ = Price(s, 7, 3) else e {
+            Assert(e.line == 7 && e.field == 3)
+            continue
+        }
+        Assert(false)
+    }
 }

@@ -37,8 +37,8 @@ export error Skipped
 export error Repeated
 
 /// A field outside its range (month 1 to 12, day 1 to the month's length,
-/// hour 0 to 23, minute and second 0 to 59, nanos 0 to 999,999,999), or an
-/// instant outside Time's range.
+/// hour 0 to 23, minute and second 0 to 59, nanos 0 to 999,999,999), a day
+/// outside CivilDate's range or an instant outside Time's range.
 export error OutOfRange
 
 /// Every way std.time's zone and calendar functions fail.

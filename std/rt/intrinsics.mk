@@ -89,7 +89,7 @@ FuncTable(): []FuncRow
 
 /// StackPointer reads rsp (sp on aarch64) by inline asm.
 /// O(1): one instruction; allocates nothing.
-export StackPointer(): uint
+export noalloc StackPointer(): uint
 
 /// UsesTasks is whether the program can use tasks: a
 /// constant of the build, false when no instance reached from Main, a test
@@ -98,4 +98,4 @@ export StackPointer(): uint
 /// carrier 0's system stack with no scheduler, pool or poller. mono folds
 /// every call; a call it did not fold answers true.
 /// O(1); allocates nothing.
-export UsesTasks(): bool
+export noalloc UsesTasks(): bool

@@ -82,6 +82,112 @@ func TestLSPDefinitionIntoStd(t *testing.T) {
 	c.shutdown()
 }
 
+// A bare Writer belongs to the prelude even when another module declares
+// Writer and Writer.Bytes. Exercise the declaration scan before the first
+// successful check and the compiler's answers once the file checks.
+func TestLSPDefinitionPreludeAndImportedWriter(t *testing.T) {
+	t.Parallel()
+	const text = `import wire = std.binary
+
+SendOne(w: mut Writer): WriteError!void {
+    try w.Bytes(b"A")
+}
+
+Emit(o: mut wire.Writer): wire.Bounds!void {
+    try o.Bytes(b"A")
+    var dst: [1]u8 = [0; 1]
+    var buf := wire.Writer.New(mut dst[..], wire.Big)
+    try buf.Bytes(b"B")
+}
+`
+	std, err := filepath.Abs(filepath.Join("..", "..", "std"))
+	must(t, err)
+	path := filepath.Join(t.TempDir(), "main.mk")
+	broken := text + "\nUnfinished(\n"
+	must(t, writeFile(path, broken))
+	uri := pathURI(path)
+	c := startWith(t, Options{StdDir: std, CacheDir: testCache, Jobs: 2})
+	c.init(true)
+	c.open(uri, broken)
+	for _, phase := range []string{"broken", "checked"} {
+		if phase == "checked" {
+			c.change(uri, 2, text)
+		}
+		if d := c.diagnostics(uri); (len(d.Diagnostics) == 0) != (phase == "checked") {
+			t.Fatalf("%s: unexpected diagnostics: %v", phase, d.Diagnostics)
+		}
+		for _, tc := range []struct {
+			request, use, token, file, decl string
+		}{
+			{"definition", "std.binary", "binary", "binary/cursor.mk", ""},
+			{"definition", "wire.Writer", "wire", "binary/cursor.mk", ""},
+			{"definition", "w: mut Writer", "Writer", "core/core_rw.mk", "Writer {"},
+			{"definition", "wire.Writer", "Writer", "binary/writer.mk", "Writer {"},
+			{"definition", "w.Bytes", "Bytes", "core/core_rw.mk", "Bytes(mut self,"},
+			{"definition", "o.Bytes", "Bytes", "binary/writer.mk", "Bytes(mut self,"},
+			{"definition", "wire.Writer.New", "New", "binary/writer.mk", "New(data:"},
+			{"definition", "buf.Bytes", "Bytes", "binary/writer.mk", "Bytes(mut self,"},
+			{"typeDefinition", "w.Bytes", "w", "core/core_rw.mk", "Writer {"},
+			{"typeDefinition", "o.Bytes", "o", "binary/writer.mk", "Writer {"},
+			{"typeDefinition", "buf.Bytes", "buf", "binary/writer.mk", "Writer {"},
+		} {
+			line, col := lineOf(t, text, tc.use)
+			var got []Location
+			c.result(c.call("textDocument/"+tc.request, at(uri, line, col+strings.Index(tc.use, tc.token))), &got)
+			target := filepath.Join(std, tc.file)
+			var want Position
+			if tc.decl != "" {
+				raw, err := os.ReadFile(target)
+				must(t, err)
+				want.Line, want.Character = lineOf(t, string(raw), tc.decl)
+			}
+			if len(got) != 1 || !sameURI(got[0].URI, pathURI(target)) || got[0].Range.Start != want {
+				t.Errorf("%s %s of %s in %s: got %+v, want %s at %+v", phase, tc.request, tc.token, tc.use, got, tc.file, want)
+			}
+		}
+	}
+	c.shutdown()
+}
+
+// Before a check, a method in this module can shadow a prelude method,
+// but it cannot shadow a method on an explicitly imported type.
+func TestLSPDefinitionImportedWriterWithLocalNamesake(t *testing.T) {
+	t.Parallel()
+	const text = `import wire = std.binary
+
+struct Writer {
+    n: int
+}
+
+Writer.Bytes(&self): int {
+    return self.n
+}
+
+Emit(w: &Writer, o: mut wire.Writer): wire.Bounds!void {
+    _ = w.Bytes()
+    try o.Bytes(b"A")
+}
+`
+	std, err := filepath.Abs(filepath.Join("..", "..", "std"))
+	must(t, err)
+	path := filepath.Join(t.TempDir(), "main.mk")
+	must(t, writeFile(path, text))
+	s := newServer(nil, Options{StdDir: std, CacheDir: testCache})
+	for _, tc := range []struct{ use, file string }{
+		{"w.Bytes", path},
+		{"o.Bytes", filepath.Join(std, "binary", "writer.mk")},
+	} {
+		line, col := lineOf(t, text, tc.use)
+		cur, ok, e := s.cursorAt(pathURI(path), Position{line, col + 2})
+		if e != nil || !ok {
+			t.Fatalf("cursor at %s: %v", tc.use, e)
+		}
+		if got := s.defs(cur); len(got) != 1 || !sameURI(got[0].URI, pathURI(tc.file)) {
+			t.Errorf("definition of %s: got %+v, want %s", tc.use, got, tc.file)
+		}
+	}
+}
+
 func TestLSPDefinitionSameNamedStdMethods(t *testing.T) {
 	t.Parallel()
 	const text = `import std.http.fields
@@ -191,6 +297,61 @@ func TestLSPHoverStdSurface(t *testing.T) {
 		i := strings.Index(v, surfaceSection)
 		if i < 0 || !strings.Contains(v[i:], tc.want) || !strings.HasPrefix(v, "```mk\n") {
 			t.Errorf("hover at %q:\n%s\nwant the sig, then %q under %q", tc.at, v, tc.want, surfaceSection)
+		}
+	}
+	c.shutdown()
+}
+
+// A prelude receiver and one in an imported module can have the same
+// name and method but disjoint error sets.
+func TestLSPHoverBinaryWriter(t *testing.T) {
+	t.Parallel()
+	const src = `import std.binary
+
+SendOne(w: mut Writer): WriteError!void {
+    try w.Bytes(b"A")
+}
+
+Emit(o: mut binary.Writer): binary.Bounds!void {
+    try o.Bytes(b"A")
+}
+`
+	path := filepath.Join(t.TempDir(), "main.mk")
+	must(t, writeFile(path, src))
+	uri := pathURI(path)
+	c := start(t)
+	c.init(true)
+	c.open(uri, src)
+	if d := c.diagnostics(uri); len(d.Diagnostics) != 0 {
+		t.Fatalf("unexpected diagnostic: %v", d.Diagnostics)
+	}
+	for _, item := range []struct{ call, want, other string }{
+		{"w.Bytes", "WriteError!void", "Bounds!void"},
+		{"o.Bytes", "Bounds!void", "WriteError!void"},
+	} {
+		line, col := lineOf(t, src, item.call)
+		var h hover
+		c.result(c.call("textDocument/hover", at(uri, line, col+3)), &h)
+		v := h.Contents.Value
+		_, ref, ok := strings.Cut(v, surfaceSection)
+		if !ok || !strings.Contains(ref, item.want) || strings.Contains(v, item.other) {
+			t.Errorf("%s should show only its own error set:\n%s", item.call, v)
+		}
+	}
+	for _, item := range []struct {
+		decl        string
+		off         int
+		want, other string
+	}{
+		{"w: mut Writer", 9, "std.core", "std.binary"},
+		{"binary.Writer", 8, "std.binary", "std.core"},
+	} {
+		line, col := lineOf(t, src, item.decl)
+		var h hover
+		c.result(c.call("textDocument/hover", at(uri, line, col+item.off)), &h)
+		v := h.Contents.Value
+		if !strings.Contains(v, item.want) || strings.Contains(v, item.other) {
+			t.Errorf("%s should show only its own module:\n%s", item.decl, v)
 		}
 	}
 	c.shutdown()
