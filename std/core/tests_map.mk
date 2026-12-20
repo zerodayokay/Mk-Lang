@@ -69,6 +69,66 @@ test "Ensure inserts when absent and keeps a present value" (sys: &System) {
     Assert(*w == 2 && m.Len() == 1)
 }
 
+// All these keys start in the same slot, with the same control byte.
+// The search key records each comparison in probe order.
+struct TmCandidate {
+    id: int
+    calls: Cell[int]
+    order: Cell[u64]
+}
+
+impl Hash for TmCandidate {
+    Hash(&self, h: mut Hasher) {
+        h.U64(0)
+    }
+}
+
+impl Eq for TmCandidate {
+    Eq(&self, k: &TmCandidate): bool {
+        k.calls.Store(k.calls.Load() + 1)
+        k.order.Store(k.order.Load() *% 37 +% Cast[u64](self.id + 1))
+        return self.id == k.id
+    }
+}
+
+TmProbe(id: int): TmCandidate {
+    return TmCandidate(id, calls: Cell[int].New(0), order: Cell[u64].New(0))
+}
+
+test "Entry and Has compare each candidate once in probe order, including mirrored controls" (sys: &System) {
+    // Full up to the load limit at capacities 8 and 16, then a second
+    // group. Reserve before filling so a resize cannot reorder the keys.
+    for n in [7, 14, 26] {
+        for keyed in [false, true] {
+            var m := if keyed {
+                Map[TmCandidate, int].NewKeyed(sys.arena, HashKey.Of(9, 17))
+            } else {
+                Map[TmCandidate, int].New(sys.arena)
+            }
+            try m.Reserve(n)
+            for i in 0..n {
+                try m.Set(TmProbe(i), i)
+            }
+            var order: u64 = 0
+            for i in 0..(n + 1) {
+                k := TmProbe(i)
+                var e := m.Entry(&k)
+                if i < n {
+                    Assert(*e.Value().Must() == i)
+                    order = order *% 37 +% Cast[u64](i + 1)
+                } else {
+                    Assert(!e.Found())
+                }
+                expected := if i < n { i + 1 } else { n }
+                Assert(k.calls.Load() == expected && k.order.Load() == order)
+                query := TmProbe(i)
+                Assert(m.Has(&query) == (i < n))
+                Assert(query.calls.Load() == expected && query.order.Load() == order)
+            }
+        }
+    }
+}
+
 test "Remove returns the value, none when absent" (sys: &System) {
     var m := Map[int, int].New(sys.arena)
     for i in 0..1_000 {

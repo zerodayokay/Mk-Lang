@@ -316,6 +316,9 @@ TableFind[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): int {
             }
             m = m & (m -% 1)
         }
+        if t.cap == 8 {
+            return -1
+        }
         hi := GroupAt(t.ctrl, pos +% 8)
         m = MatchMask(hi, h2)
         for m != 0 {
@@ -348,6 +351,12 @@ TableFindSimd[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): int {
                 return i
             }
             m = m & (m -% 1)
+            // A match in lanes 8..16 of an eight-slot table repeats a
+            // lower lane. Discard those only after a failed comparison,
+            // keeping the first hit and an empty mask on the usual path.
+            if t.cap == 8 {
+                m &= 0xff
+            }
         }
         if (g == vemp).Bits() != 0 {
             return -1
@@ -420,6 +429,11 @@ TableLookup[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, free:
             }
             m = m & (m -% 1)
         }
+        // At capacity eight, lo already spans the whole table. At least
+        // one slot is free, and hi would include mirrored controls.
+        if t.cap == 8 {
+            return (at: -1, free: (pos +% (raw.Ctz64(FreeMask(lo)) >> 3)) & mask)
+        }
         hi := GroupAt(t.ctrl, pos +% 8)
         m = MatchMask(hi, h2)
         for m != 0 {
@@ -454,11 +468,22 @@ TableLookupSimd[K: Hash + Eq, V](t: &Table[K, V], hash: u64, k: &K): (at: int, f
     vemp := simd.Vec[u8, 16].Splat(CtrlEmpty)
     vzero := simd.Vec[i8, 16].Zero()
     var pos := H1(hash) & mask
+    // In a single group try the home slot before loading the vector.
+    // On a miss, skip that slot and, at capacity eight, its whole
+    // mirrored half. The load limit guarantees an empty in this group.
+    // Larger tables use all lanes on every step of the probe sequence.
+    var candidates := ~Cast[u64](0)
+    if t.cap <= TableGroupWidth {
+        if CtrlAt(t.ctrl, pos) == H2(hash) && KeyEq(SlotRef(KeyAt(t.slots, pos), 0), k) {
+            return (at: pos, free: -1)
+        }
+        candidates = if t.cap == 8 { 0xfe } else { 0xfffe }
+    }
     var stride := 0
     var free := -1
     for {
         g := GroupAt16(t.ctrl, pos)
-        var m := (g == vh2).Bits()
+        var m := (g == vh2).Bits() & candidates
         for m != 0 {
             i := (pos +% raw.Ctz64(m)) & mask
             if KeyEq(SlotRef(KeyAt(t.slots, i), 0), k) {
