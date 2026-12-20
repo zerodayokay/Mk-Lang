@@ -7,6 +7,7 @@
 // the first line starting with `OK` or `ERR`.
 
 import std.net
+import src.proto
 
 /// Reads one line from `r` into `buf`, without its `\n` or `\r\n`. Returns
 /// `none` at the end of the stream. A line longer than `buf` comes back cut.
@@ -37,8 +38,8 @@ export SendLine(conn: &net.Stream, io: Io, line: str): net.Error!void {
 /// `line` and a newline in `buf`, cut to 512 bytes; returns the length.
 Frame(line: str, buf: mut []u8): int {
     var n := line.Len()
-    if n > 512 {
-        n = 512
+    if n > proto.MaxFrame {
+        n = proto.MaxFrame
     }
     for i in 0..n {
         buf[i] = line.Byte(i)
@@ -90,8 +91,8 @@ test "Unhex decodes both cases and refuses odd or foreign digits" {
 export SendPaced(conn: &net.Stream, io: Io, line: str): net.Error!void {
     var buf: [520]u8 = [0; 520]
     var n := line.Len()
-    if n > 512 {
-        n = 512
+    if n > proto.MaxFrame {
+        n = proto.MaxFrame
     }
     for i in 0..n {
         buf[i] = line.Byte(i)

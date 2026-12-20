@@ -1,0 +1,15 @@
+web> !ws /rooms/garden/ws?nick=ivy
+web! connected
+web! speaks chat.v1
+web< MOTD Welcome to chat.
+web< OK welcome
+web< OK nick ivy
+web< OK join #garden members=1 topic=
+web> PING pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+web< ERR 414 line too long
+web> !ws-ping
+web< OK pong control
+web! control pongs 1
+web! hangs up
+-- server: history=0
+-- endings: quit=0 eof=1 dropped=0 kicked=0 closing=0 broken=0 canceled=0
